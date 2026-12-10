@@ -24,7 +24,7 @@ import { posicionesDeEquipos } from '../posiciones-en-vivo'
 
 /** Lo que cambia lo que se ve de la competencia (orden, neto, thru, empate, nombre). */
 export function huellaDelPadreHijo(competencia: readonly LiveTeam[]): string {
-  return competencia.map((t) => `${t.id}:${t.vs_par}:${t.thru}:${t.clave_empate ?? ''}:${t.golpes_por_jugar ?? ''}:${t.name}`).join('|')
+  return competencia.map((t) => `${t.id}:${t.vs_par}:${t.thru}:${t.clave_empate ?? ''}:${t.gross_vs_par ?? ''}:${t.golpes_jugados ?? ''}:${t.name}`).join('|')
 }
 
 /**
@@ -39,20 +39,21 @@ export function todasTerminadas(competencia: readonly LiveTeam[], holeCount: num
 
 /**
  * El neto con que compite la pareja para el GWI, que proyecta cada hoyo que falta EN NETO (`REPARTO_DEL_HOYO_NETO`):
- * el neto de los hoyos jugados, sin los golpes de los que faltan. La tabla de la copa (`vs_par`, neto en vivo) ya
- * restó el hándicap COMPLETO desde el hoyo 1; se le devuelven los golpes de los hoyos por jugar (`golpes_por_jugar`,
- * reparto por SI del motor) para no contarlos dos veces. Sin salir (thru 0) no hay hoyos jugados: 0 (el neto en vivo
- * tampoco resta nada todavía). Sin el dato (copia vieja), el de la tabla.
+ * el neto por SI de los hoyos jugados, `gross_vs_par − golpes_jugados`. No se lee `vs_par`: en la copa en juego es el
+ * neto en vivo (hándicap COMPLETO restado desde el hoyo 1) y contaría dos veces los golpes de los hoyos que faltan;
+ * así vale con o sin neto en vivo. Sin salir da 0 (ni bruto ni golpes). null = falta el dato (respuesta vieja en
+ * caché): sin GWI, nunca un GWI con el neto de la tabla.
  */
-export function netoParaElGwi(t: LiveTeam): number {
-  if (!(t.thru > 0)) return 0
-  const porJugar = t.golpes_por_jugar
-  return typeof porJugar === 'number' && Number.isFinite(porJugar) ? t.vs_par + porJugar : t.vs_par
+export function netoParaElGwi(t: LiveTeam): number | null {
+  const bruto = t.gross_vs_par
+  const golpes = t.golpes_jugados
+  if (typeof bruto !== 'number' || !Number.isFinite(bruto) || typeof golpes !== 'number' || !Number.isFinite(golpes)) return null
+  return bruto - golpes
 }
 
 /**
- * GWI (%) por pareja; null = sin columna: torneo cerrado (`cerrado`), todas terminadas, sin parejas, ronda sin hoyos
- * o dato raro.
+ * GWI (%) por pareja; null = sin columna: torneo cerrado (`cerrado`), todas terminadas, sin parejas, ronda sin hoyos,
+ * alguna pareja sin el dato del neto (`netoParaElGwi` null) o dato raro.
  */
 export function gwiDelPadreHijoEnVivo(
   competencia: readonly LiveTeam[],
@@ -61,7 +62,13 @@ export function gwiDelPadreHijoEnVivo(
 ): Record<string, number> | null {
   try {
     if (cerrado || !(holeCount > 0) || competencia.length === 0 || todasTerminadas(competencia, holeCount)) return null
-    return gwiPadreHijo(competencia.map((t) => ({ id: t.id, neto: netoParaElGwi(t), hoyosPorJugar: holeCount - t.thru })))
+    const parejas = []
+    for (const t of competencia) {
+      const neto = netoParaElGwi(t)
+      if (neto == null) return null
+      parejas.push({ id: t.id, neto, hoyosPorJugar: holeCount - t.thru })
+    }
+    return gwiPadreHijo(parejas)
   } catch {
     return null
   }

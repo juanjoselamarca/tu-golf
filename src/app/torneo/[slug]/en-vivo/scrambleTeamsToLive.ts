@@ -1,5 +1,5 @@
 import type { ScrambleTeamResult, BestBallTeamResult } from '@/golf/formats'
-import { golpesPorJugar } from '@/golf/leaderboard/neto-en-vivo'
+import { golpesJugados } from '@/golf/leaderboard/neto-en-vivo'
 import type { LiveTeam, LivePlayer } from './types'
 
 /** Nombres de jugadores por teamId (para la columna "Jugadores"). */
@@ -41,7 +41,7 @@ export function scrambleResultsToLiveTeams(
     clave_empate: r.claveEmpate,
     ...brutoYTarjeta(r, r.holes.map((h) => ({ numero: h.numero, par: h.par, gross: h.gross })), modo),
     // El handicap del equipo solo viaja con el neto (en la vista bruta ni existe como clave).
-    ...(modo === 'neto' ? { hcp_equipo: r.teamHandicap, golpes_por_jugar: golpesPorJugar(r) } : {}),
+    ...(modo === 'neto' ? { hcp_equipo: r.teamHandicap, golpes_jugados: golpesJugados(r) } : {}),
   }))
 }
 

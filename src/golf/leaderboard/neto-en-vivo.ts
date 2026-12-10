@@ -97,12 +97,13 @@ function golpesDeLaVuelta(r: ResultadoParaNetoEnVivo): number {
 }
 
 /**
- * Golpes que la pareja recibe en los hoyos que todavía no juega (sin bruto), con el MISMO reparto por SI del motor
- * (`strokesRecibidos`) que suma `golpesDeLaVuelta`. El neto en vivo ya los restó por adelantado: quien proyecta los
- * hoyos que faltan en neto (el GWI del Padre-Hijo) se los devuelve para no contarlos dos veces.
+ * Golpes que la pareja recibió en los hoyos YA jugados, con el reparto por SI del motor (`strokesRecibidos`). Jugado =
+ * con bruto: el motor (`calcularScramble`, `calcularFoursome`) deja `gross: null` en los hoyos sin score válido. El
+ * bruto vs par menos esto es el neto por SI de lo jugado, con o sin neto en vivo: lo que proyecta el GWI del
+ * Padre-Hijo (cada hoyo que falta, en neto), sin contar dos veces los golpes de los hoyos por jugar.
  */
-export function golpesPorJugar(r: { holes: ReadonlyArray<{ strokesRecibidos: number; gross: number | null }> }): number {
-  return r.holes.reduce((s, h) => s + (h.gross == null ? h.strokesRecibidos : 0), 0)
+export function golpesJugados(r: { holes: ReadonlyArray<{ strokesRecibidos: number; gross: number | null }> }): number {
+  return r.holes.reduce((s, h) => s + (h.gross != null ? h.strokesRecibidos : 0), 0)
 }
 
 /**

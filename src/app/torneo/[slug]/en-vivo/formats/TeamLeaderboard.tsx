@@ -132,8 +132,8 @@ export default function TeamLeaderboard({ teams, holeCount, posiciones, formato,
             {grossPrimero && <th style={{ ...th, textAlign: 'center', width: '44px' }}>Gross</th>}
             <th style={{ ...th, textAlign: 'center', width: '48px' }}>{principal}</th>
             {conGross && !grossPrimero && <th style={{ ...th, textAlign: 'center', width: '44px' }}>Gross</th>}
-            <th style={{ ...th, textAlign: 'right', paddingRight: gwi ? '2px' : '12px', width: gwi ? '40px' : '48px' }}>Thru</th>
-            {gwi && <th style={{ ...th, textAlign: 'right', paddingRight: '12px', width: '60px' }}>GWI</th>}
+            <th style={{ ...th, textAlign: 'right', paddingRight: gwi ? '4px' : '12px', width: gwi ? '40px' : '48px' }}>Thru</th>
+            {gwi && <th style={{ ...th, textAlign: 'right', paddingLeft: '12px', paddingRight: '12px', width: '60px' }}>GWI</th>}
           </tr>
         </thead>
         <tbody ref={cuerpo}>
@@ -193,11 +193,11 @@ export default function TeamLeaderboard({ teams, holeCount, posiciones, formato,
                       : sinHoyos ? EMPTY : formatVsPar(t.vs_par)}
                   </td>
                   {conGross && !grossPrimero && celdaGross}
-                  <td className={fx} style={{ ...num, textAlign: 'right', paddingRight: gwi ? '2px' : '12px', fontSize: '15px', color: marcada ? 'var(--text)' : 'var(--text-2)' }}>
+                  <td className={fx} style={{ ...num, textAlign: 'right', paddingRight: gwi ? '4px' : '12px', fontSize: '15px', color: marcada ? 'var(--text)' : 'var(--text-2)' }}>
                     {formatThru(t.thru, holeCount)}
                   </td>
                   {gwi && (
-                    <td className={fx} style={{ ...td, textAlign: 'right', paddingRight: '12px', whiteSpace: 'nowrap' }}>
+                    <td className={fx} style={{ ...td, textAlign: 'right', paddingLeft: '12px', paddingRight: '12px', whiteSpace: 'nowrap' }}>
                       {valorGwi == null ? EMPTY : (
                         <GwiDeLaPareja
                           valor={valorGwi}

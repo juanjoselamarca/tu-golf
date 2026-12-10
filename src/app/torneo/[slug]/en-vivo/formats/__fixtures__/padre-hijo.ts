@@ -12,14 +12,17 @@ const NOMBRES: Record<string, string> = {
   lam: 'Lamarca · Lamarca', ros: 'Ross · Ross', cha: 'Chadwick · Chadwick', vid: 'Vidal · Vidal', sot: 'Soto · Soto',
 }
 
-/** Una pareja: neto, thru y, opcional, el bruto del último hoyo jugado (los anteriores van a par). */
+/**
+ * Una pareja: neto, thru y, opcional, el bruto del último hoyo jugado (los anteriores van a par). El neto del mockup
+ * es el neto por SI de lo jugado: bruto vs par (neto + 2) menos los 2 golpes ya recibidos (`golpes_jugados`).
+ */
 export function pareja(id: string, neto: number, thru: number, brutoDelUltimo = 4): LiveTeam {
   const hoyos = Array.from({ length: HOYOS_PH }, (_, i) => ({
     numero: 10 + i, par: 4, gross: i < thru ? (i === thru - 1 ? brutoDelUltimo : 4) : null,
   }))
   return {
     id, name: NOMBRES[id] ?? id, players: [{ id: `${id}-1`, name: `${id} padre` }, { id: `${id}-2`, name: `${id} hijo` }] as LiveTeam['players'],
-    team_scores_per_hole: [], team_total: 0, vs_par: neto, thru, modo: 'neto', gross_vs_par: neto + 2, hoyos,
+    team_scores_per_hole: [], team_total: 0, vs_par: neto, thru, modo: 'neto', gross_vs_par: thru > 0 ? neto + 2 : 0, golpes_jugados: thru > 0 ? 2 : 0, hoyos,
   }
 }
 
