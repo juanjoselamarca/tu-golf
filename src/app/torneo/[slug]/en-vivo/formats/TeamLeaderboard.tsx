@@ -73,7 +73,7 @@ export function hayEmpateSeparado(teams: readonly LiveTeam[], posiciones: Posici
 function NombreSinSalto({ nombre, pesado }: { nombre: string; pesado: boolean }) {
   // `anywhere`: si una palabra no cabe ni en el ancho que deja el resto de la tabla, se parte antes que salirse.
   const capa: React.CSSProperties = { gridArea: '1 / 1', overflowWrap: 'anywhere' }
-  // El «·» entre los dos nombres va pegado al primero (espacio duro): nunca queda solo al inicio de una línea.
+  // El «·» entre los dos nombres va pegado al primero (espacio duro): no queda solo al inicio de una línea, salvo a ~320 px, donde una palabra que no cabe se parte igual (overflow-wrap: anywhere).
   const texto = nombre.replace(/ · /g, '\u00a0· ')
   return (
     <span style={{ display: 'inline-grid' }}>
@@ -84,7 +84,6 @@ function NombreSinSalto({ nombre, pesado }: { nombre: string; pesado: boolean })
 }
 
 /** «Pareja» si todos los equipos son de dos (Padre-Hijo); si no, «Equipo». */
-
 function rotuloDelEquipo(teams: LiveTeam[]): string {
   return teams.length > 0 && teams.every((t) => t.players?.length === 2) ? 'Pareja' : 'Equipo'
 }

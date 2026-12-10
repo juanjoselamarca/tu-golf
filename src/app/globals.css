@@ -1038,7 +1038,7 @@ html, body { overflow-x: hidden; max-width: 100vw; }
 .ev-latido-der { display: inline-block; transform-origin: left bottom; animation: ev-latido 1.4s ease-out backwards }
 .ev-tira { animation: ev-tira 4.5s ease-out backwards }
 /* Tabla del Padre-Hijo con GWI (seis columnas, TeamLeaderboard): en pantallas angostas, márgenes chicos y sin chevron
-   para que el nombre de la pareja quepa por palabras. El latido del GWI (×1.12) sigue cabiendo en 8 px. */
+   para que el nombre de la pareja quepa por palabras desde ~360 px (a 320 px una palabra larga aún se parte). El latido del GWI (×1.12) sigue cabiendo en 8 px. */
 @media (max-width: 400px) { .tabla-gwi { --tl-x: 3px; --tl-borde: 8px; --tl-gwi-izq: 6px; --tl-nombre: 15px } }
 @media (max-width: 340px) { .tabla-gwi .tabla-gwi-chevron { display: none } }
 .ev-copa { animation: ev-copa-velo 6s ease-out both }
