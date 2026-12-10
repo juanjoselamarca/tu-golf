@@ -1,8 +1,9 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase'
+import { RUTA_NUEVA_CONTRASENA } from '@/lib/auth/nueva-contrasena'
 
 const inputStyle: React.CSSProperties = {
   background:   'var(--input-bg)',
@@ -22,6 +23,12 @@ export default function RecuperarPage() {
   const [sent, setSent] = useState(false)
   const [error, setError] = useState('')
 
+  // «Pedir otro enlace» desde la pantalla de contraseña nueva trae el correo: no hay que volver a escribirlo.
+  useEffect(() => {
+    const previo = new URLSearchParams(window.location.search).get('email')
+    if (previo) setEmail(previo)
+  }, [])
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setLoading(true)
@@ -30,7 +37,7 @@ export default function RecuperarPage() {
     try {
       const supabase = createClient()
       const { error: err } = await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: `${window.location.origin}/auth/callback?next=/perfil`,
+        redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(RUTA_NUEVA_CONTRASENA)}`,
       })
 
       if (err) {

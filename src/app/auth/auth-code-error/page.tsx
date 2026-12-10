@@ -17,6 +17,10 @@ export default function AuthCodeErrorPage() {
       }}>
         Volver al login
       </a>
+      {/* Quien abre un enlace de recuperación vencido cae acá: que pueda pedir otro sin buscar dónde. */}
+      <a href="/recuperar" style={{ marginTop: '12px', padding: '12px', color: 'var(--text-2)', fontSize: '14px', textDecoration: 'none' }}>
+        ¿Olvidaste tu contraseña? Pide otro enlace
+      </a>
     </div>
   )
 }

@@ -77,6 +77,31 @@ describe('GET /auth/callback — sin reclamo de tarjetas por nombre', () => {
   })
 })
 
+// 10-dic-2026: el enlace de «¿Olvidaste tu contraseña?» dejaba al usuario adentro sin
+// ninguna pantalla para escribir la contraseña nueva; uno terminó creándose otra cuenta.
+describe('GET /auth/callback — recuperar contraseña', () => {
+  it('enlace de recuperación (token_hash) termina en la pantalla de contraseña nueva aunque pida otro next', async () => {
+    const res = await GET(
+      new Request('https://golfersplus.vercel.app/auth/callback?token_hash=t&type=recovery&next=/perfil'),
+    )
+    expect(verifyOtp).toHaveBeenCalledWith({ token_hash: 't', type: 'recovery' })
+    expect(res.headers.get('location')).toBe('https://golfersplus.vercel.app/auth/nueva-contrasena')
+  })
+
+  it('enlace PKCE de /recuperar respeta su next a la pantalla de contraseña nueva', async () => {
+    const res = await GET(
+      new Request('https://golfersplus.vercel.app/auth/callback?code=abc&next=%2Fauth%2Fnueva-contrasena'),
+    )
+    expect(res.headers.get('location')).toBe('https://golfersplus.vercel.app/auth/nueva-contrasena')
+  })
+
+  it('/recuperar pide el enlace hacia la pantalla de contraseña nueva, no hacia /perfil', () => {
+    const src = readFileSync(join(__dirname, '..', '..', '..', 'recuperar', 'page.tsx'), 'utf-8')
+    expect(src).toMatch(/auth\/callback\?next=\$\{encodeURIComponent\(RUTA_NUEVA_CONTRASENA\)\}/)
+    expect(src).not.toMatch(/next=\/perfil/)
+  })
+})
+
 // Canario estático: ningún código productivo busca tarjetas de ronda libre por
 // nombre con ILIKE (la forma que tenía el reclamo eliminado). Cuando llegue el
 // link tokenizado, el reclamo se hace por token, nunca por nombre.
