@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { armarSalidas, tarjetasAbiertasDeLaTorre, textoDeLaParejaEnLaTorre, textoDelMatchEnLaTorre } from './salidas-de-la-torre'
+import { armarSalidas, detalleDeLaTarjeta, tarjetasAbiertasDeLaTorre, textoDeLaParejaEnLaTorre, textoDelMatchEnLaTorre } from './salidas-de-la-torre'
 import { textoDelEstadoDeLaSalida } from '@/golf/torneo/estado-de-la-salida'
 import type { TarjetaDeGrupo } from '@/lib/data/tournaments/tarjetas-de-grupo'
 import type { CopaEnVivo, MatchEnVivo } from '@/lib/data/tournaments/copa'
@@ -56,6 +56,35 @@ describe('textoDeLaParejaEnLaTorre', () => {
   })
 })
 
+describe('detalleDeLaTarjeta', () => {
+  const copaCon = (m: MatchEnVivo, lados: CopaEnVivo['lados'] = LADOS): CopaEnVivo => ({ lados, marcador: null, sinMarcador: [], matches: [m] })
+
+  it('match de copa: nombres completos, el equipo 1 arriba aunque venga segundo (inbox 22757191), con su equipo', () => {
+    // El caso real: «Sr. vs Ross» con el Senior primero; los nombres completos, nunca «Sr.».
+    const m = match('1', { a: { nombre: 'Cristián Ross Sr.', lado: 'B' }, b: { nombre: 'Pedro Correa', lado: 'A' }, lider: 'b', marcador: '2 UP' })
+    expect(detalleDeLaTarjeta(tarjeta('1', S1), copaCon(m), [], [])).toEqual({
+      jugadores: [{ nombre: 'Pedro Correa', lado: 'A', equipo: 'Junior' }, { nombre: 'Cristián Ross Sr.', lado: 'B', equipo: 'Senior' }],
+      marcador: 'Junior 2 UP',
+    })
+  })
+
+  it('sin empezar: los nombres y sin marcador (no se repite «Pérez vs Ross»)', () => {
+    const m = match('1', { estado: 'sin_empezar', lider: null, marcador: '' })
+    expect(detalleDeLaTarjeta(tarjeta('1', S1), copaCon(m), [], []).marcador).toBeNull()
+  })
+
+  it('sin lados de la copa: los nombres en orden de lado, sin nombre de equipo', () => {
+    const m = match('1', { a: { nombre: 'Bea Ross', lado: 'B' }, b: { nombre: 'Ana Pérez', lado: 'A' } })
+    expect(detalleDeLaTarjeta(tarjeta('1', S1), copaCon(m, null), [], []).jugadores.map((j) => [j.nombre, j.equipo]))
+      .toEqual([['Ana Pérez', null], ['Bea Ross', null]])
+  })
+
+  it('parejas que no partieron: los jugadores del grupo, sin marcador', () => {
+    const pareja: LiveTeam = { id: 'e1', name: 'Lamarca', players: [], team_scores_per_hole: [], team_total: 0, vs_par: 0, thru: 0 }
+    expect(detalleDeLaTarjeta(tarjeta('1', S1, { formatoJuego: 'scramble' }), null, [pareja], ['e1']).marcador).toBeNull()
+  })
+})
+
 describe('armarSalidas', () => {
   const copa: CopaEnVivo = {
     lados: LADOS, marcador: null, sinMarcador: [],
@@ -67,14 +96,15 @@ describe('armarSalidas', () => {
     ],
   }
 
-  it('junta los matches que salen a la misma hora, en orden, con su estado y bajada', () => {
+  it('junta los matches que salen a la misma hora, en orden, con su estado y marcador', () => {
     const salidas = armarSalidas({
       // Los matches 1 y 2 están «cerrado» en la copa: su tarjeta ya se finalizó.
       tarjetas: [tarjeta('1', S1, { cerrada: true }), tarjeta('2', S1, { cerrada: true }), tarjeta('3', S2), tarjeta('4', S2)],
       actividad: { ahora: AHORA, tarjetas: [act('1', 8, 30), act('2', 9, 30), act('3', 6, 25), act('4', 6, 22)] },
       copa, liveLeido: true, equipos: [], envios: [],
     })
-    expect(salidas.map((s) => [s.numero, s.tarjetas.map((t) => t.grupoId), s.estado.tipo, s.bajada.join(' · ')])).toEqual([
+    const marcadores = (s: (typeof salidas)[number]) => s.tarjetas.map((t) => s.detalle[t.grupoId].marcador).join(' · ')
+    expect(salidas.map((s) => [s.numero, s.tarjetas.map((t) => t.grupoId), s.estado.tipo, marcadores(s)])).toEqual([
       [1, ['1', '2'], 'terminada', 'Junior 2&1 · Empate'],
       [2, ['3', '4'], 'sin_anotar', 'Junior 1 UP · AS'],
     ])
@@ -183,13 +213,18 @@ describe('armarSalidas', () => {
       actividad: { ahora: AHORA, tarjetas: [act('1', 4, 2, ['e1']), act('2', 4, 3, ['e2'])] },
       copa: null, liveLeido: true, equipos: [pareja('e2', 'Ross', -1), pareja('e9', 'Otra salida', 3), pareja('e1', 'Lamarca', -2)], envios: [],
     })
-    expect(s.bajada).toEqual(['Lamarca −2', 'Ross −1'])
+    expect(s.detalle['1'].marcador).toBe('Lamarca −2')
+    expect(s.detalle['2'].marcador).toBe('Ross −1')
+    expect(s.detalle['1'].jugadores.map((j) => j.nombre)).toEqual(['Ana Pérez', 'Bea Ross'])
     expect(s.estado).toEqual({ tipo: 'en_curso', tras: 4 })
   })
 
-  it('sin /live: la bajada cae a los jugadores del grupo', () => {
+  it('sin /live: los jugadores del grupo, sin marcador', () => {
     const [s] = armarSalidas({ tarjetas: [tarjeta('1', S1)], actividad: { ahora: AHORA, tarjetas: [act('1', 1, 1)] }, copa: null, liveLeido: true, equipos: [], envios: [] })
-    expect(s.bajada).toEqual(['Ana Pérez, Bea Ross'])
+    expect(s.detalle['1']).toEqual({
+      jugadores: [{ nombre: 'Ana Pérez', lado: null, equipo: null }, { nombre: 'Bea Ross', lado: null, equipo: null }],
+      marcador: null,
+    })
   })
 
   it('hoyos que llegaron tarde: suma los de los grupos de la salida y abre el primer envío', () => {
