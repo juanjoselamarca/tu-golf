@@ -199,14 +199,14 @@ describe('a round stopped from its notification', () => {
   })
 
   it('when a page opens, leaves the list and the tray even if the app was closed; one followed again after stays', async () => {
-    follow(['ABC123', 1_000], ['XYZ789', 5_000], ['LMN456', 1_000])
-    const { kept, open } = stubKeptByServiceWorker([keptStop('ABC123', 2_000), keptStop('XYZ789', 3_000), 'not json'])
+    follow(['ABC123', 1_000], ['XYZ789', 5_000], ['QRS111', 3_000], ['LMN456', 1_000])
+    const { kept, open } = stubKeptByServiceWorker([keptStop('ABC123', 2_000), keptStop('XYZ789', 3_000), keptStop('QRS111', 3_000), 'not json'])
     const seen: string[][] = []
     dropRoundsStoppedFromNotifications(() => seen.push(followed()))
     await settle()
     expect(open).toHaveBeenCalledWith(STOPPED_ROUNDS_CACHE)
-    expect(followed()).toEqual(['XYZ789', 'LMN456'])
-    expect(seen).toEqual([['XYZ789', 'LMN456']])
+    expect(followed()).toEqual(['XYZ789', 'QRS111', 'LMN456'])
+    expect(seen).toEqual([['XYZ789', 'QRS111', 'LMN456']])
     expect(cleared()).toEqual([spectatorTag('ABC123')])
     expect(kept.size).toBe(0)
     expect(fetchMock).not.toHaveBeenCalled()
