@@ -1012,6 +1012,16 @@ create table public."tournament_templates" (
   "is_global" boolean default false not null,
   "created_at" timestamp with time zone default now() not null
 );
+create table public."tournament_watchers" (
+  "id" uuid default gen_random_uuid() not null,
+  "user_id" uuid,
+  "push_subscription_id" uuid,
+  "tournament_id" uuid not null,
+  "player_id" uuid,
+  "group_id" uuid,
+  "target" uuid generated always as (COALESCE(player_id, group_id, tournament_id)) stored,
+  "created_at" timestamp with time zone default now() not null
+);
 create table public."tournaments" (
   "id" uuid default extensions.uuid_generate_v4() not null,
   "name" text not null,
@@ -5569,6 +5579,11 @@ alter table public."tournament_rounds" add constraint "tournament_rounds_pkey" P
 alter table public."tournament_rounds" add constraint "tournament_rounds_round_number_check" CHECK ((round_number >= 2));
 alter table public."tournament_rounds" add constraint "tournament_rounds_tournament_id_round_number_key" UNIQUE (tournament_id, round_number);
 alter table public."tournament_templates" add constraint "tournament_templates_pkey" PRIMARY KEY (id);
+alter table public."tournament_watchers" add constraint "tournament_watchers_identity_chk" CHECK ((num_nonnulls(user_id, push_subscription_id) = 1));
+alter table public."tournament_watchers" add constraint "tournament_watchers_one_target_chk" CHECK ((num_nonnulls(player_id, group_id) <= 1));
+alter table public."tournament_watchers" add constraint "tournament_watchers_pkey" PRIMARY KEY (id);
+alter table public."tournament_watchers" add constraint "tournament_watchers_sub_target_key" UNIQUE (push_subscription_id, target);
+alter table public."tournament_watchers" add constraint "tournament_watchers_user_target_key" UNIQUE (user_id, target);
 alter table public."tournaments" add constraint "tournaments_codigo_key" UNIQUE (codigo);
 alter table public."tournaments" add constraint "tournaments_format_check" CHECK ((format = ANY (ARRAY['stroke_play'::text, 'stableford'::text, 'match_play'::text, 'best_ball'::text, 'scramble'::text, 'foursome'::text])));
 alter table public."tournaments" add constraint "tournaments_formato_juego_check" CHECK ((formato_juego = ANY (ARRAY['stroke_play'::text, 'stableford'::text, 'match_play'::text, 'best_ball'::text, 'scramble'::text, 'foursome'::text])));
@@ -5705,6 +5720,11 @@ alter table public."tournament_prizes" add constraint "tournament_prizes_tournam
 alter table public."tournament_rounds" add constraint "tournament_rounds_course_id_fkey" FOREIGN KEY (course_id) REFERENCES public.courses(id) ON DELETE RESTRICT;
 alter table public."tournament_rounds" add constraint "tournament_rounds_tournament_id_fkey" FOREIGN KEY (tournament_id) REFERENCES public.tournaments(id) ON DELETE CASCADE;
 alter table public."tournament_templates" add constraint "tournament_templates_owner_id_fkey" FOREIGN KEY (owner_id) REFERENCES auth.users(id) ON DELETE CASCADE;
+alter table public."tournament_watchers" add constraint "tournament_watchers_group_id_fkey" FOREIGN KEY (group_id) REFERENCES public.tournament_groups(id) ON DELETE CASCADE;
+alter table public."tournament_watchers" add constraint "tournament_watchers_player_id_fkey" FOREIGN KEY (player_id) REFERENCES public.players(id) ON DELETE CASCADE;
+alter table public."tournament_watchers" add constraint "tournament_watchers_push_subscription_id_fkey" FOREIGN KEY (push_subscription_id) REFERENCES public.push_subscriptions(id) ON DELETE CASCADE;
+alter table public."tournament_watchers" add constraint "tournament_watchers_tournament_id_fkey" FOREIGN KEY (tournament_id) REFERENCES public.tournaments(id) ON DELETE CASCADE;
+alter table public."tournament_watchers" add constraint "tournament_watchers_user_id_fkey" FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
 alter table public."tournaments" add constraint "tournaments_course_id_fkey" FOREIGN KEY (course_id) REFERENCES public.courses(id);
 alter table public."tournaments" add constraint "tournaments_organizer_id_fkey" FOREIGN KEY (organizer_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
 alter sequence public."cerebro_events_id_seq" owned by public."cerebro_events"."id";
@@ -5822,6 +5842,9 @@ CREATE INDEX idx_tournament_groups_ronda_libre ON public.tournament_groups USING
 CREATE INDEX idx_tournament_groups_tournament ON public.tournament_groups USING btree (tournament_id);
 CREATE INDEX idx_tournament_rounds_course ON public.tournament_rounds USING btree (course_id);
 CREATE INDEX idx_tournament_rounds_tournament ON public.tournament_rounds USING btree (tournament_id);
+CREATE INDEX idx_tournament_watchers_group ON public.tournament_watchers USING btree (group_id) WHERE (group_id IS NOT NULL);
+CREATE INDEX idx_tournament_watchers_player ON public.tournament_watchers USING btree (player_id) WHERE (player_id IS NOT NULL);
+CREATE INDEX idx_tournament_watchers_tournament ON public.tournament_watchers USING btree (tournament_id);
 CREATE INDEX idx_tournaments_codigo ON public.tournaments USING btree (codigo) WHERE (codigo IS NOT NULL);
 CREATE INDEX idx_tournaments_course ON public.tournaments USING btree (course_id);
 CREATE INDEX idx_tournaments_es_demo ON public.tournaments USING btree (slug) WHERE (es_demo = true);
@@ -5963,6 +5986,7 @@ alter table public."tournament_prizes" enable row level security;
 alter table public."tournament_roles" enable row level security;
 alter table public."tournament_rounds" enable row level security;
 alter table public."tournament_templates" enable row level security;
+alter table public."tournament_watchers" enable row level security;
 alter table public."tournaments" enable row level security;
 do $$ declare r record; begin
   for r in select policyname, tablename from pg_policies where schemaname='storage'
@@ -6269,6 +6293,7 @@ revoke all on table public."tournament_prizes" from public, anon, authenticated,
 revoke all on table public."tournament_roles" from public, anon, authenticated, service_role, postgres;
 revoke all on table public."tournament_rounds" from public, anon, authenticated, service_role, postgres;
 revoke all on table public."tournament_templates" from public, anon, authenticated, service_role, postgres;
+revoke all on table public."tournament_watchers" from public, anon, authenticated, service_role, postgres;
 revoke all on table public."tournaments" from public, anon, authenticated, service_role, postgres;
 revoke all on sequence public."cerebro_events_id_seq" from public, anon, authenticated, service_role, postgres;
 revoke all on sequence public."coach_events_id_seq" from public, anon, authenticated, service_role, postgres;
@@ -6629,6 +6654,8 @@ grant DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE on
 grant DELETE, INSERT, SELECT, UPDATE on table public."tournament_templates" to authenticated;
 grant DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE on table public."tournament_templates" to postgres;
 grant DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE on table public."tournament_templates" to service_role;
+grant DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE on table public."tournament_watchers" to postgres;
+grant DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE on table public."tournament_watchers" to service_role;
 grant SELECT on table public."tournaments" to anon;
 grant DELETE, INSERT, SELECT, UPDATE on table public."tournaments" to authenticated;
 grant DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE on table public."tournaments" to postgres;
