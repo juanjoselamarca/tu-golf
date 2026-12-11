@@ -13,6 +13,7 @@ import type { StatusAudience } from '@/golf/tournament-status'
 import { TorneoHeader } from '@/components/torneo/TorneoHeader'
 import { useShare } from '@/components/share/useShare'
 import { enlacesDeTorneo } from '@/components/ronda/OpcionesParaCompartir'
+import { FollowTournamentButton } from '@/components/torneo/FollowTournamentButton'
 
 /* ── ConnectionStatus — indicador de conectividad en vivo ── */
 function ConnectionStatus({ empezado }: { empezado: boolean }) {
@@ -58,6 +59,8 @@ export interface LiveHeaderProps {
   progreso?: ProgresoEnVivo
   /** ¿Alguien jugó ya un hoyo? Sin eso el indicador dice «Por comenzar» en vez de «En vivo». */
   empezado?: boolean
+  /** The tournament can be followed now (`canFollowNow`): «Seguir» in its own row, wide enough for every state. */
+  followable?: boolean
 }
 
 function formatLastUpdate(ts: number): string {
@@ -118,7 +121,7 @@ function LiveShareButton({ tournament }: { tournament: LiveTournament }) {
   )
 }
 
-export default function LiveHeader({ tournament, lastUpdate, audiencia = 'player', progreso, empezado = true }: LiveHeaderProps) {
+export default function LiveHeader({ tournament, lastUpdate, audiencia = 'player', progreso, empezado = true, followable = false }: LiveHeaderProps) {
   const showProgress = progreso != null && progreso.total > 0
 
   return (
@@ -134,6 +137,7 @@ export default function LiveHeader({ tournament, lastUpdate, audiencia = 'player
         vista="ficha"
         note={formatLastUpdate(lastUpdate)}
         right={<LiveShareButton tournament={tournament} />}
+        footer={followable ? (onDark) => <FollowTournamentButton follow={{ slug: tournament.slug }} variant={onDark ? 'onDark' : 'full'} /> : undefined}
       />
       <div style={{
         display: 'flex',

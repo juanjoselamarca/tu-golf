@@ -1,5 +1,6 @@
-import { describe, it, expect, afterEach } from 'vitest'
+import { describe, it, expect, afterEach, vi } from 'vitest'
 import { cleanup, render, fireEvent, within, screen } from '@testing-library/react'
+vi.mock('@/lib/push-notifications', () => ({ getPushSupportStatus: () => ({ supported: true }) }))
 import TeamLeaderboard from './TeamLeaderboard'
 import type { LiveTeam } from '../types'
 
@@ -77,5 +78,25 @@ describe('TeamLeaderboard — tablero neto de parejas (diseño v26 · 11)', () =
     expect(encabezados()).toEqual(['Pos', 'Pareja', 'Gross', 'Thru'])
     fireEvent.click(screen.getAllByRole('button')[0])
     expect(screen.getByTestId('tarjeta-del-equipo').textContent).not.toMatch(/HCP|neto/)
+  })
+})
+
+describe('TeamLeaderboard — «Seguir» in the open card', () => {
+  const abrir = () => fireEvent.click(screen.getAllByRole('button', { expanded: false })[0])
+
+  it('while the teams can be followed, the card of a team with its own group offers to follow it as «la pareja»', () => {
+    render(<TeamLeaderboard holeCount={9} formato="scramble" teams={[{ ...lider, follow_group_id: 'g-1' }, segundo]} followSlug="ph" />)
+    abrir()
+    expect(within(screen.getByTestId('tarjeta-del-equipo')).getByRole('button', { name: 'Seguir a la pareja' })).toBeTruthy()
+  })
+
+  it('not without the slug (not followable now) nor without the team\'s group', () => {
+    const { unmount } = render(<TeamLeaderboard holeCount={9} formato="scramble" teams={[{ ...lider, follow_group_id: 'g-1' }, segundo]} />)
+    abrir()
+    expect(within(screen.getByTestId('tarjeta-del-equipo')).queryByRole('button', { name: /Seguir/ })).toBeNull()
+    unmount()
+    render(<TeamLeaderboard holeCount={9} formato="scramble" teams={[lider, segundo]} followSlug="ph" />)
+    abrir()
+    expect(within(screen.getByTestId('tarjeta-del-equipo')).queryByRole('button', { name: /Seguir/ })).toBeNull()
   })
 })

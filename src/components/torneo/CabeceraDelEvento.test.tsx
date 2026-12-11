@@ -2,6 +2,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 
+vi.mock('@/lib/push-notifications', () => ({ getPushSupportStatus: () => ({ supported: true }) }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/' }))
 
 import { CabeceraDelEvento, ALTO_DE_LA_FOTO_DEL_EN_VIVO_PX } from './CabeceraDelEvento'
@@ -27,5 +28,12 @@ describe('CabeceraDelEvento (variante B)', () => {
     expect(screen.getByTestId('cabecera-del-evento-portada').style.height).toBe('44px')
     expect(screen.getByTestId('cabecera-del-evento-compartir').style.height).toBe('44px')
     expect(screen.getByTestId('cabecera-del-evento-en-vivo').textContent).toBe('En vivo')
+  })
+  it('«Seguir» on the photo only when the tournament can be followed now', () => {
+    const { unmount } = render(<CabeceraDelEvento evento={evento} torneo={torneo} estado="en_curso" lastUpdate={Date.now()} followable />)
+    expect(screen.getByRole('button', { name: 'Seguir' })).toBeTruthy()
+    unmount()
+    render(<CabeceraDelEvento evento={evento} torneo={torneo} estado="en_curso" lastUpdate={Date.now()} />)
+    expect(screen.queryByRole('button', { name: 'Seguir' })).toBeNull()
   })
 })

@@ -14,6 +14,7 @@ import path from 'node:path'
 import vm from 'node:vm'
 import { buildSpectatorNotification, spectatorTag } from '@/golf/notifications/spectator'
 import { playerTag, teamTag, tournamentTag } from '@/golf/notifications/tournament-follow'
+import { STOPPED_FOLLOWS_CACHE, unfollowedFromNotification } from '@/lib/tournament-notifications'
 
 type Listener = (event: unknown) => void
 
@@ -35,27 +36,34 @@ function loadServiceWorker() {
     registration: { showNotification, getNotifications, pushManager: { getSubscription, subscribe } },
     location: { origin: 'https://golfersplus.vercel.app' },
   }
-  // Pending "Dejar de seguir": key → the tap time kept as the body.
-  const pending = new Map<string, string>()
+  // One store per cache name: key → body. Pending "Dejar de seguir" keeps the tap time; the stopped ones, the message.
+  const stores = new Map<string, Map<string, string>>()
+  const storeOf = (name: string) => stores.get(name) ?? stores.set(name, new Map()).get(name)!
   const urlOf = (key: string | { url: string }) => (typeof key === 'string' ? key : key.url)
-  const unfollowCache = {
-    put: async (key: string, res: Response) => { pending.set(key, await res.text()) },
+  const cacheOf = (store: Map<string, string>) => ({
+    put: async (key: string, res: Response) => { store.set(key, await res.text()) },
     match: async (key: string | { url: string }) => {
-      const kept = pending.get(urlOf(key))
+      const kept = store.get(urlOf(key))
       return kept === undefined ? undefined : { text: async () => kept }
     },
-    delete: async (key: string) => pending.delete(key),
-    keys: async () => [...pending.keys()].map((url) => ({ url })),
-  }
-  const caches = { keys: async () => [], delete: vi.fn(async () => true), open: vi.fn(async () => unfollowCache) }
+    delete: async (key: string) => store.delete(key),
+    keys: async () => [...store.keys()].map((url) => ({ url })),
+  })
+  const pending = storeOf('golfers-dejar-de-seguir-v1')
+  const stopped = storeOf(STOPPED_FOLLOWS_CACHE)
+  const caches = { keys: async () => [], delete: vi.fn(async () => true), open: vi.fn(async (name: string) => cacheOf(storeOf(name))) }
   const source = readFileSync(path.resolve(process.cwd(), 'public/sw.js'), 'utf8')
   // sw.js carga el módulo de sin señal con importScripts: se evalúa en el mismo sandbox.
-  const sandbox: Record<string, unknown> = { self, caches, Date, Promise, JSON, Set, URL, Response, fetch }
+  const sandbox: Record<string, unknown> = {
+    self, caches, Date, Promise, JSON, Set, URL, Response, fetch,
+    // Looked up on each call, so a test's fake timers apply.
+    setTimeout: (...a: Parameters<typeof setTimeout>) => setTimeout(...a),
+  }
   // Sin la query (`?h=<huella>`): la lleva para que el navegador actualice el SW, no es parte del nombre del archivo.
   sandbox.importScripts = (ruta: string) =>
     vm.runInContext(readFileSync(path.resolve(process.cwd(), 'public', ruta.replace(/^\//, '').split('?')[0]), 'utf8'), sandbox)
   vm.runInNewContext(source, sandbox)
-  return { listeners, showNotification, getNotifications, getSubscription, subscribe, fetch, postMessage, pending, caches }
+  return { listeners, showNotification, getNotifications, getSubscription, subscribe, fetch, postMessage, pending, stopped, caches }
 }
 
 
@@ -153,6 +161,23 @@ describe('public/sw.js — la notificación del espectador se reemplaza por tag'
     expect(sw.showNotification).toHaveBeenCalledTimes(3)
   })
 
+  it('a clear sent while this tag is still being shown closes what gets shown', async () => {
+    const close = vi.fn()
+    const tray: Array<{ title: string; body: string; data: Record<string, unknown>; close: () => void }> = []
+    let finishShowing = () => {}
+    sw.showNotification.mockImplementation(((title: string) => new Promise<void>((resolve) => {
+      finishShowing = () => { tray.push({ title, body: '', data: {}, close }); resolve() }
+    })) as never)
+    sw.getNotifications.mockImplementation(async () => [...tray])
+    const shown = dispatch(sw.listeners, 'message', { data: { type: 'SHOW_NOTIFICATION', payload: clientPayload } })
+    await vi.waitFor(() => expect(sw.showNotification).toHaveBeenCalled())
+    const cleared = dispatch(sw.listeners, 'message', { data: { type: 'CLEAR_NOTIFICATION', payload: { tag: notif.tag } } })
+    await new Promise(resolve => setTimeout(resolve, 0))
+    finishShowing()
+    await Promise.all([shown, cleared])
+    expect(close).toHaveBeenCalled()
+  })
+
   it('un push sin JSON válido no rompe: muestra Golfers+', async () => {
     await dispatch(sw.listeners, 'push', { data: { json: () => { throw new Error('bad') }, text: () => 'hola' } })
     const [title, options] = lastCall()
@@ -180,7 +205,37 @@ describe('public/sw.js — "Dejar de seguir" desde la notificación con la app c
     })
     // No manda la clave p256dh: sólo lo necesario para probar posesión.
     expect(init.body).not.toContain('p256dh')
-    expect(sw.postMessage).toHaveBeenCalledWith({ type: 'UNFOLLOW_ROUND', rondaCodigo: '4YDC3G' })
+    expect(sw.postMessage).toHaveBeenCalledWith({ type: 'UNFOLLOW_ROUND', rondaCodigo: '4YDC3G', ok: true })
+  })
+
+  it('a stop the server did not take at first is retried right away, and the windows hear it once it lands', async () => {
+    vi.useFakeTimers()
+    const refused = { ok: false, status: 503 } as never
+    sw.fetch.mockResolvedValueOnce(refused).mockResolvedValueOnce(refused)
+    const clicked = dispatch(sw.listeners, 'notificationclick', {
+      action: 'unfollow',
+      notification: { close: vi.fn(), data: { rondaCodigo: '4YDC3G' } },
+    })
+    await vi.runAllTimersAsync()
+    await clicked
+    vi.useRealTimers()
+    expect(sw.fetch).toHaveBeenCalledTimes(3)
+    expect(sw.postMessage).toHaveBeenCalledTimes(1)
+    expect(sw.postMessage).toHaveBeenCalledWith({ type: 'UNFOLLOW_ROUND', rondaCodigo: '4YDC3G', ok: true })
+  })
+
+  it('a stop the server never takes tells the windows so, after three tries, and they keep it as followed', async () => {
+    vi.useFakeTimers()
+    sw.fetch.mockResolvedValue({ ok: false, status: 503 } as never)
+    const clicked = dispatch(sw.listeners, 'notificationclick', {
+      action: 'unfollow',
+      notification: { close: vi.fn(), data: { rondaCodigo: '4YDC3G' } },
+    })
+    await vi.runAllTimersAsync()
+    await clicked
+    vi.useRealTimers()
+    expect(sw.fetch).toHaveBeenCalledTimes(3)
+    expect(sw.postMessage).toHaveBeenCalledWith({ type: 'UNFOLLOW_ROUND', rondaCodigo: '4YDC3G', ok: false })
   })
 
   it('pushsubscriptionchange: se re-suscribe con la misma VAPID key y rota en el servidor con la prueba de la vieja', async () => {
@@ -213,12 +268,16 @@ describe('public/sw.js — "Dejar de seguir" desde la notificación con la app c
     expect(sw.fetch).not.toHaveBeenCalled()
   })
 
-  it('si el servidor falla, el click igual termina (la app lo reintenta al abrirse)', async () => {
+  it('si el servidor falla, el click igual termina', async () => {
+    vi.useFakeTimers()
     sw.fetch.mockRejectedValue(new Error('offline') as never)
-    await expect(dispatch(sw.listeners, 'notificationclick', {
+    const clicked = dispatch(sw.listeners, 'notificationclick', {
       action: 'unfollow',
       notification: { close: vi.fn(), data: { rondaCodigo: '4YDC3G' } },
-    })).resolves.toBeDefined()
+    })
+    await vi.runAllTimersAsync()
+    await expect(clicked).resolves.toBeDefined()
+    vi.useRealTimers()
   })
 })
 
@@ -447,6 +506,23 @@ describe('public/sw.js — "Dejar de seguir" a followed tournament, player or te
     expect(sw.caches.delete).not.toHaveBeenCalled()
   })
 
+  it('keeps what was stopped, before telling the open windows, so a board opened later also forgets it', async () => {
+    for (const { follow } of follows) {
+      sw.postMessage.mockImplementationOnce(() => { expect(sw.stopped.size).toBeGreaterThan(0) })
+      await unfollowClick(follow)
+    }
+    expect(sw.caches.open).toHaveBeenCalledWith(STOPPED_FOLLOWS_CACHE)
+    expect([...sw.stopped.values()].map((kept) => unfollowedFromNotification(JSON.parse(kept)))).toEqual(follows.map((f) => f.follow))
+    sw.caches.keys = async () => [STOPPED_FOLLOWS_CACHE] as never
+    await dispatch(sw.listeners, 'activate', {})
+    expect(sw.caches.delete).not.toHaveBeenCalled()
+  })
+
+  it('a round unfollow keeps nothing for the board', async () => {
+    await dispatch(sw.listeners, 'notificationclick', { action: 'unfollow', notification: { close: vi.fn(), data: { rondaCodigo: '4YDC3G' } } })
+    expect(sw.stopped.size).toBe(0)
+  })
+
   it('a pending entry the SW cannot read does not hold back the others', async () => {
     sw.pending.set('not a url', JSON.stringify({ tappedAt: T0 }))
     sw.pending.set(PENDING_KEY_G1, JSON.stringify({ tappedAt: T0 }))
@@ -485,7 +561,7 @@ describe('public/sw.js — "Dejar de seguir" a followed tournament, player or te
     }
   })
 
-  it('a round unfollow is never kept for a retry: the app retries rounds on open', async () => {
+  it('a round unfollow is never kept for a later retry: it retries at once', async () => {
     sw.fetch.mockRejectedValueOnce(new Error('offline') as never)
     await dispatch(sw.listeners, 'notificationclick', {
       action: 'unfollow', notification: { close: vi.fn(), data: { rondaCodigo: '4YDC3G' } },

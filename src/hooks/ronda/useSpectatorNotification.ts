@@ -15,7 +15,9 @@ import { useEffect, useCallback, useRef } from 'react'
 import {
   showSpectatorNotification,
   isFollowingRound,
-  unfollowRound,
+  clearSpectatorNotification,
+  dropFollowedRoundLocally,
+  roundStoppedFromNotification,
   type SpectatorPlayer,
 } from '@/lib/round-notifications'
 import { isPushSupported } from '@/lib/push-notifications'
@@ -54,9 +56,11 @@ export function useSpectatorNotification(opts: UseSpectatorNotificationOptions):
 
   // Listen for "unfollow" messages from the Service Worker
   const handleSWMessage = useCallback((event: MessageEvent) => {
-    if (event.data?.type === 'UNFOLLOW_ROUND' && event.data?.rondaCodigo === codigo) {
-      void unfollowRound(codigo)
-    }
+    // Not stopped on the server: it keeps pushing, so it stays followed here.
+    if (!roundStoppedFromNotification(event.data, codigo)) return
+    dropFollowedRoundLocally(codigo)
+    // This page may have shown it again while the server answered.
+    void clearSpectatorNotification(codigo)
   }, [codigo])
 
   useEffect(() => {

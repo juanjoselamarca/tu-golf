@@ -3,6 +3,7 @@ import { equiposEnOrdenDeSalida, type EquipoDeRonda } from './orden-de-grupos'
 import type { LeerIndicesDePerfil } from '@/lib/data/indices-de-perfil-lectura'
 import { indiceVieneDelPerfil, type FilaIndice } from '@/golf/ronda-libre/permisos'
 import type { ScrambleTeam, BestBallTeam } from '@/golf/formats'
+import { isFollowableTeamCard } from '@/golf/notifications/tournament-follow'
 import {
   resolverCourseData,
   type CourseData,
@@ -27,6 +28,8 @@ export interface ScrambleTeamsResult {
   memberNames: Record<string, string[]>
   /** Hora de salida (ISO) por teamId: la del grupo del equipo (`salidasDeLosEquipos`). */
   salidaPorEquipo: Record<string, string | null>
+  /** The group to follow for each team that can be followed (`followableGroupByTeam`). */
+  followGroupByTeam: Record<string, string>
   /**
    * Equipos con un miembro WD/DQ (`estadoDelEquipoFoursome`). Sólo lo APLICA el
    * foursome (Regla 22: el equipo va al pie); en scramble el equipo sigue
@@ -43,6 +46,8 @@ export interface BestBallTeamsResult {
   memberNames: Record<string, string[]>
   /** Hora de salida (ISO) por teamId: la del grupo del equipo (`salidasDeLosEquipos`). */
   salidaPorEquipo: Record<string, string | null>
+  /** The group to follow for each team that can be followed (`followableGroupByTeam`). */
+  followGroupByTeam: Record<string, string>
   /** Equipos que van al pie: DQ por un descalificado o sin nadie compitiendo (`estadoDelEquipoMejorBola`). */
   estadoPorEquipo: Record<string, EstadoFueraDelRanking>
 }
@@ -58,6 +63,23 @@ export function salidasDeLosEquipos(
   const salidaDeLaRonda = new Map<string, string | null>()
   for (const g of grupos) if (g.ronda_libre_id && !salidaDeLaRonda.has(g.ronda_libre_id)) salidaDeLaRonda.set(g.ronda_libre_id, g.tee_time ?? null)
   return Object.fromEntries(equipos.map((e) => [e.id, salidaDeLaRonda.get(e.ronda_id) ?? null]))
+}
+
+/** A team is followed through its group's card, and only when that card is the team alone (`isFollowableTeamCard`). */
+export function followableGroupByTeam(
+  equipos: readonly Pick<EquipoDeRonda, 'id' | 'ronda_id'>[],
+  grupos: readonly { id: string; ronda_libre_id: string | null }[],
+): Record<string, string> {
+  const groupOfRonda = new Map<string, string>()
+  for (const g of grupos) if (g.ronda_libre_id && !groupOfRonda.has(g.ronda_libre_id)) groupOfRonda.set(g.ronda_libre_id, g.id)
+  const teamsOfRonda = new Map<string, number>()
+  for (const e of equipos) teamsOfRonda.set(e.ronda_id, (teamsOfRonda.get(e.ronda_id) ?? 0) + 1)
+  const out: Record<string, string> = {}
+  for (const e of equipos) {
+    const groupId = groupOfRonda.get(e.ronda_id)
+    if (groupId && isFollowableTeamCard(teamsOfRonda.get(e.ronda_id) ?? 0)) out[e.id] = groupId
+  }
+  return out
 }
 
 /** Estado WD/DQ por id de tarjeta: se lee UNA vez por armado del board (`leerEstadosFuera`). */
@@ -94,7 +116,7 @@ export async function fetchScrambleTeams(
   /** Estado WD/DQ por tarjeta. Sin él, nadie está fuera (scripts y tests de cálculo); el board lo pasa siempre (`armarEquiposDelBoard`). */
   porTarjeta: EstadoPorTarjeta = SIN_ESTADOS,
 ): Promise<ScrambleTeamsResult> {
-  const empty: ScrambleTeamsResult = { teams: [], memberNames: {}, salidaPorEquipo: {}, estadoPorEquipo: {}, estadoScramblePorEquipo: {} }
+  const empty: ScrambleTeamsResult = { teams: [], memberNames: {}, salidaPorEquipo: {}, followGroupByTeam: {}, estadoPorEquipo: {}, estadoScramblePorEquipo: {} }
 
   // 1) Grupos del torneo con su ronda_libre.
   const { data: groups, error: gErr } = await supabase
@@ -155,7 +177,7 @@ export async function fetchScrambleTeams(
     if (estadoScramble) estadoScramblePorEquipo[id] = estadoScramble
   }
 
-  return { teams, memberNames, salidaPorEquipo: salidasDeLosEquipos(eqRows as EquipoDeRonda[], groups), estadoPorEquipo, estadoScramblePorEquipo }
+  return { teams, memberNames, salidaPorEquipo: salidasDeLosEquipos(eqRows as EquipoDeRonda[], groups), followGroupByTeam: followableGroupByTeam(eqRows as EquipoDeRonda[], groups), estadoPorEquipo, estadoScramblePorEquipo }
 }
 
 /**
@@ -192,7 +214,7 @@ export async function fetchBestBallTeams(
   /** Estado WD/DQ por tarjeta. Sin él, nadie está fuera (scripts y tests de cálculo); el board lo pasa siempre (`armarEquiposDelBoard`). */
   porTarjeta: EstadoPorTarjeta = SIN_ESTADOS,
 ): Promise<BestBallTeamsResult> {
-  const empty: BestBallTeamsResult = { teams: [], memberNames: {}, salidaPorEquipo: {}, estadoPorEquipo: {} }
+  const empty: BestBallTeamsResult = { teams: [], memberNames: {}, salidaPorEquipo: {}, followGroupByTeam: {}, estadoPorEquipo: {} }
 
   // 1) Grupos del torneo con su ronda_libre.
   const { data: groups, error: gErr } = await supabase
@@ -308,5 +330,5 @@ export async function fetchBestBallTeams(
     if (estado) estadoPorEquipo[id] = estado
   }
 
-  return { teams, memberNames, salidaPorEquipo: salidasDeLosEquipos(eqRows as EquipoDeRonda[], groups), estadoPorEquipo }
+  return { teams, memberNames, salidaPorEquipo: salidasDeLosEquipos(eqRows as EquipoDeRonda[], groups), followGroupByTeam: followableGroupByTeam(eqRows as EquipoDeRonda[], groups), estadoPorEquipo }
 }

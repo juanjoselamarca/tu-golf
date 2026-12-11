@@ -13,7 +13,10 @@ vi.mock('./round-notifications', () => ({ postToServiceWorker: (m: unknown) => p
 const captureError = vi.fn()
 vi.mock('./error-tracking', () => ({ captureError: (...a: unknown[]) => captureError(...a) }))
 
-import { followTournament, forgetFollowedTournaments, getFollowedTournaments, isFollowingTournament, unfollowTournament } from './tournament-notifications'
+import {
+  STOPPED_FOLLOWS_CACHE, dropFollowsStoppedFromNotifications, followTournament, forgetFollowedTournaments, getFollowedTournaments,
+  isFollowingTournament, subscribeFollowedTournaments, unfollowTournament, unfollowedFromNotification,
+} from './tournament-notifications'
 import { playerTag } from '@/golf/notifications/tournament-follow'
 
 const SUB = { endpoint: 'https://fcm.googleapis.com/fcm/send/abc', keys: { p256dh: 'P256', auth: 'AUTHSECRET' } }
@@ -130,12 +133,111 @@ describe('unfollowTournament', () => {
   })
 })
 
+describe('a follow stopped from its notification', () => {
+  it('reads only the service worker message that names a tournament', () => {
+    expect(unfollowedFromNotification({ type: 'UNFOLLOW_TOURNAMENT', follow: { ...PLAYER, extra: 'x' } })).toEqual(PLAYER)
+    expect(unfollowedFromNotification({ type: 'UNFOLLOW_ROUND', rondaCodigo: 'ABC123' })).toBeNull()
+    expect(unfollowedFromNotification({ type: 'UNFOLLOW_TOURNAMENT', follow: {} })).toBeNull()
+    expect(unfollowedFromNotification(null)).toBeNull()
+  })
+
+  it('leaves this device list while the board is open, without telling the server again', async () => {
+    const worker = new EventTarget()
+    vi.stubGlobal('navigator', { ...navigator, serviceWorker: worker })
+    await followTournament(PLAYER)
+    await followTournament({ slug: 'lb-open' })
+    fetchMock.mockClear()
+    const stop = dropFollowsStoppedFromNotifications()
+    worker.dispatchEvent(new MessageEvent('message', { data: { type: 'UNFOLLOW_TOURNAMENT', follow: PLAYER } }))
+    expect(isFollowingTournament(PLAYER)).toBe(false)
+    expect(isFollowingTournament({ slug: 'lb-open' })).toBe(true)
+    expect(fetchMock).not.toHaveBeenCalled()
+    stop()
+    worker.dispatchEvent(new MessageEvent('message', { data: { type: 'UNFOLLOW_TOURNAMENT', follow: { slug: 'lb-open' } } }))
+    expect(isFollowingTournament({ slug: 'lb-open' })).toBe(true)
+  })
+
+  // Cache Storage as public/sw.js leaves it: one entry per follow stopped from its notification, the message as body.
+  function stubKeptByServiceWorker(bodies: string[]) {
+    const kept = new Map(bodies.map((body, i) => [`https://golfersplus.vercel.app/__dejar-de-seguir?i=${i}`, body]))
+    const cache = {
+      keys: async () => [...kept.keys()].map((url) => ({ url })),
+      match: async (req: { url: string }) => (kept.has(req.url) ? { text: async () => kept.get(req.url)! } : undefined),
+      delete: async (req: { url: string }) => kept.delete(req.url),
+    }
+    const open = vi.fn(async (_name: string) => cache)
+    vi.stubGlobal('caches', { open })
+    return { kept, open }
+  }
+  const stoppedBody = (follow: object) => JSON.stringify({ type: 'UNFOLLOW_TOURNAMENT', follow })
+  const settle = () => new Promise((r) => setTimeout(r, 0))
+
+  it('when the board opens, forgets what was stopped with the app closed, takes it out, and tells no server', async () => {
+    vi.stubGlobal('navigator', { ...navigator, serviceWorker: new EventTarget() })
+    await followTournament(PLAYER)
+    await followTournament({ slug: 'lb-open' })
+    fetchMock.mockClear()
+    const { kept, open } = stubKeptByServiceWorker([stoppedBody(PLAYER), 'not json'])
+    dropFollowsStoppedFromNotifications()
+    await settle()
+    expect(open).toHaveBeenCalledWith(STOPPED_FOLLOWS_CACHE)
+    expect(isFollowingTournament(PLAYER)).toBe(false)
+    expect(isFollowingTournament({ slug: 'lb-open' })).toBe(true)
+    expect(kept.size).toBe(0)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('the message also takes out what was kept, so a follow made again is not forgotten on the next open', async () => {
+    const worker = new EventTarget()
+    vi.stubGlobal('navigator', { ...navigator, serviceWorker: worker })
+    await followTournament(PLAYER)
+    const { kept } = stubKeptByServiceWorker([])
+    dropFollowsStoppedFromNotifications()
+    await settle()
+    kept.set('https://golfersplus.vercel.app/__dejar-de-seguir?slug=lb-open&playerId=p-1', stoppedBody(PLAYER))
+    worker.dispatchEvent(new MessageEvent('message', { data: { type: 'UNFOLLOW_TOURNAMENT', follow: PLAYER } }))
+    await settle()
+    expect(kept.size).toBe(0)
+    await followTournament(PLAYER)
+    dropFollowsStoppedFromNotifications()
+    await settle()
+    expect(isFollowingTournament(PLAYER)).toBe(true)
+  })
+
+  it('without Cache Storage, opening the board forgets nothing and does not throw', async () => {
+    vi.stubGlobal('navigator', { ...navigator, serviceWorker: new EventTarget() })
+    await followTournament(PLAYER)
+    vi.stubGlobal('caches', { open: async () => { throw new Error('SecurityError') } })
+    dropFollowsStoppedFromNotifications()
+    await settle()
+    expect(isFollowingTournament(PLAYER)).toBe(true)
+  })
+})
+
+describe('subscribeFollowedTournaments', () => {
+  it('tells a view each time this device list changes, until its cleanup', async () => {
+    const onChange = vi.fn()
+    const stop = subscribeFollowedTournaments(onChange)
+    await followTournament(PLAYER)
+    expect(onChange).toHaveBeenCalledTimes(1)
+    await unfollowTournament(PLAYER)
+    expect(onChange).toHaveBeenCalledTimes(2)
+    stop()
+    await followTournament(PLAYER)
+    expect(onChange).toHaveBeenCalledTimes(2)
+  })
+})
+
 describe('forgetFollowedTournaments', () => {
   it('leaves no tournament, player or team followed on this device', async () => {
     await followTournament({ slug: 'abierto-los-leones' })
     await followTournament({ slug: 'abierto-los-leones', playerId: 'p1' })
     expect(getFollowedTournaments()).toHaveLength(2)
+    const onChange = vi.fn()
+    const stop = subscribeFollowedTournaments(onChange)
     forgetFollowedTournaments()
+    stop()
     expect(getFollowedTournaments()).toEqual([])
+    expect(onChange).toHaveBeenCalledTimes(1)
   })
 })

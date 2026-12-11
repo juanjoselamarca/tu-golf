@@ -161,6 +161,7 @@ export async function clearSpectatorNotification(codigo: string): Promise<void> 
 // ── Rondas seguidas (este dispositivo) ──
 
 const FOLLOWED_ROUNDS_KEY = 'golfers-followed-rounds'
+const FOLLOWED_ROUNDS_CHANGED = 'golfers-followed-rounds-changed'
 
 export interface FollowedRound {
   codigo: string
@@ -179,6 +180,13 @@ export function getFollowedRounds(): FollowedRound[] {
 
 function saveFollowedRounds(rounds: FollowedRound[]): void {
   try { localStorage.setItem(FOLLOWED_ROUNDS_KEY, JSON.stringify(rounds)) } catch { /* privado / sin storage */ }
+  window.dispatchEvent(new Event(FOLLOWED_ROUNDS_CHANGED))
+}
+
+/** `onChange` runs whenever this device's list changes. Returns the cleanup. */
+export function subscribeFollowedRounds(onChange: () => void): () => void {
+  window.addEventListener(FOLLOWED_ROUNDS_CHANGED, onChange)
+  return () => window.removeEventListener(FOLLOWED_ROUNDS_CHANGED, onChange)
 }
 
 export function isFollowingRound(codigo: string): boolean {
@@ -188,6 +196,18 @@ export function isFollowingRound(codigo: string): boolean {
 /** On sign-out: this device no longer gets any round (releasePushOnSignOut), so none shows as followed. */
 export function forgetFollowedRounds(): void {
   try { localStorage.removeItem(FOLLOWED_ROUNDS_KEY) } catch { /* privado / sin storage */ }
+  window.dispatchEvent(new Event(FOLLOWED_ROUNDS_CHANGED))
+}
+
+/** The service worker's word that the server stopped this round from its notification («Dejar de seguir»). */
+export function roundStoppedFromNotification(data: unknown, codigo: string): boolean {
+  const message = data as { type?: unknown; rondaCodigo?: unknown; ok?: unknown } | null
+  return message?.type === 'UNFOLLOW_ROUND' && message.rondaCodigo === codigo && message.ok === true
+}
+
+/** Drops one round from this device's list only: telling the server is the caller's job. */
+export function dropFollowedRoundLocally(codigo: string): void {
+  saveFollowedRounds(getFollowedRounds().filter(r => r.codigo !== codigo))
 }
 
 export type FollowOutcome = 'ok' | 'unsupported' | 'permission_denied' | 'round_over' | 'error'
@@ -269,9 +289,8 @@ async function unfollowOnServer(codigo: string): Promise<boolean> {
  * UI lo diga.
  */
 export async function unfollowRound(codigo: string): Promise<boolean> {
-  const current = getFollowedRounds()
-  const entry = current.find(r => r.codigo === codigo)
-  saveFollowedRounds(current.filter(r => r.codigo !== codigo))
+  const entry = getFollowedRounds().find(r => r.codigo === codigo)
+  dropFollowedRoundLocally(codigo)
   void clearSpectatorNotification(codigo)
 
   const ok = await unfollowOnServer(codigo)
