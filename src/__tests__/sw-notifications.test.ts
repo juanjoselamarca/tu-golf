@@ -13,6 +13,7 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import vm from 'node:vm'
 import { buildSpectatorNotification, spectatorTag } from '@/golf/notifications/spectator'
+import { playerTag, teamTag, tournamentTag } from '@/golf/notifications/tournament-follow'
 
 type Listener = (event: unknown) => void
 
@@ -22,7 +23,7 @@ const NEXT_DEVICE = { endpoint: 'https://fcm.googleapis.com/fcm/send/dev1-rotado
 function loadServiceWorker() {
   const listeners = new Map<string, Listener>()
   const showNotification = vi.fn(async () => {})
-  const getNotifications = vi.fn(async () => [])
+  const getNotifications = vi.fn(async (): Promise<Array<{ title: string; body: string; data: Record<string, unknown> }>> => [])
   const getSubscription = vi.fn(async () => ({ toJSON: () => DEVICE }))
   const subscribe = vi.fn(async () => ({ toJSON: () => NEXT_DEVICE }))
   const fetch = vi.fn(async () => ({ ok: true }))
@@ -42,7 +43,7 @@ function loadServiceWorker() {
   sandbox.importScripts = (ruta: string) =>
     vm.runInContext(readFileSync(path.resolve(process.cwd(), 'public', ruta.replace(/^\//, '').split('?')[0]), 'utf8'), sandbox)
   vm.runInNewContext(source, sandbox)
-  return { listeners, showNotification, getSubscription, subscribe, fetch, postMessage }
+  return { listeners, showNotification, getNotifications, getSubscription, subscribe, fetch, postMessage }
 }
 
 
@@ -206,5 +207,90 @@ describe('public/sw.js — "Dejar de seguir" desde la notificación con la app c
       action: 'unfollow',
       notification: { close: vi.fn(), data: { rondaCodigo: '4YDC3G' } },
     })).resolves.toBeDefined()
+  })
+})
+
+// Payload as src/lib/push/tournament-update.ts sends it.
+function followPayload(tag: string, version: number, finished = false, title = `Copa Leones · v${version}`) {
+  return {
+    title, body: 'Lamarca −2 · Thru 5', tag, type: 'tournament-follow', finished,
+    data: { url: '/torneo/copa-leones/en-vivo', version, finished, follow: { slug: 'copa-leones' } },
+  }
+}
+const pushFollow = (p: ReturnType<typeof followPayload>) => dispatch(sw.listeners, 'push', { data: { json: () => p } })
+/** What the OS shows for a notification the service worker displayed. */
+const shownAs = ([title, options]: [string, Record<string, unknown>]) => ({ title, body: options.body as string, data: options.data as Record<string, unknown> })
+
+describe('public/sw.js — a followed tournament, player or team', () => {
+  it('the three tags are silent and persistent, and carry the version and what is followed', async () => {
+    for (const tag of [tournamentTag('copa-leones'), playerTag('p1'), teamTag('g1')]) {
+      await pushFollow(followPayload(tag, 301))
+      const [, options] = lastCall()
+      expect(options).toMatchObject({ tag, silent: true, renotify: false, requireInteraction: true })
+      expect(options.data).toMatchObject({ url: '/torneo/copa-leones/en-vivo', version: 301, follow: { slug: 'copa-leones' } })
+    }
+  })
+
+  it('an older board does not replace the shown one: the current one is shown again', async () => {
+    const tag = tournamentTag('copa-leones')
+    await pushFollow(followPayload(tag, 500))
+    sw.getNotifications.mockResolvedValue([shownAs(lastCall())])
+    await pushFollow(followPayload(tag, 300))
+    expect(sw.getNotifications).toHaveBeenCalledWith({ tag })
+    expect(sw.showNotification).toHaveBeenCalledTimes(2)
+    expect(lastCall()[0]).toBe('Copa Leones · v500')
+    expect(lastCall()[1].data).toMatchObject({ version: 500 })
+  })
+
+  it('a newer board replaces it', async () => {
+    const tag = playerTag('p1')
+    await pushFollow(followPayload(tag, 300))
+    sw.getNotifications.mockResolvedValue([shownAs(lastCall())])
+    await pushFollow(followPayload(tag, 400))
+    expect(lastCall()[0]).toBe('Copa Leones · v400')
+  })
+
+  it('a late board does not cover the final, with the service worker alive or restarted', async () => {
+    const tag = tournamentTag('copa-leones')
+    await pushFollow(followPayload(tag, 1810, true, 'Resultado final · Copa Leones'))
+    await pushFollow(followPayload(tag, 1810))
+    expect(sw.showNotification).toHaveBeenCalledTimes(1)
+
+    const final = shownAs(lastCall())
+    sw = loadServiceWorker()
+    sw.getNotifications.mockResolvedValue([final])
+    await pushFollow(followPayload(tag, 1810))
+    expect(lastCall()[0]).toBe('Resultado final · Copa Leones')
+  })
+
+  it('a tournament reopened after its final that moves on is shown again', async () => {
+    const tag = teamTag('g1')
+    await pushFollow(followPayload(tag, 1205, true, 'Resultado final · Copa Leones'))
+    sw.getNotifications.mockResolvedValue([shownAs(lastCall())])
+    await pushFollow(followPayload(tag, 1305))
+    expect(sw.showNotification).toHaveBeenCalledTimes(2)
+    expect(lastCall()[0]).toBe('Copa Leones · v1305')
+  })
+
+  it('two boards in flight: the older one never ends on top of the newer', async () => {
+    const shown: ReturnType<typeof shownAs>[] = []
+    sw.getNotifications.mockImplementation(async () => [...shown])
+    const show = async (title: string, options: Record<string, unknown>) => { shown.splice(0, shown.length, shownAs([title, options])) }
+    sw.showNotification.mockImplementation(show as () => Promise<void>)
+    const tag = tournamentTag('copa-leones')
+    await Promise.all([pushFollow(followPayload(tag, 500)), pushFollow(followPayload(tag, 300))])
+    expect(lastCall()[0]).toBe('Copa Leones · v500')
+  })
+
+  it('without getNotifications (it throws) the board is shown', async () => {
+    sw.getNotifications.mockImplementation(() => { throw new Error('not a function') })
+    await pushFollow(followPayload(tournamentTag('copa-leones'), 100))
+    expect(lastCall()[0]).toBe('Copa Leones · v100')
+  })
+
+  it('without the shown notifications (an error) the board is shown', async () => {
+    sw.getNotifications.mockRejectedValue(new Error('unsupported'))
+    await pushFollow(followPayload(tournamentTag('copa-leones'), 100))
+    expect(lastCall()[0]).toBe('Copa Leones · v100')
   })
 })
