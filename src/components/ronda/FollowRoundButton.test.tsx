@@ -24,7 +24,9 @@ vi.mock('@/lib/round-notifications', () => ({
 const requestPwaInstall = vi.fn()
 vi.mock('@/components/PWAInstallBanner', () => ({ requestPwaInstall: (r: string) => requestPwaInstall(r) }))
 
-import { FollowRoundButton, IOS_INSTALL_REASON, IOS_TOO_OLD_COPY, bottomNoticeStyle } from './FollowRoundButton'
+import { FollowRoundButton, IOS_INSTALL_REASON } from './FollowRoundButton'
+import { IOS_TOO_OLD_COPY } from '@/hooks/useFollowToggle'
+import { bottomNoticeStyle } from '@/components/ui/BottomNotice'
 
 const props = { codigo: '4YDC3G', courseName: 'Los Leones', players: [], hoyosCerrados: 0, totalHoles: 9, formato: null }
 
