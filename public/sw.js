@@ -366,10 +366,9 @@ self.addEventListener('message', (event) => {
 
   if (type === 'CLEAR_NOTIFICATION' && payload?.tag) {
     finishedTags.delete(payload.tag)
-    event.waitUntil(
-      self.registration.getNotifications({ tag: payload.tag }).then((notifications) => {
-        notifications.forEach((n) => n.close())
-      })
-    )
+    // After what this tag is still showing: a clear that runs first leaves it in the tray.
+    event.waitUntil((showQueues.get(payload.tag) || Promise.resolve())
+      .then(() => self.registration.getNotifications({ tag: payload.tag }))
+      .then((notifications) => { notifications.forEach((n) => n.close()) }))
   }
 })

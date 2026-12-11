@@ -161,6 +161,23 @@ describe('public/sw.js — la notificación del espectador se reemplaza por tag'
     expect(sw.showNotification).toHaveBeenCalledTimes(3)
   })
 
+  it('a clear sent while this tag is still being shown closes what gets shown', async () => {
+    const close = vi.fn()
+    const tray: Array<{ title: string; body: string; data: Record<string, unknown>; close: () => void }> = []
+    let finishShowing = () => {}
+    sw.showNotification.mockImplementation(((title: string) => new Promise<void>((resolve) => {
+      finishShowing = () => { tray.push({ title, body: '', data: {}, close }); resolve() }
+    })) as never)
+    sw.getNotifications.mockImplementation(async () => [...tray])
+    const shown = dispatch(sw.listeners, 'message', { data: { type: 'SHOW_NOTIFICATION', payload: clientPayload } })
+    await vi.waitFor(() => expect(sw.showNotification).toHaveBeenCalled())
+    const cleared = dispatch(sw.listeners, 'message', { data: { type: 'CLEAR_NOTIFICATION', payload: { tag: notif.tag } } })
+    await new Promise(resolve => setTimeout(resolve, 0))
+    finishShowing()
+    await Promise.all([shown, cleared])
+    expect(close).toHaveBeenCalled()
+  })
+
   it('un push sin JSON válido no rompe: muestra Golfers+', async () => {
     await dispatch(sw.listeners, 'push', { data: { json: () => { throw new Error('bad') }, text: () => 'hola' } })
     const [title, options] = lastCall()
