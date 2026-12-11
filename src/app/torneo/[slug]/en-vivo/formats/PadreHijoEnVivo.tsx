@@ -70,14 +70,14 @@ function ConTransiciones({ competencia, cerrado, teams, posiciones, ...resto }: 
         </p>
       )}
       <TiraDeLaJugada jugadas={jugadas} version={presentacion.version} />
-      {campeon && celebracion != null && (
+      {celebracion && (
         <SoloPresentacion nombre="celebracion-del-campeon">
           <CelebracionConTrofeo
-            key={celebracion}
+            key={celebracion.version}
             testId="celebracion-del-campeon"
-            titulo={campeon.nombres.length > 1 ? 'Empate en el 1º' : campeon.nombres[0]}
-            subtitulo={campeon.nombres.length > 1 ? campeon.nombres.join(' y ') : 'Campeones'}
-            linea={`neto ${formatVsPar(campeon.vsPar)}`}
+            titulo={celebracion.campeon.nombres.length > 1 ? 'Empate en el 1º' : celebracion.campeon.nombres[0]}
+            subtitulo={celebracion.campeon.nombres.length > 1 ? listaConY(celebracion.campeon.nombres) : 'Campeones'}
+            linea={`neto ${formatVsPar(celebracion.campeon.vsPar)}`}
             colores={COLORES_DORADOS}
             onFin={terminarCelebracion}
           />
@@ -90,5 +90,10 @@ function ConTransiciones({ competencia, cerrado, teams, posiciones, ...resto }: 
 /** «Campeones: Lamarca · Lamarca, neto −6»; con un empate que el desempate no resolvió, las parejas empatadas. */
 export function textoDeLaFranja(c: LiderDeEquipos): string {
   const neto = `neto ${formatVsPar(c.vsPar)}`
-  return c.nombres.length > 1 ? `Empate en el 1º: ${c.nombres.join(' y ')}, ${neto}` : `Campeones: ${c.nombres[0]}, ${neto}`
+  return c.nombres.length > 1 ? `Empate en el 1º: ${listaConY(c.nombres)}, ${neto}` : `Campeones: ${c.nombres[0]}, ${neto}`
+}
+
+/** «A y B», «A, B y C». */
+function listaConY(nombres: readonly string[]): string {
+  return nombres.length <= 1 ? (nombres[0] ?? '') : `${nombres.slice(0, -1).join(', ')} y ${nombres[nombres.length - 1]}`
 }

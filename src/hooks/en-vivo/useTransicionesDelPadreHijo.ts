@@ -61,8 +61,11 @@ export function useTransicionesDelPadreHijo(dato: FotoDelPadreHijo, holeCount: n
   jugadas: JugadaDeLaTira[]
   /** Las campeonas (todas terminadas o torneo cerrado): la franja fija sobre la tabla. null mientras se juega. */
   campeon: LiderDeEquipos | null
-  /** La celebración en curso (su version, para la key); null = ninguna. */
-  celebracion: number | null
+  /**
+   * La celebración en curso: su version (key) y las campeonas de ese momento (fijas: cambiar de categoría a mitad no
+   * cambia el nombre ni la desmonta sin terminar). null = ninguna.
+   */
+  celebracion: { version: number; campeon: LiderDeEquipos } | null
   terminarCelebracion: () => void
 } {
   const reducido = useMovimientoReducido()
@@ -87,10 +90,10 @@ export function useTransicionesDelPadreHijo(dato: FotoDelPadreHijo, holeCount: n
   const termino = animar && comparable && anterior != null && campeon != null
     && terminoConUnaJugada(anterior.competencia, actual.competencia, holeCount)
   const [celebradaEn, setCelebradaEn] = useState(-1)
-  const [celebracion, setCelebracion] = useState<number | null>(null)
-  if (termino && celebradaEn !== version) {
+  const [celebracion, setCelebracion] = useState<{ version: number; campeon: LiderDeEquipos } | null>(null)
+  if (termino && campeon && celebradaEn !== version) {
     setCelebradaEn(version)
-    if (!reducido) setCelebracion(version)
+    if (!reducido) setCelebracion({ version, campeon })
   }
 
   // La marca dura lo que el destello (5 s); después el nombre vuelve a su peso y la clase se va.

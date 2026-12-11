@@ -79,12 +79,16 @@ export function gwiDelPadreHijoEnVivo(
 /**
  * Las parejas campeonas: las del 1º de la tabla cuando ya no queda vuelta (todas terminadas, o el torneo cerrado
  * aunque alguna tarjeta haya quedado incompleta). Más de una = empate que el desempate no resolvió. null mientras se
- * juega, sin nadie que haya jugado o con un dato raro. Nunca lanza.
+ * juega, sin nadie que haya jugado, si alguna pareja del 1º no terminó su vuelta (una tarjeta incompleta no es un
+ * resultado: no se proclama campeona) o con un dato raro. Nunca lanza.
  */
 export function campeonDelPadreHijo(competencia: readonly LiveTeam[], holeCount: number, cerrado = false): LiderDeEquipos | null {
   try {
-    if (!cerrado && !todasTerminadas(competencia, holeCount)) return null
-    return liderDeEquipos(competencia, 'neto')
+    if (!(holeCount > 0) || (!cerrado && !todasTerminadas(competencia, holeCount))) return null
+    const lider = liderDeEquipos(competencia, 'neto')
+    if (!lider) return null
+    const primeros = new Set(lider.ids)
+    return competencia.every((t) => !primeros.has(t.id) || t.thru >= holeCount) ? lider : null
   } catch {
     return null
   }

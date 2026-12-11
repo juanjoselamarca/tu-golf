@@ -257,6 +257,32 @@ describe('Padre-Hijo en vivo: correcciones de la revisión (#1088)', () => {
       expect(celebracion()).toBeNull()
     })
 
+    it('torneo cerrado con la pareja del 1º sin terminar su vuelta: no se proclama campeona', () => {
+      const incompleta = [pareja('ros', -7, 5), pareja('lam', -6, 9), pareja('cha', -4, 9), pareja('vid', -3, 9), pareja('sot', -1, 9)]
+      render(<PadreHijoEnVivo {...props(incompleta, true, { cerrado: true })} />)
+      expect(franja()).toBeNull()
+      expect(celebracion()).toBeNull()
+    })
+
+    it('empate de tres en el 1º: «A, B y C»', () => {
+      const tres = [pareja('lam', -6, 9), pareja('ros', -6, 9), pareja('cha', -6, 9), pareja('vid', -3, 9), pareja('sot', -1, 9)]
+      render(<PadreHijoEnVivo {...props(tres)} />)
+      expect(franja()).toBe('Empate en el 1º: Lamarca · Lamarca, Ross · Ross y Chadwick · Chadwick, neto −6')
+    })
+
+    it('cambiar de competencia durante la celebración no cambia el nombre ni la repite', () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      const { rerender } = render(<PadreHijoEnVivo {...props(casiFin)} />)
+      rerender(<PadreHijoEnVivo {...props(fin)} />)
+      const otra = [pareja('vid', -2, 9), pareja('sot', -1, 9)]
+      rerender(<PadreHijoEnVivo {...props(otra)} />)
+      expect(celebracion()!.textContent).toContain('Lamarca · Lamarca')
+      act(() => { vi.advanceTimersByTime(DURACION_COPA_MS + 10) })
+      expect(celebracion()).toBeNull()
+      rerender(<PadreHijoEnVivo {...props(fin)} />)
+      expect(celebracion()).toBeNull()
+    })
+
     it('empate en el 1º que el desempate no resuelve: las dos parejas, en dorado', () => {
       const antes = [pareja('lam', -6, 9), pareja('ros', -6, 8), pareja('cha', -4, 9), pareja('vid', -3, 9), pareja('sot', -1, 9)]
       const { rerender } = render(<PadreHijoEnVivo {...props(antes)} />)

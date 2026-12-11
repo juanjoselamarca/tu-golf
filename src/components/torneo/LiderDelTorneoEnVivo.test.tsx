@@ -30,8 +30,8 @@ describe('LiderDelTorneoEnVivo (tarjeta del Padre-Hijo en la portada)', () => {
   })
 
   it('los textos de empate', () => {
-    expect(quienLidera({ nombres: ['P1'], vsPar: -1 })).toBe('Lidera P1')
-    expect(quienLidera({ nombres: ['P1', 'P2'], vsPar: -1 })).toBe('Empatan P1 y P2')
-    expect(quienLidera({ nombres: ['P1', 'P2', 'P3'], vsPar: -1 })).toBe('Empatan 3 en el primer lugar')
+    expect(quienLidera({ ids: ['P1'], nombres: ['P1'], vsPar: -1 })).toBe('Lidera P1')
+    expect(quienLidera({ ids: ['P1', 'P2'], nombres: ['P1', 'P2'], vsPar: -1 })).toBe('Empatan P1 y P2')
+    expect(quienLidera({ ids: ['P1', 'P2', 'P3'], nombres: ['P1', 'P2', 'P3'], vsPar: -1 })).toBe('Empatan 3 en el primer lugar')
   })
 })
