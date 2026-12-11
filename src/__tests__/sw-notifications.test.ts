@@ -8,14 +8,14 @@
  * También: "Dejar de seguir" con la app cerrada llega al servidor (review C2) y
  * un avance que llegue después del resultado final no lo tapa (carrera).
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import vm from 'node:vm'
 import { buildSpectatorNotification, spectatorTag } from '@/golf/notifications/spectator'
 import { playerTag, teamTag, tournamentTag } from '@/golf/notifications/tournament-follow'
 import { STOPPED_FOLLOWS_CACHE, unfollowedFromNotification } from '@/lib/tournament-notifications'
-import { STOPPED_ROUNDS_CACHE } from '@/lib/round-notifications'
+import { STOPPED_ROUNDS_CACHE, UNFOLLOW_RETRY_DELAYS_MS } from '@/lib/round-notifications'
 
 type Listener = (event: unknown) => void
 
@@ -218,6 +218,9 @@ describe('public/sw.js — la notificación del espectador se reemplaza por tag'
 })
 
 describe('public/sw.js — "Dejar de seguir" desde la notificación con la app cerrada (review C2)', () => {
+  // A failed assertion would leave the clock fake for every test after it.
+  afterEach(() => { vi.useRealTimers() })
+
   it('borra el watcher en el servidor con la prueba de posesión del dispositivo y avisa a las ventanas', async () => {
     const close = vi.fn()
     await dispatch(sw.listeners, 'notificationclick', {
@@ -269,6 +272,26 @@ describe('public/sw.js — "Dejar de seguir" desde la notificación con la app c
     expect(sw.postMessage).toHaveBeenCalledWith({ type: 'UNFOLLOW_ROUND', rondaCodigo: '4YDC3G', ok: false })
     expect(sw.stoppedRounds.size).toBe(0)
     expect(sw.getNotifications).not.toHaveBeenCalled()
+  })
+
+  it('retries a round stop with the pauses the app uses', async () => {
+    vi.useFakeTimers()
+    sw.fetch.mockResolvedValue({ ok: false, status: 503 } as never)
+    const clicked = dispatch(sw.listeners, 'notificationclick', {
+      action: 'unfollow',
+      notification: { close: vi.fn(), data: { rondaCodigo: '4YDC3G' } },
+    })
+    for (const [tries, delay] of UNFOLLOW_RETRY_DELAYS_MS.entries()) {
+      if (delay > 0) {
+        await vi.advanceTimersByTimeAsync(delay - 1)
+        expect(sw.fetch).toHaveBeenCalledTimes(tries)
+      }
+      await vi.advanceTimersByTimeAsync(delay > 0 ? 1 : 0)
+      expect(sw.fetch).toHaveBeenCalledTimes(tries + 1)
+    }
+    await vi.runAllTimersAsync()
+    await clicked
+    expect(sw.fetch).toHaveBeenCalledTimes(UNFOLLOW_RETRY_DELAYS_MS.length)
   })
 
   it('a round the server stopped is kept with when, and leaves the tray, before the windows hear it', async () => {

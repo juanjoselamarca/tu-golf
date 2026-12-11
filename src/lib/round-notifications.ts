@@ -302,7 +302,8 @@ export async function followRound(codigo: string, courseName: string): Promise<F
   return 'ok'
 }
 
-const UNFOLLOW_RETRY_DELAYS_MS = [0, 500, 1500]
+/** public/sw.js retries a stop from the notification with the same pauses (ROUND_UNFOLLOW_RETRY_DELAYS_MS). */
+export const UNFOLLOW_RETRY_DELAYS_MS = [0, 500, 1500]
 
 /**
  * Avisa al servidor que este dispositivo (y el usuario, si hay sesión) deja de
