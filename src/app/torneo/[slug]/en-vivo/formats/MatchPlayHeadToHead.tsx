@@ -68,7 +68,7 @@ function StatusPill({ tone, label }: { tone: 'live' | 'done' | 'pending'; label:
         alignItems: 'center',
         padding: '4px 10px',
         borderRadius: '999px',
-        fontSize: '12px',
+        fontSize: '13px',
         fontWeight: 600,
         background: bg,
         color: fg,
@@ -106,7 +106,7 @@ export default function MatchPlayHeadToHead({ matches }: MatchPlayHeadToHeadProp
                 {m.player_b.name}
               </div>
               {typeof m.current_hole === 'number' && m.status === 'in_progress' && (
-                <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
+                <div style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
                   Hoyo {m.current_hole}
                 </div>
               )}

@@ -96,7 +96,7 @@ export function FilaDelMatch({ match: m, abierto, onToggle, filaRef, destello }:
             className="num"
             style={{
               display: 'inline-flex', alignItems: 'center', height: `${ALTO_DE_MARCA_PX}px`, padding: '0 6px', borderRadius: '5px',
-              background: 'var(--text)', color: 'var(--bg-surface)', fontSize: '12px', fontWeight: 700, lineHeight: 1,
+              background: 'var(--text)', color: 'var(--bg-surface)', fontSize: '13px', fontWeight: 700, lineHeight: 1,
               fontVariantNumeric: 'tabular-nums', marginBottom: '2px',
             }}
           >
@@ -110,7 +110,7 @@ export function FilaDelMatch({ match: m, abierto, onToggle, filaRef, destello }:
           </span>
         )}
         <span className="num" style={{ fontSize: '17px', fontWeight: 700, lineHeight: 1.2, color: colorLider }}>{principal}</span>
-        {secundaria && <span className="num" style={{ fontSize: '12px', lineHeight: 1.25, color: terminado ? 'var(--text)' : 'var(--text-2)', fontWeight: terminado ? 700 : 400 }}>{secundaria}</span>}
+        {secundaria && <span className="num" style={{ fontSize: '13px', lineHeight: 1.25, color: terminado ? 'var(--text)' : 'var(--text-2)', fontWeight: terminado ? 700 : 400 }}>{secundaria}</span>}
         {/* Se despliega: la flecha leve dice que tocar el match abre su tarjeta hoyo a hoyo (inbox 09-dic). */}
         <svg data-testid="fila-flecha" aria-hidden width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--text-2)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ transform: abierto ? 'rotate(180deg)' : undefined, transition: 'transform 150ms ease-out' }}><path d="m6 9 6 6 6-6" /></svg>
       </span>

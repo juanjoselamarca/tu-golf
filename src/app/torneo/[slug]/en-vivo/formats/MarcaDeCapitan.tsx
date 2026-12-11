@@ -20,7 +20,7 @@ export function MarcaDeCapitan({ lado }: { lado: LadoDeCopa }) {
         display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flex: 'none',
         width: `${ALTO_DE_MARCA_PX}px`, height: `${ALTO_DE_MARCA_PX}px`, borderRadius: '5px',
         background: EQUIPO_DE_COPA[lado].relleno, color: TEXTO_SOBRE_LADO,
-        fontSize: '12px', fontWeight: 700, lineHeight: 1, verticalAlign: '2px',
+        fontSize: '13px', fontWeight: 700, lineHeight: 1, verticalAlign: '2px',
       }}
     >
       C
