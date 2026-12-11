@@ -116,19 +116,25 @@ describe('pushTournamentUpdate', () => {
 
   it('only the followers of the tournament and of this group: a player of another group waits for his group', async () => {
     armar.mockResolvedValue(board())
-    const { admin } = setup({ watchers: [{ push_subscription_id: 's-other', player_id: 'p-2' }] })
+    const { admin, ops } = setup({ watchers: [{ push_subscription_id: 's-other', player_id: 'p-2' }] })
     expect(await pushTournamentUpdate(admin, 'r-1', recorder().send)).toEqual({ status: 'skipped', reason: 'no_watchers' })
     expect(armar).not.toHaveBeenCalled()
+    // Past the cap, the oldest followers are the ones kept: the same ones on every hole.
+    expect(opsOf(ops, 'tournament_watchers', 'select')[0].order).toBe('created_at')
   })
 
   it('tournament follow: leader and top 3, versioned, without topic, the device gets the anonymous board', async () => {
     armar.mockResolvedValue(board())
     const { send, calls } = recorder()
     const { admin, ops } = setup({ watchers: [{ push_subscription_id: 's-1' }], subscriptions: [sub('s-1', null)] })
+    const before = Date.now()
     const result = await pushTournamentUpdate(admin, 'r-1', send)
     expect(result).toMatchObject({ status: 'sent', sent: 1 })
     expect(armar).toHaveBeenCalledTimes(1)
     expect(armar).toHaveBeenCalledWith('lb-open', { visorConSesion: false })
+    const { sentAt } = (calls[0].payload as { data: { sentAt: number } }).data
+    expect(sentAt).toBeGreaterThanOrEqual(before)
+    expect(sentAt).toBeLessThanOrEqual(Date.now())
     expect(calls).toHaveLength(1)
     expect(calls[0].topic).toBeUndefined()
     expect(calls[0].ttl).toBe(600)
