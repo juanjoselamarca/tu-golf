@@ -161,6 +161,18 @@ describe('FollowTournamentButton', () => {
     expect(button().textContent).toBe('Siguiendo')
   })
 
+  it('«Dejar de seguir?» withdraws itself after 3 seconds without a second tap', () => {
+    vi.useFakeTimers()
+    isFollowingTournament.mockReturnValue(true)
+    render(<FollowTournamentButton follow={{ slug: 'lb-open' }} />)
+    fireEvent.click(button())
+    act(() => { vi.advanceTimersByTime(2999) })
+    expect(button().textContent).toBe('Dejar de seguir?')
+    act(() => { vi.advanceTimersByTime(1) })
+    expect(button().textContent).toBe('Siguiendo')
+    expect(unfollowTournament).not.toHaveBeenCalled()
+  })
+
   it('a question asked again after a list change withdrew it lasts its full time', () => {
     vi.useFakeTimers()
     isFollowingTournament.mockReturnValue(true)
