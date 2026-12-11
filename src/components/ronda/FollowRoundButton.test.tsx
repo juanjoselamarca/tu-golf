@@ -19,6 +19,8 @@ vi.mock('@/lib/round-notifications', () => ({
   followRound: vi.fn(async () => 'ok'),
   unfollowRound: vi.fn(async () => true),
   isFollowingRound: vi.fn(() => false),
+  subscribeFollowedRounds: () => () => {},
+  dropFollowedRoundLocally: vi.fn(),
   showSpectatorNotification: vi.fn(async () => {}),
 }))
 const requestPwaInstall = vi.fn()

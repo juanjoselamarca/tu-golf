@@ -9,6 +9,8 @@ import {
   followRound,
   unfollowRound,
   isFollowingRound,
+  subscribeFollowedRounds,
+  dropFollowedRoundLocally,
   showSpectatorNotification,
   type SpectatorPlayer,
   type FollowOutcome,
@@ -48,6 +50,7 @@ export function FollowRoundButton({
   const toggle = useFollowToggle<Exclude<FollowOutcome, 'ok'>>({
     id: codigo,
     isFollowing: () => isFollowingRound(codigo),
+    subscribeFollowing: subscribeFollowedRounds,
     follow: () => followRound(codigo, courseName),
     unfollow: () => unfollowRound(codigo),
     failCopy: FAIL_COPY,
@@ -59,7 +62,11 @@ export function FollowRoundButton({
     onFollowed: () => {
       if (players.length > 0) void showSpectatorNotification({ courseName, codigo, players, totalHoles, hoyosCerrados, formato })
     },
-    onFollowChange,
+    onFollowChange: (following) => {
+      // A stop from its notification reaches only the server: without this the list keeps it and its next change says «Siguiendo».
+      if (!following) dropFollowedRoundLocally(codigo)
+      onFollowChange?.(following)
+    },
   })
   return (
     <FollowButton

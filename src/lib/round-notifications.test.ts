@@ -10,7 +10,10 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 vi.stubEnv('NEXT_PUBLIC_VAPID_PUBLIC_KEY', 'test-vapid-key')
 vi.mock('./error-tracking', () => ({ captureError: vi.fn(async () => {}) }))
 
-import { triggerRoundUpdatePush, pushThrottleRemainingMs, PUSH_THROTTLE_MS, FORCE_RETRY_DELAYS_MS, forgetFollowedRounds, getFollowedRounds } from './round-notifications'
+import {
+  triggerRoundUpdatePush, pushThrottleRemainingMs, PUSH_THROTTLE_MS, FORCE_RETRY_DELAYS_MS, forgetFollowedRounds, getFollowedRounds,
+  dropFollowedRoundLocally, subscribeFollowedRounds,
+} from './round-notifications'
 
 const fetchMock = vi.fn(async () => ({ ok: true }))
 
@@ -131,7 +134,27 @@ describe('forgetFollowedRounds', () => {
   it('leaves no round followed on this device', () => {
     localStorage.setItem('golfers-followed-rounds', JSON.stringify([{ codigo: 'ABC123', courseName: 'Los Leones', followedAt: 1 }]))
     expect(getFollowedRounds()).toHaveLength(1)
+    const onChange = vi.fn()
+    const stop = subscribeFollowedRounds(onChange)
     forgetFollowedRounds()
+    stop()
     expect(getFollowedRounds()).toEqual([])
+    expect(onChange).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('dropFollowedRoundLocally', () => {
+  it('drops only that round, without calling the server, and tells who listens', () => {
+    localStorage.setItem('golfers-followed-rounds', JSON.stringify([
+      { codigo: 'ABC123', courseName: 'Los Leones', followedAt: 1 },
+      { codigo: 'XYZ789', courseName: 'Valle Escondido', followedAt: 2 },
+    ]))
+    const onChange = vi.fn()
+    const stop = subscribeFollowedRounds(onChange)
+    dropFollowedRoundLocally('ABC123')
+    stop()
+    expect(getFollowedRounds().map(r => r.codigo)).toEqual(['XYZ789'])
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 })
