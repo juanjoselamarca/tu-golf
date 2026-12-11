@@ -130,6 +130,31 @@ describe('getPushSupportStatus — gate completo (BUG #14 P2)', () => {
     if (!status.supported) expect(status.reason).toBe('ios_not_pwa')
   })
 
+  describe('without the Web Push APIs, as Safari has them outside the installed app', () => {
+    const removeApis = (names: string[]) => names.forEach((n) => delete (window as unknown as Record<string, unknown>)[n])
+
+    it('an iPhone in Safari is asked to install the app', () => {
+      mockBrowser({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) Version/18.1 Mobile/15E148 Safari/604.1' })
+      removeApis(['Notification'])
+      expect(getPushSupportStatus()).toEqual({ supported: false, reason: 'ios_not_pwa' })
+    })
+
+    it('an iPhone on iOS 15 is told it is too old', () => {
+      mockBrowser({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 15_7 like Mac OS X)' })
+      removeApis(['Notification', 'PushManager'])
+      expect(getPushSupportStatus()).toEqual({ supported: false, reason: 'ios_too_old', minIOSVersion: 16.4 })
+    })
+
+    it('the installed app without them, and any other browser, have no Web Push', () => {
+      mockBrowser({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X)', standaloneNav: true })
+      removeApis(['Notification'])
+      expect(getPushSupportStatus()).toEqual({ supported: false, reason: 'no_browser_api' })
+      mockBrowser({ userAgent: 'Mozilla/5.0 (Linux; Android 12) Chrome/120', pushApiAvailable: false })
+      removeApis(['Notification', 'PushManager'])
+      expect(getPushSupportStatus()).toEqual({ supported: false, reason: 'no_browser_api' })
+    })
+  })
+
   it('iOS 16.4+ con PWA instalado (display-mode): supported', () => {
     mockBrowser({
       userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)',

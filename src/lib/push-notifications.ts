@@ -44,12 +44,8 @@ export type PushSupportStatus =
   | { supported: false; reason: 'no_browser_api' | 'ios_too_old' | 'ios_not_pwa'; minIOSVersion?: number }
 
 export function getPushSupportStatus(): PushSupportStatus {
-  if (typeof window === 'undefined'
-      || !('serviceWorker' in navigator)
-      || !('PushManager' in window)
-      || !('Notification' in window)) {
-    return { supported: false, reason: 'no_browser_api' }
-  }
+  if (typeof window === 'undefined') return { supported: false, reason: 'no_browser_api' }
+  // iPhone first: outside the installed app Safari has no Notification, and what it lacks is being installed.
   if (isIOS()) {
     const v = getIOSVersion()
     if (v != null && v < 16.4) {
@@ -58,6 +54,9 @@ export function getPushSupportStatus(): PushSupportStatus {
     if (!isStandalonePWA()) {
       return { supported: false, reason: 'ios_not_pwa' }
     }
+  }
+  if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
+    return { supported: false, reason: 'no_browser_api' }
   }
   return { supported: true }
 }
