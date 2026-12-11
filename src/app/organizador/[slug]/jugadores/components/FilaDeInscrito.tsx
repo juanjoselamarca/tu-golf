@@ -244,7 +244,7 @@ export function FilaDeInscrito({ p, c }: { p: Player; c: ContextoDeFila }) {
             // El nueve del HCP va bajo su casilla, en cursiva (inbox Juanjo 09-dic): «Front 9» o «Back 9», nada a 18.
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
               <CeldaHcpDelInscrito playerId={p.id} nombre={nombre} inscrito={p.handicap_at_registration} hcp={hcp} aIndice={aIndice} editor={c.editor} falta={falta} escala={nueveQueJuega} />
-              {nueveQueJuega && <span aria-hidden data-testid="escala-del-hcp" style={{ fontSize: 12, fontStyle: 'italic', color: 'var(--text-2)', whiteSpace: 'nowrap' }}>{nueveQueJuega}</span>}
+              {nueveQueJuega && <span aria-hidden data-testid="escala-del-hcp" style={{ fontSize: 13, fontStyle: 'italic', color: 'var(--text-2)', whiteSpace: 'nowrap' }}>{nueveQueJuega}</span>}
             </div>
           )}
         </div>
