@@ -11,8 +11,11 @@ import { followTag, type TournamentFollowRef } from '@/golf/notifications/tourna
 
 const FOLLOW_TOURNAMENT_API = '/api/push/follow-tournament'
 const FOLLOWED_TOURNAMENTS_KEY = 'golfers-followed-tournaments'
+const FOLLOWED_TOURNAMENTS_CHANGED = 'golfers-followed-tournaments-changed'
+/** Where public/sw.js (CACHE_STOPPED_FOLLOWS) keeps each follow stopped from its notification, until a board reads it. */
+export const STOPPED_FOLLOWS_CACHE = 'golfers-seguimientos-detenidos-v1'
 
-const sameFollow = (a: TournamentFollowRef, b: TournamentFollowRef) =>
+export const isSameFollow = (a: TournamentFollowRef, b: TournamentFollowRef) =>
   a.slug === b.slug && (a.playerId ?? null) === (b.playerId ?? null) && (a.groupId ?? null) === (b.groupId ?? null)
 
 /** Only the target, never anything else the caller's object carries. */
@@ -30,10 +33,17 @@ export function getFollowedTournaments(): TournamentFollowRef[] {
 
 function saveFollowedTournaments(follows: TournamentFollowRef[]): void {
   try { localStorage.setItem(FOLLOWED_TOURNAMENTS_KEY, JSON.stringify(follows)) } catch { /* private mode / no storage */ }
+  window.dispatchEvent(new Event(FOLLOWED_TOURNAMENTS_CHANGED))
+}
+
+/** `onChange` runs whenever this device's list changes. Returns the cleanup. */
+export function subscribeFollowedTournaments(onChange: () => void): () => void {
+  window.addEventListener(FOLLOWED_TOURNAMENTS_CHANGED, onChange)
+  return () => window.removeEventListener(FOLLOWED_TOURNAMENTS_CHANGED, onChange)
 }
 
 export function isFollowingTournament(ref: TournamentFollowRef): boolean {
-  return getFollowedTournaments().some((f) => sameFollow(f, ref))
+  return getFollowedTournaments().some((f) => isSameFollow(f, ref))
 }
 
 export type TournamentFollowOutcome = 'ok' | 'unsupported' | 'permission_denied' | 'not_live' | 'rate_limited' | 'full' | 'error'
@@ -69,7 +79,7 @@ export async function followTournament(ref: TournamentFollowRef): Promise<Tourna
     return 'error'
   }
 
-  saveFollowedTournaments([...getFollowedTournaments().filter((f) => !sameFollow(f, target)), target])
+  saveFollowedTournaments([...getFollowedTournaments().filter((f) => !isSameFollow(f, target)), target])
   return 'ok'
 }
 
@@ -98,14 +108,55 @@ async function unfollowOnServer(target: TournamentFollowRef): Promise<boolean> {
 export async function unfollowTournament(ref: TournamentFollowRef): Promise<boolean> {
   const target = refOf(ref)
   const current = getFollowedTournaments()
-  const wasFollowing = current.some((f) => sameFollow(f, target))
-  saveFollowedTournaments(current.filter((f) => !sameFollow(f, target)))
+  const wasFollowing = current.some((f) => isSameFollow(f, target))
+  saveFollowedTournaments(current.filter((f) => !isSameFollow(f, target)))
   if (isPushSupported()) void postToServiceWorker({ type: 'CLEAR_NOTIFICATION', payload: { tag: followTag(target) } }).catch(() => {})
 
   const ok = await unfollowOnServer(target)
   if (!ok) {
-    if (wasFollowing) saveFollowedTournaments([...getFollowedTournaments().filter((f) => !sameFollow(f, target)), target])
+    if (wasFollowing) saveFollowedTournaments([...getFollowedTournaments().filter((f) => !isSameFollow(f, target)), target])
     void captureError('unfollow de torneo no confirmado por el servidor', { context: 'notif.unfollow-tournament', level: 'warning', meta: { ...target } })
   }
   return ok
+}
+
+/** The follow the service worker says was stopped from its notification («Dejar de seguir», public/sw.js), or null. */
+export function unfollowedFromNotification(data: unknown): TournamentFollowRef | null {
+  const message = data as { type?: unknown; follow?: Partial<TournamentFollowRef> } | null
+  if (message?.type !== 'UNFOLLOW_TOURNAMENT' || typeof message.follow?.slug !== 'string') return null
+  return refOf(message.follow as TournamentFollowRef)
+}
+
+const forgetFollows = (stopped: TournamentFollowRef[]) => {
+  if (stopped.length > 0) saveFollowedTournaments(getFollowedTournaments().filter((f) => !stopped.some((s) => isSameFollow(f, s))))
+}
+
+async function forgetFollowsKeptByServiceWorker(): Promise<void> {
+  if (typeof caches === 'undefined') return
+  const cache = await caches.open(STOPPED_FOLLOWS_CACHE)
+  const kept = await cache.keys()
+  const stopped = await Promise.all(kept.map(async (request) => {
+    try { return unfollowedFromNotification(JSON.parse((await (await cache.match(request))?.text()) ?? 'null')) } catch { return null }
+  }))
+  forgetFollows(stopped.filter((ref): ref is TournamentFollowRef => ref !== null))
+  await Promise.all(kept.map((request) => cache.delete(request)))
+}
+
+/**
+ * A follow stopped from its notification leaves this device's list: from what the service worker kept, when the board
+ * opens (the app may have been closed when it was tapped), and from its message while the board is open. Only the
+ * list: the service worker already told the server, guarded by when that notification was sent, and a DELETE from here
+ * would skip that guard. Returns the cleanup.
+ */
+export function dropFollowsStoppedFromNotifications(): () => void {
+  const forgetKept = () => forgetFollowsKeptByServiceWorker().catch(() => { /* no Cache Storage: the message still counts */ })
+  const onMessage = (e: MessageEvent) => {
+    const stopped = unfollowedFromNotification(e.data)
+    if (!stopped) return
+    forgetFollows([stopped])
+    void forgetKept()
+  }
+  void forgetKept()
+  navigator.serviceWorker?.addEventListener('message', onMessage)
+  return () => navigator.serviceWorker?.removeEventListener('message', onMessage)
 }

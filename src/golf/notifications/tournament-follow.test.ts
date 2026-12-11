@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  buildCupNotification, buildPlayerNotification, buildTeamNotification, buildTournamentNotification, followScopes, followTable, tournamentFollowScopes,
+  buildCupNotification, buildPlayerNotification, canFollowNow, buildTeamNotification, buildTournamentNotification, followScopes, followTable, tournamentFollowScopes,
   followTag, isFollowableTeamCard, playerTag, teamTag, tournamentTag,
   TAG_FOLLOWED_PLAYER_PREFIX, TAG_FOLLOWED_TEAM_PREFIX, TAG_TOURNAMENT_PREFIX, type FollowedRow, type FollowedTournament,
 } from './tournament-follow'
@@ -54,6 +54,13 @@ describe('what can be followed', () => {
     expect(tournamentFollowScopes('scramble', true)).toEqual(['tournament', 'team'])
     expect(tournamentFollowScopes('match_play', true)).toEqual(['tournament'])
     for (const format of ['stroke_play', 'scramble', 'match_play']) expect(tournamentFollowScopes(format, false)).toEqual([])
+  })
+
+  it('the board offers a follow only while live and only for what the board says', () => {
+    expect(canFollowNow({ live: true, follow: ['tournament', 'team'] }, 'team')).toBe(true)
+    expect(canFollowNow({ live: true, follow: ['tournament', 'team'] }, 'player')).toBe(false)
+    expect(canFollowNow({ live: false, follow: ['tournament', 'team'] }, 'tournament')).toBe(false)
+    expect(canFollowNow({ live: true }, 'tournament')).toBe(false)
   })
 
   it('a group is a team only when its card has one team row', () => {

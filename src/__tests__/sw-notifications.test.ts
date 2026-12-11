@@ -14,6 +14,7 @@ import path from 'node:path'
 import vm from 'node:vm'
 import { buildSpectatorNotification, spectatorTag } from '@/golf/notifications/spectator'
 import { playerTag, teamTag, tournamentTag } from '@/golf/notifications/tournament-follow'
+import { STOPPED_FOLLOWS_CACHE, unfollowedFromNotification } from '@/lib/tournament-notifications'
 
 type Listener = (event: unknown) => void
 
@@ -35,19 +36,22 @@ function loadServiceWorker() {
     registration: { showNotification, getNotifications, pushManager: { getSubscription, subscribe } },
     location: { origin: 'https://golfersplus.vercel.app' },
   }
-  // Pending "Dejar de seguir": key → the tap time kept as the body.
-  const pending = new Map<string, string>()
+  // One store per cache name: key → body. Pending "Dejar de seguir" keeps the tap time; the stopped ones, the message.
+  const stores = new Map<string, Map<string, string>>()
+  const storeOf = (name: string) => stores.get(name) ?? stores.set(name, new Map()).get(name)!
   const urlOf = (key: string | { url: string }) => (typeof key === 'string' ? key : key.url)
-  const unfollowCache = {
-    put: async (key: string, res: Response) => { pending.set(key, await res.text()) },
+  const cacheOf = (store: Map<string, string>) => ({
+    put: async (key: string, res: Response) => { store.set(key, await res.text()) },
     match: async (key: string | { url: string }) => {
-      const kept = pending.get(urlOf(key))
+      const kept = store.get(urlOf(key))
       return kept === undefined ? undefined : { text: async () => kept }
     },
-    delete: async (key: string) => pending.delete(key),
-    keys: async () => [...pending.keys()].map((url) => ({ url })),
-  }
-  const caches = { keys: async () => [], delete: vi.fn(async () => true), open: vi.fn(async () => unfollowCache) }
+    delete: async (key: string) => store.delete(key),
+    keys: async () => [...store.keys()].map((url) => ({ url })),
+  })
+  const pending = storeOf('golfers-dejar-de-seguir-v1')
+  const stopped = storeOf(STOPPED_FOLLOWS_CACHE)
+  const caches = { keys: async () => [], delete: vi.fn(async () => true), open: vi.fn(async (name: string) => cacheOf(storeOf(name))) }
   const source = readFileSync(path.resolve(process.cwd(), 'public/sw.js'), 'utf8')
   // sw.js carga el módulo de sin señal con importScripts: se evalúa en el mismo sandbox.
   const sandbox: Record<string, unknown> = { self, caches, Date, Promise, JSON, Set, URL, Response, fetch }
@@ -55,7 +59,7 @@ function loadServiceWorker() {
   sandbox.importScripts = (ruta: string) =>
     vm.runInContext(readFileSync(path.resolve(process.cwd(), 'public', ruta.replace(/^\//, '').split('?')[0]), 'utf8'), sandbox)
   vm.runInNewContext(source, sandbox)
-  return { listeners, showNotification, getNotifications, getSubscription, subscribe, fetch, postMessage, pending, caches }
+  return { listeners, showNotification, getNotifications, getSubscription, subscribe, fetch, postMessage, pending, stopped, caches }
 }
 
 
@@ -445,6 +449,23 @@ describe('public/sw.js — "Dejar de seguir" a followed tournament, player or te
     sw.caches.keys = async () => ['golfers-dejar-de-seguir-v1'] as never
     await dispatch(sw.listeners, 'activate', {})
     expect(sw.caches.delete).not.toHaveBeenCalled()
+  })
+
+  it('keeps what was stopped, before telling the open windows, so a board opened later also forgets it', async () => {
+    for (const { follow } of follows) {
+      sw.postMessage.mockImplementationOnce(() => { expect(sw.stopped.size).toBeGreaterThan(0) })
+      await unfollowClick(follow)
+    }
+    expect(sw.caches.open).toHaveBeenCalledWith(STOPPED_FOLLOWS_CACHE)
+    expect([...sw.stopped.values()].map((kept) => unfollowedFromNotification(JSON.parse(kept)))).toEqual(follows.map((f) => f.follow))
+    sw.caches.keys = async () => [STOPPED_FOLLOWS_CACHE] as never
+    await dispatch(sw.listeners, 'activate', {})
+    expect(sw.caches.delete).not.toHaveBeenCalled()
+  })
+
+  it('a round unfollow keeps nothing for the board', async () => {
+    await dispatch(sw.listeners, 'notificationclick', { action: 'unfollow', notification: { close: vi.fn(), data: { rondaCodigo: '4YDC3G' } } })
+    expect(sw.stopped.size).toBe(0)
   })
 
   it('a pending entry the SW cannot read does not hold back the others', async () => {

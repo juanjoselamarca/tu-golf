@@ -22,7 +22,10 @@ const SIN_SENAL = self.GolfersSinSenal
 // keeps pushing until the final. The server removes only follows made before both, so a late or slow request never
 // removes a follow made again afterwards. Rounds do not need it: the app retries them on open (cleanupFollowedRounds).
 const CACHE_UNFOLLOWS = 'golfers-dejar-de-seguir-v1'
-const CACHES_VIGENTES = [CACHE_NAME, CACHE_UNFOLLOWS].concat(SIN_SENAL.CACHES)
+// What was stopped from a notification, for the board: it forgets the follow when it opens, even if the app was closed
+// when it was tapped (dropFollowsStoppedFromNotifications, src/lib/tournament-notifications.ts).
+const CACHE_STOPPED_FOLLOWS = 'golfers-seguimientos-detenidos-v1'
+const CACHES_VIGENTES = [CACHE_NAME, CACHE_UNFOLLOWS, CACHE_STOPPED_FOLLOWS].concat(SIN_SENAL.CACHES)
 
 // ── Tags for notification types ──
 const TAG_PLAYER = 'golfers-player-round'
@@ -259,6 +262,12 @@ function retryPendingUnfollows() {
     .catch(() => {})
 }
 
+function rememberStopped(message) {
+  return caches.open(CACHE_STOPPED_FOLLOWS)
+    .then((cache) => cache.put(pendingUnfollowKey(message.follow), new Response(JSON.stringify(message))))
+    .catch(() => {})
+}
+
 function notifyClients(message) {
   return self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
     for (const client of clients) client.postMessage(message)
@@ -283,9 +292,11 @@ self.addEventListener('notificationclick', (event) => {
 
   if (action === 'unfollow' && data.follow) {
     event.notification.close()
+    const stopped = { type: 'UNFOLLOW_TOURNAMENT', follow: data.follow }
+    // Kept before telling the open windows: a board that reads it on that message also takes it out.
     event.waitUntil(Promise.all([
       unfollowTournament(data.follow, data.sentAt),
-      notifyClients({ type: 'UNFOLLOW_TOURNAMENT', follow: data.follow }),
+      rememberStopped(stopped).then(() => notifyClients(stopped)),
     ]))
     return
   }

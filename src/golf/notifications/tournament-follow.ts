@@ -71,6 +71,11 @@ export function tournamentFollowScopes(format: string | null | undefined, played
   return followScopes(format, seJuegaComoCopa({ formato: format, caminoRondaLibre: true, netoVisible: true }))
 }
 
+/** The board offers to follow `scope` only while the tournament is live and the board says it can be followed. */
+export function canFollowNow(t: { live: boolean; follow?: readonly FollowScope[] }, scope: FollowScope): boolean {
+  return t.live && !!t.follow?.includes(scope)
+}
+
 /** A group is followed as a team only when its card is one team: best ball with two pairs in a card is two teams. */
 export function isFollowableTeamCard(teamRows: number): boolean {
   return teamRows === 1
