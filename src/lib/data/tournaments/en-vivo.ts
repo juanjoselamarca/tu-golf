@@ -37,6 +37,7 @@ import { fetchWithdrawnPlayers, pieDeTarjetas, separarTarjetasFueraDelRanking } 
 import { armarCopaDelTorneo, type CopaEnVivo } from './copa'
 import { copaPorIniciar, formatoRealDelTorneo, seJuegaComoCopa } from '@/golf/formats'
 import { torneoSinEmpezar } from '@/golf/tournament-status'
+import { tournamentFollowScopes, type FollowScope } from '@/golf/notifications/tournament-follow'
 
 
 function normalizeModo(raw: unknown): LiveMode {
@@ -102,6 +103,8 @@ export interface TorneoEnVivo {
      * nadie necesita `/neto`. Las filas individuales van en bruto al anónimo (`vista.filasSoloBruto`).
      */
     publicaNetoCompleto: boolean
+    /** What can be followed (`tournamentFollowScopes`); absent in a response built before it. */
+    follow?: readonly FollowScope[]
   }
   players: JugadorEnVivo[]
   teams: LiveTeam[]
@@ -126,7 +129,7 @@ export interface TorneoEnVivo {
  * (sin centinelas): `hcp`/`hcpDisplay` null → sin `handicap_index`; sin `netTotal`
  * o `stablefordTotal` → sin `net_total`/`points_total`.
  */
-function filaEnVivo(p: Player, meta: { categoryId?: string | null; categoryName?: string; groupId?: string | null }): JugadorEnVivo {
+function filaEnVivo(p: Player, meta: { categoryId?: string | null; categoryName?: string; groupId?: string | null; followPlayerId?: string }): JugadorEnVivo {
   const hcp = p.hcpDisplay ?? p.hcp
   return {
     id: p.id ?? '',
@@ -143,6 +146,7 @@ function filaEnVivo(p: Player, meta: { categoryId?: string | null; categoryName?
     clave_empate: p.claveEmpate,
     group_id: meta.groupId ?? null,
     category_id: meta.categoryId ?? null,
+    ...(meta.followPlayerId ? { follow_player_id: meta.followPlayerId } : {}),
   }
 }
 
@@ -170,6 +174,7 @@ export async function armarTorneoEnVivo(
   const formatoReal = formatoRealDelTorneo(row) as LiveFormat
   const grupos = row.tournament_groups ?? []
   const caminoRondaLibre = juegaConTarjetasDeGrupo(grupos)
+  const follow = tournamentFollowScopes(formatoReal, caminoRondaLibre)
   const rondaIdsDeGrupos = grupos.map((g) => g.ronda_libre_id).filter(Boolean) as string[]
   // LB-5 (D1): match play y bola compartida se publican completos.
   const publicaNetoCompleto = caminoRondaLibre && torneoPublicaNetoCompleto({ formatoJuego: formatoReal })
@@ -209,9 +214,14 @@ export async function armarTorneoEnVivo(
     porTarjeta = separadas.porTarjeta
     fuera = pieDeTarjetas(separadas.fuera, ctx, vista, (t) => grupoPorRonda.get(t.ronda_id) ?? null)
     const rondaDeJugador = new Map(tarjetas.map((j) => [j.id, j.ronda_id]))
+    // The board row is the card (`ronda_libre_jugadores.id`); a follow names the tournament player behind it.
+    const playerOfCard = new Map<string, string>()
+    if (follow.includes('player')) {
+      for (const g of grupos) for (const gp of g.tournament_group_players ?? []) if (gp.jugador_ronda_id) playerOfCard.set(gp.jugador_ronda_id, gp.player_id)
+    }
     const out = boardPublicoRondaLibre(separadas.enRanking, ctx, vista)
     players = out.players.map((p) =>
-      filaEnVivo(p, { groupId: (p.id && grupoPorRonda.get(rondaDeJugador.get(p.id) ?? '')) || null }))
+      filaEnVivo(p, { groupId: (p.id && grupoPorRonda.get(rondaDeJugador.get(p.id) ?? '')) || null, followPlayerId: p.id ? playerOfCard.get(p.id) : undefined }))
   } else {
     // Legacy: MISMA query y MISMO motor que el board de /torneo.
     const [hcp, rounds, dbPlayers, retirados] = await Promise.all([
@@ -241,6 +251,7 @@ export async function armarTorneoEnVivo(
     vista,
     caminoRondaLibre,
     publicaNetoCompleto,
+    follow,
     hole_count: holeCount,
     total_rounds: row.total_rounds ?? 1,
     par_total: parTotal,

@@ -29,6 +29,8 @@ export interface LivePlayer {
   /** Con quién empata (`Player.claveEmpate` del motor): misma clave = "T". `null` = sin posición.
    *  `undefined` = respuesta cacheada de antes de la clave: la tabla cae a comparar el score. */
   clave_empate?: string | null
+  /** The tournament player (`players.id`) to follow from this row: only where the board lets follow a player. */
+  follow_player_id?: string
 }
 
 export interface LiveTeam {
@@ -41,6 +43,8 @@ export interface LiveTeam {
   thru: number
   /** Hora de salida del equipo (ISO, `tournament_groups.tee_time`): va en Thru mientras no juega ningún hoyo. */
   salida?: string | null
+  /** The group to follow this team by (`followableGroupByTeam`): absent when its card is not the team alone. */
+  follow_group_id?: string
   /** Clave de empate del motor (`rankTeamsWithCountback`): misma clave = "T"; null = no salió;
    *  undefined = respuesta cacheada sin clave (se cae a comparar vs_par). */
   clave_empate?: string | null

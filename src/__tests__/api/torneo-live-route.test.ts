@@ -163,6 +163,54 @@ describe('GET /api/torneo/[slug]/live', () => {
     }])
   })
 
+  describe('what the board lets follow', () => {
+    const grupo = { id: 'g1', name: 'Grupo 1', ronda_libre_id: 'rl1', tournament_group_players: [
+      { player_id: 'p-ana', jugador_ronda_id: 'j-ana' }, { player_id: 'p-inv', jugador_ronda_id: 'j-inv' },
+    ] }
+    const equipo = (id: string, jugadores: string[]) => ({
+      id, nombre: id, handicap_equipo: null, scores: { 1: 4 }, ronda_id: 'rl1',
+      ronda_equipo_jugadores: jugadores.map((jugador_id, orden) => ({ jugador_id, orden })),
+    })
+    const conGrupo = (formato: string, ronda_equipos: unknown[] = []) => {
+      tablas = {
+        ...tablas,
+        tournaments: { ...RL, modo_juego: 'gross', format: formato, formato_juego: formato, tournament_groups: [grupo] },
+        players: [],
+        ronda_libre_jugadores: JUGADORES,
+        rondas_libres: [{ id: 'rl1', course_id: 'cancha-1', holes: 9, recorridos: null, tees: 'azul' }],
+        tournament_groups: [grupo],
+        ronda_equipos,
+      }
+    }
+
+    it('individual on group cards: the tournament and each player, by the tournament player behind the card', async () => {
+      conGrupo('stroke_play')
+      const json = await (await pedir()).json()
+      expect(json.tournament.follow).toEqual(['tournament', 'player'])
+      expect(json.players.map((p: { id: string; follow_player_id?: string }) => [p.id, p.follow_player_id]))
+        .toEqual([['j-inv', 'p-inv'], ['j-ana', 'p-ana']])
+    })
+
+    it('a team whose card is the team alone, by its group; a card with two teams, none', async () => {
+      conGrupo('scramble', [equipo('e1', ['j-ana', 'j-inv'])])
+      let json = await (await pedir()).json()
+      expect(json.tournament.follow).toEqual(['tournament', 'team'])
+      expect(json.teams.map((t: { follow_group_id?: string }) => t.follow_group_id)).toEqual(['g1'])
+      expect(json.teams[0].players.every((p: { follow_player_id?: string }) => p.follow_player_id === undefined)).toBe(true)
+
+      conGrupo('scramble', [equipo('e1', ['j-ana']), equipo('e2', ['j-inv'])])
+      json = await (await pedir()).json()
+      expect(json.teams).toHaveLength(2)
+      expect(json.teams.map((t: { follow_group_id?: string }) => t.follow_group_id)).toEqual([undefined, undefined])
+    })
+
+    it('a legacy tournament is never told: nothing to follow', async () => {
+      const json = await (await pedir()).json()
+      expect(json.tournament.follow).toEqual([])
+      expect(json.players[0].follow_player_id).toBeUndefined()
+    })
+  })
+
   describe('#813 equipos con un WD/DQ (decisiones de Juanjo, 17-nov)', () => {
     const conEstado = (formato: string, estado: 'withdrawn' | 'disqualified', quien: 'ana' | 'inv') => {
       const grupo = { id: 'g1', name: 'Grupo 1', ronda_libre_id: 'rl1', tournament_group_players: [
