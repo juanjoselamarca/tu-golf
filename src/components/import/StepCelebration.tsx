@@ -323,7 +323,7 @@ export default function StepCelebration({ roundCount, teelessCount, detalle = nu
                 fontSize: '15px',
                 fontWeight: 700,
                 cursor: savingTee || !genero || !selectedColor ? 'default' : 'pointer',
-                opacity: savingTee || !genero || !selectedColor ? 0.6 : 1,
+                opacity: !genero || !selectedColor ? 0.6 : 1,
               }}
             >
               {savingTee ? 'Guardando…' : 'Guardar'}

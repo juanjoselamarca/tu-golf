@@ -209,7 +209,7 @@ export default function HistorialDetallePage() {
               color: 'var(--on-brand-on-bg)', fontWeight: 700, fontSize: '14px',
               padding: '12px 28px', borderRadius: '10px',
               border: 'none', cursor: publicando ? 'wait' : 'pointer',
-              minHeight: '44px', opacity: publicando ? 0.7 : 1,
+              minHeight: '44px',
               transition: 'background 0.2s',
             }}
           >

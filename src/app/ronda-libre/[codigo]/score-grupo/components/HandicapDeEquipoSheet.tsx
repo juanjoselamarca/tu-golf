@@ -65,7 +65,7 @@ export function HandicapDeEquipoSheet({ h }: { h: HandicapDeEquipo }) {
         <button
           type="submit"
           disabled={!h.listo || h.guardando}
-          style={{ ...estiloBotonDeHoja(true), opacity: !h.listo || h.guardando ? 0.5 : 1 }}
+          style={{ ...estiloBotonDeHoja(true), opacity: !h.listo ? 0.5 : 1 }}
         >
           {h.guardando ? 'Guardando…' : 'Guardar'}
         </button>

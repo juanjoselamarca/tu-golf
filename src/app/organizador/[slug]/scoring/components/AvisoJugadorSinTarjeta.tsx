@@ -75,7 +75,7 @@ export function AvisoJugadorSinTarjeta(props: {
       <div style={{ marginTop: '10px' }}>
         <button
           type="button" onClick={crear} disabled={creando}
-          style={{ ...CTA_RELLENO, cursor: creando ? 'wait' : 'pointer', opacity: creando ? 0.7 : 1 }}
+          style={{ ...CTA_RELLENO, cursor: creando ? 'wait' : 'pointer' }}
         >
           {creando ? 'Creando...' : 'Crear su tarjeta'}
         </button>

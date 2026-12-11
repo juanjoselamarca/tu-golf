@@ -22,7 +22,7 @@ export function AvisoSinTarjeta(props: {
   const botonBuscar = (secundario: boolean) => (
     <button
       type="button" onClick={buscar} disabled={buscando}
-      style={{ ...(secundario ? CTA_SECUNDARIO : CTA_RELLENO), cursor: buscando ? 'wait' : 'pointer', opacity: buscando ? 0.7 : 1 }}
+      style={{ ...(secundario ? CTA_SECUNDARIO : CTA_RELLENO), cursor: buscando ? 'wait' : 'pointer' }}
     >
       {buscando ? 'Buscando...' : 'Buscar mi tarjeta'}
     </button>

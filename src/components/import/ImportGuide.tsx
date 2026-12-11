@@ -249,8 +249,8 @@ function DropZone({
         style={{
           width: '100%', padding: 16, borderRadius: 14,
           fontSize: 16, fontWeight: 700,
-          background: uploading ? 'rgba(196,153,42,0.3)' : 'var(--brand-on-bg)',
-          color: uploading ? 'rgba(255,255,255,0.5)' : 'var(--on-brand-on-bg)',
+          background: 'var(--brand-on-bg)',
+          color: 'var(--on-brand-on-bg)',
           border: 'none',
           cursor: uploading ? 'not-allowed' : 'pointer',
           minHeight: 52, transition: 'all 0.2s ease',

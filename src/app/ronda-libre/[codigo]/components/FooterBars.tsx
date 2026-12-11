@@ -157,7 +157,7 @@ export function CorregirTarjetaBar({ onCorregir, corrigiendo, faltan, ayuda }: {
       </div>
       <button
         type="button" onClick={onCorregir} disabled={corrigiendo}
-        style={{ ...BOTON_DE_LA_BARRA, border: 'none', cursor: corrigiendo ? 'default' : 'pointer', opacity: corrigiendo ? 0.7 : 1 }}
+        style={{ ...BOTON_DE_LA_BARRA, border: 'none', cursor: corrigiendo ? 'default' : 'pointer' }}
       >
         {corrigiendo ? 'Abriendo tu tarjeta…' : 'Corregir mi tarjeta'}
       </button>

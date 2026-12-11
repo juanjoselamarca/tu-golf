@@ -155,10 +155,9 @@ export function PlanAssignedCard({ plan, onChangeFocus }: Props) {
                 border: 'none',
                 borderRadius: 10,
                 cursor: accepting ? 'wait' : 'pointer',
-                opacity: accepting ? 0.7 : 1,
                 transition: 'filter 200ms',
               }}
-              onMouseEnter={e => { if (!accepting) e.currentTarget.style.filter = 'brightness(1.08)' }}
+              onMouseEnter={e => { if (!accepting) e.currentTarget.style.filter = 'brightness(0.95)' }}
               onMouseLeave={e => (e.currentTarget.style.filter = 'brightness(1)')}
             >
               {accepting ? 'Aceptando…' : 'Aceptar plan'}

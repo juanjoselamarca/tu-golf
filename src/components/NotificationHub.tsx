@@ -176,7 +176,6 @@ export default function NotificationHub({ onClose }: { onClose: () => void }) {
                   fontSize: '14px', fontWeight: 600,
                   background: subscribed ? 'var(--double)' : 'var(--brand-on-bg)',
                   color: subscribed ? 'var(--bg-surface)' : 'var(--on-brand-on-bg)',
-                  opacity: loading ? 0.6 : 1,
                 }}
               >
                 {loading ? '...' : subscribed ? 'Desactivar' : 'Activar'}

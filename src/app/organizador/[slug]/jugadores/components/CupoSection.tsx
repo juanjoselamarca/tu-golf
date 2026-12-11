@@ -131,7 +131,7 @@ export function CupoSection({ slug, initialMax, approvedCount }: Props) {
               borderRadius: '8px',
               border: 'none',
               cursor: saving || !draftValid ? 'not-allowed' : 'pointer',
-              opacity: saving || !draftValid ? 0.6 : 1,
+              opacity: !draftValid ? 0.6 : 1,
               whiteSpace: 'nowrap',
             }}
           >

@@ -63,7 +63,6 @@ export function MultiRoundControls({
             background: 'var(--brand-on-bg)',
             color: 'var(--on-brand-on-bg)',
             cursor: startingNextRound ? 'not-allowed' : 'pointer',
-            opacity: startingNextRound ? 0.7 : 1,
             marginLeft: 'auto',
           }}
         >

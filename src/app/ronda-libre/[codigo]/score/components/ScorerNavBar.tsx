@@ -94,7 +94,7 @@ export function ScorerNavBar({
             borderRadius: '12px',
             fontSize: finalizarPrincipal ? '16px' : '13px',
             fontWeight: finalizarPrincipal ? 600 : 500,
-            cursor: finalizando ? 'wait' : descartando ? 'not-allowed' : 'pointer', opacity: finalizarInactivo ? 0.7 : 1,
+            cursor: finalizando ? 'wait' : descartando ? 'not-allowed' : 'pointer', opacity: descartando ? 0.7 : 1,
             WebkitTapHighlightColor: 'transparent',
             touchAction: 'manipulation', letterSpacing: '0.01em', minHeight: '48px', whiteSpace: 'nowrap',
             transition: 'background 0.3s ease',

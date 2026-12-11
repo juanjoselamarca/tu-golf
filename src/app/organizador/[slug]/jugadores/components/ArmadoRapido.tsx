@@ -15,10 +15,10 @@ interface Props {
   ocupado: null | 'armar' | 'pareja' | 'salidas' | 'cambio'
 }
 
-const botonPrincipal = (ocupado: boolean) => ({
+const botonPrincipal = (ocupado: boolean, atenuado: boolean) => ({
   width: '100%', minHeight: 52, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
   borderRadius: 12, border: 'none', background: 'var(--brand-on-bg)', color: 'var(--on-brand-on-bg)', fontSize: 16, fontWeight: 600,
-  cursor: ocupado ? 'wait' : 'pointer', opacity: ocupado ? 0.6 : 1, touchAction: 'manipulation' as const,
+  cursor: ocupado ? 'wait' : 'pointer', opacity: atenuado ? 0.6 : 1, touchAction: 'manipulation' as const,
 })
 const nota = { margin: '8px 0 0', fontSize: 13, lineHeight: 1.45, color: 'var(--text-2)' }
 
@@ -40,7 +40,7 @@ export function ArmadoRapido({ copa, parejas, ocupado }: Props) {
     <section aria-label="Armado rápido" style={{ margin: '0 0 20px', display: 'grid', gap: 16 }}>
       {copa && copa.libres > 0 && (
         <div>
-          <button type="button" onClick={copa.onArmar} disabled={ocupado != null} aria-busy={ocupado === 'armar'} style={botonPrincipal(ocupado != null)}>
+          <button type="button" onClick={copa.onArmar} disabled={ocupado != null} aria-busy={ocupado === 'armar'} style={botonPrincipal(ocupado != null, ocupado != null && ocupado !== 'armar')}>
             <Shuffle size={20} aria-hidden="true" />
             {ocupado === 'armar' ? 'Armando…' : `Armar matches (${copa.libres} ${copa.libres === 1 ? 'jugador' : 'jugadores'})`}
           </button>

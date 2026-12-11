@@ -320,7 +320,7 @@ export function FinishedRoundView(props: FinishedRoundViewProps) {
                     width: '100%', padding: '14px', background: 'var(--bg-surface)',
                     border: '1px solid var(--border)', color: 'var(--text)',
                     fontWeight: 600, fontSize: '14px', borderRadius: '12px',
-                    cursor: shareLoading ? 'wait' : 'pointer', opacity: shareLoading ? 0.7 : 1,
+                    cursor: shareLoading ? 'wait' : 'pointer',
                   }}>
                     {shareLoading ? 'Preparando...' : 'Compartir mi score'}
                   </button>
@@ -329,7 +329,7 @@ export function FinishedRoundView(props: FinishedRoundViewProps) {
                 <button onClick={() => void handleShareCard()} disabled={shareLoading} style={{
                   width: '100%', padding: '16px', background: 'var(--brand-on-bg)',
                   color: 'var(--on-brand-on-bg)', fontWeight: 700, fontSize: '16px', border: 'none', borderRadius: '14px',
-                  cursor: shareLoading ? 'wait' : 'pointer', opacity: shareLoading ? 0.7 : 1,
+                  cursor: shareLoading ? 'wait' : 'pointer',
                   boxShadow: '0 4px 20px rgba(201,168,76,0.4)',
                 }}>
                   {shareLoading ? 'Preparando...' : 'Compartir resultado'}

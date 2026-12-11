@@ -196,7 +196,6 @@ const createButtonStyle = (ready: boolean, submitting: boolean): React.CSSProper
   cursor: ready && !submitting ? 'pointer' : 'not-allowed',
   boxShadow: ready ? '0 1px 2px rgba(0,0,0,0.05)' : 'none',
   transition: 'background-color 0.15s ease',
-  opacity: submitting ? 0.7 : 1,
 })
 
 // Panel persistente que lista los blockers de validación. Aparece DENTRO

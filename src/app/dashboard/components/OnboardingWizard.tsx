@@ -252,7 +252,7 @@ export function OnboardingWizard({ userId, userName }: Props) {
             <button
               onClick={handleSaveHandicap}
               disabled={!canAdvanceStep1 || saving}
-              style={{ ...CTA, opacity: canAdvanceStep1 && !saving ? 1 : 0.5 }}
+              style={{ ...CTA, opacity: canAdvanceStep1 ? 1 : 0.5 }}
             >
               {saving ? 'Guardando...' : 'Siguiente'}
             </button>

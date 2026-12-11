@@ -143,10 +143,9 @@ export function RecuperarForm({ emailInicial }: { emailInicial: string }) {
                   border:       'none',
                   cursor:       loading ? 'not-allowed' : 'pointer',
                   fontSize:     '15px',
-                  opacity:      loading ? 0.8 : 1,
                   transition:   'filter 200ms',
                 }}
-                onMouseEnter={(e) => { if (!loading) (e.currentTarget as HTMLButtonElement).style.filter = 'brightness(1.1)' }}
+                onMouseEnter={(e) => { if (!loading) (e.currentTarget as HTMLButtonElement).style.filter = 'brightness(0.95)' }}
                 onMouseLeave={(e) => { (e.currentTarget as HTMLButtonElement).style.filter = 'brightness(1)' }}
               >
                 {loading ? 'Enviando...' : 'Enviar enlace de recuperación'}

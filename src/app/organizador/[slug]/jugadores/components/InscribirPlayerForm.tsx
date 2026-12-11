@@ -63,10 +63,10 @@ interface Props {
 }
 
 /** Botón principal del alta: ancho completo, dorado, ≥52 px (se toca con el pulgar). */
-function botonAgregar(apagado: boolean): React.CSSProperties {
+function botonAgregar(apagado: boolean, ocupado: boolean): React.CSSProperties {
   return {
     width: '100%', minHeight: 52, marginTop: 20, borderRadius: 12, border: 'none', fontSize: 17, fontWeight: 700,
-    background: 'var(--brand-on-bg)', color: 'var(--on-brand-on-bg)', cursor: apagado ? 'not-allowed' : 'pointer', opacity: apagado ? 0.6 : 1,
+    background: 'var(--brand-on-bg)', color: 'var(--on-brand-on-bg)', cursor: ocupado ? 'wait' : apagado ? 'not-allowed' : 'pointer', opacity: apagado ? 0.6 : 1,
     // `AvisoSinIndice` lo trae a la vista con block 'end': que no quede bajo el indicador de inicio de iOS.
     scrollMarginBottom: 'calc(24px + env(safe-area-inset-bottom, 0px))',
   }
@@ -229,7 +229,7 @@ export function InscribirPlayerForm({
           {sinIndicePerfil.pidiendo && (
             <AvisoSinIndice>Sin {presentacionHcp.enFrase} juega con 0. Agrégalo y escríbelo en la lista.</AvisoSinIndice>
           )}
-          <button type="button" onClick={() => { if (campoTee.validarAlEnviar() && sinIndicePerfil.alEnviar()) onInscribir() }} disabled={loading || !selectedProfile} style={botonAgregar(loading || !selectedProfile)}>
+          <button type="button" onClick={() => { if (campoTee.validarAlEnviar() && sinIndicePerfil.alEnviar()) onInscribir() }} disabled={loading || !selectedProfile} style={botonAgregar(!selectedProfile, loading)}>
             {loading ? 'Agregando…' : sinIndicePerfil.pidiendo ? `Agregar sin ${presentacionHcp.enFrase}` : 'Agregar'}
           </button>
         </div>
@@ -311,7 +311,7 @@ export function InscribirPlayerForm({
               return onInscribirGuest()
             }) }}
             disabled={loading || !guestReady}
-            style={botonAgregar(loading || !guestReady)}
+            style={botonAgregar(!guestReady, loading)}
           >
             {loading ? 'Agregando…' : sinIndiceGuest.pidiendo ? `Agregar sin ${presentacionHcp.enFrase}` : 'Agregar'}
           </button>

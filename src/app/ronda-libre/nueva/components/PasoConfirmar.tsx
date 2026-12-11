@@ -264,7 +264,7 @@ export function PasoConfirmar(props: Props) {
           type="button"
           disabled={props.creando || props.problema != null}
           onClick={props.onCrear}
-          style={{ ...primario(props.creando || props.problema != null), flex: 2, minHeight: '52px' }}
+          style={{ ...primario(props.problema != null), flex: 2, minHeight: '52px', ...(props.creando && { cursor: 'wait' }) }}
         >
           {props.creando ? 'Creando ronda...' : 'Crear ronda'}
         </button>

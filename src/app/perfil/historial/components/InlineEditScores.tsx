@@ -112,7 +112,6 @@ export function InlineEditScores({ initialScores, hoyos, estimados, saving, onSa
             fontWeight: 700, fontSize: '14px',
             border: 'none', borderRadius: '8px',
             cursor: saving ? 'not-allowed' : 'pointer',
-            opacity: saving ? 0.7 : 1,
           }}
         >
           {saving ? 'Guardando...' : 'Guardar cambios'}

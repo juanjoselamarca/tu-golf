@@ -32,7 +32,7 @@ export function AvisoSinAccesoBanner({ aviso, recuperacion }: { aviso: AvisoSinA
           <div style={{ marginTop: '10px' }}>
             <button type="button" onClick={recuperacion.recuperar} disabled={!!recuperando} aria-busy={!!recuperando}
               data-testid="recuperar-acceso-invitado"
-              style={{ ...CTA_RELLENO, cursor: recuperando ? 'default' : 'pointer', opacity: recuperando ? 0.7 : 1, fontFamily: 'inherit' }}>
+              style={{ ...CTA_RELLENO, cursor: recuperando ? 'default' : 'pointer', fontFamily: 'inherit' }}>
               {recuperando ? 'Recuperando…' : aviso.cta}
             </button>
           </div>

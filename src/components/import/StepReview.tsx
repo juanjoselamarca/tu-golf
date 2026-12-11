@@ -229,8 +229,8 @@ export default function StepReview({ rounds: rondasIniciales, jobId, aviso, onBa
             disabled={confirmando}
             style={{
               width: '100%', padding: '16px', borderRadius: '14px',
-              background: confirmando ? 'rgba(196,153,42,0.4)' : 'var(--brand-on-bg)',
-              color: confirmando ? 'var(--brand-dark)' : 'var(--on-brand-on-bg)', fontSize: '16px', fontWeight: 700,
+              background: 'var(--brand-on-bg)',
+              color: 'var(--on-brand-on-bg)', fontSize: '16px', fontWeight: 700,
               border: 'none',
               cursor: confirmando ? 'wait' : 'pointer',
               minHeight: '52px',

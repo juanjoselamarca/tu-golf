@@ -114,7 +114,7 @@ export function TarjetaDeLaSalida({ tipo, motor, grupo, detalle, cerrada, quedan
         style={{
           width: '100%', minHeight: '48px', borderRadius: '12px', border: 'none', background: 'var(--brand-on-bg)', color: 'var(--on-brand-on-bg)',
           fontSize: '16px', fontWeight: 600, cursor: m.cerrando || m.congelada ? 'wait' : 'pointer', touchAction: 'manipulation', fontFamily: 'inherit',
-          opacity: m.cerrando || m.congelada ? 0.7 : 1,
+          opacity: m.congelada && !m.cerrando && !m.repintando ? 0.7 : 1,
         }}
       >
         {m.cerrando ? 'Finalizando…' : m.repintando ? 'Actualizando…' : finalizar}

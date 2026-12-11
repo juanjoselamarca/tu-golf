@@ -103,7 +103,7 @@ export function GrupoNavBar({
             fontSize: cierreMatch ? '14px' : '16px', fontWeight: cierreMatch ? 500 : 600,
             cursor: siguienteInactivo ? 'wait' : 'pointer', minHeight: '48px', whiteSpace: 'nowrap',
             touchAction: 'manipulation', letterSpacing: '0.01em',
-            opacity: siguienteInactivo ? 0.7 : 1,
+            opacity: siguienteInactivo && !avisoActualizando ? 0.7 : 1,
           }}
         >
           {avisoActualizando ? 'Actualizando…' : cierreMatch ? 'Siguiente' : <>Siguiente {'→'}</>}
@@ -118,8 +118,8 @@ export function GrupoNavBar({
           aria-label={finalizing ? undefined : terminaEquipo ? 'Terminar mi equipo' : cierreMatch ? 'Finalizar match' : 'Finalizar ronda'}
           style={{
             flex: finalizarPrincipal ? 2 : 1, padding: finalizarPrincipal ? '14px' : '12px',
-            background: finalizing ? '#9ca3af' : finalizarPrincipal ? 'var(--brand-on-bg)' : 'transparent',
-            color: finalizing ? 'var(--brand-dark)' : finalizarPrincipal ? 'var(--on-brand-on-bg)' : 'var(--brand-on-bg)',
+            background: finalizarPrincipal ? 'var(--brand-on-bg)' : 'transparent',
+            color: finalizarPrincipal ? 'var(--on-brand-on-bg)' : 'var(--brand-on-bg)',
             border: finalizarPrincipal ? 'none' : `1px solid rgba(196,153,42,0.4)`,
             borderRadius: '12px',
             fontSize: finalizarPrincipal ? '16px' : '13px',
@@ -127,7 +127,7 @@ export function GrupoNavBar({
             cursor: finalizarInactivo ? 'not-allowed' : 'pointer', minHeight: '48px', whiteSpace: 'nowrap',
             touchAction: 'manipulation', letterSpacing: '0.01em',
             transition: 'background 0.2s ease',
-            opacity: finalizarInactivo ? 0.7 : 1,
+            opacity: congelada && !finalizing && (conSiguiente || !avisoActualizando) ? 0.7 : 1,
           }}
         >
           {avisoActualizando && !conSiguiente

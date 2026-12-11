@@ -274,7 +274,6 @@ export function ScorecardPanel({ tournament, courseHoles, holeCount, entry, solo
               borderRadius: '8px',
               border: 'none',
               cursor: cierre ? 'not-allowed' : 'pointer',
-              opacity: cierre ? 0.8 : 1,
             }}
           >
             {textoBotonCierre(cierre, cierreEsta)}

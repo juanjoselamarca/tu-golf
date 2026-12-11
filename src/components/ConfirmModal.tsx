@@ -233,7 +233,7 @@ function OpenConfirmModal({
               }}
               onMouseEnter={(e) => {
                 ;(e.currentTarget as HTMLButtonElement).style.filter =
-                  'brightness(1.1)'
+                  'brightness(0.95)'
               }}
               onMouseLeave={(e) => {
                 ;(e.currentTarget as HTMLButtonElement).style.filter =
