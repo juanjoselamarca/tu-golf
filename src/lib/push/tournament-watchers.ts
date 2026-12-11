@@ -42,6 +42,7 @@ export async function fetchTournamentWatchers(admin: SupabaseClient, tournamentI
     .from('tournament_watchers')
     .select('user_id, push_subscription_id, player_id, group_id')
     .eq('tournament_id', tournamentId)
+    .order('created_at')
     .limit(MAX_WATCHERS_PER_TOURNAMENT)
   if (error) {
     if (esTablaAusente(error)) {

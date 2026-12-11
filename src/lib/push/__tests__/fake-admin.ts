@@ -18,6 +18,7 @@ export interface FakeOp {
   payload?: unknown
   upsertOptions?: unknown
   limit?: number
+  order?: string
   /** `.single()` / `.maybeSingle()` al final de la cadena. */
   single?: 'single' | 'maybeSingle'
 }
@@ -48,6 +49,7 @@ function makeChain(op: FakeOp, responder: FakeResponder, ops: FakeOp[]) {
     in(column: string, value: unknown) { op.filters.push(['in', column, value]); return chain },
     lt(column: string, value: unknown) { op.filters.push(['lt', column, value]); return chain },
     limit(n: number) { op.limit = n; return chain },
+    order(column: string) { op.order = column; return chain },
     maybeSingle() { op.single = 'maybeSingle'; return Promise.resolve(resolve()) },
     single() { op.single = 'single'; return Promise.resolve(resolve()) },
     then(onFulfilled: (v: FakeResponse) => unknown, onRejected?: (e: unknown) => unknown) {
