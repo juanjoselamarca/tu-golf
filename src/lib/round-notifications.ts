@@ -224,7 +224,8 @@ function stoppedRoundOf(kept: unknown): StoppedRound | null {
     : null
 }
 
-async function forgetRoundsKeptByServiceWorker(): Promise<void> {
+/** Applies the stops the service worker kept (dropRoundsStoppedFromNotifications), and forgets them. */
+export async function forgetRoundsKeptByServiceWorker(): Promise<void> {
   if (typeof caches === 'undefined') return
   const cache = await caches.open(STOPPED_ROUNDS_CACHE)
   const kept = await cache.keys()

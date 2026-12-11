@@ -25,7 +25,7 @@ const followRound = vi.hoisted(() => vi.fn())
 const followTournament = vi.hoisted(() => vi.fn())
 const settle = vi.hoisted(() => vi.fn())
 const pushResumeFor = vi.hoisted(() => vi.fn().mockReturnValue(null))
-const outlasts = vi.hoisted(() => vi.fn((work: Promise<unknown>) => work.then(() => false)))
+const outlasts = vi.hoisted(() => vi.fn((work: Promise<unknown>) => work.then(() => false, () => false)))
 const captureError = vi.hoisted(() => vi.fn())
 vi.mock('@/lib/error-tracking', () => ({ captureError }))
 const followedHere = vi.hoisted(() => ({
@@ -43,14 +43,18 @@ vi.mock('@/lib/push-notifications', () => ({
   pushResumeFor,
   outlastsSignOutBudget: outlasts,
 }))
+// What the service worker kept as stopped from a notification (the app was closed when it was tapped).
+const keptStops = vi.hoisted(() => ({ rounds: vi.fn(async () => {}), tournaments: vi.fn(async () => {}) }))
 vi.mock('@/lib/round-notifications', () => ({
   getFollowedRounds: () => followedHere.rounds,
   forgetFollowedRounds: () => { calls.push('forgetRounds') },
+  forgetRoundsKeptByServiceWorker: keptStops.rounds,
   followRound,
 }))
 vi.mock('@/lib/tournament-notifications', () => ({
   getFollowedTournaments: () => followedHere.tournaments,
   forgetFollowedTournaments: () => { calls.push('forgetTournaments') },
+  forgetFollowsKeptByServiceWorker: keptStops.tournaments,
   followTournament,
 }))
 
@@ -109,6 +113,31 @@ describe('AuthContext: signOut', () => {
     await waitFor(() => expect(screen.getByTestId('quien').textContent).toBe('u1'))
     await signOutNow()
     await waitFor(() => expect(calls).toEqual(['forgetRounds', 'forgetTournaments', 'releasePush:u1', 'signOut', 'forgetRounds', 'forgetTournaments']))
+    expect(released.followed).toEqual(followedHere)
+  })
+
+  it('what was stopped from its notification with the app closed is not kept to follow again', async () => {
+    const before = { ...followedHere }
+    keptStops.rounds.mockImplementationOnce(async () => { await Promise.resolve(); followedHere.rounds = [] })
+    keptStops.tournaments.mockImplementationOnce(async () => { await Promise.resolve(); followedHere.tournaments = [] })
+    try {
+      getUser.mockResolvedValue({ data: { user: sesion.user }, error: null })
+      render(<AuthProvider><SignOut /><QuienSoy /></AuthProvider>)
+      await waitFor(() => expect(screen.getByTestId('quien').textContent).toBe('u1'))
+      await signOutNow()
+      expect(released.followed).toEqual({ rounds: [], tournaments: [] })
+    } finally {
+      Object.assign(followedHere, before)
+    }
+  })
+
+  it('signing out does not wait past its budget for what the service worker kept', async () => {
+    keptStops.rounds.mockImplementationOnce(() => new Promise(() => {}))
+    outlasts.mockImplementationOnce(() => Promise.resolve(true))
+    getUser.mockResolvedValue({ data: { user: sesion.user }, error: null })
+    render(<AuthProvider><SignOut /><QuienSoy /></AuthProvider>)
+    await waitFor(() => expect(screen.getByTestId('quien').textContent).toBe('u1'))
+    await signOutNow()
     expect(released.followed).toEqual(followedHere)
   })
 })
@@ -196,6 +225,23 @@ describe('AuthContext: sign-in', () => {
     await waitFor(() => expect(calls).toContain('signOut'))
     expect(released.followed).toEqual({ rounds: followedHere.rounds, tournaments: [...followedHere.tournaments, ...resumed.tournaments] })
     expect(followTournament).not.toHaveBeenCalled()
+  })
+
+  it('signing out still waits for the follow under way when what the service worker kept cannot be read', async () => {
+    resumePush.mockResolvedValue({ rounds: [{ codigo: 'XYZ789', courseName: 'Prince of Wales', followedAt: 2 }], tournaments: [] })
+    let landRound: (outcome: string) => void = () => {}
+    followRound.mockReturnValue(new Promise((resolve) => { landRound = resolve }))
+    keptStops.rounds.mockImplementationOnce(() => Promise.reject(new Error('SecurityError')))
+    getUser.mockResolvedValue({ data: { user: sesion.user }, error: null })
+    render(<AuthProvider><SignOut /><QuienSoy /></AuthProvider>)
+    await waitFor(() => expect(followRound).toHaveBeenCalledWith('XYZ789', 'Prince of Wales'))
+    calls.length = 0
+    fireEvent.click(screen.getByRole('button', { name: 'Salir' }))
+    await act(async () => {})
+    expect(calls).not.toContain('releasePush:u1')
+    await act(async () => { landRound('ok') })
+    await waitFor(() => expect(calls).toContain('signOut'))
+    expect(released.followed).toEqual({ rounds: followedHere.rounds, tournaments: followedHere.tournaments })
   })
 
   it('signing out before following again takes back what the marker still holds', async () => {
