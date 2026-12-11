@@ -59,6 +59,9 @@ export interface AnotadorDeGrupos {
   motivoParaNoElegir: (grupoId: string, perfil: { id: string; name: string | null }) => string | null
 }
 
+/** El valor de `guardando` mientras se emparejan las salidas: ningún grupo en particular, todos en espera. */
+const SALIDAS_EN_AJUSTE = '__salidas__'
+
 export { COPY_JUEGA_EN_OTRA_SALIDA } from '@/golf/torneo/salidas'
 
 /** Elegir quién anota cada grupo en el paso Grupos, antes de iniciar. null = ya no se elige acá. */
@@ -94,8 +97,11 @@ export function useAnotadorDeGrupos({ tournamentId, slug, groups, players, organ
   const salidaDe = useMemo(() => (porSalida ? salidaDelAnotador(groups) : new Map()), [groups, porSalida])
   const sinCuentas = (grupoId: string) => salidaSinCuentas(groups, grupoId, players, organizerId)
 
+  // Una sola escritura a la vez: el emparejado automático y la elección a mano no se pisan (la del organizador no la
+  // reemplaza un emparejado que leyó la base antes de que él eligiera).
+  const emparejando = useRef(false)
   const elegirEn = async (grupoIds: string[], userId: string | null) => {
-    if (guardando || grupoIds.length === 0) return
+    if (guardando || emparejando.current || grupoIds.length === 0) return
     setGuardando(grupoIds[0])
     try {
       await setGroupsAnotador(createClient(), grupoIds, userId)
@@ -122,14 +128,18 @@ export function useAnotadorDeGrupos({ tournamentId, slug, groups, players, organ
     return motivoParaNoAnotarElGrupo(grupo, groups, cuentasDeLosAprobados(players), perfil, organizerId, jugadoresSinCuenta(groups, players), (g) => g.name)
   }
 
-  // Una sola pasada a la vez (la automática y la del cambio de hora no escriben dos veces ni avisan dos veces).
-  const emparejando = useRef(false)
+  // Una sola pasada a la vez (la automática y la del cambio de hora no escriben dos veces ni avisan dos veces); mientras
+  // corre, los selectores quedan en espera (`guardando`).
   const emparejarSalidas = async () => {
-    if (!activo || !porSalida || emparejando.current) return
+    if (!activo || !porSalida || emparejando.current || guardando) return
     emparejando.current = true
+    setGuardando(SALIDAS_EN_AJUSTE)
     try {
       // Se lee de la base: la hora recién guardada todavía no está en `groups`.
       const frescos = (await listGroups(createClient(), tournamentId)).map((g) => grupoDelPanel(g, players))
+      // Con alguna tarjeta ya armada (el torneo se inició en otra pestaña o la página volvió con «atrás»), el anotador
+      // se cambia en la tarjeta: acá no se ajusta ni se avisa.
+      if (frescos.some((g) => g.ronda_libre_id != null)) return
       const ajustes = ajustesDeAnotadorPorSalida(frescos, cuentasDeLosAprobados(players), organizerId)
       if (ajustes.length === 0) return
       const nombresFrescos = new Map([...nombresDeFuera, ...nombresPorCuenta(frescos, players, organizerId)])
@@ -146,6 +156,7 @@ export function useAnotadorDeGrupos({ tournamentId, slug, groups, players, organ
     } finally {
       await fetchGroups()
       emparejando.current = false
+      setGuardando(null)
     }
   }
 
@@ -160,7 +171,9 @@ export function useAnotadorDeGrupos({ tournamentId, slug, groups, players, organ
   }, [activo, porSalida, groups, players, organizerId])
   const intentada = useRef('')
   useEffect(() => {
-    if (!disparidad || guardando || disparidad === intentada.current) return
+    // Pareja de nuevo: la misma disparidad, si reaparece (un match que se va y vuelve), se intenta otra vez.
+    if (!disparidad) { intentada.current = ''; return }
+    if (guardando || disparidad === intentada.current) return
     intentada.current = disparidad
     void emparejarSalidas()
     // emparejarSalidas se recrea en cada render; la disparidad es lo que manda.

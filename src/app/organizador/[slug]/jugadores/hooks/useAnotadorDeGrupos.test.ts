@@ -101,6 +101,45 @@ describe('useAnotadorDeGrupos', () => {
     expect(setGroupsAnotador).toHaveBeenCalledTimes(1)
   })
 
+  it('la misma disparidad que reaparece tras quedar pareja se vuelve a emparejar', async () => {
+    const dispares = [grupo('1', ['a', 'b'], 'u-a'), grupo('2', ['c', 'd'])]
+    const parejos = [grupo('1', ['a', 'b'], 'u-a'), grupo('2', ['c', 'd'], 'u-a')]
+    enLaBase = dispares
+    const h = renderHook(({ gs }) => useAnotadorDeGrupos({ tournamentId: 't1', slug: 'copa', groups: gs, players, organizerId: 'org', activo: true, porSalida: true, fetchGroups }), { initialProps: { gs: dispares } })
+    await act(async () => {})
+    h.rerender({ gs: parejos })
+    await act(async () => {})
+    h.rerender({ gs: [...dispares] })
+    await act(async () => {})
+    expect(setGroupsAnotador).toHaveBeenCalledTimes(2)
+  })
+
+  it('sin inscritos cargados, o con una tarjeta ya armada en la base, no se empareja ni se avisa', async () => {
+    const dispares = [grupo('1', ['a', 'b'], 'u-a'), grupo('2', ['c', 'd'])]
+    renderHook(() => useAnotadorDeGrupos({ tournamentId: 't1', slug: 'copa', groups: dispares, players: [] as never, organizerId: 'org', activo: true, porSalida: true, fetchGroups }))
+    await act(async () => {})
+    enLaBase = [{ ...dispares[0], ronda_libre_id: 'r1' }, dispares[1]]
+    renderHook(() => useAnotadorDeGrupos({ tournamentId: 't1', slug: 'copa', groups: dispares, players, organizerId: 'org', activo: true, porSalida: true, fetchGroups }))
+    await act(async () => {})
+    expect(setGroupsAnotador).not.toHaveBeenCalled()
+    expect(showWarning).not.toHaveBeenCalled()
+    expect(showError).not.toHaveBeenCalled()
+  })
+
+  it('mientras se empareja, elegir a mano espera (no se pisan)', async () => {
+    let soltar: () => void = () => {}
+    setGroupsAnotador.mockImplementationOnce(() => new Promise<void>((r) => { soltar = r }))
+    const dispares = [grupo('1', ['a', 'b'], 'u-a'), grupo('2', ['c', 'd'])]
+    enLaBase = dispares
+    const h = renderHook(() => useAnotadorDeGrupos({ tournamentId: 't1', slug: 'copa', groups: dispares, players, organizerId: 'org', activo: true, porSalida: true, fetchGroups }))
+    await act(async () => {})
+    expect(h.result.current!.guardando).not.toBeNull()
+    await act(async () => { await h.result.current!.elegir('2', 'u-c') })
+    expect(setGroupsAnotador).toHaveBeenCalledTimes(1)
+    await act(async () => { soltar() })
+    expect(h.result.current!.guardando).toBeNull()
+  })
+
   it('stroke play individual: dos grupos a la misma hora con anotadores distintos no se emparejan solos', async () => {
     renderHook(() => useAnotadorDeGrupos({ tournamentId: 't1', slug: 's', groups: [grupo('1', ['a', 'b'], 'u-a'), grupo('2', ['c', 'd'])], players, organizerId: 'org', activo: true, porSalida: false, fetchGroups }))
     await act(async () => {})
