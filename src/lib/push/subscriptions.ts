@@ -9,6 +9,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { secretsMatch } from '@/lib/secrets'
+import { esTablaAusente } from '@/lib/data/pg-errors'
 import type { PushSubscriptionJson } from './schemas'
 
 export { PushSubscriptionJsonSchema, type PushSubscriptionJson } from './schemas'
@@ -126,11 +127,42 @@ export async function rotatePushSubscription(
   return { id: owned.id }
 }
 
+/** Device-owned follows and the column that makes each one unique per device. */
+const DEVICE_WATCHER_TABLES = [
+  { table: 'round_watchers', key: 'ronda_codigo' },
+  { table: 'tournament_watchers', key: 'target' },
+] as const
+
+/**
+ * Moves the follows of device `fromId` to `intoId`, dropping first the ones `intoId` already has (unique per device and
+ * key). Deleting `from` afterwards cascades: a follow left behind is a follow lost. A missing table (code deployed before
+ * its migration) has nothing to move.
+ */
+async function moveDeviceWatchers(
+  admin: SupabaseClient,
+  { table, key }: (typeof DEVICE_WATCHER_TABLES)[number],
+  fromId: string,
+  intoId: string,
+): Promise<void> {
+  const { data: alreadyFollowed, error: readError } = await admin.from(table).select(key).eq('push_subscription_id', intoId)
+  if (readError) {
+    if (esTablaAusente(readError)) return
+    throw new Error(`${table} merge (read): ${readError.message}`)
+  }
+  const duplicates = ((alreadyFollowed ?? []) as Array<Record<string, string>>).map(w => w[key])
+  if (duplicates.length > 0) {
+    const { error } = await admin.from(table).delete().eq('push_subscription_id', fromId).in(key, duplicates)
+    if (error) throw new Error(`${table} merge (dedupe): ${error.message}`)
+  }
+  const { error: moveError } = await admin.from(table).update({ push_subscription_id: intoId }).eq('push_subscription_id', fromId)
+  if (moveError) throw new Error(`${table} merge (move): ${moveError.message}`)
+}
+
 /**
  * Fusiona la fila vieja del dispositivo en la que ya tiene el endpoint nuevo:
- * sobrevive `into` (su endpoint es el vigente). Los watchers de `from` pasan a
- * `into`; los de rondas que `into` ya sigue se descartan (único por
- * suscripción+ronda). Si `from` tenía usuario e `into` no, lo hereda.
+ * sobrevive `into` (su endpoint es el vigente). Los watchers de `from` (rondas y
+ * torneos) pasan a `into`; los que `into` ya tiene se descartan. Si `from` tenía
+ * usuario e `into` no, lo hereda.
  */
 async function mergeSubscriptionRows(
   admin: SupabaseClient,
@@ -138,20 +170,7 @@ async function mergeSubscriptionRows(
   into: { id: string; user_id: string | null },
   next: PushSubscriptionJson,
 ): Promise<{ id: string }> {
-  const { data: alreadyFollowed } = await admin
-    .from('round_watchers')
-    .select('ronda_codigo')
-    .eq('push_subscription_id', into.id)
-  const dupCodigos = (alreadyFollowed ?? []).map(w => w.ronda_codigo as string)
-  if (dupCodigos.length > 0) {
-    const { error } = await admin.from('round_watchers').delete().eq('push_subscription_id', from.id).in('ronda_codigo', dupCodigos)
-    if (error) throw new Error(`round_watchers merge (dedupe): ${error.message}`)
-  }
-  const { error: moveError } = await admin
-    .from('round_watchers')
-    .update({ push_subscription_id: into.id })
-    .eq('push_subscription_id', from.id)
-  if (moveError) throw new Error(`round_watchers merge (move): ${moveError.message}`)
+  for (const watcherTable of DEVICE_WATCHER_TABLES) await moveDeviceWatchers(admin, watcherTable, from.id, into.id)
 
   const patch: Record<string, unknown> = { p256dh: next.keys.p256dh, auth: next.keys.auth, updated_at: new Date().toISOString() }
   if (from.user_id && !into.user_id) patch.user_id = from.user_id
@@ -163,7 +182,7 @@ async function mergeSubscriptionRows(
   return { id: into.id }
 }
 
-/** Borra suscripciones que el proveedor declaró muertas (410/404). Cascada → round_watchers. */
+/** Borra suscripciones que el proveedor declaró muertas (410/404). Cascada → round_watchers y tournament_watchers. */
 export async function deleteStaleSubscriptions(admin: SupabaseClient, endpoints: string[]): Promise<void> {
   if (endpoints.length === 0) return
   await admin.from('push_subscriptions').delete().in('endpoint', endpoints)
