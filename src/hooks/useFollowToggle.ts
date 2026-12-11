@@ -86,11 +86,16 @@ export function useFollowToggle<Failure extends string>(options: FollowToggleOpt
     setOverrideId(id)
     setFollowingOverride(null)
   }
-  const stored = useSyncExternalStore(subscribeFollowing ?? subscribeNoop, isFollowing, () => false)
-  const following = followingOverride ?? stored
+  const [confirmUnfollow, setConfirmUnfollow] = useState(false)
+  // A change of the device list (sign-out, another button of this board) outranks an earlier tap here.
+  const subscribe = useCallback((onChange: () => void) =>
+    (subscribeFollowing ?? subscribeNoop)(() => { setFollowingOverride(null); setConfirmUnfollow(false); onChange() }), [subscribeFollowing])
+  const stored = useSyncExternalStore(subscribe, isFollowing, () => false)
+  // Unfollowing drops it from the list before the server answers: until then it is still «Siguiendo».
+  const [unfollowing, setUnfollowing] = useState(false)
+  const following = unfollowing || (followingOverride ?? stored)
   const [loading, setLoading] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
-  const [confirmUnfollow, setConfirmUnfollow] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const confirmTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const failureTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -135,12 +140,14 @@ export function useFollowToggle<Failure extends string>(options: FollowToggleOpt
   const handleUnfollow = async () => {
     if (!confirmUnfollow) {
       setConfirmUnfollow(true)
+      if (confirmTimer.current) clearTimeout(confirmTimer.current)
       confirmTimer.current = setTimeout(() => setConfirmUnfollow(false), CONFIRM_MS)
       return
     }
     if (confirmTimer.current) clearTimeout(confirmTimer.current)
     setConfirmUnfollow(false)
     setLoading(true)
+    setUnfollowing(true)
     try {
       // Not confirmed by the server: it keeps pushing, so it stays «Siguiendo».
       if (!(await unfollow())) { showFailure(failCopy.unfollow_failed); return }
@@ -148,6 +155,7 @@ export function useFollowToggle<Failure extends string>(options: FollowToggleOpt
       onFollowChange?.(false)
     } finally {
       setLoading(false)
+      setUnfollowing(false)
     }
   }
 

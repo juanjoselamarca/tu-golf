@@ -49,6 +49,7 @@ export function isFollowingTournament(ref: TournamentFollowRef): boolean {
 /** On sign-out: this device no longer gets any tournament (releasePushOnSignOut), so none shows as followed. */
 export function forgetFollowedTournaments(): void {
   try { localStorage.removeItem(FOLLOWED_TOURNAMENTS_KEY) } catch { /* private mode / no storage */ }
+  window.dispatchEvent(new Event(FOLLOWED_TOURNAMENTS_CHANGED))
 }
 
 export type TournamentFollowOutcome = 'ok' | 'unsupported' | 'permission_denied' | 'not_live' | 'rate_limited' | 'full' | 'error'

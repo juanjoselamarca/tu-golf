@@ -17,7 +17,7 @@ const requestPwaInstall = vi.fn()
 vi.mock('@/components/PWAInstallBanner', () => ({ requestPwaInstall: (r: unknown) => requestPwaInstall(r) }))
 
 import { FollowTournamentButton } from './FollowTournamentButton'
-import { dropFollowsStoppedFromNotifications } from '@/lib/tournament-notifications'
+import { dropFollowsStoppedFromNotifications, forgetFollowedTournaments } from '@/lib/tournament-notifications'
 
 const TEAM = { slug: 'lb-open', groupId: 'g-1' }
 let worker: EventTarget
@@ -31,7 +31,10 @@ beforeEach(() => {
   worker = new EventTarget()
   vi.stubGlobal('navigator', { ...navigator, serviceWorker: worker })
 })
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
 
 const button = () => screen.getByRole('button')
 
@@ -110,6 +113,77 @@ describe('FollowTournamentButton', () => {
     }) })
     act(() => { dropFollowsStoppedFromNotifications() })
     await waitFor(() => expect(button().textContent).toBe('Seguir'))
+  })
+
+  it('after a tap here, signing out turns it back to «Seguir» without leaving the board', async () => {
+    render(<FollowTournamentButton follow={{ slug: 'lb-open' }} />)
+    fireEvent.click(button())
+    await waitFor(() => expect(button().textContent).toBe('Siguiendo'))
+    act(() => { forgetFollowedTournaments() })
+    expect(button().textContent).toBe('Seguir')
+  })
+
+  it('while it stops following it says «Un momento...», though the device list already dropped it', async () => {
+    isFollowingTournament.mockReturnValue(true)
+    let answer: (ok: boolean) => void = () => {}
+    unfollowTournament.mockImplementation(() => {
+      isFollowingTournament.mockReturnValue(false)
+      forgetFollowedTournaments()
+      return new Promise<boolean>((resolve) => { answer = resolve })
+    })
+    render(<FollowTournamentButton follow={{ slug: 'lb-open' }} />)
+    fireEvent.click(button())
+    fireEvent.click(button())
+    expect(button().textContent).toBe('Un momento...')
+    await act(async () => { answer(true) })
+    expect(button().textContent).toBe('Seguir')
+  })
+
+  it('when the server does not confirm the stop, it says so and goes back to «Siguiendo»', async () => {
+    vi.useFakeTimers()
+    isFollowingTournament.mockReturnValue(true)
+    let answer: (ok: boolean) => void = () => {}
+    unfollowTournament.mockImplementation(() => {
+      isFollowingTournament.mockReturnValue(false)
+      forgetFollowedTournaments()
+      return new Promise<boolean>((resolve) => { answer = resolve })
+    })
+    render(<FollowTournamentButton follow={{ slug: 'lb-open' }} />)
+    fireEvent.click(button())
+    fireEvent.click(button())
+    await act(async () => {
+      isFollowingTournament.mockReturnValue(true)
+      forgetFollowedTournaments()
+      answer(false)
+    })
+    expect(button().textContent).toBe('No se pudo dejar de seguir')
+    act(() => { vi.advanceTimersByTime(3500) })
+    expect(button().textContent).toBe('Siguiendo')
+  })
+
+  it('a question asked again after a list change withdrew it lasts its full time', () => {
+    vi.useFakeTimers()
+    isFollowingTournament.mockReturnValue(true)
+    render(<FollowTournamentButton follow={{ slug: 'lb-open' }} />)
+    fireEvent.click(button())
+    act(() => { vi.advanceTimersByTime(2000) })
+    act(() => { forgetFollowedTournaments() })
+    expect(button().textContent).toBe('Siguiendo')
+    fireEvent.click(button())
+    act(() => { vi.advanceTimersByTime(1500) })
+    expect(button().textContent).toBe('Dejar de seguir?')
+  })
+
+  it('a list change while it asks «Dejar de seguir?» withdraws the question', () => {
+    isFollowingTournament.mockReturnValue(true)
+    render(<FollowTournamentButton follow={{ slug: 'lb-open' }} />)
+    fireEvent.click(button())
+    expect(button().textContent).toBe('Dejar de seguir?')
+    isFollowingTournament.mockReturnValue(false)
+    act(() => { forgetFollowedTournaments() })
+    isFollowingTournament.mockReturnValue(true)
+    act(() => { forgetFollowedTournaments() })
+    expect(button().textContent).toBe('Siguiendo')
   })
 
   it('before it hydrates it keeps the height of the button, so the board does not jump when it appears', () => {
