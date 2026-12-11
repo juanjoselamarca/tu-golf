@@ -310,6 +310,25 @@ export async function fetchTarjetasDeMiSalida(supabase: Lector, userId: string, 
   return tarjetas.some((t) => t.rondaId === rondaId) ? tarjetas : unaSola
 }
 
+/**
+ * ¿`codigo` es una tarjeta de grupo del torneo `torneoId` que anota `userId` (`filtroQuienAnota`, en cualquier estado)?
+ * El en vivo lo pregunta al volver de finalizar (`?tarjeta=<código>` en la URL): solo entonces le ofrece al anotador su
+ * siguiente tarjeta de OTRO torneo del evento (`siguientePasoDelAnotador`). La URL sola no basta: un enlace copiado con
+ * el código haría aparecer «Anotar» a un anotador que en este torneo no anota. Un error de la base se propaga.
+ */
+export async function fetchAnotaLaTarjetaDelTorneo(supabase: Lector, userId: string, codigo: string, torneoId: string): Promise<boolean> {
+  const quienAnota = Object.fromEntries(Object.entries(filtroQuienAnota(userId)).map(([c, v]) => [`rondas_libres.${c}`, v]))
+  const { data, error } = await supabase
+    .from('tournament_groups')
+    .select('id, rondas_libres!inner(id)')
+    .eq('tournament_id', torneoId)
+    .eq('rondas_libres.codigo', codigo)
+    .match(quienAnota)
+    .limit(1)
+  if (error) throw error
+  return (data ?? []).length > 0
+}
+
 /** Tope de tarjetas que se listan: un anotador del LB Open tiene 2; más que esto es basura vieja. */
 export const MAX_TARJETAS_QUE_ANOTO = 10
 

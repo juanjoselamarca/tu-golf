@@ -1,13 +1,14 @@
 /**
  * src/lib/torneo/siguiente-del-anotador.ts
  *
- * La acción principal del en vivo de un evento para quien anota (simulación LB Open 8-dic: tras finalizar la tarjeta
- * caía en el en vivo sin camino). El anotador del Ryder (hoyos 1-9) suele anotar después el Padre-Hijo (10-18):
- *  - Una pantalla del scorer que le toca (`tarjetaQueLeToca`): «Anotar P3 y P4», directo a ella.
- *  - Varias y ninguna es «la» del torneo que mira: las ofrece ahí mismo, una por pantalla (`varias`). Antes mandaba a
- *    «Elegir qué anotar», una vuelta por la portada que nadie entendía (Juanjo 10-dic: «no se entiende para dónde lleva»).
- *  - Ninguna: nada. La vuelta al evento es la flecha de la cabecera, la misma en todo el en vivo; no hay un segundo
- *    «Volver al evento».
+ * La acción principal del en vivo de un torneo del evento para quien anota EN ESE TORNEO (Juanjo 11-dic: el anotador
+ * que solo anota el Padre-Hijo veía «Anotar» en el leaderboard del Ryder, donde no anota):
+ *  - Tiene tarjetas en curso en el torneo que mira: una → «Anotar P3 y P4», directo; varias → las ofrece ahí mismo, una
+ *    por pantalla (`varias`; Juanjo 10-dic: nada de pasar por la portada).
+ *  - No tiene ninguna ahí: nada… salvo que recién finalizó una tarjeta de ESTE torneo (`acabaDeFinalizarAqui`, simulación
+ *    LB Open 8-dic: el anotador del Ryder, hoyos 1-9, pasa al Padre-Hijo, 10-18, y sin esto caía en el en vivo sin
+ *    camino). Ahí se le ofrece su siguiente tarjeta del evento.
+ *  La vuelta al evento es la flecha de la cabecera, la misma en todo el en vivo; no hay un segundo «Volver al evento».
  */
 
 import { etiquetaAnotar, type TarjetaQueAnotaEnElEvento } from '@/golf/torneo/entrada-del-evento'
@@ -27,19 +28,21 @@ export function etiquetaAnotarVarias(cuantas: number): string {
   return `Anotar (${cuantas} tarjetas)`
 }
 
-export function siguientePasoDelAnotador({ tarjetas, torneos, torneoQueMira }: {
+export function siguientePasoDelAnotador({ tarjetas, torneos, torneoQueMira, acabaDeFinalizarAqui }: {
   tarjetas: ReadonlyArray<TarjetaQueAnotaEnElEvento>
   torneos: ReadonlyArray<{ slug: string; status: string | null }>
-  /** El torneo de este en vivo: con varias tarjetas, se prefieren las suyas. */
+  /** El torneo de este en vivo. */
   torneoQueMira: string
+  /** Quien mira acaba de finalizar una tarjeta que anotaba en `torneoQueMira` (verificado contra la base, no solo la URL). */
+  acabaDeFinalizarAqui: boolean
 }): SiguientePasoDelAnotador | null {
   const anotables = tarjetasAnotablesDelEvento(tarjetas, torneos)
-  const toca = tarjetaQueLeToca(anotables, torneoQueMira)
-  if (toca.tipo === 'una') return { tipo: 'anotar', href: toca.tarjeta.href, etiqueta: etiquetaAnotar(toca.tarjeta.grupos) }
-  if (toca.tipo === 'ninguna') return null
-  // Varias: las del torneo que mira si tiene más de una; si no tiene ninguna, todas las del evento.
   const delTorneo = anotables.filter(t => t.torneoSlug === torneoQueMira)
-  const lista = delTorneo.length > 1 ? delTorneo : anotables
+  // Solo quien anota en este torneo ve «Anotar» acá: con tarjetas suyas en curso, o recién salido de finalizar una.
+  const lista = delTorneo.length > 0 ? delTorneo : acabaDeFinalizarAqui ? anotables : []
+  if (lista.length === 0) return null
+  const toca = tarjetaQueLeToca(lista, torneoQueMira)
+  if (toca.tipo === 'una') return { tipo: 'anotar', href: toca.tarjeta.href, etiqueta: etiquetaAnotar(toca.tarjeta.grupos) }
   return {
     tipo: 'varias',
     etiqueta: etiquetaAnotarVarias(lista.length),
