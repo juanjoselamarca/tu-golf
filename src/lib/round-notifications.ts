@@ -199,6 +199,12 @@ export function forgetFollowedRounds(): void {
   window.dispatchEvent(new Event(FOLLOWED_ROUNDS_CHANGED))
 }
 
+/** The service worker's word that the server stopped this round from its notification («Dejar de seguir»). */
+export function roundStoppedFromNotification(data: unknown, codigo: string): boolean {
+  const message = data as { type?: unknown; rondaCodigo?: unknown; ok?: unknown } | null
+  return message?.type === 'UNFOLLOW_ROUND' && message.rondaCodigo === codigo && message.ok === true
+}
+
 /** Drops one round from this device's list only: telling the server is the caller's job. */
 export function dropFollowedRoundLocally(codigo: string): void {
   saveFollowedRounds(getFollowedRounds().filter(r => r.codigo !== codigo))

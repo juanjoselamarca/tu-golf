@@ -54,7 +54,11 @@ function loadServiceWorker() {
   const caches = { keys: async () => [], delete: vi.fn(async () => true), open: vi.fn(async (name: string) => cacheOf(storeOf(name))) }
   const source = readFileSync(path.resolve(process.cwd(), 'public/sw.js'), 'utf8')
   // sw.js carga el módulo de sin señal con importScripts: se evalúa en el mismo sandbox.
-  const sandbox: Record<string, unknown> = { self, caches, Date, Promise, JSON, Set, URL, Response, fetch }
+  const sandbox: Record<string, unknown> = {
+    self, caches, Date, Promise, JSON, Set, URL, Response, fetch,
+    // Looked up on each call, so a test's fake timers apply.
+    setTimeout: (...a: Parameters<typeof setTimeout>) => setTimeout(...a),
+  }
   // Sin la query (`?h=<huella>`): la lleva para que el navegador actualice el SW, no es parte del nombre del archivo.
   sandbox.importScripts = (ruta: string) =>
     vm.runInContext(readFileSync(path.resolve(process.cwd(), 'public', ruta.replace(/^\//, '').split('?')[0]), 'utf8'), sandbox)
@@ -184,7 +188,37 @@ describe('public/sw.js — "Dejar de seguir" desde la notificación con la app c
     })
     // No manda la clave p256dh: sólo lo necesario para probar posesión.
     expect(init.body).not.toContain('p256dh')
-    expect(sw.postMessage).toHaveBeenCalledWith({ type: 'UNFOLLOW_ROUND', rondaCodigo: '4YDC3G' })
+    expect(sw.postMessage).toHaveBeenCalledWith({ type: 'UNFOLLOW_ROUND', rondaCodigo: '4YDC3G', ok: true })
+  })
+
+  it('a stop the server did not take at first is retried right away, and the windows hear it once it lands', async () => {
+    vi.useFakeTimers()
+    const refused = { ok: false, status: 503 } as never
+    sw.fetch.mockResolvedValueOnce(refused).mockResolvedValueOnce(refused)
+    const clicked = dispatch(sw.listeners, 'notificationclick', {
+      action: 'unfollow',
+      notification: { close: vi.fn(), data: { rondaCodigo: '4YDC3G' } },
+    })
+    await vi.runAllTimersAsync()
+    await clicked
+    vi.useRealTimers()
+    expect(sw.fetch).toHaveBeenCalledTimes(3)
+    expect(sw.postMessage).toHaveBeenCalledTimes(1)
+    expect(sw.postMessage).toHaveBeenCalledWith({ type: 'UNFOLLOW_ROUND', rondaCodigo: '4YDC3G', ok: true })
+  })
+
+  it('a stop the server never takes tells the windows so, after three tries, and they keep it as followed', async () => {
+    vi.useFakeTimers()
+    sw.fetch.mockResolvedValue({ ok: false, status: 503 } as never)
+    const clicked = dispatch(sw.listeners, 'notificationclick', {
+      action: 'unfollow',
+      notification: { close: vi.fn(), data: { rondaCodigo: '4YDC3G' } },
+    })
+    await vi.runAllTimersAsync()
+    await clicked
+    vi.useRealTimers()
+    expect(sw.fetch).toHaveBeenCalledTimes(3)
+    expect(sw.postMessage).toHaveBeenCalledWith({ type: 'UNFOLLOW_ROUND', rondaCodigo: '4YDC3G', ok: false })
   })
 
   it('pushsubscriptionchange: se re-suscribe con la misma VAPID key y rota en el servidor con la prueba de la vieja', async () => {
@@ -217,12 +251,16 @@ describe('public/sw.js — "Dejar de seguir" desde la notificación con la app c
     expect(sw.fetch).not.toHaveBeenCalled()
   })
 
-  it('si el servidor falla, el click igual termina (la app lo reintenta al abrirse)', async () => {
+  it('si el servidor falla, el click igual termina', async () => {
+    vi.useFakeTimers()
     sw.fetch.mockRejectedValue(new Error('offline') as never)
-    await expect(dispatch(sw.listeners, 'notificationclick', {
+    const clicked = dispatch(sw.listeners, 'notificationclick', {
       action: 'unfollow',
       notification: { close: vi.fn(), data: { rondaCodigo: '4YDC3G' } },
-    })).resolves.toBeDefined()
+    })
+    await vi.runAllTimersAsync()
+    await expect(clicked).resolves.toBeDefined()
+    vi.useRealTimers()
   })
 })
 
@@ -506,7 +544,7 @@ describe('public/sw.js — "Dejar de seguir" a followed tournament, player or te
     }
   })
 
-  it('a round unfollow is never kept for a retry: the app retries rounds on open', async () => {
+  it('a round unfollow is never kept for a later retry: it retries at once', async () => {
     sw.fetch.mockRejectedValueOnce(new Error('offline') as never)
     await dispatch(sw.listeners, 'notificationclick', {
       action: 'unfollow', notification: { close: vi.fn(), data: { rondaCodigo: '4YDC3G' } },

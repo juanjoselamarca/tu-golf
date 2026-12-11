@@ -11,6 +11,7 @@ import {
   isFollowingRound,
   subscribeFollowedRounds,
   dropFollowedRoundLocally,
+  roundStoppedFromNotification,
   showSpectatorNotification,
   type SpectatorPlayer,
   type FollowOutcome,
@@ -55,10 +56,7 @@ export function FollowRoundButton({
     unfollow: () => unfollowRound(codigo),
     failCopy: FAIL_COPY,
     install: IOS_INSTALL,
-    isUnfollowedMessage: (data) => {
-      const message = data as { type?: unknown; rondaCodigo?: unknown } | null
-      return message?.type === 'UNFOLLOW_ROUND' && message.rondaCodigo === codigo
-    },
+    isUnfollowedMessage: (data) => roundStoppedFromNotification(data, codigo),
     onFollowed: () => {
       if (players.length > 0) void showSpectatorNotification({ courseName, codigo, players, totalHoles, hoyosCerrados, formato })
     },

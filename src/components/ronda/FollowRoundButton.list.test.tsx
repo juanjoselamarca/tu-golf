@@ -3,6 +3,7 @@ import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 
 vi.mock('@/lib/push-notifications', () => ({
   getPushSupportStatus: () => ({ supported: true }),
+  isPushSupported: () => false,
   getCurrentPushSubscription: async () => null,
 }))
 vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn(async () => {}) }))
@@ -14,11 +15,19 @@ vi.mock('@/lib/round-notifications', async (importOriginal) => ({
 }))
 
 import { FollowRoundButton } from './FollowRoundButton'
+import { useSpectatorNotification } from '@/hooks/ronda/useSpectatorNotification'
 import { cleanupFollowedRounds, forgetFollowedRounds, getFollowedRounds } from '@/lib/round-notifications'
 
 const props = { codigo: 'ABC123', courseName: 'Los Leones', players: [], hoyosCerrados: 0, totalHoles: 9, formato: null }
 const button = () => screen.getByRole('button')
 let worker: EventTarget
+const stoppedFromNotification = (ok: boolean) => act(() => {
+  worker.dispatchEvent(new MessageEvent('message', { data: { type: 'UNFOLLOW_ROUND', rondaCodigo: 'ABC123', ok } }))
+})
+const followTwoRounds = () => localStorage.setItem('golfers-followed-rounds', JSON.stringify([
+  { codigo: 'ABC123', courseName: 'Los Leones', followedAt: 1 },
+  { codigo: 'XYZ789', courseName: 'Valle Escondido', followedAt: 2 },
+]))
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -30,6 +39,11 @@ beforeEach(() => {
 })
 afterEach(() => vi.unstubAllGlobals())
 
+function RoundPage() {
+  useSpectatorNotification({ ...props, isFinished: false })
+  return <FollowRoundButton {...props} />
+}
+
 describe('FollowRoundButton and this device list', () => {
   it('after a tap here, signing out turns it back to «Seguir» without leaving the page', async () => {
     render(<FollowRoundButton {...props} />)
@@ -40,16 +54,23 @@ describe('FollowRoundButton and this device list', () => {
   })
 
   it('stopped from its notification, it stays «Seguir» when the feed later cleans up the list', () => {
-    localStorage.setItem('golfers-followed-rounds', JSON.stringify([
-      { codigo: 'ABC123', courseName: 'Los Leones', followedAt: 1 },
-      { codigo: 'XYZ789', courseName: 'Valle Escondido', followedAt: 2 },
-    ]))
+    followTwoRounds()
     render(<FollowRoundButton {...props} />)
     expect(button().textContent).toBe('Siguiendo')
-    act(() => { worker.dispatchEvent(new MessageEvent('message', { data: { type: 'UNFOLLOW_ROUND', rondaCodigo: 'ABC123' } })) })
+    stoppedFromNotification(true)
     expect(button().textContent).toBe('Seguir')
     expect(getFollowedRounds().map(r => r.codigo)).toEqual(['XYZ789'])
     act(() => { cleanupFollowedRounds(['ABC123']) })
     expect(button().textContent).toBe('Seguir')
+  })
+
+  it('a stop from its notification the server did not take stays «Siguiendo», on the list, also on the round page', async () => {
+    followTwoRounds()
+    render(<RoundPage />)
+    stoppedFromNotification(false)
+    await act(() => new Promise(resolve => setTimeout(resolve, 20)))
+    expect(button().textContent).toBe('Siguiendo')
+    expect(getFollowedRounds().map(r => r.codigo)).toEqual(['ABC123', 'XYZ789'])
+    expect(vi.mocked(fetch)).not.toHaveBeenCalled()
   })
 })

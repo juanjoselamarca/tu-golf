@@ -12,7 +12,7 @@ vi.mock('./error-tracking', () => ({ captureError: vi.fn(async () => {}) }))
 
 import {
   triggerRoundUpdatePush, pushThrottleRemainingMs, PUSH_THROTTLE_MS, FORCE_RETRY_DELAYS_MS, forgetFollowedRounds, getFollowedRounds,
-  dropFollowedRoundLocally, subscribeFollowedRounds,
+  dropFollowedRoundLocally, subscribeFollowedRounds, roundStoppedFromNotification,
 } from './round-notifications'
 
 const fetchMock = vi.fn(async () => ({ ok: true }))
@@ -140,6 +140,17 @@ describe('forgetFollowedRounds', () => {
     stop()
     expect(getFollowedRounds()).toEqual([])
     expect(onChange).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('roundStoppedFromNotification', () => {
+  it('is only the word that the server stopped this round', () => {
+    expect(roundStoppedFromNotification({ type: 'UNFOLLOW_ROUND', rondaCodigo: 'ABC123', ok: true }, 'ABC123')).toBe(true)
+    expect(roundStoppedFromNotification({ type: 'UNFOLLOW_ROUND', rondaCodigo: 'ABC123', ok: false }, 'ABC123')).toBe(false)
+    expect(roundStoppedFromNotification({ type: 'UNFOLLOW_ROUND', rondaCodigo: 'ABC123' }, 'ABC123')).toBe(false)
+    expect(roundStoppedFromNotification({ type: 'UNFOLLOW_ROUND', rondaCodigo: 'XYZ789', ok: true }, 'ABC123')).toBe(false)
+    expect(roundStoppedFromNotification({ type: 'UNFOLLOW_TOURNAMENT', ok: true }, 'ABC123')).toBe(false)
+    expect(roundStoppedFromNotification(null, 'ABC123')).toBe(false)
   })
 })
 

@@ -20,7 +20,8 @@ const SIN_SENAL = self.GolfersSinSenal
 // A tournament's "Dejar de seguir" waits here, with the time it was tapped and the time the server sent that
 // notification, until the server confirms it (no signal, 429 and 5xx are retried on every push): otherwise the follow
 // keeps pushing until the final. The server removes only follows made before both, so a late or slow request never
-// removes a follow made again afterwards. Rounds do not need it: the app retries them on open (cleanupFollowedRounds).
+// removes a follow made again afterwards. Rounds only retry at once (unfollowRoundOnServer); if that fails too, they
+// stay followed.
 const CACHE_UNFOLLOWS = 'golfers-dejar-de-seguir-v1'
 // What was stopped from a notification, for the board: it forgets the follow when it opens, even if the app was closed
 // when it was tapped (dropFollowsStoppedFromNotifications, src/lib/tournament-notifications.ts).
@@ -209,6 +210,15 @@ function unfollowOnServer(url, target) {
     .catch(() => false)
 }
 
+// The same pauses as unfollowRound in src/lib/round-notifications.ts.
+const ROUND_UNFOLLOW_RETRY_DELAYS_MS = [0, 500, 1500]
+
+function unfollowRoundOnServer(codigo) {
+  return ROUND_UNFOLLOW_RETRY_DELAYS_MS.reduce((previous, delay) => previous.then((done) => done ||
+    new Promise((resolve) => setTimeout(resolve, delay)).then(() => unfollowOnServer('/api/push/follow', { codigo }))),
+  Promise.resolve(false))
+}
+
 function pendingUnfollowKey(follow) {
   const url = new URL('/__dejar-de-seguir', self.location.origin)
   url.searchParams.set('slug', follow.slug)
@@ -283,10 +293,9 @@ self.addEventListener('notificationclick', (event) => {
   // "Dejar de seguir" action — dismiss + unfollow on server + tell open clients
   if (action === 'unfollow' && data.rondaCodigo) {
     event.notification.close()
-    event.waitUntil(Promise.all([
-      unfollowOnServer('/api/push/follow', { codigo: data.rondaCodigo }),
-      notifyClients({ type: 'UNFOLLOW_ROUND', rondaCodigo: data.rondaCodigo }),
-    ]))
+    // Told after the server answers: a window drops it from its list only once no push will come.
+    event.waitUntil(unfollowRoundOnServer(data.rondaCodigo)
+      .then((ok) => notifyClients({ type: 'UNFOLLOW_ROUND', rondaCodigo: data.rondaCodigo, ok })))
     return
   }
 
