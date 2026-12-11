@@ -36,6 +36,11 @@ export function isFollowingTournament(ref: TournamentFollowRef): boolean {
   return getFollowedTournaments().some((f) => sameFollow(f, ref))
 }
 
+/** On sign-out: this device no longer gets any tournament (releasePushOnSignOut), so none shows as followed. */
+export function forgetFollowedTournaments(): void {
+  try { localStorage.removeItem(FOLLOWED_TOURNAMENTS_KEY) } catch { /* private mode / no storage */ }
+}
+
 export type TournamentFollowOutcome = 'ok' | 'unsupported' | 'permission_denied' | 'not_live' | 'rate_limited' | 'full' | 'error'
 
 /**
