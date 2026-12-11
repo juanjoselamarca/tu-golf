@@ -26,7 +26,10 @@ const CACHE_UNFOLLOWS = 'golfers-dejar-de-seguir-v1'
 // What was stopped from a notification, for the board: it forgets the follow when it opens, even if the app was closed
 // when it was tapped (dropFollowsStoppedFromNotifications, src/lib/tournament-notifications.ts).
 const CACHE_STOPPED_FOLLOWS = 'golfers-seguimientos-detenidos-v1'
-const CACHES_VIGENTES = [CACHE_NAME, CACHE_UNFOLLOWS, CACHE_STOPPED_FOLLOWS].concat(SIN_SENAL.CACHES)
+// The same for a round the server confirmed stopped, with when: a page drops it from the list when it opens, unless it
+// was followed again after that (dropRoundsStoppedFromNotifications, src/lib/round-notifications.ts).
+const CACHE_STOPPED_ROUNDS = 'golfers-rondas-detenidas-v1'
+const CACHES_VIGENTES = [CACHE_NAME, CACHE_UNFOLLOWS, CACHE_STOPPED_FOLLOWS, CACHE_STOPPED_ROUNDS].concat(SIN_SENAL.CACHES)
 
 // ── Tags for notification types ──
 const TAG_PLAYER = 'golfers-player-round'
@@ -231,6 +234,14 @@ function unfollowRoundOnServer(codigo) {
   Promise.resolve(false))
 }
 
+function rememberStoppedRound(codigo) {
+  const key = new URL('/__ronda-detenida', self.location.origin)
+  key.searchParams.set('codigo', codigo)
+  return caches.open(CACHE_STOPPED_ROUNDS)
+    .then((cache) => cache.put(key.href, new Response(JSON.stringify({ rondaCodigo: codigo, stoppedAt: Date.now() }))))
+    .catch(() => {})
+}
+
 function pendingUnfollowKey(follow) {
   const url = new URL('/__dejar-de-seguir', self.location.origin)
   url.searchParams.set('slug', follow.slug)
@@ -305,9 +316,12 @@ self.addEventListener('notificationclick', (event) => {
   // "Dejar de seguir" action — dismiss + unfollow on server + tell open clients
   if (action === 'unfollow' && data.rondaCodigo) {
     event.notification.close()
-    // Told after the server answers: a window drops it from its list only once no push will come.
-    event.waitUntil(unfollowRoundOnServer(data.rondaCodigo)
-      .then((ok) => notifyClients({ type: 'UNFOLLOW_ROUND', rondaCodigo: data.rondaCodigo, ok })))
+    const codigo = data.rondaCodigo
+    // Told after the server answers: a window drops it from its list only once no push will come. Kept first, for a page
+    // that opens later; the tray is cleared again, for a push shown while it was retried.
+    event.waitUntil(unfollowRoundOnServer(codigo)
+      .then((ok) => (ok ? Promise.all([rememberStoppedRound(codigo), clearTag(TAG_SPECTATOR_PREFIX + codigo).catch(() => {})]) : Promise.resolve())
+        .then(() => notifyClients({ type: 'UNFOLLOW_ROUND', rondaCodigo: codigo, ok }))))
     return
   }
 

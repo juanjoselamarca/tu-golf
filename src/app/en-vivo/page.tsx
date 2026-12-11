@@ -9,7 +9,7 @@ import { Radio, Flag } from '@/components/icons'
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
 import { trackPageView } from '@/lib/analytics'
 import { FollowRoundButton } from '@/components/ronda/FollowRoundButton'
-import { cleanupFollowedRounds } from '@/lib/round-notifications'
+import { cleanupFollowedRounds, dropRoundsStoppedFromNotifications } from '@/lib/round-notifications'
 import { chipDeFormato, filasDeLaTarjeta, publicaPuntos, scoreDeLaFila, separarPorTorneo } from '@/lib/ronda/feed-en-vivo'
 import { TorneoEnVivoCard } from './components/TorneoEnVivoCard'
 import { esPrimerLugar } from '@/golf/core/posiciones'
@@ -89,6 +89,8 @@ export default function EnVivoPage() {
       setLoading(false)
     }
   }, [])
+
+  useEffect(() => dropRoundsStoppedFromNotifications(), [])
 
   // Track page view (auth comes from useAuth — no extra getSession needed)
   useEffect(() => {
