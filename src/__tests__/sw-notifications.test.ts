@@ -178,6 +178,35 @@ describe('public/sw.js — la notificación del espectador se reemplaza por tag'
     expect(close).toHaveBeenCalled()
   })
 
+  it('a show that comes after a clear of its tag stays in the tray', async () => {
+    const tray: Array<{ title: string; body: string; data: Record<string, unknown>; close: () => void }> = []
+    const closeNew = vi.fn()
+    let finishReading = () => {}
+    sw.getNotifications.mockImplementationOnce((() => new Promise((resolve) => { finishReading = () => resolve([...tray]) })) as never)
+    sw.showNotification.mockImplementation((async (title: string) => { tray.push({ title, body: '', data: {}, close: closeNew }) }) as never)
+    const cleared = dispatch(sw.listeners, 'message', { data: { type: 'CLEAR_NOTIFICATION', payload: { tag: notif.tag } } })
+    const shown = dispatch(sw.listeners, 'message', { data: { type: 'SHOW_NOTIFICATION', payload: clientPayload } })
+    await new Promise(resolve => setTimeout(resolve, 0))
+    finishReading()
+    await Promise.all([cleared, shown])
+    expect(tray).toHaveLength(1)
+    expect(closeNew).not.toHaveBeenCalled()
+  })
+
+  it('a final still waiting its turn when its tag is cleared does not hold back what comes after', async () => {
+    let finishFirst = () => {}
+    sw.showNotification.mockImplementationOnce((() => new Promise<void>((resolve) => { finishFirst = resolve })) as never)
+    const first = dispatch(sw.listeners, 'push', { data: { json: () => serverPayload } })
+    const final = dispatch(sw.listeners, 'push', { data: { json: () => finalPayload } })
+    const cleared = dispatch(sw.listeners, 'message', { data: { type: 'CLEAR_NOTIFICATION', payload: { tag: notif.tag } } })
+    await vi.waitFor(() => expect(sw.showNotification).toHaveBeenCalledTimes(1))
+    finishFirst()
+    await Promise.all([first, final, cleared])
+    await dispatch(sw.listeners, 'push', { data: { json: () => serverPayload } })
+    expect(sw.showNotification).toHaveBeenCalledTimes(3)
+    expect(lastCall()[0]).toBe(serverPayload.title)
+  })
+
   it('un push sin JSON válido no rompe: muestra Golfers+', async () => {
     await dispatch(sw.listeners, 'push', { data: { json: () => { throw new Error('bad') }, text: () => 'hola' } })
     const [title, options] = lastCall()

@@ -42,7 +42,7 @@ const DEFAULT_ICON = '/icon-192.svg'
 // Value: the final's version (null without one). A followed tournament that reopens and moves on comes with a
 // higher version and is shown; without the SW memory, the version of the shown notification still rules.
 const finishedTags = new Map()
-const showQueues = new Map()
+const tagQueues = new Map()
 
 // Install
 self.addEventListener('install', (event) => {
@@ -146,12 +146,24 @@ function newerThan(shown, version) {
  */
 function showFromPayload(p) {
   const tag = p.tag || TAG_DEFAULT
-  // One at a time per tag: two pushes in flight would both read what is shown before either shows its own.
-  const shown = (showQueues.get(tag) || Promise.resolve()).then(() => showNow(p, tag))
-  const settled = shown.catch(() => {})
-  showQueues.set(tag, settled)
-  settled.then(() => { if (showQueues.get(tag) === settled) showQueues.delete(tag) })
-  return shown
+  return inTagQueue(tag, () => showNow(p, tag))
+}
+
+// One at a time per tag: two pushes in flight would both read what is shown before either shows its own, and a clear
+// that runs before a show still under way leaves that one in the tray.
+function inTagQueue(tag, task) {
+  const done = (tagQueues.get(tag) || Promise.resolve()).then(task)
+  const settled = done.catch(() => {})
+  tagQueues.set(tag, settled)
+  settled.then(() => { if (tagQueues.get(tag) === settled) tagQueues.delete(tag) })
+  return done
+}
+
+function clearTag(tag) {
+  return inTagQueue(tag, () => {
+    finishedTags.delete(tag)
+    return self.registration.getNotifications({ tag }).then((notifications) => { notifications.forEach((n) => n.close()) })
+  })
 }
 
 function showNow(p, tag) {
@@ -365,10 +377,6 @@ self.addEventListener('message', (event) => {
   }
 
   if (type === 'CLEAR_NOTIFICATION' && payload?.tag) {
-    finishedTags.delete(payload.tag)
-    // After what this tag is still showing: a clear that runs first leaves it in the tray.
-    event.waitUntil((showQueues.get(payload.tag) || Promise.resolve())
-      .then(() => self.registration.getNotifications({ tag: payload.tag }))
-      .then((notifications) => { notifications.forEach((n) => n.close()) }))
+    event.waitUntil(clearTag(payload.tag))
   }
 })
