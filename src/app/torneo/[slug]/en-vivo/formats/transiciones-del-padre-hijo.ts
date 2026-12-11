@@ -12,6 +12,8 @@
  *   jugado) no es «subir».
  * - Tira solo cuando una pareja marcada entra al 1º: «nuevos líderes», o «empatan el liderato» si el 1º queda
  *   compartido. Una corrección del comité (nadie jugó un hoyo más) no marca ni lleva tira, y las cifras saltan.
+ * - Campeón (Juanjo 11-dic: «como la de la Ryder»): con todas terminadas (o el torneo cerrado) las del 1º de la tabla
+ *   (`liderDeEquipos`, con el desempate del torneo). Se celebra solo cuando la última pareja termina con una jugada.
  */
 
 import type { LiveTeam } from '../types'
@@ -20,7 +22,7 @@ import { esPrimerLugar, lugarDeEtiqueta } from '@/golf/core/posiciones'
 import { labelResultado } from '@/golf/core/rules'
 import { sentidoDelCambio, type Sentido } from '@/lib/en-vivo/transiciones'
 import type { JugadaDeLaTira } from '@/components/en-vivo/TiraDeLaJugada'
-import { posicionesDeEquipos } from '../posiciones-en-vivo'
+import { liderDeEquipos, posicionesDeEquipos, type LiderDeEquipos } from '../posiciones-en-vivo'
 
 /** Lo que cambia lo que se ve de la competencia (orden, neto, thru, empate, nombre). */
 export function huellaDelPadreHijo(competencia: readonly LiveTeam[]): string {
@@ -71,6 +73,39 @@ export function gwiDelPadreHijoEnVivo(
     return gwiPadreHijo(parejas)
   } catch {
     return null
+  }
+}
+
+/**
+ * Las parejas campeonas: las del 1º de la tabla cuando ya no queda vuelta (todas terminadas, o el torneo cerrado
+ * aunque alguna tarjeta haya quedado incompleta). Más de una = empate que el desempate no resolvió. null mientras se
+ * juega, sin nadie que haya jugado, si alguna pareja del 1º no terminó su vuelta (una tarjeta incompleta no es un
+ * resultado: no se proclama campeona) o con un dato raro. Nunca lanza.
+ */
+export function campeonDelPadreHijo(competencia: readonly LiveTeam[], holeCount: number, cerrado = false): LiderDeEquipos | null {
+  try {
+    if (!(holeCount > 0) || (!cerrado && !todasTerminadas(competencia, holeCount))) return null
+    const lider = liderDeEquipos(competencia, 'neto')
+    if (!lider) return null
+    const primeros = new Set(lider.ids)
+    return competencia.every((t) => !primeros.has(t.id) || t.thru >= holeCount) ? lider : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * ¿Esta actualización terminó el torneo con una jugada? Antes quedaba vuelta y ahora todas terminaron, y alguna
+ * pareja jugó un hoyo más (una corrección del comité que lo cierra no se celebra). Misma competencia en las dos fotos.
+ */
+export function terminoConUnaJugada(anterior: readonly LiveTeam[], actual: readonly LiveTeam[], holeCount: number): boolean {
+  try {
+    if (!mismasParejas(anterior, actual)) return false
+    if (todasTerminadas(anterior, holeCount) || !todasTerminadas(actual, holeCount)) return false
+    const antes = new Map(anterior.map((t) => [t.id, t.thru]))
+    return actual.some((t) => t.thru > (antes.get(t.id) ?? Infinity))
+  } catch {
+    return false
   }
 }
 
