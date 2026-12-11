@@ -40,7 +40,7 @@ export class WatcherLimitError extends Error {
 }
 
 /** Columna y valor que identifican al watcher en la tabla. */
-function identityColumn(identity: WatcherIdentity): [column: string, value: string] {
+export function identityColumn(identity: WatcherIdentity): [column: string, value: string] {
   return identity.kind === 'user'
     ? ['user_id', identity.userId]
     : ['push_subscription_id', identity.subscriptionId]
