@@ -67,9 +67,13 @@ test('match decidido 4&3: la tarjeta dice el resultado y se cierra sin recorrer 
     await page.evaluate(() => document.documentElement.removeAttribute('data-theme'))
   }
 
-  // Revisión Fable 02-dic: en el 7 (fuera del match) no hay golpes que anotar: «No se juega» y − / + deshabilitados.
+  // Revisión Fable 02-dic: en el 7 (fuera del match) no hay golpes que anotar: − / + deshabilitados y un «—» en lugar
+  // del par propuesto (desde la fila compacta del 10-dic, sin el rótulo «No se juega»: lo dice la cabecera del match).
   await page.locator('[data-hoyo="7"]').click()
-  await expect(page.getByText('No se juega')).toHaveCount(2)
+  await expect(page.getByText('HOYO 7', { exact: true })).toBeVisible()
+  await expect(page.getByRole('region', { name: /^Match/ })).toHaveAccessibleName(/gan[óo] 4\s?&\s?3/i)
+  await expect(page.getByText(/sin anotar/), 'ningún jugador con el par propuesto para anotar').toHaveCount(0)
+  await expect(page.getByRole('button', { name: '+', exact: true })).toHaveCount(2)
   for (const boton of await page.getByRole('button', { name: '+', exact: true }).all()) await expect(boton).toBeDisabled()
 
   // Corrigiendo un hoyo que el match sí jugó: «Siguiente» vuelve (secundario) junto a «Finalizar match».

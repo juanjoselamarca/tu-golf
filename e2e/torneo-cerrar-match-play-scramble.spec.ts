@@ -91,10 +91,16 @@ async function abrirPanelEnJuego(page: Page, s: Sembrado, nombre: string) {
 }
 
 /** Con un grupo todavía en juego: el panel explica qué falta y no deja cerrar. */
-async function verQueNoSePuedeCerrar(page: Page, s: Sembrado, nombre: string) {
+async function verQueNoSePuedeCerrar(page: Page, s: Sembrado, nombre: string, abierta: string) {
   await abrirPanelEnJuego(page, s, nombre)
   await irAPaso(page, 'Cierre')
-  await expect(page.getByRole('tabpanel').getByText(AVISO_FALTAN)).toBeVisible()
+  // Cierre lista las tarjetas que faltan (TarjetasPorFinalizar, 10-dic): solo la abierta, con «Ir a En juego».
+  const faltan = page.getByRole('tabpanel').getByRole('region', { name: 'Queda 1 tarjeta abierta' })
+  await expect(faltan).toBeVisible({ timeout: 15_000 })
+  await expect(faltan.getByRole('listitem')).toHaveCount(1)
+  await expect(faltan.getByRole('listitem')).toContainText(abierta)
+  await expect(faltan.getByRole('button', { name: 'Ir a En juego' })).toBeVisible()
+  await expect(page.getByRole('tabpanel').getByText(AVISO_FALTAN)).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Ver scoring' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Cerrar torneo', exact: true })).toHaveCount(0)
 }
@@ -169,7 +175,7 @@ test.describe('Cerrar torneo — match play neto a 9 hoyos (Ryder)', () => {
     expect(tarjetas).toHaveLength(2)
     await terminarLosGrupos(tarjetas.slice(0, 1), 'match_play')
     expect((await estadoDelTorneo(s.tournamentId)).tarjetas).toEqual(['finalizada', 'en_curso'])
-    await verQueNoSePuedeCerrar(page, s, NOMBRE)
+    await verQueNoSePuedeCerrar(page, s, NOMBRE, 'Match 2')
   })
 
   test('con los dos matches terminados el comité cierra desde el panel: rounds cerradas y golpes intactos', async ({ page }) => {
@@ -246,7 +252,7 @@ test.describe('Cerrar torneo — scramble neto de parejas a 9 hoyos (Padre-Hijo)
     expect(tarjetas).toHaveLength(2)
     await terminarLosGrupos(tarjetas.slice(0, 1), 'scramble')
     expect((await estadoDelTorneo(s.tournamentId)).tarjetas).toEqual(['finalizada', 'en_curso'])
-    await verQueNoSePuedeCerrar(page, s, NOMBRE)
+    await verQueNoSePuedeCerrar(page, s, NOMBRE, 'E2E Pareja Dos')
   })
 
   test('con las dos parejas terminadas el comité cierra desde el panel: rounds cerradas y golpes de equipo intactos', async ({ page }) => {
