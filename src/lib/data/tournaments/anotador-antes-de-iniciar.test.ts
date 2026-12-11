@@ -126,11 +126,15 @@ describe('salidaDelAnotador (un selector por salida)', () => {
   it('el primer match de la salida lleva el selector; el otro sabe quién la lleva; solo y sin hora, cada uno el suyo', () => {
     const gs = [...grupos(), grupo('4', null, ['g']), grupo('5', H8, [])]
     const de = salidaDelAnotador(gs)
-    expect(de.get('1')).toEqual({ primero: { id: '1', nombre: 'Match 1' }, otros: ['Match 2'] })
-    expect(de.get('2')).toEqual({ primero: { id: '1', nombre: 'Match 1' }, otros: ['Match 1'] })
-    expect(de.get('3')).toEqual({ primero: { id: '3', nombre: 'Match 3' }, otros: [] })
+    expect(de.get('1')).toEqual({ primero: { id: '1', nombre: 'Match 1', anotadorUserId: null }, otros: ['Match 2'] })
+    expect(de.get('2')).toEqual({ primero: { id: '1', nombre: 'Match 1', anotadorUserId: null }, otros: ['Match 1'] })
+    expect(de.get('3')).toEqual({ primero: { id: '3', nombre: 'Match 3', anotadorUserId: null }, otros: [] })
     expect(de.get('4')?.primero.id).toBe('4')
     expect(de.has('5')).toBe(false)
+  })
+  it('lleva el anotador del primero: el match que llegó después sin él se distingue (LB Ryder, 11-dic)', () => {
+    const de = salidaDelAnotador([grupo('1', H8, ['a', 'b'], 'u-a'), grupo('2', H8, ['c', 'd'])])
+    expect(de.get('2')?.primero.anotadorUserId).toBe('u-a')
   })
 })
 

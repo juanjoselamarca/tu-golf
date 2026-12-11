@@ -159,6 +159,9 @@ export async function setupPushNotifications(): Promise<boolean> {
   }
 }
 
+/** Whose push this device released at sign-out, and what it followed (releasePushOnSignOut → resumePushOnSignIn). */
+const RESUME_PUSH_KEY = 'golfers-push-resume'
+
 /**
  * Unsubscribe from push notifications
  */
@@ -181,10 +184,112 @@ export async function unsubscribePush(): Promise<boolean> {
     }
 
     setNotifPrefs({ enabled: false })
+    localStorage.removeItem(RESUME_PUSH_KEY)
     return true
   } catch {
     return false
   }
+}
+
+export const SIGN_OUT_PUSH_BUDGET_MS = 3000
+
+/** True if `work` did not finish within SIGN_OUT_PUSH_BUDGET_MS: sign-out never waits longer than that for push. */
+export async function outlastsSignOutBudget(work: Promise<unknown>): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timedOut = await Promise.race([
+    work.then(() => false, () => false),
+    new Promise<boolean>((resolve) => { timer = setTimeout(() => resolve(true), SIGN_OUT_PUSH_BUDGET_MS) }),
+  ])
+  clearTimeout(timer)
+  return timedOut
+}
+
+/**
+ * On sign-out this device stops getting what its user follows: the server drops it while the session still holds,
+ * and the browser drops the subscription too, so a request that never lands still leaves a dead endpoint that the
+ * next send prunes. Remembers whose push it was and what it followed here, so that account gets both back on sign-in
+ * (resumePushOnSignIn). Never holds sign-out longer than SIGN_OUT_PUSH_BUDGET_MS.
+ */
+export async function releasePushOnSignOut(userId: string | null, followed: unknown): Promise<void> {
+  const release = (async () => {
+    const registration = await navigator.serviceWorker?.getRegistration()
+    const subscription = await registration?.pushManager?.getSubscription()
+    if (!subscription) return
+    if (userId) try { localStorage.setItem(RESUME_PUSH_KEY, JSON.stringify({ userId, followed })) } catch { /* private mode / no storage */ }
+    const [deleted, unsubscribed] = await Promise.allSettled([
+      fetch('/api/push/subscribe', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ endpoint: subscription.endpoint }),
+        keepalive: true,
+      }).then((res) => { if (!res.ok) throw new Error(`push sign-out: server answered ${res.status}`) }),
+      subscription.unsubscribe(),
+    ])
+    // Either one is enough; with neither, this device keeps getting what the account follows.
+    if (deleted.status === 'rejected' && unsubscribed.status === 'rejected') {
+      void captureError(unsubscribed.reason, { context: 'push.sign-out', level: 'warning', meta: { server: String(deleted.reason) } })
+    }
+  })().catch((err) => void captureError(err, { context: 'push.sign-out', level: 'warning' }))
+  if (await outlastsSignOutBudget(release)) void captureError(new Error('push sign-out ran out of time'), { context: 'push.sign-out', level: 'warning' })
+}
+
+/** What this device followed for `userId` and still has to follow again (releasePushOnSignOut); null if none. */
+export function pushResumeFor<T>(userId: string): T | null {
+  try {
+    const marker = JSON.parse(localStorage.getItem(RESUME_PUSH_KEY) ?? 'null') as { userId?: string; followed?: T } | null
+    return marker?.userId === userId ? marker.followed ?? null : null
+  } catch {
+    return null
+  }
+}
+
+/** Follows that keep failing are tried this many times: a round deleted or a tournament that cannot be followed never lands. */
+const RESUME_TRIES = 3
+
+/**
+ * Once followed again: the marker goes, or keeps only what is `left` to follow for the next sign-in or reload, up to
+ * RESUME_TRIES times. True if it kept something.
+ */
+export function settlePushResume(userId: string, left?: unknown): boolean {
+  let tries = 1
+  try {
+    const marker = JSON.parse(localStorage.getItem(RESUME_PUSH_KEY) ?? 'null') as { userId?: string; tries?: number } | null
+    if (marker?.userId === userId) tries += marker.tries ?? 0
+  } catch { /* unreadable: a first try */ }
+  // Removed first: a write that fails (storage full) gives up instead of keeping the old marker forever.
+  try {
+    localStorage.removeItem(RESUME_PUSH_KEY)
+    if (left === undefined || tries >= RESUME_TRIES) return false
+    localStorage.setItem(RESUME_PUSH_KEY, JSON.stringify({ userId, followed: left, tries }))
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * On sign-in: the account whose push this device released at sign-out gets it back, without asking for permission.
+ * Returns what it followed here, once that push reaches this device again; otherwise null. The marker stays until
+ * settlePushResume, so a follow that does not land is tried again. `stopped` (a sign-out meanwhile) registers nothing.
+ */
+export async function resumePushOnSignIn<T>(userId: string, stopped: () => boolean = () => false): Promise<T | null> {
+  const followed = pushResumeFor<T>(userId)
+  if (followed === null) return null
+  if (!isPushSupported() || Notification.permission !== 'granted') return null
+  const subscription = await ensurePushSubscription()
+  if (!subscription || stopped()) return null
+  try {
+    const res = await fetch('/api/push/subscribe', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ subscription }),
+    })
+    if (res.ok) return followed
+    void captureError(new Error(`push resume: server answered ${res.status}`), { context: 'push.resume', level: 'warning' })
+  } catch (err) {
+    void captureError(err, { context: 'push.resume', level: 'warning' })
+  }
+  return null
 }
 
 /**

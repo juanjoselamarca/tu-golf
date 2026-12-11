@@ -244,8 +244,10 @@ export function TarjetaDelGrupo({
           </div>
         )
       )}
-      {anotador && g.players.length > 0 && salida && salida.primero.id !== g.id ? (
-        // Uno por salida: el selector está en el primer grupo de la salida; este dice quién la anota.
+      {anotador && g.players.length > 0 && salida && salida.primero.id !== g.id
+        && (g.anotador_user_id ?? null) === salida.primero.anotadorUserId ? (
+        // Uno por salida: el selector está en el primer grupo de la salida; este dice quién la anota. Si no comparte su
+        // anotador (llegó después a la salida), lleva su propio selector: elegir escribe en toda la salida.
         <AnotadorDeLaSalida
           grupoId={g.id}
           primero={salida.primero.nombre}

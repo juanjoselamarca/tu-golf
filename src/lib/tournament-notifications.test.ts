@@ -14,8 +14,8 @@ const captureError = vi.fn()
 vi.mock('./error-tracking', () => ({ captureError: (...a: unknown[]) => captureError(...a) }))
 
 import {
-  STOPPED_FOLLOWS_CACHE, dropFollowsStoppedFromNotifications, followTournament, getFollowedTournaments, isFollowingTournament,
-  subscribeFollowedTournaments, unfollowTournament, unfollowedFromNotification,
+  STOPPED_FOLLOWS_CACHE, dropFollowsStoppedFromNotifications, followTournament, forgetFollowedTournaments, getFollowedTournaments,
+  isFollowingTournament, subscribeFollowedTournaments, unfollowTournament, unfollowedFromNotification,
 } from './tournament-notifications'
 import { playerTag } from '@/golf/notifications/tournament-follow'
 
@@ -225,5 +225,15 @@ describe('subscribeFollowedTournaments', () => {
     stop()
     await followTournament(PLAYER)
     expect(onChange).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('forgetFollowedTournaments', () => {
+  it('leaves no tournament, player or team followed on this device', async () => {
+    await followTournament({ slug: 'abierto-los-leones' })
+    await followTournament({ slug: 'abierto-los-leones', playerId: 'p1' })
+    expect(getFollowedTournaments()).toHaveLength(2)
+    forgetFollowedTournaments()
+    expect(getFollowedTournaments()).toEqual([])
   })
 })

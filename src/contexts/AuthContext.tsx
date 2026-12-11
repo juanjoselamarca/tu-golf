@@ -13,6 +13,43 @@ import { createClient } from '@/lib/supabase'
 import type { User } from '@supabase/supabase-js'
 import { clearAllScorerGrupoSnapshots } from '@/lib/ronda/score-storage'
 import { esFalloTransitorioDeAuth } from '@/lib/auth/fallo-transitorio-auth'
+import { captureError } from '@/lib/error-tracking'
+import { outlastsSignOutBudget, pushResumeFor, releasePushOnSignOut, resumePushOnSignIn, settlePushResume } from '@/lib/push-notifications'
+import { followRound, forgetFollowedRounds, getFollowedRounds, type FollowedRound } from '@/lib/round-notifications'
+import { followTournament, forgetFollowedTournaments, getFollowedTournaments } from '@/lib/tournament-notifications'
+import type { TournamentFollowRef } from '@/golf/notifications/tournament-follow'
+
+/** What this device followed for the account that signs out; it comes back with that account (resumePushOnSignIn). */
+interface FollowedHere {
+  rounds?: FollowedRound[]
+  tournaments?: TournamentFollowRef[]
+}
+
+/** A follow that failed for a reason that passes (no signal, the club wifi's one IP over the limit) is tried again. */
+const RETRY_LATER: ReadonlySet<string> = new Set(['error', 'rate_limited'])
+
+/** Following again after sign-in: `pending` is what is still to follow, `stopped` is set by sign-out. */
+interface Resume {
+  stopped: boolean
+  pending: Required<FollowedHere> | null
+  done: Promise<void>
+}
+
+/**
+ * Followed again against the server, not just put back on the list: a follow made here without an account, or one the
+ * server dropped while this device had no endpoint, no longer reaches it. Each one is saved only if the server takes it;
+ * what is not done when it stops, or failed for a reason that passes, stays in `pending`.
+ */
+async function followAgain(pending: Required<FollowedHere>, stopped: () => boolean): Promise<void> {
+  for (const r of [...pending.rounds]) {
+    if (stopped()) return
+    if (!RETRY_LATER.has(await followRound(r.codigo, r.courseName))) pending.rounds = pending.rounds.filter((x) => x !== r)
+  }
+  for (const t of [...pending.tournaments]) {
+    if (stopped()) return
+    if (!RETRY_LATER.has(await followTournament(t))) pending.tournaments = pending.tournaments.filter((x) => x !== t)
+  }
+}
 
 interface AuthState {
   user: User | null
@@ -33,6 +70,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isAdmin, setIsAdmin] = useState(false)
   const [loading, setLoading] = useState(true)
   const initializedRef = useRef(false)
+  const resumeRef = useRef<Resume | null>(null)
 
   useEffect(() => {
     // Guard: only initialize once. React 18 StrictMode double-mounts in dev,
@@ -83,13 +121,52 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => listener.subscription.unsubscribe()
   }, [])
 
+  const userId = user?.id
+  useEffect(() => {
+    if (!userId) return
+    const resume: Resume = { stopped: false, pending: null, done: Promise.resolve() }
+    resumeRef.current = resume
+    resume.done = resumePushOnSignIn<FollowedHere>(userId, () => resume.stopped)
+      .then(async (followed) => {
+        if (!followed) return
+        const pending = { rounds: followed.rounds ?? [], tournaments: followed.tournaments ?? [] }
+        resume.pending = pending
+        await followAgain(pending, () => resume.stopped)
+        if (resume.stopped) return
+        resume.pending = null
+        const left = pending.rounds.length + pending.tournaments.length
+        const kept = settlePushResume(userId, left > 0 ? pending : undefined)
+        if (left > 0) void captureError(new Error(kept ? 'push resume: follows left to try again' : 'push resume: gave up on follows'), { context: 'push.resume', level: 'warning', meta: { left } })
+      })
+      .catch((err) => void captureError(err, { context: 'push.resume', level: 'warning' }))
+    return () => { resume.stopped = true }
+  }, [userId])
+
   const signOut = async () => {
     const supabase = createClient()
     // La copia local del scorer (abrir sin servidor) es de ESTE usuario: no queda para el siguiente.
     clearAllScorerGrupoSnapshots()
+    // A follow that lands after the lists are forgotten would save itself and, with the session still alive, subscribe
+    // this device again: following again stops here, and what it had not done goes with the rest.
+    const resume = resumeRef.current
+    if (resume) {
+      resume.stopped = true
+      await outlastsSignOutBudget(resume.done)
+    }
+    const left: FollowedHere = resume?.pending ?? (user ? pushResumeFor<FollowedHere>(user.id) : null) ?? {}
+    const followed: FollowedHere = {
+      rounds: [...getFollowedRounds(), ...(left.rounds ?? [])],
+      tournaments: [...getFollowedTournaments(), ...(left.tournaments ?? [])],
+    }
+    forgetFollowedRounds()
+    forgetFollowedTournaments()
+    await releasePushOnSignOut(user?.id ?? null, followed)
     await supabase.auth.signOut()
     setUser(null)
     setIsAdmin(false)
+    // A follow still under way past the budget saves itself when it lands: not for whoever signs in next.
+    forgetFollowedRounds()
+    forgetFollowedTournaments()
     window.location.href = '/'
   }
 
