@@ -368,8 +368,8 @@ describe('public/sw.js — "Dejar de seguir" a followed tournament, player or te
     await expect(click()).resolves.toBeDefined()
   })
 
-  const unfollowClick = (follow: (typeof follows)[number]['follow']) => dispatch(sw.listeners, 'notificationclick', {
-    action: 'unfollow', notification: { close: vi.fn(), data: { follow } },
+  const unfollowClick = (follow: (typeof follows)[number]['follow'], sentAt?: unknown) => dispatch(sw.listeners, 'notificationclick', {
+    action: 'unfollow', notification: { close: vi.fn(), data: sentAt === undefined ? { follow } : { follow, sentAt } },
   })
   const tournamentDeletes = () => sw.fetch.mock.calls
     .filter((c) => (c as unknown as [string])[0] === '/api/push/follow-tournament')
@@ -377,20 +377,20 @@ describe('public/sw.js — "Dejar de seguir" a followed tournament, player or te
   const PENDING_KEY_G1 = 'https://golfersplus.vercel.app/__dejar-de-seguir?slug=copa-leones&groupId=g1'
   const T0 = new Date('2026-12-11T15:00:00Z').getTime()
 
-  it('an unfollow that never reached the server is retried on the next push, saying how long ago it was tapped', async () => {
+  it('an unfollow that never reached the server is retried on the next push, with when it was tapped and when its notification was sent', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     try {
       vi.setSystemTime(T0)
       sw = loadServiceWorker()
       sw.fetch.mockRejectedValueOnce(new Error('offline') as never)
-      await unfollowClick(follows[1].follow)
-      expect(tournamentDeletes()[0]).toMatchObject({ ...follows[1].follow, tappedMsAgo: 0 })
+      await unfollowClick(follows[1].follow, T0 - 30_000)
+      expect(tournamentDeletes()[0]).toMatchObject({ ...follows[1].follow, tappedMsAgo: 0, sentAt: T0 - 30_000 })
       expect(sw.pending.size).toBe(1)
 
       sw.fetch.mockClear()
       vi.setSystemTime(T0 + 90_000)
       await pushFollow(followPayload(tournamentTag('copa-leones'), 100))
-      expect(tournamentDeletes()).toEqual([expect.objectContaining({ ...follows[1].follow, tappedMsAgo: 90_000 })])
+      expect(tournamentDeletes()).toEqual([expect.objectContaining({ ...follows[1].follow, tappedMsAgo: 90_000, sentAt: T0 - 30_000 })])
       expect(sw.pending.size).toBe(0)
 
       sw.fetch.mockClear()
@@ -419,7 +419,7 @@ describe('public/sw.js — "Dejar de seguir" a followed tournament, player or te
       await unfollowClick(follows[2].follow)
       release({ ok: true, status: 200 })
       await lateRetry
-      expect([...sw.pending.values()]).toEqual([String(T0 + 60_000)])
+      expect([...sw.pending.values()]).toEqual([JSON.stringify({ tappedAt: T0 + 60_000 })])
     } finally {
       vi.useRealTimers()
     }
@@ -448,11 +448,41 @@ describe('public/sw.js — "Dejar de seguir" a followed tournament, player or te
   })
 
   it('a pending entry the SW cannot read does not hold back the others', async () => {
-    sw.pending.set('not a url', String(T0))
-    sw.pending.set(PENDING_KEY_G1, String(T0))
+    sw.pending.set('not a url', JSON.stringify({ tappedAt: T0 }))
+    sw.pending.set(PENDING_KEY_G1, JSON.stringify({ tappedAt: T0 }))
     await pushFollow(followPayload(tournamentTag('copa-leones'), 100))
     expect(tournamentDeletes()).toEqual([expect.objectContaining(follows[2].follow)])
     expect(sw.pending.has(PENDING_KEY_G1)).toBe(false)
+  })
+
+  it('a pending entry with unreadable times goes without them, so the server removes the follow instead of refusing it', async () => {
+    for (const kept of ['NaN', '', '{"tappedAt":"x","sentAt":5}', '{"tappedAt":-1}']) {
+      sw = loadServiceWorker()
+      sw.pending.set(PENDING_KEY_G1, kept)
+      await pushFollow(followPayload(tournamentTag('copa-leones'), 100))
+      expect(tournamentDeletes(), kept).toHaveLength(1)
+      expect(tournamentDeletes()[0], kept).not.toHaveProperty('tappedMsAgo')
+      expect(tournamentDeletes()[0], kept).not.toHaveProperty('sentAt')
+      expect(sw.pending.size, kept).toBe(0)
+    }
+  })
+
+  it('the send time travels from the push to the "Dejar de seguir" tapped on the notification it showed', async () => {
+    const payload = followPayload(tournamentTag('copa-leones'), 100)
+    await pushFollow({ ...payload, data: { ...payload.data, sentAt: T0 - 30_000 } } as typeof payload)
+    const [, shown] = lastCall()
+    sw.fetch.mockClear()
+    await dispatch(sw.listeners, 'notificationclick', { action: 'unfollow', notification: { close: vi.fn(), data: shown.data } })
+    expect(tournamentDeletes()).toEqual([expect.objectContaining({ slug: 'copa-leones', sentAt: T0 - 30_000 })])
+  })
+
+  it('a notification without a usable send time is unfollowed by the tap time alone', async () => {
+    for (const sentAt of [undefined, 'ayer', 1.5]) {
+      sw = loadServiceWorker()
+      await unfollowClick(follows[0].follow, sentAt)
+      expect(tournamentDeletes()[0], String(sentAt)).toHaveProperty('tappedMsAgo')
+      expect(tournamentDeletes()[0], String(sentAt)).not.toHaveProperty('sentAt')
+    }
   })
 
   it('a round unfollow is never kept for a retry: the app retries rounds on open', async () => {
