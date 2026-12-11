@@ -34,7 +34,7 @@ function ConnectionStatus({ empezado }: { empezado: boolean }) {
   return (
     <div style={{
       display: 'flex', alignItems: 'center', gap: '6px',
-      fontSize: '11px', fontWeight: 500, letterSpacing: '0.02em',
+      fontSize: '13px', fontWeight: 500, letterSpacing: '0.02em',
       color: !online ? 'var(--status-closed-fg)' : empezado ? 'var(--status-live-fg)' : 'var(--text-2)',
     }}>
       <div style={{
@@ -146,7 +146,7 @@ export default function LiveHeader({ tournament, lastUpdate, audiencia = 'player
         {showProgress && (
           <div style={{
             display: 'flex', alignItems: 'center', gap: '8px',
-            fontSize: '12px', color: 'var(--text-3)',
+            fontSize: '13px', color: 'var(--text-3)',
             fontFamily: "var(--font-dm-sans, 'DM Sans', sans-serif)",
           }}>
             <span>
