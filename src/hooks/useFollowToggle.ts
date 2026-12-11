@@ -10,7 +10,7 @@
  */
 
 import { useCallback, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from 'react'
-import { requestPwaInstall } from '@/components/PWAInstallBanner'
+import { requestPwaInstall, type PwaInstallRequest } from '@/components/PWAInstallBanner'
 import { getPushSupportStatus } from '@/lib/push-notifications'
 
 export type FollowSupport = 'pending' | 'ok' | 'ios_install' | 'ios_too_old' | 'hidden'
@@ -50,8 +50,8 @@ export interface FollowToggleOptions<Failure extends string> {
   follow: () => Promise<'ok' | Failure>
   unfollow: () => Promise<boolean>
   failCopy: Record<Failure | 'unfollow_failed', string>
-  /** Why to install the app, on an iPhone outside it. */
-  installReason: string
+  /** What the install sheet says, on an iPhone outside the app. */
+  install: PwaInstallRequest
   /** The service worker's message that it was unfollowed from its notification. */
   isUnfollowedMessage: (data: unknown) => boolean
   onFollowed?: () => void
@@ -76,7 +76,7 @@ export interface FollowToggle {
 }
 
 export function useFollowToggle<Failure extends string>(options: FollowToggleOptions<Failure>): FollowToggle {
-  const { id, isFollowing, subscribeFollowing, follow, unfollow, failCopy, installReason, isUnfollowedMessage, onFollowed, onFollowChange } = options
+  const { id, isFollowing, subscribeFollowing, follow, unfollow, failCopy, install, isUnfollowedMessage, onFollowed, onFollowChange } = options
   const isClient = useIsClient()
   const support: FollowSupport = isClient ? resolveSupport() : 'pending'
   // null = no tap yet: what the device has stored.
@@ -118,7 +118,7 @@ export function useFollowToggle<Failure extends string>(options: FollowToggleOpt
   }, [])
 
   const handleFollow = async () => {
-    if (support === 'ios_install') { requestPwaInstall(installReason); return }
+    if (support === 'ios_install') { requestPwaInstall(install); return }
     if (support === 'ios_too_old') { setNotice(IOS_TOO_OLD_COPY); return }
     setLoading(true)
     try {

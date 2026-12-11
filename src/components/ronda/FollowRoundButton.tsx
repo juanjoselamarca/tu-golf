@@ -37,7 +37,10 @@ const FAIL_COPY: Record<Exclude<FollowOutcome, 'ok'> | 'unfollow_failed', string
   round_over: 'Ronda terminada',
 }
 
-export const IOS_INSTALL_REASON = 'Para recibir los avisos de esta ronda, instala Golfers+.'
+const IOS_INSTALL = {
+  title: 'Instala Golfers+ para seguir la ronda',
+  reason: 'Para recibir los avisos de esta ronda, instala Golfers+.',
+}
 
 export function FollowRoundButton({
   codigo, courseName, players, totalHoles, hoyosCerrados, formato, compact = false, onFollowChange,
@@ -48,7 +51,7 @@ export function FollowRoundButton({
     follow: () => followRound(codigo, courseName),
     unfollow: () => unfollowRound(codigo),
     failCopy: FAIL_COPY,
-    installReason: IOS_INSTALL_REASON,
+    install: IOS_INSTALL,
     isUnfollowedMessage: (data) => {
       const message = data as { type?: unknown; rondaCodigo?: unknown } | null
       return message?.type === 'UNFOLLOW_ROUND' && message.rondaCodigo === codigo

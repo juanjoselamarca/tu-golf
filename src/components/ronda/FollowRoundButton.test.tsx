@@ -22,9 +22,9 @@ vi.mock('@/lib/round-notifications', () => ({
   showSpectatorNotification: vi.fn(async () => {}),
 }))
 const requestPwaInstall = vi.fn()
-vi.mock('@/components/PWAInstallBanner', () => ({ requestPwaInstall: (r: string) => requestPwaInstall(r) }))
+vi.mock('@/components/PWAInstallBanner', () => ({ requestPwaInstall: (r: unknown) => requestPwaInstall(r) }))
 
-import { FollowRoundButton, IOS_INSTALL_REASON } from './FollowRoundButton'
+import { FollowRoundButton } from './FollowRoundButton'
 import { IOS_TOO_OLD_COPY } from '@/hooks/useFollowToggle'
 import { bottomNoticeStyle } from '@/components/ui/BottomNotice'
 
@@ -73,7 +73,10 @@ describe('FollowRoundButton — iPhone sin la app instalada (V1)', () => {
     supportStatus.value = { supported: false, reason: 'ios_not_pwa' }
     render(<FollowRoundButton {...props} />)
     fireEvent.click(screen.getByRole('button', { name: /seguir/i }))
-    expect(requestPwaInstall).toHaveBeenCalledWith(IOS_INSTALL_REASON)
+    expect(requestPwaInstall).toHaveBeenCalledWith({
+      title: 'Instala Golfers+ para seguir la ronda',
+      reason: 'Para recibir los avisos de esta ronda, instala Golfers+.',
+    })
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(screen.queryByRole('status')).toBeNull()
     expect(screen.queryByText(/Agregar a pantalla de inicio/)).toBeNull()

@@ -14,9 +14,9 @@ vi.mock('@/lib/tournament-notifications', async (importOriginal) => ({
   isFollowingTournament: (ref: unknown) => isFollowingTournament(ref),
 }))
 const requestPwaInstall = vi.fn()
-vi.mock('@/components/PWAInstallBanner', () => ({ requestPwaInstall: (r: string) => requestPwaInstall(r) }))
+vi.mock('@/components/PWAInstallBanner', () => ({ requestPwaInstall: (r: unknown) => requestPwaInstall(r) }))
 
-import { FollowTournamentButton, IOS_INSTALL_REASON } from './FollowTournamentButton'
+import { FollowTournamentButton } from './FollowTournamentButton'
 import { dropFollowsStoppedFromNotifications } from '@/lib/tournament-notifications'
 
 const TEAM = { slug: 'lb-open', groupId: 'g-1' }
@@ -84,7 +84,10 @@ describe('FollowTournamentButton', () => {
     supportStatus.value = { supported: false, reason: 'ios_not_pwa' }
     render(<FollowTournamentButton follow={{ slug: 'lb-open' }} variant="onDark" />)
     fireEvent.click(button())
-    expect(requestPwaInstall).toHaveBeenCalledWith(IOS_INSTALL_REASON)
+    expect(requestPwaInstall).toHaveBeenCalledWith({
+      title: 'Instala Golfers+ para seguir el torneo',
+      reason: 'Para recibir los avisos de este torneo, instala Golfers+.',
+    })
     expect(followTournament).not.toHaveBeenCalled()
   })
 
