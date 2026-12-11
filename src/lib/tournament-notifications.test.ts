@@ -13,7 +13,7 @@ vi.mock('./round-notifications', () => ({ postToServiceWorker: (m: unknown) => p
 const captureError = vi.fn()
 vi.mock('./error-tracking', () => ({ captureError: (...a: unknown[]) => captureError(...a) }))
 
-import { followTournament, getFollowedTournaments, isFollowingTournament, unfollowTournament } from './tournament-notifications'
+import { followTournament, forgetFollowedTournaments, getFollowedTournaments, isFollowingTournament, unfollowTournament } from './tournament-notifications'
 import { playerTag } from '@/golf/notifications/tournament-follow'
 
 const SUB = { endpoint: 'https://fcm.googleapis.com/fcm/send/abc', keys: { p256dh: 'P256', auth: 'AUTHSECRET' } }
@@ -127,5 +127,15 @@ describe('unfollowTournament', () => {
     expect(fetchMock.mock.calls.filter(([, init]) => init.method === 'DELETE')).toHaveLength(3)
     expect(isFollowingTournament(PLAYER)).toBe(true)
     expect(captureError).toHaveBeenCalled()
+  })
+})
+
+describe('forgetFollowedTournaments', () => {
+  it('leaves no tournament, player or team followed on this device', async () => {
+    await followTournament({ slug: 'abierto-los-leones' })
+    await followTournament({ slug: 'abierto-los-leones', playerId: 'p1' })
+    expect(getFollowedTournaments()).toHaveLength(2)
+    forgetFollowedTournaments()
+    expect(getFollowedTournaments()).toEqual([])
   })
 })

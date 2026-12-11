@@ -10,7 +10,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 vi.stubEnv('NEXT_PUBLIC_VAPID_PUBLIC_KEY', 'test-vapid-key')
 vi.mock('./error-tracking', () => ({ captureError: vi.fn(async () => {}) }))
 
-import { triggerRoundUpdatePush, pushThrottleRemainingMs, PUSH_THROTTLE_MS, FORCE_RETRY_DELAYS_MS } from './round-notifications'
+import { triggerRoundUpdatePush, pushThrottleRemainingMs, PUSH_THROTTLE_MS, FORCE_RETRY_DELAYS_MS, forgetFollowedRounds, getFollowedRounds } from './round-notifications'
 
 const fetchMock = vi.fn(async () => ({ ok: true }))
 
@@ -124,5 +124,14 @@ describe('pushThrottleRemainingMs', () => {
     expect(pushThrottleRemainingMs('Q', 1_000_000)).toBe(0)
     expect(pushThrottleRemainingMs('Q', 1_005_000)).toBe(PUSH_THROTTLE_MS - 5_000)
     expect(pushThrottleRemainingMs('Q', 1_000_000 + PUSH_THROTTLE_MS)).toBe(0)
+  })
+})
+
+describe('forgetFollowedRounds', () => {
+  it('leaves no round followed on this device', () => {
+    localStorage.setItem('golfers-followed-rounds', JSON.stringify([{ codigo: 'ABC123', courseName: 'Los Leones', followedAt: 1 }]))
+    expect(getFollowedRounds()).toHaveLength(1)
+    forgetFollowedRounds()
+    expect(getFollowedRounds()).toEqual([])
   })
 })

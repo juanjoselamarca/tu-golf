@@ -185,6 +185,11 @@ export function isFollowingRound(codigo: string): boolean {
   return getFollowedRounds().some(r => r.codigo === codigo)
 }
 
+/** On sign-out: this device no longer gets any round (releasePushOnSignOut), so none shows as followed. */
+export function forgetFollowedRounds(): void {
+  try { localStorage.removeItem(FOLLOWED_ROUNDS_KEY) } catch { /* privado / sin storage */ }
+}
+
 export type FollowOutcome = 'ok' | 'unsupported' | 'permission_denied' | 'round_over' | 'error'
 
 /**

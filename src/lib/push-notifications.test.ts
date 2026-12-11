@@ -1,7 +1,10 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 
-// Mock VAPID key ANTES de importar el módulo (asserts at module load en server).
-vi.stubEnv('NEXT_PUBLIC_VAPID_PUBLIC_KEY', 'test-vapid-key')
+// VAPID key before the module is imported: it reads it once at load.
+vi.hoisted(() => { vi.stubEnv('NEXT_PUBLIC_VAPID_PUBLIC_KEY', 'test-vapid-key') })
+
+const captureError = vi.hoisted(() => vi.fn())
+vi.mock('./error-tracking', () => ({ captureError }))
 
 import {
   isIOS,
@@ -9,6 +12,12 @@ import {
   isStandalonePWA,
   getPushSupportStatus,
   isPushSupported,
+  releasePushOnSignOut,
+  resumePushOnSignIn,
+  settlePushResume,
+  pushResumeFor,
+  unsubscribePush,
+  SIGN_OUT_PUSH_BUDGET_MS,
 } from './push-notifications'
 
 // Helper: inyecta un user agent + matchMedia simulados en globals de jsdom.
@@ -171,5 +180,245 @@ describe('isStandalonePWA', () => {
   it('retorna false en browser normal', () => {
     mockBrowser({ userAgent: 'test', standalone: false, standaloneNav: false })
     expect(isStandalonePWA()).toBe(false)
+  })
+})
+
+const followed = { rounds: [{ codigo: 'ABC123', courseName: 'Los Leones', followedAt: 1 }] }
+
+describe('releasePushOnSignOut', () => {
+  const endpoint = 'https://push.example/device-1'
+  const fetchMock = vi.fn()
+  const unsubscribe = vi.fn()
+
+  function deviceWith(subscription: object | null) {
+    Object.defineProperty(navigator, 'serviceWorker', {
+      value: { getRegistration: () => Promise.resolve({ pushManager: { getSubscription: () => Promise.resolve(subscription) } }) },
+      configurable: true,
+    })
+  }
+
+  beforeEach(() => {
+    fetchMock.mockReset().mockResolvedValue({ ok: true })
+    unsubscribe.mockReset().mockResolvedValue(true)
+    captureError.mockClear()
+    localStorage.clear()
+    vi.stubGlobal('fetch', fetchMock)
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.useRealTimers()
+  })
+
+  it('drops the device on the server while the session holds and in the browser', async () => {
+    deviceWith({ endpoint, unsubscribe })
+    await releasePushOnSignOut('user-a', followed)
+    expect(fetchMock).toHaveBeenCalledWith('/api/push/subscribe', expect.objectContaining({
+      method: 'DELETE',
+      body: JSON.stringify({ endpoint }),
+      keepalive: true,
+    }))
+    expect(unsubscribe).toHaveBeenCalledOnce()
+    expect(captureError).not.toHaveBeenCalled()
+  })
+
+  it('without signal still drops the browser subscription, so the endpoint dies', async () => {
+    deviceWith({ endpoint, unsubscribe })
+    fetchMock.mockRejectedValue(new TypeError('Failed to fetch'))
+    await releasePushOnSignOut('user-a', followed)
+    expect(unsubscribe).toHaveBeenCalledOnce()
+    expect(captureError).not.toHaveBeenCalled()
+  })
+
+  it('a browser that keeps the subscription is fine once the server dropped it', async () => {
+    deviceWith({ endpoint, unsubscribe })
+    unsubscribe.mockRejectedValue(new Error('AbortError'))
+    await releasePushOnSignOut('user-a', followed)
+    expect(captureError).not.toHaveBeenCalled()
+  })
+
+  it('reports a device that may keep getting the account, when the server refused and the browser too', async () => {
+    deviceWith({ endpoint, unsubscribe })
+    fetchMock.mockResolvedValue({ ok: false, status: 401 })
+    const refusal = new Error('AbortError')
+    unsubscribe.mockRejectedValue(refusal)
+    await releasePushOnSignOut('user-a', followed)
+    expect(captureError).toHaveBeenCalledWith(refusal, expect.objectContaining({
+      context: 'push.sign-out',
+      meta: { server: 'Error: push sign-out: server answered 401' },
+    }))
+  })
+
+  it('does nothing on a device without a subscription or a service worker', async () => {
+    deviceWith(null)
+    await releasePushOnSignOut('user-a', followed)
+    Object.defineProperty(navigator, 'serviceWorker', { value: undefined, configurable: true })
+    await releasePushOnSignOut('user-a', followed)
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(localStorage.getItem('golfers-push-resume')).toBeNull()
+  })
+
+  it('never holds sign-out past the budget when the network hangs, and reports it', async () => {
+    vi.useFakeTimers()
+    deviceWith({ endpoint, unsubscribe })
+    fetchMock.mockReturnValue(new Promise(() => {}))
+    unsubscribe.mockReturnValue(new Promise(() => {}))
+    let done = false
+    const release = releasePushOnSignOut('user-a', followed).then(() => { done = true })
+    await vi.advanceTimersByTimeAsync(SIGN_OUT_PUSH_BUDGET_MS - 1)
+    expect(done).toBe(false)
+    expect(captureError).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    await release
+    expect(done).toBe(true)
+    expect(captureError).toHaveBeenCalledWith(expect.any(Error), expect.objectContaining({ context: 'push.sign-out' }))
+  })
+})
+
+describe('resumePushOnSignIn', () => {
+  const subscription = {
+    endpoint: 'https://push.example/device-1',
+    toJSON: () => ({ endpoint: 'https://push.example/device-1', keys: { p256dh: 'p', auth: 'a' } }),
+    unsubscribe: vi.fn().mockResolvedValue(true),
+  }
+  const fetchMock = vi.fn()
+  const subscribe = vi.fn()
+  const requestPermission = vi.fn()
+  let current: object | null
+
+  function chromeWith(permission: NotificationPermission) {
+    mockBrowser({ userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36' })
+    const pushManager = { getSubscription: () => Promise.resolve(current), subscribe }
+    Object.defineProperty(navigator, 'serviceWorker', {
+      value: { ready: Promise.resolve({ pushManager }), getRegistration: () => Promise.resolve({ pushManager }) },
+      configurable: true,
+    })
+    vi.stubGlobal('Notification', { permission, requestPermission })
+  }
+
+  beforeEach(() => {
+    current = subscription
+    fetchMock.mockReset().mockResolvedValue({ ok: true })
+    subscribe.mockReset().mockImplementation(() => { current = subscription; return Promise.resolve(subscription) })
+    requestPermission.mockReset()
+    captureError.mockClear()
+    localStorage.clear()
+    vi.stubGlobal('fetch', fetchMock)
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  async function signOutAndBackIn(signOutUser: string, signInUser: string) {
+    await releasePushOnSignOut(signOutUser, followed)
+    current = null
+    fetchMock.mockClear()
+    return resumePushOnSignIn(signInUser)
+  }
+
+  it('the same account gets its push back on sign-in, without touching its preferences', async () => {
+    chromeWith('granted')
+    localStorage.setItem('golfers-notif-prefs', JSON.stringify({ enabled: true, player: false, spectator: true }))
+    expect(await signOutAndBackIn('user-a', 'user-a')).toEqual(followed)
+    expect(subscribe).toHaveBeenCalledOnce()
+    expect(fetchMock).toHaveBeenCalledWith('/api/push/subscribe', expect.objectContaining({ method: 'POST' }))
+    expect(JSON.parse(localStorage.getItem('golfers-notif-prefs') ?? '{}')).toEqual({ enabled: true, player: false, spectator: true })
+    settlePushResume('user-a')
+    fetchMock.mockClear()
+    expect(await resumePushOnSignIn('user-a')).toBeNull()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('until it settles, what was followed here stays for that account; once settled, only what is left', async () => {
+    chromeWith('granted')
+    await signOutAndBackIn('user-a', 'user-a')
+    expect(pushResumeFor('user-a')).toEqual(followed)
+    const left = { rounds: [followed.rounds[0]] }
+    settlePushResume('user-a', left)
+    expect(pushResumeFor('user-a')).toEqual(left)
+    expect(pushResumeFor('user-b')).toBeNull()
+    expect(await resumePushOnSignIn('user-a')).toEqual(left)
+  })
+
+  it('what keeps failing is given up after three tries, so it is not asked for on every load', async () => {
+    chromeWith('granted')
+    await signOutAndBackIn('user-a', 'user-a')
+    const left = { rounds: [followed.rounds[0]] }
+    expect(settlePushResume('user-a', left)).toBe(true)
+    expect(settlePushResume('user-a', left)).toBe(true)
+    expect(settlePushResume('user-a', left)).toBe(false)
+    expect(pushResumeFor('user-a')).toBeNull()
+  })
+
+  it('counts only the tries of the same account', () => {
+    localStorage.setItem('golfers-push-resume', JSON.stringify({ userId: 'user-b', followed, tries: 2 }))
+    expect(settlePushResume('user-a', followed)).toBe(true)
+    expect(pushResumeFor('user-a')).toEqual(followed)
+  })
+
+  it('a marker it cannot write again is given up, not kept as it was', () => {
+    localStorage.setItem('golfers-push-resume', JSON.stringify({ userId: 'user-a', followed }))
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('QuotaExceededError') })
+    try {
+      expect(settlePushResume('user-a', followed)).toBe(false)
+    } finally {
+      setItem.mockRestore()
+    }
+    expect(pushResumeFor('user-a')).toBeNull()
+  })
+
+  it('stopped by a sign-out while it subscribes, it registers nothing and keeps the marker', async () => {
+    chromeWith('granted')
+    await releasePushOnSignOut('user-a', followed)
+    current = null
+    fetchMock.mockClear()
+    expect(await resumePushOnSignIn('user-a', () => true)).toBeNull()
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(pushResumeFor('user-a')).toEqual(followed)
+  })
+
+  it('a marker it cannot read is nothing to resume', async () => {
+    chromeWith('granted')
+    localStorage.setItem('golfers-push-resume', '{not json')
+    expect(pushResumeFor('user-a')).toBeNull()
+    expect(await resumePushOnSignIn('user-a')).toBeNull()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('another account on the same device does not get push it never asked for', async () => {
+    chromeWith('granted')
+    expect(await signOutAndBackIn('user-a', 'user-b')).toBeNull()
+    expect(subscribe).not.toHaveBeenCalled()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('tries again on the next sign-in when the server did not take it', async () => {
+    chromeWith('granted')
+    await releasePushOnSignOut('user-a', followed)
+    current = null
+    fetchMock.mockReset().mockResolvedValue({ ok: false, status: 503 })
+    expect(await resumePushOnSignIn('user-a')).toBeNull()
+    expect(captureError).toHaveBeenCalledWith(expect.any(Error), expect.objectContaining({ context: 'push.resume' }))
+    fetchMock.mockReset().mockResolvedValue({ ok: true })
+    expect(await resumePushOnSignIn('user-a')).toEqual(followed)
+    expect(fetchMock).toHaveBeenCalledWith('/api/push/subscribe', expect.objectContaining({ method: 'POST' }))
+  })
+
+  it('never asks for permission again', async () => {
+    chromeWith('default')
+    await signOutAndBackIn('user-a', 'user-a')
+    expect(requestPermission).not.toHaveBeenCalled()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('push the user turned off stays off', async () => {
+    chromeWith('granted')
+    await releasePushOnSignOut('user-a', followed)
+    await unsubscribePush()
+    current = null
+    fetchMock.mockClear()
+    await resumePushOnSignIn('user-a')
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 })
