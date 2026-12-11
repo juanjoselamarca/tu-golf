@@ -4,6 +4,7 @@ import type { ComponentProps } from 'react'
 import PadreHijoEnVivo, { esPadreHijoEnVivo } from './PadreHijoEnVivo'
 import { BASE_PH, CASOS_PH, HOYOS_PH, TERMINADAS_PH, pareja } from './__fixtures__/padre-hijo'
 import type { LiveTeam } from '../types'
+import { DURACION_COPA_MS } from '@/lib/en-vivo/transiciones'
 
 vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn(async () => {}) }))
 
@@ -210,5 +211,89 @@ describe('Padre-Hijo en vivo: correcciones de la revisión (#1088)', () => {
       expect(c.textContent).toContain(' · ')
       expect(c.textContent).not.toContain(' · ')
     }
+  })
+
+  describe('campeón (Juanjo 11-dic: «como la de la Ryder»)', () => {
+    const casiFin = [pareja('lam', -6, 9), pareja('ros', -5, 8), pareja('cha', -4, 9), pareja('vid', -3, 9), pareja('sot', -1, 9)]
+    const fin = [pareja('lam', -6, 9), pareja('ros', -5, 9), pareja('cha', -4, 9), pareja('vid', -3, 9), pareja('sot', -1, 9)]
+    const celebracion = () => screen.queryByTestId('celebracion-del-campeon')
+    const franja = () => screen.queryByTestId('franja-del-campeon')?.textContent ?? null
+
+    it('la última pareja termina con una jugada: copa con la pareja campeona y su neto, una sola vez; queda la franja', () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      const { rerender } = render(<PadreHijoEnVivo {...props(casiFin)} />)
+      expect(celebracion()).toBeNull()
+      expect(franja()).toBeNull()
+      rerender(<PadreHijoEnVivo {...props(fin)} />)
+      const copa = celebracion()!
+      expect(copa.textContent).toContain('Lamarca · Lamarca')
+      expect(copa.textContent).toContain('Campeones')
+      expect(copa.textContent).toContain('neto −6')
+      expect(tira()).toBeNull()
+      expect(franja()).toBe('Campeones: Lamarca · Lamarca, neto −6')
+      act(() => { vi.advanceTimersByTime(DURACION_COPA_MS + 10) })
+      expect(celebracion()).toBeNull()
+      rerender(<PadreHijoEnVivo {...props([...fin])} />)
+      expect(celebracion()).toBeNull()
+      expect(franja()).toBe('Campeones: Lamarca · Lamarca, neto −6')
+    })
+
+    it('abrir con el torneo ya terminado: la franja, sin celebración', () => {
+      render(<PadreHijoEnVivo {...props(fin)} />)
+      expect(celebracion()).toBeNull()
+      expect(franja()).toBe('Campeones: Lamarca · Lamarca, neto −6')
+    })
+
+    it('mientras se juega no hay franja ni celebración', () => {
+      const { rerender } = render(<PadreHijoEnVivo {...props(BASE_PH)} />)
+      rerender(<PadreHijoEnVivo {...props(CASOS_PH.eagle)} />)
+      expect(celebracion()).toBeNull()
+      expect(franja()).toBeNull()
+    })
+
+    it('torneo cerrado con una tarjeta incompleta: la franja con el 1º de la tabla', () => {
+      render(<PadreHijoEnVivo {...props(casiFin, true, { cerrado: true })} />)
+      expect(franja()).toBe('Campeones: Lamarca · Lamarca, neto −6')
+      expect(celebracion()).toBeNull()
+    })
+
+    it('empate en el 1º que el desempate no resuelve: las dos parejas, en dorado', () => {
+      const antes = [pareja('lam', -6, 9), pareja('ros', -6, 8), pareja('cha', -4, 9), pareja('vid', -3, 9), pareja('sot', -1, 9)]
+      const { rerender } = render(<PadreHijoEnVivo {...props(antes)} />)
+      rerender(<PadreHijoEnVivo {...props(TERMINADAS_PH)} />)
+      expect(celebracion()!.textContent).toContain('Empate en el 1º')
+      expect(celebracion()!.textContent).toContain('Lamarca · Lamarca y Ross · Ross')
+      expect(franja()).toBe('Empate en el 1º: Lamarca · Lamarca y Ross · Ross, neto −6')
+    })
+
+    it('una corrección del comité que deja todo terminado no se celebra (la franja sí)', () => {
+      const corregida = [pareja('lam', -6, 9), pareja('ros', -5, 9), pareja('cha', -4, 9), pareja('vid', -3, 9), pareja('sot', -1, 9)]
+      const antes = [pareja('lam', -6, 9), pareja('ros', -5, 9), pareja('cha', -4, 9), pareja('vid', -3, 9), pareja('sot', -1, 8)]
+      // Soto pasa de 8 a 9 hoyos: eso es jugar. La corrección es el mismo thru con otro neto, ya terminado.
+      const { rerender } = render(<PadreHijoEnVivo {...props(antes)} />)
+      rerender(<PadreHijoEnVivo {...props(corregida)} />)
+      expect(celebracion()).toBeTruthy()
+      cleanup()
+      const { rerender: r2 } = render(<PadreHijoEnVivo {...props(corregida)} />)
+      r2(<PadreHijoEnVivo {...props([pareja('lam', -7, 9), ...corregida.slice(1)])} />)
+      expect(celebracion()).toBeNull()
+      expect(franja()).toBe('Campeones: Lamarca · Lamarca, neto −7')
+    })
+
+    it('movimiento reducido: sin celebración, con la franja', () => {
+      reducido(true)
+      const { rerender } = render(<PadreHijoEnVivo {...props(casiFin)} />)
+      rerender(<PadreHijoEnVivo {...props(fin)} />)
+      expect(celebracion()).toBeNull()
+      expect(franja()).toBe('Campeones: Lamarca · Lamarca, neto −6')
+    })
+
+    it('volver a la app con el torneo recién terminado: la franja, sin celebrar lo que pasó sin mirar', () => {
+      const { rerender } = render(<PadreHijoEnVivo {...props(casiFin)} />)
+      act(() => { document.dispatchEvent(new Event('visibilitychange')) })
+      rerender(<PadreHijoEnVivo {...props(fin)} />)
+      expect(celebracion()).toBeNull()
+      expect(franja()).toBe('Campeones: Lamarca · Lamarca, neto −6')
+    })
   })
 })

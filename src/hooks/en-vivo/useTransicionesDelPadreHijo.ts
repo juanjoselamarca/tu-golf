@@ -18,8 +18,10 @@ import type { LiveTeam } from '@/app/torneo/[slug]/en-vivo/types'
 import type { PosicionesPorId } from '@/app/torneo/[slug]/en-vivo/posiciones-en-vivo'
 import { INTERVALO_TORNEO_S } from '@/app/torneo/[slug]/en-vivo/use-live-scores'
 import {
-  flechasDelGwi, gwiDelPadreHijoEnVivo, huellaDelPadreHijo, mismasParejas, SIN_TRANSICION, transicionDelPadreHijo,
+  campeonDelPadreHijo, flechasDelGwi, gwiDelPadreHijoEnVivo, huellaDelPadreHijo, mismasParejas, SIN_TRANSICION,
+  terminoConUnaJugada, transicionDelPadreHijo,
 } from '@/app/torneo/[slug]/en-vivo/formats/transiciones-del-padre-hijo'
+import type { LiderDeEquipos } from '@/app/torneo/[slug]/en-vivo/posiciones-en-vivo'
 import { DURACION_DESTELLO_MS, type Sentido } from '@/lib/en-vivo/transiciones'
 import type { JugadaDeLaTira } from '@/components/en-vivo/TiraDeLaJugada'
 import { useActualizacionEnVivo } from './useActualizacionEnVivo'
@@ -57,6 +59,11 @@ export function useTransicionesDelPadreHijo(dato: FotoDelPadreHijo, holeCount: n
   foto: FotoDelPadreHijo
   presentacion: PresentacionDelPadreHijo
   jugadas: JugadaDeLaTira[]
+  /** Las campeonas (todas terminadas o torneo cerrado): la franja fija sobre la tabla. null mientras se juega. */
+  campeon: LiderDeEquipos | null
+  /** La celebración en curso (su version, para la key); null = ninguna. */
+  celebracion: number | null
+  terminarCelebracion: () => void
 } {
   const reducido = useMovimientoReducido()
   const { actual, anterior, animar, version } = useActualizacionEnVivo(dato, huella, { intervaloMs: INTERVALO_TORNEO_S * 1000 })
@@ -72,6 +79,19 @@ export function useTransicionesDelPadreHijo(dato: FotoDelPadreHijo, holeCount: n
     () => (animar && comparable && anterior ? transicionDelPadreHijo(anterior.competencia, actual.competencia) : SIN_TRANSICION),
     [animar, comparable, anterior, actual.competencia],
   )
+
+  const campeon = useMemo(() => campeonDelPadreHijo(actual.competencia, holeCount, cerrado), [actual.competencia, holeCount, cerrado])
+  // El campeón se celebra una vez, cuando la última pareja termina con una jugada en vivo (como la copa Ryder): nunca al
+  // abrir con el torneo ya terminado, ni al volver a la app, ni por una corrección, ni con movimiento reducido. Se
+  // guarda al renderizar (derivar de la actualización; converge porque `celebradaEn` queda en `version`).
+  const termino = animar && comparable && anterior != null && campeon != null
+    && terminoConUnaJugada(anterior.competencia, actual.competencia, holeCount)
+  const [celebradaEn, setCelebradaEn] = useState(-1)
+  const [celebracion, setCelebracion] = useState<number | null>(null)
+  if (termino && celebradaEn !== version) {
+    setCelebradaEn(version)
+    if (!reducido) setCelebracion(version)
+  }
 
   // La marca dura lo que el destello (5 s); después el nombre vuelve a su peso y la clase se va.
   const [apagada, setApagada] = useState<number | null>(null)
@@ -94,6 +114,10 @@ export function useTransicionesDelPadreHijo(dato: FotoDelPadreHijo, holeCount: n
       deslizar: animar && comparable && !reducido,
       version,
     },
-    jugadas: transicion.jugadas,
+    // La celebración reemplaza a la tira de nuevo líder (la copa Ryder hace lo mismo con la tira del punto).
+    jugadas: termino ? [] : transicion.jugadas,
+    campeon,
+    celebracion,
+    terminarCelebracion: () => setCelebracion(null),
   }
 }
