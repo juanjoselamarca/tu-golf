@@ -54,6 +54,8 @@ export interface TorneoHeaderProps {
   vista?: VistaDelBadge
   /** Slot opcional a la derecha (acciones). En vivo suele ir el chip solo. */
   right?: ReactNode
+  /** Own row under the meta, for an action as wide as its text; told whether the header is the navy one. */
+  footer?: (onDark: boolean) => ReactNode
   /**
    * Vista pública "solo bruto" (torneo neto, visor sin sesión): en vez de
    * "<Formato> Neto" dice "<Formato> · Clasificación bruta". El formato es el REAL
@@ -106,7 +108,7 @@ export function StatusChip({ label, bg, fg, tone, onDark }: { label: string; bg:
 }
 
 export function TorneoHeader(props: TorneoHeaderProps) {
-  const { name, torneo, audience = 'player', vista = 'lista', note, right } = props
+  const { name, torneo, audience = 'player', vista = 'lista', note, right, footer } = props
   // Una sola regla para el chip y para navy vs claro: un torneo in_progress pero
   // pasado de fecha no puede verse "en vivo" en un lado y cerrado en otro.
   const badge = badgeDelTorneo(torneo, new Date(), audience, vista)
@@ -141,6 +143,7 @@ export function TorneoHeader(props: TorneoHeaderProps) {
         </div>
         {meta && <div style={{ marginTop: '12px', fontSize: '13px', color: 'rgba(255,255,255,0.66)' }}>{meta}</div>}
         {note && <div style={{ marginTop: '6px', fontSize: '12px', color: 'rgba(255,255,255,0.56)' }}>{note}</div>}
+        {footer && <div className="flex empty:hidden" style={{ marginTop: '14px' }}>{footer(true)}</div>}
       </section>
     )
   }
@@ -165,6 +168,7 @@ export function TorneoHeader(props: TorneoHeaderProps) {
       <div style={{ height: '2px', width: '40px', background: 'var(--brand-gold)', borderRadius: '2px', margin: '14px 0 0' }} />
       {meta && <div style={{ marginTop: '12px', fontSize: '13.5px', color: 'var(--text-2)' }}>{meta}</div>}
       {note && <div style={{ marginTop: '6px', fontSize: '12px', color: 'var(--text-3)' }}>{note}</div>}
+      {footer && <div className="flex empty:hidden" style={{ marginTop: '14px' }}>{footer(false)}</div>}
     </section>
   )
 }

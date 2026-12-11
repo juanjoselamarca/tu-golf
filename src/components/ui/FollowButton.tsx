@@ -6,6 +6,8 @@
  * - compact: icon only, for feed cards (/en-vivo); what failed goes in a notice at the bottom.
  * - full: text button on a light surface.
  * - onDark: text button on the navy header or on the event photo, with its own veil so it reads over any photo.
+ *
+ * Where it does not exist (no Web Push, not an iPhone) it renders nothing: its row collapses with `empty:hidden`.
  */
 
 import type { MouseEvent } from 'react'
@@ -32,7 +34,9 @@ const GOLD = { background: 'var(--brand)', color: 'var(--brand-dark)', border: '
 
 export function FollowButton({ toggle, variant = 'full', label = 'Seguir', ariaLabel }: FollowButtonProps) {
   const { support, following, loading, failure, confirmUnfollow, notice } = toggle
-  if (support === 'pending' || support === 'hidden') return null
+  if (support === 'hidden') return null
+  // Until it hydrates, what this device supports is not known: a text button keeps its row, so the board does not jump.
+  if (support === 'pending') return variant === 'compact' ? null : <span aria-hidden="true" style={{ display: 'block', height: '44px' }} />
 
   const onClick = (e: MouseEvent) => { e.preventDefault(); e.stopPropagation(); void toggle.toggle() }
   // One notice at a time: the old-iPhone one, or what failed in compact mode.

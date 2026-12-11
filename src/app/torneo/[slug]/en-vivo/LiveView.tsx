@@ -11,7 +11,7 @@
 // ruta cacheable /api/torneo/[slug]/live (sin Supabase Realtime ni router.refresh;
 // el estado del cliente —tabs, filtros, scroll— no se toca).
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { isTeamFormat } from '@/golf/formats'
 import Link from 'next/link'
 import { RefreshStatus } from '@/components/RefreshStatus'
@@ -29,6 +29,8 @@ import { progresoDelEnVivo, quedaAlguienEnCancha, yaSeJuegaAlgunHoyo } from './p
 import { matchDeCopaTerminado } from '@/golf/formats/copa-match-play'
 import type { StatusAudience } from '@/golf/tournament-status'
 import { estadoDelTorneo, FINALIZADO_STATUSES } from '@/golf/tournament-live-status'
+import { canFollowNow } from '@/golf/notifications/tournament-follow'
+import { dropFollowsStoppedFromNotifications } from '@/lib/tournament-notifications'
 import LiveTabs, { type LiveTabValue } from './LiveTabs'
 import LiveFilterBar from './LiveFilterBar'
 import { TournamentWithdrawnList } from '../components/TournamentWithdrawnList'
@@ -124,6 +126,7 @@ export default function LiveView({
   )
   const tournament: ExtendedTournament = useMemo(() => ({ ...tournamentInicial, ...data.tournament }), [tournamentInicial, data.tournament])
   const { players, teams, groups } = data
+  useEffect(() => dropFollowsStoppedFromNotifications(), [])
   // Sin ningún jugador/equipo con categoría (p. ej. el camino de ronda libre), el
   // filtro sólo vaciaría el board: no se ofrece.
   const categories = useMemo(
@@ -201,7 +204,7 @@ export default function LiveView({
       // de arriba (nada de "Aún no hay equipos", que contradiría el aviso).
       if (equiposFallaDesde === null && filteredTeams.length === 0) return null
       // Misma regla que la ficha (`seVeComoEvento`): `evento` llega null si no es de uno o si la lectura cayó → la de siempre.
-      return <PadreHijoEnVivo teams={filteredTeams} competencia={equiposDeLaCompetencia} holeCount={tournament.hole_count} posiciones={posicionesEquipos} formato={tournament.format} delEvento={!!evento} cerrado={FINALIZADO_STATUSES.has(tournament.status ?? '')} />
+      return <PadreHijoEnVivo teams={filteredTeams} competencia={equiposDeLaCompetencia} holeCount={tournament.hole_count} posiciones={posicionesEquipos} formato={tournament.format} delEvento={!!evento} cerrado={FINALIZADO_STATUSES.has(tournament.status ?? '')} followSlug={canFollowNow(tournament, 'team') ? tournament.slug : undefined} />
     }
     if (format === 'match_play') {
       // Match play por grupos (Ryder del LB Open): la copa con sus matches reales.
@@ -253,7 +256,7 @@ export default function LiveView({
       {evento ? (
         <>
           {/* El estado sale de lo último sondeado (`tournament`), no de `isLive` del servidor: si el comité cierra, deja de decir «EN VIVO». */}
-          <CabeceraDelEvento evento={evento} torneo={tournament} estado={tournament.live ? 'en_curso' : estadoDelTorneo(tournament, new Date(lastUpdate))} lastUpdate={lastUpdate} />
+          <CabeceraDelEvento evento={evento} torneo={tournament} estado={tournament.live ? 'en_curso' : estadoDelTorneo(tournament, new Date(lastUpdate))} lastUpdate={lastUpdate} followable={canFollowNow(tournament, 'tournament')} />
           {tarjetaRegistrada && <TarjetaRegistrada />}
           {siguientePaso && <SiguientePasoDelAnotador paso={siguientePaso} />}
         </>
@@ -265,6 +268,7 @@ export default function LiveView({
             audiencia={audiencia}
             progreso={progreso}
             empezado={empezado}
+            followable={canFollowNow(tournament, 'tournament')}
           />
           {tarjetaRegistrada && <TarjetaRegistrada />}
         </>

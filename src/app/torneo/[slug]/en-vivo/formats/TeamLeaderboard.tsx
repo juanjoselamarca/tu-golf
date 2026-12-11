@@ -23,6 +23,7 @@ import { posicionesDeEquipos, type PosicionesPorId } from '../posiciones-en-vivo
 import type { PresentacionDelPadreHijo } from '@/hooks/en-vivo/useTransicionesDelPadreHijo'
 import { useDeslizarFilas } from '@/hooks/en-vivo/useDeslizarFilas'
 import { GwiDeLaPareja } from './GwiDeLaPareja'
+import { FollowTournamentButton } from '@/components/torneo/FollowTournamentButton'
 
 export interface TeamLeaderboardProps {
   teams: LiveTeam[]
@@ -43,6 +44,8 @@ export interface TeamLeaderboardProps {
    * (ficha, scorer, otros formatos), la tabla de siempre.
    */
   presentacion?: PresentacionDelPadreHijo
+  /** The tournament's slug while its teams can be followed (`canFollowNow`): the open card offers to follow its team. */
+  followSlug?: string
 }
 
 const EMPTY = '—'
@@ -85,11 +88,11 @@ function NombreSinSalto({ nombre, pesado }: { nombre: string; pesado: boolean })
 }
 
 /** «Pareja» si todos los equipos son de dos (Padre-Hijo); si no, «Equipo». */
-function rotuloDelEquipo(teams: LiveTeam[]): string {
+function rotuloDelEquipo(teams: LiveTeam[]): 'Pareja' | 'Equipo' {
   return teams.length > 0 && teams.every((t) => t.players?.length === 2) ? 'Pareja' : 'Equipo'
 }
 
-export default function TeamLeaderboard({ teams, holeCount, posiciones, formato, delEvento = false, presentacion }: TeamLeaderboardProps) {
+export default function TeamLeaderboard({ teams, holeCount, posiciones, formato, delEvento = false, presentacion, followSlug }: TeamLeaderboardProps) {
   // El orden lo decide el motor (`rankTeamsWithCountback`): vs par, más hoyos
   // arriba entre empatados, countback cuando el grupo terminó y sin hoyos al final.
   // Re-ordenar acá por vs par perdía el countback y contradecía al podio.
@@ -226,7 +229,7 @@ export default function TeamLeaderboard({ teams, holeCount, posiciones, formato,
                 {estaAbierto && (
                   <tr data-fila={`${t.id}:tarjeta`}>
                     <td colSpan={columnas} style={{ padding: 0, borderBottom: '1px solid var(--border-md)' }}>
-                      <TarjetaDelEquipo team={t} formato={formato} sinHoyos={sinHoyos} />
+                      <TarjetaDelEquipo team={t} formato={formato} sinHoyos={sinHoyos} followSlug={followSlug} rotulo={rotuloDelEquipo(sorted)} />
                     </td>
                   </tr>
                 )}
@@ -245,7 +248,15 @@ export default function TeamLeaderboard({ teams, holeCount, posiciones, formato,
 }
 
 /** Tarjeta del equipo abierta en su lugar: quiénes son, su handicap y su neto, el bruto y el hoyo a hoyo. */
-function TarjetaDelEquipo({ team: t, formato, sinHoyos }: { team: LiveTeam; formato?: string | null; sinHoyos: boolean }) {
+const FOLLOW_LABEL = { Pareja: 'Seguir a la pareja', Equipo: 'Seguir al equipo' } as const
+
+function TarjetaDelEquipo({ team: t, formato, sinHoyos, followSlug, rotulo }: {
+  team: LiveTeam
+  formato?: string | null
+  sinHoyos: boolean
+  followSlug?: string
+  rotulo: 'Pareja' | 'Equipo'
+}) {
   const integrantes = (t.players ?? []).map((p) => p.name).join(' · ')
   const linea = [
     formato ? formatLabel(formato) : null,
@@ -273,6 +284,11 @@ function TarjetaDelEquipo({ team: t, formato, sinHoyos }: { team: LiveTeam; form
           </span>
         )}
       </div>
+      {followSlug && t.follow_group_id && (
+        <div className="flex empty:hidden" style={{ padding: '0 14px 10px' }}>
+          <FollowTournamentButton follow={{ slug: followSlug, groupId: t.follow_group_id }} label={FOLLOW_LABEL[rotulo]} />
+        </div>
+      )}
       {mitades.filter((m) => m.length > 0).map((mitad) => {
         const jugados = mitad.filter((h) => h.gross != null)
         const total = jugados.reduce((s, h) => s + (h.gross ?? 0), 0)

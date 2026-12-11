@@ -45,6 +45,8 @@ export interface FollowToggleOptions<Failure extends string> {
   /** What is followed: when it changes, the state goes back to what this device has stored. */
   id: string
   isFollowing: () => boolean
+  /** When what `isFollowing` reads can change without a tap here: `onChange` runs then. Returns the cleanup. */
+  subscribeFollowing?: (onChange: () => void) => () => void
   follow: () => Promise<'ok' | Failure>
   unfollow: () => Promise<boolean>
   failCopy: Record<Failure | 'unfollow_failed', string>
@@ -74,7 +76,7 @@ export interface FollowToggle {
 }
 
 export function useFollowToggle<Failure extends string>(options: FollowToggleOptions<Failure>): FollowToggle {
-  const { id, isFollowing, follow, unfollow, failCopy, installReason, isUnfollowedMessage, onFollowed, onFollowChange } = options
+  const { id, isFollowing, subscribeFollowing, follow, unfollow, failCopy, installReason, isUnfollowedMessage, onFollowed, onFollowChange } = options
   const isClient = useIsClient()
   const support: FollowSupport = isClient ? resolveSupport() : 'pending'
   // null = no tap yet: what the device has stored.
@@ -84,7 +86,8 @@ export function useFollowToggle<Failure extends string>(options: FollowToggleOpt
     setOverrideId(id)
     setFollowingOverride(null)
   }
-  const following = followingOverride ?? (isClient && isFollowing())
+  const stored = useSyncExternalStore(subscribeFollowing ?? subscribeNoop, isFollowing, () => false)
+  const following = followingOverride ?? stored
   const [loading, setLoading] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
   const [confirmUnfollow, setConfirmUnfollow] = useState(false)

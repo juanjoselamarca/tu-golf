@@ -26,3 +26,17 @@ describe('TorneoHeader — modalidad', () => {
     expect(meta('match_play', 'neto')).toContain('Match Play Neto')
   })
 })
+
+describe('TorneoHeader — footer', () => {
+  const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Santiago' })
+  const footer = (onDark: boolean) => <button type="button">{onDark ? 'navy' : 'light'}</button>
+
+  it('its own row, told whether it sits on the navy header', () => {
+    const enCurso = { status: 'in_progress', date_start: hoy, date_end: null } as unknown as TorneoConFechas
+    const { container, unmount } = render(<TorneoHeader name="T" format="stroke_play" modo="gross" torneo={enCurso} footer={footer} />)
+    expect(container.querySelector('button')?.textContent).toBe('navy')
+    unmount()
+    const { container: claro } = render(<TorneoHeader name="T" format="stroke_play" modo="gross" torneo={torneo} footer={footer} />)
+    expect(claro.querySelector('button')?.textContent).toBe('light')
+  })
+})
