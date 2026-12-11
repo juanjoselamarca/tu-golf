@@ -4,6 +4,7 @@
 // Pure: it receives the rows already ranked by the live board (positions with ties included), so the notification says
 // exactly what the board says.
 
+import { isTeamFormat } from '@/golf/formats'
 import { formatThru, THRU_LABEL } from '@/golf/leaderboard/thru'
 import { formatScoreDelRanking } from '@/golf/leaderboard/formato-score'
 import { formatVsPar } from '@/golf/share/vs-par'
@@ -23,6 +24,47 @@ export function playerTag(playerId: string): string {
 
 export function teamTag(groupId: string): string {
   return `${TAG_FOLLOWED_TEAM_PREFIX}${groupId}`
+}
+
+/** What a follow points at, as the API takes it and the notification carries it (`data.follow`). */
+export interface TournamentFollowRef {
+  slug: string
+  playerId?: string
+  groupId?: string
+}
+
+export function followTag(ref: TournamentFollowRef): string {
+  if (ref.playerId) return playerTag(ref.playerId)
+  if (ref.groupId) return teamTag(ref.groupId)
+  return tournamentTag(ref.slug)
+}
+
+export type FollowTable = 'individual' | 'teams' | 'cup'
+export type FollowScope = 'tournament' | 'player' | 'team'
+
+/** Same branching as the live page (`LiveView`): the table the board shows; null = a board no notification tells. */
+export function followTable(format: string | null | undefined, cup: boolean): FollowTable | null {
+  const key = format || 'stroke_play'
+  if (isTeamFormat(key)) return 'teams'
+  if (key === 'match_play') return cup ? 'cup' : null
+  return 'individual'
+}
+
+const SCOPES_BY_TABLE: Record<FollowTable, readonly FollowScope[]> = {
+  individual: ['tournament', 'player'],
+  teams: ['tournament', 'team'],
+  cup: ['tournament'],
+}
+
+/** What can be followed in a tournament: the API accepts exactly this and the follow buttons offer exactly this. */
+export function followScopes(format: string | null | undefined, cup: boolean): readonly FollowScope[] {
+  const table = followTable(format, cup)
+  return table ? SCOPES_BY_TABLE[table] : []
+}
+
+/** A group is followed as a team only when its card is one team: best ball with two pairs in a card is two teams. */
+export function isFollowableTeamCard(teamRows: number): boolean {
+  return teamRows === 1
 }
 
 /** Rows of the tournament notification: the leader and who follows, up to this many. */

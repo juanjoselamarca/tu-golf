@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
-  buildCupNotification, buildPlayerNotification, buildTeamNotification, buildTournamentNotification, playerTag, teamTag, tournamentTag,
+  buildCupNotification, buildPlayerNotification, buildTeamNotification, buildTournamentNotification, followScopes, followTable,
+  followTag, isFollowableTeamCard, playerTag, teamTag, tournamentTag,
   TAG_FOLLOWED_PLAYER_PREFIX, TAG_FOLLOWED_TEAM_PREFIX, TAG_TOURNAMENT_PREFIX, type FollowedRow, type FollowedTournament,
 } from './tournament-follow'
 import { SPECTATOR_COPY } from './spectator'
@@ -17,6 +18,41 @@ describe('tags', () => {
     expect(TAG_TOURNAMENT_PREFIX).toBe('golfers-torneo-')
     expect(TAG_FOLLOWED_PLAYER_PREFIX).toBe('golfers-jugador-')
     expect(TAG_FOLLOWED_TEAM_PREFIX).toBe('golfers-equipo-')
+  })
+
+  it('the tag of a follow is the one of its target', () => {
+    expect(followTag({ slug: 'lb-open' })).toBe(tournamentTag('lb-open'))
+    expect(followTag({ slug: 'lb-open', playerId: 'p1' })).toBe(playerTag('p1'))
+    expect(followTag({ slug: 'lb-open', groupId: 'g1' })).toBe(teamTag('g1'))
+  })
+})
+
+describe('what can be followed', () => {
+  it('individual formats: the tournament and a player', () => {
+    for (const format of ['stroke_play', 'stableford', null, '']) {
+      expect(followTable(format, false)).toBe('individual')
+      expect(followScopes(format, false)).toEqual(['tournament', 'player'])
+    }
+  })
+
+  it('team formats: the tournament and a team, never a player', () => {
+    for (const format of ['best_ball', 'scramble', 'foursome']) {
+      expect(followTable(format, false)).toBe('teams')
+      expect(followScopes(format, false)).toEqual(['tournament', 'team'])
+    }
+  })
+
+  it('a cup: only the tournament; match play without a cup: nothing', () => {
+    expect(followTable('match_play', true)).toBe('cup')
+    expect(followScopes('match_play', true)).toEqual(['tournament'])
+    expect(followTable('match_play', false)).toBeNull()
+    expect(followScopes('match_play', false)).toEqual([])
+  })
+
+  it('a group is a team only when its card has one team row', () => {
+    expect(isFollowableTeamCard(1)).toBe(true)
+    expect(isFollowableTeamCard(0)).toBe(false)
+    expect(isFollowableTeamCard(2)).toBe(false)
   })
 })
 

@@ -7,10 +7,10 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import {
-  buildCupNotification, buildPlayerNotification, buildTeamNotification, buildTournamentNotification,
-  type FollowedRow, type FollowedTournament, type FollowNotification,
+  buildCupNotification, buildPlayerNotification, buildTeamNotification, buildTournamentNotification, followTable,
+  isFollowableTeamCard, type FollowedRow, type FollowedTournament, type FollowNotification, type FollowTable,
+  type TournamentFollowRef,
 } from '@/golf/notifications/tournament-follow'
-import { isTeamFormat } from '@/golf/formats'
 import { esRondaCerrada } from '@/golf/ronda-libre/estado-ronda'
 import { FINALIZADO_STATUSES } from '@/golf/tournament-live-status'
 import { posicionesDeEquipos, posicionesDeJugadores } from '@/app/torneo/[slug]/en-vivo/posiciones-en-vivo'
@@ -101,16 +101,8 @@ async function boardsFor(slug: string, audiences: ReadonlySet<Audience>): Promis
   return boards
 }
 
-/** Same branching as the live page (`LiveView`): which table the board shows. */
-function tableOf(board: TorneoEnVivo): 'individual' | 'teams' | 'cup' | null {
-  const format = board.tournament.format || 'stroke_play'
-  if (isTeamFormat(format)) return 'teams'
-  if (format === 'match_play') return board.copa ? 'cup' : null
-  return 'individual'
-}
-
 /** Individual rows travel in their own format (`vista.formatoFilas`); teams and cup, in the view's. */
-function followedTournament(board: TorneoEnVivo, table: ReturnType<typeof tableOf>, finished: boolean): FollowedTournament {
+function followedTournament(board: TorneoEnVivo, table: FollowTable | null, finished: boolean): FollowedTournament {
   const t = board.tournament
   const format = table === 'individual' ? t.vista.formatoFilas : t.vista.formato
   return { slug: t.slug, name: t.name, totalHoles: t.hole_count, byPoints: format === 'stableford', finished }
@@ -143,7 +135,7 @@ interface BoardContext {
 /** What a target's follower reads on this board; null = nothing to say (the player left, a cup without score). */
 function notificationFor(target: Target, ctx: BoardContext, finished: boolean): FollowNotification | null {
   const { board } = ctx
-  const table = tableOf(board)
+  const table = followTable(board.tournament.format, !!board.copa)
   const t = followedTournament(board, table, finished)
   if (!target.playerId && !target.groupId) {
     if (table === 'individual') return buildTournamentNotification(t, [...playerRows(board, t.byPoints).values()])
@@ -165,14 +157,13 @@ function notificationFor(target: Target, ctx: BoardContext, finished: boolean): 
     const rondaId = ctx.groups.get(target.groupId)?.rondaId
     const rows = teamRows(board)
     const ids = (rondaId ? ctx.teamsOfCard.get(rondaId) ?? [] : []).filter((id) => rows.has(id))
-    // A group is one team; a card with two team rows is not one team to follow.
-    return ids.length === 1 ? buildTeamNotification(t, target.groupId, rows.get(ids[0]) as FollowedRow) : null
+    return isFollowableTeamCard(ids.length) ? buildTeamNotification(t, target.groupId, rows.get(ids[0]) as FollowedRow) : null
   }
   return null
 }
 
 function payloadOf(n: FollowNotification, version: number, slug: string, target: Target): string {
-  const follow = { slug, ...(target.playerId ? { playerId: target.playerId } : {}), ...(target.groupId ? { groupId: target.groupId } : {}) }
+  const follow: TournamentFollowRef = { slug, ...(target.playerId ? { playerId: target.playerId } : {}), ...(target.groupId ? { groupId: target.groupId } : {}) }
   return JSON.stringify({
     title: n.title, body: n.body, tag: n.tag, type: 'tournament-follow', finished: n.finished,
     data: { url: n.url, version, finished: n.finished, follow },
