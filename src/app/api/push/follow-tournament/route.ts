@@ -30,8 +30,10 @@ const FollowSchema = TargetSchema.extend({ subscription: PushSubscriptionJsonSch
 const ONE_YEAR_MS = 365 * 24 * 60 * 60 * 1000
 const UnfollowSchema = TargetSchema.extend({
   subscription: PushSubscriptionProofSchema.optional(),
-  // How long ago "Dejar de seguir" was tapped, by the device's own clock: a late retry removes only what came before.
+  // How long ago "Dejar de seguir" was tapped, by the device's own clock, and when the server sent the notification it
+  // was tapped on: a late or slow request removes only what was followed before both.
   tappedMsAgo: z.number().int().min(0).max(ONE_YEAR_MS).optional(),
+  sentAt: z.number().int().min(0).optional(),
 }).refine(oneTarget)
 
 const RATE_LIMIT_PER_MINUTE = 20
@@ -126,8 +128,10 @@ export async function DELETE(request: NextRequest) {
   if (!parsed.success) {
     return NextResponse.json({ error: 'Datos inválidos' }, { status: 400 })
   }
-  const { subscription, tappedMsAgo, ...ref } = parsed.data
-  const createdBefore = tappedMsAgo === undefined ? undefined : new Date(Date.now() - tappedMsAgo).toISOString()
+  const { subscription, tappedMsAgo, sentAt, ...ref } = parsed.data
+  const createdBefore = tappedMsAgo === undefined && sentAt === undefined
+    ? undefined
+    : new Date(Math.min(Date.now() - (tappedMsAgo ?? 0), sentAt ?? Infinity)).toISOString()
 
   try {
     const userId = await currentUserId()

@@ -225,6 +225,20 @@ describe('DELETE /api/push/follow-tournament', () => {
     }
   })
 
+  it('a slow "Dejar de seguir" removes nothing followed after the server sent the notification it was tapped on', async () => {
+    getUserMock.mockResolvedValue({ data: { user: { id: 'u-9' } } })
+    const createdBefore = () => vi.mocked(removeTournamentFollow).mock.calls.at(-1)?.[3]
+    expect((await DELETE(req('DELETE', { slug: 'lb-open', tappedMsAgo: 0, sentAt: clock - 60_000 }))).status).toBe(200)
+    expect(createdBefore()).toBe(new Date(clock - 60_000).toISOString())
+    expect((await DELETE(req('DELETE', { slug: 'lb-open', tappedMsAgo: 90_000, sentAt: clock - 60_000 }))).status).toBe(200)
+    expect(createdBefore()).toBe(new Date(clock - 90_000).toISOString())
+    expect((await DELETE(req('DELETE', { slug: 'lb-open', sentAt: clock + 60_000 }))).status).toBe(200)
+    expect(createdBefore()).toBe(new Date(clock).toISOString())
+    for (const sentAt of [-1, 1.5, 'ayer']) {
+      expect((await DELETE(req('DELETE', { slug: 'lb-open', tappedMsAgo: 0, sentAt }))).status, String(sentAt)).toBe(400)
+    }
+  })
+
   it('a failed delete: 500, so the client retries', async () => {
     getUserMock.mockResolvedValue({ data: { user: { id: 'u-9' } } })
     vi.mocked(removeTournamentFollow).mockRejectedValue(new Error('db down'))

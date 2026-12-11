@@ -166,7 +166,8 @@ function payloadOf(n: FollowNotification, version: number, slug: string, target:
   const follow: TournamentFollowRef = { slug, ...(target.playerId ? { playerId: target.playerId } : {}), ...(target.groupId ? { groupId: target.groupId } : {}) }
   return JSON.stringify({
     title: n.title, body: n.body, tag: n.tag, type: 'tournament-follow', finished: n.finished,
-    data: { url: n.url, version, finished: n.finished, follow },
+    // When the server sent it: a "Dejar de seguir" tapped on it removes nothing followed after (route DELETE).
+    data: { url: n.url, version, finished: n.finished, follow, sentAt: Date.now() },
   })
 }
 
