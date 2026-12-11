@@ -60,6 +60,7 @@ function loadServiceWorker() {
     self, caches, Date, Promise, JSON, Set, URL, Response, fetch,
     // Looked up on each call, so a test's fake timers apply.
     setTimeout: (...a: Parameters<typeof setTimeout>) => setTimeout(...a),
+    clearTimeout: (...a: Parameters<typeof clearTimeout>) => clearTimeout(...a),
   }
   // Sin la query (`?h=<huella>`): la lleva para que el navegador actualice el SW, no es parte del nombre del archivo.
   sandbox.importScripts = (ruta: string) =>
@@ -207,6 +208,40 @@ describe('public/sw.js — la notificación del espectador se reemplaza por tag'
     await dispatch(sw.listeners, 'push', { data: { json: () => serverPayload } })
     expect(sw.showNotification).toHaveBeenCalledTimes(3)
     expect(lastCall()[0]).toBe(serverPayload.title)
+  })
+
+  it('a clear whose browser call never answers holds its tag 5 s from when it starts, not for good', async () => {
+    vi.useFakeTimers()
+    try {
+      sw.getNotifications.mockImplementation((() => new Promise(() => {})) as never)
+      const clear = () => void dispatch(sw.listeners, 'message', { data: { type: 'CLEAR_NOTIFICATION', payload: { tag: notif.tag } } })
+      clear()
+      clear()
+      void dispatch(sw.listeners, 'message', { data: { type: 'SHOW_NOTIFICATION', payload: clientPayload } })
+      await vi.advanceTimersByTimeAsync(9_999)
+      expect(sw.showNotification).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1)
+      expect(sw.showNotification).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('a show the browser takes more than 5 s to display still goes before the next one of its tag', async () => {
+    vi.useFakeTimers()
+    try {
+      const tray: string[] = []
+      sw.showNotification.mockImplementation((async (title: string) => { tray.push(title) }) as never)
+      sw.showNotification.mockImplementationOnce(((title: string) => new Promise<void>((resolve) => {
+        setTimeout(() => { tray.push(title); resolve() }, 6_000)
+      })) as never)
+      void dispatch(sw.listeners, 'push', { data: { json: () => serverPayload } })
+      void dispatch(sw.listeners, 'push', { data: { json: () => finalPayload } })
+      await vi.advanceTimersByTimeAsync(6_000)
+      expect(tray).toEqual([serverPayload.title, finalPayload.title])
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('un push sin JSON válido no rompe: muestra Golfers+', async () => {
