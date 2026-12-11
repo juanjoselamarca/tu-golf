@@ -7,6 +7,8 @@
 // de apilar una nueva; `renotify: false` + `silent: true` ⇒ sin vibrar.
 // El push del servidor y el mensaje local del cliente arman las opciones con
 // la misma función (buildOptions) para que se comporten igual.
+// Followed tournament, player or team: tags `golfers-torneo-`, `golfers-jugador-`, `golfers-equipo-`
+// (src/golf/notifications/tournament-follow.ts), just as silent, with a growing `data.version`.
 
 const CACHE_NAME = 'golfers-v5'
 
@@ -20,6 +22,7 @@ const CACHES_VIGENTES = [CACHE_NAME].concat(SIN_SENAL.CACHES)
 // ── Tags for notification types ──
 const TAG_PLAYER = 'golfers-player-round'
 const TAG_SPECTATOR_PREFIX = 'golfers-spectator-'
+const TAG_FOLLOW_PREFIXES = ['golfers-torneo-', 'golfers-jugador-', 'golfers-equipo-']
 const TAG_DEFAULT = 'golfers-default'
 const DEFAULT_ICON = '/icon-192.svg'
 
@@ -27,7 +30,10 @@ const DEFAULT_ICON = '/icon-192.svg'
 // después (carrera con un envío lento o retenido por el servicio de push) no
 // debe volver a tapar el resultado. Vive en memoria del SW: si el SO lo mata,
 // el `topic` del servicio de push ya colapsó los pendientes.
-const finishedTags = new Set()
+// Value: the final's version (null without one). A followed tournament that reopens and moves on comes with a
+// higher version and is shown; without the SW memory, the version of the shown notification still rules.
+const finishedTags = new Map()
+const showQueues = new Map()
 
 // Install
 self.addEventListener('install', (event) => {
@@ -60,7 +66,8 @@ function buildOptions(p) {
   const tag = p.tag || TAG_DEFAULT
   const isSpectator = tag.startsWith(TAG_SPECTATOR_PREFIX)
   const isPlayer = tag === TAG_PLAYER
-  const isPersistent = isPlayer || isSpectator
+  const isFollow = TAG_FOLLOW_PREFIXES.some((prefix) => tag.startsWith(prefix))
+  const isPersistent = isPlayer || isSpectator || isFollow
   const finished = p.finished === true
 
   const options = {
@@ -78,6 +85,9 @@ function buildOptions(p) {
       url: (p.data && p.data.url) || p.url || '/',
       type: p.type || 'default',
       rondaCodigo: p.rondaCodigo || (p.data && p.data.rondaCodigo) || null,
+      finished,
+      version: versionOf(p),
+      follow: (p.data && p.data.follow) || null,
       timestamp: Date.now(),
     },
   }
@@ -97,13 +107,54 @@ function buildOptions(p) {
   return options
 }
 
-/** Muestra (o reemplaza) la notificación; ignora un avance posterior al resultado final. */
+function versionOf(p) {
+  return p.data && typeof p.data.version === 'number' ? p.data.version : null
+}
+
+/** The final of a version covers every progress push up to that version; without versions, every one. */
+function coveredByFinal(tag, version) {
+  if (!finishedTags.has(tag)) return false
+  const finalVersion = finishedTags.get(tag)
+  return finalVersion == null || version == null || version <= finalVersion
+}
+
+/** A shown notification of a followed tournament that is newer than the incoming progress push. */
+function newerThan(shown, version) {
+  const d = shown.data || {}
+  return typeof d.version === 'number' && (d.version > version || (d.version === version && d.finished === true))
+}
+
+/**
+ * Shows (or replaces) the notification; ignores progress that arrives after the final result. A followed tournament
+ * is never replaced by an older board (two groups closing holes at once can arrive out of order): the current one is
+ * shown again, because a push that shows nothing penalizes the subscription.
+ */
 function showFromPayload(p) {
   const tag = p.tag || TAG_DEFAULT
+  // One at a time per tag: two pushes in flight would both read what is shown before either shows its own.
+  const shown = (showQueues.get(tag) || Promise.resolve()).then(() => showNow(p, tag))
+  const settled = shown.catch(() => {})
+  showQueues.set(tag, settled)
+  settled.then(() => { if (showQueues.get(tag) === settled) showQueues.delete(tag) })
+  return shown
+}
+
+function showNow(p, tag) {
   const finished = p.finished === true
-  if (!finished && finishedTags.has(tag)) return Promise.resolve()
-  if (finished) finishedTags.add(tag)
-  return self.registration.showNotification(p.title || 'Golfers+', buildOptions(p))
+  const version = versionOf(p)
+  if (!finished && coveredByFinal(tag, version)) return Promise.resolve()
+  if (finished) finishedTags.set(tag, version)
+  else finishedTags.delete(tag)
+  const show = (title, payload) => self.registration.showNotification(title || 'Golfers+', buildOptions(payload))
+  if (finished || version == null) return show(p.title, p)
+  return Promise.resolve()
+    .then(() => self.registration.getNotifications({ tag }))
+    .catch(() => [])
+    .then((shown) => {
+      const current = shown.find((n) => newerThan(n, version))
+      if (!current) return show(p.title, p)
+      return show(current.title, { body: current.body, tag, type: current.data.type, finished: current.data.finished, data: current.data })
+    })
 }
 
 // Push — receive push notifications from Golfers+ server

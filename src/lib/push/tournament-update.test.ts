@@ -1,0 +1,344 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { PushSender, PushSubscriptionRow } from './deliver'
+import { createFakeAdmin, filterValue, opsOf, type FakeOp, type FakeResponse } from './__tests__/fake-admin'
+import type { TorneoEnVivo } from '@/lib/data/tournaments/en-vivo'
+import { vistaPublica, torneoPublicaNetoCompleto } from '@/lib/data/tournaments/vista-publica'
+import { KNOWN_FORMAT_KEYS, seJuegaComoCopa } from '@/golf/formats'
+import type { FormatoJuego, ModoJuego } from '@/golf/core/rules'
+
+const armar = vi.fn()
+const fetchCard = vi.fn()
+const fetchEquipos = vi.fn()
+const captureError = vi.fn()
+vi.mock('@/lib/data/tournaments/en-vivo-servidor', () => ({ armarTorneoEnVivoParaRuta: (...a: unknown[]) => armar(...a) }))
+vi.mock('@/lib/data/tournaments/tarjetas-que-anoto', () => ({ fetchTorneoDeLaTarjeta: (...a: unknown[]) => fetchCard(...a) }))
+vi.mock('@/lib/data/ronda-libre', () => ({ fetchEquiposDeRondas: (...a: unknown[]) => fetchEquipos(...a) }))
+vi.mock('@/lib/error-tracking', () => ({ captureError: (...a: unknown[]) => captureError(...a) }))
+
+const { pushTournamentUpdate, pushTournamentFinal } = await import('./tournament-update')
+
+const T_ID = 't-1'
+const sub = (id: string, user_id: string | null): PushSubscriptionRow & { id: string; user_id: string | null } =>
+  ({ id, user_id, endpoint: `https://push/${id}`, p256dh: 'k', auth: 'a' })
+
+interface Watcher { user_id?: string; push_subscription_id?: string; player_id?: string; group_id?: string }
+const watcher = (w: Watcher) => ({ user_id: null, push_subscription_id: null, player_id: null, group_id: null, ...w })
+
+function board(over: {
+  modoReal?: 'gross' | 'neto'; format?: string; visorConSesion?: boolean; publicaNetoCompleto?: boolean
+  players?: unknown[]; teams?: unknown[]; copa?: unknown
+} = {}): TorneoEnVivo {
+  const modoReal = over.modoReal ?? 'gross'
+  const vista = vistaPublica({
+    visorConSesion: over.visorConSesion ?? true, caminoRondaLibre: true, modoJuego: modoReal as ModoJuego,
+    formatoJuego: (over.format ?? 'stroke_play') as FormatoJuego, publicaNetoCompleto: over.publicaNetoCompleto,
+  })
+  return {
+    tournament: {
+      id: T_ID, slug: 'lb-open', name: 'LB Open', format: vista.formato, modo: vista.modo, modoReal, vista,
+      caminoRondaLibre: true, hole_count: 18,
+    },
+    players: over.players ?? [
+      { id: 'rlj-1', name: 'Juan José Lamarca', gross_total: 34, vs_par: -2, thru: 9, clave_empate: 'a' },
+      { id: 'rlj-2', name: 'Pedro González', gross_total: 36, vs_par: 0, thru: 9, clave_empate: 'b' },
+    ],
+    teams: over.teams ?? [],
+    ...(over.copa ? { copa: over.copa } : {}),
+  } as unknown as TorneoEnVivo
+}
+
+function setup(opts: {
+  watchers?: Watcher[]
+  watchersError?: { message: string; code?: string }
+  subscriptions?: ReturnType<typeof sub>[]
+  cards?: Array<{ push_hoyos_avisados: number; estado: string }>
+  deleteError?: (op: FakeOp) => boolean
+} = {}) {
+  const subs = opts.subscriptions ?? []
+  return createFakeAdmin((op): FakeResponse | undefined => {
+    if (op.table === 'tournament_watchers' && op.verb === 'select') {
+      return opts.watchersError ? { error: opts.watchersError } : { data: (opts.watchers ?? []).map(watcher) }
+    }
+    if (op.table === 'tournament_watchers' && op.verb === 'delete' && opts.deleteError?.(op)) return { error: { message: 'boom' } }
+    if (op.table === 'tournament_groups') {
+      return { data: [
+        { id: 'g-1', ronda_libre_id: 'r-1', tournament_group_players: [{ player_id: 'p-1', jugador_ronda_id: 'rlj-1' }] },
+        { id: 'g-2', ronda_libre_id: 'r-2', tournament_group_players: [{ player_id: 'p-2', jugador_ronda_id: 'rlj-2' }] },
+      ] }
+    }
+    if (op.table === 'rondas_libres') return { data: opts.cards ?? [{ push_hoyos_avisados: 9, estado: 'en_curso' }, { push_hoyos_avisados: 7, estado: 'en_curso' }] }
+    if (op.table === 'tournaments') return { data: { slug: 'lb-open' } }
+    if (op.table === 'push_subscriptions' && op.verb === 'select') {
+      const [, column, ids] = op.filters.find((f) => f[0] === 'in') ?? []
+      return { data: subs.filter((s) => (ids as string[]).includes(column === 'user_id' ? s.user_id ?? '' : s.id)) }
+    }
+    return undefined
+  })
+}
+
+function recorder(fail: (sub: PushSubscriptionRow) => number | null = () => null) {
+  const calls: Array<{ endpoint: string; payload: ReturnType<typeof JSON.parse>; ttl: number; topic?: string }> = []
+  const send: PushSender = async (s, payload, opts) => {
+    calls.push({ endpoint: s.endpoint, payload: JSON.parse(payload), ttl: opts.ttlSeconds, topic: opts.topic })
+    const code = fail(s)
+    if (code) throw Object.assign(new Error('push'), { statusCode: code })
+  }
+  return { send, calls }
+}
+
+beforeEach(() => {
+  armar.mockReset(); fetchCard.mockReset(); fetchEquipos.mockReset(); captureError.mockReset()
+  fetchCard.mockResolvedValue({ slug: 'lb-open', nombre: 'LB Open', grupo: 'Grupo 1', torneoId: T_ID, grupoId: 'g-1', inscritos: [{ playerId: 'p-1', jugadorRondaId: 'rlj-1' }] })
+  fetchEquipos.mockResolvedValue(new Map())
+})
+
+describe('pushTournamentUpdate', () => {
+  it('a card outside a tournament ends without reading followers', async () => {
+    fetchCard.mockResolvedValue(null)
+    const { admin, ops } = setup()
+    expect(await pushTournamentUpdate(admin, 'r-1', recorder().send)).toEqual({ status: 'skipped', reason: 'not_a_tournament_card' })
+    expect(opsOf(ops, 'tournament_watchers', 'select')).toHaveLength(0)
+  })
+
+  it('without followers the board is not armed', async () => {
+    const { admin, ops } = setup()
+    expect(await pushTournamentUpdate(admin, 'r-1', recorder().send)).toEqual({ status: 'skipped', reason: 'no_watchers' })
+    expect(armar).not.toHaveBeenCalled()
+    expect(opsOf(ops, 'tournament_groups', 'select')).toHaveLength(0)
+  })
+
+  it('without the table (deploy before the migration) it is a warning and nothing else', async () => {
+    const { admin } = setup({ watchersError: { message: 'relation does not exist', code: '42P01' } })
+    expect(await pushTournamentUpdate(admin, 'r-1', recorder().send)).toEqual({ status: 'skipped', reason: 'no_watchers' })
+    expect(armar).not.toHaveBeenCalled()
+    expect(captureError).toHaveBeenCalledWith(expect.any(Error), expect.objectContaining({ level: 'warning' }))
+  })
+
+  it('only the followers of the tournament and of this group: a player of another group waits for his group', async () => {
+    armar.mockResolvedValue(board())
+    const { admin } = setup({ watchers: [{ push_subscription_id: 's-other', player_id: 'p-2' }] })
+    expect(await pushTournamentUpdate(admin, 'r-1', recorder().send)).toEqual({ status: 'skipped', reason: 'no_watchers' })
+    expect(armar).not.toHaveBeenCalled()
+  })
+
+  it('tournament follow: leader and top 3, versioned, without topic, the device gets the anonymous board', async () => {
+    armar.mockResolvedValue(board())
+    const { send, calls } = recorder()
+    const { admin, ops } = setup({ watchers: [{ push_subscription_id: 's-1' }], subscriptions: [sub('s-1', null)] })
+    const result = await pushTournamentUpdate(admin, 'r-1', send)
+    expect(result).toMatchObject({ status: 'sent', sent: 1 })
+    expect(armar).toHaveBeenCalledTimes(1)
+    expect(armar).toHaveBeenCalledWith('lb-open', { visorConSesion: false })
+    expect(calls).toHaveLength(1)
+    expect(calls[0].topic).toBeUndefined()
+    expect(calls[0].ttl).toBe(600)
+    expect(calls[0].payload).toMatchObject({
+      title: 'LB Open', body: '1 Lamarca -2 | 2 González E', tag: 'golfers-torneo-lb-open', type: 'tournament-follow', finished: false,
+      data: { url: '/torneo/lb-open/en-vivo', version: 1600, finished: false, follow: { slug: 'lb-open' } },
+    })
+    expect(opsOf(ops, 'tournament_watchers', 'delete')).toHaveLength(0)
+  })
+
+  it('version: holes announced by every card times 100 plus the closed cards', async () => {
+    armar.mockResolvedValue(board())
+    const { send, calls } = recorder()
+    const { admin } = setup({
+      watchers: [{ push_subscription_id: 's-1' }], subscriptions: [sub('s-1', null)],
+      cards: [{ push_hoyos_avisados: 18, estado: 'finalizada' }, { push_hoyos_avisados: 10, estado: 'en_curso' }],
+    })
+    await pushTournamentUpdate(admin, 'r-1', send)
+    expect(calls[0].payload.data.version).toBe(2801)
+  })
+
+  it('neto: each audience gets its own board; an endpoint in both stays with the signed-in one', async () => {
+    const signedIn = board({ modoReal: 'neto', players: [{ id: 'rlj-1', name: 'Juan José Lamarca', gross_total: 34, net_total: 30, vs_par: -6, thru: 9, clave_empate: 'a' }] })
+    const anonymous = board({ modoReal: 'neto', visorConSesion: false, players: [{ id: 'rlj-1', name: 'Juan José Lamarca', gross_total: 34, vs_par: -2, thru: 9, clave_empate: 'a' }] })
+    armar.mockImplementation(async (_slug: string, o: { visorConSesion: boolean }) => (o.visorConSesion ? signedIn : anonymous))
+    const { send, calls } = recorder()
+    const { admin } = setup({
+      watchers: [{ user_id: 'u-1' }, { push_subscription_id: 's-shared' }, { push_subscription_id: 's-anon' }],
+      subscriptions: [sub('s-user', 'u-1'), sub('s-shared', 'u-1'), sub('s-anon', null)],
+    })
+    await pushTournamentUpdate(admin, 'r-1', send)
+    expect(armar).toHaveBeenCalledTimes(2)
+    const bodyOf = (endpoint: string) => calls.filter((c) => c.endpoint === endpoint).map((c) => c.payload.body)
+    expect(bodyOf('https://push/s-user')).toEqual(['1 Lamarca -6'])
+    expect(bodyOf('https://push/s-shared')).toEqual(['1 Lamarca -6'])
+    expect(bodyOf('https://push/s-anon')).toEqual(['1 Lamarca -2'])
+  })
+
+  it('gross: one board for both audiences', async () => {
+    armar.mockResolvedValue(board({ modoReal: 'gross' }))
+    const { send, calls } = recorder()
+    const { admin } = setup({ watchers: [{ user_id: 'u-1' }, { push_subscription_id: 's-anon' }], subscriptions: [sub('s-user', 'u-1'), sub('s-anon', null)] })
+    await pushTournamentUpdate(admin, 'r-1', send)
+    expect(armar).toHaveBeenCalledTimes(1)
+    expect(calls).toHaveLength(2)
+  })
+
+  it('a tournament that publishes its full net: the anonymous player row is still gross, like the board', async () => {
+    armar.mockResolvedValue(board({
+      modoReal: 'neto', visorConSesion: false, publicaNetoCompleto: true,
+      players: [{ id: 'rlj-1', name: 'Juan José Lamarca', gross_total: 34, net_total: 30, vs_par: -2, thru: 9, clave_empate: 'a' }],
+    }))
+    const { send, calls } = recorder()
+    const { admin } = setup({ watchers: [{ push_subscription_id: 's-1', player_id: 'p-1' }], subscriptions: [sub('s-1', null)] })
+    await pushTournamentUpdate(admin, 'r-1', send)
+    expect(calls[0].payload.body).toBe('1 · -2 (34) · Thru 9')
+  })
+
+  it('stableford neto that publishes its full net: anonymous rows travel in strokes, never as zero points', async () => {
+    armar.mockResolvedValue(board({ modoReal: 'neto', format: 'stableford', visorConSesion: false, publicaNetoCompleto: true }))
+    const { send, calls } = recorder()
+    const { admin } = setup({ watchers: [{ push_subscription_id: 's-1' }], subscriptions: [sub('s-1', null)] })
+    await pushTournamentUpdate(admin, 'r-1', send)
+    expect(calls[0].payload.body).toBe('1 Lamarca -2 | 2 González E')
+  })
+
+  it('a card that moves once the tournament is closed sends a final and retires whoever received it', async () => {
+    fetchCard.mockResolvedValue({ slug: 'lb-open', torneoId: T_ID, grupoId: 'g-1', estado: 'closed', inscritos: [{ playerId: 'p-1', jugadorRondaId: 'rlj-1' }] })
+    armar.mockResolvedValue(board())
+    const { send, calls } = recorder()
+    const { admin, ops } = setup({ watchers: [{ push_subscription_id: 's-1' }], subscriptions: [sub('s-1', null)] })
+    await pushTournamentUpdate(admin, 'r-1', send)
+    expect(calls[0].payload).toMatchObject({ title: 'Resultado final · LB Open', finished: true })
+    expect(calls[0].ttl).toBe(86_400)
+    expect(opsOf(ops, 'tournament_watchers', 'delete')).toHaveLength(1)
+  })
+
+  it('player follow: the row of his card, with position, vs par, strokes and Thru', async () => {
+    armar.mockResolvedValue(board())
+    const { send, calls } = recorder()
+    const { admin } = setup({ watchers: [{ push_subscription_id: 's-1', player_id: 'p-1' }], subscriptions: [sub('s-1', null)] })
+    await pushTournamentUpdate(admin, 'r-1', send)
+    expect(calls[0].payload).toMatchObject({
+      title: 'Juan José Lamarca · LB Open', body: '1 · -2 (34) · Thru 9', tag: 'golfers-jugador-p-1',
+      data: { follow: { slug: 'lb-open', playerId: 'p-1' } },
+    })
+  })
+
+  it('a followed player out of the ranking (WD/DQ) gets nothing', async () => {
+    armar.mockResolvedValue(board({ players: [{ id: 'rlj-2', name: 'Pedro González', gross_total: 36, vs_par: 0, thru: 9, clave_empate: 'b' }] }))
+    const { send, calls } = recorder()
+    const { admin } = setup({ watchers: [{ push_subscription_id: 's-1', player_id: 'p-1' }], subscriptions: [sub('s-1', null)] })
+    await pushTournamentUpdate(admin, 'r-1', send)
+    expect(calls).toHaveLength(0)
+  })
+
+  it('team follow: the team row of the group card', async () => {
+    armar.mockResolvedValue(board({ format: 'scramble', teams: [
+      { id: 'eq-1', name: 'Los Tigres', team_total: 32, vs_par: -4, thru: 9, clave_empate: 'a' },
+      { id: 'eq-2', name: 'Los Leones', team_total: 34, vs_par: -2, thru: 9, clave_empate: 'b' },
+    ] }))
+    fetchEquipos.mockResolvedValue(new Map([['r-1', [{ id: 'eq-1' }]]]))
+    const { send, calls } = recorder()
+    const { admin } = setup({ watchers: [{ push_subscription_id: 's-1', group_id: 'g-1' }], subscriptions: [sub('s-1', null)] })
+    await pushTournamentUpdate(admin, 'r-1', send)
+    expect(fetchEquipos).toHaveBeenCalledWith(admin, ['r-1'])
+    expect(calls[0].payload).toMatchObject({ title: 'Los Tigres · LB Open', body: '1 · -4 (32) · Thru 9', tag: 'golfers-equipo-g-1' })
+  })
+
+  it('a card with two team rows is not one team: nothing for that follow', async () => {
+    armar.mockResolvedValue(board({ format: 'best_ball', teams: [
+      { id: 'eq-1', name: 'A', team_total: 32, vs_par: -4, thru: 9 }, { id: 'eq-2', name: 'B', team_total: 34, vs_par: -2, thru: 9 },
+    ] }))
+    fetchEquipos.mockResolvedValue(new Map([['r-1', [{ id: 'eq-1' }, { id: 'eq-2' }]]]))
+    const { send, calls } = recorder()
+    const { admin } = setup({ watchers: [{ push_subscription_id: 's-1', group_id: 'g-1' }], subscriptions: [sub('s-1', null)] })
+    await pushTournamentUpdate(admin, 'r-1', send)
+    expect(calls).toHaveLength(0)
+  })
+
+  it('cup: the score of the header; a cup without score sends nothing', async () => {
+    const lados = { A: { nombre: 'Junior' }, B: { nombre: 'Senior' } }
+    armar.mockResolvedValue(board({ format: 'match_play', copa: { lados, marcador: { oficial: { A: 2, B: 4 }, decidida: null }, matches: [], sinMarcador: [] } }))
+    const first = recorder()
+    const { admin } = setup({ watchers: [{ push_subscription_id: 's-1' }], subscriptions: [sub('s-1', null)] })
+    await pushTournamentUpdate(admin, 'r-1', first.send)
+    expect(first.calls[0].payload).toMatchObject({ title: 'LB Open', body: 'Senior 4 – Junior 2' })
+
+    armar.mockResolvedValue(board({ format: 'match_play', copa: { lados, marcador: null, matches: [], sinMarcador: [] } }))
+    const second = recorder()
+    await pushTournamentUpdate(setup({ watchers: [{ push_subscription_id: 's-1' }], subscriptions: [sub('s-1', null)] }).admin, 'r-1', second.send)
+    expect(second.calls).toHaveLength(0)
+  })
+
+  it('a dead device leaves; a user whose devices all died stops following', async () => {
+    armar.mockResolvedValue(board())
+    const { send } = recorder(() => 410)
+    const { admin, ops } = setup({ watchers: [{ user_id: 'u-1' }], subscriptions: [sub('s-user', 'u-1')] })
+    const result = await pushTournamentUpdate(admin, 'r-1', send)
+    expect(result).toMatchObject({ status: 'sent', cleaned: 1 })
+    const deletes = opsOf(ops, 'tournament_watchers', 'delete')
+    expect(deletes).toHaveLength(1)
+    expect(filterValue(deletes[0], 'target')).toBe(T_ID)
+    expect(filterValue(deletes[0], 'user_id')).toEqual(['u-1'])
+    expect(opsOf(ops, 'push_subscriptions', 'delete')).toHaveLength(1)
+  })
+})
+
+describe('pushTournamentFinal', () => {
+  it('sends the final result to every follower and retires whoever received it', async () => {
+    armar.mockResolvedValue(board())
+    const { send, calls } = recorder()
+    const { admin, ops } = setup({
+      watchers: [{ push_subscription_id: 's-1' }, { push_subscription_id: 's-1', player_id: 'p-2' }],
+      subscriptions: [sub('s-1', null)],
+      cards: [{ push_hoyos_avisados: 18, estado: 'finalizada' }, { push_hoyos_avisados: 18, estado: 'finalizada' }],
+    })
+    const result = await pushTournamentFinal(admin, T_ID, send)
+    expect(result).toMatchObject({ status: 'sent', sent: 2 })
+    expect(calls.map((c) => c.payload.title)).toEqual(['Resultado final · LB Open', 'Resultado final · Pedro González'])
+    expect(calls.every((c) => c.ttl === 86_400 && c.payload.finished === true && c.payload.data.version === 3602)).toBe(true)
+    const deletes = opsOf(ops, 'tournament_watchers', 'delete')
+    expect(deletes.map((d) => filterValue(d, 'target'))).toEqual([T_ID, 'p-2'])
+    expect(deletes.every((d) => (filterValue(d, 'push_subscription_id') as string[]).includes('s-1'))).toBe(true)
+  })
+
+  it('a transient failure keeps the follow; one target failing does not stop the next', async () => {
+    armar.mockResolvedValue(board())
+    const { send, calls } = recorder((s) => (s.endpoint.endsWith('s-2') ? 503 : null))
+    const { admin, ops } = setup({
+      watchers: [{ push_subscription_id: 's-1' }, { push_subscription_id: 's-2', player_id: 'p-1' }, { push_subscription_id: 's-1', player_id: 'p-2' }],
+      subscriptions: [sub('s-1', null), sub('s-2', null)],
+      deleteError: (op) => filterValue(op, 'target') === T_ID,
+    })
+    const result = await pushTournamentFinal(admin, T_ID, send)
+    expect(calls).toHaveLength(3)
+    expect(result).toMatchObject({ transientFailed: 1 })
+    expect(captureError).toHaveBeenCalledWith(expect.any(Error), expect.objectContaining({ context: 'push.tournament-update.target' }))
+    const deletedTargets = opsOf(ops, 'tournament_watchers', 'delete').map((d) => filterValue(d, 'target'))
+    expect(deletedTargets).toEqual([T_ID, 'p-2'])
+  })
+
+  it('cup decided: the headline is the title', async () => {
+    const lados = { A: { nombre: 'Junior' }, B: { nombre: 'Senior' } }
+    armar.mockResolvedValue(board({ format: 'match_play', copa: { lados, marcador: { oficial: { A: 3, B: 4 }, decidida: 'B' }, matches: [], sinMarcador: [] } }))
+    const { send, calls } = recorder()
+    await pushTournamentFinal(setup({ watchers: [{ user_id: 'u-1' }], subscriptions: [sub('s-user', 'u-1')] }).admin, T_ID, send)
+    expect(calls[0].payload).toMatchObject({ title: 'Senior gana la copa 4 a 3', body: 'LB Open', finished: true })
+  })
+
+  it('without followers nothing is read nor armed', async () => {
+    const { admin, ops } = setup()
+    expect(await pushTournamentFinal(admin, T_ID, recorder().send)).toEqual({ status: 'skipped', reason: 'no_watchers' })
+    expect(opsOf(ops, 'tournaments', 'select')).toHaveLength(0)
+    expect(armar).not.toHaveBeenCalled()
+  })
+})
+
+describe('one board for a gross tournament', () => {
+  it('the public view is the same for both audiences in every format (only handicaps are hidden)', () => {
+    for (const formato of KNOWN_FORMAT_KEYS) {
+      for (const caminoRondaLibre of [true, false]) {
+        const args = { caminoRondaLibre, modoJuego: 'gross' as ModoJuego, formatoJuego: formato as FormatoJuego, publicaNetoCompleto: torneoPublicaNetoCompleto({ formatoJuego: formato }) }
+        const signedIn = vistaPublica({ ...args, visorConSesion: true })
+        const anonymous = vistaPublica({ ...args, visorConSesion: false })
+        const ranking = (v: typeof signedIn) => ({ modo: v.modo, formato: v.formato, modoFilas: v.modoFilas, formatoFilas: v.formatoFilas, soloBruto: v.soloBruto })
+        expect(ranking(anonymous), `${formato} ${caminoRondaLibre}`).toEqual(ranking(signedIn))
+        const cup = (v: typeof signedIn) => seJuegaComoCopa({ formato, caminoRondaLibre, netoVisible: !v.sinNeto })
+        expect(cup(anonymous), `${formato} ${caminoRondaLibre} cup`).toBe(cup(signedIn))
+      }
+    }
+  })
+})

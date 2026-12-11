@@ -8,6 +8,7 @@ import { after } from 'next/server'
 import { start } from 'workflow/api'
 import { captureError } from '@/lib/error-tracking'
 import { pushRoundUpdate } from '@/lib/push/round-update'
+import { pushTournamentFinal } from '@/lib/push/tournament-update'
 import { CLOSED_ROUND_STATUSES_IN } from '@/golf/tournament-rounds'
 import { RONDA_EN_CURSO, RONDA_FINALIZADA } from '@/golf/ronda-libre/estado-ronda'
 import { guardarRondasDelCierre, historialDelCierre } from './historial-del-cierre'
@@ -101,7 +102,7 @@ export async function closeTournament(
     // mismo service client que recibe closeTournament (api/game/actions.ts pasa svc).
     if (avisarSeguidores) try {
       await Promise.allSettled((finalizadas ?? []).map(r =>
-        pushRoundUpdate(supabase, (r as { codigo: string }).codigo).catch(err =>
+        pushRoundUpdate(supabase, (r as { codigo: string }).codigo, undefined, undefined, { skipTournamentFanOut: true }).catch(err =>
           captureError(err, { context: 'push.round-update.close-tournament', meta: { codigo: (r as { codigo: string }).codigo } }))))
     } catch (err) {
       void captureError(err, { context: 'push.round-update.close-tournament', level: 'warning' })
@@ -123,6 +124,12 @@ export async function closeTournament(
     // El torneo ya quedó cerrado: un barrido que falla se reporta, pero no corta el historial del cierre.
     if (bErr) void captureError(new Error(bErr.message), { context: 'torneo.cierre.barrido-tarjetas', meta: { tournamentId: id } })
   }
+
+  // 3c. The final result to whoever follows the tournament, a player or a team: always (`avisarSeguidores` only governs
+  // the groups' followers). After the response: it never delays the close nor keeps the history from starting.
+  after(() => pushTournamentFinal(supabase, id).catch((err: unknown) => {
+    void captureError(err, { context: 'push.tournament-final', meta: { tournamentId: id } })
+  }))
 
   // 4. Historial: después del cierre, para que nunca lo bloquee.
   const ids = ((cerradas ?? []) as Array<{ id: string }>).map(r => r.id)

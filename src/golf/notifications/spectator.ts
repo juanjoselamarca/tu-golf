@@ -105,7 +105,7 @@ export function sortSpectatorPlayers(players: SpectatorPlayer[]): SpectatorPlaye
  * El apellido paterno de `partesDelNombre` (fuente única, la misma del titular de la copa): nunca la cola del nombre
  * («Sr.», «Jr.», «B.») ni el materno. Antes tomaba la última palabra y el padre del LB Open salía «Sr. -1».
  */
-function lastName(nombre: string): string {
+export function lastName(nombre: string): string {
   const p = partesDelNombre(nombre)
   if (p.apellido) return p.apellido
   // Sin apellido (una palabra, o un equipo «Los Tigres»): la última palabra sin la cola, como siempre.

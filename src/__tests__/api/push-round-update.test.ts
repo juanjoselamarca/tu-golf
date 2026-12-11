@@ -20,6 +20,8 @@ vi.mock('@/lib/supabaseAdmin', async () => {
   return { createAdminClient: vi.fn(() => ganaElCandado.admin) }
 })
 vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn(async () => {}) }))
+// The tournament fan-out runs after the response (`after`): outside a Next request it is only recorded.
+vi.mock('next/server', async (importOriginal) => ({ ...(await importOriginal<typeof import('next/server')>()), after: vi.fn() }))
 
 vi.mock('@/lib/push/round-snapshot', async (importOriginal) => {
   const real = await importOriginal<typeof import('@/lib/push/round-snapshot')>()

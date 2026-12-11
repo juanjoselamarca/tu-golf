@@ -49,8 +49,8 @@ describe('POST /api/admin/health-check/fix — cierres de rondas libres', () => 
       expect(res.status).toBe(200)
       expect(calls).toContain('update:rondas_libres')
       expect(pushRoundUpdate).toHaveBeenCalledTimes(2)
-      expect(pushRoundUpdate).toHaveBeenCalledWith(expect.anything(), 'AAA111')
-      expect(pushRoundUpdate).toHaveBeenCalledWith(expect.anything(), 'BBB222')
+      expect(pushRoundUpdate).toHaveBeenCalledWith(expect.anything(), 'AAA111', undefined, undefined, { skipTournamentFanOut: true })
+      expect(pushRoundUpdate).toHaveBeenCalledWith(expect.anything(), 'BBB222', undefined, undefined, { skipTournamentFanOut: true })
     })
   }
 

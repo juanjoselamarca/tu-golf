@@ -139,7 +139,10 @@ describe('rotatePushSubscription — el endpoint nuevo ya es de ESTE dispositivo
   const NEXT = { endpoint: 'https://fcm.googleapis.com/fcm/send/NUEVO', keys: { p256dh: 'BNEWKEYNEWKEYNEWKEY', auth: 'NEWAUTHSECRET' } }
   const OLD = { endpoint: SUB.endpoint, auth: SUB.keys.auth }
 
-  function adminForMerge(opts: { clashAuth: string; clashUserId?: string | null; ownedUserId?: string | null; clashFollows?: string[] }) {
+  function adminForMerge(opts: {
+    clashAuth: string; clashUserId?: string | null; ownedUserId?: string | null; clashFollows?: string[]
+    clashTournamentTargets?: string[]; tournamentWatchersMissing?: boolean
+  }) {
     return createFakeAdmin((op: FakeOp) => {
       if (op.table === 'push_subscriptions' && op.verb === 'select') {
         const byEndpoint = filterValue(op, 'endpoint')
@@ -148,6 +151,10 @@ describe('rotatePushSubscription — el endpoint nuevo ya es de ESTE dispositivo
       }
       if (op.table === 'round_watchers' && op.verb === 'select') {
         return { data: (opts.clashFollows ?? []).map(ronda_codigo => ({ ronda_codigo })) }
+      }
+      if (op.table === 'tournament_watchers' && op.verb === 'select') {
+        if (opts.tournamentWatchersMissing) return { error: { message: 'relation does not exist', code: '42P01' } }
+        return { data: (opts.clashTournamentTargets ?? []).map(target => ({ target })) }
       }
       return undefined
     })
@@ -189,11 +196,54 @@ describe('rotatePushSubscription — el endpoint nuevo ya es de ESTE dispositivo
     expect(opsOf(ops, 'push_subscriptions', 'update')[0].payload).not.toHaveProperty('user_id')
   })
 
+  it('moves the tournament follows of the old row too, so the cascade on its delete does not take them', async () => {
+    const { admin, ops } = adminForMerge({ clashAuth: NEXT.keys.auth, clashTournamentTargets: ['T1'] })
+    await expect(rotatePushSubscription(admin, OLD, NEXT)).resolves.toEqual({ id: 'sub-2' })
+
+    // The survivor already follows T1: the old copy goes first (unique per device and target).
+    const dedupe = opsOf(ops, 'tournament_watchers', 'delete')
+    expect(dedupe).toHaveLength(1)
+    expect(filterValue(dedupe[0], 'push_subscription_id')).toBe('sub-1')
+    expect(filterValue(dedupe[0], 'target')).toEqual(['T1'])
+
+    const move = opsOf(ops, 'tournament_watchers', 'update')
+    expect(move).toHaveLength(1)
+    expect(move[0].payload).toEqual({ push_subscription_id: 'sub-2' })
+    expect(filterValue(move[0], 'push_subscription_id')).toBe('sub-1')
+
+    // The old row is dropped only after both moves.
+    const dropIndex = ops.findIndex(o => o.table === 'push_subscriptions' && o.verb === 'delete')
+    expect(ops.indexOf(move[0])).toBeLessThan(dropIndex)
+  })
+
+  it('without the tournament_watchers table (deploy before the migration) the merge still moves the rounds', async () => {
+    const { admin, ops } = adminForMerge({ clashAuth: NEXT.keys.auth, tournamentWatchersMissing: true })
+    await expect(rotatePushSubscription(admin, OLD, NEXT)).resolves.toEqual({ id: 'sub-2' })
+    expect(opsOf(ops, 'round_watchers', 'update')).toHaveLength(1)
+    expect(opsOf(ops, 'tournament_watchers', 'update')).toHaveLength(0)
+    expect(opsOf(ops, 'push_subscriptions', 'delete')).toHaveLength(1)
+  })
+
+  it('keeps the old row when the tournament follows could not be read (the cascade would take them)', async () => {
+    const { admin, ops } = createFakeAdmin((op: FakeOp) => {
+      if (op.table === 'push_subscriptions' && op.verb === 'select') {
+        const byEndpoint = filterValue(op, 'endpoint')
+        if (byEndpoint === SUB.endpoint) return { data: { id: 'sub-1', auth: SUB.keys.auth, user_id: null } }
+        if (byEndpoint === NEXT.endpoint) return { data: { id: 'sub-2', auth: NEXT.keys.auth, user_id: null } }
+      }
+      if (op.table === 'tournament_watchers' && op.verb === 'select') return { error: { message: 'timeout', code: '57014' } }
+      return undefined
+    })
+    await expect(rotatePushSubscription(admin, OLD, NEXT)).rejects.toThrow('tournament_watchers merge (read)')
+    expect(opsOf(ops, 'push_subscriptions', 'delete')).toHaveLength(0)
+  })
+
   it('OTRO auth → sigue siendo conflicto (409): no se mueve ni se borra nada', async () => {
     const { admin, ops } = adminForMerge({ clashAuth: 'DE-OTRO-TELEFONO' })
     await expect(rotatePushSubscription(admin, OLD, NEXT)).rejects.toBeInstanceOf(SubscriptionOwnershipError)
     expect(opsOf(ops, 'round_watchers', 'update')).toHaveLength(0)
     expect(opsOf(ops, 'round_watchers', 'delete')).toHaveLength(0)
+    expect(opsOf(ops, 'tournament_watchers', 'update')).toHaveLength(0)
     expect(opsOf(ops, 'push_subscriptions', 'delete')).toHaveLength(0)
     expect(opsOf(ops, 'push_subscriptions', 'update')).toHaveLength(0)
   })

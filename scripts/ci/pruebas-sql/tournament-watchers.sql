@@ -154,6 +154,33 @@ BEGIN
   RAISE NOTICE 'OK service_role deletes a follow';
 END $$;
 
+-- A rotated endpoint (mergeSubscriptionRows): the follows of the old device move to the surviving row with an UPDATE,
+-- after dropping the targets the survivor already follows. Device 2 ends where it started.
+DO $$
+DECLARE
+  n integer;
+BEGIN
+  INSERT INTO public.tournament_watchers (push_subscription_id, tournament_id) VALUES
+    ('e1300000-0000-4000-8000-000000000002', 'b1300000-0000-4000-8000-000000000001');
+  BEGIN
+    UPDATE public.tournament_watchers SET push_subscription_id = 'e1300000-0000-4000-8000-000000000001'
+    WHERE push_subscription_id = 'e1300000-0000-4000-8000-000000000002';
+    RAISE EXCEPTION 'FALLA: the move left the survivor following the same tournament twice';
+  EXCEPTION WHEN unique_violation THEN RAISE NOTICE 'OK moving a target the survivor already follows is rejected';
+  END;
+
+  DELETE FROM public.tournament_watchers
+  WHERE push_subscription_id = 'e1300000-0000-4000-8000-000000000002' AND target = 'b1300000-0000-4000-8000-000000000001';
+  UPDATE public.tournament_watchers SET push_subscription_id = 'e1300000-0000-4000-8000-000000000001'
+  WHERE push_subscription_id = 'e1300000-0000-4000-8000-000000000002';
+  SELECT count(*) INTO n FROM public.tournament_watchers WHERE push_subscription_id = 'e1300000-0000-4000-8000-000000000001';
+  IF n <> 4 THEN RAISE EXCEPTION 'FALLA: the survivor holds % follows after the move, expected 4', n; END IF;
+  RAISE NOTICE 'OK service_role moves the follows of a rotated device';
+
+  UPDATE public.tournament_watchers SET push_subscription_id = 'e1300000-0000-4000-8000-000000000002'
+  WHERE push_subscription_id = 'e1300000-0000-4000-8000-000000000001' AND target = 'b1300000-0000-4000-8000-000000000002';
+END $$;
+
 RESET ROLE;
 
 -- ── Cascades ─────────────────────────────────────────────────────────────────────────────────────────────────
