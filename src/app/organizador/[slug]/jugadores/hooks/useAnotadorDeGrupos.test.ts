@@ -140,6 +140,21 @@ describe('useAnotadorDeGrupos', () => {
     expect(h.result.current!.guardando).toBeNull()
   })
 
+  it('mientras se guarda una elección a mano, un emparejado con un closure viejo no escribe encima', async () => {
+    let soltar: () => void = () => {}
+    setGroupsAnotador.mockImplementationOnce(() => new Promise<void>((r) => { soltar = r }))
+    enLaBase = [grupo('1', ['a', 'b'], 'u-a'), grupo('2', ['c', 'd'])]
+    const h = montar()
+    const emparejarViejo = h.result.current!.emparejarSalidas
+    let eleccion: Promise<void> = Promise.resolve()
+    act(() => { eleccion = h.result.current!.elegir('1', 'u-c') })
+    await act(async () => { await emparejarViejo() })
+    expect(setGroupsAnotador).toHaveBeenCalledTimes(1)
+    expect(setGroupsAnotador).toHaveBeenLastCalledWith(expect.anything(), ['1', '2'], 'u-c')
+    await act(async () => { soltar(); await eleccion })
+    expect(h.result.current!.guardando).toBeNull()
+  })
+
   it('stroke play individual: dos grupos a la misma hora con anotadores distintos no se emparejan solos', async () => {
     renderHook(() => useAnotadorDeGrupos({ tournamentId: 't1', slug: 's', groups: [grupo('1', ['a', 'b'], 'u-a'), grupo('2', ['c', 'd'])], players, organizerId: 'org', activo: true, porSalida: false, fetchGroups }))
     await act(async () => {})

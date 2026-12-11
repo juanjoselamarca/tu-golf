@@ -99,9 +99,11 @@ export function useAnotadorDeGrupos({ tournamentId, slug, groups, players, organ
 
   // Una sola escritura a la vez: el emparejado automático y la elección a mano no se pisan (la del organizador no la
   // reemplaza un emparejado que leyó la base antes de que él eligiera).
-  const emparejando = useRef(false)
+  // Un solo candado (ref, no el state del render: una llamada con un closure viejo también lo ve).
+  const escribiendo = useRef(false)
   const elegirEn = async (grupoIds: string[], userId: string | null) => {
-    if (guardando || emparejando.current || grupoIds.length === 0) return
+    if (escribiendo.current || grupoIds.length === 0) return
+    escribiendo.current = true
     setGuardando(grupoIds[0])
     try {
       await setGroupsAnotador(createClient(), grupoIds, userId)
@@ -111,6 +113,7 @@ export function useAnotadorDeGrupos({ tournamentId, slug, groups, players, organ
     } finally {
       // Siempre se relee: el select muestra lo que quedó en la base, haya entrado o no.
       await fetchGroups()
+      escribiendo.current = false
       setGuardando(null)
     }
   }
@@ -131,8 +134,8 @@ export function useAnotadorDeGrupos({ tournamentId, slug, groups, players, organ
   // Una sola pasada a la vez (la automática y la del cambio de hora no escriben dos veces ni avisan dos veces); mientras
   // corre, los selectores quedan en espera (`guardando`).
   const emparejarSalidas = async () => {
-    if (!activo || !porSalida || emparejando.current || guardando) return
-    emparejando.current = true
+    if (!activo || !porSalida || escribiendo.current) return
+    escribiendo.current = true
     setGuardando(SALIDAS_EN_AJUSTE)
     try {
       // Se lee de la base: la hora recién guardada todavía no está en `groups`.
@@ -155,7 +158,7 @@ export function useAnotadorDeGrupos({ tournamentId, slug, groups, players, organ
       showError('No se ajustó quién anota', 'Revisa el anotador de cada salida antes de iniciar.')
     } finally {
       await fetchGroups()
-      emparejando.current = false
+      escribiendo.current = false
       setGuardando(null)
     }
   }
