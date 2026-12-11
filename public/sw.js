@@ -17,7 +17,12 @@ const CACHE_NAME = 'golfers-v5'
 // navegador instala el SW nuevo, aunque no compare los scripts importados.
 importScripts('/sw-sin-senal.js?h=024fbb0363d1')
 const SIN_SENAL = self.GolfersSinSenal
-const CACHES_VIGENTES = [CACHE_NAME].concat(SIN_SENAL.CACHES)
+// A tournament's "Dejar de seguir" waits here, with the time it was tapped, until the server confirms it (no signal,
+// 429 and 5xx are retried on every push): otherwise the follow keeps pushing until the final. The server removes only
+// follows made before the tap, so a late retry never removes a follow made again afterwards. Rounds do not need it:
+// the app retries them on open (cleanupFollowedRounds).
+const CACHE_UNFOLLOWS = 'golfers-dejar-de-seguir-v1'
+const CACHES_VIGENTES = [CACHE_NAME, CACHE_UNFOLLOWS].concat(SIN_SENAL.CACHES)
 
 // ── Tags for notification types ──
 const TAG_PLAYER = 'golfers-player-round'
@@ -99,6 +104,11 @@ function buildOptions(p) {
       { action: 'open', title: 'Ver ronda' },
       { action: 'unfollow', title: 'Dejar de seguir' },
     ]
+  } else if (isFollow) {
+    options.actions = [
+      { action: 'open', title: 'Ver en vivo' },
+      { action: 'unfollow', title: 'Dejar de seguir' },
+    ]
   } else if (isPlayer) {
     options.actions = [{ action: 'open', title: 'Volver al scorer' }]
   }
@@ -166,38 +176,81 @@ self.addEventListener('push', (event) => {
     data = { title: 'Golfers+', body: event.data?.text() || '' }
   }
 
-  event.waitUntil(showFromPayload(data))
+  event.waitUntil(Promise.all([showFromPayload(data), retryPendingUnfollows()]))
 })
 
 /**
  * "Dejar de seguir" desde la notificación con la app CERRADA: avisar a las
  * ventanas abiertas (si las hay) no alcanza — el servidor seguiría empujando.
  * El SW borra el watcher de este dispositivo con la prueba de posesión
- * (endpoint + secreto `auth` de su suscripción).
+ * (endpoint + secreto `auth` de su suscripción). `target`: { codigo } of a round
+ * (/api/push/follow) or the `data.follow` of a tournament (/api/push/follow-tournament).
  */
-function unfollowOnServer(codigo) {
+// Resolves true when there is nothing left to retry: no subscription on this device, or the server answered with
+// something a retry would not change (2xx, 404, 400).
+function unfollowOnServer(url, target) {
   return self.registration.pushManager.getSubscription()
     .then((sub) => {
-      if (!sub) return
+      if (!sub) return true
       const json = sub.toJSON()
-      if (!json.endpoint || !json.keys || !json.keys.auth) return
-      return fetch('/api/push/follow', {
+      if (!json.endpoint || !json.keys || !json.keys.auth) return true
+      return fetch(url, {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          codigo,
+        body: JSON.stringify(Object.assign({}, target, {
           subscription: { endpoint: json.endpoint, keys: { auth: json.keys.auth } },
-        }),
-      })
+        })),
+      }).then((res) => res.status < 500 && res.status !== 429)
     })
-    .catch(() => { /* la app lo reintenta al abrirse (cleanupFollowedRounds) */ })
+    .catch(() => false)
 }
 
-function notifyClientsUnfollow(codigo) {
+function pendingUnfollowKey(follow) {
+  const url = new URL('/__dejar-de-seguir', self.location.origin)
+  url.searchParams.set('slug', follow.slug)
+  if (follow.playerId) url.searchParams.set('playerId', follow.playerId)
+  if (follow.groupId) url.searchParams.set('groupId', follow.groupId)
+  return url.href
+}
+
+function followOfKey(href) {
+  const params = new URL(href).searchParams
+  const follow = { slug: params.get('slug') }
+  if (params.get('playerId')) follow.playerId = params.get('playerId')
+  if (params.get('groupId')) follow.groupId = params.get('groupId')
+  return follow
+}
+
+// `tappedAt` is the text kept with the pending entry. Once done, the entry goes only if it is still this tap's: a
+// newer tap of the same follow keeps its own.
+function sendPendingUnfollow(follow, tappedAt) {
+  const key = pendingUnfollowKey(follow)
+  const tappedMsAgo = Math.max(0, Date.now() - Number(tappedAt))
+  return unfollowOnServer('/api/push/follow-tournament', Object.assign({}, follow, { tappedMsAgo }))
+    .then((done) => done && caches.open(CACHE_UNFOLLOWS).then((cache) =>
+      cache.match(key).then((res) => res && res.text()).then((kept) => kept === tappedAt && cache.delete(key))))
+    .catch(() => {})
+}
+
+function unfollowTournament(follow) {
+  const tappedAt = String(Date.now())
+  return caches.open(CACHE_UNFOLLOWS)
+    .then((cache) => cache.put(pendingUnfollowKey(follow), new Response(tappedAt)))
+    .catch(() => {})
+    .then(() => sendPendingUnfollow(follow, tappedAt))
+}
+
+function retryPendingUnfollows() {
+  return caches.open(CACHE_UNFOLLOWS)
+    .then((cache) => cache.keys().then((requests) => Promise.all(requests.map((req) =>
+      cache.match(req).then((res) => res.text()).then((tappedAt) => sendPendingUnfollow(followOfKey(req.url), tappedAt))
+        .catch(() => {})))))
+    .catch(() => {})
+}
+
+function notifyClients(message) {
   return self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
-    for (const client of clients) {
-      client.postMessage({ type: 'UNFOLLOW_ROUND', rondaCodigo: codigo })
-    }
+    for (const client of clients) client.postMessage(message)
   })
 }
 
@@ -211,8 +264,17 @@ self.addEventListener('notificationclick', (event) => {
   if (action === 'unfollow' && data.rondaCodigo) {
     event.notification.close()
     event.waitUntil(Promise.all([
-      unfollowOnServer(data.rondaCodigo),
-      notifyClientsUnfollow(data.rondaCodigo),
+      unfollowOnServer('/api/push/follow', { codigo: data.rondaCodigo }),
+      notifyClients({ type: 'UNFOLLOW_ROUND', rondaCodigo: data.rondaCodigo }),
+    ]))
+    return
+  }
+
+  if (action === 'unfollow' && data.follow) {
+    event.notification.close()
+    event.waitUntil(Promise.all([
+      unfollowTournament(data.follow),
+      notifyClients({ type: 'UNFOLLOW_TOURNAMENT', follow: data.follow }),
     ]))
     return
   }
