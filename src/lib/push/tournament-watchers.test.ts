@@ -88,6 +88,12 @@ describe('resolveTournamentFollow', () => {
     expect(await resolveTournamentFollow(legacyMatchPlay.admin, { slug: 'lb-open' }, NOW)).toBe('not_followable')
   })
 
+  it('a tournament without group cards is never told, so it is not one to follow', async () => {
+    const legacy = admin({ tournament: tournament({ tournament_groups: [{ ...GROUP, ronda_libre_id: null }] }), player: PLAYING })
+    expect(await resolveTournamentFollow(legacy.admin, { slug: 'lb-open' }, NOW)).toBe('not_followable')
+    expect(await resolveTournamentFollow(legacy.admin, { slug: 'lb-open', playerId: 'p-1' }, NOW)).toBe('not_followable')
+  })
+
   it('a player who plays no card (in no group, withdrawn, disqualified) is not one to follow', async () => {
     const loose = admin({ player: PLAYING, inGroup: false })
     expect(await resolveTournamentFollow(loose.admin, { slug: 'lb-open', playerId: 'p-1' }, NOW)).toBe('not_followable')

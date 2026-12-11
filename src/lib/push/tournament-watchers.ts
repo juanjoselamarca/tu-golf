@@ -5,8 +5,8 @@
  */
 
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { formatoRealDelTorneo, seJuegaComoCopa } from '@/golf/formats'
-import { followScopes, isFollowableTeamCard, type FollowScope, type TournamentFollowRef } from '@/golf/notifications/tournament-follow'
+import { formatoRealDelTorneo } from '@/golf/formats'
+import { isFollowableTeamCard, tournamentFollowScopes, type FollowScope, type TournamentFollowRef } from '@/golf/notifications/tournament-follow'
 import { juegaConTarjetasDeGrupo } from '@/golf/torneo/tarjeta-del-grupo'
 import { torneoEnVivo } from '@/golf/tournament-live-status'
 import { JUGADOR_FUERA_STATUSES, torneoVisiblePublicamente } from '@/golf/tournament-status'
@@ -112,7 +112,7 @@ async function inSomeGroup(admin: SupabaseClient, playerId: string, groupIds: st
 
 /**
  * Checks a follow before writing it: a public tournament being played, a player or team of THAT tournament, and a
- * target its board tells (`followScopes`; a team, only when its card is one team, like the fan-out).
+ * target its board tells (`tournamentFollowScopes`; a team, only when its card is one team, like the fan-out).
  */
 export async function resolveTournamentFollow(
   admin: SupabaseClient,
@@ -124,11 +124,8 @@ export async function resolveTournamentFollow(
   if (!torneoEnVivo(t.status, t.date_start, t.date_end, now)) return 'not_live'
 
   const groups = t.tournament_groups ?? []
-  const format = formatoRealDelTorneo(t)
-  // Match play publishes its full net (LB-5): every viewer sees the cup.
-  const cup = seJuegaComoCopa({ formato: format, caminoRondaLibre: juegaConTarjetasDeGrupo(groups), netoVisible: true })
   const scope: FollowScope = ref.playerId ? 'player' : ref.groupId ? 'team' : 'tournament'
-  if (!followScopes(format, cup).includes(scope)) return 'not_followable'
+  if (!tournamentFollowScopes(formatoRealDelTorneo(t), juegaConTarjetasDeGrupo(groups)).includes(scope)) return 'not_followable'
 
   if (ref.playerId) {
     const { data, error } = await admin.from('players').select('id, status').eq('id', ref.playerId).eq('tournament_id', t.id).maybeSingle()

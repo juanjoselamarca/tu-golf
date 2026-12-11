@@ -4,7 +4,7 @@
 // Pure: it receives the rows already ranked by the live board (positions with ties included), so the notification says
 // exactly what the board says.
 
-import { isTeamFormat } from '@/golf/formats'
+import { isTeamFormat, seJuegaComoCopa } from '@/golf/formats'
 import { formatThru, THRU_LABEL } from '@/golf/leaderboard/thru'
 import { formatScoreDelRanking } from '@/golf/leaderboard/formato-score'
 import { formatVsPar } from '@/golf/share/vs-par'
@@ -60,6 +60,15 @@ const SCOPES_BY_TABLE: Record<FollowTable, readonly FollowScope[]> = {
 export function followScopes(format: string | null | undefined, cup: boolean): readonly FollowScope[] {
   const table = followTable(format, cup)
   return table ? SCOPES_BY_TABLE[table] : []
+}
+
+/**
+ * What a tournament lets follow, for the API and the live board alike. Only one played on group cards is ever told: the
+ * fan-out runs when a group card closes a hole. Match play publishes its full net (LB-5), so every viewer sees the cup.
+ */
+export function tournamentFollowScopes(format: string | null | undefined, playedOnGroupCards: boolean): readonly FollowScope[] {
+  if (!playedOnGroupCards) return []
+  return followScopes(format, seJuegaComoCopa({ formato: format, caminoRondaLibre: true, netoVisible: true }))
 }
 
 /** A group is followed as a team only when its card is one team: best ball with two pairs in a card is two teams. */
