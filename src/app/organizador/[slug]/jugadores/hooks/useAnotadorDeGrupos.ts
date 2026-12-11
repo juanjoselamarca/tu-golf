@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase'
 import { useToast } from '@/hooks/useToast'
 import { captureError } from '@/lib/error-tracking'
@@ -42,8 +42,12 @@ export interface AnotadorDeGrupos {
   /** El grupo cuyo anotador se está guardando (los demás esperan). */
   guardando: string | null
   /** La salida de cada grupo: UN selector por salida, en su primer grupo (`salidaDelAnotador`). Vacío sin `porSalida`. */
-  salidaDe: ReadonlyMap<string, { primero: { id: string; nombre: string }; otros: string[] }>
-  /** Tras cambiar una hora a mano: deja cada salida con un solo anotador que juegue en ella, y avisa qué cambió. */
+  salidaDe: ReadonlyMap<string, { primero: { id: string; nombre: string; anotadorUserId: string | null }; otros: string[] }>
+  /**
+   * Deja cada salida con un solo anotador que juegue en ella, y avisa qué cambió. Corre sola cada vez que los grupos
+   * quedan dispares (un match nuevo o con jugadores recién puestos en una salida que ya tenía anotador, una hora
+   * cambiada); el panel la llama también tras cambiar horas, con la base recién escrita.
+   */
   emparejarSalidas: () => Promise<void>
   /** Nadie de la salida del grupo tiene cuenta (`salidaSinCuentas`): solo queda el organizador o el papel. */
   sinCuentas: (grupoId: string) => boolean
@@ -118,8 +122,11 @@ export function useAnotadorDeGrupos({ tournamentId, slug, groups, players, organ
     return motivoParaNoAnotarElGrupo(grupo, groups, cuentasDeLosAprobados(players), perfil, organizerId, jugadoresSinCuenta(groups, players), (g) => g.name)
   }
 
+  // Una sola pasada a la vez (la automática y la del cambio de hora no escriben dos veces ni avisan dos veces).
+  const emparejando = useRef(false)
   const emparejarSalidas = async () => {
-    if (!activo || !porSalida) return
+    if (!activo || !porSalida || emparejando.current) return
+    emparejando.current = true
     try {
       // Se lee de la base: la hora recién guardada todavía no está en `groups`.
       const frescos = (await listGroups(createClient(), tournamentId)).map((g) => grupoDelPanel(g, players))
@@ -138,8 +145,27 @@ export function useAnotadorDeGrupos({ tournamentId, slug, groups, players, organ
       showError('No se ajustó quién anota', 'Revisa el anotador de cada salida antes de iniciar.')
     } finally {
       await fetchGroups()
+      emparejando.current = false
     }
   }
+
+  // El emparejado automático (LB Ryder, 11-dic): un match armado después en una salida que ya tenía anotador quedaba
+  // sin el suyo, el panel decía «igual que Match 1» y el inicio frenaba con «Falta el anotador». Se dispara con lo que
+  // muestra el panel y escribe lo que dice la base (`emparejarSalidas` relee). Una misma disparidad se intenta una vez:
+  // si la escritura falla se avisa y no se reintenta en bucle; vuelve a intentarse cuando cambien los grupos.
+  const disparidad = useMemo(() => {
+    if (!activo || !porSalida || players.length === 0) return ''
+    const ajustes = ajustesDeAnotadorPorSalida(groups, cuentasDeLosAprobados(players), organizerId)
+    return ajustes.length === 0 ? '' : JSON.stringify(ajustes)
+  }, [activo, porSalida, groups, players, organizerId])
+  const intentada = useRef('')
+  useEffect(() => {
+    if (!disparidad || guardando || disparidad === intentada.current) return
+    intentada.current = disparidad
+    void emparejarSalidas()
+    // emparejarSalidas se recrea en cada render; la disparidad es lo que manda.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [disparidad, guardando])
 
   return activo
     ? { candidatos, nombres, elegir, elegirSalida, guardando, salidaDe, emparejarSalidas, sinCuentas, noJuega, elegirOtro, motivoParaNoElegir }

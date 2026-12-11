@@ -65,7 +65,7 @@ describe('useAnotadorDeGrupos', () => {
 
   it('un selector por salida: los dos matches de las 8:00 apuntan al primero', () => {
     const h = montar()
-    expect(h.result.current!.salidaDe.get('2')).toEqual({ primero: { id: '1', nombre: 'Match 1' }, otros: ['Match 1'] })
+    expect(h.result.current!.salidaDe.get('2')).toEqual({ primero: { id: '1', nombre: 'Match 1', anotadorUserId: null }, otros: ['Match 1'] })
   })
 
   it('tras cambiar una hora a mano: la salida que perdió a su anotador queda sin anotador y se avisa; la nueva lo conserva', async () => {
@@ -85,6 +85,26 @@ describe('useAnotadorDeGrupos', () => {
     await act(async () => { await h.result.current!.emparejarSalidas() })
     expect(setGroupsAnotador).toHaveBeenCalledWith(expect.anything(), ['1', '2'], 'u-a')
     expect(showWarning).toHaveBeenCalledWith('Cambió quién anota', 'Match 1 y Match 2 salen juntos: los anota J a.')
+  })
+
+  it('un match armado después en una salida con anotador lo hereda solo, una vez, sin que nadie toque nada (LB Ryder, 11-dic)', async () => {
+    const dispares = [grupo('1', ['a', 'b'], 'u-a'), grupo('2', ['c', 'd'])]
+    enLaBase = dispares
+    const h = renderHook(({ gs }) => useAnotadorDeGrupos({ tournamentId: 't1', slug: 'copa', groups: gs, players, organizerId: 'org', activo: true, porSalida: true, fetchGroups }), { initialProps: { gs: dispares } })
+    await act(async () => {})
+    expect(setGroupsAnotador).toHaveBeenCalledTimes(1)
+    expect(setGroupsAnotador).toHaveBeenCalledWith(expect.anything(), ['1', '2'], 'u-a')
+    expect(showWarning).toHaveBeenCalledWith('Cambió quién anota', 'Match 1 y Match 2 salen juntos: los anota J a.')
+    // Re-render con los mismos grupos (la escritura no se reflejó): no reintenta en bucle.
+    h.rerender({ gs: [...dispares] })
+    await act(async () => {})
+    expect(setGroupsAnotador).toHaveBeenCalledTimes(1)
+  })
+
+  it('stroke play individual: dos grupos a la misma hora con anotadores distintos no se emparejan solos', async () => {
+    renderHook(() => useAnotadorDeGrupos({ tournamentId: 't1', slug: 's', groups: [grupo('1', ['a', 'b'], 'u-a'), grupo('2', ['c', 'd'])], players, organizerId: 'org', activo: true, porSalida: false, fetchGroups }))
+    await act(async () => {})
+    expect(setGroupsAnotador).not.toHaveBeenCalled()
   })
 
   it('salidas parejas: no escribe ni avisa', async () => {

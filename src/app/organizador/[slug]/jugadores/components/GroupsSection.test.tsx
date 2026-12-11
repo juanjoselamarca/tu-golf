@@ -64,6 +64,14 @@ describe('GroupsSection', () => {
     expect(elegir).toHaveBeenCalledWith('1', null)
   })
 
+  it('un match de la salida sin el anotador del primero lleva su propio selector, no «igual que Match 1» (LB Ryder, 11-dic)', () => {
+    const gs = [grupo('1', 'u-a'), grupo('2', null)]
+    const cand = [{ userId: 'u-a', nombre: 'J a', grupo: null }]
+    render(<GroupsSection {...props({ groups: gs, anotador: { ...anotador, salidaDe: salidaDelAnotador(gs), nombres: new Map([['u-a', 'J a']]), candidatos: new Map([['1', cand], ['2', cand]]) } })} />)
+    expect(screen.queryByText(/igual que Match 1/)).toBeNull()
+    expect(screen.getByRole('combobox', { name: 'Quién anota Match 2' })).toBeTruthy()
+  })
+
   it('copa/parejas: un solo camino de horarios, «Poner horarios y anotadores», con los parámetros a la vista', () => {
     const onPoner = vi.fn()
     render(<GroupsSection {...props({ ponerHorarios: { onPoner, poniendo: false } })} />)
