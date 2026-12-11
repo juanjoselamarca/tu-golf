@@ -33,7 +33,7 @@ import {
 export { TAG_PLAYER, TAG_SPECTATOR_PREFIX, spectatorTag } from '@/golf/notifications/spectator'
 export type { SpectatorPlayer } from '@/golf/notifications/spectator'
 
-async function postToServiceWorker(message: unknown): Promise<void> {
+export async function postToServiceWorker(message: unknown): Promise<void> {
   const sw = await navigator.serviceWorker.ready
   sw.active?.postMessage(message)
 }
