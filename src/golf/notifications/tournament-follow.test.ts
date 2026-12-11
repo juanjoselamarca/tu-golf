@@ -1,0 +1,104 @@
+import { describe, it, expect } from 'vitest'
+import {
+  buildCupNotification, buildPlayerNotification, buildTeamNotification, buildTournamentNotification, playerTag, teamTag, tournamentTag,
+  TAG_FOLLOWED_PLAYER_PREFIX, TAG_FOLLOWED_TEAM_PREFIX, TAG_TOURNAMENT_PREFIX, type FollowedRow, type FollowedTournament,
+} from './tournament-follow'
+import { SPECTATOR_COPY } from './spectator'
+
+const T: FollowedTournament = { slug: 'lb-open', name: 'LB Open', totalHoles: 18, byPoints: false, finished: false }
+const row = (name: string, position: string | null, score: number, thru: number, strokes?: number): FollowedRow =>
+  ({ name, position, score, thru, ...(strokes != null ? { strokes } : {}) })
+
+describe('tags', () => {
+  it('one tag per target, with the prefixes the service worker knows', () => {
+    expect(tournamentTag('lb-open')).toBe(`${TAG_TOURNAMENT_PREFIX}lb-open`)
+    expect(playerTag('p1')).toBe(`${TAG_FOLLOWED_PLAYER_PREFIX}p1`)
+    expect(teamTag('g1')).toBe(`${TAG_FOLLOWED_TEAM_PREFIX}g1`)
+    expect(TAG_TOURNAMENT_PREFIX).toBe('golfers-torneo-')
+    expect(TAG_FOLLOWED_PLAYER_PREFIX).toBe('golfers-jugador-')
+    expect(TAG_FOLLOWED_TEAM_PREFIX).toBe('golfers-equipo-')
+  })
+})
+
+describe('buildTournamentNotification', () => {
+  it('leader and top 3 in board order, with the tie labels of the board', () => {
+    const n = buildTournamentNotification(T, [
+      row('Juan José Lamarca', '1', -3, 9), row('Pedro González', 'T2', -1, 8), row('Ana Silva', 'T2', -1, 9), row('Luis Rojas', '4', 0, 9),
+    ])
+    expect(n.title).toBe('LB Open')
+    expect(n.body).toBe('1 Lamarca -3 | T2 González -1 | T2 Silva -1')
+    expect(n.tag).toBe('golfers-torneo-lb-open')
+    expect(n.url).toBe('/torneo/lb-open/en-vivo')
+    expect(n.finished).toBe(false)
+  })
+
+  it('rows without a position (have not started) are not leaders', () => {
+    const n = buildTournamentNotification(T, [row('Juan José Lamarca', '1', 0, 1), row('Pedro González', null, 0, 0)])
+    expect(n.body).toBe('1 Lamarca E')
+  })
+
+  it('nobody has played: says so, never "E"', () => {
+    const n = buildTournamentNotification(T, [row('Juan José Lamarca', null, 0, 0)])
+    expect(n.body).toBe(SPECTATOR_COPY.noScoresYet)
+  })
+
+  it('final result: says it in the title', () => {
+    const n = buildTournamentNotification({ ...T, finished: true }, [row('Juan José Lamarca', '1', -3, 18)])
+    expect(n.title).toBe('Resultado final · LB Open')
+    expect(n.finished).toBe(true)
+  })
+
+  it('Stableford: points without a sign', () => {
+    const n = buildTournamentNotification({ ...T, byPoints: true }, [row('Juan José Lamarca', '1', 36, 18)])
+    expect(n.body).toBe('1 Lamarca 36')
+  })
+
+  it('teams keep their full name', () => {
+    const n = buildTournamentNotification(T, [row('Los Tigres', '1', -5, 9), row('Padre e Hijo Pérez', '2', -2, 9)], { teams: true })
+    expect(n.body).toBe('1 Los Tigres -5 | 2 Padre e Hijo Pérez -2')
+  })
+})
+
+describe('buildCupNotification', () => {
+  it('in play: the score of the live header', () => {
+    const n = buildCupNotification(T, { score: 'Senior 4 – Junior 2', finalHeadline: null })
+    expect(n).toMatchObject({ title: 'LB Open', body: 'Senior 4 – Junior 2', tag: 'golfers-torneo-lb-open', finished: false })
+  })
+
+  it('decided: the headline of the cup is the title', () => {
+    const n = buildCupNotification({ ...T, finished: true }, { score: 'Senior 4 – Junior 3', finalHeadline: 'Senior gana la copa 4 a 3' })
+    expect(n).toMatchObject({ title: 'Senior gana la copa 4 a 3', body: 'LB Open', finished: true })
+  })
+
+  it('finished undecided: "Resultado final" with the official score', () => {
+    const n = buildCupNotification({ ...T, finished: true }, { score: 'Senior 3 – Junior 2', finalHeadline: null })
+    expect(n).toMatchObject({ title: 'Resultado final · LB Open', body: 'Senior 3 – Junior 2' })
+  })
+})
+
+describe('buildPlayerNotification', () => {
+  it('position, vs par, strokes and Thru', () => {
+    const n = buildPlayerNotification(T, 'p1', row('Juan José Lamarca', 'T3', -2, 12, 46))
+    expect(n).toMatchObject({ title: 'Juan José Lamarca · LB Open', body: 'T3 · -2 (46) · Thru 12', tag: 'golfers-jugador-p1' })
+  })
+
+  it('not started: "Por comenzar"', () => {
+    expect(buildPlayerNotification(T, 'p1', row('Juan José Lamarca', null, 0, 0)).body).toBe(SPECTATOR_COPY.notStarted)
+  })
+
+  it('final: Thru F and the result in the title', () => {
+    const n = buildPlayerNotification({ ...T, finished: true }, 'p1', row('Juan José Lamarca', '1', -3, 18, 69))
+    expect(n).toMatchObject({ title: 'Resultado final · Juan José Lamarca', body: '1 · -3 (69) · Thru F', finished: true })
+  })
+
+  it('Stableford: points with their unit', () => {
+    expect(buildPlayerNotification({ ...T, byPoints: true }, 'p1', row('Juan José Lamarca', '2', 20, 9)).body).toBe('2 · 20 pts · Thru 9')
+  })
+})
+
+describe('buildTeamNotification', () => {
+  it('the team line with its position and Thru', () => {
+    const n = buildTeamNotification(T, 'g1', row('Los Tigres', 'T1', -4, 10, 32))
+    expect(n).toMatchObject({ title: 'Los Tigres · LB Open', body: 'T1 · -4 (32) · Thru 10', tag: 'golfers-equipo-g1' })
+  })
+})
