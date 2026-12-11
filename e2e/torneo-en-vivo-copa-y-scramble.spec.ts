@@ -194,7 +194,8 @@ test.describe('En vivo — copa por equipos, match play neto a 9 hoyos (Ryder)',
       await expect(marcador.getByLabel('Junior: 1½ puntos')).toBeVisible()
       await expect(marcador.getByLabel('Senior: ½ puntos')).toBeVisible()
       // Titular del mockup y GWI cara a cara en lugar de «Cierre proyectado» (Juanjo 10-dic).
-      await expect(marcador.getByText('Junior lidera 1½ a ½')).toBeVisible()
+      // Mientras se juega no hay titular («Junior lidera 1½ a ½» repetía las tiras, Juanjo 10-dic): lo dicen los puntos.
+      await expect(marcador.getByText(/lidera/)).toHaveCount(0)
       await expect(marcador.getByTestId('proyeccion-de-la-copa')).toHaveCount(0)
       await expect(page.getByTestId('gwi-de-la-copa')).toBeVisible()
 
@@ -238,12 +239,14 @@ test.describe('En vivo — scramble neto de parejas a 9 hoyos por el 10 (Padre-H
    *    Dos (0 y 30): −0,40 y 16,99 → −0,14 + 2,55 = 2,41 → 2. (Con la ida daría 3, y «el de 18 dividido por 2», 2,5 → 3:
    *      esta pareja es la que distingue la vuelta de las otras dos cuentas.)
    *    Tres (28 y 40): 15,83 y 22,79 → 5,54 + 3,42 = 8,96 → 9.
-   *  A 18 (el que se muestra; CR 71,6 · slope 129 · par 72): Uno 7 · Dos 5 · Tres 17,84 → 18.
+   *  El que se muestra es ESE MISMO (copa de 9 hoyos del LB Open, excepción de Juanjo 8-dic,
+   *  `hcpVisibleEnLosHoyosQueSeJuegan`): `handicap_equipo` = `handicap_equipo_juego`. El de 18 (Uno 7 · Dos 5 · Tres 18)
+   *  ya no aparece en la copa: si volviera, el espectador vería un hándicap que no es el que la pareja juega.
    */
-  const HCP: Record<string, { juego: number; a18: number }> = {
-    'E2E Pareja Uno': { juego: 4, a18: 7 },
-    'E2E Pareja Dos': { juego: 2, a18: 5 },
-    'E2E Pareja Tres': { juego: 9, a18: 18 },
+  const HCP: Record<string, { juego: number; visible: number }> = {
+    'E2E Pareja Uno': { juego: 4, visible: 4 },
+    'E2E Pareja Dos': { juego: 2, visible: 2 },
+    'E2E Pareja Tres': { juego: 9, visible: 9 },
   }
   // Neto: Tres 42 − 9 = 33 (−3) · Dos 37 − 2 = 35 (−1) · Uno 40 − 4 = 36 (E). En bruto el orden sería Dos, Uno, Tres.
   const ORDEN_NETO = ['E2E Pareja Tres', 'E2E Pareja Dos', 'E2E Pareja Uno']
@@ -273,8 +276,8 @@ test.describe('En vivo — scramble neto de parejas a 9 hoyos por el 10 (Padre-H
       const eq = await sinError('golpes de la pareja', admin.from('ronda_equipos').update({ scores }).eq('ronda_id', t.rondaId)
         .select('nombre, handicap_equipo, handicap_equipo_juego')) as Array<{ nombre: string; handicap_equipo: number | null; handicap_equipo_juego: number | null }>
       expect(eq).toHaveLength(1)
-      expect([eq[0].handicap_equipo, eq[0].handicap_equipo_juego], `${t.grupo}: hándicap de pareja a 18 y de juego (vuelta)`)
-        .toEqual([HCP[t.grupo].a18, HCP[t.grupo].juego])
+      expect([eq[0].handicap_equipo, eq[0].handicap_equipo_juego], `${t.grupo}: hándicap de pareja que se muestra y de juego (los dos, de la vuelta)`)
+        .toEqual([HCP[t.grupo].visible, HCP[t.grupo].juego])
     }
   })
 
@@ -290,8 +293,8 @@ test.describe('En vivo — scramble neto de parejas a 9 hoyos por el 10 (Padre-H
         expect(e!.hoyos?.map(h => h.numero), `${visor} · ${nombre}: juega la vuelta`).toEqual([10, 11, 12, 13, 14, 15, 16, 17, 18])
         expect(
           { modo: e!.modo, thru: e!.thru, bruto: e!.gross_total, hcp: e!.hcp_equipo, neto: e!.team_total, vsPar: e!.vs_par },
-          `${visor} · ${nombre}: neto = bruto − hándicap de juego; el hándicap que se muestra es el de 18`,
-        ).toEqual({ modo: 'neto', thru: 9, bruto: suma(golpes), hcp: HCP[nombre].a18, neto, vsPar: neto - PAR_VUELTA })
+          `${visor} · ${nombre}: neto = bruto − hándicap de juego; el hándicap que se muestra es el de los 9 que se juegan`,
+        ).toEqual({ modo: 'neto', thru: 9, bruto: suma(golpes), hcp: HCP[nombre].visible, neto, vsPar: neto - PAR_VUELTA })
         // El hándicap es de la pareja: el índice de cada jugador no viaja en sus filas.
         expect(e!.players, `${visor} · ${nombre}: sus dos jugadores`).toHaveLength(2)
         for (const j of e!.players ?? []) expect(j.handicap_index, `${visor} · ${j.name}: sin índice personal`).toBeUndefined()
