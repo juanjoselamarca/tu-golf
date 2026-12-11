@@ -199,15 +199,64 @@ export function forgetFollowedRounds(): void {
   window.dispatchEvent(new Event(FOLLOWED_ROUNDS_CHANGED))
 }
 
-/** The service worker's word that the server stopped this round from its notification («Dejar de seguir»). */
-export function roundStoppedFromNotification(data: unknown, codigo: string): boolean {
+/** The round the service worker says the server stopped from its notification («Dejar de seguir»), or null. */
+export function roundStoppedFromNotification(data: unknown): string | null {
   const message = data as { type?: unknown; rondaCodigo?: unknown; ok?: unknown } | null
-  return message?.type === 'UNFOLLOW_ROUND' && message.rondaCodigo === codigo && message.ok === true
+  return message?.type === 'UNFOLLOW_ROUND' && typeof message.rondaCodigo === 'string' && message.ok === true
+    ? message.rondaCodigo
+    : null
 }
 
 /** Drops one round from this device's list only: telling the server is the caller's job. */
 export function dropFollowedRoundLocally(codigo: string): void {
   saveFollowedRounds(getFollowedRounds().filter(r => r.codigo !== codigo))
+}
+
+/** Where public/sw.js (CACHE_STOPPED_ROUNDS) keeps each round stopped from its notification, until a page reads it. */
+export const STOPPED_ROUNDS_CACHE = 'golfers-rondas-detenidas-v1'
+
+interface StoppedRound { rondaCodigo: string; stoppedAt: number }
+
+function stoppedRoundOf(kept: unknown): StoppedRound | null {
+  const stop = kept as Partial<StoppedRound> | null
+  return typeof stop?.rondaCodigo === 'string' && typeof stop.stoppedAt === 'number'
+    ? { rondaCodigo: stop.rondaCodigo, stoppedAt: stop.stoppedAt }
+    : null
+}
+
+async function forgetRoundsKeptByServiceWorker(): Promise<void> {
+  if (typeof caches === 'undefined') return
+  const cache = await caches.open(STOPPED_ROUNDS_CACHE)
+  const kept = await cache.keys()
+  const stops = (await Promise.all(kept.map(async (request) => {
+    try { return stoppedRoundOf(JSON.parse((await (await cache.match(request))?.text()) ?? 'null')) } catch { return null }
+  }))).filter((stop): stop is StoppedRound => stop !== null)
+  const current = getFollowedRounds()
+  // Followed again after its stop: that follow stands.
+  const gone = current.filter(r => stops.some(s => s.rondaCodigo === r.codigo && !(r.followedAt >= s.stoppedAt)))
+  if (gone.length > 0) saveFollowedRounds(current.filter(r => !gone.includes(r)))
+  for (const r of gone) void clearSpectatorNotification(r.codigo)
+  await Promise.all(kept.map((request) => cache.delete(request)))
+}
+
+/**
+ * A round stopped from its notification leaves this device's list and its tray: from what the service worker kept,
+ * when the page opens (the app may have been closed when it was tapped), and from its message while the page is open.
+ * Only here: the service worker already told the server. Returns the cleanup.
+ */
+export function dropRoundsStoppedFromNotifications(): () => void {
+  const forgetKept = () => forgetRoundsKeptByServiceWorker().catch(() => { /* no Cache Storage: the message still counts */ })
+  const onMessage = (e: MessageEvent) => {
+    const codigo = roundStoppedFromNotification(e.data)
+    if (!codigo) return
+    dropFollowedRoundLocally(codigo)
+    // This page may have shown it again while the server answered.
+    void clearSpectatorNotification(codigo)
+    void forgetKept()
+  }
+  void forgetKept()
+  navigator.serviceWorker?.addEventListener('message', onMessage)
+  return () => navigator.serviceWorker?.removeEventListener('message', onMessage)
 }
 
 export type FollowOutcome = 'ok' | 'unsupported' | 'permission_denied' | 'round_over' | 'error'
@@ -253,7 +302,8 @@ export async function followRound(codigo: string, courseName: string): Promise<F
   return 'ok'
 }
 
-const UNFOLLOW_RETRY_DELAYS_MS = [0, 500, 1500]
+/** public/sw.js retries a stop from the notification with the same pauses (ROUND_UNFOLLOW_RETRY_DELAYS_MS). */
+export const UNFOLLOW_RETRY_DELAYS_MS = [0, 500, 1500]
 
 /**
  * Avisa al servidor que este dispositivo (y el usuario, si hay sesión) deja de

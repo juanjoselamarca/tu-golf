@@ -8,13 +8,14 @@
  * También: "Dejar de seguir" con la app cerrada llega al servidor (review C2) y
  * un avance que llegue después del resultado final no lo tapa (carrera).
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import vm from 'node:vm'
 import { buildSpectatorNotification, spectatorTag } from '@/golf/notifications/spectator'
 import { playerTag, teamTag, tournamentTag } from '@/golf/notifications/tournament-follow'
 import { STOPPED_FOLLOWS_CACHE, unfollowedFromNotification } from '@/lib/tournament-notifications'
+import { STOPPED_ROUNDS_CACHE, UNFOLLOW_RETRY_DELAYS_MS } from '@/lib/round-notifications'
 
 type Listener = (event: unknown) => void
 
@@ -51,6 +52,7 @@ function loadServiceWorker() {
   })
   const pending = storeOf('golfers-dejar-de-seguir-v1')
   const stopped = storeOf(STOPPED_FOLLOWS_CACHE)
+  const stoppedRounds = storeOf(STOPPED_ROUNDS_CACHE)
   const caches = { keys: async () => [], delete: vi.fn(async () => true), open: vi.fn(async (name: string) => cacheOf(storeOf(name))) }
   const source = readFileSync(path.resolve(process.cwd(), 'public/sw.js'), 'utf8')
   // sw.js carga el módulo de sin señal con importScripts: se evalúa en el mismo sandbox.
@@ -63,7 +65,7 @@ function loadServiceWorker() {
   sandbox.importScripts = (ruta: string) =>
     vm.runInContext(readFileSync(path.resolve(process.cwd(), 'public', ruta.replace(/^\//, '').split('?')[0]), 'utf8'), sandbox)
   vm.runInNewContext(source, sandbox)
-  return { listeners, showNotification, getNotifications, getSubscription, subscribe, fetch, postMessage, pending, stopped, caches }
+  return { listeners, showNotification, getNotifications, getSubscription, subscribe, fetch, postMessage, pending, stopped, stoppedRounds, caches }
 }
 
 
@@ -178,6 +180,35 @@ describe('public/sw.js — la notificación del espectador se reemplaza por tag'
     expect(close).toHaveBeenCalled()
   })
 
+  it('a show that comes after a clear of its tag stays in the tray', async () => {
+    const tray: Array<{ title: string; body: string; data: Record<string, unknown>; close: () => void }> = []
+    const closeNew = vi.fn()
+    let finishReading = () => {}
+    sw.getNotifications.mockImplementationOnce((() => new Promise((resolve) => { finishReading = () => resolve([...tray]) })) as never)
+    sw.showNotification.mockImplementation((async (title: string) => { tray.push({ title, body: '', data: {}, close: closeNew }) }) as never)
+    const cleared = dispatch(sw.listeners, 'message', { data: { type: 'CLEAR_NOTIFICATION', payload: { tag: notif.tag } } })
+    const shown = dispatch(sw.listeners, 'message', { data: { type: 'SHOW_NOTIFICATION', payload: clientPayload } })
+    await new Promise(resolve => setTimeout(resolve, 0))
+    finishReading()
+    await Promise.all([cleared, shown])
+    expect(tray).toHaveLength(1)
+    expect(closeNew).not.toHaveBeenCalled()
+  })
+
+  it('a final still waiting its turn when its tag is cleared does not hold back what comes after', async () => {
+    let finishFirst = () => {}
+    sw.showNotification.mockImplementationOnce((() => new Promise<void>((resolve) => { finishFirst = resolve })) as never)
+    const first = dispatch(sw.listeners, 'push', { data: { json: () => serverPayload } })
+    const final = dispatch(sw.listeners, 'push', { data: { json: () => finalPayload } })
+    const cleared = dispatch(sw.listeners, 'message', { data: { type: 'CLEAR_NOTIFICATION', payload: { tag: notif.tag } } })
+    await vi.waitFor(() => expect(sw.showNotification).toHaveBeenCalledTimes(1))
+    finishFirst()
+    await Promise.all([first, final, cleared])
+    await dispatch(sw.listeners, 'push', { data: { json: () => serverPayload } })
+    expect(sw.showNotification).toHaveBeenCalledTimes(3)
+    expect(lastCall()[0]).toBe(serverPayload.title)
+  })
+
   it('un push sin JSON válido no rompe: muestra Golfers+', async () => {
     await dispatch(sw.listeners, 'push', { data: { json: () => { throw new Error('bad') }, text: () => 'hola' } })
     const [title, options] = lastCall()
@@ -187,6 +218,9 @@ describe('public/sw.js — la notificación del espectador se reemplaza por tag'
 })
 
 describe('public/sw.js — "Dejar de seguir" desde la notificación con la app cerrada (review C2)', () => {
+  // A failed assertion would leave the clock fake for every test after it.
+  afterEach(() => { vi.useRealTimers() })
+
   it('borra el watcher en el servidor con la prueba de posesión del dispositivo y avisa a las ventanas', async () => {
     const close = vi.fn()
     await dispatch(sw.listeners, 'notificationclick', {
@@ -236,6 +270,50 @@ describe('public/sw.js — "Dejar de seguir" desde la notificación con la app c
     vi.useRealTimers()
     expect(sw.fetch).toHaveBeenCalledTimes(3)
     expect(sw.postMessage).toHaveBeenCalledWith({ type: 'UNFOLLOW_ROUND', rondaCodigo: '4YDC3G', ok: false })
+    expect(sw.stoppedRounds.size).toBe(0)
+    expect(sw.getNotifications).not.toHaveBeenCalled()
+  })
+
+  it('retries a round stop with the pauses the app uses', async () => {
+    vi.useFakeTimers()
+    sw.fetch.mockResolvedValue({ ok: false, status: 503 } as never)
+    const clicked = dispatch(sw.listeners, 'notificationclick', {
+      action: 'unfollow',
+      notification: { close: vi.fn(), data: { rondaCodigo: '4YDC3G' } },
+    })
+    for (const [tries, delay] of UNFOLLOW_RETRY_DELAYS_MS.entries()) {
+      if (delay > 0) {
+        await vi.advanceTimersByTimeAsync(delay - 1)
+        expect(sw.fetch).toHaveBeenCalledTimes(tries)
+      }
+      await vi.advanceTimersByTimeAsync(delay > 0 ? 1 : 0)
+      expect(sw.fetch).toHaveBeenCalledTimes(tries + 1)
+    }
+    await vi.runAllTimersAsync()
+    await clicked
+    expect(sw.fetch).toHaveBeenCalledTimes(UNFOLLOW_RETRY_DELAYS_MS.length)
+  })
+
+  it('a round the server stopped is kept with when, and leaves the tray, before the windows hear it', async () => {
+    const close = vi.fn()
+    sw.getNotifications.mockImplementation((async () => [{ title: '', body: '', data: {}, close }]) as never)
+    sw.postMessage.mockImplementationOnce(() => {
+      expect(sw.stoppedRounds.size).toBe(1)
+      expect(close).toHaveBeenCalled()
+    })
+    const before = Date.now()
+    await dispatch(sw.listeners, 'notificationclick', {
+      action: 'unfollow',
+      notification: { close: vi.fn(), data: { rondaCodigo: '4YDC3G' } },
+    })
+    expect(sw.postMessage).toHaveBeenCalledTimes(1)
+    expect(sw.getNotifications).toHaveBeenCalledWith({ tag: spectatorTag('4YDC3G') })
+    const [kept] = [...sw.stoppedRounds.values()].map((body) => JSON.parse(body))
+    expect(kept.rondaCodigo).toBe('4YDC3G')
+    expect(kept.stoppedAt).toBeGreaterThanOrEqual(before)
+    sw.caches.keys = async () => [STOPPED_ROUNDS_CACHE] as never
+    await dispatch(sw.listeners, 'activate', {})
+    expect(sw.caches.delete).not.toHaveBeenCalled()
   })
 
   it('pushsubscriptionchange: se re-suscribe con la misma VAPID key y rota en el servidor con la prueba de la vieja', async () => {

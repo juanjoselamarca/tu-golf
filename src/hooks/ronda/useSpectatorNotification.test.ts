@@ -6,11 +6,6 @@ vi.mock('@/lib/push-notifications', () => ({
   getCurrentPushSubscription: async () => null,
 }))
 vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn(async () => {}) }))
-const clearSpectatorNotification = vi.fn(async (_codigo: string) => {})
-vi.mock('@/lib/round-notifications', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/lib/round-notifications')>()),
-  clearSpectatorNotification: (codigo: string) => clearSpectatorNotification(codigo),
-}))
 
 import { useSpectatorNotification } from './useSpectatorNotification'
 import { getFollowedRounds } from '@/lib/round-notifications'
@@ -21,6 +16,7 @@ let worker: EventTarget
 const stoppedFromNotification = (ok: boolean) => act(() => {
   worker.dispatchEvent(new MessageEvent('message', { data: { type: 'UNFOLLOW_ROUND', rondaCodigo: 'ABC123', ok } }))
 })
+const settle = () => act(() => new Promise(resolve => setTimeout(resolve, 20)))
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -32,21 +28,31 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('useSpectatorNotification and a stop from the notification', () => {
-  it('stopped on the server, it leaves this device list and its notification, with no call of its own', async () => {
+  it('stopped on the server, it leaves this device list, with no call of its own', async () => {
     renderHook(() => useSpectatorNotification(options))
     stoppedFromNotification(true)
-    await act(() => new Promise(resolve => setTimeout(resolve, 20)))
+    await settle()
     expect(getFollowedRounds()).toEqual([])
-    expect(clearSpectatorNotification).toHaveBeenCalledWith('ABC123')
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('not stopped on the server, it stays followed and this page does not touch it', async () => {
     renderHook(() => useSpectatorNotification(options))
     stoppedFromNotification(false)
-    await act(() => new Promise(resolve => setTimeout(resolve, 20)))
+    await settle()
     expect(getFollowedRounds().map(r => r.codigo)).toEqual(['ABC123'])
-    expect(clearSpectatorNotification).not.toHaveBeenCalled()
     expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('stopped with the app closed, it is no longer followed once the round page opens', async () => {
+    const kept = new Map([['https://golfersplus.vercel.app/__ronda-detenida?codigo=ABC123', JSON.stringify({ rondaCodigo: 'ABC123', stoppedAt: 2 })]])
+    vi.stubGlobal('caches', { open: async () => ({
+      keys: async () => [...kept.keys()].map(url => ({ url })),
+      match: async (req: { url: string }) => ({ text: async () => kept.get(req.url)! }),
+      delete: async (req: { url: string }) => kept.delete(req.url),
+    }) })
+    renderHook(() => useSpectatorNotification(options))
+    await settle()
+    expect(getFollowedRounds()).toEqual([])
   })
 })

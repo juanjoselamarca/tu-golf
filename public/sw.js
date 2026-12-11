@@ -26,7 +26,10 @@ const CACHE_UNFOLLOWS = 'golfers-dejar-de-seguir-v1'
 // What was stopped from a notification, for the board: it forgets the follow when it opens, even if the app was closed
 // when it was tapped (dropFollowsStoppedFromNotifications, src/lib/tournament-notifications.ts).
 const CACHE_STOPPED_FOLLOWS = 'golfers-seguimientos-detenidos-v1'
-const CACHES_VIGENTES = [CACHE_NAME, CACHE_UNFOLLOWS, CACHE_STOPPED_FOLLOWS].concat(SIN_SENAL.CACHES)
+// The same for a round the server confirmed stopped, with when: a page drops it from the list when it opens, unless it
+// was followed again after that (dropRoundsStoppedFromNotifications, src/lib/round-notifications.ts).
+const CACHE_STOPPED_ROUNDS = 'golfers-rondas-detenidas-v1'
+const CACHES_VIGENTES = [CACHE_NAME, CACHE_UNFOLLOWS, CACHE_STOPPED_FOLLOWS, CACHE_STOPPED_ROUNDS].concat(SIN_SENAL.CACHES)
 
 // ── Tags for notification types ──
 const TAG_PLAYER = 'golfers-player-round'
@@ -42,7 +45,7 @@ const DEFAULT_ICON = '/icon-192.svg'
 // Value: the final's version (null without one). A followed tournament that reopens and moves on comes with a
 // higher version and is shown; without the SW memory, the version of the shown notification still rules.
 const finishedTags = new Map()
-const showQueues = new Map()
+const tagQueues = new Map()
 
 // Install
 self.addEventListener('install', (event) => {
@@ -146,12 +149,24 @@ function newerThan(shown, version) {
  */
 function showFromPayload(p) {
   const tag = p.tag || TAG_DEFAULT
-  // One at a time per tag: two pushes in flight would both read what is shown before either shows its own.
-  const shown = (showQueues.get(tag) || Promise.resolve()).then(() => showNow(p, tag))
-  const settled = shown.catch(() => {})
-  showQueues.set(tag, settled)
-  settled.then(() => { if (showQueues.get(tag) === settled) showQueues.delete(tag) })
-  return shown
+  return inTagQueue(tag, () => showNow(p, tag))
+}
+
+// One at a time per tag: two pushes in flight would both read what is shown before either shows its own, and a clear
+// that runs before a show still under way leaves that one in the tray.
+function inTagQueue(tag, task) {
+  const done = (tagQueues.get(tag) || Promise.resolve()).then(task)
+  const settled = done.catch(() => {})
+  tagQueues.set(tag, settled)
+  settled.then(() => { if (tagQueues.get(tag) === settled) tagQueues.delete(tag) })
+  return done
+}
+
+function clearTag(tag) {
+  return inTagQueue(tag, () => {
+    finishedTags.delete(tag)
+    return self.registration.getNotifications({ tag }).then((notifications) => { notifications.forEach((n) => n.close()) })
+  })
 }
 
 function showNow(p, tag) {
@@ -217,6 +232,14 @@ function unfollowRoundOnServer(codigo) {
   return ROUND_UNFOLLOW_RETRY_DELAYS_MS.reduce((previous, delay) => previous.then((done) => done ||
     new Promise((resolve) => setTimeout(resolve, delay)).then(() => unfollowOnServer('/api/push/follow', { codigo }))),
   Promise.resolve(false))
+}
+
+function rememberStoppedRound(codigo) {
+  const key = new URL('/__ronda-detenida', self.location.origin)
+  key.searchParams.set('codigo', codigo)
+  return caches.open(CACHE_STOPPED_ROUNDS)
+    .then((cache) => cache.put(key.href, new Response(JSON.stringify({ rondaCodigo: codigo, stoppedAt: Date.now() }))))
+    .catch(() => {})
 }
 
 function pendingUnfollowKey(follow) {
@@ -293,9 +316,12 @@ self.addEventListener('notificationclick', (event) => {
   // "Dejar de seguir" action — dismiss + unfollow on server + tell open clients
   if (action === 'unfollow' && data.rondaCodigo) {
     event.notification.close()
-    // Told after the server answers: a window drops it from its list only once no push will come.
-    event.waitUntil(unfollowRoundOnServer(data.rondaCodigo)
-      .then((ok) => notifyClients({ type: 'UNFOLLOW_ROUND', rondaCodigo: data.rondaCodigo, ok })))
+    const codigo = data.rondaCodigo
+    // Told after the server answers: a window drops it from its list only once no push will come. Kept first, for a page
+    // that opens later; the tray is cleared again, for a push shown while it was retried.
+    event.waitUntil(unfollowRoundOnServer(codigo)
+      .then((ok) => (ok ? Promise.all([rememberStoppedRound(codigo), clearTag(TAG_SPECTATOR_PREFIX + codigo).catch(() => {})]) : Promise.resolve())
+        .then(() => notifyClients({ type: 'UNFOLLOW_ROUND', rondaCodigo: codigo, ok }))))
     return
   }
 
@@ -365,10 +391,6 @@ self.addEventListener('message', (event) => {
   }
 
   if (type === 'CLEAR_NOTIFICATION' && payload?.tag) {
-    finishedTags.delete(payload.tag)
-    // After what this tag is still showing: a clear that runs first leaves it in the tray.
-    event.waitUntil((showQueues.get(payload.tag) || Promise.resolve())
-      .then(() => self.registration.getNotifications({ tag: payload.tag }))
-      .then((notifications) => { notifications.forEach((n) => n.close()) }))
+    event.waitUntil(clearTag(payload.tag))
   }
 })
