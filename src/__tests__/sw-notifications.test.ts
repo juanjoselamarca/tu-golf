@@ -329,6 +329,25 @@ describe('public/sw.js — "Dejar de seguir" desde la notificación con la app c
     expect(sw.fetch).toHaveBeenCalledTimes(UNFOLLOW_RETRY_DELAYS_MS.length)
   })
 
+  it('two stops of the same round are kept apart, so a page reading the first never takes the second', async () => {
+    // The sandbox holds the real Date: its clock is set through Date.now.
+    const now = vi.spyOn(Date, 'now')
+    const unfollowAt = async (at: number) => {
+      now.mockReturnValue(at)
+      await dispatch(sw.listeners, 'notificationclick', {
+        action: 'unfollow',
+        notification: { close: vi.fn(), data: { rondaCodigo: '4YDC3G' } },
+      })
+    }
+    try {
+      await unfollowAt(1_000)
+      await unfollowAt(2_000)
+    } finally {
+      now.mockRestore()
+    }
+    expect([...sw.stoppedRounds.values()].map((body) => JSON.parse(body).stoppedAt)).toEqual([1_000, 2_000])
+  })
+
   it('a round the server stopped is kept with when, and leaves the tray, before the windows hear it', async () => {
     const close = vi.fn()
     sw.getNotifications.mockImplementation((async () => [{ title: '', body: '', data: {}, close }]) as never)

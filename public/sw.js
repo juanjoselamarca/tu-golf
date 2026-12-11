@@ -244,11 +244,14 @@ function unfollowRoundOnServer(codigo) {
   Promise.resolve(false))
 }
 
+// One entry per stop: a page that is reading the stops deletes only what it read, never a later stop of that round.
 function rememberStoppedRound(codigo) {
+  const stoppedAt = Date.now()
   const key = new URL('/__ronda-detenida', self.location.origin)
   key.searchParams.set('codigo', codigo)
+  key.searchParams.set('at', String(stoppedAt))
   return caches.open(CACHE_STOPPED_ROUNDS)
-    .then((cache) => cache.put(key.href, new Response(JSON.stringify({ rondaCodigo: codigo, stoppedAt: Date.now() }))))
+    .then((cache) => cache.put(key.href, new Response(JSON.stringify({ rondaCodigo: codigo, stoppedAt }))))
     .catch(() => {})
 }
 
