@@ -14,7 +14,7 @@ const estado = vi.hoisted(() => ({
   evento: null as Record<string, unknown> | null,
   pantallas: [] as unknown[] | Error,
   /** ¿La tarjeta de `?tarjeta=` es de este torneo y la anota quien mira? (`fetchAnotaLaTarjetaDelTorneo`) */
-  anotaLaFinalizada: true,
+  anotaLaFinalizada: true as boolean | Error,
 }))
 
 class Redireccion extends Error {
@@ -62,7 +62,7 @@ vi.mock('@/lib/data/tournaments/pantallas-del-anotador', () => ({
   fetchPantallasQueAnotaEnElEvento: vi.fn(async () => { if (estado.pantallas instanceof Error) throw estado.pantallas; return estado.pantallas }),
 }))
 vi.mock('@/lib/data/tournaments/tarjetas-que-anoto', () => ({
-  fetchAnotaLaTarjetaDelTorneo: vi.fn(async () => estado.anotaLaFinalizada),
+  fetchAnotaLaTarjetaDelTorneo: vi.fn(async () => { if (estado.anotaLaFinalizada instanceof Error) throw estado.anotaLaFinalizada; return estado.anotaLaFinalizada }),
 }))
 
 import { armarTorneoEnVivo, fetchTorneoEnVivoRow } from '@/lib/data/tournaments/en-vivo'
@@ -195,8 +195,19 @@ describe('/torneo/[slug]/en-vivo — el anotador de un evento (simulación LB Op
     expect(screen.queryByText(/^PASO/)).toBeNull()
     document.body.innerHTML = ''
     estado.anotaLaFinalizada = false
-    await pintar('copa-verano', { tarjeta: 'PH3' })
+    await pintar('copa-verano', { tarjeta: 'PH0003' })
     expect(screen.queryByText(/^PASO/)).toBeNull()
+  })
+
+  it('si falla solo la verificación de ?tarjeta=, sigue su «Anotar» de este torneo (y se reporta)', async () => {
+    estado.user = { id: 'u-anotador' }
+    estado.evento = EVENTO
+    estado.pantallas = [PH]
+    estado.anotaLaFinalizada = new Error('timeout')
+    estado.row = { id: 't2', slug: 'lb-ph', organizer_id: 'org-1' }
+    await pintar('lb-ph', { tarjeta: 'PH0002' })
+    expect(screen.getByText('PASO anotar /ronda-libre/PH3/score-grupo')).toBeTruthy()
+    expect(captureError).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ context: 'torneo.en-vivo.acaba-de-finalizar' }))
   })
 
   it('anota en el torneo que mira: su tarjeta, sin venir de finalizar', async () => {

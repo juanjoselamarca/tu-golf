@@ -110,7 +110,13 @@ async function siguientePasoEnElEvento(
   try {
     ;[tarjetas, acabaDeFinalizarAqui] = await Promise.all([
       fetchPantallasQueAnotaEnElEvento(lector, userId, evento.torneos),
-      tarjetaFinalizada ? fetchAnotaLaTarjetaDelTorneo(lector, userId, tarjetaFinalizada, torneoQueMira.id) : false,
+      // Si solo falla esta verificación, se pierde el paso al otro torneo, nunca el «Anotar» de sus tarjetas de acá.
+      tarjetaFinalizada
+        ? fetchAnotaLaTarjetaDelTorneo(lector, userId, tarjetaFinalizada, torneoQueMira.id).catch((err: unknown) => {
+          void captureError(err, { context: 'torneo.en-vivo.acaba-de-finalizar', level: 'warning', userId })
+          return false
+        })
+        : false,
     ])
   } catch (err) {
     void captureError(err, { context: 'torneo.en-vivo.siguiente-tarjeta', level: 'warning', userId })
