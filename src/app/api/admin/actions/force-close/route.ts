@@ -26,8 +26,9 @@ export async function POST() {
   const count = data?.length ?? 0
 
   // Cerrar una ronda es su "Resultado final" para quienes la siguen (y limpia sus watchers).
+  // Without the tournament: an abandoned card does not move its board, and N cards of one tournament would build it N times.
   await Promise.allSettled((data ?? []).map(r =>
-    pushRoundUpdate(admin, r.codigo as string).catch(err =>
+    pushRoundUpdate(admin, r.codigo as string, undefined, undefined, { skipTournamentFanOut: true }).catch(err =>
       captureError(err, { context: 'push.round-update.force-close', meta: { codigo: r.codigo } }))))
 
   await admin.from('analytics_events').insert({

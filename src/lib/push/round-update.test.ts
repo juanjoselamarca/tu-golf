@@ -1,11 +1,29 @@
 /**
  * pushRoundUpdate — limpieza de watchers y señal de reintento (review #449 M1).
  */
-import { describe, it, expect } from 'vitest'
+import { beforeEach, describe, it, expect, vi } from 'vitest'
+import { after } from 'next/server'
 import { buildRoundUpdatePayload, pushRoundUpdate, needsRetry } from './round-update'
+import { pushTournamentUpdate } from './tournament-update'
+import { captureError } from '@/lib/error-tracking'
 import type { RoundPushSnapshot } from './round-snapshot'
 import type { PushSender } from './deliver'
 import { createFakeAdmin, filterValue, opsOf, type FakeOp, type FakeResponse } from './__tests__/fake-admin'
+
+vi.mock('next/server', () => ({ after: vi.fn() }))
+vi.mock('./tournament-update', () => ({ pushTournamentUpdate: vi.fn() }))
+vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn(async () => undefined) }))
+
+beforeEach(() => {
+  vi.mocked(pushTournamentUpdate).mockReset().mockResolvedValue({ status: 'skipped', reason: 'no_watchers' })
+  vi.mocked(captureError).mockClear()
+  vi.mocked(after).mockClear()
+})
+
+/** Runs what `pushRoundUpdate` left for after the response. */
+async function runAfterResponse() {
+  for (const [task] of vi.mocked(after).mock.calls) await (task as () => Promise<void>)()
+}
 
 const CODIGO = 'ABC123'
 const EP = 'https://fcm.googleapis.com/fcm/send/dev-1'
@@ -244,5 +262,51 @@ describe('pushRoundUpdate — un resumen por hoyo cerrado por el grupo (LB Open,
     const { sent, sender } = contar()
     expect(await pushRoundUpdate(admin, CODIGO, sender, enCurso(1))).toMatchObject({ status: 'sent', sent: 1 })
     expect(sent.n).toBe(1)
+  })
+})
+
+describe('pushRoundUpdate — the tournament of the card', () => {
+  const enCurso = (hoyosCerrados: number): RoundPushSnapshot => ({ ...snapshot('en_curso'), hoyosCerrados })
+
+  it('a newly closed hole pushes the tournament once, with this card and the same sender', async () => {
+    const { admin } = adminWithOneUserWatcher()
+    for (let i = 0; i < 3; i++) await pushRoundUpdate(admin, CODIGO, ok, enCurso(4))
+    await runAfterResponse()
+    expect(vi.mocked(pushTournamentUpdate).mock.calls).toEqual([[admin, 'r1', ok]])
+  })
+
+  it('the tournament goes after the response: the group never waits for it', async () => {
+    const { admin } = adminWithOneUserWatcher()
+    expect(await pushRoundUpdate(admin, CODIGO, ok, enCurso(4))).toMatchObject({ status: 'sent', sent: 1 })
+    expect(pushTournamentUpdate).not.toHaveBeenCalled()
+    expect(after).toHaveBeenCalledTimes(1)
+  })
+
+  it('a hole nobody closed yet does not touch the tournament', async () => {
+    const { admin } = adminWithOneUserWatcher()
+    await pushRoundUpdate(admin, CODIGO, ok, enCurso(0))
+    expect(after).not.toHaveBeenCalled()
+  })
+
+  it('the finished card pushes the tournament too, even without followers of the round', async () => {
+    const { admin } = createFakeAdmin(() => ({ data: [] }))
+    await pushRoundUpdate(admin, CODIGO, ok, snapshot('finalizada'))
+    await runAfterResponse()
+    expect(pushTournamentUpdate).toHaveBeenCalledWith(admin, 'r1', ok)
+  })
+
+  it('skipTournamentFanOut leaves the tournament out (closeTournament sends its own final)', async () => {
+    const { admin } = adminWithOneUserWatcher()
+    await pushRoundUpdate(admin, CODIGO, ok, snapshot('finalizada'), { skipTournamentFanOut: true })
+    expect(after).not.toHaveBeenCalled()
+  })
+
+  it('a failed tournament push is reported and the group keeps its result', async () => {
+    const { admin } = adminWithOneUserWatcher()
+    vi.mocked(pushTournamentUpdate).mockRejectedValue(new Error('board down'))
+    expect(await pushRoundUpdate(admin, CODIGO, ok, snapshot('finalizada')))
+      .toEqual({ status: 'sent', sent: 1, failed: 0, transientFailed: 0, cleaned: 0, finished: true })
+    await runAfterResponse()
+    expect(captureError).toHaveBeenCalledWith(expect.any(Error), expect.objectContaining({ context: 'push.tournament-update' }))
   })
 })

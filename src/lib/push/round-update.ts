@@ -5,6 +5,7 @@
  */
 
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { after } from 'next/server'
 import { buildSpectatorNotification, shouldNotifySpectators } from '@/golf/notifications/spectator'
 import {
   deliverToSubscriptions,
@@ -16,6 +17,7 @@ import {
 import { deleteStaleSubscriptions } from './subscriptions'
 import { resolveWatcherSubscriptions, removeWatchersByIdentity, watchersToRemove } from './watchers'
 import { loadRoundForPush, type RoundPushSnapshot } from './round-snapshot'
+import { pushTournamentUpdate } from './tournament-update'
 import { esRondaCerrada } from '@/golf/ronda-libre/estado-ronda'
 import { captureError } from '@/lib/error-tracking'
 import { esColumnaInexistente } from '@/lib/red/codigos-postgrest'
@@ -101,6 +103,8 @@ export async function pushRoundUpdate(
   codigo: string,
   send: PushSender = sendWebPush,
   snapshot?: RoundPushSnapshot | null,
+  /** `closeTournament` sends one final to the tournament's followers instead of one board per closed card. */
+  opts: { skipTournamentFanOut?: boolean } = {},
 ): Promise<RoundUpdateResult> {
   const snap = snapshot ?? await loadRoundForPush(admin, codigo)
   if (!snap) return { status: 'not_found' }
@@ -127,6 +131,14 @@ export async function pushRoundUpdate(
     // si la ronda terminó, los que RECIBIERON el resultado. Los de un fallo
     // transitorio quedan para el reintento (ver watchersToRemove).
     await removeWatchersByIdentity(admin, codigo, watchersToRemove(subscriptions, result, { finished }))
+  }
+
+  // The tournament of this card moved too (a closed card also changes the cup's official score). After the response:
+  // it never delays nor breaks the group's push.
+  if (!opts.skipTournamentFanOut) {
+    after(() => pushTournamentUpdate(admin, snap.rondaId, send).catch((err: unknown) => {
+      void captureError(err, { context: 'push.tournament-update', meta: { codigo } })
+    }))
   }
 
   return { status: 'sent', sent, failed, transientFailed, cleaned, finished }
