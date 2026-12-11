@@ -201,10 +201,12 @@ describe('a round stopped from its notification', () => {
   it('when a page opens, leaves the list and the tray even if the app was closed; one followed again after stays', async () => {
     follow(['ABC123', 1_000], ['XYZ789', 5_000], ['LMN456', 1_000])
     const { kept, open } = stubKeptByServiceWorker([keptStop('ABC123', 2_000), keptStop('XYZ789', 3_000), 'not json'])
-    dropRoundsStoppedFromNotifications()
+    const seen: string[][] = []
+    dropRoundsStoppedFromNotifications(() => seen.push(followed()))
     await settle()
     expect(open).toHaveBeenCalledWith(STOPPED_ROUNDS_CACHE)
     expect(followed()).toEqual(['XYZ789', 'LMN456'])
+    expect(seen).toEqual([['XYZ789', 'LMN456']])
     expect(cleared()).toEqual([spectatorTag('ABC123')])
     expect(kept.size).toBe(0)
     expect(fetchMock).not.toHaveBeenCalled()
@@ -239,9 +241,11 @@ describe('a round stopped from its notification', () => {
   it('without Cache Storage, opening forgets nothing and does not throw, and the message still counts', async () => {
     follow(['ABC123', 1_000], ['XYZ789', 1_000])
     vi.stubGlobal('caches', { open: async () => { throw new Error('SecurityError') } })
-    dropRoundsStoppedFromNotifications()
+    const read = vi.fn()
+    dropRoundsStoppedFromNotifications(read)
     await settle()
     expect(followed()).toEqual(['ABC123', 'XYZ789'])
+    expect(read).toHaveBeenCalledTimes(1)
     stopped({ type: 'UNFOLLOW_ROUND', rondaCodigo: 'ABC123', ok: true })
     await settle()
     expect(followed()).toEqual(['XYZ789'])

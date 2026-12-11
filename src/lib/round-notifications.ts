@@ -239,12 +239,15 @@ async function forgetRoundsKeptByServiceWorker(): Promise<void> {
   await Promise.all(kept.map((request) => cache.delete(request)))
 }
 
+const KEPT_READ_MAX_MS = 1500
+
 /**
  * A round stopped from its notification leaves this device's list and its tray: from what the service worker kept,
  * when the page opens (the app may have been closed when it was tapped), and from its message while the page is open.
- * Only here: the service worker already told the server. Returns the cleanup.
+ * Only here: the service worker already told the server. `onKeptRead` runs once what was kept is applied, or after
+ * KEPT_READ_MAX_MS if Cache Storage does not answer. Returns the cleanup.
  */
-export function dropRoundsStoppedFromNotifications(): () => void {
+export function dropRoundsStoppedFromNotifications(onKeptRead?: () => void): () => void {
   const forgetKept = () => forgetRoundsKeptByServiceWorker().catch(() => { /* no Cache Storage: the message still counts */ })
   const onMessage = (e: MessageEvent) => {
     const codigo = roundStoppedFromNotification(e.data)
@@ -254,7 +257,9 @@ export function dropRoundsStoppedFromNotifications(): () => void {
     void clearSpectatorNotification(codigo)
     void forgetKept()
   }
-  void forgetKept()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  void Promise.race([forgetKept(), new Promise<void>((resolve) => { timer = setTimeout(resolve, KEPT_READ_MAX_MS) })])
+    .then(() => { clearTimeout(timer); onKeptRead?.() })
   navigator.serviceWorker?.addEventListener('message', onMessage)
   return () => navigator.serviceWorker?.removeEventListener('message', onMessage)
 }

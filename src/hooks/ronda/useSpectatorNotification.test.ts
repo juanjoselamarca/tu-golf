@@ -1,9 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 
+const push = vi.hoisted(() => ({ supported: false }))
 vi.mock('@/lib/push-notifications', () => ({
-  isPushSupported: () => false,
+  isPushSupported: () => push.supported,
   getCurrentPushSubscription: async () => null,
+  getNotifPrefs: () => ({ enabled: true, spectator: true, player: true }),
 }))
 vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn(async () => {}) }))
 
@@ -45,14 +47,59 @@ describe('useSpectatorNotification and a stop from the notification', () => {
   })
 
   it('stopped with the app closed, it is no longer followed once the round page opens', async () => {
-    const kept = new Map([['https://golfersplus.vercel.app/__ronda-detenida?codigo=ABC123', JSON.stringify({ rondaCodigo: 'ABC123', stoppedAt: 2 })]])
-    vi.stubGlobal('caches', { open: async () => ({
-      keys: async () => [...kept.keys()].map(url => ({ url })),
-      match: async (req: { url: string }) => ({ text: async () => kept.get(req.url)! }),
-      delete: async (req: { url: string }) => kept.delete(req.url),
-    }) })
+    stubStoppedWithAppClosed()
     renderHook(() => useSpectatorNotification(options))
     await settle()
     expect(getFollowedRounds()).toEqual([])
   })
 })
+
+describe('useSpectatorNotification shows the round only once the stops are read', () => {
+  const postMessage = vi.fn()
+  const shows = () => postMessage.mock.calls.filter(([m]) => (m as { type: string }).type === 'SHOW_NOTIFICATION')
+  const playing = { ...options, players: [{ nombre: 'Max', vsPar: 1, holesCompleted: 3, totalHoles: 9 }], hoyosCerrados: 3 }
+
+  beforeEach(() => {
+    push.supported = true
+    vi.stubGlobal('Notification', { permission: 'granted' })
+    worker = Object.assign(new EventTarget(), { ready: Promise.resolve({ active: { postMessage } }) })
+    vi.stubGlobal('navigator', { ...navigator, serviceWorker: worker })
+  })
+  afterEach(() => { push.supported = false })
+
+  it('a round stopped with the app closed does not ring when its page opens with the round already loaded', async () => {
+    stubStoppedWithAppClosed()
+    renderHook(() => useSpectatorNotification(playing))
+    await settle()
+    expect(shows()).toEqual([])
+  })
+
+  it('a round still followed is shown', async () => {
+    renderHook(() => useSpectatorNotification(playing))
+    await settle()
+    expect(shows()).toHaveLength(1)
+  })
+
+  it('a round still followed is shown 1.5 s after opening when Cache Storage never answers', async () => {
+    vi.useFakeTimers()
+    try {
+      vi.stubGlobal('caches', { open: () => new Promise(() => {}) })
+      renderHook(() => useSpectatorNotification(playing))
+      await act(() => vi.advanceTimersByTimeAsync(1_499))
+      expect(shows()).toEqual([])
+      await act(() => vi.advanceTimersByTimeAsync(1))
+      expect(shows()).toHaveLength(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
+function stubStoppedWithAppClosed() {
+  const kept = new Map([['https://golfersplus.vercel.app/__ronda-detenida?codigo=ABC123&at=2', JSON.stringify({ rondaCodigo: 'ABC123', stoppedAt: 2 })]])
+  vi.stubGlobal('caches', { open: async () => ({
+    keys: async () => [...kept.keys()].map(url => ({ url })),
+    match: async (req: { url: string }) => ({ text: async () => kept.get(req.url)! }),
+    delete: async (req: { url: string }) => kept.delete(req.url),
+  }) })
+}
