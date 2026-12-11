@@ -60,6 +60,7 @@ function loadServiceWorker() {
     self, caches, Date, Promise, JSON, Set, URL, Response, fetch,
     // Looked up on each call, so a test's fake timers apply.
     setTimeout: (...a: Parameters<typeof setTimeout>) => setTimeout(...a),
+    clearTimeout: (...a: Parameters<typeof clearTimeout>) => clearTimeout(...a),
   }
   // Sin la query (`?h=<huella>`): la lleva para que el navegador actualice el SW, no es parte del nombre del archivo.
   sandbox.importScripts = (ruta: string) =>
@@ -209,6 +210,40 @@ describe('public/sw.js — la notificación del espectador se reemplaza por tag'
     expect(lastCall()[0]).toBe(serverPayload.title)
   })
 
+  it('a clear whose browser call never answers holds its tag 5 s from when it starts, not for good', async () => {
+    vi.useFakeTimers()
+    try {
+      sw.getNotifications.mockImplementation((() => new Promise(() => {})) as never)
+      const clear = () => void dispatch(sw.listeners, 'message', { data: { type: 'CLEAR_NOTIFICATION', payload: { tag: notif.tag } } })
+      clear()
+      clear()
+      void dispatch(sw.listeners, 'message', { data: { type: 'SHOW_NOTIFICATION', payload: clientPayload } })
+      await vi.advanceTimersByTimeAsync(9_999)
+      expect(sw.showNotification).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1)
+      expect(sw.showNotification).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('a show the browser takes more than 5 s to display still goes before the next one of its tag', async () => {
+    vi.useFakeTimers()
+    try {
+      const tray: string[] = []
+      sw.showNotification.mockImplementation((async (title: string) => { tray.push(title) }) as never)
+      sw.showNotification.mockImplementationOnce(((title: string) => new Promise<void>((resolve) => {
+        setTimeout(() => { tray.push(title); resolve() }, 6_000)
+      })) as never)
+      void dispatch(sw.listeners, 'push', { data: { json: () => serverPayload } })
+      void dispatch(sw.listeners, 'push', { data: { json: () => finalPayload } })
+      await vi.advanceTimersByTimeAsync(6_000)
+      expect(tray).toEqual([serverPayload.title, finalPayload.title])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('un push sin JSON válido no rompe: muestra Golfers+', async () => {
     await dispatch(sw.listeners, 'push', { data: { json: () => { throw new Error('bad') }, text: () => 'hola' } })
     const [title, options] = lastCall()
@@ -292,6 +327,25 @@ describe('public/sw.js — "Dejar de seguir" desde la notificación con la app c
     await vi.runAllTimersAsync()
     await clicked
     expect(sw.fetch).toHaveBeenCalledTimes(UNFOLLOW_RETRY_DELAYS_MS.length)
+  })
+
+  it('two stops of the same round are kept apart, so a page reading the first never takes the second', async () => {
+    // The sandbox holds the real Date: its clock is set through Date.now.
+    const now = vi.spyOn(Date, 'now')
+    const unfollowAt = async (at: number) => {
+      now.mockReturnValue(at)
+      await dispatch(sw.listeners, 'notificationclick', {
+        action: 'unfollow',
+        notification: { close: vi.fn(), data: { rondaCodigo: '4YDC3G' } },
+      })
+    }
+    try {
+      await unfollowAt(1_000)
+      await unfollowAt(2_000)
+    } finally {
+      now.mockRestore()
+    }
+    expect([...sw.stoppedRounds.values()].map((body) => JSON.parse(body).stoppedAt)).toEqual([1_000, 2_000])
   })
 
   it('a round the server stopped is kept with when, and leaves the tray, before the windows hear it', async () => {

@@ -137,7 +137,8 @@ const forgetFollows = (stopped: TournamentFollowRef[]) => {
   if (stopped.length > 0) saveFollowedTournaments(getFollowedTournaments().filter((f) => !stopped.some((s) => isSameFollow(f, s))))
 }
 
-async function forgetFollowsKeptByServiceWorker(): Promise<void> {
+/** Applies the stops the service worker kept (dropFollowsStoppedFromNotifications), and forgets them. */
+export async function forgetFollowsKeptByServiceWorker(): Promise<void> {
   if (typeof caches === 'undefined') return
   const cache = await caches.open(STOPPED_FOLLOWS_CACHE)
   const kept = await cache.keys()

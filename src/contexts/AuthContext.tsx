@@ -15,8 +15,8 @@ import { clearAllScorerGrupoSnapshots } from '@/lib/ronda/score-storage'
 import { esFalloTransitorioDeAuth } from '@/lib/auth/fallo-transitorio-auth'
 import { captureError } from '@/lib/error-tracking'
 import { outlastsSignOutBudget, pushResumeFor, releasePushOnSignOut, resumePushOnSignIn, settlePushResume } from '@/lib/push-notifications'
-import { followRound, forgetFollowedRounds, getFollowedRounds, type FollowedRound } from '@/lib/round-notifications'
-import { followTournament, forgetFollowedTournaments, getFollowedTournaments } from '@/lib/tournament-notifications'
+import { followRound, forgetFollowedRounds, forgetRoundsKeptByServiceWorker, getFollowedRounds, type FollowedRound } from '@/lib/round-notifications'
+import { followTournament, forgetFollowedTournaments, forgetFollowsKeptByServiceWorker, getFollowedTournaments } from '@/lib/tournament-notifications'
 import type { TournamentFollowRef } from '@/golf/notifications/tournament-follow'
 
 /** What this device followed for the account that signs out; it comes back with that account (resumePushOnSignIn). */
@@ -149,10 +149,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // A follow that lands after the lists are forgotten would save itself and, with the session still alive, subscribe
     // this device again: following again stops here, and what it had not done goes with the rest.
     const resume = resumeRef.current
-    if (resume) {
-      resume.stopped = true
-      await outlastsSignOutBudget(resume.done)
-    }
+    if (resume) resume.stopped = true
+    // Stopped from its notification with the app closed, and no page opened since: off the list before it is kept to
+    // follow again at the next sign-in. Within the same wait as following again, which a failed read does not cut short.
+    await outlastsSignOutBudget(Promise.allSettled([resume?.done, forgetRoundsKeptByServiceWorker(), forgetFollowsKeptByServiceWorker()]))
     const left: FollowedHere = resume?.pending ?? (user ? pushResumeFor<FollowedHere>(user.id) : null) ?? {}
     const followed: FollowedHere = {
       rounds: [...getFollowedRounds(), ...(left.rounds ?? [])],

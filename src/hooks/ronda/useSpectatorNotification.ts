@@ -11,7 +11,7 @@
 
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   showSpectatorNotification,
   isFollowingRound,
@@ -40,8 +40,14 @@ interface UseSpectatorNotificationOptions {
 export function useSpectatorNotification(opts: UseSpectatorNotificationOptions): void {
   const { codigo, courseName, players, totalHoles, hoyosCerrados, isFinished, formato } = opts
   const shown = useRef<{ codigo: string; hoyosCerrados: number; finished: boolean } | null>(null)
+  // A round stopped with the app closed is still on the list until what the service worker kept is read: showing it
+  // first would ring once and be cleared right after.
+  const [stopsRead, setStopsRead] = useState(false)
+
+  useEffect(() => dropRoundsStoppedFromNotifications(() => setStopsRead(true)), [])
 
   useEffect(() => {
+    if (!stopsRead) return
     if (!isPushSupported() || Notification.permission !== 'granted') return
     if (!isFollowingRound(codigo)) return
     if (players.length === 0) return
@@ -50,7 +56,5 @@ export function useSpectatorNotification(opts: UseSpectatorNotificationOptions):
     shown.current = { codigo, hoyosCerrados, finished: isFinished }
 
     void showSpectatorNotification({ courseName, codigo, players, totalHoles, hoyosCerrados, finished: isFinished, formato })
-  }, [codigo, courseName, players, totalHoles, hoyosCerrados, isFinished, formato])
-
-  useEffect(() => dropRoundsStoppedFromNotifications(), [])
+  }, [stopsRead, codigo, courseName, players, totalHoles, hoyosCerrados, isFinished, formato])
 }
