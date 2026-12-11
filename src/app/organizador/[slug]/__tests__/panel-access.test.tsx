@@ -26,10 +26,13 @@ vi.mock('@/lib/supabaseAdmin', () => ({ createAdminClient: () => fakeAccessDb(ac
 
 import JugadoresPage from '../jugadores/page'
 import EditarTorneoPage from '../editar/page'
+import ScoringLayout from '../scoring/layout'
 
 const PAGES = [
   ['jugadores (tournament.view)', JugadoresPage],
   ['editar (tournament.edit)', EditarTorneoPage],
+  // Antes era cliente y abría para cualquiera con sesión: «Reabrir» y la grilla de anotar quedaban sin salida.
+  ['scoring (tournament.view)', (p: { params: Promise<{ slug: string }> }) => ScoringLayout({ ...p, children: null })],
 ] as const
 const params = Promise.resolve({ slug: 'copa' })
 
