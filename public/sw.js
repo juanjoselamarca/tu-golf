@@ -7,9 +7,11 @@
 // de apilar una nueva; `renotify: false` + `silent: true` ⇒ sin vibrar.
 // El push del servidor y el mensaje local del cliente arman las opciones con
 // la misma función (buildOptions) para que se comporten igual.
+// Scramble y foursome: un aviso por equipo, `golfers-spectator-<codigo>/<equipo>`, con `data.version` creciente; el
+// "Resultado final" va con el tag de la ronda, que es la raíz de todos.
 // Followed tournament, player or team: tags `golfers-torneo-`, `golfers-jugador-`, `golfers-equipo-`
 // (src/golf/notifications/tournament-follow.ts), just as silent, with a growing `data.version`. A cup has one per
-// match, `golfers-torneo-<slug>/<match>`: the tournament's tag is their root.
+// match, `golfers-torneo-<slug>/<match>`, and a team format one per team: the tournament's tag is their root.
 
 const CACHE_NAME = 'golfers-v5'
 
@@ -194,9 +196,12 @@ function shownNow(filter) {
   return settled.then(() => atMost(SHOWN_READ_MAX_MS, Promise.resolve().then(() => self.registration.getNotifications(filter)), []))
 }
 
-/** What is shown with a tag; with a tournament's, also its matches. */
+/** A tournament (its matches or its teams) and a round (its teams) have notifications under their tag. */
+const canHaveParts = (tag) => tag.startsWith(TAG_TOURNAMENT_PREFIX) || tag.startsWith(TAG_SPECTATOR_PREFIX)
+
+/** What is shown with a tag, and under it. */
 function shownUnder(tag) {
-  if (!tag.startsWith(TAG_TOURNAMENT_PREFIX)) return shownNow({ tag })
+  if (!canHaveParts(tag)) return shownNow({ tag })
   return shownNow().then((shown) => shown.filter((n) => n.tag === tag || rootOf(n.tag) === tag))
 }
 
@@ -210,13 +215,14 @@ function clearTag(tag) {
 // WebKit (Safari, and every browser on iOS) stacks notifications of the same tag instead of replacing them (WebKit bug
 // 258922): there the shown ones are closed first. The other browsers replace them in place, without a gap.
 // WebKit ignores close() on a notification shown less than 30 s ago, without throwing (WebKit bug 309940): two of the same
-// tag closer than that stay stacked until a later one closes them, and a match in play shown less than 30 s before the
-// final of its tournament stays next to it.
+// tag closer than that stay stacked until a later one closes them, and a match in play (or a team) shown less than 30 s
+// before the final of its tournament stays next to it.
 function stacksSameTag() {
   const ua = self.navigator.userAgent
   return ua.includes('AppleWebKit') && !/Chrome|Chromium/.test(ua)
 }
 
+// "Part": a match or a team, `<root>/<part>`. Below, what is said of a match in play goes for a team, which has no result.
 // The final of a tournament also closes its matches left in play, which would say "Thru 8" for good, and the results
 // corrected after they were sent (`results`: those that stand). They are closed before showing it, never after: Chromium can lose one when others are closed right after it.
 // If the SW restarted without its memory (finishedTags), a match in play that arrives after that final shows it again;
@@ -231,21 +237,21 @@ function showNow(p, tag) {
   if (finished) finishedTags.set(tag, version)
   else finishedTags.delete(tag)
   const stacks = stacksSameTag()
-  const isMatch = tag !== root
-  const endsTournament = finished && !isMatch && tag.startsWith(TAG_TOURNAMENT_PREFIX)
+  const isPart = tag !== root
+  const endsParts = finished && !isPart && canHaveParts(tag)
   if (!stacks && version == null) return show(p.title, p)
-  return (endsTournament || isMatch ? shownUnder(root) : shownNow({ tag }))
+  return (endsParts || isPart ? shownUnder(root) : shownNow({ tag }))
     .catch(() => [])
     .then((shown) => {
       const isFinal = (n) => !!(n.data && n.data.finished)
       const stands = (title, results) => !results || results.includes(title)
       const newer = version == null ? [] : shown.filter((n) => newerThan(n, version))
-      const current = newer.find((n) => n.tag === tag) || (endsTournament
+      const current = newer.find((n) => n.tag === tag) || (endsParts
         ? newer.sort((a, b) => b.data.version - a.data.version)[0]
         : newer.find((n) => n.tag === root && isFinal(n) && !(finished && stands(p.title, n.data.results))))
       const shownTag = current ? current.tag : tag
       const isOutdated = (n) => !newer.includes(n)
-        && (isMatch ? n.tag === root : endsTournament && !(isFinal(n) && stands(n.title, p.results)))
+        && (isPart ? n.tag === root : endsParts && !(isFinal(n) && stands(n.title, p.results)))
       shown.filter((n) => (n.tag === shownTag ? stacks : isOutdated(n))).forEach((n) => n.close())
       if (!current) return show(p.title, p)
       return show(current.title, { body: current.body, tag: current.tag, type: current.data.type, finished: current.data.finished, results: current.data.results, data: current.data })
@@ -396,8 +402,8 @@ self.addEventListener('notificationclick', (event) => {
   if (action === 'unfollow' && data.follow) {
     event.notification.close()
     const stopped = { type: 'UNFOLLOW_TOURNAMENT', follow: data.follow }
-    // Kept before telling the open windows: a board that reads it on that message also takes it out. In a cup, every
-    // match of the tournament is cleared.
+    // Kept before telling the open windows: a board that reads it on that message also takes it out. Every match or team
+    // of the tournament is cleared.
     event.waitUntil(Promise.all([
       clearTag(rootOf(event.notification.tag)).catch(() => {}),
       unfollowTournament(data.follow, data.sentAt),

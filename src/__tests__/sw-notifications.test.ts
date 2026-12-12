@@ -12,7 +12,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import vm from 'node:vm'
-import { buildSpectatorNotification, spectatorTag } from '@/golf/notifications/spectator'
+import { buildSpectatorNotification, spectatorTag, spectatorTeamTag } from '@/golf/notifications/spectator'
 import { followTag, playerTag, teamTag, tournamentPartTag, tournamentTag } from '@/golf/notifications/tournament-follow'
 import { STOPPED_FOLLOWS_CACHE, unfollowedFromNotification } from '@/lib/tournament-notifications'
 import { STOPPED_ROUNDS_CACHE, UNFOLLOW_RETRY_DELAYS_MS } from '@/lib/round-notifications'
@@ -178,10 +178,10 @@ describe('public/sw.js — la notificación del espectador se reemplaza por tag'
 
   it('a clear sent while this tag is still being shown closes what gets shown', async () => {
     const close = vi.fn()
-    const tray: Array<{ title: string; body: string; data: Record<string, unknown>; close: () => void }> = []
+    const tray: Array<{ title: string; body: string; tag: string; data: Record<string, unknown>; close: () => void }> = []
     let finishShowing = () => {}
-    sw.showNotification.mockImplementation(((title: string) => new Promise<void>((resolve) => {
-      finishShowing = () => { tray.push({ title, body: '', data: {}, close }); resolve() }
+    sw.showNotification.mockImplementation(((title: string, options: { tag: string }) => new Promise<void>((resolve) => {
+      finishShowing = () => { tray.push({ title, body: '', tag: options.tag, data: {}, close }); resolve() }
     })) as never)
     sw.getNotifications.mockImplementation(async () => [...tray])
     const shown = dispatch(sw.listeners, 'message', { data: { type: 'SHOW_NOTIFICATION', payload: clientPayload } })
@@ -374,8 +374,10 @@ describe('public/sw.js — "Dejar de seguir" desde la notificación con la app c
   })
 
   it('a round the server stopped is kept with when, and leaves the tray, before the windows hear it', async () => {
-    const close = vi.fn()
-    sw.getNotifications.mockImplementation((async () => [{ title: '', body: '', data: {}, close }]) as never)
+    const close = vi.fn(), closeOther = vi.fn()
+    sw.getNotifications.mockImplementation((async () => [
+      { title: '', body: '', tag: spectatorTag('4YDC3G'), data: {}, close }, { title: '', body: '', tag: spectatorTag('OTRA'), data: {}, close: closeOther },
+    ]) as never)
     sw.postMessage.mockImplementationOnce(() => {
       expect(sw.stoppedRounds.size).toBe(1)
       expect(close).toHaveBeenCalled()
@@ -386,7 +388,7 @@ describe('public/sw.js — "Dejar de seguir" desde la notificación con la app c
       notification: { close: vi.fn(), data: { rondaCodigo: '4YDC3G' } },
     })
     expect(sw.postMessage).toHaveBeenCalledTimes(1)
-    expect(sw.getNotifications).toHaveBeenCalledWith({ tag: spectatorTag('4YDC3G') })
+    expect(closeOther).not.toHaveBeenCalled()
     const [kept] = [...sw.stoppedRounds.values()].map((body) => JSON.parse(body))
     expect(kept.rondaCodigo).toBe('4YDC3G')
     expect(kept.stoppedAt).toBeGreaterThanOrEqual(before)
@@ -520,24 +522,25 @@ describe('public/sw.js — iOS does not replace by tag: what is shown is closed 
   })
 })
 
+/** The tray of each system: iOS adds every notification, the others replace the one with the same tag. */
+function trayOf(ua: string, tray: Array<ReturnType<typeof shownAs>> = []) {
+  sw = loadServiceWorker(ua)
+  const drop = (entry: (typeof tray)[number]) => { if (tray.includes(entry)) tray.splice(tray.indexOf(entry), 1) }
+  sw.showNotification.mockImplementation((async (title: string, options: Record<string, unknown>) => {
+    if (ua === UA.androidChrome) tray.filter((n) => n.tag === options.tag).forEach(drop)
+    const entry = shownAs([title, options], () => drop(entry))
+    tray.push(entry)
+  }) as never)
+  sw.getNotifications.mockImplementation((async (filter?: { tag: string }) => tray.filter((n) => !filter || n.tag === filter.tag)) as never)
+  return () => tray.map((n) => n.title)
+}
+
 describe('public/sw.js — a cup: one notification per match, the same on every device', () => {
   const ROOT = tournamentTag('copa-leones')
   const M1 = tournamentPartTag('copa-leones', 'g1')
   const M2 = tournamentPartTag('copa-leones', 'g2')
   const OTHER_CUP = tournamentPartTag('copa-leones-2', 'g9')
 
-  /** The tray of each system: iOS adds every notification, the others replace the one with the same tag. */
-  function trayOf(ua: string, tray: Array<ReturnType<typeof shownAs>> = []) {
-    sw = loadServiceWorker(ua)
-    const drop = (entry: (typeof tray)[number]) => { if (tray.includes(entry)) tray.splice(tray.indexOf(entry), 1) }
-    sw.showNotification.mockImplementation((async (title: string, options: Record<string, unknown>) => {
-      if (ua === UA.androidChrome) tray.filter((n) => n.tag === options.tag).forEach(drop)
-      const entry = shownAs([title, options], () => drop(entry))
-      tray.push(entry)
-    }) as never)
-    sw.getNotifications.mockImplementation((async (filter?: { tag: string }) => tray.filter((n) => !filter || n.tag === filter.tag)) as never)
-    return () => tray.map((n) => n.title)
-  }
   const clear = (tag: string) => dispatch(sw.listeners, 'message', { data: { type: 'CLEAR_NOTIFICATION', payload: { tag } } })
   const withResults = (payload: ReturnType<typeof followPayload>, results: string[]) => ({ ...payload, results })
 
@@ -744,6 +747,59 @@ describe('public/sw.js — a cup: one notification per match, the same on every 
     sw.getNotifications.mockRejectedValue(new Error('unsupported'))
     await expect(pushFollow(followPayload(ROOT, 502, true, 'Junior gana la copa 2 a 1'))).resolves.toBeDefined()
     expect(lastCall()[0]).toBe('Junior gana la copa 2 a 1')
+  })
+})
+
+describe('public/sw.js — scramble and foursome: one notification per team, the same on every device', () => {
+  const roundPayload = (tag: string, version: number, title: string, finished = false) =>
+    ({ title, body: '1 · -3 neto (19 gross)', tag, type: 'spectator', rondaCodigo: '4YDC3G', finished, data: { url: '/ronda-libre/4YDC3G', rondaCodigo: '4YDC3G', version } })
+
+  for (const [followed, root, teamOf, other, payload] of [
+    ['a round', spectatorTag('4YDC3G'), (id: string) => spectatorTeamTag('4YDC3G', id), spectatorTeamTag('4YDC3H', 'e9'), roundPayload],
+    ['a tournament', tournamentTag('copa-leones'), (id: string) => tournamentPartTag('copa-leones', id), tournamentPartTag('copa-leones-2', 'e9'),
+      (tag: string, version: number, title: string, finished = false) => followPayload(tag, version, finished, title)],
+  ] as const) {
+    const push = (p: object) => dispatch(sw.listeners, 'push', { data: { json: () => p } })
+
+    for (const [device, ua] of [['iPhone', UA.iphoneApp], ['Android', UA.androidChrome]] as const) {
+      it(`${followed}, ${device}: each team replaces its own, and an older hole of it does not come back`, async () => {
+        const titles = trayOf(ua)
+        await push(payload(teamOf('e1'), 100, 'Los Tigres · Thru 4'))
+        await push(payload(teamOf('e2'), 200, 'Las Águilas · Thru 4'))
+        await push(payload(teamOf('e1'), 300, 'Los Tigres · Thru 5'))
+        await push(payload(teamOf('e1'), 100, 'Los Tigres · Thru 4'))
+        expect(titles().sort()).toEqual(['Las Águilas · Thru 4', 'Los Tigres · Thru 5'])
+      })
+
+      it(`${followed}, ${device}: the final takes out every team, and a late hole does not cover it`, async () => {
+        for (const restarted of [false, true]) {
+          const tray: Array<ReturnType<typeof shownAs>> = []
+          let titles = trayOf(ua, tray)
+          await push(payload(other, 100, 'Otro equipo'))
+          await push(payload(teamOf('e1'), 100, 'Los Tigres · Thru 18'))
+          await push(payload(teamOf('e2'), 200, 'Las Águilas · Thru 17'))
+          await push(payload(root, 400, 'Resultado final', true))
+          if (restarted) titles = trayOf(ua, tray)
+          await push(payload(teamOf('e2'), 300, 'Las Águilas · Thru 18'))
+          expect(titles()).toEqual(['Otro equipo', 'Resultado final'])
+        }
+      })
+    }
+  }
+
+  it('"Dejar de seguir" on a team, or the app clearing the round, takes out every team of that round only', async () => {
+    const round = spectatorTag('4YDC3G')
+    for (const stop of [
+      () => dispatch(sw.listeners, 'message', { data: { type: 'CLEAR_NOTIFICATION', payload: { tag: round } } }),
+      () => dispatch(sw.listeners, 'notificationclick', { action: 'unfollow', notification: { close: vi.fn(), tag: spectatorTeamTag('4YDC3G', 'e2'), data: { rondaCodigo: '4YDC3G' } } }),
+    ]) {
+      const titles = trayOf(UA.iphoneApp)
+      for (const [tag, title] of [[spectatorTeamTag('4YDC3H', 'e9'), 'Otra ronda'], [spectatorTeamTag('4YDC3G', 'e1'), 'Los Tigres'], [spectatorTeamTag('4YDC3G', 'e2'), 'Las Águilas']]) {
+        await dispatch(sw.listeners, 'push', { data: { json: () => roundPayload(tag, 100, title) } })
+      }
+      await stop()
+      expect(titles()).toEqual(['Otra ronda'])
+    }
   })
 })
 
