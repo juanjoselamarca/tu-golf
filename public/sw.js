@@ -209,6 +209,9 @@ function clearTag(tag) {
 
 // WebKit (Safari, and every browser on iOS) stacks notifications of the same tag instead of replacing them (WebKit bug
 // 258922): there the shown ones are closed first. The other browsers replace them in place, without a gap.
+// WebKit ignores close() on a notification shown less than 30 s ago, without throwing (WebKit bug 309940): two of the same
+// tag closer than that stay stacked until a later one closes them, and a match in play shown less than 30 s before the
+// final of its tournament stays next to it.
 function stacksSameTag() {
   const ua = self.navigator.userAgent
   return ua.includes('AppleWebKit') && !/Chrome|Chromium/.test(ua)
