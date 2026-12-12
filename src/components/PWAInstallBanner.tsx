@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { usePathname } from 'next/navigation'
 import { esRutaDeScoring, isEventRoute } from '@/lib/rutas'
+import { LOGO_GOLFERS } from '@/lib/constants'
 import { esIOS } from '@/lib/platform'
 import { BOTTOM_ANCHOR_ATTR } from '@/hooks/useBottomAnchors'
 
@@ -142,13 +143,8 @@ export function PWAInstallBanner() {
       animation: 'slideUpBanner 0.4s cubic-bezier(0.32, 0.72, 0, 1)',
     }}>
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: '14px' }}>
-        {/* Icon */}
-        <div style={{
-          width: '48px', height: '48px', borderRadius: '12px', flexShrink: 0,
-          background: 'var(--bg)', display: 'flex', alignItems: 'center', justifyContent: 'center',
-        }}>
-          <span style={{ color: 'var(--brand-on-bg)', fontSize: '20px', fontWeight: 700, fontFamily: 'Georgia, serif' }}>G+</span>
-        </div>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={LOGO_GOLFERS} alt="" width={48} height={48} style={{ display: 'block', borderRadius: '12px', flexShrink: 0 }} />
 
         {/* Content */}
         <div style={{ flex: 1 }}>

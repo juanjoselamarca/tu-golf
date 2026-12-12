@@ -9,3 +9,6 @@ export const WHATSAPP_URL = process.env.NEXT_PUBLIC_WHATSAPP_URL || 'https://wa.
 export const VAPID_CONTACT = process.env.VAPID_CONTACT_EMAIL || 'mailto:juanjoselamarca@gmail.com'
 /** Correo de soporte que se le muestra al usuario (el mismo de /privacidad y /terminos). */
 export const SOPORTE_EMAIL = 'juanjoselamarca@gmail.com'
+
+// Marca
+export const LOGO_GOLFERS = '/icon.svg'

@@ -4,6 +4,7 @@
  */
 
 import { captureError } from './error-tracking'
+import { LOGO_GOLFERS } from './constants'
 import { esIOS } from './platform'
 
 const VAPID_PUBLIC_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY || ''
@@ -325,7 +326,7 @@ export async function sendLocalNotification(
     const registration = await navigator.serviceWorker.ready
     await registration.showNotification(title, {
       body,
-      icon: '/icon-192.svg',
+      icon: LOGO_GOLFERS,
       tag: options?.tag || 'golfers-local',
       data: { url: options?.url || '/' },
     } as NotificationOptions & Record<string, unknown>)

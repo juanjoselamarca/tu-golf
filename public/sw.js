@@ -36,7 +36,7 @@ const TAG_PLAYER = 'golfers-player-round'
 const TAG_SPECTATOR_PREFIX = 'golfers-spectator-'
 const TAG_FOLLOW_PREFIXES = ['golfers-torneo-', 'golfers-jugador-', 'golfers-equipo-']
 const TAG_DEFAULT = 'golfers-default'
-const DEFAULT_ICON = '/icon-192.svg'
+const DEFAULT_ICON = '/icon.svg'
 
 // Tags cuyo "Resultado final" ya se mostró: un push de avance que llegue
 // después (carrera con un envío lento o retenido por el servicio de push) no
