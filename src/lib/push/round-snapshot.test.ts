@@ -143,7 +143,12 @@ describe('loadRoundForPush — the teams of a shared-ball round', () => {
   it('net with the handicap of the players: who has no account reads only the gross', async () => {
     const teams = (await load({}, [equipo('e1')]))?.teams
     expect(teams?.rows.user[0]).toMatchObject({ thru: 2, gross: { strokes: 10, vsPar: 2 }, netVsPar: 0 })
-    expect(teams?.rows.device[0]).toMatchObject({ gross: { strokes: 10, vsPar: 2 }, netVsPar: null })
+    expect(teams?.rows.device[0]).toMatchObject({ gross: { strokes: 10, vsPar: 2 }, netVsPar: null, netHidden: true })
+  })
+
+  it('gross: there is no net to hide', async () => {
+    const teams = (await load({ modo_juego: 'gross' }, [equipo('e1')]))?.teams
+    expect(teams?.rows.device).toEqual(teams?.rows.user)
   })
 
   it('teams that could not be read stop the push: a final without scores is never told', async () => {

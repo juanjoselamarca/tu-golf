@@ -320,7 +320,7 @@ describe('pushRoundUpdate — shared ball (scramble, foursome): one notification
     ({ id, name, position: '1', thru: 5, gross: { strokes: 19, vsPar: -1 }, netVsPar: -3, ...over })
   const tigres = team(TIGRES, 'Los Tigres')
   const aguilas = team(AGUILAS, 'Las Águilas', { position: '2', thru: 4, gross: { strokes: 18, vsPar: 1 }, netVsPar: 0 })
-  const inGross = (t: TeamRow): TeamRow => ({ ...t, netVsPar: null })
+  const inGross = (t: TeamRow): TeamRow => ({ ...t, netVsPar: null, netHidden: true })
 
   const scramble = (rows: TeamRow[], over: Partial<RoundPushSnapshot> & { scoredByCaller?: string[] } = {}): RoundPushSnapshot => {
     const { scoredByCaller, ...rest } = over
@@ -371,7 +371,7 @@ describe('pushRoundUpdate — shared ball (scramble, foursome): one notification
       { to: 'account', title: 'Los Tigres · Thru 5', body: '1 · -3 neto (19 gross)', tag: `golfers-spectator-${CODIGO}/${TIGRES}`, finished: false, version: 1000, topic: '0a1b2c3d111142228333444455556666' },
       { to: 'account', title: 'Las Águilas · Thru 4', body: '2 · E neto (18 gross)', tag: `golfers-spectator-${CODIGO}/${AGUILAS}`, finished: false, version: 1000, topic: '9f8e7d6c111142228333444455556666' },
     ])
-    expect(r.to('phone').map(c => c.body)).toEqual(['1 · -1 (19)', '2 · +1 (18)'])
+    expect(r.to('phone').map(c => c.body)).toEqual(['1 · Gross -1 (19)', '2 · Gross +1 (18)'])
     expect(opsOf(ops, 'rondas_libres', 'update')).toHaveLength(0)
   })
 
@@ -409,7 +409,7 @@ describe('pushRoundUpdate — shared ball (scramble, foursome): one notification
     expect(result).toMatchObject({ status: 'sent', sent: 2, finished: true })
     expect(r.calls).toEqual([
       { to: 'account', title: 'Resultado final · Los Leones', body: 'Los Tigres · -3 neto (19 gross)', tag: `golfers-spectator-${CODIGO}`, finished: true, version: 1000, topic: CODIGO },
-      { to: 'phone', title: 'Resultado final · Los Leones', body: 'Los Tigres · -1 (19)', tag: `golfers-spectator-${CODIGO}`, finished: true, version: 1000, topic: CODIGO },
+      { to: 'phone', title: 'Resultado final · Los Leones', body: 'Clasificación gross: Los Tigres · -1 (19)', tag: `golfers-spectator-${CODIGO}`, finished: true, version: 1000, topic: CODIGO },
     ])
     expect(opsOf(ops, 'ronda_equipos', 'update')).toHaveLength(0)
   })

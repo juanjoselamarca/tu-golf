@@ -117,6 +117,7 @@ function teamRows(board: TorneoEnVivo): TeamRow[] {
     thru: t.thru,
     gross: { strokes: t.gross_total ?? t.team_total, vsPar: t.gross_vs_par ?? t.vs_par },
     netVsPar: t.modo === 'neto' ? t.vs_par : null,
+    netHidden: board.tournament.vista.soloBruto,
   }))
 }
 

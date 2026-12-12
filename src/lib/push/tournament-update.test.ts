@@ -299,6 +299,22 @@ describe('pushTournamentUpdate', () => {
     })
     const bodies = (calls: Array<{ endpoint: string; payload: { body: string } }>) => Object.fromEntries(calls.map((c) => [c.endpoint.split('/').pop(), c.payload.body]))
 
+    it('best ball net: without an account the final does not pass the best gross as who won', async () => {
+      const net = (id: string, name: string, vs_par: number, gross: number, clave_empate: string) =>
+        ({ id, name, team_total: gross + vs_par, vs_par, gross_total: gross, gross_vs_par: gross - 72, modo: 'neto', thru: 18, clave_empate })
+      const gross = (id: string, name: string, team_total: number, clave_empate: string) =>
+        ({ id, name, team_total, vs_par: team_total - 72, gross_total: team_total, gross_vs_par: team_total - 72, modo: 'gross', thru: 18, clave_empate })
+      armar.mockImplementation(async (_slug: string, { visorConSesion }: { visorConSesion: boolean }) => board({
+        format: 'best_ball', modoReal: 'neto', visorConSesion,
+        teams: visorConSesion
+          ? [net('eq-1', 'Los Tigres', -9, 70, 'a'), net('eq-2', 'Las Águilas', -5, 68, 'b')]
+          : [gross('eq-2', 'Las Águilas', 68, 'a'), gross('eq-1', 'Los Tigres', 70, 'b')],
+      }))
+      const { send, calls } = recorder()
+      await pushTournamentFinal(both().admin, T_ID, send)
+      expect(bodies(calls)).toEqual({ 's-user': 'Los Tigres · -9 neto (70 gross)', 's-anon': 'Clasificación gross: Las Águilas · -4 (68)' })
+    })
+
     it('teams that could not be read: those followers hear no final and keep following', async () => {
       armar.mockImplementation(async (_slug: string, { visorConSesion }: { visorConSesion: boolean }) =>
         (visorConSesion ? scramble({ visorConSesion }) : scramble({ visorConSesion, teams: [], equiposNoDisponibles: true })))

@@ -19,6 +19,11 @@ describe('the notification of a team', () => {
     expect(teamLine(row({ netVsPar: null }))).toBe('T2 · -1 (19)')
   })
 
+  it('a gross in a net competition says it is gross', () => {
+    expect(teamLine(row({ netVsPar: null, netHidden: true }))).toBe('T2 · Gross -1 (19)')
+    expect(teamLine(row({ netVsPar: null, missingHandicap: true }))).toBe('T2 · Gross -1 (19)')
+  })
+
   it('without a place it says only the score', () => {
     expect(teamLine(row({ position: null, netVsPar: null }))).toBe('-1 (19)')
   })
@@ -42,6 +47,13 @@ describe('winnersLine', () => {
 
   it('a net round with a team without its handicap: nobody is named', () => {
     expect(winnersLine([row({ position: '1' }), { ...second, netVsPar: null, missingHandicap: true }])).toBe('Sin ganador neto (falta un hándicap)')
+  })
+
+  it('with the net hidden the first place is the one of the gross table, and it says so', () => {
+    const hidden = (over: Partial<TeamRow>) => row({ netVsPar: null, netHidden: true, ...over })
+    expect(winnersLine([hidden({ position: '1' }), hidden({ id: 'b', position: '2' })])).toBe('Clasificación gross: Los Tigres · -1 (19)')
+    expect(winnersLine([hidden({ position: 'T1' }), hidden({ id: 'b', name: 'Las Águilas', position: 'T1' })]))
+      .toBe('Clasificación gross: Los Tigres y Las Águilas · -1')
   })
 
   it('nobody scored: nothing to tell', () => {

@@ -229,8 +229,9 @@ export async function loadRoundForPush(admin: SupabaseClient, codigo: string, sc
     buildTeamRows({ equipos, holes: teamHoles, formato, modo, netoEnVivoConHcpCompleto: netoEnVivoDeLaTarjeta(torneo, modo) })
   const modo = (ronda.modo_juego ?? 'gross') as ModoJuego
   // The same net a viewer without an account gets on the page of the round (`datosRondaLibrePublicos`).
-  const publicNet = esRondaDeEquiposDeClub(formato, equipos)
-    || tarjetaPublicaNetoCompleto({ formato_juego: formato, modo_juego: modo, ronda_libre_jugadores: jugadoresRaw })
+  const netHidden = modo === 'neto' && !esRondaDeEquiposDeClub(formato, equipos)
+    && !tarjetaPublicaNetoCompleto({ formato_juego: formato, modo_juego: modo, ronda_libre_jugadores: jugadoresRaw })
+  const forDevice = netHidden ? teamRows('gross').map(r => ({ ...r, netHidden })) : teamRows(modo)
 
   return {
     rondaId: ronda.id,
@@ -240,7 +241,7 @@ export async function loadRoundForPush(admin: SupabaseClient, codigo: string, sc
     estado: ronda.estado ?? 'en_curso',
     players,
     teams: bolaCompartida
-      ? { version, rows: { user: teamRows(modo), device: teamRows(publicNet ? modo : 'gross') }, scoredByCaller: teamsScoredBy(ronda, equipos, scorerUserId) }
+      ? { version, rows: { user: teamRows(modo), device: forDevice }, scoredByCaller: teamsScoredBy(ronda, equipos, scorerUserId) }
       : null,
     formato: ronda.formato_juego,
     hoyosCerrados,
