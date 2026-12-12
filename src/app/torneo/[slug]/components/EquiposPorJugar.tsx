@@ -7,7 +7,22 @@
 
 import type { Player } from '@/lib/golf-data'
 import type { GroupData } from '@/components/TournamentTabs'
+import { useId } from 'react'
 import { T } from '@/components/torneo/tablero-torneo'
+import { isTeamFormat } from '@/golf/formats'
+import { torneoAceptaScores } from '@/golf/tournament-live-status'
+
+/**
+ * ¿La ficha muestra los equipos armados en vez de la tabla? Solo en un formato por equipos que todavía no se inicia
+ * (`torneoAceptaScores`: el estado real, no la fecha; un torneo iniciado la víspera sigue «por jugar» por fecha), sin
+ * equipos con score y con al menos un grupo con jugadores. Si no, la tabla de siempre.
+ */
+export function muestraEquiposSinIniciar(t: {
+  formato: string; status: string | null | undefined; antesDeJugarse: boolean; hayEquipos: boolean; groups: GroupData[]
+}): boolean {
+  return isTeamFormat(t.formato) && !t.hayEquipos && t.antesDeJugarse && !torneoAceptaScores(t.status ?? '')
+    && t.groups.some((g) => g.playerIds.length > 0)
+}
 
 export interface EquipoPorJugar {
   id: string
@@ -49,10 +64,17 @@ export function EquiposPorJugar({ groups, players, playerIdToIndex }: {
   players: Player[]
   playerIdToIndex: Record<string, number>
 }) {
+  const tituloId = useId()
   const { equipos, sinEquipo } = equiposPorJugar(groups, players, playerIdToIndex)
   if (equipos.length === 0 && sinEquipo.length === 0) return null
   return (
-    <section aria-label="Equipos" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+    <section aria-labelledby={tituloId} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+      <h2 id={tituloId} style={{
+        margin: 0, paddingLeft: '4px', fontFamily: '"DM Mono", monospace', fontSize: '11px', fontWeight: 600,
+        color: T.muted, textTransform: 'uppercase', letterSpacing: '0.08em',
+      }}>
+        Equipos
+      </h2>
       {equipos.map((e) => (
         <div key={e.id} style={{ background: T.card, border: `1px solid ${T.border}`, borderRadius: '12px', overflow: 'hidden' }}>
           <div style={{ padding: '12px 16px', display: 'flex', alignItems: 'center', gap: '10px', borderBottom: `1px solid ${T.border}` }}>

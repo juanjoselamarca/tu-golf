@@ -16,7 +16,7 @@ import { AvisoSoloBruto } from './components/AvisoSoloBruto'
 import TournamentTabs from '@/components/TournamentTabs'
 import type { GroupData } from '@/components/TournamentTabs'
 import TeamLeaderboard from './en-vivo/formats/TeamLeaderboard'
-import { EquiposPorJugar } from './components/EquiposPorJugar'
+import { EquiposPorJugar, muestraEquiposSinIniciar } from './components/EquiposPorJugar'
 import type { LiveTeam } from './en-vivo/types'
 import { progresoDelEnVivo, quedaAlguienEnCancha } from './en-vivo/progreso-en-vivo'
 import { estadoDelTorneo, type EstadoDelTorneo } from '@/golf/tournament-live-status'
@@ -358,8 +358,9 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
   const hasData = (players.length > 0 || hayEquipos) && (hayScores || antesDeJugarse || estado === 'en_curso')
   // Por equipos y sin iniciar: los equipos con score se crean al iniciar; hasta entonces la ficha muestra los equipos
   // armados (grupos), nunca la tabla individual con el HCP de cada jugador.
-  const equiposSinIniciar = isTeamFormat(formatoJuego) && !hayEquipos && antesDeJugarse
-    && groupsData.some((g) => g.playerIds.length > 0)
+  const equiposSinIniciar = muestraEquiposSinIniciar({
+    formato: formatoJuego, status: tournament.status, antesDeJugarse, hayEquipos, groups: groupsData,
+  })
   const codigoParaUnirse = admiteUnirse ? tournament.codigo ?? null : null
   const showEventCard = muestraTarjetaDelEvento(piezas, isOpen, isClosed, estado, players, hayEquipos)
   const quedanEnCancha = quedaAlguienEnCancha(progresoDelEnVivo(hayEquipos ? formatoJuego : 'stroke_play', totalHoyos, players.map((p) => ({ thru: p.holes })), teamStandings))
