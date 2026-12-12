@@ -101,6 +101,7 @@ function buildOptions(p) {
       finished,
       version: versionOf(p),
       follow: (p.data && p.data.follow) || null,
+      results: p.results || null,
       sentAt: p.data && isTime(p.data.sentAt) ? p.data.sentAt : null,
       timestamp: Date.now(),
     },
@@ -137,7 +138,7 @@ function coveredByFinal(tag, version) {
   return finalVersion == null || version == null || version <= finalVersion
 }
 
-/** A shown notification of a followed tournament that is newer than the incoming progress push. */
+/** A shown notification of a followed tournament that is newer than the incoming push; with the same version, a result wins. */
 function newerThan(shown, version) {
   const d = shown.data || {}
   return typeof d.version === 'number' && (d.version > version || (d.version === version && d.finished === true))
@@ -216,7 +217,9 @@ function stacksSameTag() {
 // The final of a tournament also closes its matches left in play, which would say "Thru 8" for good, and the results
 // corrected after they were sent (`results`: those that stand). They are closed before showing it, never after: Chromium can lose one when others are closed right after it.
 // If the SW restarted without its memory (finishedTags), a match in play that arrives after that final shows it again;
-// a match that moves on after it (the tournament was reopened) takes it out.
+// a match that moves on after it (the tournament was reopened) takes it out. Results follow the same order: one older
+// than what its tag shows, or that the final already shown does not count among those that stand, is not shown; and a
+// final older than a match already shown (the tournament was reopened) shows the newest of those matches again.
 function showNow(p, tag) {
   const finished = p.finished === true
   const version = versionOf(p)
@@ -227,19 +230,22 @@ function showNow(p, tag) {
   const stacks = stacksSameTag()
   const isMatch = tag !== root
   const endsTournament = finished && !isMatch && tag.startsWith(TAG_TOURNAMENT_PREFIX)
-  if (!stacks && !endsTournament && !isMatch && (finished || version == null)) return show(p.title, p)
+  if (!stacks && version == null) return show(p.title, p)
   return (endsTournament || isMatch ? shownUnder(root) : shownNow({ tag }))
     .catch(() => [])
     .then((shown) => {
       const isFinal = (n) => !!(n.data && n.data.finished)
-      const newer = finished || version == null ? [] : shown.filter((n) => newerThan(n, version))
-      const current = newer.find((n) => n.tag === tag) || newer.find((n) => n.tag === root && isFinal(n))
-      const isOutdated = (n) => (isMatch
-        ? n.tag === root && !newerThan(n, version)
-        : endsTournament && !(isFinal(n) && (!p.results || p.results.includes(n.title))))
-      shown.filter((n) => (n.tag === tag || n === current ? stacks : isOutdated(n))).forEach((n) => n.close())
+      const stands = (title, results) => !results || results.includes(title)
+      const newer = version == null ? [] : shown.filter((n) => newerThan(n, version))
+      const current = newer.find((n) => n.tag === tag) || (endsTournament
+        ? newer.sort((a, b) => b.data.version - a.data.version)[0]
+        : newer.find((n) => n.tag === root && isFinal(n) && !(finished && stands(p.title, n.data.results))))
+      const shownTag = current ? current.tag : tag
+      const isOutdated = (n) => !newer.includes(n)
+        && (isMatch ? n.tag === root : endsTournament && !(isFinal(n) && stands(n.title, p.results)))
+      shown.filter((n) => (n.tag === shownTag ? stacks : isOutdated(n))).forEach((n) => n.close())
       if (!current) return show(p.title, p)
-      return show(current.title, { body: current.body, tag: current.tag, type: current.data.type, finished: current.data.finished, data: current.data })
+      return show(current.title, { body: current.body, tag: current.tag, type: current.data.type, finished: current.data.finished, results: current.data.results, data: current.data })
     })
 }
 

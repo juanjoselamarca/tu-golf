@@ -539,6 +539,7 @@ describe('public/sw.js — a cup: one notification per match, the same on every 
     return () => tray.map((n) => n.title)
   }
   const clear = (tag: string) => dispatch(sw.listeners, 'message', { data: { type: 'CLEAR_NOTIFICATION', payload: { tag } } })
+  const withResults = (payload: ReturnType<typeof followPayload>, results: string[]) => ({ ...payload, results })
 
   for (const [device, ua] of [['iPhone', UA.iphoneApp], ['Android', UA.androidChrome]] as const) {
     it(`${device}: two matches closing a hole at once keep one each, and each result stays`, async () => {
@@ -603,8 +604,73 @@ describe('public/sw.js — a cup: one notification per match, the same on every 
       const titles = trayOf(ua)
       await pushFollow(followPayload(M1, 400, true, 'Pérez le ganó 1 UP a Ross'))
       await pushFollow(followPayload(M2, 500, true, 'Soto y Díaz, empate'))
-      await pushFollow({ ...followPayload(ROOT, 502, true, 'Junior 1 – Senior 1'), results: ['Pérez y Ross, empate', 'Soto y Díaz, empate'] } as ReturnType<typeof followPayload>)
+      await pushFollow(withResults(followPayload(ROOT, 502, true, 'Junior 1 – Senior 1'), ['Pérez y Ross, empate', 'Soto y Díaz, empate']))
       expect(titles()).toEqual(['Soto y Díaz, empate', 'Junior 1 – Senior 1'])
+    })
+
+    it(`${device}: a tournament reopened only to correct a score: the corrected result takes the old final out`, async () => {
+      const tray: Array<ReturnType<typeof shownAs>> = []
+      trayOf(ua, tray)
+      await pushFollow(followPayload(M1, 400, true, 'Pérez le ganó 1 UP a Ross'))
+      await pushFollow(withResults(followPayload(ROOT, 500, true, 'Junior gana la copa 2 a 1'), ['Pérez le ganó 1 UP a Ross']))
+      const titles = trayOf(ua, tray)
+      await pushFollow(followPayload(M1, 600, true, 'Pérez y Ross, empate'))
+      expect(titles()).toEqual(['Pérez y Ross, empate'])
+      await pushFollow(withResults(followPayload(ROOT, 700, true, 'Junior 1 – Senior 1'), ['Pérez y Ross, empate']))
+      expect(titles()).toEqual(['Pérez y Ross, empate', 'Junior 1 – Senior 1'])
+    })
+
+    it(`${device}: the old result of a match that arrives after the corrected one leaves the corrected one`, async () => {
+      for (const restarted of [false, true]) {
+        const tray: Array<ReturnType<typeof shownAs>> = []
+        let titles = trayOf(ua, tray)
+        await pushFollow(followPayload(M1, 500, true, 'Pérez y Ross, empate'))
+        if (restarted) titles = trayOf(ua, tray)
+        await pushFollow(followPayload(M1, 400, true, 'Pérez le ganó 1 UP a Ross'))
+        expect(titles()).toEqual(['Pérez y Ross, empate'])
+      }
+    })
+
+    it(`${device}: the old result of a match that arrives after the final that corrected it leaves the final`, async () => {
+      const tray: Array<ReturnType<typeof shownAs>> = []
+      trayOf(ua, tray)
+      await pushFollow(withResults(followPayload(ROOT, 500, true, 'Junior 1 – Senior 1'), ['Pérez y Ross, empate']))
+      // Twice: the final shown again keeps the results that stand.
+      for (let i = 0; i < 2; i++) {
+        const titles = trayOf(ua, tray)
+        await pushFollow(followPayload(M1, 400, true, 'Pérez le ganó 1 UP a Ross'))
+        expect(titles()).toEqual(['Junior 1 – Senior 1'])
+      }
+      const titles = trayOf(ua, tray)
+      await pushFollow(followPayload(M1, 450, true, 'Pérez y Ross, empate'))
+      expect(titles()).toEqual(['Junior 1 – Senior 1', 'Pérez y Ross, empate'])
+    })
+
+    it(`${device}: the old final of a followed player that arrives after the corrected one leaves the corrected one`, async () => {
+      const titles = trayOf(ua)
+      await pushFollow(followPayload(playerTag('p1'), 700, true, 'Pedro González, 2.º'))
+      await pushFollow(followPayload(playerTag('p1'), 500, true, 'Pedro González, 1.º'))
+      expect(titles()).toEqual(['Pedro González, 2.º'])
+    })
+
+    it(`${device}: an old final that arrives after the reopened cup moved on leaves what came after it`, async () => {
+      for (const last of [followPayload(M1, 600, true, 'Pérez y Ross, empate'), followPayload(M1, 600, false, 'Match 1 · Thru 9')]) {
+        const titles = trayOf(ua)
+        await pushFollow(followPayload(M2, 400, true, 'Soto y Díaz, empate'))
+        await pushFollow(followPayload(matchTag('copa-leones', 'g3'), 550, true, 'Vial le ganó 2&1 a Mena'))
+        await pushFollow(last)
+        await pushFollow(withResults(followPayload(ROOT, 500, true, 'Junior gana la copa 2 a 1'), ['Soto y Díaz, empate', 'Pérez le ganó 1 UP a Ross']))
+        expect(titles().sort()).toEqual([last.title, 'Soto y Díaz, empate', 'Vial le ganó 2&1 a Mena'].sort())
+        expect(lastCall()[0]).toBe(last.title)
+      }
+    })
+
+    it(`${device}: a score corrected and put back: the result that stands stays next to the final`, async () => {
+      const titles = trayOf(ua)
+      await pushFollow(followPayload(M1, 300, true, 'Pérez le ganó 1 UP a Ross'))
+      await pushFollow(withResults(followPayload(ROOT, 500, true, 'Junior gana la copa 2 a 1'), ['Pérez le ganó 1 UP a Ross']))
+      await pushFollow(followPayload(M1, 400, true, 'Pérez y Ross, empate'))
+      expect(titles().sort()).toEqual(['Junior gana la copa 2 a 1', 'Pérez le ganó 1 UP a Ross'])
     })
 
     it(`${device}: stopping the follow, from the app or from a match, clears every match of that tournament only`, async () => {
