@@ -205,6 +205,13 @@ describe('copa-texto', () => {
     expect(marcadorDeLaCopaConNombres({ lados: LADOS, marcador: marcador({ oficial: { A: 3, B: 3 } }) })).toBe('Junior 3 – Senior 3')
   })
 
+  it('marcadorDeLaCopaConNombres proyectado: cuenta cómo va cada match y pone primero al que va arriba ahí', () => {
+    const copa = { lados: LADOS, marcador: marcador({ oficial: { A: 1, B: 0 }, proyectado: { A: 1, B: 2.5 } }) }
+    expect(marcadorDeLaCopaConNombres(copa, 'proyectado')).toBe('Senior 2½ – Junior 1')
+    expect(marcadorDeLaCopaConNombres(copa)).toBe('Junior 1 – Senior 0')
+    expect(marcadorDeLaCopaConNombres({ lados: LADOS, marcador: null }, 'proyectado')).toBeNull()
+  })
+
   it('textosSinMarcador: el aviso no repite un texto (dos filas sin nombre del mismo grupo)', () => {
     const sinEnlace = { motivo: 'jugador_sin_enlace', grupo: 'Match 2', jugador: '—' } as const
     expect(textosSinMarcador({ lados: LADOS, sinMarcador: [sinEnlace, sinEnlace, { motivo: 'match_sin_tarjeta', grupo: 'Match 4' }] }))

@@ -289,12 +289,18 @@ export function hoyosDelDuelo(hoyos: readonly HoyoDelMatchEnVivo[]): HoyoDelDuel
   }))
 }
 
-/** Marcador de la copa con nombres, el que va arriba primero: "Senior 4 – Junior 2". Null sin marcador. */
-export function marcadorDeLaCopaConNombres(copa: Pick<CopaEnVivo, 'lados' | 'marcador'>): string | null {
+/**
+ * Marcador de la copa con nombres, el que va arriba primero: "Senior 4 – Junior 2". Null sin marcador. `proyectado`
+ * suma también cómo va cada match en juego.
+ */
+export function marcadorDeLaCopaConNombres(
+  copa: Pick<CopaEnVivo, 'lados' | 'marcador'>, cuenta: 'oficial' | 'proyectado' = 'oficial',
+): string | null {
   const { lados, marcador } = copa
   if (!lados || !marcador) return null
-  const orden: LadoDeCopa[] = marcador.oficial.B > marcador.oficial.A ? ['B', 'A'] : ['A', 'B']
-  return orden.map((l) => `${lados[l].nombre} ${puntosDeCopa(marcador.oficial[l])}`).join(' – ')
+  const puntos = marcador[cuenta]
+  const orden: LadoDeCopa[] = puntos.B > puntos.A ? ['B', 'A'] : ['A', 'B']
+  return orden.map((l) => `${lados[l].nombre} ${puntosDeCopa(puntos[l])}`).join(' – ')
 }
 
 /** Resultado de un match en una línea, Junior a la izquierda: "Pérez le ganó 3&2 a Ross", "Lamarca y Lamarca, empate". */

@@ -255,13 +255,14 @@ describe('pushTournamentUpdate', () => {
     expect(calls).toHaveLength(0)
   })
 
-  it('cup: the score of the header; a cup without score sends nothing', async () => {
+  it('cup in play: the score counts how each match stands; a cup without score sends nothing', async () => {
     const lados = { A: { nombre: 'Junior' }, B: { nombre: 'Senior' } }
-    armar.mockResolvedValue(board({ format: 'match_play', copa: { lados, marcador: { oficial: { A: 2, B: 4 }, decidida: null }, matches: [], sinMarcador: [] } }))
+    const marcador = { oficial: { A: 0, B: 0 }, proyectado: { A: 2, B: 0 }, decidida: null }
+    armar.mockResolvedValue(board({ format: 'match_play', copa: { lados, marcador, matches: [], sinMarcador: [] } }))
     const first = recorder()
     const { admin } = setup({ watchers: [{ push_subscription_id: 's-1' }], subscriptions: [sub('s-1', null)] })
     await pushTournamentUpdate(admin, 'r-1', first.send)
-    expect(first.calls[0].payload).toMatchObject({ title: 'LB Open', body: 'Senior 4 – Junior 2' })
+    expect(first.calls[0].payload).toMatchObject({ title: 'LB Open', body: 'Junior 2 – Senior 0' })
 
     armar.mockResolvedValue(board({ format: 'match_play', copa: { lados, marcador: null, matches: [], sinMarcador: [] } }))
     const second = recorder()
@@ -323,6 +324,15 @@ describe('pushTournamentFinal', () => {
     const { send, calls } = recorder()
     await pushTournamentFinal(setup({ watchers: [{ user_id: 'u-1' }], subscriptions: [sub('s-user', 'u-1')] }).admin, T_ID, send)
     expect(calls[0].payload).toMatchObject({ title: 'Senior gana la copa 4 a 3', body: 'LB Open', finished: true })
+  })
+
+  it('cup closed undecided: the official score, without the matches left in play', async () => {
+    const lados = { A: { nombre: 'Junior' }, B: { nombre: 'Senior' } }
+    const marcador = { oficial: { A: 2, B: 3 }, proyectado: { A: 4, B: 3 }, decidida: null }
+    armar.mockResolvedValue(board({ format: 'match_play', copa: { lados, marcador, matches: [], sinMarcador: [] } }))
+    const { send, calls } = recorder()
+    await pushTournamentFinal(setup({ watchers: [{ user_id: 'u-1' }], subscriptions: [sub('s-user', 'u-1')] }).admin, T_ID, send)
+    expect(calls[0].payload).toMatchObject({ title: 'Resultado final · LB Open', body: 'Senior 3 – Junior 2' })
   })
 
   it('without followers nothing is read nor armed', async () => {

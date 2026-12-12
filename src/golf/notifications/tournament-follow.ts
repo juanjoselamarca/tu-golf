@@ -138,8 +138,8 @@ export function buildTournamentNotification(
 }
 
 /**
- * The cup: the same score the live header shows. `finalHeadline` is the headline of a decided cup ("Senior gana la copa
- * 4 a 3"); a cup that ends undecided says "Resultado final" with the score.
+ * The cup: in play, the score if every match ended as it stands; finished, the official one. `finalHeadline` is the
+ * headline of a decided cup ("Senior gana la copa 4 a 3"); a cup that ends undecided says "Resultado final" with the score.
  */
 export function buildCupNotification(t: FollowedTournament, cup: { score: string; finalHeadline: string | null }): FollowNotification {
   const tag = tournamentTag(t.slug)

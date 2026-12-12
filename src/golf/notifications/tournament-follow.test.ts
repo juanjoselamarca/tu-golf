@@ -110,7 +110,7 @@ describe('buildTournamentNotification', () => {
 })
 
 describe('buildCupNotification', () => {
-  it('in play: the score of the live header', () => {
+  it('in play: the score it is given', () => {
     const n = buildCupNotification(T, { score: 'Senior 4 – Junior 2', finalHeadline: null })
     expect(n).toMatchObject({ title: 'LB Open', body: 'Senior 4 – Junior 2', tag: 'golfers-torneo-lb-open', finished: false })
   })

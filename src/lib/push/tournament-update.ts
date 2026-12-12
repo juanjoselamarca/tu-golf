@@ -141,7 +141,7 @@ function notificationFor(target: Target, ctx: BoardContext, finished: boolean): 
     if (table === 'individual') return buildTournamentNotification(t, [...playerRows(board, t.byPoints).values()])
     if (table === 'teams') return buildTournamentNotification(t, [...teamRows(board).values()], { teams: true })
     if (table === 'cup' && board.copa) {
-      const score = marcadorDeLaCopaConNombres(board.copa)
+      const score = marcadorDeLaCopaConNombres(board.copa, finished ? 'oficial' : 'proyectado')
       if (!score) return null
       return buildCupNotification(t, { score, finalHeadline: copaDefinida(board.copa) ? titularDelMarcadorDeLaCopa(board.copa) : null })
     }
