@@ -78,7 +78,7 @@ interface FilaEnVivo {
  * ellos: Thru 0 y "sin hoyos" en un scramble que iba en el 7, y el botón
  * "Seguir" del feed no avisaba. Una fila por equipo con el motor de la tarjeta
  * del scorer (`totalesBolaCompartida`) sobre los hoyos de ESTA ronda (10..18 en
- * un 9h desde el 10) con el par del scorer. El push (`buildTeamRoundPlayers`)
+ * un 9h desde el 10) con el par del scorer. El push (`buildTeamRows`)
  * llega al mismo bruto y vs-par por los standings de equipos.
  */
 function filasDeEquipos(formato: 'scramble' | 'foursome', hoyos: readonly number[], hoyosRonda: HoyosDelScorer, equipos: Equipo[], totalHoles: number): FilaEnVivo[] {

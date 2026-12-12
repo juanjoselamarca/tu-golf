@@ -22,6 +22,7 @@ import {
   getCurrentPushSubscription,
 } from './push-notifications'
 import { captureError } from './error-tracking'
+import { isSharedBallFormat } from '@/golf/formats'
 import {
   buildSpectatorNotification,
   shouldNotifySpectators,
@@ -125,10 +126,13 @@ export interface SpectatorNotifPayload {
  * el marcador. Si había un aviso y el anotador borró el único hoyo, se retira
  * en vez de dejar un dato que ya no existe (el servidor no puede: el Service
  * Worker no recibe "borrar" por push).
+ *
+ * En bola compartida (scramble, foursome) no muestra nada: cada equipo tiene su aviso y lo manda solo el servidor,
+ * que sabe cuál cerró un hoyo. Tampoco limpia: `hoyosCerrados` es el del equipo más atrasado.
  */
 export async function showSpectatorNotification(payload: SpectatorNotifPayload): Promise<void> {
   if (!isPushSupported() || Notification.permission !== 'granted') return
-  if (!getNotifPrefs().spectator) return
+  if (!getNotifPrefs().spectator || isSharedBallFormat(payload.formato)) return
   if (!shouldNotifySpectators(payload.hoyosCerrados, payload.finished === true)) {
     await clearSpectatorNotification(payload.codigo)
     return

@@ -101,7 +101,7 @@ export async function POST(request: NextRequest) {
     }
 
     // 3. Snapshot completo (par por hoyo, equipos) y envío.
-    const snapshot = await loadRoundForPush(admin, codigo)
+    const snapshot = await loadRoundForPush(admin, codigo, userId)
     if (!snapshot) {
       return NextResponse.json({ error: 'Ronda no encontrada' }, { status: 404 })
     }

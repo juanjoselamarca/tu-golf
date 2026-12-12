@@ -132,16 +132,12 @@ function RondaLibrePageContent() {
     : []
 
   // ── Hooks que deben ejecutarse ANTES de los guards (React #310) ──
-  // Jugadores del aviso con la misma fuente que el push del servidor (en
-  // scramble/foursome el puntaje vive en ronda_equipos). Son arrays nuevos en
+  // Jugadores del aviso con la misma fuente que el push del servidor. Son arrays nuevos en
   // cada render: la clave estable evita que la notificación del espectador se
   // re-dispare si los puntajes no cambiaron.
   const totalHoles = ronda?.holes ?? 18
   const spectatorPlayersRaw: SpectatorPlayer[] = ronda
-    ? buildSpectatorPlayers({
-        formato: ronda.formato_juego, modo: ronda.modo_juego, totalHoles, hoyoInicio: ronda.hoyo_inicio,
-        leaderboard, equipos, parMap, siMap,
-      })
+    ? buildSpectatorPlayers({ formato: ronda.formato_juego, totalHoles, leaderboard })
     : []
   const spectatorKey = JSON.stringify(spectatorPlayersRaw)
   const spectatorPlayers: SpectatorPlayer[] = useMemo(
