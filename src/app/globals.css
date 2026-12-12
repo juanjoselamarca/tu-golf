@@ -677,7 +677,7 @@ html[data-no-zoom], html[data-no-zoom] * {
   --bottom-nav-height: 0px;
 }
 :root:has([data-navbar="top"]) { --navbar-height: calc(56px + env(safe-area-inset-top, 0px)); }
-:root:has([data-navbar="bottom"]) { --bottom-nav-height: calc(56px + env(safe-area-inset-bottom, 0px)); }
+:root:has([data-navbar="bottom"]) { --bottom-nav-height: calc(53px + env(safe-area-inset-bottom, 0px)); }
 /* scrollIntoView, anchors and focus land below the sticky top bar instead of under it. */
 html { scroll-padding-top: var(--navbar-height); }
 /* The page is a column as tall as the screen: top nav, main, footer, bottom nav. A bar that is not rendered takes no
@@ -851,11 +851,6 @@ main {
 .score-changing { animation: scoreChange 0.15s ease-out; }
 .score-animating { animation: scoreChange 0.15s ease-out; }
 .ctrl-btn:active { transform: scale(0.88); }
-
-/* â”€â”€ PR1: Bottom nav spacing â”€â”€ */
-.has-bottom-nav {
-  padding-bottom: calc(56px + env(safe-area-inset-bottom, 0px));
-}
 
 /* Barra fija de acciones del organizador (/organizador/[slug]/jugadores): en móvil sube sobre el
    bottom nav; con bottom: 0 el nav tapaba el CTA "Iniciar torneo" (03-nov-2026). Con

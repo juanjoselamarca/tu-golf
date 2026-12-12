@@ -214,7 +214,7 @@ describe('Canario: Layout no importa componentes pesados que puedan bloquear', (
     }
   })
 
-  it('lays the page out as a column with the bottom nav last in the flow: nothing reserves or detects its space', () => {
+  it('lays the page out as a column that ends in a spacer as tall as the fixed bottom nav: no view reserves its space', () => {
     const css = readFile('app/globals.css')
     expect(css).toContain('body { display: flex; flex-direction: column; min-height: 100dvh; }')
     expect(css).toContain('body > main { flex: 1 0 auto; display: flex; flex-direction: column; }')
@@ -232,6 +232,7 @@ describe('Canario: Layout no importa componentes pesados que puedan bloquear', (
     // Its place in the flow is as tall as the nav itself: 1px border + the row + the home indicator.
     const row = Number(bottomNav.match(/height: '(\d+)px'/)?.[1])
     expect(navbar).toContain(`<div aria-hidden style={{ order: 1, flexShrink: 0, height: 'calc(${row + 1}px + env(safe-area-inset-bottom, 0px))' }} />\n          <nav data-navbar="bottom"`)
+    expect(css).toContain(`--bottom-nav-height: calc(${row + 1}px + env(safe-area-inset-bottom, 0px));`)
   })
 
   it('never sizes a view by the whole screen: with the nav bars a short page scrolls into an empty strip', () => {
