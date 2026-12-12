@@ -75,6 +75,7 @@ export default defineConfig({
         'torneo-iniciar-match-play-scramble.spec.ts',
         'panel-hcp-pareja.spec.ts',
         'torneo-cerrar-match-play-scramble.spec.ts',
+        'torneo-ficha-cerrada-copa-y-scramble.spec.ts',
         'torneo-en-vivo-copa-y-scramble.spec.ts',
         'torneo-anotar-desde-la-tarjeta.spec.ts',
         'torneo-salida-copa-dos-matches.spec.ts',
