@@ -255,19 +255,41 @@ describe('pushTournamentUpdate', () => {
     expect(calls).toHaveLength(0)
   })
 
-  it('cup in play: the score counts how each match stands; a cup without score sends nothing', async () => {
-    const lados = { A: { nombre: 'Junior' }, B: { nombre: 'Senior' } }
-    const marcador = { oficial: { A: 0, B: 0 }, proyectado: { A: 2, B: 0 }, decidida: null }
-    armar.mockResolvedValue(board({ format: 'match_play', copa: { lados, marcador, matches: [], sinMarcador: [] } }))
-    const first = recorder()
-    const { admin } = setup({ watchers: [{ push_subscription_id: 's-1' }], subscriptions: [sub('s-1', null)] })
-    await pushTournamentUpdate(admin, 'r-1', first.send)
-    expect(first.calls[0].payload).toMatchObject({ title: 'LB Open', body: 'Junior 2 – Senior 0' })
+  const cupMatch = (id: string, a: string, b: string, over: object = {}) => ({
+    id, grupo: id === 'g-1' ? 'Match 1' : 'Match 2', a: { nombre: a, lado: 'A' }, b: { nombre: b, lado: 'B' },
+    estado: 'en_juego', marcador: '2 UP', lider: 'a', jugados: 4, hoyos: Array.from({ length: 18 }, () => ({})), valor: 1, salida: null, ...over,
+  })
+  const cup = (matches: unknown[], marcador: unknown = { oficial: { A: 0, B: 0 }, proyectado: { A: 2, B: 0 }, decidida: null }) =>
+    board({ format: 'match_play', copa: { lados: { A: { nombre: 'Junior' }, B: { nombre: 'Senior' } }, marcador, matches, sinMarcador: [] } })
+  const pushCup = async (copa: TorneoEnVivo) => {
+    armar.mockResolvedValue(copa)
+    const { send, calls } = recorder()
+    const { admin, ops } = setup({ watchers: [{ push_subscription_id: 's-1' }], subscriptions: [sub('s-1', null)] })
+    await pushTournamentUpdate(admin, 'r-1', send)
+    return { calls, ops }
+  }
 
-    armar.mockResolvedValue(board({ format: 'match_play', copa: { lados, marcador: null, matches: [], sinMarcador: [] } }))
-    const second = recorder()
-    await pushTournamentUpdate(setup({ watchers: [{ push_subscription_id: 's-1' }], subscriptions: [sub('s-1', null)] }).admin, 'r-1', second.send)
-    expect(second.calls).toHaveLength(0)
+  it('cup in play: the match of the card that moved, in its own notification', async () => {
+    const { calls } = await pushCup(cup([cupMatch('g-2', 'Beto Soto', 'Iván Díaz'), cupMatch('g-1', 'Agustín Pérez', 'Cristián Ross')]))
+    expect(calls).toHaveLength(1)
+    expect(calls[0]).toMatchObject({
+      ttl: 600, payload: { title: 'Match 1 · Thru 4', body: 'Pérez 2 UP', tag: 'golfers-torneo-lb-open/g-1', finished: false, data: { finished: false, follow: { slug: 'lb-open' } } },
+    })
+  })
+
+  it('cup: a match decided on the course, its card still open, ends with its result and the score counting how each match stands', async () => {
+    const { calls, ops } = await pushCup(cup([cupMatch('g-1', 'Agustín Pérez', 'Cristián Ross', { estado: 'por_cerrar', marcador: '3&2', jugados: 16 })]))
+    expect(calls[0]).toMatchObject({
+      ttl: 86_400, payload: { title: 'Pérez le ganó 3&2 a Ross', body: 'Junior 2 – Senior 0', tag: 'golfers-torneo-lb-open/g-1', finished: true, data: { finished: true } },
+    })
+    // The tournament is still in play: the follow stays for the other matches.
+    expect(opsOf(ops, 'tournament_watchers', 'delete')).toHaveLength(0)
+  })
+
+  it('cup: a match that has not started, or is not on the board, sends nothing', async () => {
+    const notStarted = cupMatch('g-1', 'Agustín Pérez', 'Cristián Ross', { estado: 'sin_empezar', marcador: '', lider: null, jugados: 0 })
+    expect((await pushCup(cup([notStarted]))).calls).toHaveLength(0)
+    expect((await pushCup(cup([cupMatch('g-2', 'Beto Soto', 'Iván Díaz')]))).calls).toHaveLength(0)
   })
 
   it('a dead device leaves; a user whose devices all died stops following', async () => {
@@ -323,7 +345,7 @@ describe('pushTournamentFinal', () => {
     armar.mockResolvedValue(board({ format: 'match_play', copa: { lados, marcador: { oficial: { A: 3, B: 4 }, decidida: 'B' }, matches: [], sinMarcador: [] } }))
     const { send, calls } = recorder()
     await pushTournamentFinal(setup({ watchers: [{ user_id: 'u-1' }], subscriptions: [sub('s-user', 'u-1')] }).admin, T_ID, send)
-    expect(calls[0].payload).toMatchObject({ title: 'Senior gana la copa 4 a 3', body: 'LB Open', finished: true })
+    expect(calls[0].payload).toMatchObject({ title: 'Senior gana la copa 4 a 3', body: 'LB Open', tag: 'golfers-torneo-lb-open', finished: true })
   })
 
   it('cup closed undecided: the official score, without the matches left in play', async () => {
@@ -333,6 +355,30 @@ describe('pushTournamentFinal', () => {
     const { send, calls } = recorder()
     await pushTournamentFinal(setup({ watchers: [{ user_id: 'u-1' }], subscriptions: [sub('s-user', 'u-1')] }).admin, T_ID, send)
     expect(calls[0].payload).toMatchObject({ title: 'Resultado final · LB Open', body: 'Senior 3 – Junior 2' })
+  })
+
+  it('cup closed: the final carries the results that stand, and fits in a push with 40 matches', async () => {
+    const match = (n: number, over: object = {}) => ({
+      id: `g-${n}`, grupo: `Match ${n}`, a: { nombre: `Agustín Fernández${n}`, lado: 'A' }, b: { nombre: `Cristián Undurraga${n}`, lado: 'B' },
+      estado: 'cerrado', marcador: '3&2', lider: 'a', jugados: 16, hoyos: Array.from({ length: 18 }, () => ({})), valor: 1, salida: null, ...over,
+    })
+    const matches = [match(0, { estado: 'sin_terminar', marcador: '2 UP', jugados: 8 }), ...Array.from({ length: 39 }, (_, i) => match(i + 1))]
+    armar.mockResolvedValue(board({ format: 'match_play', copa: { lados: null, marcador: null, matches, sinMarcador: [] } }))
+    const { send, calls } = recorder()
+    await pushTournamentFinal(setup({ watchers: [{ user_id: 'u-1' }], subscriptions: [sub('s-user', 'u-1')] }).admin, T_ID, send)
+    const { results } = calls[0].payload as { results: string[] }
+    expect(results).toHaveLength(39)
+    expect(results[0]).toBe('Fernández1 le ganó 3&2 a Undurraga1')
+    expect(Buffer.byteLength(JSON.stringify(calls[0].payload))).toBeLessThan(3_900)
+  })
+
+  it('cup closed without score: the final still comes, so the matches in play leave and the follow ends', async () => {
+    armar.mockResolvedValue(board({ format: 'match_play', copa: { lados: null, marcador: null, matches: [], sinMarcador: [] } }))
+    const { send, calls } = recorder()
+    const { admin, ops } = setup({ watchers: [{ user_id: 'u-1' }], subscriptions: [sub('s-user', 'u-1')] })
+    await pushTournamentFinal(admin, T_ID, send)
+    expect(calls[0].payload).toMatchObject({ title: 'Resultado final', body: 'LB Open', tag: 'golfers-torneo-lb-open', finished: true })
+    expect(opsOf(ops, 'tournament_watchers', 'delete')).not.toHaveLength(0)
   })
 
   it('without followers nothing is read nor armed', async () => {

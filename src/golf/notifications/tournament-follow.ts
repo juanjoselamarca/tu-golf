@@ -1,5 +1,5 @@
-// Notifications of a followed tournament, player or team: one persistent notification per target, replaced silently on
-// every closed hole and closed with the final result. Tags must match public/sw.js.
+// Notifications of a followed tournament, player or team: one persistent notification per target (in a cup, one per
+// match), replaced silently on every closed hole and closed with the final result. Tags must match public/sw.js.
 //
 // Pure: it receives the rows already ranked by the live board (positions with ties included), so the notification says
 // exactly what the board says.
@@ -16,6 +16,11 @@ export const TAG_FOLLOWED_TEAM_PREFIX = 'golfers-equipo-'
 
 export function tournamentTag(slug: string): string {
   return `${TAG_TOURNAMENT_PREFIX}${slug}`
+}
+
+/** A slug never carries a "/": the service worker finds every match of a tournament by this prefix. */
+export function matchTag(slug: string, groupId: string): string {
+  return `${tournamentTag(slug)}/${groupId}`
 }
 
 export function playerTag(playerId: string): string {
@@ -110,6 +115,8 @@ export interface FollowNotification {
   tag: string
   url: string
   finished: boolean
+  /** The final of a cup: the titles of the match results that stand. One corrected after it was sent is taken out. */
+  results?: readonly string[]
 }
 
 export function tournamentLiveUrl(slug: string): string {
@@ -138,13 +145,28 @@ export function buildTournamentNotification(
 }
 
 /**
- * The cup: in play, the score if every match ended as it stands; finished, the official one. `finalHeadline` is the
- * headline of a decided cup ("Senior gana la copa 4 a 3"); a cup that ends undecided says "Resultado final" with the score.
+ * The final of the cup. `finalHeadline` is the headline of a decided cup ("Senior gana la copa 4 a 3"); a cup that ends
+ * undecided says "Resultado final" with the official score, and without score only that it ended: it always comes, because
+ * it is what takes out the matches left in play.
  */
-export function buildCupNotification(t: FollowedTournament, cup: { score: string; finalHeadline: string | null }): FollowNotification {
-  const tag = tournamentTag(t.slug)
-  if (t.finished && cup.finalHeadline) return notification(t, tag, cup.finalHeadline, t.name)
-  return notification(t, tag, t.finished ? finalTitle(t.name) : t.name, cup.score)
+export function buildCupNotification(t: FollowedTournament, cup: { score: string | null; finalHeadline: string | null }): FollowNotification {
+  return !cup.finalHeadline && cup.score
+    ? notification(t, tournamentTag(t.slug), finalTitle(t.name), cup.score)
+    : notification(t, tournamentTag(t.slug), cup.finalHeadline ?? SPECTATOR_COPY.finalResult, t.name)
+}
+
+/**
+ * A match of the cup in play: how it stands ("Match 1 · Thru 4", "Pérez 2 UP"); once over, its result with the score of
+ * the cup ("Pérez le ganó 3&2 a Ross", "Senior 4 – Junior 2"), or the tournament's name when the cup has no score.
+ */
+export function buildMatchNotification(
+  t: FollowedTournament,
+  match: { groupId: string; name: string; text: string; over: boolean; holes: { played: number; total: number } },
+  cupScore: string | null,
+): FollowNotification {
+  const { groupId, name, text, over, holes } = match
+  const [title, body] = over ? [text, cupScore ?? t.name] : [`${name} · ${THRU_LABEL} ${formatThru(holes.played, holes.total)}`, text]
+  return { ...notification(t, matchTag(t.slug, groupId), title, body), finished: over }
 }
 
 /** "T3 · -2 (70) · Thru 12" · Stableford "T3 · 36 pts · Thru 12" · not started "Por comenzar". */
