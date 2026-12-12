@@ -860,9 +860,6 @@ main {
   .organizador-barra-acciones {
     bottom: var(--bottom-nav-height) !important;
   }
-  .organizador-jugadores-panel {
-    padding-bottom: calc(var(--alto-barra, 0px) + 24px) !important;
-  }
 }
 
 /* Scorer de grupo: el toast va arriba, sobre el header (informativo). Abajo tapaba «Siguiente» / «Finalizar ronda»
