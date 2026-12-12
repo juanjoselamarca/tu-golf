@@ -1,5 +1,5 @@
 import { Flag, Calendar } from '@/components/icons'
-import { cleanCourseName } from '@/components/course-selector/nombre-cancha'
+import { clubSinRecorrido } from '@/golf/courses/club-oficial'
 import type { JoinInfoTournament } from '@/lib/data/tournaments/joinFlow'
 import { formatLabel } from '@/golf/core/rules'
 import { resolveFormatoJuego } from '@/golf/formats'
@@ -46,8 +46,8 @@ export function TarjetaTorneoInscripcion({ tournament, conNombre = true }: {
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <Flag size={14} strokeWidth={1.5} style={{ display: 'inline', verticalAlign: 'middle' }} />
             <span style={{ fontSize: '14px', color: 'var(--text-2)' }}>
-              {/* «C.G. Los Leones - Los Leones (VARONES)» → «Los Leones» (la limpieza del selector de canchas). */}
-              {cleanCourseName(cancha).displayName}
+              {/* «C.G. Los Leones - Los Leones (VARONES)» → «C.G. Los Leones»: el club oficial FedeGolf, nunca recortado. */}
+              {clubSinRecorrido(cancha)}
               {tournament.courses?.ciudad && `, ${tournament.courses.ciudad}`}
             </span>
           </div>

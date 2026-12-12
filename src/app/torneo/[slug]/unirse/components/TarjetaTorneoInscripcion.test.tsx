@@ -30,3 +30,24 @@ describe('TarjetaTorneoInscripcion · formato', () => {
     expect(screen.queryByText('Stroke Play')).toBeNull()
   })
 })
+
+// Regla de producto (Juanjo, 9-dic): el club se nombra con el nombre oficial FedeGolf, nunca recortado.
+// Antes la ficha de /unirse del LB Open decía «Los Leones» (el recorrido) en vez de «C.G. Los Leones».
+describe('TarjetaTorneoInscripcion · cancha', () => {
+  const conCancha = (nombre: string): JoinInfoTournament => ({
+    ...torneo('match_play'),
+    course_name: nombre,
+    courses: { nombre, ciudad: null, slope_rating: null, course_rating: null, par_total: null } as JoinInfoTournament['courses'],
+  })
+
+  it('muestra el club oficial completo, sin el recorrido que lo repite ni el género', () => {
+    render(<TarjetaTorneoInscripcion tournament={conCancha('C.G. Los Leones - Los Leones (VARONES)')} />)
+    expect(screen.getByText('C.G. Los Leones')).toBeTruthy()
+    expect(screen.queryByText('Los Leones')).toBeNull()
+  })
+
+  it('una cancha que no es del catálogo se muestra tal cual, sin el género', () => {
+    render(<TarjetaTorneoInscripcion tournament={conCancha('Cancha Inventada (DAMAS)')} />)
+    expect(screen.getByText('Cancha Inventada')).toBeTruthy()
+  })
+})
