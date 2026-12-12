@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { clubOficial, clubSinRecorrido, monogramaDelClub } from './club-oficial'
+import { canchaOficial, clubOficial, clubSinRecorrido, monogramaDelClub } from './club-oficial'
 import { FEDEGOLF_CLUBES } from './clubes-fedegolf'
 import { FEDEGOLF_CLUBES as REEXPORTADO } from '@/lib/fedegolf/types'
 import { formaDelClub } from './course-name'
@@ -226,5 +226,19 @@ describe('clubSinRecorrido — cabecera del anotador (regla de producto: nombre 
     expect(clubSinRecorrido('Club de Golf')).toBe('Club de Golf')
     expect(clubSinRecorrido('')).toBe('')
     expect(clubSinRecorrido(null)).toBe('')
+  })
+})
+
+describe('canchaOficial — ficha pública del torneo', () => {
+  it('club oficial, sin género ni el recorrido que repite el club', () => {
+    expect(canchaOficial('C.G. Los Leones - Los Leones (VARONES)')).toBe('C.G. Los Leones')
+    expect(canchaOficial('Club de Golf La Dehesa')).toBe('C.G. La Dehesa')
+  })
+  it('con recorrido propio, lo nombra', () => {
+    expect(canchaOficial('C.G. Las Brisas De Santo Domingo / Norte - Este (VARONES)')).toBe('C.G. Las Brisas De Santo Domingo · Norte - Este')
+  })
+  it('cancha fuera del catálogo: literal sin género; vacío si no hay nombre', () => {
+    expect(canchaOficial('Cancha Inventada (DAMAS)')).toBe('Cancha Inventada')
+    expect(canchaOficial(null)).toBe('')
   })
 })

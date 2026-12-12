@@ -68,6 +68,7 @@ import { inscribeElComite, ofreceHojaSoyJugador, seUnePorSuCuenta, seVeComoEvent
 import { torneoEnVivoDeLaFicha } from '@/lib/data/tournaments/en-vivo-de-la-ficha'
 import { hayScoresEn, muestraTarjetaDelEvento, piezasDelCierre } from './piezas-del-cierre'
 import { captureError } from '@/lib/error-tracking'
+import { canchaOficial } from '@/golf/courses/club-oficial'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 import { TournamentHeader } from './components/TournamentHeader'
@@ -362,6 +363,8 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
     formato: formatoJuego, status: tournament.status, antesDeJugarse, hayEquipos, groups: groupsData,
   })
   const codigoParaUnirse = admiteUnirse ? tournament.codigo ?? null : null
+  // La cancha con el nombre oficial FedeGolf: «C.G. Los Leones», no «C.G. Los Leones - Los Leones (VARONES)».
+  const cancha = tournament.courses?.nombre ? canchaOficial(tournament.courses.nombre) : null
   const showEventCard = muestraTarjetaDelEvento(piezas, isOpen, isClosed, estado, players, hayEquipos)
   const quedanEnCancha = quedaAlguienEnCancha(progresoDelEnVivo(hayEquipos ? formatoJuego : 'stroke_play', totalHoyos, players.map((p) => ({ thru: p.holes })), teamStandings))
 
@@ -369,7 +372,7 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
     <div style={{ minHeight: '100vh', background: 'var(--bg)' }}>
       <TournamentHeader
         tournamentName={tournamentName}
-        courseName={tournament?.courses?.nombre ?? null}
+        courseName={cancha}
         totalHoyos={totalHoyos}
         // El formato REAL del torneo; en la vista bruta, "<Formato> · Clasificación
         // bruta" en vez de "Neto" (decisión de Juanjo, 09-oct).
@@ -433,7 +436,7 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
         <div style={{ marginTop: '16px' }}>
           <TournamentEventCard
             dateStart={tournament.date_start}
-            courseName={tournament?.courses?.nombre ?? null}
+            courseName={cancha}
             courseCity={tournament?.courses?.ciudad ?? null}
             formatoJuego={formatoJuego}
             modoJuego={modoJuego}
@@ -497,7 +500,7 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
             formato={vista.formatoFilas}
             courseHoles={courseHoles}
             courseHolesByRound={courseHolesByRound}
-            courseName={tournament?.courses?.nombre}
+            courseName={cancha ?? undefined}
             formatLabel={etiquetaDelFormato(vista, formatoJuego, modoJuego)}
             etiquetaHcpPct={tournament ? etiquetaHcpPct(hcpPctDelTorneo(tournament)) : null}
           />
@@ -535,7 +538,7 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pb-6 text-center">
           <ShareResultsButton
             tournamentName={tournamentName}
-            courseName={tournament?.courses?.nombre ?? 'Cancha'}
+            courseName={cancha ?? 'Cancha'}
             dateDisplay={dateDisplay}
             parTotal={parTotal}
             topPlayers={[]}
@@ -548,14 +551,14 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pb-8 text-center">
           <ShareResultsButton
             tournamentName={tournamentName}
-            courseName={tournament?.courses?.nombre ?? 'Cancha'}
+            courseName={cancha ?? 'Cancha'}
             dateDisplay={dateDisplay}
             parTotal={parTotal}
             topPlayers={podio(5)}
           />
           <ResultsShareCard
             tournamentName={tournamentName}
-            courseName={tournament?.courses?.nombre ?? 'Cancha'}
+            courseName={cancha ?? 'Cancha'}
             dateDisplay={dateDisplay}
             topPlayers={podio(5)}
             totalPlayers={
