@@ -37,7 +37,7 @@ describe('TarjetaTorneoInscripcion · cancha', () => {
   const conCancha = (nombre: string): JoinInfoTournament => ({
     ...torneo('match_play'),
     course_name: nombre,
-    courses: { nombre, ciudad: null, slope_rating: null, course_rating: null, par_total: null } as JoinInfoTournament['courses'],
+    courses: { nombre, ciudad: '', slope_rating: null, course_rating: null, par_total: null },
   })
 
   it('muestra el club oficial completo, sin el recorrido que lo repite ni el género', () => {

@@ -96,6 +96,17 @@ export function clubSinRecorrido(courseName: string | null | undefined, opciones
 }
 
 /**
+ * La cancha de un torneo para la ficha pública: el club oficial FedeGolf y, si el club tiene más de
+ * un recorrido, cuál se juega ("C.G. La Dehesa · Norte"). Sin el marcador de género ni el recorrido
+ * que repite el club: «C.G. Los Leones - Los Leones (VARONES)» → «C.G. Los Leones». El club que no
+ * se reconoce va literal, sin género.
+ */
+export function canchaOficial(courseName: string | null | undefined, opciones: OpcionesClubOficial = {}): string {
+  const club = clubOficial(courseName, opciones)
+  return club.recorrido ? `${club.nombre} · ${club.recorrido}` : club.nombre
+}
+
+/**
  * Palabra suelta de tipo de club que no va en el monograma aunque quede en medio del nombre
  * crudo ("Club Golf …", "… Golf Course", "Marbella Country Club"). El tipo de club al inicio o
  * al final ya lo quitan `PREFIJO_DE_CLUB_RE` / `SUFIJO_DE_CLUB_RE`.
