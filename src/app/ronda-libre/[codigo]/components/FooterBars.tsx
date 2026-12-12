@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import Link from 'next/link'
 import { ClipboardList } from '@/components/icons'
+import { BOTTOM_ANCHOR_ATTR } from '@/hooks/useBottomAnchors'
 
 /** Banner informativo cuando un admin lleva el score del grupo. */
 export function AdminInfoBanner({ adminPlayerName }: { adminPlayerName: string }) {
@@ -85,7 +86,7 @@ export function PieFijo({ children }: { children: ReactNode }) {
   return (
     <>
       <div aria-hidden style={{ height: `max(0px, calc(${alto}px - var(--bottom-nav-height)))` }} />
-      <div ref={ref} style={{ position: 'fixed', bottom: 0, left: 0, right: 0, zIndex: Z_PIE_FIJO }}>{children}</div>
+      <div ref={ref} {...{ [BOTTOM_ANCHOR_ATTR]: alto > 0 ? 'covers-nav' : undefined }} style={{ position: 'fixed', bottom: 0, left: 0, right: 0, zIndex: Z_PIE_FIJO }}>{children}</div>
     </>
   )
 }

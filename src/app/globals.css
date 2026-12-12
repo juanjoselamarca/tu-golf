@@ -678,6 +678,8 @@ html[data-no-zoom], html[data-no-zoom] * {
 }
 :root:has([data-navbar="top"]) { --navbar-height: calc(56px + env(safe-area-inset-top, 0px)); }
 :root:has([data-navbar="bottom"]) { --bottom-nav-height: calc(53px + env(safe-area-inset-bottom, 0px)); }
+/* Fully under a taller bar it only lets the glow of its play button show above it. */
+body:has([data-bottom-anchor="covers-nav"]) [data-navbar="bottom"] { visibility: hidden; }
 /* scrollIntoView, anchors and focus land below the sticky top bar instead of under it. */
 html { scroll-padding-top: var(--navbar-height); }
 /* The page is a column as tall as the screen: top nav, main, footer, bottom nav. A bar that is not rendered takes no
