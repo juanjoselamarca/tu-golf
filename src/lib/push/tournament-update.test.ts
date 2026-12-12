@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PushSender, PushSubscriptionRow } from './deliver'
 import { createFakeAdmin, filterValue, opsOf, type FakeOp, type FakeResponse } from './__tests__/fake-admin'
 import type { TorneoEnVivo } from '@/lib/data/tournaments/en-vivo'
@@ -315,14 +315,77 @@ describe('pushTournamentUpdate', () => {
       expect(bodies(calls)).toEqual({ 's-user': 'Los Tigres · -9 neto (70 gross)', 's-anon': 'Clasificación gross: Las Águilas · -4 (68)' })
     })
 
-    it('teams that could not be read: those followers hear no final and keep following', async () => {
-      armar.mockImplementation(async (_slug: string, { visorConSesion }: { visorConSesion: boolean }) =>
-        (visorConSesion ? scramble({ visorConSesion }) : scramble({ visorConSesion, teams: [], equiposNoDisponibles: true })))
-      const { send, calls } = recorder()
-      const { admin, ops } = both()
-      await pushTournamentFinal(admin, T_ID, send)
-      expect(Object.keys(bodies(calls))).toEqual(['s-user'])
-      expect(opsOf(ops, 'tournament_watchers', 'delete').flatMap((d) => filterValue(d, 'push_subscription_id') ?? [])).not.toContain('s-anon')
+    describe('teams that could not be read', () => {
+      beforeEach(() => { vi.useFakeTimers({ toFake: ['setTimeout'] }) })
+      afterEach(() => { vi.useRealTimers() })
+
+      const unread = (over: object = {}) => scramble({ teams: [], equiposNoDisponibles: true, ...over })
+      const settle = async <T,>(push: Promise<T>) => { await vi.runAllTimersAsync(); return push }
+      const unfollowed = (ops: FakeOp[], column: string) =>
+        opsOf(ops, 'tournament_watchers', 'delete').flatMap((d) => filterValue(d, column) ?? [])
+
+      it('the final is read once more: it is told, and the follow ends', async () => {
+        armar.mockResolvedValueOnce(unread()).mockResolvedValue(scramble())
+        const { send, calls } = recorder()
+        const { admin, ops } = follow()
+        const push = pushTournamentFinal(admin, T_ID, send)
+        await vi.advanceTimersByTimeAsync(999)
+        expect(armar).toHaveBeenCalledTimes(1)
+        await settle(push)
+        expect(armar).toHaveBeenCalledTimes(2)
+        expect(bodies(calls)).toEqual({ 's-user': 'Los Tigres · -8 neto (32 gross)' })
+        expect(unfollowed(ops, 'user_id')).toContain('u-1')
+      })
+
+      it('twice: those followers hear no final and keep following', async () => {
+        armar.mockImplementation(async (_slug: string, { visorConSesion }: { visorConSesion: boolean }) =>
+          (visorConSesion ? scramble({ visorConSesion }) : unread({ visorConSesion })))
+        const { send, calls } = recorder()
+        const { admin, ops } = both()
+        await settle(pushTournamentFinal(admin, T_ID, send))
+        expect(armar).toHaveBeenCalledTimes(3)
+        expect(Object.keys(bodies(calls))).toEqual(['s-user'])
+        expect(unfollowed(ops, 'push_subscription_id')).not.toContain('s-anon')
+      })
+
+      it('the second read throws: the audience that could be read still hears its final', async () => {
+        armar.mockResolvedValueOnce(scramble()).mockResolvedValueOnce(unread({ visorConSesion: false })).mockRejectedValueOnce(new Error('statement timeout'))
+        const { send, calls } = recorder()
+        const { admin, ops } = both()
+        await settle(pushTournamentFinal(admin, T_ID, send))
+        expect(armar).toHaveBeenCalledTimes(3)
+        expect(bodies(calls)).toEqual({ 's-user': 'Los Tigres · -8 neto (32 gross)' })
+        expect(unfollowed(ops, 'push_subscription_id')).not.toContain('s-anon')
+        expect(captureError).toHaveBeenCalledWith(expect.any(Error), expect.objectContaining({ context: 'push.tournament-update.final-retry' }))
+      })
+
+      it('for no audience: nothing is sent and nobody stops following', async () => {
+        armar.mockResolvedValue(unread())
+        const { send, calls } = recorder()
+        const { admin, ops } = both()
+        await settle(pushTournamentFinal(admin, T_ID, send))
+        expect(calls).toEqual([])
+        expect(opsOf(ops, 'tournament_watchers', 'delete')).toEqual([])
+      })
+
+      it('in play it is not read again: the next hole tells it', async () => {
+        armar.mockResolvedValue(unread())
+        const { send, calls } = recorder()
+        await settle(pushTournamentUpdate(follow().admin, 'r-1', send, ['eq-2']))
+        expect(armar).toHaveBeenCalledTimes(1)
+        expect(calls).toEqual([])
+      })
+
+      it('gross: whichever audience could be read, its board is for both', async () => {
+        const gross = (over: object = {}) => scramble({ modoReal: 'gross', teams: [
+          { id: 'eq-2', name: 'Los Leones', team_total: 34, vs_par: -2, gross_total: 34, gross_vs_par: -2, modo: 'gross', thru: 8, clave_empate: 'a' },
+        ], ...over })
+        armar.mockImplementation(async (_slug: string, { visorConSesion }: { visorConSesion: boolean }) =>
+          gross(visorConSesion ? { visorConSesion, teams: [], equiposNoDisponibles: true } : { visorConSesion }))
+        const { send, calls } = recorder()
+        await settle(pushTournamentUpdate(both().admin, 'r-1', send, ['eq-2']))
+        expect(bodies(calls)).toEqual({ 's-user': '1 · -2 (34)', 's-anon': '1 · -2 (34)' })
+      })
     })
   })
 

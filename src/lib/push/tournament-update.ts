@@ -72,18 +72,32 @@ function targetsOf(watchers: readonly TournamentWatcherRow[], tournamentId: stri
   return [...byTarget.values()]
 }
 
+const FINAL_RETRY_DELAY_MS = 1000
+
+const teamsUnread = (board: TorneoEnVivo | null) =>
+  !!board?.equiposNoDisponibles && followTable(board.tournament.format, !!board.copa) === 'teams'
+
 /**
  * The boards each audience sees. With a gross tournament both are the same (`vistaPublica` only hides handicaps, which
  * no notification shows): one board for both. An audience whose teams could not be read has no board: it hears nothing
- * and keeps following, instead of a final without scores.
+ * and keeps following, instead of a final without scores. The final is read once more first: no later hole makes up for it.
  */
-async function boardsFor(slug: string, audiences: ReadonlySet<Audience>): Promise<Map<Audience, TorneoEnVivo> | null> {
+async function boardsFor(slug: string, audiences: ReadonlySet<Audience>, finished: boolean): Promise<Map<Audience, TorneoEnVivo> | null> {
   const boards = new Map<Audience, TorneoEnVivo>()
   for (const audience of (['user', 'device'] as const).filter((a) => audiences.has(a))) {
-    const gross = [...boards.values()].find((b) => b.tournament.modoReal === 'gross')
-    const board = gross ?? await armarTorneoEnVivoParaRuta(slug, { visorConSesion: audience === 'user' })
+    const read = () => armarTorneoEnVivoParaRuta(slug, { visorConSesion: audience === 'user' })
+    let board = await read()
+    if (finished && teamsUnread(board)) {
+      await new Promise((resolve) => setTimeout(resolve, FINAL_RETRY_DELAY_MS))
+      // If it throws, the other audience still hears the final it could read.
+      board = await read().catch((err: unknown) => {
+        void captureError(err, { context: 'push.tournament-update.final-retry', level: 'warning', meta: { slug, audience } })
+        return board
+      })
+    }
     if (!board) return null
-    if (board.equiposNoDisponibles && followTable(board.tournament.format, !!board.copa) === 'teams') continue
+    if (teamsUnread(board)) continue
+    if (board.tournament.modoReal === 'gross') return new Map([...audiences].map((a) => [a, board]))
     boards.set(audience, board)
   }
   return boards
@@ -225,7 +239,7 @@ async function pushToFollowers(
 ): Promise<TournamentPushResult> {
   const groupList = await fetchTournamentGroups(admin, tournament.id)
   const audiences = new Set<Audience>(watchers.map((w) => (w.user_id ? 'user' : 'device')))
-  const boards = await boardsFor(tournament.slug, audiences)
+  const boards = await boardsFor(tournament.slug, audiences, finished)
   if (!boards) return { status: 'skipped', reason: 'not_public' }
 
   const groups = new Map(groupList.map((g) => [g.id, g]))
