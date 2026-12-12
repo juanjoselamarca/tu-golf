@@ -134,7 +134,7 @@ export function PWAInstallBanner() {
     <div {...{ [BOTTOM_ANCHOR_ATTR]: 'pwa-install' }} style={{
       // Ancla del borde inferior: los avisos (useBottomAnchors) se apoyan sobre él.
       // Sobre la barra inferior, si la hay (sin barra: sobre el safe-area).
-      position: 'fixed', bottom: 'calc(14px + max(var(--bottom-nav-height), env(safe-area-inset-bottom, 0px)))', left: '12px', right: '12px', zIndex: 200,
+      position: 'fixed', bottom: 'calc(17px + max(var(--bottom-nav-height), env(safe-area-inset-bottom, 0px)))', left: '12px', right: '12px', zIndex: 200,
       maxHeight: 'calc(100dvh - 90px - env(safe-area-inset-bottom, 0px))', overflowY: 'auto', boxSizing: 'border-box',
       background: 'var(--bg-surface)', borderRadius: '16px',
       border: '1px solid var(--border)',

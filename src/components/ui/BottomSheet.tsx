@@ -37,9 +37,11 @@ export function BottomSheet({ abierto, onCerrar, etiqueta, children }: Props) {
 
   useEffect(() => {
     if (!abierto) return
-    const overflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    return () => { document.body.style.overflow = overflow }
+    // On html, not body: hidden on body makes it the scroll container and the sticky nav bars come loose.
+    const page = document.documentElement
+    const overflow = page.style.overflow
+    page.style.overflow = 'hidden'
+    return () => { page.style.overflow = overflow }
   }, [abierto])
 
   if (!abierto) return null

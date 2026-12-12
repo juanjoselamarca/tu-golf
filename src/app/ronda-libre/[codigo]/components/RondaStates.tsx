@@ -9,7 +9,7 @@ export function LoadingView() {
 
 export function FetchErrorView({ onRetry }: { onRetry: () => void }) {
   return (
-    <div style={{ background: 'var(--bg-surface)', minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', gap: '16px', fontFamily: 'DM Sans, sans-serif', padding: '24px' }}>
+    <div style={{ background: 'var(--bg-surface)', flex: '1 0 auto', display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', gap: '16px', fontFamily: 'DM Sans, sans-serif', padding: '24px' }}>
       <div style={{ display: 'flex', justifyContent: 'center' }}><Flag size={48} strokeWidth={1.5} /></div>
       <h1 style={{ fontFamily: '"Playfair Display", serif', fontSize: '24px', color: 'var(--text)', textAlign: 'center' }}>
         Error al cargar la ronda
@@ -36,7 +36,7 @@ export function FetchErrorView({ onRetry }: { onRetry: () => void }) {
 
 export function NotFoundView({ codigo }: { codigo: string }) {
   return (
-    <div style={{ background: 'var(--bg-surface)', minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', gap: '16px', fontFamily: 'DM Sans, sans-serif', padding: '24px' }}>
+    <div style={{ background: 'var(--bg-surface)', flex: '1 0 auto', display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', gap: '16px', fontFamily: 'DM Sans, sans-serif', padding: '24px' }}>
       <div style={{ display: 'flex', justifyContent: 'center' }}><PersonStanding size={64} strokeWidth={1.5} /></div>
       <h1 style={{ fontFamily: '"Playfair Display", serif', fontSize: '28px', color: 'var(--text)', textAlign: 'center' }}>
         Ronda no encontrada

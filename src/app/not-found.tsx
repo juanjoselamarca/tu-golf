@@ -4,7 +4,7 @@ import { Flag } from '@/components/icons'
 export default function NotFound() {
   return (
     <div style={{
-      background: 'var(--bg)', minHeight: '100vh',
+      background: 'var(--bg)', flex: '1 0 auto',
       display: 'flex', flexDirection: 'column',
       alignItems: 'center', justifyContent: 'center',
       padding: '24px', textAlign: 'center',

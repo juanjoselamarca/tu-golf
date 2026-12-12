@@ -15,7 +15,7 @@ import { AlertTriangle, ClipboardList, Radio } from '@/components/icons'
 export function LoadingScreen() {
   return (
     <div style={{
-      background: 'var(--bg)', minHeight: '100vh',
+      background: 'var(--bg)', flex: '1 0 auto',
       display: 'flex', alignItems: 'center', justifyContent: 'center',
       color: 'var(--text-3)',
     }}>
@@ -41,7 +41,7 @@ interface FatalErrorScreenProps {
 export function FatalErrorScreen({ onRetry }: FatalErrorScreenProps) {
   return (
     <div style={{
-      background: 'var(--bg)', minHeight: '100vh',
+      background: 'var(--bg)', flex: '1 0 auto',
       display: 'flex', flexDirection: 'column',
       alignItems: 'center', justifyContent: 'center',
       gap: '16px', padding: '20px',

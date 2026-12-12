@@ -83,7 +83,7 @@ export default function StepSurvey({ onComplete }: StepSurveyProps) {
       flexDirection: 'column',
       alignItems: 'center',
       justifyContent: 'center',
-      minHeight: 'calc(100vh - 100px)',
+      flex: '1 0 auto',
       position: 'relative',
       overflow: 'hidden',
     }}>

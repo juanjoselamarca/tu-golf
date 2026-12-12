@@ -57,7 +57,7 @@ export function RecuperarForm({ emailInicial }: { emailInicial: string }) {
   return (
     <div
       style={{
-        minHeight:      '100vh',
+        flex:           '1 0 auto',
         display:        'flex',
         alignItems:     'center',
         justifyContent: 'center',

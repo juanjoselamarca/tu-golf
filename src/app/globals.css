@@ -666,21 +666,29 @@ html {
 }
 
 /* Space taken by the global Navbar bars (src/components/Navbar.tsx), notch and home indicator included; 0 on routes
-   that hide them. Whatever sticks below the top bar or above the bottom bar is placed with these. */
+   that hide them. Only for what floats over the page (sticky or fixed bars, toasts): the page itself never needs them. */
 :root {
   --navbar-height: 0px;
   --bottom-nav-height: 0px;
 }
 :root:has([data-navbar="top"]) { --navbar-height: calc(56px + env(safe-area-inset-top, 0px)); }
-:root:has([data-navbar="bottom"]) { --bottom-nav-height: calc(56px + env(safe-area-inset-bottom, 0px)); }
+:root:has([data-navbar="bottom"]) { --bottom-nav-height: calc(53px + env(safe-area-inset-bottom, 0px)); }
+/* Fully under a taller bar it only lets the glow of its play button show above it. */
+body:has([data-bottom-anchor="covers-nav"]) [data-navbar="bottom"] { visibility: hidden; }
 /* scrollIntoView, anchors and focus land below the sticky top bar instead of under it. */
 html { scroll-padding-top: var(--navbar-height); }
+/* The page is a column as tall as the screen: top nav, main, footer, bottom nav. A bar that is not rendered takes no
+   space. A view that has to fill the screen says flex: 1 0 auto, never 100vh: that is the screen plus the bars. */
+body { display: flex; flex-direction: column; min-height: 100dvh; }
+body > main { flex: 1 0 auto; display: flex; flex-direction: column; }
+/* Without it a view centered with auto margins shrinks to its content. */
+body > main > * { width: 100%; }
+/* Paper is not a screen, and blocks split into pages where flex columns may not. */
+@media print { body, body > main { display: block; min-height: 0; } }
 /* viewport-fit=cover (layout.tsx) also lets landscape content run under the notch. */
 body {
   padding-left: env(safe-area-inset-left, 0px);
   padding-right: env(safe-area-inset-right, 0px);
-  /* Every page ends above the fixed bottom nav: pages only add their own air. */
-  padding-bottom: var(--bottom-nav-height);
 }
 
 /* Altura real del viewport en mobile */
@@ -841,21 +849,13 @@ main {
 .score-animating { animation: scoreChange 0.15s ease-out; }
 .ctrl-btn:active { transform: scale(0.88); }
 
-/* â”€â”€ PR1: Bottom nav spacing â”€â”€ */
-.has-bottom-nav {
-  padding-bottom: calc(56px + env(safe-area-inset-bottom, 0px));
-}
-
 /* Barra fija de acciones del organizador (/organizador/[slug]/jugadores): en móvil sube sobre el
-   bottom nav; con bottom: 0 el nav tapaba el CTA "Iniciar torneo" (03-nov-2026). La holgura de la
-   página crece lo mismo. Con --bottom-nav-height (0 si el nav no está: desde el 09-dic el Navbar lo esconde en
-   /organizador/*), para que la barra no quede flotando sobre un hueco. */
+   bottom nav; con bottom: 0 el nav tapaba el CTA "Iniciar torneo" (03-nov-2026). Con
+   --bottom-nav-height (0 si el nav no está: desde el 09-dic el Navbar lo esconde en /organizador/*), para que la barra
+   no quede flotando sobre un hueco. La página solo reserva la barra: el nav ocupa su propio lugar. */
 @media (max-width: 767px) {
   .organizador-barra-acciones {
     bottom: var(--bottom-nav-height) !important;
-  }
-  .organizador-jugadores-panel {
-    padding-bottom: calc(var(--alto-barra, 0px) + 24px + var(--bottom-nav-height)) !important;
   }
 }
 

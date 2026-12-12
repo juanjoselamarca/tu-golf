@@ -434,14 +434,17 @@ export default function Navbar() {
       {/* ── Bottom Nav Bar (mobile only, logged in) ────── */}
       {user && !sinBarraInferior && (
         <>
+          {/* The nav's place at the end of the body column (globals.css), after main and the footer. */}
+          <div aria-hidden style={{ order: 1, flexShrink: 0, height: 'calc(53px + env(safe-area-inset-bottom, 0px))' }} />
           <nav data-navbar="bottom" style={{
-            position: 'fixed',
-            bottom: 0, left: 0, right: 0,
+            // Fixed, not sticky: iOS drags a sticky bar along with the page when it bounces at the end of the scroll.
+            // `order` breaks z-index ties in its favor: 99 keeps it under the full-screen sheets, which use 100.
+            position: 'fixed', bottom: 0, left: 0, right: 0, order: 1,
             paddingBottom: 'env(safe-area-inset-bottom, 0px)',
             background: t.bottomNavBg,
             backdropFilter: 'blur(20px)', WebkitBackdropFilter: 'blur(20px)',
             borderTop: `1px solid ${t.bottomNavBorder}`,
-            zIndex: 100,
+            zIndex: 99,
           }}>
             {/* Top border handled by borderTop on nav */}
 

@@ -51,7 +51,7 @@ export default function UnirsePage() {
   const comiteAvisa = comite != null && !alreadyRegistered
 
   return (
-    <div style={{ minHeight: '100vh', background: 'var(--bg)', padding: '0' }}>
+    <div style={{ flex: '1 0 auto', background: 'var(--bg)', padding: '0' }}>
       {/* En borrador la ficha no es pública: «Volver al torneo» llevaría a «Página no encontrada». */}
       <div style={{ padding: '24px 20px 0', minHeight: '44px' }}>
         {!enBorrador && (

@@ -99,7 +99,7 @@ export default function HistorialDetallePage() {
   /* ─── Render ────────────────────────────────────────── */
   return (
     <div style={{
-      minHeight: '100vh', background: 'var(--bg)',
+      flex: '1 0 auto', background: 'var(--bg)',
       padding: '0 0 40px',
     }}>
       {/* Header */}

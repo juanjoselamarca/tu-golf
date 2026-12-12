@@ -93,7 +93,7 @@ describe('canario — <main> sin transform (containing block de fixed)', () => {
 
   it('el <main> del layout no suma clases de Tailwind que creen containing block', () => {
     const layout = readFileSync(join(ROOT, 'src/app/layout.tsx'), 'utf-8')
-    const mains = [...layout.matchAll(/<main\b[^>]*className="([^"]*)"/g)].map((m) => m[1])
+    const mains = [...layout.matchAll(/<main\b([^>]*)>/g)].map((m) => m[1].match(/className="([^"]*)"/)?.[1] ?? '')
     expect(mains.length).toBeGreaterThan(0)
     for (const cls of mains) {
       expect(cls).not.toMatch(/(^|\s)(transform|translate-|-translate-|rotate-|scale-|filter|blur|backdrop-|will-change|contain-)/)

@@ -296,7 +296,7 @@ function RondaLibrePageContent() {
   )
 
   return (
-    <div style={{ background: 'var(--bg)', minHeight: '100vh', fontFamily: 'DM Sans, sans-serif' }}>
+    <div style={{ background: 'var(--bg)', flex: '1 0 auto', fontFamily: 'DM Sans, sans-serif' }}>
       <RondaHeader
         isFinished={isFinished}
         isEnCurso={isEnCurso}

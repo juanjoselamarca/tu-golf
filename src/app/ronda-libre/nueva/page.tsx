@@ -201,7 +201,7 @@ export default function NuevaRondaLibrePage() {
   }
 
   return (
-    <div style={{ background: colores.fondo, minHeight: '100vh', padding: '20px 16px 32px' }}>
+    <div style={{ background: colores.fondo, flex: '1 0 auto', padding: '20px 16px 32px' }}>
       <div style={{ maxWidth: '600px', margin: '0 auto' }}>
         <Link
           href="/dashboard"
