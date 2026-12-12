@@ -51,7 +51,6 @@ function setup(opts: {
   watchers?: Watcher[]
   watchersError?: { message: string; code?: string }
   subscriptions?: ReturnType<typeof sub>[]
-  cards?: Array<{ push_hoyos_avisados: number; estado: string }>
   deleteError?: (op: FakeOp) => boolean
 } = {}) {
   const subs = opts.subscriptions ?? []
@@ -66,7 +65,6 @@ function setup(opts: {
         { id: 'g-2', ronda_libre_id: 'r-2', tournament_group_players: [{ player_id: 'p-2', jugador_ronda_id: 'rlj-2' }] },
       ] }
     }
-    if (op.table === 'rondas_libres') return { data: opts.cards ?? [{ push_hoyos_avisados: 9, estado: 'en_curso' }, { push_hoyos_avisados: 7, estado: 'en_curso' }] }
     if (op.table === 'tournaments') return { data: { slug: 'lb-open' } }
     if (op.table === 'push_subscriptions' && op.verb === 'select') {
       const [, column, ids] = op.filters.find((f) => f[0] === 'in') ?? []
@@ -140,20 +138,31 @@ describe('pushTournamentUpdate', () => {
     expect(calls[0].ttl).toBe(600)
     expect(calls[0].payload).toMatchObject({
       title: 'LB Open', body: '1 Lamarca -2 | 2 González E', tag: 'golfers-torneo-lb-open', type: 'tournament-follow', finished: false,
-      data: { url: '/torneo/lb-open/en-vivo', version: 1600, finished: false, follow: { slug: 'lb-open' } },
+      data: { url: '/torneo/lb-open/en-vivo', finished: false, follow: { slug: 'lb-open' } },
     })
     expect(opsOf(ops, 'tournament_watchers', 'delete')).toHaveLength(0)
   })
 
-  it('version: holes announced by every card times 100 plus the closed cards', async () => {
-    armar.mockResolvedValue(board())
-    const { send, calls } = recorder()
-    const { admin } = setup({
-      watchers: [{ push_subscription_id: 's-1' }], subscriptions: [sub('s-1', null)],
-      cards: [{ push_hoyos_avisados: 18, estado: 'finalizada' }, { push_hoyos_avisados: 10, estado: 'en_curso' }],
-    })
-    await pushTournamentUpdate(admin, 'r-1', send)
-    expect(calls[0].payload.data.version).toBe(2801)
+  it('version: a push that read the tournament in play is older than its final, and a score corrected after it is newer', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      armar.mockResolvedValue(board())
+      const { send, calls } = recorder()
+      const { admin } = setup({ watchers: [{ push_subscription_id: 's-1' }], subscriptions: [sub('s-1', null)] })
+      const card = await fetchCard()
+      vi.setSystemTime(1_000_000)
+      fetchCard.mockImplementationOnce(async () => {
+        vi.setSystemTime(2_000_000)
+        await pushTournamentFinal(admin, T_ID, send)
+        return card
+      })
+      await pushTournamentUpdate(admin, 'r-1', send)
+      vi.setSystemTime(3_000_000)
+      await pushTournamentUpdate(admin, 'r-1', send)
+      expect(calls.map((c) => [c.payload.finished, c.payload.data.version])).toEqual([[true, 2_000_000], [false, 1_000_000], [false, 3_000_000]])
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('neto: each audience gets its own board; an endpoint in both stays with the signed-in one', async () => {
@@ -313,12 +322,11 @@ describe('pushTournamentFinal', () => {
     const { admin, ops } = setup({
       watchers: [{ push_subscription_id: 's-1' }, { push_subscription_id: 's-1', player_id: 'p-2' }],
       subscriptions: [sub('s-1', null)],
-      cards: [{ push_hoyos_avisados: 18, estado: 'finalizada' }, { push_hoyos_avisados: 18, estado: 'finalizada' }],
     })
     const result = await pushTournamentFinal(admin, T_ID, send)
     expect(result).toMatchObject({ status: 'sent', sent: 2 })
     expect(calls.map((c) => c.payload.title)).toEqual(['Resultado final · LB Open', 'Resultado final · Pedro González'])
-    expect(calls.every((c) => c.ttl === 86_400 && c.payload.finished === true && c.payload.data.version === 3602)).toBe(true)
+    expect(calls.every((c) => c.ttl === 86_400 && c.payload.finished === true)).toBe(true)
     const deletes = opsOf(ops, 'tournament_watchers', 'delete')
     expect(deletes.map((d) => filterValue(d, 'target'))).toEqual([T_ID, 'p-2'])
     expect(deletes.every((d) => (filterValue(d, 'push_subscription_id') as string[]).includes('s-1'))).toBe(true)
