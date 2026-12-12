@@ -109,7 +109,9 @@ test.describe('Ficha cerrada — copa match play neto a 9 hoyos (Ryder)', () => 
     expect(tarjetas.map(t => t.grupo)).toEqual(['Match 1', 'Match 2', 'Match 3'])
     for (const t of tarjetas) {
       for (const j of t.jugadores) {
-        await sinError(`golpes de ${j.nombre}`, admin.from('ronda_libre_jugadores').update({ scores: GOLPES[j.nombre] }).eq('ronda_id', t.rondaId).eq('nombre', j.nombre))
+        expect(GOLPES[j.nombre], `${j.nombre} tiene golpes en el guion`).toBeTruthy()
+        const filas = await sinError(`golpes de ${j.nombre}`, admin.from('ronda_libre_jugadores').update({ scores: GOLPES[j.nombre] }).eq('ronda_id', t.rondaId).eq('nombre', j.nombre).select('id')) as unknown[]
+        expect(filas, `${j.nombre}: una fila en su tarjeta`).toHaveLength(1)
       }
       await sinError('finalizar tarjeta', admin.from('rondas_libres').update({ estado: 'finalizada' }).eq('id', t.rondaId))
     }
@@ -224,8 +226,10 @@ test.describe('Ficha cerrada — scramble neto de parejas a 9 hoyos por el 10 (P
     const tarjetas = await tarjetasDelTorneo(s.tournamentId)
     expect(tarjetas).toHaveLength(3)
     for (const t of tarjetas) {
+      expect(BRUTO[t.grupo], `${t.grupo} tiene golpes en el guion`).toBeTruthy()
       const scores = Object.fromEntries(BRUTO[t.grupo].map((g, i) => [10 + i, g]))
-      await sinError('golpes de la pareja', admin.from('ronda_equipos').update({ scores }).eq('ronda_id', t.rondaId).select('id'))
+      const equipos = await sinError('golpes de la pareja', admin.from('ronda_equipos').update({ scores }).eq('ronda_id', t.rondaId).select('id')) as unknown[]
+      expect(equipos, `${t.grupo}: una pareja en su tarjeta`).toHaveLength(1)
       await sinError('finalizar tarjeta', admin.from('rondas_libres').update({ estado: 'finalizada' }).eq('id', t.rondaId))
     }
     await cerrarComoElComite(page, s)
