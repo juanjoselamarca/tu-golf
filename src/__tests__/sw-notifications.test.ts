@@ -752,7 +752,7 @@ describe('public/sw.js — a cup: one notification per match, the same on every 
 
 describe('public/sw.js — scramble and foursome: one notification per team, the same on every device', () => {
   const roundPayload = (tag: string, version: number, title: string, finished = false) =>
-    ({ title, body: '1 · -3 neto (19 gross)', tag, type: 'spectator', rondaCodigo: '4YDC3G', finished, data: { url: '/ronda-libre/4YDC3G', rondaCodigo: '4YDC3G', version } })
+    ({ title, body: 'Pos 1 · -3 neto (19 gross)', tag, type: 'spectator', rondaCodigo: '4YDC3G', finished, data: { url: '/ronda-libre/4YDC3G', rondaCodigo: '4YDC3G', version } })
 
   for (const [followed, root, teamOf, other, payload] of [
     ['a round', spectatorTag('4YDC3G'), (id: string) => spectatorTeamTag('4YDC3G', id), spectatorTeamTag('4YDC3H', 'e9'), roundPayload],

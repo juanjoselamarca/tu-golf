@@ -145,7 +145,7 @@ describe('buildMatchNotification', () => {
 describe('buildPlayerNotification', () => {
   it('position, vs par, strokes and Thru', () => {
     const n = buildPlayerNotification(T, 'p1', row('Juan José Lamarca', 'T3', -2, 12, 46))
-    expect(n).toMatchObject({ title: 'Juan José Lamarca · LB Open', body: 'T3 · -2 (46) · Thru 12', tag: 'golfers-jugador-p1' })
+    expect(n).toMatchObject({ title: 'Juan José Lamarca · LB Open', body: 'Pos T3 · -2 (46) · Thru 12', tag: 'golfers-jugador-p1' })
   })
 
   it('not started: "Por comenzar"', () => {
@@ -154,11 +154,11 @@ describe('buildPlayerNotification', () => {
 
   it('final: Thru F and the result in the title', () => {
     const n = buildPlayerNotification({ ...T, finished: true }, 'p1', row('Juan José Lamarca', '1', -3, 18, 69))
-    expect(n).toMatchObject({ title: 'Resultado final · Juan José Lamarca', body: '1 · -3 (69) · Thru F', finished: true })
+    expect(n).toMatchObject({ title: 'Resultado final · Juan José Lamarca', body: 'Pos 1 · -3 (69) · Thru F', finished: true })
   })
 
   it('Stableford: points with their unit', () => {
-    expect(buildPlayerNotification({ ...T, byPoints: true }, 'p1', row('Juan José Lamarca', '2', 20, 9)).body).toBe('2 · 20 pts · Thru 9')
+    expect(buildPlayerNotification({ ...T, byPoints: true }, 'p1', row('Juan José Lamarca', '2', 20, 9)).body).toBe('Pos 2 · 20 pts · Thru 9')
   })
 })
 
@@ -168,13 +168,13 @@ describe('a team format: one notification per team', () => {
 
   it('a follower of the tournament gets each team under the tag of the tournament', () => {
     expect(buildTournamentTeamNotification(T, team())).toEqual({
-      title: 'Los Tigres · Thru 10', body: 'T1 · -4 (36)', tag: 'golfers-torneo-lb-open/eq-1', url: '/torneo/lb-open/en-vivo', finished: false,
+      title: 'Los Tigres · Thru 10', body: 'Pos T1 · -4 (36)', tag: 'golfers-torneo-lb-open/eq-1', url: '/torneo/lb-open/en-vivo', finished: false,
     })
   })
 
   it('a follower of one team gets the same text, under the tag of the team', () => {
     expect(buildTeamNotification(T, 'g1', team({ netVsPar: -6 }))).toMatchObject({
-      title: 'Los Tigres · Thru 10', body: 'T1 · -6 neto (36 gross)', tag: 'golfers-equipo-g1', finished: false,
+      title: 'Los Tigres · Thru 10', body: 'Pos T1 · -6 neto (36 gross)', tag: 'golfers-equipo-g1', finished: false,
     })
     expect(buildTeamNotification(T, 'g1', team({ position: null, thru: 0 })).body).toBe(SPECTATOR_COPY.notStarted)
   })
@@ -185,7 +185,7 @@ describe('a team format: one notification per team', () => {
     expect(buildTeamsTournamentFinal(over, rows)).toMatchObject({
       title: 'Resultado final · LB Open', body: 'Los Tigres · -8 (64)', tag: 'golfers-torneo-lb-open', finished: true,
     })
-    expect(buildTeamNotification(over, 'g1', rows[0])).toMatchObject({ title: 'Resultado final · Los Tigres', body: '1 · -8 (64)', finished: true })
+    expect(buildTeamNotification(over, 'g1', rows[0])).toMatchObject({ title: 'Resultado final · Los Tigres', body: 'Pos 1 · -8 (64)', finished: true })
     expect(buildTeamsTournamentFinal(over, []).body).toBe(SPECTATOR_COPY.noScoresYet)
   })
 })
