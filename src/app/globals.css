@@ -687,8 +687,6 @@ body > main > * { width: 100%; }
 body {
   padding-left: env(safe-area-inset-left, 0px);
   padding-right: env(safe-area-inset-right, 0px);
-  /* Every page ends above the fixed bottom nav: pages only add their own air. */
-  padding-bottom: var(--bottom-nav-height);
 }
 
 /* Altura real del viewport en mobile */
@@ -863,7 +861,7 @@ main {
     bottom: var(--bottom-nav-height) !important;
   }
   .organizador-jugadores-panel {
-    padding-bottom: calc(var(--alto-barra, 0px) + 24px + var(--bottom-nav-height)) !important;
+    padding-bottom: calc(var(--alto-barra, 0px) + 24px) !important;
   }
 }
 

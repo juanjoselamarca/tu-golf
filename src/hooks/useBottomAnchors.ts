@@ -4,7 +4,7 @@
  * de otra cosa (avisos, toasts).
  *
  * Anclas:
- *  - la barra inferior fija de Navbar (sólo con sesión): un <nav> fijo pegado
+ *  - la barra inferior de Navbar (sólo con sesión): un <nav> sticky pegado
  *    al borde inferior. Navbar.tsx es un archivo protegido sin constante
  *    exportada, así que se detecta por su forma, no se copia su alto.
  *  - cualquier elemento fijo con `data-bottom-anchor` (banner de instalación
@@ -31,8 +31,8 @@ export interface BottomAnchors {
   zIndex: number
 }
 
-function isFixedBottomNav(el: Element, cs: CSSStyleDeclaration): boolean {
-  return el.tagName === 'NAV' && cs.position === 'fixed' && parseFloat(cs.bottom) === 0
+function isBottomNav(el: Element, cs: CSSStyleDeclaration): boolean {
+  return el.tagName === 'NAV' && (cs.position === 'sticky' || cs.position === 'fixed') && parseFloat(cs.bottom) === 0
 }
 
 export function measureBottomAnchors(root: Document | null = typeof document === 'undefined' ? null : document): BottomAnchors | null {
@@ -42,7 +42,7 @@ export function measureBottomAnchors(root: Document | null = typeof document ===
   let best: BottomAnchors | null = null
   for (const el of Array.from(root.querySelectorAll(`nav, [${BOTTOM_ANCHOR_ATTR}]`))) {
     const cs = view.getComputedStyle(el)
-    if (!el.hasAttribute(BOTTOM_ANCHOR_ATTR) && !isFixedBottomNav(el, cs)) continue
+    if (!el.hasAttribute(BOTTOM_ANCHOR_ATTR) && !isBottomNav(el, cs)) continue
     if (cs.display === 'none' || cs.visibility === 'hidden') continue
     const rect = el.getBoundingClientRect()
     if (rect.height <= 0) continue

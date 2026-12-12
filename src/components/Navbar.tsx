@@ -435,13 +435,14 @@ export default function Navbar() {
       {user && !sinBarraInferior && (
         <>
           <nav data-navbar="bottom" style={{
-            position: 'fixed',
-            bottom: 0, left: 0, right: 0,
+            // Last in the body column (globals.css), after main and the footer. `order` also breaks z-index ties in
+            // its favor: 99 keeps it under the full-screen sheets, which use 100.
+            position: 'sticky', bottom: 0, order: 1,
             paddingBottom: 'env(safe-area-inset-bottom, 0px)',
             background: t.bottomNavBg,
             backdropFilter: 'blur(20px)', WebkitBackdropFilter: 'blur(20px)',
             borderTop: `1px solid ${t.bottomNavBorder}`,
-            zIndex: 100,
+            zIndex: 99,
           }}>
             {/* Top border handled by borderTop on nav */}
 

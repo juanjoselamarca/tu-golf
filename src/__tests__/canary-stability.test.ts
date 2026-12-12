@@ -214,8 +214,21 @@ describe('Canario: Layout no importa componentes pesados que puedan bloquear', (
     }
   })
 
-  it('ends every page above the fixed bottom nav, in one place', () => {
-    expect(readFile('app/globals.css')).toMatch(/\nbody \{[^}]*padding-bottom: var\(--bottom-nav-height\);/)
+  it('lays the page out as a column with the bottom nav last in the flow: nothing reserves or detects its space', () => {
+    const css = readFile('app/globals.css')
+    expect(css).toContain('body { display: flex; flex-direction: column; min-height: 100dvh; }')
+    expect(css).toContain('body > main { flex: 1 0 auto; display: flex; flex-direction: column; }')
+    expect(css).toContain('body > main > * { width: 100%; }')
+    expect(css).not.toMatch(/padding-bottom:[^;]*--bottom-nav-height/)
+    expect(readFile('app/layout.tsx')).toContain('<main>{children}</main>')
+    // Padding on body lifts the sticky bottom nav at the end of the scroll.
+    const paddingOnBody = (fs.readdirSync(SRC, { recursive: true }) as string[])
+      .filter((f) => /\.tsx?$/.test(f) && !/\.test\./.test(f) && /body\.style\.padding/.test(readFile(f)))
+    expect(paddingOnBody).toEqual([])
+
+    const navbar = readFile('components/Navbar.tsx')
+    const bottomNav = navbar.slice(navbar.indexOf('data-navbar="bottom"'))
+    expect(bottomNav.slice(0, bottomNav.indexOf('}}>'))).toMatch(/position: 'sticky', bottom: 0, order: 1,[^]*zIndex: 99,/)
   })
 
   it('gives the installed iOS app a 180px PNG icon: iOS ignores an SVG one and shows a generic letter', () => {

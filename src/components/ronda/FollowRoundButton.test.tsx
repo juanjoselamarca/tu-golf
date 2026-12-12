@@ -34,14 +34,14 @@ import { bottomNoticeStyle } from '@/components/ui/BottomNotice'
 const props = { codigo: '4YDC3G', courseName: 'Los Leones', players: [], hoyosCerrados: 0, totalHoles: 9, formato: null }
 
 /**
- * La barra inferior fija de Navbar (sólo con sesión) tal como llega al DOM:
- * <nav> fixed, bottom 0, zIndex 100, 52px + zona segura. jsdom no calcula
+ * La barra inferior de Navbar (sólo con sesión) tal como llega al DOM:
+ * <nav> sticky, bottom 0, zIndex 99, 52px + zona segura. jsdom no calcula
  * layout: el alto se fija en getBoundingClientRect.
  */
-function mountBottomNav({ height = 68, zIndex = 100 as number | 'auto' } = {}) {
+function mountBottomNav({ height = 68, zIndex = 99 as number | 'auto' } = {}) {
   const nav = document.createElement('nav')
   nav.setAttribute('data-test', 'bottom-anchor')
-  nav.style.position = 'fixed'
+  nav.style.position = 'sticky'
   nav.style.bottom = '0px'
   nav.style.left = '0px'
   nav.style.right = '0px'

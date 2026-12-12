@@ -26,7 +26,7 @@ import { createPortal } from 'react-dom'
  */
 /**
  * Escala de z-index de overlays montados en body (fuente única: no copiar
- * 240/250 a mano). Por encima de la barra inferior (Navbar, z 100) y del
+ * 240/250 a mano). Por encima de la barra inferior (Navbar, z 99) y del
  * FAB; por debajo de los toasts (ShareToast, z 260).
  */
 export const Z_OVERLAY_BACKDROP = 240
