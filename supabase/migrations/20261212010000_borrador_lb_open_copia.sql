@@ -82,8 +82,9 @@ BEGIN
     INSERT INTO public.players (id, tournament_id, user_id, category_id, flight_id, handicap_at_registration, status,
                                 tees, status_reason, status_changed_at, pending_user_id, player_name, tee_id, genero)
       SELECT mp.nuevo, v_nuevo, NULL, mc.nuevo, NULL, COALESCE(p.handicap_at_registration, pr.indice), p.status,
-             p.tees, p.status_reason, p.status_changed_at, gen_random_uuid(), COALESCE(p.player_name, pr.name),
-             p.tee_id, COALESCE(p.genero, pr.genero)
+             p.tees, p.status_reason, p.status_changed_at, gen_random_uuid(),
+             COALESCE(NULLIF(btrim(pr.name), ''), NULLIF(btrim(p.player_name), '')),
+             p.tee_id, COALESCE(p.genero, CASE WHEN pr.genero IN ('M', 'F') THEN pr.genero END)
         FROM public.players p
         JOIN _map_player mp ON mp.viejo = p.id
         LEFT JOIN _map_cat mc ON mc.viejo = p.category_id
