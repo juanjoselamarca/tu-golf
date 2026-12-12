@@ -16,6 +16,7 @@ import { normalizedStrokeIndexByHole } from '@/golf/core/stroke-index'
 import { esTarjetaCerrada } from '@/golf/tournament-rounds'
 import { motivoSinScores } from '@/golf/tournament-status'
 import type { CourseTeeRow } from '@/golf/courses/resolve-player-tee'
+import { useNoZoom } from '@/hooks/useNoZoom'
 import { useRondaActivaDelJugador } from './hooks/useRondaActivaDelJugador'
 import { useGuardadoTorneo } from './hooks/useGuardadoTorneo'
 import { avisoSinAcceso, avisoSinTarjeta } from './hooks/acceso-guardado'
@@ -52,6 +53,7 @@ type Player = ScoringPlayer
 type Tournament = ScoringTournament
 
 export default function PlayerScoringPage() {
+  useNoZoom()
   const { slug } = useParams() as { slug: string }
   const router = useRouter()
   const [tournament,    setTournament]    = useState<Tournament | null>(null)

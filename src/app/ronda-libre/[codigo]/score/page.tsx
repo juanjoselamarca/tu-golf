@@ -5,6 +5,7 @@ import { useParams, useSearchParams, useRouter } from 'next/navigation'
 import { BrandedLoading } from '@/components/ronda/BrandedLoading'
 import { useScorerPageView } from '@/hooks/ronda/useScorerPageView'
 import { useGuardarParaSinSenal } from '@/hooks/useGuardarParaSinSenal'
+import { useNoZoom } from '@/hooks/useNoZoom'
 import { AvisoTarjetaCompleta } from '@/components/ronda/AvisoTarjetaCompleta'
 import { AvisoFaltaHoyoDelMatch, AvisoMatchDecidido } from '@/components/ronda/AvisoMatchDecidido'
 import { hoyoFueraDelMatch, hoyoPendienteDelMatch, resultadoDelMatchDecidido } from '@/golf/ronda-libre/match-de-la-ronda'
@@ -64,6 +65,7 @@ import { AvisoSoloBruto } from '@/app/torneo/[slug]/components/AvisoSoloBruto'
 
 /* ── Main ────────────────────────────────────────────────────────────── */
 function ScorePageContent() {
+  useNoZoom()
   const params = useParams()
   const searchParams = useSearchParams()
   const router = useRouter()
