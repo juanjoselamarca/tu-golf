@@ -11,4 +11,4 @@ export const VAPID_CONTACT = process.env.VAPID_CONTACT_EMAIL || 'mailto:juanjose
 export const SOPORTE_EMAIL = 'juanjoselamarca@gmail.com'
 
 // Marca
-export const LOGO_GOLFERS = '/icon-192.svg'
+export const LOGO_GOLFERS = '/icon.svg'

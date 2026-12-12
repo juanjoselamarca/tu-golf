@@ -136,7 +136,7 @@ describe('public/sw.js — la notificación del espectador se reemplaza por tag'
   it('el ícono por defecto existe en /public (no /icons/icon-192x192.png)', async () => {
     await dispatch(sw.listeners, 'push', { data: { json: () => serverPayload } })
     const [, options] = lastCall()
-    expect(options.icon).toBe('/icon-192.svg')
+    expect(options.icon).toBe('/icon.svg')
     expect(() => readFileSync(path.resolve(process.cwd(), 'public', String(options.icon).slice(1)))).not.toThrow()
   })
 
