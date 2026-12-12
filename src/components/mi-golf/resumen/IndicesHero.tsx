@@ -6,10 +6,9 @@ import { bandaDeCategoria } from '@/lib/mi-golf/resumen-presentacion'
 import { VincularFedegolfBoton } from '@/components/fedegolf/VincularFedegolfBoton'
 import { LinkIcon } from '@/components/icons'
 import { AvisoCorto, ENLACE, SECUNDARIO, TEXTO_NO_CARGO } from './piezas'
+import { LOGO_GOLFERS } from '@/lib/constants'
 import { LOGO_FEDEGOLF } from '@/lib/fedegolf/marca'
 import { TEXTO_SIN_INDICE_VIGENTE } from '@/lib/fedegolf/estado-vinculo'
-
-const LOGO_GOLFERS = '/icon-192.svg'
 
 interface ColumnaProps {
   logo: string
