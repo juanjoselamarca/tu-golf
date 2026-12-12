@@ -68,7 +68,7 @@ export default function RankingPage() {
     source === 'golfers' ? p.indice_golfers : p.indice
 
   return (
-    <div style={{ flex: '1 0 auto', background: theme.bg, padding: '32px 16px 80px' }}>
+    <div style={{ flex: '1 0 auto', background: theme.bg, padding: '32px 16px 44px' }}>
       <div style={{ maxWidth: '720px', margin: '0 auto' }}>
         {/* Hero */}
         <div style={{ textAlign: 'center', marginBottom: '24px' }}>

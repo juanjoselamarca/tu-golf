@@ -463,7 +463,7 @@ export default function LeaderboardPage() {
       </div>
 
       {/* ── Mobile cards ───────────────────────────────── */}
-      <div className="md:hidden" style={{ padding: '12px 16px 80px', background: 'var(--bg-surface)' }}>
+      <div className="md:hidden" style={{ padding: '12px 16px 44px', background: 'var(--bg-surface)' }}>
         <MobileLeaderboard
           players={filtered}
           getScoreVsPar={(scores) => getScoreVsPar(scores)}

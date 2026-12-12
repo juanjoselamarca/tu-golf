@@ -87,7 +87,7 @@ export default function ProgresoPage() {
   const { data } = state
 
   return (
-    <div style={{ maxWidth: '600px', margin: '0 auto', padding: '24px 16px 110px' }}>
+    <div style={{ maxWidth: '600px', margin: '0 auto', padding: '24px 16px 44px' }}>
       <style>{`@keyframes progresoReveal{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}`}</style>
 
       <header style={{ ...reveal(0), marginBottom: '20px' }}>

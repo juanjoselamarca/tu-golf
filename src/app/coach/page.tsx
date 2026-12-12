@@ -85,7 +85,7 @@ export default async function CoachDashboard() {
   // sí tiene rondas.
   if (rondas === null) {
     return (
-      <div style={{ maxWidth: '600px', margin: '0 auto', padding: '24px 0 100px' }}>
+      <div style={{ maxWidth: '600px', margin: '0 auto', padding: '24px 0 44px' }}>
         <PageTracker page="/coach" />
         <CoachBetaBanner />
         <div style={{ padding: '0 16px' }}>
@@ -103,7 +103,7 @@ export default async function CoachDashboard() {
 
   if (rondas.length === 0) {
     return (
-      <div style={{ maxWidth: '600px', margin: '0 auto', padding: '24px 16px 100px' }}>
+      <div style={{ maxWidth: '600px', margin: '0 auto', padding: '24px 16px 44px' }}>
         <PageTracker page="/coach" />
         <CoachBetaBanner />
         <TaigerHero subtitle="Tu coach de juego mental. Cuéntame sobre tu golf y empezamos." />

@@ -604,7 +604,7 @@ export default function TaigerDemoPage() {
     <div style={{ flex: '1 0 auto', background: theme.bg }}>
       {analizando && <AnalizandoOverlay onDone={() => setAnalizando(false)} />}
 
-      <div style={{ maxWidth: '720px', margin: '0 auto', padding: '24px 16px 96px' }}>
+      <div style={{ maxWidth: '720px', margin: '0 auto', padding: '24px 16px 44px' }}>
 
         {/* Back link — pill coherente con las cards del hub */}
         <div style={{ marginBottom: '20px' }}>
