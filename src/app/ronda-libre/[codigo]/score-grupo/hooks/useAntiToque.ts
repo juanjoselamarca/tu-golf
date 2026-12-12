@@ -14,9 +14,9 @@ export interface PendingScoreConfirm {
 }
 
 /**
- * Anti-toque del scorer de grupo (sacado de `useGrupoScoreSave` sin cambiar el comportamiento):
- *   - A1: cambiar un valor ya anotado pide 2 toques (2 s).
- *   - A3: tras un cambio, 3 s de ediciones libres sobre el mismo jugador/hoyo (correcciones 9→4 sin re-confirmar).
+ * Anti-toque de «Gana el hoyo» (`useHoyoDado`). Los − / + y la X no lo usan: aplican al primer toque.
+ *   - A1: reemplazar golpes ya anotados del rival pide 2 toques (2 s).
+ *   - A3: tras un cambio, 3 s libres sobre el mismo jugador/hoyo, sin re-confirmar.
  * Al cambiar de hoyo se limpian los dos.
  */
 export function useAntiToque(currentHole: number) {

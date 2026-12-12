@@ -1,6 +1,5 @@
 import { renderHook, act } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { useState } from 'react'
 import { useEstadoConRef } from '@/hooks/useEstadoConRef'
 import { useGrupoScoreSave } from '@/app/ronda-libre/[codigo]/score-grupo/hooks/useGrupoScoreSave'
 import { leerPendientes } from '@/lib/ronda/score-storage'
@@ -45,14 +44,12 @@ const PAR = { 1: 4, 2: 4, 3: 3, 4: 5, 5: 4, 6: 3, 7: 4, 8: 4, 9: 5 }
 
 function montar(
   inicial: Record<string, Record<number, number>> = { p1: {}, p2: {} },
-  hole = 1,
   teamEquipos?: { id: string; scores: Record<string, number> }[],
 ) {
   return renderHook(() => {
     const [scores, setScores, scoresRef] = useEstadoConRef(inicial)
-    const [currentHole, setCurrentHole] = useState(hole)
-    const save = useGrupoScoreSave({ ronda, codigo: 'ABC', currentHole, setScores, scoresRef, parMap: PAR, teamEquipos })
-    return { scores, setCurrentHole, save }
+    const save = useGrupoScoreSave({ ronda, codigo: 'ABC', setScores, scoresRef, parMap: PAR, teamEquipos })
+    return { scores, save }
   })
 }
 
@@ -83,48 +80,15 @@ describe('useGrupoScoreSave', () => {
     expect(result.current.save.hasUnsaved).toBe(false)
   })
 
-  it('A1 anti-toque: cambiar un score existente pide 2 taps; el pending expira a los 2s', () => {
-    const { result } = montar({ p1: { 1: 5 }, p2: {} })
+  it('changing an existing score applies on the first tap', () => {
+    const { result } = montar({ p1: { 1: 9 }, p2: { 1: 5 } })
     act(() => { result.current.save.handleScoreChange('p1', 1, -1) })
-    expect(result.current.scores.p1[1]).toBe(5) // no cambió
-    expect(result.current.save.pendingScoreConfirm).toEqual({ jugadorId: 'p1', hole: 1 })
-    act(() => { vi.advanceTimersByTime(2000) })
-    expect(result.current.save.pendingScoreConfirm).toBeNull()
-    // Otra vez: 1er tap arma, 2º tap aplica.
+    expect(result.current.scores.p1[1]).toBe(8)
+    act(() => { vi.advanceTimersByTime(10_000) })
     act(() => { result.current.save.handleScoreChange('p1', 1, -1) })
-    act(() => { result.current.save.handleScoreChange('p1', 1, -1) })
-    expect(result.current.scores.p1[1]).toBe(4)
-    expect(result.current.save.pendingScoreConfirm).toBeNull()
-  })
-
-  it('A3 edit window: tras confirmar, 3s de correcciones libres sobre el mismo jugador/hoyo', () => {
-    const { result } = montar({ p1: { 1: 9 }, p2: {} })
-    act(() => { result.current.save.handleScoreChange('p1', 1, -1) }) // arma
-    act(() => { result.current.save.handleScoreChange('p1', 1, -1) }) // confirma → 8
-    act(() => { result.current.save.handleScoreChange('p1', 1, -1) }) // libre → 7
-    act(() => { result.current.save.handleScoreChange('p1', 1, -1) }) // libre → 6
-    expect(result.current.scores.p1[1]).toBe(6)
-    act(() => { vi.advanceTimersByTime(3000) })
-    act(() => { result.current.save.handleScoreChange('p1', 1, -1) }) // ventana cerrada → pide confirmar
-    expect(result.current.scores.p1[1]).toBe(6)
-    expect(result.current.save.pendingScoreConfirm).toEqual({ jugadorId: 'p1', hole: 1 })
-  })
-
-  it('otro jugador no hereda la confirmación pendiente', () => {
-    const { result } = montar({ p1: { 1: 5 }, p2: { 1: 5 } })
-    act(() => { result.current.save.handleScoreChange('p1', 1, 1) })
     act(() => { result.current.save.handleScoreChange('p2', 1, 1) })
-    expect(result.current.scores.p1[1]).toBe(5)
-    expect(result.current.scores.p2[1]).toBe(5)
-    expect(result.current.save.pendingScoreConfirm).toEqual({ jugadorId: 'p2', hole: 1 })
-  })
-
-  it('cambiar de hoyo limpia la confirmación pendiente', () => {
-    const { result } = montar({ p1: { 1: 5 }, p2: {} })
-    act(() => { result.current.save.handleScoreChange('p1', 1, 1) })
-    expect(result.current.save.pendingScoreConfirm).not.toBeNull()
-    act(() => { result.current.setCurrentHole(2) })
-    expect(result.current.save.pendingScoreConfirm).toBeNull()
+    expect(result.current.scores.p1[1]).toBe(7)
+    expect(result.current.scores.p2[1]).toBe(6)
   })
 
   it('taps sucesivos → un solo save con el último valor (debounce rebatable)', async () => {
@@ -395,7 +359,7 @@ describe('useGrupoScoreSave — revisión Fable', () => {
   it('tras una caída el reenvío de confirmación incluye los scores de EQUIPO (scramble/foursome)', async () => {
     const { saveRondaEquiposScores } = await import('@/lib/data/ronda-libre-scores')
     saveRondaLibreScores.mockResolvedValue({ error: { code: 'SIN_RESPUESTA' } })
-    const { result } = montar({ p1: {}, p2: {} }, 1, [{ id: 'e1', scores: { '1': 3, '2': 4 } }])
+    const { result } = montar({ p1: {}, p2: {} }, [{ id: 'e1', scores: { '1': 3, '2': 4 } }])
     act(() => { result.current.save.handleScoreChange('p1', 1, 1) })
     await act(async () => { await vi.advanceTimersByTimeAsync(600) })
     saveRondaLibreScores.mockResolvedValue({ error: null })
@@ -489,7 +453,7 @@ describe('useGrupoScoreSave — ronda borrada por su creador (P0001, PR #763)', 
     const alFaltarUnJugador = vi.fn()
     const montarCon = () => renderHook(() => {
       const [, setScores, scoresRef] = useEstadoConRef<Record<string, Record<number, number>>>({ p1: {}, p2: {} })
-      return useGrupoScoreSave({ ronda, codigo: 'ABC', currentHole: 1, setScores, scoresRef, parMap: PAR, alFaltarUnJugador })
+      return useGrupoScoreSave({ ronda, codigo: 'ABC', setScores, scoresRef, parMap: PAR, alFaltarUnJugador })
     })
     const ok = montarCon()
     act(() => { ok.result.current.handleScoreChange('p2', 1, 1) })

@@ -42,7 +42,6 @@ function renderTarjeta(golpes: number, formatoJuego: 'stroke_play' | 'stableford
       formatoJuego={formatoJuego}
       showNetStableford
       muestraGolpes
-      pending={false}
       onChange={() => {}}
       theme={SCORER_THEME}
     />,
@@ -119,7 +118,7 @@ describe('PlayerScoreCard · tecla X del skins', () => {
         totals={{ gross, vsPar: gross ? gross - 4 : 0, out: 0, inn: gross, holesPlayed: Object.keys(golpes).length, parJugado: gross ? 4 : 0 }}
         played={Object.keys(golpes).length + Object.keys(p.fuera ?? {}).length}
         hcp={18} displayHcp={18} dotHcp={18} siAllocByHole={{ 12: 13 }} ordenHoyos={[11, 12]} holeDataMap={{ 12: HOYO }}
-        totalHoles={18} modoJuego="gross" formatoJuego={p.formatoJuego as FormatoJuego} showNetStableford={false} muestraGolpes={false} pending={false}
+        totalHoles={18} modoJuego="gross" formatoJuego={p.formatoJuego as FormatoJuego} showNetStableford={false} muestraGolpes={false}
         onChange={() => {}} theme={SCORER_THEME} fuera={p.fuera} onFueraDelHoyo={p.onFuera}
       />,
     )
@@ -220,7 +219,6 @@ describe('PlayerScoreCard · match play: el golpe y el neto son los del MOTOR (P
         formatoJuego="match_play"
         showNetStableford
         muestraGolpes
-        pending={false}
         onChange={() => {}}
         theme={SCORER_THEME}
       />,

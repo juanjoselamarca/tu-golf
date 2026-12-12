@@ -224,7 +224,7 @@ export async function pasarTarjeta(p: Page, grupo: string, anotador: string, con
 
 /**
  * Lleva el número de la tarjeta a `gross`. Sin anotar parte en el par gris («Par N, sin anotar» para el lector) y +/−
- * parten de él. El par se guarda explícito con «+» y «−» (dentro de la ventana libre de 3 s, A3), sin depender de que
+ * parten de él. El par se guarda explícito con «+» y «−», sin depender de que
  * «Siguiente» lo confirme: el último hoyo de un match decidido no tiene «Siguiente». `desde`: lo que ya tenía.
  */
 export async function anotarGolpes(card: Locator, gross: number, par: number, cont: { n: number }, desde?: number) {
@@ -239,8 +239,6 @@ export async function anotarGolpes(card: Locator, gross: number, par: number, co
     actual = par
   }
   const dif = gross - actual
-  // Cambiar un número ya anotado pide 2 toques (anti-toque A1, useAntiToque.ts): el 1º solo arma «toca otra vez».
-  if (desde != null && dif !== 0) await tocar(card.getByRole('button', { name: dif > 0 ? '+' : '−', exact: true }), cont)
   for (let k = 0; k < Math.abs(dif); k++) await tocar(card.getByRole('button', { name: dif > 0 ? '+' : '−', exact: true }), cont)
 }
 

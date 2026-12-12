@@ -35,7 +35,6 @@ import {
 } from '@/lib/ronda/score-storage'
 import { esFueraDelHoyo, estaFueraDelHoyo, soloGolpes, type FueraPorJugador } from '@/golf/formats/skins/fuera-del-hoyo'
 import { FUERA_DEL_HOYO } from '@/golf/formats/skins/motor'
-import { useAntiToque, type PendingScoreConfirm } from './useAntiToque'
 import { confirmarRondaBorrada } from '@/lib/data/ronda-libre-estado'
 import { AVISO_EQUIPO_YA_TERMINADO, AVISO_RONDA_NO_EXISTE } from '@/components/ronda/finalizar-copy'
 import type { RondaLibre } from '@/types/ronda'
@@ -44,7 +43,6 @@ import { golpesAReintentar, hayEquipoTerminadoConApartados } from './apartados-d
 
 export type GrupoSaveStatus = 'idle' | 'saving' | 'saved' | 'error'
 
-export { PENDING_CONFIRM_MS, EDIT_WINDOW_MS, type PendingScoreConfirm } from './useAntiToque'
 /** A2: se envía lo pendiente tantos ms después del último tap (cualquier jugador). */
 export const SAVE_DEBOUNCE_MS = 500
 /** Reintentos de un envío ante un error puntual (backoff 400ms × intento). */
@@ -75,10 +73,8 @@ export interface GrupoScoreSave {
   guardados: number
   hasUnsaved: boolean
   setHasUnsaved: React.Dispatch<React.SetStateAction<boolean>>
-  /** A1: jugador/hoyo esperando el segundo tap. */
-  pendingScoreConfirm: PendingScoreConfirm | null
   /**
-   * +/- sobre un jugador en un hoyo (con anti-toque, edit window y envío debounced). Skins: `'X'` marca «Fuera del
+   * +/- sobre un jugador en un hoyo (con envío debounced). Skins: `'X'` marca «Fuera del
    * hoyo» (sin golpes); un +/- sobre una X la cambia por el par del hoyo.
    */
   handleScoreChange: (jugadorId: string, hole: number, cambio: number | typeof FUERA_DEL_HOYO) => void
@@ -145,10 +141,8 @@ export interface ResultadoEnvio {
 /**
  * Entrada y guardado de golpes del scorer de GRUPO (un anotador, varias
  * tarjetas):
- *   - A1 anti-toque: cambiar un score ya existente pide 2 taps (2s).
- *   - A3 edit window: tras confirmar, 3s de ediciones libres sobre el mismo
- *     jugador/hoyo (correcciones iterativas 9→4 sin re-confirmar).
- *   - A2 envío debounced: 500ms después del último tap se envía TODO lo pendiente.
+ *   - Cada toque aplica al tiro, también sobre un score ya anotado.
+ *   - Envío debounced: 500ms después del último tap se envía TODO lo pendiente.
  *
  * Resiliencia (caída del 04-oct-2026): cada golpe queda PENDIENTE en el teléfono
  * (`marcarPendientes`) hasta que el servidor confirma ese valor exacto. Si no responde
@@ -159,7 +153,6 @@ export interface ResultadoEnvio {
 export function useGrupoScoreSave(input: {
   ronda: RondaLibre | null
   codigo: string
-  currentHole: number
   setScores: React.Dispatch<React.SetStateAction<Record<string, Record<number, number>>>>
   /**
    * `scores` al día con el último `setScores` (`useEstadoConRef`), no con el último render: el toque calcula el valor
@@ -196,12 +189,11 @@ export function useGrupoScoreSave(input: {
    */
   anotador?: { estado: EstadoDelAnotador; alCambiarElAnotador: () => void; turno?: number | null }
 }): GrupoScoreSave {
-  const { ronda, codigo, currentHole, setScores, scoresRef, parMap } = input
+  const { ronda, codigo, setScores, scoresRef, parMap } = input
 
   const [saveStatus, setSaveStatus] = useState<GrupoSaveStatus>('idle')
   const [guardados, setGuardados] = useState(0)
   const [hasUnsaved, setHasUnsaved] = useState(false)
-  const { pendingScoreConfirm, puedeCambiar } = useAntiToque(currentHole)
   /** Un envío falló y quedan golpes pendientes: aviso visible + sincronización automática. */
   const [sinEnviar, setSinEnviar] = useState(false)
   const sinEnviarRef = useRef(false)
@@ -665,16 +657,12 @@ export function useGrupoScoreSave(input: {
     const marcaX = esFueraDelHoyo(cambio)
     if (marcaX && !setFuera) return
     // El estado siguiente se calcula aquí, desde las refs (al día aunque dos toques lleguen antes de re-renderizar), y
-    // los efectos (respaldo, cola, anti-toque, vibración) corren una vez por toque. Los updaters de abajo son puros:
+    // los efectos (respaldo, cola, vibración) corren una vez por toque. Los updaters de abajo son puros:
     // React puede llamarlos dos veces (StrictMode) sin anotar ni respaldar dos veces.
     const prev = scoresRef.current
     const existingScore = prev[jugadorId]?.[hole]
     const teniaX = estaFueraDelHoyo(fueraRef.current[jugadorId], hole)
     if (marcaX && teniaX) return // ya está marcado
-
-    // A1 anti-toque / A3 edit window: cambiar un valor ya anotado (golpes o X) pide el 2º toque.
-    const hayValor = (existingScore != null && existingScore > 0) || teniaX
-    if (!puedeCambiar(jugadorId, hole, hayValor)) return
 
     // Aplicar el cambio: respaldo local + pendiente hasta que el servidor lo confirme.
     const par = parMap[hole] ?? 4
@@ -705,7 +693,7 @@ export function useGrupoScoreSave(input: {
     olvidarRechazado(codigo, jugadorId, hole)
     haptic(10)
     programarEnvio()
-  }, [parMap, codigo, programarEnvio, setScores, scoresRef, fueraRef, puedeCambiar, setFuera])
+  }, [parMap, codigo, programarEnvio, setScores, scoresRef, fueraRef, setFuera])
 
   /* ── Tarjeta de torneo: la cola de un teléfono que dejó de anotar sale YA (pre-mortem: nada se pierde) ── */
   useEffect(() => {
@@ -724,7 +712,7 @@ export function useGrupoScoreSave(input: {
   }, [pendienteDeEnvio, rondaCerrada])
 
   return {
-    saveStatus, setSaveStatus, guardados, hasUnsaved, setHasUnsaved, pendingScoreConfirm,
+    saveStatus, setSaveStatus, guardados, hasUnsaved, setHasUnsaved,
     handleScoreChange, saveAllScores, programarEnvio, enviarYa, pendienteDeEnvio, rondaCerrada, rondaNoExiste, sesionPerdida,
     rechazoFirmeVigente,
   }

@@ -64,7 +64,7 @@ export function VistaDelScorerDeGrupo({ motor }: { motor: MotorDeTarjeta }) {
     valorSkins, authUserId, scores, fueraSkins, recargar, saveAllScores, bestBall, jugadores, modoJuego, formatoJuego,
     anotar, anotarEquipo, totalesDeEquipo, foursomeInvertido, toggleFoursomeInvertido, drivesDe, freno, paso, handicap,
     getPlayerTotal, holesWithScores, getDotHcp, isMatchPlay, matchResult, strokesEnHoyo, siAllocByHole, showNetStableford,
-    pendingScoreConfirm, hoyoDadoDe, hoyosSinAnotar, hoyosSinJugarTimba, hoyosNadieJugoTimba, parEnPantallaTimba,
+    hoyoDadoDe, hoyosSinAnotar, hoyosSinJugarTimba, hoyosNadieJugoTimba, parEnPantallaTimba,
     hoyosPorMarcar, canFinalize, siguienteConDrive, cerrarSiNoFrena,
     terminar, finalizeRound, confirmFinalize, setConfirmFinalize, confirmarTerminar, setConfirmarTerminar,
     descarteCerrado, showDiscardConfirm, setShowDiscardConfirm, discarding, discardRound,
@@ -223,7 +223,6 @@ export function VistaDelScorerDeGrupo({ motor }: { motor: MotorDeTarjeta }) {
               hoyos={ordenHoyos}
               onIncrement={(jid) => anotar(jid, 1)}
               onDecrement={(jid) => anotar(jid, -1)}
-              pendiente={(jid) => pendingScoreConfirm?.jugadorId === jid && pendingScoreConfirm?.hole === currentHole}
               theme={theme}
             />
           ))}
@@ -317,7 +316,6 @@ export function VistaDelScorerDeGrupo({ motor }: { motor: MotorDeTarjeta }) {
               formatoJuego={formatoJuego}
               showNetStableford={showNetStableford}
               muestraGolpes={muestraGolpesPorHoyo}
-              pending={pendingScoreConfirm?.jugadorId === j.id && pendingScoreConfirm?.hole === currentHole}
               onChange={(delta) => anotar(j.id, delta)}
               fuera={fueraSkins?.[j.id]}
               onFueraDelHoyo={esSkins ? () => anotar(j.id, FUERA_DEL_HOYO) : undefined}

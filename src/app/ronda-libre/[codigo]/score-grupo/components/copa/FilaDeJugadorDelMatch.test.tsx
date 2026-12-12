@@ -9,13 +9,13 @@ afterEach(cleanup)
 
 const PEREZ = { id: 'a', nombre: 'Agustín Pérez', lado: 'A' as const }
 
-function fila(p: { golpes?: number; recibe?: number; estado?: EstadoHoyoDado; noSeJuega?: boolean; pending?: boolean; ganoConGolpes?: boolean } = {}) {
+function fila(p: { golpes?: number; recibe?: number; estado?: EstadoHoyoDado; noSeJuega?: boolean; ganoConGolpes?: boolean } = {}) {
   const onChange = vi.fn()
   const onTocar = vi.fn()
   render(
     <FilaDeJugadorDelMatch
       jugador={PEREZ} golpes={p.golpes} par={4} golpesQueRecibe={p.recibe ?? 0}
-      noSeJuega={p.noSeJuega} pending={p.pending ?? false}
+      noSeJuega={p.noSeJuega}
       hoyoDado={p.estado ? { estado: p.estado, onTocar } : undefined} ganoConGolpes={p.ganoConGolpes} onChange={onChange} theme={SCORER_THEME}
     />,
   )
@@ -92,10 +92,5 @@ describe('FilaDeJugadorDelMatch', () => {
     expect(lugar.disabled).toBe(true)
     fireEvent.click(lugar)
     expect(onTocar).not.toHaveBeenCalled()
-  })
-
-  it('segundo toque pendiente: el aviso aparece', () => {
-    fila({ golpes: 4, pending: true })
-    expect(screen.getByText('Toca otra vez para cambiar el score')).toBeTruthy()
   })
 })

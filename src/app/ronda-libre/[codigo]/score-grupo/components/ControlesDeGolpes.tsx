@@ -12,15 +12,13 @@ import { puedeSumarGolpe, puedeRestarGolpe } from '@/golf/ronda-libre/golpes-por
  * `sinGolpesQueAnotar`: hoyo ganado por concesión o que ya no se juega: − / + deshabilitados.
  */
 export function ControlesDeGolpes({
-  golpes, sinGolpesQueAnotar, resaltado, pending, onChange, theme, children, despues, estilo, anchoBoton = '52px', bloqueada = false,
+  golpes, sinGolpesQueAnotar, resaltado, onChange, theme, children, despues, estilo, anchoBoton = '52px', bloqueada = false,
 }: {
   /** Golpes anotados en el hoyo (undefined = sin anotar). */
   golpes: number | undefined
   sinGolpesQueAnotar: boolean
-  /** A1 anti-toque o golpes por reemplazar: el − se tiñe de dorado. */
+  /** Golpes que «Gana el hoyo» reemplazaría (espera su 2º toque): el − se tiñe de dorado. */
   resaltado: boolean
-  /** A1 anti-toque: hay un cambio esperando el segundo toque. */
-  pending: boolean
   onChange: (delta: number) => void
   theme: ScorerTheme
   /** Lo que va entre − y +. */
@@ -65,9 +63,9 @@ export function ControlesDeGolpes({
         style={{
           width: anchoBoton, height: DENSIDAD_SCORER.altoBoton, borderRadius: '14px',
           fontSize: '24px', fontWeight: 600,
-          background: pending ? '#d4a843' : theme.gold,
+          background: theme.gold,
           color: 'var(--brand-dark)',
-          border: pending ? '2px solid rgba(255,255,255,0.6)' : 'none',
+          border: 'none',
           display: 'flex', alignItems: 'center', justifyContent: 'center',
           touchAction: 'manipulation', userSelect: 'none',
           opacity: puedeSumar ? 1 : 0.3,
@@ -79,22 +77,6 @@ export function ControlesDeGolpes({
       </button>
 
       {despues}
-    </div>
-  )
-}
-
-/** A1 anti-toque: el cambio de este jugador en el hoyo espera el segundo toque. */
-export function AvisoSegundoToque() {
-  return (
-    <div style={{
-      textAlign: 'center', marginBottom: '8px',
-      fontSize: '11px', fontWeight: 600, color: 'var(--brand-on-bg)',
-      background: 'rgba(196,153,42,0.12)',
-      border: '1px solid rgba(196,153,42,0.35)',
-      borderRadius: '8px', padding: '6px 10px',
-      animation: 'livePulse 1.2s ease-in-out infinite',
-    }}>
-      Toca otra vez para cambiar el score
     </div>
   )
 }

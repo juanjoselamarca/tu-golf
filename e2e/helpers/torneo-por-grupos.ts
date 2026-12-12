@@ -175,7 +175,7 @@ export function erroresDePagina(page: Page): string[] {
 /**
  * Anota `golpes` en una tarjeta (jugador o pareja) sin nada en ese hoyo. El número sin anotar parte en el par gris
  * (para el lector «Par N, sin anotar», `ParSinAnotar`) y «+» / «−» parten de él. El par se guarda explícito con «+» y
- * «−» (dentro de la ventana libre de 3 s, A3), sin depender de que «Siguiente» lo confirme: el hoyo en que se decide
+ * «−», sin depender de que «Siguiente» lo confirme: el hoyo en que se decide
  * un match no siempre lleva «Siguiente».
  */
 export async function anotar(card: Locator, golpes: number, parEsperado: number) {

@@ -19,7 +19,7 @@ function tarjeta(estado: EstadoHoyoDado, golpes?: number, extra: { porConfirmar?
       jugador={JUGADOR} playerScores={golpes == null ? {} : { 7: golpes }} currentHole={7} par={4} holeData={HOYO}
       totals={{ gross: 0, vsPar: 0, out: 0, inn: 0, holesPlayed: 0, parJugado: 0 }} played={0} hcp={10} displayHcp={10} dotHcp={0}
       siAllocByHole={{ 7: 1 }} ordenHoyos={[7]} holeDataMap={{ 7: HOYO }} totalHoles={9} modoJuego="neto" formatoJuego="match_play"
-      showNetStableford={false} muestraGolpes={false} pending={false} onChange={onChange} theme={SCORER_THEME}
+      showNetStableford={false} muestraGolpes={false} onChange={onChange} theme={SCORER_THEME}
       noSeJuega={extra.noSeJuega}
       hoyoDado={extra.sinHoyoDado ? undefined : { estado, onTocar, porConfirmar: extra.porConfirmar, golpesPorReemplazar: extra.golpesPorReemplazar }}
     />,
@@ -82,11 +82,10 @@ describe('PlayerScoreCard — «Gana el hoyo» (hoyo dado, Regla 3.2b)', () => {
     expect(chip.textContent).toBe('Toca otra vez')
     expect(parseInt(chip.style.minHeight, 10)).toBeGreaterThanOrEqual(44)
   })
-  it('golpes del rival por reemplazar (su chip espera el 2º toque): el número se resalta en dorado, sin el aviso de cambiar score', () => {
+  it('golpes del rival por reemplazar (su chip espera el 2º toque): el número se resalta en dorado', () => {
     tarjeta('libre', 5, { golpesPorReemplazar: true })
     const numero = screen.getByTestId('numero-de-la-fila')
     expect(numero.textContent).toBe('5')
     expect(numero.style.border).toContain('2px solid')
-    expect(screen.queryByText(/Toca otra vez para cambiar el score/)).toBeNull()
   })
 })

@@ -11,7 +11,7 @@ afterEach(cleanup)
 function controles(golpes: number | undefined, sinGolpesQueAnotar = false) {
   const onChange = vi.fn()
   render(
-    <ControlesDeGolpes golpes={golpes} sinGolpesQueAnotar={sinGolpesQueAnotar} resaltado={false} pending={false} onChange={onChange} theme={SCORER_THEME}
+    <ControlesDeGolpes golpes={golpes} sinGolpesQueAnotar={sinGolpesQueAnotar} resaltado={false} onChange={onChange} theme={SCORER_THEME}
       despues={<button type="button">X</button>}>
       <span>centro</span>
     </ControlesDeGolpes>,
