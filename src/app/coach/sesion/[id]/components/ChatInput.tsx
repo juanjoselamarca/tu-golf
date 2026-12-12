@@ -9,6 +9,7 @@ interface ChatInputProps {
   streaming: boolean
   /** Alto (px) que el teclado virtual tapa del fondo; sube el input sobre el teclado (D7). */
   keyboardInset: number
+  keyboardOpen: boolean
 }
 
 const MIN_H = 48
@@ -31,10 +32,9 @@ export function isSendKey(key: string, shiftKey: boolean): boolean {
  *   así que NO sumamos env(safe-area-inset-bottom) en ese caso (E6c).
  * - touch targets de 48px (botón + alto mínimo del textarea).
  */
-export function ChatInput({ value, onChange, onSend, streaming, keyboardInset }: ChatInputProps) {
+export function ChatInput({ value, onChange, onSend, streaming, keyboardInset, keyboardOpen }: ChatInputProps) {
   const taRef = useRef<HTMLTextAreaElement>(null)
   const inputDisabled = streaming
-  const keyboardOpen = keyboardInset > 0
 
   // Auto-grow: ajusta el alto al contenido (entre MIN_H y MAX_H). Corre en cada
   // cambio de value para que el reset tras enviar vuelva a una línea.

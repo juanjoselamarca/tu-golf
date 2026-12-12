@@ -22,14 +22,19 @@ export function computeKeyboardInset(
 }
 
 /**
- * Devuelve el alto (px) que el teclado virtual tapa del fondo de la pantalla.
+ * `keyboardInset`: alto (px) que el teclado virtual tapa del fondo de la pantalla.
  * 0 cuando no hay teclado (o el navegador no soporta `visualViewport`).
+ *
+ * `keyboardOpen` is not `keyboardInset > 0`: to reveal a focused field iOS scrolls the visual viewport down to the
+ * bottom of the layout one, so nothing at the bottom is covered although the keyboard is open. It also shrinks
+ * `innerHeight`, hence `clientHeight`, and pinch zoom shrinks `height`, hence `scale`.
  *
  * E6a: limpia los listeners en unmount (sin leak). Escucha `resize` Y `scroll`
  * del visualViewport porque iOS dispara `scroll` (no `resize`) al abrir teclado.
  */
-export function useVisualViewport(): number {
+export function useVisualViewport(): { keyboardInset: number; keyboardOpen: boolean } {
   const [keyboardInset, setKeyboardInset] = useState(0)
+  const [keyboardOpen, setKeyboardOpen] = useState(false)
 
   useEffect(() => {
     const vv = typeof window !== 'undefined' ? window.visualViewport : null
@@ -37,6 +42,7 @@ export function useVisualViewport(): number {
 
     const update = () => {
       setKeyboardInset(computeKeyboardInset(window.innerHeight, vv.height, vv.offsetTop))
+      setKeyboardOpen(computeKeyboardInset(document.documentElement.clientHeight, vv.height * vv.scale, 0) > 1)
     }
 
     update()
@@ -48,5 +54,5 @@ export function useVisualViewport(): number {
     }
   }, [])
 
-  return keyboardInset
+  return { keyboardInset, keyboardOpen }
 }

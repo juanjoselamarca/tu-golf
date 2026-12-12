@@ -23,7 +23,7 @@ export default function SesionDetailPage() {
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const scrollPendingRef = useRef(false)
   const deepLinkSentRef = useRef(false)
-  const keyboardInset = useVisualViewport()
+  const { keyboardInset, keyboardOpen } = useVisualViewport()
 
   const { session, notFound, loadingSession, messages, setMessages } =
     useTaigerSession(sessionId)
@@ -128,6 +128,7 @@ export default function SesionDetailPage() {
         onSend={onSend}
         streaming={streaming}
         keyboardInset={keyboardInset}
+        keyboardOpen={keyboardOpen}
       />
 
       <ChatStyles />
