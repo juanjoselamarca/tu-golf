@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { StatusBarBand } from '@/components/ui/StatusBarBand'
 
 export const metadata: Metadata = {
   title: 'Crear cuenta — Golfers+',
@@ -13,5 +14,5 @@ export const metadata: Metadata = {
 }
 
 export default function RegisterLayout({ children }: { children: React.ReactNode }) {
-  return <>{children}</>
+  return <><StatusBarBand />{children}</>
 }

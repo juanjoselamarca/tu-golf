@@ -207,6 +207,13 @@ describe('Canario: Layout no importa componentes pesados que puedan bloquear', (
     }
   })
 
+  it('keeps a sticky band with the page background on top of the pages without the top nav', () => {
+    expect(readFile('components/ui/StatusBarBand.tsx')).toMatch(/position: 'sticky', top: 0,[^}]*background: 'var\(--bg\)'/)
+    for (const route of ['planes', 'login', 'register']) {
+      expect(readFile(`app/${route}/layout.tsx`), route).toContain('<StatusBarBand />{children}')
+    }
+  })
+
   it('ends every page above the fixed bottom nav, in one place', () => {
     expect(readFile('app/globals.css')).toMatch(/\nbody \{[^}]*padding-bottom: var\(--bottom-nav-height\);/)
   })
