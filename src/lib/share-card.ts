@@ -5,6 +5,7 @@ import { formatLabel, type FormatoJuego, type ModoJuego } from '@/golf/core/rule
 import { isTeamFormat } from '@/golf/formats'
 import { esPrimerLugar } from '@/golf/core/posiciones'
 import {
+  COPY_SIN_GANADOR_NETO,
   equiposEnElPrimerLugar,
   posicionesDeEquiposRondaLibre,
   etiquetaDelResultadoDeEquipos,
@@ -737,7 +738,7 @@ export async function compartirResultado(data: ShareCardData): Promise<{ success
   const scoreText = scoreDelTextoParaCompartir(data)
   const resultadoDeRondaLibre = (r: ShareCardRondaLibre) =>
     r.contraElPar ? `${r.ganador} jugó contra el par`
-      : r.sinGanadorNeto ? 'Sin ganador neto (falta un hándicap)'
+      : r.sinGanadorNeto ? COPY_SIN_GANADOR_NETO
       : r.esEmpate ? 'Empate épico' : `${r.ganador} gano`
   const texto = data.tipo === 'ronda_libre'
     ? `${resultadoDeRondaLibre(data)} en ${data.courseName}! Score: ${scoreText}. Golfers+ golfersplus.vercel.app`

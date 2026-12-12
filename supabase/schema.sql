@@ -718,7 +718,8 @@ create table public."ronda_equipos" (
   "anotador_nombre" text,
   "drive_jugadores" text[],
   "drives" jsonb default '{}'::jsonb not null,
-  "terminado_at" timestamp with time zone
+  "terminado_at" timestamp with time zone,
+  "push_hoyos_avisados" integer default 0 not null
 );
 create table public."ronda_equipos_scores_orden" (
   "equipo_id" uuid not null,

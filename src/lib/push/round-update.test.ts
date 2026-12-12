@@ -8,6 +8,7 @@ import { pushTournamentUpdate } from './tournament-update'
 import { captureError } from '@/lib/error-tracking'
 import type { RoundPushSnapshot } from './round-snapshot'
 import type { PushSender } from './deliver'
+import type { TeamRow } from '@/golf/notifications/team-notification'
 import { createFakeAdmin, filterValue, opsOf, type FakeOp, type FakeResponse } from './__tests__/fake-admin'
 
 vi.mock('next/server', () => ({ after: vi.fn() }))
@@ -33,6 +34,7 @@ function snapshot(estado: 'en_curso' | 'finalizada'): RoundPushSnapshot {
     rondaId: 'r1', codigo: CODIGO, courseName: 'Los Leones', holes: 18, estado, formato: 'stroke_play',
     // El grupo cerró 3 hoyos: con cero hoyos cerrados el push en curso no sale (shouldNotifySpectators).
     players: [{ nombre: 'Ana', vsPar: 1, holesCompleted: 3, totalHoles: 18 }],
+    teams: null,
     hoyosCerrados: 3,
     participants: { creadorId: 'u9', adminUserId: null, playerUserIds: [], playerIds: ['j1'], teamScorerUserIds: [] },
   }
@@ -189,7 +191,7 @@ describe('buildRoundUpdatePayload — juegos con plata (Timba y Skins) sin ranki
     // Beto va mejor en golpes; en skins o puntos puede ir perdiendo: el aviso no los ordena por golpes.
     players: [{ nombre: 'Ana Pérez', vsPar: 4, holesCompleted: 9, totalHoles: 18 }, { nombre: 'Beto Soto', vsPar: -1, holesCompleted: 9, totalHoles: 18 }],
   })
-  const cuerpo = (s: RoundPushSnapshot) => JSON.parse(buildRoundUpdatePayload(s).payload) as { title: string; body: string }
+  const cuerpo = (s: RoundPushSnapshot) => JSON.parse(buildRoundUpdatePayload(s)) as { title: string; body: string }
 
   it('skins: el resultado final no anuncia a nadie por golpes', () => {
     const p = cuerpo(dos('finalizada', 'skins'))
@@ -201,8 +203,8 @@ describe('buildRoundUpdatePayload — juegos con plata (Timba y Skins) sin ranki
     expect(cuerpo(dos('en_curso', 'skins')).body).toBe('Skins: toca para ver la tabla.')
     expect(cuerpo(dos('en_curso', 'personalizado')).body).toBe('Timba libre: toca para ver la tabla.')
   })
-  it('stroke play, stableford y scramble siguen igual (ordenados por vs-par)', () => {
-    for (const f of ['stroke_play', 'stableford', 'scramble']) {
+  it('stroke play y stableford siguen igual (ordenados por vs-par)', () => {
+    for (const f of ['stroke_play', 'stableford']) {
       expect(cuerpo(dos('finalizada', f)).body).toBe('Soto -1 | Pérez +4')
     }
   })
@@ -272,7 +274,7 @@ describe('pushRoundUpdate — the tournament of the card', () => {
     const { admin } = adminWithOneUserWatcher()
     for (let i = 0; i < 3; i++) await pushRoundUpdate(admin, CODIGO, ok, enCurso(4))
     await runAfterResponse()
-    expect(vi.mocked(pushTournamentUpdate).mock.calls).toEqual([[admin, 'r1', ok]])
+    expect(vi.mocked(pushTournamentUpdate).mock.calls).toEqual([[admin, 'r1', ok, undefined]])
   })
 
   it('the tournament goes after the response: the group never waits for it', async () => {
@@ -292,7 +294,7 @@ describe('pushRoundUpdate — the tournament of the card', () => {
     const { admin } = createFakeAdmin(() => ({ data: [] }))
     await pushRoundUpdate(admin, CODIGO, ok, snapshot('finalizada'))
     await runAfterResponse()
-    expect(pushTournamentUpdate).toHaveBeenCalledWith(admin, 'r1', ok)
+    expect(pushTournamentUpdate).toHaveBeenCalledWith(admin, 'r1', ok, undefined)
   })
 
   it('skipTournamentFanOut leaves the tournament out (closeTournament sends its own final)', async () => {
@@ -308,5 +310,123 @@ describe('pushRoundUpdate — the tournament of the card', () => {
       .toEqual({ status: 'sent', sent: 1, failed: 0, transientFailed: 0, cleaned: 0, finished: true })
     await runAfterResponse()
     expect(captureError).toHaveBeenCalledWith(expect.any(Error), expect.objectContaining({ context: 'push.tournament-update' }))
+  })
+})
+
+describe('pushRoundUpdate — shared ball (scramble, foursome): one notification per team', () => {
+  const TIGRES = '0a1b2c3d-1111-4222-8333-444455556666'
+  const AGUILAS = '9f8e7d6c-1111-4222-8333-444455556666'
+  const team = (id: string, name: string, over: Partial<TeamRow> = {}): TeamRow =>
+    ({ id, name, position: '1', thru: 5, gross: { strokes: 19, vsPar: -1 }, netVsPar: -3, ...over })
+  const tigres = team(TIGRES, 'Los Tigres')
+  const aguilas = team(AGUILAS, 'Las Águilas', { position: '2', thru: 4, gross: { strokes: 18, vsPar: 1 }, netVsPar: 0 })
+  const inGross = (t: TeamRow): TeamRow => ({ ...t, netVsPar: null, netHidden: true })
+
+  const scramble = (rows: TeamRow[], over: Partial<RoundPushSnapshot> & { scoredByCaller?: string[] } = {}): RoundPushSnapshot => {
+    const { scoredByCaller, ...rest } = over
+    return {
+      ...snapshot('en_curso'), formato: 'scramble', players: [], hoyosCerrados: Math.min(...rows.map(r => r.thru)),
+      teams: { version: 1000, rows: { user: rows, device: rows.map(inGross) }, scoredByCaller: new Set(scoredByCaller ?? rows.map(r => r.id)) },
+      ...rest,
+    }
+  }
+
+  /** `ronda_equipos.push_hoyos_avisados` of each team, and two followers: an account and a phone without one. */
+  function adminWithTeams(notified: Record<string, number> = {}, updateError?: { message: string; code: string }) {
+    return createFakeAdmin((op: FakeOp) => {
+      if (op.table === 'ronda_equipos' && op.verb === 'update') {
+        if (updateError) return { error: updateError }
+        const id = filterValue(op, 'id') as string
+        const n = (op.payload as { push_hoyos_avisados: number }).push_hoyos_avisados
+        if (filterValue(op, 'push_hoyos_avisados') !== n || (notified[id] ?? 0) >= n) return { data: [] }
+        notified[id] = n
+        return { data: [{ id }] }
+      }
+      if (op.table === 'round_watchers' && op.verb === 'select') {
+        return { data: [{ user_id: 'u1', push_subscription_id: null }, { user_id: null, push_subscription_id: 's2' }] }
+      }
+      if (op.table === 'push_subscriptions' && op.verb === 'select') {
+        const account = { id: 's1', user_id: 'u1', endpoint: 'https://push/account', p256dh: 'p', auth: 'a' }
+        const phone = { id: 's2', user_id: null, endpoint: 'https://push/phone', p256dh: 'p', auth: 'a' }
+        return { data: op.filters.some(([, column]) => column === 'user_id') ? [account] : [phone] }
+      }
+      return undefined
+    })
+  }
+
+  function recorder() {
+    const calls: Array<{ to: string; title: string; body: string; tag: string; finished: boolean; version: number; topic?: string }> = []
+    const send: PushSender = async (s, payload, o) => {
+      const { title, body, tag, finished, data } = JSON.parse(payload)
+      calls.push({ to: s.endpoint.split('/').pop()!, title, body, tag, finished, version: data.version, topic: o.topic })
+    }
+    return { calls, send, to: (who: string) => calls.filter(c => c.to === who) }
+  }
+
+  it('each team that closed a hole goes in its own notification, with its own topic, version and net for each audience', async () => {
+    const { admin, ops } = adminWithTeams()
+    const r = recorder()
+    expect(await pushRoundUpdate(admin, CODIGO, r.send, scramble([tigres, aguilas]))).toMatchObject({ status: 'sent', sent: 4, finished: false })
+    expect(r.to('account')).toEqual([
+      { to: 'account', title: 'Los Tigres · Thru 5', body: '1 · -3 neto (19 gross)', tag: `golfers-spectator-${CODIGO}/${TIGRES}`, finished: false, version: 1000, topic: '0a1b2c3d111142228333444455556666' },
+      { to: 'account', title: 'Las Águilas · Thru 4', body: '2 · E neto (18 gross)', tag: `golfers-spectator-${CODIGO}/${AGUILAS}`, finished: false, version: 1000, topic: '9f8e7d6c111142228333444455556666' },
+    ])
+    expect(r.to('phone').map(c => c.body)).toEqual(['1 · Gross -1 (19)', '2 · Gross +1 (18)'])
+    expect(opsOf(ops, 'rondas_libres', 'update')).toHaveLength(0)
+  })
+
+  it('a team does not wait for the one behind, and a hole goes once', async () => {
+    const notified = { [TIGRES]: 4, [AGUILAS]: 4 }
+    const { admin } = adminWithTeams(notified)
+    const r = recorder()
+    await Promise.all([pushRoundUpdate(admin, CODIGO, r.send, scramble([tigres, aguilas])), pushRoundUpdate(admin, CODIGO, r.send, scramble([tigres, aguilas]))])
+    expect(r.to('account').map(c => c.title)).toEqual(['Los Tigres · Thru 5'])
+    expect(notified).toEqual({ [TIGRES]: 5, [AGUILAS]: 4 })
+    expect(await pushRoundUpdate(admin, CODIGO, r.send, scramble([tigres, aguilas]))).toEqual({ status: 'skipped', reason: 'hoyo_ya_avisado' })
+  })
+
+  it('one phone per team: the half entered hole of another team waits for its own phone', async () => {
+    const { admin } = adminWithTeams()
+    const r = recorder()
+    await pushRoundUpdate(admin, CODIGO, r.send, scramble([tigres, aguilas], { scoredByCaller: [AGUILAS] }))
+    expect(r.to('account').map(c => c.title)).toEqual(['Las Águilas · Thru 4'])
+  })
+
+  it('nothing goes until a team closes its first hole, and one that has not started is not told', async () => {
+    const notStarted = team(AGUILAS, 'Las Águilas', { position: null, thru: 0, gross: { strokes: 0, vsPar: 0 }, netVsPar: 0 })
+    const { admin, ops } = adminWithTeams()
+    const r = recorder()
+    expect(await pushRoundUpdate(admin, CODIGO, r.send, scramble([notStarted]))).toEqual({ status: 'skipped', reason: 'sin_puntajes' })
+    expect(ops).toHaveLength(0)
+    await pushRoundUpdate(admin, CODIGO, r.send, scramble([tigres, notStarted]))
+    expect(r.to('account').map(c => c.title)).toEqual(['Los Tigres · Thru 5'])
+  })
+
+  it('the round ends with a single notification, with who won, under the tag of the round', async () => {
+    const { admin, ops } = adminWithTeams({ [TIGRES]: 18, [AGUILAS]: 18 })
+    const r = recorder()
+    const result = await pushRoundUpdate(admin, CODIGO, r.send, scramble([{ ...tigres, thru: 18 }, { ...aguilas, thru: 18 }], { estado: 'finalizada' }))
+    expect(result).toMatchObject({ status: 'sent', sent: 2, finished: true })
+    expect(r.calls).toEqual([
+      { to: 'account', title: 'Resultado final · Los Leones', body: 'Los Tigres · -3 neto (19 gross)', tag: `golfers-spectator-${CODIGO}`, finished: true, version: 1000, topic: CODIGO },
+      { to: 'phone', title: 'Resultado final · Los Leones', body: 'Clasificación gross: Los Tigres · -1 (19)', tag: `golfers-spectator-${CODIGO}`, finished: true, version: 1000, topic: CODIGO },
+    ])
+    expect(opsOf(ops, 'ronda_equipos', 'update')).toHaveLength(0)
+  })
+
+  it('without the column yet (deploy before the migration) the hole is notified anyway', async () => {
+    const { admin } = adminWithTeams({}, { message: 'column does not exist', code: '42703' })
+    const r = recorder()
+    expect(await pushRoundUpdate(admin, CODIGO, r.send, scramble([tigres]))).toMatchObject({ status: 'sent', sent: 2 })
+    expect(captureError).toHaveBeenCalledWith(expect.any(Error), expect.objectContaining({ level: 'warning' }))
+  })
+
+  it('the tournament hears which teams moved; when the card closes, all of them', async () => {
+    const { admin } = adminWithTeams({ [AGUILAS]: 4 })
+    const r = recorder()
+    await pushRoundUpdate(admin, CODIGO, r.send, scramble([tigres, aguilas]))
+    await pushRoundUpdate(admin, CODIGO, r.send, scramble([tigres, aguilas], { estado: 'finalizada' }))
+    await runAfterResponse()
+    expect(vi.mocked(pushTournamentUpdate).mock.calls.map(c => c[3])).toEqual([[TIGRES], undefined])
   })
 })

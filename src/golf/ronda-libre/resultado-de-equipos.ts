@@ -31,6 +31,9 @@ export function sinGanadorNeto(ranking: readonly (FilaDelRankingDeEquipos & { si
   return ranking.length >= EQUIPOS_PARA_COMPETIR && ranking.some(t => !!t.sinHandicap && t.holesPlayed > 0)
 }
 
+/** Por qué no se corona a nadie (`sinGanadorNeto`), en una línea: el texto que se comparte y el aviso a los seguidores. */
+export const COPY_SIN_GANADOR_NETO = 'Sin ganador neto (falta un hándicap)'
+
 /** Un solo equipo en la ronda: no hay rival a quien ganarle. */
 export function juegaContraElPar(cantidadDeEquipos: number): boolean {
   return cantidadDeEquipos < EQUIPOS_PARA_COMPETIR
