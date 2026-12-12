@@ -58,7 +58,7 @@ export function PostRondaLinks({ isAnonymous, onRequireAuth }: { isAnonymous: bo
  *
  * El alto se mide (cambia con el texto y el ancho) y se reserva con un espacio al final de la página, menos el de la
  * barra de navegación: esa ya ocupa su lugar después de la página, y este pie la cubre. Nunca como `padding` del
- * `body`: subiría la barra de navegación al llegar al final.
+ * `body`: dejaría una franja vacía sobre ella.
  */
 /**
  * Por sobre la barra de navegación de abajo (Navbar, z-index 99, archivo protegido): le gana sin depender del

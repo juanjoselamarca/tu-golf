@@ -221,14 +221,17 @@ describe('Canario: Layout no importa componentes pesados que puedan bloquear', (
     expect(css).toContain('body > main > * { width: 100%; }')
     expect(css).not.toMatch(/padding-bottom:[^;]*--bottom-nav-height/)
     expect(readFile('app/layout.tsx')).toContain('<main>{children}</main>')
-    // Padding on body lifts the sticky bottom nav at the end of the scroll.
+    // Padding on body leaves an empty strip above the bottom nav.
     const paddingOnBody = (fs.readdirSync(SRC, { recursive: true }) as string[])
       .filter((f) => /\.tsx?$/.test(f) && !/\.test\./.test(f) && /body\.style\.padding/.test(readFile(f)))
     expect(paddingOnBody).toEqual([])
 
     const navbar = readFile('components/Navbar.tsx')
     const bottomNav = navbar.slice(navbar.indexOf('data-navbar="bottom"'))
-    expect(bottomNav.slice(0, bottomNav.indexOf('}}>'))).toMatch(/position: 'sticky', bottom: 0, order: 1,[^]*zIndex: 99,/)
+    expect(bottomNav.slice(0, bottomNav.indexOf('}}>'))).toMatch(/position: 'fixed', bottom: 0, left: 0, right: 0, order: 1,[^]*zIndex: 99,/)
+    // Its place in the flow is as tall as the nav itself: 1px border + the row + the home indicator.
+    const row = Number(bottomNav.match(/height: '(\d+)px'/)?.[1])
+    expect(navbar).toContain(`<div aria-hidden style={{ order: 1, flexShrink: 0, height: 'calc(${row + 1}px + env(safe-area-inset-bottom, 0px))' }} />\n          <nav data-navbar="bottom"`)
   })
 
   it('never sizes a view by the whole screen: with the nav bars a short page scrolls into an empty strip', () => {

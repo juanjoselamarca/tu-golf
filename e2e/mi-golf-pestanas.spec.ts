@@ -225,7 +225,7 @@ test.describe('Mi Golf: pestañas Resumen · Rondas · Torneos sobre datos sembr
         const r = e.getBoundingClientRect()
         if (r.height > 0 && r.top < tope) tope = r.top
       }
-      // En main y no en body: la barra inferior va en el flujo, y un relleno de body la subiría con el scroll.
+      // En main y no en body: el lugar de la barra inferior va en el flujo, después de main.
       document.querySelector<HTMLElement>('body > main')!.style.paddingBottom = `${window.innerHeight}px`
       const falta = (tope - 8) - b.getBoundingClientRect().bottom
       if (falta > 0) {
