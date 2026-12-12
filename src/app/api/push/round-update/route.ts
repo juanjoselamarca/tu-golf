@@ -28,8 +28,9 @@
  * reciben. Con 200 el reintento no se disparaba nunca (review #449 M1).
  *
  * Una ronda en curso responde 200 con `skipped` y no empuja nada si el grupo
- * todavía no cierra ningún hoyo (`sin_puntajes`) o si el último hoyo cerrado ya
- * se avisó (`hoyo_ya_avisado`): un resumen por hoyo (LB Open, 10-dic-2026).
+ * (en scramble y foursome, ningún equipo) todavía no cierra un hoyo
+ * (`sin_puntajes`) o si el último hoyo cerrado ya se avisó (`hoyo_ya_avisado`):
+ * un aviso por hoyo (LB Open, 10-dic-2026).
  */
 
 import { NextRequest, NextResponse } from 'next/server'
