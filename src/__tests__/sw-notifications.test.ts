@@ -22,10 +22,18 @@ type Listener = (event: unknown) => void
 const DEVICE = { endpoint: 'https://fcm.googleapis.com/fcm/send/dev1', keys: { p256dh: 'P', auth: 'AUTHSECRET' } }
 const NEXT_DEVICE = { endpoint: 'https://fcm.googleapis.com/fcm/send/dev1-rotado', keys: { p256dh: 'P2', auth: 'AUTHSECRET2' } }
 
-function loadServiceWorker() {
+const UA = {
+  iphoneApp: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148',
+  iphoneChrome: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/140.0.0.0 Mobile/15E148 Safari/604.1',
+  ipadAndMacSafari: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15',
+  androidChrome: 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36',
+  firefox: 'Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0',
+}
+
+function loadServiceWorker(userAgent = UA.androidChrome) {
   const listeners = new Map<string, Listener>()
   const showNotification = vi.fn(async () => {})
-  const getNotifications = vi.fn(async (): Promise<Array<{ title: string; body: string; data: Record<string, unknown> }>> => [])
+  const getNotifications = vi.fn(async (): Promise<Array<{ title: string; body: string; data: Record<string, unknown>; close: () => void }>> => [])
   const getSubscription = vi.fn(async () => ({ toJSON: () => DEVICE }))
   const subscribe = vi.fn(async () => ({ toJSON: () => NEXT_DEVICE }))
   const fetch = vi.fn(async () => ({ ok: true, status: 200 }))
@@ -36,6 +44,7 @@ function loadServiceWorker() {
     clients: { claim: vi.fn(), matchAll: vi.fn(async () => [{ postMessage, url: 'https://golfersplus.vercel.app/en-vivo', focus: vi.fn(), navigate: vi.fn() }]), openWindow: vi.fn() },
     registration: { showNotification, getNotifications, pushManager: { getSubscription, subscribe } },
     location: { origin: 'https://golfersplus.vercel.app' },
+    navigator: { userAgent },
   }
   // One store per cache name: key → body. Pending "Dejar de seguir" keeps the tap time; the stopped ones, the message.
   const stores = new Map<string, Map<string, string>>()
@@ -221,6 +230,19 @@ describe('public/sw.js — la notificación del espectador se reemplaza por tag'
       await vi.advanceTimersByTimeAsync(9_999)
       expect(sw.showNotification).not.toHaveBeenCalled()
       await vi.advanceTimersByTimeAsync(1)
+      expect(sw.showNotification).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('a show whose read of the tray never answers is shown after 5 s', async () => {
+    vi.useFakeTimers()
+    try {
+      sw = loadServiceWorker(UA.iphoneApp)
+      sw.getNotifications.mockImplementation((() => new Promise(() => {})) as never)
+      void dispatch(sw.listeners, 'push', { data: { json: () => serverPayload } })
+      await vi.advanceTimersByTimeAsync(5_000)
       expect(sw.showNotification).toHaveBeenCalledTimes(1)
     } finally {
       vi.useRealTimers()
@@ -422,7 +444,78 @@ function followPayload(tag: string, version: number, finished = false, title = `
 }
 const pushFollow = (p: ReturnType<typeof followPayload>) => dispatch(sw.listeners, 'push', { data: { json: () => p } })
 /** What the OS shows for a notification the service worker displayed. */
-const shownAs = ([title, options]: [string, Record<string, unknown>]) => ({ title, body: options.body as string, data: options.data as Record<string, unknown> })
+const shownAs = ([title, options]: [string, Record<string, unknown>], close: () => void = () => {}) => ({
+  title, body: options.body as string, data: options.data as Record<string, unknown>, close,
+})
+
+describe('public/sw.js — iOS does not replace by tag: what is shown is closed first', () => {
+  beforeEach(() => { sw = loadServiceWorker(UA.iphoneApp) })
+
+  /** A tray like the one of iOS: every notification is added, and only close() takes one out. */
+  function trayOfIos() {
+    const tray: Array<ReturnType<typeof shownAs> & { tag: unknown }> = []
+    sw.showNotification.mockImplementation((async (title: string, options: Record<string, unknown>) => {
+      const entry = { ...shownAs([title, options], () => { tray.splice(tray.indexOf(entry), 1) }), tag: options.tag }
+      tray.push(entry)
+    }) as never)
+    sw.getNotifications.mockImplementation((async ({ tag }: { tag: string }) => tray.filter((n) => n.tag === tag)) as never)
+    return tray
+  }
+  const titles = (tray: ReturnType<typeof trayOfIos>) => tray.map((n) => n.title)
+
+  it('two groups closing a hole at once leave one notification, the newest, in any order', async () => {
+    const tag = tournamentTag('copa-leones')
+    for (const versions of [[100, 200], [200, 100]]) {
+      sw = loadServiceWorker(UA.iphoneApp)
+      const tray = trayOfIos()
+      await Promise.all(versions.map((v) => pushFollow(followPayload(tag, v))))
+      expect(titles(tray), versions.join()).toEqual(['Copa Leones · v200'])
+    }
+  })
+
+  it('the final takes the place of the last board', async () => {
+    const tray = trayOfIos()
+    const tag = tournamentTag('copa-leones')
+    await pushFollow(followPayload(tag, 1800))
+    await pushFollow(followPayload(tag, 1802, true, 'Resultado final · Copa Leones'))
+    expect(titles(tray)).toEqual(['Resultado final · Copa Leones'])
+  })
+
+  it('a followed round (no version) leaves one notification, and another round keeps its own', async () => {
+    const tray = trayOfIos()
+    const push = (payload: Record<string, unknown>) => dispatch(sw.listeners, 'push', { data: { json: () => payload } })
+    await push({ ...serverPayload, tag: spectatorTag('OTRA'), title: 'Otra ronda' })
+    await push(serverPayload)
+    await push(serverPayload)
+    expect(titles(tray)).toEqual(['Otra ronda', serverPayload.title])
+  })
+
+  it('only WebKit closes what is shown; the others replace it in place', async () => {
+    const closes = async (userAgent: string) => {
+      sw = loadServiceWorker(userAgent)
+      const close = vi.fn()
+      const tag = tournamentTag('copa-leones')
+      await pushFollow(followPayload(tag, 100))
+      sw.getNotifications.mockResolvedValue([shownAs(lastCall(), close)])
+      await pushFollow(followPayload(tag, 200))
+      await pushFollow(followPayload(tag, 300, true))
+      expect(sw.showNotification, userAgent).toHaveBeenCalledTimes(3)
+      return close.mock.calls.length > 0
+    }
+    for (const ua of [UA.iphoneApp, UA.iphoneChrome, UA.ipadAndMacSafari]) expect(await closes(ua), ua).toBe(true)
+    for (const ua of [UA.androidChrome, UA.firefox]) expect(await closes(ua), ua).toBe(false)
+  })
+
+  it('one that fails to show does not hold back the next one of its tag', async () => {
+    const tray = trayOfIos()
+    const tag = tournamentTag('copa-leones')
+    await pushFollow(followPayload(tag, 100))
+    sw.showNotification.mockRejectedValueOnce(new Error('denied') as never)
+    await expect(pushFollow(followPayload(tag, 200))).rejects.toThrow('denied')
+    await pushFollow(followPayload(tag, 300))
+    expect(titles(tray)).toEqual(['Copa Leones · v300'])
+  })
+})
 
 describe('public/sw.js — a followed tournament, player or team', () => {
   it('the three tags are silent and persistent, and carry the version and what is followed', async () => {

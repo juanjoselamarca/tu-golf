@@ -180,6 +180,13 @@ function clearTag(tag) {
   })
 }
 
+// WebKit (Safari, and every browser on iOS) stacks notifications of the same tag instead of replacing them (WebKit bug
+// 258922): there the shown ones are closed first. The other browsers replace them in place, without a gap.
+function stacksSameTag() {
+  const ua = self.navigator.userAgent
+  return ua.includes('AppleWebKit') && !/Chrome|Chromium/.test(ua)
+}
+
 function showNow(p, tag) {
   const finished = p.finished === true
   const version = versionOf(p)
@@ -187,11 +194,13 @@ function showNow(p, tag) {
   if (finished) finishedTags.set(tag, version)
   else finishedTags.delete(tag)
   const show = (title, payload) => self.registration.showNotification(title || 'Golfers+', buildOptions(payload))
-  if (finished || version == null) return show(p.title, p)
+  const stacks = stacksSameTag()
+  if (!stacks && (finished || version == null)) return show(p.title, p)
   return shownWithTag(tag)
     .catch(() => [])
     .then((shown) => {
-      const current = shown.find((n) => newerThan(n, version))
+      const current = finished || version == null ? null : shown.find((n) => newerThan(n, version))
+      if (stacks) shown.forEach((n) => n.close())
       if (!current) return show(p.title, p)
       return show(current.title, { body: current.body, tag, type: current.data.type, finished: current.data.finished, data: current.data })
     })
