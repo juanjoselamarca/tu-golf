@@ -63,7 +63,7 @@ const ACCENT_STYLES: Record<DemoCard['accent'], { border: string; shadow: string
 
 export default function DemoPage() {
   return (
-    <div style={{ minHeight: '100vh', background: theme.bg, padding: '32px 16px 80px' }}>
+    <div style={{ flex: '1 0 auto', background: theme.bg, padding: '32px 16px 80px' }}>
       <div style={{ maxWidth: '720px', margin: '0 auto' }}>
         {/* Hero */}
         <div style={{ textAlign: 'center', marginBottom: '32px' }}>

@@ -5,7 +5,7 @@ const bloque = { background: 'var(--surface-border)', borderRadius: '8px' }
 
 export default function EventoLoading() {
   return (
-    <main style={{ minHeight: '100dvh', background: 'var(--bg)' }} aria-busy="true" aria-label="Cargando">
+    <main style={{ flex: '1 0 auto', background: 'var(--bg)' }} aria-busy="true" aria-label="Cargando">
       <div style={{ maxWidth: '480px', margin: '0 auto', padding: '32px 16px 48px' }}>
         <div style={{ ...bloque, width: '140px', height: '14px' }} />
         <div style={{ ...bloque, width: '220px', height: '28px', marginTop: '12px' }} />

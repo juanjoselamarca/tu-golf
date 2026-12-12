@@ -39,7 +39,7 @@ export default async function OrganizadorPage() {
 
   return (
     <div
-      className="min-h-screen"
+      className="grow shrink-0"
       style={{ background: 'var(--bg-surface)', paddingBottom: '44px' }}
     >
       <div className="mx-auto max-w-[640px] px-4 pt-6">

@@ -97,7 +97,7 @@ export default function IndicesPage() {
   const [activeTab, setActiveTab] = useState<'cpi' | 'gwi' | 'indice'>('cpi')
 
   return (
-    <div style={{ background: bg, minHeight: '100dvh', paddingBottom: '100px' }}>
+    <div style={{ background: bg, flex: '1 0 auto', paddingBottom: '100px' }}>
       <style>{`
         @keyframes labPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
       `}</style>

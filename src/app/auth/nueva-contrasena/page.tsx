@@ -34,7 +34,7 @@ export default function NuevaContrasenaPage() {
   const [ver, setVer] = useState(false)
 
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--bg-surface)' }}>
+    <div style={{ flex: '1 0 auto', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--bg-surface)' }}>
       <div
         style={{
           background:   'var(--bg-card-light)',

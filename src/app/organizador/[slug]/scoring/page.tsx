@@ -36,7 +36,7 @@ const SIN_TARJETAS: TarjetaDeGrupo[] = []
 
 function CenteredScreen({ children }: { children: React.ReactNode }) {
   return (
-    <div style={{ background: 'var(--bg-surface)', minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+    <div style={{ background: 'var(--bg-surface)', flex: '1 0 auto', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
       {children}
     </div>
   )
@@ -158,7 +158,7 @@ export default function ScoringPage() {
   }
 
   return (
-    <div style={{ background: 'var(--bg-surface)', minHeight: '100vh' }}>
+    <div style={{ background: 'var(--bg-surface)', flex: '1 0 auto' }}>
       <ScoringHeader
         name={tournament.name}
         slug={tournament.slug}

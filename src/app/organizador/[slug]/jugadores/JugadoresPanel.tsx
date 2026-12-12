@@ -327,7 +327,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories,
 
   return (
     // Holgura inferior = altura medida de la barra fija de acciones, así no tapa la tabla.
-    <div className="organizador-jugadores-panel" style={{ '--alto-barra': `${altoBarra}px`, background: 'var(--bg)', minHeight: '100vh', paddingBottom: 'calc(var(--alto-barra) + 24px)' } as CSSProperties}>
+    <div className="organizador-jugadores-panel" style={{ '--alto-barra': `${altoBarra}px`, background: 'var(--bg)', flex: '1 0 auto', paddingBottom: 'calc(var(--alto-barra) + 24px)' } as CSSProperties}>
       <EncabezadoDelPanel
         nombre={tournament.name}
         // Sin «(VARONES)»: es la carta que apunta el torneo, no un torneo solo de varones (C9, 07-dic).

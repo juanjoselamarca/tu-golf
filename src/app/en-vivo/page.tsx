@@ -132,7 +132,7 @@ export default function EnVivoPage() {
   }
 
   return (
-    <div style={{ background: 'var(--bg)', minHeight: '100dvh', padding: '0 0 100px' }}>
+    <div style={{ background: 'var(--bg)', flex: '1 0 auto', padding: '0 0 100px' }}>
       {/* Header sticky */}
       <div style={{
         position: 'sticky', top: 'var(--navbar-height)', zIndex: 40,

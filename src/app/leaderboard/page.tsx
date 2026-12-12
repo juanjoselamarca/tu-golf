@@ -88,7 +88,7 @@ export default function LeaderboardPage() {
         : simPlayers.filter(p => p.categoria === 'C')
 
   return (
-    <div className="min-h-screen" style={{ background: 'var(--bg)' }}>
+    <div className="grow shrink-0" style={{ background: 'var(--bg)' }}>
       {/* ── Hero — desktop ─────────────────────────────── */}
       <div className="hidden md:block relative overflow-hidden" style={{ minHeight: '160px', maxHeight: '200px' }}>
         <img

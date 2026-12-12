@@ -9,7 +9,9 @@ export default function ImportarLayout({ children }: { children: React.ReactNode
   return (
     <div
       style={{
-        minHeight: '100vh',
+        flex: '1 0 auto',
+        display: 'flex',
+        flexDirection: 'column',
         background: 'var(--bg)',
         color: 'var(--text)',
       }}

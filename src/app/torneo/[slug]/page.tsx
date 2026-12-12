@@ -366,7 +366,7 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
   const quedanEnCancha = quedaAlguienEnCancha(progresoDelEnVivo(hayEquipos ? formatoJuego : 'stroke_play', totalHoyos, players.map((p) => ({ thru: p.holes })), teamStandings))
 
   return (
-    <div style={{ minHeight: '100vh', background: 'var(--bg)' }}>
+    <div style={{ flex: '1 0 auto', background: 'var(--bg)' }}>
       <TournamentHeader
         tournamentName={tournamentName}
         courseName={tournament?.courses?.nombre ?? null}

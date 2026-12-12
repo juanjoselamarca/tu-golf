@@ -103,7 +103,7 @@ export function PerfilView({ initialProfile, userEmail, tourneysPlayed, cpiData,
   return (
     <div style={{
       background: 'var(--bg-surface)',
-      minHeight: '100vh',
+      flex: '1 0 auto',
       paddingTop: '16px',
       paddingLeft: '16px',
       paddingRight: '16px',

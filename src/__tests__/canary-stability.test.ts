@@ -231,6 +231,15 @@ describe('Canario: Layout no importa componentes pesados que puedan bloquear', (
     expect(bottomNav.slice(0, bottomNav.indexOf('}}>'))).toMatch(/position: 'sticky', bottom: 0, order: 1,[^]*zIndex: 99,/)
   })
 
+  it('never sizes a view by the whole screen: with the nav bars a short page scrolls into an empty strip', () => {
+    // Without the Navbar, or (global-error) without globals.css.
+    const withoutBars = /^app\/(admin|login|register|planes|coach\/sesion)\/|\/score(-grupo)?\/|^app\/global-error\.tsx$|ScorerMessageScreen|StepCelebration/
+    const offenders = (fs.readdirSync(SRC, { recursive: true }) as string[])
+      .filter((f) => /\.tsx?$/.test(f) && !/\.test\./.test(f) && !withoutBars.test(f))
+      .filter((f) => /(minHeight|min-height):\s*['"`]?(calc\()?100d?vh|min-h-(screen|dvh)/.test(readFile(f)))
+    expect(offenders).toEqual([])
+  })
+
   it('gives the installed iOS app a 180px PNG icon: iOS ignores an SVG one and shows a generic letter', () => {
     const png = fs.readFileSync(path.join(SRC, 'app/apple-icon.png'))
     expect(png.subarray(1, 4).toString()).toBe('PNG')

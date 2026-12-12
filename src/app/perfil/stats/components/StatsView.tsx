@@ -83,7 +83,7 @@ export function StatsView({ rondas: rondasOError }: Props) {
 
   if (rondasOError === null) {
     return (
-      <div style={{ background: C.bg, minHeight: '100vh', padding: '16px' }}>
+      <div style={{ background: C.bg, flex: '1 0 auto', padding: '16px' }}>
         <div style={{ maxWidth: 800, margin: '0 auto' }}>
           {volver}
           <div style={{ minHeight: '60vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -99,7 +99,7 @@ export function StatsView({ rondas: rondasOError }: Props) {
     : ''
 
   return (
-    <div style={{ background: C.bg, minHeight: '100vh', padding: '16px 16px 84px' }}>
+    <div style={{ background: C.bg, flex: '1 0 auto', padding: '16px 16px 84px' }}>
       <div style={{ maxWidth: 800, margin: '0 auto' }}>
 
         {volver}

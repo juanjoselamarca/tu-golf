@@ -46,7 +46,7 @@ export function CoachGatePage() {
           50% { opacity: 0.75; }
         }
         .gate-wrap {
-          min-height: calc(100vh - 52px);
+          flex: 1 0 auto;
           display: flex;
           flex-direction: column;
           align-items: center;

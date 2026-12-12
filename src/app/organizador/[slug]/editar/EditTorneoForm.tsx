@@ -94,7 +94,7 @@ export default function EditTorneoForm({ tournament, courses }: Props) {
   const etiquetaTees = tournament.tees_etiqueta ? tournament.tees_etiqueta.charAt(0).toUpperCase() + tournament.tees_etiqueta.slice(1) : null
 
   return (
-    <div style={{ background: 'var(--bg)', minHeight: '100vh' }}>
+    <div style={{ background: 'var(--bg)', flex: '1 0 auto' }}>
       <div style={{ maxWidth: 600, margin: '0 auto', padding: '12px 16px 32px' }}>
         <Link href={regreso} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 44, color: 'var(--text-2)', fontSize: 15, textDecoration: 'none' }}>
           <span aria-hidden="true" style={{ fontSize: 18 }}>←</span> Preparar

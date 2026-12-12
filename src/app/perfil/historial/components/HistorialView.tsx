@@ -199,7 +199,7 @@ export function HistorialView({ userId, initialRounds, initialLoadError, stats, 
   }
 
   return (
-    <div style={{ background: 'var(--bg)', minHeight: '100vh' }}>
+    <div style={{ background: 'var(--bg)', flex: '1 0 auto' }}>
       <HistorialHeader pills={pills} totalRounds={totalRounds} progress={progress} />
 
       <div style={{ maxWidth: '1000px', margin: '0 auto', padding: '20px 16px 84px' }}>

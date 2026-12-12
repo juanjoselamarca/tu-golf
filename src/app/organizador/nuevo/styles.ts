@@ -12,7 +12,7 @@
 // Lienzo de pantalla completa del wizard (editor y modal de arranque).
 
 export const pageStyle: React.CSSProperties = {
-  minHeight: '100vh',
+  flex: '1 0 auto',
   background: 'var(--bg)',
   fontFamily: '"DM Sans", sans-serif',
   color: 'var(--text)',

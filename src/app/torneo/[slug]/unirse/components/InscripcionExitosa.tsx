@@ -6,7 +6,7 @@ export function InscripcionExitosa({ slug, nombreTorneo }: { slug: string; nombr
   return (
     <div
       style={{
-        minHeight: '100vh',
+        flex: '1 0 auto',
         background: 'var(--bg)',
         display: 'flex',
         flexDirection: 'column',

@@ -2,7 +2,7 @@
  *  Next.js lo muestra automáticamente mientras el page.tsx hace fetch. */
 export default function TorneoSlugLoading() {
   return (
-    <div style={{ minHeight: '100vh', background: 'var(--bg)', padding: '24px 16px' }}>
+    <div style={{ flex: '1 0 auto', background: 'var(--bg)', padding: '24px 16px' }}>
       <div style={{ maxWidth: 800, margin: '0 auto' }}>
         {/* Header skeleton */}
         <div style={{ marginBottom: 32 }}>

@@ -25,7 +25,7 @@ export function BrandedLoading({
     <div
       style={{
         background: bg,
-        minHeight: '100dvh',
+        flex: '1 0 auto',
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
