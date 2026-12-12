@@ -16,6 +16,7 @@ import { AvisoSoloBruto } from './components/AvisoSoloBruto'
 import TournamentTabs from '@/components/TournamentTabs'
 import type { GroupData } from '@/components/TournamentTabs'
 import TeamLeaderboard from './en-vivo/formats/TeamLeaderboard'
+import { EquiposPorJugar, muestraEquiposSinIniciar } from './components/EquiposPorJugar'
 import type { LiveTeam } from './en-vivo/types'
 import { progresoDelEnVivo, quedaAlguienEnCancha } from './en-vivo/progreso-en-vivo'
 import { estadoDelTorneo, type EstadoDelTorneo } from '@/golf/tournament-live-status'
@@ -355,6 +356,11 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
   const hayScores = hayScoresEn(players, teamStandings)
     || (hayEquipos && withdrawnPlayers.some((w) => (w.score?.hoyos ?? 0) > 0))
   const hasData = (players.length > 0 || hayEquipos) && (hayScores || antesDeJugarse || estado === 'en_curso')
+  // Por equipos y sin iniciar: los equipos con score se crean al iniciar; hasta entonces la ficha muestra los equipos
+  // armados (grupos), nunca la tabla individual con el HCP de cada jugador.
+  const equiposSinIniciar = muestraEquiposSinIniciar({
+    formato: formatoJuego, status: tournament.status, antesDeJugarse, hayEquipos, groups: groupsData,
+  })
   const codigoParaUnirse = admiteUnirse ? tournament.codigo ?? null : null
   const showEventCard = muestraTarjetaDelEvento(piezas, isOpen, isClosed, estado, players, hayEquipos)
   const quedanEnCancha = quedaAlguienEnCancha(progresoDelEnVivo(hayEquipos ? formatoJuego : 'stroke_play', totalHoyos, players.map((p) => ({ thru: p.holes })), teamStandings))
@@ -469,8 +475,10 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
       {/* Copa cerrada: sin tabla, el contenedor no deja un hueco vacío entre la copa y «Compartir». */}
       <div className={`max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 ${piezas.tabla ? 'py-7' : ''}`}>
         {/* Filas individuales en bruto: el aviso va con la tabla individual. En match play van así para todos: sin CTA de login. */}
-        {piezas.tabla && hasData && (vista.soloBruto || (vista.filasSoloBruto && !hayEquipos)) && <AvisoSoloBruto slug={params.slug} sinCta={isMatchPlayFormat(formatoJuego)} />}
-        {!piezas.tabla ? null : hasData && hayEquipos ? (
+        {piezas.tabla && hasData && !equiposSinIniciar && (vista.soloBruto || (vista.filasSoloBruto && !hayEquipos)) && <AvisoSoloBruto slug={params.slug} sinCta={isMatchPlayFormat(formatoJuego)} />}
+        {!piezas.tabla ? null : hasData && equiposSinIniciar ? (
+          <EquiposPorJugar groups={groupsData} players={players} playerIdToIndex={playerIdToIndex} />
+        ) : hasData && hayEquipos ? (
           <TeamLeaderboard teams={teamStandings} holeCount={totalHoyos} formato={formatoJuego} delEvento={vistaDeEvento} />
         ) : hasData && players.length > 0 ? (
           <TournamentTabs
