@@ -99,7 +99,7 @@ export function StatsView({ rondas: rondasOError }: Props) {
     : ''
 
   return (
-    <div style={{ background: C.bg, minHeight: '100vh', padding: '16px', paddingBottom: 'calc(140px + env(safe-area-inset-bottom, 0px))' }}>
+    <div style={{ background: C.bg, minHeight: '100vh', padding: '16px 16px 84px' }}>
       <div style={{ maxWidth: 800, margin: '0 auto' }}>
 
         {volver}
