@@ -88,7 +88,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                   cuando no hay ronda activa no quede una franja vacía bajo la navbar. */}
               <LiveBadge />
               <FedegolfSync />
-              <main className="min-h-screen">{children}</main>
+              <main>{children}</main>
               <GlobalFooter />
             </PostHogProvider>
           </AuthProvider>
