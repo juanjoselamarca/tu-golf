@@ -13,7 +13,7 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import vm from 'node:vm'
 import { buildSpectatorNotification, spectatorTag } from '@/golf/notifications/spectator'
-import { playerTag, teamTag, tournamentTag } from '@/golf/notifications/tournament-follow'
+import { followTag, matchTag, playerTag, teamTag, tournamentTag } from '@/golf/notifications/tournament-follow'
 import { STOPPED_FOLLOWS_CACHE, unfollowedFromNotification } from '@/lib/tournament-notifications'
 import { STOPPED_ROUNDS_CACHE, UNFOLLOW_RETRY_DELAYS_MS } from '@/lib/round-notifications'
 
@@ -22,10 +22,21 @@ type Listener = (event: unknown) => void
 const DEVICE = { endpoint: 'https://fcm.googleapis.com/fcm/send/dev1', keys: { p256dh: 'P', auth: 'AUTHSECRET' } }
 const NEXT_DEVICE = { endpoint: 'https://fcm.googleapis.com/fcm/send/dev1-rotado', keys: { p256dh: 'P2', auth: 'AUTHSECRET2' } }
 
-function loadServiceWorker() {
+const UA = {
+  iphoneApp: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148',
+  iphoneChrome: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/140.0.0.0 Mobile/15E148 Safari/604.1',
+  ipadAndMacSafari: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15',
+  androidChrome: 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36',
+  firefox: 'Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0',
+}
+
+// The pause of sw.js before reading what is shown after a result: skipped here, except under a test's fake timers.
+const SETTLE_MS = 1000
+
+function loadServiceWorker(userAgent = UA.androidChrome) {
   const listeners = new Map<string, Listener>()
   const showNotification = vi.fn(async () => {})
-  const getNotifications = vi.fn(async (): Promise<Array<{ title: string; body: string; data: Record<string, unknown> }>> => [])
+  const getNotifications = vi.fn(async (): Promise<Array<{ title: string; body: string; data: Record<string, unknown>; close: () => void }>> => [])
   const getSubscription = vi.fn(async () => ({ toJSON: () => DEVICE }))
   const subscribe = vi.fn(async () => ({ toJSON: () => NEXT_DEVICE }))
   const fetch = vi.fn(async () => ({ ok: true, status: 200 }))
@@ -36,6 +47,7 @@ function loadServiceWorker() {
     clients: { claim: vi.fn(), matchAll: vi.fn(async () => [{ postMessage, url: 'https://golfersplus.vercel.app/en-vivo', focus: vi.fn(), navigate: vi.fn() }]), openWindow: vi.fn() },
     registration: { showNotification, getNotifications, pushManager: { getSubscription, subscribe } },
     location: { origin: 'https://golfersplus.vercel.app' },
+    navigator: { userAgent },
   }
   // One store per cache name: key → body. Pending "Dejar de seguir" keeps the tap time; the stopped ones, the message.
   const stores = new Map<string, Map<string, string>>()
@@ -59,7 +71,7 @@ function loadServiceWorker() {
   const sandbox: Record<string, unknown> = {
     self, caches, Date, Promise, JSON, Set, URL, Response, fetch,
     // Looked up on each call, so a test's fake timers apply.
-    setTimeout: (...a: Parameters<typeof setTimeout>) => setTimeout(...a),
+    setTimeout: (fn: () => void, ms?: number) => setTimeout(fn, ms === SETTLE_MS && !vi.isFakeTimers() ? 0 : ms),
     clearTimeout: (...a: Parameters<typeof clearTimeout>) => clearTimeout(...a),
   }
   // Sin la query (`?h=<huella>`): la lleva para que el navegador actualice el SW, no es parte del nombre del archivo.
@@ -221,6 +233,19 @@ describe('public/sw.js — la notificación del espectador se reemplaza por tag'
       await vi.advanceTimersByTimeAsync(9_999)
       expect(sw.showNotification).not.toHaveBeenCalled()
       await vi.advanceTimersByTimeAsync(1)
+      expect(sw.showNotification).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('a show whose read of the tray never answers is shown after 5 s', async () => {
+    vi.useFakeTimers()
+    try {
+      sw = loadServiceWorker(UA.iphoneApp)
+      sw.getNotifications.mockImplementation((() => new Promise(() => {})) as never)
+      void dispatch(sw.listeners, 'push', { data: { json: () => serverPayload } })
+      await vi.advanceTimersByTimeAsync(5_000)
       expect(sw.showNotification).toHaveBeenCalledTimes(1)
     } finally {
       vi.useRealTimers()
@@ -422,7 +447,305 @@ function followPayload(tag: string, version: number, finished = false, title = `
 }
 const pushFollow = (p: ReturnType<typeof followPayload>) => dispatch(sw.listeners, 'push', { data: { json: () => p } })
 /** What the OS shows for a notification the service worker displayed. */
-const shownAs = ([title, options]: [string, Record<string, unknown>]) => ({ title, body: options.body as string, data: options.data as Record<string, unknown> })
+const shownAs = ([title, options]: [string, Record<string, unknown>], close: () => void = () => {}) => ({
+  title, body: options.body as string, tag: options.tag as string, data: options.data as Record<string, unknown>, close,
+})
+
+describe('public/sw.js — iOS does not replace by tag: what is shown is closed first', () => {
+  beforeEach(() => { sw = loadServiceWorker(UA.iphoneApp) })
+
+  /** A tray like the one of iOS: every notification is added, and only close() takes one out. */
+  function trayOfIos() {
+    const tray: Array<ReturnType<typeof shownAs>> = []
+    sw.showNotification.mockImplementation((async (title: string, options: Record<string, unknown>) => {
+      const entry = shownAs([title, options], () => { tray.splice(tray.indexOf(entry), 1) })
+      tray.push(entry)
+    }) as never)
+    sw.getNotifications.mockImplementation((async (filter?: { tag: string }) => tray.filter((n) => !filter || n.tag === filter.tag)) as never)
+    return tray
+  }
+  const titles = (tray: ReturnType<typeof trayOfIos>) => tray.map((n) => n.title)
+
+  it('two groups closing a hole at once leave one notification, the newest, in any order', async () => {
+    const tag = tournamentTag('copa-leones')
+    for (const versions of [[100, 200], [200, 100]]) {
+      sw = loadServiceWorker(UA.iphoneApp)
+      const tray = trayOfIos()
+      await Promise.all(versions.map((v) => pushFollow(followPayload(tag, v))))
+      expect(titles(tray), versions.join()).toEqual(['Copa Leones · v200'])
+    }
+  })
+
+  it('the final takes the place of the last board', async () => {
+    const tray = trayOfIos()
+    const tag = tournamentTag('copa-leones')
+    await pushFollow(followPayload(tag, 1800))
+    await pushFollow(followPayload(tag, 1802, true, 'Resultado final · Copa Leones'))
+    expect(titles(tray)).toEqual(['Resultado final · Copa Leones'])
+  })
+
+  it('a followed round (no version) leaves one notification, and another round keeps its own', async () => {
+    const tray = trayOfIos()
+    const push = (payload: Record<string, unknown>) => dispatch(sw.listeners, 'push', { data: { json: () => payload } })
+    await push({ ...serverPayload, tag: spectatorTag('OTRA'), title: 'Otra ronda' })
+    await push(serverPayload)
+    await push(serverPayload)
+    expect(titles(tray)).toEqual(['Otra ronda', serverPayload.title])
+  })
+
+  it('only WebKit closes what is shown; the others replace it in place', async () => {
+    const closes = async (userAgent: string) => {
+      sw = loadServiceWorker(userAgent)
+      const close = vi.fn()
+      const tag = tournamentTag('copa-leones')
+      await pushFollow(followPayload(tag, 100))
+      sw.getNotifications.mockResolvedValue([shownAs(lastCall(), close)])
+      await pushFollow(followPayload(tag, 200))
+      await pushFollow(followPayload(tag, 300, true))
+      expect(sw.showNotification, userAgent).toHaveBeenCalledTimes(3)
+      return close.mock.calls.length > 0
+    }
+    for (const ua of [UA.iphoneApp, UA.iphoneChrome, UA.ipadAndMacSafari]) expect(await closes(ua), ua).toBe(true)
+    for (const ua of [UA.androidChrome, UA.firefox]) expect(await closes(ua), ua).toBe(false)
+  })
+
+  it('one that fails to show does not hold back the next one of its tag', async () => {
+    const tray = trayOfIos()
+    const tag = tournamentTag('copa-leones')
+    await pushFollow(followPayload(tag, 100))
+    sw.showNotification.mockRejectedValueOnce(new Error('denied') as never)
+    await expect(pushFollow(followPayload(tag, 200))).rejects.toThrow('denied')
+    await pushFollow(followPayload(tag, 300))
+    expect(titles(tray)).toEqual(['Copa Leones · v300'])
+  })
+})
+
+describe('public/sw.js — a cup: one notification per match, the same on every device', () => {
+  const ROOT = tournamentTag('copa-leones')
+  const M1 = matchTag('copa-leones', 'g1')
+  const M2 = matchTag('copa-leones', 'g2')
+  const OTHER_CUP = matchTag('copa-leones-2', 'g9')
+
+  /** The tray of each system: iOS adds every notification, the others replace the one with the same tag. */
+  function trayOf(ua: string, tray: Array<ReturnType<typeof shownAs>> = []) {
+    sw = loadServiceWorker(ua)
+    const drop = (entry: (typeof tray)[number]) => { if (tray.includes(entry)) tray.splice(tray.indexOf(entry), 1) }
+    sw.showNotification.mockImplementation((async (title: string, options: Record<string, unknown>) => {
+      if (ua === UA.androidChrome) tray.filter((n) => n.tag === options.tag).forEach(drop)
+      const entry = shownAs([title, options], () => drop(entry))
+      tray.push(entry)
+    }) as never)
+    sw.getNotifications.mockImplementation((async (filter?: { tag: string }) => tray.filter((n) => !filter || n.tag === filter.tag)) as never)
+    return () => tray.map((n) => n.title)
+  }
+  const clear = (tag: string) => dispatch(sw.listeners, 'message', { data: { type: 'CLEAR_NOTIFICATION', payload: { tag } } })
+  const withResults = (payload: ReturnType<typeof followPayload>, results: string[]) => ({ ...payload, results })
+
+  for (const [device, ua] of [['iPhone', UA.iphoneApp], ['Android', UA.androidChrome]] as const) {
+    it(`${device}: two matches closing a hole at once keep one each, and each result stays`, async () => {
+      const titles = trayOf(ua)
+      await Promise.all([pushFollow(followPayload(M1, 100, false, 'Match 1 · Thru 1')), pushFollow(followPayload(M2, 200, false, 'Match 2 · Thru 1'))])
+      await pushFollow(followPayload(M1, 300, false, 'Match 1 · Thru 2'))
+      expect(titles().sort()).toEqual(['Match 1 · Thru 2', 'Match 2 · Thru 1'])
+      await pushFollow(followPayload(M1, 400, true, 'Pérez le ganó 3&2 a Ross'))
+      await pushFollow(followPayload(M1, 300, false, 'Match 1 · Thru 2'))
+      await pushFollow(followPayload(M2, 500, true, 'Soto y Díaz, empate'))
+      expect(titles()).toEqual(['Pérez le ganó 3&2 a Ross', 'Soto y Díaz, empate'])
+    })
+
+    it(`${device}: the final of the cup leaves the results and takes out what was left in play, even if it arrives late`, async () => {
+      const titles = trayOf(ua)
+      await pushFollow(followPayload(OTHER_CUP, 100, false, 'Otra copa'))
+      await pushFollow(followPayload(M1, 400, true, 'Pérez le ganó 3&2 a Ross'))
+      await pushFollow(followPayload(M2, 500, false, 'Match 2 · Thru 8'))
+      await pushFollow(followPayload(ROOT, 502, true, 'Junior gana la copa 2 a 1'))
+      await pushFollow(followPayload(M2, 500, false, 'Match 2 · Thru 8'))
+      expect(titles()).toEqual(['Otra copa', 'Pérez le ganó 3&2 a Ross', 'Junior gana la copa 2 a 1'])
+    })
+
+    it(`${device}: a match in play that arrives after the final, with the service worker restarted, leaves the final`, async () => {
+      const tray: Array<ReturnType<typeof shownAs>> = []
+      trayOf(ua, tray)
+      await pushFollow(followPayload(M1, 400, true, 'Pérez le ganó 3&2 a Ross'))
+      await pushFollow(followPayload(ROOT, 502, true, 'Junior gana la copa 2 a 1'))
+      const titles = trayOf(ua, tray)
+      await pushFollow(followPayload(M2, 500, false, 'Match 2 · Thru 8'))
+      expect(titles()).toEqual(['Pérez le ganó 3&2 a Ross', 'Junior gana la copa 2 a 1'])
+      expect(tray.at(-1)).toMatchObject({ tag: ROOT, data: { finished: true, version: 502 } })
+      // Of a match that already ended, its own result is shown again, even if the browser lists the final first.
+      const restarted = trayOf(ua, tray)
+      const read = sw.getNotifications.getMockImplementation() as unknown as (filter?: { tag: string }) => Promise<typeof tray>
+      sw.getNotifications.mockImplementation((async (filter?: { tag: string }) => {
+        const shown = await read(filter)
+        return [...shown.filter((n) => n.tag === ROOT), ...shown.filter((n) => n.tag !== ROOT)]
+      }) as never)
+      await pushFollow(followPayload(M1, 300, false, 'Match 1 · Thru 15'))
+      expect(restarted().sort()).toEqual(['Junior gana la copa 2 a 1', 'Pérez le ganó 3&2 a Ross'])
+    })
+
+    it(`${device}: a tournament reopened after its final: the match that moves on takes that final out`, async () => {
+      for (const last of [followPayload(M2, 600, false, 'Match 2 · Thru 9'), followPayload(M2, 600, true, 'Soto y Díaz, empate')]) {
+        const titles = trayOf(ua)
+        await pushFollow(followPayload(M1, 400, true, 'Pérez le ganó 3&2 a Ross'))
+        await pushFollow(followPayload(ROOT, 502, true, 'Junior gana la copa 2 a 1'))
+        await pushFollow(last)
+        expect(titles()).toEqual(['Pérez le ganó 3&2 a Ross', last.title])
+      }
+    })
+
+    it(`${device}: a result that arrives after the final of the cup leaves the final`, async () => {
+      const titles = trayOf(ua)
+      await pushFollow(followPayload(ROOT, 502, true, 'Junior gana la copa 2 a 1'))
+      await pushFollow(followPayload(M1, 400, true, 'Pérez le ganó 3&2 a Ross'))
+      expect(titles()).toEqual(['Junior gana la copa 2 a 1', 'Pérez le ganó 3&2 a Ross'])
+    })
+
+    it(`${device}: the final takes out the result of a match corrected after it was sent`, async () => {
+      const titles = trayOf(ua)
+      await pushFollow(followPayload(M1, 400, true, 'Pérez le ganó 1 UP a Ross'))
+      await pushFollow(followPayload(M2, 500, true, 'Soto y Díaz, empate'))
+      await pushFollow(withResults(followPayload(ROOT, 502, true, 'Junior 1 – Senior 1'), ['Pérez y Ross, empate', 'Soto y Díaz, empate']))
+      expect(titles()).toEqual(['Soto y Díaz, empate', 'Junior 1 – Senior 1'])
+    })
+
+    it(`${device}: a tournament reopened only to correct a score: the corrected result takes the old final out`, async () => {
+      const tray: Array<ReturnType<typeof shownAs>> = []
+      trayOf(ua, tray)
+      await pushFollow(followPayload(M1, 400, true, 'Pérez le ganó 1 UP a Ross'))
+      await pushFollow(withResults(followPayload(ROOT, 500, true, 'Junior gana la copa 2 a 1'), ['Pérez le ganó 1 UP a Ross']))
+      const titles = trayOf(ua, tray)
+      await pushFollow(followPayload(M1, 600, true, 'Pérez y Ross, empate'))
+      expect(titles()).toEqual(['Pérez y Ross, empate'])
+      await pushFollow(withResults(followPayload(ROOT, 700, true, 'Junior 1 – Senior 1'), ['Pérez y Ross, empate']))
+      expect(titles()).toEqual(['Pérez y Ross, empate', 'Junior 1 – Senior 1'])
+    })
+
+    it(`${device}: the old result of a match that arrives after the corrected one leaves the corrected one`, async () => {
+      for (const restarted of [false, true]) {
+        const tray: Array<ReturnType<typeof shownAs>> = []
+        let titles = trayOf(ua, tray)
+        await pushFollow(followPayload(M1, 500, true, 'Pérez y Ross, empate'))
+        if (restarted) titles = trayOf(ua, tray)
+        await pushFollow(followPayload(M1, 400, true, 'Pérez le ganó 1 UP a Ross'))
+        expect(titles()).toEqual(['Pérez y Ross, empate'])
+      }
+    })
+
+    it(`${device}: the old result of a match that arrives after the final that corrected it leaves the final`, async () => {
+      const tray: Array<ReturnType<typeof shownAs>> = []
+      trayOf(ua, tray)
+      await pushFollow(withResults(followPayload(ROOT, 500, true, 'Junior 1 – Senior 1'), ['Pérez y Ross, empate']))
+      // Twice: the final shown again keeps the results that stand.
+      for (let i = 0; i < 2; i++) {
+        const titles = trayOf(ua, tray)
+        await pushFollow(followPayload(M1, 400, true, 'Pérez le ganó 1 UP a Ross'))
+        expect(titles()).toEqual(['Junior 1 – Senior 1'])
+      }
+      const titles = trayOf(ua, tray)
+      await pushFollow(followPayload(M1, 450, true, 'Pérez y Ross, empate'))
+      expect(titles()).toEqual(['Junior 1 – Senior 1', 'Pérez y Ross, empate'])
+    })
+
+    it(`${device}: the old final of a followed player that arrives after the corrected one leaves the corrected one`, async () => {
+      const titles = trayOf(ua)
+      await pushFollow(followPayload(playerTag('p1'), 700, true, 'Pedro González, 2.º'))
+      await pushFollow(followPayload(playerTag('p1'), 500, true, 'Pedro González, 1.º'))
+      expect(titles()).toEqual(['Pedro González, 2.º'])
+    })
+
+    it(`${device}: an old final that arrives after the reopened cup moved on leaves what came after it`, async () => {
+      for (const last of [followPayload(M1, 600, true, 'Pérez y Ross, empate'), followPayload(M1, 600, false, 'Match 1 · Thru 9')]) {
+        const titles = trayOf(ua)
+        await pushFollow(followPayload(M2, 400, true, 'Soto y Díaz, empate'))
+        await pushFollow(followPayload(matchTag('copa-leones', 'g3'), 550, true, 'Vial le ganó 2&1 a Mena'))
+        await pushFollow(last)
+        await pushFollow(withResults(followPayload(ROOT, 500, true, 'Junior gana la copa 2 a 1'), ['Soto y Díaz, empate', 'Pérez le ganó 1 UP a Ross']))
+        expect(titles().sort()).toEqual([last.title, 'Soto y Díaz, empate', 'Vial le ganó 2&1 a Mena'].sort())
+        expect(lastCall()[0]).toBe(last.title)
+      }
+    })
+
+    it(`${device}: a score corrected and put back: the result that stands stays next to the final`, async () => {
+      const titles = trayOf(ua)
+      await pushFollow(followPayload(M1, 300, true, 'Pérez le ganó 1 UP a Ross'))
+      await pushFollow(withResults(followPayload(ROOT, 500, true, 'Junior gana la copa 2 a 1'), ['Pérez le ganó 1 UP a Ross']))
+      await pushFollow(followPayload(M1, 400, true, 'Pérez y Ross, empate'))
+      expect(titles().sort()).toEqual(['Junior gana la copa 2 a 1', 'Pérez le ganó 1 UP a Ross'])
+    })
+
+    it(`${device}: stopping the follow, from the app or from a match, clears every match of that tournament only`, async () => {
+      for (const stop of [
+        () => clear(ROOT),
+        () => dispatch(sw.listeners, 'notificationclick', { action: 'unfollow', notification: { close: vi.fn(), tag: M2, data: { follow: { slug: 'copa-leones' } } } }),
+      ]) {
+        const titles = trayOf(ua)
+        await pushFollow(followPayload(OTHER_CUP, 100, false, 'Otra copa'))
+        await pushFollow(followPayload(M1, 400, true, 'Pérez le ganó 3&2 a Ross'))
+        await Promise.all([pushFollow(followPayload(M2, 500, false, 'Match 2 · Thru 8')), stop()])
+        expect(titles()).toEqual(['Otra copa'])
+        // Followed again: a match that had ended is shown as it comes.
+        await pushFollow(followPayload(M1, 400, false, 'Match 1 · Thru 4'))
+        expect(titles()).toEqual(['Otra copa', 'Match 1 · Thru 4'])
+      }
+    })
+  }
+
+  it('a match over offers only "Ver resultado"; in play it can be stopped', async () => {
+    await pushFollow(followPayload(M1, 100))
+    expect(lastCall()[1]).toMatchObject({ silent: true, requireInteraction: true, actions: [{ action: 'open' }, { action: 'unfollow' }] })
+    await pushFollow(followPayload(M1, 200, true))
+    expect(lastCall()[1]).toMatchObject({ requireInteraction: false, actions: [{ action: 'open', title: 'Ver resultado' }] })
+  })
+
+  // Measured in Chromium 2026-12: a result read 100 ms after it was shown is lost, whatever the filter; at 500 ms it stays.
+  it('a result is not lost when another notification is read right after it', async () => {
+    vi.useFakeTimers()
+    try {
+      const titles = trayOf(UA.androidChrome)
+      const shownAt = new Map<string, number>()
+      const read = sw.getNotifications.getMockImplementation() as unknown as (filter?: { tag: string }) => Promise<Array<{ title: string; data: { finished?: boolean }; close: () => void }>>
+      const place = sw.showNotification.getMockImplementation() as unknown as (title: string, options: unknown) => Promise<void>
+      sw.showNotification.mockImplementation((async (title: string, options: unknown) => { await place(title, options); shownAt.set(title, Date.now()) }) as never)
+      sw.getNotifications.mockImplementation((async (filter?: { tag: string }) => {
+        for (const n of await read()) if (n.data.finished && Date.now() - (shownAt.get(n.title) ?? 0) < 500) n.close()
+        return read(filter)
+      }) as never)
+      const pushed = Promise.all([
+        pushFollow(followPayload(M1, 400, true, 'Pérez le ganó 3&2 a Ross')),
+        pushFollow(followPayload(M2, 500, false, 'Match 2 · Thru 8')),
+        pushFollow(followPayload(playerTag('p1'), 500, true, 'Resultado final · Pedro González')),
+        pushFollow(followPayload(ROOT, 600, true, 'Junior gana la copa 2 a 1')),
+      ])
+      await vi.runAllTimersAsync()
+      await pushed
+      expect(titles()).toEqual(['Pérez le ganó 3&2 a Ross', 'Resultado final · Pedro González', 'Junior gana la copa 2 a 1'])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('a notification the system never finishes showing does not hold the others for good', async () => {
+    vi.useFakeTimers()
+    try {
+      sw.showNotification.mockImplementationOnce(() => new Promise(() => {}))
+      void pushFollow(followPayload(M1, 100))
+      const own = pushFollow(followPayload(playerTag('p1'), 100, false, 'Pedro González'))
+      await vi.advanceTimersByTimeAsync(9_000)
+      expect(sw.showNotification).toHaveBeenCalledTimes(1)
+      await vi.advanceTimersByTimeAsync(2_000)
+      await own
+      expect(lastCall()[0]).toBe('Pedro González')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('a browser that cannot read what is shown still shows the final', async () => {
+    sw.getNotifications.mockRejectedValue(new Error('unsupported'))
+    await expect(pushFollow(followPayload(ROOT, 502, true, 'Junior gana la copa 2 a 1'))).resolves.toBeDefined()
+    expect(lastCall()[0]).toBe('Junior gana la copa 2 a 1')
+  })
+})
 
 describe('public/sw.js — a followed tournament, player or team', () => {
   it('the three tags are silent and persistent, and carry the version and what is followed', async () => {
@@ -524,7 +847,7 @@ describe('public/sw.js — "Dejar de seguir" a followed tournament, player or te
       const close = vi.fn()
       await dispatch(sw.listeners, 'notificationclick', {
         action: 'unfollow',
-        notification: { close, data: { url: '/torneo/copa-leones/en-vivo', rondaCodigo: null, follow } },
+        notification: { close, tag: followTag(follow), data: { url: '/torneo/copa-leones/en-vivo', rondaCodigo: null, follow } },
       })
       expect(close).toHaveBeenCalled()
       expect(sw.fetch).toHaveBeenCalledTimes(1)
@@ -551,7 +874,7 @@ describe('public/sw.js — "Dejar de seguir" a followed tournament, player or te
     sw.getSubscription.mockResolvedValueOnce(null as never)
     const click = () => dispatch(sw.listeners, 'notificationclick', {
       action: 'unfollow',
-      notification: { close: vi.fn(), data: { follow: follows[1].follow } },
+      notification: { close: vi.fn(), tag: follows[1].tag, data: { follow: follows[1].follow } },
     })
     await click()
     expect(sw.fetch).not.toHaveBeenCalled()
@@ -560,7 +883,7 @@ describe('public/sw.js — "Dejar de seguir" a followed tournament, player or te
   })
 
   const unfollowClick = (follow: (typeof follows)[number]['follow'], sentAt?: unknown) => dispatch(sw.listeners, 'notificationclick', {
-    action: 'unfollow', notification: { close: vi.fn(), data: sentAt === undefined ? { follow } : { follow, sentAt } },
+    action: 'unfollow', notification: { close: vi.fn(), tag: followTag(follow), data: sentAt === undefined ? { follow } : { follow, sentAt } },
   })
   const tournamentDeletes = () => sw.fetch.mock.calls
     .filter((c) => (c as unknown as [string])[0] === '/api/push/follow-tournament')
@@ -680,7 +1003,7 @@ describe('public/sw.js — "Dejar de seguir" a followed tournament, player or te
     await pushFollow({ ...payload, data: { ...payload.data, sentAt: T0 - 30_000 } } as typeof payload)
     const [, shown] = lastCall()
     sw.fetch.mockClear()
-    await dispatch(sw.listeners, 'notificationclick', { action: 'unfollow', notification: { close: vi.fn(), data: shown.data } })
+    await dispatch(sw.listeners, 'notificationclick', { action: 'unfollow', notification: { close: vi.fn(), tag: payload.tag, data: shown.data } })
     expect(tournamentDeletes()).toEqual([expect.objectContaining({ slug: 'copa-leones', sentAt: T0 - 30_000 })])
   })
 

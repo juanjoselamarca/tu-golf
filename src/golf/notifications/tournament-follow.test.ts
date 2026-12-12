@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
-  buildCupNotification, buildPlayerNotification, canFollowNow, buildTeamNotification, buildTournamentNotification, followScopes, followTable, tournamentFollowScopes,
-  followTag, isFollowableTeamCard, playerTag, teamTag, tournamentTag,
+  buildCupNotification, buildMatchNotification, buildPlayerNotification, canFollowNow, buildTeamNotification, buildTournamentNotification, followScopes, followTable, tournamentFollowScopes,
+  followTag, isFollowableTeamCard, matchTag, playerTag, teamTag, tournamentTag,
   TAG_FOLLOWED_PLAYER_PREFIX, TAG_FOLLOWED_TEAM_PREFIX, TAG_TOURNAMENT_PREFIX, type FollowedRow, type FollowedTournament,
 } from './tournament-follow'
 import { SPECTATOR_COPY } from './spectator'
@@ -15,6 +15,7 @@ describe('tags', () => {
     expect(tournamentTag('lb-open')).toBe(`${TAG_TOURNAMENT_PREFIX}lb-open`)
     expect(playerTag('p1')).toBe(`${TAG_FOLLOWED_PLAYER_PREFIX}p1`)
     expect(teamTag('g1')).toBe(`${TAG_FOLLOWED_TEAM_PREFIX}g1`)
+    expect(matchTag('lb-open', 'g1')).toBe('golfers-torneo-lb-open/g1')
     expect(TAG_TOURNAMENT_PREFIX).toBe('golfers-torneo-')
     expect(TAG_FOLLOWED_PLAYER_PREFIX).toBe('golfers-jugador-')
     expect(TAG_FOLLOWED_TEAM_PREFIX).toBe('golfers-equipo-')
@@ -110,11 +111,6 @@ describe('buildTournamentNotification', () => {
 })
 
 describe('buildCupNotification', () => {
-  it('in play: the score of the live header', () => {
-    const n = buildCupNotification(T, { score: 'Senior 4 – Junior 2', finalHeadline: null })
-    expect(n).toMatchObject({ title: 'LB Open', body: 'Senior 4 – Junior 2', tag: 'golfers-torneo-lb-open', finished: false })
-  })
-
   it('decided: the headline of the cup is the title', () => {
     const n = buildCupNotification({ ...T, finished: true }, { score: 'Senior 4 – Junior 3', finalHeadline: 'Senior gana la copa 4 a 3' })
     expect(n).toMatchObject({ title: 'Senior gana la copa 4 a 3', body: 'LB Open', finished: true })
@@ -122,7 +118,30 @@ describe('buildCupNotification', () => {
 
   it('finished undecided: "Resultado final" with the official score', () => {
     const n = buildCupNotification({ ...T, finished: true }, { score: 'Senior 3 – Junior 2', finalHeadline: null })
-    expect(n).toMatchObject({ title: 'Resultado final · LB Open', body: 'Senior 3 – Junior 2' })
+    expect(n).toMatchObject({ title: 'Resultado final · LB Open', body: 'Senior 3 – Junior 2', tag: 'golfers-torneo-lb-open', finished: true })
+  })
+
+  it('finished without score: only that it ended', () => {
+    const n = buildCupNotification({ ...T, finished: true }, { score: null, finalHeadline: null })
+    expect(n).toMatchObject({ title: 'Resultado final', body: 'LB Open', tag: 'golfers-torneo-lb-open', finished: true })
+  })
+})
+
+describe('buildMatchNotification', () => {
+  const match = { groupId: 'g1', name: 'Match 1', text: 'Pérez 2 UP', over: false, holes: { played: 4, total: 18 } }
+  const over = { ...match, text: 'Pérez le ganó 3&2 a Ross', over: true, holes: { played: 16, total: 18 } }
+
+  it('in play: the match and its holes, and how it stands; the score of the cup waits for its result', () => {
+    expect(buildMatchNotification(T, match, 'Junior 2 – Senior 0')).toEqual({
+      title: 'Match 1 · Thru 4', body: 'Pérez 2 UP', tag: matchTag('lb-open', 'g1'), url: '/torneo/lb-open/en-vivo', finished: false,
+    })
+  })
+
+  it('over, with the tournament still in play: its result with the score of the cup', () => {
+    expect(buildMatchNotification(T, over, 'Junior 2 – Senior 0')).toMatchObject({
+      title: 'Pérez le ganó 3&2 a Ross', body: 'Junior 2 – Senior 0', tag: matchTag('lb-open', 'g1'), finished: true,
+    })
+    expect(buildMatchNotification(T, over, null).body).toBe('LB Open')
   })
 })
 

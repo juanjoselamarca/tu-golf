@@ -289,12 +289,38 @@ export function hoyosDelDuelo(hoyos: readonly HoyoDelMatchEnVivo[]): HoyoDelDuel
   }))
 }
 
-/** Marcador de la copa con nombres, el que va arriba primero: "Senior 4 – Junior 2". Null sin marcador. */
-export function marcadorDeLaCopaConNombres(copa: Pick<CopaEnVivo, 'lados' | 'marcador'>): string | null {
+/**
+ * Marcador de la copa con nombres, el que va arriba primero: "Senior 4 – Junior 2". Null sin marcador. `proyectado`
+ * suma también cómo va cada match en juego.
+ */
+export function marcadorDeLaCopaConNombres(
+  copa: Pick<CopaEnVivo, 'lados' | 'marcador'>, cuenta: 'oficial' | 'proyectado' = 'oficial',
+): string | null {
   const { lados, marcador } = copa
   if (!lados || !marcador) return null
-  const orden: LadoDeCopa[] = marcador.oficial.B > marcador.oficial.A ? ['B', 'A'] : ['A', 'B']
-  return orden.map((l) => `${lados[l].nombre} ${puntosDeCopa(marcador.oficial[l])}`).join(' – ')
+  const puntos = marcador[cuenta]
+  const orden: LadoDeCopa[] = puntos.B > puntos.A ? ['B', 'A'] : ['A', 'B']
+  return orden.map((l) => `${lados[l].nombre} ${puntosDeCopa(puntos[l])}`).join(' – ')
+}
+
+/** "Pérez le ganó 3&2 a Ross", "Pérez y Ross, empate", con los nombres que se le pasan (completos o cortos). */
+function resultadoConNombres(m: Pick<MatchEnVivo, 'lider' | 'marcador'>, nombres: { a: string; b: string }): string {
+  if (!m.lider) return `${nombres.a} y ${nombres.b}, empate`
+  return `${nombres[m.lider]} le ganó ${m.marcador} a ${nombres[m.lider === 'a' ? 'b' : 'a']}`
+}
+
+/**
+ * Lo que dice de un match el aviso a quien sigue la copa: en juego, cómo va ("Pérez 2 UP", "Pérez vs Ross · AS"); al
+ * decidirse, el resultado con nombres cortos; cerrada la tarjeta a medio match, "Pérez vs Ross · Sin terminar". Null
+ * sin empezar: todavía no hay nada que contar.
+ */
+export function avisoDelMatch(original: MatchEnVivo): { texto: string; terminado: boolean } | null {
+  const m = orientarMatch(original)
+  if (m.estado === 'sin_empezar') return null
+  const cortos = apellidosDelMatch(m.a.nombre, m.b.nombre)
+  if (terminado(m)) return { texto: resultadoConNombres(m, cortos), terminado: true }
+  if (m.estado === 'en_juego' && m.lider) return { texto: `${cortos[m.lider]} ${m.marcador}`, terminado: false }
+  return { texto: `${cortos.a} vs ${cortos.b} · ${columnaDelMatch(m).principal}`, terminado: false }
 }
 
 /** Resultado de un match en una línea, Junior a la izquierda: "Pérez le ganó 3&2 a Ross", "Lamarca y Lamarca, empate". */
@@ -308,9 +334,7 @@ export function resultadoDelMatchEnLinea(original: MatchEnVivo): string {
     return `${grupo}: ${vs} · ${principal}`
   }
   const cierre = m.estado === 'por_cerrar' ? ' (falta cerrar la tarjeta)' : ''
-  if (!m.lider) return `${grupo}: ${m.a.nombre} y ${m.b.nombre}, empate${cierre}`
-  const otro = m.lider === 'a' ? 'b' : 'a'
-  return `${grupo}: ${m[m.lider].nombre} le ganó ${m.marcador} a ${m[otro].nombre}${cierre}`
+  return `${grupo}: ${resultadoConNombres(m, { a: m.a.nombre, b: m.b.nombre })}${cierre}`
 }
 
 /**
