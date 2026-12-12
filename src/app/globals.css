@@ -679,6 +679,8 @@ html { scroll-padding-top: var(--navbar-height); }
 body {
   padding-left: env(safe-area-inset-left, 0px);
   padding-right: env(safe-area-inset-right, 0px);
+  /* Every page ends above the fixed bottom nav: pages only add their own air. */
+  padding-bottom: var(--bottom-nav-height);
 }
 
 /* Altura real del viewport en mobile */

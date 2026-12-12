@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { StatusBarBand } from '@/components/ui/StatusBarBand'
 
 export const metadata: Metadata = {
   title: 'Iniciar sesión — Golfers+',
@@ -13,5 +14,5 @@ export const metadata: Metadata = {
 }
 
 export default function LoginLayout({ children }: { children: React.ReactNode }) {
-  return <>{children}</>
+  return <><StatusBarBand />{children}</>
 }

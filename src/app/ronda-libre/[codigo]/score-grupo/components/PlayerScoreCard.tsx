@@ -44,8 +44,6 @@ interface PlayerScoreCardProps {
   showNetStableford: boolean
   /** Puntos de golpes recibidos en el hoyo: no con el neto al total (`netoSeAplicaAlTotal`). */
   muestraGolpes: boolean
-  /** A1 anti-toque: hay un cambio esperando el segundo tap en este jugador/hoyo. */
-  pending: boolean
   onChange: (delta: number) => void
   theme: ScorerTheme
   /** Acción de la tarjeta (el «⋯» del retiro): va en la esquina, lejos del nombre. */
@@ -74,7 +72,7 @@ interface PlayerScoreCardProps {
  */
 export function PlayerScoreCard({
   jugador: j, playerScores, currentHole, par, holeData, totals, played, hcp, displayHcp, dotHcp, golpesEnHoyo,
-  siAllocByHole, ordenHoyos, holeDataMap, totalHoles, modoJuego, formatoJuego, showNetStableford, muestraGolpes, pending, onChange, theme, accion,
+  siAllocByHole, ordenHoyos, holeDataMap, totalHoles, modoJuego, formatoJuego, showNetStableford, muestraGolpes, onChange, theme, accion,
   fuera, onFueraDelHoyo, faltaGolpe, noSeJuega, hoyoDado,
 }: PlayerScoreCardProps) {
   const playerScore = playerScores?.[currentHole]
@@ -88,7 +86,6 @@ export function PlayerScoreCard({
   const { gross, vsPar } = totals
   // El rival tocó «Gana el hoyo» y falta su 2º toque: estos golpes son los que se reemplazarían (Fable v3, #953).
   const porReemplazar = Boolean(hoyoDado?.golpesPorReemplazar) && playerScore != null
-  const resaltado = pending || porReemplazar
   const siAllocThisHole = siAllocByHole[currentHole] ?? holeData.stroke_index
   // Timba libre y Skins (`esJuegoConPlata`): ni HCP, ni neto, ni golpes recibidos genéricos. Su neto es otro
   // (diferencia del más bajo) y lo calcula el motor de cada juego; acá solo se anotan golpes (spec, "Para el PR C").
@@ -181,10 +178,10 @@ export function PlayerScoreCard({
         nombre={j.nombre} golpesQueRecibe={golpesQueRecibe} detalle={detalle}
         // Quien dio el hoyo no la ve, pero guarda su alto: la tarjeta no salta bajo el dedo (Fable #1000 P2-2).
         debajo={hoyoDado && <ChipGanaElHoyo gano={hoyoDado.estado === 'gano'} porConfirmar={Boolean(hoyoDado.porConfirmar)} onTocar={hoyoDado.onTocar} theme={theme} oculto={hoyoDado.estado === 'perdio'} />}
-        golpes={playerScore} sinGolpesQueAnotar={sinGolpesQueAnotar} resaltado={resaltado} pending={pending} onChange={onChange}
+        golpes={playerScore} sinGolpesQueAnotar={sinGolpesQueAnotar} resaltado={porReemplazar} onChange={onChange}
         dio={hoyoDado?.estado === 'perdio'} accion={accion} theme={theme}
         anchoBoton={conTeclaX ? ANCHO_BOTON_FILA_CON_TECLA_EXTRA : ANCHO_BOTON_FILA}
-        // Skins: tecla X («Fuera del hoyo»). Marca el hoyo sin golpes; con valor anotado pide el 2º toque (A1).
+        // Skins: tecla X («Fuera del hoyo»). Marca el hoyo sin golpes.
         despues={onFueraDelHoyo && (
           <button
             type="button"
@@ -198,7 +195,7 @@ export function PlayerScoreCard({
               fontSize: '20px', fontWeight: 700,
               background: conX ? theme.text : 'var(--bg)',
               color: conX ? 'var(--bg)' : theme.text,
-              border: resaltado ? '1px solid rgba(196,153,42,0.55)' : `1px solid ${conX ? theme.text : theme.buttonBorder}`,
+              border: porReemplazar ? '1px solid rgba(196,153,42,0.55)' : `1px solid ${conX ? theme.text : theme.buttonBorder}`,
               cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
               touchAction: 'manipulation', userSelect: 'none',
               transition: 'background 0.2s, border 0.2s',

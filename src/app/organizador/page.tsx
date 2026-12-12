@@ -40,7 +40,7 @@ export default async function OrganizadorPage() {
   return (
     <div
       className="min-h-screen"
-      style={{ background: 'var(--bg-surface)', paddingBottom: 'calc(100px + env(safe-area-inset-bottom, 0px))' }}
+      style={{ background: 'var(--bg-surface)', paddingBottom: '44px' }}
     >
       <div className="mx-auto max-w-[640px] px-4 pt-6">
         {/* Header */}

@@ -103,7 +103,7 @@ export function SharedBallTeamCard({
       >
         {tiraDelFoursome}
       </CabeceraDeLaPareja>
-      <ControlesDeGolpes golpes={teamScore} sinGolpesQueAnotar={false} resaltado={false} pending={false} onChange={onChange} theme={theme}>
+      <ControlesDeGolpes golpes={teamScore} sinGolpesQueAnotar={false} resaltado={false} onChange={onChange} theme={theme}>
         <div style={{ textAlign: 'center', minWidth: '80px' }}>
           <div className="num" style={{ fontSize: '40px', fontWeight: 700, lineHeight: 1, color: teamScore != null ? theme.scoreText : theme.scoreDimmed }}>
             {teamScore == null ? <ParSinAnotar par={par} /> : teamScore}

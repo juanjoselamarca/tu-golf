@@ -4,7 +4,7 @@ import type { LadoDeCopa } from '@/golf/formats/copa-match-play'
 import type { ScorerTheme } from '@/components/ronda/scorer-theme'
 import { EQUIPO_DE_COPA } from '@/lib/torneo/colores-de-copa'
 import { ANCHO_BOTON_FILA as ANCHO_BOTON, DENSIDAD_SCORER } from '@/components/ronda/scorer-densidad'
-import { AvisoSegundoToque, ControlesDeGolpes } from '../ControlesDeGolpes'
+import { ControlesDeGolpes } from '../ControlesDeGolpes'
 import { ChipGanaElHoyo } from '../ChipGanaElHoyo'
 import { ANCHO_NUMERO_COMPACTO, AvisoFaltanGolpes, HoyoQueNoSeJuega, ParSinAnotar } from '../MarcasDelNumeroDelHoyo'
 import { anclaDeTarjetaDelHoyo } from '../../hooks/usePasoDeHoyo'
@@ -38,10 +38,10 @@ export function LeyendaDeGolpes({ theme }: { theme: ScorerTheme }) {
  *
  * Mismos estados que la tarjeta de cada jugador (`PlayerScoreCard`): sin anotar = el par en gris, que «Siguiente»
  * confirma; hoyo que el match ya no juega; ganó el hoyo dado (sin golpes); dio el hoyo (la fila se
- * apaga y no lleva − / +); segundo toque pendiente; faltan sus golpes (cierre frenado).
+ * apaga y no lleva − / +); faltan sus golpes (cierre frenado).
  */
 export function FilaDeJugadorDelMatch({
-  jugador, golpes, par, golpesQueRecibe, noSeJuega, faltaGolpe, pending, hoyoDado, ganoConGolpes = false, onChange, theme, bloqueada = false,
+  jugador, golpes, par, golpesQueRecibe, noSeJuega, faltaGolpe, hoyoDado, ganoConGolpes = false, onChange, theme, bloqueada = false,
 }: {
   jugador: { id: string; nombre: string; lado: LadoDeCopa | null }
   /** Golpes anotados en el hoyo (undefined = sin anotar). */
@@ -51,7 +51,6 @@ export function FilaDeJugadorDelMatch({
   golpesQueRecibe: number
   noSeJuega?: boolean
   faltaGolpe?: boolean
-  pending: boolean
   hoyoDado?: Pick<HoyoDadoDeJugador, 'estado' | 'onTocar'> & { porConfirmar?: boolean; golpesPorReemplazar?: boolean }
   /** Ganó el hoyo en pantalla con sus golpes (`ganadorDelHoyoConGolpes`): su píldora dice «✓ Ganó». */
   ganoConGolpes?: boolean
@@ -77,7 +76,6 @@ export function FilaDeJugadorDelMatch({
 
   return (
     <div id={anclaDeTarjetaDelHoyo(jugador.id)} style={{ scrollMarginTop: '96px', padding: `${DENSIDAD_SCORER.filaPy} 0` }}>
-      {pending && <AvisoSegundoToque />}
       <div style={{ display: 'flex', alignItems: 'center', gap: '8px', opacity: dio ? 0.55 : 1 }}>
         <AvatarDeEquipo nombre={jugador.nombre} lado={jugador.lado} theme={theme} />
         <div style={{ flex: 1, minWidth: 0 }}>
@@ -105,7 +103,7 @@ export function FilaDeJugadorDelMatch({
           </div>
         ) : (
           <ControlesDeGolpes
-            golpes={golpes} sinGolpesQueAnotar={sinGolpesQueAnotar} resaltado={pending || porReemplazar} pending={pending}
+            golpes={golpes} sinGolpesQueAnotar={sinGolpesQueAnotar} resaltado={porReemplazar}
             onChange={onChange} theme={theme} estilo={{ gap: '4px', flex: '0 0 auto' }} anchoBoton={ANCHO_BOTON} bloqueada={bloqueada}
           >
             {golpes == null && (gano || noSeJuega) ? (

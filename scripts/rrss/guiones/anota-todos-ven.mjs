@@ -68,21 +68,6 @@ export default async function guion({ page, toma, escena, BASE }) {
   await toma.tocar(menos, { nota: 'toque-1' })
   notas.tras_toque_1 = (await tarjeta.textContent())?.replace(/\s+/g, ' ').trim()
 
-  // El scorer pide confirmar el cambio ("Toca otra vez para cambiar el score"):
-  // es la guarda anti-toque de la cancha. Si está pidiendo confirmación, se
-  // confirma; si ya quedó anotado, un segundo toque bajaría a 2 y arruinaría la
-  // toma, así que se decide mirando la pantalla, no a ciegas.
-  const pideConfirmar = await page
-    .getByText(/Toca otra vez para cambiar/i)
-    .first()
-    .isVisible()
-    .catch(() => false)
-  notas.pidio_confirmar = pideConfirmar
-  if (pideConfirmar) {
-    await toma.tocar(menos, { nota: 'toque-2' })
-    notas.tras_toque_2 = (await tarjeta.textContent())?.replace(/\s+/g, ' ').trim()
-  }
-
   await toma.frame(1200, 'score-anotado')
 
   // ── Plano 3: el mismo marcador, ya dado vuelta ────────────────────────────

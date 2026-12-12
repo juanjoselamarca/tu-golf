@@ -81,7 +81,7 @@ const ronda = rondaCompleta as never
 function montar(r: never = ronda, teamEquipos: never[] = []) {
   return renderHook(({ ronda }: { ronda: never }) => {
     const [scores, setScores, scoresRef] = useEstadoConRef<Record<string, Record<number, number>>>({ p1: { 10: 4 }, p2: { 10: 5 } })
-    const save = useGrupoScoreSave({ ronda, codigo: 'ABC', currentHole: 18, setScores, scoresRef, parMap: PAR, teamEquipos })
+    const save = useGrupoScoreSave({ ronda, codigo: 'ABC', setScores, scoresRef, parMap: PAR, teamEquipos })
     const fin = useFinalizeGrupo({
       ronda, codigo: 'ABC', hoyos: back9, scores, setScores, parMap: PAR, teamEquipos,
       completarEquiposConPar: ((e: unknown) => e) as never, matchResult: null, authUserId: 'u1', enviarPendientes: save.saveAllScores,
@@ -399,7 +399,7 @@ describe('Finalizar: compuerta del anotador en una tarjeta de torneo', () => {
     const releer = vi.fn()
     const r = renderHook(() => {
       const [scores, setScores, scoresRef] = useEstadoConRef<Record<string, Record<number, number>>>({})
-      const save = useGrupoScoreSave({ ronda: tarjetaDeTorneo, codigo: 'ABC', currentHole: 18, setScores, scoresRef, parMap: PAR, teamEquipos: [equipo] })
+      const save = useGrupoScoreSave({ ronda: tarjetaDeTorneo, codigo: 'ABC', setScores, scoresRef, parMap: PAR, teamEquipos: [equipo] })
       const fin = useFinalizeGrupo({
         ronda: tarjetaDeTorneo, codigo: 'ABC', hoyos: back9, scores, setScores, parMap: PAR, teamEquipos: [equipo],
         completarEquiposConPar: ((e: unknown) => e) as never, matchResult: null, authUserId: 'u1', enviarPendientes: save.saveAllScores,
@@ -465,7 +465,7 @@ describe('Finalizar: tardíos que usó el organizador (sello tardios_usados_at)'
     const repintar = vi.fn(async () => {})
     const r = renderHook(() => {
       const [scores, setScores, scoresRef] = useEstadoConRef<Record<string, Record<number, number>>>(pantalla)
-      const save = useGrupoScoreSave({ ronda: tarjeta, codigo: 'ABC', currentHole: 18, setScores, scoresRef, parMap: PAR, teamEquipos: [] })
+      const save = useGrupoScoreSave({ ronda: tarjeta, codigo: 'ABC', setScores, scoresRef, parMap: PAR, teamEquipos: [] })
       const fin = useFinalizeGrupo({
         ronda: tarjeta, codigo: 'ABC', hoyos: back9, scores, setScores, parMap: PAR, teamEquipos: [],
         completarEquiposConPar: ((e: unknown) => e) as never, matchResult: null, authUserId: 'u1', enviarPendientes: save.saveAllScores,

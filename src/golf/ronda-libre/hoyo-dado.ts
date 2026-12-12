@@ -59,7 +59,7 @@ export function estadoDelHoyoDado(jugadores: ReadonlyArray<{ id: string }>, scor
 
 /**
  * Golpes anotados (≥ 1) que el toque de «Gana el hoyo» de `ganadorId` reemplazaría con CONCEDE: los del rival. Con
- * golpes el toque pide confirmar (anti-toque, como cambiar un valor ya anotado). null: no reemplaza golpes (hoyo vacío,
+ * golpes el toque pide confirmar (anti-toque). null: no reemplaza golpes (hoyo vacío,
  * o el toque deshace).
  */
 export function golpesQueReemplaza(jugadores: ReadonlyArray<{ id: string }>, scores: Golpes, hoyo: number, ganadorId: string): { jugadorId: string; golpes: number } | null {
