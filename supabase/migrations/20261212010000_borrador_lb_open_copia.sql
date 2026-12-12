@@ -2,11 +2,19 @@
 --
 -- Solo datos; el esquema no cambia. Copia los dos torneos oficiales tal como estén al aplicarse:
 -- categorías (con capitán), jugadores (índice, tee, género, estado), grupos/parejas/matches (hora de salida, HCP de
--- comité, anotador, valor en copa), jugadores de cada grupo, admins, y los une en el evento «Borrador LB Open 2026».
+-- comité, valor en copa), jugadores de cada grupo, admins, y los une en el evento «Borrador LB Open 2026».
 -- No copia rondas ni scores: las crea «Iniciar» (startTournament), como en un torneo recién armado.
 --
--- Los oficiales no se tocan. Las copias quedan en borrador y con afecta_estadisticas = false, para que un ensayo no
--- toque el índice ni las estadísticas de nadie. Slug y código propios.
+-- El ensayo no toca a los jugadores reales:
+--  * Todos van como invitados (user_id NULL, pending_user_id nuevo), con el mismo nombre, índice de inscripción
+--    (handicap_at_registration, que manda sobre el del perfil), tee y género. Con su cuenta, el borrador les saldría
+--    en «Hoy juegas», les sumaría torneos en el perfil y al Iniciar les dejaría una ronda en curso a su nombre.
+--  * El anotador de cada grupo es el organizador (Juanjo), así puede ensayar anotando todo sin que a un jugador
+--    real le aparezca una tarjeta del borrador.
+--  * Quedan en borrador y con afecta_estadisticas = false. Slug y código propios. Los oficiales no se tocan.
+--
+-- Ojo operativo: un ensayo con hoyos anotados por más de 15 min cuenta como evento en vivo para
+-- scripts/ci/evento-en-vivo.mjs (bloquea promover hasta 6 h): promover antes de ensayar.
 --
 -- Idempotente y segura en una base sin el LB Open (CI, local): si falta un oficial o la copia ya existe, no hace nada.
 -- Rollback: borrar las copias por slug (borrador-ryder, borrador-padre-e-hijo); el evento cae en cascada.
@@ -23,7 +31,8 @@ BEGIN
     RAISE NOTICE 'borrador LB Open: no están los dos torneos oficiales; nada que copiar';
     RETURN;
   END IF;
-  IF EXISTS (SELECT 1 FROM public.tournaments WHERE slug IN ('borrador-ryder', 'borrador-padre-e-hijo')) THEN
+  IF EXISTS (SELECT 1 FROM public.tournaments WHERE slug IN ('borrador-ryder', 'borrador-padre-e-hijo'))
+     OR EXISTS (SELECT 1 FROM public.torneos_dos_formatos WHERE slug = 'borrador-lb-open-2026') THEN
     RAISE NOTICE 'borrador LB Open: la copia ya existe; nada que hacer';
     RETURN;
   END IF;
@@ -72,11 +81,13 @@ BEGIN
       SELECT id, gen_random_uuid() FROM public.players WHERE tournament_id = v_par.origen;
     INSERT INTO public.players (id, tournament_id, user_id, category_id, flight_id, handicap_at_registration, status,
                                 tees, status_reason, status_changed_at, pending_user_id, player_name, tee_id, genero)
-      SELECT mp.nuevo, v_nuevo, p.user_id, mc.nuevo, NULL, p.handicap_at_registration, p.status, p.tees,
-             p.status_reason, p.status_changed_at, p.pending_user_id, p.player_name, p.tee_id, p.genero
+      SELECT mp.nuevo, v_nuevo, NULL, mc.nuevo, NULL, COALESCE(p.handicap_at_registration, pr.indice), p.status,
+             p.tees, p.status_reason, p.status_changed_at, gen_random_uuid(), COALESCE(p.player_name, pr.name),
+             p.tee_id, COALESCE(p.genero, pr.genero)
         FROM public.players p
         JOIN _map_player mp ON mp.viejo = p.id
-        LEFT JOIN _map_cat mc ON mc.viejo = p.category_id;
+        LEFT JOIN _map_cat mc ON mc.viejo = p.category_id
+        LEFT JOIN public.profiles pr ON pr.id = p.user_id;
 
     UPDATE public.categories c
        SET capitan_player_id = mp.nuevo
@@ -87,9 +98,11 @@ BEGIN
       SELECT id, gen_random_uuid() FROM public.tournament_groups WHERE tournament_id = v_par.origen;
     INSERT INTO public.tournament_groups (id, tournament_id, name, tee_time, sort_order, handicap_comite,
                                           anotador_user_id, valor_en_copa, es_capitanes)
-      SELECT mg.nuevo, v_nuevo, g.name, g.tee_time, g.sort_order, g.handicap_comite, g.anotador_user_id,
+      SELECT mg.nuevo, v_nuevo, g.name, g.tee_time, g.sort_order, g.handicap_comite, t.organizer_id,
              g.valor_en_copa, g.es_capitanes
-        FROM public.tournament_groups g JOIN _map_group mg ON mg.viejo = g.id;
+        FROM public.tournament_groups g
+        JOIN _map_group mg ON mg.viejo = g.id
+        JOIN public.tournaments t ON t.id = v_nuevo;
 
     INSERT INTO public.tournament_group_players (group_id, player_id)
       SELECT mg.nuevo, mp.nuevo
