@@ -8,7 +8,8 @@
 // El push del servidor y el mensaje local del cliente arman las opciones con
 // la misma función (buildOptions) para que se comporten igual.
 // Followed tournament, player or team: tags `golfers-torneo-`, `golfers-jugador-`, `golfers-equipo-`
-// (src/golf/notifications/tournament-follow.ts), just as silent, with a growing `data.version`.
+// (src/golf/notifications/tournament-follow.ts), just as silent, with a growing `data.version`. A cup has one per
+// match, `golfers-torneo-<slug>/<match>`: the tournament's tag is their root.
 
 const CACHE_NAME = 'golfers-v5'
 
@@ -34,7 +35,8 @@ const CACHES_VIGENTES = [CACHE_NAME, CACHE_UNFOLLOWS, CACHE_STOPPED_FOLLOWS, CAC
 // ── Tags for notification types ──
 const TAG_PLAYER = 'golfers-player-round'
 const TAG_SPECTATOR_PREFIX = 'golfers-spectator-'
-const TAG_FOLLOW_PREFIXES = ['golfers-torneo-', 'golfers-jugador-', 'golfers-equipo-']
+const TAG_TOURNAMENT_PREFIX = 'golfers-torneo-'
+const TAG_FOLLOW_PREFIXES = [TAG_TOURNAMENT_PREFIX, 'golfers-jugador-', 'golfers-equipo-']
 const TAG_DEFAULT = 'golfers-default'
 const DEFAULT_ICON = '/icon-192.svg'
 
@@ -45,7 +47,6 @@ const DEFAULT_ICON = '/icon-192.svg'
 // Value: the final's version (null without one). A followed tournament that reopens and moves on comes with a
 // higher version and is shown; without the SW memory, the version of the shown notification still rules.
 const finishedTags = new Map()
-const tagQueues = new Map()
 
 // Install
 self.addEventListener('install', (event) => {
@@ -149,34 +150,59 @@ function newerThan(shown, version) {
  */
 function showFromPayload(p) {
   const tag = p.tag || TAG_DEFAULT
-  return inTagQueue(tag, () => showNow(p, tag))
+  return inQueue(() => showNow(p, tag))
 }
 
-// One at a time per tag: two pushes in flight would both read what is shown before either shows its own, and a clear
-// that runs before a show still under way leaves that one in the tray.
-function inTagQueue(tag, task) {
-  const done = (tagQueues.get(tag) || Promise.resolve()).then(task)
-  const settled = done.catch(() => {})
-  tagQueues.set(tag, settled)
-  settled.then(() => { if (tagQueues.get(tag) === settled) tagQueues.delete(tag) })
+const rootOf = (tag) => tag.split('/')[0]
+
+// One at a time, whatever the tag: two pushes in flight would both read what is shown before either shows its own, a
+// clear that runs before a show still under way leaves that one in the tray, and reading while another tag is being
+// shown can lose it (SETTLE_MS).
+// A task that never settles holds the others TASK_MAX_MS at most.
+const TASK_MAX_MS = 10000
+let queue = Promise.resolve()
+function inQueue(task) {
+  const done = queue.then(task)
+  queue = queue.then(() => atMost(TASK_MAX_MS, done.catch(() => {})))
   return done
 }
 
-// A browser that never answers which notifications are shown holds its tag's queue SHOWN_READ_MAX_MS at most: after
-// that it is taken as nothing shown.
-const SHOWN_READ_MAX_MS = 5000
-function shownWithTag(tag) {
+/** The promise, or `late` once `ms` have passed. */
+function atMost(ms, promise, late) {
   let timer
-  return Promise.race([
-    Promise.resolve().then(() => self.registration.getNotifications({ tag })),
-    new Promise((resolve) => { timer = setTimeout(() => resolve([]), SHOWN_READ_MAX_MS) }),
-  ]).finally(() => clearTimeout(timer))
+  return Promise.race([promise, new Promise((resolve) => { timer = setTimeout(() => resolve(late), ms) })])
+    .finally(() => clearTimeout(timer))
+}
+
+// Chromium loses a notification that does not require interaction (a result) when the shown ones are read within moments
+// of showing it, whatever the filter: the next read waits this long after it.
+const SETTLE_MS = 1000
+let settled = Promise.resolve()
+
+function show(title, p) {
+  const options = buildOptions(p)
+  return self.registration.showNotification(title || 'Golfers+', options).then(() => {
+    if (!options.requireInteraction) settled = new Promise((resolve) => setTimeout(resolve, SETTLE_MS))
+  })
+}
+
+// A browser that never answers which notifications are shown holds the queue SHOWN_READ_MAX_MS at most: after that it is
+// taken as nothing shown.
+const SHOWN_READ_MAX_MS = 5000
+function shownNow(filter) {
+  return settled.then(() => atMost(SHOWN_READ_MAX_MS, Promise.resolve().then(() => self.registration.getNotifications(filter)), []))
+}
+
+/** What is shown with a tag; with a tournament's, also its matches. */
+function shownUnder(tag) {
+  if (!tag.startsWith(TAG_TOURNAMENT_PREFIX)) return shownNow({ tag })
+  return shownNow().then((shown) => shown.filter((n) => n.tag === tag || rootOf(n.tag) === tag))
 }
 
 function clearTag(tag) {
-  return inTagQueue(tag, () => {
-    finishedTags.delete(tag)
-    return shownWithTag(tag).then((notifications) => { notifications.forEach((n) => n.close()) })
+  return inQueue(() => {
+    for (const t of [...finishedTags.keys()]) if (t === tag || rootOf(t) === tag) finishedTags.delete(t)
+    return shownUnder(tag).then((notifications) => { notifications.forEach((n) => n.close()) })
   })
 }
 
@@ -187,22 +213,33 @@ function stacksSameTag() {
   return ua.includes('AppleWebKit') && !/Chrome|Chromium/.test(ua)
 }
 
+// The final of a tournament also closes its matches left in play, which would say "Thru 8" for good, and the results
+// corrected after they were sent (`results`: those that stand). They are closed before showing it, never after: Chromium can lose one when others are closed right after it.
+// If the SW restarted without its memory (finishedTags), a match in play that arrives after that final shows it again;
+// a match that moves on after it (the tournament was reopened) takes it out.
 function showNow(p, tag) {
   const finished = p.finished === true
   const version = versionOf(p)
-  if (!finished && coveredByFinal(tag, version)) return Promise.resolve()
+  const root = rootOf(tag)
+  if (!finished && (coveredByFinal(tag, version) || coveredByFinal(root, version))) return Promise.resolve()
   if (finished) finishedTags.set(tag, version)
   else finishedTags.delete(tag)
-  const show = (title, payload) => self.registration.showNotification(title || 'Golfers+', buildOptions(payload))
   const stacks = stacksSameTag()
-  if (!stacks && (finished || version == null)) return show(p.title, p)
-  return shownWithTag(tag)
+  const isMatch = tag !== root
+  const endsTournament = finished && !isMatch && tag.startsWith(TAG_TOURNAMENT_PREFIX)
+  if (!stacks && !endsTournament && !isMatch && (finished || version == null)) return show(p.title, p)
+  return (endsTournament || isMatch ? shownUnder(root) : shownNow({ tag }))
     .catch(() => [])
     .then((shown) => {
-      const current = finished || version == null ? null : shown.find((n) => newerThan(n, version))
-      if (stacks) shown.forEach((n) => n.close())
+      const isFinal = (n) => !!(n.data && n.data.finished)
+      const newer = finished || version == null ? [] : shown.filter((n) => newerThan(n, version))
+      const current = newer.find((n) => n.tag === tag) || newer.find((n) => n.tag === root && isFinal(n))
+      const isOutdated = (n) => (isMatch
+        ? n.tag === root && !newerThan(n, version)
+        : endsTournament && !(isFinal(n) && (!p.results || p.results.includes(n.title))))
+      shown.filter((n) => (n.tag === tag || n === current ? stacks : isOutdated(n))).forEach((n) => n.close())
       if (!current) return show(p.title, p)
-      return show(current.title, { body: current.body, tag, type: current.data.type, finished: current.data.finished, data: current.data })
+      return show(current.title, { body: current.body, tag: current.tag, type: current.data.type, finished: current.data.finished, data: current.data })
     })
 }
 
@@ -350,8 +387,10 @@ self.addEventListener('notificationclick', (event) => {
   if (action === 'unfollow' && data.follow) {
     event.notification.close()
     const stopped = { type: 'UNFOLLOW_TOURNAMENT', follow: data.follow }
-    // Kept before telling the open windows: a board that reads it on that message also takes it out.
+    // Kept before telling the open windows: a board that reads it on that message also takes it out. In a cup, every
+    // match of the tournament is cleared.
     event.waitUntil(Promise.all([
+      clearTag(rootOf(event.notification.tag)).catch(() => {}),
       unfollowTournament(data.follow, data.sentAt),
       rememberStopped(stopped).then(() => notifyClients(stopped)),
     ]))
