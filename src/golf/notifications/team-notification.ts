@@ -37,9 +37,14 @@ function teamScore(team: TeamRow): string {
   return team.netHidden || team.missingHandicap ? `${COPY_SCORE_BRUTO} ${grossScore(team)}` : grossScore(team)
 }
 
-/** "T2 · -3 neto (19 gross)". */
+/** "Pos T2": a notification has no column header to say what the number is. null = no place. */
+export function placeLabel(position: string | null): string | null {
+  return position && `Pos ${position}`
+}
+
+/** "Pos T2 · -3 neto (19 gross)". */
 export function teamLine(team: TeamRow): string {
-  return [team.position, teamScore(team)].filter(Boolean).join(' · ')
+  return [placeLabel(team.position), teamScore(team)].filter(Boolean).join(' · ')
 }
 
 /** Who won: "Los Tigres · -8 neto (54 gross)"; tied, "Los Tigres y Las Águilas · -8 neto"; with the net hidden, "Clasificación gross: …". null = nobody scored. */

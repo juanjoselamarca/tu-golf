@@ -11,17 +11,17 @@ describe('the notification of a team', () => {
   })
 
   it('net: place, net vs par and the strokes it made', () => {
-    expect(teamLine(row())).toBe('T2 · -3 neto (19 gross)')
-    expect(teamLine(row({ netVsPar: 0 }))).toBe('T2 · E neto (19 gross)')
+    expect(teamLine(row())).toBe('Pos T2 · -3 neto (19 gross)')
+    expect(teamLine(row({ netVsPar: 0 }))).toBe('Pos T2 · E neto (19 gross)')
   })
 
   it('gross: place, vs par and strokes', () => {
-    expect(teamLine(row({ netVsPar: null }))).toBe('T2 · -1 (19)')
+    expect(teamLine(row({ netVsPar: null }))).toBe('Pos T2 · -1 (19)')
   })
 
   it('a gross in a net competition says it is gross', () => {
-    expect(teamLine(row({ netVsPar: null, netHidden: true }))).toBe('T2 · Gross -1 (19)')
-    expect(teamLine(row({ netVsPar: null, missingHandicap: true }))).toBe('T2 · Gross -1 (19)')
+    expect(teamLine(row({ netVsPar: null, netHidden: true }))).toBe('Pos T2 · Gross -1 (19)')
+    expect(teamLine(row({ netVsPar: null, missingHandicap: true }))).toBe('Pos T2 · Gross -1 (19)')
   })
 
   it('without a place it says only the score', () => {

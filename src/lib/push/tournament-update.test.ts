@@ -200,7 +200,7 @@ describe('pushTournamentUpdate', () => {
     const { send, calls } = recorder()
     const { admin } = setup({ watchers: [{ push_subscription_id: 's-1', player_id: 'p-1' }], subscriptions: [sub('s-1', null)] })
     await pushTournamentUpdate(admin, 'r-1', send)
-    expect(calls[0].payload.body).toBe('1 · -2 (34) · Thru 9')
+    expect(calls[0].payload.body).toBe('Pos 1 · -2 (34) · Thru 9')
   })
 
   it('stableford neto that publishes its full net: anonymous rows travel in strokes, never as zero points', async () => {
@@ -228,7 +228,7 @@ describe('pushTournamentUpdate', () => {
     const { admin } = setup({ watchers: [{ push_subscription_id: 's-1', player_id: 'p-1' }], subscriptions: [sub('s-1', null)] })
     await pushTournamentUpdate(admin, 'r-1', send)
     expect(calls[0].payload).toMatchObject({
-      title: 'Juan José Lamarca · LB Open', body: '1 · -2 (34) · Thru 9', tag: 'golfers-jugador-p-1',
+      title: 'Juan José Lamarca · LB Open', body: 'Pos 1 · -2 (34) · Thru 9', tag: 'golfers-jugador-p-1',
       data: { follow: { slug: 'lb-open', playerId: 'p-1' } },
     })
   })
@@ -251,7 +251,7 @@ describe('pushTournamentUpdate', () => {
     const { admin } = setup({ watchers: [{ push_subscription_id: 's-1', group_id: 'g-1' }], subscriptions: [sub('s-1', null)] })
     await pushTournamentUpdate(admin, 'r-1', send)
     expect(fetchEquipos).toHaveBeenCalledWith(admin, ['r-1'])
-    expect(calls[0].payload).toMatchObject({ title: 'Los Tigres · Thru 9', body: '1 · -4 (32)', tag: 'golfers-equipo-g-1' })
+    expect(calls[0].payload).toMatchObject({ title: 'Los Tigres · Thru 9', body: 'Pos 1 · -4 (32)', tag: 'golfers-equipo-g-1' })
   })
 
   describe('tournament follow of a team format: one notification per team that moved', () => {
@@ -267,7 +267,7 @@ describe('pushTournamentUpdate', () => {
       const { send, calls } = recorder()
       await pushTournamentUpdate(follow().admin, 'r-1', send, ['eq-2'])
       expect(calls.map((c) => [c.payload.title, c.payload.body, c.payload.tag, c.payload.finished])).toEqual([
-        ['Los Leones · Thru 8', '2 · -6 neto (34 gross)', 'golfers-torneo-lb-open/eq-2', false],
+        ['Los Leones · Thru 8', 'Pos 2 · -6 neto (34 gross)', 'golfers-torneo-lb-open/eq-2', false],
       ])
       // Read from the round: the teams of the card are not asked again.
       expect(fetchEquipos).not.toHaveBeenCalled()
@@ -384,7 +384,7 @@ describe('pushTournamentUpdate', () => {
           gross(visorConSesion ? { visorConSesion, teams: [], equiposNoDisponibles: true } : { visorConSesion }))
         const { send, calls } = recorder()
         await settle(pushTournamentUpdate(both().admin, 'r-1', send, ['eq-2']))
-        expect(bodies(calls)).toEqual({ 's-user': '1 · -2 (34)', 's-anon': '1 · -2 (34)' })
+        expect(bodies(calls)).toEqual({ 's-user': 'Pos 1 · -2 (34)', 's-anon': 'Pos 1 · -2 (34)' })
       })
     })
   })

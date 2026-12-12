@@ -159,7 +159,7 @@ describe('a shared-ball round: one notification per team', () => {
 
   it('a team that closed a hole, under the tag of the round', () => {
     expect(buildTeamSpectatorNotification(round, tigres)).toEqual({
-      title: 'Los Tigres · Thru 5', body: 'T2 · -3 neto (19 gross)', tag: `${spectatorTag('4YDC3G')}/e1`, url: '/ronda-libre/4YDC3G', finished: false,
+      title: 'Los Tigres · Thru 5', body: 'Pos T2 · -3 neto (19 gross)', tag: `${spectatorTag('4YDC3G')}/e1`, url: '/ronda-libre/4YDC3G', finished: false,
     })
     expect(spectatorTeamTag('4YDC3G', 'e1')).toBe(`${spectatorTag('4YDC3G')}/e1`)
   })

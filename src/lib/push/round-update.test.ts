@@ -368,10 +368,10 @@ describe('pushRoundUpdate — shared ball (scramble, foursome): one notification
     const r = recorder()
     expect(await pushRoundUpdate(admin, CODIGO, r.send, scramble([tigres, aguilas]))).toMatchObject({ status: 'sent', sent: 4, finished: false })
     expect(r.to('account')).toEqual([
-      { to: 'account', title: 'Los Tigres · Thru 5', body: '1 · -3 neto (19 gross)', tag: `golfers-spectator-${CODIGO}/${TIGRES}`, finished: false, version: 1000, topic: '0a1b2c3d111142228333444455556666' },
-      { to: 'account', title: 'Las Águilas · Thru 4', body: '2 · E neto (18 gross)', tag: `golfers-spectator-${CODIGO}/${AGUILAS}`, finished: false, version: 1000, topic: '9f8e7d6c111142228333444455556666' },
+      { to: 'account', title: 'Los Tigres · Thru 5', body: 'Pos 1 · -3 neto (19 gross)', tag: `golfers-spectator-${CODIGO}/${TIGRES}`, finished: false, version: 1000, topic: '0a1b2c3d111142228333444455556666' },
+      { to: 'account', title: 'Las Águilas · Thru 4', body: 'Pos 2 · E neto (18 gross)', tag: `golfers-spectator-${CODIGO}/${AGUILAS}`, finished: false, version: 1000, topic: '9f8e7d6c111142228333444455556666' },
     ])
-    expect(r.to('phone').map(c => c.body)).toEqual(['1 · Gross -1 (19)', '2 · Gross +1 (18)'])
+    expect(r.to('phone').map(c => c.body)).toEqual(['Pos 1 · Gross -1 (19)', 'Pos 2 · Gross +1 (18)'])
     expect(opsOf(ops, 'rondas_libres', 'update')).toHaveLength(0)
   })
 

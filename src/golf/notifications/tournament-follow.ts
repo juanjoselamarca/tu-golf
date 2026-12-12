@@ -10,7 +10,7 @@ import { formatThru, THRU_LABEL } from '@/golf/leaderboard/thru'
 import { formatScoreDelRanking } from '@/golf/leaderboard/formato-score'
 import { formatVsPar } from '@/golf/share/vs-par'
 import { finalTitle, lastName, SPECTATOR_COPY } from './spectator'
-import { teamLine, teamTitle, winnersLine, type TeamRow } from './team-notification'
+import { placeLabel, teamLine, teamTitle, winnersLine, type TeamRow } from './team-notification'
 
 export const TAG_TOURNAMENT_PREFIX = 'golfers-torneo-'
 export const TAG_FOLLOWED_PLAYER_PREFIX = 'golfers-jugador-'
@@ -176,13 +176,13 @@ export function buildMatchNotification(
   return { ...notification(t, tournamentPartTag(t.slug, groupId), title, body), finished: over }
 }
 
-/** "T3 · -2 (70) · Thru 12" · Stableford "T3 · 36 pts · Thru 12" · not started "Por comenzar". */
+/** "Pos T3 · -2 (70) · Thru 12" · Stableford "Pos T3 · 36 pts · Thru 12" · not started "Por comenzar". */
 function rowLine(t: FollowedTournament, row: FollowedRow): string {
   if (row.thru <= 0) return SPECTATOR_COPY.notStarted
   const score = t.byPoints
     ? formatScoreDelRanking(row.score, true, { conUnidad: true })
     : `${formatVsPar(row.score)}${row.strokes != null ? ` (${row.strokes})` : ''}`
-  return [row.position, score, `${THRU_LABEL} ${formatThru(row.thru, t.totalHoles)}`].filter(Boolean).join(' · ')
+  return [placeLabel(row.position), score, `${THRU_LABEL} ${formatThru(row.thru, t.totalHoles)}`].filter(Boolean).join(' · ')
 }
 
 function rowTitle(t: FollowedTournament, rowName: string): string {
