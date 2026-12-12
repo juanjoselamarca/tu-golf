@@ -2,16 +2,17 @@
  * src/lib/push/tournament-update.ts — the state of a followed tournament, player or team pushed to its followers: one
  * notification per target, replaced on every hole a group closes (`pushTournamentUpdate`) and closed with the result
  * when the tournament closes (`pushTournamentFinal`). A cup in play has one per match, that of the group that moved,
- * which ends with the result of the match. Each follower gets the board they would see on the live page:
+ * which ends with the result of the match; a team format, one per team that closed the hole. Each follower gets the board they would see on the live page:
  * a follow with a user, the signed-in view; a follow by device, the anonymous one.
  */
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import {
-  buildCupNotification, buildMatchNotification, buildPlayerNotification, buildTeamNotification, buildTournamentNotification, followTable,
-  isFollowableTeamCard, type FollowedRow, type FollowedTournament, type FollowNotification, type FollowTable,
+  buildCupNotification, buildMatchNotification, buildPlayerNotification, buildTeamNotification, buildTeamsTournamentFinal,
+  buildTournamentNotification, buildTournamentTeamNotification, followTable, isFollowableTeamCard, type FollowedRow, type FollowedTournament, type FollowNotification, type FollowTable,
   type TournamentFollowRef,
 } from '@/golf/notifications/tournament-follow'
+import type { TeamRow } from '@/golf/notifications/team-notification'
 import { FINALIZADO_STATUSES } from '@/golf/tournament-live-status'
 import { posicionesDeEquipos, posicionesDeJugadores } from '@/app/torneo/[slug]/en-vivo/posiciones-en-vivo'
 import { avisoDelMatch, copaDefinida, marcadorDeLaCopaConNombres, titularDelMarcadorDeLaCopa } from '@/app/torneo/[slug]/en-vivo/formats/copa-texto'
@@ -26,13 +27,11 @@ import {
 } from './deliver'
 import { deleteStaleSubscriptions } from './subscriptions'
 import { fetchTournamentWatchers, removeTournamentWatchers, watcherTarget, type TournamentWatcherRow } from './tournament-watchers'
-import { subscriptionsOfIdentities, watchersToRemove, type WatcherSubscriptionRow } from './watchers'
+import { audienceOf, subscriptionsOfIdentities, watchersToRemove, type Audience, type WatcherSubscriptionRow } from './watchers'
 
 export type TournamentPushResult =
   | { status: 'skipped'; reason: 'not_a_tournament_card' | 'no_watchers' | 'not_public' }
   | { status: 'sent'; sent: number; failed: number; transientFailed: number; cleaned: number }
-
-type Audience = 'user' | 'device'
 
 interface TournamentGroup {
   id: string
@@ -107,9 +106,22 @@ function playerRows(board: TorneoEnVivo, byPoints: boolean): Map<string, Followe
   }]))
 }
 
-function teamRows(board: TorneoEnVivo): Map<string, FollowedRow> {
+function teamRows(board: TorneoEnVivo): TeamRow[] {
   const positions = posicionesDeEquipos(board.teams)
-  return new Map(board.teams.map((t) => [t.id, { name: t.name, position: positions.get(t.id) ?? null, score: t.vs_par, strokes: t.team_total, thru: t.thru }]))
+  return board.teams.map((t) => ({
+    id: t.id,
+    name: t.name,
+    position: positions.get(t.id) ?? null,
+    thru: t.thru,
+    gross: { strokes: t.gross_total ?? t.team_total, vsPar: t.gross_vs_par ?? t.vs_par },
+    netVsPar: t.modo === 'neto' ? t.vs_par : null,
+  }))
+}
+
+/** What closed a hole: the group of the card and, in a shared-ball card, which of its teams (absent = all of them). */
+interface Moved {
+  groupId: string | null
+  teamIds?: readonly string[]
 }
 
 interface BoardContext {
@@ -117,12 +129,28 @@ interface BoardContext {
   groups: ReadonlyMap<string, TournamentGroup>
   /** Team rows (`ronda_equipos.id`) of each card. */
   teamsOfCard: ReadonlyMap<string, readonly string[]>
-  /** The group whose card moved; null when the tournament closes. */
-  movedGroupId: string | null
+  /** null when the tournament closes. */
+  moved: Moved | null
+}
+
+/** The teams of a group's card that are on the board. */
+function teamsOfGroup({ groups, teamsOfCard }: BoardContext, rows: readonly TeamRow[], groupId: string | null): TeamRow[] {
+  const rondaId = groupId ? groups.get(groupId)?.rondaId : null
+  const ids = rondaId ? teamsOfCard.get(rondaId) ?? [] : []
+  return rows.filter((r) => ids.includes(r.id))
+}
+
+/** The final of a team tournament, or the teams that moved while it is in play. */
+function teamTournamentNotifications(t: FollowedTournament, ctx: BoardContext): FollowNotification[] {
+  const rows = teamRows(ctx.board)
+  if (t.finished) return [buildTeamsTournamentFinal(t, rows)]
+  const teamIds = ctx.moved?.teamIds
+  const moved = teamIds ? rows.filter((r) => teamIds.includes(r.id)) : teamsOfGroup(ctx, rows, ctx.moved?.groupId ?? null)
+  return moved.filter((r) => r.thru > 0).map((r) => buildTournamentTeamNotification(t, r))
 }
 
 /** The final of the cup, or the match that moved while it is in play; null = that match has nothing to say. */
-function cupNotification(t: FollowedTournament, copa: NonNullable<TorneoEnVivo['copa']>, movedGroupId: string | null): FollowNotification | null {
+function cupNotification(t: FollowedTournament, copa: NonNullable<TorneoEnVivo['copa']>, movedGroupId: string | undefined): FollowNotification | null {
   if (t.finished) {
     const final = buildCupNotification(t, {
       score: marcadorDeLaCopaConNombres(copa), finalHeadline: copaDefinida(copa) ? titularDelMarcadorDeLaCopa(copa) : null,
@@ -137,30 +165,28 @@ function cupNotification(t: FollowedTournament, copa: NonNullable<TorneoEnVivo['
   }, marcadorDeLaCopaConNombres(copa, 'proyectado'))
 }
 
-/** What a target's follower reads on this board; null = nothing to say (the player left, a match not started). */
-function notificationFor(target: Target, ctx: BoardContext, finished: boolean): FollowNotification | null {
+/** What a target's follower reads on this board; empty = nothing to say (the player left, a match not started). */
+function notificationsFor(target: Target, ctx: BoardContext, finished: boolean): FollowNotification[] {
   const { board } = ctx
   const table = followTable(board.tournament.format, !!board.copa)
   const t = followedTournament(board, table, finished)
   if (!target.playerId && !target.groupId) {
-    if (table === 'individual') return buildTournamentNotification(t, [...playerRows(board, t.byPoints).values()])
-    if (table === 'teams') return buildTournamentNotification(t, [...teamRows(board).values()], { teams: true })
-    if (table === 'cup' && board.copa) return cupNotification(t, board.copa, ctx.movedGroupId)
-    return null
+    if (table === 'individual') return [buildTournamentNotification(t, [...playerRows(board, t.byPoints).values()])]
+    if (table === 'teams') return teamTournamentNotifications(t, ctx)
+    const cup = table === 'cup' && board.copa ? cupNotification(t, board.copa, ctx.moved?.groupId ?? undefined) : null
+    return cup ? [cup] : []
   }
   if (target.playerId && table === 'individual') {
     const card = [...ctx.groups.values()].flatMap((g) => g.players).find((p) => p.playerId === target.playerId)
     const rowId = board.tournament.caminoRondaLibre ? card?.jugadorRondaId : target.playerId
     const row = rowId ? playerRows(board, t.byPoints).get(rowId) : undefined
-    return row ? buildPlayerNotification(t, target.playerId, row) : null
+    return row ? [buildPlayerNotification(t, target.playerId, row)] : []
   }
   if (target.groupId && table === 'teams') {
-    const rondaId = ctx.groups.get(target.groupId)?.rondaId
-    const rows = teamRows(board)
-    const ids = (rondaId ? ctx.teamsOfCard.get(rondaId) ?? [] : []).filter((id) => rows.has(id))
-    return isFollowableTeamCard(ids.length) ? buildTeamNotification(t, target.groupId, rows.get(ids[0]) as FollowedRow) : null
+    const teams = teamsOfGroup(ctx, teamRows(board), target.groupId)
+    return isFollowableTeamCard(teams.length) ? [buildTeamNotification(t, target.groupId, teams[0])] : []
   }
-  return null
+  return []
 }
 
 function payloadOf(n: FollowNotification, version: number, slug: string, target: Target): string {
@@ -172,9 +198,9 @@ function payloadOf(n: FollowNotification, version: number, slug: string, target:
   })
 }
 
-/** Team rows of the followed teams' cards. A failed read only silences those teams. */
-async function teamsOfCards(admin: SupabaseClient, targets: readonly Target[], groups: ReadonlyMap<string, TournamentGroup>): Promise<Map<string, string[]>> {
-  const rondaIds = targets.map((t) => (t.groupId ? groups.get(t.groupId)?.rondaId : null)).filter((id): id is string => !!id)
+/** Team rows of these groups' cards. A failed read only silences those teams. */
+async function teamsOfCards(admin: SupabaseClient, groupIds: ReadonlySet<string | null>, groups: ReadonlyMap<string, TournamentGroup>): Promise<Map<string, string[]>> {
+  const rondaIds = [...groupIds].map((id) => (id ? groups.get(id)?.rondaId : null)).filter((id): id is string => !!id)
   if (rondaIds.length === 0) return new Map()
   try {
     const equipos = await fetchEquiposDeRondas(admin, rondaIds)
@@ -191,7 +217,7 @@ async function pushToFollowers(
   watchers: readonly TournamentWatcherRow[],
   send: PushSender,
   finished: boolean,
-  movedGroupId: string | null,
+  moved: Moved | null,
   version: number,
 ): Promise<TournamentPushResult> {
   const groupList = await fetchTournamentGroups(admin, tournament.id)
@@ -201,31 +227,34 @@ async function pushToFollowers(
 
   const groups = new Map(groupList.map((g) => [g.id, g]))
   const targets = targetsOf(watchers, tournament.id)
-  const teamsOfCard = await teamsOfCards(admin, targets, groups)
+  const teamGroupIds = new Set(targets.map((t) => t.groupId))
+  if (moved && !moved.teamIds && [...boards.values()].some((b) => followTable(b.tournament.format, !!b.copa) === 'teams')) teamGroupIds.add(moved.groupId)
+  const teamsOfCard = await teamsOfCards(admin, teamGroupIds, groups)
   const subscriptions = await subscriptionsOfIdentities(admin, watchers)
 
   let sent = 0, failed = 0, transientFailed = 0
   const stale = new Set<string>()
   for (const target of targets) {
     try {
-      const userIds = new Set(target.watchers.map((w) => w.user_id).filter(Boolean))
+      const userIds = new Set(target.watchers.map((w) => w.user_id))
       const deviceIds = new Set(target.watchers.map((w) => w.push_subscription_id).filter(Boolean))
-      // An endpoint that is both a follower's device and a followed device gets the signed-in view.
       const rowsOf: Record<Audience, WatcherSubscriptionRow[]> = {
-        user: subscriptions.filter((s) => s.user_id != null && userIds.has(s.user_id)),
-        device: subscriptions.filter((s) => deviceIds.has(s.id) && !(s.user_id != null && userIds.has(s.user_id))),
+        user: subscriptions.filter((s) => audienceOf(s, userIds) === 'user'),
+        device: subscriptions.filter((s) => deviceIds.has(s.id) && audienceOf(s, userIds) === 'device'),
       }
       const reached: WatcherSubscriptionRow[] = []
       const delivery: Pick<DeliveryResult, 'deliveredEndpoints' | 'staleEndpoints'> = { deliveredEndpoints: [], staleEndpoints: [] }
       for (const [audience, board] of boards) {
         const rows = rowsOf[audience]
-        const notification = rows.length > 0 ? notificationFor(target, { board, groups, teamsOfCard, movedGroupId }, finished) : null
-        if (!notification) continue
-        const ttlSeconds = notification.finished ? TTL_ROUND_FINISHED_SECONDS : TTL_ROUND_UPDATE_SECONDS
-        const result = await deliverToSubscriptions(rows, payloadOf(notification, version, tournament.slug, target), send, { ttlSeconds })
-        sent += result.sent; failed += result.failed; transientFailed += result.transientFailed
-        delivery.deliveredEndpoints.push(...result.deliveredEndpoints)
-        delivery.staleEndpoints.push(...result.staleEndpoints)
+        const notifications = rows.length > 0 ? notificationsFor(target, { board, groups, teamsOfCard, moved }, finished) : []
+        if (notifications.length === 0) continue
+        for (const notification of notifications) {
+          const ttlSeconds = notification.finished ? TTL_ROUND_FINISHED_SECONDS : TTL_ROUND_UPDATE_SECONDS
+          const result = await deliverToSubscriptions(rows, payloadOf(notification, version, tournament.slug, target), send, { ttlSeconds })
+          sent += result.sent; failed += result.failed; transientFailed += result.transientFailed
+          delivery.deliveredEndpoints.push(...result.deliveredEndpoints)
+          delivery.staleEndpoints.push(...result.staleEndpoints)
+        }
         reached.push(...rows)
       }
       for (const endpoint of delivery.staleEndpoints) stale.add(endpoint)
@@ -248,9 +277,12 @@ const versionNow = () => Date.now()
 
 /**
  * A group closed a hole (or its card): the tournament's followers, and those of this group's players and team, get the
- * board as it is now. Inert without followers: the board is not armed.
+ * board as it is now. Inert without followers: the board is not armed. `movedTeamIds`: the teams that closed the hole
+ * when not all of the card did (each one goes at its own pace in a shared-ball card).
  */
-export async function pushTournamentUpdate(admin: SupabaseClient, rondaId: string, send: PushSender = sendWebPush): Promise<TournamentPushResult> {
+export async function pushTournamentUpdate(
+  admin: SupabaseClient, rondaId: string, send: PushSender = sendWebPush, movedTeamIds?: readonly string[],
+): Promise<TournamentPushResult> {
   const version = versionNow()
   const card = await fetchTorneoDeLaTarjeta(admin, rondaId)
   if (!card?.torneoId) return { status: 'skipped', reason: 'not_a_tournament_card' }
@@ -259,7 +291,7 @@ export async function pushTournamentUpdate(admin: SupabaseClient, rondaId: strin
     w.player_id ? groupPlayers.has(w.player_id) : w.group_id ? w.group_id === card.grupoId : true)
   if (watchers.length === 0) return { status: 'skipped', reason: 'no_watchers' }
   // A card that moves once the tournament is closed (the organizer corrects a score) still sends a final.
-  return pushToFollowers(admin, { id: card.torneoId, slug: card.slug }, watchers, send, FINALIZADO_STATUSES.has(card.estado ?? ''), card.grupoId ?? null, version)
+  return pushToFollowers(admin, { id: card.torneoId, slug: card.slug }, watchers, send, FINALIZADO_STATUSES.has(card.estado ?? ''), { groupId: card.grupoId ?? null, teamIds: movedTeamIds }, version)
 }
 
 /** The tournament closed: every follower gets the final result, and whoever received it stops following. */

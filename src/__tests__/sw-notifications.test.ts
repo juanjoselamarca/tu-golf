@@ -13,7 +13,7 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import vm from 'node:vm'
 import { buildSpectatorNotification, spectatorTag } from '@/golf/notifications/spectator'
-import { followTag, matchTag, playerTag, teamTag, tournamentTag } from '@/golf/notifications/tournament-follow'
+import { followTag, playerTag, teamTag, tournamentPartTag, tournamentTag } from '@/golf/notifications/tournament-follow'
 import { STOPPED_FOLLOWS_CACHE, unfollowedFromNotification } from '@/lib/tournament-notifications'
 import { STOPPED_ROUNDS_CACHE, UNFOLLOW_RETRY_DELAYS_MS } from '@/lib/round-notifications'
 
@@ -522,9 +522,9 @@ describe('public/sw.js — iOS does not replace by tag: what is shown is closed 
 
 describe('public/sw.js — a cup: one notification per match, the same on every device', () => {
   const ROOT = tournamentTag('copa-leones')
-  const M1 = matchTag('copa-leones', 'g1')
-  const M2 = matchTag('copa-leones', 'g2')
-  const OTHER_CUP = matchTag('copa-leones-2', 'g9')
+  const M1 = tournamentPartTag('copa-leones', 'g1')
+  const M2 = tournamentPartTag('copa-leones', 'g2')
+  const OTHER_CUP = tournamentPartTag('copa-leones-2', 'g9')
 
   /** The tray of each system: iOS adds every notification, the others replace the one with the same tag. */
   function trayOf(ua: string, tray: Array<ReturnType<typeof shownAs>> = []) {
@@ -657,7 +657,7 @@ describe('public/sw.js — a cup: one notification per match, the same on every 
       for (const last of [followPayload(M1, 600, true, 'Pérez y Ross, empate'), followPayload(M1, 600, false, 'Match 1 · Thru 9')]) {
         const titles = trayOf(ua)
         await pushFollow(followPayload(M2, 400, true, 'Soto y Díaz, empate'))
-        await pushFollow(followPayload(matchTag('copa-leones', 'g3'), 550, true, 'Vial le ganó 2&1 a Mena'))
+        await pushFollow(followPayload(tournamentPartTag('copa-leones', 'g3'), 550, true, 'Vial le ganó 2&1 a Mena'))
         await pushFollow(last)
         await pushFollow(withResults(followPayload(ROOT, 500, true, 'Junior gana la copa 2 a 1'), ['Soto y Díaz, empate', 'Pérez le ganó 1 UP a Ross']))
         expect(titles().sort()).toEqual([last.title, 'Soto y Díaz, empate', 'Vial le ganó 2&1 a Mena'].sort())

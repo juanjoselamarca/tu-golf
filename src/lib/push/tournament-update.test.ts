@@ -250,7 +250,48 @@ describe('pushTournamentUpdate', () => {
     const { admin } = setup({ watchers: [{ push_subscription_id: 's-1', group_id: 'g-1' }], subscriptions: [sub('s-1', null)] })
     await pushTournamentUpdate(admin, 'r-1', send)
     expect(fetchEquipos).toHaveBeenCalledWith(admin, ['r-1'])
-    expect(calls[0].payload).toMatchObject({ title: 'Los Tigres · LB Open', body: '1 · -4 (32) · Thru 9', tag: 'golfers-equipo-g-1' })
+    expect(calls[0].payload).toMatchObject({ title: 'Los Tigres · Thru 9', body: '1 · -4 (32)', tag: 'golfers-equipo-g-1' })
+  })
+
+  describe('tournament follow of a team format: one notification per team that moved', () => {
+    const scramble = (over: object = {}) => board({ format: 'scramble', modoReal: 'neto', teams: [
+      { id: 'eq-1', name: 'Los Tigres', team_total: 28, vs_par: -8, gross_total: 32, gross_vs_par: -4, modo: 'neto', thru: 9, clave_empate: 'a' },
+      { id: 'eq-2', name: 'Los Leones', team_total: 30, vs_par: -6, gross_total: 34, gross_vs_par: -2, modo: 'neto', thru: 8, clave_empate: 'b' },
+      { id: 'eq-3', name: 'Los Cóndores', team_total: 0, vs_par: 0, modo: 'neto', thru: 0, clave_empate: 'c' },
+    ], ...over })
+    const follow = () => setup({ watchers: [{ user_id: 'u-1' }], subscriptions: [sub('s-user', 'u-1')] })
+
+    it('only the teams that closed the hole, each one under the tag of the tournament', async () => {
+      armar.mockResolvedValue(scramble())
+      const { send, calls } = recorder()
+      await pushTournamentUpdate(follow().admin, 'r-1', send, ['eq-2'])
+      expect(calls.map((c) => [c.payload.title, c.payload.body, c.payload.tag, c.payload.finished])).toEqual([
+        ['Los Leones · Thru 8', '2 · -6 neto (34 gross)', 'golfers-torneo-lb-open/eq-2', false],
+      ])
+      // Read from the round: the teams of the card are not asked again.
+      expect(fetchEquipos).not.toHaveBeenCalled()
+    })
+
+    it('without knowing which one (best ball, a closed card): every team of the card that has started', async () => {
+      armar.mockResolvedValue(scramble())
+      fetchEquipos.mockResolvedValue(new Map([['r-1', [{ id: 'eq-1' }, { id: 'eq-3' }]]]))
+      const { send, calls } = recorder()
+      await pushTournamentUpdate(follow().admin, 'r-1', send)
+      expect(fetchEquipos).toHaveBeenCalledWith(expect.anything(), ['r-1'])
+      expect(calls.map((c) => c.payload.title)).toEqual(['Los Tigres · Thru 9'])
+    })
+
+    it('the final is one, with who won, and the follow ends', async () => {
+      armar.mockResolvedValue(scramble())
+      const { send, calls } = recorder()
+      const { admin, ops } = follow()
+      await pushTournamentFinal(admin, T_ID, send)
+      expect(calls).toHaveLength(1)
+      expect(calls[0].payload).toMatchObject({
+        title: 'Resultado final · LB Open', body: 'Los Tigres · -8 neto (32 gross)', tag: 'golfers-torneo-lb-open', finished: true,
+      })
+      expect(opsOf(ops, 'tournament_watchers', 'delete').map((d) => filterValue(d, 'user_id'))).toContainEqual(['u-1'])
+    })
   })
 
   it('a card with two team rows is not one team: nothing for that follow', async () => {

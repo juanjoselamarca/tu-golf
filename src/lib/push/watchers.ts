@@ -22,6 +22,19 @@ export interface WatcherSubscriptionRow extends PushSubscriptionRow {
   user_id: string | null
 }
 
+/** With an account, a follower gets the signed-in view; by device, the anonymous one. */
+export type Audience = 'user' | 'device'
+
+/**
+ * Who reads a subscription, given the accounts that follow: an endpoint that is both a follower's device and a followed
+ * device gets the signed-in view. Not by `user_id` alone: a signed-out device keeps the account it had.
+ */
+export function audienceOf(subscription: Pick<WatcherSubscriptionRow, 'user_id'>, followerUserIds: ReadonlySet<string | null>): Audience {
+  return subscription.user_id != null && followerUserIds.has(subscription.user_id) ? 'user' : 'device'
+}
+
+export interface RoundWatcherRow extends WatcherSubscriptionRow { audience: Audience }
+
 /** Identidades (por columna) de watchers a retirar de una ronda. */
 export interface WatcherRemoval {
   subscriptionIds: string[]
@@ -154,14 +167,16 @@ export async function removeWatchersByIdentity(admin: SupabaseClient, codigo: st
  * esa notificación (es otro tag que la del jugador). Excluir por user_id
  * dejaba sin push al jugador que se sigue a sí mismo (caso f6cca8e3).
  */
-export async function resolveWatcherSubscriptions(admin: SupabaseClient, codigo: string): Promise<WatcherSubscriptionRow[]> {
-  const { data: watchers } = await admin
+export async function resolveWatcherSubscriptions(admin: SupabaseClient, codigo: string): Promise<RoundWatcherRow[]> {
+  const { data } = await admin
     .from('round_watchers')
     .select('user_id, push_subscription_id')
     .eq('ronda_codigo', codigo)
     .limit(MAX_WATCHERS_PER_ROUND)
-  if (!watchers || watchers.length === 0) return []
-  return subscriptionsOfIdentities(admin, watchers as Array<{ user_id: string | null; push_subscription_id: string | null }>)
+  const watchers = (data ?? []) as Array<{ user_id: string | null; push_subscription_id: string | null }>
+  if (watchers.length === 0) return []
+  const userIds = new Set(watchers.map(w => w.user_id))
+  return (await subscriptionsOfIdentities(admin, watchers)).map(row => ({ ...row, audience: audienceOf(row, userIds) }))
 }
 
 /** Ids per `.in()` filter: keeps the request URL short with hundreds of followers. */

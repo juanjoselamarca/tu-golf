@@ -1,5 +1,6 @@
 // Notifications of a followed tournament, player or team: one persistent notification per target (in a cup, one per
-// match), replaced silently on every closed hole and closed with the final result. Tags must match public/sw.js.
+// match; in a team format, one per team), replaced silently on every closed hole and closed with the final result. Tags
+// must match public/sw.js.
 //
 // Pure: it receives the rows already ranked by the live board (positions with ties included), so the notification says
 // exactly what the board says.
@@ -8,7 +9,8 @@ import { isTeamFormat, seJuegaComoCopa } from '@/golf/formats'
 import { formatThru, THRU_LABEL } from '@/golf/leaderboard/thru'
 import { formatScoreDelRanking } from '@/golf/leaderboard/formato-score'
 import { formatVsPar } from '@/golf/share/vs-par'
-import { lastName, SPECTATOR_COPY } from './spectator'
+import { finalTitle, lastName, SPECTATOR_COPY } from './spectator'
+import { teamLine, teamTitle, winnersLine, type TeamRow } from './team-notification'
 
 export const TAG_TOURNAMENT_PREFIX = 'golfers-torneo-'
 export const TAG_FOLLOWED_PLAYER_PREFIX = 'golfers-jugador-'
@@ -18,9 +20,9 @@ export function tournamentTag(slug: string): string {
   return `${TAG_TOURNAMENT_PREFIX}${slug}`
 }
 
-/** A slug never carries a "/": the service worker finds every match of a tournament by this prefix. */
-export function matchTag(slug: string, groupId: string): string {
-  return `${tournamentTag(slug)}/${groupId}`
+/** A match or a team of the tournament. A slug never carries a "/": the service worker finds them all by what is before it. */
+export function tournamentPartTag(slug: string, id: string): string {
+  return `${tournamentTag(slug)}/${id}`
 }
 
 export function playerTag(playerId: string): string {
@@ -123,25 +125,30 @@ export function tournamentLiveUrl(slug: string): string {
   return `/torneo/${slug}/en-vivo`
 }
 
-function finalTitle(name: string): string {
-  return `${SPECTATOR_COPY.finalResult} · ${name}`
-}
-
 function notification(t: FollowedTournament, tag: string, title: string, body: string): FollowNotification {
   return { title, body, tag, url: tournamentLiveUrl(t.slug), finished: t.finished }
 }
 
-/** Leader and top 3 of the board, in its order: "1 Lamarca -3 | T2 González -1 | T2 Silva -1". Teams keep their full name. */
-export function buildTournamentNotification(
-  t: FollowedTournament,
-  rows: readonly FollowedRow[],
-  { teams = false }: { teams?: boolean } = {},
-): FollowNotification {
+/** Leader and top 3 of the board, in its order: "1 Lamarca -3 | T2 González -1 | T2 Silva -1". */
+export function buildTournamentNotification(t: FollowedTournament, rows: readonly FollowedRow[]): FollowNotification {
   const leaders = rows.filter((r) => r.position != null).slice(0, MAX_LEADERS_IN_BODY)
   const body = leaders.length === 0
     ? SPECTATOR_COPY.noScoresYet
-    : leaders.map((r) => `${r.position} ${teams ? r.name : lastName(r.name)} ${formatScoreDelRanking(r.score, t.byPoints)}`).join(' | ')
+    : leaders.map((r) => `${r.position} ${lastName(r.name)} ${formatScoreDelRanking(r.score, t.byPoints)}`).join(' | ')
   return notification(t, tournamentTag(t.slug), t.finished ? finalTitle(t.name) : t.name, body)
+}
+
+/**
+ * A team of the tournament that closed a hole. Never `finished`, not even when it ends its card: only the final of the
+ * tournament closes it, and takes out the ones of every team.
+ */
+export function buildTournamentTeamNotification(t: FollowedTournament, team: TeamRow): FollowNotification {
+  return { ...notification(t, tournamentPartTag(t.slug, team.id), teamTitle(team, t.totalHoles), teamLine(team)), finished: false }
+}
+
+/** The final of a team tournament: a single notification with who won. */
+export function buildTeamsTournamentFinal(t: FollowedTournament, teams: readonly TeamRow[]): FollowNotification {
+  return notification(t, tournamentTag(t.slug), finalTitle(t.name), winnersLine(teams) ?? SPECTATOR_COPY.noScoresYet)
 }
 
 /**
@@ -166,7 +173,7 @@ export function buildMatchNotification(
 ): FollowNotification {
   const { groupId, name, text, over, holes } = match
   const [title, body] = over ? [text, cupScore ?? t.name] : [`${name} · ${THRU_LABEL} ${formatThru(holes.played, holes.total)}`, text]
-  return { ...notification(t, matchTag(t.slug, groupId), title, body), finished: over }
+  return { ...notification(t, tournamentPartTag(t.slug, groupId), title, body), finished: over }
 }
 
 /** "T3 · -2 (70) · Thru 12" · Stableford "T3 · 36 pts · Thru 12" · not started "Por comenzar". */
@@ -186,6 +193,8 @@ export function buildPlayerNotification(t: FollowedTournament, playerId: string,
   return notification(t, playerTag(playerId), rowTitle(t, row.name), rowLine(t, row))
 }
 
-export function buildTeamNotification(t: FollowedTournament, groupId: string, row: FollowedRow): FollowNotification {
-  return notification(t, teamTag(groupId), rowTitle(t, row.name), rowLine(t, row))
+/** A followed team: the same text the followers of the whole tournament get. */
+export function buildTeamNotification(t: FollowedTournament, groupId: string, team: TeamRow): FollowNotification {
+  const title = t.finished ? finalTitle(team.name) : teamTitle(team, t.totalHoles)
+  return notification(t, teamTag(groupId), title, team.thru > 0 ? teamLine(team) : SPECTATOR_COPY.notStarted)
 }

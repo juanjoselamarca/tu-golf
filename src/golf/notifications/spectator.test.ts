@@ -2,13 +2,17 @@ import { describe, it, expect } from 'vitest'
 import {
   buildSpectatorNotification,
   buildCollapsedBody,
+  buildTeamsFinalNotification,
+  buildTeamSpectatorNotification,
   hasAnyScore,
   shouldNotifySpectators,
   sortSpectatorPlayers,
   spectatorTag,
+  spectatorTeamTag,
   SPECTATOR_COPY,
   type SpectatorPlayer,
 } from './spectator'
+import type { TeamRow } from './team-notification'
 
 const p = (nombre: string, vsPar: number, holesCompleted: number, extra: Partial<SpectatorPlayer> = {}): SpectatorPlayer =>
   ({ nombre, vsPar, holesCompleted, totalHoles: 9, ...extra })
@@ -146,5 +150,28 @@ describe('shouldNotifySpectators — un resumen por hoyo cerrado por el grupo (L
 
   it('el resultado final sale siempre, aunque la ronda se cierre sin puntajes', () => {
     expect(shouldNotifySpectators(0, true)).toBe(true)
+  })
+})
+
+describe('a shared-ball round: one notification per team', () => {
+  const round = { codigo: '4YDC3G', courseName: 'Los Leones', totalHoles: 9 }
+  const tigres: TeamRow = { id: 'e1', name: 'Los Tigres', position: 'T2', thru: 5, gross: { strokes: 19, vsPar: -1 }, netVsPar: -3 }
+
+  it('a team that closed a hole, under the tag of the round', () => {
+    expect(buildTeamSpectatorNotification(round, tigres)).toEqual({
+      title: 'Los Tigres · Thru 5', body: 'T2 · -3 neto (19 gross)', tag: `${spectatorTag('4YDC3G')}/e1`, url: '/ronda-libre/4YDC3G', finished: false,
+    })
+    expect(spectatorTeamTag('4YDC3G', 'e1')).toBe(`${spectatorTag('4YDC3G')}/e1`)
+  })
+
+  it('a team that ends its card is not the final of the round', () => {
+    expect(buildTeamSpectatorNotification(round, { ...tigres, thru: 9 })).toMatchObject({ title: 'Los Tigres · Thru F', finished: false })
+  })
+
+  it('the final says who won, or that nobody scored', () => {
+    expect(buildTeamsFinalNotification(round, [{ ...tigres, position: '1' }, { ...tigres, id: 'e2', name: 'Las Águilas', position: '2' }])).toEqual({
+      title: 'Resultado final · Los Leones', body: 'Los Tigres · -3 neto (19 gross)', tag: spectatorTag('4YDC3G'), url: '/ronda-libre/4YDC3G?finished=true', finished: true,
+    })
+    expect(buildTeamsFinalNotification(round, []).body).toBe(SPECTATOR_COPY.noScoresYet)
   })
 })

@@ -1,10 +1,12 @@
 import { describe, it, expect } from 'vitest'
 import {
-  buildCupNotification, buildMatchNotification, buildPlayerNotification, canFollowNow, buildTeamNotification, buildTournamentNotification, followScopes, followTable, tournamentFollowScopes,
-  followTag, isFollowableTeamCard, matchTag, playerTag, teamTag, tournamentTag,
+  buildCupNotification, buildMatchNotification, buildPlayerNotification, buildTeamNotification, buildTeamsTournamentFinal, buildTournamentNotification,
+  buildTournamentTeamNotification, canFollowNow, followScopes, followTable, tournamentFollowScopes,
+  followTag, isFollowableTeamCard, playerTag, teamTag, tournamentPartTag, tournamentTag,
   TAG_FOLLOWED_PLAYER_PREFIX, TAG_FOLLOWED_TEAM_PREFIX, TAG_TOURNAMENT_PREFIX, type FollowedRow, type FollowedTournament,
 } from './tournament-follow'
 import { SPECTATOR_COPY } from './spectator'
+import type { TeamRow } from './team-notification'
 
 const T: FollowedTournament = { slug: 'lb-open', name: 'LB Open', totalHoles: 18, byPoints: false, finished: false }
 const row = (name: string, position: string | null, score: number, thru: number, strokes?: number): FollowedRow =>
@@ -15,7 +17,7 @@ describe('tags', () => {
     expect(tournamentTag('lb-open')).toBe(`${TAG_TOURNAMENT_PREFIX}lb-open`)
     expect(playerTag('p1')).toBe(`${TAG_FOLLOWED_PLAYER_PREFIX}p1`)
     expect(teamTag('g1')).toBe(`${TAG_FOLLOWED_TEAM_PREFIX}g1`)
-    expect(matchTag('lb-open', 'g1')).toBe('golfers-torneo-lb-open/g1')
+    expect(tournamentPartTag('lb-open', 'g1')).toBe('golfers-torneo-lb-open/g1')
     expect(TAG_TOURNAMENT_PREFIX).toBe('golfers-torneo-')
     expect(TAG_FOLLOWED_PLAYER_PREFIX).toBe('golfers-jugador-')
     expect(TAG_FOLLOWED_TEAM_PREFIX).toBe('golfers-equipo-')
@@ -103,11 +105,6 @@ describe('buildTournamentNotification', () => {
     const n = buildTournamentNotification({ ...T, byPoints: true }, [row('Juan José Lamarca', '1', 36, 18)])
     expect(n.body).toBe('1 Lamarca 36')
   })
-
-  it('teams keep their full name', () => {
-    const n = buildTournamentNotification(T, [row('Los Tigres', '1', -5, 9), row('Padre e Hijo Pérez', '2', -2, 9)], { teams: true })
-    expect(n.body).toBe('1 Los Tigres -5 | 2 Padre e Hijo Pérez -2')
-  })
 })
 
 describe('buildCupNotification', () => {
@@ -133,13 +130,13 @@ describe('buildMatchNotification', () => {
 
   it('in play: the match and its holes, and how it stands; the score of the cup waits for its result', () => {
     expect(buildMatchNotification(T, match, 'Junior 2 – Senior 0')).toEqual({
-      title: 'Match 1 · Thru 4', body: 'Pérez 2 UP', tag: matchTag('lb-open', 'g1'), url: '/torneo/lb-open/en-vivo', finished: false,
+      title: 'Match 1 · Thru 4', body: 'Pérez 2 UP', tag: tournamentPartTag('lb-open', 'g1'), url: '/torneo/lb-open/en-vivo', finished: false,
     })
   })
 
   it('over, with the tournament still in play: its result with the score of the cup', () => {
     expect(buildMatchNotification(T, over, 'Junior 2 – Senior 0')).toMatchObject({
-      title: 'Pérez le ganó 3&2 a Ross', body: 'Junior 2 – Senior 0', tag: matchTag('lb-open', 'g1'), finished: true,
+      title: 'Pérez le ganó 3&2 a Ross', body: 'Junior 2 – Senior 0', tag: tournamentPartTag('lb-open', 'g1'), finished: true,
     })
     expect(buildMatchNotification(T, over, null).body).toBe('LB Open')
   })
@@ -165,9 +162,30 @@ describe('buildPlayerNotification', () => {
   })
 })
 
-describe('buildTeamNotification', () => {
-  it('the team line with its position and Thru', () => {
-    const n = buildTeamNotification(T, 'g1', row('Los Tigres', 'T1', -4, 10, 32))
-    expect(n).toMatchObject({ title: 'Los Tigres · LB Open', body: 'T1 · -4 (32) · Thru 10', tag: 'golfers-equipo-g1' })
+describe('a team format: one notification per team', () => {
+  const team = (over: Partial<TeamRow> = {}): TeamRow =>
+    ({ id: 'eq-1', name: 'Los Tigres', position: 'T1', thru: 10, gross: { strokes: 36, vsPar: -4 }, netVsPar: null, ...over })
+
+  it('a follower of the tournament gets each team under the tag of the tournament', () => {
+    expect(buildTournamentTeamNotification(T, team())).toEqual({
+      title: 'Los Tigres · Thru 10', body: 'T1 · -4 (36)', tag: 'golfers-torneo-lb-open/eq-1', url: '/torneo/lb-open/en-vivo', finished: false,
+    })
+  })
+
+  it('a follower of one team gets the same text, under the tag of the team', () => {
+    expect(buildTeamNotification(T, 'g1', team({ netVsPar: -6 }))).toMatchObject({
+      title: 'Los Tigres · Thru 10', body: 'T1 · -6 neto (36 gross)', tag: 'golfers-equipo-g1', finished: false,
+    })
+    expect(buildTeamNotification(T, 'g1', team({ position: null, thru: 0 })).body).toBe(SPECTATOR_COPY.notStarted)
+  })
+
+  it('the final of the tournament is one, with who won; the final of a followed team is its own', () => {
+    const over = { ...T, finished: true }
+    const rows = [team({ position: '1', thru: 18, gross: { strokes: 64, vsPar: -8 } }), team({ id: 'eq-2', name: 'Las Águilas', position: '2', thru: 18 })]
+    expect(buildTeamsTournamentFinal(over, rows)).toMatchObject({
+      title: 'Resultado final · LB Open', body: 'Los Tigres · -8 (64)', tag: 'golfers-torneo-lb-open', finished: true,
+    })
+    expect(buildTeamNotification(over, 'g1', rows[0])).toMatchObject({ title: 'Resultado final · Los Tigres', body: '1 · -8 (64)', finished: true })
+    expect(buildTeamsTournamentFinal(over, []).body).toBe(SPECTATOR_COPY.noScoresYet)
   })
 })

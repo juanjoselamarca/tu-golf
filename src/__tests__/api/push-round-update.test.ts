@@ -61,8 +61,8 @@ const BASE: RoundPushSnapshot = {
   participants: { creadorId: 'u-creador', adminUserId: 'u-admin', playerUserIds: ['u-jugador'], playerIds: [GUEST_ID], teamScorerUserIds: [] },
 }
 const SUBS = [
-  { id: 'sub-a', user_id: null, endpoint: 'https://fcm.googleapis.com/fcm/send/a', p256dh: 'k', auth: 'a' },
-  { id: 'sub-dead', user_id: null, endpoint: 'https://fcm.googleapis.com/fcm/send/dead', p256dh: 'k', auth: 'a' },
+  { id: 'sub-a', user_id: null, audience: 'device' as const, endpoint: 'https://fcm.googleapis.com/fcm/send/a', p256dh: 'k', auth: 'a' },
+  { id: 'sub-dead', user_id: null, audience: 'device' as const, endpoint: 'https://fcm.googleapis.com/fcm/send/dead', p256dh: 'k', auth: 'a' },
 ]
 const NADIE = { subscriptionIds: [], userIds: [] }
 
