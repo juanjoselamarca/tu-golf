@@ -10,11 +10,11 @@ vi.mock('@/lib/data/course-holes', () => ({
   // Como el real: sin cancha ligada no hay catálogo.
   fetchHoyosDeLaRondaLibre: vi.fn(async (_c: unknown, ronda: { course_id: string | null }) => (ronda.course_id ? catalogo9 : [])),
 }))
-vi.mock('@/lib/data/ronda-libre', () => ({ fetchRondaEquipos: vi.fn(async () => []) }))
+vi.mock('@/lib/data/ronda-libre', () => ({ fetchEquiposDeRondas: vi.fn(async () => new Map()) }))
 vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn(async () => {}) }))
 
 import { loadRoundForPush, loadRoundAccess, isRoundParticipant } from './round-snapshot'
-import { fetchRondaEquipos } from '@/lib/data/ronda-libre'
+import { fetchEquiposDeRondas } from '@/lib/data/ronda-libre'
 import { captureError } from '@/lib/error-tracking'
 
 type Respuesta = { data?: unknown[]; error?: { code: string; message: string } }
@@ -61,9 +61,9 @@ describe('loadRoundForPush — cancha de 9 hoyos jugada a 18', () => {
   })
 
   it('scramble de 9 desde el 10 sin cancha ligada: cuenta los hoyos 10..18 del equipo (la vuelta neutra es 1..9)', async () => {
-    vi.mocked(fetchRondaEquipos).mockResolvedValueOnce([
+    vi.mocked(fetchEquiposDeRondas).mockResolvedValueOnce(new Map([['r1', [
       { id: 'e1', nombre: 'Los Tigres', handicap_equipo: 0, handicap_equipo_juego: null, jugadorIds: [], scores: { '10': 4, '11': 5 } },
-    ])
+    ]]]))
     const snap = await loadRoundForPush(fakeAdmin({
       ...base, course_id: null, holes: 9, hoyo_inicio: 10, formato_juego: 'scramble',
       ronda_libre_jugadores: [{ id: 'j1', nombre: 'Ana Silva', user_id: null, scores: {} }],
@@ -120,10 +120,10 @@ describe('loadRoundForPush — hoyos cerrados por el grupo (un resumen por hoyo,
   })
 
   it('scramble: cuenta los hoyos que cerraron todos los equipos', async () => {
-    vi.mocked(fetchRondaEquipos).mockResolvedValueOnce([
+    vi.mocked(fetchEquiposDeRondas).mockResolvedValueOnce(new Map([['r1', [
       { id: 'e1', nombre: 'Los Tigres', handicap_equipo: 0, handicap_equipo_juego: null, jugadorIds: ['j1'], scores: { '1': 4, '2': 5, '3': 3 } },
       { id: 'e2', nombre: 'Las Águilas', handicap_equipo: 0, handicap_equipo_juego: null, jugadorIds: ['j2'], scores: { '1': 5 } },
-    ])
+    ] as never]]))
     const snap = await loadRoundForPush(fakeAdmin({ ...sinCancha, formato_juego: 'scramble', ronda_libre_jugadores: [ana({}), beto({})] }), 'X')
     expect(snap?.hoyosCerrados).toBe(1)
   })
@@ -136,7 +136,7 @@ describe('loadRoundForPush — the teams of a shared-ball round', () => {
     ({ id, nombre: id, handicap_equipo: 9, handicap_equipo_juego: 9, jugadorIds: [], scores: { '1': 5, '2': 5 }, ...over })
   const scramble = { ...base, course_id: null, holes: 9, formato_juego: 'scramble', modo_juego: 'neto', ronda_equipos: [], ronda_libre_jugadores: [jugador('j1'), jugador('j2')] }
   const load = (row: object, equipos: object[], userId?: string) => {
-    vi.mocked(fetchRondaEquipos).mockResolvedValueOnce(equipos as never)
+    vi.mocked(fetchEquiposDeRondas).mockResolvedValueOnce(new Map([['r1', equipos as never]]))
     return loadRoundForPush(fakeAdmin({ ...scramble, ...row }), 'X', userId)
   }
 
@@ -144,6 +144,11 @@ describe('loadRoundForPush — the teams of a shared-ball round', () => {
     const teams = (await load({}, [equipo('e1')]))?.teams
     expect(teams?.rows.user[0]).toMatchObject({ thru: 2, gross: { strokes: 10, vsPar: 2 }, netVsPar: 0 })
     expect(teams?.rows.device[0]).toMatchObject({ gross: { strokes: 10, vsPar: 2 }, netVsPar: null })
+  })
+
+  it('teams that could not be read stop the push: a final without scores is never told', async () => {
+    vi.mocked(fetchEquiposDeRondas).mockRejectedValueOnce(new Error('statement timeout'))
+    await expect(loadRoundForPush(fakeAdmin({ ...scramble, estado: 'finalizada' }), 'X')).rejects.toThrow('statement timeout')
   })
 
   it('net with a handicap the club gave to the team, or of a tournament: both read the net', async () => {

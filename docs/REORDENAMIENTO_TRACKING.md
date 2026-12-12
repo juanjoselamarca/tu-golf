@@ -797,7 +797,7 @@ del mismo flujo; lo común quedó en UNA fuente.
 | golf | `src/golf/ronda-libre/tee-del-jugador.ts` | `teeDelJugador` — `(j.tees || ronda.tees || 'azul').toLowerCase()` estaba en 5 lugares |
 | golf | `src/golf/ronda-libre/etiqueta-modalidad.ts` | `etiquetaDeModalidad` (header de los dos scorers) |
 | lib | `src/lib/indice-golfers.ts` | `diferencialDeTarjeta` — sin ratings / <9 hoyos / bola compartida → null |
-| data | `src/lib/data/ronda-libre-scorer.ts` | SELECT canónico de la ronda, par/SI/yardaje por hoyo DE LA RONDA (`cargarHoyosDelScorer`), course handicaps (`resolverHandicapsDelScorer`), equipos (`fetchEquiposDelScorer` sobre `fetchRondaEquipos`) |
+| data | `src/lib/data/ronda-libre-scorer.ts` | SELECT canónico de la ronda, par/SI/yardaje por hoyo DE LA RONDA (`cargarHoyosDelScorer`), course handicaps (`resolverHandicapsDelScorer`), equipos (`fetchEquiposDelScorer` sobre `fetchEquiposConAnotador`) |
 | data | `src/lib/data/ronda-libre-finalizar.ts` | guard "¿ya finalizada?", ratings del tee (18h + mitad de 9), `guardarTarjetaEnHistorial` (idempotente 23505, `conId` sólo en el individual), recálculo de índice (`recalcularIndiceGolfers`) y nivel |
 | hooks compartidos | `src/hooks/ronda/useHoleNavigation.ts`, `useBeforeUnloadWarning.ts` | lista de hoyos (`hoyosDeLaRonda`) + anterior/siguiente/deslizar/centrar; aviso al cerrar con cambios |
 | UI compartida | `src/components/ronda/scorer-theme.ts`, `ScorerMessageScreen.tsx`, `finalizar-copy.ts` | tokens, pantallas de error, copy de "¿marcar N hoyos como par?" |

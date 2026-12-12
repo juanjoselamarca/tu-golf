@@ -35,31 +35,15 @@ import type { LeerIndicesDePerfil } from './indices-de-perfil-lectura'
 import { leerHandicapOrigen } from '@/golf/ronda-libre/equipos-de-club'
 
 /**
- * Equipos de una ronda libre (ronda_equipos + sus jugadores en orden). Fuente
+ * Equipos de rondas libres (ronda_equipos + sus jugadores en orden). Fuente
  * única: la vista en vivo, el push a seguidores y cualquier board de equipos
  * leen de acá — nunca una segunda query a ronda_equipos.
- */
-export async function fetchRondaEquipos(
-  supabase: Pick<SupabaseClient, 'from'>,
-  rondaId: string,
-): Promise<Equipo[]> {
-  // Para quien no puede frenar por esto (push, lectura de la ronda): un error de lectura
-  // equivale a "sin equipos" (el scorer y el feed /en-vivo lo propagan: ver fetchEquiposDeRondas).
-  // Ahora al menos queda registrado.
-  try {
-    return (await fetchEquiposDeRondas(supabase, [rondaId])).get(rondaId) ?? []
-  } catch (err) {
-    void captureError(err, { context: 'data.fetchRondaEquipos', level: 'warning', meta: { rondaId } })
-    return []
-  }
-}
-
-/**
- * Equipos de VARIAS rondas en una sola query (el feed /en-vivo lista hasta 50 y
- * en un día de torneo varias son scramble: sin esto, N+1 en un endpoint público).
+ * Varias rondas van en una sola query (el feed /en-vivo lista hasta 50 y en un
+ * día de torneo varias son scramble: sin esto, N+1 en un endpoint público).
  * Devuelve ronda_id → equipos en orden de creación; una ronda sin equipos no
  * aparece en el mapa. Un error de PostgREST se LANZA: un mapa vacío por error
- * publicaría todos los scramble del feed como "Thru 0" sin que nadie se entere.
+ * publicaría todos los scramble del feed como "Thru 0", y un resultado final
+ * sin puntajes a los seguidores, sin que nadie se entere.
  */
 export async function fetchEquiposDeRondas(
   supabase: Pick<SupabaseClient, 'from'>,

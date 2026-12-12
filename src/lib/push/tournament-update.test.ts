@@ -26,7 +26,7 @@ const watcher = (w: Watcher) => ({ user_id: null, push_subscription_id: null, pl
 
 function board(over: {
   modoReal?: 'gross' | 'neto'; format?: string; visorConSesion?: boolean; publicaNetoCompleto?: boolean
-  players?: unknown[]; teams?: unknown[]; copa?: unknown
+  players?: unknown[]; teams?: unknown[]; copa?: unknown; equiposNoDisponibles?: boolean
 } = {}): TorneoEnVivo {
   const modoReal = over.modoReal ?? 'gross'
   const vista = vistaPublica({
@@ -44,6 +44,7 @@ function board(over: {
     ],
     teams: over.teams ?? [],
     ...(over.copa ? { copa: over.copa } : {}),
+    ...(over.equiposNoDisponibles ? { equiposNoDisponibles: true } : {}),
   } as unknown as TorneoEnVivo
 }
 
@@ -291,6 +292,21 @@ describe('pushTournamentUpdate', () => {
         title: 'Resultado final · LB Open', body: 'Los Tigres · -8 neto (32 gross)', tag: 'golfers-torneo-lb-open', finished: true,
       })
       expect(opsOf(ops, 'tournament_watchers', 'delete').map((d) => filterValue(d, 'user_id'))).toContainEqual(['u-1'])
+    })
+
+    const both = () => setup({
+      watchers: [{ user_id: 'u-1' }, { push_subscription_id: 's-anon' }], subscriptions: [sub('s-user', 'u-1'), sub('s-anon', null)],
+    })
+    const bodies = (calls: Array<{ endpoint: string; payload: { body: string } }>) => Object.fromEntries(calls.map((c) => [c.endpoint.split('/').pop(), c.payload.body]))
+
+    it('teams that could not be read: those followers hear no final and keep following', async () => {
+      armar.mockImplementation(async (_slug: string, { visorConSesion }: { visorConSesion: boolean }) =>
+        (visorConSesion ? scramble({ visorConSesion }) : scramble({ visorConSesion, teams: [], equiposNoDisponibles: true })))
+      const { send, calls } = recorder()
+      const { admin, ops } = both()
+      await pushTournamentFinal(admin, T_ID, send)
+      expect(Object.keys(bodies(calls))).toEqual(['s-user'])
+      expect(opsOf(ops, 'tournament_watchers', 'delete').flatMap((d) => filterValue(d, 'push_subscription_id') ?? [])).not.toContain('s-anon')
     })
   })
 

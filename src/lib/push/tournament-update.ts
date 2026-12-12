@@ -74,7 +74,8 @@ function targetsOf(watchers: readonly TournamentWatcherRow[], tournamentId: stri
 
 /**
  * The boards each audience sees. With a gross tournament both are the same (`vistaPublica` only hides handicaps, which
- * no notification shows): one board for both.
+ * no notification shows): one board for both. An audience whose teams could not be read has no board: it hears nothing
+ * and keeps following, instead of a final without scores.
  */
 async function boardsFor(slug: string, audiences: ReadonlySet<Audience>): Promise<Map<Audience, TorneoEnVivo> | null> {
   const boards = new Map<Audience, TorneoEnVivo>()
@@ -82,6 +83,7 @@ async function boardsFor(slug: string, audiences: ReadonlySet<Audience>): Promis
     const gross = [...boards.values()].find((b) => b.tournament.modoReal === 'gross')
     const board = gross ?? await armarTorneoEnVivoParaRuta(slug, { visorConSesion: audience === 'user' })
     if (!board) return null
+    if (board.equiposNoDisponibles && followTable(board.tournament.format, !!board.copa) === 'teams') continue
     boards.set(audience, board)
   }
   return boards

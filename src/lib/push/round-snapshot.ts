@@ -11,7 +11,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { fetchHoyosDeLaRondaLibre } from '@/lib/data/course-holes'
-import { fetchRondaEquipos } from '@/lib/data/ronda-libre'
+import { fetchEquiposDeRondas } from '@/lib/data/ronda-libre'
 import { hoyosDeLaVuelta } from '@/golf/courses/vueltas'
 import { hoyosDelMotor, isSharedBallFormat } from '@/golf/formats'
 import type { FormatoJuego, ModoJuego } from '@/golf/core/rules'
@@ -218,7 +218,7 @@ export async function loadRoundForPush(admin: SupabaseClient, codigo: string, sc
   const scores: Record<string, Record<string, number>> = {}
   for (const j of jugadoresRaw) scores[j.id] = j.scores ?? {}
   const bolaCompartida = isSharedBallFormat(formato)
-  const equipos: Equipo[] = bolaCompartida ? await fetchRondaEquipos(admin, ronda.id) : []
+  const equipos: Equipo[] = bolaCompartida ? (await fetchEquiposDeRondas(admin, [ronda.id])).get(ronda.id) ?? [] : []
   const players: SpectatorPlayer[] = bolaCompartida ? [] : buildRoundUpdatePlayers({ jugadores, scores, parMap, totalHoles: holes, hoyos })
   const { torneo, retiros } = await torneoYRetirosDeLaRonda(admin, ronda.id, formato, { ordenHoyos: hoyos, jugadores, scores, equipos })
   const hoyosCerrados = hoyosCerradosDeLaRonda({
