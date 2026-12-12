@@ -3,7 +3,6 @@
 import { useParams, useSearchParams } from 'next/navigation'
 import { useScorerPageView } from '@/hooks/ronda/useScorerPageView'
 import { useGuardarParaSinSenal } from '@/hooks/useGuardarParaSinSenal'
-import { useNoZoom } from '@/hooks/useNoZoom'
 import { BrandedLoading } from '@/components/ronda/BrandedLoading'
 import { useMotorDeTarjeta } from './hooks/useMotorDeTarjeta'
 import { useSalidaDelAnotador } from './hooks/useSalidaDelAnotador'
@@ -15,7 +14,6 @@ import { ScorerDeLaSalida } from './components/salida/ScorerDeLaSalida'
  * (cargada, eligiendo, golpes, equipos) sobrevivirían al cambio y la carga nueva mezclaría golpes entre rondas.
  */
 export default function ScoreGrupoPage() {
-  useNoZoom()
   const codigo = useParams().codigo as string
   // `?clasico=1`: el scorer de una tarjeta aunque vaya en la pantalla de su salida (escape y «Ver la tarjeta» de otro teléfono).
   const clasico = useSearchParams().get('clasico') === '1'

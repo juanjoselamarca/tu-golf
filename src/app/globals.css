@@ -657,11 +657,6 @@ html {
   text-size-adjust:          100%;
 }
 
-/* Set by useNoZoom. WebKit restarts touch-action at every scrollable element, so it has to be on all of them. */
-html[data-no-zoom], html[data-no-zoom] * {
-  touch-action: pan-x pan-y !important;
-}
-
 /* Safe area para notch y home indicator (iPhone X+) */
 .safe-bottom {
   padding-bottom: env(safe-area-inset-bottom, 16px);
