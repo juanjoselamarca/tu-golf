@@ -303,6 +303,26 @@ export function marcadorDeLaCopaConNombres(
   return orden.map((l) => `${lados[l].nombre} ${puntosDeCopa(puntos[l])}`).join(' – ')
 }
 
+/** "Pérez le ganó 3&2 a Ross", "Pérez y Ross, empate", con los nombres que se le pasan (completos o cortos). */
+function resultadoConNombres(m: Pick<MatchEnVivo, 'lider' | 'marcador'>, nombres: { a: string; b: string }): string {
+  if (!m.lider) return `${nombres.a} y ${nombres.b}, empate`
+  return `${nombres[m.lider]} le ganó ${m.marcador} a ${nombres[m.lider === 'a' ? 'b' : 'a']}`
+}
+
+/**
+ * Lo que dice de un match el aviso a quien sigue la copa: en juego, cómo va ("Pérez 2 UP", "Pérez vs Ross · AS"); al
+ * decidirse, el resultado con nombres cortos; cerrada la tarjeta a medio match, "Pérez vs Ross · Sin terminar". Null
+ * sin empezar: todavía no hay nada que contar.
+ */
+export function avisoDelMatch(original: MatchEnVivo): { texto: string; terminado: boolean } | null {
+  const m = orientarMatch(original)
+  if (m.estado === 'sin_empezar') return null
+  const cortos = apellidosDelMatch(m.a.nombre, m.b.nombre)
+  if (terminado(m)) return { texto: resultadoConNombres(m, cortos), terminado: true }
+  if (m.estado === 'en_juego' && m.lider) return { texto: `${cortos[m.lider]} ${m.marcador}`, terminado: false }
+  return { texto: `${cortos.a} vs ${cortos.b} · ${columnaDelMatch(m).principal}`, terminado: false }
+}
+
 /** Resultado de un match en una línea, Junior a la izquierda: "Pérez le ganó 3&2 a Ross", "Lamarca y Lamarca, empate". */
 export function resultadoDelMatchEnLinea(original: MatchEnVivo): string {
   const m = orientarMatch(original)
@@ -314,9 +334,7 @@ export function resultadoDelMatchEnLinea(original: MatchEnVivo): string {
     return `${grupo}: ${vs} · ${principal}`
   }
   const cierre = m.estado === 'por_cerrar' ? ' (falta cerrar la tarjeta)' : ''
-  if (!m.lider) return `${grupo}: ${m.a.nombre} y ${m.b.nombre}, empate${cierre}`
-  const otro = m.lider === 'a' ? 'b' : 'a'
-  return `${grupo}: ${m[m.lider].nombre} le ganó ${m.marcador} a ${m[otro].nombre}${cierre}`
+  return `${grupo}: ${resultadoConNombres(m, { a: m.a.nombre, b: m.b.nombre })}${cierre}`
 }
 
 /**

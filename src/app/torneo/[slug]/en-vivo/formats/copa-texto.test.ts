@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import type { CopaEnVivo, HoyoDelMatchEnVivo, MatchEnVivo } from '@/lib/data/tournaments/copa'
 import {
-  columnaDelMatch, etiquetaDelMatch, hoyosDelDuelo, textoSinMarcador, textosSinMarcador, lineasDeLaCopaParaCompartir, marcadorDeLaCopaConNombres, marcadorConNombre, apellidosDelMatch, inicialesDelMatch, orientarMatch, puntosDeCopa,
+  avisoDelMatch, columnaDelMatch, etiquetaDelMatch, hoyosDelDuelo, textoSinMarcador, textosSinMarcador, lineasDeLaCopaParaCompartir, marcadorDeLaCopaConNombres, marcadorConNombre, apellidosDelMatch, inicialesDelMatch, orientarMatch, puntosDeCopa,
   titularDeLaCopa, titularDelMarcadorDeLaCopa, titularDelMatch, copaDefinida, avisoDeLaCopaAlOrganizador, textoDePuntosDeLaCopa, valorDelMatchEnFila, multiplicadorDelMatch, quienVaArribaEnLaFila,
 } from './copa-texto'
 
@@ -216,6 +216,19 @@ describe('copa-texto', () => {
     const sinEnlace = { motivo: 'jugador_sin_enlace', grupo: 'Match 2', jugador: '—' } as const
     expect(textosSinMarcador({ lados: LADOS, sinMarcador: [sinEnlace, sinEnlace, { motivo: 'match_sin_tarjeta', grupo: 'Match 4' }] }))
       .toEqual(['— (Match 2) está en la tarjeta pero no enlazado a su inscripción.', 'Match 4 no tiene tarjeta: su match no se puede leer.'])
+  })
+
+  it('avisoDelMatch: en juego, cómo va; decidido (con o sin la tarjeta cerrada), el resultado con nombres cortos', () => {
+    const perezVsRoss = (extra: Partial<MatchEnVivo>) =>
+      match({ a: { nombre: 'Agustín Pérez', lado: 'A' }, b: { nombre: 'Cristián Ross', lado: 'B' }, ...extra })
+    expect(avisoDelMatch(perezVsRoss({ marcador: '2 UP' }))).toEqual({ texto: 'Pérez 2 UP', terminado: false })
+    expect(avisoDelMatch(perezVsRoss({ marcador: 'AS', lider: null }))).toEqual({ texto: 'Pérez vs Ross · AS', terminado: false })
+    for (const estado of ['por_cerrar', 'cerrado'] as const) {
+      expect(avisoDelMatch(perezVsRoss({ estado, marcador: '3&2', lider: 'b' })), estado).toEqual({ texto: 'Ross le ganó 3&2 a Pérez', terminado: true })
+      expect(avisoDelMatch(perezVsRoss({ estado, marcador: 'AS', lider: null })), estado).toEqual({ texto: 'Pérez y Ross, empate', terminado: true })
+    }
+    expect(avisoDelMatch(perezVsRoss({ estado: 'sin_terminar', marcador: '2 UP' }))).toEqual({ texto: 'Pérez vs Ross · Sin terminar', terminado: false })
+    expect(avisoDelMatch(perezVsRoss({ estado: 'sin_empezar', marcador: '', lider: null, jugados: 0 }))).toBeNull()
   })
 
   it('tarjeta cerrada con el match sin terminar: «Sin terminar», sin «quedan N»', () => {
