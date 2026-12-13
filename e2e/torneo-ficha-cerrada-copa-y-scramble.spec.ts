@@ -1,8 +1,8 @@
-import { test, expect, type Browser, type Page } from '@playwright/test'
+import { test, expect } from '@playwright/test'
 import { adminClient, getTestUserId, sinError } from './helpers/ronda-fixture'
 import { PAR_LEONES } from './helpers/simulacion-lb/oraculo'
 import {
-  erroresDePagina, iniciarDesdeElPanel, limpiarTorneos, sembrarTorneoAbierto, tarjetasDelTorneo,
+  abrirComoEspectador, cerrarComoElComite, iniciarDesdeElPanel, limpiarTorneos, plano, sembrarTorneoAbierto, tarjetasDelTorneo,
   type CopaApi, type Sembrado,
 } from './helpers/torneo-por-grupos'
 
@@ -39,30 +39,6 @@ test.beforeAll(async () => {
 test.afterAll(async () => {
   await limpiarTorneos(torneos)
 })
-
-/** El cierre del comité con la sesión del organizador (lo mismo que hace «Cerrar torneo» del panel). */
-async function cerrarComoElComite(page: Page, s: Sembrado) {
-  const res = await page.request.post('/api/game', { data: { action: 'close_tournament', tournament_id: s.tournamentId } })
-  expect(res.status(), await res.text()).toBe(200)
-  const admin = adminClient()
-  const t = await sinError('torneo', admin.from('tournaments').select('status').eq('id', s.tournamentId).single()) as { status: string }
-  expect(t.status).toBe('closed')
-  const rounds = await sinError('rounds', admin.from('rounds').select('status').eq('tournament_id', s.tournamentId)) as Array<{ status: string }>
-  expect(rounds.length).toBeGreaterThan(0)
-  expect(rounds.every(r => r.status === 'closed'), `rounds: ${rounds.map(r => r.status).join(',')}`).toBe(true)
-}
-
-/** Un visor sin sesión (el proyecto trae la del organizador): contexto limpio, mismo ancho de teléfono. */
-async function abrirComoEspectador(browser: Browser, baseURL: string | undefined, ruta: string) {
-  const ctx = await browser.newContext({ storageState: { cookies: [], origins: [] }, baseURL, viewport: { width: 390, height: 844 } })
-  const page = await ctx.newPage()
-  const errores = erroresDePagina(page)
-  await page.goto(ruta)
-  return { ctx, page, errores }
-}
-
-/** Texto visible normalizado: guiones tipográficos a «-», espacios colapsados. */
-const plano = (x: string) => x.replace(/[−–]/g, '-').replace(/\s+/g, ' ').trim()
 
 // ────────────────────────────────────────────────────────────────────────────
 // Ryder: copa por equipos, match play neto a 9 hoyos
