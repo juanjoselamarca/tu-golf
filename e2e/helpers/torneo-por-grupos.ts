@@ -251,3 +251,12 @@ export interface CopaApi {
   marcador: { oficial: Record<'A' | 'B', number>; cerrados: number; enJuego: number }
   matches: MatchApi[]
 }
+
+/** La copa de /api/torneo/[slug]/live con lo que dice si está decidida (lo que leen los specs de la ficha cerrada). */
+export type CopaDecidida = CopaApi & {
+  sinMarcador: unknown[]
+  marcador: CopaApi['marcador'] & { sinEmpezar: number; puntosEnJuego: number; puntosParaGanar: number; decidida: 'A' | 'B' | 'empate' | null }
+}
+
+/** Quién ganó el match, por nombre (null si quedó AS o no terminó): el lado `a`/`b` que da la API no dice quién es. */
+export const ganadorDelMatch = (m: MatchApi): string | null => (m.lider ? m[m.lider].nombre : null)

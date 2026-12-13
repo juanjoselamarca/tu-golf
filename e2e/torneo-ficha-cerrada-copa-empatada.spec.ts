@@ -1,16 +1,10 @@
 import { test, expect } from '@playwright/test'
 import { adminClient, getTestUserId, sinError } from './helpers/ronda-fixture'
-import { PAR_LEONES } from './helpers/simulacion-lb/oraculo'
+import { PAR_LEONES_IDA as PAR_IDA } from './helpers/simulacion-lb/oraculo'
 import {
-  abrirComoEspectador, cerrarComoElComite, iniciarDesdeElPanel, limpiarTorneos, plano, sembrarTorneoAbierto,
-  tarjetasDelTorneo, type CopaApi, type Sembrado,
+  abrirComoEspectador, cerrarComoElComite, ganadorDelMatch, iniciarDesdeElPanel, limpiarTorneos, plano, sembrarTorneoAbierto,
+  tarjetasDelTorneo, type CopaDecidida, type Sembrado,
 } from './helpers/torneo-por-grupos'
-
-/** La copa de /api/torneo/[slug]/live con lo que dice si está decidida (el tipo del helper trae lo básico). */
-type CopaDecidida = CopaApi & {
-  sinMarcador: unknown[]
-  marcador: CopaApi['marcador'] & { sinEmpezar: number; puntosEnJuego: number; puntosParaGanar: number; decidida: 'A' | 'B' | 'empate' | null }
-}
 
 /**
  * Copa Ryder (match play neto a 9 hoyos, Junior vs Senior) que termina EMPATADA 1½–1½, cerrada por el comité con la
@@ -45,7 +39,6 @@ test.describe('Ficha cerrada — copa match play empatada 1½–1½', () => {
   const NOMBRE = 'E2E Ryder copa empatada'
 
   // Los Leones, ida: par 4 4 3 5 4 3 4 4 5.
-  const PAR_IDA = Object.fromEntries(PAR_LEONES.slice(0, 9).map((p, i) => [i + 1, p])) as Record<number, number>
   const GOLPES: Record<string, Record<number, number>> = {
     // Match 1: Junior gana los 5 primeros → 5&4. 1 punto Junior.
     'E2E Junior Uno': { 1: 4, 2: 4, 3: 4, 4: 5, 5: 3 },
@@ -105,9 +98,11 @@ test.describe('Ficha cerrada — copa match play empatada 1½–1½', () => {
         expect([m.puntosEnJuego, m.puntosParaGanar, m.decidida]).toEqual([3, 2, 'empate'])
         expect(copa!.matches.map(x => x.estado)).toEqual(['cerrado', 'cerrado', 'cerrado'])
         const porGrupo = Object.fromEntries(copa!.matches.map(x => [x.grupo, x]))
+        // Quién gana cada match, por nombre: en una copa empatada, invertir los dos ganadores no cambia los totales.
+        expect(ganadorDelMatch(porGrupo['Match 1']), 'Match 1 lo gana Junior').toBe('E2E Junior Uno')
+        expect(ganadorDelMatch(porGrupo['Match 3']), 'Match 3 lo gana Senior').toBe('E2E Senior Tres')
         expect(porGrupo['Match 2'].lider, 'el match AS no tiene ganador').toBeNull()
-        expect(porGrupo['Match 1'].lider, 'Match 1 tiene ganador').not.toBeNull()
-        expect(porGrupo['Match 3'].lider, 'Match 3 tiene ganador').not.toBeNull()
+        expect(porGrupo['Match 2'].marcador, 'AS al final (jerga, no se traduce)').toBe('AS')
         expect(porGrupo['Match 1'].marcador.replace(/\s+/g, '').toUpperCase()).toBe('5&4')
         expect(porGrupo['Match 3'].marcador.replace(/\s+/g, '').toUpperCase()).toBe('2&1')
       }).toPass({ timeout: 45_000 })

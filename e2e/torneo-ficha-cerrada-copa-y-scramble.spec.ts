@@ -1,16 +1,10 @@
 import { test, expect } from '@playwright/test'
 import { adminClient, getTestUserId, sinError } from './helpers/ronda-fixture'
-import { PAR_LEONES } from './helpers/simulacion-lb/oraculo'
+import { PAR_LEONES_IDA as PAR_IDA } from './helpers/simulacion-lb/oraculo'
 import {
   abrirComoEspectador, cerrarComoElComite, iniciarDesdeElPanel, limpiarTorneos, plano, sembrarTorneoAbierto, tarjetasDelTorneo,
-  type CopaApi, type Sembrado,
+  type CopaDecidida, type Sembrado,
 } from './helpers/torneo-por-grupos'
-
-/** La copa de /api/torneo/[slug]/live con lo que dice si está decidida (el tipo del helper trae lo básico). */
-type CopaDecidida = CopaApi & {
-  sinMarcador: unknown[]
-  marcador: CopaApi['marcador'] & { sinEmpezar: number; puntosEnJuego: number; puntosParaGanar: number; decidida: 'A' | 'B' | 'empate' | null }
-}
 
 /**
  * Lo que queda publicado DESPUÉS del cierre, en la ficha `/torneo/[slug]` (el link «Ver resultado» de la portada del
@@ -51,7 +45,6 @@ test.describe('Ficha cerrada — copa match play neto a 9 hoyos (Ryder)', () => 
 
   // Los Leones, ida: par 4 4 3 5 4 3 4 4 5. En cada match los dos tienen el mismo índice, tee y género: nadie recibe
   // golpes y el resultado neto es el de los golpes anotados.
-  const PAR_IDA = Object.fromEntries(PAR_LEONES.slice(0, 9).map((p, i) => [i + 1, p])) as Record<number, number>
   const GOLPES: Record<string, Record<number, number>> = {
     // Match 1: Junior gana los 5 primeros → 5&4. 1 punto Junior.
     'E2E Junior Uno': { 1: 4, 2: 4, 3: 4, 4: 5, 5: 3 },
