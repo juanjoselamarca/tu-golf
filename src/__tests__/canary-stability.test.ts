@@ -25,7 +25,13 @@ function readFile(relativePath: string): string {
   if (!fs.existsSync(fullPath)) {
     throw new Error(`Archivo crítico no existe: ${relativePath}`)
   }
-  return fs.readFileSync(fullPath, 'utf-8')
+  // En Windows git hace checkout con CRLF (core.autocrlf): los canarios comparan contra '\n'.
+  return fs.readFileSync(fullPath, 'utf-8').replace(/\r\n/g, '\n')
+}
+
+// Todos los archivos bajo src/, con rutas relativas en formato posix ('app/x.tsx'), también en Windows.
+function listSrcFiles(): string[] {
+  return (fs.readdirSync(SRC, { recursive: true }) as string[]).map((f) => f.split(path.sep).join('/'))
 }
 
 describe('Canario: Archivos críticos existen', () => {
@@ -222,7 +228,7 @@ describe('Canario: Layout no importa componentes pesados que puedan bloquear', (
     expect(css).not.toMatch(/padding-bottom:[^;]*--bottom-nav-height/)
     expect(readFile('app/layout.tsx')).toContain('<main>{children}</main>')
     // Padding on body leaves an empty strip above the bottom nav.
-    const paddingOnBody = (fs.readdirSync(SRC, { recursive: true }) as string[])
+    const paddingOnBody = listSrcFiles()
       .filter((f) => /\.tsx?$/.test(f) && !/\.test\./.test(f) && /body\.style\.padding/.test(readFile(f)))
     expect(paddingOnBody).toEqual([])
 
@@ -238,7 +244,7 @@ describe('Canario: Layout no importa componentes pesados que puedan bloquear', (
   it('never sizes a view by the whole screen: with the nav bars a short page scrolls into an empty strip', () => {
     // Without the Navbar, or (global-error) without globals.css.
     const withoutBars = /^app\/(admin|login|register|planes|coach\/sesion)\/|\/score(-grupo)?\/|^app\/global-error\.tsx$|ScorerMessageScreen|StepCelebration/
-    const offenders = (fs.readdirSync(SRC, { recursive: true }) as string[])
+    const offenders = listSrcFiles()
       .filter((f) => /\.tsx?$/.test(f) && !/\.test\./.test(f) && !withoutBars.test(f))
       .filter((f) => /(minHeight|min-height):\s*['"`]?(calc\()?100d?vh|min-h-(screen|dvh)/.test(readFile(f)))
     expect(offenders).toEqual([])
