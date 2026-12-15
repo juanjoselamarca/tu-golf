@@ -1,5 +1,5 @@
 import { test, expect, type APIRequestContext, type Page } from '@playwright/test'
-import { adminClient, cleanupRondaFixture, DEFAULT_COURSE_ID, DEFAULT_COURSE_NAME, sinError } from './helpers/ronda-fixture'
+import { adminClient, cleanupRondaFixture, DEFAULT_COURSE_ID, DEFAULT_COURSE_NAME, getTestUserId, sinError } from './helpers/ronda-fixture'
 
 /**
  * Skins de ronda libre (gross, con pozo) — /ronda-libre/[codigo]
@@ -55,6 +55,20 @@ const POZO_POR_JUGADOR = 10_000
 const COBRA = { ana: 6_667, beto: 13_333, caro: 10_000 }
 
 const rondasCreadas: string[] = []
+/** Usuario e2e agregado como probador por este spec (se saca en afterAll); `null` si ya podía crear skins. */
+let probadorAgregado: string | null = null
+
+/**
+ * Skins se crea solo con permiso de la Timba (admin o fila en `timba_probadores`, base de pruebas). Si el usuario e2e
+ * no lo tiene, el spec lo agrega y lo saca al final: el permiso no es lo que se prueba acá.
+ */
+async function asegurarPermisoDeSkins(): Promise<void> {
+  const userId = await getTestUserId()
+  const ya = await sinError('probador e2e', adminClient().from('timba_probadores').select('user_id').eq('user_id', userId))
+  if (ya.length > 0) return
+  await sinError('agregar probador e2e', adminClient().from('timba_probadores').insert({ user_id: userId }).select('user_id'))
+  probadorAgregado = userId
+}
 
 async function crearSkins(request: APIRequestContext): Promise<{ id: string; codigo: string }> {
   const res = await request.post('/api/ronda-libre/create', {
@@ -122,10 +136,12 @@ test.describe('Ronda libre: Skins gross con pozo', () => {
       adminClient().from('course_holes').select('numero, par').eq('course_id', DEFAULT_COURSE_ID).lte('numero', 9).order('numero'),
     )
     expect(hoyos.map(h => h.par), 'par de los hoyos 1-9 de Los Leones').toEqual(PAR_1_A_9)
+    await asegurarPermisoDeSkins()
   })
 
   test.afterAll(async () => {
     for (const id of rondasCreadas) await cleanupRondaFixture(id)
+    if (probadorAgregado) await adminClient().from('timba_probadores').delete().eq('user_id', probadorAgregado)
   })
 
   test('cerrada: gana Beto con 4 skins y la liquidación cuadra peso a peso', async ({ page, request }) => {
