@@ -1,0 +1,113 @@
+-- Pruebas SQL de 20261214100000_ronda_libre_jugadores_scores_por_la_tabla con ROLES REALES (authenticated + su JWT),
+-- contra el Postgres desechable del check `esquema` (scripts/ci/esquema.mjs), con todas las migraciones aplicadas.
+--
+-- Qué exige: el creador de una ronda (quien pasa «gestionar_jugadores») que escribe `scores` POR LA TABLA cumple lo
+-- mismo que la RPC upsert_ronda_libre_scores:
+--   · golpes inválidos (fuera de 1..20, clave no canónica, no entero, no número) → P0004;
+--   · ronda finalizada → P0002 RONDA_FINALIZED;
+--   · un INSERT con golpes inválidos → P0004.
+-- Controles positivos: golpes válidos, CONCEDE (-1) y borrar un hoyo siguen pasando por la tabla; un INSERT con `{}`
+-- (crear un jugador) pasa; service_role escribe la ronda finalizada (endpoints del servidor, E2E).
+-- Sin la migración, los casos negativos escribían la fila sin error.
+--
+-- Cada caso es un DO que lanza una excepción si el resultado no es el esperado. Todo termina en ROLLBACK.
+
+BEGIN;
+
+-- ── Datos (como postgres) ────────────────────────────────────────────────────────────────────────────────────
+INSERT INTO auth.users (id, email) VALUES
+  ('a2140000-0000-4000-8000-000000000001', 'creador-scores-tabla@prueba.test');
+
+INSERT INTO public.rondas_libres (id, codigo, course_name, fecha, creador_id, formato_juego, holes, estado) VALUES
+  ('d2140000-0000-4000-8000-000000000001', 'TABLA1', 'Cancha', current_date,
+   'a2140000-0000-4000-8000-000000000001', 'stroke_play', 18, 'en_curso'),
+  ('d2140000-0000-4000-8000-000000000002', 'TABLA2', 'Cancha', current_date,
+   'a2140000-0000-4000-8000-000000000001', 'stroke_play', 18, 'finalizada');
+
+INSERT INTO public.ronda_libre_jugadores (id, ronda_id, nombre, scores) VALUES
+  ('e2140000-0000-4000-8000-000000000001', 'd2140000-0000-4000-8000-000000000001', 'En curso', '{"1": 5}'::jsonb),
+  ('e2140000-0000-4000-8000-000000000002', 'd2140000-0000-4000-8000-000000000002', 'Cerrada', '{"1": 5}'::jsonb);
+
+-- ── El creador de las dos rondas ─────────────────────────────────────────────────────────────────────────────
+SET LOCAL ROLE authenticated;
+SET LOCAL request.jwt.claims = '{"sub":"a2140000-0000-4000-8000-000000000001","role":"authenticated"}';
+
+DO $$
+DECLARE
+  malo jsonb;
+BEGIN
+  FOREACH malo IN ARRAY ARRAY['{"2": 99}', '{"2": 0}', '{"2": -2}', '{"01": 4}', '{"hoyo": 4}', '{"28": 4}',
+                              '{"2": 4.5}', '{"2": "4"}', '{"2": null}']::jsonb[] LOOP
+    BEGIN
+      UPDATE public.ronda_libre_jugadores SET scores = scores || malo WHERE id = 'e2140000-0000-4000-8000-000000000001';
+      RAISE EXCEPTION 'FALLA: el creador escribió por la tabla el golpe inválido %', malo;
+    EXCEPTION WHEN SQLSTATE 'P0004' THEN
+      NULL;
+    END;
+  END LOOP;
+  RAISE NOTICE 'OK golpes inválidos por la tabla -> P0004 (rango, clave, entero, tipo)';
+END $$;
+
+DO $$ BEGIN
+  UPDATE public.ronda_libre_jugadores SET scores = '[4, 5]'::jsonb WHERE id = 'e2140000-0000-4000-8000-000000000001';
+  RAISE EXCEPTION 'FALLA: el creador dejó scores como arreglo';
+EXCEPTION WHEN SQLSTATE 'P0004' THEN RAISE NOTICE 'OK scores que no es objeto -> P0004';
+END $$;
+
+DO $$
+DECLARE n integer; s jsonb;
+BEGIN
+  UPDATE public.ronda_libre_jugadores SET scores = scores || '{"2": 4, "3": -1}'::jsonb
+   WHERE id = 'e2140000-0000-4000-8000-000000000001';
+  GET DIAGNOSTICS n = ROW_COUNT;
+  IF n <> 1 THEN RAISE EXCEPTION 'FALLA: el creador no escribió golpes válidos por la tabla (% filas)', n; END IF;
+  UPDATE public.ronda_libre_jugadores SET scores = scores - '3' WHERE id = 'e2140000-0000-4000-8000-000000000001';
+  GET DIAGNOSTICS n = ROW_COUNT;
+  IF n <> 1 THEN RAISE EXCEPTION 'FALLA: el creador no borró un hoyo por la tabla (% filas)', n; END IF;
+  SELECT scores INTO s FROM public.ronda_libre_jugadores WHERE id = 'e2140000-0000-4000-8000-000000000001';
+  IF s IS DISTINCT FROM '{"1": 5, "2": 4}'::jsonb THEN RAISE EXCEPTION 'FALLA: tarjeta inesperada %', s; END IF;
+  -- Una fila con golpes que no cambian no se revalida (cambiar otra columna junto con scores).
+  UPDATE public.ronda_libre_jugadores SET scores = scores, nombre = 'En curso bis' WHERE id = 'e2140000-0000-4000-8000-000000000001';
+  RAISE NOTICE 'OK por la tabla el creador sigue anotando, concediendo (-1) y borrando hoyos';
+END $$;
+
+DO $$ BEGIN
+  UPDATE public.ronda_libre_jugadores SET scores = scores || '{"2": 4}'::jsonb WHERE id = 'e2140000-0000-4000-8000-000000000002';
+  RAISE EXCEPTION 'FALLA: el creador cambió por la tabla una tarjeta de una ronda finalizada';
+EXCEPTION WHEN SQLSTATE 'P0002' THEN
+  IF SQLERRM <> 'RONDA_FINALIZED' THEN RAISE; END IF;
+  RAISE NOTICE 'OK ronda finalizada por la tabla -> P0002 RONDA_FINALIZED';
+END $$;
+
+DO $$ BEGIN
+  INSERT INTO public.ronda_libre_jugadores (ronda_id, nombre, scores)
+  VALUES ('d2140000-0000-4000-8000-000000000001', 'Tramposo', '{"1": 1, "2": 50}'::jsonb);
+  RAISE EXCEPTION 'FALLA: el creador insertó un jugador con golpes inválidos';
+EXCEPTION WHEN SQLSTATE 'P0004' THEN RAISE NOTICE 'OK INSERT con golpes inválidos -> P0004';
+END $$;
+
+DO $$
+DECLARE n integer;
+BEGIN
+  INSERT INTO public.ronda_libre_jugadores (ronda_id, nombre, scores)
+  VALUES ('d2140000-0000-4000-8000-000000000001', 'Nuevo', '{}'::jsonb);
+  GET DIAGNOSTICS n = ROW_COUNT;
+  IF n <> 1 THEN RAISE EXCEPTION 'FALLA: el creador no agregó un jugador'; END IF;
+  RAISE NOTICE 'OK el creador agrega un jugador sin golpes';
+END $$;
+
+-- ── service_role (endpoints del servidor, E2E) no pasa por la guardia ────────────────────────────────────────
+RESET ROLE;
+SET LOCAL ROLE service_role;
+SET LOCAL request.jwt.claims = '{"role":"service_role"}';
+
+DO $$
+DECLARE n integer;
+BEGIN
+  UPDATE public.ronda_libre_jugadores SET scores = scores || '{"2": 4}'::jsonb WHERE id = 'e2140000-0000-4000-8000-000000000002';
+  GET DIAGNOSTICS n = ROW_COUNT;
+  IF n <> 1 THEN RAISE EXCEPTION 'FALLA: service_role no escribió la ronda finalizada (% filas)', n; END IF;
+  RAISE NOTICE 'OK service_role escribe por la tabla sin la guardia';
+END $$;
+
+ROLLBACK;
