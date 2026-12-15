@@ -5,7 +5,7 @@ import { createClient } from '@supabase/supabase-js'
  *
  * - `createRondaFixture()` crea una ronda real en Supabase usando admin client
  *   (bypassa RLS — más rápido que ir vía API route + auth).
- * - `cleanupRondaFixture(id)` borra todo rastro: scores, jugadores, ronda.
+ * - `cleanupRondaFixture(id)` borra la ronda; jugadores y tablas hijas se van en cascada (no borrar jugadores primero: SKINS_CONGELADO).
  * - Cada fixture tiene metadatos `e2e: true` y fecha actual para identificación.
  *
  * Safety:
