@@ -123,10 +123,23 @@ function buildOptions(p) {
     ]
   } else if (isPlayer) {
     options.actions = [{ action: 'open', title: 'Volver al scorer' }]
+  } else {
+    // Otros avisos pueden traer su botón (ej. «Ver tu regalo»): todos abren data.url, igual que tocar el aviso.
+    const own = openActionsOf(p)
+    if (own.length) options.actions = own
   }
 
   if (p.image) options.image = p.image
   return options
+}
+
+/** Botones que trae el payload: solo de abrir (nunca «unfollow»), con título, máximo 2 (lo que muestra Android). */
+function openActionsOf(p) {
+  if (!Array.isArray(p.actions)) return []
+  return p.actions
+    .filter((a) => a && typeof a.title === 'string' && a.title.trim())
+    .slice(0, 2)
+    .map((a) => ({ action: 'open', title: a.title.trim() }))
 }
 
 function versionOf(p) {
