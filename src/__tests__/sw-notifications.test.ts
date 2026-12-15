@@ -1080,3 +1080,30 @@ describe('public/sw.js — "Dejar de seguir" a followed tournament, player or te
     expect(sw.pending.size).toBe(0)
   })
 })
+
+describe('public/sw.js — un aviso suelto con su propio botón (ej. «Ver tu regalo»)', () => {
+  const regalo = { title: '¡Buena, Cris!', body: 'Te dejamos un regalo.', tag: 'regalo-cristobal', data: { url: '/regalo/cristobal' } }
+
+  it('muestra el botón del payload, como acción de abrir', async () => {
+    await dispatch(sw.listeners, 'push', { data: { json: () => ({ ...regalo, actions: [{ action: 'unfollow', title: ' Ver tu regalo ' }] }) } })
+    const [, options] = lastCall()
+    expect(options.actions).toEqual([{ action: 'open', title: 'Ver tu regalo' }])
+    expect((options.data as Record<string, unknown>).url).toBe('/regalo/cristobal')
+  })
+
+  it('descarta botones sin título y deja máximo 2', async () => {
+    const actions = [{ title: '' }, null, { title: 'Uno' }, { title: 'Dos' }, { title: 'Tres' }]
+    await dispatch(sw.listeners, 'push', { data: { json: () => ({ ...regalo, actions }) } })
+    expect(lastCall()[1].actions).toEqual([{ action: 'open', title: 'Uno' }, { action: 'open', title: 'Dos' }])
+  })
+
+  it('sin botones en el payload, el aviso no trae ninguno', async () => {
+    await dispatch(sw.listeners, 'push', { data: { json: () => regalo } })
+    expect(lastCall()[1].actions).toBeUndefined()
+  })
+
+  it('un aviso de espectador ignora botones del payload (mantiene los suyos)', async () => {
+    await dispatch(sw.listeners, 'push', { data: { json: () => ({ ...serverPayload, actions: [{ title: 'Otro' }] }) } })
+    expect(lastCall()[1].actions).toEqual([{ action: 'open', title: 'Ver ronda' }, { action: 'unfollow', title: 'Dejar de seguir' }])
+  })
+})
