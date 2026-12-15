@@ -3,6 +3,7 @@ import {
   avisoDeFilasNoLeidas,
   avisoDeOrdenSupuesto,
   buildRound,
+  ERROR_FILA_SIN_HOYOS,
   detectFormat,
   leerFechaCsv,
   ordenDeFechasCsv,
@@ -107,11 +108,35 @@ describe('buildRound', () => {
   })
 
   it('lee DD/MM/AAAA de punta a punta desde el texto del archivo', () => {
-    const texto = 'Date,Course,Total\r\n25/10/2025,"Los Leones, Santiago",88\r\n'
+    const hoyos = Array.from({ length: 9 }, (_, i) => `Hole ${i + 1}`).join(',')
+    const texto = `Date,Course,Total,${hoyos}\r\n25/10/2025,"Los Leones, Santiago",45,${Array(9).fill('5').join(',')}\r\n`
     const [enc, fila] = parseCSV(texto)
     const r = buildRound(fila, detectFormat(enc).headerMap, HOY)
     expect(r.played_at).toBe('2025-10-25')
     expect(r.course_name).toBe('Los Leones, Santiago')
+  })
+})
+
+describe('buildRound — fila con solo el total', () => {
+  // Antes: la fila salía «Aceptada» como «9h INCOMPLETA», «Importar 1 ronda» respondía 400
+  // («datos fuera de rango, revisa sus hoyos») y el jugador no tenía hoyos que revisar.
+  it('18Birdies sin columnas de hoyos: la fila se rechaza con el motivo', () => {
+    const { headerMap } = detectFormat(['date', 'course', 'total'])
+    expect(() => buildRound(['2026-10-01', 'C.G. Los Leones', '88'], headerMap, HOY)).toThrow(ERROR_FILA_SIN_HOYOS)
+  })
+
+  it('GolfGameBook con las columnas de hoyos vacías: la fila se rechaza igual', () => {
+    const enc = ['Date', 'Course Name', 'Gross Score', ...Array.from({ length: 18 }, (_, i) => `H${i + 1}`)]
+    const { headerMap } = detectFormat(enc)
+    expect(() => buildRound(['2026-10-01', 'Granadilla', '90', ...Array(18).fill('')], headerMap, HOY))
+      .toThrow(ERROR_FILA_SIN_HOYOS)
+  })
+
+  it('el aviso no le pide cambiar la fecha a una fila sin hoyos', () => {
+    const aviso = avisoDeFilasNoLeidas([{ row: 2, error: ERROR_FILA_SIN_HOYOS }], false)
+    expect(aviso).toContain(`fila 2: ${ERROR_FILA_SIN_HOYOS}`)
+    expect(aviso).toContain('necesitamos el score de cada hoyo')
+    expect(aviso).not.toContain('Usa fechas')
   })
 })
 
