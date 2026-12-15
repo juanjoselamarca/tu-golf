@@ -1,5 +1,6 @@
-import { test, expect, type APIRequestContext, type Page } from '@playwright/test'
-import { adminClient, DEFAULT_COURSE_ID, DEFAULT_COURSE_NAME, getTestUserId, sinError } from './helpers/ronda-fixture'
+import { test, expect, type APIRequestContext } from '@playwright/test'
+import { erroresDePagina } from './helpers/torneo-por-grupos'
+import { adminClient, cleanupRondaFixture, DEFAULT_COURSE_ID, DEFAULT_COURSE_NAME, getTestUserId, sinError } from './helpers/ronda-fixture'
 
 /**
  * Skins de ronda libre (gross, con pozo) — /ronda-libre/[codigo]
@@ -53,6 +54,8 @@ const POZO_POR_JUGADOR = 10_000
  * Pisos 6.666 + 13.333 + 10.000 = 29.999; el peso que falta va al resto más grande (Ana, ,67).
  */
 const COBRA = { ana: 6_667, beto: 13_333, caro: 10_000 }
+/** Pesos chilenos como los escribe la app: «$13.333». */
+const pesos = (n: number) => `$${String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.')}`
 
 const rondasCreadas: string[] = []
 /** Usuario e2e agregado como probador por este spec (se saca en afterAll); `null` si ya podía crear skins. */
@@ -122,23 +125,20 @@ async function anotar(rondaId: string, hasta: number, hastaPor: Record<string, n
 }
 
 /**
- * Borra la ronda entera: los jugadores se van en cascada. Borrarlos primero (como `cleanupRondaFixture`) lo rechaza
- * la base en un skins con golpes (SKINS_CONGELADO: desde el primer golpe no se saca a un jugador).
+ * Skins del usuario e2e que dejó una corrida cortada antes de su afterAll (solo este spec los crea). Sale por
+ * `cleanupRondaFixture`, que borra la ronda en cascada: borrar primero los jugadores de un skins con golpes lo
+ * rechaza la base (SKINS_CONGELADO).
  */
-async function borrarSkins(filtro: { id: string } | { creadorId: string }): Promise<void> {
-  const q = adminClient().from('rondas_libres').delete().eq('formato_juego', 'skins')
-  const borrar = 'id' in filtro ? q.eq('id', filtro.id) : q.eq('creador_id', filtro.creadorId)
-  await sinError('borrar skins de prueba', borrar.select('id'))
+async function barrerSkinsHuerfanos(creadorId: string): Promise<void> {
+  const viejos = await sinError(
+    'skins huérfanos',
+    adminClient().from('rondas_libres').select('id').eq('creador_id', creadorId).eq('formato_juego', 'skins'),
+  )
+  for (const r of viejos ?? []) await cleanupRondaFixture(r.id)
 }
 
 async function cerrar(rondaId: string): Promise<void> {
   await sinError('cerrar la ronda', adminClient().from('rondas_libres').update({ estado: 'finalizada' }).eq('id', rondaId).select('id'))
-}
-
-function sinErroresDeCliente(page: Page): string[] {
-  const errores: string[] = []
-  page.on('pageerror', e => errores.push(e.message))
-  return errores
 }
 
 test.describe('Ronda libre: Skins gross con pozo', () => {
@@ -150,20 +150,20 @@ test.describe('Ronda libre: Skins gross con pozo', () => {
     )
     expect((hoyos ?? []).map(h => h.par), 'par de los hoyos 1-9 de Los Leones').toEqual(PAR_1_A_9)
     // Corridas cortadas antes de su afterAll dejan sus skins (solo este spec crea skins con el usuario e2e).
-    await borrarSkins({ creadorId: await getTestUserId() })
+    await barrerSkinsHuerfanos(await getTestUserId())
     await asegurarPermisoDeSkins()
   })
 
   test.afterAll(async () => {
     try {
-      for (const id of rondasCreadas) await borrarSkins({ id })
+      for (const id of rondasCreadas) await cleanupRondaFixture(id)
     } finally {
       if (probadorAgregado) await sinError('sacar probador e2e', adminClient().from('timba_probadores').delete().eq('user_id', probadorAgregado).select('user_id'))
     }
   })
 
   test('cerrada: gana Beto con 4 skins y la liquidación cuadra peso a peso', async ({ page, request }) => {
-    const errores = sinErroresDeCliente(page)
+    const errores = erroresDePagina(page)
     const ronda = await crearSkins(request)
 
     // Lo que guardó la creación: el orden de los jugadores del skins es el del grupo.
@@ -175,7 +175,12 @@ test.describe('Ronda libre: Skins gross con pozo', () => {
     const reglas = guardada?.reglas_juego as { config: { pozoPorJugador: number; empateUltimoHoyo: string }; jugadorIds: string[] }
     expect(reglas.config.pozoPorJugador).toBe(POZO_POR_JUGADOR)
     expect(reglas.config.empateUltimoHoyo).toBe('repartir')
-    expect(reglas.jugadorIds).toHaveLength(3)
+    const filasJugadores = await sinError(
+      'jugadores de la ronda',
+      adminClient().from('ronda_libre_jugadores').select('id, nombre').eq('ronda_id', ronda.id),
+    )
+    const nombrePorId = new Map((filasJugadores ?? []).map(j => [j.id, j.nombre]))
+    expect(reglas?.jugadorIds.map(id => nombrePorId.get(id)), 'jugadorIds en el orden del grupo').toEqual(NOMBRES)
 
     await anotar(ronda.id, 9)
     await cerrar(ronda.id)
@@ -203,11 +208,10 @@ test.describe('Ronda libre: Skins gross con pozo', () => {
     await expect(liquidacion).toHaveCount(3)
     const lineas = (await liquidacion.allInnerTexts()).map(t => t.replace(/\s+/g, ' ').trim())
     expect(lineas).toEqual([
-      'Beto Cobra $13.333 Gana $3.333',
-      'Caro Cobra $10.000 Queda igual',
-      'Ana Cobra $6.667 Pierde $3.333',
+      `Beto Cobra ${pesos(COBRA.beto)} Gana ${pesos(COBRA.beto - POZO_POR_JUGADOR)}`,
+      `Caro Cobra ${pesos(COBRA.caro)} Queda igual`,
+      `Ana Cobra ${pesos(COBRA.ana)} Pierde ${pesos(POZO_POR_JUGADOR - COBRA.ana)}`,
     ])
-    expect(COBRA.ana + COBRA.beto + COBRA.caro, 'los cobros suman el pozo').toBe(POZO_POR_JUGADOR * 3)
 
     // Hoyo a hoyo: los arrastres y el reparto, como los oye un lector de pantalla.
     await resultado.getByRole('button', { name: 'Hoyo a hoyo' }).click()
@@ -227,7 +231,7 @@ test.describe('Ronda libre: Skins gross con pozo', () => {
   })
 
   test('en curso: tras dos empates seguidos el hoyo 6 vale 3 skins, lo lleva Ana y no hay liquidación', async ({ page, request }) => {
-    const errores = sinErroresDeCliente(page)
+    const errores = erroresDePagina(page)
     const ronda = await crearSkins(request)
     // Hasta el 5 los tres; en el 6 solo anotó Ana (4): el hoyo está en juego y lo lleva ella.
     await anotar(ronda.id, 5, { 'Ana Pérez': 6 })

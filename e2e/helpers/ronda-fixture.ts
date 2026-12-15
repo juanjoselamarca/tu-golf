@@ -172,12 +172,14 @@ export async function createRondaFixture(opts: CreateRondaOptions): Promise<Rond
 
 export async function cleanupRondaFixture(id: string): Promise<void> {
   const admin = adminClient()
-  // Orden importa — borrar children antes que parent (FK constraints). Un delete que falla en silencio deja la
-  // ronda de prueba en la base, así que cada uno lanza con su error (`sinError`). Los golpes de una ronda libre
-  // viven en `ronda_libre_jugadores.scores` (JSON por hoyo); `hole_scores` es de torneos (clave `round_id`) y el
-  // delete por `ronda_libre_id` que había acá fallaba en silencio desde siempre.
-  await sinError(`cleanup jugadores de ${id}`, admin.from('ronda_libre_jugadores').delete().eq('ronda_id', id))
+  // Se borra la RONDA y los jugadores se van en cascada (FK ronda_libre_jugadores.ronda_id ON DELETE CASCADE).
+  // Borrar primero los jugadores lo rechaza la base en un Skins con golpes (SKINS_CONGELADO: desde el primer golpe no
+  // se saca a un jugador); la cascada sí pasa. Un delete que falla en silencio deja la ronda de prueba en la base,
+  // así que lanza con su error (`sinError`) y se confirma que no quedó ningún jugador. Los golpes de una ronda libre
+  // viven en `ronda_libre_jugadores.scores` (JSON por hoyo); `hole_scores` es de torneos.
   await sinError(`cleanup ronda ${id}`, admin.from('rondas_libres').delete().eq('id', id))
+  const quedan = await sinError(`jugadores de ${id} tras el cleanup`, admin.from('ronda_libre_jugadores').select('id').eq('ronda_id', id))
+  if ((quedan ?? []).length > 0) throw new Error(`cleanup ronda ${id}: quedaron ${quedan?.length} jugadores`)
 }
 
 /**
