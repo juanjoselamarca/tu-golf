@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs'
 import { createClient } from '@supabase/supabase-js'
 import deliver from '../../src/lib/push/deliver.ts'
 
-const { deliverToSubscriptions, sendWebPush, TTL_ROUND_FINISHED_SECONDS } = deliver
+const { deliverToSubscriptions, sendWebPush, ensureVapidInitialized, TTL_ROUND_FINISHED_SECONDS } = deliver
 const PROD = 'https://golfersplus.vercel.app'
 
 const args = process.argv.slice(2)
@@ -52,6 +52,8 @@ console.log(`  ${r.aviso.titulo}\n  ${r.aviso.texto}\n  [${r.aviso.boton}] → $
 const faltan = await enProduccion()
 for (const f of faltan) console.log(`  ⚠ ${f}`)
 if (!subs.length) { console.log('No tiene avisos activados: no le llegaría nada.'); process.exit(1) }
+// Sin las claves de avisos, cada envío fallaría y parecería una falla pasajera: se detecta antes, también en seco.
+try { ensureVapidInitialized() } catch (e) { console.error(`Faltan o están mal las claves VAPID en .env.local (${e.message}).`); process.exit(1) }
 if (!enviar) { console.log('\nPrueba en seco. Para mandarlo de verdad, agrega --enviar.'); process.exit(0) }
 if (faltan.length) { console.error('\nNo se mandó: primero hay que promover a producción.'); process.exit(1) }
 
