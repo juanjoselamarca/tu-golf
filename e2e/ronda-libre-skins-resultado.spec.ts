@@ -1,5 +1,5 @@
 import { test, expect, type APIRequestContext, type Page } from '@playwright/test'
-import { adminClient, cleanupRondaFixture, DEFAULT_COURSE_ID, DEFAULT_COURSE_NAME, getTestUserId, sinError } from './helpers/ronda-fixture'
+import { adminClient, DEFAULT_COURSE_ID, DEFAULT_COURSE_NAME, getTestUserId, sinError } from './helpers/ronda-fixture'
 
 /**
  * Skins de ronda libre (gross, con pozo) — /ronda-libre/[codigo]
@@ -65,7 +65,7 @@ let probadorAgregado: string | null = null
 async function asegurarPermisoDeSkins(): Promise<void> {
   const userId = await getTestUserId()
   const ya = await sinError('probador e2e', adminClient().from('timba_probadores').select('user_id').eq('user_id', userId))
-  if (ya.length > 0) return
+  if ((ya ?? []).length > 0) return
   await sinError('agregar probador e2e', adminClient().from('timba_probadores').insert({ user_id: userId }).select('user_id'))
   probadorAgregado = userId
 }
@@ -100,10 +100,13 @@ async function crearSkins(request: APIRequestContext): Promise<{ id: string; cod
   return { id: body.ronda_id, codigo: body.codigo }
 }
 
-/** Golpes de los hoyos 1..hasta de cada jugador; la X va en `fuera_del_hoyo`, nunca dentro de `scores`. */
-async function anotar(rondaId: string, hasta: number): Promise<void> {
+/**
+ * Golpes de los hoyos 1..hasta de cada jugador (`hastaPor` pisa el tope de alguno); la X va en `fuera_del_hoyo`,
+ * nunca dentro de `scores`.
+ */
+async function anotar(rondaId: string, hasta: number, hastaPor: Record<string, number> = {}): Promise<void> {
   for (const nombre of NOMBRES) {
-    const golpes = GOLPES[nombre].slice(0, hasta)
+    const golpes = GOLPES[nombre].slice(0, hastaPor[nombre] ?? hasta)
     const scores: Record<string, number> = {}
     const fuera: Record<string, true> = {}
     golpes.forEach((g, i) => {
@@ -116,6 +119,16 @@ async function anotar(rondaId: string, hasta: number): Promise<void> {
     )
     expect(filas, `jugador ${nombre} en la ronda`).toHaveLength(1)
   }
+}
+
+/**
+ * Borra la ronda entera: los jugadores se van en cascada. Borrarlos primero (como `cleanupRondaFixture`) lo rechaza
+ * la base en un skins con golpes (SKINS_CONGELADO: desde el primer golpe no se saca a un jugador).
+ */
+async function borrarSkins(filtro: { id: string } | { creadorId: string }): Promise<void> {
+  const q = adminClient().from('rondas_libres').delete().eq('formato_juego', 'skins')
+  const borrar = 'id' in filtro ? q.eq('id', filtro.id) : q.eq('creador_id', filtro.creadorId)
+  await sinError('borrar skins de prueba', borrar.select('id'))
 }
 
 async function cerrar(rondaId: string): Promise<void> {
@@ -135,13 +148,18 @@ test.describe('Ronda libre: Skins gross con pozo', () => {
       'pares de Los Leones',
       adminClient().from('course_holes').select('numero, par').eq('course_id', DEFAULT_COURSE_ID).lte('numero', 9).order('numero'),
     )
-    expect(hoyos.map(h => h.par), 'par de los hoyos 1-9 de Los Leones').toEqual(PAR_1_A_9)
+    expect((hoyos ?? []).map(h => h.par), 'par de los hoyos 1-9 de Los Leones').toEqual(PAR_1_A_9)
+    // Corridas cortadas antes de su afterAll dejan sus skins (solo este spec crea skins con el usuario e2e).
+    await borrarSkins({ creadorId: await getTestUserId() })
     await asegurarPermisoDeSkins()
   })
 
   test.afterAll(async () => {
-    for (const id of rondasCreadas) await cleanupRondaFixture(id)
-    if (probadorAgregado) await adminClient().from('timba_probadores').delete().eq('user_id', probadorAgregado)
+    try {
+      for (const id of rondasCreadas) await borrarSkins({ id })
+    } finally {
+      if (probadorAgregado) await sinError('sacar probador e2e', adminClient().from('timba_probadores').delete().eq('user_id', probadorAgregado).select('user_id'))
+    }
   })
 
   test('cerrada: gana Beto con 4 skins y la liquidación cuadra peso a peso', async ({ page, request }) => {
@@ -153,8 +171,8 @@ test.describe('Ronda libre: Skins gross con pozo', () => {
       'reglas guardadas',
       adminClient().from('rondas_libres').select('formato_juego, reglas_juego').eq('id', ronda.id).single(),
     )
-    expect(guardada.formato_juego).toBe('skins')
-    const reglas = guardada.reglas_juego as { config: { pozoPorJugador: number; empateUltimoHoyo: string }; jugadorIds: string[] }
+    expect(guardada?.formato_juego).toBe('skins')
+    const reglas = guardada?.reglas_juego as { config: { pozoPorJugador: number; empateUltimoHoyo: string }; jugadorIds: string[] }
     expect(reglas.config.pozoPorJugador).toBe(POZO_POR_JUGADOR)
     expect(reglas.config.empateUltimoHoyo).toBe('repartir')
     expect(reglas.jugadorIds).toHaveLength(3)
@@ -208,17 +226,21 @@ test.describe('Ronda libre: Skins gross con pozo', () => {
     expect(errores, `errores de cliente: ${errores.join(' | ')}`).toEqual([])
   })
 
-  test('en curso: tras dos empates seguidos el hoyo 6 vale 3 skins y no hay liquidación', async ({ page, request }) => {
+  test('en curso: tras dos empates seguidos el hoyo 6 vale 3 skins, lo lleva Ana y no hay liquidación', async ({ page, request }) => {
     const errores = sinErroresDeCliente(page)
     const ronda = await crearSkins(request)
-    await anotar(ronda.id, 5)
+    // Hasta el 5 los tres; en el 6 solo anotó Ana (4): el hoyo está en juego y lo lleva ella.
+    await anotar(ronda.id, 5, { 'Ana Pérez': 6 })
 
     await page.goto(`/ronda-libre/${ronda.codigo}`)
     const hoyo6 = page.getByRole('listitem', { name: /^Hoyo 6:/ })
-    await expect(hoyo6).toHaveAccessibleName('Hoyo 6: en juego, vale 3 skins', { timeout: 20_000 })
+    await expect(hoyo6).toHaveAccessibleName(
+      /^Hoyo 6: en juego, vale 3 skins\. Mejor gross hasta ahora: 4, lo lleva Ana( Pérez)?$/, { timeout: 20_000 },
+    )
     await expect(page.getByRole('listitem', { name: /^Hoyo 5:/ })).toHaveAccessibleName('Hoyo 5: empate, pasa al siguiente, valía 2 skins')
     await expect(page.getByRole('listitem', { name: /^Hoyo 3:/ })).toHaveAccessibleName(/^Hoyo 3: lo ganó Beto( Rojas)?, valía 2 skins$/)
     await expect(page.getByRole('listitem', { name: /^Hoyo 9:/ })).toHaveAccessibleName('Hoyo 9: por jugar')
+    await expect(page.getByRole('listitem', { name: /^Hoyo 7:/ })).toHaveAccessibleName('Hoyo 7: por jugar')
 
     // Sin cerrar no hay resultado final ni liquidación.
     await expect(page.getByRole('region', { name: 'Resultado final' })).toHaveCount(0)
