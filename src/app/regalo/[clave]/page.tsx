@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { regaloPorClave } from '@/lib/regalos'
+import { altDeRegalo, regaloPorClave } from '@/lib/regalos'
 import { HOME_LINKS } from '@/components/home/links'
 
 // Página personal: no se indexa.
@@ -21,7 +21,7 @@ export default async function RegaloPage({ params }: { params: Promise<{ clave: 
         {/* eslint-disable-next-line @next/next/no-img-element -- imagen estática 2:1 ya optimizada en webp */}
         <img
           src={regalo.imagen}
-          alt={regalo.alt}
+          alt={altDeRegalo(regalo)}
           width={1350}
           height={675}
           style={{ width: '100%', height: 'auto', aspectRatio: '2 / 1', borderRadius: '16px', display: 'block' }}

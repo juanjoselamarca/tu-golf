@@ -24,7 +24,7 @@ copyFileSync('public/eventos/galeria/09-fairway-luz-tarde.webp', path.join(dir, 
 writeFileSync(path.join(dir, 'logo.svg'), readFileSync('public/icon.svg', 'utf8').replace(/<rect[^>]*\/>/, ''))
 const puntos = r.tarjeta.puntos.map((p) => `<div class="i">${icono(p.icono)}<span>${texto(p.texto)}</span></div>`).join('\n')
 const html = readFileSync('scripts/regalos/tarjeta.html', 'utf8')
-  .replace('{{SALUDO}}', esc(r.tarjeta.saludo)).replace('{{NOMBRE}}', esc(r.tarjeta.nombre)).replace('{{PUNTOS}}', puntos)
+  .replace('{{SALUDO}}', () => esc(r.tarjeta.saludo)).replace('{{NOMBRE}}', () => esc(r.tarjeta.nombre)).replace('{{PUNTOS}}', () => puntos)
 writeFileSync(path.join(dir, 'tarjeta.html'), html)
 
 const b = await chromium.launch()
@@ -32,6 +32,9 @@ const p = await b.newPage({ viewport: { width: 1350, height: 675 } })
 await p.goto('file:///' + path.join(dir, 'tarjeta.html').replace(/\\/g, '/'))
 await p.evaluate(() => document.fonts.ready)
 await p.waitForTimeout(500)
+// Sin red, Google Fonts no carga y la imagen saldría con letra genérica: mejor no generarla.
+const fuentes = await p.evaluate(() => document.fonts.check('700 96px "Playfair Display"') && document.fonts.check('500 48px "DM Sans"'))
+if (!fuentes) { await b.close(); console.error('No cargaron las fuentes (¿sin internet?). No se generó la imagen.'); process.exit(1) }
 const png = await p.screenshot()
 await b.close()
 rmSync(dir, { recursive: true, force: true })
