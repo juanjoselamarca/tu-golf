@@ -36,9 +36,12 @@ interface Props {
  *
  * Layout (rediseño editorial-minimal, 17-jun — reporte inbox de Juanjo
  * "el formato es raro, no elegante ni minimalista"):
- *   - hero: eyebrow "Resumen de tu ronda" + score total (Playfair) con vs par
+ *   - hero: etiqueta "Resumen de tu ronda" + score total (número héroe, DM Sans tabular) con vs par
  *   - strip Ida/Vuelta: barras de color por hoyo + subtotal alineado a la derecha
- *   - Mejor · Peor: renglones tipográficos limpios con tag serif del resultado
+ *   - Mejor · Peor: renglones tipográficos limpios con el resultado en su color
+ *
+ * Tipografía (DESIGN.md §4, 14-dic): todo DM Sans (números con `.num`), piso de 13 px, sin
+ * mayúsculas forzadas. Antes: etiquetas mono de 10 px en mayúsculas y Playfair en el total.
  *   - desglose: fila inline de 5 (Eagle Birdie Par Bogey Doble+), sin bordes de tabla
  *
  * El curso/fecha NO se repiten acá: ya viven en el header de la página de resultados.
@@ -85,23 +88,20 @@ export function RoundHighlights({ data, scores, parMap, totalHoles, hoyos, hoyos
       <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
         <div
           style={{
-            fontFamily: 'var(--font-dm-mono)',
-            fontSize: '10px',
-            fontWeight: 700,
+            fontSize: '13px',
+            fontWeight: 500,
             color: GOLD,
-            letterSpacing: '0.12em',
-            textTransform: 'uppercase',
           }}
         >
           Resumen de tu ronda
         </div>
         <div style={{ display: 'flex', alignItems: 'baseline', gap: '10px' }}>
           <span
+            className="num"
             style={{
-              fontFamily: 'var(--font-playfair)',
-              fontSize: '46px',
+              fontSize: '40px',
               fontWeight: 700,
-              lineHeight: 0.9,
+              lineHeight: 1,
               color: TEXT,
               letterSpacing: '-0.02em',
             }}
@@ -110,9 +110,9 @@ export function RoundHighlights({ data, scores, parMap, totalHoles, hoyos, hoyos
           </span>
           {totalScore > 0 && (
             <span
+              className="num"
               style={{
-                fontFamily: 'var(--font-dm-mono)',
-                fontSize: '15px',
+                fontSize: '16px',
                 fontWeight: 500,
                 color: TEXT_2,
               }}
@@ -146,7 +146,7 @@ export function RoundHighlights({ data, scores, parMap, totalHoles, hoyos, hoyos
           />
         )}
         {estimados.size > 0 && (
-          <p style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px', color: TEXT_2 }}>
+          <p style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', color: TEXT_2 }}>
             <span aria-hidden="true" style={{ width: '14px', height: '8px', borderRadius: '1px', background: rayado(TEXT_3), border: `1px solid ${TEXT_3}` }} />
             {estimados.size === 1 ? '1 hoyo estimado (regla WHS)' : `${estimados.size} hoyos estimados (regla WHS)`}
           </p>
@@ -210,13 +210,11 @@ function BarRow({
     <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
       <span
         style={{
-          fontFamily: 'var(--font-dm-mono)',
-          fontSize: '10px',
-          letterSpacing: '0.1em',
-          textTransform: 'uppercase',
-          color: TEXT_3,
+          fontSize: '13px',
+          color: TEXT_2,
           fontWeight: 500,
-          width: '42px',
+          minWidth: '48px',
+          whiteSpace: 'nowrap',
           flexShrink: 0,
         }}
       >
@@ -241,12 +239,12 @@ function BarRow({
         })}
       </div>
       <span
+        className="num"
         style={{
-          fontFamily: 'var(--font-dm-mono)',
-          fontSize: '12px',
+          fontSize: '14px',
           fontWeight: 500,
           color: TEXT,
-          width: '56px',
+          width: '64px',
           textAlign: 'right',
           flexShrink: 0,
         }}
@@ -292,32 +290,27 @@ function DataRow({
     >
       <span
         style={{
-          fontFamily: 'var(--font-dm-mono)',
-          fontSize: '10px',
+          fontSize: '13px',
           fontWeight: 500,
-          color: TEXT_3,
-          letterSpacing: '0.12em',
-          textTransform: 'uppercase',
-          width: '42px',
+          color: TEXT_2,
+          width: '48px',
           flexShrink: 0,
         }}
       >
         {kind}
       </span>
       <span style={{ flex: 1, fontSize: '14px', color: TEXT, letterSpacing: '-0.005em' }}>
-        <span style={{ fontFamily: 'var(--font-dm-mono)', fontWeight: 500, color: TEXT, marginRight: '2px' }}>
+        <span className="num" style={{ fontWeight: 500, color: TEXT, marginRight: '2px' }}>
           Hoyo {hole}
         </span>
-        <span style={{ color: TEXT_2, fontSize: '13px' }}>
+        <span className="num" style={{ color: TEXT_2, fontSize: '13px' }}>
           {' · Par '}{par}{' · '}{score}
         </span>
         <span
+          data-resultado=""
           style={{
-            fontFamily: 'var(--font-playfair)',
-            fontStyle: 'italic',
-            fontSize: '15px',
+            fontSize: '14px',
             fontWeight: 600,
-            letterSpacing: '-0.005em',
             marginLeft: '8px',
             color: tagColor,
           }}
@@ -343,25 +336,21 @@ function BreakdownCell({
       <span style={{ width: '16px', height: '2px', background: color, borderRadius: '2px' }} />
       <span
         style={{
-          fontFamily: 'var(--font-dm-mono)',
-          fontSize: '10px',
-          fontWeight: 600,
-          color: TEXT_3,
-          letterSpacing: '0.08em',
-          textTransform: 'uppercase',
+          fontSize: '13px',
+          fontWeight: 500,
+          color: TEXT_2,
         }}
       >
         {label}
       </span>
-      {/* Conteo = dato tabular → DM Mono (DESIGN.md P6: un solo número narrativo en Playfair, el total). */}
+      {/* Conteo = número secundario en DM Sans tabular (DESIGN.md §4: el total es el único héroe). */}
       <span
+        className="num"
         style={{
-          fontFamily: 'var(--font-dm-mono)',
           fontSize: '24px',
-          fontWeight: 500,
+          fontWeight: 600,
           color: count === 0 ? TEXT_3 : TEXT,
           lineHeight: 1,
-          fontVariantNumeric: 'tabular-nums',
         }}
       >
         {count}
