@@ -22,17 +22,17 @@ if (!r || !correo || correo.startsWith('--')) {
   process.exit(1)
 }
 
-// Un push no se puede retirar: antes de mandarlo, la página, la imagen y el botón tienen que estar en producción.
+// Un push no se puede retirar: antes de mandarlo, la página con el pase y el botón tienen que estar en producción.
 async function enProduccion() {
   const ok = async (ruta, contiene) => {
     try {
       const res = await fetch(PROD + ruta, { redirect: 'follow' })
       if (!res.ok) return `${ruta} responde ${res.status}`
-      if (contiene && !(await res.text()).includes(contiene)) return `${ruta} todavía no trae el botón de los avisos`
+      if (contiene && !(await res.text()).includes(contiene)) return `${ruta} todavía no trae la versión nueva`
       return null
     } catch (e) { return `${ruta} no responde (${e.message})` }
   }
-  return (await Promise.all([ok(`/regalo/${clave}`), ok(r.imagen), ok('/sw.js', 'openActionsOf')])).filter(Boolean)
+  return (await Promise.all([ok(`/regalo/${clave}`, 'data-regalo="pase"'), ok('/sw.js', 'openActionsOf')])).filter(Boolean)
 }
 
 const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } })
