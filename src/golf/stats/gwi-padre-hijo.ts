@@ -6,7 +6,9 @@
  * (`.claude/lb-transiciones/gen-borrador.mjs`, `gwi`):
  *
  * - Cada hoyo que queda, relativo a par: −2 4 %, −1 36 %, 0 48 %, +1 12 % (`REPARTO_DEL_HOYO_NETO`).
- * - Gana el neto más bajo; un empate en el 1º se reparte en partes iguales entre los empatados.
+ * - Gana el neto más bajo; un empate en el 1º se reparte en partes iguales entre los empatados, salvo entre parejas
+ *   TERMINADAS que el desempate del torneo ya separó (`desempate`): la que pierde el desempate no gana con ese neto.
+ *   Si el empate posible es con una pareja que todavía juega, su countback no se conoce: partes iguales.
  * - 0 % si ya no hay cómo ganar; si no, entre 1 % y 99 % (`porcentajeDelGwi`).
  */
 
@@ -21,6 +23,27 @@ export interface ParejaParaGwi {
   neto: number
   /** Hoyos que le quedan por jugar. */
   hoyosPorJugar: number
+  /**
+   * Solo parejas TERMINADAS (`hoyosPorJugar` 0): su lugar en el desempate del torneo entre las terminadas (menor =
+   * gana; mismo valor = el desempate no las separó). Entre terminadas con el mismo neto final, solo las del menor
+   * valor pueden ganar. Sin dato (o en juego) no se usa: reparto en partes iguales.
+   */
+  desempate?: number
+}
+
+/** ¿La pareja terminó y trae su lugar en el desempate? Solo esas se separan en un empate. */
+function desempateConocido(p: ParejaParaGwi): number | null {
+  return p.hoyosPorJugar <= 0 && typeof p.desempate === 'number' && Number.isFinite(p.desempate) ? p.desempate : null
+}
+
+/**
+ * Parejas terminadas que, si el 1º queda empatado en `s`, ya perdieron el desempate: hay otra terminada en `s` con
+ * mejor lugar. Las terminadas tienen neto final fijo, así que esto no depende de cómo terminen las que juegan.
+ */
+function perdedorasDelDesempate(parejas: readonly ParejaParaGwi[], dist: ReadonlyMap<string, Map<number, number>>, s: number): Set<string> {
+  const terminadasEnS = parejas.filter((p) => desempateConocido(p) != null && dist.get(p.id)!.has(s))
+  const mejor = Math.min(...terminadasEnS.map((p) => desempateConocido(p)!))
+  return new Set(terminadasEnS.filter((p) => desempateConocido(p)! > mejor).map((p) => p.id))
 }
 
 /** Distribución del neto final de una pareja. Datos raros (NaN, negativos) se acotan: nunca rompen el cálculo. */
@@ -42,14 +65,17 @@ export function probabilidadesPadreHijo(parejas: readonly ParejaParaGwi[]): Reco
   for (const yo of parejas) {
     let total = 0
     for (const [s, ps] of dist.get(yo.id)!) {
-      // Polinomio en el número de parejas que empatan conmigo en s (todas las demás, peores o iguales).
+      const perdedoras = perdedorasDelDesempate(parejas, dist, s)
+      if (perdedoras.has(yo.id)) continue // terminé empatada en s, pero el desempate ya me dejó atrás
+      // Polinomio en el número de parejas que empatan conmigo en s (todas las demás, peores o iguales). Una terminada
+      // que perdió el desempate en s cuenta como peor: no comparte el 1º.
       let poly = [1]
       for (const otra of parejas) {
         if (otra.id === yo.id) continue
         let peor = 0
         let igual = 0
         for (const [v, p] of dist.get(otra.id)!) {
-          if (v > s) peor += p
+          if (v > s || (v === s && perdedoras.has(otra.id))) peor += p
           else if (v === s) igual += p
         }
         const n = new Array<number>(poly.length + 1).fill(0)
