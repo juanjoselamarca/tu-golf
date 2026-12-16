@@ -8,11 +8,12 @@ import { useMemo, useState } from 'react'
 import { Users } from '@/components/icons'
 import { esModoHcpWhs } from '@/golf/core/compute-player-course-hcp'
 import { presentacionHandicapInscrito } from '@/golf/handicap-index-range'
-import { inscritoAprobado, contarInscritos } from '@/golf/tournament-status'
+import { inscritoAprobado, contarInscritos, torneoSinEmpezar } from '@/golf/tournament-status'
 import { nombreDelInscrito } from '@/lib/data/tournaments/motivo-para-no-iniciar'
 import { inputStyle } from '../styles'
 import type { Player } from '../types'
 import { FilaDeInscrito, type ContextoDeFila } from './FilaDeInscrito'
+import { ArmarGrupos } from './ArmarGrupos'
 
 /** Desde cuántos inscritos conviene buscar por nombre (12 caben en dos pantallas). */
 export const INSCRITOS_PARA_BUSCAR = 13
@@ -52,6 +53,8 @@ export function ListaDeInscritos({ players, contexto }: { players: Player[]; con
           {inscritos} {inscritos === 1 ? 'inscrito' : 'inscritos'}
         </h2>
       </div>
+
+      <ArmarGrupos players={players} groups={contexto.groups} categories={contexto.categories} editable={torneoSinEmpezar(contexto.tournamentStatus) && !contexto.notaGruposFijos} />
 
       {(players.length >= INSCRITOS_PARA_BUSCAR || hayRetirados) && (
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>

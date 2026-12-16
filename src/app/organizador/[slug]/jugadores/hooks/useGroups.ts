@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase'
 import { hoyEnChile, horaDeSalidaEnChile } from '@/lib/fecha-chile'
 import { useToast } from '@/hooks/useToast'
@@ -21,6 +21,7 @@ import { gruposPorSalidaPorDefecto, horaDeInicio, horaDelGrupoNuevo, horasDeSali
 import { gruposFijos as calcularGruposFijos, torneoSinEmpezar } from '@/golf/tournament-status'
 import { captureError } from '@/lib/error-tracking'
 import { nombreDelInscrito } from '@/lib/data/tournaments/motivo-para-no-iniciar'
+import { useContextoDelPanel } from './contextoDelPanel'
 import type { Player, Tournament, TournamentGroup } from '../types'
 
 /**
@@ -67,6 +68,7 @@ interface UseGroupsArgs {
  */
 export function useGroups({ tournament, players, tournamentStatus }: UseGroupsArgs) {
   const { showError, showWarning, showSuccess } = useToast()
+  const delPanel = useContextoDelPanel()
 
   // Se guardan las filas crudas y los nombres se derivan de los inscritos VIGENTES: si se mapearan dentro de
   // `fetchGroups`, una lectura hecha con la lista vieja (vuelta «atrás», revisión #1010) dejaría «Jugador» en las cards.
@@ -108,6 +110,7 @@ export function useGroups({ tournament, players, tournamentStatus }: UseGroupsAr
       if (lectura <= lecturaAplicada.current) return
       lecturaAplicada.current = lectura
       setFilas(rows)
+      delPanel?.marcarGruposLeidos()
       // Una lectura intermedia se muestra, pero solo la última pedida da la lista por buena para el motivo pre-clic:
       // si la última falló, una vieja que llega después no refleja el último cambio.
       if (lectura === lecturaPedida.current) { setGruposCargados(true); setErrorAlCargarGrupos(false) }
@@ -124,6 +127,13 @@ export function useGroups({ tournament, players, tournamentStatus }: UseGroupsAr
       showError('No se pudieron cargar los grupos', 'Revisa tu conexión y reintenta.')
     }
   }
+
+  // «Armar grupos» se toca en Inscritos y escribe por su cuenta: avisa acá y se relee la misma lista que usa el panel.
+  const versionDeGrupos = delPanel?.versionDeGrupos ?? 0
+  useEffect(() => {
+    if (versionDeGrupos > 0) void fetchGroups()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [versionDeGrupos])
 
   /** El día de la hora `hhmm`: el de la salida que ya sale a esa hora, o el de las existentes (`diaDeLasSalidas`). */
   const diaDeLaHoraNueva = (hhmm: string, salvo?: string): string => diaDeLasSalidas(groups, tournament.date_start, salvo, hhmm)
