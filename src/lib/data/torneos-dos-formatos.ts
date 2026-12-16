@@ -150,6 +150,20 @@ export async function fetchSlugDelEventoDelTorneo(supabase: Pick<SupabaseClient,
   return (data as { slug?: string | null } | null)?.slug ?? null
 }
 
+/** El id del otro torneo del evento en que está este, o `null` si no es parte de uno. Un error de la base se propaga. */
+export async function fetchOtroTorneoDelEvento(supabase: Pick<SupabaseClient, 'from'>, torneoId: string): Promise<string | null> {
+  const { data, error } = await supabase
+    .from('torneos_dos_formatos')
+    .select('torneo_primero, torneo_segundo')
+    .or(`torneo_primero.eq.${torneoId},torneo_segundo.eq.${torneoId}`)
+    .maybeSingle()
+  if (esTablaAusente(error)) return null
+  if (error) throw new Error(error.message)
+  const par = data as { torneo_primero: string; torneo_segundo: string } | null
+  if (!par) return null
+  return par.torneo_primero === torneoId ? par.torneo_segundo : par.torneo_primero
+}
+
 /**
  * ¿El torneo es parte de un evento de dos formatos? `null` si no se puede saber (se reporta): la capa de datos no decide
  * hacia dónde caer. Unirse trata `null` como evento (`seUnePorSuCuenta`); la vista, como torneo suelto (`seVeComoEvento`).

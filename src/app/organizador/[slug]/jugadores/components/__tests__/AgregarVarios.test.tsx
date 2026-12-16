@@ -33,7 +33,24 @@ function PanelConHoja({ onInscribirBatch }: { onInscribirBatch: Inscribir }) {
   )
 }
 
+function PanelLeyendoTees({ leyendo, onInscribirBatch }: { leyendo: boolean; onInscribirBatch: Inscribir }) {
+  const publicar = useContextoDelPanel()?.setLeyendoTees
+  useEffect(() => { publicar?.(leyendo) }, [publicar, leyendo])
+  return <Montar onInscribirBatch={onInscribirBatch} />
+}
+
 describe('AgregarVarios', () => {
+  it('mientras se leen los tees no se agrega: nadie queda sin tee por tocar antes', () => {
+    const torneo = { id: 't', format: 'stroke_play' } as unknown as Tournament
+    const pantalla = (leyendo: boolean) => <ProveedorDelPanel tournament={torneo}><PanelLeyendoTees leyendo={leyendo} onInscribirBatch={ninguno} /></ProveedorDelPanel>
+    const { rerender } = render(pantalla(true))
+    fireEvent.change(screen.getByLabelText(/Pega una lista/), { target: { value: 'Juan Pérez' } })
+    expect((screen.getByRole('button', { name: 'Agregar 1 jugador' }) as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.getByText('Leyendo los tees de la cancha…')).toBeTruthy()
+    rerender(pantalla(false))
+    expect((screen.getByRole('button', { name: 'Agregar 1 jugador' }) as HTMLButtonElement).disabled).toBe(false)
+  })
+
   it('un solo toque inscribe toda la lista y la limpia', async () => {
     const onInscribirBatch = vi.fn(async (e: LineaDeLaLista[]) => ({ agregados: e.length, fallidas: [] }))
     render(<Montar onInscribirBatch={onInscribirBatch} />)

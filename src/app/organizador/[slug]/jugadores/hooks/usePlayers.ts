@@ -264,7 +264,10 @@ export function usePlayers({ tournament, categories, initialPlayers }: UsePlayer
           const res = await fetch(`/api/torneos/${tournament.slug}/players`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ mode: 'guest', guestName: name, handicapIndex: entry.hcp, categoryId: entry.categoriaId ?? catId, teeId: entry.teeId }),
+            body: JSON.stringify({
+              ...(entry.userId ? { mode: 'registered', userId: entry.userId } : { mode: 'guest', guestName: name, handicapIndex: entry.hcp }),
+              categoryId: entry.categoriaId ?? catId, teeId: entry.teeId,
+            }),
           })
           if (res.ok) {
             agregados++
@@ -306,7 +309,7 @@ export function usePlayers({ tournament, categories, initialPlayers }: UsePlayer
     return { agregados, fallidas }
   }
 
-  // La lista con los equipos escritos inscribe sin pasar por el equipo elegido en el formulario.
+  // Traer de otro torneo y la lista con los equipos escritos inscriben sin pasar por el equipo elegido en el formulario.
   const altaDeLote = panel?.altaDeLote
   useEffect(() => { if (altaDeLote) altaDeLote.current = inscribirBatch })
 
