@@ -99,7 +99,7 @@ describe('leerListaPegada — lo que se puede leer de dos formas', () => {
     expect(r.descartes).toHaveLength(1)
   })
 
-  it.each(['Golf sábado 20/12', 'Salida 8:30', 'Domingo 21/12', 'Dom 21/12 8:30 hrs', '21/12 Golf', '21/12/2026', 'Leones 21/12', 'Domingo 8:30', 'Sábado 20/12 Los Leones', 'Los Leones 20/12', 'Sáb 20/12 8:30 Los Leones', 'Copa Senior 8:30', 'Salidas 8.30 hrs', 'Salida 8.30', 'Hora de salida 8:30', 'Hora salida: 8:30', 'Salidas desde las 8:00 hrs', 'Horario 8:30', 'Primera salida 8:30', 'Inscritos', 'Torneo del club 20/12:'])('%j es un título', (titulo) => {
+  it.each(['Golf sábado 20/12', 'Salida 8:30', 'Domingo 21/12', 'Dom 21/12 8:30 hrs', '21/12 Golf', '21/12/2026', 'Leones 21/12', 'Domingo 8:30', 'Sábado 20/12 Los Leones', 'Los Leones 20/12', 'Sáb 20/12 8:30 Los Leones', 'Copa Senior 8:30', 'Salidas 8.30 hrs', 'Salida 8.30', 'Hora de salida 8:30', 'Hora salida: 8:30', 'Salidas desde las 8:00 hrs', 'Horario 8:30', 'Primera salida 8:30', 'Segunda salida 9:00', 'Última salida 9:30 hrs', 'Salidas a partir de las 8:00', 'Grupo 1 8:00', 'Grupo 1: 8:00', 'Salida 1 - 8:00', 'Grupo 2', 'Hoyo 10', 'Tee 1', 'Grupo A 8:00', '*Grupo 1 (8:00)*', 'C.G. Los Leones 8:30 hrs', 'Fecha límite viernes 18/12', 'Hola a todos, los inscritos para el sábado:', 'Inscritos', 'Torneo del club 20/12:'])('%j es un título', (titulo) => {
     const r = leerListaPegada(`${titulo}\nAna Soto`)
     expect(r.lineas.map((l) => l.name)).toEqual(['Ana Soto'])
     expect(r.encabezados).toHaveLength(1)
@@ -121,14 +121,16 @@ describe('leerListaPegada — lo que se puede leer de dos formas', () => {
     ['Sábado 8:30\nJuan Pérez\nDomingo 9:00\nLuis Vera', ['Juan Pérez', 'Luis Vera']],
     ['Juan Pérez 15/03/80\nAna Soto', ['Juan Pérez', 'Ana Soto']],
     ['Ana Soto\nSalida 8.30 Hugo Pérez', ['Ana Soto', 'Hugo Pérez']],
+    ['Ana Soto\nJuan Segunda 9:00\nHoracio Vera 12.4', ['Ana Soto', 'Juan Segunda', 'Horacio Vera']],
     ['Leones 21/12\nJuan Pérez 8:30\nAna Soto 8:40', ['Juan Pérez', 'Ana Soto']],
   ])('con fecha u hora nadie se cae de la lista: %j', (lista, nombres) => {
     expect(leerListaPegada(lista).lineas.map((l) => l.name)).toEqual(nombres)
   })
 
   it('una hora en la línea no corta el equipo del título', () => {
-    const r = leerListaPegada('Senior:\nDomingo Correa 8:40\nAna Soto', TEES, EQUIPOS)
+    const r = leerListaPegada('Senior:\nHora de salida 8:30\nDomingo Correa 8:40\nGrupo 2\nAna Soto', TEES, EQUIPOS)
     expect(r.lineas.map((l) => l.categoriaId)).toEqual(['sr', 'sr'])
+    expect(r.secciones).toEqual([])
   })
 
   it('el equipo sale del título de arriba o de la misma línea', () => {
