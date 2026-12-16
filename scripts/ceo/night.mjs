@@ -10,13 +10,14 @@
  *   - Error real o timeout → nunca se reintenta.
  *   - Presupuesto (Fase 1, 15-oct): pozo fijo por noche repartido entre los agentes que faltan,
  *     medidor en vivo + aviso al agente + detector de bucles (budget.mjs, loops.mjs). Sin 2ª ronda.
+ *   - Noche de misión (config/foco-nocturno.json → noches): cola, pozo y hora tope propios, solo esa fecha.
  *   - No se empieza trabajo nuevo fuera de 20:00–07:30 (NIGHT_END). El briefing no sale antes de las 07:30.
  *
  * Plan: docs/superpowers/plans/2026-10-01-scheduler-nocturno-v4.md
  */
 
 import { existsSync, readFileSync, writeFileSync, appendFileSync, mkdirSync } from 'node:fs';
-import { leerFoco, bloqueFoco } from './foco-temporal.mjs';
+import { leerFoco, bloqueFoco, misionDe } from './foco-temporal.mjs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync, spawn } from 'node:child_process';
@@ -77,9 +78,29 @@ export function quietPassed(ms) {
 }
 
 /** ¿Se puede empezar un trabajo nuevo? De 20:00 a 07:29 (la noche de los agentes). */
-export function inNightWindow(ms) {
+export function inNightWindow(ms, fin = NIGHT_END) {
   const d = new Date(ms);
-  return d.getHours() >= 20 || d.getHours() < NIGHT_END.h || (d.getHours() === NIGHT_END.h && d.getMinutes() < NIGHT_END.m);
+  return d.getHours() >= 20 || d.getHours() < fin.h || (d.getHours() === fin.h && d.getMinutes() < fin.m);
+}
+
+/** Hora tope de una noche: la de su misión ("10:30") o NIGHT_END. */
+export function finDeLaNoche(night) {
+  const [h, m] = (night?.mision?.finHora ?? '').split(':').map(Number);
+  return Number.isInteger(h) && Number.isInteger(m) ? { h, m } : NIGHT_END;
+}
+
+/**
+ * Plazo de un intento. En una noche de misión, además, nadie pasa de la hora tope: el trabajo se entrega a esa hora.
+ * Un trabajo que parte pegado al tope tiene al menos 5 min para dejar todo commiteado.
+ */
+export function plazoDelIntento(night, cfg, ms) {
+  const plazo = cfg.timeout * 60 * 1000;
+  if (!night?.mision || !cfg.prefix) return plazo; // el resumen corre después de la hora tope
+  const fin = finDeLaNoche(night);
+  const tope = new Date(ms);
+  if (tope.getHours() >= 20) tope.setDate(tope.getDate() + 1);
+  tope.setHours(fin.h, fin.m, 0, 0);
+  return Math.min(plazo, Math.max(5 * 60 * 1000, tope.getTime() - ms));
 }
 
 /** Próximo instante con quietPassed (para programar el briefing). */
@@ -113,6 +134,10 @@ export function createNightRunner(ctx) {
     appendFileSync(resolve(logsDir, `${localDate(now())}-scheduler.log`), line + '\n');
   }
 
+  const rutaFoco = focoPath ?? resolve(repoRoot, 'config/foco-nocturno.json');
+  /** Configuración de un agente: la de la misión de esa noche o la de siempre. */
+  const cfgDe = (night, nombre) => night.mision?.agentes.find(a => a.name === nombre) ?? agents.find(a => a.name === nombre);
+
   const save = night => saveJson(nightFile(night.nightId), night);
 
   function recordQuota(q, source) {
@@ -139,7 +164,15 @@ export function createNightRunner(ctx) {
     }
 
     let carried = [];
-    if (prev && !prev.carriedInto) {
+    if (prev?.mision && !prev.carriedInto) {
+      // La misión es de una sola noche: lo que quedó a medias no se arrastra; sus commits quedan en la rama.
+      for (const j of prev.jobs.filter(x => x.wtPath && existsSync(x.wtPath))) {
+        const rama = rescueBranch({ repoRoot, wtPath: j.wtPath, branch: j.branch });
+        if (rama) notify(prev, `💾 ${j.agent} (misión) quedó a medias; su avance está en la rama ${rama}.`, { now: now() });
+        removeWorktree({ repoRoot, wtPath: j.wtPath, branch: j.branch });
+        j.status = 'expired';
+      }
+    } else if (prev && !prev.carriedInto) {
       const co = carryOver(prev);
       carried = co.carried;
       for (const j of co.expired) {
@@ -156,9 +189,14 @@ export function createNightRunner(ctx) {
       prev.status = 'done';
       save(prev);
     }
-    const night = createNight({ nightId, agents: workAgents.map(a => a.name), now: now(), carried });
+    const mision = misionDe(leerFoco(rutaFoco, log), nightId, log);
+    const night = createNight({ nightId, agents: (mision?.agentes ?? workAgents).map(a => a.name), now: now(), carried });
+    if (mision) {
+      night.mision = mision; // queda en el estado: una retoma sigue la misma misión aunque el archivo cambie
+      log(`Noche de misión: ${mision.agentes.map(a => a.name).join(' → ')} · pozo ${pct(mision.pozoSemanal)} del semanal · hasta las ${mision.finHora}.`);
+    }
     const cal = readCalibration(calibrationFile);
-    night.budget = { poolUsd: nightPoolUsd(cal.usdPerPct), spentUsd: 0, usdPerPct: cal.usdPerPct, correction: cal.correction, sevenStart: null };
+    night.budget = { poolUsd: nightPoolUsd(cal.usdPerPct, mision?.pozoSemanal), spentUsd: 0, usdPerPct: cal.usdPerPct, correction: cal.correction, sevenStart: null };
     // Avisos de la noche anterior que no alcanzaron a salir
     if (prev) night.notifications.push(...prev.notifications.filter(n => !n.sent));
     save(night);
@@ -197,11 +235,11 @@ export function createNightRunner(ctx) {
 
   // ─── Un intento de un trabajo ──────────────────────────────────────────────
 
-  function buildPrompt(job, wt, night, budgetUsd) {
+  function buildPrompt(job, wt, night, budgetUsd, horaLimite) {
     let prompt = readFileSync(resolve(promptsDir, `${job.agent}.md`), 'utf8');
     // Foco temporal (config/foco-nocturno.json): solo rige entre sus fechas; el resumen no lo lleva.
     if (job.agent !== 'resumen-ceo') {
-      prompt = bloqueFoco(leerFoco(focoPath ?? resolve(repoRoot, 'config/foco-nocturno.json'), log), night.nightId) + prompt;
+      prompt = bloqueFoco(leerFoco(rutaFoco, log), night.nightId) + prompt;
     }
     const dow = new Date(now()).toLocaleDateString('en-US', { weekday: 'long' }).toLowerCase();
     prompt = prompt
@@ -210,7 +248,8 @@ export function createNightRunner(ctx) {
       .replace(/\{\{REPO_ROOT\}\}/g, wt.wtPath)
       .replace(/\{\{WORKTREE_PATH\}\}/g, wt.wtPath)
       .replace(/\{\{BRANCH\}\}/g, wt.branch)
-      .replace(/\{\{LOGS_DIR\}\}/g, logsDir);
+      .replace(/\{\{LOGS_DIR\}\}/g, logsDir)
+      .replace(/\{\{HORA_LIMITE\}\}/g, horaLimite);
     const cov = coverage.promptBlock({ agent: job.agent, round: job.round, nightId: night.nightId });
     prompt = prompt.includes('{{COVERAGE_BLOCK}}') ? prompt.replace(/\{\{COVERAGE_BLOCK\}\}/g, cov) : `${prompt}\n${cov}`;
     prompt += `\n${readFileSync(resolve(promptsDir, 'merge-rule.md'), 'utf8')}`;
@@ -258,7 +297,7 @@ export function createNightRunner(ctx) {
   }
 
   async function runJob(night, job) {
-    const cfg = agents.find(a => a.name === job.agent);
+    const cfg = cfgDe(night, job.agent);
     if (!cfg || !existsSync(resolve(promptsDir, `${job.agent}.md`))) {
       job.status = 'failed_real';
       notify(night, `Trabajo ${job.key}: no hay configuración o prompt para ${job.agent}.`, { now: now() });
@@ -310,9 +349,11 @@ export function createNightRunner(ctx) {
       env.CEO_BUDGET_FILE = budget.statusFile;
       log(`${job.agent}: presupuesto US$${budgetUsd.toFixed(1)} (pozo US$${(night.budget.poolUsd - night.budget.spentUsd).toFixed(1)}).`);
     }
+    const timeoutMs = plazoDelIntento(night, cfg, now());
+    const horaLimite = new Date(now() + timeoutMs).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', hour12: false });
     const res = await runClaude({
-      prompt: buildPrompt(job, wt, night, budgetUsd), cwd: wt.wtPath, env,
-      maxTurns: cfg.maxTurns, timeoutMs: cfg.timeout * 60 * 1000, logFile, repoRoot, log, budget,
+      prompt: buildPrompt(job, wt, night, budgetUsd, horaLimite), cwd: wt.wtPath, env,
+      maxTurns: cfg.maxTurns, timeoutMs, logFile, repoRoot, log, budget,
     });
     if (res.meter) {
       night.budget.spentUsd += res.meter.usd;
@@ -362,7 +403,7 @@ export function createNightRunner(ctx) {
       notify(night, `La noche ${night.nightId} ya esperó ${MAX_WAITS_PER_NIGHT} renovaciones de cupo; se cierra para no quedar en bucle.`, { now: now() });
       return finish(night);
     }
-    if (!inNightWindow(until)) {
+    if (!inNightWindow(until, finDeLaNoche(night))) {
       log(`El cupo se renueva ${new Date(until).toLocaleString('es-CL')}, fuera de la noche: cierro y lo pausado sigue la próxima.`);
       return finish(night);
     }
@@ -490,7 +531,7 @@ export function createNightRunner(ctx) {
         // no se lanza nada a ciegas, pero tampoco se pierde la noche: se reprograma.
         night.cliReschedules = (night.cliReschedules || 0) + 1;
         const retryAt = now() + CLI_RESCHEDULE_MS;
-        if (night.cliReschedules <= MAX_CLI_RESCHEDULES && inNightWindow(retryAt)) {
+        if (night.cliReschedules <= MAX_CLI_RESCHEDULES && inNightWindow(retryAt, finDeLaNoche(night))) {
           night.status = 'waiting';
           night.resumeAt = new Date(retryAt).toISOString();
           scheduleResume({ at: retryAt, scriptPath, repoRoot });
@@ -519,7 +560,7 @@ export function createNightRunner(ctx) {
 
       for (;;) {
         if (existsSync(pauseFile)) { log('PAUSE apareció: detengo la cola.'); break; }
-        const d = decideStart(night.lastQuota, { now: now(), dailyUse: dailyUse() });
+        const d = decideStart(night.lastQuota, { now: now(), dailyUse: dailyUse(), esperarReset: !night.mision });
         if (d.action === 'skip_weekly') {
           freezeWeekly(night);
           const when = d.resetsAt ? new Date(d.resetsAt).toLocaleString('es-CL') : '?';
@@ -530,7 +571,7 @@ export function createNightRunner(ctx) {
 
         const job = nextJob(night);
         if (!job) break;
-        if (!inNightWindow(now())) { log('Son más de las 07:30: no empiezo trabajo nuevo; lo pendiente sigue la próxima noche.'); break; }
+        if (!inNightWindow(now(), finDeLaNoche(night))) { log(`Pasó la hora tope (${night.mision?.finHora ?? '07:30'}): no empiezo trabajo nuevo; lo pendiente sigue la próxima noche.`); break; }
 
         const r = await runJob(night, job);
         if (r.poolEmpty) { log(`Pozo de la noche agotado (US$${night.budget.spentUsd.toFixed(1)} de US$${night.budget.poolUsd.toFixed(1)}).`); break; }

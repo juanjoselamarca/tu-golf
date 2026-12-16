@@ -118,7 +118,7 @@ export function weeklyBlock(q, { now, dailyUse }) {
  * Decisión de arranque/continuación.
  * → { action: 'run' } | { action: 'wait', until, reason } | { action: 'skip_weekly', reason, resetsAt }
  */
-export function decideStart(q, { now, dailyUse = DEFAULT_DAILY_USE } = {}) {
+export function decideStart(q, { now, dailyUse = DEFAULT_DAILY_USE, esperarReset = true } = {}) {
   const wk = weeklyBlock(q, { now, dailyUse });
   if (wk) return { action: 'skip_weekly', reason: wk.reason, resetsAt: wk.resetsAt };
 
@@ -133,7 +133,8 @@ export function decideStart(q, { now, dailyUse = DEFAULT_DAILY_USE } = {}) {
     // Legacy: solo hay número desde 0,90 → casi agotado.
     if (waitUntil) return { action: 'wait', until: waitUntil, reason: 'cupo de 5 h ≥ 90 % (aviso del CLI)' };
   }
-  if (five.utilization != null && five.utilization >= FIVE_WAIT_UTIL && resetMs && resetMs - now <= FIVE_WAIT_WINDOW_MS) {
+  // esperarReset = false (noche de misión, con hora de entrega): se usa lo que queda de la ventana en vez de parar.
+  if (esperarReset && five.utilization != null && five.utilization >= FIVE_WAIT_UTIL && resetMs && resetMs - now <= FIVE_WAIT_WINDOW_MS) {
     return { action: 'wait', until: waitUntil, reason: `cupo de 5 h al ${pct(five.utilization)} y se renueva en ${Math.round((resetMs - now) / 60000)} min` };
   }
   return { action: 'run' };

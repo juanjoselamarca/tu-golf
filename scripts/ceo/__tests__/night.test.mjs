@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { resolve, dirname, delimiter } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
-import { createNightRunner } from '../night.mjs';
+import { createNightRunner, plazoDelIntento } from '../night.mjs';
 import { RESUME_TASK } from '../windows.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -74,6 +74,7 @@ function setup(scenario) {
     locksDir: resolve(T, 'locks'),
     promptsDir: prompts,
     scriptPath: stubScript,
+    focoPath: resolve(T, 'foco.json'),
     agents: [
       { name: 'a1', prefix: 'fix', timeout: 1, maxTurns: 10 },
       { name: 'a2', prefix: 'feat', timeout: 1, maxTurns: 10 },
@@ -513,5 +514,62 @@ describe('scheduler v4 — noches simuladas', { timeout: 120000 }, () => {
     const p0 = night().notifications.filter(n => n.kind === 'p0');
     expect(p0).toHaveLength(1);
     expect(p0[0].text).toContain('en 5 intentos a lo largo de la noche');
+  });
+
+  // ─── Noche de misión (config/foco-nocturno.json → noches) ───
+  const conMision = (extra = {}) => {
+    writeFileSync(resolve(T, 'prompts', 'm1.md'), 'AGENT=m1\nTermina antes de las {{HORA_LIMITE}}\n');
+    writeFileSync(resolve(T, 'foco.json'), JSON.stringify({
+      desde: '2026-10-02', hasta: '2026-10-02', titulo: 'Misión', instrucciones: ['x'],
+      noches: { '2026-10-02': { pozoSemanal: 0.3, finHora: '10:30', agentes: [{ name: 'm1', prefix: 'feat', timeout: 1, maxTurns: 10 }], ...extra } },
+    }));
+  };
+
+  it('z) misión: reemplaza la cola y el pozo solo esa noche; la siguiente vuelve a lo normal', async () => {
+    const { runner } = setup({ probe: probe({ fiveReset: at(2, 13) }), agents: { m1: [{ kind: 'ok' }], a1: [{ kind: 'ok' }], a2: [{ kind: 'ok' }], 'resumen-ceo': [{ kind: 'ok' }, { kind: 'ok' }] } });
+    conMision();
+    clock = at(2, 9); // 09:00: una noche normal ya no empezaría trabajo
+    await runner.runNight();
+    expect(calls().map(x => x.agent)).toEqual(['m1', 'resumen-ceo']);
+    const pozoMision = night().budget.poolUsd;
+    expect(night().status).toBe('done');
+    clock = at(3, 0, 30);
+    await runner.runNight();
+    expect(night().nightId).toBe('2026-10-03');
+    expect(night().mision).toBeUndefined();
+    expect(night().jobs.map(j => j.agent)).toEqual(['a1', 'a2']);
+    expect(night().budget.poolUsd / night().budget.usdPerPct).toBeCloseTo(5);
+    expect(pozoMision / night().budget.usdPerPct).toBeCloseTo(30);
+  });
+
+  it('z2) misión: después de su hora tope no empieza trabajo', async () => {
+    const { runner } = setup({ probe: probe({ fiveReset: at(2, 13) }), agents: { m1: [{ kind: 'ok' }], 'resumen-ceo': [{ kind: 'ok' }] } });
+    conMision();
+    clock = at(2, 10, 31);
+    await runner.runNight();
+    expect(calls().map(x => x.agent)).toEqual(['resumen-ceo']);
+  });
+
+  it('z3) misión a medias → no se arrastra a la noche siguiente y su avance queda en origin', async () => {
+    const reset = at(2, 12);
+    const { runner, repo } = setup({ probe: probe({ fiveReset: reset }), agents: { m1: [{ kind: 'limit_five', turns: 10, commit: true, resetAt: reset }], a1: [{ kind: 'ok' }], a2: [{ kind: 'ok' }], 'resumen-ceo': [{ kind: 'ok' }, { kind: 'ok' }] } });
+    conMision();
+    clock = at(2, 8);
+    await runner.runNight();
+    const branch = job('r1:m1').branch;
+    expect(job('r1:m1').status).toBe('paused_limit');
+    clock = at(3, 0, 30);
+    await runner.runNight();
+    expect(night().jobs.map(j => j.agent)).toEqual(['a1', 'a2']);
+    expect(git(['ls-remote', '--heads', 'origin', branch], repo)).toContain(branch);
+  });
+
+  it('z4) misión: ningún intento pasa de la hora tope; el resumen y las noches normales conservan su plazo', () => {
+    const mision = { finHora: '10:30' };
+    const largo = { prefix: 'feat', timeout: 180 };
+    expect(plazoDelIntento({ mision }, largo, at(2, 9, 30))).toBe(H);
+    expect(plazoDelIntento({ mision }, largo, at(1, 23))).toBe(3 * H);
+    expect(plazoDelIntento({ mision }, { prefix: null, timeout: 30 }, at(2, 10, 45))).toBe(H / 2);
+    expect(plazoDelIntento({}, largo, at(2, 9, 30))).toBe(3 * H);
   });
 });
