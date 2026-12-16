@@ -9,15 +9,16 @@ describe('regalos', () => {
     // Android corta el botón largo y el título pasado de ~40 caracteres en el aviso cerrado.
     expect(r.aviso.boton.length).toBeLessThanOrEqual(20)
     expect(r.aviso.titulo.length).toBeLessThanOrEqual(40)
-    // El talón del pase tiene tres columnas a 390 px.
+    // El talón tiene tres columnas sin salto de línea: a 360 px caben tres valores de ~11 caracteres en total 28.
     expect(r.pase.datos.length).toBeGreaterThan(0)
     expect(r.pase.datos.length).toBeLessThanOrEqual(3)
     for (const d of r.pase.datos) {
       expect(d.etiqueta.trim().length).toBeGreaterThan(0)
       expect(d.valor.trim().length).toBeGreaterThan(0)
-      expect(d.valor.length).toBeLessThanOrEqual(12)
+      expect(d.valor.length).toBeLessThanOrEqual(11)
     }
-    // El nombre va a 64 px: más largo no cabe en una línea.
+    expect(r.pase.datos.reduce((n, d) => n + d.valor.length, 0)).toBeLessThanOrEqual(28)
+    // El nombre va en una línea a 44–64 px (baja con el ancho): 9 letras caben a 360 px.
     expect(r.para.length).toBeLessThanOrEqual(9)
   })
 

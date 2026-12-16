@@ -26,16 +26,15 @@
   gap: 18px;
   overflow: hidden;
 }
-/* Las dos solapas del sobre, dibujadas con líneas finas doradas. */
+/* La solapa del sobre: dos líneas doradas que bajan de las esquinas superiores al sello. */
 .sobre::before {
   content: '';
   position: absolute;
-  inset: 0;
+  inset: 0 0 auto;
+  height: 50%;
   background:
-    linear-gradient(to bottom right, transparent calc(50% - 0.5px), rgba(196, 153, 42, 0.35) 50%, transparent calc(50% + 0.5px)) left / 50% 100% no-repeat,
-    linear-gradient(to bottom left, transparent calc(50% - 0.5px), rgba(196, 153, 42, 0.35) 50%, transparent calc(50% + 0.5px)) right / 50% 100% no-repeat;
-  clip-path: polygon(0 0, 100% 0, 100% 58%, 50% 100%, 0 58%);
-  opacity: 0.8;
+    linear-gradient(to top right, transparent calc(50% - 0.75px), rgba(196, 153, 42, 0.6) 50%, transparent calc(50% + 0.75px)) left / 50% 100% no-repeat,
+    linear-gradient(to top left, transparent calc(50% - 0.75px), rgba(196, 153, 42, 0.6) 50%, transparent calc(50% + 0.75px)) right / 50% 100% no-repeat;
 }
 .sello {
   position: relative;
@@ -106,7 +105,8 @@
   margin: 0;
   font-family: 'Playfair Display', Georgia, serif;
   font-weight: 900;
-  font-size: 64px;
+  /* 64 px a 390; baja en pantallas angostas para que un nombre de 9 letras no se recorte. */
+  font-size: clamp(44px, 16vw, 64px);
   line-height: 1;
   color: #f4efe2;
   outline: none;
@@ -143,7 +143,6 @@
 .corte {
   position: relative;
   height: 0;
-  border-top: 2px dashed rgba(7, 13, 24, 0.22);
 }
 .corte::before,
 .corte::after {
@@ -164,6 +163,7 @@
   grid-template-columns: repeat(3, auto);
   justify-content: space-between;
   background: #fff;
+  border-top: 2px dashed rgba(7, 13, 24, 0.22);
   padding: 18px 20px 20px;
   gap: 12px;
 }
@@ -178,7 +178,7 @@
   margin: 4px 0 0;
   font-family: 'DM Sans', system-ui, sans-serif;
   font-weight: 700;
-  font-size: 17px;
+  font-size: clamp(15px, 4.4vw, 17px);
   color: #070d18;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
@@ -217,7 +217,7 @@
   cursor: pointer;
 }
 .boton:focus-visible {
-  outline: 3px solid var(--brand);
+  outline: 3px solid var(--brand-on-bg);
   outline-offset: 3px;
 }
 
