@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { getTestUserId } from './ronda-fixture'
 
@@ -6,13 +7,13 @@ export const PREFIJO_TOQUES = 'E2E Toques'
 export const EQUIPOS = ['Junior', 'Senior'] as const
 
 const NOMBRES = ['Andrés', 'Benjamín', 'Carlos', 'Diego', 'Eduardo', 'Felipe', 'Gonzalo', 'Hernán']
-const APELLIDOS = ['Prueba', 'Ensayo', 'Muestra', 'Ejemplo']
+const APELLIDOS = ['Prueba', 'Ensayo', 'Muestra', 'Ejemplo', 'Simulado', 'Borrador', 'Modelo', 'Ficticio', 'Maqueta', 'Boceto', 'Piloto', 'Esbozo', 'Intento']
 
-/** Como la manda el comité por WhatsApp: «Nombre Apellido, índice», una línea por jugador (hasta 32). */
+/** Como la manda el comité por WhatsApp: «Nombre Apellido, índice», una línea por jugador (hasta 104). */
 export function listaParaPegar(desde: number, hasta: number): string {
   return Array.from({ length: hasta - desde }, (_, i) => {
     const k = desde + i
-    return `${NOMBRES[k % NOMBRES.length]} ${APELLIDOS[Math.floor(k / NOMBRES.length)]}, ${(4 + k * 0.7).toFixed(1)}`
+    return `${NOMBRES[k % NOMBRES.length]} ${APELLIDOS[Math.floor(k / NOMBRES.length)]}, ${(4 + (k % 40) * 0.7).toFixed(1)}`
   }).join('\n')
 }
 
@@ -34,4 +35,21 @@ export async function borrarTorneosDePrueba(admin: SupabaseClient): Promise<void
     if (borrado.error) throw new Error(`[toques] borrar torneo ${id}: ${borrado.error.message}`)
   }
   await admin.from('tournament_drafts').delete().eq('owner_id', userId).like('config->>name', `${PREFIJO_TOQUES}%`)
+}
+
+/** Con `TOQUES_CAPTURAS=<carpeta>`, la pantalla del momento en claro y en oscuro (evidencia del PR). No cuenta toques. */
+export async function capturar(page: Page, nombre: string): Promise<void> {
+  const carpeta = process.env.TOQUES_CAPTURAS
+  if (!carpeta) return
+  const tema = await page.evaluate(() => document.documentElement.getAttribute('data-theme'))
+  for (const [t, sufijo] of [['light', 'claro'], ['dark', 'oscuro']]) {
+    await page.evaluate((x) => document.documentElement.setAttribute('data-theme', x), t)
+    await page.waitForTimeout(400)
+    await page.screenshot({ path: `${carpeta}/${nombre}-${sufijo}.png` })
+    const telefono = page.viewportSize()
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await page.screenshot({ path: `${carpeta}/${nombre}-escritorio-${sufijo}.png` })
+    if (telefono) await page.setViewportSize(telefono)
+  }
+  await page.evaluate((x) => document.documentElement.setAttribute('data-theme', x ?? 'light'), tema)
 }

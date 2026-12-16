@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test'
 import { adminDePruebas, simulacionHabilitada } from './helpers/simulacion-lb/base'
 import { ContadorDeToques, esperarListoParaIniciar } from './helpers/contador-de-toques'
 import { irAPaso } from './helpers/simulacion-lb/comun'
-import { borrarTorneosDePrueba, EQUIPOS, fechaEn, listaParaPegar, PREFIJO_TOQUES } from './helpers/crear-torneo-toques'
+import { borrarTorneosDePrueba, capturar, EQUIPOS, fechaEn, listaParaPegar, PREFIJO_TOQUES } from './helpers/crear-torneo-toques'
 
 /**
  * Cuántos toques cuesta dejar un torneo listo para iniciar (misión del 16-dic-2026,
@@ -52,28 +52,43 @@ async function pegarLista(page: Page, t: ContadorDeToques, lotes: Array<{ lista:
     if (equipo) await t.tocar(hoja.getByRole('radio', { name: equipo, exact: true }), 'Elegir el equipo del lote')
     await t.escribir(hoja.locator('#alta-lista'), lista, 'Pegar la lista')
     await t.tocar(hoja.getByRole('button', { name: `Agregar ${n} jugadores` }), 'Agregar los jugadores')
-    await expect(hoja.getByText(`${n} agregados`)).toBeVisible({ timeout: 60_000 })
+    await expect(hoja.getByText(`${n} agregados`)).toBeVisible({ timeout: 180_000 })
   }
   await t.tocar(hoja.getByRole('button', { name: 'Cerrar', exact: true }), 'Cerrar la hoja')
 }
 
 /** El paso que sigue a la lista está en la misma pestaña: un toque arma todo, con horas. */
 async function armarTodo(page: Page, t: ContadorDeToques, boton: string, hecho: string | RegExp) {
+  await expect(page.getByRole('button', { name: boton, exact: true })).toBeInViewport({ timeout: 30_000 })
+  await capturar(page, `armar-antes-${boton.replace(/[^a-z0-9]+/gi, '-')}`)
   await t.tocar(page.getByRole('button', { name: boton, exact: true }), 'Armar los grupos')
   await expect(page.getByText(hecho).first()).toBeVisible({ timeout: 60_000 })
+  await capturar(page, `armar-despues-${boton.replace(/[^a-z0-9]+/gi, '-')}`)
 }
 
-test('A · torneo individual con 24 jugadores pegados y grupos armados', async ({ page }) => {
-  const t = new ContadorDeToques()
+async function torneoIndividual(page: Page, t: ContadorDeToques, nombre: string) {
   await abrirNuevoTorneo(page, t)
   await t.tocar(page.getByRole('button', { name: /Empezar desde cero/ }), 'Empezar desde cero')
-  await t.escribir(page.locator('#t-name'), NOMBRE_A, 'Nombre')
+  await t.escribir(page.locator('#t-name'), nombre, 'Nombre')
   await t.fecha(page.locator('#t-date'), fechaEn(7), 'Fecha')
   await t.tocar(page.getByRole('button', { name: 'Neto', exact: true }), 'Neto')
   await elegirCancha(page, t)
   await crear(page, t)
+}
+
+test('A · torneo individual con 24 jugadores pegados y grupos armados', async ({ page }) => {
+  const t = new ContadorDeToques()
+  await torneoIndividual(page, t, NOMBRE_A)
   await pegarLista(page, t, [{ lista: listaParaPegar(0, 24), n: 24 }])
   await armarTodo(page, t, 'Armar 6 grupos', '6 grupos armados, con hora de salida.')
+  revisarTecho('A', t, await esperarListoParaIniciar(page))
+})
+
+test('A con 100 · cuesta los mismos toques que con 24', async ({ page }) => {
+  const t = new ContadorDeToques()
+  await torneoIndividual(page, t, `${PREFIJO_TOQUES} Cien`)
+  await pegarLista(page, t, [{ lista: listaParaPegar(0, 100), n: 100 }])
+  await armarTodo(page, t, 'Armar 25 grupos', '25 grupos armados, con hora de salida.')
   revisarTecho('A', t, await esperarListoParaIniciar(page))
 })
 

@@ -13,6 +13,7 @@ import { nombreDelInscrito } from '@/lib/data/tournaments/motivo-para-no-iniciar
 import { inputStyle } from '../styles'
 import type { Player } from '../types'
 import { FilaDeInscrito, type ContextoDeFila } from './FilaDeInscrito'
+import { ID_TITULO_INSCRITOS } from './ids'
 import { ArmarGrupos } from './ArmarGrupos'
 
 /** Desde cuántos inscritos conviene buscar por nombre (12 caben en dos pantallas). */
@@ -46,9 +47,9 @@ export function ListaDeInscritos({ players, contexto }: { players: Player[]; con
   }, [players, busqueda, filtro])
 
   return (
-    <section aria-labelledby="titulo-inscritos" style={{ marginTop: 24 }}>
+    <section aria-labelledby={ID_TITULO_INSCRITOS} style={{ marginTop: 24 }}>
       <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', marginBottom: 8 }}>
-        <h2 id="titulo-inscritos" style={{ margin: 0, fontSize: 22, fontWeight: 600, color: 'var(--text)' }}>
+        <h2 id={ID_TITULO_INSCRITOS} style={{ margin: 0, fontSize: 22, fontWeight: 600, color: 'var(--text)' }}>
           {/* Los aprobados (fuente única `contarInscritos`): el mismo número que la hoja «Revisar e iniciar». */}
           {inscritos} {inscritos === 1 ? 'inscrito' : 'inscritos'}
         </h2>
@@ -105,7 +106,7 @@ export function ListaDeInscritos({ players, contexto }: { players: Player[]; con
           {contexto.notaGruposFijos && contexto.groups.length > 0 && (
             <p style={{ margin: '0 0 8px', fontSize: 14, color: 'var(--text-2)' }}>{contexto.notaGruposFijos}</p>
           )}
-          <ul role="table" aria-labelledby="titulo-inscritos" style={{ listStyle: 'none', margin: 0, padding: 0, background: 'var(--bg-surface)', border: '1px solid var(--border)', borderRadius: 16, boxShadow: 'var(--shadow-card)', overflow: 'hidden' }}>
+          <ul role="table" aria-labelledby={ID_TITULO_INSCRITOS} style={{ listStyle: 'none', margin: 0, padding: 0, background: 'var(--bg-surface)', border: '1px solid var(--border)', borderRadius: 16, boxShadow: 'var(--shadow-card)', overflow: 'hidden' }}>
             {visibles.map((p) => <FilaDeInscrito key={p.id} p={p} c={contexto} />)}
             {visibles.length === 0 && (
               <li role="row" style={{ padding: '24px 16px', textAlign: 'center', color: 'var(--text-2)', fontSize: 15 }}>
