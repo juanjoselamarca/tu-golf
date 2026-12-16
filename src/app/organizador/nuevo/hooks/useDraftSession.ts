@@ -24,6 +24,7 @@ import { templateToPartial, type TournamentTemplate } from '../tournament-templa
 import { configJuntoAlPrimero, type EventoNuevo } from '../evento-nuevo'
 import type { Arranque } from '../arranque'
 import { borradorSinTocar } from '@/lib/draft/borrador-sin-tocar'
+import { modoSinElegir } from '@/golf/tournament-modo'
 import { eventoRecordadoDelBorrador, olvidarEventoDelBorrador, recordarEventoDelBorrador, rutaDelBorrador, rutaDelBorradorEnSuEvento } from '../evento-del-borrador'
 import type { TournamentConfig } from '@/lib/draft/types'
 
@@ -222,7 +223,9 @@ export function useDraftSession(initialDraftId?: string, evento: EventoNuevo | n
   }, [activeDraftId])
 
   const startFromScratch = useCallback(async () => {
-    if (abiertoEnBlanco()) return setShowStartModal(false)
+    // Con Gross ya tocado no está «desde cero»: el modo parte sin elegir.
+    const { displayConfig } = useDraftStore.getState()
+    if (abiertoEnBlanco() && displayConfig && modoSinElegir(displayConfig)) return setShowStartModal(false)
     return runCreation(createDraft, 'Error creando draft')
   }, [runCreation, abiertoEnBlanco])
 

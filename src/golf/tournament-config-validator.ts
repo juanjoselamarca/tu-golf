@@ -61,7 +61,7 @@ export function validateGolfRules(
   const hoy = opts.hoy ?? new Date()
 
   const sinModo = modoSinElegir(config)
-  if (sinModo) errors.push({ code: 'modo_required', field: 'modo', message: 'Elige Gross o Neto' })
+  if (sinModo) errors.push({ code: 'modo_required', field: 'modo', message: 'Falta elegir Gross o Neto' })
 
   // ── Reglas invariantes por formato ─────────────────────────────────────
   if (isTeamFormat(config.format) && !config.team_config) {

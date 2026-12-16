@@ -20,6 +20,7 @@ vi.mock('@/lib/data/tournament-drafts', () => data)
 
 import { eventoRecordadoDelBorrador, recordarEventoDelBorrador } from '../evento-del-borrador'
 import { useDraftSession } from './useDraftSession'
+import { modoSinElegir } from '@/golf/tournament-modo'
 
 function record(id: string, over: Partial<DraftRecord> = {}): DraftRecord {
   return { id, config: createInitialConfig(), version: 1, collaborators: [], ...over }
@@ -314,6 +315,24 @@ describe('useDraftSession — arranque directo', () => {
     await act(() => result.current.startFromScratch())
     expect(data.createDraft).toHaveBeenCalledTimes(2)
     await waitFor(() => expect(useDraftStore.getState().draftId).toBe('a2'))
+  })
+
+  it('desde cero: con el borrador sin tocar vuelve a él; con Gross ya elegido, abre otro con el modo sin elegir', async () => {
+    data.createDraft.mockResolvedValue(record('a1'))
+    data.fetchDraft.mockImplementation(async (id: string) => record(id))
+    const { result } = renderHook(() => useDraftSession(undefined, null, cero))
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    await act(() => result.current.verOtrasFormas())
+    await act(() => result.current.startFromScratch())
+    expect(data.createDraft).toHaveBeenCalledTimes(1)
+    expect(result.current.showStartModal).toBe(false)
+
+    act(() => useDraftStore.getState().applyChange({ modo: 'gross' }, 'manual'))
+    data.createDraft.mockResolvedValue(record('a2'))
+    await act(() => result.current.verOtrasFormas())
+    await act(() => result.current.startFromScratch())
+    await waitFor(() => expect(useDraftStore.getState().draftId).toBe('a2'))
+    expect(modoSinElegir(useDraftStore.getState().config!)).toBe(true)
   })
 })
 
