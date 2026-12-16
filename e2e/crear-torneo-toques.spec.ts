@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { adminDePruebas, simulacionHabilitada } from './helpers/simulacion-lb/base'
+import { getTestUserId } from './helpers/ronda-fixture'
 import { ContadorDeToques, esperarListoParaIniciar } from './helpers/contador-de-toques'
 import { borrarTorneosDePrueba, capturar, EQUIPOS, fechaEn, listaParaPegar, PREFIJO_TOQUES } from './helpers/crear-torneo-toques'
 
@@ -10,7 +11,7 @@ import { borrarTorneosDePrueba, capturar, EQUIPOS, fechaEn, listaParaPegar, PREF
  *
  * Metas de la misión: A ≤ 12, B ≤ 30, C ≤ 6.
  */
-const TECHO = { A: 13, B: 30, C: 8 }
+const TECHO = { A: 11, B: 26, C: 6 }
 
 test.describe.configure({ mode: 'serial' })
 test.skip(!simulacionHabilitada(), 'solo contra la app local y la base de pruebas (scripts/test-db/e2e-local.mjs)')
@@ -176,8 +177,11 @@ async function revisarListaSucia(page: Page) {
 test('C · repetir un torneo anterior con otra fecha y los mismos jugadores', async ({ page }) => {
   const t = new ContadorDeToques()
   await page.goto('/organizador')
+  await page.getByRole('link', { name: `Repetir ${NOMBRE_A}`, exact: true }).scrollIntoViewIfNeeded()
+  await capturar(page, 'mis-torneos-repetir')
   await t.tocar(page.getByRole('link', { name: `Repetir ${NOMBRE_A}`, exact: true }), 'Repetir (Mis torneos)')
   await expect(page.locator('#t-name')).toHaveValue(NOMBRE_A, { timeout: 30_000 })
+  await capturar(page, 'repetido')
   await t.fecha(page.locator('#t-date'), fechaEn(21), 'Fecha')
   await crear(page, t)
   await revisarListaSucia(page)
@@ -185,4 +189,50 @@ test('C · repetir un torneo anterior con otra fecha y los mismos jugadores', as
   await traer(page, t, 24, NOMBRE_A)
   await armarTodo(page, t, 'Armar 6 grupos', '6 grupos armados, con hora de salida.')
   revisarTecho('C', t, await esperarListoParaIniciar(page))
+})
+
+/** No cuenta toques: lo que ya existía tiene que seguir abriendo con el arranque directo. */
+test('un borrador viejo se abre con lo suyo, y asomarse a «Crear torneo» no deja borradores en blanco', async ({ page }) => {
+  const admin = adminDePruebas()
+  const dueno = await getTestUserId()
+  const viejo = `${PREFIJO_TOQUES} Borrador viejo`
+  const { error } = await admin.from('tournament_drafts').insert({
+    owner_id: dueno, status: 'draft', version: 4,
+    // Como los guardaba el editor anterior: formato y fecha elegidos, cancha sin elegir.
+    config: {
+      schema_version: 1, name: viejo, date_start: fechaEn(30), cover_image_url: null, format: 'stableford', modo: 'neto', use_handicap: true,
+      categories: [{ id: crypto.randomUUID(), name: 'General', handicap_min: 0, handicap_max: 54, gender: null }],
+      rounds: [{ round_number: 1, date: fechaEn(30), course_id: null, hole_count: 18, tee_assignment_mode: 'per_player' }],
+      registration: { mode: 'open_with_code' }, prizes: [], is_practice: false, pending_confirmations: [],
+    },
+  })
+  expect(error).toBeNull()
+  const cuantos = async () => (await admin.from('tournament_drafts').select('id', { count: 'exact', head: true }).eq('owner_id', dueno).eq('status', 'draft')).count
+
+  await page.goto('/organizador/nuevo')
+  await editorAbierto(page)
+  const antes = await cuantos()
+  await page.goto('/organizador')
+  await expect(page.getByRole('link', { name: new RegExp(viejo) })).toBeVisible()
+  await expect(page.getByText('Borrador sin nombre')).toHaveCount(0)
+  await page.goto('/organizador/nuevo')
+  await editorAbierto(page)
+  expect(await cuantos()).toBe(antes)
+
+  await page.getByTestId('nuevo-evento-dos-formatos').click()
+  await expect(page.getByTestId('nuevo-evento-nombre')).toBeFocused()
+  await capturar(page, 'evento-en-el-editor')
+  await page.getByRole('button', { name: 'Cancelar' }).click()
+  await page.getByTestId('nuevo-otras-formas').click()
+  await expect(page.getByRole('heading', { name: 'Empezar con plantilla' })).toBeVisible()
+  await capturar(page, 'otras-formas')
+  await page.getByRole('button', { name: 'Volver al torneo' }).click()
+  await expect(page.locator('#t-name')).toHaveValue('')
+
+  await page.goto('/organizador')
+  await page.getByRole('link', { name: new RegExp(viejo) }).click()
+  await expect(page.locator('#t-name')).toHaveValue(viejo, { timeout: 30_000 })
+  await expect(page.locator('#t-date')).toHaveValue(fechaEn(30))
+  await expect(page.getByRole('button', { name: 'Neto', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByTestId('nuevo-otras-formas')).toHaveCount(0)
 })
