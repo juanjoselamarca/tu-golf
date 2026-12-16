@@ -162,6 +162,7 @@ async function revisarListaSucia(page: Page) {
   ].join('\n'))
   const entendido = page.getByRole('list', { name: 'Se agregan' })
   await expect(entendido).toContainText('fuera de rango')
+  await expect(entendido).not.toContainText('Inscritos sábado')
   await capturar(page, 'lista-dudas')
   await page.getByRole('button', { name: 'Usar 18.5' }).click()
   await page.getByRole('button', { name: 'Dejar uno de cada uno' }).click()

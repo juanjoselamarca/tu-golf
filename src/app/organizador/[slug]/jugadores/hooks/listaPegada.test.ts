@@ -63,6 +63,16 @@ describe('parseBatchLine — tee', () => {
     expect(parseBatchLine(fila, TEES)).toMatchObject({ name: 'Juan Pérez', teeId: id })
   })
 
+  it.each(['Inscritos sábado', '*Lista torneo 20 dic*', 'Confirmados:', 'Equipo Senior:', '🏌️ Jugadores'])('«%s» es el título de la lista, no un jugador', (titulo) => {
+    const r = leerListaPegada(`${titulo}\n1. Juan Pérez 18`)
+    expect(r.lineas.map((l) => l.name)).toEqual(['Juan Pérez'])
+    expect(r.encabezados).toHaveLength(1)
+  })
+
+  it.each(['Jugador 1', 'Reserva 2', 'Listera Soto, 12', 'Juan Pérez: 18'])('«%s» sí es un jugador', (fila) => {
+    expect(leerListaPegada(fila).lineas).toHaveLength(1)
+  })
+
   it('un apellido que es un color no es un tee', () => {
     expect(parseBatchLine('Pedro Blanco', TEES)).toEqual({ name: 'Pedro Blanco', hcp: null })
     expect(parseBatchLine('Pedro Blanco 12', TEES)).toEqual({ name: 'Pedro Blanco', hcp: 12 })

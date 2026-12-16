@@ -39,6 +39,9 @@ const ES_UN_CLUB = /(?<!\p{L})(?:club|golf|country|c\.?\s?g\.?|soci[oa]|visita)(
 /** Los títulos de una planilla: la primera fila con alguno de estos y sin números no es un jugador. */
 const TITULOS = /^(?:n[°º]?|nro\.?|#|nombres?|apellidos?|jugador(?:es|a)?|socio|[ií]ndice|index|hcp|hdcp|h[aá]ndicap|tees?|salida|club|tel[eé]fono|celular|correo|e-?mail|rut|categor[ií]a)$/i
 
+/** «Inscritos sábado», «Lista torneo», «Confirmados:»: el título que encabeza una lista de WhatsApp. */
+const ENCABEZADO = /^(?:listad?o?|inscritos|inscripciones|jugadores|participantes|confirmados|titulares|reservas|n[oó]mina|torneo|campeonato)(?!\p{L})|^[^\d,;\t]+:$/iu
+
 interface LineaLeida {
   linea: LineaDeLaLista
   /** Texto que no se usó (sin correos, teléfonos ni RUT). */
@@ -146,16 +149,20 @@ export interface ListaLeida {
   /** Nombres que vienen más de una vez en la lista, cada uno una vez. */
   repetidos: string[]
   descartes: LineaConDescarte[]
+  /** Títulos de la lista («Inscritos sábado»): no son jugadores. */
+  encabezados: string[]
   /** Posiciones (en `lineas`) leídas como «Apellido, Nombre», con lo que había antes de la coma. */
   invertidas: Array<{ i: number; antesDeLaComa: string }>
 }
 
 /** La lista pegada entera, con todo lo que conviene revisar antes de agregarla. */
 export function leerListaPegada(texto: string, tees: readonly TeeDeLaLista[] = []): ListaLeida {
-  const r: ListaLeida = { lineas: [], filas: [], repetidos: [], descartes: [], invertidas: [] }
+  const r: ListaLeida = { lineas: [], filas: [], repetidos: [], descartes: [], encabezados: [], invertidas: [] }
   const filas = texto.split('\n')
   filas.forEach((fila, k) => {
     if (r.lineas.length === 0 && esFilaDeTitulos(fila)) return
+    const sinMarcas = limpiar(fila).trim()
+    if (ENCABEZADO.test(sinMarcas)) { r.encabezados.push(sinMarcas.replace(/:$/, '')); return }
     const leida = leerFila(fila, tees)
     if (!leida) return
     if (leida.invertido != null) r.invertidas.push({ i: r.lineas.length, antesDeLaComa: leida.invertido })

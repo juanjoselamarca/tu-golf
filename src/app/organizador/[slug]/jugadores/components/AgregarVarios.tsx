@@ -46,7 +46,7 @@ export function AgregarVarios({ lote, onInscribirBatch, hcpCalcMode, campoEquipo
   const [igualPara, setIgualPara] = useState<string | null>(null)
 
   const tees = teesDeLaLista(courseTees)
-  const { lineas, filas, repetidos, descartes, invertidas } = leerListaPegada(texto, tees)
+  const { lineas, filas, repetidos, descartes, encabezados, invertidas } = leerListaPegada(texto, tees)
   const inscritos = new Set((panel?.inscritos ?? SIN_INSCRITOS).map(claveDelNombre))
   const yaEstan = igualPara === texto ? [] : lineas.filter((l) => inscritos.has(claveDelNombre(l.name)))
   const porAgregar = lineas.filter((l) => !yaEstan.includes(l))
@@ -132,9 +132,9 @@ export function AgregarVarios({ lote, onInscribirBatch, hcpCalcMode, campoEquipo
           Ya inscrito{yaEstan.length !== 1 ? 's' : ''}, no se agrega{yaEstan.length !== 1 ? 'n' : ''}: {enLista(yaEstan.map((l) => l.name))}
         </NotaConArreglo>
       )}
-      {descartes.length > 0 && (
+      {descartes.length + encabezados.length > 0 && (
         <p role="note" style={notaStyle}>
-          Sin usar: {enLista(descartes.map((d) => `«${d.descartado}» (${d.name})`))}
+          Sin usar: {enLista([...encabezados.map((e) => `«${e}»`), ...descartes.map((d) => `«${d.descartado}» (${d.name})`)])}
         </p>
       )}
 
