@@ -47,8 +47,17 @@ const TITULOS = /^(?:n[°º]?|nro\.?|#|nombres?|apellidos?|jugador(?:es|a)?|soci
 
 /** «Inscritos sábado», «Lista torneo», «Confirmados:»: el título que encabeza una lista de WhatsApp. */
 const ENCABEZADO = /^(?:listad?o?|inscritos|inscripciones|jugadores|participantes|confirmados|titulares|reservas|suplentes|n[oó]mina|torneo|campeonato)(?!\p{L})|^[^\d,;\t]+:$/iu
-/** «Golf sábado 20/12», «Salida 8:30»: una fecha o una hora con una palabra que no es de un nombre. */
-const TITULO_CON_FECHA = /(?<!\p{L})(?:golf|salidas?|hora|fecha|lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado)(?!\p{L}).*\d{1,2}[/:]\d{1,2}/iu
+/** «20/12», «20/12/2026», «8:30», «8:30 hrs». */
+const FECHA_U_HORA = /(?<![\d.,])\d{1,2}[/:]\d{1,2}(?:[/:]\d{2,4})?(?:\s*(?:hrs?|horas|am|pm)(?!\p{L}))?(?!\d)/giu
+const PALABRA_DE_TITULO = /(?<!\p{L})(?:golf|copa|torneo|club|salidas?|hora|fecha|lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo|lun|mar|mi[eé]|jue|vie|s[aá]b|dom)(?!\p{L})/iu
+/**
+ * «Golf sábado 20/12», «Domingo 21/12», «Leones 8:30»: una fecha o una hora sin índice, con una palabra que no es de un
+ * nombre o arriba de todos. Más abajo y sin esas palabras puede ser la hora de un jugador: ese entra, sin la hora.
+ */
+function esTituloConFecha(fila: string, arribaDeTodos: boolean): boolean {
+  const sinFecha = fila.replace(FECHA_U_HORA, ' ')
+  return sinFecha !== fila && !/\d/.test(sinFecha) && (arribaDeTodos || !sinFecha.trim() || PALABRA_DE_TITULO.test(sinFecha))
+}
 /** Los que vienen después de este título no juegan, salvo que el organizador diga que sí. */
 const DE_RESERVA = /reserva|suplente|espera/i
 
@@ -82,7 +91,7 @@ function limpiar(fila: string): string {
 
 /** Una fila → nombre, índice y tee. El orden de las partes no importa: el nombre es el primer texto. */
 function leerFila(fila: string, tees: readonly TeeDeLaLista[], equipos: readonly EquipoDeLaLista[]): LineaLeida | null {
-  const limpia = limpiar(fila)
+  const limpia = limpiar(fila).replace(FECHA_U_HORA, '\t')
   const numeros: string[] = []
   const textos: string[] = []
   let teeId: string | undefined
@@ -198,6 +207,8 @@ export interface ListaLeida {
 export function leerListaPegada(texto: string, tees: readonly TeeDeLaLista[] = [], equipos: readonly EquipoDeLaLista[] = []): ListaLeida {
   const r: ListaLeida = { lineas: [], filas: [], repetidos: [], descartes: [], encabezados: [], secciones: [], teesDudosos: [], invertidas: [] }
   const filas = texto.split('\n')
+  // Con la hora de salida en cada línea, la de arriba es la de un jugador y no la de la lista.
+  const variasConFecha = filas.filter((f) => limpiar(f).search(FECHA_U_HORA) >= 0).length > 1
   let equipoDelTitulo: string | undefined
   let seccion: ListaLeida['secciones'][number] | null = null
   filas.forEach((fila, k) => {
@@ -205,7 +216,7 @@ export function leerListaPegada(texto: string, tees: readonly TeeDeLaLista[] = [
     const sinMarcas = limpiar(fila).trim()
     const equipo = textoAEquipo(sinMarcas, equipos)
     if (equipo) { equipoDelTitulo = equipo; seccion = null; return }
-    if (ENCABEZADO.test(sinMarcas) || TITULO_CON_FECHA.test(sinMarcas)) {
+    if (ENCABEZADO.test(sinMarcas) || esTituloConFecha(sinMarcas, r.lineas.length === 0 && variasConFecha === false)) {
       const titulo = sinMarcas.replace(/:$/, '')
       r.encabezados.push(titulo)
       equipoDelTitulo = undefined

@@ -10,7 +10,7 @@ import { borrarTorneosDePrueba, capturar, EQUIPOS, fechaEn, listaParaPegar, PREF
  *
  * Metas de la misión: A ≤ 12, B ≤ 30, C ≤ 6.
  */
-const TECHO = { A: 13, B: 42, C: 10 }
+const TECHO = { A: 13, B: 32, C: 10 }
 
 test.describe.configure({ mode: 'serial' })
 test.skip(!simulacionHabilitada(), 'solo contra la app local y la base de pruebas (scripts/test-db/e2e-local.mjs)')
@@ -137,12 +137,13 @@ test('B · evento de dos torneos: Ryder y parejas', async ({ page }) => {
 async function revisarListaSucia(page: Page) {
   await page.locator('#alta-lista').waitFor({ timeout: 30_000 })
   await page.locator('#alta-lista').fill([
-    'Inscritos sábado', '1. Andrés Prueba 18,5', '2) Benjamín Ensayo - 12 - azul', '- Carlos Muestra +56 9 8765 4321', '✅ Diego Ejemplo +1,2',
+    'Domingo 20/12', '1. Andrés Prueba 18,5', '2) Benjamín Ensayo - 12 - azul', '- Carlos Muestra +56 9 8765 4321', '✅ Diego Ejemplo +1,2',
     'Eduardo\tSimulado\t185', 'andres prueba', 'Modelo Soto, Felipe, 9.4',
   ].join('\n'))
   const entendido = page.getByRole('list', { name: 'Se agregan' })
   await expect(entendido).toContainText('fuera de rango')
-  await expect(entendido).not.toContainText('Inscritos sábado')
+  await expect(entendido).not.toContainText('Domingo')
+  await page.getByRole('button', { name: 'Sí, son sus nombres' }).scrollIntoViewIfNeeded()
   await capturar(page, 'lista-dudas')
   await page.getByRole('button', { name: 'Usar 18.5' }).click()
   await page.getByRole('button', { name: 'Dejar uno de cada uno' }).click()

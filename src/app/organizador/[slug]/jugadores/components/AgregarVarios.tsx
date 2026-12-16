@@ -124,6 +124,9 @@ export function AgregarVarios({ lote, onInscribirBatch, hcpCalcMode, campoEquipo
   return (
     <div>
       {!todosConEquipo && campoEquipo}
+      {!todosConEquipo && campoEquipo != null && porAgregar.some((l) => l.categoriaId) && (
+        <p style={{ margin: '4px 0 0', fontSize: 14, color: 'var(--text-2)' }}>Solo para los que no traen equipo en la lista.</p>
+      )}
       <label htmlFor="alta-lista" style={{ display: 'block', fontSize: 15, color: 'var(--text-2)', fontWeight: 500, margin: '16px 0 4px' }}>
         Pega una lista, un jugador por línea
       </label>
@@ -164,7 +167,7 @@ export function AgregarVarios({ lote, onInscribirBatch, hcpCalcMode, campoEquipo
           ]}
         >
           {s.deReserva
-            ? <>Bajo «{s.titulo}» {s.filasDeJugadores.length === 1 ? 'viene 1 jugador' : `vienen ${s.filasDeJugadores.length} jugadores`}. ¿Juega{s.filasDeJugadores.length !== 1 ? 'n' : ''}?</>
+            ? <>Bajo «{s.titulo}» {s.filasDeJugadores.length === 1 ? 'viene 1 jugador' : `vienen ${s.filasDeJugadores.length} jugadores`}. ¿Juega{s.filasDeJugadores.length !== 1 ? 'n' : ''}?{panel?.esCopa && ' ¿En qué equipo?'}</>
             : <>«{s.titulo}» no es un equipo de este torneo. ¿En cuál {s.filasDeJugadores.length === 1 ? 'va su jugador' : `van sus ${s.filasDeJugadores.length} jugadores`}?</>}
         </NotaConArreglo>
       ))}
@@ -231,7 +234,7 @@ export function AgregarVarios({ lote, onInscribirBatch, hcpCalcMode, campoEquipo
       )}
 
       {porResolver && fueraDeRango.length === 0 && !agregando && (
-        <p role="alert" style={{ margin: '12px 0 0', fontSize: 14, color: 'var(--error-fg)' }}>Responde lo de arriba para agregar la lista.</p>
+        <p role="status" style={{ margin: '12px 0 0', fontSize: 14, color: 'var(--error-fg)' }}>Responde lo de arriba para agregar la lista.</p>
       )}
 
       {lineas.length === 0 && texto.trim() !== '' && (

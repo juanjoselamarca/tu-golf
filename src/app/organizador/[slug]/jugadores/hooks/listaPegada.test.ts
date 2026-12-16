@@ -99,10 +99,16 @@ describe('leerListaPegada — lo que se puede leer de dos formas', () => {
     expect(r.descartes).toHaveLength(1)
   })
 
-  it.each(['Golf sábado 20/12', 'Salida 8:30', 'Inscritos', 'Torneo del club 20/12:'])('%j es un título', (titulo) => {
+  it.each(['Golf sábado 20/12', 'Salida 8:30', 'Domingo 21/12', 'Dom 21/12 8:30 hrs', '21/12 Golf', '21/12/2026', 'Leones 21/12', 'Inscritos', 'Torneo del club 20/12:'])('%j es un título', (titulo) => {
     const r = leerListaPegada(`${titulo}\nAna Soto`)
     expect(r.lineas.map((l) => l.name)).toEqual(['Ana Soto'])
     expect(r.encabezados).toHaveLength(1)
+  })
+
+  it('la hora de salida de cada uno no es su índice ni parte del nombre', () => {
+    const r = leerListaPegada('Juan Pérez 8:30\nAna Soto, 8:40, 12\n8:50 Luis Vera')
+    expect(r.lineas).toEqual([{ name: 'Juan Pérez', hcp: null }, { name: 'Ana Soto', hcp: 12 }, { name: 'Luis Vera', hcp: null }])
+    expect(r.encabezados).toEqual([])
   })
 
   it('el equipo sale del título de arriba o de la misma línea', () => {

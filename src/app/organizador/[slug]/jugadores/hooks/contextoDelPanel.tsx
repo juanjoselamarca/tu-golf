@@ -1,8 +1,8 @@
 'use client'
 
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
-import { isMatchPlayFormat, resolveFormatoJuego } from '@/golf/formats'
-import { ladosDeLaCopa } from '@/lib/data/tournaments/copa'
+import { resolveFormatoJuego } from '@/golf/formats'
+import { esCopaPorEquipos } from '@/golf/torneo/copa-por-equipos'
 import type { CourseTeeRow } from '@/golf/courses/resolve-player-tee'
 import type { Category, Tournament } from '../types'
 import type { LineaDeLaLista, ResultadoDeInscribir } from './listaPegada'
@@ -49,7 +49,7 @@ export function ProveedorDelPanel({ tournament, categorias = SIN_CATEGORIAS, chi
   children: ReactNode
 }) {
   const altaDeLote = useRef<AltaDeLote | null>(null)
-  const esCopa = isMatchPlayFormat(resolveFormatoJuego(tournament)) && ladosDeLaCopa(categorias) != null
+  const esCopa = esCopaPorEquipos(resolveFormatoJuego(tournament), categorias)
   const [gruposLeidos, setGruposLeidos] = useState(false)
   const [versionDeGrupos, setVersion] = useState(0)
   const [inscritos, setInscritos] = useState<string[]>([])
