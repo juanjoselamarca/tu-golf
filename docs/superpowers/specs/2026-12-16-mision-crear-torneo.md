@@ -5,6 +5,11 @@ diseño más pro posible, incluso más que el LB Open. Foco en que el proceso se
 look IA, con fotos de canchas y golfistas. Las decisiones de diseño las toman los agentes. Corre de día el 16-dic-2026
 (no alcanzó a partir esa noche) y cierra a las 22:00.
 
+**Segunda noche (aprobada por Juanjo el 16-dic):** el 16-dic los cortes de cupo solo dejaron tiempo para el flujo y los
+inscritos. El diseño y la verificación final corren el 17-dic, desde las 00:00 hasta las 22:00, con el diseño primero y
+con tiempo propio. Si el cupo semanal se acaba antes de que se renueve (17-dic, 11:00), la misión espera esa renovación
+y no se pierde.
+
 ## Qué es "terminado"
 
 Un organizador de club que nunca usó la app crea desde el teléfono un torneo con 24 inscritos y grupos armados, sin
