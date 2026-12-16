@@ -1,0 +1,132 @@
+import { test, expect, type Page } from '@playwright/test'
+import { adminDePruebas, simulacionHabilitada } from './helpers/simulacion-lb/base'
+import { ContadorDeToques, esperarListoParaIniciar } from './helpers/contador-de-toques'
+import { irAPaso } from './helpers/simulacion-lb/comun'
+import { borrarTorneosDePrueba, EQUIPOS, fechaEn, listaParaPegar, PREFIJO_TOQUES } from './helpers/crear-torneo-toques'
+
+/**
+ * Cuántos toques cuesta dejar un torneo listo para iniciar (misión del 16-dic-2026,
+ * docs/superpowers/specs/2026-12-16-mision-crear-torneo.md). Cada escenario recorre el camino más corto que ofrece la
+ * app y falla si supera su TECHO. El techo solo baja: si un cambio lo sube, sobra un paso.
+ *
+ * Metas de la misión: A ≤ 12, B ≤ 30, C ≤ 6.
+ */
+const TECHO = { A: 15, B: 42, C: 12 }
+
+test.describe.configure({ mode: 'serial' })
+test.skip(!simulacionHabilitada(), 'solo contra la app local y la base de pruebas (scripts/test-db/e2e-local.mjs)')
+test.setTimeout(6 * 60_000)
+
+const NOMBRE_A = `${PREFIJO_TOQUES} Individual`
+
+test.beforeAll(async () => { await borrarTorneosDePrueba(adminDePruebas()) })
+test.afterAll(async () => { await borrarTorneosDePrueba(adminDePruebas()) })
+
+function revisarTecho(escenario: keyof typeof TECHO, t: ContadorDeToques, avisos: string[]) {
+  process.stdout.write(`\n[toques] Escenario ${escenario}: ${t.n} (techo ${TECHO[escenario]})\n${t.resumen()}\n${avisos.map((a) => `  aviso: ${a}\n`).join('')}\n`)
+  expect(t.n, `toques del escenario ${escenario}:\n${t.resumen()}`).toBeLessThanOrEqual(TECHO[escenario])
+}
+
+async function abrirNuevoTorneo(page: Page, t: ContadorDeToques) {
+  await page.goto('/organizador')
+  await t.tocar(page.getByRole('main').getByRole('link', { name: /Crear torneo/ }).first(), 'Crear torneo (Mis torneos)')
+}
+
+async function elegirCancha(page: Page, t: ContadorDeToques) {
+  await t.escribir(page.getByRole('textbox', { name: 'Buscar cancha' }), 'Leones', 'Buscar cancha')
+  await t.tocar(page.locator('div[style*="cursor: pointer"]').filter({ hasText: /Leones/ }).first(), 'Elegir la cancha')
+}
+
+async function crear(page: Page, t: ContadorDeToques) {
+  const boton = page.getByRole('button', { name: /Crear torneo/ })
+  await expect(boton).toBeEnabled({ timeout: 20_000 })
+  await t.tocar(boton, 'Crear torneo')
+}
+
+async function pegarLista(page: Page, t: ContadorDeToques, lotes: Array<{ lista: string; n: number; equipo?: string }>) {
+  await page.getByRole('button', { name: 'Agregar jugador' }).waitFor({ timeout: 30_000 }).catch(() => irAPaso(page, 'Inscritos'))
+  await t.tocar(page.getByRole('button', { name: 'Agregar jugador' }), 'Agregar jugador')
+  const hoja = page.getByRole('dialog').last()
+  await t.tocar(hoja.getByRole('button', { name: 'Varios' }), 'Varios')
+  for (const { lista, n, equipo } of lotes) {
+    if (equipo) await t.tocar(hoja.getByRole('radio', { name: equipo, exact: true }), 'Elegir el equipo del lote')
+    await t.escribir(hoja.locator('#alta-lista'), lista, 'Pegar la lista')
+    await t.tocar(hoja.getByRole('button', { name: `Agregar ${n} jugadores` }), 'Agregar los jugadores')
+    await expect(hoja.getByText(`${n} agregados`)).toBeVisible({ timeout: 60_000 })
+  }
+  await t.tocar(hoja.getByRole('button', { name: 'Cerrar', exact: true }), 'Cerrar la hoja')
+}
+
+/** El paso que sigue a la lista está en la misma pestaña: un toque arma todo, con horas. */
+async function armarTodo(page: Page, t: ContadorDeToques, boton: string, hecho: string | RegExp) {
+  await t.tocar(page.getByRole('button', { name: boton, exact: true }), 'Armar los grupos')
+  await expect(page.getByText(hecho).first()).toBeVisible({ timeout: 60_000 })
+}
+
+test('A · torneo individual con 24 jugadores pegados y grupos armados', async ({ page }) => {
+  const t = new ContadorDeToques()
+  await abrirNuevoTorneo(page, t)
+  await t.tocar(page.getByRole('button', { name: /Empezar desde cero/ }), 'Empezar desde cero')
+  await t.escribir(page.locator('#t-name'), NOMBRE_A, 'Nombre')
+  await t.fecha(page.locator('#t-date'), fechaEn(7), 'Fecha')
+  await t.tocar(page.getByRole('button', { name: 'Neto', exact: true }), 'Neto')
+  await elegirCancha(page, t)
+  await crear(page, t)
+  await pegarLista(page, t, [{ lista: listaParaPegar(0, 24), n: 24 }])
+  await armarTodo(page, t, 'Armar 6 grupos', '6 grupos armados, con hora de salida.')
+  revisarTecho('A', t, await esperarListoParaIniciar(page))
+})
+
+test('B · evento de dos torneos: Ryder y parejas', async ({ page }) => {
+  const t = new ContadorDeToques()
+  await abrirNuevoTorneo(page, t)
+  await t.tocar(page.getByTestId('nuevo-evento-dos-formatos'), 'Evento de dos torneos')
+  await t.escribir(page.getByTestId('nuevo-evento-nombre'), `${PREFIJO_TOQUES} Evento`, 'Nombre del evento')
+  await t.tocar(page.getByTestId('nuevo-evento-empezar'), 'Crear el torneo 1')
+
+  await t.tocar(page.getByRole('button', { name: /Empezar desde cero/ }), 'Empezar desde cero')
+  await t.escribir(page.locator('#t-name'), `${PREFIJO_TOQUES} Ryder`, 'Nombre')
+  await t.fecha(page.locator('#t-date'), fechaEn(14), 'Fecha')
+  await t.tocar(page.getByRole('button', { name: 'Match Play', exact: true }), 'Formato')
+  await t.tocar(page.getByRole('button', { name: 'Neto', exact: true }), 'Neto')
+  await t.elegir(page.locator('#t-mp-bracket'), { label: 'Por equipos (copa)' }, 'Por equipos (copa)')
+  await t.escribir(page.getByRole('textbox', { name: 'Equipo 1', exact: true }), EQUIPOS[0], 'Nombre de un equipo')
+  await t.escribir(page.getByRole('textbox', { name: 'Equipo 2', exact: true }), EQUIPOS[1], 'Nombre de un equipo')
+  await elegirCancha(page, t)
+  await crear(page, t)
+
+  await t.tocar(page.getByTestId('nuevo-evento-copiar-primero'), 'Misma cancha y fecha que el primero')
+  await t.escribir(page.locator('#t-name'), `${PREFIJO_TOQUES} Parejas`, 'Nombre')
+  await t.tocar(page.getByRole('button', { name: 'Scramble', exact: true }), 'Formato')
+  await t.tocar(page.getByRole('button', { name: 'Neto', exact: true }), 'Neto')
+  await crear(page, t)
+
+  await page.waitForURL(/\/organizador\/evento\//, { timeout: 60_000 })
+  await t.tocar(page.getByRole('link', { name: 'Preparar', exact: true }).nth(0), 'Entrar a preparar un torneo')
+  await t.tocar(page.getByRole('tab', { name: 'Inscritos', exact: true }), 'Pestaña Inscritos')
+  await pegarLista(page, t, [
+    { lista: listaParaPegar(0, 8), n: 8, equipo: EQUIPOS[0] },
+    { lista: listaParaPegar(8, 16), n: 8, equipo: EQUIPOS[1] },
+  ])
+  await armarTodo(page, t, 'Armar matches (16 jugadores)', 'Matches armados')
+  const avisosDelRyder = await esperarListoParaIniciar(page)
+
+  await t.tocar(page.locator('a[href^="/organizador/evento/"]').first(), 'Volver al evento')
+  await t.tocar(page.getByRole('link', { name: 'Preparar', exact: true }).nth(1), 'Entrar a preparar un torneo')
+  await t.tocar(page.getByRole('tab', { name: 'Inscritos', exact: true }), 'Pestaña Inscritos')
+  await pegarLista(page, t, [{ lista: listaParaPegar(0, 16), n: 16 }])
+  await armarTodo(page, t, 'Armar 8 parejas', '8 parejas armadas, con hora de salida.')
+  revisarTecho('B', t, [...avisosDelRyder, ...(await esperarListoParaIniciar(page))])
+})
+
+test('C · repetir un torneo anterior con otra fecha y los mismos jugadores', async ({ page }) => {
+  const t = new ContadorDeToques()
+  await abrirNuevoTorneo(page, t)
+  await t.tocar(page.getByRole('button', { name: new RegExp(NOMBRE_A) }), 'Duplicar el torneo anterior')
+  await t.escribir(page.locator('#t-name'), `${PREFIJO_TOQUES} Repetido`, 'Nombre')
+  await t.fecha(page.locator('#t-date'), fechaEn(21), 'Fecha')
+  await crear(page, t)
+  await pegarLista(page, t, [{ lista: listaParaPegar(0, 24), n: 24 }])
+  await armarTodo(page, t, 'Armar 6 grupos', '6 grupos armados, con hora de salida.')
+  revisarTecho('C', t, await esperarListoParaIniciar(page))
+})
