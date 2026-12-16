@@ -10,7 +10,6 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import sharp from 'sharp'
 
-const NAVY = '#070d18'
 const raiz = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const fuente = readFileSync(path.join(raiz, 'public', 'icon.svg'), 'utf8')
 
@@ -19,6 +18,9 @@ const glifos = fuente.match(/<path[^>]*\/>/g) ?? []
 if (!circulo || glifos.length !== 2) {
   throw new Error('public/icon.svg cambió de forma: se esperaba 1 <circle> y 2 <path> (la G y el +)')
 }
+// El navy del maskable es el del círculo del logo (y el background_color del manifest, que un test ata).
+const NAVY = circulo.match(/fill="([^"]+)"/)?.[1]
+if (!NAVY) throw new Error('public/icon.svg: el <circle> no trae fill')
 
 // Diseño en coordenadas 0..180 (las de icon.svg). El círculo es r=67.5 centrado en 90,90 y la G+
 // ocupa x 54–126, y 69–111.
