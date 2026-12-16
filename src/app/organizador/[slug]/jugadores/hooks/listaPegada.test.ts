@@ -99,7 +99,7 @@ describe('leerListaPegada — lo que se puede leer de dos formas', () => {
     expect(r.descartes).toHaveLength(1)
   })
 
-  it.each(['Golf sábado 20/12', 'Salida 8:30', 'Domingo 21/12', 'Dom 21/12 8:30 hrs', '21/12 Golf', '21/12/2026', 'Leones 21/12', 'Domingo 8:30', 'Inscritos', 'Torneo del club 20/12:'])('%j es un título', (titulo) => {
+  it.each(['Golf sábado 20/12', 'Salida 8:30', 'Domingo 21/12', 'Dom 21/12 8:30 hrs', '21/12 Golf', '21/12/2026', 'Leones 21/12', 'Domingo 8:30', 'Sábado 20/12 Los Leones', 'Los Leones 20/12', 'Sáb 20/12 8:30 Los Leones', 'Copa Senior 8:30', 'Salidas 8.30 hrs', 'Inscritos', 'Torneo del club 20/12:'])('%j es un título', (titulo) => {
     const r = leerListaPegada(`${titulo}\nAna Soto`)
     expect(r.lineas.map((l) => l.name)).toEqual(['Ana Soto'])
     expect(r.encabezados).toHaveLength(1)
@@ -115,6 +115,10 @@ describe('leerListaPegada — lo que se puede leer de dos formas', () => {
     ['Juan Pérez 8:30\nDomingo Correa 8:40 hs\nMaría del Mar Soto 8:50h', ['Juan Pérez', 'Domingo Correa', 'María del Mar Soto']],
     ['Juan Pérez 8:30\nAna Soto', ['Juan Pérez', 'Ana Soto']],
     ['Juan Pérez 15/03/1980\nAna Soto', ['Juan Pérez', 'Ana Soto']],
+    ['Ana Soto\nJuan Pérez 8:30 Club Los Leones\nEva Ríos, 8:40, Copa Senior', ['Ana Soto', 'Juan Pérez', 'Eva Ríos']],
+    ['Salida 8:30 - Juan Pérez\nSalida 8:40 - Ana Soto', ['Juan Pérez', 'Ana Soto']],
+    ['Juan Pérez,8:30\nDomingo Correa 8.40 hrs', ['Juan Pérez', 'Domingo Correa']],
+    ['Sábado 8:30\nJuan Pérez\nDomingo 9:00\nLuis Vera', ['Juan Pérez', 'Luis Vera']],
     ['Leones 21/12\nJuan Pérez 8:30\nAna Soto 8:40', ['Juan Pérez', 'Ana Soto']],
   ])('con fecha u hora nadie se cae de la lista: %j', (lista, nombres) => {
     expect(leerListaPegada(lista).lineas.map((l) => l.name)).toEqual(nombres)

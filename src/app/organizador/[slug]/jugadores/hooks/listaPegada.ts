@@ -47,21 +47,24 @@ const TITULOS = /^(?:n[°º]?|nro\.?|#|nombres?|apellidos?|jugador(?:es|a)?|soci
 
 /** «Inscritos sábado», «Lista torneo», «Confirmados:»: el título que encabeza una lista de WhatsApp. */
 const ENCABEZADO = /^(?:listad?o?|inscritos|inscripciones|jugadores|participantes|confirmados|titulares|reservas|suplentes|n[oó]mina|torneo|campeonato)(?!\p{L})|^[^\d,;\t]+:$/iu
-/** «20/12», «20/12/2026», «8:30», «8:30 hrs». */
-const FECHA_U_HORA = /(?<![\d.,])\d{1,2}[/:]\d{1,2}(?:[/:]\d{2,4})?(?:\s*(?:hrs?|hs|h|horas|am|pm)(?!\p{L}))?(?!\d)/giu
-const FECHA = /(?<![\d.,])\d{1,2}\/\d{1,2}(?!\d)/
-/** Ninguna de estas es un nombre. «Domingo» y «Mar» sí lo son: solas con una fecha son el día, con un apellido no. */
-const PALABRA_DE_TITULO = /(?<!\p{L})(?:golf|copa|torneo|club|salidas?|hora|fecha)(?!\p{L})/iu
-const SOLO_EL_DIA = /^(?:lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo|lun|mar|mi[eé]|jue|vie|s[aá]b|dom)\.?$/iu
+/** «20/12», «20/12/2026», «8:30», «8:30 hrs», «8.30 hrs», con su rótulo si lo trae («Salida 8:30»). */
+const FECHA_U_HORA = /(?:(?<!\p{L})(?:salidas?|hora|fecha)[\s:]*)?(?<![\d.]|\d,)(?:\d{1,2}[/:]\d{1,2}(?:[/:]\d{2,4})?(?:\s*(?:hrs?|hs|h|horas|am|pm)(?!\p{L}))?|\d{1,2}\.\d{2}\s*(?:hrs?|hs|h|horas|am|pm)(?!\p{L}))(?!\d)/giu
+const FECHA = /(?<![\d.]|\d,)\d{1,2}\/\d{1,2}(?!\d)/
+const FECHA_DE_NACIMIENTO = /\/(?:19\d\d|20[01]\d)(?!\d)/
+const DIA = '(?:lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo|lun|mar|mi[eé]|jue|vie|s[aá]b|dom)'
+/** «Domingo» y «Mar» también son nombres: solos con una fecha o una hora son el día, con un apellido no. */
+const SOLO_EL_DIA = new RegExp(`^${DIA}$`, 'iu')
+/** Solo al principio: «Copa Senior 20/12» es un título y «Juan Pérez 8:30 Club Los Leones» es un jugador. */
+const PARTE_COMO_TITULO = new RegExp(`^(?:${DIA} )?(?:golf|copa|torneo|club)(?!\\p{L})`, 'iu')
 /**
- * «Golf sábado 20/12», «Domingo 21/12»: una fecha o una hora, sin índice y sin nadie. Arriba de todos, también una palabra
- * suelta con su fecha («Leones 21/12»). Cualquier otra línea con fecha u hora es la de un jugador.
+ * «Golf sábado 20/12», «Domingo 9:00»: una fecha o una hora, sin índice y sin nadie. La única fecha de la lista, arriba de
+ * todos, es la del torneo («Los Leones 20/12»). Cualquier otra línea con fecha u hora es la de un jugador.
  */
 function esTituloConFecha(fila: string, primeraConFecha: boolean): boolean {
   const resto = fila.replace(FECHA_U_HORA, ' ').replace(/[\s,.:–—-]+/g, ' ').trim()
   if (fila.search(FECHA_U_HORA) < 0 || /\d/.test(resto)) return false
-  if (!resto || PALABRA_DE_TITULO.test(resto)) return true
-  return FECHA.test(fila) ? SOLO_EL_DIA.test(resto) || (primeraConFecha && !resto.includes(' ')) : primeraConFecha && SOLO_EL_DIA.test(resto)
+  return !resto || SOLO_EL_DIA.test(resto) || PARTE_COMO_TITULO.test(resto)
+    || (primeraConFecha && FECHA.test(fila) && !FECHA_DE_NACIMIENTO.test(fila))
 }
 /** Los que vienen después de este título no juegan, salvo que el organizador diga que sí. */
 const DE_RESERVA = /reserva|suplente|espera/i
