@@ -152,6 +152,9 @@ export function mergeQuota(prev, next) {
   return { five: pick(prev.five, next.five), seven: pick(prev.seven, next.seven), seen: true, estimated: next.estimated };
 }
 
+// Lecturas de cupo del propio scheduler; cualquier otra fuente es un agente que estaba trabajando.
+const FUENTES_PROPIAS = ['probe', 'watchdog'];
+
 /**
  * Uso diurno medido de Juanjo, desde el historial de lecturas:
  * subida del semanal entre las 08:00 y las 23:59 en días sin agentes de día.
@@ -160,7 +163,7 @@ export function mergeQuota(prev, next) {
 export function measuredDailyUse(history) {
   // Un agente que trabajó de mañana (noche de misión) infla el día completo: ese día no mide a Juanjo.
   const diasConAgentes = new Set(history
-    .filter(h => h?.at && h.source && !['probe', 'watchdog'].includes(h.source) && new Date(h.at).getHours() >= 8)
+    .filter(h => h?.at && h.source && !FUENTES_PROPIAS.includes(h.source) && new Date(h.at).getHours() >= 8)
     .map(h => new Date(h.at).toDateString()));
   const byDay = new Map();
   for (const h of history) {

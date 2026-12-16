@@ -601,4 +601,24 @@ describe('scheduler v4 — noches simuladas', { timeout: 120000 }, () => {
     expect(night().notifications.some(x => x.kind === 'p0' && /no pude subir/.test(x.text))).toBe(true);
     expect(calls().map(x => x.agent)).toEqual(['a1', 'a2']);
   });
+
+  it('z7) el agente subió sus cambios en otra rama → se limpia sin avisos', async () => {
+    const { runner } = setup({ probe: probe({ fiveReset: at(2, 5) }), agents: { a1: [{ kind: 'ok', commit: true, otraRama: 'subida' }], a2: [{ kind: 'ok' }] } });
+    clock = at(2, 0, 30);
+    await runner.runNight();
+    expect(job('r1:a1').status).toBe('ok');
+    expect(existsSync(job('r1:a1').wtPath)).toBe(false);
+    expect(night().notifications.filter(x => /commits/.test(x.text))).toEqual([]);
+  });
+
+  it('z8) quedó en otra rama sin subir y la suya ya avanzó → se rescata en una rama aparte', async () => {
+    const { runner, repo } = setup({ probe: probe({ fiveReset: at(2, 5) }), agents: { a1: [{ kind: 'ok', commit: true, otraRama: 'local' }], a2: [{ kind: 'ok' }] } });
+    clock = at(2, 0, 30);
+    await runner.runNight();
+    const rescate = git(['ls-remote', '--heads', 'origin'], repo).split('\n').find(l => l.includes('-rescate-'));
+    expect(rescate).toBeTruthy();
+    expect(git(['log', '-1', '--format=%s', rescate.split('\t')[0]], repo)).toBe('segundo cambio');
+    expect(existsSync(job('r1:a1').wtPath)).toBe(false);
+    expect(night().notifications.some(x => x.kind === 'p0')).toBe(false);
+  });
 });

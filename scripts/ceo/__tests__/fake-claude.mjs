@@ -57,6 +57,14 @@ if (resp.commit) {
   execFileSync('git', ['add', '.'], { cwd: process.cwd() });
   execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', `avance ${n}`], { cwd: process.cwd() });
 }
+if (resp.otraRama) {
+  // Sube su rama y sigue en otra desde main, con historia propia. 'subida' la deja en GitHub; 'local' no.
+  const g = (...a) => execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', ...a], { cwd: process.cwd(), stdio: 'ignore' });
+  g('push', 'origin', 'HEAD');
+  g('checkout', '-b', 'feat/otra', 'origin/main');
+  g('commit', '--allow-empty', '-m', 'segundo cambio');
+  if (resp.otraRama === 'subida') g('push', 'origin', 'feat/otra');
+}
 
 const q = scenario.probe;
 switch (resp.kind) {
