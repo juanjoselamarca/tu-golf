@@ -24,9 +24,10 @@ export interface ParejaParaGwi {
   /** Hoyos que le quedan por jugar. */
   hoyosPorJugar: number
   /**
-   * Solo parejas TERMINADAS (`hoyosPorJugar` 0): su lugar en el desempate del torneo entre las terminadas (menor =
-   * gana; mismo valor = el desempate no las separó). Entre terminadas con el mismo neto final, solo las del menor
-   * valor pueden ganar. Sin dato (o en juego) no se usa: reparto en partes iguales.
+   * Solo parejas TERMINADAS (`hoyosPorJugar` 0): cualquier número monótono con el orden de la tabla (en el en vivo, el
+   * lugar de la pareja en la tabla completa, con el desempate del torneo): menor = va arriba; mismo valor = la tabla
+   * no las separó. Solo se compara entre terminadas con el MISMO neto final: de ellas, solo las del menor valor pueden
+   * ganar con ese neto. Sin dato (o en una pareja en juego) no se usa: reparto en partes iguales.
    */
   desempate?: number
 }

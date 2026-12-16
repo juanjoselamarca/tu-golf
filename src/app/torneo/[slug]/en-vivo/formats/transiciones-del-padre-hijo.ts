@@ -57,7 +57,10 @@ export function netoParaElGwi(t: LiveTeam): number | null {
 
 /**
  * GWI (%) por pareja; el lugar de la tabla (`posicionesDeEquipos`, con el desempate del torneo) va como `desempate`
- * de las parejas terminadas. null = sin columna: torneo cerrado (`cerrado`), todas terminadas, sin parejas, ronda sin hoyos,
+ * de las parejas terminadas. Límite aceptado (decisión CTO, revisión de #1148): si una pareja en juego comparte el vs_par
+ * en vivo de terminadas empatadas, el motor no corre el countback de ese grupo (empate provisorio) y la tabla las muestra
+ * a todas T1; el GWI sigue a la tabla y reparte en partes iguales entre las T1, aunque entre las terminadas el countback
+ * ya estaría decidido. No se desempata acá por otra vía: el GWI nunca contradice la tabla. null = sin columna: torneo cerrado (`cerrado`), todas terminadas, sin parejas, ronda sin hoyos,
  * alguna pareja sin el dato del neto (`netoParaElGwi` null) o dato raro.
  */
 export function gwiDelPadreHijoEnVivo(
