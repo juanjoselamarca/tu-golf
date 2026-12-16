@@ -43,6 +43,8 @@ import { PremiosSection } from './sections/PremiosSection'
 import { AdminsSection, type Collaborator as AdminCollaborator } from './sections/AdminsSection'
 import { OtrasFormasDeEmpezar } from './components/OtrasFormasDeEmpezar'
 import { borradorSinTocar } from '@/lib/draft/borrador-sin-tocar'
+import { modoSinElegir } from '@/golf/tournament-modo'
+import type { ScoringMode } from '@/lib/draft/types'
 import type { Arranque } from './arranque'
 import { AvisoDelEvento } from './components/EventoNuevo'
 import { rutaDelPrimerTorneo, rutaDelSegundoTorneo, type EventoNuevo } from './evento-nuevo'
@@ -201,6 +203,8 @@ export default function TournamentDraftEditor({
   }
 
   const sectionMessages = errors.sectionMessages
+  // Sin elegir, ni Gross ni Neto salen marcados (la config guarda un Gross que nadie eligió).
+  const configParaElegirModo = modoSinElegir(config) ? { ...config, modo: undefined as unknown as ScoringMode } : config
   const otrasFormas = ofreceOtrasFormas && (
     <OtrasFormasDeEmpezar
       onVerOtras={session.verOtrasFormas}
@@ -239,7 +243,7 @@ export default function TournamentDraftEditor({
         <div className="draft-editor-form" style={formStackStyle}>
           <QueTorneoSection config={config} applyChange={applyChangeManual} courses={courses} draftId={draftId} />
           <FieldErrors keys={SECTION_KEYS.queTorneo} sectionMessages={sectionMessages} />
-          <ComoJueganSection config={config} applyChange={applyChangeManual} />
+          <ComoJueganSection config={configParaElegirModo} applyChange={applyChangeManual} />
           <FieldErrors keys={SECTION_KEYS.comoJuegan} sectionMessages={sectionMessages} />
           <EquiposSection config={config} applyChange={applyChangeManual} />
           <FieldErrors keys={SECTION_KEYS.equipos} sectionMessages={sectionMessages} />

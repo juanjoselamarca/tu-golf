@@ -52,6 +52,15 @@ test.describe('Organizar Campeonato — flow happy path', () => {
     await expect(createBtn).toBeVisible()
     await expect(createBtn).toBeDisabled()
 
+    // El modo se elige: ninguno viene marcado y el pie lo pide hasta que se toca uno
+    const gross = page.getByRole('button', { name: 'Gross', exact: true })
+    await expect(gross).toHaveAttribute('aria-pressed', 'false')
+    await expect(page.getByRole('button', { name: /^Neto/ })).toHaveAttribute('aria-pressed', 'false')
+    await expect(page.getByText('Elige Gross o Neto')).toBeVisible()
+    await gross.click()
+    await expect(gross).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.getByText('Elige Gross o Neto')).toHaveCount(0)
+
     // Sin errores fatales en la sesión
     expect(pageErrors, 'pageerrors durante el flow').toEqual([])
     expect(serverErrors, '5xx durante el flow').toEqual([])

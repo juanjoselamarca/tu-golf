@@ -12,6 +12,8 @@ import {
   type CourseRowParaAptitud,
 } from '@/lib/data/course-aptitud'
 import { borradorSinTocar, nombreDelBorrador } from '@/lib/draft/borrador-sin-tocar'
+import { modoSinElegir } from '@/golf/tournament-modo'
+import type { TournamentConfig } from '@/lib/draft/types'
 import { captureError } from '@/lib/error-tracking'
 import { hoyEnChile } from '@/lib/fecha-chile'
 import { TORNEO_SIN_EMPEZAR_STATUSES, torneoSinEmpezar } from '@/golf/tournament-status'
@@ -68,7 +70,8 @@ export async function fetchDatosDelNuevoTorneo(supabase: SupabaseClient, userId:
   const enBlanco = (draftsRes.data ?? []).filter((d) => borradorSinTocar(d.config))
   // Con un coorganizador (o un link para invitarlo) no se reutiliza: el torneo nuevo nacería con un administrador que no se eligió.
   const cuantos = (filas: unknown) => (Array.isArray(filas) ? filas.length : 0)
-  const soloSuyo = enBlanco.find((d) => cuantos(d.tournament_draft_collaborators) <= 1 && cuantos(d.tournament_draft_share_tokens) === 0)
+  // Uno en blanco de antes trae Gross marcado: tampoco, el modo se elige.
+  const soloSuyo = enBlanco.find((d) => modoSinElegir(d.config as TournamentConfig) && cuantos(d.tournament_draft_collaborators) <= 1 && cuantos(d.tournament_draft_share_tokens) === 0)
   const borradorEnBlancoId = (soloSuyo?.id as string | undefined) ?? null
   const drafts: DraftSummary[] = (draftsRes.data ?? [])
     .filter((d) => !enBlanco.includes(d))
