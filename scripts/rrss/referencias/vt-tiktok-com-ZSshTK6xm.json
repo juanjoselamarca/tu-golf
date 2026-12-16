@@ -1,0 +1,27 @@
+{
+  "formato": "Reconstrucción 3D de jugada histórica",
+  "gancho": "Muestra el clip real de Tiger Woods atrapado en el rough con audio original del narrador.",
+  "por_que_funciona": "Descompone una jugada legendaria en problemas cuantificables (medidas, alturas, estadísticas) mediante modelado 3D, generando expectación y tensión dramática antes del desenlace.",
+  "ritmo": "Cortes dinámicos cada 1-2 segundos en la presentación de datos, combinados con tomas 3D envolventes más fluidas y voz en off explicativa.",
+  "estructura": [
+    "Gancho con archivo histórico de la transmisión oficial.",
+    "Presentación en 3D del escenario y la distancia total (202 yardas).",
+    "Desglose enumerado de dificultades: Problem 1 (rough), Problem 2 (árbol), Problem 3 (green elevado).",
+    "Aumento de tensión con datos estadísticos de Tour Pros y contexto del leaderboard.",
+    "Simulación 3D del tiro con hierro 7 conectada al clip real del resultado.",
+    "Cierre con cita icónica de Tiger Woods y el resultado final del torneo."
+  ],
+  "adaptacion_golfers": "Analizar tiros destacados o decisiones críticas de jugadores en torneos de Golfers+ usando gráficos 2D/3D sobre el mapa de la cancha, mostrando los datos reales de la app (distancia restante, hándicap del jugador, impacto en el leaderboard en vivo).",
+  "no_copiar": "El uso de modelado y animación 3D de alto costo si no se cuenta con las herramientas/renderers, ni el uso de footage con derechos de la PGA sin autorización.",
+  "es_de_golf": true,
+  "resumen": "Análisis narrativo en 3D que desglosa la dificultad y ejecución del tiro más icónico de Tiger Woods en Pebble Beach.",
+  "tipo": "contenido",
+  "leccion_metodo": "",
+  "id": "vt-tiktok-com-ZSshTK6xm",
+  "url": "https://vt.tiktok.com/ZSshTK6xm/",
+  "recibida": "2026-12-16T22:02:59.916Z",
+  "caption": "The 6th at Pebble Beach, U.S. Open, June 2000. A par 5. He’s in four inches of rough, 202 yards from the hole, with a cypress in front of him and a green sitting about three stories above his feet. He can’t see it. Even today, Tour pros going for a par 5 in two hit the green about one time in four. From that rough the smart play is a pitch back to the fairway, and his lead was down to one shot. He opened up a 7-iron, carried it over the tree and ran it up onto the green. Birdie. On the walk, the on-course reporter said Tiger told him: “I guess that one will do, won’t it?” He won by 15, the biggest winning margin in major championship history. 3D reconstruction. Footage and commentary: the 2000 U.S. Open broadcast. Golf Super Intelligence analyzes your swing in 3D from your phone camera, ranks the fixes and teaches each one with a 3D lesson. Get Golf Super Intelligence in the Benchmark Golf app.",
+  "nota_juanjo": "",
+  "origen": "inbox:01c56198-5508-46c7-a100-dcf319604342",
+  "usada_en": []
+}
