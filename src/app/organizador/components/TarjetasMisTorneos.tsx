@@ -62,10 +62,11 @@ export function TournamentCard({ tournament: t }: { tournament: TorneoDelOrganiz
       <Link href={rutaPanelDelTorneo(t.slug)} className="block px-4 pt-4 pb-1">
         <ResumenDelTorneo t={t} nombre={t.name} />
       </Link>
-      <div className="-mt-3 flex justify-end px-2 pb-1">
+      {/* Sube sobre el borde de la tarjeta: solo «Repetir» recibe el toque, el resto sigue abriendo el panel. */}
+      <div className="pointer-events-none -mt-3 flex justify-end px-2 pb-1">
         <Link
           href={rutaRepetirTorneo(t.id)}
-          className="inline-flex min-h-[44px] items-center gap-1.5 px-2 text-sm font-semibold"
+          className="pointer-events-auto inline-flex min-h-[44px] items-center gap-1.5 px-2 text-sm font-semibold"
           style={{ color: 'var(--brand-on-bg)' }}
           aria-label={`Repetir ${t.name}`}
         >

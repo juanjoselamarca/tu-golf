@@ -101,6 +101,8 @@ Stroke Play, una ronda de 18 hoyos, una categoría General, tee por jugador, ins
   ninguno, los dos editan el mismo borrador, igual que hoy al abrir un borrador dos veces. Para armar dos torneos en
   paralelo, el segundo se abre después de escribir algo en el primero. No reutilizar los recientes evitaba esto, pero cada
   visita creaba otro borrador y al décimo en una hora la app ya no deja crear.
+- **«Evento de dos torneos» lleva el borrador abierto**, también desde «Repetir o usar plantilla»: lo ya escrito pasa a
+  ser el torneo 1. Para un evento aparte, primero «Empezar en blanco».
 - **Repetir crea un borrador** con el nombre del torneo, aunque no se siga. Es lo mismo que hacía «Duplicar».
 - **Un torneo de un evento no tiene «Repetir» en Mis Torneos:** la tarjeta es del evento completo. Se repite cada uno
   desde «Repetir o usar plantilla», si está entre los cinco últimos. Repetir un evento entero no existe todavía.

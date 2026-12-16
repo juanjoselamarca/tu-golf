@@ -93,9 +93,14 @@ export function useDraftSession(initialDraftId?: string, evento: EventoNuevo | n
   useEffect(() => {
     if (!activeDraftId) return
     let cancelled = false
-    fetchDraft(activeDraftId)
+    // Un guardado que venía en camino (se pasó al evento con mala señal) termina antes de leer: si no, se leería la
+    // versión anterior y, con la cola ya vacía, lo escrito desaparecería de la pantalla.
+    useDraftStore
+      .getState()
+      .flush()
+      .then(() => (cancelled ? null : fetchDraft(activeDraftId)))
       .then((draft) => {
-        if (cancelled) return
+        if (cancelled || !draft) return
         init(draft.id, {
           config: draft.config,
           version: draft.version,

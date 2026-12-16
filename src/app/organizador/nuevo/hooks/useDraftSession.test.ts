@@ -58,6 +58,30 @@ describe('useDraftSession — carga por URL', () => {
     expect(result.current.loadError).toBeNull()
   })
 
+  it('con un guardado en camino, espera a que termine antes de leer el borrador', async () => {
+    data.fetchDraft.mockResolvedValue(record('d1'))
+    const anterior = renderHook(() => useDraftSession('d1'))
+    await waitFor(() => expect(anterior.result.current.loading).toBe(false))
+    let terminar: (r: unknown) => void = () => undefined
+    data.saveDraftPartial.mockReturnValue(new Promise((listo) => { terminar = listo }))
+    act(() => {
+      useDraftStore.getState().applyChange({ name: 'Copa' }, 'manual')
+      void useDraftStore.getState().flush()
+    })
+    anterior.unmount()
+    data.fetchDraft.mockClear()
+    const guardado = { ...createInitialConfig(), name: 'Copa' }
+    data.fetchDraft.mockResolvedValue(record('d1', { version: 2, config: guardado }))
+
+    const { result } = renderHook(() => useDraftSession('d1'))
+    await act(async () => { await Promise.resolve() })
+    expect(data.fetchDraft).not.toHaveBeenCalled()
+
+    await act(async () => terminar({ kind: 'ok', version: 2, config: guardado }))
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    expect(useDraftStore.getState().config?.name).toBe('Copa')
+  })
+
   it('si la carga falla, expone el mensaje del server', async () => {
     data.fetchDraft.mockRejectedValue(new Error('No encontrado'))
 
