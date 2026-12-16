@@ -55,8 +55,8 @@ Mis Torneos ──Crear torneo──▶ Editor ──Crear torneo──▶ Panel
 
 | Tramo | Toques | Detalle |
 |---|---|---|
-| Abrir el evento | 4 | Crear torneo, Evento de dos torneos, nombre del evento, seguir |
-| Ryder | 10 | fecha (2), Match Play, Neto, por equipos, los dos nombres, cancha (2), crear |
+| Abrir el evento | 3 | Crear torneo, Evento de dos torneos, seguir. El nombre del evento ya tiene el cursor |
+| Ryder | 11 | fecha (2), Match Play, Neto, por equipos (2: abrir y elegir), los dos nombres, cancha (2), crear |
 | Parejas | 3 | Scramble, Neto, crear. Cancha y fecha vienen del primero |
 | Inscribir el Ryder | 5 | entrar, pegar, tee, agregar, armar matches |
 | Inscribir las parejas | 4 | volver al evento, entrar, traer los 16, armar parejas |
@@ -84,14 +84,26 @@ Stroke Play, una ronda de 18 hoyos, una categoría General, tee por jugador, ins
 | «Empezar desde cero» | Pantalla previa obligatoria | El editor abre así |
 | Plantillas, duplicar, retomar un borrador | Pantalla previa | «Repetir o usar plantilla», arriba del editor; con «Volver al torneo» |
 | Evento de dos torneos | Pantalla previa | Fila arriba del editor; el nombre se escribe ahí mismo |
+| En un evento: seguir un borrador o partir en blanco | Pantalla previa en cada paso | Un botón arriba del editor |
 | Asistente IA | Lo primero del editor | Al final y cerrado |
 
 ## Casos que tienen que seguir funcionando
 
 - Un borrador de antes abre con sus datos y sin las otras formas de empezar. Lo prueba el spec de toques.
 - `?draft=<id>` sigue abriendo ese borrador; un torneo viejo se repite con `?repetir=<id>`.
+- Lo escrito antes de tocar «Evento de dos torneos» entra con él al evento.
 - Si el arranque falla, aparece la pantalla de formas de empezar con el error. Nunca queda una carga eterna.
 - Los borradores muestran su nombre en Mis Torneos. Antes todos decían «Borrador sin nombre».
+
+## Límites conocidos
+
+- **Dos pantallas abiertas a la vez.** Si alguien abre «Crear torneo» en el teléfono y en el computador sin escribir en
+  ninguno, los dos editan el mismo borrador, igual que hoy al abrir un borrador dos veces. Para armar dos torneos en
+  paralelo, el segundo se abre después de escribir algo en el primero. No reutilizar los recientes evitaba esto, pero cada
+  visita creaba otro borrador y al décimo en una hora la app ya no deja crear.
+- **Repetir crea un borrador** con el nombre del torneo, aunque no se siga. Es lo mismo que hacía «Duplicar».
+- **Un torneo de un evento no tiene «Repetir» en Mis Torneos:** la tarjeta es del evento completo. Se repite cada uno
+  desde «Repetir o usar plantilla», si está entre los cinco últimos. Repetir un evento entero no existe todavía.
 
 ## Lo que falta
 
