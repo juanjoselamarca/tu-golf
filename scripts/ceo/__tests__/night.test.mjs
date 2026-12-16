@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { resolve, dirname, delimiter } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
-import { createNightRunner, plazoDelIntento } from '../night.mjs';
+import { createNightRunner, plazoDelIntento, enHorario } from '../night.mjs';
 import { RESUME_TASK } from '../windows.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -564,12 +564,31 @@ describe('scheduler v4 — noches simuladas', { timeout: 120000 }, () => {
     expect(git(['ls-remote', '--heads', 'origin', branch], repo)).toContain(branch);
   });
 
-  it('z4) misión: ningún intento pasa de la hora tope; el resumen y las noches normales conservan su plazo', () => {
-    const mision = { finHora: '10:30' };
-    const largo = { prefix: 'feat', timeout: 180 };
-    expect(plazoDelIntento({ mision }, largo, at(2, 9, 30))).toBe(H);
-    expect(plazoDelIntento({ mision }, largo, at(1, 23))).toBe(3 * H);
-    expect(plazoDelIntento({ mision }, { prefix: null, timeout: 30 }, at(2, 10, 45))).toBe(H / 2);
-    expect(plazoDelIntento({}, largo, at(2, 9, 30))).toBe(3 * H);
+  it('z4) plazos: las etapas previas reservan 90 min para la última, nadie pasa del tope y la misión no revive de tarde', () => {
+    const etapa = { name: 'm1', prefix: 'feat', timeout: 180 };
+    const ultima = { name: 'm2', prefix: 'fix', timeout: 180 };
+    const n = { nightId: '2026-10-02', mision: { finHora: '10:30', agentes: [etapa, ultima] } };
+    expect(plazoDelIntento(n, etapa, at(2, 8))).toBe(H);
+    expect(plazoDelIntento(n, ultima, at(2, 9, 30))).toBe(H);
+    expect(plazoDelIntento(n, etapa, at(2, 0, 30))).toBe(3 * H);
+    expect(plazoDelIntento(n, { prefix: null, timeout: 30 }, at(2, 10, 45))).toBe(H / 2);
+    expect(plazoDelIntento({ nightId: '2026-10-02' }, etapa, at(2, 9, 30))).toBe(3 * H);
+    expect([at(2, 10, 29), at(2, 10, 31), at(2, 21)].map(ms => enHorario(n, ms))).toEqual([true, false, false]);
+    expect([at(2, 7, 29), at(2, 8), at(2, 21)].map(ms => enHorario({ nightId: '2026-10-02' }, ms))).toEqual([true, false, true]);
+  });
+
+  it('z5) sin red al cambiar de noche: los commits de la misión no se borran y se avisa', async () => {
+    const reset = at(2, 12);
+    const { runner, repo } = setup({ probe: probe({ fiveReset: reset }), agents: { m1: [{ kind: 'limit_five', turns: 10, commit: true, resetAt: reset }], 'resumen-ceo': [{ kind: 'ok' }, { kind: 'ok' }] } });
+    conMision();
+    clock = at(2, 8);
+    await runner.runNight();
+    const { wtPath } = job('r1:m1');
+    git(['remote', 'set-url', 'origin', resolve(T, 'no-existe.git')], repo);
+    clock = at(3, 0, 30);
+    await runner.runNight();
+    expect(git(['log', '-1', '--format=%s'], wtPath)).toContain('avance');
+    expect(night().nightId).toBe('2026-10-03');
+    expect(night().notifications.some(x => x.kind === 'p0' && x.text.includes(wtPath))).toBe(true);
   });
 });

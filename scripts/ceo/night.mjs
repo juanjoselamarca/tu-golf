@@ -34,7 +34,7 @@ import {
   scheduleResume, clearResume, resumeScheduledAt, listClaudeCli, killTree,
   acquirePidLock, releasePidLock, lockHolder,
 } from './windows.mjs';
-import { ensureWorktree, headFingerprint, removeWorktree, rescueBranch, envParaClaude } from './worktree.mjs';
+import { ensureWorktree, headFingerprint, removeWorktree, rescueBranch, perderiaCommits, envParaClaude } from './worktree.mjs';
 import { runClaude, claudeBin, claudeVersion, versionLt } from './runner.mjs';
 import { sendNew, editIfChanged, flushNotifications } from './telegram.mjs';
 import { createCoverage } from './coverage.mjs';
@@ -78,29 +78,41 @@ export function quietPassed(ms) {
 }
 
 /** ¿Se puede empezar un trabajo nuevo? De 20:00 a 07:29 (la noche de los agentes). */
-export function inNightWindow(ms, fin = NIGHT_END) {
+export function inNightWindow(ms) {
   const d = new Date(ms);
-  return d.getHours() >= 20 || d.getHours() < fin.h || (d.getHours() === fin.h && d.getMinutes() < fin.m);
+  return d.getHours() >= 20 || d.getHours() < NIGHT_END.h || (d.getHours() === NIGHT_END.h && d.getMinutes() < NIGHT_END.m);
 }
 
-/** Hora tope de una noche: la de su misión ("10:30") o NIGHT_END. */
-export function finDeLaNoche(night) {
-  const [h, m] = (night?.mision?.finHora ?? '').split(':').map(Number);
-  return Number.isInteger(h) && Number.isInteger(m) ? { h, m } : NIGHT_END;
+// Al final de una misión se guarda este tiempo para su última etapa (verificar y entregar), y una etapa
+// intermedia no parte si le queda menos que MISION_MINIMO_MS.
+const MISION_RESERVA_MS = 90 * 60 * 1000;
+const MISION_MINIMO_MS = 15 * 60 * 1000;
+
+/** Instante tope de una noche de misión: su finHora del día del nightId. null = noche normal. */
+export function topeDeMision(night) {
+  if (!night?.mision) return null;
+  const [h, m] = night.mision.finHora.split(':').map(Number);
+  const [y, mes, d] = night.nightId.split('-').map(Number);
+  return new Date(y, mes - 1, d, h, m).getTime();
 }
 
-/**
- * Plazo de un intento. En una noche de misión, además, nadie pasa de la hora tope: el trabajo se entrega a esa hora.
- * Un trabajo que parte pegado al tope tiene al menos 5 min para dejar todo commiteado.
- */
+/** ¿Se puede empezar trabajo a esa hora? Una misión termina en su tope y no revive esa tarde. */
+export function enHorario(night, ms) {
+  const tope = topeDeMision(night);
+  return tope == null ? inNightWindow(ms) : ms < tope;
+}
+
+/** Tiempo que queda para un agente de la misión (las etapas previas dejan la reserva de la última). Infinity = sin tope. */
+export function restanteDeMision(night, cfg, ms) {
+  const tope = topeDeMision(night);
+  if (tope == null || !cfg.prefix) return Infinity; // el resumen corre después de la hora tope
+  const esLaUltima = night.mision.agentes.at(-1).name === cfg.name;
+  return tope - (esLaUltima ? 0 : MISION_RESERVA_MS) - ms;
+}
+
+/** Plazo de un intento: el del agente, sin pasar de lo que queda de la misión (mínimo 5 min para commitear). */
 export function plazoDelIntento(night, cfg, ms) {
-  const plazo = cfg.timeout * 60 * 1000;
-  if (!night?.mision || !cfg.prefix) return plazo; // el resumen corre después de la hora tope
-  const fin = finDeLaNoche(night);
-  const tope = new Date(ms);
-  if (tope.getHours() >= 20) tope.setDate(tope.getDate() + 1);
-  tope.setHours(fin.h, fin.m, 0, 0);
-  return Math.min(plazo, Math.max(5 * 60 * 1000, tope.getTime() - ms));
+  return Math.min(cfg.timeout * 60 * 1000, Math.max(5 * 60 * 1000, restanteDeMision(night, cfg, ms)));
 }
 
 /** Próximo instante con quietPassed (para programar el briefing). */
@@ -154,10 +166,27 @@ export function createNightRunner(ctx) {
 
   // ─── Apertura de la noche ──────────────────────────────────────────────────
 
+  /** Cierra un trabajo de misión que no se va a retomar, sin perder commits. */
+  function soltarTrabajo(night, j) {
+    if (j.wtPath && existsSync(j.wtPath)) {
+      const wt = { repoRoot, wtPath: j.wtPath, branch: j.branch };
+      const rama = rescueBranch(wt);
+      if (perderiaCommits(wt)) {
+        notify(night, `⚠️ ${j.agent} (misión) quedó a medias y no pude subir sus commits. No borré nada: siguen en ${j.wtPath}.`, { now: now(), kind: 'p0' });
+        return;
+      }
+      if (rama) notify(night, `💾 ${j.agent} (misión) quedó a medias; su avance está en la rama ${rama}.`, { now: now() });
+      removeWorktree(wt);
+    }
+    if (!TERMINAL.has(j.status)) j.status = 'expired';
+  }
+
   function openNight() {
     const active = loadJson(activeFile);
     const prev = active ? loadJson(nightFile(active.nightId)) : null;
-    if (prev && prev.status !== 'done' && now() - Date.parse(prev.startedAt) < NIGHT_MAX_AGE_MS) {
+    // Una misión solo se retoma el mismo día: después parte una noche normal.
+    const misionVencida = prev?.mision && localDate(now()) !== prev.nightId;
+    if (prev && !misionVencida && prev.status !== 'done' && now() - Date.parse(prev.startedAt) < NIGHT_MAX_AGE_MS) {
       prev.status = 'running';
       log(`Retomando la noche ${prev.nightId}.`);
       return prev;
@@ -166,12 +195,7 @@ export function createNightRunner(ctx) {
     let carried = [];
     if (prev?.mision && !prev.carriedInto) {
       // La misión es de una sola noche: lo que quedó a medias no se arrastra; sus commits quedan en la rama.
-      for (const j of prev.jobs.filter(x => x.wtPath && existsSync(x.wtPath))) {
-        const rama = rescueBranch({ repoRoot, wtPath: j.wtPath, branch: j.branch });
-        if (rama) notify(prev, `💾 ${j.agent} (misión) quedó a medias; su avance está en la rama ${rama}.`, { now: now() });
-        removeWorktree({ repoRoot, wtPath: j.wtPath, branch: j.branch });
-        j.status = 'expired';
-      }
+      for (const j of prev.jobs) soltarTrabajo(prev, j);
     } else if (prev && !prev.carriedInto) {
       const co = carryOver(prev);
       carried = co.carried;
@@ -403,7 +427,7 @@ export function createNightRunner(ctx) {
       notify(night, `La noche ${night.nightId} ya esperó ${MAX_WAITS_PER_NIGHT} renovaciones de cupo; se cierra para no quedar en bucle.`, { now: now() });
       return finish(night);
     }
-    if (!inNightWindow(until, finDeLaNoche(night))) {
+    if (!enHorario(night, until)) {
       log(`El cupo se renueva ${new Date(until).toLocaleString('es-CL')}, fuera de la noche: cierro y lo pausado sigue la próxima.`);
       return finish(night);
     }
@@ -531,7 +555,7 @@ export function createNightRunner(ctx) {
         // no se lanza nada a ciegas, pero tampoco se pierde la noche: se reprograma.
         night.cliReschedules = (night.cliReschedules || 0) + 1;
         const retryAt = now() + CLI_RESCHEDULE_MS;
-        if (night.cliReschedules <= MAX_CLI_RESCHEDULES && inNightWindow(retryAt, finDeLaNoche(night))) {
+        if (night.cliReschedules <= MAX_CLI_RESCHEDULES && enHorario(night, retryAt)) {
           night.status = 'waiting';
           night.resumeAt = new Date(retryAt).toISOString();
           scheduleResume({ at: retryAt, scriptPath, repoRoot });
@@ -571,7 +595,16 @@ export function createNightRunner(ctx) {
 
         const job = nextJob(night);
         if (!job) break;
-        if (!inNightWindow(now(), finDeLaNoche(night))) { log(`Pasó la hora tope (${night.mision?.finHora ?? '07:30'}): no empiezo trabajo nuevo; lo pendiente sigue la próxima noche.`); break; }
+        if (!enHorario(night, now())) { log(`Pasó la hora tope (${night.mision?.finHora ?? '07:30'}): no empiezo trabajo nuevo; lo pendiente sigue la próxima noche.`); break; }
+
+        const cfg = cfgDe(night, job.agent);
+        if (cfg && restanteDeMision(night, cfg, now()) < MISION_MINIMO_MS && night.mision.agentes.at(-1).name !== cfg.name) {
+          log(`${job.agent}: no alcanza el tiempo; se lo dejo a la última etapa.`);
+          job.status = 'expired';
+          soltarTrabajo(night, job);
+          save(night);
+          continue;
+        }
 
         const r = await runJob(night, job);
         if (r.poolEmpty) { log(`Pozo de la noche agotado (US$${night.budget.spentUsd.toFixed(1)} de US$${night.budget.poolUsd.toFixed(1)}).`); break; }

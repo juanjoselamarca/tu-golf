@@ -114,6 +114,17 @@ export function rescueBranch({ repoRoot, wtPath, branch }) {
   } catch { return null; }
 }
 
+/**
+ * ¿Borrar este worktree perdería commits? `rescueBranch` devuelve null tanto si no había nada que salvar como si
+ * el push falló (PC recién despierto, sin red), así que no alcanza para decidir. Ante la duda, sí los perdería.
+ */
+export function perderiaCommits({ repoRoot, wtPath, branch }) {
+  try {
+    if (!Number(git(['rev-list', '--count', 'origin/main..HEAD'], wtPath))) return false;
+    return !git(['ls-remote', '--heads', 'origin', branch], repoRoot).includes(git(['rev-parse', 'HEAD'], wtPath));
+  } catch { return true; }
+}
+
 function removeDir(dir) {
   const nm = resolve(dir, 'node_modules');
   try { execFileSync('cmd', ['/c', 'rmdir', nm], { stdio: 'ignore', windowsHide: true }); } catch { /* no estaba */ }

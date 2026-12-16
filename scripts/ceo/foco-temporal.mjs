@@ -60,7 +60,7 @@ export function misionDe(foco, nightId, log = () => {}) {
 
 /** Bloque de prompt del foco para esa noche, o '' si no rige. */
 export function bloqueFoco(foco, nightId) {
-  if (!focoVigente(foco, nightId)) return '';
+  if (!focoVigente(foco, nightId) || (foco.noches && !foco.noches[nightId])) return '';
   return [
     `## FOCO TEMPORAL DE ESTA NOCHE (vigente hasta el ${foco.hasta}, inclusive) — ${foco.titulo}`,
     '',

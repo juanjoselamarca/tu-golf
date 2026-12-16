@@ -124,6 +124,9 @@ describe('medición', () => {
       hist.push({ at: new Date(day + 8 * H).toISOString(), seven: { utilization: 0.2 + delta, resetsAt: 1 } });
     });
     expect(measuredDailyUse(hist)).toBeCloseTo(0.07, 5);
+    // Una misión nocturna que sigue gastando de mañana no es uso diurno de Juanjo.
+    const deAgentes = hist.map(h => ({ ...h, source: 'mision-x-a1', seven: { ...h.seven, utilization: 0.99 } }));
+    expect(measuredDailyUse([...hist, ...deAgentes])).toBeCloseTo(0.07, 5);
   });
 });
 

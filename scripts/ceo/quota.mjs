@@ -161,6 +161,7 @@ export function measuredDailyUse(history) {
   const byDay = new Map();
   for (const h of history) {
     if (h?.seven?.utilization == null || !h.at) continue;
+    if (h.source && !['probe', 'watchdog'].includes(h.source)) continue; // lectura de un agente (una misión llega a las 10:30)
     const d = new Date(h.at);
     const hour = d.getHours();
     if (hour < 8) continue; // de noche consumen los agentes

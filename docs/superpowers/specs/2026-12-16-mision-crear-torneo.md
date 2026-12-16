@@ -81,8 +81,8 @@ de pareja automático y la hoja de revisión antes de iniciar.
 - Nada de datos de prueba en producción. Todo se prueba en la app local contra la base de pruebas
   (`docs/claude/base-de-pruebas.md`): `node --env-file=.env.local scripts/test-db/e2e-local.mjs -- <spec> --project=mobile-chromium-auth`.
 - Lo de `.github/critical-zone-paths.txt` no se mergea de noche: incluye `src/golf/torneo/`, `src/components/torneo/`,
-  `src/app/torneo/[slug]/` y migraciones. Importa de ahí sin modificar. Si un ahorro lo exige de verdad, va en un PR
-  aparte que queda abierto y ningún otro PR depende de él.
+  `src/app/torneo/[slug]/` y migraciones. Importa de ahí sin modificar. Si un ahorro lo exige de verdad, descríbelo en la
+  bitácora (archivo, cambio, toques que ahorra) para hacerlo de día; no lo mezcles en tu PR.
 - Si cambias un botón o un texto que usan los specs, actualiza en el mismo PR `e2e/helpers/simulacion-lb`,
   `e2e/helpers/organizador-editor.ts` y los specs afectados.
 - Memoria del PC justa (~1,6 GB libres): un build o navegador a la vez y ciérralo al terminar.

@@ -54,6 +54,8 @@ describe('noche de misión', () => {
   it('rige solo su noche: ni la anterior, ni la siguiente, ni una segunda noche del mismo día', () => {
     expect(misionDe(foco(), '2026-12-05')).toEqual(mision);
     for (const otra of ['2026-12-04', '2026-12-06', '2026-12-05-2']) expect(misionDe(foco(), otra), otra).toBeNull();
+    expect(bloqueFoco(foco(), '2026-12-05')).toContain('LB Open');
+    expect(bloqueFoco(foco(), '2026-12-05-2')).toBe('');
     expect(misionDe(FOCO, '2026-12-05')).toBeNull();
     expect(misionDe(null, '2026-12-05')).toBeNull();
   });
