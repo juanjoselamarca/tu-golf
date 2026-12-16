@@ -96,13 +96,6 @@ test('PR-3 #7+#8: wizard muestra admin nombre + panel blockers visible', async (
 
   await page.screenshot({ path: path.join(OUT, 'pr3-wizard-initial.png'), fullPage: true })
 
-  // Modal de inicio "Empezar desde cero" — buscar y cerrar si aparece
-  const startBtn = page.getByRole('button', { name: /empezar desde cero|cero/i }).first()
-  if (await startBtn.count() > 0) {
-    await startBtn.click().catch(() => {})
-    await page.waitForTimeout(800)
-  }
-
   // Sección Admins — el owner debe mostrar nombre real, NO "(sin nombre)"
   const sinNombre = page.getByText('(sin nombre)')
   const adminCount = await sinNombre.count()

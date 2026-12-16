@@ -3,7 +3,7 @@
 // src/app/organizador/nuevo/TournamentDraftEditor.tsx
 //
 // Componente raíz del editor de torneos. Solo cablea:
-// - Ciclo de vida del borrador (`useDraftSession`): modal de arranque, carga, reset.
+// - Ciclo de vida del borrador (`useDraftSession`): arranque directo, otras formas de empezar, carga, reset.
 // - Acciones sobre el borrador (`useDraftActions`): cambios manuales, IA, crear torneo.
 // - Header / hero IA / secciones (+ errores por sección) / footer / preview modal.
 // - «Evento de dos formatos» (`evento`): el aviso del paso arriba; los hooks llevan el evento a la URL y al crear.
@@ -11,8 +11,9 @@
 // La lógica vive en `hooks/`, la vista en `components/`, los datos en
 // `@/lib/data/tournament-drafts` y el estado en `@/lib/draft/store`.
 
-import { useCallback, useMemo, useState, useTransition } from 'react'
+import { useCallback, useEffect, useMemo, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
+import { ChevronLeft } from 'lucide-react'
 import { useDraftStore, type CollaboratorInfo } from '@/lib/draft/store'
 import { pageStyle } from './styles'
 import type { CourseOption, DraftSummary, TournamentSummary } from './types'
@@ -40,6 +41,9 @@ import { TeesSection } from './sections/TeesSection'
 import { InscripcionSection } from './sections/InscripcionSection'
 import { PremiosSection } from './sections/PremiosSection'
 import { AdminsSection, type Collaborator as AdminCollaborator } from './sections/AdminsSection'
+import { OtrasFormasDeEmpezar } from './components/OtrasFormasDeEmpezar'
+import { borradorSinTocar } from '@/lib/draft/borrador-sin-tocar'
+import type { Arranque } from './arranque'
 import { AvisoDelEvento } from './components/EventoNuevo'
 import { rutaDelPrimerTorneo, rutaDelSegundoTorneo, type EventoNuevo } from './evento-nuevo'
 import { olvidarEventoDelBorrador, rutaDelBorrador } from './evento-del-borrador'
@@ -54,6 +58,8 @@ export interface TournamentDraftEditorProps {
   /** Torneos suyos que pueden ser el torneo 1 de un evento nuevo. */
   libresParaEvento?: TournamentSummary[]
   initialDraftId?: string
+  /** Sin borrador en la URL: cómo parte solo (lo arma la página). */
+  arranque?: Arranque | null
   /** «Evento de dos formatos»: en qué paso va (lo arma la página desde la URL). */
   evento?: EventoNuevo | null
 }
@@ -76,10 +82,11 @@ export default function TournamentDraftEditor({
   recentTournaments,
   libresParaEvento = [],
   initialDraftId,
+  arranque = null,
   evento = null,
 }: TournamentDraftEditorProps) {
   const router = useRouter()
-  const session = useDraftSession(initialDraftId, evento)
+  const session = useDraftSession(initialDraftId, evento, arranque)
   const { applyChangeManual, applyAssistantConfig, createTournament, discardUnsaved } = useDraftActions(evento)
   const errors = useDraftErrors()
   const [previewOpen, setPreviewOpen] = useState(false)
@@ -89,6 +96,15 @@ export default function TournamentDraftEditor({
   // todavía no pasa el schema (queda en pantalla con su error, no se guarda).
   const config = useDraftStore((s) => s.displayConfig)
   const collaborators = useDraftStore((s) => s.collaborators)
+  // Recién abierto desde cero se ofrecen las otras formas de empezar; siguen ahí aunque ya haya escrito algo.
+  const [partioDeCero] = useState(arranque?.tipo === 'cero')
+  const ofreceOtrasFormas = !evento && (partioDeCero || borradorSinTocar(config))
+  // Lo primero que falta es el nombre: el cursor ya está ahí.
+  const editorListo = !session.showStartModal && !session.loading && !!draftId
+  useEffect(() => {
+    if (!editorListo || useDraftStore.getState().displayConfig?.name) return
+    document.getElementById('t-name')?.focus({ preventScroll: true })
+  }, [editorListo])
   const syncStatus = useDraftStore((s) => s.syncStatus)
   const pendingChanges = useDraftStore((s) => s.pendingChanges)
 
@@ -128,6 +144,15 @@ export default function TournamentDraftEditor({
 
   if (session.showStartModal) {
     return (
+      <div style={pageStyle}>
+      {session.volverAlBorrador && (
+        <div style={volverFilaStyle}>
+          <button type="button" style={volverStyle} onClick={session.volverAlBorrador}>
+            <ChevronLeft size={18} aria-hidden="true" />
+            Volver al torneo
+          </button>
+        </div>
+      )}
       <StartModal
         recentTournaments={recentTournaments}
         existingDrafts={existingDrafts}
@@ -144,6 +169,7 @@ export default function TournamentDraftEditor({
         onEmpezarJuntoAlPrimero={session.startJuntoAlPrimero}
         onSalirDelEvento={evento?.paso === 'primero' ? salirDelEvento : undefined}
       />
+      </div>
     )
   }
 
@@ -180,7 +206,14 @@ export default function TournamentDraftEditor({
           onDiscardUnsaved={discardUnsaved}
         />
 
-        <AssistantHero draftId={draftId} onChangeApplied={applyAssistantConfig} plegado={!!evento} />
+        {ofreceOtrasFormas && (
+          <OtrasFormasDeEmpezar
+            onVerOtras={session.verOtrasFormas}
+            onEmpezarEvento={empezarEvento}
+            entrandoAlEvento={entrandoAlEvento}
+            libresParaEvento={libresParaEvento}
+          />
+        )}
 
         {/* Secciones del formulario — fuente de verdad editable manualmente.
             Debajo de cada una, los errores de las keys que edita. */}
@@ -216,6 +249,9 @@ export default function TournamentDraftEditor({
             draftId={draftId}
           />
           <FieldErrors keys={SECTION_KEYS.admins} sectionMessages={sectionMessages} />
+
+          {/* Al final y cerrado: es una ayuda opcional, no el primer paso (Juanjo 16-dic). */}
+          <AssistantHero draftId={draftId} onChangeApplied={applyAssistantConfig} plegado />
 
           <DraftFooter
             draftId={draftId}
@@ -254,6 +290,24 @@ const formStackStyle: React.CSSProperties = {
   flexDirection: 'column',
   gap: 14,
   minWidth: 0,
+}
+
+const volverFilaStyle: React.CSSProperties = { maxWidth: 560, margin: '0 auto', padding: '12px 16px 0' }
+
+const volverStyle: React.CSSProperties = {
+  appearance: 'none',
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: 4,
+  minHeight: 44,
+  padding: 0,
+  border: 'none',
+  background: 'transparent',
+  color: 'var(--brand-on-bg)',
+  fontFamily: 'inherit',
+  fontSize: 14,
+  fontWeight: 600,
+  cursor: 'pointer',
 }
 
 const loadingPanelStyle: React.CSSProperties = {

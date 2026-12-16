@@ -93,7 +93,6 @@ async function prepararEvento(p: Page, b: Bitacora): Promise<Evento> {
 
 async function crearTorneo(p: Page, b: Bitacora, nombre: string, formato: 'Match Play' | 'Scramble', hoyos: string): Promise<string> {
   await p.goto('/organizador/nuevo')
-  await p.getByRole('button', { name: /Empezar desde cero/i }).click()
   await p.getByRole('heading', { name: /^Qué torneo$/i }).waitFor({ timeout: 20_000 })
   const main = p.getByRole('main')
   await main.getByRole('textbox', { name: 'Nombre' }).first().fill(nombre)

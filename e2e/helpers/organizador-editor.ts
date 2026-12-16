@@ -14,24 +14,25 @@ export async function esperarEditorDeBorrador(page: Page): Promise<void> {
 }
 
 /**
- * /organizador/nuevo → "+ Empezar desde cero" → editor de un borrador nuevo (POST /api/torneos/draft).
- * El POST tiene rate limit de 10 borradores por hora por usuario (en memoria por proceso) y una corrida de la suite
- * crea ~8: si se pasa, el 429 se reporta con su causa en vez de un timeout esperando el editor.
+ * /organizador/nuevo abre el editor al tiro, con un borrador nuevo o con el que quedó en blanco.
+ * Crear borradores tiene rate limit de 10 por hora por usuario (en memoria por proceso): si se pasa, la pantalla
+ * muestra las formas de empezar con ese error, y se reporta con su causa en vez de un timeout esperando el editor.
  */
 export async function entrarAlEditorDesdeCero(page: Page): Promise<void> {
   await page.goto('/organizador/nuevo', { waitUntil: 'domcontentloaded' })
-  await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => {})
   expect(page.url(), 'No debería redirigir a /login con sesión válida').not.toContain('/login')
-  const creado = page.waitForResponse(
-    (r) => new URL(r.url()).pathname === '/api/torneos/draft' && r.request().method() === 'POST',
-    { timeout: 15_000 },
-  )
-  await page.getByRole('button', { name: /Empezar desde cero/i }).click()
-  expect(
-    (await creado).status(),
-    'POST /api/torneos/draft falló (429 = rate limit draft-create de 10/h por usuario: hay specs creando de más)',
-  ).toBeLessThan(300)
+  const error = page.getByRole('main').getByRole('alert')
+  await expect(page.getByRole('heading', { name: /^Qué torneo$/i }).or(error).first()).toBeVisible({ timeout: 25_000 })
+  if (await page.getByText(/¿Por dónde empezamos\?/i).isVisible()) {
+    throw new Error(`No se pudo crear el borrador: ${await error.first().innerText().catch(() => 'sin mensaje')}`)
+  }
   await esperarEditorDeBorrador(page)
+}
+
+/** Desde el editor: plantillas, borradores y torneos previos. */
+export async function abrirOtrasFormas(page: Page): Promise<void> {
+  await page.getByTestId('nuevo-otras-formas').click()
+  await expect(page.getByText(/¿Por dónde empezamos\?/i)).toBeVisible({ timeout: 15_000 })
 }
 
 /**

@@ -11,6 +11,7 @@ import {
   COLUMNAS_APTITUD_COURSES,
   type CourseRowParaAptitud,
 } from '@/lib/data/course-aptitud'
+import { borradorSinTocar } from '@/lib/draft/borrador-sin-tocar'
 import { captureError } from '@/lib/error-tracking'
 import { hoyEnChile } from '@/lib/fecha-chile'
 import { TORNEO_SIN_EMPEZAR_STATUSES, torneoSinEmpezar } from '@/golf/tournament-status'
@@ -20,6 +21,8 @@ import { fetchEventoDelTorneo, fueraDeEventos, type EventoDelOrganizador, type E
 export interface DatosDelNuevoTorneo {
   courses: CourseOption[]
   drafts: DraftSummary[]
+  /** Un borrador suyo que abrió y no tocó: «Crear torneo» lo reutiliza en vez de crear otro. */
+  borradorEnBlancoId: string | null
   tournaments: TournamentSummary[]
   /**
    * Sus torneos que pueden ser el torneo 1 de un evento nuevo («Ya lo creé»): sin empezar, de hoy en adelante (en
@@ -36,11 +39,12 @@ export async function fetchDatosDelNuevoTorneo(supabase: SupabaseClient, userId:
     fetchTeesParaAptitud(supabase),
     supabase
       .from('tournament_drafts')
-      .select('id, name, updated_at')
+      .select('id, name, updated_at, config, tournament_draft_collaborators(user_id)')
       .eq('owner_id', userId)
       .eq('status', 'draft')
       .order('updated_at', { ascending: false })
-      .limit(5),
+      // Holgado: los en blanco no se listan y se muestran 5.
+      .limit(20),
     supabase
       .from('tournaments')
       .select('id, name, slug, format, date_start')
@@ -63,11 +67,18 @@ export async function fetchDatosDelNuevoTorneo(supabase: SupabaseClient, userId:
 
   // tournament_drafts.name puede venir como columna generada (config->>name).
   // Normalizamos para que sea string siempre.
-  const drafts: DraftSummary[] = (draftsRes.data ?? []).map((d) => ({
-    id: d.id as string,
-    name: (d.name as string | null) ?? '',
-    updated_at: d.updated_at as string,
-  }))
+  const enBlanco = (draftsRes.data ?? []).filter((d) => borradorSinTocar(d.config))
+  // Con un coorganizador ya invitado no se reutiliza: el torneo nuevo nacería con un administrador que no se eligió.
+  const soloSuyo = enBlanco.find((d) => ((d.tournament_draft_collaborators as unknown[] | null) ?? []).length <= 1)
+  const borradorEnBlancoId = (soloSuyo?.id as string | undefined) ?? null
+  const drafts: DraftSummary[] = (draftsRes.data ?? [])
+    .filter((d) => !enBlanco.includes(d))
+    .slice(0, 5)
+    .map((d) => ({
+      id: d.id as string,
+      name: (d.name as string | null) ?? '',
+      updated_at: d.updated_at as string,
+    }))
 
   // Aptitud de cada cancha precalculada en el servidor. Al cliente le viaja el
   // veredicto (2 booleanos + mensaje), no los ratings crudos de las ~477 filas
@@ -102,7 +113,7 @@ export async function fetchDatosDelNuevoTorneo(supabase: SupabaseClient, userId:
         .filter((t) => t.slug)
         .slice(0, 20)
 
-  return { courses, drafts, tournaments, libresParaEvento }
+  return { courses, drafts, borradorEnBlancoId, tournaments, libresParaEvento }
 }
 
 /** El primer torneo de un «Evento de dos formatos», ya creado: el segundo se juega junto a él. */

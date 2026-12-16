@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { renderHook, act, waitFor } from '@testing-library/react'
+import { StrictMode } from 'react'
 import { createInitialConfig } from '@/lib/draft/initial-config'
 import { useDraftStore } from '@/lib/draft/store'
 import type { DraftRecord } from '@/lib/data/tournament-drafts'
@@ -17,6 +18,7 @@ const data = vi.hoisted(() => ({
 }))
 vi.mock('@/lib/data/tournament-drafts', () => data)
 
+import { eventoRecordadoDelBorrador, recordarEventoDelBorrador } from '../evento-del-borrador'
 import { useDraftSession } from './useDraftSession'
 
 function record(id: string, over: Partial<DraftRecord> = {}): DraftRecord {
@@ -199,6 +201,87 @@ describe('useDraftSession — modal de arranque', () => {
     expect(result.current.showStartModal).toBe(false)
     expect(router.replace).toHaveBeenCalledWith('/organizador/nuevo?draft=old1')
     await waitFor(() => expect(useDraftStore.getState().draftId).toBe('old1'))
+  })
+})
+
+describe('useDraftSession — arranque directo', () => {
+  const cero = { tipo: 'cero', borradorId: null } as const
+
+  it('desde cero: crea UN borrador (también con los effects repetidos de StrictMode) y no pregunta nada', async () => {
+    data.createDraft.mockResolvedValue(record('a1'))
+    data.fetchDraft.mockResolvedValue(record('a1'))
+    const { result } = renderHook(() => useDraftSession(undefined, null, cero), { wrapper: StrictMode })
+    expect(result.current.showStartModal).toBe(false)
+    expect(result.current.loading).toBe(true)
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    expect(data.createDraft).toHaveBeenCalledTimes(1)
+    expect(router.replace).toHaveBeenCalledWith('/organizador/nuevo?draft=a1')
+  })
+
+  it('con un borrador en blanco, lo reusa en vez de crear otro; y si era de un evento, deja de serlo', async () => {
+    recordarEventoDelBorrador('b1', { paso: 'primero', nombre: 'LB Open' })
+    data.fetchDraft.mockResolvedValue(record('b1'))
+    const { result } = renderHook(() => useDraftSession(undefined, null, { tipo: 'cero', borradorId: 'b1' }))
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    expect(data.createDraft).not.toHaveBeenCalled()
+    expect(eventoRecordadoDelBorrador('b1')).toBeNull()
+  })
+
+  it('repetir: duplica ese torneo', async () => {
+    data.duplicateDraftFromTournament.mockResolvedValue(record('r1'))
+    data.fetchDraft.mockResolvedValue(record('r1'))
+    const { result } = renderHook(() => useDraftSession(undefined, null, { tipo: 'repetir', torneoId: 't1' }))
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    expect(data.duplicateDraftFromTournament).toHaveBeenCalledWith('t1')
+    expect(router.replace).toHaveBeenCalledWith('/organizador/nuevo?draft=r1')
+  })
+
+  it('el segundo del evento parte con la cancha y la fecha del primero', async () => {
+    const primero = { id: 't1', slug: 'ryder', name: 'Ryder', course_id: '6437dc6e-7f65-4e49-9e5b-e60e69f8a796', date_start: '2026-12-20', hole_count: 18 as const, hoyo_inicio: 1, formato_juego: 'match_play' }
+    data.createDraft.mockResolvedValue(record('s1'))
+    data.fetchDraft.mockResolvedValue(record('s1'))
+    const { result } = renderHook(() => useDraftSession(undefined, { paso: 'segundo', nombre: 'LB', primero }, { tipo: 'junto', borradorId: null }))
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    const config = useDraftStore.getState().config
+    expect(config?.date_start).toBe('2026-12-20')
+    expect(config?.rounds[0].course_id).toBe(primero.course_id)
+  })
+
+  it('si no se puede crear, muestra las formas de empezar con el error', async () => {
+    data.createDraft.mockRejectedValue(new Error('Demasiados intentos'))
+    const { result } = renderHook(() => useDraftSession(undefined, null, cero))
+    await waitFor(() => expect(result.current.showStartModal).toBe(true))
+    expect(result.current.loadError).toBe('Demasiados intentos')
+    expect(result.current.volverAlBorrador).toBeUndefined()
+  })
+
+  it('si se va antes de que termine de crear, no lo trae de vuelta', async () => {
+    let crear: (d: DraftRecord) => void = () => {}
+    data.createDraft.mockReturnValue(new Promise<DraftRecord>((ok) => { crear = ok }))
+    const { unmount } = renderHook(() => useDraftSession(undefined, null, cero))
+    unmount()
+    await act(async () => { crear(record('a1')) })
+    expect(router.replace).not.toHaveBeenCalled()
+  })
+
+  it('otras formas: la plantilla va sobre el borrador en blanco abierto; con algo escrito, abre otro', async () => {
+    const scramble = TOURNAMENT_TEMPLATES.find((t) => t.format === 'scramble')!
+    data.createDraft.mockResolvedValue(record('a1'))
+    data.fetchDraft.mockImplementation(async (id: string) => record(id))
+    const { result } = renderHook(() => useDraftSession(undefined, null, cero))
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    await act(() => result.current.verOtrasFormas())
+    expect(result.current.showStartModal).toBe(true)
+    await act(() => result.current.startFromTemplate(scramble))
+    expect(result.current.showStartModal).toBe(false)
+    expect(data.createDraft).toHaveBeenCalledTimes(1)
+    expect(useDraftStore.getState().config?.format).toBe('scramble')
+
+    data.createDraft.mockResolvedValue(record('a2'))
+    await act(() => result.current.verOtrasFormas())
+    await act(() => result.current.startFromScratch())
+    expect(data.createDraft).toHaveBeenCalledTimes(2)
+    await waitFor(() => expect(useDraftStore.getState().draftId).toBe('a2'))
   })
 })
 

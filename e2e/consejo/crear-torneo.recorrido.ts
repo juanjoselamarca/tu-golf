@@ -42,10 +42,6 @@ test('crear torneo: un campeonato de club desde cero', async ({ page }) => {
 
   await page.goto('/organizador/nuevo', { waitUntil: 'domcontentloaded' })
   expect(page.url()).not.toContain('/login')
-  await expect(page.getByText(/¿Por dónde empezamos\?/i).first()).toBeVisible()
-  await r.pantalla('Por dónde empezamos', 'Empezar un torneo nuevo')
-
-  await r.tocar(page.getByRole('button', { name: /Empezar desde cero/i }), 'Empezar desde cero')
   await esperarEditorDeBorrador(page)
   await r.pantalla('Editor del torneo', 'Completar los datos del torneo hasta poder crearlo')
 

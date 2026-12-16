@@ -31,6 +31,13 @@ async function abrirNuevoTorneo(page: Page, t: ContadorDeToques) {
   await t.tocar(page.getByRole('main').getByRole('link', { name: /Crear torneo/ }).first(), 'Crear torneo (Mis torneos)')
 }
 
+/** El editor abre solo, con el cursor en el nombre. `paso`: el aviso del evento que tiene que mostrar. */
+async function editorAbierto(page: Page, paso?: string) {
+  if (paso) await expect(page.getByTestId('nuevo-evento-aviso')).toContainText(paso, { timeout: 60_000 })
+  await expect(page.locator('#t-name')).toBeFocused({ timeout: 30_000 })
+  await capturar(page, `editor-recien-abierto${paso ? '-segundo' : ''}`)
+}
+
 async function elegirCancha(page: Page, t: ContadorDeToques) {
   await t.escribir(page.getByRole('textbox', { name: 'Buscar cancha' }), 'Leones', 'Buscar cancha')
   await t.tocar(page.locator('div[style*="cursor: pointer"]').filter({ hasText: /Leones/ }).first(), 'Elegir la cancha')
@@ -79,7 +86,7 @@ async function armarTodo(page: Page, t: ContadorDeToques, boton: string, hecho: 
 
 async function torneoIndividual(page: Page, t: ContadorDeToques, nombre: string) {
   await abrirNuevoTorneo(page, t)
-  await t.tocar(page.getByRole('button', { name: /Empezar desde cero/ }), 'Empezar desde cero')
+  await editorAbierto(page)
   await t.escribir(page.locator('#t-name'), nombre, 'Nombre')
   await t.fecha(page.locator('#t-date'), fechaEn(7), 'Fecha')
   await t.tocar(page.getByRole('button', { name: 'Neto', exact: true }), 'Neto')
@@ -110,7 +117,7 @@ test('B · evento de dos torneos: Ryder y parejas', async ({ page }) => {
   await t.escribir(page.getByTestId('nuevo-evento-nombre'), `${PREFIJO_TOQUES} Evento`, 'Nombre del evento')
   await t.tocar(page.getByTestId('nuevo-evento-empezar'), 'Crear el torneo 1')
 
-  await t.tocar(page.getByRole('button', { name: /Empezar desde cero/ }), 'Empezar desde cero')
+  await editorAbierto(page)
   await t.escribir(page.locator('#t-name'), `${PREFIJO_TOQUES} Ryder`, 'Nombre')
   await t.fecha(page.locator('#t-date'), fechaEn(14), 'Fecha')
   await t.tocar(page.getByRole('button', { name: 'Match Play', exact: true }), 'Formato')
@@ -121,7 +128,7 @@ test('B · evento de dos torneos: Ryder y parejas', async ({ page }) => {
   await elegirCancha(page, t)
   await crear(page, t)
 
-  await t.tocar(page.getByTestId('nuevo-evento-copiar-primero'), 'Misma cancha y fecha que el primero')
+  await editorAbierto(page, 'Torneo 2 de 2')
   await t.escribir(page.locator('#t-name'), `${PREFIJO_TOQUES} Parejas`, 'Nombre')
   await t.tocar(page.getByRole('button', { name: 'Scramble', exact: true }), 'Formato')
   await t.tocar(page.getByRole('button', { name: 'Neto', exact: true }), 'Neto')
@@ -168,9 +175,9 @@ async function revisarListaSucia(page: Page) {
 
 test('C · repetir un torneo anterior con otra fecha y los mismos jugadores', async ({ page }) => {
   const t = new ContadorDeToques()
-  await abrirNuevoTorneo(page, t)
-  await t.tocar(page.getByRole('button', { name: new RegExp(NOMBRE_A) }), 'Duplicar el torneo anterior')
-  await t.escribir(page.locator('#t-name'), `${PREFIJO_TOQUES} Repetido`, 'Nombre')
+  await page.goto('/organizador')
+  await t.tocar(page.getByRole('link', { name: `Repetir ${NOMBRE_A}`, exact: true }), 'Repetir (Mis torneos)')
+  await expect(page.locator('#t-name')).toHaveValue(NOMBRE_A, { timeout: 30_000 })
   await t.fecha(page.locator('#t-date'), fechaEn(21), 'Fecha')
   await crear(page, t)
   await revisarListaSucia(page)

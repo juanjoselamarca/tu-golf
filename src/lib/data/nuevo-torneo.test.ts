@@ -3,7 +3,9 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 
 vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn() }))
 
-import { fetchPrimerTorneoDelEvento } from './nuevo-torneo'
+import { createInitialConfig } from '@/lib/draft/initial-config'
+import { fetchDatosDelNuevoTorneo, fetchPrimerTorneoDelEvento } from './nuevo-torneo'
+import { fetchBorradoresDelOrganizador } from './tournaments/lista-organizador'
 
 type Resp = { data?: unknown; error?: { code?: string; message: string } | null }
 
@@ -20,7 +22,7 @@ function cliente(respuestas: Record<string, Resp[]>) {
         const v = lista[Math.min(i, lista.length - 1)]
         return { data: v.data ?? null, error: v.error ?? null }
       }
-      for (const op of ['select', 'eq', 'in', 'or', 'order', 'limit']) cadena[op] = () => cadena
+      for (const op of ['select', 'eq', 'in', 'or', 'order', 'limit', 'range']) cadena[op] = () => cadena
       cadena.maybeSingle = () => Promise.resolve(resolver())
       cadena.then = (ok: (v: unknown) => unknown, ko?: (e: unknown) => unknown) => Promise.resolve(resolver()).then(ok, ko)
       return cadena
@@ -34,6 +36,29 @@ const FILA_RYDER = { ...RYDER, status: 'open' }
 const PH = { ...RYDER, id: 't2', slug: 'padre-hijo', name: 'Padre-Hijo', hoyo_inicio: 10, formato_juego: 'scramble' }
 const conPortada = (t: typeof RYDER) => ({ ...t, status: 'draft', modo_juego: 'neto', date_end: null, course_name: null, organizer_id: 'u1', courses: null })
 const FILA = { id: 'e1', slug: 'lb-open-x', nombre: 'LB Open 2026', organizer_id: 'u1', torneo_primero: 't1', torneo_segundo: 't2' }
+
+describe('borradores en blanco', () => {
+  const fila = (id: string, config: object, colaboradores = 1) => ({
+    id, name: (config as { name?: string }).name ?? null, updated_at: '2026-12-16T10:00:00Z', config,
+    tournament_draft_collaborators: Array.from({ length: colaboradores }, (_, i) => ({ user_id: `u${i}` })),
+  })
+  const copa = { ...createInitialConfig(), name: 'Copa' }
+
+  it('no se listan y uno se ofrece para reusar; con un coorganizador invitado, no', async () => {
+    const filas = [fila('compartido', createInitialConfig(), 2), fila('blanco', createInitialConfig()), fila('copa', copa)]
+    const r = await fetchDatosDelNuevoTorneo(cliente({ tournament_drafts: [{ data: filas }], courses: [{ data: [] }], course_tees: [{ data: [] }] }), 'u1')
+    expect(r.drafts.map((d) => d.id)).toEqual(['copa'])
+    expect(r.borradorEnBlancoId).toBe('blanco')
+    expect(await fetchBorradoresDelOrganizador(cliente({ tournament_drafts: [{ data: filas }] }), 'u1')).toEqual([
+      { id: 'copa', name: 'Copa', updated_at: '2026-12-16T10:00:00Z' },
+    ])
+  })
+
+  it('sin ninguno en blanco, no hay qué reusar', async () => {
+    const r = await fetchDatosDelNuevoTorneo(cliente({ tournament_drafts: [{ data: [fila('copa', copa)] }], courses: [{ data: [] }], course_tees: [{ data: [] }] }), 'u1')
+    expect(r.borradorEnBlancoId).toBeNull()
+  })
+})
 
 describe('fetchPrimerTorneoDelEvento', () => {
   it('libre: ok, con los hoyos que juega', async () => {

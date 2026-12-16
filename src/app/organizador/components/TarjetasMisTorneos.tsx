@@ -2,7 +2,7 @@
 // estado vacío. Vista pura: la página trae los datos y agrupa con `agruparEnEventos`.
 
 import Link from 'next/link'
-import { Trophy, Plus, Calendar, Users, Flag, ChevronRight } from 'lucide-react'
+import { Trophy, Plus, Calendar, Users, Flag, ChevronRight, Repeat } from 'lucide-react'
 import { FORMATS } from '@/golf/formats'
 import { badgeDelTorneo } from '@/golf/tournament-status'
 import { nombreEnElEvento } from '@/golf/torneo/dos-formatos'
@@ -10,6 +10,7 @@ import { rutaPanelDelEvento, rutaPanelDelTorneo } from '@/golf/torneo/entrada-de
 import type { EventoDeLaLista } from '@/golf/torneo/eventos-en-lista'
 import type { TorneoDelOrganizador } from '@/lib/data/tournaments/lista-organizador'
 import { formatDate } from '@/lib/format'
+import { rutaRepetirTorneo } from '@/app/organizador/nuevo/arranque'
 import { rutaDelBorrador } from '@/app/organizador/nuevo/evento-del-borrador'
 
 // Fecha corta canónica (DESIGN.md §8): "1 sep 2026", igual que el resto de la app.
@@ -54,11 +55,25 @@ function ResumenDelTorneo({ t, nombre, inscribeElComite = false }: { t: TorneoDe
   )
 }
 
+/** Dos destinos: el panel (la tarjeta) y repetirlo con otra fecha, con sus mismas reglas y cancha. */
 export function TournamentCard({ tournament: t }: { tournament: TorneoDelOrganizador }) {
   return (
-    <Link href={rutaPanelDelTorneo(t.slug)} className="block rounded-2xl border p-4" style={tarjeta}>
-      <ResumenDelTorneo t={t} nombre={t.name} />
-    </Link>
+    <div className="rounded-2xl border" style={tarjeta}>
+      <Link href={rutaPanelDelTorneo(t.slug)} className="block px-4 pt-4 pb-1">
+        <ResumenDelTorneo t={t} nombre={t.name} />
+      </Link>
+      <div className="flex justify-end px-2 pb-1">
+        <Link
+          href={rutaRepetirTorneo(t.id)}
+          className="inline-flex min-h-[44px] items-center gap-1.5 px-2 text-sm font-semibold"
+          style={{ color: 'var(--brand-on-bg)' }}
+          aria-label={`Repetir ${t.name}`}
+        >
+          <Repeat size={15} aria-hidden="true" />
+          Repetir
+        </Link>
+      </div>
+    </div>
   )
 }
 
