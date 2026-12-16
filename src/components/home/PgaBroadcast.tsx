@@ -116,7 +116,7 @@ export default function PgaBroadcast() {
         {/* En "próximo evento" la tarjeta ya trae el nombre: no se repite en la cabecera. */}
         {showBoard && (tour || roundLabel) && (
           <span className="phr">
-            {tour && <span className="tour">{tour}</span>}
+            {tour && <span className="ptour">{tour}</span>}
             {roundLabel && <span className="rd">{roundLabel}</span>}
           </span>
         )}
@@ -138,7 +138,7 @@ export default function PgaBroadcast() {
                     {!p.isTeam && p.flag
                       ? /* eslint-disable-next-line @next/next/no-img-element */ <img className="fg" src={p.flag} alt="" loading="lazy" decoding="async" />
                       : <span className="fg" style={{ background: 'rgba(255,255,255,0.08)' }} />}
-                    <span className="pn">{isChamp && <Trophy />}{p.name}</span>
+                    <span className="pn">{isChamp && <Trophy />}<span className="pnn">{p.name}</span></span>
                     <span className="pt">{p.thru}</span>
                     <span className={`ptd${todayDash ? ' dash' : todayOver ? ' over' : ''}`}>{todayDash ? '–' : dash(p.today)}</span>
                     <span className={`ps${p.score?.startsWith('-') ? ' u' : ''}`}>{dash(p.score)}</span>

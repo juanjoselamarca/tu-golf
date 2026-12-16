@@ -169,7 +169,7 @@ html:not([data-sesion]) .home-mkt .solo-con-sesion{display:none}
 .home-mkt .pgalive .live.done .ld{background:var(--gain);animation:none}
 @keyframes pga-pp{0%{box-shadow:0 0 0 0 rgba(255,90,77,.6)}70%{box-shadow:0 0 0 7px rgba(255,90,77,0)}100%{box-shadow:0 0 0 0 rgba(255,90,77,0)}}
 .home-mkt .pgalive .phr{display:flex;flex-direction:column;align-items:flex-end;gap:1px;min-width:0;max-width:56%}
-.home-mkt .pgalive .tour{font-family:var(--font-dm-mono),'DM Mono',monospace;font-size:10.5px;color:var(--ivory);font-weight:500;letter-spacing:.03em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.home-mkt .pgalive .ptour{font-family:var(--font-dm-mono),'DM Mono',monospace;font-size:10.5px;color:var(--ivory);font-weight:500;letter-spacing:.03em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .home-mkt .pgalive .rd{font-family:var(--font-dm-mono),'DM Mono',monospace;font-size:8.5px;color:var(--gold-ant);letter-spacing:.06em;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .home-mkt .pgalive .pwin{position:relative;height:150px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:rgba(203,177,136,0.4) transparent}
 .home-mkt .pgalive .pwin::-webkit-scrollbar{width:5px}
@@ -180,7 +180,8 @@ html:not([data-sesion]) .home-mkt .solo-con-sesion{display:none}
 .home-mkt .pgalive .prow{display:grid;grid-template-columns:26px 20px 1fr 38px 32px 44px;align-items:center;gap:8px;padding:0 15px;height:46px;border-bottom:1px solid rgba(203,177,136,0.07);content-visibility:auto;contain-intrinsic-size:auto 46px}
 .home-mkt .pgalive .prow .pp{font-family:var(--font-dm-mono),'DM Mono',monospace;font-size:12px;color:var(--mute)}
 .home-mkt .pgalive .prow .fg{width:22px;height:15px;border-radius:2px;object-fit:cover;display:block;box-shadow:0 0 0 1px rgba(255,255,255,0.08)}
-.home-mkt .pgalive .prow .pn{font-size:13px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center}
+.home-mkt .pgalive .prow .pn{font-size:13px;font-weight:500;min-width:0;display:flex;align-items:center}
+.home-mkt .pgalive .prow .pnn{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .home-mkt .pgalive .prow .pt{font-family:var(--font-dm-mono),'DM Mono',monospace;font-size:11px;color:var(--mute);text-align:right}
 .home-mkt .pgalive .prow .ptd{font-family:var(--font-dm-mono),'DM Mono',monospace;font-size:12px;text-align:right;color:var(--ivory)}
 .home-mkt .pgalive .prow .ptd.over{color:var(--leak)}
