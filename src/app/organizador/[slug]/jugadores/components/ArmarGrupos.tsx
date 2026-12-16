@@ -62,7 +62,13 @@ function Armado({ players, groups, categories, tournament, avisar }: Props & { t
   const tapGuard = useTapGuard()
   // Al armar, el botón tocado desaparece: el foco pasa a lo que sigue.
   const verGrupos = useRef<HTMLButtonElement>(null)
-  useEffect(() => { if (hecho) verGrupos.current?.focus({ preventScroll: true }) }, [hecho])
+  const botonArmar = useRef<HTMLButtonElement>(null)
+  const habia = useRef(false)
+  useEffect(() => {
+    if (hecho) verGrupos.current?.focus({ preventScroll: true })
+    else if (habia.current) botonArmar.current?.focus({ preventScroll: true })
+    habia.current = hecho != null
+  }, [hecho])
   const { armarMatches, armarGrupos, deshacerArmado, ocupado } = useArmadoRapido({
     tournament, players, lados, gruposFijos: false, fetchGroups: async () => avisar(),
     horario: { inicio, intervalo: INTERVALO_DE_SALIDA_POR_DEFECTO, porSalida: gruposPorSalidaPorDefecto(formato, tamanoDelEquipo ?? 2) },
@@ -88,9 +94,15 @@ function Armado({ players, groups, categories, tournament, avisar }: Props & { t
   // Uno que llega tarde no abre un grupo: entra al que tiene espacio (`planDeGrupos`).
   const entraAUno = !equipos && libres.length === 1 && groups.some((g) => g.players.length > 0 && g.players.length < tamano)
   const armadas = unidad.uno === 'pareja' ? ['armada', 'armadas'] : ['armado', 'armados']
-  const porNumero = `Por ${presentacionHandicapInscrito(tournament.hcp_calc_mode).enFrase}`
+  const { enFrase } = presentacionHandicapInscrito(tournament.hcp_calc_mode)
+  const porNumero = `Por ${enFrase}`
   const ordenes = [{ valor: 'lista', texto: 'Orden de lista' }, { valor: 'indice', texto: porNumero }] as const
 
+  const textoDeLoHecho = (h: ArmadoHecho) => {
+    const listos = `${plural(h.grupos)} ${h.grupos === 1 ? armadas[0] : armadas[1]}`
+    if (h.incompleto) return `${listos}. Falta alguna hora o quién anota.`
+    return h.creados.length === 0 ? 'Listo, quedaron en los grupos que tenías.' : `${listos}, con hora de salida.`
+  }
   const armar = () => tapGuard(async () => {
     const h = await armarGrupos({ tamano, orden, unidad, equipos })
     if (h) { setHecho(h); setCambiando(false) }
@@ -104,8 +116,10 @@ function Armado({ players, groups, categories, tournament, avisar }: Props & { t
       <div role="status" style={{ fontSize: 15, color: 'var(--text)' }}>
         {hecho && (
           <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <CheckCircle size={20} aria-hidden="true" style={{ flexShrink: 0, color: 'var(--status-live-fg)' }} />
-            {hecho.creados.length === 0 ? 'Listo, quedaron en los grupos que tenías.' : `${plural(hecho.grupos)} ${hecho.grupos === 1 ? armadas[0] : armadas[1]}, con hora de salida.`}
+            {hecho.incompleto
+              ? <AlertTriangle size={20} aria-hidden="true" style={{ flexShrink: 0, color: 'var(--status-warn-fg)' }} />
+              : <CheckCircle size={20} aria-hidden="true" style={{ flexShrink: 0, color: 'var(--status-live-fg)' }} />}
+            {textoDeLoHecho(hecho)}
           </span>
         )}
       </div>
@@ -124,6 +138,7 @@ function Armado({ players, groups, categories, tournament, avisar }: Props & { t
       {cuantos > 0 && (
         <>
           <button
+            ref={botonArmar}
             type="button"
             disabled={ocupado != null}
             aria-busy={ocupado === 'armar'}

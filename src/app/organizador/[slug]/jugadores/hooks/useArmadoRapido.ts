@@ -33,6 +33,8 @@ export interface ArmadoHecho {
   creados: string[]
   /** Quién entró a qué grupo: deshacer solo toca lo que sigue como quedó. */
   asignados: Array<{ grupo: string; jugador: string }>
+  /** Quedaron armados, pero falló poner alguna hora o quién anota: la pantalla no puede decir «con hora de salida». */
+  incompleto: boolean
 }
 
 type Lados = Record<LadoDeCopa, LadoDeLaCopa> | null
@@ -230,6 +232,7 @@ export function useArmadoRapido({ tournament, players, lados, horario, gruposFij
         for (const id of ids) await deleteGroup(supabase(), id).catch(() => {})
         throw e
       }
+      let incompleto = false
       // Desde acá los grupos YA están armados: si falla lo que sigue se avisa qué falta, y se puede deshacer igual.
       try {
         if (sinHora.length > 0) {
@@ -238,10 +241,10 @@ export function useArmadoRapido({ tournament, players, lados, horario, gruposFij
         }
         if (equipos) avisarSinAnotador(await ponerHorasYAnotadores(destinos))
       } catch (e) {
+        incompleto = true
         captureError(e, { context: 'organizador.jugadores.armar-grupos.salidas', meta: { tournamentId: tournament.id } })
-        showWarning('Revisa las salidas', 'Los jugadores quedaron en su grupo. Falta alguna hora o quién anota: complétalo en la pestaña Grupos.')
       }
-      return { grupos: plan.grupos.length, jugadores: asignados.length, fuera: plan.fuera.length, creados: ids, asignados }
+      return { grupos: plan.grupos.length, jugadores: asignados.length, fuera: plan.fuera.length, creados: ids, asignados, incompleto }
     } catch (e) {
       captureError(e, { context: 'organizador.jugadores.armar-grupos', meta: { tournamentId: tournament.id } })
       showError(`No se armaron ${unidad.uno === 'pareja' ? 'las' : 'los'} ${unidad.varios}`, 'Revisa tu conexión y reintenta. La lista muestra lo que quedó guardado.')

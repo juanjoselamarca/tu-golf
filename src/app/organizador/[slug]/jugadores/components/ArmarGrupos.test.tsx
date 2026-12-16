@@ -39,7 +39,7 @@ describe('ArmarGrupos', () => {
     expect(armarGrupos).toHaveBeenCalledWith(expect.objectContaining({ tamano: 3, orden: 'indice' }))
   })
   it('después de armar ofrece deshacer', async () => {
-    armarGrupos.mockResolvedValue({ grupos: 6, jugadores: 24, fuera: 0, creados: ['g'], asignados: [] })
+    armarGrupos.mockResolvedValue({ grupos: 6, jugadores: 24, fuera: 0, creados: ['g'], asignados: [], incompleto: false })
     pintar({ players: inscritos(24) })
     fireEvent.click(screen.getByRole('button', { name: 'Armar 6 grupos' }))
     const deshacer = await screen.findByRole('button', { name: 'Deshacer' })
@@ -72,6 +72,13 @@ describe('ArmarGrupos', () => {
     pintar({ t, players: inscritos(3), groups: [grupo('g', ['j0', 'j1'])] })
     expect(screen.getByText(/Sin pareja: Jugador 2/)).toBeTruthy()
   })
+  it('si faltó una hora, no dice que quedaron con hora de salida', async () => {
+    armarGrupos.mockResolvedValue({ grupos: 2, jugadores: 8, fuera: 0, creados: ['g'], asignados: [], incompleto: true })
+    pintar({ players: inscritos(8) })
+    fireEvent.click(screen.getByRole('button', { name: 'Armar 2 grupos' }))
+    expect(await screen.findByText('2 grupos armados. Falta alguna hora o quién anota.')).toBeTruthy()
+    expect(screen.queryByText(/con hora de salida/)).toBeNull()
+  })
   it('dos toques seguidos arman una sola vez', () => {
     armarGrupos.mockReturnValue(new Promise(() => {}))
     pintar({ players: inscritos(8) })
@@ -81,7 +88,7 @@ describe('ArmarGrupos', () => {
     expect(armarGrupos).toHaveBeenCalledTimes(1)
   })
   it('al armar, el foco pasa a «Ver grupos»', async () => {
-    armarGrupos.mockResolvedValue({ grupos: 2, jugadores: 8, fuera: 0, creados: ['g'], asignados: [] })
+    armarGrupos.mockResolvedValue({ grupos: 2, jugadores: 8, fuera: 0, creados: ['g'], asignados: [], incompleto: false })
     pintar({ players: inscritos(8) })
     fireEvent.click(screen.getByRole('button', { name: 'Armar 2 grupos' }))
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Ver grupos' })))

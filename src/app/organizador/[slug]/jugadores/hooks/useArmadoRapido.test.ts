@@ -353,9 +353,9 @@ describe('useArmadoRapido · Armar grupos (individual y equipos)', () => {
 
   const fila = (id: string, orden: number, tee: string | null, ids: string[]) =>
     ({ id, name: id, tee_time: tee, sort_order: orden, ronda_libre_id: null, anotador_user_id: null, tournament_group_players: ids.map((x) => ({ id: `f-${x}`, player_id: x })) })
-  const hechoDe = (asignados: Array<{ grupo: string; jugador: string }>) => ({ grupos: 2, jugadores: 5, fuera: 0, creados: ['g9'], asignados })
+  const hechoDe = (asignados: Array<{ grupo: string; jugador: string }>) => ({ grupos: 2, jugadores: 5, fuera: 0, creados: ['g9'], asignados, incompleto: false })
 
-  it('si falla el anotador, los grupos quedaron armados: lo avisa y se pueden deshacer', async () => {
+  it('si falla el anotador, los grupos quedaron armados: se marcan incompletos y se pueden deshacer', async () => {
     const h = montar()
     db.createGroups.mockImplementationOnce(async (_s: unknown, inputs: Array<{ name: string }>) => {
       filas = inputs.map((i, n) => fila(`g${n}`, n, '2026-12-10T11:00:00Z', [n === 0 ? 'j1' : 's1']))
@@ -364,8 +364,7 @@ describe('useArmadoRapido · Armar grupos (individual y equipos)', () => {
     db.setGroupsAnotador.mockRejectedValueOnce(new Error('sin señal'))
     let hecho: unknown
     await act(async () => { hecho = await h.result.current.armarGrupos(de2) })
-    expect(hecho).toMatchObject({ creados: expect.arrayContaining(['g0']) })
-    expect(showWarning).toHaveBeenCalledWith('Revisa las salidas', expect.any(String))
+    expect(hecho).toMatchObject({ creados: expect.arrayContaining(['g0']), incompleto: true })
     expect(showError).not.toHaveBeenCalled()
     filas = []
   })
