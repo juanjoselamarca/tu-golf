@@ -9,7 +9,7 @@ import { useContextoDelPanel, useTeesDelAlta } from '../hooks/contextoDelPanel'
 import type { LoteDelAlta } from '../hooks/useLoteDelAlta'
 import {
   cambiarFilas, claveDelNombre, escribirLinea, hcpFueraDeRango, indiceSugerido, leerListaPegada,
-  type LineaDeLaLista, type ResultadoDeInscribir,
+  type EquipoDeLaLista, type LineaDeLaLista, type ResultadoDeInscribir,
 } from '../hooks/listaPegada'
 import { teesDeLaLista } from '../hooks/teeDeLaLista'
 
@@ -29,6 +29,7 @@ const notaStyle: CSSProperties = {
 }
 
 const SIN_INSCRITOS: string[] = []
+const SIN_CATEGORIAS: readonly EquipoDeLaLista[] = []
 const plural = (n: number) => (n === 1 ? 'jugador' : 'jugadores')
 
 /**
@@ -46,17 +47,30 @@ export function AgregarVarios({ lote, onInscribirBatch, hcpCalcMode, campoEquipo
   const [igualPara, setIgualPara] = useState<string | null>(null)
 
   const tees = teesDeLaLista(courseTees)
-  const { lineas, filas, repetidos, descartes, encabezados, invertidas } = leerListaPegada(texto, tees)
+  const categorias = panel?.categorias ?? SIN_CATEGORIAS
+  const equipos = categorias.length > 1 ? categorias : SIN_CATEGORIAS
+  const { lineas, filas, repetidos, descartes, encabezados, secciones, teesDudosos, invertidas } = leerListaPegada(texto, tees, equipos)
   const inscritos = new Set((panel?.inscritos ?? SIN_INSCRITOS).map(claveDelNombre))
   const yaEstan = igualPara === texto ? [] : lineas.filter((l) => inscritos.has(claveDelNombre(l.name)))
   const porAgregar = lineas.filter((l) => !yaEstan.includes(l))
   const n = porAgregar.length
   const fueraDeRango = porAgregar.filter(hcpFueraDeRango)
-  const bloqueado = agregando || fueraDeRango.length > 0
+  const teesPosiblesDe = new Map(teesDudosos.map(({ i, posibles }) => [lineas[i], posibles]))
+  const sinCarta = porAgregar.filter((l) => teesPosiblesDe.has(l))
+  // Un título a mitad de la lista parte otro grupo: las reservas no juegan y, en una copa, puede ser el otro equipo.
+  const conJugadores = secciones.filter((s) => s.filasDeJugadores.length > 0)
+  const porDecidir = conJugadores.filter((s) =>
+    s.deReserva || (panel?.esCopa === true && (conJugadores.length > 1 || s.fila > filas[0])))
+  // Con el equipo de cada uno escrito no hay nada que elegir arriba.
+  const todosConEquipo = n > 0 && porAgregar.every((l) => l.categoriaId)
+  // Lo que se pudo leer de dos formas se pregunta: un nombre, un tee o un equipo malo recién se notaría en la cancha.
+  const porResolver = invertidas.length + sinCarta.length + porDecidir.length > 0
+  const bloqueado = agregando || fueraDeRango.length > 0 || porResolver
 
   // Sin tee por defecto hay que elegirlo, igual que al agregar uno solo: sin él se juega con la carta equivocada.
   const teeDelLote = { courseTees, teeId: teeElegido ?? teeHeredado, onTee: setTeeElegido }
-  const faltaTee = porAgregar.some((l) => !l.teeId)
+  const sinTee = porAgregar.filter((l) => !l.teeId && !teesPosiblesDe.has(l))
+  const faltaTee = sinTee.length > 0
   const campoTee = useTeeAlEnviar(teeDelLote)
   // `agregando` is state: a second tap before it renders would send the list again.
   const tapGuard = useTapGuard()
@@ -64,14 +78,16 @@ export function AgregarVarios({ lote, onInscribirBatch, hcpCalcMode, campoEquipo
   const agregar = async () => {
     if (!onInscribirBatch || n === 0 || bloqueado) return
     if (faltaTee && !campoTee.validarAlEnviar()) return
+    const directa = todosConEquipo ? panel?.altaDeLote.current : null
+    const inscribir = directa ? (e: LineaDeLaLista[]) => directa(e, '') : onInscribirBatch
     setAgregando(true)
     try {
-      const { agregados, fallidas } = await onInscribirBatch(
+      const { agregados, fallidas } = await inscribir(
         porAgregar.map((l) => (l.teeId || !teeElegido ? l : { ...l, teeId: teeElegido })))
       // Ninguno entró (ya avisó el toast): la lista sigue escrita y no queda a la vista el resultado de un lote anterior.
       if (agregados === 0) { setResultado(null); return }
       // Quedan escritos solo los que no entraron: re-enviar la lista entera duplicaba a los que sí.
-      setTexto(fallidas.map((l) => escribirLinea(l, tees)).join('\n'))
+      setTexto(fallidas.map((l) => escribirLinea(l, tees, equipos)).join('\n'))
       setResultado({ added: agregados, total: n, fallidas })
     } finally {
       setAgregando(false)
@@ -79,10 +95,17 @@ export function AgregarVarios({ lote, onInscribirBatch, hcpCalcMode, campoEquipo
   }
 
   const corregir = (cambios: Map<number, string | null>) => { setTexto(cambiarFilas(texto, cambios)); setResultado(null) }
-  const corregirLinea = (l: LineaDeLaLista, hcp: number | null) =>
-    corregir(new Map([[filas[lineas.indexOf(l)], escribirLinea({ ...l, hcp }, tees)]]))
-  const dejarAntesDeLaComa = () =>
-    corregir(new Map(invertidas.map(({ i, antesDeLaComa }) => [filas[i], escribirLinea({ ...lineas[i], name: antesDeLaComa }, tees)])))
+  /** Reescribe líneas con lo que se decidió; un color sin carta sigue escrito si no es lo que se está decidiendo. */
+  const reescribir = (cambios: Array<[LineaDeLaLista, Partial<LineaDeLaLista>]>) =>
+    corregir(new Map(cambios.map(([l, cambio]) => {
+      const color = !cambio.teeId && teesPosiblesDe.get(l)?.[0].color
+      return [filas[lineas.indexOf(l)], [escribirLinea({ ...l, ...cambio }, tees, equipos), color].filter(Boolean).join(', ')]
+    })))
+  const corregirLinea = (l: LineaDeLaLista, hcp: number | null) => reescribir([[l, { hcp }]])
+  const elegirCarta = (genero: 'M' | 'F') => reescribir(sinCarta.flatMap((l) => {
+    const tee = teesPosiblesDe.get(l)?.find((t) => t.genero === genero)
+    return tee ? [[l, { teeId: tee.id }] as [LineaDeLaLista, Partial<LineaDeLaLista>]] : []
+  }))
   /** De cada nombre repetido queda una línea: la primera que traiga índice. */
   const quitarRepetidos = () => {
     const cambios = new Map<number, string | null>()
@@ -94,17 +117,18 @@ export function AgregarVarios({ lote, onInscribirBatch, hcpCalcMode, campoEquipo
     corregir(cambios)
   }
 
+  const conDuda = (l: LineaDeLaLista) => hcpFueraDeRango(l) || teesPosiblesDe.has(l)
   const nombreDelTee = (id: string) => tees.find((t) => t.id === id)?.texto ?? ''
   const progreso = panel?.progresoDelLote
 
   return (
     <div>
-      {campoEquipo}
+      {!todosConEquipo && campoEquipo}
       <label htmlFor="alta-lista" style={{ display: 'block', fontSize: 15, color: 'var(--text-2)', fontWeight: 500, margin: '16px 0 4px' }}>
         Pega una lista, un jugador por línea
       </label>
       <p id="alta-lista-formato" style={{ fontSize: 13, color: 'var(--text-2)', margin: '0 0 8px' }}>
-        De WhatsApp o Excel. Con {presentacion.enFrase} y tee, si los tienes.
+        De WhatsApp o Excel. Con {presentacion.enFrase} y tee, si los tienes.{panel?.esCopa && ` Para pegar los dos equipos juntos, pon «${categorias[0].name}» y «${categorias[1].name}» como títulos.`}
       </p>
       <textarea
         id="alta-lista"
@@ -118,17 +142,44 @@ export function AgregarVarios({ lote, onInscribirBatch, hcpCalcMode, campoEquipo
       />
 
       {invertidas.length > 0 && (
-        <NotaConArreglo arreglo="Dejar solo lo de antes de la coma" onArreglar={dejarAntesDeLaComa} deshabilitado={agregando}>
-          Leído como apellido, nombre: {enLista(invertidas.map(({ i }) => lineas[i].name))}.
+        <NotaConArreglo
+          deshabilitado={agregando}
+          arreglos={[
+            ['Sí, son sus nombres', () => reescribir(invertidas.map(({ i }) => [lineas[i], {}]))],
+            ['No, usar lo de antes de la coma', () => reescribir(invertidas.map(({ i, antesDeLaComa }) => [lineas[i], { name: antesDeLaComa }]))],
+          ]}
+        >
+          ¿Apellido, nombre? Quedaría{invertidas.length !== 1 ? 'n' : ''} {enLista(invertidas.map(({ i }) => lineas[i].name))}.
+        </NotaConArreglo>
+      )}
+      {porDecidir.map((s) => (
+        <NotaConArreglo
+          key={s.fila}
+          deshabilitado={agregando}
+          arreglos={[
+            ...(panel?.esCopa
+              ? categorias.map((c): [string, () => void] => [c.name, () => corregir(new Map([[s.fila, `${c.name}:`]]))])
+              : [['Agregarlos', () => corregir(new Map([[s.fila, null]]))] as [string, () => void]]),
+            ['Quitarlos', () => corregir(new Map([s.fila, ...s.filasDeJugadores].map((f) => [f, null])))],
+          ]}
+        >
+          {s.deReserva
+            ? <>Bajo «{s.titulo}» {s.filasDeJugadores.length === 1 ? 'viene 1 jugador' : `vienen ${s.filasDeJugadores.length} jugadores`}. ¿Juega{s.filasDeJugadores.length !== 1 ? 'n' : ''}?</>
+            : <>«{s.titulo}» no es un equipo de este torneo. ¿En cuál {s.filasDeJugadores.length === 1 ? 'va su jugador' : `van sus ${s.filasDeJugadores.length} jugadores`}?</>}
+        </NotaConArreglo>
+      ))}
+      {sinCarta.length > 1 && (
+        <NotaConArreglo deshabilitado={agregando} arreglos={[['Todos de varones', () => elegirCarta('M')], ['Todos de damas', () => elegirCarta('F')]]}>
+          {sinCarta.length} jugadores tienen un tee que está para varones y para damas.
         </NotaConArreglo>
       )}
       {repetidos.length > 0 && (
-        <NotaConArreglo arreglo="Dejar uno de cada uno" onArreglar={quitarRepetidos} deshabilitado={agregando}>
+        <NotaConArreglo arreglos={[['Dejar uno de cada uno', quitarRepetidos]]} deshabilitado={agregando}>
           Repetido{repetidos.length !== 1 ? 's' : ''} en la lista: {enLista(repetidos)}
         </NotaConArreglo>
       )}
       {yaEstan.length > 0 && !agregando && (
-        <NotaConArreglo arreglo="Agregar igual" onArreglar={() => setIgualPara(texto)}>
+        <NotaConArreglo arreglos={[['Agregar igual', () => setIgualPara(texto)]]}>
           Ya inscrito{yaEstan.length !== 1 ? 's' : ''}, no se agrega{yaEstan.length !== 1 ? 'n' : ''}: {enLista(yaEstan.map((l) => l.name))}
         </NotaConArreglo>
       )}
@@ -144,7 +195,7 @@ export function AgregarVarios({ lote, onInscribirBatch, hcpCalcMode, campoEquipo
           background: 'var(--surface-soft)', border: '1px solid var(--border)', borderRadius: 8,
         }}>
           {/* Lo que hay que corregir va primero: en una lista de 100 no se puede quedar abajo del scroll. */}
-          {[...fueraDeRango, ...porAgregar.filter((l) => !fueraDeRango.includes(l))].map((l, i) => {
+          {[...porAgregar].sort((a, b) => Number(conDuda(b)) - Number(conDuda(a))).map((l, i) => {
             const malo = hcpFueraDeRango(l)
             const sugerido = indiceSugerido(l)
             return (
@@ -155,6 +206,12 @@ export function AgregarVarios({ lote, onInscribirBatch, hcpCalcMode, campoEquipo
                   {malo && ' · fuera de rango'}
                 </span>
                 {l.teeId && <span style={{ color: 'var(--text-2)', marginLeft: 8 }}>· {nombreDelTee(l.teeId)}</span>}
+                {l.categoriaId && <span style={{ color: 'var(--text-2)', marginLeft: 8 }}>· {categorias.find((c) => c.id === l.categoriaId)?.name}</span>}
+                {!malo && teesPosiblesDe.has(l) && (
+                  <span style={{ display: 'flex', gap: 8, marginTop: 4 }}>
+                    {teesPosiblesDe.get(l)?.map((t) => <BotonDeArreglo key={t.id} onClick={() => reescribir([[l, { teeId: t.id }]])}>{t.texto}</BotonDeArreglo>)}
+                  </span>
+                )}
                 {malo && (
                   <span style={{ display: 'flex', gap: 8, marginTop: 4 }}>
                     {sugerido != null && <BotonDeArreglo onClick={() => corregirLinea(l, sugerido)}>Usar {presentacion.formatear(sugerido)}</BotonDeArreglo>}
@@ -173,6 +230,10 @@ export function AgregarVarios({ lote, onInscribirBatch, hcpCalcMode, campoEquipo
         </p>
       )}
 
+      {porResolver && fueraDeRango.length === 0 && !agregando && (
+        <p role="alert" style={{ margin: '12px 0 0', fontSize: 14, color: 'var(--error-fg)' }}>Responde lo de arriba para agregar la lista.</p>
+      )}
+
       {lineas.length === 0 && texto.trim() !== '' && (
         <p role="alert" style={{ margin: '8px 0 0', fontSize: 14, color: 'var(--error-fg)' }}>
           No encontramos nombres. Escribe uno por línea.
@@ -183,6 +244,9 @@ export function AgregarVarios({ lote, onInscribirBatch, hcpCalcMode, campoEquipo
         <>
           {faltaTee && courseTees.length > 0 && (
             <div style={{ marginTop: 16 }}>
+              {sinTee.length < n && (
+                <p style={{ margin: '0 0 8px', fontSize: 14, color: 'var(--text-2)' }}>Para {sinTee.length === 1 ? `${sinTee[0].name}, que no trae` : `los ${sinTee.length} que no traen`} tee en la lista:</p>
+              )}
               <SelectorTeeInvitado {...teeDelLote} campo={campoTee} deshabilitado={agregando} />
             </div>
           )}
@@ -227,16 +291,15 @@ export function AgregarVarios({ lote, onInscribirBatch, hcpCalcMode, campoEquipo
 const enLista = (nombres: string[]) =>
   nombres.length <= 4 ? nombres.join(', ') : `${nombres.slice(0, 3).join(', ')} y ${nombres.length - 3} más`
 
-function NotaConArreglo({ children, arreglo, onArreglar, deshabilitado }: {
+function NotaConArreglo({ children, arreglos, deshabilitado }: {
   children: ReactNode
-  arreglo: string
-  onArreglar: () => void
+  arreglos: Array<[texto: string, onArreglar: () => void]>
   deshabilitado?: boolean
 }) {
   return (
     <div style={{ ...notaStyle, paddingBottom: 2 }}>
       <p role="note" style={{ margin: 0 }}>{children}</p>
-      <BotonDeArreglo onClick={onArreglar} deshabilitado={deshabilitado}>{arreglo}</BotonDeArreglo>
+      {arreglos.map(([texto, onArreglar]) => <BotonDeArreglo key={texto} onClick={onArreglar} deshabilitado={deshabilitado}>{texto}</BotonDeArreglo>)}
     </div>
   )
 }

@@ -36,8 +36,9 @@ const noopSubscribe = () => () => {}
 const getClientSnapshot = () => true
 const getServerSnapshot = () => false
 
-export function Portal({ children }: { children: ReactNode }) {
+/** `destino`: un hueco de la misma página en vez de `body` (contenido que se dibuja en otra parte, no un overlay). */
+export function Portal({ children, destino }: { children: ReactNode; destino?: HTMLElement }) {
   const canPortal = useSyncExternalStore(noopSubscribe, getClientSnapshot, getServerSnapshot)
   if (!canPortal) return null
-  return createPortal(children, document.body)
+  return createPortal(children, destino ?? document.body)
 }

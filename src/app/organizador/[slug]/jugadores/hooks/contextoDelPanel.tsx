@@ -1,13 +1,24 @@
 'use client'
 
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { isMatchPlayFormat, resolveFormatoJuego } from '@/golf/formats'
+import { ladosDeLaCopa } from '@/lib/data/tournaments/copa'
 import type { CourseTeeRow } from '@/golf/courses/resolve-player-tee'
-import type { Tournament } from '../types'
+import type { Category, Tournament } from '../types'
+import type { LineaDeLaLista, ResultadoDeInscribir } from './listaPegada'
 
 export interface ProgresoDelLote { van: number; total: number }
 
+/** Inscribe un lote; `categoria` es la de las líneas que no traen la suya. */
+type AltaDeLote = (entradas: LineaDeLaLista[], categoria: string) => Promise<ResultadoDeInscribir>
+
 interface ContextoDelPanel {
   tournament: Tournament
+  categorias: readonly Category[]
+  /** Match play entre dos equipos: cada alta necesita saber el suyo. */
+  esCopa: boolean
+  /** La publica `usePlayers`, dueño del alta; null antes de montarse. */
+  altaDeLote: RefObject<AltaDeLote | null>
   /** Los grupos ya se leyeron al menos una vez: antes, `groups = []` no significa «sin grupos». */
   gruposLeidos: boolean
   marcarGruposLeidos: () => void
@@ -28,10 +39,17 @@ interface ContextoDelPanel {
   setListaPendiente: (v: boolean) => void
 }
 
+const SIN_CATEGORIAS: readonly Category[] = []
 const Contexto = createContext<ContextoDelPanel | null>(null)
 
 /** El torneo que se prepara, para las piezas del panel que lo necesitan entero (armar los grupos desde Inscritos). */
-export function ProveedorDelPanel({ tournament, children }: { tournament: Tournament; children: ReactNode }) {
+export function ProveedorDelPanel({ tournament, categorias = SIN_CATEGORIAS, children }: {
+  tournament: Tournament
+  categorias?: readonly Category[]
+  children: ReactNode
+}) {
+  const altaDeLote = useRef<AltaDeLote | null>(null)
+  const esCopa = isMatchPlayFormat(resolveFormatoJuego(tournament)) && ladosDeLaCopa(categorias) != null
   const [gruposLeidos, setGruposLeidos] = useState(false)
   const [versionDeGrupos, setVersion] = useState(0)
   const [inscritos, setInscritos] = useState<string[]>([])
@@ -42,10 +60,10 @@ export function ProveedorDelPanel({ tournament, children }: { tournament: Tourna
   const avisarCambioDeGrupos = useCallback(() => setVersion((v) => v + 1), [])
   const valor = useMemo(
     () => ({
-      tournament, gruposLeidos, marcarGruposLeidos, versionDeGrupos, avisarCambioDeGrupos, inscritos, setInscritos,
+      tournament, categorias, esCopa, altaDeLote, gruposLeidos, marcarGruposLeidos, versionDeGrupos, avisarCambioDeGrupos, inscritos, setInscritos,
       progresoDelLote, setProgresoDelLote, huecoDeLaLista, setHuecoDeLaLista, listaPendiente, setListaPendiente,
     }),
-    [tournament, gruposLeidos, marcarGruposLeidos, versionDeGrupos, avisarCambioDeGrupos, inscritos, progresoDelLote, huecoDeLaLista, listaPendiente])
+    [tournament, categorias, esCopa, gruposLeidos, marcarGruposLeidos, versionDeGrupos, avisarCambioDeGrupos, inscritos, progresoDelLote, huecoDeLaLista, listaPendiente])
   return <Contexto.Provider value={valor}>{children}</Contexto.Provider>
 }
 

@@ -6,6 +6,7 @@ import { captureError } from '@/lib/error-tracking'
 import { deletePlayer, listInscritosDelPanel } from '@/lib/data/tournaments/players'
 import { esErrorGruposFijos } from '@/lib/data/tournaments/groups'
 import { nombreDelInscrito } from '@/lib/data/tournaments/motivo-para-no-iniciar'
+import { jugadorFueraDelTorneo } from '@/golf/tournament-status'
 import type { Category, Player, Tournament } from '../types'
 import type { Profile } from './useProfileSearch'
 import { useContextoDelPanel } from './contextoDelPanel'
@@ -32,7 +33,7 @@ export function usePlayers({ tournament, categories, initialPlayers }: UsePlayer
 
   const panel = useContextoDelPanel()
   const publicarInscritos = panel?.setInscritos
-  useEffect(() => { publicarInscritos?.(players.map((p) => nombreDelInscrito(p, '')).filter(Boolean)) }, [players, publicarInscritos])
+  useEffect(() => { publicarInscritos?.(players.filter((p) => !jugadorFueraDelTorneo(p.status)).map((p) => nombreDelInscrito(p, '')).filter(Boolean)) }, [players, publicarInscritos])
 
   // Solo cuenta la última lectura pedida: la del montaje no puede pisar una posterior (alta, cambio de tee).
   const lecturaVigente = useRef(0)
@@ -263,7 +264,7 @@ export function usePlayers({ tournament, categories, initialPlayers }: UsePlayer
           const res = await fetch(`/api/torneos/${tournament.slug}/players`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ mode: 'guest', guestName: name, handicapIndex: entry.hcp, categoryId: catId, teeId: entry.teeId }),
+            body: JSON.stringify({ mode: 'guest', guestName: name, handicapIndex: entry.hcp, categoryId: entry.categoriaId ?? catId, teeId: entry.teeId }),
           })
           if (res.ok) {
             agregados++
@@ -304,6 +305,10 @@ export function usePlayers({ tournament, categories, initialPlayers }: UsePlayer
     }
     return { agregados, fallidas }
   }
+
+  // La lista con los equipos escritos inscribe sin pasar por el equipo elegido en el formulario.
+  const altaDeLote = panel?.altaDeLote
+  useEffect(() => { if (altaDeLote) altaDeLote.current = inscribirBatch })
 
   return {
     players, setPlayers, loading,

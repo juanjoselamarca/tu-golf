@@ -57,7 +57,7 @@ describe('parseBatchLine — tee', () => {
     ['Juan Pérez, 18.5, azules', 'az'],
     ['Juan Pérez 18.5 blanco', 'bl'],
     ['Juan Pérez, salida blancas', 'bl'],
-    ['Juan Pérez, rojo', 'rm'],
+    ['Juan Pérez, rojo varones', 'rm'],
     ['Juan Pérez, 18, rojas damas', 'rf'],
   ])('%j → %s', (fila, id) => {
     expect(parseBatchLine(fila, TEES)).toMatchObject({ name: 'Juan Pérez', teeId: id })
@@ -76,6 +76,59 @@ describe('parseBatchLine — tee', () => {
   it('un apellido que es un color no es un tee', () => {
     expect(parseBatchLine('Pedro Blanco', TEES)).toEqual({ name: 'Pedro Blanco', hcp: null })
     expect(parseBatchLine('Pedro Blanco 12', TEES)).toEqual({ name: 'Pedro Blanco', hcp: 12 })
+  })
+})
+
+describe('leerListaPegada — lo que se puede leer de dos formas', () => {
+  const EQUIPOS = [{ id: 'jr', name: 'Junior' }, { id: 'sr', name: 'Senior' }]
+
+  it('un color que está en las dos cartas no elige una: queda por decidir', () => {
+    const r = leerListaPegada('Juan Pérez, 12, rojo', TEES)
+    expect(r.lineas).toEqual([{ name: 'Juan Pérez', hcp: 12 }])
+    expect(r.teesDudosos.map(({ i, posibles }) => [i, posibles.map((t) => t.id)])).toEqual([[0, ['rm', 'rf']]])
+  })
+
+  it.each([['Juan Pérez,18,5', 18.5], ['Juan,18,5', 18.5], ['Juan Pérez, 18,5, azul', 18.5]])('%j → %s', (fila, hcp) => {
+    expect(parseBatchLine(fila, TEES)?.hcp).toBe(hcp)
+  })
+
+  it.each(['Juan Pérez - pagado', 'Juan Pérez, 12, verde', 'Juan Pérez (confirmado)'])('%j no cambia el nombre', (fila) => {
+    const r = leerListaPegada(fila, TEES)
+    expect(r.lineas[0].name).toBe('Juan Pérez')
+    expect(r.invertidas).toEqual([])
+    expect(r.descartes).toHaveLength(1)
+  })
+
+  it.each(['Golf sábado 20/12', 'Salida 8:30', 'Inscritos', 'Torneo del club 20/12:'])('%j es un título', (titulo) => {
+    const r = leerListaPegada(`${titulo}\nAna Soto`)
+    expect(r.lineas.map((l) => l.name)).toEqual(['Ana Soto'])
+    expect(r.encabezados).toHaveLength(1)
+  })
+
+  it('el equipo sale del título de arriba o de la misma línea', () => {
+    const r = leerListaPegada('Inscritos sábado\nEquipo Senior:\n1. Ana Soto, 12\nJUNIOR (2)\nLuis Vera\nEva Ríos, 4, senior', TEES, EQUIPOS)
+    expect(r.lineas).toEqual([
+      { name: 'Ana Soto', hcp: 12, categoriaId: 'sr' },
+      { name: 'Luis Vera', hcp: null, categoriaId: 'jr' },
+      { name: 'Eva Ríos', hcp: 4, categoriaId: 'sr' },
+    ])
+  })
+
+  it('después de «Reservas:» nadie hereda el equipo de arriba, y se sabe quiénes son', () => {
+    const r = leerListaPegada('Senior:\nAna Soto\nReservas:\nLuis Vera', TEES, EQUIPOS)
+    expect(r.lineas[1]).toEqual({ name: 'Luis Vera', hcp: null })
+    expect(r.secciones).toEqual([{ titulo: 'Reservas', fila: 2, deReserva: true, filasDeJugadores: [3] }])
+  })
+
+  it('equipo y tee del mismo color: suelto no se usa, con su rótulo sí, y lo escrito se vuelve a leer igual', () => {
+    const colores = [{ id: 'A', name: 'Azul' }, { id: 'B', name: 'Blanco' }]
+    const suelto = leerListaPegada('Ana Soto, 12, azul', TEES, colores)
+    expect(suelto.lineas).toEqual([{ name: 'Ana Soto', hcp: 12 }])
+    expect(suelto.descartes).toEqual([{ name: 'Ana Soto', descartado: 'azul' }])
+    for (const categoriaId of ['A', 'B']) for (const teeId of ['az', 'bl', 'rf']) {
+      const l = { name: 'Ana Soto', hcp: 12, teeId, categoriaId }
+      expect(leerListaPegada(escribirLinea(l, TEES, colores), TEES, colores).lineas).toEqual([l])
+    }
   })
 })
 

@@ -43,34 +43,17 @@ async function crear(page: Page, t: ContadorDeToques) {
 }
 
 /** Sin inscritos, la lista se pega en la misma pestaña; el segundo equipo de una copa entra por «Agregar jugador». */
-async function pegarLista(page: Page, t: ContadorDeToques, lotes: Array<{ lista: string; n: number; equipo?: string }>) {
+async function pegarLista(page: Page, t: ContadorDeToques, lista: string, n: number) {
   // Sin rodeos: si la pantalla no abre en Inscritos, cambiar de pestaña es un toque y tiene que contarse.
   await page.locator('#alta-lista').waitFor({ timeout: 30_000 })
-  let total = 0
-  for (const { lista, n, equipo } of lotes) {
-    if (total > 0) {
-      await t.tocar(page.getByRole('button', { name: 'Agregar jugador' }), 'Agregar jugador')
-      await t.tocar(page.getByRole('dialog').last().getByRole('button', { name: 'Varios' }), 'Varios')
-    }
-    if (equipo) {
-      // Ninguno viene marcado: pegar sin elegir no puede mandar a todos al primer equipo.
-      await expect(page.getByRole('radio', { name: EQUIPOS[0], exact: true })).not.toBeChecked()
-      await t.tocar(page.getByRole('radio', { name: equipo, exact: true }), 'Elegir el equipo del lote')
-    }
-    await t.escribir(page.locator('#alta-lista'), lista, 'Pegar la lista')
-    const tees = page.getByRole('radiogroup', { name: 'Tee de salida' })
-    if (await tees.count() && !(await tees.locator('[aria-checked="true"], :checked').count())) {
-      await capturar(page, `lista-${n}`)
-      await t.tocar(tees.getByRole('radio').first(), 'Tee de toda la lista')
-    }
-    await t.tocar(page.getByRole('button', { name: `Agregar ${n} jugadores` }), 'Agregar los jugadores')
-    total += n
-    if (total > n) {
-      await expect(page.getByRole('dialog').last().getByText(`${n} agregados`)).toBeVisible({ timeout: 180_000 })
-      await t.tocar(page.getByRole('dialog').last().getByRole('button', { name: 'Cerrar', exact: true }), 'Cerrar la hoja')
-    }
-    await expect(page.getByRole('heading', { name: `${total} inscritos` })).toBeVisible({ timeout: 180_000 })
+  await t.escribir(page.locator('#alta-lista'), lista, 'Pegar la lista')
+  const tees = page.getByRole('radiogroup', { name: 'Tee de salida' })
+  if (await tees.count() && !(await tees.locator('[aria-checked="true"], :checked').count())) {
+    await capturar(page, `lista-${n}`)
+    await t.tocar(tees.getByRole('radio').first(), 'Tee de toda la lista')
   }
+  await t.tocar(page.getByRole('button', { name: `Agregar ${n} jugadores` }), 'Agregar los jugadores')
+  await expect(page.getByRole('heading', { name: `${n} inscritos` })).toBeVisible({ timeout: 180_000 })
 }
 
 /** El paso que sigue a la lista está en la misma pestaña: un toque arma todo, con horas. */
@@ -95,7 +78,7 @@ async function torneoIndividual(page: Page, t: ContadorDeToques, nombre: string)
 test('A · torneo individual con 24 jugadores pegados y grupos armados', async ({ page }) => {
   const t = new ContadorDeToques()
   await torneoIndividual(page, t, NOMBRE_A)
-  await pegarLista(page, t, [{ lista: listaParaPegar(0, 24), n: 24 }])
+  await pegarLista(page, t, listaParaPegar(0, 24), 24)
   await armarTodo(page, t, 'Armar 6 grupos', '6 grupos armados, con hora de salida.')
   revisarTecho('A', t, await esperarListoParaIniciar(page))
 })
@@ -103,7 +86,7 @@ test('A · torneo individual con 24 jugadores pegados y grupos armados', async (
 test('A con 100 · cuesta los mismos toques que con 24', async ({ page }) => {
   const t = new ContadorDeToques()
   await torneoIndividual(page, t, `${PREFIJO_TOQUES} Cien`)
-  await pegarLista(page, t, [{ lista: listaParaPegar(0, 100), n: 100 }])
+  await pegarLista(page, t, listaParaPegar(0, 100), 100)
   await armarTodo(page, t, 'Armar 25 grupos', '25 grupos armados, con hora de salida.')
   revisarTecho('A', t, await esperarListoParaIniciar(page))
 })
@@ -134,18 +117,15 @@ test('B · evento de dos torneos: Ryder y parejas', async ({ page }) => {
 
   await page.waitForURL(/\/organizador\/evento\//, { timeout: 60_000 })
   await t.tocar(page.getByRole('link', { name: 'Preparar', exact: true }).nth(0), 'Entrar a preparar un torneo')
-  await t.tocar(page.getByRole('tab', { name: 'Inscritos', exact: true }), 'Pestaña Inscritos')
-  await pegarLista(page, t, [
-    { lista: listaParaPegar(0, 8), n: 8, equipo: EQUIPOS[0] },
-    { lista: listaParaPegar(8, 16), n: 8, equipo: EQUIPOS[1] },
-  ])
+  // Ningún equipo viene marcado: pegar una lista sin equipos no puede mandar a todos al primero.
+  await expect(page.getByRole('radio', { name: EQUIPOS[0], exact: true })).not.toBeChecked({ timeout: 30_000 })
+  await pegarLista(page, t, `${EQUIPOS[0]}:\n${listaParaPegar(0, 8)}\n\n${EQUIPOS[1]}:\n${listaParaPegar(8, 16)}`, 16)
   await armarTodo(page, t, 'Armar matches (16 jugadores)', 'Matches armados')
   const avisosDelRyder = await esperarListoParaIniciar(page)
 
   await t.tocar(page.locator('a[href^="/organizador/evento/"]').first(), 'Volver al evento')
   await t.tocar(page.getByRole('link', { name: 'Preparar', exact: true }).nth(1), 'Entrar a preparar un torneo')
-  await t.tocar(page.getByRole('tab', { name: 'Inscritos', exact: true }), 'Pestaña Inscritos')
-  await pegarLista(page, t, [{ lista: listaParaPegar(0, 16), n: 16 }])
+  await pegarLista(page, t, listaParaPegar(0, 16), 16)
   await armarTodo(page, t, 'Armar 8 parejas', '8 parejas armadas, con hora de salida.')
   revisarTecho('B', t, [...avisosDelRyder, ...(await esperarListoParaIniciar(page))])
 })
@@ -166,6 +146,7 @@ async function revisarListaSucia(page: Page) {
   await capturar(page, 'lista-dudas')
   await page.getByRole('button', { name: 'Usar 18.5' }).click()
   await page.getByRole('button', { name: 'Dejar uno de cada uno' }).click()
+  await page.getByRole('button', { name: 'Sí, son sus nombres' }).click()
   await expect(entendido).not.toContainText('fuera de rango')
   await expect(entendido).toContainText('Felipe Modelo Soto')
   await entendido.scrollIntoViewIfNeeded()
@@ -180,7 +161,7 @@ test('C · repetir un torneo anterior con otra fecha y los mismos jugadores', as
   await t.fecha(page.locator('#t-date'), fechaEn(21), 'Fecha')
   await crear(page, t)
   await revisarListaSucia(page)
-  await pegarLista(page, t, [{ lista: listaParaPegar(0, 24), n: 24 }])
+  await pegarLista(page, t, listaParaPegar(0, 24), 24)
   await armarTodo(page, t, 'Armar 6 grupos', '6 grupos armados, con hora de salida.')
   revisarTecho('C', t, await esperarListoParaIniciar(page))
 })

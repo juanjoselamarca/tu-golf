@@ -1,5 +1,5 @@
 import { esIndiceDeHandicapValido, formatearHandicap, parsearHandicap } from '@/golf/handicap-index-range'
-import { textoATee, type TeeDeLaLista } from './teeDeLaLista'
+import { enUnaParte, teesDelTexto, type TeeDeLaLista } from './teeDeLaLista'
 
 /** Una línea de la lista pegada en «Varios»: el nombre y, si venían, su hándicap y su tee. */
 export interface LineaDeLaLista {
@@ -7,7 +7,11 @@ export interface LineaDeLaLista {
   hcp: number | null
   /** El tee escrito en su línea, o el elegido para toda la lista. Sin él, hereda el de su categoría o el del torneo. */
   teeId?: string
+  /** El equipo o categoría escrito en su línea o en el título de arriba («Senior:»). Sin él, el elegido para el lote. */
+  categoriaId?: string
 }
+
+export interface EquipoDeLaLista { id: string; name: string }
 
 // ── Lo que trae una lista de WhatsApp o de una planilla y no es ni nombre, ni índice, ni tee ──────────────────────
 /** «[10:23, 16/12/2026] Juan: » al copiar varios mensajes de WhatsApp. */
@@ -26,6 +30,8 @@ const TELEFONO = /(?<![\d.,])(?:\(?\+?56\)?[\s-]*9[\s-]*\d{4}[\s-]*\d{4}|\+\d{1,
 const SIN_INDICE = /(?<!\p{L})(?:sin\s+(?:hcp|hdcp|h[aá]ndicap|[ií]ndice)|s\/(?:h|i|hcp)|n\/a)(?!\p{L})\.?/giu
 const ROTULO_DEL_INDICE = /(?<!\p{L})(?:hcp|hdcp|h[aá]ndicap|[ií]ndice|index)(?!\p{L})\.?/giu
 const COMA_DECIMAL = /(?<![\d.,])(\d{1,3}),(\d{1,2})(?![\d.]|,\d)/g
+/** «Juan,18,5», todo pegado: el decimal de un índice es uno solo («Juan,18,22» son dos números). */
+const COMA_DECIMAL_PEGADA = /(?<=[^\d\s],)(\d{1,2}),(\d)(?![\d.]|,\d)/g
 const SEPARADOR = /[,;\t|()]+|\s[-–—:/]\s|:\s/
 
 const NUMERO = /^[+-]?\d+(?:\.\d+)?$/
@@ -40,7 +46,18 @@ const ES_UN_CLUB = /(?<!\p{L})(?:club|golf|country|c\.?\s?g\.?|soci[oa]|visita)(
 const TITULOS = /^(?:n[°º]?|nro\.?|#|nombres?|apellidos?|jugador(?:es|a)?|socio|[ií]ndice|index|hcp|hdcp|h[aá]ndicap|tees?|salida|club|tel[eé]fono|celular|correo|e-?mail|rut|categor[ií]a)$/i
 
 /** «Inscritos sábado», «Lista torneo», «Confirmados:»: el título que encabeza una lista de WhatsApp. */
-const ENCABEZADO = /^(?:listad?o?|inscritos|inscripciones|jugadores|participantes|confirmados|titulares|reservas|n[oó]mina|torneo|campeonato)(?!\p{L})|^[^\d,;\t]+:$/iu
+const ENCABEZADO = /^(?:listad?o?|inscritos|inscripciones|jugadores|participantes|confirmados|titulares|reservas|suplentes|n[oó]mina|torneo|campeonato)(?!\p{L})|^[^\d,;\t]+:$/iu
+/** «Golf sábado 20/12», «Salida 8:30»: una fecha o una hora con una palabra que no es de un nombre. */
+const TITULO_CON_FECHA = /(?<!\p{L})(?:golf|salidas?|hora|fecha|lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado)(?!\p{L}).*\d{1,2}[/:]\d{1,2}/iu
+/** Los que vienen después de este título no juegan, salvo que el organizador diga que sí. */
+const DE_RESERVA = /reserva|suplente|espera/i
+
+/** «Senior», «Equipo Senior:», «SENIOR (8)» → el equipo de ese nombre. */
+function textoAEquipo(texto: string, equipos: readonly EquipoDeLaLista[]): string | null {
+  const clave = claveDelNombre(enUnaParte(texto.replace(/\(\s*\d+\s*\)\s*:?\s*$/, '')))
+  const sinRotulo = clave.replace(/^(?:equipo|categoria)\s+/, '')
+  return equipos.find((e) => [clave, sinRotulo].includes(claveDelNombre(enUnaParte(e.name))))?.id ?? null
+}
 
 interface LineaLeida {
   linea: LineaDeLaLista
@@ -48,6 +65,8 @@ interface LineaLeida {
   descartado: string[]
   /** «Pérez, Juan» se leyó «Juan Pérez»: lo que había antes de la coma, por si era el nombre completo. */
   invertido: string | null
+  /** El color está en las dos cartas y la línea no dice cuál. */
+  teesPosibles: TeeDeLaLista[]
 }
 
 function limpiar(fila: string): string {
@@ -58,18 +77,28 @@ function limpiar(fila: string): string {
     .replace(/[*_~]/g, '')
     .replace(EMAIL, '\t').replace(RUT, '\t').replace(TELEFONO, '\t')
     .replace(SIN_INDICE, '\t').replace(ROTULO_DEL_INDICE, '\t')
-    .replace(COMA_DECIMAL, '$1.$2')
+    .replace(COMA_DECIMAL, '$1.$2').replace(COMA_DECIMAL_PEGADA, '$1.$2')
 }
 
 /** Una fila → nombre, índice y tee. El orden de las partes no importa: el nombre es el primer texto. */
-function leerFila(fila: string, tees: readonly TeeDeLaLista[]): LineaLeida | null {
+function leerFila(fila: string, tees: readonly TeeDeLaLista[], equipos: readonly EquipoDeLaLista[]): LineaLeida | null {
   const limpia = limpiar(fila)
   const numeros: string[] = []
   const textos: string[] = []
   let teeId: string | undefined
+  let teesPosibles: TeeDeLaLista[] = []
+  let categoriaId: string | undefined
   const tomarTexto = (texto: string) => {
-    const tee = textos.length > 0 || numeros.length > 0 ? textoATee(texto, tees) : null
-    if (tee && !teeId) teeId = tee
+    // El primer texto es el nombre, aunque sea un color o un equipo («Pedro Blanco»).
+    if (textos.length === 0) { textos.push(texto); return }
+    const equipo = textoAEquipo(texto, equipos)
+    const posibles = teesDelTexto(texto, tees)
+    // «azul» con un equipo Azul y un tee azul no dice cuál: queda sin usar, a la vista. «tee azul» y «equipo azul» sí.
+    if (equipo && posibles.length > 0) { textos.push(texto); return }
+    if (equipo && !categoriaId) { categoriaId = equipo; return }
+    if (teeId || teesPosibles.length > 0) { textos.push(texto); return }
+    if (posibles.length === 1) teeId = posibles[0].id
+    else if (posibles.length > 1) teesPosibles = posibles
     else textos.push(texto)
   }
   for (const parte of limpia.split(SEPARADOR).map((s) => s?.trim().replace(/\s+/g, ' ')).filter(Boolean)) {
@@ -87,37 +116,43 @@ function leerFila(fila: string, tees: readonly TeeDeLaLista[]): LineaLeida | nul
   const [primero, ...resto] = textos
   const segundo = resto[0]
   const esNombre = segundo != null && SOLO_LETRAS.test(segundo) && SOLO_LETRAS.test(primero) && !ES_UN_CLUB.test(segundo) && segundo.split(' ').length <= 3
-  const enColumnas = limpia.includes('\t') && !new RegExp(`${escapar(primero)}\\s*,`).test(limpia)
+  // Solo si van uno al lado del otro: «Juan Pérez - pagado» o «Juan Pérez, 12, verde» no traen el nombre partido.
+  const seguidos = (separador: string) => segundo != null && new RegExp(`${flexible(primero)}\\s*${separador}\\s*${flexible(segundo)}`).test(limpia)
   let name = primero
   let invertido: string | null = null
   let descartado = resto
-  if (esNombre && enColumnas && !primero.includes(' ')) {
+  if (esNombre && seguidos('\\t') && !primero.includes(' ')) {
     // Nombre y apellido en columnas separadas.
     name = `${primero} ${segundo}`
     descartado = resto.slice(1)
-  } else if (esNombre && !enColumnas) {
+  } else if (esNombre && seguidos(',')) {
     // «Pérez, Juan»: así lista a los socios un club.
     name = `${segundo} ${primero}`
     invertido = primero
     descartado = resto.slice(1)
   }
   return {
-    linea: { name, hcp: numero != null ? parsearHandicap(numero) : null, ...(teeId ? { teeId } : {}) },
-    descartado, invertido,
+    linea: { name, hcp: numero != null ? parsearHandicap(numero) : null, ...(teeId ? { teeId } : {}), ...(categoriaId ? { categoriaId } : {}) },
+    descartado, invertido, teesPosibles,
   }
 }
 
-const escapar = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+const flexible = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+')
 
 /** Una línea suelta: {nombre, hándicap, tee}. null = no trae un nombre. */
 export function parseBatchLine(line: string, tees: readonly TeeDeLaLista[] = []): LineaDeLaLista | null {
-  return leerFila(line, tees)?.linea ?? null
+  return leerFila(line, tees, [])?.linea ?? null
 }
 
 /** Una línea vuelta a escribir para el campo (las que no entraron quedan escritas). "+2" es el plus (−2). */
-export function escribirLinea({ name, hcp, teeId }: LineaDeLaLista, tees: readonly TeeDeLaLista[] = []): string {
+export function escribirLinea(
+  { name, hcp, teeId, categoriaId }: LineaDeLaLista, tees: readonly TeeDeLaLista[] = [], equipos: readonly EquipoDeLaLista[] = [],
+): string {
   const tee = teeId ? tees.find((t) => t.id === teeId) : null
-  return [name, hcp == null ? null : formatearHandicap(hcp), tee?.texto].filter((x) => x != null).join(', ')
+  const equipo = equipos.find((e) => e.id === categoriaId)?.name
+  const textoDelTee = tee && (textoAEquipo(tee.texto, equipos) ? `tee ${tee.texto}` : tee.texto)
+  const textoDelEquipo = equipo && (teesDelTexto(enUnaParte(equipo), tees).length > 0 ? `equipo ${enUnaParte(equipo)}` : enUnaParte(equipo))
+  return [name, hcp == null ? null : formatearHandicap(hcp), textoDelTee, textoDelEquipo].filter((x) => x != null).join(', ')
 }
 
 /** ¿El número de la línea es un índice que el servidor rechaza? Mismo predicado que `/api/torneos/[slug]/players`. */
@@ -151,20 +186,38 @@ export interface ListaLeida {
   descartes: LineaConDescarte[]
   /** Títulos de la lista («Inscritos sábado»): no son jugadores. */
   encabezados: string[]
+  /** Los que vienen después de un título que no es un equipo («Reservas:»), con la fila del título. */
+  secciones: Array<{ titulo: string; fila: number; deReserva: boolean; filasDeJugadores: number[] }>
+  /** Posiciones (en `lineas`) con un color que está en las dos cartas. */
+  teesDudosos: Array<{ i: number; posibles: TeeDeLaLista[] }>
   /** Posiciones (en `lineas`) leídas como «Apellido, Nombre», con lo que había antes de la coma. */
   invertidas: Array<{ i: number; antesDeLaComa: string }>
 }
 
 /** La lista pegada entera, con todo lo que conviene revisar antes de agregarla. */
-export function leerListaPegada(texto: string, tees: readonly TeeDeLaLista[] = []): ListaLeida {
-  const r: ListaLeida = { lineas: [], filas: [], repetidos: [], descartes: [], encabezados: [], invertidas: [] }
+export function leerListaPegada(texto: string, tees: readonly TeeDeLaLista[] = [], equipos: readonly EquipoDeLaLista[] = []): ListaLeida {
+  const r: ListaLeida = { lineas: [], filas: [], repetidos: [], descartes: [], encabezados: [], secciones: [], teesDudosos: [], invertidas: [] }
   const filas = texto.split('\n')
+  let equipoDelTitulo: string | undefined
+  let seccion: ListaLeida['secciones'][number] | null = null
   filas.forEach((fila, k) => {
     if (r.lineas.length === 0 && esFilaDeTitulos(fila)) return
     const sinMarcas = limpiar(fila).trim()
-    if (ENCABEZADO.test(sinMarcas)) { r.encabezados.push(sinMarcas.replace(/:$/, '')); return }
-    const leida = leerFila(fila, tees)
+    const equipo = textoAEquipo(sinMarcas, equipos)
+    if (equipo) { equipoDelTitulo = equipo; seccion = null; return }
+    if (ENCABEZADO.test(sinMarcas) || TITULO_CON_FECHA.test(sinMarcas)) {
+      const titulo = sinMarcas.replace(/:$/, '')
+      r.encabezados.push(titulo)
+      equipoDelTitulo = undefined
+      seccion = { titulo, fila: k, deReserva: DE_RESERVA.test(titulo), filasDeJugadores: [] }
+      r.secciones.push(seccion)
+      return
+    }
+    const leida = leerFila(fila, tees, equipos)
     if (!leida) return
+    if (equipoDelTitulo && !leida.linea.categoriaId) leida.linea.categoriaId = equipoDelTitulo
+    seccion?.filasDeJugadores.push(k)
+    if (leida.teesPosibles.length > 0) r.teesDudosos.push({ i: r.lineas.length, posibles: leida.teesPosibles })
     if (leida.invertido != null) r.invertidas.push({ i: r.lineas.length, antesDeLaComa: leida.invertido })
     r.lineas.push(leida.linea)
     r.filas.push(k)
