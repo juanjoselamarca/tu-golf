@@ -60,10 +60,10 @@ if (resp.commit) {
 if (resp.otraRama) {
   // Sube su rama y sigue en otra desde main, con historia propia. 'subida' la deja en GitHub; 'local' no.
   const g = (...a) => execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', ...a], { cwd: process.cwd(), stdio: 'ignore' });
-  g('push', 'origin', 'HEAD');
+  if (resp.otraRama !== 'abandona') g('push', 'origin', 'HEAD');
   g('checkout', '-b', 'feat/otra', 'origin/main');
   g('commit', '--allow-empty', '-m', 'segundo cambio');
-  if (resp.otraRama === 'subida') g('push', 'origin', 'feat/otra');
+  if (resp.otraRama !== 'local') g('push', 'origin', 'feat/otra');
 }
 
 const q = scenario.probe;

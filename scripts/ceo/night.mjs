@@ -200,7 +200,7 @@ export function createNightRunner(ctx) {
       const co = carryOver(prev);
       carried = co.carried;
       for (const j of co.expired) {
-        removeWorktree({ repoRoot, wtPath: j.wtPath, branch: j.branch });
+        soltarTrabajo(prev, j);
         log(`Trabajo ${j.key} descartado: ${j.carriedNights} noches en pausa.`);
       }
       if (co.expired.length) notify(prev, `Se descartaron ${co.expired.length} trabajo(s) pausados por más de 3 noches: ${co.expired.map(j => j.agent).join(', ')}.`, { now: now() });

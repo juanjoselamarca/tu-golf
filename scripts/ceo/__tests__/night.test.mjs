@@ -621,4 +621,11 @@ describe('scheduler v4 — noches simuladas', { timeout: 120000 }, () => {
     expect(existsSync(job('r1:a1').wtPath)).toBe(false);
     expect(night().notifications.some(x => x.kind === 'p0')).toBe(false);
   });
+
+  it('z9) dejó su rama con commits sin subir y terminó en otra ya subida → la rama local se conserva', async () => {
+    const { runner, repo } = setup({ probe: probe({ fiveReset: at(2, 5) }), agents: { a1: [{ kind: 'ok', commit: true, otraRama: 'abandona' }], a2: [{ kind: 'ok' }] } });
+    clock = at(2, 0, 30);
+    await runner.runNight();
+    expect(git(['log', '-1', '--format=%s', job('r1:a1').branch], repo)).toContain('avance');
+  });
 });

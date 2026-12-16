@@ -99,9 +99,9 @@ export function headFingerprint(wtPath) {
  * propia rama, no solo en la que le dio el scheduler.) No usa la red: cada push o fetch exitoso ya deja actualizadas
  * las refs origin/*. Ante la duda responde que sí: es lo que decide si se puede borrar.
  */
-export function perderiaCommits({ wtPath }) {
+export function perderiaCommits({ wtPath, ref = 'HEAD' }) {
   try {
-    return Number(git(['rev-list', '--count', 'HEAD', '--not', '--remotes=origin'], wtPath)) > 0;
+    return Number(git(['rev-list', '--count', ref, '--not', '--remotes=origin'], wtPath)) > 0;
   } catch { return true; }
 }
 
@@ -134,5 +134,8 @@ export function removeWorktree({ repoRoot, wtPath, branch }) {
     try { rmSync(wtPath, { recursive: true, force: true }); } catch { /* lo intenta la próxima noche */ }
   }
   try { git(['worktree', 'prune'], repoRoot); } catch { /* no crítico */ }
-  if (branch) { try { git(['branch', '-D', branch], repoRoot); } catch { /* ya no existe */ } }
+  // El agente pudo terminar en otra rama y dejar la suya con commits sin subir: esa rama local se conserva.
+  if (branch && !perderiaCommits({ wtPath: repoRoot, ref: `refs/heads/${branch}` })) {
+    try { git(['branch', '-D', branch], repoRoot); } catch { /* ya no existe */ }
+  }
 }
