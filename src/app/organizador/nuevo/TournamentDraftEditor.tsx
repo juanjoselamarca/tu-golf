@@ -201,6 +201,14 @@ export default function TournamentDraftEditor({
   }
 
   const sectionMessages = errors.sectionMessages
+  const otrasFormas = ofreceOtrasFormas && (
+    <OtrasFormasDeEmpezar
+      onVerOtras={session.verOtrasFormas}
+      onEmpezarEvento={evento ? undefined : empezarEvento}
+      entrandoAlEvento={yendoAlEvento}
+      libresParaEvento={libresParaEvento}
+    />
+  )
 
   return (
     <div style={pageStyle}>
@@ -223,14 +231,7 @@ export default function TournamentDraftEditor({
           onDiscardUnsaved={discardUnsaved}
         />
 
-        {ofreceOtrasFormas && (
-          <OtrasFormasDeEmpezar
-            onVerOtras={session.verOtrasFormas}
-            onEmpezarEvento={evento ? undefined : empezarEvento}
-            entrandoAlEvento={yendoAlEvento}
-            libresParaEvento={libresParaEvento}
-          />
-        )}
+        {!evento && otrasFormas}
 
         {/* Secciones del formulario — fuente de verdad editable manualmente.
             Debajo de cada una, los errores de las keys que edita. */}
@@ -266,6 +267,9 @@ export default function TournamentDraftEditor({
             draftId={draftId}
           />
           <FieldErrors keys={SECTION_KEYS.admins} sectionMessages={sectionMessages} />
+
+          {/* En un evento va al final: arriba, con el aviso del evento, el nombre quedaba tapado por el pie. */}
+          {evento && otrasFormas}
 
           {/* Al final y cerrado: es una ayuda opcional, no el primer paso (Juanjo 16-dic). */}
           <AssistantHero draftId={draftId} onChangeApplied={applyAssistantConfig} plegado />

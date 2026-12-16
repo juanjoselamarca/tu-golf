@@ -84,7 +84,7 @@ Stroke Play, una ronda de 18 hoyos, una categoría General, tee por jugador, ins
 | «Empezar desde cero» | Pantalla previa obligatoria | El editor abre así |
 | Plantillas, duplicar, retomar un borrador | Pantalla previa | «Repetir o usar plantilla», arriba del editor; con «Volver al torneo» |
 | Evento de dos torneos | Pantalla previa | Fila arriba del editor; el nombre se escribe ahí mismo |
-| En un evento: seguir un borrador o partir en blanco | Pantalla previa en cada paso | Un botón arriba del editor |
+| En un evento: seguir un borrador o partir en blanco | Pantalla previa en cada paso | Un botón al final del editor |
 | Asistente IA | Lo primero del editor | Al final y cerrado |
 
 ## Casos que tienen que seguir funcionando

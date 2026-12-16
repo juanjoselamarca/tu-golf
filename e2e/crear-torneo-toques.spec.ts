@@ -239,6 +239,7 @@ test('un borrador viejo se abre con lo suyo, y asomarse a «Crear torneo» no de
 
   await page.goto(`/organizador/nuevo?evento=${encodeURIComponent(`${PREFIJO_TOQUES} Otro evento`)}`)
   await expect(page.locator('#t-name')).toBeFocused({ timeout: 30_000 })
+  await expect(page.locator('#t-name')).toBeInViewport({ ratio: 1 })
   await capturar(page, 'evento-otras-formas')
   await page.getByTestId('nuevo-otras-formas').click()
   await expect(page.getByRole('button', { name: new RegExp(viejo) })).toBeVisible()
