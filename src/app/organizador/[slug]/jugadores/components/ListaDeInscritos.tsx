@@ -15,6 +15,7 @@ import type { Player } from '../types'
 import { FilaDeInscrito, type ContextoDeFila } from './FilaDeInscrito'
 import { ID_TITULO_INSCRITOS } from './ids'
 import { ArmarGrupos } from './ArmarGrupos'
+import { useContextoDelPanel } from '../hooks/contextoDelPanel'
 
 /** Desde cuántos inscritos conviene buscar por nombre (12 caben en dos pantallas). */
 export const INSCRITOS_PARA_BUSCAR = 13
@@ -33,6 +34,9 @@ export function ListaDeInscritos({ players, contexto }: { players: Player[]; con
   const [busqueda, setBusqueda] = useState('')
   const [filtro, setFiltro] = useState<FiltroDeEstado>('all')
   const editor = contexto.editor
+  const panel = useContextoDelPanel()
+  // Sin nadie inscrito, lo primero es pegar la lista: va abierta ahí mismo, sin hoja ni pestañas.
+  const pideLista = panel != null && torneoSinEmpezar(contexto.tournamentStatus) && (players.length === 0 || panel.listaPendiente)
   // Filtrar puede desmontar la casilla abierta: se guarda como al salir de ella (en el iPhone el blur puede no llegar).
   const cerrarEdicion = () => { if (editor.editingId !== null) editor.salir(editor.editingId, editor.campo) }
   const hayRetirados = players.some((p) => !inscritoAprobado(p.status))
@@ -49,11 +53,15 @@ export function ListaDeInscritos({ players, contexto }: { players: Player[]; con
   return (
     <section aria-labelledby={ID_TITULO_INSCRITOS} style={{ marginTop: 24 }}>
       <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', marginBottom: 8 }}>
-        <h2 id={ID_TITULO_INSCRITOS} style={{ margin: 0, fontSize: 22, fontWeight: 600, color: 'var(--text)' }}>
+        <h2 id={ID_TITULO_INSCRITOS} tabIndex={-1} style={{ outline: 'none', margin: 0, fontSize: 22, fontWeight: 600, color: 'var(--text)' }}>
           {/* Los aprobados (fuente única `contarInscritos`): el mismo número que la hoja «Revisar e iniciar». */}
           {inscritos} {inscritos === 1 ? 'inscrito' : 'inscritos'}
         </h2>
       </div>
+
+      {pideLista && (
+        <div ref={panel.setHuecoDeLaLista} style={{ padding: '4px 16px 16px', marginBottom: 16, background: 'var(--bg-surface)', border: '1px solid var(--border)', borderRadius: 16, boxShadow: 'var(--shadow-card)' }} />
+      )}
 
       <ArmarGrupos players={players} groups={contexto.groups} categories={contexto.categories} editable={torneoSinEmpezar(contexto.tournamentStatus) && !contexto.notaGruposFijos} />
 
@@ -88,7 +96,7 @@ export function ListaDeInscritos({ players, contexto }: { players: Player[]; con
         </div>
       )}
 
-      {players.length === 0 ? (
+      {players.length === 0 ? pideLista ? null : (
         <div style={{ padding: 40, textAlign: 'center', color: 'var(--text-2)', background: 'var(--bg-surface)', border: '1px solid var(--border)', borderRadius: 16 }}>
           <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 12 }}><Users size={36} strokeWidth={1.5} /></div>
           <div style={{ fontSize: 16, color: 'var(--text)', marginBottom: 4 }}>Sin jugadores aún</div>

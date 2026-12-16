@@ -8,6 +8,8 @@ import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 import { AgregarVarios } from '../AgregarVarios'
 import { useLoteDelAlta } from '../../hooks/useLoteDelAlta'
 import { leerListaPegada, escribirLinea, type LineaDeLaLista, type ResultadoDeInscribir } from '../../hooks/listaPegada'
+import { ProveedorDeTeesDelAlta } from '../../hooks/contextoDelPanel'
+import type { CourseTeeRow } from '@/golf/courses/resolve-player-tee'
 import { TAP_COOLDOWN_MS } from '@/hooks/useTapGuard'
 
 type Inscribir = (e: LineaDeLaLista[]) => Promise<ResultadoDeInscribir>
@@ -130,12 +132,59 @@ describe('AgregarVarios — lo que no entra y lo que se lanzaría dos veces', ()
     expect(onInscribirBatch).not.toHaveBeenCalled()
   })
 
-  it('"Pérez, Juan" avisa que se toma solo «Pérez»', () => {
+  it('"Pérez, Juan" se lee al derecho, y un toque lo deja como estaba escrito', () => {
     render(<Montar onInscribirBatch={ninguno} />)
     fireEvent.change(screen.getByLabelText(/Pega una lista/), { target: { value: 'Pérez, Juan\nAna, ana@x.com, 12' } })
-    const nota = screen.getByRole('note').textContent ?? ''
-    expect(nota).toContain('«Pérez» (sin «Juan»)')
-    expect(nota).not.toContain('Ana')
+    expect(screen.getByRole('list', { name: 'Se agregan' }).textContent).toContain('Juan Pérez')
+    expect(screen.getByRole('note').textContent).not.toContain('Ana')
+    fireEvent.click(screen.getByRole('button', { name: 'Dejar solo lo de antes de la coma' }))
+    expect(screen.getByRole('list', { name: 'Se agregan' }).textContent).not.toContain('Juan')
+    expect(screen.queryByRole('note')).toBeNull()
+  })
+
+  it('un índice sin su coma se arregla en un toque', () => {
+    render(<Montar onInscribirBatch={ninguno} />)
+    fireEvent.change(screen.getByLabelText(/Pega una lista/), { target: { value: 'Juan, 185\nAna, 12' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Usar 18.5' }))
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect((screen.getByRole('button', { name: 'Agregar 2 jugadores' }) as HTMLButtonElement).disabled).toBe(false)
+  })
+
+  it('repetidos: un toque deja uno de cada uno, el que trae índice', () => {
+    render(<Montar onInscribirBatch={ninguno} />)
+    fireEvent.change(screen.getByLabelText(/Pega una lista/), { target: { value: 'Ana\nLuis\nana, 12' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Dejar uno de cada uno' }))
+    expect((screen.getByLabelText(/Pega una lista/) as HTMLTextAreaElement).value).toBe('Luis\nana, 12')
+  })
+})
+
+describe('AgregarVarios — el tee de toda la lista', () => {
+  const TEES = [
+    { id: 'az', nombre: 'azul', genero: 'M' }, { id: 'rv', nombre: 'rojo', genero: 'M' }, { id: 'rd', nombre: 'rojo', genero: 'F' },
+  ] as unknown as CourseTeeRow[]
+  const conTees = (onInscribirBatch: Inscribir, teeId: string | null = null) => render(
+    <ProveedorDeTeesDelAlta value={{ courseTees: TEES, teeId }}><Montar onInscribirBatch={onInscribirBatch} /></ProveedorDeTeesDelAlta>)
+  const todos = () => vi.fn<Inscribir>(async (e) => ({ agregados: e.length, fallidas: [] }))
+
+  it('sin tee por defecto, pide uno antes de agregar y va con todos; el escrito en una línea manda', async () => {
+    const inscribir = todos()
+    conTees(inscribir)
+    fireEvent.change(screen.getByLabelText(/Pega una lista/), { target: { value: 'Juan, 18.4\nAna, 12, rojo damas' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar 2 jugadores' }))
+    await waitFor(() => expect(screen.getByText('Elige el tee de salida.')).toBeTruthy())
+    expect(inscribir).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('radio', { name: /Azul/ }))
+    await new Promise((r) => setTimeout(r, TAP_COOLDOWN_MS + 50))
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar 2 jugadores' }))
+    await waitFor(() => expect(inscribir).toHaveBeenCalledWith([{ name: 'Juan', hcp: 18.4, teeId: 'az' }, { name: 'Ana', hcp: 12, teeId: 'rd' }]))
+  })
+
+  it('con tee por defecto no pide nada ni lo fija: si cambia el del torneo, lo siguen', async () => {
+    const inscribir = todos()
+    conTees(inscribir, 'az')
+    fireEvent.change(screen.getByLabelText(/Pega una lista/), { target: { value: 'Juan' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar 1 jugador' }))
+    await waitFor(() => expect(inscribir).toHaveBeenCalledWith([{ name: 'Juan', hcp: null }]))
   })
 })
 

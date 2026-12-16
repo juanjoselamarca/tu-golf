@@ -43,18 +43,30 @@ async function crear(page: Page, t: ContadorDeToques) {
   await t.tocar(boton, 'Crear torneo')
 }
 
+/** Sin inscritos, la lista se pega en la misma pestaña; el segundo equipo de una copa entra por «Agregar jugador». */
 async function pegarLista(page: Page, t: ContadorDeToques, lotes: Array<{ lista: string; n: number; equipo?: string }>) {
-  await page.getByRole('button', { name: 'Agregar jugador' }).waitFor({ timeout: 30_000 }).catch(() => irAPaso(page, 'Inscritos'))
-  await t.tocar(page.getByRole('button', { name: 'Agregar jugador' }), 'Agregar jugador')
-  const hoja = page.getByRole('dialog').last()
-  await t.tocar(hoja.getByRole('button', { name: 'Varios' }), 'Varios')
+  await page.locator('#alta-lista').waitFor({ timeout: 30_000 }).catch(() => irAPaso(page, 'Inscritos'))
+  let total = 0
   for (const { lista, n, equipo } of lotes) {
-    if (equipo) await t.tocar(hoja.getByRole('radio', { name: equipo, exact: true }), 'Elegir el equipo del lote')
-    await t.escribir(hoja.locator('#alta-lista'), lista, 'Pegar la lista')
-    await t.tocar(hoja.getByRole('button', { name: `Agregar ${n} jugadores` }), 'Agregar los jugadores')
-    await expect(hoja.getByText(`${n} agregados`)).toBeVisible({ timeout: 180_000 })
+    if (total > 0) {
+      await t.tocar(page.getByRole('button', { name: 'Agregar jugador' }), 'Agregar jugador')
+      await t.tocar(page.getByRole('dialog').last().getByRole('button', { name: 'Varios' }), 'Varios')
+    }
+    if (equipo) await t.tocar(page.getByRole('radio', { name: equipo, exact: true }), 'Elegir el equipo del lote')
+    await t.escribir(page.locator('#alta-lista'), lista, 'Pegar la lista')
+    const tees = page.getByRole('radiogroup', { name: 'Tee de salida' })
+    if (await tees.count() && !(await tees.locator('[aria-checked="true"], :checked').count())) {
+      await capturar(page, `lista-${n}`)
+      await t.tocar(tees.getByRole('radio').first(), 'Tee de toda la lista')
+    }
+    await t.tocar(page.getByRole('button', { name: `Agregar ${n} jugadores` }), 'Agregar los jugadores')
+    total += n
+    if (total > n) {
+      await expect(page.getByRole('dialog').last().getByText(`${n} agregados`)).toBeVisible({ timeout: 180_000 })
+      await t.tocar(page.getByRole('dialog').last().getByRole('button', { name: 'Cerrar', exact: true }), 'Cerrar la hoja')
+    }
+    await expect(page.getByRole('heading', { name: `${total} inscritos` })).toBeVisible({ timeout: 180_000 })
   }
-  await t.tocar(hoja.getByRole('button', { name: 'Cerrar', exact: true }), 'Cerrar la hoja')
 }
 
 /** El paso que sigue a la lista está en la misma pestaña: un toque arma todo, con horas. */

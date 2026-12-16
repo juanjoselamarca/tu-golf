@@ -63,12 +63,14 @@ function Armado({ players, groups, categories, tournament, avisar }: Props & { t
   // Al armar, el botón tocado desaparece: el foco pasa a lo que sigue.
   const verGrupos = useRef<HTMLButtonElement>(null)
   const botonArmar = useRef<HTMLButtonElement>(null)
-  const habia = useRef(false)
+  // Al deshacer, «Armar» vuelve recién cuando se releen los grupos: el foco lo espera.
+  const enfocarArmar = useRef(false)
+  useEffect(() => { if (hecho) verGrupos.current?.focus({ preventScroll: true }) }, [hecho])
   useEffect(() => {
-    if (hecho) verGrupos.current?.focus({ preventScroll: true })
-    else if (habia.current) botonArmar.current?.focus({ preventScroll: true })
-    habia.current = hecho != null
-  }, [hecho])
+    if (!enfocarArmar.current || !botonArmar.current) return
+    enfocarArmar.current = false
+    botonArmar.current.focus({ preventScroll: true })
+  }, [hecho, groups])
   const { armarMatches, armarGrupos, deshacerArmado, ocupado } = useArmadoRapido({
     tournament, players, lados, gruposFijos: false, fetchGroups: async () => avisar(),
     horario: { inicio, intervalo: INTERVALO_DE_SALIDA_POR_DEFECTO, porSalida: gruposPorSalidaPorDefecto(formato, tamanoDelEquipo ?? 2) },
@@ -107,7 +109,7 @@ function Armado({ players, groups, categories, tournament, avisar }: Props & { t
     const h = await armarGrupos({ tamano, orden, unidad, equipos })
     if (h) { setHecho(h); setCambiando(false) }
   })
-  const deshacer = () => tapGuard(async () => { if (hecho && await deshacerArmado(hecho)) setHecho(null) })
+  const deshacer = () => tapGuard(async () => { if (hecho && await deshacerArmado(hecho)) { enfocarArmar.current = true; setHecho(null) } })
   const vacio = !hecho && cuantos === 0 && sueltos.length === 0
 
   return (
