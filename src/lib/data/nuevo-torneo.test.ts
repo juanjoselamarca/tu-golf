@@ -38,15 +38,16 @@ const conPortada = (t: typeof RYDER) => ({ ...t, status: 'draft', modo_juego: 'n
 const FILA = { id: 'e1', slug: 'lb-open-x', nombre: 'LB Open 2026', organizer_id: 'u1', torneo_primero: 't1', torneo_segundo: 't2' }
 
 describe('borradores en blanco', () => {
-  const fila = (id: string, config: object, colaboradores = 1) => ({
+  const fila = (id: string, config: object, colaboradores = 1, links = 0) => ({
     // `name` en null: así está en la base (nadie llena la columna); el nombre sale de la config.
     id, name: null, updated_at: '2026-12-16T10:00:00Z', config,
     tournament_draft_collaborators: Array.from({ length: colaboradores }, (_, i) => ({ user_id: `u${i}` })),
+    tournament_draft_share_tokens: Array.from({ length: links }, (_, i) => ({ token: `t${i}` })),
   })
   const copa = { ...createInitialConfig(), name: 'Copa' }
 
-  it('no se listan y uno se ofrece para reusar; con un coorganizador invitado, no', async () => {
-    const filas = [fila('compartido', createInitialConfig(), 2), fila('blanco', createInitialConfig()), fila('copa', copa)]
+  it('no se listan y uno se ofrece para reusar; con un coorganizador invitado o un link para invitarlo, no', async () => {
+    const filas = [fila('compartido', createInitialConfig(), 2), fila('con-link', createInitialConfig(), 1, 1), fila('blanco', createInitialConfig()), fila('copa', copa)]
     const r = await fetchDatosDelNuevoTorneo(cliente({ tournament_drafts: [{ data: filas }], courses: [{ data: [] }], course_tees: [{ data: [] }] }), 'u1')
     expect(r.drafts.map((d) => d.id)).toEqual(['copa'])
     expect(r.borradorEnBlancoId).toBe('blanco')

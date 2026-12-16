@@ -18,7 +18,7 @@ import { useDraftStore, type CollaboratorInfo } from '@/lib/draft/store'
 import { pageStyle } from './styles'
 import type { CourseOption, DraftSummary, TournamentSummary } from './types'
 import { SECTION_KEYS, hayErrorEn } from './section-keys'
-import { useDraftSession } from './hooks/useDraftSession'
+import { guardarLoEscrito, useDraftSession } from './hooks/useDraftSession'
 import { useDraftActions } from './hooks/useDraftActions'
 import { useDraftErrors } from './hooks/useDraftErrors'
 import { StartModal } from './components/StartModal'
@@ -46,7 +46,7 @@ import { borradorSinTocar } from '@/lib/draft/borrador-sin-tocar'
 import type { Arranque } from './arranque'
 import { AvisoDelEvento } from './components/EventoNuevo'
 import { rutaDelPrimerTorneo, rutaDelSegundoTorneo, type EventoNuevo } from './evento-nuevo'
-import { olvidarEventoDelBorrador, rutaDelBorrador } from './evento-del-borrador'
+import { olvidarEventoDelBorrador, rutaDelBorrador, rutaDelBorradorEnSuEvento } from './evento-del-borrador'
 
 export type { CourseOption, DraftSummary, TournamentSummary } from './types'
 
@@ -97,8 +97,12 @@ export default function TournamentDraftEditor({
   const config = useDraftStore((s) => s.displayConfig)
   const collaborators = useDraftStore((s) => s.collaborators)
   // Recién abierto desde cero se ofrecen las otras formas de empezar; siguen ahí aunque ya haya escrito algo.
-  const [partioDeCero] = useState(arranque?.tipo === 'cero')
-  const ofreceOtrasFormas = !evento && (partioDeCero || borradorSinTocar(config))
+  const [partioSolo] = useState(arranque?.tipo === 'cero' || arranque?.tipo === 'junto')
+  const otrosBorradores = existingDrafts.filter((d) => d.id !== draftId)
+  // En el torneo 1 de un evento, la única otra forma es seguir un borrador: sin ninguno, no se ofrece.
+  const ofreceOtrasFormas = evento
+    ? partioSolo && (evento.paso === 'segundo' || otrosBorradores.length > 0)
+    : partioSolo || borradorSinTocar(config)
   // Lo primero que falta es el nombre: el cursor ya está ahí.
   const editorListo = !session.showStartModal && !session.loading && !!draftId
   useEffect(() => {
@@ -113,11 +117,23 @@ export default function TournamentDraftEditor({
   // Mientras entra al evento, el menú queda bloqueado: un «Empezar desde cero» tocado antes de que llegue la página
   // del evento creaba el borrador suelto (visto en la prueba local del 10-dic).
   const [entrandoAlEvento, entrarAlEvento] = useTransition()
+  // Lo que ya escribió entra con él al evento; en blanco, el evento abre el suyo.
+  const [guardandoAntes, setGuardandoAntes] = useState(false)
   const empezarEvento = useCallback(
-    (nombre: string, slugDelPrimero?: string) =>
-      entrarAlEvento(() => router.replace(slugDelPrimero ? rutaDelSegundoTorneo(nombre, slugDelPrimero) : rutaDelPrimerTorneo(nombre))),
+    async (nombre: string, slugDelPrimero?: string) => {
+      const { draftId: abierto, displayConfig } = useDraftStore.getState()
+      let ruta = slugDelPrimero ? rutaDelSegundoTorneo(nombre, slugDelPrimero) : rutaDelPrimerTorneo(nombre)
+      if (abierto && displayConfig && !borradorSinTocar(displayConfig)) {
+        setGuardandoAntes(true)
+        await guardarLoEscrito()
+        setGuardandoAntes(false)
+        ruta = rutaDelBorradorEnSuEvento(abierto, { nombre, eventoCon: slugDelPrimero })
+      }
+      entrarAlEvento(() => router.replace(ruta))
+    },
     [router],
   )
+  const yendoAlEvento = guardandoAntes || entrandoAlEvento
   // Dejar el evento solo antes de crear nada (paso 1): con el primero ya creado, salir lo dejaba suelto y obligaba a
   // vincular a mano. En el paso 2 no hay salida: si se va igual, «Usar uno que ya creaste» lo retoma.
   const salirDelEvento = useCallback(() => {
@@ -155,7 +171,7 @@ export default function TournamentDraftEditor({
       )}
       <StartModal
         recentTournaments={recentTournaments}
-        existingDrafts={existingDrafts}
+        existingDrafts={otrosBorradores}
         onStartFromScratch={session.startFromScratch}
         onStartFromTemplate={session.startFromTemplate}
         onDuplicateFromTournament={session.duplicateFromTournament}
@@ -164,9 +180,10 @@ export default function TournamentDraftEditor({
         errorMsg={session.loadError}
         evento={evento}
         onEmpezarEvento={empezarEvento}
-        entrandoAlEvento={entrandoAlEvento}
+        entrandoAlEvento={yendoAlEvento}
         libresParaEvento={libresParaEvento}
-        onEmpezarJuntoAlPrimero={session.startJuntoAlPrimero}
+        // Con el torneo 2 ya abierto así, volver a él es «Volver al torneo».
+        onEmpezarJuntoAlPrimero={session.volverAlBorrador ? undefined : session.startJuntoAlPrimero}
         onSalirDelEvento={evento?.paso === 'primero' ? salirDelEvento : undefined}
       />
       </div>
@@ -209,8 +226,8 @@ export default function TournamentDraftEditor({
         {ofreceOtrasFormas && (
           <OtrasFormasDeEmpezar
             onVerOtras={session.verOtrasFormas}
-            onEmpezarEvento={empezarEvento}
-            entrandoAlEvento={entrandoAlEvento}
+            onEmpezarEvento={evento ? undefined : empezarEvento}
+            entrandoAlEvento={yendoAlEvento}
             libresParaEvento={libresParaEvento}
           />
         )}

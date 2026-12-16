@@ -56,6 +56,13 @@ interface LoadResult {
   error: string | null
 }
 
+const ESPERA_AL_GUARDAR_MS = 3000
+
+/** Guarda lo escrito antes de salir del borrador. Sin señal no retiene: lo pendiente vive en el navegador y se reenvía al reabrirlo. */
+export async function guardarLoEscrito(): Promise<void> {
+  await Promise.race([useDraftStore.getState().flush(), new Promise<void>((listo) => setTimeout(listo, ESPERA_AL_GUARDAR_MS))])
+}
+
 /** `evento`: en un «Evento de dos formatos», la URL del borrador abierto lo conserva (una recarga sigue en el evento). */
 export function useDraftSession(initialDraftId?: string, evento: EventoNuevo | null = null, arranque: Arranque | null = null): DraftSession {
   const router = useRouter()
@@ -65,6 +72,8 @@ export function useDraftSession(initialDraftId?: string, evento: EventoNuevo | n
   const [loaded, setLoaded] = useState<LoadResult | null>(null)
   const [createError, setCreateError] = useState<string | null>(null)
   const [showStartModal, setShowStartModal] = useState<boolean>(!initialDraftId && !arranque)
+  // Al abrir uno, la URL pasa a tenerlo (`initialDraftId` cambia sin montar de nuevo): se mira solo cómo llegó.
+  const [sinBorradorPedido] = useState<boolean>(!initialDraftId)
   // Si se fue de la pantalla mientras se creaba, no se lo trae de vuelta.
   const montado = useRef(true)
   useEffect(() => {
@@ -108,11 +117,13 @@ export function useDraftSession(initialDraftId?: string, evento: EventoNuevo | n
           draftId: activeDraftId,
           error: err instanceof Error ? err.message : 'Error cargando draft',
         })
+        // Llegó sin pedir un borrador: si el que se abrió solo no carga, queda dónde seguir, no un texto sin salida.
+        if (sinBorradorPedido) setShowStartModal(true)
       })
     return () => {
       cancelled = true
     }
-  }, [activeDraftId, init])
+  }, [activeDraftId, init, sinBorradorPedido])
 
   // El borrador y su evento: abierto dentro del evento, se recuerda; abierto sin él (Mis Torneos, «Continuar un
   // borrador» suelto, volver tras vencer la sesión), vuelve a la URL del evento para que al crearlo se una.
@@ -253,8 +264,8 @@ export function useDraftSession(initialDraftId?: string, evento: EventoNuevo | n
   }, [initialDraftId, arranque, evento, duplicateFromTournament, runCreation])
 
   const verOtrasFormas = useCallback(async () => {
-    // Lo escrito se guarda antes: elegir otra forma abre otro borrador y este queda en «Continuar un borrador».
-    await useDraftStore.getState().flush()
+    // Lo escrito se guarda antes: elegir otra forma abre otro borrador y este sigue en Mis Torneos.
+    await guardarLoEscrito()
     setCreateError(null)
     setShowStartModal(true)
   }, [])

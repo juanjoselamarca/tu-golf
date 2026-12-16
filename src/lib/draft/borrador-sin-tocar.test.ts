@@ -10,6 +10,10 @@ describe('borradorSinTocar', () => {
     expect(borradorSinTocar(comoDeLaBase(createInitialConfig()))).toBe(true)
   })
 
+  it('en blanco de una versión anterior del schema: sí', () => {
+    expect(borradorSinTocar({ ...createInitialConfig(), schema_version: 0 })).toBe(true)
+  })
+
   it('con cualquier dato puesto: no', () => {
     const c = createInitialConfig()
     expect(borradorSinTocar({ ...c, name: 'Copa' })).toBe(false)

@@ -4,7 +4,7 @@
 //
 // Arriba del editor recién abierto: lo que antes era una pantalla previa («¿Por dónde empezamos?»), en una fila.
 // - «Otras formas»: plantilla, repetir un torneo o seguir un borrador (abre `StartModal`).
-// - «Evento de dos torneos»: pide el nombre acá mismo.
+// - «Evento de dos torneos»: pide el nombre acá mismo. Dentro de un evento no va (`onEmpezarEvento` ausente).
 
 import { useState } from 'react'
 import type { TournamentSummary } from '../types'
@@ -12,12 +12,12 @@ import { OpcionEventoDeDosFormatos } from './EventoNuevo'
 
 export function OtrasFormasDeEmpezar({ onVerOtras, onEmpezarEvento, entrandoAlEvento, libresParaEvento }: {
   onVerOtras: () => void
-  onEmpezarEvento: (nombre: string, slugDelPrimero?: string) => void
+  onEmpezarEvento?: (nombre: string, slugDelPrimero?: string) => void
   entrandoAlEvento: boolean
   libresParaEvento: readonly TournamentSummary[]
 }) {
   const [evento, setEvento] = useState(false)
-  if (evento) {
+  if (evento && onEmpezarEvento) {
     return (
       <OpcionEventoDeDosFormatos
         abiertaDeEntrada
@@ -31,11 +31,13 @@ export function OtrasFormasDeEmpezar({ onVerOtras, onEmpezarEvento, entrandoAlEv
   }
   return (
     <div style={filaStyle}>
-      <button type="button" style={opcionStyle} onClick={() => setEvento(true)} data-testid="nuevo-evento-dos-formatos">
-        Evento de dos torneos
-      </button>
+      {onEmpezarEvento && (
+        <button type="button" style={opcionStyle} onClick={() => setEvento(true)} data-testid="nuevo-evento-dos-formatos">
+          Evento de dos torneos
+        </button>
+      )}
       <button type="button" style={opcionStyle} onClick={onVerOtras} data-testid="nuevo-otras-formas">
-        Repetir o usar plantilla
+        {onEmpezarEvento ? 'Repetir o usar plantilla' : 'Usar un borrador o partir en blanco'}
       </button>
     </div>
   )

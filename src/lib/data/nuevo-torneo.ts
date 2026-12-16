@@ -39,7 +39,7 @@ export async function fetchDatosDelNuevoTorneo(supabase: SupabaseClient, userId:
     fetchTeesParaAptitud(supabase),
     supabase
       .from('tournament_drafts')
-      .select('id, updated_at, config, tournament_draft_collaborators(user_id)')
+      .select('id, updated_at, config, tournament_draft_collaborators(user_id), tournament_draft_share_tokens(token)')
       .eq('owner_id', userId)
       .eq('status', 'draft')
       .order('updated_at', { ascending: false })
@@ -66,8 +66,9 @@ export async function fetchDatosDelNuevoTorneo(supabase: SupabaseClient, userId:
   ])
 
   const enBlanco = (draftsRes.data ?? []).filter((d) => borradorSinTocar(d.config))
-  // Con un coorganizador ya invitado no se reutiliza: el torneo nuevo nacería con un administrador que no se eligió.
-  const soloSuyo = enBlanco.find((d) => ((d.tournament_draft_collaborators as unknown[] | null) ?? []).length <= 1)
+  // Con un coorganizador (o un link para invitarlo) no se reutiliza: el torneo nuevo nacería con un administrador que no se eligió.
+  const cuantos = (filas: unknown) => (Array.isArray(filas) ? filas.length : 0)
+  const soloSuyo = enBlanco.find((d) => cuantos(d.tournament_draft_collaborators) <= 1 && cuantos(d.tournament_draft_share_tokens) === 0)
   const borradorEnBlancoId = (soloSuyo?.id as string | undefined) ?? null
   const drafts: DraftSummary[] = (draftsRes.data ?? [])
     .filter((d) => !enBlanco.includes(d))

@@ -229,6 +229,21 @@ test('un borrador viejo se abre con lo suyo, y asomarse a «Crear torneo» no de
   await page.getByRole('button', { name: 'Volver al torneo' }).click()
   await expect(page.locator('#t-name')).toHaveValue('')
 
+  // Lo que ya escribió entra con él al evento; y dentro del evento se puede seguir otro borrador.
+  await page.locator('#t-name').fill(`${PREFIJO_TOQUES} Escrito antes`)
+  await page.getByTestId('nuevo-evento-dos-formatos').click()
+  await page.getByTestId('nuevo-evento-nombre').fill(`${PREFIJO_TOQUES} Evento tardío`)
+  await page.getByTestId('nuevo-evento-empezar').click()
+  await expect(page.getByTestId('nuevo-evento-aviso')).toContainText('Torneo 1 de 2', { timeout: 30_000 })
+  await expect(page.locator('#t-name')).toHaveValue(`${PREFIJO_TOQUES} Escrito antes`, { timeout: 30_000 })
+
+  await page.goto(`/organizador/nuevo?evento=${encodeURIComponent(`${PREFIJO_TOQUES} Otro evento`)}`)
+  await expect(page.locator('#t-name')).toBeFocused({ timeout: 30_000 })
+  await capturar(page, 'evento-otras-formas')
+  await page.getByTestId('nuevo-otras-formas').click()
+  await expect(page.getByRole('button', { name: new RegExp(viejo) })).toBeVisible()
+  await page.getByRole('button', { name: 'Volver al torneo' }).click()
+
   await page.goto('/organizador')
   await page.getByRole('link', { name: new RegExp(viejo) }).click()
   await expect(page.locator('#t-name')).toHaveValue(viejo, { timeout: 30_000 })

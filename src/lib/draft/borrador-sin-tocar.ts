@@ -4,9 +4,9 @@
 
 import { createInitialConfig } from './initial-config'
 
-/** Texto estable: no depende del orden de las llaves (Postgres reordena el JSONB) ni de los ids de categoría. */
+/** Texto estable: no depende del orden de las llaves (Postgres reordena el JSONB), de los ids de categoría ni de la versión del schema. */
 function huella(config: unknown): string {
-  const c = config as { categories?: unknown }
+  const c = { ...(config as { categories?: unknown }), schema_version: 0 }
   const sinIds = Array.isArray(c.categories)
     ? { ...c, categories: c.categories.map((cat) => ({ ...(cat as object), id: '' })) }
     : c

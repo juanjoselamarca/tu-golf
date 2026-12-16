@@ -255,6 +255,14 @@ describe('useDraftSession — arranque directo', () => {
     expect(result.current.volverAlBorrador).toBeUndefined()
   })
 
+  it('si el borrador que se abrió solo no carga, muestra las formas de empezar con el error (no un texto sin salida)', async () => {
+    data.fetchDraft.mockRejectedValue(new Error('No existe'))
+    const { result } = renderHook(() => useDraftSession(undefined, null, { tipo: 'cero', borradorId: 'b1' }))
+    await waitFor(() => expect(result.current.showStartModal).toBe(true))
+    expect(result.current.loadError).toBe('No existe')
+    expect(result.current.volverAlBorrador).toBeUndefined()
+  })
+
   it('si se va antes de que termine de crear, no lo trae de vuelta', async () => {
     let crear: (d: DraftRecord) => void = () => {}
     data.createDraft.mockReturnValue(new Promise<DraftRecord>((ok) => { crear = ok }))
