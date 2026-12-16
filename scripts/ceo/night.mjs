@@ -166,16 +166,16 @@ export function createNightRunner(ctx) {
 
   // ─── Apertura de la noche ──────────────────────────────────────────────────
 
-  /** Cierra un trabajo de misión que no se va a retomar, sin perder commits. */
+  /** Cierra un trabajo que no se va a retomar: sube sus commits y borra el worktree solo si nada se pierde. */
   function soltarTrabajo(night, j) {
     if (j.wtPath && existsSync(j.wtPath)) {
       const wt = { repoRoot, wtPath: j.wtPath, branch: j.branch };
       const rama = rescueBranch(wt);
       if (perderiaCommits(wt)) {
-        notify(night, `⚠️ ${j.agent} (misión) quedó a medias y no pude subir sus commits. No borré nada: siguen en ${j.wtPath}.`, { now: now(), kind: 'p0' });
+        notify(night, `⚠️ ${j.agent} terminó en "${j.status}" y no pude subir sus commits. No borré nada: siguen en ${j.wtPath}.`, { now: now(), kind: 'p0' });
         return;
       }
-      if (rama) notify(night, `💾 ${j.agent} (misión) quedó a medias; su avance está en la rama ${rama}.`, { now: now() });
+      if (rama) notify(night, `💾 ${j.agent} terminó en "${j.status}" con commits sin subir; los guardé en la rama ${rama}.`, { now: now() });
       removeWorktree(wt);
     }
     if (!TERMINAL.has(j.status)) j.status = 'expired';
@@ -408,9 +408,7 @@ export function createNightRunner(ctx) {
     if (status === 'stuck') notify(night, `🪨 ${job.agent} (r${job.round}) se pausó 2 veces sin avanzar; se deja. Log: ${logFile}`, { now: now() });
     if (TERMINAL.has(status)) {
       // También con "ok": un agente que decidió no abrir PR puede dejar commits valiosos.
-      const rescued = rescueBranch({ repoRoot, wtPath: wt.wtPath, branch: wt.branch });
-      if (rescued) notify(night, `💾 ${job.agent} terminó en "${status}" con commits sin subir; los guardé en la rama ${rescued}.`, { now: now() });
-      removeWorktree({ repoRoot, wtPath: wt.wtPath, branch: wt.branch });
+      soltarTrabajo(night, job);
     }
     save(night);
 

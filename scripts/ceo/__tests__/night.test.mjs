@@ -591,4 +591,14 @@ describe('scheduler v4 — noches simuladas', { timeout: 120000 }, () => {
     expect(night().nightId).toBe('2026-10-03');
     expect(night().notifications.some(x => x.kind === 'p0' && x.text.includes(wtPath))).toBe(true);
   });
+
+  it('z6) el agente termina y el push de rescate falla → el worktree con sus commits no se borra', async () => {
+    const { runner, repo } = setup({ probe: probe({ fiveReset: at(2, 5) }), agents: { a1: [{ kind: 'ok', commit: true }], a2: [{ kind: 'ok' }] } });
+    git(['remote', 'set-url', '--push', 'origin', resolve(T, 'no-existe.git')], repo);
+    clock = at(2, 0, 30);
+    await runner.runNight();
+    expect(git(['log', '-1', '--format=%s'], job('r1:a1').wtPath)).toContain('avance');
+    expect(night().notifications.some(x => x.kind === 'p0' && /no pude subir/.test(x.text))).toBe(true);
+    expect(calls().map(x => x.agent)).toEqual(['a1', 'a2']);
+  });
 });

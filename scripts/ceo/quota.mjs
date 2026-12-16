@@ -158,13 +158,17 @@ export function mergeQuota(prev, next) {
  * Devuelve null si hay <5 días con datos.
  */
 export function measuredDailyUse(history) {
+  // Un agente que trabajó de mañana (noche de misión) infla el día completo: ese día no mide a Juanjo.
+  const diasConAgentes = new Set(history
+    .filter(h => h?.at && h.source && !['probe', 'watchdog'].includes(h.source) && new Date(h.at).getHours() >= 8)
+    .map(h => new Date(h.at).toDateString()));
   const byDay = new Map();
   for (const h of history) {
     if (h?.seven?.utilization == null || !h.at) continue;
-    if (h.source && !['probe', 'watchdog'].includes(h.source)) continue; // lectura de un agente (una misión llega a las 10:30)
     const d = new Date(h.at);
     const hour = d.getHours();
     if (hour < 8) continue; // de noche consumen los agentes
+    if (diasConAgentes.has(d.toDateString())) continue;
     const key = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}|${h.seven.resetsAt}`;
     const cur = byDay.get(key) || { min: Infinity, max: -Infinity };
     cur.min = Math.min(cur.min, h.seven.utilization);
