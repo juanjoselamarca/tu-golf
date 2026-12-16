@@ -150,20 +150,11 @@ test('B · evento de dos torneos: Ryder y parejas', async ({ page }) => {
   revisarTecho('B', t, [...avisosDelRyder, ...(await esperarListoParaIniciar(page))])
 })
 
-test('C · repetir un torneo anterior con otra fecha y los mismos jugadores', async ({ page }) => {
-  const t = new ContadorDeToques()
-  await abrirNuevoTorneo(page, t)
-  await t.tocar(page.getByRole('button', { name: new RegExp(NOMBRE_A) }), 'Duplicar el torneo anterior')
-  await t.escribir(page.locator('#t-name'), `${PREFIJO_TOQUES} Repetido`, 'Nombre')
-  await t.fecha(page.locator('#t-date'), fechaEn(21), 'Fecha')
-  await crear(page, t)
-  await pegarLista(page, t, [{ lista: listaParaPegar(0, 24), n: 24 }])
-  await armarTodo(page, t, 'Armar 6 grupos', '6 grupos armados, con hora de salida.')
-  revisarTecho('C', t, await esperarListoParaIniciar(page))
-})
-
-test('la lista de WhatsApp tal como llega: se ve lo entendido y cada duda se arregla en un toque', async ({ page }) => {
-  await torneoIndividual(page, new ContadorDeToques(), `${PREFIJO_TOQUES} Lista sucia`)
+/**
+ * La lista de WhatsApp tal como llega: se ve lo entendido y cada duda se arregla en un toque. No cuenta toques ni agrega a
+ * nadie; va dentro de un escenario porque la app deja crear cinco torneos por hora y los escenarios ya los usan.
+ */
+async function revisarListaSucia(page: Page) {
   await page.locator('#alta-lista').waitFor({ timeout: 30_000 })
   await page.locator('#alta-lista').fill([
     'Inscritos sábado', '1. Andrés Prueba 18,5', '2) Benjamín Ensayo - 12 - azul', '- Carlos Muestra +56 9 8765 4321', '✅ Diego Ejemplo +1,2',
@@ -178,4 +169,17 @@ test('la lista de WhatsApp tal como llega: se ve lo entendido y cada duda se arr
   await expect(entendido).toContainText('Felipe Modelo Soto')
   await entendido.scrollIntoViewIfNeeded()
   await capturar(page, 'lista-entendida')
+}
+
+test('C · repetir un torneo anterior con otra fecha y los mismos jugadores', async ({ page }) => {
+  const t = new ContadorDeToques()
+  await abrirNuevoTorneo(page, t)
+  await t.tocar(page.getByRole('button', { name: new RegExp(NOMBRE_A) }), 'Duplicar el torneo anterior')
+  await t.escribir(page.locator('#t-name'), `${PREFIJO_TOQUES} Repetido`, 'Nombre')
+  await t.fecha(page.locator('#t-date'), fechaEn(21), 'Fecha')
+  await crear(page, t)
+  await revisarListaSucia(page)
+  await pegarLista(page, t, [{ lista: listaParaPegar(0, 24), n: 24 }])
+  await armarTodo(page, t, 'Armar 6 grupos', '6 grupos armados, con hora de salida.')
+  revisarTecho('C', t, await esperarListoParaIniciar(page))
 })
