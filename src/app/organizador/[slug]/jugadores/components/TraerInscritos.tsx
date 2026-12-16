@@ -65,7 +65,7 @@ export function TraerInscritos({ lote }: { lote: LoteDelAlta }) {
       <p style={{ margin: 0, fontSize: 16, color: 'var(--text-2)' }}>Trae los jugadores de otro torneo</p>
       {opciones.map((t) => {
         const esperaTees = panel.leyendoTees && sinTee(t.faltan) > 0
-        const sinSuHcp = t.faltan.filter((j) => j.pierdeHcp).length
+        const seQuedan = t.faltan.filter((j) => j.pierdeHcp).length
         return (
         <div key={t.id}>
         <button
@@ -80,9 +80,9 @@ export function TraerInscritos({ lote }: { lote: LoteDelAlta }) {
         >
           {t.faltan.length === 1 ? `Traer a ${t.faltan[0].nombre}` : t.faltan.length === t.jugadores.length ? `Traer los ${t.faltan.length}` : `Traer ${t.faltan.length} más`} de «{t.nombre}»
         </button>
-        {sinSuHcp > 0 && (
+        {seQuedan > 0 && (
           <p style={{ margin: '6px 0 0', fontSize: 14, color: 'var(--text-2)' }}>
-            {sinSuHcp === 1 ? 'Uno llega' : `${sinSuHcp} llegan`} sin hándicap: el de ese torneo no sirve para este.
+            {seQuedan === 1 ? 'Uno llega' : `${seQuedan} llegan`} sin hándicap: el de ese torneo no sirve para este.
           </p>
         )}
         {pideTee === t.id && (
