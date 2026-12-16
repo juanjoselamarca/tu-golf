@@ -39,7 +39,8 @@ const FILA = { id: 'e1', slug: 'lb-open-x', nombre: 'LB Open 2026', organizer_id
 
 describe('borradores en blanco', () => {
   const fila = (id: string, config: object, colaboradores = 1) => ({
-    id, name: (config as { name?: string }).name ?? null, updated_at: '2026-12-16T10:00:00Z', config,
+    // `name` en null: así está en la base (nadie llena la columna); el nombre sale de la config.
+    id, name: null, updated_at: '2026-12-16T10:00:00Z', config,
     tournament_draft_collaborators: Array.from({ length: colaboradores }, (_, i) => ({ user_id: `u${i}` })),
   })
   const copa = { ...createInitialConfig(), name: 'Copa' }

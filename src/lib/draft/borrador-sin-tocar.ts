@@ -17,6 +17,12 @@ function huella(config: unknown): string {
   )
 }
 
+/** El nombre vive en la config: la columna `tournament_drafts.name` no la escribe nadie y salía siempre «sin nombre». */
+export function nombreDelBorrador(config: unknown): string {
+  const name = (config as { name?: unknown } | null)?.name
+  return typeof name === 'string' ? name.trim() : ''
+}
+
 export function borradorSinTocar(config: unknown): boolean {
   if (!config || typeof config !== 'object') return false
   return huella(config) === huella(createInitialConfig())
