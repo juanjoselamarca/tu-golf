@@ -628,4 +628,54 @@ describe('scheduler v4 — noches simuladas', { timeout: 120000 }, () => {
     await runner.runNight();
     expect(git(['log', '-1', '--format=%s', job('r1:a1').branch], repo)).toContain('avance');
   });
+
+  it('z10) misión: semanal sobre el techo al partir y se renueva antes de la hora tope → espera y corre', async () => {
+    const renueva = at(2, 9);
+    const { runner } = setup({ probe: probe({ seven: 0.99, sevenReset: renueva, fiveReset: at(2, 13) }), agents: { m1: [{ kind: 'ok' }], 'resumen-ceo': [{ kind: 'ok' }] } });
+    conMision();
+    clock = at(2, 0, 30);
+    await runner.runNight();
+    expect(calls()).toHaveLength(0);
+    expect(night().status).toBe('waiting');
+    expect(night().frozen).toBeUndefined();
+    expect(windows().tasks[RESUME_TASK].at).toBe(new Date(renueva + 3 * 60 * 1000).toISOString());
+
+    clock = renueva + 5 * 60 * 1000;
+    await runner.runNight();
+    expect(calls().map(x => x.agent)).toEqual(['m1', 'resumen-ceo']);
+    expect(job('r1:m1').status).toBe('ok');
+  });
+
+  it('z11) misión: semanal agotado a mitad y se renueva antes de la hora tope → retoma el MISMO trabajo', async () => {
+    const renueva = at(2, 9);
+    const { runner } = setup({
+      probe: probe({ sevenReset: renueva, fiveReset: at(2, 13) }),
+      agents: { m1: [{ kind: 'limit_seven', commit: true }, { kind: 'ok' }], 'resumen-ceo': [{ kind: 'ok' }] },
+    });
+    conMision();
+    clock = at(2, 0, 30);
+    await runner.runNight();
+    expect(job('r1:m1').status).toBe('paused_limit');
+    expect(night().status).toBe('waiting');
+    expect(windows().tasks[RESUME_TASK].at).toBe(new Date(renueva + 3 * 60 * 1000).toISOString());
+
+    clock = renueva + 5 * 60 * 1000;
+    await runner.runNight();
+    const c = calls();
+    expect(c.map(x => x.agent)).toEqual(['m1', 'm1', 'resumen-ceo']);
+    expect(c[1]).toMatchObject({ retoma: true, cwd: expect.stringContaining('r1-m1') });
+    expect(job('r1:m1').status).toBe('ok');
+  });
+
+  it('z12) misión: el semanal se renueva después de la hora tope → se congela como una noche normal', async () => {
+    const { runner } = setup({ probe: probe({ seven: 0.99, sevenReset: at(2, 12), fiveReset: at(2, 13) }), agents: { m1: [{ kind: 'ok' }] } });
+    conMision();
+    clock = at(2, 0, 30);
+    await runner.runNight();
+    expect(calls()).toHaveLength(0);
+    expect(night().frozen).toBe(true);
+    // Solo queda programado el briefing de las 07:30, no una retoma a la renovación del semanal.
+    expect(windows().tasks[RESUME_TASK]?.at).not.toBe(new Date(at(2, 12, 3)).toISOString());
+    expect(job('r1:m1').status).toBe('pending');
+  });
 });

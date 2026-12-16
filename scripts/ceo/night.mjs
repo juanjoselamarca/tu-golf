@@ -413,11 +413,27 @@ export function createNightRunner(ctx) {
     save(night);
 
     if (status === 'paused_limit') return { pauseUntil: resumeTimeFor(cls.resetsAt, now()) };
-    if (status === 'paused_weekly') return { frozen: true };
+    if (status === 'paused_weekly') {
+      const retoma = retomaSemanalDeMision(night, cls.resetsAt);
+      if (!retoma) return { frozen: true };
+      job.status = 'paused_limit'; // la misión sigue el mismo día: el trabajo queda listo para retomarse
+      save(night);
+      return { pauseUntil: retoma, reason: `cupo semanal agotado durante ${job.agent}` };
+    }
     return {};
   }
 
   // ─── Pausa, cierre y briefing ──────────────────────────────────────────────
+
+  /**
+   * Una misión no se congela por el semanal si este se renueva antes de su hora tope: espera la renovación y sigue
+   * (16-dic-2026: la misión de diseño parte de madrugada y el semanal se renueva a las 11:00). null = congelar.
+   */
+  function retomaSemanalDeMision(night, resetsAt) {
+    if (!night.mision || !resetsAt) return null;
+    const retoma = resumeTimeFor(resetsAt, now());
+    return enHorario(night, retoma) ? retoma : null;
+  }
 
   async function pause(night, until, reason) {
     night.waits = (night.waits || 0) + 1;
@@ -584,6 +600,8 @@ export function createNightRunner(ctx) {
         if (existsSync(pauseFile)) { log('PAUSE apareció: detengo la cola.'); break; }
         const d = decideStart(night.lastQuota, { now: now(), dailyUse: dailyUse(), esperarReset: !night.mision });
         if (d.action === 'skip_weekly') {
+          const retoma = retomaSemanalDeMision(night, d.resetsAt);
+          if (retoma) { await pause(night, retoma, `${d.reason}; la misión espera la renovación`); return; }
           freezeWeekly(night);
           const when = d.resetsAt ? new Date(d.resetsAt).toLocaleString('es-CL') : '?';
           notify(night, `🧊 Esta noche los agentes se detienen: ${d.reason}. El semanal se renueva ${when}. Lo pausado se retoma la próxima noche.`, { now: now() });
@@ -606,7 +624,7 @@ export function createNightRunner(ctx) {
 
         const r = await runJob(night, job);
         if (r.poolEmpty) { log(`Pozo de la noche agotado (US$${night.budget.spentUsd.toFixed(1)} de US$${night.budget.poolUsd.toFixed(1)}).`); break; }
-        if (r.pauseUntil) { await pause(night, r.pauseUntil, `cupo de 5 h agotado durante ${job.agent}`); return; }
+        if (r.pauseUntil) { await pause(night, r.pauseUntil, r.reason ?? `cupo de 5 h agotado durante ${job.agent}`); return; }
         if (r.frozen) {
           freezeWeekly(night);
           notify(night, `🧊 Se acabó el cupo semanal durante ${job.agent}. Lo pausado se retoma la próxima noche.`, { now: now() });

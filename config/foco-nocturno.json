@@ -1,11 +1,11 @@
 {
   "desde": "2026-12-16",
-  "hasta": "2026-12-16",
+  "hasta": "2026-12-17",
   "titulo": "Misión: crear un torneo con inscritos en el mínimo de toques y con diseño PRO",
   "instrucciones": [
-    "Lo pidió Juanjo el 15-dic-2026 para UNA sola noche. La especificación completa es docs/superpowers/specs/2026-12-16-mision-crear-torneo.md: léela entera antes de tocar nada. Manda sobre cualquier otra prioridad de tu prompt, pero no sobre night-rules ni merge-rule.",
+    "Lo pidió Juanjo el 15-dic-2026. El 16-dic corrieron el flujo y los inscritos; el 17-dic corren el diseño y la verificación final (Juanjo aprobó la segunda noche el 16-dic). La especificación completa es docs/superpowers/specs/2026-12-16-mision-crear-torneo.md: léela entera antes de tocar nada. Manda sobre cualquier otra prioridad de tu prompt, pero no sobre night-rules ni merge-rule.",
     "Los agentes corren uno después del otro y cada uno parte del main que dejó el anterior. Lo que no quede mergeado no lo ve el siguiente: PRs chicos, completos y mergeados con checks en verde, uno a la vez.",
-    "Al empezar lee la bitácora de la misión (\"$CEO_LOGS/mision-crear-torneo.md\", si existe) y los PRs ya mergeados esta noche. Al terminar cada PR agrega a la bitácora qué cambió, el conteo de toques antes y después y lo que queda.",
+    "Al empezar lee la bitácora de la misión (\"$CEO_LOGS/mision-crear-torneo.md\", si existe) y los PRs ya mergeados de la misión (16 y 17-dic). Al terminar cada PR agrega a la bitácora qué cambió, el conteo de toques antes y después y lo que queda.",
     "El cupo alto de esta noche es para profundidad (medir, probar, revisar, pulir), no para alargar: si tu parte quedó lista y verificada, toma el siguiente pendiente de la especificación.",
     "Antes del primer `npm run verify`: tu node_modules es un enlace al repo principal y el build falla con él («Could not find the Next.js package»). Desde TU worktree, en este orden exacto: 1) `cmd //c \"rmdir node_modules\"`; 2) comprueba que node_modules ya no existe; 3) `npm ci --prefer-offline --no-audit --no-fund`. Nunca corras npm ci ni npm install con el enlace puesto: borraría las librerías del repo principal.",
     "El PC anda justo de memoria y Juanjo lo usa de día: corre todo con VITEST_MAX_WORKERS=3, un solo build o suite a la vez, sin subagentes compilando en paralelo, y cierra los servidores que levantes. Cierra solo procesos tuyos."
@@ -19,6 +19,14 @@
         { "name": "mision-inscritos", "prefix": "feat", "timeout": 140, "maxTurns": 800 },
         { "name": "mision-diseno", "prefix": "feat", "timeout": 160, "maxTurns": 900 },
         { "name": "mision-cierre", "prefix": "fix", "timeout": 120, "maxTurns": 700 }
+      ]
+    },
+    "2026-12-17": {
+      "pozoSemanal": 0.35,
+      "finHora": "22:00",
+      "agentes": [
+        { "name": "mision-diseno", "prefix": "feat", "timeout": 240, "maxTurns": 1200 },
+        { "name": "mision-cierre", "prefix": "fix", "timeout": 150, "maxTurns": 800 }
       ]
     }
   }
