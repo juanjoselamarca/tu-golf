@@ -19,17 +19,41 @@ const RAIZ = path.resolve(AQUI, '..', '..')
 export const DIR_REFERENCIAS = path.join(AQUI, 'referencias')
 
 /**
+ * Este checkout y, si es un worktree, también el checkout principal. `out/` no se
+ * versiona, así que un worktree nuevo nace sin el yt-dlp que se bajó una vez en el
+ * principal: sin esto, `/inbox` (que corre las referencias en un worktree propio)
+ * dejaba los links sin procesar semanas (25-nov a 16-dic).
+ */
+export function raicesDondeBuscar(raiz = RAIZ) {
+  const raices = [raiz]
+  try {
+    const comun = execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], {
+      cwd: raiz,
+      stdio: ['ignore', 'pipe', 'ignore'],
+      encoding: 'utf8',
+    }).trim()
+    const principal = path.dirname(comun)
+    if (path.resolve(principal) !== path.resolve(raiz)) raices.push(principal)
+  } catch {
+    /* sin git: queda solo este checkout */
+  }
+  return raices
+}
+
+/**
  * Dónde está yt-dlp. No se descarga solo a propósito: bajar y ejecutar un binario
  * sin que nadie lo pida es exactamente la clase de cosa que no debe pasar en
  * silencio. Si falta, el script dice el comando exacto y se corta.
  *
  * Mismo criterio que `binarioFfmpeg()` en montar.mjs.
  */
-export function binarioYtDlp(env = process.env) {
+export function binarioYtDlp(env = process.env, raices = raicesDondeBuscar()) {
   const candidatos = [
     env.RRSS_YTDLP_PATH,
-    path.join(RAIZ, 'out', 'rrss', 'bin', 'yt-dlp.exe'),
-    path.join(RAIZ, 'out', 'rrss', 'bin', 'yt-dlp'),
+    ...raices.flatMap((raiz) => [
+      path.join(raiz, 'out', 'rrss', 'bin', 'yt-dlp.exe'),
+      path.join(raiz, 'out', 'rrss', 'bin', 'yt-dlp'),
+    ]),
   ].filter(Boolean)
   for (const c of candidatos) if (existsSync(c)) return c
   try {
