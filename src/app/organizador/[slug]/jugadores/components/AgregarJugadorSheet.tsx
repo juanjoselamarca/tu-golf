@@ -1,8 +1,9 @@
 'use client'
 
-import type { ComponentProps, ReactNode } from 'react'
+import { useEffect, useRef, type ComponentProps, type ReactNode } from 'react'
 import { BottomSheet } from '@/components/ui/BottomSheet'
 import { Plus, X } from '@/components/icons'
+import { ID_TITULO_INSCRITOS } from './ids'
 import { InscribirPlayerForm } from './InscribirPlayerForm'
 
 /** «+ Agregar jugador» al pie de la pestaña Inscritos (diseño v26 · 2): abre la hoja. */
@@ -32,6 +33,18 @@ export function AgregarJugadorSheet({ abierto, onCerrar, campoEquipo, ...form }:
   onCerrar: () => void
   campoEquipo?: ReactNode
 }) {
+  // Al cerrar, el foco vuelve al botón que abrió la hoja, al final de la lista. Si entró un lote, lo que sigue
+  // (armar los grupos) está arriba: se sube al título. Con 100 inscritos serían varias pantallas a mano.
+  const resultado = form.lote.resultado
+  const visto = useRef(resultado)
+  useEffect(() => {
+    if (abierto || visto.current === resultado) return
+    visto.current = resultado
+    if (resultado && resultado.added > 0) {
+      document.getElementById(ID_TITULO_INSCRITOS)?.scrollIntoView?.({ block: 'center' })
+    }
+  }, [abierto, resultado])
+
   return (
     <BottomSheet abierto={abierto} onCerrar={onCerrar} etiqueta="Agregar jugador">
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>

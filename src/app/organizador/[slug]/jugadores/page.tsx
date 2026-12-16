@@ -2,6 +2,7 @@ import { createClient } from '@/utils/supabase/server'
 import { getPageUser } from '@/lib/auth/getPageUser'
 import { redirect } from 'next/navigation'
 import JugadoresPanel from './JugadoresPanel'
+import { ProveedorDelPanel } from './hooks/contextoDelPanel'
 import type { Category, Player, Tournament } from './types'
 import { loginUrl } from '@/lib/auth/login-url'
 import { fetchInscritosYCategorias, fetchTorneoDelPanel } from '@/lib/data/tournaments/panel-jugadores'
@@ -39,11 +40,13 @@ export default async function JugadoresPage(
   ])
 
   return (
-    <JugadoresPanel
-      tournament={tournament}
-      initialPlayers={players}
-      categories={categories}
-      slugDelEventoInicial={slugDelEvento}
-    />
+    <ProveedorDelPanel tournament={tournament}>
+      <JugadoresPanel
+        tournament={tournament}
+        initialPlayers={players}
+        categories={categories}
+        slugDelEventoInicial={slugDelEvento}
+      />
+    </ProveedorDelPanel>
   )
 }
