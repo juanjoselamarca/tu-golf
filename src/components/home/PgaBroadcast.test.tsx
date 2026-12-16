@@ -121,7 +121,7 @@ describe('PgaBroadcast — estados del widget', () => {
       players: [{ position: '1', name: 'B. Cauley', nameFull: 'Bud Cauley', score: '-17', today: '-1', thru: 'F', flag: 'https://flagcdn.com/w40/us.png', countryCode: 'us', isTeam: false }],
     })
     const { container } = await mount()
-    expect(container.querySelector('.pgalive .tour')?.textContent).toBe('RBC Canadian Open')
+    expect(container.querySelector('.pgalive .ptour')?.textContent).toBe('RBC Canadian Open')
     expect(container.querySelector('.pgalive .rd')?.textContent).toBe('Finalizada')
   })
 
