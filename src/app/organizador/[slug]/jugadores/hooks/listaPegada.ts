@@ -48,15 +48,20 @@ const TITULOS = /^(?:n[°º]?|nro\.?|#|nombres?|apellidos?|jugador(?:es|a)?|soci
 /** «Inscritos sábado», «Lista torneo», «Confirmados:»: el título que encabeza una lista de WhatsApp. */
 const ENCABEZADO = /^(?:listad?o?|inscritos|inscripciones|jugadores|participantes|confirmados|titulares|reservas|suplentes|n[oó]mina|torneo|campeonato)(?!\p{L})|^[^\d,;\t]+:$/iu
 /** «20/12», «20/12/2026», «8:30», «8:30 hrs». */
-const FECHA_U_HORA = /(?<![\d.,])\d{1,2}[/:]\d{1,2}(?:[/:]\d{2,4})?(?:\s*(?:hrs?|horas|am|pm)(?!\p{L}))?(?!\d)/giu
-const PALABRA_DE_TITULO = /(?<!\p{L})(?:golf|copa|torneo|club|salidas?|hora|fecha|lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo|lun|mar|mi[eé]|jue|vie|s[aá]b|dom)(?!\p{L})/iu
+const FECHA_U_HORA = /(?<![\d.,])\d{1,2}[/:]\d{1,2}(?:[/:]\d{2,4})?(?:\s*(?:hrs?|hs|h|horas|am|pm)(?!\p{L}))?(?!\d)/giu
+const FECHA = /(?<![\d.,])\d{1,2}\/\d{1,2}(?!\d)/
+/** Ninguna de estas es un nombre. «Domingo» y «Mar» sí lo son: solas con una fecha son el día, con un apellido no. */
+const PALABRA_DE_TITULO = /(?<!\p{L})(?:golf|copa|torneo|club|salidas?|hora|fecha)(?!\p{L})/iu
+const SOLO_EL_DIA = /^(?:lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo|lun|mar|mi[eé]|jue|vie|s[aá]b|dom)\.?$/iu
 /**
- * «Golf sábado 20/12», «Domingo 21/12», «Leones 8:30»: una fecha o una hora sin índice, con una palabra que no es de un
- * nombre o arriba de todos. Más abajo y sin esas palabras puede ser la hora de un jugador: ese entra, sin la hora.
+ * «Golf sábado 20/12», «Domingo 21/12»: una fecha o una hora, sin índice y sin nadie. Arriba de todos, también una palabra
+ * suelta con su fecha («Leones 21/12»). Cualquier otra línea con fecha u hora es la de un jugador.
  */
-function esTituloConFecha(fila: string, arribaDeTodos: boolean): boolean {
-  const sinFecha = fila.replace(FECHA_U_HORA, ' ')
-  return sinFecha !== fila && !/\d/.test(sinFecha) && (arribaDeTodos || !sinFecha.trim() || PALABRA_DE_TITULO.test(sinFecha))
+function esTituloConFecha(fila: string, primeraConFecha: boolean): boolean {
+  const resto = fila.replace(FECHA_U_HORA, ' ').replace(/[\s,.:–—-]+/g, ' ').trim()
+  if (fila.search(FECHA_U_HORA) < 0 || /\d/.test(resto)) return false
+  if (!resto || PALABRA_DE_TITULO.test(resto)) return true
+  return FECHA.test(fila) ? SOLO_EL_DIA.test(resto) || (primeraConFecha && !resto.includes(' ')) : primeraConFecha && SOLO_EL_DIA.test(resto)
 }
 /** Los que vienen después de este título no juegan, salvo que el organizador diga que sí. */
 const DE_RESERVA = /reserva|suplente|espera/i
@@ -207,8 +212,8 @@ export interface ListaLeida {
 export function leerListaPegada(texto: string, tees: readonly TeeDeLaLista[] = [], equipos: readonly EquipoDeLaLista[] = []): ListaLeida {
   const r: ListaLeida = { lineas: [], filas: [], repetidos: [], descartes: [], encabezados: [], secciones: [], teesDudosos: [], invertidas: [] }
   const filas = texto.split('\n')
-  // Con la hora de salida en cada línea, la de arriba es la de un jugador y no la de la lista.
-  const variasConFecha = filas.filter((f) => limpiar(f).search(FECHA_U_HORA) >= 0).length > 1
+  // Con una fecha en cada línea (la de nacimiento), la de arriba es la de un jugador y no la de la lista.
+  const variasConFecha = filas.filter((f) => FECHA.test(limpiar(f))).length > 1
   let equipoDelTitulo: string | undefined
   let seccion: ListaLeida['secciones'][number] | null = null
   filas.forEach((fila, k) => {
@@ -216,7 +221,7 @@ export function leerListaPegada(texto: string, tees: readonly TeeDeLaLista[] = [
     const sinMarcas = limpiar(fila).trim()
     const equipo = textoAEquipo(sinMarcas, equipos)
     if (equipo) { equipoDelTitulo = equipo; seccion = null; return }
-    if (ENCABEZADO.test(sinMarcas) || esTituloConFecha(sinMarcas, r.lineas.length === 0 && variasConFecha === false)) {
+    if (ENCABEZADO.test(sinMarcas) || esTituloConFecha(sinMarcas, r.lineas.length === 0 && !variasConFecha)) {
       const titulo = sinMarcas.replace(/:$/, '')
       r.encabezados.push(titulo)
       equipoDelTitulo = undefined
