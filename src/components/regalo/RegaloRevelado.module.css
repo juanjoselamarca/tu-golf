@@ -105,8 +105,9 @@
   margin: 0;
   font-family: 'Playfair Display', Georgia, serif;
   font-weight: 900;
-  /* 64 px a 390; baja en pantallas angostas para que un nombre de 9 letras no se recorte. */
-  font-size: clamp(44px, 16vw, 64px);
+  /* Hasta 64 px; baja según el ancho y el largo del nombre (--letras) para que nunca se recorte.
+     84 px = padding de la página (2×20) + del frente (2×22); 0,64 em ≈ ancho medio de Playfair 900. */
+  font-size: min(64px, calc((min(100vw, 420px) - 84px) / (var(--letras, 4) * 0.64)));
   line-height: 1;
   color: #f4efe2;
   outline: none;

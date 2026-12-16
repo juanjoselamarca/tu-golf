@@ -70,7 +70,8 @@ export function RegaloRevelado({ clave, regalo }: { clave: string; regalo: Regal
             <span className={s.marca}>Golfers<span className={s.mas}>+</span></span>
             <span className={s.tipo}>{pase.titulo}</span>
           </div>
-          <h1 id="pase-titulo" ref={titulo} tabIndex={-1} className={s.nombre}>{regalo.para}</h1>
+          <h1 id="pase-titulo" ref={titulo} tabIndex={-1} className={s.nombre}
+            style={{ ['--letras' as string]: regalo.para.length }}>{regalo.para}</h1>
           <p className={s.beneficio}>{pase.beneficio}</p>
           <p className={s.detalle}>{pase.detalle}</p>
           <span className={s.brillo} aria-hidden="true" />
