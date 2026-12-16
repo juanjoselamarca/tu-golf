@@ -12,7 +12,7 @@ import { TAP_COOLDOWN_MS } from '@/hooks/useTapGuard'
 import type { CourseTeeRow } from '@/golf/courses/resolve-player-tee'
 
 type Alta = (e: LineaDeLaLista[], categoria: string) => Promise<ResultadoDeInscribir>
-const jugador = (x: Partial<JugadorParaTraer>): JugadorParaTraer => ({ nombre: 'Ana Soto', userId: null, hcp: 12, teeId: 'az', categoria: 'Senior', ...x })
+const jugador = (x: Partial<JugadorParaTraer>): JugadorParaTraer => ({ nombre: 'Ana Soto', userId: null, hcp: 12, teeId: 'az', pierdeHcp: false, categoria: 'Senior', ...x })
 const torneo = (x: Partial<TorneoParaTraer> = {}): TorneoParaTraer =>
   ({ id: 'o', nombre: 'Copa Otoño', delEvento: false, jugadores: [jugador({}), jugador({ nombre: 'Beto', userId: 'u1', hcp: null, categoria: 'Junior' })], ...x })
 const CATEGORIAS = [{ id: 'jr', name: 'Junior' }, { id: 'sr', name: 'Senior' }] as unknown as Category[]
@@ -55,8 +55,8 @@ describe('TraerInscritos', () => {
     expect(screen.getByRole('button', { name: 'Traer a Beto de «Copa Otoño»' })).toBeTruthy()
   })
 
-  it('en una copa solo se ofrece si se sabe el equipo de cada uno', () => {
-    montar({ copa: true, torneos: [torneo(), torneo({ id: 'x', nombre: 'Otra', jugadores: [jugador({ categoria: 'General' })] })] })
+  it.each([true, false])('con equipos o categorías solo se ofrece si se sabe la de cada uno (copa: %s)', (copa) => {
+    montar({ copa, torneos: [torneo(), torneo({ id: 'x', nombre: 'Otra', jugadores: [jugador({ categoria: 'General' })] })] })
     expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Traer los 2 de «Copa Otoño»'])
   })
 
@@ -70,6 +70,18 @@ describe('TraerInscritos', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Traer los 2 de «Copa Otoño»' }))
     await waitFor(() => expect(alta).toHaveBeenCalledTimes(1))
     expect(alta.mock.calls[0][0].map((l) => l.teeId)).toEqual(['az', 'ro'])
+  })
+
+  it('los que entraron no se vuelven a ofrecer aunque el panel no se haya releído', async () => {
+    const alta = vi.fn<Alta>(async (e) => ({ agregados: 1, fallidas: [{ ...e[1], motivo: 'sin señal' }] as unknown as ResultadoDeInscribir['fallidas'] }))
+    montar({ alta })
+    fireEvent.click(screen.getByRole('button', { name: 'Traer los 2 de «Copa Otoño»' }))
+    expect(await screen.findByRole('button', { name: 'Traer a Beto de «Copa Otoño»' })).toBeTruthy()
+  })
+
+  it('avisa cuántos llegan sin hándicap', () => {
+    montar({ torneos: [torneo({ jugadores: [jugador({ hcp: null, pierdeHcp: true }), jugador({ nombre: 'Beto' })] })] })
+    expect(screen.getByText(/Uno llega sin hándicap/)).toBeTruthy()
   })
 
   it('en la hoja solo queda el otro torneo del evento', () => {

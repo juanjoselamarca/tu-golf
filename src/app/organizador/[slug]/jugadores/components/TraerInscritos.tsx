@@ -20,18 +20,20 @@ export function TraerInscritos({ lote }: { lote: LoteDelAlta }) {
   const [teeElegido, setTeeElegido] = useState<string | null>(null)
   /** El torneo que se tocó y trae jugadores sin tee: debajo de su botón se elige. */
   const [pideTee, setPideTee] = useState<string | null>(null)
+  /** Los que ya entraron, sin esperar a que el panel se relea: un segundo toque no los repite. */
+  const [traidos, setTraidos] = useState<readonly string[]>([])
   const tee = { courseTees, teeId: teeElegido ?? teeHeredado, onTee: setTeeElegido }
   const campoTee = useTeeAlEnviar(tee)
   if (!panel || (lote.texto.trim() !== '' && !lote.agregando)) return null
 
-  const inscritos = new Set(panel.inscritos.map(claveDelNombre))
+  const inscritos = new Set([...panel.inscritos.map(claveDelNombre), ...traidos])
   const categoriaDe = (j: JugadorParaTraer) =>
     j.categoria == null ? undefined : panel.categorias.find((c) => claveDelNombre(c.name) === claveDelNombre(j.categoria as string))?.id
   const opciones = panel.torneosParaTraer
     .filter((t) => enLaPestana || t.delEvento)
     .map((t) => ({ ...t, faltan: t.jugadores.filter((j) => !inscritos.has(claveDelNombre(j.nombre))) }))
-    // En una copa hay que saber de qué equipo es cada uno: sin eso no se ofrece, para no mandar a todos a uno.
-    .filter((t) => t.faltan.length > 0 && (!panel.esCopa || t.faltan.every((j) => categoriaDe(j) != null)))
+    // Con equipos o categorías hay que saber la de cada uno: sin eso no se ofrece, para no mandar a todos a la primera.
+    .filter((t) => t.faltan.length > 0 && (panel.categorias.length <= 1 || t.faltan.every((j) => categoriaDe(j) != null)))
   if (opciones.length === 0) return null
 
   const sinTee = (jugadores: JugadorParaTraer[]) => jugadores.filter((j) => !j.teeId).length
@@ -50,6 +52,8 @@ export function TraerInscritos({ lote }: { lote: LoteDelAlta }) {
         ...(j.userId ? { userId: j.userId } : {}),
         ...(categoriaDe(j) ? { categoriaId: categoriaDe(j) } : {}),
       })), '')
+      const fuera = new Set(fallidas.map((f) => claveDelNombre(f.name)))
+      if (agregados > 0) setTraidos((v) => [...v, ...jugadores.map((j) => claveDelNombre(j.nombre)).filter((n) => !fuera.has(n))])
       lote.setResultado(agregados === 0 ? null : { added: agregados, total: jugadores.length, fallidas, traidos: true })
     } finally {
       lote.setAgregando(false)
@@ -58,8 +62,10 @@ export function TraerInscritos({ lote }: { lote: LoteDelAlta }) {
 
   return (
     <div role="group" aria-label="Traer de otro torneo" style={{ display: 'grid', gap: 8, marginTop: 16 }}>
+      <p style={{ margin: 0, fontSize: 16, color: 'var(--text-2)' }}>Trae los jugadores de otro torneo</p>
       {opciones.map((t) => {
         const esperaTees = panel.leyendoTees && sinTee(t.faltan) > 0
+        const sinSuHcp = t.faltan.filter((j) => j.pierdeHcp).length
         return (
         <div key={t.id}>
         <button
@@ -74,6 +80,11 @@ export function TraerInscritos({ lote }: { lote: LoteDelAlta }) {
         >
           {t.faltan.length === 1 ? `Traer a ${t.faltan[0].nombre}` : t.faltan.length === t.jugadores.length ? `Traer los ${t.faltan.length}` : `Traer ${t.faltan.length} más`} de «{t.nombre}»
         </button>
+        {sinSuHcp > 0 && (
+          <p style={{ margin: '6px 0 0', fontSize: 14, color: 'var(--text-2)' }}>
+            {sinSuHcp === 1 ? 'Uno llega' : `${sinSuHcp} llegan`} sin hándicap: el de ese torneo no sirve para este.
+          </p>
+        )}
         {pideTee === t.id && (
           <div style={{ marginTop: 12 }}>
             {sinTee(t.faltan) < t.faltan.length && (

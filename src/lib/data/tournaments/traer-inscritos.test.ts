@@ -14,7 +14,7 @@ describe('torneoParaTraer', () => {
   it('misma cancha y mismo cálculo: nombre, índice, tee y categoría', () => {
     expect(torneoParaTraer(torneo(), destino, true)).toEqual({
       id: 't1', nombre: 'Copa', delEvento: true,
-      jugadores: [{ nombre: 'Ana Prueba', userId: null, hcp: 12.4, teeId: 'azul', categoria: 'Senior' }],
+      jugadores: [{ nombre: 'Ana Prueba', userId: null, hcp: 12.4, teeId: 'azul', pierdeHcp: false, categoria: 'Senior' }],
     })
   })
 
@@ -23,7 +23,7 @@ describe('torneoParaTraer', () => {
   })
 
   it('un hándicap convertido no pasa por índice, ni sirve en otra cancha', () => {
-    expect(torneoParaTraer(torneo({ hcp_calc_mode: 'raw' }), destino, false).jugadores[0].hcp).toBeNull()
+    expect(torneoParaTraer(torneo({ hcp_calc_mode: 'raw' }), destino, false).jugadores[0]).toMatchObject({ hcp: null, pierdeHcp: true })
     expect(torneoParaTraer(torneo({ hcp_calc_mode: 'raw', course_id: 'c9' }), { ...destino, hcp_calc_mode: 'raw' }, false).jugadores[0].hcp).toBeNull()
     expect(torneoParaTraer(torneo({ hcp_calc_mode: 'raw' }), { ...destino, hcp_calc_mode: 'raw' }, false).jugadores[0].hcp).toBe(12.4)
   })

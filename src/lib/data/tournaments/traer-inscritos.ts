@@ -18,6 +18,8 @@ export interface JugadorParaTraer {
   hcp: number | null
   /** Solo si los dos torneos son en la misma cancha. */
   teeId: string | null
+  /** Tenía un hándicap que en este torneo no vale: entra sin él y hay que decirlo. */
+  pierdeHcp: boolean
   categoria: string | null
 }
 
@@ -67,14 +69,16 @@ export function torneoParaTraer(t: FilaDeTorneo, destino: TorneoDestino, delEven
   const whs = esModoHcpWhs(t.hcp_calc_mode)
   // Un índice vale en cualquier cancha; un hándicap ya convertido, solo en la suya.
   const mismoNumero = whs === esModoHcpWhs(destino.hcp_calc_mode) && (whs || mismaCancha)
+  const tieneHcpPropio = (p: FilaDeInscrito) => p.user_id == null && p.handicap_at_registration != null
   const jugadores = [...(t.players ?? [])]
     .filter((p) => inscritoAprobado(p.status))
     .sort((a, b) => (a.created_at ?? '').localeCompare(b.created_at ?? ''))
     .map((p) => ({
       nombre: nombreDelInscrito(p, '').trim(),
       userId: p.user_id,
-      hcp: p.user_id == null && mismoNumero && p.handicap_at_registration != null ? Number(p.handicap_at_registration) : null,
+      hcp: tieneHcpPropio(p) && mismoNumero ? Number(p.handicap_at_registration) : null,
       teeId: mismaCancha ? p.tee_id : null,
+      pierdeHcp: tieneHcpPropio(p) && !mismoNumero,
       categoria: p.categories?.name ?? null,
     }))
     .filter((j) => j.nombre !== '')
