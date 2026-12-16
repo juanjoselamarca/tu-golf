@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { esperarEditorDeBorrador } from './helpers/organizador-editor'
+import { capturar } from './helpers/crear-torneo-toques'
 
 /**
  * E2E — Organizar Campeonato: happy path "Empezar desde cero".
@@ -51,6 +52,17 @@ test.describe('Organizar Campeonato — flow happy path', () => {
     const createBtn = page.getByRole('button', { name: /Crear torneo/i })
     await expect(createBtn).toBeVisible()
     await expect(createBtn).toBeDisabled()
+
+    // El modo se elige: ninguno viene marcado y el pie lo pide hasta que se toca uno
+    const gross = page.getByRole('button', { name: 'Gross', exact: true })
+    await expect(gross).toHaveAttribute('aria-pressed', 'false')
+    await expect(page.getByRole('button', { name: /^Neto/ })).toHaveAttribute('aria-pressed', 'false')
+    await expect(page.getByText('Falta elegir Gross o Neto')).toBeVisible()
+    await page.getByRole('heading', { name: /Cómo juegan/i }).evaluate((h) => window.scrollBy(0, h.getBoundingClientRect().top - 90))
+    await capturar(page, 'modo-sin-elegir')
+    await gross.click()
+    await expect(gross).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.getByText('Falta elegir Gross o Neto')).toHaveCount(0)
 
     // Sin errores fatales en la sesión
     expect(pageErrors, 'pageerrors durante el flow').toEqual([])

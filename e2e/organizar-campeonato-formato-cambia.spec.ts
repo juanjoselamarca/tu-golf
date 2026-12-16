@@ -85,6 +85,7 @@ test.describe('Organizar Campeonato — formato dispara secciones', () => {
     await expect(netoChip).toBeVisible()
     if (esperado.bloqueado) {
       // free con paywall: "Neto, requiere plan Pro" + aria-disabled; sigue en Gross.
+      await grossChip.click()
       await expect(netoChip).toHaveAccessibleName(/requiere plan Pro/i)
       await expect(netoChip).toHaveAttribute('aria-disabled', 'true')
       await netoChip.click({ force: true })

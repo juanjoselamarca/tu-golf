@@ -7,6 +7,7 @@
 // permite editar. La route solo hace I/O.
 
 import { createInitialConfig } from './initial-config'
+import { conModoElegido } from '@/golf/tournament-modo'
 import { DESCRIPCION_MAX, scoringModeSchema, teamConfigSchema, tournamentConfigSchema, tournamentFormatSchema } from './schema'
 import { isTeamFormat } from '@/golf/formats'
 import type { RoundConfig, TeamConfig, TournamentConfig } from './types'
@@ -56,7 +57,7 @@ export function configFromTournament(
   rounds: Pick<RoundPlayConfig, 'roundNumber' | 'courseId' | 'holeCount'>[],
   newId: () => string = () => crypto.randomUUID(),
 ): TournamentConfig {
-  const config = createInitialConfig()
+  const config = conModoElegido(createInitialConfig())
   const format = tournamentFormatSchema.safeParse(src.format)
   config.format = format.success ? format.data : 'stroke_play'
   const modo = scoringModeSchema.safeParse(src.modo_juego)

@@ -2,11 +2,16 @@
 // sin escribir nada, ese borrador en blanco se vuelve a usar la próxima vez y no se lista. Sin esto, cada vez que
 // alguien se asoma a la pantalla quedaría un «Borrador sin nombre».
 
+import { conModoElegido } from '@/golf/tournament-modo'
 import { createInitialConfig } from './initial-config'
+import type { TournamentConfig } from './types'
 
-/** Texto estable: no depende del orden de las llaves (Postgres reordena el JSONB), de los ids de categoría ni de la versión del schema. */
+/**
+ * Texto estable: no depende del orden de las llaves (Postgres reordena el JSONB), de los ids de categoría, de la versión
+ * del schema ni de la marca «modo sin elegir» (los borradores en blanco de antes no la traen).
+ */
 function huella(config: unknown): string {
-  const c = { ...(config as { categories?: unknown }), schema_version: 0 }
+  const c = { ...(conModoElegido(config as TournamentConfig) as { categories?: unknown }), schema_version: 0 }
   const sinIds = Array.isArray(c.categories)
     ? { ...c, categories: c.categories.map((cat) => ({ ...(cat as object), id: '' })) }
     : c

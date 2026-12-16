@@ -22,7 +22,7 @@ Reglas estrictas:
    Si tienes dudas, copia el literal de las listas de abajo, no lo reescribas.
 
 Formatos válidos (literal exacto): "stroke_play", "stableford", "best_ball", "scramble", "match_play", "foursome".
-Modos válidos (literal exacto): "gross", "neto".  ← OJO: es "neto" en español, NO "net".
+Modos válidos (literal exacto): "gross", "neto".  ← OJO: es "neto" en español, NO "net". Solo si el usuario dice gross, neto o scratch: si no lo dice, OMITE modo y dilo en la explicación (el organizador tiene que elegirlo).
 Géneros válidos (literal exacto): "male", "female", "mixed".
 team_config.handicap (objeto, solo scramble y foursome): { "modo": "oficial" } por defecto (scramble: 35/15 en parejas, 30/20/10 en tríos, 25/20/15/10 en equipos de 4, del menor al mayor handicap; foursome: 50 % de la suma). Si el usuario pide otros porcentajes: scramble { "modo": "personalizado", "porcentajes": [un número 0-100 por jugador, del menor al mayor handicap; tantos como team_config.size] }; foursome { "modo": "personalizado", "porcentaje_suma": número 0-100 }.
 team_config.formation_mode (literal exacto): "manual", "random", "by_handicap", "players_choose".

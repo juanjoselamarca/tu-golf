@@ -1,6 +1,7 @@
 // src/lib/draft/initial-config.ts
 import type { TournamentConfig } from './types'
 import { CURRENT_SCHEMA_VERSION } from './upgrade-config'
+import { MODO_SIN_ELEGIR } from '@/golf/tournament-modo'
 
 export function createInitialConfig(): TournamentConfig {
   return {
@@ -32,6 +33,6 @@ export function createInitialConfig(): TournamentConfig {
     registration: { mode: 'open_with_code' },
     prizes: [],
     is_practice: false,
-    pending_confirmations: [],
+    pending_confirmations: [MODO_SIN_ELEGIR],
   }
 }

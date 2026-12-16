@@ -11,6 +11,7 @@
 // - match_play típicamente neto (warning, no error). Es el único formato
 //   donde el modo es exclusivo: no se pueden mantener brackets paralelos
 //   gross/neto porque la concesión de palos cambia quién gana cada hoyo.
+// - el modo (gross o neto) se elige: parte sin elegir (`@/golf/tournament-modo`)
 // - stableford acepta gross ("Scratch Stableford") y neto — ambos válidos
 //   USGA/R&A. El motor calcula los dos rankings en paralelo.
 // - rondas con round_number duplicado son inválidas
@@ -26,6 +27,7 @@
 import type { TournamentConfig } from '@/lib/draft/types'
 import { excedeRondasDeTorneo, rondasSonSecuenciales } from './tournament-rounds'
 import { validarFechasDeTorneo } from './tournament-fechas'
+import { modoSinElegir } from './tournament-modo'
 import { isTeamFormat } from './formats'
 import { COPY_NOMBRES_DE_EQUIPO, esCopaPorEquipos, nombresDeEquiposValidos } from './torneo/copa-por-equipos'
 import { formatLabel } from './core/rules'
@@ -58,6 +60,9 @@ export function validateGolfRules(
   const warnings: ValidationError[] = []
   const hoy = opts.hoy ?? new Date()
 
+  const sinModo = modoSinElegir(config)
+  if (sinModo) errors.push({ code: 'modo_required', field: 'modo', message: 'Falta elegir Gross o Neto' })
+
   // ── Reglas invariantes por formato ─────────────────────────────────────
   if (isTeamFormat(config.format) && !config.team_config) {
     errors.push({
@@ -75,7 +80,7 @@ export function validateGolfRules(
     })
   }
 
-  if (config.format === 'match_play' && config.modo === 'gross') {
+  if (config.format === 'match_play' && config.modo === 'gross' && !sinModo) {
     warnings.push({
       code: 'match_play_typically_neto',
       field: 'modo',
