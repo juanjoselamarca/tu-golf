@@ -19,6 +19,7 @@ export const COUNTRY_ISO: Record<string, string> = {
   'Costa Rica': 'cr', 'Dominican Republic': 'do', 'Guatemala': 'gt',
   'Honduras': 'hn', 'Nicaragua': 'ni', 'Panama': 'pa',
   'El Salvador': 'sv', 'Cuba': 'cu',
+  'Iceland': 'is', 'Chinese Taipei': 'tw', 'Czechia': 'cz', 'United Arab Emirates': 'ae',
 }
 
 /** Países que el widget destaca (código ISO). Cada uno debe existir en COUNTRY_ISO o su bandera no sale. */

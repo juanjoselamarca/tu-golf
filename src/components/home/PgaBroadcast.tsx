@@ -124,7 +124,7 @@ export default function PgaBroadcast() {
       {showBoard ? (
         <>
           <div className="pcols"><span /><span /><span /><span /><span>Hoy</span><span>Total</span></div>
-          <div className="pwin">
+          <div className="pwin" tabIndex={0} role="region" aria-label="Leaderboard PGA Tour">
             {players.map((p, i) => {
               const latam = LATAM.has(p.countryCode)
               const isChamp = data.complete && i === 0
