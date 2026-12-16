@@ -40,7 +40,7 @@ export default async function JugadoresPage(
   ])
 
   return (
-    <ProveedorDelPanel tournament={tournament}>
+    <ProveedorDelPanel tournament={tournament} categorias={categories}>
       <JugadoresPanel
         tournament={tournament}
         initialPlayers={players}

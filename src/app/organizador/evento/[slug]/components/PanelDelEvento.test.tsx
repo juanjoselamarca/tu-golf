@@ -66,7 +66,7 @@ describe('PanelDelEvento', () => {
     expect(screen.getAllByTestId('marcador-copa')).toHaveLength(1)
     expect(estadoPh.textContent).toBe('Borrador')
     // Falta algo: «Preparar» y dice qué; nunca «Iniciar» al lado (Juanjo 9-dic).
-    expect(within(ph).getByTestId('panel-evento-preparar').getAttribute('href')).toBe('/organizador/lb-ph/jugadores?paso=preparar')
+    expect(within(ph).getByTestId('panel-evento-preparar').getAttribute('href')).toBe('/organizador/lb-ph/jugadores?paso=inscritos')
     expect(within(ph).queryByTestId('panel-evento-iniciar')).toBeNull()
     // En borrador lo primero es abrir el evento (lo pide el bloque de arriba), no lo que falta adentro.
     expect(within(ph).getByTestId('panel-evento-falta').textContent).toBe('Falta: abrir el evento')

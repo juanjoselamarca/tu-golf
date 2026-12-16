@@ -174,7 +174,8 @@ export function useDraftActions(evento: EventoNuevo | null = null): DraftActions
       return
     }
     avisar()
-    router.push(rutaPanelDelTorneo(slug))
+    // Lo que sigue a crear es la lista: el borrador abriría Preparar y habría que cambiar de pestaña para pegarla.
+    router.push(rutaPanelDelTorneo(slug, 'inscritos'))
   }, [router, evento])
 
   const discardUnsaved = useCallback(() => useDraftStore.getState().discardUnsaved(), [])
