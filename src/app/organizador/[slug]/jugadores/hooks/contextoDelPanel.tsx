@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { resolveFormatoJuego } from '@/golf/formats'
 import { esCopaPorEquipos } from '@/golf/torneo/copa-por-equipos'
+import type { TorneoParaTraer } from '@/lib/data/tournaments/traer-inscritos'
 import type { CourseTeeRow } from '@/golf/courses/resolve-player-tee'
 import type { Category, Tournament } from '../types'
 import type { LineaDeLaLista, ResultadoDeInscribir } from './listaPegada'
@@ -17,6 +18,11 @@ interface ContextoDelPanel {
   categorias: readonly Category[]
   /** Match play entre dos equipos: cada alta necesita saber el suyo. */
   esCopa: boolean
+  /** Otros torneos del organizador cuyos inscritos se pueden traer a este. */
+  torneosParaTraer: readonly TorneoParaTraer[]
+  /** Los tees de la cancha todavía se están leyendo (`useTees`): agregar una lista ahora dejaría a todos sin tee. */
+  leyendoTees: boolean
+  setLeyendoTees: (v: boolean) => void
   /** La publica `usePlayers`, dueño del alta; null antes de montarse. */
   altaDeLote: RefObject<AltaDeLote | null>
   /** Los grupos ya se leyeron al menos una vez: antes, `groups = []` no significa «sin grupos». */
@@ -40,16 +46,19 @@ interface ContextoDelPanel {
 }
 
 const SIN_CATEGORIAS: readonly Category[] = []
+const SIN_TORNEOS: readonly TorneoParaTraer[] = []
 const Contexto = createContext<ContextoDelPanel | null>(null)
 
 /** El torneo que se prepara, para las piezas del panel que lo necesitan entero (armar los grupos desde Inscritos). */
-export function ProveedorDelPanel({ tournament, categorias = SIN_CATEGORIAS, children }: {
+export function ProveedorDelPanel({ tournament, categorias = SIN_CATEGORIAS, torneosParaTraer = SIN_TORNEOS, children }: {
   tournament: Tournament
   categorias?: readonly Category[]
+  torneosParaTraer?: readonly TorneoParaTraer[]
   children: ReactNode
 }) {
   const altaDeLote = useRef<AltaDeLote | null>(null)
   const esCopa = esCopaPorEquipos(resolveFormatoJuego(tournament), categorias)
+  const [leyendoTees, setLeyendoTees] = useState(false)
   const [gruposLeidos, setGruposLeidos] = useState(false)
   const [versionDeGrupos, setVersion] = useState(0)
   const [inscritos, setInscritos] = useState<string[]>([])
@@ -60,10 +69,10 @@ export function ProveedorDelPanel({ tournament, categorias = SIN_CATEGORIAS, chi
   const avisarCambioDeGrupos = useCallback(() => setVersion((v) => v + 1), [])
   const valor = useMemo(
     () => ({
-      tournament, categorias, esCopa, altaDeLote, gruposLeidos, marcarGruposLeidos, versionDeGrupos, avisarCambioDeGrupos, inscritos, setInscritos,
+      tournament, categorias, esCopa, torneosParaTraer, leyendoTees, setLeyendoTees, altaDeLote, gruposLeidos, marcarGruposLeidos, versionDeGrupos, avisarCambioDeGrupos, inscritos, setInscritos,
       progresoDelLote, setProgresoDelLote, huecoDeLaLista, setHuecoDeLaLista, listaPendiente, setListaPendiente,
     }),
-    [tournament, categorias, esCopa, gruposLeidos, marcarGruposLeidos, versionDeGrupos, avisarCambioDeGrupos, inscritos, progresoDelLote, huecoDeLaLista, listaPendiente])
+    [tournament, categorias, esCopa, torneosParaTraer, leyendoTees, gruposLeidos, marcarGruposLeidos, versionDeGrupos, avisarCambioDeGrupos, inscritos, progresoDelLote, huecoDeLaLista, listaPendiente])
   return <Contexto.Provider value={valor}>{children}</Contexto.Provider>
 }
 

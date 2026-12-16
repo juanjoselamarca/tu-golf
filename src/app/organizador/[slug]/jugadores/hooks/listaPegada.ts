@@ -9,6 +9,8 @@ export interface LineaDeLaLista {
   teeId?: string
   /** El equipo o categoría escrito en su línea o en el título de arriba («Senior:»). Sin él, el elegido para el lote. */
   categoriaId?: string
+  /** Con cuenta (traído de otro torneo): entra con ella, no como invitado. */
+  userId?: string
 }
 
 export interface EquipoDeLaLista { id: string; name: string }

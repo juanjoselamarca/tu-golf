@@ -12,6 +12,7 @@ import {
   type EquipoDeLaLista, type LineaDeLaLista, type ResultadoDeInscribir,
 } from '../hooks/listaPegada'
 import { teesDeLaLista } from '../hooks/teeDeLaLista'
+import { TraerInscritos } from './TraerInscritos'
 
 interface Props {
   lote: LoteDelAlta
@@ -65,7 +66,8 @@ export function AgregarVarios({ lote, onInscribirBatch, hcpCalcMode, campoEquipo
   const todosConEquipo = n > 0 && porAgregar.every((l) => l.categoriaId)
   // Lo que se pudo leer de dos formas se pregunta: un nombre, un tee o un equipo malo recién se notaría en la cancha.
   const porResolver = invertidas.length + sinCarta.length + porDecidir.length > 0
-  const bloqueado = agregando || fueraDeRango.length > 0 || porResolver
+  const leyendoTees = panel?.leyendoTees === true
+  const bloqueado = agregando || leyendoTees || fueraDeRango.length > 0 || porResolver
 
   // Sin tee por defecto hay que elegirlo, igual que al agregar uno solo: sin él se juega con la carta equivocada.
   const teeDelLote = { courseTees, teeId: teeElegido ?? teeHeredado, onTee: setTeeElegido }
@@ -123,6 +125,7 @@ export function AgregarVarios({ lote, onInscribirBatch, hcpCalcMode, campoEquipo
 
   return (
     <div>
+      <TraerInscritos lote={lote} />
       {!todosConEquipo && campoEquipo}
       {!todosConEquipo && campoEquipo != null && porAgregar.some((l) => l.categoriaId) && (
         <p style={{ margin: '4px 0 0', fontSize: 14, color: 'var(--text-2)' }}>Solo para los que no traen equipo en la lista.</p>
@@ -233,6 +236,10 @@ export function AgregarVarios({ lote, onInscribirBatch, hcpCalcMode, campoEquipo
         </p>
       )}
 
+      {leyendoTees && n > 0 && !porResolver && fueraDeRango.length === 0 && (
+        <p role="status" style={{ margin: '12px 0 0', fontSize: 14, color: 'var(--text-2)' }}>Leyendo los tees de la cancha…</p>
+      )}
+
       {porResolver && fueraDeRango.length === 0 && !agregando && (
         <p role="status" style={{ margin: '12px 0 0', fontSize: 14, color: 'var(--error-fg)' }}>Responde lo de arriba para agregar la lista.</p>
       )}
@@ -277,7 +284,7 @@ export function AgregarVarios({ lote, onInscribirBatch, hcpCalcMode, campoEquipo
           <p style={{ margin: 0, fontWeight: 600 }}>
             {resultado.fallidas.length === 0
               ? `${resultado.added} agregado${resultado.added !== 1 ? 's' : ''}`
-              : `${resultado.added} de ${resultado.total} agregados. No entraron (quedan escritos arriba):`}
+              : `${resultado.added} de ${resultado.total} agregados. No entraron${resultado.traidos ? '' : ' (quedan escritos arriba)'}:`}
           </p>
           {resultado.fallidas.length > 0 && (
             <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>

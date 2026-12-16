@@ -22,6 +22,7 @@ import { cuerpoParaUnir, rutaApiDosFormatos, rutaDelPanelParaUnir } from '@/lib/
 import { avisoTrasCrear, rutaDelSegundoTorneo, type EventoNuevo } from '../evento-nuevo'
 import { addToast } from '@/hooks/useToast'
 import { eventoRecordadoDelBorrador, olvidarEventoDelBorrador, rutaDelBorradorEnSuEvento } from '../evento-del-borrador'
+import { parametroDelOrigen } from '../origen-del-borrador'
 import { rutaPanelDelEvento, rutaPanelDelTorneo } from '@/golf/torneo/entrada-del-evento'
 
 export type ApplyChangeManual = (partial: TournamentConfigPartial) => void
@@ -175,7 +176,8 @@ export function useDraftActions(evento: EventoNuevo | null = null): DraftActions
     }
     avisar()
     // Lo que sigue a crear es la lista: el borrador abriría Preparar y habría que cambiar de pestaña para pegarla.
-    router.push(rutaPanelDelTorneo(slug, 'inscritos'))
+    // Repetido de otro, el panel ofrece primero traer a los de ese.
+    router.push(rutaPanelDelTorneo(slug, 'inscritos') + parametroDelOrigen(draftId))
   }, [router, evento])
 
   const discardUnsaved = useCallback(() => useDraftStore.getState().discardUnsaved(), [])

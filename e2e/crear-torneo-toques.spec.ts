@@ -10,7 +10,7 @@ import { borrarTorneosDePrueba, capturar, EQUIPOS, fechaEn, listaParaPegar, PREF
  *
  * Metas de la misión: A ≤ 12, B ≤ 30, C ≤ 6.
  */
-const TECHO = { A: 13, B: 32, C: 10 }
+const TECHO = { A: 13, B: 30, C: 8 }
 
 test.describe.configure({ mode: 'serial' })
 test.skip(!simulacionHabilitada(), 'solo contra la app local y la base de pruebas (scripts/test-db/e2e-local.mjs)')
@@ -47,12 +47,24 @@ async function pegarLista(page: Page, t: ContadorDeToques, lista: string, n: num
   // Sin rodeos: si la pantalla no abre en Inscritos, cambiar de pestaña es un toque y tiene que contarse.
   await page.locator('#alta-lista').waitFor({ timeout: 30_000 })
   await t.escribir(page.locator('#alta-lista'), lista, 'Pegar la lista')
+  // Antes de leer los tees de la cancha no se puede agregar: sin esta espera el paso del tee no se contaba.
+  await expect(page.getByText('Leyendo los tees de la cancha…')).toHaveCount(0, { timeout: 30_000 })
   const tees = page.getByRole('radiogroup', { name: 'Tee de salida' })
   if (await tees.count() && !(await tees.locator('[aria-checked="true"], :checked').count())) {
     await capturar(page, `lista-${n}`)
     await t.tocar(tees.getByRole('radio').first(), 'Tee de toda la lista')
   }
   await t.tocar(page.getByRole('button', { name: `Agregar ${n} jugadores` }), 'Agregar los jugadores')
+  await expect(page.getByRole('heading', { name: `${n} inscritos` })).toBeVisible({ timeout: 180_000 })
+}
+
+/** Los jugadores de otro torneo, con su índice y su tee. */
+async function traer(page: Page, t: ContadorDeToques, n: number, torneo: string) {
+  const boton = page.getByRole('button', { name: `Traer los ${n} de «${torneo}»` })
+  await boton.waitFor({ timeout: 30_000 })
+  await boton.scrollIntoViewIfNeeded()
+  await capturar(page, `traer-${n}`)
+  await t.tocar(boton, 'Traer los jugadores del otro torneo')
   await expect(page.getByRole('heading', { name: `${n} inscritos` })).toBeVisible({ timeout: 180_000 })
 }
 
@@ -125,7 +137,7 @@ test('B · evento de dos torneos: Ryder y parejas', async ({ page }) => {
 
   await t.tocar(page.locator('a[href^="/organizador/evento/"]').first(), 'Volver al evento')
   await t.tocar(page.getByRole('link', { name: 'Preparar', exact: true }).nth(1), 'Entrar a preparar un torneo')
-  await pegarLista(page, t, listaParaPegar(0, 16), 16)
+  await traer(page, t, 16, `${PREFIJO_TOQUES} Ryder`)
   await armarTodo(page, t, 'Armar 8 parejas', '8 parejas armadas, con hora de salida.')
   revisarTecho('B', t, [...avisosDelRyder, ...(await esperarListoParaIniciar(page))])
 })
@@ -162,7 +174,8 @@ test('C · repetir un torneo anterior con otra fecha y los mismos jugadores', as
   await t.fecha(page.locator('#t-date'), fechaEn(21), 'Fecha')
   await crear(page, t)
   await revisarListaSucia(page)
-  await pegarLista(page, t, listaParaPegar(0, 24), 24)
+  await page.locator('#alta-lista').fill('')
+  await traer(page, t, 24, NOMBRE_A)
   await armarTodo(page, t, 'Armar 6 grupos', '6 grupos armados, con hora de salida.')
   revisarTecho('C', t, await esperarListoParaIniciar(page))
 })

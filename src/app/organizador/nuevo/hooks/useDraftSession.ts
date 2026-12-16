@@ -11,6 +11,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { recordarOrigenDelBorrador } from '../origen-del-borrador'
 import { useDraftStore } from '@/lib/draft/store'
 import {
   createDraft,
@@ -198,7 +199,11 @@ export function useDraftSession(initialDraftId?: string, evento: EventoNuevo | n
 
   const duplicateFromTournament = useCallback(
     (tournamentId: string) =>
-      runCreation(() => duplicateDraftFromTournament(tournamentId), 'Error duplicando torneo'),
+      runCreation(async () => {
+        const borrador = await duplicateDraftFromTournament(tournamentId)
+        recordarOrigenDelBorrador(borrador.id, tournamentId)
+        return borrador
+      }, 'Error duplicando torneo'),
     [runCreation],
   )
 
