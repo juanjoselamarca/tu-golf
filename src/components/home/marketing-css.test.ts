@@ -49,4 +49,10 @@ describe('marketing.css', () => {
       .map((r) => r.selector)
     expect(malas).toEqual([])
   })
+
+  // Con ~150 filas la barra queda en su largo mínimo: un cuadradito gris suelto en la esquina (reporte 0e732416).
+  it('la lista del widget PGA no dibuja barra de scroll', () => {
+    expect(css).toMatch(/\.pgalive \.pwin\{[^}]*scrollbar-width:none/)
+    expect(css).toMatch(/\.pgalive \.pwin::-webkit-scrollbar\{display:none\}/)
+  })
 })

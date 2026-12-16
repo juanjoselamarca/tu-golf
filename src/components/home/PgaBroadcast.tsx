@@ -2,6 +2,7 @@
 
 import { Fragment, useEffect, useState } from 'react'
 import { usePathname } from 'next/navigation'
+import { LATAM } from '@/lib/pga/paises'
 
 /**
  * Widget PGA "lower-third de transmisión" del landing — diseño aprobado en el
@@ -17,8 +18,6 @@ import { usePathname } from 'next/navigation'
  * filas MC, así que no se muestran (no se inventan — honestidad de marca). El resto
  * del diseño del prototipo se reproduce fiel.
  */
-
-const LATAM = new Set(['cl', 'ar', 'mx', 'co', 've', 'pe', 'uy', 'ec', 'br', 'py', 'pr', 'bo', 'cr', 'do', 'gt', 'hn', 'ni', 'pa', 'sv', 'cu'])
 
 interface Player {
   position: string; name: string; nameFull: string
@@ -137,7 +136,7 @@ export default function PgaBroadcast() {
                     <span className="pp">{p.position}</span>
                     {!p.isTeam && p.flag
                       ? /* eslint-disable-next-line @next/next/no-img-element */ <img className="fg" src={p.flag} alt="" loading="lazy" decoding="async" />
-                      : <span className="fg" style={{ background: 'rgba(255,255,255,0.08)' }} />}
+                      : <span className="fg" />}
                     <span className="pn">{isChamp && <Trophy />}<span className="pnn">{p.name}</span></span>
                     <span className="pt">{p.thru}</span>
                     <span className={`ptd${todayDash ? ' dash' : todayOver ? ' over' : ''}`}>{todayDash ? '–' : dash(p.today)}</span>
