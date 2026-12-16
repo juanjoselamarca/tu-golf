@@ -56,5 +56,8 @@ const ContextoDeTees = createContext<TeesDelAlta>(SIN_TEES)
 export const ProveedorDeTeesDelAlta = ContextoDeTees.Provider
 export const useTeesDelAlta = () => useContext(ContextoDeTees)
 
+/** true dentro de la caja de la pestaña Inscritos: se pinta sola, sin pasar por «Agregar jugador». */
+export const EnLaPestana = createContext(false)
+
 /** null fuera del panel (una pieza montada sola). */
 export const useContextoDelPanel = () => useContext(Contexto)

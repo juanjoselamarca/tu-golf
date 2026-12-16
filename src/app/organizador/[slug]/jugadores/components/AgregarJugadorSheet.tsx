@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom'
 import type { TeeDelInvitado } from '@/components/torneo/SelectorTeeInvitado'
 import { BottomSheet } from '@/components/ui/BottomSheet'
 import { Plus, X } from '@/components/icons'
-import { ProveedorDeTeesDelAlta, useContextoDelPanel } from '../hooks/contextoDelPanel'
+import { EnLaPestana, ProveedorDeTeesDelAlta, useContextoDelPanel } from '../hooks/contextoDelPanel'
 import { AgregarVarios } from './AgregarVarios'
 import { ID_TITULO_INSCRITOS } from './ids'
 import { InscribirPlayerForm } from './InscribirPlayerForm'
@@ -69,7 +69,9 @@ export function AgregarJugadorSheet({ abierto, onCerrar, campoEquipo, ...form }:
   return (
     <ProveedorDeTeesDelAlta value={{ courseTees, teeId }}>
     {hueco && createPortal(
-      <AgregarVarios lote={form.lote} onInscribirBatch={form.onInscribirBatch} hcpCalcMode={form.hcpCalcMode} campoEquipo={campoEquipo} />, hueco)}
+      <EnLaPestana.Provider value>
+        <AgregarVarios lote={form.lote} onInscribirBatch={form.onInscribirBatch} hcpCalcMode={form.hcpCalcMode} campoEquipo={campoEquipo} />
+      </EnLaPestana.Provider>, hueco)}
     <BottomSheet abierto={abierto} onCerrar={onCerrar} etiqueta="Agregar jugador">
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
         <h2 style={{ fontSize: 20, fontWeight: 700, margin: 0, color: 'var(--text)' }}>Agregar jugador</h2>

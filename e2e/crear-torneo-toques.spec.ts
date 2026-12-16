@@ -1,7 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { adminDePruebas, simulacionHabilitada } from './helpers/simulacion-lb/base'
 import { ContadorDeToques, esperarListoParaIniciar } from './helpers/contador-de-toques'
-import { irAPaso } from './helpers/simulacion-lb/comun'
 import { borrarTorneosDePrueba, capturar, EQUIPOS, fechaEn, listaParaPegar, PREFIJO_TOQUES } from './helpers/crear-torneo-toques'
 
 /**
@@ -11,7 +10,7 @@ import { borrarTorneosDePrueba, capturar, EQUIPOS, fechaEn, listaParaPegar, PREF
  *
  * Metas de la misión: A ≤ 12, B ≤ 30, C ≤ 6.
  */
-const TECHO = { A: 15, B: 42, C: 12 }
+const TECHO = { A: 13, B: 42, C: 10 }
 
 test.describe.configure({ mode: 'serial' })
 test.skip(!simulacionHabilitada(), 'solo contra la app local y la base de pruebas (scripts/test-db/e2e-local.mjs)')
@@ -45,14 +44,19 @@ async function crear(page: Page, t: ContadorDeToques) {
 
 /** Sin inscritos, la lista se pega en la misma pestaña; el segundo equipo de una copa entra por «Agregar jugador». */
 async function pegarLista(page: Page, t: ContadorDeToques, lotes: Array<{ lista: string; n: number; equipo?: string }>) {
-  await page.locator('#alta-lista').waitFor({ timeout: 30_000 }).catch(() => irAPaso(page, 'Inscritos'))
+  // Sin rodeos: si la pantalla no abre en Inscritos, cambiar de pestaña es un toque y tiene que contarse.
+  await page.locator('#alta-lista').waitFor({ timeout: 30_000 })
   let total = 0
   for (const { lista, n, equipo } of lotes) {
     if (total > 0) {
       await t.tocar(page.getByRole('button', { name: 'Agregar jugador' }), 'Agregar jugador')
       await t.tocar(page.getByRole('dialog').last().getByRole('button', { name: 'Varios' }), 'Varios')
     }
-    if (equipo) await t.tocar(page.getByRole('radio', { name: equipo, exact: true }), 'Elegir el equipo del lote')
+    if (equipo) {
+      // Ninguno viene marcado: pegar sin elegir no puede mandar a todos al primer equipo.
+      await expect(page.getByRole('radio', { name: EQUIPOS[0], exact: true })).not.toBeChecked()
+      await t.tocar(page.getByRole('radio', { name: equipo, exact: true }), 'Elegir el equipo del lote')
+    }
     await t.escribir(page.locator('#alta-lista'), lista, 'Pegar la lista')
     const tees = page.getByRole('radiogroup', { name: 'Tee de salida' })
     if (await tees.count() && !(await tees.locator('[aria-checked="true"], :checked').count())) {
@@ -156,4 +160,22 @@ test('C · repetir un torneo anterior con otra fecha y los mismos jugadores', as
   await pegarLista(page, t, [{ lista: listaParaPegar(0, 24), n: 24 }])
   await armarTodo(page, t, 'Armar 6 grupos', '6 grupos armados, con hora de salida.')
   revisarTecho('C', t, await esperarListoParaIniciar(page))
+})
+
+test('la lista de WhatsApp tal como llega: se ve lo entendido y cada duda se arregla en un toque', async ({ page }) => {
+  await torneoIndividual(page, new ContadorDeToques(), `${PREFIJO_TOQUES} Lista sucia`)
+  await page.locator('#alta-lista').waitFor({ timeout: 30_000 })
+  await page.locator('#alta-lista').fill([
+    'Inscritos sábado', '1. Andrés Prueba 18,5', '2) Benjamín Ensayo - 12 - azul', '- Carlos Muestra +56 9 8765 4321', '✅ Diego Ejemplo +1,2',
+    'Eduardo\tSimulado\t185', 'andres prueba', 'Modelo Soto, Felipe, 9.4',
+  ].join('\n'))
+  const entendido = page.getByRole('list', { name: 'Se agregan' })
+  await expect(entendido).toContainText('fuera de rango')
+  await capturar(page, 'lista-dudas')
+  await page.getByRole('button', { name: 'Usar 18.5' }).click()
+  await page.getByRole('button', { name: 'Dejar uno de cada uno' }).click()
+  await expect(entendido).not.toContainText('fuera de rango')
+  await expect(entendido).toContainText('Felipe Modelo Soto')
+  await entendido.scrollIntoViewIfNeeded()
+  await capturar(page, 'lista-entendida')
 })
