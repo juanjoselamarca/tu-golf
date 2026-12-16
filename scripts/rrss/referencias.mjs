@@ -47,6 +47,7 @@ export function raicesDondeBuscar(raiz = RAIZ) {
  *
  * Mismo criterio que `binarioFfmpeg()` en montar.mjs.
  */
+/** @param {Record<string, string | undefined>} [env] @param {string[]} [raices] */
 export function binarioYtDlp(env = process.env, raices = raicesDondeBuscar()) {
   const candidatos = [
     env.RRSS_YTDLP_PATH,
