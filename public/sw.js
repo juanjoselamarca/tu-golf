@@ -40,7 +40,9 @@ const TAG_SPECTATOR_PREFIX = 'golfers-spectator-'
 const TAG_TOURNAMENT_PREFIX = 'golfers-torneo-'
 const TAG_FOLLOW_PREFIXES = [TAG_TOURNAMENT_PREFIX, 'golfers-jugador-', 'golfers-equipo-']
 const TAG_DEFAULT = 'golfers-default'
-const DEFAULT_ICON = '/icon.svg'
+// Iguales a ICONO_AVISO y BADGE_AVISO de src/lib/constants.ts (el test lo exige).
+const DEFAULT_ICON = '/icons/icon-192.png'
+const DEFAULT_BADGE = '/icons/badge-96.png'
 
 // Tags cuyo "Resultado final" ya se mostró: un push de avance que llegue
 // después (carrera con un envío lento o retenido por el servicio de push) no
@@ -88,7 +90,7 @@ function buildOptions(p) {
   const options = {
     body: p.body || '',
     icon: p.icon || DEFAULT_ICON,
-    badge: p.badge || DEFAULT_ICON,
+    badge: p.badge || DEFAULT_BADGE,
     tag: tag,
     // Persistent notifications: silent update, no re-alert.
     // Event notifications (birdie, eagle): vibrate + renotify.
