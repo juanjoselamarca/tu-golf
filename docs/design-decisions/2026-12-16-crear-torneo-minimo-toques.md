@@ -77,6 +77,10 @@ Repetir, fecha (2), crear, traer los 24, armar. Todo lo demás viene del torneo 
 
 Stroke Play, una ronda de 18 hoyos, una categoría General, tee por jugador, inscripción con código, sin premios.
 
+**Gross o Neto no viene por defecto:** ninguno sale marcado y sin elegirlo no se puede crear. Repetir y las plantillas lo
+traen elegido; un borrador de antes conserva el suyo. Un torneo gross cuesta por eso un toque más; los tres escenarios son
+neto y cuestan lo mismo.
+
 ## Qué se pliega o se mueve (nada se elimina)
 
 | Cosa | Antes | Ahora |
@@ -111,7 +115,6 @@ Stroke Play, una ronda de 18 hoyos, una categoría General, tee por jugador, ins
 
 | Qué | Ahorra | Por qué no está |
 |---|---|---|
-| Modo sin elegir al abrir | 0 (evita un Gross por descuido) | Hoy Gross viene marcado. Es decisión tomada y pendiente de construir |
 | Orden: qué torneo, cancha, cómo juegan, «Más opciones» plegado | 0 toques, menos scroll | Siguiente PR |
 | Proponer la cancha habitual del organizador | 2 en A | Tiene que verse que es una propuesta |
 | Próximo sábado y domingo como opciones de un toque | 1 en A y en C | Vive en `QueTorneoSection`, con un PR de Max abierto |

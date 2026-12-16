@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { esperarEditorDeBorrador } from './helpers/organizador-editor'
+import { capturar } from './helpers/crear-torneo-toques'
 
 /**
  * E2E — Organizar Campeonato: happy path "Empezar desde cero".
@@ -57,6 +58,8 @@ test.describe('Organizar Campeonato — flow happy path', () => {
     await expect(gross).toHaveAttribute('aria-pressed', 'false')
     await expect(page.getByRole('button', { name: /^Neto/ })).toHaveAttribute('aria-pressed', 'false')
     await expect(page.getByText('Elige Gross o Neto')).toBeVisible()
+    await page.getByRole('heading', { name: /Cómo juegan/i }).evaluate((h) => window.scrollBy(0, h.getBoundingClientRect().top - 90))
+    await capturar(page, 'modo-sin-elegir')
     await gross.click()
     await expect(gross).toHaveAttribute('aria-pressed', 'true')
     await expect(page.getByText('Elige Gross o Neto')).toHaveCount(0)

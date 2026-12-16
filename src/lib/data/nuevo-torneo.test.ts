@@ -56,6 +56,13 @@ describe('borradores en blanco', () => {
     ])
   })
 
+  it('uno en blanco de antes, con Gross marcado sin que nadie lo eligiera, no se lista ni se reusa', async () => {
+    const filas = [fila('de-antes', { ...createInitialConfig(), pending_confirmations: [] })]
+    const r = await fetchDatosDelNuevoTorneo(cliente({ tournament_drafts: [{ data: filas }], courses: [{ data: [] }], course_tees: [{ data: [] }] }), 'u1')
+    expect(r.drafts).toEqual([])
+    expect(r.borradorEnBlancoId).toBeNull()
+  })
+
   it('sin ninguno en blanco, no hay qué reusar', async () => {
     const r = await fetchDatosDelNuevoTorneo(cliente({ tournament_drafts: [{ data: [fila('copa', copa)] }], courses: [{ data: [] }], course_tees: [{ data: [] }] }), 'u1')
     expect(r.borradorEnBlancoId).toBeNull()

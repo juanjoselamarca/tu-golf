@@ -212,9 +212,12 @@ test('un borrador viejo se abre con lo suyo, y asomarse a «Crear torneo» no de
   await page.goto('/organizador/nuevo')
   await editorAbierto(page)
   const antes = await cuantos()
+  await expect(page).toHaveURL(/draft=/)
+  const enBlanco = new URL(page.url()).searchParams.get('draft')
   await page.goto('/organizador')
   await expect(page.getByRole('link', { name: new RegExp(viejo) })).toBeVisible()
-  await expect(page.getByText('Borrador sin nombre')).toHaveCount(0)
+  // Por id: otros specs dejan borradores sin nombre con algo elegido, y esos sí se listan.
+  await expect(page.locator(`a[href*="${enBlanco}"]`)).toHaveCount(0)
   await page.goto('/organizador/nuevo')
   await editorAbierto(page)
   expect(await cuantos()).toBe(antes)
