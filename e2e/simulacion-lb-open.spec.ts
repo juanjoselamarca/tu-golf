@@ -70,7 +70,6 @@ type ConfigTorneo = { nombre: string; formato: 'Match Play' | 'Scramble'; catego
 /** El organizador crea un torneo por el editor, como Juanjo: nombre, fecha, formato, neto, categorías, cancha, 9 hoyos. */
 async function crearTorneoPorUI(p: Page, b: Bitacora, cfg: ConfigTorneo): Promise<string> {
   await p.goto('/organizador/nuevo')
-  await p.getByRole('button', { name: /Empezar desde cero/i }).click()
   await p.getByRole('heading', { name: /^Qué torneo$/i }).waitFor({ timeout: 20_000 })
   const main = p.getByRole('main')
   await main.getByRole('textbox', { name: 'Nombre' }).first().fill(cfg.nombre)

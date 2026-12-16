@@ -8,7 +8,7 @@ const POLO = '6437dc6e-7f65-4e49-9e5b-e60e69f8a796'
 const unaRonda9h = [{ roundNumber: 1, courseId: null, holeCount: 9 }]
 
 describe('configFromTournament', () => {
-  it('copia formato, modo, handicap, hoyos y categorías; deja nombre y fechas vacíos', () => {
+  it('copia formato, modo, handicap, hoyos y categorías; deja las fechas vacías', () => {
     const config = configFromTournament(src, [{ name: 'Damas', handicap_min: 0, handicap_max: 36 }], unaRonda9h, () => 'c1')
     expect(config).toMatchObject({
       format: 'scramble',
@@ -20,6 +20,14 @@ describe('configFromTournament', () => {
     })
     expect(config.rounds[0]).toMatchObject({ hole_count: 9, date: null })
     expect(tournamentConfigSchema.safeParse(config).success).toBe(true)
+  })
+
+  it('hereda el nombre, recortado al tope del editor; sin nombre, vacío', () => {
+    expect(configFromTournament({ ...src, name: ' Torneo de los jueves ' }, [], unaRonda9h).name).toBe('Torneo de los jueves')
+    const largo = configFromTournament({ ...src, name: 'x'.repeat(300) }, [], unaRonda9h)
+    expect(largo.name).toHaveLength(120)
+    expect(tournamentConfigSchema.safeParse(largo).success).toBe(true)
+    expect(configFromTournament({ ...src, name: null }, [], unaRonda9h).name).toBe('')
   })
 
   it('un 9 por el 10 se duplica por el 10; sin el dato, por el 1 (campo ausente)', () => {

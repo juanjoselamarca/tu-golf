@@ -15,6 +15,8 @@ import type { RoundPlayConfig } from '@/golf/tournament-rounds'
 import { HCP_PCT_DEFAULT, esHcpPctValido } from '@/golf/core/playing-handicap'
 
 export interface SourceTournament {
+  /** `tournaments.name`: el que se repite se llama igual, salvo que el organizador lo cambie. */
+  name?: string | null
   format: string | null
   modo_juego: string | null
   use_handicap: boolean | null
@@ -27,6 +29,9 @@ export interface SourceTournament {
   /** `tournaments.hoyo_inicio`: un 9 por el 10 se duplica por el 10 (el selector lo valida contra el formato). */
   hoyo_inicio?: number | null
 }
+
+/** El mismo tope que al editar el torneo ya creado (`/api/torneos/[slug]/edicion`). */
+const NOMBRE_MAX = 120
 
 /** Esquema de la descripción del borrador (mismo campo del schema). */
 const descriptionSchema = tournamentConfigSchema.shape.description
@@ -94,8 +99,8 @@ export function configFromTournament(
       tee_assignment_mode: teeMode,
     }))
   }
-  // name, date_start, registration.code: vacíos (forzar al organizador a setearlos)
-  config.name = ''
+  // El nombre se hereda (repetir «Torneo de los jueves» es lo normal). La fecha y el código de inscripción, no.
+  config.name = recortarSinPartirEmoji(src.name, NOMBRE_MAX)?.trim() ?? ''
   config.date_start = null
   config.rounds[0].date = null
   return config

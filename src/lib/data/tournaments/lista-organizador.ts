@@ -1,6 +1,7 @@
 // Datos de "Mis Torneos" (/organizador). Antes vivían inline en la página.
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { contarInscritos } from '@/golf/tournament-status'
+import { borradorSinTocar, nombreDelBorrador } from '@/lib/draft/borrador-sin-tocar'
 import { ownedOrMemberFilter } from './access'
 
 export interface TorneoDelOrganizador {
@@ -49,16 +50,20 @@ export async function fetchTorneosDelOrganizador(
   }))
 }
 
+/** Sus borradores con algo escrito. Los que abrió y no tocó no se listan (`borradorSinTocar`). */
 export async function fetchBorradoresDelOrganizador(
   supabase: SupabaseClient,
   ownerId: string,
 ): Promise<BorradorDelOrganizador[]> {
   const { data } = await supabase
     .from('tournament_drafts')
-    .select('id, name, updated_at')
+    .select('id, updated_at, config')
     .eq('owner_id', ownerId)
     .eq('status', 'draft')
     .order('updated_at', { ascending: false })
-    .limit(10)
-  return (data ?? []) as BorradorDelOrganizador[]
+    .limit(20)
+  return (data ?? [])
+    .filter((d) => !borradorSinTocar(d.config))
+    .slice(0, 10)
+    .map((d) => ({ id: d.id as string, name: nombreDelBorrador(d.config) || null, updated_at: d.updated_at as string | null }))
 }

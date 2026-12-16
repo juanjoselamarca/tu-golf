@@ -5,9 +5,8 @@ import { esperarEditorDeBorrador } from './helpers/organizador-editor'
  * E2E — Organizar Campeonato: happy path "Empezar desde cero".
  *
  * Cubre el flow primario del editor:
- *   /organizador/nuevo  →  modal "¿Por dónde empezamos?"
- *   click "+ Empezar desde cero"  →  POST /api/torneos/draft
- *   espera a que el editor (TournamentDraftEditor) renderice
+ *   /organizador/nuevo  →  el editor abre al tiro, sobre un borrador nuevo o el que quedó en blanco
+ *   →  espera a que el editor (TournamentDraftEditor) renderice
  *   verifica que las secciones canónicas aparecen
  *   verifica que "Crear torneo →" arranca disabled (validación incompleta)
  *
@@ -39,18 +38,7 @@ test.describe('Organizar Campeonato — flow happy path', () => {
     // Sanity: no redirect a /login (sesión válida)
     expect(page.url(), 'No debería redirigir a /login con sesión válida').not.toContain('/login')
 
-    // El modal "Nuevo torneo" debe estar visible
-    await expect(page.getByRole('heading', { name: /Nuevo torneo/i })).toBeVisible({
-      timeout: 10_000,
-    })
-    await expect(page.getByText(/¿Por dónde empezamos\?/i)).toBeVisible()
-
-    // Click en "+ Empezar desde cero"
-    const startButton = page.getByRole('button', { name: /Empezar desde cero/i })
-    await expect(startButton).toBeVisible()
-    await startButton.click()
-
-    // Esperar a que el editor renderice (su primera sección, "Qué torneo")
+    // El editor abre al tiro (su primera sección, "Qué torneo"), sin preguntar por dónde empezar
     await esperarEditorDeBorrador(page)
 
     // Verificar que las otras secciones canónicas aparecen

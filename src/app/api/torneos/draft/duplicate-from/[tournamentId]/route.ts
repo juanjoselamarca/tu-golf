@@ -47,6 +47,7 @@ export async function POST(_req: NextRequest, props: { params: Promise<{ tournam
   // juego, descripción, rondas, género y tee por categoría se copian del origen. Lógica en duplicate-config.ts.
   const config = configFromTournament(
     {
+      name: (src.name as string | null) ?? null,
       format: (src.format as string | null) ?? null,
       modo_juego: (src.modo_juego as string | null) ?? null,
       use_handicap: (src.use_handicap as boolean | null) ?? null,
