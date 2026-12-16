@@ -15,6 +15,8 @@ import { existsSync, readFileSync } from 'node:fs';
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
 const HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
 export const POZO_MAXIMO = 0.5;
+/** Una misión puede correr de día (16-dic-2026, pedido de Juanjo), pero cierra antes de la noche normal de las 00:00. */
+export const FIN_MAXIMO = '22:30';
 
 /** Fecha de una noche: la segunda noche del mismo día se llama AAAA-MM-DD-2. */
 const fechaDe = nightId => String(nightId).slice(0, 10);
@@ -51,7 +53,7 @@ export function misionDe(foco, nightId, log = () => {}) {
   const m = foco.noches?.[nightId];
   if (!m) return null;
   const nombres = Array.isArray(m.agentes) ? m.agentes.map(a => a?.name) : [];
-  const ok = m.pozoSemanal > 0 && m.pozoSemanal <= POZO_MAXIMO && HORA.test(m.finHora) && m.finHora < '12:00'
+  const ok = m.pozoSemanal > 0 && m.pozoSemanal <= POZO_MAXIMO && HORA.test(m.finHora) && m.finHora <= FIN_MAXIMO
     && nombres.length > 0 && new Set(nombres).size === nombres.length
     && m.agentes.every(a => /^[a-z0-9-]+$/.test(a?.name ?? '') && ['feat', 'fix'].includes(a.prefix) && a.timeout > 0 && a.maxTurns > 0);
   if (!ok) { log(`⚠ Misión de la noche ${nightId} ignorada: pozoSemanal, finHora o agentes no son válidos.`); return null; }

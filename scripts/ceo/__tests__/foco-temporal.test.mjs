@@ -63,7 +63,7 @@ describe('noche de misión', () => {
   it('mal escrita → se ignora entera y avisa', () => {
     const malas = [
       { ...mision, pozoSemanal: 0.9 }, { ...mision, pozoSemanal: undefined }, { ...mision, finHora: '25:00' },
-      { ...mision, finHora: '13:00' }, { ...mision, agentes: [] }, { ...mision, agentes: [agente, agente] },
+      { ...mision, finHora: '23:00' }, { ...mision, agentes: [] }, { ...mision, agentes: [agente, agente] },
       { ...mision, agentes: [{ ...agente, name: '../x' }] }, { ...mision, agentes: [{ ...agente, prefix: null }] },
     ];
     const avisos = [];

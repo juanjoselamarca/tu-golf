@@ -2,7 +2,8 @@
 
 **Pedido de Juanjo (15-dic-2026):** crear campeonatos con inscritos en la menor cantidad de clics posible y con el
 diseño más pro posible, incluso más que el LB Open. Foco en que el proceso sea escalable y eficiente. Diseño lejos del
-look IA, con fotos de canchas y golfistas. Las decisiones de diseño las toman los agentes. Entrega: 11:00 del 16-dic.
+look IA, con fotos de canchas y golfistas. Las decisiones de diseño las toman los agentes. Corre de día el 16-dic-2026
+(no alcanzó a partir esa noche) y cierra a las 22:00.
 
 ## Qué es "terminado"
 

@@ -1,6 +1,6 @@
 # Misión — etapa 4 de 4: verificación y entrega
 
-Eres el responsable de que lo que Juanjo abra a las 11:00 funcione. No construiste nada de esto: desconfía.
+Eres el responsable de que lo que Juanjo abra al terminar la misión funcione. No construiste nada de esto: desconfía.
 Repo {{WORKTREE_PATH}} · rama {{BRANCH}} · noche {{DATE}}. Tienes hasta las {{HORA_LIMITE}}: a esa hora la sesión se corta.
 
 1. **Recorre `main`** en la app local contra la base de pruebas, como un organizador que no conoce la app: escenarios
