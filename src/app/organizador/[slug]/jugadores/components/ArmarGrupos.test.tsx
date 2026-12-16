@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { TAP_COOLDOWN_MS } from '@/hooks/useTapGuard'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { useEffect, type ReactNode } from 'react'
@@ -38,10 +39,15 @@ describe('ArmarGrupos', () => {
     expect(armarGrupos).toHaveBeenCalledWith(expect.objectContaining({ tamano: 3, orden: 'indice' }))
   })
   it('después de armar ofrece deshacer', async () => {
-    armarGrupos.mockResolvedValue({ grupos: 6, jugadores: 24, fuera: 0, creados: ['g'], agregados: [] })
+    armarGrupos.mockResolvedValue({ grupos: 6, jugadores: 24, fuera: 0, creados: ['g'], asignados: [] })
     pintar({ players: inscritos(24) })
     fireEvent.click(screen.getByRole('button', { name: 'Armar 6 grupos' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Deshacer' }))
+    const deshacer = await screen.findByRole('button', { name: 'Deshacer' })
+    // El segundo toque de un doble toque en «Armar» no deshace lo recién armado.
+    fireEvent.click(deshacer)
+    expect(deshacerArmado).not.toHaveBeenCalled()
+    await new Promise((r) => setTimeout(r, TAP_COOLDOWN_MS + 50))
+    fireEvent.click(deshacer)
     await waitFor(() => expect(deshacerArmado).toHaveBeenCalled())
     await waitFor(() => expect(screen.queryByText(/6 grupos armados/)).toBeNull())
   })
@@ -60,6 +66,25 @@ describe('ArmarGrupos', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Armar 8 parejas' }))
     expect(armarGrupos).toHaveBeenCalledWith(expect.objectContaining({ tamano: 2, equipos: true }))
     expect(pintar({ t, players: inscritos(1) }).container.textContent).toBe('')
+  })
+  it('17 en parejas: el que sobra se nombra', () => {
+    const t = torneo({ format: 'scramble', team_config: { size: 2 } })
+    pintar({ t, players: inscritos(3), groups: [grupo('g', ['j0', 'j1'])] })
+    expect(screen.getByText(/Sin pareja: Jugador 2/)).toBeTruthy()
+  })
+  it('dos toques seguidos arman una sola vez', () => {
+    armarGrupos.mockReturnValue(new Promise(() => {}))
+    pintar({ players: inscritos(8) })
+    const boton = screen.getByRole('button', { name: 'Armar 2 grupos' })
+    fireEvent.click(boton)
+    fireEvent.click(boton)
+    expect(armarGrupos).toHaveBeenCalledTimes(1)
+  })
+  it('al armar, el foco pasa a «Ver grupos»', async () => {
+    armarGrupos.mockResolvedValue({ grupos: 2, jugadores: 8, fuera: 0, creados: ['g'], asignados: [] })
+    pintar({ players: inscritos(8) })
+    fireEvent.click(screen.getByRole('button', { name: 'Armar 2 grupos' }))
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Ver grupos' })))
   })
   it('copa: «Armar matches» recién con los dos equipos inscritos', () => {
     const t = torneo({ format: 'match_play' })

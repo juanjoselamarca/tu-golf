@@ -351,12 +351,52 @@ describe('useArmadoRapido · Armar grupos (individual y equipos)', () => {
     expect(captureError).toHaveBeenCalled()
   })
 
-  it('deshacer borra lo creado y saca a quien sumó a un grupo que ya existía', async () => {
+  const fila = (id: string, orden: number, tee: string | null, ids: string[]) =>
+    ({ id, name: id, tee_time: tee, sort_order: orden, ronda_libre_id: null, anotador_user_id: null, tournament_group_players: ids.map((x) => ({ id: `f-${x}`, player_id: x })) })
+  const hechoDe = (asignados: Array<{ grupo: string; jugador: string }>) => ({ grupos: 2, jugadores: 5, fuera: 0, creados: ['g9'], asignados })
+
+  it('si falla el anotador, los grupos quedaron armados: lo avisa y se pueden deshacer', async () => {
+    const h = montar()
+    db.createGroups.mockImplementationOnce(async (_s: unknown, inputs: Array<{ name: string }>) => {
+      filas = inputs.map((i, n) => fila(`g${n}`, n, '2026-12-10T11:00:00Z', [n === 0 ? 'j1' : 's1']))
+      return filas.map((f) => f.id)
+    })
+    db.setGroupsAnotador.mockRejectedValueOnce(new Error('sin señal'))
+    let hecho: unknown
+    await act(async () => { hecho = await h.result.current.armarGrupos(de2) })
+    expect(hecho).toMatchObject({ creados: expect.arrayContaining(['g0']) })
+    expect(showWarning).toHaveBeenCalledWith('Revisa las salidas', expect.any(String))
+    expect(showError).not.toHaveBeenCalled()
+    filas = []
+  })
+
+  it('un grupo vacío que ya existía sale antes que los nuevos que le siguen', async () => {
+    filas = [fila('v1', 0, null, [])]
+    const h = montar(cien.slice(0, 12))
+    await act(async () => { await h.result.current.armarGrupos(grupos4) })
+    const nuevos = db.createGroups.mock.calls.at(-1)![1] as unknown as Array<{ teeTime: string }>
+    expect(db.escribirHorasDeSalida).toHaveBeenCalledWith({}, ['v1'], ['2026-12-10'], ['08:00'])
+    expect(nuevos.map((g) => g.teeTime)).toEqual(['2026-12-10|08:00', '2026-12-10|08:10'])
+    filas = []
+  })
+
+  it('deshacer borra lo creado y saca a quien sumó a un grupo que ya existía, sin tocar a los demás', async () => {
+    filas = [fila('viejo', 0, null, ['s1', 'j1']), fila('g9', 1, null, ['j2'])]
     const h = montar()
     let ok: unknown
-    await act(async () => { ok = await h.result.current.deshacerArmado({ grupos: 2, jugadores: 5, fuera: 0, creados: ['g9'], agregados: ['j1'] }) })
+    await act(async () => { ok = await h.result.current.deshacerArmado(hechoDe([{ grupo: 'viejo', jugador: 'j1' }, { grupo: 'g9', jugador: 'j2' }])) })
     expect(ok).toBe(true)
-    expect(db.deleteGroup).toHaveBeenCalledWith({}, 'g9')
-    expect(db.assignPlayerToGroup).toHaveBeenCalledWith({}, 'j1', null)
+    expect(db.deleteGroup.mock.calls).toEqual([[{}, 'g9']])
+    expect(db.assignPlayerToGroup.mock.calls).toEqual([[{}, 'j1', null]])
+    filas = []
+  })
+
+  it('deshacer no borra un grupo donde otro organizador metió a alguien', async () => {
+    filas = [fila('g9', 0, null, ['j2', 'otro'])]
+    const h = montar()
+    await act(async () => { await h.result.current.deshacerArmado(hechoDe([{ grupo: 'g9', jugador: 'j2' }])) })
+    expect(db.deleteGroup).not.toHaveBeenCalled()
+    expect(showWarning).toHaveBeenCalledWith('Los grupos cambiaron', expect.any(String))
+    filas = []
   })
 })

@@ -70,14 +70,14 @@ describe('/organizador/[slug]/jugadores: el evento en que está', () => {
   it('llega del servidor: el «volver» nace apuntando al panel del evento', async () => {
     user = { id: 'owner' }
     slugDelEvento = async () => 'lb-open-2026'
-    const el = (await JugadoresPage({ params })) as { props: { slugDelEventoInicial: string | null } }
-    expect(el.props.slugDelEventoInicial).toBe('lb-open-2026')
+    const el = (await JugadoresPage({ params })) as { props: { children: { props: { slugDelEventoInicial: string | null } } } }
+    expect(el.props.children.props.slugDelEventoInicial).toBe('lb-open-2026')
   })
 
   it('si esa lectura falla, el panel se abre igual (sin evento; el cliente lo resuelve)', async () => {
     user = { id: 'owner' }
     slugDelEvento = async () => { throw new Error('timeout') }
-    const el = (await JugadoresPage({ params })) as { props: { slugDelEventoInicial: string | null } }
-    expect(el.props.slugDelEventoInicial).toBeNull()
+    const el = (await JugadoresPage({ params })) as { props: { children: { props: { slugDelEventoInicial: string | null } } } }
+    expect(el.props.children.props.slugDelEventoInicial).toBeNull()
   })
 })

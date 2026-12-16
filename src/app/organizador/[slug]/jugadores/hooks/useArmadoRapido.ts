@@ -31,8 +31,8 @@ export interface ArmadoHecho {
   /** Los que quedaron sin equipo por no alcanzar a completar uno. */
   fuera: number
   creados: string[]
-  /** Los que entraron a un grupo que ya existía. */
-  agregados: string[]
+  /** Quién entró a qué grupo: deshacer solo toca lo que sigue como quedó. */
+  asignados: Array<{ grupo: string; jugador: string }>
 }
 
 type Lados = Record<LadoDeCopa, LadoDeLaCopa> | null
@@ -208,32 +208,43 @@ export function useArmadoRapido({ tournament, players, lados, horario, gruposFij
       if (plan.grupos.length === 0) { showWarning('Nada que armar', `Faltan jugadores para completar ${equipos && tamano === 2 ? 'una pareja' : `un ${unidad.uno}`}.`); return null }
       const nuevos = plan.grupos.filter((g) => g.id == null)
       // Los nuevos nacen con su hora, en la misma escritura: con 100 jugadores son 25 grupos y una escritura por hora
-      // tardaría más que armarlos.
-      const conHora = grupos.flatMap((g) => (g.tee_time ? [horaVisible(g.tee_time)] : []))
-      const horas = horasParaLosSinHora([...conHora, ...nuevos.map(() => null)], horario.inicio, horario.intervalo, horario.porSalida).slice(conHora.length) as string[]
+      // tardaría más que armarlos. Los que ya existían sin hora entran al mismo reparto: el Grupo 1 sale antes que el 6.
+      const enOrden = [
+        ...grupos.map((g) => ({ id: g.id as string | null, orden: g.sort_order, hora: g.tee_time ? horaVisible(g.tee_time) : null })),
+        ...nuevos.map((g) => ({ id: null, orden: g.orden, hora: null })),
+      ].sort((a, b) => a.orden - b.orden)
+      const repartidas = horasParaLosSinHora(enOrden.map((g) => g.hora), horario.inicio, horario.intervalo, horario.porSalida)
+      const horas = enOrden.flatMap((g, i) => (g.id == null ? [repartidas[i] as string] : []))
+      const sinHora = enOrden.flatMap((g, i) => (g.id != null && repartidas[i] ? [{ id: g.id, hora: repartidas[i] as string }] : []))
       const ids = await createGroups(supabase(), nuevos.map((g, n) => ({
         tournamentId: tournament.id, name: g.nombre, sortOrder: g.orden,
         teeTime: teeTimeDesdeHoraLocal(diaDeLasSalidas(grupos, tournament.date_start, undefined, horas[n]), horas[n]),
       })))
       const idDe = new Map(nuevos.map((g, n) => [g, ids[n]]))
       const destinos = plan.grupos.map((g) => g.id ?? (idDe.get(g) as string))
+      const asignados = plan.grupos.flatMap((g, n) => g.agregar.map((jugador) => ({ grupo: destinos[n], jugador })))
       try {
-        await addPlayersToGroups(supabase(), plan.grupos.flatMap((g, n) => g.agregar.map((playerId) => ({ groupId: destinos[n], playerId }))))
+        await addPlayersToGroups(supabase(), asignados.map((a) => ({ groupId: a.grupo, playerId: a.jugador })))
       } catch (e) {
         // Una sola escritura: nadie entró. Los grupos recién creados quedarían vacíos.
         for (const id of ids) await deleteGroup(supabase(), id).catch(() => {})
         throw e
       }
-      if (grupos.some((g) => !g.tee_time)) await ponerHoraALosQueNoTienen()
-      if (equipos) avisarSinAnotador(await ponerHorasYAnotadores(destinos))
-      return {
-        grupos: plan.grupos.length, jugadores: plan.grupos.reduce((n, g) => n + g.agregar.length, 0), fuera: plan.fuera.length,
-        creados: ids, agregados: plan.grupos.filter((g) => g.id != null).flatMap((g) => g.agregar),
+      // Desde acá los grupos YA están armados: si falla lo que sigue se avisa qué falta, y se puede deshacer igual.
+      try {
+        if (sinHora.length > 0) {
+          await escribirHorasDeSalida(supabase(), sinHora.map((g) => g.id),
+            sinHora.map((g) => diaDeLasSalidas(grupos, tournament.date_start, g.id, g.hora)), sinHora.map((g) => g.hora))
+        }
+        if (equipos) avisarSinAnotador(await ponerHorasYAnotadores(destinos))
+      } catch (e) {
+        captureError(e, { context: 'organizador.jugadores.armar-grupos.salidas', meta: { tournamentId: tournament.id } })
+        showWarning('Revisa las salidas', 'Los jugadores quedaron en su grupo. Falta alguna hora o quién anota: complétalo en la pestaña Grupos.')
       }
+      return { grupos: plan.grupos.length, jugadores: asignados.length, fuera: plan.fuera.length, creados: ids, asignados }
     } catch (e) {
       captureError(e, { context: 'organizador.jugadores.armar-grupos', meta: { tournamentId: tournament.id } })
-      if (e instanceof ErrorAlEscribirHoras) showError('Grupos armados sin hora', 'Pon los horarios en la pestaña Grupos.')
-      else showError(`No se armaron ${unidad.uno === 'pareja' ? 'las' : 'los'} ${unidad.varios}`, 'Revisa tu conexión y reintenta. La lista muestra lo que quedó guardado.')
+      showError(`No se armaron ${unidad.uno === 'pareja' ? 'las' : 'los'} ${unidad.varios}`, 'Revisa tu conexión y reintenta. La lista muestra lo que quedó guardado.')
       return null
     } finally {
       await fetchGroups()
@@ -241,13 +252,27 @@ export function useArmadoRapido({ tournament, players, lados, horario, gruposFij
     }
   }
 
-  /** Deshace un «Armar grupos»: borra lo que creó y saca a los que sumó a un grupo que ya existía. false = falló. */
+  /**
+   * Deshace un «Armar grupos»: borra lo que creó y saca a los que sumó a un grupo que ya existía (ese grupo conserva la
+   * hora que recibió). Relee antes: si otro organizador metió a alguien en un grupo creado, borrarlo lo dejaría sin
+   * grupo sin que nadie lo note; ahí no se toca nada. false = se puede reintentar.
+   */
   const deshacerArmado = async (hecho: ArmadoHecho): Promise<boolean> => {
     if (gruposFijos || ocupado) return false
     setOcupado('armar')
     try {
-      for (const id of hecho.creados) await deleteGroup(supabase(), id)
-      for (const id of hecho.agregados) await assignPlayerToGroup(supabase(), id, null)
+      const creados = new Set(hecho.creados)
+      const puestos = new Set(hecho.asignados.map((a) => `${a.grupo}:${a.jugador}`))
+      const ahora = await leer()
+      if (ahora.some((g) => creados.has(g.id) && g.players.some((gp) => !puestos.has(`${g.id}:${gp.player_id}`)))) {
+        showWarning('Los grupos cambiaron', 'Alguien los editó después de armarlos. Ajústalos en la pestaña Grupos.')
+        return true
+      }
+      for (const g of ahora) if (creados.has(g.id)) await deleteGroup(supabase(), g.id)
+      for (const g of ahora) {
+        if (creados.has(g.id)) continue
+        for (const gp of g.players) if (puestos.has(`${g.id}:${gp.player_id}`)) await assignPlayerToGroup(supabase(), gp.player_id, null)
+      }
       return true
     } catch (e) {
       captureError(e, { context: 'organizador.jugadores.deshacer-grupos', meta: { tournamentId: tournament.id } })
