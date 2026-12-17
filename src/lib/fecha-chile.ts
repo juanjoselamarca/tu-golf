@@ -27,3 +27,19 @@ export function fechaEnPalabras(fecha: string | null | undefined, conAnio = fals
   if (Number.isNaN(d.getTime())) return null
   return d.toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'long', ...(conAnio ? { year: 'numeric' } : {}) })
 }
+
+const DIAS_CORTOS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'] as const
+const MESES_CORTOS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'] as const
+
+/**
+ * Una fecha calendario (AAAA-MM-DD) corta, como la dicen el panel y su pie: «sáb 12 dic». Sin `toLocaleDateString`:
+ * cada motor la escribe distinto («sáb, 12 dic.»). null si no es una fecha válida.
+ */
+export function fechaCorta(fecha: string | null | undefined): string | null {
+  const m = fecha ? /^(\d{4})-(\d{2})-(\d{2})/.exec(fecha) : null
+  if (!m) return null
+  const [anio, mes, dia] = [Number(m[1]), Number(m[2]), Number(m[3])]
+  const d = new Date(Date.UTC(anio, mes - 1, dia))
+  if (d.getUTCMonth() !== mes - 1 || d.getUTCDate() !== dia) return null
+  return `${DIAS_CORTOS[d.getUTCDay()]} ${dia} ${MESES_CORTOS[mes - 1]}`
+}
