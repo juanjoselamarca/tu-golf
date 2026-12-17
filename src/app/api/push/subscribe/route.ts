@@ -40,8 +40,10 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    await upsertPushSubscription(createAdminClient(), { subscription: parsed.data.subscription, userId: user.id })
-    return NextResponse.json({ success: true })
+    const { existed } = await upsertPushSubscription(createAdminClient(), { subscription: parsed.data.subscription, userId: user.id })
+    // `nuevo`: el servidor no tenía este endpoint. Si el dispositivo ya lo usaba, se borró por muerto al enviar
+    // y el dispositivo lo cambia por uno nuevo (syncPushOnOpen).
+    return NextResponse.json({ success: true, nuevo: !existed })
   } catch (err) {
     if (err instanceof SubscriptionOwnershipError) {
       return NextResponse.json({ error: 'La suscripción pertenece a otro dispositivo' }, { status: 409 })

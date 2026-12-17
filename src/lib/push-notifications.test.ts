@@ -18,6 +18,8 @@ import {
   pushResumeFor,
   unsubscribePush,
   SIGN_OUT_PUSH_BUDGET_MS,
+  syncPushOnOpen,
+  PUSH_SYNC_EVERY_MS,
 } from './push-notifications'
 
 // Helper: inyecta un user agent + matchMedia simulados en globals de jsdom.
@@ -445,5 +447,124 @@ describe('resumePushOnSignIn', () => {
     fetchMock.mockClear()
     await resumePushOnSignIn('user-a')
     expect(fetchMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('syncPushOnOpen — renovar el registro al abrir', () => {
+  const T0 = 1_800_000_000_000
+  const sub = (endpoint: string, auth = 'a') => ({
+    endpoint,
+    toJSON: () => ({ endpoint, keys: { p256dh: 'p', auth } }),
+    unsubscribe: vi.fn().mockResolvedValue(true),
+  })
+  const fetchMock = vi.fn()
+  const subscribe = vi.fn()
+  const requestPermission = vi.fn()
+  let current: ReturnType<typeof sub> | null
+
+  function device(permission: NotificationPermission) {
+    mockBrowser({ userAgent: 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36' })
+    const pushManager = { getSubscription: () => Promise.resolve(current), subscribe }
+    Object.defineProperty(navigator, 'serviceWorker', {
+      value: { ready: Promise.resolve({ pushManager }), getRegistration: () => Promise.resolve({ pushManager }) },
+      configurable: true,
+    })
+    vi.stubGlobal('Notification', { permission, requestPermission })
+  }
+  const respond = (byUrl: Record<string, { ok?: boolean; status?: number; body?: object }>) =>
+    fetchMock.mockImplementation((url: string) => {
+      const r = byUrl[url] ?? {}
+      return Promise.resolve({ ok: r.ok ?? true, status: r.status ?? 200, json: () => Promise.resolve(r.body ?? {}) })
+    })
+  const calls = (url: string) => fetchMock.mock.calls.filter(([u]) => u === url)
+  const enabledHere = () => localStorage.setItem('golfers-notif-prefs', JSON.stringify({ enabled: true }))
+
+  beforeEach(() => {
+    current = sub('https://fcm.example/vivo')
+    fetchMock.mockReset()
+    respond({ '/api/push/subscribe': { body: { success: true, nuevo: false } } })
+    subscribe.mockReset().mockImplementation(() => { current = sub('https://fcm.example/nuevo', 'b'); return Promise.resolve(current) })
+    requestPermission.mockReset()
+    captureError.mockClear()
+    localStorage.clear()
+    vi.stubGlobal('fetch', fetchMock)
+  })
+  afterEach(() => { vi.unstubAllGlobals() })
+
+  it('con el registro vivo lo confirma al servidor y no vuelve a hacerlo dentro de la hora', async () => {
+    device('granted')
+    await expect(syncPushOnOpen('u1', T0)).resolves.toBe('confirmado')
+    expect(JSON.parse(calls('/api/push/subscribe')[0][1].body).subscription.endpoint).toBe('https://fcm.example/vivo')
+    await expect(syncPushOnOpen('u1', T0 + PUSH_SYNC_EVERY_MS - 1)).resolves.toBe('al-dia')
+    expect(calls('/api/push/subscribe')).toHaveLength(1)
+    await expect(syncPushOnOpen('u1', T0 + PUSH_SYNC_EVERY_MS)).resolves.toBe('confirmado')
+    expect(subscribe).not.toHaveBeenCalled()
+    expect(captureError).not.toHaveBeenCalled()
+  })
+
+  it('el registro que el servidor borró por muerto se cambia por uno nuevo conservando lo seguido', async () => {
+    device('granted')
+    respond({ '/api/push/subscribe': { body: { success: true, nuevo: true } }, '/api/push/resubscribe': { body: { rotated: true } } })
+    const muerto = current!
+    await expect(syncPushOnOpen('u1', T0)).resolves.toBe('recuperado')
+    expect(muerto.unsubscribe).toHaveBeenCalledOnce()
+    expect(subscribe).toHaveBeenCalledOnce()
+    const [, init] = calls('/api/push/resubscribe')[0]
+    expect(JSON.parse(init.body)).toEqual({
+      old: { endpoint: 'https://fcm.example/vivo', keys: { auth: 'a' } },
+      subscription: { endpoint: 'https://fcm.example/nuevo', keys: { p256dh: 'p', auth: 'b' } },
+    })
+    expect(captureError).toHaveBeenCalledOnce()
+    // Ya renovado: la próxima vez está al día con el nuevo.
+    await expect(syncPushOnOpen('u1', T0 + 1)).resolves.toBe('al-dia')
+  })
+
+  it('sin registro en el navegador y con los avisos encendidos aquí, crea uno sin pedir permiso', async () => {
+    device('granted')
+    enabledHere()
+    current = null
+    await expect(syncPushOnOpen('u1', T0)).resolves.toBe('recuperado')
+    expect(requestPermission).not.toHaveBeenCalled()
+    expect(JSON.parse(calls('/api/push/subscribe')[0][1].body).subscription.endpoint).toBe('https://fcm.example/nuevo')
+    expect(captureError).toHaveBeenCalledOnce()
+  })
+
+  it('quien apagó los avisos en Perfil no vuelve a quedar suscrito', async () => {
+    device('granted')
+    localStorage.setItem('golfers-notif-prefs', JSON.stringify({ enabled: false }))
+    current = null
+    await expect(syncPushOnOpen('u1', T0)).resolves.toBe('apagado')
+    expect(subscribe).not.toHaveBeenCalled()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('otra cuenta que entra en el dispositivo no hereda los avisos de la que cerró sesión', async () => {
+    device('granted')
+    enabledHere()
+    await releasePushOnSignOut('u1', {})
+    current = null
+    fetchMock.mockClear()
+    await expect(syncPushOnOpen('u2', T0)).resolves.toBe('apagado')
+    expect(subscribe).not.toHaveBeenCalled()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('sin permiso del navegador nunca lo pide, y avisa una sola vez que se perdió', async () => {
+    device('granted')
+    await syncPushOnOpen('u1', T0)
+    device('denied')
+    await expect(syncPushOnOpen('u1', T0 + 1)).resolves.toBe('sin-permiso')
+    await expect(syncPushOnOpen('u1', T0 + 2)).resolves.toBe('sin-permiso')
+    expect(requestPermission).not.toHaveBeenCalled()
+    expect(captureError).toHaveBeenCalledOnce()
+  })
+
+  it('una sesión que se fue entre medio no se reporta como error ni marca nada', async () => {
+    device('granted')
+    respond({ '/api/push/subscribe': { ok: false, status: 401 } })
+    await expect(syncPushOnOpen('u1', T0)).resolves.toBe('fallo')
+    expect(captureError).not.toHaveBeenCalled()
+    respond({ '/api/push/subscribe': { body: { nuevo: false } } })
+    await expect(syncPushOnOpen('u1', T0 + 1)).resolves.toBe('confirmado')
   })
 })

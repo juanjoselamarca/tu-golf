@@ -212,6 +212,8 @@ export async function outlastsSignOutBudget(work: Promise<unknown>): Promise<boo
  * (resumePushOnSignIn). Never holds sign-out longer than SIGN_OUT_PUSH_BUDGET_MS.
  */
 export async function releasePushOnSignOut(userId: string | null, followed: unknown): Promise<void> {
+  // Los avisos encendidos aquí eran de esta cuenta: quien entre después no los hereda (syncPushOnOpen).
+  if (userId) writeSyncRecord({ userId })
   const release = (async () => {
     const registration = await navigator.serviceWorker?.getRegistration()
     const subscription = await registration?.pushManager?.getSubscription()
@@ -291,6 +293,151 @@ export async function resumePushOnSignIn<T>(userId: string, stopped: () => boole
     void captureError(err, { context: 'push.resume', level: 'warning' })
   }
   return null
+}
+
+// ── Renovar al abrir ────────────────────────────────────────────
+//
+// Chrome anula registros sin avisar de forma confiable (permiso quitado, datos borrados, token rotado) y lo que recomienda
+// es revisar el registro cada vez que se abre la app. Pasó el 16-dic: el teléfono de Juanjo seguía con su registro, el
+// servidor también, y los avisos morían en Google (410). Hasta apagar y encender los avisos en Perfil no volvieron.
+
+/** Lo último que este dispositivo le confirmó al servidor, y de quién. */
+const PUSH_SYNC_KEY = 'golfers-push-sync'
+/** Con el registro vivo y confirmado, se vuelve a confirmar a lo más cada esto: abrir la app no es un POST. */
+export const PUSH_SYNC_EVERY_MS = 60 * 60 * 1000
+/** Sin service worker listo en este plazo (desarrollo, o un registro que falló) no se espera más. */
+const SW_READY_TIMEOUT_MS = 10_000
+
+interface PushSyncRecord { userId: string; endpoint?: string; at?: number }
+
+function readSyncRecord(): PushSyncRecord | null {
+  try {
+    const r = JSON.parse(localStorage.getItem(PUSH_SYNC_KEY) ?? 'null') as PushSyncRecord | null
+    return r && typeof r.userId === 'string' ? r : null
+  } catch {
+    return null
+  }
+}
+
+function writeSyncRecord(record: PushSyncRecord): void {
+  try { localStorage.setItem(PUSH_SYNC_KEY, JSON.stringify(record)) } catch { /* modo privado / sin espacio */ }
+}
+
+async function serviceWorkerReady(): Promise<ServiceWorkerRegistration | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const registration = await Promise.race([
+    navigator.serviceWorker.ready,
+    new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), SW_READY_TIMEOUT_MS) }),
+  ])
+  clearTimeout(timer)
+  return registration
+}
+
+/**
+ * `confirmado`/`al-dia`: el registro sigue y el servidor lo tiene. `recuperado`: estaba perdido o muerto y quedó uno
+ * nuevo. `apagado`: los avisos no están encendidos para este usuario en este dispositivo. `sin-permiso`: el navegador no
+ * los permite (nunca se pide permiso acá).
+ */
+export type PushSyncResult = 'sin-soporte' | 'sin-permiso' | 'apagado' | 'al-dia' | 'confirmado' | 'recuperado' | 'fallo'
+
+/** Avisa una vez que este dispositivo perdió su registro: es la señal para ver cuánto pasa y en qué teléfonos. */
+function reportLost(motivo: string): void {
+  void captureError(new Error(`push: registro perdido (${motivo}), renovado`), {
+    context: 'push.sync',
+    level: 'warning',
+    meta: { motivo, standalone: isStandalonePWA() },
+  })
+}
+
+async function postSubscription(subscription: PushSubscriptionPayload): Promise<{ ok: boolean; status: number; nuevo: boolean }> {
+  const res = await fetch('/api/push/subscribe', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ subscription }),
+  })
+  const body = res.ok ? await res.json().catch(() => null) as { nuevo?: boolean } | null : null
+  return { ok: res.ok, status: res.status, nuevo: body?.nuevo === true }
+}
+
+/**
+ * Al abrir la app con sesión: confirma al servidor el registro de avisos de este dispositivo y, si se perdió o murió,
+ * lo cambia por uno nuevo sin pedir nada al usuario.
+ *  - Sin registro en el navegador: se crea otro solo si los avisos estaban encendidos aquí para esta misma cuenta
+ *    (apagarlos en Perfil o cerrar sesión lo impide) y el permiso sigue dado.
+ *  - Con registro que el servidor no tenía: se borró por muerto al enviar (410), así que se cambia por uno nuevo con
+ *    /api/push/resubscribe, que conserva las rondas y torneos seguidos.
+ */
+export async function syncPushOnOpen(userId: string, now: number = Date.now()): Promise<PushSyncResult> {
+  if (!isPushSupported()) return 'sin-soporte'
+  const record = readSyncRecord()
+  const mine = record === null || record.userId === userId
+  if (Notification.permission !== 'granted') {
+    // Una sola vez: tenía avisos confirmados aquí y el permiso desapareció.
+    if (mine && record?.endpoint) {
+      void captureError(new Error('push: el navegador quitó el permiso de avisos'), {
+        context: 'push.sync', level: 'warning', meta: { permission: Notification.permission, standalone: isStandalonePWA() },
+      })
+      writeSyncRecord({ userId })
+    }
+    return 'sin-permiso'
+  }
+  if (!VAPID_PUBLIC_KEY) return 'fallo'
+
+  try {
+    const registration = await serviceWorkerReady()
+    if (!registration) return 'fallo'
+    const subscribe = () => registration.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY) as BufferSource,
+    })
+    const current = await registration.pushManager.getSubscription()
+    const payload = toPayload(current)
+
+    if (!current || !payload) {
+      if (!mine || !getNotifPrefs().enabled) return 'apagado'
+      const fresh = toPayload(await subscribe())
+      if (!fresh) return 'fallo'
+      const saved = await postSubscription(fresh)
+      if (!saved.ok) return 'fallo'
+      reportLost('sin registro en el navegador')
+      writeSyncRecord({ userId, endpoint: fresh.endpoint, at: now })
+      return 'recuperado'
+    }
+
+    if (mine && record?.endpoint === payload.endpoint && record.at && now - record.at < PUSH_SYNC_EVERY_MS) return 'al-dia'
+
+    const saved = await postSubscription(payload)
+    if (!saved.ok) {
+      // 401: la sesión se fue entre medio; el próximo inicio lo hace. 409: el endpoint es de otro dispositivo.
+      if (saved.status !== 401) void captureError(new Error(`push sync: el servidor respondió ${saved.status}`), { context: 'push.sync', level: 'warning' })
+      return 'fallo'
+    }
+    // El servidor la tenía: sigue viva.
+    if (!saved.nuevo) {
+      writeSyncRecord({ userId, endpoint: payload.endpoint, at: now })
+      return 'confirmado'
+    }
+
+    // El servidor no la tenía: se borró por muerta al enviar. Otra igual no sirve: se cambia por una nueva.
+    await current.unsubscribe().catch(() => false)
+    const fresh = toPayload(await subscribe())
+    if (!fresh) return 'fallo'
+    const rotated = await fetch('/api/push/resubscribe', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ old: { endpoint: payload.endpoint, keys: { auth: payload.keys.auth } }, subscription: fresh }),
+    })
+    if (!rotated.ok) {
+      void captureError(new Error(`push sync: la rotación respondió ${rotated.status}`), { context: 'push.sync', level: 'warning' })
+      return 'fallo'
+    }
+    reportLost('el servidor lo había borrado por muerto')
+    writeSyncRecord({ userId, endpoint: fresh.endpoint, at: now })
+    return 'recuperado'
+  } catch (err) {
+    void captureError(err, { context: 'push.sync', level: 'warning' })
+    return 'fallo'
+  }
 }
 
 /**
