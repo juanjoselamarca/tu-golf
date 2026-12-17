@@ -20,6 +20,7 @@ import { TarjetaDelEvento } from '../TarjetaDelEvento'
 import { TorneoDosFormatosCard } from '../TorneoDosFormatosCard'
 import { TournamentMembersCard } from '../TournamentMembersCard'
 import { UnirEnEvento } from '../UnirEnEvento'
+import { EnlaceDelPanel } from '../PiezasDelPaso'
 import { CabezaDelTorneo } from './CabezaDelTorneo'
 import type { AccionDeLaFila } from './FilaDelPanel'
 import { PildoraSugerido } from './FilaDelPanel'
@@ -73,8 +74,7 @@ export function PanelAntesDeIniciar(p: Props) {
     detalle: vinculo ? 'Lista del comité · sin cupo' : p.inscripcion.cupo != null ? `Cupo ${p.inscripcion.cupo}` : 'Sin cupo',
     // En un evento la lista la arma el comité: un tope de inscritos no aplica (simulación LB Open 09-dic). Sin saber
     // todavía si es de un evento, no se ofrece.
-    contenido: vinculo ? <TarjetaDelEvento vinculo={vinculo} torneoId={t.id} />
-      : !p.dosFormatos.cargando && !p.dosFormatos.errorDeCarga
+    contenido: !vinculo && !p.dosFormatos.cargando && !p.dosFormatos.errorDeCarga
         ? <CupoSection slug={t.slug} initialMax={t.max_players ?? null} approvedCount={p.inscripcion.aprobados} />
         : undefined,
     ir: { tipo: 'tocar', onTocar: () => irA('inscritos') },
@@ -86,15 +86,17 @@ export function PanelAntesDeIniciar(p: Props) {
     // El HCP de la pareja (bola compartida) se fija en los grupos; el de cada jugador, en los inscritos.
     ir: { tipo: 'tocar', onTocar: () => irA(isSharedBallFormat(formato) ? 'grupos' : 'inscritos') },
   } : null
-  const partes = ['Administradores', vinculo ? 'evento de dos formatos' : p.dosFormatos.candidatos.length > 0 ? 'unir a un evento' : null]
+  // Lo que existe hoy y no es para jugar (decisión CTO 17-dic): la hoja de salida, los administradores y el evento.
   const herramientas: FilaOpcional = {
     clave: 'herramientas',
     titulo: 'Herramientas',
-    detalle: partes.filter(Boolean).join(', '),
+    detalle: 'Hoja de salida, administradores, evento',
     fin: 'mas',
     contenido: (
       <>
+        <EnlaceDelPanel href={`/organizador/${t.slug}/salida`}>Hoja de salida</EnlaceDelPanel>
         <TournamentMembersCard members={p.members} />
+        {vinculo && <TarjetaDelEvento vinculo={vinculo} torneoId={t.id} />}
         <UnirEnEvento dos={p.dosFormatos} tournamentName={t.name} unionPendiente={p.unionPendiente} sinEmpezar />
       </>
     ),

@@ -51,7 +51,8 @@ export function TarjetaDeInscripcion({ variante, aprobados, cupo, hrefInvitar, o
     )
   }
 
-  const agregar = <Boton onClick={onAgregar}><Plus aria-hidden="true" style={{ width: 18, height: 18 }} strokeWidth={2} />Agregar</Boton>
+  // El nombre accesible dice qué se agrega (la etiqueta visible queda dentro: WCAG 2.5.3).
+  const agregar = <Boton onClick={onAgregar} etiqueta="Agregar jugador"><Plus aria-hidden="true" style={{ width: 18, height: 18 }} strokeWidth={2} />Agregar</Boton>
   return (
     <section data-testid="tarjeta-inscripcion" data-variante={variante} style={TARJETA}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
@@ -73,7 +74,7 @@ export function TarjetaDeInscripcion({ variante, aprobados, cupo, hrefInvitar, o
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 12 }}>
         {variante === 'abierta' && (
           <>
-            <a href={hrefInvitar} target="_blank" rel="noopener noreferrer" data-testid="panel-invitar" style={{ ...BOTON, ...PRINCIPAL }}>
+            <a href={hrefInvitar} target="_blank" rel="noopener noreferrer" data-testid="panel-invitar" aria-label="Invitar por WhatsApp" style={{ ...BOTON, ...PRINCIPAL }}>
               <IconoWhatsApp />Invitar
             </a>
             {agregar}
@@ -96,9 +97,9 @@ export function TarjetaDeInscripcion({ variante, aprobados, cupo, hrefInvitar, o
   )
 }
 
-function Boton({ onClick, children, disabled = false, principal = false }: { onClick: () => void; children: ReactNode; disabled?: boolean; principal?: boolean }) {
+function Boton({ onClick, children, disabled = false, principal = false, etiqueta }: { onClick: () => void; children: ReactNode; disabled?: boolean; principal?: boolean; etiqueta?: string }) {
   return (
-    <button type="button" onClick={onClick} disabled={disabled} style={{ ...BOTON, ...(principal ? PRINCIPAL : null), cursor: disabled ? 'not-allowed' : 'pointer' }}>
+    <button type="button" onClick={onClick} disabled={disabled} aria-label={etiqueta} style={{ ...BOTON, ...(principal ? PRINCIPAL : null), cursor: disabled ? 'not-allowed' : 'pointer' }}>
       {children}
     </button>
   )
