@@ -21,7 +21,9 @@ Los PRs que bajaron los toques: #1143, #1145, #1146, #1147 y #1152 (detalle por 
 
 ## Qué recorrí y qué pasó
 
-**Nuevo test de punta a punta:** `e2e/crear-torneo-de-punta-a-punta.spec.ts` (proyecto `mobile-chromium-auth`).
+**Nuevo test de punta a punta:** `e2e/crear-torneo-de-punta-a-punta.spec.ts`, en su propio proyecto `crear-torneo-punta`
+(solo corre cuando se lo nombra, en un proceso aparte: el límite de 5 torneos por hora ya lo gasta `crear-torneo-toques`).
+Al borrar, ahora también se borran las tarjetas que deja un torneo iniciado.
 Comprueba en la app real, contra la base de pruebas:
 
 | Caso | Resultado |
@@ -30,14 +32,14 @@ Comprueba en la app real, contra la base de pruebas:
 | Doble toque en «Crear torneo» | ✅ un solo torneo |
 | Volver atrás del navegador después de crear, y tocar «Crear torneo» otra vez | ✅ sigue habiendo uno solo |
 | Pegar 24 jugadores y agregarlos **sin señal** | ✅ avisa «No se agregó ninguno», la lista pegada sigue escrita, no aparece nadie inscrito |
-| Volver la señal y agregar | ✅ quedan exactamente 24 (ni duplicados ni faltantes) |
+| Volver la señal y agregar | ✅ quedan exactamente 24 (ni duplicados ni faltantes). Ojo: sin señal el pedido no sale; el caso «el servidor guardó y la respuesta se perdió» no está cubierto |
 | Armar 6 grupos | ✅ «6 grupos armados, con hora de salida.» |
 | Editar el nombre del torneo ya creado | ✅ se guarda |
 | Revisar e iniciar | ✅ el torneo pasa a «En curso» |
 | El organizador toma la tarjeta del grupo 1 (Tarjetas → Cambiar → Tomar la tarjeta) y anota el hoyo 1 | ✅ |
-| El hoyo llega al leaderboard público (`/api/torneo/<slug>/live` con thru 1, y `/torneo/<slug>` lo muestra) | ✅ |
+| El hoyo llega al en vivo: `/api/torneo/<slug>/live` trae thru 1 (el test lo exige); `/torneo/<slug>` muestra THRU 1 en la captura | ✅ |
 
-**Otras suites corridas sobre `main`:**
+**Otras suites corridas sobre `main`** (logs locales de la corrida, no adjuntos):
 
 - `organizar-campeonato-*` (asistente, dashboard, flow, formato-cambia, live, modal-duplicar): ✅ todas.
 - `simulacion-lb-open`, `-inscripcion`, `-perfiles`, `-tanda1-panel`: ✅.
@@ -59,6 +61,7 @@ En `img/2026-12-16-entrega/`, a 390 px en claro y oscuro (y dos de escritorio a 
 | Repetir desde Mis torneos | `mis-torneos-repetir-{claro,oscuro}.png` |
 | Evento en el editor | `evento-en-el-editor-{claro,oscuro}.png` |
 | Editor tras recargar | `punta-editor-tras-recargar-{claro,oscuro}.png` |
+| Volver atrás y tocar «Crear torneo» otra vez: lleva al mismo torneo | `punta-volver-atras-y-crear-claro.png` |
 | Agregar sin señal | `punta-sin-senal-{claro,oscuro}.png` |
 | Editar torneo creado | `punta-editar-{claro,oscuro}.png` |
 | Revisar e iniciar | `punta-revisar-e-iniciar-{claro,oscuro}.png` |
