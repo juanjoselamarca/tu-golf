@@ -6,9 +6,10 @@ look IA, con fotos de canchas y golfistas. Las decisiones de diseño las toman l
 (no alcanzó a partir esa noche) y cierra a las 22:00.
 
 **Segunda noche (aprobada por Juanjo el 16-dic):** el 16-dic los cortes de cupo solo dejaron tiempo para el flujo y los
-inscritos. El diseño y la verificación final corren el 17-dic, desde las 00:00 hasta las 22:00, con el diseño primero y
-con tiempo propio. Si el cupo semanal se acaba antes de que se renueve (17-dic, 11:00), la misión espera esa renovación
-y no se pierde.
+inscritos. El diseño y la verificación final corren el 17-dic solo en la ventana nocturna, de 00:00 a 07:30, con el
+diseño primero (hasta las 06:00) y la verificación después. Juanjo lo corrigió el 16-dic: de día el PC y el cupo son
+suyos. Esa noche usa lo que sobra del semanal, que se renueva a las 11:00 y se perdería. Los PRs de tipografía de Max
+que bloqueaban el editor se cerraron el 16-dic.
 
 ## Qué es "terminado"
 
