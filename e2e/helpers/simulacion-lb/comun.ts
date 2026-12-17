@@ -51,10 +51,19 @@ export async function tocar(l: Locator, cont: { n: number }) {
   cont.n++
 }
 
+const CLAVE_DEL_PASO = { Preparar: 'preparar', Inscritos: 'inscritos', Grupos: 'grupos', 'En juego': 'en_juego', Cierre: 'cierre' } as const
+
 /** El panel del organizador va por pestañas (`?paso=`, diseño v26): cada sección vive en la suya. */
 export async function irAPaso(p: Page, etiqueta: 'Preparar' | 'Inscritos' | 'Grupos' | 'En juego' | 'Cierre') {
   const tab = p.getByRole('tab', { name: etiqueta, exact: true })
-  await tab.click()
+  // Antes de iniciar, Preparar es el panel v4 (sin pestañas a la vista): se entra a la pestaña por la URL.
+  if (!(await tab.count())) {
+    const url = new URL(p.url())
+    url.searchParams.set('paso', CLAVE_DEL_PASO[etiqueta])
+    await p.goto(url.toString())
+  } else {
+    await tab.click()
+  }
   // Esperar ESA pestaña (no cualquier `paso=`: la URL ya traía el de la anterior y el conteo de filas corría antes
   // del render, sin esperar). Después, su panel visible.
   await expect(tab).toHaveAttribute('aria-selected', 'true', { timeout: 10_000 })
