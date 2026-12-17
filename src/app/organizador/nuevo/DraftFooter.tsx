@@ -10,7 +10,7 @@ import { useMemo, useState } from 'react'
 import type { TournamentConfig } from '@/lib/draft/types'
 import { validateGolfRules, type ValidationError } from '@/golf/tournament-config-validator'
 import type { CourseOption } from './types'
-import { idDelCampo, loQueFalta } from './lo-que-falta'
+import { bloqueosDeCanchasNoAptas, idDelCampo, loQueFalta, textoDeLoQueFalta } from './lo-que-falta'
 import { focusFirstInvalidField } from './components/DraftSyncStatus'
 
 export interface DraftFooterProps {
@@ -34,23 +34,7 @@ export function DraftFooter({ config, courses, onPreview, onCreate }: DraftFoote
   // Guardarrail de rating: espeja el gate duro del servidor
   // (`api/torneos/draft/[id]/create-tournament`) para que el organizador vea el
   // motivo ANTES de apretar "Crear torneo", no como error después.
-  const canchasNoAptas = useMemo<ValidationError[]>(() => {
-    if (!courses.length) return []
-    const porId = new Map(courses.map((c) => [c.id, c]))
-    const out: ValidationError[] = []
-    for (const r of config.rounds) {
-      if (!r.course_id) continue
-      const veredicto = porId.get(r.course_id)?.aptitud?.[r.hole_count]
-      if (veredicto && !veredicto.apta && veredicto.mensaje) {
-        out.push({
-          code: 'round_course_not_apt',
-          field: `rounds[${r.round_number}].course_id`,
-          message: `Ronda ${r.round_number}: ${veredicto.mensaje}`,
-        })
-      }
-    }
-    return out
-  }, [config.rounds, courses])
+  const canchasNoAptas = useMemo(() => bloqueosDeCanchasNoAptas(config.rounds, courses), [config.rounds, courses])
 
   const ready =
     validation.isReadyToCreate && validation.errors.length === 0 && canchasNoAptas.length === 0
@@ -119,7 +103,7 @@ export function DraftFooter({ config, courses, onPreview, onCreate }: DraftFoote
       {!ready && blockers.length > 0 && (
         <button type="button" style={faltaStyle} onClick={() => irAlCampo(falta.primerCampo)} aria-live="polite">
           <b style={faltaTituloStyle}>Falta:</b>{' '}
-          {[falta.datos, ...falta.reglas].filter(Boolean).join('. ')}
+          {textoDeLoQueFalta(falta)}
         </button>
       )}
 
@@ -224,8 +208,8 @@ const faltaStyle: React.CSSProperties = {
   WebkitBoxOrient: 'vertical',
   overflow: 'hidden',
   width: '100%',
-  minHeight: 32,
-  padding: '6px 0 0',
+  minHeight: 44,
+  padding: '6px 0',
   border: 'none',
   background: 'transparent',
   textAlign: 'left',

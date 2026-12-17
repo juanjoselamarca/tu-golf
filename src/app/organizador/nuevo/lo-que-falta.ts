@@ -7,6 +7,8 @@
 // - Lo que es una regla (Match Play sin bracket, una cancha sin rating) va con su frase completa.
 
 import type { ValidationError } from '@/golf/tournament-config-validator'
+import type { TournamentConfig } from '@/lib/draft/types'
+import type { CourseOption } from './types'
 
 /** Bloqueos que son un dato vacío, con la palabra con que se nombran en la línea. */
 const PALABRA_DEL_DATO: Record<string, string> = {
@@ -62,4 +64,39 @@ export function idDelCampo(campo: string | null): string | null {
   const ronda = /^rounds\[(\d+)\]\.(date|course_id)$/.exec(campo)
   if (ronda) return ronda[2] === 'date' ? `r-date-${ronda[1]}` : `r-course-${ronda[1]}`
   return null
+}
+
+/** La línea entera: «nombre y fecha. Match Play: elige el modo de bracket». Sin dobles puntos. */
+export function textoDeLoQueFalta(falta: LoQueFalta): string {
+  return [falta.datos, ...falta.reglas]
+    .filter((s): s is string => !!s)
+    .map((s) => s.trim().replace(/\.+$/, ''))
+    .join('. ')
+}
+
+/**
+ * Rondas cuya cancha no es apta para sus hoyos (p. ej. una cancha de 9 hoyos en una ronda de 18).
+ * Espeja el gate duro del servidor (`api/torneos/draft/[id]/create-tournament`) para que el
+ * organizador vea el motivo ANTES de apretar «Crear torneo». El campo usa el ÍNDICE de la ronda
+ * (el mismo con que RondasSection pone `r-course-<i>`), no `round_number`, que cuenta desde 1.
+ */
+export function bloqueosDeCanchasNoAptas(
+  rondas: TournamentConfig['rounds'],
+  canchas: readonly CourseOption[],
+): ValidationError[] {
+  if (!canchas.length) return []
+  const porId = new Map(canchas.map((c) => [c.id, c]))
+  const out: ValidationError[] = []
+  rondas.forEach((r, idx) => {
+    if (!r.course_id) return
+    const veredicto = porId.get(r.course_id)?.aptitud?.[r.hole_count]
+    if (veredicto && !veredicto.apta && veredicto.mensaje) {
+      out.push({
+        code: 'round_course_not_apt',
+        field: `rounds[${idx}].course_id`,
+        message: `Ronda ${r.round_number}: ${veredicto.mensaje}`,
+      })
+    }
+  })
+  return out
 }

@@ -107,7 +107,7 @@ export function DraftHeader({
             type="button"
             style={{ ...nameButtonStyle, color: nombre ? 'var(--text)' : 'var(--text-3)' }}
             onClick={() => setEditing(true)}
-            aria-label={nombre ? `${nombre}, cambiar el nombre` : 'Ponerle nombre al torneo'}
+            aria-label={`${nombre || 'Torneo sin nombre'}, cambiar el nombre`}
           >
             {nombre || 'Torneo sin nombre'}
           </button>

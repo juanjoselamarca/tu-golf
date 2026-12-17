@@ -238,7 +238,7 @@ function chipStyle(active: boolean, disabled: boolean): React.CSSProperties {
     padding: '8px 14px',
     borderRadius: 8,
     border: active ? '1.5px solid var(--brand-on-bg)' : '1px solid var(--border)',
-    background: active ? 'rgba(196, 153, 42, 0.10)' : 'var(--input-bg)',
+    background: active ? 'var(--gold-soft)' : 'var(--input-bg)',
     color: 'var(--text-primary)',
     fontFamily: '"DM Sans", sans-serif',
     fontSize: 14,

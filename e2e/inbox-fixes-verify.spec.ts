@@ -107,6 +107,9 @@ test('PR-3 #7+#8: wizard muestra admin nombre + panel blockers visible', async (
   if (await blockersPanel.count() > 0) {
     await expect(blockersPanel.first()).toBeVisible()
     console.log('✓ Panel blockers persistente visible (fix #8)')
+    // Tocarla lleva al primer dato que falta: en un borrador recién abierto, el nombre.
+    await blockersPanel.first().click()
+    await expect(page.locator('#t-name')).toBeFocused()
   } else {
     console.log('⚠ Panel blockers no visible — quizás draft válido por defecto')
   }

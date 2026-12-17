@@ -77,7 +77,7 @@ export default async function OrganizadorPage() {
               ),
             )}
 
-            {drafts.length > 0 && tournaments.length > 0 && (
+            {drafts.length > 0 && (
               <p
                 className="mt-6 mb-0 pb-2 text-[13px] font-semibold"
                 style={{ color: 'var(--text-2)' }}

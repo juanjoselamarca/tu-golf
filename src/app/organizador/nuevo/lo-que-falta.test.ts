@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { idDelCampo, juntarConY, loQueFalta } from './lo-que-falta'
+import { bloqueosDeCanchasNoAptas, idDelCampo, juntarConY, loQueFalta, textoDeLoQueFalta } from './lo-que-falta'
+import type { CourseOption } from './types'
+import type { TournamentConfig } from '@/lib/draft/types'
 
 const b = (code: string, field: string, message: string) => ({ code, field, message })
 
@@ -46,5 +48,40 @@ describe('idDelCampo', () => {
     expect(idDelCampo('rounds[2].course_id')).toBe('r-course-2')
     expect(idDelCampo('categories')).toBeNull()
     expect(idDelCampo(null)).toBeNull()
+  })
+})
+
+describe('textoDeLoQueFalta', () => {
+  it('une datos y reglas sin dobles puntos aunque la regla ya termine en punto', () => {
+    const t = textoDeLoQueFalta({
+      datos: 'nombre',
+      reglas: ['Cada equipo necesita un nombre distinto.', 'Stableford: elige el modo'],
+      primerCampo: 'name',
+    })
+    expect(t).toBe('nombre. Cada equipo necesita un nombre distinto. Stableford: elige el modo')
+    expect(t).not.toMatch(/\.\./)
+  })
+})
+
+describe('bloqueosDeCanchasNoAptas', () => {
+  const noApta = { apta: false, motivo: 'sin_par_por_hoyo', mensaje: 'La cancha no tiene el par por hoyo.', advertencia: null }
+  const canchas = [{ id: 'c9', aptitud: { 18: noApta } }] as unknown as CourseOption[]
+  const ronda = (round_number: number, course_id: string | null) => ({ round_number, course_id, hole_count: 18 })
+
+  it('el campo apunta al ÍNDICE de la ronda, el mismo id que pone RondasSection (r-course-<i>)', () => {
+    const rondas = [ronda(1, 'c9')] as unknown as TournamentConfig['rounds']
+    const [b0] = bloqueosDeCanchasNoAptas(rondas, canchas)
+    expect(b0.field).toBe('rounds[0].course_id')
+    expect(idDelCampo(b0.field)).toBe('r-course-0')
+    expect(b0.message).toBe('Ronda 1: La cancha no tiene el par por hoyo.')
+  })
+
+  it('con dos rondas lleva a la que corresponde, no a la siguiente', () => {
+    const rondas = [ronda(1, null), ronda(2, 'c9')] as unknown as TournamentConfig['rounds']
+    expect(bloqueosDeCanchasNoAptas(rondas, canchas).map((b) => b.field)).toEqual(['rounds[1].course_id'])
+  })
+
+  it('sin catálogo no bloquea', () => {
+    expect(bloqueosDeCanchasNoAptas([ronda(1, 'c9')] as unknown as TournamentConfig['rounds'], [])).toEqual([])
   })
 })
