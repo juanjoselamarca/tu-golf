@@ -45,13 +45,32 @@ export async function borrarTorneosDePrueba(admin: SupabaseClient): Promise<void
   await admin.from('tournament_drafts').delete().eq('owner_id', userId).like('config->>name', `${PREFIJO_TOQUES}%`)
 }
 
+/**
+ * Cambia el tema como lo cambia el usuario: con el selector «Claro / Oscuro» del menú. Poner `data-theme` a mano no
+ * basta: la barra superior y la inferior leen el tema del contexto de React y quedaban claras sobre un cuerpo oscuro
+ * (capturas del 16 y 17-dic). Los clics se despachan al elemento (no pasan por una hoja abierta encima) y no se
+ * cuentan como toques. Sin la barra (página sin menú), cae a poner el atributo.
+ */
+async function ponerTema(page: Page, tema: 'light' | 'dark'): Promise<void> {
+  const menu = page.getByRole('button', { name: 'Menú', exact: true })
+  if (await menu.count() === 0) {
+    await page.evaluate((x) => document.documentElement.setAttribute('data-theme', x), tema)
+    return
+  }
+  if (await page.evaluate(() => document.documentElement.getAttribute('data-theme')) === tema) return
+  await menu.first().dispatchEvent('click')
+  await page.getByRole('group', { name: 'Tema' }).getByRole('button', { name: tema === 'dark' ? /Oscuro/ : /Claro/ }).dispatchEvent('click')
+  await page.getByRole('button', { name: 'Cerrar menú' }).dispatchEvent('click')
+  await page.waitForFunction((x) => document.documentElement.getAttribute('data-theme') === x, tema)
+}
+
 /** Con `TOQUES_CAPTURAS=<carpeta>`, la pantalla del momento en claro y en oscuro (evidencia del PR). No cuenta toques. */
 export async function capturar(page: Page, nombre: string): Promise<void> {
   const carpeta = process.env.TOQUES_CAPTURAS
   if (!carpeta) return
   const tema = await page.evaluate(() => document.documentElement.getAttribute('data-theme'))
-  for (const [t, sufijo] of [['light', 'claro'], ['dark', 'oscuro']]) {
-    await page.evaluate((x) => document.documentElement.setAttribute('data-theme', x), t)
+  for (const [t, sufijo] of [['light', 'claro'], ['dark', 'oscuro']] as const) {
+    await ponerTema(page, t)
     await page.waitForTimeout(400)
     await page.screenshot({ path: `${carpeta}/${nombre}-${sufijo}.png` })
     const telefono = page.viewportSize()
@@ -59,5 +78,5 @@ export async function capturar(page: Page, nombre: string): Promise<void> {
     await page.screenshot({ path: `${carpeta}/${nombre}-escritorio-${sufijo}.png` })
     if (telefono) await page.setViewportSize(telefono)
   }
-  await page.evaluate((x) => document.documentElement.setAttribute('data-theme', x ?? 'light'), tema)
+  await ponerTema(page, tema === 'dark' ? 'dark' : 'light')
 }
