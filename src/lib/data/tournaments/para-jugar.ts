@@ -1,0 +1,210 @@
+// src/lib/data/tournaments/para-jugar.ts
+//
+// «Para jugar · Obligatorio» del panel del organizador (diseño v4, 17-dic-2026: pantallas 4, 8, 9 y 10 de
+// `docs/design-decisions/2026-12-17-crear-torneo-v4.md`). Cinco filas, siempre en el mismo orden: Torneo, Equipos
+// (solo copa), Salidas, Tees y HCP, y Matches (o Equipos, o Grupos) y anotadores.
+//
+// No define ninguna regla: reparte en filas los ítems de `listaDeChequeoDeInicio`, que compone la fuente única de lo
+// que impide iniciar (`motivoParaNoIniciar`, la misma de la ruta de inicio). Invariante, con test: alguna fila
+// `bloquea` ⇔ `lista.motivo !== null`. El `estado` es solo lo que se pinta (✓, !, número, círculo punteado); lo que
+// decide si se puede iniciar es `bloquea`.
+//
+// Módulo PURO: lo usa el cliente.
+
+import { formatLabel } from '@/golf/core/rules'
+import { listaCorta } from '@/golf/torneo/gestion-en-juego'
+import { MOTIVO_FALTAN_JUGADORES } from './motivo-para-no-iniciar'
+import type { ClaveDeChequeo, ItemDeChequeo, ListaDeChequeoDeInicio, PasoDondeSeArregla } from './lista-de-chequeo-de-inicio'
+
+/** ✓ listo · ! falta · número dorado = propuesto por la app y sin confirmar · círculo punteado = todavía no se puede. */
+export type EstadoDeFila = 'listo' | 'falta' | 'por_confirmar' | 'todavia_no'
+
+export type ClaveParaJugar = 'torneo' | 'equipos' | 'salidas' | 'tees_y_hcp' | 'matches_y_anotadores'
+
+/** Dónde se arregla: una pestaña del panel o la edición del torneo. */
+export type DondeSeArregla = PasoDondeSeArregla | 'editar'
+
+export interface EquipoDeLaFila {
+  nombre: string
+  /** El lado de la copa (`EQUIPO_DE_COPA`): el cuadrado se pinta con su color. */
+  lado: 'a' | 'b'
+  jugadores: number
+}
+
+export interface FilaParaJugar {
+  clave: ClaveParaJugar
+  titulo: string
+  estado: EstadoDeFila
+  /** La línea de detalle, siempre presente (la fila tiene alto fijo). */
+  detalle: string
+  /** Algo de esta fila impide iniciar (lo mismo que rechaza la ruta de inicio). */
+  bloquea: boolean
+  /** La app lo propuso y el organizador no lo ha tocado: píldora «sugerido». */
+  sugerido: boolean
+  /** En `por_confirmar`: cuántos faltan por confirmar (el número del círculo dorado). */
+  pendientes: number | null
+  /** Solo la fila de equipos: los cuadrados con su nombre y cuántos tiene cada uno. */
+  equipos: EquipoDeLaFila[] | null
+  donde: DondeSeArregla | null
+}
+
+export interface EntradaParaJugar {
+  lista: ListaDeChequeoDeInicio
+  /** Formato RESUELTO (`resolveFormatoJuego`). */
+  format: string
+  modo: 'gross' | 'neto'
+  esMatch: boolean
+  /** Formato de equipo (best ball, scramble, foursome): la unidad es el equipo. */
+  esEquipo: boolean
+  /** «Front 9 · Out» / «Back 9 · In» cuando se juegan 9; null con 18. */
+  nueve: string | null
+  /** Cómo entran los jugadores: con el link (cada uno) o los inscribe el comité. */
+  quienInscribe: 'jugadores' | 'comite'
+  /** La inscripción con link sigue abierta: tees y matches se arman al cerrarla. */
+  inscripcionAbierta: boolean
+  /** Copa por equipos: los dos equipos; null en cualquier otro torneo. */
+  equipos: EquipoDeLaFila[] | null
+  /** Grupos (matches, equipos) que ya tienen jugadores. */
+  armados: number
+  /** Horas («08:30») de los grupos que tienen jugadores y hora, en orden. */
+  horasDeSalida: string[]
+  /** La primera salida y el intervalo que propone el torneo, si los tiene. */
+  primeraSalida: string | null
+  intervaloMin: number | null
+  /** Aprobados cuyo tee no eligió el organizador (viene de su categoría o del torneo). */
+  teesSugeridos: number
+  /** Nombres de los aprobados sin tee (la cancha tiene tees y ninguno les calza). */
+  sinTee: string[]
+}
+
+const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`
+
+/** Las claves de la lista que caen en cada fila. Lo que no esté acá («otro») va a la fila Torneo. */
+const CLAVES: Record<Exclude<ClaveParaJugar, 'torneo'>, ClaveDeChequeo[]> = {
+  equipos: ['equipos_de_la_copa'],
+  salidas: [],
+  tees_y_hcp: ['indice_y_tee'],
+  // Sin jugadores aprobados no hay qué armar: el aviso vive con los matches (mientras la inscripción sigue abierta, «todavía no»).
+  matches_y_anotadores: ['inscritos', 'todos_en_salida', 'matches_completos', 'anotador'],
+}
+
+const primerBloqueo = (items: ItemDeChequeo[]) => items.find((i) => i.bloquea) ?? null
+
+export function filasParaJugar(e: EntradaParaJugar): FilaParaJugar[] {
+  const items = e.lista.items
+  // Faltan jugadores: aunque la lista lo traiga como «otro» (hay aprobados, pero menos de 2), es cosa de los matches.
+  const faltanJugadores = (i: ItemDeChequeo) => i.clave === 'otro' && i.detalle === MOTIVO_FALTAN_JUGADORES
+  const de = (claves: ClaveDeChequeo[]) => items.filter((i) => claves.includes(i.clave))
+  const sinFila = items.filter((i) => !Object.values(CLAVES).flat().includes(i.clave) && !faltanJugadores(i))
+  const unidad = e.esMatch ? ['match', 'matches'] : e.esEquipo ? ['equipo', 'equipos'] : ['grupo', 'grupos']
+  const filas: FilaParaJugar[] = []
+  const fila = (f: Omit<FilaParaJugar, 'sugerido' | 'pendientes' | 'equipos'> & Partial<FilaParaJugar>): FilaParaJugar =>
+    ({ sugerido: false, pendientes: null, equipos: null, ...f })
+
+  // ── Torneo: siempre configurado (existe). Lo que bloquea sin fila propia (varias rondas, hoyo de salida, mínimo de
+  // jugadores, hándicap de equipo) aparece acá, con el texto de la fuente única.
+  const bloqueoSinFila = primerBloqueo(sinFila)
+  filas.push(fila({
+    clave: 'torneo',
+    titulo: 'Torneo',
+    estado: bloqueoSinFila ? 'falta' : 'listo',
+    detalle: bloqueoSinFila?.detalle ?? [formatLabel(e.format), e.modo === 'neto' ? 'Neto' : 'Gross', e.nueve?.split(' · ')[0]].filter(Boolean).join(' · '),
+    bloquea: bloqueoSinFila != null,
+    donde: bloqueoSinFila ? bloqueoSinFila.pestana : 'editar',
+  }))
+
+  // ── Equipos de la copa: cada uno con al menos un jugador y uno de cada lado por match.
+  if (e.equipos) {
+    const bloqueo = primerBloqueo(de(CLAVES.equipos))
+    const vacio = e.equipos.some((q) => q.jugadores === 0)
+    filas.push(fila({
+      clave: 'equipos',
+      titulo: 'Equipos',
+      estado: bloqueo ? 'falta' : vacio ? 'todavia_no' : 'listo',
+      detalle: bloqueo?.detalle ?? e.equipos.map((q) => `${q.nombre} ${q.jugadores}`).join(' · '),
+      bloquea: bloqueo != null,
+      equipos: e.equipos,
+      donde: 'inscritos',
+    }))
+  }
+
+  // ── Salidas: con horas en los grupos, el rango; si no, lo que propone el torneo. No bloquea (sin hora se puede jugar).
+  const horas = e.horasDeSalida
+  filas.push(fila({
+    clave: 'salidas',
+    titulo: 'Salidas',
+    ...(horas.length > 0
+      ? { estado: 'listo' as const, detalle: horas.length === 1 ? horas[0] : `${horas[0]} a ${horas[horas.length - 1]}` }
+      : e.primeraSalida
+        ? { estado: 'listo' as const, sugerido: true, detalle: e.intervaloMin ? `Desde ${e.primeraSalida}, cada ${e.intervaloMin} min` : `Desde ${e.primeraSalida}` }
+        : { estado: 'todavia_no' as const, detalle: `Se arman con los ${unidad[1]}` }),
+    bloquea: false,
+    donde: 'grupos',
+  }))
+
+  // ── Tees y HCP: mientras la inscripción con link sigue abierta, todavía no; después, el que falta manda.
+  const itemsTee = de(CLAVES.tees_y_hcp)
+  const bloqueoTee = primerBloqueo(itemsTee)
+  const avisoTee = itemsTee.find((i) => !i.ok) ?? null
+  const esperando = e.inscripcionAbierta && e.quienInscribe === 'jugadores'
+  filas.push(fila({
+    clave: 'tees_y_hcp',
+    titulo: 'Tees y HCP',
+    ...(bloqueoTee
+      ? { estado: 'falta' as const, detalle: bloqueoTee.detalle ?? bloqueoTee.titulo }
+      : esperando
+        ? { estado: 'todavia_no' as const, detalle: 'Se confirman al cerrar la inscripción' }
+        : e.sinTee.length > 0
+          ? { estado: 'falta' as const, detalle: `Falta el tee de ${listaCorta(e.sinTee)}` }
+          : e.teesSugeridos > 0
+            ? { estado: 'por_confirmar' as const, pendientes: e.teesSugeridos, detalle: `${plural(e.teesSugeridos, 'tee sugerido', 'tees sugeridos')} por confirmar` }
+            : avisoTee
+              ? { estado: 'falta' as const, detalle: avisoTee.detalle ?? avisoTee.titulo }
+              : { estado: 'listo' as const, detalle: 'Todos con tee y HCP' }),
+    bloquea: bloqueoTee != null,
+    donde: 'inscritos',
+  }))
+
+  // ── Matches, equipos o grupos, con su anotador.
+  const itemsArmado = [...items.filter(faltanJugadores), ...de(CLAVES.matches_y_anotadores)]
+  const bloqueoArmado = primerBloqueo(itemsArmado)
+  const sinArmar = e.armados === 0
+  const anotador = items.find((i) => i.clave === 'anotador')
+  const n = plural(e.armados, unidad[0], unidad[1])
+  const titulo = `${e.esMatch ? 'Matches' : e.esEquipo ? 'Equipos' : 'Grupos'} y anotadores`
+  filas.push(fila({
+    clave: 'matches_y_anotadores',
+    titulo,
+    ...(sinArmar && esperando
+      ? { estado: 'todavia_no' as const, detalle: 'Se arman al cerrar la inscripción' }
+      : sinArmar && e.quienInscribe === 'comite' && (e.teesSugeridos > 0 || e.sinTee.length > 0)
+        ? { estado: 'todavia_no' as const, detalle: 'Se arman cuando confirmes los tees' }
+        : bloqueoArmado
+          ? {
+            estado: 'falta' as const,
+            // «Falta el match de Jugador 1», como «Falta el tee de Jugador 9»: la lista trae solo los nombres.
+            detalle: bloqueoArmado.clave === 'todos_en_salida' ? `Falta el ${unidad[0]} de ${bloqueoArmado.detalle}` : bloqueoArmado.detalle ?? bloqueoArmado.titulo,
+          }
+          : sinArmar
+            ? { estado: 'todavia_no' as const, detalle: `Falta armar los ${unidad[1]}` }
+            : {
+              estado: 'listo' as const,
+              // Sin ningún anotador se puede iniciar (cada jugador anota la suya): es una opción, no un error.
+              detalle: anotador && !anotador.ok ? `${n}; cada jugador anota su tarjeta` : `${n}, cada uno con anotador`,
+            }),
+    bloquea: bloqueoArmado != null,
+    donde: 'grupos',
+  }))
+
+  return filas
+}
+
+/** «3 de 5»: las filas listas sobre el total. */
+export function avanceParaJugar(filas: readonly FilaParaJugar[]): { listas: number; total: number } {
+  return { listas: filas.filter((f) => f.estado === 'listo').length, total: filas.length }
+}
+
+/** Se puede iniciar: ninguna fila bloquea (equivale a `lista.motivo === null`). */
+export function sePuedeIniciar(filas: readonly FilaParaJugar[]): boolean {
+  return !filas.some((f) => f.bloquea)
+}
