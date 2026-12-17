@@ -21,7 +21,7 @@ export const GALERIA_DE_PORTADA: readonly FotoDeLaGaleria[] = [
   { src: `${DIR}/07-lago-y-bunker.webp`, descripcion: 'Lago y bunker', autor: 'CK Seng' },
   { src: `${DIR}/08-bandera-mar.webp`, descripcion: 'Bandera frente al mar', autor: 'Anthony' },
   { src: `${DIR}/09-fairway-luz-tarde.webp`, descripcion: 'Fairway con luz de tarde', autor: 'James LaMorder' },
-  { src: `${DIR}/10-fairway-con-niebla.webp`, descripcion: 'Golfista lejano en un fairway con niebla', autor: 'Anthony' },
+  { src: `${DIR}/11-fairway-con-niebla.webp`, descripcion: 'Golfista lejano en un fairway con niebla', autor: 'Anthony' },
   { src: `${DIR}/12-green-con-bunkers.webp`, descripcion: 'Golfistas en un green con bunkers', autor: 'Ryan Klaus' },
 ]
 
@@ -29,7 +29,7 @@ export const GALERIA_DE_PORTADA: readonly FotoDeLaGaleria[] = [
  * La lámina de arriba del editor y del panel del torneo cuando el torneo todavía no tiene foto propia: un golfista lejano,
  * sin cara ni marcas (misión crear torneo, 17-dic). Con `cover_image_url`, manda la del torneo.
  */
-export const FOTO_DE_LA_LAMINA = `${DIR}/10-fairway-con-niebla.webp`
+export const FOTO_DE_LA_LAMINA = `${DIR}/11-fairway-con-niebla.webp`
 
 /** La foto de la lámina: la del torneo y, sin una, la de la galería. */
 export function fotoDeLaLamina(portada: string | null | undefined): string {
