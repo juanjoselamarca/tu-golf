@@ -2,17 +2,17 @@
 
 // src/app/organizador/nuevo/DraftHeader.tsx
 //
-// Header del editor del torneo. Muestra:
-// - Nombre del torneo editable inline (click → input → blur dispara applyChange)
-// - Badge "Borrador" dorado
-// - Chip de sync (verde/amarillo/rojo según syncStatus)
-// - Avatares de collaborators
+// Encabezado del editor del torneo, dirección «Programa del club» (17-dic-2026):
+// - Lámina: la foto del torneo o, sin una, la de la galería (decorativa, sin texto encima).
+// - Línea de estado: «Borrador · <estado del guardado>» y los avatares de quienes editan.
+// - Título: el nombre del torneo en Playfair, editable con un toque (Enter guarda, Esc vuelve).
 
 import { useEffect, useRef, useState } from 'react'
 import type { TournamentConfig } from '@/lib/draft/types'
 import type { SyncStatus, CollaboratorInfo } from '@/lib/draft/store'
 import { SessionExpiredRow, SyncChip, SyncProblemRow } from './components/DraftSyncStatus'
 import type { EventoNuevo } from './evento-nuevo'
+import { fotoDeLaLamina } from '@/lib/eventos/galeria-de-portada'
 
 export interface DraftHeaderProps {
   draftId: string
@@ -64,52 +64,55 @@ export function DraftHeader({
     }
   }
 
+  const nombre = config.name?.trim()
+  const foto = fotoDeLaLamina(config.cover_image_url)
+
   return (
     <header style={containerStyle}>
-      <div style={leftStyle}>
-        <span style={badgeStyle}>Borrador</span>
+      <div style={{ ...laminaStyle, backgroundImage: `url("${foto.replace(/"/g, "%22")}")` }} aria-hidden="true" />
 
-        {editing ? (
-          <input
-            ref={inputRef}
-            type="text"
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            onBlur={commit}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault()
-                commit()
-              } else if (e.key === 'Escape') {
-                setDraft(config.name ?? '')
-                setEditing(false)
-              }
-            }}
-            placeholder="Sin nombre"
-            style={inputStyle}
-            maxLength={120}
-          />
-        ) : (
-          <button
-            type="button"
-            style={{
-              ...nameButtonStyle,
-              color: config.name
-                ? 'var(--text-primary)'
-                : 'var(--text-secondary)',
-            }}
-            onClick={() => setEditing(true)}
-            title="Click para editar"
-          >
-            {config.name?.trim() || 'Sin nombre'}
-          </button>
-        )}
-      </div>
-
-      <div style={rightStyle}>
-        <SyncChip status={syncStatus} pendingCount={pendingCount} />
+      <div style={estadoStyle}>
+        <span style={estadoTextoStyle}>
+          Borrador
+          <span aria-hidden="true">·</span>
+          <SyncChip status={syncStatus} pendingCount={pendingCount} />
+        </span>
         <CollaboratorAvatars collaborators={collaborators} />
       </div>
+
+      {editing ? (
+        <input
+          ref={inputRef}
+          type="text"
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={commit}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              commit()
+            } else if (e.key === 'Escape') {
+              setDraft(config.name ?? '')
+              setEditing(false)
+            }
+          }}
+          placeholder="Torneo sin nombre"
+          aria-label="Nombre del torneo"
+          style={inputStyle}
+          maxLength={120}
+        />
+      ) : (
+        <h1 style={tituloStyle}>
+          <button
+            type="button"
+            style={{ ...nameButtonStyle, color: nombre ? 'var(--text)' : 'var(--text-3)' }}
+            onClick={() => setEditing(true)}
+            aria-label={`${nombre || 'Torneo sin nombre'}, cambiar el nombre`}
+          >
+            {nombre || 'Torneo sin nombre'}
+          </button>
+        </h1>
+      )}
 
       {(syncStatus === 'invalid' || syncStatus === 'rejected') && (
         // Visible siempre (no un title=): en celular no hay hover.
@@ -135,7 +138,8 @@ function CollaboratorAvatars({ collaborators }: { collaborators: CollaboratorInf
           style={{
             ...avatarStyle,
             marginLeft: idx === 0 ? 0 : -8,
-            background: c.role === 'owner' ? 'var(--brand-dark)' : 'var(--text-3)',
+            // El dueño lleva el filete de oro: antes era --brand-dark, invisible sobre el fondo oscuro.
+            border: `1.5px solid ${c.role === 'owner' ? 'var(--brand-on-bg)' : 'var(--campo, var(--border-md))'}`,
           }}
           title={`${c.name ?? c.user_id} · ${c.role === 'owner' ? 'Dueño' : 'Colaborador'}`}
         >
@@ -143,7 +147,7 @@ function CollaboratorAvatars({ collaborators }: { collaborators: CollaboratorInf
         </div>
       ))}
       {extra > 0 && (
-        <div style={{ ...avatarStyle, marginLeft: -8, background: 'var(--text-3)', fontSize: 11 }}>
+        <div style={{ ...avatarStyle, marginLeft: -8, fontSize: 13 }}>
           +{extra}
         </div>
       )}
@@ -153,94 +157,93 @@ function CollaboratorAvatars({ collaborators }: { collaborators: CollaboratorInf
 
 const containerStyle: React.CSSProperties = {
   display: 'flex',
-  flexDirection: 'row',
-  alignItems: 'center',
-  justifyContent: 'space-between',
-  gap: 16,
-  padding: '14px 20px',
-  borderRadius: 14,
-  border: '1px solid var(--border)',
-  background: 'var(--card-bg)',
+  flexDirection: 'column',
+  gap: 4,
   fontFamily: '"DM Sans", sans-serif',
-  flexWrap: 'wrap',
 }
 
-const leftStyle: React.CSSProperties = {
+// Lámina: foto de cancha sin texto encima (la excepción del velo es solo de BandaDelEvento).
+const laminaStyle: React.CSSProperties = {
+  height: 'clamp(120px, 24vw, 200px)',
+  borderRadius: 12,
+  backgroundColor: 'var(--bg-surface)',
+  backgroundSize: 'cover',
+  backgroundPosition: 'center 62%',
+  marginBottom: 12,
+}
+
+const estadoStyle: React.CSSProperties = {
   display: 'flex',
   alignItems: 'center',
+  justifyContent: 'space-between',
   gap: 12,
-  flex: '1 1 auto',
+  minHeight: 28,
+}
+
+const estadoTextoStyle: React.CSSProperties = {
+  display: 'inline-flex',
+  alignItems: 'center',
+  flexWrap: 'wrap',
+  gap: 6,
+  fontSize: 13,
+  color: 'var(--text-2)',
   minWidth: 0,
 }
 
-const rightStyle: React.CSSProperties = {
-  display: 'flex',
-  alignItems: 'center',
-  gap: 12,
-  flex: '0 0 auto',
+const tituloStyle: React.CSSProperties = {
+  margin: 0,
+  fontFamily: 'var(--font-playfair)',
+  fontSize: 28,
+  fontWeight: 600,
+  lineHeight: 1.15,
 }
 
-const badgeStyle: React.CSSProperties = {
-  fontSize: 11,
-  fontWeight: 700,
-  letterSpacing: 0.6,
-  textTransform: 'uppercase',
-  padding: '4px 8px',
-  borderRadius: 999,
-  background: 'rgba(196, 153, 42, 0.14)',
-  color: 'var(--brand-gold)',
-  flexShrink: 0,
-}
-
+// El nombre largo baja de línea entero (nunca se corta con «…»): el h1 es el único lugar donde se lee.
 const nameButtonStyle: React.CSSProperties = {
   appearance: 'none',
   background: 'transparent',
   border: 'none',
-  padding: '4px 6px',
+  padding: '4px 0',
   margin: 0,
-  fontSize: 22,
-  fontWeight: 700,
-  fontFamily: 'inherit',
+  minHeight: 44,
+  font: 'inherit',
   cursor: 'pointer',
   textAlign: 'left',
-  borderRadius: 8,
-  minWidth: 0,
-  overflow: 'hidden',
-  textOverflow: 'ellipsis',
-  whiteSpace: 'nowrap',
+  overflowWrap: 'anywhere',
 }
 
 const inputStyle: React.CSSProperties = {
-  fontSize: 22,
-  fontWeight: 700,
-  fontFamily: 'inherit',
-  padding: '4px 8px',
-  border: '1px solid var(--brand-gold)',
+  fontFamily: 'var(--font-playfair)',
+  fontSize: 28,
+  fontWeight: 600,
+  lineHeight: 1.15,
+  padding: '6px 8px',
+  margin: '0 -8px',
+  border: '1px solid var(--brand-on-bg)',
   borderRadius: 8,
   background: 'var(--bg-surface)',
-  color: 'var(--text-primary)',
+  color: 'var(--text)',
   outline: 'none',
-  minWidth: 200,
-  flex: '1 1 auto',
+  minWidth: 0,
+  width: 'calc(100% + 16px)',
 }
-
-
 
 const avatarsStyle: React.CSSProperties = {
   display: 'flex',
   alignItems: 'center',
+  flexShrink: 0,
 }
 
 const avatarStyle: React.CSSProperties = {
   width: 28,
   height: 28,
   borderRadius: '50%',
-  background: 'var(--text-3)',
-  color: 'var(--bg)',
-  fontSize: 12,
-  fontWeight: 700,
+  background: 'var(--bg-surface)',
+  color: 'var(--text)',
+  fontSize: 13,
+  fontWeight: 600,
   display: 'inline-flex',
   alignItems: 'center',
   justifyContent: 'center',
-  border: '2px solid var(--card-bg)',
+  border: '1.5px solid var(--border-md)',
 }

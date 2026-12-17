@@ -8,6 +8,7 @@ import { LIST_ITEM_KEY, listPatchFrom } from '@/lib/draft/list-markers'
 import type { ApplyChangeManual } from '../hooks/useDraftActions'
 import type { TournamentConfig, PrizeConfig, PrizeKind } from '@/lib/draft/types'
 import { InlineFieldError, useFieldErrors } from '../components/InlineFieldError'
+import { addBtnStyle } from '../styles'
 
 export interface PremiosSectionProps {
   config: TournamentConfig
@@ -317,18 +318,6 @@ const removeBtnStyle: React.CSSProperties = {
   cursor: 'pointer',
 }
 
-const addBtnStyle: React.CSSProperties = {
-  alignSelf: 'flex-start',
-  padding: '8px 14px',
-  borderRadius: 8,
-  border: '1px dashed var(--brand-gold)',
-  background: 'transparent',
-  color: 'var(--brand-gold)',
-  fontFamily: '"DM Sans", sans-serif',
-  fontSize: 13,
-  fontWeight: 500,
-  cursor: 'pointer',
-}
 
 // ── Estilo del chip Gross/Neto. Mismo pattern que ComoJueganSection
 // (chip pill rounded-full, gold cuando activo, 120ms transition) — mantiene
@@ -341,21 +330,19 @@ const chipRowStyle: React.CSSProperties = {
 }
 
 function kindChipStyle(active: boolean): React.CSSProperties {
+  // Mismo chip que «Cómo juegan»: el oro enmarca (P7) y el blanco sobre oro (2,65:1) no pasaba AA.
   return {
-    padding: '6px 12px',
-    borderRadius: 999,
-    border: active
-      ? '1px solid var(--brand-gold)'
-      : '1px solid var(--border)',
-    background: active
-      ? 'var(--brand-gold)'
-      : 'var(--input-bg)',
-    color: active ? '#fff' : 'var(--text-primary)',
+    minHeight: 44,
+    padding: '8px 14px',
+    borderRadius: 8,
+    border: active ? '1.5px solid var(--brand-on-bg)' : '1px solid var(--border)',
+    background: active ? 'var(--gold-soft)' : 'var(--input-bg)',
+    color: 'var(--text-primary)',
     fontFamily: '"DM Sans", sans-serif',
-    fontSize: 12,
-    fontWeight: 500,
+    fontSize: 14,
+    fontWeight: active ? 600 : 500,
     cursor: 'pointer',
-    transition: 'background 120ms ease, border-color 120ms ease, color 120ms ease',
+    transition: 'background 150ms ease, border-color 150ms ease',
   }
 }
 

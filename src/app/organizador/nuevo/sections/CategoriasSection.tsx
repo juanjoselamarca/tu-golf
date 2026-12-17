@@ -12,6 +12,7 @@ import { useCourseTeeNames } from '../hooks/useCourseTeeNames'
 import { CategoryTeeSelect } from '../components/CategoryTeeSelect'
 import { InlineFieldError, useFieldErrors } from '../components/InlineFieldError'
 import { agregarCategoriaLoHariaCopa, COPY_POR_EQUIPOS, esCopaPorEquipos } from '@/golf/torneo/copa-por-equipos'
+import { addBtnStyle } from '../styles'
 
 export interface CategoriasSectionProps {
   config: TournamentConfig
@@ -279,16 +280,3 @@ const removeBtnStyle: React.CSSProperties = {
   cursor: 'pointer',
 }
 
-const addBtnStyle: React.CSSProperties = {
-  alignSelf: 'flex-start',
-  minHeight: 44,
-  padding: '8px 14px',
-  borderRadius: 8,
-  border: '1px dashed var(--brand-gold)',
-  background: 'transparent',
-  color: 'var(--brand-gold)',
-  fontFamily: '"DM Sans", sans-serif',
-  fontSize: 13,
-  fontWeight: 500,
-  cursor: 'pointer',
-}

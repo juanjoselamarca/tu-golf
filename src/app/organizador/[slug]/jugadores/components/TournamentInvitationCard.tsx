@@ -36,7 +36,13 @@ const estiloTarjeta = {
   textAlign: 'center',
 } as const
 
-const estiloEyebrow = { fontSize: '12px', color: 'var(--text-2)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: '16px' } as const
+const estiloEyebrow = { fontSize: '13px', fontWeight: 600, color: 'var(--text-2)', marginBottom: '16px' } as const
+
+/** Sin link todavía (borrador, o evento sin portada): no hay nada que tocar, así que no es tarjeta, es una sección. */
+const estiloSeccion = { borderTop: '1px solid var(--border-md)', padding: '16px 0 0', marginBottom: '24px' } as const
+const estiloTituloSeccion = { margin: '0 0 8px', fontSize: '18px', fontWeight: 600, lineHeight: 1.3, color: 'var(--text)' } as const
+const estiloTextoSeccion = { margin: 0, fontSize: '14px', color: 'var(--text)', lineHeight: 1.45 } as const
+const estiloNotaSeccion = { margin: '4px 0 0', fontSize: '13px', color: 'var(--text-2)', lineHeight: 1.45 } as const
 
 /** Tarjeta de invitación: QR + copiar link de unirse + código del torneo.
  *  El QR codifica la URL de inscripción para que el organizador lo imprima
@@ -94,29 +100,23 @@ export function TournamentInvitationCard({ slug, codigo, tournamentName, status,
 
   if (!torneoVisiblePublicamente(status)) {
     return (
-      <div style={estiloTarjeta} data-testid="invitacion-borrador">
-        <div style={estiloEyebrow}>Invitar jugadores</div>
-        <p style={{ margin: 0, fontSize: '15px', fontWeight: 600, color: 'var(--text)' }}>
-          El link y el QR se activan al abrir inscripciones
-        </p>
-        <p style={{ margin: '6px 0 0', fontSize: '13px', color: 'var(--text-2)', lineHeight: 1.45 }}>
+      <section style={estiloSeccion} data-testid="invitacion-borrador">
+        <h2 style={estiloTituloSeccion}>Invitar jugadores</h2>
+        <p style={estiloTextoSeccion}>El link y el QR se activan al abrir inscripciones.</p>
+        <p style={estiloNotaSeccion}>
           Mientras sea borrador, quien abra el link ve que todavía no abres el torneo. Toca «Abrir inscripciones» abajo.
         </p>
-      </div>
+      </section>
     )
   }
 
   if (inscribeElComite && !portada) {
     return (
-      <div style={estiloTarjeta} data-testid="invitacion-comite-sin-portada">
-        <div style={estiloEyebrow}>Compartir el evento</div>
-        <p style={{ margin: 0, fontSize: '15px', fontWeight: 600, color: 'var(--text)' }}>
-          El link del evento se activa con los dos torneos abiertos
-        </p>
-        <p style={{ margin: '6px 0 0', fontSize: '13px', color: 'var(--text-2)', lineHeight: 1.45 }}>
-          En este torneo inscribes tú a los jugadores desde la lista.
-        </p>
-      </div>
+      <section style={estiloSeccion} data-testid="invitacion-comite-sin-portada">
+        <h2 style={estiloTituloSeccion}>Compartir el evento</h2>
+        <p style={estiloTextoSeccion}>El link del evento se activa con los dos torneos abiertos.</p>
+        <p style={estiloNotaSeccion}>En este torneo inscribes tú a los jugadores desde la lista.</p>
+      </section>
     )
   }
 

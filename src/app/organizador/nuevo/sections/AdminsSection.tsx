@@ -12,6 +12,7 @@ import { useProfileSearch, type Profile } from '@/app/organizador/[slug]/jugador
 import { captureError } from '@/lib/error-tracking'
 import { ProGate } from '@/components/billing/ProGate'
 import { UpsellCard } from '@/components/billing/UpsellCard'
+import { addBtnStyle } from '../styles'
 
 export interface Collaborator {
   user_id: string
@@ -294,18 +295,6 @@ function roleBadgeStyle(role: 'owner' | 'admin'): React.CSSProperties {
   }
 }
 
-const addBtnStyle: React.CSSProperties = {
-  alignSelf: 'flex-start',
-  padding: '8px 14px',
-  borderRadius: 8,
-  border: '1px dashed var(--brand-gold)',
-  background: 'transparent',
-  color: 'var(--brand-gold)',
-  fontFamily: '"DM Sans", sans-serif',
-  fontSize: 13,
-  fontWeight: 500,
-  cursor: 'pointer',
-}
 
 const modalBackdropStyle: React.CSSProperties = {
   position: 'fixed',

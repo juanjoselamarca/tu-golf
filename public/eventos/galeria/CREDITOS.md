@@ -14,5 +14,7 @@ Optimizadas a WebP, 1600 px de ancho máximo.
 | 07-lago-y-bunker.webp | 32386690 | CK Seng | https://www.pexels.com/photo/scenic-golf-course-by-water-on-a-sunny-day-32386690/ |
 | 08-bandera-mar.webp | 35918456 | Anthony | https://www.pexels.com/photo/scenic-golf-course-overlooking-the-ocean-35918456/ |
 | 09-fairway-luz-tarde.webp | 15034865 | James LaMorder | https://www.pexels.com/photo/lawn-on-golf-course-15034865/ |
+| 11-fairway-con-niebla.webp | 35918445 | Anthony | https://www.pexels.com/photo/35918445/ (golfista lejano, sin cara ni marcas; verificada el 17-dic-2026) |
+| 12-green-con-bunkers.webp | 33904920 | Ryan Klaus | https://www.pexels.com/photo/33904920/ (golfistas lejanos, sin caras; verificada el 17-dic-2026) |
 
 La foto por defecto («De cancha») es la de la marca: `public/home/hero-2.webp` (`FOTO_DE_CANCHA`).

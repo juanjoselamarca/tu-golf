@@ -115,7 +115,7 @@ export function ComoJueganSection({ config, applyChange }: ComoJueganSectionProp
         </div>
       </div>
 
-      <div style={groupStyle}>
+      <div style={groupStyle} id="t-modo">
         <span style={labelStyle}>Modo</span>
         <div style={chipRowStyle}>
           <button
@@ -231,24 +231,20 @@ const chipRowStyle: React.CSSProperties = {
 }
 
 function chipStyle(active: boolean, disabled: boolean): React.CSSProperties {
+  // El oro enmarca, no rellena (DESIGN.md P7): el elegido lleva el filete de oro y un velo
+  // apenas tibio; el texto sigue en --text. El borde del resto lo fija DraftEditorStyles (3:1).
   return {
     minHeight: 44,
     padding: '8px 14px',
-    borderRadius: 999,
-    border: active
-      ? '1px solid var(--brand-gold)'
-      : '1px solid var(--border)',
-    background: active
-      ? 'var(--brand-gold)'
-      : 'var(--input-bg)',
-    // Texto oscuro sobre oro (mismo par que el botón commit): el blanco sobre
-    // #c4992a da 2,65:1 y reprueba WCAG AA; --bg-deep es oscuro en ambos temas.
-    color: active ? 'var(--bg-deep)' : 'var(--text-primary)',
+    borderRadius: 8,
+    border: active ? '1.5px solid var(--brand-on-bg)' : '1px solid var(--border)',
+    background: active ? 'var(--gold-soft)' : 'var(--input-bg)',
+    color: 'var(--text-primary)',
     fontFamily: '"DM Sans", sans-serif',
-    fontSize: 13,
-    fontWeight: 500,
+    fontSize: 14,
+    fontWeight: active ? 600 : 500,
     cursor: disabled ? 'not-allowed' : 'pointer',
     opacity: disabled ? 0.45 : 1,
-    transition: 'background 120ms ease, border-color 120ms ease',
+    transition: 'background 150ms ease, border-color 150ms ease',
   }
 }

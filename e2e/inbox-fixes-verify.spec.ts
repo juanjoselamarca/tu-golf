@@ -102,11 +102,14 @@ test('PR-3 #7+#8: wizard muestra admin nombre + panel blockers visible', async (
   console.log('Cantidad de "(sin nombre)" en página:', adminCount)
   expect(adminCount).toBe(0)
 
-  // Panel "Falta para poder crear el torneo" debe estar visible (sin hover)
-  const blockersPanel = page.getByText('Falta para poder crear el torneo:')
+  // La línea «Falta: …» del pie debe estar visible (sin hover)
+  const blockersPanel = page.getByRole('button', { name: /^Falta:/ })
   if (await blockersPanel.count() > 0) {
     await expect(blockersPanel.first()).toBeVisible()
     console.log('✓ Panel blockers persistente visible (fix #8)')
+    // Tocarla lleva al primer dato que falta: en un borrador recién abierto, el nombre.
+    await blockersPanel.first().click()
+    await expect(page.locator('#t-name')).toBeFocused()
   } else {
     console.log('⚠ Panel blockers no visible — quizás draft válido por defecto')
   }

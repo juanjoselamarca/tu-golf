@@ -243,6 +243,9 @@ export default function TournamentDraftEditor({
         <div className="draft-editor-form" style={formStackStyle}>
           <QueTorneoSection config={config} applyChange={applyChangeManual} courses={courses} draftId={draftId} />
           <FieldErrors keys={SECTION_KEYS.queTorneo} sectionMessages={sectionMessages} />
+          {/* Qué torneo → dónde → cómo juegan: el orden en que se arma un torneo de verdad. */}
+          <RondasSection config={config} applyChange={applyChangeManual} courses={courses} />
+          <FieldErrors keys={SECTION_KEYS.rondas} sectionMessages={sectionMessages} />
           <ComoJueganSection config={configParaElegirModo} applyChange={applyChangeManual} />
           <FieldErrors keys={SECTION_KEYS.comoJuegan} sectionMessages={sectionMessages} />
           <EquiposSection config={config} applyChange={applyChangeManual} />
@@ -253,8 +256,6 @@ export default function TournamentDraftEditor({
           <FieldErrors keys={SECTION_KEYS.stableford} sectionMessages={sectionMessages} />
           <CategoriasSection config={config} applyChange={applyChangeManual} />
           <FieldErrors keys={SECTION_KEYS.categorias} sectionMessages={sectionMessages} />
-          <RondasSection config={config} applyChange={applyChangeManual} courses={courses} />
-          <FieldErrors keys={SECTION_KEYS.rondas} sectionMessages={sectionMessages} />
           <TeesSection config={config} applyChange={applyChangeManual} />
           {/* En un evento inscribe el comité («Agregar jugador»): modo, código, plazo y cupo no aplican. Si algo de
               inscripción quedó con error, la sección vuelve para poder corregirlo. */}

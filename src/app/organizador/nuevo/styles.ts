@@ -77,15 +77,18 @@ export const emptyStyle: React.CSSProperties = {
   color: 'var(--text-secondary, #4b5563)',
 }
 
+// «+ Agregar …»: link fantasma de oro legible (--brand-on-bg, 4,8:1), sin el borde punteado: es una acción
+// secundaria dentro de la sección, no un campo vacío. Fuente única para todas las secciones.
 export const addBtnStyle: React.CSSProperties = {
   alignSelf: 'flex-start',
-  padding: '8px 14px',
-  borderRadius: 8,
-  border: '1px dashed var(--brand-gold, #c4992a)',
+  minHeight: 44,
+  padding: '0 2px',
+  border: 'none',
   background: 'transparent',
-  color: 'var(--brand-gold, #c4992a)',
-  fontSize: 13,
-  fontWeight: 500,
+  color: 'var(--brand-on-bg)',
+  fontFamily: '"DM Sans", sans-serif',
+  fontSize: 14,
+  fontWeight: 600,
   cursor: 'pointer',
 }
 

@@ -336,6 +336,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories,
         compartir={compartir}
         inscribeElComite={avisaInscribeElComite}
         volver={volverDelPanelDelTorneo(slugDelEventoDelVolver)}
+        portada={tournament.cover_image_url ?? null}
       >
         <PestanasDelPanel vigente={pestana} onCambiar={irA} />
       </EncabezadoDelPanel>

@@ -26,6 +26,8 @@ export interface Tournament {
   course_id: string
   status: string
   format?: string
+  /** Foto del torneo (lo trae el `*` del panel): la lámina del encabezado. */
+  cover_image_url?: string | null
   /** Formato real de juego si difiere de `format` (lo resuelve `resolveFormatoJuego`). */
   formato_juego?: string | null
   /** 'neto' | 'gross' (lo trae el `*` del panel; `modoDeJuego` lo resuelve). */
