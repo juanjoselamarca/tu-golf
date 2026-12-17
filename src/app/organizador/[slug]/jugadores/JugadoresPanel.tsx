@@ -15,55 +15,43 @@ import { useProfileSearch } from './hooks/useProfileSearch'
 import { usePlayers } from './hooks/usePlayers'
 import { useGroups, NOTA_GRUPOS_FIJOS } from './hooks/useGroups'
 import { desinscribir } from './hooks/desinscribir'
-import { candidatosDelGrupo, candidatosPorEquipo, motivoGrupoNoDisponible } from './hooks/candidatosPorEquipo'
+import { motivoGrupoNoDisponible } from './hooks/candidatosPorEquipo'
 import { useRefrescoDelCierre } from './hooks/useRefrescoDelCierre'
 import { useTournamentLifecycle } from './hooks/useTournamentLifecycle'
-import { TournamentInvitationCard } from './components/TournamentInvitationCard'
-import { TorneoDosFormatosCard } from './components/TorneoDosFormatosCard'
-import { TITULO_UNIR_EN_EVENTO } from '@/golf/torneo/entrada-del-evento'
 import { useTorneoDosFormatos } from './hooks/useTorneoDosFormatos'
-import { TournamentMembersCard } from './components/TournamentMembersCard'
 import { useTournamentMembers } from './hooks/useTournamentMembers'
 import type { InscribirMode } from './components/InscribirPlayerForm'
-import { AgregarJugadorSheet, BotonAgregarJugador } from './components/AgregarJugadorSheet'
+import { AgregarJugadorSheet } from './components/AgregarJugadorSheet'
 import { useLoteDelAlta } from './hooks/useLoteDelAlta'
 import type { LineaDeLaLista, ResultadoDeInscribir } from './hooks/listaPegada'
-import { ListaDeInscritos } from './components/ListaDeInscritos'
 import { EQUIPO_DE_COPA } from '@/lib/torneo/colores-de-copa'
 import { useIndiceOHcpDelAlta } from './hooks/useIndiceOHcpDelAlta'
 import { esModoHcpWhs } from '@/golf/core/compute-player-course-hcp'
-import { CupoSection } from './components/CupoSection'
-import { GroupsSection } from './components/GroupsSection'
-import { PuntajeDeLaCopaSection } from './components/PuntajeDeLaCopaSection'
-import { CapitanesDeLaCopaSection } from './components/CapitanesDeLaCopaSection'
 import { isMatchPlayFormat, isSharedBallFormat, resolveFormatoJuego } from '@/golf/formats'
 import { useCategoriaDeInscrito } from './hooks/useCategoriaDeInscrito'
 import { useHcpEditor } from '../scoring/hooks/useHcpEditor'
 import { firmaDeParejas, useHandicapDeParejas } from './hooks/useHandicapDeParejas'
 import { TournamentActionsBar } from './components/TournamentActionsBar'
-import { AccionesDeGestion } from './components/AccionesDeGestion'
 import { playerGenderOf, resolvePlayerTee } from '@/golf/courses/resolve-player-tee'
-import { inscritoAprobado, motivoSinScores, torneoSinEmpezar } from '@/golf/tournament-status'
+import { inscritoAprobado, torneoSinEmpezar } from '@/golf/tournament-status'
 import { maxJugadoresDelGrupo } from '@/golf/torneo/gestion-en-juego'
 import { usePestanaDelPanel } from './hooks/usePestanaDelPanel'
 import { PestanasDelPanel, idDelPanelDePestana, idDeLaPestana } from './components/PestanasDelPanel'
 import { EncabezadoDelPanel } from './components/EncabezadoDelPanel'
 import { stripGenderMarker } from '@/golf/courses/course-name'
-import { EnlaceDelPanel, PasoSinContenido } from './components/PiezasDelPaso'
+import { PasoSinContenido } from './components/PiezasDelPaso'
 import { RevisarEIniciarSheet } from './components/RevisarEIniciarSheet'
-import { errorDeLecturaDeInicio, TEXTO_TEES_SIN_LEER, useHojaDeInicio } from './hooks/useHojaDeInicio'
+import { errorDeLecturaDeInicio, useHojaDeInicio } from './hooks/useHojaDeInicio'
 import { useAnotadorDeGrupos } from './hooks/useAnotadorDeGrupos'
-import { inscritosSinPareja, useArmadoRapido } from './hooks/useArmadoRapido'
+import { useArmadoRapido } from './hooks/useArmadoRapido'
 import { useHcpDeJuegoDelMatch } from './hooks/useHcpDeJuegoDelMatch'
-import { candidatosAlCambio } from './hooks/cambioDeJugadores'
 import { useHoyosDelTorneo } from './hooks/useHoyosDelTorneo'
-import { ResumenDelTorneo } from './components/ResumenDelTorneo'
-import { SelectorDeHoyos } from './components/SelectorDeHoyos'
 import { TarjetaDelOtroFormato } from './components/TarjetaDelOtroFormato'
-import { TarjetaDelEvento } from './components/TarjetaDelEvento'
+import { PestanaPreparar } from './components/PestanaPreparar'
+import { PestanaInscritos } from './components/PestanaInscritos'
+import { PestanaGrupos } from './components/PestanaGrupos'
+import { PestanaCierre } from './components/PestanaCierre'
 import { TorreDeControl } from './components/TorreDeControl'
-import { TarjetasPorFinalizar } from './components/TarjetasPorFinalizar'
-import { CierreDelTorneo } from './components/CierreDelTorneo'
 import { buildTorneoDelOrganizadorShare } from '@/golf/share/payload'
 import { ID_SELECTOR_DE_EQUIPO_DEL_ALTA, SelectorDeEquipoDelAlta } from './components/SelectorDeEquipoDelAlta'
 import { ladoDeLaCategoria, ladosDeLaCopa } from '@/lib/data/tournaments/copa'
@@ -177,13 +165,11 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories,
     faltaEquipo() ? (pedirEquipo(), { agregados: 0, fallidas: [] }) : inscribirBatch(entries, selectedCat)
   const handleDescalificar = disqualifyPlayer
 
+  const grupos = useGroups({ tournament, players, tournamentStatus })
   const {
-    groups, gruposCargados, errorAlCargarGrupos, gruposFijos, notaGruposFijos,
-    creatingGroup, teeStartTime, setTeeStartTime, teeInterval, setTeeInterval,
-    generatingTees, fetchGroups, handleCreateGroup, handleDeleteGroup, handleSetTeeTime, handleRenameGroup, gruposPorSalida, setGruposPorSalida,
-    handleGenerateTeeTimes, handleAssignPlayer, getPlayerGroupId,
-    removePlayerAndRebalance,
-  } = useGroups({ tournament, players, tournamentStatus })
+    groups, gruposCargados, errorAlCargarGrupos, gruposFijos, notaGruposFijos, teeStartTime, teeInterval, gruposPorSalida,
+    fetchGroups, handleAssignPlayer, getPlayerGroupId, removePlayerAndRebalance,
+  } = grupos
 
   // Antes del inicio: eliminar y rebalancear. En juego: WD, sin tocar los grupos (#810).
   const handleDesinscribir = (playerId: string) =>
@@ -299,26 +285,12 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories,
     porSalida: ladosDeCopa != null || teamFormat || isSharedBallFormat(resolveFormatoJuego(tournament)),
   })
 
-  // Atajos del armado (08-dic): «Armar matches» de la copa, parejas de a dos toques, horarios + anotador por salida y
-  // cambiar a un jugador por otro. Solo mientras los grupos se rearman.
+  // Los atajos del armado (`PestanaGrupos`) solo mientras los grupos se rearman.
   const rearmable = tournamentStatus !== 'closed' && !notaGruposFijos
   const armado = useArmadoRapido({
     tournament, players, lados: ladosDeCopa, gruposFijos: !rearmable, fetchGroups, onHandicapBorrado: handicapDeParejas.releer,
     horario: { inicio: teeStartTime, intervalo: teeInterval, porSalida: gruposPorSalida },
   })
-  const enAlgunGrupo = new Set(groups.flatMap((g) => g.players.map((gp) => gp.player_id)))
-  const libresAprobados = players.filter((p) => inscritoAprobado(p.status) && !enAlgunGrupo.has(p.id))
-  const libresConEquipo = ladosDeCopa ? libresAprobados.filter((p) => ladoDeLaCategoria(p.category_id, ladosDeCopa) != null).length : 0
-  const armaParejas = teamFormat && teamSize === 2
-  const atajosDelArmado = rearmable && (ladosDeCopa || armaParejas) ? {
-    copa: ladosDeCopa ? { libres: libresConEquipo, sinEquipo: libresAprobados.length - libresConEquipo, onArmar: () => void armado.armarMatches() } : null,
-    parejas: armaParejas ? {
-      sinPareja: inscritosSinPareja(libresAprobados, tournament.hcp_calc_mode),
-      onArmar: armado.armarPareja,
-    } : null,
-    ocupado: armado.ocupado,
-  } : null
-
   const hojaDeInicio = useHojaDeInicio({
     tournament, players, groups, gruposCargados, courseTees: tees.courseTees, teesCargados: tees.cargados, categorias: categories,
   })
@@ -343,148 +315,45 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories,
 
       <div role="tabpanel" id={idDelPanelDePestana(pestana)} aria-labelledby={idDeLaPestana(pestana)} style={{ maxWidth: '900px', margin: '0 auto', padding: '20px 16px' }}>
         {pestana === 'preparar' && (
-          <>
-            <ResumenDelTorneo tournament={tournament} categories={categories} />
-            <SelectorDeHoyos {...hoyos} onElegir={(o) => void hoyos.elegir(o)} />
-            {/* El evento se maneja desde su panel (Juanjo 9-dic, «casa única»): acá solo el camino hacia allá. Unir a
-                mano queda para rescatar una unión que no alcanzó a hacerse al crear el torneo 2 (arriba, avisada) o
-                para volver a unir dos separados (abajo y plegado: no compite con preparar el torneo). */}
-            {dosFormatos.vinculo ? (
-              <TarjetaDelEvento vinculo={dosFormatos.vinculo} torneoId={tournament.id} />
-            ) : unionPendiente || dosFormatos.errorDeCarga ? (
-              <TorneoDosFormatosCard dos={dosFormatos} tournamentName={tournament.name} unionPendiente={unionPendiente} />
-            ) : null}
-            {/* En un evento la lista la arma el comité: un tope de inscritos no aplica (simulación LB Open 09-dic). Sin
-                saber todavía si es de un evento, no se ofrece. */}
-            {!yaVinculado && !dosFormatos.cargando && !dosFormatos.errorDeCarga && (
-              <CupoSection slug={tournament.slug} initialMax={tournament.max_players ?? null} approvedCount={aprobadosCount} />
-            )}
-            <TournamentMembersCard members={members} />
-            {!dosFormatos.vinculo && !unionPendiente && !dosFormatos.cargando && !dosFormatos.errorDeCarga
-              && dosFormatos.candidatos.length > 0 && torneoSinEmpezar(tournamentStatus) && (
-              <details className="mt-6" data-testid="unir-en-evento">
-                <summary
-                  className="plegable-summary"
-                  style={{ minHeight: 48, display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', color: 'var(--text-2)', fontSize: 15, fontWeight: 600 }}
-                >
-                  {TITULO_UNIR_EN_EVENTO}
-                  <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg>
-                </summary>
-                <div className="mt-2">
-                  <TorneoDosFormatosCard dos={dosFormatos} tournamentName={tournament.name} sinTitulo />
-                </div>
-              </details>
-            )}
-          </>
+          <PestanaPreparar
+            tournament={tournament} categories={categories} tournamentStatus={tournamentStatus} hoyos={hoyos}
+            dosFormatos={dosFormatos} unionPendiente={unionPendiente} members={members} aprobadosCount={aprobadosCount}
+          />
         )}
 
         {pestana === 'inscritos' && (
-          <>
-            {tournament.codigo && (torneoSinEmpezar(tournamentStatus) ? (
-              <TournamentInvitationCard slug={tournament.slug} codigo={tournament.codigo} tournamentName={tournament.name} status={tournamentStatus} portada={portada} inscribeElComite={yaVinculado} />
-            ) : (
-              // Ya en juego, el QR de inscripción no es lo primero: queda plegado arriba de la lista (sigue a mano para el link).
-              <details style={{ marginBottom: 12 }}>
-                <summary className="plegable-summary" style={{ minHeight: 44, display: 'flex', alignItems: 'center', cursor: 'pointer', color: 'var(--text-2)', fontSize: 15, gap: 6 }}>Invitación: QR y link<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg></summary>
-                <TournamentInvitationCard slug={tournament.slug} codigo={tournament.codigo} tournamentName={tournament.name} status={tournamentStatus} portada={portada} inscribeElComite={yaVinculado} />
-              </details>
-            ))}
-            {tees.errorAlCargar && (
-              // Sin los tees no hay HCP que mostrar (quedaría «--» sin explicación): se dice y se ofrece reintentar.
-              <div role="alert" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, margin: '0 0 12px', fontSize: 14, color: 'var(--error-fg)' }}>
-                <span>{TEXTO_TEES_SIN_LEER}</span>
-                <button type="button" onClick={tees.reintentar} style={{ minHeight: 44, padding: '0 14px', borderRadius: 10, border: '1px solid var(--surface-border-strong)', background: 'var(--bg-surface)', color: 'var(--text)', fontWeight: 600, fontSize: 14, cursor: 'pointer' }}>Reintentar</button>
-              </div>
-            )}
-            <ListaDeInscritos
-              players={players}
-              contexto={{
-                tournamentStatus, hcpCalcMode: tournament.hcp_calc_mode, editor: hcpEditor, torneoHcp,
-                courseTees: tees.courseTees, catalogo: tees.catalogo, teesCargados: tees.cargados, teeEditable: mostrarTees,
-                teesGuardando: tees.loading, teesErrores: tees.errors, onTee: (id, tee) => void onTee(id, tee),
-                lados, categories, rotuloCategoria: esCopa ? 'Equipo' : 'Categoría',
-                onCategoria: categoria.cambiarCategoria, guardandoCategoriaIds: categoria.guardandoIds,
-                groups, notaGruposFijos, grupoDe: getPlayerGroupId, onGrupo: handleAssignPlayer,
-                grupoNoDisponible: (id, g) => {
-                  const p = inscritoPorId.get(id)
-                  return p ? motivoGrupoNoDisponible(p, g, players, capacidadDelGrupo, ladosDeCopa) : null
-                },
-                onWithdraw: handleDesinscribir, onDisqualify: handleDescalificar,
-              }}
-            />
-            {!agregaDesdeLaBarra && <BotonAgregarJugador onAbrir={abrirAlta} />}
-          </>
+          <PestanaInscritos
+            tournament={tournament}
+            tournamentStatus={tournamentStatus}
+            players={players}
+            portada={portada}
+            yaVinculado={yaVinculado}
+            teesConError={tees.errorAlCargar}
+            onReintentarTees={tees.reintentar}
+            onAgregar={agregaDesdeLaBarra ? null : abrirAlta}
+            contexto={{
+              tournamentStatus, hcpCalcMode: tournament.hcp_calc_mode, editor: hcpEditor, torneoHcp,
+              courseTees: tees.courseTees, catalogo: tees.catalogo, teesCargados: tees.cargados, teeEditable: mostrarTees,
+              teesGuardando: tees.loading, teesErrores: tees.errors, onTee: (id, tee) => void onTee(id, tee),
+              lados, categories, rotuloCategoria: esCopa ? 'Equipo' : 'Categoría',
+              onCategoria: categoria.cambiarCategoria, guardandoCategoriaIds: categoria.guardandoIds,
+              groups, notaGruposFijos, grupoDe: getPlayerGroupId, onGrupo: handleAssignPlayer,
+              grupoNoDisponible: (id, g) => {
+                const p = inscritoPorId.get(id)
+                return p ? motivoGrupoNoDisponible(p, g, players, capacidadDelGrupo, ladosDeCopa) : null
+              },
+              onWithdraw: handleDesinscribir, onDisqualify: handleDescalificar,
+            }}
+          />
         )}
 
         {pestana === 'grupos' && (
-          <>
-            <GroupsSection
-              tournamentStatus={tournamentStatus}
-              groups={groups}
-              aprobados={idsAprobados}
-              creatingGroup={creatingGroup}
-              onCreateGroup={handleCreateGroup}
-              teeStartTime={teeStartTime}
-              setTeeStartTime={setTeeStartTime}
-              teeInterval={teeInterval}
-              setTeeInterval={setTeeInterval}
-              generatingTees={generatingTees}
-              onGenerateTeeTimes={async () => {
-                await handleGenerateTeeTimes()
-                if (anotadorDeGrupos) await anotadorDeGrupos.emparejarSalidas()
-              }}
-              gruposPorSalida={gruposPorSalida}
-              setGruposPorSalida={setGruposPorSalida}
-              onSetTeeTime={async (id, hhmm) => {
-                const ok = await handleSetTeeTime(id, hhmm)
-                // Uno por salida: si el match cambió de salida, cada salida queda con un anotador que juegue en ella.
-                if (ok && anotadorDeGrupos) await anotadorDeGrupos.emparejarSalidas()
-                return ok
-              }}
-              onRenameGroup={handleRenameGroup}
-              anotador={anotadorDeGrupos}
-              esMatchPlay={isMatchPlayFormat(resolveFormatoJuego(tournament))}
-              onDeleteGroup={handleDeleteGroup}
-              notaGruposFijos={notaGruposFijos}
-              isTeam={teamFormat}
-              teamSize={teamSize}
-              capacidadDelGrupo={capacidadDelGrupo}
-              copa={ladosDeCopa ? { lados: ladosDeCopa, ladoDe: (id) => ladoDeLaCategoria(inscritoPorId.get(id)?.category_id, ladosDeCopa) } : null}
-              hcpDeJuego={hcpDeJuego}
-              handicapDeParejas={
-                isSharedBallFormat(resolveFormatoJuego(tournament))
-                  ? { ...handicapDeParejas, editable: parejasActivas }
-                  : null
-              }
-              armado={atajosDelArmado}
-              organizerId={tournament.organizer_id ?? null}
-              ponerHorarios={atajosDelArmado ? { onPoner: () => void armado.completarSalidas(), poniendo: armado.ocupado === 'salidas' } : null}
-              cambio={rearmable && (ladosDeCopa || armaParejas) ? {
-                candidatos: (id) => candidatosAlCambio(id, groups, players, ladosDeCopa),
-                onCambiar: armado.cambiar,
-                guardando: armado.ocupado === 'cambio',
-              } : null}
-              asignacion={
-                tournamentStatus !== 'closed' && !notaGruposFijos
-                  ? {
-                    sinGrupo: candidatosPorEquipo(players, groups),
-                    // Copa: el «Agregar jugador» de cada match ofrece solo el equipo que le falta.
-                    delGrupo: (g) => candidatosDelGrupo(players, groups, ladosDeCopa ? { lados: ladosDeCopa, grupo: g } : null),
-                    onAsignar: handleAssignPlayer,
-                  }
-                  : null
-              }
-            />
-            {/* Copa match play: cada grupo es un match y puede valer 1, 2 o 3 puntos (decisión 01-dic). */}
-            {isMatchPlayFormat(resolveFormatoJuego(tournament)) && (
-              <PuntajeDeLaCopaSection slug={tournament.slug} clave={groups.map((g) => g.id).join(',')} />
-            )}
-            {/* Copa: el capitán de cada equipo, uno por equipo (inbox 10-dic). */}
-            {isMatchPlayFormat(resolveFormatoJuego(tournament)) && ladosDeCopa && (
-              <CapitanesDeLaCopaSection slug={tournament.slug} clave={players.map((p) => `${p.id}:${p.category_id}:${p.status}`).join(',')} />
-            )}
-            <EnlaceDelPanel href={`/organizador/${tournament.slug}/salida`}>Hoja de salida</EnlaceDelPanel>
-          </>
+          <PestanaGrupos
+            tournament={tournament} tournamentStatus={tournamentStatus} players={players} grupos={grupos} aprobados={idsAprobados}
+            anotador={anotadorDeGrupos} armado={armado} handicapDeParejas={handicapDeParejas} parejasActivas={parejasActivas}
+            hcpDeJuego={hcpDeJuego} ladosDeCopa={ladosDeCopa} teamFormat={teamFormat} teamSize={teamSize}
+            capacidadDelGrupo={capacidadDelGrupo} rearmable={rearmable}
+          />
         )}
 
         {pestana === 'en_juego' && (
@@ -498,27 +367,13 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories,
         )}
 
         {pestana === 'cierre' && (
-          <>
-            {tournamentStatus === 'in_progress' && (allRoundsClosed ? (
-              <PasoSinContenido>Todas las tarjetas están cerradas: ya puedes cerrar el torneo.</PasoSinContenido>
-            ) : (
-              <TarjetasPorFinalizar slug={tournament.slug} tournamentId={tournament.id} onIrAEnJuego={() => irA('en_juego')} />
-            ))}
-            {/* Cerrado: «Ver leaderboard» ya está en la barra fija (no se repite); acá, compartir el resultado y el otro torneo del evento. */}
-            {motivoSinScores(tournamentStatus) === 'cerrado' && (
-              <CierreDelTorneo
-                compartir={compartir}
-                otroFormato={dosFormatos.vinculo ? <TarjetaDelOtroFormato vinculo={dosFormatos.vinculo} torneoId={tournament.id} cerrado /> : null}
-              />
-            )}
-            <AccionesDeGestion
-              tournamentStatus={tournamentStatus}
-              opening={opening}
-              deleting={deleting}
-              onCancel={handleCancelTournament}
-              onRevertToDraft={handleRevertToDraft}
-            />
-          </>
+          <PestanaCierre
+            slug={tournament.slug} tournamentId={tournament.id} tournamentStatus={tournamentStatus} allRoundsClosed={allRoundsClosed}
+            compartir={compartir}
+            otroFormato={dosFormatos.vinculo ? <TarjetaDelOtroFormato vinculo={dosFormatos.vinculo} torneoId={tournament.id} cerrado /> : null}
+            onIrAEnJuego={() => irA('en_juego')}
+            opening={opening} deleting={deleting} onCancel={handleCancelTournament} onRevertToDraft={handleRevertToDraft}
+          />
         )}
       </div>
 
