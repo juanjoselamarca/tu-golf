@@ -12,11 +12,11 @@
         { "etiqueta": "Emitido", "valor": "15 dic 2026" }
       ]
     },
-    "mensaje": "Gracias por jugar con nosotros desde el principio. Serás de los primeros en probar lo nuevo.",
+    "mensaje": "Cris, gracias de verdad. Llegaste cuando Golfers+ recién partía y hoy eres de los que más rondas han jugado en C.G. Los Leones. Golfistas como tú nos dan fuerza para seguir, y por eso este pase es tuyo: vas a ser de los primeros en probar todo lo que viene.",
     "aviso": {
-      "titulo": "Cris, te dejamos un regalo",
-      "texto": "Gracias por ser de los primeros en Golfers+",
-      "boton": "Abrir regalo"
+      "titulo": "¡Buena, Cris! Eres el usuario #32 de Golfers+",
+      "texto": "Gracias por jugar con nosotros desde el principio. Te dejamos un regalo.",
+      "boton": "Ver tu regalo"
     }
   }
 }
