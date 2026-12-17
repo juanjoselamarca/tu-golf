@@ -79,7 +79,7 @@ export default async function OrganizadorPage() {
 
             {drafts.length > 0 && (
               <p
-                className="mt-6 mb-0 pb-2 text-[13px] font-semibold"
+                className={`${items.length > 0 ? 'mt-6' : 'mt-4'} mb-0 pb-2 text-[13px] font-semibold`}
                 style={{ color: 'var(--text-2)' }}
               >
                 Borradores sin publicar

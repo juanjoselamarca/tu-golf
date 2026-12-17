@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { bloqueosDeCanchasNoAptas, idDelCampo, juntarConY, loQueFalta, textoDeLoQueFalta } from './lo-que-falta'
 import type { CourseOption } from './types'
 import type { TournamentConfig } from '@/lib/draft/types'
+import { validarFechasDeTorneo } from '@/golf/tournament-fechas'
 
 const b = (code: string, field: string, message: string) => ({ code, field, message })
 
@@ -83,5 +84,16 @@ describe('bloqueosDeCanchasNoAptas', () => {
 
   it('sin catálogo no bloquea', () => {
     expect(bloqueosDeCanchasNoAptas([ronda(1, 'c9')] as unknown as TournamentConfig['rounds'], [])).toEqual([])
+  })
+})
+
+describe('los errores de fecha de ronda del validador llevan a su ronda', () => {
+  it('fecha absurda en la ronda 1 de dos → r-date-0, no r-date-1', () => {
+    const e = validarFechasDeTorneo(
+      { date_start: '2026-10-10', rounds: [{ round_number: 1, date: '0001-01-01' }, { round_number: 2, date: '2026-10-11' }] } as never,
+      new Date('2026-10-01T12:00:00Z'),
+    )
+    const deRonda = e.find((x) => x.field.startsWith('rounds['))
+    expect(idDelCampo(deRonda?.field ?? null)).toBe('r-date-0')
   })
 })

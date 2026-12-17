@@ -99,13 +99,13 @@ describe('validarFechasDeTorneo — reglas del config', () => {
     expect(e[0].field).toBe('date_start')
   })
 
-  it('fecha absurda en la ronda 2 → error con field rounds[2].date', () => {
+  it('fecha absurda en la ronda 2 → error con field rounds[1].date (posición en el array, la que usa el editor)', () => {
     const e = validarFechasDeTorneo(
       { date_start: '2026-10-10', rounds: [ronda(1, '2026-10-10'), ronda(2, '0001-01-01')] },
       HOY,
     )
     expect(e.map((x) => x.code)).toEqual(['round_date_muy_pasada'])
-    expect(e[0].field).toBe('rounds[2].date')
+    expect(e[0].field).toBe('rounds[1].date')
     expect(e[0].message).toMatch(/Ronda 2/)
   })
 
@@ -129,7 +129,7 @@ describe('validarFechasDeTorneo — reglas del config', () => {
       HOY,
     )
     expect(mal.map((x) => x.code)).toEqual(['rounds_not_chronological'])
-    expect(mal[0].field).toBe('rounds[2].date')
+    expect(mal[0].field).toBe('rounds[1].date')
   })
 
   it('el orden se juzga por round_number, no por posición en el array', () => {
