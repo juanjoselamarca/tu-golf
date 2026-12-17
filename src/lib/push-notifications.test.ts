@@ -677,7 +677,9 @@ describe('syncPushOnOpen — renovar el registro al abrir', () => {
     current = null
     await setupPushNotifications()
     expect(posted(calls('POST').length - 1)).toBe('https://fcm.example/nuevo')
-    await expect(syncPushOnOpen('u1', { now: T0 + 1 })).resolves.toBe('recuperado')
+    // Encender ya lo guardó: el servidor lo tiene.
+    respond({ 'POST /api/push/subscribe': { body: { nuevo: false } } })
+    await expect(syncPushOnOpen('u1', { now: T0 + 1 })).resolves.toBe('confirmado')
     expect(pushRenewalPending('u1', T0 + 1)).toBe(true)
   })
 
