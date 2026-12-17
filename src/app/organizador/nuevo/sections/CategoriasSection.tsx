@@ -81,7 +81,7 @@ export function CategoriasSection({ config, applyChange }: CategoriasSectionProp
 
       <div style={listStyle}>
         {cats.map((cat, idx) => {
-          const hcpRangeInvalid =
+          const rangoAlReves =
             cat.handicap_min != null &&
             cat.handicap_max != null &&
             cat.handicap_min >= cat.handicap_max
@@ -114,7 +114,7 @@ export function CategoriasSection({ config, applyChange }: CategoriasSectionProp
                   }}
                   {...fieldError(`categories.${idx}.handicap_min`).inputProps}
                   // Rango al revés: aria-invalid lo pinta rojo (DraftEditorStyles) y lo anuncia.
-                  {...(hcpRangeInvalid ? { 'aria-invalid': true } : {})}
+                  {...(rangoAlReves ? { 'aria-invalid': true } : {})}
                   value={cat.handicap_min ?? ''}
                   onChange={(e) =>
                     updateAt(idx, {
@@ -137,7 +137,7 @@ export function CategoriasSection({ config, applyChange }: CategoriasSectionProp
                   }}
                   {...fieldError(`categories.${idx}.handicap_max`).inputProps}
                   // Rango al revés: aria-invalid lo pinta rojo (DraftEditorStyles) y lo anuncia.
-                  {...(hcpRangeInvalid ? { 'aria-invalid': true } : {})}
+                  {...(rangoAlReves ? { 'aria-invalid': true } : {})}
                   value={cat.handicap_max ?? ''}
                   onChange={(e) =>
                     updateAt(idx, {
@@ -146,7 +146,7 @@ export function CategoriasSection({ config, applyChange }: CategoriasSectionProp
                   }
                 />
                 <InlineFieldError state={fieldError(`categories.${idx}.handicap_max`)} />
-                {hcpRangeInvalid && (
+                {rangoAlReves && (
                   <span style={{ fontSize: 12, color: 'var(--error-fg)', marginTop: 2 }}>
                     El mínimo debe ser menor al máximo
                   </span>
