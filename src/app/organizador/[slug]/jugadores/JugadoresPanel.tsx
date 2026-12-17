@@ -48,6 +48,9 @@ import { useHcpDeJuegoDelMatch } from './hooks/useHcpDeJuegoDelMatch'
 import { useHoyosDelTorneo } from './hooks/useHoyosDelTorneo'
 import { TarjetaDelOtroFormato } from './components/TarjetaDelOtroFormato'
 import { PestanaPreparar } from './components/PestanaPreparar'
+import { PanelAntesDeIniciar } from './components/panel-v4/PanelAntesDeIniciar'
+import { PieDeInicio } from './components/panel-v4/PieDeInicio'
+import { cupoDelTorneo, useParaJugar } from './hooks/useParaJugar'
 import { PestanaInscritos } from './components/PestanaInscritos'
 import { PestanaGrupos } from './components/PestanaGrupos'
 import { PestanaCierre } from './components/PestanaCierre'
@@ -296,14 +299,23 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories,
   })
   // «Iniciar» desde el panel del evento: abre esta misma hoja.
   useInicioPedidoEnLaUrl(hojaDeInicio.abrir, tournamentStatus)
+  const errorDeLectura = errorDeLecturaDeInicio({ tees: tees.errorAlCargar, grupos: errorAlCargarGrupos, reintentarTees: tees.reintentar, reintentarGrupos: () => { void fetchGroups() } })
+  const paraJugar = useParaJugar({
+    tournament, status: tournamentStatus, lista: hojaDeInicio.lista, players, groups, categorias: categories, courseTees: tees.courseTees, inscribeElComite: avisaInscribeElComite,
+  })
+  // Antes de iniciar, «Preparar» es el panel v4 (pantallas 4, 8 y 10): su cabeza y su pie reemplazan el encabezado con
+  // pestañas y la barra de acciones; el resto de las pestañas sigue igual (a ellas llevan sus filas).
+  const panelV4 = pestana === 'preparar' && torneoSinEmpezar(tournamentStatus)
+  const cupo = cupoDelTorneo(tournament.max_players, players)
+  const nombreDeCancha = tournament.courses ? stripGenderMarker((tournament.courses as unknown as { nombre?: string }).nombre ?? '') || 'Cancha' : null
 
   return (
     // Holgura inferior = altura medida de la barra fija de acciones: el aire hasta ella lo pone la pestaña.
     <div style={{ background: 'var(--bg)', flex: '1 0 auto', paddingBottom: altoBarra }}>
-      <EncabezadoDelPanel
+      {!panelV4 && <EncabezadoDelPanel
         nombre={tournament.name}
         // Sin «(VARONES)»: es la carta que apunta el torneo, no un torneo solo de varones (C9, 07-dic).
-        cancha={tournament.courses ? stripGenderMarker((tournament.courses as unknown as { nombre?: string }).nombre ?? '') || 'Cancha' : null}
+        cancha={nombreDeCancha}
         status={tournamentStatus}
         compartir={compartir}
         inscribeElComite={avisaInscribeElComite}
@@ -311,10 +323,23 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories,
         portada={tournament.cover_image_url ?? null}
       >
         <PestanasDelPanel vigente={pestana} onCambiar={irA} />
-      </EncabezadoDelPanel>
+      </EncabezadoDelPanel>}
 
-      <div role="tabpanel" id={idDelPanelDePestana(pestana)} aria-labelledby={idDeLaPestana(pestana)} style={{ maxWidth: '900px', margin: '0 auto', padding: '20px 16px' }}>
-        {pestana === 'preparar' && (
+      {/* El panel v4 no tiene pestañas a la vista: no es un tabpanel. */}
+      <div {...(panelV4 ? { 'data-testid': 'panel-v4' } : { role: 'tabpanel', id: idDelPanelDePestana(pestana), 'aria-labelledby': idDeLaPestana(pestana) })} style={{ maxWidth: '900px', margin: '0 auto', padding: panelV4 ? '0 16px 24px' : '20px 16px' }}>
+        {panelV4 && (
+          <PanelAntesDeIniciar
+            tournament={tournament} status={tournamentStatus} cancha={nombreDeCancha} paraJugar={paraJugar} errorDeLectura={errorDeLectura}
+            inscripcion={{
+              variante: tournamentStatus === 'draft' ? 'borrador' : avisaInscribeElComite ? 'comite' : cupo.lleno ? 'cerrada' : 'abierta',
+              aprobados: aprobadosCount, cupo: yaVinculado ? null : cupo.cupo, portada,
+              onAgregar: abrirAlta, onPegarLista: () => { abrirAlta(); setMode('batch') }, onAbrir: handleOpenInscriptions, abriendo: opening,
+            }}
+            irA={irA} esCopa={esCopa} claveDeCapitanes={players.map((p) => `${p.id}:${p.category_id}:${p.status}`).join(',')}
+            dosFormatos={dosFormatos} unionPendiente={unionPendiente} members={members}
+          />
+        )}
+        {pestana === 'preparar' && !panelV4 && (
           <PestanaPreparar
             tournament={tournament} categories={categories} tournamentStatus={tournamentStatus} hoyos={hoyos}
             dosFormatos={dosFormatos} unionPendiente={unionPendiente} members={members} aprobadosCount={aprobadosCount}
@@ -377,7 +402,12 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories,
         )}
       </div>
 
-      <TournamentActionsBar
+      {panelV4 ? (
+        <PieDeInicio
+          fecha={tournament.date_start ?? null} listo={paraJugar?.sePuedeIniciar ?? false} ocupado={starting || preparandoInicio}
+          starting={starting} preparando={preparandoInicio} onRevisar={hojaDeInicio.abrir} onAltura={setAltoBarra}
+        />
+      ) : <TournamentActionsBar
         tournamentStatus={tournamentStatus}
         slug={tournament.slug}
         tournamentName={tournament.name}
@@ -394,7 +424,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories,
         onClose={handleCloseTournament}
         onReopen={handleReopenTournament}
         onAltura={setAltoBarra}
-      />
+      />}
 
       <AgregarJugadorSheet
         abierto={agregando}
@@ -442,7 +472,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories,
         lista={hojaDeInicio.lista}
         ocupado={starting || preparandoInicio}
         onElegir={(paso) => { hojaDeInicio.cerrar(); irA(paso) }}
-        errorDeLectura={errorDeLecturaDeInicio({ tees: tees.errorAlCargar, grupos: errorAlCargarGrupos, reintentarTees: tees.reintentar, reintentarGrupos: () => { void fetchGroups() } })}
+        errorDeLectura={errorDeLectura}
         onIniciar={() => { void handleStartTournament(hojaDeInicio.lista?.sinIndiceIds ?? [], hojaDeInicio.cerrar) }}
       />
 

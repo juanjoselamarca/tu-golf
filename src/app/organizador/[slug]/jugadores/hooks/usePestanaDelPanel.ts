@@ -29,13 +29,12 @@ export function esPestanaDelPanel(valor: string | null | undefined): valor is Pe
 }
 
 /**
- * La pestaña que abre el panel sin `?paso=`: la del trabajo que toca según el estado del torneo. Borrador → armarlo;
- * inscripciones abiertas → ver quién se inscribe; en juego → seguirlo; cerrado → el cierre. Un estado desconocido
- * abre Preparar.
+ * La pestaña que abre el panel sin `?paso=`: la del trabajo que toca según el estado del torneo. Antes de iniciar
+ * (borrador o inscripciones abiertas) → Preparar, el panel v4 con lo que falta para jugar; en juego → seguirlo;
+ * cerrado → el cierre. Un estado desconocido abre Preparar.
  */
 export function pestanaInicial(status: string | null | undefined): PestanaDelPanel {
   switch (status) {
-    case 'open': return 'inscritos'
     case 'in_progress': return 'en_juego'
     case 'closed':
     case 'published':
