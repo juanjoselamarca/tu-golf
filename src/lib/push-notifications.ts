@@ -177,7 +177,9 @@ export async function setupPushNotifications(): Promise<boolean> {
 
   // Encendido aquí por quien tenga la sesión: la revisión al abrir (syncPushOnOpen) se lo confirma al servidor a esa
   // cuenta, aunque antes los avisos de este dispositivo fueran de otra.
-  writeSyncRecord({ userId: TURNED_ON_HERE })
+  // Una renovación pendiente sigue: lo que el servidor borró con el registro muerto no vuelve por encenderlos.
+  const previous = readSyncRecord()
+  writeSyncRecord({ userId: TURNED_ON_HERE, ...renewalOf(previous) })
   try {
     // Sin sesión (espectador: lo registra /api/push/follow) el servidor responde 401. Con sesión, si no lo guardó (la IP
     // del club sobre el límite), la revisión al abrir lo vuelve a intentar: el registro ya existe en el dispositivo.
@@ -346,9 +348,10 @@ const SW_READY_TIMEOUT_MS = 10_000
 
 /**
  * `renovando`: el registro se cambió (o se está cambiando) por uno nuevo y falta volver a seguir lo que este dispositivo
- * sigue; cuenta los intentos ya hechos. Dura hasta lograrlo (renewPushOnOpen), cerrar sesión o apagar los avisos.
+ * sigue; cuenta los intentos ya hechos, y `intentoAt` dice cuándo fue el último. Dura hasta lograrlo (renewPushOnOpen),
+ * cerrar sesión o apagar los avisos; encenderlos a mano no la cierra: el registro nuevo tampoco tiene esos seguimientos.
  */
-interface PushSyncRecord { userId: string; endpoint?: string; at?: number; renovando?: number }
+interface PushSyncRecord { userId: string; endpoint?: string; at?: number; renovando?: number; intentoAt?: number }
 
 /** Veces que se intenta volver a seguir lo de este dispositivo tras renovar: una ronda borrada nunca se logra. */
 export const PUSH_RENEW_TRIES = 3
@@ -376,11 +379,20 @@ function resumeOwner(): string | null {
   }
 }
 
-/** Confirmado al servidor: queda anotado, sin perder una renovación pendiente de esta cuenta. */
+/** La renovación pendiente de un registro, para conservarla al reescribirlo. */
+function renewalOf(record: PushSyncRecord | null): Pick<PushSyncRecord, 'renovando' | 'intentoAt'> {
+  if (record?.renovando === undefined) return {}
+  return record.intentoAt === undefined ? { renovando: record.renovando } : { renovando: record.renovando, intentoAt: record.intentoAt }
+}
+
+/**
+ * Confirmado al servidor: queda anotado, sin perder una renovación pendiente de esta cuenta (o de los avisos encendidos
+ * aquí a mano, que son de ella).
+ */
 function confirmSync(userId: string, endpoint: string, now: number): void {
   const record = readSyncRecord()
-  const renovando = record?.userId === userId ? record.renovando : undefined
-  writeSyncRecord({ userId, endpoint, at: now, ...(renovando === undefined ? {} : { renovando }) })
+  const own = record?.userId === userId || record?.userId === TURNED_ON_HERE
+  writeSyncRecord({ userId, endpoint, at: now, ...(own ? renewalOf(record) : {}) })
 }
 
 /** Antes de tocar el registro: si algo falla a mitad de camino, la próxima revisión sabe que estaba renovando. */
@@ -389,23 +401,27 @@ function startRenewal(userId: string, record: PushSyncRecord | null): void {
   writeSyncRecord({ ...own, userId, renovando: own.renovando ?? 0 })
 }
 
-/** Falta volver a seguir, para esta cuenta, lo que este dispositivo sigue (renewPushOnOpen). */
-export function pushRenewalPending(userId: string): boolean {
+/**
+ * Toca volver a seguir, para esta cuenta, lo que este dispositivo sigue (renewPushOnOpen): hay una renovación pendiente
+ * y su último intento fue hace al menos PUSH_SYNC_RETRY_MS (cambiar de app tres veces sin señal no agota los intentos).
+ */
+export function pushRenewalPending(userId: string, now = Date.now()): boolean {
   const record = readSyncRecord()
-  return record?.userId === userId && record.renovando !== undefined
+  if (record?.userId !== userId || record.renovando === undefined) return false
+  return record.intentoAt === undefined || now - record.intentoAt >= PUSH_SYNC_RETRY_MS
 }
 
 /** Tras volver a seguir: `done` cierra la renovación; si no, cuenta el intento y se rinde a los PUSH_RENEW_TRIES. */
-export function settlePushRenewal(userId: string, done: boolean): void {
+export function settlePushRenewal(userId: string, done: boolean, now = Date.now()): void {
   const record = readSyncRecord()
   if (record?.userId !== userId || record.renovando === undefined) return
-  const { renovando, ...rest } = record
+  const { renovando, intentoAt: _lastTry, ...rest } = record
   const tries = renovando + 1
   if (done || tries >= PUSH_RENEW_TRIES) {
     if (!done) void captureError(new Error('push: tras renovar no se pudo volver a seguir todo'), { context: 'push.sync', level: 'warning' })
     writeSyncRecord(rest)
   } else {
-    writeSyncRecord({ ...rest, renovando: tries })
+    writeSyncRecord({ ...rest, renovando: tries, intentoAt: now })
   }
 }
 
@@ -536,7 +552,8 @@ export async function syncPushOnOpen(
       await current.unsubscribe().catch(() => false)
       void deleteSubscriptionOnServer(payload.endpoint).catch(() => { /* el próximo envío la borra con su 410 */ })
       reportLost('iPhone: queda apagado hasta encenderlo en Perfil', false)
-      writeSyncRecord({ userId })
+      // Al encenderlos en Perfil falta volver a seguir lo de este dispositivo: el servidor lo borró con el muerto.
+      writeSyncRecord({ userId, renovando: record?.userId === userId ? record.renovando ?? 0 : 0 })
       return 'apagado'
     }
     startRenewal(userId, record)

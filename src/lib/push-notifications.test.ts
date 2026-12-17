@@ -652,19 +652,33 @@ describe('syncPushOnOpen — renovar el registro al abrir', () => {
     await expect(syncPushOnOpen('u1', { now: T0 + PUSH_SYNC_RETRY_MS })).resolves.toBe('apagado')
   })
 
-  it('volver a seguir se reintenta hasta lograrlo, con tope', () => {
+  it('volver a seguir se reintenta hasta lograrlo, espaciado y con tope', () => {
     localStorage.setItem('golfers-push-sync', JSON.stringify({ userId: 'u1', endpoint: 'e', at: 1, renovando: 0 }))
+    let t = T0
     for (let i = 1; i < PUSH_RENEW_TRIES; i++) {
-      settlePushRenewal('u1', false)
-      expect(pushRenewalPending('u1')).toBe(true)
+      settlePushRenewal('u1', false, t)
+      expect(pushRenewalPending('u1', t + PUSH_SYNC_RETRY_MS - 1)).toBe(false)
+      t += PUSH_SYNC_RETRY_MS
+      expect(pushRenewalPending('u1', t)).toBe(true)
     }
-    settlePushRenewal('u1', false)
+    settlePushRenewal('u1', false, t)
     expect(pushRenewalPending('u1')).toBe(false)
     expect(captureError).toHaveBeenCalledOnce()
     expect(JSON.parse(localStorage.getItem('golfers-push-sync')!)).toEqual({ userId: 'u1', endpoint: 'e', at: 1 })
     localStorage.setItem('golfers-push-sync', JSON.stringify({ userId: 'u1', renovando: 1 }))
     settlePushRenewal('u1', true)
     expect(pushRenewalPending('u1')).toBe(false)
+  })
+
+  it('iPhone: tras soltar el muerto, encender en Perfil vuelve a seguir lo de este dispositivo', async () => {
+    device('granted', 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 Version/17.4 Mobile/15E148 Safari/604.1', true)
+    await confirmadoYLuegoBorrado()
+    await syncPushOnOpen('u1', { now: T0 })
+    current = null
+    await setupPushNotifications()
+    expect(posted(calls('POST').length - 1)).toBe('https://fcm.example/nuevo')
+    await expect(syncPushOnOpen('u1', { now: T0 + 1 })).resolves.toBe('recuperado')
+    expect(pushRenewalPending('u1', T0 + 1)).toBe(true)
   })
 
   it('un registro de otra cuenta que no se soltó al cerrar sesión no pasa a esta', async () => {
