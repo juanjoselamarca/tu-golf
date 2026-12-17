@@ -114,6 +114,17 @@ export default defineConfig({
         storageState: 'e2e/.auth/user.json',
       },
     },
+    // Crear torneo de punta a punta (16-dic-2026): solo corre si se lo nombra (`--project=crear-torneo-punta`), en su
+    // propio proceso de `e2e-local.mjs`. Crea hasta 3 torneos con el usuario e2e y el límite de crear torneo (5 por hora,
+    // en memoria del servidor) ya lo gasta entero `crear-torneo-toques` en `mobile-chromium-auth`.
+    {
+      name: 'crear-torneo-punta',
+      testMatch: ['crear-torneo-de-punta-a-punta.spec.ts'],
+      use: {
+        ...devices['Pixel 5'],
+        storageState: 'e2e/.auth/user.json',
+      },
+    },
     // Simulación completa del LB Open (10-dic-2026): solo corre si se la nombra (`--project=simulacion-lb`).
     // Crea sus propias cuentas y contextos (organizador, anotadores, espectadores), sin el storageState del e2e.
     {
