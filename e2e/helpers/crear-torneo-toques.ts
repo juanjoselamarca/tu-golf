@@ -51,7 +51,7 @@ export async function borrarTorneosDePrueba(admin: SupabaseClient): Promise<void
  * (capturas del 16 y 17-dic). Los clics se despachan al elemento (no pasan por una hoja abierta encima) y no se
  * cuentan como toques. Sin la barra (página sin menú), cae a poner el atributo.
  */
-async function ponerTema(page: Page, tema: 'light' | 'dark'): Promise<void> {
+export async function ponerTema(page: Page, tema: 'light' | 'dark'): Promise<void> {
   const menu = page.getByRole('button', { name: 'Menú', exact: true })
   if (await menu.count() === 0) {
     await page.evaluate((x) => document.documentElement.setAttribute('data-theme', x), tema)
