@@ -8,6 +8,7 @@ import { LIST_ITEM_KEY, listPatchFrom } from '@/lib/draft/list-markers'
 import type { ApplyChangeManual } from '../hooks/useDraftActions'
 import type { TournamentConfig, PrizeConfig, PrizeKind } from '@/lib/draft/types'
 import { InlineFieldError, useFieldErrors } from '../components/InlineFieldError'
+import { addBtnStyle } from '../styles'
 
 export interface PremiosSectionProps {
   config: TournamentConfig
@@ -317,18 +318,6 @@ const removeBtnStyle: React.CSSProperties = {
   cursor: 'pointer',
 }
 
-const addBtnStyle: React.CSSProperties = {
-  alignSelf: 'flex-start',
-  padding: '8px 14px',
-  borderRadius: 8,
-  border: '1px dashed var(--brand-gold)',
-  background: 'transparent',
-  color: 'var(--brand-gold)',
-  fontFamily: '"DM Sans", sans-serif',
-  fontSize: 13,
-  fontWeight: 500,
-  cursor: 'pointer',
-}
 
 // ── Estilo del chip Gross/Neto. Mismo pattern que ComoJueganSection
 // (chip pill rounded-full, gold cuando activo, 120ms transition) — mantiene

@@ -23,6 +23,7 @@ import { opcionDeHoyosActual, opcionDeHoyosPorValor, opcionesDeHoyosDelTorneo } 
 import type { CourseOption } from '../types'
 import { InlineFieldError, useFieldErrors } from '../components/InlineFieldError'
 import { FechaEnPalabras } from '../components/FechaEnPalabras'
+import { addBtnStyle } from '../styles'
 
 export type { CourseOption }
 
@@ -130,7 +131,8 @@ export function RondasSection({ config, applyChange, courses }: RondasSectionPro
                   <InlineFieldError state={fieldError(`rounds.${idx}.date`)} />
                 </div>
 
-                <div style={fieldStyle} id={`r-course-${idx}`}>
+                {/* La cancha ocupa la fila entera: en media columna el nombre oficial del club se cortaba. */}
+                <div style={{ ...fieldStyle, gridColumn: '1 / -1' }} id={`r-course-${idx}`}>
                   <label style={labelStyle}>Cancha</label>
                   <CourseSelector
                     conGenero={false}
@@ -233,9 +235,9 @@ const rowStyle: React.CSSProperties = {
   flexDirection: 'column',
   gap: 10,
   padding: 12,
-  borderRadius: 10,
-  border: '1px solid var(--border)',
-  background: 'var(--input-bg)',
+  borderRadius: 12,
+  border: '1px solid var(--border-md)',
+  background: 'transparent',
 }
 
 const rowHeaderStyle: React.CSSProperties = {
@@ -244,18 +246,16 @@ const rowHeaderStyle: React.CSSProperties = {
   alignItems: 'center',
 }
 
+// Rótulo de texto, no pastilla de oro: el oro enmarca, no rellena (DESIGN.md P7).
 const roundBadgeStyle: React.CSSProperties = {
-  padding: '2px 10px',
-  borderRadius: 999,
-  background: 'var(--brand-gold)',
-  color: '#070d18',
-  fontSize: 12,
+  fontSize: 14,
   fontWeight: 600,
+  color: 'var(--text)',
 }
 
 const rowGridStyle: React.CSSProperties = {
   display: 'grid',
-  gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
+  gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
   gap: 10,
 }
 
@@ -286,13 +286,13 @@ const inputStyle: React.CSSProperties = {
 }
 
 const removeBtnStyle: React.CSSProperties = {
-  padding: '6px 12px',
-  borderRadius: 8,
-  border: '1px solid var(--border)',
+  minHeight: 44,
+  padding: '0 4px',
+  border: 'none',
   background: 'transparent',
-  color: 'var(--text-secondary)',
+  color: 'var(--text-2)',
   fontFamily: '"DM Sans", sans-serif',
-  fontSize: 12,
+  fontSize: 14,
   cursor: 'pointer',
 }
 
@@ -325,15 +325,3 @@ const avisoIconStyle: React.CSSProperties = {
   textAlign: 'center',
 }
 
-const addBtnStyle: React.CSSProperties = {
-  alignSelf: 'flex-start',
-  padding: '8px 14px',
-  borderRadius: 8,
-  border: '1px dashed var(--brand-gold)',
-  background: 'transparent',
-  color: 'var(--brand-gold)',
-  fontFamily: '"DM Sans", sans-serif',
-  fontSize: 13,
-  fontWeight: 500,
-  cursor: 'pointer',
-}
