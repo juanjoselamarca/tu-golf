@@ -47,10 +47,30 @@ verde las dos veces**.
 - `organizar-campeonato-*`: 12 en verde, 1 saltado y **1 roto por la misión**: `organizar-campeonato-flow` buscaba el
   texto viejo del pie («Falta elegir Gross o Neto»), que #1157 cambió por «Falta: nombre, fecha, cancha y Gross o
   Neto». La app está bien; el spec quedó atrás. No lo cazó el CI del PR porque los e2e con sesión corren una vez por
-  semana. Arreglado en este PR (el spec lee la línea «Falta: …» nueva).
+  semana. Arreglado en este PR (el spec lee la línea «Falta: …» nueva); después del arreglo pasa.
 - `simulacion-lb-*`: ver la sección siguiente.
 
-<!-- SIMULACIONES -->
+## Simulaciones del LB Open sobre `main`
+
+Corridas locales contra la base de pruebas, una a la vez, un worker, con el build de `main` (b4fc5caf8). Las tres
+que dependen del evento armado se corrieron en el orden que piden sus specs.
+
+| Spec | Resultado |
+|---|---|
+| `simulacion-lb-open` (completa) | ✅ 10,9 min |
+| `simulacion-lb-inscripcion` | ✅ 2,5 min |
+| `simulacion-lb-open` con `SIM_LB_HASTA=armado` → `simulacion-lb-perfiles` | ✅ 7,2 min → ✅ 2 de 2 (1,1 + 2,7 min) |
+| `simulacion-lb-tanda1-panel` (justo después) | ✅ 32 s |
+| `simulacion-lb-dia-dificil` | ❌ **anterior a la misión**, ver abajo |
+
+- **perfiles y tanda1-panel** fallaron en la primera pasada («sin Anotar Match 2» y el panel sin grupo «por
+  finalizar»). Se habían corrido después de la simulación completa, que deja el evento jugado y cerrado. perfiles pide
+  el evento recién armado (`SIM_LB_HASTA=armado`). Corridas en ese orden pasan las dos: no las rompió la misión.
+- **dia-dificil** inscribe a los jugadores con «Inscribirme» en `/torneo/<slug>/unirse`. Desde el 08-dic los torneos
+  de un evento dicen «Te inscribe el comité» (20fca7490), y desde el 10-dic se crean así (ec5466e3b). Por eso nadie
+  queda inscrito y el spec cae al armar los grupos. El spec no se actualizó entonces. Arreglarlo es cambiar esa parte
+  para que inscriba con `alta()` de `e2e/helpers/simulacion-lb/inscripcion.ts` («Agregar jugador» del comité). No
+  entró esta noche: queda pendiente.
 
 ## Capturas
 
@@ -97,6 +117,7 @@ del menú, como el usuario, y `e2e/capturas-tema-oscuro.spec.ts` comprueba que l
 
 ## Lo que quedó fuera y por qué
 
+- **`simulacion-lb-dia-dificil`** sigue rojo por la inscripción del comité (sección Simulaciones). Viene de antes de la misión.
 - **Toques que faltan** (de `2026-12-16-crear-torneo-minimo-toques.md`): cancha habitual (2 en A), «próximo
   sábado/domingo» (1 en A y C) y Ryder como opción directa (1 en B). Las metas ya se cumplen; no alcanzaba a hacerlos
   y revisarlos esta noche.
