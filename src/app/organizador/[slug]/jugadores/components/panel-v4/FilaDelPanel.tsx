@@ -75,7 +75,8 @@ export function FilaDelPanel({ titulo, detalle, estado = null, pendientes = null
       aria-controls={accion.controla}
       data-testid={testId}
       data-estado={estado ?? undefined}
-      style={{ ...estilo, width: destacada ? 'calc(100% + 32px)' : '100%', textAlign: 'left', font: 'inherit', background: destacada ? DESTACADA.background : 'transparent', border: 'none', borderBottom: destacada ? 'none' : FILA.borderBottom, cursor: 'pointer' }}
+      // Sin el atajo `border`: en el objeto iría después de `borderBottom` (la clave conserva su lugar) y la borraría.
+      style={{ ...estilo, width: destacada ? 'calc(100% + 32px)' : '100%', textAlign: 'left', font: 'inherit', background: destacada ? DESTACADA.background : 'transparent', borderTop: 'none', borderLeft: 'none', borderRight: 'none', cursor: 'pointer' }}
     >
       {contenido}
     </button>
