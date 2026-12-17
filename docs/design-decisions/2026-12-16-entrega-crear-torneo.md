@@ -17,6 +17,10 @@ corridas seguidas sobre `main`, un worker: **5 de 5 en verde las dos veces**.
 | C · Repetir el torneo anterior con otra fecha y los mismos jugadores | 66 | **6** | ≤ 6 | 6 |
 | Retomar un borrador viejo | — | pasa | — | — |
 
+El mismo spec comprueba además la lista pegada con basura (numeración, emojis, teléfonos, «Apellido, Nombre», un
+duplicado en minúsculas): cada duda se muestra y se arregla en un toque. Retomar un borrador viejo abre con lo suyo, y
+asomarse a «Crear torneo» no deja borradores en blanco.
+
 El diseño (#1157, #1158) no movió los toques: 11 / 11 / 26 / 6 antes y después. Los PRs que los bajaron: #1143, #1145,
 #1146, #1147 y #1152 (detalle toque por toque en `2026-12-16-crear-torneo-minimo-toques.md`).
 
@@ -37,8 +41,6 @@ verde las dos veces**.
 | Revisar e iniciar | ✅ el torneo pasa a «En curso» |
 | El organizador toma la tarjeta del grupo 1 y anota el hoyo 1 | ✅ |
 | El hoyo llega al leaderboard público (`/torneo/<slug>`, THRU 1) y al en vivo | ✅ |
-| Lista pegada con basura (numeración, emojis, teléfonos, «Apellido, Nombre», duplicado en minúsculas) | ✅ cada duda se muestra y se arregla en un toque (escenario «lista con dudas» de `crear-torneo-toques`) |
-| Retomar un borrador viejo | ✅ abre con lo suyo; asomarse a «Crear torneo» no deja borradores en blanco |
 
 **Otras suites sobre `main`** (una a la vez, un worker):
 
@@ -53,7 +55,7 @@ verde las dos veces**.
 ## Capturas
 
 En `img/2026-12-17-entrega/`, tomadas por los specs sobre `main` con los datos de prueba que ellos mismos crean, a
-393 px (Pixel 5) en claro y oscuro, y tres a 1280 px:
+393 px (Pixel 5) en claro y oscuro; tres pantallas también a 1280 px, en claro y oscuro:
 
 | Pantalla | Archivo |
 |---|---|
@@ -72,14 +74,16 @@ En `img/2026-12-17-entrega/`, tomadas por los specs sobre `main` con los datos d
 **Las capturas oscuras anteriores estaban mal tomadas.** Las del 16 y 17-dic (también las de `2026-12-17-implementado`)
 ponían `data-theme` a mano: la barra superior y la inferior, que siguen el tema de la app y no el atributo, salían
 claras sobre un cuerpo oscuro. No era un bug de la app. Ahora el helper cambia el tema con el selector «Claro / Oscuro»
-del menú, como el usuario, y un test lo comprueba.
+del menú, como el usuario, y `e2e/capturas-tema-oscuro.spec.ts` comprueba que las dos barras quedan oscuras.
 
 ## Hallazgos
 
 1. **Torneo de invitados: la hoja de inicio promete algo que no pasa.** Con los 24 pegados como lista (sin cuenta), la
    hoja «Iniciar torneo» dice «Sin anotador. Puedes iniciar así: cada jugador anota su tarjeta». Ninguno puede: no
-   tienen cuenta. El organizador tiene que ir a Tarjetas → «Cambiar» → «Tomar la tarjeta», grupo por grupo (6 veces en
-   el escenario A). Sigue igual que el 16-dic. Vive en `src/components/torneo/`, zona crítica: no se toca de noche.
+   tienen cuenta. Hay dos caminos, los dos grupo por grupo (6 veces en el escenario A): antes de iniciar, «Elegir» lleva
+   a Grupos para poner un anotador en cada uno (la regla acepta al organizador; no probé ese camino en la pantalla); ya
+   iniciado, Tarjetas → «Cambiar» → «Tomar la tarjeta», que es lo que hace el test. El texto vive en
+   `src/lib/data/tournaments/lista-de-chequeo-de-inicio.ts` (no es zona crítica).
 2. **La franja sin señal dice «Los scores se guardarán cuando vuelvas a tener internet»** mientras se agregan
    jugadores en el panel. Los jugadores no se guardan solos: hay que volver a tocar «Agregar». El aviso propio de la
    pantalla («No se agregó ninguno») sí es correcto. Además, sin señal aparece un segundo aviso, «No se pudo
@@ -97,8 +101,8 @@ del menú, como el usuario, y un test lo comprueba.
   sábado/domingo» (1 en A y C) y Ryder como opción directa (1 en B). Las metas ya se cumplen; no alcanzaba a hacerlos
   y revisarlos esta noche.
 - **Subpantallas del panel** (armar grupos, revisar e iniciar) sin el pulido del diseño; viven en zona crítica.
-- Hallazgos 1 a 3: el 1 es zona crítica y además decisión de producto; el 2 y el 3 son copy y comportamiento de
-  avisos globales.
+- Hallazgos 1 a 3: el texto del 1 depende de lo que decida Juanjo (decisión 1: si el organizador anota por defecto,
+  el texto cambia con eso); el 2 y el 3 son copy y comportamiento de avisos globales.
 
 ## Decisiones para Juanjo
 

@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { getTestUserId } from './ronda-fixture'
 
@@ -48,8 +48,8 @@ export async function borrarTorneosDePrueba(admin: SupabaseClient): Promise<void
 /**
  * Cambia el tema como lo cambia el usuario: con el selector «Claro / Oscuro» del menú. Poner `data-theme` a mano no
  * basta: la barra superior y la inferior leen el tema del contexto de React y quedaban claras sobre un cuerpo oscuro
- * (capturas del 16 y 17-dic). Los clics se despachan al elemento (no pasan por una hoja abierta encima) y no se
- * cuentan como toques. Sin la barra (página sin menú), cae a poner el atributo.
+ * (capturas del 16 y 17-dic). El clic se despacha al botón del selector, que está en el DOM con el menú cerrado: no
+ * abre el menú ni cierra una hoja abierta encima, y no se cuenta como toque. Sin la barra (página sin menú), cae a poner el atributo.
  */
 export async function ponerTema(page: Page, tema: 'light' | 'dark'): Promise<void> {
   const menu = page.getByRole('button', { name: 'Menú', exact: true })
@@ -58,10 +58,11 @@ export async function ponerTema(page: Page, tema: 'light' | 'dark'): Promise<voi
     return
   }
   if (await page.evaluate(() => document.documentElement.getAttribute('data-theme')) === tema) return
-  await menu.first().dispatchEvent('click')
-  await page.getByRole('group', { name: 'Tema' }).getByRole('button', { name: tema === 'dark' ? /Oscuro/ : /Claro/ }).dispatchEvent('click')
-  await page.getByRole('button', { name: 'Cerrar menú' }).dispatchEvent('click')
-  await page.waitForFunction((x) => document.documentElement.getAttribute('data-theme') === x, tema)
+  // Reintenta: recién cargada la página, el clic puede caer antes de que React hidrate el botón y no hacer nada.
+  await expect(async () => {
+    await page.getByRole('group', { name: 'Tema' }).getByRole('button', { name: tema === 'dark' ? /Oscuro/ : /Claro/ }).dispatchEvent('click')
+    await page.waitForFunction((x) => document.documentElement.getAttribute('data-theme') === x, tema, { timeout: 3_000 })
+  }).toPass({ timeout: 20_000 })
 }
 
 /** Con `TOQUES_CAPTURAS=<carpeta>`, la pantalla del momento en claro y en oscuro (evidencia del PR). No cuenta toques. */

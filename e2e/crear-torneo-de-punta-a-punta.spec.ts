@@ -3,7 +3,7 @@ import { adminDePruebas, simulacionHabilitada } from './helpers/simulacion-lb/ba
 import { getTestUserId } from './helpers/ronda-fixture'
 import { tapNav } from './helpers/tap-nav'
 import { TAP_COOLDOWN_MS } from '../src/hooks/useTapGuard'
-import { borrarTorneosDePrueba, capturar, fechaEn, listaParaPegar, ponerTema, PREFIJO_TOQUES } from './helpers/crear-torneo-toques'
+import { borrarTorneosDePrueba, capturar, fechaEn, listaParaPegar, PREFIJO_TOQUES } from './helpers/crear-torneo-toques'
 
 /**
  * Crear un torneo de punta a punta, como un organizador apurado (misión del 16-dic-2026, etapa 4): recargar a mitad
@@ -166,19 +166,4 @@ test('iniciar, anotar un hoyo y verlo en el leaderboard', async ({ page }) => {
   await page.goto(`/torneo/${slug}`)
   await expect(page.getByText('Andrés Prueba').first()).toBeVisible({ timeout: 30_000 })
   await capturar(page, 'punta-leaderboard')
-})
-
-// Las capturas de la entrega cambian el tema con `ponerTema`. Hasta el 17-dic ponían `data-theme` a mano y la barra
-// superior, que lee el tema del contexto de React, quedaba clara sobre un cuerpo oscuro en todas las capturas oscuras.
-test('el tema oscuro de las capturas oscurece también la barra superior', async ({ page }) => {
-  await page.goto('/organizador')
-  await ponerTema(page, 'dark')
-  const fondo = await page.getByRole('button', { name: 'Menú', exact: true }).evaluate((boton) => {
-    let el = boton.parentElement
-    while (el && getComputedStyle(el).position !== 'sticky') el = el.parentElement
-    return el ? getComputedStyle(el).backgroundColor : ''
-  })
-  const [r, g, b] = (fondo.match(/\d+/g) ?? ['255', '255', '255']).map(Number)
-  expect(r + g + b, `fondo de la barra en oscuro: ${fondo}`).toBeLessThan(150)
-  await ponerTema(page, 'light')
 })
