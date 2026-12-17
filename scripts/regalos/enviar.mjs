@@ -6,8 +6,10 @@
 import { readFileSync } from 'node:fs'
 import { createClient } from '@supabase/supabase-js'
 import deliver from '../../src/lib/push/deliver.ts'
+import subscriptions from '../../src/lib/push/subscriptions.ts'
 
 const { deliverToSubscriptions, sendWebPush, ensureVapidInitialized, TTL_ROUND_FINISHED_SECONDS } = deliver
+const { deleteStaleSubscriptions } = subscriptions
 const PROD = 'https://golfersplus.vercel.app'
 
 const args = process.argv.slice(2)
@@ -58,7 +60,10 @@ if (!enviar) { console.log('\nPrueba en seco. Para mandarlo de verdad, agrega --
 if (faltan.length) { console.error('\nNo se mandó: primero hay que promover a producción.'); process.exit(1) }
 
 const res = await deliverToSubscriptions(subs, payload, sendWebPush, { ttlSeconds: TTL_ROUND_FINISHED_SECONDS })
-console.log(`Llegó a ${res.sent} de ${subs.length}.`)
-if (res.staleEndpoints.length) console.log(`${res.staleEndpoints.length} registro(s) ya no existen (aparato o navegador que no se usa).`)
-if (res.transientFailed) console.log(`${res.transientFailed} falló por algo pasajero: se puede reintentar.`)
+// «Aceptado» es que Google lo recibió, no que el teléfono lo mostró. Los muertos se borran como en la app
+// (/api/push/send): ese dispositivo pide uno nuevo la próxima vez que abra Golfers+ (syncPushOnOpen).
+await deleteStaleSubscriptions(sb, res.staleEndpoints)
+console.log(`Google lo aceptó para ${res.sent} de ${subs.length} registro(s).`)
+if (res.staleEndpoints.length) console.log(`  ${res.staleEndpoints.length} registro(s) muerto(s), borrado(s): se renuevan al abrir la app.`)
+if (res.transientFailed) console.log(`  ${res.transientFailed} con falla pasajera: se puede reintentar.`)
 process.exit(res.sent ? 0 : 1)

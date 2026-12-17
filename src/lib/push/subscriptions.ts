@@ -28,7 +28,8 @@ export interface UpsertSubscriptionInput {
 }
 
 /**
- * Upsert por endpoint. Devuelve el id de la fila.
+ * Upsert por endpoint. Devuelve el id de la fila y si ya estaba: un endpoint que el
+ * dispositivo usaba y el servidor ya no tiene se borró por muerto (410/404 al enviar).
  *
  * Prueba de posesión: si el endpoint ya existe, el `auth` enviado tiene que
  * coincidir con el guardado. Si no, se rechaza SIN escribir — de otro modo un
@@ -38,7 +39,7 @@ export interface UpsertSubscriptionInput {
 export async function upsertPushSubscription(
   admin: SupabaseClient,
   input: UpsertSubscriptionInput,
-): Promise<{ id: string }> {
+): Promise<{ id: string; existed: boolean }> {
   const { subscription, userId } = input
 
   const { data: existing } = await admin
@@ -64,7 +65,7 @@ export async function upsertPushSubscription(
     .select('id')
     .single()
   if (error || !data) throw new Error(`push_subscriptions upsert: ${error?.message ?? 'sin fila'}`)
-  return { id: data.id as string }
+  return { id: data.id as string, existed: Boolean(existing) }
 }
 
 /**

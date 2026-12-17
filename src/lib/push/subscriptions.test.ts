@@ -21,13 +21,13 @@ function fakeAdmin(existing: { id: string; auth: string; user_id?: string | null
 describe('upsertPushSubscription — prueba de posesión (review I1)', () => {
   it('endpoint nuevo → escribe', async () => {
     const { admin, upsert } = fakeAdmin(null)
-    await expect(upsertPushSubscription(admin, { subscription: SUB })).resolves.toEqual({ id: 'new-id' })
+    await expect(upsertPushSubscription(admin, { subscription: SUB })).resolves.toEqual({ id: 'new-id', existed: false })
     expect(upsert).toHaveBeenCalledTimes(1)
   })
 
   it('endpoint existente con el MISMO auth → escribe (puede reasignar user_id: el dispositivo es el mismo)', async () => {
     const { admin, upsert } = fakeAdmin({ id: 'sub-1', auth: SUB.keys.auth })
-    await expect(upsertPushSubscription(admin, { subscription: SUB, userId: 'u-9' })).resolves.toEqual({ id: 'sub-1' })
+    await expect(upsertPushSubscription(admin, { subscription: SUB, userId: 'u-9' })).resolves.toEqual({ id: 'sub-1', existed: true })
     expect(upsert).toHaveBeenCalledWith(expect.objectContaining({ user_id: 'u-9' }), { onConflict: 'endpoint' })
   })
 
