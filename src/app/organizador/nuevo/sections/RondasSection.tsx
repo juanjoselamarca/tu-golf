@@ -23,7 +23,7 @@ import { opcionDeHoyosActual, opcionDeHoyosPorValor, opcionesDeHoyosDelTorneo } 
 import type { CourseOption } from '../types'
 import { InlineFieldError, useFieldErrors } from '../components/InlineFieldError'
 import { FechaEnPalabras } from '../components/FechaEnPalabras'
-import { addBtnStyle } from '../styles'
+import { addBtnStyle, removeBtnStyle } from '../styles'
 
 export type { CourseOption }
 
@@ -105,7 +105,7 @@ export function RondasSection({ config, applyChange, courses }: RondasSectionPro
                 <span style={roundBadgeStyle}>Ronda {round.round_number}</span>
                 <button
                   type="button"
-                  style={removeBtnStyle}
+                  style={{ ...removeBtnStyle, alignSelf: 'auto' }}
                   onClick={() => removeAt(idx)}
                 >
                   Eliminar
@@ -283,17 +283,6 @@ const inputStyle: React.CSSProperties = {
   fontFamily: '"DM Sans", sans-serif',
   fontSize: 13,
   outline: 'none',
-}
-
-const removeBtnStyle: React.CSSProperties = {
-  minHeight: 44,
-  padding: '0 4px',
-  border: 'none',
-  background: 'transparent',
-  color: 'var(--text-2)',
-  fontFamily: '"DM Sans", sans-serif',
-  fontSize: 14,
-  cursor: 'pointer',
 }
 
 // Aviso de cancha no apta. Ámbar y no rojo: no es un error del organizador,

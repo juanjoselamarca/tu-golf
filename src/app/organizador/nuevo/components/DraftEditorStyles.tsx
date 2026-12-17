@@ -67,6 +67,11 @@ export function DraftEditorStyles() {
     .draft-editor-form section [aria-invalid="true"]:focus {
       box-shadow: 0 0 0 3px var(--error-bg);
     }
+    /* Radios y casillas en el oro legible de la casa, no en el azul del navegador. */
+    .draft-editor-form section input[type="radio"],
+    .draft-editor-form section input[type="checkbox"] {
+      accent-color: var(--brand-on-bg);
+    }
 
     @media (prefers-reduced-motion: reduce) {
       .draft-editor-form section input,

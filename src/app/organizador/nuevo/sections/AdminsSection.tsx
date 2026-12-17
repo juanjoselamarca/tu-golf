@@ -113,7 +113,7 @@ export function AdminsSection({ collaborators, draftId }: AdminsSectionProps) {
               <span style={nameStyle}>{c.full_name ?? '(sin nombre)'}</span>
               {c.email && <span style={emailStyle}>{c.email}</span>}
             </div>
-            <span style={roleBadgeStyle(c.role)}>
+            <span style={roleLabelStyle}>
               {c.role === 'owner' ? 'Dueño' : 'Admin'}
             </span>
           </div>
@@ -237,18 +237,20 @@ const rowStyle: React.CSSProperties = {
   display: 'flex',
   alignItems: 'center',
   gap: 12,
-  padding: 10,
-  borderRadius: 10,
-  border: '1px solid var(--border)',
-  background: 'var(--input-bg)',
+  padding: '10px 12px',
+  borderRadius: 12,
+  border: '1px solid var(--border-md)',
+  background: 'transparent',
 }
 
 const avatarStyle: React.CSSProperties = {
   width: 36,
   height: 36,
   borderRadius: '50%',
-  background: 'var(--brand-gold)',
-  color: 'var(--brand-dark)',
+  // Igual que los avatares del encabezado: superficie con filete de oro legible, no un disco de oro.
+  background: 'var(--bg-surface)',
+  border: '1.5px solid var(--brand-on-bg)',
+  color: 'var(--text)',
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'center',
@@ -275,24 +277,20 @@ const nameStyle: React.CSSProperties = {
 }
 
 const emailStyle: React.CSSProperties = {
-  fontSize: 12,
+  fontSize: 13,
   color: 'var(--text-secondary)',
   whiteSpace: 'nowrap',
   overflow: 'hidden',
   textOverflow: 'ellipsis',
 }
 
-function roleBadgeStyle(role: 'owner' | 'admin'): React.CSSProperties {
-  return {
-    padding: '2px 10px',
-    borderRadius: 999,
-    fontSize: 11,
-    fontWeight: 600,
-    background: role === 'owner' ? 'var(--brand-gold)' : 'rgba(196,153,42,0.14)',
-    color: role === 'owner' ? '#fff' : 'var(--brand-gold)',
-    border: role === 'owner' ? '1px solid var(--brand-gold)' : '1px solid rgba(196,153,42,0.4)',
-    whiteSpace: 'nowrap',
-  }
+// El rol es un rótulo de texto, no una píldora (las píldoras son solo para estados, DESIGN.md):
+// el blanco sobre oro de antes no llegaba a 4,5:1.
+const roleLabelStyle: React.CSSProperties = {
+  fontSize: 13,
+  fontWeight: 600,
+  color: 'var(--text-2)',
+  whiteSpace: 'nowrap',
 }
 
 

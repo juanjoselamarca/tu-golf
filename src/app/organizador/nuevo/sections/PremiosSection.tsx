@@ -8,7 +8,19 @@ import { LIST_ITEM_KEY, listPatchFrom } from '@/lib/draft/list-markers'
 import type { ApplyChangeManual } from '../hooks/useDraftActions'
 import type { TournamentConfig, PrizeConfig, PrizeKind } from '@/lib/draft/types'
 import { InlineFieldError, useFieldErrors } from '../components/InlineFieldError'
-import { addBtnStyle } from '../styles'
+import {
+  addBtnStyle,
+  cardStyle,
+  emptyStyle,
+  fieldStyle,
+  inputStyle,
+  labelStyle,
+  listStyle,
+  removeBtnStyle,
+  rowGridStyle,
+  rowStyle,
+  titleStyle,
+} from '../styles'
 
 export interface PremiosSectionProps {
   config: TournamentConfig
@@ -177,7 +189,7 @@ export function PremiosSection({ config, applyChange }: PremiosSectionProps) {
                         {prize.kind != null && (
                           <button
                             type="button"
-                            style={kindClearStyle}
+                            style={{ ...removeBtnStyle, alignSelf: 'auto' }}
                             onClick={() => updateAt(idx, { kind: null })}
                             aria-label="Limpiar escala"
                           >
@@ -222,6 +234,7 @@ export function PremiosSection({ config, applyChange }: PremiosSectionProps) {
               type="button"
               style={removeBtnStyle}
               onClick={() => removeAt(idx)}
+              aria-label={`Eliminar premio ${prize.description || idx + 1}`}
             >
               Eliminar
             </button>
@@ -235,89 +248,6 @@ export function PremiosSection({ config, applyChange }: PremiosSectionProps) {
     </section>
   )
 }
-
-const cardStyle: React.CSSProperties = {
-  borderRadius: 14,
-  border: '1px solid var(--border)',
-  background: 'var(--card-bg)',
-  padding: 20,
-  fontFamily: '"DM Sans", sans-serif',
-  display: 'flex',
-  flexDirection: 'column',
-  gap: 14,
-}
-
-const titleStyle: React.CSSProperties = {
-  margin: 0,
-  fontSize: 18,
-  fontWeight: 600,
-  color: 'var(--text-primary)',
-}
-
-const emptyStyle: React.CSSProperties = {
-  margin: 0,
-  fontSize: 13,
-  fontStyle: 'italic',
-  color: 'var(--text-secondary)',
-}
-
-const listStyle: React.CSSProperties = {
-  display: 'flex',
-  flexDirection: 'column',
-  gap: 12,
-}
-
-const rowStyle: React.CSSProperties = {
-  display: 'flex',
-  flexDirection: 'column',
-  gap: 10,
-  padding: 12,
-  borderRadius: 10,
-  border: '1px solid var(--border)',
-  background: 'var(--input-bg)',
-}
-
-const rowGridStyle: React.CSSProperties = {
-  display: 'grid',
-  gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
-  gap: 10,
-}
-
-const fieldStyle: React.CSSProperties = {
-  display: 'flex',
-  flexDirection: 'column',
-  gap: 4,
-}
-
-const labelStyle: React.CSSProperties = {
-  fontSize: 12,
-  fontWeight: 500,
-  color: 'var(--text-secondary)',
-}
-
-const inputStyle: React.CSSProperties = {
-  padding: '8px 10px',
-  borderRadius: 8,
-  border: '1px solid var(--border)',
-  background: 'var(--input-bg)',
-  color: 'var(--text-primary)',
-  fontFamily: '"DM Sans", sans-serif',
-  fontSize: 13,
-  outline: 'none',
-}
-
-const removeBtnStyle: React.CSSProperties = {
-  alignSelf: 'flex-end',
-  padding: '6px 12px',
-  borderRadius: 8,
-  border: '1px solid var(--border)',
-  background: 'transparent',
-  color: 'var(--text-secondary)',
-  fontFamily: '"DM Sans", sans-serif',
-  fontSize: 12,
-  cursor: 'pointer',
-}
-
 
 // ── Estilo del chip Gross/Neto. Mismo pattern que ComoJueganSection
 // (chip pill rounded-full, gold cuando activo, 120ms transition) — mantiene
@@ -344,16 +274,4 @@ function kindChipStyle(active: boolean): React.CSSProperties {
     cursor: 'pointer',
     transition: 'background 150ms ease, border-color 150ms ease',
   }
-}
-
-const kindClearStyle: React.CSSProperties = {
-  padding: '6px 10px',
-  borderRadius: 999,
-  border: '1px solid transparent',
-  background: 'transparent',
-  color: 'var(--text-secondary)',
-  fontFamily: '"DM Sans", sans-serif',
-  fontSize: 11,
-  fontWeight: 500,
-  cursor: 'pointer',
 }
