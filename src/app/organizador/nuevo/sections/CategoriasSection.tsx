@@ -110,10 +110,11 @@ export function CategoriasSection({ config, applyChange }: CategoriasSectionProp
                   step="0.1"
                   style={{
                     ...inputStyle,
-                    ...(hcpRangeInvalid ? { border: '1px solid var(--error-border)' } : {}),
                     ...fieldError(`categories.${idx}.handicap_min`).borderStyle,
                   }}
                   {...fieldError(`categories.${idx}.handicap_min`).inputProps}
+                  // Rango al revés: aria-invalid lo pinta rojo (DraftEditorStyles) y lo anuncia.
+                  {...(hcpRangeInvalid ? { 'aria-invalid': true } : {})}
                   value={cat.handicap_min ?? ''}
                   onChange={(e) =>
                     updateAt(idx, {
@@ -132,10 +133,11 @@ export function CategoriasSection({ config, applyChange }: CategoriasSectionProp
                   step="0.1"
                   style={{
                     ...inputStyle,
-                    ...(hcpRangeInvalid ? { border: '1px solid var(--error-border)' } : {}),
                     ...fieldError(`categories.${idx}.handicap_max`).borderStyle,
                   }}
                   {...fieldError(`categories.${idx}.handicap_max`).inputProps}
+                  // Rango al revés: aria-invalid lo pinta rojo (DraftEditorStyles) y lo anuncia.
+                  {...(hcpRangeInvalid ? { 'aria-invalid': true } : {})}
                   value={cat.handicap_max ?? ''}
                   onChange={(e) =>
                     updateAt(idx, {

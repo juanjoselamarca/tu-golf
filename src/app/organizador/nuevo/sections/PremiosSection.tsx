@@ -189,7 +189,7 @@ export function PremiosSection({ config, applyChange }: PremiosSectionProps) {
                         {prize.kind != null && (
                           <button
                             type="button"
-                            style={kindClearStyle}
+                            style={{ ...removeBtnStyle, alignSelf: 'auto' }}
                             onClick={() => updateAt(idx, { kind: null })}
                             aria-label="Limpiar escala"
                           >
@@ -234,6 +234,7 @@ export function PremiosSection({ config, applyChange }: PremiosSectionProps) {
               type="button"
               style={removeBtnStyle}
               onClick={() => removeAt(idx)}
+              aria-label={`Eliminar premio ${prize.description || idx + 1}`}
             >
               Eliminar
             </button>
@@ -273,16 +274,4 @@ function kindChipStyle(active: boolean): React.CSSProperties {
     cursor: 'pointer',
     transition: 'background 150ms ease, border-color 150ms ease',
   }
-}
-
-const kindClearStyle: React.CSSProperties = {
-  padding: '6px 10px',
-  borderRadius: 999,
-  border: '1px solid transparent',
-  background: 'transparent',
-  color: 'var(--text-secondary)',
-  fontFamily: '"DM Sans", sans-serif',
-  fontSize: 11,
-  fontWeight: 500,
-  cursor: 'pointer',
 }
