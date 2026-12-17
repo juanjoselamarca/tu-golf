@@ -45,19 +45,19 @@ export function OtrasFormasDeEmpezar({ onVerOtras, onEmpezarEvento, entrandoAlEv
 
 // ── Styles ────────────────────────────────────────────────────────────
 
-const filaStyle: React.CSSProperties = { display: 'flex', flexWrap: 'wrap', gap: 8 }
+// Dos atajos de texto (ghost), sin caja: son caminos secundarios, no compiten con el formulario.
+const filaStyle: React.CSSProperties = { display: 'flex', flexWrap: 'wrap', columnGap: 24 }
 
 const opcionStyle: React.CSSProperties = {
   appearance: 'none',
-  flex: '1 1 150px',
   minHeight: 44,
-  padding: '8px 10px',
-  borderRadius: 10,
-  border: '1px solid var(--border)',
+  padding: 0,
+  border: 'none',
   background: 'transparent',
   color: 'var(--brand-on-bg)',
   fontFamily: 'inherit',
   fontSize: 14,
   fontWeight: 600,
   cursor: 'pointer',
+  textAlign: 'left',
 }

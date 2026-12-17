@@ -341,21 +341,19 @@ const chipRowStyle: React.CSSProperties = {
 }
 
 function kindChipStyle(active: boolean): React.CSSProperties {
+  // Mismo chip que «Cómo juegan»: el oro enmarca (P7) y el blanco sobre oro (2,65:1) no pasaba AA.
   return {
-    padding: '6px 12px',
-    borderRadius: 999,
-    border: active
-      ? '1px solid var(--brand-gold)'
-      : '1px solid var(--border)',
-    background: active
-      ? 'var(--brand-gold)'
-      : 'var(--input-bg)',
-    color: active ? '#fff' : 'var(--text-primary)',
+    minHeight: 44,
+    padding: '8px 14px',
+    borderRadius: 8,
+    border: active ? '1.5px solid var(--brand-on-bg)' : '1px solid var(--border)',
+    background: active ? 'rgba(196, 153, 42, 0.10)' : 'var(--input-bg)',
+    color: 'var(--text-primary)',
     fontFamily: '"DM Sans", sans-serif',
-    fontSize: 12,
-    fontWeight: 500,
+    fontSize: 14,
+    fontWeight: active ? 600 : 500,
     cursor: 'pointer',
-    transition: 'background 120ms ease, border-color 120ms ease, color 120ms ease',
+    transition: 'background 150ms ease, border-color 150ms ease',
   }
 }
 

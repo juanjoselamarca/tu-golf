@@ -130,7 +130,7 @@ export function RondasSection({ config, applyChange, courses }: RondasSectionPro
                   <InlineFieldError state={fieldError(`rounds.${idx}.date`)} />
                 </div>
 
-                <div style={fieldStyle}>
+                <div style={fieldStyle} id={`r-course-${idx}`}>
                   <label style={labelStyle}>Cancha</label>
                   <CourseSelector
                     conGenero={false}

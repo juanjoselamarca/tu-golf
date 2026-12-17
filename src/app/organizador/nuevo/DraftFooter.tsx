@@ -2,14 +2,16 @@
 
 // src/app/organizador/nuevo/DraftFooter.tsx
 //
-// Footer del editor del torneo. Sticky en desktop, inline en mobile.
-// Botón izquierda "Vista previa" (siempre habilitado).
-// Botón derecha "Crear torneo →" deshabilitado hasta isReadyToCreate.
+// Pie fijo del editor. Arriba, una línea «Falta: …» (lo-que-falta.ts) que lleva al primer campo al
+// tocarla; abajo «Vista previa» (siempre habilitada) y «Crear torneo →», el único botón de oro,
+// deshabilitado mientras haya un bloqueo. La línea y el botón leen la misma lista de bloqueos.
 
 import { useMemo, useState } from 'react'
 import type { TournamentConfig } from '@/lib/draft/types'
 import { validateGolfRules, type ValidationError } from '@/golf/tournament-config-validator'
 import type { CourseOption } from './types'
+import { idDelCampo, loQueFalta } from './lo-que-falta'
+import { focusFirstInvalidField } from './components/DraftSyncStatus'
 
 export interface DraftFooterProps {
   draftId: string
@@ -53,9 +55,10 @@ export function DraftFooter({ config, courses, onPreview, onCreate }: DraftFoote
   const ready =
     validation.isReadyToCreate && validation.errors.length === 0 && canchasNoAptas.length === 0
 
-  // Lista de motivos por los cuales el botón está bloqueado.
+  // Lista de motivos por los cuales el botón está bloqueado, en el orden del formulario
+  // (nombre y fecha, cancha, cómo juegan): la línea «Falta» los nombra en ese orden.
   const blockers = useMemo<ValidationError[]>(() => {
-    const out: ValidationError[] = [...validation.errors, ...canchasNoAptas]
+    const out: ValidationError[] = []
     if (!config.name?.trim()) {
       out.push({
         code: 'name_required',
@@ -86,8 +89,11 @@ export function DraftFooter({ config, courses, onPreview, onCreate }: DraftFoote
         })
       }
     })
+    out.push(...validation.errors, ...canchasNoAptas)
     return out
   }, [config, validation.errors, canchasNoAptas])
+
+  const falta = useMemo(() => loQueFalta(blockers), [blockers])
 
   const handleCreate = async () => {
     if (!ready || submitting) return
@@ -111,19 +117,10 @@ export function DraftFooter({ config, courses, onPreview, onCreate }: DraftFoote
       )}
 
       {!ready && blockers.length > 0 && (
-        <div style={blockersPanelStyle} role="status" aria-live="polite">
-          <div style={blockersTitleStyle}>Falta para poder crear el torneo:</div>
-          <ul style={blockersListStyle}>
-            {blockers.slice(0, 6).map((b, i) => (
-              <li key={`${b.code}-${i}`} style={blockersItemStyle}>
-                {b.message}
-              </li>
-            ))}
-            {blockers.length > 6 && (
-              <li style={blockersItemStyle}>...y {blockers.length - 6} más</li>
-            )}
-          </ul>
-        </div>
+        <button type="button" style={faltaStyle} onClick={() => irAlCampo(falta.primerCampo)} aria-live="polite">
+          <b style={faltaTituloStyle}>Falta:</b>{' '}
+          {[falta.datos, ...falta.reglas].filter(Boolean).join('. ')}
+        </button>
       )}
 
       <div style={rowStyle}>
@@ -144,6 +141,22 @@ export function DraftFooter({ config, courses, onPreview, onCreate }: DraftFoote
   )
 }
 
+/** Lleva al campo donde se corrige el primer bloqueo; sin un campo conocido, al primero marcado con error. */
+function irAlCampo(campo: string | null): void {
+  const id = idDelCampo(campo)
+  const caja = id ? document.getElementById(id) : null
+  const destino = caja?.matches('input, select, textarea, button')
+    ? caja
+    : caja?.querySelector<HTMLElement>('input, select, textarea, button')
+  if (!destino) {
+    focusFirstInvalidField()
+    return
+  }
+  const quieto = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  destino.scrollIntoView({ behavior: quieto ? 'auto' : 'smooth', block: 'center' })
+  destino.focus({ preventScroll: true })
+}
+
 const containerStyle: React.CSSProperties = {
   position: 'sticky',
   bottom: 'var(--bottom-nav-height)',
@@ -152,13 +165,14 @@ const containerStyle: React.CSSProperties = {
   zIndex: 20,
   // Sin barra inferior (el Navbar la esconde en /organizador/*) el pie toca el borde: el safe-area lo saca de la zona
   // del gesto del iPhone. Con barra, su alto ya lo incluye y el max deja los 12 px de siempre.
-  padding: '12px 20px max(12px, calc(12px + env(safe-area-inset-bottom, 0px) - var(--bottom-nav-height)))',
-  borderTop: '1px solid var(--border)',
-  background: 'var(--card-bg)',
+  padding: '8px 16px max(12px, calc(12px + env(safe-area-inset-bottom, 0px) - var(--bottom-nav-height)))',
+  margin: '0 -16px',
+  borderTop: '1px solid var(--border-md)',
+  background: 'var(--bg-surface)',
   fontFamily: '"DM Sans", sans-serif',
   display: 'flex',
   flexDirection: 'column',
-  gap: 8,
+  gap: 4,
 }
 
 const rowStyle: React.CSSProperties = {
@@ -167,69 +181,64 @@ const rowStyle: React.CSSProperties = {
   alignItems: 'center',
   justifyContent: 'space-between',
   gap: 12,
-  flexWrap: 'wrap',
 }
 
+// Fantasma: es navegación, no compite con el botón de oro.
 const previewButtonStyle: React.CSSProperties = {
   appearance: 'none',
   fontFamily: 'inherit',
   fontWeight: 600,
   fontSize: 14,
-  padding: '10px 16px',
-  borderRadius: 10,
-  border: '1px solid var(--border)',
-  background: 'var(--bg-surface)',
-  color: 'var(--text-primary)',
+  minHeight: 44,
+  padding: '0 4px',
+  border: 'none',
+  background: 'transparent',
+  color: 'var(--brand-on-bg)',
   cursor: 'pointer',
 }
 
+// Deshabilitado sin gris claro fijo (se veía blanco en oscuro): transparente, con el borde de los
+// campos y el texto en --text-2 (4,5:1 en ambos temas).
 const createButtonStyle = (ready: boolean, submitting: boolean): React.CSSProperties => ({
   appearance: 'none',
   fontFamily: 'inherit',
   fontWeight: 700,
   fontSize: 14,
-  padding: '10px 20px',
-  borderRadius: 10,
-  border: 'none',
-  background: ready ? 'var(--brand-gold)' : '#e5e7eb',
-  color: ready ? '#0a1419' : '#9ca3af',
+  minHeight: 44,
+  padding: '0 20px',
+  borderRadius: 8,
+  border: ready ? '1px solid var(--brand-gold)' : '1px solid var(--campo, var(--border-md))',
+  background: ready ? 'var(--brand-gold)' : 'transparent',
+  color: ready ? '#0a1419' : 'var(--text-2)',
   cursor: ready && !submitting ? 'pointer' : 'not-allowed',
-  boxShadow: ready ? '0 1px 2px rgba(0,0,0,0.05)' : 'none',
-  transition: 'background-color 0.15s ease',
+  transition: 'background-color 150ms ease',
   opacity: submitting ? 0.7 : 1,
 })
 
-// Panel persistente que lista los blockers de validación. Aparece DENTRO
-// del footer sticky, arriba del row de botones, para que el organizador
-// vea SIEMPRE qué falta sin tener que hacer hover (que no funciona en
-// mobile) o buscar tooltip flotante en otra parte de la pantalla.
-const blockersPanelStyle: React.CSSProperties = {
-  padding: '10px 12px',
-  borderRadius: 8,
-  background: 'rgba(196, 153, 42, 0.10)',
-  border: '1px solid rgba(196, 153, 42, 0.35)',
-  color: 'var(--text-primary)',
-  fontSize: 12,
+// La línea «Falta: …»: una o dos líneas de 13 px en el mismo pie, sin caja. Es un botón: tocarla
+// lleva al primer campo que falta (el pie fijo tapa el formulario, no hay que buscarlo a mano).
+const faltaStyle: React.CSSProperties = {
+  appearance: 'none',
+  display: '-webkit-box',
+  WebkitLineClamp: 2,
+  WebkitBoxOrient: 'vertical',
+  overflow: 'hidden',
+  width: '100%',
+  minHeight: 32,
+  padding: '6px 0 0',
+  border: 'none',
+  background: 'transparent',
+  textAlign: 'left',
+  fontFamily: 'inherit',
+  fontSize: 13,
   lineHeight: 1.35,
+  color: 'var(--text-2)',
+  cursor: 'pointer',
 }
 
-const blockersTitleStyle: React.CSSProperties = {
-  fontWeight: 700,
-  marginBottom: 6,
-  color: 'var(--brand-on-bg)',
-}
-
-const blockersListStyle: React.CSSProperties = {
-  margin: 0,
-  paddingLeft: 16,
-  display: 'flex',
-  flexDirection: 'column',
-  gap: 4,
-}
-
-const blockersItemStyle: React.CSSProperties = {
-  fontSize: 12,
-  lineHeight: 1.35,
+const faltaTituloStyle: React.CSSProperties = {
+  fontWeight: 600,
+  color: 'var(--text)',
 }
 
 const errorStyle: React.CSSProperties = {
