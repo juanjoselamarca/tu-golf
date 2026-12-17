@@ -164,6 +164,9 @@ export async function ensurePushSubscription(): Promise<PushSubscriptionPayload 
   }
 }
 
+/** `userId` de los avisos encendidos aquí sin saber la cuenta (setupPushNotifications): son de quien tenga la sesión. */
+const TURNED_ON_HERE = ''
+
 /**
  * Request permission, subscribe to push, and save subscription to server
  * (usuario autenticado). Returns true if fully set up.
@@ -172,12 +175,15 @@ export async function setupPushNotifications(): Promise<boolean> {
   const subscription = await ensurePushSubscription()
   if (!subscription) return false
 
+  // Encendido aquí por quien tenga la sesión: la revisión al abrir (syncPushOnOpen) se lo confirma al servidor a esa
+  // cuenta, aunque antes los avisos de este dispositivo fueran de otra.
+  writeSyncRecord({ userId: TURNED_ON_HERE })
   try {
-    // Encendido es encendido en el servidor: si no lo guardó, el interruptor no queda encendido.
+    // Sin sesión (espectador: lo registra /api/push/follow) el servidor responde 401. Con sesión, si no lo guardó (la IP
+    // del club sobre el límite), la revisión al abrir lo vuelve a intentar: el registro ya existe en el dispositivo.
     const saved = await postSubscription(subscription)
-    if (!saved.ok) {
+    if (!saved.ok && saved.status !== 401 && saved.status !== 429) {
       void captureError(new Error(`push setup: el servidor respondió ${saved.status}`), { context: 'push.setup', level: 'warning' })
-      return false
     }
 
     // Save local preference — enable all types by default on first setup
@@ -203,6 +209,9 @@ export async function unsubscribePush(): Promise<boolean> {
     const registration = await navigator.serviceWorker.ready
     const subscription = await registration.pushManager.getSubscription()
 
+    // Apagado a mano: una renovación pendiente no lo vuelve a encender.
+    const record = readSyncRecord()
+    if (record) writeSyncRecord({ userId: record.userId })
     if (subscription) {
       // Remove from server
       await deleteSubscriptionOnServer(subscription.endpoint)
@@ -335,7 +344,14 @@ export const PUSH_SYNC_RETRY_MS = 5 * 60 * 1000
 /** Sin service worker listo en este plazo (desarrollo, o un registro que falló) no se espera más. */
 const SW_READY_TIMEOUT_MS = 10_000
 
-interface PushSyncRecord { userId: string; endpoint?: string; at?: number }
+/**
+ * `renovando`: el registro se cambió (o se está cambiando) por uno nuevo y falta volver a seguir lo que este dispositivo
+ * sigue; cuenta los intentos ya hechos. Dura hasta lograrlo (renewPushOnOpen), cerrar sesión o apagar los avisos.
+ */
+interface PushSyncRecord { userId: string; endpoint?: string; at?: number; renovando?: number }
+
+/** Veces que se intenta volver a seguir lo de este dispositivo tras renovar: una ronda borrada nunca se logra. */
+export const PUSH_RENEW_TRIES = 3
 
 function readSyncRecord(): PushSyncRecord | null {
   try {
@@ -360,6 +376,39 @@ function resumeOwner(): string | null {
   }
 }
 
+/** Confirmado al servidor: queda anotado, sin perder una renovación pendiente de esta cuenta. */
+function confirmSync(userId: string, endpoint: string, now: number): void {
+  const record = readSyncRecord()
+  const renovando = record?.userId === userId ? record.renovando : undefined
+  writeSyncRecord({ userId, endpoint, at: now, ...(renovando === undefined ? {} : { renovando }) })
+}
+
+/** Antes de tocar el registro: si algo falla a mitad de camino, la próxima revisión sabe que estaba renovando. */
+function startRenewal(userId: string, record: PushSyncRecord | null): void {
+  const own = record?.userId === userId ? record : { userId }
+  writeSyncRecord({ ...own, userId, renovando: own.renovando ?? 0 })
+}
+
+/** Falta volver a seguir, para esta cuenta, lo que este dispositivo sigue (renewPushOnOpen). */
+export function pushRenewalPending(userId: string): boolean {
+  const record = readSyncRecord()
+  return record?.userId === userId && record.renovando !== undefined
+}
+
+/** Tras volver a seguir: `done` cierra la renovación; si no, cuenta el intento y se rinde a los PUSH_RENEW_TRIES. */
+export function settlePushRenewal(userId: string, done: boolean): void {
+  const record = readSyncRecord()
+  if (record?.userId !== userId || record.renovando === undefined) return
+  const { renovando, ...rest } = record
+  const tries = renovando + 1
+  if (done || tries >= PUSH_RENEW_TRIES) {
+    if (!done) void captureError(new Error('push: tras renovar no se pudo volver a seguir todo'), { context: 'push.sync', level: 'warning' })
+    writeSyncRecord(rest)
+  } else {
+    writeSyncRecord({ ...rest, renovando: tries })
+  }
+}
+
 async function serviceWorkerReady(): Promise<ServiceWorkerRegistration | null> {
   let timer: ReturnType<typeof setTimeout> | undefined
   const registration = await Promise.race([
@@ -380,16 +429,16 @@ export type PushSyncResult =
   | 'sin-soporte' | 'sin-permiso' | 'apagado' | 'espera' | 'al-dia' | 'confirmado' | 'recuperado' | 'detenido' | 'fallo'
 
 /** Último intento fallido en esta página: se espera PUSH_SYNC_RETRY_MS antes de volver a intentar. */
-let lastSyncFailureAt = 0
+let lastSyncFailureAt: number | null = null
 
 /** Para las pruebas: cada una parte sin intentos fallidos anteriores. */
 export function resetPushSyncBackoff(): void {
-  lastSyncFailureAt = 0
+  lastSyncFailureAt = null
 }
 
 /** Avisa que este dispositivo perdió su registro: es la señal para ver cuánto pasa y en qué teléfonos. */
-function reportLost(motivo: string): void {
-  void captureError(new Error(`push: registro perdido (${motivo}), renovado`), {
+function reportLost(motivo: string, renovado = true): void {
+  void captureError(new Error(`push: registro perdido (${motivo})${renovado ? ', renovado' : ''}`), {
     context: 'push.sync',
     level: 'warning',
     meta: { motivo, standalone: isStandalonePWA() },
@@ -415,10 +464,11 @@ export async function syncPushOnOpen(
   const halted = () => stopped() || pushReleases !== releasesAtStart
   // Volviendo tras cerrar sesión: resumePushOnSignIn lo hace, con lo que seguía. Dos a la vez se pisan.
   if (pushResumeFor(userId) !== null) return 'espera'
-  if (now - lastSyncFailureAt < PUSH_SYNC_RETRY_MS) return 'espera'
+  if (lastSyncFailureAt !== null && now - lastSyncFailureAt < PUSH_SYNC_RETRY_MS) return 'espera'
   const record = readSyncRecord()
   const owner = resumeOwner()
-  const mine = record ? record.userId === userId : owner === null || owner === userId
+  const mine = record ? record.userId === userId || record.userId === TURNED_ON_HERE : owner === null || owner === userId
+  const renewing = mine && record?.renovando !== undefined
   if (Notification.permission !== 'granted') {
     // Una sola vez: tenía avisos confirmados aquí y el permiso desapareció.
     if (mine && record?.endpoint) {
@@ -445,33 +495,51 @@ export async function syncPushOnOpen(
     const payload = toPayload(current)
 
     if (!current || !payload) {
-      if (!mine || !getNotifPrefs().enabled) return 'apagado'
+      // Una renovación que quedó a medias también vale: quien solo sigue torneos no tiene el interruptor encendido.
+      if (!mine || !(getNotifPrefs().enabled || renewing)) return 'apagado'
       // Safari exige un toque del usuario para suscribir: ahí se recupera desde Perfil, no sola.
       if (isIOS()) return 'apagado'
       if (halted()) return 'detenido'
+      startRenewal(userId, record)
       const fresh = toPayload(await createSubscription(registration))
       if (!fresh) return failed(undefined, new Error('push sync: suscripción sin claves'))
       if (halted()) return 'detenido'
       const saved = await postSubscription(fresh)
       if (!saved.ok) return failed(saved.status)
       reportLost('sin registro en el navegador')
-      writeSyncRecord({ userId, endpoint: fresh.endpoint, at: now })
+      confirmSync(userId, fresh.endpoint, now)
       return 'recuperado'
     }
 
-    if (mine && record?.endpoint === payload.endpoint && record.at && now - record.at < PUSH_SYNC_EVERY_MS) return 'al-dia'
+    // De otra cuenta, que no la soltó al cerrar sesión: no pasa a esta. Encender los avisos en Perfil la hace suya.
+    if (!mine) return 'apagado'
+    if (record?.endpoint === payload.endpoint && record.at && now - record.at < PUSH_SYNC_EVERY_MS) return 'al-dia'
     if (halted()) return 'detenido'
     const saved = await postSubscription(payload)
     if (!saved.ok) return failed(saved.status)
     // El servidor la tenía: sigue viva. O no la tenía, pero este dispositivo nunca se la había confirmado: es recién
-    // creada (encender los avisos en Perfil mientras corre esta revisión) y su propio POST viene en camino.
-    if (!saved.nuevo || !mine || record?.endpoint !== payload.endpoint) {
-      writeSyncRecord({ userId, endpoint: payload.endpoint, at: now })
+    // creada (encender los avisos en Perfil mientras corre esta revisión, con su propio POST en camino), o la que creó
+    // una renovación que no alcanzó a guardarla. Ahora quedó guardada.
+    if (!saved.nuevo || record?.endpoint !== payload.endpoint) {
+      confirmSync(userId, payload.endpoint, now)
+      if (saved.nuevo && renewing) {
+        reportLost('renovación que no alcanzó a guardarse')
+        return 'recuperado'
+      }
       return 'confirmado'
     }
 
     // Se la había confirmado y ya no la tiene: la borró por muerta al enviar. La misma no sirve; se cambia por una nueva.
-    if (isIOS()) return 'apagado'
+    if (isIOS()) {
+      // Safari no deja suscribir sin un toque. Se suelta la muerta (y sale del servidor, que la acaba de volver a
+      // guardar): Perfil muestra los avisos apagados y encenderlos ahí crea una nueva.
+      await current.unsubscribe().catch(() => false)
+      void deleteSubscriptionOnServer(payload.endpoint).catch(() => { /* el próximo envío la borra con su 410 */ })
+      reportLost('iPhone: queda apagado hasta encenderlo en Perfil', false)
+      writeSyncRecord({ userId })
+      return 'apagado'
+    }
+    startRenewal(userId, record)
     await current.unsubscribe().catch(() => false)
     if (halted()) return 'detenido'
     const fresh = toPayload(await createSubscription(registration))
@@ -483,7 +551,7 @@ export async function syncPushOnOpen(
     // La muerta se acaba de volver a guardar al preguntar: fuera, para que el próximo envío no la intente.
     void deleteSubscriptionOnServer(payload.endpoint).catch(() => { /* el próximo envío la borra con su 410 */ })
     reportLost('el servidor lo había borrado por muerto')
-    writeSyncRecord({ userId, endpoint: fresh.endpoint, at: now })
+    confirmSync(userId, fresh.endpoint, now)
     return 'recuperado'
   } catch (err) {
     return failed(undefined, err)

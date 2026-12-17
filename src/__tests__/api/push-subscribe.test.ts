@@ -56,4 +56,18 @@ describe('POST /api/push/subscribe', () => {
     expect(res.status).toBe(401)
     expect(upsertPushSubscription).not.toHaveBeenCalled()
   })
+
+  it('el límite es por cuenta: en el wifi del club (una sola IP) una cuenta no deja sin guardar a las demás', async () => {
+    vi.mocked(upsertPushSubscription).mockResolvedValue({ id: 's1', existed: true })
+    const sameIp = () => new NextRequest('http://localhost/api/push/subscribe', {
+      method: 'POST',
+      body: JSON.stringify({ subscription: SUB }),
+      headers: { 'content-type': 'application/json', 'x-forwarded-for': '10.9.9.9' },
+    })
+    getUserMock.mockResolvedValue({ data: { user: { id: 'limite-a' } } })
+    for (let i = 0; i < 10; i++) expect((await POST(sameIp())).status).toBe(200)
+    expect((await POST(sameIp())).status).toBe(429)
+    getUserMock.mockResolvedValue({ data: { user: { id: 'limite-b' } } })
+    expect((await POST(sameIp())).status).toBe(200)
+  })
 })

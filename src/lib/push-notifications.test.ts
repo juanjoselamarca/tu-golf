@@ -21,6 +21,9 @@ import {
   syncPushOnOpen,
   setupPushNotifications,
   resetPushSyncBackoff,
+  pushRenewalPending,
+  settlePushRenewal,
+  PUSH_RENEW_TRIES,
   PUSH_SYNC_EVERY_MS,
   PUSH_SYNC_RETRY_MS,
 } from './push-notifications'
@@ -613,6 +616,75 @@ describe('syncPushOnOpen — renovar el registro al abrir', () => {
     expect(subscribe).not.toHaveBeenCalled()
   })
 
+  it('si el POST del registro nuevo falla, la próxima revisión lo guarda y sigue renovando', async () => {
+    device('granted')
+    await confirmadoYLuegoBorrado()
+    respond({ 'POST /api/push/subscribe': { body: { nuevo: true } } })
+    let posts = 0
+    fetchMock.mockImplementation((url: string, init: RequestInit) => {
+      const fail = init.method === 'POST' && ++posts === 2
+      return Promise.resolve({ ok: !fail, status: fail ? 429 : 200, json: () => Promise.resolve({ nuevo: true }) })
+    })
+    await expect(syncPushOnOpen('u1', { now: T0 })).resolves.toBe('fallo')
+    expect(pushRenewalPending('u1')).toBe(true)
+    await expect(syncPushOnOpen('u1', { now: T0 + PUSH_SYNC_RETRY_MS })).resolves.toBe('recuperado')
+    expect(posted(2)).toBe('https://fcm.example/nuevo')
+    expect(pushRenewalPending('u1')).toBe(true)
+  })
+
+  it('si tras soltar la muerta no pudo crear otra, la reintenta aunque solo siga torneos (interruptor apagado)', async () => {
+    device('granted')
+    await confirmadoYLuegoBorrado()
+    subscribe.mockRejectedValueOnce(new Error('sin red'))
+    await expect(syncPushOnOpen('u1', { now: T0 })).resolves.toBe('fallo')
+    current = null
+    await expect(syncPushOnOpen('u1', { now: T0 + PUSH_SYNC_RETRY_MS })).resolves.toBe('recuperado')
+  })
+
+  it('apagar los avisos en Perfil corta una renovación pendiente', async () => {
+    device('granted')
+    await confirmadoYLuegoBorrado()
+    subscribe.mockRejectedValueOnce(new Error('sin red'))
+    await syncPushOnOpen('u1', { now: T0 })
+    await unsubscribePush()
+    current = null
+    expect(pushRenewalPending('u1')).toBe(false)
+    await expect(syncPushOnOpen('u1', { now: T0 + PUSH_SYNC_RETRY_MS })).resolves.toBe('apagado')
+  })
+
+  it('volver a seguir se reintenta hasta lograrlo, con tope', () => {
+    localStorage.setItem('golfers-push-sync', JSON.stringify({ userId: 'u1', endpoint: 'e', at: 1, renovando: 0 }))
+    for (let i = 1; i < PUSH_RENEW_TRIES; i++) {
+      settlePushRenewal('u1', false)
+      expect(pushRenewalPending('u1')).toBe(true)
+    }
+    settlePushRenewal('u1', false)
+    expect(pushRenewalPending('u1')).toBe(false)
+    expect(captureError).toHaveBeenCalledOnce()
+    expect(JSON.parse(localStorage.getItem('golfers-push-sync')!)).toEqual({ userId: 'u1', endpoint: 'e', at: 1 })
+    localStorage.setItem('golfers-push-sync', JSON.stringify({ userId: 'u1', renovando: 1 }))
+    settlePushRenewal('u1', true)
+    expect(pushRenewalPending('u1')).toBe(false)
+  })
+
+  it('un registro de otra cuenta que no se soltó al cerrar sesión no pasa a esta', async () => {
+    device('granted')
+    localStorage.setItem('golfers-push-sync', JSON.stringify({ userId: 'u1' }))
+    await expect(syncPushOnOpen('u2', { now: T0 })).resolves.toBe('apagado')
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('en iPhone, un registro muerto se suelta: Perfil lo muestra apagado y el servidor no lo intenta más', async () => {
+    device('granted', 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 Version/17.4 Mobile/15E148 Safari/604.1', true)
+    await confirmadoYLuegoBorrado()
+    const muerto = current!
+    await expect(syncPushOnOpen('u1', { now: T0 })).resolves.toBe('apagado')
+    expect(muerto.unsubscribe).toHaveBeenCalledOnce()
+    expect(subscribe).not.toHaveBeenCalled()
+    expect(JSON.parse(calls('DELETE')[0][1].body)).toEqual({ endpoint: 'https://fcm.example/vivo' })
+    expect(captureError).toHaveBeenCalledOnce()
+  })
+
   it('stopped corta antes de tocar el servidor', async () => {
     device('granted')
     await expect(syncPushOnOpen('u1', { now: T0, stopped: () => true })).resolves.toBe('detenido')
@@ -659,13 +731,26 @@ describe('setupPushNotifications', () => {
     vi.stubGlobal('fetch', fetchMock)
     localStorage.clear()
     captureError.mockClear()
+    resetPushSyncBackoff()
   })
   afterEach(() => { vi.unstubAllGlobals() })
 
-  it('si el servidor no guardó el registro, el interruptor no queda encendido', async () => {
-    fetchMock.mockResolvedValue({ ok: false, status: 500, json: () => Promise.resolve({}) })
-    await expect(setupPushNotifications()).resolves.toBe(false)
-    expect(localStorage.getItem('golfers-notif-prefs')).toBeNull()
+  it('si el servidor no lo guardó (la IP del club sobre el límite) queda encendido: la revisión al abrir lo guarda', async () => {
+    fetchMock.mockResolvedValue({ ok: false, status: 429, json: () => Promise.resolve({}) })
+    await expect(setupPushNotifications()).resolves.toBe(true)
+    expect(JSON.parse(localStorage.getItem('golfers-notif-prefs')!).enabled).toBe(true)
+    expect(captureError).not.toHaveBeenCalled()
+    fetchMock.mockResolvedValue({ ok: true, status: 200, json: () => Promise.resolve({ nuevo: true }) })
+    await expect(syncPushOnOpen('u1', { now: 1 })).resolves.toBe('confirmado')
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('encendido aquí después de que otra cuenta cerró sesión, es de la cuenta con sesión', async () => {
+    fetchMock.mockResolvedValue({ ok: true, status: 200, json: () => Promise.resolve({ nuevo: false }) })
+    localStorage.setItem('golfers-push-sync', JSON.stringify({ userId: 'u1' }))
+    await expect(syncPushOnOpen('u2', { now: 1 })).resolves.toBe('apagado')
+    await setupPushNotifications()
+    await expect(syncPushOnOpen('u2', { now: 2 })).resolves.toBe('confirmado')
   })
 
   it('guardado, queda encendido', async () => {
