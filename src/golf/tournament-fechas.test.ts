@@ -132,6 +132,16 @@ describe('validarFechasDeTorneo — reglas del config', () => {
     expect(mal[0].field).toBe('rounds[1].date')
   })
 
+  it('con las rondas desordenadas en el array, field apunta a la POSICIÓN de la ronda con el error', () => {
+    const e = validarFechasDeTorneo(
+      { date_start: '2026-10-10', rounds: [ronda(2, '0001-01-01'), ronda(1, '2026-10-10')] },
+      HOY,
+    )
+    expect(e.map((x) => x.code)).toEqual(['round_date_muy_pasada'])
+    expect(e[0].field).toBe('rounds[0].date')
+    expect(e[0].message).toMatch(/Ronda 2/)
+  })
+
   it('el orden se juzga por round_number, no por posición en el array', () => {
     const e = validarFechasDeTorneo(
       { date_start: '2026-10-10', rounds: [ronda(2, '2026-10-09'), ronda(1, '2026-10-10')] },
