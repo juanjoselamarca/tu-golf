@@ -106,9 +106,11 @@ export function EventoCard({ evento, torneos }: { evento: EventoDeLaLista; torne
         </div>
         <ChevronRight size={20} aria-hidden="true" style={{ color: 'var(--text-2)', flexShrink: 0, marginTop: 14 }} />
       </div>
-      <ul>
+      {/* Los torneos del evento van sangrados con un filete a la izquierda: se leen como parte del evento, no como
+          filas sueltas de la lista. */}
+      <ul className="mb-3 ml-1 border-l pl-4" style={{ borderColor: 'var(--border-md)' }}>
         {torneos.map((t, i) => (
-          <li key={t.id} className={`py-3.5${i > 0 ? ' border-t' : ''}`} style={{ borderColor: 'var(--border)' }}>
+          <li key={t.id} className={`py-3${i > 0 ? ' border-t' : ''}`} style={{ borderColor: 'var(--border)' }}>
             <ResumenDelTorneo t={t} nombre={nombreEnElEvento(t.name, evento.nombre)} inscribeElComite />
           </li>
         ))}
