@@ -65,7 +65,5 @@ const res = await deliverToSubscriptions(subs, payload, sendWebPush, { ttlSecond
 await deleteStaleSubscriptions(sb, res.staleEndpoints)
 console.log(`Google lo aceptó para ${res.sent} de ${subs.length} registro(s).`)
 if (res.staleEndpoints.length) console.log(`  ${res.staleEndpoints.length} registro(s) muerto(s), borrado(s): se renuevan al abrir la app.`)
-if (res.transientFailed) console.log(`  ${res.transientFailed} con falla pasajera.`)
-if (res.staleEndpoints.length) console.log(`${res.staleEndpoints.length} registro(s) ya no existen (aparato o navegador que no se usa).`)
-if (res.transientFailed) console.log(`${res.transientFailed} falló por algo pasajero: se puede reintentar.`)
+if (res.transientFailed) console.log(`  ${res.transientFailed} con falla pasajera: se puede reintentar.`)
 process.exit(res.sent ? 0 : 1)

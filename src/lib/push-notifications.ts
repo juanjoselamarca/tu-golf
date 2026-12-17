@@ -102,6 +102,39 @@ export async function getCurrentPushSubscription(): Promise<PushSubscriptionPayl
   }
 }
 
+/** La única forma de suscribir este dispositivo: con la clave VAPID de Golfers+ y avisos siempre visibles. */
+function createSubscription(registration: ServiceWorkerRegistration): Promise<PushSubscription> {
+  return registration.pushManager.subscribe({
+    userVisibleOnly: true,
+    applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY) as BufferSource,
+  })
+}
+
+/**
+ * Guarda el registro de este dispositivo para la cuenta con sesión. `nuevo`: el servidor no lo tenía (si el dispositivo
+ * ya lo usaba, lo borró por muerto al enviar). Lanza solo sin red.
+ */
+async function postSubscription(subscription: PushSubscriptionPayload): Promise<{ ok: boolean; status: number; nuevo: boolean }> {
+  const res = await fetch('/api/push/subscribe', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ subscription }),
+  })
+  // Un cuerpo ilegible no anula el guardado: solo no se sabe si era nuevo.
+  const body = res.ok ? await Promise.resolve().then(() => res.json()).catch(() => null) as { nuevo?: boolean } | null : null
+  return { ok: res.ok, status: res.status, nuevo: body?.nuevo === true }
+}
+
+/** Saca este endpoint de la cuenta con sesión. `keepalive`: sobrevive a la navegación (cierre de sesión). */
+function deleteSubscriptionOnServer(endpoint: string, { keepalive = false }: { keepalive?: boolean } = {}): Promise<Response> {
+  return fetch('/api/push/subscribe', {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ endpoint }),
+    ...(keepalive ? { keepalive } : {}),
+  })
+}
+
 /**
  * Garantiza una suscripción push del dispositivo: pide permiso si hace falta,
  * reutiliza la existente o crea una con la VAPID key. Es la identidad con la
@@ -124,11 +157,7 @@ export async function ensurePushSubscription(): Promise<PushSubscriptionPayload 
     const registration = await navigator.serviceWorker.ready
     const existing = toPayload(await registration.pushManager.getSubscription())
     if (existing) return existing
-    const created = await registration.pushManager.subscribe({
-      userVisibleOnly: true,
-      applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY) as BufferSource,
-    })
-    return toPayload(created)
+    return toPayload(await createSubscription(registration))
   } catch (err) {
     void captureError(err, { context: 'push.ensure-subscription', level: 'warning' })
     return null
@@ -144,11 +173,12 @@ export async function setupPushNotifications(): Promise<boolean> {
   if (!subscription) return false
 
   try {
-    await fetch('/api/push/subscribe', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ subscription }),
-    })
+    // Encendido es encendido en el servidor: si no lo guardó, el interruptor no queda encendido.
+    const saved = await postSubscription(subscription)
+    if (!saved.ok) {
+      void captureError(new Error(`push setup: el servidor respondió ${saved.status}`), { context: 'push.setup', level: 'warning' })
+      return false
+    }
 
     // Save local preference — enable all types by default on first setup
     setNotifPrefs({ enabled: true, player: true, spectator: true })
@@ -175,11 +205,7 @@ export async function unsubscribePush(): Promise<boolean> {
 
     if (subscription) {
       // Remove from server
-      await fetch('/api/push/subscribe', {
-        method: 'DELETE',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ endpoint: subscription.endpoint }),
-      })
+      await deleteSubscriptionOnServer(subscription.endpoint)
       // Unsubscribe locally
       await subscription.unsubscribe()
     }
@@ -205,6 +231,9 @@ export async function outlastsSignOutBudget(work: Promise<unknown>): Promise<boo
   return timedOut
 }
 
+/** Cierres de sesión en esta página: una revisión que empezó antes de uno se detiene. */
+let pushReleases = 0
+
 /**
  * On sign-out this device stops getting what its user follows: the server drops it while the session still holds,
  * and the browser drops the subscription too, so a request that never lands still leaves a dead endpoint that the
@@ -212,20 +241,17 @@ export async function outlastsSignOutBudget(work: Promise<unknown>): Promise<boo
  * (resumePushOnSignIn). Never holds sign-out longer than SIGN_OUT_PUSH_BUDGET_MS.
  */
 export async function releasePushOnSignOut(userId: string | null, followed: unknown): Promise<void> {
-  // Los avisos encendidos aquí eran de esta cuenta: quien entre después no los hereda (syncPushOnOpen).
+  // Los avisos encendidos aquí eran de esta cuenta: quien entre después no los hereda (syncPushOnOpen), y una revisión
+  // que iba a mitad de camino no vuelve a suscribir este dispositivo después de soltarlo.
   if (userId) writeSyncRecord({ userId })
+  pushReleases++
   const release = (async () => {
     const registration = await navigator.serviceWorker?.getRegistration()
     const subscription = await registration?.pushManager?.getSubscription()
     if (!subscription) return
     if (userId) try { localStorage.setItem(RESUME_PUSH_KEY, JSON.stringify({ userId, followed })) } catch { /* private mode / no storage */ }
     const [deleted, unsubscribed] = await Promise.allSettled([
-      fetch('/api/push/subscribe', {
-        method: 'DELETE',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ endpoint: subscription.endpoint }),
-        keepalive: true,
-      }).then((res) => { if (!res.ok) throw new Error(`push sign-out: server answered ${res.status}`) }),
+      deleteSubscriptionOnServer(subscription.endpoint, { keepalive: true }).then((res) => { if (!res.ok) throw new Error(`push sign-out: server answered ${res.status}`) }),
       subscription.unsubscribe(),
     ])
     // Either one is enough; with neither, this device keeps getting what the account follows.
@@ -282,13 +308,9 @@ export async function resumePushOnSignIn<T>(userId: string, stopped: () => boole
   const subscription = await ensurePushSubscription()
   if (!subscription || stopped()) return null
   try {
-    const res = await fetch('/api/push/subscribe', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ subscription }),
-    })
-    if (res.ok) return followed
-    void captureError(new Error(`push resume: server answered ${res.status}`), { context: 'push.resume', level: 'warning' })
+    const saved = await postSubscription(subscription)
+    if (saved.ok) return followed
+    void captureError(new Error(`push resume: server answered ${saved.status}`), { context: 'push.resume', level: 'warning' })
   } catch (err) {
     void captureError(err, { context: 'push.resume', level: 'warning' })
   }
@@ -303,8 +325,13 @@ export async function resumePushOnSignIn<T>(userId: string, stopped: () => boole
 
 /** Lo último que este dispositivo le confirmó al servidor, y de quién. */
 const PUSH_SYNC_KEY = 'golfers-push-sync'
-/** Con el registro vivo y confirmado, se vuelve a confirmar a lo más cada esto: abrir la app no es un POST. */
-export const PUSH_SYNC_EVERY_MS = 60 * 60 * 1000
+/**
+ * Con el registro vivo y confirmado, se vuelve a confirmar a lo más cada esto: abrir la app no es un POST. Es también
+ * lo que más puede tardar en recuperarse un registro que el servidor borró por muerto (en torneo, minutos importan).
+ */
+export const PUSH_SYNC_EVERY_MS = 10 * 60 * 1000
+/** Tras un intento fallido (sin señal, servidor caído, la IP del club sobre el límite) no se reintenta antes de esto. */
+export const PUSH_SYNC_RETRY_MS = 5 * 60 * 1000
 /** Sin service worker listo en este plazo (desarrollo, o un registro que falló) no se espera más. */
 const SW_READY_TIMEOUT_MS = 10_000
 
@@ -323,6 +350,16 @@ function writeSyncRecord(record: PushSyncRecord): void {
   try { localStorage.setItem(PUSH_SYNC_KEY, JSON.stringify(record)) } catch { /* modo privado / sin espacio */ }
 }
 
+/** De quién es la marca que deja releasePushOnSignOut, aunque ya no tenga nada que seguir. */
+function resumeOwner(): string | null {
+  try {
+    const marker = JSON.parse(localStorage.getItem(RESUME_PUSH_KEY) ?? 'null') as { userId?: unknown } | null
+    return typeof marker?.userId === 'string' ? marker.userId : null
+  } catch {
+    return null
+  }
+}
+
 async function serviceWorkerReady(): Promise<ServiceWorkerRegistration | null> {
   let timer: ReturnType<typeof setTimeout> | undefined
   const registration = await Promise.race([
@@ -335,12 +372,22 @@ async function serviceWorkerReady(): Promise<ServiceWorkerRegistration | null> {
 
 /**
  * `confirmado`/`al-dia`: el registro sigue y el servidor lo tiene. `recuperado`: estaba perdido o muerto y quedó uno
- * nuevo. `apagado`: los avisos no están encendidos para este usuario en este dispositivo. `sin-permiso`: el navegador no
- * los permite (nunca se pide permiso acá).
+ * nuevo, sin lo que seguía (renewPushOnOpen lo vuelve a seguir). `apagado`: los avisos no están encendidos aquí para
+ * esta cuenta. `sin-permiso`: el navegador no los permite (acá nunca se pide). `espera`: le toca a otro (vuelta tras
+ * cerrar sesión), o un intento recién falló. `detenido`: se cerró sesión a mitad de camino.
  */
-export type PushSyncResult = 'sin-soporte' | 'sin-permiso' | 'apagado' | 'al-dia' | 'confirmado' | 'recuperado' | 'fallo'
+export type PushSyncResult =
+  | 'sin-soporte' | 'sin-permiso' | 'apagado' | 'espera' | 'al-dia' | 'confirmado' | 'recuperado' | 'detenido' | 'fallo'
 
-/** Avisa una vez que este dispositivo perdió su registro: es la señal para ver cuánto pasa y en qué teléfonos. */
+/** Último intento fallido en esta página: se espera PUSH_SYNC_RETRY_MS antes de volver a intentar. */
+let lastSyncFailureAt = 0
+
+/** Para las pruebas: cada una parte sin intentos fallidos anteriores. */
+export function resetPushSyncBackoff(): void {
+  lastSyncFailureAt = 0
+}
+
+/** Avisa que este dispositivo perdió su registro: es la señal para ver cuánto pasa y en qué teléfonos. */
 function reportLost(motivo: string): void {
   void captureError(new Error(`push: registro perdido (${motivo}), renovado`), {
     context: 'push.sync',
@@ -349,28 +396,29 @@ function reportLost(motivo: string): void {
   })
 }
 
-async function postSubscription(subscription: PushSubscriptionPayload): Promise<{ ok: boolean; status: number; nuevo: boolean }> {
-  const res = await fetch('/api/push/subscribe', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ subscription }),
-  })
-  const body = res.ok ? await res.json().catch(() => null) as { nuevo?: boolean } | null : null
-  return { ok: res.ok, status: res.status, nuevo: body?.nuevo === true }
-}
-
 /**
  * Al abrir la app con sesión: confirma al servidor el registro de avisos de este dispositivo y, si se perdió o murió,
- * lo cambia por uno nuevo sin pedir nada al usuario.
+ * crea uno nuevo sin pedir nada al usuario.
  *  - Sin registro en el navegador: se crea otro solo si los avisos estaban encendidos aquí para esta misma cuenta
  *    (apagarlos en Perfil o cerrar sesión lo impide) y el permiso sigue dado.
- *  - Con registro que el servidor no tenía: se borró por muerto al enviar (410), así que se cambia por uno nuevo con
- *    /api/push/resubscribe, que conserva las rondas y torneos seguidos.
+ *  - Con un registro que este dispositivo ya le había confirmado y el servidor ya no tiene: lo borró por muerto al
+ *    enviar (410), junto con lo que seguía. Se cambia
+ *    por uno nuevo, y quien llama vuelve a seguir lo que este dispositivo sigue (renewPushOnOpen).
+ * `stopped` (cierre de sesión) corta antes de cada suscripción y de cada request.
  */
-export async function syncPushOnOpen(userId: string, now: number = Date.now()): Promise<PushSyncResult> {
+export async function syncPushOnOpen(
+  userId: string,
+  { now = Date.now(), stopped = () => false }: { now?: number; stopped?: () => boolean } = {},
+): Promise<PushSyncResult> {
   if (!isPushSupported()) return 'sin-soporte'
+  const releasesAtStart = pushReleases
+  const halted = () => stopped() || pushReleases !== releasesAtStart
+  // Volviendo tras cerrar sesión: resumePushOnSignIn lo hace, con lo que seguía. Dos a la vez se pisan.
+  if (pushResumeFor(userId) !== null) return 'espera'
+  if (now - lastSyncFailureAt < PUSH_SYNC_RETRY_MS) return 'espera'
   const record = readSyncRecord()
-  const mine = record === null || record.userId === userId
+  const owner = resumeOwner()
+  const mine = record ? record.userId === userId : owner === null || owner === userId
   if (Notification.permission !== 'granted') {
     // Una sola vez: tenía avisos confirmados aquí y el permiso desapareció.
     if (mine && record?.endpoint) {
@@ -381,62 +429,64 @@ export async function syncPushOnOpen(userId: string, now: number = Date.now()): 
     }
     return 'sin-permiso'
   }
-  if (!VAPID_PUBLIC_KEY) return 'fallo'
+
+  const failed = (status?: number, err?: unknown): PushSyncResult => {
+    lastSyncFailureAt = now
+    // 401: la sesión se fue entre medio. 429: la IP compartida del club; pasa sola.
+    if (status === 401 || status === 429) return 'fallo'
+    void captureError(err ?? new Error(`push sync: el servidor respondió ${status}`), { context: 'push.sync', level: 'warning' })
+    return 'fallo'
+  }
 
   try {
     const registration = await serviceWorkerReady()
     if (!registration) return 'fallo'
-    const subscribe = () => registration.pushManager.subscribe({
-      userVisibleOnly: true,
-      applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY) as BufferSource,
-    })
     const current = await registration.pushManager.getSubscription()
     const payload = toPayload(current)
 
     if (!current || !payload) {
       if (!mine || !getNotifPrefs().enabled) return 'apagado'
-      const fresh = toPayload(await subscribe())
-      if (!fresh) return 'fallo'
+      // Safari exige un toque del usuario para suscribir: ahí se recupera desde Perfil, no sola.
+      if (isIOS()) return 'apagado'
+      if (halted()) return 'detenido'
+      const fresh = toPayload(await createSubscription(registration))
+      if (!fresh) return failed(undefined, new Error('push sync: suscripción sin claves'))
+      if (halted()) return 'detenido'
       const saved = await postSubscription(fresh)
-      if (!saved.ok) return 'fallo'
+      if (!saved.ok) return failed(saved.status)
       reportLost('sin registro en el navegador')
       writeSyncRecord({ userId, endpoint: fresh.endpoint, at: now })
       return 'recuperado'
     }
 
     if (mine && record?.endpoint === payload.endpoint && record.at && now - record.at < PUSH_SYNC_EVERY_MS) return 'al-dia'
-
+    if (halted()) return 'detenido'
     const saved = await postSubscription(payload)
-    if (!saved.ok) {
-      // 401: la sesión se fue entre medio; el próximo inicio lo hace. 409: el endpoint es de otro dispositivo.
-      if (saved.status !== 401) void captureError(new Error(`push sync: el servidor respondió ${saved.status}`), { context: 'push.sync', level: 'warning' })
-      return 'fallo'
-    }
-    // El servidor la tenía: sigue viva.
-    if (!saved.nuevo) {
+    if (!saved.ok) return failed(saved.status)
+    // El servidor la tenía: sigue viva. O no la tenía, pero este dispositivo nunca se la había confirmado: es recién
+    // creada (encender los avisos en Perfil mientras corre esta revisión) y su propio POST viene en camino.
+    if (!saved.nuevo || !mine || record?.endpoint !== payload.endpoint) {
       writeSyncRecord({ userId, endpoint: payload.endpoint, at: now })
       return 'confirmado'
     }
 
-    // El servidor no la tenía: se borró por muerta al enviar. Otra igual no sirve: se cambia por una nueva.
+    // Se la había confirmado y ya no la tiene: la borró por muerta al enviar. La misma no sirve; se cambia por una nueva.
+    if (isIOS()) return 'apagado'
     await current.unsubscribe().catch(() => false)
-    const fresh = toPayload(await subscribe())
-    if (!fresh) return 'fallo'
-    const rotated = await fetch('/api/push/resubscribe', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ old: { endpoint: payload.endpoint, keys: { auth: payload.keys.auth } }, subscription: fresh }),
-    })
-    if (!rotated.ok) {
-      void captureError(new Error(`push sync: la rotación respondió ${rotated.status}`), { context: 'push.sync', level: 'warning' })
-      return 'fallo'
-    }
+    if (halted()) return 'detenido'
+    const fresh = toPayload(await createSubscription(registration))
+    // Si el navegador no la soltó, devuelve la misma: no hay nada nuevo que registrar.
+    if (!fresh || fresh.endpoint === payload.endpoint) return failed(undefined, new Error('push sync: el navegador no cambió la suscripción muerta'))
+    if (halted()) return 'detenido'
+    const renewed = await postSubscription(fresh)
+    if (!renewed.ok) return failed(renewed.status)
+    // La muerta se acaba de volver a guardar al preguntar: fuera, para que el próximo envío no la intente.
+    void deleteSubscriptionOnServer(payload.endpoint).catch(() => { /* el próximo envío la borra con su 410 */ })
     reportLost('el servidor lo había borrado por muerto')
     writeSyncRecord({ userId, endpoint: fresh.endpoint, at: now })
     return 'recuperado'
   } catch (err) {
-    void captureError(err, { context: 'push.sync', level: 'warning' })
-    return 'fallo'
+    return failed(undefined, err)
   }
 }
 

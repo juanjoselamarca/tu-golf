@@ -15,40 +15,15 @@ import { clearAllScorerGrupoSnapshots } from '@/lib/ronda/score-storage'
 import { esFalloTransitorioDeAuth } from '@/lib/auth/fallo-transitorio-auth'
 import { captureError } from '@/lib/error-tracking'
 import { outlastsSignOutBudget, pushResumeFor, releasePushOnSignOut, resumePushOnSignIn, settlePushResume } from '@/lib/push-notifications'
-import { followRound, forgetFollowedRounds, forgetRoundsKeptByServiceWorker, getFollowedRounds, type FollowedRound } from '@/lib/round-notifications'
-import { followTournament, forgetFollowedTournaments, forgetFollowsKeptByServiceWorker, getFollowedTournaments } from '@/lib/tournament-notifications'
-import type { TournamentFollowRef } from '@/golf/notifications/tournament-follow'
-
-/** What this device followed for the account that signs out; it comes back with that account (resumePushOnSignIn). */
-interface FollowedHere {
-  rounds?: FollowedRound[]
-  tournaments?: TournamentFollowRef[]
-}
-
-/** A follow that failed for a reason that passes (no signal, the club wifi's one IP over the limit) is tried again. */
-const RETRY_LATER: ReadonlySet<string> = new Set(['error', 'rate_limited'])
+import { forgetFollowedRounds, forgetRoundsKeptByServiceWorker, getFollowedRounds } from '@/lib/round-notifications'
+import { forgetFollowedTournaments, forgetFollowsKeptByServiceWorker, getFollowedTournaments } from '@/lib/tournament-notifications'
+import { followAgain, type FollowedHere } from '@/lib/follow-again'
 
 /** Following again after sign-in: `pending` is what is still to follow, `stopped` is set by sign-out. */
 interface Resume {
   stopped: boolean
   pending: Required<FollowedHere> | null
   done: Promise<void>
-}
-
-/**
- * Followed again against the server, not just put back on the list: a follow made here without an account, or one the
- * server dropped while this device had no endpoint, no longer reaches it. Each one is saved only if the server takes it;
- * what is not done when it stops, or failed for a reason that passes, stays in `pending`.
- */
-async function followAgain(pending: Required<FollowedHere>, stopped: () => boolean): Promise<void> {
-  for (const r of [...pending.rounds]) {
-    if (stopped()) return
-    if (!RETRY_LATER.has(await followRound(r.codigo, r.courseName))) pending.rounds = pending.rounds.filter((x) => x !== r)
-  }
-  for (const t of [...pending.tournaments]) {
-    if (stopped()) return
-    if (!RETRY_LATER.has(await followTournament(t))) pending.tournaments = pending.tournaments.filter((x) => x !== t)
-  }
 }
 
 interface AuthState {
