@@ -31,8 +31,16 @@ export async function borrarTorneosDePrueba(admin: SupabaseClient): Promise<void
   if (error) throw new Error(`[toques] leer torneos de prueba: ${error.message}`)
   for (const { id } of torneos ?? []) {
     await admin.from('torneos_dos_formatos').delete().or(`torneo_primero.eq.${id},torneo_segundo.eq.${id}`)
+    // Un torneo iniciado deja una tarjeta por grupo (FK sin ON DELETE): se leen antes de borrar el torneo y se borran después.
+    const grupos = await admin.from('tournament_groups').select('ronda_libre_id').eq('tournament_id', id)
+    if (grupos.error) throw new Error(`[toques] leer grupos de ${id}: ${grupos.error.message}`)
+    const rondas = (grupos.data ?? []).map(g => g.ronda_libre_id as string | null).filter((r): r is string => Boolean(r))
     const borrado = await admin.from('tournaments').delete().eq('id', id)
     if (borrado.error) throw new Error(`[toques] borrar torneo ${id}: ${borrado.error.message}`)
+    if (rondas.length > 0) {
+      const sinRondas = await admin.from('rondas_libres').delete().in('id', rondas)
+      if (sinRondas.error) throw new Error(`[toques] borrar tarjetas de ${id}: ${sinRondas.error.message}`)
+    }
   }
   await admin.from('tournament_drafts').delete().eq('owner_id', userId).like('config->>name', `${PREFIJO_TOQUES}%`)
 }

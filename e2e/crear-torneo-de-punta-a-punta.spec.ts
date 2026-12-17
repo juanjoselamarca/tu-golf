@@ -11,8 +11,9 @@ import { borrarTorneosDePrueba, capturar, fechaEn, listaParaPegar, PREFIJO_TOQUE
  * el torneo ya creado, iniciarlo, anotar un hoyo y verlo en el leaderboard público. Lo que cuenta toques es
  * `crear-torneo-toques.spec.ts`; este spec comprueba que nada de lo de después se rompió.
  *
- * Solo contra la app local y la base de pruebas (`scripts/test-db/e2e-local.mjs`). Corre aparte del de toques: la app
- * deja crear cinco torneos por hora y ese spec ya los usa.
+ * Solo contra la app local y la base de pruebas (`scripts/test-db/e2e-local.mjs`). Corre en su propio proyecto
+ * (`--project=crear-torneo-punta`) y en su propio proceso: la app deja crear cinco torneos por hora y
+ * `crear-torneo-toques` ya los usa.
  */
 test.describe.configure({ mode: 'serial' })
 test.skip(!simulacionHabilitada(), 'solo contra la app local y la base de pruebas (scripts/test-db/e2e-local.mjs)')
@@ -76,13 +77,17 @@ test('recargar a mitad del editor no pierde lo escrito; el doble toque en crear 
   await page.goBack()
   await page.waitForTimeout(3000)
   await capturar(page, 'punta-volver-atras')
+  // El editor vuelve con «Crear torneo» habilitado; tocarlo lleva al MISMO torneo (16-dic: «Torneo creado» y su panel).
   const otraVez = page.getByRole('button', { name: /Crear torneo/ })
-  if (await otraVez.isVisible().catch(() => false) && await otraVez.isEnabled().catch(() => false)) {
-    await otraVez.click()
-    await page.waitForTimeout(5000)
-    await capturar(page, 'punta-volver-atras-y-crear')
+  await expect(otraVez).toBeEnabled({ timeout: 20_000 })
+  await otraVez.click()
+  await page.waitForURL(new RegExp(`/organizador/${slug}/jugadores`), { timeout: 60_000 })
+  await capturar(page, 'punta-volver-atras-y-crear')
+  // Sostenido unos segundos: un segundo torneo que naciera tarde también se vería.
+  for (let i = 0; i < 3; i++) {
+    expect(await torneosConNombre(NOMBRE), 'volver atrás y crear otra vez no duplica el torneo').toHaveLength(1)
+    await page.waitForTimeout(1500)
   }
-  expect(await torneosConNombre(NOMBRE), 'volver atrás no duplica el torneo').toHaveLength(1)
 })
 
 test('sin señal, agregar la lista avisa y no pierde lo pegado; con señal se agrega', async ({ page, context }) => {
