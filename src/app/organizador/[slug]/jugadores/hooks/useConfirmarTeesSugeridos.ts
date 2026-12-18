@@ -9,9 +9,10 @@ import { MENSAJE_NO_SE_CONFIRMARON } from '@/lib/torneo/confirmar-tees'
 /** Pausa tras un 429 si el servidor no dice cuándo se libera el tope (la ventana de cambios es de 10 min). */
 export const PAUSA_POR_DEFECTO_MS = 60_000
 
+/** `tees`: el tee REAL que quedó en la base para cada pedido (también en una escritura parcial); el panel aplica eso. */
 export type RespuestaDeConfirmar =
-  | { ok: true; confirmados: string[] }
-  | { ok: false; mensaje: string; pausaMs: number | null }
+  | { ok: true; tees: TeeAConfirmar[] }
+  | { ok: false; mensaje: string; pausaMs: number | null; tees: TeeAConfirmar[] }
 
 /**
  * «Confirmar los N sugeridos» en UNA petición (`POST /api/torneos/[slug]/players/tees`): una unidad del tope de
@@ -27,15 +28,24 @@ export async function enviarConfirmacion(slug: string, lista: ReadonlyArray<TeeA
       body: JSON.stringify({ tees: lista.map((t) => ({ player_id: t.playerId, tee_id: t.teeId })) }),
     })
   } catch {
-    return { ok: false, mensaje: MENSAJE_NO_SE_CONFIRMARON, pausaMs: null }
+    return { ok: false, mensaje: MENSAJE_NO_SE_CONFIRMARON, pausaMs: null, tees: [] }
   }
-  const body = (await res.json().catch(() => ({}))) as { error?: unknown; confirmados?: unknown }
-  if (res.ok && Array.isArray(body.confirmados)) return { ok: true, confirmados: body.confirmados as string[] }
+  const body = (await res.json().catch(() => ({}))) as { error?: unknown; tees?: unknown }
+  const tees = teesDelCuerpo(body.tees)
+  if (res.ok && Array.isArray(body.tees)) return { ok: true, tees }
   // Los rechazos para el organizador son frases; los códigos (`invalid_body`, `forbidden`…) no se muestran.
   const mensaje = typeof body.error === 'string' && body.error.includes(' ') ? body.error : MENSAJE_NO_SE_CONFIRMARON
-  if (res.status !== 429) return { ok: false, mensaje, pausaMs: null }
+  if (res.status !== 429) return { ok: false, mensaje, pausaMs: null, tees }
   const reset = Date.parse(res.headers.get('X-RateLimit-Reset') ?? '')
-  return { ok: false, mensaje, pausaMs: Number.isFinite(reset) && reset > ahora ? reset - ahora : PAUSA_POR_DEFECTO_MS }
+  return { ok: false, mensaje, pausaMs: Number.isFinite(reset) && reset > ahora ? reset - ahora : PAUSA_POR_DEFECTO_MS, tees }
+}
+
+function teesDelCuerpo(v: unknown): TeeAConfirmar[] {
+  if (!Array.isArray(v)) return []
+  return v.flatMap((x) => {
+    const f = x as { player_id?: unknown; tee_id?: unknown }
+    return typeof f.player_id === 'string' && typeof f.tee_id === 'string' ? [{ playerId: f.player_id, teeId: f.tee_id }] : []
+  })
 }
 
 export interface ConfirmacionDeTees {
@@ -56,7 +66,7 @@ export function useConfirmarTeesSugeridos({ slug, players, tournamentTeesGlobal,
   courseTees: CourseTeeRow[]
   /** Se puede confirmar ahora (cancha con tees, torneo sin empezar, inscripción ya no esperando el cierre). */
   activo: boolean
-  /** Los que el servidor guardó, con su tee: el panel los pasa a «confirmado». */
+  /** El tee real de cada uno según el servidor (aunque lo haya elegido otro organizador): el panel lo pasa a «confirmado». */
   onConfirmados: (guardados: TeeAConfirmar[]) => void
 }): ConfirmacionDeTees {
   const [confirmando, setConfirmando] = useState(false)
@@ -76,11 +86,8 @@ export function useConfirmarTeesSugeridos({ slug, players, tournamentTeesGlobal,
     setError(null)
     try {
       const r = await enviarConfirmacion(slug, pendientes)
-      if (r.ok) {
-        const guardados = new Set(r.confirmados)
-        onConfirmados(pendientes.filter((t) => guardados.has(t.playerId)))
-        return
-      }
+      if (r.tees.length > 0) onConfirmados(r.tees)
+      if (r.ok) return
       setError(r.mensaje)
       void captureError(new Error(r.mensaje), { context: 'organizador-jugadores.confirmar-tees', level: 'warning', meta: { slug, n: pendientes.length } })
       if (r.pausaMs != null) {

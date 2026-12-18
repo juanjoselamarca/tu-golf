@@ -33,8 +33,8 @@ describe('useConfirmarTeesSugeridos', () => {
     expect(montar(false).result.current.pendientes).toEqual([])
   })
 
-  it('confirma en UNA petición y pasa a confirmados solo los que el servidor guardó', async () => {
-    const fetchMock = responder(200, { ok: true, confirmados: ['j1'] })
+  it('confirma en UNA petición y aplica el tee REAL que devuelve el servidor', async () => {
+    const fetchMock = responder(200, { ok: true, tees: [{ player_id: 'j1', tee_id: 'azul-m' }] })
     const { result, onConfirmados } = montar()
     await act(async () => { await result.current.confirmar() })
     expect(fetchMock).toHaveBeenCalledTimes(1)
@@ -43,6 +43,21 @@ describe('useConfirmarTeesSugeridos', () => {
     }))
     expect(onConfirmados).toHaveBeenCalledWith([{ playerId: 'j1', teeId: 'azul-m' }])
     expect(result.current.error).toBeNull()
+  })
+
+  it('otro organizador ya le eligió negras a j2: se aplica su tee (no queda pendiente para siempre)', async () => {
+    responder(200, { ok: true, tees: [{ player_id: 'j1', tee_id: 'azul-m' }, { player_id: 'j2', tee_id: 'negras-m' }] })
+    const { result, onConfirmados } = montar()
+    await act(async () => { await result.current.confirmar() })
+    expect(onConfirmados).toHaveBeenCalledWith([{ playerId: 'j1', teeId: 'azul-m' }, { playerId: 'j2', teeId: 'negras-m' }])
+  })
+
+  it('escritura parcial (500 con tees): aplica lo guardado Y muestra el error', async () => {
+    responder(500, { error: MENSAJE_NO_SE_CONFIRMARON, tees: [{ player_id: 'j1', tee_id: 'azul-m' }] })
+    const { result, onConfirmados } = montar()
+    await act(async () => { await result.current.confirmar() })
+    expect(onConfirmados).toHaveBeenCalledWith([{ playerId: 'j1', teeId: 'azul-m' }])
+    expect(result.current.error).toBe(MENSAJE_NO_SE_CONFIRMARON)
   })
 
   it('429: muestra el mensaje real y deja el botón en pausa hasta que se libera el tope', async () => {
@@ -75,7 +90,7 @@ describe('enviarConfirmacion', () => {
 
   it('sin señal: el mensaje para el organizador', async () => {
     vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'))
-    expect(await enviarConfirmacion('s', [{ playerId: 'a', teeId: 'b' }])).toEqual({ ok: false, mensaje: MENSAJE_NO_SE_CONFIRMARON, pausaMs: null })
+    expect(await enviarConfirmacion('s', [{ playerId: 'a', teeId: 'b' }])).toEqual({ ok: false, mensaje: MENSAJE_NO_SE_CONFIRMARON, pausaMs: null, tees: [] })
   })
 
   it('429 sin hora de liberación: pausa por defecto', async () => {
