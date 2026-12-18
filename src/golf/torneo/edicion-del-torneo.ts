@@ -11,6 +11,7 @@
 
 import { FORMAT_META, type FormatoJuego } from '@/golf/core/rules'
 import { isMatchPlayFormat, isTeamFormat } from '@/golf/formats'
+import { torneoSinEmpezar } from '@/golf/tournament-status'
 
 export interface FormatoElegible {
   value: FormatoJuego
@@ -58,6 +59,30 @@ export function motivoDeLaModalidadFija(status: string | null | undefined, hasSc
   if (status == null || status === 'draft') return null
   if (status === 'open') return 'Con la inscripción abierta queda fija: los jugadores se inscribieron sabiendo cómo se juega. Para cambiarla, vuelve el torneo a borrador.'
   return 'Ya no se puede cambiar: el torneo empezó.'
+}
+
+/**
+ * ¿Se puede cambiar el hándicap de juego (`tournaments.hcp_pct`)? Mientras el torneo no empieza (borrador o inscripción
+ * abierta) y sin golpes: las tarjetas heredan el % al INICIAR (`materializeGroupScorecard`) y nada antes guarda un HCP
+ * de juego derivado de él (el panel y los matches lo calculan en vivo). Iniciado, cambiarlo cambiaría resultados.
+ * La misma regla en la pantalla y en el servidor (`guardarEdicionDelTorneo`).
+ */
+export function hcpPctEditable(status: string | null | undefined, hasScores: boolean): boolean {
+  return !hasScores && torneoSinEmpezar(status)
+}
+
+/** Por qué el hándicap de juego ya no se cambia; null si se puede (`hcpPctEditable`). */
+export function motivoDelHcpPctFijo(status: string | null | undefined, hasScores: boolean): string | null {
+  if (hcpPctEditable(status, hasScores)) return null
+  if (hasScores) return 'Ya hay golpes anotados: cambiarlo cambiaría resultados ya jugados.'
+  return 'Ya no se puede cambiar: el torneo empezó.'
+}
+
+/** La explicación bajo el selector del % (crear y editar dicen lo mismo). */
+export function explicacionDelHcpPct(formato: string | null | undefined): string {
+  return formato === 'best_ball'
+    ? 'Cada jugador juega con este porcentaje de su handicap de cancha, y cuenta la mejor bola neta del equipo en cada hoyo.'
+    : 'Cada jugador juega con este porcentaje de su handicap de cancha. En Match Play los golpes son el 100 % de la diferencia entre handicaps de juego.'
 }
 
 /** Por qué los nombres de los equipos de la copa ya no se cambian; null si se puede (misma regla que la modalidad). */

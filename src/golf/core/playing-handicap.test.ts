@@ -10,6 +10,7 @@ import {
   avisoHcpPctPorJugar,
   hcpPctDelTorneo,
   hcpPctDeRonda,
+  hcpPctSugerido,
   resolverHandicapDeJuego,
 } from './playing-handicap'
 import { resolverCourseHandicap, resolverCourseHandicapSinRedondear, type CourseData } from './course-handicap'
@@ -94,6 +95,15 @@ describe('hcpPctEfectivo — fuente única de "¿aplica el %?"', () => {
     expect(hcpPctEfectivo({ formato: 'stroke_play', modo: 'neto', hcpPct: null })).toBe(100)
     expect(hcpPctEfectivo({ formato: 'stroke_play', modo: 'neto', hcpPct: undefined })).toBe(100)
     expect(hcpPctEfectivo({ formato: 'stroke_play', modo: 'neto', hcpPct: 60 })).toBe(100)
+  })
+})
+
+describe('hcpPctSugerido — lo que la app propone (decisión 23-oct: 100 en todos)', () => {
+  it('100 en individuales, best ball, match play y bola compartida; siempre una opción válida', () => {
+    for (const f of ['stroke_play', 'stableford', 'match_play', 'best_ball', 'scramble', 'foursome', null]) {
+      expect(hcpPctSugerido(f)).toBe(100)
+      expect(esHcpPctValido(hcpPctSugerido(f))).toBe(true)
+    }
   })
 })
 

@@ -21,6 +21,15 @@ export type HcpPct = (typeof HCP_PCT_OPCIONES)[number]
 /** Sin elección (y todos los torneos anteriores a la columna): handicap completo. */
 export const HCP_PCT_DEFAULT: HcpPct = 100
 
+/**
+ * El % que la app sugiere para el formato: el que se marca «sugerido» al elegirlo y en el panel. Hoy es 100 en todos
+ * (decisión de producto 23-oct-2026: el default del torneo es el hándicap completo, aunque el Apéndice C de WHS
+ * recomiende 85 % en four-ball stroke play). Recibe el formato para que esa decisión cambie en UN lugar.
+ */
+export function hcpPctSugerido(_formato: FormatoParaHcpPct): HcpPct {
+  return HCP_PCT_DEFAULT
+}
+
 /** ¿Es uno de los porcentajes ofrecidos? Rechaza strings, null y valores intermedios. */
 export function esHcpPctValido(valor: unknown): valor is HcpPct {
   return typeof valor === 'number' && (HCP_PCT_OPCIONES as readonly number[]).includes(valor)
