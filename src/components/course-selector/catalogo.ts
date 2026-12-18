@@ -151,6 +151,11 @@ export function clubesConRecorridosOrdenados(courses: MergedCourse[]): ClubGroup
   return groups
 }
 
+/** Club del catálogo FedeGolf: club conocido y todas sus fichas de FedeGolf. */
+export function esClubFedegolf(group: ClubGroup): boolean {
+  return group.clubId != null && group.courses.every((c) => c.fuente === 'fedegolf')
+}
+
 /** Clave de un club en la lista (la que decide cuál está abierto). */
 export function claveDelClub(group: ClubGroup): string {
   return `${group.clubId ?? 'null'}_${group.clubName}`

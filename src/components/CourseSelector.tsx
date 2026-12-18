@@ -23,14 +23,19 @@ interface CourseSelectorProps {
    * jugador se toma de la de su género (`resolvePlayerTee`); elegir una carta ahí no cambia nada y confundía (C2, 07-dic).
    */
   conGenero?: boolean
+  /**
+   * true en el paso «Cancha» de un torneo de una ronda: tocar un club de varios recorridos lo elige entero (su primera
+   * ficha) en vez de abrir la lista; el paso muestra después la cancha y los nueves para elegir (`OpcionesDeRecorrido`).
+   */
+  elegirClub?: boolean
 }
 
-export default function CourseSelector({ onSelect, initialValue, conGenero = true }: CourseSelectorProps) {
+export default function CourseSelector({ onSelect, initialValue, conGenero = true, elegirClub = false }: CourseSelectorProps) {
   const {
     allCourses, loading, selectedName, selectedCourse, gender, setGender, searchQuery, searchLoading, favorites,
     recents, expandedClubKey, sortedClubGroups, searchClubGroups, onSearchInput, doSelect, toggleFavorite, isFavorite,
     selectCustom, deseleccionar, handleClubClick, hasSearch, noSearchMatch,
-  } = useCourseSelector({ onSelect, initialValue })
+  } = useCourseSelector({ onSelect, initialValue, elegirClub })
 
   // ── Selected state ──────────────────────────────────────────────────────────
 

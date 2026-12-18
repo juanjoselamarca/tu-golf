@@ -1,0 +1,87 @@
+// @vitest-environment jsdom
+import { describe, it, expect, vi, afterEach } from 'vitest'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { createInitialConfig } from '@/lib/draft/initial-config'
+import type { TournamentConfig } from '@/lib/draft/types'
+import type { CourseOption } from '../types'
+
+vi.mock('@/components/CourseSelector', () => ({ default: () => <input aria-label="Buscar cancha" /> }))
+
+import { PasoCancha } from './PasoCancha'
+
+afterEach(cleanup)
+
+// Rocas como está en la base: 2 canchas de 18 y las 6 combinaciones de Azul, Blanca y Roja (una con su ficha de damas).
+const club = 'C.G. Rocas De Santo Domingo'
+const f = (id: string, rec: string, genero = 'VARONES'): CourseOption => ({ id, nombre: `${club} - ${rec} (${genero})`, fuente: 'fedegolf', fedegolfClubId: 17 })
+const ROCAS: CourseOption[] = [
+  f('antigua', 'Antigua'), f('nueva', 'Nueva'), f('ab', 'Azul - Blanca'), f('ab-d', 'Azul - Blanca', 'DAMAS'), f('ar', 'Azul - Roja'),
+  f('ba', 'Blanca - Azul'), f('br', 'Blanca - Roja'), f('ra', 'Roja - Azul'), f('rb', 'Roja - Blanca'),
+]
+
+const conCancha = (courseId: string, ronda: Record<string, unknown> = {}): TournamentConfig => {
+  const base = createInitialConfig()
+  return { ...base, rounds: [{ ...base.rounds[0], course_id: courseId, ...ronda }] } as TournamentConfig
+}
+const ultimaRonda = (applyChange: ReturnType<typeof vi.fn>) => applyChange.mock.calls.at(-1)![0].rounds[0]
+const boton = (nombre: string | RegExp, grupo: string | RegExp) =>
+  screen.getByRole('group', { name: grupo }).querySelectorAll('button').values().find((b) => (typeof nombre === 'string' ? b.textContent === nombre : nombre.test(b.textContent ?? '')))!
+
+describe('paso «Cancha» con un club de varios recorridos', () => {
+  it('la tarjeta es del club con «5 recorridos»; Antigua elegida, sin nueves', () => {
+    render(<PasoCancha config={conCancha('antigua')} applyChange={vi.fn()} courses={ROCAS} sugerida={false} />)
+    const tarjeta = screen.getByTestId('paso-cancha-club').textContent
+    expect(tarjeta).toContain(club)
+    expect(tarjeta).toContain('5 recorridos')
+    expect(boton('Antigua', 'Cancha').getAttribute('aria-pressed')).toBe('true')
+    expect(screen.queryByRole('group', { name: /Front 9/ })).toBeNull()
+    expect(screen.getByText('El tee lo eliges para cada jugador en Jugadores.')).toBeTruthy()
+  })
+
+  it('«Combinar» elige la primera combinación (Azul - Blanca)', () => {
+    const applyChange = vi.fn()
+    render(<PasoCancha config={conCancha('antigua')} applyChange={applyChange} courses={ROCAS} sugerida={false} />)
+    fireEvent.click(boton('Combinar', 'Cancha'))
+    expect(ultimaRonda(applyChange)).toMatchObject({ course_id: 'ab' })
+  })
+
+  it('combinando: Front 9 y Back 9 con el recorrido; el mismo nueve no se puede de vuelta', () => {
+    const applyChange = vi.fn()
+    render(<PasoCancha config={conCancha('ab')} applyChange={applyChange} courses={ROCAS} sugerida={false} />)
+    expect(boton('Combinar', 'Cancha').getAttribute('aria-pressed')).toBe('true')
+    expect(boton('Azul', /^Front 9 · Out/ ).getAttribute('aria-pressed')).toBe('true')
+    expect(boton('Blanca', /^Back 9 · In/ ).getAttribute('aria-pressed')).toBe('true')
+    const azulDeVuelta = boton('Azul', /^Back 9 · In/ )
+    expect(azulDeVuelta.getAttribute('aria-disabled')).toBe('true')
+    fireEvent.click(azulDeVuelta)
+    expect(applyChange).not.toHaveBeenCalled()
+    expect(screen.getByText('Azul, Blanca y Roja son nombres de recorrido, no de tee. El tee lo eliges para cada jugador.')).toBeTruthy()
+
+    fireEvent.click(boton('Roja', /^Back 9 · In/ ))
+    expect(ultimaRonda(applyChange)).toMatchObject({ course_id: 'ar' })
+    // Front 9 Blanca con Back 9 Blanca no existe: queda la primera que sí (Blanca - Azul).
+    fireEvent.click(boton('Blanca', /^Front 9 · Out/ ))
+    expect(ultimaRonda(applyChange)).toMatchObject({ course_id: 'ba' })
+  })
+
+  it('la ficha de damas de una combinación se ve como esa combinación', () => {
+    render(<PasoCancha config={conCancha('ab-d')} applyChange={vi.fn()} courses={ROCAS} sugerida={false} />)
+    expect(boton('Azul', /^Front 9 · Out/ ).getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('9 hoyos combinando: un solo «Recorrido», sin «¿Qué nueve?», y siempre por el 1', () => {
+    const applyChange = vi.fn()
+    render(<PasoCancha config={conCancha('ab', { hole_count: 9, hoyo_inicio: 1 })} applyChange={applyChange} courses={ROCAS} sugerida={false} />)
+    expect(screen.queryByText('¿Qué nueve?')).toBeNull()
+    expect(screen.queryByRole('group', { name: /Back 9/ })).toBeNull()
+    fireEvent.click(boton('Roja', 'Recorrido'))
+    expect(ultimaRonda(applyChange)).toMatchObject({ course_id: 'rb', hoyo_inicio: 1 })
+  })
+
+  it('un club de un solo recorrido sigue con la tarjeta de siempre', () => {
+    const leones: CourseOption = { id: 'l', nombre: 'C.G. Los Leones - Los Leones (VARONES)', ciudad: 'Las Condes', fuente: 'fedegolf', fedegolfClubId: 5 }
+    render(<PasoCancha config={conCancha('l')} applyChange={vi.fn()} courses={[leones]} sugerida={false} />)
+    expect(screen.getByTestId('paso-cancha-club').textContent).toContain('Las Condes')
+    expect(screen.queryByRole('group', { name: 'Cancha' })).toBeNull()
+  })
+})

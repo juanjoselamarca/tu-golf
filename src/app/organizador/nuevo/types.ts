@@ -29,6 +29,9 @@ export interface CourseOption {
   id: string
   nombre: string
   ciudad?: string | null
+  /** `courses.fuente` y `courses.fedegolf_club_id`: con ellos se arman los recorridos del club (`recorridosDelClub`). */
+  fuente?: string | null
+  fedegolfClubId?: number | null
   /**
    * Veredicto del guardarrail de rating, precalculado en el servidor para 9 y
    * 18 hoyos. `undefined` cuando la cancha no se pudo leer: en ese caso no se

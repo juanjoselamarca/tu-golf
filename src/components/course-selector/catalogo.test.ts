@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  claveDelClub, clubesConRecorridosOrdenados, favToMerged, idYParDelGenero, mergeCourses, ordenarPorPopularidad,
+  claveDelClub, clubesConRecorridosOrdenados, esClubFedegolf, favToMerged, idYParDelGenero, mergeCourses, ordenarPorPopularidad,
   type CourseRow,
 } from './catalogo'
 
@@ -43,6 +43,16 @@ describe('clubes', () => {
     expect(g.clubName).toBe('C.G. Rocas De Santo Domingo')
     expect(g.courses.map((c) => c.displayName)).toEqual(['Antigua', 'Azul - Blanca', 'Nueva'])
     expect(claveDelClub(g)).toBe('17_C.G. Rocas De Santo Domingo')
+    expect(esClubFedegolf(g)).toBe(true)
+  })
+
+  it('un club sin id FedeGolf o con fichas de otra fuente no es del catálogo FedeGolf (no se elige entero)', () => {
+    const [manual] = clubesConRecorridosOrdenados(mergeCourses([
+      fila({ id: 'n', nombre: 'Club X - Norte', fuente: 'manual', fedegolf_club_id: null }),
+      fila({ id: 's', nombre: 'Club X - Sur', fuente: 'manual', fedegolf_club_id: null }),
+    ]))
+    expect(manual.courses).toHaveLength(2)
+    expect(esClubFedegolf(manual)).toBe(false)
   })
 
   it('ordena por popularidad y después por nombre', () => {

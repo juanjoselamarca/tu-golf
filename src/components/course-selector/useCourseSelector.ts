@@ -10,7 +10,7 @@ import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import { useCanchasGuardadas, saveToStorage } from '@/hooks/useCanchasGuardadas'
 import { buscarCanchasDelCatalogo, fetchCatalogoFedegolf } from '@/lib/data/catalogo-de-canchas'
 import {
-  claveDelClub, clubesConRecorridosOrdenados, idYParDelGenero, mergeCourses, ordenarPorPopularidad,
+  claveDelClub, clubesConRecorridosOrdenados, esClubFedegolf, idYParDelGenero, mergeCourses, ordenarPorPopularidad,
   type ClubGroup, type CourseRow, type FavoriteCourse, type Gender, type MergedCourse,
 } from './catalogo'
 
@@ -27,9 +27,11 @@ export interface CanchaDelSelector {
   fuente: string | null
 }
 
-export function useCourseSelector({ onSelect, initialValue }: {
+export function useCourseSelector({ onSelect, initialValue, elegirClub = false }: {
   onSelect: (course: CanchaDelSelector) => void
   initialValue?: string
+  /** Tocar un club de varios recorridos elige su primera ficha (la cancha se precisa después, fuera del selector). */
+  elegirClub?: boolean
 }) {
   const [allCourses, setAllCourses] = useState<MergedCourse[]>([])
   const [loading, setLoading] = useState(true)
@@ -165,7 +167,8 @@ export function useCourseSelector({ onSelect, initialValue }: {
   }
 
   const handleClubClick = (group: ClubGroup) => {
-    if (group.courses.length === 1) {
+    // Solo un club FedeGolf: sus fichas son las que el paso sabe ofrecer como recorridos (`recorridosDelClub`).
+    if (group.courses.length === 1 || (elegirClub && esClubFedegolf(group))) {
       doSelect(group.courses[0], gender)
       return
     }

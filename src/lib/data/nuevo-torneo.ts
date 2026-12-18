@@ -42,7 +42,7 @@ export async function fetchDatosDelNuevoTorneo(supabase: SupabaseClient, userId:
   const [coursesRes, teesRes, draftsRes, tournamentsRes, sinEmpezarRes, eventosRes, habitualRes] = await Promise.all([
     // par_total + course_rating viajan en la MISMA consulta que ya se hacía:
     // el guardarrail no agrega un round-trip a la carga del wizard.
-    supabase.from('courses').select(`id, nombre, ciudad, ${COLUMNAS_APTITUD_COURSES}`).order('nombre'),
+    supabase.from('courses').select(`id, nombre, ciudad, fuente, fedegolf_club_id, ${COLUMNAS_APTITUD_COURSES}`).order('nombre'),
     fetchTeesParaAptitud(supabase),
     supabase
       .from('tournament_drafts')
@@ -100,13 +100,16 @@ export async function fetchDatosDelNuevoTorneo(supabase: SupabaseClient, userId:
   // veredicto (2 booleanos + mensaje), no los ratings crudos de las ~477 filas
   // de course_tees: sólo necesita saber si puede elegirla y por qué no.
   const courseRows = (coursesRes.data ?? []) as unknown as Array<
-    CourseRowParaAptitud & { nombre: string; ciudad: string | null }
+    CourseRowParaAptitud & { nombre: string; ciudad: string | null; fuente: string | null; fedegolf_club_id: number | null }
   >
   const aptitudes = aptitudDeCatalogo(courseRows, teesRes)
   const courses: CourseOption[] = courseRows.map((c) => ({
     id: c.id,
     nombre: c.nombre,
     ciudad: c.ciudad,
+    // El club FedeGolf y la fuente arman los recorridos del club en el paso «Cancha» (`recorridosDelClub`).
+    fuente: c.fuente,
+    fedegolfClubId: c.fedegolf_club_id,
     aptitud: aptitudes.get(c.id),
   }))
 
