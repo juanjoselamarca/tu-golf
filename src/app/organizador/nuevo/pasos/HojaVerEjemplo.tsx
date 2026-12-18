@@ -76,7 +76,13 @@ export function LeaderboardDeEjemplo({ config }: { config: ConfigDelEjemplo }) {
       const equipos = esCopaPorEquipos(format, cats)
         ? ([nombreDeEquipo(cats[0]?.name, 1), nombreDeEquipo(cats[1]?.name, 2)] as const)
         : null
-      return <CopaRyder copa={copaDeEjemplo(modo, equipos)} audiencia="player" cerrada={false} />
+      // Las tiras de la copa son tarjetas propias: en el en vivo quedan a 16 px del borde de la página; acá, con un
+      // margen igual, en vez de tocar el borde de la caja (las tablas sí van de borde a borde, como en la página).
+      return (
+        <div style={{ padding: 12 }}>
+          <CopaRyder copa={copaDeEjemplo(modo, equipos)} audiencia="player" cerrada={false} />
+        </div>
+      )
     }
     case 'uno_contra_uno':
       return <MatchPlayHeadToHead matches={matchesDeEjemplo(modo)} />
