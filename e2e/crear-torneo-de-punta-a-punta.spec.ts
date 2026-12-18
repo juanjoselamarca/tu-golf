@@ -296,3 +296,33 @@ test('un club de varios recorridos: crear el torneo en Rocas combinando el Roja 
     .eq('organizer_id', await getTestUserId()).eq('name', nombre).single()
   expect(creado).toMatchObject({ course_id: ficha!.id, hole_count: 18 })
 })
+
+test('paso «Cancha» de otros clubes: 9 hoyos combinando, Marbella, Las Brisas y la ficha manual de Rocas', async ({ page }) => {
+  // Solo recorre el paso (no crea torneos): capturas de pantalla 11 para la revisión visual, y que cada club se ofrezca.
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/organizador/nuevo')
+  await expect(page.locator('#t-name')).toBeFocused({ timeout: 30_000 })
+  await page.locator('#t-name').fill(`${PREFIJO_TOQUES} Otros clubes`)
+  await page.getByRole('button', { name: 'Siguiente', exact: true }).click()
+
+  await elegirCanchaEnElPaso(page, 'Rocas', /^C\.G\. Rocas De Santo Domingo/)
+  await page.getByRole('group', { name: 'Cancha' }).getByRole('button', { name: 'Combinar', exact: true }).click()
+  await page.getByRole('group', { name: 'Hoyos' }).getByRole('button', { name: '9 hoyos', exact: true }).click()
+  const recorrido = page.getByRole('group', { name: 'Recorrido' })
+  await expect(recorrido.getByRole('button', { name: 'Azul', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('group', { name: /^Back 9 · In/ })).toHaveCount(0)
+  await capturar(page, '11-paso-cancha-9-hoyos-combinando')
+
+  await elegirCanchaEnElPaso(page, 'Marbella', /^Marbella C\.C\./)
+  await expect(page.getByTestId('paso-cancha-club')).toContainText('recorridos')
+  await capturar(page, '11-paso-cancha-marbella')
+
+  await elegirCanchaEnElPaso(page, 'Brisas De Santo', /^C\.G\. Las Brisas De Santo Domingo/)
+  await expect(page.getByTestId('paso-cancha-club')).toContainText('recorridos')
+  await capturar(page, '11-paso-cancha-brisas')
+
+  // La ficha manual (no FedeGolf) no se combina: se elige entera y el paso avisa lo que le falta.
+  await elegirCanchaEnElPaso(page, 'Rocas de Santo', /^Club de Golf Rocas de Santo Domingo/)
+  await expect(page.getByRole('group', { name: 'Cancha' })).toHaveCount(0)
+  await capturar(page, '11-paso-cancha-rocas-manual')
+})
