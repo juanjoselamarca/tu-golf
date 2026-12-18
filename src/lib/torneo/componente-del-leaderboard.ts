@@ -4,10 +4,14 @@
 // (`torneo/[slug]/page.tsx`, para decidir la tabla de equipos) y la hoja «Ver ejemplo» de crear torneo (diseño v4):
 // lo que el organizador ve de ejemplo es siempre lo que verán los jugadores (pedido de Juanjo, 17-dic).
 //
-// Lógica pura, sin React: el mapeo clave → componente vive en `en-vivo/formats/componentes-del-leaderboard.ts`.
+// Lógica pura, sin React. Cada clave se traduce a su componente en un `switch` en `LiveView` y otro en
+// `HojaVerEjemplo` (cada uno con sus datos: el en vivo con los del torneo, la hoja con los de ejemplo); que las dos
+// pinten el mismo componente para la misma clave lo fija `pasos/HojaVerEjemplo.igualdad.test.tsx`, y la clave que
+// LiveView usa para cada torneo, `en-vivo/LiveView-componente.test.tsx`.
 
 import { isTeamFormat } from '@/golf/formats'
 import type { TournamentConfig } from '@/lib/draft/types'
+import type { ModoDeMatchPlay } from '@/lib/draft/modos-de-match-play'
 
 export type ComponenteDelLeaderboard =
   /** `IndividualLeaderboard`: stroke play, stableford y torneos viejos sin formato. */
@@ -21,7 +25,7 @@ export type ComponenteDelLeaderboard =
   /** `MatchPlayBracket`: match play legacy sin copa, llaves o todos contra todos. */
   | 'llaves'
 
-export type BracketMode = 'single_elimination' | 'round_robin' | 'one_vs_one'
+export type BracketMode = ModoDeMatchPlay
 
 export interface VarianteDelLeaderboard {
   /** El match play se juega como copa (`data.copa` del en vivo: tarjetas de grupo o copa por iniciar). */
