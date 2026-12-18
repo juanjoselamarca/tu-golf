@@ -10,13 +10,17 @@
 -- Va antes de 20261218130100_borrar_tees_rojo_de_varones (PR aparte), que borra los rojo/M que queden: sin esta
 -- corrección, ese borrado se llevaría también el rojo de estas dos fichas DAMAS.
 --
+-- Ficha DAMAS = la palabra «damas» en el nombre, el mismo marcador que `courseGenderMarker` (course-name.ts).
+-- No choca con la unicidad de course_tees (course_id, nombre) ni (course_id, lower(nombre), genero): medido el 18-dic,
+-- las dos fichas tienen un solo tee.
+--
 -- Idempotente: una segunda corrida (o una base sin esas filas) no cambia nada.
 --
--- Verificación tras aplicar (solo lectura; esperado 0):
+-- Verificación tras aplicar (solo lectura; esperado 0). Sin anclas, para cazar también «damas rojo» o «roja - damas»:
 --   SELECT count(*) FROM public.course_tees t JOIN public.courses c ON c.id = t.course_id
---   WHERE c.nombre ~* '\(DAMAS\)\s*$'
+--   WHERE c.nombre ~* '\mdamas\M'
 --     AND upper(trim(coalesce(t.genero, ''))) IN ('M','MASCULINO','MALE','HOMBRE','HOMBRES','VARON','VARONES','CABALLEROS')
---     AND lower(trim(t.nombre)) ~ '^(roj[oa]s?|red)([^a-z]|$)';
+--     AND t.nombre ~* 'roj|red';
 
 DO $$
 DECLARE
@@ -26,7 +30,7 @@ BEGIN
      SET genero = 'F'
     FROM public.courses c
    WHERE c.id = t.course_id
-     AND c.nombre ~* '\(DAMAS\)\s*$'
+     AND c.nombre ~* '\mdamas\M'
      AND upper(trim(coalesce(t.genero, ''))) IN ('M','MASCULINO','MALE','HOMBRE','HOMBRES','VARON','VARONES','CABALLEROS')
      AND lower(trim(t.nombre)) ~ '^(roj[oa]s?|red)([^a-z]|$)';
   GET DIAGNOSTICS v_corr = ROW_COUNT;
