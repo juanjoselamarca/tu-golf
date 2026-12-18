@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { candidatosDelGrupo, candidatosPorEquipo, capacidadDeLosGrupos, motivoGrupoNoDisponible } from './candidatosPorEquipo'
+import { candidatosDelGrupo, candidatosPorEquipo, capacidadDeLosGrupos, motivoGrupoNoDisponible, trioDeLosGrupos } from './candidatosPorEquipo'
 import { ladosOcupadosDelMatch } from '@/lib/data/tournaments/copa'
 
 const p = (id: string, nombre: string, equipo: string | null, status = 'approved') => ({
@@ -125,5 +125,39 @@ describe('capacidadDeLosGrupos (trío en scramble de parejas, Juanjo 18-dic)', (
     expect(capacidadDeLosGrupos('foursome', { size: 2 }, parejas, todos, 7)(parejas[0])).toBe(2)
     expect(capacidadDeLosGrupos('best_ball', { size: 2 }, parejas, todos, 7)(parejas[0])).toBe(2)
     expect(capacidadDeLosGrupos('stroke_play', null, parejas, todos, 7)(parejas[0])).toBeNull()
+  })
+})
+
+describe('trioDeLosGrupos (la tarjeta del trío)', () => {
+  const grupo = (id: string, ids: string[], handicap_comite: number | null = null) => ({ id, players: ids.map((player_id) => ({ player_id })), handicap_comite })
+  const todos = () => true
+  const grupos = (comite: number | null = null) => [grupo('e1', ['1', '2']), grupo('e2', ['3', '4']), grupo('e3', ['5', '6', '7'], comite)]
+  const personalizado = { size: 2, handicap: { modo: 'personalizado', porcentajes: [40, 10] } }
+
+  it('oficial: el de 3 es el trío con HCP; las parejas no son trío', () => {
+    const g = grupos()
+    expect(g.map(trioDeLosGrupos('scramble', { size: 2 }, g, todos, 7))).toEqual([null, null, 'con_hcp'])
+  })
+
+  it('personalizado sin HCP a mano: el de 3 es un trío sin HCP (su tarjeta lo dice)', () => {
+    const g = grupos()
+    expect(g.map(trioDeLosGrupos('scramble', personalizado, g, todos, 7))).toEqual([null, null, 'sin_hcp'])
+  })
+
+  it('personalizado con HCP a mano: trío con HCP', () => {
+    const g = grupos(8)
+    expect(trioDeLosGrupos('scramble', personalizado, g, todos, 7)(g[2])).toBe('con_hcp')
+  })
+
+  it('8 aprobados o dos grupos de 3: ninguno es el trío (la tarjeta dice cuántos sobran)', () => {
+    const g = grupos()
+    expect(trioDeLosGrupos('scramble', { size: 2 }, g, todos, 8)(g[2])).toBeNull()
+    const dos = [grupo('e1', ['1', '2', '8']), grupo('e2', ['3', '4', '9'])]
+    expect(dos.map(trioDeLosGrupos('scramble', { size: 2 }, dos, todos, 7))).toEqual([null, null])
+  })
+
+  it('fuera del scramble de parejas, nunca', () => {
+    const g = grupos()
+    expect(trioDeLosGrupos('foursome', { size: 2 }, g, todos, 7)(g[2])).toBeNull()
   })
 })

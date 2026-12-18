@@ -5,7 +5,7 @@ import { isMatchPlayFormat, isSharedBallFormat, resolveFormatoJuego } from '@/go
 import { inscritoAprobado } from '@/golf/tournament-status'
 import { ladoDeLaCategoria, type LadoDeLaCopa } from '@/lib/data/tournaments/copa'
 import { candidatosAlCambio } from '../hooks/cambioDeJugadores'
-import { candidatosDelGrupo, candidatosPorEquipo } from '../hooks/candidatosPorEquipo'
+import { candidatosDelGrupo, candidatosPorEquipo, type TrioDelGrupo } from '../hooks/candidatosPorEquipo'
 import type { useAnotadorDeGrupos } from '../hooks/useAnotadorDeGrupos'
 import { inscritosSinPareja, type useArmadoRapido } from '../hooks/useArmadoRapido'
 import type { useGroups } from '../hooks/useGroups'
@@ -35,6 +35,8 @@ interface Props {
   teamFormat: boolean
   teamSize: number
   capacidadDelGrupo: (g: TournamentGroup) => number | null
+  /** El trío de un scramble de parejas (`trioDeLosGrupos`). */
+  trioDelGrupo: (g: TournamentGroup) => TrioDelGrupo
   /** Los grupos se pueden rearmar (no cerrado y sin grupos fijos). */
   rearmable: boolean
 }
@@ -42,7 +44,7 @@ interface Props {
 /** La pestaña «Grupos»: armar matches/grupos, horarios, anotadores, puntaje y capitanes de la copa, Hoja de salida. */
 export function PestanaGrupos({
   tournament, tournamentStatus, players, grupos, aprobados, anotador, armado, handicapDeParejas, parejasActivas, hcpDeJuego,
-  ladosDeCopa, teamFormat, teamSize, capacidadDelGrupo, rearmable,
+  ladosDeCopa, teamFormat, teamSize, capacidadDelGrupo, trioDelGrupo, rearmable,
 }: Props) {
   const { groups, notaGruposFijos, handleAssignPlayer } = grupos
   const formato = resolveFormatoJuego(tournament)
@@ -97,6 +99,7 @@ export function PestanaGrupos({
         isTeam={teamFormat}
         teamSize={teamSize}
         capacidadDelGrupo={capacidadDelGrupo}
+        trioDelGrupo={trioDelGrupo}
         copa={ladosDeCopa ? { lados: ladosDeCopa, ladoDe: (id) => ladoDeLaCategoria(inscritoPorId.get(id)?.category_id, ladosDeCopa) } : null}
         hcpDeJuego={hcpDeJuego}
         handicapDeParejas={isSharedBallFormat(formato) ? { ...handicapDeParejas, editable: parejasActivas } : null}

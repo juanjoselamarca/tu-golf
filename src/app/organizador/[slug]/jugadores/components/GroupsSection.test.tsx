@@ -362,3 +362,26 @@ describe('GroupsSection', () => {
     expect(onDeleteGroup).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('GroupsSection · trío de un scramble de parejas', () => {
+  const equipos = () => [grupo('1', null), grupo('2', null, ['a', 'b', 'c'])]
+  const aprobados = new Set(['1-a', '1-b', '2-a', '2-b', '2-c'])
+
+  it('con el trío, el encabezado dice que una pareja puede ser de 3 y su tarjeta va 3/3', () => {
+    render(<GroupsSection {...props({ esMatchPlay: false, isTeam: true, teamSize: 2, groups: equipos(), aprobados, capacidadDelGrupo: (g) => (g.id === '2' ? 3 : 2), trioDelGrupo: (g) => (g.id === '2' ? 'con_hcp' : null) })} />)
+    expect(screen.getByText('Cada pareja es de 2 jugadores; una puede ser de 3.')).toBeTruthy()
+    expect(screen.getByText('3/3')).toBeTruthy()
+  })
+
+  it('trío sin HCP (personalizado): su tarjeta dice que falta el HCP, no «debería tener 2»', () => {
+    render(<GroupsSection {...props({ esMatchPlay: false, isTeam: true, teamSize: 2, groups: equipos(), aprobados, capacidadDelGrupo: () => 2, trioDelGrupo: (g) => (g.id === '2' ? 'sin_hcp' : null) })} />)
+    const marca = screen.getByText('3/3 · falta HCP')
+    expect(marca.getAttribute('title')).toBe('Falta el HCP del equipo: fíjalo a mano')
+    expect(screen.queryByTitle('Debería tener 2 jugadores')).toBeNull()
+  })
+
+  it('sin trío, el encabezado de siempre', () => {
+    render(<GroupsSection {...props({ esMatchPlay: false, isTeam: true, teamSize: 2, groups: [grupo('1', null)], aprobados: new Set(['1-a', '1-b']), capacidadDelGrupo: () => 2 })} />)
+    expect(screen.getByText('Cada pareja es de 2 jugadores.')).toBeTruthy()
+  })
+})

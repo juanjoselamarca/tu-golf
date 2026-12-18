@@ -15,7 +15,7 @@ import { useProfileSearch } from './hooks/useProfileSearch'
 import { usePlayers } from './hooks/usePlayers'
 import { useGroups, NOTA_GRUPOS_FIJOS } from './hooks/useGroups'
 import { desinscribir } from './hooks/desinscribir'
-import { capacidadDeLosGrupos, motivoGrupoNoDisponible } from './hooks/candidatosPorEquipo'
+import { capacidadDeLosGrupos, motivoGrupoNoDisponible, trioDeLosGrupos } from './hooks/candidatosPorEquipo'
 import { useRefrescoDelCierre } from './hooks/useRefrescoDelCierre'
 import { useTournamentLifecycle } from './hooks/useTournamentLifecycle'
 import { useTorneoDosFormatos } from './hooks/useTorneoDosFormatos'
@@ -263,6 +263,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories,
   const esCopa = ladosDeCopa != null
   // El tope de cada grupo: en equipos, el tamaño del torneo (`team_config.size`), salvo el trío de un scramble de parejas.
   const capacidadDelGrupo = capacidadDeLosGrupos(resolveFormatoJuego(tournament), tournament.team_config, groups, (id) => idsAprobados.has(id), idsAprobados.size)
+  const trioDelGrupo = trioDeLosGrupos(resolveFormatoJuego(tournament), tournament.team_config, groups, (id) => idsAprobados.has(id), idsAprobados.size)
   const inscritoPorId = new Map(players.map((p) => [p.id, p]))
   const hcpDeJuego = useHcpDeJuegoDelMatch(tournament, players.filter((p) => idsAprobados.has(p.id)))
   const onTee = async (playerId: string, teeId: string | null) => {
@@ -377,7 +378,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories,
             tournament={tournament} tournamentStatus={tournamentStatus} players={players} grupos={grupos} aprobados={idsAprobados}
             anotador={anotadorDeGrupos} armado={armado} handicapDeParejas={handicapDeParejas} parejasActivas={parejasActivas}
             hcpDeJuego={hcpDeJuego} ladosDeCopa={ladosDeCopa} teamFormat={teamFormat} teamSize={teamSize}
-            capacidadDelGrupo={capacidadDelGrupo} rearmable={rearmable}
+            capacidadDelGrupo={capacidadDelGrupo} trioDelGrupo={trioDelGrupo} rearmable={rearmable}
           />
         )}
 
