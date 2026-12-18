@@ -99,6 +99,24 @@ describe('TraerInscritos', () => {
     expect(alta).not.toHaveBeenCalled()
   })
 
+  // Revisión Fable 2: el aviso «Elige el tee de salida.» sobrevivía al plegar y reabría el selector en error.
+  it('plegar y reabrir no deja el aviso de tee de antes', async () => {
+    const alta = vi.fn<Alta>(async (e) => ({ agregados: e.length, fallidas: [] }))
+    montar({ alta, torneos: [torneo({ jugadores: [jugador({ nombre: 'Ana', teeId: null }), jugador({ nombre: 'Beto', teeId: null })] })] })
+    const delTorneo = screen.getByRole('button', { name: 'Traer los 2 de «Copa Otoño»' })
+    fireEvent.click(delTorneo)
+    await esperarTapGuard()
+    fireEvent.click(screen.getByRole('button', { name: 'Traer 2' }))
+    expect(await screen.findByText('Elige el tee de salida.')).toBeTruthy()
+    await esperarTapGuard()
+    fireEvent.click(delTorneo)
+    await esperarTapGuard()
+    fireEvent.click(delTorneo)
+    expect(delTorneo.getAttribute('aria-expanded')).toBe('true')
+    expect(screen.queryByText('Elige el tee de salida.')).toBeNull()
+    expect(alta).not.toHaveBeenCalled()
+  })
+
   it('la nota del tee no promete que todos conservan el suyo', () => {
     montar({ torneos: [torneo()] })
     expect(screen.getByText('Si fue en esta cancha, conservan el tee que tenían asignado. Los demás toman el de este torneo, o lo eliges tú.')).toBeTruthy()

@@ -37,7 +37,7 @@ export function useTeeAlEnviar({ courseTees, teeId }: TeeDelInvitado) {
     avisar(MENSAJE_ELIGE_TEE)
     return false
   }
-  return { aviso: avisoDelEnvio, idAviso, idCampo, validarAlEnviar }
+  return { aviso: avisoDelEnvio, idAviso, idCampo, validarAlEnviar, limpiar }
 }
 
 /** «Tee de salida» de un invitado sin cuenta: el mismo campo en el panel y en la autoinscripción. */

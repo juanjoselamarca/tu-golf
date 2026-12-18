@@ -69,7 +69,7 @@ export function TraerInscritos({ lote }: { lote: LoteDelAlta }) {
     if (!inscribir || lote.agregando) return
     const porElegir = t.faltan.filter(sinTeeAca)
     // Primer toque con jugadores sin tee: se abre el selector de ESTE torneo, vacío. Nada se trae todavía.
-    if (porElegir.length > 0 && eleccion?.torneoId !== t.id) { setEleccion({ torneoId: t.id, teeId: null }); return }
+    if (porElegir.length > 0 && eleccion?.torneoId !== t.id) { campoTee.limpiar(); setEleccion({ torneoId: t.id, teeId: null }); return }
     if (porElegir.length > 0 && !campoTee.validarAlEnviar()) return
     const elegido = porElegir.length > 0 ? eleccion?.teeId ?? null : null
     lote.setAgregando(true)
@@ -126,7 +126,7 @@ export function TraerInscritos({ lote }: { lote: LoteDelAlta }) {
                 disabled={apagado}
                 aria-expanded={porElegir > 0 ? abierto : undefined}
                 // Abierto, este botón solo pliega: inscribe únicamente el de abajo, con el tee a la vista.
-                onClick={() => { if (abierto) setEleccion(null); else void tapGuard(() => traer(t)) }}
+                onClick={() => { if (abierto) { campoTee.limpiar(); setEleccion(null) } else void tapGuard(() => traer(t)) }}
                 style={{ ...botonDelTorneo, cursor: apagado ? 'not-allowed' : 'pointer', opacity: apagado ? 0.6 : 1 }}
               >
                 {t.faltan.length === 1 ? `Traer a ${t.faltan[0].nombre}` : t.faltan.length === t.jugadores.length ? `Traer los ${t.faltan.length}` : `Traer ${t.faltan.length} más`} de «{t.nombre}»
