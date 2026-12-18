@@ -81,6 +81,29 @@ describe('TraerInscritos', () => {
     expect(alta.mock.calls[0][0].map((l) => l.teeId)).toEqual(['az', 'ro'])
   })
 
+  // Revisión Fable: con el selector abierto, el botón del torneo inscribía sin pasar por «Traer N con tee X».
+  it('abierto, el botón del torneo pliega el selector y no inscribe; solo inscribe el de abajo', async () => {
+    const alta = vi.fn<Alta>(async (e) => ({ agregados: e.length, fallidas: [] }))
+    montar({ alta, torneos: [torneo({ jugadores: [jugador({ nombre: 'Ana', teeId: null }), jugador({ nombre: 'Beto', teeId: null })] })] })
+    const delTorneo = screen.getByRole('button', { name: 'Traer los 2 de «Copa Otoño»' })
+    fireEvent.click(delTorneo)
+    expect(delTorneo.getAttribute('aria-expanded')).toBe('true')
+    expect(screen.getByText('No traen tee. ¿Con cuál juegan?')).toBeTruthy()
+    expect(screen.getByText('Después puedes cambiar el de cada uno.')).toBeTruthy()
+    fireEvent.click(await screen.findByRole('radio', { name: 'Rojo' }))
+    await esperarTapGuard()
+    fireEvent.click(delTorneo)
+    expect(delTorneo.getAttribute('aria-expanded')).toBe('false')
+    expect(screen.queryByRole('radio', { name: 'Rojo' })).toBeNull()
+    await esperarTapGuard()
+    expect(alta).not.toHaveBeenCalled()
+  })
+
+  it('la nota del tee no promete que todos conservan el suyo', () => {
+    montar({ torneos: [torneo()] })
+    expect(screen.getByText('Si fue en esta cancha, conservan el tee que tenían asignado. Los demás toman el de este torneo, o lo eliges tú.')).toBeTruthy()
+  })
+
   it('el tee elegido para un torneo no se arrastra a otro', async () => {
     const alta = vi.fn<Alta>(async (e) => ({ agregados: e.length, fallidas: [] }))
     const sinTee = (id: string, nombre: string) => torneo({ id, nombre, jugadores: [jugador({ teeId: null }), jugador({ nombre: 'Beto', teeId: null })] })

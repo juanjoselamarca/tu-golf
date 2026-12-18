@@ -109,7 +109,7 @@ export function TraerInscritos({ lote }: { lote: LoteDelAlta }) {
         </p>
         {courseTees.length > 0 && (
           <p style={{ margin: 0, fontSize: 14, color: 'var(--text-2)' }}>
-            Si fue en esta cancha, cada uno conserva su tee. Si no, toma el de este torneo o te pedimos elegirlo.
+            Si fue en esta cancha, conservan el tee que tenían asignado. Los demás toman el de este torneo, o lo eliges tú.
           </p>
         )}
         {opciones.map((t) => {
@@ -125,7 +125,8 @@ export function TraerInscritos({ lote }: { lote: LoteDelAlta }) {
                 type="button"
                 disabled={apagado}
                 aria-expanded={porElegir > 0 ? abierto : undefined}
-                onClick={() => { void tapGuard(() => traer(t)) }}
+                // Abierto, este botón solo pliega: inscribe únicamente el de abajo, con el tee a la vista.
+                onClick={() => { if (abierto) setEleccion(null); else void tapGuard(() => traer(t)) }}
                 style={{ ...botonDelTorneo, cursor: apagado ? 'not-allowed' : 'pointer', opacity: apagado ? 0.6 : 1 }}
               >
                 {t.faltan.length === 1 ? `Traer a ${t.faltan[0].nombre}` : t.faltan.length === t.jugadores.length ? `Traer los ${t.faltan.length}` : `Traer ${t.faltan.length} más`} de «{t.nombre}»
@@ -140,6 +141,8 @@ export function TraerInscritos({ lote }: { lote: LoteDelAlta }) {
                       ? `${t.faltan.find(sinTeeAca)?.nombre} no trae tee. ¿Con cuál juega?`
                       : `${porElegir === t.faltan.length ? 'No traen' : `${porElegir} no traen`} tee. ¿Con cuál juegan?`}
                   </p>
+                  {/* Un solo tee para todos los que no traen: se dice que no queda fijo. */}
+                  <p style={{ ...nota, marginTop: -8 }}>{porElegir === 1 ? 'Después puedes cambiarlo.' : 'Después puedes cambiar el de cada uno.'}</p>
                   <div><SelectorTeeInvitado {...tee} campo={campoTee} deshabilitado={lote.agregando} /></div>
                   <button
                     type="button"
