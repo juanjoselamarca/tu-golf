@@ -78,8 +78,21 @@ function UnaRonda({ config, applyChange, courses, sugerida }: {
     document.querySelector<HTMLInputElement>('#r-course-0 input[aria-label="Buscar cancha"]')?.focus({ preventScroll: true })
   }, [buscando])
 
+  // Un borrador que ya llega combinando dos nueves a 9 hoyos por el 10 (un torneo duplicado, uno de antes de esta
+  // pantalla): la fila «Recorrido» muestra el Front 9 de la ficha, así que se juega por el 1, como se ve.
+  const combinaPorElDiez = recorridos?.eleccion.tipo === 'combinar' && ronda?.hole_count === 9 && ronda.hoyo_inicio === 10
+  useEffect(() => {
+    if (combinaPorElDiez) applyChange({ rounds: aplicarCambioDeRonda(rounds, 0, { hoyo_inicio: 1 }) })
+  }, [combinaPorElDiez, applyChange, rounds])
+
   if (!ronda) return null
   const cambiar = (patch: Partial<RoundConfig>) => applyChange({ rounds: aplicarCambioDeRonda(rounds, 0, patch) })
+  // Una sola puerta para cambiar de ficha (buscador, favoritas, recientes, club o fila de recorridos): si la nueva es
+  // una combinación de nueves y se juegan 9, sale por el 1 (se juega el recorrido que muestra la fila).
+  const cambiarCancha = (courseId: string) => {
+    const combinada = recorridosDelClub(courses, courseId)?.eleccion.tipo === 'combinar'
+    cambiar(combinada && ronda.hole_count === 9 ? { course_id: courseId, hoyo_inicio: 1 } : { course_id: courseId })
+  }
   const salida = hoyoDeSalidaEfectivo(ronda.hoyo_inicio, ronda.hole_count, config.format)
   const vueltaPosible = puedeSalirPorElDiez(9, config.format)
   // Dos nueves combinados: con 9 hoyos se juega el Front 9 de la ficha (el recorrido que eligió), siempre por el 1.
@@ -102,8 +115,9 @@ function UnaRonda({ config, applyChange, courses, sugerida }: {
               elegirClub
               initialValue=""
               onSelect={(course) => {
-                cambiar({ course_id: course.id })
-                if (course.id) setBuscando(false)
+                if (!course.id) { cambiar({ course_id: course.id }); return }
+                cambiarCancha(course.id)
+                setBuscando(false)
               }}
             />
           </>
@@ -143,7 +157,7 @@ function UnaRonda({ config, applyChange, courses, sugerida }: {
         <OpcionesDeRecorrido
           recorridos={recorridos}
           hoyos={ronda.hole_count}
-          onElegir={(courseId, combinada) => cambiar(combinada && ronda.hole_count === 9 ? { course_id: courseId, hoyo_inicio: 1 } : { course_id: courseId })}
+          onElegir={cambiarCancha}
         />
       )}
 

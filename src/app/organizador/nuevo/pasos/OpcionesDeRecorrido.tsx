@@ -21,8 +21,8 @@ const LARGO_MAXIMO_EN_FILA = 12
 export function OpcionesDeRecorrido({ recorridos, hoyos, onElegir }: {
   recorridos: RecorridosDelClub
   hoyos: number
-  /** La ficha elegida; `combinada` si es una combinación de nueves (con 9 hoyos se juega su Front 9). */
-  onElegir: (courseId: string, combinada: boolean) => void
+  /** La ficha elegida (quien la recibe decide el hoyo de salida: `cambiarCancha` de PasoCancha). */
+  onElegir: (courseId: string) => void
 }) {
   const { canchas, nueves, combinaciones, eleccion } = recorridos
   const combinando = eleccion.tipo === 'combinar'
@@ -33,14 +33,14 @@ export function OpcionesDeRecorrido({ recorridos, hoyos, onElegir }: {
   const conFilaCancha = canchas.length > 0
 
   const opcionesCancha = [
-    ...canchas.map((c) => ({ clave: c.id, nombre: c.nombre, elegida: eleccion.tipo === 'cancha' && eleccion.nombre === c.nombre, elegir: () => onElegir(c.id, false) })),
+    ...canchas.map((c) => ({ clave: c.id, nombre: c.nombre, elegida: eleccion.tipo === 'cancha' && eleccion.nombre === c.nombre, elegir: () => onElegir(c.id) })),
     ...(hayCombinar ? [{
       clave: 'combinar',
       nombre: 'Combinar',
       elegida: combinando,
       elegir: () => {
         const c = combinando ? null : combinacionAlCombinar(recorridos)
-        if (c) onElegir(c.id, true)
+        if (c) onElegir(c.id)
       },
     }] : []),
   ]
@@ -48,7 +48,7 @@ export function OpcionesDeRecorrido({ recorridos, hoyos, onElegir }: {
 
   const elegirIda = (n: string) => {
     const c = combinacionAlCambiarIda(recorridos, n, vuelta)
-    if (c) onElegir(c.id, true)
+    if (c) onElegir(c.id)
   }
 
   return (
@@ -97,7 +97,7 @@ export function OpcionesDeRecorrido({ recorridos, hoyos, onElegir }: {
             posible={(n) => ida != null && vueltaPosible(recorridos, ida, n)}
             onElegir={(n) => {
               const c = ida ? combinacion(recorridos, ida, n) : null
-              if (c) onElegir(c.id, true)
+              if (c) onElegir(c.id)
             }}
           />
         </>

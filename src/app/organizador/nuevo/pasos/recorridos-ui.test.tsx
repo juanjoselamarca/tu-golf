@@ -5,7 +5,15 @@ import { createInitialConfig } from '@/lib/draft/initial-config'
 import type { TournamentConfig } from '@/lib/draft/types'
 import type { CourseOption } from '../types'
 
-vi.mock('@/components/CourseSelector', () => ({ default: () => <input aria-label="Buscar cancha" /> }))
+// El selector de verdad busca en Supabase: acá un botón por ficha basta para elegir «por el buscador».
+vi.mock('@/components/CourseSelector', () => ({
+  default: ({ onSelect }: { onSelect: (c: { id: string }) => void }) => (
+    <>
+      <input aria-label="Buscar cancha" />
+      {['br', 'nueva'].map((id) => <button key={id} type="button" onClick={() => onSelect({ id })}>{`buscar ${id}`}</button>)}
+    </>
+  ),
+}))
 
 import { PasoCancha } from './PasoCancha'
 
@@ -83,5 +91,30 @@ describe('paso «Cancha» con un club de varios recorridos', () => {
     render(<PasoCancha config={conCancha('l')} applyChange={vi.fn()} courses={[leones]} sugerida={false} />)
     expect(screen.getByTestId('paso-cancha-club').textContent).toContain('Las Condes')
     expect(screen.queryByRole('group', { name: 'Cancha' })).toBeNull()
+  })
+  it('9 hoyos por el 10 y elegir una combinación en el buscador: sale por el 1 (se juega el nueve que muestra la fila)', () => {
+    const applyChange = vi.fn()
+    const config = { ...conCancha('antigua', { hole_count: 9, hoyo_inicio: 10 }), format: 'scramble' } as TournamentConfig
+    render(<PasoCancha config={config} applyChange={applyChange} courses={ROCAS} sugerida={false} />)
+    expect(screen.getByText('¿Qué nueve?')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /^Cambiar la cancha/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'buscar br' }))
+    expect(ultimaRonda(applyChange)).toMatchObject({ course_id: 'br', hole_count: 9, hoyo_inicio: 1 })
+  })
+
+  it('9 hoyos por el 10 y elegir una cancha entera en el buscador: conserva el Back 9', () => {
+    const applyChange = vi.fn()
+    const config = { ...conCancha('antigua', { hole_count: 9, hoyo_inicio: 10 }), format: 'scramble' } as TournamentConfig
+    render(<PasoCancha config={config} applyChange={applyChange} courses={ROCAS} sugerida={false} />)
+    fireEvent.click(screen.getByRole('button', { name: /^Cambiar la cancha/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'buscar nueva' }))
+    expect(ultimaRonda(applyChange)).toMatchObject({ course_id: 'nueva', hoyo_inicio: 10 })
+  })
+
+  it('un borrador que ya llega combinando a 9 hoyos por el 10 pasa a salir por el 1', () => {
+    const applyChange = vi.fn()
+    const config = { ...conCancha('ab', { hole_count: 9, hoyo_inicio: 10 }), format: 'scramble' } as TournamentConfig
+    render(<PasoCancha config={config} applyChange={applyChange} courses={ROCAS} sugerida={false} />)
+    expect(ultimaRonda(applyChange)).toMatchObject({ course_id: 'ab', hoyo_inicio: 1 })
   })
 })
