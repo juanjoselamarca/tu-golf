@@ -264,7 +264,8 @@ export default function IndividualLeaderboard({
           restaura lo ancho. Lo que no cabe se reacomoda, nunca se pierde, y sale exactamente una vez:
           - Cat: columna desde 420 px de caja; más angosto va en la segunda línea bajo el nombre («Primera»).
           - HCP: columna, salvo con 7 columnas bajo 360 px (todo teléfono: igual en el en vivo a 390 que en la hoja
-            «Ver ejemplo») o con cualquier tabla bajo 320 px; ahí va en la segunda línea («Primera · HCP 12.4»).
+            «Ver ejemplo») o con cualquier tabla bajo 320 px; ahí va en la segunda línea («Primera · HCP 12.4»), y
+            bajo 320 px en su propia línea, sin el «·» (no cabe al lado de una categoría larga).
           Un navegador sin container queries queda en compacto: Cat en la línea y HCP en columna. */}
       <style>{`
         .lb-individual table { --lb-pad-x: 4px; }
@@ -287,7 +288,9 @@ export default function IndividualLeaderboard({
         }
         @container lb-individual (max-width: 319.98px) {
           .lb-col-hcp { display: none; }
-          .lb-hcp-inline, .lb-sep { display: inline; }
+          /* Dos clases, como la regla de 360 (con 7 columnas), y después: gana en cualquier tabla. */
+          .lb-individual .lb-hcp-inline { display: block; }
+          .lb-individual .lb-sep { display: none; }
         }
       `}</style>
     </div>
