@@ -19,7 +19,7 @@ import MatchPlayHeadToHead from '@/app/torneo/[slug]/en-vivo/formats/MatchPlayHe
 import MatchPlayBracket from '@/app/torneo/[slug]/en-vivo/formats/MatchPlayBracket'
 import { lineaDeLoElegido } from './variantes'
 
-type ConfigDelEjemplo = Pick<TournamentConfig, 'format' | 'modo' | 'categories' | 'stableford_config'>
+type ConfigDelEjemplo = Pick<TournamentConfig, 'format' | 'modo' | 'categories' | 'stableford_config' | 'match_play_config'>
 
 export interface HojaVerEjemploProps {
   abierta: boolean

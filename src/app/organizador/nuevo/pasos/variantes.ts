@@ -11,6 +11,7 @@
 import type { CategoryConfig, StablefordConfig, TournamentConfig, TournamentFormat } from '@/lib/draft/types'
 import { COPY_POR_EQUIPOS, esCopaPorEquipos } from '@/golf/torneo/copa-por-equipos'
 import { TABLA_STABLEFORD_OFICIAL } from '@/golf/core/stableford-score'
+import { LLAVES_DE_MATCH_PLAY_VISIBLES, modoDeMatchPlayEfectivo, type ModoDeMatchPlay } from '@/lib/draft/modos-de-match-play'
 import { FORMATOS_DEL_TORNEO } from './formatos'
 
 export interface OpcionDeVariante<V extends string> {
@@ -19,15 +20,30 @@ export interface OpcionDeVariante<V extends string> {
   descripcion: string
 }
 
-export type VarianteMatchPlay = 'dos_equipos' | 'uno_contra_uno'
+export type VarianteMatchPlay = 'dos_equipos' | 'llaves' | 'todos_contra_todos' | 'uno_contra_uno'
 
-export const VARIANTES_MATCH_PLAY: readonly OpcionDeVariante<VarianteMatchPlay>[] = [
+/** El `bracket_mode` que escribe cada variante sin equipos. */
+export const MODO_DE_LA_VARIANTE = {
+  llaves: 'single_elimination',
+  todos_contra_todos: 'round_robin',
+  uno_contra_uno: 'one_vs_one',
+} as const satisfies Record<Exclude<VarianteMatchPlay, 'dos_equipos'>, ModoDeMatchPlay>
+
+const TODAS_LAS_VARIANTES_MATCH_PLAY: readonly OpcionDeVariante<VarianteMatchPlay>[] = [
   { value: 'dos_equipos', label: COPY_POR_EQUIPOS, descripcion: 'Tipo Ryder. Cada match suma un punto a su equipo' },
+  { value: 'llaves', label: 'Llaves', descripcion: 'Eliminación directa: el que gana pasa' },
+  { value: 'todos_contra_todos', label: 'Todos contra todos', descripcion: 'Gana el que suma más matches' },
   { value: 'uno_contra_uno', label: 'Uno contra uno', descripcion: 'Cada match se juega por su cuenta' },
 ]
 
-export function varianteMatchPlay(config: Pick<TournamentConfig, 'format' | 'categories'>): VarianteMatchPlay {
-  return esCopaPorEquipos(config.format, config.categories ?? []) ? 'dos_equipos' : 'uno_contra_uno'
+/** Las llaves se apagan en un solo lugar: `LLAVES_DE_MATCH_PLAY_VISIBLES` (`modos-de-match-play.ts`). */
+export const VARIANTES_MATCH_PLAY: readonly OpcionDeVariante<VarianteMatchPlay>[] = TODAS_LAS_VARIANTES_MATCH_PLAY
+  .filter((v) => LLAVES_DE_MATCH_PLAY_VISIBLES || (v.value !== 'llaves' && v.value !== 'todos_contra_todos'))
+
+export function varianteMatchPlay(config: Pick<TournamentConfig, 'format' | 'categories' | 'match_play_config'>): VarianteMatchPlay {
+  if (esCopaPorEquipos(config.format, config.categories ?? [])) return 'dos_equipos'
+  const modo = modoDeMatchPlayEfectivo(config.match_play_config?.bracket_mode)
+  return modo === 'single_elimination' ? 'llaves' : modo === 'round_robin' ? 'todos_contra_todos' : 'uno_contra_uno'
 }
 
 export type PuntosStableford = 'oficiales' | 'propios'
@@ -69,7 +85,7 @@ export function juegan(categorias: readonly CategoryConfig[] | undefined): Juega
  * «Stableford · Neto · puntos oficiales».
  */
 export function lineaDeLoElegido(
-  config: Pick<TournamentConfig, 'format' | 'modo' | 'categories' | 'stableford_config'>,
+  config: Pick<TournamentConfig, 'format' | 'modo' | 'categories' | 'stableford_config' | 'match_play_config'>,
   puntosPropios = PUNTOS_STABLEFORD_VISIBLES && !sonPuntosOficiales(config.stableford_config?.points_table),
 ): string {
   const format = config.format || 'stroke_play'

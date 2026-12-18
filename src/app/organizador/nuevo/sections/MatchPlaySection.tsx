@@ -18,9 +18,10 @@ import { InlineFieldError, useFieldErrors } from '../components/InlineFieldError
 import { newCategory } from './CategoriasSection'
 import { cardStyle, titleStyle, fieldStyle } from '../styles'
 import { EQUIPO_DE_COPA } from '@/lib/torneo/colores-de-copa'
+import { MODO_DE_MATCH_PLAY_POR_DEFECTO } from '@/lib/draft/modos-de-match-play'
 import { campoGrandeStyle } from '../pasos/estilos'
 import { ListaDeVariantes, PreguntaConEjemplo } from '../pasos/VariantesDelFormato'
-import { VARIANTES_MATCH_PLAY, type VarianteMatchPlay } from '../pasos/variantes'
+import { MODO_DE_LA_VARIANTE, VARIANTES_MATCH_PLAY, varianteMatchPlay, type VarianteMatchPlay } from '../pasos/variantes'
 
 export interface MatchPlaySectionProps {
   config: TournamentConfig
@@ -35,7 +36,7 @@ export interface MatchPlaySectionProps {
 }
 
 const DEFAULT_MATCH_PLAY: MatchPlayConfig = {
-  bracket_mode: 'single_elimination',
+  bracket_mode: MODO_DE_MATCH_PLAY_POR_DEFECTO,
   extra_holes_on_tie: true,
 }
 
@@ -74,10 +75,10 @@ export function MatchPlaySection({ config, applyChange, variante, onVerEjemplo }
       if (!esCopa) { enfocarEquipo1.current = true; dejarCategorias(categoriasDeUnaCopa(cats, newCategory)) }
       return
     }
-    // Lo que escribía «1 vs 1 (duelo único)»: un solo cambio, el modo y, si venía de una copa, sus categorías
-    // reducidas a una (con dos el motor la seguiría tratando como copa).
+    // Lo que escribía la opción del selector de antes («1 vs 1», «Eliminación simple»…): un solo cambio, el modo y,
+    // si venía de una copa, sus categorías reducidas a una (con dos el motor la seguiría tratando como copa).
     applyChange({
-      match_play_config: { ...mp, bracket_mode: 'one_vs_one' },
+      match_play_config: { ...mp, bracket_mode: MODO_DE_LA_VARIANTE[valor] },
       ...(esCopa ? { categories: listPatchFrom(cats, categoriasSinCopa(cats), LIST_ITEM_KEY.categories) } : {}),
     })
   }
@@ -93,7 +94,7 @@ export function MatchPlaySection({ config, applyChange, variante, onVerEjemplo }
           tituloId="t-mp-como-titulo"
           prefijo="t-mp-como"
           opciones={VARIANTES_MATCH_PLAY}
-          elegida={esCopa ? 'dos_equipos' : 'uno_contra_uno'}
+          elegida={varianteMatchPlay(config)}
           onElegir={elegir}
         />
         {esCopa && (
