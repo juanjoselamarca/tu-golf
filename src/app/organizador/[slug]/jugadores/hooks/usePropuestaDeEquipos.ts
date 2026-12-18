@@ -5,7 +5,7 @@
 // y la elección del trío, y corre la misma `propuestaDeEquipos`. El HCP lo da el servidor con la cuenta del inicio.
 
 import { useMemo, useState } from 'react'
-import { isMatchPlayFormat, isTeamFormat, resolveFormatoJuego } from '@/golf/formats'
+import { isMatchPlayFormat, isSharedBallFormat, isTeamFormat, resolveFormatoJuego } from '@/golf/formats'
 import { maxJugadoresDelGrupo } from '@/golf/torneo/gestion-en-juego'
 import { unidadDelGrupo } from '@/golf/torneo/salidas'
 import { inscritoAprobado } from '@/golf/tournament-status'
@@ -85,7 +85,9 @@ export function usePropuestaDeEquipos(a: Args): PropuestaDeEquiposDelPanel | nul
   }, [activo, players, groups, tournament.format, tournament.formato_juego, tournament.team_config, tournament.hcp_calc_mode, tournament.organizer_id, tournament.date_start, inicio, intervalo, porSalida, elegido])
 
   const integrantes = useMemo(() => base?.propuesta.equipos.map((e) => e.jugadores.map((j) => j.id)) ?? [], [base])
-  const { hcp, reintentar } = useHandicapDeEquiposPropuestos({ slug: tournament.slug, equipos: integrantes, firma, activo: base != null })
+  // Solo la bola compartida tiene HCP de equipo: en mejor bola cada uno juega con el suyo y no se pide nada.
+  const conColumna = isSharedBallFormat(resolveFormatoJuego(tournament))
+  const { hcp, reintentar } = useHandicapDeEquiposPropuestos({ slug: tournament.slug, equipos: integrantes, firma, activo: base != null, conColumna })
 
   return useMemo(() => {
     if (!base || !equipo) return null

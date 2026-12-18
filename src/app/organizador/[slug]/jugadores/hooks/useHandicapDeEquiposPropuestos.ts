@@ -19,19 +19,21 @@ export type HcpDeLosEquipos =
   /** Un número por equipo, en el orden pedido; null = no se puede calcular (falta un tee o un índice). */
   | { estado: 'listo'; valores: Array<number | null> }
 
-export function useHandicapDeEquiposPropuestos({ slug, equipos, firma, activo }: {
+export function useHandicapDeEquiposPropuestos({ slug, equipos, firma, activo, conColumna }: {
   slug: string
   /** Los integrantes de cada equipo propuesto, en orden. */
   equipos: ReadonlyArray<readonly string[]>
   firma: string
   activo: boolean
+  /** El formato tiene HCP de equipo (`isSharedBallFormat`). Sin él (mejor bola) no se pide nada: no hay columna. */
+  conColumna: boolean
 }): { hcp: HcpDeLosEquipos; reintentar: () => void } {
   const clave = `${JSON.stringify(equipos)}|${firma}`
   const [leido, setLeido] = useState<{ clave: string; version: number; hcp: HcpDeLosEquipos } | null>(null)
   const [version, setVersion] = useState(0)
 
   useEffect(() => {
-    if (!activo || equipos.length === 0) return
+    if (!activo || !conColumna || equipos.length === 0) return
     let vigente = true
     void (async () => {
       let hcp: HcpDeLosEquipos
@@ -53,10 +55,11 @@ export function useHandicapDeEquiposPropuestos({ slug, equipos, firma, activo }:
     return () => { vigente = false }
     // `equipos` entra por `clave` (la misma lista serializada): un arreglo nuevo con lo mismo no relee.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activo, slug, clave, version])
+  }, [activo, conColumna, slug, clave, version])
 
   const reintentar = useCallback(() => setVersion((v) => v + 1), [])
   // Lo leído vale solo para estos equipos y esta vuelta: con otros equipos (o tras «Reintentar») se lee de nuevo.
+  if (!conColumna) return { hcp: { estado: 'sin-columna' }, reintentar }
   const hcp: HcpDeLosEquipos = leido && leido.clave === clave && leido.version === version ? leido.hcp : { estado: 'leyendo' }
   return { hcp, reintentar }
 }
