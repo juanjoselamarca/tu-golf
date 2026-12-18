@@ -2,32 +2,10 @@
 
 import { useMemo, useState } from 'react'
 import { resolveFormatoJuego } from '@/golf/formats'
-import { inscritoAprobado } from '@/golf/tournament-status'
-import { playerGenderOf, resolvePlayerTee, type CourseTeeRow } from '@/golf/courses/resolve-player-tee'
+import type { CourseTeeRow } from '@/golf/courses/resolve-player-tee'
+import { idsSinTee } from '@/golf/courses/jugadores-sin-tee'
 import { listaDeChequeoDeInicio, type ListaDeChequeoDeInicio } from '@/lib/data/tournaments/lista-de-chequeo-de-inicio'
 import type { Player, Tournament, TournamentGroup } from '../types'
-
-/**
- * Aprobados a los que ningún tee les calza (el mismo resolver que el motor y la sección de tees). Sin tees en la
- * cancha no hay nada que elegir: nadie falta.
- */
-export function idsSinTee(
-  inscritos: ReadonlyArray<Pick<Player, 'id' | 'status' | 'tee_id' | 'genero' | 'categories'>>,
-  courseTees: CourseTeeRow[],
-  tournamentTeesGlobal: string | null,
-): string[] {
-  if (courseTees.length === 0) return []
-  return inscritos
-    .filter((p) => inscritoAprobado(p.status))
-    .filter((p) => resolvePlayerTee({
-      playerTeeId: p.tee_id ?? null,
-      categoryDefaultTeeColor: p.categories?.default_tee_color ?? null,
-      tournamentTeesGlobal,
-      courseTees,
-      playerGender: playerGenderOf(p),
-    }).tee == null)
-    .map((p) => p.id)
-}
 
 interface Args {
   tournament: Tournament
@@ -60,6 +38,7 @@ export function useHojaDeInicio({ tournament, players, groups, gruposCargados, c
         hoyoInicio: tournament.hoyo_inicio,
         totalRounds: tournament.total_rounds,
         hcpCalcMode: tournament.hcp_calc_mode,
+        modoJuego: tournament.modo_juego,
         categorias,
       },
       sinTeeIds: idsSinTee(players, courseTees, tournament.tees ?? null),

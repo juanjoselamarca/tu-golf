@@ -58,11 +58,12 @@ export class ContadorDeToques {
  */
 export async function esperarListoParaIniciar(page: Page): Promise<string[]> {
   await page.getByRole('button', { name: 'Revisar e iniciar' }).click()
-  const hoja = page.getByRole('dialog', { name: 'Iniciar torneo' })
+  const hoja = page.getByRole('dialog', { name: 'Revisar' })
   const confirmar = hoja.getByRole('button', { name: 'Iniciar torneo', exact: true })
   await expect(confirmar, 'la hoja de revisión deja iniciar').toBeEnabled({ timeout: 20_000 })
-  const avisos = await hoja.locator('li[data-estado="aviso"]').allInnerTexts()
-  await hoja.getByRole('button', { name: 'Cerrar', exact: true }).click()
+  // «Por confirmar» (pantalla 9): lo que no impide iniciar.
+  const avisos = await hoja.getByTestId('revisar-por-confirmar').locator('li').allInnerTexts()
+  await hoja.getByRole('button', { name: 'Volver', exact: true }).click()
   await expect(hoja).toBeHidden()
   return avisos.map((a) => a.replace(/\s+/g, ' ').trim())
 }

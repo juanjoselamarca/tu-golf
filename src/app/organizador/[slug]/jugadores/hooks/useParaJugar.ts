@@ -14,7 +14,7 @@ import {
   avanceParaJugar, filasParaJugar, sePuedeIniciar, type EntradaParaJugar, type FilaParaJugar,
 } from '@/lib/data/tournaments/para-jugar'
 import type { Player, Tournament, TournamentGroup } from '../types'
-import { idsSinTee } from './useHojaDeInicio'
+import { idsSinTee } from '@/golf/courses/jugadores-sin-tee'
 
 export interface ArgsParaJugar {
   tournament: Pick<Tournament, 'format' | 'formato_juego' | 'modo_juego' | 'hole_count' | 'hoyo_inicio' | 'max_players' | 'tees' | 'team_config'>

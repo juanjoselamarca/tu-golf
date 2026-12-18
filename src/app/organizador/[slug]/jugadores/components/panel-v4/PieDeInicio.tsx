@@ -26,6 +26,16 @@ export function fraseDelInicio(fecha: string | null): string {
   return dia ? `El torneo se inicia el ${dia}, en la cancha` : 'El torneo se inicia en la cancha'
 }
 
+/** La línea con candado del pie: la del panel y la de «Revisar» son la misma. */
+export function LineaDelInicio({ fecha }: { fecha: string | null }) {
+  return (
+    <p style={{ margin: 0, fontSize: 14, color: 'var(--text-2)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, textAlign: 'center' }}>
+      <Lock aria-hidden="true" style={{ width: 16, height: 16, flex: 'none' }} strokeWidth={1.75} />
+      {fraseDelInicio(fecha)}
+    </p>
+  )
+}
+
 /** El pie fijo del panel v4: cuándo se inicia, con candado, y «Revisar e iniciar». */
 export function PieDeInicio({ fecha, listo, ocupado, starting, preparando, onRevisar, onAltura }: Props) {
   const ref = useRef<HTMLDivElement>(null)
@@ -44,10 +54,7 @@ export function PieDeInicio({ fecha, listo, ocupado, starting, preparando, onRev
         display: tecladoAbierto ? 'none' : 'flex', flexDirection: 'column', alignItems: 'center', gap: 10,
       }}
     >
-      <p style={{ margin: 0, fontSize: 14, color: 'var(--text-2)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, textAlign: 'center' }}>
-        <Lock aria-hidden="true" style={{ width: 16, height: 16, flex: 'none' }} strokeWidth={1.75} />
-        {fraseDelInicio(fecha)}
-      </p>
+      <LineaDelInicio fecha={fecha} />
       <button
         type="button"
         onClick={onRevisar}

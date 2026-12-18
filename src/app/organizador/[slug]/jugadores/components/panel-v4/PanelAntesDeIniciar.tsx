@@ -27,7 +27,7 @@ import { UnirEnEvento } from '../UnirEnEvento'
 import { EnlaceDelPanel } from '../PiezasDelPaso'
 import { CabezaDelTorneo } from './CabezaDelTorneo'
 import { MatchesPropuestos } from './MatchesPropuestos'
-import { useVerLaPropuesta } from '../../hooks/useVerLaPropuesta'
+import { irALaFila } from '../../hooks/irALaFila'
 import { TextoEnUnaLinea, type AccionDeLaFila } from './FilaDelPanel'
 import { SeccionParaJugar } from './SeccionParaJugar'
 import { SeccionSiLoNecesitas, type FilaOpcional } from './SeccionSiLoNecesitas'
@@ -66,6 +66,10 @@ interface Props {
     /** Escribe la propuesta; true = quedó armada (la pantalla se cierra). */
     onUsar: () => Promise<boolean>
     ocupado: boolean
+    /** La pantalla «Matches» está abierta (`useVerLaPropuesta`, en el panel: Revisar e iniciar también la abre). */
+    abierta: boolean
+    onAbrir: () => void
+    onCerrar: () => void
   } | null
 }
 
@@ -115,12 +119,10 @@ export function laFilaDelHcp(
 
 export function PanelAntesDeIniciar(p: Props) {
   const { tournament: t, irA, propuesta } = p
-  const verPropuesta = useVerLaPropuesta(propuesta != null)
   const accionDe = (donde: DondeSeArregla): AccionDeLaFila => {
     if (donde === 'editar') return { tipo: 'ir', href: rutaEditarTorneo(t.slug) }
     // Sin propuesta (se acaba de armar en otro teléfono) la fila lleva a Grupos, donde se ve lo que quedó.
-    if (donde === 'propuesta') return { tipo: 'tocar', onTocar: () => (propuesta ? verPropuesta.abrir() : irA('grupos')) }
-    return { tipo: 'tocar', onTocar: () => irA(donde) }
+    return { tipo: 'tocar', onTocar: () => irALaFila(donde, { irA, editar: () => {}, abrirPropuesta: propuesta?.onAbrir ?? null }) }
   }
   const invitacion = buildInvitacionAlTorneoShare({ tournamentName: t.name, slug: t.slug, portada: p.inscripcion.portada })
   const vinculo = p.dosFormatos.vinculo
@@ -163,8 +165,8 @@ export function PanelAntesDeIniciar(p: Props) {
       <SeccionParaJugar paraJugar={p.paraJugar} errorDeLectura={p.errorDeLectura} accionDe={accionDe} />
       {propuesta && (
         <MatchesPropuestos
-          abierto={verPropuesta.ver}
-          onCerrar={verPropuesta.cerrar}
+          abierto={propuesta.abierta}
+          onCerrar={propuesta.onCerrar}
           resumen={resumenDeLaPropuesta({
             inscripcionCerrada: p.inscripcion.variante === 'cerrada', aprobados: p.inscripcion.aprobados, cupo: p.inscripcion.cupo,
             matches: propuesta.datos.filas.length, equipos: [propuesta.equipos.A, propuesta.equipos.B],
@@ -173,8 +175,8 @@ export function PanelAntesDeIniciar(p: Props) {
           columna={propuesta.datos.columna}
           equipos={propuesta.equipos}
           ocupado={propuesta.ocupado}
-          onCambiar={() => { verPropuesta.cerrar(); irA('grupos') }}
-          onUsar={() => { void propuesta.onUsar().then((ok) => { if (ok) verPropuesta.cerrar() }) }}
+          onCambiar={() => { propuesta.onCerrar(); irA('grupos') }}
+          onUsar={() => { void propuesta.onUsar().then((ok) => { if (ok) propuesta.onCerrar() }) }}
         />
       )}
       {p.esCopa ? (

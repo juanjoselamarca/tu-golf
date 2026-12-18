@@ -18,7 +18,7 @@ import type { Player, Tournament, TournamentGroup } from '../types'
 import { propuestaDelCruce } from './entradaDelCruce'
 import { filasDeLaPropuesta, type FilaDelMatchPropuesto } from './matchesPropuestos'
 import type { HcpDeJuegoDelMatch } from './useHcpDeJuegoDelMatch'
-import { idsSinTee } from './useHojaDeInicio'
+import { idsSinTee } from '@/golf/courses/jugadores-sin-tee'
 
 interface Args {
   tournament: Pick<Tournament, 'organizer_id' | 'hcp_calc_mode' | 'tees' | 'date_start'>
