@@ -24,7 +24,7 @@ import { esScrambleDeParejas, JUGADORES_DEL_TRIO } from '@/golf/torneo/trio-de-p
 import { captureError } from '@/lib/error-tracking'
 import { nombreDelInscrito } from '@/lib/data/tournaments/motivo-para-no-iniciar'
 import { useContextoDelPanel } from './contextoDelPanel'
-import { sumarTerceroAPareja, trioConAsignacionOficial } from './terceroEnLaPareja'
+import { cambioQuienIntegraElEquipo, sumarTerceroAPareja, trioConAsignacionOficial } from './terceroEnLaPareja'
 import type { Player, Tournament, TournamentGroup } from '../types'
 
 /**
@@ -246,26 +246,38 @@ export function useGroups({ tournament, players, tournamentStatus }: UseGroupsAr
   }
 
   /**
-   * Pone al jugador en un grupo ('' = lo saca). Si con él una pareja de un scramble de parejas queda de 3 (el trío,
-   * trio-de-parejas.ts), va por `sumarTerceroAPareja`: el mismo camino que «Sumarlo a un equipo de 3» (borra el HCP del
-   * comité de los dos de antes y avisa del HCP del equipo). `onHandicapBorrado` relee la caja «HCP» de las tarjetas.
+   * Pone al jugador en un grupo ('' = lo saca). Decide con los grupos recién leídos de la base, no con la pantalla
+   * (otro teléfono pudo mover a alguien o fijar un HCP). Si con él una pareja de un scramble de parejas queda de 3 (el
+   * trío, trio-de-parejas.ts), va por `sumarTerceroAPareja`, el mismo camino que «Sumarlo a un equipo de 3». En todo
+   * otro movimiento, `cambioQuienIntegraElEquipo`: el origen y el destino pierden el HCP que fijó el comité (era de los
+   * que integraban el equipo; p. ej. el tercero que sale de un trío). `onHandicapBorrado` relee la caja «HCP».
    */
   const handleAssignPlayer = async (playerId: string, groupId: string, onHandicapBorrado?: () => void) => {
     if (gruposFijos) { avisarGruposFijos(); return }
     try {
-      const destino = groupId ? groups.find((g) => g.id === groupId) : undefined
+      const supabase = createClient()
+      const leidos = (await listGroups(supabase, tournament.id)).map((g) => grupoDelPanel(g, players))
+      const origen = leidos.find((g) => g.players.some((gp) => gp.player_id === playerId)) ?? null
+      const destino = groupId ? leidos.find((g) => g.id === groupId) ?? null : null
+      if (origen && destino && origen.id === destino.id) { await fetchGroups(); return } // ya está ahí: nada cambió
+      const formato = resolveFormatoJuego(tournament)
       const aprobados = new Set(players.filter((p) => inscritoAprobado(p.status)).map((p) => p.id))
       const quedaDeTres = destino != null
-        && esScrambleDeParejas(resolveFormatoJuego(tournament), tamanoDeEquipoConfigurado(tournament.team_config))
+        && aprobados.has(playerId)
+        && esScrambleDeParejas(formato, tamanoDeEquipoConfigurado(tournament.team_config))
         && destino.players.filter((gp) => gp.player_id !== playerId && aprobados.has(gp.player_id)).length + 1 === JUGADORES_DEL_TRIO
       if (destino && quedaDeTres) {
         await sumarTerceroAPareja({
-          supabase: createClient(), playerId, grupo: destino, conOficial: trioConAsignacionOficial(tournament.team_config),
+          supabase, playerId, format: formato, grupo: destino, origen, conOficial: trioConAsignacionOficial(tournament.team_config),
           avisos: { showWarning, showError }, tournamentId: tournament.id, onHandicapBorrado,
         })
       } else {
         // groupId vacío ('') = quitar del grupo → null.
-        await assignPlayerToGroup(createClient(), playerId, groupId || null)
+        await assignPlayerToGroup(supabase, playerId, groupId || null)
+        await cambioQuienIntegraElEquipo({
+          supabase, format: formato, grupos: leidos, tocados: [origen?.id, destino?.id],
+          avisos: { showWarning, showError }, tournamentId: tournament.id, onHandicapBorrado,
+        })
       }
     } catch (e) {
       // Pestaña abierta antes del inicio: la base ya no deja mover (#810). No es una falla.
@@ -318,7 +330,7 @@ export function useGroups({ tournament, players, tournamentStatus }: UseGroupsAr
    *
    * Retorna true si hubo rebalanceo, false si solo se quitó.
    */
-  const removePlayerAndRebalance = async (playerId: string): Promise<boolean> => {
+  const removePlayerAndRebalance = async (playerId: string, onHandicapBorrado?: () => void): Promise<boolean> => {
     // Defensa: el WD en juego no pasa por acá (`desinscribir`), pero nunca se rearma un torneo iniciado.
     if (gruposFijos) return false
     const supabase = createClient()
@@ -331,6 +343,11 @@ export function useGroups({ tournament, players, tournamentStatus }: UseGroupsAr
     // 2. Re-leer grupos frescos
     const freshRows = await listGroups(supabase, tournament.id)
     const fresh = freshRows.map((g) => grupoDelPanel(g, players))
+    // El equipo que pierde a alguien pierde el HCP que fijó el comité (era de los que lo integraban).
+    await cambioQuienIntegraElEquipo({
+      supabase, format: resolveFormatoJuego(tournament), grupos: fresh, tocados: [groupId],
+      avisos: { showWarning, showError }, tournamentId: tournament.id, onHandicapBorrado,
+    })
 
     // 3. Borrar grupos vacíos
     const emptyGroups = fresh.filter((g) => g.players.length === 0)

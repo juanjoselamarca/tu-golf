@@ -4,7 +4,7 @@ import { hoyEnChile } from '@/lib/fecha-chile'
 import { useToast } from '@/hooks/useToast'
 import { captureError } from '@/lib/error-tracking'
 import {
-  addPlayersToGroups, assignPlayerToGroup, createGroups, deleteGroup, escribirHorasDeSalida, limpiarHandicapDelComite, listGroups, reemplazarJugadoresEnGrupos,
+  addPlayersToGroups, assignPlayerToGroup, createGroups, deleteGroup, escribirHorasDeSalida, listGroups, reemplazarJugadoresEnGrupos,
   setGroupsAnotador, teeTimeDesdeHoraLocal, diaDeLasSalidas, quedaronHorasAMedias, ErrorAlEscribirHoras,
 } from '@/lib/data/tournaments/groups'
 import { ladoDeLaCategoria, type LadoDeLaCopa } from '@/lib/data/tournaments/copa'
@@ -22,7 +22,7 @@ import { anotadoresPorSalida, planDeMatches, type JugadorParaArmar } from '@/gol
 import { grupoDelPanel } from './useGroups'
 import { planDelCambio } from './cambioDeJugadores'
 import { parejaParaElTrio, planDeGrupos, type OrdenDelArmado } from './armadoDeGrupos'
-import { sumarTerceroAPareja, trioConAsignacionOficial } from './terceroEnLaPareja'
+import { cambioQuienIntegraElEquipo, sumarTerceroAPareja, trioConAsignacionOficial } from './terceroEnLaPareja'
 import { puedeRecibirAlTercero } from '@/golf/torneo/trio-de-parejas'
 import { tamanoDeEquipoConfigurado } from '@/golf/torneo/gestion-en-juego'
 import { resolveFormatoJuego } from '@/golf/formats'
@@ -360,7 +360,7 @@ export function useArmadoRapido({ tournament, players, lados, horario, gruposFij
         return null
       }
       await sumarTerceroAPareja({
-        supabase: supabase(), playerId: jugador, grupo: destino,
+        supabase: supabase(), playerId: jugador, format: resolveFormatoJuego(tournament), grupo: destino,
         conOficial: trioConAsignacionOficial(tournament.team_config),
         avisos: { showWarning, showError }, tournamentId: tournament.id, onHandicapBorrado,
       })
@@ -405,7 +405,6 @@ export function useArmadoRapido({ tournament, players, lados, horario, gruposFij
     // sola escritura sin RPC): primero el cambio, después el HCP, después el anotador.
     let etapa: 'cambio' | 'hcp' | 'anotador' = 'cambio' // la etapa `hcp` maneja su propia falla (no corta el anotador)
     let ok = false
-    let conComite: string[] = []
     try {
       const leidos = await leer()
       const plan = planDelCambio(leidos, a, b, bGrupoId)
@@ -415,23 +414,13 @@ export function useArmadoRapido({ tournament, players, lados, horario, gruposFij
       }
       await reemplazarJugadoresEnGrupos(supabase(), plan.filas)
       ok = true
-      // El hándicap que escribió el comité era de la pareja de antes: cambió quién la integra, se borra y se avisa.
-      const tocadosConComite = leidos.filter((g) => plan.grupos.includes(g.id) && g.handicap_comite != null)
-      conComite = tocadosConComite.map((g) => g.name)
-      if (tocadosConComite.length > 0) {
-        etapa = 'hcp'
-        try {
-          await limpiarHandicapDelComite(supabase(), tocadosConComite.map((g) => g.id))
-          showWarning('Revisa el HCP de pareja', `Revisa el HCP de pareja de ${unirNombres(conComite)}: cambió quién la integra.`)
-        } catch (e) {
-          // Falla propia: se avisa y se sigue con el anotador (el cambio ya quedó y la salida igual necesita quién anote).
-          captureError(e, { context: 'organizador.jugadores.cambiar-jugadores', meta: { tournamentId: tournament.id, a, b, bGrupoId, etapa } })
-          showError('Falta borrar el HCP de pareja', `El cambio quedó, pero no se borró el HCP de pareja de ${unirNombres(conComite)}. Corrígelo en su campo "HCP de pareja".`)
-        } finally {
-          // Haya entrado o no, quien muestra el HCP relee lo que quedó en la base.
-          onHandicapBorrado?.()
-        }
-      }
+      // Cambió quién integra cada equipo tocado: el HCP que fijó el comité era de los de antes (la regla única de
+      // `cambioQuienIntegraElEquipo`; su falla la avisa ella y no corta el anotador: la salida igual necesita quién anote).
+      etapa = 'hcp'
+      await cambioQuienIntegraElEquipo({
+        supabase: supabase(), format: resolveFormatoJuego(tournament), grupos: leidos, tocados: plan.grupos,
+        avisos: { showWarning, showError }, tournamentId: tournament.id, onHandicapBorrado,
+      })
       // Solo las salidas que ya tenían anotador: si el comité eligió «sin anotador», no se le pone uno.
       etapa = 'anotador'
       const antes = await leer()

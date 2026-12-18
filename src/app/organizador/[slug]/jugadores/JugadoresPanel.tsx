@@ -181,7 +181,8 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories,
       status: tournamentStatus,
       grupos: groups,
       retirar: (id) => withdrawPlayer(id, gruposFijos),
-      rebalancear: removePlayerAndRebalance,
+      // Si sale de un equipo con HCP del comité, ese HCP se borra: la caja «HCP» relee lo que quedó.
+      rebalancear: (id) => removePlayerAndRebalance(id, handicapDeParejas.releer),
     }).catch((err) => {
       void captureError(err, { context: 'organizador-jugadores.desinscribir', level: 'error', meta: { playerId } })
       showError('No se pudieron ordenar los grupos', 'Recarga la página y revisa los grupos.')
