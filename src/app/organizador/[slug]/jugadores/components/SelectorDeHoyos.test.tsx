@@ -16,8 +16,8 @@ describe('SelectorDeHoyos', () => {
     const radios = screen.getAllByRole('radio')
     expect(radios).toHaveLength(opciones.length)
     expect(radios[0].getAttribute('aria-checked')).toBe('true')
-    fireEvent.click(screen.getByRole('radio', { name: 'Hoyos 10-18' }))
-    expect(onElegir).toHaveBeenCalledWith(expect.objectContaining({ label: 'Hoyos 10-18' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Back 9 · In' }))
+    expect(onElegir).toHaveBeenCalledWith(expect.objectContaining({ label: 'Back 9 · In' }))
   })
 
   it('bloqueado: no se puede tocar y dice cómo cambiarlo', () => {

@@ -115,6 +115,12 @@ export const PARAMETRO_PESTANA_DEL_PANEL = 'paso'
  */
 export const TEXTO_VOLVER_AL_PANEL = '← Panel del torneo'
 
+/** El nombre de la acción que pasa un borrador a abierto: el botón de la barra, la tarjeta del panel, la ficha y los avisos que la nombran. */
+export const TEXTO_ABRIR_INSCRIPCIONES = 'Abrir inscripciones'
+
+/** El aviso de un borrador que remite al botón de la barra del panel. */
+export const TOCA_ABRIR_INSCRIPCIONES = `Toca «${TEXTO_ABRIR_INSCRIPCIONES}» abajo.`
+
 /** El `id` del hándicap de juego en «Editar torneo»: la fila del panel lleva directo ahí. */
 export const ANCLA_HCP_DE_JUEGO = 'editar-hcp-pct'
 
