@@ -96,9 +96,19 @@ test('panel v4: fotos 390 px claro y oscuro de las pantallas 4, 8 y 10', async (
     format: 'stroke_play', formato_juego: 'stroke_play', status: 'draft', date_start: fecha, max_players: null,
   }).eq('id', vacio.tournamentId).select('id'))
 
-  const fotos = [['04', abierta, TEMAS], ['08', cerrada, TEMAS], ['10', ryder, TEMAS], ['borrador-vacio', vacio, TEMAS]] as const
+  // Nombres largos (sin mockup): equipos y un jugador sin tee con nombre completo, para ver que todo queda en una línea.
+  const largos = await sembrarTorneoAbierto({
+    organizerId: org, registro: torneos, slugPrefijo: 'e2e-panel-v4', nombre: 'Copa Interclubes Los Leones contra Prince of Wales', formato: 'match_play',
+    lados: ['Club de Golf Los Leones', 'Prince of Wales Country Club'], grupos: matches(6),
+  })
+  await sinError('fecha largos', admin.from('tournaments').update({ date_start: fecha, max_players: 12, tees: null }).eq('id', largos.tournamentId).select('id'))
+  await sinError('nombre largo', admin.from('players').update({ player_name: 'Juan Ignacio Fernández Concha' }).eq('tournament_id', largos.tournamentId).eq('player_name', 'Jugador 7').select('id'))
+  await sinError('tee de los demás', admin.from('players').update({ tee_id: blanco.id }).eq('tournament_id', largos.tournamentId).neq('player_name', 'Juan Ignacio Fernández Concha').select('id'))
+
+  const sinMockup = new Set(['borrador-vacio', 'nombres-largos'])
+  const fotos = [['04', abierta, TEMAS], ['08', cerrada, TEMAS], ['10', ryder, TEMAS], ['borrador-vacio', vacio, TEMAS], ['nombres-largos', largos, ['claro']]] as const
   for (const [n, s, temas] of fotos) {
-    if (n !== 'borrador-vacio') copyFileSync(join(MOCKUP, `v4-${n}.png`), join(DIR, `${n}-mockup.png`))
+    if (!sinMockup.has(n)) copyFileSync(join(MOCKUP, `v4-${n}.png`), join(DIR, `${n}-mockup.png`))
     for (const tema of temas) {
       const p = await telefono(browser, baseURL, tema)
       await p.goto(`/organizador/${s.slug}/jugadores`)
