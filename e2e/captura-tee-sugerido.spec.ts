@@ -64,7 +64,7 @@ test('pantalla 6: tees sugeridos por equipo, fotos 390 px y «Confirmar los N su
   for (const tema of TEMAS) {
     const p = await telefono(browser, baseURL, tema)
     await p.goto(url)
-    await expect(p.getByRole('button', { name: 'Confirmar los 10 sugeridos' })).toBeVisible({ timeout: 30_000 })
+    await expect(p.getByRole('button', { name: 'Confirmar los 9 sugeridos' })).toBeVisible({ timeout: 30_000 })
     await p.waitForLoadState('networkidle', { timeout: 10_000 }).catch(() => {})
     await p.getByRole('rowheader', { name: 'Team Jr.' }).scrollIntoViewIfNeeded()
     await p.waitForTimeout(600)
@@ -73,16 +73,16 @@ test('pantalla 6: tees sugeridos por equipo, fotos 390 px y «Confirmar los N su
     await p.context().close()
   }
 
-  // El panel dice lo mismo: «10 tees sugeridos por confirmar» y «Falta el tee de Jugador 9».
+  // El panel dice lo mismo: «9 tees sugeridos por confirmar» y «Falta el tee de Jugador 9».
   const p = await telefono(browser, baseURL, 'claro')
   await p.goto(`/organizador/${s.slug}/jugadores`)
   await expect(p.getByTestId('panel-para-jugar')).toContainText('Falta el tee de Jugador 9', { timeout: 30_000 })
   await p.screenshot({ path: join(DIR, 'panel-claro.png') })
 
-  // Confirmar en un toque: se guardan los 10 con el tee que se sugería y el botón desaparece.
+  // Confirmar en un toque: se guardan los 9 con el tee que se sugería y el botón desaparece.
   await p.goto(url)
-  await p.getByRole('button', { name: 'Confirmar los 10 sugeridos' }).click()
-  await expect(p.getByRole('button', { name: /^Confirmar/ })).toHaveCount(0, { timeout: 30_000 })
+  await p.getByRole('button', { name: 'Confirmar los 9 sugeridos' }).click()
+  await expect(p.getByRole('button', { name: /^Confirma/ })).toHaveCount(0, { timeout: 30_000 }) // ni «Confirmar…» ni «Confirmando…»
   const guardados = await sinError('tees guardados', admin.from('players').select('player_name, tee_id').eq('tournament_id', tid)) as Array<{ player_name: string; tee_id: string | null }>
   const esperado = (n: number) => n === 9 ? null : n === 5 ? negras.id : n === 12 || n % 2 === 0 ? blanco.id : azul.id
   for (const g of guardados) expect(g.tee_id, g.player_name).toBe(esperado(Number(g.player_name.replace('Jugador ', ''))))
