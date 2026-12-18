@@ -40,8 +40,11 @@ describe('VariantesIndividuales', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Individual' }))
     expect(applyChange).not.toHaveBeenCalled()
     expect(screen.getByRole('alertdialog').textContent).toContain('Se borran 2 categorías. Todos juegan juntos en «Damas».')
+    screen.getByRole('button', { name: 'Borrar' }).focus()
     fireEvent.click(screen.getByRole('button', { name: 'Borrar' }))
     expect(applyChange.mock.calls[0][0].categories).toEqual([{ id: 'b', _delete: true }, { id: 'c', _delete: true }])
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Individual' }))
   })
   it('«Cancelar» no borra nada', () => {
     const conRango = { ...cat('b', 'Nueva categoría'), handicap_min: 0, handicap_max: 12 }

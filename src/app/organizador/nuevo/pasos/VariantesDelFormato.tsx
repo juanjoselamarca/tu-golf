@@ -118,6 +118,8 @@ export function VariantesIndividuales({ config, applyChange, puntosPropios, onPu
   // Lo mismo que «Eliminar» en cada categoría menos la primera: queda una y todos compiten juntos.
   const pasarAIndividual = () => {
     setConfirmarIndividual(false)
+    // «Borrar» desaparece con la pregunta: el foco vuelve a «Individual», no se pierde en el body.
+    individualRef.current?.focus()
     applyChange({ categories: listPatchFrom(cats, cats.slice(0, 1), LIST_ITEM_KEY.categories) })
   }
   const aBorrar = cats.slice(1)
