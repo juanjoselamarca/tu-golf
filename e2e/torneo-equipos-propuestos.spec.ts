@@ -23,17 +23,17 @@ const TEMAS = ['claro', 'oscuro'] as const
 const INDICES = [2.0, 6.0, 4.0, 9.0, 8.1, 15.8, 12.3, 3.0]
 const torneos: string[] = []
 
-async function sembrar(n: number): Promise<{ id: string; slug: string; jugadores: string[] }> {
+async function sembrar(n: number, formato: 'scramble' | 'best_ball' = 'scramble'): Promise<{ id: string; slug: string; jugadores: string[] }> {
   const admin = adminClient()
   const slug = `e2e-equipos-propuestos-${n}-${sufijo()}`
   const fecha = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Santiago' })
   const tee = await sinError('tee blanco', admin.from('course_tees').select('id').eq('course_id', DEFAULT_COURSE_ID)
     .eq('nombre', 'blanco').eq('genero', 'M').limit(1).single()) as { id: string }
   const t = await sinError('insert tournaments', admin.from('tournaments').insert({
-    name: `E2E Scramble de parejas (${n})`, slug, organizer_id: await getTestUserId(), course_id: DEFAULT_COURSE_ID,
-    course_name: 'Los Leones', tees: 'blanco', date_start: fecha, format: 'scramble', formato_juego: 'scramble',
+    name: `E2E ${formato === 'scramble' ? 'Scramble' : 'Mejor bola'} de parejas (${n})`, slug, organizer_id: await getTestUserId(), course_id: DEFAULT_COURSE_ID,
+    course_name: 'Los Leones', tees: 'blanco', date_start: fecha, format: formato, formato_juego: formato,
     modo_juego: 'neto', hcp_calc_mode: 'whs', hcp_pct: 100, hole_count: 18, total_rounds: 1, status: 'open', max_players: n,
-    team_config: { size: 2, handicap: { modo: 'oficial' }, formation_mode: 'manual' },
+    team_config: formato === 'scramble' ? { size: 2, handicap: { modo: 'oficial' }, formation_mode: 'manual' } : { size: 2, formation_mode: 'manual' },
   }).select('id').single()) as { id: string }
   torneos.push(t.id)
   const jugadores: string[] = []
@@ -53,9 +53,9 @@ test.afterAll(async () => {
   if (error) throw new Error(`limpieza: ${error.message}`)
 })
 
-async function telefono(browser: Browser, baseURL: string | undefined, tema: typeof TEMAS[number]): Promise<Page> {
+async function telefono(browser: Browser, baseURL: string | undefined, tema: typeof TEMAS[number], ancho = 390): Promise<Page> {
   const ctx = await browser.newContext({
-    viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, baseURL,
+    viewport: { width: ancho, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, baseURL,
     colorScheme: tema === 'oscuro' ? 'dark' : 'light', storageState: 'e2e/.auth/user.json',
   })
   await ctx.addInitScript((t) => { try { localStorage.setItem('golfers-theme', t) } catch { /* sin storage */ } }, tema === 'oscuro' ? 'dark' : 'light')
@@ -159,12 +159,23 @@ test('7 inscritos: queda uno sin pareja, la app pregunta y el trío entra con 30
       await p.screenshot({ path: join(DIR, `12-trio-${tema}.png`) })
       await p.context().close()
     }
+    // El teléfono más angosto (320 px): el nombre, la marca del trío y el HCP no se pisan.
+    const angosto = await telefono(browser, baseURL, 'claro', 320)
+    const d = await abrir(angosto, s.slug)
+    await d.getByTestId('trio-sumar').click()
+    await expect(d.getByTestId('equipo-propuesto').nth(2).getByTestId('hcp-del-equipo')).toHaveText(/\d/, { timeout: 15_000 })
+    const anchoDelDoc = await angosto.evaluate(() => document.documentElement.scrollWidth)
+    expect(anchoDelDoc, 'sin scroll horizontal a 320 px').toBeLessThanOrEqual(320)
+    await angosto.screenshot({ path: join(DIR, '12-trio-320-claro.png') })
+    await angosto.context().close()
   }
 
   await pantalla.getByTestId('trio-sumar').click()
   const equipos = pantalla.getByTestId('equipo-propuesto')
   await expect(equipos).toHaveCount(3)
   await expect(equipos.nth(2)).toContainText('Jugador 5, Jugador 6 y Jugador 7')
+  await expect(equipos.nth(2).getByTestId('marca-del-trio')).toContainText('de 3')
+  await expect(pantalla.getByTestId('marca-del-trio')).toHaveCount(1)
   const trio = deTres(ch, INDICES.slice(4, 7))
   expect(trio, 'el caso distingue 30/20/10 de 35/15').not.toBe(pareja(ch, INDICES[4], INDICES[5]))
   await expect(equipos.nth(2).getByTestId('hcp-del-equipo')).toHaveText(String(trio), { timeout: 15_000 })
@@ -175,5 +186,38 @@ test('7 inscritos: queda uno sin pareja, la app pregunta y el trío entra con 30
   await expect(pantalla).toBeHidden({ timeout: 15_000 })
   const j = s.jugadores
   await expect.poll(() => gruposEnLaBase(s.id), { timeout: 15_000 }).toEqual([[j[0], j[1]].sort(), [j[2], j[3]].sort(), [j[4], j[5], j[6]].sort()])
+  expect(errores).toEqual([])
+})
+
+test('mejor bola: cada uno juega con su HCP, así que no hay columna HCP ni aviso; «Usar» arma las parejas', async ({ page, browser, baseURL }) => {
+  test.setTimeout(240_000)
+  const errores: string[] = []
+  page.on('pageerror', (e) => errores.push(e.message))
+  const pedidosDeHcp: string[] = []
+  page.on('request', (r) => { if (r.url().includes('/parejas/handicap/propuesta')) pedidosDeHcp.push(r.url()) })
+  const s = await sembrar(4, 'best_ball')
+
+  const pantalla = await abrir(page, s.slug)
+  const equipos = pantalla.getByTestId('equipo-propuesto')
+  await expect(equipos).toHaveCount(2)
+  await expect(equipos.nth(0)).toContainText('Jugador 1 y Jugador 2')
+  await expect(pantalla.getByTestId('hcp-del-equipo')).toHaveCount(0)
+  await expect(pantalla.getByText('No se pudo leer el HCP de los equipos.')).toHaveCount(0)
+  expect(pedidosDeHcp, 'en mejor bola no se pide HCP de equipo').toEqual([])
+
+  if (process.env.CAPTURAS) {
+    mkdirSync(DIR, { recursive: true })
+    for (const tema of TEMAS) {
+      const p = await telefono(browser, baseURL, tema)
+      await abrir(p, s.slug)
+      await p.screenshot({ path: join(DIR, `12-mejor-bola-${tema}.png`) })
+      await p.context().close()
+    }
+  }
+
+  await pantalla.getByRole('button', { name: 'Usar estos equipos' }).click()
+  await expect(pantalla).toBeHidden({ timeout: 15_000 })
+  const j = s.jugadores
+  await expect.poll(() => gruposEnLaBase(s.id), { timeout: 15_000 }).toEqual([[j[0], j[1]].sort(), [j[2], j[3]].sort()])
   expect(errores).toEqual([])
 })
