@@ -188,4 +188,14 @@ describe('/torneo/[slug]/unirse · invitación v4', () => {
     expect(screen.getAllByRole('alert')).toHaveLength(1)
     expect(screen.getByTestId('aviso-de-la-invitacion').contains(screen.getByRole('alert'))).toBe(true)
   })
+
+  it('invitado sin sesión: el error va sobre «Inscribirme como invitado», una sola vez', () => {
+    estado.actual = { ...CON_SESION, authenticated: false, profile: null, error: 'Ese nombre ya está inscrito.' }
+    render(<UnirsePage />)
+    const alertas = screen.getAllByRole('alert')
+    expect(alertas).toHaveLength(1)
+    const boton = screen.getByRole('button', { name: 'Inscribirme como invitado' })
+    expect(alertas[0].compareDocumentPosition(boton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(boton.parentElement?.contains(alertas[0])).toBe(true)
+  })
 })

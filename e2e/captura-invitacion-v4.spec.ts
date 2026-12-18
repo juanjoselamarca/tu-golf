@@ -19,9 +19,9 @@ const TEMAS = ['claro', 'oscuro'] as const
 type Tema = typeof TEMAS[number]
 type Cuerpo = Record<string, unknown> & { tournament: Record<string, unknown>; capacity: Record<string, unknown> }
 
-async function telefono(browser: Browser, baseURL: string | undefined, tema: Tema, conSesion: boolean): Promise<Page> {
+async function telefono(browser: Browser, baseURL: string | undefined, tema: Tema, conSesion: boolean, alto = 844): Promise<Page> {
   const ctx = await browser.newContext({
-    viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, baseURL,
+    viewport: { width: 390, height: alto }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, baseURL,
     colorScheme: tema === 'oscuro' ? 'dark' : 'light', storageState: conSesion ? 'e2e/.auth/user.json' : { cookies: [], origins: [] },
   })
   await ctx.addInitScript((t) => { try { localStorage.setItem('golfers-theme', t) } catch { /* sin storage */ } }, tema === 'oscuro' ? 'dark' : 'light')
@@ -43,7 +43,7 @@ function proximoSabado(): string {
 }
 
 /** Cada estado: si va con sesión, qué espera ver y cómo se cambia la respuesta real (null = sin cambios; 'abortar' = sin red). */
-const ESTADOS: Array<{ n: string; sesion: boolean; ve: RegExp; cambio: ((c: Cuerpo) => void) | null | 'abortar'; tocar?: boolean }> = [
+const ESTADOS: Array<{ n: string; sesion: boolean; ve: RegExp; cambio: ((c: Cuerpo) => void) | null | 'abortar'; tocar?: 'inscribirme' | 'invitado'; alto?: number }> = [
   // El usuario e2e no tiene índice en la base de pruebas: para la pantalla 5 se le pone uno (si no, ve «Necesitas tu índice»).
   { n: '05', sesion: true, ve: /^Inscribirme$/, cambio: (c) => { (c.profile as Record<string, unknown>).indice = 12.4 } },
   { n: '05-sin-cupo-ni-equipos', sesion: true, ve: /^Inscribirme$/, cambio: (c) => {
@@ -60,10 +60,13 @@ const ESTADOS: Array<{ n: string; sesion: boolean; ve: RegExp; cambio: ((c: Cuer
   { n: 'comite', sesion: true, ve: /comité/, cambio: (c) => { c.comite = { portada: null } } },
   { n: 'sin-sesion-invitado', sesion: false, ve: /invitado/i, cambio: null },
   // Tocar «Inscribirme» y que el servidor responda con error: el aviso va dentro del pie, sobre el botón, a la vista.
-  { n: 'error-tras-inscribirme', sesion: true, ve: /^Inscribirme$/, tocar: true, cambio: (c) => { (c.profile as Record<string, unknown>).indice = 12.4 } },
+  { n: 'error-tras-inscribirme', sesion: true, ve: /^Inscribirme$/, tocar: 'inscribirme', cambio: (c) => { (c.profile as Record<string, unknown>).indice = 12.4 } },
+  // Invitado sin sesión en un teléfono chico (667 px): tras tocar su botón, el error se ve sin hacer scroll.
+  { n: 'error-invitado-667', sesion: false, ve: /Inscribirme como invitado/, tocar: 'invitado', alto: 667, cambio: null },
   { n: 'error-de-red', sesion: true, ve: /No pudimos cargar el torneo/, cambio: 'abortar' },
 ]
 
+const ERROR_FORZADO = 'El torneo se llenó mientras te inscribías.'
 const SIN_PIE = new Set(['cerrada', 'completo', 'ya-inscrito', 'sin-indice', 'comite', 'sin-sesion-invitado'])
 
 test('invitación v4: fotos 390 px claro y oscuro de la pantalla 5 y de cada estado', async ({ browser, baseURL }) => {
@@ -84,7 +87,7 @@ test('invitación v4: fotos 390 px claro y oscuro de la pantalla 5 y de cada est
 
   for (const e of ESTADOS) {
     for (const tema of TEMAS) {
-      const p = await telefono(browser, baseURL, tema, e.sesion)
+      const p = await telefono(browser, baseURL, tema, e.sesion, e.alto)
       if (e.cambio === 'abortar') {
         await p.route('**/api/torneos/*/join-info', (r) => r.abort('internetdisconnected'))
       } else if (e.cambio) {
@@ -96,9 +99,13 @@ test('invitación v4: fotos 390 px claro y oscuro de la pantalla 5 y de cada est
           await r.fulfill({ response: res, json: cuerpo })
         })
       }
-      if (e.tocar) {
+      if (e.tocar === 'inscribirme') {
         await p.route('**/api/torneos/*/inscribirse', (r) => r.fulfill({
-          status: 409, json: { error: 'capacity_full', message: 'El torneo se llenó mientras te inscribías.' },
+          status: 409, json: { error: 'capacity_full', message: ERROR_FORZADO },
+        }))
+      } else if (e.tocar === 'invitado') {
+        await p.route('**/api/torneos/*/guest-join', (r) => r.fulfill({
+          status: 409, json: { error: 'capacity_full', message: ERROR_FORZADO },
         }))
       }
       await p.goto(`/torneo/${s.slug}/unirse`)
@@ -106,10 +113,16 @@ test('invitación v4: fotos 390 px claro y oscuro de la pantalla 5 y de cada est
       await p.waitForLoadState('networkidle', { timeout: 10_000 }).catch(() => {})
       if (e.n === '05') await expect(p.getByText('C.G. Los Leones · Front 9')).toBeVisible()
       if (e.tocar) {
-        await p.getByRole('button', { name: 'Inscribirme' }).click()
-        const alerta = p.getByTestId('pie-inscripcion').getByRole('alert')
-        await expect(alerta).toHaveText('El torneo se llenó mientras te inscribías.')
-        // A la vista sin hacer scroll: dentro del viewport y no tapado (el punto central es la alerta misma).
+        if (e.tocar === 'invitado') {
+          await p.getByLabel(/Tu nombre/).fill('Invitada Prueba')
+          await p.getByRole('button', { name: 'Inscribirme como invitado' }).click()
+        } else {
+          await p.getByRole('button', { name: 'Inscribirme' }).click()
+        }
+        const alerta = p.getByRole('alert').filter({ hasText: ERROR_FORZADO })
+        await expect(alerta).toHaveCount(1)
+        if (e.tocar === 'inscribirme') await expect(p.getByTestId('pie-inscripcion').getByRole('alert')).toHaveCount(1)
+        // A la vista sin hacer scroll: entera en el viewport y no tapada (el punto central es la alerta misma).
         await expect(alerta).toBeInViewport({ ratio: 1 })
         const tapada = await alerta.evaluate((el) => {
           const r = el.getBoundingClientRect()

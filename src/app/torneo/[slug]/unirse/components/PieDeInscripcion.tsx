@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react'
 import { Button } from '@/components/ui/Button'
+import { AvisoDeError } from './AvisoDeError'
 import { formatearIndice } from '@/golf/handicap-index-range'
 import type { JoinInfoProfile } from '@/lib/data/tournaments/joinFlow'
 
@@ -31,18 +32,13 @@ export function PieDeInscripcion({ profile, inscribing, error, onInscribirse }: 
 }) {
   return (
     <div style={PIE} data-testid="pie-inscripcion">
-      {error && <div role="alert" style={ERROR_EN_EL_PIE}>{error}</div>}
+      {error && <AvisoDeError>{error}</AvisoDeError>}
       {profile && <NotaDelInscrito profile={profile} />}
       <Button type="button" variant="commit" size="lg" fullWidth onClick={onInscribirse} disabled={inscribing || !profile}>
         {inscribing ? 'Inscribiendo...' : 'Inscribirme'}
       </Button>
     </div>
   )
-}
-
-const ERROR_EN_EL_PIE: CSSProperties = {
-  background: 'var(--status-closed-bg)', borderRadius: 12, padding: '12px 14px', marginBottom: 10,
-  color: 'var(--status-closed-fg)', fontSize: 14, lineHeight: 1.4,
 }
 
 const NOTA: CSSProperties = { margin: '0 0 10px', fontSize: 15, lineHeight: 1.4, color: 'var(--text-2)', textAlign: 'center' }

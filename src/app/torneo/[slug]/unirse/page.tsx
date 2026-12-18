@@ -7,8 +7,9 @@ import { RUTA_EDITAR_INDICE } from '@/lib/rutas'
 import { useInscripcionTorneo } from './hooks/useInscripcionTorneo'
 import { FichaDeLaInvitacion } from './components/FichaDeLaInvitacion'
 import { NotaDelInscrito, PieDeInscripcion } from './components/PieDeInscripcion'
+import { AvisoDeError } from './components/AvisoDeError'
 import { fichaDeLaInvitacion } from './ficha-de-la-invitacion'
-import { InscripcionSinSesion } from './components/InscripcionSinSesion'
+import { InscripcionSinSesion, queVeElInvitado } from './components/InscripcionSinSesion'
 import {
   AvisoInscripcion, AvisoInscripcionesCerradas, AvisoTorneoCompleto, LinkVerLeaderboard, LINK_SECUNDARIO_44,
 } from './components/AvisoInscripcion'
@@ -55,11 +56,7 @@ export default function UnirsePage() {
   const comiteAvisa = comite != null && !alreadyRegistered
   // Pantalla 5 del v4: la invitación (logo, nombre, frase del formato y tabla). Sin torneo, el título genérico.
   const ficha = tournament && !loading ? fichaDeLaInvitacion(tournament, capacity, invitacion) : null
-  const avisoDeError = error && (
-    <div role="alert" style={AVISO_DE_ERROR}>
-      {error}
-    </div>
-  )
+  const avisoDeError = error && <AvisoDeError>{error}</AvisoDeError>
 
   // Con la invitación, cada estado va en uno de tres lugares (la lógica de qué estado toca no cambia):
   //  - arriba: los estados sin inscripción posible (comité, cerrada, completo, ya inscrito, sin índice), entre la
@@ -74,11 +71,11 @@ export default function UnirsePage() {
       /* Torneo de un evento (LB Open): inscribe el comité, nunca el jugador (el servidor también lo rechaza). */
       arriba = <AvisoInscribeElComite slug={slug} portada={comite.portada} sinLectura={comite.sinLectura === true} onReintentar={reintentarCarga} />
     } else if (!authenticated) {
-      /* Visitor sin sesión: cerrado / completo / formulario de invitado (el orden lo decide `InscripcionSinSesion`). */
+      /* Visitor sin sesión: la cascada es `queVeElInvitado` (la misma que pinta `InscripcionSinSesion`). */
       const sinSesion = (
         <InscripcionSinSesion
           slug={slug}
-          tournament={tournament}
+          motivoCerrado={motivoCerrado}
           capacity={capacity}
           guestName={guestName}
           onGuestName={setGuestName}
@@ -87,12 +84,13 @@ export default function UnirsePage() {
           teeDelInvitado={teeDelInvitado}
           guestJoining={guestJoining}
           accesoPerdido={accesoInvitadoPerdido}
+          error={error}
           onJoin={handleGuestJoin}
           onReintentar={reintentarCarga}
         />
       )
-      if (accesoInvitadoPerdido || motivoCerrado || capacity?.full) arriba = sinSesion
-      else abajo = sinSesion
+      if (queVeElInvitado({ accesoPerdido: accesoInvitadoPerdido, motivoCerrado, capacity }) === 'formulario') abajo = sinSesion
+      else arriba = sinSesion
     } else if (motivoCerrado === 'borrador' && esOrganizador) {
       /* Antes que «Ya estás inscrito»: el organizador que juega su propio torneo debe saber que el link todavía no
          sirve para los demás (Fable E v2). */
@@ -124,8 +122,8 @@ export default function UnirsePage() {
       conPie = true
     }
   }
-  // Sin pie, el error va junto al estado (arriba si el estado va arriba; si no, sobre el formulario del invitado).
-  const errorSinPie = conPie ? null : avisoDeError
+  // Con un aviso arriba, el error va junto a él (con pie, dentro del pie; con el formulario, sobre su botón).
+  const errorSinPie = arriba ? avisoDeError : null
 
   return (
     <div style={{ flex: '1 0 auto', background: 'var(--bg)', padding: '0', display: 'flex', flexDirection: 'column' }}>
@@ -187,12 +185,8 @@ export default function UnirsePage() {
 
             {/* Sin envoltorio: el pie «Inscribirme» es sticky y necesita a toda la columna como contenedor. */}
             <div aria-hidden="true" style={{ height: '20px' }} />
-            {abajo && (
-              <>
-                {errorSinPie}
-                {abajo}
-              </>
-            )}
+            {/* El formulario del invitado pinta su error sobre su botón (`FormInvitado`). */}
+            {abajo}
             {conPie && (
               <PieDeInscripcion profile={profile} inscribing={inscribing} error={error} onInscribirse={handleInscribirse} />
             )}
@@ -202,16 +196,6 @@ export default function UnirsePage() {
     </div>
   )
 }
-
-const AVISO_DE_ERROR = {
-  background: 'var(--status-closed-bg)',
-  border: '1px solid var(--status-closed-bg)',
-  borderRadius: '12px',
-  padding: '14px 16px',
-  color: 'var(--status-closed-fg)',
-  fontSize: '14px',
-  marginBottom: '20px',
-} as const
 
 const LINK_CARGAR_INDICE = {
   display: 'inline-flex',

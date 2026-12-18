@@ -2,13 +2,7 @@
 // Contrato: cada estado del torneo muestra la salida que sirve, nunca un formulario que el backend rechaza.
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
-import { InscripcionSinSesion, COPY_ACCESO_PERDIDO } from './InscripcionSinSesion'
-import type { JoinInfoTournament } from '@/lib/data/tournaments/joinFlow'
-
-const torneo = (status = 'open') => ({
-  id: 't1', name: 'Copa', slug: 'copa', format: 'stroke_play', formato_juego: 'stroke_play', status,
-  organizer_id: 'o1', hcp_calc_mode: 'whs', date_start: '2026-12-20', codigo: 'ABC123', course_name: null, courses: null,
-}) as JoinInfoTournament
+import { InscripcionSinSesion, COPY_ACCESO_PERDIDO, queVeElInvitado } from './InscripcionSinSesion'
 
 const SIN_CUPO = { full: false, maxPlayers: null, approved: 3 }
 
@@ -17,7 +11,7 @@ function pintar(props: Partial<Parameters<typeof InscripcionSinSesion>[0]> = {})
   const utils = render(
     <InscripcionSinSesion
       slug="copa"
-      tournament={torneo()}
+      motivoCerrado={null}
       capacity={SIN_CUPO}
       guestName=""
       onGuestName={() => {}}
@@ -54,7 +48,7 @@ describe('InscripcionSinSesion', () => {
   })
 
   it('torneo cerrado o en borrador: aviso honesto con link al leaderboard', () => {
-    pintar({ tournament: torneo('in_progress') })
+    pintar({ motivoCerrado: 'cerrado' })
     expect(formularioInvitado()).toBeNull()
     expect(screen.getByText('Las inscripciones de este torneo están cerradas')).toBeTruthy()
     expect(screen.getByRole('link', { name: /Ver leaderboard/ })).toBeTruthy()
@@ -65,5 +59,14 @@ describe('InscripcionSinSesion', () => {
     expect(formularioInvitado()).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Inscribirme como invitado' })).toBeTruthy()
     expect(linkSesion()).toBeTruthy()
+  })
+
+  it('queVeElInvitado: acceso perdido > cerrado > completo > formulario', () => {
+    const LLENO = { full: true, maxPlayers: 12, approved: 12 }
+    expect(queVeElInvitado({ accesoPerdido: true, motivoCerrado: 'cerrado', capacity: LLENO })).toBe('acceso-perdido')
+    expect(queVeElInvitado({ accesoPerdido: false, motivoCerrado: 'fecha_vencida', capacity: LLENO })).toBe('cerrado')
+    expect(queVeElInvitado({ accesoPerdido: false, motivoCerrado: null, capacity: LLENO })).toBe('completo')
+    expect(queVeElInvitado({ accesoPerdido: false, motivoCerrado: null, capacity: SIN_CUPO })).toBe('formulario')
+    expect(queVeElInvitado({ accesoPerdido: false, motivoCerrado: null, capacity: null })).toBe('formulario')
   })
 })
