@@ -34,6 +34,29 @@ export interface SourceTournament {
   first_tee_time?: string | null
 }
 
+/**
+ * La fila de `tournaments` (leída con `*`) → `SourceTournament`. Una sola lista de columnas que viajan al repetido: un
+ * campo que se agrega a `SourceTournament` y no se mapea acá se pierde en silencio (pasó con `first_tee_time`).
+ */
+export function sourceDeLaFila(fila: Record<string, unknown>): SourceTournament {
+  const texto = (v: unknown) => (typeof v === 'string' ? v : null)
+  const numero = (v: unknown) => (typeof v === 'number' ? v : null)
+  return {
+    name: texto(fila.name),
+    format: texto(fila.format),
+    modo_juego: texto(fila.modo_juego),
+    use_handicap: typeof fila.use_handicap === 'boolean' ? fila.use_handicap : null,
+    // Antes se leía hcp_pct pero no se pasaba: el duplicado volvía al 100 %.
+    hcp_pct: numero(fila.hcp_pct),
+    // El Padre-Hijo del LB Open sale por el 10: sin esto el duplicado volvía a «Hoyos 1-9».
+    hoyo_inicio: numero(fila.hoyo_inicio),
+    team_config: fila.team_config,
+    description: texto(fila.description),
+    // Ausente si la base todavía no tiene la columna (20261218120000): el repetido parte sin primera salida elegida.
+    first_tee_time: texto(fila.first_tee_time),
+  }
+}
+
 /** El mismo tope que al editar el torneo ya creado (`/api/torneos/[slug]/edicion`). */
 const NOMBRE_MAX = 120
 
