@@ -73,6 +73,8 @@ describe('nueveDelTorneo', () => {
     expect(nueveDelTorneo({ hole_count: 18, hoyo_inicio: 1, formato_juego: 'stroke_play' })).toBeNull()
     expect(nueveDelTorneo({ hole_count: 9, hoyo_inicio: 1, formato_juego: 'match_play' })).toBe('Front 9 · Out')
     expect(nueveDelTorneo({ hole_count: 9, hoyo_inicio: 10, formato_juego: 'scramble' })).toBe('Back 9 · In')
+    // Sin formato_juego, el formato resuelto sale de `format` (resolveFormatoJuego): sigue siendo el Back 9.
+    expect(nueveDelTorneo({ hole_count: 9, hoyo_inicio: 10, formato_juego: null, format: 'scramble' })).toBe('Back 9 · In')
   })
 })
 

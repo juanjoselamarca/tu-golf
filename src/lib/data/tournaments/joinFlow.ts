@@ -44,6 +44,11 @@ export interface JoinInfoTournament {
   slug: string
   format: string
   formato_juego: string | null
+  /** 'neto' | 'gross' (null en torneos viejos): la fila «Formato» de la invitación. */
+  modo_juego: string | null
+  /** 9 o 18, y el hoyo de salida: el nueve que juega la fila «Dónde» (`rotuloDelNueve`). */
+  hole_count: number | null
+  hoyo_inicio: number | null
   status: string
   organizer_id: string
   hcp_calc_mode: string | null
@@ -114,7 +119,7 @@ export async function buscarSlugPorCodigo(supabase: SupabaseClient, codigo: stri
 
 /** Columnas de la ficha del torneo que ve quien se inscribe, con o sin sesión (una sola lista: antes eran dos y divergieron). */
 const COLUMNAS_FICHA =
-  'id, name, slug, format, formato_juego, status, organizer_id, hcp_calc_mode, date_start, date_end, codigo, course_name, course_id, tees, courses(nombre, ciudad, slope_rating, course_rating, par_total)'
+  'id, name, slug, format, formato_juego, modo_juego, hole_count, hoyo_inicio, status, organizer_id, hcp_calc_mode, date_start, date_end, codigo, course_name, course_id, tees, courses(nombre, ciudad, slope_rating, course_rating, par_total)'
 
 export { FICHA_EN_BORRADOR, type FichaEnBorrador }
 

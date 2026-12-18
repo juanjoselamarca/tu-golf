@@ -4,6 +4,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn() }))
 
 import { createInitialConfig } from '@/lib/draft/initial-config'
+import { etiquetaDeLosHoyos } from '@/golf/torneo/dos-formatos'
 import { canchaHabitualDelCatalogo, fetchDatosDelNuevoTorneo, fetchPrimerTorneoDelEvento } from './nuevo-torneo'
 import { fetchBorradoresDelOrganizador } from './tournaments/lista-organizador'
 
@@ -30,7 +31,7 @@ function cliente(respuestas: Record<string, Resp[]>) {
   } as unknown as SupabaseClient
 }
 
-const RYDER = { id: 't1', slug: 'ryder', name: 'Ryder', course_id: 'c1', date_start: '2026-12-10', hole_count: 9, hoyo_inicio: 1, formato_juego: 'match_play' }
+const RYDER = { id: 't1', slug: 'ryder', name: 'Ryder', course_id: 'c1', date_start: '2026-12-10', hole_count: 9, hoyo_inicio: 1, formato_juego: 'match_play', format: null }
 // La fila trae el status (para decidir); el primer torneo devuelto no.
 const FILA_RYDER = { ...RYDER, status: 'open' }
 const PH = { ...RYDER, id: 't2', slug: 'padre-hijo', name: 'Padre-Hijo', hoyo_inicio: 10, formato_juego: 'scramble' }
@@ -87,6 +88,14 @@ describe('cancha habitual (paso «Cancha»)', () => {
 })
 
 describe('fetchPrimerTorneoDelEvento', () => {
+  it('lleva `format`: un scramble de 9 por el 10 con formato_juego null se rotula «Hoyos 10-18»', async () => {
+    const fila = { ...FILA_RYDER, formato_juego: null, format: 'scramble', hoyo_inicio: 10 }
+    const r = await fetchPrimerTorneoDelEvento(cliente({ tournaments: [{ data: fila }], torneos_dos_formatos: [{ data: null }] }), 'u1', 'ryder', 'LB Open 2026')
+    if (r.estado !== 'ok') throw new Error(r.estado)
+    expect(r.primero.format).toBe('scramble')
+    expect(etiquetaDeLosHoyos(r.primero)).toBe('Hoyos 10-18')
+  })
+
   it('libre: ok, con los hoyos que juega', async () => {
     const r = await fetchPrimerTorneoDelEvento(cliente({ tournaments: [{ data: FILA_RYDER }], torneos_dos_formatos: [{ data: null }] }), 'u1', 'ryder', 'LB Open 2026')
     expect(r).toEqual({ estado: 'ok', primero: { ...RYDER, hole_count: 9 } })

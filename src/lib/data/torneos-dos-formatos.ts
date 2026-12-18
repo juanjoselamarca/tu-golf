@@ -10,7 +10,7 @@ import { clubSinRecorrido } from '@/golf/courses/club-oficial'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { inscribeElComite, mismaFechaDeInicio, pestanasDelEvento, portadaCompartible, type EnEvento, type EventoDelEnVivo, type TorneoDeLaPortada } from '@/golf/torneo/dos-formatos'
 import { captureError } from '@/lib/error-tracking'
-import { isMatchPlayFormat } from '@/golf/formats'
+import { isMatchPlayFormat, resolveFormatoJuego } from '@/golf/formats'
 import { ladosDeLaCopa } from '@/lib/data/tournaments/copa'
 import { insertarConSlugLimpio } from '@/lib/data/tournaments/slug-torneo'
 import type { EventoDeLaLista } from '@/golf/torneo/eventos-en-lista'
@@ -20,7 +20,7 @@ import { ownedOrMemberFilter } from '@/lib/data/tournaments/access'
 import { TORNEO_SIN_EMPEZAR_STATUSES, torneoSinEmpezar } from '@/golf/tournament-status'
 
 export const TORNEO_DE_LA_PORTADA_SELECT =
-  'id, slug, name, status, formato_juego, modo_juego, hole_count, hoyo_inicio, total_rounds, date_start, date_end, course_name, organizer_id, cover_image_url, courses(nombre, fedegolf_club_id)'
+  'id, slug, name, status, formato_juego, format, modo_juego, hole_count, hoyo_inicio, total_rounds, date_start, date_end, course_name, organizer_id, cover_image_url, courses(nombre, fedegolf_club_id)'
 
 const EVENTO_SELECT = 'id, slug, nombre, organizer_id, torneo_primero, torneo_segundo'
 
@@ -94,7 +94,7 @@ async function armarEvento(supabase: SupabaseClient, fila: FilaEvento): Promise<
  */
 async function ladosDeLasCopas(supabase: SupabaseClient, torneos: TorneoDelEvento[]): Promise<Map<string, readonly [string, string]>> {
   const lados = new Map<string, readonly [string, string]>()
-  const copas = torneos.filter(t => isMatchPlayFormat(t.formato_juego)).map(t => t.id)
+  const copas = torneos.filter(t => isMatchPlayFormat(resolveFormatoJuego(t))).map(t => t.id)
   if (copas.length === 0) return lados
   try {
     const { data, error } = await supabase.from('categories').select('id, name, tournament_id').in('tournament_id', copas)
@@ -431,7 +431,7 @@ export async function borrarVinculo(supabase: SupabaseClient, id: string): Promi
 }
 
 /** Un torneo del vínculo tal como lo ve el panel. */
-export interface TorneoDelVinculo extends Pick<TorneoDeLaPortada, 'formato_juego' | 'hole_count' | 'hoyo_inicio'> {
+export interface TorneoDelVinculo extends Pick<TorneoDeLaPortada, 'formato_juego' | 'format' | 'hole_count' | 'hoyo_inicio'> {
   id: string
   slug: string
   name: string
@@ -459,7 +459,7 @@ export function vinculoParaElPanel(e: EventoDosFormatos): VinculoDelPanel {
   const corto = (t: TorneoDelEvento): TorneoDelVinculo => ({
     id: t.id, slug: t.slug, name: t.name, status: t.status,
     // Los hoyos de cada uno: la tarjeta «Después del Ryder · Padre-Hijo · Hoyos 10-18» de Preparar (v26).
-    formato_juego: t.formato_juego, hole_count: t.hole_count, hoyo_inicio: t.hoyo_inicio,
+    formato_juego: t.formato_juego, format: t.format, hole_count: t.hole_count, hoyo_inicio: t.hoyo_inicio,
   })
   return {
     id: e.id,

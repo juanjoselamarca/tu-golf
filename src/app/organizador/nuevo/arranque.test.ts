@@ -6,7 +6,7 @@ const base = { evento: null, borradorEnBlancoId: null }
 const primero: EventoNuevo = { paso: 'primero', nombre: 'LB Open' }
 const segundo: EventoNuevo = {
   paso: 'segundo', nombre: 'LB Open',
-  primero: { id: 't1', slug: 'ryder', name: 'Ryder', course_id: 'c1', date_start: '2026-12-10', hole_count: 9, hoyo_inicio: 1, formato_juego: 'match_play' },
+  primero: { id: 't1', slug: 'ryder', name: 'Ryder', course_id: 'c1', date_start: '2026-12-10', hole_count: 9, hoyo_inicio: 1, formato_juego: 'match_play' , format: null },
 }
 
 describe('arranqueDeLaPagina', () => {
