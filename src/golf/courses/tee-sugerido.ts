@@ -1,0 +1,65 @@
+// src/golf/courses/tee-sugerido.ts
+//
+// FUENTE ÚNICA de «¿el tee de este inscrito lo eligió el organizador o lo propuso la app?» (crear torneo v4,
+// pantalla 6). No resuelve tees: eso es `resolvePlayerTee` (tee propio → tee de su categoría → tee del torneo, con
+// el género del jugador para elegir la fila VARONES o DAMAS de la misma cancha). Acá solo se lee de qué eslabón salió:
+//
+//   - `confirmado`: el organizador le eligió un tee (`players.tee_id`) que existe en la cancha.
+//   - `sugerido`:   sale de su categoría o del tee del torneo; se muestra con borde punteado y se confirma en un toque.
+//   - `sin_tee`:    ningún eslabón calza (torneo con tees manuales, o el tee del torneo no existe en la cancha).
+//
+// Confirmar guarda `teeIdAConfirmar` en `players.tee_id`: es el id de la FILA que el motor ya está usando (rojo/F de
+// la carta DAMAS para una jugadora, no el rojo/M de la del torneo), así que el tee, el rating, el slope y el HCP no
+// cambian al confirmar. Siempre por id, nunca por nombre: «Rojo» y «Rojo Damas» no se confunden.
+
+import { inscritoAprobado } from '@/golf/tournament-status'
+import { playerGenderOf, resolvePlayerTee, type CourseTeeRow, type PlayerGenderSources } from './resolve-player-tee'
+
+export interface InscritoParaTee extends PlayerGenderSources {
+  id: string
+  status: string | null
+  tee_id?: string | null
+  categories?: { default_tee_color?: string | null; gender?: string | null } | null
+}
+
+export interface TorneoParaTee {
+  /** `tournaments.tees`: el tee del torneo ('manual' o null = no hay). */
+  tournamentTeesGlobal: string | null
+  /** Tees de la cancha del torneo primero, después los de su variante de género (`getTeesElegiblesDelTorneo`). */
+  courseTees: CourseTeeRow[]
+}
+
+export type TeeDelInscrito =
+  | { estado: 'confirmado'; tee: CourseTeeRow }
+  | { estado: 'sugerido'; tee: CourseTeeRow; origen: 'category' | 'global'; teeIdAConfirmar: string }
+  | { estado: 'sin_tee' }
+
+export function teeDelInscrito(p: InscritoParaTee, t: TorneoParaTee): TeeDelInscrito {
+  const { tee, source } = resolvePlayerTee({
+    playerTeeId: p.tee_id ?? null,
+    categoryDefaultTeeColor: p.categories?.default_tee_color ?? null,
+    tournamentTeesGlobal: t.tournamentTeesGlobal,
+    courseTees: t.courseTees,
+    playerGender: playerGenderOf(p),
+  })
+  if (!tee) return { estado: 'sin_tee' }
+  if (source === 'manual') return { estado: 'confirmado', tee }
+  if (source === 'category' || source === 'global') return { estado: 'sugerido', tee, origen: source, teeIdAConfirmar: tee.id }
+  return { estado: 'sin_tee' }
+}
+
+export interface TeeAConfirmar {
+  playerId: string
+  teeId: string
+}
+
+/** Los aprobados con tee sugerido y el id a guardar para confirmarlo (en el orden de la lista). */
+export function teesPorConfirmar(players: ReadonlyArray<InscritoParaTee>, t: TorneoParaTee): TeeAConfirmar[] {
+  const out: TeeAConfirmar[] = []
+  for (const p of players) {
+    if (!inscritoAprobado(p.status)) continue
+    const r = teeDelInscrito(p, t)
+    if (r.estado === 'sugerido') out.push({ playerId: p.id, teeId: r.teeIdAConfirmar })
+  }
+  return out
+}

@@ -1,0 +1,118 @@
+import { describe, expect, it } from 'vitest'
+import { resolvePlayerTee, type CourseTeeRow } from './resolve-player-tee'
+import { teeDelInscrito, teesPorConfirmar, type InscritoParaTee } from './tee-sugerido'
+
+// C.G. Los Leones (tarjeta del club): fila VARONES con su rojo/M, y la fila DAMAS hermana con rojo/F y blanco/F
+// (en el catálogo, blanco V y blanco D tienen rating distinto: el de la jugadora es el de DAMAS).
+const varones: CourseTeeRow[] = [
+  { id: 'negras-m', nombre: 'Negras', rating: 73.8, slope: 140, yardaje_total: 6810, genero: 'M' },
+  { id: 'azul-m', nombre: 'Azul', rating: 71.9, slope: 132, yardaje_total: 6573, genero: 'M' },
+  { id: 'blanco-m', nombre: 'Blanco', rating: 69.9, slope: 125, yardaje_total: 5950, genero: 'M' },
+  { id: 'rojo-m', nombre: 'Rojo', rating: 67.1, slope: 118, yardaje_total: 5240, genero: 'M' },
+]
+const damas: CourseTeeRow[] = [
+  { id: 'blanco-f', nombre: 'Blanco', rating: 76.0, slope: 138, yardaje_total: 5950, genero: 'F', deOtraCarta: true },
+  { id: 'rojo-f', nombre: 'Rojo', rating: 72.4, slope: 128, yardaje_total: 5240, genero: 'F', deOtraCarta: true },
+]
+const courseTees = [...varones, ...damas]
+
+const torneo = (tees: string | null) => ({ tournamentTeesGlobal: tees, courseTees })
+
+const inscrito = (o: Partial<InscritoParaTee> & { id: string }): InscritoParaTee => ({
+  status: 'approved', tee_id: null, genero: null, categories: null, ...o,
+})
+
+describe('teeDelInscrito', () => {
+  it('tee elegido por el organizador: confirmado, el mismo que usa el motor', () => {
+    const r = teeDelInscrito(inscrito({ id: 'j5', tee_id: 'negras-m', genero: 'M' }), torneo('Azul'))
+    expect(r).toMatchObject({ estado: 'confirmado', tee: { id: 'negras-m' } })
+  })
+
+  it('sin tee propio, la categoría lo sugiere (Team Sr. → Blanco)', () => {
+    const r = teeDelInscrito(
+      inscrito({ id: 'j2', genero: 'M', categories: { default_tee_color: 'Blanco', gender: null } }), torneo('Azul'))
+    expect(r).toMatchObject({ estado: 'sugerido', origen: 'category', tee: { id: 'blanco-m' }, teeIdAConfirmar: 'blanco-m' })
+  })
+
+  it('sin tee propio ni de categoría, sugiere el del torneo', () => {
+    const r = teeDelInscrito(inscrito({ id: 'j1', genero: 'M' }), torneo('Azul'))
+    expect(r).toMatchObject({ estado: 'sugerido', origen: 'global', tee: { id: 'azul-m' } })
+  })
+
+  it('damas y varones, misma cancha: el tee del torneo «Blanco» a una jugadora es el blanco de DAMAS', () => {
+    const r = teeDelInscrito(inscrito({ id: 'j4', genero: 'F' }), torneo('Blanco'))
+    expect(r).toMatchObject({ estado: 'sugerido', tee: { id: 'blanco-f', rating: 76.0 }, teeIdAConfirmar: 'blanco-f' })
+  })
+
+  it('la categoría Damas da el género cuando la inscripción no lo congeló', () => {
+    const r = teeDelInscrito(
+      inscrito({ id: 'j6', categories: { default_tee_color: 'Rojo', gender: 'F' } }), torneo('Azul'))
+    expect(r).toMatchObject({ estado: 'sugerido', origen: 'category', tee: { id: 'rojo-f' } })
+  })
+
+  it('torneo con tees manuales y sin categoría: no hay sugerido, hay que elegir', () => {
+    expect(teeDelInscrito(inscrito({ id: 'j9' }), torneo('manual'))).toEqual({ estado: 'sin_tee' })
+    expect(teeDelInscrito(inscrito({ id: 'j9' }), torneo(null))).toEqual({ estado: 'sin_tee' })
+  })
+
+  it('tee_id de otra cancha (se cambió la cancha): no cuenta como confirmado, cae a la sugerencia', () => {
+    const r = teeDelInscrito(inscrito({ id: 'j3', tee_id: 'tee-de-otra-cancha', genero: 'M' }), torneo('Azul'))
+    expect(r).toMatchObject({ estado: 'sugerido', origen: 'global', tee: { id: 'azul-m' } })
+  })
+
+  it('cancha sin tees cargados: nada que sugerir ni que confirmar', () => {
+    const r = teeDelInscrito(inscrito({ id: 'j1' }), { tournamentTeesGlobal: 'Azul', courseTees: [] })
+    expect(r).toEqual({ estado: 'sin_tee' })
+  })
+
+  it('nunca por prefijo: «Rojo» no toma «Rojo Damas»', () => {
+    const conPrefijo: CourseTeeRow[] = [
+      { id: 'rojo-damas', nombre: 'Rojo Damas', rating: 72.4, slope: 128, yardaje_total: 5240, genero: 'F' },
+      { id: 'rojo', nombre: 'Rojo', rating: 67.1, slope: 118, yardaje_total: 5240, genero: 'M' },
+    ]
+    const r = teeDelInscrito(inscrito({ id: 'j1', genero: 'F' }), { tournamentTeesGlobal: 'Rojo', courseTees: conPrefijo })
+    expect(r).toMatchObject({ estado: 'sugerido', tee: { id: 'rojo' } })
+  })
+
+  // El invariante de «Confirmar»: guardar el id sugerido deja al jugador en EXACTAMENTE el mismo tee (mismo rating y
+  // slope, mismo HCP). Si no, confirmar le cambiaría el hándicap en silencio.
+  it.each([
+    ['varón, tee del torneo', inscrito({ id: 'a', genero: 'M' }), 'Azul'],
+    ['dama, tee del torneo compartido', inscrito({ id: 'b', genero: 'F' }), 'Blanco'],
+    ['dama, rojo de su categoría', inscrito({ id: 'c', categories: { default_tee_color: 'Rojo', gender: 'F' } }), 'Azul'],
+    ['invitado sin género', inscrito({ id: 'd' }), 'Rojo'],
+    ['varón, rojo (existe M y F)', inscrito({ id: 'e', genero: 'M' }), 'Rojo'],
+  ])('confirmar no cambia el tee: %s', (_, p, global) => {
+    const r = teeDelInscrito(p, torneo(global))
+    if (r.estado !== 'sugerido') throw new Error('se esperaba sugerido')
+    const despues = teeDelInscrito({ ...p, tee_id: r.teeIdAConfirmar }, torneo(global))
+    expect(despues.estado).toBe('confirmado')
+    expect(despues.estado === 'confirmado' && despues.tee).toEqual(r.tee)
+    // Y es el mismo tee que el motor resuelve antes y después.
+    const motor = (tee_id: string | null) => resolvePlayerTee({
+      playerTeeId: tee_id, categoryDefaultTeeColor: p.categories?.default_tee_color ?? null, tournamentTeesGlobal: global,
+      courseTees, playerGender: p.genero === 'F' || p.categories?.gender === 'F' ? 'F' : p.genero === 'M' ? 'M' : null,
+    }).tee
+    expect(motor(r.teeIdAConfirmar)).toEqual(motor(null))
+  })
+})
+
+describe('teesPorConfirmar', () => {
+  it('los aprobados con tee sugerido, con el id a guardar; ni los confirmados, ni los sin tee, ni los retirados', () => {
+    const players = [
+      inscrito({ id: 'j1', genero: 'M' }),
+      inscrito({ id: 'j2', genero: 'F' }),
+      inscrito({ id: 'j5', tee_id: 'negras-m', genero: 'M' }),
+      inscrito({ id: 'wd', genero: 'M', status: 'withdrawn' }),
+      inscrito({ id: 'pend', genero: 'M', status: 'pending' }),
+    ]
+    expect(teesPorConfirmar(players, torneo('Blanco'))).toEqual([
+      { playerId: 'j1', teeId: 'blanco-m' },
+      { playerId: 'j2', teeId: 'blanco-f' },
+    ])
+  })
+
+  it('con tees manuales nadie tiene sugerido: lista vacía (no se confirma nada a ciegas)', () => {
+    expect(teesPorConfirmar([inscrito({ id: 'j1' })], torneo('manual'))).toEqual([])
+  })
+})
