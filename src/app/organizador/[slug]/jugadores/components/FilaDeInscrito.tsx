@@ -10,7 +10,7 @@ import { Loader2 } from '@/components/icons'
 import { playerGenderOf, resolvePlayerTee, type CourseTeeRow } from '@/golf/courses/resolve-player-tee'
 import { teeDelInscrito, type TeeDelInscrito } from '@/golf/courses/tee-sugerido'
 import type { ConfirmacionDeTees } from '../hooks/useConfirmarTeesSugeridos'
-import { nombreVisibleDelTee, teesParaElegir, textoDelTeePorDefecto } from '@/golf/courses/opciones-de-tee'
+import { MOTIVO_TEE_SIN_RATING, nombreVisibleDelTee, teesParaElegir, textoDelTeePorDefecto } from '@/golf/courses/opciones-de-tee'
 import { swatchDeTee } from '@/golf/courses/tee-colors'
 import { esModoHcpWhs, sinIndiceEnNingunaParte } from '@/golf/core/compute-player-course-hcp'
 import { datoDeHandicapDelInscrito, hcpVisibleDelInscrito, indiceDesdeHcpVisibleDelInscrito, type CatalogoDeHoyos, type TorneoParaHcpVisible } from '@/golf/core/hcp-visible-del-inscrito'
@@ -28,6 +28,8 @@ import type { Category, Player, TournamentGroup } from '../types'
 export interface ContextoDeFila {
   tournamentStatus: string
   hcpCalcMode: string | null | undefined
+  /** Torneo gross (`sinTeeSoloInforma`): un sin tee se ve en gris, no falta ni impide iniciar (decisión de Juanjo, 18-dic). */
+  sinTeeSoloInforma: boolean
   editor: UseHcpEditorReturn
   /** Tee global y cancha del torneo: con esto se calcula el HCP como el motor. */
   torneoHcp: TorneoParaHcpVisible
@@ -68,7 +70,8 @@ const insignia = { marginLeft: 8, fontSize: 13, fontWeight: 700, padding: '2px 6
 /**
  * El tee del inscrito (pantalla 6 del diseño v4): círculo con el color del tee y su nombre. Borde punteado = la app lo
  * sugiere (su categoría o el del torneo, `teeDelInscrito`) y falta confirmarlo; borde lleno = lo eligió el organizador;
- * «Elegir tee» en rojo = ninguno le calza (no se puede iniciar). Se cambia tocándolo.
+ * «Elegir tee» en rojo = ninguno le calza (frena el inicio en neto WHS; en neto crudo avisa sin frenar); en gris en
+ * un torneo gross: informa, no frena. Se cambia tocándolo.
  */
 function ChipDelTee({ p, c, nombre, estado }: { p: Player; c: ContextoDeFila; nombre: string; estado: TeeDelInscrito }) {
   const entrada = {
@@ -86,6 +89,8 @@ function ChipDelTee({ p, c, nombre, estado }: { p: Player; c: ContextoDeFila; no
   const guardando = c.teesGuardando.has(p.id) || c.sugeridos.confirmando
   const editable = c.teeEditable && inscritoAprobado(p.status)
   const sugerido = estado.estado === 'sugerido'
+  // Sin tee: rojo en neto; gris en gross (--text-2 da ≥4,5:1 en claro y en oscuro).
+  const tonoSinTee = c.sinTeeSoloInforma ? 'var(--text-2)' : 'var(--error-fg)'
   return (
     <label
       data-tee={estado.estado}
@@ -93,9 +98,9 @@ function ChipDelTee({ p, c, nombre, estado }: { p: Player; c: ContextoDeFila; no
         position: 'relative', display: 'inline-flex', alignItems: 'center', gap: 8, height: 36, padding: '0 14px',
         borderRadius: 999, fontSize: 15, whiteSpace: 'nowrap', boxSizing: 'border-box',
         // El borde (punteado o lleno) es lo que distingue sugerido de confirmado: --text-3 da ≥3:1 en claro y en oscuro.
-        border: tee ? `1px ${sugerido ? 'dashed' : 'solid'} var(--text-3)` : '1.5px solid var(--error-fg)',
+        border: tee ? `1px ${sugerido ? 'dashed' : 'solid'} var(--text-3)` : c.sinTeeSoloInforma ? '1px solid var(--text-3)' : '1.5px solid var(--error-fg)',
         background: tee && !sugerido ? 'var(--bg-surface)' : 'transparent',
-        color: tee ? 'var(--text)' : 'var(--error-fg)', fontWeight: tee ? 500 : 600,
+        color: tee ? 'var(--text)' : tonoSinTee, fontWeight: tee || c.sinTeeSoloInforma ? 500 : 600,
         cursor: editable ? (guardando ? 'wait' : 'pointer') : 'default', opacity: guardando ? 0.6 : 1,
       }}
     >
@@ -119,7 +124,10 @@ function ChipDelTee({ p, c, nombre, estado }: { p: Player; c: ContextoDeFila; no
         >
           <option value="">{porDefecto}</option>
           {teesParaElegir(c.courseTees).map((g, i) => {
-            const opciones = g.opciones.map(({ tee: t, etiqueta }) => <option key={t.id} value={t.id}>{etiqueta}</option>)
+            // Sin rating o slope no da HCP (cuenta como «sin tee»): se ve, deshabilitado y con el motivo.
+            const opciones = g.opciones.map(({ tee: t, etiqueta, elegible }) => (
+              <option key={t.id} value={t.id} disabled={!elegible}>{elegible ? etiqueta : `${etiqueta} · ${MOTIVO_TEE_SIN_RATING}`}</option>
+            ))
             return g.titulo ? <optgroup key={g.titulo} label={g.titulo}>{opciones}</optgroup> : <Fragment key={`sin-titulo-${i}`}>{opciones}</Fragment>
           })}
         </select>

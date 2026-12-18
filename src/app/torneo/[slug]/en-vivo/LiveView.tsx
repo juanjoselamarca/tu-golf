@@ -12,7 +12,7 @@
 // el estado del cliente —tabs, filtros, scroll— no se toca).
 
 import { useEffect, useMemo, useState } from 'react'
-import { isTeamFormat } from '@/golf/formats'
+import { componenteDelLeaderboard } from '@/lib/torneo/componente-del-leaderboard'
 import Link from 'next/link'
 import { RefreshStatus } from '@/components/RefreshStatus'
 import { loginUrl } from '@/lib/auth/login-url'
@@ -186,37 +186,38 @@ export default function LiveView({
 
   const body = useMemo(() => {
     const format = tournament.format || 'stroke_play'
-    if (format === 'stroke_play' || format === 'stableford') {
-      return (
-        <IndividualLeaderboard
-          players={filteredPlayers}
-          format={format}
-          modo={tournament.modo || 'gross'}
-          holeCount={tournament.hole_count}
-          soloBruto={!!data.tournament.vista?.soloBruto}
-          sinNeto={!!data.tournament.vista?.sinNeto}
-          posiciones={posicionesJugadores}
-        />
-      )
-    }
-    if (isTeamFormat(format)) {
-      // Sin ninguna tabla buena todavía y el servidor no pudo armarla: sólo el aviso
-      // de arriba (nada de "Aún no hay equipos", que contradiría el aviso).
-      if (equiposFallaDesde === null && filteredTeams.length === 0) return null
-      // Misma regla que la ficha (`seVeComoEvento`): `evento` llega null si no es de uno o si la lectura cayó → la de siempre.
-      return <PadreHijoEnVivo teams={filteredTeams} competencia={equiposDeLaCompetencia} holeCount={tournament.hole_count} posiciones={posicionesEquipos} formato={tournament.format} delEvento={!!evento} cerrado={FINALIZADO_STATUSES.has(tournament.status ?? '')} followSlug={canFollowNow(tournament, 'team') ? tournament.slug : undefined} />
-    }
-    if (format === 'match_play') {
-      // Match play por grupos (Ryder del LB Open): la copa con sus matches reales.
-      if (data.copa) return <CopaRyder copa={data.copa} enVivo audiencia={audiencia} matchInicial={matchAbierto} tarjetaDelMatch={tarjetaDelMatch} llevarAlMatch={!siguientePaso} />
-      const bracketMode = tournament.bracket_mode || 'one_vs_one'
-      if (bracketMode === 'one_vs_one') {
+    // Qué componente pinta el leaderboard: fuente única, la misma de la hoja «Ver ejemplo» de crear torneo.
+    switch (componenteDelLeaderboard(format, { copa: !!data.copa, bracketMode: tournament.bracket_mode })) {
+      case 'equipos':
+        // Sin ninguna tabla buena todavía y el servidor no pudo armarla: sólo el aviso
+        // de arriba (nada de "Aún no hay equipos", que contradiría el aviso).
+        if (equiposFallaDesde === null && filteredTeams.length === 0) return null
+        // Misma regla que la ficha (`seVeComoEvento`): `evento` llega null si no es de uno o si la lectura cayó → la de siempre.
+        return <PadreHijoEnVivo teams={filteredTeams} competencia={equiposDeLaCompetencia} holeCount={tournament.hole_count} posiciones={posicionesEquipos} formato={tournament.format} delEvento={!!evento} cerrado={FINALIZADO_STATUSES.has(tournament.status ?? '')} followSlug={canFollowNow(tournament, 'team') ? tournament.slug : undefined} />
+      case 'copa':
+        // Match play por grupos (Ryder del LB Open): la copa con sus matches reales.
+        return data.copa ? <CopaRyder copa={data.copa} enVivo audiencia={audiencia} matchInicial={matchAbierto} tarjetaDelMatch={tarjetaDelMatch} llevarAlMatch={!siguientePaso} /> : null
+      case 'uno_contra_uno':
         return <MatchPlayHeadToHead matches={filteredMatches} />
-      }
-      return <MatchPlayBracket matches={filteredMatches} bracketMode={bracketMode} />
+      case 'llaves':
+        return <MatchPlayBracket matches={filteredMatches} bracketMode={tournament.bracket_mode === 'round_robin' ? 'round_robin' : 'single_elimination'} />
+      case 'individual':
+        if (format === 'stroke_play' || format === 'stableford') {
+          return (
+            <IndividualLeaderboard
+              players={filteredPlayers}
+              format={format}
+              modo={tournament.modo || 'gross'}
+              holeCount={tournament.hole_count}
+              soloBruto={!!data.tournament.vista?.soloBruto}
+              sinNeto={!!data.tournament.vista?.sinNeto}
+              posiciones={posicionesJugadores}
+            />
+          )
+        }
+        // Fallback defensivo: torneos viejos sin formato definido se renderizan como stroke_play gross.
+        return <IndividualLeaderboard players={filteredPlayers} format="stroke_play" modo="gross" holeCount={tournament.hole_count} posiciones={posicionesJugadores} />
     }
-    // Fallback defensivo: torneos viejos sin formato definido se renderizan como stroke_play gross.
-    return <IndividualLeaderboard players={filteredPlayers} format="stroke_play" modo="gross" holeCount={tournament.hole_count} posiciones={posicionesJugadores} />
   }, [tournament, filteredPlayers, filteredTeams, filteredMatches, equiposFallaDesde, data.copa, audiencia, matchAbierto, tarjetaDelMatch, siguientePaso, data.tournament.vista, posicionesJugadores, posicionesEquipos, equiposDeLaCompetencia, evento])
 
   // Aviso de tabla de equipos no disponible / desactualizada (sin tabla previa, o con la última buena y su hora).

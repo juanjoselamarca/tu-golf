@@ -9,6 +9,7 @@ import { EnLaPestana, ProveedorDeTeesDelAlta, useContextoDelPanel } from '../hoo
 import { AgregarVarios } from './AgregarVarios'
 import { ID_TITULO_INSCRITOS } from './ids'
 import { InscribirPlayerForm } from './InscribirPlayerForm'
+import { TraerInscritos } from './TraerInscritos'
 
 /** «+ Agregar jugador» al pie de la pestaña Inscritos (diseño v26 · 2): abre la hoja. */
 export function BotonAgregarJugador({ onAbrir }: { onAbrir: () => void }) {
@@ -71,6 +72,11 @@ export function AgregarJugadorSheet({ abierto, onCerrar, campoEquipo, ...form }:
     {hueco && (
       <Portal destino={hueco}><EnLaPestana.Provider value>
         <AgregarVarios lote={form.lote} onInscribirBatch={form.onInscribirBatch} hcpCalcMode={form.hcpCalcMode} campoEquipo={campoEquipo} />
+      </EnLaPestana.Provider></Portal>
+    )}
+    {hueco && panel?.huecoDeTraer && (
+      <Portal destino={panel.huecoDeTraer}><EnLaPestana.Provider value>
+        <TraerInscritos lote={form.lote} />
       </EnLaPestana.Provider></Portal>
     )}
     <BottomSheet abierto={abierto} onCerrar={onCerrar} etiqueta="Agregar jugador">

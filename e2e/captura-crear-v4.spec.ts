@@ -77,7 +77,7 @@ test('crear v4: fotos 390 px claro y oscuro de los pasos 1, 2 y 3', async ({ bro
 
     await page.getByRole('button', { name: 'Siguiente', exact: true }).click()
     await page.getByRole('radio', { name: 'Match Play', exact: true }).click()
-    await page.getByRole('button', { name: 'Dos equipos', exact: true }).click()
+    await page.getByRole('radio', { name: 'Dos equipos', exact: true }).click()
     await page.getByRole('textbox', { name: 'Equipo 1', exact: true }).fill('Team Jr.')
     await page.getByRole('textbox', { name: 'Equipo 2', exact: true }).fill('Team Sr.')
     await page.getByRole('button', { name: 'Neto', exact: true }).click()

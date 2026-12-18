@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { inicialesDelNombre, nombreConInicial, nombresConInicialDelPar } from './iniciales'
+import { esColaDelApellido, esColaDelNombre, esNumeroSuelto, inicialesDelNombre, nombreConInicial, nombresConInicialDelPar, partesDelNombre } from './iniciales'
 
 describe('inicialesDelNombre', () => {
   it('primer nombre y última palabra', () => {
@@ -87,3 +87,49 @@ describe('inicialesDelNombre sin la cola', () => {
     expect(inicialesDelNombre('Pancho Sr.')).toBe('PA')
   })
 })
+
+describe('un número al final no es apellido (datos de ejemplo «Jugador N»)', () => {
+  it('«Jugador 1» queda entero en la fila y en el titular del match', async () => {
+    const { apellidosDelMatch } = await import('@/app/torneo/[slug]/en-vivo/formats/copa-texto')
+    const { apellidoConCola } = await import('./nombre-corto')
+    expect(nombreConInicial('Jugador 1')).toBe('Jugador 1')
+    expect(apellidosDelMatch('Jugador 1', 'Jugador 6')).toEqual({ a: 'Jugador 1', b: 'Jugador 6' })
+    expect(apellidoConCola('Jugador 12')).toEqual({ antes: '', apellidoYCola: 'Jugador 12' })
+  })
+  it('las iniciales del avatar siguen contando el número (no colapsan a los invitados)', () => {
+    expect(inicialesDelNombre('Invitado 1')).toBe('I1')
+    expect(inicialesDelNombre('Invitado 2')).toBe('I2')
+    expect(inicialesDelNombre('Invitado 3')).toBe('I3')
+    expect(inicialesDelNombre('Juan Pérez 2')).toBe('J2')
+    expect(inicialesDelNombre('Jorge Lamarca B.')).toBe('JL')
+    expect(inicialesDelNombre('Alfonso Chadwick Sr.')).toBe('AC')
+  })
+  it('«Invitado 1» en la fila del match queda entero (antes «I. 1»)', () => {
+    expect(nombreConInicial('Invitado 1')).toBe('Invitado 1')
+    expect(nombresConInicialDelPar('Invitado 1', 'Juan Pérez')).toEqual({ a: 'Invitado 1', b: 'J. Pérez' })
+  })
+  it('los nombres reales no cambian', () => {
+    expect(nombreConInicial('Juan José Lamarca')).toBe('J. Lamarca')
+    expect(nombreConInicial('Alfonso Chadwick Sr.')).toBe('A. Chadwick Sr.')
+    expect(nombreConInicial('Jorge Lamarca B.')).toBe('J. Lamarca B.')
+    expect(partesDelNombre('Pedro de la Maza').apellido).toBe('de la Maza')
+  })
+})
+
+describe('esNumeroSuelto (fuente única del número que no es apellido)', () => {
+  it('solo dígitos', () => {
+    expect(esNumeroSuelto('1')).toBe(true)
+    expect(esNumeroSuelto('12')).toBe(true)
+    expect(esNumeroSuelto('II')).toBe(false)
+    expect(esNumeroSuelto('B.')).toBe(false)
+    expect(esNumeroSuelto('1a')).toBe(false)
+    expect(esNumeroSuelto('')).toBe(false)
+  })
+  it('es cola del apellido, no de las iniciales', () => {
+    expect(esColaDelApellido('2')).toBe(true)
+    expect(esColaDelNombre('2')).toBe(false)
+    expect(esColaDelApellido('Sr.')).toBe(true)
+    expect(esColaDelNombre('Sr.')).toBe(true)
+  })
+})
+

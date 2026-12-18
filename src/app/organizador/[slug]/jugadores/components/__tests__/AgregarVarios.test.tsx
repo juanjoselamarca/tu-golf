@@ -8,7 +8,8 @@ import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 import { AgregarVarios } from '../AgregarVarios'
 import { useLoteDelAlta } from '../../hooks/useLoteDelAlta'
 import { leerListaPegada, escribirLinea, type LineaDeLaLista, type ResultadoDeInscribir } from '../../hooks/listaPegada'
-import { ProveedorDelPanel, ProveedorDeTeesDelAlta, useContextoDelPanel } from '../../hooks/contextoDelPanel'
+import { EnLaPestana, ProveedorDelPanel, ProveedorDeTeesDelAlta, useContextoDelPanel } from '../../hooks/contextoDelPanel'
+import type { TorneoParaTraer } from '@/lib/data/tournaments/traer-inscritos'
 import type { Category, Tournament } from '../../types'
 import type { CourseTeeRow } from '@/golf/courses/resolve-player-tee'
 import { TAP_COOLDOWN_MS } from '@/hooks/useTapGuard'
@@ -48,6 +49,20 @@ describe('AgregarVarios', () => {
     expect((screen.getByRole('button', { name: 'Agregar 1 jugador' }) as HTMLButtonElement).disabled).toBe(true)
     expect(screen.getByText('Leyendo los tees de la cancha…')).toBeTruthy()
     rerender(pantalla(false))
+    expect((screen.getByRole('button', { name: 'Agregar 1 jugador' }) as HTMLButtonElement).disabled).toBe(false)
+  })
+
+  // e2e «Agregar 24» (detalles-v4): el aviso de lectura lo publica un efecto de `useTees`, que corre después de que la
+  // lista ya se ve. Sin partir leyendo, entre medio se podía agregar sin el tee por elegir.
+  it('con cancha, se parte leyendo los tees aunque nadie lo haya publicado todavía; sin cancha, no hay nada que leer', () => {
+    const conCancha = { id: 't', format: 'stroke_play', course_id: 'c1' } as unknown as Tournament
+    const { unmount } = render(<ProveedorDelPanel tournament={conCancha}><Montar onInscribirBatch={ninguno} /></ProveedorDelPanel>)
+    fireEvent.change(screen.getByLabelText(/Pega una lista/), { target: { value: 'Juan Pérez' } })
+    expect((screen.getByRole('button', { name: 'Agregar 1 jugador' }) as HTMLButtonElement).disabled).toBe(true)
+    unmount()
+    const sinCancha = { id: 't', format: 'stroke_play', course_id: null } as unknown as Tournament
+    render(<ProveedorDelPanel tournament={sinCancha}><Montar onInscribirBatch={ninguno} /></ProveedorDelPanel>)
+    fireEvent.change(screen.getByLabelText(/Pega una lista/), { target: { value: 'Juan Pérez' } })
     expect((screen.getByRole('button', { name: 'Agregar 1 jugador' }) as HTMLButtonElement).disabled).toBe(false)
   })
 
@@ -183,7 +198,8 @@ describe('AgregarVarios — lo que no entra y lo que se lanzaría dos veces', ()
 
 describe('AgregarVarios — el tee de toda la lista', () => {
   const TEES = [
-    { id: 'az', nombre: 'azul', genero: 'M' }, { id: 'rv', nombre: 'rojo', genero: 'M' }, { id: 'rd', nombre: 'rojo', genero: 'F' },
+    { id: 'az', nombre: 'azul', genero: 'M', rating: 71.9, slope: 132 }, { id: 'rv', nombre: 'rojo', genero: 'M', rating: 67.1, slope: 118 },
+    { id: 'rd', nombre: 'rojo', genero: 'F', rating: 72.4, slope: 128 },
   ] as unknown as CourseTeeRow[]
   const conTees = (onInscribirBatch: Inscribir, teeId: string | null = null) => render(
     <ProveedorDeTeesDelAlta value={{ courseTees: TEES, teeId }}><Montar onInscribirBatch={onInscribirBatch} /></ProveedorDeTeesDelAlta>)
@@ -303,5 +319,29 @@ describe('AgregarVarios — double tap', () => {
     fireEvent.click(boton)
     fireEvent.click(boton)
     expect(onInscribirBatch).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('«Traer jugadores de otro torneo» es la alternativa: al final y plegada (Juanjo, 18-dic)', () => {
+  const delEvento: TorneoParaTraer[] = [{ id: 'e', nombre: 'Ryder', delEvento: true, jugadores: [
+    { nombre: 'Ana Soto', userId: null, hcp: 12, teeId: null, pierdeHcp: false, categoria: null },
+  ] }]
+  const torneo = { id: 't', slug: 't', format: 'stroke_play' } as unknown as Tournament
+
+  it('en la hoja va después de la lista para pegar, plegado', () => {
+    render(<ProveedorDelPanel tournament={torneo} torneosParaTraer={delEvento}><Montar onInscribirBatch={ninguno} /></ProveedorDelPanel>)
+    const lista = screen.getByLabelText('Pega una lista, un jugador por línea')
+    const traer = screen.getByText('Traer jugadores de otro torneo')
+    expect(lista.compareDocumentPosition(traer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(traer.closest('details')?.open).toBe(false)
+  })
+
+  it('en la pestaña la caja de la lista no lo dibuja: va más abajo, después de «Agregar jugador»', () => {
+    render(
+      <ProveedorDelPanel tournament={torneo} torneosParaTraer={delEvento}>
+        <EnLaPestana.Provider value><Montar onInscribirBatch={ninguno} /></EnLaPestana.Provider>
+      </ProveedorDelPanel>,
+    )
+    expect(screen.queryByText('Traer jugadores de otro torneo')).toBeNull()
   })
 })

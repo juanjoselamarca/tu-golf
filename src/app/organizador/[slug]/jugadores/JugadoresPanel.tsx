@@ -1,5 +1,6 @@
 'use client'
 
+import { canchaDeLosTeesDelTorneo } from '@/golf/tournament-rounds'
 import { useCallback, useEffect, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { quitarUnionPendienteDeLaUrl, unionPendienteDeLaUrl } from '@/lib/dos-formatos-cliente'
@@ -69,6 +70,7 @@ import { sinIndiceVistosEnRevisar } from '@/lib/data/tournaments/para-jugar'
 
 import type { Tournament, Category, Player } from './types'
 import { isTeamFormat } from './types'
+import { sinTeeSoloInforma } from '@/golf/courses/jugadores-sin-tee'
 
 export type { Player } from './types'
 
@@ -198,7 +200,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories,
     })
 
   // Antes del ciclo de vida: su motivo pre-clic también frena al que no tiene tee (`motivoSinTee`).
-  const tees = useTees({ slug: tournament.slug, courseId: tournament.course_id })
+  const tees = useTees({ slug: tournament.slug, courseId: canchaDeLosTeesDelTorneo(tournament) })
   const {
     starting, preparandoInicio, closing, deleting, opening, allRoundsClosed,
     checkAllRoundsClosed, handleStartTournament,
@@ -413,7 +415,8 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories,
             onReintentarTees={tees.reintentar}
             onAgregar={agregaDesdeLaBarra ? null : abrirAlta}
             contexto={{
-              tournamentStatus, hcpCalcMode: tournament.hcp_calc_mode, editor: hcpEditor, torneoHcp,
+              tournamentStatus, hcpCalcMode: tournament.hcp_calc_mode, sinTeeSoloInforma: sinTeeSoloInforma(tournament.modo_juego),
+              editor: hcpEditor, torneoHcp,
               courseTees: tees.courseTees, catalogo: tees.catalogo, teesCargados: tees.cargados, teeEditable: mostrarTees,
               teesGuardando: tees.loading, teesErrores: tees.errors, onTee: (id, tee) => void onTee(id, tee),
               sugeridos, altoBarra,

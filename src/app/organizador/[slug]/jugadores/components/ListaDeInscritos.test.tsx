@@ -37,7 +37,7 @@ function pintar({ status = 'open', editor = {}, players = [jugador()], over = {}
     save: vi.fn(), salir: vi.fn(), guardando: new Set(), ...editor,
   }
   const c: ContextoDeFila = {
-    tournamentStatus: status, hcpCalcMode: 'whs', editor: e, torneoHcp: TORNEO, courseTees: TEES, catalogo: [], teesCargados: true,
+    tournamentStatus: status, hcpCalcMode: 'whs', sinTeeSoloInforma: false, editor: e, torneoHcp: TORNEO, courseTees: TEES, catalogo: [], teesCargados: true,
     teeEditable: true, teesGuardando: new Set(), teesErrores: new Map(), onTee: vi.fn(), sugeridos: sinSugeridos, altoBarra: 0, lados: null, categories: [],
     rotuloCategoria: 'Categoría', onCategoria: vi.fn(), guardandoCategoriaIds: new Set(), groups: [], notaGruposFijos: null,
     grupoDe: () => '', grupoNoDisponible: () => null, onGrupo: vi.fn(), onWithdraw: vi.fn(), onDisqualify: vi.fn(), ...over,
@@ -146,6 +146,15 @@ describe('ListaDeInscritos — tee en la fila', () => {
     expect(opciones).toEqual(['El del torneo (Azul)', 'Azul', 'Rojo'])
   })
 
+  it('un tee sin rating o slope se ve deshabilitado con su motivo (contaría como «sin tee»)', () => {
+    pintar({ over: { courseTees: [...TEES, { id: 'blanco', nombre: 'Blanco', rating: null, slope: null, yardaje_total: 5900, genero: 'M' }] } })
+    const opciones = [...(screen.getByRole('combobox', { name: 'Tee de Ana' }) as HTMLSelectElement).options]
+    const blanco = opciones.find((o) => o.value === 'blanco')!
+    expect(blanco.disabled).toBe(true)
+    expect(blanco.text).toBe('Blanco · sin rating')
+    expect(opciones.find((o) => o.value === 'rojo')!.disabled).toBe(false)
+  })
+
   it('volver a la opción por defecto manda null (sin tee propio)', () => {
     const { c } = pintar()
     fireEvent.change(screen.getByRole('combobox', { name: 'Tee de Ana' }), { target: { value: '' } })
@@ -173,6 +182,14 @@ describe('ListaDeInscritos — tee en la fila', () => {
     expect(chip('Caro').dataset.tee).toBe('sin_tee')
     expect(chip('Caro').textContent).toContain('Elegir tee')
     expect(chip('Caro').style.color).toBe('var(--error-fg)')
+  })
+
+  it('gross: el sin tee se ve en gris, no en rojo', () => {
+    pintar({ players: [jugador({ tee_id: null })], over: { torneoHcp: { ...TORNEO, tees: 'manual' }, sinTeeSoloInforma: true } })
+    const chip = screen.getByRole('combobox', { name: /^Tee de Ana/ }).closest('label') as HTMLElement
+    expect(chip.dataset.tee).toBe('sin_tee')
+    expect(chip.style.color).toBe('var(--text-2)')
+    expect(chip.style.border).not.toContain('error')
   })
 
   it('«Confirmar los N sugeridos»: cuenta los pendientes que le pasa el panel y confirma en un toque', () => {

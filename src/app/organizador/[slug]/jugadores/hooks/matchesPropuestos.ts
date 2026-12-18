@@ -38,7 +38,7 @@ export interface FilaDelMatchPropuesto {
 export interface ContextoDeLaPropuesta {
   /** HCP de juego del match (match play neto WHS); null = no aplica: la columna muestra el índice/HCP inscrito. */
   hcpDeJuego: HcpDeJuegoDelMatch | null
-  /** Aprobados sin tee (`idsSinTee`). */
+  /** Aprobados sin tee (`idsSinTee`); en gross (`sinTeeSoloInforma`), vacío: no falta nada. */
   sinTee: ReadonlySet<string>
   /** Sin HCP de juego: el número inscrito ya formateado (`presentacionHandicapInscrito`); null = no tiene. */
   numeroInscrito: (playerId: string) => string | null

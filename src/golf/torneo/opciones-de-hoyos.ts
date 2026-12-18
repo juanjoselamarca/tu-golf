@@ -1,11 +1,13 @@
 // src/golf/torneo/opciones-de-hoyos.ts
 //
-// FUENTE ÚNICA del selector «Hoyos» del organizador (borrador y «Editar torneo»): qué combinaciones de cantidad de
-// hoyos y hoyo de salida puede elegir un torneo, con qué texto, y qué valor queda guardado. El texto es el mismo de la
-// portada (`etiquetaDeLosHoyos`) y la regla de salida es la del motor (`puedeSalirPorElDiez`, `hoyoDeSalidaEfectivo`):
-// el organizador ve «Hoyos 10-18» solo cuando el inicio, la tarjeta, el hándicap y el en vivo de verdad juegan 10-18.
+// FUENTE ÚNICA del selector «Hoyos» del organizador (crear torneo, rondas, «Editar torneo» y el panel): qué
+// combinaciones de cantidad de hoyos y hoyo de salida puede elegir un torneo, con qué texto, y qué valor queda guardado.
+// El texto es la jerga de la cancha («Front 9 · Out» / «Back 9 · In», `etiquetaDeLosHoyos` estilo 'jerga'): antes crear
+// decía eso y el editor y las rondas «Hoyos 1-9 / Hoyos 10-18», dos nombres para lo mismo (foto de Juanjo, 18-dic).
+// La regla de salida es la del motor (`puedeSalirPorElDiez`, `hoyoDeSalidaEfectivo`): el organizador ve el Back 9 solo
+// cuando el inicio, la tarjeta, el hándicap y el en vivo de verdad juegan 10-18.
 
-import { etiquetaDeLosHoyos } from './dos-formatos'
+import { etiquetaDeLosHoyos, NOMBRE_DEL_NUEVE } from './dos-formatos'
 import { hoyoDeSalidaEfectivo, puedeSalirPorElDiez, type HoyoDeSalidaDelTorneo } from './tarjeta-del-grupo'
 
 /** Una opción del selector: lo que se guarda (`hole_count`, `hoyo_inicio`) y lo que se lee. */
@@ -14,7 +16,7 @@ export interface OpcionDeHoyos {
   valor: string
   holeCount: 9 | 18
   hoyoInicio: HoyoDeSalidaDelTorneo
-  /** «18 hoyos», «Hoyos 1-9», «Hoyos 10-18». */
+  /** «18 hoyos», «Front 9 · Out», «Back 9 · In». */
   label: string
 }
 
@@ -23,19 +25,19 @@ function opcion(holeCount: 9 | 18, hoyoInicio: HoyoDeSalidaDelTorneo, formato: s
     valor: hoyoInicio === 10 ? `${holeCount}-10` : String(holeCount),
     holeCount,
     hoyoInicio,
-    label: etiquetaDeLosHoyos({ hole_count: holeCount, hoyo_inicio: hoyoInicio, formato_juego: formato ?? null, format: null }),
+    label: etiquetaDeLosHoyos({ hole_count: holeCount, hoyo_inicio: hoyoInicio, formato_juego: formato ?? null, format: null }, 'jerga'),
   }
 }
 
 /**
  * Opciones del selector para un formato (el RESUELTO, `resolveFormatoJuego`).
  *
- * Ronda 1 (`salidaDelTorneo` sin pasar): 18 y 9 por el 1, y «Hoyos 10-18» si un torneo de 9 de ese formato puede salir
+ * Ronda 1 (`salidaDelTorneo` sin pasar): 18 y 9 por el 1, y el Back 9 si un torneo de 9 de ese formato puede salir
  * por el 10 (bola compartida: scramble, foursome). Ahí se ELIGE la salida (`tournaments.hoyo_inicio`).
  *
  * Rondas siguientes (`salidaDelTorneo` = la salida efectiva de la ronda 1): no se elige salida, la hereda. El motor
  * aplica la salida del torneo a toda ronda de 9 (`hoyosDeLaRondaDelTorneo` en `/api/game`), así que su «9» se rotula
- * con ella: si la ronda 1 sale por el 10, el 9 de la ronda 2 dice «Hoyos 10-18», que es lo que se juega.
+ * con ella: si la ronda 1 sale por el 10, el 9 de la ronda 2 dice «Back 9 · In», que es lo que se juega.
  */
 export function opcionesDeHoyosDelTorneo(
   formato: string | null | undefined,
@@ -70,4 +72,12 @@ export function opcionDeHoyosPorValor(
   salidaDelTorneo?: HoyoDeSalidaDelTorneo,
 ): OpcionDeHoyos {
   return opcionesDeHoyosDelTorneo(formato, salidaDelTorneo).find((o) => o.valor === valor) ?? opcion(18, 1, formato)
+}
+
+/**
+ * «¿Qué nueve?» del paso «Cancha» de crear torneo: los dos nueves siempre a la vista (el formato todavía puede cambiar en
+ * el paso siguiente), con el mismo nombre que el resto del selector y si el formato de ahora lo puede jugar.
+ */
+export function nuevesParaElegir(formato: string | null | undefined): Array<{ hoyoInicio: HoyoDeSalidaDelTorneo; label: string; posible: boolean }> {
+  return ([1, 10] as const).map((h) => ({ hoyoInicio: h, label: NOMBRE_DEL_NUEVE[h], posible: h === 1 || puedeSalirPorElDiez(9, formato) }))
 }

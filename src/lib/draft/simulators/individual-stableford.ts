@@ -4,6 +4,7 @@
 // luego los convierte a puntos según `stableford_config.points_table`.
 // Defaults USGA: albatross+=5, eagle=4, birdie=3, par=2, bogey=1, double+=0.
 // Asume par=4 por hoyo (consistente con stroke simulator).
+import { TABLA_STABLEFORD_OFICIAL } from '@/golf/core/stableford-score'
 import type { TournamentConfig } from '../types'
 import {
   DEMO_NAMES,
@@ -24,14 +25,7 @@ export interface StablefordPointsTable {
   double_or_worse: number
 }
 
-const DEFAULT_POINTS_TABLE: StablefordPointsTable = {
-  albatross_or_better: 5,
-  eagle: 4,
-  birdie: 3,
-  par: 2,
-  bogey: 1,
-  double_or_worse: 0,
-}
+const DEFAULT_POINTS_TABLE: StablefordPointsTable = TABLA_STABLEFORD_OFICIAL
 
 export function scoreToStablefordPoints(
   score: number,

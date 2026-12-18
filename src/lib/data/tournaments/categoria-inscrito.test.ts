@@ -153,4 +153,46 @@ describe('asignarCategoriaInscrito', () => {
       expect(captureError).toHaveBeenCalled()
     })
   })
+
+  describe('en juego, sin tee propio: el cambio de categoría nunca lo deja sin tee (Fable #1165 P2)', () => {
+    const juegaAzulDeJr = { data: { tee_id: null, genero: 'M', status: 'approved', categories: { default_tee_color: 'Azul', gender: null } }, error: null }
+    const enJuego = { data: { course_id: 'cancha', tees: null, status: 'in_progress' }, error: null }
+    const sinTeeEnLaCancha = { data: { id: 'c9', default_tee_color: 'Dorado', gender: null }, error: null }
+
+    it('pasa a una categoría cuyo tee no está en la cancha: se guarda con el azul que juega fijado como su tee', async () => {
+      const { svc, llamadas } = cliente({ lecturas: { players: juegaAzulDeJr, tournaments: enJuego, categories: sinTeeEnLaCancha } })
+      expect(await asignarCategoriaInscrito(svc, 't1', 'p1', 'c9')).toEqual({ teeFijado: 'azul-m' })
+      const u = update(llamadas)!
+      expect(u.update).toEqual({ category_id: 'c9', tee_id: 'azul-m' })
+      // Solo si sigue sin tee propio: uno que eligió otro organizador entre medio no se pisa.
+      expect(u.eq).toEqual(expect.arrayContaining([['id', 'p1'], ['tournament_id', 't1'], ['tee_id', null]]))
+    })
+
+    it('pasa a «Sin equipo» en un torneo sin tee: igual, se le fija el que juega', async () => {
+      const { svc } = cliente({ lecturas: { players: juegaAzulDeJr, tournaments: enJuego } })
+      expect(await asignarCategoriaInscrito(svc, 't1', 'p1', null)).toEqual({ teeFijado: 'azul-m' })
+    })
+
+    it('otro organizador le eligió un tee entre medio (0 filas): se guarda solo el equipo', async () => {
+      const { svc, llamadas } = cliente({
+        lecturas: { players: juegaAzulDeJr, tournaments: enJuego, categories: sinTeeEnLaCancha },
+        actualizados: [{ data: [], error: null }, { data: [{ id: 'p1', tee_id: 'negras-m' }], error: null }],
+      })
+      expect(await asignarCategoriaInscrito(svc, 't1', 'p1', 'c9')).toBe('ok')
+      expect(updates(llamadas)[1].update).toEqual({ category_id: 'c9' })
+    })
+
+    it('la categoría nueva sí trae un tee de la cancha: no se fija nada (juega el de su equipo nuevo)', async () => {
+      const { svc, llamadas } = cliente({ lecturas: { players: juegaAzulDeJr, tournaments: enJuego } })
+      expect(await asignarCategoriaInscrito(svc, 't1', 'p1', 'c1')).toBe('ok')
+      expect(update(llamadas)!.update).toEqual({ category_id: 'c1' })
+    })
+
+    it('antes de iniciar no se fija nada ni se leen los tees: la lista pide «Elegir tee» y el inicio lo frena', async () => {
+      const { svc, llamadas } = cliente({ lecturas: { players: juegaAzulDeJr, categories: sinTeeEnLaCancha } })
+      expect(await asignarCategoriaInscrito(svc, 't1', 'p1', 'c9')).toBe('ok')
+      expect(update(llamadas)!.update).toEqual({ category_id: 'c9' })
+      expect(mockContexto).not.toHaveBeenCalled()
+    })
+  })
 })
