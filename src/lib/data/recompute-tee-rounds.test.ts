@@ -394,14 +394,17 @@ describe('applyDefaultTeeToRounds: rojo de una jugadora en una ficha VARONES', (
   const rojoF = t('rojo', 'F', 72.7, 130)
 
   /** Rondas, tees de la ficha VARONES y la carta del club (consulta con `courses!inner`). */
-  function stubConCartas(propios: unknown[], updates: Record<string, unknown>[]): SupabaseClient {
+  /** `hoyosLeidos`: de qué ficha se leyó el par y el SI (`course_holes`). `hoyosHermana`: cuántos tiene la DAMAS. */
+  function stubConCartas(propios: unknown[], updates: Record<string, unknown>[], hoyosLeidos: string[] = [], hoyosHermana = 18): SupabaseClient {
     return {
       from(table: string) {
         let payload: Record<string, unknown> | null = null
         let delClub = false
+        let soloConteo = false
+        let ficha: string | null = null
         const b: Record<string, unknown> = {
-          select: (c: string) => { delClub = c.includes('!inner'); return b },
-          eq: () => b, is: () => b, not: () => b, or: () => b, order: () => b, in: () => b,
+          select: (c: string, o?: { head?: boolean }) => { delClub = c.includes('!inner'); soloConteo = !!o?.head; return b },
+          eq: (col: string, v: string) => { if (col === 'course_id') ficha = v; return b }, is: () => b, not: () => b, or: () => b, order: () => b, in: () => b,
           maybeSingle: () => Promise.resolve({ data: table === 'courses' ? VARONES : null, error: null }),
           update: (p: Record<string, unknown>) => { payload = p; return b },
           then: (ok: (v: unknown) => unknown) => {
@@ -412,7 +415,16 @@ describe('applyDefaultTeeToRounds: rojo de una jugadora en una ficha VARONES', (
                 : propios
               return Promise.resolve({ data, error: null }).then(ok)
             }
-            if (table === 'historical_rounds') return Promise.resolve({ data: [{ id: 'r1', course_id: 'v', total_gross: 90, holes_played: 18 }] }).then(ok)
+            if (table === 'course_holes') {
+              if (soloConteo) return Promise.resolve({ count: ficha === 'd' ? hoyosHermana : 18, error: null }).then(ok)
+              hoyosLeidos.push(String(ficha))
+              const data = Array.from({ length: 18 }, (_, i) => ({ numero: i + 1, par: 4, stroke_index: i + 1, recorrido: null }))
+              return Promise.resolve({ data, error: null }).then(ok)
+            }
+            if (table === 'historical_rounds') {
+              const fila = { id: 'r1', course_id: 'v', total_gross: 90, holes_played: 18, scores: Array(18).fill(5), played_at: '2026-12-06', created_at: null }
+              return Promise.resolve({ data: [fila] }).then(ok)
+            }
             return Promise.resolve({ data: null, error: null }).then(ok)
           },
         }
@@ -428,6 +440,20 @@ describe('applyDefaultTeeToRounds: rojo de una jugadora en una ficha VARONES', (
     const updates: Record<string, unknown>[] = []
     expect(await applyDefaultTeeToRounds(stubConCartas(propios, updates), 'u1', 'rojo', 'F')).toBe(1)
     expect(updates[0]).toMatchObject({ tee_color: 'rojo', course_rating: 72.7, slope_rating: 130 })
+  })
+
+  it('jugadora: el par y el SI del tope salen de la carta de DAMAS (la del rating), no de la VARONES', async () => {
+    const updates: Record<string, unknown>[] = []
+    const hoyosLeidos: string[] = []
+    expect(await applyDefaultTeeToRounds(stubConCartas([azulM], updates, hoyosLeidos), 'u1', 'rojo', 'F')).toBe(1)
+    expect(hoyosLeidos.length).toBeGreaterThan(0)
+    expect(new Set(hoyosLeidos)).toEqual(new Set(['d']))
+  })
+
+  it('jugadora: si la carta de DAMAS no tiene hoyos cargados, la tarjeta queda sin resolver', async () => {
+    const updates: Record<string, unknown>[] = []
+    expect(await applyDefaultTeeToRounds(stubConCartas([azulM], updates, [], 0), 'u1', 'rojo', 'F')).toBe(0)
+    expect(updates).toHaveLength(0)
   })
 
   it('varón: el rojo no existe para él, la tarjeta no se toca', async () => {

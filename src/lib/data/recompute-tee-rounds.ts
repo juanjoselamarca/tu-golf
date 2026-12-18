@@ -123,7 +123,8 @@ export async function applyDefaultTeeToRounds(
     const tees = await teesFor(r.course_id)
     const resolved = await resolverRatingsDeLaFicha(tees, r.course_id, color, r.holes_played, genero ?? null, hermanas)
     if (!resolved) continue
-    const ajuste = await ajustar({ ...r, tee_color: color }, resolved)
+    // Rating de la carta hermana: el par y el SI del tope salen de esa misma carta.
+    const ajuste = await ajustar({ ...r, tee_color: color, course_id: resolved.fichaDeLosHoyos ?? r.course_id }, resolved)
     const adjusted_gross = ajuste?.grossAjustado ?? null
     const diferencial = diferencialRecalculado({ ...r, adjusted_gross }, resolved)
     const { error } = await supabase
@@ -265,7 +266,8 @@ export async function recomputeRoundsFromCatalog(
     }
     result.resolved++
 
-    const ajuste = await ajustar(r, resolved)
+    // Rating de la carta hermana: el par y el SI del tope salen de esa misma carta.
+    const ajuste = await ajustar(resolved.fichaDeLosHoyos ? { ...r, course_id: resolved.fichaDeLosHoyos } : r, resolved)
     const adjusted_gross = ajuste?.grossAjustado ?? null
     const diferencial = diferencialRecalculado({ ...r, adjusted_gross }, resolved)
 

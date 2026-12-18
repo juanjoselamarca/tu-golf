@@ -34,6 +34,14 @@ export async function getSiblingVariantTees(
   supabase: MinimalClient,
   course: CourseVariantRow,
 ): Promise<CourseTeeRow[]> {
+  return (await teesHermanosConFicha(supabase, course)).map(({ course_id: _id, ...tee }) => tee as CourseTeeRow)
+}
+
+/** Como `getSiblingVariantTees`, pero cada tee con la ficha hermana de la que sale (`course_id`). */
+async function teesHermanosConFicha(
+  supabase: MinimalClient,
+  course: CourseVariantRow,
+): Promise<Array<CourseTeeRow & { course_id: string }>> {
   if (!course.nombre || !courseGenderOf(course.nombre) || course.fedegolf_club_id == null) return []
 
   // UNA query: los tees de todas las fichas del club, con su ficha embebida
@@ -62,7 +70,7 @@ export async function getSiblingVariantTees(
     // Orden determinista (ficha, nombre): `resolvePlayerTee` toma "el primero"
     // entre iguales, y PostgREST no garantiza orden sin ORDER BY.
     .sort((a, b) => a.course_id.localeCompare(b.course_id) || a.nombre.localeCompare(b.nombre))
-    .map(({ courses: _c, course_id: _id, ...tee }) => ({ ...tee, deOtraCarta: true }) as CourseTeeRow)
+    .map(({ courses: _c, ...tee }) => ({ ...tee, deOtraCarta: true }) as CourseTeeRow & { course_id: string })
 }
 
 /**
@@ -138,17 +146,36 @@ export async function resolveTeeRatingsForCourse(
   return resolverRatingsDeLaFicha(tees, courseId, teeColor, holesPlayed, genero ?? null, lectorDeCartaHermana(supabase))
 }
 
-/** Lee los tees de la carta hermana de una ficha. Lanza si la lectura falla. */
-export type LectorDeCartaHermana = (courseId: string) => Promise<CourseTeeRow[]>
+/**
+ * La carta hermana de una ficha para un recálculo: sus tees, la ficha de la que salen (`fichaId`, null si no hay
+ * exactamente una) y si esa ficha tiene hoyos cargados. Lanza si una lectura falla.
+ */
+export interface CartaHermana { tees: CourseTeeRow[]; fichaId: string | null; tieneHoyos: boolean }
+export type LectorDeCartaHermana = (courseId: string) => Promise<CartaHermana>
 
 /** Lector de la carta hermana con caché por ficha (un lote de tarjetas lee cada hermana una sola vez). */
 export function lectorDeCartaHermana(supabase: MinimalClient): LectorDeCartaHermana {
-  const cache = new Map<string, Promise<CourseTeeRow[]>>()
+  const cache = new Map<string, Promise<CartaHermana>>()
   return (courseId) => {
     let p = cache.get(courseId)
-    if (!p) { p = teesDeLaCartaHermana(supabase, courseId); cache.set(courseId, p) }
+    if (!p) { p = cartaHermana(supabase, courseId); cache.set(courseId, p) }
     return p
   }
+}
+
+async function cartaHermana(supabase: MinimalClient, courseId: string): Promise<CartaHermana> {
+  const { data: course, error } = await supabase.from('courses').select(COURSE_VARIANT_COLUMNS).eq('id', courseId).maybeSingle()
+  if (error) throw new Error(`courses (carta hermana): ${error.message}`)
+  const filas = course ? await teesHermanosConFicha(supabase, course as CourseVariantRow) : []
+  const fichas = [...new Set(filas.map((t) => t.course_id))]
+  const fichaId = fichas.length === 1 ? fichas[0] : null
+  let tieneHoyos = false
+  if (fichaId) {
+    const { count, error: errorHoyos } = await supabase.from('course_holes').select('id', { count: 'exact', head: true }).eq('course_id', fichaId)
+    if (errorHoyos) throw new Error(`course_holes (carta hermana): ${errorHoyos.message}`)
+    tieneHoyos = (count ?? 0) > 0
+  }
+  return { tees: filas.map(({ course_id: _id, ...tee }) => tee as CourseTeeRow), fichaId, tieneHoyos }
 }
 
 /**
@@ -161,6 +188,10 @@ export function lectorDeCartaHermana(supabase: MinimalClient): LectorDeCartaHerm
  * color de una tarjeta importada, que viene del rojo/M inexistente de FedeGolf y no de alguien que eligió
  * «Rojo · Damas»). La regla completa, en la cabecera de `tee-solo-damas.ts`. Una lectura fallida de la hermana da
  * null: no se inventa un rating.
+ *
+ * Cuando el rating sale de la hermana, `fichaDeLosHoyos` es esa ficha: el par y el SI de la tarjeta (tope de doble
+ * bogey, CH) se leen de ella, no de la VARONES (en 12 de las 65 parejas difieren). Sin una única ficha hermana con
+ * hoyos cargados: null (la tarjeta queda sin resolver).
  */
 export async function resolverRatingsDeLaFicha(
   tees: TeeRow[],
@@ -169,17 +200,19 @@ export async function resolverRatingsDeLaFicha(
   holesPlayed: number | null | undefined,
   genero: string | null,
   leerHermana: LectorDeCartaHermana,
-): Promise<ResolvedRatings | null> {
+): Promise<(ResolvedRatings & { fichaDeLosHoyos?: string }) | null> {
   if (tees.length === 0) return null
   const propio = resolveRatings(tees, teeColor, holesPlayed, genero)
   if (propio || !esTeeRojo(teeColor) || teeNoExisteParaElGenero(teeColor, genero) || tieneRojoPropio(tees)) return propio
-  let hermanos: CourseTeeRow[]
+  let hermana: CartaHermana
   try {
-    hermanos = await leerHermana(courseId)
+    hermana = await leerHermana(courseId)
   } catch {
     return null
   }
-  return hermanos.length > 0 ? resolveRatings(hermanos as TeeRow[], teeColor, holesPlayed, genero) : null
+  if (!hermana.fichaId || !hermana.tieneHoyos || hermana.tees.length === 0) return null
+  const ratings = resolveRatings(hermana.tees as TeeRow[], teeColor, holesPlayed, genero)
+  return ratings ? { ...ratings, fichaDeLosHoyos: hermana.fichaId } : null
 }
 
 /** Tees de la carta hermana (DAMAS de una VARONES y viceversa) de una ficha, por id. Vacío sin pareja. Lanza si falla. */

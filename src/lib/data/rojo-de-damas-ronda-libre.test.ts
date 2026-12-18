@@ -57,8 +57,8 @@ function fakeSupabase(): SupabaseClient {
       single() {
         return Promise.resolve(filas.length === 1 ? { data: filas[0], error: null } : { data: null, error: { message: 'no single' } })
       },
-      then(ok: (r: { data: Fila[]; error: null }) => unknown, ko?: (e: unknown) => unknown) {
-        return Promise.resolve({ data: filas, error: null }).then(ok, ko)
+      then(ok: (r: { data: Fila[]; error: null; count: number }) => unknown, ko?: (e: unknown) => unknown) {
+        return Promise.resolve({ data: filas, error: null, count: filas.length }).then(ok, ko)
       },
     }
     return q
@@ -92,7 +92,8 @@ function cargar(conRojoM: boolean) {
   tablas = {
     courses: [VARONES, DAMAS, SIN_GENERO],
     course_tees: [azulM, blancoM, ...(conRojoM ? [rojoM] : []), azulF, rojoF],
-    course_holes: [],
+    // La carta de DAMAS con sus hoyos (el recálculo con su rojo lee de ella el par y el SI).
+    course_holes: Array.from({ length: 18 }, (_, i) => ({ id: `dh${i}`, course_id: 'd', numero: i + 1, par: 4, stroke_index: i + 1 })),
   }
 }
 
