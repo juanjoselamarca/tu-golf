@@ -28,9 +28,10 @@ const ANCHOS = [480, 390, 375, 360, 320] as const
 // Peor caso realista: nombres largos con apellido que no se parte, empate, HCP de dos cifras y uno plus («+2»), uno
 // sobre par, uno a mitad de ronda (THRU 9) y uno sin empezar. «HCP —» (sin hándicap) lo cubre el test unitario: el
 // camino legacy del motor lo trae como 0 (`indiceDe` en build-from-legacy.ts), no como nulo.
-const NOMBRES = ['Juan José Lamarca Pérez', 'Alberto Chadwick Sr.', 'Cristián Ross', 'María de los Ángeles Soto', 'Pedro de la Maza', 'Tomás Sim Lamarca', 'Jugador 7']
-const TARJETAS = [tarjeta(18, 4, 0), tarjeta(18, 4, 6), tarjeta(18, 4, 6), tarjeta(18, 5, 3), tarjeta(18, 6, 0), tarjeta(9, 4, 2), {}]
-const INDICES = [4, 12.4, 12.4, 20.5, 23.6, -2, 30]
+const NOMBRES = ['Juan José Lamarca Pérez', 'Alberto Chadwick Sr.', 'Cristián Ross', 'María de los Ángeles Soto', 'Pedro de la Maza', 'Tomás Sim Lamarca', 'Jugador 7', 'Jugador 8']
+const TARJETAS = [tarjeta(18, 4, 0), tarjeta(18, 4, 6), tarjeta(18, 4, 6), tarjeta(18, 5, 3), tarjeta(18, 6, 0), tarjeta(9, 4, 2), {}, {}]
+// Dos sin empezar (7.º y 8.º): una fila impar y una par, para medir el contraste en las dos.
+const INDICES = [4, 12.4, 12.4, 20.5, 23.6, -2, 30, 15.2]
 const CATEGORIAS = ['Primera', 'Segunda', 'Damas']
 const RONDA_LIBRE: IndividualPlayerSpec[] = NOMBRES.map((nombre, i) => ({ nombre, handicap: INDICES[i], scores: TARJETAS[i] }))
 const LEGACY: LegacyPlayerSpec[] = NOMBRES.map((nombre, i) => ({ nombre, indice: INDICES[i], scores: TARJETAS[i], categoria: CATEGORIAS[i % 3] }))
@@ -90,6 +91,9 @@ async function medir(page: Page) {
     const hcpEnLinea = filas.filter((tr) => visible(tr.querySelector('.lb-hcp-inline'))).length
     const thCat = Array.from(table.querySelectorAll('thead th')).find((x) => /^Cat$/i.test((x as HTMLElement).innerText.trim()))
     const catEnLinea = filas.filter((tr) => visible(tr.querySelector('.lb-cat-inline'))).length
+    // Bajo 320 px de caja el HCP va en su propia línea y sin «·».
+    const sepVisibles = filas.filter((tr) => visible(tr.querySelector('.lb-sep'))).length
+    const hcpEnBloque = filas.filter((tr) => { const e = tr.querySelector('.lb-hcp-inline'); return !!e && getComputedStyle(e).display === 'block' }).length
     const lineas = filas.map((tr) => (tr.querySelector('.lb-linea') as HTMLElement | null)?.innerText.trim() ?? '')
     // Una palabra partida = el rango que la cubre ocupa más de un rectángulo (dos líneas).
     const partidas: string[] = []
@@ -110,7 +114,7 @@ async function medir(page: Page) {
       cajaIzq: c.left, cajaDer: c.right, scrollWidth: caja.scrollWidth, clientWidth: caja.clientWidth,
       columnas: Array.from(table.querySelectorAll('thead th')).filter(visible).map((x) => (x as HTMLElement).innerText.trim()),
       hcpColumna: visible(thHcp ?? null), hcpEnLinea, filas: filas.length, partidas,
-      catColumna: visible(thCat ?? null), catEnLinea, lineas,
+      catColumna: visible(thCat ?? null), catEnLinea, lineas, sepVisibles, hcpEnBloque,
     }
   })
 }
@@ -147,19 +151,21 @@ async function contraste(page: Page) {
     }
     const filas = Array.from(table.querySelectorAll('tbody tr'))
     const lider = filas[0]
-    const sinEmpezar = filas.find((tr) => (tr.lastElementChild as HTMLElement).innerText.trim() === '—')!
-    const normal = filas.find((tr) => tr !== lider && tr !== sinEmpezar && !tr.getAttribute('style')?.includes('leader'))!
+    const sinEmpezarTodas = filas.filter((tr) => (tr.lastElementChild as HTMLElement).innerText.trim() === '—')
+    const normal = filas.find((tr) => tr !== lider && !sinEmpezarTodas.includes(tr) && !tr.getAttribute('style')?.includes('leader'))!
     const visible = (el: Element | null) => !!el && getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().width > 0
     const hcpLinea = (tr: Element) => { const e = tr.querySelector('.lb-hcp-inline'); return visible(e) ? ratio(e!) : null }
     // Todo texto visible de la fila sin empezar: cada celda y cada trozo de la segunda línea.
-    const textos = [...Array.from(sinEmpezar.querySelectorAll('td')), ...Array.from(sinEmpezar.querySelectorAll('.lb-linea > span'))]
-      .filter((e) => visible(e) && (e as HTMLElement).innerText.trim() !== '')
+    const minDeFila = (tr: Element) => Math.min(...[...Array.from(tr.querySelectorAll('td')), ...Array.from(tr.querySelectorAll('.lb-linea > span'))]
+      .filter((e) => visible(e) && (e as HTMLElement).innerText.trim() !== '').map(ratio))
     return {
       encabezado: ratio(table.querySelector('thead th')!),
       liderNombre: ratio(lider.querySelector('td:nth-child(2)')!),
       liderPos: ratio(lider.querySelector('td')!),
-      hcpLineaLider: hcpLinea(lider), hcpLineaNormal: hcpLinea(normal), hcpLineaSinEmpezar: hcpLinea(sinEmpezar),
-      sinEmpezarMin: Math.min(...textos.map(ratio)),
+      hcpLineaLider: hcpLinea(lider), hcpLineaNormal: hcpLinea(normal),
+      // Posición (1-based) y mínimo de cada fila sin empezar: tiene que haber una impar y una par.
+      sinEmpezarFilas: sinEmpezarTodas.map((tr) => ({ fila: filas.indexOf(tr) + 1, min: minDeFila(tr), hcp: hcpLinea(tr) })),
+      sinEmpezarMin: Math.min(...sinEmpezarTodas.map(minDeFila)),
     }
   })
 }
@@ -193,6 +199,10 @@ for (const vista of VISTAS) {
           expect.soft(m.catColumna ? m.catEnLinea : m.filas - m.catEnLinea, `categoría una sola vez · ${donde}`).toBe(0)
           expect.soft(m.catColumna, `Cat en columna desde 420 px de caja · ${donde}`).toBe(m.clientWidth >= 420)
         }
+        if (vista.conHcp && m.clientWidth < 320) {
+          expect.soft(m.hcpEnBloque, `bajo 320 px el HCP en su propia línea · ${donde}`).toBe(m.filas)
+          expect.soft(m.sepVisibles, `bajo 320 px sin «·» · ${donde}`).toBe(0)
+        }
         if (vista.conHcp) {
           // HCP plus con «+», donde se vea la línea.
           const conHcp = m.lineas.filter((l) => l.includes('HCP'))
@@ -204,8 +214,10 @@ for (const vista of VISTAS) {
         expect.soft(k.encabezado, `contraste encabezado · ${kk}`).toBeGreaterThanOrEqual(AA)
         expect.soft(k.liderNombre, `contraste fila líder · ${kk}`).toBeGreaterThanOrEqual(AA)
         expect.soft(k.liderPos, `contraste posición líder · ${kk}`).toBeGreaterThanOrEqual(AA)
-        expect.soft(k.sinEmpezarMin, `todo texto de la fila sin empezar en AA · ${kk}`).toBeGreaterThanOrEqual(AA)
-        for (const x of [k.hcpLineaLider, k.hcpLineaNormal, k.hcpLineaSinEmpezar]) {
+        expect.soft(k.sinEmpezarFilas.map((f) => f.fila % 2).sort(), `filas sin empezar: una impar y una par · ${kk}`).toEqual([0, 1])
+        expect.soft(k.sinEmpezarMin, `todo texto de las filas sin empezar en AA · ${kk}`).toBeGreaterThanOrEqual(AA)
+        console.log(`contraste-sin-empezar ${donde}: mín ${k.sinEmpezarMin} · ${k.sinEmpezarFilas.map((f) => `fila ${f.fila} ${f.min}`).join(' · ')}`)
+        for (const x of [k.hcpLineaLider, k.hcpLineaNormal, ...k.sinEmpezarFilas.map((f) => f.hcp)]) {
           if (x != null) expect.soft(x, `contraste HCP en la línea · ${kk}`).toBeGreaterThanOrEqual(AA)
         }
         await page.context().close()
