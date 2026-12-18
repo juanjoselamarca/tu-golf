@@ -2,7 +2,7 @@ import { test, expect, type Browser, type Page } from '@playwright/test'
 import { copyFileSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { adminClient } from './helpers/ronda-fixture'
-import { elegirCanchaEnElPaso, elegirHoyos, esperarEditorDeBorrador } from './helpers/organizador-editor'
+import { abrirMasOpciones, elegirCanchaEnElPaso, elegirHoyos, esperarEditorDeBorrador } from './helpers/organizador-editor'
 
 /**
  * Capturas de «Nuevo torneo» en tres pasos (pantallas 1, 2 y 3 del diseño del 17-dic) a 390 px, claro y oscuro, al
@@ -52,6 +52,17 @@ test('crear v4: fotos 390 px claro y oscuro de los pasos 1, 2 y 3', async ({ bro
     await page.locator('#t-primera-salida').fill('08:30')
     await page.locator('#t-name').focus()
     await page.waitForTimeout(600)
+    // El campo enfocado lleva el borde de oro (antes perdía en especificidad contra el borde gris del campo).
+    const borde = await page.locator('#t-name').evaluate((e) => getComputedStyle(e).borderTopColor)
+    const oro = await page.evaluate(() => {
+      const d = document.createElement('div')
+      d.style.color = 'var(--brand-on-bg)'
+      document.body.appendChild(d)
+      const c = getComputedStyle(d).color
+      d.remove()
+      return c
+    })
+    expect(borde).toBe(oro)
     await page.screenshot({ path: join(DIR, `01-${tema}.png`) })
 
     await page.getByRole('button', { name: 'Siguiente', exact: true }).click()
@@ -70,6 +81,12 @@ test('crear v4: fotos 390 px claro y oscuro de los pasos 1, 2 y 3', async ({ bro
     await page.waitForTimeout(600)
     await page.screenshot({ path: join(DIR, `03-${tema}.png`) })
     await page.screenshot({ path: join(DIR, `03-${tema}-entera.png`), fullPage: true })
+
+    const mas = await abrirMasOpciones(page)
+    // «Más opciones» arriba de la pantalla, bajo la barra del sitio: se ve lo que abre, no solo el título.
+    await mas.locator('summary').evaluate((e) => { e.scrollIntoView({ block: 'start' }); window.scrollBy(0, -72) })
+    await page.waitForTimeout(600)
+    await page.screenshot({ path: join(DIR, `04-${tema}-mas-opciones.png`) })
     await page.context().close()
   }
 })
