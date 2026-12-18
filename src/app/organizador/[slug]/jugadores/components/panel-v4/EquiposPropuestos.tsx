@@ -75,7 +75,7 @@ export function EquiposPropuestos(p: Props) {
               <span style={{ ...LINEA, display: 'block', fontSize: 14 }}>{f.hora ? `Sale ${f.hora} · ` : ''}{f.anota}</span>
             </span>
             {p.conHcp && (
-              <span aria-hidden="true" style={{ textAlign: 'right', fontWeight: 700, fontSize: 17, lineHeight: '24px', fontVariantNumeric: 'tabular-nums' }}>{f.cifra}</span>
+              <span aria-hidden="true" data-testid="hcp-del-equipo" style={{ textAlign: 'right', fontWeight: 700, fontSize: 17, lineHeight: '24px', fontVariantNumeric: 'tabular-nums' }}>{f.cifra}</span>
             )}
           </li>
         ))}
