@@ -63,7 +63,7 @@ describe('ComoJueganSection — modo según plan', () => {
 describe('ComoJueganSection — handicap de juego (hcp_pct)', () => {
   const conPct = (format: string, modo: 'gross' | 'neto', hcp_pct?: number) =>
     ({ ...cfg(format, modo), hcp_pct } as unknown as TournamentConfig)
-  const grupo = () => screen.queryByRole('group', { name: 'Handicap de juego' })
+  const grupo = () => screen.queryByRole('group', { name: 'Hándicap de juego' })
 
   it('neto individual: muestra los 6 porcentajes, marca el elegido y cambia con un toque', () => {
     acceso.pro = true

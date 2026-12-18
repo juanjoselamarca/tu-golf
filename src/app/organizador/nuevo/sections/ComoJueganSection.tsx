@@ -150,7 +150,7 @@ export function ComoJueganSection({ config, applyChange }: ComoJueganSectionProp
 
       {muestraHcpPct && (
         <div role="group" aria-labelledby="t-hcp-pct-label" aria-describedby="t-hcp-pct-hint" style={groupStyle}>
-          <span id="t-hcp-pct-label" style={labelStyle}>Handicap de juego</span>
+          <span id="t-hcp-pct-label" style={labelStyle}>Hándicap de juego</span>
           <div style={chipRowStyle}>
             {HCP_PCT_OPCIONES.map((pct) => (
               <button
