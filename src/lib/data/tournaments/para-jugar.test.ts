@@ -19,7 +19,7 @@ const match = (i: number, hora: string, o: Partial<GrupoParaIniciar> = {}): Grup
 const HORAS = ['08:30', '08:40', '08:50', '09:00', '09:10', '09:20']
 
 /** La LB Ryder Cup del mockup: Match Play neto, Front 9, Team Jr. contra Team Sr. */
-function ryder(o: { inscritos: number; grupos: GrupoParaIniciar[]; abierta: boolean; quien?: 'jugadores' | 'comite'; sugeridos?: number; sinTee?: string[] }): EntradaParaJugar {
+function ryder(o: { inscritos: number; grupos: GrupoParaIniciar[]; abierta: boolean; quien?: 'jugadores' | 'comite'; sugeridos?: number; sinTee?: string[]; propuestos?: number }): EntradaParaJugar {
   const players = Array.from({ length: o.inscritos }, (_, i) => jugador(i + 1))
   const lista = listaDeChequeoDeInicio({ format: 'match_play', players, groups: o.grupos, torneo: { categorias } })
   const conJugadores = o.grupos.filter((g) => g.players.length > 0)
@@ -33,7 +33,7 @@ function ryder(o: { inscritos: number; grupos: GrupoParaIniciar[]; abierta: bool
     armados: conJugadores.length,
     horasDeSalida: conJugadores.map((g) => g.tee_time ?? '').filter(Boolean),
     primeraSalida: '08:30', intervaloMin: 10,
-    teesSugeridos: o.sugeridos ?? 0, sinTee: o.sinTee ?? [],
+    teesSugeridos: o.sugeridos ?? 0, sinTee: o.sinTee ?? [], propuestos: o.propuestos ?? 0,
   }
 }
 const por = (f: ReturnType<typeof filasParaJugar>, clave: string) => f.find((x) => x.clave === clave)!
@@ -198,8 +198,34 @@ describe('revisión 17-dic', () => {
   })
 
   it('con matches armados y uno suelto, su nombre; con varios, cuántos', () => {
-    const uno = [...seis().slice(0, 5), match(6, HORAS[5], { players: [{ player_id: 'j11' }] })]
+    const uno = [...[1, 2, 3, 4, 5].map((i) => match(i, HORAS[i - 1])), match(6, HORAS[5], { players: [{ player_id: 'j11' }] })]
     expect(por(filasParaJugar(ryder({ inscritos: 12, grupos: uno, abierta: false })), 'matches_y_anotadores').detalle).toBe('Falta el match de Jugador 12')
     expect(por(filasParaJugar(ryder({ inscritos: 12, grupos: seis().slice(0, 5), abierta: false })), 'matches_y_anotadores').detalle).toBe('Faltan 2 jugadores por ubicar')
+  })
+})
+
+describe('pantalla 7: la app propone los matches al cierre', () => {
+  it('nada armado y 6 matches propuestos: número dorado, «6 matches propuestos por confirmar», bloquea y abre la propuesta', () => {
+    const filas = filasParaJugar(ryder({ inscritos: 12, grupos: [], abierta: false, propuestos: 6 }))
+    expect(por(filas, 'matches_y_anotadores')).toMatchObject({
+      estado: 'por_confirmar', pendientes: 6, detalle: '6 matches propuestos por confirmar', bloquea: true, donde: 'propuesta',
+    })
+    expect(sePuedeIniciar(filas)).toBe(false)
+  })
+
+  it('uno a medias: «1 match propuesto por confirmar»', () => {
+    const uno = [...[1, 2, 3, 4, 5].map((i) => match(i, HORAS[i - 1])), match(6, '09:20', { players: [{ player_id: 'j11' }] })]
+    const f = por(filasParaJugar(ryder({ inscritos: 12, grupos: uno, abierta: false, propuestos: 1 })), 'matches_y_anotadores')
+    expect(f).toMatchObject({ estado: 'por_confirmar', pendientes: 1, detalle: '1 match propuesto por confirmar' })
+  })
+
+  it('con la inscripción abierta todavía no se propone', () => {
+    const f = por(filasParaJugar(ryder({ inscritos: 8, grupos: [], abierta: true, propuestos: 4 })), 'matches_y_anotadores')
+    expect(f).toMatchObject({ estado: 'todavia_no', detalle: 'Se arman al cerrar la inscripción' })
+  })
+
+  it('sin propuesta (nadie con equipo libre) sigue diciendo lo que falta', () => {
+    const f = por(filasParaJugar(ryder({ inscritos: 12, grupos: [], abierta: false, propuestos: 0 })), 'matches_y_anotadores')
+    expect(f).toMatchObject({ estado: 'falta', detalle: 'Falta armar los matches', donde: 'grupos' })
   })
 })

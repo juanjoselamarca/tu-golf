@@ -21,8 +21,8 @@ export type EstadoDeFila = 'listo' | 'falta' | 'por_confirmar' | 'todavia_no'
 
 export type ClaveParaJugar = 'torneo' | 'equipos' | 'salidas' | 'tees_y_hcp' | 'matches_y_anotadores'
 
-/** Dónde se arregla: una pestaña del panel o la edición del torneo. */
-export type DondeSeArregla = PasoDondeSeArregla | 'editar'
+/** Dónde se arregla: una pestaña del panel, la edición del torneo o la propuesta de matches (pantalla 7). */
+export type DondeSeArregla = PasoDondeSeArregla | 'editar' | 'propuesta'
 
 export interface EquipoDeLaFila {
   nombre: string
@@ -75,6 +75,8 @@ export interface EntradaParaJugar {
   teesSugeridos: number
   /** Nombres de los aprobados sin tee (la cancha tiene tees y ninguno les calza). */
   sinTee: string[]
+  /** Matches (o equipos) que la app propone armar con los inscritos sin ubicar; 0 = ninguna propuesta. */
+  propuestos: number
 }
 
 const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`
@@ -185,13 +187,23 @@ export function filasParaJugar(e: EntradaParaJugar): FilaParaJugar[] {
     ? `Falta armar ${los} ${varios}`
     // Una línea: un nombre («Falta el match de Jugador 1», como «Falta el tee de Jugador 9») o cuántos.
     : (b.cantidad ?? 1) > 1 ? `Faltan ${b.cantidad} jugadores por ubicar` : `Falta ${el} ${uno} de ${b.detalle}`
+  const esperaLosTees = sinArmar && e.quienInscribe === 'comite' && (e.teesSugeridos > 0 || e.sinTee.length > 0)
+  // Hay inscritos sin ubicar y la app ya sabe dónde ponerlos (`propuestaDeMatches`): se confirma de un toque.
+  const proponer = !(sinArmar && esperando) && !esperaLosTees && e.propuestos > 0 && bloqueoArmado?.clave === 'todos_en_salida'
   filas.push(fila({
     clave: 'matches_y_anotadores',
     titulo,
     ...(sinArmar && esperando
       ? { estado: 'todavia_no' as const, detalle: 'Se arman al cerrar la inscripción' }
-      : sinArmar && e.quienInscribe === 'comite' && (e.teesSugeridos > 0 || e.sinTee.length > 0)
+      : esperaLosTees
         ? { estado: 'todavia_no' as const, detalle: 'Se arman cuando confirmes los tees' }
+        // La app ya los propone (pantalla 7): número dorado por confirmar y la fila abre la propuesta.
+        : proponer
+          ? {
+            estado: 'por_confirmar' as const,
+            pendientes: e.propuestos,
+            detalle: `${plural(e.propuestos, `${uno} propuesto`, `${varios} propuestos`)} por confirmar`,
+          }
         : bloqueoArmado
           ? {
             estado: 'falta' as const,
@@ -210,7 +222,7 @@ export function filasParaJugar(e: EntradaParaJugar): FilaParaJugar[] {
               detalle: anotador && !anotador.ok ? `${n}; cada jugador anota su tarjeta` : `${n}, cada uno con anotador`,
             }),
     bloquea: bloqueoArmado != null,
-    donde: 'grupos',
+    donde: proponer ? 'propuesta' : 'grupos',
   }))
 
   return filas
