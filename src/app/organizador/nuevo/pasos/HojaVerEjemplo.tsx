@@ -7,6 +7,7 @@
 // (`componenteDelLeaderboard`) y lo pinta con los datos de ejemplo (12 «Jugador N», `datos-de-ejemplo.ts`). Si el
 // leaderboard cambia, el ejemplo cambia solo. Sin fetch ni escrituras.
 
+import { botonDeOroStyle } from './estilos'
 import { BottomSheet } from '@/components/ui/BottomSheet'
 import type { TournamentConfig } from '@/lib/draft/types'
 import { componenteDelLeaderboard, varianteDelBorrador } from '@/lib/torneo/componente-del-leaderboard'
@@ -41,7 +42,9 @@ export function HojaVerEjemplo({ abierta, onCerrar, config, puntosPropios }: Hoj
       <div data-testid="ejemplo-leaderboard" inert style={cajaStyle}>
         <LeaderboardDeEjemplo config={config} />
       </div>
-      <button type="button" onClick={onCerrar} style={listoStyle}>Listo</button>
+      <div style={pieStyle}>
+        <button type="button" onClick={onCerrar} style={botonDeOroStyle(true, false)}>Listo</button>
+      </div>
     </BottomSheet>
   )
 }
@@ -106,17 +109,12 @@ const cajaStyle: React.CSSProperties = {
   overflow: 'hidden',
 }
 
-const listoStyle: React.CSSProperties = {
-  appearance: 'none',
-  width: '100%',
-  minHeight: 52,
-  marginTop: 16,
-  borderRadius: 12,
-  border: '1px solid var(--brand-gold)',
-  background: 'var(--brand-gold)',
-  color: '#0a1419',
-  fontFamily: 'inherit',
-  fontWeight: 700,
-  fontSize: 16,
-  cursor: 'pointer',
+/** «Listo» siempre a la vista: pegado abajo de la hoja, sobre su mismo fondo, aunque el leaderboard sea largo. */
+const pieStyle: React.CSSProperties = {
+  position: 'sticky',
+  bottom: 'calc(-24px - env(safe-area-inset-bottom))',
+  margin: '0 -20px calc(-24px - env(safe-area-inset-bottom))',
+  padding: '12px 20px calc(24px + env(safe-area-inset-bottom))',
+  background: 'var(--bg-surface)',
+  borderTop: '1px solid var(--border-md)',
 }
