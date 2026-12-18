@@ -27,6 +27,10 @@ vi.mock('@/lib/data/course-tees', () => ({ getTeesElegiblesDelTorneo: getTees })
 // ¿Inscribe el comité? Por defecto, torneo suelto (null); los tests del evento lo cambian.
 const comiteQueInscribe = vi.hoisted(() => vi.fn(async (): Promise<{ portada: string | null } | null> => null))
 vi.mock('@/lib/data/torneos-dos-formatos', () => ({ comiteQueInscribe }))
+// Quién organiza y los equipos de la copa (pantalla 5 del v4): se leen aparte y nunca tumban la respuesta.
+const INVITACION = { organizador: 'Jugador 1', equipos: null }
+const leerDatosDeLaInvitacion = vi.hoisted(() => vi.fn(async () => ({ organizador: 'Jugador 1', equipos: null })))
+vi.mock('@/lib/data/tournaments/datos-de-la-invitacion', () => ({ leerDatosDeLaInvitacion }))
 
 import { GET } from '../route'
 
@@ -48,7 +52,9 @@ describe('GET /api/torneos/[slug]/join-info sin sesión', () => {
       authenticated: false,
       capacity: { full: false, maxPlayers: 24, approved: 3 },
       comite: null,
+      invitacion: INVITACION,
     })
+    expect(leerDatosDeLaInvitacion).toHaveBeenCalledWith({ admin: true }, TORNEO)
     expect(tournamentCapacity).toHaveBeenCalledWith({ admin: true }, 't1')
     expect(joinFlow.fetchJoinInfo).not.toHaveBeenCalled()
   })
@@ -66,7 +72,7 @@ describe('GET /api/torneos/[slug]/join-info sin sesión', () => {
     const res = await GET(req(), params)
     user = null
     expect(await res.json()).toEqual({
-      tournament: TORNEO, profile: { id: 'u1' }, alreadyRegistered: true, authenticated: true, esOrganizador: false, comite: null,
+      tournament: TORNEO, profile: { id: 'u1' }, alreadyRegistered: true, authenticated: true, esOrganizador: false, comite: null, invitacion: INVITACION,
     })
     expect(tournamentCapacity).not.toHaveBeenCalled()
   })

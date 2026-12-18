@@ -71,9 +71,9 @@ export default function UnirsePage() {
   )
 
   return (
-    <div style={{ flex: '1 0 auto', background: 'var(--bg)', padding: '0' }}>
+    <div style={{ flex: '1 0 auto', background: 'var(--bg)', padding: '0', display: 'flex', flexDirection: 'column' }}>
       {/* En borrador la ficha no es pública: «Volver al torneo» llevaría a «Página no encontrada». */}
-      <div style={{ maxWidth: '480px', margin: '0 auto', padding: '12px 20px 0', minHeight: '44px' }}>
+      <div style={{ width: '100%', boxSizing: 'border-box', maxWidth: '480px', margin: '0 auto', padding: '12px 20px 0', minHeight: '44px' }}>
         {!enBorrador && (
           <Link href={`/torneo/${slug}`} style={{ color: 'var(--text-2)', fontSize: '14px', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', minHeight: '44px', minWidth: '44px', padding: '0 8px', margin: '0 -8px' }}>
             ← Volver al torneo
@@ -81,8 +81,8 @@ export default function UnirsePage() {
         )}
       </div>
       {/* Con la invitación, la columna llena la pantalla: en un torneo de pocas filas el pie «Inscribirme» queda abajo,
-          junto al pulgar, y no flotando a media pantalla (56 px: la fila de «← Volver al torneo»). */}
-      <div style={ficha ? COLUMNA_DE_LA_INVITACION : { maxWidth: '480px', margin: '0 auto', padding: '32px 20px' }}>
+          junto al pulgar, y no flotando a media pantalla. Crece con flex (nunca 100dvh: con las barras sobraría una franja). */}
+      <div style={ficha ? COLUMNA_DE_LA_INVITACION : { width: '100%', boxSizing: 'border-box', maxWidth: '480px', margin: '0 auto', padding: '32px 20px' }}>
         {!(tournament && ficha) && (
           <h1 style={{ fontFamily: '"Playfair Display", serif', fontSize: '26px', color: 'var(--text)', fontWeight: 700, margin: '0 0 24px' }}>
             Inscribirse al torneo
@@ -193,6 +193,6 @@ export default function UnirsePage() {
 }
 
 const COLUMNA_DE_LA_INVITACION = {
-  maxWidth: '480px', margin: '0 auto', padding: '4px 20px 0', display: 'flex', flexDirection: 'column',
-  minHeight: 'calc(100dvh - var(--navbar-height, 0px) - var(--bottom-nav-height, 0px) - 56px)',
+  width: '100%', boxSizing: 'border-box', maxWidth: '480px', margin: '0 auto', padding: '4px 20px 0',
+  display: 'flex', flexDirection: 'column', flex: '1 0 auto',
 } as const
