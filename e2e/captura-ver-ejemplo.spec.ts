@@ -34,7 +34,7 @@ async function quieto(page: Page) {
   await page.waitForTimeout(700)
 }
 
-async function hoja(page: Page, nombre: string, linea: string | RegExp) {
+async function hoja(page: Page, nombre: string, linea: string | RegExp, ultimaColumna?: string) {
   const ver = page.getByRole('button', { name: 'Ver ejemplo' }).first()
   await expect(ver).toBeVisible()
   expect((await ver.boundingBox())!.height).toBeGreaterThanOrEqual(44)
@@ -45,6 +45,14 @@ async function hoja(page: Page, nombre: string, linea: string | RegExp) {
   await expect(dialogo.getByTestId('ejemplo-leaderboard')).toContainText('Jugador 1')
   await page.waitForTimeout(700)
   await page.screenshot({ path: join(DIR, `${nombre}.png`) })
+  if (ultimaColumna) {
+    // La tabla no queda cortada: la caja desliza a lo ancho hasta la última columna, entera.
+    const caja = dialogo.getByTestId('ejemplo-leaderboard').locator('..')
+    await caja.evaluate((el) => { el.scrollLeft = el.scrollWidth })
+    await expect(dialogo.locator('th', { hasText: new RegExp(`^${ultimaColumna}$`) })).toBeInViewport({ ratio: 1 })
+    await page.waitForTimeout(300)
+    await page.screenshot({ path: join(DIR, `${nombre}-deslizada.png`) })
+  }
   // «Listo» siempre a la vista, sin scrollear la hoja (pegado abajo), aunque el leaderboard sea largo.
   await expect(dialogo.getByRole('button', { name: 'Listo' })).toBeInViewport({ ratio: 1 })
   await dialogo.getByRole('button', { name: 'Listo' }).click()
@@ -109,7 +117,7 @@ test('ver ejemplo: paso 3 y hoja, 390 px claro y oscuro', async ({ browser, base
     await page.evaluate(() => window.scrollTo(0, 0))
     await quieto(page)
     await page.screenshot({ path: join(DIR, `paso3-stableford-${tema}.png`) })
-    await hoja(page, `hoja-stableford-${tema}`, /^Stableford · (Neto|Gross) · puntos oficiales$/)
+    await hoja(page, `hoja-stableford-${tema}`, /^Stableford · (Neto|Gross) · puntos oficiales$/, 'THRU')
 
     // Scramble: «Ver ejemplo» junto a «Hándicap»
     await page.getByRole('button', { name: 'Cambiar formato' }).click()
@@ -126,7 +134,7 @@ test('ver ejemplo: paso 3 y hoja, 390 px claro y oscuro', async ({ browser, base
     await page.getByRole('button', { name: 'Cambiar formato' }).click()
     await page.getByRole('radio', { name: 'Stroke Play', exact: true }).click()
     await quieto(page)
-    await hoja(page, `hoja-stroke-play-${tema}`, /^Stroke Play · (Neto|Gross)$/)
+    await hoja(page, `hoja-stroke-play-${tema}`, /^Stroke Play · (Neto|Gross)$/, 'THRU')
     await page.context().close()
   }
 })
