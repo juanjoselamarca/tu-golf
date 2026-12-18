@@ -8,6 +8,19 @@
 import { hoyosDesdeElUno } from './hoyos-jugados'
 
 /**
+ * La tabla oficial (R&A Rule 32.1), en la forma de la tabla del borrador (`StablefordConfig.points_table`). La misma
+ * que aplica `puntosStablefordHoyo`: la usan «Puntos por hoyo · Oficiales» de crear torneo y el simulador.
+ */
+export const TABLA_STABLEFORD_OFICIAL = {
+  albatross_or_better: 5,
+  eagle: 4,
+  birdie: 3,
+  par: 2,
+  bogey: 1,
+  double_or_worse: 0,
+} as const
+
+/**
  * Puntos Stableford por un hoyo según R&A Rule 32.1.
  *
  * @param scoreNeto golpes netos (después de aplicar ventaja de handicap)

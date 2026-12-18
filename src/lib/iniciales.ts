@@ -15,7 +15,7 @@ import { esConjuncionDeApellidos, esParticulaDeApellido } from './particulas-de-
 export function inicialesDelNombre(nombre: string): string {
   // Sin la cola (Sr., Jr., «B.»): «Jorge Lamarca B.» es «JL», como la fila («J. Lamarca B.») y el titular («Lamarca»).
   const conCola = (nombre ?? '').trim().split(/\s+/).filter(Boolean)
-  const todas = conCola.slice(0, finSinCola(conCola))
+  const todas = conCola.slice(0, finSinCola(conCola, esColaDelNombre))
   const sinParticulas = todas.filter(p => !esParticulaDeApellido(p) && !esConjuncionDeApellidos(p))
   const partes = sinParticulas.length >= 2 ? sinParticulas : todas
   if (partes.length === 0) return '?'
@@ -25,15 +25,35 @@ export function inicialesDelNombre(nombre: string): string {
 }
 
 /**
- * Lo que va DESPUÉS del apellido y se conserva al acortar: sufijos de generación (Sr., Jr., Hijo) y la inicial del
- * segundo apellido («Jorge Lamarca B.»). Fuente única: la usan `partesDelNombre` y la fila de la copa (`nombre-corto`).
+ * Lo que va DESPUÉS del apellido y se conserva al acortar: sufijos de generación (Sr., Jr., Hijo, II) y la inicial del
+ * segundo apellido («Jorge Lamarca B.»). Es la cola de las INICIALES del avatar (`inicialesDelNombre`): ahí un número
+ * sí cuenta («Invitado 1» → «I1», «Juan Pérez 2» → «J2»: es lo que distingue a los invitados).
  */
 export const COLA_DEL_NOMBRE = /^(?:sr|jr|ii|iii|iv|hijo|padre)\.?$|^\p{Lu}\.$/iu
 
-/** Dónde termina el nombre sin su cola: índice de la primera palabra de la cola. Nunca se come la primera palabra. */
-export function finSinCola(palabras: readonly string[]): number {
+/**
+ * Una palabra que es solo un número («1», «12»). Fuente única: nunca es apellido (`esColaDelApellido`) y la línea del
+ * espectador la deja pegada al nombre (`lastName`).
+ */
+export const esNumeroSuelto = (palabra: string): boolean => /^\d+$/.test(palabra)
+
+/** La cola de las iniciales del avatar: el número NO es cola («Invitado 1» → «I1»). */
+export const esColaDelNombre = (palabra: string): boolean => COLA_DEL_NOMBRE.test(palabra)
+
+/**
+ * La cola del APELLIDO que se muestra (`partesDelNombre`, la fila de la copa en `nombre-corto`): la de arriba más un
+ * número suelto, que nunca es apellido. «Jugador 1» (los datos de «Ver ejemplo») e «Invitado 1» quedan enteros y sin
+ * partir, no «1» a secas en el titular del match ni «Jugador / 1» en dos líneas.
+ */
+export const esColaDelApellido = (palabra: string): boolean => esColaDelNombre(palabra) || esNumeroSuelto(palabra)
+
+/**
+ * Dónde termina el nombre sin su cola: índice de la primera palabra de la cola. Nunca se come la primera palabra.
+ * Por defecto con la cola del apellido; las iniciales del avatar pasan `esColaDelNombre` (el número cuenta).
+ */
+export function finSinCola(palabras: readonly string[], esCola: (palabra: string) => boolean = esColaDelApellido): number {
   let fin = palabras.length
-  while (fin > 1 && COLA_DEL_NOMBRE.test(palabras[fin - 1])) fin--
+  while (fin > 1 && esCola(palabras[fin - 1])) fin--
   return fin
 }
 

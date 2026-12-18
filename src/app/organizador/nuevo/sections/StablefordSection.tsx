@@ -6,20 +6,14 @@
 // Edita la tabla de puntos en config.stableford_config.points_table.
 
 import type { TournamentConfig, StablefordConfig } from '@/lib/draft/types'
+import { TABLA_STABLEFORD_OFICIAL } from '@/golf/core/stableford-score'
 
 export interface StablefordSectionProps {
   config: TournamentConfig
   applyChange: (partial: Partial<TournamentConfig>) => void
 }
 
-const DEFAULT_TABLE: StablefordConfig['points_table'] = {
-  albatross_or_better: 5,
-  eagle: 4,
-  birdie: 3,
-  par: 2,
-  bogey: 1,
-  double_or_worse: 0,
-}
+const DEFAULT_TABLE: StablefordConfig['points_table'] = TABLA_STABLEFORD_OFICIAL
 
 type Row = { key: keyof StablefordConfig['points_table']; label: string }
 

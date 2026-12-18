@@ -12,6 +12,7 @@ import { useMemo, useState } from 'react'
 import type { ValidationError } from '@/golf/tournament-config-validator'
 import { idDelCampo, loQueFalta, textoDeLoQueFalta } from './lo-que-falta'
 import { focusFirstInvalidField } from './components/DraftSyncStatus'
+import { botonDeOroStyle as principalStyle } from './pasos/estilos'
 import { bloqueosPorPaso, botonPrincipal, pasoPorClave, primerPasoConFalta, type ClaveDePaso } from './pasos/pasos'
 
 export interface DraftFooterProps {
@@ -130,25 +131,6 @@ const containerStyle: React.CSSProperties = {
   alignItems: 'stretch',
   gap: 4,
 }
-
-// El botón de oro a todo el ancho (pantallas 1 a 3). Deshabilitado sin gris claro fijo (se veía blanco en oscuro):
-// transparente, con el borde de los campos y el texto en --text-2 (4,5:1 en ambos temas).
-const principalStyle = (activo: boolean, submitting: boolean): React.CSSProperties => ({
-  appearance: 'none',
-  width: '100%',
-  minHeight: 52,
-  padding: '0 20px',
-  borderRadius: 12,
-  border: activo ? '1px solid var(--brand-gold)' : '1px solid var(--campo, var(--border-md))',
-  background: activo ? 'var(--brand-gold)' : 'transparent',
-  color: activo ? '#0a1419' : 'var(--text-2)',
-  fontFamily: 'inherit',
-  fontWeight: 700,
-  fontSize: 16,
-  cursor: activo && !submitting ? 'pointer' : 'not-allowed',
-  transition: 'background-color 150ms ease',
-  opacity: submitting ? 0.7 : 1,
-})
 
 // Enlace de texto bajo el botón: camino secundario, no compite con el oro.
 const secundarioStyle: React.CSSProperties = {
