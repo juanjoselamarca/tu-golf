@@ -115,6 +115,15 @@ export const PARAMETRO_PESTANA_DEL_PANEL = 'paso'
  */
 export const TEXTO_VOLVER_AL_PANEL = '← Panel del torneo'
 
+/** El `id` del hándicap de juego en «Editar torneo»: la fila del panel lleva directo ahí. */
+export const ANCLA_HCP_DE_JUEGO = 'editar-hcp-pct'
+
+/** «Editar torneo» (`/organizador/[slug]/editar`), opcionalmente en una sección (`#ancla`). */
+export function rutaEditarTorneo(slug: string, ancla?: string): string {
+  const base = `/organizador/${encodeURIComponent(slug)}/editar`
+  return ancla ? `${base}#${ancla}` : base
+}
+
 export function rutaPanelDelTorneo(slug: string, pestana?: string): string {
   const base = `/organizador/${encodeURIComponent(slug)}/jugadores`
   return pestana ? `${base}?${PARAMETRO_PESTANA_DEL_PANEL}=${encodeURIComponent(pestana)}` : base

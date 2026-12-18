@@ -6,7 +6,7 @@ import { TarjetaDeInscripcion, type VarianteDeInscripcion } from './TarjetaDeIns
 import { SeccionParaJugar } from './SeccionParaJugar'
 import { SeccionSiLoNecesitas } from './SeccionSiLoNecesitas'
 import { fraseDelInicio } from './PieDeInicio'
-import { lasBases } from './PanelAntesDeIniciar'
+import { laFilaDelHcp, lasBases } from './PanelAntesDeIniciar'
 
 vi.mock('next/link', () => ({ default: ({ href, children, ...r }: { href: string; children: React.ReactNode }) => <a href={href} {...r}>{children}</a> }))
 
@@ -203,3 +203,42 @@ describe('fraseDelInicio', () => {
     expect(fraseDelInicio(null)).toBe('El torneo se inicia en la cancha')
   })
 })
+
+describe('laFilaDelHcp — «Hándicap de juego» como el mockup v4-04 (PR 2b)', () => {
+  const t = { slug: 'ryder', modo_juego: 'neto', hcp_pct: 100, format: 'match_play', formato_juego: 'match_play' }
+  const pinta = (fila: NonNullable<ReturnType<typeof laFilaDelHcp>>) =>
+    render(<SeccionSiLoNecesitas filas={[fila]} />)
+
+  it('neto al 100: «100 % del HCP» con «sugerido» y flecha a Editar, directo al control', () => {
+    pinta(laFilaDelHcp(t)!)
+    const link = screen.getByTestId('fila-hcp')
+    expect(link.getAttribute('href')).toBe('/organizador/ryder/editar#editar-hcp-pct')
+    expect(within(link).getByText('100 % del HCP')).toBeTruthy()
+    expect(within(link).getByText('sugerido')).toBeTruthy()
+    expect(link.querySelector('svg')).not.toBeNull()
+  })
+
+  it('al 85 (lo eligió el organizador): sin «sugerido», con flecha', () => {
+    pinta(laFilaDelHcp({ ...t, format: 'stroke_play', formato_juego: 'stroke_play', hcp_pct: 85 })!)
+    const link = screen.getByTestId('fila-hcp')
+    expect(within(link).getByText('85 % del HCP')).toBeTruthy()
+    expect(within(link).queryByText('sugerido')).toBeNull()
+  })
+
+  it('el % que JUEGA (hcpPctDelTorneo): un valor fuera de las opciones se muestra 100 y sugerido', () => {
+    pinta(laFilaDelHcp({ ...t, hcp_pct: 60 })!)
+    expect(screen.getByText('100 % del HCP')).toBeTruthy()
+    expect(screen.getByText('sugerido')).toBeTruthy()
+  })
+
+  it('gross o bola compartida: no hay fila (no se elige el %)', () => {
+    expect(laFilaDelHcp({ ...t, modo_juego: 'gross', hcp_pct: 85 })).toBeNull()
+    expect(laFilaDelHcp({ ...t, format: 'scramble', formato_juego: 'scramble' })).toBeNull()
+    expect(laFilaDelHcp({ ...t, format: 'foursome', formato_juego: null })).toBeNull()
+  })
+
+  it('best ball neto sí (cada jugador juega su bola con su %)', () => {
+    expect(laFilaDelHcp({ ...t, format: 'best_ball', formato_juego: 'best_ball', hcp_pct: 85 })?.detalle).toBe('85 % del HCP')
+  })
+})
+

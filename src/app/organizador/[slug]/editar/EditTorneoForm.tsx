@@ -13,7 +13,7 @@ import { opcionesDeHoyosDelTorneo } from '@/golf/torneo/opciones-de-hoyos'
 import { HCP_PCT_OPCIONES } from '@/golf/core/playing-handicap'
 import { explicacionDelHcpPct } from '@/golf/torneo/edicion-del-torneo'
 import { PildoraSugerido } from '@/components/PildoraSugerido'
-import { rutaPanelDelTorneo } from '@/golf/torneo/entrada-del-evento'
+import { ANCLA_HCP_DE_JUEGO, rutaPanelDelTorneo } from '@/golf/torneo/entrada-del-evento'
 import { ladoDeLaCategoria, ladosDeLaCopa } from '@/lib/data/tournaments/copa'
 import { EQUIPO_DE_COPA } from '@/lib/torneo/colores-de-copa'
 import type { CanchaParaEditar } from '@/lib/data/tournaments/editar-torneo'
@@ -187,9 +187,9 @@ export default function EditTorneoForm({ tournament, courses }: Props) {
                 {e.netoBloqueado && <p style={nota}>{MENSAJE_NETO_PRO}</p>}
               </div>
             )}
-            {/* `id`: la fila «Hándicap de juego» del panel llega acá (`#editar-hcp-pct`). */}
+            {/* `id`: la fila «Hándicap de juego» del panel llega acá (`rutaEditarTorneo(slug, ANCLA_HCP_DE_JUEGO)`). */}
             {e.muestraHcpPct && (
-              <div id="editar-hcp-pct" style={{ scrollMarginTop: 16 }}>
+              <div id={ANCLA_HCP_DE_JUEGO} style={{ scrollMarginTop: 16 }}>
                 {e.hcpPctFijo ? (
                   <FilaFija titulo="Hándicap de juego">{e.hcpPct} % del HCP</FilaFija>
                 ) : (
