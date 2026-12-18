@@ -68,7 +68,7 @@ describe('EditTorneoForm — formato', () => {
   it.each(['in_progress', 'open', 'closed'])('torneo "%s": formato, hoyos y modalidad fijos, con el motivo', (status) => {
     render(<EditTorneoForm tournament={torneo(status, false, { format: 'stroke_play' })} courses={[]} />)
     expect(screen.queryByRole('button', { name: /^Stableford/ })).toBeNull()
-    expect(boton('Hoyos 1-9')).toBeNull()
+    expect(boton('Front 9 · Out')).toBeNull()
     expect(boton('Gross')).toBeNull()
     expect(screen.getByText(status === 'open' ? 'Para cambiar los hoyos, vuelve el torneo a borrador.' : 'Los hoyos ya no se pueden cambiar: el torneo empezó.')).toBeTruthy()
     expect(screen.getByText(status === 'open' ? 'Para cambiar el formato, vuelve el torneo a borrador.' : 'El formato ya no se puede cambiar: el torneo empezó.')).toBeTruthy()
@@ -133,31 +133,31 @@ describe('EditTorneoForm — modalidad y equipos (decisión de Juanjo 10-dic)', 
 })
 
 describe('EditTorneoForm — hoyos (salida por el 10 del Padre-Hijo)', () => {
-  it('scramble en borrador: elegir «Hoyos 10-18» guarda 9 hoyos por el 10', async () => {
+  it('scramble en borrador: elegir «Back 9 · In» guarda 9 hoyos por el 10', async () => {
     responde(200, { ok: true, teesSinEquivalente: 0 })
     render(<EditTorneoForm tournament={torneo('draft')} courses={[]} />)
-    fireEvent.click(boton('Hoyos 10-18')!)
-    expect(boton('Hoyos 10-18')!.getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(boton('Back 9 · In')!)
+    expect(boton('Back 9 · In')!.getAttribute('aria-pressed')).toBe('true')
     enviar()
     await waitFor(() => expect(fetchMock).toHaveBeenCalled())
     expect(enviado()).toMatchObject({ holeCount: 9, hoyoInicio: 10, format: 'scramble' })
   })
 
-  it('lo guardado se marca: 9 por el 10 es «Hoyos 10-18»', () => {
+  it('lo guardado se marca: 9 por el 10 es «Back 9 · In»', () => {
     render(<EditTorneoForm tournament={torneo('draft', false, { hoyo_inicio: 10 })} courses={[]} />)
-    expect(boton('Hoyos 10-18')!.getAttribute('aria-pressed')).toBe('true')
-    expect(boton('Hoyos 1-9')!.getAttribute('aria-pressed')).toBe('false')
+    expect(boton('Back 9 · In')!.getAttribute('aria-pressed')).toBe('true')
+    expect(boton('Front 9 · Out')!.getAttribute('aria-pressed')).toBe('false')
   })
 
-  it('iniciado: se muestra «Hoyos 10-18» fijo', () => {
+  it('iniciado: se muestra «Back 9 · In» fijo', () => {
     render(<EditTorneoForm tournament={torneo('in_progress', false, { hoyo_inicio: 10 })} courses={[]} />)
-    expect(boton('Hoyos 10-18')).toBeNull()
-    expect(screen.getByText('Hoyos 10-18')).toBeTruthy()
+    expect(boton('Back 9 · In')).toBeNull()
+    expect(screen.getByText('Back 9 · In')).toBeTruthy()
   })
 
   it('match play: no ofrece salir por el 10', () => {
     render(<EditTorneoForm tournament={copa('draft')} courses={[]} />)
-    expect(boton('Hoyos 10-18')).toBeNull()
+    expect(boton('Back 9 · In')).toBeNull()
   })
 })
 

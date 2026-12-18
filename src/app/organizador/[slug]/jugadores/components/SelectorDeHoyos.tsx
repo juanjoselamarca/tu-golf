@@ -46,7 +46,7 @@ export function SelectorDeHoyos({ opciones, actual, bloqueado, motivo, guardando
       {!bloqueado && (
         // No son pestañas: es una elección del torneo (Juanjo 9-dic no entendía «18 hoyos / 1-9 / 10-18»).
         <p style={{ fontSize: 13, color: 'var(--text-2)', margin: '6px 0 0' }}>
-          {opciones.length > 2 ? 'Los 18, el front 9 (hoyos 1-9) o el back 9 (hoyos 10-18).' : 'Los 18 o solo el front 9 (hoyos 1-9).'}
+          {opciones.length > 2 ? 'Los 18, el Front 9 (hoyos 1-9) o el Back 9 (hoyos 10-18).' : 'Los 18 o solo el Front 9 (hoyos 1-9).'}
         </p>
       )}
       {bloqueado && motivo && <p style={{ fontSize: 13, color: 'var(--text-2)', margin: '6px 0 0' }}>{motivo}</p>}
