@@ -14,7 +14,7 @@ import type { CourseTeeRow } from '@/golf/courses/resolve-player-tee'
 type Alta = (e: LineaDeLaLista[], categoria: string) => Promise<ResultadoDeInscribir>
 const jugador = (x: Partial<JugadorParaTraer>): JugadorParaTraer => ({ nombre: 'Ana Soto', userId: null, hcp: 12, teeId: 'az', pierdeHcp: false, categoria: 'Senior', ...x })
 const torneo = (x: Partial<TorneoParaTraer> = {}): TorneoParaTraer =>
-  ({ id: 'o', nombre: 'Copa Otoño', delEvento: false, jugadores: [jugador({}), jugador({ nombre: 'Beto', userId: 'u1', hcp: null, categoria: 'Junior' })], ...x })
+  ({ id: 'o', nombre: 'Copa Otoño', delEvento: false, repetido: false, jugadores: [jugador({}), jugador({ nombre: 'Beto', userId: 'u1', hcp: null, categoria: 'Junior' })], ...x })
 const CATEGORIAS = [{ id: 'jr', name: 'Junior' }, { id: 'sr', name: 'Senior' }] as unknown as Category[]
 const CON_TEE_SENIOR = [{ id: 'jr', name: 'Junior' }, { id: 'sr', name: 'Senior', default_tee_color: 'azul' }] as unknown as Category[]
 
@@ -33,8 +33,8 @@ const TEES = {
   // El heredado del FORMULARIO (su categoría elegida): traer no lo usa, cada traído hereda el de la suya.
   teeId: 'az',
 }
-function montar({ alta = vi.fn(), torneos = [torneo()], inscritos = NADIE, copa = false, pestana = true, categorias = CATEGORIAS }: {
-  alta?: Alta; torneos?: TorneoParaTraer[]; inscritos?: string[]; copa?: boolean; pestana?: boolean; categorias?: Category[]
+function montar({ alta = vi.fn(), torneos = [torneo()], inscritos = NADIE, copa = false, pestana = true, categorias = CATEGORIAS, abrir = true }: {
+  alta?: Alta; torneos?: TorneoParaTraer[]; inscritos?: string[]; copa?: boolean; pestana?: boolean; categorias?: Category[]; abrir?: boolean
 } = {}) {
   render(
     <ProveedorDelPanel tournament={{ id: 't', format: copa ? 'match_play' : 'stroke_play' } as unknown as Tournament} categorias={categorias} torneosParaTraer={torneos}>
@@ -42,7 +42,7 @@ function montar({ alta = vi.fn(), torneos = [torneo()], inscritos = NADIE, copa 
     </ProveedorDelPanel>,
   )
   // Es la alternativa: viene plegada.
-  fireEvent.click(screen.getByText('Traer jugadores de otro torneo'))
+  if (abrir) fireEvent.click(screen.getByText('Traer jugadores de otro torneo'))
 }
 const esperarTapGuard = () => new Promise((r) => setTimeout(r, TAP_COOLDOWN_MS + 50))
 
@@ -171,6 +171,17 @@ describe('TraerInscritos', () => {
   it('avisa cuántos llegan sin hándicap', () => {
     montar({ torneos: [torneo({ jugadores: [jugador({ hcp: null, pierdeHcp: true }), jugador({ nombre: 'Beto' })] })] })
     expect(screen.getByText(/Uno llega sin HCP: el de ese torneo no sirve para este/)).toBeTruthy()
+  })
+
+  it('sin «Repetir»: parte plegado', () => {
+    montar({ abrir: false, torneos: [torneo(), torneo({ id: 'r', nombre: 'Reciente' })] })
+    expect(screen.getByText('Traer jugadores de otro torneo').closest('details')!.open).toBe(false)
+  })
+
+  it('con «Repetir» (Juanjo, 18-dic): parte abierto y ofrece solo el torneo que se repite', () => {
+    montar({ abrir: false, torneos: [torneo({ id: 'r', nombre: 'Individual', repetido: true }), torneo({ id: 'x', nombre: 'Reciente' })] })
+    expect(screen.getByText('Traer jugadores de otro torneo').closest('details')!.open).toBe(true)
+    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Traer los 2 de «Individual»'])
   })
 
   it('en la hoja solo queda el otro torneo del evento', () => {

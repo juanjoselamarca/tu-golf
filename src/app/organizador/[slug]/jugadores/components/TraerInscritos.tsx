@@ -48,8 +48,10 @@ export function TraerInscritos({ lote }: { lote: LoteDelAlta }) {
   const inscritos = new Set([...panel.inscritos.map(claveDelNombre), ...traidos])
   const categoriaDe = (j: JugadorParaTraer) =>
     j.categoria == null ? undefined : panel.categorias.find((c) => claveDelNombre(c.name) === claveDelNombre(j.categoria as string))
-  const opciones = panel.torneosParaTraer
-    .filter((t) => enLaPestana || t.delEvento)
+  // «Repetir trae siempre» (Juanjo, 18-dic): si este torneo nace de «Repetir», se ofrece solo el que se repite.
+  const repetido = panel.torneosParaTraer.find((t) => t.repetido)
+  const opciones = (repetido ? [repetido] : panel.torneosParaTraer)
+    .filter((t) => enLaPestana || t.delEvento || t.repetido)
     .map((t) => ({ ...t, faltan: t.jugadores.filter((j) => !inscritos.has(claveDelNombre(j.nombre))) }))
     // Con equipos o categorías hay que saber la de cada uno: sin eso no se ofrece, para no mandar a todos a la primera.
     .filter((t) => t.faltan.length > 0 && (panel.categorias.length <= 1 || t.faltan.every((j) => categoriaDe(j) != null)))
@@ -97,7 +99,9 @@ export function TraerInscritos({ lote }: { lote: LoteDelAlta }) {
 
   const soloDelEvento = opciones.every((t) => t.delEvento)
   return (
-    <details style={{ marginTop: 20, borderTop: '1px solid var(--border)', paddingTop: 4 }}>
+    // Plegado al final: traer de otro torneo es la alternativa última (18-dic). Con «Repetir» es lo que se vino a hacer:
+    // parte abierto.
+    <details open={repetido != null} style={{ marginTop: 20, borderTop: '1px solid var(--border)', paddingTop: 4 }}>
       <summary className="plegable-summary" style={{ minHeight: 44, display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', color: 'var(--text-2)', fontSize: 15 }}>
         Traer jugadores de otro torneo
         <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg>
