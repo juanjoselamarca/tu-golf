@@ -9,6 +9,7 @@ import { resolveRatings, type TeeRow, type ResolvedRatings } from '@/golf/course
 import type { CourseTees } from '@/golf/courses/category-tee-options'
 import { courseGenderOf, genderVariantIds, type CourseVariantRow } from '@/golf/courses/gender-variant'
 import { COURSE_TEE_COLUMNS, type CourseTeeRow } from '@/golf/courses/resolve-player-tee'
+import { elegirTeePorNombre, esTeeRojo, sinRojoDeVarones, teeNoExisteParaElGenero, tieneRojoPropio } from '@/golf/courses/tee-solo-damas'
 
 /** Cliente mínimo (sirve anon, ssr o service role). */
 type MinimalClient = Pick<SupabaseClient, 'from'>
@@ -134,7 +135,56 @@ export async function resolveTeeRatingsForCourse(
 ): Promise<ResolvedRatings | null> {
   const tees = await getTeesForCourse(supabase, courseId)
   if (tees.length === 0) return null
-  return resolveRatings(tees, teeColor, holesPlayed, genero ?? null)
+  const propio = resolveRatings(tees, teeColor, holesPlayed, genero ?? null)
+  // El rojo de una jugadora (o sin género) en una ficha VARONES: esa ficha no tiene rojo propio (su fila rojo/M no
+  // existe, `tee-solo-damas.ts`), así que el rating es el de la carta de DAMAS. A un varón no se le busca.
+  if (propio || !esTeeRojo(teeColor) || teeNoExisteParaElGenero(teeColor, genero) || tieneRojoPropio(tees)) return propio
+  let hermanos: CourseTeeRow[]
+  try {
+    hermanos = await teesDeLaCartaHermana(supabase, courseId as string)
+  } catch {
+    return null // mismo contrato que `getTeesForCourse`: una lectura fallida no inventa un rating
+  }
+  return hermanos.length > 0 ? resolveRatings(hermanos as TeeRow[], teeColor, holesPlayed, genero ?? null) : null
+}
+
+/** Tees de la carta hermana (DAMAS de una VARONES y viceversa) de una ficha, por id. Vacío sin pareja. Lanza si falla. */
+export async function teesDeLaCartaHermana(supabase: MinimalClient, courseId: string): Promise<CourseTeeRow[]> {
+  const { data: course, error } = await supabase.from('courses').select(COURSE_VARIANT_COLUMNS).eq('id', courseId).maybeSingle()
+  if (error) throw new Error(`courses (carta hermana): ${error.message}`)
+  return course ? getSiblingVariantTees(supabase, course as CourseVariantRow) : []
+}
+
+/**
+ * El tee de una ficha por nombre (búsqueda por prefijo, como siempre: «rojo» encuentra «rojo - damas»), para sacar
+ * su rating y slope en la ronda libre y en el board. Fuente única de esa búsqueda.
+ *
+ * Cualquier tee que no es rojo: la misma consulta de siempre. El rojo nunca es la fila rojo/M (no existe,
+ * `tee-solo-damas.ts`): si la ficha no tiene un rojo propio de damas (la ficha VARONES de FedeGolf), es el rojo de la
+ * carta de DAMAS hermana, con su rating real. Devuelve el error de lectura para que quien llama decida.
+ */
+export async function teeDeLaFichaPorNombre(
+  supabase: MinimalClient,
+  courseId: string,
+  tee: string,
+): Promise<{ data: CourseTeeRow | null; error: { message?: string; code?: string | null } | null }> {
+  const teeNorm = tee.toLowerCase()
+  const consulta = supabase.from('course_tees').select(COURSE_TEE_COLUMNS).eq('course_id', courseId).ilike('nombre', `${teeNorm}%`)
+  if (!esTeeRojo(teeNorm)) {
+    const { data, error } = await consulta.limit(1).maybeSingle()
+    return { data: (data as CourseTeeRow | null) ?? null, error }
+  }
+  const { data, error } = await consulta
+  if (error) return { data: null, error }
+  const propios = (data ?? []) as unknown as CourseTeeRow[]
+  const propio = elegirTeePorNombre(sinRojoDeVarones(propios), teeNorm)
+  if (propio) return { data: propio, error: null }
+  try {
+    const hermanos = await teesDeLaCartaHermana(supabase, courseId)
+    return { data: elegirTeePorNombre(sinRojoDeVarones(hermanos), teeNorm), error: null }
+  } catch (e) {
+    return { data: null, error: { message: e instanceof Error ? e.message : String(e) } }
+  }
 }
 
 /**

@@ -8,6 +8,8 @@
 import { createClient } from '@/lib/supabase'
 import { captureError } from '@/lib/error-tracking'
 import { canchaCanonica, type CanchaCanonica } from '@/lib/data/courses'
+import { teesDeLaCartaHermana } from '@/lib/data/course-tees'
+import { sinRojoDeVarones, teesConRojoDeDamas, tieneRojoPropio } from '@/golf/courses/tee-solo-damas'
 import { leerGeneroDelPerfil } from '@/lib/data/perfil'
 import { fichaDelGenero, normalizeGender, type CourseGender } from '@/golf/courses/gender-variant'
 import { esEquipoDeClub, type HandicapOrigen } from '@/golf/ronda-libre/equipos-de-club'
@@ -78,6 +80,9 @@ export interface CourseTee {
   yardaje_total: number | null
   rating: number | null
   slope: number | null
+  genero?: string | null
+  /** Viene de la carta hermana: el rojo de DAMAS en una ficha VARONES («Rojo · Damas»). */
+  deOtraCarta?: boolean
 }
 
 /** Todo lo que el asistente necesita saber de una cancha, en una sola pasada. */
@@ -209,14 +214,28 @@ export async function fetchRondasRecientes(
  */
 /** Los tees de una cancha, del más largo al más corto (la misma lista que ofrece el asistente). */
 function consultaDeTees(supabase: ReturnType<typeof createClient>, courseId: string) {
-  return supabase.from('course_tees').select('nombre, yardaje_total, rating, slope').eq('course_id', courseId).order('yardaje_total', { ascending: false })
+  return supabase.from('course_tees').select('nombre, yardaje_total, rating, slope, genero').eq('course_id', courseId).order('yardaje_total', { ascending: false })
+}
+
+/**
+ * Los tees que ofrece la ronda libre: los de la ficha sin el rojo de varones y, si la ficha no tiene rojo propio (la
+ * ficha VARONES de FedeGolf), el rojo de la carta de DAMAS («Rojo · Damas»), con su rating real
+ * (`teesConRojoDeDamas`). La carta hermana solo se lee cuando hace falta. Lanza si esa lectura falla.
+ */
+async function conRojoDeDamas(supabase: ReturnType<typeof createClient>, courseId: string, propios: CourseTee[]): Promise<CourseTee[]> {
+  const hermanos = tieneRojoPropio(propios) ? [] : await teesDeLaCartaHermana(supabase, courseId)
+  return teesConRojoDeDamas<CourseTee>(
+    propios,
+    hermanos.map(t => ({ nombre: t.nombre, yardaje_total: t.yardaje_total ?? null, rating: t.rating, slope: t.slope, genero: t.genero })),
+  )
 }
 
 /** Solo los tees (Editar un Skins: cada jugador elige el suyo). Lanza si la lectura falla: quien llama ofrece reintentar. */
 export async function fetchTeesDeCancha(courseId: string): Promise<CourseTee[]> {
-  const { data, error } = await consultaDeTees(createClient(), courseId)
+  const supabase = createClient()
+  const { data, error } = await consultaDeTees(supabase, courseId)
   if (error) throw error
-  return (data as CourseTee[] | null) ?? []
+  return conRojoDeDamas(supabase, courseId, (data as CourseTee[] | null) ?? [])
 }
 
 export async function fetchSetupDeCancha(courseId: string): Promise<SetupDeCancha> {
@@ -247,7 +266,16 @@ export async function fetchSetupDeCancha(courseId: string): Promise<SetupDeCanch
     ? await loopsDesdeHijos(courseId, children as HijoDeCancha[])
     : await loopsDesdeHoyos(courseId)
 
-  return { details, tees: (tees as CourseTee[]) || [], loops }
+  const propios = (tees as CourseTee[] | null) ?? []
+  let elegibles: CourseTee[]
+  try {
+    elegibles = await conRojoDeDamas(supabase, courseId, propios)
+  } catch (err) {
+    // Sin la carta hermana igual se juega: los tees propios (sin el rojo de varones); solo falta «Rojo · Damas».
+    await captureError(err, { context: 'ronda-libre.nueva.rojo-de-damas', level: 'warning', meta: { courseId } })
+    elegibles = sinRojoDeVarones(propios)
+  }
+  return { details, tees: elegibles, loops }
 }
 
 /** Modelo actual: cada recorrido es una fila hija de `courses`. */

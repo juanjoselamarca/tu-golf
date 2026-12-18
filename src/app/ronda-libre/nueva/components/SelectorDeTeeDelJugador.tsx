@@ -2,6 +2,7 @@
 
 import { teeLabel } from '@/golf/courses/category-tee-options'
 import { colorDeTee } from '@/golf/courses/tees-de-recorridos'
+import { nombreDeLaCarta, normalizeGender } from '@/golf/courses/gender-variant'
 import type { CourseTee } from '@/lib/data/ronda-libre-nueva'
 import { colores, input } from './estilos'
 
@@ -45,9 +46,12 @@ export function SelectorDeTeeDelJugador({ tees, valor, onElegir, etiquetaAccesib
     >
       {tees.map(t => {
         const val = t.nombre.toLowerCase()
+        const nombre = teeLabel(bastaElColor ? colorDeTee(val) : val)
+        // El rojo de la carta de DAMAS en una ficha VARONES: «Rojo · Damas», para que se vea de qué carta es.
+        const genero = t.deOtraCarta ? normalizeGender(t.genero) : null
         return (
           <option key={val} value={val}>
-            {teeLabel(bastaElColor ? colorDeTee(val) : val)}
+            {genero ? `${nombre} · ${nombreDeLaCarta(genero)}` : nombre}
           </option>
         )
       })}

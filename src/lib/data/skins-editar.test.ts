@@ -88,14 +88,14 @@ describe('prepararEdicionDelSkins', () => {
 
   it('sumar y sacar: el nuevo recibe un id propio, el que sale no queda en las reglas', async () => {
     const { ronda, ids } = await rondaCreada()
-    const pedido = [pedidoBase(ids)[0], pedidoBase(ids)[2], { nombre: ' Dani ', user_id: null, perfil_sugerido_id: PERFIL, handicap: 7, tees: 'rojo' }]
+    const pedido = [pedidoBase(ids)[0], pedidoBase(ids)[2], { nombre: ' Dani ', user_id: null, perfil_sugerido_id: PERFIL, handicap: 7, tees: 'negras' }]
     const r = await editar(ronda, ids, pedido)
     if (!r.ok) throw new Error(r.error)
     expect(r.reglas.jugadorIds.slice(0, 2)).toEqual([ids[0], ids[2]])
     expect(r.reglas.jugadorIds[2]).toMatch(/^[0-9a-f-]{36}$/)
     expect(ids).not.toContain(r.reglas.jugadorIds[2])
     expect(Object.keys(r.reglas.congelado!.golpes)).toEqual(r.reglas.jugadorIds)
-    expect(r.filas[2]).toMatchObject({ nombre: 'Dani', user_id: null, perfil_sugerido_id: PERFIL, tees: 'rojo', scores: {} })
+    expect(r.filas[2]).toMatchObject({ nombre: 'Dani', user_id: null, perfil_sugerido_id: PERFIL, tees: 'negras', scores: {} })
     expect(r.filas[0].user_id).toBe(CREADOR)
     expect((await origenTrasEditar(ronda, r.filas, r.reglas, r.reglas.jugadorIds)).origen).toBe('congelado')
   })

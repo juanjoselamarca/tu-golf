@@ -12,6 +12,7 @@
 // `ronda-libre-cierre.ts`: son los únicos caminos que empujan el push.
 
 import type { PostgrestError, SupabaseClient } from '@supabase/supabase-js'
+import { teeDeLaFichaPorNombre } from '@/lib/data/course-tees'
 import { captureError } from '@/lib/error-tracking'
 import type { IndicesDelJugador } from '@/lib/ronda/aviso-indices-ronda'
 import { calcularNivel, diferencialDeTarjeta } from '@/lib/indice-golfers'
@@ -104,16 +105,11 @@ export async function fetchRatingsDelTee(
   if (!courseId) return { slope, cr, nineHole }
 
   if (tee) {
-    const { data: teeData } = await supabase
-      .from('course_tees')
-      .select('rating, slope, front_course_rating, front_slope_rating, back_course_rating, back_slope_rating')
-      .eq('course_id', courseId)
-      .ilike('nombre', `${tee}%`)
-      .limit(1)
-      .single()
+    // Misma búsqueda que el board y la tarjeta en vivo (`teeDeLaFichaPorNombre`, con la regla del rojo de damas).
+    const { data: teeData } = await teeDeLaFichaPorNombre(supabase, courseId, tee)
     if (teeData?.rating && teeData?.slope) { cr = teeData.rating; slope = teeData.slope }
     const mitad = mitadJugada(hoyos)
-    if (mitad) nineHole = ratingsPublicadosDe9(teeData, mitad)
+    if (mitad) nineHole = ratingsPublicadosDe9(teeData as Parameters<typeof ratingsPublicadosDe9>[0], mitad)
   }
   if (!slope || !cr) {
     const { data: cd } = await supabase.from('courses').select('slope_rating, course_rating').eq('id', courseId).single()
