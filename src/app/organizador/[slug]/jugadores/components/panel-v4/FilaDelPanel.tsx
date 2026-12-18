@@ -56,7 +56,7 @@ export function FilaDelPanel({ titulo, detalle, estado = null, pendientes = null
         <span style={{ ...DETALLE, ...(estado === 'falta' ? { color: 'var(--error-fg)', fontWeight: 600 } : null) }}>
           {/* Una línea siempre: un nombre largo («Falta el tee de Juan Ignacio Fernández Concha») se corta con «…»; el
               nombre completo lo dice Revisar. */}
-          {typeof detalle === 'string' ? <span style={UNA_LINEA} title={detalle}>{detalle}</span> : detalle}
+          {typeof detalle === 'string' ? <TextoEnUnaLinea texto={detalle} /> : detalle}
         </span>
       </span>
       <span aria-hidden="true" style={{ color: 'var(--text-3)', display: 'grid', placeItems: 'center' }}>
@@ -105,7 +105,7 @@ export function MarcaDeEstado({ estado, pendientes }: { estado: EstadoDeFila; pe
 /** La píldora gris «sugerido»: lo propuso la app y el organizador no lo ha tocado (regla 4). */
 export function PildoraSugerido() {
   return (
-    <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-2)', border: '1px solid var(--border-md)', borderRadius: 6, padding: '0 6px', lineHeight: '18px' }}>
+    <span style={{ flex: 'none', fontSize: 12, fontWeight: 600, color: 'var(--text-2)', border: '1px solid var(--border-md)', borderRadius: 6, padding: '0 6px', lineHeight: '18px' }}>
       sugerido
     </span>
   )
@@ -132,6 +132,14 @@ const DESTACADA: CSSProperties = {
 
 const UNA_LINEA: CSSProperties = { minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }
 
+/**
+ * El texto de un detalle, siempre en una línea (filas de 64 px): lo largo se corta con «…» y queda entero en `title`.
+ * El texto completo de lo que bloquea lo muestra «Revisar e iniciar».
+ */
+export function TextoEnUnaLinea({ texto }: { texto: string }) {
+  return <span style={UNA_LINEA} title={texto}>{texto}</span>
+}
+
 const DETALLE: CSSProperties = {
   marginTop: 2,
   fontSize: 14,
@@ -139,5 +147,7 @@ const DETALLE: CSSProperties = {
   display: 'flex',
   alignItems: 'center',
   gap: 6,
-  flexWrap: 'wrap',
+  // Sin wrap: la píldora «sugerido» no salta a otra línea; el texto se achica con «…» (`TextoEnUnaLinea`).
+  flexWrap: 'nowrap',
+  minWidth: 0,
 }

@@ -4,7 +4,7 @@ import { Fragment, type CSSProperties, type ReactNode } from 'react'
 import { EQUIPO_DE_COPA } from '@/lib/torneo/colores-de-copa'
 import type { DondeSeArregla, FilaParaJugar } from '@/lib/data/tournaments/para-jugar'
 import type { ParaJugar } from '../../hooks/useParaJugar'
-import { FilaDelPanel, PildoraSugerido, type AccionDeLaFila } from './FilaDelPanel'
+import { FilaDelPanel, PildoraSugerido, TextoEnUnaLinea, type AccionDeLaFila } from './FilaDelPanel'
 
 interface Props {
   /** null mientras se leen grupos y tees. */
@@ -62,7 +62,7 @@ function DetalleDeLaFila({ fila }: { fila: FilaParaJugar }) {
   }
   return (
     <>
-      {fila.detalle}
+      <TextoEnUnaLinea texto={fila.detalle} />
       {fila.sugerido && <PildoraSugerido />}
     </>
   )

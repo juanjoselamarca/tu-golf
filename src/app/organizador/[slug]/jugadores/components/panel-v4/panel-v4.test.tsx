@@ -89,6 +89,20 @@ const fila = (f: Partial<FilaParaJugar> & Pick<FilaParaJugar, 'clave' | 'estado'
 })
 
 describe('SeccionParaJugar', () => {
+  it('una fila en falta con un nombre largo queda en una línea (como la pinta el panel, no un string suelto)', () => {
+    const largo = 'Falta el tee de Juan Ignacio Fernández Concha'
+    render(
+      <SeccionParaJugar errorDeLectura={null} accionDe={() => ({ tipo: 'tocar', onTocar: () => {} })} paraJugar={{
+        filas: [fila({ clave: 'tees_y_hcp', estado: 'falta', detalle: largo, sugerido: true })],
+        avance: { listas: 0, total: 1 }, sePuedeIniciar: true,
+      }} />,
+    )
+    const texto = screen.getByTitle(largo)
+    expect(texto.style.whiteSpace).toBe('nowrap')
+    expect(texto.style.textOverflow).toBe('ellipsis')
+    expect((texto.parentElement as HTMLElement).style.flexWrap).toBe('nowrap')
+  })
+
   it('cuenta las listas, pinta cada fila y la lleva adonde se arregla', () => {
     const accionDe = vi.fn(() => ({ tipo: 'tocar' as const, onTocar: () => {} }))
     render(
