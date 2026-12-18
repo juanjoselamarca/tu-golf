@@ -8,7 +8,7 @@ import { borrarTorneosDePrueba, capturar, fechaEn, listaParaPegar, PREFIJO_TOQUE
 /**
  * Crear un torneo de punta a punta, como un organizador apurado (misión del 16-dic-2026, etapa 4): recargar a mitad
  * del editor, doble toque en «Crear torneo», perder la señal al agregar la lista, volver atrás desde el panel, editar
- * el torneo ya creado, iniciarlo, anotar un hoyo y verlo en el leaderboard público. Lo que cuenta toques es
+ * el torneo ya creado (y su hándicap de juego, desde la fila del panel), iniciarlo, anotar un hoyo y verlo en el leaderboard público. Lo que cuenta toques es
  * `crear-torneo-toques.spec.ts`; este spec comprueba que nada de lo de después se rompió.
  *
  * Solo contra la app local y la base de pruebas (`scripts/test-db/e2e-local.mjs`). Corre en su propio proyecto
@@ -123,13 +123,39 @@ test('sin señal, agregar la lista avisa y no pierde lo pegado; con señal se ag
   await expect(page.getByText('6 grupos armados, con hora de salida.').first()).toBeVisible({ timeout: 60_000 })
 })
 
-test('editar el torneo ya creado guarda el cambio', async ({ page }) => {
-  await page.goto(`/organizador/${slug}/editar`)
+async function hcpPctDelTorneo(): Promise<number | null> {
+  const { data, error } = await adminDePruebas().from('tournaments').select('hcp_pct').eq('slug', slug).single()
+  expect(error).toBeNull()
+  return (data as { hcp_pct: number | null } | null)?.hcp_pct ?? null
+}
+
+test('editar el torneo ya creado guarda el cambio, y el hándicap de juego se cambia antes de iniciar', async ({ page }) => {
+  // Desde el panel: la fila «Hándicap de juego» (neto, 100 sugerido) lleva directo al control de Editar torneo.
+  await page.goto(`/organizador/${slug}/jugadores`)
+  const filaHcp = page.getByTestId('fila-hcp')
+  await expect(filaHcp).toContainText('100 % del HCP', { timeout: 30_000 })
+  await expect(filaHcp).toContainText('sugerido')
+  await capturar(page, 'punta-panel-hcp-sugerido')
+  await tapNav(filaHcp)
+  await page.waitForURL(new RegExp(`/organizador/${slug}/editar#editar-hcp-pct$`), { timeout: 30_000 })
   await expect(page.locator('#editar-nombre')).toHaveValue(NOMBRE, { timeout: 30_000 })
-  await capturar(page, 'punta-editar')
+  const cien = page.getByRole('button', { name: '100 %, sugerido' })
+  await expect(cien).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('#editar-hcp-pct')).toBeInViewport()
+  await capturar(page, 'punta-editar-hcp')
+
+  await page.getByRole('button', { name: '85 %', exact: true }).click()
+  await expect(page.getByRole('button', { name: '85 %', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await page.locator('#editar-nombre').fill(RENOMBRADO)
   await page.getByRole('button', { name: 'Guardar cambios' }).click()
   await expect.poll(async () => (await torneosConNombre(RENOMBRADO)).length, { timeout: 20_000 }).toBe(1)
+  expect(await hcpPctDelTorneo()).toBe(85)
+
+  // De vuelta en el panel: 85 % sin «sugerido» (lo eligió el organizador).
+  await page.goto(`/organizador/${slug}/jugadores`)
+  await expect(filaHcp).toContainText('85 % del HCP', { timeout: 30_000 })
+  await expect(filaHcp).not.toContainText('sugerido')
+  await capturar(page, 'punta-panel-hcp-85')
 })
 
 test('iniciar, anotar un hoyo y verlo en el leaderboard', async ({ page }) => {
@@ -142,6 +168,18 @@ test('iniciar, anotar un hoyo y verlo en el leaderboard', async ({ page }) => {
   await confirmar.click()
   await page.getByRole('button', { name: 'Iniciar torneo', exact: true }).click({ timeout: 3000 }).catch(() => {})
   await expect.poll(async () => (await torneosConNombre(RENOMBRADO))[0]?.status, { timeout: 90_000 }).toBe('in_progress')
+
+  // Las tarjetas heredaron el 85 elegido en Editar; y ya iniciado, Editar lo muestra fijo, sin opciones.
+  const { data: grupos } = await adminDePruebas().from('tournament_groups').select('ronda_libre_id')
+    .eq('tournament_id', (await torneosConNombre(RENOMBRADO))[0].id)
+  const idsDeTarjetas = (grupos ?? []).map((g) => (g as { ronda_libre_id: string | null }).ronda_libre_id).filter((id): id is string => !!id)
+  const { data: tarjetas } = await adminDePruebas().from('rondas_libres').select('hcp_pct').in('id', idsDeTarjetas)
+  expect((tarjetas ?? []).length).toBeGreaterThan(0)
+  expect(new Set((tarjetas ?? []).map((r) => (r as { hcp_pct: number }).hcp_pct))).toEqual(new Set([85]))
+  await page.goto(`/organizador/${slug}/editar`)
+  await expect(page.getByText('85 % del HCP')).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByRole('button', { name: '85 %', exact: true })).toHaveCount(0)
+  await capturar(page, 'punta-editar-hcp-fijo')
 
   // Los 24 son invitados sin cuenta: el grupo nace con «Anota cada jugador» y nadie tiene la tarjeta. El organizador
   // la toma desde la pestaña de tarjetas (Cambiar → Tomar la tarjeta) y anota el hoyo 1 del grupo.
