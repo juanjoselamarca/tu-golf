@@ -225,7 +225,7 @@ test('iniciar, anotar un hoyo y verlo en el leaderboard', async ({ page }) => {
       dateStart: t.date_start.slice(0, 10), candados: { estructuraBloqueada: false, canchaBloqueada: false },
     } })
     expect(res.status()).toBe(409)
-    expect((await res.json()).message).toBe(motivo)
+    expect((await res.json()).message).toBe(`${motivo} Recarga la página.`)
   } finally {
     await ponerEstado('in_progress')
   }
