@@ -9,8 +9,9 @@ import { adminClient, DEFAULT_COURSE_ID, getTestUserId, sinError, sufijo } from 
  * 7 inscritos: 3 parejas armadas y Jugador 7 sin pareja. El organizador lo suma a un equipo de 3 desde Inscritos
  * (queda 2 parejas + 1 trío), inicia, el trío anota y el leaderboard le da el neto con el HCP del equipo de 3.
  *
- * El golf se verifica contra la regla, no contra el código: el HCP del trío es el 30/20/10 de las Reglas de Hándicap
- * (Apéndice C), aplicado al hándicap de cancha WHS de cada uno (índice × slope / 113 + (rating − par)), del menor al
+ * El golf se verifica contra la regla, no contra el código: el HCP del trío es el 30/20/10 que adopta el producto (la
+ * tabla del Apéndice C trae 35/15 de 2 y 25/20/15/10 de 4; la de 3 es la práctica de clubes), aplicado al hándicap de
+ * cancha WHS de cada uno (índice × slope / 113 + (rating − par)), del menor al
  * mayor, con un solo redondeo al final. El de 35/15 de una pareja daría otro número.
  * Solo contra la app local y la base de pruebas (`scripts/test-db/e2e-local.mjs`). Todo cuelga del torneo y se borra.
  */
