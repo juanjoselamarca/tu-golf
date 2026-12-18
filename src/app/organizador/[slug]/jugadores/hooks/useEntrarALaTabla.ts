@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import type { PestanaDelPanel } from './usePestanaDelPanel'
 
 /** Cuánto se espera a que la tabla se pinte para llevar a ella. */
@@ -16,19 +16,19 @@ export function useEntrarALaTabla(
   irA: (destino: PestanaDelPanel) => void,
   idDelAncla: string,
 ) {
-  const [pendiente, setPendiente] = useState(false)
+  // Hasta cuándo vale el pedido de llevar a la tabla (0 = ninguno). Ref y no estado: el cambio de pestaña ya re-renderiza.
+  const pedidoHasta = useRef(0)
   useEffect(() => {
-    if (!pendiente || pestana !== 'inscritos') return
+    if (pedidoHasta.current === 0 || pestana !== 'inscritos') return
+    if (Date.now() > pedidoHasta.current) { pedidoHasta.current = 0; return }
     const ancla = document.getElementById(idDelAncla)
     if (!ancla) return // la tabla todavía no se pinta (tees cargando): se reintenta con el próximo render
     ancla.scrollIntoView({ block: 'start' })
-    setPendiente(false)
+    pedidoHasta.current = 0
   })
   return useCallback((destino: PestanaDelPanel) => {
     irA(destino)
-    if (destino !== 'inscritos') return
-    setPendiente(true)
     // Si la tabla no aparece pronto (sin inscritos, lectura lenta), no se salta a ella más tarde por sorpresa.
-    setTimeout(() => setPendiente(false), ESPERA_MAXIMA_MS)
+    if (destino === 'inscritos') pedidoHasta.current = Date.now() + ESPERA_MAXIMA_MS
   }, [irA])
 }
