@@ -40,6 +40,9 @@ interface ContextoDelPanel {
   /** Dónde va la caja de pegar la lista en un torneo sin inscritos (la dibuja `AgregarJugadorSheet`, dueño del alta). */
   huecoDeLaLista: HTMLElement | null
   setHuecoDeLaLista: (el: HTMLElement | null) => void
+  /** Dónde va «Traer jugadores de otro torneo» en la pestaña: al final, después de «Agregar jugador» (es la alternativa). */
+  huecoDeTraer: HTMLElement | null
+  setHuecoDeTraer: (el: HTMLElement | null) => void
   /** Un lote a medias o con líneas que no entraron: la caja sigue ahí aunque ya haya inscritos. */
   listaPendiente: boolean
   setListaPendiente: (v: boolean) => void
@@ -64,15 +67,16 @@ export function ProveedorDelPanel({ tournament, categorias = SIN_CATEGORIAS, tor
   const [inscritos, setInscritos] = useState<string[]>([])
   const [progresoDelLote, setProgresoDelLote] = useState<ProgresoDelLote | null>(null)
   const [huecoDeLaLista, setHuecoDeLaLista] = useState<HTMLElement | null>(null)
+  const [huecoDeTraer, setHuecoDeTraer] = useState<HTMLElement | null>(null)
   const [listaPendiente, setListaPendiente] = useState(false)
   const marcarGruposLeidos = useCallback(() => setGruposLeidos(true), [])
   const avisarCambioDeGrupos = useCallback(() => setVersion((v) => v + 1), [])
   const valor = useMemo(
     () => ({
       tournament, categorias, esCopa, torneosParaTraer, leyendoTees, setLeyendoTees, altaDeLote, gruposLeidos, marcarGruposLeidos, versionDeGrupos, avisarCambioDeGrupos, inscritos, setInscritos,
-      progresoDelLote, setProgresoDelLote, huecoDeLaLista, setHuecoDeLaLista, listaPendiente, setListaPendiente,
+      progresoDelLote, setProgresoDelLote, huecoDeLaLista, setHuecoDeLaLista, huecoDeTraer, setHuecoDeTraer, listaPendiente, setListaPendiente,
     }),
-    [tournament, categorias, esCopa, torneosParaTraer, leyendoTees, gruposLeidos, marcarGruposLeidos, versionDeGrupos, avisarCambioDeGrupos, inscritos, progresoDelLote, huecoDeLaLista, listaPendiente])
+    [tournament, categorias, esCopa, torneosParaTraer, leyendoTees, gruposLeidos, marcarGruposLeidos, versionDeGrupos, avisarCambioDeGrupos, inscritos, progresoDelLote, huecoDeLaLista, huecoDeTraer, listaPendiente])
   return <Contexto.Provider value={valor}>{children}</Contexto.Provider>
 }
 

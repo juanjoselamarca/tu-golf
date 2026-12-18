@@ -3,6 +3,7 @@
 import type { ComponentProps } from 'react'
 import { torneoSinEmpezar } from '@/golf/tournament-status'
 import { TEXTO_TEES_SIN_LEER } from '../hooks/useHojaDeInicio'
+import { useContextoDelPanel } from '../hooks/contextoDelPanel'
 import type { Tournament } from '../types'
 import { BotonAgregarJugador } from './AgregarJugadorSheet'
 import { ListaDeInscritos } from './ListaDeInscritos'
@@ -23,8 +24,9 @@ interface Props {
   onAgregar: (() => void) | null
 }
 
-/** La pestaña «Inscritos»: la invitación (QR y link), la lista y «Agregar jugador». */
+/** La pestaña «Inscritos»: la invitación (QR y link), la lista, «Agregar jugador» y, al final, traer de otro torneo. */
 export function PestanaInscritos({ tournament, tournamentStatus, players, contexto, portada, yaVinculado, teesConError, onReintentarTees, onAgregar }: Props) {
+  const panel = useContextoDelPanel()
   const invitacion = tournament.codigo ? (
     <TournamentInvitationCard slug={tournament.slug} codigo={tournament.codigo} tournamentName={tournament.name} status={tournamentStatus} portada={portada} inscribeElComite={yaVinculado} />
   ) : null
@@ -46,6 +48,8 @@ export function PestanaInscritos({ tournament, tournamentStatus, players, contex
       )}
       <ListaDeInscritos players={players} contexto={contexto} />
       {onAgregar && <BotonAgregarJugador onAbrir={onAgregar} />}
+      {/* Lo último de la inscripción: «Traer jugadores de otro torneo», plegado (lo dibuja `AgregarJugadorSheet`). */}
+      {panel && torneoSinEmpezar(tournamentStatus) && <div ref={panel.setHuecoDeTraer} />}
     </>
   )
 }

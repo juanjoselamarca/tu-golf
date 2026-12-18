@@ -1,34 +1,53 @@
 'use client'
 
-import { useContext, useState } from 'react'
+import { useContext, useState, type CSSProperties } from 'react'
 import { SelectorTeeInvitado, useTeeAlEnviar } from '@/components/torneo/SelectorTeeInvitado'
-import type { JugadorParaTraer } from '@/lib/data/tournaments/traer-inscritos'
+import { faltaElTeeDelHcp } from '@/golf/courses/jugadores-sin-tee'
+import { nombreVisibleDelTee } from '@/golf/courses/opciones-de-tee'
+import { presentacionHandicapInscrito } from '@/golf/handicap-index-range'
+import type { JugadorParaTraer, TorneoParaTraer } from '@/lib/data/tournaments/traer-inscritos'
 import { useTapGuard } from '@/hooks/useTapGuard'
 import { EnLaPestana, useContextoDelPanel, useTeesDelAlta } from '../hooks/contextoDelPanel'
 import { claveDelNombre } from '../hooks/listaPegada'
 import type { LoteDelAlta } from '../hooks/useLoteDelAlta'
 
+/** El torneo abierto para elegir el tee de los que no traen uno, y el tee elegido para ESE torneo. */
+interface Eleccion { torneoId: string; teeId: string | null }
+
+const botonDelTorneo: CSSProperties = {
+  width: '100%', minHeight: 48, padding: '8px 14px', borderRadius: 12, border: '1px solid var(--border)',
+  background: 'var(--bg-surface)', color: 'var(--text)', fontSize: 16, fontWeight: 600, textAlign: 'left', overflowWrap: 'anywhere',
+}
+const nota: CSSProperties = { margin: '6px 0 0', fontSize: 14, color: 'var(--text-2)' }
+
 /**
- * «Traer los 24 de Copa Otoño»: los inscritos de otro torneo del organizador, en un toque, con su cuenta, índice, tee y
- * equipo. Si alguno no trae tee (otra cancha) y el torneo no tiene uno por defecto, se elige uno para ellos. En la hoja (con gente ya inscrita) solo queda el otro torneo del evento: los anteriores estorbarían.
+ * «Traer jugadores de otro torneo»: copia los inscritos de otro torneo del organizador, con su cuenta, índice, tee y
+ * equipo. Es una alternativa: va al final de la inscripción y plegada (pedido de Juanjo, 18-dic), después del link, de
+ * agregar uno y de pegar la lista. En la hoja (con gente ya inscrita) solo queda el otro torneo del evento.
+ *
+ * El tee de cada traído: el suyo si los dos torneos son en la misma cancha; si no, el que le toca acá (su categoría o el
+ * del torneo, `faltaElTeeDelHcp`). Solo a los que no tienen ninguno se les pide uno, debajo del torneo que se trae y con
+ * su propio botón para confirmar. La elección es de ESE torneo: abrir otro la limpia.
  */
 export function TraerInscritos({ lote }: { lote: LoteDelAlta }) {
   const panel = useContextoDelPanel()
   const enLaPestana = useContext(EnLaPestana)
   const tapGuard = useTapGuard()
-  const { courseTees, teeId: teeHeredado } = useTeesDelAlta()
-  const [teeElegido, setTeeElegido] = useState<string | null>(null)
-  /** El torneo que se tocó y trae jugadores sin tee: debajo de su botón se elige. */
-  const [pideTee, setPideTee] = useState<string | null>(null)
+  const { courseTees } = useTeesDelAlta()
+  const [eleccion, setEleccion] = useState<Eleccion | null>(null)
   /** Los que ya entraron, sin esperar a que el panel se relea: un segundo toque no los repite. */
   const [traidos, setTraidos] = useState<readonly string[]>([])
-  const tee = { courseTees, teeId: teeElegido ?? teeHeredado, onTee: setTeeElegido }
+  const tee = {
+    courseTees,
+    teeId: eleccion?.teeId ?? null,
+    onTee: (teeId: string) => setEleccion((e) => (e ? { ...e, teeId } : e)),
+  }
   const campoTee = useTeeAlEnviar(tee)
   if (!panel || (lote.texto.trim() !== '' && !lote.agregando)) return null
 
   const inscritos = new Set([...panel.inscritos.map(claveDelNombre), ...traidos])
   const categoriaDe = (j: JugadorParaTraer) =>
-    j.categoria == null ? undefined : panel.categorias.find((c) => claveDelNombre(c.name) === claveDelNombre(j.categoria as string))?.id
+    j.categoria == null ? undefined : panel.categorias.find((c) => claveDelNombre(c.name) === claveDelNombre(j.categoria as string))
   const opciones = panel.torneosParaTraer
     .filter((t) => enLaPestana || t.delEvento)
     .map((t) => ({ ...t, faltan: t.jugadores.filter((j) => !inscritos.has(claveDelNombre(j.nombre))) }))
@@ -36,66 +55,109 @@ export function TraerInscritos({ lote }: { lote: LoteDelAlta }) {
     .filter((t) => t.faltan.length > 0 && (panel.categorias.length <= 1 || t.faltan.every((j) => categoriaDe(j) != null)))
   if (opciones.length === 0) return null
 
-  const sinTee = (jugadores: JugadorParaTraer[]) => jugadores.filter((j) => !j.teeId).length
-  const traer = async (torneoId: string, jugadores: JugadorParaTraer[]) => {
+  // Sin la suya, el alta lo deja en la primera categoría (`inscribirBatch`): de ahí sale el tee que hereda.
+  const sinTeeAca = (j: JugadorParaTraer) => {
+    const categoria = categoriaDe(j) ?? panel.categorias[0] ?? null
+    return faltaElTeeDelHcp({ tee_id: j.teeId, categories: categoria }, courseTees, panel.tournament.tees ?? null)
+  }
+  const presentacion = presentacionHandicapInscrito(panel.tournament.hcp_calc_mode)
+  const cuantos = (t: { faltan: JugadorParaTraer[] }) =>
+    t.faltan.length === 1 ? `a ${t.faltan[0].nombre}` : `${t.faltan.length}`
+
+  const traer = async (t: TorneoParaTraer & { faltan: JugadorParaTraer[] }) => {
     const inscribir = panel.altaDeLote.current
     if (!inscribir || lote.agregando) return
-    if (sinTee(jugadores) > 0) {
-      if (!tee.teeId) setPideTee(torneoId)
-      if (!campoTee.validarAlEnviar()) return
-    }
+    const porElegir = t.faltan.filter(sinTeeAca)
+    // Primer toque con jugadores sin tee: se abre el selector de ESTE torneo, vacío. Nada se trae todavía.
+    if (porElegir.length > 0 && eleccion?.torneoId !== t.id) { setEleccion({ torneoId: t.id, teeId: null }); return }
+    if (porElegir.length > 0 && !campoTee.validarAlEnviar()) return
+    const elegido = porElegir.length > 0 ? eleccion?.teeId ?? null : null
     lote.setAgregando(true)
     try {
-      const { agregados, fallidas } = await inscribir(jugadores.map((j) => ({
-        name: j.nombre, hcp: j.hcp,
-        ...(j.teeId ?? teeElegido ? { teeId: j.teeId ?? teeElegido ?? undefined } : {}),
-        ...(j.userId ? { userId: j.userId } : {}),
-        ...(categoriaDe(j) ? { categoriaId: categoriaDe(j) } : {}),
-      })), '')
+      const { agregados, fallidas } = await inscribir(t.faltan.map((j) => {
+        const teeId = porElegir.includes(j) ? elegido : j.teeId
+        const categoriaId = categoriaDe(j)?.id
+        return {
+          name: j.nombre, hcp: j.hcp,
+          ...(teeId ? { teeId } : {}),
+          ...(j.userId ? { userId: j.userId } : {}),
+          ...(categoriaId ? { categoriaId } : {}),
+        }
+      }), '')
       const fuera = new Set(fallidas.map((f) => claveDelNombre(f.name)))
-      if (agregados > 0) setTraidos((v) => [...v, ...jugadores.map((j) => claveDelNombre(j.nombre)).filter((n) => !fuera.has(n))])
-      lote.setResultado(agregados === 0 ? null : { added: agregados, total: jugadores.length, fallidas, traidos: true })
+      if (agregados > 0) {
+        setTraidos((v) => [...v, ...t.faltan.map((j) => claveDelNombre(j.nombre)).filter((n) => !fuera.has(n))])
+        setEleccion(null)
+      }
+      lote.setResultado(agregados === 0 ? null : { added: agregados, total: t.faltan.length, fallidas, traidos: true })
     } finally {
       lote.setAgregando(false)
     }
   }
 
+  const soloDelEvento = opciones.every((t) => t.delEvento)
   return (
-    <div role="group" aria-label="Traer de otro torneo" style={{ display: 'grid', gap: 8, marginTop: 16 }}>
-      <p style={{ margin: 0, fontSize: 16, color: 'var(--text-2)' }}>Trae los jugadores de otro torneo</p>
-      {opciones.map((t) => {
-        const esperaTees = panel.leyendoTees && sinTee(t.faltan) > 0
-        const seQuedan = t.faltan.filter((j) => j.pierdeHcp).length
-        return (
-        <div key={t.id}>
-        <button
-          type="button"
-          disabled={lote.agregando || esperaTees}
-          onClick={() => { void tapGuard(() => traer(t.id, t.faltan)) }}
-          style={{
-            width: '100%', minHeight: 52, padding: '8px 14px', borderRadius: 12, border: '1.5px solid var(--brand)', background: 'transparent',
-            color: 'var(--brand-on-bg)', fontSize: 16, fontWeight: 700, cursor: lote.agregando || esperaTees ? 'not-allowed' : 'pointer',
-            opacity: lote.agregando || esperaTees ? 0.6 : 1, overflowWrap: 'anywhere',
-          }}
-        >
-          {t.faltan.length === 1 ? `Traer a ${t.faltan[0].nombre}` : t.faltan.length === t.jugadores.length ? `Traer los ${t.faltan.length}` : `Traer ${t.faltan.length} más`} de «{t.nombre}»
-        </button>
-        {seQuedan > 0 && (
-          <p style={{ margin: '6px 0 0', fontSize: 14, color: 'var(--text-2)' }}>
-            {seQuedan === 1 ? 'Uno llega' : `${seQuedan} llegan`} sin hándicap: el de ese torneo no sirve para este.
+    <details style={{ marginTop: 20, borderTop: '1px solid var(--border)', paddingTop: 4 }}>
+      <summary className="plegable-summary" style={{ minHeight: 44, display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', color: 'var(--text-2)', fontSize: 15 }}>
+        Traer jugadores de otro torneo
+        <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg>
+      </summary>
+      <div role="group" aria-label="Traer de otro torneo" style={{ display: 'grid', gap: 10, paddingTop: 4 }}>
+        <p style={{ margin: 0, fontSize: 14, color: 'var(--text-2)' }}>
+          Copia los jugadores de otro torneo tuyo, con su {presentacion.enFrase}.{' '}
+          {soloDelEvento ? 'Sirve para inscribir a los mismos en el otro formato del evento.' : 'Sirve para repetir un torneo con el mismo grupo.'}
+        </p>
+        {courseTees.length > 0 && (
+          <p style={{ margin: 0, fontSize: 14, color: 'var(--text-2)' }}>
+            Si fue en esta cancha, cada uno conserva su tee. Si no, toma el de este torneo o te pedimos elegirlo.
           </p>
         )}
-        {pideTee === t.id && (
-          <div style={{ marginTop: 12 }}>
-            {sinTee(t.faltan) < t.faltan.length && (
-              <p style={{ margin: '0 0 8px', fontSize: 14, color: 'var(--text-2)' }}>Para los {sinTee(t.faltan)} que no traen tee:</p>
-            )}
-            <SelectorTeeInvitado {...tee} campo={campoTee} deshabilitado={lote.agregando} />
-          </div>
-        )}
-        </div>
-        )
-      })}
-    </div>
+        {opciones.map((t) => {
+          const porElegir = t.faltan.filter(sinTeeAca).length
+          const esperaTees = panel.leyendoTees && t.faltan.some((j) => !j.teeId)
+          const apagado = lote.agregando || esperaTees
+          const seQuedan = t.faltan.filter((j) => j.pierdeHcp).length
+          const abierto = eleccion?.torneoId === t.id && porElegir > 0
+          const teeElegido = abierto && eleccion?.teeId ? courseTees.find((c) => c.id === eleccion.teeId) : undefined
+          return (
+            <div key={t.id}>
+              <button
+                type="button"
+                disabled={apagado}
+                aria-expanded={porElegir > 0 ? abierto : undefined}
+                onClick={() => { void tapGuard(() => traer(t)) }}
+                style={{ ...botonDelTorneo, cursor: apagado ? 'not-allowed' : 'pointer', opacity: apagado ? 0.6 : 1 }}
+              >
+                {t.faltan.length === 1 ? `Traer a ${t.faltan[0].nombre}` : t.faltan.length === t.jugadores.length ? `Traer los ${t.faltan.length}` : `Traer ${t.faltan.length} más`} de «{t.nombre}»
+              </button>
+              {seQuedan > 0 && (
+                <p style={nota}>{seQuedan === 1 ? 'Uno llega' : `${seQuedan} llegan`} sin {presentacion.enFrase}: el de ese torneo no sirve para este.</p>
+              )}
+              {abierto && (
+                <div style={{ marginTop: 12, display: 'grid', gap: 12 }}>
+                  <p style={{ margin: 0, fontSize: 14, color: 'var(--text-2)' }}>
+                    {porElegir === 1
+                      ? `${t.faltan.find(sinTeeAca)?.nombre} no trae tee. ¿Con cuál juega?`
+                      : `${porElegir === t.faltan.length ? 'No traen' : `${porElegir} no traen`} tee. ¿Con cuál juegan?`}
+                  </p>
+                  <div><SelectorTeeInvitado {...tee} campo={campoTee} deshabilitado={lote.agregando} /></div>
+                  <button
+                    type="button"
+                    disabled={lote.agregando}
+                    onClick={() => { void tapGuard(() => traer(t)) }}
+                    style={{
+                      width: '100%', minHeight: 48, borderRadius: 12, border: '1.5px solid var(--brand)', background: 'transparent',
+                      color: 'var(--brand-on-bg)', fontSize: 16, fontWeight: 700, cursor: lote.agregando ? 'not-allowed' : 'pointer', opacity: lote.agregando ? 0.6 : 1,
+                    }}
+                  >
+                    {lote.agregando ? 'Trayendo…' : `Traer ${cuantos(t)}${teeElegido ? ` con tee ${nombreVisibleDelTee(teeElegido, courseTees)}` : ''}`}
+                  </button>
+                </div>
+              )}
+            </div>
+          )
+        })}
+      </div>
+    </details>
   )
 }
