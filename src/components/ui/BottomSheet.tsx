@@ -7,6 +7,18 @@ import { Portal, Z_OVERLAY, Z_OVERLAY_BACKDROP } from './Portal'
 /** Arrastre hacia abajo (px) desde el que soltar cierra la hoja. */
 export const UMBRAL_CIERRE_ARRASTRE = 80
 
+/** Movimiento (px) desde el que el gesto queda fijado a un eje. Por debajo, todavía no se sabe qué quiere el dedo. */
+export const UMBRAL_EJE_DEL_GESTO = 10
+
+/**
+ * El eje de un gesto según cuánto se movió el dedo: `null` mientras no pasa el umbral; después, el que domina. Un
+ * empate es vertical (bajar la hoja). Una tabla que desliza de lado con algo de caída es horizontal y nunca cierra.
+ */
+export function ejeDelGesto(dx: number, dy: number): 'horizontal' | 'vertical' | null {
+  if (Math.max(Math.abs(dx), Math.abs(dy)) < UMBRAL_EJE_DEL_GESTO) return null
+  return Math.abs(dx) > Math.abs(dy) ? 'horizontal' : 'vertical'
+}
+
 interface Props {
   abierto: boolean
   onCerrar: () => void
@@ -34,7 +46,9 @@ const RELLENO_INFERIOR = 'calc(24px + env(safe-area-inset-bottom))'
  */
 export function BottomSheet({ abierto, onCerrar, etiqueta, pantallaCompleta = false, children, pie }: Props) {
   const hoja = useRef<HTMLDivElement>(null)
-  const inicioY = useRef<number | null>(null)
+  // Dónde empezó el gesto (null: la hoja tenía scroll y el gesto es para scrollear) y a qué eje quedó fijado.
+  const inicio = useRef<{ x: number; y: number } | null>(null)
+  const eje = useRef<'horizontal' | 'vertical' | null>(null)
   const [arrastre, setArrastre] = useState(0)
   // El padre suele pasar una flecha nueva en cada render: con ella en las dependencias de `useDialogFocus`, el
   // foco saldría y volvería a entrar a la hoja en cada render. Se pasa una función estable que lee la última.
@@ -78,9 +92,18 @@ export function BottomSheet({ abierto, onCerrar, etiqueta, pantallaCompleta = fa
   }
 
   const soltar = () => {
-    if (inicioY.current != null && arrastre > UMBRAL_CIERRE_ARRASTRE) onCerrar()
-    inicioY.current = null
+    if (inicio.current != null && eje.current === 'vertical' && arrastre > UMBRAL_CIERRE_ARRASTRE) onCerrar()
+    inicio.current = null
+    eje.current = null
     setArrastre(0)
+  }
+  const mover = (x: number, y: number) => {
+    if (inicio.current == null) return
+    const dx = x - inicio.current.x
+    const dy = y - inicio.current.y
+    eje.current ??= ejeDelGesto(dx, dy)
+    // Fijado al eje horizontal (una tabla que se desliza de lado), la hoja no se mueve ni se cierra en todo el gesto.
+    if (eje.current === 'vertical') setArrastre(Math.max(0, dy))
   }
 
   return (
@@ -98,10 +121,15 @@ export function BottomSheet({ abierto, onCerrar, etiqueta, pantallaCompleta = fa
         aria-label={etiqueta}
         tabIndex={-1}
         // Deslizar hacia abajo cierra, solo con la hoja arriba del todo: si tiene scroll, primero scrollea.
-        onTouchStart={e => { inicioY.current = (hoja.current?.scrollTop ?? 0) <= 0 ? e.touches[0].clientY : null }}
-        onTouchMove={e => { if (inicioY.current != null) setArrastre(Math.max(0, e.touches[0].clientY - inicioY.current)) }}
+        // El gesto se fija al eje que domina primero: deslizar de lado (una tabla ancha) no arrastra la hoja.
+        onTouchStart={e => {
+          const t = e.touches[0]
+          eje.current = null
+          inicio.current = (hoja.current?.scrollTop ?? 0) <= 0 ? { x: t.clientX, y: t.clientY } : null
+        }}
+        onTouchMove={e => mover(e.touches[0].clientX, e.touches[0].clientY)}
         onTouchEnd={soltar}
-        onTouchCancel={() => { inicioY.current = null; setArrastre(0) }}
+        onTouchCancel={() => { inicio.current = null; eje.current = null; setArrastre(0) }}
         style={{
           position: 'fixed', left: 0, right: 0, bottom: 0, zIndex: Z_OVERLAY,
           maxWidth: '600px', margin: '0 auto', maxHeight: '88dvh', overflowY: 'auto',

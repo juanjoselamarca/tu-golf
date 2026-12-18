@@ -1,4 +1,4 @@
-import { test, expect, type Browser, type Page } from '@playwright/test'
+import { test, expect, type Browser, type CDPSession, type Page } from '@playwright/test'
 import { copyFileSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { adminClient } from './helpers/ronda-fixture'
@@ -34,6 +34,21 @@ async function quieto(page: Page) {
   await page.waitForTimeout(700)
 }
 
+/** Un dedo que parte cerca del borde derecho de `zona` y se mueve (dx, dy) en pasos, como en un teléfono. */
+async function deslizarConElDedo(cdp: CDPSession, zona: { x: number; y: number; width: number; height: number }, dx: number, dy: number) {
+  const x0 = zona.x + zona.width - 30
+  const y0 = zona.y + Math.min(60, zona.height / 3)
+  const punto = (x: number, y: number) => [{ x, y, id: 1, radiusX: 4, radiusY: 4, force: 1 }]
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: punto(x0, y0) })
+  const pasos = 12
+  for (let k = 1; k <= pasos; k++) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: punto(x0 + (dx * k) / pasos, y0 + (dy * k) / pasos) })
+    await new Promise((r) => setTimeout(r, 16))
+  }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await new Promise((r) => setTimeout(r, 400))
+}
+
 async function hoja(page: Page, nombre: string, linea: string | RegExp, ultimaColumna?: string) {
   const ver = page.getByRole('button', { name: 'Ver ejemplo' }).first()
   await expect(ver).toBeVisible()
@@ -47,8 +62,17 @@ async function hoja(page: Page, nombre: string, linea: string | RegExp, ultimaCo
   await page.screenshot({ path: join(DIR, `${nombre}.png`) })
   if (ultimaColumna) {
     // La tabla no queda cortada: la caja desliza a lo ancho hasta la última columna, entera.
+    // Con el dedo de verdad (eventos táctiles del navegador, no scrollLeft): de lado y con caída de 90 px, más que el
+    // umbral de cierre por arrastre. La tabla desliza (el contenido inert no lo impide) y la hoja no se mueve.
     const caja = dialogo.getByTestId('ejemplo-leaderboard').locator('..')
-    await caja.evaluate((el) => { el.scrollLeft = el.scrollWidth })
+    const cdp = await page.context().newCDPSession(page)
+    for (let i = 0; i < 4 && await caja.evaluate((el) => el.scrollLeft < el.scrollWidth - el.clientWidth - 1); i++) {
+      await deslizarConElDedo(cdp, (await caja.boundingBox())!, -220, 90)
+      await expect(dialogo).toBeVisible()
+      expect(await dialogo.evaluate((el) => getComputedStyle(el).transform)).toBe('none')
+    }
+    await cdp.detach()
+    expect(await caja.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0)
     // Entera dentro de la caja (medio píxel de redondeo del navegador al fondo del scroll; una columna cortada son decenas).
     const th = (await dialogo.locator('th', { hasText: new RegExp(`^${ultimaColumna}$`) }).boundingBox())!
     const marco = (await caja.boundingBox())!
