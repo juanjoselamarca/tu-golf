@@ -57,6 +57,13 @@ describe('fetchPortadaPorSlug', () => {
     expect(e?.segundo.id).toBe('t2')
     expect(e?.nombre).toBe('LB Open')
   })
+  it('copa con formato_juego null y format match_play: igual trae sus lados (acorta el nombre)', async () => {
+    const copa = { ...T1, formato_juego: null, format: 'match_play' }
+    const categorias = [{ id: 'c2', name: 'Senior', tournament_id: 't1' }, { id: 'c1', name: 'Junior', tournament_id: 't1' }]
+    const { client } = cliente({ torneos_dos_formatos: { data: FILA }, tournaments: { data: [copa, T2] }, categories: { data: categorias } })
+    const e = await fetchPortadaPorSlug(client, 'lb-open-abc')
+    expect(e?.primero.lados).toEqual(['Junior', 'Senior'])
+  })
   it('sin fila (no existe o la RLS no la deja ver al anónimo) → null', async () => {
     const { client } = cliente({ torneos_dos_formatos: { data: null } })
     expect(await fetchPortadaPorSlug(client, 'x')).toBeNull()

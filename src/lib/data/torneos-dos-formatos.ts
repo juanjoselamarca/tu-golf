@@ -10,7 +10,7 @@ import { clubSinRecorrido } from '@/golf/courses/club-oficial'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { inscribeElComite, mismaFechaDeInicio, pestanasDelEvento, portadaCompartible, type EnEvento, type EventoDelEnVivo, type TorneoDeLaPortada } from '@/golf/torneo/dos-formatos'
 import { captureError } from '@/lib/error-tracking'
-import { isMatchPlayFormat } from '@/golf/formats'
+import { isMatchPlayFormat, resolveFormatoJuego } from '@/golf/formats'
 import { ladosDeLaCopa } from '@/lib/data/tournaments/copa'
 import { insertarConSlugLimpio } from '@/lib/data/tournaments/slug-torneo'
 import type { EventoDeLaLista } from '@/golf/torneo/eventos-en-lista'
@@ -94,7 +94,7 @@ async function armarEvento(supabase: SupabaseClient, fila: FilaEvento): Promise<
  */
 async function ladosDeLasCopas(supabase: SupabaseClient, torneos: TorneoDelEvento[]): Promise<Map<string, readonly [string, string]>> {
   const lados = new Map<string, readonly [string, string]>()
-  const copas = torneos.filter(t => isMatchPlayFormat(t.formato_juego)).map(t => t.id)
+  const copas = torneos.filter(t => isMatchPlayFormat(resolveFormatoJuego(t))).map(t => t.id)
   if (copas.length === 0) return lados
   try {
     const { data, error } = await supabase.from('categories').select('id, name, tournament_id').in('tournament_id', copas)
