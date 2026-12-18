@@ -9,7 +9,7 @@
 // - Stroke Play y Stableford, «Juegan»: Individual o Por categorías («Dos equipos» solo existe en Match Play).
 
 import type { CategoryConfig, StablefordConfig, TournamentConfig, TournamentFormat } from '@/lib/draft/types'
-import { esCopaPorEquipos } from '@/golf/torneo/copa-por-equipos'
+import { COPY_POR_EQUIPOS, esCopaPorEquipos } from '@/golf/torneo/copa-por-equipos'
 import { TABLA_STABLEFORD_OFICIAL } from '@/golf/core/stableford-score'
 import { FORMATOS_DEL_TORNEO } from './formatos'
 
@@ -22,7 +22,7 @@ export interface OpcionDeVariante<V extends string> {
 export type VarianteMatchPlay = 'dos_equipos' | 'uno_contra_uno'
 
 export const VARIANTES_MATCH_PLAY: readonly OpcionDeVariante<VarianteMatchPlay>[] = [
-  { value: 'dos_equipos', label: 'Dos equipos', descripcion: 'Tipo Ryder. Cada match suma un punto a su equipo' },
+  { value: 'dos_equipos', label: COPY_POR_EQUIPOS, descripcion: 'Tipo Ryder. Cada match suma un punto a su equipo' },
   { value: 'uno_contra_uno', label: 'Uno contra uno', descripcion: 'Cada match se juega por su cuenta' },
 ]
 
@@ -31,6 +31,14 @@ export function varianteMatchPlay(config: Pick<TournamentConfig, 'format' | 'cat
 }
 
 export type PuntosStableford = 'oficiales' | 'propios'
+
+/**
+ * «Puntos por hoyo: Oficiales / Propios» del mockup. Apagado (decisión de producto pendiente, 18-dic): el torneo no
+ * publica `stableford_config.points_table` y el motor siempre puntúa con `TABLA_STABLEFORD_OFICIAL`, así que
+ * «Propios» prometería algo que no pasa. Encenderlo es cambiar esto a `true` cuando la tabla llegue al motor; la
+ * pieza (`VariantesIndividuales`) ya la pinta y pliega ahí la tabla de `StablefordSection`.
+ */
+export const PUNTOS_STABLEFORD_VISIBLES = false
 
 export const VARIANTES_STABLEFORD: readonly OpcionDeVariante<PuntosStableford>[] = [
   { value: 'oficiales', label: 'Oficiales', descripcion: 'Bogey 1 · Par 2 · Birdie 3 · Eagle 4' },
@@ -51,8 +59,9 @@ export function formatoConJuegan(format: TournamentFormat | undefined): boolean 
   return format === 'stroke_play' || format === 'stableford'
 }
 
+/** Con una sola categoría (el «General» con que parte todo borrador) todos compiten juntos: es Individual. */
 export function juegan(categorias: readonly CategoryConfig[] | undefined): Juegan {
-  return (categorias?.length ?? 0) > 0 ? 'por_categorias' : 'individual'
+  return (categorias?.length ?? 0) > 1 ? 'por_categorias' : 'individual'
 }
 
 /**
@@ -61,7 +70,7 @@ export function juegan(categorias: readonly CategoryConfig[] | undefined): Juega
  */
 export function lineaDeLoElegido(
   config: Pick<TournamentConfig, 'format' | 'modo' | 'categories' | 'stableford_config'>,
-  puntosPropios = !sonPuntosOficiales(config.stableford_config?.points_table),
+  puntosPropios = PUNTOS_STABLEFORD_VISIBLES && !sonPuntosOficiales(config.stableford_config?.points_table),
 ): string {
   const format = config.format || 'stroke_play'
   const formato = FORMATOS_DEL_TORNEO.find((f) => f.value === format)?.label ?? format
@@ -69,7 +78,8 @@ export function lineaDeLoElegido(
     return `${formato} · ${VARIANTES_MATCH_PLAY.find((v) => v.value === varianteMatchPlay(config))!.label}`
   }
   const partes = [formato, config.modo === 'neto' ? 'Neto' : 'Gross']
-  if (format === 'stableford') partes.push(puntosPropios ? 'puntos propios' : 'puntos oficiales')
+  // Hoy el motor puntúa siempre con la tabla oficial: es lo que la línea dice mientras «Propios» esté apagado.
+  if (format === 'stableford') partes.push(PUNTOS_STABLEFORD_VISIBLES && puntosPropios ? 'puntos propios' : 'puntos oficiales')
   if (formatoConJuegan(format) && juegan(config.categories) === 'por_categorias') partes.push('por categorías')
   return partes.join(' · ')
 }

@@ -199,7 +199,7 @@ export function CategoriasSection({ config, applyChange }: CategoriasSectionProp
 
       {/* Match play con dos categorías ES una copa (regla del motor): eso se elige arriba, no agregando una categoría. */}
       {agregarCategoriaLoHariaCopa(config.format, cats) ? (
-        <p style={emptyStyle}>Para jugar con dos equipos, elige «{COPY_POR_EQUIPOS}» en Match Play.</p>
+        <p style={emptyStyle}>Para jugar con dos equipos, elige «{COPY_POR_EQUIPOS}» en «¿Cómo se juega?».</p>
       ) : (
         <button type="button" style={addBtnStyle} onClick={addCategory}>
           + Agregar categoría

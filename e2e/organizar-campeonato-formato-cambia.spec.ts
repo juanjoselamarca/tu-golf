@@ -69,8 +69,8 @@ test.describe('Organizar Campeonato — formato dispara secciones', () => {
     await entrarAlEditor(page)
 
     await elegirFormato(page, /^Match Play$/)
-    // En el paso, «Juegan» Individual / Dos equipos; las llaves, en «Más opciones»
-    await expect(page.getByRole('button', { name: 'Dos equipos', exact: true })).toBeVisible()
+    // En el paso, «¿Cómo se juega?» Dos equipos / Uno contra uno; el desempate, en «Más opciones»
+    await expect(page.getByRole('radio', { name: 'Dos equipos', exact: true })).toBeVisible()
     await abrirMasOpciones(page)
 
     // MatchPlaySection (h2 = "Match Play")
@@ -92,7 +92,7 @@ test.describe('Organizar Campeonato — formato dispara secciones', () => {
 
     await entrarAlEditor(page)
     await elegirFormato(page, /^Match Play$/)
-    await expect(page.getByRole('button', { name: 'Dos equipos', exact: true })).toBeVisible({ timeout: 5_000 })
+    await expect(page.getByRole('radio', { name: 'Dos equipos', exact: true })).toBeVisible({ timeout: 5_000 })
 
     const grossChip = page.getByRole('button', { name: /^Gross$/i }).first()
     const netoChip = page.getByRole('button', { name: /^Neto/i }).first()

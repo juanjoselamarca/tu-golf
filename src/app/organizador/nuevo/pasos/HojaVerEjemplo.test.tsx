@@ -48,12 +48,10 @@ describe('HojaVerEjemplo', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Listo' }))
     expect(onCerrar).toHaveBeenCalled()
   })
-  it('stableford: «Stableford · Neto · puntos oficiales»; con Propios, «puntos propios»', () => {
-    const { unmount } = render(<HojaVerEjemplo abierta onCerrar={() => {}} config={{ format: 'stableford', modo: 'neto', categories: [] }} />)
+  it('stableford: «Stableford · Neto · puntos oficiales», aun con una tabla editada (el motor puntúa con la oficial)', () => {
+    const tabla = { albatross_or_better: 8, eagle: 5, birdie: 3, par: 2, bogey: 1, double_or_worse: 0 }
+    render(<HojaVerEjemplo abierta onCerrar={() => {}} config={{ format: 'stableford', modo: 'neto', categories: [], stableford_config: { points_table: tabla } }} />)
     expect(screen.getByText('Stableford · Neto · puntos oficiales')).toBeTruthy()
-    unmount()
-    render(<HojaVerEjemplo abierta onCerrar={() => {}} puntosPropios config={{ format: 'stableford', modo: 'neto', categories: [] }} />)
-    expect(screen.getByText('Stableford · Neto · puntos propios')).toBeTruthy()
   })
   it('cerrada no pinta nada', () => {
     render(<HojaVerEjemplo abierta={false} onCerrar={() => {}} config={{ format: 'stroke_play', modo: 'gross', categories: [] }} />)

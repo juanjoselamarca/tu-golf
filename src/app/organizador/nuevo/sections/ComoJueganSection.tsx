@@ -3,9 +3,9 @@
 // src/app/organizador/nuevo/sections/ComoJueganSection.tsx
 //
 // «Cómo se juega» (paso 3 de 3, diseño v4, pantalla 3):
-// - Formato: lista de opción única con la línea que lo explica (`FORMATOS_DEL_TORNEO`).
-// - `children`: lo que depende del formato y va entre el formato y el hándicap («Juegan» en Match Play; las variantes
-//   del PR 5 entran por el mismo hueco).
+// - Formato: lista de opción única con la línea que lo explica (`FORMATOS_DEL_TORNEO`). Al elegir uno queda la
+//   tarjeta «<Formato> · Cambiar» (mockup ver-ejemplo); un borrador que vuelve con un formato ya elegido parte así.
+// - `children`: las variantes del formato, entre el formato y el hándicap (`VariantesDelFormato`, `MatchPlaySection`).
 // - Hándicap Gross / Neto. Todos los formatos se juegan gross o neto; el neto de Match Play, Best Ball y Stableford
 //   es del plan Pro (`modoPermitidoPorPlan`, misma regla que la ronda libre y el servidor).
 // - Hándicap de juego (`HCP_PCT_OPCIONES`): solo neto y formato que lo admite. Va acá o, con `hcpDeJuegoAparte`, en
@@ -33,14 +33,18 @@ import { FORMATOS_DEL_TORNEO } from '../pasos/formatos'
 import { rondasTrasCambioDeFormato } from '@/lib/draft/rounds-defaults'
 import { avisoDeVueltaAlFront } from '@/golf/torneo/dos-formatos'
 import { segmentadoStyle, segmentoStyle, tituloDeGrupoStyle } from '../pasos/estilos'
+import { PreguntaConEjemplo } from '../pasos/VariantesDelFormato'
+import { FORMATO_POR_DEFECTO } from '@/lib/draft/initial-config'
 
 export interface ComoJueganSectionProps {
   config: TournamentConfig
   applyChange: (partial: Partial<TournamentConfig>) => void
   /** El hándicap de juego va en «Más opciones» (`HcpDeJuegoSection`), no bajo Gross / Neto. */
   hcpDeJuegoAparte?: boolean
-  /** Entre el formato y el hándicap: lo que depende del formato («Juegan»; variantes del PR 5). */
+  /** Entre el formato y el hándicap: las variantes del formato. */
   children?: ReactNode
+  /** «Ver ejemplo» junto a «Hándicap»: en los formatos sin variantes (los de equipo) es la única pregunta. */
+  onVerEjemploEnHandicap?: () => void
 }
 
 /** El modo que el plan deja usar en este formato (mientras el plan carga no se bloquea nada: decide el servidor). */
@@ -54,7 +58,7 @@ function usePlanDelModo(config: TournamentConfig) {
   return { planPermite, netoLocked, modoPermitido }
 }
 
-export function ComoJueganSection({ config, applyChange, hcpDeJuegoAparte = false, children }: ComoJueganSectionProps) {
+export function ComoJueganSection({ config, applyChange, hcpDeJuegoAparte = false, children, onVerEjemploEnHandicap }: ComoJueganSectionProps) {
   const { planPermite, netoLocked, modoPermitido } = usePlanDelModo(config)
 
   // El modo vive en el borrador (autosave), no se puede derivar: si el plan
@@ -69,8 +73,12 @@ export function ComoJueganSection({ config, applyChange, hcpDeJuegoAparte = fals
 
   // El formato nuevo no se juega por el Back 9 y el torneo volvió a salir por el 1: se dice, no pasa en silencio.
   const [volvioAlFront, setVolvioAlFront] = useState<string | null>(null)
+  // La lista de formatos se ve hasta que se elige uno; después, la tarjeta con «Cambiar».
+  const [listaAbierta, setListaAbierta] = useState(() => (config.format || FORMATO_POR_DEFECTO) === FORMATO_POR_DEFECTO)
 
   const setFormat = (format: TournamentFormat) => {
+    setListaAbierta(false)
+    if (format === config.format) return
     const partial: Partial<TournamentConfig> = { format }
     const rondas = rondasTrasCambioDeFormato(config.rounds ?? [], format)
     if (rondas) partial.rounds = rondas
@@ -102,35 +110,46 @@ export function ComoJueganSection({ config, applyChange, hcpDeJuegoAparte = fals
     applyChange({ modo, ...hcpPctTrasCambio(config.hcp_pct, config.format, modo) })
   }
 
+  const etiquetaDelFormato = FORMATOS_DEL_TORNEO.find((f) => f.value === config.format)?.label ?? config.format
+
   return (
     <section style={seccionStyle}>
       <div role="radiogroup" aria-labelledby="t-formato-titulo" style={groupStyle}>
         <span id="t-formato-titulo" style={tituloDeGrupoStyle}>Formato</span>
-        <div style={listaFormatosStyle}>
-          {FORMATOS_DEL_TORNEO.map((opt) => {
-            const elegido = config.format === opt.value
-            return (
-              <button
-                type="button"
-                role="radio"
-                key={opt.value}
-                aria-checked={elegido}
-                aria-label={opt.label}
-                aria-describedby={`t-formato-${opt.value}`}
-                style={formatoStyle}
-                onClick={() => setFormat(opt.value)}
-              >
-                <span aria-hidden="true" style={radioStyle(elegido)}>
-                  {elegido && <span style={puntoStyle} />}
-                </span>
-                <span style={formatoTextoStyle}>
-                  <span style={formatoNombreStyle}>{opt.label}</span>
-                  <span id={`t-formato-${opt.value}`} style={formatoDescripcionStyle}>{opt.descripcion}</span>
-                </span>
-              </button>
-            )
-          })}
-        </div>
+        {listaAbierta ? (
+          <div style={listaFormatosStyle}>
+            {FORMATOS_DEL_TORNEO.map((opt) => {
+              const elegido = config.format === opt.value
+              return (
+                <button
+                  type="button"
+                  role="radio"
+                  key={opt.value}
+                  aria-checked={elegido}
+                  aria-label={opt.label}
+                  aria-describedby={`t-formato-${opt.value}`}
+                  style={formatoStyle}
+                  onClick={() => setFormat(opt.value)}
+                >
+                  <span aria-hidden="true" style={radioStyle(elegido)}>
+                    {elegido && <span style={puntoStyle} />}
+                  </span>
+                  <span style={formatoTextoStyle}>
+                    <span style={formatoNombreStyle}>{opt.label}</span>
+                    <span id={`t-formato-${opt.value}`} style={formatoDescripcionStyle}>{opt.descripcion}</span>
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        ) : (
+          <div style={tarjetaDelFormatoStyle}>
+            <span role="radio" aria-checked="true" tabIndex={-1} style={tarjetaNombreStyle}>{etiquetaDelFormato}</span>
+            <button type="button" aria-label="Cambiar formato" onClick={() => setListaAbierta(true)} style={cambiarStyle}>
+              Cambiar
+            </button>
+          </div>
+        )}
         {volvioAlFront && (
           <p role="status" style={avisoDelNueveStyle}>
             {volvioAlFront}
@@ -141,7 +160,7 @@ export function ComoJueganSection({ config, applyChange, hcpDeJuegoAparte = fals
       {children}
 
       <div style={groupStyle} id="t-modo" role="group" aria-labelledby="t-modo-titulo">
-        <span id="t-modo-titulo" style={tituloDeGrupoStyle}>Hándicap</span>
+        <PreguntaConEjemplo id="t-modo-titulo" texto="Hándicap" onVerEjemplo={onVerEjemploEnHandicap} />
         <div style={segmentadoStyle}>
           <button
             type="button"
@@ -239,6 +258,35 @@ const seccionStyle: React.CSSProperties = {
 const listaFormatosStyle: React.CSSProperties = { display: 'flex', flexDirection: 'column' }
 
 // Cada formato es una fila de 64 px con filete abajo (lista del mockup), no una tarjeta.
+/** La tarjeta del formato elegido (mockup `.selF`): borde de oro, nombre y «Cambiar». */
+const tarjetaDelFormatoStyle: React.CSSProperties = {
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'space-between',
+  gap: 12,
+  minHeight: 56,
+  padding: '0 4px 0 14px',
+  border: '2px solid var(--brand-gold)',
+  borderRadius: 12,
+  background: 'var(--input-bg, var(--bg-surface))',
+}
+
+const tarjetaNombreStyle: React.CSSProperties = { fontSize: 16, fontWeight: 600, color: 'var(--text)', outline: 'none' }
+
+const cambiarStyle: React.CSSProperties = {
+  appearance: 'none',
+  minHeight: 44,
+  minWidth: 44,
+  padding: '0 10px',
+  border: 'none',
+  background: 'transparent',
+  color: 'var(--brand-on-bg)',
+  fontFamily: 'inherit',
+  fontSize: 14,
+  fontWeight: 600,
+  cursor: 'pointer',
+}
+
 const formatoStyle: React.CSSProperties = {
   appearance: 'none',
   display: 'flex',

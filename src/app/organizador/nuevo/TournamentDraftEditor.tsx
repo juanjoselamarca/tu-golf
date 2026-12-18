@@ -44,6 +44,10 @@ import { InscripcionSection } from './sections/InscripcionSection'
 import { PremiosSection } from './sections/PremiosSection'
 import { AdminsSection, type Collaborator as AdminCollaborator } from './sections/AdminsSection'
 import { BarraDePasos } from './pasos/BarraDePasos'
+import { HojaVerEjemplo } from './pasos/HojaVerEjemplo'
+import { VariantesIndividuales } from './pasos/VariantesDelFormato'
+import { formatoConJuegan, sonPuntosOficiales } from './pasos/variantes'
+import { isTeamFormat } from '@/golf/formats'
 import { PasoBasico } from './pasos/PasoBasico'
 import { PasoCancha } from './pasos/PasoCancha'
 import { pasoAnterior, pasoPorClave, pasoSiguiente, rondasConCanchaPropuesta, type ClaveDePaso } from './pasos/pasos'
@@ -108,6 +112,10 @@ export default function TournamentDraftEditor({
   // A dónde llevar el cursor apenas se pinte el paso nuevo (lo que falta ahí).
   const [campoPendiente, setCampoPendiente] = useState<string | null>(null)
   const [masAbierto, setMasAbierto] = useState(false)
+  // «Ver ejemplo» (paso 3): la hoja con el leaderboard real y datos de ejemplo. Y «Puntos por hoyo: Propios» elegido
+  // con la tabla aún oficial (no hay nada que guardar todavía; apagado mientras `PUNTOS_STABLEFORD_VISIBLES`).
+  const [hojaDeEjemplo, setHojaDeEjemplo] = useState(false)
+  const [puntosPropiosElegidos, setPuntosPropiosElegidos] = useState(false)
 
   const draftId = useDraftStore((s) => s.draftId)
   // Las secciones editan lo que el organizador ve: config válida + lo que
@@ -195,6 +203,15 @@ export default function TournamentDraftEditor({
   useEffect(() => {
     if (errorEnMasOpciones) setMasAbierto(true)
   }, [errorEnMasOpciones])
+
+  const verEjemplo = useCallback(() => setHojaDeEjemplo(true), [])
+  const cerrarEjemplo = useCallback(() => setHojaDeEjemplo(false), [])
+  // «Por categorías»: las categorías se nombran en «Más opciones → Categorías»; se abre y se lleva el cursor ahí.
+  const verCategorias = useCallback(() => {
+    setMasAbierto(true)
+    setCampoPendiente('categories')
+  }, [])
+  const puntosPropios = puntosPropiosElegidos || !sonPuntosOficiales(config?.stableford_config?.points_table)
 
   const handlePreview = useCallback(() => setPreviewOpen(true), [])
   const handlePreviewClose = useCallback(() => setPreviewOpen(false), [])
@@ -296,10 +313,31 @@ export default function TournamentDraftEditor({
 
           {paso === 'como' && (
             <>
-              <ComoJueganSection config={configParaElegirModo} applyChange={applyChangeManual} hcpDeJuegoAparte>
-                {/* Lo que depende del formato. Las variantes de cada formato (PR 5) entran acá. */}
-                <MatchPlaySection config={config} applyChange={applyChangeManual} variante="juegan" />
+              <ComoJueganSection
+                config={configParaElegirModo}
+                applyChange={applyChangeManual}
+                hcpDeJuegoAparte
+                onVerEjemploEnHandicap={isTeamFormat(config.format) ? verEjemplo : undefined}
+              >
+                {/* Las variantes del formato elegido; cada una con «Ver ejemplo» junto a su pregunta. */}
+                <MatchPlaySection config={config} applyChange={applyChangeManual} variante="juegan" onVerEjemplo={verEjemplo} />
+                {formatoConJuegan(config.format) && (
+                  <VariantesIndividuales
+                    config={config}
+                    applyChange={applyChangeManual}
+                    puntosPropios={puntosPropios}
+                    onPuntosPropios={setPuntosPropiosElegidos}
+                    onVerEjemplo={verEjemplo}
+                    onVerCategorias={verCategorias}
+                  />
+                )}
               </ComoJueganSection>
+              <HojaVerEjemplo
+                abierta={hojaDeEjemplo}
+                onCerrar={cerrarEjemplo}
+                config={configParaElegirModo}
+                puntosPropios={puntosPropios}
+              />
               <FieldErrors keys={SECTION_KEYS.comoJuegan} sectionMessages={sectionMessages} />
 
               <details
