@@ -5,6 +5,8 @@ export interface SearchResult {
   id: string
   name: string
   indice: number | null
+  /** `profiles.genero` ('M' | 'F' | null): para no heredarle a un varón el rojo de la ronda. */
+  genero?: string | null
 }
 
 /**

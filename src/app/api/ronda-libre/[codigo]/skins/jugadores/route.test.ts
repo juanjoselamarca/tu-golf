@@ -30,11 +30,15 @@ vi.mock('@/utils/supabase/server', () => ({
 }))
 // Datos de invitado guardados (columnas privadas: los lee service_role al grabar).
 let invitados: ReturnType<typeof ok> = ok([])
-vi.mock('@/lib/supabaseAdmin', () => ({
-  createAdminClient: () => Object.assign(clienteFalso({ ronda_libre_jugadores: [invitados] }), { rpc: (...a: unknown[]) => rpc(...a) }),
-}))
+// Cuentas sugeridas guardadas (`perfil_sugerido_id`, privada: la lee el cliente admin antes de validar).
+let sugeridas: ReturnType<typeof ok> = ok([])
+const crearAdmin = vi.fn(() => Object.assign(clienteFalso({ ronda_libre_jugadores: [sugeridas, invitados] }), { rpc: (...a: unknown[]) => rpc(...a) }))
+vi.mock('@/lib/supabaseAdmin', () => ({ createAdminClient: () => crearAdmin() }))
 vi.mock('@/lib/error-tracking', () => ({ captureError: (...a: unknown[]) => captureError(...a) }))
-vi.mock('@/lib/data/perfiles-existentes', () => ({ perfilesQueExisten: async (ids: readonly string[]) => new Set(ids) }))
+vi.mock('@/lib/data/perfiles-existentes', () => ({
+  perfilesQueExisten: async (ids: readonly string[]) => new Set(ids),
+  generosDePerfiles: async (ids: readonly string[]) => new Map(ids.map(id => [id, 'M'])),
+}))
 
 import { PUT } from './route'
 
@@ -65,6 +69,8 @@ beforeEach(async () => {
   rpc.mockReset().mockResolvedValue({ error: null })
   captureError.mockReset()
   invitados = ok([])
+  sugeridas = ok([])
+  crearAdmin.mockClear()
   let n = 0
   const r = await skinsParaCrearRonda(clienteFalso(cancha()), {
     reglasJuego: { ...CONFIG_SKINS_POR_DEFECTO, modo: 'neto' }, modoDeLaRonda: 'neto', courseId: 'c1', holes: 18, hoyoInicio: 1,
@@ -86,6 +92,30 @@ describe('PUT /api/ronda-libre/[codigo]/skins/jugadores', () => {
     userId = OTRO
     const res = await pedir(jugadores())
     expect(res.status).toBe(403)
+    expect(rpc).not.toHaveBeenCalled()
+    // Nada con service role antes de autorizar.
+    expect(crearAdmin).not.toHaveBeenCalled()
+  })
+
+  it('el creador en un Skins sin rojo: 200 (la sesión nunca pide columnas privadas; la sugerida va por admin)', async () => {
+    const res = await pedir(jugadores({ handicap: 20 }))
+    expect(res.status).toBe(200)
+    expect(crearAdmin).toHaveBeenCalledTimes(1)
+  })
+
+  it('Skins en rojo con un rival con cuenta sugerida guardada (varón) que hereda: 400 por la regla del rojo', async () => {
+    sesion = clienteFalso({
+      ...cancha(),
+      rondas_libres: [ok({
+        id: 'R1', creador_id: CREADOR, formato_juego: 'skins', estado: 'en_curso', course_id: 'c1', course_name: 'Los Leones',
+        holes: 18, hoyo_inicio: 1, recorridos: null, tees: 'rojo', modo_juego: 'neto', admin_mode: true, reglas_juego: reglas,
+      })],
+      ronda_libre_jugadores: [ok([{ id: IDS[0], user_id: CREADOR }, { id: IDS[1], user_id: null }])],
+    })
+    sugeridas = ok([{ id: IDS[1], perfil_sugerido_id: OTRO }])
+    const res = await pedir([{ ...jugadores()[0], tees: 'azul' }, jugadores()[1]])
+    expect(res.status).toBe(400)
+    expect((await res.json()).error).toBe('Elige el tee de Beto: el rojo es solo de damas.')
     expect(rpc).not.toHaveBeenCalled()
   })
 

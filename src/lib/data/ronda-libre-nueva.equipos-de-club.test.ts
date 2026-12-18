@@ -7,7 +7,8 @@ vi.mock('@/lib/error-tracking', () => ({ captureError }))
 // La revalidación de la cancha (LB-21) tiene sus propias pruebas (ronda-libre-nueva.repetir-cancha.test.ts):
 // acá la base de canchas "falla" y el id queda como estaba.
 vi.mock('@/lib/data/courses', () => ({ canchaCanonica: async () => null }))
-vi.mock('@/lib/data/perfil', () => ({ leerGeneroDelPerfil: async () => null }))
+const generoDelCreador = vi.hoisted(() => ({ actual: null as string | null }))
+vi.mock('@/lib/data/perfil', () => ({ leerGeneroDelPerfil: async () => generoDelCreador.actual }))
 vi.mock('@/lib/supabase', () => {
   // Cadena de PostgREST: cada paso devuelve la misma consulta; el await entrega la respuesta.
   const consulta: Record<string, unknown> = {}
@@ -79,5 +80,31 @@ describe('fetchRondasRecientes — repetir un Skins', () => {
       error: null,
     }
     expect((await fetchRondasRecientes('u1')).map(r => r.skins)).toEqual([null, null])
+  })
+})
+
+describe('fetchRondasRecientes — repetir no hereda el rojo a un varón (el rojo es solo de damas)', () => {
+  const fila = (tees: string, jugadores: Array<{ user_id: string | null; tees: string | null }>) => ({
+    course_name: 'Los Leones', course_id: 'c1', tees, holes: 18, modo_juego: 'gross', fecha: '2026-11-20', formato_juego: 'stroke_play',
+    ronda_libre_jugadores: jugadores.map((j, i) => ({ nombre: `J${i}`, handicap_index: 10, orden: i, ...j })), ronda_equipos: [],
+  })
+
+  it('creador varón: el tee de la ronda pasa al sugerido y su rojo propio queda sin tee; el rojo de una jugadora se respeta', async () => {
+    generoDelCreador.actual = 'M'
+    respuesta.actual = { data: [fila('rojo', [{ user_id: 'u1', tees: 'rojo' }, { user_id: 'u2', tees: 'rojo' }, { user_id: null, tees: 'azul' }])], error: null }
+    const [r] = await fetchRondasRecientes('u1')
+    expect(r.tees).toBe('blanco')
+    expect(r.jugadores.map(j => j.tees)).toEqual([null, 'rojo', 'azul'])
+  })
+
+  it('creadora dama (o sin género): se repite tal cual', async () => {
+    for (const g of ['F', null]) {
+      generoDelCreador.actual = g
+      respuesta.actual = { data: [fila('rojo', [{ user_id: 'u1', tees: 'rojo' }])], error: null }
+      const [r] = await fetchRondasRecientes('u1')
+      expect(r.tees).toBe('rojo')
+      expect(r.jugadores[0].tees).toBe('rojo')
+    }
+    generoDelCreador.actual = null
   })
 })

@@ -99,8 +99,9 @@ async function ratingsCandidatos(supabase: SupabaseClient, f: FilaBackfillTope, 
     const clave = `backfill-tee:${f.course_id}:${f.tee_color}:${hoyos.join(',')}`
     let p = cache.get(clave) as Promise<Awaited<ReturnType<typeof fetchRatingsDelTee>>> | undefined
     if (!p) { p = fetchRatingsDelTee(supabase, f.course_id, f.tee_color, hoyos); cache.set(clave, p) }
-    const r = await p
-    if (r.cr && r.slope) out.push({ cr: Number(r.cr), slope: Number(r.slope), nineHoleRatings: r.nineHole })
+    // Una lectura fallida deja solo los ratings guardados (como siempre).
+    const r = await p.catch(() => null)
+    if (r?.cr && r.slope) out.push({ cr: Number(r.cr), slope: Number(r.slope), nineHoleRatings: r.nineHole })
   }
   return out
 }

@@ -61,23 +61,29 @@ async function hoja(page: Page, nombre: string, linea: string | RegExp, ultimaCo
   await page.waitForTimeout(700)
   await page.screenshot({ path: join(DIR, `${nombre}.png`) })
   if (ultimaColumna) {
-    // La tabla no queda cortada: la caja desliza a lo ancho hasta la última columna, entera.
-    // Con el dedo de verdad (eventos táctiles del navegador, no scrollLeft): de lado y con caída de 90 px, más que el
-    // umbral de cierre por arrastre. La tabla desliza (el contenido inert no lo impide) y la hoja no se mueve.
+    // La tabla no queda cortada: en reposo, sin deslizar, la última columna cabe entera en la caja (medio píxel de
+    // redondeo del navegador; una columna cortada son decenas) y no hay nada que deslizar a lo ancho.
     const caja = dialogo.getByTestId('ejemplo-leaderboard').locator('..')
-    const cdp = await page.context().newCDPSession(page)
-    for (let i = 0; i < 4 && await caja.evaluate((el) => el.scrollLeft < el.scrollWidth - el.clientWidth - 1); i++) {
-      await deslizarConElDedo(cdp, (await caja.boundingBox())!, -220, 90)
-      await expect(dialogo).toBeVisible()
-      expect(await dialogo.evaluate((el) => getComputedStyle(el).transform)).toBe('none')
+    const ultimaEntera = async () => {
+      const th = (await dialogo.locator('th', { hasText: new RegExp(`^${ultimaColumna}$`) }).boundingBox())!
+      const marco = (await caja.boundingBox())!
+      expect(th.x).toBeGreaterThanOrEqual(marco.x)
+      expect(th.x + th.width).toBeLessThanOrEqual(marco.x + marco.width + 0.5)
     }
+    await ultimaEntera()
+    expect(await caja.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
+    // El HCP se ve, como en el en vivo: en su columna o en la línea bajo el nombre (una de las dos).
+    const hcpColumna = await dialogo.locator('th', { hasText: /^HCP/ }).isVisible()
+    const hcpEnLinea = await dialogo.locator('.lb-hcp-inline').first().isVisible()
+    expect(hcpColumna !== hcpEnLinea, `HCP en columna (${hcpColumna}) o bajo el nombre (${hcpEnLinea})`).toBe(true)
+    // Un dedo de verdad sobre la tabla (eventos táctiles, no scrollLeft), de lado y con caída de 90 px, más que el
+    // umbral de cierre por arrastre: la hoja no se mueve ni se cierra, y la tabla sigue entera.
+    const cdp = await page.context().newCDPSession(page)
+    await deslizarConElDedo(cdp, (await caja.boundingBox())!, -220, 90)
     await cdp.detach()
-    expect(await caja.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0)
-    // Entera dentro de la caja (medio píxel de redondeo del navegador al fondo del scroll; una columna cortada son decenas).
-    const th = (await dialogo.locator('th', { hasText: new RegExp(`^${ultimaColumna}$`) }).boundingBox())!
-    const marco = (await caja.boundingBox())!
-    expect(th.x).toBeGreaterThanOrEqual(marco.x)
-    expect(th.x + th.width).toBeLessThanOrEqual(marco.x + marco.width + 0.5)
+    await expect(dialogo).toBeVisible()
+    expect(await dialogo.evaluate((el) => getComputedStyle(el).transform)).toBe('none')
+    await ultimaEntera()
     await page.waitForTimeout(300)
     await page.screenshot({ path: join(DIR, `${nombre}-deslizada.png`) })
   }

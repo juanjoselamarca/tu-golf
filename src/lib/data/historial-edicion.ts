@@ -97,8 +97,9 @@ export async function actualizarScoresDeRonda(
   let resolved: RatingsResueltos | null = null
   if (f.course_id && f.tee_color) {
     const hoyos = f.metadata?.hoyos ?? hoyosDesdeElUno(scores.length)
-    const r = await fetchRatingsDelTee(supabase, f.course_id, f.tee_color, hoyos)
-    if (r.cr && r.slope) resolved = { cr: Number(r.cr), slope: Number(r.slope), nineHoleRatings: r.nineHole }
+    // Una lectura fallida cae a los ratings guardados en la fila (como siempre): editar no espera a la red.
+    const r = await fetchRatingsDelTee(supabase, f.course_id, f.tee_color, hoyos).catch(() => null)
+    if (r?.cr && r.slope) resolved = { cr: Number(r.cr), slope: Number(r.slope), nineHoleRatings: r.nineHole }
   }
   if (!resolved) resolved = ratingsGuardadosDeLaFila(f)
 

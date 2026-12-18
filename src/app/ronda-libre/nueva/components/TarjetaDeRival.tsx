@@ -2,7 +2,7 @@
 
 import type { CourseTee } from '@/lib/data/ronda-libre-nueva'
 import { nombreOJugadorN } from '@/lib/nombre-de-jugador'
-import type { RivalDelCreador } from '../hooks/useFormularioDeRonda'
+import { teeDelRival, type RivalDelCreador } from '../hooks/useFormularioDeRonda'
 import { usePlayerSearch, type SearchResult } from '../hooks/usePlayerSearch'
 import { colores, etiqueta, hcpDeJugador, input, inputNumerico, inputQueBloquea } from './estilos'
 import { SelectorDeTeeDelJugador } from './SelectorDeTeeDelJugador'
@@ -44,6 +44,7 @@ export function TarjetaDeRival({ rival, indiceEnLista, numeroEnPantalla, tees, t
     onCampo('nombre', profile.name)
     onCampo('handicap', profile.indice)
     onCampo('profileId', profile.id)
+    onCampo('genero', profile.genero ?? null)
     dismiss()
   }
 
@@ -52,6 +53,7 @@ export function TarjetaDeRival({ rival, indiceEnLista, numeroEnPantalla, tees, t
     // If user edits name after selecting a profile, clear the link.
     if (rival.profileId) {
       onCampo('profileId', null)
+      onCampo('genero', null)
     }
   }
 
@@ -73,6 +75,7 @@ export function TarjetaDeRival({ rival, indiceEnLista, numeroEnPantalla, tees, t
                 // Clear profile link when switching to invitado.
                 if (tipo === 'invitado' && rival.profileId) {
                   onCampo('profileId', null)
+                  onCampo('genero', null)
                 }
               }}
               style={{
@@ -185,7 +188,7 @@ export function TarjetaDeRival({ rival, indiceEnLista, numeroEnPantalla, tees, t
             <span>Vinculado a cuenta Golfers+</span>
             <button
               type="button"
-              onClick={() => onCampo('profileId', null)}
+              onClick={() => { onCampo('profileId', null); onCampo('genero', null) }}
               aria-label="Desvincular perfil"
               style={{
                 background: 'transparent', border: 'none', color: colores.texto3,
@@ -222,7 +225,7 @@ export function TarjetaDeRival({ rival, indiceEnLista, numeroEnPantalla, tees, t
         />
         <SelectorDeTeeDelJugador
           tees={tees}
-          valor={rival.tees ?? teeGlobal}
+          valor={teeDelRival(rival, teeGlobal)}
           onElegir={t => onCampo('tees', t)}
           etiquetaAccesible={`Tee de ${nombreOJugadorN(rival.nombre, numeroEnPantalla)}`}
         />

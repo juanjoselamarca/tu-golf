@@ -68,6 +68,10 @@ export default function IndividualLeaderboard({
     return EMPTY_CAT.has(cat.trim())
   })
 
+  // Columnas que compiten por el ancho de un teléfono (Cat no cuenta: es la primera que sale, bajo 420 px de caja).
+  // Con 7 (neto con sesión: Gross, HCP, Neto y ±) el HCP baja antes a la línea del nombre.
+  const columnas = 3 + (soloBruto ? 0 : 1) + (isStableford ? 1 : (sinNeto ? 0 : 1) + 1) + 1
+
   // Estilos inline para tokens con fallback hex (sin tocar Tailwind config).
   const tableStyle: React.CSSProperties = {
     width: '100%',
@@ -82,18 +86,17 @@ export default function IndividualLeaderboard({
     background: 'var(--bg-surface)',
     borderBottom: '1px solid var(--border-md)',
     fontWeight: 600,
-    fontSize: '12px',
-    textTransform: 'uppercase',
-    letterSpacing: '0.04em',
+    fontSize: '13px',
     color: 'var(--text-2)',
   }
+  // El padding horizontal lo decide el ancho de la caja (ver `<style>` abajo), no el inline.
   const thStyle: React.CSSProperties = {
-    padding: '12px 8px',
+    padding: '12px var(--lb-pad-x, 8px)',
     textAlign: 'left',
   }
   const thNumStyle: React.CSSProperties = { ...thStyle, textAlign: 'right' }
   const tdStyle: React.CSSProperties = {
-    padding: '14px 8px',
+    padding: '14px var(--lb-pad-x, 8px)',
     borderBottom: '1px solid var(--border)',
   }
   const tdNumStyle: React.CSSProperties = {
@@ -120,7 +123,9 @@ export default function IndividualLeaderboard({
   }
 
   return (
-    <div style={{ overflowX: 'auto' }}>
+    // La caja es un container: columnas, paddings y encabezados se ajustan a SU ancho (ver `<style>` al final).
+    // En reposo todo cabe; el overflow queda solo como red.
+    <div className="lb-individual" style={{ overflowX: 'auto', containerType: 'inline-size', containerName: 'lb-individual' }}>
       {/* Keyframes para punto pulsante */}
       <style>{`
         @keyframes leaderboardPulse {
@@ -133,7 +138,7 @@ export default function IndividualLeaderboard({
         <div style={{
           display: 'flex', alignItems: 'center', gap: '6px',
           padding: '8px 12px', marginBottom: '4px',
-          fontSize: '12px', color: 'var(--text-3)',
+          fontSize: '13px', color: 'var(--text-3)',
         }}>
           <span style={{
             display: 'inline-block', width: '7px', height: '7px',
@@ -144,15 +149,15 @@ export default function IndividualLeaderboard({
         </div>
       )}
 
-      <table style={tableStyle}>
+      <table style={tableStyle} className={columnas >= 7 ? 'lb-muchas-columnas' : undefined}>
         <thead style={theadStyle}>
           <tr>
             <th style={thNumStyle}>Pos</th>
             <th style={thStyle}>Jugador</th>
-            {!allCatsEmpty && <th style={thStyle}>Cat</th>}
+            {!allCatsEmpty && <th style={thStyle} className="lb-col-cat">Cat</th>}
             <th style={thNumStyle}>Gross</th>
             {!soloBruto && (
-              <th style={{ ...thNumStyle }} className="leaderboard-hcp-header">
+              <th style={{ ...thNumStyle }} className="leaderboard-hcp-header lb-col-hcp">
                 <span className="leaderboard-hcp-full">HCP Cancha</span>
                 <span className="leaderboard-hcp-short">HCP</span>
               </th>
@@ -172,42 +177,54 @@ export default function IndividualLeaderboard({
           </tr>
         </thead>
         <tbody>
-          {sorted.map((p, idx) => {
+          {sorted.map((p) => {
             // Sin hoyos jugados no hay score: se muestra "—", nunca un número
             // derivado de totales en cero (así aparecía un líder a −60).
             const played = hasPlayData({ holesPlayed: p.thru })
             const posicion = positions.get(p.id) ?? null
             const isLeader = played && esPrimerLugar(posicion)
-            const isEvenRow = idx % 2 === 1
             const isFinished = p.thru >= holeCount
             const notStarted = p.thru <= 0
 
             const rowStyle: React.CSSProperties = {
-              background: isLeader
-                ? 'var(--leader-row-bg)'
-                : isEvenRow
-                  ? 'var(--zebra-row-bg)'
-                  : undefined,
-              // Jugadores que no empezaron: texto mas tenue
-              opacity: notStarted ? 0.5 : undefined,
+              background: isLeader ? 'var(--leader-row-bg)' : undefined,
+              // Sin empezar: atenuada por COLOR (--text-3), no por opacity, que bajaba todo texto de la fila (también el
+              // HCP de la segunda línea) de AA. Las celdas que fijan color propio ya lo hacen tenue o AA por su cuenta.
+              color: notStarted ? 'var(--text-3)' : undefined,
             }
+            const categoria = (p.category_name ?? '').trim()
+            const conCategoria = !allCatsEmpty && !EMPTY_CAT.has(categoria)
 
             const shortName = stripGenderMarker(p.name)
 
             return (
               <tr key={p.id} style={rowStyle}>
                 <td style={tdNumStyle}>{posicion ?? EMPTY}</td>
-                <td style={{ ...tdStyle, fontWeight: isLeader ? 700 : isFinished ? 600 : 400 }}>
-                  {/* Desktop: nombre completo con marcador. Mobile: sin "(M)"/"(F)" */}
+                <td style={{ ...tdStyle, fontWeight: isLeader ? 700 : isFinished ? 600 : 400, overflowWrap: 'break-word' }}>
+                  {/* Caja ancha: nombre completo con marcador. Angosta: sin "(M)"/"(F)" */}
                   <span className="leaderboard-name-full">{p.name}</span>
-                  {/* El apellido y su cola no se parten (`nombreConApellidoSinPartir`): ni «Chadwick / Sr.» ni «Jugador / 12». */}
+                  {/* El apellido y su cola van con espacio duro (`nombreConApellidoSinPartir`): ni «Chadwick / Sr.» ni
+                      «Jugador / 12». `break-word` no achica la columna, así que una palabra solo se partiría si sola no
+                      cupiera en la caja. */}
                   <span className="leaderboard-name-short">{nombreConApellidoSinPartir(shortName)}</span>
+                  {/* Segunda línea: lo que en esta caja no tiene columna («Primera · HCP 12.4»). Vacía, no ocupa alto. */}
+                  {(conCategoria || !soloBruto) && (
+                    <span className="lb-linea" style={{ display: 'block', fontSize: '13px', fontWeight: 400, color: 'var(--text-2)' }}>
+                      {conCategoria && <span className="lb-cat-inline">{categoria}</span>}
+                      {conCategoria && !soloBruto && <span className="lb-sep"> · </span>}
+                      {!soloBruto && (
+                        <span className="lb-hcp-inline" style={{ whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
+                          HCP {p.handicap_index != null ? formatearHandicap(p.handicap_index) : EMPTY}
+                        </span>
+                      )}
+                    </span>
+                  )}
                 </td>
                 {!allCatsEmpty && (
-                  <td style={{ ...tdStyle, color: 'var(--text-2)' }}>{p.category_name ?? EMPTY}</td>
+                  <td style={{ ...tdStyle, color: 'var(--text-2)' }} className="lb-col-cat">{p.category_name ?? EMPTY}</td>
                 )}
                 <td style={tdNumStyle}>{played ? p.gross_total : EMPTY}</td>
-                {!soloBruto && <td style={tdNumStyle}>{p.handicap_index != null ? formatearHandicap(p.handicap_index) : EMPTY}</td>}
+                {!soloBruto && <td style={tdNumStyle} className="lb-col-hcp">{p.handicap_index != null ? formatearHandicap(p.handicap_index) : EMPTY}</td>}
                 {isStableford ? (
                   <td style={{ ...tdNumStyle, fontWeight: 600, fontSize: isLeader ? '16px' : undefined }}>
                     {played ? (p.points_total ?? 0) : EMPTY}
@@ -242,21 +259,38 @@ export default function IndividualLeaderboard({
         </tbody>
       </table>
 
-      {/* Mobile responsive: ocultar "(M)"/"(F)" y abreviar HCP header */}
+      {/* Mobile-first, por ancho de la CAJA (no del viewport; la hoja «Ver ejemplo» la pinta más angosta): por defecto
+          compacto (padding 4 px, encabezados en tipo oración, nombre sin "(M)"/"(F)"), y desde 640 px de caja se
+          restaura lo ancho. Lo que no cabe se reacomoda, nunca se pierde, y sale exactamente una vez:
+          - Cat: columna desde 420 px de caja; más angosto va en la segunda línea bajo el nombre («Primera»).
+          - HCP: columna, salvo con 7 columnas bajo 360 px (todo teléfono: igual en el en vivo a 390 que en la hoja
+            «Ver ejemplo») o con cualquier tabla bajo 320 px; ahí va en la segunda línea («Primera · HCP 12.4»), y
+            bajo 320 px en su propia línea, sin el «·» (no cabe al lado de una categoría larga).
+          Un navegador sin container queries queda en compacto: Cat en la línea y HCP en columna. */}
       <style>{`
-        .leaderboard-hcp-short { display: none; }
-        .leaderboard-hcp-full { display: inline; }
-        .leaderboard-name-short { display: none; }
-        .leaderboard-name-full { display: inline; }
-        .leaderboard-apar-short { display: none; }
-        .leaderboard-apar-full { display: inline; }
-        @media (max-width: 639px) {
-          .leaderboard-hcp-short { display: inline; }
-          .leaderboard-hcp-full { display: none; }
-          .leaderboard-name-short { display: inline; }
-          .leaderboard-name-full { display: none; }
-          .leaderboard-apar-short { display: inline; }
-          .leaderboard-apar-full { display: none; }
+        .lb-individual table { --lb-pad-x: 4px; }
+        .leaderboard-hcp-full, .leaderboard-name-full, .leaderboard-apar-full { display: none; }
+        .lb-col-cat { display: none; }
+        .lb-hcp-inline, .lb-sep { display: none; }
+        @container lb-individual (min-width: 420px) {
+          .lb-col-cat { display: table-cell; }
+          .lb-cat-inline { display: none; }
+        }
+        @container lb-individual (min-width: 640px) {
+          .lb-individual table { --lb-pad-x: 8px; }
+          .lb-individual thead { text-transform: uppercase; letter-spacing: 0.04em; }
+          .leaderboard-hcp-full, .leaderboard-name-full, .leaderboard-apar-full { display: inline; }
+          .leaderboard-hcp-short, .leaderboard-name-short, .leaderboard-apar-short { display: none; }
+        }
+        @container lb-individual (max-width: 359.98px) {
+          .lb-muchas-columnas .lb-col-hcp { display: none; }
+          .lb-muchas-columnas .lb-hcp-inline, .lb-muchas-columnas .lb-sep { display: inline; }
+        }
+        @container lb-individual (max-width: 319.98px) {
+          .lb-col-hcp { display: none; }
+          /* Dos clases, como la regla de 360 (con 7 columnas), y después: gana en cualquier tabla. */
+          .lb-individual .lb-hcp-inline { display: block; }
+          .lb-individual .lb-sep { display: none; }
         }
       `}</style>
     </div>

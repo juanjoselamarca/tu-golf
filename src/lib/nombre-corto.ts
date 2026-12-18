@@ -3,6 +3,10 @@
 // `src/lib/iniciales.ts` (el mismo apellido paterno del titular de la copa).
 
 import { finSinCola } from '@/lib/iniciales'
+import { ANOTACION_DESEMPATE, ANOTACION_EMPATE } from '@/golf/core/countback'
+
+/** La anotación del motor al final del nombre («Cristián Ross (empate)»): no es parte del apellido. */
+const ANOTACION_AL_FINAL = new RegExp(`\\s+(${[ANOTACION_EMPATE, ANOTACION_DESEMPATE].map((a) => a.replace(/[()]/g, '\\$&')).join('|')})$`)
 
 /**
  * Parte un nombre en lo de adelante y el bloque «apellido + cola» que nunca debe separarse al partir línea
@@ -24,9 +28,13 @@ export function nombreConApellidoSinPartir(nombre: string | null | undefined): s
   // `tournament_groups.name` es NOT NULL, pero admite '' y el nombre de un equipo armado en el cliente puede faltar:
   // sin nombre, vacío (la tabla no se cae).
   return (nombre ?? '').split(' · ').map((uno) => {
-    const { antes, apellidoYCola } = apellidoConCola(uno)
+    // «(empate)»/«(desempate)» del motor va aparte, con espacio normal: si no, sería la «cola» del apellido.
+    const anotacion = uno.match(ANOTACION_AL_FINAL)
+    const persona = anotacion ? uno.slice(0, anotacion.index) : uno
+    const { antes, apellidoYCola } = apellidoConCola(persona)
     const bloque = apellidoYCola.replace(/ /g, '\u00a0')
-    return antes ? `${antes} ${bloque}` : bloque
+    const nombreSinPartir = antes ? `${antes} ${bloque}` : bloque
+    return anotacion ? `${nombreSinPartir} ${anotacion[1]}` : nombreSinPartir
   }).join(' · ')
 }
 

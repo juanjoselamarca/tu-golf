@@ -47,6 +47,19 @@ describe('teesDeLosRecorridos', () => {
 })
 
 describe('teeSugerido', () => {
+  it('a un varón nunca le sugiere el rojo (solo de damas); si él ya lo eligió, se respeta', () => {
+    const soloRojoYAzul = [{ nombre: 'Rojo' }, { nombre: 'Azul' }]
+    expect(teeSugerido(soloRojoYAzul, [], null, 'M')).toBe('azul')
+    // Un rojo que él ELIGIÓ sigue su color al cambiar de combinación (el filtro de género es solo para heredar).
+    expect(teeSugerido(soloRojoYAzul, [], 'rojo_x', 'M')).toBe('rojo')
+    expect(teeSugerido(ROCAS, ['Roja', 'Azul'], 'rojo_roja_blanca', 'M')).toBe('rojo_roja_azul')
+    expect(teeSugerido([{ nombre: 'Rojo' }], [], 'blanco', 'M')).toBeNull()
+    expect(teeSugerido(soloRojoYAzul, [], 'rojo', 'M')).toBe('rojo')
+    // Dama o sin género: como siempre (el primero publicado).
+    expect(teeSugerido(soloRojoYAzul, [], null, 'F')).toBe('rojo')
+    expect(teeSugerido(soloRojoYAzul, [], null)).toBe('rojo')
+  })
+
   it('mantiene el tee actual si sigue disponible (repetir ronda no lo pisa)', () => {
     expect(teeSugerido([{ nombre: 'Azul' }, { nombre: 'Blanco' }], [], 'azul')).toBe('azul')
   })

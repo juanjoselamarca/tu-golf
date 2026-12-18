@@ -73,7 +73,7 @@ describe('Skins: golpes congelados al crear', () => {
     const supa = clienteFalso(AL_CREAR())
     await contextoDelSkinsDeLaRonda(supa, conOtroIndice, { reglasJuego: r.reglas, jugadorIds: r.jugadorIds, codigo: 'R7' })
     expect(supa.lecturas.course_holes).toBe(1)
-    const conOtroTee = { ...RONDA, jugadores: RONDA.jugadores.map((j, i) => (i === 0 ? { ...j, tees: 'rojo' } : j)) }
+    const conOtroTee = { ...RONDA, jugadores: RONDA.jugadores.map((j, i) => (i === 0 ? { ...j, tees: 'negras' } : j)) }
     const supa2 = clienteFalso(AL_CREAR())
     await contextoDelSkinsDeLaRonda(supa2, conOtroTee, { reglasJuego: r.reglas, jugadorIds: r.jugadorIds, codigo: 'R8' })
     expect(supa2.lecturas.course_holes).toBe(1)

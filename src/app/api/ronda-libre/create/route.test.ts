@@ -5,6 +5,7 @@ import type { NextRequest } from 'next/server'
 
 const CREADOR_ID = '11111111-1111-4111-8111-111111111111'
 const OTRO_USUARIO_ID = '22222222-2222-4222-8222-222222222222'
+const FICHA_VARONES = '55555555-5555-4555-8555-555555555555'
 
 type Llamada = { tabla: string; op: string; payload?: unknown; admin?: boolean }
 let llamadas: Llamada[] = []
@@ -19,13 +20,23 @@ let idsDevueltos: string[] | null = null
 /** Skins: el UPDATE del congelado (service_role) falla. */
 let fallaCongelado = false
 let adminRevienta = false
+/** Tees de la carta hermana (DAMAS) de una ficha VARONES sin tees propios. null = la base no devuelve nada. */
+let teesDeLaHermana: string[] | null = null
 
 /** Builder encadenable y "thenable" como el de PostgREST que registra cada escritura. */
 function builder(tabla: string, admin = false) {
   let op = 'select'
   let payload: unknown
+  let columnas = ''
   const resultado = () => {
     if (tabla === 'rondas_libres' && op === 'insert') return { data: { id: 'ronda-1' }, error: null }
+    if (teesDeLaHermana && tabla === 'courses' && op === 'select' && columnas.includes('fedegolf_club_id')) {
+      return { data: { id: FICHA_VARONES, nombre: 'C.G. X - X (VARONES)', fedegolf_club_id: 1 }, error: null }
+    }
+    if (teesDeLaHermana && tabla === 'course_tees' && op === 'select' && columnas.includes('courses!inner')) {
+      const ficha = { id: 'ficha-damas', nombre: 'C.G. X - X (DAMAS)', fedegolf_club_id: 1 }
+      return { data: teesDeLaHermana.map(nombre => ({ nombre, genero: 'F', rating: 70, slope: 120, course_id: ficha.id, courses: ficha })), error: null }
+    }
     if (tabla === 'ronda_libre_jugadores' && op === 'insert') {
       const filas = payload as Array<{ nombre: string; id?: string }>
       if (fallaInsertConSugerencia && filas.some(f => 'perfil_sugerido_id' in f)) {
@@ -59,6 +70,7 @@ function builder(tabla: string, admin = false) {
       return b
     })
   }
+  b.select = vi.fn((c?: string) => { columnas = c ?? ''; return b })
   b.single = vi.fn(() => Promise.resolve(resultado()))
   b.maybeSingle = vi.fn(() => Promise.resolve(resultado()))
   b.then = (res: (v: unknown) => void, rej?: (e: unknown) => void) => Promise.resolve(resultado()).then(res, rej)
@@ -127,8 +139,12 @@ const perfilesQueExisten = vi.fn(async (ids: readonly string[]) => {
   const base = perfilesEnLaBase
   return new Set(ids.filter(id => base.includes(id)))
 })
+/** Género de cada perfil (`profiles.genero`) para el tee heredado de un varón. */
+let generosEnLaBase: Record<string, string> = {}
+const generosDePerfiles = vi.fn(async (ids: readonly string[]) => new Map(ids.filter(id => id in generosEnLaBase).map(id => [id, generosEnLaBase[id]])))
 vi.mock('@/lib/data/perfiles-existentes', () => ({
   perfilesQueExisten: (ids: readonly string[]) => perfilesQueExisten(ids),
+  generosDePerfiles: (ids: readonly string[]) => generosDePerfiles(ids),
 }))
 
 // Timba libre: solo admins. Se mockea la fuente única (`isAdmin` real necesita el cliente de servicio).
@@ -212,6 +228,7 @@ const escrituras = (tabla: string, op = 'insert') => llamadas.filter(l => l.tabl
 
 beforeEach(() => {
   llamadas = []
+  teesDeLaHermana = null
   fallaCongelado = false
   adminRevienta = false
   fallaEquipos = false
@@ -425,6 +442,56 @@ describe('POST /api/ronda-libre/create — cuenta elegida para un rival (perfil_
     expect(res.status).toBe(200)
     expect(filas().map(f => f.user_id)).toEqual([CREADOR_ID, null, null])
     expect(filas().map(f => f.perfil_sugerido_id ?? null)).toEqual([null, NICO_ID, null])
+  })
+
+  describe('el tee de la ronda no se valida contra la ficha (decisión CTO vuelta 4: nunca dejar sin salida en cancha)', () => {
+    it('ficha VARONES sin tees propios y carta DAMAS con «Negro/Blanca»: el tee genérico que ofrece el asistente crea la ronda', async () => {
+      teesDeLaHermana = ['Negro', 'Blanca']
+      const res = await POST(req(payload({ formato_juego: 'stroke_play', equipos: undefined, course_id: FICHA_VARONES, tees: 'blanco',
+        jugadores: [jugador('Juanjo', CREADOR_ID), jugador('Tomás')].map(j => ({ ...j, tees: null })) })))
+      expect(res.status).toBe(200)
+      expect(escrituras('rondas_libres')).toHaveLength(1)
+    })
+  })
+
+  describe('el rojo es solo de damas: un varón conocido sin tee propio no hereda el rojo de la ronda', () => {
+    const rojo = (jugadores: unknown[]) => payload({ formato_juego: 'stroke_play', equipos: undefined, tees: 'rojo', jugadores })
+    const conTee = (j: object, tees: string | null) => ({ ...j, tees })
+    const hereda = (j: object) => conTee(j, null)
+
+    it('rival con cuenta de varón sin tee propio: 400 pidiendo su tee, antes de crear nada', async () => {
+      perfilesEnLaBase = [NICO_ID]
+      generosEnLaBase = { [NICO_ID]: 'M', [CREADOR_ID]: 'F' }
+      const res = await POST(req(rojo([conTee(jugador('Ana', CREADOR_ID), 'rojo'), hereda(conCuenta('Nico', NICO_ID))])))
+      expect(res.status).toBe(400)
+      expect((await res.json()).error).toBe('Elige el tee de Nico: el rojo es solo de damas.')
+      expect(llamadas.filter(l => l.op === 'insert')).toHaveLength(0)
+    })
+
+    it('creador varón sin tee propio: 400; con el rojo elegido por él (explícito) se respeta', async () => {
+      generosEnLaBase = { [CREADOR_ID]: 'M' }
+      const sinTee = await POST(req(rojo([hereda(jugador('Juanjo', CREADOR_ID)), hereda(jugador('Tomás'))])))
+      expect(sinTee.status).toBe(400)
+      expect((await sinTee.json()).error).toBe('Elige el tee de Juanjo: el rojo es solo de damas.')
+      const elegido = await POST(req(rojo([conTee(jugador('Juanjo', CREADOR_ID), 'rojo'), hereda(jugador('Tomás'))])))
+      expect(elegido.status).toBe(200)
+    })
+
+    it('invitado (sin género conocido), dama, o un varón con su propio tee: hereda o juega el suyo como siempre', async () => {
+      perfilesEnLaBase = [NICO_ID, PEDRO_ID]
+      generosEnLaBase = { [CREADOR_ID]: 'F', [NICO_ID]: 'F', [PEDRO_ID]: 'M' }
+      const res = await POST(req(rojo([conTee(jugador('Ana', CREADOR_ID), 'rojo'), hereda(jugador('Tomás')), hereda(conCuenta('Nico', NICO_ID)), conTee(conCuenta('Pedro', PEDRO_ID), 'azul')])))
+      expect(res.status).toBe(200)
+      expect((escrituras('ronda_libre_jugadores')[0].payload as Array<{ tees: string }>).map(f => f.tees)).toEqual(['rojo', 'rojo', 'rojo', 'azul'])
+    })
+
+    it('con un tee de la ronda que no es rojo no se lee ningún género', async () => {
+      generosDePerfiles.mockClear()
+      generosEnLaBase = { [CREADOR_ID]: 'M' }
+      const res = await POST(req(stroke([jugador('Juanjo', CREADOR_ID), jugador('Tomás')])))
+      expect(res.status).toBe(200)
+      expect(generosDePerfiles).not.toHaveBeenCalled()
+    })
   })
 
   it('una cuenta que no existe es 400 con el nombre del rival, antes de crear nada', async () => {
