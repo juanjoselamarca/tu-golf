@@ -269,7 +269,7 @@ export function useArmadoRapido({ tournament, players, lados, horario, gruposFij
       // Cambió quién integra los grupos que ya existían (un grupo vacío reutilizado, una pareja que recibe al tercero):
       // el HCP que el comité les fijó ya no vale (`cambioQuienIntegraElEquipo`, la regla de todo movimiento). Va apenas
       // entran los jugadores, antes de horas y anotadores: si eso falla, el HCP viejo no puede quedar puesto.
-      const { borrados } = await cambioQuienIntegraElEquipo({
+      const { borrados, fallo } = await cambioQuienIntegraElEquipo({
         supabase: supabase(), grupos, tocados: plan.grupos.map((g) => g.id), avisos: { showWarning, showError },
         tournamentId: tournament.id, onHandicapBorrado, excepto: trio?.id ?? undefined,
       })
@@ -294,7 +294,9 @@ export function useArmadoRapido({ tournament, players, lados, horario, gruposFij
         else showSuccess('Equipos armados', texto)
       }
       // El trío con un % personalizado de parejas no tiene con qué jugar hasta que se fije su HCP a mano (trio-de-parejas.ts).
-      const aviso = trio ? avisoDelHcpDelTrio(trio.nombre, trioConAsignacionOficial(tournament.team_config), trio.id != null && borrados.includes(trio.id)) : null
+      // Si no se pudo borrar el HCP viejo, el error ya pidió corregirlo a mano: un aviso del trío lo contradiría
+      // (igual que `sumarTerceroAPareja`).
+      const aviso = trio && !fallo ? avisoDelHcpDelTrio(trio.nombre, trioConAsignacionOficial(tournament.team_config), trio.id != null && borrados.includes(trio.id)) : null
       if (aviso) showWarning(aviso.titulo, aviso.detalle)
       return hecho
     } catch (e) {

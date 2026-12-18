@@ -632,6 +632,19 @@ describe('useArmadoRapido · «Usar estos equipos» (pantalla 12)', () => {
     expect(showWarning).toHaveBeenCalledWith('Parejas sin salida completa', '1 pareja armada. Jugador 7 se suma a Pareja 2. Falta alguna hora o quién anota.')
   })
 
+  it('si no se puede borrar el HCP viejo (personalizado): solo el error, sin el aviso del trío que lo contradiría', async () => {
+    const pers = { size: 2, handicap: { modo: 'personalizado', porcentajes: [40, 10] } }
+    const ps = [inscrito('1', 2), inscrito('2', 6), inscrito('3', 20), inscrito('4', 18), inscrito('5', 8), inscrito('6', 15), inscrito('7', 12)]
+    filas = [fila('g1', 0, ['1', '2']), fila('g2', 1, ['3', '4'], 7)]
+    db.limpiarHandicapDelComite.mockRejectedValueOnce(new Error('red'))
+    const h = montarEquipos(ps, pers)
+    const vista = huellaDeLosEquipos(propuestaDeEquipos(ps as never[], filas.map((f) => grupoDelPanel(f as never, ps as never[])), torneo(pers) as never, { tamano: 2, unidad: 'pareja', horario, eleccion: 'trio' }))
+    await act(async () => { await h.result.current.armarGrupos({ ...de2, propuesta: { huella: vista, eleccion: 'trio' } }) })
+    expect(db.addPlayersToGroups).toHaveBeenCalled()
+    expect(showError).toHaveBeenCalledWith('Falta borrar el HCP del equipo', expect.stringContaining('Pareja 2'))
+    expect(showWarning).not.toHaveBeenCalledWith('Falta el HCP del equipo', expect.anything())
+  })
+
   it('un grupo vacío que se reutiliza con un HCP a mano viejo: se limpia sin avisar (no había equipo que revisar)', async () => {
     const cuatro = siete.slice(0, 4)
     filas = [fila('g0', 0, [], 9)]
