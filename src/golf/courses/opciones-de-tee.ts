@@ -9,7 +9,7 @@
 
 import { teeLabel } from './category-tee-options'
 import { etiquetaDelTee, normalizeGender, type CourseGender } from './gender-variant'
-import type { TeeSource } from './resolve-player-tee'
+import { teeConRatings, type TeeSource } from './resolve-player-tee'
 
 export interface TeeElegible {
   id: string
@@ -17,12 +17,20 @@ export interface TeeElegible {
   genero?: string | null
   yardaje_total?: number | null
   rating?: number | null
+  slope?: number | null
 }
+
+/** Motivo visible de una opción que no se puede elegir: sin rating o slope el tee no da HCP (`teeConRatings`). */
+export const MOTIVO_TEE_SIN_RATING = 'sin rating'
 
 export interface GrupoDeTees<T extends TeeElegible> {
   /** «Varones» / «Damas»; null = sin título (la lista no mezcla cartas, o el tee no trae género). */
   titulo: string | null
-  opciones: Array<{ tee: T; etiqueta: string }>
+  /**
+   * `elegible` = el tee tiene rating y slope (`teeConRatings`, el mismo criterio del gate de inicio y de
+   * `teeDelInscrito`): uno sin ellos cuenta como «sin tee», así que se muestra deshabilitado con su motivo.
+   */
+  opciones: Array<{ tee: T; etiqueta: string; elegible: boolean }>
 }
 
 const desc = (a: number | null | undefined, b: number | null | undefined) =>
@@ -55,11 +63,11 @@ export function teesParaElegir<T extends TeeElegible>(tees: readonly T[]): Grupo
   const varones = deGenero('M')
   const damas = deGenero('F')
   if (varones.length === 0 || damas.length === 0) {
-    return [{ titulo: null, opciones: ordenados.map((tee) => ({ tee, etiqueta: nombreVisibleDelTee(tee, tees) })) }]
+    return [{ titulo: null, opciones: ordenados.map((tee) => ({ tee, etiqueta: nombreVisibleDelTee(tee, tees), elegible: teeConRatings(tee) })) }]
   }
   const grupo = (titulo: string | null, lista: T[]): GrupoDeTees<T> => ({
     titulo,
-    opciones: lista.map((tee) => ({ tee, etiqueta: teeLabel(tee.nombre) })),
+    opciones: lista.map((tee) => ({ tee, etiqueta: teeLabel(tee.nombre), elegible: teeConRatings(tee) })),
   })
   const sinGenero = deGenero(null)
   return [grupo('Varones', varones), grupo('Damas', damas), ...(sinGenero.length ? [grupo(null, sinGenero)] : [])]

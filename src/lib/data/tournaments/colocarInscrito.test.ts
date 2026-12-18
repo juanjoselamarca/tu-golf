@@ -490,3 +490,44 @@ describe('prechequearAltaConGrupo — lo que el alta con grupo sabe antes de ins
     expect(rpcLlamadas).toHaveLength(0)
   })
 })
+
+describe('colocarInscrito — scramble de parejas en juego: el tope es la pareja (o el trío), no el 4 del formato (#1171 P2)', () => {
+  const parejas = torneoDe('scramble', { team_config: { size: 2 } })
+  /** Tres parejas armadas (a-b, c-d, e-f) más los sueltos que se pidan; un equipo por grupo, sin golpes. */
+  function armar(sueltos: string[], trioEn: string | null = null) {
+    const g = { G1: ['a', 'b'], G2: ['c', 'd'], G3: ['e', 'f'] } as Record<string, string[]>
+    if (trioEn) g[trioEn].push('t')
+    for (const [id, ps] of Object.entries(g)) {
+      for (const p of ps) db.players.push(jugador(p, 10))
+      grupo(id, Object.fromEntries(ps.map((p) => [p, {}])), { scores: {}, handicap_equipo: 5, handicap_equipo_juego: 5 })
+      for (const p of ps) enGrupo(id, p)
+    }
+    for (const p of sueltos) db.players.push(jugador(p, 12))
+  }
+
+  it('número par de aprobados: sumar un tercero a una pareja es «equipo lleno», sin llamar a la RPC', async () => {
+    armar(['x', 'y'])
+    const r = await colocarInscrito(svc, parejas, 'x', 'G1')
+    expect(r).toMatchObject({ ok: false, motivo: 'equipo-lleno' })
+    expect(r.ok === false && r.mensaje).toContain('el máximo es 2')
+    expect(rpcLlamadas).toHaveLength(0)
+  })
+
+  it('número impar y ningún trío: la pareja recibe al tercero y la RPC exige ese mismo tope (3)', async () => {
+    armar(['x'])
+    await colocarInscrito(svc, parejas, 'x', 'G1')
+    expect(rpcLlamadas).toHaveLength(1)
+    expect(rpcLlamadas[0].p_politica.jugadores_por_equipo).toEqual({ min: 2, max: 3 })
+  })
+
+  it('número impar pero ya hay otro trío: equipo lleno', async () => {
+    armar(['x', 'y'], 'G2')
+    expect(await colocarInscrito(svc, parejas, 'x', 'G1')).toMatchObject({ ok: false, motivo: 'equipo-lleno' })
+    expect(rpcLlamadas).toHaveLength(0)
+  })
+
+  it('mover entre parejas completas con número par: lleno (antes pasaba porque el formato admite 4)', async () => {
+    armar([])
+    expect(await colocarInscrito(svc, parejas, 'a', 'G2')).toMatchObject({ ok: false, motivo: 'equipo-lleno' })
+  })
+})

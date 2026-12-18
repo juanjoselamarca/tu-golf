@@ -6,6 +6,7 @@
 // para validar antes de escribir. Una sola lectura = el aviso que ve el
 // organizador y el chequeo del servidor no pueden divergir.
 
+import { canchaDeLosTeesDelTorneo } from '@/golf/tournament-rounds'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { captureError } from '@/lib/error-tracking'
 import { ACCESS_UNAVAILABLE_MESSAGE, getTournamentAccess, type TournamentAccess } from '@/lib/data/tournaments/access'
@@ -132,7 +133,7 @@ export async function leerParaIniciar(
   let sinTeeIds: string[] = []
   if (elTeeDecideElHcp(torneo.hcp_calc_mode, torneo.modo_juego)) {
     try {
-      const { courseTees } = await contextoTeesDelTorneo(svc, ronda1.courseId, torneo.tees)
+      const { courseTees } = await contextoTeesDelTorneo(svc, canchaDeLosTeesDelTorneo(torneo), torneo.tees)
       sinTeeIds = idsSinTee(aprobados, courseTees, torneo.tees)
     } catch (err) {
       void captureError(err, { context: 'start-tournament.leer-tees', level: 'error', meta: { slug } })

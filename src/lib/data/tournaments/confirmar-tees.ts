@@ -13,14 +13,14 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { TeeAConfirmar } from '@/golf/courses/tee-sugerido'
 import { captureError } from '@/lib/error-tracking'
 import { alinearTeeYRefijarDelInscrito, type ResultadoRefijar } from './tabla-si-del-match'
-import { validarTeeDelTorneo } from './tee-del-inscrito'
+import { validarTeeDelTorneo, type ValidacionDeTee } from './tee-del-inscrito'
 
 export { MENSAJE_NO_SE_CONFIRMARON } from '@/lib/torneo/confirmar-tees'
 
 /** `parcial`: falló un UPDATE a mitad de camino; `tees` es lo que sí quedó guardado (reintentar es idempotente). */
 export type ResultadoConfirmarTees =
   | { estado: 'ok' | 'parcial'; tees: TeeAConfirmar[]; tablaDeSi: ResultadoRefijar }
-  | { estado: 'tee_ajeno' }
+  | { estado: 'tee_invalido'; motivo: Exclude<ValidacionDeTee, 'ok'> }
   | { estado: 'error' }
 
 /** Cuántas tarjetas se re-fijan a la vez (antes de iniciar no hay tarjetas y cada una es una lectura vacía). */
@@ -35,8 +35,9 @@ export async function confirmarTeesDelTorneo(
   for (const t of lista) porTee.set(t.teeId, [...(porTee.get(t.teeId) ?? []), t.playerId])
 
   try {
-    const validaciones = await Promise.all([...porTee.keys()].map((tee) => validarTeeDelTorneo(svc, torneo.course_id, tee)))
-    if (validaciones.some((v) => v !== 'ok')) return { estado: 'tee_ajeno' }
+    const validaciones = await Promise.all([...porTee.keys()].map((tee) => validarTeeDelTorneo(svc, torneo, tee)))
+    const invalida = validaciones.find((v): v is Exclude<ValidacionDeTee, 'ok'> => v !== 'ok')
+    if (invalida) return { estado: 'tee_invalido', motivo: invalida }
   } catch (err) {
     void captureError(err, { context: 'torneo.confirmar-tees.validar', meta: { torneoId: torneo.id } })
     return { estado: 'error' }

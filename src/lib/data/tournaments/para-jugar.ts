@@ -14,7 +14,8 @@
 import { formatLabel } from '@/golf/core/rules'
 import { listaCorta, nombradosEnListaCorta } from '@/golf/torneo/gestion-en-juego'
 import { MIN_JUGADORES_PARA_INICIAR, MOTIVO_FALTAN_JUGADORES } from './motivo-para-no-iniciar'
-import type { ClaveDeChequeo, ItemDeChequeo, ListaDeChequeoDeInicio, PasoDondeSeArregla } from './lista-de-chequeo-de-inicio'
+import { avisoSinTeeEnGross } from '@/golf/courses/jugadores-sin-tee'
+import { type ClaveDeChequeo, type ItemDeChequeo, type ListaDeChequeoDeInicio, type PasoDondeSeArregla } from './lista-de-chequeo-de-inicio'
 
 /** ✓ listo · ! falta · número dorado = propuesto por la app y sin confirmar · círculo punteado = todavía no se puede. */
 export type EstadoDeFila = 'listo' | 'falta' | 'por_confirmar' | 'todavia_no'
@@ -80,6 +81,8 @@ export interface EntradaParaJugar {
   teesSugeridos: number
   /** Nombres de los aprobados sin tee (la cancha tiene tees y ninguno les calza). */
   sinTee: string[]
+  /** Torneo gross (`sinTeeSoloInforma`): un sin tee es un aviso gris que no falta ni espera nada (decisión 18-dic). */
+  sinTeeSoloInforma: boolean
   /** Matches (o equipos) que la app propone armar con los inscritos sin ubicar; 0 = ninguna propuesta. */
   propuestos: number
 }
@@ -171,7 +174,7 @@ export function filasParaJugar(e: EntradaParaJugar): FilaParaJugar[] {
   const avisoIndice = e.lista.avisoSinIndice
   const tee = bloqueoTee
     ? { estado: 'falta' as const, texto: e.lista.motivoSinTee ?? bloqueoTee.detalle ?? bloqueoTee.titulo }
-    : e.sinTee.length > 0
+    : e.sinTee.length > 0 && !e.sinTeeSoloInforma
       ? { estado: 'falta' as const, texto: `Falta el tee de ${listaCorta(e.sinTee)}` }
       : e.teesSugeridos > 0
         ? { estado: 'por_confirmar' as const, pendientes: e.teesSugeridos, texto: `${plural(e.teesSugeridos, 'tee sugerido', 'tees sugeridos')} por confirmar` }
@@ -188,11 +191,16 @@ export function filasParaJugar(e: EntradaParaJugar): FilaParaJugar[] {
           ? {
             estado: tee?.estado ?? 'falta',
             pendientes: tee && 'pendientes' in tee ? tee.pendientes : null,
-            detalle: [tee?.texto, avisoIndice].filter(Boolean).join(' · '),
+            // Un sin tee que solo informa en gross (tee null con sinTee) se nombra igual, después del índice.
+            detalle: [tee?.texto, avisoIndice, !tee && e.sinTee.length > 0 ? avisoSinTeeEnGross(listaCorta(e.sinTee)) : null]
+              .filter(Boolean).join(' · '),
             // Solo los que `avisoSinIndice` nombra (`listaCorta`: los 5 primeros); el «y N más» no es haberlos visto.
             sinIndiceNombrados: avisoIndice ? nombradosEnListaCorta(e.lista.sinIndiceIds) : [],
           }
-          : { estado: 'listo' as const, detalle: 'Todos con tee y HCP' }),
+          : e.sinTee.length > 0
+            // Gross: se dice en gris (fila lista), sin «!» ni «Falta».
+            ? { estado: 'listo' as const, detalle: avisoSinTeeEnGross(listaCorta(e.sinTee)) }
+            : { estado: 'listo' as const, detalle: 'Todos con tee y HCP' }),
     bloquea: bloqueoTee != null,
     donde: 'inscritos',
   }))
@@ -208,7 +216,7 @@ export function filasParaJugar(e: EntradaParaJugar): FilaParaJugar[] {
     ? `Falta armar ${los} ${varios}`
     // Una línea: un nombre («Falta el match de Jugador 1», como «Falta el tee de Jugador 9») o cuántos.
     : (b.cantidad ?? 1) > 1 ? `Faltan ${b.cantidad} jugadores por ubicar` : `Falta ${el} ${uno} de ${b.detalle}`
-  const esperaLosTees = sinArmar && e.quienInscribe === 'comite' && (e.teesSugeridos > 0 || e.sinTee.length > 0)
+  const esperaLosTees = sinArmar && e.quienInscribe === 'comite' && (e.teesSugeridos > 0 || (!e.sinTeeSoloInforma && e.sinTee.length > 0))
   // Hay inscritos sin ubicar y la app ya sabe dónde ponerlos (`propuestaDeMatches`): se confirma de un toque.
   const proponer = !(sinArmar && esperando) && !esperaLosTees && e.propuestos > 0 && bloqueoArmado?.clave === 'todos_en_salida'
   filas.push(fila({

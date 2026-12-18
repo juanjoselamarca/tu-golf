@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   CLOSED_ROUND_STATUSES_IN,
+  canchaDeLosTeesDelTorneo,
   activeRoundOf,
   esTarjetaCerrada,
   resolveRoundPlayConfig,
@@ -173,5 +174,16 @@ describe('rondaVigenteDelRoster — mayor round_number del roster', () => {
     expect(rondaVigenteDelRoster([{ rounds: [] }, { rounds: null }])).toBe(1)
     expect(rondaVigenteDelRoster([])).toBe(1)
     expect(rondaVigenteDelRoster([{ rounds: [{ round_number: null }] }])).toBe(1)
+  })
+})
+
+describe('canchaDeLosTeesDelTorneo — la cancha contra la que se valida el tee de un inscrito', () => {
+  it('es la de la ronda 1 que arma el inicio: aunque `tournament_rounds` traiga una fila de ronda 1 con otra cancha', () => {
+    const filas = [{ round_number: 1, course_id: 'cancha-Z', hole_count: 9, date: null }, ...FILAS]
+    expect(canchaDeLosTeesDelTorneo(TORNEO)).toBe('cancha-A')
+    expect(resolveRoundPlayConfig(TORNEO, filas, 1).courseId).toBe(canchaDeLosTeesDelTorneo(TORNEO))
+  })
+  it('sin cancha: null (no hay tees que validar)', () => {
+    expect(canchaDeLosTeesDelTorneo({ course_id: null })).toBeNull()
   })
 })

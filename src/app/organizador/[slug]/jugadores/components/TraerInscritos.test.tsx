@@ -27,7 +27,7 @@ function Interior({ alta, inscritos }: { alta: Alta; inscritos: string[] }) {
   return <><TraerInscritos lote={lote} /><output>{lote.resultado?.added ?? ''}</output></>
 }
 const NADIE: string[] = []
-const TEES = { courseTees: [{ id: 'az', nombre: 'Azul' }, { id: 'ro', nombre: 'Rojo' }] as unknown as CourseTeeRow[], teeId: null }
+const TEES = { courseTees: [{ id: 'az', nombre: 'Azul', rating: 71.9, slope: 132 }, { id: 'ro', nombre: 'Rojo', rating: 67.1, slope: 118 }] as unknown as CourseTeeRow[], teeId: null }
 function montar({ alta = vi.fn(), torneos = [torneo()], inscritos = NADIE, copa = false, pestana = true }: {
   alta?: Alta; torneos?: TorneoParaTraer[]; inscritos?: string[]; copa?: boolean; pestana?: boolean
 } = {}) {

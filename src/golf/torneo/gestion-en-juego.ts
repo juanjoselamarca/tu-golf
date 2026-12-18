@@ -59,6 +59,21 @@ function rango(format: string | null | undefined): { min: number; max: number } 
 }
 
 /**
+ * Lo que decide el tope de un equipo del torneo además del formato: el tamaño que fijó el organizador
+ * (`tamanoDeEquipoConfigurado`) y, en un scramble de parejas, si el destino puede ser el trío. Con esto, en juego se
+ * exige el mismo máximo que antes de iniciar (`maxJugadoresDelGrupo`); sin él, el del formato.
+ */
+export interface TamanoDeEquipoEnJuego {
+  tamano: number | null
+  trio: PosibleTrio | null
+}
+
+/** El máximo de jugadores del grupo destino: `maxJugadoresDelGrupo` con el tamaño del torneo, o el del formato. */
+function maxDelDestino(format: string, r: { max: number }, t: TamanoDeEquipoEnJuego | null): number {
+  return (t ? maxJugadoresDelGrupo(format, t.tamano, t.trio) : null) ?? r.max
+}
+
+/**
  * Cuántos jugadores caben como máximo en un grupo del torneo: un match es de `JUGADORES_POR_MATCH` (D10) y un equipo,
  * el máximo de su formato (el mismo rango que exige `motivoTamanoDeEquipo` al iniciar). null = sin tope (stroke play).
  * Lo usa el «Agregar jugador» de cada card del panel para no ofrecer a nadie en un grupo lleno.
@@ -432,12 +447,16 @@ const motivo = (codigo: CodigoMotivoColocar, detalle: DetalleDeMotivo = {}): Mot
  * Al colocar, el hándicap de equipo se calcula con los que COMPITEN (`miembros`, sin WD/DQ): esta función, la RPC
  * (`p_equipos`) y `colocarInscrito` (`miembrosQueCompiten`, #814 PR3). `editarHandicapInscrito` conserva la
  * composición del inicio (plan, (f) descartado).
+ *
+ * `tamano`: el tope del destino es `maxJugadoresDelGrupo` (el tamaño del torneo, o el trío de un scramble de parejas),
+ * el mismo que exige el inicio; sin él, el máximo del formato (#1171 P2: en juego topaba en 4 en un scramble de parejas).
  */
 export function motivoParaNoColocar(
   format: string | null,
   op: OperacionEnJuego,
   inscrito: InscritoAColocar,
   handicap: TeamHandicapConfig | null = null,
+  tamano: TamanoDeEquipoEnJuego | null = null,
 ): MotivoNoColocar | null {
   if (!format || !KNOWN_FORMAT_KEYS.includes(format)) {
     return motivo('formato-desconocido')
@@ -510,8 +529,9 @@ export function motivoParaNoColocar(
   if (destino) {
     // Al destino solo llega quien compite o un sin aprobar que se aprueba al colocarlo (D11 ya sacó al WD/DQ).
     const quedan = destino.miembros + 1
-    if (quedan > r.max) {
-      return motivo('equipo-lleno', { actuales: destino.miembros, maximo: r.max })
+    const max = maxDelDestino(format, r, tamano)
+    if (quedan > max) {
+      return motivo('equipo-lleno', { actuales: destino.miembros, maximo: max })
     }
     // Un equipo con golpes que ya está al pie no vuelve al ranking con un jugador nuevo: sus golpes de WD/DQ
     // seguirían contando. D13: un foursome SIN golpes con un WD/DQ sí se completa; la RPC (PR2) saca la fila del
@@ -572,16 +592,21 @@ export interface PoliticaDeColocar {
  * formato RESUELTO del torneo leído de la base (`resolveFormatoJuego`), nunca algo que mande el cliente. null si el
  * formato no se reconoce (la ruta ya lo frenó con `formato-desconocido`).
  */
-export function politicaDeColocar(format: string | null | undefined): PoliticaDeColocar | null {
+export function politicaDeColocar(
+  format: string | null | undefined,
+  tamano: TamanoDeEquipoEnJuego | null = null,
+): PoliticaDeColocar | null {
   if (!format || !KNOWN_FORMAT_KEYS.includes(format)) return null
   const equipo = isTeamFormat(format)
+  const r = equipo ? rango(format) : null
   return {
     formato: format,
     equipo,
     bola_compartida: isSharedBallFormat(format),
     match_play: isMatchPlayFormat(format),
     al_pie_con_retirado: alPieConRetirado(format),
-    jugadores_por_equipo: equipo ? rango(format) : null,
+    // El máximo es el del destino (la RPC lo usa solo para «equipo-lleno»): el mismo que exige `motivoParaNoColocar`.
+    jugadores_por_equipo: r ? { min: r.min, max: maxDelDestino(format, r, tamano) } : null,
     jugadores_por_match: JUGADORES_POR_MATCH,
   }
 }

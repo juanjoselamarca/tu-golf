@@ -12,7 +12,7 @@ import {
 } from '@/golf/handicap-index-range'
 import { EstadoBusquedaPerfil } from './EstadoBusquedaPerfil'
 import { AgregarVarios } from './AgregarVarios'
-import { SelectorTeeInvitado, useTeeAlEnviar, type TeeDelInvitado } from '@/components/torneo/SelectorTeeInvitado'
+import { SelectorTeeInvitado, teesConRating, useTeeAlEnviar, type TeeDelInvitado } from '@/components/torneo/SelectorTeeInvitado'
 import { AvisoCampo } from '@/components/ui/AvisoCampo'
 import type { LoteDelAlta } from '../hooks/useLoteDelAlta'
 import type { LineaDeLaLista, ResultadoDeInscribir } from '../hooks/listaPegada'
@@ -220,7 +220,7 @@ export function InscribirPlayerForm({
             </p>
           )}
           {/* El tee se elige al agregarlo, igual que al invitado: sin él quedaba «Elegir tee» y el HCP con otra carta. */}
-          {teeDelInvitado.courseTees.length > 0 && (
+          {teesConRating(teeDelInvitado.courseTees).length > 0 && (
             <div style={{ marginTop: 16 }}>
               <SelectorTeeInvitado {...teeDelInvitado} campo={campoTee} deshabilitado={loading} />
             </div>
@@ -245,7 +245,7 @@ export function InscribirPlayerForm({
             style={{ ...inputStyle, width: '100%', minHeight: 48, fontSize: 16 }}
           />
 
-          {teeDelInvitado.courseTees.length > 0 && (
+          {teesConRating(teeDelInvitado.courseTees).length > 0 && (
             <div style={{ marginTop: 16 }}>
               <SelectorTeeInvitado {...teeDelInvitado} campo={campoTee} deshabilitado={loading} />
             </div>
