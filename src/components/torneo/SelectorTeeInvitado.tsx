@@ -21,11 +21,11 @@ export const MENSAJE_ELIGE_TEE = 'Elige el tee de salida.'
  * Los tees que se ofrecen: con rating y slope (`teeConRatings`). Uno sin ellos cuenta como «sin tee» en el gate de
  * inicio y en la lista del panel: ofrecerlo dejaría al invitado inscrito sin tee válido.
  */
-export const teesElegibles = (courseTees: CourseTeeRow[]) => courseTees.filter((t) => teeConRatings(t))
+export const teesConRating = (courseTees: CourseTeeRow[]) => courseTees.filter((t) => teeConRatings(t))
 
 /** Hay tees para elegir y ninguno válido marcado (ni tocado ni heredado). */
 export const faltaElegirTee = ({ courseTees, teeId }: Pick<TeeDelInvitado, 'courseTees' | 'teeId'>) => {
-  const elegibles = teesElegibles(courseTees)
+  const elegibles = teesConRating(courseTees)
   return elegibles.length > 0 && !elegibles.some((t) => t.id === teeId)
 }
 
@@ -49,7 +49,7 @@ export function SelectorTeeInvitado({ courseTees, teeId, onTee, deshabilitado, c
   deshabilitado?: boolean
   campo: Pick<ReturnType<typeof useTeeAlEnviar>, 'aviso' | 'idAviso'>
 }) {
-  const elegibles = teesElegibles(courseTees)
+  const elegibles = teesConRating(courseTees)
   if (elegibles.length === 0) return null
   return (
     <>
