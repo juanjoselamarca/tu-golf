@@ -1,6 +1,6 @@
 'use client'
 
-import type { ReactNode } from 'react'
+import { type ReactNode } from 'react'
 import { formatoAdmiteHcpPct, hcpPctDelTorneo, hcpPctSugerido } from '@/golf/core/playing-handicap'
 import { modoDeJuego } from '@/golf/core/rules'
 import { resolveFormatoJuego } from '@/golf/formats'
@@ -11,7 +11,9 @@ import { whatsappShareUrl } from '@/golf/share/whatsapp'
 import type { unionPendienteDeLaUrl } from '@/lib/dos-formatos-cliente'
 import type { DondeSeArregla } from '@/lib/data/tournaments/para-jugar'
 import { useCapitanesDeLaCopa } from '../../hooks/useCapitanesDeLaCopa'
+import { resumenDeLaPropuesta } from '../../hooks/matchesPropuestos'
 import type { PestanaDelPanel } from '../../hooks/usePestanaDelPanel'
+import type { PropuestaDelPanel } from '../../hooks/usePropuestaDeMatches'
 import type { ParaJugar } from '../../hooks/useParaJugar'
 import type { useTorneoDosFormatos } from '../../hooks/useTorneoDosFormatos'
 import type { useTournamentMembers } from '../../hooks/useTournamentMembers'
@@ -24,6 +26,8 @@ import { TournamentMembersCard } from '../TournamentMembersCard'
 import { UnirEnEvento } from '../UnirEnEvento'
 import { EnlaceDelPanel } from '../PiezasDelPaso'
 import { CabezaDelTorneo } from './CabezaDelTorneo'
+import { MatchesPropuestos } from './MatchesPropuestos'
+import { irALaFila } from '../../hooks/irALaFila'
 import { TextoEnUnaLinea, type AccionDeLaFila } from './FilaDelPanel'
 import { SeccionParaJugar } from './SeccionParaJugar'
 import { SeccionSiLoNecesitas, type FilaOpcional } from './SeccionSiLoNecesitas'
@@ -54,6 +58,19 @@ interface Props {
   dosFormatos: ReturnType<typeof useTorneoDosFormatos>
   unionPendiente: ReturnType<typeof unionPendienteDeLaUrl>
   members: ReturnType<typeof useTournamentMembers>
+  /** Los matches que la app propone (pantalla 7); null = nada que proponer. La fila «Matches y anotadores» la abre. */
+  propuesta: {
+    datos: PropuestaDelPanel
+    /** Los nombres de los dos equipos de la copa. */
+    equipos: { A: string; B: string }
+    /** Escribe la propuesta; true = quedó armada (la pantalla se cierra). */
+    onUsar: () => Promise<boolean>
+    ocupado: boolean
+    /** La pantalla «Matches» está abierta (`useVerLaPropuesta`, en el panel: Revisar e iniciar también la abre). */
+    abierta: boolean
+    onAbrir: () => void
+    onCerrar: () => void
+  } | null
 }
 
 /**
@@ -101,9 +118,12 @@ export function laFilaDelHcp(
 }
 
 export function PanelAntesDeIniciar(p: Props) {
-  const { tournament: t, irA } = p
-  const accionDe = (donde: DondeSeArregla): AccionDeLaFila =>
-    donde === 'editar' ? { tipo: 'ir', href: rutaEditarTorneo(t.slug) } : { tipo: 'tocar', onTocar: () => irA(donde) }
+  const { tournament: t, irA, propuesta } = p
+  const accionDe = (donde: DondeSeArregla): AccionDeLaFila => {
+    if (donde === 'editar') return { tipo: 'ir', href: rutaEditarTorneo(t.slug) }
+    // Sin propuesta (se acaba de armar en otro teléfono) la fila lleva a Grupos, donde se ve lo que quedó.
+    return { tipo: 'tocar', onTocar: () => irALaFila(donde, { irA, editar: () => {}, abrirPropuesta: propuesta?.onAbrir ?? null }) }
+  }
   const invitacion = buildInvitacionAlTorneoShare({ tournamentName: t.name, slug: t.slug, portada: p.inscripcion.portada })
   const vinculo = p.dosFormatos.vinculo
 
@@ -143,6 +163,22 @@ export function PanelAntesDeIniciar(p: Props) {
         </div>
       )}
       <SeccionParaJugar paraJugar={p.paraJugar} errorDeLectura={p.errorDeLectura} accionDe={accionDe} />
+      {propuesta && (
+        <MatchesPropuestos
+          abierto={propuesta.abierta}
+          onCerrar={propuesta.onCerrar}
+          resumen={resumenDeLaPropuesta({
+            inscripcionCerrada: p.inscripcion.variante === 'cerrada', aprobados: p.inscripcion.aprobados, cupo: p.inscripcion.cupo,
+            matches: propuesta.datos.filas.length, equipos: [propuesta.equipos.A, propuesta.equipos.B],
+          })}
+          filas={propuesta.datos.filas}
+          columna={propuesta.datos.columna}
+          equipos={propuesta.equipos}
+          ocupado={propuesta.ocupado}
+          onCambiar={() => { propuesta.onCerrar(); irA('grupos') }}
+          onUsar={() => { void propuesta.onUsar().then((ok) => { if (ok) propuesta.onCerrar() }) }}
+        />
+      )}
       {p.esCopa ? (
         <SiLoNecesitasConCapitanes slug={t.slug} clave={p.claveDeCapitanes} antes={[bases, hcp]} despues={[herramientas]} />
       ) : (
