@@ -1058,7 +1058,8 @@ create table public."tournaments" (
   "aviso_cierre_enviado_at" timestamp with time zone,
   "cerrado_automaticamente_at" timestamp with time zone,
   "cierre_automatico" boolean default true not null,
-  "hoyo_inicio" smallint default 1 not null
+  "hoyo_inicio" smallint default 1 not null,
+  "first_tee_time" text
 );
 -- ===== 5. funciones =====
 CREATE OR REPLACE FUNCTION public.add_tournament_member(p_tournament_id uuid, p_user_id uuid, p_role text)
@@ -5586,6 +5587,7 @@ alter table public."tournament_watchers" add constraint "tournament_watchers_pke
 alter table public."tournament_watchers" add constraint "tournament_watchers_sub_target_key" UNIQUE (push_subscription_id, target);
 alter table public."tournament_watchers" add constraint "tournament_watchers_user_target_key" UNIQUE (user_id, target);
 alter table public."tournaments" add constraint "tournaments_codigo_key" UNIQUE (codigo);
+alter table public."tournaments" add constraint "tournaments_first_tee_time_check" CHECK ((first_tee_time ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'::text));
 alter table public."tournaments" add constraint "tournaments_format_check" CHECK ((format = ANY (ARRAY['stroke_play'::text, 'stableford'::text, 'match_play'::text, 'best_ball'::text, 'scramble'::text, 'foursome'::text])));
 alter table public."tournaments" add constraint "tournaments_formato_juego_check" CHECK ((formato_juego = ANY (ARRAY['stroke_play'::text, 'stableford'::text, 'match_play'::text, 'best_ball'::text, 'scramble'::text, 'foursome'::text])));
 alter table public."tournaments" add constraint "tournaments_hcp_calc_mode_check" CHECK ((hcp_calc_mode = ANY (ARRAY['raw'::text, 'whs'::text])));

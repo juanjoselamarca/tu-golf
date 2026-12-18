@@ -129,6 +129,11 @@ export interface TournamentConfig {
    * formatos individuales; al insertar pasa por `hcpPctEfectivo`.
    */
   hcp_pct?: number
+  /**
+   * «Primera salida» (pantalla 1 del diseño v4): «HH:MM», hora de Chile. Ausente o null = sin elegir; el panel parte de
+   * `HORA_DE_INICIO_POR_DEFECTO`. Se publica en `tournaments.first_tee_time`.
+   */
+  first_tee_time?: string | null
   team_config?: TeamConfig
   match_play_config?: MatchPlayConfig
   stableford_config?: StablefordConfig

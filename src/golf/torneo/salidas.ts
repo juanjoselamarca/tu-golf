@@ -76,6 +76,25 @@ export function intervaloDeSalida(intervaloMin: number | null | undefined): numb
 export const HORA_DE_INICIO_POR_DEFECTO = '08:00'
 
 /**
+ * «Primera salida» del torneo (`tournaments.first_tee_time`, borrador `first_tee_time`): «HH:MM» de 00:00 a 23:59. La
+ * misma regla que el CHECK de la columna (migración 20261218120000).
+ */
+export const PRIMERA_SALIDA_RE = /^([01]\d|2[0-3]):[0-5]\d$/
+
+/**
+ * La hora con que parte el panel al armar las salidas: la primera salida que eligió el organizador o, sin ella (torneo de
+ * antes, columna todavía ausente en la base, valor raro), `HORA_DE_INICIO_POR_DEFECTO`.
+ */
+export function primeraSalidaDelTorneo(valor: unknown): string {
+  return primeraSalidaElegida(valor) ?? HORA_DE_INICIO_POR_DEFECTO
+}
+
+/** La primera salida que el organizador eligió, o null si no eligió ninguna válida. Lo que se guarda en el torneo. */
+export function primeraSalidaElegida(valor: unknown): string | null {
+  return typeof valor === 'string' && PRIMERA_SALIDA_RE.test(valor) ? valor : null
+}
+
+/**
  * La hora de inicio que se usa de verdad, en minutos desde medianoche: «HH:MM» (o «HH:MM:SS») válida; vacía o
  * inválida → `HORA_DE_INICIO_POR_DEFECTO` (si no, se escribiría «NaN:NaN»). Mismo criterio que `intervaloDeSalida`.
  */

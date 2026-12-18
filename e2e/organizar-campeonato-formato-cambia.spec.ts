@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { entrarAlEditorDesdeCero as entrarAlEditor, proBloqueadoEsperado } from './helpers/organizador-editor'
+import { entrarAlEditorDesdeCero, irAlPaso, proBloqueadoEsperado } from './helpers/organizador-editor'
 
 /**
  * E2E — Organizar Campeonato: cambiar formato cambia las secciones visibles.
@@ -32,13 +32,23 @@ test.beforeEach(async () => {
   }
 })
 
-/** Click sobre un chip de formato (un <button> dentro del row de chips). */
+/** El formato y el Gross/Neto viven en el paso 3, «Cómo se juega». */
+async function entrarAlEditor(page: Page): Promise<void> {
+  await entrarAlEditorDesdeCero(page)
+  await irAlPaso(page, 'como')
+}
+
+/** El formato es una lista de opción única (role="radio") en el paso 3. */
 async function elegirFormato(page: Page, label: RegExp): Promise<void> {
-  // El chip está dentro de la sección "Cómo juegan" — usamos getByRole('button') con name.
-  // El primer match es el chip (los headings no son botones).
-  const chip = page.getByRole('button', { name: label }).first()
-  await expect(chip).toBeVisible()
-  await chip.click()
+  const opcion = page.getByRole('radiogroup', { name: 'Formato' }).getByRole('radio', { name: label })
+  await expect(opcion).toBeVisible()
+  await opcion.click()
+  await expect(opcion).toHaveAttribute('aria-checked', 'true')
+}
+
+/** Equipos, llaves de Match Play y tabla Stableford van plegadas en «Más opciones». */
+async function abrirMasOpciones(page: Page): Promise<void> {
+  await page.getByText('Más opciones', { exact: true }).click()
 }
 
 test.describe('Organizar Campeonato — formato dispara secciones', () => {
@@ -47,6 +57,7 @@ test.describe('Organizar Campeonato — formato dispara secciones', () => {
 
     // Cambiar formato → Scramble
     await elegirFormato(page, /^Scramble$/)
+    await abrirMasOpciones(page)
 
     // EquiposSection (h2 = "Equipos") debe aparecer
     await expect(page.getByRole('heading', { name: /^Equipos$/i })).toBeVisible({
@@ -58,6 +69,9 @@ test.describe('Organizar Campeonato — formato dispara secciones', () => {
     await entrarAlEditor(page)
 
     await elegirFormato(page, /^Match Play$/)
+    // En el paso, «Juegan» Individual / Dos equipos; las llaves, en «Más opciones»
+    await expect(page.getByRole('button', { name: 'Dos equipos', exact: true })).toBeVisible()
+    await abrirMasOpciones(page)
 
     // MatchPlaySection (h2 = "Match Play")
     await expect(page.getByRole('heading', { name: /^Match Play$/i })).toBeVisible({
@@ -78,7 +92,7 @@ test.describe('Organizar Campeonato — formato dispara secciones', () => {
 
     await entrarAlEditor(page)
     await elegirFormato(page, /^Match Play$/)
-    await expect(page.getByRole('heading', { name: /^Match Play$/i })).toBeVisible({ timeout: 5_000 })
+    await expect(page.getByRole('button', { name: 'Dos equipos', exact: true })).toBeVisible({ timeout: 5_000 })
 
     const grossChip = page.getByRole('button', { name: /^Gross$/i }).first()
     const netoChip = page.getByRole('button', { name: /^Neto/i }).first()
@@ -111,6 +125,7 @@ test.describe('Organizar Campeonato — formato dispara secciones', () => {
     await entrarAlEditor(page)
 
     await elegirFormato(page, /^Stableford$/)
+    await abrirMasOpciones(page)
 
     // StablefordSection (h2 = "Tabla de puntos Stableford")
     await expect(page.getByRole('heading', { name: /Tabla de puntos Stableford/i })).toBeVisible({

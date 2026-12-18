@@ -4,7 +4,7 @@
 
 import { formatLabel } from '@/golf/core/rules'
 import { torneoVisiblePublicamente } from '@/golf/tournament-status'
-import { hoyosDeLaRondaDelTorneo } from './tarjeta-del-grupo'
+import { hoyosDeLaRondaDelTorneo, puedeSalirPorElDiez, type HoyoDeSalidaDelTorneo } from './tarjeta-del-grupo'
 
 /** Lo que la portada necesita de cada torneo. */
 export interface TorneoDeLaPortada {
@@ -69,14 +69,43 @@ export function ofreceHojaSoyJugador(args: { enEvento: EnEvento; puedeAnotar: bo
 export const NOMBRE_EVENTO_MAX = 80
 
 /**
- * «Hoyos 1-9», «Hoyos 10-18» o «18 hoyos». Los hoyos salen de `hoyosDeLaRondaDelTorneo` (la fuente del motor), así
- * que un 9 que no puede salir por el 10 dice lo que de verdad juega.
+ * FUENTE ÚNICA del nombre de cada nueve. `hoyos` es el rótulo de la portada y del selector («Hoyos 1-9»); `jerga` es como
+ * se dice en la cancha (paso «Cancha» del diseño v4: «Front 9 · Out»). Jerga de golf, no se traduce.
  */
-export function etiquetaDeLosHoyos(t: Pick<TorneoDeLaPortada, 'hole_count' | 'hoyo_inicio' | 'formato_juego'>): string {
+export const NUEVES: Readonly<Record<HoyoDeSalidaDelTorneo, { hoyos: string; jerga: string }>> = {
+  1: { hoyos: 'Hoyos 1-9', jerga: 'Front 9 · Out' },
+  10: { hoyos: 'Hoyos 10-18', jerga: 'Back 9 · In' },
+}
+
+/** El nombre en la cancha de cada nueve, por hoyo de salida (`NUEVES[h].jerga`). */
+export const NOMBRE_DEL_NUEVE: Readonly<Record<HoyoDeSalidaDelTorneo, string>> = { 1: NUEVES[1].jerga, 10: NUEVES[10].jerga }
+
+/**
+ * «Hoyos 1-9», «Hoyos 10-18» o «18 hoyos» (con `estilo: 'jerga'`, «Front 9 · Out» / «Back 9 · In»). Los hoyos salen de
+ * `hoyosDeLaRondaDelTorneo` (la fuente del motor), así que un 9 que no puede salir por el 10 dice lo que de verdad juega.
+ */
+export function etiquetaDeLosHoyos(
+  t: Pick<TorneoDeLaPortada, 'hole_count' | 'hoyo_inicio' | 'formato_juego'>,
+  estilo: 'hoyos' | 'jerga' = 'hoyos',
+): string {
   const n = t.hole_count === 9 ? 9 : 18
   if (n === 18) return '18 hoyos'
-  const hoyos = hoyosDeLaRondaDelTorneo(t.hoyo_inicio, n, t.formato_juego)
-  return `Hoyos ${Math.min(...hoyos)}-${Math.max(...hoyos)}`
+  const salida: HoyoDeSalidaDelTorneo = Math.min(...hoyosDeLaRondaDelTorneo(t.hoyo_inicio, n, t.formato_juego)) === 10 ? 10 : 1
+  return NUEVES[salida][estilo]
+}
+
+/**
+ * FUENTE ÚNICA de «un Back 9 que el formato elegido no juega»: un 9 por el 10 al que le pusieron un formato que no puede
+ * salir por el 10 (`puedeSalirPorElDiez`). Se publica/guarda por el 1 (`hoyoDeSalidaEfectivo`), así que se avisa: crear
+ * torneo (paso 3) y Editar torneo usan esta misma regla y este mismo texto.
+ */
+export function vuelveAlFront(holeCount: number | null | undefined, hoyoInicio: unknown, formato: string | null | undefined): boolean {
+  return holeCount === 9 && hoyoInicio === 10 && !puedeSalirPorElDiez(9, formato)
+}
+
+/** El aviso de `vuelveAlFront`: «Match Play no se juega por el Back 9: el torneo sale por el Front 9 · Out.» */
+export function avisoDeVueltaAlFront(formato: string): string {
+  return `${formatLabel(formato)} no se juega por el ${NUEVES[10].jerga.split(' · ')[0]}: el torneo sale por el ${NUEVES[1].jerga}.`
 }
 
 /** Bajada del botón: «Match Play Neto · Hoyos 1-9», «Scramble Neto · Hoyos 10-18». Formato con `formatLabel` (canónico). */

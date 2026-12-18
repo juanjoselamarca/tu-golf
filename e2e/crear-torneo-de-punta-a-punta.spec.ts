@@ -4,6 +4,7 @@ import { getTestUserId } from './helpers/ronda-fixture'
 import { tapNav } from './helpers/tap-nav'
 import { TAP_COOLDOWN_MS } from '../src/hooks/useTapGuard'
 import { borrarTorneosDePrueba, capturar, fechaEn, listaParaPegar, ponerTema, PREFIJO_TOQUES } from './helpers/crear-torneo-toques'
+import { elegirCanchaEnElPaso, irAlPaso } from './helpers/organizador-editor'
 
 /**
  * Crear un torneo de punta a punta, como un organizador apurado (misión del 16-dic-2026, etapa 4): recargar a mitad
@@ -33,18 +34,16 @@ async function torneosConNombre(nombre: string) {
   return data ?? []
 }
 
-async function elegirCancha(page: Page) {
-  await page.getByRole('textbox', { name: 'Buscar cancha' }).fill('Leones')
-  await page.locator('div[style*="cursor: pointer"]').filter({ hasText: /Leones/ }).first().click()
-}
 
 test('recargar a mitad del editor no pierde lo escrito; el doble toque en crear y volver atrás dejan un solo torneo', async ({ page }) => {
   await page.goto('/organizador/nuevo')
   await expect(page.locator('#t-name')).toBeFocused({ timeout: 30_000 })
   await page.locator('#t-name').fill(NOMBRE)
   await page.locator('#t-date').fill(fechaEn(9))
+  await page.getByRole('button', { name: 'Siguiente', exact: true }).click()
+  await elegirCanchaEnElPaso(page, 'Leones')
+  await page.getByRole('button', { name: 'Siguiente', exact: true }).click()
   await page.getByRole('button', { name: 'Neto', exact: true }).click()
-  await elegirCancha(page)
   await expect(page).toHaveURL(/draft=/)
 
   // El borrador se guarda solo: se espera a que lo escrito llegue a la base antes de recargar, como haría el teléfono
@@ -58,6 +57,7 @@ test('recargar a mitad del editor no pierde lo escrito; el doble toque en crear 
   await page.reload()
   await expect(page.locator('#t-name')).toHaveValue(NOMBRE, { timeout: 30_000 })
   await expect(page.locator('#t-date')).toHaveValue(fechaEn(9))
+  await irAlPaso(page, 'como')
   await expect(page.getByRole('button', { name: 'Neto', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await capturar(page, 'punta-editor-tras-recargar')
 
