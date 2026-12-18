@@ -20,6 +20,7 @@ import { puedeSalirPorElDiez } from '@/golf/torneo/tarjeta-del-grupo'
 import { excedeRondasDeTorneo } from '@/golf/tournament-rounds'
 import { leerHandicapDeEquipo } from '@/lib/draft/team-config-legacy'
 import { esModoHcpWhs, sinIndiceEnNingunaParte, type InscritoConIndice } from '@/golf/core/compute-player-course-hcp'
+import { elTeeDecideElHcp } from '@/golf/courses/jugadores-sin-tee'
 import { ladoDeLaCategoria, ladosDeLaCopa } from './copa'
 import { conJugadores, jugadoresSinGrupo, matchCompleto, soloAprobados } from './integrantes-de-los-grupos'
 
@@ -72,6 +73,13 @@ export interface TorneoParaIniciarMotivo {
    * enfrenta a uno de cada equipo. `undefined` = no leídas: no se bloquea por esto.
    */
   categorias?: ReadonlyArray<{ id: string; name: string }>
+  /** `tournaments.modo_juego`: en neto WHS el tee decide el HCP (`motivoSinTee`). */
+  modoJuego?: string | null
+  /**
+   * Aprobados sin NINGÚN tee resuelto (`idsSinTee`: ni el propio, ni el de su categoría, ni el del torneo; vacío si la
+   * cancha no tiene tees). `undefined` = tees no leídos: no se bloquea por esto.
+   */
+  sinTeeIds?: readonly string[]
 }
 
 /** Un torneo de varias rondas no se puede iniciar todavía (ver `motivoParaNoIniciar`). */
@@ -137,18 +145,15 @@ export function motivoParaNoIniciar(
   const ungrouped = jugadoresSinGrupo(approvedPlayers, groups)
   if (ungrouped.length > 0) return motivoSinGrupo(ungrouped)
 
-  // Un grupo enlazado con un integrante fuera de la tarjeta: o lo está armando
-  // otro inicio en este momento, o viene de un intento anterior al todo-o-nada.
-  // Saltarlo (ya tiene ronda) iniciaría el torneo con ese jugador sin poder anotar.
-  const incompletos = groups.filter(grupoEnlazadoIncompleto)
-  if (incompletos.length > 0) {
-    return `La tarjeta de ${listaCorta(incompletos.map((g) => `"${g.name}"`))} está incompleta. Si alguien más está iniciando el torneo, espera unos segundos y recarga; si sigue así, escríbenos a soporte.`
-  }
+  const motivoTarjetas = motivoTarjetasIncompletas(groups)
+  if (motivoTarjetas) return motivoTarjetas
 
   const motivoMatch = motivoGruposDeMatchPlay(format, groups)
   if (motivoMatch) return motivoMatch
   const motivoEquipos = motivoEquiposDeLaCopa(format, approvedPlayers, groups, torneo.categorias)
   if (motivoEquipos) return motivoEquipos
+  const motivoTee = motivoSinTee(format, approvedPlayers, torneo)
+  if (motivoTee) return motivoTee
 
   // `isTeamFormat` = `isProducerTeamFormat` (teamRounds.ts es su alias).
   if (isTeamFormat(format)) {
@@ -156,16 +161,57 @@ export function motivoParaNoIniciar(
     if (motivoTamano) return motivoTamano
     const motivoSinWhs = motivoCopaDeNueveSinWhs(format, torneo, groups)
     if (motivoSinWhs) return motivoSinWhs
-    // El comité puede fijar el de una pareja y dejar el resto calculado (por pareja, decisión 02-dic). Su número va
-    // en la escala del HCP visible y se juega tal cual: 18 hoyos, o los 9 que se juegan en una copa de 9 (Juanjo 8-dic).
-    const handicap = leerHandicapDeEquipo(teamConfig)
-    const motivoHcp = hayHandicapDelComite(format, groups)
-      ? motivoHandicapDelComite(groups, escalaDelHcpVisible({ hole_count: torneo.holeCount, formato_juego: format }).hoyos) ??
-        motivoHandicapDeEquipo(format, groups, handicap)
-      : motivoHandicapDeEquipo(format, groups, handicap)
+    const motivoHcp = motivoHandicapDeLosGrupos(format, groups, teamConfig, torneo)
     if (motivoHcp) return motivoHcp
   }
   return motivoAnotadores(approvedPlayers, groups, torneo.organizerId)
+}
+
+/**
+ * Un grupo enlazado con un integrante fuera de la tarjeta: o lo está armando otro inicio en este momento, o viene de
+ * un intento anterior al todo-o-nada. Saltarlo (ya tiene ronda) iniciaría el torneo con ese jugador sin poder anotar.
+ */
+export function motivoTarjetasIncompletas(groups: GrupoParaIniciar[]): string | null {
+  const incompletos = groups.filter(grupoEnlazadoIncompleto)
+  if (incompletos.length === 0) return null
+  return `La tarjeta de ${listaCorta(incompletos.map((g) => `"${g.name}"`))} está incompleta. Si alguien más está iniciando el torneo, espera unos segundos y recarga; si sigue así, escríbenos a soporte.`
+}
+
+/**
+ * El hándicap de cada pareja o equipo (formatos de equipo). El comité puede fijar el de una pareja y dejar el resto
+ * calculado (por pareja, decisión 02-dic). Su número va en la escala del HCP visible y se juega tal cual: 18 hoyos, o
+ * los 9 que se juegan en una copa de 9 (Juanjo 8-dic). Se arregla en «Grupos».
+ */
+export function motivoHandicapDeLosGrupos(
+  format: string | null,
+  groups: GrupoParaIniciar[],
+  teamConfig: unknown,
+  torneo: Pick<TorneoParaIniciarMotivo, 'holeCount'>,
+): string | null {
+  if (!isTeamFormat(format)) return null
+  const handicap = leerHandicapDeEquipo(teamConfig)
+  return hayHandicapDelComite(format, groups)
+    ? motivoHandicapDelComite(groups, escalaDelHcpVisible({ hole_count: torneo.holeCount, formato_juego: format }).hoyos) ??
+      motivoHandicapDeEquipo(format, groups, handicap)
+    : motivoHandicapDeEquipo(format, groups, handicap)
+}
+
+/**
+ * Un aprobado sin ningún tee en un torneo neto con hándicap WHS: su HCP saldría del rating general de la cancha, no del
+ * tee que juega (WHS 6.1; en Hacienda Chicureo blanco, damas y varones difieren unos 8 golpes). Diseño v4 (17-dic,
+ * pantalla 9): «Falta el tee de Jugador 9 · Sin tee no hay HCP para su match». Un tee sugerido (de la categoría o del
+ * torneo) ya resuelve: no bloquea. Gross, HCP crudo o cancha sin tees: no bloquea.
+ */
+export function motivoSinTee(
+  format: string | null,
+  approvedPlayers: JugadorParaIniciar[],
+  torneo: Pick<TorneoParaIniciarMotivo, 'hcpCalcMode' | 'modoJuego' | 'sinTeeIds'>,
+): string | null {
+  if (!elTeeDecideElHcp(torneo.hcpCalcMode, torneo.modoJuego)) return null
+  const ids = new Set(torneo.sinTeeIds ?? [])
+  const sinTee = approvedPlayers.filter((p) => ids.has(p.id))
+  if (sinTee.length === 0) return null
+  return `Falta el tee de ${listaCorta(sinTee.map(playerName))} · Sin tee no hay HCP para su ${isMatchPlayFormat(format) ? 'match' : 'neto'}`
 }
 
 /**

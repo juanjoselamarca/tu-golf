@@ -85,7 +85,7 @@ describe('TarjetaDeInscripcion', () => {
 })
 
 const fila = (f: Partial<FilaParaJugar> & Pick<FilaParaJugar, 'clave' | 'estado'>): FilaParaJugar => ({
-  titulo: f.clave, detalle: 'd', bloquea: f.estado === 'falta', sugerido: false, pendientes: null, equipos: null, donde: 'grupos', ...f,
+  titulo: f.clave, detalle: 'd', bloquea: f.estado === 'falta', sugerido: false, pendientes: null, equipos: null, donde: 'grupos', sinIndiceNombrados: [], ...f,
 })
 
 describe('SeccionParaJugar', () => {
