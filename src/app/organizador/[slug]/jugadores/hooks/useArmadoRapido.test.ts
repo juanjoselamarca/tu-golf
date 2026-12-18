@@ -47,6 +47,7 @@ import { propuestaDelCruce } from './entradaDelCruce'
 import { grupoDelPanel } from './useGroups'
 import { huellaDeLaPropuesta } from '@/golf/torneo/armado-de-matches'
 import { ladoDeLaCategoria } from '@/lib/data/tournaments/copa'
+import { huellaDeLosEquipos, propuestaDeEquipos, type EleccionDelTrio } from './propuestaDeEquipos'
 
 const lados = { A: { id: 'cat-j', nombre: 'Junior' }, B: { id: 'cat-s', nombre: 'Senior' } }
 const p = (id: string, cat: string, hcp: number | null, user: string | null = `u-${id}`) =>
@@ -518,5 +519,56 @@ describe('useArmadoRapido · sumarAlTrio (scramble de parejas con impares)', () 
     expect(db.limpiarHandicapDelComite).toHaveBeenCalledWith({}, ['E3'])
     expect(onHandicapBorrado).toHaveBeenCalled()
     expect(showWarning).toHaveBeenCalledWith('Revisa el HCP del equipo', expect.stringContaining('30 %, 20 % y 10 %'))
+  })
+})
+
+describe('useArmadoRapido · «Usar estos equipos» (pantalla 12)', () => {
+  const inscrito = (id: string, indice: number) => ({ id, status: 'approved', user_id: `u-${id}`, profiles: { name: `Jugador ${id}`, indice } })
+  const siete = [inscrito('1', 2), inscrito('2', 6), inscrito('3', 4), inscrito('4', 9), inscrito('5', 8), inscrito('6', 15), inscrito('7', 12)]
+  const torneo = (teamConfig: unknown = { size: 2, handicap: { modo: 'oficial' } }) =>
+    ({ id: 't1', date_start: '2026-12-10', organizer_id: 'org', hcp_calc_mode: 'whs', format: 'scramble', formato_juego: 'scramble', team_config: teamConfig })
+  const horario = { inicio: '08:00', intervalo: 10, porSalida: 2 }
+  const de2 = { tamano: 2, orden: 'lista', unidad: { uno: 'pareja', varios: 'parejas' }, equipos: true } as const
+  const montarEquipos = (ps: unknown[], teamConfig?: unknown) => renderHook(() => useArmadoRapido({
+    tournament: torneo(teamConfig) as never, players: ps as never[], lados: null, gruposFijos: false, fetchGroups, onHandicapBorrado, horario,
+  }))
+  const huella = (ps: unknown[], eleccion: EleccionDelTrio) => huellaDeLosEquipos(propuestaDeEquipos(ps as never[], filas.map((f) => grupoDelPanel(f as never, ps as never[])), torneo() as never, { tamano: 2, unidad: 'pareja', horario, eleccion }))
+
+  it('con el trío elegido escribe exactamente lo que se vio: tres equipos, el séptimo en la pareja más alta', async () => {
+    const h = montarEquipos(siete)
+    const vista = huella(siete, 'trio')
+    await act(async () => { await h.result.current.armarGrupos({ ...de2, propuesta: { huella: vista, eleccion: 'trio' } }) })
+    const entradas = db.addPlayersToGroups.mock.calls[0][1] as Array<{ groupId: string; playerId: string }>
+    const creados = (db.createGroups.mock.calls[0][1] as Array<{ name: string }>).map((g) => `nuevo-${g.name}`)
+    expect(creados).toHaveLength(3)
+    expect(entradas.filter((e) => e.groupId === creados[2]).map((e) => e.playerId)).toEqual(['5', '6', '7'])
+    expect(showWarning).not.toHaveBeenCalled()
+  })
+
+  it('«Esperar»: arma las parejas y deja al séptimo sin pareja', async () => {
+    const h = montarEquipos(siete)
+    await act(async () => { await h.result.current.armarGrupos({ ...de2, propuesta: { huella: huella(siete, 'esperar'), eleccion: 'esperar' } }) })
+    const entradas = db.addPlayersToGroups.mock.calls[0][1] as Array<{ playerId: string }>
+    expect(entradas.map((e) => e.playerId)).toEqual(['1', '2', '3', '4', '5', '6'])
+  })
+
+  it('si la lista cambió entre lo que se vio y el toque (o falta elegir), no escribe nada y avisa', async () => {
+    const vista = huella(siete, 'trio')
+    const h = montarEquipos([...siete, inscrito('8', 1)])
+    await act(async () => { await h.result.current.armarGrupos({ ...de2, propuesta: { huella: vista, eleccion: 'trio' } }) })
+    expect(db.createGroups).not.toHaveBeenCalled()
+    expect(showWarning).toHaveBeenCalledWith('La lista cambió', 'Revísala antes de usar los equipos.')
+    const h2 = montarEquipos(siete)
+    await act(async () => { await h2.result.current.armarGrupos({ ...de2, propuesta: { huella: huella(siete, null), eleccion: null } }) })
+    expect(db.createGroups).not.toHaveBeenCalled()
+  })
+
+  it('trío con un % personalizado de parejas: se arma y avisa que falta su HCP a mano', async () => {
+    const pers = { size: 2, handicap: { modo: 'personalizado', porcentajes: [40, 10] } }
+    const h = montarEquipos(siete, pers)
+    const vista = huellaDeLosEquipos(propuestaDeEquipos(siete as never[], [], torneo(pers) as never, { tamano: 2, unidad: 'pareja', horario, eleccion: 'trio' }))
+    await act(async () => { await h.result.current.armarGrupos({ ...de2, propuesta: { huella: vista, eleccion: 'trio' } }) })
+    expect(db.addPlayersToGroups).toHaveBeenCalled()
+    expect(showWarning).toHaveBeenCalledWith('Falta el HCP del equipo', expect.stringContaining('ahora es de 3'))
   })
 })
