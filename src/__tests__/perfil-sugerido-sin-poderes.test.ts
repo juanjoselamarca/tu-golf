@@ -262,9 +262,10 @@ function exposicionesSinNombrarla(sql: string): string[] {
       ['variable %rowtype', new RegExp(String.raw`${TABLA}%rowtype`, 'i')],
       ['vista sobre la tabla', /\bcreate\s+(?:or\s+replace\s+)?(?:materialized\s+)?view\b/i],
       // El trigger recibe NEW/OLD: la fila entera, perfil_sugerido_id incluido. Única excepción: el que solo
-      // ejecuta public.update_updated_at() (cierre automático) o public.skins_congelado_jugador() (Skins congelado);
+      // ejecuta public.update_updated_at() (cierre automático) o public.skins_congelado_jugador() (Skins congelado) o
+      // public.ronda_libre_jugadores_scores_por_la_tabla() (golpes por la tabla, 14-dic);
       // sus cuerpos los fijan los tests de abajo.
-      ['trigger sobre la tabla', /\bcreate\s+(?:or\s+replace\s+)?(?:constraint\s+)?trigger\b(?![\s\S]*\bexecute\s+(?:function|procedure)\s+"?public"?\."?(?:update_updated_at|skins_congelado_jugador)"?\s*\(\s*\)\s*;?\s*$)/i],
+      ['trigger sobre la tabla', /\bcreate\s+(?:or\s+replace\s+)?(?:constraint\s+)?trigger\b(?![\s\S]*\bexecute\s+(?:function|procedure)\s+"?public"?\."?(?:update_updated_at|skins_congelado_jugador|ronda_libre_jugadores_scores_por_la_tabla)"?\s*\(\s*\)\s*;?\s*$)/i],
       ['SELECT *', /\bselect\s+(?:distinct\s+)?\*/i],
       ['RETURNING *', /\breturning\s+\*/i],
       ['alias.*', new RegExp(String.raw`(?:^|[^\w"])(?:${nombres})\.\*`, 'i')],
@@ -316,6 +317,23 @@ describe('perfil_sugerido_id no se expone sin nombrarla', () => {
         const sueltas = cuerpo.match(new RegExp(String.raw`\b${fila}\b(?!\.)`, 'gi'))?.length
         expect(sueltas, f).toBe((cuerpo.match(new RegExp(String.raw`\bRETURN ${fila}\b`, 'gi')) ?? []).length)
       }
+    }
+  })
+
+  it('el trigger de golpes por la tabla solo lee scores y ronda_id de NEW/OLD, en todas sus definiciones', () => {
+    const definiciones = migrationFiles().flatMap(f => {
+      const def = functionDefinition(stripSqlComments(readMigration(f)), 'public.ronda_libre_jugadores_scores_por_la_tabla')
+      return def ? [{ f, def }] : []
+    })
+    expect(definiciones.length).toBeGreaterThan(0)
+    for (const { f, def } of definiciones) {
+      const cuerpo = /\$(\w*)\$([\s\S]*?)\$\1\$/.exec(def)?.[2] ?? ''
+      expect(cuerpo, f).not.toContain(COLUMNA)
+      const usos = [...cuerpo.matchAll(/\b(NEW|OLD)\b(\.\w+)?/gi)].map(m => `${m[1].toUpperCase()}${m[2] ?? ''}`)
+      expect(new Set(usos), f).toEqual(new Set(['NEW.scores', 'OLD.scores', 'NEW.ronda_id', 'NEW']))
+      // NEW sin columna solo como valor de retorno: nunca pasado a una función ni serializado.
+      const sueltas = cuerpo.match(/\bNEW\b(?!\.)/gi)?.length
+      expect(sueltas, f).toBe((cuerpo.match(/\bRETURN NEW\b/gi) ?? []).length)
     }
   })
 
