@@ -177,22 +177,17 @@ export default function IndividualLeaderboard({
           </tr>
         </thead>
         <tbody>
-          {sorted.map((p, idx) => {
+          {sorted.map((p) => {
             // Sin hoyos jugados no hay score: se muestra "—", nunca un número
             // derivado de totales en cero (así aparecía un líder a −60).
             const played = hasPlayData({ holesPlayed: p.thru })
             const posicion = positions.get(p.id) ?? null
             const isLeader = played && esPrimerLugar(posicion)
-            const isEvenRow = idx % 2 === 1
             const isFinished = p.thru >= holeCount
             const notStarted = p.thru <= 0
 
             const rowStyle: React.CSSProperties = {
-              background: isLeader
-                ? 'var(--leader-row-bg)'
-                : isEvenRow
-                  ? 'var(--zebra-row-bg)'
-                  : undefined,
+              background: isLeader ? 'var(--leader-row-bg)' : undefined,
               // Sin empezar: atenuada por COLOR (--text-3), no por opacity, que bajaba todo texto de la fila (también el
               // HCP de la segunda línea) de AA. Las celdas que fijan color propio ya lo hacen tenue o AA por su cuenta.
               color: notStarted ? 'var(--text-3)' : undefined,
