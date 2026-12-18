@@ -248,7 +248,7 @@ export default function TournamentDraftEditor({
   const siguiente = pasoSiguiente(paso)
 
   return (
-    <div style={pageStyle}>
+    <div style={{ ...pageStyle, display: 'flex', flexDirection: 'column' }}>
       <DraftEditorStyles />
 
       <div className="draft-editor-page" style={pageInnerStyle}>
@@ -371,8 +371,10 @@ export default function TournamentDraftEditor({
 const pageInnerStyle: React.CSSProperties = {
   maxWidth: 880,
   margin: '0 auto',
-  // El pie va pegado abajo aunque el paso sea corto (diseño v4): la página llena el alto bajo la barra de arriba.
-  minHeight: 'calc(100dvh - var(--navbar-height))',
+  // El pie va pegado abajo aunque el paso sea corto (diseño v4): la página crece hasta el alto que le deja el layout
+  // (flex, sin 100dvh: con las barras, una página corta medida por la pantalla entera se desborda).
+  flex: '1 0 auto',
+  width: '100%',
   boxSizing: 'border-box',
   padding: '16px 16px 0',
   display: 'flex',
