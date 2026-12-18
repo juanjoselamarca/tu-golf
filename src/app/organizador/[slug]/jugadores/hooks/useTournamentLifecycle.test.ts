@@ -404,10 +404,13 @@ describe('useTournamentLifecycle — motivo para no iniciar', () => {
     )
   })
 
-  it('LB Open: con hándicap del comité la configuración de equipo igual tiene que servir (con ella se lleva a 9 hoyos)', () => {
+  it('LB Open: el equipo con hándicap del comité no usa la configuración; el que no lo tiene sí la necesita', () => {
+    // `handicapsDeEquipoDelComite` juega el número del comité tal cual (18 hoyos o copa de 9): no lee los %.
     const args = buildArgsSizes('scramble', [2, 2])
     ;(args.tournament as unknown as { team_config: unknown }).team_config = { handicap: { modo: 'personalizado', porcentajes: [35, 25, 15] } }
     args.groups.forEach((g) => { g.handicap_comite = 7 })
+    expect(renderHook(() => useTournamentLifecycle(args)).result.current.motivoNoIniciar).toBeNull()
+    args.groups[1].handicap_comite = null
     expect(renderHook(() => useTournamentLifecycle(args)).result.current.motivoNoIniciar).toMatch(/personalizado/)
   })
 
