@@ -79,6 +79,14 @@ test('pantalla 6: tees sugeridos por equipo, fotos 390 px y «Confirmar los N su
   await expect(p.getByTestId('panel-para-jugar')).toContainText('Falta el tee de Jugador 9', { timeout: 30_000 })
   await p.screenshot({ path: join(DIR, 'panel-claro.png') })
 
+  // Tocar la fila «Tees y HCP» lleva a la tabla de inscritos, no al tope de la pestaña.
+  await p.getByTestId('panel-para-jugar').getByRole('button', { name: /Tees y HCP/ }).click()
+  await expect(p.getByRole('button', { name: 'Confirmar los 9 sugeridos' })).toBeVisible({ timeout: 30_000 })
+  await expect.poll(async () => p.locator('#tabla-de-inscritos').evaluate((el) => Math.round(el.getBoundingClientRect().top)), { timeout: 5_000 })
+    .toBeLessThan(120)
+  await p.waitForTimeout(400)
+  await p.screenshot({ path: join(DIR, '06-desde-el-panel-claro.png') })
+
   // Confirmar en un toque: se guardan los 9 con el tee que se sugería y el botón desaparece.
   await p.goto(url)
   await p.getByRole('button', { name: 'Confirmar los 9 sugeridos' }).click()

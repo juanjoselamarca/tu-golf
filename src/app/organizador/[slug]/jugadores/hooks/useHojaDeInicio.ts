@@ -3,12 +3,14 @@
 import { useMemo, useState } from 'react'
 import { resolveFormatoJuego } from '@/golf/formats'
 import { inscritoAprobado } from '@/golf/tournament-status'
-import { playerGenderOf, resolvePlayerTee, type CourseTeeRow } from '@/golf/courses/resolve-player-tee'
+import type { CourseTeeRow } from '@/golf/courses/resolve-player-tee'
+import { teeDelInscrito } from '@/golf/courses/tee-sugerido'
 import { listaDeChequeoDeInicio, type ListaDeChequeoDeInicio } from '@/lib/data/tournaments/lista-de-chequeo-de-inicio'
 import type { Player, Tournament, TournamentGroup } from '../types'
 
 /**
- * Aprobados a los que ningún tee les calza (el mismo resolver que el motor y la sección de tees). Sin tees en la
+ * Aprobados a los que ningún tee les calza (`teeDelInscrito` en `sin_tee`: el mismo predicado que la lista y el
+ * botón «Confirmar los N sugeridos»). Sin tees en la
  * cancha no hay nada que elegir: nadie falta.
  */
 export function idsSinTee(
@@ -19,13 +21,7 @@ export function idsSinTee(
   if (courseTees.length === 0) return []
   return inscritos
     .filter((p) => inscritoAprobado(p.status))
-    .filter((p) => resolvePlayerTee({
-      playerTeeId: p.tee_id ?? null,
-      categoryDefaultTeeColor: p.categories?.default_tee_color ?? null,
-      tournamentTeesGlobal,
-      courseTees,
-      playerGender: playerGenderOf(p),
-    }).tee == null)
+    .filter((p) => teeDelInscrito(p, { tournamentTeesGlobal, courseTees }).estado === 'sin_tee')
     .map((p) => p.id)
 }
 

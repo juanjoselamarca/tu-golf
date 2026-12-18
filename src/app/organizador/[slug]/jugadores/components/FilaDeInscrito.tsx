@@ -233,7 +233,7 @@ export function FilaDeInscrito({ p, c }: { p: Player; c: ContextoDeFila }) {
   )
 
   return (
-    <li role="row" style={{ display: 'grid', gridColumn: '1 / -1', gridTemplateColumns: 'subgrid', alignItems: 'center', padding: '10px 0', borderBottom: '1px solid var(--border)', opacity: aprobado ? 1 : 0.7 }}>
+    <li role="row" style={{ display: 'grid', gridColumn: '1 / -1', gridTemplateColumns: 'subgrid', alignItems: 'center', padding: whs && nueveQueJuega ? '10px 0 16px' : '10px 0', borderBottom: '1px solid var(--border)', opacity: aprobado ? 1 : 0.7 }}>
       <div role="cell" style={{ minWidth: 0 }}>
         <button
           type="button"
@@ -255,10 +255,11 @@ export function FilaDeInscrito({ p, c }: { p: Player; c: ContextoDeFila }) {
       {conTee && <div role="cell"><ChipDelTee p={p} c={c} nombre={nombre} estado={estadoDelTee} /></div>}
       <div role="cell" style={{ justifySelf: 'end' }}>{numeroInscrito}</div>
       {whs && (
-        // El nueve del HCP va bajo su casilla, en cursiva (inbox Juanjo 09-dic): «Front 9» o «Back 9», nada a 18.
-        <div role="cell" style={{ justifySelf: 'end', display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 2 }}>
+        // El nueve del HCP va bajo su casilla, en cursiva (inbox Juanjo 09-dic): «Front 9» o «Back 9», nada a 18. Fuera
+        // del flujo: así el HCP queda a la altura del índice (misma línea de números) y no lo empuja hacia arriba.
+        <div role="cell" style={{ justifySelf: 'end', position: 'relative' }}>
           <CeldaHcpDelInscrito playerId={p.id} nombre={nombre} inscrito={p.handicap_at_registration} hcp={hcp} aIndice={aIndice} editor={c.editor} falta={falta} escala={nueveQueJuega} plana="fuerte" vacio="—" />
-          {nueveQueJuega && <span aria-hidden data-testid="escala-del-hcp" style={{ fontSize: 12, fontStyle: 'italic', color: 'var(--text-2)', whiteSpace: 'nowrap' }}>{nueveQueJuega}</span>}
+          {nueveQueJuega && <span aria-hidden data-testid="escala-del-hcp" style={{ position: 'absolute', top: '100%', right: 4, marginTop: -8, fontSize: 12, lineHeight: '16px', fontStyle: 'italic', color: 'var(--text-2)', whiteSpace: 'nowrap' }}>{nueveQueJuega}</span>}
         </div>
       )}
       {(falta || error) && (
