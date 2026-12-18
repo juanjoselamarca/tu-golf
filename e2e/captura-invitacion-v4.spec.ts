@@ -1,0 +1,95 @@
+import { test, expect, type Browser, type Page } from '@playwright/test'
+import { copyFileSync, mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { adminClient, getTestUserId, sinError } from './helpers/ronda-fixture'
+import { limpiarTorneos, sembrarTorneoAbierto, type Jugador } from './helpers/torneo-por-grupos'
+
+/**
+ * Capturas de la invitación pública v4 (pantalla 5 del diseño del 17-dic) a 390 px, claro y oscuro, al lado del mockup,
+ * y de cada estado de hoy (cerrada, completa, ya inscrito, sin índice, sin sesión, comité y error de red). El torneo es
+ * real (base de pruebas); los estados se fuerzan editando la respuesta real de join-info en el navegador. No prueba
+ * nada que no prueben los unitarios: deja la evidencia para la revisión visual. Solo con `scripts/test-db/e2e-local.mjs`.
+ */
+const DIR = join(process.cwd(), '.claude', 'capturas-invitacion-v4')
+const MOCKUP = join(process.cwd(), 'docs', 'design-decisions', 'img', '2026-12-17-crear-torneo-v4', 'v4-05.png')
+const torneos: string[] = []
+test.afterAll(async () => { await limpiarTorneos(torneos) })
+
+const TEMAS = ['claro', 'oscuro'] as const
+type Tema = typeof TEMAS[number]
+type Cuerpo = Record<string, unknown> & { tournament: Record<string, unknown>; capacity: Record<string, unknown> }
+
+async function telefono(browser: Browser, baseURL: string | undefined, tema: Tema, conSesion: boolean): Promise<Page> {
+  const ctx = await browser.newContext({
+    viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, baseURL,
+    colorScheme: tema === 'oscuro' ? 'dark' : 'light', ...(conSesion ? { storageState: 'e2e/.auth/user.json' } : {}),
+  })
+  await ctx.addInitScript((t) => { try { localStorage.setItem('golfers-theme', t) } catch { /* sin storage */ } }, tema === 'oscuro' ? 'dark' : 'light')
+  return ctx.newPage()
+}
+
+const matches = (n: number) => Array.from({ length: n }, (_, i) => ({
+  nombre: `Match ${i + 1}`,
+  jugadores: [
+    { nombre: `Jugador ${2 * i + 1}`, indice: 8 + i, lado: 0 as const },
+    { nombre: `Jugador ${2 * i + 2}`, indice: 12 + i, lado: 1 as const },
+  ] satisfies Jugador[],
+}))
+
+function proximoSabado(): string {
+  const hoy = new Date(new Date().toLocaleDateString('en-CA', { timeZone: 'America/Santiago' }) + 'T12:00:00Z')
+  hoy.setUTCDate(hoy.getUTCDate() + (((6 - hoy.getUTCDay()) + 7) % 7 || 7))
+  return hoy.toISOString().slice(0, 10)
+}
+
+/** Cada estado: si va con sesión, qué espera ver y cómo se cambia la respuesta real (null = sin cambios; 'abortar' = sin red). */
+const ESTADOS: Array<{ n: string; sesion: boolean; ve: RegExp; cambio: ((c: Cuerpo) => void) | null | 'abortar' }> = [
+  { n: '05', sesion: true, ve: /^Inscribirme$/, cambio: null },
+  { n: 'cerrada', sesion: true, ve: /cerrad/i, cambio: (c) => { c.tournament.date_start = '2020-01-04' } },
+  { n: 'completo', sesion: true, ve: /Torneo completo/, cambio: (c) => { c.capacity = { full: true, maxPlayers: 12, approved: 12 } } },
+  { n: 'ya-inscrito', sesion: true, ve: /Ya estás inscrito/, cambio: (c) => { c.alreadyRegistered = true } },
+  { n: 'sin-indice', sesion: true, ve: /Necesitas tu índice/, cambio: (c) => { (c.profile as Record<string, unknown>).indice = null } },
+  { n: 'comite', sesion: true, ve: /comité/, cambio: (c) => { c.comite = { portada: null } } },
+  { n: 'sin-sesion-invitado', sesion: false, ve: /invitado/i, cambio: null },
+  { n: 'error-de-red', sesion: true, ve: /No pudimos cargar el torneo/, cambio: 'abortar' },
+]
+
+test('invitación v4: fotos 390 px claro y oscuro de la pantalla 5 y de cada estado', async ({ browser, baseURL }) => {
+  test.setTimeout(300_000)
+  mkdirSync(DIR, { recursive: true })
+  copyFileSync(MOCKUP, join(DIR, '05-mockup.png'))
+  const org = await getTestUserId()
+  const admin = adminClient()
+  const s = await sembrarTorneoAbierto({
+    organizerId: org, registro: torneos, slugPrefijo: 'e2e-invitacion-v4', nombre: 'LB Ryder Cup 2026', formato: 'match_play',
+    lados: ['Team Jr.', 'Team Sr.'], grupos: matches(4),
+  })
+  await sinError('fecha y cupo', admin.from('tournaments').update({ date_start: proximoSabado(), max_players: 12, status: 'open' }).eq('id', s.tournamentId).select('id'))
+  await sinError('sin matches', admin.from('tournament_groups').delete().eq('tournament_id', s.tournamentId).select('id'))
+  // El usuario e2e no está inscrito en su propio torneo: así se ve «Inscribirme».
+  await sinError('sin el usuario', admin.from('players').delete().eq('tournament_id', s.tournamentId).eq('user_id', org).select('id'))
+
+  for (const e of ESTADOS) {
+    for (const tema of TEMAS) {
+      const p = await telefono(browser, baseURL, tema, e.sesion)
+      if (e.cambio === 'abortar') {
+        await p.route('**/api/torneos/*/join-info', (r) => r.abort('internetdisconnected'))
+      } else if (e.cambio) {
+        const cambio = e.cambio
+        await p.route('**/api/torneos/*/join-info', async (r) => {
+          const res = await r.fetch()
+          const cuerpo = (await res.json()) as Cuerpo
+          cambio(cuerpo)
+          await r.fulfill({ response: res, json: cuerpo })
+        })
+      }
+      await p.goto(`/torneo/${s.slug}/unirse`)
+      await expect(p.getByText(e.ve).first()).toBeVisible({ timeout: 30_000 })
+      await p.waitForLoadState('networkidle', { timeout: 10_000 }).catch(() => {})
+      await p.waitForTimeout(700)
+      await p.screenshot({ path: join(DIR, `${e.n}-${tema}.png`) })
+      if (e.n === '05' || e.n === 'sin-sesion-invitado') await p.screenshot({ path: join(DIR, `${e.n}-${tema}-entera.png`), fullPage: true })
+      await p.context().close()
+    }
+  }
+})
