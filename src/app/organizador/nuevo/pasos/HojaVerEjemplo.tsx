@@ -1,0 +1,121 @@
+'use client'
+
+// src/app/organizador/nuevo/pasos/HojaVerEjemplo.tsx
+//
+// «Ver ejemplo» del paso 3 (diseño v4, mockup ver-ejemplo): una hoja «Así lo verán los jugadores» con el leaderboard
+// REAL. No dibuja una miniatura propia: elige el componente con la misma función que el en vivo
+// (`componenteDelLeaderboard`) y lo pinta con los datos de ejemplo (12 «Jugador N», `datos-de-ejemplo.ts`). Si el
+// leaderboard cambia, el ejemplo cambia solo. Sin fetch ni escrituras.
+
+import { BottomSheet } from '@/components/ui/BottomSheet'
+import type { TournamentConfig } from '@/lib/draft/types'
+import { componenteDelLeaderboard, varianteDelBorrador } from '@/lib/torneo/componente-del-leaderboard'
+import { copaDeEjemplo, equiposDeEjemplo, HOYOS_DEL_EJEMPLO, jugadoresDeEjemplo, matchesDeEjemplo } from '@/lib/torneo/datos-de-ejemplo'
+import { esCopaPorEquipos } from '@/golf/torneo/copa-por-equipos'
+import IndividualLeaderboard from '@/app/torneo/[slug]/en-vivo/formats/IndividualLeaderboard'
+import PadreHijoEnVivo from '@/app/torneo/[slug]/en-vivo/formats/PadreHijoEnVivo'
+import CopaRyder from '@/app/torneo/[slug]/en-vivo/formats/CopaRyder'
+import MatchPlayHeadToHead from '@/app/torneo/[slug]/en-vivo/formats/MatchPlayHeadToHead'
+import MatchPlayBracket from '@/app/torneo/[slug]/en-vivo/formats/MatchPlayBracket'
+import { lineaDeLoElegido } from './variantes'
+
+type ConfigDelEjemplo = Pick<TournamentConfig, 'format' | 'modo' | 'categories' | 'stableford_config'>
+
+export interface HojaVerEjemploProps {
+  abierta: boolean
+  onCerrar: () => void
+  config: ConfigDelEjemplo
+  /** «Puntos por hoyo: Propios» elegido aunque la tabla todavía sea la oficial. */
+  puntosPropios?: boolean
+}
+
+export function HojaVerEjemplo({ abierta, onCerrar, config, puntosPropios }: HojaVerEjemploProps) {
+  return (
+    <BottomSheet abierto={abierta} onCerrar={onCerrar} etiqueta="Así lo verán los jugadores">
+      <div style={cabezaStyle}>
+        <h2 style={tituloStyle}>Así lo verán los jugadores</h2>
+        <span style={etiquetaEjemploStyle}>ejemplo</span>
+      </div>
+      <p style={lineaStyle}>{lineaDeLoElegido(config, puntosPropios)}</p>
+      {/* `inert`: es una muestra; nada adentro se toca ni recibe foco (seguir, abrir un match, ir al panel). */}
+      <div data-testid="ejemplo-leaderboard" inert style={cajaStyle}>
+        <LeaderboardDeEjemplo config={config} />
+      </div>
+      <button type="button" onClick={onCerrar} style={listoStyle}>Listo</button>
+    </BottomSheet>
+  )
+}
+
+/** El componente que el en vivo pinta para este formato y variante, con los datos de ejemplo. */
+export function LeaderboardDeEjemplo({ config }: { config: ConfigDelEjemplo }) {
+  const format = config.format || 'stroke_play'
+  const modo = config.modo ?? 'gross'
+  // La misma variante con que el en vivo va a leer el torneo que sale de este borrador.
+  switch (componenteDelLeaderboard(format, varianteDelBorrador(config))) {
+    case 'individual': {
+      const f = format === 'stableford' ? 'stableford' : 'stroke_play'
+      return <IndividualLeaderboard players={jugadoresDeEjemplo(f, modo)} format={f} modo={modo} holeCount={HOYOS_DEL_EJEMPLO} />
+    }
+    case 'equipos': {
+      const f = format === 'scramble' || format === 'foursome' ? format : 'best_ball'
+      const teams = equiposDeEjemplo(f, modo)
+      return <PadreHijoEnVivo teams={teams} competencia={teams} holeCount={HOYOS_DEL_EJEMPLO} formato={format} delEvento={false} cerrado />
+    }
+    case 'copa': {
+      const cats = config.categories ?? []
+      const equipos = esCopaPorEquipos(format, cats)
+        ? ([nombreDeEquipo(cats[0]?.name, 1), nombreDeEquipo(cats[1]?.name, 2)] as const)
+        : null
+      return <CopaRyder copa={copaDeEjemplo(modo, equipos)} audiencia="player" cerrada={false} />
+    }
+    case 'uno_contra_uno':
+      return <MatchPlayHeadToHead matches={matchesDeEjemplo(modo)} />
+    case 'llaves':
+      return <MatchPlayBracket matches={matchesDeEjemplo(modo)} bracketMode="single_elimination" />
+  }
+}
+
+/** El nombre que escribió el organizador; mientras no escribe, «Equipo 1» / «Equipo 2» (como el placeholder). */
+function nombreDeEquipo(nombre: string | undefined, n: number): string {
+  return nombre?.trim() || `Equipo ${n}`
+}
+
+const cabezaStyle: React.CSSProperties = { display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }
+
+const tituloStyle: React.CSSProperties = { margin: 0, fontSize: 22, fontWeight: 600, lineHeight: 1.25, color: 'var(--text)' }
+
+const etiquetaEjemploStyle: React.CSSProperties = {
+  flex: 'none',
+  marginTop: 4,
+  padding: '2px 8px',
+  borderRadius: 6,
+  border: '1px solid var(--border-md)',
+  fontSize: 13,
+  fontWeight: 600,
+  color: 'var(--text-2)',
+}
+
+const lineaStyle: React.CSSProperties = { margin: '4px 0 16px', fontSize: 15, color: 'var(--text-2)' }
+
+const cajaStyle: React.CSSProperties = {
+  borderRadius: 14,
+  border: '1px solid var(--border-md)',
+  background: 'var(--bg)',
+  padding: 12,
+  overflow: 'hidden',
+}
+
+const listoStyle: React.CSSProperties = {
+  appearance: 'none',
+  width: '100%',
+  minHeight: 52,
+  marginTop: 16,
+  borderRadius: 12,
+  border: '1px solid var(--brand-gold)',
+  background: 'var(--brand-gold)',
+  color: '#0a1419',
+  fontFamily: 'inherit',
+  fontWeight: 700,
+  fontSize: 16,
+  cursor: 'pointer',
+}
