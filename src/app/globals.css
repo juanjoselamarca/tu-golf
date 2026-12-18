@@ -511,6 +511,16 @@
   .plegable-summary::-webkit-details-marker {
     display: none;
   }
+  /* El chevron dice si está abierto: abajo plegado, arriba abierto. */
+  .plegable-summary svg {
+    transition: transform 150ms;
+  }
+  details[open] > .plegable-summary svg {
+    transform: rotate(180deg);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .plegable-summary svg { transition: none; }
+  }
 
   /* Golden divider line */
   .gold-divider {
