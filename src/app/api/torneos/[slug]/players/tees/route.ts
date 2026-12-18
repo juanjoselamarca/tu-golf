@@ -12,7 +12,7 @@ import { confirmarTeesDelTorneo, MENSAJE_NO_SE_CONFIRMARON } from '@/lib/data/to
 import { MENSAJE_TEES_TORNEO_YA_EMPEZO } from '@/lib/torneo/confirmar-tees'
 import { torneoSinEmpezar } from '@/golf/tournament-status'
 import type { TeeAConfirmar } from '@/golf/courses/tee-sugerido'
-import { MENSAJE_TEE_AJENO } from '@/lib/data/tournaments/tee-del-inscrito'
+import { mensajeDeTeeInvalido } from '@/lib/data/tournaments/tee-del-inscrito'
 import { avisoDeTablaDeSi } from '@/lib/data/tournaments/tabla-si-del-match'
 import { createClient as createSessionClient } from '@/utils/supabase/server'
 
@@ -57,7 +57,7 @@ export async function POST(req: Request, props: { params: Promise<{ slug: string
   const r = await confirmarTeesDelTorneo(
     svc, { id: torneo.id, course_id: torneo.course_id }, parsed.data.tees.map((x) => ({ playerId: x.player_id, teeId: x.tee_id })),
   )
-  if (r.estado === 'tee_ajeno') return NextResponse.json({ error: MENSAJE_TEE_AJENO }, { status: 409 })
+  if (r.estado === 'tee_invalido') return NextResponse.json({ error: mensajeDeTeeInvalido(r.motivo) }, { status: 409 })
   if (r.estado === 'error') return NextResponse.json({ error: MENSAJE_NO_SE_CONFIRMARON }, { status: 500 })
   // El tee real de cada uno (incluido el que eligió otro organizador entre medio): el panel aplica eso.
   const tees = aCuerpo(r.tees)

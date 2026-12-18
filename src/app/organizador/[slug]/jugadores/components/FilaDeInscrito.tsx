@@ -70,7 +70,8 @@ const insignia = { marginLeft: 8, fontSize: 13, fontWeight: 700, padding: '2px 6
 /**
  * El tee del inscrito (pantalla 6 del diseño v4): círculo con el color del tee y su nombre. Borde punteado = la app lo
  * sugiere (su categoría o el del torneo, `teeDelInscrito`) y falta confirmarlo; borde lleno = lo eligió el organizador;
- * «Elegir tee» en rojo = ninguno le calza (no se puede iniciar); en gris en un torneo gross: informa, no frena. Se cambia tocándolo.
+ * «Elegir tee» en rojo = ninguno le calza (frena el inicio en neto WHS; en neto crudo avisa sin frenar); en gris en
+ * un torneo gross: informa, no frena. Se cambia tocándolo.
  */
 function ChipDelTee({ p, c, nombre, estado }: { p: Player; c: ContextoDeFila; nombre: string; estado: TeeDelInscrito }) {
   const entrada = {

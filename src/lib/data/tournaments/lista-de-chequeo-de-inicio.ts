@@ -138,7 +138,8 @@ export function listaDeChequeoDeInicio({
   // Índice: avisa, nunca bloquea (decisión 16-nov: sin índice juega con 0 y se confirma al iniciar).
   // Tee: en neto con hándicap WHS bloquea (diseño v4 17-dic, pantalla 9: «Sin tee no hay HCP para su match»): sin tee
   // el HCP sale del rating general de la cancha y no del tee que juega (WHS 6.1; damas y varones difieren ~8 golpes en
-  // Hacienda Chicureo blanco). En gross o con HCP crudo el tee no cambia el resultado: solo avisa.
+  // Hacienda Chicureo blanco). En gross o con HCP crudo el tee no decide el HCP
+  // (sí la tarjeta: par y SI): avisa sin frenar.
   const sinIndice = jugadoresSinIndice(aprobados, hcpCalcMode)
   const sinTee = aprobados.filter((p) => (sinTeeIds ?? []).includes(p.id))
   const motivoTee = motivoSinTee(format, aprobados, torneo)

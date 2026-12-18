@@ -191,7 +191,7 @@ export function filasParaJugar(e: EntradaParaJugar): FilaParaJugar[] {
           ? {
             estado: tee?.estado ?? 'falta',
             pendientes: tee && 'pendientes' in tee ? tee.pendientes : null,
-            // Un sin tee que no cambia el resultado (tee null con sinTee) se nombra igual, después del índice.
+            // Un sin tee que solo informa en gross (tee null con sinTee) se nombra igual, después del índice.
             detalle: [tee?.texto, avisoIndice, !tee && e.sinTee.length > 0 ? avisoSinTeeEnGross(listaCorta(e.sinTee)) : null]
               .filter(Boolean).join(' · '),
             // Solo los que `avisoSinIndice` nombra (`listaCorta`: los 5 primeros); el «y N más» no es haberlos visto.

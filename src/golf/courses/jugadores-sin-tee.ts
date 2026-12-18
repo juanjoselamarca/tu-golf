@@ -71,7 +71,7 @@ export function sinTeeSoloInforma(modoJuego: string | null | undefined): boolean
 /** El aviso gris de un sin tee en gross: juega con la tarjeta del torneo (sin prometer que el tee no cambia nada). */
 export const avisoSinTeeEnGross = (nombres: string) => `Sin tee: ${nombres} · juega con la tarjeta del torneo`
 
-/** El tee decide el HCP que se juega: hándicap WHS (por tee) y modo neto. En gross o con HCP crudo, no cambia nada. */
+/** El tee decide el HCP que se juega: hándicap WHS (por tee) y modo neto. En gross o con HCP crudo no decide el HCP (sí la tarjeta: par y SI). */
 export function elTeeDecideElHcp(hcpCalcMode: string | null | undefined, modoJuego: string | null | undefined): boolean {
   return esModoHcpWhs(hcpCalcMode) && modoDeJuego(modoJuego) === 'neto'
 }

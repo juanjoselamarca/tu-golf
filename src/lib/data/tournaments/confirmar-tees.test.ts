@@ -78,10 +78,13 @@ describe('confirmarTeesDelTorneo', () => {
   it('un tee que no es de la cancha: no escribe nada', async () => {
     mockValidar.mockImplementation(async (_s: unknown, _c: unknown, tee: string) => (tee === 'blanco' ? 'otra_cancha' : 'ok'))
     const { svc, updates } = cliente(sinTee)
-    expect(await confirmarTeesDelTorneo(svc, T, lista)).toEqual({ estado: 'tee_ajeno' })
+    expect(await confirmarTeesDelTorneo(svc, T, lista)).toEqual({ estado: 'tee_invalido', motivo: 'otra_cancha' })
     expect(updates).toHaveLength(0)
     mockValidar.mockResolvedValue('no_existe')
-    expect(await confirmarTeesDelTorneo(svc, T, lista)).toEqual({ estado: 'tee_ajeno' })
+    expect(await confirmarTeesDelTorneo(svc, T, lista)).toEqual({ estado: 'tee_invalido', motivo: 'no_existe' })
+    mockValidar.mockResolvedValue('sin_rating')
+    expect(await confirmarTeesDelTorneo(svc, T, lista)).toEqual({ estado: 'tee_invalido', motivo: 'sin_rating' })
+    expect(updates).toHaveLength(0)
   })
 
   it('no se pudo validar (lectura caída): error, sin escribir', async () => {
