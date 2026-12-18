@@ -7,7 +7,7 @@
 // v4); la vista solo pinta lo que devuelve.
 
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
-import { useCanchasGuardadas, saveToStorage } from '@/hooks/useCanchasGuardadas'
+import { useCanchasGuardadas, saveToStorage, conReciente, RECENTS_KEY } from '@/hooks/useCanchasGuardadas'
 import { buscarCanchasDelCatalogo, fetchCatalogoFedegolf } from '@/lib/data/catalogo-de-canchas'
 import {
   claveDelClub, clubesConRecorridosOrdenados, esClubFedegolf, idYParDelGenero, mergeCourses, ordenarPorPopularidad,
@@ -15,9 +15,7 @@ import {
 } from './catalogo'
 
 const FAVORITES_KEY = 'golfers_favorite_courses'
-const RECENTS_KEY = 'golfers_recent_courses'
 const MAX_FAVORITES = 5
-const MAX_RECENTS = 3
 
 /** Lo que el selector le entrega a quien lo usa al elegir una cancha. */
 export interface CanchaDelSelector {
@@ -27,11 +25,14 @@ export interface CanchaDelSelector {
   fuente: string | null
 }
 
-export function useCourseSelector({ onSelect, initialValue, elegirClub = false }: {
+export function useCourseSelector({ onSelect, initialValue, elegirClub }: {
   onSelect: (course: CanchaDelSelector) => void
   initialValue?: string
-  /** Tocar un club de varios recorridos elige su primera ficha (la cancha se precisa después, fuera del selector). */
-  elegirClub?: boolean
+  /**
+   * Si devuelve true para las fichas de un club de varios recorridos, tocarlo elige su primera ficha (la cancha se
+   * precisa después, fuera del selector); si no, el club se abre con su lista, como siempre.
+   */
+  elegirClub?: (fichaIds: string[]) => boolean
 }) {
   const [allCourses, setAllCourses] = useState<MergedCourse[]>([])
   const [loading, setLoading] = useState(true)
@@ -85,7 +86,8 @@ export function useCourseSelector({ onSelect, initialValue, elegirClub = false }
   const searchClubGroups = useMemo(() => clubesConRecorridosOrdenados(mergedSearchResults), [mergedSearchResults])
 
   // Select a course
-  const doSelect = useCallback((course: MergedCourse, g: Gender) => {
+  // `recordar: false` = elegida de paso (el atajo de club): la ficha final la guarda quien la precisa.
+  const doSelect = useCallback((course: MergedCourse, g: Gender, recordar = true) => {
     const { id, par } = idYParDelGenero(course, g)
 
     setSelectedName(course.displayName)
@@ -103,12 +105,13 @@ export function useCourseSelector({ onSelect, initialValue, elegirClub = false }
       damasParTotal: course.damasParTotal,
       fuente: course.fuente,
     }
-    setRecents(prev => {
-      const filtered = prev.filter(r => r.displayName !== course.displayName || r.clubId !== course.clubId)
-      const updated = [asFav, ...filtered].slice(0, MAX_RECENTS)
-      saveToStorage(RECENTS_KEY, updated)
-      return updated
-    })
+    if (recordar) {
+      setRecents(prev => {
+        const updated = conReciente(prev, asFav)
+        saveToStorage(RECENTS_KEY, updated)
+        return updated
+      })
+    }
 
     onSelect({
       id,
@@ -168,8 +171,13 @@ export function useCourseSelector({ onSelect, initialValue, elegirClub = false }
 
   const handleClubClick = (group: ClubGroup) => {
     // Solo un club FedeGolf: sus fichas son las que el paso sabe ofrecer como recorridos (`recorridosDelClub`).
-    if (group.courses.length === 1 || (elegirClub && esClubFedegolf(group))) {
+    if (group.courses.length === 1) {
       doSelect(group.courses[0], gender)
+      return
+    }
+    const fichaIds = group.courses.map(c => c.varonesId ?? c.damasId).filter((id): id is string => !!id)
+    if (elegirClub && esClubFedegolf(group) && fichaIds.length === group.courses.length && elegirClub(fichaIds)) {
+      doSelect(group.courses[0], gender, false)
       return
     }
     const key = claveDelClub(group)

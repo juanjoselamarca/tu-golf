@@ -24,13 +24,14 @@ interface CourseSelectorProps {
    */
   conGenero?: boolean
   /**
-   * true en el paso «Cancha» de un torneo de una ronda: tocar un club de varios recorridos lo elige entero (su primera
-   * ficha) en vez de abrir la lista; el paso muestra después la cancha y los nueves para elegir (`OpcionesDeRecorrido`).
+   * En el paso «Cancha» de un torneo de una ronda: si devuelve true para las fichas de un club de varios recorridos,
+   * tocarlo lo elige entero (su primera ficha) en vez de abrir la lista; el paso muestra después la cancha y los nueves
+   * (`OpcionesDeRecorrido`). Devuelve false si el paso no sabe ofrecer todas esas fichas: el club se abre como siempre.
    */
-  elegirClub?: boolean
+  elegirClub?: (fichaIds: string[]) => boolean
 }
 
-export default function CourseSelector({ onSelect, initialValue, conGenero = true, elegirClub = false }: CourseSelectorProps) {
+export default function CourseSelector({ onSelect, initialValue, conGenero = true, elegirClub }: CourseSelectorProps) {
   const {
     allCourses, loading, selectedName, selectedCourse, gender, setGender, searchQuery, searchLoading, favorites,
     recents, expandedClubKey, sortedClubGroups, searchClubGroups, onSearchInput, doSelect, toggleFavorite, isFavorite,

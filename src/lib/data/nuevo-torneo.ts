@@ -145,6 +145,7 @@ export async function fetchDatosDelNuevoTorneo(supabase: SupabaseClient, userId:
     fedegolfClubId: c.fedegolf_club_id,
     // Una ficha dada de baja o un recorrido hijo de 9 h no se ofrecen como recorrido del club (`recorridosDelClub`).
     activa: c.activa !== false,
+    parTotal: c.par_total,
     esRecorridoHijo: c.parent_id != null,
     aptitud: aptitudes.get(c.id),
   }))

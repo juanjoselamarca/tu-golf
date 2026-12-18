@@ -12,8 +12,9 @@
 // - el tee no se elige acá: es de cada jugador (Jugadores).
 // Con más de una ronda (torneo de varios días), la lista de rondas de siempre (`RondasSection`).
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import CourseSelector from '@/components/CourseSelector'
+import { recordarCanchaReciente } from '@/hooks/useCanchasGuardadas'
 import type { TournamentConfig } from '@/lib/draft/types'
 import type { RoundConfig } from '@/lib/draft/types'
 import { aplicarCambioDeRonda, nuevaRondaDesde } from '@/lib/draft/rounds-defaults'
@@ -85,6 +86,20 @@ function UnaRonda({ config, applyChange, courses, sugerida }: {
     if (combinaPorElDiez) applyChange({ rounds: aplicarCambioDeRonda(rounds, 0, { hoyo_inicio: 1 }) })
   }, [combinaPorElDiez, applyChange, rounds])
 
+  // Al salir del paso, la ficha con que quedó (la del club elegido de paso no se guardó) va a las recientes del selector.
+  const fichaFinal = useRef<string | null>(null)
+  fichaFinal.current = ronda?.course_id ?? null
+  useEffect(() => () => { if (fichaFinal.current) recordarCanchaReciente(courses, fichaFinal.current) }, [courses])
+
+  // El atajo de club del selector solo si este paso ofrece TODAS sus fichas (canchas + combinaciones): si alguna
+  // quedara fuera (una combinación que no arma juego, una ficha de baja), el club se abre con su lista, como antes.
+  const clubSeOfreceEntero = (fichaIds: string[]) => {
+    const r = recorridosDelClub(courses, fichaIds[0])
+    if (!r) return false
+    const ofrecidas = new Set([...r.canchas.map((c) => c.id), ...r.combinaciones.map((c) => c.id)])
+    return fichaIds.every((id) => ofrecidas.has(id))
+  }
+
   if (!ronda) return null
   const cambiar = (patch: Partial<RoundConfig>) => applyChange({ rounds: aplicarCambioDeRonda(rounds, 0, patch) })
   // Una sola puerta para cambiar de ficha (buscador, favoritas, recientes, club o fila de recorridos): si la nueva es
@@ -112,7 +127,7 @@ function UnaRonda({ config, applyChange, courses, sugerida }: {
             </div>
             <CourseSelector
               conGenero={false}
-              elegirClub
+              elegirClub={clubSeOfreceEntero}
               initialValue=""
               onSelect={(course) => {
                 if (!course.id) { cambiar({ course_id: course.id }); return }

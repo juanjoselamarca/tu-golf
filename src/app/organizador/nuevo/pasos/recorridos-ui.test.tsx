@@ -6,8 +6,9 @@ import type { TournamentConfig } from '@/lib/draft/types'
 import type { CourseOption } from '../types'
 
 // El selector de verdad busca en Supabase: acá un botón por ficha basta para elegir «por el buscador».
+const elegirClubVisto = vi.hoisted(() => vi.fn())
 vi.mock('@/components/CourseSelector', () => ({
-  default: ({ onSelect }: { onSelect: (c: { id: string }) => void }) => (
+  default: ({ onSelect, elegirClub }: { onSelect: (c: { id: string }) => void; elegirClub?: (ids: string[]) => boolean }) => (elegirClubVisto(elegirClub),
     <>
       <input aria-label="Buscar cancha" />
       {['br', 'nueva'].map((id) => <button key={id} type="button" onClick={() => onSelect({ id })}>{`buscar ${id}`}</button>)}
@@ -116,5 +117,21 @@ describe('paso «Cancha» con un club de varios recorridos', () => {
     const config = { ...conCancha('ab', { hole_count: 9, hoyo_inicio: 10 }), format: 'scramble' } as TournamentConfig
     render(<PasoCancha config={config} applyChange={applyChange} courses={ROCAS} sugerida={false} />)
     expect(ultimaRonda(applyChange)).toMatchObject({ course_id: 'ab', hoyo_inicio: 1 })
+  })
+  it('al salir del paso, la ficha con que quedó (con su hermana de damas) va primera a las recientes del selector', () => {
+    localStorage.clear()
+    const { unmount } = render(<PasoCancha config={conCancha('ab')} applyChange={vi.fn()} courses={ROCAS} sugerida={false} />)
+    unmount()
+    const recientes = JSON.parse(localStorage.getItem('golfers_recent_courses') ?? '[]')
+    expect(recientes[0]).toMatchObject({ clubId: 17, varonesId: 'ab', damasId: 'ab-d' })
+  })
+
+  it('el atajo de club del selector solo si el paso ofrece todas sus fichas', () => {
+    let predicado: ((ids: string[]) => boolean) | undefined
+    elegirClubVisto.mockImplementation((p) => { predicado = p })
+    render(<PasoCancha config={conCancha('')} applyChange={vi.fn()} courses={ROCAS} sugerida={false} />)
+    expect(predicado!(['antigua', 'nueva', 'ab', 'ar', 'ba', 'br', 'ra', 'rb'])).toBe(true)
+    // Una ficha que el paso no ofrece (de otro catálogo, dada de baja): el club se abre con su lista.
+    expect(predicado!(['antigua', 'nueva', 'ab', 'otra'])).toBe(false)
   })
 })

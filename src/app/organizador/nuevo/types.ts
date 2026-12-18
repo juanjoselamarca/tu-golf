@@ -32,6 +32,8 @@ export interface CourseOption {
   /** `courses.fuente` y `courses.fedegolf_club_id`: con ellos se arman los recorridos del club (`recorridosDelClub`). */
   fuente?: string | null
   fedegolfClubId?: number | null
+  /** `courses.par_total` (para guardar la ficha elegida en las recientes del selector). */
+  parTotal?: number | null
   /** `courses.activa`: una ficha dada de baja no se ofrece como recorrido del club. */
   activa?: boolean
   /** Recorrido hijo de 9 h (`courses.parent_id`): es de ronda libre, no una forma de jugar el club en un torneo. */
