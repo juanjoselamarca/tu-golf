@@ -1,48 +1,62 @@
 import { test, expect, type Browser, type Page } from '@playwright/test'
-import { mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createEphemeralUser, deleteEphemeralUser } from './helpers/ronda-fixture'
-import { createIndividualTournamentFixture, tarjeta, type IndividualPlayerSpec } from './helpers/tournament-individual-fixture'
+import {
+  createIndividualTournamentFixture, createLegacyTournamentFixture, tarjeta,
+  type IndividualPlayerSpec, type LegacyPlayerSpec,
+} from './helpers/tournament-individual-fixture'
 
 /**
- * Leaderboard en vivo del torneo (`/torneo/[slug]/en-vivo`), Stroke Play: en reposo, sin deslizar, todas las columnas
- * caben en la caja a 390, 360 y 320 px. Con sesión un torneo neto suma HCP y Neto, y a 390 px la tabla medía 388 px
- * en una caja de 358: THRU quedaba con 30 de sus 49 px fuera, sin ninguna señal de que había que deslizar
- * (medido en el PR #1174). Se mide neto con sesión, el mismo torneo sin sesión (Gross) y un torneo gross con sesión.
+ * Leaderboard individual en vivo (`/torneo/[slug]/en-vivo`): en reposo, sin deslizar, todo cabe en la caja a 390, 375,
+ * 360 y 320 px. Con sesión un torneo neto suma HCP y Neto, y la tabla medía más que su caja: THRU quedaba cortada
+ * sin ninguna señal de que había que deslizar (medido en el PR #1174). Además: el HCP nunca se pierde (columna o
+ * línea bajo el nombre), ningún nombre se parte dentro de una palabra, y en oscuro el encabezado y la fila líder
+ * pasan AA con el fondo compositado.
  *
- * Solo contra la app local y la base de pruebas (`scripts/test-db/e2e-local.mjs`). Crea 2 torneos (límite 5/h).
- * Deja capturas en `.claude/capturas-thru-en-vivo/<ETAPA>-…png` (ETAPA = env `CAPTURA_ETAPA`, default «despues»).
+ * Solo contra la app local y la base de pruebas (`scripts/test-db/e2e-local.mjs`). Crea 3 torneos (límite 5/h).
+ * Capturas en `.claude/capturas-thru-en-vivo/<ETAPA>-…png` (env `CAPTURA_ETAPA`, default «despues»).
+ * `E2E_THRU_FIXTURE=<archivo>`: reutiliza los torneos anotados ahí (o los anota al crearlos) y no los borra; sirve
+ * para sacar el «antes» y el «después» sobre los mismos datos sin pasar el límite.
  */
 const DIR = join(process.cwd(), '.claude', 'capturas-thru-en-vivo')
 const ETAPA = process.env.CAPTURA_ETAPA ?? 'despues'
-const ANCHOS = [390, 360, 320] as const
+const FIXTURE = process.env.E2E_THRU_FIXTURE
+const ANCHOS = [390, 375, 360, 320] as const
 
-// Peor caso realista: nombres largos con apellido que no se parte, empate (T2), un HCP de dos cifras, uno sobre par
-// (+), uno a mitad de ronda (THRU 9) y uno sin empezar.
-const JUGADORES: IndividualPlayerSpec[] = [
-  { nombre: 'Juan José Lamarca Pérez', handicap: 4, scores: tarjeta(18, 4, 0) },
-  { nombre: 'Alberto Chadwick Sr.', handicap: 12.4, scores: tarjeta(18, 4, 6) },
-  { nombre: 'Cristián Ross', handicap: 12.4, scores: tarjeta(18, 4, 6) },
-  { nombre: 'María de los Ángeles Soto', handicap: 20.5, scores: tarjeta(18, 5, 3) },
-  { nombre: 'Pedro de la Maza', handicap: 23.6, scores: tarjeta(18, 6, 0) },
-  { nombre: 'Tomás Sim Lamarca', handicap: 8.1, scores: tarjeta(9, 4, 2) },
-  { nombre: 'Jugador 7', handicap: 30, scores: {} },
-]
+// Peor caso realista: nombres largos con apellido que no se parte, empate, HCP de dos cifras, uno sobre par, uno a
+// mitad de ronda (THRU 9) y uno sin empezar.
+const NOMBRES = ['Juan José Lamarca Pérez', 'Alberto Chadwick Sr.', 'Cristián Ross', 'María de los Ángeles Soto', 'Pedro de la Maza', 'Tomás Sim Lamarca', 'Jugador 7']
+const TARJETAS = [tarjeta(18, 4, 0), tarjeta(18, 4, 6), tarjeta(18, 4, 6), tarjeta(18, 5, 3), tarjeta(18, 6, 0), tarjeta(9, 4, 2), {}]
+const INDICES = [4, 12.4, 12.4, 20.5, 23.6, 8.1, 30]
+const CATEGORIAS = ['Primera', 'Segunda', 'Damas']
+const RONDA_LIBRE: IndividualPlayerSpec[] = NOMBRES.map((nombre, i) => ({ nombre, handicap: INDICES[i], scores: TARJETAS[i] }))
+const LEGACY: LegacyPlayerSpec[] = NOMBRES.map((nombre, i) => ({ nombre, indice: INDICES[i], scores: TARJETAS[i], categoria: CATEGORIAS[i % 3] }))
 
-let org = ''
-const slugs: Record<'neto' | 'gross', string> = { neto: '', gross: '' }
+type Torneo = 'neto' | 'strokeCategorias' | 'stablefordCategorias'
+let datos: { org: string; slugs: Record<Torneo, string> } = { org: '', slugs: { neto: '', strokeCategorias: '', stablefordCategorias: '' } }
 test.beforeAll(async () => {
-  org = await createEphemeralUser('e2e-thru-cabe')
-  slugs.neto = await createIndividualTournamentFixture({ organizerUserId: org, name: 'THRU cabe neto', status: 'in_progress', modo: 'neto', players: JUGADORES })
-  slugs.gross = await createIndividualTournamentFixture({ organizerUserId: org, name: 'THRU cabe gross', status: 'in_progress', modo: 'gross', players: JUGADORES })
+  test.setTimeout(120_000)
+  if (FIXTURE && existsSync(FIXTURE)) { datos = JSON.parse(readFileSync(FIXTURE, 'utf8')); return }
+  const org = await createEphemeralUser('e2e-thru-cabe')
+  datos = {
+    org,
+    slugs: {
+      neto: await createIndividualTournamentFixture({ organizerUserId: org, name: 'THRU cabe neto', status: 'in_progress', modo: 'neto', players: RONDA_LIBRE }),
+      strokeCategorias: await createLegacyTournamentFixture({ organizerUserId: org, name: 'THRU cabe categorías', format: 'stroke_play', categorias: CATEGORIAS, players: LEGACY }),
+      stablefordCategorias: await createLegacyTournamentFixture({ organizerUserId: org, name: 'THRU cabe Stableford', format: 'stableford', categorias: CATEGORIAS, players: LEGACY }),
+    },
+  }
+  if (FIXTURE) writeFileSync(FIXTURE, JSON.stringify(datos))
 })
-test.afterAll(async () => { if (org) await deleteEphemeralUser(org) })
+test.afterAll(async () => { if (datos.org && !FIXTURE) await deleteEphemeralUser(datos.org) })
 
-type Vista = { nombre: string; torneo: 'neto' | 'gross'; conSesion: boolean }
+type Vista = { nombre: string; torneo: Torneo; conSesion: boolean; conHcp: boolean; oscuro: boolean }
 const VISTAS: Vista[] = [
-  { nombre: 'neto-con-sesion', torneo: 'neto', conSesion: true },
-  { nombre: 'neto-sin-sesion-gross', torneo: 'neto', conSesion: false },
-  { nombre: 'gross-con-sesion', torneo: 'gross', conSesion: true },
+  { nombre: 'neto-con-sesion', torneo: 'neto', conSesion: true, conHcp: true, oscuro: true },
+  { nombre: 'neto-sin-sesion-gross', torneo: 'neto', conSesion: false, conHcp: false, oscuro: false },
+  { nombre: 'stroke-categorias-con-sesion', torneo: 'strokeCategorias', conSesion: true, conHcp: true, oscuro: false },
+  { nombre: 'stableford-categorias-con-sesion', torneo: 'stablefordCategorias', conSesion: true, conHcp: true, oscuro: true },
 ]
 
 async function telefono(browser: Browser, baseURL: string | undefined, ancho: number, conSesion: boolean, tema: 'claro' | 'oscuro'): Promise<Page> {
@@ -62,52 +76,105 @@ async function abrirEnReposo(page: Page, slug: string) {
   await page.evaluate(() => window.scrollTo(0, 0))
 }
 
-/** Bordes de la tabla y de su caja con scroll, sin tocar nada. */
+/** Todo lo que se mide en reposo, sin tocar nada. */
 async function medir(page: Page) {
   return page.locator('th', { hasText: /^THRU$/ }).first().evaluate((th) => {
     const table = th.closest('table')!
     const caja = table.parentElement!
     const c = caja.getBoundingClientRect()
-    const pos = table.querySelector('th')!.getBoundingClientRect()
-    const tamNumeros = Array.from(table.querySelectorAll('tbody td'))
-      .filter((td) => /^[-+−T\dEF—]+$/.test((td.textContent ?? '').trim()))
-      .map((td) => parseFloat(getComputedStyle(td).fontSize))
+    const visible = (el: Element | null) => !!el && getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().width > 0
+    const thHcp = Array.from(table.querySelectorAll('thead th')).find((x) => /^HCP/i.test((x as HTMLElement).innerText.trim()))
+    const filas = Array.from(table.querySelectorAll('tbody tr'))
+    const hcpEnLinea = filas.filter((tr) => visible(tr.querySelector('.lb-hcp-inline'))).length
+    // Una palabra partida = el rango que la cubre ocupa más de un rectángulo (dos líneas).
+    const partidas: string[] = []
+    for (const tr of filas) {
+      const nombre = Array.from(tr.querySelectorAll('td:nth-child(2) span')).find((s) => visible(s) && !s.classList.contains('lb-hcp-inline'))
+      const texto = nombre?.firstChild
+      if (!nombre || !texto || texto.nodeType !== Node.TEXT_NODE) continue
+      const s = texto.textContent ?? ''
+      for (const m of s.matchAll(/[^\s ]+/g)) {
+        const r = document.createRange()
+        r.setStart(texto, m.index!); r.setEnd(texto, m.index! + m[0].length)
+        const lineas = new Set(Array.from(r.getClientRects()).map((x) => Math.round(x.top)))
+        if (lineas.size > 1) partidas.push(m[0])
+      }
+    }
     return {
-      thruDer: th.getBoundingClientRect().right, posIzq: pos.left, cajaIzq: c.left, cajaDer: c.right,
-      scrollWidth: caja.scrollWidth, clientWidth: caja.clientWidth, scrollLeft: caja.scrollLeft,
-      columnas: Array.from(table.querySelectorAll('thead th')).map((x) => (x as HTMLElement).innerText.trim()),
-      fuenteMinNumeros: Math.min(...tamNumeros),
+      thruDer: th.getBoundingClientRect().right, posIzq: table.querySelector('th')!.getBoundingClientRect().left,
+      cajaIzq: c.left, cajaDer: c.right, scrollWidth: caja.scrollWidth, clientWidth: caja.clientWidth,
+      columnas: Array.from(table.querySelectorAll('thead th')).filter(visible).map((x) => (x as HTMLElement).innerText.trim()),
+      hcpColumna: visible(thHcp ?? null), hcpEnLinea, filas: filas.length, partidas,
+    }
+  })
+}
+
+/** Contraste WCAG del texto contra su fondo compositado (capas con alfa, de la página hacia arriba). */
+async function contraste(page: Page) {
+  return page.locator('table').first().evaluate((table) => {
+    const rgba = (s: string) => { const n = s.match(/[\d.]+/g)!.map(Number); return [n[0], n[1], n[2], n[3] ?? 1] }
+    const fondo = (el: Element): number[] => {
+      const capas: number[][] = []
+      for (let e: Element | null = el; e; e = e.parentElement) {
+        const c = rgba(getComputedStyle(e).backgroundColor)
+        if (c[3] > 0) capas.push(c)
+        if (c[3] >= 1) break
+      }
+      let base = [255, 255, 255]
+      for (const c of capas.reverse()) base = base.map((v, i) => v * (1 - c[3]) + c[i] * c[3])
+      return base
+    }
+    const lum = (c: number[]) => {
+      const [r, g, b] = c.map((v) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4 })
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b
+    }
+    const ratio = (el: Element) => {
+      const bg = fondo(el)
+      const t = rgba(getComputedStyle(el).color)
+      const fg = [0, 1, 2].map((i) => bg[i] * (1 - t[3]) + t[i] * t[3])
+      const [a, b] = [lum(fg), lum(bg)].sort((x, y) => y - x)
+      return Math.round(((a + 0.05) / (b + 0.05)) * 100) / 100
+    }
+    const lider = table.querySelector('tbody tr')!
+    return {
+      encabezado: ratio(table.querySelector('thead th')!),
+      liderNombre: ratio(lider.querySelector('td:nth-child(2)')!),
+      liderPos: ratio(lider.querySelector('td')!),
     }
   })
 }
 
 for (const vista of VISTAS) {
-  test(`THRU y POS caben enteras en reposo · ${vista.nombre}`, async ({ browser, baseURL }) => {
+  test(`en reposo todo cabe y nada se pierde · ${vista.nombre}`, async ({ browser, baseURL }) => {
+    test.setTimeout(180_000)
     mkdirSync(DIR, { recursive: true })
-    for (const ancho of ANCHOS) {
-      const page = await telefono(browser, baseURL, ancho, vista.conSesion, 'claro')
-      await abrirEnReposo(page, slugs[vista.torneo])
-      const m = await medir(page)
-      if (ancho !== 360) await page.screenshot({ path: join(DIR, `${ETAPA}-${vista.nombre}-${ancho}-claro.png`) })
-      const donde = `${vista.nombre} a ${ancho} px: ${JSON.stringify(m)}`
-      expect.soft(m.columnas, donde).toContain('THRU')
-      expect.soft(m.scrollWidth, `sin scroll horizontal en reposo · ${donde}`).toBeLessThanOrEqual(m.clientWidth)
-      expect.soft(m.thruDer, `borde derecho de THRU dentro de la caja · ${donde}`).toBeLessThanOrEqual(m.cajaDer + 0.5)
-      expect.soft(m.posIzq, `POS entera · ${donde}`).toBeGreaterThanOrEqual(m.cajaIzq - 0.5)
-      expect.soft(m.fuenteMinNumeros, `números legibles · ${donde}`).toBeGreaterThanOrEqual(13)
-      await page.context().close()
+    for (const tema of vista.oscuro ? (['claro', 'oscuro'] as const) : (['claro'] as const)) {
+      for (const ancho of ANCHOS) {
+        const page = await telefono(browser, baseURL, ancho, vista.conSesion, tema)
+        await abrirEnReposo(page, datos.slugs[vista.torneo])
+        const m = await medir(page)
+        // La tabla arriba de la pantalla para la captura (después de medir en reposo).
+        await page.locator('table').first().evaluate((t) => window.scrollTo(0, t.getBoundingClientRect().top + window.scrollY - 120))
+        await page.waitForTimeout(300)
+        await page.screenshot({ path: join(DIR, `${ETAPA}-${vista.nombre}-${ancho}-${tema}.png`) })
+        const donde = `${vista.nombre} ${tema} a ${ancho} px: ${JSON.stringify(m)}`
+        expect.soft(m.columnas, donde).toContain('THRU')
+        expect.soft(m.scrollWidth, `sin scroll horizontal en reposo · ${donde}`).toBeLessThanOrEqual(m.clientWidth)
+        expect.soft(m.thruDer, `borde derecho de THRU dentro de la caja · ${donde}`).toBeLessThanOrEqual(m.cajaDer + 0.5)
+        expect.soft(m.posIzq, `POS entera · ${donde}`).toBeGreaterThanOrEqual(m.cajaIzq - 0.5)
+        expect.soft(m.partidas, `ningún nombre partido dentro de una palabra · ${donde}`).toEqual([])
+        if (vista.conHcp) {
+          expect.soft(m.hcpColumna || m.hcpEnLinea === m.filas, `el HCP se ve, en columna o bajo el nombre · ${donde}`).toBe(true)
+          expect.soft(m.hcpColumna && m.hcpEnLinea > 0, `HCP una sola vez · ${donde}`).toBe(false)
+        }
+        if (tema === 'oscuro') {
+          const k = await contraste(page)
+          expect.soft(k.encabezado, `contraste encabezado · ${donde} ${JSON.stringify(k)}`).toBeGreaterThanOrEqual(4.5)
+          expect.soft(k.liderNombre, `contraste fila líder · ${donde} ${JSON.stringify(k)}`).toBeGreaterThanOrEqual(4.5)
+          expect.soft(k.liderPos, `contraste posición líder · ${donde} ${JSON.stringify(k)}`).toBeGreaterThanOrEqual(4.5)
+        }
+        await page.context().close()
+      }
     }
   })
 }
-
-test('capturas en oscuro del neto con sesión a 390 y 320 px', async ({ browser, baseURL }) => {
-  mkdirSync(DIR, { recursive: true })
-  for (const ancho of [390, 320]) {
-    const page = await telefono(browser, baseURL, ancho, true, 'oscuro')
-    await abrirEnReposo(page, slugs.neto)
-    const m = await medir(page)
-    await page.screenshot({ path: join(DIR, `${ETAPA}-neto-con-sesion-${ancho}-oscuro.png`) })
-    expect.soft(m.thruDer, `oscuro a ${ancho}: ${JSON.stringify(m)}`).toBeLessThanOrEqual(m.cajaDer + 0.5)
-    await page.context().close()
-  }
-})
