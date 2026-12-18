@@ -21,6 +21,10 @@ export interface FichaDelCatalogo {
   nombre: string
   fuente?: string | null
   fedegolfClubId?: number | null
+  /** `false` = dada de baja: no se ofrece (salvo la ficha ya elegida, que se sigue mostrando como está). */
+  activa?: boolean
+  /** Recorrido hijo de 9 h (modelo de ronda libre): no es una forma de jugar el club en un torneo. */
+  esRecorridoHijo?: boolean
 }
 
 /** Una forma de jugar el club que es una ficha entera («Antigua»), o una combinación que no arma juego de nueves. */
@@ -80,6 +84,7 @@ export function recorridosDelClub(catalogo: readonly FichaDelCatalogo[], courseI
   let club = ''
   for (const f of catalogo) {
     if (f.fuente !== 'fedegolf' || f.fedegolfClubId !== clubId) continue
+    if ((f.activa === false || f.esRecorridoHijo) && f.id !== elegida.id) continue
     const oficial = clubOficial(f.nombre, { clubIdFedegolf: clubId })
     club = oficial.nombre
     const recorrido = oficial.recorrido ?? oficial.nombre

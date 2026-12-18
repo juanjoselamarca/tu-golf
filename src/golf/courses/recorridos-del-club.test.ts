@@ -96,4 +96,23 @@ describe('elegir los nueves', () => {
     expect(combinacionAlCambiarIda(r, 'Blanca', 'Blanca')).toMatchObject({ ida: 'Blanca', vuelta: 'Azul', id: 'ba' })
     expect(combinacionAlCambiarIda(r, 'Verde', 'Blanca')).toBeNull()
   })
+  it('una ficha dada de baja o un recorrido hijo no se ofrecen; la ya elegida se sigue mostrando como está', () => {
+    const vieja = { ...ficha('vieja', 'Vieja'), activa: false }
+    const hijo = { ...ficha('hijo-17', 'Hoyos 1-9'), esRecorridoHijo: true }
+    const conBajas = [...CATALOGO, vieja, hijo]
+    const r = recorridosDelClub(conBajas, 'nueva')!
+    expect(r.canchas.map((c) => c.nombre)).toEqual(['Antigua', 'Nueva'])
+    expect(r.cuantos).toBe(5)
+    // Un borrador que ya la tenía: aparece, para que se vea lo elegido.
+    const conLaVieja = recorridosDelClub(conBajas, 'vieja')!
+    expect(conLaVieja.eleccion).toEqual({ tipo: 'cancha', nombre: 'Vieja' })
+    expect(conLaVieja.canchas.map((c) => c.nombre)).toEqual(['Antigua', 'Nueva', 'Vieja'])
+  })
+
+  it('una combinación dada de baja no se ofrece (la de damas activa tampoco la reemplaza en la fila de varones)', () => {
+    const sinBa = CATALOGO.map((f) => (f.id === 'ba' ? { ...f, activa: false } : f))
+    const r = recorridosDelClub(sinBa, 'ab')!
+    expect(vueltaPosible(r, 'Blanca', 'Azul')).toBe(false)
+    expect(vueltaPosible(r, 'Blanca', 'Roja')).toBe(true)
+  })
 })
