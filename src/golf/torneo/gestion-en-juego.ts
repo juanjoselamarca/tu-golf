@@ -76,8 +76,16 @@ export function maxJugadoresDelGrupo(format: string | null | undefined, tamanoDe
 
 /** Lista de hasta 5 elementos para un mensaje ("A, B, C, D, E y 3 más"). */
 export function listaCorta(items: string[]): string {
-  const extra = items.length > 5 ? ` y ${items.length - 5} más` : ''
-  return items.slice(0, 5).join(', ') + extra
+  const extra = items.length > NOMBRES_EN_LISTA_CORTA ? ` y ${items.length - NOMBRES_EN_LISTA_CORTA} más` : ''
+  return nombradosEnListaCorta(items).join(', ') + extra
+}
+
+/** Cuántos nombres dice `listaCorta`; el resto va como «y N más». */
+export const NOMBRES_EN_LISTA_CORTA = 5
+
+/** Los elementos que `listaCorta` nombra de verdad (en el mismo orden): sirve para saber qué vio el usuario. */
+export function nombradosEnListaCorta<T>(items: readonly T[]): T[] {
+  return items.slice(0, NOMBRES_EN_LISTA_CORTA)
 }
 
 /**

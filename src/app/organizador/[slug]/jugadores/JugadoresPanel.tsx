@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { quitarUnionPendienteDeLaUrl, unionPendienteDeLaUrl } from '@/lib/dos-formatos-cliente'
 import { inscribeElComite } from '@/golf/torneo/dos-formatos'
-import { volverDelPanelDelTorneo } from '@/golf/torneo/entrada-del-evento'
+import { rutaEditarTorneo, volverDelPanelDelTorneo } from '@/golf/torneo/entrada-del-evento'
 import { useInicioPedidoEnLaUrl } from './hooks/useInicioPedidoEnLaUrl'
 import { leerCampoHandicap } from '@/golf/handicap-index-range'
 import { captureError } from '@/lib/error-tracking'
@@ -59,6 +59,7 @@ import { buildTorneoDelOrganizadorShare } from '@/golf/share/payload'
 import { ID_SELECTOR_DE_EQUIPO_DEL_ALTA, SelectorDeEquipoDelAlta } from './components/SelectorDeEquipoDelAlta'
 import { ladoDeLaCategoria, ladosDeLaCopa } from '@/lib/data/tournaments/copa'
 import { escalaDelHcpVisible } from '@/golf/torneo/hcp-visible-del-torneo'
+import { sinIndiceVistosEnRevisar } from '@/lib/data/tournaments/para-jugar'
 
 import type { Tournament, Category, Player } from './types'
 import { isTeamFormat } from './types'
@@ -188,6 +189,8 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories,
       showError('No se pudieron ordenar los grupos', 'Recarga la página y revisa los grupos.')
     })
 
+  // Antes del ciclo de vida: su motivo pre-clic también frena al que no tiene tee (`motivoSinTee`).
+  const tees = useTees({ slug: tournament.slug, courseId: tournament.course_id })
   const {
     starting, preparandoInicio, closing, deleting, opening, allRoundsClosed,
     checkAllRoundsClosed, handleStartTournament,
@@ -196,7 +199,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories,
     handleCancelTournament, handleCloseTournament,
     handleReopenTournament,
     confirmModalProps: lifecycleModalProps,
-  } = useTournamentLifecycle({ tournament, tournamentStatus, players, groups, gruposCargados, categorias: categories, setTournamentStatus, inscribeElComite: avisaInscribeElComite })
+  } = useTournamentLifecycle({ tournament, tournamentStatus, players, groups, gruposCargados, courseTees: tees.courseTees, teesCargados: tees.cargados, categorias: categories, setTournamentStatus, inscribeElComite: avisaInscribeElComite })
 
   // Alto de la barra fija de acciones; 180 hasta que se mide (primer paint).
   const [altoBarra, setAltoBarra] = useState(180)
@@ -226,7 +229,6 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories,
   const teesManualMode =
     tournament.tees === 'manual' ||
     (tournament.rounds ?? []).some((r) => r?.tee_assignment_mode === 'manual')
-  const tees = useTees({ slug: tournament.slug, courseId: tournament.course_id })
   const categoriaDelAlta = categories.find((c) => c.id === selectedCat) ?? null
   const teeHeredado = resolvePlayerTee({
     playerTeeId: null,
@@ -470,11 +472,12 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories,
       <RevisarEIniciarSheet
         abierto={hojaDeInicio.abierta && torneoSinEmpezar(tournamentStatus)}
         onCerrar={hojaDeInicio.cerrar}
-        lista={hojaDeInicio.lista}
+        filas={paraJugar?.filas ?? null}
+        fecha={tournament.date_start ?? null}
         ocupado={starting || preparandoInicio}
-        onElegir={(paso) => { hojaDeInicio.cerrar(); irA(paso) }}
+        onElegir={(donde) => { hojaDeInicio.cerrar(); if (donde === 'editar') router.push(rutaEditarTorneo(tournament.slug)); else irA(donde) }}
         errorDeLectura={errorDeLectura}
-        onIniciar={() => { void handleStartTournament(hojaDeInicio.lista?.sinIndiceIds ?? [], hojaDeInicio.cerrar) }}
+        onIniciar={() => { void handleStartTournament(sinIndiceVistosEnRevisar(paraJugar?.filas ?? []), hojaDeInicio.cerrar) }}
       />
 
       {/* Modales de confirmación (reemplazan window.confirm nativo) */}

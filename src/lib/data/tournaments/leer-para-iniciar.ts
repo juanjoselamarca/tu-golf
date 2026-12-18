@@ -13,6 +13,8 @@ import { inscritoAprobado, torneoSinEmpezar } from '@/golf/tournament-status'
 import { resolveFormatoJuego } from '@/golf/formats'
 import { hoyoDeSalidaEfectivo, hoyosDeLaRondaDelTorneo } from '@/golf/torneo/tarjeta-del-grupo'
 import { fetchRoundPlayConfig } from '@/lib/data/tournaments/rounds'
+import { contextoTeesDelTorneo } from '@/lib/data/tournaments/contexto-tees-del-torneo'
+import { elTeeDecideElHcp, idsSinTee } from '@/golf/courses/jugadores-sin-tee'
 import {
   fetchStartGroups,
   START_PLAYER_SELECT,
@@ -125,6 +127,19 @@ export async function leerParaIniciar(
     )
   }
 
+  // Sin tee, el HCP neto WHS no sale del tee que se juega (`motivoSinTee`): se leen los mismos tees que el panel
+  // (los de la carta y su variante de género) y el mismo resolver decide quién no tiene ninguno.
+  let sinTeeIds: string[] = []
+  if (elTeeDecideElHcp(torneo.hcp_calc_mode, torneo.modo_juego)) {
+    try {
+      const { courseTees } = await contextoTeesDelTorneo(svc, ronda1.courseId, torneo.tees)
+      sinTeeIds = idsSinTee(aprobados, courseTees, torneo.tees)
+    } catch (err) {
+      void captureError(err, { context: 'start-tournament.leer-tees', level: 'error', meta: { slug } })
+      return { ok: false, status: 500, error: 'No se pudieron leer los tees de la cancha. Intenta de nuevo.' }
+    }
+  }
+
   return {
     ok: true,
     torneo,
@@ -136,6 +151,8 @@ export async function leerParaIniciar(
       hoyoInicio: torneo.hoyo_inicio,
       totalRounds: torneo.total_rounds,
       hcpCalcMode: torneo.hcp_calc_mode ?? null,
+      modoJuego: torneo.modo_juego,
+      sinTeeIds,
       categorias: (categorias ?? []) as Array<{ id: string; name: string }>,
     }),
     sinIndice: jugadoresSinIndice(aprobados, torneo.hcp_calc_mode),
