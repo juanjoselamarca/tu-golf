@@ -2,7 +2,8 @@
 // LB-13: con el torneo en borrador, /unirse dice «El organizador todavía no abre el torneo»; nunca «no existe»,
 // una pantalla vacía ni el «← Volver al torneo» (la ficha de un borrador no es pública).
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, within } from '@testing-library/react'
+import { RUTA_EDITAR_INDICE } from '@/lib/rutas'
 
 vi.mock('next/navigation', () => ({ useParams: () => ({ slug: 'copa' }) }))
 const reintentarCarga = vi.fn()
@@ -12,7 +13,7 @@ vi.mock('./hooks/useInscripcionTorneo', () => ({ useInscripcionTorneo: () => est
 import UnirsePage from './page'
 
 const BASE = {
-  loading: false, tournament: null, invitacion: { organizador: null, equipos: null }, profile: null, alreadyRegistered: false, capacity: null,
+  loading: false, tournament: null, invitacion: { equipos: null }, profile: null, alreadyRegistered: false, capacity: null,
   invitados: { permitido: true }, authenticated: false, inscribing: false, error: null, success: false,
   loadFailed: false, enBorrador: false, guestName: '', setGuestName: () => {}, guestHandicap: '',
   setGuestHandicap: () => {}, guestJoining: false, accesoInvitadoPerdido: false, reintentarCarga,
@@ -130,36 +131,61 @@ describe('/torneo/[slug]/unirse · invitación v4', () => {
   const CON_SESION = { ...BASE, tournament: T, authenticated: true, profile: { name: 'Jugador 1', indice: 12.3 }, capacity: { full: false, maxPlayers: 12, approved: 8 } }
 
   it('el nombre del torneo es el h1, con la tabla y el pie «Inscribirme»', () => {
-    estado.actual = { ...CON_SESION, invitacion: { organizador: 'Jugador 2', equipos: null } }
+    estado.actual = { ...CON_SESION, invitacion: { equipos: null } }
     render(<UnirsePage />)
     expect(screen.getAllByRole('heading', { level: 1 }).map((h) => h.textContent)).toEqual(['Copa del Club'])
-    expect(screen.getByText('Jugador 2')).toBeTruthy()
+    expect(screen.queryByText('Organiza')).toBeNull()
     expect(screen.getByTestId('pie-inscripcion')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Inscribirme' })).toBeTruthy()
   })
 
-  it('torneo completo: la tabla sigue y no hay «Inscribirme»', () => {
+  it('torneo completo: la tabla sigue, el aviso va entre la cabeza y la tabla, y no hay «Inscribirme»', () => {
     estado.actual = { ...CON_SESION, capacity: { full: true, maxPlayers: 12, approved: 12 } }
     render(<UnirsePage />)
-    expect(screen.getByText('Torneo completo')).toBeTruthy()
+    const aviso = screen.getByText('Torneo completo')
     expect(screen.getByTestId('ficha-invitacion')).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Inscribirme' })).toBeNull()
+    const h1 = screen.getByRole('heading', { level: 1 })
+    const tabla = document.querySelector('dl') as HTMLElement
+    expect(h1.compareDocumentPosition(aviso) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(aviso.compareDocumentPosition(tabla) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
-  it('sin índice: la nota del RUT y «Cargar mi índice», sin «Inscribirme»', () => {
+  it.each([
+    ['ya inscrito', { alreadyRegistered: true }, 'Ya estás inscrito en este torneo'],
+    ['sin índice', { profile: { name: 'Jugador 1', indice: null } }, 'Necesitas tu índice de handicap'],
+  ])('%s: el aviso va antes de la tabla', (_n, extra, texto) => {
+    estado.actual = { ...CON_SESION, ...extra }
+    render(<UnirsePage />)
+    const tabla = document.querySelector('dl') as HTMLElement
+    expect(screen.getByText(texto).compareDocumentPosition(tabla) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('sin índice: aviso corto (sin prometer RUT) y «Cargar mi índice» a la edición del índice, sin «Inscribirme»', () => {
     estado.actual = { ...CON_SESION, profile: { name: 'Jugador 1', indice: null } }
     render(<UnirsePage />)
     expect(screen.getByText('Sin índice registrado')).toBeTruthy()
-    expect(screen.getByText(/Te pedimos tu RUT para traer tu índice de FedeGolf/)).toBeTruthy()
+    expect(screen.getByText('Cárgalo en tu perfil y vuelve a este link.')).toBeTruthy()
+    expect(screen.queryByText(/RUT/)).toBeNull()
+    expect(screen.getByRole('link', { name: 'Cargar mi índice' }).getAttribute('href')).toBe(RUTA_EDITAR_INDICE)
     expect(screen.queryByRole('button', { name: 'Inscribirme' })).toBeNull()
   })
 
-  it('un error al inscribirse se ve junto a la acción, no arriba', () => {
+  it('un error al inscribirse va DENTRO del pie fijo, sobre el botón (el pie no lo tapa)', () => {
     estado.actual = { ...CON_SESION, error: 'No pudimos confirmar tu inscripción.' }
     render(<UnirsePage />)
-    const alerta = screen.getByRole('alert')
+    const alertas = screen.getAllByRole('alert')
+    expect(alertas).toHaveLength(1)
     const pie = screen.getByTestId('pie-inscripcion')
-    expect(alerta.compareDocumentPosition(pie) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(screen.getByTestId('ficha-invitacion').compareDocumentPosition(alerta) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(pie.contains(alertas[0])).toBe(true)
+    const boton = within(pie).getByRole('button', { name: 'Inscribirme' })
+    expect(alertas[0].compareDocumentPosition(boton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('un error en un estado sin pie va junto al aviso, una sola vez', () => {
+    estado.actual = { ...CON_SESION, alreadyRegistered: true, error: 'Algo falló.' }
+    render(<UnirsePage />)
+    expect(screen.getAllByRole('alert')).toHaveLength(1)
+    expect(screen.getByTestId('aviso-de-la-invitacion').contains(screen.getByRole('alert'))).toBe(true)
   })
 })

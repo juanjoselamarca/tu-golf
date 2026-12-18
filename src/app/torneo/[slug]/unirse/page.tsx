@@ -1,7 +1,9 @@
 'use client'
+import type { ReactNode } from 'react'
 import { useParams } from 'next/navigation'
 import Link from 'next/link'
 import { motivoNoInscribible } from '@/golf/tournament-status'
+import { RUTA_EDITAR_INDICE } from '@/lib/rutas'
 import { useInscripcionTorneo } from './hooks/useInscripcionTorneo'
 import { FichaDeLaInvitacion } from './components/FichaDeLaInvitacion'
 import { NotaDelInscrito, PieDeInscripcion } from './components/PieDeInscripcion'
@@ -54,21 +56,76 @@ export default function UnirsePage() {
   // Pantalla 5 del v4: la invitación (logo, nombre, frase del formato y tabla). Sin torneo, el título genérico.
   const ficha = tournament && !loading ? fichaDeLaInvitacion(tournament, capacity, invitacion) : null
   const avisoDeError = error && (
-    <div
-      role="alert"
-      style={{
-        background: 'var(--status-closed-bg)',
-        border: '1px solid var(--status-closed-bg)',
-        borderRadius: '12px',
-        padding: '14px 16px',
-        color: 'var(--status-closed-fg)',
-        fontSize: '14px',
-        marginBottom: '20px',
-      }}
-    >
+    <div role="alert" style={AVISO_DE_ERROR}>
       {error}
     </div>
   )
+
+  // Con la invitación, cada estado va en uno de tres lugares (la lógica de qué estado toca no cambia):
+  //  - arriba: los estados sin inscripción posible (comité, cerrada, completo, ya inscrito, sin índice), entre la
+  //    cabeza y la tabla, para que se vean sin hacer scroll;
+  //  - abajo: el formulario del invitado sin sesión, después de la tabla;
+  //  - el pie fijo «Inscribirme» (con su error adentro, sobre el botón: el pie nunca tapa el error).
+  let arriba: ReactNode = null
+  let abajo: ReactNode = null
+  let conPie = false
+  if (tournament && ficha) {
+    if (comite && comiteAvisa) {
+      /* Torneo de un evento (LB Open): inscribe el comité, nunca el jugador (el servidor también lo rechaza). */
+      arriba = <AvisoInscribeElComite slug={slug} portada={comite.portada} sinLectura={comite.sinLectura === true} onReintentar={reintentarCarga} />
+    } else if (!authenticated) {
+      /* Visitor sin sesión: cerrado / completo / formulario de invitado (el orden lo decide `InscripcionSinSesion`). */
+      const sinSesion = (
+        <InscripcionSinSesion
+          slug={slug}
+          tournament={tournament}
+          capacity={capacity}
+          guestName={guestName}
+          onGuestName={setGuestName}
+          guestHandicap={guestHandicap}
+          onGuestHandicap={setGuestHandicap}
+          teeDelInvitado={teeDelInvitado}
+          guestJoining={guestJoining}
+          accesoPerdido={accesoInvitadoPerdido}
+          onJoin={handleGuestJoin}
+          onReintentar={reintentarCarga}
+        />
+      )
+      if (accesoInvitadoPerdido || motivoCerrado || capacity?.full) arriba = sinSesion
+      else abajo = sinSesion
+    } else if (motivoCerrado === 'borrador' && esOrganizador) {
+      /* Antes que «Ya estás inscrito»: el organizador que juega su propio torneo debe saber que el link todavía no
+         sirve para los demás (Fable E v2). */
+      arriba = <AvisoInscripcionesCerradas motivo={motivoCerrado} slug={slug} onRevisar={reintentarCarga} esOrganizador />
+    } else if (alreadyRegistered) {
+      arriba = (
+        <AvisoInscripcion tono="ok" titulo="Ya estás inscrito en este torneo">
+          <LinkVerLeaderboard slug={slug} />
+        </AvisoInscripcion>
+      )
+    } else if (motivoCerrado) {
+      arriba = <AvisoInscripcionesCerradas motivo={motivoCerrado} slug={slug} onRevisar={reintentarCarga} esOrganizador={esOrganizador} />
+    } else if (capacity?.full) {
+      arriba = <AvisoTorneoCompleto capacity={capacity} slug={slug} />
+    } else if (profile && profile.indice == null) {
+      /* Guard CERO FALLOS: sin índice de handicap el score NETO sale corrupto (caso garantizado del recién
+         registrado). Lo mandamos a cargar el índice ANTES de inscribirse, en vez de dejarlo entrar mal. */
+      arriba = (
+        <>
+          <NotaDelInscrito profile={profile} />
+          <AvisoInscripcion titulo="Necesitas tu índice de handicap" detalle="Cárgalo en tu perfil y vuelve a este link.">
+            <Link href={RUTA_EDITAR_INDICE} style={LINK_CARGAR_INDICE}>
+              Cargar mi índice
+            </Link>
+          </AvisoInscripcion>
+        </>
+      )
+    } else {
+      conPie = true
+    }
+  }
+  // Sin pie, el error va junto al estado (arriba si el estado va arriba; si no, sobre el formulario del invitado).
+  const errorSinPie = conPie ? null : avisoDeError
 
   return (
     <div style={{ flex: '1 0 auto', background: 'var(--bg)', padding: '0', display: 'flex', flexDirection: 'column' }}>
@@ -81,15 +138,16 @@ export default function UnirsePage() {
         )}
       </div>
       {/* Con la invitación, la columna llena la pantalla: en un torneo de pocas filas el pie «Inscribirme» queda abajo,
-          junto al pulgar, y no flotando a media pantalla. Crece con flex (nunca 100dvh: con las barras sobraría una franja). */}
-      <div style={ficha ? COLUMNA_DE_LA_INVITACION : { width: '100%', boxSizing: 'border-box', maxWidth: '480px', margin: '0 auto', padding: '32px 20px' }}>
+          junto al pulgar, y no flotando a media pantalla. Crece con flex (nunca 100dvh: con las barras sobraría una franja).
+          Sin pie, aire abajo para que el final no quede bajo la barra ni bajo el botón «Jugar». */}
+      <div style={ficha ? (conPie ? COLUMNA_DE_LA_INVITACION : COLUMNA_SIN_PIE) : { width: '100%', boxSizing: 'border-box', maxWidth: '480px', margin: '0 auto', padding: '32px 20px' }}>
         {!(tournament && ficha) && (
           <h1 style={{ fontFamily: '"Playfair Display", serif', fontSize: '26px', color: 'var(--text)', fontWeight: 700, margin: '0 0 24px' }}>
             Inscribirse al torneo
           </h1>
         )}
 
-        {/* Sin torneo, el error va arriba; con torneo, junto a la acción (abajo, donde está el pulgar). */}
+        {/* Sin torneo, el error va arriba; con torneo, junto al estado o dentro del pie. */}
         {!(tournament && ficha) && avisoDeError}
 
         {loading && (
@@ -116,74 +174,27 @@ export default function UnirsePage() {
 
         {!loading && tournament && ficha && (
           <>
-            <FichaDeLaInvitacion nombre={tournament.name} ficha={ficha} />
+            <FichaDeLaInvitacion
+              nombre={tournament.name}
+              ficha={ficha}
+              aviso={arriba && (
+                <div data-testid="aviso-de-la-invitacion">
+                  {errorSinPie}
+                  {arriba}
+                </div>
+              )}
+            />
 
             {/* Sin envoltorio: el pie «Inscribirme» es sticky y necesita a toda la columna como contenedor. */}
             <div aria-hidden="true" style={{ height: '20px' }} />
-            {avisoDeError}
-
-            {comite && comiteAvisa ? (
-              /* Torneo de un evento (LB Open): inscribe el comité, nunca el jugador (el servidor también lo rechaza). */
-              <AvisoInscribeElComite slug={slug} portada={comite.portada} sinLectura={comite.sinLectura === true} onReintentar={reintentarCarga} />
-            ) : !authenticated ? (
-              /* Visitor sin sesión: cerrado / completo / formulario de invitado */
-              <InscripcionSinSesion
-                slug={slug}
-                tournament={tournament}
-                capacity={capacity}
-                guestName={guestName}
-                onGuestName={setGuestName}
-                guestHandicap={guestHandicap}
-                onGuestHandicap={setGuestHandicap}
-                teeDelInvitado={teeDelInvitado}
-                guestJoining={guestJoining}
-                accesoPerdido={accesoInvitadoPerdido}
-                onJoin={handleGuestJoin}
-                onReintentar={reintentarCarga}
-              />
-            ) : motivoCerrado === 'borrador' && esOrganizador ? (
-              /* Antes que «Ya estás inscrito»: el organizador que juega su propio torneo debe saber que el link
-                 todavía no sirve para los demás (Fable E v2). */
-              <AvisoInscripcionesCerradas motivo={motivoCerrado} slug={slug} onRevisar={reintentarCarga} esOrganizador />
-            ) : alreadyRegistered ? (
-              <AvisoInscripcion tono="ok" titulo="Ya estás inscrito en este torneo">
-                <LinkVerLeaderboard slug={slug} />
-              </AvisoInscripcion>
-            ) : motivoCerrado ? (
-              <AvisoInscripcionesCerradas motivo={motivoCerrado} slug={slug} onRevisar={reintentarCarga} esOrganizador={esOrganizador} />
-            ) : capacity?.full ? (
-              <AvisoTorneoCompleto capacity={capacity} slug={slug} />
-            ) : profile && profile.indice == null ? (
-              /* Guard CERO FALLOS: sin índice de handicap el score NETO sale
-                 corrupto (caso garantizado del recién registrado). Lo mandamos a
-                 cargar el índice ANTES de inscribirse, en vez de dejarlo entrar mal. */
+            {abajo && (
               <>
-                <NotaDelInscrito profile={profile} />
-                <AvisoInscripcion
-                  titulo="Necesitas tu índice de handicap"
-                  detalle="Te pedimos tu RUT para traer tu índice de FedeGolf. Sin índice, tu score neto sale mal en el torneo: cárgalo en tu perfil y vuelve por este mismo link."
-                >
-                  <Link
-                    href="/perfil"
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      minHeight: '44px',
-                      background: 'var(--brand)',
-                      color: 'var(--brand-dark)',
-                      fontWeight: 700,
-                      fontSize: '14px',
-                      padding: '0 24px',
-                      borderRadius: '10px',
-                      textDecoration: 'none',
-                    }}
-                  >
-                    Cargar mi índice
-                  </Link>
-                </AvisoInscripcion>
+                {errorSinPie}
+                {abajo}
               </>
-            ) : (
-              <PieDeInscripcion profile={profile} inscribing={inscribing} onInscribirse={handleInscribirse} />
+            )}
+            {conPie && (
+              <PieDeInscripcion profile={profile} inscribing={inscribing} error={error} onInscribirse={handleInscribirse} />
             )}
           </>
         )}
@@ -192,7 +203,35 @@ export default function UnirsePage() {
   )
 }
 
+const AVISO_DE_ERROR = {
+  background: 'var(--status-closed-bg)',
+  border: '1px solid var(--status-closed-bg)',
+  borderRadius: '12px',
+  padding: '14px 16px',
+  color: 'var(--status-closed-fg)',
+  fontSize: '14px',
+  marginBottom: '20px',
+} as const
+
+const LINK_CARGAR_INDICE = {
+  display: 'inline-flex',
+  alignItems: 'center',
+  minHeight: '44px',
+  background: 'var(--brand)',
+  color: 'var(--brand-dark)',
+  fontWeight: 700,
+  fontSize: '14px',
+  padding: '0 24px',
+  borderRadius: '10px',
+  textDecoration: 'none',
+} as const
+
 const COLUMNA_DE_LA_INVITACION = {
   width: '100%', boxSizing: 'border-box', maxWidth: '480px', margin: '0 auto', padding: '4px 20px 0',
   display: 'flex', flexDirection: 'column', flex: '1 0 auto',
+} as const
+
+/** Sin pie fijo: 32 px más el área segura al final, para que lo último no quede bajo la barra ni bajo «Jugar». */
+const COLUMNA_SIN_PIE = {
+  ...COLUMNA_DE_LA_INVITACION, paddingBottom: 'calc(32px + env(safe-area-inset-bottom, 0px))',
 } as const

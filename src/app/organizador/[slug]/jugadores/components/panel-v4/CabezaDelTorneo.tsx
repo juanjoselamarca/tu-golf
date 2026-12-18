@@ -1,6 +1,6 @@
 'use client'
 
-import { clubVM } from '@/lib/mi-golf/vm-comun'
+import { clubVM, COLOR_MONOGRAMA_SOBRE_BLANCO } from '@/lib/mi-golf/vm-comun'
 import { fechaCorta } from '@/lib/fecha-chile'
 
 interface Props {
@@ -26,7 +26,7 @@ export function CabezaDelTorneo({ nombre, cancha, fecha }: Props) {
             // eslint-disable-next-line @next/next/no-img-element -- logo local de 48 px (public/clubes), sin optimizar
             <img src={club.logo} alt="" width={40} height={40} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
           ) : (
-            <span style={{ fontSize: 15, fontWeight: 700, color: '#5a6573' }}>{club.monograma}</span>
+            <span style={{ fontSize: 15, fontWeight: 700, color: COLOR_MONOGRAMA_SOBRE_BLANCO }}>{club.monograma}</span>
           )}
         </span>
       )}

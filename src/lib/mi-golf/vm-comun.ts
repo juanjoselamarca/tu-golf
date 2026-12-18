@@ -19,6 +19,13 @@ export interface ClubVM extends ClubOficial {
   logo: string | null
 }
 
+/**
+ * Color del monograma del club dentro de su caja blanca (la caja del logo es blanca en claro y en oscuro, porque los
+ * logos vienen sobre blanco). Es el --text-2 del modo claro, fijo: el token cambiaría a gris claro en oscuro y sobre
+ * blanco no se leería. 5.67:1 sobre #fafaf7 (AA).
+ */
+export const COLOR_MONOGRAMA_SOBRE_BLANCO = '#5a6573'
+
 export function clubVM(courseName: string | null | undefined, clubIdFedegolf?: number | null): ClubVM {
   const club = clubOficial(courseName, { clubIdFedegolf })
   return { ...club, monograma: monogramaDelClub(club.nombre), logo: logoDelClub(club) }

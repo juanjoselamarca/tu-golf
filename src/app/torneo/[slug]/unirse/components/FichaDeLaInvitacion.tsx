@@ -1,13 +1,15 @@
-import type { CSSProperties } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
+import { COLOR_MONOGRAMA_SOBRE_BLANCO } from '@/lib/mi-golf/vm-comun'
 import { EQUIPO_DE_COPA } from '@/lib/torneo/colores-de-copa'
 import type { FichaDeLaInvitacion as Ficha, FilaDeLaInvitacion } from '../ficha-de-la-invitacion'
 
 /**
  * Invitación pública (pantalla 5 del v4): el logo del club, el nombre del torneo (el h1 de la pantalla), la frase del
  * formato y la tabla de clave y valor. Lo que el modelo no tiene no está en `ficha.filas` (ver `fichaDeLaInvitacion`).
+ * `aviso`: el estado que impide inscribirse (cerrada, completo, ya inscrito…), entre la cabeza y la tabla.
  * Al sol: valores a 16 px y peso 600 sobre el fondo de la página; claves en --text-2 (AA en claro y oscuro).
  */
-export function FichaDeLaInvitacion({ nombre, ficha }: { nombre: string; ficha: Ficha }) {
+export function FichaDeLaInvitacion({ nombre, ficha, aviso }: { nombre: string; ficha: Ficha; aviso?: ReactNode }) {
   const { club, frase, filas } = ficha
   return (
     <section aria-label="El torneo" data-testid="ficha-invitacion">
@@ -18,13 +20,14 @@ export function FichaDeLaInvitacion({ nombre, ficha }: { nombre: string; ficha: 
               // eslint-disable-next-line @next/next/no-img-element -- logo local de 96 px (public/clubes), sin optimizar
               <img src={club.logo} alt="" width={72} height={72} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
             ) : (
-              <span style={{ fontSize: 24, fontWeight: 700, color: '#5a6573' }}>{club.monograma}</span>
+              <span style={{ fontSize: 24, fontWeight: 700, color: COLOR_MONOGRAMA_SOBRE_BLANCO }}>{club.monograma}</span>
             )}
           </span>
         )}
         <h1 style={TITULO}>{nombre}</h1>
         {frase && <p style={{ margin: '6px 0 0', fontSize: 15, lineHeight: 1.45, color: 'var(--text-2)' }}>{frase}</p>}
       </header>
+      {aviso && <div style={{ marginTop: 8 }}>{aviso}</div>}
       <dl style={{ margin: '8px 0 0', padding: 0 }}>
         {filas.map((f, i) => (
           <Fila key={f.clave} fila={f} ultima={i === filas.length - 1} />

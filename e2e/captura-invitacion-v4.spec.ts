@@ -43,13 +43,14 @@ function proximoSabado(): string {
 }
 
 /** Cada estado: si va con sesión, qué espera ver y cómo se cambia la respuesta real (null = sin cambios; 'abortar' = sin red). */
-const ESTADOS: Array<{ n: string; sesion: boolean; ve: RegExp; cambio: ((c: Cuerpo) => void) | null | 'abortar' }> = [
+const ESTADOS: Array<{ n: string; sesion: boolean; ve: RegExp; cambio: ((c: Cuerpo) => void) | null | 'abortar'; tocar?: boolean }> = [
   // El usuario e2e no tiene índice en la base de pruebas: para la pantalla 5 se le pone uno (si no, ve «Necesitas tu índice»).
   { n: '05', sesion: true, ve: /^Inscribirme$/, cambio: (c) => { (c.profile as Record<string, unknown>).indice = 12.4 } },
   { n: '05-sin-cupo-ni-equipos', sesion: true, ve: /^Inscribirme$/, cambio: (c) => {
     (c.profile as Record<string, unknown>).indice = 12.4
     c.capacity = { full: false, maxPlayers: null, approved: 8 }
-    c.invitacion = { organizador: null, equipos: null }
+    c.invitacion = { equipos: null }
+    c.tournament.hole_count = 18
     c.tournament.formato_juego = 'stroke_play'
   } },
   { n: 'cerrada', sesion: true, ve: /cerrad/i, cambio: (c) => { c.tournament.date_start = '2020-01-04' } },
@@ -58,8 +59,12 @@ const ESTADOS: Array<{ n: string; sesion: boolean; ve: RegExp; cambio: ((c: Cuer
   { n: 'sin-indice', sesion: true, ve: /Necesitas tu índice/, cambio: (c) => { (c.profile as Record<string, unknown>).indice = null } },
   { n: 'comite', sesion: true, ve: /comité/, cambio: (c) => { c.comite = { portada: null } } },
   { n: 'sin-sesion-invitado', sesion: false, ve: /invitado/i, cambio: null },
+  // Tocar «Inscribirme» y que el servidor responda con error: el aviso va dentro del pie, sobre el botón, a la vista.
+  { n: 'error-tras-inscribirme', sesion: true, ve: /^Inscribirme$/, tocar: true, cambio: (c) => { (c.profile as Record<string, unknown>).indice = 12.4 } },
   { n: 'error-de-red', sesion: true, ve: /No pudimos cargar el torneo/, cambio: 'abortar' },
 ]
+
+const SIN_PIE = new Set(['cerrada', 'completo', 'ya-inscrito', 'sin-indice', 'comite', 'sin-sesion-invitado'])
 
 test('invitación v4: fotos 390 px claro y oscuro de la pantalla 5 y de cada estado', async ({ browser, baseURL }) => {
   test.setTimeout(300_000)
@@ -71,7 +76,8 @@ test('invitación v4: fotos 390 px claro y oscuro de la pantalla 5 y de cada est
     organizerId: org, registro: torneos, slugPrefijo: 'e2e-invitacion-v4', nombre: 'LB Ryder Cup 2026', formato: 'match_play',
     lados: ['Team Jr.', 'Team Sr.'], grupos: matches(4),
   })
-  await sinError('fecha y cupo', admin.from('tournaments').update({ date_start: proximoSabado(), max_players: 12, status: 'open' }).eq('id', s.tournamentId).select('id'))
+  // 9 hoyos desde el 1, como el mockup: «C.G. Los Leones · Front 9».
+  await sinError('fecha y cupo', admin.from('tournaments').update({ date_start: proximoSabado(), max_players: 12, status: 'open', hole_count: 9, hoyo_inicio: 1 }).eq('id', s.tournamentId).select('id'))
   await sinError('sin matches', admin.from('tournament_groups').delete().eq('tournament_id', s.tournamentId).select('id'))
   // El usuario e2e no está inscrito en su propio torneo: así se ve «Inscribirme».
   await sinError('sin el usuario', admin.from('players').delete().eq('tournament_id', s.tournamentId).eq('user_id', org).select('id'))
@@ -90,12 +96,37 @@ test('invitación v4: fotos 390 px claro y oscuro de la pantalla 5 y de cada est
           await r.fulfill({ response: res, json: cuerpo })
         })
       }
+      if (e.tocar) {
+        await p.route('**/api/torneos/*/inscribirse', (r) => r.fulfill({
+          status: 409, json: { error: 'capacity_full', message: 'El torneo se llenó mientras te inscribías.' },
+        }))
+      }
       await p.goto(`/torneo/${s.slug}/unirse`)
       await expect(p.getByText(e.ve).first()).toBeVisible({ timeout: 30_000 })
       await p.waitForLoadState('networkidle', { timeout: 10_000 }).catch(() => {})
+      if (e.n === '05') await expect(p.getByText('C.G. Los Leones · Front 9')).toBeVisible()
+      if (e.tocar) {
+        await p.getByRole('button', { name: 'Inscribirme' }).click()
+        const alerta = p.getByTestId('pie-inscripcion').getByRole('alert')
+        await expect(alerta).toHaveText('El torneo se llenó mientras te inscribías.')
+        // A la vista sin hacer scroll: dentro del viewport y no tapado (el punto central es la alerta misma).
+        await expect(alerta).toBeInViewport({ ratio: 1 })
+        const tapada = await alerta.evaluate((el) => {
+          const r = el.getBoundingClientRect()
+          const arriba = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+          return !(arriba && el.contains(arriba))
+        })
+        expect(tapada).toBe(false)
+      }
       await p.waitForTimeout(700)
       await p.screenshot({ path: join(DIR, `${e.n}-${tema}.png`) })
       if (e.n.startsWith('05') || e.n === 'sin-sesion-invitado') await p.screenshot({ path: join(DIR, `${e.n}-${tema}-entera.png`), fullPage: true })
+      // Estados sin pie: con scroll al final, lo último queda sobre la barra y el botón «Jugar».
+      if (SIN_PIE.has(e.n)) {
+        await p.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+        await p.waitForTimeout(400)
+        await p.screenshot({ path: join(DIR, `${e.n}-${tema}-final.png`) })
+      }
       await p.context().close()
     }
   }
