@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Flag, Check } from '@/components/icons'
-import { TEE_COLOR_OPTIONS } from '@/golf/courses/tee-colors'
+import { opcionesDeTeeParaElGenero } from '@/golf/courses/tee-colors'
 
 /**
  * Banner persistente para fijar el tee por defecto.
@@ -136,7 +136,7 @@ export function DefaultTeeBanner() {
             ))}
           </div>
           <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-            {TEE_COLOR_OPTIONS.map((t) => (
+            {opcionesDeTeeParaElGenero(genero).map((t) => (
               <button
                 key={t.color}
                 disabled={saving || !genero}
