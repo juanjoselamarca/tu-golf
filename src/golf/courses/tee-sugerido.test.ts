@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { resolvePlayerTee, type CourseTeeRow } from './resolve-player-tee'
-import { teeDelInscrito, teesPorConfirmar, type InscritoParaTee } from './tee-sugerido'
+import { teeDelInscrito, teePropioVuelveASugerido, teesPorConfirmar, type InscritoParaTee } from './tee-sugerido'
 
 // C.G. Los Leones (tarjeta del club): fila VARONES con su rojo/M, y la fila DAMAS hermana con rojo/F y blanco/F
 // (en el catálogo, blanco V y blanco D tienen rating distinto: el de la jugadora es el de DAMAS).
@@ -114,5 +114,46 @@ describe('teesPorConfirmar', () => {
 
   it('con tees manuales nadie tiene sugerido: lista vacía (no se confirma nada a ciegas)', () => {
     expect(teesPorConfirmar([inscrito({ id: 'j1' })], torneo('manual'))).toEqual([])
+  })
+})
+
+describe('teePropioVuelveASugerido (cambio de equipo con el tee ya confirmado)', () => {
+  const jr = { default_tee_color: 'Azul', gender: null }
+  const sr = { default_tee_color: 'Blanco', gender: null }
+  const t = torneo(null)
+
+  it('confirmó el azul que le sugería Team Jr. y pasa a Team Sr.: vuelve a sugerido (le toca el blanco)', () => {
+    const antes = inscrito({ id: 'j1', genero: 'M', tee_id: 'azul-m', categories: jr })
+    expect(teePropioVuelveASugerido(antes, { ...antes, categories: sr }, t)).toBe(true)
+  })
+
+  it('jugadora: confirmó el rojo de DAMAS que le sugería su equipo y cambia a uno con blanco: vuelve a sugerido', () => {
+    const antes = inscrito({ id: 'j6', genero: 'F', tee_id: 'rojo-f', categories: { default_tee_color: 'Rojo', gender: null } })
+    expect(teePropioVuelveASugerido(antes, { ...antes, categories: sr }, t)).toBe(true)
+  })
+
+  it('el organizador le eligió negras a mano (distinto de la sugerencia): se respeta', () => {
+    const antes = inscrito({ id: 'j5', genero: 'M', tee_id: 'negras-m', categories: jr })
+    expect(teePropioVuelveASugerido(antes, { ...antes, categories: sr }, t)).toBe(false)
+  })
+
+  it('el equipo nuevo le sugiere el mismo tee: sigue confirmado', () => {
+    const antes = inscrito({ id: 'j1', genero: 'M', tee_id: 'azul-m', categories: jr })
+    expect(teePropioVuelveASugerido(antes, { ...antes, categories: { default_tee_color: 'Azul', gender: null } }, t)).toBe(false)
+  })
+
+  it('sin tee propio no hay nada que limpiar', () => {
+    const antes = inscrito({ id: 'j1', genero: 'M', categories: jr })
+    expect(teePropioVuelveASugerido(antes, { ...antes, categories: sr }, t)).toBe(false)
+  })
+
+  it('pasa a «Sin equipo» en un torneo sin tee: el tee confirmado se respeta (si no, quedaría sin tee)', () => {
+    const antes = inscrito({ id: 'j1', genero: 'M', tee_id: 'azul-m', categories: jr })
+    expect(teePropioVuelveASugerido(antes, { ...antes, categories: null }, t)).toBe(false)
+  })
+
+  it('pasa a «Sin equipo» con tee del torneo distinto: vuelve a sugerido con el del torneo', () => {
+    const antes = inscrito({ id: 'j1', genero: 'M', tee_id: 'azul-m', categories: jr })
+    expect(teePropioVuelveASugerido(antes, { ...antes, categories: null }, torneo('Blanco'))).toBe(true)
   })
 })

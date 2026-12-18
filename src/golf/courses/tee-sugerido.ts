@@ -63,3 +63,24 @@ export function teesPorConfirmar(players: ReadonlyArray<InscritoParaTee>, t: Tor
   }
   return out
 }
+
+/** El tee que la app le sugeriría hoy sin su tee propio (de su categoría o del torneo); null si ninguno calza. */
+function teeSugeridoSinPropio(p: InscritoParaTee, t: TorneoParaTee): string | null {
+  const r = teeDelInscrito({ ...p, tee_id: null }, t)
+  return r.estado === 'sugerido' ? r.teeIdAConfirmar : null
+}
+
+/**
+ * Al cambiar algo que decide la sugerencia (el equipo/categoría del inscrito), ¿su tee propio vuelve a «sugerido»?
+ * Sí cuando el tee que tiene guardado es justo el que le sugería la app antes (lo confirmó tal cual, en un toque) y
+ * ahora le sugeriría OTRO: si no se limpia, queda congelado en el tee del equipo anterior. Un tee elegido a mano
+ * (distinto de la sugerencia) se respeta, y si después del cambio no hay sugerencia tampoco se limpia (quedaría sin
+ * tee). Se compara por id de fila: el rojo de DAMAS de una jugadora es su sugerencia, no el rojo de VARONES.
+ */
+export function teePropioVuelveASugerido(antes: InscritoParaTee, despues: InscritoParaTee, t: TorneoParaTee): boolean {
+  const propio = antes.tee_id ?? null
+  if (!propio) return false
+  if (teeSugeridoSinPropio(antes, t) !== propio) return false
+  const nuevo = teeSugeridoSinPropio(despues, t)
+  return nuevo !== null && nuevo !== propio
+}
