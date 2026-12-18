@@ -5,6 +5,7 @@ import type { JoinInfoTournament } from '@/lib/data/tournaments/joinFlow'
 import { FichaDeLaInvitacion } from './FichaDeLaInvitacion'
 import { PieDeInscripcion } from './PieDeInscripcion'
 import { fichaDeLaInvitacion } from '../ficha-de-la-invitacion'
+import type { DatosDeLaInvitacion } from '@/lib/data/tournaments/datos-de-la-invitacion-tipos'
 
 afterEach(cleanup)
 
@@ -14,9 +15,9 @@ const torneo = (format: string, formato_juego: string | null = null): JoinInfoTo
   course_name: 'C.G. Los Leones', course_id: null, tees: null, courses: null,
 })
 
-const SIN = { organizador: null, equipos: null }
+const SIN: DatosDeLaInvitacion = { organizador: null, equipos: null }
 
-function pintar(t: JoinInfoTournament, datos = SIN, capacity = { full: false, maxPlayers: 12, approved: 8 }) {
+function pintar(t: JoinInfoTournament, datos: DatosDeLaInvitacion = SIN, capacity: { full: boolean; maxPlayers: number | null; approved: number } = { full: false, maxPlayers: 12, approved: 8 }) {
   render(<FichaDeLaInvitacion nombre={t.name} ficha={fichaDeLaInvitacion(t, capacity, datos)} />)
 }
 
@@ -39,7 +40,7 @@ describe('FichaDeLaInvitacion', () => {
   })
 
   it('sin cupo configurado no hay fila de cupos', () => {
-    pintar(torneo('stroke_play'), SIN, { full: false, maxPlayers: null as unknown as number, approved: 3 })
+    pintar(torneo('stroke_play'), SIN, { full: false, maxPlayers: null, approved: 3 })
     expect(screen.queryByTestId('fila-cupos')).toBeNull()
   })
 
