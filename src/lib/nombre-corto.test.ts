@@ -27,3 +27,13 @@ describe('nombreConApellidoSinPartir', () => {
   })
 })
 
+describe('sin nombre no se cae', () => {
+  it('null, undefined y vacío dan vacío', async () => {
+    const { nombreConApellidoSinPartir } = await import('./nombre-corto')
+    expect(nombreConApellidoSinPartir(null)).toBe('')
+    expect(nombreConApellidoSinPartir(undefined)).toBe('')
+    expect(nombreConApellidoSinPartir('')).toBe('')
+    expect(apellidoConCola(null)).toEqual({ antes: '', apellidoYCola: '' })
+  })
+})
+
