@@ -62,7 +62,10 @@ const sinRed = () => typeof navigator !== 'undefined' && navigator.onLine === fa
 function useContextoDelSkins(
   activo: boolean, ronda: RondaDelSkinsEnElFormulario, esperasMs: readonly number[], plazoMs: number,
 ): { contexto: ContextoDelSkins; reintentar: () => void } {
-  const listo = activo && !!ronda.courseId && esCantidadDeHoyosDelSkins(ronda.holes)
+  // Sin el tee de alguien (el creador sin un tee de la cancha, o un varón que no hereda el rojo: `teeAlCrear`) no se
+  // lee: el CH saldría del tee de la ronda o del de respaldo. El formulario ya pide ese tee («Falta un tee»).
+  const faltaUnTee = !ronda.tees || ronda.jugadores.some(j => j.tees === null)
+  const listo = activo && !!ronda.courseId && esCantidadDeHoyosDelSkins(ronda.holes) && !faltaUnTee
   const clave = listo
     ? JSON.stringify([
         ronda.courseId, ronda.holes, ronda.hoyoInicio, ronda.recorridos, ronda.tees, ronda.modo,
