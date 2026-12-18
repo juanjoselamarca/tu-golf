@@ -14,3 +14,17 @@ export function apellidoConCola(nombre: string): { antes: string; apellidoYCola:
   const inicio = Math.max(0, finSinCola(partes) - 1)
   return { antes: partes.slice(0, inicio).join(' '), apellidoYCola: partes.slice(inicio).join(' ') }
 }
+
+/**
+ * El nombre como texto, con el bloque «apellido + cola» unido por espacios duros: al partir línea nunca queda
+ * «Chadwick / Sr.» ni «Jugador / 11». Lo de adelante parte como siempre. Para tablas (leaderboard individual y de
+ * parejas, «A · B»: cada integrante por separado).
+ */
+export function nombreConApellidoSinPartir(nombre: string): string {
+  return nombre.split(' · ').map((uno) => {
+    const { antes, apellidoYCola } = apellidoConCola(uno)
+    const bloque = apellidoYCola.replace(/ /g, '\u00a0')
+    return antes ? `${antes} ${bloque}` : bloque
+  }).join(' · ')
+}
+

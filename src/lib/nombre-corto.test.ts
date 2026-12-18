@@ -13,3 +13,17 @@ describe('apellidoConCola: el bloque que no se parte al cambiar de línea', () =
     expect(apellidoConCola(nombre)).toEqual({ antes, apellidoYCola })
   })
 })
+
+describe('nombreConApellidoSinPartir', () => {
+  it('une apellido y cola con espacio duro; lo de adelante parte igual', async () => {
+    const { nombreConApellidoSinPartir } = await import('./nombre-corto')
+    expect(nombreConApellidoSinPartir('Jugador 11')).toBe('Jugador\u00a011')
+    expect(nombreConApellidoSinPartir('Alfonso Chadwick Sr.')).toBe('Alfonso Chadwick\u00a0Sr.')
+    expect(nombreConApellidoSinPartir('Juan José Lamarca')).toBe('Juan José Lamarca')
+  })
+  it('en una pareja, cada integrante por separado', async () => {
+    const { nombreConApellidoSinPartir } = await import('./nombre-corto')
+    expect(nombreConApellidoSinPartir('Jugador 11 · Jugador 12')).toBe('Jugador\u00a011 · Jugador\u00a012')
+  })
+})
+

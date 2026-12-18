@@ -26,7 +26,7 @@ describe('LeaderboardDeEjemplo — cada formato y variante renderiza con los dat
   it.each(CASOS)('%s', (_n, config) => {
     const errores = vi.spyOn(console, 'error').mockImplementation(() => {})
     const { container, unmount } = render(<LeaderboardDeEjemplo config={config} />)
-    for (let n = 1; n <= 12; n++) expect(container.textContent).toMatch(new RegExp(`Jugador ${n}(?!\\d)`))
+    for (let n = 1; n <= 12; n++) expect(container.textContent).toMatch(new RegExp(`Jugador[ \\u00a0]${n}(?!\\d)`))
     expect(errores).not.toHaveBeenCalled()
     errores.mockRestore()
     unmount()
