@@ -62,6 +62,9 @@ describe('paso «Cancha» con un club de varios recorridos', () => {
     expect(boton('Blanca', /^Back 9 · In/ ).getAttribute('aria-pressed')).toBe('true')
     const azulDeVuelta = boton('Azul', /^Back 9 · In/ )
     expect(azulDeVuelta.getAttribute('aria-disabled')).toBe('true')
+    // El porqué se ve en pantalla, y el botón lo anuncia.
+    const porQue = screen.getByText('Azul ya es el Front 9: no se repite.')
+    expect(azulDeVuelta.getAttribute('aria-describedby')).toBe(porQue.id)
     fireEvent.click(azulDeVuelta)
     expect(applyChange).not.toHaveBeenCalled()
     expect(screen.getByText('Azul, Blanca y Roja son nombres de recorrido, no de tee. El tee lo eliges para cada jugador.')).toBeTruthy()
@@ -133,5 +136,11 @@ describe('paso «Cancha» con un club de varios recorridos', () => {
     expect(predicado!(['antigua', 'nueva', 'ab', 'ar', 'ba', 'br', 'ra', 'rb'])).toBe(true)
     // Una ficha que el paso no ofrece (de otro catálogo, dada de baja): el club se abre con su lista.
     expect(predicado!(['antigua', 'nueva', 'ab', 'otra'])).toBe(false)
+  })
+  it('un nueve que FedeGolf no publica de vuelta también dice por qué', () => {
+    const sinBa = ROCAS.filter((c) => c.id !== 'ba')
+    render(<PasoCancha config={conCancha('br')} applyChange={vi.fn()} courses={sinBa} sugerida={false} />)
+    expect(boton('Azul', /^Back 9 · In/ ).getAttribute('aria-disabled')).toBe('true')
+    expect(screen.getByText('Blanca ya es el Front 9: no se repite. Azul no se juega después de Blanca en este club.')).toBeTruthy()
   })
 })

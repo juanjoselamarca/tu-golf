@@ -95,6 +95,7 @@ export function OpcionesDeRecorrido({ recorridos, hoyos, onElegir }: {
             nueves={nueves}
             elegido={vuelta}
             posible={(n) => ida != null && vueltaPosible(recorridos, ida, n)}
+            porQue={ida ? porQueNoDeVuelta(recorridos, ida) : null}
             onElegir={(n) => {
               const c = ida ? combinacion(recorridos, ida, n) : null
               if (c) onElegir(c.id)
@@ -112,7 +113,20 @@ export function OpcionesDeRecorrido({ recorridos, hoyos, onElegir }: {
   )
 }
 
-function FilaDeNueves({ id, titulo, conSufijo = false, nueves, elegido, posible, onElegir }: {
+/**
+ * Por qué un nueve no se puede de vuelta, dicho en pantalla (no solo al lector de pantalla). El mismo nueve no se
+ * repite; otro que no se puede es porque FedeGolf no publica esa combinación del club.
+ */
+export function porQueNoDeVuelta(r: RecorridosDelClub, ida: string): string | null {
+  const otros = r.nueves.filter((n) => n !== ida && !vueltaPosible(r, ida, n))
+  const frases = [
+    r.nueves.includes(ida) ? `${ida} ya es el Front 9: no se repite.` : null,
+    otros.length > 0 ? `${unirNombres(otros)} no se juega${otros.length > 1 ? 'n' : ''} después de ${ida} en este club.` : null,
+  ].filter(Boolean)
+  return frases.length > 0 ? frases.join(' ') : null
+}
+
+function FilaDeNueves({ id, titulo, conSufijo = false, nueves, elegido, posible, porQue = null, onElegir }: {
   id: string
   titulo: string
   /** «Front 9 · Out · recorrido»: el sufijo dice que lo que se elige es un recorrido, no un tee. */
@@ -120,8 +134,11 @@ function FilaDeNueves({ id, titulo, conSufijo = false, nueves, elegido, posible,
   nueves: string[]
   elegido: string | null
   posible: (nueve: string) => boolean
+  /** Por qué los deshabilitados no se pueden, visible bajo la fila. */
+  porQue?: string | null
   onElegir: (nueve: string) => void
 }) {
+  const algunoDeshabilitado = nueves.some((n) => !posible(n))
   return (
     <div style={columnaStyle} role="group" aria-labelledby={`${id}-titulo`}>
       <span id={`${id}-titulo`} style={tituloDeGrupoStyle}>
@@ -138,7 +155,7 @@ function FilaDeNueves({ id, titulo, conSufijo = false, nueves, elegido, posible,
               type="button"
               aria-pressed={elegida}
               aria-disabled={deshabilitada || undefined}
-              aria-label={deshabilitada ? `${n} (no se puede combinar así)` : undefined}
+              aria-describedby={deshabilitada && porQue ? `${id}-por-que` : undefined}
               style={{ ...opcionSueltaStyle(elegida, deshabilitada), ...(deshabilitada ? deshabilitadaStyle : null), ...conIconoStyle }}
               onClick={() => { if (!deshabilitada) onElegir(n) }}
             >
@@ -148,6 +165,7 @@ function FilaDeNueves({ id, titulo, conSufijo = false, nueves, elegido, posible,
           )
         })}
       </div>
+      {algunoDeshabilitado && porQue && <p id={`${id}-por-que`} style={ayudaPasoStyle}>{porQue}</p>}
     </div>
   )
 }
