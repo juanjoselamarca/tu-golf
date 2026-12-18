@@ -1,4 +1,5 @@
 import { expect, test, type Browser, type Page } from '@playwright/test'
+import { llenarTorneoPorElEditor, type HoyosDelEditor } from './helpers/organizador-editor'
 import { join } from 'node:path'
 import { adminDePruebas, simulacionHabilitada, Bitacora, EVIDENCIA, foto, login, nuevoContexto, type Evento } from './helpers/simulacion-lb/base'
 import { abrirFila, crearGrupos, iniciar, irAPaso, slugDe, unirEnEvento } from './helpers/simulacion-lb/comun'
@@ -93,30 +94,10 @@ async function prepararEvento(p: Page, b: Bitacora): Promise<Evento> {
 
 async function crearTorneo(p: Page, b: Bitacora, nombre: string, formato: 'Match Play' | 'Scramble', hoyos: string): Promise<string> {
   await p.goto('/organizador/nuevo')
-  await p.getByRole('heading', { name: /^Qué torneo$/i }).waitFor({ timeout: 20_000 })
-  const main = p.getByRole('main')
-  await main.getByRole('textbox', { name: 'Nombre' }).first().fill(nombre)
-  await main.getByRole('textbox', { name: 'Fecha de inicio' }).fill(HOY)
-  await main.getByRole('button', { name: formato, exact: true }).click()
-  await main.getByRole('button', { name: 'Neto', exact: true }).click()
-  if (formato === 'Match Play') {
-    await main.getByRole('combobox', { name: '¿Cómo se juega?' }).selectOption({ label: 'Por equipos (copa)' })
-    for (const [k, eq] of ['Junior', 'Senior'].entries()) await main.getByRole('textbox', { name: `Equipo ${k + 1}`, exact: true }).fill(eq)
-  } else {
-    await main.getByRole('textbox', { name: 'Nombre', exact: true }).nth(1).fill('General')
-  }
-  await main.getByRole('textbox', { name: 'Fecha', exact: true }).fill(HOY)
-  await main.getByRole('textbox', { name: 'Buscar cancha' }).fill('Leones')
-  await main.getByText(/Los Leones/).first().waitFor({ timeout: 10_000 })
-  await main.locator('div[style*="cursor: pointer"]', { hasText: 'Los Leones' }).first().click()
-  await main.getByRole('combobox', { name: 'Hoyos' }).selectOption({ label: hoyos })
-  const manual = main.locator('input[name="tee-mode"][value="manual"]')
-  await manual.waitFor({ state: 'attached', timeout: 15_000 })
-  // Tras elegir los hoyos el editor se repinta y puede soltar el radio: se insiste hasta que quede marcado.
-  await expect(async () => {
-    await main.getByText('Tú eliges, jugador por jugador').click()
-    expect(await manual.isChecked()).toBe(true)
-  }).toPass({ timeout: 20_000 })
+  await llenarTorneoPorElEditor(p, {
+    nombre, fecha: HOY, formato, modo: 'Neto', hoyos: hoyos as HoyosDelEditor, teeManual: true,
+    ...(formato === 'Match Play' ? { equipos: ['Junior', 'Senior'] as const } : { categorias: ['General'] }),
+  })
   await p.getByRole('button', { name: /Crear torneo/i }).click()
   await p.waitForURL(/\/organizador\/[^/]+\/jugadores/, { timeout: 45_000 })
   b.log(`creado ${nombre} → ${p.url()}`)

@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { esperarEditorDeBorrador } from './helpers/organizador-editor'
+import { esperarEditorDeBorrador, irAlPaso } from './helpers/organizador-editor'
 import { capturar } from './helpers/crear-torneo-toques'
 
 /**
@@ -9,7 +9,7 @@ import { capturar } from './helpers/crear-torneo-toques'
  *   /organizador/nuevo  →  el editor abre al tiro, sobre un borrador nuevo o el que quedó en blanco
  *   →  espera a que el editor (TournamentDraftEditor) renderice
  *   verifica que las secciones canónicas aparecen
- *   verifica que "Crear torneo →" arranca disabled (validación incompleta)
+ *   recorre los tres pasos y verifica que «Crear torneo» arranca disabled (validación incompleta)
  *
  * Requiere E2E_TEST_USER_EMAIL/PASSWORD configuradas — la ruta es protegida.
  * Sin credenciales el test se skipea (mismo patrón que authenticated-flow.spec.ts).
@@ -39,16 +39,23 @@ test.describe('Organizar Campeonato — flow happy path', () => {
     // Sanity: no redirect a /login (sesión válida)
     expect(page.url(), 'No debería redirigir a /login con sesión válida').not.toContain('/login')
 
-    // El editor abre al tiro (su primera sección, "Qué torneo"), sin preguntar por dónde empezar
+    // El editor abre al tiro en el paso 1 («Lo básico»), sin preguntar por dónde empezar
     await esperarEditorDeBorrador(page)
+    await expect(page.getByTestId('paso-basico')).toHaveAttribute('aria-current', 'step')
+    for (const paso of ['Paso 1: Lo básico', 'Paso 2: Cancha', 'Paso 3: Cómo se juega']) {
+      await expect(page.getByRole('button', { name: paso })).toBeVisible()
+    }
+    // En el paso 1 el pie dice lo que falta de ESTE paso y avanza con «Siguiente»
+    const falta = page.getByRole('button', { name: /^Falta/ })
+    await expect(falta).toContainText('nombre')
+    await expect(page.getByRole('button', { name: 'Siguiente', exact: true })).toBeVisible()
 
-    // Verificar que las otras secciones canónicas aparecen
-    // (h2 dentro de cada Section component)
-    await expect(page.getByRole('heading', { name: /Cómo juegan/i })).toBeVisible()
-    await expect(page.getByRole('heading', { name: /Categorías/i })).toBeVisible()
-    await expect(page.getByRole('heading', { name: /Rondas/i })).toBeVisible()
+    // Paso 3: formato, Gross/Neto y «Más opciones» (categorías, tees, inscripción, premios…)
+    await irAlPaso(page, 'como')
+    await expect(page.getByRole('radiogroup', { name: 'Formato' })).toBeVisible()
+    await expect(page.getByText('Más opciones', { exact: true })).toBeVisible()
 
-    // Botón "Crear torneo →" arranca disabled (faltan campos requeridos)
+    // En el último paso el botón es «Crear torneo» y arranca disabled (faltan campos requeridos)
     const createBtn = page.getByRole('button', { name: /Crear torneo/i })
     await expect(createBtn).toBeVisible()
     await expect(createBtn).toBeDisabled()
@@ -57,14 +64,12 @@ test.describe('Organizar Campeonato — flow happy path', () => {
     const gross = page.getByRole('button', { name: 'Gross', exact: true })
     await expect(gross).toHaveAttribute('aria-pressed', 'false')
     await expect(page.getByRole('button', { name: /^Neto/ })).toHaveAttribute('aria-pressed', 'false')
-    // El pie dice lo que falta en una línea («Falta: nombre, fecha, cancha y Gross o Neto», #1157)
-    const falta = page.getByRole('button', { name: /^Falta:/ })
     await expect(falta).toContainText('Gross o Neto')
-    await page.getByRole('heading', { name: /Cómo juegan/i }).evaluate((h) => window.scrollBy(0, h.getBoundingClientRect().top - 90))
     await capturar(page, 'modo-sin-elegir')
     await gross.click()
     await expect(gross).toHaveAttribute('aria-pressed', 'true')
-    await expect(falta).toBeVisible()
+    // Completo este paso, el pie nombra lo que falta en otro y lleva a él
+    await expect(falta).toContainText('Falta en Lo básico:')
     await expect(falta).not.toContainText('Gross o Neto')
 
     // Sin errores fatales en la sesión

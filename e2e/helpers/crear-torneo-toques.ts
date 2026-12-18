@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { getTestUserId } from './ronda-fixture'
+import { DEFAULT_COURSE_ID, getTestUserId } from './ronda-fixture'
 
 /** Datos y limpieza del spec `crear-torneo-toques`. Todo lo que crea lleva este prefijo y es del usuario e2e. */
 export const PREFIJO_TOQUES = 'E2E Toques'
@@ -43,6 +43,29 @@ export async function borrarTorneosDePrueba(admin: SupabaseClient): Promise<void
     }
   }
   await admin.from('tournament_drafts').delete().eq('owner_id', userId).like('config->>name', `${PREFIJO_TOQUES}%`)
+}
+
+/**
+ * Un torneo ya jugado en Los Leones, el último creado por el usuario e2e: el paso «Cancha» le propone esa cancha
+ * (la de su último torneo), como a un organizador de verdad. Lleva el prefijo: `borrarTorneosDePrueba` lo limpia.
+ */
+export async function sembrarCanchaDeSiempre(admin: SupabaseClient): Promise<void> {
+  const userId = await getTestUserId()
+  const { error } = await admin.from('tournaments').insert({
+    name: `${PREFIJO_TOQUES} Cancha de siempre`,
+    slug: `e2e-toques-cancha-${Date.now()}`,
+    organizer_id: userId,
+    course_id: DEFAULT_COURSE_ID,
+    course_name: 'Los Leones',
+    date_start: fechaEn(-7),
+    format: 'stroke_play',
+    formato_juego: 'stroke_play',
+    modo_juego: 'neto',
+    hole_count: 18,
+    total_rounds: 1,
+    status: 'closed',
+  })
+  if (error) throw new Error(`[toques] sembrar la cancha de siempre: ${error.message}`)
 }
 
 /**

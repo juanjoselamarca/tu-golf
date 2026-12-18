@@ -31,10 +31,15 @@ export interface DatosDelNuevoTorneo {
    * Chile) y que no están en otro evento. Al elegir uno ya unido, el paso 2 lo rechazaba recién al final.
    */
   libresParaEvento: TournamentSummary[]
+  /**
+   * La cancha de su último torneo creado (sin demos), si sigue en el catálogo: el paso «Cancha» la propone con la
+   * píldora «sugerido» (diseño v4). Null si nunca organizó o no se pudo leer (entonces se busca, como antes).
+   */
+  canchaHabitualId: string | null
 }
 
 export async function fetchDatosDelNuevoTorneo(supabase: SupabaseClient, userId: string): Promise<DatosDelNuevoTorneo> {
-  const [coursesRes, teesRes, draftsRes, tournamentsRes, sinEmpezarRes, eventosRes] = await Promise.all([
+  const [coursesRes, teesRes, draftsRes, tournamentsRes, sinEmpezarRes, eventosRes, habitualRes] = await Promise.all([
     // par_total + course_rating viajan en la MISMA consulta que ya se hacía:
     // el guardarrail no agrega un round-trip a la carga del wizard.
     supabase.from('courses').select(`id, nombre, ciudad, ${COLUMNAS_APTITUD_COURSES}`).order('nombre'),
@@ -65,6 +70,15 @@ export async function fetchDatosDelNuevoTorneo(supabase: SupabaseClient, userId:
       // Holgado: los que ya están en un evento se descartan después, y el selector muestra hasta 20.
       .limit(200),
     supabase.from('torneos_dos_formatos').select('torneo_primero, torneo_segundo').eq('organizer_id', userId),
+    supabase
+      .from('tournaments')
+      .select('course_id')
+      .eq('organizer_id', userId)
+      .eq('es_demo', false)
+      .not('course_id', 'is', null)
+      .order('created_at', { ascending: false })
+      .order('id')
+      .limit(1),
   ])
 
   const enBlanco = (draftsRes.data ?? []).filter((d) => borradorSinTocar(d.config))
@@ -115,7 +129,16 @@ export async function fetchDatosDelNuevoTorneo(supabase: SupabaseClient, userId:
         .filter((t) => t.slug)
         .slice(0, 20)
 
-  return { courses, drafts, borradorEnBlancoId, tournaments, libresParaEvento }
+  // Sin poder leerla no se propone nada: el organizador busca la cancha, como siempre.
+  if (habitualRes.error) void captureError(habitualRes.error, { context: 'nuevo-torneo.canchaHabitual', level: 'warning' })
+  const canchaHabitualId = canchaHabitualDelCatalogo((habitualRes.data ?? [])[0]?.course_id, courses)
+
+  return { courses, drafts, borradorEnBlancoId, tournaments, libresParaEvento, canchaHabitualId }
+}
+
+/** La cancha de su último torneo, solo si está en el catálogo que ve el selector (una borrada no se propone). */
+export function canchaHabitualDelCatalogo(courseId: unknown, courses: readonly Pick<CourseOption, 'id'>[]): string | null {
+  return typeof courseId === 'string' && courses.some((c) => c.id === courseId) ? courseId : null
 }
 
 /** El primer torneo de un «Evento de dos formatos», ya creado: el segundo se juega junto a él. */
