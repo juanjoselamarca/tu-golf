@@ -12,7 +12,7 @@ vi.mock('./hooks/useInscripcionTorneo', () => ({ useInscripcionTorneo: () => est
 import UnirsePage from './page'
 
 const BASE = {
-  loading: false, tournament: null, profile: null, alreadyRegistered: false, capacity: null,
+  loading: false, tournament: null, invitacion: { organizador: null, equipos: null }, profile: null, alreadyRegistered: false, capacity: null,
   invitados: { permitido: true }, authenticated: false, inscribing: false, error: null, success: false,
   loadFailed: false, enBorrador: false, guestName: '', setGuestName: () => {}, guestHandicap: '',
   setGuestHandicap: () => {}, guestJoining: false, accesoInvitadoPerdido: false, reintentarCarga,
@@ -121,5 +121,45 @@ describe('/torneo/[slug]/unirse · torneo de un evento (inscribe el comité)', (
     estado.actual = { ...BASE, tournament: ABIERTO, authenticated: true, profile: { name: 'Ana', indice: 12.3 }, comite: null }
     render(<UnirsePage />)
     expect(screen.getByRole('button', { name: 'Inscribirme' })).toBeTruthy()
+  })
+})
+
+// PR 10 del v4: la invitación (pantalla 5) encima de cada estado; la lógica de inscripción no cambia.
+describe('/torneo/[slug]/unirse · invitación v4', () => {
+  const T = { id: 't2', name: 'Copa del Club', slug: 'copa', status: 'open', organizer_id: 'o1', format: 'stroke_play', formato_juego: null, modo_juego: 'neto', date_start: '2099-12-20', date_end: null, course_name: 'C.G. Los Leones', courses: null }
+  const CON_SESION = { ...BASE, tournament: T, authenticated: true, profile: { name: 'Jugador 1', indice: 12.3 }, capacity: { full: false, maxPlayers: 12, approved: 8 } }
+
+  it('el nombre del torneo es el h1, con la tabla y el pie «Inscribirme»', () => {
+    estado.actual = { ...CON_SESION, invitacion: { organizador: 'Jugador 2', equipos: null } }
+    render(<UnirsePage />)
+    expect(screen.getAllByRole('heading', { level: 1 }).map((h) => h.textContent)).toEqual(['Copa del Club'])
+    expect(screen.getByText('Jugador 2')).toBeTruthy()
+    expect(screen.getByTestId('pie-inscripcion')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Inscribirme' })).toBeTruthy()
+  })
+
+  it('torneo completo: la tabla sigue y no hay «Inscribirme»', () => {
+    estado.actual = { ...CON_SESION, capacity: { full: true, maxPlayers: 12, approved: 12 } }
+    render(<UnirsePage />)
+    expect(screen.getByText('Torneo completo')).toBeTruthy()
+    expect(screen.getByTestId('ficha-invitacion')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Inscribirme' })).toBeNull()
+  })
+
+  it('sin índice: la nota del RUT y «Cargar mi índice», sin «Inscribirme»', () => {
+    estado.actual = { ...CON_SESION, profile: { name: 'Jugador 1', indice: null } }
+    render(<UnirsePage />)
+    expect(screen.getByText('Sin índice registrado')).toBeTruthy()
+    expect(screen.getByText(/Te pedimos tu RUT para traer tu índice de FedeGolf/)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Inscribirme' })).toBeNull()
+  })
+
+  it('un error al inscribirse se ve junto a la acción, no arriba', () => {
+    estado.actual = { ...CON_SESION, error: 'No pudimos confirmar tu inscripción.' }
+    render(<UnirsePage />)
+    const alerta = screen.getByRole('alert')
+    const pie = screen.getByTestId('pie-inscripcion')
+    expect(alerta.compareDocumentPosition(pie) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.getByTestId('ficha-invitacion').compareDocumentPosition(alerta) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 })

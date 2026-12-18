@@ -3,8 +3,9 @@ import { useParams } from 'next/navigation'
 import Link from 'next/link'
 import { motivoNoInscribible } from '@/golf/tournament-status'
 import { useInscripcionTorneo } from './hooks/useInscripcionTorneo'
-import { TarjetaTorneoInscripcion } from './components/TarjetaTorneoInscripcion'
-import { TarjetaPerfilInscripcion } from './components/TarjetaPerfilInscripcion'
+import { FichaDeLaInvitacion } from './components/FichaDeLaInvitacion'
+import { NotaDelInscrito, PieDeInscripcion } from './components/PieDeInscripcion'
+import { fichaDeLaInvitacion } from './ficha-de-la-invitacion'
 import { InscripcionSinSesion } from './components/InscripcionSinSesion'
 import {
   AvisoInscripcion, AvisoInscripcionesCerradas, AvisoTorneoCompleto, LinkVerLeaderboard, LINK_SECUNDARIO_44,
@@ -19,6 +20,7 @@ export default function UnirsePage() {
   const {
     loading,
     tournament,
+    invitacion,
     profile,
     alreadyRegistered,
     capacity,
@@ -49,46 +51,44 @@ export default function UnirsePage() {
   const motivoCerrado = tournament ? motivoNoInscribible(tournament, new Date()) : null
   // Torneo de un evento (inscribe el comité) y quien mira no está inscrito: aviso en vez de formulario.
   const comiteAvisa = comite != null && !alreadyRegistered
+  // Pantalla 5 del v4: la invitación (logo, nombre, frase del formato y tabla). Sin torneo, el título genérico.
+  const ficha = tournament && !loading ? fichaDeLaInvitacion(tournament, capacity, invitacion) : null
+  const avisoDeError = error && (
+    <div
+      role="alert"
+      style={{
+        background: 'var(--status-closed-bg)',
+        border: '1px solid var(--status-closed-bg)',
+        borderRadius: '12px',
+        padding: '14px 16px',
+        color: 'var(--status-closed-fg)',
+        fontSize: '14px',
+        marginBottom: '20px',
+      }}
+    >
+      {error}
+    </div>
+  )
 
   return (
     <div style={{ flex: '1 0 auto', background: 'var(--bg)', padding: '0' }}>
       {/* En borrador la ficha no es pública: «Volver al torneo» llevaría a «Página no encontrada». */}
-      <div style={{ padding: '24px 20px 0', minHeight: '44px' }}>
+      <div style={{ maxWidth: '480px', margin: '0 auto', padding: '12px 20px 0', minHeight: '44px' }}>
         {!enBorrador && (
           <Link href={`/torneo/${slug}`} style={{ color: 'var(--text-2)', fontSize: '14px', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', minHeight: '44px', minWidth: '44px', padding: '0 8px', margin: '0 -8px' }}>
             ← Volver al torneo
           </Link>
         )}
       </div>
-      <div style={{ maxWidth: '480px', margin: '0 auto', padding: '32px 20px' }}>
-        <h1
-          style={{
-            fontFamily: '"Playfair Display", serif',
-            fontSize: '26px',
-            color: 'var(--text)',
-            fontWeight: 700,
-            margin: '0 0 24px',
-          }}
-        >
-          {/* Donde inscribe el comité no hay «inscribirse»: el título es el torneo (el aviso dice quién inscribe). */}
-          {comiteAvisa && tournament ? tournament.name : 'Inscribirse al torneo'}
-        </h1>
-
-        {error && (
-          <div
-            style={{
-              background: 'var(--status-closed-bg)',
-              border: '1px solid var(--status-closed-bg)',
-              borderRadius: '12px',
-              padding: '14px 16px',
-              color: 'var(--status-closed-fg)',
-              fontSize: '14px',
-              marginBottom: '20px',
-            }}
-          >
-            {error}
-          </div>
+      <div style={{ maxWidth: '480px', margin: '0 auto', padding: ficha ? '4px 20px 0' : '32px 20px' }}>
+        {!(tournament && ficha) && (
+          <h1 style={{ fontFamily: '"Playfair Display", serif', fontSize: '26px', color: 'var(--text)', fontWeight: 700, margin: '0 0 24px' }}>
+            Inscribirse al torneo
+          </h1>
         )}
+
+        {/* Sin torneo, el error va arriba; con torneo, junto a la acción (abajo, donde está el pulgar). */}
+        {!(tournament && ficha) && avisoDeError}
 
         {loading && (
           <div style={{ textAlign: 'center', padding: '60px 20px', color: 'var(--text-2)', fontSize: '14px' }}>
@@ -112,11 +112,12 @@ export default function UnirsePage() {
           <AvisoInscripcionesCerradas motivo="borrador" slug={slug} onRevisar={reintentarCarga} />
         )}
 
-        {!loading && tournament && (
+        {!loading && tournament && ficha && (
           <>
-            <TarjetaTorneoInscripcion tournament={tournament} conNombre={!comiteAvisa} />
+            <FichaDeLaInvitacion nombre={tournament.name} ficha={ficha} />
 
-            {profile && <TarjetaPerfilInscripcion profile={profile} />}
+            <div style={{ marginTop: '20px' }}>
+            {avisoDeError}
 
             {comite && comiteAvisa ? (
               /* Torneo de un evento (LB Open): inscribe el comité, nunca el jugador (el servidor también lo rechaza). */
@@ -153,33 +154,35 @@ export default function UnirsePage() {
               /* Guard CERO FALLOS: sin índice de handicap el score NETO sale
                  corrupto (caso garantizado del recién registrado). Lo mandamos a
                  cargar el índice ANTES de inscribirse, en vez de dejarlo entrar mal. */
-              <AvisoInscripcion
-                titulo="Necesitas tu índice de handicap"
-                detalle="Sin índice, tu score neto sale mal en el torneo. Cárgalo en tu perfil y vuelve por este mismo link."
-              >
-                <Link
-                  href="/perfil"
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    minHeight: '44px',
-                    background: 'var(--brand)',
-                    color: 'var(--brand-dark)',
-                    fontWeight: 700,
-                    fontSize: '14px',
-                    padding: '0 24px',
-                    borderRadius: '10px',
-                    textDecoration: 'none',
-                  }}
+              <>
+                <NotaDelInscrito profile={profile} />
+                <AvisoInscripcion
+                  titulo="Necesitas tu índice de handicap"
+                  detalle="Te pedimos tu RUT para traer tu índice de FedeGolf. Sin índice, tu score neto sale mal en el torneo: cárgalo en tu perfil y vuelve por este mismo link."
                 >
-                  Cargar mi índice
-                </Link>
-              </AvisoInscripcion>
+                  <Link
+                    href="/perfil"
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      minHeight: '44px',
+                      background: 'var(--brand)',
+                      color: 'var(--brand-dark)',
+                      fontWeight: 700,
+                      fontSize: '14px',
+                      padding: '0 24px',
+                      borderRadius: '10px',
+                      textDecoration: 'none',
+                    }}
+                  >
+                    Cargar mi índice
+                  </Link>
+                </AvisoInscripcion>
+              </>
             ) : (
-              <Button type="button" variant="commit" size="lg" fullWidth onClick={handleInscribirse} disabled={inscribing || !profile}>
-                {inscribing ? 'Inscribiendo...' : 'Inscribirme'}
-              </Button>
+              <PieDeInscripcion profile={profile} inscribing={inscribing} onInscribirse={handleInscribirse} />
             )}
+            </div>
           </>
         )}
       </div>
