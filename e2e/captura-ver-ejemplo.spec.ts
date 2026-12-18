@@ -72,6 +72,10 @@ async function hoja(page: Page, nombre: string, linea: string | RegExp, ultimaCo
     }
     await ultimaEntera()
     expect(await caja.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
+    // El HCP se ve, como en el en vivo: en su columna o en la línea bajo el nombre (una de las dos).
+    const hcpColumna = await dialogo.locator('th', { hasText: /^HCP/ }).isVisible()
+    const hcpEnLinea = await dialogo.locator('.lb-hcp-inline').first().isVisible()
+    expect(hcpColumna !== hcpEnLinea, `HCP en columna (${hcpColumna}) o bajo el nombre (${hcpEnLinea})`).toBe(true)
     // Un dedo de verdad sobre la tabla (eventos táctiles, no scrollLeft), de lado y con caída de 90 px, más que el
     // umbral de cierre por arrastre: la hoja no se mueve ni se cierra, y la tabla sigue entera.
     const cdp = await page.context().newCDPSession(page)
