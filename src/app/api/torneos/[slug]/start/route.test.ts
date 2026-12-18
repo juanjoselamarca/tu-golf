@@ -14,20 +14,30 @@ const tables: Record<string, { data: unknown; error: unknown }> = {}
 let updateResult: { data: unknown; error: unknown }
 /** Estado del torneo al releerlo antes de deshacer (por defecto: sigue sin iniciar). */
 let statusAlReleer: { data: unknown; error: unknown }
+/** Filtros del update a in_progress (`ponerEnJuego`): el compare-and-set del hándicap de juego (revisión PR 2b, P1-b). */
+const filtrosDelUpdate: unknown[][] = []
+/** `rondas_libres.hcp_pct` de cada tarjeta enlazada al releer (por defecto 100: el del torneo del fixture). */
+const hcpPctDeTarjeta = new Map<string, number | null>()
+let errorAlLeerTarjetas: unknown = null
 function builder(table: string) {
   const result = () => tables[table] ?? { data: [], error: null }
   const obj: Record<string, unknown> = {}
-  for (const m of ['select', 'eq', 'order', 'in']) obj[m] = () => obj
+  let ids: string[] = []
+  for (const m of ['select', 'eq', 'order']) obj[m] = () => obj
+  obj.in = (_c: string, v: unknown) => { if (Array.isArray(v)) ids = v as string[]; return obj }
   obj.single = () => Promise.resolve(result())
   obj.maybeSingle = () => Promise.resolve(statusAlReleer)
   obj.update = (patch: unknown) => {
     statusUpdates.push({ table, patch })
     const chain: Record<string, unknown> = {}
-    for (const m of ['eq', 'in']) chain[m] = () => chain
+    for (const m of ['eq', 'in', 'is']) chain[m] = (...a: unknown[]) => { filtrosDelUpdate.push([m, ...a]); return chain }
     chain.select = () => Promise.resolve(updateResult)
     return chain
   }
-  obj.then = (resolve: (v: unknown) => unknown) => Promise.resolve(result()).then(resolve)
+  const tarjetas = () => errorAlLeerTarjetas
+    ? { data: null, error: errorAlLeerTarjetas }
+    : { data: ids.map((id) => ({ id, hcp_pct: hcpPctDeTarjeta.has(id) ? hcpPctDeTarjeta.get(id) : 100 })), error: null }
+  obj.then = (resolve: (v: unknown) => unknown) => Promise.resolve(table === 'rondas_libres' ? tarjetas() : result()).then(resolve)
   return obj
 }
 let accessError: Error | null = null
@@ -100,6 +110,9 @@ beforeEach(() => {
   holeCountRonda1 = 18
   delete tables.course_holes
   statusUpdates.length = 0
+  filtrosDelUpdate.length = 0
+  hcpPctDeTarjeta.clear()
+  errorAlLeerTarjetas = null
   updateResult = { data: [{ id: 't1' }], error: null }
   statusAlReleer = { data: { status: 'open', course_id: 'c1' }, error: null }
   mockRateLimit.mockReset().mockReturnValue({ allowed: true })
@@ -451,10 +464,99 @@ describe('POST /api/torneos/[slug]/start', () => {
 
   it('el update a in_progress no toca filas (otro inicio ganó) → 409 SIN deshacer', async () => {
     updateResult = { data: [], error: null }
+    // Al releer, el otro inicio ya lo puso en juego (con el torneo sin iniciar, el 0 es el % cambiado: ver P1-b abajo).
+    statusAlReleer = { data: { status: 'in_progress', course_id: 'c1' }, error: null }
     const res = await call()
     expect(res.status).toBe(409)
     expect((await res.json()).error).toBe(ERROR_OTRO_INICIO)
     expect(mockDeshacer).not.toHaveBeenCalled()
+  })
+
+  // Revisión Fable PR 2b, P1-b: entre la relectura y el update, «Editar torneo» cambia el % (el torneo sigue sin
+  // iniciar). El update lleva el % y la modalidad con que se armaron las tarjetas: 0 filas → 409, se deshace, no inicia.
+  describe('hándicap de juego en el compare-and-set de ponerEnJuego', () => {
+    const neto85 = () => {
+      tables.tournaments = { ...tables.tournaments, data: { ...(tables.tournaments.data as object), hcp_pct: 85, modo_juego: 'neto' } }
+      statusAlReleer = { data: { status: 'open', course_id: 'c1', hcp_pct: 85, modo_juego: 'neto' }, error: null }
+      hcpPctDeTarjeta.set('rl-g1', 85)
+    }
+
+    it('el update filtra por el % y la modalidad leídos (eq) y el torneo queda en juego', async () => {
+      neto85()
+      const res = await call()
+      expect(res.status).toBe(200)
+      expect(filtrosDelUpdate).toContainEqual(['eq', 'hcp_pct', 85])
+      expect(filtrosDelUpdate).toContainEqual(['eq', 'modo_juego', 'neto'])
+    })
+
+    it('sin % ni modalidad guardados: filtra con .is null (eq null no matchea nada)', async () => {
+      const res = await call()
+      expect(res.status).toBe(200)
+      expect(filtrosDelUpdate).toContainEqual(['is', 'hcp_pct', null])
+      expect(filtrosDelUpdate).toContainEqual(['is', 'modo_juego', null])
+    })
+
+    it('0 filas con el torneo aún sin iniciar (le cambiaron el % tras la relectura) → 409 del comité, deshace y no inicia', async () => {
+      neto85()
+      updateResult = { data: [], error: null }
+      const res = await call()
+      expect(res.status).toBe(409)
+      expect((await res.json()).error).toBe(ERROR_COMITE_CAMBIO_AL_INICIAR)
+      expect(mockDeshacer).toHaveBeenCalledTimes(2)
+    })
+  })
+
+  // Revisión Fable PR 2b, P1-a: un inicio anterior falló a medias y dejó el grupo 1 con su tarjeta armada al 100 %; el
+  // torneo siguió en borrador y el % pasó a 85. Al reintentar, el grupo 1 se salta (ya enlazado): sin comparar su
+  // tarjeta, el torneo quedaba con dos netos (leaderboard con el % de la tarjeta; scorer y GWI con el del torneo).
+  describe('tarjetas de un inicio abortado con otro % (P1-a)', () => {
+    const escenario = () => {
+      tables.tournaments = { ...tables.tournaments, data: { ...(tables.tournaments.data as object), status: 'draft', hcp_pct: 85, modo_juego: 'neto' } }
+      statusAlReleer = { data: { status: 'draft', course_id: 'c1', hcp_pct: 85, modo_juego: 'neto' }, error: null }
+      tables.tournament_groups = {
+        data: [
+          { id: 'g1', name: 'Grupo 1', ronda_libre_id: 'rl-viejo', tournament_group_players: [{ id: 'a', player_id: 'p1', jugador_ronda_id: 'j' }] },
+          { id: 'g2', name: 'Grupo 2', ronda_libre_id: null, tournament_group_players: [{ id: 'b', player_id: 'p2' }] },
+        ],
+        error: null,
+      }
+      mockRelectura.mockResolvedValue({
+        groups: [
+          { id: 'g1', name: 'Grupo 1', ronda_libre_id: 'rl-viejo', players: [{ id: 'a', player_id: 'p1', jugador_ronda_id: 'j' }] },
+          { id: 'g2', name: 'Grupo 2', ronda_libre_id: 'rl-g2', players: [{ id: 'b', player_id: 'p2', jugador_ronda_id: 'j2' }] },
+        ],
+        error: null,
+      })
+      hcpPctDeTarjeta.set('rl-g2', 85)
+    }
+
+    it('la tarjeta saltada quedó al 100 y el torneo rige 85 → 409 del comité, deshace lo de ESTA llamada y no inicia', async () => {
+      escenario()
+      hcpPctDeTarjeta.set('rl-viejo', 100)
+      const res = await call()
+      expect(res.status).toBe(409)
+      expect((await res.json()).error).toBe(ERROR_COMITE_CAMBIO_AL_INICIAR)
+      expect(mockMaterialize).toHaveBeenCalledTimes(1)
+      expect(mockDeshacer).toHaveBeenCalledTimes(1)
+      expect(statusPuesto()).toBe(false)
+    })
+
+    it('la tarjeta saltada tiene el mismo % → inicia normal', async () => {
+      escenario()
+      hcpPctDeTarjeta.set('rl-viejo', 85)
+      const res = await call()
+      expect(res.status).toBe(200)
+      expect(statusPuesto()).toBe(true)
+    })
+
+    it('no se pueden leer las tarjetas → 500, deshace y no inicia (nunca a ciegas)', async () => {
+      escenario()
+      errorAlLeerTarjetas = { message: 'x' }
+      const res = await call()
+      expect(res.status).toBe(500)
+      expect(statusPuesto()).toBe(false)
+      expect(mockDeshacer).toHaveBeenCalledTimes(1)
+    })
   })
 
   it('el update a in_progress no toca filas porque el torneo se canceló → 409 "cambió de estado", sin deshacer', async () => {

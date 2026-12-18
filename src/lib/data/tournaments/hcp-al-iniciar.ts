@@ -11,7 +11,7 @@ import { parDeLaRondaDelTorneo } from '@/golf/core/course-handicap'
 import { hoyoDeSalidaEfectivo } from '@/golf/torneo/tarjeta-del-grupo'
 import { resolveRoundPlayConfig, type TournamentRoundBase } from '@/golf/tournament-rounds'
 import { esModoHcpWhs } from '@/golf/core/compute-player-course-hcp'
-import { hcpPctDelTorneo } from '@/golf/core/playing-handicap'
+import { hcpPctDelTorneo, hcpPctDeRonda } from '@/golf/core/playing-handicap'
 import { fetchCourseHoles, fetchLegacyHcpContext, type Client } from './leaderboard'
 import type { StartGroup, StartPlayer, StartRoundConfig, StartTournamentInfo } from './startTournament'
 import type { ContextoHcpDeEquipos } from './teamRounds'
@@ -158,12 +158,16 @@ export function gruposDelComiteCambiaron(
  * hoyos) no frena el inicio. 'error' si la relectura falla: tampoco se inicia a ciegas.
  * También el hándicap de juego EFECTIVO (`hcpPctDelTorneo`: % y modalidad): se cambia hasta iniciar («Editar torneo»),
  * y la tarjeta armada con el % viejo puntuaría distinto de lo que el torneo dice.
+ * Y el % de CADA tarjeta enlazada (`tarjetas`: los `ronda_libre_id` de la relectura, incluidas las que este inicio
+ * saltó por ya armadas) contra el del torneo releído: un inicio anterior que falló a medias pudo dejar tarjetas
+ * armadas con otro % (el guardado de «Editar torneo» ya lo rechaza; esto cubre lo que haya quedado de antes).
  */
 export async function rondaDeSalidaCambioAlIniciar(
   svc: SupabaseClient,
   torneoId: string,
   usado: Pick<StartTournamentInfo, 'hoyo_inicio' | 'format' | 'formato_juego' | 'hcp_pct' | 'modo_juego'>,
   ronda1: Pick<StartRoundConfig, 'holeCount' | 'courseId'>,
+  tarjetas: readonly string[] = [],
 ): Promise<boolean | 'error'> {
   const { data, error } = await svc
     .from('tournaments')
@@ -183,6 +187,19 @@ export async function rondaDeSalidaCambioAlIniciar(
   if (hoyosRonda1Ahora !== ronda1.holeCount || formatoAhora !== formatoAntes) return true
   if ((ronda1Ahora.courseId ?? null) !== (ronda1.courseId ?? null)) return true
   if (hcpPctDelTorneo(ahora) !== hcpPctDelTorneo(usado)) return true
-  return hoyoDeSalidaEfectivo(ahora.hoyo_inicio, hoyosRonda1Ahora, formatoAhora)
-    !== hoyoDeSalidaEfectivo(usado.hoyo_inicio, ronda1.holeCount, formatoAntes)
+  if (hoyoDeSalidaEfectivo(ahora.hoyo_inicio, hoyosRonda1Ahora, formatoAhora)
+    !== hoyoDeSalidaEfectivo(usado.hoyo_inicio, ronda1.holeCount, formatoAntes)) return true
+  return tarjetasConOtroHcpPct(svc, tarjetas, hcpPctDelTorneo(ahora))
+}
+
+/** ¿Alguna tarjeta tiene un % distinto del que rige? Mismo lector que el leaderboard (`hcpPctDeRonda`). */
+async function tarjetasConOtroHcpPct(svc: SupabaseClient, tarjetas: readonly string[], rige: number): Promise<boolean | 'error'> {
+  const ids = [...new Set(tarjetas)]
+  if (ids.length === 0) return false
+  const { data, error } = await svc.from('rondas_libres').select('id, hcp_pct').in('id', ids)
+  if (error || !data || data.length !== ids.length) {
+    void captureError(error ?? new Error('tarjetas incompletas'), { context: 'start-tournament.releer-hcp-pct-tarjetas', level: 'error' })
+    return 'error'
+  }
+  return (data as Array<{ hcp_pct: number | null }>).some((r) => hcpPctDeRonda(r) !== rige)
 }

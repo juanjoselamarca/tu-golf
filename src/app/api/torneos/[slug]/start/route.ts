@@ -210,7 +210,9 @@ export async function POST(
     // El comité (otra pestaña) cambió el hándicap o el anotador de un grupo, o el hoyo de salida, mientras se armaban
     // las tarjetas: quedaron con lo viejo. Se deshace lo armado y se reintenta, igual que con un hándicap individual.
     if (gruposDelComiteCambiaron(groups, finales)) return fallar(ERROR_COMITE_CAMBIO_AL_INICIAR, 409)
-    const rondaCambio = await rondaDeSalidaCambioAlIniciar(svc, t.id, t, ronda1)
+    // Con el % de cada tarjeta enlazada, también las saltadas por ya armadas (un inicio que falló a medias).
+    const tarjetasEnlazadas = finales.map((g) => g.ronda_libre_id).filter((id): id is string => !!id)
+    const rondaCambio = await rondaDeSalidaCambioAlIniciar(svc, t.id, t, ronda1, tarjetasEnlazadas)
     if (rondaCambio === 'error') return fallar(ERROR_RELEER_RONDA_AL_INICIAR, 500)
     if (rondaCambio) return fallar(ERROR_COMITE_CAMBIO_AL_INICIAR, 409)
 
@@ -223,9 +225,7 @@ export async function POST(
 
     // Match play neto: la tabla de SI de cada match es la carta del que recibe golpes (LB-22). Con los hándicaps
     // ya confirmados. Idempotente; sin la columna (migración pendiente) rige la carta de la ronda, como antes.
-    const tarjetasDeMatch = isMatchPlayFormat(resolveFormatoJuego(t))
-      ? finales.map((g) => g.ronda_libre_id).filter((id): id is string => !!id)
-      : []
+    const tarjetasDeMatch = isMatchPlayFormat(resolveFormatoJuego(t)) ? tarjetasEnlazadas : []
     if (!(await fijarTablasDeSiDeLosMatches(svc, tarjetasDeMatch, teesDelTorneo))) {
       return fallar('No se pudo preparar el hándicap de los matches. Intenta de nuevo.', 500)
     }
@@ -233,9 +233,12 @@ export async function POST(
     // ÚLTIMO: estado a in_progress, solo si todas las tarjetas quedaron armadas
     // y el torneo sigue sin iniciar. Si otro inicio ganó, lo propio no se deshace.
     // Las fechas corridas van en el mismo update compare-and-set.
-    const enJuego = await ponerEnJuego(svc, t.id, fechas)
+    const enJuego = await ponerEnJuego(svc, t.id, fechas, { hcp_pct: t.hcp_pct, modo_juego: t.modo_juego })
     if (enJuego === 'otro-gano') {
       const ahora = await estadoAntesDeDeshacer(svc, t.id)
+      // Sigue sin iniciar: lo que no calzó fue el hándicap de juego (lo cambiaron después de la relectura). Las
+      // tarjetas armadas aquí tienen el % viejo: se deshacen y se reintenta, como cualquier cambio del comité.
+      if (ahora === 'sin-iniciar') return fallar(ERROR_COMITE_CAMBIO_AL_INICIAR, 409)
       return NextResponse.json({ error: ahora === 'otro-estado' ? ERROR_CAMBIO_DE_ESTADO : ERROR_OTRO_INICIO }, { status: 409 })
     }
     if (enJuego === 'error') return fallar('No se pudo actualizar el estado del torneo. Intenta de nuevo.', 500)

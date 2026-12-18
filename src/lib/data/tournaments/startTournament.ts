@@ -253,9 +253,10 @@ export async function estadoAntesDeDeshacer(
 }
 
 /**
- * Pone el torneo en juego solo si sigue sin iniciar (compare-and-set, igual que
- * `publishDraft`). 'otro-gano' = otro inicio lo puso en juego primero (o cambió de
- * estado entretanto): lo armado aquí no se deshace.
+ * Pone el torneo en juego solo si sigue sin iniciar y con el mismo hándicap de juego (`usado`: % y modalidad con
+ * que se armaron las tarjetas) — compare-and-set, igual que `publishDraft`. 'otro-gano' = 0 filas: otro inicio lo
+ * puso en juego primero, cambió de estado, o (sigue sin iniciar) le cambiaron el % entretanto; quien llama lo distingue
+ * releyendo el estado.
  *
  * `fechas` (de `fechasAlIniciar`): si la fecha programada ya pasó, el torneo se corre
  * a hoy en el MISMO update que lo pone en juego (nunca queda in_progress con la fecha
@@ -264,14 +265,20 @@ export async function estadoAntesDeDeshacer(
 export async function ponerEnJuego(
   svc: SupabaseClient,
   tournamentId: string,
-  fechas: { date_start: string; date_end: string | null } | null = null,
+  fechas: { date_start: string; date_end: string | null } | null,
+  usado: { hcp_pct: number | null; modo_juego: string | null },
 ): Promise<'ok' | 'otro-gano' | 'error'> {
-  const { data, error } = await svc
+  // El hándicap de juego con el que se armaron las tarjetas va en el mismo compare-and-set: un «Editar torneo» que
+  // cambie el % o la modalidad DESPUÉS de la relectura (`rondaDeSalidaCambioAlIniciar`) y antes de este update deja 0
+  // filas, y el inicio no pone en juego un torneo cuyas tarjetas puntúan con otro %. `.is` para null (`.eq` no matchea).
+  let q = svc
     .from('tournaments')
     .update(fechas ? { status: 'in_progress', date_start: fechas.date_start, date_end: fechas.date_end } : { status: 'in_progress' })
     .eq('id', tournamentId)
     .in('status', [...TORNEO_SIN_EMPEZAR_STATUSES])
-    .select('id')
+  q = usado.hcp_pct == null ? q.is('hcp_pct', null) : q.eq('hcp_pct', usado.hcp_pct)
+  q = usado.modo_juego == null ? q.is('modo_juego', null) : q.eq('modo_juego', usado.modo_juego)
+  const { data, error } = await q.select('id')
   if (error) {
     void captureError(error, { context: 'start-tournament.set-status', level: 'error' })
     return 'error'
