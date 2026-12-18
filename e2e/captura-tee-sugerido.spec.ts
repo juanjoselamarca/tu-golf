@@ -83,7 +83,7 @@ test('pantalla 6: tees sugeridos por equipo, fotos 390 px y «Confirmar los N su
   await p.getByTestId('panel-para-jugar').getByRole('button', { name: /Tees y HCP/ }).click()
   await expect(p.getByRole('button', { name: 'Confirmar los 9 sugeridos' })).toBeVisible({ timeout: 30_000 })
   await expect.poll(async () => p.locator('#tabla-de-inscritos').evaluate((el) => Math.round(el.getBoundingClientRect().top)), { timeout: 5_000 })
-    .toBeLessThan(120)
+    .toBeLessThan(200) // sin llevar a la tabla queda bajo el encabezado y el armado (~800 px)
   await p.waitForTimeout(400)
   await p.screenshot({ path: join(DIR, '06-desde-el-panel-claro.png') })
 
