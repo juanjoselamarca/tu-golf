@@ -3,7 +3,7 @@ import { adminDePruebas, simulacionHabilitada } from './helpers/simulacion-lb/ba
 import { getTestUserId } from './helpers/ronda-fixture'
 import { tapNav } from './helpers/tap-nav'
 import { TAP_COOLDOWN_MS } from '../src/hooks/useTapGuard'
-import { borrarTorneosDePrueba, capturar, fechaEn, listaParaPegar, PREFIJO_TOQUES } from './helpers/crear-torneo-toques'
+import { borrarTorneosDePrueba, capturar, fechaEn, listaParaPegar, ponerTema, PREFIJO_TOQUES } from './helpers/crear-torneo-toques'
 
 /**
  * Crear un torneo de punta a punta, como un organizador apurado (misión del 16-dic-2026, etapa 4): recargar a mitad
@@ -123,6 +123,24 @@ test('sin señal, agregar la lista avisa y no pierde lo pegado; con señal se ag
   await expect(page.getByText('6 grupos armados, con hora de salida.').first()).toBeVisible({ timeout: 60_000 })
 })
 
+/**
+ * «Si lo necesitas» queda bajo el pliegue a 390 px (y tras la barra fija de «Revisar e iniciar»): con
+ * `TOQUES_CAPTURAS`, la sección sola en claro y oscuro, para ver la fila «Hándicap de juego» (evidencia del PR).
+ */
+async function capturarSiLoNecesitas(page: Page, nombre: string) {
+  const carpeta = process.env.TOQUES_CAPTURAS
+  if (!carpeta) return
+  for (const [t, sufijo] of [['light', 'claro'], ['dark', 'oscuro']] as const) {
+    await ponerTema(page, t)
+    await page.waitForTimeout(400)
+    // Arriba de la pantalla, como la deja el organizador al bajar: el recorte del elemento lo dejaba bajo la barra fija.
+    await page.getByTestId('panel-si-lo-necesitas').evaluate((el) => el.scrollIntoView({ block: 'start' }))
+    await page.waitForTimeout(200)
+    await page.screenshot({ path: `${carpeta}/${nombre}-${sufijo}.png` })
+  }
+  await ponerTema(page, 'light')
+}
+
 async function hcpPctDelTorneo(): Promise<number | null> {
   const { data, error } = await adminDePruebas().from('tournaments').select('hcp_pct').eq('slug', slug).single()
   expect(error).toBeNull()
@@ -135,8 +153,7 @@ test('editar el torneo ya creado guarda el cambio, y el hándicap de juego se ca
   const filaHcp = page.getByTestId('fila-hcp')
   await expect(filaHcp).toContainText('100 % del HCP', { timeout: 30_000 })
   await expect(filaHcp).toContainText('sugerido')
-  await filaHcp.scrollIntoViewIfNeeded()
-  await capturar(page, 'punta-panel-hcp-sugerido')
+  await capturarSiLoNecesitas(page, 'punta-panel-hcp-sugerido')
   await tapNav(filaHcp)
   await page.waitForURL(new RegExp(`/organizador/${slug}/editar#editar-hcp-pct$`), { timeout: 30_000 })
   await expect(page.locator('#editar-nombre')).toHaveValue(NOMBRE, { timeout: 30_000 })
@@ -156,8 +173,7 @@ test('editar el torneo ya creado guarda el cambio, y el hándicap de juego se ca
   await page.goto(`/organizador/${slug}/jugadores`)
   await expect(filaHcp).toContainText('85 % del HCP', { timeout: 30_000 })
   await expect(filaHcp).not.toContainText('sugerido')
-  await filaHcp.scrollIntoViewIfNeeded()
-  await capturar(page, 'punta-panel-hcp-85')
+  await capturarSiLoNecesitas(page, 'punta-panel-hcp-85')
 })
 
 test('iniciar, anotar un hoyo y verlo en el leaderboard', async ({ page }) => {
@@ -181,6 +197,7 @@ test('iniciar, anotar un hoyo y verlo en el leaderboard', async ({ page }) => {
   await page.goto(`/organizador/${slug}/editar`)
   await expect(page.getByText('85 % del HCP')).toBeVisible({ timeout: 30_000 })
   await expect(page.getByRole('button', { name: '85 %', exact: true })).toHaveCount(0)
+  await page.locator('#editar-hcp-pct').evaluate((el) => el.scrollIntoView({ block: 'center' }))
   await capturar(page, 'punta-editar-hcp-fijo')
 
   // Los 24 son invitados sin cuenta: el grupo nace con «Anota cada jugador» y nadie tiene la tarjeta. El organizador
