@@ -555,6 +555,8 @@ describe('useArmadoRapido · «Usar estos equipos» (pantalla 12)', () => {
     expect(creados).toHaveLength(3)
     expect(entradas.filter((e) => e.groupId === creados[2]).map((e) => e.playerId)).toEqual(['5', '6', '7'])
     expect(showWarning).not.toHaveBeenCalled()
+    // Lo mismo que dijo la pantalla («Armamos 2 parejas y un equipo de 3.»), en pasado.
+    expect(showSuccess).toHaveBeenCalledWith('Equipos armados', '2 parejas y un equipo de 3 armados, con hora de salida.')
   })
 
   it('«Esperar»: arma las parejas y deja al séptimo sin pareja', async () => {
@@ -614,6 +616,20 @@ describe('useArmadoRapido · «Usar estos equipos» (pantalla 12)', () => {
     // Solo la pareja que cambió pierde el HCP fijado a mano; la otra no se toca.
     expect(db.limpiarHandicapDelComite).toHaveBeenCalledWith(expect.anything(), ['g2'])
     expect(showWarning).toHaveBeenCalledWith('Revisa el HCP del equipo', expect.stringContaining('Pareja 2 ahora es de 3'))
+    // La Pareja 2 ya estaba armada: no se cuenta como recién armada; se dice que el tercero se suma.
+    expect(showSuccess).toHaveBeenCalledWith('Equipos armados', '1 pareja armada, con hora de salida. Jugador 7 se suma a Pareja 2.')
+  })
+
+  it('el HCP a mano se borra apenas entran los jugadores, antes de horas y anotadores: si eso falla, igual quedó borrado', async () => {
+    const ps = [inscrito('1', 2), inscrito('2', 6), inscrito('3', 20), inscrito('4', 18), inscrito('5', 8), inscrito('6', 15), inscrito('7', 12)]
+    filas = [fila('g1', 0, ['1', '2'], 5), fila('g2', 1, ['3', '4'], 7)]
+    db.escribirHorasDeSalida.mockRejectedValueOnce(new Error('red'))
+    const h = montarEquipos(ps)
+    await act(async () => { await h.result.current.armarGrupos({ ...de2, propuesta: { huella: huella(ps, 'trio'), eleccion: 'trio' } }) })
+    expect(db.limpiarHandicapDelComite).toHaveBeenCalledWith(expect.anything(), ['g2'])
+    expect(db.limpiarHandicapDelComite.mock.invocationCallOrder[0]).toBeLessThan(db.escribirHorasDeSalida.mock.invocationCallOrder[0])
+    expect(showSuccess).not.toHaveBeenCalled()
+    expect(showWarning).toHaveBeenCalledWith('Parejas sin salida completa', '1 pareja armada. Jugador 7 se suma a Pareja 2. Falta alguna hora o quién anota.')
   })
 
   it('un grupo vacío que se reutiliza con un HCP a mano viejo: se limpia sin avisar (no había equipo que revisar)', async () => {
