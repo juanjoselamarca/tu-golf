@@ -50,7 +50,7 @@ function DetalleDeLaFila({ fila }: { fila: FilaParaJugar }) {
       <>
         {fila.equipos.map((q, i) => (
           <Fragment key={q.lado}>
-            {i > 0 && <span aria-hidden="true" style={{ color: 'var(--text-3)', flex: 'none' }}>·</span>}
+            {i > 0 && <span style={{ color: 'var(--text-3)', flex: 'none' }}><span aria-hidden="true">·</span><span className="sr-only">, </span></span>}
             {/* Un nombre largo de equipo se corta con «…»; la cantidad, que es lo que importa, nunca. */}
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
               <span aria-hidden="true" style={{ width: 12, height: 12, borderRadius: 3, flex: 'none', background: EQUIPO_DE_COPA[q.lado === 'a' ? 'A' : 'B'].relleno }} />
