@@ -281,6 +281,16 @@ test('un club de varios recorridos: crear el torneo en Rocas combinando el Roja 
   // El nueve que no se puede de vuelta dice por qué en pantalla.
   await expect(vuelta.getByText('Azul ya es el Front 9: no se repite.')).toBeVisible()
   await capturar(page, '11-paso-cancha-combinar')
+  // La nota del mockup bajo los nueves: a 390 px queda detrás del pie pegajoso de «Siguiente» (Playwright la da por
+  // visible sin hacer scroll, y la captura de página completa tampoco la muestra). Se baja al final, como haría el
+  // organizador, y ahí tiene que quedar entera sobre el pie.
+  const nota = page.getByText('Azul, Blanca y Roja son nombres de recorrido, no de tee. El tee lo eliges para cada jugador.')
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+  await expect(nota).toBeInViewport({ ratio: 1 })
+  const barra = await page.getByRole('button', { name: 'Siguiente', exact: true }).boundingBox()
+  const caja = await nota.boundingBox()
+  expect(caja!.y + caja!.height, 'la nota no queda tapada por la barra de «Siguiente»').toBeLessThanOrEqual(barra!.y)
+  await capturar(page, '11-paso-cancha-combinar-nota')
 
   await ida.getByRole('button', { name: 'Roja', exact: true }).click()
   await expect(vuelta.getByRole('button', { name: /Roja/ })).toHaveAttribute('aria-disabled', 'true')
