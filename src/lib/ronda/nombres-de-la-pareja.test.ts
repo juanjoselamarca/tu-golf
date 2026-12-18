@@ -40,6 +40,15 @@ describe('nombreDeLaPareja (armar parejas tocando de a dos)', () => {
     expect(nombreDeLaPareja(['Juan Lamarca', 'Tomás Soto'], [])).toBe('Lamarca / Soto')
   })
 
+  it('una cola compartida no es apellido común: «Juan Pérez Jr.» + «Tomás Soto Jr.» no es «Jr.»', () => {
+    expect(apellidoComun(['Juan Pérez Jr.', 'Tomás Soto Jr.'])).toBeNull()
+    expect(nombreDeLaPareja(['Juan Pérez Jr.', 'Tomás Soto Jr.'], [])).toBe('Pareja 1')
+    expect(nombreDeLaPareja(['Juan Pérez II', 'Tomás Soto II'], [])).toBe('Pareja 1')
+    expect(nombreDeLaPareja(['Juan Pérez Jr', 'Tomás Soto Jr'], [])).toBe('Pareja 1')
+    // El apellido de verdad sigue valiendo aunque uno lleve cola.
+    expect(nombreDeLaPareja(['Juan Soto Jr.', 'Tomás Soto'], [])).toBe('Soto')
+  })
+
   it('un segundo nombre compartido no es apellido: «Juan Pablo Lamarca» + «Pedro Pablo Soto» no es «Pablo»', () => {
     expect(apellidoComun(['Juan Pablo Lamarca', 'Pedro Pablo Soto'])).toBeNull()
     expect(nombreDeLaPareja(['Juan Pablo Lamarca', 'Pedro Pablo Soto'], [])).toBe('Pareja 1')

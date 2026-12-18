@@ -75,9 +75,10 @@ function nucleoDelApellidoComun(partes: readonly string[][]): string | null {
     && partes.every((p) => clave(p[p.length - 2]) === clave(partes[0][partes[0].length - 2]))
     && !esParticulaDeApellido(partes[0][1]) && !esConjuncionDeApellidos(partes[0][1])
   if (mismoUltimo && penultimoDudoso) return null
-  // De izquierda a derecha: si califican dos (paterno y materno), queda el paterno.
+  // De izquierda a derecha: si califican dos (paterno y materno), queda el paterno. Una cola («Jr.», «II», un número)
+  // nunca es el apellido, aunque la compartan todos («Juan Pérez Jr.» / «Tomás Soto Jr.» no son «Jr.»).
   const nucleo = partes[0].slice(1).find((w) => {
-    if (esParticulaDeApellido(w) || esConjuncionDeApellidos(w)) return false
+    if (esParticulaDeApellido(w) || esConjuncionDeApellidos(w) || esColaDelApellido(w)) return false
     const pos = partes.map((p) => posicion(p, w))
     return pos.every((x) => x != null) && pos.some((x) => x === 'ultimo' || x === 'penultimo-claro')
   })
