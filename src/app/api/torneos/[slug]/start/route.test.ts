@@ -98,8 +98,10 @@ import {
   ERROR_ESTADO_DESCONOCIDO,
   ERROR_HANDICAP_CAMBIO_AL_INICIAR,
   ERROR_OTRO_INICIO,
+  ERROR_TARJETA_CON_OTRO_HCP_PCT,
   ERROR_SIN_DESHACER,
 } from '@/lib/data/tournaments/startTournament'
+import { captureError as mockCaptureError } from '@/lib/error-tracking'
 import type { NextRequest } from 'next/server'
 
 const call = () => POST({} as NextRequest, { params: Promise.resolve({ slug: 'mi-torneo' }) })
@@ -530,12 +532,15 @@ describe('POST /api/torneos/[slug]/start', () => {
       hcpPctDeTarjeta.set('rl-g2', 85)
     }
 
-    it('la tarjeta saltada quedó al 100 y el torneo rige 85 → 409 del comité, deshace lo de ESTA llamada y no inicia', async () => {
+    it('la tarjeta saltada quedó al 100 y el torneo rige 85 → 409 a soporte (sin «reintenta»), reportado, deshace lo de ESTA llamada y no inicia', async () => {
       escenario()
       hcpPctDeTarjeta.set('rl-viejo', 100)
       const res = await call()
       expect(res.status).toBe(409)
-      expect((await res.json()).error).toBe(ERROR_COMITE_CAMBIO_AL_INICIAR)
+      const { error } = await res.json()
+      expect(error).toBe(ERROR_TARJETA_CON_OTRO_HCP_PCT)
+      expect(error).not.toMatch(/[Ii]ntenta/)
+      expect(mockCaptureError).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ context: 'start-tournament.tarjeta-con-otro-hcp-pct' }))
       expect(mockMaterialize).toHaveBeenCalledTimes(1)
       expect(mockDeshacer).toHaveBeenCalledTimes(1)
       expect(statusPuesto()).toBe(false)

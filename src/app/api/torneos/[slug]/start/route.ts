@@ -33,6 +33,7 @@ import {
   ERROR_HANDICAP_CAMBIO_AL_INICIAR,
   ERROR_COMITE_CAMBIO_AL_INICIAR,
   ERROR_RELEER_RONDA_AL_INICIAR,
+  ERROR_TARJETA_CON_OTRO_HCP_PCT,
   estadoAntesDeDeshacer,
   gruposDelComiteCambiaron,
   handicapsCambiaronAlIniciar,
@@ -214,6 +215,8 @@ export async function POST(
     const tarjetasEnlazadas = finales.map((g) => g.ronda_libre_id).filter((id): id is string => !!id)
     const rondaCambio = await rondaDeSalidaCambioAlIniciar(svc, t.id, t, ronda1, tarjetasEnlazadas)
     if (rondaCambio === 'error') return fallar(ERROR_RELEER_RONDA_AL_INICIAR, 500)
+    // Una tarjeta de un inicio anterior con otro %: reintentar no la arregla (este inicio la salta). Ya reportada.
+    if (rondaCambio === 'tarjeta-vieja') return fallar(ERROR_TARJETA_CON_OTRO_HCP_PCT, 409)
     if (rondaCambio) return fallar(ERROR_COMITE_CAMBIO_AL_INICIAR, 409)
 
     // Una corrección de hándicap (Scoring → Resumen) que llegó mientras se armaban las

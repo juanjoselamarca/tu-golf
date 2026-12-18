@@ -71,6 +71,7 @@ export {
   completarIndicesInscritos,
   ERROR_COMITE_CAMBIO_AL_INICIAR,
   ERROR_HANDICAP_CAMBIO_AL_INICIAR,
+  ERROR_TARJETA_CON_OTRO_HCP_PCT,
   ERROR_RELEER_RONDA_AL_INICIAR,
   gruposDelComiteCambiaron,
   rondaDeSalidaCambioAlIniciar,

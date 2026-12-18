@@ -158,9 +158,11 @@ export function gruposDelComiteCambiaron(
  * hoyos) no frena el inicio. 'error' si la relectura falla: tampoco se inicia a ciegas.
  * También el hándicap de juego EFECTIVO (`hcpPctDelTorneo`: % y modalidad): se cambia hasta iniciar («Editar torneo»),
  * y la tarjeta armada con el % viejo puntuaría distinto de lo que el torneo dice.
+ * true = cambió DURANTE este inicio (reintentar sirve).
  * Y el % de CADA tarjeta enlazada (`tarjetas`: los `ronda_libre_id` de la relectura, incluidas las que este inicio
- * saltó por ya armadas) contra el del torneo releído: un inicio anterior que falló a medias pudo dejar tarjetas
- * armadas con otro % (el guardado de «Editar torneo» ya lo rechaza; esto cubre lo que haya quedado de antes).
+ * saltó por ya armadas) contra el del torneo releído. Las de este inicio nacen con el % que rige (si cambió, ya salió
+ * true arriba): una distinta es de un inicio anterior que falló a medias, de antes de que «Editar torneo» fijara todo
+ * con tarjetas armadas. 'tarjeta-vieja': reintentar no la arregla (el inicio la salta); se reporta y va a soporte.
  */
 export async function rondaDeSalidaCambioAlIniciar(
   svc: SupabaseClient,
@@ -168,7 +170,7 @@ export async function rondaDeSalidaCambioAlIniciar(
   usado: Pick<StartTournamentInfo, 'hoyo_inicio' | 'format' | 'formato_juego' | 'hcp_pct' | 'modo_juego'>,
   ronda1: Pick<StartRoundConfig, 'holeCount' | 'courseId'>,
   tarjetas: readonly string[] = [],
-): Promise<boolean | 'error'> {
+): Promise<boolean | 'error' | 'tarjeta-vieja'> {
   const { data, error } = await svc
     .from('tournaments')
     .select('hoyo_inicio, hole_count, format, formato_juego, hcp_pct, modo_juego, course_id, date_start')
@@ -189,11 +191,17 @@ export async function rondaDeSalidaCambioAlIniciar(
   if (hcpPctDelTorneo(ahora) !== hcpPctDelTorneo(usado)) return true
   if (hoyoDeSalidaEfectivo(ahora.hoyo_inicio, hoyosRonda1Ahora, formatoAhora)
     !== hoyoDeSalidaEfectivo(usado.hoyo_inicio, ronda1.holeCount, formatoAntes)) return true
-  return tarjetasConOtroHcpPct(svc, tarjetas, hcpPctDelTorneo(ahora))
+  return tarjetasConOtroHcpPct(svc, torneoId, tarjetas, hcpPctDelTorneo(ahora))
 }
 
+/** Copy cuando una tarjeta de un inicio anterior quedó armada con otro hándicap de juego: reintentar no la arregla. */
+export const ERROR_TARJETA_CON_OTRO_HCP_PCT =
+  'No se pudo iniciar: una tarjeta quedó armada con otro hándicap de juego. No reintentes: escríbenos a soporte para dejarlo listo.'
+
 /** ¿Alguna tarjeta tiene un % distinto del que rige? Mismo lector que el leaderboard (`hcpPctDeRonda`). */
-async function tarjetasConOtroHcpPct(svc: SupabaseClient, tarjetas: readonly string[], rige: number): Promise<boolean | 'error'> {
+async function tarjetasConOtroHcpPct(
+  svc: SupabaseClient, torneoId: string, tarjetas: readonly string[], rige: number,
+): Promise<false | 'error' | 'tarjeta-vieja'> {
   const ids = [...new Set(tarjetas)]
   if (ids.length === 0) return false
   const { data, error } = await svc.from('rondas_libres').select('id, hcp_pct').in('id', ids)
@@ -201,5 +209,11 @@ async function tarjetasConOtroHcpPct(svc: SupabaseClient, tarjetas: readonly str
     void captureError(error ?? new Error('tarjetas incompletas'), { context: 'start-tournament.releer-hcp-pct-tarjetas', level: 'error' })
     return 'error'
   }
-  return (data as Array<{ hcp_pct: number | null }>).some((r) => hcpPctDeRonda(r) !== rige)
+  const viejas = (data as Array<{ id: string; hcp_pct: number | null }>).filter((r) => hcpPctDeRonda(r) !== rige)
+  if (viejas.length === 0) return false
+  void captureError(new Error('tarjeta armada con otro hcp_pct'), {
+    context: 'start-tournament.tarjeta-con-otro-hcp-pct', level: 'error',
+    meta: { torneoId, rige, tarjetas: viejas.map((r) => ({ id: r.id, hcp_pct: r.hcp_pct })) },
+  })
+  return 'tarjeta-vieja'
 }

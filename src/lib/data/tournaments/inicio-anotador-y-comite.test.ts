@@ -415,7 +415,7 @@ describe('inicio: el comité cambia un grupo o el hoyo de salida mientras se arm
   })
 
   // Revisión Fable PR 2b, P1-a: cada tarjeta enlazada (también las de un inicio anterior abortado) contra el % releído.
-  it('una tarjeta enlazada con otro % que el torneo releído: cambió; sin poder leerlas: error', async () => {
+  it('una tarjeta enlazada con otro % que el torneo releído: tarjeta-vieja (no «cambió»: reintentar no la arregla); sin poder leerlas: error', async () => {
     const usado = { hoyo_inicio: 1, format: 'stroke_play', formato_juego: 'stroke_play', hcp_pct: 85, modo_juego: 'neto' }
     const ronda = { holeCount: 18, courseId: 'c' }
     const svc = (tarjetas: { data: unknown; error: unknown }) => ({
@@ -425,9 +425,9 @@ describe('inicio: el comité cambia un grupo o el hoyo de salida mientras se arm
     }) as unknown as SupabaseClient
     const ok = { data: [{ id: 'r1', hcp_pct: 85 }, { id: 'r2', hcp_pct: 85 }], error: null }
     expect(await rondaDeSalidaCambioAlIniciar(svc(ok), 't', usado, ronda, ['r1', 'r2'])).toBe(false)
-    expect(await rondaDeSalidaCambioAlIniciar(svc({ data: [{ id: 'r1', hcp_pct: 85 }, { id: 'r2', hcp_pct: 100 }], error: null }), 't', usado, ronda, ['r1', 'r2'])).toBe(true)
+    expect(await rondaDeSalidaCambioAlIniciar(svc({ data: [{ id: 'r1', hcp_pct: 85 }, { id: 'r2', hcp_pct: 100 }], error: null }), 't', usado, ronda, ['r1', 'r2'])).toBe('tarjeta-vieja')
     // null en la tarjeta se lee como 100 (`hcpPctDeRonda`, el mismo lector del leaderboard).
-    expect(await rondaDeSalidaCambioAlIniciar(svc({ data: [{ id: 'r1', hcp_pct: null }], error: null }), 't', usado, ronda, ['r1'])).toBe(true)
+    expect(await rondaDeSalidaCambioAlIniciar(svc({ data: [{ id: 'r1', hcp_pct: null }], error: null }), 't', usado, ronda, ['r1'])).toBe('tarjeta-vieja')
     expect(await rondaDeSalidaCambioAlIniciar(svc({ data: null, error: new Error('x') }), 't', usado, ronda, ['r1'])).toBe('error')
     // Una tarjeta que no vuelve en la lectura tampoco se da por buena.
     expect(await rondaDeSalidaCambioAlIniciar(svc({ data: [{ id: 'r1', hcp_pct: 85 }], error: null }), 't', usado, ronda, ['r1', 'r2'])).toBe('error')
