@@ -193,8 +193,9 @@ export default function IndividualLeaderboard({
                 : isEvenRow
                   ? 'var(--zebra-row-bg)'
                   : undefined,
-              // Jugadores que no empezaron: texto mas tenue
-              opacity: notStarted ? 0.5 : undefined,
+              // Sin empezar: atenuada por COLOR (--text-3), no por opacity, que bajaba todo texto de la fila (también el
+              // HCP de la segunda línea) de AA. Las celdas que fijan color propio ya lo hacen tenue o AA por su cuenta.
+              color: notStarted ? 'var(--text-3)' : undefined,
             }
 
             const shortName = stripGenderMarker(p.name)
