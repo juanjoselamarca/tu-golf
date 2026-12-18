@@ -16,9 +16,9 @@ import type { LadoDeCopa } from '@/golf/formats/copa-match-play'
 import { horaDeInicio, horaDelGrupoNuevo, horasDeSalida, horasParaLosSinHora, mismaSalida, ordenDelSiguienteGrupo } from '@/golf/torneo/salidas'
 import { datoDeHandicapDelInscrito } from '@/golf/core/hcp-visible-del-inscrito'
 import { presentacionHandicapInscrito } from '@/golf/handicap-index-range'
-import { horaDeSalidaEnChile } from '@/lib/fecha-chile'
 import { unirNombres } from '@/golf/ronda-libre/juego-en-vivo'
-import { anotadoresPorSalida, planDeMatches, type JugadorParaArmar } from '@/golf/torneo/armado-de-matches'
+import { anotadoresPorSalida, planDeMatches } from '@/golf/torneo/armado-de-matches'
+import { entradaDelCruce, horaVisibleDelGrupo } from './entradaDelCruce'
 import { grupoDelPanel } from './useGroups'
 import { planDelCambio } from './cambioDeJugadores'
 import { planDeGrupos, type OrdenDelArmado } from './armadoDeGrupos'
@@ -87,7 +87,7 @@ export function useArmadoRapido({ tournament, players, lados, horario, gruposFij
   const porId = new Map(players.map((p) => [p.id, p]))
   const leer = async (): Promise<TournamentGroup[]> => (await listGroups(supabase(), tournament.id)).map((g) => grupoDelPanel(g, players))
   const ladoDe = (id: string) => ladoDeLaCategoria(porId.get(id)?.category_id, lados)
-  const horaVisible = (t: string) => (t.includes('T') ? horaDeSalidaEnChile(t) : t.slice(0, 5))
+  const horaVisible = horaVisibleDelGrupo
 
   /** Horas con el recuadro (todas, en orden) y un anotador por salida. Devuelve las salidas que quedan sin anotador. */
   const ponerHorasYAnotadores = async (soloSalidasCon?: readonly string[]): Promise<string[][]> => {
@@ -145,19 +145,8 @@ export function useArmadoRapido({ tournament, players, lados, horario, gruposFij
     setOcupado('armar')
     try {
       const grupos = await leer()
-      const enGrupo = new Set(grupos.flatMap((g) => g.players.map((gp) => gp.player_id)))
-      const libres: JugadorParaArmar[] = players.flatMap((p) => {
-        const lado = ladoDe(p.id)
-        if (!aprobado.has(p.id) || enGrupo.has(p.id) || !lado) return []
-        return [{ id: p.id, nombre: nombreDelInscrito(p), lado, indice: indiceParaElCruce(p, tournament.hcp_calc_mode), userId: p.user_id ?? null }]
-      })
-      const plan = planDeMatches(libres, grupos.map((g) => ({
-        id: g.id, nombre: g.name, orden: g.sort_order,
-        jugadores: g.players.map((gp) => ({
-          id: gp.player_id, nombre: gp.playerName, lado: ladoDe(gp.player_id), userId: porId.get(gp.player_id)?.user_id ?? null,
-          aprobado: aprobado.has(gp.player_id), indice: porId.get(gp.player_id) ? indiceParaElCruce(porId.get(gp.player_id) as Player, tournament.hcp_calc_mode) : null,
-        })),
-      })))
+      const { libres, existentes } = entradaDelCruce(players, grupos, ladoDe, tournament.hcp_calc_mode)
+      const plan = planDeMatches(libres, existentes)
       if (plan.matches.length === 0) { showWarning('Nada que armar', 'Todos los inscritos con equipo ya tienen match.'); return }
       const nuevos = plan.matches.filter((m) => m.destino.tipo === 'nuevo')
       const ids = await createGroups(supabase(), nuevos.map((m) => ({
