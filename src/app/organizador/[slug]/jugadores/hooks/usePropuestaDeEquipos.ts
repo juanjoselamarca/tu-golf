@@ -54,6 +54,8 @@ export interface PropuestaDeEquiposDelPanel {
   huella: string
   filas: FilaDelEquipoPropuesto[]
   hcp: HcpDeLosEquipos
+  /** Bola compartida (`isSharedBallFormat`): el equipo tiene HCP y va su columna. En mejor bola, ni columna ni aviso. */
+  conHcp: boolean
   reintentarHcp: () => void
   unidad: { uno: string; varios: string }
   tamano: number
@@ -99,11 +101,11 @@ export function usePropuestaDeEquipos(a: Args): PropuestaDeEquiposDelPanel | nul
     })
     const candidato = base.candidato
     return {
-      propuesta: base.propuesta, huella: huellaDeLosEquipos(base.propuesta), filas, hcp, reintentarHcp: reintentar,
+      propuesta: base.propuesta, huella: huellaDeLosEquipos(base.propuesta), filas, hcp, conHcp: conColumna, reintentarHcp: reintentar,
       unidad: equipo.unidad, tamano: equipo.tamano, eleccion: base.eleccion,
       elegir: (e: EleccionDelTrio) => setElegido(candidato ? { jugador: candidato, eleccion: e } : null),
       conOficial: trioConAsignacionOficial(tournament.team_config), aprobados: aprobados.length,
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [base, hcp, reintentar, players, nombresDeAnotadores, tournament.organizer_id, tournament.team_config])
+  }, [base, hcp, conColumna, reintentar, players, nombresDeAnotadores, tournament.organizer_id, tournament.team_config])
 }

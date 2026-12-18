@@ -200,8 +200,8 @@ export function PanelAntesDeIniciar(p: Props) {
             inscripcionCerrada: p.inscripcion.variante === 'cerrada', aprobados: p.inscripcion.aprobados, cupo: p.inscripcion.cupo, unidad: equipos.datos.unidad,
           })}
           filas={equipos.datos.filas}
-          conHcp={equipos.datos.hcp.estado !== 'sin-columna'}
-          errorDeHcp={equipos.datos.hcp.estado === 'error'}
+          conHcp={equipos.datos.conHcp}
+          errorDeHcp={equipos.datos.conHcp && equipos.datos.hcp.estado === 'error'}
           onReintentarHcp={equipos.datos.reintentarHcp}
           sinEquipo={equipos.datos.propuesta.sinEquipo.map((j) => j.nombre)}
           unidad={equipos.datos.unidad}
