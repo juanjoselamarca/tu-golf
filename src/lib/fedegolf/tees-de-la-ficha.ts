@@ -5,7 +5,7 @@
  * - El género de la ficha («VARONES» / «DAMAS») es el de todos sus tees.
  * - Sin el rojo de la ficha VARONES (`esRojoDeVarones`): FedeGolf lo publica con el rating y el slope de DAMAS
  *   copiados, y el tee Rojo es solo de damas (decisión de producto 18-dic-2026, `src/golf/courses/tee-solo-damas.ts`).
- *   Sin este filtro, cada sync volvía a crear las filas que borró la migración 20261218130000.
+ *   Sin este filtro, cada sync volvía a crear las filas que borró la migración 20261218130100.
  */
 import { esRojoDeVarones } from '@/golf/courses/tee-solo-damas'
 import type { FedegolfTeeInfo } from './types'

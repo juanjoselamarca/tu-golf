@@ -6,7 +6,7 @@
 // Por qué hace falta: FedeGolf publica en la ficha VARONES de cada cancha una fila «rojo» (o «rojo - caballeros») con
 // `genero='M'` que trae el rating y el slope de DAMAS copiados (Las Brisas 72,3/124; Los Leones 74,8). Es un tee
 // inventado: medir a un varón con esa fila le da un hándicap con la carta de las damas. Esas filas se borran de
-// `course_tees` (migración 20261218130000) y los importadores las descartan (`esRojoDeVarones`), pero el texto «rojo»
+// `course_tees` (migración 20261218130100) y los importadores las descartan (`esRojoDeVarones`), pero el texto «rojo»
 // puede seguir llegando a un varón por herencia (tee del torneo, default de categoría, tee de una ronda libre): ahí el
 // resolver lo trata como SIN TEE (`teeNoExisteParaElGenero`) y el gate de inicio lo pide, en vez de caer en silencio a
 // la fila DAMAS o a un rating que no es el suyo.
