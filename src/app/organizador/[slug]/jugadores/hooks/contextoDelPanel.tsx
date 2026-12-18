@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { resolveFormatoJuego } from '@/golf/formats'
 import { esCopaPorEquipos } from '@/golf/torneo/copa-por-equipos'
+import { canchaDeLosTeesDelTorneo } from '@/golf/tournament-rounds'
 import type { TorneoParaTraer } from '@/lib/data/tournaments/traer-inscritos'
 import type { CourseTeeRow } from '@/golf/courses/resolve-player-tee'
 import type { Category, Tournament } from '../types'
@@ -61,7 +62,9 @@ export function ProveedorDelPanel({ tournament, categorias = SIN_CATEGORIAS, tor
 }) {
   const altaDeLote = useRef<AltaDeLote | null>(null)
   const esCopa = esCopaPorEquipos(resolveFormatoJuego(tournament), categorias)
-  const [leyendoTees, setLeyendoTees] = useState(false)
+  // Con cancha, se parte leyendo (como `cargados` de `useTees`): el aviso lo publica un efecto que corre después de que
+  // la lista para pegar ya se ve, y entre medio «Agregar N» quedaba habilitado sin el tee por elegir (e2e «Agregar 24»).
+  const [leyendoTees, setLeyendoTees] = useState(() => canchaDeLosTeesDelTorneo(tournament) != null)
   const [gruposLeidos, setGruposLeidos] = useState(false)
   const [versionDeGrupos, setVersion] = useState(0)
   const [inscritos, setInscritos] = useState<string[]>([])

@@ -1,7 +1,7 @@
 'use client'
 
 import { useContext, useState, type CSSProperties, type ReactNode } from 'react'
-import { SelectorTeeInvitado, useTeeAlEnviar } from '@/components/torneo/SelectorTeeInvitado'
+import { SelectorTeeInvitado, teesConRating, useTeeAlEnviar } from '@/components/torneo/SelectorTeeInvitado'
 import { useTapGuard } from '@/hooks/useTapGuard'
 import { presentacionHandicapInscrito } from '@/golf/handicap-index-range'
 import { inputStyle } from '../styles'
@@ -252,7 +252,7 @@ export function AgregarVarios({ lote, onInscribirBatch, hcpCalcMode, campoEquipo
 
       {n > 0 && (
         <>
-          {faltaTee && courseTees.length > 0 && (
+          {faltaTee && teesConRating(courseTees).length > 0 && (
             <div style={{ marginTop: 16 }}>
               {sinTee.length < n && (
                 <p style={{ margin: '0 0 8px', fontSize: 14, color: 'var(--text-2)' }}>Para {sinTee.length === 1 ? `${sinTee[0].name}, que no trae` : `los ${sinTee.length} que no traen`} tee en la lista:</p>

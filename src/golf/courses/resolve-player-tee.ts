@@ -77,7 +77,7 @@ export interface ResolvePlayerTeeInput {
  * que usa el motor (`computePlayerCourseHcpSinRedondear`) y el gate de inicio (`idsSinTee`): sin ellos el motor cae
  * al rating general de la cancha, que no es el del tee que se juega.
  */
-export function teeConRatings<T extends Pick<CourseTeeRow, 'rating' | 'slope'>>(
+export function teeConRatings<T extends { rating?: number | null; slope?: number | null }>(
   tee: T | null | undefined,
 ): tee is T & { rating: number; slope: number } {
   return Boolean(tee?.slope && tee?.rating)

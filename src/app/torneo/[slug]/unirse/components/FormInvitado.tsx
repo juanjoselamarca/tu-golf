@@ -5,7 +5,7 @@ import { useAvisoDeCampo } from '@/hooks/useAvisoDeCampo'
 import { MENSAJE_NOMBRE_INVITADO_CORTO, NOMBRE_INVITADO_MAX, nombreDeInvitadoValido } from '@/lib/inscripcion/nombre-invitado'
 import { AvisoCampo } from '@/components/ui/AvisoCampo'
 import { loginUrl } from '@/lib/auth/login-url'
-import { SelectorTeeInvitado, useTeeAlEnviar, type TeeDelInvitado } from '@/components/torneo/SelectorTeeInvitado'
+import { SelectorTeeInvitado, teesConRating, useTeeAlEnviar, type TeeDelInvitado } from '@/components/torneo/SelectorTeeInvitado'
 import { Input } from '@/components/ui/Input'
 import { Button } from '@/components/ui/Button'
 import { AvisoDeError } from './AvisoDeError'
@@ -105,7 +105,7 @@ export function FormInvitado({
           {campoHcp.aviso != null && <AvisoCampo id={campoHcp.idAviso}>{campoHcp.aviso}</AvisoCampo>}
         </div>
 
-        {teeDelInvitado.courseTees.length > 0 && (
+        {teesConRating(teeDelInvitado.courseTees).length > 0 && (
           <div style={{ marginBottom: '20px' }}>
             <SelectorTeeInvitado {...teeDelInvitado} campo={campoTee} deshabilitado={guestJoining} />
           </div>

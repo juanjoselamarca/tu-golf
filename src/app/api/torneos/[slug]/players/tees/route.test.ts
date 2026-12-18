@@ -23,7 +23,7 @@ import { POST } from './route'
 import { MENSAJE_NO_SE_CONFIRMARON } from '@/lib/data/tournaments/confirmar-tees'
 import { MENSAJE_TEES_TORNEO_YA_EMPEZO } from '@/lib/torneo/confirmar-tees'
 import { MENSAJE_DEMASIADOS_CAMBIOS } from '@/lib/api/gestion-en-juego'
-import { MENSAJE_TEE_AJENO } from '@/lib/data/tournaments/tee-del-inscrito'
+import { MENSAJE_TEE_AJENO, MENSAJE_TEE_SIN_RATING } from '@/lib/data/tournaments/tee-del-inscrito'
 
 const P1 = '00000000-0000-4000-8000-000000000001'
 const P2 = '00000000-0000-4000-8000-000000000002'
@@ -101,9 +101,12 @@ describe('POST /api/torneos/[slug]/players/tees', () => {
     torneo = { data: null, error: null }
     expect((await post(dos)).status).toBe(404)
     torneo = { data: { id: 't1', course_id: 'cancha', status: 'open' }, error: null }
-    mockConfirmar.mockResolvedValueOnce({ estado: 'tee_ajeno' })
+    mockConfirmar.mockResolvedValueOnce({ estado: 'tee_invalido', motivo: 'otra_cancha' })
     const ajeno = await post(dos)
     expect([ajeno.status, (await ajeno.json()).error]).toEqual([409, MENSAJE_TEE_AJENO])
+    mockConfirmar.mockResolvedValueOnce({ estado: 'tee_invalido', motivo: 'sin_rating' })
+    const sinRating = await post(dos)
+    expect([sinRating.status, (await sinRating.json()).error]).toEqual([409, MENSAJE_TEE_SIN_RATING])
     mockConfirmar.mockResolvedValueOnce({ estado: 'error' })
     const caida = await post(dos)
     expect([caida.status, (await caida.json()).error]).toEqual([500, MENSAJE_NO_SE_CONFIRMARON])

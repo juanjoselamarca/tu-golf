@@ -49,6 +49,15 @@ describe('PUT /api/torneos/[slug]/players/[playerId]/categoria', () => {
     expect(mockAlinear).toHaveBeenCalledWith(expect.anything(), P1)
   })
 
+  it('en juego, el equipo nuevo lo dejaba sin tee: responde el tee que se le fijó (y alinea la tarjeta)', async () => {
+    auth = torneoEn('in_progress')
+    mockAsignar.mockResolvedValue({ teeFijado: 'azul-m' })
+    const res = await put({ category_id: C1 })
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ ok: true, teeFijado: 'azul-m' })
+    expect(mockAlinear).toHaveBeenCalledWith(expect.anything(), P1)
+  })
+
   it('el re-fijado falla: igual OK, con el aviso de tabla de SI pendiente', async () => {
     mockAlinear.mockResolvedValue('pendiente')
     expect(await (await put({ category_id: null })).json()).toEqual({ ok: true, tablaDeSi: 'pendiente' })

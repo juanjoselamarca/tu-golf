@@ -95,3 +95,19 @@ export function teePropioVuelveASugerido(
   if (nuevo === null) return antesDeIniciar
   return nuevo !== propio
 }
+
+/**
+ * Con el torneo EN JUEGO y sin tee propio, el inscrito juega el tee que le sugiere su categoría (o el del torneo). Si el
+ * organizador lo cambia a una categoría con la que ya no le calza ningún tee válido (su `default_tee_color` no existe
+ * en la cancha, o pasa a «Sin equipo» en un torneo sin tee), quedaría sin tee a mitad de ronda: su tarjeta sigue con el
+ * tee de antes, pero el HCP neto WHS se calcularía con el rating general de la cancha (`faltaElTeeDelHcp`). Se le fija
+ * el tee que venía jugando (devuelve su id para guardarlo en `players.tee_id`): es el tee físico de su tarjeta, y el
+ * Course Handicap sale del tee que se juega (WHS 6.1). Misma regla que `teePropioVuelveASugerido` en juego: sin tee al
+ * que pasarlo, se conserva. null = no hace falta fijar nada.
+ */
+export function teeAFijarAlCambiarDeCategoria(antes: InscritoParaTee, despues: InscritoParaTee, t: TorneoParaTee): string | null {
+  if (antes.tee_id) return null
+  const previo = teeDelInscrito(antes, t)
+  if (previo.estado !== 'sugerido') return null
+  return teeDelInscrito(despues, t).estado === 'sin_tee' ? previo.teeIdAConfirmar : null
+}

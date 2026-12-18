@@ -52,6 +52,20 @@ describe('AgregarVarios', () => {
     expect((screen.getByRole('button', { name: 'Agregar 1 jugador' }) as HTMLButtonElement).disabled).toBe(false)
   })
 
+  // e2e «Agregar 24» (detalles-v4): el aviso de lectura lo publica un efecto de `useTees`, que corre después de que la
+  // lista ya se ve. Sin partir leyendo, entre medio se podía agregar sin el tee por elegir.
+  it('con cancha, se parte leyendo los tees aunque nadie lo haya publicado todavía; sin cancha, no hay nada que leer', () => {
+    const conCancha = { id: 't', format: 'stroke_play', course_id: 'c1' } as unknown as Tournament
+    const { unmount } = render(<ProveedorDelPanel tournament={conCancha}><Montar onInscribirBatch={ninguno} /></ProveedorDelPanel>)
+    fireEvent.change(screen.getByLabelText(/Pega una lista/), { target: { value: 'Juan Pérez' } })
+    expect((screen.getByRole('button', { name: 'Agregar 1 jugador' }) as HTMLButtonElement).disabled).toBe(true)
+    unmount()
+    const sinCancha = { id: 't', format: 'stroke_play', course_id: null } as unknown as Tournament
+    render(<ProveedorDelPanel tournament={sinCancha}><Montar onInscribirBatch={ninguno} /></ProveedorDelPanel>)
+    fireEvent.change(screen.getByLabelText(/Pega una lista/), { target: { value: 'Juan Pérez' } })
+    expect((screen.getByRole('button', { name: 'Agregar 1 jugador' }) as HTMLButtonElement).disabled).toBe(false)
+  })
+
   it('un solo toque inscribe toda la lista y la limpia', async () => {
     const onInscribirBatch = vi.fn(async (e: LineaDeLaLista[]) => ({ agregados: e.length, fallidas: [] }))
     render(<Montar onInscribirBatch={onInscribirBatch} />)
@@ -184,7 +198,8 @@ describe('AgregarVarios — lo que no entra y lo que se lanzaría dos veces', ()
 
 describe('AgregarVarios — el tee de toda la lista', () => {
   const TEES = [
-    { id: 'az', nombre: 'azul', genero: 'M' }, { id: 'rv', nombre: 'rojo', genero: 'M' }, { id: 'rd', nombre: 'rojo', genero: 'F' },
+    { id: 'az', nombre: 'azul', genero: 'M', rating: 71.9, slope: 132 }, { id: 'rv', nombre: 'rojo', genero: 'M', rating: 67.1, slope: 118 },
+    { id: 'rd', nombre: 'rojo', genero: 'F', rating: 72.4, slope: 128 },
   ] as unknown as CourseTeeRow[]
   const conTees = (onInscribirBatch: Inscribir, teeId: string | null = null) => render(
     <ProveedorDeTeesDelAlta value={{ courseTees: TEES, teeId }}><Montar onInscribirBatch={onInscribirBatch} /></ProveedorDeTeesDelAlta>)

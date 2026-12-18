@@ -6,7 +6,7 @@ import { ChipsRadio } from '@/components/ui/ChipsRadio'
 import { useAvisoDeCampo } from '@/hooks/useAvisoDeCampo'
 import { etiquetaDelTee } from '@/golf/courses/gender-variant'
 import { ordenarPorColor } from '@/golf/courses/opciones-de-tee'
-import type { CourseTeeRow } from '@/golf/courses/resolve-player-tee'
+import { teeConRatings, type CourseTeeRow } from '@/golf/courses/resolve-player-tee'
 
 export interface TeeDelInvitado {
   /** Tees de la cancha del torneo (con su carta hermana). Vacío = el campo no aparece. */
@@ -18,9 +18,17 @@ export interface TeeDelInvitado {
 
 export const MENSAJE_ELIGE_TEE = 'Elige el tee de salida.'
 
-/** Hay tees para elegir y ninguno marcado (ni tocado ni heredado). */
-export const faltaElegirTee = ({ courseTees, teeId }: Pick<TeeDelInvitado, 'courseTees' | 'teeId'>) =>
-  courseTees.length > 0 && teeId === null
+/**
+ * Los tees que se ofrecen: con rating y slope (`teeConRatings`). Uno sin ellos cuenta como «sin tee» en el gate de
+ * inicio y en la lista del panel: ofrecerlo dejaría al invitado inscrito sin tee válido.
+ */
+export const teesConRating = (courseTees: CourseTeeRow[]) => courseTees.filter((t) => teeConRatings(t))
+
+/** Hay tees para elegir y ninguno válido marcado (ni tocado ni heredado). */
+export const faltaElegirTee = ({ courseTees, teeId }: Pick<TeeDelInvitado, 'courseTees' | 'teeId'>) => {
+  const elegibles = teesConRating(courseTees)
+  return elegibles.length > 0 && !elegibles.some((t) => t.id === teeId)
+}
 
 /**
  * Sin tee heredado hay que elegirlo: el tee es lo único que dice con qué rating juega un invitado (no se le pregunta el
@@ -45,12 +53,13 @@ export function SelectorTeeInvitado({ courseTees, teeId, onTee, deshabilitado, c
   deshabilitado?: boolean
   campo: Pick<ReturnType<typeof useTeeAlEnviar>, 'aviso' | 'idAviso' | 'idCampo'>
 }) {
-  if (courseTees.length === 0) return null
+  const elegibles = teesConRating(courseTees)
+  if (elegibles.length === 0) return null
   return (
     <>
       <ChipsRadio
         etiqueta="Tee de salida"
-        opciones={ordenarPorColor(courseTees).map(t => {
+        opciones={ordenarPorColor(elegibles).map(t => {
           const texto = etiquetaDelTee(t, courseTees)
           return { valor: t.id, texto: texto.charAt(0).toUpperCase() + texto.slice(1) }
         })}
