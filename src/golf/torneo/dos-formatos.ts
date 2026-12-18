@@ -15,7 +15,7 @@ export interface TorneoDeLaPortada {
   status: string | null
   formato_juego: string | null
   /** Respaldo de `formato_juego` en torneos viejos (`resolveFormatoJuego`). */
-  format?: string | null
+  format: string | null
   modo_juego: string | null
   hole_count: number | null
   hoyo_inicio: number | null
@@ -75,7 +75,9 @@ export const NOMBRE_EVENTO_MAX = 80
  * «Hoyos 1-9», «Hoyos 10-18» o «18 hoyos». Los hoyos salen de `hoyosDeLaRondaDelTorneo` (la fuente del motor) con el
  * formato resuelto (`resolveFormatoJuego`), así que un 9 que no puede salir por el 10 dice lo que de verdad juega.
  */
-export function etiquetaDeLosHoyos(t: Pick<TorneoDeLaPortada, 'hole_count' | 'hoyo_inicio' | 'formato_juego' | 'format'>): string {
+export function etiquetaDeLosHoyos(
+  t: Pick<TorneoDeLaPortada, 'hole_count' | 'hoyo_inicio' | 'formato_juego' | 'format'>,
+): string {
   const n = t.hole_count === 9 ? 9 : 18
   if (n === 18) return '18 hoyos'
   const hoyos = hoyosDeLaRondaDelTorneo(t.hoyo_inicio, n, resolveFormatoJuego(t))

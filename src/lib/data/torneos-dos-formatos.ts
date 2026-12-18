@@ -431,7 +431,7 @@ export async function borrarVinculo(supabase: SupabaseClient, id: string): Promi
 }
 
 /** Un torneo del vínculo tal como lo ve el panel. */
-export interface TorneoDelVinculo extends Pick<TorneoDeLaPortada, 'formato_juego' | 'hole_count' | 'hoyo_inicio'> {
+export interface TorneoDelVinculo extends Pick<TorneoDeLaPortada, 'formato_juego' | 'format' | 'hole_count' | 'hoyo_inicio'> {
   id: string
   slug: string
   name: string
@@ -459,7 +459,7 @@ export function vinculoParaElPanel(e: EventoDosFormatos): VinculoDelPanel {
   const corto = (t: TorneoDelEvento): TorneoDelVinculo => ({
     id: t.id, slug: t.slug, name: t.name, status: t.status,
     // Los hoyos de cada uno: la tarjeta «Después del Ryder · Padre-Hijo · Hoyos 10-18» de Preparar (v26).
-    formato_juego: t.formato_juego, hole_count: t.hole_count, hoyo_inicio: t.hoyo_inicio,
+    formato_juego: t.formato_juego, format: t.format, hole_count: t.hole_count, hoyo_inicio: t.hoyo_inicio,
   })
   return {
     id: e.id,

@@ -129,6 +129,8 @@ export interface PrimerTorneoDelEvento {
   hole_count: 9 | 18
   hoyo_inicio: number | null
   formato_juego: string | null
+  /** Respaldo de `formato_juego` (`resolveFormatoJuego`): las etiquetas de hoyos lo necesitan. */
+  format: string | null
 }
 
 /**
@@ -162,7 +164,7 @@ export async function fetchPrimerTorneoDelEvento(
 ): Promise<LecturaDelPrimerTorneo> {
   const { data, error } = await supabase
     .from('tournaments')
-    .select('id, slug, name, status, course_id, date_start, hole_count, hoyo_inicio, formato_juego')
+    .select('id, slug, name, status, course_id, date_start, hole_count, hoyo_inicio, formato_juego, format')
     .eq('slug', slug)
     .eq('organizer_id', userId)
     .maybeSingle()
@@ -180,6 +182,7 @@ export async function fetchPrimerTorneoDelEvento(
     hole_count: data.hole_count === 9 ? 9 : 18,
     hoyo_inicio: (data.hoyo_inicio as number | null) ?? null,
     formato_juego: (data.formato_juego as string | null) ?? null,
+    format: (data.format as string | null) ?? null,
   }
   let evento: EventoDosFormatos | null
   try {

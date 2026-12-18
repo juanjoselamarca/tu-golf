@@ -51,9 +51,9 @@ describe('la portada dice el mismo rango que eligió el organizador', () => {
   it('Padre-Hijo scramble neto por el 10 → «Hoyos 10-18»; Ryder match play de 9 → «Hoyos 1-9»', () => {
     const base = { id: 't', slug: 's', name: 'n', status: 'open', total_rounds: 1 }
     const ph = opcionDeHoyosPorValor('9-10', 'scramble')
-    expect(bajadaDelTorneo({ ...base, formato_juego: 'scramble', modo_juego: 'neto', hole_count: ph.holeCount, hoyo_inicio: ph.hoyoInicio }))
+    expect(bajadaDelTorneo({ ...base, formato_juego: 'scramble', format: null, modo_juego: 'neto', hole_count: ph.holeCount, hoyo_inicio: ph.hoyoInicio }))
       .toContain('Hoyos 10-18')
-    expect(bajadaDelTorneo({ ...base, formato_juego: 'match_play', modo_juego: 'neto', hole_count: 9, hoyo_inicio: 1 }))
+    expect(bajadaDelTorneo({ ...base, formato_juego: 'match_play', format: null, modo_juego: 'neto', hole_count: 9, hoyo_inicio: 1 }))
       .toContain('Hoyos 1-9')
   })
 })

@@ -23,7 +23,7 @@ function opcion(holeCount: 9 | 18, hoyoInicio: HoyoDeSalidaDelTorneo, formato: s
     valor: hoyoInicio === 10 ? `${holeCount}-10` : String(holeCount),
     holeCount,
     hoyoInicio,
-    label: etiquetaDeLosHoyos({ hole_count: holeCount, hoyo_inicio: hoyoInicio, formato_juego: formato ?? null }),
+    label: etiquetaDeLosHoyos({ hole_count: holeCount, hoyo_inicio: hoyoInicio, formato_juego: formato ?? null, format: null }),
   }
 }
 

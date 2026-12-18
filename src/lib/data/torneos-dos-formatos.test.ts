@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { etiquetaDeLosHoyos } from '@/golf/torneo/dos-formatos'
 import {
   actualizarVinculo,
   borrarVinculo,
@@ -10,6 +11,7 @@ import {
   crearVinculo,
   fetchEventoDelTorneo,
   fetchEventosDelOrganizador,
+  vinculoParaElPanel,
   fetchPortadaPorSlug,
   listarTorneosVinculables,
   ambosSinEmpezar,
@@ -250,5 +252,18 @@ describe('ambosSinEmpezar', () => {
     expect(await ambosSinEmpezar(con([{ id: 'a', status: 'open' }, { id: 'b', status: 'closed' }]), ['a', 'b'])).toBe(false)
     expect(await ambosSinEmpezar(con([{ id: 'a', status: 'open' }]), ['a', 'b'])).toBeNull()
     expect(await ambosSinEmpezar(con([{ id: 'a', status: 'in_progress' }]), ['a', 'b'])).toBe(false)
+  })
+})
+
+describe('vinculoParaElPanel', () => {
+  it('lleva `format`: un scramble de 9 por el 10 con formato_juego null se rotula «Hoyos 10-18»', () => {
+    const base = {
+      id: 't1', slug: 'ryder', name: 'Ryder', status: 'open', formato_juego: 'match_play', format: null, modo_juego: 'neto',
+      hole_count: 9, hoyo_inicio: 1, date_start: null, date_end: null, course_name: null, organizer_id: 'u1',
+    }
+    const segundo = { ...base, id: 't2', slug: 'ph', name: 'Padre-Hijo', formato_juego: null, format: 'scramble', hoyo_inicio: 10 }
+    const v = vinculoParaElPanel({ id: 'e1', slug: 'lb', nombre: 'LB', organizer_id: 'u1', primero: base, segundo })
+    expect(v.segundo.format).toBe('scramble')
+    expect(etiquetaDeLosHoyos(v.segundo)).toBe('Hoyos 10-18')
   })
 })

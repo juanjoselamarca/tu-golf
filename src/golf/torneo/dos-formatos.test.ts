@@ -18,15 +18,15 @@ import {
 
 const base: TorneoDeLaPortada = {
   id: 't1', slug: 'ryder', name: 'Ryder', status: 'open',
-  formato_juego: 'match_play', modo_juego: 'neto', hole_count: 9, hoyo_inicio: 1,
+  formato_juego: 'match_play', format: null, modo_juego: 'neto', hole_count: 9, hoyo_inicio: 1,
 }
 
 describe('etiquetaDeLosHoyos', () => {
   it('9 por el 1 = Hoyos 1-9; 9 por el 10 en scramble = Hoyos 10-18; 18 = 18 hoyos', () => {
     expect(etiquetaDeLosHoyos(base)).toBe('Hoyos 1-9')
-    expect(etiquetaDeLosHoyos({ hole_count: 9, hoyo_inicio: 10, formato_juego: 'scramble' })).toBe('Hoyos 10-18')
-    expect(etiquetaDeLosHoyos({ hole_count: 18, hoyo_inicio: 10, formato_juego: 'scramble' })).toBe('18 hoyos')
-    expect(etiquetaDeLosHoyos({ hole_count: null, hoyo_inicio: null, formato_juego: null })).toBe('18 hoyos')
+    expect(etiquetaDeLosHoyos({ hole_count: 9, hoyo_inicio: 10, formato_juego: 'scramble' , format: null })).toBe('Hoyos 10-18')
+    expect(etiquetaDeLosHoyos({ hole_count: 18, hoyo_inicio: 10, formato_juego: 'scramble' , format: null })).toBe('18 hoyos')
+    expect(etiquetaDeLosHoyos({ hole_count: null, hoyo_inicio: null, formato_juego: null , format: null })).toBe('18 hoyos')
     // Formato resuelto: scramble guardado solo en `format` (formato_juego null) sale por el 10; stroke play no puede.
     expect(etiquetaDeLosHoyos({ hole_count: 9, hoyo_inicio: 10, formato_juego: null, format: 'scramble' })).toBe('Hoyos 10-18')
     expect(etiquetaDeLosHoyos({ hole_count: 9, hoyo_inicio: 10, formato_juego: null, format: 'stroke_play' })).toBe('Hoyos 1-9')
