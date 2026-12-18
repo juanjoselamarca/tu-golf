@@ -29,9 +29,11 @@ const PAR: Record<number, number> = { 1: 4, 2: 4, 3: 3, 4: 5, 5: 4, 6: 3, 7: 4, 
 const H18 = Array.from({ length: 18 }, (_, i) => i + 1)
 const CATALOGO = H18.map(n => ({ numero: n, par: PAR[n], stroke_index: n, recorrido: null }))
 const TEE = { rating: 71.3, slope: 128, front_course_rating: 35.6, front_slope_rating: 126, back_course_rating: 35.7, back_slope_rating: 130 }
+/** `course_tees` responde la lista del prefijo (`ilike 'azul%'`); la fila exacta gana (`elegirTeePorNombre`). */
+const TEES = [{ nombre: 'azul', ...TEE }]
 const CANCHA = { slope_rating: 128, course_rating: 71.3, par_total: 72 }
 const conCatalogo = (extra: Record<string, Respuesta> = {}) =>
-  fake({ course_holes: { data: CATALOGO }, course_tees: { data: TEE }, courses: { data: CANCHA }, ...extra })
+  fake({ course_holes: { data: CATALOGO }, course_tees: { data: TEES }, courses: { data: CANCHA }, ...extra })
 
 const parPosicional = (hoyos: number[]) => Object.fromEntries(hoyos.map((h, i) => [String(i + 1), PAR[h]]))
 const fila18 = (scores: (number | null)[], extra: Partial<FilaParaAjuste> = {}): FilaParaAjuste => ({
@@ -92,7 +94,7 @@ describe('grossAjustadoDeFila — tarjeta de 18 con catálogo', () => {
   it('catálogo ambiguo (dos recorridos con la misma numeración, sin saber cuál): SI desconocido, tope holgado', async () => {
     const ambiguo = [...CATALOGO, ...CATALOGO.map(h => ({ ...h, par: 3, recorrido: 'B' }))]
     const scores = bogeys(H18); scores[3] = 11
-    const r = await grossAjustadoDeFila(fake({ course_holes: { data: ambiguo }, course_tees: { data: TEE }, courses: { data: CANCHA } }) as never, fila18(scores), { indice: 12 })
+    const r = await grossAjustadoDeFila(fake({ course_holes: { data: ambiguo }, course_tees: { data: TEES }, courses: { data: CANCHA } }) as never, fila18(scores), { indice: 12 })
     expect(r!.siFuente).toBe('desconocido')
     // par propio de la fila (5) + 2 + ceil(13/18) = 8
     expect(r!.hoyosTopados).toEqual([{ hoyo: 4, gross: 11, tope: 8 }])
@@ -208,7 +210,7 @@ describe('grossAjustadoDeFila — el par de relleno nunca topa (#545 P1-a)', () 
   it('ronda libre: el par 4 de relleno de par_per_hole no topa si el catálogo no tiene el hoyo', async () => {
     const scores = bogeys(H18); scores[3] = 9
     const fila = fila18(scores, { par_per_hole: Object.fromEntries(H18.map((_, i) => [String(i + 1), 4])), metadata: { hoyos: H18, ronda_libre_jugador_id: 'p1' } })
-    const r = await grossAjustadoDeFila(fake({ course_tees: { data: TEE }, courses: { data: CANCHA } }) as never, fila, { indice: 12 })
+    const r = await grossAjustadoDeFila(fake({ course_tees: { data: TEES }, courses: { data: CANCHA } }) as never, fila, { indice: 12 })
     expect(r!.hoyosTopados).toEqual([])
     expect(r!.grossAjustado).toBe(r!.grossBruto)
     expect(r!.hoyosSinPar).toHaveLength(18)
@@ -319,7 +321,7 @@ describe('grossAjustadoDeFila — ratings del diferencial (#545, tope y diferenc
   })
 
   it('sin ratings y sin tee: no hay course handicap (par + 5), nunca un tee cualquiera de la cancha', async () => {
-    const sb = conCatalogo({ course_tees: { data: { rating: 66, slope: 115 } } })
+    const sb = conCatalogo({ course_tees: { data: [{ nombre: 'azul', rating: 66, slope: 115 }] } })
     const scores = bogeys(H18); scores[3] = 11
     const r = await grossAjustadoDeFila(sb as never, fila18(scores, { tee_color: null }), { indice: 12 })
     expect(r!.courseHcp).toBeNull()

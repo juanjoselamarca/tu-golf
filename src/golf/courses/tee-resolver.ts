@@ -165,3 +165,32 @@ export function resolveRatings(
 
   return { cr, slope, nineHoleRatings }
 }
+
+/**
+ * Elige la fila de `course_tees` que corresponde al nombre de tee guardado en la ronda.
+ *
+ * Las lecturas buscan por prefijo (`ilike 'rojo%'`) porque hay rondas viejas con el tee
+ * abreviado, pero el prefijo también trae a los tees cuyo nombre EMPIEZA igual: en el
+ * catálogo conviven "rojo" y "rojo - caballeros" (Hurlingham, CR 71,4 vs 65,9) y "green" y
+ * "green - damas" (Nordelta). Con `limit(1)` sin orden, Postgres devolvía cualquiera de las
+ * dos y el hándicap de juego dependía del plan de la consulta.
+ *
+ * Regla: el nombre exacto (sin mayúsculas ni espacios de más) gana; si no hay exacto, el
+ * prefijo más corto y, a igual largo, el primero alfabético. Siempre la misma fila para
+ * la misma entrada. `null` si ninguna fila empieza con ese nombre.
+ */
+export function elegirTeePorNombre<T extends { nombre: string | null }>(
+  filas: readonly T[] | null | undefined,
+  tee: string | null | undefined,
+): T | null {
+  if (!Array.isArray(filas) || filas.length === 0 || !tee) return null
+  const buscado = tee.trim().toLowerCase()
+  if (!buscado) return null
+  const conNombre = filas.filter((f): f is T & { nombre: string } => typeof f.nombre === 'string')
+  const exacta = conNombre.find(f => f.nombre.trim().toLowerCase() === buscado)
+  if (exacta) return exacta
+  const porPrefijo = conNombre
+    .filter(f => f.nombre.trim().toLowerCase().startsWith(buscado))
+    .sort((a, b) => a.nombre.length - b.nombre.length || a.nombre.localeCompare(b.nombre))
+  return porPrefijo[0] ?? null
+}

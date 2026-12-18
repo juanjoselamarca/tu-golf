@@ -26,6 +26,8 @@ function fake(porTabla: Record<string, (c: Cadena) => { data?: unknown; error?: 
 const laFila = (f: unknown) => (c: Cadena) => (c.some(x => x[0] === 'order') ? { data: [] } : { data: f, error: null })
 
 const TEE = { rating: 71.3, slope: 128, front_course_rating: 35.6, front_slope_rating: 126, back_course_rating: 35.7, back_slope_rating: 130 }
+/** `course_tees` responde la lista del prefijo (`ilike 'azul%'`); la fila exacta gana (`elegirTeePorNombre`). */
+const TEES = [{ nombre: 'azul', ...TEE }]
 const update = (sb: ReturnType<typeof fake>) =>
   sb.llamadas.filter(l => l.tabla === 'historical_rounds').map(l => l.cadena.find(c => c[0] === 'update')).find(Boolean)?.[1][0] as Record<string, unknown>
 
@@ -48,7 +50,7 @@ describe('actualizarScoresDeRonda', () => {
   })
 
   it('recalcula el DIFERENCIAL con el total nuevo (antes quedaba el viejo y el índice no se movía)', async () => {
-    const sb = fake({ historical_rounds: laFila(fila()), course_tees: () => ({ data: TEE }) })
+    const sb = fake({ historical_rounds: laFila(fila()), course_tees: () => ({ data: TEES }) })
     const nuevos = Array(18).fill(4)
     const r = await actualizarScoresDeRonda(sb as never, { id: 'h1', scores: nuevos })
     expect(r.ok).toBe(true)
@@ -62,11 +64,11 @@ describe('actualizarScoresDeRonda', () => {
     const est = [6, 7, 8, 9].map(h => ({ hoyo: h, motivo: 'no_jugado' }))
     const base = fila({ formato_juego: 'match_play', scores: [4, 4, 4, 4, 4, 4, 4, 4, 4], metadata: { hoyos: [1, 2, 3, 4, 5, 6, 7, 8, 9], estimados: est } })
     // Sin tocar los estimados: sigue sin diferencial (sólo 5 jugados).
-    const sb1 = fake({ historical_rounds: laFila(base), course_tees: () => ({ data: TEE }) })
+    const sb1 = fake({ historical_rounds: laFila(base), course_tees: () => ({ data: TEES }) })
     await actualizarScoresDeRonda(sb1 as never, { id: 'h1', scores: [3, 4, 4, 4, 4, 4, 4, 4, 4] })
     expect(update(sb1).diferencial).toBeNull()
     // Corrigiendo los 4: ya no hay estimados y hay diferencial.
-    const sb2 = fake({ historical_rounds: laFila(base), course_tees: () => ({ data: TEE }) })
+    const sb2 = fake({ historical_rounds: laFila(base), course_tees: () => ({ data: TEES }) })
     await actualizarScoresDeRonda(sb2 as never, { id: 'h1', scores: [4, 4, 4, 4, 4, 5, 5, 5, 5] })
     const u = update(sb2)
     expect(u.metadata).not.toHaveProperty('estimados')
@@ -74,7 +76,7 @@ describe('actualizarScoresDeRonda', () => {
   })
 
   it('bola compartida: sin diferencial aunque cambien los golpes', async () => {
-    const sb = fake({ historical_rounds: laFila(fila({ formato_juego: 'scramble' })), course_tees: () => ({ data: TEE }) })
+    const sb = fake({ historical_rounds: laFila(fila({ formato_juego: 'scramble' })), course_tees: () => ({ data: TEES }) })
     await actualizarScoresDeRonda(sb as never, { id: 'h1', scores: Array(18).fill(4) })
     expect(update(sb).diferencial).toBeNull()
   })
@@ -101,7 +103,7 @@ describe('actualizarScoresDeRonda', () => {
 
   it('una ronda de 9 no crece a 10 hoyos por una casilla de más', async () => {
     const nueve = fila({ scores: Array(9).fill(4), metadata: { hoyos: [10, 11, 12, 13, 14, 15, 16, 17, 18] } })
-    const sb = fake({ historical_rounds: laFila(nueve), course_tees: () => ({ data: TEE }) })
+    const sb = fake({ historical_rounds: laFila(nueve), course_tees: () => ({ data: TEES }) })
     await actualizarScoresDeRonda(sb as never, { id: 'h1', scores: [...Array(9).fill(4), 5] })
     const u = update(sb)
     expect(u.holes_played).toBe(9)
@@ -119,7 +121,7 @@ describe('actualizarScoresDeRonda — Adjusted Gross Score WHS 3.1 (#545)', () =
   }
   const tablas = () => fake({
     historical_rounds: laFila(base),
-    course_tees: () => ({ data: TEE }),
+    course_tees: () => ({ data: TEES }),
     course_holes: () => ({ data: H18.map(n => ({ numero: n, par: PAR[n - 1], stroke_index: n, recorrido: null })) }),
     courses: () => ({ data: { slope_rating: 128, course_rating: 71.3, par_total: 72 } }),
     profiles: () => ({ data: { indice: 12 } }),
@@ -142,7 +144,7 @@ describe('actualizarScoresDeRonda — Adjusted Gross Score WHS 3.1 (#545)', () =
     const sb = fake({
       historical_rounds: laFila({ ...base, tee_color: null }),
       // Un tee bajo de la misma cancha: `ilike '%'` lo devolvería.
-      course_tees: () => ({ data: { rating: 66, slope: 115 } }),
+      course_tees: () => ({ data: [{ nombre: 'azul', rating: 66, slope: 115 }] }),
       course_holes: () => ({ data: H18.map(n => ({ numero: n, par: PAR[n - 1], stroke_index: n, recorrido: null })) }),
       courses: () => ({ data: { slope_rating: 128, course_rating: 71.3, par_total: 72 } }),
       profiles: () => ({ data: { indice: 12 } }),
@@ -158,7 +160,7 @@ describe('actualizarScoresDeRonda — Adjusted Gross Score WHS 3.1 (#545)', () =
   it('ronda sin ajuste guardado: el tope usa el índice del día de la ronda, no el de hoy del perfil', async () => {
     const sb = fake({
       historical_rounds: laFila(base),
-      course_tees: () => ({ data: TEE }),
+      course_tees: () => ({ data: TEES }),
       course_holes: () => ({ data: H18.map(n => ({ numero: n, par: PAR[n - 1], stroke_index: n, recorrido: null })) }),
       courses: () => ({ data: { slope_rating: 128, course_rating: 71.3, par_total: 72 } }),
       indice_historial: () => ({ data: [{ indice: 10, fecha: '2026-09-20T12:00:00Z' }, { indice: 25, fecha: '2026-10-15T12:00:00Z' }] }),
@@ -171,7 +173,7 @@ describe('actualizarScoresDeRonda — Adjusted Gross Score WHS 3.1 (#545)', () =
   })
 
   it('bola compartida: adjusted_gross null y sin detalle de ajuste', async () => {
-    const sb = fake({ historical_rounds: laFila({ ...base, formato_juego: 'scramble', metadata: { hoyos: H18, ajuste_whs: { viejo: true } } }), course_tees: () => ({ data: TEE }) })
+    const sb = fake({ historical_rounds: laFila({ ...base, formato_juego: 'scramble', metadata: { hoyos: H18, ajuste_whs: { viejo: true } } }), course_tees: () => ({ data: TEES }) })
     await actualizarScoresDeRonda(sb as never, { id: 'h1', scores: Array(18).fill(4) })
     const u = update(sb)
     expect(u.adjusted_gross).toBeNull()
