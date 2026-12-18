@@ -1,0 +1,96 @@
+'use client'
+
+import { useMemo } from 'react'
+import { modoDeJuego } from '@/golf/core/rules'
+import { isMatchPlayFormat, isTeamFormat, resolveFormatoJuego } from '@/golf/formats'
+import { hoyosDeLaRondaDelTorneo } from '@/golf/torneo/tarjeta-del-grupo'
+import { inscritoAprobado } from '@/golf/tournament-status'
+import type { CourseTeeRow } from '@/golf/courses/resolve-player-tee'
+import { horaDeSalidaEnChile } from '@/lib/fecha-chile'
+import { ladoDeLaCategoria, ladosDeLaCopa } from '@/lib/data/tournaments/copa'
+import type { ListaDeChequeoDeInicio } from '@/lib/data/tournaments/lista-de-chequeo-de-inicio'
+import { nombreDelInscrito } from '@/lib/data/tournaments/motivo-para-no-iniciar'
+import {
+  avanceParaJugar, filasParaJugar, sePuedeIniciar, type EntradaParaJugar, type FilaParaJugar,
+} from '@/lib/data/tournaments/para-jugar'
+import type { Player, Tournament, TournamentGroup } from '../types'
+import { idsSinTee } from './useHojaDeInicio'
+
+export interface ArgsParaJugar {
+  tournament: Pick<Tournament, 'format' | 'formato_juego' | 'modo_juego' | 'hole_count' | 'hoyo_inicio' | 'max_players' | 'tees' | 'team_config'>
+  status: string
+  /** La lista de chequeo de `useHojaDeInicio`; null mientras se leen grupos y tees. */
+  lista: ListaDeChequeoDeInicio | null
+  players: Player[]
+  groups: TournamentGroup[]
+  categorias: ReadonlyArray<{ id: string; name: string }>
+  courseTees: CourseTeeRow[]
+  /** Torneo de un evento de dos formatos: la lista la arma el comité (`inscribeElComite`). */
+  inscribeElComite: boolean
+}
+
+/** Aprobados que ocupan el cupo y si ya lo llenaron (sin cupo, nunca). */
+export function cupoDelTorneo(maxPlayers: number | null | undefined, players: ReadonlyArray<Pick<Player, 'status'>>) {
+  const aprobados = players.filter((p) => inscritoAprobado(p.status)).length
+  const cupo = maxPlayers != null && maxPlayers > 0 ? maxPlayers : null
+  return { aprobados, cupo, lleno: cupo != null && aprobados >= cupo }
+}
+
+/** «Front 9 · Out» / «Back 9 · In» con 9 hoyos (los que juega la tarjeta); null con 18. */
+export function nueveDelTorneo(t: Pick<Tournament, 'hole_count' | 'hoyo_inicio' | 'formato_juego'>): string | null {
+  if (t.hole_count !== 9) return null
+  return Math.min(...hoyosDeLaRondaDelTorneo(t.hoyo_inicio, 9, t.formato_juego)) === 1 ? 'Front 9 · Out' : 'Back 9 · In'
+}
+
+/**
+ * Lo que necesita `filasParaJugar`, leído del panel. No decide nada: el formato, los equipos, las horas y quién falta
+ * de tee salen de las mismas fuentes que el resto del panel. La primera salida y el intervalo del torneo todavía no
+ * existen (llegan con el paso «Lo básico»): null.
+ */
+export function entradaParaJugar(a: ArgsParaJugar & { lista: ListaDeChequeoDeInicio }): EntradaParaJugar {
+  const format = resolveFormatoJuego(a.tournament)
+  const esMatch = isMatchPlayFormat(format)
+  const aprobados = a.players.filter((p) => inscritoAprobado(p.status))
+  const lados = esMatch ? ladosDeLaCopa(a.categorias) : null
+  const conJugadores = a.groups.filter((g) => g.players.length > 0)
+  const sinTee = new Set(idsSinTee(a.players, a.courseTees, a.tournament.tees ?? null))
+  const quienInscribe = a.inscribeElComite ? 'comite' : 'jugadores'
+  return {
+    lista: a.lista,
+    format,
+    modo: modoDeJuego(a.tournament.modo_juego),
+    esMatch,
+    esEquipo: isTeamFormat(format),
+    nueve: nueveDelTorneo(a.tournament),
+    quienInscribe,
+    inscripcionAbierta: a.status === 'open' && quienInscribe === 'jugadores' && !cupoDelTorneo(a.tournament.max_players, a.players).lleno,
+    equipos: lados ? (['A', 'B'] as const).map((l) => ({
+      nombre: lados[l].nombre,
+      lado: l === 'A' ? 'a' as const : 'b' as const,
+      jugadores: aprobados.filter((p) => ladoDeLaCategoria(p.category_id, lados) === l).length,
+    })) : null,
+    armados: conJugadores.length,
+    horasDeSalida: conJugadores.map((g) => horaDeSalidaEnChile(g.tee_time)).filter((h): h is string => h != null).sort(),
+    primeraSalida: null,
+    intervaloMin: null,
+    // La app todavía no propone tees por jugador (el tee sugerido por índice llega después): nada por confirmar.
+    teesSugeridos: 0,
+    sinTee: aprobados.filter((p) => sinTee.has(p.id)).map((p) => nombreDelInscrito(p)),
+  }
+}
+
+export interface ParaJugar {
+  filas: FilaParaJugar[]
+  avance: { listas: number; total: number }
+  sePuedeIniciar: boolean
+}
+
+/** Las filas de «Para jugar» del panel; null mientras la lista de chequeo no está leída. */
+export function useParaJugar(a: ArgsParaJugar): ParaJugar | null {
+  const { tournament, status, lista, players, groups, categorias, courseTees, inscribeElComite } = a
+  return useMemo(() => {
+    if (!lista) return null
+    const filas = filasParaJugar(entradaParaJugar({ tournament, status, lista, players, groups, categorias, courseTees, inscribeElComite }))
+    return { filas, avance: avanceParaJugar(filas), sePuedeIniciar: sePuedeIniciar(filas) }
+  }, [tournament, status, lista, players, groups, categorias, courseTees, inscribeElComite])
+}

@@ -11,7 +11,9 @@ import type { Jugador } from './datos'
 export type Medida = { torneo: string; clave: string; modo: string; toques: number; ms: number; ok: boolean; nota?: string }
 
 export async function irAInscritos(p: Page, url: string) {
-  await p.goto(url)
+  // Sin `?paso=`, antes de iniciar se abre el panel v4: los inscritos tienen su pestaña.
+  const conPaso = new URL(url, 'http://x'); conPaso.searchParams.set('paso', 'inscritos')
+  await p.goto(/^https?:/.test(url) ? conPaso.toString() : conPaso.pathname + conPaso.search)
   await p.getByRole('button', { name: 'Agregar jugador' }).waitFor({ timeout: 20_000 }).catch(async () => {
     await p.getByRole('tab', { name: /Inscritos/ }).click().catch(() => {})
   })

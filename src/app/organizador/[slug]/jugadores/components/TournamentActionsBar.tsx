@@ -1,11 +1,11 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import type { CSSProperties } from 'react'
 import { useTecladoAbierto } from '../hooks/useTecladoAbierto'
 import { buildInvitacionAlTorneoShare } from '@/golf/share/payload'
-import { VAR_AVISOS_SOBRE_BARRA } from '@/hooks/useToast'
+import { useAltoDeLaBarraFija } from '../hooks/useAltoDeLaBarraFija'
 
 /** Acción secundaria de la barra (Abrir inscripciones / Compartir link).
  *  Variante nav (DESIGN §5): sin relleno, borde y texto --brand-on-bg (con el
@@ -111,31 +111,8 @@ export function TournamentActionsBar({
   // está escribiendo: se esconde (y su alto pasa a 0) mientras dure.
   const tecladoAbierto = useTecladoAbierto()
 
-  // La barra es fija y su alto depende de cuántas
-  // filas ocupan los botones: se mide en vez de estimarlo, para que nunca tape
-  // la última fila de la tabla.
-  // El mismo alto sube los avisos flotantes (`ToastContainer`) por encima de la barra: «Horarios generados» tapaba
-  // los botones (A6, 07-dic).
-  useEffect(() => {
-    const el = barraRef.current
-    if (!el) return
-    const raiz = document.documentElement
-    const informar = () => {
-      const caja = el.getBoundingClientRect()
-      onAltura?.(caja.height)
-      // La distancia desde el borde inferior de la pantalla hasta el TOPE de la barra, no su alto: en el teléfono la
-      // barra va sobre el nav si lo hay (`.organizador-barra-acciones`, bottom --bottom-nav-height) y con el alto solo el aviso
-      // caía encima de «Revisar e iniciar» (revisión Fable, 07-dic). Escondida (alto 0): sin variable, manda el 88.
-      const sobre = caja.height > 0 ? Math.round(window.innerHeight - caja.top) + 12 : 0
-      raiz.style.setProperty(VAR_AVISOS_SOBRE_BARRA, `${sobre}px`)
-    }
-    informar()
-    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(informar)
-    ro?.observe(el)
-    // Al cruzar los 767 px cambia el `bottom` de la barra sin cambiar su alto: el ResizeObserver no se entera.
-    window.addEventListener('resize', informar)
-    return () => { ro?.disconnect(); window.removeEventListener('resize', informar); raiz.style.removeProperty(VAR_AVISOS_SOBRE_BARRA) }
-  }, [onAltura])
+  // La barra es fija y su alto depende de cuántas filas ocupan los botones: se mide (`useAltoDeLaBarraFija`).
+  useAltoDeLaBarraFija(barraRef, onAltura)
 
   const handleShareLink = async () => {
     // El mismo link que la tarjeta de invitación y el ícono del panel (`buildInvitacionAlTorneoShare`).

@@ -168,6 +168,14 @@
   --copa-b-texto:  #A1450F;
   --copa-b-tinte:  rgba(161, 69, 15, 0.08);
   --copa-sobre-lado: #ffffff;
+  /* Panel del organizador v4 (mockups 17-dic): fila destacada (falta o por confirmar), círculo punteado de «todavía
+     no» y botón apagado del pie. Contraste compositado (claro): --text-2 5,6, --error-fg 6,1 y --brand-on-bg 4,7 sobre
+     la fila destacada; el «!» (--error-fg sobre --error-bg sobre la fila destacada) 5,2; --text-2 4,9 sobre el botón
+     apagado. El círculo punteado es un componente no textual (WCAG 1.4.11, ≥3:1): 3,3 sobre --bg y 3,2 sobre la fila
+     destacada. */
+  --panel-fila-destacada: #FDF6E3;
+  --panel-marca-pendiente: #8f8b82;
+  --panel-boton-apagado: #e7e5df;
   /* Aviso «Sin señal · marcador de las 10:42» de la portada del evento (8.40:1 claro, 9.58:1 oscuro). */
   --aviso-sin-senal-bg: #fff4d6;
   --aviso-sin-senal-fg: #5c4400;
@@ -279,6 +287,11 @@
   --copa-b:        #B8561A;
   --copa-b-texto:  #F4A574;
   --copa-b-tinte:  rgba(184, 86, 26, 0.22);
+  /* Panel v4 en oscuro: --text-2 7,0 y --error-fg 9,4 sobre la fila destacada; el «!» 7,2 y --brand-on-bg 6,1 sobre
+     ella; --text-2 5,5 sobre el botón apagado; el círculo punteado 3,3 sobre --bg y sobre la fila destacada. */
+  --panel-fila-destacada: rgba(196, 153, 42, 0.14);
+  --panel-marca-pendiente: rgba(237, 234, 228, 0.40);
+  --panel-boton-apagado: rgba(255, 255, 255, 0.08);
   --aviso-sin-senal-bg: rgba(196, 153, 42, 0.16);
   --aviso-sin-senal-fg: #E8C766;
   /* Transiciones del en vivo en oscuro: los mismos usos con alfas más altos (el tinte al .14 sobre navy no se
