@@ -152,6 +152,21 @@ describe('listaDeChequeoDeInicio', () => {
     expect(item(l, 'otro')).toMatchObject({ bloquea: true, detalle: l.motivo, pestana: null })
   })
 
+  it('la tarjeta incompleta se arregla en «Grupos»: «otro» lleva ahí', () => {
+    const r = ryder()
+    r.groups = [grupo('Match 1', ['a', 'b'], { ronda_libre_id: 'r1' }), grupo('Match 2', ['c', 'd'])]
+    const l = listaDeChequeoDeInicio(r)
+    expect(item(l, 'otro')).toMatchObject({ bloquea: true, detalle: l.motivo, pestana: 'grupos' })
+  })
+
+  it('sin tee en WHS neto: «Índice y tee» bloquea con el texto del motivo, sin un «otro» repetido', () => {
+    const l = listaDeChequeoDeInicio({ ...ryder(), hcpCalcMode: 'whs', sinTeeIds: ['d'], torneo: { hcpCalcMode: 'whs', modoJuego: 'neto' } })
+    expect(l.motivo).toBe('Falta el tee de J d · Sin tee no hay HCP para su match')
+    expect(item(l, 'indice_y_tee')).toMatchObject({ bloquea: true, detalle: l.motivo, pestana: 'inscritos' })
+    expect(l.motivoSinTee).toBe(l.motivo)
+    expect(item(l, 'otro')).toBeUndefined()
+  })
+
   it('sin aprobados: un solo ítem que manda a inscribir, sin ticks verdes sobre nada (07-dic)', () => {
     const l = listaDeChequeoDeInicio({ format: 'match_play', players: [jugador('a', { status: 'pending' })], groups: [grupo('Match 1', [])] })
     expect(l.items).toEqual([expect.objectContaining({ clave: 'inscritos', ok: false, bloquea: true, titulo: 'Sin jugadores aprobados', pestana: 'inscritos' })])
@@ -183,7 +198,11 @@ describe('invariante: motivoParaNoIniciar === null ⇔ ningún ítem bloquea', (
     (g) => g.map((x) => ({ ...x, anotador_user_id: 'u-a' })),
     (g) => g.map((x) => ({ ...x, anotador_user_id: 'u-ajeno' })),
   ]
-  const torneos = [{}, { totalRounds: 2 }, { hoyoInicio: 10, holeCount: 18 }, { organizerId: 'u-ajeno' }]
+  const torneos = [
+    {}, { totalRounds: 2 }, { hoyoInicio: 10, holeCount: 18 }, { organizerId: 'u-ajeno' },
+    // Sin tee en WHS neto bloquea (diseño v4); en gross no.
+    { hcpCalcMode: 'whs', modoJuego: 'neto', sinTeeIds: ['a'] }, { hcpCalcMode: 'whs', modoJuego: 'gross', sinTeeIds: ['a'] },
+  ]
 
   for (const format of [...KNOWN_FORMAT_KEYS, null]) {
     for (const a of armados) {

@@ -95,10 +95,14 @@ export async function iniciarDesdeElPanel(page: Page, s: Sembrado, inscritos: nu
   const boton = page.getByRole('button', { name: 'Revisar e iniciar' })
   await expect(boton).toBeEnabled({ timeout: 30_000 })
   await boton.click()
-  // La hoja dice cuántos juegan; su botón «Iniciar torneo» es la confirmación.
-  await expect(page.getByText(new RegExp(`^${inscritos} jugador(es)? · `))).toBeVisible({ timeout: 20_000 })
-  const confirmar = page.getByRole('button', { name: 'Iniciar torneo', exact: true })
-  await expect(confirmar).toBeVisible()
+  // «Revisar» (pantalla 9) con todo en «Listo»; su botón «Iniciar torneo» es la confirmación.
+  const { count } = await adminClient().from('players').select('id', { count: 'exact', head: true }).eq('tournament_id', s.tournamentId).eq('status', 'approved')
+  expect(count, 'los inscritos que se sembraron').toBe(inscritos)
+  const hoja = page.getByRole('dialog', { name: 'Revisar' })
+  await expect(hoja.getByRole('heading', { name: 'Listo' })).toBeVisible({ timeout: 20_000 })
+  await expect(hoja.getByTestId('revisar-falta')).toHaveCount(0)
+  const confirmar = hoja.getByRole('button', { name: 'Iniciar torneo', exact: true })
+  await expect(confirmar).toBeEnabled()
   await confirmar.click()
   await expect.poll(async () => {
     const { data } = await adminClient().from('tournaments').select('status').eq('id', s.tournamentId).single()

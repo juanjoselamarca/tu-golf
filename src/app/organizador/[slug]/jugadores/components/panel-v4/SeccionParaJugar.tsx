@@ -1,7 +1,7 @@
 'use client'
 
 import { Fragment, type CSSProperties, type ReactNode } from 'react'
-import { EQUIPO_DE_COPA } from '@/lib/torneo/colores-de-copa'
+import { CuadradoDeEquipo } from './CuadradoDeEquipo'
 import type { DondeSeArregla, FilaParaJugar } from '@/lib/data/tournaments/para-jugar'
 import type { ParaJugar } from '../../hooks/useParaJugar'
 import { PildoraSugerido } from '@/components/PildoraSugerido'
@@ -54,7 +54,7 @@ function DetalleDeLaFila({ fila }: { fila: FilaParaJugar }) {
             {i > 0 && <span style={{ color: 'var(--text-3)', flex: 'none' }}><span aria-hidden="true">·</span><span className="sr-only">, </span></span>}
             {/* Un nombre largo de equipo se corta con «…»; la cantidad, que es lo que importa, nunca. */}
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-              <span aria-hidden="true" style={{ width: 12, height: 12, borderRadius: 3, flex: 'none', background: EQUIPO_DE_COPA[q.lado === 'a' ? 'A' : 'B'].relleno }} />
+              <CuadradoDeEquipo lado={q.lado === 'a' ? 'A' : 'B'} />
               <TextoEnUnaLinea texto={q.nombre} />
               {/* El espacio que el gap no le da al lector de pantalla: «Azul 6», no «Azul6». */}
               <span style={{ flex: 'none' }}><span className="sr-only"> </span>{q.jugadores}</span>

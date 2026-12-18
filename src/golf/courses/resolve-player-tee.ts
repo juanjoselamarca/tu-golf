@@ -72,6 +72,17 @@ export interface ResolvePlayerTeeInput {
   playerGender?: CourseGender | null
 }
 
+/**
+ * El tee sirve para el Course Handicap: tiene rating y slope (los dos, distintos de 0). FUENTE ÚNICA de la condición
+ * que usa el motor (`computePlayerCourseHcpSinRedondear`) y el gate de inicio (`idsSinTee`): sin ellos el motor cae
+ * al rating general de la cancha, que no es el del tee que se juega.
+ */
+export function teeConRatings<T extends Pick<CourseTeeRow, 'rating' | 'slope'>>(
+  tee: T | null | undefined,
+): tee is T & { rating: number; slope: number } {
+  return Boolean(tee?.slope && tee?.rating)
+}
+
 export interface ResolvePlayerTeeResult {
   tee: CourseTeeRow | null
   source: TeeSource

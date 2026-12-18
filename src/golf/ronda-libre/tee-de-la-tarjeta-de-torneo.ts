@@ -10,8 +10,8 @@
  * golpes (LB-22).
  */
 
-import { playerGenderOf, resolvePlayerTee, type CourseTeeRow } from '@/golf/courses/resolve-player-tee'
-import type { PlayerForCourseHcp } from '@/golf/core/compute-player-course-hcp'
+import type { CourseTeeRow } from '@/golf/courses/resolve-player-tee'
+import { teeResueltoDelInscrito, type InscritoConTee } from '@/golf/courses/jugadores-sin-tee'
 
 export interface ContextoTeesDelTorneo {
   /** `tournaments.tees`: el tee global. */
@@ -29,17 +29,9 @@ export interface TeeDeLaTarjeta {
   carta: string | null
 }
 
-type InscritoParaTee = Pick<PlayerForCourseHcp, 'tee_id' | 'categories' | 'genero'>
-
 /** El tee resuelto del inscrito, o null si ningún eslabón resuelve (la fila hereda el tee de la ronda, como antes). */
-export function teeDeLaTarjetaDeTorneo(player: InscritoParaTee, ctx: ContextoTeesDelTorneo): TeeDeLaTarjeta | null {
-  const { tee } = resolvePlayerTee({
-    playerTeeId: player.tee_id ?? null,
-    categoryDefaultTeeColor: player.categories?.default_tee_color ?? null,
-    tournamentTeesGlobal: ctx.teesDelTorneo,
-    courseTees: ctx.courseTees,
-    playerGender: playerGenderOf(player),
-  })
+export function teeDeLaTarjetaDeTorneo(player: InscritoConTee, ctx: ContextoTeesDelTorneo): TeeDeLaTarjeta | null {
+  const tee = teeResueltoDelInscrito(player, ctx.courseTees, ctx.teesDelTorneo)
   if (!tee?.nombre) return null
   return { nombre: tee.nombre.toLowerCase(), carta: ctx.cartaPorTee.get(tee.id) ?? null }
 }
