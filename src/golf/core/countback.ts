@@ -71,6 +71,10 @@ function countbackSegments(holeCount: number): [number, number][] {
  * contrario; «de la tarjeta» — el motor ordena por número de hoyo, y quien salió por el 10 leería «últimos 9» como
  * 1-9; «desde el primero» — el card-off compara del primer hoyo hacia adelante, no del último hacia atrás.
  */
+/** Anotaciones que el motor pega al nombre (`rank-entries`): quedan empatados o el countback los separó. */
+export const ANOTACION_EMPATE = '(empate)'
+export const ANOTACION_DESEMPATE = '(desempate)'
+
 export function textoDelDesempate(holeCount: number, medida: string | null): string {
   const empate = medida ? `Empate en ${medida}` : 'Empate'
   const largos = countbackSegments(holeCount).map(([from, to]) => to - from + 1)
@@ -160,7 +164,7 @@ export function applyCountback(
       name: p.name,
       primaryScore: p.primaryScore,
       resolvedByCountback: wasResolved,
-      annotation: wasResolved ? '(desempate)' : stillTied ? '(empate)' : '',
+      annotation: wasResolved ? ANOTACION_DESEMPATE : stillTied ? ANOTACION_EMPATE : '',
       subgrupo,
     }
   })
