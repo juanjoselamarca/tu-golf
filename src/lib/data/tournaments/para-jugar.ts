@@ -225,3 +225,23 @@ export function avanceParaJugar(filas: readonly FilaParaJugar[]): { listas: numb
 export function sePuedeIniciar(filas: readonly FilaParaJugar[]): boolean {
   return !filas.some((f) => f.bloquea)
 }
+
+export interface SeccionesDeRevisar {
+  /** Lo que impide iniciar (`bloquea`): mientras haya algo acá el botón queda gris. */
+  falta: FilaParaJugar[]
+  /** Sin terminar pero no impide iniciar (tee sin elegir, sin índice, salidas sin hora): se puede iniciar igual. */
+  porConfirmar: FilaParaJugar[]
+  listo: FilaParaJugar[]
+}
+
+/**
+ * La pantalla «Revisar» (diseño v4, pantalla 9) reparte las mismas filas del panel en tres grupos. La regla que separa
+ * «Falta» es `bloquea` (la de la ruta de inicio), nunca el dibujo: una fila roja que no bloquea va a «Por confirmar».
+ */
+export function seccionesDeRevisar(filas: readonly FilaParaJugar[]): SeccionesDeRevisar {
+  return {
+    falta: filas.filter((f) => f.bloquea),
+    porConfirmar: filas.filter((f) => !f.bloquea && f.estado !== 'listo'),
+    listo: filas.filter((f) => !f.bloquea && f.estado === 'listo'),
+  }
+}

@@ -12,6 +12,8 @@ interface Props {
   onCerrar: () => void
   /** Nombre accesible del diálogo (lo lee el lector de pantalla al abrir). */
   etiqueta: string
+  /** Ocupa toda la pantalla (sin esquinas, sin tirador ni arrastre): para pantallas con su propio encabezado. */
+  pantallaCompleta?: boolean
   children: ReactNode
 }
 
@@ -21,7 +23,7 @@ interface Props {
  * (`Portal`) para anclarse al viewport. Trampa de foco real (`useDialogFocus`): el foco entra al abrir, Tab no
  * se escapa al fondo y al cerrar vuelve a quien la abrió.
  */
-export function BottomSheet({ abierto, onCerrar, etiqueta, children }: Props) {
+export function BottomSheet({ abierto, onCerrar, etiqueta, pantallaCompleta = false, children }: Props) {
   const hoja = useRef<HTMLDivElement>(null)
   const inicioY = useRef<number | null>(null)
   const [arrastre, setArrastre] = useState(0)
@@ -45,6 +47,26 @@ export function BottomSheet({ abierto, onCerrar, etiqueta, children }: Props) {
   }, [abierto])
 
   if (!abierto) return null
+
+  if (pantallaCompleta) {
+    return (
+      <Portal>
+        <div
+          ref={hoja}
+          role="dialog"
+          aria-modal="true"
+          aria-label={etiqueta}
+          tabIndex={-1}
+          style={{
+            position: 'fixed', inset: 0, zIndex: Z_OVERLAY, display: 'flex', flexDirection: 'column',
+            background: 'var(--bg)', color: 'var(--text)', outline: 'none', overscrollBehavior: 'contain',
+          }}
+        >
+          {children}
+        </div>
+      </Portal>
+    )
+  }
 
   const soltar = () => {
     if (inicioY.current != null && arrastre > UMBRAL_CIERRE_ARRASTRE) onCerrar()

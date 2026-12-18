@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { listaDeChequeoDeInicio } from './lista-de-chequeo-de-inicio'
 import type { GrupoParaIniciar } from './motivo-para-no-iniciar'
-import { avanceParaJugar, filasParaJugar, sePuedeIniciar, type EntradaParaJugar } from './para-jugar'
+import { avanceParaJugar, filasParaJugar, seccionesDeRevisar, sePuedeIniciar, type EntradaParaJugar } from './para-jugar'
 
 type Inscrito = {
   id: string; user_id: string | null; player_name: string; profiles: { name: string; indice: number | null } | null
@@ -201,5 +201,36 @@ describe('revisión 17-dic', () => {
     const uno = [...seis().slice(0, 5), match(6, HORAS[5], { players: [{ player_id: 'j11' }] })]
     expect(por(filasParaJugar(ryder({ inscritos: 12, grupos: uno, abierta: false })), 'matches_y_anotadores').detalle).toBe('Falta el match de Jugador 12')
     expect(por(filasParaJugar(ryder({ inscritos: 12, grupos: seis().slice(0, 5), abierta: false })), 'matches_y_anotadores').detalle).toBe('Faltan 2 jugadores por ubicar')
+  })
+})
+
+describe('Revisar (pantalla 9): Falta, Por confirmar y Listo salen de las mismas filas', () => {
+  const claves = (f: ReturnType<typeof filasParaJugar>) => f.map((x) => x.clave)
+
+  it('sin tee no impide iniciar: va a «Por confirmar», no a «Falta»', () => {
+    const s = seccionesDeRevisar(filasParaJugar(ryder({ inscritos: 12, grupos: HORAS.map((h, i) => match(i + 1, h)), abierta: false, sinTee: ['Jugador 9'] })))
+    expect(s.falta).toEqual([])
+    expect(claves(s.porConfirmar)).toEqual(['tees_y_hcp'])
+    expect(claves(s.listo)).toEqual(['torneo', 'equipos', 'salidas', 'matches_y_anotadores'])
+  })
+
+  it('«Falta» es exactamente lo que bloquea, y hay algo ahí ⇔ la ruta de inicio tiene un motivo', () => {
+    const entrada = ryder({ inscritos: 12, grupos: HORAS.slice(0, 5).map((h, i) => match(i + 1, h)), abierta: false })
+    const s = seccionesDeRevisar(filasParaJugar(entrada))
+    expect(claves(s.falta)).toEqual(['matches_y_anotadores'])
+    expect(s.falta.length > 0).toBe(entrada.lista.motivo !== null)
+  })
+
+  it('cada fila cae en una sola sección', () => {
+    const filas = filasParaJugar(ryder({ inscritos: 12, grupos: [], abierta: false, quien: 'comite', sugeridos: 9 }))
+    const s = seccionesDeRevisar(filas)
+    expect([...s.falta, ...s.porConfirmar, ...s.listo].map((f) => f.clave).sort()).toEqual(claves(filas).sort())
+  })
+
+  it('todo listo: nada falta ni queda por confirmar', () => {
+    const s = seccionesDeRevisar(filasParaJugar(ryder({ inscritos: 12, grupos: HORAS.map((h, i) => match(i + 1, h)), abierta: false })))
+    expect(s.falta).toEqual([])
+    expect(s.porConfirmar).toEqual([])
+    expect(s.listo).toHaveLength(5)
   })
 })

@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { quitarUnionPendienteDeLaUrl, unionPendienteDeLaUrl } from '@/lib/dos-formatos-cliente'
 import { inscribeElComite } from '@/golf/torneo/dos-formatos'
-import { volverDelPanelDelTorneo } from '@/golf/torneo/entrada-del-evento'
+import { rutaEditarTorneo, volverDelPanelDelTorneo } from '@/golf/torneo/entrada-del-evento'
 import { useInicioPedidoEnLaUrl } from './hooks/useInicioPedidoEnLaUrl'
 import { leerCampoHandicap } from '@/golf/handicap-index-range'
 import { captureError } from '@/lib/error-tracking'
@@ -470,9 +470,10 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories,
       <RevisarEIniciarSheet
         abierto={hojaDeInicio.abierta && torneoSinEmpezar(tournamentStatus)}
         onCerrar={hojaDeInicio.cerrar}
-        lista={hojaDeInicio.lista}
+        filas={paraJugar?.filas ?? null}
+        fecha={tournament.date_start ?? null}
         ocupado={starting || preparandoInicio}
-        onElegir={(paso) => { hojaDeInicio.cerrar(); irA(paso) }}
+        onElegir={(donde) => { hojaDeInicio.cerrar(); if (donde === 'editar') router.push(rutaEditarTorneo(tournament.slug)); else irA(donde) }}
         errorDeLectura={errorDeLectura}
         onIniciar={() => { void handleStartTournament(hojaDeInicio.lista?.sinIndiceIds ?? [], hojaDeInicio.cerrar) }}
       />
