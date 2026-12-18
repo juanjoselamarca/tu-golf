@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import type { TeamHandicapConfig } from '@/golf/formats/team-handicap'
 import { esTrioSinHandicap, puedeRecibirAlTercero, puedeSerElTrio } from './trio-de-parejas'
 
-const oficial = { modo: 'oficial' } as const
-const personalizado = { modo: 'personalizado', porcentajes: [35, 15] } as const
+const oficial: TeamHandicapConfig = { modo: 'oficial' }
+const personalizado: TeamHandicapConfig = { modo: 'personalizado', porcentajes: [35, 15] }
 
 describe('trío de un scramble de parejas', () => {
   it('con un número par de aprobados no sobra nadie: ningún grupo recibe a un tercero (8 aprobados)', () => {
