@@ -309,3 +309,14 @@ export async function getTeeNamesForCourses(
     }
   })
 }
+
+/**
+ * ¿La ficha publica ese tee (los propios o los de su carta hermana, como los ofrece el asistente)? Una ficha sin tees
+ * publicados acepta cualquiera (no hay contra qué validar). Lanza si la lectura falla.
+ */
+export async function teePublicadoEnLaFicha(supabase: MinimalClient, courseId: string, tee: string): Promise<boolean> {
+  const publicados = await getTeesElegiblesDelTorneo(supabase, courseId)
+  if (publicados.length === 0) return true
+  const buscado = tee.trim().toLowerCase()
+  return publicados.some(t => t.nombre.trim().toLowerCase() === buscado)
+}

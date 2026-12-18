@@ -19,6 +19,8 @@ let idsDevueltos: string[] | null = null
 /** Skins: el UPDATE del congelado (service_role) falla. */
 let fallaCongelado = false
 let adminRevienta = false
+/** Tees que publica la ficha (lectura de course_tees). null = como siempre: la base no devuelve nada. */
+let teesDeLaFicha: string[] | null = null
 
 /** Builder encadenable y "thenable" como el de PostgREST que registra cada escritura. */
 function builder(tabla: string, admin = false) {
@@ -26,6 +28,9 @@ function builder(tabla: string, admin = false) {
   let payload: unknown
   const resultado = () => {
     if (tabla === 'rondas_libres' && op === 'insert') return { data: { id: 'ronda-1' }, error: null }
+    if (tabla === 'course_tees' && op === 'select' && teesDeLaFicha) {
+      return { data: teesDeLaFicha.map(nombre => ({ nombre, genero: 'F', rating: 70, slope: 120 })), error: null }
+    }
     if (tabla === 'ronda_libre_jugadores' && op === 'insert') {
       const filas = payload as Array<{ nombre: string; id?: string }>
       if (fallaInsertConSugerencia && filas.some(f => 'perfil_sugerido_id' in f)) {
@@ -216,6 +221,7 @@ const escrituras = (tabla: string, op = 'insert') => llamadas.filter(l => l.tabl
 
 beforeEach(() => {
   llamadas = []
+  teesDeLaFicha = null
   fallaCongelado = false
   adminRevienta = false
   fallaEquipos = false
@@ -429,6 +435,27 @@ describe('POST /api/ronda-libre/create — cuenta elegida para un rival (perfil_
     expect(res.status).toBe(200)
     expect(filas().map(f => f.user_id)).toEqual([CREADOR_ID, null, null])
     expect(filas().map(f => f.perfil_sugerido_id ?? null)).toEqual([null, NICO_ID, null])
+  })
+
+  describe('el tee de la ronda tiene que estar en la ficha', () => {
+    const FICHA = '55555555-5555-4555-8555-555555555555'
+    const enFicha = (tees: string) => payload({ formato_juego: 'stroke_play', equipos: undefined, course_id: FICHA, tees,
+      jugadores: [jugador('Juanjo', CREADOR_ID), jugador('Tomás')].map(j => ({ ...j, tees: null })) })
+
+    it('una ficha que solo publica rojo (DAMAS) no acepta «blanco»: 400 antes de crear nada', async () => {
+      teesDeLaFicha = ['Rojo']
+      const res = await POST(req(enFicha('blanco')))
+      expect(res.status).toBe(400)
+      expect((await res.json()).error).toBe('Ese tee no está en la cancha. Elige tu tee.')
+      expect(llamadas.filter(l => l.op === 'insert')).toHaveLength(0)
+    })
+
+    it('un tee publicado (sin importar mayúsculas) pasa; una ficha sin tees acepta cualquiera', async () => {
+      teesDeLaFicha = ['Azul', 'Blanco']
+      expect((await POST(req(enFicha('blanco')))).status).toBe(200)
+      teesDeLaFicha = null
+      expect((await POST(req(enFicha('blanco')))).status).toBe(200)
+    })
   })
 
   describe('el rojo es solo de damas: un varón conocido sin tee propio no hereda el rojo de la ronda', () => {

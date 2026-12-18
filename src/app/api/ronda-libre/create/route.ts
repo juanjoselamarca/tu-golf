@@ -36,6 +36,7 @@ import { checkModoAccess } from '@/golf/billing/require-feature'
 import { filasDeJugadores, jugadorDeRondaSchema, perfilSugerido, verificarPerfilesSugeridos, verificarTeesDeLaRonda } from '@/lib/data/ronda-libre-jugadores-filas'
 import { skinsParaCrearRonda } from '@/lib/data/skins-ronda-nueva'
 import { fichaVigenteParaGuardar } from '@/lib/data/courses'
+import { teePublicadoEnLaFicha } from '@/lib/data/course-tees'
 
 export const dynamic = 'force-dynamic'
 
@@ -133,6 +134,17 @@ export async function POST(req: NextRequest) {
     // ficha que se guarda. Los nombres de tee de la manual y de la FedeGolf coinciden en los tres clubes. LB-21.
     const vigente = await fichaVigenteParaGuardar(supabase, parsed.data.course_id)
     const body = vigente ? { ...parsed.data, course_id: vigente.id, course_name: vigente.nombre } : parsed.data
+    // El tee de la ronda tiene que existir en la ficha (o en su carta hermana): un tee que la cancha no publica se
+    // guardaría y jugaría sin rating. Ficha sin tees: no hay contra qué validar. Si la lectura falla, no se frena.
+    if (body.course_id) {
+      const publicado = await teePublicadoEnLaFicha(supabase, body.course_id, body.tees).catch(err => {
+        void captureError(err, { context: 'ronda-libre.create.tee-publicado', userId: user.id, level: 'warning' })
+        return true
+      })
+      if (!publicado) {
+        return NextResponse.json({ error: 'Ese tee no está en la cancha. Elige tu tee.' }, { status: 400 })
+      }
+    }
     const esTimba = esFormatoPersonalizado(body.formato_juego)
     const esSkins = esFormatoSkins(body.formato_juego)
 
