@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test'
 import { adminDePruebas, simulacionHabilitada } from './helpers/simulacion-lb/base'
 import { getTestUserId } from './helpers/ronda-fixture'
 import { ContadorDeToques, esperarListoParaIniciar } from './helpers/contador-de-toques'
-import { borrarTorneosDePrueba, capturar, EQUIPOS, fechaEn, listaParaPegar, PREFIJO_TOQUES, sembrarCanchaDeSiempre } from './helpers/crear-torneo-toques'
+import { borrarTorneosDePrueba, capturar, EQUIPOS, fechaEn, listaParaPegar, ponerTema, PREFIJO_TOQUES, sembrarCanchaDeSiempre } from './helpers/crear-torneo-toques'
 
 /**
  * Cuántos toques cuesta dejar un torneo listo para iniciar (misión del 16-dic-2026,
@@ -228,14 +228,22 @@ test('C · repetir un torneo anterior con otra fecha y los mismos jugadores', as
   await revisarListaSucia(page)
   await page.locator('#alta-lista').fill('')
   // El torneo A quedó en borrador: «Repetir trae siempre» (Juanjo, 18-dic) igual lo ofrece, abierto y solo.
-  if (process.env.TOQUES_CAPTURAS) {
+  const carpeta = process.env.TOQUES_CAPTURAS
+  if (carpeta) {
     const telefono = page.viewportSize()
+    const tema = await page.evaluate(() => document.documentElement.getAttribute('data-theme'))
     await page.setViewportSize({ width: 390, height: telefono?.height ?? 844 })
-    // Sin el aviso «Torneo creado» y con el botón al centro: ni el aviso ni la barra fija tapan el bloque abierto.
+    // Sin el aviso «Torneo creado» y con el botón al centro: ni el aviso ni la barra fija tapan el bloque abierto. Se
+    // centra en cada tema (capturar() cambia el ancho y pierde el scroll).
     await expect(page.getByText('Torneo creado')).toBeHidden({ timeout: 15_000 })
-    await page.getByRole('button', { name: `Traer los 24 de «${NOMBRE_A}»` })
-      .evaluate((el) => el.scrollIntoView({ block: 'center' }))
-    await capturar(page, 'traer-repetir-390')
+    for (const [t, sufijo] of [['light', 'claro'], ['dark', 'oscuro']] as const) {
+      await ponerTema(page, t)
+      await page.getByRole('button', { name: `Traer los 24 de «${NOMBRE_A}»` })
+        .evaluate((el) => el.scrollIntoView({ block: 'center' }))
+      await page.waitForTimeout(400)
+      await page.screenshot({ path: `${carpeta}/traer-repetir-390-${sufijo}.png` })
+    }
+    if (tema === 'light' || tema === 'dark') await ponerTema(page, tema)
     if (telefono) await page.setViewportSize(telefono)
   }
   await traer(page, t, 24, NOMBRE_A, false)
