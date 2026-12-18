@@ -52,8 +52,8 @@ async function sembrar() {
     }
     return { id: data.id as string, catIds }
   }
-  // En Los Leones (varios tees), sin tee del torneo ni de la categoría: los traídos de otra cancha piden elegirlo.
-  const { data: leones } = await s.from('courses').select('id, nombre').ilike('nombre', '%Los Leones%').limit(1).single()
+  // En la ficha VARONES de Los Leones (la DAMAS solo trae el rojo de damas), sin tee del torneo ni de la categoría: los traídos de otra cancha piden elegirlo.
+  const { data: leones } = await s.from('courses').select('id, nombre').ilike('nombre', '%Los Leones%(VARONES)%').order('nombre').limit(1).single()
   if (!leones) throw new Error('falta Los Leones en la base de pruebas')
   await crear(SLUGS[0], { name: 'Mensual de enero', status: 'draft', date_start: '2027-01-16', tees: 'per_player', course_id: leones.id, course_name: leones.nombre }, true)
   const { data: otra } = await s.from('courses').select('id').neq('id', base.course_id).not('nombre', 'ilike', '%Los Leones%').limit(1).single()

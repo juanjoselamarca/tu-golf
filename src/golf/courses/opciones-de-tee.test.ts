@@ -85,6 +85,37 @@ describe('ordenarPorColor — selector plano: de largo a corto, Damas y Varones 
     // Dentro del color, la carta propia (la del torneo) primero.
     expect(ordenarPorColor(brisas).map((t) => t.id)).toEqual(['ne', 'az', 'bl', 'do', 'rF', 'rM'])
   })
+  // Los datos de prod (18-dic): el rojo de varones con yardaje y el rating de damas copiado; el dorado sin yardaje.
+  const leonesProd = (propia: 'M' | 'F') => [
+    { id: 'neg', nombre: 'negras', genero: 'M', yardaje_total: 7158, rating: 75.1, deOtraCarta: propia === 'F' },
+    { id: 'rojM', nombre: 'rojo', genero: 'M', yardaje_total: 5784, rating: 74.8, deOtraCarta: propia === 'F' },
+    { id: 'azu', nombre: 'azul', genero: 'M', yardaje_total: 6827, rating: 73.3, deOtraCarta: propia === 'F' },
+    { id: 'bla', nombre: 'blanco', genero: 'M', yardaje_total: 6417, rating: 71.6, deOtraCarta: propia === 'F' },
+    { id: 'dor', nombre: 'dorado', genero: 'M', yardaje_total: null, rating: 68.3, deOtraCarta: propia === 'F' },
+    { id: 'rojF', nombre: 'rojo', genero: 'F', yardaje_total: 5784, rating: 74.8, deOtraCarta: propia === 'M' },
+  ]
+  it('ficha VARONES de Los Leones: el dorado sin yardaje va por su rating, y el rojo de varones antes que el de damas', () => {
+    expect(ordenarPorColor(leonesProd('M')).map((t) => t.id)).toEqual(['neg', 'azu', 'bla', 'dor', 'rojM', 'rojF'])
+  })
+  it('ficha DAMAS de Los Leones: mismo orden de colores; dentro del rojo, primero el de la carta propia (damas)', () => {
+    expect(ordenarPorColor(leonesProd('F')).map((t) => t.id)).toEqual(['neg', 'azu', 'bla', 'dor', 'rojF', 'rojM'])
+  })
+  it('yardaje mixto: el que no trae yardaje se ubica por rating entre los que sí; sin nada útil, al final', () => {
+    const tees = [
+      { nombre: 'a', genero: 'M', yardaje_total: 7000, rating: 74 },
+      { nombre: 'b', genero: 'M', yardaje_total: 6000, rating: 70 },
+      { nombre: 'c', genero: 'M', yardaje_total: null, rating: 72 },
+      { nombre: 'd', genero: 'M', yardaje_total: null, rating: null },
+      { nombre: 'e', genero: 'M', yardaje_total: null, rating: 75 },
+    ]
+    expect(ordenarPorColor(tees).map((t) => t.nombre)).toEqual(['e', 'a', 'c', 'b', 'd'])
+  })
+  it('las variantes de un color van siempre juntas y seguidas', () => {
+    for (const propia of ['M', 'F'] as const) {
+      const ids = ordenarPorColor(leonesProd(propia)).map((t) => t.id)
+      expect(Math.abs(ids.indexOf('rojM') - ids.indexOf('rojF'))).toBe(1)
+    }
+  })
   it('«Rojo» y «Rojo Damas» son colores distintos; no pierde ni duplica; no muta', () => {
     const tees = [{ nombre: 'Rojo Damas', yardaje_total: 5000 }, { nombre: 'Rojo', yardaje_total: 5200 }, { nombre: 'azul', yardaje_total: 6000 }]
     const copia = [...tees]
