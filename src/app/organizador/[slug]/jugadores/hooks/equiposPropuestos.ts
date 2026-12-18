@@ -47,6 +47,47 @@ export function filasDeLosEquipos(
   })
 }
 
+type Unidad = { uno: string; varios: string }
+
+/**
+ * Lo que arma la propuesta, dicho UNA vez para la nota de la pantalla (`resumenDeLosEquipos`) y para el aviso de
+ * «Usar estos equipos» (`textoDeLosEquiposArmados`):
+ *  - `nuevos`: lo que se arma de cero, «2 parejas y un equipo de 3», «un equipo de 3», «4 parejas»; null = nada.
+ *  - `sumado`: el tercero que entra a una pareja que YA estaba armada, «Jugador 7 se suma a Pareja 2.». Esa pareja
+ *    no se cuenta como armada ahora.
+ */
+export function loQueSeArma(p: PropuestaDeEquipos, unidad: Unidad): { nuevos: string | null; participio: string; sumado: string | null; conTrioNuevo: boolean } {
+  const n = (k: number) => `${k} ${k === 1 ? unidad.uno : unidad.varios}`
+  const delTrio = p.equipos.find((e) => e.trio) ?? null
+  const destino = delTrio ? p.plan.find((g) => g.id === delTrio.id) : undefined
+  // El trío cae en una pareja que ya existía completa: el plan solo le agrega al tercero.
+  const aUnaArmada = delTrio != null && destino != null && destino.agregar.length < delTrio.jugadores.length
+  const parejas = p.equipos.length - (delTrio ? 1 : 0)
+  const conTrioNuevo = delTrio != null && !aUnaArmada
+  const nuevos = conTrioNuevo
+    ? (parejas === 0 ? `un equipo de ${JUGADORES_DEL_TRIO}` : `${n(parejas)} y un equipo de ${JUGADORES_DEL_TRIO}`)
+    : parejas > 0 ? n(parejas) : null
+  // Concordancia: «parejas armadas», «grupos armados», «… y un equipo de 3 armados».
+  const femenino = unidad.uno === 'pareja' && !conTrioNuevo
+  const plural = conTrioNuevo ? parejas > 0 : parejas !== 1
+  const participio = `armad${femenino ? 'a' : 'o'}${plural ? 's' : ''}`
+  const tercero = delTrio && aUnaArmada ? (p.candidatoAlTrio?.nombre ?? delTrio.jugadores[delTrio.jugadores.length - 1].nombre) : null
+  const sumado = delTrio && tercero ? `${tercero} se suma a ${delTrio.nombre}.` : null
+  return { nuevos, participio, sumado, conTrioNuevo }
+}
+
+/** El aviso de «Usar estos equipos»: lo mismo que dijo la pantalla, en pasado. */
+export function textoDeLosEquiposArmados(p: PropuestaDeEquipos, unidad: Unidad, incompleto: boolean): string {
+  const { nuevos, participio, sumado } = loQueSeArma(p, unidad)
+  const falta = 'Falta alguna hora o quién anota.'
+  const partes = [
+    nuevos ? `${nuevos[0].toUpperCase()}${nuevos.slice(1)} ${participio}${incompleto ? '.' : ', con hora de salida.'}` : null,
+    sumado,
+    incompleto ? falta : null,
+  ].filter((x): x is string => x != null)
+  return partes.join(' ')
+}
+
 /**
  * La nota de arriba. Con la pregunta del trío pendiente, la del mockup en rojo (`AvisoDelTrio`, la pantalla la pinta);
  * si no, «Cerró la inscripción: 8 de 8.» y qué se arma: «Armamos 4 parejas con su salida.», «Armamos 2 parejas y un
@@ -57,12 +98,11 @@ export function resumenDeLosEquipos(
   d: { inscripcionCerrada: boolean; aprobados: number; cupo: number | null; unidad: { uno: string; varios: string } },
 ): { titulo: string; detalle: string } {
   const titulo = tituloDelCierre(d)
-  const n = (k: number) => `${k} ${k === 1 ? d.unidad.uno : d.unidad.varios}`
-  const trio = p.equipos.some((e) => e.trio)
-  const parejas = p.equipos.length - (trio ? 1 : 0)
-  const armamos = !trio ? `Armamos ${n(parejas)} con su salida.`
-    : parejas === 0 ? `Armamos un equipo de ${JUGADORES_DEL_TRIO}.`
-      : `Armamos ${n(parejas)} y un equipo de ${JUGADORES_DEL_TRIO}.`
+  const { nuevos, sumado, conTrioNuevo } = loQueSeArma(p, d.unidad)
+  const armamos = [
+    nuevos ? `Armamos ${nuevos}${conTrioNuevo || sumado ? '.' : ' con su salida.'}` : null,
+    sumado,
+  ].filter((x): x is string => x != null).join(' ')
   const fuera = p.sinEquipo.length > 0
     ? ` ${unirNombres(p.sinEquipo.map((j) => j.nombre))} ${p.sinEquipo.length === 1 ? 'espera' : 'esperan'} ${d.unidad.uno}.`
     : ''
