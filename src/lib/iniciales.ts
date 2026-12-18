@@ -25,10 +25,12 @@ export function inicialesDelNombre(nombre: string): string {
 }
 
 /**
- * Lo que va DESPUÉS del apellido y se conserva al acortar: sufijos de generación (Sr., Jr., Hijo) y la inicial del
- * segundo apellido («Jorge Lamarca B.»). Fuente única: la usan `partesDelNombre` y la fila de la copa (`nombre-corto`).
+ * Lo que va DESPUÉS del apellido y se conserva al acortar: sufijos de generación (Sr., Jr., Hijo, II o «2») y la
+ * inicial del segundo apellido («Jorge Lamarca B.»). Un número nunca es apellido: «Jugador 1» (los datos de ejemplo de
+ * «Ver ejemplo», un jugador sin nombre aún) queda entero y sin partir, no «1» a secas en el titular de la copa.
+ * Fuente única: la usan `partesDelNombre` y la fila de la copa (`nombre-corto`).
  */
-export const COLA_DEL_NOMBRE = /^(?:sr|jr|ii|iii|iv|hijo|padre)\.?$|^\p{Lu}\.$/iu
+export const COLA_DEL_NOMBRE = /^(?:sr|jr|ii|iii|iv|hijo|padre)\.?$|^\p{Lu}\.$|^\d+$/iu
 
 /** Dónde termina el nombre sin su cola: índice de la primera palabra de la cola. Nunca se come la primera palabra. */
 export function finSinCola(palabras: readonly string[]): number {

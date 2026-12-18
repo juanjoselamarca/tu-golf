@@ -4,6 +4,7 @@
 // Tabla individual para stroke_play y stableford.
 // Sin click-expandir (eso es follow-up de Wave 3 tanda 2).
 
+import { apellidoConCola } from '@/lib/nombre-corto'
 import type { LivePlayer } from '../types'
 import { hasPlayData } from '@/golf/leaderboard/board-rules'
 import { formatVsPar, formatThru, vsParColor } from './golf-format'
@@ -199,7 +200,8 @@ export default function IndividualLeaderboard({
                 <td style={{ ...tdStyle, fontWeight: isLeader ? 700 : isFinished ? 600 : 400 }}>
                   {/* Desktop: nombre completo con marcador. Mobile: sin "(M)"/"(F)" */}
                   <span className="leaderboard-name-full">{p.name}</span>
-                  <span className="leaderboard-name-short">{shortName}</span>
+                  {/* El apellido y su cola no se parten (`apellidoConCola`): ni «Chadwick / Sr.» ni «Jugador / 12». */}
+                  <span className="leaderboard-name-short">{nombreSinPartirElApellido(shortName)}</span>
                 </td>
                 {!allCatsEmpty && (
                   <td style={{ ...tdStyle, color: 'var(--text-2)' }}>{p.category_name ?? EMPTY}</td>
@@ -259,4 +261,10 @@ export default function IndividualLeaderboard({
       `}</style>
     </div>
   )
+}
+
+/** El nombre con su bloque «apellido + cola» en una sola línea; lo de adelante puede partir como siempre. */
+function nombreSinPartirElApellido(nombre: string): React.ReactNode {
+  const { antes, apellidoYCola } = apellidoConCola(nombre)
+  return <>{antes ? `${antes} ` : ''}<span style={{ whiteSpace: 'nowrap' }}>{apellidoYCola}</span></>
 }

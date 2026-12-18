@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { inicialesDelNombre, nombreConInicial, nombresConInicialDelPar } from './iniciales'
+import { inicialesDelNombre, nombreConInicial, nombresConInicialDelPar, partesDelNombre } from './iniciales'
 
 describe('inicialesDelNombre', () => {
   it('primer nombre y última palabra', () => {
@@ -87,3 +87,20 @@ describe('inicialesDelNombre sin la cola', () => {
     expect(inicialesDelNombre('Pancho Sr.')).toBe('PA')
   })
 })
+
+describe('un número al final no es apellido (datos de ejemplo «Jugador N»)', () => {
+  it('«Jugador 1» queda entero en la fila y en el titular del match', async () => {
+    const { apellidosDelMatch } = await import('@/app/torneo/[slug]/en-vivo/formats/copa-texto')
+    const { apellidoConCola } = await import('./nombre-corto')
+    expect(nombreConInicial('Jugador 1')).toBe('Jugador 1')
+    expect(apellidosDelMatch('Jugador 1', 'Jugador 6')).toEqual({ a: 'Jugador 1', b: 'Jugador 6' })
+    expect(apellidoConCola('Jugador 12')).toEqual({ antes: '', apellidoYCola: 'Jugador 12' })
+  })
+  it('los nombres reales no cambian', () => {
+    expect(nombreConInicial('Juan José Lamarca')).toBe('J. Lamarca')
+    expect(nombreConInicial('Alfonso Chadwick Sr.')).toBe('A. Chadwick Sr.')
+    expect(nombreConInicial('Jorge Lamarca B.')).toBe('J. Lamarca B.')
+    expect(partesDelNombre('Pedro de la Maza').apellido).toBe('de la Maza')
+  })
+})
+
