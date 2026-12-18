@@ -83,7 +83,7 @@ describe('fichaVigenteParaGuardar (crear ronda / publicar torneo, LB-21)', () =>
 })
 
 describe('fichaDelJugador — cada uno con la ficha de su género (#1055)', () => {
-  type Tee = { nombre: string; rating: number | null; slope: number | null; front_course_rating?: number | null }
+  type Tee = { nombre: string; genero?: string; rating: number | null; slope: number | null; front_course_rating?: number | null }
   /** El catálogo de arriba y los tees de cada ficha; `fallaTees` hace fallar la lectura de tees. */
   function conTees(tees: Record<string, Tee[]>, opts: { fallaTees?: boolean } = {}) {
     const base = cliente()
@@ -107,6 +107,13 @@ describe('fichaDelJugador — cada uno con la ficha de su género (#1055)', () =
     const r = await fichaDelJugador(conTees(TEES) as never, 'c-d', 'M', 'rojo')
     expect(r?.ficha.id).toBe('c-v')
     expect(r?.tee).toMatchObject({ nombre: 'Rojo', rating: 70.1, slope: 124, front_course_rating: 36.1, back_course_rating: null })
+  })
+
+  it('la fila rojo/M de la VARONES no existe: un varón que eligió rojo en la DAMAS se queda en ella (rating de damas)', async () => {
+    const conRojoM = { ...TEES, 'c-v': [{ nombre: 'Azul', genero: 'M', rating: 72.1, slope: 131 }, { ...rojo(70.1, 124), genero: 'M' }] }
+    expect(await fichaDelJugador(conTees(conRojoM) as never, 'c-d', 'M', 'rojo')).toBeNull()
+    // El azul de varones sí lo cambia de ficha, como siempre.
+    expect((await fichaDelJugador(conTees(conRojoM) as never, 'c-d', 'M', 'azul'))?.tee).toMatchObject({ nombre: 'Azul', rating: 72.1 })
   })
 
   it('una dama en una ronda sobre la VARONES se mide con la DAMAS', async () => {

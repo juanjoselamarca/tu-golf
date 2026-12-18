@@ -7,6 +7,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { captureError } from '@/lib/error-tracking'
 import { courseGenderOf, fichaDelGenero, genderVariantIds, type CourseGender } from '@/golf/courses/gender-variant'
+import { sinRojoDeVarones } from '@/golf/courses/tee-solo-damas'
 
 type MinimalClient = Pick<SupabaseClient, 'from'>
 
@@ -146,7 +147,7 @@ export async function fichaVigenteParaGuardar(
 }
 
 /** Columnas del tee que se verifica en la ficha del jugador: las que dan sus ratings de 18 y de cada nueve. */
-const COLUMNAS_TEE_VERIFICADO = 'nombre, rating, slope, front_course_rating, front_slope_rating, back_course_rating, back_slope_rating'
+const COLUMNAS_TEE_VERIFICADO = 'nombre, genero, rating, slope, front_course_rating, front_slope_rating, back_course_rating, back_slope_rating'
 
 /** El tee jugado tal como está en la ficha del jugador, con rating y slope publicados. */
 export interface TeeVerificado {
@@ -193,7 +194,8 @@ export async function fichaDelJugador(
     if (!opciones.senal?.aborted) await captureError(error, { context: 'courses.fichaDelJugador', level: 'warning', meta: { courseId, fichaId: ficha.id } })
     return null
   }
-  const delNombre = ((data ?? []) as unknown as Array<Partial<TeeVerificado> & { nombre: string | null }>)
+  // Sin la fila rojo/M: el rojo de varones no existe (`tee-solo-damas.ts`), haya o no filas así en la base.
+  const delNombre = sinRojoDeVarones((data ?? []) as unknown as Array<Partial<TeeVerificado> & { nombre: string | null; genero?: string | null }>)
     .filter((t) => (t.nombre ?? '').trim().toLowerCase() === nombreTee)
   // Dos filas con el mismo nombre en una ficha: no se sabe cuál es, no se elige.
   if (delNombre.length !== 1) return null
