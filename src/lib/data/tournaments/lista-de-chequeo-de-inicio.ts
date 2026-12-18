@@ -24,7 +24,10 @@ import {
   motivoEquiposDeLaCopa,
   motivoGruposDeMatchPlay,
   motivoParaNoIniciar,
+  motivoHandicapDeLosGrupos,
   motivoSinGrupo,
+  motivoSinTee,
+  motivoTarjetasIncompletas,
   ningunGrupoConAnotador,
   playerName,
   soloAprobados,
@@ -62,6 +65,10 @@ export interface ListaDeChequeoDeInicio {
   resumen: string
   /** Ids de los aprobados sin índice que la hoja nombra: la ruta de inicio no vuelve a pedir confirmarlos. */
   sinIndiceIds: string[]
+  /** El aviso de los sin índice (`avisoSinIndice`), aparte: «Revisar» lo muestra entero en la fila «Tees y HCP». */
+  avisoSinIndice: string | null
+  /** El motivo de los sin tee cuando impide iniciar (`motivoSinTee`), con el texto del diseño v4. */
+  motivoSinTee: string | null
   /** Cómo se llama el grupo («match», «pareja», «equipo», «grupo»): la misma palabra en la hoja y en el panel. */
   unidad: { uno: string; varios: string }
 }
@@ -77,17 +84,22 @@ interface Args {
   teamConfig?: unknown
   torneo?: TorneoParaIniciarMotivo
   hcpCalcMode?: string | null
-  /** Ids de los aprobados sin tee resuelto (la cancha tiene tees y ninguno le calza). No bloquea. */
+  /**
+   * Ids de los aprobados sin tee resuelto (`idsSinTee`: la cancha tiene tees y ninguno le calza). Bloquea en neto con
+   * hándicap WHS (`motivoSinTee`); si no, solo avisa. `undefined` = tees no leídos.
+   */
   sinTeeIds?: readonly string[]
 }
 
 const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`
 
 export function listaDeChequeoDeInicio({
-  format, players, groups, teamConfig, torneo = {}, hcpCalcMode, sinTeeIds = [],
+  format, players, groups, teamConfig, torneo: torneoSinTees = {}, hcpCalcMode, sinTeeIds,
 }: Args): ListaDeChequeoDeInicio {
   const aprobados = players.filter((p) => inscritoAprobado(p.status))
   const grupos = soloAprobados(groups, aprobados)
+  // Los sin tee entran al motivo (la ruta de inicio los lee igual, `leerParaIniciar`): la hoja frena lo mismo que ella.
+  const torneo: TorneoParaIniciarMotivo = { ...torneoSinTees, ...(sinTeeIds ? { sinTeeIds } : null) }
   const motivo = motivoParaNoIniciar(format, aprobados, grupos, teamConfig, torneo)
   const conJugadores = grupos.filter((g) => g.players.length > 0)
   const esMatch = isMatchPlayFormat(format)
@@ -116,21 +128,26 @@ export function listaDeChequeoDeInicio({
     if (motivo != null && motivo !== MOTIVO_FALTAN_JUGADORES) {
       items.push({ clave: 'otro', ok: false, bloquea: true, titulo: 'Falta un paso', detalle: motivo, pestana: null })
     }
-    return { items, motivo, resumen, sinIndiceIds: [], unidad }
+    return { items, motivo, resumen, sinIndiceIds: [], avisoSinIndice: null, motivoSinTee: null, unidad }
   }
 
-  // Índice y tee: avisa, nunca bloquea (decisión 16-nov: sin índice juega con 0 y se confirma al iniciar).
+  // Índice: avisa, nunca bloquea (decisión 16-nov: sin índice juega con 0 y se confirma al iniciar).
+  // Tee: en neto con hándicap WHS bloquea (diseño v4 17-dic, pantalla 9: «Sin tee no hay HCP para su match»): sin tee
+  // el HCP sale del rating general de la cancha y no del tee que juega (WHS 6.1; damas y varones difieren ~8 golpes en
+  // Hacienda Chicureo blanco). En gross o con HCP crudo el tee no cambia el resultado: solo avisa.
   const sinIndice = jugadoresSinIndice(aprobados, hcpCalcMode)
-  const sinTee = aprobados.filter((p) => sinTeeIds.includes(p.id))
+  const sinTee = aprobados.filter((p) => (sinTeeIds ?? []).includes(p.id))
+  const motivoTee = motivoSinTee(format, aprobados, torneo)
+  // El mismo aviso de la confirmación de inicio (WHS: «jugará con índice 0»; raw: «su neto puede salir mal»).
+  const avisoIndice = avisoSinIndice(sinIndice, hcpCalcMode)
   const faltas = [
-    // El mismo aviso de la confirmación de inicio (WHS: «jugará con índice 0»; raw: «su neto puede salir mal»).
-    avisoSinIndice(sinIndice, hcpCalcMode),
-    sinTee.length > 0 ? `Sin tee: ${listaCorta(sinTee.map(playerName))}.` : null,
+    avisoIndice,
+    motivoTee ?? (sinTee.length > 0 ? `Sin tee: ${listaCorta(sinTee.map(playerName))}.` : null),
   ].filter((x): x is string => x != null)
   items.push({
     clave: 'indice_y_tee',
     ok: faltas.length === 0,
-    bloquea: false,
+    bloquea: motivoTee != null,
     titulo: faltas.length === 0 ? 'Índice y tee de todos' : 'Falta índice o tee',
     detalle: faltas.length === 0 ? null : faltas.join(' '),
     pestana: 'inscritos',
@@ -201,8 +218,12 @@ export function listaDeChequeoDeInicio({
   // equipo, tarjeta incompleta): va tal cual, para que la hoja nunca deje iniciar lo que la ruta rechaza.
   const cubiertos = new Set(items.filter((i) => i.bloquea).map((i) => i.detalle))
   if (sinGrupo.length > 0) cubiertos.add(motivoSinGrupo(sinGrupo))
+  if (motivoTee != null) cubiertos.add(motivoTee)
   if (motivo != null && !cubiertos.has(motivo)) {
-    items.push({ clave: 'otro', ok: false, bloquea: true, titulo: 'Falta un paso', detalle: motivo, pestana: null })
+    // La tarjeta incompleta y el hándicap de la pareja se arreglan en «Grupos»; el resto (rondas, hoyo de salida, copa
+    // de 9 sin WHS) es de la configuración del torneo: sin pestaña.
+    const deGrupos = motivo === motivoTarjetasIncompletas(grupos) || motivo === motivoHandicapDeLosGrupos(format, grupos, teamConfig, torneo)
+    items.push({ clave: 'otro', ok: false, bloquea: true, titulo: 'Falta un paso', detalle: motivo, pestana: deGrupos ? 'grupos' : null })
   }
 
   return {
@@ -210,6 +231,8 @@ export function listaDeChequeoDeInicio({
     motivo,
     resumen,
     sinIndiceIds: sinIndice.map((j) => j.id),
+    avisoSinIndice: avisoIndice,
+    motivoSinTee: motivoTee,
     unidad,
   }
 }

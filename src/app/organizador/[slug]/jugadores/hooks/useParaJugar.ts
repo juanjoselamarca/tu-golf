@@ -14,7 +14,7 @@ import {
   avanceParaJugar, filasParaJugar, sePuedeIniciar, type EntradaParaJugar, type FilaParaJugar,
 } from '@/lib/data/tournaments/para-jugar'
 import type { Player, Tournament, TournamentGroup } from '../types'
-import { idsSinTee } from './useHojaDeInicio'
+import { idsSinTee } from '@/golf/courses/jugadores-sin-tee'
 
 export interface ArgsParaJugar {
   tournament: Pick<Tournament, 'format' | 'formato_juego' | 'modo_juego' | 'hole_count' | 'hoyo_inicio' | 'max_players' | 'tees' | 'team_config'>
@@ -27,6 +27,8 @@ export interface ArgsParaJugar {
   courseTees: CourseTeeRow[]
   /** Torneo de un evento de dos formatos: la lista la arma el comité (`inscribeElComite`). */
   inscribeElComite: boolean
+  /** Matches que la app propone (`usePropuestaDeMatches`); 0 = ninguna propuesta. */
+  propuestos: number
 }
 
 /** Aprobados que ocupan el cupo y si ya lo llenaron (sin cupo, nunca). */
@@ -76,6 +78,7 @@ export function entradaParaJugar(a: ArgsParaJugar & { lista: ListaDeChequeoDeIni
     // La app todavía no propone tees por jugador (el tee sugerido por índice llega después): nada por confirmar.
     teesSugeridos: 0,
     sinTee: aprobados.filter((p) => sinTee.has(p.id)).map((p) => nombreDelInscrito(p)),
+    propuestos: a.propuestos,
   }
 }
 
@@ -87,10 +90,10 @@ export interface ParaJugar {
 
 /** Las filas de «Para jugar» del panel; null mientras la lista de chequeo no está leída. */
 export function useParaJugar(a: ArgsParaJugar): ParaJugar | null {
-  const { tournament, status, lista, players, groups, categorias, courseTees, inscribeElComite } = a
+  const { tournament, status, lista, players, groups, categorias, courseTees, inscribeElComite, propuestos } = a
   return useMemo(() => {
     if (!lista) return null
-    const filas = filasParaJugar(entradaParaJugar({ tournament, status, lista, players, groups, categorias, courseTees, inscribeElComite }))
+    const filas = filasParaJugar(entradaParaJugar({ tournament, status, lista, players, groups, categorias, courseTees, inscribeElComite, propuestos }))
     return { filas, avance: avanceParaJugar(filas), sePuedeIniciar: sePuedeIniciar(filas) }
-  }, [tournament, status, lista, players, groups, categorias, courseTees, inscribeElComite])
+  }, [tournament, status, lista, players, groups, categorias, courseTees, inscribeElComite, propuestos])
 }

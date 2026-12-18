@@ -383,6 +383,16 @@ describe('useTournamentLifecycle — motivo para no iniciar', () => {
     expect(fetchMock).toHaveBeenCalledWith('/api/torneos/test/start', expect.objectContaining({ method: 'POST' }))
   })
 
+  it('sin tee en neto WHS: el motivo pre-clic es el mismo de la hoja y la ruta; sin los tees leídos no afirma nada', () => {
+    const args = buildArgsSizes('stroke_play', [2])
+    Object.assign(args.tournament, { modo_juego: 'neto', hcp_calc_mode: 'whs', tees: null })
+    const tee = { id: 't-blanco', nombre: 'Blanco', rating: 71.6, slope: 137, yardaje_total: null, genero: 'M' }
+    args.players[0].tee_id = 't-blanco'
+    const conTees = { ...args, courseTees: [tee], teesCargados: true }
+    expect(renderHook(() => useTournamentLifecycle(conTees)).result.current.motivoNoIniciar).toMatch(/^Falta el tee de .+ · Sin tee no hay HCP para su neto$/)
+    expect(renderHook(() => useTournamentLifecycle({ ...conTees, teesCargados: false })).result.current.motivoNoIniciar).toBeNull()
+  })
+
   it('pendientes y en lista de espera no cuentan como aprobados', () => {
     const args = buildArgsSizes('stroke_play', [2])
     args.players.push(
