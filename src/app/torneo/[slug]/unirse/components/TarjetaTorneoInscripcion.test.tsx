@@ -9,7 +9,7 @@ import type { JoinInfoTournament } from '@/lib/data/tournaments/joinFlow'
 afterEach(cleanup)
 
 const torneo = (format: string, formato_juego: string | null = null): JoinInfoTournament => ({
-  id: 't1', name: 'Copa', slug: 'copa', format, formato_juego, status: 'open', organizer_id: 'o',
+  id: 't1', name: 'Copa', slug: 'copa', format, formato_juego, modo_juego: null, status: 'open', organizer_id: 'o',
   hcp_calc_mode: null, date_end: null, date_start: '2026-10-30', codigo: null, course_name: 'Club', course_id: null, tees: null, courses: null,
 })
 

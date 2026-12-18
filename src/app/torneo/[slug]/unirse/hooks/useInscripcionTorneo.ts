@@ -1,5 +1,6 @@
 'use client'
 import type { ComiteQueInscribe } from '@/lib/data/torneos-dos-formatos'
+import { SIN_DATOS_DE_LA_INVITACION, type DatosDeLaInvitacion } from '@/lib/data/tournaments/datos-de-la-invitacion-tipos'
 import { useState, useEffect, useCallback } from 'react'
 import { campoHandicapSePuedeEnviar, leerCampoHandicap, mensajeHandicapNoEsNumero, REGLA_INVITADO } from '@/golf/handicap-index-range'
 import { MENSAJE_NOMBRE_INVITADO_CORTO, nombreDeInvitadoValido } from '@/lib/inscripcion/nombre-invitado'
@@ -53,6 +54,8 @@ export function useInscripcionTorneo(slug: string) {
   const [esOrganizador, setEsOrganizador] = useState(false)
   // Torneo de un evento (LB Open): inscribe el comité. `portada`: adónde mandarlo (null = la ficha del torneo).
   const [comite, setComite] = useState<ComiteQueInscribe | null>(null)
+  // Quién organiza y los equipos de la copa (filas de la invitación). Lo que falte no se muestra.
+  const [invitacion, setInvitacion] = useState<DatosDeLaInvitacion>(SIN_DATOS_DE_LA_INVITACION)
 
   // Guest form state
   const [guestName, setGuestName] = useState('')
@@ -118,9 +121,11 @@ export function useInscripcionTorneo(slug: string) {
       courseTees?: CourseTeeRow[]
       teesNoLeidos?: boolean
       comite?: ComiteQueInscribe | null
+      invitacion?: DatosDeLaInvitacion | null
     }
     setTournament(data.tournament)
     setComite(data.comite ?? null)
+    setInvitacion(data.invitacion ?? SIN_DATOS_DE_LA_INVITACION)
     setProfile(data.profile)
     setAlreadyRegistered(data.alreadyRegistered)
     setCapacity(data.capacity ?? null)
@@ -277,6 +282,7 @@ export function useInscripcionTorneo(slug: string) {
   return {
     loading,
     tournament,
+    invitacion,
     profile,
     alreadyRegistered,
     capacity,
