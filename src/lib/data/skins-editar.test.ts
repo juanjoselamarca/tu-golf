@@ -5,7 +5,11 @@
 import { describe, it, expect, vi } from 'vitest'
 
 vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn() }))
-vi.mock('./perfiles-existentes', () => ({ perfilesQueExisten: async (ids: readonly string[]) => new Set(ids.filter(id => id !== FANTASMA)) }))
+vi.mock('./perfiles-existentes', () => ({
+  perfilesQueExisten: async (ids: readonly string[]) => new Set(ids.filter(id => id !== FANTASMA)),
+  // Todos varones: el rojo de la ronda no se hereda.
+  generosDePerfiles: async (ids: readonly string[]) => new Map(ids.map(id => [id, 'M'])),
+}))
 import { clienteFalso, ok } from '@/__tests__/helpers/postgrest-falso'
 import { CONFIG_SKINS_POR_DEFECTO } from '@/golf/formats/skins'
 import { contextoDelSkinsGuardado } from '@/golf/ronda-libre/skins-congelado'
@@ -165,5 +169,35 @@ describe('prepararEdicionDelSkins', () => {
     const sinIndice = await editar(ronda, ids, [p[0], { ...p[1], handicap: null }])
     expect(sinIndice).toMatchObject({ ok: false, status: 400 })
     expect(await editar(ronda, ids, [p[0]])).toMatchObject({ ok: false, status: 400 })
+  })
+})
+
+describe('prepararEdicionDelSkins: el rojo es solo de damas también al editar', () => {
+  const enRojo = async () => { const { ronda, ids } = await rondaCreada(); return { ronda: { ...ronda, tees: 'rojo' }, ids } }
+  const pedido = (ids: string[]): JugadorEditado[] => pedidoBase(ids).map((j, i) => (i === 0 ? { ...j, tees: 'azul' } : j))
+
+  it('un varón que ya estaba con su cuenta (user_id de su fila) y hereda el rojo: 400, aunque el pedido no traiga la cuenta', async () => {
+    const { ronda, ids } = await enRojo()
+    const r = await prepararEdicionDelSkins(clienteFalso(cancha()), {
+      ronda, creadorId: CREADOR, pedido: pedido(ids),
+      jugadoresActuales: ids.map((id, i) => ({ id, user_id: i === 0 ? CREADOR : i === 1 ? 'u-beto' : null })),
+    })
+    expect(r).toMatchObject({ ok: false, status: 400, error: 'Elige el tee de Beto: el rojo es solo de damas.' })
+  })
+
+  it('lo mismo con un rival con cuenta que aún no se une (perfil_sugerido_id de su fila)', async () => {
+    const { ronda, ids } = await enRojo()
+    const r = await prepararEdicionDelSkins(clienteFalso(cancha()), {
+      ronda, creadorId: CREADOR, pedido: pedido(ids),
+      jugadoresActuales: ids.map((id, i) => ({ id, user_id: i === 0 ? CREADOR : null, perfil_sugerido_id: i === 1 ? PERFIL : null })),
+    })
+    expect(r).toMatchObject({ ok: false, status: 400, error: 'Elige el tee de Beto: el rojo es solo de damas.' })
+  })
+
+  it('un invitado sin cuenta hereda el rojo como siempre (no se adivina su género)', async () => {
+    const { ronda, ids } = await enRojo()
+    const r = await editar(ronda, ids, pedido(ids))
+    // Pasa la regla del rojo (lo que venga después, el rating del tee, no es de este test).
+    expect(r.ok ? '' : r.error).not.toMatch(/rojo es solo de damas/)
   })
 })

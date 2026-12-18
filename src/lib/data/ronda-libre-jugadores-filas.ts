@@ -128,14 +128,22 @@ export async function verificarPerfilesSugeridos(
  *
  * Solo se lee el género si hace falta (tee de la ronda que no sirve a un varón y alguien sin tee propio). Sin género
  * conocido (invitado, perfil sin género, lectura que falla) no se adivina: hereda como siempre.
+ *
+ * `cuentasGuardadas` (editar un Skins): la cuenta de cada jugador que YA estaba en la ronda, por posición en el pedido,
+ * leída de la base (`user_id` o `perfil_sugerido_id` de su fila). El pedido no la trae para los que ya estaban.
  */
 export async function verificarTeesDeLaRonda(
   jugadores: readonly JugadorDeRonda[],
-  ctx: { creadorId: string; perfilesValidos: ReadonlySet<string> | null; teesDeLaRonda: string; context: string },
+  ctx: {
+    creadorId: string; perfilesValidos: ReadonlySet<string> | null; teesDeLaRonda: string; context: string
+    cuentasGuardadas?: ReadonlyMap<number, string>
+  },
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   if (teeHeredadoPara(ctx.teesDeLaRonda, 'M') != null) return { ok: true }
   const cuentaDe = (j: JugadorDeRonda, i: number): string | null => {
     if (i === 0) return ctx.creadorId
+    const guardada = ctx.cuentasGuardadas?.get(i)
+    if (guardada) return guardada
     const id = perfilSugerido(j, i)
     return id && ctx.perfilesValidos?.has(id) ? id : null
   }

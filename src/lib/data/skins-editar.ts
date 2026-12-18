@@ -40,6 +40,8 @@ export interface RondaDelSkinsAEditar {
 export interface JugadorActualDelSkins {
   id: string
   user_id: string | null
+  /** El rival con cuenta que aún no se une (lo validó crear). Para saber su género al heredar el tee. */
+  perfil_sugerido_id?: string | null
 }
 
 /** Un jugador del pedido: la forma de crear más el id si ya estaba en la ronda. */
@@ -113,8 +115,18 @@ export async function prepararEdicionDelSkins(
 
   const perfiles = await verificarPerfilesSugeridos(pedido, { userId: creadorId, context: 'ronda-libre.skins-editar.perfil-sugerido' })
   if (!perfiles.ok) return { ok: false, status: 400, error: perfiles.error }
+  // Los que ya estaban llegan sin su cuenta (el pedido no la manda): se toma de su fila, para que un varón con cuenta
+  // que hereda el rojo se frene igual que al crear.
+  const filaActual = new Map(jugadoresActuales.map(j => [j.id, j]))
+  const cuentasGuardadas = new Map<number, string>()
+  pedido.forEach((j, i) => {
+    const fila = j.id ? filaActual.get(j.id) : undefined
+    const cuenta = fila?.user_id ?? fila?.perfil_sugerido_id ?? null
+    if (cuenta) cuentasGuardadas.set(i, cuenta)
+  })
   const teesDeLaRonda = await verificarTeesDeLaRonda(pedido, {
     creadorId, perfilesValidos: perfiles.validos, teesDeLaRonda: ronda.tees, context: 'ronda-libre.skins-editar.tee-de-varon',
+    cuentasGuardadas,
   })
   if (!teesDeLaRonda.ok) return { ok: false, status: 400, error: teesDeLaRonda.error }
 
@@ -168,7 +180,7 @@ export async function leerSkinsAEditar(supabase: SupabaseClient, codigo: string)
   if (ronda.error) return { status: 'error', error: ronda.error }
   const fila = ronda.data as (RondaDelSkinsAEditar & { formato_juego: string | null; estado: string | null }) | null
   if (!fila || !esFormatoSkins(fila.formato_juego) || esRondaCerrada(fila.estado)) return { status: 'not_found' }
-  const jugadores = await supabase.from('ronda_libre_jugadores').select('id, user_id').eq('ronda_id', fila.id)
+  const jugadores = await supabase.from('ronda_libre_jugadores').select('id, user_id, perfil_sugerido_id').eq('ronda_id', fila.id)
   if (jugadores.error) return { status: 'error', error: jugadores.error }
   return { status: 'ok', ronda: fila, jugadores: (jugadores.data ?? []) as JugadorActualDelSkins[] }
 }
