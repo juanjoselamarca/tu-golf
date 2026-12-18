@@ -30,7 +30,9 @@ import {
   miembrosQueCompiten,
   motivoParaNoColocar,
   politicaDeColocar,
+  tamanoDeEquipoConfigurado,
   tarjetaTieneAnotaciones,
+  type TamanoDeEquipoEnJuego,
   type CodigoMotivoColocar,
   type GrupoEnJuego,
   type OperacionEnJuego,
@@ -44,6 +46,7 @@ import { handicapsDeEquipoDelGrupo, isProducerTeamFormat } from './teamRounds'
 import type { TorneoParaEditar } from './editarHandicapInscrito'
 import { teeDeLaTarjetaDeTorneo, type ContextoTeesDelTorneo } from '@/golf/ronda-libre/tee-de-la-tarjeta-de-torneo'
 import { contextoTeesDelTorneo } from './tabla-si-del-match'
+import { trioDelDestino, type ConteoDelTrio } from './trio-en-juego'
 
 // ─── Lectura ─────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -289,10 +292,18 @@ export function planDeColocar(args: {
   contexto: ContextoHcpDeEquipos | null
   /** Tees de la cancha del torneo (y su carta hermana): con ellos la fila nueva nace con el tee del inscrito. */
   teesDelTorneo?: ContextoTeesDelTorneo | null
+  /** Scramble de parejas con destino: el conteo del trío (`leerTrioDelDestino`); sin él, el destino no puede ser el trío. */
+  trio?: ConteoDelTrio | null
 }): PlanDeColocar | { error: 'equipo-sin-contexto' } {
   const { torneo, lectura, destinoId, contexto, teesDelTorneo } = args
   const formato = resolveFormatoJuego(torneo)
-  const politica = politicaDeColocar(formato)
+  const handicap = leerHandicapDeEquipo(torneo.team_config)
+  // El tope del destino es el del panel y el del inicio (`maxJugadoresDelGrupo`): el tamaño del torneo o el trío.
+  const tamano: TamanoDeEquipoEnJuego = {
+    tamano: tamanoDeEquipoConfigurado(torneo.team_config),
+    trio: args.trio && lectura.destino ? { handicap, handicapComite: lectura.destino.handicapComite ?? null, ...args.trio } : null,
+  }
+  const politica = politicaDeColocar(formato, tamano)
   if (!politica) return rechazo('formato-desconocido')
   // Respuesta rápida de lo que la RPC exige bajo lock.
   if (torneo.status !== 'in_progress') return rechazo('torneo-no-en-juego')
@@ -318,9 +329,8 @@ export function planDeColocar(args: {
   const hoyosSuyos = suFila && origen ? hoyosAnotados(suFila.scores, hoyosDe(origen)) : 0
   const tieneGolpes = hoyosSuyos > 0 || ((!origen || op.tipo === 'borrar') && lectura.golpesEnTarjetaIndividual)
   const estado = estadoDelInscrito(inscrito.status)
-  const handicap = leerHandicapDeEquipo(torneo.team_config)
 
-  const m = motivoParaNoColocar(formato, op, { tieneGolpes, estado, tieneFila: jugadorRondaId != null }, handicap)
+  const m = motivoParaNoColocar(formato, op, { tieneGolpes, estado, tieneFila: jugadorRondaId != null }, handicap, tamano)
   if (m) return { motivo: { codigo: m.codigo, mensaje: m.mensaje, ofreceRetirar: m.ofreceRetirar } }
 
   // Equipos: cada grupo tocado que queda con filas lleva su hándicap, con los que COMPITEN después de la operación.
@@ -491,7 +501,7 @@ export async function colocarInscrito(
       }
       if (opciones.desde !== undefined && (lectura.origen?.id ?? null) !== opciones.desde) return falla('cambio-el-origen')
 
-      const plan = planDeColocar({ torneo, lectura, destinoId, contexto: compartida ? await leerContexto() : null, teesDelTorneo })
+      const plan = planDeColocar({ torneo, lectura, destinoId, contexto: compartida ? await leerContexto() : null, teesDelTorneo, trio: await trioDelDestino(svc, torneo, destinoId, playerId) })
       if ('error' in plan) {
         void captureError(new Error(`colocar-inscrito: ${plan.error}`), { context: 'colocar-inscrito.plan', level: 'error', meta })
         return falla('error')
@@ -561,6 +571,7 @@ export async function prechequearAltaConGrupo(
       lectura: { inscrito: nuevo, jugadorRondaId: null, origen: null, destino, golpesEnTarjetaIndividual: false },
       destinoId,
       contexto: null,
+      trio: await trioDelDestino(svc, torneo, destinoId, ''),
     })
     if ('motivo' in plan) {
       return { ok: false, motivo: plan.motivo.codigo, mensaje: plan.motivo.mensaje, ofreceRetirar: false }
