@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { nombreVisibleDelTee, ordenarDeLargoACorto, teesParaElegir, textoDelTeePorDefecto, type TeeElegible } from './opciones-de-tee'
+import { nombreVisibleDelTee, ordenarDeLargoACorto, ordenarPorColor, teesParaElegir, textoDelTeePorDefecto, type TeeElegible } from './opciones-de-tee'
 
 // Los tees de C.G. Los Leones como los trae el catálogo (las dos cartas, en el orden del panel): minúsculas, unos con
 // yardaje y otros sin él. Es la lista de la foto del reporte.
@@ -66,6 +66,30 @@ describe('ordenarDeLargoACorto', () => {
     const copia = [...leones]
     ordenarDeLargoACorto(leones)
     expect(leones).toEqual(copia)
+  })
+})
+
+describe('ordenarPorColor — selector plano: de largo a corto, Damas y Varones del mismo color juntos', () => {
+  it('Los Leones: el rojo de damas no se separa del de varones ni se adelanta por su rating', () => {
+    expect(ordenarPorColor(leones).map((t) => t.id)).toEqual(['neg', 'azu', 'bla', 'dor', 'rojM', 'rojF'])
+  })
+  it('Las Brisas (foto 18-dic): carta DAMAS propia y VARONES hermana leída por nombre', () => {
+    const brisas = [
+      { id: 'rF', nombre: 'rojo', genero: 'F', yardaje_total: null, rating: 72.7 },
+      { id: 'az', nombre: 'azul', genero: 'M', yardaje_total: 6395, rating: 71.9, deOtraCarta: true },
+      { id: 'bl', nombre: 'blanco', genero: 'M', yardaje_total: 6082, rating: 70.5, deOtraCarta: true },
+      { id: 'do', nombre: 'dorado', genero: 'M', yardaje_total: 5575, rating: 67.3, deOtraCarta: true },
+      { id: 'ne', nombre: 'negras', genero: 'M', yardaje_total: 6902, rating: 74, deOtraCarta: true },
+      { id: 'rM', nombre: 'rojo', genero: 'M', yardaje_total: null, rating: 72.7, deOtraCarta: true },
+    ]
+    // Dentro del color, la carta propia (la del torneo) primero.
+    expect(ordenarPorColor(brisas).map((t) => t.id)).toEqual(['ne', 'az', 'bl', 'do', 'rF', 'rM'])
+  })
+  it('«Rojo» y «Rojo Damas» son colores distintos; no pierde ni duplica; no muta', () => {
+    const tees = [{ nombre: 'Rojo Damas', yardaje_total: 5000 }, { nombre: 'Rojo', yardaje_total: 5200 }, { nombre: 'azul', yardaje_total: 6000 }]
+    const copia = [...tees]
+    expect(ordenarPorColor(tees).map((t) => t.nombre)).toEqual(['azul', 'Rojo', 'Rojo Damas'])
+    expect(tees).toEqual(copia)
   })
 })
 
