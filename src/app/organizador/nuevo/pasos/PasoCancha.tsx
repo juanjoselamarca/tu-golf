@@ -1,0 +1,219 @@
+'use client'
+
+// src/app/organizador/nuevo/pasos/PasoCancha.tsx
+//
+// Paso 2 de 3, «Cancha» (diseño v4, pantalla 2). Con una ronda:
+// - la tarjeta del club (escudo, nombre oficial, ciudad) con «Cambiar», que abre el buscador; sin cancha, el buscador
+//   abierto y con el cursor. La cancha de su último torneo llega propuesta con la píldora «sugerido».
+// - «Hoyos»: 18 / 9; con 9, «¿Qué nueve?»: Front 9 · Out / Back 9 · In. La vuelta solo donde el motor la juega
+//   (`puedeSalirPorElDiez`: bola compartida); en otro formato se ve deshabilitada y dice por qué.
+// - el tee no se elige acá: es de cada jugador (Jugadores).
+// Con más de una ronda (torneo de varios días), la lista de rondas de siempre (`RondasSection`).
+
+import { useEffect, useMemo, useState } from 'react'
+import CourseSelector from '@/components/CourseSelector'
+import type { TournamentConfig } from '@/lib/draft/types'
+import type { RoundConfig } from '@/lib/draft/types'
+import { aplicarCambioDeRonda, nuevaRondaDesde } from '@/lib/draft/rounds-defaults'
+import { hoyoDeSalidaEfectivo, puedeSalirPorElDiez } from '@/golf/torneo/tarjeta-del-grupo'
+import { NOMBRE_DEL_NUEVE } from '@/golf/torneo/opciones-de-hoyos'
+import { excedeRondasDeTorneo } from '@/golf/tournament-rounds'
+import { clubOficial, monogramaDelClub } from '@/golf/courses/club-oficial'
+import { logoDelClub } from '@/golf/courses/logos-de-clubes'
+import { EscudoDelClub } from '@/components/mi-golf/resumen/piezas'
+import { PildoraSugerido } from '@/components/PildoraSugerido'
+import type { ApplyChangeManual } from '../hooks/useDraftActions'
+import type { CourseOption } from '../types'
+import { RondasSection } from '../sections/RondasSection'
+import { AvisosDeLaCancha } from '../components/AvisosDeLaCancha'
+import { InlineFieldError, useFieldErrors } from '../components/InlineFieldError'
+import { addBtnStyle } from '../styles'
+import {
+  ayudaPasoStyle, grupoPasoStyle, opcionSueltaStyle, opcionesSueltasStyle, tituloDeGrupoStyle,
+} from './estilos'
+
+export function PasoCancha({ config, applyChange, courses, sugerida }: {
+  config: TournamentConfig
+  applyChange: ApplyChangeManual
+  courses: CourseOption[]
+  /** La cancha que está puesta la propuso la app (su último torneo) y no la ha cambiado: píldora «sugerido». */
+  sugerida: boolean
+}) {
+  const rounds = config.rounds ?? []
+  if (rounds.length > 1) {
+    return <RondasSection config={config} applyChange={applyChange} courses={courses} />
+  }
+  return <UnaRonda config={config} applyChange={applyChange} courses={courses} sugerida={sugerida} />
+}
+
+function UnaRonda({ config, applyChange, courses, sugerida }: {
+  config: TournamentConfig
+  applyChange: ApplyChangeManual
+  courses: CourseOption[]
+  sugerida: boolean
+}) {
+  const rounds = config.rounds
+  const ronda = rounds[0]
+  const cancha = useMemo(() => courses.find((c) => c.id === ronda?.course_id) ?? null, [courses, ronda?.course_id])
+  const [buscando, setBuscando] = useState(!ronda?.course_id)
+  const fieldError = useFieldErrors()
+  const errorCancha = fieldError('rounds.0.course_id')
+
+  // Sin cancha (o al tocar «Cambiar»), el cursor queda en el buscador: escribir es lo único que falta.
+  useEffect(() => {
+    if (!buscando) return
+    document.querySelector<HTMLInputElement>('#r-course-0 input[aria-label="Buscar cancha"]')?.focus({ preventScroll: true })
+  }, [buscando])
+
+  if (!ronda) return null
+  const cambiar = (patch: Partial<RoundConfig>) => applyChange({ rounds: aplicarCambioDeRonda(rounds, 0, patch) })
+  const salida = hoyoDeSalidaEfectivo(ronda.hoyo_inicio, ronda.hole_count, config.format)
+  const vueltaPosible = puedeSalirPorElDiez(9, config.format)
+
+  return (
+    <div style={grupoPasoStyle}>
+      <div id="r-course-0" style={columnaStyle}>
+        {buscando || !ronda.course_id ? (
+          <>
+            <span style={tituloDeGrupoStyle}>Cancha</span>
+            <CourseSelector
+              conGenero={false}
+              initialValue=""
+              onSelect={(course) => {
+                cambiar({ course_id: course.id })
+                if (course.id) setBuscando(false)
+              }}
+            />
+          </>
+        ) : (
+          <TarjetaDelClub
+            nombre={cancha?.nombre ?? null}
+            ciudad={cancha?.ciudad ?? null}
+            sugerida={sugerida}
+            onCambiar={() => setBuscando(true)}
+          />
+        )}
+        <InlineFieldError state={errorCancha} />
+        <AvisosDeLaCancha cancha={cancha} hoyos={ronda.hole_count} />
+      </div>
+
+      <div style={columnaStyle} role="group" aria-labelledby="r-hoyos-titulo">
+        <span id="r-hoyos-titulo" style={tituloDeGrupoStyle}>Hoyos</span>
+        <div style={opcionesSueltasStyle}>
+          {([18, 9] as const).map((n) => (
+            <button
+              key={n}
+              type="button"
+              aria-pressed={ronda.hole_count === n}
+              style={opcionSueltaStyle(ronda.hole_count === n)}
+              // 18 sale siempre por el 1; 9 conserva el nueve que ya estaba (si el formato lo puede jugar).
+              onClick={() => cambiar(n === 18 ? { hole_count: 18, hoyo_inicio: 1 } : { hole_count: 9, hoyo_inicio: hoyoDeSalidaEfectivo(ronda.hoyo_inicio, 9, config.format) })}
+            >
+              {n} hoyos
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {ronda.hole_count === 9 && (
+        <div style={columnaStyle} role="group" aria-labelledby="r-nueve-titulo">
+          <span id="r-nueve-titulo" style={tituloDeGrupoStyle}>¿Qué nueve?</span>
+          <div style={opcionesSueltasStyle}>
+            {([1, 10] as const).map((h) => {
+              const deshabilitada = h === 10 && !vueltaPosible
+              return (
+                <button
+                  key={h}
+                  type="button"
+                  aria-pressed={salida === h}
+                  aria-disabled={deshabilitada || undefined}
+                  aria-describedby={deshabilitada ? 'r-nueve-por-que' : undefined}
+                  style={opcionSueltaStyle(salida === h, deshabilitada)}
+                  onClick={() => { if (!deshabilitada) cambiar({ hoyo_inicio: h }) }}
+                >
+                  {NOMBRE_DEL_NUEVE[h]}
+                </button>
+              )
+            })}
+          </div>
+          {!vueltaPosible && (
+            <p id="r-nueve-por-que" style={ayudaPasoStyle}>
+              Por ahora el Back 9 se juega solo en Scramble y Foursome (el formato se elige en el paso 3).
+            </p>
+          )}
+        </div>
+      )}
+
+      <p style={ayudaPasoStyle}>El tee lo eliges para cada jugador en Jugadores.</p>
+
+      {/* Torneo de varios días: suma una ronda y se pasa a la lista de rondas. */}
+      {!excedeRondasDeTorneo(rounds.length + 1) && (
+        <button type="button" style={{ ...addBtnStyle, alignSelf: 'flex-start' }} onClick={() => applyChange({ rounds: [...rounds, nuevaRondaDesde(rounds)] })}>
+          + Agregar ronda
+        </button>
+      )}
+    </div>
+  )
+}
+
+function TarjetaDelClub({ nombre, ciudad, sugerida, onCambiar }: {
+  nombre: string | null
+  ciudad: string | null
+  sugerida: boolean
+  onCambiar: () => void
+}) {
+  // Nombre oficial FedeGolf del club (nunca recortado) y su escudo; sin logo cargado, el monograma.
+  const club = clubOficial(nombre)
+  const titulo = club.recorrido ? `${club.nombre} · ${club.recorrido}` : club.nombre
+  return (
+    <div style={tarjetaStyle} data-testid="paso-cancha-club">
+      <EscudoDelClub club={{ logo: logoDelClub(club), monograma: monogramaDelClub(club.nombre) }} />
+      <div style={textoTarjetaStyle}>
+        <span style={nombreClubStyle}>{titulo || 'Cancha elegida'}</span>
+        {(ciudad || sugerida) && (
+          <span style={ciudadStyle}>
+            {ciudad}
+            {sugerida && <PildoraSugerido />}
+          </span>
+        )}
+      </div>
+      <button type="button" style={cambiarStyle} onClick={onCambiar} aria-label={`Cambiar la cancha (${titulo})`}>
+        Cambiar
+      </button>
+    </div>
+  )
+}
+
+const columnaStyle: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 10 }
+
+const tarjetaStyle: React.CSSProperties = {
+  display: 'flex',
+  alignItems: 'center',
+  gap: 14,
+  minHeight: 80,
+  padding: '12px 8px 12px 16px',
+  borderRadius: 16,
+  border: '2px solid var(--brand-gold)',
+  background: 'var(--input-bg, var(--bg-surface))',
+}
+
+const textoTarjetaStyle: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 2, flex: 1, minWidth: 0 }
+
+const nombreClubStyle: React.CSSProperties = { fontSize: 18, fontWeight: 600, color: 'var(--text)', overflowWrap: 'anywhere' }
+
+const ciudadStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 8, fontSize: 15, color: 'var(--text-2)' }
+
+const cambiarStyle: React.CSSProperties = {
+  appearance: 'none',
+  flex: 'none',
+  minHeight: 44,
+  minWidth: 44,
+  padding: '0 10px',
+  border: 'none',
+  background: 'transparent',
+  color: 'var(--brand-on-bg)',
+  fontFamily: 'inherit',
+  fontSize: 16,
+  fontWeight: 700,
+  cursor: 'pointer',
+}

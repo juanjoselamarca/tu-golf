@@ -15,13 +15,15 @@ export interface BloqueosDelBorrador {
   listo: boolean
 }
 
-export function useBloqueosDelBorrador(config: TournamentConfig, courses: readonly CourseOption[]): BloqueosDelBorrador {
-  const validation = useMemo(() => validateGolfRules(config), [config])
+export function useBloqueosDelBorrador(config: TournamentConfig | null, courses: readonly CourseOption[]): BloqueosDelBorrador {
+  // Sin borrador cargado todavía (pantalla de inicio o cargando) no hay nada que validar.
+  const validation = useMemo(() => (config ? validateGolfRules(config) : null), [config])
   // Guardarrail de rating: espeja el gate duro del servidor (`api/torneos/draft/[id]/create-tournament`) para que el
   // organizador vea el motivo ANTES de apretar «Crear torneo», no como error después.
-  const canchasNoAptas = useMemo(() => bloqueosDeCanchasNoAptas(config.rounds, courses), [config.rounds, courses])
+  const canchasNoAptas = useMemo(() => (config ? bloqueosDeCanchasNoAptas(config.rounds, courses) : []), [config, courses])
 
   return useMemo(() => {
+    if (!config || !validation) return { bloqueos: [], listo: false }
     const out: ValidationError[] = []
     if (!config.name?.trim()) out.push({ code: 'name_required', field: 'name', message: 'Falta el nombre del torneo' })
     if (!config.date_start) out.push({ code: 'date_required', field: 'date_start', message: 'Falta la fecha de inicio' })

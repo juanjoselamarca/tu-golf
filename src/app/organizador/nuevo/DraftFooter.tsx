@@ -2,85 +2,44 @@
 
 // src/app/organizador/nuevo/DraftFooter.tsx
 //
-// Pie fijo del editor. Arriba, una línea «Falta: …» (lo-que-falta.ts) que lleva al primer campo al
-// tocarla; abajo «Vista previa» (siempre habilitada) y «Crear torneo →», el único botón de oro,
-// deshabilitado mientras haya un bloqueo. La línea y el botón leen la misma lista de bloqueos.
+// Pie fijo de cada paso de «Nuevo torneo» (diseño v4, pantallas 1 a 3). Arriba, la línea «Falta: …» de ESTE paso
+// (lo-que-falta.ts) que lleva al campo al tocarla; en el último paso, si lo que falta está en otro, lo nombra y lleva a
+// ese paso. Abajo el botón de oro: «Siguiente» o «Crear torneo» (`botonPrincipal`), y un enlace secundario: «Copiar un
+// torneo anterior» en el paso 1 y «Vista previa» en el 3. La línea y el botón leen la misma lista de bloqueos
+// (`useBloqueosDelBorrador`).
 
 import { useMemo, useState } from 'react'
-import type { TournamentConfig } from '@/lib/draft/types'
-import { validateGolfRules, type ValidationError } from '@/golf/tournament-config-validator'
-import type { CourseOption } from './types'
-import { bloqueosDeCanchasNoAptas, idDelCampo, loQueFalta, textoDeLoQueFalta } from './lo-que-falta'
+import type { ValidationError } from '@/golf/tournament-config-validator'
+import { idDelCampo, loQueFalta, textoDeLoQueFalta } from './lo-que-falta'
 import { focusFirstInvalidField } from './components/DraftSyncStatus'
+import { bloqueosPorPaso, botonPrincipal, pasoPorClave, primerPasoConFalta, type ClaveDePaso } from './pasos/pasos'
 
 export interface DraftFooterProps {
-  draftId: string
-  config: TournamentConfig
-  /**
-   * Catálogo con la aptitud precalculada. Requerido: si fuera opcional, dejar
-   * de pasarlo apagaría el blocker sin que TypeScript diga nada.
-   */
-  courses: CourseOption[]
-  onPreview: () => void
+  paso: ClaveDePaso
+  bloqueos: readonly ValidationError[]
+  listo: boolean
+  onSiguiente: () => void
+  /** Lleva a otro paso y, si se pasa, al campo que falta ahí. */
+  onIrAPaso: (paso: ClaveDePaso, campo: string | null) => void
   onCreate: () => Promise<void>
+  onPreview: () => void
+  /** Paso 1: «Copiar un torneo anterior» (abre las otras formas de empezar). Sin él no se ofrece. */
+  copiar?: { texto: string; onCopiar: () => void } | null
 }
 
-export function DraftFooter({ config, courses, onPreview, onCreate }: DraftFooterProps) {
+export function DraftFooter({ paso, bloqueos, listo, onSiguiente, onIrAPaso, onCreate, onPreview, copiar }: DraftFooterProps) {
   const [submitting, setSubmitting] = useState(false)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
-  const validation = useMemo(() => validateGolfRules(config), [config])
-
-  // Guardarrail de rating: espeja el gate duro del servidor
-  // (`api/torneos/draft/[id]/create-tournament`) para que el organizador vea el
-  // motivo ANTES de apretar "Crear torneo", no como error después.
-  const canchasNoAptas = useMemo(() => bloqueosDeCanchasNoAptas(config.rounds, courses), [config.rounds, courses])
-
-  const ready =
-    validation.isReadyToCreate && validation.errors.length === 0 && canchasNoAptas.length === 0
-
-  // Lista de motivos por los cuales el botón está bloqueado, en el orden del formulario
-  // (nombre y fecha, cancha, cómo juegan): la línea «Falta» los nombra en ese orden.
-  const blockers = useMemo<ValidationError[]>(() => {
-    const out: ValidationError[] = []
-    if (!config.name?.trim()) {
-      out.push({
-        code: 'name_required',
-        field: 'name',
-        message: 'Falta el nombre del torneo',
-      })
-    }
-    if (!config.date_start) {
-      out.push({
-        code: 'date_required',
-        field: 'date_start',
-        message: 'Falta la fecha de inicio',
-      })
-    }
-    config.rounds.forEach((r, idx) => {
-      if (!r.date) {
-        out.push({
-          code: 'round_date_required',
-          field: `rounds[${idx}].date`,
-          message: `Falta fecha en la ronda ${r.round_number}`,
-        })
-      }
-      if (!r.course_id) {
-        out.push({
-          code: 'round_course_required',
-          field: `rounds[${idx}].course_id`,
-          message: `Falta cancha en la ronda ${r.round_number}`,
-        })
-      }
-    })
-    out.push(...validation.errors, ...canchasNoAptas)
-    return out
-  }, [config, validation.errors, canchasNoAptas])
-
-  const falta = useMemo(() => loQueFalta(blockers), [blockers])
+  const porPaso = useMemo(() => bloqueosPorPaso(bloqueos), [bloqueos])
+  const accion = botonPrincipal(paso, listo)
+  // Lo que falta en este paso; en el último, también lo de otro paso (si no, el botón gris no diría por qué).
+  const otroPaso = paso === 'como' && porPaso[paso].length === 0 ? primerPasoConFalta(porPaso) : null
+  const falta = useMemo(() => loQueFalta(otroPaso ? porPaso[otroPaso] : porPaso[paso]), [porPaso, paso, otroPaso])
+  const hayFalta = !listo && (porPaso[paso].length > 0 || !!otroPaso)
 
   const handleCreate = async () => {
-    if (!ready || submitting) return
+    if (!listo || submitting) return
     setSubmitting(true)
     setErrorMsg(null)
     try {
@@ -100,33 +59,44 @@ export function DraftFooter({ config, courses, onPreview, onCreate }: DraftFoote
         </div>
       )}
 
-      {!ready && blockers.length > 0 && (
-        <button type="button" style={faltaStyle} onClick={() => irAlCampo(falta.primerCampo)} aria-live="polite">
-          <b style={faltaTituloStyle}>Falta:</b>{' '}
+      {hayFalta && (
+        <button
+          type="button"
+          style={faltaStyle}
+          onClick={() => (otroPaso ? onIrAPaso(otroPaso, falta.primerCampo) : irAlCampo(falta.primerCampo))}
+          aria-live="polite"
+        >
+          <b style={faltaTituloStyle}>{otroPaso ? `Falta en ${pasoPorClave(otroPaso).titulo}:` : 'Falta:'}</b>{' '}
           {textoDeLoQueFalta(falta)}
         </button>
       )}
 
-      <div style={rowStyle}>
-        <button type="button" style={previewButtonStyle} onClick={onPreview}>
+      {accion === 'siguiente' ? (
+        <button type="button" style={principalStyle(true, false)} onClick={onSiguiente}>
+          Siguiente
+        </button>
+      ) : (
+        <button type="button" style={principalStyle(listo, submitting)} disabled={!listo || submitting} onClick={handleCreate}>
+          {submitting ? 'Creando…' : 'Crear torneo'}
+        </button>
+      )}
+
+      {paso === 'basico' && copiar && (
+        <button type="button" style={secundarioStyle} onClick={copiar.onCopiar} data-testid="nuevo-otras-formas">
+          {copiar.texto}
+        </button>
+      )}
+      {paso === 'como' && (
+        <button type="button" style={secundarioStyle} onClick={onPreview}>
           Vista previa
         </button>
-
-        <button
-          type="button"
-          style={createButtonStyle(ready, submitting)}
-          disabled={!ready || submitting}
-          onClick={handleCreate}
-        >
-          {submitting ? 'Creando...' : 'Crear torneo →'}
-        </button>
-      </div>
+      )}
     </div>
   )
 }
 
 /** Lleva al campo donde se corrige el primer bloqueo; sin un campo conocido, al primero marcado con error. */
-function irAlCampo(campo: string | null): void {
+export function irAlCampo(campo: string | null): void {
   const id = idDelCampo(campo)
   const caja = id ? document.getElementById(id) : null
   const destino = caja?.matches('input, select, textarea, button')
@@ -149,58 +119,52 @@ const containerStyle: React.CSSProperties = {
   zIndex: 20,
   // Sin barra inferior (el Navbar la esconde en /organizador/*) el pie toca el borde: el safe-area lo saca de la zona
   // del gesto del iPhone. Con barra, su alto ya lo incluye y el max deja los 12 px de siempre.
-  padding: '8px 16px max(12px, calc(12px + env(safe-area-inset-bottom, 0px) - var(--bottom-nav-height)))',
+  padding: '12px 16px max(12px, calc(12px + env(safe-area-inset-bottom, 0px) - var(--bottom-nav-height)))',
   margin: '0 -16px',
   borderTop: '1px solid var(--border-md)',
   background: 'var(--bg-surface)',
   fontFamily: '"DM Sans", sans-serif',
   display: 'flex',
   flexDirection: 'column',
+  alignItems: 'stretch',
   gap: 4,
 }
 
-const rowStyle: React.CSSProperties = {
-  display: 'flex',
-  flexDirection: 'row',
-  alignItems: 'center',
-  justifyContent: 'space-between',
-  gap: 12,
-}
-
-// Fantasma: es navegación, no compite con el botón de oro.
-const previewButtonStyle: React.CSSProperties = {
+// El botón de oro a todo el ancho (pantallas 1 a 3). Deshabilitado sin gris claro fijo (se veía blanco en oscuro):
+// transparente, con el borde de los campos y el texto en --text-2 (4,5:1 en ambos temas).
+const principalStyle = (activo: boolean, submitting: boolean): React.CSSProperties => ({
   appearance: 'none',
-  fontFamily: 'inherit',
-  fontWeight: 600,
-  fontSize: 14,
-  minHeight: 44,
-  padding: '0 4px',
-  border: 'none',
-  background: 'transparent',
-  color: 'var(--brand-on-bg)',
-  cursor: 'pointer',
-}
-
-// Deshabilitado sin gris claro fijo (se veía blanco en oscuro): transparente, con el borde de los
-// campos y el texto en --text-2 (4,5:1 en ambos temas).
-const createButtonStyle = (ready: boolean, submitting: boolean): React.CSSProperties => ({
-  appearance: 'none',
+  width: '100%',
+  minHeight: 52,
+  padding: '0 20px',
+  borderRadius: 12,
+  border: activo ? '1px solid var(--brand-gold)' : '1px solid var(--campo, var(--border-md))',
+  background: activo ? 'var(--brand-gold)' : 'transparent',
+  color: activo ? '#0a1419' : 'var(--text-2)',
   fontFamily: 'inherit',
   fontWeight: 700,
-  fontSize: 14,
-  minHeight: 44,
-  padding: '0 20px',
-  borderRadius: 8,
-  border: ready ? '1px solid var(--brand-gold)' : '1px solid var(--campo, var(--border-md))',
-  background: ready ? 'var(--brand-gold)' : 'transparent',
-  color: ready ? '#0a1419' : 'var(--text-2)',
-  cursor: ready && !submitting ? 'pointer' : 'not-allowed',
+  fontSize: 16,
+  cursor: activo && !submitting ? 'pointer' : 'not-allowed',
   transition: 'background-color 150ms ease',
   opacity: submitting ? 0.7 : 1,
 })
 
-// La línea «Falta: …»: una o dos líneas de 13 px en el mismo pie, sin caja. Es un botón: tocarla
-// lleva al primer campo que falta (el pie fijo tapa el formulario, no hay que buscarlo a mano).
+// Enlace de texto bajo el botón: camino secundario, no compite con el oro.
+const secundarioStyle: React.CSSProperties = {
+  appearance: 'none',
+  alignSelf: 'center',
+  minHeight: 44,
+  padding: '0 12px',
+  border: 'none',
+  background: 'transparent',
+  color: 'var(--brand-on-bg)',
+  fontFamily: 'inherit',
+  fontWeight: 600,
+  fontSize: 14,
+  cursor: 'pointer',
+}
+
+// La línea «Falta: …»: una o dos líneas de 13 px en el mismo pie, sin caja. Es un botón: tocarla lleva al campo.
 const faltaStyle: React.CSSProperties = {
   appearance: 'none',
   display: '-webkit-box',

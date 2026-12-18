@@ -2,20 +2,19 @@
 
 // src/app/organizador/nuevo/sections/ComoJueganSection.tsx
 //
-// Sección "Cómo juegan":
-// - formato (chips)
-// - modo gross/neto (chips). Todos los formatos se juegan gross o neto; el
-//   neto de Match Play, Best Ball y Stableford es del plan Pro
-//   (`modoPermitidoPorPlan`, misma regla que la ronda libre y el servidor).
+// «Cómo se juega» (paso 3 de 3, diseño v4, pantalla 3):
+// - Formato: lista de opción única con la línea que lo explica (`FORMATOS_DEL_TORNEO`).
+// - `children`: lo que depende del formato y va entre el formato y el hándicap («Juegan» en Match Play; las variantes
+//   del PR 5 entran por el mismo hueco).
+// - Hándicap Gross / Neto. Todos los formatos se juegan gross o neto; el neto de Match Play, Best Ball y Stableford
+//   es del plan Pro (`modoPermitidoPorPlan`, misma regla que la ronda libre y el servidor).
+// - Hándicap de juego (`HCP_PCT_OPCIONES`): solo neto y formato que lo admite. Va acá o, con `hcpDeJuegoAparte`, en
+//   «Más opciones» (`HcpDeJuegoSection`). Cambiar a gross o a un formato de equipo lo vuelve a 100 en el mismo cambio
+//   (`hcpPctEfectivo` es la única regla; publicar la vuelve a aplicar igual).
 //
-// - handicap de juego (chips de `HCP_PCT_OPCIONES`): solo neto y formato
-//   individual. Cambiar a gross o a un formato de equipo lo vuelve a 100 en el
-//   mismo cambio (`hcpPctEfectivo` es la única regla; publicar la vuelve a
-//   aplicar igual).
-//
-// Hoyos por ronda: única fuente es RondasSection (cada ronda define sus hoyos).
+// Hoyos por ronda: paso «Cancha».
 
-import { useEffect } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import type { TournamentConfig, TournamentFormat, ScoringMode } from '@/lib/draft/types'
 import { useAccesoNeto } from '@/hooks/useAccesoNeto'
 import { modoPermitidoPorPlan, netoBloqueadoPorPlan } from '@/golf/billing/modo-por-plan'
@@ -30,28 +29,31 @@ import {
   hcpPctEfectivo,
 } from '@/golf/core/playing-handicap'
 import { explicacionDelHcpPct } from '@/golf/torneo/edicion-del-torneo'
+import { FORMATOS_DEL_TORNEO } from '../pasos/formatos'
+import { segmentadoStyle, segmentoStyle, tituloDeGrupoStyle } from '../pasos/estilos'
 
 export interface ComoJueganSectionProps {
   config: TournamentConfig
   applyChange: (partial: Partial<TournamentConfig>) => void
+  /** El hándicap de juego va en «Más opciones» (`HcpDeJuegoSection`), no bajo Gross / Neto. */
+  hcpDeJuegoAparte?: boolean
+  /** Entre el formato y el hándicap: lo que depende del formato («Juegan»; variantes del PR 5). */
+  children?: ReactNode
 }
 
-const FORMAT_OPTIONS: Array<{ value: TournamentFormat; label: string }> = [
-  { value: 'stroke_play', label: 'Stroke Play' },
-  { value: 'stableford', label: 'Stableford' },
-  { value: 'best_ball', label: 'Best Ball' },
-  { value: 'scramble', label: 'Scramble' },
-  { value: 'match_play', label: 'Match Play' },
-  { value: 'foursome', label: 'Foursome' },
-]
-
-export function ComoJueganSection({ config, applyChange }: ComoJueganSectionProps) {
+/** El modo que el plan deja usar en este formato (mientras el plan carga no se bloquea nada: decide el servidor). */
+function usePlanDelModo(config: TournamentConfig) {
   const accesoNeto = useAccesoNeto()
   // Mientras el plan carga no se bloquea ni se corrige nada: el servidor
   // (`create-tournament`) es la autoridad y responde 403 si no corresponde.
   const planPermite = (feature: NetoFeature) => accesoNeto.loading || accesoNeto.puedeUsar(feature)
   const netoLocked = netoBloqueadoPorPlan(config.format, planPermite)
   const modoPermitido = modoPermitidoPorPlan(config.format, config.modo, planPermite)
+  return { planPermite, netoLocked, modoPermitido }
+}
+
+export function ComoJueganSection({ config, applyChange, hcpDeJuegoAparte = false, children }: ComoJueganSectionProps) {
+  const { planPermite, netoLocked, modoPermitido } = usePlanDelModo(config)
 
   // El modo vive en el borrador (autosave), no se puede derivar: si el plan
   // resuelve bloqueado con un neto ya guardado (borrador duplicado, plan
@@ -62,9 +64,6 @@ export function ComoJueganSection({ config, applyChange }: ComoJueganSectionProp
       applyChange({ modo: modoPermitido, ...hcpPctTrasCambio(config.hcp_pct, config.format, modoPermitido) })
     }
   }, [modoPermitido, config.modo, config.format, config.hcp_pct, applyChange])
-
-  const muestraHcpPct = modoPermitido === 'neto' && formatoAdmiteHcpPct(config.format)
-  const hcpPctActual = esHcpPctValido(config.hcp_pct) ? config.hcp_pct : HCP_PCT_DEFAULT
 
   const setFormat = (format: TournamentFormat) => {
     const partial: Partial<TournamentConfig> = { format }
@@ -96,33 +95,45 @@ export function ComoJueganSection({ config, applyChange }: ComoJueganSectionProp
   }
 
   return (
-    <section style={cardStyle}>
-      <h2 style={titleStyle}>Cómo juegan</h2>
-
-      <div style={groupStyle}>
-        <span style={labelStyle}>Formato</span>
-        <div style={chipRowStyle}>
-          {FORMAT_OPTIONS.map((opt) => (
-            <button
-              type="button"
-              key={opt.value}
-              aria-pressed={config.format === opt.value}
-              style={chipStyle(config.format === opt.value, false)}
-              onClick={() => setFormat(opt.value)}
-            >
-              {opt.label}
-            </button>
-          ))}
+    <section style={seccionStyle}>
+      <div role="radiogroup" aria-labelledby="t-formato-titulo" style={groupStyle}>
+        <span id="t-formato-titulo" style={tituloDeGrupoStyle}>Formato</span>
+        <div style={listaFormatosStyle}>
+          {FORMATOS_DEL_TORNEO.map((opt) => {
+            const elegido = config.format === opt.value
+            return (
+              <button
+                type="button"
+                role="radio"
+                key={opt.value}
+                aria-checked={elegido}
+                aria-label={opt.label}
+                aria-describedby={`t-formato-${opt.value}`}
+                style={formatoStyle}
+                onClick={() => setFormat(opt.value)}
+              >
+                <span aria-hidden="true" style={radioStyle(elegido)}>
+                  {elegido && <span style={puntoStyle} />}
+                </span>
+                <span style={formatoTextoStyle}>
+                  <span style={formatoNombreStyle}>{opt.label}</span>
+                  <span id={`t-formato-${opt.value}`} style={formatoDescripcionStyle}>{opt.descripcion}</span>
+                </span>
+              </button>
+            )
+          })}
         </div>
       </div>
 
-      <div style={groupStyle} id="t-modo">
-        <span style={labelStyle}>Modo</span>
-        <div style={chipRowStyle}>
+      {children}
+
+      <div style={groupStyle} id="t-modo" role="group" aria-labelledby="t-modo-titulo">
+        <span id="t-modo-titulo" style={tituloDeGrupoStyle}>Hándicap</span>
+        <div style={segmentadoStyle}>
           <button
             type="button"
             aria-pressed={modoPermitido === 'gross'}
-            style={chipStyle(modoPermitido === 'gross', false)}
+            style={segmentoStyle(modoPermitido === 'gross')}
             onClick={() => setModo('gross')}
           >
             Gross
@@ -132,7 +143,7 @@ export function ComoJueganSection({ config, applyChange }: ComoJueganSectionProp
             aria-pressed={modoPermitido === 'neto'}
             aria-disabled={netoLocked || undefined}
             aria-label={netoLocked ? 'Neto, requiere plan Pro' : undefined}
-            style={chipStyle(modoPermitido === 'neto', netoLocked)}
+            style={segmentoStyle(modoPermitido === 'neto')}
             onClick={() => setModo('neto')}
           >
             Neto
@@ -148,28 +159,40 @@ export function ComoJueganSection({ config, applyChange }: ComoJueganSectionProp
         )}
       </div>
 
-      {muestraHcpPct && (
-        <div role="group" aria-labelledby="t-hcp-pct-label" aria-describedby="t-hcp-pct-hint" style={groupStyle}>
-          <span id="t-hcp-pct-label" style={labelStyle}>Hándicap de juego</span>
-          <div style={chipRowStyle}>
-            {HCP_PCT_OPCIONES.map((pct) => (
-              <button
-                type="button"
-                key={pct}
-                aria-pressed={hcpPctActual === pct}
-                style={chipStyle(hcpPctActual === pct, false)}
-                onClick={() => applyChange({ hcp_pct: pct })}
-              >
-                {pct} %
-              </button>
-            ))}
-          </div>
-          <span id="t-hcp-pct-hint" style={hintStyle}>
-            {explicacionDelHcpPct(config.format)}
-          </span>
-        </div>
-      )}
+      {!hcpDeJuegoAparte && <HcpDeJuego config={config} applyChange={applyChange} modo={modoPermitido} />}
     </section>
+  )
+}
+
+/** El hándicap de juego en «Más opciones»: solo con neto y un formato que lo admite; si no, nada. */
+export function HcpDeJuegoSection({ config, applyChange }: Pick<ComoJueganSectionProps, 'config' | 'applyChange'>) {
+  const { modoPermitido } = usePlanDelModo(config)
+  return <HcpDeJuego config={config} applyChange={applyChange} modo={modoPermitido} />
+}
+
+function HcpDeJuego({ config, applyChange, modo }: Pick<ComoJueganSectionProps, 'config' | 'applyChange'> & { modo: ScoringMode }) {
+  if (modo !== 'neto' || !formatoAdmiteHcpPct(config.format)) return null
+  const hcpPctActual = esHcpPctValido(config.hcp_pct) ? config.hcp_pct : HCP_PCT_DEFAULT
+  return (
+    <div role="group" aria-labelledby="t-hcp-pct-label" aria-describedby="t-hcp-pct-hint" style={groupStyle}>
+      <span id="t-hcp-pct-label" style={labelStyle}>Hándicap de juego</span>
+      <div style={chipRowStyle}>
+        {HCP_PCT_OPCIONES.map((pct) => (
+          <button
+            type="button"
+            key={pct}
+            aria-pressed={hcpPctActual === pct}
+            style={chipStyle(hcpPctActual === pct, false)}
+            onClick={() => applyChange({ hcp_pct: pct })}
+          >
+            {pct} %
+          </button>
+        ))}
+      </div>
+      <span id="t-hcp-pct-hint" style={hintStyle}>
+        {explicacionDelHcpPct(config.format)}
+      </span>
+    </div>
   )
 }
 
@@ -193,23 +216,49 @@ const hintStyle: React.CSSProperties = {
   color: 'var(--text-secondary)',
 }
 
-const cardStyle: React.CSSProperties = {
-  borderRadius: 14,
-  border: '1px solid var(--border)',
-  background: 'var(--card-bg)',
-  padding: 20,
+const seccionStyle: React.CSSProperties = {
   fontFamily: '"DM Sans", sans-serif',
   display: 'flex',
   flexDirection: 'column',
-  gap: 16,
+  gap: 22,
 }
 
-const titleStyle: React.CSSProperties = {
-  margin: 0,
-  fontSize: 18,
-  fontWeight: 600,
-  color: 'var(--text-primary)',
+const listaFormatosStyle: React.CSSProperties = { display: 'flex', flexDirection: 'column' }
+
+// Cada formato es una fila de 64 px con filete abajo (lista del mockup), no una tarjeta.
+const formatoStyle: React.CSSProperties = {
+  appearance: 'none',
+  display: 'flex',
+  alignItems: 'center',
+  gap: 16,
+  minHeight: 64,
+  padding: '8px 0',
+  border: 'none',
+  borderBottom: '1px solid var(--border-md)',
+  background: 'transparent',
+  textAlign: 'left',
+  fontFamily: 'inherit',
+  cursor: 'pointer',
 }
+
+const radioStyle = (elegido: boolean): React.CSSProperties => ({
+  flex: 'none',
+  display: 'grid',
+  placeItems: 'center',
+  width: 26,
+  height: 26,
+  borderRadius: '50%',
+  border: elegido ? 'none' : '2px solid var(--text-3)',
+  background: elegido ? 'var(--brand-gold)' : 'transparent',
+})
+
+const puntoStyle: React.CSSProperties = { width: 9, height: 9, borderRadius: '50%', background: '#fff' }
+
+const formatoTextoStyle: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }
+
+const formatoNombreStyle: React.CSSProperties = { fontSize: 18, fontWeight: 500, color: 'var(--text)' }
+
+const formatoDescripcionStyle: React.CSSProperties = { fontSize: 15, color: 'var(--text-2)' }
 
 const groupStyle: React.CSSProperties = {
   display: 'flex',

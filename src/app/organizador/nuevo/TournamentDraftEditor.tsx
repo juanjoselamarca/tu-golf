@@ -2,10 +2,13 @@
 
 // src/app/organizador/nuevo/TournamentDraftEditor.tsx
 //
-// Componente raíz del editor de torneos. Solo cablea:
+// Componente raíz de «Nuevo torneo», en tres pasos (diseño v4): Lo básico, Cancha y Cómo se juega. Solo cablea:
 // - Ciclo de vida del borrador (`useDraftSession`): arranque directo, otras formas de empezar, carga, reset.
 // - Acciones sobre el borrador (`useDraftActions`): cambios manuales, IA, crear torneo.
-// - Header / hero IA / secciones (+ errores por sección) / footer / preview modal.
+// - Encabezado / barra de pasos / el paso actual (+ errores) / pie / vista previa.
+// - Pasos (`pasos/pasos.ts`): abre siempre en el 1; la barra salta a cualquiera. Al dejar el paso 1 sin cancha, se
+//   propone la de su último torneo (`canchaHabitualId`, píldora «sugerido»). No antes: escribirla al abrir ensuciaba
+//   el borrador en blanco (`borradorSinTocar`), que se reutiliza y no se lista.
 // - «Evento de dos formatos» (`evento`): el aviso del paso arriba; los hooks llevan el evento a la URL y al crear.
 //
 // La lógica vive en `hooks/`, la vista en `components/`, los datos en
@@ -30,18 +33,23 @@ import { DraftHeader } from './DraftHeader'
 import { DraftFooter } from './DraftFooter'
 import { DraftPreviewModal } from './DraftPreviewModal'
 import { hcpPctEfectivo } from '@/golf/core/playing-handicap'
-import { QueTorneoSection } from './sections/QueTorneoSection'
-import { ComoJueganSection } from './sections/ComoJueganSection'
+import { DescripcionYPortadaSection } from './sections/DescripcionYPortadaSection'
+import { ComoJueganSection, HcpDeJuegoSection } from './sections/ComoJueganSection'
 import { EquiposSection } from './sections/EquiposSection'
 import { MatchPlaySection } from './sections/MatchPlaySection'
 import { StablefordSection } from './sections/StablefordSection'
 import { CategoriasSection } from './sections/CategoriasSection'
-import { RondasSection } from './sections/RondasSection'
 import { TeesSection } from './sections/TeesSection'
 import { InscripcionSection } from './sections/InscripcionSection'
 import { PremiosSection } from './sections/PremiosSection'
 import { AdminsSection, type Collaborator as AdminCollaborator } from './sections/AdminsSection'
-import { OtrasFormasDeEmpezar } from './components/OtrasFormasDeEmpezar'
+import { BarraDePasos } from './pasos/BarraDePasos'
+import { PasoBasico } from './pasos/PasoBasico'
+import { PasoCancha } from './pasos/PasoCancha'
+import { pasoSiguiente, type ClaveDePaso } from './pasos/pasos'
+import { useBloqueosDelBorrador } from './hooks/useBloqueosDelBorrador'
+import { irAlCampo } from './DraftFooter'
+import { aplicarCambioDeRonda } from '@/lib/draft/rounds-defaults'
 import { borradorSinTocar } from '@/lib/draft/borrador-sin-tocar'
 import { modoSinElegir } from '@/golf/tournament-modo'
 import type { ScoringMode } from '@/lib/draft/types'
@@ -64,6 +72,8 @@ export interface TournamentDraftEditorProps {
   arranque?: Arranque | null
   /** «Evento de dos formatos»: en qué paso va (lo arma la página desde la URL). */
   evento?: EventoNuevo | null
+  /** La cancha de su último torneo: se propone al dejar el paso 1 si no eligió otra. */
+  canchaHabitualId?: string | null
 }
 
 // Mapper entre Collaborator del store y el shape esperado por AdminsSection.
@@ -86,12 +96,19 @@ export default function TournamentDraftEditor({
   initialDraftId,
   arranque = null,
   evento = null,
+  canchaHabitualId = null,
 }: TournamentDraftEditorProps) {
   const router = useRouter()
   const session = useDraftSession(initialDraftId, evento, arranque)
   const { applyChangeManual, applyAssistantConfig, createTournament, discardUnsaved } = useDraftActions(evento)
   const errors = useDraftErrors()
   const [previewOpen, setPreviewOpen] = useState(false)
+  const [paso, setPaso] = useState<ClaveDePaso>('basico')
+  // La cancha que propuso la app; mientras siga puesta, lleva la píldora «sugerido».
+  const [canchaPropuesta, setCanchaPropuesta] = useState<string | null>(null)
+  // A dónde llevar el cursor apenas se pinte el paso nuevo (lo que falta ahí).
+  const [campoPendiente, setCampoPendiente] = useState<string | null>(null)
+  const [masAbierto, setMasAbierto] = useState(false)
 
   const draftId = useDraftStore((s) => s.draftId)
   // Las secciones editan lo que el organizador ve: config válida + lo que
@@ -111,6 +128,7 @@ export default function TournamentDraftEditor({
     if (!editorListo || useDraftStore.getState().displayConfig?.name) return
     document.getElementById('t-name')?.focus({ preventScroll: true })
   }, [editorListo])
+  const { bloqueos, listo } = useBloqueosDelBorrador(config, courses)
   const syncStatus = useDraftStore((s) => s.syncStatus)
   const pendingChanges = useDraftStore((s) => s.pendingChanges)
 
@@ -151,6 +169,23 @@ export default function TournamentDraftEditor({
     olvidarEventoDelBorrador(id)
     router.replace(rutaDelBorrador(id, null))
   }, [router])
+
+  const irAPaso = useCallback((destino: ClaveDePaso, campo: string | null = null) => {
+    const actual = useDraftStore.getState().displayConfig
+    const ronda = actual?.rounds?.[0]
+    if (paso === 'basico' && destino !== 'basico' && canchaHabitualId && actual && actual.rounds.length === 1 && ronda && !ronda.course_id) {
+      applyChangeManual({ rounds: aplicarCambioDeRonda(actual.rounds, 0, { course_id: canchaHabitualId }) })
+      setCanchaPropuesta(canchaHabitualId)
+    }
+    setPaso(destino)
+    setCampoPendiente(campo)
+    window.scrollTo({ top: 0 })
+  }, [paso, canchaHabitualId, applyChangeManual])
+  useEffect(() => {
+    if (!campoPendiente) return
+    irAlCampo(campoPendiente)
+    setCampoPendiente(null)
+  }, [campoPendiente, paso])
 
   const handlePreview = useCallback(() => setPreviewOpen(true), [])
   const handlePreviewClose = useCallback(() => setPreviewOpen(false), [])
@@ -205,28 +240,21 @@ export default function TournamentDraftEditor({
   const sectionMessages = errors.sectionMessages
   // Sin elegir, ni Gross ni Neto salen marcados (la config guarda un Gross que nadie eligió).
   const configParaElegirModo = modoSinElegir(config) ? { ...config, modo: undefined as unknown as ScoringMode } : config
-  const otrasFormas = ofreceOtrasFormas && (
-    <OtrasFormasDeEmpezar
-      onVerOtras={session.verOtrasFormas}
-      onEmpezarEvento={evento ? undefined : empezarEvento}
-      entrandoAlEvento={yendoAlEvento}
-      libresParaEvento={libresParaEvento}
-    />
-  )
+  // «Más opciones» se abre solo si algo de adentro tiene un error: escondido no se podría corregir.
+  const errorEnMasOpciones = hayErrorEn(errors, [
+    ...SECTION_KEYS.equipos, ...SECTION_KEYS.matchPlay, ...SECTION_KEYS.stableford, ...SECTION_KEYS.categorias,
+    ...SECTION_KEYS.inscripcion, ...SECTION_KEYS.premios, ...SECTION_KEYS.admins, ...SECTION_KEYS.portada, 'hcp_pct',
+  ])
+  const siguiente = pasoSiguiente(paso)
 
   return (
     <div style={pageStyle}>
       <DraftEditorStyles />
 
       <div className="draft-editor-page" style={pageInnerStyle}>
-        {evento && <AvisoDelEvento evento={evento} onSalir={evento.paso === 'primero' ? sacarBorradorDelEvento : undefined} conBorrador />}
-
-        {/* Header del borrador (nombre, autosave, colaboradores) */}
         <DraftHeader
           draftId={draftId}
           evento={evento}
-          config={config}
-          applyChange={applyChangeManual}
           syncStatus={syncStatus}
           pendingCount={pendingChanges.length}
           collaborators={collaborators}
@@ -235,56 +263,94 @@ export default function TournamentDraftEditor({
           onDiscardUnsaved={discardUnsaved}
         />
 
-        {!evento && otrasFormas}
+        {evento && <AvisoDelEvento evento={evento} onSalir={evento.paso === 'primero' ? sacarBorradorDelEvento : undefined} conBorrador />}
 
-        {/* Secciones del formulario — fuente de verdad editable manualmente.
-            Debajo de cada una, los errores de las keys que edita. */}
+        <BarraDePasos actual={paso} onIr={(p) => irAPaso(p)} />
+
         <DraftFieldErrorsContext.Provider value={errors.byPath}>
         <div className="draft-editor-form" style={formStackStyle}>
-          <QueTorneoSection config={config} applyChange={applyChangeManual} courses={courses} draftId={draftId} />
-          <FieldErrors keys={SECTION_KEYS.queTorneo} sectionMessages={sectionMessages} />
-          {/* Qué torneo → dónde → cómo juegan: el orden en que se arma un torneo de verdad. */}
-          <RondasSection config={config} applyChange={applyChangeManual} courses={courses} />
-          <FieldErrors keys={SECTION_KEYS.rondas} sectionMessages={sectionMessages} />
-          <ComoJueganSection config={configParaElegirModo} applyChange={applyChangeManual} />
-          <FieldErrors keys={SECTION_KEYS.comoJuegan} sectionMessages={sectionMessages} />
-          <EquiposSection config={config} applyChange={applyChangeManual} />
-          <FieldErrors keys={SECTION_KEYS.equipos} sectionMessages={sectionMessages} />
-          <MatchPlaySection config={config} applyChange={applyChangeManual} />
-          <FieldErrors keys={SECTION_KEYS.matchPlay} sectionMessages={sectionMessages} />
-          <StablefordSection config={config} applyChange={applyChangeManual} />
-          <FieldErrors keys={SECTION_KEYS.stableford} sectionMessages={sectionMessages} />
-          <CategoriasSection config={config} applyChange={applyChangeManual} />
-          <FieldErrors keys={SECTION_KEYS.categorias} sectionMessages={sectionMessages} />
-          <TeesSection config={config} applyChange={applyChangeManual} />
-          {/* En un evento inscribe el comité («Agregar jugador»): modo, código, plazo y cupo no aplican. Si algo de
-              inscripción quedó con error, la sección vuelve para poder corregirlo. */}
-          {(!evento || hayErrorEn(errors, SECTION_KEYS.inscripcion)) && (
-            <InscripcionSection config={config} applyChange={applyChangeManual} />
+          {paso === 'basico' && (
+            <>
+              <PasoBasico config={config} applyChange={applyChangeManual} />
+              <FieldErrors keys={SECTION_KEYS.basico} sectionMessages={sectionMessages} />
+            </>
           )}
-          <FieldErrors keys={SECTION_KEYS.inscripcion} sectionMessages={sectionMessages} />
-          <PremiosSection config={config} applyChange={applyChangeManual} />
-          <FieldErrors keys={SECTION_KEYS.premios} sectionMessages={sectionMessages} />
-          <AdminsSection
-            config={config}
-            applyChange={applyChangeManual}
-            collaborators={adminCollaborators}
-            draftId={draftId}
-          />
-          <FieldErrors keys={SECTION_KEYS.admins} sectionMessages={sectionMessages} />
 
-          {/* En un evento va al final: arriba, con el aviso del evento, el nombre quedaba tapado por el pie. */}
-          {evento && otrasFormas}
+          {paso === 'cancha' && (
+            <>
+              <PasoCancha
+                config={config}
+                applyChange={applyChangeManual}
+                courses={courses}
+                sugerida={!!canchaPropuesta && config.rounds[0]?.course_id === canchaPropuesta}
+              />
+              <FieldErrors keys={SECTION_KEYS.rondas} sectionMessages={sectionMessages} />
+            </>
+          )}
 
-          {/* Al final y cerrado: es una ayuda opcional, no el primer paso (Juanjo 16-dic). */}
-          <AssistantHero draftId={draftId} onChangeApplied={applyAssistantConfig} plegado />
+          {paso === 'como' && (
+            <>
+              <ComoJueganSection config={configParaElegirModo} applyChange={applyChangeManual} hcpDeJuegoAparte>
+                {/* Lo que depende del formato. Las variantes de cada formato (PR 5) entran acá. */}
+                <MatchPlaySection config={config} applyChange={applyChangeManual} variante="juegan" />
+              </ComoJueganSection>
+              <FieldErrors keys={SECTION_KEYS.comoJuegan} sectionMessages={sectionMessages} />
+
+              <details
+                style={masOpcionesStyle}
+                open={masAbierto || errorEnMasOpciones}
+                onToggle={(e) => setMasAbierto((e.currentTarget as HTMLDetailsElement).open)}
+              >
+                <summary style={masOpcionesResumenStyle}>Más opciones</summary>
+                <div style={formStackStyle}>
+                  <HcpDeJuegoSection config={configParaElegirModo} applyChange={applyChangeManual} />
+                  <EquiposSection config={config} applyChange={applyChangeManual} />
+                  <FieldErrors keys={SECTION_KEYS.equipos} sectionMessages={sectionMessages} />
+                  <MatchPlaySection config={config} applyChange={applyChangeManual} variante="llaves" />
+                  <FieldErrors keys={SECTION_KEYS.matchPlay} sectionMessages={sectionMessages} />
+                  <StablefordSection config={config} applyChange={applyChangeManual} />
+                  <FieldErrors keys={SECTION_KEYS.stableford} sectionMessages={sectionMessages} />
+                  <CategoriasSection config={config} applyChange={applyChangeManual} />
+                  <FieldErrors keys={SECTION_KEYS.categorias} sectionMessages={sectionMessages} />
+                  <TeesSection config={config} applyChange={applyChangeManual} />
+                  {/* En un evento inscribe el comité («Agregar jugador»): modo, código, plazo y cupo no aplican. Si algo
+                      de inscripción quedó con error, la sección vuelve para poder corregirlo. */}
+                  {(!evento || hayErrorEn(errors, SECTION_KEYS.inscripcion)) && (
+                    <InscripcionSection config={config} applyChange={applyChangeManual} />
+                  )}
+                  <FieldErrors keys={SECTION_KEYS.inscripcion} sectionMessages={sectionMessages} />
+                  <PremiosSection config={config} applyChange={applyChangeManual} />
+                  <FieldErrors keys={SECTION_KEYS.premios} sectionMessages={sectionMessages} />
+                  <DescripcionYPortadaSection config={config} applyChange={applyChangeManual} draftId={draftId} />
+                  <FieldErrors keys={SECTION_KEYS.portada} sectionMessages={sectionMessages} />
+                  <AdminsSection
+                    config={config}
+                    applyChange={applyChangeManual}
+                    collaborators={adminCollaborators}
+                    draftId={draftId}
+                  />
+                  <FieldErrors keys={SECTION_KEYS.admins} sectionMessages={sectionMessages} />
+                </div>
+              </details>
+
+              {/* Al final y cerrado: es una ayuda opcional, no el primer paso (Juanjo 16-dic). */}
+              <AssistantHero draftId={draftId} onChangeApplied={applyAssistantConfig} plegado />
+            </>
+          )}
 
           <DraftFooter
-            draftId={draftId}
-            config={config}
-            courses={courses}
+            paso={paso}
+            bloqueos={bloqueos}
+            listo={listo}
+            onSiguiente={() => { if (siguiente) irAPaso(siguiente, null) }}
+            onIrAPaso={irAPaso}
             onPreview={handlePreview}
             onCreate={createTournament}
+            copiar={ofreceOtrasFormas ? {
+              // Fuera de un evento abre todas las formas de empezar (plantilla, repetir, borrador, evento de dos torneos).
+              texto: evento ? 'Usar un borrador o partir en blanco' : 'Copiar un torneo anterior',
+              onCopiar: session.verOtrasFormas,
+            } : null}
           />
         </div>
         </DraftFieldErrorsContext.Provider>
@@ -309,6 +375,18 @@ const pageInnerStyle: React.CSSProperties = {
   display: 'flex',
   flexDirection: 'column',
   gap: 14,
+}
+
+const masOpcionesStyle: React.CSSProperties = { borderTop: '1px solid var(--border-md)', paddingTop: 4 }
+
+const masOpcionesResumenStyle: React.CSSProperties = {
+  display: 'flex',
+  alignItems: 'center',
+  minHeight: 48,
+  fontSize: 16,
+  fontWeight: 600,
+  color: 'var(--brand-on-bg)',
+  cursor: 'pointer',
 }
 
 const formStackStyle: React.CSSProperties = {

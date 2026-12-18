@@ -33,7 +33,7 @@ describe('ComoJueganSection — modo según plan', () => {
   it('free: pasar de Stroke Play Neto a Match Play baja el modo a gross en el mismo cambio', () => {
     const applyChange = vi.fn()
     render(<ComoJueganSection config={cfg('stroke_play', 'neto')} applyChange={applyChange} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Match Play' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Match Play' }))
     expect(applyChange).toHaveBeenCalledWith({ format: 'match_play', modo: 'gross' })
   })
 
@@ -103,7 +103,7 @@ describe('ComoJueganSection — handicap de juego (hcp_pct)', () => {
     cleanup()
     const applyChange = vi.fn()
     render(<ComoJueganSection config={conPct('stroke_play', 'neto', 85)} applyChange={applyChange} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Best Ball' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Best Ball' }))
     expect(applyChange).toHaveBeenCalledWith({ format: 'best_ball' })
   })
 
@@ -131,7 +131,7 @@ describe('ComoJueganSection — handicap de juego (hcp_pct)', () => {
     acceso.pro = true
     const applyChange = vi.fn()
     render(<ComoJueganSection config={conPct('stroke_play', 'neto', 85)} applyChange={applyChange} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Scramble' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Scramble' }))
     expect(applyChange).toHaveBeenCalledWith({ format: 'scramble', hcp_pct: 100 })
   })
 
@@ -139,7 +139,7 @@ describe('ComoJueganSection — handicap de juego (hcp_pct)', () => {
     acceso.pro = true
     const applyChange = vi.fn()
     render(<ComoJueganSection config={conPct('stroke_play', 'neto', 85)} applyChange={applyChange} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Match Play' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Match Play' }))
     expect(applyChange).toHaveBeenCalledWith({ format: 'match_play' })
   })
 
