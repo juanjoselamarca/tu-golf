@@ -135,6 +135,7 @@ test('editar el torneo ya creado guarda el cambio, y el hándicap de juego se ca
   const filaHcp = page.getByTestId('fila-hcp')
   await expect(filaHcp).toContainText('100 % del HCP', { timeout: 30_000 })
   await expect(filaHcp).toContainText('sugerido')
+  await filaHcp.scrollIntoViewIfNeeded()
   await capturar(page, 'punta-panel-hcp-sugerido')
   await tapNav(filaHcp)
   await page.waitForURL(new RegExp(`/organizador/${slug}/editar#editar-hcp-pct$`), { timeout: 30_000 })
@@ -155,6 +156,7 @@ test('editar el torneo ya creado guarda el cambio, y el hándicap de juego se ca
   await page.goto(`/organizador/${slug}/jugadores`)
   await expect(filaHcp).toContainText('85 % del HCP', { timeout: 30_000 })
   await expect(filaHcp).not.toContainText('sugerido')
+  await filaHcp.scrollIntoViewIfNeeded()
   await capturar(page, 'punta-panel-hcp-85')
 })
 
