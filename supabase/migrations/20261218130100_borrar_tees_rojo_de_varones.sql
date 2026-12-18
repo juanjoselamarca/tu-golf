@@ -16,6 +16,14 @@
 -- Los importadores ya no las recrean (fedegolf-sync vía teesDeLaFichaFedegolf, update-courses-from-api, seed-courses,
 -- applyTeeCorrections).
 --
+-- Va después de 20261218130050_rojo_de_fichas_damas_a_f: el rojo etiquetado 'M' de las fichas DAMAS (Nueva Frontera,
+-- Patagonia Virgin Frutillar, 2 filas) ya quedó en 'F' y no se borra; quedan 72.
+-- Fichas sin género con un rojo/M y sin rojo de damas (The Lakes Barceló, Sport Francés, Nordelta; La Dehesa,
+-- archivada): su rating es el de VARONES desde el tee rojo (más bajo que el blanco/azul de la misma cancha), así que
+-- no se convierte a damas: se borra y la cancha queda sin rojo hasta cargar la tarjeta de damas del club.
+-- Requiere el código de fix/rojo-solo-damas-claude (ronda libre ofrece «Rojo · Damas» de la carta hermana): sin él,
+-- en una ficha VARONES el rojo de una jugadora caería al rating de la cancha.
+--
 -- Idempotente: una segunda corrida (o una base sin esas filas) no borra nada.
 --
 -- Verificación tras aplicar (solo lectura; esperado 0):
