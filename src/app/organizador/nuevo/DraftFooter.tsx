@@ -120,7 +120,8 @@ const containerStyle: React.CSSProperties = {
   // Sin barra inferior (el Navbar la esconde en /organizador/*) el pie toca el borde: el safe-area lo saca de la zona
   // del gesto del iPhone. Con barra, su alto ya lo incluye y el max deja los 12 px de siempre.
   padding: '12px 16px max(12px, calc(12px + env(safe-area-inset-bottom, 0px) - var(--bottom-nav-height)))',
-  margin: '0 -16px',
+  // Arriba, auto: en un paso corto el pie baja hasta el borde inferior en vez de quedar pegado al último campo.
+  margin: 'auto -16px 0',
   borderTop: '1px solid var(--border-md)',
   background: 'var(--bg-surface)',
   fontFamily: '"DM Sans", sans-serif',

@@ -29,6 +29,11 @@ export function DraftEditorStyles() {
       box-shadow: none !important;
       padding: 20px 0 8px !important;
     }
+    /* El primer capítulo de un paso va pegado a la barra de pasos: sin filete (diseño v4, pantalla 3). */
+    .draft-editor-form > section:first-child {
+      border-top: none !important;
+      padding-top: 4px !important;
+    }
     .draft-editor-form section h2 {
       font-size: 18px !important;
       font-weight: 600 !important;
@@ -48,14 +53,14 @@ export function DraftEditorStyles() {
     .draft-editor-form section button[aria-pressed="false"] {
       border-color: var(--campo) !important;
     }
-    .draft-editor-form section input,
-    .draft-editor-form section select,
-    .draft-editor-form section textarea {
+    .draft-editor-form input,
+    .draft-editor-form select,
+    .draft-editor-form textarea {
       transition: border-color 160ms ease, box-shadow 160ms ease;
     }
-    .draft-editor-form section input:focus,
-    .draft-editor-form section select:focus,
-    .draft-editor-form section textarea:focus {
+    .draft-editor-form input:focus,
+    .draft-editor-form select:focus,
+    .draft-editor-form textarea:focus {
       border-color: var(--brand-on-bg) !important;
       box-shadow: 0 0 0 3px rgba(196, 153, 42, 0.15);
     }

@@ -268,7 +268,7 @@ export default function TournamentDraftEditor({
         <BarraDePasos actual={paso} onIr={(p) => irAPaso(p)} />
 
         <DraftFieldErrorsContext.Provider value={errors.byPath}>
-        <div className="draft-editor-form" style={formStackStyle}>
+        <div className="draft-editor-form" style={{ ...formStackStyle, flex: 1 }}>
           {paso === 'basico' && (
             <>
               <PasoBasico config={config} applyChange={applyChangeManual} />
@@ -371,7 +371,10 @@ export default function TournamentDraftEditor({
 const pageInnerStyle: React.CSSProperties = {
   maxWidth: 880,
   margin: '0 auto',
-  padding: '16px 16px 96px',
+  // El pie va pegado abajo aunque el paso sea corto (diseño v4): la página llena el alto bajo la barra de arriba.
+  minHeight: 'calc(100dvh - var(--navbar-height))',
+  boxSizing: 'border-box',
+  padding: '16px 16px 0',
   display: 'flex',
   flexDirection: 'column',
   gap: 14,

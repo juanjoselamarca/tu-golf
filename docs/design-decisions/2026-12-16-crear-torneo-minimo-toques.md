@@ -117,7 +117,7 @@ neto y cuestan lo mismo.
 
 | Qué | Ahorra | Por qué no está |
 |---|---|---|
-| Orden: qué torneo, cancha, cómo juegan, «Más opciones» plegado | 0 toques, menos scroll | Siguiente PR |
+| ~~Orden: qué torneo, cancha, cómo juegan, «Más opciones» plegado~~ | hecho: tres pasos (v4, 18-dic) | — |
 | ~~Proponer la cancha habitual del organizador~~ | hecho (v4, 18-dic) | Se ve como propuesta: «sugerido» en la tarjeta del club, con «Cambiar» |
 | Próximo sábado y domingo como opciones de un toque | 1 en A y en C | Vive en `QueTorneoSection`, con un PR de Max abierto |
 | «Copa por equipos (Ryder)» como opción directa | 1 en B | Vive en `ComoJueganSection`, con un PR de Max abierto |

@@ -42,6 +42,7 @@ export default defineConfig({
       testMatch: [
         'captura-portada-evento-b.spec.ts',
         'captura-panel-v4.spec.ts',
+        'captura-crear-v4.spec.ts',
         'authenticated-flow.spec.ts',
         'ronda-flow.spec.ts',
         'ronda-scoring.spec.ts',
