@@ -140,11 +140,17 @@ export async function resolveTeeRatingsForCourse(
   teeColor: string | null | undefined,
   holesPlayed: number | null | undefined,
   genero?: string | null,
-): Promise<ResolvedRatings | null> {
+): Promise<RatingsDeLaFicha | null> {
   if (!courseId) return null
   const tees = await getTeesForCourse(supabase, courseId)
   return resolverRatingsDeLaFicha(tees, courseId, teeColor, holesPlayed, genero ?? null, lectorDeCartaHermana(supabase))
 }
+
+/**
+ * Ratings de un tee y, si salieron de la carta hermana, la ficha (`fichaDeLosHoyos`) de la que se leen el par y el SI
+ * (tope de doble bogey, par total del CH). Ausente = los de la propia ficha.
+ */
+export type RatingsDeLaFicha = ResolvedRatings & { fichaDeLosHoyos?: string }
 
 /**
  * La carta hermana de una ficha para un recálculo: sus tees, la ficha de la que salen (`fichaId`, null si no hay
@@ -200,7 +206,7 @@ export async function resolverRatingsDeLaFicha(
   holesPlayed: number | null | undefined,
   genero: string | null,
   leerHermana: LectorDeCartaHermana,
-): Promise<(ResolvedRatings & { fichaDeLosHoyos?: string }) | null> {
+): Promise<RatingsDeLaFicha | null> {
   if (tees.length === 0) return null
   const propio = resolveRatings(tees, teeColor, holesPlayed, genero)
   if (propio || !esTeeRojo(teeColor) || teeNoExisteParaElGenero(teeColor, genero) || tieneRojoPropio(tees)) return propio

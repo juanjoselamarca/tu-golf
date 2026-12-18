@@ -9,7 +9,7 @@ const tee = (nombre: string, genero: string | null = null): CourseTee =>
 /** Ficha DAMAS de FedeGolf que publica un solo tee (Nueva Frontera, Patagonia Virgin). */
 const SOLO_ROJO = [tee('rojo', 'F')]
 const rival = (tees: string | null, genero: string | null): RivalDelCreador =>
-  ({ id: 'r1', tipo: 'usuario', nombre: 'Nico', telefono: '', handicap: 10, tees, profileId: 'p1', genero })
+  ({ id: 'r1', tipo: 'cuenta', nombre: 'Nico', telefono: '', handicap: 10, tees, profileId: 'p1', genero })
 
 function correr(args: { tees: CourseTee[]; teeGlobal: string; generoDelCreador: string | null; rivales?: RivalDelCreador[] }) {
   const onTeeGlobal = vi.fn()
