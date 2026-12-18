@@ -57,6 +57,12 @@ export function teesDeLosRecorridos<T extends TeeConNombre>(tees: T[], recorrido
 }
 
 /**
+ * El tee de la ronda cuando la cancha no publica ninguno que sugerirle a quien juega (un varón en una ficha que solo
+ * publica el rojo de damas): queda vacío, su tarjeta dice «Elige tee» y el formulario no deja crear la ronda.
+ */
+export const SIN_TEE_ELEGIDO = ''
+
+/**
  * Tee a dejar elegido cuando cambian los tees disponibles (otra cancha u otra
  * combinación de recorridos). En orden:
  *   1. el tee actual, si sigue disponible — nunca se pisa una elección válida;

@@ -17,6 +17,6 @@ describe('teeDelRival: el rojo es solo de damas, un varón con cuenta no lo here
   })
   it('el formulario no deja crear mientras falte el tee, y nombra a quién', () => {
     expect(problemaPorTeesQueFaltan([])).toBeNull()
-    expect(problemaPorTeesQueFaltan([{ nombre: ' Nico ' }])?.detalle).toBe('Elige el tee de Nico: el rojo es solo de damas.')
+    expect(problemaPorTeesQueFaltan([{ nombre: ' Nico ' }])?.detalle).toBe('Elige el tee de Nico.')
   })
 })

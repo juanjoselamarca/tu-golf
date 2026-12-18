@@ -22,7 +22,9 @@ interface Props {
  * de él salen los golpes que ese jugador recibe.
  */
 export function SelectorDeTeeDelJugador({ tees, valor, onElegir, etiquetaAccesible }: Props) {
-  if (tees.length <= 1) return null
+  // Con un solo tee no hay nada que elegir… salvo que el jugador no pueda usar el que hay sin elegirlo él (el rojo para
+  // un varón): ahí el selector se muestra con «Elige tee».
+  if (tees.length === 0 || (tees.length === 1 && valor != null)) return null
 
   // En canchas de 27 hoyos llegan sólo los tees de la combinación elegida
   // ("blanco_roja_azul"): basta el color. Si hay colores repetidos (la

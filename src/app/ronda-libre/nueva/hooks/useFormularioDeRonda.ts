@@ -3,7 +3,7 @@
 import { useRef, useState } from 'react'
 import { FORMAT_META, type FormatoJuego, type ModoJuego } from '@/golf/core/rules'
 import { isTeamFormat } from '@/golf/formats'
-import { teeHeredadoPara } from '@/golf/courses/tee-solo-damas'
+import { teeAlCrear } from '@/golf/ronda-libre/tee-del-jugador'
 import {
   exigeLlevarElScoreDelGrupo,
   jugadoresPorEquipo,
@@ -41,12 +41,16 @@ export function problemaPorNombresQueFaltan(cuantos: number): ProblemaDeLaRonda 
 }
 
 /** Rivales que no pueden heredar el tee de la ronda (el rojo es solo de damas) y aún no eligieron el suyo. */
-export function problemaPorTeesQueFaltan(sinTee: ReadonlyArray<Pick<RivalDelCreador, 'nombre'>>): ProblemaDeLaRonda | null {
-  if (sinTee.length === 0) return null
-  return {
-    titulo: 'Falta un tee',
-    detalle: `Elige el tee de ${sinTee.map(r => r.nombre.trim()).join(', ')}: el rojo es solo de damas.`,
-  }
+export function problemaPorTeesQueFaltan(
+  sinTee: ReadonlyArray<Pick<RivalDelCreador, 'nombre'>>,
+  faltaElDelCreador = false,
+): ProblemaDeLaRonda | null {
+  if (sinTee.length === 0 && !faltaElDelCreador) return null
+  const nombres = sinTee.map(r => r.nombre.trim()).join(', ')
+  const detalle = !faltaElDelCreador ? `Elige el tee de ${nombres}.`
+    : nombres ? `Elige tu tee y el de ${nombres}.`
+      : 'Elige tu tee.'
+  return { titulo: 'Falta un tee', detalle }
 }
 
 export { ID_DEL_CREADOR } from './equipos-del-formulario'
@@ -85,7 +89,7 @@ export interface RivalDelCreador {
  * servidor no crea la ronda sin él). Un invitado sin género conocido hereda como siempre.
  */
 export function teeDelRival(rival: Pick<RivalDelCreador, 'tees' | 'genero'>, teeGlobal: string): string | null {
-  return rival.tees ?? teeHeredadoPara(teeGlobal, rival.genero)
+  return teeAlCrear(rival.tees, teeGlobal, rival.genero)
 }
 
 /**
@@ -422,8 +426,9 @@ export function useFormularioDeRonda() {
     ? rivalesEnJuego.filter(r => !r.nombre.trim() && equipos.some(e => e.miembros.includes(r.id))).length
     : 0
   // Un varón con cuenta no hereda el rojo de la ronda (`teeDelRival`): hasta que elija su tee, no se puede crear.
+  // Ni el creador sin un tee que la cancha publique (`SIN_TEE_ELEGIDO`, `useTeesCoherentes`).
   const sinTee = rivalesConNombre.filter(r => teeDelRival(r, tees) == null)
-  const problemaDelFormulario = problemaPorNombresQueFaltan(sinNombreEnEquipos) ?? problemaPorTeesQueFaltan(sinTee)
+  const problemaDelFormulario = problemaPorNombresQueFaltan(sinNombreEnEquipos) ?? problemaPorTeesQueFaltan(sinTee, !tees)
   /** Tarjetas de rival agregadas sin nombre (no viajan a la ronda). */
   const filasSinNombre = rivalesEnJuego.length - rivalesConNombre.length
 

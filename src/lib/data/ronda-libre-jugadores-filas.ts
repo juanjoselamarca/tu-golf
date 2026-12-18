@@ -9,6 +9,7 @@ import { z } from 'zod'
 import { HANDICAP_INDEX_MAX, HANDICAP_INDEX_MIN, MENSAJE_INDICE_FUERA_DE_RANGO } from '@/golf/handicap-index-range'
 import { captureError } from '@/lib/error-tracking'
 import { teeHeredadoPara } from '@/golf/courses/tee-solo-damas'
+import { teeAlCrear } from '@/golf/ronda-libre/tee-del-jugador'
 import { generosDePerfiles, perfilesQueExisten } from './perfiles-existentes'
 
 /** Un jugador tal como lo manda el asistente de la ronda (crear y editar el Skins). */
@@ -149,7 +150,7 @@ export async function verificarTeesDeLaRonda(
     void captureError(err, { context: ctx.context, userId: ctx.creadorId, level: 'warning' })
     return { ok: true }
   }
-  const sinTee = sinTeePropio.filter(x => teeHeredadoPara(ctx.teesDeLaRonda, generos.get(x.cuenta) ?? null) == null)
+  const sinTee = sinTeePropio.filter(x => teeAlCrear(x.j.tees, ctx.teesDeLaRonda, generos.get(x.cuenta) ?? null) == null)
   if (sinTee.length === 0) return { ok: true }
   const nombres = sinTee.map(x => x.j.nombre.trim()).join(', ')
   return { ok: false, error: `Elige el tee de ${nombres}: el rojo es solo de damas.` }

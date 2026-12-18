@@ -1,0 +1,46 @@
+import { describe, expect, it, vi } from 'vitest'
+import { renderHook } from '@testing-library/react'
+import type { CourseTee } from '@/lib/data/ronda-libre-nueva'
+import { useTeesCoherentes } from './useTeesCoherentes'
+import { problemaPorTeesQueFaltan, type RivalDelCreador } from './useFormularioDeRonda'
+
+const tee = (nombre: string, genero: string | null = null): CourseTee =>
+  ({ nombre, genero, rating: 70, slope: 120, yardaje_total: 5000 }) as CourseTee
+/** Ficha DAMAS de FedeGolf que publica un solo tee (Nueva Frontera, Patagonia Virgin). */
+const SOLO_ROJO = [tee('rojo', 'F')]
+const rival = (tees: string | null, genero: string | null): RivalDelCreador =>
+  ({ id: 'r1', tipo: 'usuario', nombre: 'Nico', telefono: '', handicap: 10, tees, profileId: 'p1', genero })
+
+function correr(args: { tees: CourseTee[]; teeGlobal: string; generoDelCreador: string | null; rivales?: RivalDelCreador[] }) {
+  const onTeeGlobal = vi.fn()
+  const onTeeDeRival = vi.fn()
+  renderHook(() => useTeesCoherentes({ recorridos: [], rivales: [], ...args, onTeeGlobal, onTeeDeRival }))
+  return { onTeeGlobal, onTeeDeRival }
+}
+
+describe('useTeesCoherentes: el creador sin un tee que la cancha publique queda sin tee, como un rival', () => {
+  it('creador varón en una ficha que solo publica rojo: «blanco» no queda; queda sin tee (elige el suyo)', () => {
+    expect(correr({ tees: SOLO_ROJO, teeGlobal: 'blanco', generoDelCreador: 'M' }).onTeeGlobal).toHaveBeenCalledWith('')
+  })
+  it('si él elige el rojo, se respeta; una creadora (o sin género) pasa al rojo', () => {
+    expect(correr({ tees: SOLO_ROJO, teeGlobal: 'rojo', generoDelCreador: 'M' }).onTeeGlobal).not.toHaveBeenCalled()
+    expect(correr({ tees: SOLO_ROJO, teeGlobal: 'blanco', generoDelCreador: 'F' }).onTeeGlobal).toHaveBeenCalledWith('rojo')
+    expect(correr({ tees: SOLO_ROJO, teeGlobal: 'blanco', generoDelCreador: null }).onTeeGlobal).toHaveBeenCalledWith('rojo')
+  })
+  it('sin tees cargados (o ficha sin tees) no toca nada', () => {
+    const r = correr({ tees: [], teeGlobal: 'blanco', generoDelCreador: 'M', rivales: [rival('azul', 'M')] })
+    expect(r.onTeeGlobal).not.toHaveBeenCalled()
+    expect(r.onTeeDeRival).not.toHaveBeenCalled()
+  })
+  it('a un rival varón con un tee que la ficha no publica no se le pasa al rojo: vuelve a heredar (y su tarjeta pide tee)', () => {
+    const r = correr({ tees: SOLO_ROJO, teeGlobal: 'rojo', generoDelCreador: 'F', rivales: [rival('azul', 'M')] })
+    expect(r.onTeeDeRival).toHaveBeenCalledWith(0, null)
+    const dama = correr({ tees: SOLO_ROJO, teeGlobal: 'rojo', generoDelCreador: 'F', rivales: [rival('azul', 'F')] })
+    expect(dama.onTeeDeRival).toHaveBeenCalledWith(0, 'rojo')
+  })
+  it('el formulario no deja crear sin el tee del creador', () => {
+    expect(problemaPorTeesQueFaltan([], true)?.detalle).toBe('Elige tu tee.')
+    expect(problemaPorTeesQueFaltan([{ nombre: 'Nico' }], true)?.detalle).toBe('Elige tu tee y el de Nico.')
+    expect(problemaPorTeesQueFaltan([{ nombre: 'Nico' }])?.detalle).toBe('Elige el tee de Nico.')
+  })
+})
