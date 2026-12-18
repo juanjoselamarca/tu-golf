@@ -116,6 +116,17 @@ describe('ordenarPorColor — selector plano: de largo a corto, Damas y Varones 
       expect(Math.abs(ids.indexOf('rojM') - ids.indexOf('rojF'))).toBe(1)
     }
   })
+  it('un color solo de damas no se ubica por su rating contra los de varones', () => {
+    const sinRojoVarones = leones.filter((t) => t.id !== 'rojM')
+    expect(ordenarPorColor(sinRojoVarones).map((t) => t.id)).toEqual(['neg', 'azu', 'bla', 'dor', 'rojF'])
+  })
+  it('una lista solo de damas sí se ordena por su rating', () => {
+    const damas = [
+      { id: 'a', nombre: 'azul', genero: 'F', yardaje_total: null, rating: 70.1 },
+      { id: 'r', nombre: 'rojo', genero: 'F', yardaje_total: null, rating: 74.8 },
+    ]
+    expect(ordenarPorColor(damas).map((t) => t.id)).toEqual(['r', 'a'])
+  })
   it('«Rojo» y «Rojo Damas» son colores distintos; no pierde ni duplica; no muta', () => {
     const tees = [{ nombre: 'Rojo Damas', yardaje_total: 5000 }, { nombre: 'Rojo', yardaje_total: 5200 }, { nombre: 'azul', yardaje_total: 6000 }]
     const copia = [...tees]

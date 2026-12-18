@@ -63,10 +63,14 @@ export function ordenarPorColor<T extends Omit<TeeElegible, 'id'> & { deOtraCart
     [...grupo].sort((a, b) => Number(a.deOtraCarta === true) - Number(b.deOtraCarta === true)
       || Number(esDamas(a)) - Number(esDamas(b)) || cmp(a, b))
 
+  // Con tees de varones en la lista, un color que solo existe en la carta de damas no se ubica por su rating: no se
+  // compara con el de varones. Una lista solo de damas sí se ordena por su rating.
+  const hayVarones = tees.some((t) => !esDamas(t))
   const colores = [...porColor.values()].map((grupo) => {
     const rep = [...grupo].sort(cmp).find((t) => !esDamas(t)) ?? [...grupo].sort(cmp)[0]
     const copiado = !esDamas(rep) && grupo.some((t) => esDamas(t) && t.rating != null && t.rating === rep.rating)
-    return { grupo, rep, rating: copiado ? null : rep.rating ?? null }
+    const ratingIncomparable = copiado || (esDamas(rep) && hayVarones)
+    return { grupo, rep, rating: ratingIncomparable ? null : rep.rating ?? null }
   })
   const porLargo = (a: (typeof colores)[number], b: (typeof colores)[number]) => cmp(a.rep, b.rep)
   const orden = colores.filter((c) => c.rep.yardaje_total != null).sort(porLargo)
