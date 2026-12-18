@@ -90,6 +90,10 @@ describe('ArmarGrupos', () => {
       fireEvent.click(screen.getByTestId('trio-esperar'))
       expect(screen.queryByRole('heading', { name: /Qué hacemos/ })).toBeNull()
       expect(screen.getByText(/Sin pareja: Jugador 6/)).toBeTruthy()
+      // «Cambiar» vuelve a la pregunta.
+      fireEvent.click(screen.getByRole('button', { name: 'Cambiar' }))
+      expect(screen.getByRole('heading', { name: /Qué hacemos con Jugador 6/ })).toBeTruthy()
+      expect(screen.getByTestId('trio-sumar')).toBeTruthy()
     })
     it('% personalizados de pareja: el HCP del trío va a mano', () => {
       const t = torneo({ format: 'scramble', team_config: { size: 2, handicap: { modo: 'personalizado', porcentajes: [40, 10] } } })

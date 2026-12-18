@@ -39,9 +39,23 @@ export function TrioDeParejas({ aprobados, nombre, conOficial, ocupado, onSumar 
         Queda un jugador sin pareja.
       </p>
       {esperando ? (
-        <p style={{ margin: 0, fontSize: 15, color: 'var(--text-2)' }}>
-          Sin pareja: {nombre}. Lo inscribes tú o entra con el link.
-        </p>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <p style={{ margin: 0, flex: 1, minWidth: 0, fontSize: 15, color: 'var(--text-2)' }}>
+            Sin pareja: {nombre}. Lo inscribes tú o entra con el link.
+          </p>
+          {/* Se arrepintió de esperar: vuelve la pregunta (sumarlo a un equipo de 3). */}
+          <button
+            type="button"
+            data-testid="trio-cambiar"
+            onClick={() => setEsperando(false)}
+            style={{
+              flexShrink: 0, minHeight: 44, minWidth: 44, padding: '0 8px', background: 'transparent', border: 'none',
+              font: 'inherit', fontSize: 15, fontWeight: 600, color: 'var(--brand-on-bg)', cursor: 'pointer',
+            }}
+          >
+            Cambiar
+          </button>
+        </div>
       ) : (
         <div>
           <h3 style={{ margin: '12px 0 0', fontSize: 16, fontWeight: 600, color: 'var(--text)' }}>¿Qué hacemos con {nombre}?</h3>
