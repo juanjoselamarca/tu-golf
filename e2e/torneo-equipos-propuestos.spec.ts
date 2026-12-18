@@ -23,7 +23,7 @@ const TEMAS = ['claro', 'oscuro'] as const
 const INDICES = [2.0, 6.0, 4.0, 9.0, 8.1, 15.8, 12.3, 3.0]
 const torneos: string[] = []
 
-async function sembrar(n: number, formato: 'scramble' | 'best_ball' = 'scramble'): Promise<{ id: string; slug: string; jugadores: string[] }> {
+async function sembrar(n: number, formato: 'scramble' | 'best_ball' = 'scramble', nombres?: readonly string[]): Promise<{ id: string; slug: string; jugadores: string[] }> {
   const admin = adminClient()
   const slug = `e2e-equipos-propuestos-${n}-${sufijo()}`
   const fecha = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Santiago' })
@@ -39,7 +39,7 @@ async function sembrar(n: number, formato: 'scramble' | 'best_ball' = 'scramble'
   const jugadores: string[] = []
   for (const [i, indice] of INDICES.slice(0, n).entries()) {
     const j = await sinError('insert players', admin.from('players').insert({
-      tournament_id: t.id, user_id: null, pending_user_id: randomUUID(), player_name: `Jugador ${i + 1}`,
+      tournament_id: t.id, user_id: null, pending_user_id: randomUUID(), player_name: nombres?.[i] ?? `Jugador ${i + 1}`,
       handicap_at_registration: indice, status: 'approved', tees: 'blanco', tee_id: tee.id, genero: 'M',
     }).select('id').single()) as { id: string }
     jugadores.push(j.id)
@@ -279,4 +279,43 @@ test('el tercero cae en una pareja ya armada con HCP a mano: se ve el 30/20/10 q
   const g = await sinError('grupo', adminClient().from('tournament_groups').select('handicap_comite').eq('id', s.conHcpAMano).single()) as { handicap_comite: number | null }
   expect(g.handicap_comite, 'lo que se mostró (el calculado) es lo que queda').toBeNull()
   expect(errores).toEqual([])
+})
+
+// Nombres reales y largos: cada pareja se llama por apellidos («Echeverría / Undurraga»), lo más largo que arma la app.
+const LARGOS = ['Cristóbal Echeverría', 'Maximiliano Undurraga', 'Bartolomé Larraín', 'Sebastián Valdivieso',
+  'Francisco Errázuriz', 'Joaquín Montalva', 'Guillermo Santa María']
+
+test('nombres largos: la respuesta del trío se lee entera, con «Cambiar respuesta» en su línea (sumar y esperar, 320 y 390 px)', async ({ browser, baseURL }) => {
+  test.setTimeout(300_000)
+  const s = await sembrar(7, 'scramble', LARGOS)
+  if (process.env.CAPTURAS) mkdirSync(DIR, { recursive: true })
+  for (const ancho of [320, 390]) {
+    for (const tema of TEMAS) {
+      const p = await telefono(browser, baseURL, tema, ancho)
+      const errores: string[] = []
+      p.on('pageerror', (e) => errores.push(e.message))
+      const d = await abrir(p, s.slug)
+      for (const [eleccion, texto] of [['trio-sumar', /^Guillermo Santa María juega en \S+ \/ \S+, de\u00a03\.$/], ['trio-esperar', /^Esperamos a un jugador más/]] as const) {
+        await d.getByTestId(eleccion).click()
+        const cambiar = d.getByTestId('trio-cambiar')
+        await expect(cambiar).toHaveText('Cambiar respuesta')
+        const respuesta = cambiar.locator('xpath=preceding-sibling::p[1]')
+        await expect(respuesta).toHaveText(texto)
+        const [r, c] = [await respuesta.boundingBox(), await cambiar.boundingBox()]
+        expect(c!.y, 'el botón va debajo del texto, no le quita ancho').toBeGreaterThanOrEqual(r!.y + r!.height - 1)
+        expect(c!.height, 'táctil ≥44 px').toBeGreaterThanOrEqual(44)
+        expect(await p.evaluate(() => document.documentElement.scrollWidth), `sin scroll horizontal a ${ancho} px`).toBeLessThanOrEqual(ancho)
+        if (process.env.CAPTURAS) {
+          // La foto con el HCP ya leído de cada equipo (sin él la columna sale vacía).
+          for (const hcp of await d.getByTestId('hcp-del-equipo').all()) await expect(hcp).toHaveText(/\d/, { timeout: 15_000 })
+          await cambiar.scrollIntoViewIfNeeded()
+          await p.screenshot({ path: join(DIR, `12-largo-${eleccion === 'trio-sumar' ? 'trio' : 'esperar'}-${ancho}-${tema}.png`) })
+        }
+        await cambiar.click()
+        await expect(d.getByTestId('trio-sumar')).toBeVisible()
+      }
+      expect(errores).toEqual([])
+      await p.context().close()
+    }
+  }
 })
