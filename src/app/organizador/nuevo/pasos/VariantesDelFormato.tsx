@@ -6,7 +6,7 @@
 // la lista de opción única de las variantes y, en Stroke Play y Stableford, «Puntos por hoyo» y «Juegan». Match Play
 // usa la misma pregunta y lista desde `MatchPlaySection` (variante `juegan`). Qué escribe cada opción: `variantes.ts`.
 
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Eye } from '@/components/icons'
 import { LIST_ITEM_KEY, listPatchFrom } from '@/lib/draft/list-markers'
 import type { TournamentConfig } from '@/lib/draft/types'
@@ -87,6 +87,11 @@ export interface VariantesIndividualesProps {
 export function VariantesIndividuales({ config, applyChange, puntosPropios, onPuntosPropios, onVerEjemplo, onVerCategorias }: VariantesIndividualesProps) {
   // «Individual» con categorías ya nombradas o con rango: se pregunta antes de borrarlas (un toque no pierde trabajo).
   const [confirmarIndividual, setConfirmarIndividual] = useState(false)
+  const cancelarRef = useRef<HTMLButtonElement>(null)
+  const individualRef = useRef<HTMLButtonElement>(null)
+  // Al abrir la pregunta el foco va a «Cancelar» (lo que no destruye); al cerrarla sin borrar, vuelve a «Individual».
+  useEffect(() => { if (confirmarIndividual) cancelarRef.current?.focus() }, [confirmarIndividual])
+  const cancelar = () => { setConfirmarIndividual(false); individualRef.current?.focus() }
   if (!formatoConJuegan(config.format)) return null
   const stableford = config.format === 'stableford'
   const conPuntos = stableford && PUNTOS_STABLEFORD_VISIBLES
@@ -135,7 +140,7 @@ export function VariantesIndividuales({ config, applyChange, puntosPropios, onPu
       <div style={grupoStyle} role="group" aria-labelledby="t-juegan-titulo">
         <PreguntaConEjemplo id="t-juegan-titulo" texto="Juegan" onVerEjemplo={conPuntos ? undefined : onVerEjemplo} />
         <div style={segmentadoStyle}>
-          <button type="button" aria-pressed={actual === 'individual'} style={segmentoStyle(actual === 'individual')} onClick={() => elegirJuegan('individual')}>
+          <button ref={individualRef} type="button" aria-pressed={actual === 'individual'} style={segmentoStyle(actual === 'individual')} onClick={() => elegirJuegan('individual')}>
             Individual
           </button>
           <button type="button" aria-pressed={actual === 'por_categorias'} style={segmentoStyle(actual === 'por_categorias')} onClick={() => elegirJuegan('por_categorias')}>
@@ -143,7 +148,7 @@ export function VariantesIndividuales({ config, applyChange, puntosPropios, onPu
           </button>
         </div>
         {confirmarIndividual && actual === 'por_categorias' && (
-          <div role="alertdialog" aria-labelledby="t-juegan-confirmar" style={confirmarStyle}>
+          <div role="alertdialog" aria-labelledby="t-juegan-confirmar" style={confirmarStyle} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); cancelar() } }}>
             <p id="t-juegan-confirmar" style={{ margin: 0, fontSize: 15, color: 'var(--text)' }}>
               {aBorrar.length === 1
                 ? <>Se borra la categoría «{aBorrar[0].name.trim() || 'sin nombre'}». Todos juegan juntos en «{cats[0]?.name.trim() || 'General'}».</>
@@ -151,7 +156,7 @@ export function VariantesIndividuales({ config, applyChange, puntosPropios, onPu
             </p>
             <div style={{ display: 'flex', gap: 8 }}>
               <button type="button" onClick={pasarAIndividual} style={botonConfirmarStyle(true)}>Borrar</button>
-              <button type="button" onClick={() => setConfirmarIndividual(false)} style={botonConfirmarStyle(false)}>Cancelar</button>
+              <button ref={cancelarRef} type="button" onClick={cancelar} style={botonConfirmarStyle(false)}>Cancelar</button>
             </div>
           </div>
         )}
