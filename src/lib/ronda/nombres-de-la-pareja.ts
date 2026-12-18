@@ -104,8 +104,7 @@ export function nombreDeLaPareja(nombres: readonly [string, string], existentes:
   // como apellido («Juan De» / «Tomás La», «Juan Y» / «Tomás Soto»).
   const propuesto = comun
     ?? (partes.every((p) => p.length === 2)
-      // Un número no es apellido: «Jugador 1» / «Jugador 2» (el nombre provisorio) es «Pareja N», no «1 / 2».
-      && partes.every((p) => !esParticulaDeApellido(p[1]) && !esConjuncionDeApellidos(p[1]) && !/^\d+$/.test(p[1]))
+      && partes.every((p) => !esParticulaDeApellido(p[1]) && !esConjuncionDeApellidos(p[1]))
       && clave(partes[0][1]) !== clave(partes[1][1])
       ? `${partes[0][1]} / ${partes[1][1]}`
       : null)

@@ -29,10 +29,6 @@ describe('nombreDeLaPareja (armar parejas tocando de a dos)', () => {
   it('apellidos distintos: «A / B» con el último apellido de cada uno', () => {
     expect(nombreDeLaPareja(['Juan Lamarca', 'Max Undurraga'], ['Pareja 1'])).toBe('Lamarca / Undurraga')
   })
-  it('un número no es apellido: «Jugador 1» y «Jugador 2» son «Pareja N», no «1 / 2»', () => {
-    expect(nombreDeLaPareja(['Jugador 1', 'Jugador 2'], [])).toBe('Pareja 1')
-    expect(nombreDeLaPareja(['Jugador 3', 'Max Undurraga'], ['Pareja 1'])).toBe('Pareja 2')
-  })
   it('sin apellido o nombre ya usado: «Pareja N», sin prefijos «P1»', () => {
     expect(nombreDeLaPareja(['Toño', 'Max Undurraga'], ['Lamarca', 'Pareja 2'])).toBe('Pareja 3')
     expect(nombreDeLaPareja(['Juan Lamarca', 'Tomás Lamarca'], ['lamarca'])).toBe('Pareja 2')
