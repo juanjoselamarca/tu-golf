@@ -14,8 +14,8 @@ export interface JugadorDeLaFila {
   id: string
   nombre: string
   lado: LadoDeCopa | null
-  /** El número de la columna («9», «+2»); «—» = falta su tee o su índice; '' = todavía se lee. */
-  hcp: string
+  /** El número de la columna, ya formateado («9», «+2»: `formatearHandicap`); «—» = falta su tee o su índice; '' = todavía se lee. */
+  cifra: string
 }
 
 export interface LineaDelMatch {
@@ -80,7 +80,7 @@ export function filasDeLaPropuesta(matches: readonly MatchPropuesto[], c: Contex
   return matches.map((m) => ({
     nombre: m.nombre,
     hora: m.hora,
-    jugadores: m.jugadores.map((j) => ({ id: j.id, nombre: j.nombre, lado: j.lado, hcp: hcpDeLaColumna(j.id, c) })),
+    jugadores: m.jugadores.map((j) => ({ id: j.id, nombre: j.nombre, lado: j.lado, cifra: hcpDeLaColumna(j.id, c) })),
     linea: lineaDelMatch(m, c),
     anota: anotaDe(m.anotadorUserId, c),
   }))

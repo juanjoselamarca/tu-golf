@@ -6,8 +6,8 @@ import { MatchesPropuestos } from './MatchesPropuestos'
 const fila = (a: number, b: number, o: Partial<FilaDelMatchPropuesto> = {}): FilaDelMatchPropuesto => ({
   nombre: `Match ${a}`, hora: '08:30',
   jugadores: [
-    { id: `p${a}`, nombre: `Jugador ${a}`, lado: 'A', hcp: '9' },
-    { id: `p${b}`, nombre: `Jugador ${b}`, lado: 'B', hcp: '5' },
+    { id: `p${a}`, nombre: `Jugador ${a}`, lado: 'A', cifra: '9' },
+    { id: `p${b}`, nombre: `Jugador ${b}`, lado: 'B', cifra: '5' },
   ],
   linea: { texto: `Jugador ${a} recibe 4`, tono: 'recibe' }, anota: `Anota: Jugador ${a}`, ...o,
 })

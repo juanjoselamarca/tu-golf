@@ -21,7 +21,7 @@ describe('usePropuestaDeMatches', () => {
   it('copa sin matches: propone los cruces con su hora, el HCP de juego, los golpes y quién anota', () => {
     const { result } = renderHook(() => usePropuestaDeMatches(base))
     expect(result.current?.columna).toBe('HCP')
-    expect(result.current?.filas.map((f) => [f.hora, f.jugadores.map((j) => `${j.nombre} ${j.hcp}`), f.linea?.texto, f.anota])).toEqual([
+    expect(result.current?.filas.map((f) => [f.hora, f.jugadores.map((j) => `${j.nombre} ${j.cifra}`), f.linea?.texto, f.anota])).toEqual([
       ['08:30', ['Jugador 1 9', 'Jugador 2 5'], 'Jugador 1 recibe 4', 'Anota: Jugador 1'],
       ['08:40', ['Jugador 3 11', 'Jugador 4 9'], 'Jugador 3 recibe 2', 'Anota: Jugador 3'],
     ])
@@ -30,7 +30,7 @@ describe('usePropuestaDeMatches', () => {
   it('sin HCP de juego (gross): la columna es el índice inscrito', () => {
     const { result } = renderHook(() => usePropuestaDeMatches({ ...base, hcpDeJuego: null }))
     expect(result.current?.columna).toBe('Índice')
-    expect(result.current?.filas[0].jugadores.map((j) => j.hcp)).toEqual(['9.0', '5.0'])
+    expect(result.current?.filas[0].jugadores.map((j) => j.cifra)).toEqual(['9.0', '5.0'])
   })
 
   it('no hay propuesta si no es copa, si los grupos no se rearman o si todos tienen match', () => {

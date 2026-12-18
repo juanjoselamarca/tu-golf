@@ -108,13 +108,13 @@ export function MatchesPropuestos({ abierto, onCerrar, resumen, filas, columna, 
                       <span key={j.id} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 16, minHeight: 24, marginTop: i > 0 ? 4 : 0 }}>
                         {j.lado && <CuadradoDeEquipo lado={j.lado} />}
                         <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{j.nombre}</span>
-                        <span className="sr-only">{j.lado ? `, ${equipos[j.lado]}` : ''}, {columna} {j.hcp || 'sin dato'}</span>
+                        <span className="sr-only">{j.lado ? `, ${equipos[j.lado]}` : ''}, {columna} {j.cifra || 'sin dato'}</span>
                       </span>
                     ))}
                   </span>
                   <span aria-hidden="true">
                     {f.jugadores.map((j, i) => (
-                      <span key={j.id} style={{ display: 'block', textAlign: 'right', fontWeight: 700, fontSize: 16, lineHeight: '24px', fontVariantNumeric: 'tabular-nums', marginTop: i > 0 ? 4 : 0 }}>{j.hcp}</span>
+                      <span key={j.id} style={{ display: 'block', textAlign: 'right', fontWeight: 700, fontSize: 16, lineHeight: '24px', fontVariantNumeric: 'tabular-nums', marginTop: i > 0 ? 4 : 0 }}>{j.cifra}</span>
                     ))}
                   </span>
                   <span style={{ gridColumn: '2 / 4', display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12, marginTop: 6, fontSize: 14, color: 'var(--text-2)' }}>

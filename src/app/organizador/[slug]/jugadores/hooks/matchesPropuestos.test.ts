@@ -22,7 +22,7 @@ const ctx = (o: Partial<ContextoDeLaPropuesta> = {}): ContextoDeLaPropuesta => (
 describe('filasDeLaPropuesta (pantalla 7)', () => {
   it('el de mayor HCP recibe la diferencia: «Jugador 1 recibe 4»; anota el del lado A', () => {
     const [f] = filasDeLaPropuesta([m(1, 2)], ctx())
-    expect(f.jugadores.map((j) => j.hcp)).toEqual(['9', '5'])
+    expect(f.jugadores.map((j) => j.cifra)).toEqual(['9', '5'])
     expect(f.linea).toEqual({ texto: 'Jugador 1 recibe 4', tono: 'recibe' })
     expect(f.anota).toBe('Anota: Jugador 1')
   })
@@ -33,31 +33,31 @@ describe('filasDeLaPropuesta (pantalla 7)', () => {
 
   it('HCP plus: se muestra con «+» y el otro recibe la diferencia', () => {
     const [f] = filasDeLaPropuesta([m(13, 14)], ctx())
-    expect(f.jugadores[0].hcp).toBe('+2')
+    expect(f.jugadores[0].cifra).toBe('+2')
     expect(f.linea).toEqual({ texto: 'Jugador 14 recibe 3', tono: 'recibe' })
   })
 
   it('sin tee: «—» en su HCP y «Falta el tee de Jugador 3»', () => {
     const [f] = filasDeLaPropuesta([m(3, 4)], ctx({ sinTee: new Set(['p3']) }))
-    expect(f.jugadores[0].hcp).toBe('—')
+    expect(f.jugadores[0].cifra).toBe('—')
     expect(f.linea).toEqual({ texto: 'Falta el tee de Jugador 3', tono: 'falta' })
   })
 
   it('sin índice: juega con 0 en el motor, pero se avisa en vez de mostrar golpes', () => {
     const [f] = filasDeLaPropuesta([m(1, 2)], ctx({ hcpDeJuego: (id) => ({ hcp: id === 'p1' ? 0 : 5, sinIndice: id === 'p1' }) }))
-    expect(f.jugadores[0].hcp).toBe('—')
+    expect(f.jugadores[0].cifra).toBe('—')
     expect(f.linea).toEqual({ texto: 'Falta el índice de Jugador 1', tono: 'falta' })
   })
 
   it('mientras se lee el HCP no se inventa un número ni una ventaja', () => {
     const [f] = filasDeLaPropuesta([m(1, 2)], ctx({ hcpDeJuego: () => null }))
-    expect(f.jugadores.map((j) => j.hcp)).toEqual(['', ''])
+    expect(f.jugadores.map((j) => j.cifra)).toEqual(['', ''])
     expect(f.linea).toBeNull()
   })
 
   it('gross o fuera de WHS: la columna es el número inscrito y no hay línea de golpes', () => {
     const [f] = filasDeLaPropuesta([m(1, 2)], ctx({ hcpDeJuego: null, numeroInscrito: (id) => (id === 'p1' ? '12,3' : null) }))
-    expect(f.jugadores.map((j) => j.hcp)).toEqual(['12,3', '—'])
+    expect(f.jugadores.map((j) => j.cifra)).toEqual(['12,3', '—'])
     expect(f.linea).toBeNull()
   })
 
