@@ -19,7 +19,7 @@ import { esFormatoSkins } from '@/golf/formats/skins/clave'
 import { esRondaCerrada } from '@/golf/ronda-libre/estado-ronda'
 import type { ReglasSkinsGuardadas } from '@/golf/ronda-libre/skins-de-ronda-nueva'
 import { validarNuevaRonda } from '@/golf/ronda-libre/validar-nueva-ronda'
-import { filasDeJugadores, perfilSugerido, verificarPerfilesSugeridos, type FilaDeJugadorDeRonda, type JugadorDeRonda } from './ronda-libre-jugadores-filas'
+import { filasDeJugadores, perfilSugerido, verificarPerfilesSugeridos, verificarTeesDeLaRonda, type FilaDeJugadorDeRonda, type JugadorDeRonda } from './ronda-libre-jugadores-filas'
 import { skinsParaCrearRonda } from './skins-ronda-nueva'
 
 /** La ronda guardada, con lo que hace falta para validar y congelar igual que al crear. */
@@ -113,6 +113,10 @@ export async function prepararEdicionDelSkins(
 
   const perfiles = await verificarPerfilesSugeridos(pedido, { userId: creadorId, context: 'ronda-libre.skins-editar.perfil-sugerido' })
   if (!perfiles.ok) return { ok: false, status: 400, error: perfiles.error }
+  const teesDeLaRonda = await verificarTeesDeLaRonda(pedido, {
+    creadorId, perfilesValidos: perfiles.validos, teesDeLaRonda: ronda.tees, context: 'ronda-libre.skins-editar.tee-de-varon',
+  })
+  if (!teesDeLaRonda.ok) return { ok: false, status: 400, error: teesDeLaRonda.error }
 
   const idsDelPedido = pedido.map(j => j.id ?? crypto.randomUUID())
   let siguiente = 0

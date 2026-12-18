@@ -127,8 +127,12 @@ const perfilesQueExisten = vi.fn(async (ids: readonly string[]) => {
   const base = perfilesEnLaBase
   return new Set(ids.filter(id => base.includes(id)))
 })
+/** Género de cada perfil (`profiles.genero`) para el tee heredado de un varón. */
+let generosEnLaBase: Record<string, string> = {}
+const generosDePerfiles = vi.fn(async (ids: readonly string[]) => new Map(ids.filter(id => id in generosEnLaBase).map(id => [id, generosEnLaBase[id]])))
 vi.mock('@/lib/data/perfiles-existentes', () => ({
   perfilesQueExisten: (ids: readonly string[]) => perfilesQueExisten(ids),
+  generosDePerfiles: (ids: readonly string[]) => generosDePerfiles(ids),
 }))
 
 // Timba libre: solo admins. Se mockea la fuente única (`isAdmin` real necesita el cliente de servicio).
@@ -425,6 +429,46 @@ describe('POST /api/ronda-libre/create — cuenta elegida para un rival (perfil_
     expect(res.status).toBe(200)
     expect(filas().map(f => f.user_id)).toEqual([CREADOR_ID, null, null])
     expect(filas().map(f => f.perfil_sugerido_id ?? null)).toEqual([null, NICO_ID, null])
+  })
+
+  describe('el rojo es solo de damas: un varón conocido sin tee propio no hereda el rojo de la ronda', () => {
+    const rojo = (jugadores: unknown[]) => payload({ formato_juego: 'stroke_play', equipos: undefined, tees: 'rojo', jugadores })
+    const conTee = (j: object, tees: string | null) => ({ ...j, tees })
+    const hereda = (j: object) => conTee(j, null)
+
+    it('rival con cuenta de varón sin tee propio: 400 pidiendo su tee, antes de crear nada', async () => {
+      perfilesEnLaBase = [NICO_ID]
+      generosEnLaBase = { [NICO_ID]: 'M', [CREADOR_ID]: 'F' }
+      const res = await POST(req(rojo([conTee(jugador('Ana', CREADOR_ID), 'rojo'), hereda(conCuenta('Nico', NICO_ID))])))
+      expect(res.status).toBe(400)
+      expect((await res.json()).error).toBe('Elige el tee de Nico: el rojo es solo de damas.')
+      expect(llamadas.filter(l => l.op === 'insert')).toHaveLength(0)
+    })
+
+    it('creador varón sin tee propio: 400; con el rojo elegido por él (explícito) se respeta', async () => {
+      generosEnLaBase = { [CREADOR_ID]: 'M' }
+      const sinTee = await POST(req(rojo([hereda(jugador('Juanjo', CREADOR_ID)), hereda(jugador('Tomás'))])))
+      expect(sinTee.status).toBe(400)
+      expect((await sinTee.json()).error).toBe('Elige el tee de Juanjo: el rojo es solo de damas.')
+      const elegido = await POST(req(rojo([conTee(jugador('Juanjo', CREADOR_ID), 'rojo'), hereda(jugador('Tomás'))])))
+      expect(elegido.status).toBe(200)
+    })
+
+    it('invitado (sin género conocido), dama, o un varón con su propio tee: hereda o juega el suyo como siempre', async () => {
+      perfilesEnLaBase = [NICO_ID, PEDRO_ID]
+      generosEnLaBase = { [CREADOR_ID]: 'F', [NICO_ID]: 'F', [PEDRO_ID]: 'M' }
+      const res = await POST(req(rojo([conTee(jugador('Ana', CREADOR_ID), 'rojo'), hereda(jugador('Tomás')), hereda(conCuenta('Nico', NICO_ID)), conTee(conCuenta('Pedro', PEDRO_ID), 'azul')])))
+      expect(res.status).toBe(200)
+      expect((escrituras('ronda_libre_jugadores')[0].payload as Array<{ tees: string }>).map(f => f.tees)).toEqual(['rojo', 'rojo', 'rojo', 'azul'])
+    })
+
+    it('con un tee de la ronda que no es rojo no se lee ningún género', async () => {
+      generosDePerfiles.mockClear()
+      generosEnLaBase = { [CREADOR_ID]: 'M' }
+      const res = await POST(req(stroke([jugador('Juanjo', CREADOR_ID), jugador('Tomás')])))
+      expect(res.status).toBe(200)
+      expect(generosDePerfiles).not.toHaveBeenCalled()
+    })
   })
 
   it('una cuenta que no existe es 400 con el nombre del rival, antes de crear nada', async () => {

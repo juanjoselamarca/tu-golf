@@ -8,6 +8,8 @@
 // Por eso un tee pertenece a la combinación si sus recorridos son el MISMO
 // CONJUNTO que los elegidos, sin importar el orden.
 
+import { teeHeredadoPara } from './tee-solo-damas'
+
 /** Lo mínimo que se necesita de un tee para filtrarlo. */
 interface TeeConNombre {
   nombre: string
@@ -62,18 +64,26 @@ export function teesDeLosRecorridos<T extends TeeConNombre>(tees: T[], recorrido
  *   3. blanco; 4. el primero publicado.
  * Devuelve `null` si no hay tees (la cancha no publica ninguno): el caller
  * conserva lo que tenía.
+ *
+ * `genero` = el de quien juega ese tee (el creador, para el tee de la ronda). Los pasos 2 a 4 son una sugerencia
+ * (implícita): nunca le sugieren a un varón un tee que no existe para él (el rojo, `teeHeredadoPara`). El paso 1 es
+ * lo que ya eligió y se respeta. Sin otro tee que sugerirle: null.
  */
 export function teeSugerido<T extends TeeConNombre>(
   tees: T[],
   recorridos: string[],
   teeActual: string | null | undefined,
+  genero?: string | null,
 ): string | null {
   const disponibles = teesDeLosRecorridos(tees, recorridos)
   if (disponibles.length === 0) return null
-  const nombres = disponibles.map(t => normalizar(t.nombre))
+  const todos = disponibles.map(t => normalizar(t.nombre))
 
   const actual = teeActual ? normalizar(teeActual) : null
-  if (actual && nombres.includes(actual)) return actual
+  if (actual && todos.includes(actual)) return actual
+
+  const nombres = todos.filter(n => teeHeredadoPara(n, genero) != null)
+  if (nombres.length === 0) return null
 
   if (actual) {
     const mismoColor = nombres.find(n => colorDeTee(n) === colorDeTee(actual))

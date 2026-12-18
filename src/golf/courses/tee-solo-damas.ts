@@ -13,8 +13,10 @@
 //   - ELEGIDO a mano («Rojo · Damas»: el organizador en el panel de un torneo, el creador de una ronda libre en la
 //     tarjeta del jugador) se respeta para CUALQUIERA, varón incluido, y se mide con la carta y el rating de DAMAS.
 //     Quien elige ve la etiqueta «· Damas»: sabe lo que asigna.
-//   - HEREDADO o implícito NUNCA llega a un varón: el tee del torneo o el default de la categoría (`resolve-player-tee`:
-//     sin tee, y el gate de inicio lo pide), el tee habitual del perfil, el recálculo y el banner de tee
+//   - HEREDADO o implícito NUNCA llega a un varón (`teeHeredadoPara`, la misma regla en los dos lados): el tee del
+//     torneo o el default de la categoría (`resolve-player-tee`: sin tee, y el gate de inicio lo pide), el tee de la
+//     ronda libre para un jugador sin tee propio (el servidor responde 400 pidiendo su tee y su tarjeta en el
+//     formulario dice «Elige tee»), el tee que el asistente preselecciona (`teeSugerido`), el tee habitual del perfil, el recálculo y el banner de tee
 //     (`resolverRatingsDeLaFicha`: null), «repetir ronda» (`fetchRondasRecientes`: cae al tee sugerido), y el import de
 //     tarjetas y el coach (`resolveTeeRatingsForCourse`: null). Ninguno de esos caminos tiene a alguien que haya visto
 //     «Rojo · Damas» y lo haya elegido para ese varón, así que no se adivina un rating que no es el suyo.
@@ -40,6 +42,17 @@ export function esTeeRojo(nombre: string | null | undefined): boolean {
  */
 export function teeNoExisteParaElGenero(nombre: string | null | undefined, genero: string | null | undefined): boolean {
   return normalizeGender(genero) === 'M' && esTeeRojo(nombre)
+}
+
+/**
+ * El tee HEREDADO que le toca a un jugador sin tee propio (el del torneo, el default de la categoría, el de la ronda
+ * libre): ese mismo, salvo que no exista para su género (`teeNoExisteParaElGenero`), y entonces null = el jugador
+ * tiene que elegir el suyo. FUENTE ÚNICA de la herencia, para torneo (`resolvePlayerTee`) y ronda libre
+ * (`verificarTeesDeLaRonda`, la tarjeta del jugador en el formulario).
+ */
+export function teeHeredadoPara(heredado: string | null | undefined, genero: string | null | undefined): string | null {
+  if (!heredado) return null
+  return teeNoExisteParaElGenero(heredado, genero) ? null : heredado
 }
 
 /** Fila de `course_tees` que no debe existir: un rojo con `genero='M'`. */

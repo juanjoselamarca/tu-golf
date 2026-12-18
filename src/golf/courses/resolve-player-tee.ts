@@ -23,7 +23,7 @@
 // render haría que el handicap dependa de quién mira el board.
 
 import { normalizeGender, type CourseGender } from './gender-variant'
-import { sinRojoDeVarones, teeNoExisteParaElGenero } from './tee-solo-damas'
+import { sinRojoDeVarones, teeHeredadoPara } from './tee-solo-damas'
 
 export interface CourseTeeRow {
   id: string
@@ -96,11 +96,8 @@ export interface ResolvePlayerTeeResult {
  * en que vinieron (la cancha del torneo primero).
  */
 function findByName(courseTees: CourseTeeRow[], name: string, gender: CourseGender | null | undefined): CourseTeeRow | null {
-  // Rojo para un varón NO existe (decisión de producto 18-dic, `tee-solo-damas.ts`): heredado del torneo o de la
-  // categoría, cuenta como sin tee y el gate de inicio lo pide. No se cae a la fila rojo/F (rating de damas).
-  // Elegido A MANO por el organizador sí se respeta (`?? manual` y `deOtraCarta` en `resolvePlayerTee`): se mide con la
-  // carta de damas. La regla completa, en la cabecera de `tee-solo-damas.ts`.
-  if (teeNoExisteParaElGenero(name, gender)) return null
+  // Las filas rojo/M ya salieron de la lista (`sinRojoDeVarones`): un rojo elegido a mano por el organizador encuentra
+  // la fila rojo/F (se mide con la carta de damas). El heredado lo filtra `teeHeredadoPara` antes de llegar acá.
   const target = name.toLowerCase()
   const candidates = courseTees.filter((ct) => ct.nombre.toLowerCase() === target)
   if (candidates.length === 0) return null
@@ -134,12 +131,16 @@ export function resolvePlayerTee(entrada: ResolvePlayerTeeInput): ResolvePlayerT
       return { tee: findByName(input.courseTees, manual.nombre, genero) ?? manual, source: 'manual' }
     }
   }
-  if (input.categoryDefaultTeeColor) {
-    const t = findByName(input.courseTees, input.categoryDefaultTeeColor, input.playerGender)
+  // Heredados: rojo para un varón NO existe (decisión de producto 18-dic, `tee-solo-damas.ts`); cuenta como sin tee y
+  // el gate de inicio lo pide. No se cae a la fila rojo/F (rating de damas).
+  const deLaCategoria = teeHeredadoPara(input.categoryDefaultTeeColor, input.playerGender)
+  if (deLaCategoria) {
+    const t = findByName(input.courseTees, deLaCategoria, input.playerGender)
     if (t) return { tee: t, source: 'category' }
   }
-  if (input.tournamentTeesGlobal) {
-    const t = findByName(input.courseTees, input.tournamentTeesGlobal, input.playerGender)
+  const delTorneo = teeHeredadoPara(input.tournamentTeesGlobal, input.playerGender)
+  if (delTorneo) {
+    const t = findByName(input.courseTees, delTorneo, input.playerGender)
     if (t) return { tee: t, source: 'global' }
   }
   return { tee: null, source: 'none' }
