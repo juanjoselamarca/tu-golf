@@ -12,6 +12,9 @@ import type { unionPendienteDeLaUrl } from '@/lib/dos-formatos-cliente'
 import type { DondeSeArregla } from '@/lib/data/tournaments/para-jugar'
 import { useCapitanesDeLaCopa } from '../../hooks/useCapitanesDeLaCopa'
 import { resumenDeLaPropuesta } from '../../hooks/matchesPropuestos'
+import { resumenDeLosEquipos } from '../../hooks/equiposPropuestos'
+import type { PropuestaDeEquiposDelPanel } from '../../hooks/usePropuestaDeEquipos'
+import { EquiposPropuestos } from './EquiposPropuestos'
 import type { PestanaDelPanel } from '../../hooks/usePestanaDelPanel'
 import type { PropuestaDelPanel } from '../../hooks/usePropuestaDeMatches'
 import type { ParaJugar } from '../../hooks/useParaJugar'
@@ -71,6 +74,16 @@ interface Props {
     onAbrir: () => void
     onCerrar: () => void
   } | null
+  /** Los equipos que la app propone (pantalla 12); null = nada que proponer. La fila «Parejas/Equipos y anotadores» la abre. */
+  equipos: {
+    datos: PropuestaDeEquiposDelPanel
+    /** Escribe la propuesta; true = quedó armada (la pantalla se cierra). */
+    onUsar: () => Promise<boolean>
+    ocupado: boolean
+    abierta: boolean
+    onAbrir: () => void
+    onCerrar: () => void
+  } | null
 }
 
 /**
@@ -118,11 +131,11 @@ export function laFilaDelHcp(
 }
 
 export function PanelAntesDeIniciar(p: Props) {
-  const { tournament: t, irA, propuesta } = p
+  const { tournament: t, irA, propuesta, equipos } = p
   const accionDe = (donde: DondeSeArregla): AccionDeLaFila => {
     if (donde === 'editar') return { tipo: 'ir', href: rutaEditarTorneo(t.slug) }
     // Sin propuesta (se acaba de armar en otro teléfono) la fila lleva a Grupos, donde se ve lo que quedó.
-    return { tipo: 'tocar', onTocar: () => irALaFila(donde, { irA, editar: () => {}, abrirPropuesta: propuesta?.onAbrir ?? null }) }
+    return { tipo: 'tocar', onTocar: () => irALaFila(donde, { irA, editar: () => {}, abrirPropuesta: propuesta?.onAbrir ?? equipos?.onAbrir ?? null }) }
   }
   const invitacion = buildInvitacionAlTorneoShare({ tournamentName: t.name, slug: t.slug, portada: p.inscripcion.portada })
   const vinculo = p.dosFormatos.vinculo
@@ -177,6 +190,28 @@ export function PanelAntesDeIniciar(p: Props) {
           ocupado={propuesta.ocupado}
           onCambiar={() => { propuesta.onCerrar(); irA('grupos') }}
           onUsar={() => { void propuesta.onUsar().then((ok) => { if (ok) propuesta.onCerrar() }) }}
+        />
+      )}
+      {equipos && (
+        <EquiposPropuestos
+          abierto={equipos.abierta}
+          onCerrar={equipos.onCerrar}
+          resumen={resumenDeLosEquipos(equipos.datos.propuesta, {
+            inscripcionCerrada: p.inscripcion.variante === 'cerrada', aprobados: p.inscripcion.aprobados, cupo: p.inscripcion.cupo, unidad: equipos.datos.unidad,
+          })}
+          filas={equipos.datos.filas}
+          conHcp={equipos.datos.hcp.estado !== 'sin-columna'}
+          errorDeHcp={equipos.datos.hcp.estado === 'error'}
+          onReintentarHcp={equipos.datos.reintentarHcp}
+          sinEquipo={equipos.datos.propuesta.sinEquipo.map((j) => j.nombre)}
+          unidad={equipos.datos.unidad}
+          trio={equipos.datos.propuesta.candidatoAlTrio ? {
+            aprobados: equipos.datos.aprobados, nombre: equipos.datos.propuesta.candidatoAlTrio.nombre, conOficial: equipos.datos.conOficial,
+            eleccion: equipos.datos.eleccion, equipo: equipos.datos.propuesta.equipos.find((e) => e.trio)?.nombre ?? null, elegir: equipos.datos.elegir,
+          } : null}
+          ocupado={equipos.ocupado}
+          onCambiar={() => { equipos.onCerrar(); irA('grupos') }}
+          onUsar={() => { void equipos.onUsar().then((ok) => { if (ok) equipos.onCerrar() }) }}
         />
       )}
       {p.esCopa ? (

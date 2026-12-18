@@ -20,6 +20,7 @@ import { trioConAsignacionOficial } from '../hooks/terceroEnLaPareja'
 import { useContextoDelPanel } from '../hooks/contextoDelPanel'
 import { usePestanaDelPanel } from '../hooks/usePestanaDelPanel'
 import { useArmadoRapido, type ArmadoHecho } from '../hooks/useArmadoRapido'
+import { tamanoDelEquipoDelArmado } from '../hooks/usePropuestaDeEquipos'
 import type { Category, Player, Tournament, TournamentGroup } from '../types'
 import { inputStyle } from '../styles'
 import { ArmadoRapido, botonPrincipal } from './ArmadoRapido'
@@ -55,7 +56,7 @@ function Armado({ players, groups, categories, tournament, avisar, secundario = 
   const esMatchPlay = isMatchPlayFormat(formato)
   const equipos = isTeamFormat(tournament.format)
   const lados = esMatchPlay ? ladosDeLaCopa(categories) : null
-  const tamanoDelEquipo = equipos ? maxJugadoresDelGrupo(formato, tournament.team_config?.size ?? null) ?? tournament.team_config?.size ?? 2 : null
+  const tamanoDelEquipo = equipos ? tamanoDelEquipoDelArmado(formato, tournament.team_config) : null
   const unidad = unidadDelGrupo(esMatchPlay, equipos, tamanoDelEquipo)
 
   const [orden, setOrden] = useState<OrdenDelArmado>('lista')

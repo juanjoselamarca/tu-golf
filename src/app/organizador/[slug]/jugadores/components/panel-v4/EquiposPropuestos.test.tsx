@@ -1,0 +1,75 @@
+import { describe, it, expect, vi } from 'vitest'
+import { render, screen, fireEvent, within } from '@testing-library/react'
+import type { FilaDelEquipoPropuesto } from '../../hooks/equiposPropuestos'
+import { EquiposPropuestos } from './EquiposPropuestos'
+
+const fila = (n: number, o: Partial<FilaDelEquipoPropuesto> = {}): FilaDelEquipoPropuesto => ({
+  id: `nuevo:${n}`, nombre: `Pareja ${n}`, jugadores: `Jugador ${2 * n - 1} y Jugador ${2 * n}`, hora: '08:30',
+  anota: `Anota: Jugador ${2 * n - 1}`, cifra: '5.4', trio: false, ...o,
+})
+
+function montar(o: Partial<Parameters<typeof EquiposPropuestos>[0]> = {}) {
+  const props = {
+    abierto: true, onCerrar: vi.fn(), onCambiar: vi.fn(), onUsar: vi.fn(), ocupado: false, conHcp: true, errorDeHcp: false,
+    onReintentarHcp: vi.fn(), sinEquipo: [] as string[], unidad: { uno: 'pareja', varios: 'parejas' }, trio: null,
+    resumen: { titulo: 'Cerró la inscripción: 4 de 4.', detalle: 'Armamos 2 parejas con su salida.' },
+    filas: [fila(1), fila(2, { cifra: '12' })],
+    ...o,
+  }
+  render(<EquiposPropuestos {...props} />)
+  return props
+}
+
+describe('EquiposPropuestos (pantalla 12)', () => {
+  it('par: resumen, equipos con jugadores, HCP, salida y anotador; Cambiar y Usar', () => {
+    const p = montar()
+    const d = screen.getByRole('dialog', { name: 'Equipos' })
+    expect(d.textContent).toContain('Cerró la inscripción: 4 de 4.')
+    const filas = within(d).getAllByTestId('equipo-propuesto')
+    expect(filas[0].textContent).toContain('Jugador 1 y Jugador 2')
+    expect(filas[0].textContent).toContain('Sale 08:30 · Anota: Jugador 1')
+    expect(filas[1].textContent).toContain('12')
+    fireEvent.click(screen.getByRole('button', { name: 'Usar estos equipos' }))
+    expect(p.onUsar).toHaveBeenCalledTimes(1)
+    fireEvent.click(screen.getByRole('button', { name: 'Cambiar' }))
+    expect(p.onCambiar).toHaveBeenCalledTimes(1)
+  })
+
+  it('mejor bola (sin HCP de equipo): no va la columna HCP', () => {
+    montar({ conHcp: false })
+    expect(screen.queryByText('HCP')).toBeNull()
+  })
+
+  it('impar sin elegir: aviso rojo, «Sin pareja», un solo botón apagado hasta responder la pregunta', () => {
+    const elegir = vi.fn()
+    const p = montar({
+      sinEquipo: ['Jugador 5'],
+      trio: { aprobados: 5, nombre: 'Jugador 5', conOficial: true, eleccion: null, equipo: null, elegir },
+    })
+    expect(screen.getByTestId('sin-equipo').textContent).toContain('Sin pareja')
+    expect(screen.queryByRole('button', { name: 'Cambiar' })).toBeNull()
+    const usar = screen.getByRole('button', { name: 'Usar estos equipos' }) as HTMLButtonElement
+    expect(usar.disabled).toBe(true)
+    fireEvent.click(usar)
+    expect(p.onUsar).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByTestId('trio-sumar'))
+    expect(elegir).toHaveBeenCalledWith('trio')
+    fireEvent.click(screen.getByTestId('trio-esperar'))
+    expect(elegir).toHaveBeenCalledWith('esperar')
+  })
+
+  it('impar con trío elegido: se puede usar y cambiar la respuesta', () => {
+    const elegir = vi.fn()
+    montar({ trio: { aprobados: 5, nombre: 'Jugador 5', conOficial: true, eleccion: 'trio', equipo: 'Pareja 2', elegir } })
+    expect((screen.getByRole('button', { name: 'Usar estos equipos' }) as HTMLButtonElement).disabled).toBe(false)
+    expect(document.body.textContent).toContain('Jugador 5 juega en Pareja 2, de 3.')
+    fireEvent.click(screen.getByTestId('trio-cambiar'))
+    expect(elegir).toHaveBeenCalledWith(null)
+  })
+
+  it('sin HCP leído: ofrece reintentar', () => {
+    const p = montar({ errorDeHcp: true })
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
+    expect(p.onReintentarHcp).toHaveBeenCalledTimes(1)
+  })
+})

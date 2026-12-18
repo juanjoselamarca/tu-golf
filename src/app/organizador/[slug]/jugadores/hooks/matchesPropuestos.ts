@@ -63,7 +63,8 @@ function lineaDelMatch(m: MatchPropuesto, c: ContextoDeLaPropuesta): LineaDelMat
   return { texto: `${quien.nombre} recibe ${v.golpes}`, tono: 'recibe' }
 }
 
-function anotaDe(userId: string | null, c: ContextoDeLaPropuesta): string {
+/** «Anota: Jugador 1», «Anota: tú», «Anota: otra cuenta» o «Sin anotador». Lo usan los matches y los equipos propuestos. */
+export function textoDelAnotador(userId: string | null, c: Pick<ContextoDeLaPropuesta, 'nombreDeCuenta' | 'organizerId'>): string {
   if (!userId) return 'Sin anotador'
   const nombre = c.nombreDeCuenta(userId)
   if (nombre) return `Anota: ${nombre}`
@@ -85,7 +86,7 @@ export function filasDeLaPropuesta(matches: readonly MatchPropuesto[], c: Contex
     hora: m.hora,
     jugadores: m.jugadores.map((j) => ({ id: j.id, nombre: j.nombre, lado: j.lado, cifra: hcpDeLaColumna(j.id, c) })),
     linea: lineaDelMatch(m, c),
-    anota: anotaDe(m.anotadorUserId, c),
+    anota: textoDelAnotador(m.anotadorUserId, c),
   }))
 }
 
@@ -96,9 +97,14 @@ export function filasDeLaPropuesta(matches: readonly MatchPropuesto[], c: Contex
 export function resumenDeLaPropuesta(d: {
   inscripcionCerrada: boolean; aprobados: number; cupo: number | null; matches: number; equipos: [string, string]
 }): { titulo: string; detalle: string } {
-  const titulo = d.inscripcionCerrada
-    ? `Cerró la inscripción: ${d.aprobados}${d.cupo != null ? ` de ${d.cupo}` : ''}.`
-    : `${d.aprobados} ${d.aprobados === 1 ? 'inscrito' : 'inscritos'}.`
+  const titulo = tituloDelCierre(d)
   const n = `${d.matches} ${d.matches === 1 ? 'match' : 'matches'}`
   return { titulo, detalle: `Armamos ${n}, ${d.equipos[0]} contra ${d.equipos[1]}, con HCP parecido.` }
+}
+
+/** «Cerró la inscripción: 12 de 12.» o, si los inscribe el comité, «12 inscritos.»: la cabeza de las dos propuestas. */
+export function tituloDelCierre(d: { inscripcionCerrada: boolean; aprobados: number; cupo: number | null }): string {
+  return d.inscripcionCerrada
+    ? `Cerró la inscripción: ${d.aprobados}${d.cupo != null ? ` de ${d.cupo}` : ''}.`
+    : `${d.aprobados} ${d.aprobados === 1 ? 'inscrito' : 'inscritos'}.`
 }

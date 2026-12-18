@@ -538,7 +538,7 @@ describe('useArmadoRapido · «Usar estos equipos» (pantalla 12)', () => {
     const h = montarEquipos(siete)
     const vista = huella(siete, 'trio')
     await act(async () => { await h.result.current.armarGrupos({ ...de2, propuesta: { huella: vista, eleccion: 'trio' } }) })
-    const entradas = db.addPlayersToGroups.mock.calls[0][1] as Array<{ groupId: string; playerId: string }>
+    const entradas = (db.addPlayersToGroups.mock.calls[0] as unknown[])[1] as Array<{ groupId: string; playerId: string }>
     const creados = (db.createGroups.mock.calls[0][1] as Array<{ name: string }>).map((g) => `nuevo-${g.name}`)
     expect(creados).toHaveLength(3)
     expect(entradas.filter((e) => e.groupId === creados[2]).map((e) => e.playerId)).toEqual(['5', '6', '7'])
@@ -548,7 +548,7 @@ describe('useArmadoRapido · «Usar estos equipos» (pantalla 12)', () => {
   it('«Esperar»: arma las parejas y deja al séptimo sin pareja', async () => {
     const h = montarEquipos(siete)
     await act(async () => { await h.result.current.armarGrupos({ ...de2, propuesta: { huella: huella(siete, 'esperar'), eleccion: 'esperar' } }) })
-    const entradas = db.addPlayersToGroups.mock.calls[0][1] as Array<{ playerId: string }>
+    const entradas = (db.addPlayersToGroups.mock.calls[0] as unknown[])[1] as Array<{ playerId: string }>
     expect(entradas.map((e) => e.playerId)).toEqual(['1', '2', '3', '4', '5', '6'])
   })
 
