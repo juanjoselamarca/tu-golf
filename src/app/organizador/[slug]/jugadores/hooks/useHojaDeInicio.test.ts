@@ -6,7 +6,7 @@ import type { PlayerRow } from '@/lib/data/tournaments/players'
 import type { CourseTeeRow } from '@/golf/courses/resolve-player-tee'
 import type { Player, Tournament, TournamentGroup } from '../types'
 
-const tee = (id: string, nombre: string): CourseTeeRow => ({ id, nombre, genero: 'M', course_rating: 70, slope_rating: 120 } as unknown as CourseTeeRow)
+const tee = (id: string, nombre: string): CourseTeeRow => ({ id, nombre, genero: 'M', rating: 70, slope: 120, yardaje_total: null })
 const fila = (id: string, o: Partial<PlayerRow> = {}): PlayerRow => ({
   id, tournament_id: 't', user_id: null, category_id: null, player_name: id, handicap_at_registration: 10, status: 'approved',
   tee_id: null, genero: 'M', profiles: null, categories: null, ...o,
