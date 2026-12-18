@@ -190,7 +190,10 @@ describe('/torneo/[slug]/unirse · invitación v4', () => {
   })
 
   it('invitado sin sesión: el error va sobre «Inscribirme como invitado», una sola vez', () => {
-    estado.actual = { ...CON_SESION, authenticated: false, profile: null, error: 'Ese nombre ya está inscrito.' }
+    estado.actual = {
+      ...CON_SESION, authenticated: false, profile: null, error: 'Ese nombre ya está inscrito.',
+      teeDelInvitado: { courseTees: [], teeId: null, onTee: () => {} },
+    }
     render(<UnirsePage />)
     const alertas = screen.getAllByRole('alert')
     expect(alertas).toHaveLength(1)
