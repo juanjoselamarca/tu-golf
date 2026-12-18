@@ -175,3 +175,18 @@ describe('a shared-ball round: one notification per team', () => {
     expect(buildTeamsFinalNotification(round, []).body).toBe(SPECTATOR_COPY.noScoresYet)
   })
 })
+
+describe('lastName con un número al final', () => {
+  it('«Invitado 1» va entero: el número es lo que lo distingue (no «Invitado»)', async () => {
+    const { lastName } = await import('./spectator')
+    expect(lastName('Invitado 1')).toBe('Invitado 1')
+    expect(lastName('Invitado 2')).toBe('Invitado 2')
+    expect(lastName('Juan Pérez 2')).toBe('Pérez 2')
+  })
+  it('los nombres reales no cambian', async () => {
+    const { lastName } = await import('./spectator')
+    expect(lastName('Juan José Lamarca')).toBe('Lamarca')
+    expect(lastName('Alfonso Chadwick Sr.')).toBe('Chadwick')
+    expect(lastName('Pancho')).toBe('Pancho')
+  })
+})

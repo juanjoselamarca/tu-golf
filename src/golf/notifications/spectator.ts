@@ -113,6 +113,9 @@ export function sortSpectatorPlayers(players: SpectatorPlayer[]): SpectatorPlaye
  */
 export function lastName(nombre: string): string {
   const p = partesDelNombre(nombre)
+  // Un número al final es cola (nunca apellido) y es lo que distingue a uno de otro: va con él. «Invitado 1» entero
+  // (antes «Invitado»), «Juan Pérez 2» → «Pérez 2» (antes «2»).
+  if (p.sufijo && /^\d+$/.test(p.sufijo)) return p.apellido ? `${p.apellido} ${p.sufijo}` : p.completo
   if (p.apellido) return p.apellido
   // Sin apellido (una palabra, o un equipo «Los Tigres»): la última palabra sin la cola, como siempre.
   const sinCola = p.sufijo ? p.completo.slice(0, p.completo.length - p.sufijo.length).trim() : p.completo
