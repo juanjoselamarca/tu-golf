@@ -22,7 +22,7 @@ const ryder = {
 
 function entrada(o: Partial<ArgsParaJugar> & { players: Player[] }) {
   const base: ArgsParaJugar = {
-    tournament: ryder, status: 'open', lista: null, groups: [], categorias, courseTees: [tee('t1', 'Azul')], inscribeElComite: false, ...o,
+    tournament: ryder, status: 'open', lista: null, groups: [], categorias, courseTees: [tee('t1', 'Azul')], inscribeElComite: false, propuestos: 0, ...o,
   }
   const lista = listaDeChequeoDeInicio({ format: 'match_play', players: base.players, groups: base.groups, torneo: { categorias } })
   return entradaParaJugar({ ...base, lista })

@@ -44,6 +44,7 @@ import { RevisarEIniciarSheet } from './components/RevisarEIniciarSheet'
 import { errorDeLecturaDeInicio, useHojaDeInicio } from './hooks/useHojaDeInicio'
 import { useAnotadorDeGrupos } from './hooks/useAnotadorDeGrupos'
 import { useArmadoRapido } from './hooks/useArmadoRapido'
+import { usePropuestaDeMatches } from './hooks/usePropuestaDeMatches'
 import { useHcpDeJuegoDelMatch } from './hooks/useHcpDeJuegoDelMatch'
 import { useHoyosDelTorneo } from './hooks/useHoyosDelTorneo'
 import { TarjetaDelOtroFormato } from './components/TarjetaDelOtroFormato'
@@ -295,6 +296,12 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories,
     tournament, players, lados: ladosDeCopa, gruposFijos: !rearmable, fetchGroups, onHandicapBorrado: handicapDeParejas.releer,
     horario: { inicio: teeStartTime, intervalo: teeInterval, porSalida: gruposPorSalida },
   })
+  // Pantalla 7: los matches que la app propone con los inscritos sin match (copa); la fila de matches la abre.
+  const propuesta = usePropuestaDeMatches({
+    tournament, players, groups, lados: ladosDeCopa, activo: rearmable && torneoSinEmpezar(tournamentStatus) && gruposCargados,
+    horario: { inicio: teeStartTime, intervalo: teeInterval, porSalida: gruposPorSalida },
+    hcpDeJuego, courseTees: tees.courseTees, nombresDeAnotadores: anotadorDeGrupos?.nombres ?? null,
+  })
   const hojaDeInicio = useHojaDeInicio({
     tournament, players, groups, gruposCargados, courseTees: tees.courseTees, teesCargados: tees.cargados, categorias: categories,
   })
@@ -303,6 +310,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories,
   const errorDeLectura = errorDeLecturaDeInicio({ tees: tees.errorAlCargar, grupos: errorAlCargarGrupos, reintentarTees: tees.reintentar, reintentarGrupos: () => { void fetchGroups() } })
   const paraJugar = useParaJugar({
     tournament, status: tournamentStatus, lista: hojaDeInicio.lista, players, groups, categorias: categories, courseTees: tees.courseTees, inscribeElComite: avisaInscribeElComite,
+    propuestos: propuesta?.filas.length ?? 0,
   })
   // Antes de iniciar, «Preparar» es el panel v4 (pantallas 4, 8 y 10): su cabeza y su pie reemplazan el encabezado con
   // pestañas y la barra de acciones; el resto de las pestañas sigue igual (a ellas llevan sus filas).
@@ -338,6 +346,10 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories,
             }}
             irA={irA} esCopa={esCopa} claveDeCapitanes={players.map((p) => `${p.id}:${p.category_id}:${p.status}`).join(',')}
             dosFormatos={dosFormatos} unionPendiente={unionPendiente} members={members}
+            propuesta={propuesta && ladosDeCopa ? {
+              datos: propuesta, equipos: { A: ladosDeCopa.A.nombre, B: ladosDeCopa.B.nombre },
+              onUsar: armado.armarMatches, ocupado: armado.ocupado != null,
+            } : null}
           />
         )}
         {pestana === 'preparar' && !panelV4 && (
