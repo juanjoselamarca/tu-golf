@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { renderHook } from '@testing-library/react'
-import { idsSinTee, useHojaDeInicio, errorDeLecturaDeInicio, TEXTO_GRUPOS_SIN_LEER, TEXTO_TEES_SIN_LEER, TEXTO_TEES_Y_GRUPOS_SIN_LEER } from './useHojaDeInicio'
+import { useHojaDeInicio, errorDeLecturaDeInicio, TEXTO_GRUPOS_SIN_LEER, TEXTO_TEES_SIN_LEER, TEXTO_TEES_Y_GRUPOS_SIN_LEER } from './useHojaDeInicio'
+import { idsSinTee } from '@/golf/courses/jugadores-sin-tee'
 import type { PlayerRow } from '@/lib/data/tournaments/players'
 import type { CourseTeeRow } from '@/golf/courses/resolve-player-tee'
 import type { Player, Tournament, TournamentGroup } from '../types'
