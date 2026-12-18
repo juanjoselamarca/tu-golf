@@ -11,6 +11,8 @@ interface Args {
   /** Recorridos elegidos en canchas de 27/36 hoyos. */
   recorridos: string[]
   teeGlobal: string
+  /** Género del creador (el tee de la ronda es el suyo): a un varón no se le sugiere el rojo. */
+  generoDelCreador: string | null
   onTeeGlobal: (tee: string) => void
   rivales: RivalDelCreador[]
   onTeeDeRival: (idx: number, tee: string) => void
@@ -26,9 +28,9 @@ interface Args {
  * hoyos, cambiar de combinación dejaba un tee de OTRA combinación elegido.
  * Ahora sólo se corrige un tee que ya no existe, y se prefiere el mismo color.
  */
-export function useTeesCoherentes({ tees, recorridos, teeGlobal, onTeeGlobal, rivales, onTeeDeRival }: Args) {
+export function useTeesCoherentes({ tees, recorridos, teeGlobal, generoDelCreador, onTeeGlobal, rivales, onTeeDeRival }: Args) {
   useEffect(() => {
-    const global = teeSugerido(tees, recorridos, teeGlobal)
+    const global = teeSugerido(tees, recorridos, teeGlobal, generoDelCreador)
     if (global && global !== teeGlobal) onTeeGlobal(global)
 
     rivales.forEach((rival, idx) => {
@@ -40,5 +42,5 @@ export function useTeesCoherentes({ tees, recorridos, teeGlobal, onTeeGlobal, ri
     // Los callbacks son setters del formulario; incluirlos obligaría a
     // memoizarlos sin cambiar nada de lo que este efecto decide.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tees, recorridos, teeGlobal, rivales])
+  }, [tees, recorridos, teeGlobal, generoDelCreador, rivales])
 }

@@ -20,6 +20,8 @@ import { leerReglasSkins } from '@/golf/ronda-libre/skins-del-scorer'
 export interface PerfilCreador {
   nombre: string
   indice: number | null
+  /** `profiles.genero`: el asistente no le sugiere a un varón un tee que no existe para él (`teeSugerido`). */
+  genero: string | null
 }
 
 export interface RondaReciente {
@@ -106,13 +108,14 @@ export async function fetchPerfilCreador(
   const supabase = createClient()
   const { data } = await supabase
     .from('profiles')
-    .select('name, indice')
+    .select('name, indice, genero')
     .eq('id', userId)
     .single()
 
   return {
     nombre: data?.name || fallback,
     indice: data?.indice ?? null,
+    genero: (data?.genero as string | null | undefined) ?? null,
   }
 }
 

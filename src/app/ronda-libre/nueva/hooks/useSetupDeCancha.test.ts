@@ -37,6 +37,7 @@ function usePagina(inicial: { courseId: string | null; tee: string; rivalTee: st
     tees: setup.tees,
     recorridos: setup.recorridosElegidos,
     teeGlobal: tee,
+    generoDelCreador: null,
     onTeeGlobal,
     rivales,
     onTeeDeRival: (idx, t) => setRivales(rs => rs.map((r, i) => (i === idx ? { ...r, tees: t } : r))),

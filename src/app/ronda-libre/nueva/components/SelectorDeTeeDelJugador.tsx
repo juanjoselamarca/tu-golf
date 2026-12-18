@@ -4,11 +4,12 @@ import { teeLabel } from '@/golf/courses/category-tee-options'
 import { colorDeTee } from '@/golf/courses/tees-de-recorridos'
 import { nombreDeLaCarta, normalizeGender } from '@/golf/courses/gender-variant'
 import type { CourseTee } from '@/lib/data/ronda-libre-nueva'
-import { colores, input } from './estilos'
+import { colores, input, inputQueBloquea } from './estilos'
 
 interface Props {
   tees: CourseTee[]
-  valor: string
+  /** null = el jugador tiene que elegir su tee (no puede heredar el de la ronda): se muestra «Elige tee». */
+  valor: string | null
   onElegir: (tee: string) => void
   etiquetaAccesible: string
 }
@@ -31,9 +32,10 @@ export function SelectorDeTeeDelJugador({ tees, valor, onElegir, etiquetaAccesib
 
   return (
     <select
-      value={valor}
+      value={valor ?? ''}
       onChange={e => onElegir(e.target.value)}
       aria-label={etiquetaAccesible}
+      aria-invalid={valor == null}
       title="Tee de salida"
       style={{
         ...input,
@@ -42,8 +44,10 @@ export function SelectorDeTeeDelJugador({ tees, valor, onElegir, etiquetaAccesib
         fontSize: '16px',
         cursor: 'pointer',
         color: colores.texto,
+        ...(valor == null ? inputQueBloquea : null),
       }}
     >
+      {valor == null && <option value="" disabled>Elige tee</option>}
       {tees.map(t => {
         const val = t.nombre.toLowerCase()
         const nombre = teeLabel(bastaElColor ? colorDeTee(val) : val)

@@ -15,7 +15,7 @@ import type { ConfigSkins } from '@/golf/formats/skins'
 import { MENSAJE_NETO_PRO, MENSAJE_PLAN_NO_VERIFICADO } from '@/golf/billing/modo-por-plan'
 import type { FormaDeLaRonda } from '@/golf/ronda-libre/forma-de-la-ronda'
 import { nombreVisibleDeEquipo } from '@/golf/ronda-libre/nombre-de-equipo'
-import { ID_DEL_CREADOR, type EquipoDeLaRonda, type RivalDelCreador } from './useFormularioDeRonda'
+import { ID_DEL_CREADOR, teeDelRival, type EquipoDeLaRonda, type RivalDelCreador } from './useFormularioDeRonda'
 import { loginUrl } from '@/lib/auth/login-url'
 
 /**
@@ -32,7 +32,8 @@ export interface JugadorDeLaRonda {
   id: string
   nombre: string
   indice: number | null
-  tees: string
+  /** null = un rival que no puede heredar el tee de la ronda y todavía no eligió el suyo (`teeDelRival`). */
+  tees: string | null
   esCreador: boolean
   esInvitado: boolean
   telefono: string
@@ -67,7 +68,7 @@ export function jugadoresDeLaRonda(args: {
         id: r.id,
         nombre: r.nombre.trim(),
         indice: r.handicap,
-        tees: r.tees ?? teeGlobal,
+        tees: teeDelRival(r, teeGlobal),
         esCreador: false,
         esInvitado: r.tipo === 'invitado',
         telefono: r.telefono,
