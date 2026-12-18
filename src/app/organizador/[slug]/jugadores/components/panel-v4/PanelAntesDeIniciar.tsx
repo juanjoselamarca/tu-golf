@@ -1,8 +1,11 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { hcpPctDelTorneo } from '@/golf/core/playing-handicap'
+import { formatoAdmiteHcpPct, hcpPctDelTorneo, hcpPctSugerido } from '@/golf/core/playing-handicap'
 import { modoDeJuego } from '@/golf/core/rules'
+import { resolveFormatoJuego } from '@/golf/formats'
+import { ANCLA_HCP_DE_JUEGO, rutaEditarTorneo } from '@/golf/torneo/entrada-del-evento'
+import { PildoraSugerido } from '@/components/PildoraSugerido'
 import { buildInvitacionAlTorneoShare } from '@/golf/share/payload'
 import { whatsappShareUrl } from '@/golf/share/whatsapp'
 import type { unionPendienteDeLaUrl } from '@/lib/dos-formatos-cliente'
@@ -21,7 +24,7 @@ import { TournamentMembersCard } from '../TournamentMembersCard'
 import { UnirEnEvento } from '../UnirEnEvento'
 import { EnlaceDelPanel } from '../PiezasDelPaso'
 import { CabezaDelTorneo } from './CabezaDelTorneo'
-import type { AccionDeLaFila } from './FilaDelPanel'
+import { TextoEnUnaLinea, type AccionDeLaFila } from './FilaDelPanel'
 import { SeccionParaJugar } from './SeccionParaJugar'
 import { SeccionSiLoNecesitas, type FilaOpcional } from './SeccionSiLoNecesitas'
 import { TarjetaDeInscripcion, type VarianteDeInscripcion } from './TarjetaDeInscripcion'
@@ -76,10 +79,31 @@ export function lasBases(
   return { detalle: d.cupo != null ? `Cupo ${d.cupo}` : 'Sin cupo', contenido: hacer.cupo }
 }
 
+/**
+ * La fila «Hándicap de juego» (mockup v4-04): el % con que se juega y la flecha a «Editar torneo», directo al control
+ * (se cambia hasta iniciar). «sugerido» si es el que la app propone para el formato (`hcpPctSugerido`): la columna
+ * nace en 100, así que no hay cómo saber si el organizador lo eligió; coincidir con el sugerido es lo que se muestra.
+ * Gross: no hay fila (no se reparten golpes). Bola compartida: tampoco (el equipo tiene su propia asignación y el %
+ * no se elige).
+ */
+export function laFilaDelHcp(
+  t: Pick<Tournament, 'slug' | 'modo_juego' | 'hcp_pct' | 'format' | 'formato_juego'>,
+): FilaOpcional | null {
+  if (modoDeJuego(t.modo_juego) !== 'neto' || !formatoAdmiteHcpPct(t)) return null
+  const pct = hcpPctDelTorneo(t)
+  const texto = `${pct} % del HCP`
+  return {
+    clave: 'hcp',
+    titulo: 'Hándicap de juego',
+    detalle: pct === hcpPctSugerido(resolveFormatoJuego(t)) ? <><TextoEnUnaLinea texto={texto} /><PildoraSugerido /></> : texto,
+    ir: { tipo: 'ir', href: rutaEditarTorneo(t.slug, ANCLA_HCP_DE_JUEGO) },
+  }
+}
+
 export function PanelAntesDeIniciar(p: Props) {
   const { tournament: t, irA } = p
   const accionDe = (donde: DondeSeArregla): AccionDeLaFila =>
-    donde === 'editar' ? { tipo: 'ir', href: `/organizador/${t.slug}/editar` } : { tipo: 'tocar', onTocar: () => irA(donde) }
+    donde === 'editar' ? { tipo: 'ir', href: rutaEditarTorneo(t.slug) } : { tipo: 'tocar', onTocar: () => irA(donde) }
   const invitacion = buildInvitacionAlTorneoShare({ tournamentName: t.name, slug: t.slug, portada: p.inscripcion.portada })
   const vinculo = p.dosFormatos.vinculo
 
@@ -91,14 +115,7 @@ export function PanelAntesDeIniciar(p: Props) {
       aLosInscritos: () => irA('inscritos'),
     }),
   }
-  const hcp: FilaOpcional | null = modoDeJuego(t.modo_juego) === 'neto' ? {
-    clave: 'hcp',
-    titulo: 'Hándicap de juego',
-    detalle: `${hcpPctDelTorneo(t)} % del HCP`,
-    // Informativa: el % se fija al crear y hoy no se edita después (llega con el PR de editar). Sin «sugerido»: no
-    // hay nada que confirmar.
-    ir: { tipo: 'info' },
-  } : null
+  const hcp = laFilaDelHcp(t)
   // Lo que existe hoy y no es para jugar (decisión CTO 17-dic): la hoja de salida, los administradores y el evento.
   const herramientas: FilaOpcional = {
     clave: 'herramientas',

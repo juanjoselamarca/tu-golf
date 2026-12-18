@@ -29,6 +29,7 @@ import {
   formatoAdmiteHcpPct,
   hcpPctEfectivo,
 } from '@/golf/core/playing-handicap'
+import { explicacionDelHcpPct } from '@/golf/torneo/edicion-del-torneo'
 
 export interface ComoJueganSectionProps {
   config: TournamentConfig
@@ -149,7 +150,7 @@ export function ComoJueganSection({ config, applyChange }: ComoJueganSectionProp
 
       {muestraHcpPct && (
         <div role="group" aria-labelledby="t-hcp-pct-label" aria-describedby="t-hcp-pct-hint" style={groupStyle}>
-          <span id="t-hcp-pct-label" style={labelStyle}>Handicap de juego</span>
+          <span id="t-hcp-pct-label" style={labelStyle}>Hándicap de juego</span>
           <div style={chipRowStyle}>
             {HCP_PCT_OPCIONES.map((pct) => (
               <button
@@ -164,9 +165,7 @@ export function ComoJueganSection({ config, applyChange }: ComoJueganSectionProp
             ))}
           </div>
           <span id="t-hcp-pct-hint" style={hintStyle}>
-            {config.format === 'best_ball'
-              ? 'Cada jugador juega con este porcentaje de su handicap de cancha, y cuenta la mejor bola neta del equipo en cada hoyo.'
-              : 'Cada jugador juega con este porcentaje de su handicap de cancha. En Match Play los golpes son el 100 % de la diferencia entre handicaps de juego.'}
+            {explicacionDelHcpPct(config.format)}
           </span>
         </div>
       )}

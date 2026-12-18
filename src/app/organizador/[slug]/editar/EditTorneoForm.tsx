@@ -10,7 +10,10 @@ import { formatLabel, nombreDelModo, type ModoJuego } from '@/golf/core/rules'
 import { MENSAJE_NETO_PRO } from '@/golf/billing/modo-por-plan'
 import { isMatchPlayFormat } from '@/golf/formats'
 import { opcionesDeHoyosDelTorneo } from '@/golf/torneo/opciones-de-hoyos'
-import { rutaPanelDelTorneo } from '@/golf/torneo/entrada-del-evento'
+import { HCP_PCT_OPCIONES } from '@/golf/core/playing-handicap'
+import { explicacionDelHcpPct } from '@/golf/torneo/edicion-del-torneo'
+import { PildoraSugerido } from '@/components/PildoraSugerido'
+import { ANCLA_HCP_DE_JUEGO, rutaPanelDelTorneo } from '@/golf/torneo/entrada-del-evento'
 import { ladoDeLaCategoria, ladosDeLaCopa } from '@/lib/data/tournaments/copa'
 import { EQUIPO_DE_COPA } from '@/lib/torneo/colores-de-copa'
 import type { CanchaParaEditar } from '@/lib/data/tournaments/editar-torneo'
@@ -74,11 +77,6 @@ function Aviso({ tono, children }: { tono: 'error' | 'aviso'; children: ReactNod
   )
 }
 
-function motivoDeLosHoyos(hasScores: boolean, status: string | null | undefined): string {
-  if (hasScores) return 'No se puede cambiar el número de hoyos después de que los jugadores comenzaron a scorear.'
-  return status === 'open' ? 'Para cambiar los hoyos, vuelve el torneo a borrador.' : 'Los hoyos ya no se pueden cambiar: el torneo empezó.'
-}
-
 export default function EditTorneoForm({ tournament, courses }: Props) {
   const e = useEditarTorneo(tournament)
   const [verCanchas, setVerCanchas] = useState(false)
@@ -89,7 +87,10 @@ export default function EditTorneoForm({ tournament, courses }: Props) {
   const inscritos = rutaPanelDelTorneo(tournament.slug, 'inscritos')
   // «Vuelve a borrador» solo tiene sentido con la inscripción abierta y sin golpes; en juego no hay vuelta. Va una sola
   // vez, en el Formato (la primera fila fija): repetirlo bajo Modalidad y Hoyos era ruido.
-  const salidaABorrador = tournament.status === 'open' && !e.hasScores ? <IrAVolverABorrador slug={tournament.slug} /> : null
+  // Con tarjetas armadas volver a borrador no destraba nada: no se ofrece.
+  const salidaABorrador = tournament.status === 'open' && !e.hasScores && !e.motivoTarjetas ? <IrAVolverABorrador slug={tournament.slug} /> : null
+  // Tarjetas armadas: el motivo va una vez, arriba; las filas fijas no lo repiten.
+  const enLaFila = (motivo: string | null) => (motivo === e.motivoTarjetas ? null : motivo)
   const varias = (tournament.total_rounds ?? 1) > 1
   const etiquetaTees = tournament.tees_etiqueta ? tournament.tees_etiqueta.charAt(0).toUpperCase() + tournament.tees_etiqueta.slice(1) : null
 
@@ -105,6 +106,7 @@ export default function EditTorneoForm({ tournament, courses }: Props) {
         <p style={{ color: 'var(--text-2)', fontSize: 15, margin: '0 0 20px' }}>{tournament.name}</p>
 
         <form onSubmit={(ev) => { ev.preventDefault(); void e.guardar() }} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          {e.motivoTarjetas && <Aviso tono="aviso">{e.motivoTarjetas}</Aviso>}
           <section aria-labelledby="editar-datos" style={tarjeta}>
             <h2 id="editar-datos" style={tituloDeTarjeta}>Datos</h2>
             <div>
@@ -119,7 +121,7 @@ export default function EditTorneoForm({ tournament, courses }: Props) {
               {varias && <p style={nota}>Las fechas de las otras rondas no se mueven.</p>}
             </div>
             {e.canchaBloqueada ? (
-              <FilaFija titulo="Cancha" motivo="La cancha ya no se puede cambiar: el torneo empezó.">{tournament.courses?.nombre ?? 'Sin cancha'}</FilaFija>
+              <FilaFija titulo="Cancha" motivo={enLaFila(e.motivoCanchaFija)}>{tournament.courses?.nombre ?? 'Sin cancha'}</FilaFija>
             ) : (
             <div style={{ position: 'relative' }}>
               <label htmlFor="editar-cancha" style={etiqueta}>Cancha</label>
@@ -151,7 +153,7 @@ export default function EditTorneoForm({ tournament, courses }: Props) {
           <section aria-labelledby="editar-como" style={tarjeta}>
             <h2 id="editar-como" style={tituloDeTarjeta}>Cómo se juega</h2>
             {e.motivoFormatoFijo ? (
-              <FilaFija titulo="Formato" motivo={e.motivoFormatoFijo} salida={salidaABorrador}>{formatLabel(e.format)}</FilaFija>
+              <FilaFija titulo="Formato" motivo={enLaFila(e.motivoFormatoFijo)} salida={salidaABorrador}>{formatLabel(e.format)}</FilaFija>
             ) : (
               <div>
                 <span id="editar-formato" style={etiqueta}>Formato</span>
@@ -166,7 +168,7 @@ export default function EditTorneoForm({ tournament, courses }: Props) {
               </div>
             )}
             {e.motivoModalidadFija ? (
-              <FilaFija titulo="Modalidad" motivo={e.motivoModalidadFija}>{nombreDelModo(e.modo)}</FilaFija>
+              <FilaFija titulo="Modalidad" motivo={enLaFila(e.motivoModalidadFija)}>{nombreDelModo(e.modo)}</FilaFija>
             ) : (
               <div>
                 <span id="editar-modalidad" style={etiqueta}>Modalidad</span>
@@ -182,6 +184,33 @@ export default function EditTorneoForm({ tournament, courses }: Props) {
                   })}
                 </div>
                 {e.netoBloqueado && <p style={nota}>{MENSAJE_NETO_PRO}</p>}
+              </div>
+            )}
+            {/* `id`: la fila «Hándicap de juego» del panel llega acá (`rutaEditarTorneo(slug, ANCLA_HCP_DE_JUEGO)`). */}
+            {e.muestraHcpPct && (
+              <div id={ANCLA_HCP_DE_JUEGO} style={{ scrollMarginTop: 16 }}>
+                {e.hcpPctFijo ? (
+                  <FilaFija titulo="Hándicap de juego">{e.hcpPct} % del HCP</FilaFija>
+                ) : (
+                  <>
+                    <span id="editar-hcp-pct-etiqueta" style={etiqueta}>Hándicap de juego</span>
+                    <div role="group" aria-labelledby="editar-hcp-pct-etiqueta" aria-describedby="editar-hcp-pct-nota" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                      {HCP_PCT_OPCIONES.map((pct) => {
+                        const activa = e.hcpPct === pct
+                        const sugerido = pct === e.hcpPctDelFormato
+                        return (
+                          <button key={pct} type="button" aria-pressed={activa} onClick={() => e.setHcpPct(pct)}
+                            aria-label={sugerido ? `${pct} %, sugerido` : undefined}
+                            style={{ ...opcion(activa), flex: '1 1 auto', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, whiteSpace: 'nowrap' }}>
+                            {pct} %
+                            {sugerido && <PildoraSugerido />}
+                          </button>
+                        )
+                      })}
+                    </div>
+                    <p id="editar-hcp-pct-nota" style={nota}>{explicacionDelHcpPct(e.format)}</p>
+                  </>
+                )}
               </div>
             )}
             {lados && e.equiposEditables ? (
@@ -207,7 +236,7 @@ export default function EditTorneoForm({ tournament, courses }: Props) {
                 <p style={nota}>Cambiar el nombre no mueve a nadie: cada jugador sigue en su equipo.</p>
               </div>
             ) : lados ? (
-              <FilaFija titulo="Equipos" motivo={e.motivoEquiposFijos}>
+              <FilaFija titulo="Equipos" motivo={enLaFila(e.motivoEquiposFijos)}>
                 {(['A', 'B'] as const).map((l, i) => (
                   <span key={l}>
                     {i > 0 && ' · '}
@@ -221,7 +250,7 @@ export default function EditTorneoForm({ tournament, courses }: Props) {
             ) : null}
 
             {e.estructuraBloqueada ? (
-              <FilaFija titulo="Hoyos" motivo={motivoDeLosHoyos(e.hasScores, tournament.status)}>{e.opcionHoyos.label}</FilaFija>
+              <FilaFija titulo="Hoyos" motivo={enLaFila(e.motivoHoyosFijos)}>{e.opcionHoyos.label}</FilaFija>
             ) : (
               <div>
                 <span id="editar-hoyos" style={etiqueta}>Hoyos</span>

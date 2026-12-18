@@ -7,7 +7,7 @@ vi.mock('@/lib/error-tracking', () => ({ captureError: (...a: unknown[]) => mock
 const mockRemapear = vi.fn(async (..._a: unknown[]) => 0)
 vi.mock('./remapear-tees-por-cancha', () => ({ remapearTeesPorCambioDeCancha: (...a: unknown[]) => mockRemapear(...a) }))
 
-import { guardarEdicionDelTorneo } from './guardar-edicion-del-torneo'
+import { errorDelHcpPct, guardarEdicionDelTorneo } from './guardar-edicion-del-torneo'
 import type { CandadosDeLaEdicion, EdicionDelTorneo } from './editar-torneo'
 
 const base: EdicionDelTorneo = {
@@ -22,7 +22,7 @@ beforeEach(() => { mockCapture.mockClear(); mockRemapear.mockClear() })
 
 describe('guardarEdicionDelTorneo — guard de estado en el UPDATE', () => {
   type Resp = { data: unknown; error: unknown }
-  const cliente = (resp: Resp, golpes = 0, opts: { errorEquipos?: boolean; fechaRonda2?: string } = {}) => {
+  const cliente = (resp: Resp, golpes = 0, opts: { errorEquipos?: boolean; fechaRonda2?: string; grupos?: Array<{ ronda_libre_id: string | null }>; errorGrupos?: boolean } = {}) => {
     const llamadas: unknown[][] = []
     const q: Record<string, unknown> = {}
     for (const m of ['update', 'eq', 'in']) q[m] = (...a: unknown[]) => { llamadas.push([m, ...a]); return q }
@@ -36,11 +36,17 @@ describe('guardarEdicionDelTorneo — guard de estado en el UPDATE', () => {
     r2.select = () => r2
     r2.eq = () => r2
     r2.maybeSingle = () => Promise.resolve({ data: opts.fechaRonda2 ? { date: opts.fechaRonda2 } : null, error: null })
-    const tablas: Record<string, unknown> = { hole_scores: conteo, categories: cats, tournament_rounds: r2 }
+    const grupos = {
+      select: (...a: unknown[]) => {
+        llamadas.push(['tournament_groups.select', ...a])
+        return { eq: () => Promise.resolve(opts.errorGrupos ? { data: null, error: { message: 'x' } } : { data: opts.grupos ?? [], error: null }) }
+      },
+    }
+    const tablas: Record<string, unknown> = { hole_scores: conteo, categories: cats, tournament_rounds: r2, tournament_groups: grupos }
     const sb = { from: (t: string) => tablas[t] ?? q } as never
     return { sb, llamadas }
   }
-  const antes = { format: 'scramble', course_id: 'c1', total_rounds: 1, date_end: '2026-12-10' }
+  const antes = { format: 'scramble', course_id: 'c1', total_rounds: 1, date_end: '2026-12-10', status: 'draft', modo_juego: 'neto' }
 
   it('con la estructura: solo en borrador, con select para saber si tocó la fila', async () => {
     const { sb, llamadas } = cliente({ data: [{ id: 't' }], error: null })
@@ -211,5 +217,137 @@ describe('guardarEdicionDelTorneo — guard de estado en el UPDATE', () => {
       expect(await guardarEdicionDelTorneo(b.sb, 't', edicion, libre, { ...copa, course_id: 'c2' })).toEqual({ estado: 'ok', teesSinEquivalente: 0 })
       expect(mockRemapear).toHaveBeenCalledTimes(2)
     })
+  })
+
+  // PR 2b: el hándicap de juego se cambia antes de iniciar. Stroke play neto con la inscripción abierta.
+  const strokeNeto: EdicionDelTorneo = { ...base, format: 'stroke_play', holeCount: 18, hoyoInicio: 1 }
+  const antesStroke = { ...antes, format: 'stroke_play', status: 'open' }
+
+  it('hcp_pct cambiado con la inscripción abierta: se escribe, y el UPDATE exige el torneo sin empezar', async () => {
+    const { sb, llamadas } = cliente({ data: [{ id: 't' }], error: null })
+    expect(await guardarEdicionDelTorneo(sb, 't', { ...strokeNeto, hcpPct: 85 }, abierto, antesStroke)).toEqual({ estado: 'ok', teesSinEquivalente: 0 })
+    expect(llamadas.find((l) => l[0] === 'update')?.[1]).toMatchObject({ hcp_pct: 85 })
+    expect(llamadas).toContainEqual(['in', 'status', ['draft', 'open']])
+  })
+
+  it('hcp_pct con cancha y estructura fijas (abierto): igual exige sin empezar — otra pestaña pudo iniciarlo', async () => {
+    const { sb, llamadas } = cliente({ data: [{ id: 't' }], error: null })
+    await guardarEdicionDelTorneo(sb, 't', { ...strokeNeto, hcpPct: 90 }, enJuego, antesStroke)
+    expect(llamadas).toContainEqual(['in', 'status', ['draft', 'open']])
+  })
+
+  it('el torneo empezó: rechaza el % sin escribir nada (ni el nombre)', async () => {
+    for (const status of ['in_progress', 'closed', 'published']) {
+      const { sb, llamadas } = cliente({ data: [{ id: 't' }], error: null })
+      expect(await guardarEdicionDelTorneo(sb, 't', { ...strokeNeto, hcpPct: 85 }, enJuego, { ...antesStroke, status })).toEqual({ estado: 'hcp-pct-fijo' })
+      expect(llamadas.some((l) => l[0] === 'update')).toBe(false)
+    }
+  })
+
+  it('inicio abortado: borrador/abierto con una tarjeta ya armada (al % de entonces) rechaza el %, sin escribir nada', async () => {
+    for (const status of ['draft', 'open']) {
+      const { sb, llamadas } = cliente({ data: [{ id: 't' }], error: null }, 0, { grupos: [{ ronda_libre_id: null }, { ronda_libre_id: 'r1' }] })
+      expect(await guardarEdicionDelTorneo(sb, 't', { ...strokeNeto, hcpPct: 85 }, enJuego, { ...antesStroke, status })).toEqual({ estado: 'con-tarjetas' })
+      expect(llamadas.some((l) => l[0] === 'update')).toBe(false)
+    }
+  })
+
+  it('sin poder leer los grupos: no escribe nada (500 reintentable) y lo reporta', async () => {
+    const { sb, llamadas } = cliente({ data: [{ id: 't' }], error: null }, 0, { errorGrupos: true })
+    expect(await guardarEdicionDelTorneo(sb, 't', { ...strokeNeto, hcpPct: 85 }, abierto, antesStroke)).toEqual({ estado: 'tarjetas-sin-leer' })
+    expect(llamadas.some((l) => l[0] === 'update')).toBe(false)
+    expect(mockCapture).toHaveBeenCalled()
+  })
+
+  // Fable v2: lo que la tarjeta hereda (no solo el %) queda fijo mientras haya una colgada de un inicio que falló.
+  // El inicio la salta al reintentar: cambiar hoyos o cancha mezclaría tarjetas; cambiar la modalidad o el formato
+  // lo dejaría en un 409 eterno.
+  const colgada = { grupos: [{ ronda_libre_id: null }, { ronda_libre_id: 'r1' }] }
+  it('18→9 con una tarjeta colgada (vuelto a borrador): con-tarjetas, sin escribir', async () => {
+    const { sb, llamadas } = cliente({ data: [{ id: 't' }], error: null }, 0, colgada)
+    const r = await guardarEdicionDelTorneo(sb, 't', { ...strokeNeto, holeCount: 9 }, libre, { ...antesStroke, status: 'draft' })
+    expect(r).toEqual({ estado: 'con-tarjetas' })
+    expect(llamadas.some((l) => l[0] === 'update')).toBe(false)
+  })
+  it('neto → gross con una tarjeta colgada: con-tarjetas, sin escribir', async () => {
+    const { sb, llamadas } = cliente({ data: [{ id: 't' }], error: null }, 0, colgada)
+    const r = await guardarEdicionDelTorneo(sb, 't', { ...strokeNeto, modo: 'gross' }, libre, { ...antesStroke, status: 'draft', modo_juego: 'neto' })
+    expect(r).toEqual({ estado: 'con-tarjetas' })
+    expect(llamadas.some((l) => l[0] === 'update')).toBe(false)
+  })
+  it('cambio de cancha con una tarjeta colgada (inscripción abierta): con-tarjetas, sin escribir', async () => {
+    const { sb, llamadas } = cliente({ data: [{ id: 't' }], error: null }, 0, colgada)
+    const r = await guardarEdicionDelTorneo(sb, 't', { ...strokeNeto, courseId: '00000000-0000-4000-8000-000000000009' }, abierto, antesStroke)
+    expect(r).toEqual({ estado: 'con-tarjetas' })
+    expect(llamadas.some((l) => l[0] === 'update')).toBe(false)
+  })
+  it('el torneo empezó y viaja el %: hcp-pct-fijo (el torneo empezó), sin leer los grupos', async () => {
+    const { sb, llamadas } = cliente({ data: [{ id: 't' }], error: null }, 0, colgada)
+    expect(await guardarEdicionDelTorneo(sb, 't', { ...strokeNeto, hcpPct: 85 }, enJuego, { ...antesStroke, status: 'in_progress' })).toEqual({ estado: 'hcp-pct-fijo' })
+    expect(llamadas.some((l) => l[0] === 'tournament_groups.select')).toBe(false)
+  })
+
+  it('grupos armados sin tarjeta: el % se guarda (las tarjetas se arman al iniciar con el nuevo)', async () => {
+    const { sb, llamadas } = cliente({ data: [{ id: 't' }], error: null }, 0, { grupos: [{ ronda_libre_id: null }] })
+    expect((await guardarEdicionDelTorneo(sb, 't', { ...strokeNeto, hcpPct: 85 }, abierto, antesStroke)).estado).toBe('ok')
+    expect(llamadas.find((l) => l[0] === 'update')?.[1]).toMatchObject({ hcp_pct: 85 })
+  })
+
+  it('tarjeta armada y el % NO viaja: no lee los grupos y el nombre se guarda', async () => {
+    const { sb, llamadas } = cliente({ data: [{ id: 't' }], error: null }, 0, { grupos: [{ ronda_libre_id: 'r1' }] })
+    expect((await guardarEdicionDelTorneo(sb, 't', strokeNeto, enJuego, antesStroke)).estado).toBe('ok')
+    expect(llamadas.some((l) => l[0] === 'tournament_groups.select')).toBe(false)
+  })
+
+  it('el torneo empezó y el % NO viaja: nombre y fecha se guardan como siempre', async () => {
+    const { sb, llamadas } = cliente({ data: [{ id: 't' }], error: null })
+    expect((await guardarEdicionDelTorneo(sb, 't', strokeNeto, enJuego, { ...antesStroke, status: 'in_progress' })).estado).toBe('ok')
+    expect(llamadas.find((l) => l[0] === 'update')?.[1]).not.toHaveProperty('hcp_pct')
+  })
+
+  it('con golpes: no escribe el % aunque el estado diga sin empezar', async () => {
+    const { sb, llamadas } = cliente({ data: [{ id: 't' }], error: null }, 3)
+    expect(await guardarEdicionDelTorneo(sb, 't', { ...strokeNeto, hcpPct: 85 }, enJuego, antesStroke)).toEqual({ estado: 'con-golpes' })
+    expect(llamadas.some((l) => l[0] === 'update')).toBe(false)
+  })
+
+  it('0 filas (otra pestaña lo inició entre medio): cambio de estado, nunca un éxito mudo', async () => {
+    const { sb } = cliente({ data: [], error: null })
+    expect(await guardarEdicionDelTorneo(sb, 't', { ...strokeNeto, hcpPct: 85 }, abierto, antesStroke)).toEqual({ estado: 'cambio-de-estado' })
+  })
+
+  it('un % fuera de las opciones, o en gross / bola compartida: dato inválido, sin escribir', async () => {
+    const casos: Array<[EdicionDelTorneo, typeof antesStroke]> = [
+      [{ ...strokeNeto, hcpPct: 60 }, antesStroke],
+      [{ ...strokeNeto, modo: 'gross', hcpPct: 85 }, { ...antesStroke, status: 'draft' }],
+      [{ ...base, hcpPct: 85 }, { ...antes }],
+    ]
+    for (const [e, a] of casos) {
+      const { sb, llamadas } = cliente({ data: [{ id: 't' }], error: null })
+      expect((await guardarEdicionDelTorneo(sb, 't', e, a.status === 'draft' ? libre : abierto, a)).estado).toBe('dato-invalido')
+      expect(llamadas.some((l) => l[0] === 'update')).toBe(false)
+    }
+  })
+})
+
+describe('errorDelHcpPct — la modalidad y el formato que QUEDAN', () => {
+  const abiertoNeto = { format: 'stroke_play', modo_juego: 'neto' }
+  it('estructura fija: manda la modalidad guardada, no la que trae el cuerpo', () => {
+    expect(errorDelHcpPct(85, { format: 'stroke_play', modo: 'gross' }, { estructuraBloqueada: true, canchaBloqueada: false }, abiertoNeto)).toBeNull()
+    expect(errorDelHcpPct(85, { format: 'stroke_play', modo: 'neto' }, { estructuraBloqueada: true, canchaBloqueada: false }, { ...abiertoNeto, modo_juego: 'gross' })).toMatch(/solo se elige en neto/)
+  })
+  it('estructura abierta: manda lo editado (pasar a neto y elegir el % en el mismo guardado)', () => {
+    expect(errorDelHcpPct(85, { format: 'stroke_play', modo: 'neto' }, { estructuraBloqueada: false, canchaBloqueada: false }, { ...abiertoNeto, modo_juego: 'gross' })).toBeNull()
+  })
+  it('best ball sí; scramble y foursome no', () => {
+    const libreEstr = { estructuraBloqueada: false, canchaBloqueada: false }
+    expect(errorDelHcpPct(85, { format: 'best_ball', modo: 'neto' }, libreEstr, abiertoNeto)).toBeNull()
+    expect(errorDelHcpPct(85, { format: 'scramble', modo: 'neto' }, libreEstr, abiertoNeto)).not.toBeNull()
+    expect(errorDelHcpPct(85, { format: 'foursome', modo: 'neto' }, libreEstr, abiertoNeto)).not.toBeNull()
+  })
+  it('las seis opciones valen; 60 o 101 no', () => {
+    for (const p of [100, 95, 90, 85, 80, 75]) expect(errorDelHcpPct(p, { format: 'stroke_play', modo: 'neto' }, { estructuraBloqueada: false, canchaBloqueada: false }, abiertoNeto)).toBeNull()
+    expect(errorDelHcpPct(60, { format: 'stroke_play', modo: 'neto' }, { estructuraBloqueada: false, canchaBloqueada: false }, abiertoNeto)).toMatch(/no se puede elegir/)
+    expect(errorDelHcpPct(101, { format: 'stroke_play', modo: 'neto' }, { estructuraBloqueada: false, canchaBloqueada: false }, abiertoNeto)).toMatch(/no se puede elegir/)
   })
 })

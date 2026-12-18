@@ -9,6 +9,8 @@ import { captureError } from '@/lib/error-tracking'
 import { resolveFormatoJuego } from '@/golf/formats'
 import { hoyoDeSalidaEfectivo, type HoyoDeSalidaDelTorneo } from '@/golf/torneo/tarjeta-del-grupo'
 import { modoDeJuego } from '@/golf/core/rules'
+import { TORNEO_SIN_EMPEZAR_STATUSES } from '@/golf/tournament-status'
+import { hayTarjetasArmadas, type GruposConTarjeta } from '@/golf/torneo/edicion-del-torneo'
 import { displayTees } from './hoja-salida'
 
 type Cliente = Pick<SupabaseClient, 'from'>
@@ -22,8 +24,10 @@ export interface TorneoDelFormularioDeEdicion {
   hole_count: number
   /** `tournaments.hoyo_inicio` (1 o 10). */
   hoyo_inicio: number | null
-  /** `modo_juego` ('neto' | 'gross'): se muestra, no se edita acá. */
+  /** `modo_juego` ('neto' | 'gross'). */
   modo_juego: string | null
+  /** `tournaments.hcp_pct` CRUDO (lo guardado, aunque el torneo sea gross: volver a neto lo recupera). */
+  hcp_pct: number | null
   date_start: string | null
   /** Fecha de la última ronda. En un torneo de una ronda es `date_start` y se mueve con ella. */
   date_end: string | null
@@ -37,12 +41,17 @@ export interface TorneoDelFormularioDeEdicion {
   status?: string
   /** Hay golpes en `hole_scores` (tarjetas individuales). */
   has_scores: boolean
+  /**
+   * Los grupos con su tarjeta (`ronda_libre_id`), para `hcpPctEditable`: un inicio que falló a medias puede dejar
+   * tarjetas armadas con el torneo sin empezar. null si no se pudo leer (el % se muestra fijo).
+   */
+  grupos: Array<{ ronda_libre_id: string | null }> | null
   /** Categorías del torneo (en una copa, sus dos equipos). Solo se muestran. */
   categorias: Array<{ id: string; name: string }>
 }
 
 const SELECT_TORNEO =
-  'id, name, slug, format, formato_juego, modo_juego, hole_count, hoyo_inicio, date_start, date_end, total_rounds, tees, cover_image_url, organizer_id, status, courses(id, nombre)'
+  'id, name, slug, format, formato_juego, modo_juego, hcp_pct, hole_count, hoyo_inicio, date_start, date_end, total_rounds, tees, cover_image_url, organizer_id, status, courses(id, nombre)'
 
 /** El torneo del formulario, o null si no existe. El dueño lo valida la página. */
 export async function leerTorneoParaEditar(supabase: Cliente, slug: string): Promise<TorneoDelFormularioDeEdicion | null> {
@@ -53,16 +62,16 @@ export async function leerTorneoParaEditar(supabase: Cliente, slug: string): Pro
     return null
   }
   if (!data) return null
-  const t = data as unknown as Omit<TorneoDelFormularioDeEdicion, 'has_scores' | 'categorias' | 'fecha_ronda_2' | 'tees_etiqueta'>
+  const t = data as unknown as Omit<TorneoDelFormularioDeEdicion, 'has_scores' | 'grupos' | 'categorias' | 'fecha_ronda_2' | 'tees_etiqueta'>
     & { formato_juego: string | null; tees: string | null }
 
-  const [hasScores, categorias, fechaRonda2] = await Promise.all([
-    torneoTieneGolpes(supabase, t.id), leerCategorias(supabase, t.id),
+  const [hasScores, grupos, categorias, fechaRonda2] = await Promise.all([
+    torneoTieneGolpes(supabase, t.id), leerTarjetasDeLosGrupos(supabase, t.id), leerCategorias(supabase, t.id),
     (t.total_rounds ?? 1) > 1 ? leerFechaDeLaRonda2(supabase, t.id) : Promise.resolve(null),
   ])
   const { formato_juego, tees, ...resto } = t
   return {
-    ...resto, format: resolveFormatoJuego({ formato_juego, format: t.format }), has_scores: hasScores, categorias,
+    ...resto, format: resolveFormatoJuego({ formato_juego, format: t.format }), has_scores: hasScores, grupos, categorias,
     fecha_ronda_2: fechaRonda2, tees_etiqueta: tees ? displayTees(tees) : null,
   }
 }
@@ -86,6 +95,22 @@ async function leerCategorias(supabase: Cliente, torneoId: string): Promise<Arra
     return []
   }
   return (data as Array<{ id: string; name: string }> | null) ?? []
+}
+
+/**
+ * Los grupos del torneo con su tarjeta (`tournament_groups.ronda_libre_id`, la arma el inicio). Para `gruposFijos` /
+ * `hcpPctEditable`. null si la lectura falla (queda registrado): quien la usa lo trata como «hay tarjetas».
+ */
+export async function leerTarjetasDeLosGrupos(
+  supabase: Cliente,
+  torneoId: string,
+): Promise<Array<{ ronda_libre_id: string | null }> | null> {
+  const { data, error } = await supabase.from('tournament_groups').select('ronda_libre_id').eq('tournament_id', torneoId)
+  if (error) {
+    await captureError(error, { context: 'torneo.editar.tarjetas-de-los-grupos', meta: { torneoId } })
+    return null
+  }
+  return (data as Array<{ ronda_libre_id: string | null }> | null) ?? []
 }
 
 /**
@@ -130,6 +155,11 @@ export interface EdicionDelTorneo {
   totalRounds: number | null | undefined
   /** Nombres de los equipos de la copa (categorías). Se escriben con la estructura. */
   equipos?: Array<{ id: string; name: string }>
+  /**
+   * `tournaments.hcp_pct`: viaja SOLO si el organizador lo cambió (si no, lo guardado no se toca). Se escribe mientras
+   * el torneo no empieza (`hcpPctEditable`, el UPDATE lo exige con el estado).
+   */
+  hcpPct?: number
 }
 
 /**
@@ -153,10 +183,11 @@ export function filaDeLaEdicion(e: EdicionDelTorneo, candados: CandadosDeLaEdici
       format: e.format,
       formato_juego: e.format,
       modo_juego: modoDeJuego(e.modo),
-      // `hcp_pct` NO se escribe: este formulario no lo edita, y todos lo leen por `hcpPctDelTorneo` (gross o bola
-      // compartida → 100). Si pasar a gross lo dejara en 100, volver a neto perdía en silencio el 85 % elegido.
       ...filaDeLosHoyos(e),
     }),
+    // `hcp_pct` solo si el organizador lo cambió: todos lo leen por `hcpPctDelTorneo` (gross o bola compartida → 100).
+    // Si pasar a gross lo dejara en 100, volver a neto perdía en silencio el 85 % elegido.
+    ...(e.hcpPct !== undefined ? { hcp_pct: e.hcpPct } : {}),
     // `tees` y `use_handicap` no se escriben: `tees` guarda el modo de asignación del wizard (por jugador, manual), y
     // el formulario ofrecía cuatro colores fijos que lo pisaban y cambiaban el tee con que se calcula el hándicap.
     cover_image_url: e.coverImageUrl,
@@ -167,27 +198,37 @@ export function filaDeLaEdicion(e: EdicionDelTorneo, candados: CandadosDeLaEdici
   }
 }
 
-/** El estado que exige el UPDATE: el más estricto de lo que viaja. null = solo datos libres (nombre, fecha, portada). */
-export function estadosQuePermitenLaEdicion(candados: CandadosDeLaEdicion): readonly string[] | null {
+/**
+ * El estado que exige el UPDATE: el más estricto de lo que viaja. null = solo datos libres (nombre, fecha, portada).
+ * Con el hándicap de juego, el torneo sin empezar: si otra pestaña lo inició, sus tarjetas ya heredaron el % viejo.
+ */
+export function estadosQuePermitenLaEdicion(candados: CandadosDeLaEdicion, conHcpPct = false): readonly string[] | null {
   if (!candados.estructuraBloqueada) return ESTADOS_QUE_EDITAN_LA_ESTRUCTURA
   if (!candados.canchaBloqueada) return ESTADOS_QUE_EDITAN_LA_CANCHA
+  if (conHcpPct) return TORNEO_SIN_EMPEZAR_STATUSES
   return null
 }
 
 export const MENSAJE_CAMBIO_DE_ESTADO = 'El torneo cambió de estado, recarga la página.'
 
 /**
- * Formato y cantidad de hoyos son la estructura del torneo: se fijan apenas deja de ser borrador (o si ya tiene golpes).
+ * Formato y cantidad de hoyos son la estructura del torneo: se fijan apenas deja de ser borrador (o si ya tiene golpes,
+ * o tarjetas armadas por un inicio que falló a medias: `hayTarjetasArmadas`; `grupos` null = no se pudo leer).
  * `has_scores` solo mira hole_scores; un scramble anota en ronda_equipos, así que el estado es el que cubre un torneo
  * en juego sin golpes individuales. La usan «Editar torneo» y el selector de hoyos del panel (Preparar).
  */
-export function estructuraDelTorneoBloqueada(status: string | null | undefined, hasScores = false): boolean {
-  return hasScores || (status != null && !(ESTADOS_QUE_EDITAN_LA_ESTRUCTURA as readonly string[]).includes(status))
+export function estructuraDelTorneoBloqueada(status: string | null | undefined, hasScores: boolean, grupos: GruposConTarjeta): boolean {
+  return hasScores || hayTarjetasArmadas(grupos)
+    || (status != null && !(ESTADOS_QUE_EDITAN_LA_ESTRUCTURA as readonly string[]).includes(status))
 }
 
-/** La cancha se fija recién cuando el torneo empezó: ahí sus tarjetas ya nacieron sobre ella (LB-21). */
-export function canchaDelTorneoBloqueada(status: string | null | undefined, hasScores = false): boolean {
-  return hasScores || (status != null && !(ESTADOS_QUE_EDITAN_LA_CANCHA as readonly string[]).includes(status))
+/**
+ * La cancha se fija cuando sus tarjetas nacieron sobre ella (LB-21): al empezar, o antes si un inicio que falló a medias
+ * dejó tarjetas armadas (`hayTarjetasArmadas`).
+ */
+export function canchaDelTorneoBloqueada(status: string | null | undefined, hasScores: boolean, grupos: GruposConTarjeta): boolean {
+  return hasScores || hayTarjetasArmadas(grupos)
+    || (status != null && !(ESTADOS_QUE_EDITAN_LA_CANCHA as readonly string[]).includes(status))
 }
 
 /** Las columnas de los hoyos. Un 10 que el motor no juega (18 hoyos, match play) se guarda como 1. */
@@ -199,10 +240,11 @@ export function filaDeLosHoyos(e: Pick<EdicionDelTorneo, 'holeCount' | 'hoyoInic
 /**
  * Guarda solo los hoyos (selector «Hoyos» de Preparar). Solo en borrador y sin golpes anotados (la misma regla que
  * `estructuraDelTorneoBloqueada`): el estado va en el UPDATE, así que un torneo que otra pestaña ya abrió no cambia.
- * 'con-golpes' si ya hay golpes anotados (o no se pudo saber); 'rechazado' si la base falló o no tocó ninguna fila.
+ * 'con-golpes' si ya hay golpes anotados (o no se pudo saber); 'con-tarjetas' si un inicio que falló a medias dejó
+ * tarjetas armadas; 'rechazado' si la base falló o no tocó ninguna fila.
  * Solo se mira hole_scores: las tarjetas de equipo (ronda_equipos) nacen al INICIAR, así que un borrador no las tiene.
  */
-export type ResultadoDeGuardarHoyos = 'ok' | 'con-golpes' | 'rechazado'
+export type ResultadoDeGuardarHoyos = 'ok' | 'con-golpes' | 'con-tarjetas' | 'rechazado'
 
 export async function guardarHoyosDelTorneo(
   supabase: Cliente,
@@ -210,6 +252,10 @@ export async function guardarHoyosDelTorneo(
   e: Pick<EdicionDelTorneo, 'holeCount' | 'hoyoInicio' | 'format'>,
 ): Promise<ResultadoDeGuardarHoyos> {
   if (await torneoTieneGolpes(supabase, torneoId)) return 'con-golpes'
+  // Tarjetas de un inicio que falló a medias: nacieron con estos hoyos (una lectura fallida no se da por buena).
+  const grupos = await leerTarjetasDeLosGrupos(supabase, torneoId)
+  if (grupos == null) return 'rechazado'
+  if (hayTarjetasArmadas(grupos)) return 'con-tarjetas'
   const { data, error } = await supabase
     .from('tournaments')
     .update(filaDeLosHoyos(e))

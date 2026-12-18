@@ -48,7 +48,7 @@ const patch = (body: unknown) => PATCH(
 beforeEach(() => {
   authUser = { id: OWNER }; puede = true; rechazoPlan = null; gate.length = 0; guardados.length = 0
   resultado = { estado: 'ok', teesSinEquivalente: 0 }
-  torneo = { id: 't1', organizer_id: OWNER, format: 'match_play', formato_juego: 'match_play', modo_juego: 'gross', course_id: 'c1', total_rounds: 1, date_end: '2026-12-12' }
+  torneo = { id: 't1', organizer_id: OWNER, status: 'open', format: 'match_play', formato_juego: 'match_play', modo_juego: 'gross', course_id: 'c1', total_rounds: 1, date_end: '2026-12-12' }
 })
 
 describe('PATCH edicion', () => {
@@ -111,6 +111,45 @@ describe('PATCH edicion', () => {
   it('rechazo sin remapeo: sin teesSinEquivalente', async () => {
     resultado = { estado: 'rechazado' }
     expect(await (await patch(cuerpo())).json()).not.toHaveProperty('teesSinEquivalente')
+  })
+
+  it('hándicap de juego: viaja al guardado con el estado y la modalidad de la base (el servidor decide si se puede)', async () => {
+    torneo.modo_juego = 'neto'
+    expect((await patch(cuerpo({ hcpPct: 85 }))).status).toBe(200)
+    expect(guardados[0][1]).toMatchObject({ hcpPct: 85 })
+    expect(guardados[0][3]).toMatchObject({ status: 'open', modo_juego: 'neto' })
+  })
+
+  it('sin hcpPct en el cuerpo: no viaja (lo guardado no se toca)', async () => {
+    await patch(cuerpo())
+    expect(guardados[0][1]).not.toHaveProperty('hcpPct')
+  })
+
+  it('torneo empezado: 409 «el hándicap de juego queda fijo»', async () => {
+    resultado = { estado: 'hcp-pct-fijo' }
+    const res = await patch(cuerpo({ hcpPct: 85 }))
+    expect(res.status).toBe(409)
+    expect((await res.json()).message).toBe('El torneo ya empezó: el hándicap de juego queda fijo. Recarga la página.')
+  })
+
+  it('tarjetas armadas por un inicio que falló: 409 con el motivo real (no «el torneo ya empezó»)', async () => {
+    resultado = { estado: 'con-tarjetas' }
+    const res = await patch(cuerpo({ holeCount: 9 }))
+    expect(res.status).toBe(409)
+    expect((await res.json()).message).toBe('Formato, modalidad, hoyos, cancha y hándicap de juego quedaron fijos: las tarjetas se armaron al intentar iniciar. Inicia el torneo. Recarga la página.')
+  })
+
+  it('no se pudieron leer las tarjetas: 500 reintentable', async () => {
+    resultado = { estado: 'tarjetas-sin-leer' }
+    const res = await patch(cuerpo({ hcpPct: 85 }))
+    expect(res.status).toBe(500)
+    expect((await res.json()).message).toMatch(/Intenta de nuevo\.$/)
+  })
+
+  it('hcpPct no entero: 400 sin guardar', async () => {
+    expect((await patch(cuerpo({ hcpPct: 85.5 }))).status).toBe(400)
+    expect((await patch(cuerpo({ hcpPct: '85' }))).status).toBe(400)
+    expect(guardados).toHaveLength(0)
   })
 
   it('cuerpo inválido: 400', async () => {
