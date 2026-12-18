@@ -11,8 +11,9 @@ import { isMatchPlayFormat } from '@/golf/formats'
 import { modoDeJuego } from '@/golf/core/rules'
 import { esHcpPctValido, formatoAdmiteHcpPct } from '@/golf/core/playing-handicap'
 import {
-  errorDeLaFechaDeInicio, errorDeLosNombresDeEquipos, formatosParaElegirAlEditar, hcpPctEditable,
+  errorDeLaFechaDeInicio, errorDeLosNombresDeEquipos, formatosParaElegirAlEditar, hayTarjetasArmadas,
 } from '@/golf/torneo/edicion-del-torneo'
+import { torneoSinEmpezar } from '@/golf/tournament-status'
 import { opcionesDeHoyosDelTorneo } from '@/golf/torneo/opciones-de-hoyos'
 import { hoyoDeSalidaEfectivo } from '@/golf/torneo/tarjeta-del-grupo'
 import {
@@ -40,7 +41,7 @@ export type ResultadoDeGuardarEdicion =
   | { estado: 'dato-invalido'; mensaje: string }
   /** `teesSinEquivalente` viaja si los tees ya se remapearon cuando falló un paso posterior (los equipos). */
   | { estado: 'rechazado'; teesSinEquivalente?: number | null }
-  | { estado: 'cambio-de-estado' | 'con-golpes' | 'formato-invalido' | 'hcp-pct-fijo' }
+  | { estado: 'cambio-de-estado' | 'con-golpes' | 'con-tarjetas' | 'tarjetas-sin-leer' | 'formato-invalido' | 'hcp-pct-fijo' }
 
 /**
  * Lo mismo que valida la pantalla, del lado del servidor (la pantalla no es la autoridad): fecha contra la ronda 2,
@@ -105,19 +106,24 @@ export async function guardarEdicionDelTorneo(
     return { estado: 'formato-invalido' }
   }
   const conHcpPct = e.hcpPct !== undefined
-  // El torneo ya empezó, o un inicio que falló a medias dejó tarjetas armadas (heredaron el % de entonces): cambiarlo
-  // dejaría el torneo con dos netos. Se rechaza antes de escribir nada (el UPDATE además lo exige con el estado, por si
-  // otra pestaña lo inicia entre medio; y el inicio compara el % de cada tarjeta con el del torneo).
-  if (conHcpPct && !hcpPctEditable(antes.status, false, await leerTarjetasDeLosGrupos(supabase, torneoId))) {
-    return { estado: 'hcp-pct-fijo' }
-  }
+  // El torneo ya empezó: sus tarjetas heredaron el % al iniciar. Se rechaza antes de escribir nada (el UPDATE además
+  // exige el torneo sin empezar, por si otra pestaña lo inicia entre medio).
+  if (conHcpPct && !torneoSinEmpezar(antes.status)) return { estado: 'hcp-pct-fijo' }
   const mensaje = (await errorDeLaEdicion(supabase, torneoId, e, candados, antes))
     ?? (conHcpPct ? errorDelHcpPct(e.hcpPct!, e, candados, antes) : null)
   if (mensaje) return { estado: 'dato-invalido', mensaje }
-  // Con golpes ni la estructura, ni la cancha, ni el hándicap de juego se tocan (cambian tarjetas ya anotadas). Los
-  // candados los manda el cliente: basta que UNO venga abierto para preguntar.
-  if ((!candados.estructuraBloqueada || !candados.canchaBloqueada || conHcpPct) && await torneoTieneGolpes(supabase, torneoId)) {
-    return { estado: 'con-golpes' }
+  // Lo que la tarjeta hereda (estructura, cancha, hándicap de juego). Los candados los manda el cliente: basta que UNO
+  // venga abierto, o que viaje el %, para revisar.
+  const tocaLoQueHereda = !candados.estructuraBloqueada || !candados.canchaBloqueada || conHcpPct
+  // Con golpes no se toca: cambia tarjetas ya anotadas.
+  if (tocaLoQueHereda && await torneoTieneGolpes(supabase, torneoId)) return { estado: 'con-golpes' }
+  // Tarjetas armadas por un inicio que falló a medias (el torneo sigue sin empezar, aun tras «Volver a borrador»):
+  // nacieron con esta configuración y el inicio las salta al reintentar. Cambiarla deja tarjetas mezcladas o un inicio
+  // que no termina. Una lectura fallida no se da por buena: 500 reintentable.
+  if (tocaLoQueHereda) {
+    const grupos = await leerTarjetasDeLosGrupos(supabase, torneoId)
+    if (grupos == null) return { estado: 'tarjetas-sin-leer' }
+    if (hayTarjetasArmadas(grupos)) return { estado: 'con-tarjetas' }
   }
 
   const fila = filaDeLaEdicion({ ...e, totalRounds: antes.total_rounds }, candados)

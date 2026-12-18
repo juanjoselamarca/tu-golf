@@ -14,8 +14,8 @@ import type { NetoFeature } from '@/golf/billing/plans'
 import { opcionDeHoyosActual } from '@/golf/torneo/opciones-de-hoyos'
 import { rutaPanelDelTorneo } from '@/golf/torneo/entrada-del-evento'
 import {
-  errorDeLaFechaDeInicio, errorDeLosNombresDeEquipos, formatosParaElegirAlEditar, hcpPctEditable, motivoDeLaModalidadFija, motivoDelHcpPctFijo,
-  motivoDeLosEquiposFijos, motivoDelFormatoFijo,
+  errorDeLaFechaDeInicio, errorDeLosNombresDeEquipos, formatosParaElegirAlEditar, hcpPctEditable, motivoDeLaCanchaFija, motivoDeLaModalidadFija,
+  motivoDeLasTarjetasArmadas, motivoDeLosEquiposFijos, motivoDeLosHoyosFijos, motivoDelFormatoFijo,
 } from '@/golf/torneo/edicion-del-torneo'
 import { HCP_PCT_DEFAULT, esHcpPctValido, formatoAdmiteHcpPct, hcpPctSugerido, type HcpPct } from '@/golf/core/playing-handicap'
 import { isMatchPlayFormat } from '@/golf/formats'
@@ -99,13 +99,19 @@ export function useEditarTorneo(tournament: TorneoParaEditar) {
   const [avisoDeTeesConError, setAvisoDeTeesConError] = useState<string | null>(null)
 
   const hasScores = !!tournament.has_scores
+  const grupos = tournament.grupos
   // Formato, hoyos y modalidad son la estructura: se fijan apenas deja de ser borrador (un scramble anota en
-  // ronda_equipos, no en hole_scores: por eso manda el estado).
-  const estructuraBloqueada = estructuraDelTorneoBloqueada(tournament.status, hasScores)
-  const canchaBloqueada = canchaDelTorneoBloqueada(tournament.status, hasScores)
-  const motivoFormatoFijo = motivoDelFormatoFijo(tournament.format, tournament.status, hasScores)
-  const motivoModalidadFija = motivoDeLaModalidadFija(tournament.status, hasScores)
-  const motivoEquiposFijos = motivoDeLosEquiposFijos(tournament.status, hasScores)
+  // ronda_equipos, no en hole_scores: por eso manda el estado). Todo lo que la tarjeta hereda (también la cancha y el
+  // hándicap de juego) queda fijo si un inicio que falló a medias dejó tarjetas armadas: eso se dice UNA vez, arriba
+  // (`motivoTarjetas`), y no en cada fila.
+  const estructuraBloqueada = estructuraDelTorneoBloqueada(tournament.status, hasScores, grupos)
+  const canchaBloqueada = canchaDelTorneoBloqueada(tournament.status, hasScores, grupos)
+  const motivoTarjetas = motivoDeLasTarjetasArmadas(tournament.status, hasScores, grupos)
+  const motivoFormatoFijo = motivoDelFormatoFijo(tournament.format, tournament.status, hasScores, grupos)
+  const motivoModalidadFija = motivoDeLaModalidadFija(tournament.status, hasScores, grupos)
+  const motivoEquiposFijos = motivoDeLosEquiposFijos(tournament.status, hasScores, grupos)
+  const motivoCanchaFija = motivoDeLaCanchaFija(tournament.status, hasScores, grupos)
+  const motivoHoyosFijos = motivoDeLosHoyosFijos(tournament.status, hasScores, grupos)
   const formatos = formatosParaElegirAlEditar(tournament.format)
   // Los equipos que se renombran son los dos lados de la copa (categorías). Renombrar no mueve a nadie: cada jugador
   // sigue en su categoría (`players.category_id`).
@@ -115,11 +121,10 @@ export function useEditarTorneo(tournament: TorneoParaEditar) {
   const netoBloqueado = netoBloqueadoPorPlan(format, planPermite) && modoDeJuego(tournament.modo_juego) !== 'neto'
   const opcionHoyos = opcionDeHoyosActual(holeCount, hoyoInicio, format)
   // Hándicap de juego: se ve con la modalidad y el formato de la pantalla (pasar a neto en borrador lo muestra) y se
-  // elige mientras el torneo no empieza (`hcpPctEditable`, la misma regla que el servidor; también fijo si un inicio abortado dejó tarjetas). Fijo: la
-  // Modalidad, justo arriba y también fija, ya dice por qué (repetir el motivo era ruido).
+  // elige mientras el torneo no empieza y no hay tarjetas armadas (`hcpPctEditable`, la misma regla que el servidor).
+  // Fijo, su fila no repite el porqué: lo dicen la Modalidad (empezado, con golpes) o el aviso de arriba (tarjetas).
   const muestraHcpPct = modo === 'neto' && formatoAdmiteHcpPct(format)
-  const hcpPctFijo = !hcpPctEditable(tournament.status, hasScores, tournament.grupos)
-  const motivoHcpPctFijo = motivoDelHcpPctFijo(tournament.status, hasScores, tournament.grupos)
+  const hcpPctFijo = !hcpPctEditable(tournament.status, hasScores, grupos)
   const hcpPctDelFormato = hcpPctSugerido(format)
 
   const limpiar = () => { clearAll(); setErrorGeneral(null); setAvisoDeTeesConError(null) }
@@ -192,7 +197,7 @@ export function useEditarTorneo(tournament: TorneoParaEditar) {
     name, cambiarNombre, courseSearch, buscarCancha, selectedCourse, elegirCancha, format, setFormat, formatos,
     modo, setModo, netoBloqueado, motivoModalidadFija, motivoEquiposFijos, equipos, renombrarEquipo, equiposEditables,
     opcionHoyos, elegirHoyos, avisoDeTeesConError, dateValue, cambiarFecha, coverUrl, setCoverUrl, loading, fieldError, guardar,
-    estructuraBloqueada, motivoFormatoFijo, canchaBloqueada, hasScores, errorGeneral, avisoTrasGuardar,
-    muestraHcpPct, hcpPctFijo, motivoHcpPctFijo, hcpPct, setHcpPct, hcpPctDelFormato,
+    estructuraBloqueada, motivoFormatoFijo, canchaBloqueada, motivoCanchaFija, motivoHoyosFijos, motivoTarjetas, hasScores, errorGeneral, avisoTrasGuardar,
+    muestraHcpPct, hcpPctFijo, hcpPct, setHcpPct, hcpPctDelFormato,
   }
 }

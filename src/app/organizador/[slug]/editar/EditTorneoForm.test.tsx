@@ -14,6 +14,7 @@ vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn() }))
 
 import EditTorneoForm from './EditTorneoForm'
 import type { TorneoParaEditar } from './hooks/useEditarTorneo'
+import { MOTIVO_FIJO_POR_TARJETAS } from '@/golf/torneo/edicion-del-torneo'
 
 const fetchMock = vi.fn()
 const responde = (status: number, body: unknown) => fetchMock.mockResolvedValueOnce({ ok: status < 400, status, json: async () => body })
@@ -327,15 +328,28 @@ describe('EditTorneoForm — hándicap de juego (PR 2b: se cambia antes de inici
     expect(enviado()).not.toHaveProperty('hcpPct')
   })
 
-  it('borrador con una tarjeta ya armada (inicio abortado): fijo, dice por qué, y no viaja', async () => {
+  it('borrador con una tarjeta ya armada (inicio abortado o vuelto a borrador): todo lo heredado fijo, un solo motivo, nada viaja', async () => {
     responde(200, { ok: true, teesSinEquivalente: 0 })
     render(<EditTorneoForm tournament={stroke('draft', { hcp_pct: 100, grupos: [{ ronda_libre_id: null }, { ronda_libre_id: 'r1' }] })} courses={[]} />)
     expect(grupoHcp()).toBeNull()
     expect(screen.getByText('100 % del HCP')).toBeTruthy()
-    expect(screen.getByText('Las tarjetas de los grupos ya se armaron con este %.')).toBeTruthy()
+    // El motivo, una sola vez (arriba); ninguna fila dice «empezó» en falso.
+    expect(screen.getAllByText(MOTIVO_FIJO_POR_TARJETAS)).toHaveLength(1)
+    expect(screen.queryByText(/empezó/)).toBeNull()
+    // Cancha, formato, modalidad y hoyos quedan como filas fijas (sin control para elegir).
+    expect(screen.queryByLabelText('Cancha')).toBeNull()
+    expect(screen.queryByRole('radiogroup', { name: /Hoyos/ })).toBeNull()
+    for (const t of ['Cancha', 'Formato', 'Modalidad', 'Hoyos']) expect(screen.getByText(t)).toBeTruthy()
     enviar()
     await waitFor(() => expect(fetchMock).toHaveBeenCalled())
     expect(enviado()).not.toHaveProperty('hcpPct')
+    expect(enviado()).toMatchObject({ candados: { estructuraBloqueada: true, canchaBloqueada: true } })
+  })
+
+  it('abierto con una tarjeta ya armada: no ofrece «volver a borrador» (no destraba nada)', () => {
+    render(<EditTorneoForm tournament={stroke('open', { grupos: [{ ronda_libre_id: 'r1' }] })} courses={[]} />)
+    expect(screen.getAllByText(MOTIVO_FIJO_POR_TARJETAS)).toHaveLength(1)
+    expect(screen.queryByText(/Volver a borrador/)).toBeNull()
   })
 
   it('sin poder leer los grupos: fijo (no se arriesga)', () => {

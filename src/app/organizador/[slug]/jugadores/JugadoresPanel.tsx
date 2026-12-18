@@ -100,7 +100,6 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories,
   const unionPendiente = unionPendienteDeLaUrl(useSearchParams())
   const dosFormatos = useTorneoDosFormatos(tournament.slug, tournamentStatus)
   const members = useTournamentMembers(tournament.slug)
-  const hoyos = useHoyosDelTorneo(tournament, tournamentStatus)
   // Ya unidos (el pedido que pareció fallar sí llegó): la marca sale de la URL para que un «Desvincular» o una recarga
   // posterior no avise «No se alcanzó a unir…» en falso.
   const yaVinculado = dosFormatos.vinculo !== null
@@ -173,6 +172,8 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories,
     groups, gruposCargados, errorAlCargarGrupos, gruposFijos, notaGruposFijos, teeStartTime, teeInterval, gruposPorSalida,
     fetchGroups, handleAssignPlayer, getPlayerGroupId, removePlayerAndRebalance,
   } = grupos
+  // Los hoyos también quedan fijos si un inicio que falló a medias dejó tarjetas armadas (se ven en los grupos).
+  const hoyos = useHoyosDelTorneo(tournament, tournamentStatus, errorAlCargarGrupos ? null : gruposCargados ? groups : 'cargando')
 
   // Antes del inicio: eliminar y rebalancear. En juego: WD, sin tocar los grupos (#810).
   const handleDesinscribir = (playerId: string) =>

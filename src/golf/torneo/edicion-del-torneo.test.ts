@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest'
 import {
-  errorDeLaFechaDeInicio, errorDeLosNombresDeEquipos, explicacionDelHcpPct, formatosParaElegirAlEditar, hcpPctEditable, motivoDelHcpPctFijo,
-  motivoDeLaModalidadFija, motivoDeLosEquiposFijos,
+  errorDeLaFechaDeInicio, errorDeLosNombresDeEquipos, explicacionDelHcpPct, formatosParaElegirAlEditar, hayTarjetasArmadas, hcpPctEditable,
+  MOTIVO_FIJO_POR_TARJETAS, MOTIVO_TARJETAS_SIN_LEER, motivoDeLaCanchaFija, motivoDeLaModalidadFija, motivoDeLasTarjetasArmadas,
+  motivoDeLosEquiposFijos, motivoDeLosHoyosFijos,
   motivoDelFormatoFijo,
 } from './edicion-del-torneo'
 
@@ -22,45 +23,45 @@ describe('formatosParaElegirAlEditar — solo entre formatos de la misma estruct
 
 describe('motivoDelFormatoFijo', () => {
   it('borrador individual sin golpes: se puede cambiar', () => {
-    expect(motivoDelFormatoFijo('stroke_play', 'draft', false)).toBeNull()
+    expect(motivoDelFormatoFijo('stroke_play', 'draft', false, [])).toBeNull()
   })
   it('el estado y los golpes mandan primero', () => {
-    expect(motivoDelFormatoFijo('stroke_play', 'draft', true)).toMatch(/comenzaron a scorear/)
-    expect(motivoDelFormatoFijo('match_play', 'open', false)).toBe('Para cambiar el formato, vuelve el torneo a borrador.')
-    expect(motivoDelFormatoFijo('scramble', 'in_progress', false)).toBe('El formato ya no se puede cambiar: el torneo empezó.')
+    expect(motivoDelFormatoFijo('stroke_play', 'draft', true, [])).toMatch(/comenzaron a scorear/)
+    expect(motivoDelFormatoFijo('match_play', 'open', false, [])).toBe('Para cambiar el formato, vuelve el torneo a borrador.')
+    expect(motivoDelFormatoFijo('scramble', 'in_progress', false, [])).toBe('El formato ya no se puede cambiar: el torneo empezó.')
   })
   it('copa y equipos en borrador: fijo, con el porqué', () => {
-    expect(motivoDelFormatoFijo('match_play', 'draft', false)).toMatch(/^En match play el formato queda fijo/)
-    expect(motivoDelFormatoFijo('scramble', 'draft', false)).toMatch(/^En un torneo por equipos el formato queda fijo/)
-    expect(motivoDelFormatoFijo('personalizado', 'draft', false)).toBe('Este formato no se cambia desde aquí.')
+    expect(motivoDelFormatoFijo('match_play', 'draft', false, [])).toMatch(/^En match play el formato queda fijo/)
+    expect(motivoDelFormatoFijo('scramble', 'draft', false, [])).toMatch(/^En un torneo por equipos el formato queda fijo/)
+    expect(motivoDelFormatoFijo('personalizado', 'draft', false, [])).toBe('Este formato no se cambia desde aquí.')
   })
 })
 
 describe('motivoDeLaModalidadFija — se edita solo en borrador sin golpes (decisión de Juanjo 10-dic)', () => {
   it('borrador sin golpes (o sin estado): editable', () => {
-    expect(motivoDeLaModalidadFija('draft', false)).toBeNull()
-    expect(motivoDeLaModalidadFija(null, false)).toBeNull()
+    expect(motivoDeLaModalidadFija('draft', false, [])).toBeNull()
+    expect(motivoDeLaModalidadFija(null, false, [])).toBeNull()
   })
   it('golpes anotados mandan, aunque sea borrador', () => {
-    expect(motivoDeLaModalidadFija('draft', true)).toMatch(/golpes anotados/)
+    expect(motivoDeLaModalidadFija('draft', true, [])).toMatch(/golpes anotados/)
   })
   it('abierto: explica por qué y cómo volver; en juego o cerrado: ya no', () => {
-    expect(motivoDeLaModalidadFija('open', false)).toMatch(/^Con la inscripción abierta queda fija.*vuelve el torneo a borrador\.$/)
-    expect(motivoDeLaModalidadFija('in_progress', false)).toBe('Ya no se puede cambiar: el torneo empezó.')
-    expect(motivoDeLaModalidadFija('closed', false)).toBe('Ya no se puede cambiar: el torneo empezó.')
+    expect(motivoDeLaModalidadFija('open', false, [])).toMatch(/^Con la inscripción abierta queda fija.*vuelve el torneo a borrador\.$/)
+    expect(motivoDeLaModalidadFija('in_progress', false, [])).toBe('Ya no se puede cambiar: el torneo empezó.')
+    expect(motivoDeLaModalidadFija('closed', false, [])).toBe('Ya no se puede cambiar: el torneo empezó.')
   })
 })
 
 describe('motivoDeLosEquiposFijos — motivo propio (no repite el de la modalidad)', () => {
-  it('borrador sin golpes: se pueden renombrar', () => expect(motivoDeLosEquiposFijos('draft', false)).toBeNull())
+  it('borrador sin golpes: se pueden renombrar', () => expect(motivoDeLosEquiposFijos('draft', false, [])).toBeNull())
   it('abierto: habla de los equipos, no de «cambiarla»', () => {
-    const m = motivoDeLosEquiposFijos('open', false)!
+    const m = motivoDeLosEquiposFijos('open', false, [])!
     expect(m).toMatch(/equipos/)
-    expect(m).not.toBe(motivoDeLaModalidadFija('open', false))
+    expect(m).not.toBe(motivoDeLaModalidadFija('open', false, []))
   })
   it('con golpes o en juego: fijos', () => {
-    expect(motivoDeLosEquiposFijos('draft', true)).toMatch(/golpes/)
-    expect(motivoDeLosEquiposFijos('in_progress', false)).toMatch(/empezó/)
+    expect(motivoDeLosEquiposFijos('draft', true, [])).toMatch(/golpes/)
+    expect(motivoDeLosEquiposFijos('in_progress', false, [])).toMatch(/empezó/)
   })
 })
 
@@ -103,15 +104,37 @@ describe('hcpPctEditable — el % se cambia mientras los grupos no son fijos (PR
   })
 })
 
-describe('motivoDelHcpPctFijo — solo explica el caso que la Modalidad no cubre', () => {
-  it('tarjetas armadas con el torneo sin empezar: lo dice', () => {
-    expect(motivoDelHcpPctFijo('draft', false, [{ ronda_libre_id: 'r1' }])).toBe('Las tarjetas de los grupos ya se armaron con este %.')
-    expect(motivoDelHcpPctFijo('open', false, null)).toMatch(/Recarga la página/)
+describe('tarjetas armadas por un inicio que falló a medias: todo lo que heredan queda fijo (Fable v2)', () => {
+  const armada = [{ ronda_libre_id: null }, { ronda_libre_id: 'r1' }]
+  it('hayTarjetasArmadas: una basta; lectura fallida cuenta como que sí', () => {
+    expect(hayTarjetasArmadas([])).toBe(false)
+    expect(hayTarjetasArmadas([{ ronda_libre_id: null }])).toBe(false)
+    expect(hayTarjetasArmadas(armada)).toBe(true)
+    expect(hayTarjetasArmadas(null)).toBe(true)
   })
-  it('editable, empezado o con golpes: nada', () => {
-    expect(motivoDelHcpPctFijo('draft', false, [{ ronda_libre_id: null }])).toBeNull()
-    expect(motivoDelHcpPctFijo('in_progress', false, [{ ronda_libre_id: 'r1' }])).toBeNull()
-    expect(motivoDelHcpPctFijo('draft', true, [{ ronda_libre_id: 'r1' }])).toBeNull()
+  it('el motivo va solo con el torneo sin empezar y sin golpes (ahí lo demás ya explica)', () => {
+    expect(motivoDeLasTarjetasArmadas('draft', false, armada)).toBe(MOTIVO_FIJO_POR_TARJETAS)
+    expect(motivoDeLasTarjetasArmadas('open', false, armada)).toBe(MOTIVO_FIJO_POR_TARJETAS)
+    expect(motivoDeLasTarjetasArmadas('draft', false, null)).toBe(MOTIVO_TARJETAS_SIN_LEER)
+    expect(motivoDeLasTarjetasArmadas('draft', false, [])).toBeNull()
+    expect(motivoDeLasTarjetasArmadas('in_progress', false, armada)).toBeNull()
+    expect(motivoDeLasTarjetasArmadas('draft', true, armada)).toBeNull()
+  })
+  it('vuelto a borrador con tarjetas (revertToDraft no las borra): formato, modalidad, equipos, cancha y hoyos dan el mismo motivo', () => {
+    expect(motivoDelFormatoFijo('stroke_play', 'draft', false, armada)).toBe(MOTIVO_FIJO_POR_TARJETAS)
+    expect(motivoDeLaModalidadFija('draft', false, armada)).toBe(MOTIVO_FIJO_POR_TARJETAS)
+    expect(motivoDeLosEquiposFijos('draft', false, armada)).toBe(MOTIVO_FIJO_POR_TARJETAS)
+    expect(motivoDeLaCanchaFija('draft', false, armada)).toBe(MOTIVO_FIJO_POR_TARJETAS)
+    expect(motivoDeLosHoyosFijos('draft', false, armada)).toBe(MOTIVO_FIJO_POR_TARJETAS)
+  })
+  it('la cancha ya no dice «empezó» en falso: golpes, tarjetas o empezado', () => {
+    expect(motivoDeLaCanchaFija('draft', true, [])).toMatch(/golpes anotados/)
+    expect(motivoDeLaCanchaFija('in_progress', false, armada)).toMatch(/el torneo empezó/)
+  })
+  it('hoyos: golpes, abierto o empezado', () => {
+    expect(motivoDeLosHoyosFijos('draft', true, [])).toMatch(/comenzaron a scorear/)
+    expect(motivoDeLosHoyosFijos('open', false, [])).toBe('Para cambiar los hoyos, vuelve el torneo a borrador.')
+    expect(motivoDeLosHoyosFijos('in_progress', false, [])).toMatch(/el torneo empezó/)
   })
 })
 

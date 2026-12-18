@@ -247,16 +247,44 @@ describe('guardarEdicionDelTorneo — guard de estado en el UPDATE', () => {
   it('inicio abortado: borrador/abierto con una tarjeta ya armada (al % de entonces) rechaza el %, sin escribir nada', async () => {
     for (const status of ['draft', 'open']) {
       const { sb, llamadas } = cliente({ data: [{ id: 't' }], error: null }, 0, { grupos: [{ ronda_libre_id: null }, { ronda_libre_id: 'r1' }] })
-      expect(await guardarEdicionDelTorneo(sb, 't', { ...strokeNeto, hcpPct: 85 }, enJuego, { ...antesStroke, status })).toEqual({ estado: 'hcp-pct-fijo' })
+      expect(await guardarEdicionDelTorneo(sb, 't', { ...strokeNeto, hcpPct: 85 }, enJuego, { ...antesStroke, status })).toEqual({ estado: 'con-tarjetas' })
       expect(llamadas.some((l) => l[0] === 'update')).toBe(false)
     }
   })
 
-  it('sin poder leer los grupos: rechaza el % (no se arriesga a dos netos) y lo reporta', async () => {
+  it('sin poder leer los grupos: no escribe nada (500 reintentable) y lo reporta', async () => {
     const { sb, llamadas } = cliente({ data: [{ id: 't' }], error: null }, 0, { errorGrupos: true })
-    expect(await guardarEdicionDelTorneo(sb, 't', { ...strokeNeto, hcpPct: 85 }, abierto, antesStroke)).toEqual({ estado: 'hcp-pct-fijo' })
+    expect(await guardarEdicionDelTorneo(sb, 't', { ...strokeNeto, hcpPct: 85 }, abierto, antesStroke)).toEqual({ estado: 'tarjetas-sin-leer' })
     expect(llamadas.some((l) => l[0] === 'update')).toBe(false)
     expect(mockCapture).toHaveBeenCalled()
+  })
+
+  // Fable v2: lo que la tarjeta hereda (no solo el %) queda fijo mientras haya una colgada de un inicio que falló.
+  // El inicio la salta al reintentar: cambiar hoyos o cancha mezclaría tarjetas; cambiar la modalidad o el formato
+  // lo dejaría en un 409 eterno.
+  const colgada = { grupos: [{ ronda_libre_id: null }, { ronda_libre_id: 'r1' }] }
+  it('18→9 con una tarjeta colgada (vuelto a borrador): con-tarjetas, sin escribir', async () => {
+    const { sb, llamadas } = cliente({ data: [{ id: 't' }], error: null }, 0, colgada)
+    const r = await guardarEdicionDelTorneo(sb, 't', { ...strokeNeto, holeCount: 9 }, libre, { ...antesStroke, status: 'draft' })
+    expect(r).toEqual({ estado: 'con-tarjetas' })
+    expect(llamadas.some((l) => l[0] === 'update')).toBe(false)
+  })
+  it('neto → gross con una tarjeta colgada: con-tarjetas, sin escribir', async () => {
+    const { sb, llamadas } = cliente({ data: [{ id: 't' }], error: null }, 0, colgada)
+    const r = await guardarEdicionDelTorneo(sb, 't', { ...strokeNeto, modo: 'gross' }, libre, { ...antesStroke, status: 'draft', modo_juego: 'neto' })
+    expect(r).toEqual({ estado: 'con-tarjetas' })
+    expect(llamadas.some((l) => l[0] === 'update')).toBe(false)
+  })
+  it('cambio de cancha con una tarjeta colgada (inscripción abierta): con-tarjetas, sin escribir', async () => {
+    const { sb, llamadas } = cliente({ data: [{ id: 't' }], error: null }, 0, colgada)
+    const r = await guardarEdicionDelTorneo(sb, 't', { ...strokeNeto, courseId: '00000000-0000-4000-8000-000000000009' }, abierto, antesStroke)
+    expect(r).toEqual({ estado: 'con-tarjetas' })
+    expect(llamadas.some((l) => l[0] === 'update')).toBe(false)
+  })
+  it('el torneo empezó y viaja el %: hcp-pct-fijo (el torneo empezó), sin leer los grupos', async () => {
+    const { sb, llamadas } = cliente({ data: [{ id: 't' }], error: null }, 0, colgada)
+    expect(await guardarEdicionDelTorneo(sb, 't', { ...strokeNeto, hcpPct: 85 }, enJuego, { ...antesStroke, status: 'in_progress' })).toEqual({ estado: 'hcp-pct-fijo' })
+    expect(llamadas.some((l) => l[0] === 'tournament_groups.select')).toBe(false)
   })
 
   it('grupos armados sin tarjeta: el % se guarda (las tarjetas se arman al iniciar con el nuevo)', async () => {

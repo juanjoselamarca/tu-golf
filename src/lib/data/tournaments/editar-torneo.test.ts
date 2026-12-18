@@ -89,19 +89,30 @@ describe('leerTorneoParaEditar', () => {
 })
 
 describe('estructuraDelTorneoBloqueada', () => {
+  const sin: Array<{ ronda_libre_id: string | null }> = []
+  const armada = [{ ronda_libre_id: 'r1' }]
   it('solo el borrador sin golpes deja cambiar formato y hoyos', () => {
-    expect(estructuraDelTorneoBloqueada('draft')).toBe(false)
-    expect(estructuraDelTorneoBloqueada('draft', true)).toBe(true)
-    expect(estructuraDelTorneoBloqueada('open')).toBe(true)
-    expect(estructuraDelTorneoBloqueada('in_progress')).toBe(true)
-    expect(estructuraDelTorneoBloqueada(null)).toBe(false)
+    expect(estructuraDelTorneoBloqueada('draft', false, sin)).toBe(false)
+    expect(estructuraDelTorneoBloqueada('draft', true, sin)).toBe(true)
+    expect(estructuraDelTorneoBloqueada('open', false, sin)).toBe(true)
+    expect(estructuraDelTorneoBloqueada('in_progress', false, sin)).toBe(true)
+    expect(estructuraDelTorneoBloqueada(null, false, sin)).toBe(false)
   })
   it('la cancha se fija recién al empezar', () => {
-    expect(canchaDelTorneoBloqueada('draft')).toBe(false)
-    expect(canchaDelTorneoBloqueada('open')).toBe(false)
-    expect(canchaDelTorneoBloqueada('open', true)).toBe(true)
-    expect(canchaDelTorneoBloqueada('in_progress')).toBe(true)
-    expect(canchaDelTorneoBloqueada('closed')).toBe(true)
+    expect(canchaDelTorneoBloqueada('draft', false, sin)).toBe(false)
+    expect(canchaDelTorneoBloqueada('open', false, sin)).toBe(false)
+    expect(canchaDelTorneoBloqueada('open', true, sin)).toBe(true)
+    expect(canchaDelTorneoBloqueada('in_progress', false, sin)).toBe(true)
+    expect(canchaDelTorneoBloqueada('closed', false, sin)).toBe(true)
+  })
+  it('tarjetas armadas por un inicio que falló (también vuelto a borrador): estructura y cancha fijas', () => {
+    expect(estructuraDelTorneoBloqueada('draft', false, armada)).toBe(true)
+    expect(canchaDelTorneoBloqueada('draft', false, armada)).toBe(true)
+    expect(canchaDelTorneoBloqueada('open', false, armada)).toBe(true)
+  })
+  it('sin poder leer los grupos: fijas (no se arriesga mezclar tarjetas)', () => {
+    expect(estructuraDelTorneoBloqueada('draft', false, null)).toBe(true)
+    expect(canchaDelTorneoBloqueada('draft', false, null)).toBe(true)
   })
 })
 
@@ -114,14 +125,31 @@ describe('filaDeLosHoyos', () => {
 })
 
 describe('guardarHoyosDelTorneo', () => {
-  const cliente = (resp: { data: unknown; error: unknown }, golpes: { count: number | null; error: unknown } = { count: 0, error: null }) => {
+  const cliente = (
+    resp: { data: unknown; error: unknown },
+    golpes: { count: number | null; error: unknown } = { count: 0, error: null },
+    grupos: { data: unknown; error: unknown } = { data: [{ ronda_libre_id: null }], error: null },
+  ) => {
     const llamadas: unknown[][] = []
     const q: Record<string, unknown> = {}
     for (const m of ['update', 'eq', 'select']) q[m] = (...a: unknown[]) => { llamadas.push([m, ...a]); return m === 'select' ? Promise.resolve(resp) : q }
-    // El conteo de golpes: select(..., head) → eq → la respuesta.
+    // El conteo de golpes: select(..., head) → eq → la respuesta. Las tarjetas: select → eq → la respuesta.
     const conteo = { select: () => ({ eq: () => Promise.resolve(golpes) }) }
-    return { sb: { from: (tabla: string) => (tabla === 'hole_scores' ? conteo : q) } as never, llamadas }
+    const tarjetas = { select: () => ({ eq: () => Promise.resolve(grupos) }) }
+    return { sb: { from: (tabla: string) => (tabla === 'hole_scores' ? conteo : tabla === 'tournament_groups' ? tarjetas : q) } as never, llamadas }
   }
+
+  it('18→9 con una tarjeta colgada de un inicio que falló: con-tarjetas sin escribir', async () => {
+    const { sb, llamadas } = cliente({ data: [{ id: 't' }], error: null }, undefined, { data: [{ ronda_libre_id: null }, { ronda_libre_id: 'r1' }], error: null })
+    expect(await guardarHoyosDelTorneo(sb, 't', { holeCount: 9, hoyoInicio: 1, format: 'stroke_play' })).toBe('con-tarjetas')
+    expect(llamadas.some((l) => l[0] === 'update')).toBe(false)
+  })
+
+  it('sin poder leer las tarjetas: rechazado sin escribir (reintentable)', async () => {
+    const { sb, llamadas } = cliente({ data: [{ id: 't' }], error: null }, undefined, { data: null, error: { message: 'x' } })
+    expect(await guardarHoyosDelTorneo(sb, 't', { holeCount: 9, hoyoInicio: 1, format: 'stroke_play' })).toBe('rechazado')
+    expect(llamadas.some((l) => l[0] === 'update')).toBe(false)
+  })
 
   it('un borrador con golpes anotados no cambia sus hoyos: con-golpes sin escribir', async () => {
     const { sb, llamadas } = cliente({ data: [{ id: 't' }], error: null }, { count: 3, error: null })

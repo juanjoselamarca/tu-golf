@@ -11,8 +11,35 @@
 
 import { FORMAT_META, type FormatoJuego } from '@/golf/core/rules'
 import { isMatchPlayFormat, isTeamFormat } from '@/golf/formats'
-import { gruposFijos, torneoSinEmpezar } from '@/golf/tournament-status'
+import { torneoSinEmpezar } from '@/golf/tournament-status'
 import { juegaConTarjetasDeGrupo } from '@/golf/torneo/tarjeta-del-grupo'
+
+/** Los grupos con su tarjeta (`tournament_groups.ronda_libre_id`); null = no se pudo leer. */
+export type GruposConTarjeta = ReadonlyArray<{ ronda_libre_id?: string | null }> | null
+
+/**
+ * ¿Hay tarjetas de grupo armadas? Las arma el inicio (`materializeGroupScorecard`) y heredan cancha, hoyos, formato,
+ * modalidad y hándicap de juego. Un inicio que falló a medias puede dejarlas con el torneo aún en borrador o abierto
+ * (y «Volver a borrador» no las borra): cambiar cualquiera de esas cosas ahí deja tarjetas mezcladas o un inicio que
+ * no puede terminar. Por eso todo eso queda fijo mientras existan. null (no se pudo leer) cuenta como que sí.
+ */
+export function hayTarjetasArmadas(grupos: GruposConTarjeta): boolean {
+  return grupos == null || juegaConTarjetasDeGrupo(grupos)
+}
+
+/** El motivo, UNA vez en la pantalla (arriba): lo que la tarjeta heredó quedó fijo al intentar iniciar. */
+export const MOTIVO_FIJO_POR_TARJETAS =
+  'Quedó fijo al intentar iniciar: las tarjetas ya se armaron con esta configuración. Inicia el torneo.'
+export const MOTIVO_TARJETAS_SIN_LEER = 'No pudimos revisar si las tarjetas ya se armaron. Recarga la página.'
+
+/**
+ * Por qué la configuración quedó fija por tarjetas armadas, con el torneo SIN empezar y sin golpes (empezado o con
+ * golpes, cada fila ya dice lo suyo y es lo que manda). null si no aplica.
+ */
+export function motivoDeLasTarjetasArmadas(status: string | null | undefined, hasScores: boolean, grupos: GruposConTarjeta): string | null {
+  if (hasScores || !torneoSinEmpezar(status) || !hayTarjetasArmadas(grupos)) return null
+  return grupos == null ? MOTIVO_TARJETAS_SIN_LEER : MOTIVO_FIJO_POR_TARJETAS
+}
 
 export interface FormatoElegible {
   value: FormatoJuego
@@ -39,8 +66,11 @@ export function motivoDelFormatoFijo(
   formatoActual: string,
   status: string | null | undefined,
   hasScores: boolean,
+  grupos: GruposConTarjeta,
 ): string | null {
   if (hasScores) return 'No se puede cambiar el formato después de que los jugadores comenzaron a scorear.'
+  const porTarjetas = motivoDeLasTarjetasArmadas(status, hasScores, grupos)
+  if (porTarjetas) return porTarjetas
   if (status != null && status !== 'draft') {
     return status === 'open' ? 'Para cambiar el formato, vuelve el torneo a borrador.' : 'El formato ya no se puede cambiar: el torneo empezó.'
   }
@@ -55,42 +85,37 @@ export function motivoDelFormatoFijo(
  * (borrador sin golpes, decisión de Juanjo 10-dic). Con el torneo abierto los jugadores ya se inscribieron
  * sabiendo cómo se juega, y el neto cambia el hándicap con que se arman los matches.
  */
-export function motivoDeLaModalidadFija(status: string | null | undefined, hasScores: boolean): string | null {
+export function motivoDeLaModalidadFija(status: string | null | undefined, hasScores: boolean, grupos: GruposConTarjeta): string | null {
   if (hasScores) return 'Ya hay golpes anotados: cambiarla cambiaría resultados ya jugados.'
+  const porTarjetas = motivoDeLasTarjetasArmadas(status, hasScores, grupos)
+  if (porTarjetas) return porTarjetas
   if (status == null || status === 'draft') return null
   if (status === 'open') return 'Con la inscripción abierta queda fija: los jugadores se inscribieron sabiendo cómo se juega. Para cambiarla, vuelve el torneo a borrador.'
   return 'Ya no se puede cambiar: el torneo empezó.'
 }
 
 /**
- * ¿Se puede cambiar el hándicap de juego (`tournaments.hcp_pct`)? Solo mientras los grupos no son fijos
- * (`gruposFijos`: torneo sin empezar y ningún grupo con su tarjeta armada) y sin golpes. Las tarjetas heredan el % al
- * armarse (`materializeGroupScorecard`); un inicio que falló a medias puede dejar tarjetas armadas con el torneo aún
- * en borrador o abierto, y cambiar el % ahí dejaría el torneo con dos netos. Nada antes de armarlas guarda un HCP de
- * juego derivado del % (el panel y los matches lo calculan en vivo).
- * `grupos` null = no se pudo leer: se trata como fijo (mejor no dejar cambiarlo que arriesgar dos netos).
- * La misma regla en la pantalla (`useEditarTorneo`) y en el servidor (`guardarEdicionDelTorneo`).
+ * ¿Se puede cambiar el hándicap de juego (`tournaments.hcp_pct`)? Con el torneo sin empezar, sin golpes y sin
+ * tarjetas armadas (`hayTarjetasArmadas`): las tarjetas heredan el % al armarse y nada antes guarda un HCP de juego
+ * derivado de él (el panel y los matches lo calculan en vivo). La misma regla en la pantalla (`useEditarTorneo`) y en
+ * el servidor (`guardarEdicionDelTorneo`).
  */
-export function hcpPctEditable(
-  status: string | null | undefined,
-  hasScores: boolean,
-  grupos: ReadonlyArray<{ ronda_libre_id?: string | null }> | null,
-): boolean {
-  return !hasScores && grupos != null && !gruposFijos(status, grupos)
+export function hcpPctEditable(status: string | null | undefined, hasScores: boolean, grupos: GruposConTarjeta): boolean {
+  return !hasScores && !hayTarjetasArmadas(grupos) && torneoSinEmpezar(status)
 }
 
-/**
- * Por qué el % quedó fijo con el torneo SIN empezar (empezado lo dice la Modalidad, justo arriba; con golpes, igual).
- * El caso: un inicio que falló a medias dejó tarjetas armadas. null si no hay nada que explicar.
- */
-export function motivoDelHcpPctFijo(
-  status: string | null | undefined,
-  hasScores: boolean,
-  grupos: ReadonlyArray<{ ronda_libre_id?: string | null }> | null,
-): string | null {
-  if (hasScores || !torneoSinEmpezar(status)) return null
-  if (grupos == null) return 'No pudimos revisar las tarjetas de los grupos. Recarga la página.'
-  return juegaConTarjetasDeGrupo(grupos) ? 'Las tarjetas de los grupos ya se armaron con este %.' : null
+/** Por qué la cancha quedó fija (`canchaDelTorneoBloqueada`). */
+export function motivoDeLaCanchaFija(status: string | null | undefined, hasScores: boolean, grupos: GruposConTarjeta): string {
+  if (hasScores) return 'La cancha ya no se puede cambiar: ya hay golpes anotados.'
+  return motivoDeLasTarjetasArmadas(status, hasScores, grupos) ?? 'La cancha ya no se puede cambiar: el torneo empezó.'
+}
+
+/** Por qué los hoyos quedaron fijos (`estructuraDelTorneoBloqueada`), en «Editar torneo» y en el selector de Preparar. */
+export function motivoDeLosHoyosFijos(status: string | null | undefined, hasScores: boolean, grupos: GruposConTarjeta): string {
+  if (hasScores) return 'No se puede cambiar el número de hoyos después de que los jugadores comenzaron a scorear.'
+  const porTarjetas = motivoDeLasTarjetasArmadas(status, hasScores, grupos)
+  if (porTarjetas) return porTarjetas
+  return status === 'open' ? 'Para cambiar los hoyos, vuelve el torneo a borrador.' : 'Los hoyos ya no se pueden cambiar: el torneo empezó.'
 }
 
 /** La explicación bajo el selector del % (crear y editar dicen lo mismo). */
@@ -105,8 +130,10 @@ export function explicacionDelHcpPct(formato: string | null | undefined): string
 }
 
 /** Por qué los nombres de los equipos de la copa ya no se cambian; null si se puede (misma regla que la modalidad). */
-export function motivoDeLosEquiposFijos(status: string | null | undefined, hasScores: boolean): string | null {
+export function motivoDeLosEquiposFijos(status: string | null | undefined, hasScores: boolean, grupos: GruposConTarjeta): string | null {
   if (hasScores) return 'Ya hay golpes anotados: los equipos quedan como están.'
+  const porTarjetas = motivoDeLasTarjetasArmadas(status, hasScores, grupos)
+  if (porTarjetas) return porTarjetas
   if (status == null || status === 'draft') return null
   if (status === 'open') return 'Con la inscripción abierta los equipos quedan fijos: los jugadores ya eligieron el suyo. Para renombrarlos, vuelve el torneo a borrador.'
   return 'Ya no se pueden cambiar: el torneo empezó.'

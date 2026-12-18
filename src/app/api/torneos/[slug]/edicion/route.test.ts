@@ -132,6 +132,20 @@ describe('PATCH edicion', () => {
     expect((await res.json()).message).toBe('El torneo ya empezó: el hándicap de juego queda fijo. Recarga la página.')
   })
 
+  it('tarjetas armadas por un inicio que falló: 409 con el motivo real (no «el torneo ya empezó»)', async () => {
+    resultado = { estado: 'con-tarjetas' }
+    const res = await patch(cuerpo({ holeCount: 9 }))
+    expect(res.status).toBe(409)
+    expect((await res.json()).message).toBe('Quedó fijo al intentar iniciar: las tarjetas ya se armaron con esta configuración. Inicia el torneo.')
+  })
+
+  it('no se pudieron leer las tarjetas: 500 reintentable', async () => {
+    resultado = { estado: 'tarjetas-sin-leer' }
+    const res = await patch(cuerpo({ hcpPct: 85 }))
+    expect(res.status).toBe(500)
+    expect((await res.json()).message).toMatch(/Intenta de nuevo\.$/)
+  })
+
   it('hcpPct no entero: 400 sin guardar', async () => {
     expect((await patch(cuerpo({ hcpPct: 85.5 }))).status).toBe(400)
     expect((await patch(cuerpo({ hcpPct: '85' }))).status).toBe(400)
