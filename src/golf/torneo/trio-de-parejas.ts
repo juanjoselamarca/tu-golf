@@ -94,3 +94,33 @@ export function indiceDelTrioAceptado(
   if (!esScrambleDeParejas(format, tamano)) return -1
   return pasados.findIndex((g) => g.players.length === JUGADORES_DEL_TRIO && trioConHandicap(handicap, g.handicap_comite))
 }
+
+/** ¿Algún equipo ya es de 3? Recibe cuántos aprobados tiene cada grupo. Fuente única de «hay otro trío». */
+export function hayOtroTrio(aprobadosPorGrupo: Iterable<number>): boolean {
+  for (const n of aprobadosPorGrupo) if (n >= JUGADORES_DEL_TRIO) return true
+  return false
+}
+
+/** ¿Es una pareja completa, que puede recibir al tercero? Dos jugadores y los dos aprobados. */
+export function esParejaCompleta(jugadores: number, aprobados: number): boolean {
+  return jugadores === JUGADORES_DE_LA_PAREJA && aprobados === JUGADORES_DE_LA_PAREJA
+}
+
+/** Una pareja completa vista para elegir dónde entra el tercero: los números de sus dos jugadores. */
+export interface ParejaParaElTrio { id: string; orden: number; indices: ReadonlyArray<number | null> }
+
+/**
+ * Scramble de parejas con uno sin pareja: a qué pareja se suma para jugar de a 3. A la más débil entre TODAS las
+ * completas (las que ya estaban armadas y las nuevas): la de números más altos, para que el tercero equilibre en vez de
+ * reforzar a la mejor. Las parejas con alguien sin número van al final (no se sabe cuánto suman); empate, la última.
+ * El organizador lo cambia a mano si quiere. null si no hay parejas.
+ */
+export function parejaParaElTrio(parejas: readonly ParejaParaElTrio[]): string | null {
+  const suma = (p: ParejaParaElTrio) => (p.indices.every((v) => v != null) ? p.indices.reduce<number>((a, v) => a + (v as number), 0) : null)
+  const ordenadas = [...parejas].sort((a, b) => {
+    const [sa, sb] = [suma(a), suma(b)]
+    if (sa == null || sb == null) return sa == null && sb == null ? b.orden - a.orden : sa == null ? 1 : -1
+    return sb - sa || b.orden - a.orden
+  })
+  return ordenadas[0]?.id ?? null
+}

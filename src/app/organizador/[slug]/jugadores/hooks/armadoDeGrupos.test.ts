@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { parejaParaElTrio, planDeGrupos, tamanosDeLosGrupos, type GrupoParaArmar } from './armadoDeGrupos'
+import { planDeGrupos, tamanosDeLosGrupos, type GrupoParaArmar } from './armadoDeGrupos'
+import { parejaParaElTrio } from '@/golf/torneo/trio-de-parejas'
 
 const jugadores = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `j${i + 1}`, nombre: `Nombre${i + 1} Apellido${i + 1}`, indice: n - i }))
 const individual = { tamano: 4, orden: 'lista', unidad: 'grupo', equipos: false } as const

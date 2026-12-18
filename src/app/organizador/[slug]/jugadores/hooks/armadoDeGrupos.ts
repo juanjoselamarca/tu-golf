@@ -96,21 +96,16 @@ export function planDeGrupos(
   return { grupos, fuera: fuera.map((j) => j.id) }
 }
 
-/** Una pareja completa vista para elegir dónde entra el tercero: los números de sus dos jugadores (`indiceParaElCruce`). */
-export interface ParejaParaElTrio { id: string; orden: number; indices: ReadonlyArray<number | null> }
-
 /**
- * Scramble de parejas con uno sin pareja: a qué pareja se suma para jugar de a 3 (trio-de-parejas.ts). A la de números
- * más altos (la más débil), para que el tercero equilibre en vez de reforzar a la mejor. Las parejas con alguien sin
- * número van al final (no se sabe cuánto suman); empate, la última. El organizador lo cambia con «Cambiar» si quiere.
- * null si no hay parejas.
+ * Lo que quedó después de armar («4 parejas armadas, con hora de salida.»). Una sola frase para «Armar parejas» (debajo
+ * del botón) y «Usar estos equipos» (en un aviso). `incompleto`: los grupos quedaron, pero faltó alguna hora o anotador.
  */
-export function parejaParaElTrio(parejas: readonly ParejaParaElTrio[]): string | null {
-  const suma = (p: ParejaParaElTrio) => (p.indices.every((v) => v != null) ? p.indices.reduce<number>((a, v) => a + (v as number), 0) : null)
-  const ordenadas = [...parejas].sort((a, b) => {
-    const [sa, sb] = [suma(a), suma(b)]
-    if (sa == null || sb == null) return sa == null && sb == null ? b.orden - a.orden : sa == null ? 1 : -1
-    return sb - sa || b.orden - a.orden
-  })
-  return ordenadas[0]?.id ?? null
+export function textoDelArmado(
+  h: { grupos: number; creados: readonly unknown[]; incompleto: boolean },
+  unidad: { uno: string; varios: string },
+): string {
+  const armadas = unidad.uno === 'pareja' ? ['armada', 'armadas'] : ['armado', 'armados']
+  const listos = `${h.grupos} ${h.grupos === 1 ? unidad.uno : unidad.varios} ${h.grupos === 1 ? armadas[0] : armadas[1]}`
+  if (h.incompleto) return `${listos}. Falta alguna hora o quién anota.`
+  return h.creados.length === 0 ? 'Listo, quedaron en los grupos que tenías.' : `${listos}, con hora de salida.`
 }

@@ -571,4 +571,48 @@ describe('useArmadoRapido · «Usar estos equipos» (pantalla 12)', () => {
     expect(db.addPlayersToGroups).toHaveBeenCalled()
     expect(showWarning).toHaveBeenCalledWith('Falta el HCP del equipo', expect.stringContaining('ahora es de 3'))
   })
+
+  const fila = (id: string, orden: number, ids: string[], hcp: number | null = null): Fila => ({
+    id, name: `Pareja ${orden + 1}`, tee_time: null, sort_order: orden, ronda_libre_id: null, anotador_user_id: null, handicap_comite: hcp,
+    tournament_group_players: ids.map((pid) => ({ id: `f-${pid}`, player_id: pid })),
+  })
+
+  it('2 parejas armadas + 3 que llegan tarde: el tercero va a la más débil de TODAS (una ya armada) y su HCP a mano se borra', async () => {
+    // Pareja 2 (20 + 18) es más débil que la nueva (8 + 15): la regla mira todas las completas, no solo las propuestas.
+    const ps = [inscrito('1', 2), inscrito('2', 6), inscrito('3', 20), inscrito('4', 18), inscrito('5', 8), inscrito('6', 15), inscrito('7', 12)]
+    filas = [fila('g1', 0, ['1', '2'], 5), fila('g2', 1, ['3', '4'], 7)]
+    const h = montarEquipos(ps)
+    const vista = huella(ps, 'trio')
+    await act(async () => { await h.result.current.armarGrupos({ ...de2, propuesta: { huella: vista, eleccion: 'trio' } }) })
+    const entradas = (db.addPlayersToGroups.mock.calls[0] as unknown[])[1] as Array<{ groupId: string; playerId: string }>
+    expect(entradas).toContainEqual({ groupId: 'g2', playerId: '7' })
+    expect(entradas.filter((e) => e.groupId !== 'g2').map((e) => e.playerId)).toEqual(['5', '6'])
+    // Solo la pareja que cambió pierde el HCP fijado a mano; la otra no se toca.
+    expect(db.limpiarHandicapDelComite).toHaveBeenCalledWith(expect.anything(), ['g2'])
+    expect(showWarning).toHaveBeenCalledWith('Revisa el HCP del equipo', expect.stringContaining('Pareja 2 ahora es de 3'))
+  })
+
+  it('un grupo vacío que se reutiliza con un HCP a mano viejo: se limpia sin avisar (no había equipo que revisar)', async () => {
+    const cuatro = siete.slice(0, 4)
+    filas = [fila('g0', 0, [], 9)]
+    const h = montarEquipos(cuatro)
+    await act(async () => { await h.result.current.armarGrupos({ ...de2, propuesta: { huella: huella(cuatro, null), eleccion: null } }) })
+    expect(db.limpiarHandicapDelComite).toHaveBeenCalledWith(expect.anything(), ['g0'])
+    expect(showWarning).not.toHaveBeenCalledWith('Revisa el HCP del equipo', expect.anything())
+  })
+
+  it('dice lo que quedó: «Equipos armados» si todo salió; si faltó una hora o un anotador, lo avisa (no es un éxito)', async () => {
+    const seis = siete.slice(0, 6)
+    const h = montarEquipos(seis)
+    await act(async () => { await h.result.current.armarGrupos({ ...de2, propuesta: { huella: huella(seis, null), eleccion: null } }) })
+    expect(showSuccess).toHaveBeenCalledWith('Equipos armados', '3 parejas armadas, con hora de salida.')
+    showSuccess.mockClear()
+    // Una pareja que ya estaba sin hora: se le escribe la suya y esa escritura falla. Las parejas nuevas quedan igual.
+    filas = [fila('g0', 0, ['1', '2'])]
+    db.escribirHorasDeSalida.mockRejectedValueOnce(new Error('red'))
+    const h2 = montarEquipos(seis)
+    await act(async () => { await h2.result.current.armarGrupos({ ...de2, propuesta: { huella: huella(seis, null), eleccion: null } }) })
+    expect(showSuccess).not.toHaveBeenCalledWith('Equipos armados', expect.anything())
+    expect(showWarning).toHaveBeenCalledWith('Parejas sin salida completa', '2 parejas armadas. Falta alguna hora o quién anota.')
+  })
 })

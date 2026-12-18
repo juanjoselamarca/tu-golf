@@ -9,12 +9,12 @@ import { useTapGuard } from '@/hooks/useTapGuard'
 import { isMatchPlayFormat, isTeamFormat, resolveFormatoJuego } from '@/golf/formats'
 import { presentacionHandicapInscrito } from '@/golf/handicap-index-range'
 import { listaCorta, maxJugadoresDelGrupo, tamanoDeEquipoConfigurado } from '@/golf/torneo/gestion-en-juego'
-import { esScrambleDeParejas, JUGADORES_DEL_TRIO } from '@/golf/torneo/trio-de-parejas'
+import { esScrambleDeParejas, hayOtroTrio } from '@/golf/torneo/trio-de-parejas'
 import { gruposPorSalidaPorDefecto, INTERVALO_DE_SALIDA_POR_DEFECTO, primeraSalidaDelTorneo, unidadDelGrupo } from '@/golf/torneo/salidas'
 import { inscritoAprobado } from '@/golf/tournament-status'
 import { ladoDeLaCategoria, ladosDeLaCopa } from '@/lib/data/tournaments/copa'
 import { nombreDelInscrito } from '@/lib/data/tournaments/motivo-para-no-iniciar'
-import { tamanosDeLosGrupos, type OrdenDelArmado } from '../hooks/armadoDeGrupos'
+import { tamanosDeLosGrupos, textoDelArmado, type OrdenDelArmado } from '../hooks/armadoDeGrupos'
 import { aprobadosEnElGrupo } from '../hooks/candidatosPorEquipo'
 import { trioConAsignacionOficial } from '../hooks/terceroEnLaPareja'
 import { useContextoDelPanel } from '../hooks/contextoDelPanel'
@@ -104,23 +104,18 @@ function Armado({ players, groups, categories, tournament, avisar, secundario = 
   // Scramble de parejas con número impar: el que sobra puede sumarse a un equipo de 3 (trio-de-parejas.ts, pantalla 12).
   const idsAprobados = new Set(players.filter((p) => inscritoAprobado(p.status)).map((p) => p.id))
   const aprobados = idsAprobados.size
-  const sinTrio = !groups.some((g) => aprobadosEnElGrupo(g, (id) => idsAprobados.has(id)) >= JUGADORES_DEL_TRIO)
+  const sinTrio = !hayOtroTrio(groups.map((g) => aprobadosEnElGrupo(g, (id) => idsAprobados.has(id))))
   const trio = esScrambleDeParejas(formato, tamanoDeEquipoConfigurado(tournament.team_config)) && sueltos.length === 1 && aprobados % 2 === 1 && sinTrio
     ? sueltos[0]
     : null
   const plural = (n: number) => `${n} ${n === 1 ? unidad.uno : unidad.varios}`
   // Uno que llega tarde no abre un grupo: entra al que tiene espacio (`planDeGrupos`).
   const entraAUno = !equipos && libres.length === 1 && groups.some((g) => g.players.length > 0 && g.players.length < tamano)
-  const armadas = unidad.uno === 'pareja' ? ['armada', 'armadas'] : ['armado', 'armados']
   const { enFrase } = presentacionHandicapInscrito(tournament.hcp_calc_mode)
   const porNumero = `Por ${enFrase}`
   const ordenes = [{ valor: 'lista', texto: 'Orden de lista' }, { valor: 'indice', texto: porNumero }] as const
 
-  const textoDeLoHecho = (h: ArmadoHecho) => {
-    const listos = `${plural(h.grupos)} ${h.grupos === 1 ? armadas[0] : armadas[1]}`
-    if (h.incompleto) return `${listos}. Falta alguna hora o quién anota.`
-    return h.creados.length === 0 ? 'Listo, quedaron en los grupos que tenías.' : `${listos}, con hora de salida.`
-  }
+  const textoDeLoHecho = (h: ArmadoHecho) => textoDelArmado(h, unidad)
   const armar = () => tapGuard(async () => {
     const h = await armarGrupos({ tamano, orden, unidad, equipos })
     if (h) { setHecho(h); setCambiando(false) }

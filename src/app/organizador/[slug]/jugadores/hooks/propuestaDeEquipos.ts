@@ -7,12 +7,13 @@
 //   - Quién va con quién: `planDeGrupos` en el orden de la lista (el mismo de «Armar parejas»: la lista pegada trae
 //     seguidos a los que juegan juntos).
 //   - El trío (PR 9, trio-de-parejas.ts): en un Scramble de parejas con número impar queda uno sin pareja. Si el comité
-//     elige «Sumarlo a un equipo de 3», entra a la pareja propuesta de números más altos (`parejaParaElTrio`, la misma
-//     regla que el trío desde Inscritos). Solo a una pareja propuesta: una ya armada pudo tener su HCP fijado a mano.
+//     elige «Sumarlo a un equipo de 3», entra a la pareja de números más altos entre todas las completas
+//     (`parejaParaElTrio`, la misma regla que el trío desde Inscritos). Si era una pareja ya armada con HCP fijado a
+//     mano, «Usar» lo borra y avisa (`cambioQuienIntegraElEquipo`).
 //   - Salida y anotador: `salidasDeLaPropuesta`, la misma simulación de los matches (pantalla 7).
 
 import { salidasDeLaPropuesta, type GrupoSimulado } from '@/golf/torneo/armado-de-matches'
-import { puedeRecibirAlTercero, JUGADORES_DEL_TRIO } from '@/golf/torneo/trio-de-parejas'
+import { esParejaCompleta, hayOtroTrio, parejaParaElTrio, puedeRecibirAlTercero } from '@/golf/torneo/trio-de-parejas'
 import { tamanoDeEquipoConfigurado } from '@/golf/torneo/gestion-en-juego'
 import { inscritoAprobado } from '@/golf/tournament-status'
 import { datoDeHandicapDelInscrito } from '@/golf/core/hcp-visible-del-inscrito'
@@ -22,7 +23,7 @@ import { diaDeLasSalidas } from '@/lib/data/tournaments/groups'
 import { nombreDelInscrito } from '@/lib/data/tournaments/motivo-para-no-iniciar'
 import { hoyEnChile } from '@/lib/fecha-chile'
 import type { Player, Tournament, TournamentGroup } from '../types'
-import { parejaParaElTrio, planDeGrupos, type GrupoDelArmado } from './armadoDeGrupos'
+import { planDeGrupos, type GrupoDelArmado } from './armadoDeGrupos'
 import { horaVisibleDelGrupo } from './entradaDelCruce'
 
 /** Qué hace el comité con el que quedó sin pareja: null = todavía no elige (no se puede usar la propuesta). */
@@ -83,18 +84,32 @@ export function propuestaDeEquipos(
   const jugador = (id: string): JugadorDelEquipoPropuesto => ({ id, nombre: nombreDelInscrito(porId.get(id)) })
 
   // El trío: uno solo fuera, scramble de parejas, impar y sin otro equipo de 3 (`puedeRecibirAlTercero`).
-  const hayOtroTrio = grupos.some((g) => g.players.filter((gp) => aprobado.has(gp.player_id)).length >= JUGADORES_DEL_TRIO)
+  const aprobadosDe = (g: TournamentGroup) => g.players.filter((gp) => aprobado.has(gp.player_id)).length
+  const otroTrio = hayOtroTrio(grupos.map(aprobadosDe))
   const puedeTrio = armado.fuera.length === 1 && plan.length > 0
-    && puedeRecibirAlTercero(resolveFormatoJuego(tournament), tamanoDeEquipoConfigurado(tournament.team_config), { aprobados: aprobado.size, hayOtroTrio })
+    && puedeRecibirAlTercero(resolveFormatoJuego(tournament), tamanoDeEquipoConfigurado(tournament.team_config), { aprobados: aprobado.size, hayOtroTrio: otroTrio })
   const candidatoAlTrio = puedeTrio ? jugador(armado.fuera[0]) : null
   let destinoDelTrio: GrupoDelArmado | null = null
   if (candidatoAlTrio && o.eleccion === 'trio') {
+    // Entra a la más débil de TODAS las parejas completas tal como quedan (`parejaParaElTrio`), las que ya estaban y las
+    // nuevas: la misma regla que «Sumarlo a un equipo de 3» desde Inscritos.
+    const indice = (id: string) => { const p = porId.get(id); return p ? datoDeHandicapDelInscrito(p, tournament.hcp_calc_mode) : null }
     const idDe = (g: GrupoDelArmado, i: number) => g.id ?? `nuevo:${i}`
-    const elegido = parejaParaElTrio(plan.map((g, i) => ({
-      id: idDe(g, i), orden: g.orden,
-      indices: g.agregar.map((id) => { const p = porId.get(id); return p ? datoDeHandicapDelInscrito(p, tournament.hcp_calc_mode) : null }),
-    })))
+    const enElPlan = new Map(plan.filter((g) => g.id != null).map((g) => [g.id as string, g]))
+    const parejas = [
+      ...grupos.flatMap((g) => {
+        const ids = [...g.players.map((gp) => gp.player_id), ...(enElPlan.get(g.id)?.agregar ?? [])]
+        return esParejaCompleta(ids.length, ids.filter((id) => aprobado.has(id)).length) ? [{ id: g.id, orden: g.sort_order, indices: ids.map(indice) }] : []
+      }),
+      ...plan.flatMap((g, i) => (g.id == null && esParejaCompleta(g.agregar.length, g.agregar.length) ? [{ id: idDe(g, i), orden: g.orden, indices: g.agregar.map(indice) }] : [])),
+    ]
+    const elegido = parejaParaElTrio(parejas)
     destinoDelTrio = plan.find((g, i) => idDe(g, i) === elegido) ?? null
+    if (!destinoDelTrio && elegido) {
+      // Una pareja que ya estaba armada y que el plan no toca: entra al plan solo para recibir al tercero.
+      const g = grupos.find((x) => x.id === elegido)
+      if (g) { destinoDelTrio = { id: g.id, nombre: g.name, orden: g.sort_order, agregar: [] }; plan.push(destinoDelTrio) }
+    }
     destinoDelTrio?.agregar.push(candidatoAlTrio.id)
   }
   const sinEquipo = armado.fuera.filter((id) => !destinoDelTrio?.agregar.includes(id)).map(jugador)

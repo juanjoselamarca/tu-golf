@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { TeamHandicapConfig } from '@/golf/formats/team-handicap'
-import { esTrioSinHandicap, puedeRecibirAlTercero, puedeSerElTrio } from './trio-de-parejas'
+import { esParejaCompleta, esTrioSinHandicap, hayOtroTrio, puedeRecibirAlTercero, puedeSerElTrio } from './trio-de-parejas'
 
 const oficial: TeamHandicapConfig = { modo: 'oficial' }
 const personalizado: TeamHandicapConfig = { modo: 'personalizado', porcentajes: [35, 15] }
@@ -32,5 +32,20 @@ describe('trío de un scramble de parejas', () => {
     const t = { handicap: oficial, handicapComite: null, aprobados: 7, hayOtroTrio: false }
     expect(puedeSerElTrio('scramble', 2, t)).toBe(true)
     expect(esTrioSinHandicap('scramble', 2, 3, t)).toBe(false)
+  })
+})
+
+describe('hayOtroTrio y esParejaCompleta (una sola respuesta para la propuesta y «Sumarlo a un equipo de 3»)', () => {
+  it('otro trío = algún grupo con 3 o más aprobados; 2 o menos no cuenta', () => {
+    expect(hayOtroTrio([2, 2, 1])).toBe(false)
+    expect(hayOtroTrio([2, 3])).toBe(true)
+    expect(hayOtroTrio([4])).toBe(true)
+    expect(hayOtroTrio([])).toBe(false)
+  })
+  it('pareja completa = 2 jugadores y los 2 aprobados (un pendiente no la completa; 3 ya es trío)', () => {
+    expect(esParejaCompleta(2, 2)).toBe(true)
+    expect(esParejaCompleta(2, 1)).toBe(false)
+    expect(esParejaCompleta(3, 3)).toBe(false)
+    expect(esParejaCompleta(1, 1)).toBe(false)
   })
 })

@@ -89,6 +89,19 @@ describe('propuestaDeEquipos', () => {
     expect(p.plan.map((g) => g.id)).toEqual(['g2', null])
   })
 
+  it('2 parejas armadas + 3 tarde: el tercero va a la más débil de todas las completas, aunque ya estuviera armada', () => {
+    // Pareja 2 (20 + 18 = 38) pesa más que la nueva (8.1 + 15.8): una regla solo con las propuestas elegiría la nueva.
+    const ps = [jugador(1, 2), jugador(2, 6), jugador(3, 20), jugador(4, 18), jugador(5, 8.1), jugador(6, 15.8), jugador(7, 12.3)]
+    const grupos = [
+      { id: 'g1', name: 'Pareja 1', tee_time: null, sort_order: 0, anotador_user_id: null, players: ['p1', 'p2'].map((id) => ({ id: `f${id}`, player_id: id })) },
+      { id: 'g2', name: 'Pareja 2', tee_time: null, sort_order: 1, anotador_user_id: null, players: ['p3', 'p4'].map((id) => ({ id: `f${id}`, player_id: id })) },
+    ] as unknown as TournamentGroup[]
+    const p = propuestaDeEquipos(ps, grupos, scramble, opciones('trio'))
+    expect(p.plan.map((g) => [g.id, g.agregar])).toEqual([[null, ['p5', 'p6']], ['g2', ['p7']]])
+    expect(p.equipos.find((e) => e.trio)).toMatchObject({ id: 'g2', jugadores: [{ id: 'p3' }, { id: 'p4' }, { id: 'p7' }] })
+    expect(p.sinEquipo).toEqual([])
+  })
+
   it('la huella cambia con quién va, la hora, el anotador y quién queda fuera', () => {
     const a = huellaDeLosEquipos(propuestaDeEquipos(siete, [], scramble, opciones()))
     expect(huellaDeLosEquipos(propuestaDeEquipos(siete, [], scramble, opciones()))).toBe(a)
