@@ -14,7 +14,7 @@
 import { formatLabel } from '@/golf/core/rules'
 import { listaCorta } from '@/golf/torneo/gestion-en-juego'
 import { unidadDelGrupo } from '@/golf/torneo/salidas'
-import { MOTIVO_FALTAN_JUGADORES } from './motivo-para-no-iniciar'
+import { MIN_JUGADORES_PARA_INICIAR, MOTIVO_FALTAN_JUGADORES } from './motivo-para-no-iniciar'
 import type { ClaveDeChequeo, ItemDeChequeo, ListaDeChequeoDeInicio, PasoDondeSeArregla } from './lista-de-chequeo-de-inicio'
 
 /** ✓ listo · ! falta · número dorado = propuesto por la app y sin confirmar · círculo punteado = todavía no se puede. */
@@ -197,7 +197,12 @@ export function filasParaJugar(e: EntradaParaJugar): FilaParaJugar[] {
         : bloqueoArmado
           ? {
             estado: 'falta' as const,
-            detalle: bloqueoArmado.clave === 'todos_en_salida' ? faltaUbicar(bloqueoArmado) : bloqueoArmado.detalle ?? bloqueoArmado.titulo,
+            detalle: bloqueoArmado.clave === 'todos_en_salida'
+              ? faltaUbicar(bloqueoArmado)
+              // Una línea a 390 px: el motivo largo («Se necesitan al menos 2 jugadores aprobados») lo dice Revisar.
+              : faltanJugadores(bloqueoArmado) || bloqueoArmado.clave === 'inscritos'
+                ? `Faltan jugadores (mínimo ${MIN_JUGADORES_PARA_INICIAR})`
+                : bloqueoArmado.detalle ?? bloqueoArmado.titulo,
           }
           : sinArmar
             ? { estado: 'todavia_no' as const, detalle: `Falta armar ${los} ${varios}` }

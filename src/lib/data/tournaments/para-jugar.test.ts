@@ -147,7 +147,7 @@ describe('sin jugadores', () => {
   })
   it('cerrada con uno solo: los matches dicen que faltan jugadores', () => {
     const filas = filasParaJugar(ryder({ inscritos: 1, grupos: [], abierta: false }))
-    expect(por(filas, 'matches_y_anotadores')).toMatchObject({ estado: 'falta', detalle: 'Se necesitan al menos 2 jugadores aprobados' })
+    expect(por(filas, 'matches_y_anotadores')).toMatchObject({ estado: 'falta', detalle: 'Faltan jugadores (mínimo 2)' })
   })
 })
 

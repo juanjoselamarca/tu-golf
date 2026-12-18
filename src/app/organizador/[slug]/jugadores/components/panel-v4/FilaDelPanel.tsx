@@ -93,7 +93,7 @@ export function MarcaDeEstado({ estado, pendientes }: { estado: EstadoDeFila; pe
   }
   if (estado === 'falta') return <span aria-hidden="true" style={{ ...base, background: 'var(--error-bg)', color: 'var(--error-fg)' }}>!</span>
   if (estado === 'por_confirmar') {
-    return <span aria-hidden="true" style={{ ...base, border: '2px solid var(--brand)', color: 'var(--brand-on-bg)' }}>{pendientes ?? ''}</span>
+    return <span aria-hidden="true" style={{ ...base, border: '2px solid var(--brand-on-bg)', color: 'var(--brand-on-bg)' }}>{pendientes ?? ''}</span>
   }
   return <span aria-hidden="true" style={{ ...base, border: '2px dashed var(--panel-marca-pendiente)' }} />
 }
