@@ -106,12 +106,12 @@ function FilaDeRevisar({ fila, onElegir }: { fila: FilaParaJugar; onElegir: ((d:
     <li data-estado={fila.estado} data-testid={`revisar-${fila.clave}`} style={{ ...FILA, gridTemplateColumns: conBoton ? '28px minmax(0, 1fr) auto' : '28px minmax(0, 1fr)' }}>
       <MarcaDeEstado estado={fila.estado} pendientes={fila.pendientes} />
       <span style={{ minWidth: 0 }}>
-        <span style={{ display: 'block', fontSize: 17, color: 'var(--text)' }}>
+        <span style={{ display: 'block', fontSize: 16, color: 'var(--text)' }}>
           <span className="sr-only">{ESTADO_LEIDO[fila.estado]}: </span>
           {fila.titulo}
         </span>
-        {/* Acá el detalle va entero (en el panel se corta a una línea): es donde se lee qué falta. */}
-        <span style={{ display: 'block', marginTop: 2, fontSize: 15, lineHeight: 1.35, color: fila.estado === 'falta' ? 'var(--error-fg)' : 'var(--text-2)', fontWeight: fila.estado === 'falta' ? 600 : 400 }}>
+        {/* Entero (en el panel se corta a una línea). En rojo solo lo que impide iniciar: lo de «Por confirmar» no alarma. */}
+        <span style={{ display: 'block', marginTop: 2, fontSize: 14, lineHeight: 1.35, color: fila.bloquea ? 'var(--error-fg)' : 'var(--text-2)', fontWeight: fila.bloquea ? 600 : 400 }}>
           {fila.detalle}
         </span>
       </span>
@@ -130,6 +130,6 @@ function FilaDeRevisar({ fila, onElegir }: { fila: FilaParaJugar; onElegir: ((d:
 }
 
 const FILA: CSSProperties = {
-  display: 'grid', columnGap: 14, alignItems: 'center', minHeight: 80, padding: '12px 0',
+  display: 'grid', columnGap: 14, alignItems: 'center', minHeight: 64, padding: '10px 0',
   boxSizing: 'border-box', borderBottom: '1px solid var(--border)',
 }
