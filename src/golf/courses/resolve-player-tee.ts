@@ -23,6 +23,7 @@
 // render haría que el handicap dependa de quién mira el board.
 
 import { normalizeGender, type CourseGender } from './gender-variant'
+import { sinRojoDeVarones, teeNoExisteParaElGenero } from './tee-solo-damas'
 
 export interface CourseTeeRow {
   id: string
@@ -95,6 +96,9 @@ export interface ResolvePlayerTeeResult {
  * en que vinieron (la cancha del torneo primero).
  */
 function findByName(courseTees: CourseTeeRow[], name: string, gender: CourseGender | null | undefined): CourseTeeRow | null {
+  // Rojo para un varón NO existe (decisión de producto 18-dic, `tee-solo-damas.ts`): heredado del torneo o de la
+  // categoría, cuenta como sin tee y el gate de inicio lo pide. No se cae a la fila rojo/F (rating de damas).
+  if (teeNoExisteParaElGenero(name, gender)) return null
   const target = name.toLowerCase()
   const candidates = courseTees.filter((ct) => ct.nombre.toLowerCase() === target)
   if (candidates.length === 0) return null
@@ -105,7 +109,9 @@ function findByName(courseTees: CourseTeeRow[], name: string, gender: CourseGend
   return candidates[0]
 }
 
-export function resolvePlayerTee(input: ResolvePlayerTeeInput): ResolvePlayerTeeResult {
+export function resolvePlayerTee(entrada: ResolvePlayerTeeInput): ResolvePlayerTeeResult {
+  // Las filas rojo/M (ficha VARONES de FedeGolf, con el rating de damas copiado) no son un tee: no se resuelven a nadie.
+  const input = { ...entrada, courseTees: sinRojoDeVarones(entrada.courseTees) }
   if (input.playerTeeId) {
     const manual = input.courseTees.find(ct => ct.id === input.playerTeeId)
     // Tee de la carta PROPIA del torneo (el de la carta hermana se devuelve tal cual, abajo):

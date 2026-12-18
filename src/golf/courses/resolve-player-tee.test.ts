@@ -136,14 +136,20 @@ describe('resolvePlayerTee — género del jugador contra las dos filas de la ca
     expect(solo.tee?.id).toBe('v-blanco')
   })
 
-  it('fila DAMAS sucia (rojo/M): una jugadora no se rompe, cae al primero por nombre', () => {
+  it('filas rojo/M (no existen: el rojo es solo de damas) nunca se resuelven, ni aunque vengan primero', () => {
     const sucia = [{ id: 'd-rojo-m', nombre: 'rojo', rating: 73.9, slope: 133, yardaje_total: 5300, genero: 'M' }]
     const r = resolvePlayerTee({
       playerTeeId: null, categoryDefaultTeeColor: 'rojo', tournamentTeesGlobal: null,
+      courseTees: [...sucia, ...AMBAS], playerGender: 'F',
+    })
+    expect(r.tee?.id).toBe('d-rojo')
+    expect(r.source).toBe('category')
+    // Sin ningún rojo/F en la lista, la jugadora queda sin tee (el gate lo pide), no con la fila rojo/M.
+    const soloM = resolvePlayerTee({
+      playerTeeId: null, categoryDefaultTeeColor: 'rojo', tournamentTeesGlobal: null,
       courseTees: [...sucia, ...VARONES], playerGender: 'F',
     })
-    expect(r.tee?.id).toBe('d-rojo-m')
-    expect(r.source).toBe('category')
+    expect(soloM).toEqual({ tee: null, source: 'none' })
   })
 
   it('el tee_id manual elige el NOMBRE; el rating es el del género del jugador', () => {

@@ -16,14 +16,15 @@ describe('teesParaElegir — formato único, de largo a corto, Varones y Damas a
   it('con las dos cartas: Varones y después Damas, cada tee con mayúscula y sin yardas ni slope', () => {
     const grupos = teesParaElegir(leones)
     expect(grupos.map((g) => g.titulo)).toEqual(['Varones', 'Damas'])
-    expect(grupos[0].opciones.map((o) => o.etiqueta)).toEqual(['Negras', 'Azul', 'Blanco', 'Dorado', 'Rojo'])
+    // Sin el rojo de Varones: el rojo es solo de damas (tee-solo-damas.ts, decisión 18-dic).
+    expect(grupos[0].opciones.map((o) => o.etiqueta)).toEqual(['Negras', 'Azul', 'Blanco', 'Dorado'])
     expect(grupos[1].opciones.map((o) => o.etiqueta)).toEqual(['Rojo'])
     for (const g of grupos) for (const o of g.opciones) expect(o.etiqueta).not.toMatch(/yd|slope|\d/)
   })
 
-  it('el id que se guarda es el del tee de su carta (rojo Damas ≠ rojo Varones)', () => {
+  it('el rojo de Varones no se ofrece; el que se guarda es el de Damas', () => {
     const [varones, damas] = teesParaElegir(leones)
-    expect(varones.opciones.find((o) => o.etiqueta === 'Rojo')?.tee.id).toBe('rojM')
+    expect(varones.opciones.find((o) => o.etiqueta === 'Rojo')).toBeUndefined()
     expect(damas.opciones[0].tee.id).toBe('rojF')
   })
 
@@ -32,7 +33,7 @@ describe('teesParaElegir — formato único, de largo a corto, Varones y Damas a
     const grupos = teesParaElegir(soloVarones)
     expect(grupos).toHaveLength(1)
     expect(grupos[0].titulo).toBeNull()
-    expect(grupos[0].opciones.map((o) => o.etiqueta)).toEqual(['Negras', 'Azul', 'Blanco', 'Dorado', 'Rojo'])
+    expect(grupos[0].opciones.map((o) => o.etiqueta)).toEqual(['Negras', 'Azul', 'Blanco', 'Dorado'])
   })
 
   it('los tees sin género van al final, sin título, cuando hay dos cartas', () => {
@@ -41,15 +42,15 @@ describe('teesParaElegir — formato único, de largo a corto, Varones y Damas a
     expect(grupos[2].opciones.map((o) => o.etiqueta)).toEqual(['Verde'])
   })
 
-  it('no pierde ni duplica tees', () => {
+  it('no pierde ni duplica tees (salvo el rojo de Varones, que no existe)', () => {
     const ids = teesParaElegir(leones).flatMap((g) => g.opciones.map((o) => o.tee.id))
-    expect([...ids].sort()).toEqual(leones.map((t) => t.id).sort())
+    expect([...ids].sort()).toEqual(leones.filter((t) => t.id !== 'rojM').map((t) => t.id).sort())
   })
 
   it('«Rojo» y «Rojo Damas» (nombres con prefijo común) siguen siendo dos opciones distintas', () => {
     const tees = [
-      { id: 'r', nombre: 'Rojo', genero: 'M', yardaje_total: 5600 },
-      { id: 'rd', nombre: 'Rojo Damas', genero: 'M', yardaje_total: 5400 },
+      { id: 'r', nombre: 'Rojo', genero: 'F', yardaje_total: 5600 },
+      { id: 'rd', nombre: 'Rojo Damas', genero: 'F', yardaje_total: 5400 },
     ]
     const [g] = teesParaElegir(tees)
     expect(g.opciones.map((o) => [o.tee.id, o.etiqueta])).toEqual([['r', 'Rojo'], ['rd', 'Rojo Damas']])
