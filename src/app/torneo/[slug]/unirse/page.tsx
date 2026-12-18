@@ -47,8 +47,9 @@ export default function UnirsePage() {
   }
   // Fuente única con la ficha y el servidor (`enrollPlayer`): borrador, fecha vencida o cerrado.
   const motivoCerrado = tournament ? motivoNoInscribible(tournament, new Date()) : null
-  // Torneo de un evento (inscribe el comité) y quien mira no está inscrito: aviso en vez de formulario.
-  const comiteAvisa = comite != null && !alreadyRegistered
+  // Torneo de un evento (inscribe el comité) y quien mira no está inscrito: aviso en vez de formulario. Ya cerrado,
+  // manda «inscripciones cerradas»: «si juegas, ya estás en la lista» habla de un torneo que ya se jugó.
+  const comiteAvisa = comite != null && !alreadyRegistered && motivoCerrado !== 'cerrado'
 
   return (
     <div style={{ flex: '1 0 auto', background: 'var(--bg)', padding: '0' }}>

@@ -117,6 +117,20 @@ describe('/torneo/[slug]/unirse · torneo de un evento (inscribe el comité)', (
     expect(screen.queryByText('Te inscribe el comité')).toBeNull()
   })
 
+  // 13-dic: el día después del LB Open, el link de /unirse del Ryder (cerrado) seguía diciendo «Si juegas, ya estás
+  // en la lista del comité», como si el torneo estuviera por jugarse. Cerrado manda sobre el aviso del comité.
+  it.each([false, true])('torneo de evento ya cerrado: «inscripciones cerradas», nunca «Te inscribe el comité» (sesión=%s)', (sesion) => {
+    estado.actual = {
+      ...BASE, tournament: { ...ABIERTO, status: 'closed' }, authenticated: sesion,
+      profile: sesion ? { name: 'Ana', indice: 12.3 } : null, comite: { portada: '/evento/lb-open' },
+    }
+    render(<UnirsePage />)
+    expect(screen.queryByText('Te inscribe el comité')).toBeNull()
+    expect(screen.getByText('Las inscripciones de este torneo están cerradas')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Inscribirme' })).toBeNull()
+    expect(screen.queryByRole('textbox')).toBeNull()
+  })
+
   it('torneo suelto (comite null): el formulario de siempre', () => {
     estado.actual = { ...BASE, tournament: ABIERTO, authenticated: true, profile: { name: 'Ana', indice: 12.3 }, comite: null }
     render(<UnirsePage />)
