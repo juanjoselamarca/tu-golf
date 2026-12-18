@@ -1,3 +1,5 @@
+import { esColumnaInexistente } from '@/lib/red/codigos-postgrest'
+
 export type ErrorPg = { code?: string | null; message?: string } | null
 
 /** La tabla todavía no existe en esta base (migración sin aplicar): PostgREST 'PGRST205' o Postgres '42P01'. */
@@ -16,6 +18,6 @@ export function isDataRejection(error: ErrorPg): boolean {
  * ESA columna no tapa la falta de otra.
  */
 export function esColumnaAusente(error: ErrorPg, columna?: string): boolean {
-  if (!error || (error.code !== 'PGRST204' && error.code !== '42703')) return false
+  if (!error || !esColumnaInexistente(error.code)) return false
   return !columna || (error.message ?? '').includes(columna)
 }

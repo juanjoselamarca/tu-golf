@@ -20,6 +20,7 @@
 import { LIST_ITEM_KEY, listPatchFrom } from './list-markers'
 import type { ListPatch } from './types'
 import type { RoundConfig } from '@/lib/draft/types'
+import { puedeSalirPorElDiez } from '@/golf/torneo/tarjeta-del-grupo'
 
 /** Hoyos por defecto para una ronda nueva cuando no hay ronda 1 de la que heredar. */
 const HOLE_COUNT_DEFAULT: RoundConfig['hole_count'] = 18
@@ -83,6 +84,17 @@ export function aplicarCambioDeRonda(
       ...(cambiaHoyos ? { hole_count: patch.hole_count ?? r.hole_count } : {}),
     }
   })
+}
+
+/**
+ * Un 9 por el 10 (Back 9) al que le cambian el formato por uno que no puede salir por el 10 (`puedeSalirPorElDiez`):
+ * las rondas con la ronda 1 de vuelta por el 1, o null si no hace falta. Sin esto el borrador seguía guardando el 10 y
+ * se publicaba por el 1 sin que nadie lo dijera (`hoyoDeSalidaEfectivo`); quien lo llama avisa del cambio.
+ */
+export function rondasTrasCambioDeFormato(rounds: readonly RoundConfig[], formato: string): RoundConfig[] | null {
+  const primera = primeraRonda(rounds)
+  if (!primera || primera.hole_count !== 9 || primera.hoyo_inicio !== 10 || puedeSalirPorElDiez(9, formato)) return null
+  return aplicarCambioDeRonda(rounds, rounds.indexOf(primera), { hoyo_inicio: 1 })
 }
 
 /**

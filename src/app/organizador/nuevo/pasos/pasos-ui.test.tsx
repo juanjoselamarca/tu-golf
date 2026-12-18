@@ -35,7 +35,7 @@ describe('paso «Cancha»', () => {
     expect(back.getAttribute('aria-disabled')).toBe('true')
     fireEvent.click(back)
     expect(applyChange).not.toHaveBeenCalled()
-    expect(screen.getByText(/solo en Scramble y Foursome/)).toBeTruthy()
+    expect(screen.getByText(/solo en Scramble y Foursome \(/)).toBeTruthy()
   })
 
   it('9 hoyos en Scramble: el Back 9 sale por el 10', () => {
@@ -43,6 +43,22 @@ describe('paso «Cancha»', () => {
     render(<PasoCancha config={conCancha({ format: 'scramble' }, { hole_count: 9 })} applyChange={applyChange} courses={[LEONES]} sugerida={false} />)
     fireEvent.click(screen.getByRole('button', { name: 'Back 9 · In' }))
     expect(applyChange.mock.calls[0][0].rounds[0]).toMatchObject({ hole_count: 9, hoyo_inicio: 10 })
+  })
+
+  it('«Cambiar» abre el buscador y «Cancelar» vuelve a la cancha que tenía, sin cambiarla', () => {
+    const applyChange = vi.fn()
+    render(<PasoCancha config={conCancha()} applyChange={applyChange} courses={[LEONES]} sugerida={false} />)
+    fireEvent.click(screen.getByRole('button', { name: /Cambiar la cancha/ }))
+    expect(screen.getByRole('textbox', { name: 'Buscar cancha' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
+    expect(screen.getByTestId('paso-cancha-club')).toBeTruthy()
+    expect(applyChange).not.toHaveBeenCalled()
+  })
+
+  it('un borrador sin rondas muestra la lista de rondas con «+ Agregar ronda»', () => {
+    const config = { ...createInitialConfig(), rounds: [] } as TournamentConfig
+    render(<PasoCancha config={config} applyChange={vi.fn()} courses={[LEONES]} sugerida={false} />)
+    expect(screen.getByRole('button', { name: /Agregar ronda/ })).toBeTruthy()
   })
 
   it('sin cancha, abre el buscador', () => {

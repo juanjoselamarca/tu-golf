@@ -14,7 +14,7 @@ ALTER TABLE public.tournaments ADD COLUMN IF NOT EXISTS first_tee_time text;
 
 DO $$
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'tournaments_first_tee_time_check') THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'tournaments_first_tee_time_check' AND conrelid = 'public.tournaments'::regclass) THEN
     ALTER TABLE public.tournaments
       ADD CONSTRAINT tournaments_first_tee_time_check CHECK (first_tee_time ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$');
   END IF;

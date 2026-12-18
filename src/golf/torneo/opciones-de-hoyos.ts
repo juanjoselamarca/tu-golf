@@ -71,12 +71,3 @@ export function opcionDeHoyosPorValor(
 ): OpcionDeHoyos {
   return opcionesDeHoyosDelTorneo(formato, salidaDelTorneo).find((o) => o.valor === valor) ?? opcion(18, 1, formato)
 }
-
-/**
- * El nombre de cada nueve en el paso «Cancha» (diseño v4): la ida (salida por el 1) y la vuelta (salida por el 10),
- * como se dicen en la cancha. Jerga de golf, no se traduce.
- */
-export const NOMBRE_DEL_NUEVE: Readonly<Record<HoyoDeSalidaDelTorneo, string>> = {
-  1: 'Front 9 · Out',
-  10: 'Back 9 · In',
-}

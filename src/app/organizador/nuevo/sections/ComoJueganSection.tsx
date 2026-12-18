@@ -14,7 +14,7 @@
 //
 // Hoyos por ronda: paso «Cancha».
 
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import type { TournamentConfig, TournamentFormat, ScoringMode } from '@/lib/draft/types'
 import { useAccesoNeto } from '@/hooks/useAccesoNeto'
 import { modoPermitidoPorPlan, netoBloqueadoPorPlan } from '@/golf/billing/modo-por-plan'
@@ -30,6 +30,9 @@ import {
 } from '@/golf/core/playing-handicap'
 import { explicacionDelHcpPct } from '@/golf/torneo/edicion-del-torneo'
 import { FORMATOS_DEL_TORNEO } from '../pasos/formatos'
+import { rondasTrasCambioDeFormato } from '@/lib/draft/rounds-defaults'
+import { NUEVES } from '@/golf/torneo/dos-formatos'
+import { formatLabel } from '@/golf/core/rules'
 import { segmentadoStyle, segmentoStyle, tituloDeGrupoStyle } from '../pasos/estilos'
 
 export interface ComoJueganSectionProps {
@@ -65,8 +68,14 @@ export function ComoJueganSection({ config, applyChange, hcpDeJuegoAparte = fals
     }
   }, [modoPermitido, config.modo, config.format, config.hcp_pct, applyChange])
 
+  // El formato nuevo no se juega por el Back 9 y el torneo volvió a salir por el 1: se dice, no pasa en silencio.
+  const [volvioAlFront, setVolvioAlFront] = useState<string | null>(null)
+
   const setFormat = (format: TournamentFormat) => {
     const partial: Partial<TournamentConfig> = { format }
+    const rondas = rondasTrasCambioDeFormato(config.rounds ?? [], format)
+    if (rondas) partial.rounds = rondas
+    setVolvioAlFront(rondas ? formatLabel(format) : null)
     // Cambiar de formato no puede dejar seleccionado un neto que el plan no
     // permite en el formato nuevo (Stroke Play Neto → Match Play sin Pro).
     const modo = modoPermitidoPorPlan(format, config.modo, planPermite)
@@ -123,6 +132,11 @@ export function ComoJueganSection({ config, applyChange, hcpDeJuegoAparte = fals
             )
           })}
         </div>
+        {volvioAlFront && (
+          <p role="status" style={avisoDelNueveStyle}>
+            {volvioAlFront} no se juega por el Back 9: el torneo sale por el {NUEVES[1].jerga}.
+          </p>
+        )}
       </div>
 
       {children}
@@ -259,6 +273,8 @@ const formatoTextoStyle: React.CSSProperties = { display: 'flex', flexDirection:
 const formatoNombreStyle: React.CSSProperties = { fontSize: 18, fontWeight: 500, color: 'var(--text)' }
 
 const formatoDescripcionStyle: React.CSSProperties = { fontSize: 15, color: 'var(--text-2)' }
+
+const avisoDelNueveStyle: React.CSSProperties = { margin: 0, fontSize: 15, lineHeight: 1.4, color: 'var(--text)' }
 
 const groupStyle: React.CSSProperties = {
   display: 'flex',

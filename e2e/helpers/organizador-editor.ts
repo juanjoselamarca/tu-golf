@@ -1,6 +1,7 @@
 import { expect, type Page } from '@playwright/test'
 import { canAccessSimple } from '../../src/golf/billing/entitlements'
 import { TIER_RANK, type Feature, type Tier } from '../../src/golf/billing/plans'
+import { NUEVES } from '../../src/golf/torneo/dos-formatos'
 
 /**
  * Señal de que el editor del borrador (TournamentDraftEditor) terminó de cargar: la barra de pasos («Pasos para crear
@@ -21,7 +22,7 @@ export async function irAlPaso(page: Page, paso: PasoDelEditor): Promise<void> {
 }
 
 /** Paso «Cancha»: 18 o 9 hoyos y, con 9, qué nueve (Front 9 · Out / Back 9 · In). */
-export async function elegirHoyos(page: Page, hoyos: 18 | 9, nueve: 'Front 9 · Out' | 'Back 9 · In' = 'Front 9 · Out'): Promise<void> {
+export async function elegirHoyos(page: Page, hoyos: 18 | 9, nueve: string = NUEVES[1].jerga): Promise<void> {
   await page.getByRole('button', { name: `${hoyos} hoyos`, exact: true }).click()
   if (hoyos === 9) await page.getByRole('button', { name: nueve, exact: true }).click()
 }
@@ -121,7 +122,7 @@ export async function llenarTorneoPorElEditor(page: Page, t: TorneoPorElEditor):
   await irAlPaso(page, 'cancha')
   if (!(await page.getByTestId('paso-cancha-club').filter({ hasText: 'Leones' }).isVisible())) await elegirCanchaEnElPaso(page, 'Leones', /Los Leones/)
   if (t.hoyos === '18 hoyos') await elegirHoyos(page, 18)
-  else await elegirHoyos(page, 9, t.hoyos === 'Hoyos 1-9' ? 'Front 9 · Out' : 'Back 9 · In')
+  else await elegirHoyos(page, 9, t.hoyos === NUEVES[1].hoyos ? NUEVES[1].jerga : NUEVES[10].jerga)
 
   await irAlPaso(page, 'como')
   if (t.categorias?.length || t.teeManual) {

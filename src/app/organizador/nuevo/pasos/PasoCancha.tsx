@@ -16,8 +16,11 @@ import type { TournamentConfig } from '@/lib/draft/types'
 import type { RoundConfig } from '@/lib/draft/types'
 import { aplicarCambioDeRonda, nuevaRondaDesde } from '@/lib/draft/rounds-defaults'
 import { hoyoDeSalidaEfectivo, puedeSalirPorElDiez } from '@/golf/torneo/tarjeta-del-grupo'
-import { NOMBRE_DEL_NUEVE } from '@/golf/torneo/opciones-de-hoyos'
+import { NOMBRE_DEL_NUEVE } from '@/golf/torneo/dos-formatos'
 import { excedeRondasDeTorneo } from '@/golf/tournament-rounds'
+import { SHARED_BALL_FORMAT_KEYS } from '@/golf/formats'
+import { formatLabel } from '@/golf/core/rules'
+import { unirNombres } from '@/golf/ronda-libre/juego-en-vivo'
 import { clubOficial, monogramaDelClub } from '@/golf/courses/club-oficial'
 import { logoDelClub } from '@/golf/courses/logos-de-clubes'
 import { EscudoDelClub } from '@/components/mi-golf/resumen/piezas'
@@ -32,6 +35,9 @@ import {
   ayudaPasoStyle, grupoPasoStyle, opcionSueltaStyle, opcionesSueltasStyle, tituloDeGrupoStyle,
 } from './estilos'
 
+/** Los formatos que pueden salir por el 10 (bola compartida, `puedeSalirPorElDiez`), con su nombre: «Scramble y Foursome». */
+const FORMATOS_POR_EL_DIEZ = unirNombres(SHARED_BALL_FORMAT_KEYS.map((k) => formatLabel(k)))
+
 export function PasoCancha({ config, applyChange, courses, sugerida }: {
   config: TournamentConfig
   applyChange: ApplyChangeManual
@@ -40,7 +46,9 @@ export function PasoCancha({ config, applyChange, courses, sugerida }: {
   sugerida: boolean
 }) {
   const rounds = config.rounds ?? []
-  if (rounds.length > 1) {
+  // Una sola ronda es el caso del diseño v4; con varias (o ninguna, un borrador viejo) va la lista de rondas, que
+  // tiene «+ Agregar ronda».
+  if (rounds.length !== 1) {
     return <RondasSection config={config} applyChange={applyChange} courses={courses} />
   }
   return <UnaRonda config={config} applyChange={applyChange} courses={courses} sugerida={sugerida} />
@@ -75,7 +83,13 @@ function UnaRonda({ config, applyChange, courses, sugerida }: {
       <div id="r-course-0" style={columnaStyle}>
         {buscando || !ronda.course_id ? (
           <>
-            <span style={tituloDeGrupoStyle}>Cancha</span>
+            <div style={filaDelTituloStyle}>
+              <span style={tituloDeGrupoStyle}>Cancha</span>
+              {/* Tocó «Cambiar» por error: vuelve a la cancha que tenía, sin buscar. */}
+              {ronda.course_id && (
+                <button type="button" style={botonCancelarStyle} onClick={() => setBuscando(false)}>Cancelar</button>
+              )}
+            </div>
             <CourseSelector
               conGenero={false}
               initialValue=""
@@ -138,7 +152,7 @@ function UnaRonda({ config, applyChange, courses, sugerida }: {
           </div>
           {!vueltaPosible && (
             <p id="r-nueve-por-que" style={ayudaPasoStyle}>
-              Por ahora el Back 9 se juega solo en Scramble y Foursome (el formato se elige en el paso 3).
+              Por ahora el Back 9 se juega solo en {FORMATOS_POR_EL_DIEZ} (el formato se elige en el paso 3).
             </p>
           )}
         </div>
@@ -217,3 +231,8 @@ const cambiarStyle: React.CSSProperties = {
   fontWeight: 700,
   cursor: 'pointer',
 }
+
+const filaDelTituloStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }
+
+/** «Cancelar» del buscador: el mismo botón de texto que «Cambiar», sin margen extra. */
+const botonCancelarStyle: React.CSSProperties = { ...cambiarStyle, marginRight: -10 }
