@@ -10,7 +10,6 @@ import { elegirCanchaEnElPaso, elegirHoyos, esperarEditorDeBorrador } from './he
  * (`scripts/test-db/e2e-local.mjs`). Siembra dos torneos del usuario e2e copiando uno sembrado y los borra al final.
  */
 const DIR = join(process.cwd(), '.claude', 'screens-traer-inscritos')
-const BASE_SLUG = 'e2e-toques-individual'
 const SLUGS = ['shot-traer-destino', 'shot-traer-origen']
 const borradores: string[] = []
 
@@ -28,25 +27,36 @@ async function limpiar() {
 /** Destino: borrador en la cancha del torneo sembrado. Origen: cerrado, en otra cancha (sus tees no sirven acá). */
 async function sembrar() {
   const s = adminClient()
-  const { data: base } = await s.from('tournaments').select('*').eq('slug', BASE_SLUG).single()
-  if (!base) throw new Error(`falta ${BASE_SLUG} en la base de pruebas`)
+  // Cualquier torneo individual sembrado con cancha e inscritos aprobados (los fixtures de otros specs van y vienen).
+  const { data: candidatos } = await s.from('tournaments').select('*, players!inner(id)')
+    .not('course_id', 'is', null).not('slug', 'in', `(${SLUGS.join(',')})`).eq('formato_juego', 'stroke_play')
+    .eq('players.status', 'approved').limit(20)
+  const base = (candidatos ?? []).find((t) => (t.players as unknown[]).length >= 4)
+  if (!base) throw new Error('no hay un torneo individual con 4 inscritos en la base de pruebas')
+  delete (base as Record<string, unknown>).players
+  const { data: usuarios } = await s.auth.admin.listUsers({ perPage: 1000 })
+  const organizador = usuarios.users.find((u) => u.email === process.env.E2E_TEST_USER_EMAIL)?.id
+  if (!organizador) throw new Error('falta el usuario e2e en la base de pruebas')
   const { data: cats } = await s.from('categories').select('*').eq('tournament_id', base.id)
   const { data: pls } = await s.from('players').select('*').eq('tournament_id', base.id).eq('status', 'approved').limit(4)
-  const crear = async (slug: string, extra: Record<string, unknown>) => {
+  const crear = async (slug: string, extra: Record<string, unknown>, sinTee = false) => {
     const { id: _id, codigo: _c, created_at: _ca, updated_at: _u, ...resto } = base
-    const { data, error } = await s.from('tournaments').insert({ ...resto, ...extra, slug }).select('id').single()
+    const { data, error } = await s.from('tournaments').insert({ ...resto, es_demo: false, ...extra, slug, organizer_id: organizador }).select('id').single()
     if (error || !data) throw new Error(`${slug}: ${error?.message}`)
     const catIds: Record<string, string> = {}
     for (const c of cats ?? []) {
       const { id: cid, tournament_id: _t, created_at: _x, ...r } = c
-      const { data: nc, error: e } = await s.from('categories').insert({ ...r, tournament_id: data.id }).select('id').single()
+      const { data: nc, error: e } = await s.from('categories').insert({ ...r, ...(sinTee ? Object.fromEntries(Object.keys(r).filter((k) => k.includes('tee')).map((k) => [k, null])) : {}), tournament_id: data.id }).select('id').single()
       if (e || !nc) throw new Error(`categoría: ${e?.message}`)
       catIds[cid] = nc.id
     }
     return { id: data.id as string, catIds }
   }
-  await crear(SLUGS[0], { name: 'Mensual de enero', status: 'draft', date_start: '2027-01-16' })
-  const { data: otra } = await s.from('courses').select('id').neq('id', base.course_id).limit(1).single()
+  // En Los Leones (varios tees), sin tee del torneo ni de la categoría: los traídos de otra cancha piden elegirlo.
+  const { data: leones } = await s.from('courses').select('id, nombre').ilike('nombre', '%Los Leones%').limit(1).single()
+  if (!leones) throw new Error('falta Los Leones en la base de pruebas')
+  await crear(SLUGS[0], { name: 'Mensual de enero', status: 'draft', date_start: '2027-01-16', tees: 'per_player', course_id: leones.id, course_name: leones.nombre }, true)
+  const { data: otra } = await s.from('courses').select('id').neq('id', base.course_id).not('nombre', 'ilike', '%Los Leones%').limit(1).single()
   const orig = await crear(SLUGS[1], { name: 'Mensual de diciembre', status: 'closed', course_id: otra!.id, date_start: '2026-12-12' })
   for (const p of pls ?? []) {
     const { id: _i, tournament_id: _t, created_at: _c, ...r } = p
@@ -79,14 +89,20 @@ test('Inscritos de un borrador: «Traer» al final, plegado y abierto con el tee
   await page.screenshot({ path: join(DIR, '02-inscritos-entera.png'), fullPage: true })
 
   await resumen.click()
+  await page.waitForTimeout(300)
+  await page.screenshot({ path: join(DIR, '03a-inscritos-traer-abierto.png') })
   await page.getByRole('button', { name: /de «Mensual de diciembre»/ }).click()
   const chip = page.getByRole('radio').first()
   await chip.click()
   const traer = page.getByRole('button', { name: /^Traer 4 con tee / })
   await expect(traer).toBeVisible()
-  await page.getByText('Traer jugadores de otro torneo', { exact: true }).evaluate((e) => { e.scrollIntoView({ block: 'start' }); window.scrollBy(0, -80) })
+  // El botón de confirmar tiene que quedar sobre la barra fija de abajo, no tapado por ella.
+  await traer.evaluate((e) => { e.scrollIntoView({ block: 'end' }); window.scrollBy(0, 200) })
+  const caja = await traer.boundingBox()
+  const barra = await page.getByRole('button', { name: 'Abrir inscripciones' }).boundingBox()
+  expect(caja!.y + caja!.height).toBeLessThanOrEqual(barra!.y)
   await page.waitForTimeout(500)
-  await page.screenshot({ path: join(DIR, '03-inscritos-traer-abierto-tee-elegido.png') })
+  await page.screenshot({ path: join(DIR, '03b-inscritos-traer-tee-elegido.png') })
   await page.context().close()
 })
 
@@ -105,7 +121,8 @@ test('Paso «Cancha» con 9 hoyos en Stroke Play: el Back 9 deshabilitado dice p
   await back.evaluate((e) => { e.scrollIntoView({ block: 'center' }) })
   await page.waitForTimeout(500)
   await page.screenshot({ path: join(DIR, '01-crear-paso-cancha-back9.png') })
-  await back.click()
+  // aria-disabled: Playwright lo da por deshabilitado y no lo toca; el dedo sí.
+  await back.dispatchEvent('click')
   await expect(page.getByRole('status').filter({ hasText: 'Por ahora el Back 9' })).toBeVisible()
   await page.waitForTimeout(300)
   await page.screenshot({ path: join(DIR, '01b-crear-paso-cancha-back9-tocado.png') })
