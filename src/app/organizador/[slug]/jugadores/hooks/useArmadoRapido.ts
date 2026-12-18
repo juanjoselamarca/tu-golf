@@ -139,15 +139,19 @@ export function useArmadoRapido({ tournament, players, lados, horario, gruposFij
     await escribirHorasDeSalida(supabase(), conHoraNueva.map((g) => g.id), dias, conHoraNueva.map((g) => g.hora))
   }
 
-  /** Copa: cruza a los libres por índice, llena matches vacíos o crea los que falten, pone horas y anotadores. */
-  const armarMatches = async () => {
-    if (gruposFijos || ocupado || !lados) return
+  /**
+   * Copa: cruza a los libres por índice, llena matches vacíos o crea los que falten, pone horas y anotadores. true =
+   * los matches quedaron armados (aunque falte un rival o un anotador, que se avisan); false = no se armó nada.
+   */
+  const armarMatches = async (): Promise<boolean> => {
+    if (gruposFijos || ocupado || !lados) return false
     setOcupado('armar')
+    let armados = false
     try {
       const grupos = await leer()
       const { libres, existentes } = entradaDelCruce(players, grupos, ladoDe, tournament.hcp_calc_mode)
       const plan = planDeMatches(libres, existentes)
-      if (plan.matches.length === 0) { showWarning('Nada que armar', 'Todos los inscritos con equipo ya tienen match.'); return }
+      if (plan.matches.length === 0) { showWarning('Nada que armar', 'Todos los inscritos con equipo ya tienen match.'); return false }
       const nuevos = plan.matches.filter((m) => m.destino.tipo === 'nuevo')
       const ids = await createGroups(supabase(), nuevos.map((m) => ({
         tournamentId: tournament.id, name: m.nombre, teeTime: null, sortOrder: m.destino.tipo === 'nuevo' ? m.destino.orden : 0,
@@ -161,6 +165,7 @@ export function useArmadoRapido({ tournament, players, lados, horario, gruposFij
         for (const id of ids) await deleteGroup(supabase(), id).catch(() => {})
         throw e
       }
+      armados = true
       const tocados = [...plan.matches.filter((m) => m.destino.tipo === 'existente').map((m) => (m.destino as { id: string }).id), ...ids]
       await ponerHoraALosQueNoTienen()
       const sinAnotador = await ponerHorasYAnotadores(tocados)
@@ -179,6 +184,7 @@ export function useArmadoRapido({ tournament, players, lados, horario, gruposFij
       await fetchGroups()
       setOcupado(null)
     }
+    return armados
   }
 
   /**

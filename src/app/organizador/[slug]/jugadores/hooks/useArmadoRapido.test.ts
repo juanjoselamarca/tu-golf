@@ -62,6 +62,16 @@ beforeEach(() => {
 })
 
 describe('useArmadoRapido · Armar matches', () => {
+  it('dice si quedaron armados: true al armar, false si falla la escritura (la propuesta se cierra solo con true)', async () => {
+    const h = montar()
+    let r: boolean | undefined
+    await act(async () => { r = await h.result.current.armarMatches() })
+    expect(r).toBe(true)
+    db.createGroups.mockRejectedValueOnce(new Error('red'))
+    await act(async () => { r = await h.result.current.armarMatches() })
+    expect(r).toBe(false)
+  })
+
   it('crea los matches, pone a los cruzados por índice en UNA escritura, genera horas y relee', async () => {
     const h = montar()
     await act(async () => { await h.result.current.armarMatches() })
