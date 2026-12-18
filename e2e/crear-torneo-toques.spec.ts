@@ -11,10 +11,11 @@ import { borrarTorneosDePrueba, capturar, EQUIPOS, fechaEn, listaParaPegar, PREF
  *
  * Metas de la misión: A ≤ 12, B ≤ 30, C ≤ 6.
  */
-// B (26→27) y C (6→7) suben por el mismo toque intencional: los dos traen jugadores de otro torneo, y «Traer jugadores
-// de otro torneo» va plegado al final (decisión de Juanjo del 18-dic: traer de otro torneo es la alternativa última;
-// d3fba391d). Abrirlo es un toque del organizador.
-const TECHO = { A: 11, B: 27, C: 7 }
+// B sube de 26 a 27 por un toque intencional: «Traer jugadores de otro torneo» va plegado al final (decisión de Juanjo
+// del 18-dic: traer de otro torneo es la alternativa última; d3fba391d) y abrirlo es un toque del organizador.
+// C sigue en 6: «Repetir trae siempre» (decisión de Juanjo del 18-dic): el torneo que se repite se ofrece aunque esté en
+// borrador, y el bloque parte abierto con solo ese torneo.
+const TECHO = { A: 11, B: 27, C: 6 }
 
 test.describe.configure({ mode: 'serial' })
 test.skip(!simulacionHabilitada(), 'solo contra la app local y la base de pruebas (scripts/test-db/e2e-local.mjs)')
@@ -83,13 +84,22 @@ async function pegarLista(page: Page, t: ContadorDeToques, lista: string, n: num
   await expect(page.getByRole('heading', { name: `${n} inscritos` })).toBeVisible({ timeout: 180_000 })
 }
 
-/** Los jugadores de otro torneo, con su índice y su tee. */
-async function traer(page: Page, t: ContadorDeToques, n: number, torneo: string) {
-  // «Traer de otro torneo» va al final y plegado (d3fba391d): abrirlo es un toque más del organizador.
-  const plegado = page.locator('summary', { hasText: 'Traer jugadores de otro torneo' })
-  await plegado.waitFor({ timeout: 30_000 })
-  await plegado.scrollIntoViewIfNeeded()
-  await t.tocar(plegado, 'Abrir «Traer jugadores de otro torneo»')
+/**
+ * Los jugadores de otro torneo, con su índice y su tee. `plegado`: «Traer de otro torneo» va al final y plegado
+ * (d3fba391d) y abrirlo es un toque más; con «Repetir» parte abierto (Juanjo, 18-dic) y no cuesta nada.
+ */
+async function traer(page: Page, t: ContadorDeToques, n: number, torneo: string, plegado = true) {
+  const resumen = page.locator('summary', { hasText: 'Traer jugadores de otro torneo' })
+  await resumen.waitFor({ timeout: 30_000 })
+  const bloque = page.locator('details', { has: resumen })
+  if (plegado) {
+    await expect(bloque).not.toHaveAttribute('open', /.*/)
+    await resumen.scrollIntoViewIfNeeded()
+    await t.tocar(resumen, 'Abrir «Traer jugadores de otro torneo»')
+  } else {
+    await expect(bloque, 'con «Repetir» el bloque parte abierto').toHaveAttribute('open', /.*/)
+    await expect(bloque.getByRole('button', { name: /^Traer / }), 'y ofrece solo el torneo que se repite').toHaveCount(1)
+  }
   const boton = page.getByRole('button', { name: `Traer los ${n} de «${torneo}»` })
   await boton.waitFor({ timeout: 30_000 })
   await boton.scrollIntoViewIfNeeded()
@@ -206,12 +216,6 @@ async function revisarListaSucia(page: Page) {
 }
 
 test('C · repetir un torneo anterior con otra fecha y los mismos jugadores', async ({ page }) => {
-  // Lo que se repite es un torneo que ya se jugó o se abrió: de un borrador no se traen jugadores (e7bf6370d). El
-  // escenario A lo deja listo para iniciar en borrador; abrirlo es preparación del caso, no toques de C.
-  const { data, error } = await adminDePruebas().from('tournaments').update({ status: 'open' })
-    .eq('name', NOMBRE_A).eq('organizer_id', await getTestUserId()).select('id')
-  expect(error, 'abrir el torneo A para repetirlo').toBeNull()
-  expect(data, 'se abre exactamente el torneo A').toHaveLength(1)
   const t = new ContadorDeToques()
   await page.goto('/organizador')
   await page.getByRole('link', { name: `Repetir ${NOMBRE_A}`, exact: true }).scrollIntoViewIfNeeded()
@@ -223,7 +227,15 @@ test('C · repetir un torneo anterior con otra fecha y los mismos jugadores', as
   await crear(page, t)
   await revisarListaSucia(page)
   await page.locator('#alta-lista').fill('')
-  await traer(page, t, 24, NOMBRE_A)
+  // El torneo A quedó en borrador: «Repetir trae siempre» (Juanjo, 18-dic) igual lo ofrece, abierto y solo.
+  if (process.env.TOQUES_CAPTURAS) {
+    const telefono = page.viewportSize()
+    await page.setViewportSize({ width: 390, height: telefono?.height ?? 844 })
+    await page.locator('summary', { hasText: 'Traer jugadores de otro torneo' }).scrollIntoViewIfNeeded()
+    await capturar(page, 'traer-repetir-390')
+    if (telefono) await page.setViewportSize(telefono)
+  }
+  await traer(page, t, 24, NOMBRE_A, false)
   await armarTodo(page, t, 'Armar 6 grupos', '6 grupos armados, con hora de salida.')
   revisarTecho('C', t, await esperarListoParaIniciar(page))
 })
