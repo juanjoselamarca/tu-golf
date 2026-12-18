@@ -25,6 +25,8 @@ export interface LineaDelMatch {
 }
 
 export interface FilaDelMatchPropuesto {
+  /** El id del match («nuevo:<n>» si todavía no existe): la key de la fila. */
+  id: string
   nombre: string
   hora: string | null
   jugadores: JugadorDeLaFila[]
@@ -78,6 +80,7 @@ function hcpDeLaColumna(id: string, c: ContextoDeLaPropuesta): string {
 
 export function filasDeLaPropuesta(matches: readonly MatchPropuesto[], c: ContextoDeLaPropuesta): FilaDelMatchPropuesto[] {
   return matches.map((m) => ({
+    id: m.id,
     nombre: m.nombre,
     hora: m.hora,
     jugadores: m.jugadores.map((j) => ({ id: j.id, nombre: j.nombre, lado: j.lado, cifra: hcpDeLaColumna(j.id, c) })),

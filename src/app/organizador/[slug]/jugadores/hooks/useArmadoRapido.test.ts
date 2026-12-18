@@ -43,6 +43,9 @@ vi.mock('@/lib/data/tournaments/groups', async () => ({
 }))
 
 import { useArmadoRapido } from './useArmadoRapido'
+import { propuestaDelCruce } from './entradaDelCruce'
+import { huellaDeLaPropuesta } from '@/golf/torneo/armado-de-matches'
+import { ladoDeLaCategoria } from '@/lib/data/tournaments/copa'
 
 const lados = { A: { id: 'cat-j', nombre: 'Junior' }, B: { id: 'cat-s', nombre: 'Senior' } }
 const p = (id: string, cat: string, hcp: number | null, user: string | null = `u-${id}`) =>
@@ -70,6 +73,22 @@ describe('useArmadoRapido · Armar matches', () => {
     db.createGroups.mockRejectedValueOnce(new Error('red'))
     await act(async () => { r = await h.result.current.armarMatches() })
     expect(r).toBe(false)
+  })
+
+  it('pantalla 7: con la huella de lo que se vio arma; si la lista recién leída propone otra cosa, no escribe y avisa', async () => {
+    const porId = new Map((players as Array<{ id: string; category_id: string }>).map((x) => [x.id, x]))
+    const vista = huellaDeLaPropuesta(propuestaDelCruce(players, [], (id) => ladoDeLaCategoria(porId.get(id)?.category_id, lados),
+      { organizer_id: 'org', hcp_calc_mode: 'whs', date_start: '2026-12-10' }, { inicio: '08:00', intervalo: 10, porSalida: 2 }))
+    const h = montar()
+    let r: boolean | undefined
+    await act(async () => { r = await h.result.current.armarMatches('otra cosa') })
+    expect(r).toBe(false)
+    expect(db.createGroups).not.toHaveBeenCalled()
+    expect(showWarning).toHaveBeenCalledWith('La lista cambió', expect.any(String))
+    expect(fetchGroups).toHaveBeenCalled()
+    await act(async () => { r = await h.result.current.armarMatches(vista) })
+    expect(r).toBe(true)
+    expect(db.createGroups).toHaveBeenCalledTimes(1)
   })
 
   it('crea los matches, pone a los cruzados por índice en UNA escritura, genera horas y relee', async () => {

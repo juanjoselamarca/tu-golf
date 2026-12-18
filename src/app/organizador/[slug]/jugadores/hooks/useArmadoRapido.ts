@@ -17,8 +17,8 @@ import { horaDeInicio, horaDelGrupoNuevo, horasDeSalida, horasParaLosSinHora, mi
 import { datoDeHandicapDelInscrito } from '@/golf/core/hcp-visible-del-inscrito'
 import { presentacionHandicapInscrito } from '@/golf/handicap-index-range'
 import { unirNombres } from '@/golf/ronda-libre/juego-en-vivo'
-import { anotadoresPorSalida, planDeMatches } from '@/golf/torneo/armado-de-matches'
-import { entradaDelCruce, horaVisibleDelGrupo } from './entradaDelCruce'
+import { anotadoresPorSalida, huellaDeLaPropuesta, planDeMatches } from '@/golf/torneo/armado-de-matches'
+import { entradaDelCruce, horaVisibleDelGrupo, propuestaDelCruce } from './entradaDelCruce'
 import { grupoDelPanel } from './useGroups'
 import { planDelCambio } from './cambioDeJugadores'
 import { planDeGrupos, type OrdenDelArmado } from './armadoDeGrupos'
@@ -142,13 +142,19 @@ export function useArmadoRapido({ tournament, players, lados, horario, gruposFij
   /**
    * Copa: cruza a los libres por índice, llena matches vacíos o crea los que falten, pone horas y anotadores. true =
    * los matches quedaron armados (aunque falte un rival o un anotador, que se avisan); false = no se armó nada.
+   * `huellaVista` (pantalla 7, `huellaDeLaPropuesta`): lo que el comité vio. Si la lista recién leída propone otra cosa
+   * (otro teléfono armó o movió algo), no escribe nada: avisa y la vista se refresca con lo nuevo.
    */
-  const armarMatches = async (): Promise<boolean> => {
+  const armarMatches = async (huellaVista?: string): Promise<boolean> => {
     if (gruposFijos || ocupado || !lados) return false
     setOcupado('armar')
     let armados = false
     try {
       const grupos = await leer()
+      if (huellaVista != null && huellaDeLaPropuesta(propuestaDelCruce(players, grupos, ladoDe, tournament, horario)) !== huellaVista) {
+        showWarning('La lista cambió', 'Revísala antes de usar los matches.')
+        return false
+      }
       const { libres, existentes } = entradaDelCruce(players, grupos, ladoDe, tournament.hcp_calc_mode)
       const plan = planDeMatches(libres, existentes)
       if (plan.matches.length === 0) { showWarning('Nada que armar', 'Todos los inscritos con equipo ya tienen match.'); return false }

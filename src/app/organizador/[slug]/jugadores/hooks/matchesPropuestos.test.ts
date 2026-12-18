@@ -3,7 +3,7 @@ import type { MatchPropuesto } from '@/golf/torneo/armado-de-matches'
 import { filasDeLaPropuesta, resumenDeLaPropuesta, type ContextoDeLaPropuesta } from './matchesPropuestos'
 
 const m = (a: number, b: number | null, anota: string | null = `u${a}`): MatchPropuesto => ({
-  nombre: `Match ${a}`, hora: '08:30', anotadorUserId: anota,
+  id: `g${a}`, nombre: `Match ${a}`, hora: '08:30', anotadorUserId: anota,
   jugadores: [
     { id: `p${a}`, nombre: `Jugador ${a}`, lado: 'A', userId: `u${a}` },
     ...(b != null ? [{ id: `p${b}`, nombre: `Jugador ${b}`, lado: 'B' as const, userId: `u${b}` }] : []),

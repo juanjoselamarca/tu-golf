@@ -348,7 +348,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories,
             dosFormatos={dosFormatos} unionPendiente={unionPendiente} members={members}
             propuesta={propuesta && ladosDeCopa ? {
               datos: propuesta, equipos: { A: ladosDeCopa.A.nombre, B: ladosDeCopa.B.nombre },
-              onUsar: armado.armarMatches, ocupado: armado.ocupado != null,
+              onUsar: () => armado.armarMatches(propuesta.huella), ocupado: armado.ocupado != null,
             } : null}
           />
         )}

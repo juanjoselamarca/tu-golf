@@ -101,7 +101,7 @@ export function MatchesPropuestos({ abierto, onCerrar, resumen, filas, columna, 
             </div>
             <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
               {filas.map((f) => (
-                <li key={f.nombre} data-testid="match-propuesto" aria-label={`${f.nombre}${f.hora ? `, sale a las ${f.hora}` : ''}`} style={{ ...GRILLA, padding: '12px 0', borderBottom: '1px solid var(--border)' }}>
+                <li key={f.id} data-testid="match-propuesto" aria-label={`${f.nombre}${f.hora ? `, sale a las ${f.hora}` : ''}`} style={{ ...GRILLA, padding: '12px 0', borderBottom: '1px solid var(--border)' }}>
                   <span style={{ fontWeight: 700, fontSize: 16, fontVariantNumeric: 'tabular-nums', lineHeight: '24px' }}>{f.hora ?? '—'}</span>
                   <span style={{ minWidth: 0 }}>
                     {f.jugadores.map((j, i) => (

@@ -203,6 +203,8 @@ export function anotadoresPorSalida(
 export interface MatchExistente extends MatchParaArmar {
   /** Hora visible («08:30»); null = sin hora. */
   hora: string | null
+  /** El día de su salida en Chile («2026-12-19»); null = sin hora. A la misma hora en otro día es otra salida. */
+  dia: string | null
   anotadorUserId: string | null
 }
 
@@ -214,6 +216,8 @@ export interface JugadorDelMatchPropuesto {
 }
 
 export interface MatchPropuesto {
+  /** El id del match; uno nuevo lleva «nuevo:<n>» (todavía no existe). */
+  id: string
   nombre: string
   /** La hora con que queda («08:30»); null = sin hora. */
   hora: string | null
@@ -241,14 +245,16 @@ export function propuestaDeMatches(
   horario: { inicio: string; intervalo: number; porSalida: number },
   organizerId: string | null | undefined,
   cuentaDe: ReadonlyMap<string, string | null>,
+  /** El día en que queda una hora nueva (`diaDeLasSalidas`: el de la salida que ya sale a esa hora). */
+  diaDe: (hora: string) => string,
 ): PropuestaDeMatches {
   const plan = planDeMatches(libres, existentes)
   const porId = new Map(libres.map((j) => [j.id, j]))
-  interface Simulado { id: string; nombre: string; orden: number; hora: string | null; anotadorUserId: string | null; jugadores: JugadorDelMatchPropuesto[] }
+  interface Simulado { id: string; nombre: string; orden: number; hora: string | null; dia: string | null; anotadorUserId: string | null; jugadores: JugadorDelMatchPropuesto[] }
   const aprobadosDe = (m: MatchExistente): JugadorDelMatchPropuesto[] =>
     m.jugadores.filter((j) => j.aprobado).map((j) => ({ id: j.id, nombre: j.nombre, lado: j.lado, userId: j.userId }))
   const simulados: Simulado[] = existentes.map((m) => ({
-    id: m.id, nombre: m.nombre, orden: m.orden, hora: m.hora, anotadorUserId: m.anotadorUserId, jugadores: aprobadosDe(m),
+    id: m.id, nombre: m.nombre, orden: m.orden, hora: m.hora, dia: m.hora != null ? m.dia : null, anotadorUserId: m.anotadorUserId, jugadores: aprobadosDe(m),
   }))
   const tocados: Simulado[] = plan.matches.map((pm, i) => {
     const entran = pm.agregar.flatMap((id) => {
@@ -261,16 +267,20 @@ export function propuestaDeMatches(
       s.jugadores = [...s.jugadores, ...entran]
       return s
     }
-    const nuevo: Simulado = { id: `nuevo:${i}`, nombre: pm.nombre, orden: pm.destino.orden, hora: null, anotadorUserId: null, jugadores: entran }
+    const nuevo: Simulado = { id: `nuevo:${i}`, nombre: pm.nombre, orden: pm.destino.orden, hora: null, dia: null, anotadorUserId: null, jugadores: entran }
     simulados.push(nuevo)
     return nuevo
   })
   // El orden del panel (`listGroups`: sort_order y después id).
   simulados.sort((a, b) => a.orden - b.orden || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
   const horas = horasParaLosSinHora(simulados.map((g) => g.hora), horario.inicio, horario.intervalo, horario.porSalida)
-  simulados.forEach((g, i) => { if (g.hora == null) g.hora = horas[i] ?? null })
+  simulados.forEach((g, i) => {
+    const h = horas[i]
+    if (g.hora == null && h != null) { g.hora = h; g.dia = diaDe(h) }
+  })
   const salidas = anotadoresPorSalida(
-    simulados.map((g) => ({ id: g.id, nombre: g.nombre, tee_time: g.hora, anotadorUserId: g.anotadorUserId, jugadores: g.jugadores })),
+    // La salida es día y hora, como `mismaSalida` sobre el `tee_time` que se escribe: las 08:30 de otro día son otra.
+    simulados.map((g) => ({ id: g.id, nombre: g.nombre, tee_time: g.hora != null ? `${g.dia ?? ''}T${g.hora}` : null, anotadorUserId: g.anotadorUserId, jugadores: g.jugadores })),
     organizerId,
     cuentaDe,
   )
@@ -282,10 +292,22 @@ export function propuestaDeMatches(
   const matches = [...tocados]
     .sort((a, b) => simulados.indexOf(a) - simulados.indexOf(b))
     .map((g) => ({
+      id: g.id,
       nombre: g.nombre,
       hora: g.hora,
       jugadores: g.jugadores.map((j, i) => ({ j, i })).sort((x, y) => rango(x.j.lado) - rango(y.j.lado) || x.i - y.i).map(({ j }) => j),
       anotadorUserId: anotadorDe(g.id),
     }))
   return { matches, sinRival: plan.sinRival }
+}
+
+/**
+ * La huella de una propuesta: qué matches toca, con quiénes, a qué hora y quién anota. «Usar estos matches» la compara
+ * con la que calcula sobre la lista recién leída: si otra persona cambió algo entre medio, no escribe lo que no se vio.
+ */
+export function huellaDeLaPropuesta(p: PropuestaDeMatches): string {
+  return JSON.stringify([
+    p.matches.map((m) => [m.id, m.nombre, m.hora, m.jugadores.map((j) => j.id), m.anotadorUserId]),
+    p.sinRival.map((s) => [s.nombre, s.match]),
+  ])
 }

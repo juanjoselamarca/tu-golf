@@ -4,7 +4,7 @@ import type { FilaDelMatchPropuesto } from '../../hooks/matchesPropuestos'
 import { MatchesPropuestos } from './MatchesPropuestos'
 
 const fila = (a: number, b: number, o: Partial<FilaDelMatchPropuesto> = {}): FilaDelMatchPropuesto => ({
-  nombre: `Match ${a}`, hora: '08:30',
+  id: `g${a}`, nombre: `Match ${a}`, hora: '08:30',
   jugadores: [
     { id: `p${a}`, nombre: `Jugador ${a}`, lado: 'A', cifra: '9' },
     { id: `p${b}`, nombre: `Jugador ${b}`, lado: 'B', cifra: '5' },
