@@ -284,6 +284,7 @@ export function TarjetaDelGrupo({
           pareja={handicapDeParejas.parejas.get(g.id)}
           editable={handicapDeParejas.editable && !handicapDeParejas.errorLectura && g.ronda_libre_id == null}
           guardar={handicapDeParejas.guardar}
+          jugadores={g.players.length}
         />
       )}
       <ConfirmModal

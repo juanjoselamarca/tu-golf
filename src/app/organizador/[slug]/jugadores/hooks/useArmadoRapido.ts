@@ -21,7 +21,7 @@ import { unirNombres } from '@/golf/ronda-libre/juego-en-vivo'
 import { anotadoresPorSalida, planDeMatches, type JugadorParaArmar } from '@/golf/torneo/armado-de-matches'
 import { grupoDelPanel } from './useGroups'
 import { planDelCambio } from './cambioDeJugadores'
-import { planDeGrupos, type OrdenDelArmado } from './armadoDeGrupos'
+import { parejaParaElTrio, planDeGrupos, type OrdenDelArmado } from './armadoDeGrupos'
 import type { Player, Tournament, TournamentGroup } from '../types'
 
 /** Lo que creó un «Armar grupos», para deshacerlo entero. */
@@ -321,6 +321,57 @@ export function useArmadoRapido({ tournament, players, lados, horario, gruposFij
     return ok
   }
 
+  /**
+   * Scramble de parejas con un número impar de inscritos: suma al que quedó sin pareja a la pareja de números más altos
+   * (`parejaParaElTrio`) y juegan de a 3 (trio-de-parejas.ts). Devuelve el nombre del equipo, o null si no se sumó.
+   * Si esa pareja tenía HCP fijado a mano, se borra: era de los dos de antes (igual que `cambiar`).
+   */
+  const sumarAlTrio = async (jugador: string): Promise<string | null> => {
+    if (gruposFijos || ocupado) return null
+    setOcupado('pareja')
+    let equipo: string | null = null
+    try {
+      const grupos = await leer()
+      if (grupos.some((g) => g.players.some((gp) => gp.player_id === jugador))) {
+        showWarning('Ya tiene equipo', 'Alguien ya lo puso en un equipo. Actualizamos la lista.')
+        return null
+      }
+      const deLaPareja = (g: TournamentGroup) => g.players.filter((gp) => aprobado.has(gp.player_id))
+      const parejas = grupos.filter((g) => g.players.length === 2 && deLaPareja(g).length === 2)
+      const id = parejaParaElTrio(parejas.map((g) => ({
+        id: g.id,
+        orden: g.sort_order ?? 0,
+        indices: deLaPareja(g).map((gp) => { const p = porId.get(gp.player_id); return p ? indiceParaElCruce(p, tournament.hcp_calc_mode) : null }),
+      })))
+      const destino = grupos.find((g) => g.id === id)
+      if (!destino) {
+        showWarning('No hay pareja completa', 'Arma las parejas primero y vuelve a intentarlo.')
+        return null
+      }
+      await addPlayersToGroups(supabase(), [{ groupId: destino.id, playerId: jugador }])
+      equipo = destino.name
+      showSuccess('Equipo de 3', `${nombreDelInscrito(porId.get(jugador))} quedó en ${destino.name}.`)
+      if (destino.handicap_comite != null) {
+        try {
+          await limpiarHandicapDelComite(supabase(), [destino.id])
+          showWarning('Revisa el HCP del equipo', `${destino.name} ahora es de 3: fija de nuevo su HCP si no quieres el 30/20/10.`)
+        } catch (e) {
+          captureError(e, { context: 'organizador.jugadores.sumar-al-trio', meta: { tournamentId: tournament.id, etapa: 'hcp' } })
+          showError('Falta borrar el HCP del equipo', `Quedó de 3, pero no se borró el HCP que tenía ${destino.name}. Corrígelo en su campo "HCP".`)
+        } finally {
+          onHandicapBorrado?.()
+        }
+      }
+    } catch (e) {
+      captureError(e, { context: 'organizador.jugadores.sumar-al-trio', meta: { tournamentId: tournament.id } })
+      showError('No se sumó al equipo', 'Revisa tu conexión y reintenta.')
+    } finally {
+      await fetchGroups()
+      setOcupado(null)
+    }
+    return equipo
+  }
+
   /** El atajo explícito: horas con el recuadro y un anotador por salida (los que ya tienen uno válido se respetan). */
   const completarSalidas = async () => {
     if (gruposFijos || ocupado) return
@@ -394,5 +445,5 @@ export function useArmadoRapido({ tournament, players, lados, horario, gruposFij
     return ok
   }
 
-  return { armarMatches, armarGrupos, deshacerArmado, armarPareja, completarSalidas, cambiar, ocupado }
+  return { armarMatches, armarGrupos, deshacerArmado, armarPareja, sumarAlTrio, completarSalidas, cambiar, ocupado }
 }
