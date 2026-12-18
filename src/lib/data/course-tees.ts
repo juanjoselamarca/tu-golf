@@ -9,7 +9,7 @@ import { resolveRatings, type TeeRow, type ResolvedRatings } from '@/golf/course
 import type { CourseTees } from '@/golf/courses/category-tee-options'
 import { courseGenderOf, genderVariantIds, type CourseVariantRow } from '@/golf/courses/gender-variant'
 import { COURSE_TEE_COLUMNS, type CourseTeeRow } from '@/golf/courses/resolve-player-tee'
-import { elegirTeePorNombre, esTeeRojo, sinRojoDeVarones, teeNoExisteParaElGenero, tieneRojoPropio } from '@/golf/courses/tee-solo-damas'
+import { elegirTeePorNombre, esTeeRojo, sinRojoDeVarones, teeNoExisteParaElGenero, teesConRojoDeDamas, tieneRojoPropio } from '@/golf/courses/tee-solo-damas'
 
 /** Cliente mínimo (sirve anon, ssr o service role). */
 type MinimalClient = Pick<SupabaseClient, 'from'>
@@ -316,13 +316,31 @@ export async function getTeeNamesForCourses(
   })
 }
 
+/** Lo que la ronda libre necesita de un tee para ofrecerlo (nombre, largo, rating y la carta de la que viene). */
+export interface TeeDeLaRondaLibre {
+  nombre: string
+  yardaje_total: number | null
+  rating: number | null
+  slope: number | null
+  genero?: string | null
+  /** Viene de la carta hermana: el rojo de DAMAS en una ficha VARONES («Rojo · Damas»). */
+  deOtraCarta?: boolean
+}
+
 /**
- * ¿La ficha publica ese tee (los propios o los de su carta hermana, como los ofrece el asistente)? Una ficha sin tees
- * publicados acepta cualquiera (no hay contra qué validar). Lanza si la lectura falla.
+ * FUENTE ÚNICA de los tees que OFRECE la ronda libre de una ficha: los propios sin el rojo de varones y, si la ficha no
+ * tiene rojo propio (la ficha VARONES de FedeGolf), el rojo de la carta de DAMAS hermana («Rojo · Damas»), con su
+ * rating real (`teesConRojoDeDamas`). Del resto de la hermana no se ofrece nada: sin tees propios, el asistente cae a
+ * los tees genéricos (`SelectorTees`). La hermana solo se lee cuando hace falta. Lanza si esa lectura falla.
  */
-export async function teePublicadoEnLaFicha(supabase: MinimalClient, courseId: string, tee: string): Promise<boolean> {
-  const publicados = await getTeesElegiblesDelTorneo(supabase, courseId)
-  if (publicados.length === 0) return true
-  const buscado = tee.trim().toLowerCase()
-  return publicados.some(t => t.nombre.trim().toLowerCase() === buscado)
+export async function teesQueOfreceLaRondaLibre(
+  supabase: MinimalClient,
+  courseId: string,
+  propios: readonly TeeDeLaRondaLibre[],
+): Promise<TeeDeLaRondaLibre[]> {
+  const hermanos = tieneRojoPropio(propios) ? [] : await teesDeLaCartaHermana(supabase, courseId)
+  return teesConRojoDeDamas<TeeDeLaRondaLibre>(
+    propios,
+    hermanos.map(t => ({ nombre: t.nombre, yardaje_total: t.yardaje_total ?? null, rating: t.rating, slope: t.slope, genero: t.genero })),
+  )
 }

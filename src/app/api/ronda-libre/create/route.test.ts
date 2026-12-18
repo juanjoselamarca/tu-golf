@@ -5,6 +5,7 @@ import type { NextRequest } from 'next/server'
 
 const CREADOR_ID = '11111111-1111-4111-8111-111111111111'
 const OTRO_USUARIO_ID = '22222222-2222-4222-8222-222222222222'
+const FICHA_VARONES = '55555555-5555-4555-8555-555555555555'
 
 type Llamada = { tabla: string; op: string; payload?: unknown; admin?: boolean }
 let llamadas: Llamada[] = []
@@ -19,17 +20,22 @@ let idsDevueltos: string[] | null = null
 /** Skins: el UPDATE del congelado (service_role) falla. */
 let fallaCongelado = false
 let adminRevienta = false
-/** Tees que publica la ficha (lectura de course_tees). null = como siempre: la base no devuelve nada. */
-let teesDeLaFicha: string[] | null = null
+/** Tees de la carta hermana (DAMAS) de una ficha VARONES sin tees propios. null = la base no devuelve nada. */
+let teesDeLaHermana: string[] | null = null
 
 /** Builder encadenable y "thenable" como el de PostgREST que registra cada escritura. */
 function builder(tabla: string, admin = false) {
   let op = 'select'
   let payload: unknown
+  let columnas = ''
   const resultado = () => {
     if (tabla === 'rondas_libres' && op === 'insert') return { data: { id: 'ronda-1' }, error: null }
-    if (tabla === 'course_tees' && op === 'select' && teesDeLaFicha) {
-      return { data: teesDeLaFicha.map(nombre => ({ nombre, genero: 'F', rating: 70, slope: 120 })), error: null }
+    if (teesDeLaHermana && tabla === 'courses' && op === 'select' && columnas.includes('fedegolf_club_id')) {
+      return { data: { id: FICHA_VARONES, nombre: 'C.G. X - X (VARONES)', fedegolf_club_id: 1 }, error: null }
+    }
+    if (teesDeLaHermana && tabla === 'course_tees' && op === 'select' && columnas.includes('courses!inner')) {
+      const ficha = { id: 'ficha-damas', nombre: 'C.G. X - X (DAMAS)', fedegolf_club_id: 1 }
+      return { data: teesDeLaHermana.map(nombre => ({ nombre, genero: 'F', rating: 70, slope: 120, course_id: ficha.id, courses: ficha })), error: null }
     }
     if (tabla === 'ronda_libre_jugadores' && op === 'insert') {
       const filas = payload as Array<{ nombre: string; id?: string }>
@@ -64,6 +70,7 @@ function builder(tabla: string, admin = false) {
       return b
     })
   }
+  b.select = vi.fn((c?: string) => { columnas = c ?? ''; return b })
   b.single = vi.fn(() => Promise.resolve(resultado()))
   b.maybeSingle = vi.fn(() => Promise.resolve(resultado()))
   b.then = (res: (v: unknown) => void, rej?: (e: unknown) => void) => Promise.resolve(resultado()).then(res, rej)
@@ -221,7 +228,7 @@ const escrituras = (tabla: string, op = 'insert') => llamadas.filter(l => l.tabl
 
 beforeEach(() => {
   llamadas = []
-  teesDeLaFicha = null
+  teesDeLaHermana = null
   fallaCongelado = false
   adminRevienta = false
   fallaEquipos = false
@@ -437,24 +444,13 @@ describe('POST /api/ronda-libre/create — cuenta elegida para un rival (perfil_
     expect(filas().map(f => f.perfil_sugerido_id ?? null)).toEqual([null, NICO_ID, null])
   })
 
-  describe('el tee de la ronda tiene que estar en la ficha', () => {
-    const FICHA = '55555555-5555-4555-8555-555555555555'
-    const enFicha = (tees: string) => payload({ formato_juego: 'stroke_play', equipos: undefined, course_id: FICHA, tees,
-      jugadores: [jugador('Juanjo', CREADOR_ID), jugador('Tomás')].map(j => ({ ...j, tees: null })) })
-
-    it('una ficha que solo publica rojo (DAMAS) no acepta «blanco»: 400 antes de crear nada', async () => {
-      teesDeLaFicha = ['Rojo']
-      const res = await POST(req(enFicha('blanco')))
-      expect(res.status).toBe(400)
-      expect((await res.json()).error).toBe('Ese tee no está en la cancha. Elige tu tee.')
-      expect(llamadas.filter(l => l.op === 'insert')).toHaveLength(0)
-    })
-
-    it('un tee publicado (sin importar mayúsculas) pasa; una ficha sin tees acepta cualquiera', async () => {
-      teesDeLaFicha = ['Azul', 'Blanco']
-      expect((await POST(req(enFicha('blanco')))).status).toBe(200)
-      teesDeLaFicha = null
-      expect((await POST(req(enFicha('blanco')))).status).toBe(200)
+  describe('el tee de la ronda no se valida contra la ficha (decisión CTO vuelta 4: nunca dejar sin salida en cancha)', () => {
+    it('ficha VARONES sin tees propios y carta DAMAS con «Negro/Blanca»: el tee genérico que ofrece el asistente crea la ronda', async () => {
+      teesDeLaHermana = ['Negro', 'Blanca']
+      const res = await POST(req(payload({ formato_juego: 'stroke_play', equipos: undefined, course_id: FICHA_VARONES, tees: 'blanco',
+        jugadores: [jugador('Juanjo', CREADOR_ID), jugador('Tomás')].map(j => ({ ...j, tees: null })) })))
+      expect(res.status).toBe(200)
+      expect(escrituras('rondas_libres')).toHaveLength(1)
     })
   })
 
