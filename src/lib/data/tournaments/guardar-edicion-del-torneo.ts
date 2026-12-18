@@ -8,7 +8,11 @@ import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { captureError } from '@/lib/error-tracking'
 import { isMatchPlayFormat } from '@/golf/formats'
-import { errorDeLaFechaDeInicio, errorDeLosNombresDeEquipos, formatosParaElegirAlEditar } from '@/golf/torneo/edicion-del-torneo'
+import { modoDeJuego } from '@/golf/core/rules'
+import { esHcpPctValido, formatoAdmiteHcpPct } from '@/golf/core/playing-handicap'
+import {
+  errorDeLaFechaDeInicio, errorDeLosNombresDeEquipos, formatosParaElegirAlEditar, hcpPctEditable,
+} from '@/golf/torneo/edicion-del-torneo'
 import { opcionesDeHoyosDelTorneo } from '@/golf/torneo/opciones-de-hoyos'
 import { hoyoDeSalidaEfectivo } from '@/golf/torneo/tarjeta-del-grupo'
 import {
@@ -25,6 +29,10 @@ export interface TorneoAntesDeGuardar {
   course_id: string | null
   total_rounds: number | null
   date_end: string | null
+  /** `tournaments.status`: el hándicap de juego solo se cambia con el torneo sin empezar. */
+  status: string | null
+  /** `tournaments.modo_juego`: con la estructura fija, la modalidad que rige es la guardada. */
+  modo_juego: string | null
 }
 
 export type ResultadoDeGuardarEdicion =
@@ -32,7 +40,7 @@ export type ResultadoDeGuardarEdicion =
   | { estado: 'dato-invalido'; mensaje: string }
   /** `teesSinEquivalente` viaja si los tees ya se remapearon cuando falló un paso posterior (los equipos). */
   | { estado: 'rechazado'; teesSinEquivalente?: number | null }
-  | { estado: 'cambio-de-estado' | 'con-golpes' | 'formato-invalido' }
+  | { estado: 'cambio-de-estado' | 'con-golpes' | 'formato-invalido' | 'hcp-pct-fijo' }
 
 /**
  * Lo mismo que valida la pantalla, del lado del servidor (la pantalla no es la autoridad): fecha contra la ronda 2,
@@ -53,6 +61,24 @@ async function errorDeLaEdicion(
     return 'Esa cantidad de hoyos no se puede elegir para este formato.'
   }
   if (e.equipos?.length) return errorDeLosNombresDeEquipos(e.equipos.map((q) => q.name))
+  return null
+}
+
+/**
+ * El hándicap de juego que viaja: una de las opciones, y solo en neto con un formato que lo admite (la modalidad y el
+ * formato que quedan: los editados si la estructura está abierta, si no los guardados). En gross o en bola compartida
+ * el motor juega al 100 (`hcpPctDelTorneo`): guardarlo ahí sería un dato que la pantalla nunca mostró. null si vale.
+ */
+export function errorDelHcpPct(
+  hcpPct: number, e: Pick<EdicionDelTorneo, 'format' | 'modo'>, candados: CandadosDeLaEdicion,
+  antes: Pick<TorneoAntesDeGuardar, 'format' | 'modo_juego'>,
+): string | null {
+  if (!esHcpPctValido(hcpPct)) return 'Ese porcentaje de hándicap no se puede elegir.'
+  const formato = candados.estructuraBloqueada ? antes.format : e.format
+  const modo = candados.estructuraBloqueada ? antes.modo_juego : e.modo
+  if (modoDeJuego(modo) !== 'neto' || !formatoAdmiteHcpPct(formato)) {
+    return 'El hándicap de juego solo se elige en neto y en formatos individuales o best ball.'
+  }
   return null
 }
 
@@ -78,17 +104,22 @@ export async function guardarEdicionDelTorneo(
     && !formatosParaElegirAlEditar(antes.format).some((f) => f.value === e.format)) {
     return { estado: 'formato-invalido' }
   }
-  const mensaje = await errorDeLaEdicion(supabase, torneoId, e, candados, antes)
+  const conHcpPct = e.hcpPct !== undefined
+  // El torneo ya empezó: sus tarjetas heredaron el % al iniciar y cambiarlo cambiaría resultados. Se rechaza antes de
+  // escribir nada (el UPDATE además lo exige con el estado, por si otra pestaña lo inicia entre medio).
+  if (conHcpPct && !hcpPctEditable(antes.status, false)) return { estado: 'hcp-pct-fijo' }
+  const mensaje = (await errorDeLaEdicion(supabase, torneoId, e, candados, antes))
+    ?? (conHcpPct ? errorDelHcpPct(e.hcpPct!, e, candados, antes) : null)
   if (mensaje) return { estado: 'dato-invalido', mensaje }
-  // Con golpes ni la estructura ni la cancha se tocan (la cancha cambia el rating de tarjetas ya anotadas). Los
+  // Con golpes ni la estructura, ni la cancha, ni el hándicap de juego se tocan (cambian tarjetas ya anotadas). Los
   // candados los manda el cliente: basta que UNO venga abierto para preguntar.
-  if ((!candados.estructuraBloqueada || !candados.canchaBloqueada) && await torneoTieneGolpes(supabase, torneoId)) {
+  if ((!candados.estructuraBloqueada || !candados.canchaBloqueada || conHcpPct) && await torneoTieneGolpes(supabase, torneoId)) {
     return { estado: 'con-golpes' }
   }
 
   const fila = filaDeLaEdicion({ ...e, totalRounds: antes.total_rounds }, candados)
   let q = supabase.from('tournaments').update(fila).eq('id', torneoId)
-  const estados = estadosQuePermitenLaEdicion(candados)
+  const estados = estadosQuePermitenLaEdicion(candados, conHcpPct)
   if (estados) q = q.in('status', [...estados])
   const { data, error } = await q.select('id')
   if (error) {

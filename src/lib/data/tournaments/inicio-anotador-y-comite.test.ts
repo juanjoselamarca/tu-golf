@@ -359,12 +359,12 @@ describe('inicio: el comité cambia un grupo o el hoyo de salida mientras se arm
     ({ from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => resp }) }) }) }) as unknown as SupabaseClient
 
   // Lo que se usó para armar las tarjetas: Padre-Hijo scramble de 9 por el 10.
-  const scramble9 = { hoyo_inicio: 10, format: 'scramble', formato_juego: 'scramble' }
+  const scramble9 = { hoyo_inicio: 10, format: 'scramble', formato_juego: 'scramble', hcp_pct: 100, modo_juego: 'neto' }
   const releido = (cambios: Record<string, unknown>) =>
     svcCon({ data: { ...scramble9, hole_count: 9, course_id: 'c', date_start: '2026-12-10', ...cambios }, error: null })
 
   it('hoyo de salida releído: igual, distinto o error de lectura', async () => {
-    const porEl1 = { hoyo_inicio: 1, format: 'stroke_play', formato_juego: null, course_id: 'c' }
+    const porEl1 = { hoyo_inicio: 1, format: 'stroke_play', formato_juego: null, course_id: 'c', hcp_pct: 100, modo_juego: 'neto' }
     expect(await rondaDeSalidaCambioAlIniciar(svcCon({ data: { ...porEl1, hole_count: 18 }, error: null }), 't', porEl1, { holeCount: 18, courseId: 'c' })).toBe(false)
     expect(await rondaDeSalidaCambioAlIniciar(svcCon({ data: { ...porEl1, hoyo_inicio: null, hole_count: 18 }, error: null }), 't', porEl1, { holeCount: 18, courseId: 'c' })).toBe(false)
     expect(await rondaDeSalidaCambioAlIniciar(releido({}), 't', scramble9, { holeCount: 9, courseId: 'c' })).toBe(false)
@@ -380,7 +380,7 @@ describe('inicio: el comité cambia un grupo o el hoyo de salida mientras se arm
   })
 
   it('mismo hoyo de salida pero cambiaron los hoyos o el formato: cambió (relectura completa)', async () => {
-    const usado18 = { hoyo_inicio: 1, format: 'stroke_play', formato_juego: 'stroke_play' }
+    const usado18 = { hoyo_inicio: 1, format: 'stroke_play', formato_juego: 'stroke_play', hcp_pct: 100, modo_juego: 'neto' }
     // 18 → 9 en stroke play: sale por el 1 antes y después, pero las tarjetas quedarían a 18.
     expect(await rondaDeSalidaCambioAlIniciar(releido({ ...usado18, hole_count: 9 }), 't', usado18, { holeCount: 18, courseId: 'c' })).toBe(true)
     // Stroke play → stableford a 18: mismo hoyo, mismos hoyos, otro formato.
@@ -392,12 +392,25 @@ describe('inicio: el comité cambia un grupo o el hoyo de salida mientras se arm
   })
 
   it('formato_juego null contra el mismo formato escrito: no cambió (se compara el resuelto, no la columna)', async () => {
-    const usadoNull = { hoyo_inicio: 10, format: 'scramble', formato_juego: null }
+    const usadoNull = { hoyo_inicio: 10, format: 'scramble', formato_juego: null, hcp_pct: 100, modo_juego: 'neto' }
     expect(await rondaDeSalidaCambioAlIniciar(releido({}), 't', usadoNull, { holeCount: 9, courseId: 'c' })).toBe(false)
   })
 
   it('un 10 crudo que no cambia el efectivo (18 hoyos sale por el 1) no frena el inicio', async () => {
-    const usado18 = { hoyo_inicio: 1, format: 'stroke_play', formato_juego: 'stroke_play' }
+    const usado18 = { hoyo_inicio: 1, format: 'stroke_play', formato_juego: 'stroke_play', hcp_pct: 100, modo_juego: 'neto' }
     expect(await rondaDeSalidaCambioAlIniciar(releido({ ...usado18, hoyo_inicio: 10, hole_count: 18 }), 't', usado18, { holeCount: 18, courseId: 'c' })).toBe(false)
+  })
+
+  it('el hándicap de juego cambió mientras se armaban las tarjetas («Editar torneo» antes de iniciar): cambió', async () => {
+    const usado = { hoyo_inicio: 1, format: 'stroke_play', formato_juego: 'stroke_play', hcp_pct: 100, modo_juego: 'neto' }
+    const ronda = { holeCount: 18, courseId: 'c' }
+    expect(await rondaDeSalidaCambioAlIniciar(releido({ ...usado, hole_count: 18, hcp_pct: 85 }), 't', usado, ronda)).toBe(true)
+    // Solo cuenta el EFECTIVO: en gross el % guardado no juega, cambiarlo no frena el inicio.
+    const gross = { ...usado, modo_juego: 'gross' }
+    expect(await rondaDeSalidaCambioAlIniciar(releido({ ...gross, hole_count: 18, hcp_pct: 85 }), 't', gross, ronda)).toBe(false)
+    // Neto → gross con el % en 85: la tarjeta armada al 85 quedaría mal.
+    const neto85 = { ...usado, hcp_pct: 85 }
+    expect(await rondaDeSalidaCambioAlIniciar(releido({ ...neto85, hole_count: 18, modo_juego: 'gross' }), 't', neto85, ronda)).toBe(true)
+    expect(await rondaDeSalidaCambioAlIniciar(releido({ ...usado, hole_count: 18 }), 't', usado, ronda)).toBe(false)
   })
 })

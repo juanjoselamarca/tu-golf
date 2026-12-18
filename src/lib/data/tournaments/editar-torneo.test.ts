@@ -6,7 +6,7 @@ const mockCapture = vi.fn()
 vi.mock('@/lib/error-tracking', () => ({ captureError: (...a: unknown[]) => mockCapture(...a) }))
 
 import {
-  canchaDelTorneoBloqueada, estructuraDelTorneoBloqueada, filaDeLaEdicion, filaDeLosHoyos,
+  canchaDelTorneoBloqueada, estadosQuePermitenLaEdicion, estructuraDelTorneoBloqueada, filaDeLaEdicion, filaDeLosHoyos,
   guardarHoyosDelTorneo, leerTorneoParaEditar, type CandadosDeLaEdicion, type EdicionDelTorneo,
 } from './editar-torneo'
 
@@ -152,5 +152,22 @@ describe('guardarHoyosDelTorneo', () => {
     const { sb } = cliente({ data: null, error: { message: 'x' } })
     expect(await guardarHoyosDelTorneo(sb, 't', { holeCount: 18, hoyoInicio: 1, format: 'match_play' })).toBe('rechazado')
     expect(mockCapture).toHaveBeenCalled()
+  })
+})
+
+describe('filaDeLaEdicion — hándicap de juego (PR 2b)', () => {
+  it('viaja solo si el organizador lo cambió; si no, lo guardado no se toca', () => {
+    expect(filaDeLaEdicion({ ...base, format: 'stroke_play', hcpPct: 85 }, abierto)).toMatchObject({ hcp_pct: 85 })
+    expect(filaDeLaEdicion({ ...base, format: 'stroke_play', hcpPct: 85 }, enJuego)).toMatchObject({ hcp_pct: 85 })
+    expect(filaDeLaEdicion({ ...base, format: 'stroke_play' }, libre)).not.toHaveProperty('hcp_pct')
+  })
+})
+
+describe('estadosQuePermitenLaEdicion — el más estricto de lo que viaja', () => {
+  it('estructura → borrador; cancha → sin empezar; solo el % → sin empezar; nada fijo → sin guard', () => {
+    expect(estadosQuePermitenLaEdicion(libre, true)).toEqual(['draft'])
+    expect(estadosQuePermitenLaEdicion(abierto, true)).toEqual(['draft', 'open'])
+    expect(estadosQuePermitenLaEdicion(enJuego, true)).toEqual(['draft', 'open'])
+    expect(estadosQuePermitenLaEdicion(enJuego)).toBeNull()
   })
 })

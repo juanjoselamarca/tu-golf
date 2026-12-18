@@ -9,6 +9,7 @@ import { captureError } from '@/lib/error-tracking'
 import { resolveFormatoJuego } from '@/golf/formats'
 import { hoyoDeSalidaEfectivo, type HoyoDeSalidaDelTorneo } from '@/golf/torneo/tarjeta-del-grupo'
 import { modoDeJuego } from '@/golf/core/rules'
+import { TORNEO_SIN_EMPEZAR_STATUSES } from '@/golf/tournament-status'
 import { displayTees } from './hoja-salida'
 
 type Cliente = Pick<SupabaseClient, 'from'>
@@ -22,8 +23,10 @@ export interface TorneoDelFormularioDeEdicion {
   hole_count: number
   /** `tournaments.hoyo_inicio` (1 o 10). */
   hoyo_inicio: number | null
-  /** `modo_juego` ('neto' | 'gross'): se muestra, no se edita acá. */
+  /** `modo_juego` ('neto' | 'gross'). */
   modo_juego: string | null
+  /** `tournaments.hcp_pct` CRUDO (lo guardado, aunque el torneo sea gross: volver a neto lo recupera). */
+  hcp_pct: number | null
   date_start: string | null
   /** Fecha de la última ronda. En un torneo de una ronda es `date_start` y se mueve con ella. */
   date_end: string | null
@@ -42,7 +45,7 @@ export interface TorneoDelFormularioDeEdicion {
 }
 
 const SELECT_TORNEO =
-  'id, name, slug, format, formato_juego, modo_juego, hole_count, hoyo_inicio, date_start, date_end, total_rounds, tees, cover_image_url, organizer_id, status, courses(id, nombre)'
+  'id, name, slug, format, formato_juego, modo_juego, hcp_pct, hole_count, hoyo_inicio, date_start, date_end, total_rounds, tees, cover_image_url, organizer_id, status, courses(id, nombre)'
 
 /** El torneo del formulario, o null si no existe. El dueño lo valida la página. */
 export async function leerTorneoParaEditar(supabase: Cliente, slug: string): Promise<TorneoDelFormularioDeEdicion | null> {
@@ -130,6 +133,11 @@ export interface EdicionDelTorneo {
   totalRounds: number | null | undefined
   /** Nombres de los equipos de la copa (categorías). Se escriben con la estructura. */
   equipos?: Array<{ id: string; name: string }>
+  /**
+   * `tournaments.hcp_pct`: viaja SOLO si el organizador lo cambió (si no, lo guardado no se toca). Se escribe mientras
+   * el torneo no empieza (`hcpPctEditable`, el UPDATE lo exige con el estado).
+   */
+  hcpPct?: number
 }
 
 /**
@@ -153,10 +161,11 @@ export function filaDeLaEdicion(e: EdicionDelTorneo, candados: CandadosDeLaEdici
       format: e.format,
       formato_juego: e.format,
       modo_juego: modoDeJuego(e.modo),
-      // `hcp_pct` NO se escribe: este formulario no lo edita, y todos lo leen por `hcpPctDelTorneo` (gross o bola
-      // compartida → 100). Si pasar a gross lo dejara en 100, volver a neto perdía en silencio el 85 % elegido.
       ...filaDeLosHoyos(e),
     }),
+    // `hcp_pct` solo si el organizador lo cambió: todos lo leen por `hcpPctDelTorneo` (gross o bola compartida → 100).
+    // Si pasar a gross lo dejara en 100, volver a neto perdía en silencio el 85 % elegido.
+    ...(e.hcpPct !== undefined ? { hcp_pct: e.hcpPct } : {}),
     // `tees` y `use_handicap` no se escriben: `tees` guarda el modo de asignación del wizard (por jugador, manual), y
     // el formulario ofrecía cuatro colores fijos que lo pisaban y cambiaban el tee con que se calcula el hándicap.
     cover_image_url: e.coverImageUrl,
@@ -167,10 +176,14 @@ export function filaDeLaEdicion(e: EdicionDelTorneo, candados: CandadosDeLaEdici
   }
 }
 
-/** El estado que exige el UPDATE: el más estricto de lo que viaja. null = solo datos libres (nombre, fecha, portada). */
-export function estadosQuePermitenLaEdicion(candados: CandadosDeLaEdicion): readonly string[] | null {
+/**
+ * El estado que exige el UPDATE: el más estricto de lo que viaja. null = solo datos libres (nombre, fecha, portada).
+ * Con el hándicap de juego, el torneo sin empezar: si otra pestaña lo inició, sus tarjetas ya heredaron el % viejo.
+ */
+export function estadosQuePermitenLaEdicion(candados: CandadosDeLaEdicion, conHcpPct = false): readonly string[] | null {
   if (!candados.estructuraBloqueada) return ESTADOS_QUE_EDITAN_LA_ESTRUCTURA
   if (!candados.canchaBloqueada) return ESTADOS_QUE_EDITAN_LA_CANCHA
+  if (conHcpPct) return TORNEO_SIN_EMPEZAR_STATUSES
   return null
 }
 

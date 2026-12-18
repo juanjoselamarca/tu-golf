@@ -30,6 +30,8 @@ const bodySchema = z.object({
   coverImageUrl: z.string().max(2000).nullable(),
   dateStart: fecha,
   equipos: z.array(z.object({ id: z.string().uuid(), name: z.string().trim().min(1).max(60) })).max(8).optional(),
+  /** Solo si el organizador lo cambió; la opción válida y el estado los revisa `guardarEdicionDelTorneo`. */
+  hcpPct: z.number().int().optional(),
   candados: z.object({ estructuraBloqueada: z.boolean(), canchaBloqueada: z.boolean() }),
 })
 
@@ -37,6 +39,7 @@ const RESPUESTA: Record<Exclude<ResultadoDeGuardarEdicion['estado'], 'ok' | 'dat
   'cambio-de-estado': { status: 409, message: MENSAJE_CAMBIO_DE_ESTADO },
   'con-golpes': { status: 409, message: 'Ya hay golpes anotados: el formato, los hoyos, la modalidad y la cancha quedan fijos. Recarga la página.' },
   'formato-invalido': { status: 400, message: 'Ese formato no se puede elegir para este torneo.' },
+  'hcp-pct-fijo': { status: 409, message: 'El torneo ya empezó: el hándicap de juego queda fijo. Recarga la página.' },
   rechazado: { status: 500, message: 'No se guardó. Revisa tu señal e intenta de nuevo.' },
 }
 
@@ -58,12 +61,12 @@ export async function PATCH(req: NextRequest, props: { params: Promise<{ slug: s
   const admin = createAdminClient()
   const { data: t, error: errT } = await admin
     .from('tournaments')
-    .select('id, organizer_id, format, formato_juego, modo_juego, course_id, total_rounds, date_end')
+    .select('id, organizer_id, status, format, formato_juego, modo_juego, course_id, total_rounds, date_end')
     .eq('slug', slug)
     .maybeSingle()
   if (errT || !t) return NextResponse.json({ error: 'tournament_not_found' }, { status: 404 })
   const torneo = t as {
-    id: string; organizer_id: string; format: string; formato_juego: string | null; modo_juego: string | null
+    id: string; organizer_id: string; status: string | null; format: string; formato_juego: string | null; modo_juego: string | null
     course_id: string | null; total_rounds: number | null; date_end: string | null
   }
   const denied = await denyWithoutPermission(admin, torneo, user.id, 'tournament.edit', { context: 'api.torneo.edicion.access' })
@@ -80,6 +83,7 @@ export async function PATCH(req: NextRequest, props: { params: Promise<{ slug: s
 
   const r = await guardarEdicionDelTorneo(admin, torneo.id, edicion, candados, {
     format: formatoAntes, course_id: torneo.course_id, total_rounds: torneo.total_rounds, date_end: torneo.date_end,
+    status: torneo.status, modo_juego: torneo.modo_juego,
   })
   if (r.estado === 'ok') return NextResponse.json({ ok: true, teesSinEquivalente: r.teesSinEquivalente })
   if (r.estado === 'dato-invalido') return NextResponse.json({ error: r.estado, message: r.mensaje }, { status: 400 })
