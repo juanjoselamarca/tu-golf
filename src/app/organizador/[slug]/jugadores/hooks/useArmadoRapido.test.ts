@@ -42,6 +42,13 @@ vi.mock('@/lib/data/tournaments/groups', async () => ({
   teeTimeDesdeHoraLocal: (dia: string, hhmm: string) => `${dia}|${hhmm}`,
 }))
 
+// Los inscritos como están en la base («Usar estos equipos» los relee).
+let enLaBase: unknown[] = []
+vi.mock('@/lib/data/tournaments/players', async () => ({
+  ...(await vi.importActual<typeof import('@/lib/data/tournaments/players')>('@/lib/data/tournaments/players')),
+  listInscritosDelPanel: vi.fn(async () => enLaBase),
+}))
+
 import { useArmadoRapido } from './useArmadoRapido'
 import { propuestaDelCruce } from './entradaDelCruce'
 import { grupoDelPanel } from './useGroups'
@@ -62,6 +69,7 @@ const montar = (ps: never[] = players, inicio = '08:00', formato?: string) => re
 
 beforeEach(() => {
   filas = []
+  enLaBase = []
   Object.values(db).forEach((f) => f.mockClear())
   ;[showError, showWarning, showSuccess, captureError, fetchGroups, onHandicapBorrado].forEach((f) => f.mockClear())
 })
@@ -529,9 +537,13 @@ describe('useArmadoRapido · «Usar estos equipos» (pantalla 12)', () => {
     ({ id: 't1', date_start: '2026-12-10', organizer_id: 'org', hcp_calc_mode: 'whs', format: 'scramble', formato_juego: 'scramble', team_config: teamConfig })
   const horario = { inicio: '08:00', intervalo: 10, porSalida: 2 }
   const de2 = { tamano: 2, orden: 'lista', unidad: { uno: 'pareja', varios: 'parejas' }, equipos: true } as const
-  const montarEquipos = (ps: unknown[], teamConfig?: unknown) => renderHook(() => useArmadoRapido({
-    tournament: torneo(teamConfig) as never, players: ps as never[], lados: null, gruposFijos: false, fetchGroups, onHandicapBorrado, horario,
-  }))
+  const fetchPlayers = vi.fn(async () => {})
+  const montarEquipos = (ps: unknown[], teamConfig?: unknown) => {
+    enLaBase = ps
+    return renderHook(() => useArmadoRapido({
+      tournament: torneo(teamConfig) as never, players: ps as never[], lados: null, gruposFijos: false, fetchGroups, fetchPlayers, onHandicapBorrado, horario,
+    }))
+  }
   const huella = (ps: unknown[], eleccion: EleccionDelTrio) => huellaDeLosEquipos(propuestaDeEquipos(ps as never[], filas.map((f) => grupoDelPanel(f as never, ps as never[])), torneo() as never, { tamano: 2, unidad: 'pareja', horario, eleccion }))
 
   it('con el trío elegido escribe exactamente lo que se vio: tres equipos, el séptimo en la pareja más alta', async () => {
@@ -561,6 +573,18 @@ describe('useArmadoRapido · «Usar estos equipos» (pantalla 12)', () => {
     const h2 = montarEquipos(siete)
     await act(async () => { await h2.result.current.armarGrupos({ ...de2, propuesta: { huella: huella(siete, null), eleccion: null } }) })
     expect(db.createGroups).not.toHaveBeenCalled()
+  })
+
+  it('un inscrito se retiró en otro teléfono (el panel aún no lo sabe): no escribe, avisa y relee la lista', async () => {
+    fetchPlayers.mockClear()
+    const vista = huella(siete, 'trio')
+    const h = montarEquipos(siete)
+    enLaBase = siete.map((x) => (x.id === '4' ? { ...x, status: 'withdrawn' } : x))
+    await act(async () => { await h.result.current.armarGrupos({ ...de2, propuesta: { huella: vista, eleccion: 'trio' } }) })
+    expect(db.createGroups).not.toHaveBeenCalled()
+    expect(db.addPlayersToGroups).not.toHaveBeenCalled()
+    expect(showWarning).toHaveBeenCalledWith('La lista cambió', 'Revísala antes de usar los equipos.')
+    expect(fetchPlayers).toHaveBeenCalledTimes(1)
   })
 
   it('trío con un % personalizado de parejas: se arma y avisa que falta su HCP a mano', async () => {

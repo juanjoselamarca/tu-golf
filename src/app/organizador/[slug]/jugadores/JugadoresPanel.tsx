@@ -304,7 +304,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories,
   // Los atajos del armado (`PestanaGrupos`) solo mientras los grupos se rearman.
   const rearmable = tournamentStatus !== 'closed' && !notaGruposFijos
   const armado = useArmadoRapido({
-    tournament, players, lados: ladosDeCopa, gruposFijos: !rearmable, fetchGroups, onHandicapBorrado: handicapDeParejas.releer,
+    tournament, players, lados: ladosDeCopa, gruposFijos: !rearmable, fetchGroups, fetchPlayers, onHandicapBorrado: handicapDeParejas.releer,
     horario: { inicio: teeStartTime, intervalo: teeInterval, porSalida: gruposPorSalida },
   })
   // Pantalla 7: los matches que la app propone con los inscritos sin match (copa); la fila de matches la abre.

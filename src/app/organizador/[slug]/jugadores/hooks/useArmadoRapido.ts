@@ -9,6 +9,7 @@ import {
 } from '@/lib/data/tournaments/groups'
 import { ladoDeLaCategoria, type LadoDeLaCopa } from '@/lib/data/tournaments/copa'
 import { nombreDelInscrito } from '@/lib/data/tournaments/motivo-para-no-iniciar'
+import { listInscritosDelPanel } from '@/lib/data/tournaments/players'
 import { cuentasDeLosAprobados } from '@/lib/data/tournaments/anotador-antes-de-iniciar'
 import { nombreDeLaPareja } from '@/lib/ronda/nombres-de-la-pareja'
 import { inscritoAprobado } from '@/golf/tournament-status'
@@ -54,6 +55,8 @@ interface Args {
   /** Con los grupos fijos (torneo iniciado) no se arma nada. */
   gruposFijos: boolean
   fetchGroups: () => Promise<void>
+  /** Relee los inscritos del panel: «Usar estos equipos» encontró la lista cambiada en la base (otro teléfono). */
+  fetchPlayers?: () => Promise<void>
   /** Se borró el HCP de pareja de algún grupo: quien lo muestra lo relee (`useHandicapDeParejas.releer`). */
   onHandicapBorrado?: () => void
 }
@@ -84,7 +87,7 @@ export function inscritosSinPareja(libres: readonly Player[], hcpCalcMode: strin
  * anotador por salida, e intercambiar dos jugadores. Cada escritura relee los grupos antes (planifica sobre lo que hay
  * en la base) y después (la pantalla muestra lo que quedó, aunque se corte a medio camino).
  */
-export function useArmadoRapido({ tournament, players, lados, horario, gruposFijos, fetchGroups, onHandicapBorrado }: Args) {
+export function useArmadoRapido({ tournament, players, lados, horario, gruposFijos, fetchGroups, fetchPlayers, onHandicapBorrado }: Args) {
   const { showError, showWarning, showSuccess } = useToast()
   const [ocupado, setOcupado] = useState<null | 'armar' | 'pareja' | 'salidas' | 'cambio'>(null)
   const supabase = () => createClient()
@@ -221,9 +224,13 @@ export function useArmadoRapido({ tournament, players, lados, horario, gruposFij
       let trio: { id: string | null; nombre: string } | null = null
       let plan
       if (propuesta) {
-        const vista = propuestaDeEquipos(players, grupos, tournament, { tamano, unidad: unidad.uno, horario, eleccion: propuesta.eleccion })
+        // Los inscritos también se releen: uno pudo retirarse (o sumarse) en otro teléfono y la lista del panel no lo
+        // sabe todavía. Lo que se escribe sale de la base, no de la memoria.
+        const inscritos = await listInscritosDelPanel<Player>(supabase(), tournament.id)
+        const vista = propuestaDeEquipos(inscritos, grupos, tournament, { tamano, unidad: unidad.uno, horario, eleccion: propuesta.eleccion })
         if (vista.faltaElegir || huellaDeLosEquipos(vista) !== propuesta.huella) {
           showWarning('La lista cambió', 'Revísala antes de usar los equipos.')
+          void fetchPlayers?.()
           return null
         }
         plan = { grupos: vista.plan, fuera: vista.sinEquipo.map((j) => j.id) }
