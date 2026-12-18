@@ -211,7 +211,7 @@ test('iniciar, anotar un hoyo y verlo en el leaderboard', async ({ page }) => {
   await ponerEstado('draft')
   try {
     await page.goto(`/organizador/${slug}/editar`)
-    const motivo = 'Quedó fijo al intentar iniciar: las tarjetas ya se armaron con esta configuración. Inicia el torneo.'
+    const motivo = 'Formato, modalidad, hoyos, cancha y hándicap de juego quedaron fijos: las tarjetas se armaron al intentar iniciar. Inicia el torneo.'
     await expect(page.getByText(motivo)).toHaveCount(1, { timeout: 30_000 })
     await expect(page.getByText(/empezó/)).toHaveCount(0)
     await expect(page.getByRole('button', { name: '85 %', exact: true })).toHaveCount(0)

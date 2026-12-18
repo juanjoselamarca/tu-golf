@@ -29,7 +29,7 @@ export function hayTarjetasArmadas(grupos: GruposConTarjeta): boolean {
 
 /** El motivo, UNA vez en la pantalla (arriba): lo que la tarjeta heredó quedó fijo al intentar iniciar. */
 export const MOTIVO_FIJO_POR_TARJETAS =
-  'Quedó fijo al intentar iniciar: las tarjetas ya se armaron con esta configuración. Inicia el torneo.'
+  'Formato, modalidad, hoyos, cancha y hándicap de juego quedaron fijos: las tarjetas se armaron al intentar iniciar. Inicia el torneo.'
 export const MOTIVO_TARJETAS_SIN_LEER = 'No pudimos revisar si las tarjetas ya se armaron. Recarga la página.'
 
 /**

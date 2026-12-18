@@ -136,7 +136,7 @@ describe('PATCH edicion', () => {
     resultado = { estado: 'con-tarjetas' }
     const res = await patch(cuerpo({ holeCount: 9 }))
     expect(res.status).toBe(409)
-    expect((await res.json()).message).toBe('Quedó fijo al intentar iniciar: las tarjetas ya se armaron con esta configuración. Inicia el torneo.')
+    expect((await res.json()).message).toBe('Formato, modalidad, hoyos, cancha y hándicap de juego quedaron fijos: las tarjetas se armaron al intentar iniciar. Inicia el torneo. Recarga la página.')
   })
 
   it('no se pudieron leer las tarjetas: 500 reintentable', async () => {
