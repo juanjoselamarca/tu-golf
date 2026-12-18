@@ -43,8 +43,9 @@ Mis Torneos ──Crear torneo──▶ Editor ──Crear torneo──▶ Panel
 | 1 | Crear torneo | Es la intención. |
 | – | Nombre | No cuenta: el cursor ya está ahí. |
 | 2–3 | Fecha (abrir y elegir el día) | Solo la sabe el organizador. Adivinarla produce torneos con fecha equivocada. |
-| 4 | Gross o Neto | Decisión de Juanjo: se elige siempre. |
-| 5–6 | Buscar la cancha y elegirla | Con una cancha habitual se podría proponer (ver «Lo que falta»). |
+| 4 | Siguiente (paso 1 → Cancha) | Diseño v4 en tres pasos (18-dic). Al dejar el paso 1 se propone la cancha del último torneo del organizador, «sugerido»: los dos toques de buscarla y elegirla se van. |
+| 5 | Siguiente (Cancha → Cómo se juega) | Ver la cancha propuesta antes de seguir: si no es, «Cambiar». |
+| 6 | Gross o Neto | Decisión de Juanjo: se elige siempre. |
 | 7 | Crear torneo | Confirma. |
 | 8 | Pegar la lista | Es el dato. |
 | 9 | Tee de toda la lista | Cambia el hándicap de todos: no se adivina. |
@@ -55,15 +56,16 @@ Mis Torneos ──Crear torneo──▶ Editor ──Crear torneo──▶ Panel
 
 | Tramo | Toques | Detalle |
 |---|---|---|
-| Abrir el evento | 3 | Crear torneo, Evento de dos torneos, seguir. El nombre del evento ya tiene el cursor |
-| Ryder | 11 | fecha (2), Match Play, Neto, por equipos (2: abrir y elegir), los dos nombres, cancha (2), crear |
-| Parejas | 3 | Scramble, Neto, crear. Cancha y fecha vienen del primero |
+| Abrir el evento | 4 | Crear torneo, Copiar un torneo anterior, Evento de dos torneos, seguir. El nombre del evento ya tiene el cursor. El evento se pliega en «Copiar un torneo anterior» (v4): +1 |
+| Ryder | 9 | fecha (2), Siguiente, Siguiente (cancha propuesta), Match Play, Dos equipos (1: deja el cursor en el Equipo 1), Equipo 2, Neto, crear |
+| Parejas | 4 | paso «Cómo se juega» en la barra, Scramble, Neto, crear. Cancha y fecha vienen del primero: la barra salta los pasos 1 y 2 (+1) |
 | Inscribir el Ryder | 5 | entrar, pegar, tee, agregar, armar matches |
 | Inscribir las parejas | 4 | volver al evento, entrar, traer los 16, armar parejas |
 
 ### C. Repetir (6)
 
-Repetir, fecha (2), crear, traer los 24, armar. Todo lo demás viene del torneo anterior.
+Repetir, fecha (2), crear, traer los 24, armar. Todo lo demás viene del torneo anterior. Con todo completo, el paso 1 ya
+muestra «Crear torneo» en vez de «Siguiente»: repetir no recorre los tres pasos.
 
 ## Qué se deduce
 
@@ -116,6 +118,6 @@ neto y cuestan lo mismo.
 | Qué | Ahorra | Por qué no está |
 |---|---|---|
 | Orden: qué torneo, cancha, cómo juegan, «Más opciones» plegado | 0 toques, menos scroll | Siguiente PR |
-| Proponer la cancha habitual del organizador | 2 en A | Tiene que verse que es una propuesta |
+| ~~Proponer la cancha habitual del organizador~~ | hecho (v4, 18-dic) | Se ve como propuesta: «sugerido» en la tarjeta del club, con «Cambiar» |
 | Próximo sábado y domingo como opciones de un toque | 1 en A y en C | Vive en `QueTorneoSection`, con un PR de Max abierto |
 | «Copa por equipos (Ryder)» como opción directa | 1 en B | Vive en `ComoJueganSection`, con un PR de Max abierto |

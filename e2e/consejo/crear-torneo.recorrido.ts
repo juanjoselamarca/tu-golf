@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { recorrido } from '../helpers/consejo-captura'
-import { esperarEditorDeBorrador } from '../helpers/organizador-editor'
+import { esperarEditorDeBorrador, irAlPaso, type PasoDelEditor } from '../helpers/organizador-editor'
 import { adminClient, getTestUserId, sinError } from '../helpers/ronda-fixture'
 
 /**
@@ -31,10 +31,10 @@ async function borrarBorradoresSueltos(filtro: { antesDe?: string; desde?: strin
 // Antes: solo los abandonados hace más de media hora. Después: solo los que nacieron en esta corrida.
 test.beforeAll(() => borrarBorradoresSueltos({ antesDe: new Date(Date.now() - MEDIA_HORA).toISOString() }))
 test.afterAll(() => borrarBorradoresSueltos({ desde: inicio }))
-const SECCIONES: Array<[string, RegExp]> = [
-  ['Cómo juegan', /Cómo juegan/i],
-  ['Categorías', /Categorías/i],
-  ['Rondas', /Rondas/i],
+const PASOS: Array<[PasoDelEditor, string]> = [
+  ['basico', 'Lo básico'],
+  ['cancha', 'Cancha'],
+  ['como', 'Cómo se juega'],
 ]
 
 test('crear torneo: un campeonato de club desde cero', async ({ page }) => {
@@ -45,10 +45,12 @@ test('crear torneo: un campeonato de club desde cero', async ({ page }) => {
   await esperarEditorDeBorrador(page)
   await r.pantalla('Editor del torneo', 'Completar los datos del torneo hasta poder crearlo')
 
-  for (const [nombre, titulo] of SECCIONES) {
-    await page.getByRole('heading', { name: titulo }).first().scrollIntoViewIfNeeded()
-    await r.pantalla(`Editor: ${nombre}`, 'Seguir completando el torneo')
+  for (const [paso, titulo] of PASOS) {
+    await irAlPaso(page, paso)
+    await r.pantalla(`Editor: ${titulo}`, 'Seguir completando el torneo')
   }
+  await page.getByText('Más opciones', { exact: true }).click()
+  await r.pantalla('Editor: Más opciones', 'Ver categorías, tees, inscripción y premios')
   await page.getByRole('button', { name: /Crear torneo/i }).scrollIntoViewIfNeeded()
   await r.pantalla('Editor: botón Crear torneo', 'Entender qué falta para poder crear el torneo')
 
