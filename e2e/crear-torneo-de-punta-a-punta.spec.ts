@@ -200,6 +200,36 @@ test('iniciar, anotar un hoyo y verlo en el leaderboard', async ({ page }) => {
   await page.locator('#editar-hcp-pct').evaluate((el) => el.scrollIntoView({ block: 'center' }))
   await capturar(page, 'punta-editar-hcp-fijo')
 
+  // Un inicio que falló a medias (o un «Volver a borrador») deja tarjetas armadas con el torneo en borrador: lo que
+  // heredaron queda fijo, con UN motivo arriba, y el servidor rechaza pasar a 9 hoyos. Se simula volviendo el estado
+  // a borrador con las tarjetas reales de este inicio; después se repone para seguir.
+  const torneoId = (await torneosConNombre(RENOMBRADO))[0].id
+  const ponerEstado = async (status: string) => {
+    const { error } = await adminDePruebas().from('tournaments').update({ status }).eq('id', torneoId)
+    expect(error).toBeNull()
+  }
+  await ponerEstado('draft')
+  try {
+    await page.goto(`/organizador/${slug}/editar`)
+    const motivo = 'Quedó fijo al intentar iniciar: las tarjetas ya se armaron con esta configuración. Inicia el torneo.'
+    await expect(page.getByText(motivo)).toHaveCount(1, { timeout: 30_000 })
+    await expect(page.getByText(/empezó/)).toHaveCount(0)
+    await expect(page.getByRole('button', { name: '85 %', exact: true })).toHaveCount(0)
+    await expect(page.locator('#editar-cancha')).toHaveCount(0)
+    await capturar(page, 'punta-editar-borrador-con-tarjetas')
+    // El servidor tampoco lo deja: 18 → 9 con tarjetas armadas responde el motivo real.
+    const { data: fila } = await adminDePruebas().from('tournaments').select('course_id, format, date_start').eq('id', torneoId).single()
+    const t = fila as { course_id: string; format: string; date_start: string }
+    const res = await page.request.patch(`/api/torneos/${slug}/edicion`, { data: {
+      name: RENOMBRADO, courseId: t.course_id, format: t.format, modo: 'neto', holeCount: 9, hoyoInicio: 1, coverImageUrl: null,
+      dateStart: t.date_start.slice(0, 10), candados: { estructuraBloqueada: false, canchaBloqueada: false },
+    } })
+    expect(res.status()).toBe(409)
+    expect((await res.json()).message).toBe(motivo)
+  } finally {
+    await ponerEstado('in_progress')
+  }
+
   // Los 24 son invitados sin cuenta: el grupo nace con «Anota cada jugador» y nadie tiene la tarjeta. El organizador
   // la toma desde la pestaña de tarjetas (Cambiar → Tomar la tarjeta) y anota el hoyo 1 del grupo.
   await page.goto(`/organizador/${slug}/scoring`)
