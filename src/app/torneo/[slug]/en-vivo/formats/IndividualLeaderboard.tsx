@@ -68,6 +68,9 @@ export default function IndividualLeaderboard({
     return EMPTY_CAT.has(cat.trim())
   })
 
+  // Columnas visibles: con 7 o más (neto con sesión: Gross, HCP, Neto y ±) HCP sale antes, a menos ancho de caja.
+  const columnas = 3 + (allCatsEmpty ? 0 : 1) + (soloBruto ? 0 : 1) + (isStableford ? 1 : (sinNeto ? 0 : 1) + 1) + 1
+
   // Estilos inline para tokens con fallback hex (sin tocar Tailwind config).
   const tableStyle: React.CSSProperties = {
     width: '100%',
@@ -147,7 +150,7 @@ export default function IndividualLeaderboard({
         </div>
       )}
 
-      <table style={tableStyle}>
+      <table style={tableStyle} className={columnas >= 7 ? 'lb-muchas-columnas' : undefined}>
         <thead style={theadStyle}>
           <tr>
             <th style={thNumStyle}>Pos</th>
@@ -246,7 +249,8 @@ export default function IndividualLeaderboard({
       </table>
 
       {/* Por ancho de la caja (no del viewport): bajo 640 px, nombre sin "(M)"/"(F)", encabezados cortos y padding
-          compacto; bajo 350 px (teléfonos de 360 y 320) se esconde HCP, la columna que menos falta hace (Neto = Gross − HCP).
+          compacto; HCP, la columna que menos falta hace (Neto = Gross − HCP), se esconde bajo 350 px con 7+ columnas (neto
+          con sesión, en teléfonos de 360 y 320) y bajo 320 px siempre (Stableford a 320).
           El nombre puede partir una palabra solo como último recurso (overflowWrap 'anywhere'): THRU nunca queda afuera. */}
       <style>{`
         .lb-individual table { --lb-pad-x: 8px; }
@@ -266,6 +270,9 @@ export default function IndividualLeaderboard({
           .leaderboard-apar-full { display: none; }
         }
         @container lb-individual (max-width: 349.98px) {
+          .lb-muchas-columnas .lb-col-hcp { display: none; }
+        }
+        @container lb-individual (max-width: 319.98px) {
           .lb-col-hcp { display: none; }
         }
       `}</style>
