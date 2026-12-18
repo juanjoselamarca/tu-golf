@@ -61,7 +61,6 @@ export function entradaParaJugar(a: ArgsParaJugar & { lista: ListaDeChequeoDeIni
     modo: modoDeJuego(a.tournament.modo_juego),
     esMatch,
     esEquipo: isTeamFormat(format),
-    teamSize: a.tournament.team_config?.size ?? null,
     nueve: nueveDelTorneo(a.tournament),
     quienInscribe,
     inscripcionAbierta: a.status === 'open' && quienInscribe === 'jugadores' && !cupoDelTorneo(a.tournament.max_players, a.players).lleno,

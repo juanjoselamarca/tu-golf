@@ -61,6 +61,8 @@ export interface ListaDeChequeoDeInicio {
   resumen: string
   /** Ids de los aprobados sin índice que la hoja nombra: la ruta de inicio no vuelve a pedir confirmarlos. */
   sinIndiceIds: string[]
+  /** Cómo se llama el grupo («match», «pareja», «equipo», «grupo»): la misma palabra en la hoja y en el panel. */
+  unidad: { uno: string; varios: string }
 }
 
 type Inscrito = JugadorParaIniciar & InscritoConIndice & { status: string }
@@ -113,7 +115,7 @@ export function listaDeChequeoDeInicio({
     if (motivo != null && motivo !== MOTIVO_FALTAN_JUGADORES) {
       items.push({ clave: 'otro', ok: false, bloquea: true, titulo: 'Falta un paso', detalle: motivo, pestana: null })
     }
-    return { items, motivo, resumen, sinIndiceIds: [] }
+    return { items, motivo, resumen, sinIndiceIds: [], unidad }
   }
 
   // Índice y tee: avisa, nunca bloquea (decisión 16-nov: sin índice juega con 0 y se confirma al iniciar).
@@ -207,5 +209,6 @@ export function listaDeChequeoDeInicio({
     motivo,
     resumen,
     sinIndiceIds: sinIndice.map((j) => j.id),
+    unidad,
   }
 }

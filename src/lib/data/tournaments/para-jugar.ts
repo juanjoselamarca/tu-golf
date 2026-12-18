@@ -13,7 +13,6 @@
 
 import { formatLabel } from '@/golf/core/rules'
 import { listaCorta } from '@/golf/torneo/gestion-en-juego'
-import { unidadDelGrupo } from '@/golf/torneo/salidas'
 import { MIN_JUGADORES_PARA_INICIAR, MOTIVO_FALTAN_JUGADORES } from './motivo-para-no-iniciar'
 import type { ClaveDeChequeo, ItemDeChequeo, ListaDeChequeoDeInicio, PasoDondeSeArregla } from './lista-de-chequeo-de-inicio'
 
@@ -57,8 +56,6 @@ export interface EntradaParaJugar {
   esMatch: boolean
   /** Formato de equipo (best ball, scramble, foursome): la unidad es el equipo. */
   esEquipo: boolean
-  /** Jugadores por equipo (`team_config.size`): de 2, la unidad es la pareja. */
-  teamSize: number | null
   /** «Front 9 · Out» / «Back 9 · In» cuando se juegan 9; null con 18. */
   nueve: string | null
   /** Cómo entran los jugadores: con el link (cada uno) o los inscribe el comité. */
@@ -99,7 +96,8 @@ export function filasParaJugar(e: EntradaParaJugar): FilaParaJugar[] {
   const faltanJugadores = (i: ItemDeChequeo) => i.clave === 'otro' && i.detalle === MOTIVO_FALTAN_JUGADORES
   const de = (claves: ClaveDeChequeo[]) => items.filter((i) => claves.includes(i.clave))
   const sinFila = items.filter((i) => !Object.values(CLAVES).flat().includes(i.clave) && !faltanJugadores(i))
-  const { uno, varios } = unidadDelGrupo(e.esMatch, e.esEquipo, e.teamSize)
+  // La palabra la decide la lista (misma fuente que la hoja de inicio y la pestaña Grupos).
+  const { uno, varios } = e.lista.unidad
   // «las parejas», «la pareja»; el resto, masculino.
   const [el, los] = uno === 'pareja' ? ['la', 'las'] : ['el', 'los']
   const sinInscritos = items.some((i) => i.clave === 'inscritos' && i.bloquea)

@@ -53,7 +53,11 @@ export function FilaDelPanel({ titulo, detalle, estado = null, pendientes = null
           {estado && <span className="sr-only">{ESTADO_LEIDO[estado]}: </span>}
           {titulo}
         </span>
-        <span style={{ ...DETALLE, ...(estado === 'falta' ? { color: 'var(--error-fg)', fontWeight: 600 } : null) }}>{detalle}</span>
+        <span style={{ ...DETALLE, ...(estado === 'falta' ? { color: 'var(--error-fg)', fontWeight: 600 } : null) }}>
+          {/* Una línea siempre: un nombre largo («Falta el tee de Juan Ignacio Fernández Concha») se corta con «…»; el
+              nombre completo lo dice Revisar. */}
+          {typeof detalle === 'string' ? <span style={UNA_LINEA} title={detalle}>{detalle}</span> : detalle}
+        </span>
       </span>
       <span aria-hidden="true" style={{ color: 'var(--text-3)', display: 'grid', placeItems: 'center' }}>
         {accion.tipo === 'info' ? null : fin === 'mas' ? <Plus style={{ width: 20, height: 20 }} strokeWidth={1.75} /> : (
@@ -125,6 +129,8 @@ const DESTACADA: CSSProperties = {
   padding: '8px 16px',
   borderBottom: 'none',
 }
+
+const UNA_LINEA: CSSProperties = { minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }
 
 const DETALLE: CSSProperties = {
   marginTop: 2,

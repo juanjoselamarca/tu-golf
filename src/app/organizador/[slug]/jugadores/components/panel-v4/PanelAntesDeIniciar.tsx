@@ -61,15 +61,18 @@ interface Props {
 /**
  * La fila «Bases del torneo». En un evento la lista la arma el comité: un tope de inscritos no aplica (simulación LB
  * Open 09-dic) y la fila lleva a los inscritos. Mientras se lee si es de un evento, la fila espera: ni navega ni
- * despliega, y su detalle no afirma un cupo que quizás no aplica. Si la lectura falló y no se sabe de un evento, el
- * cupo se ofrece igual (el aviso del evento, con su «Reintentar», va arriba en el mismo panel).
+ * despliega, y su detalle no afirma un cupo que quizás no aplica. Si la lectura falló tampoco se ofrece el cupo
+ * (podría ser de un evento): el aviso con su «Reintentar» va arriba en el mismo panel.
  */
 export function lasBases(
-  d: { cargando: boolean; enEvento: boolean; cupo: number | null },
+  d: { cargando: boolean; errorDeCarga: boolean; enEvento: boolean; cupo: number | null },
   hacer: { cupo: ReactNode; aLosInscritos: () => void },
 ): Pick<FilaOpcional, 'detalle' | 'contenido' | 'ir'> {
   if (d.enEvento) return { detalle: 'Lista del comité · sin cupo', ir: { tipo: 'tocar', onTocar: hacer.aLosInscritos } }
   if (d.cargando) return { detalle: 'Revisando…', ir: { tipo: 'info' } }
+  // Sin saber si es de un evento no se ofrece el cupo (en un evento no aplica). El error y su «Reintentar» van arriba en el
+  // mismo panel; acá solo no se afirma nada.
+  if (d.errorDeCarga) return { detalle: 'No se pudo revisar', ir: { tipo: 'info' } }
   return { detalle: d.cupo != null ? `Cupo ${d.cupo}` : 'Sin cupo', contenido: hacer.cupo }
 }
 
@@ -83,7 +86,7 @@ export function PanelAntesDeIniciar(p: Props) {
   const bases: FilaOpcional = {
     clave: 'bases',
     titulo: 'Bases del torneo',
-    ...lasBases({ cargando: p.dosFormatos.cargando, enEvento: vinculo != null, cupo: p.inscripcion.cupo }, {
+    ...lasBases({ cargando: p.dosFormatos.cargando, errorDeCarga: p.dosFormatos.errorDeCarga, enEvento: vinculo != null, cupo: p.inscripcion.cupo }, {
       cupo: <CupoSection slug={t.slug} initialMax={t.max_players ?? null} approvedCount={p.inscripcion.aprobados} />,
       aLosInscritos: () => irA('inscritos'),
     }),

@@ -11,6 +11,14 @@ import { lasBases } from './PanelAntesDeIniciar'
 vi.mock('next/link', () => ({ default: ({ href, children, ...r }: { href: string; children: React.ReactNode }) => <a href={href} {...r}>{children}</a> }))
 
 describe('FilaDelPanel', () => {
+  it('un detalle largo queda en una línea con «…» y el texto completo en title', () => {
+    const largo = 'Falta el tee de Juan Ignacio Fernández Concha'
+    render(<FilaDelPanel testId="l" titulo="Tees y HCP" detalle={largo} estado="falta" accion={{ tipo: 'tocar', onTocar: () => {} }} />)
+    const el = screen.getByTitle(largo)
+    expect(el.style.whiteSpace).toBe('nowrap')
+    expect(el.style.textOverflow).toBe('ellipsis')
+  })
+
   it('una fila en falta se marca con «!», se destaca y dice el estado al lector de pantalla', () => {
     render(<FilaDelPanel testId="f" titulo="Tees y HCP" detalle="Falta el tee de 2" estado="falta" accion={{ tipo: 'tocar', onTocar: () => {} }} />)
     const fila = screen.getByTestId('f')
@@ -157,14 +165,17 @@ describe('SeccionSiLoNecesitas', () => {
 describe('lasBases', () => {
   const hacer = { cupo: 'CUPO', aLosInscritos: vi.fn() }
   it('mientras se lee el evento espera: no navega, no despliega, no afirma un cupo', () => {
-    expect(lasBases({ cargando: true, enEvento: false, cupo: 16 }, hacer)).toEqual({ detalle: 'Revisando…', ir: { tipo: 'info' } })
+    expect(lasBases({ cargando: true, errorDeCarga: false, enEvento: false, cupo: 16 }, hacer)).toEqual({ detalle: 'Revisando…', ir: { tipo: 'info' } })
   })
-  it('sin evento (o con la lectura fallida) despliega el cupo', () => {
-    expect(lasBases({ cargando: false, enEvento: false, cupo: 16 }, hacer)).toEqual({ detalle: 'Cupo 16', contenido: 'CUPO' })
-    expect(lasBases({ cargando: false, enEvento: false, cupo: null }, hacer).detalle).toBe('Sin cupo')
+  it('con la lectura del evento fallida no ofrece el cupo (podría ser de un evento)', () => {
+    expect(lasBases({ cargando: false, errorDeCarga: true, enEvento: false, cupo: 16 }, hacer)).toEqual({ detalle: 'No se pudo revisar', ir: { tipo: 'info' } })
+  })
+  it('sin evento despliega el cupo', () => {
+    expect(lasBases({ cargando: false, errorDeCarga: false, enEvento: false, cupo: 16 }, hacer)).toEqual({ detalle: 'Cupo 16', contenido: 'CUPO' })
+    expect(lasBases({ cargando: false, errorDeCarga: false, enEvento: false, cupo: null }, hacer).detalle).toBe('Sin cupo')
   })
   it('en un evento lleva a los inscritos', () => {
-    const b = lasBases({ cargando: false, enEvento: true, cupo: 16 }, hacer)
+    const b = lasBases({ cargando: false, errorDeCarga: false, enEvento: true, cupo: 16 }, hacer)
     expect(b.detalle).toBe('Lista del comité · sin cupo')
     expect(b.contenido).toBeUndefined()
     if (b.ir?.tipo === 'tocar') b.ir.onTocar()

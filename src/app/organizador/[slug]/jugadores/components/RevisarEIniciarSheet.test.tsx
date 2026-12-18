@@ -6,7 +6,7 @@ import type { ListaDeChequeoDeInicio } from '@/lib/data/tournaments/lista-de-che
 const lista = (bloquea: boolean): ListaDeChequeoDeInicio => ({
   motivo: bloquea ? 'Falta el anotador de "Match 2".' : null,
   resumen: '12 jugadores · 6 matches',
-  sinIndiceIds: [],
+  sinIndiceIds: [], unidad: { uno: 'match', varios: 'matches' },
   items: [
     { clave: 'indice_y_tee', ok: true, bloquea: false, titulo: 'Índice y tee de todos', detalle: null, pestana: 'inscritos' },
     { clave: 'todos_en_salida', ok: true, bloquea: false, titulo: 'Todos con salida', detalle: null, pestana: 'inscritos' },

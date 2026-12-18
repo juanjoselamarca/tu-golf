@@ -24,7 +24,7 @@ function ryder(o: { inscritos: number; grupos: GrupoParaIniciar[]; abierta: bool
   const lista = listaDeChequeoDeInicio({ format: 'match_play', players, groups: o.grupos, torneo: { categorias } })
   const conJugadores = o.grupos.filter((g) => g.players.length > 0)
   return {
-    lista, format: 'match_play', modo: 'neto', esMatch: true, esEquipo: false, teamSize: null, nueve: 'Front 9 · Out',
+    lista, format: 'match_play', modo: 'neto', esMatch: true, esEquipo: false, nueve: 'Front 9 · Out',
     quienInscribe: o.quien ?? 'jugadores', inscripcionAbierta: o.abierta,
     equipos: [
       { nombre: 'Team Jr.', lado: 'a', jugadores: players.filter((p) => p.category_id === 'jr').length },
@@ -178,9 +178,18 @@ describe('revisión 17-dic', () => {
   })
 
   it('scramble de a 2: la unidad es la pareja (unidadDelGrupo)', () => {
-    const filas = filasParaJugar({ ...ryder({ inscritos: 12, grupos: [], abierta: false }), format: 'scramble', esMatch: false, esEquipo: true, teamSize: 2, equipos: null, primeraSalida: null })
+    const players = Array.from({ length: 12 }, (_, i) => jugador(i + 1))
+    const lista = listaDeChequeoDeInicio({ format: 'scramble', players, groups: [], teamConfig: { size: 2 } })
+    const filas = filasParaJugar({ ...ryder({ inscritos: 12, grupos: [], abierta: false }), lista, format: 'scramble', esMatch: false, esEquipo: true, equipos: null, primeraSalida: null })
     expect(por(filas, 'matches_y_anotadores').titulo).toBe('Parejas y anotadores')
     expect(por(filas, 'salidas').detalle).toBe('Se arman con las parejas')
+  })
+
+  it('equipo sin team_config: la misma palabra que la hoja y la pestaña Grupos (pareja, por el default de 2)', () => {
+    const players = Array.from({ length: 12 }, (_, i) => jugador(i + 1))
+    const lista = listaDeChequeoDeInicio({ format: 'best_ball', players, groups: [], teamConfig: null })
+    const filas = filasParaJugar({ ...ryder({ inscritos: 12, grupos: [], abierta: false }), lista, format: 'best_ball', esMatch: false, esEquipo: true, equipos: null, primeraSalida: null })
+    expect(por(filas, 'matches_y_anotadores').titulo).toBe('Parejas y anotadores')
   })
 
   it('nada armado: «Falta armar los matches», sin lista de nombres', () => {
