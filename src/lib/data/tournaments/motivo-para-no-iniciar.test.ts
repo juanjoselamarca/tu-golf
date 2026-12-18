@@ -102,12 +102,51 @@ describe('motivoParaNoIniciar — torneo de varias rondas', () => {
 })
 
 describe('motivoParaNoIniciar — tamaño de equipo fijado (team_config.size)', () => {
-  it('scramble de parejas con un grupo de 3 → no inicia y nombra el grupo (lo que también ve la ruta)', () => {
-    const aprobados = ['a', 'b', 'c', 'd', 'e'].map((id) => ({ id, user_id: null, guest_name: id, handicap: 10, indice: 10 }))
+  const aprobadosDe = (ids: string[]) => ids.map((id) => ({ id, user_id: null, guest_name: id, handicap: 10, indice: 10 }))
+  it('scramble de parejas con un grupo de 4 → no inicia y nombra el grupo (lo que también ve la ruta)', () => {
     const grupos = [
       { name: 'P1', ronda_libre_id: null, players: [{ player_id: 'a' }, { player_id: 'b' }] },
-      { name: 'P2', ronda_libre_id: null, players: [{ player_id: 'c' }, { player_id: 'd' }, { player_id: 'e' }] },
+      { name: 'P2', ronda_libre_id: null, players: ['c', 'd', 'e', 'f'].map((player_id) => ({ player_id })) },
     ]
-    expect(motivoParaNoIniciar('scramble', aprobados as never, grupos, { size: 2 })).toBe('«P2» tiene 3 jugadores; cada equipo es de 2.')
+    expect(motivoParaNoIniciar('scramble', aprobadosDe(['a', 'b', 'c', 'd', 'e', 'f']) as never, grupos, { size: 2 })).toBe(
+      '«P2» tiene 4 jugadores; cada equipo es de 2.',
+    )
+  })
+
+  describe('trío en scramble de parejas: 7 inscritos = 2 parejas + 1 trío (Juanjo 18-dic)', () => {
+    const siete = aprobadosDe(['1', '2', '3', '4', '5', '6', '7'])
+    const equipos = (comiteDelTrio: number | null = null) => [
+      { name: 'Equipo 1', ronda_libre_id: null, players: [{ player_id: '1' }, { player_id: '2' }] },
+      { name: 'Equipo 2', ronda_libre_id: null, players: [{ player_id: '3' }, { player_id: '4' }] },
+      { name: 'Equipo 3', ronda_libre_id: null, players: ['5', '6', '7'].map((player_id) => ({ player_id })), handicap_comite: comiteDelTrio },
+    ]
+
+    it('con el hándicap oficial inicia: el trío juega con 30/20/10', () => {
+      expect(motivoParaNoIniciar('scramble', siete as never, equipos(), { size: 2, handicap: { modo: 'oficial' } })).toBeNull()
+    })
+
+    it('con % personalizados de pareja, el trío no inicia hasta que el comité fije su HCP', () => {
+      const config = { size: 2, handicap: { modo: 'personalizado', porcentajes: [40, 10] } }
+      expect(motivoParaNoIniciar('scramble', siete as never, equipos(), config)).toBe(
+        '«Equipo 3» tiene 3 jugadores y los % de hándicap del torneo son para parejas: fija su HCP a mano para que juegue de a 3.',
+      )
+      expect(motivoParaNoIniciar('scramble', siete as never, equipos(5), config)).toBeNull()
+    })
+
+    it('un HCP a mano fuera de rango igual frena (el mismo tope que una pareja)', () => {
+      expect(motivoParaNoIniciar('scramble', siete as never, equipos(40), { size: 2 })).toBe(
+        'El hándicap del comité de "Equipo 3" va de 0 a 36, sin decimales.',
+      )
+    })
+
+    it('dos tríos no: solo un equipo puede ser de 3', () => {
+      const grupos = [
+        { name: 'Equipo 1', ronda_libre_id: null, players: ['1', '2', '3'].map((player_id) => ({ player_id })) },
+        { name: 'Equipo 2', ronda_libre_id: null, players: ['4', '5', '6'].map((player_id) => ({ player_id })) },
+      ]
+      expect(motivoParaNoIniciar('scramble', aprobadosDe(['1', '2', '3', '4', '5', '6']) as never, grupos, { size: 2 })).toBe(
+        '«Equipo 2» tiene 3 jugadores; cada equipo es de 2 y solo uno puede ser de 3.',
+      )
+    })
   })
 })

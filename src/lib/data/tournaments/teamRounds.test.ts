@@ -31,6 +31,17 @@ const jugador = (indice: number | null) => ({ handicap_at_registration: indice, 
 const pareja = [jugador(10), jugador(20)]
 
 describe('handicapsDeEquipoDelGrupo', () => {
+  it('trío dentro de un scramble de parejas (Juanjo 18-dic): 30/20/10 por los 3 jugadores reales, no el 35/15 de la pareja', () => {
+    // CH 11,062 / 22,124 / 33,186 → 30 % + 20 % + 10 % = 3,319 + 4,425 + 3,319 = 11,062 → 11 (Apéndice C, equipo de 3).
+    const trio = [jugador(30), jugador(10), jugador(20)]
+    const contexto = { ctx: ctxWhs, parTotal: 71, holeCount: 18, parDe18Hoyos: 71, hoyoInicio: 1 as const }
+    expect(handicapsDeEquipoDelGrupo({ formato: 'scramble', members: trio, handicap: { modo: 'oficial' }, contexto })).toEqual({ completo: 11, juego: 11 })
+    // Con % personalizados de pareja no hay asignación de 3: sin número (el trío juega con su HCP a mano).
+    expect(
+      handicapsDeEquipoDelGrupo({ formato: 'scramble', members: trio, handicap: { modo: 'personalizado', porcentajes: [40, 10] }, contexto }),
+    ).toEqual({ completo: null, juego: null })
+  })
+
   it('scramble 18 hoyos WHS: completo y de juego son el mismo (7)', () => {
     expect(
       handicapsDeEquipoDelGrupo({ formato: 'scramble', members: pareja, handicap: null, contexto: { ctx: ctxWhs, parTotal: 71, holeCount: 18, parDe18Hoyos: 71, hoyoInicio: 1 } }),

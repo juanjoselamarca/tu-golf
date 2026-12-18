@@ -97,20 +97,51 @@ describe('equipoIncompleto (D5, D7, D14) / motivoTamanoDeEquipo', () => {
   })
   it('mensaje igual al del inicio; los grupos vacíos no cuentan', () => {
     const g = (name: string, n: number) => ({ name, players: Array.from({ length: n }) })
-    expect(motivoTamanoDeEquipo('scramble', [g('A', 2), g('B', 0)])).toBeNull()
-    expect(motivoTamanoDeEquipo('foursome', [g('Pareja 1', 3)])).toBe(
+    expect(motivoTamanoDeEquipo('scramble', [g('A', 2), g('B', 0)], null, null)).toBeNull()
+    expect(motivoTamanoDeEquipo('foursome', [g('Pareja 1', 3)], null, null)).toBe(
       'Tamaño de equipo incorrecto. En Foursome, cada equipo debe tener 2 jugadores. Corrige: "Pareja 1" (3).',
     )
-    expect(motivoTamanoDeEquipo('scramble', [g('Equipo 5', 5)])).toMatch(/2 a 4 jugadores/)
-    expect(motivoTamanoDeEquipo('stroke_play', [g('A', 7)])).toBeNull()
+    expect(motivoTamanoDeEquipo('scramble', [g('Equipo 5', 5)], null, null)).toMatch(/2 a 4 jugadores/)
+    expect(motivoTamanoDeEquipo('stroke_play', [g('A', 7)], null, null)).toBeNull()
   })
-  it('scramble de parejas (size 2): un grupo de 3 bloquea y se nombra, aunque el formato admita hasta 4', () => {
+  it('scramble de parejas (size 2): un grupo de 4 bloquea y se nombra, aunque el formato admita hasta 4', () => {
     const g = (name: string, n: number) => ({ name, players: Array.from({ length: n }) })
-    expect(motivoTamanoDeEquipo('scramble', [g('P1', 2), g('P2', 3)], 2)).toBe('«P2» tiene 3 jugadores; cada equipo es de 2.')
-    expect(motivoTamanoDeEquipo('scramble', [g('P1', 2), g('P2', 2)], 2)).toBeNull()
+    expect(motivoTamanoDeEquipo('scramble', [g('P1', 2), g('P2', 4)], 2, null)).toBe('«P2» tiene 4 jugadores; cada equipo es de 2.')
+    expect(motivoTamanoDeEquipo('scramble', [g('P1', 2), g('P2', 2)], 2, null)).toBeNull()
     // Sin tamaño fijado o fuera del rango del formato, manda el rango (no se inventa un tope).
-    expect(motivoTamanoDeEquipo('scramble', [g('P2', 3)])).toBeNull()
-    expect(motivoTamanoDeEquipo('scramble', [g('P2', 3)], 9)).toBeNull()
+    expect(motivoTamanoDeEquipo('scramble', [g('P2', 3)], null, null)).toBeNull()
+    expect(motivoTamanoDeEquipo('scramble', [g('P2', 3)], 9, null)).toBeNull()
+  })
+  describe('trío en scramble de parejas (Juanjo 18-dic: 7 inscritos = 2 parejas + 1 trío)', () => {
+    const g = (name: string, n: number, handicap_comite: number | null = null) => ({ name, players: Array.from({ length: n }), handicap_comite })
+    const parejas = [g('Equipo 1', 2), g('Equipo 2', 2), g('Equipo 3', 2)]
+    const personalizado = { modo: 'personalizado' as const, porcentajes: [40, 10] }
+    it('con la asignación oficial (o sin config) el trío vale: juega con 30/20/10', () => {
+      expect(motivoTamanoDeEquipo('scramble', [...parejas, g('Equipo 4', 3)], 2, { modo: 'oficial' })).toBeNull()
+      expect(motivoTamanoDeEquipo('scramble', [...parejas, g('Equipo 4', 3)], 2, null)).toBeNull()
+    })
+    it('con % personalizados de pareja, el trío necesita su HCP a mano', () => {
+      expect(motivoTamanoDeEquipo('scramble', [...parejas, g('Equipo 4', 3)], 2, personalizado)).toBe(
+        '«Equipo 4» tiene 3 jugadores y los % de hándicap del torneo son para parejas: fija su HCP a mano para que juegue de a 3.',
+      )
+      expect(motivoTamanoDeEquipo('scramble', [...parejas, g('Equipo 4', 3, 6)], 2, personalizado)).toBeNull()
+      // Un HCP a mano de 0 también es un número fijado.
+      expect(motivoTamanoDeEquipo('scramble', [...parejas, g('Equipo 4', 3, 0)], 2, personalizado)).toBeNull()
+    })
+    it('solo un equipo puede ser de 3', () => {
+      expect(motivoTamanoDeEquipo('scramble', [g('Equipo 1', 3), g('Equipo 2', 3)], 2, null)).toBe(
+        '«Equipo 2» tiene 3 jugadores; cada equipo es de 2 y solo uno puede ser de 3.',
+      )
+      // El primero que puede ser trío es el aceptado; el que no tiene HCP no le quita el lugar.
+      expect(motivoTamanoDeEquipo('scramble', [g('Equipo 1', 3), g('Equipo 2', 3, 5)], 2, personalizado)).toBe(
+        '«Equipo 1» tiene 3 jugadores; cada equipo es de 2 y solo uno puede ser de 3.',
+      )
+    })
+    it('no aplica fuera del scramble de parejas: foursome, mejor bola, scramble de 3 o de 4', () => {
+      expect(motivoTamanoDeEquipo('foursome', [g('Pareja 1', 2), g('Pareja 2', 3)], 2, null)).toBe('«Pareja 2» tiene 3 jugadores; cada equipo es de 2.')
+      expect(motivoTamanoDeEquipo('best_ball', [g('P1', 2), g('P2', 3)], 2, null)).toBe('«P2» tiene 3 jugadores; cada equipo es de 2.')
+      expect(motivoTamanoDeEquipo('scramble', [g('E1', 3), g('E2', 4)], 3, null)).toBe('«E2» tiene 4 jugadores; cada equipo es de 3.')
+    })
   })
   it('tamanoDeEquipoConfigurado: solo un entero ≥ 1', () => {
     expect(tamanoDeEquipoConfigurado({ size: 2 })).toBe(2)
@@ -385,5 +416,19 @@ describe('maxJugadoresDelGrupo (tope del «Agregar jugador» del panel)', () => 
     // Match play y stroke play no miran el tamaño de equipo.
     expect(maxJugadoresDelGrupo('match_play', 4)).toBe(2)
     expect(maxJugadoresDelGrupo('stroke_play', 2)).toBeNull()
+  })
+  it('trío en scramble de parejas: el grupo admite un tercero solo con impares, sin otro trío y con HCP de 3', () => {
+    const t = { handicap: null, handicapComite: null, aprobados: 7, hayOtroTrio: false }
+    expect(maxJugadoresDelGrupo('scramble', 2, t)).toBe(3)
+    expect(maxJugadoresDelGrupo('scramble', 2, { ...t, aprobados: 8 })).toBe(2)
+    expect(maxJugadoresDelGrupo('scramble', 2, { ...t, hayOtroTrio: true })).toBe(2)
+    const personalizado = { modo: 'personalizado' as const, porcentajes: [40, 10] }
+    expect(maxJugadoresDelGrupo('scramble', 2, { ...t, handicap: personalizado })).toBe(2)
+    expect(maxJugadoresDelGrupo('scramble', 2, { ...t, handicap: personalizado, handicapComite: 4 })).toBe(3)
+    // Fuera del scramble de parejas no cambia nada.
+    expect(maxJugadoresDelGrupo('foursome', 2, t)).toBe(2)
+    expect(maxJugadoresDelGrupo('best_ball', 2, t)).toBe(2)
+    expect(maxJugadoresDelGrupo('scramble', 3, t)).toBe(3)
+    expect(maxJugadoresDelGrupo('scramble', 2, null)).toBe(2)
   })
 })

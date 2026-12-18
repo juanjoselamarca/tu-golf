@@ -152,13 +152,13 @@ export function motivoParaNoIniciar(
 
   // `isTeamFormat` = `isProducerTeamFormat` (teamRounds.ts es su alias).
   if (isTeamFormat(format)) {
-    const motivoTamano = motivoTamanoDeEquipo(format, groups, tamanoDeEquipoConfigurado(teamConfig))
+    const handicap = leerHandicapDeEquipo(teamConfig)
+    const motivoTamano = motivoTamanoDeEquipo(format, groups, tamanoDeEquipoConfigurado(teamConfig), handicap)
     if (motivoTamano) return motivoTamano
     const motivoSinWhs = motivoCopaDeNueveSinWhs(format, torneo, groups)
     if (motivoSinWhs) return motivoSinWhs
     // El comité puede fijar el de una pareja y dejar el resto calculado (por pareja, decisión 02-dic). Su número va
     // en la escala del HCP visible y se juega tal cual: 18 hoyos, o los 9 que se juegan en una copa de 9 (Juanjo 8-dic).
-    const handicap = leerHandicapDeEquipo(teamConfig)
     const motivoHcp = hayHandicapDelComite(format, groups)
       ? motivoHandicapDelComite(groups, escalaDelHcpVisible({ hole_count: torneo.holeCount, formato_juego: format }).hoyos) ??
         motivoHandicapDeEquipo(format, groups, handicap)
@@ -330,8 +330,10 @@ export function motivoHandicapDeEquipo(
   handicap: TeamHandicapConfig | null,
 ): string | null {
   if (!isSharedBallFormat(format)) return null
+  // El que fijó el comité se juega tal cual (`handicapsDeEquipoDelComite`): no necesita que los % calcen con el equipo
+  // (el trío de un scramble de parejas con % personalizados, trio-de-parejas.ts).
   const sinHandicap = groups.filter(
-    (g) => g.players.length > 0 && !handicapDeEquipoCalculable(format, g.players.length, handicap),
+    (g) => g.players.length > 0 && g.handicap_comite == null && !handicapDeEquipoCalculable(format, g.players.length, handicap),
   )
   if (sinHandicap.length === 0) return null
   const primero = sinHandicap[0]
