@@ -31,8 +31,7 @@ import {
 import { explicacionDelHcpPct } from '@/golf/torneo/edicion-del-torneo'
 import { FORMATOS_DEL_TORNEO } from '../pasos/formatos'
 import { rondasTrasCambioDeFormato } from '@/lib/draft/rounds-defaults'
-import { NUEVES } from '@/golf/torneo/dos-formatos'
-import { formatLabel } from '@/golf/core/rules'
+import { avisoDeVueltaAlFront } from '@/golf/torneo/dos-formatos'
 import { segmentadoStyle, segmentoStyle, tituloDeGrupoStyle } from '../pasos/estilos'
 
 export interface ComoJueganSectionProps {
@@ -75,7 +74,7 @@ export function ComoJueganSection({ config, applyChange, hcpDeJuegoAparte = fals
     const partial: Partial<TournamentConfig> = { format }
     const rondas = rondasTrasCambioDeFormato(config.rounds ?? [], format)
     if (rondas) partial.rounds = rondas
-    setVolvioAlFront(rondas ? formatLabel(format) : null)
+    setVolvioAlFront(rondas ? avisoDeVueltaAlFront(format) : null)
     // Cambiar de formato no puede dejar seleccionado un neto que el plan no
     // permite en el formato nuevo (Stroke Play Neto → Match Play sin Pro).
     const modo = modoPermitidoPorPlan(format, config.modo, planPermite)
@@ -134,7 +133,7 @@ export function ComoJueganSection({ config, applyChange, hcpDeJuegoAparte = fals
         </div>
         {volvioAlFront && (
           <p role="status" style={avisoDelNueveStyle}>
-            {volvioAlFront} no se juega por el Back 9: el torneo sale por el {NUEVES[1].jerga}.
+            {volvioAlFront}
           </p>
         )}
       </div>

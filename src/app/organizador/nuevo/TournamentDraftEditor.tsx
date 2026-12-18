@@ -6,7 +6,7 @@
 // - Ciclo de vida del borrador (`useDraftSession`): arranque directo, otras formas de empezar, carga, reset.
 // - Acciones sobre el borrador (`useDraftActions`): cambios manuales, IA, crear torneo.
 // - Encabezado / barra de pasos / el paso actual (+ errores) / pie / vista previa.
-// - Pasos (`pasos/pasos.ts`): abre siempre en el 1; la barra salta a cualquiera. Al dejar el paso 1 sin cancha, se
+// - Pasos (`pasos/pasos.ts`): abre siempre en el 1; la barra salta a cualquiera. Al llegar al paso «Cancha» sin cancha, se
 //   propone la de su último torneo (`canchaHabitualId`, píldora «sugerido»). No antes: escribirla al abrir ensuciaba
 //   el borrador en blanco (`borradorSinTocar`), que se reutiliza y no se lista.
 // - «Evento de dos formatos» (`evento`): el aviso del paso arriba; los hooks llevan el evento a la URL y al crear.
@@ -46,10 +46,9 @@ import { AdminsSection, type Collaborator as AdminCollaborator } from './section
 import { BarraDePasos } from './pasos/BarraDePasos'
 import { PasoBasico } from './pasos/PasoBasico'
 import { PasoCancha } from './pasos/PasoCancha'
-import { pasoAnterior, pasoPorClave, pasoSiguiente, type ClaveDePaso } from './pasos/pasos'
+import { pasoAnterior, pasoPorClave, pasoSiguiente, rondasConCanchaPropuesta, type ClaveDePaso } from './pasos/pasos'
 import { useBloqueosDelBorrador } from './hooks/useBloqueosDelBorrador'
 import { irAlCampo } from './DraftFooter'
-import { aplicarCambioDeRonda } from '@/lib/draft/rounds-defaults'
 import { borradorSinTocar } from '@/lib/draft/borrador-sin-tocar'
 import { modoSinElegir } from '@/golf/tournament-modo'
 import type { ScoringMode } from '@/lib/draft/types'
@@ -72,7 +71,7 @@ export interface TournamentDraftEditorProps {
   arranque?: Arranque | null
   /** «Evento de dos formatos»: en qué paso va (lo arma la página desde la URL). */
   evento?: EventoNuevo | null
-  /** La cancha de su último torneo: se propone al dejar el paso 1 si no eligió otra. */
+  /** La cancha de su último torneo: se propone al llegar al paso «Cancha» si no eligió otra. */
   canchaHabitualId?: string | null
 }
 
@@ -171,12 +170,10 @@ export default function TournamentDraftEditor({
   }, [router])
 
   const irAPaso = useCallback((destino: ClaveDePaso, campo: string | null = null) => {
-    const actual = useDraftStore.getState().displayConfig
-    const ronda = actual?.rounds?.[0]
-    // La cancha de siempre se propone al llegar al paso «Cancha», donde se ve y se puede cambiar; saltar del 1 al 3
-    // por la barra no deja una cancha puesta sin que nadie la mire.
-    if (paso === 'basico' && destino === 'cancha' && canchaHabitualId && actual && actual.rounds.length === 1 && ronda && !ronda.course_id) {
-      applyChangeManual({ rounds: aplicarCambioDeRonda(actual.rounds, 0, { course_id: canchaHabitualId }) })
+    // Saltar del 1 al 3 por la barra no deja una cancha puesta sin que nadie la mire: se propone al llegar a «Cancha».
+    const propuesta = rondasConCanchaPropuesta(destino, useDraftStore.getState().displayConfig?.rounds, canchaHabitualId)
+    if (propuesta && canchaHabitualId) {
+      applyChangeManual({ rounds: propuesta })
       setCanchaPropuesta(canchaHabitualId)
     }
     setPaso(destino)
@@ -184,12 +181,20 @@ export default function TournamentDraftEditor({
     if (seccionDeMasOpciones(campo)) setMasAbierto(true)
     setCampoPendiente(campo)
     window.scrollTo({ top: 0 })
-  }, [paso, canchaHabitualId, applyChangeManual])
+  }, [canchaHabitualId, applyChangeManual])
   useEffect(() => {
     if (!campoPendiente) return
     irAlCampo(campoPendiente)
     setCampoPendiente(null)
   }, [campoPendiente, paso])
+
+  // «Más opciones» se abre solo si algo de adentro tiene un error o bloquea «Crear torneo» (equipos de un scramble,
+  // puntos del stableford…): el pie lo nombra y escondido no se podría corregir. Se abre y QUEDA abierto: completar el
+  // último dato quita el bloqueo, y cerrarlo ahí mismo lo plegaba bajo el dedo (revisión del PR 4).
+  const errorEnMasOpciones = hayErrorEn(errors, MAS_OPCIONES_KEYS) || bloqueos.some((b) => !!seccionDeMasOpciones(b.field))
+  useEffect(() => {
+    if (errorEnMasOpciones) setMasAbierto(true)
+  }, [errorEnMasOpciones])
 
   const handlePreview = useCallback(() => setPreviewOpen(true), [])
   const handlePreviewClose = useCallback(() => setPreviewOpen(false), [])
@@ -244,10 +249,6 @@ export default function TournamentDraftEditor({
   const sectionMessages = errors.sectionMessages
   // Sin elegir, ni Gross ni Neto salen marcados (la config guarda un Gross que nadie eligió).
   const configParaElegirModo = modoSinElegir(config) ? { ...config, modo: undefined as unknown as ScoringMode } : config
-  // «Más opciones» se abre solo si algo de adentro tiene un error: escondido no se podría corregir.
-  // También si algo de adentro bloquea «Crear torneo» (equipos de un scramble, puntos del stableford…): el pie lo nombra
-  // y tiene que estar a la vista para corregirlo.
-  const errorEnMasOpciones = hayErrorEn(errors, MAS_OPCIONES_KEYS) || bloqueos.some((b) => !!seccionDeMasOpciones(b.field))
   const siguiente = pasoSiguiente(paso)
   const anterior = pasoAnterior(paso)
 
@@ -303,7 +304,7 @@ export default function TournamentDraftEditor({
 
               <details
                 style={masOpcionesStyle}
-                open={masAbierto || errorEnMasOpciones}
+                open={masAbierto}
                 onToggle={(e) => setMasAbierto((e.currentTarget as HTMLDetailsElement).open)}
               >
                 <summary className="mas-opciones-resumen" style={masOpcionesResumenStyle}>

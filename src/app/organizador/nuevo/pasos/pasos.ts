@@ -6,6 +6,8 @@
 // - qué dice el botón principal del pie en cada paso.
 
 import type { ValidationError } from '@/golf/tournament-config-validator'
+import type { RoundConfig } from '@/lib/draft/types'
+import { aplicarCambioDeRonda } from '@/lib/draft/rounds-defaults'
 
 export type ClaveDePaso = 'basico' | 'cancha' | 'como'
 
@@ -30,6 +32,20 @@ export function pasoPorClave(clave: ClaveDePaso): Paso {
 export function pasoSiguiente(clave: ClaveDePaso): ClaveDePaso | null {
   const i = PASOS.findIndex((p) => p.clave === clave)
   return PASOS[i + 1]?.clave ?? null
+}
+
+/**
+ * La cancha de siempre se propone al LLEGAR al paso «Cancha» (desde cualquier paso: 1→2, o 1→3→2 por la barra), donde
+ * se ve y se puede cambiar; nunca al ir a otro paso. Solo con una ronda y sin cancha: devuelve las rondas con la cancha
+ * puesta, o null si no se propone nada.
+ */
+export function rondasConCanchaPropuesta(
+  destino: ClaveDePaso,
+  rounds: readonly RoundConfig[] | undefined,
+  canchaHabitualId: string | null | undefined,
+): RoundConfig[] | null {
+  if (destino !== 'cancha' || !canchaHabitualId || !rounds || rounds.length !== 1 || rounds[0].course_id) return null
+  return aplicarCambioDeRonda(rounds, 0, { course_id: canchaHabitualId })
 }
 
 /** El paso anterior; el primero no tiene (su flecha sale a Mis torneos). */

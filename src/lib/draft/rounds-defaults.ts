@@ -20,7 +20,7 @@
 import { LIST_ITEM_KEY, listPatchFrom } from './list-markers'
 import type { ListPatch } from './types'
 import type { RoundConfig } from '@/lib/draft/types'
-import { puedeSalirPorElDiez } from '@/golf/torneo/tarjeta-del-grupo'
+import { vuelveAlFront } from '@/golf/torneo/dos-formatos'
 
 /** Hoyos por defecto para una ronda nueva cuando no hay ronda 1 de la que heredar. */
 const HOLE_COUNT_DEFAULT: RoundConfig['hole_count'] = 18
@@ -93,7 +93,7 @@ export function aplicarCambioDeRonda(
  */
 export function rondasTrasCambioDeFormato(rounds: readonly RoundConfig[], formato: string): RoundConfig[] | null {
   const primera = primeraRonda(rounds)
-  if (!primera || primera.hole_count !== 9 || primera.hoyo_inicio !== 10 || puedeSalirPorElDiez(9, formato)) return null
+  if (!primera || !vuelveAlFront(primera.hole_count, primera.hoyo_inicio, formato)) return null
   return aplicarCambioDeRonda(rounds, rounds.indexOf(primera), { hoyo_inicio: 1 })
 }
 

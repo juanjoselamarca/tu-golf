@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { bloqueosPorPaso, botonPrincipal, pasoAnterior, pasoDelCampo, pasoSiguiente, primerPasoConFalta } from './pasos'
+import { bloqueosPorPaso, botonPrincipal, pasoAnterior, pasoDelCampo, pasoSiguiente, primerPasoConFalta, rondasConCanchaPropuesta } from './pasos'
 
 const b = (field: string, code = 'x') => ({ code, field, message: code })
 
@@ -49,5 +49,20 @@ describe('pasoAnterior', () => {
     expect(pasoAnterior('basico')).toBeNull()
     expect(pasoAnterior('cancha')).toBe('basico')
     expect(pasoAnterior('como')).toBe('cancha')
+  })
+})
+
+describe('rondasConCanchaPropuesta — la cancha de siempre, al llegar a «Cancha»', () => {
+  const sinCancha = [{ round_number: 1, date: null, course_id: null, hole_count: 18 as const, tee_assignment_mode: 'per_player' as const }]
+
+  it('camino 1→3→2: ir a «Cómo se juega» no la pone; llegar después a «Cancha», sí', () => {
+    expect(rondasConCanchaPropuesta('como', sinCancha, 'leones')).toBeNull()
+    expect(rondasConCanchaPropuesta('cancha', sinCancha, 'leones')?.[0].course_id).toBe('leones')
+  })
+
+  it('no pisa una cancha elegida, ni propone sin cancha habitual o con varias rondas', () => {
+    expect(rondasConCanchaPropuesta('cancha', [{ ...sinCancha[0], course_id: 'polo' }], 'leones')).toBeNull()
+    expect(rondasConCanchaPropuesta('cancha', sinCancha, null)).toBeNull()
+    expect(rondasConCanchaPropuesta('cancha', [...sinCancha, { ...sinCancha[0], round_number: 2 }], 'leones')).toBeNull()
   })
 })
