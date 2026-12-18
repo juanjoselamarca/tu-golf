@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { fetchTorneosParaTraer, torneoParaTraer, type FilaDeTorneo } from './traer-inscritos'
+import { estadosDeLaFuente, fetchTorneosParaTraer, torneoParaTraer, type FilaDeTorneo } from './traer-inscritos'
 
 const otroDelEvento = vi.hoisted(() => ({ id: null as string | null }))
 vi.mock('./access', () => ({ ownedOrMemberFilter: async () => 'organizer_id.eq.u' }))
@@ -18,7 +18,7 @@ const destino = { id: 't2', course_id: 'c1', hcp_calc_mode: 'whs' }
 describe('torneoParaTraer', () => {
   it('misma cancha y mismo cálculo: nombre, índice, tee y categoría', () => {
     expect(torneoParaTraer(torneo(), destino, true)).toEqual({
-      id: 't1', nombre: 'Copa', delEvento: true,
+      id: 't1', nombre: 'Copa', delEvento: true, repetido: false,
       jugadores: [{ nombre: 'Ana Prueba', userId: null, hcp: 12.4, teeId: 'azul', pierdeHcp: false, categoria: 'Senior' }],
     })
   })
@@ -71,15 +71,43 @@ describe('fetchTorneosParaTraer', () => {
     expect(recientes.filtros).toContainEqual(['eq', 'players.status', 'approved'])
   })
 
-  it('el torneo del que se duplicó tampoco entra si es borrador; el otro del evento sí', async () => {
-    const repite = '11111111-1111-1111-1111-111111111111'
+  // «Repetir trae siempre» (Juanjo, 18-dic). La base falsa respeta el filtro de estado como la real: así el test mira
+  // qué se ofrece, no solo qué filtro se armó.
+  const REPITE = '11111111-1111-1111-1111-111111111111'
+  const base = (filas: Array<FilaDeTorneo & { status: string }>) => clienteFalso((q) => {
+    const enEstado = q.filtros.find(([m, c]) => m === 'in' && c === 'status')?.[2] as string[] | undefined
+    const id = q.filtros.find(([m, c]) => m === 'eq' && c === 'id')?.[2]
+    return filas.filter((f) => (!enEstado || enEstado.includes(f.status)) && (id == null ? f.id !== REPITE : f.id === id))
+  })
+
+  it('repite con el torneo de origen en borrador: se ofrece, marcado como el que se repite', async () => {
     otroDelEvento.id = null
-    const a = clienteFalso(() => [])
-    await fetchTorneosParaTraer(a.supabase, destino, 'u', repite)
-    expect(a.consultas[1].filtros).toContainEqual(['in', 'status', ['open', 'in_progress', 'closed', 'published']])
-    otroDelEvento.id = repite
-    const b = clienteFalso(() => [])
-    await fetchTorneosParaTraer(b.supabase, destino, 'u')
-    expect(b.consultas[1].filtros.some(([m]) => m === 'in')).toBe(false)
+    const { supabase } = base([{ ...torneo({ id: REPITE, name: 'Individual' }), status: 'draft' }])
+    const r = await fetchTorneosParaTraer(supabase, destino, 'u', REPITE)
+    expect(r.map((t) => [t.nombre, t.repetido])).toEqual([['Individual', true]])
+  })
+
+  it('sin repite: un borrador no se ofrece (sigue plegado entre los recientes, sin borradores)', async () => {
+    otroDelEvento.id = null
+    const { supabase, consultas } = base([{ ...torneo({ id: 'b1' }), status: 'draft' }, { ...torneo({ id: 'o1', name: 'Abierto' }), status: 'open' }])
+    const r = await fetchTorneosParaTraer(supabase, destino, 'u')
+    expect(r.map((t) => [t.nombre, t.repetido])).toEqual([['Abierto', false]])
+    expect(consultas).toHaveLength(1)
+  })
+
+  it('repite con el torneo de origen cancelado: no se ofrece', async () => {
+    otroDelEvento.id = null
+    const { supabase } = base([{ ...torneo({ id: REPITE }), status: 'cancelled' }])
+    expect(await fetchTorneosParaTraer(supabase, destino, 'u', REPITE)).toEqual([])
+    expect(estadosDeLaFuente('repetido')).not.toContain('cancelled')
+  })
+
+  it('el otro torneo del evento se ofrece en cualquier estado y no cuenta como repetido', async () => {
+    otroDelEvento.id = REPITE
+    const { supabase } = base([{ ...torneo({ id: REPITE, name: 'Ryder' }), status: 'draft' }])
+    const r = await fetchTorneosParaTraer(supabase, destino, 'u')
+    expect(r.map((t) => [t.nombre, t.delEvento, t.repetido])).toEqual([['Ryder', true, false]])
+    expect(estadosDeLaFuente('evento')).toBeNull()
+    otroDelEvento.id = null
   })
 })

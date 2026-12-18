@@ -5,7 +5,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { esModoHcpWhs } from '@/golf/core/compute-player-course-hcp'
-import { INSCRITO_APROBADO_STATUS, TORNEO_VISIBLE_PUBLICO_STATUSES, inscritoAprobado } from '@/golf/tournament-status'
+import { INSCRITO_APROBADO_STATUS, TORNEO_BORRADOR_STATUS, TORNEO_VISIBLE_PUBLICO_STATUSES, inscritoAprobado } from '@/golf/tournament-status'
 import { fetchOtroTorneoDelEvento } from '@/lib/data/torneos-dos-formatos'
 import { nombreDelInscrito } from './motivo-para-no-iniciar'
 import { ownedOrMemberFilter } from './access'
@@ -27,6 +27,8 @@ export interface TorneoParaTraer {
   id: string
   nombre: string
   delEvento: boolean
+  /** El torneo que se está repitiendo («Repetir», `repite` en la URL): el panel lo ofrece solo y abierto. */
+  repetido: boolean
   jugadores: JugadorParaTraer[]
 }
 
@@ -71,8 +73,24 @@ const TORNEOS_A_OFRECER = 3
  */
 export const TORNEO_FUENTE_DE_INSCRITOS_STATUSES = TORNEO_VISIBLE_PUBLICO_STATUSES
 
+/** De dónde viene el torneo que se ofrece: el otro del mismo evento, el que se repite, o uno reciente. */
+export type OrigenDeLaFuente = 'evento' | 'repetido' | 'reciente'
+
+/**
+ * De qué estados se traen inscritos según el origen; null = sin filtro.
+ *   evento: el otro torneo del evento, en cualquier estado (los dos formatos se preparan juntos).
+ *   repetido: «Repetir trae siempre» (Juanjo, 18-dic): el que se repite vale aunque siga en borrador (se prepara uno
+ *     igual al que quedó listo). Un cancelado no: no es un grupo que se juntó.
+ *   reciente: solo los que existieron para sus jugadores (`TORNEO_FUENTE_DE_INSCRITOS_STATUSES`).
+ */
+export function estadosDeLaFuente(origen: OrigenDeLaFuente): readonly string[] | null {
+  if (origen === 'evento') return null
+  if (origen === 'repetido') return [...TORNEO_FUENTE_DE_INSCRITOS_STATUSES, TORNEO_BORRADOR_STATUS]
+  return TORNEO_FUENTE_DE_INSCRITOS_STATUSES
+}
+
 /** Lo que se puede llevar de un torneo a otro. Sin los retirados ni los que no tienen nombre. */
-export function torneoParaTraer(t: FilaDeTorneo, destino: TorneoDestino, delEvento: boolean): TorneoParaTraer {
+export function torneoParaTraer(t: FilaDeTorneo, destino: TorneoDestino, delEvento: boolean, repetido = false): TorneoParaTraer {
   const mismaCancha = t.course_id != null && t.course_id === destino.course_id
   const whs = esModoHcpWhs(t.hcp_calc_mode)
   // Un índice vale en cualquier cancha; un hándicap ya convertido, solo en la suya.
@@ -90,7 +108,7 @@ export function torneoParaTraer(t: FilaDeTorneo, destino: TorneoDestino, delEven
       categoria: p.categories?.name ?? null,
     }))
     .filter((j) => j.nombre !== '')
-  return { id: t.id, nombre: t.name?.trim() || 'Torneo sin nombre', delEvento, jugadores }
+  return { id: t.id, nombre: t.name?.trim() || 'Torneo sin nombre', delEvento, repetido, jugadores }
 }
 
 /** `repite`: el torneo del que este se duplicó (viene de la URL: se lee con los mismos permisos que los demás). Lanza si la consulta falla: quien llama decide (el panel se abre igual, sin ofrecerlos). */
@@ -100,15 +118,14 @@ export async function fetchTorneosParaTraer(supabase: SupabaseClient, destino: T
     fetchOtroTorneoDelEvento(supabase, destino.id),
   ])
   const primero = otroDelEvento ?? (typeof repite === 'string' && ES_UUID.test(repite) && repite !== destino.id ? repite : null)
-  const estados = [...TORNEO_FUENTE_DE_INSCRITOS_STATUSES]
   const leerPrimero = (id: string) => {
     const q = supabase.from('tournaments').select(SELECT).or(suyos).eq('id', id)
-    // El otro torneo del evento se ofrece aunque siga en borrador: los dos formatos se preparan juntos.
-    return otroDelEvento ? q : q.in('status', estados)
+    const deEse = estadosDeLaFuente(otroDelEvento ? 'evento' : 'repetido')
+    return deEse ? q.in('status', [...deEse]) : q
   }
   const [recientes, pedido] = await Promise.all([
     supabase.from('tournaments').select(SELECT_CON_INSCRITOS).or(suyos)
-      .neq('id', destino.id).eq('es_demo', false).in('status', estados).eq('players.status', INSCRITO_APROBADO_STATUS)
+      .neq('id', destino.id).eq('es_demo', false).in('status', [...(estadosDeLaFuente('reciente') ?? [])]).eq('players.status', INSCRITO_APROBADO_STATUS)
       .order('date_start', { ascending: false, nullsFirst: false }).order('id').limit(TORNEOS_A_REVISAR),
     primero ? leerPrimero(primero) : null,
   ])
@@ -119,7 +136,7 @@ export async function fetchTorneosParaTraer(supabase: SupabaseClient, destino: T
     ...((recientes.data ?? []) as unknown as FilaDeTorneo[]).filter((t) => t.id !== primero),
   ]
   return filas
-    .map((t) => torneoParaTraer(t, destino, t.id === otroDelEvento))
+    .map((t) => torneoParaTraer(t, destino, t.id === otroDelEvento, otroDelEvento == null && t.id === primero))
     .filter((t) => t.jugadores.length > 0)
     .slice(0, TORNEOS_A_OFRECER)
 }
