@@ -56,7 +56,7 @@ interface Props {
   courseName?: string
   formatLabel?: string
   /**
-   * "Handicap al 85 %" del torneo (`etiquetaHcpPct(hcpPctDelTorneo(t))`), o
+   * "Hándicap al 85 %" del torneo (`etiquetaHcpPct(hcpPctDelTorneo(t))`), o
    * null al 100 %. Es una regla del torneo: se avisa una vez en la cabecera,
    * no por jugador (la privacidad del handicap de cada uno no cambia).
    */
