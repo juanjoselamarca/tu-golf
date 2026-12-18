@@ -17,7 +17,7 @@ import { checkRateLimit, rateLimitHeaders } from '@/lib/rate-limit'
 import { colocarInscrito } from '@/lib/data/tournaments/colocarInscrito'
 import { alinearTeeYRefijarDelInscrito, avisoDeTablaDeSi } from '@/lib/data/tournaments/tabla-si-del-match'
 import {
-  MENSAJE_QUITAR_TEE_SIN_HCP, quitarElTeeLoDejaSinHcp, validarTeeDelTorneo, type TorneoDelTee, type ValidacionDeTee,
+  MENSAJE_QUITAR_TEE_SIN_HCP, MENSAJE_TEE_SIN_RATING, quitarElTeeLoDejaSinHcp, validarTeeDelTorneo, type TorneoDelTee, type ValidacionDeTee,
 } from '@/lib/data/tournaments/tee-del-inscrito'
 import type { InscritoConTee } from '@/golf/courses/jugadores-sin-tee'
 import {
@@ -136,13 +136,14 @@ export async function PATCH(
   if (tee_id !== null) {
     let validacion: ValidacionDeTee
     try {
-      validacion = await validarTeeDelTorneo(supabase, (t as { course_id: string | null }).course_id, tee_id)
+      validacion = await validarTeeDelTorneo(supabase, t as { course_id: string | null }, tee_id)
     } catch (err) {
       void captureError(err, { context: 'api.players.patch_tee.validar', meta: { playerId: params.playerId, tee_id } })
       return NextResponse.json({ error: 'update_failed' }, { status: 500 })
     }
     if (validacion === 'no_existe') return NextResponse.json({ error: 'tee_not_found' }, { status: 404 })
     if (validacion === 'otra_cancha') return NextResponse.json({ error: 'tee_belongs_to_other_course' }, { status: 409 })
+    if (validacion === 'sin_rating') return NextResponse.json({ error: MENSAJE_TEE_SIN_RATING, code: 'tee-sin-rating' }, { status: 409 })
   }
 
   const { error: errU } = await supabase

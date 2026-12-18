@@ -15,7 +15,7 @@ import {
   avanceParaJugar, filasParaJugar, sePuedeIniciar, teesEsperanElCierre, type EntradaParaJugar, type FilaParaJugar,
 } from '@/lib/data/tournaments/para-jugar'
 import type { Player, Tournament, TournamentGroup } from '../types'
-import { idsSinTee } from '@/golf/courses/jugadores-sin-tee'
+import { idsSinTee, sinTeeSoloInforma } from '@/golf/courses/jugadores-sin-tee'
 
 export interface ArgsParaJugar {
   tournament: Pick<Tournament, 'format' | 'formato_juego' | 'modo_juego' | 'hole_count' | 'hoyo_inicio' | 'max_players' | 'tees' | 'team_config'>
@@ -81,6 +81,7 @@ export function entradaParaJugar(a: ArgsParaJugar & { lista: ListaDeChequeoDeIni
     teesSugeridos: teesPorConfirmar(a.players, { tournamentTeesGlobal: a.tournament.tees ?? null, courseTees: a.courseTees }).length,
     sinTee: aprobados.filter((p) => sinTee.has(p.id)).map((p) => nombreDelInscrito(p)),
     propuestos: a.propuestos,
+    sinTeeSoloInforma: sinTeeSoloInforma(a.tournament.modo_juego),
   }
 }
 

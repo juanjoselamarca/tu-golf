@@ -8,6 +8,7 @@ import { buildInvitacionAlTorneoShare } from '@/golf/share/payload'
 import { shareableText } from '@/golf/share/whatsapp'
 import { IconoWhatsApp } from '@/components/icons/IconoWhatsApp'
 import { torneoVisiblePublicamente } from '@/golf/tournament-status'
+import { TOCA_ABRIR_INSCRIPCIONES } from '@/golf/torneo/entrada-del-evento'
 
 interface Props {
   slug: string
@@ -105,7 +106,7 @@ export function TournamentInvitationCard({ slug, codigo, tournamentName, status,
         <h2 style={estiloTituloSeccion}>Invitar jugadores</h2>
         <p style={estiloTextoSeccion}>El link y el QR se activan al abrir inscripciones.</p>
         <p style={estiloNotaSeccion}>
-          Mientras sea borrador, quien abra el link ve que todavía no abres el torneo. Toca «Abrir inscripciones» abajo.
+          Mientras sea borrador, quien abra el link ve que todavía no abres el torneo. {TOCA_ABRIR_INSCRIPCIONES}
         </p>
       </section>
     )

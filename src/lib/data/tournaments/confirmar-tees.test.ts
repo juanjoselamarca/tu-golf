@@ -67,7 +67,7 @@ describe('confirmarTeesDelTorneo', () => {
     expect(r).toMatchObject({ estado: 'ok', tablaDeSi: 'ok' })
     expect(porJugador((r as { tees: TeeAConfirmar[] }).tees)).toEqual(lista)
     expect(mockValidar.mock.calls.map((c) => c[2]).sort()).toEqual(['azul', 'blanco'])
-    expect(mockValidar).toHaveBeenCalledWith(svc, 'cancha', 'azul')
+    expect(mockValidar).toHaveBeenCalledWith(svc, expect.objectContaining({ course_id: 'cancha' }), 'azul')
     expect(updates).toHaveLength(2)
     expect(updates[0]).toMatchObject({ update: { tee_id: 'azul' }, in: [['id', ['p1', 'p3']]], eq: [['tournament_id', 't1']], is: [['tee_id', null]] })
     expect(updates[1]).toMatchObject({ update: { tee_id: 'blanco' }, in: [['id', ['p2']]] })
@@ -78,10 +78,13 @@ describe('confirmarTeesDelTorneo', () => {
   it('un tee que no es de la cancha: no escribe nada', async () => {
     mockValidar.mockImplementation(async (_s: unknown, _c: unknown, tee: string) => (tee === 'blanco' ? 'otra_cancha' : 'ok'))
     const { svc, updates } = cliente(sinTee)
-    expect(await confirmarTeesDelTorneo(svc, T, lista)).toEqual({ estado: 'tee_ajeno' })
+    expect(await confirmarTeesDelTorneo(svc, T, lista)).toEqual({ estado: 'tee_invalido', motivo: 'otra_cancha' })
     expect(updates).toHaveLength(0)
     mockValidar.mockResolvedValue('no_existe')
-    expect(await confirmarTeesDelTorneo(svc, T, lista)).toEqual({ estado: 'tee_ajeno' })
+    expect(await confirmarTeesDelTorneo(svc, T, lista)).toEqual({ estado: 'tee_invalido', motivo: 'no_existe' })
+    mockValidar.mockResolvedValue('sin_rating')
+    expect(await confirmarTeesDelTorneo(svc, T, lista)).toEqual({ estado: 'tee_invalido', motivo: 'sin_rating' })
+    expect(updates).toHaveLength(0)
   })
 
   it('no se pudo validar (lectura caída): error, sin escribir', async () => {

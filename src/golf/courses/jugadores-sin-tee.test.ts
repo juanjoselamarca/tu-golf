@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { elTeeDecideElHcp, idsSinTee, type InscritoConTee } from './jugadores-sin-tee'
+import { avisoSinTeeEnGross, elTeeDecideElHcp, idsSinTee, sinTeeSoloInforma, type InscritoConTee } from './jugadores-sin-tee'
 import { motivoParaNoIniciar } from '@/lib/data/tournaments/motivo-para-no-iniciar'
 import type { CourseTeeRow } from './resolve-player-tee'
 
@@ -67,6 +67,17 @@ describe('idsSinTee: un tee sin rating o slope no sirve para el HCP', () => {
 
   it('el tee del torneo sin ratings tampoco sirve', () => {
     expect(idsSinTee([varon('a')], tees, 'Azul')).toEqual(['a'])
+  })
+})
+
+describe('sinTeeSoloInforma — solo en gross (decisión 18-dic)', () => {
+  it('gross (o sin modo) informa; neto, con WHS o crudo, no', () => {
+    expect(sinTeeSoloInforma('gross')).toBe(true)
+    expect(sinTeeSoloInforma(null)).toBe(true)
+    expect(sinTeeSoloInforma('neto')).toBe(false)
+  })
+  it('el aviso no promete que el tee no cambie nada', () => {
+    expect(avisoSinTeeEnGross('Ana')).toBe('Sin tee: Ana · juega con la tarjeta del torneo')
   })
 })
 

@@ -32,11 +32,19 @@ describe('paso «Cancha»', () => {
   it('9 hoyos en Stroke Play: el Back 9 no se puede elegir y dice por qué', () => {
     const applyChange = vi.fn()
     render(<PasoCancha config={conCancha({ format: 'stroke_play' }, { hole_count: 9 })} applyChange={applyChange} courses={[LEONES]} sugerida={false} />)
-    const back = screen.getByRole('button', { name: 'Back 9 · In' })
+    // El porqué va en el botón mismo, sin remitir a un paso que todavía no se ve.
+    const back = screen.getByRole('button', { name: 'Back 9 · In Solo Scramble y Foursome' })
     expect(back.getAttribute('aria-disabled')).toBe('true')
+    expect(screen.queryByText(/paso 3/)).toBeNull()
     fireEvent.click(back)
     expect(applyChange).not.toHaveBeenCalled()
-    expect(screen.getByText(/solo en Scramble y Foursome \(/)).toBeTruthy()
+    expect(screen.getByRole('status').textContent).toBe('Por ahora el Back 9 se juega solo en Scramble y Foursome. Si eliges uno de esos formatos, vuelve y márcalo.')
+  })
+
+  it('el tee: no nombra una pestaña que no existe ni contradice «Uno por categoría»', () => {
+    render(<PasoCancha config={conCancha()} applyChange={vi.fn()} courses={[LEONES]} sugerida={false} />)
+    expect(screen.queryByText(/en Jugadores/)).toBeNull()
+    expect(screen.getByText('El tee no va acá: sale de la categoría de cada jugador o del que le asignes al inscribirlo.')).toBeTruthy()
   })
 
   it('9 hoyos en Scramble: el Back 9 sale por el 10', () => {

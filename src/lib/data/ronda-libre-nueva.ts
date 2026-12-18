@@ -10,6 +10,7 @@ import { captureError } from '@/lib/error-tracking'
 import { canchaCanonica, type CanchaCanonica } from '@/lib/data/courses'
 import { leerGeneroDelPerfil } from '@/lib/data/perfil'
 import { fichaDelGenero, normalizeGender, type CourseGender } from '@/golf/courses/gender-variant'
+import { ordenarPorColor } from '@/golf/courses/opciones-de-tee'
 import { esEquipoDeClub, type HandicapOrigen } from '@/golf/ronda-libre/equipos-de-club'
 import { esFormatoSkins, type ConfigSkins } from '@/golf/formats/skins'
 import { leerReglasSkins } from '@/golf/ronda-libre/skins-del-scorer'
@@ -216,7 +217,7 @@ function consultaDeTees(supabase: ReturnType<typeof createClient>, courseId: str
 export async function fetchTeesDeCancha(courseId: string): Promise<CourseTee[]> {
   const { data, error } = await consultaDeTees(createClient(), courseId)
   if (error) throw error
-  return (data as CourseTee[] | null) ?? []
+  return ordenarPorColor((data as CourseTee[] | null) ?? [])
 }
 
 export async function fetchSetupDeCancha(courseId: string): Promise<SetupDeCancha> {
@@ -247,7 +248,7 @@ export async function fetchSetupDeCancha(courseId: string): Promise<SetupDeCanch
     ? await loopsDesdeHijos(courseId, children as HijoDeCancha[])
     : await loopsDesdeHoyos(courseId)
 
-  return { details, tees: (tees as CourseTee[]) || [], loops }
+  return { details, tees: ordenarPorColor((tees as CourseTee[]) || []), loops }
 }
 
 /** Modelo actual: cada recorrido es una fila hija de `courses`. */

@@ -17,8 +17,8 @@ class RechazoDelServidor extends Error {}
  * - Optimista: la tabla cambia al tiro y, si el servidor no la guarda, vuelve a la de antes con un aviso.
  * - Varios jugadores en paralelo (asignar los lados de 40 inscritos seguidos): solo se bloquea el que está guardando.
  * - En juego pide confirmar: la categoría puede definir el tee del jugador y con él sus golpes.
- * - El tee que el servidor soltó al cambiar de equipo (`teeVuelveASugerido`) se corrige en el estado local: no hay
- *   nada que recargar.
+ * - El tee que el servidor soltó al cambiar de equipo (`teeVuelveASugerido`) o el que le fijó en juego para no dejarlo
+ *   sin tee (`teeFijado`) se corrige en el estado local: no hay nada que recargar.
  */
 export function useCategoriaDeInscrito({ slug, categories, setPlayers, tournamentStatus }: {
   slug: string
@@ -70,10 +70,12 @@ export function useCategoriaDeInscrito({ slug, categories, setPlayers, tournamen
         // `fetch` solo lanza por red (Chrome «Failed to fetch», Safari «Load failed», Firefox «NetworkError…»).
         throw new Error(SIN_CONEXION, { cause: err })
       }
-      const body = (await res.json().catch(() => ({}))) as { error?: string; tablaDeSi?: string; teeVuelveASugerido?: boolean }
+      const body = (await res.json().catch(() => ({}))) as { error?: string; tablaDeSi?: string; teeVuelveASugerido?: boolean; teeFijado?: string }
       if (!res.ok) throw new RechazoDelServidor(body.error || 'No se pudo guardar la categoría. Intenta de nuevo.')
       // Su tee confirmado era el que le sugería el equipo anterior: el servidor lo dejó en null y vuelve a sugerido.
       if (body.teeVuelveASugerido) setPlayers((ps) => ps.map((p) => (p.id === player.id ? { ...p, tee_id: null } : p)))
+      // En juego, el equipo nuevo lo dejaba sin tee: el servidor le fijó el que venía jugando (queda confirmado).
+      if (body.teeFijado) setPlayers((ps) => ps.map((p) => (p.id === player.id ? { ...p, tee_id: body.teeFijado! } : p)))
       return body.tablaDeSi === 'pendiente'
     }
     try {

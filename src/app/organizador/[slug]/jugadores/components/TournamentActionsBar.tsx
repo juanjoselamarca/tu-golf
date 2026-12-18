@@ -6,6 +6,7 @@ import type { CSSProperties } from 'react'
 import { useTecladoAbierto } from '../hooks/useTecladoAbierto'
 import { buildInvitacionAlTorneoShare } from '@/golf/share/payload'
 import { useAltoDeLaBarraFija } from '../hooks/useAltoDeLaBarraFija'
+import { TEXTO_ABRIR_INSCRIPCIONES } from '@/golf/torneo/entrada-del-evento'
 
 /** Acción secundaria de la barra (Abrir inscripciones / Compartir link).
  *  Variante nav (DESIGN §5): sin relleno, borde y texto --brand-on-bg (con el
@@ -146,7 +147,7 @@ export function TournamentActionsBar({
               disabled={opening}
               style={{ ...estiloSecundario, cursor: opening ? 'not-allowed' : 'pointer' }}
             >
-              {opening ? 'Abriendo...' : 'Abrir inscripciones'}
+              {opening ? 'Abriendo...' : TEXTO_ABRIR_INSCRIPCIONES}
             </button>
           ) : onAgregarJugador ? (
             <button onClick={onAgregarJugador} style={estiloSecundario}>

@@ -7,7 +7,8 @@
 // Auth y tope: `torneoDelOrganizador` (sesión + players.manage, como las demás rutas de inscritos). Con el torneo
 // cerrado no se cambia: la copa lee el lado en vivo y movería puntos ya jugados. Escribe con service role
 // (`asignarCategoriaInscrito`) y después alinea el tee de su tarjeta y re-fija la tabla de SI, porque la categoría
-// también define el tee por defecto.
+// también define el tee por defecto. En juego nunca lo deja sin tee: si el equipo nuevo no trae uno que le calce, se le
+// fija el que venía jugando (respuesta `teeFijado`).
 
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient as createServerClient } from '@/utils/supabase/server'
@@ -50,6 +51,12 @@ export async function PUT(
   }
 
   const res = await asignarCategoriaInscrito(svc, torneo.id, playerId, categoryId)
+  if (typeof res === 'object') {
+    // En juego, el equipo nuevo lo dejaba sin tee: se le fijó el que venía jugando. La tarjeta ya lo tiene; igual se
+    // alinea y se re-fija la tabla de SI por si su género o su carta cambiaron con la categoría.
+    const tabla = await alinearTeeYRefijarDelInscrito(svc, playerId)
+    return NextResponse.json({ ok: true, teeFijado: res.teeFijado, ...avisoDeTablaDeSi(tabla) })
+  }
   if (res === 'ok' || res === 'ok_tee_sugerido') {
     // La categoría es un eslabón del tee (`categories.default_tee_color`): sin tee propio, el jugador puede cambiar
     // de tee y de género, y con eso la tabla de SI de su match. En juego, igual que al cambiar el tee (LB-24).

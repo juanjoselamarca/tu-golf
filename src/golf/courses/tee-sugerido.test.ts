@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { resolvePlayerTee, type CourseTeeRow } from './resolve-player-tee'
 import { faltaElTeeDelHcp } from './jugadores-sin-tee'
-import { teeDelInscrito, teePropioVuelveASugerido, teesPorConfirmar, type InscritoParaTee } from './tee-sugerido'
+import { teeAFijarAlCambiarDeCategoria, teeDelInscrito, teePropioVuelveASugerido, teesPorConfirmar, type InscritoParaTee } from './tee-sugerido'
 
 // C.G. Los Leones (tarjeta del club): fila VARONES con su rojo/M, y la fila DAMAS hermana con rojo/F y blanco/F
 // (en el catálogo, blanco V y blanco D tienen rating distinto: el de la jugadora es el de DAMAS).
@@ -183,5 +183,43 @@ describe('teePropioVuelveASugerido (cambio de equipo con el tee ya confirmado)',
   it('pasa a «Sin equipo» con tee del torneo distinto: vuelve a sugerido con el del torneo', () => {
     const antes = inscrito({ id: 'j1', genero: 'M', tee_id: 'azul-m', categories: jr })
     expect(teePropioVuelveASugerido(antes, { ...antes, categories: null }, torneo('Blanco'), ANTES_DE_INICIAR)).toBe(true)
+  })
+})
+
+describe('teeAFijarAlCambiarDeCategoria (en juego, sin tee propio: nunca queda sin tee)', () => {
+  const jr = { default_tee_color: 'Azul', gender: null }
+  const sinTeeEnLaCancha = { default_tee_color: 'Dorado', gender: null }
+  const t = torneo(null)
+
+  it('juega el azul de Team Jr. y pasa a una categoría cuyo tee no está en la cancha: se le fija el azul que juega', () => {
+    const antes = inscrito({ id: 'j1', genero: 'M', categories: jr })
+    const despues = { ...antes, categories: sinTeeEnLaCancha }
+    expect(faltaElTeeDelHcp(despues, courseTees, null)).toBe(true)
+    expect(teeAFijarAlCambiarDeCategoria(antes, despues, t)).toBe('azul-m')
+  })
+
+  it('pasa a «Sin equipo» en un torneo sin tee: se le fija el que juega (la fila de DAMAS para una jugadora)', () => {
+    const antes = inscrito({ id: 'j2', genero: 'F', categories: { default_tee_color: 'Rojo', gender: null } })
+    expect(teeAFijarAlCambiarDeCategoria(antes, { ...antes, categories: null }, t)).toBe('rojo-f')
+  })
+
+  it('con la categoría nueva sí le calza un tee: no se fija nada (cambia al de su equipo nuevo, como hoy)', () => {
+    const antes = inscrito({ id: 'j1', genero: 'M', categories: jr })
+    expect(teeAFijarAlCambiarDeCategoria(antes, { ...antes, categories: { default_tee_color: 'Blanco', gender: null } }, t)).toBeNull()
+  })
+
+  it('sin categoría nueva pero con tee del torneo: lo cubre el del torneo, no se fija', () => {
+    const antes = inscrito({ id: 'j1', genero: 'M', categories: jr })
+    expect(teeAFijarAlCambiarDeCategoria(antes, { ...antes, categories: null }, torneo('Blanco'))).toBeNull()
+  })
+
+  it('con tee propio no se fija nada (lo decide teePropioVuelveASugerido)', () => {
+    const antes = inscrito({ id: 'j1', genero: 'M', tee_id: 'negras-m', categories: jr })
+    expect(teeAFijarAlCambiarDeCategoria(antes, { ...antes, categories: sinTeeEnLaCancha }, t)).toBeNull()
+  })
+
+  it('ya estaba sin tee: no hay uno que conservar', () => {
+    const antes = inscrito({ id: 'j1', genero: 'M', categories: sinTeeEnLaCancha })
+    expect(teeAFijarAlCambiarDeCategoria(antes, { ...antes, categories: null }, t)).toBeNull()
   })
 })
