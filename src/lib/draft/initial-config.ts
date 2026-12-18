@@ -3,13 +3,16 @@ import type { TournamentConfig } from './types'
 import { CURRENT_SCHEMA_VERSION } from './upgrade-config'
 import { MODO_SIN_ELEGIR } from '@/golf/tournament-modo'
 
+/** El formato con que parte todo borrador. */
+export const FORMATO_POR_DEFECTO = 'stroke_play' as const satisfies TournamentConfig['format']
+
 export function createInitialConfig(): TournamentConfig {
   return {
     schema_version: CURRENT_SCHEMA_VERSION,
     name: '',
     date_start: null,
     cover_image_url: null,
-    format: 'stroke_play',
+    format: FORMATO_POR_DEFECTO,
     modo: 'gross',
     use_handicap: false,
     categories: [

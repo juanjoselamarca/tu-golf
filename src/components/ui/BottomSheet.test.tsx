@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { useState } from 'react'
 import { render, screen, fireEvent } from '@testing-library/react'
-import { BottomSheet } from './BottomSheet'
+import { BottomSheet, ejeDelGesto } from './BottomSheet'
 
 const pintar = (onCerrar = vi.fn(), abierto = true) => {
   render(<BottomSheet abierto={abierto} onCerrar={onCerrar} etiqueta="Prueba"><button type="button">Adentro</button></BottomSheet>)
@@ -26,14 +26,41 @@ describe('BottomSheet', () => {
     fireEvent.click(screen.getByTestId('bottom-sheet-fondo'))
     fireEvent.keyDown(document, { key: 'Escape' })
     const d = screen.getByRole('dialog')
-    fireEvent.touchStart(d, { touches: [{ clientY: 100 }] })
-    fireEvent.touchMove(d, { touches: [{ clientY: 150 }] })
+    fireEvent.touchStart(d, { touches: [{ clientX: 200, clientY: 100 }] })
+    fireEvent.touchMove(d, { touches: [{ clientX: 200, clientY: 150 }] })
     fireEvent.touchEnd(d)
     expect(cerrar).toHaveBeenCalledTimes(2) // un arrastre corto no cierra
-    fireEvent.touchStart(d, { touches: [{ clientY: 100 }] })
-    fireEvent.touchMove(d, { touches: [{ clientY: 260 }] })
+    fireEvent.touchStart(d, { touches: [{ clientX: 200, clientY: 100 }] })
+    fireEvent.touchMove(d, { touches: [{ clientX: 200, clientY: 260 }] })
     fireEvent.touchEnd(d)
     expect(cerrar).toHaveBeenCalledTimes(3)
+  })
+
+  it('deslizar de lado (una tabla ancha) con caída no arrastra ni cierra la hoja; fijado el eje, no cambia', () => {
+    const cerrar = pintar()
+    const d = screen.getByRole('dialog')
+    fireEvent.touchStart(d, { touches: [{ clientX: 300, clientY: 100 }] })
+    fireEvent.touchMove(d, { touches: [{ clientX: 280, clientY: 104 }] }) // fija horizontal
+    fireEvent.touchMove(d, { touches: [{ clientX: 150, clientY: 160 }] })
+    expect(d.style.transform).toBe('')
+    fireEvent.touchMove(d, { touches: [{ clientX: 140, clientY: 300 }] }) // ya fijado: la caída grande no cuenta
+    expect(d.style.transform).toBe('')
+    fireEvent.touchEnd(d)
+    expect(cerrar).not.toHaveBeenCalled()
+    // El gesto siguiente parte de cero: vertical sí cierra.
+    fireEvent.touchStart(d, { touches: [{ clientX: 300, clientY: 100 }] })
+    fireEvent.touchMove(d, { touches: [{ clientX: 302, clientY: 120 }] })
+    fireEvent.touchMove(d, { touches: [{ clientX: 330, clientY: 260 }] })
+    expect(d.style.transform).toBe('translateY(160px)')
+    fireEvent.touchEnd(d)
+    expect(cerrar).toHaveBeenCalledTimes(1)
+  })
+
+  it('ejeDelGesto: nada bajo el umbral; después, el eje que domina (empate = vertical)', () => {
+    expect(ejeDelGesto(5, -6)).toBeNull()
+    expect(ejeDelGesto(-30, 12)).toBe('horizontal')
+    expect(ejeDelGesto(12, 30)).toBe('vertical')
+    expect(ejeDelGesto(15, 15)).toBe('vertical')
   })
 
   it('tocar adentro no cierra', () => {

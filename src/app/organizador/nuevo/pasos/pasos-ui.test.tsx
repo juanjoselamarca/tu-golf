@@ -88,12 +88,12 @@ describe('paso «Lo básico»', () => {
   })
 })
 
-describe('«Juegan» en Match Play', () => {
+describe('«¿Cómo se juega?» en Match Play', () => {
   it('«Dos equipos» arma la copa con dos equipos en un toque', () => {
     const applyChange = vi.fn()
     const config = { ...createInitialConfig(), format: 'match_play', match_play_config: { bracket_mode: 'single_elimination', extra_holes_on_tie: true } } as TournamentConfig
     render(<MatchPlaySection config={config} applyChange={applyChange} variante="juegan" />)
-    fireEvent.click(screen.getByRole('button', { name: 'Dos equipos' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Dos equipos' }))
     // El patch de la lista lleva solo lo nuevo: la «General» se queda como Equipo 1 y se suma el Equipo 2.
     const patch = applyChange.mock.calls.at(-1)![0].categories as Array<{ name?: string; _delete?: boolean }>
     expect(patch.some((c) => c._delete)).toBe(false)

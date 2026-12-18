@@ -142,7 +142,7 @@ test('B · evento de dos torneos: Ryder y parejas', async ({ page }) => {
   await elegirCancha(page, t)
   await siguiente(page, t)
   await t.tocar(page.getByRole('radio', { name: 'Match Play', exact: true }), 'Formato')
-  await t.tocar(page.getByRole('button', { name: 'Dos equipos', exact: true }), 'Dos equipos')
+  await t.tocar(page.getByRole('radio', { name: 'Dos equipos', exact: true }), 'Dos equipos')
   // «Dos equipos» deja el cursor en el primero: escribirlo no cuesta un toque.
   await expect(page.getByRole('textbox', { name: 'Equipo 1', exact: true })).toBeFocused()
   await t.escribir(page.getByRole('textbox', { name: 'Equipo 1', exact: true }), EQUIPOS[0], 'Nombre de un equipo')

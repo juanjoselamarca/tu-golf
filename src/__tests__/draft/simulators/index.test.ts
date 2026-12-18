@@ -54,7 +54,9 @@ describe('simulate (factory)', () => {
     expect(r.format).toBe('foursome')
   })
 
-  it('match_play + single_elimination → kind=match_play_bracket', () => {
+  // Con las llaves apagadas (`LLAVES_DE_MATCH_PLAY_VISIBLES`, 18-dic) todo Match Play se simula uno contra uno: es lo que
+  // el torneo juega. Cuando se enciendan, estos dos vuelven a esperar `match_play_bracket`.
+  it('match_play + single_elimination (llaves apagadas) → kind=match_play_1v1', () => {
     const r = simulate(
       makeBaseConfig({
         format: 'match_play',
@@ -66,10 +68,10 @@ describe('simulate (factory)', () => {
       }),
       1,
     )
-    expect(r.kind).toBe('match_play_bracket')
+    expect(r.kind).toBe('match_play_1v1')
   })
 
-  it('match_play + round_robin → kind=match_play_bracket', () => {
+  it('match_play + round_robin (llaves apagadas) → kind=match_play_1v1', () => {
     const r = simulate(
       makeBaseConfig({
         format: 'match_play',
@@ -81,7 +83,7 @@ describe('simulate (factory)', () => {
       }),
       1,
     )
-    expect(r.kind).toBe('match_play_bracket')
+    expect(r.kind).toBe('match_play_1v1')
   })
 
   it('match_play + one_vs_one → kind=match_play_1v1', () => {
@@ -99,8 +101,8 @@ describe('simulate (factory)', () => {
     expect(r.kind).toBe('match_play_1v1')
   })
 
-  it('match_play sin match_play_config → default single_elimination', () => {
+  it('match_play sin match_play_config → default uno contra uno', () => {
     const r = simulate(makeBaseConfig({ format: 'match_play' }), 1)
-    expect(r.kind).toBe('match_play_bracket')
+    expect(r.kind).toBe('match_play_1v1')
   })
 })

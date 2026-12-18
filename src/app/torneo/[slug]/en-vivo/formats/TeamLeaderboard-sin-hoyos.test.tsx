@@ -45,3 +45,16 @@ describe('TeamLeaderboard del torneo en vivo — pareja sin hoyos (LB-15)', () =
     expect(document.querySelector('tbody td button')?.textContent).toBe('Los A')
   })
 })
+
+const PRESENTACION = { gwi: null, gwiAnterior: null, flechas: {}, marcadas: new Set<string>(), cifrasCorren: false, deslizar: false, version: 0 }
+
+describe('TeamLeaderboard — el apellido y su número no se parten', () => {
+  it('«Jugador 11 · Jugador 12»: cada «Jugador N» con espacio duro, nunca «Jugador / 11»', () => {
+    render(<TeamLeaderboard holeCount={9} teams={[{ ...equipo('Jugador 11 · Jugador 12', 16, 0, 4) }]} />)
+    expect(document.querySelector('tbody td button')?.textContent).toBe('Jugador 11 · Jugador 12')
+  })
+  it('en presentación (con la copia en 700) también', () => {
+    render(<TeamLeaderboard holeCount={9} presentacion={PRESENTACION} teams={[{ ...equipo('Jugador 11 · Jugador 12', 16, 0, 4) }]} />)
+    expect(document.querySelector('tbody td button')?.textContent).toContain('Jugador 11 · Jugador 12')
+  })
+})
