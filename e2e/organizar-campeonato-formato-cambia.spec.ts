@@ -7,7 +7,7 @@ import { abrirMasOpciones as abrirMasOpcionesDelEditor, entrarAlEditorDesdeCero,
  * Reglas que cubre (de ComoJueganSection.tsx + TournamentDraftEditor.tsx):
  *   - format='scramble'   → EquiposSection visible (team-based)
  *   - format='match_play' → MatchPlaySection visible; Gross habilitado para todos
- *   - format='stableford' → StablefordSection visible; Gross habilitado
+ *   - format='stableford' → sin tabla de puntos propia (apagada); Gross habilitado
  *
  * El "modo gross/neto" se renderiza como chips. Gross nunca se bloquea. El
  * Neto de Match Play / Best Ball / Stableford es del plan Pro: con el paywall
@@ -130,10 +130,9 @@ test.describe('Organizar Campeonato — formato dispara secciones', () => {
     await elegirFormato(page, /^Stableford$/)
     await abrirMasOpciones(page)
 
-    // StablefordSection (h2 = "Tabla de puntos Stableford")
-    await expect(page.getByRole('heading', { name: /Tabla de puntos Stableford/i })).toBeVisible({
-      timeout: 5_000,
-    })
+    // Con «Puntos por hoyo» apagado (PUNTOS_STABLEFORD_VISIBLES = false) la tabla no se ofrece: el motor siempre cuenta
+    // con la oficial, y el paso 3 lo dice («puntos oficiales»).
+    await expect(page.getByRole('heading', { name: /Tabla de puntos Stableford/i })).toHaveCount(0)
 
     // "Scratch Stableford" (gross, hcp=0) es válido USGA/R&A: el chip "Gross"
     // queda habilitado. Ningún formato fuerza neto (modoPermitidoPorPlan).
