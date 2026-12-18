@@ -91,14 +91,11 @@ function UnaRonda({ config, applyChange, courses, sugerida }: {
   fichaFinal.current = ronda?.course_id ?? null
   useEffect(() => () => { if (fichaFinal.current) recordarCanchaReciente(courses, fichaFinal.current) }, [courses])
 
-  // El atajo de club del selector solo si este paso ofrece TODAS sus fichas (canchas + combinaciones): si alguna
-  // quedara fuera (una combinación que no arma juego, una ficha de baja), el club se abre con su lista, como antes.
-  const clubSeOfreceEntero = (fichaIds: string[]) => {
-    const r = recorridosDelClub(courses, fichaIds[0])
-    if (!r) return false
-    const ofrecidas = new Set([...r.canchas.map((c) => c.id), ...r.combinaciones.map((c) => c.id)])
-    return fichaIds.every((id) => ofrecidas.has(id))
-  }
+  // El atajo de club del selector solo si este paso ofrece TODAS sus fichas: cada una está en el catálogo y cae en una
+  // cancha o combinación del club (la de damas cae en la de varones de su recorrido; la búsqueda puede traer solo la de
+  // damas). Si alguna no (otro catálogo, de baja), el club se abre con su lista, como antes.
+  const clubSeOfreceEntero = (fichaIds: string[]) =>
+    fichaIds.length > 0 && fichaIds.every((id) => recorridosDelClub(courses, id) != null)
 
   if (!ronda) return null
   const cambiar = (patch: Partial<RoundConfig>) => applyChange({ rounds: aplicarCambioDeRonda(rounds, 0, patch) })

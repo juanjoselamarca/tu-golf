@@ -134,6 +134,8 @@ describe('paso «Cancha» con un club de varios recorridos', () => {
     elegirClubVisto.mockImplementation((p) => { predicado = p })
     render(<PasoCancha config={conCancha('')} applyChange={vi.fn()} courses={ROCAS} sugerida={false} />)
     expect(predicado!(['antigua', 'nueva', 'ab', 'ar', 'ba', 'br', 'ra', 'rb'])).toBe(true)
+    // La búsqueda puede traer de un recorrido solo la ficha de damas: cae en el mismo recorrido, se ofrece.
+    expect(predicado!(['antigua', 'ab-d'])).toBe(true)
     // Una ficha que el paso no ofrece (de otro catálogo, dada de baja): el club se abre con su lista.
     expect(predicado!(['antigua', 'nueva', 'ab', 'otra'])).toBe(false)
   })
