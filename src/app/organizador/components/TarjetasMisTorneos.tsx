@@ -14,7 +14,7 @@ import { rutaRepetirTorneo } from '@/app/organizador/nuevo/arranque'
 import { rutaDelBorrador } from '@/app/organizador/nuevo/evento-del-borrador'
 
 // Fecha corta canónica (DESIGN.md §8): "1 sep 2026", igual que el resto de la app.
-function fechaCorta(iso: string | null): string {
+function fechaConAnio(iso: string | null): string {
   return iso ? formatDate(iso, 'short') || 'Sin fecha' : 'Sin fecha'
 }
 
@@ -43,7 +43,7 @@ function ResumenDelTorneo({ t, nombre, inscribeElComite = false }: { t: TorneoDe
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px]" style={{ color: 'var(--text-2)' }}>
         <span className="inline-flex items-center gap-1">
           <Calendar size={13} />
-          {fechaCorta(t.date_start)}
+          {fechaConAnio(t.date_start)}
         </span>
         <span className="inline-flex items-center gap-1">
           <Flag size={13} />
@@ -130,7 +130,7 @@ export function DraftCard({ id, name, updatedAt }: { id: string; name: string | 
         {name || 'Borrador sin nombre'}
       </span>
       <span className="num shrink-0 text-[13px]" style={{ color: 'var(--text-2)' }}>
-        {fechaCorta(updatedAt)}
+        {fechaConAnio(updatedAt)}
       </span>
     </Link>
   )

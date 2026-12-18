@@ -5,7 +5,8 @@
  * Usar `21 abr 2026` (short) o `21 de abril de 2026` (long).
  */
 
-const MESES_SHORT = [
+/** Los meses en tres letras («sep», no «sept»): FUENTE ÚNICA. */
+export const MESES_SHORT = [
   'ene', 'feb', 'mar', 'abr', 'may', 'jun',
   'jul', 'ago', 'sep', 'oct', 'nov', 'dic',
 ] as const
