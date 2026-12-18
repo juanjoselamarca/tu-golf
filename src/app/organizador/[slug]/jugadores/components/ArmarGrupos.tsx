@@ -9,14 +9,14 @@ import { useTapGuard } from '@/hooks/useTapGuard'
 import { isMatchPlayFormat, isTeamFormat, resolveFormatoJuego } from '@/golf/formats'
 import { presentacionHandicapInscrito } from '@/golf/handicap-index-range'
 import { listaCorta, maxJugadoresDelGrupo, tamanoDeEquipoConfigurado } from '@/golf/torneo/gestion-en-juego'
-import { esScrambleDeParejas, JUGADORES_DEL_TRIO, trioConHandicap } from '@/golf/torneo/trio-de-parejas'
-import { leerHandicapDeEquipo } from '@/lib/draft/team-config-legacy'
+import { esScrambleDeParejas, JUGADORES_DEL_TRIO } from '@/golf/torneo/trio-de-parejas'
 import { gruposPorSalidaPorDefecto, HORA_DE_INICIO_POR_DEFECTO, INTERVALO_DE_SALIDA_POR_DEFECTO, unidadDelGrupo } from '@/golf/torneo/salidas'
 import { inscritoAprobado } from '@/golf/tournament-status'
 import { ladoDeLaCategoria, ladosDeLaCopa } from '@/lib/data/tournaments/copa'
 import { nombreDelInscrito } from '@/lib/data/tournaments/motivo-para-no-iniciar'
 import { tamanosDeLosGrupos, type OrdenDelArmado } from '../hooks/armadoDeGrupos'
 import { aprobadosEnElGrupo } from '../hooks/candidatosPorEquipo'
+import { trioConAsignacionOficial } from '../hooks/terceroEnLaPareja'
 import { useContextoDelPanel } from '../hooks/contextoDelPanel'
 import { usePestanaDelPanel } from '../hooks/usePestanaDelPanel'
 import { useArmadoRapido, type ArmadoHecho } from '../hooks/useArmadoRapido'
@@ -146,7 +146,7 @@ function Armado({ players, groups, categories, tournament, avisar }: Props & { t
         <TrioDeParejas
           aprobados={aprobados}
           nombre={nombreDelInscrito(trio)}
-          conOficial={trioConHandicap(leerHandicapDeEquipo(tournament.team_config), null)}
+          conOficial={trioConAsignacionOficial(tournament.team_config)}
           ocupado={ocupado != null}
           onSumar={() => void tapGuard(async () => { await sumarAlTrio(trio.id) })}
         />

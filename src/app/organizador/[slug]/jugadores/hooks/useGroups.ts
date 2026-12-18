@@ -18,10 +18,13 @@ import {
 } from '@/lib/data/tournaments/groups'
 import { isMatchPlayFormat, isTeamFormat, resolveFormatoJuego } from '@/golf/formats'
 import { gruposPorSalidaPorDefecto, horaDeInicio, horaDelGrupoNuevo, horasDeSalida, intervaloDeSalida, nombreDelSiguienteGrupo, ordenDelSiguienteGrupo, unidadDelGrupo } from '@/golf/torneo/salidas'
-import { gruposFijos as calcularGruposFijos, torneoSinEmpezar } from '@/golf/tournament-status'
+import { gruposFijos as calcularGruposFijos, inscritoAprobado, torneoSinEmpezar } from '@/golf/tournament-status'
+import { tamanoDeEquipoConfigurado } from '@/golf/torneo/gestion-en-juego'
+import { esScrambleDeParejas, JUGADORES_DEL_TRIO } from '@/golf/torneo/trio-de-parejas'
 import { captureError } from '@/lib/error-tracking'
 import { nombreDelInscrito } from '@/lib/data/tournaments/motivo-para-no-iniciar'
 import { useContextoDelPanel } from './contextoDelPanel'
+import { sumarTerceroAPareja, trioConAsignacionOficial } from './terceroEnLaPareja'
 import type { Player, Tournament, TournamentGroup } from '../types'
 
 /**
@@ -242,11 +245,28 @@ export function useGroups({ tournament, players, tournamentStatus }: UseGroupsAr
     }
   }
 
-  const handleAssignPlayer = async (playerId: string, groupId: string) => {
+  /**
+   * Pone al jugador en un grupo ('' = lo saca). Si con él una pareja de un scramble de parejas queda de 3 (el trío,
+   * trio-de-parejas.ts), va por `sumarTerceroAPareja`: el mismo camino que «Sumarlo a un equipo de 3» (borra el HCP del
+   * comité de los dos de antes y avisa del HCP del equipo). `onHandicapBorrado` relee la caja «HCP» de las tarjetas.
+   */
+  const handleAssignPlayer = async (playerId: string, groupId: string, onHandicapBorrado?: () => void) => {
     if (gruposFijos) { avisarGruposFijos(); return }
     try {
-      // groupId vacío ('') = quitar del grupo → null.
-      await assignPlayerToGroup(createClient(), playerId, groupId || null)
+      const destino = groupId ? groups.find((g) => g.id === groupId) : undefined
+      const aprobados = new Set(players.filter((p) => inscritoAprobado(p.status)).map((p) => p.id))
+      const quedaDeTres = destino != null
+        && esScrambleDeParejas(resolveFormatoJuego(tournament), tamanoDeEquipoConfigurado(tournament.team_config))
+        && destino.players.filter((gp) => gp.player_id !== playerId && aprobados.has(gp.player_id)).length + 1 === JUGADORES_DEL_TRIO
+      if (destino && quedaDeTres) {
+        await sumarTerceroAPareja({
+          supabase: createClient(), playerId, grupo: destino, conOficial: trioConAsignacionOficial(tournament.team_config),
+          avisos: { showWarning, showError }, tournamentId: tournament.id, onHandicapBorrado,
+        })
+      } else {
+        // groupId vacío ('') = quitar del grupo → null.
+        await assignPlayerToGroup(createClient(), playerId, groupId || null)
+      }
     } catch (e) {
       // Pestaña abierta antes del inicio: la base ya no deja mover (#810). No es una falla.
       if (esErrorGruposFijos(e)) {

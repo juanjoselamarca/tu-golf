@@ -114,7 +114,7 @@ export function PestanaGrupos({
               sinGrupo: candidatosPorEquipo(players, groups),
               // Copa: el «Agregar jugador» de cada match ofrece solo el equipo que le falta.
               delGrupo: (g) => candidatosDelGrupo(players, groups, ladosDeCopa ? { lados: ladosDeCopa, grupo: g } : null),
-              onAsignar: handleAssignPlayer,
+              onAsignar: (jugador: string, grupo: string) => handleAssignPlayer(jugador, grupo, handicapDeParejas.releer),
             }
             : null
         }

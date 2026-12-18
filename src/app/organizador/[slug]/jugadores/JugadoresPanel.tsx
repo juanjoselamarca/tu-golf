@@ -362,7 +362,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories,
               teesGuardando: tees.loading, teesErrores: tees.errors, onTee: (id, tee) => void onTee(id, tee),
               lados, categories, rotuloCategoria: esCopa ? 'Equipo' : 'Categoría',
               onCategoria: categoria.cambiarCategoria, guardandoCategoriaIds: categoria.guardandoIds,
-              groups, notaGruposFijos, grupoDe: getPlayerGroupId, onGrupo: handleAssignPlayer,
+              groups, notaGruposFijos, grupoDe: getPlayerGroupId, onGrupo: (jugador: string, grupo: string) => handleAssignPlayer(jugador, grupo, handicapDeParejas.releer),
               grupoNoDisponible: (id, g) => {
                 const p = inscritoPorId.get(id)
                 return p ? motivoGrupoNoDisponible(p, g, players, capacidadDelGrupo(g), ladosDeCopa) : null

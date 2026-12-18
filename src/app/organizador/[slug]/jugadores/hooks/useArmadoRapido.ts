@@ -22,6 +22,10 @@ import { anotadoresPorSalida, planDeMatches, type JugadorParaArmar } from '@/gol
 import { grupoDelPanel } from './useGroups'
 import { planDelCambio } from './cambioDeJugadores'
 import { parejaParaElTrio, planDeGrupos, type OrdenDelArmado } from './armadoDeGrupos'
+import { sumarTerceroAPareja, trioConAsignacionOficial } from './terceroEnLaPareja'
+import { puedeRecibirAlTercero } from '@/golf/torneo/trio-de-parejas'
+import { tamanoDeEquipoConfigurado } from '@/golf/torneo/gestion-en-juego'
+import { resolveFormatoJuego } from '@/golf/formats'
 import type { Player, Tournament, TournamentGroup } from '../types'
 
 /** Lo que creó un «Armar grupos», para deshacerlo entero. */
@@ -40,7 +44,7 @@ export interface ArmadoHecho {
 type Lados = Record<LadoDeCopa, LadoDeLaCopa> | null
 
 interface Args {
-  tournament: Pick<Tournament, 'id' | 'date_start' | 'organizer_id' | 'hcp_calc_mode'>
+  tournament: Pick<Tournament, 'id' | 'date_start' | 'organizer_id' | 'hcp_calc_mode' | 'team_config' | 'format' | 'formato_juego'>
   players: Player[]
   /** Copa por equipos (Ryder): sus dos lados. null = no es copa. */
   lados: Lados
@@ -324,7 +328,8 @@ export function useArmadoRapido({ tournament, players, lados, horario, gruposFij
   /**
    * Scramble de parejas con un número impar de inscritos: suma al que quedó sin pareja a la pareja de números más altos
    * (`parejaParaElTrio`) y juegan de a 3 (trio-de-parejas.ts). Devuelve el nombre del equipo, o null si no se sumó.
-   * Si esa pareja tenía HCP fijado a mano, se borra: era de los dos de antes (igual que `cambiar`).
+   * Revalida con lo recién leído (`puedeRecibirAlTercero`): otro teléfono pudo armar otro trío o cambiar la paridad.
+   * El HCP del equipo lo resuelve `sumarTerceroAPareja` (el mismo camino que el selector de grupo).
    */
   const sumarAlTrio = async (jugador: string): Promise<string | null> => {
     if (gruposFijos || ocupado) return null
@@ -337,6 +342,12 @@ export function useArmadoRapido({ tournament, players, lados, horario, gruposFij
         return null
       }
       const deLaPareja = (g: TournamentGroup) => g.players.filter((gp) => aprobado.has(gp.player_id))
+      const tamano = tamanoDeEquipoConfigurado(tournament.team_config)
+      const hayOtroTrio = grupos.some((g) => deLaPareja(g).length > 2)
+      if (!puedeRecibirAlTercero(resolveFormatoJuego(tournament), tamano, { aprobados: aprobado.size, hayOtroTrio })) {
+        showWarning('Ya no hace falta', hayOtroTrio ? 'Ya hay un equipo de 3. Actualizamos la lista.' : 'Los inscritos ya forman parejas. Actualizamos la lista.')
+        return null
+      }
       const parejas = grupos.filter((g) => g.players.length === 2 && deLaPareja(g).length === 2)
       const id = parejaParaElTrio(parejas.map((g) => ({
         id: g.id,
@@ -348,20 +359,13 @@ export function useArmadoRapido({ tournament, players, lados, horario, gruposFij
         showWarning('No hay pareja completa', 'Arma las parejas primero y vuelve a intentarlo.')
         return null
       }
-      await addPlayersToGroups(supabase(), [{ groupId: destino.id, playerId: jugador }])
+      await sumarTerceroAPareja({
+        supabase: supabase(), playerId: jugador, grupo: destino,
+        conOficial: trioConAsignacionOficial(tournament.team_config),
+        avisos: { showWarning, showError }, tournamentId: tournament.id, onHandicapBorrado,
+      })
       equipo = destino.name
       showSuccess('Equipo de 3', `${nombreDelInscrito(porId.get(jugador))} quedó en ${destino.name}.`)
-      if (destino.handicap_comite != null) {
-        try {
-          await limpiarHandicapDelComite(supabase(), [destino.id])
-          showWarning('Revisa el HCP del equipo', `${destino.name} ahora es de 3: fija de nuevo su HCP si no quieres el 30/20/10.`)
-        } catch (e) {
-          captureError(e, { context: 'organizador.jugadores.sumar-al-trio', meta: { tournamentId: tournament.id, etapa: 'hcp' } })
-          showError('Falta borrar el HCP del equipo', `Quedó de 3, pero no se borró el HCP que tenía ${destino.name}. Corrígelo en su campo "HCP".`)
-        } finally {
-          onHandicapBorrado?.()
-        }
-      }
     } catch (e) {
       captureError(e, { context: 'organizador.jugadores.sumar-al-trio', meta: { tournamentId: tournament.id } })
       showError('No se sumó al equipo', 'Revisa tu conexión y reintenta.')

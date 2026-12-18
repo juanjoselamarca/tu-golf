@@ -399,3 +399,56 @@ describe('useArmadoRapido · Armar grupos (individual y equipos)', () => {
     filas = []
   })
 })
+
+describe('useArmadoRapido · sumarAlTrio (scramble de parejas con impares)', () => {
+  const inscrito = (id: string, indice: number) => ({ id, status: 'approved', profiles: { name: `Jugador ${id}`, indice } })
+  const pareja = (id: string, a: string, b: string, comite: number | null = null): Fila =>
+    ({ id, name: id, tee_time: null, sort_order: 0, ronda_libre_id: null, anotador_user_id: null, handicap_comite: comite, tournament_group_players: [{ id: `f-${a}`, player_id: a }, { id: `f-${b}`, player_id: b }] })
+  const montarTrio = (ps: unknown[], teamConfig: unknown = { size: 2, handicap: { modo: 'oficial' } }) => renderHook(() => useArmadoRapido({
+    tournament: { id: 't1', date_start: '2026-12-10', organizer_id: 'org', hcp_calc_mode: 'whs', format: 'scramble', formato_juego: 'scramble', team_config: teamConfig } as never,
+    players: ps as never[], lados: null, gruposFijos: false, fetchGroups, onHandicapBorrado, horario: { inicio: '08:00', intervalo: 10, porSalida: 2 },
+  }))
+  const siete = [inscrito('1', 2), inscrito('2', 6), inscrito('3', 4), inscrito('4', 9), inscrito('5', 8), inscrito('6', 15), inscrito('7', 12)]
+
+  it('7 aprobados: el séptimo va a la pareja de números más altos', async () => {
+    filas = [pareja('E1', '1', '2'), pareja('E2', '3', '4'), pareja('E3', '5', '6')]
+    const h = montarTrio(siete)
+    let equipo: string | null = null
+    await act(async () => { equipo = await h.result.current.sumarAlTrio('7') })
+    expect(equipo).toBe('E3')
+    expect(db.assignPlayerToGroup).toHaveBeenCalledWith({}, '7', 'E3')
+    expect(showWarning).not.toHaveBeenCalled()
+  })
+
+  it('paridad con lo recién leído: con 8 aprobados no sobra nadie y no se suma', async () => {
+    filas = [pareja('E1', '1', '2'), pareja('E2', '3', '4'), pareja('E3', '5', '6')]
+    const h = montarTrio([...siete, inscrito('8', 20)])
+    await act(async () => { await h.result.current.sumarAlTrio('7') })
+    expect(db.assignPlayerToGroup).not.toHaveBeenCalled()
+    expect(showWarning).toHaveBeenCalledWith('Ya no hace falta', expect.any(String))
+  })
+
+  it('ya hay un equipo de 3 (otro teléfono): no se suma otro', async () => {
+    filas = [pareja('E1', '1', '2'), { ...pareja('E2', '3', '4'), tournament_group_players: [{ id: 'f3', player_id: '3' }, { id: 'f4', player_id: '4' }, { id: 'f5', player_id: '5' }] }]
+    const h = montarTrio([...siete.slice(0, 5), inscrito('6', 15), inscrito('7', 12)])
+    await act(async () => { await h.result.current.sumarAlTrio('7') })
+    expect(db.assignPlayerToGroup).not.toHaveBeenCalled()
+  })
+
+  it('personalizado de parejas: se suma y avisa que falta su HCP a mano (sin él no se inicia)', async () => {
+    filas = [pareja('E1', '1', '2'), pareja('E2', '3', '4'), pareja('E3', '5', '6')]
+    const h = montarTrio(siete, { size: 2, handicap: { modo: 'personalizado', porcentajes: [40, 10] } })
+    await act(async () => { await h.result.current.sumarAlTrio('7') })
+    expect(db.assignPlayerToGroup).toHaveBeenCalledWith({}, '7', 'E3')
+    expect(showWarning).toHaveBeenCalledWith('Falta el HCP del equipo', 'E3 ahora es de 3: fija su HCP a mano; sin él no se puede iniciar.')
+  })
+
+  it('la pareja tenía HCP del comité: se borra, se relee y se avisa', async () => {
+    filas = [pareja('E1', '1', '2'), pareja('E2', '3', '4'), pareja('E3', '5', '6', 9)]
+    const h = montarTrio(siete)
+    await act(async () => { await h.result.current.sumarAlTrio('7') })
+    expect(db.limpiarHandicapDelComite).toHaveBeenCalledWith({}, ['E3'])
+    expect(onHandicapBorrado).toHaveBeenCalled()
+    expect(showWarning).toHaveBeenCalledWith('Revisa el HCP del equipo', expect.stringContaining('30 %, 20 % y 10 %'))
+  })
+})
