@@ -93,9 +93,14 @@ function UnaRonda({ config, applyChange, courses, sugerida }: {
 
   // El atajo de club del selector solo si este paso ofrece TODAS sus fichas: cada una está en el catálogo y cae en una
   // cancha o combinación del club (la de damas cae en la de varones de su recorrido; la búsqueda puede traer solo la de
-  // damas). Si alguna no (otro catálogo, de baja), el club se abre con su lista, como antes.
+  // damas). Si alguna no (otro catálogo, de baja, recorrido hijo: recorridosDelClub la conserva solo si ya es la
+  // elegida), el club se abre con su lista, como antes.
   const clubSeOfreceEntero = (fichaIds: string[]) =>
-    fichaIds.length > 0 && fichaIds.every((id) => recorridosDelClub(courses, id) != null)
+    fichaIds.length > 0 &&
+    fichaIds.every((id) => {
+      const ficha = courses.find((c) => c.id === id)
+      return ficha != null && ficha.activa !== false && !ficha.esRecorridoHijo && recorridosDelClub(courses, id) != null
+    })
 
   if (!ronda) return null
   const cambiar = (patch: Partial<RoundConfig>) => applyChange({ rounds: aplicarCambioDeRonda(rounds, 0, patch) })

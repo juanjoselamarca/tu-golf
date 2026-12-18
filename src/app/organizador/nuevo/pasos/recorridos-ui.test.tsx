@@ -139,6 +139,16 @@ describe('paso «Cancha» con un club de varios recorridos', () => {
     // Una ficha que el paso no ofrece (de otro catálogo, dada de baja): el club se abre con su lista.
     expect(predicado!(['antigua', 'nueva', 'ab', 'otra'])).toBe(false)
   })
+
+  it('el atajo de club no aplica si una de sus fichas está dada de baja o es un recorrido hijo', () => {
+    let predicado: ((ids: string[]) => boolean) | undefined
+    elegirClubVisto.mockImplementation((p) => { predicado = p })
+    const conBaja = ROCAS.map((c) => (c.id === 'nueva' ? { ...c, activa: false } : c.id === 'br' ? { ...c, esRecorridoHijo: true } : c))
+    render(<PasoCancha config={conCancha('')} applyChange={vi.fn()} courses={conBaja} sugerida={false} />)
+    expect(predicado!(['antigua', 'ab'])).toBe(true)
+    expect(predicado!(['antigua', 'nueva'])).toBe(false)
+    expect(predicado!(['antigua', 'br'])).toBe(false)
+  })
   it('un nueve que FedeGolf no publica de vuelta también dice por qué', () => {
     const sinBa = ROCAS.filter((c) => c.id !== 'ba')
     render(<PasoCancha config={conCancha('br')} applyChange={vi.fn()} courses={sinBa} sugerida={false} />)
