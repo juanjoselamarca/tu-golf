@@ -27,6 +27,10 @@
 -- Si se aplicara antes que la 20261218130050 (quedan rojos 'M' en fichas DAMAS —marcador `\mdamas\M`, el mismo de
 -- courseGenderMarker en src/golf/courses/course-name.ts—), aborta con RAISE sin borrar nada: esos rojos son de damas
 -- mal etiquetados y se corrigen, no se borran. Además el DELETE excluye las fichas DAMAS, por si acaso.
+-- El bloqueo usa el MISMO predicado anclado que la 130050 (que corrige) y que el DELETE: uno más laxo podría abortar
+-- por una fila que la 130050 no toca y trabar todas las migraciones siguientes.
+-- Medido el 18-dic: también Hurlingham Club queda sin rojo (sin género); 0 rondas libres, 0 tarjetas y 0 torneos con
+-- rojo en esas 5 canchas, y ninguna ficha queda sin tees.
 --
 -- Idempotente: una segunda corrida (o una base sin esas filas) no borra nada.
 --
@@ -43,7 +47,7 @@ BEGIN
     SELECT 1 FROM public.course_tees t JOIN public.courses c ON c.id = t.course_id
     WHERE c.nombre ~* '\mdamas\M'
       AND upper(trim(coalesce(t.genero, ''))) IN ('M','MASCULINO','MALE','HOMBRE','HOMBRES','VARON','VARONES','CABALLEROS')
-      AND t.nombre ~* 'roj|red'
+      AND lower(trim(t.nombre)) ~ '^(roj[oa]s?|red)([^a-z]|$)'
   ) THEN
     RAISE EXCEPTION 'borrar_tees_rojo_de_varones: hay rojos ''M'' en fichas DAMAS; aplicar antes 20261218130050_rojo_de_fichas_damas_a_f';
   END IF;
