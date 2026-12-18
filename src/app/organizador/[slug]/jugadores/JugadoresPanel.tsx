@@ -266,11 +266,13 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories,
   const capacidadDelGrupo = maxJugadoresDelGrupo(resolveFormatoJuego(tournament), tournament.team_config?.size ?? null)
   const inscritoPorId = new Map(players.map((p) => [p.id, p]))
   const hcpDeJuego = useHcpDeJuegoDelMatch(tournament, players.filter((p) => idsAprobados.has(p.id)))
+  // Un tee elegido (o un sugerido que se confirma): el PATCH del inscrito y, si se guardó, la fila. Lanza si no se guardó.
+  const guardarTee = async (playerId: string, teeId: string | null) => {
+    await tees.assignTee(playerId, teeId)
+    setPlayers((prev) => prev.map((p) => (p.id === playerId ? { ...p, tee_id: teeId } : p)))
+  }
   const onTee = async (playerId: string, teeId: string | null) => {
-    try {
-      await tees.assignTee(playerId, teeId)
-      setPlayers((prev) => prev.map((p) => (p.id === playerId ? { ...p, tee_id: teeId } : p)))
-    } catch { /* useTees ya dejó el error en su fila */ }
+    try { await guardarTee(playerId, teeId) } catch { /* useTees ya dejó el error en su fila */ }
   }
 
   // Hándicap de pareja (scramble/foursome, LB Open): el calculado y el del comité, antes de iniciar.
@@ -361,6 +363,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories,
               tournamentStatus, hcpCalcMode: tournament.hcp_calc_mode, editor: hcpEditor, torneoHcp,
               courseTees: tees.courseTees, catalogo: tees.catalogo, teesCargados: tees.cargados, teeEditable: mostrarTees,
               teesGuardando: tees.loading, teesErrores: tees.errors, onTee: (id, tee) => void onTee(id, tee),
+              confirmarTee: (t) => guardarTee(t.playerId, t.teeId), altoBarra,
               lados, categories, rotuloCategoria: esCopa ? 'Equipo' : 'Categoría',
               onCategoria: categoria.cambiarCategoria, guardandoCategoriaIds: categoria.guardandoIds,
               groups, notaGruposFijos, grupoDe: getPlayerGroupId, onGrupo: handleAssignPlayer,

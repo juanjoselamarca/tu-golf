@@ -3,7 +3,7 @@
 // TeesAssignmentSection). Casos portados de ambos más los nuevos (HCP, conteo por lado, «Falta índice o HCP»).
 import { ESCALA_DE_18 } from '@/golf/torneo/hcp-visible-del-torneo'
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { ListaDeInscritos } from './ListaDeInscritos'
 import { motivoGrupoNoDisponible } from '../hooks/candidatosPorEquipo'
 import type { ContextoDeFila } from './FilaDeInscrito'
@@ -32,7 +32,7 @@ function pintar({ status = 'open', editor = {}, players = [jugador()], over = {}
   }
   const c: ContextoDeFila = {
     tournamentStatus: status, hcpCalcMode: 'whs', editor: e, torneoHcp: TORNEO, courseTees: TEES, catalogo: [], teesCargados: true,
-    teeEditable: true, teesGuardando: new Set(), teesErrores: new Map(), onTee: vi.fn(), lados: null, categories: [],
+    teeEditable: true, teesGuardando: new Set(), teesErrores: new Map(), onTee: vi.fn(), confirmarTee: vi.fn(async () => {}), altoBarra: 0, lados: null, categories: [],
     rotuloCategoria: 'Categoría', onCategoria: vi.fn(), guardandoCategoriaIds: new Set(), groups: [], notaGruposFijos: null,
     grupoDe: () => '', grupoNoDisponible: () => null, onGrupo: vi.fn(), onWithdraw: vi.fn(), onDisqualify: vi.fn(), ...over,
   }
@@ -149,7 +149,44 @@ describe('ListaDeInscritos — tee en la fila', () => {
   it('sin tee propio muestra el heredado de su categoría', () => {
     pintar({ players: [jugador({ tee_id: null, categories: { name: 'Damas', default_tee_color: 'Rojo', gender: null } })] })
     expect(screen.getByText('Rojo', { selector: 'span' })).toBeTruthy()
-    expect((screen.getByRole('combobox', { name: 'Tee de Ana' }) as HTMLSelectElement).options[0].text).toBe('El de su categoría (Rojo)')
+    expect((screen.getByRole('combobox', { name: 'Tee de Ana (sugerido)' }) as HTMLSelectElement).options[0].text).toBe('El de su categoría (Rojo)')
+  })
+
+  // Diseño v4 · 6: borde punteado = sugerido; lleno = elegido; «Elegir tee» en rojo y HCP «—» = ninguno le calza.
+  it('sugerido, confirmado y sin tee se distinguen en el chip', () => {
+    pintar({ players: [
+      jugador({ id: 'a', player_name: 'Ana', tee_id: null, categories: { name: 'Damas', default_tee_color: 'Rojo', gender: null } }),
+      jugador({ id: 'b', player_name: 'Bea', tee_id: 'azul' }),
+      jugador({ id: 'c', player_name: 'Caro', tee_id: null }),
+    ], over: { torneoHcp: { ...TORNEO, tees: 'manual' } } })
+    const chip = (n: string) => screen.getByRole('combobox', { name: new RegExp(`^Tee de ${n}`) }).closest('label') as HTMLElement
+    expect(chip('Ana').dataset.tee).toBe('sugerido')
+    expect(chip('Ana').style.border).toContain('dashed')
+    expect(chip('Bea').dataset.tee).toBe('confirmado')
+    expect(chip('Bea').style.border).toContain('solid')
+    expect(chip('Caro').dataset.tee).toBe('sin_tee')
+    expect(chip('Caro').textContent).toContain('Elegir tee')
+    expect(chip('Caro').style.color).toBe('var(--error-fg)')
+  })
+
+  it('«Confirmar los N sugeridos» guarda cada sugerido con el id del tee que ya usa', async () => {
+    const confirmarTee = vi.fn(async () => {})
+    pintar({ players: [
+      jugador({ id: 'a', player_name: 'Ana', tee_id: null, categories: { name: 'Damas', default_tee_color: 'Rojo', gender: null } }),
+      jugador({ id: 'b', player_name: 'Bea', tee_id: null }),
+      jugador({ id: 'c', player_name: 'Caro', tee_id: 'azul' }),
+    ], over: { confirmarTee } })
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar los 2 sugeridos' }))
+    await waitFor(() => expect(confirmarTee).toHaveBeenCalledTimes(2))
+    expect(confirmarTee).toHaveBeenCalledWith({ playerId: 'a', teeId: 'rojo' })
+    expect(confirmarTee).toHaveBeenCalledWith({ playerId: 'b', teeId: 'azul' })
+  })
+
+  it('sin sugeridos, o ya en juego, no hay botón de confirmar', () => {
+    pintar()
+    expect(screen.queryByRole('button', { name: /^Confirmar/ })).toBeNull()
+    pintar({ status: 'in_progress', players: [jugador({ id: 'z', player_name: 'Zoe', tee_id: null })] })
+    expect(screen.queryByRole('button', { name: /^Confirmar/ })).toBeNull()
   })
 
   it('sin tees editables (en juego, sin modo manual) no hay selector', () => {
@@ -171,24 +208,23 @@ describe('ListaDeInscritos — copa', () => {
   })
 
   // Ensayo LB Open (7-dic): solo se veía el conteo; para saber de qué equipo era cada uno había que abrir la fila.
-  it('cada fila muestra su equipo sin abrirla; sin equipo, «Sin equipo»', () => {
+  // Diseño v4 · 6: la lista va agrupada por equipo (cuadrado, nombre y cuántos); los sin equipo, al final.
+  it('agrupa por equipo con su color; sin equipo, al final', () => {
     const lados = { A: { id: 'j', nombre: 'Junior' }, B: { id: 's', nombre: 'Senior' } }
     pintar({
       over: { lados },
       players: [
-        jugador({ id: 'a', player_name: 'Ana', category_id: 'j' }),
         jugador({ id: 'b', player_name: 'Bea', category_id: 's' }),
+        jugador({ id: 'a', player_name: 'Ana', category_id: 'j' }),
         jugador({ id: 'c', player_name: 'Caro', category_id: null }),
       ],
     })
-    const chips = screen.getAllByTestId('chip-equipo')
-    expect(chips.map((ch) => ch.textContent)).toEqual(['Junior', 'Senior', 'Sin equipo'])
-    expect(chips[0].style.color).toBe('var(--copa-a-texto)')
-    expect(chips[1].style.color).toBe('var(--copa-b-texto)')
-    // Revisión #1011: un nombre largo se corta con «…», no ensancha la fila.
-    expect(chips[0].style.maxWidth).toBe('100%')
-    expect(chips[0].style.overflow).toBe('hidden')
-    expect(chips[0].style.textOverflow).toBe('ellipsis')
+    const cabezas = screen.getAllByRole('rowheader')
+    expect(cabezas.map((h) => h.textContent)).toEqual(['Junior', 'Senior', 'Sin equipo'])
+    expect(cabezas[0].style.color).toBe('var(--copa-a-texto)')
+    expect(cabezas[1].style.color).toBe('var(--copa-b-texto)')
+    const nombres = screen.getAllByRole('button', { name: /^Opciones de/ }).map((b) => b.getAttribute('aria-label'))
+    expect(nombres).toEqual(['Opciones de Ana', 'Opciones de Bea', 'Opciones de Caro'])
     expect(screen.queryByRole('button', { name: 'Opciones de Ana' })?.getAttribute('aria-expanded')).toBe('false')
   })
 

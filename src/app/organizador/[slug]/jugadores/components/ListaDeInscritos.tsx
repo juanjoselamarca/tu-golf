@@ -1,18 +1,16 @@
 'use client'
 
-// Pestaña Inscritos (diseño v26 · 2): «12 inscritos» (sin el conteo por equipo: cada fila ya lleva su equipo), los rótulos Índice / HCP sobre las
-// casillas y una `FilaDeInscrito` por jugador. Con muchos inscritos aparece el buscador; con retirados o
+// Pestaña Inscritos: «12 inscritos» y la tabla por equipo con Tee · Índice · HCP (`TablaDeInscritos`, diseño v4 · 6). Con muchos inscritos aparece el buscador; con retirados o
 // descalificados, el filtro por estado.
 
 import { useMemo, useState } from 'react'
 import { Users } from '@/components/icons'
-import { esModoHcpWhs } from '@/golf/core/compute-player-course-hcp'
-import { presentacionHandicapInscrito } from '@/golf/handicap-index-range'
 import { inscritoAprobado, contarInscritos, torneoSinEmpezar } from '@/golf/tournament-status'
 import { nombreDelInscrito } from '@/lib/data/tournaments/motivo-para-no-iniciar'
 import { inputStyle } from '../styles'
 import type { Player } from '../types'
-import { FilaDeInscrito, type ContextoDeFila } from './FilaDeInscrito'
+import type { ContextoDeFila } from './FilaDeInscrito'
+import { TablaDeInscritos } from './TablaDeInscritos'
 import { ID_TITULO_INSCRITOS } from './ids'
 import { ArmarGrupos } from './ArmarGrupos'
 import { useContextoDelPanel } from '../hooks/contextoDelPanel'
@@ -28,8 +26,6 @@ const FILTROS: { value: FiltroDeEstado; label: string }[] = [
   { value: 'disqualified', label: 'DQ' },
 ]
 
-const rotuloColumna = { width: 56, textAlign: 'center', fontSize: 14, color: 'var(--text-2)', fontWeight: 500 } as const
-
 export function ListaDeInscritos({ players, contexto }: { players: Player[]; contexto: ContextoDeFila }) {
   const [busqueda, setBusqueda] = useState('')
   const [filtro, setFiltro] = useState<FiltroDeEstado>('all')
@@ -41,7 +37,6 @@ export function ListaDeInscritos({ players, contexto }: { players: Player[]; con
   const cerrarEdicion = () => { if (editor.editingId !== null) editor.salir(editor.editingId, editor.campo) }
   const hayRetirados = players.some((p) => !inscritoAprobado(p.status))
   const inscritos = contarInscritos(players)
-  const whs = esModoHcpWhs(contexto.hcpCalcMode)
 
   const visibles = useMemo(() => {
     const q = busqueda.trim().toLowerCase()
@@ -104,24 +99,13 @@ export function ListaDeInscritos({ players, contexto }: { players: Player[]; con
         </div>
       ) : (
         <>
-          <div aria-hidden style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, padding: '0 17px 8px' }}>
-            {(whs ? ['Índice', 'HCP'] : [presentacionHandicapInscrito(contexto.hcpCalcMode).rotulo]).map((r) => (
-              <span key={r} style={rotuloColumna}>
-                {r}
-              </span>
-            ))}
-          </div>
           {contexto.notaGruposFijos && contexto.groups.length > 0 && (
             <p style={{ margin: '0 0 8px', fontSize: 14, color: 'var(--text-2)' }}>{contexto.notaGruposFijos}</p>
           )}
-          <ul role="table" aria-labelledby={ID_TITULO_INSCRITOS} style={{ listStyle: 'none', margin: 0, padding: 0, background: 'var(--bg-surface)', border: '1px solid var(--border)', borderRadius: 16, boxShadow: 'var(--shadow-card)', overflow: 'hidden' }}>
-            {visibles.map((p) => <FilaDeInscrito key={p.id} p={p} c={contexto} />)}
-            {visibles.length === 0 && (
-              <li role="row" style={{ padding: '24px 16px', textAlign: 'center', color: 'var(--text-2)', fontSize: 15 }}>
-                <span role="cell">No se encontraron jugadores{busqueda ? ` con «${busqueda}»` : ''}</span>
-              </li>
-            )}
-          </ul>
+          <TablaDeInscritos
+            visibles={visibles} players={players} contexto={contexto} etiqueta={ID_TITULO_INSCRITOS}
+            vacio={`No se encontraron jugadores${busqueda ? ` con «${busqueda}»` : ''}`}
+          />
         </>
       )}
     </section>
