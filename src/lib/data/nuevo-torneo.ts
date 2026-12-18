@@ -15,6 +15,7 @@ import { borradorSinTocar, nombreDelBorrador } from '@/lib/draft/borrador-sin-to
 import { modoSinElegir } from '@/golf/tournament-modo'
 import type { TournamentConfig } from '@/lib/draft/types'
 import { captureError } from '@/lib/error-tracking'
+import { MAX_FILAS_POSTGREST } from './postgrest-limites'
 import { hoyEnChile } from '@/lib/fecha-chile'
 import { TORNEO_SIN_EMPEZAR_STATUSES, torneoSinEmpezar } from '@/golf/tournament-status'
 import type { CourseOption, DraftSummary, TournamentSummary } from '@/app/organizador/nuevo/types'
@@ -38,11 +39,45 @@ export interface DatosDelNuevoTorneo {
   canchaHabitualId: string | null
 }
 
+type FichaDelTorneoRow = CourseRowParaAptitud & {
+  nombre: string
+  ciudad: string | null
+  fuente: string | null
+  fedegolf_club_id: number | null
+  activa: boolean | null
+  parent_id: string | null
+}
+
+/**
+ * El catálogo entero de canchas, paginado: PostgREST corta en `MAX_FILAS_POSTGREST` sin avisar y un `.range()` mayor no
+ * lo levanta (194 fichas en dic-2026: lejos, pero una cancha que falta no se puede elegir). Orden por nombre e id (único)
+ * para que las páginas no se pisen. Con error devuelve lo leído hasta ahí y lo reporta: el selector sigue buscando por
+ * su cuenta.
+ */
+async function fetchCatalogoDelTorneo(supabase: SupabaseClient): Promise<FichaDelTorneoRow[]> {
+  const out: FichaDelTorneoRow[] = []
+  for (let desde = 0; ; desde += MAX_FILAS_POSTGREST) {
+    const { data, error } = await supabase
+      .from('courses')
+      .select(`id, nombre, ciudad, fuente, fedegolf_club_id, activa, parent_id, ${COLUMNAS_APTITUD_COURSES}`)
+      .order('nombre')
+      .order('id')
+      .range(desde, desde + MAX_FILAS_POSTGREST - 1)
+    if (error) {
+      void captureError(error, { context: 'nuevo-torneo.catalogo' })
+      return out
+    }
+    const pagina = (data ?? []) as unknown as FichaDelTorneoRow[]
+    out.push(...pagina)
+    if (pagina.length < MAX_FILAS_POSTGREST) return out
+  }
+}
+
 export async function fetchDatosDelNuevoTorneo(supabase: SupabaseClient, userId: string): Promise<DatosDelNuevoTorneo> {
   const [coursesRes, teesRes, draftsRes, tournamentsRes, sinEmpezarRes, eventosRes, habitualRes] = await Promise.all([
     // par_total + course_rating viajan en la MISMA consulta que ya se hacía:
     // el guardarrail no agrega un round-trip a la carga del wizard.
-    supabase.from('courses').select(`id, nombre, ciudad, ${COLUMNAS_APTITUD_COURSES}`).order('nombre'),
+    fetchCatalogoDelTorneo(supabase),
     fetchTeesParaAptitud(supabase),
     supabase
       .from('tournament_drafts')
@@ -99,14 +134,19 @@ export async function fetchDatosDelNuevoTorneo(supabase: SupabaseClient, userId:
   // Aptitud de cada cancha precalculada en el servidor. Al cliente le viaja el
   // veredicto (2 booleanos + mensaje), no los ratings crudos de las ~477 filas
   // de course_tees: sólo necesita saber si puede elegirla y por qué no.
-  const courseRows = (coursesRes.data ?? []) as unknown as Array<
-    CourseRowParaAptitud & { nombre: string; ciudad: string | null }
-  >
+  const courseRows = coursesRes
   const aptitudes = aptitudDeCatalogo(courseRows, teesRes)
   const courses: CourseOption[] = courseRows.map((c) => ({
     id: c.id,
     nombre: c.nombre,
     ciudad: c.ciudad,
+    // El club FedeGolf y la fuente arman los recorridos del club en el paso «Cancha» (`recorridosDelClub`).
+    fuente: c.fuente,
+    fedegolfClubId: c.fedegolf_club_id,
+    // Una ficha dada de baja o un recorrido hijo de 9 h no se ofrecen como recorrido del club (`recorridosDelClub`).
+    activa: c.activa !== false,
+    parTotal: c.par_total,
+    esRecorridoHijo: c.parent_id != null,
     aptitud: aptitudes.get(c.id),
   }))
 
