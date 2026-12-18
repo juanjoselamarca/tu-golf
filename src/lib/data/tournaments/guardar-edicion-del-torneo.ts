@@ -16,7 +16,7 @@ import {
 import { opcionesDeHoyosDelTorneo } from '@/golf/torneo/opciones-de-hoyos'
 import { hoyoDeSalidaEfectivo } from '@/golf/torneo/tarjeta-del-grupo'
 import {
-  estadosQuePermitenLaEdicion, filaDeLaEdicion, leerFechaDeLaRonda2, torneoTieneGolpes, type CandadosDeLaEdicion,
+  estadosQuePermitenLaEdicion, filaDeLaEdicion, leerFechaDeLaRonda2, leerTarjetasDeLosGrupos, torneoTieneGolpes, type CandadosDeLaEdicion,
   type EdicionDelTorneo,
 } from './editar-torneo'
 import { remapearTeesPorCambioDeCancha } from './remapear-tees-por-cancha'
@@ -105,9 +105,12 @@ export async function guardarEdicionDelTorneo(
     return { estado: 'formato-invalido' }
   }
   const conHcpPct = e.hcpPct !== undefined
-  // El torneo ya empezó: sus tarjetas heredaron el % al iniciar y cambiarlo cambiaría resultados. Se rechaza antes de
-  // escribir nada (el UPDATE además lo exige con el estado, por si otra pestaña lo inicia entre medio).
-  if (conHcpPct && !hcpPctEditable(antes.status, false)) return { estado: 'hcp-pct-fijo' }
+  // El torneo ya empezó, o un inicio que falló a medias dejó tarjetas armadas (heredaron el % de entonces): cambiarlo
+  // dejaría el torneo con dos netos. Se rechaza antes de escribir nada (el UPDATE además lo exige con el estado, por si
+  // otra pestaña lo inicia entre medio; y el inicio compara el % de cada tarjeta con el del torneo).
+  if (conHcpPct && !hcpPctEditable(antes.status, false, await leerTarjetasDeLosGrupos(supabase, torneoId))) {
+    return { estado: 'hcp-pct-fijo' }
+  }
   const mensaje = (await errorDeLaEdicion(supabase, torneoId, e, candados, antes))
     ?? (conHcpPct ? errorDelHcpPct(e.hcpPct!, e, candados, antes) : null)
   if (mensaje) return { estado: 'dato-invalido', mensaje }

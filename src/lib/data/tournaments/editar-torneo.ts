@@ -40,6 +40,11 @@ export interface TorneoDelFormularioDeEdicion {
   status?: string
   /** Hay golpes en `hole_scores` (tarjetas individuales). */
   has_scores: boolean
+  /**
+   * Los grupos con su tarjeta (`ronda_libre_id`), para `hcpPctEditable`: un inicio que falló a medias puede dejar
+   * tarjetas armadas con el torneo sin empezar. null si no se pudo leer (el % se muestra fijo).
+   */
+  grupos: Array<{ ronda_libre_id: string | null }> | null
   /** Categorías del torneo (en una copa, sus dos equipos). Solo se muestran. */
   categorias: Array<{ id: string; name: string }>
 }
@@ -56,16 +61,16 @@ export async function leerTorneoParaEditar(supabase: Cliente, slug: string): Pro
     return null
   }
   if (!data) return null
-  const t = data as unknown as Omit<TorneoDelFormularioDeEdicion, 'has_scores' | 'categorias' | 'fecha_ronda_2' | 'tees_etiqueta'>
+  const t = data as unknown as Omit<TorneoDelFormularioDeEdicion, 'has_scores' | 'grupos' | 'categorias' | 'fecha_ronda_2' | 'tees_etiqueta'>
     & { formato_juego: string | null; tees: string | null }
 
-  const [hasScores, categorias, fechaRonda2] = await Promise.all([
-    torneoTieneGolpes(supabase, t.id), leerCategorias(supabase, t.id),
+  const [hasScores, grupos, categorias, fechaRonda2] = await Promise.all([
+    torneoTieneGolpes(supabase, t.id), leerTarjetasDeLosGrupos(supabase, t.id), leerCategorias(supabase, t.id),
     (t.total_rounds ?? 1) > 1 ? leerFechaDeLaRonda2(supabase, t.id) : Promise.resolve(null),
   ])
   const { formato_juego, tees, ...resto } = t
   return {
-    ...resto, format: resolveFormatoJuego({ formato_juego, format: t.format }), has_scores: hasScores, categorias,
+    ...resto, format: resolveFormatoJuego({ formato_juego, format: t.format }), has_scores: hasScores, grupos, categorias,
     fecha_ronda_2: fechaRonda2, tees_etiqueta: tees ? displayTees(tees) : null,
   }
 }
@@ -89,6 +94,22 @@ async function leerCategorias(supabase: Cliente, torneoId: string): Promise<Arra
     return []
   }
   return (data as Array<{ id: string; name: string }> | null) ?? []
+}
+
+/**
+ * Los grupos del torneo con su tarjeta (`tournament_groups.ronda_libre_id`, la arma el inicio). Para `gruposFijos` /
+ * `hcpPctEditable`. null si la lectura falla (queda registrado): quien la usa lo trata como «hay tarjetas».
+ */
+export async function leerTarjetasDeLosGrupos(
+  supabase: Cliente,
+  torneoId: string,
+): Promise<Array<{ ronda_libre_id: string | null }> | null> {
+  const { data, error } = await supabase.from('tournament_groups').select('ronda_libre_id').eq('tournament_id', torneoId)
+  if (error) {
+    await captureError(error, { context: 'torneo.editar.tarjetas-de-los-grupos', meta: { torneoId } })
+    return null
+  }
+  return (data as Array<{ ronda_libre_id: string | null }> | null) ?? []
 }
 
 /**

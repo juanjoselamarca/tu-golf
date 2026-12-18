@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  errorDeLaFechaDeInicio, errorDeLosNombresDeEquipos, explicacionDelHcpPct, formatosParaElegirAlEditar, hcpPctEditable,
+  errorDeLaFechaDeInicio, errorDeLosNombresDeEquipos, explicacionDelHcpPct, formatosParaElegirAlEditar, hcpPctEditable, motivoDelHcpPctFijo,
   motivoDeLaModalidadFija, motivoDeLosEquiposFijos,
   motivoDelFormatoFijo,
 } from './edicion-del-torneo'
@@ -81,25 +81,49 @@ describe('errorDeLaFechaDeInicio / errorDeLosNombresDeEquipos (pantalla y servid
   })
 })
 
-describe('hcpPctEditable — el % se cambia mientras el torneo no empieza (PR 2b)', () => {
-  it('borrador e inscripción abierta sin golpes: se puede', () => {
-    expect(hcpPctEditable('draft', false)).toBe(true)
-    expect(hcpPctEditable('open', false)).toBe(true)
+describe('hcpPctEditable — el % se cambia mientras los grupos no son fijos (PR 2b)', () => {
+  const sinTarjetas = [{ ronda_libre_id: null }, { ronda_libre_id: null }]
+  it('borrador e inscripción abierta, sin golpes ni tarjetas armadas: se puede', () => {
+    expect(hcpPctEditable('draft', false, sinTarjetas)).toBe(true)
+    expect(hcpPctEditable('open', false, [])).toBe(true)
   })
   it('en juego, cerrado o publicado: no (las tarjetas ya heredaron el %)', () => {
     for (const s of ['in_progress', 'closed', 'published']) {
-      expect(hcpPctEditable(s, false)).toBe(false)
+      expect(hcpPctEditable(s, false, sinTarjetas)).toBe(false)
     }
   })
-  it('con golpes anotados no, aunque el estado diga borrador; sin estado no se asume que se puede', () => {
-    expect(hcpPctEditable('draft', true)).toBe(false)
-    expect(hcpPctEditable(null, false)).toBe(false)
+  it('un inicio abortado dejó una tarjeta armada con el torneo en borrador: no (serían dos netos)', () => {
+    expect(hcpPctEditable('draft', false, [{ ronda_libre_id: null }, { ronda_libre_id: 'r1' }])).toBe(false)
+    expect(hcpPctEditable('open', false, [{ ronda_libre_id: 'r1' }])).toBe(false)
+  })
+  it('sin saber si hay tarjetas (lectura falló), o con golpes, o sin estado: no', () => {
+    expect(hcpPctEditable('draft', false, null)).toBe(false)
+    expect(hcpPctEditable('draft', true, sinTarjetas)).toBe(false)
+    expect(hcpPctEditable(null, false, sinTarjetas)).toBe(false)
+  })
+})
+
+describe('motivoDelHcpPctFijo — solo explica el caso que la Modalidad no cubre', () => {
+  it('tarjetas armadas con el torneo sin empezar: lo dice', () => {
+    expect(motivoDelHcpPctFijo('draft', false, [{ ronda_libre_id: 'r1' }])).toBe('Las tarjetas de los grupos ya se armaron con este %.')
+    expect(motivoDelHcpPctFijo('open', false, null)).toMatch(/Recarga la página/)
+  })
+  it('editable, empezado o con golpes: nada', () => {
+    expect(motivoDelHcpPctFijo('draft', false, [{ ronda_libre_id: null }])).toBeNull()
+    expect(motivoDelHcpPctFijo('in_progress', false, [{ ronda_libre_id: 'r1' }])).toBeNull()
+    expect(motivoDelHcpPctFijo('draft', true, [{ ronda_libre_id: 'r1' }])).toBeNull()
   })
 })
 
 describe('explicacionDelHcpPct — la misma en crear y editar', () => {
-  it('best ball habla de la mejor bola; el resto, de match play', () => {
+  it('best ball habla de la mejor bola, con tilde en hándicap', () => {
     expect(explicacionDelHcpPct('best_ball')).toMatch(/mejor bola neta/)
-    expect(explicacionDelHcpPct('stroke_play')).toMatch(/En Match Play los golpes/)
+    expect(explicacionDelHcpPct('best_ball')).toMatch(/hándicap de cancha/)
+  })
+  it('la nota de Match Play solo en formatos de match play', () => {
+    expect(explicacionDelHcpPct('match_play')).toMatch(/En Match Play los golpes son el 100 % de la diferencia entre hándicaps de juego/)
+    for (const f of ['stroke_play', 'stableford', 'scramble', null]) {
+      expect(explicacionDelHcpPct(f)).toBe('Cada jugador juega con este porcentaje de su hándicap de cancha.')
+    }
   })
 })

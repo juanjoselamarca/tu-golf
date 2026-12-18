@@ -23,8 +23,8 @@ const torneo = (status: string, has_scores = false, over: Partial<TorneoParaEdit
   id: 't1', name: 'Padre-Hijo', slug: 'padre-hijo', format: 'scramble', modo_juego: 'neto', hcp_pct: 100, hole_count: 9,
   hoyo_inicio: null, date_start: '2026-12-10', date_end: '2026-12-10', total_rounds: 1, fecha_ronda_2: null,
   tees_etiqueta: 'por jugador', cover_image_url: null,
-  courses: { id: 'c1', nombre: 'La Dehesa' }, has_scores, status, categorias: [], ...over,
-})
+  courses: { id: 'c1', nombre: 'La Dehesa' }, has_scores, status, categorias: [], grupos: [], ...over,
+}) as TorneoParaEditar
 const copa = (status: string) => torneo(status, false, {
   name: 'Ryder', format: 'match_play', categorias: [{ id: 'k2', name: 'Senior' }, { id: 'k1', name: 'Junior' }],
 })
@@ -325,6 +325,23 @@ describe('EditTorneoForm — hándicap de juego (PR 2b: se cambia antes de inici
     enviar()
     await waitFor(() => expect(fetchMock).toHaveBeenCalled())
     expect(enviado()).not.toHaveProperty('hcpPct')
+  })
+
+  it('borrador con una tarjeta ya armada (inicio abortado): fijo, dice por qué, y no viaja', async () => {
+    responde(200, { ok: true, teesSinEquivalente: 0 })
+    render(<EditTorneoForm tournament={stroke('draft', { hcp_pct: 100, grupos: [{ ronda_libre_id: null }, { ronda_libre_id: 'r1' }] })} courses={[]} />)
+    expect(grupoHcp()).toBeNull()
+    expect(screen.getByText('100 % del HCP')).toBeTruthy()
+    expect(screen.getByText('Las tarjetas de los grupos ya se armaron con este %.')).toBeTruthy()
+    enviar()
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    expect(enviado()).not.toHaveProperty('hcpPct')
+  })
+
+  it('sin poder leer los grupos: fijo (no se arriesga)', () => {
+    render(<EditTorneoForm tournament={stroke('open', { grupos: null })} courses={[]} />)
+    expect(grupoHcp()).toBeNull()
+    expect(screen.getByText(/Recarga la página/)).toBeTruthy()
   })
 
   it('con golpes en borrador: fijo (las tarjetas ya puntuaron con ese %)', () => {

@@ -11,7 +11,8 @@
 
 import { FORMAT_META, type FormatoJuego } from '@/golf/core/rules'
 import { isMatchPlayFormat, isTeamFormat } from '@/golf/formats'
-import { torneoSinEmpezar } from '@/golf/tournament-status'
+import { gruposFijos, torneoSinEmpezar } from '@/golf/tournament-status'
+import { juegaConTarjetasDeGrupo } from '@/golf/torneo/tarjeta-del-grupo'
 
 export interface FormatoElegible {
   value: FormatoJuego
@@ -62,20 +63,45 @@ export function motivoDeLaModalidadFija(status: string | null | undefined, hasSc
 }
 
 /**
- * ¿Se puede cambiar el hándicap de juego (`tournaments.hcp_pct`)? Mientras el torneo no empieza (borrador o inscripción
- * abierta) y sin golpes: las tarjetas heredan el % al INICIAR (`materializeGroupScorecard`) y nada antes guarda un HCP
- * de juego derivado de él (el panel y los matches lo calculan en vivo). Iniciado, cambiarlo cambiaría resultados.
- * La misma regla en la pantalla y en el servidor (`guardarEdicionDelTorneo`).
+ * ¿Se puede cambiar el hándicap de juego (`tournaments.hcp_pct`)? Solo mientras los grupos no son fijos
+ * (`gruposFijos`: torneo sin empezar y ningún grupo con su tarjeta armada) y sin golpes. Las tarjetas heredan el % al
+ * armarse (`materializeGroupScorecard`); un inicio que falló a medias puede dejar tarjetas armadas con el torneo aún
+ * en borrador o abierto, y cambiar el % ahí dejaría el torneo con dos netos. Nada antes de armarlas guarda un HCP de
+ * juego derivado del % (el panel y los matches lo calculan en vivo).
+ * `grupos` null = no se pudo leer: se trata como fijo (mejor no dejar cambiarlo que arriesgar dos netos).
+ * La misma regla en la pantalla (`useEditarTorneo`) y en el servidor (`guardarEdicionDelTorneo`).
  */
-export function hcpPctEditable(status: string | null | undefined, hasScores: boolean): boolean {
-  return !hasScores && torneoSinEmpezar(status)
+export function hcpPctEditable(
+  status: string | null | undefined,
+  hasScores: boolean,
+  grupos: ReadonlyArray<{ ronda_libre_id?: string | null }> | null,
+): boolean {
+  return !hasScores && grupos != null && !gruposFijos(status, grupos)
+}
+
+/**
+ * Por qué el % quedó fijo con el torneo SIN empezar (empezado lo dice la Modalidad, justo arriba; con golpes, igual).
+ * El caso: un inicio que falló a medias dejó tarjetas armadas. null si no hay nada que explicar.
+ */
+export function motivoDelHcpPctFijo(
+  status: string | null | undefined,
+  hasScores: boolean,
+  grupos: ReadonlyArray<{ ronda_libre_id?: string | null }> | null,
+): string | null {
+  if (hasScores || !torneoSinEmpezar(status)) return null
+  if (grupos == null) return 'No pudimos revisar las tarjetas de los grupos. Recarga la página.'
+  return juegaConTarjetasDeGrupo(grupos) ? 'Las tarjetas de los grupos ya se armaron con este %.' : null
 }
 
 /** La explicación bajo el selector del % (crear y editar dicen lo mismo). */
 export function explicacionDelHcpPct(formato: string | null | undefined): string {
-  return formato === 'best_ball'
-    ? 'Cada jugador juega con este porcentaje de su handicap de cancha, y cuenta la mejor bola neta del equipo en cada hoyo.'
-    : 'Cada jugador juega con este porcentaje de su handicap de cancha. En Match Play los golpes son el 100 % de la diferencia entre handicaps de juego.'
+  if (formato === 'best_ball') {
+    return 'Cada jugador juega con este porcentaje de su hándicap de cancha, y cuenta la mejor bola neta del equipo en cada hoyo.'
+  }
+  const base = 'Cada jugador juega con este porcentaje de su hándicap de cancha.'
+  return isMatchPlayFormat(formato)
+    ? `${base} En Match Play los golpes son el 100 % de la diferencia entre hándicaps de juego.`
+    : base
 }
 
 /** Por qué los nombres de los equipos de la copa ya no se cambian; null si se puede (misma regla que la modalidad). */

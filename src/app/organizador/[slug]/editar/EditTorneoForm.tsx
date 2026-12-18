@@ -191,7 +191,7 @@ export default function EditTorneoForm({ tournament, courses }: Props) {
             {e.muestraHcpPct && (
               <div id={ANCLA_HCP_DE_JUEGO} style={{ scrollMarginTop: 16 }}>
                 {e.hcpPctFijo ? (
-                  <FilaFija titulo="Hándicap de juego">{e.hcpPct} % del HCP</FilaFija>
+                  <FilaFija titulo="Hándicap de juego" motivo={e.motivoHcpPctFijo}>{e.hcpPct} % del HCP</FilaFija>
                 ) : (
                   <>
                     <span id="editar-hcp-pct-etiqueta" style={etiqueta}>Hándicap de juego</span>

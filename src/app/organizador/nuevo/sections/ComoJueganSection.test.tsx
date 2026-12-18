@@ -77,7 +77,15 @@ describe('ComoJueganSection — handicap de juego (hcp_pct)', () => {
     }
     fireEvent.click(screen.getByRole('button', { name: '85 %' }))
     expect(applyChange).toHaveBeenCalledWith({ hcp_pct: 85 })
-    expect(screen.getByText(/100 % de la diferencia entre handicaps de juego/)).toBeTruthy()
+    // Stroke Play: la nota de Match Play no aplica y no se muestra.
+    expect(screen.getByText('Cada jugador juega con este porcentaje de su hándicap de cancha.')).toBeTruthy()
+    expect(screen.queryByText(/En Match Play/)).toBeNull()
+  })
+
+  it('match play neto: la nota de los golpes al 100 % de la diferencia sí se muestra', () => {
+    acceso.pro = true
+    render(<ComoJueganSection config={conPct('match_play', 'neto', 100)} applyChange={vi.fn()} />)
+    expect(screen.getByText(/100 % de la diferencia entre hándicaps de juego/)).toBeTruthy()
   })
 
   it('sin hcp_pct en el borrador marca 100 %', () => {

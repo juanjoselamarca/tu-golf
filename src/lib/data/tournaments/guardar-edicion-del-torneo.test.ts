@@ -22,7 +22,7 @@ beforeEach(() => { mockCapture.mockClear(); mockRemapear.mockClear() })
 
 describe('guardarEdicionDelTorneo — guard de estado en el UPDATE', () => {
   type Resp = { data: unknown; error: unknown }
-  const cliente = (resp: Resp, golpes = 0, opts: { errorEquipos?: boolean; fechaRonda2?: string } = {}) => {
+  const cliente = (resp: Resp, golpes = 0, opts: { errorEquipos?: boolean; fechaRonda2?: string; grupos?: Array<{ ronda_libre_id: string | null }>; errorGrupos?: boolean } = {}) => {
     const llamadas: unknown[][] = []
     const q: Record<string, unknown> = {}
     for (const m of ['update', 'eq', 'in']) q[m] = (...a: unknown[]) => { llamadas.push([m, ...a]); return q }
@@ -36,7 +36,13 @@ describe('guardarEdicionDelTorneo — guard de estado en el UPDATE', () => {
     r2.select = () => r2
     r2.eq = () => r2
     r2.maybeSingle = () => Promise.resolve({ data: opts.fechaRonda2 ? { date: opts.fechaRonda2 } : null, error: null })
-    const tablas: Record<string, unknown> = { hole_scores: conteo, categories: cats, tournament_rounds: r2 }
+    const grupos = {
+      select: (...a: unknown[]) => {
+        llamadas.push(['tournament_groups.select', ...a])
+        return { eq: () => Promise.resolve(opts.errorGrupos ? { data: null, error: { message: 'x' } } : { data: opts.grupos ?? [], error: null }) }
+      },
+    }
+    const tablas: Record<string, unknown> = { hole_scores: conteo, categories: cats, tournament_rounds: r2, tournament_groups: grupos }
     const sb = { from: (t: string) => tablas[t] ?? q } as never
     return { sb, llamadas }
   }
@@ -236,6 +242,33 @@ describe('guardarEdicionDelTorneo — guard de estado en el UPDATE', () => {
       expect(await guardarEdicionDelTorneo(sb, 't', { ...strokeNeto, hcpPct: 85 }, enJuego, { ...antesStroke, status })).toEqual({ estado: 'hcp-pct-fijo' })
       expect(llamadas.some((l) => l[0] === 'update')).toBe(false)
     }
+  })
+
+  it('inicio abortado: borrador/abierto con una tarjeta ya armada (al % de entonces) rechaza el %, sin escribir nada', async () => {
+    for (const status of ['draft', 'open']) {
+      const { sb, llamadas } = cliente({ data: [{ id: 't' }], error: null }, 0, { grupos: [{ ronda_libre_id: null }, { ronda_libre_id: 'r1' }] })
+      expect(await guardarEdicionDelTorneo(sb, 't', { ...strokeNeto, hcpPct: 85 }, enJuego, { ...antesStroke, status })).toEqual({ estado: 'hcp-pct-fijo' })
+      expect(llamadas.some((l) => l[0] === 'update')).toBe(false)
+    }
+  })
+
+  it('sin poder leer los grupos: rechaza el % (no se arriesga a dos netos) y lo reporta', async () => {
+    const { sb, llamadas } = cliente({ data: [{ id: 't' }], error: null }, 0, { errorGrupos: true })
+    expect(await guardarEdicionDelTorneo(sb, 't', { ...strokeNeto, hcpPct: 85 }, abierto, antesStroke)).toEqual({ estado: 'hcp-pct-fijo' })
+    expect(llamadas.some((l) => l[0] === 'update')).toBe(false)
+    expect(mockCapture).toHaveBeenCalled()
+  })
+
+  it('grupos armados sin tarjeta: el % se guarda (las tarjetas se arman al iniciar con el nuevo)', async () => {
+    const { sb, llamadas } = cliente({ data: [{ id: 't' }], error: null }, 0, { grupos: [{ ronda_libre_id: null }] })
+    expect((await guardarEdicionDelTorneo(sb, 't', { ...strokeNeto, hcpPct: 85 }, abierto, antesStroke)).estado).toBe('ok')
+    expect(llamadas.find((l) => l[0] === 'update')?.[1]).toMatchObject({ hcp_pct: 85 })
+  })
+
+  it('tarjeta armada y el % NO viaja: no lee los grupos y el nombre se guarda', async () => {
+    const { sb, llamadas } = cliente({ data: [{ id: 't' }], error: null }, 0, { grupos: [{ ronda_libre_id: 'r1' }] })
+    expect((await guardarEdicionDelTorneo(sb, 't', strokeNeto, enJuego, antesStroke)).estado).toBe('ok')
+    expect(llamadas.some((l) => l[0] === 'tournament_groups.select')).toBe(false)
   })
 
   it('el torneo empezó y el % NO viaja: nombre y fecha se guardan como siempre', async () => {
