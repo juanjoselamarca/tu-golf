@@ -53,6 +53,16 @@ export interface RecorridosDelClub {
   eleccion: EleccionDeRecorrido
 }
 
+/**
+ * Los dos nueves de un recorrido de ficha FedeGolf («Azul - Blanca» → ["Azul", "Blanca"]: Front 9 y Back 9), o `null`
+ * si el recorrido es una cancha entera («Antigua»). `recorrido` es el de `clubOficial(...).recorrido`, sin el género.
+ */
+export function nuevesDelRecorrido(recorrido: string): [string, string] | null {
+  const partes = recorrido.split(SEPARADOR_DE_RECORRIDO_RE).map((p) => p.trim())
+  if (partes.length !== 2 || !partes[0] || !partes[1] || partes[0] === partes[1]) return null
+  return [partes[0], partes[1]]
+}
+
 const porNombre = (a: string, b: string) => a.localeCompare(b, 'es')
 
 /**
@@ -85,8 +95,8 @@ export function recorridosDelClub(catalogo: readonly FichaDelCatalogo[], courseI
   const pares: CombinacionDeNueves[] = []
   const usos = new Map<string, number>()
   for (const [recorrido, { id }] of fichaPorRecorrido) {
-    const partes = recorrido.split(SEPARADOR_DE_RECORRIDO_RE).map((p) => p.trim())
-    if (partes.length !== 2 || !partes[0] || !partes[1] || partes[0] === partes[1]) continue
+    const partes = nuevesDelRecorrido(recorrido)
+    if (!partes) continue
     pares.push({ ida: partes[0], vuelta: partes[1], id })
     for (const p of partes) usos.set(p, (usos.get(p) ?? 0) + 1)
   }

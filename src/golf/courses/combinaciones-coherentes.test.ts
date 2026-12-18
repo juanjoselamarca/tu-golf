@@ -1,0 +1,81 @@
+import { describe, it, expect } from 'vitest'
+import { nuevesQueNoCalzan, type FichaParaAuditar } from './combinaciones-coherentes'
+
+// Los tres nueves de C.G. Rocas De Santo Domingo (club FedeGolf 17), con el SI de ida (de vuelta es +1), tal como
+// están en el catálogo (lectura de prod, 18-dic-2026).
+const ROCAS = 17
+const NUEVE = {
+  Azul: { par: '454345434', si: [3, 7, 17, 13, 11, 5, 1, 15, 9] },
+  Blanca: { par: '443544435', si: [3, 13, 15, 9, 1, 11, 5, 17, 7] },
+  Roja: { par: '445443534', si: [13, 9, 5, 11, 1, 17, 7, 15, 3] },
+} as const
+type Nueve = keyof typeof NUEVE
+
+function ficha(ida: Nueve, vuelta: Nueve, genero: 'VARONES' | 'DAMAS', hoyosDe: [Nueve, Nueve] = [ida, vuelta]): FichaParaAuditar {
+  const [a, b] = hoyosDe
+  const hoyos = [
+    ...[...NUEVE[a].par].map((p, i) => ({ numero: i + 1, par: Number(p), strokeIndex: NUEVE[a].si[i] })),
+    ...[...NUEVE[b].par].map((p, i) => ({ numero: i + 10, par: Number(p), strokeIndex: NUEVE[b].si[i] + 1 })),
+  ]
+  return { id: `${ida}-${vuelta}-${genero}`, nombre: `C.G. Rocas De Santo Domingo - ${ida} - ${vuelta} (${genero})`, fedegolfClubId: ROCAS, hoyos }
+}
+
+const COMBOS: [Nueve, Nueve][] = [['Azul', 'Blanca'], ['Azul', 'Roja'], ['Blanca', 'Azul'], ['Blanca', 'Roja'], ['Roja', 'Azul'], ['Roja', 'Blanca']]
+const rocas = (genero: 'VARONES' | 'DAMAS') => COMBOS.map(([i, v]) => ficha(i, v, genero))
+
+describe('nuevesQueNoCalzan', () => {
+  it('Rocas bien cargada: nada que informar', () => {
+    expect(nuevesQueNoCalzan([...rocas('VARONES'), ...rocas('DAMAS')])).toEqual([])
+  })
+
+  it('caza la ficha de damas «Blanca - Azul» con los hoyos de Roja + Blanca (el error real de prod)', () => {
+    const damas = rocas('DAMAS').map((f) => (f.id === 'Blanca-Azul-DAMAS' ? ficha('Blanca', 'Azul', 'DAMAS', ['Roja', 'Blanca']) : f))
+    const hallazgos = nuevesQueNoCalzan([...rocas('VARONES'), ...damas])
+    expect(hallazgos.map((h) => [h.fichaId, h.nueve, h.posicion, h.que]).sort()).toEqual([
+      ['Blanca-Azul-DAMAS', 'Azul', 'vuelta', 'par'],
+      ['Blanca-Azul-DAMAS', 'Blanca', 'ida', 'par'],
+    ])
+    expect(hallazgos.find((h) => h.nueve === 'Blanca')).toMatchObject({ tiene: NUEVE.Roja.par, esperado: NUEVE.Blanca.par })
+  })
+
+  it('caza un nueve con el par bien y el SI de otro nueve (Brisas «Norte - Este» damas)', () => {
+    const mal = ficha('Roja', 'Azul', 'DAMAS')
+    // Mismo par de Azul, pero el orden del SI de Blanca.
+    mal.hoyos = mal.hoyos.map((h) => (h.numero > 9 ? { ...h, strokeIndex: NUEVE.Blanca.si[h.numero - 10] + 1 } : h))
+    const damas = rocas('DAMAS').map((f) => (f.id === mal.id ? mal : f))
+    const hallazgos = nuevesQueNoCalzan([...rocas('VARONES'), ...damas])
+    expect(hallazgos).toHaveLength(1)
+    expect(hallazgos[0]).toMatchObject({ fichaId: 'Roja-Azul-DAMAS', nueve: 'Azul', posicion: 'vuelta', que: 'orden del SI' })
+  })
+
+  it('dos nueves distintos con el mismo par no se confunden: los compara por nombre', () => {
+    // Brisas: Norte y Sur tienen los dos 444354354, con otro orden de SI. Cada uno coherente consigo mismo: nada.
+    const sur = { par: '444354354', si: [15, 1, 5, 11, 9, 13, 17, 3, 7] }
+    const norte = { par: '444354354', si: [15, 13, 3, 11, 9, 1, 17, 7, 5] }
+    const brisas = (ida: typeof sur, vuelta: typeof sur, n: string): FichaParaAuditar => ({
+      id: n,
+      nombre: `C.G. Las Brisas De Santo Domingo - ${n} (VARONES)`,
+      fedegolfClubId: 16,
+      hoyos: [...[...ida.par].map((p, i) => ({ numero: i + 1, par: +p, strokeIndex: ida.si[i] })), ...[...vuelta.par].map((p, i) => ({ numero: i + 10, par: +p, strokeIndex: vuelta.si[i] + 1 }))],
+    })
+    expect(nuevesQueNoCalzan([brisas(norte, sur, 'Norte - Sur'), brisas(sur, norte, 'Sur - Norte')])).toEqual([])
+  })
+
+  it('el orden del SI de damas puede ser otro que el de varones: no es un hallazgo', () => {
+    const damas = rocas('DAMAS').map((f) => ({ ...f, hoyos: f.hoyos.map((h) => ({ ...h, strokeIndex: h.numero <= 9 ? 19 - (h.strokeIndex! + 1) : 19 - (h.strokeIndex! - 1) })) }))
+    expect(nuevesQueNoCalzan([...rocas('VARONES'), ...damas])).toEqual([])
+  })
+
+  it('con dos apariciones que no coinciden informa las dos (no adivina cuál es la buena)', () => {
+    const otra = ficha('Azul', 'Roja', 'DAMAS')
+    otra.hoyos = otra.hoyos.map((h) => (h.numero <= 9 ? { ...h, strokeIndex: NUEVE.Blanca.si[h.numero - 1] } : h))
+    const hallazgos = nuevesQueNoCalzan([ficha('Azul', 'Blanca', 'DAMAS'), otra])
+    expect(hallazgos.map((h) => h.fichaId).sort()).toEqual(['Azul-Blanca-DAMAS', 'Azul-Roja-DAMAS'])
+  })
+
+  it('ignora fichas sin 18 hoyos y canchas enteras', () => {
+    const corta = { ...ficha('Azul', 'Blanca', 'DAMAS', ['Roja', 'Roja']), hoyos: [] }
+    const entera: FichaParaAuditar = { id: 'antigua', nombre: 'C.G. Rocas De Santo Domingo - Antigua (VARONES)', fedegolfClubId: ROCAS, hoyos: ficha('Roja', 'Azul', 'VARONES').hoyos }
+    expect(nuevesQueNoCalzan([...rocas('DAMAS'), corta, entera])).toEqual([])
+  })
+})
