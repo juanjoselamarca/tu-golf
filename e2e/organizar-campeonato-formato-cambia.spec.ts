@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { entrarAlEditorDesdeCero, irAlPaso, proBloqueadoEsperado } from './helpers/organizador-editor'
+import { abrirMasOpciones as abrirMasOpcionesDelEditor, entrarAlEditorDesdeCero, irAlPaso, proBloqueadoEsperado } from './helpers/organizador-editor'
 
 /**
  * E2E — Organizar Campeonato: cambiar formato cambia las secciones visibles.
@@ -46,9 +46,12 @@ async function elegirFormato(page: Page, label: RegExp): Promise<void> {
   await expect(opcion).toHaveAttribute('aria-checked', 'true')
 }
 
-/** Equipos, llaves de Match Play y tabla Stableford van plegadas en «Más opciones». */
+/**
+ * Equipos, desempate de Match Play y tabla Stableford van plegadas en «Más opciones». Puede venir ya abierto (se abre
+ * solo si algo de adentro bloquea, p. ej. los equipos de un scramble): un clic a ciegas lo cerraba.
+ */
 async function abrirMasOpciones(page: Page): Promise<void> {
-  await page.getByText('Más opciones', { exact: true }).click()
+  await abrirMasOpcionesDelEditor(page)
 }
 
 test.describe('Organizar Campeonato — formato dispara secciones', () => {

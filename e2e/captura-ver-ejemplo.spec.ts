@@ -82,6 +82,9 @@ test('ver ejemplo: paso 3 y hoja, 390 px claro y oscuro', async ({ browser, base
     // Stableford
     await page.getByRole('button', { name: 'Cambiar formato' }).click()
     await page.getByRole('radio', { name: 'Stableford', exact: true }).click()
+    // Los dos equipos de la copa quedan como dos categorías: «Individual» deja una (el mockup es individual).
+    await expect(page.getByRole('button', { name: 'Por categorías', exact: true })).toHaveAttribute('aria-pressed', 'true')
+    await page.getByRole('button', { name: 'Individual', exact: true }).click()
     await page.getByRole('button', { name: 'Neto', exact: true }).click()
     await page.evaluate(() => window.scrollTo(0, 0))
     await quieto(page)

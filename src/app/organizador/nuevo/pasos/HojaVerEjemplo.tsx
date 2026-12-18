@@ -101,7 +101,8 @@ const cajaStyle: React.CSSProperties = {
   borderRadius: 14,
   border: '1px solid var(--border-md)',
   background: 'var(--bg)',
-  padding: 12,
+  // Sin relleno (mockup: `.sheet .pb{padding:0}`): el leaderboard real usa todo el ancho que tendría en la página.
+  padding: 0,
   overflow: 'hidden',
 }
 
