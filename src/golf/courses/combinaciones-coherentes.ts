@@ -116,3 +116,37 @@ export function nuevesQueNoCalzan(fichas: readonly FichaParaAuditar[]): NueveQue
   }
   return hallazgos
 }
+
+/**
+ * DEUDA CONOCIDA — Marbella C.C. (club 20): diferencias de orden de SI sin mayoría (cada nueve aparece 2 veces), así
+ * que no se sabe cuál de las dos fichas es la buena sin la tarjeta del club. Marbella no se ofrece para combinar
+ * (sus nombres no arman juego limpio: «Pacifico Norte - Sur»), y sus 4 fichas no tenían torneos al 18-dic-2026.
+ * La clave es ficha + nueve + qué no calza: otro hallazgo en la misma ficha (otro nueve, o el par) es nuevo y falla.
+ * Esta lista SÓLO puede achicarse: se borra la entrada en el mismo PR que corrija el dato.
+ */
+export const DEUDA_CONOCIDA_DE_COMBINACIONES: Readonly<Record<string, string>> = {
+  '97e3e0b6-1674-465d-b846-c040c708ad27|Pacifico Norte|orden del SI': 'Marbella C.C. - Andes Pro - Pacifico Norte (VARONES)',
+  'e8d35584-d229-4ca6-b568-3d420f21cece|Pacifico Norte|orden del SI': 'Marbella C.C. - Pacifico Norte - Sur (VARONES)',
+  '4d4ed37f-59b1-4715-9359-5c54be5ef3eb|Andes Pro|orden del SI': 'Marbella C.C. - Andes Pro - Pacifico Norte (DAMAS)',
+  '9569be55-be99-4350-a795-d8de34aa52db|Andes Pro|orden del SI': 'Marbella C.C. - Pacifico Sur - Andes Pro (DAMAS)',
+}
+
+/** Clave de un hallazgo en la deuda conocida: ficha, nueve y qué no calza. */
+export function claveDeDeuda(h: Pick<NueveQueNoCalza, 'fichaId' | 'nueve' | 'que'>): string {
+  return `${h.fichaId}|${h.nueve}|${h.que}`
+}
+
+/**
+ * Los hallazgos contra la deuda conocida: `nuevos` (no están en la lista: hay que corregirlos) y `saldadas` (claves de
+ * la lista que ya no aparecen: hay que sacarlas, la deuda solo se achica).
+ */
+export function contraLaDeuda(
+  hallazgos: readonly NueveQueNoCalza[],
+  deuda: Readonly<Record<string, string>> = DEUDA_CONOCIDA_DE_COMBINACIONES,
+): { nuevos: NueveQueNoCalza[]; saldadas: string[] } {
+  const vistas = new Set(hallazgos.map(claveDeDeuda))
+  return {
+    nuevos: hallazgos.filter((h) => !(claveDeDeuda(h) in deuda)),
+    saldadas: Object.keys(deuda).filter((k) => !vistas.has(k)),
+  }
+}

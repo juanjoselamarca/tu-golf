@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { nuevesQueNoCalzan, type FichaParaAuditar } from './combinaciones-coherentes'
+import { contraLaDeuda, DEUDA_CONOCIDA_DE_COMBINACIONES, nuevesQueNoCalzan, type FichaParaAuditar, type NueveQueNoCalza } from './combinaciones-coherentes'
 
 // Los tres nueves de C.G. Rocas De Santo Domingo (club FedeGolf 17), con el SI de ida (de vuelta es +1), tal como
 // están en el catálogo (lectura de prod, 18-dic-2026).
@@ -77,5 +77,31 @@ describe('nuevesQueNoCalzan', () => {
     const corta = { ...ficha('Azul', 'Blanca', 'DAMAS', ['Roja', 'Roja']), hoyos: [] }
     const entera: FichaParaAuditar = { id: 'antigua', nombre: 'C.G. Rocas De Santo Domingo - Antigua (VARONES)', fedegolfClubId: ROCAS, hoyos: ficha('Roja', 'Azul', 'VARONES').hoyos }
     expect(nuevesQueNoCalzan([...rocas('DAMAS'), corta, entera])).toEqual([])
+  })
+})
+
+describe('contraLaDeuda — la deuda conocida es por ficha, nueve y qué no calza', () => {
+  const MARBELLA = '97e3e0b6-1674-465d-b846-c040c708ad27'
+  const hallazgo = (nueve: string, que: NueveQueNoCalza['que']): NueveQueNoCalza => ({
+    fichaId: MARBELLA, ficha: 'Marbella C.C. - Andes Pro - Pacifico Norte (VARONES)', nueve, posicion: 'vuelta', que, tiene: 'x', esperado: 'y',
+  })
+  const deuda = { [`${MARBELLA}|Pacifico Norte|orden del SI`]: 'Marbella' }
+
+  it('el hallazgo conocido no es nuevo', () => {
+    expect(contraLaDeuda([hallazgo('Pacifico Norte', 'orden del SI')], deuda)).toEqual({ nuevos: [], saldadas: [] })
+  })
+
+  it('otro hallazgo en la MISMA ficha de Marbella sí dispara: otro nueve, o el par del mismo nueve', () => {
+    const otroNueve = hallazgo('Andes Pro', 'orden del SI')
+    const par = hallazgo('Pacifico Norte', 'par')
+    expect(contraLaDeuda([hallazgo('Pacifico Norte', 'orden del SI'), otroNueve, par], deuda).nuevos).toEqual([otroNueve, par])
+  })
+
+  it('una deuda que ya no aparece queda como saldada (hay que sacarla de la lista)', () => {
+    expect(contraLaDeuda([], deuda).saldadas).toEqual([`${MARBELLA}|Pacifico Norte|orden del SI`])
+  })
+
+  it('la lista real tiene claves con el formato de claveDeDeuda', () => {
+    for (const k of Object.keys(DEUDA_CONOCIDA_DE_COMBINACIONES)) expect(k).toMatch(/^[0-9a-f-]{36}\|[^|]+\|(par|orden del SI)$/)
   })
 })
