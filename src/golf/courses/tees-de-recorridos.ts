@@ -71,9 +71,10 @@ export const SIN_TEE_ELEGIDO = ''
  * Devuelve `null` si no hay tees (la cancha no publica ninguno): el caller
  * conserva lo que tenía.
  *
- * `genero` = el de quien juega ese tee (el creador, para el tee de la ronda). Los pasos 2 a 4 son una sugerencia
- * (implícita): nunca le sugieren a un varón un tee que no existe para él (el rojo, `teeHeredadoPara`). El paso 1 es
- * lo que ya eligió y se respeta. Sin otro tee que sugerirle: null.
+ * `genero` = el de quien juega ese tee (el creador, para el tee de la ronda). Los pasos 3 y 4 son una sugerencia
+ * (implícita): nunca le sugieren a un varón un tee que no existe para él (el rojo, `teeHeredadoPara`). Los pasos 1 y
+ * 2 siguen lo que ya eligió (el mismo tee o su color en la otra combinación) y se respetan sin filtro de género: el
+ * filtro es para lo que se hereda, no para una elección. Sin otro tee que sugerirle: null.
  */
 export function teeSugerido<T extends TeeConNombre>(
   tees: T[],
@@ -88,13 +89,13 @@ export function teeSugerido<T extends TeeConNombre>(
   const actual = teeActual ? normalizar(teeActual) : null
   if (actual && todos.includes(actual)) return actual
 
-  const nombres = todos.filter(n => teeHeredadoPara(n, genero) != null)
-  if (nombres.length === 0) return null
-
   if (actual) {
-    const mismoColor = nombres.find(n => colorDeTee(n) === colorDeTee(actual))
+    const mismoColor = todos.find(n => colorDeTee(n) === colorDeTee(actual))
     if (mismoColor) return mismoColor
   }
+
+  const nombres = todos.filter(n => teeHeredadoPara(n, genero) != null)
+  if (nombres.length === 0) return null
 
   return nombres.find(n => colorDeTee(n) === TEE_SUGERIDO_POR_DEFECTO) ?? nombres[0]
 }

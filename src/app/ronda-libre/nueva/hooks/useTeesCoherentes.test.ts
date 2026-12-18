@@ -44,3 +44,22 @@ describe('useTeesCoherentes: el creador sin un tee que la cancha publique queda 
     expect(problemaPorTeesQueFaltan([{ nombre: 'Nico' }])?.detalle).toBe('Elige el tee de Nico.')
   })
 })
+
+describe('useTeesCoherentes: un rojo ELEGIDO a mano sigue su color al cambiar de combinación', () => {
+  const COMBINACION = [tee('azul_roja_azul'), tee('blanco_roja_azul'), tee('rojo_roja_azul')]
+
+  it('rival varón que eligió rojo en otra combinación: queda en el rojo de la nueva, no en blanco', () => {
+    const onTeeGlobal = vi.fn()
+    const onTeeDeRival = vi.fn()
+    renderHook(() => useTeesCoherentes({
+      tees: COMBINACION, recorridos: ['Roja', 'Azul'], teeGlobal: 'blanco_roja_azul', generoDelCreador: 'M',
+      rivales: [rival('rojo_roja_blanca', 'M')], onTeeGlobal, onTeeDeRival,
+    }))
+    expect(onTeeDeRival).toHaveBeenCalledWith(0, 'rojo_roja_azul')
+  })
+
+  it('un varón que hereda (sin tee propio) nunca recibe el rojo: el filtro de género es solo para heredar', () => {
+    const r = correr({ tees: [tee('rojo', 'F'), tee('azul')], teeGlobal: 'azul', generoDelCreador: 'M', rivales: [rival(null, 'M')] })
+    expect(r.onTeeDeRival).not.toHaveBeenCalled()
+  })
+})
