@@ -44,9 +44,9 @@ export function DraftEditorStyles() {
 
     /* Campos y chips con un borde que se ve (3:1) y los controles nativos en el tono del tema:
        sin color-scheme, el ícono del calendario sale negro sobre el fondo oscuro. */
-    .draft-editor-form section input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
-    .draft-editor-form section select,
-    .draft-editor-form section textarea {
+    .draft-editor-form input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+    .draft-editor-form select,
+    .draft-editor-form textarea {
       border-color: var(--campo) !important;
       color-scheme: var(--color-scheme);
     }
