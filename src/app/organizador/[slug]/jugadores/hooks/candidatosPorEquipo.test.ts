@@ -109,10 +109,10 @@ describe('capacidadDeLosGrupos (trío en scramble de parejas, Juanjo 18-dic)', (
     expect(parejas.map(capacidadDeLosGrupos('scramble', { size: 2 }, parejas, todos, 8))).toEqual([2, 2, 2])
   })
 
-  it('% personalizados de pareja: solo la pareja con HCP a mano puede ser el trío', () => {
+  it('% personalizados de pareja y sin HCP del comité: toda pareja puede recibir al tercero (su HCP va después, a mano)', () => {
     const conComite = [grupo('e1', ['1', '2']), grupo('e2', ['3', '4'], 5)]
     const config = { size: 2, handicap: { modo: 'personalizado', porcentajes: [40, 10] } }
-    expect(conComite.map(capacidadDeLosGrupos('scramble', config, conComite, todos, 5))).toEqual([2, 3])
+    expect(conComite.map(capacidadDeLosGrupos('scramble', config, conComite, todos, 5))).toEqual([3, 3])
   })
 
   it('un pendiente no cuenta: el grupo con un tercero sin aprobar no es el trío', () => {

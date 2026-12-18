@@ -20,7 +20,7 @@
 import { FORMAT_META, type FormatoJuego } from '@/golf/core/rules'
 import { isMatchPlayFormat, isSharedBallFormat, isTeamFormat, KNOWN_FORMAT_KEYS } from '@/golf/formats'
 import { handicapDeEquipo, type TeamHandicapConfig } from '@/golf/formats/team-handicap'
-import { esScrambleDeParejas, indiceDelTrioAceptado, JUGADORES_DEL_TRIO, puedeSerElTrio, type PosibleTrio } from './trio-de-parejas'
+import { esScrambleDeParejas, indiceDelTrioAceptado, JUGADORES_DEL_TRIO, puedeRecibirAlTercero, type PosibleTrio } from './trio-de-parejas'
 import { JUGADORES_POR_MATCH } from '@/golf/ronda-libre/formato-tarjeta-de-grupo'
 import { jugadoresPorEquipo } from '@/golf/ronda-libre/plantilla-de-jugadores'
 import { hoyosAnotados } from '@/golf/ronda-libre/progreso-de-ronda'
@@ -67,7 +67,9 @@ function rango(format: string | null | undefined): { min: number; max: number } 
  * organizador si cae dentro del rango del formato (un scramble de parejas: 2, no el 4 del formato; prueba real 08-dic:
  * la pareja «2/2» seguía ofreciendo un tercero). Sin dato o fuera de rango, el máximo del formato.
  * `trio` (`PosibleTrio`, trio-de-parejas.ts): en un scramble de parejas con número impar de inscritos, un grupo puede
- * recibir a un tercero si todavía no hay trío y su hándicap sale del oficial de 3 o del comité (Juanjo 18-dic).
+ * recibir a un tercero si todavía no hay trío (`puedeRecibirAlTercero`, Juanjo 18-dic). El hándicap no frena el tope:
+ * con % personalizados el HCP del trío se fija a mano después (sumarlo borra el que tuviera la pareja); lo exigen el
+ * inicio (`indiceDelTrioAceptado`) y la tarjeta («falta HCP»).
  */
 export function maxJugadoresDelGrupo(
   format: string | null | undefined,
@@ -78,7 +80,7 @@ export function maxJugadoresDelGrupo(
   const r = rango(format)
   if (!r) return null
   const t = tamanoDelEquipo
-  if (trio && puedeSerElTrio(format, t, trio)) return JUGADORES_DEL_TRIO
+  if (trio && puedeRecibirAlTercero(format, t, trio)) return JUGADORES_DEL_TRIO
   return typeof t === 'number' && Number.isInteger(t) && t >= r.min && t <= r.max ? t : r.max
 }
 

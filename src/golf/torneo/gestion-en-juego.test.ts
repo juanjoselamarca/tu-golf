@@ -417,13 +417,15 @@ describe('maxJugadoresDelGrupo (tope del «Agregar jugador» del panel)', () => 
     expect(maxJugadoresDelGrupo('match_play', 4)).toBe(2)
     expect(maxJugadoresDelGrupo('stroke_play', 2)).toBeNull()
   })
-  it('trío en scramble de parejas: el grupo admite un tercero solo con impares, sin otro trío y con HCP de 3', () => {
+  it('trío en scramble de parejas: el grupo admite un tercero solo con impares y sin otro trío (el HCP no frena el tope)', () => {
     const t = { handicap: null, handicapComite: null, aprobados: 7, hayOtroTrio: false }
     expect(maxJugadoresDelGrupo('scramble', 2, t)).toBe(3)
     expect(maxJugadoresDelGrupo('scramble', 2, { ...t, aprobados: 8 })).toBe(2)
     expect(maxJugadoresDelGrupo('scramble', 2, { ...t, hayOtroTrio: true })).toBe(2)
     const personalizado = { modo: 'personalizado' as const, porcentajes: [40, 10] }
-    expect(maxJugadoresDelGrupo('scramble', 2, { ...t, handicap: personalizado })).toBe(2)
+    // Con % personalizados la pareja igual recibe al tercero: su HCP se fija a mano DESPUÉS (sumarlo borra el que
+    // tuviera la pareja); lo exigen el inicio (`indiceDelTrioAceptado`) y la tarjeta («falta HCP»), no el tope.
+    expect(maxJugadoresDelGrupo('scramble', 2, { ...t, handicap: personalizado })).toBe(3)
     expect(maxJugadoresDelGrupo('scramble', 2, { ...t, handicap: personalizado, handicapComite: 4 })).toBe(3)
     // Fuera del scramble de parejas no cambia nada.
     expect(maxJugadoresDelGrupo('foursome', 2, t)).toBe(2)
