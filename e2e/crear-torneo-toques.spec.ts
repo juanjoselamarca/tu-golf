@@ -208,9 +208,10 @@ async function revisarListaSucia(page: Page) {
 test('C · repetir un torneo anterior con otra fecha y los mismos jugadores', async ({ page }) => {
   // Lo que se repite es un torneo que ya se jugó o se abrió: de un borrador no se traen jugadores (e7bf6370d). El
   // escenario A lo deja listo para iniciar en borrador; abrirlo es preparación del caso, no toques de C.
-  const { error } = await adminDePruebas().from('tournaments').update({ status: 'open' })
-    .eq('name', NOMBRE_A).eq('organizer_id', await getTestUserId())
+  const { data, error } = await adminDePruebas().from('tournaments').update({ status: 'open' })
+    .eq('name', NOMBRE_A).eq('organizer_id', await getTestUserId()).select('id')
   expect(error, 'abrir el torneo A para repetirlo').toBeNull()
+  expect(data, 'se abre exactamente el torneo A').toHaveLength(1)
   const t = new ContadorDeToques()
   await page.goto('/organizador')
   await page.getByRole('link', { name: `Repetir ${NOMBRE_A}`, exact: true }).scrollIntoViewIfNeeded()
