@@ -182,6 +182,29 @@ describe('TraerInscritos', () => {
     montar({ abrir: false, torneos: [torneo({ id: 'r', nombre: 'Individual', repetido: true }), torneo({ id: 'x', nombre: 'Reciente' })] })
     expect(screen.getByText('Traer jugadores de otro torneo').closest('details')!.open).toBe(true)
     expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Traer los 2 de «Individual»'])
+    // Es la acción que vino a hacer: el borde de la marca. Los demás llevan el de siempre.
+    expect(screen.getByRole('button', { name: 'Traer los 2 de «Individual»' }).style.border).toBe('2px solid var(--brand-on-bg)')
+  })
+
+  it('con «Repetir», en la hoja «Agregar jugador» solo queda el otro torneo del evento, plegado como siempre', () => {
+    montar({ pestana: false, abrir: false, torneos: [torneo({ id: 'r', nombre: 'Individual', repetido: true }), torneo({ id: 'e', nombre: 'Ryder', delEvento: true })] })
+    expect(screen.getByText('Traer jugadores de otro torneo').closest('details')!.open).toBe(false)
+    fireEvent.click(screen.getByText('Traer jugadores de otro torneo'))
+    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Traer los 2 de «Ryder»'])
+    expect(screen.getByRole('button', { name: 'Traer los 2 de «Ryder»' }).style.border).toBe('1px solid var(--border)')
+  })
+
+  it('con «Repetir» pero las categorías no calzan: vuelve a los recientes, plegado (nunca un bloque vacío)', () => {
+    const sinCategoria = torneo({ id: 'r', nombre: 'Individual', repetido: true, jugadores: [jugador({ categoria: 'Damas' })] })
+    montar({ abrir: false, torneos: [sinCategoria, torneo({ id: 'x', nombre: 'Reciente' })] })
+    expect(screen.getByText('Traer jugadores de otro torneo').closest('details')!.open).toBe(false)
+    fireEvent.click(screen.getByText('Traer jugadores de otro torneo'))
+    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Traer los 2 de «Reciente»'])
+  })
+
+  it('con «Repetir» y todos ya inscritos, sin otro reciente: no queda un bloque vacío', () => {
+    montar({ abrir: false, inscritos: ['Ana Soto', 'Beto'], torneos: [torneo({ id: 'r', nombre: 'Individual', repetido: true })] })
+    expect(screen.queryByText('Traer jugadores de otro torneo')).toBeNull()
   })
 
   it('en la hoja solo queda el otro torneo del evento', () => {
