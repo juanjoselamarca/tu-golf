@@ -51,19 +51,23 @@ interface PropsDeLaPregunta {
   textoCambiar?: string
 }
 
-/** «¿Qué hacemos con Jugador 7?»: sumarlo a un equipo de 3 o esperar. Ya elegido, lo dice en una línea con «Cambiar». */
+/**
+ * «¿Qué hacemos con Jugador 7?»: sumarlo a un equipo de 3 o esperar. Ya elegido, lo dice y, en su propia línea, el
+ * botón que vuelve a la pregunta (así el texto usa todo el ancho, también a 320 px).
+ */
 export function PreguntaDelTrio({ nombre, conOficial, ocupado, sumando = false, elegido, onSumar, onEsperar, onCambiar, textoCambiar = 'Cambiar' }: PropsDeLaPregunta) {
   if (elegido) {
     return (
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        <p style={{ margin: 0, flex: 1, minWidth: 0, fontSize: 15, color: 'var(--text-2)' }}>{elegido.texto}</p>
+      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start' }}>
+        <p style={{ margin: 0, fontSize: 15, color: 'var(--text-2)', textWrap: 'balance' }}>{elegido.texto}</p>
         <button
           type="button"
           data-testid="trio-cambiar"
           onClick={onCambiar}
           disabled={ocupado}
           style={{
-            flexShrink: 0, minHeight: 44, minWidth: 44, padding: '0 8px', background: 'transparent', border: 'none',
+            // El texto del botón queda alineado con el de arriba; el área táctil sigue siendo de 44 px.
+            minHeight: 44, minWidth: 44, padding: '0 8px', marginLeft: -8, background: 'transparent', border: 'none',
             font: 'inherit', fontSize: 15, fontWeight: 600, color: 'var(--brand-on-bg)', cursor: ocupado ? 'not-allowed' : 'pointer',
           }}
         >
