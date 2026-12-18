@@ -56,6 +56,11 @@ describe('MatchesPropuestos (pantalla 7)', () => {
     expect((screen.getByRole('button', { name: 'Cambiar' }) as HTMLButtonElement).disabled).toBe(true)
     fireEvent.click(usar)
     expect(p.onUsar).not.toHaveBeenCalled()
+    // Y se ven apagados: el dorado pasa al gris del pie del panel y el texto baja a --text-2.
+    expect(usar.style.background).toBe('var(--panel-boton-apagado)')
+    expect(usar.style.color).toBe('var(--text-2)')
+    expect(usar.style.cursor).toBe('not-allowed')
+    expect(screen.getByRole('button', { name: 'Cambiar' }).style.color).toBe('var(--text-2)')
   })
 
   it('cerrada no pinta nada', () => {

@@ -132,10 +132,14 @@ export function MatchesPropuestos({ abierto, onCerrar, resumen, filas, columna, 
           background: 'var(--bg-surface)', borderTop: '1px solid var(--border)', boxShadow: '0 -6px 16px rgba(26, 29, 36, 0.06)',
         }}>
           <div style={{ display: 'flex', gap: 10, width: '100%', maxWidth: 640, margin: '0 auto' }}>
-            <button type="button" onClick={onCambiar} disabled={ocupado} style={{ ...BOTON, flex: 1, background: 'var(--bg-surface)', color: 'var(--text)', border: '1px solid var(--border-md)' }}>
+            <button type="button" onClick={onCambiar} disabled={ocupado} style={{ ...BOTON, flex: 1, background: 'var(--bg-surface)', color: ocupado ? 'var(--text-2)' : 'var(--text)', border: '1px solid var(--border-md)', cursor: ocupado ? 'not-allowed' : 'pointer' }}>
               Cambiar
             </button>
-            <button type="button" onClick={onUsar} disabled={ocupado} aria-busy={ocupado || undefined} style={{ ...BOTON, flex: 2, background: 'var(--brand)', color: '#1a1d24', border: 'none' }}>
+            <button type="button" onClick={onUsar} disabled={ocupado} aria-busy={ocupado || undefined} style={{
+              // Ocupado se ve apagado, como el pie del panel (`--panel-boton-apagado`): no invita a un segundo toque.
+              ...BOTON, flex: 2, border: 'none', cursor: ocupado ? 'not-allowed' : 'pointer',
+              background: ocupado ? 'var(--panel-boton-apagado)' : 'var(--brand)', color: ocupado ? 'var(--text-2)' : '#1a1d24',
+            }}>
               {ocupado ? 'Armando…' : 'Usar estos matches'}
             </button>
           </div>
