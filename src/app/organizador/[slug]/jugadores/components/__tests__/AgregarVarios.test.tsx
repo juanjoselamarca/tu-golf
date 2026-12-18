@@ -51,6 +51,20 @@ describe('AgregarVarios', () => {
     expect((screen.getByRole('button', { name: 'Agregar 1 jugador' }) as HTMLButtonElement).disabled).toBe(false)
   })
 
+  // e2e «Agregar 24» (detalles-v4): el aviso de lectura lo publica un efecto de `useTees`, que corre después de que la
+  // lista ya se ve. Sin partir leyendo, entre medio se podía agregar sin el tee por elegir.
+  it('con cancha, se parte leyendo los tees aunque nadie lo haya publicado todavía; sin cancha, no hay nada que leer', () => {
+    const conCancha = { id: 't', format: 'stroke_play', course_id: 'c1' } as unknown as Tournament
+    const { unmount } = render(<ProveedorDelPanel tournament={conCancha}><Montar onInscribirBatch={ninguno} /></ProveedorDelPanel>)
+    fireEvent.change(screen.getByLabelText(/Pega una lista/), { target: { value: 'Juan Pérez' } })
+    expect((screen.getByRole('button', { name: 'Agregar 1 jugador' }) as HTMLButtonElement).disabled).toBe(true)
+    unmount()
+    const sinCancha = { id: 't', format: 'stroke_play', course_id: null } as unknown as Tournament
+    render(<ProveedorDelPanel tournament={sinCancha}><Montar onInscribirBatch={ninguno} /></ProveedorDelPanel>)
+    fireEvent.change(screen.getByLabelText(/Pega una lista/), { target: { value: 'Juan Pérez' } })
+    expect((screen.getByRole('button', { name: 'Agregar 1 jugador' }) as HTMLButtonElement).disabled).toBe(false)
+  })
+
   it('un solo toque inscribe toda la lista y la limpia', async () => {
     const onInscribirBatch = vi.fn(async (e: LineaDeLaLista[]) => ({ agregados: e.length, fallidas: [] }))
     render(<Montar onInscribirBatch={onInscribirBatch} />)
