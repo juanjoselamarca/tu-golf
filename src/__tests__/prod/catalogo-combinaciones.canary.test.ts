@@ -11,7 +11,7 @@
 
 import { describe, it, expect } from 'vitest'
 import { createClient } from '@supabase/supabase-js'
-import { combinacionesIncompletas, contraLaDeuda, nuevesQueNoCalzan, type FichaParaAuditar } from '@/golf/courses/combinaciones-coherentes'
+import { combinacionesIncompletas, contraLaDeuda, esFichaAuditable, nuevesQueNoCalzan, type FichaParaAuditar, type FilaDeCatalogoParaAuditar } from '@/golf/courses/combinaciones-coherentes'
 import { paginar } from './paginar'
 
 const supabaseUrl = process.env.SUPABASE_URL ?? process.env.NEXT_PUBLIC_SUPABASE_URL
@@ -29,17 +29,16 @@ describe('canario de catálogo — los nueves de cada combinación calzan', () =
 
   it('ninguna combinación FedeGolf activa tiene un nueve de otro lado, fuera de la deuda conocida', async () => {
     const [fichas, hoyos] = await Promise.all([
-      paginar<{ id: string; nombre: string; fedegolf_club_id: number }>('courses', (desde, hasta) =>
+      // Solo `fuente` en SQL (para no traer el catálogo entero); el resto lo decide esFichaAuditable, el mismo
+      // predicado que el test del seed.
+      paginar<FilaDeCatalogoParaAuditar & { id: string; nombre: string }>('courses', (desde, hasta) =>
         supabase
           .from('courses')
-          .select('id, nombre, fedegolf_club_id')
+          .select('id, nombre, fuente, activa, parent_id, fedegolf_club_id')
           .eq('fuente', 'fedegolf')
-          .eq('activa', true)
-          .is('parent_id', null)
-          .not('fedegolf_club_id', 'is', null)
           .order('id')
           .range(desde, hasta),
-      ),
+      ).then((filas) => filas.filter(esFichaAuditable)),
       paginar<{ course_id: string; numero: number; par: number; stroke_index: number | null }>('course_holes', (desde, hasta) =>
         supabase.from('course_holes').select('course_id, numero, par, stroke_index').order('id').range(desde, hasta),
       ),

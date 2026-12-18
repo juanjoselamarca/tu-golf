@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { combinacionesIncompletas, contraLaDeuda, DEUDA_CONOCIDA_DE_COMBINACIONES, nuevesQueNoCalzan, type FichaParaAuditar, type NueveQueNoCalza } from './combinaciones-coherentes'
+import { combinacionesIncompletas, contraLaDeuda, DEUDA_CONOCIDA_DE_COMBINACIONES, esFichaAuditable, nuevesQueNoCalzan, type FichaParaAuditar, type NueveQueNoCalza } from './combinaciones-coherentes'
 
 // Los tres nueves de C.G. Rocas De Santo Domingo (club FedeGolf 17), con el SI de ida (de vuelta es +1), tal como
 // están en el catálogo (lectura de prod, 18-dic-2026).
@@ -130,5 +130,17 @@ describe('combinacionesIncompletas — lo que nuevesQueNoCalzan no puede auditar
 
   it('una cancha entera (no combinación) no se mira acá', () => {
     expect(combinacionesIncompletas([{ ...sana, id: 'antigua', nombre: 'C.G. Rocas De Santo Domingo - Antigua (VARONES)', hoyos: [] }])).toEqual([])
+  })
+})
+
+describe('esFichaAuditable — el universo del canario y del seed', () => {
+  const base = { fuente: 'fedegolf', activa: true, parent_id: null, fedegolf_club_id: 17 }
+  it('FedeGolf activa, sin padre y con club: sí; cualquier otra cosa: no (activa null tampoco)', () => {
+    expect(esFichaAuditable(base)).toBe(true)
+    expect(esFichaAuditable({ ...base, activa: null })).toBe(false)
+    expect(esFichaAuditable({ ...base, activa: false })).toBe(false)
+    expect(esFichaAuditable({ ...base, fuente: 'manual' })).toBe(false)
+    expect(esFichaAuditable({ ...base, parent_id: 'p' })).toBe(false)
+    expect(esFichaAuditable({ ...base, fedegolf_club_id: null })).toBe(false)
   })
 })

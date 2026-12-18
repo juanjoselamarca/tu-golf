@@ -72,6 +72,22 @@ function esperadoDe(apariciones: Aparicion[], valor: (a: Aparicion) => string | 
   return [...new Set(otros)].join(' o ')
 }
 
+/** Las columnas de `courses` que decide `esFichaAuditable`. */
+export interface FilaDeCatalogoParaAuditar {
+  fuente: string | null
+  activa: boolean | null
+  parent_id: string | null
+  fedegolf_club_id: number | null
+}
+
+/**
+ * ¿Entra a la auditoría de combinaciones? Ficha FedeGolf activa, de club conocido y no recorrido hijo. Fuente única
+ * del canario de prod y del test del seed: los dos miran el mismo universo.
+ */
+export function esFichaAuditable<T extends FilaDeCatalogoParaAuditar>(f: T): f is T & { fedegolf_club_id: number } {
+  return f.fuente === 'fedegolf' && f.activa === true && f.parent_id == null && f.fedegolf_club_id != null
+}
+
 /** Los nueves de combinaciones FedeGolf que no calzan con sus otras apariciones (en el club, en ambos géneros). */
 export function nuevesQueNoCalzan(fichas: readonly FichaParaAuditar[]): NueveQueNoCalza[] {
   const porNueve = new Map<string, Aparicion[]>()
