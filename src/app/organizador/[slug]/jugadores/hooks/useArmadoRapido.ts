@@ -311,8 +311,8 @@ export function useArmadoRapido({ tournament, players, lados, horario, gruposFij
    * Deshace un «Armar grupos»: borra lo que creó y saca a los que sumó a un grupo que ya existía (ese grupo conserva la
    * hora que recibió). Relee antes: si otro organizador metió a alguien en un grupo creado, borrarlo lo dejaría sin
    * grupo sin que nadie lo note; ahí no se toca nada. false = se puede reintentar.
-   * No restaura el HCP del comité que el armado borró (`cambioQuienIntegraElEquipo`): ese HCP era de otro equipo, y
-   * el aviso «Revisa el HCP del equipo» ya le dijo al comité que lo vuelva a fijar.
+   * Solo lo ofrece «Armar parejas/grupos» (ArmarGrupos); la pantalla «Equipos» no tiene deshacer. Ahí el armado solo
+   * borra el HCP del comité de un grupo vacío reutilizado (sin equipo al que pertenecía), y deshacer no lo restaura.
    */
   const deshacerArmado = async (hecho: ArmadoHecho): Promise<boolean> => {
     if (gruposFijos || ocupado) return false
