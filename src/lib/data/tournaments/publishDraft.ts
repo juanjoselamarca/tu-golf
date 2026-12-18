@@ -26,7 +26,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { TournamentConfig } from '@/lib/draft/types'
 import { captureError } from '@/lib/error-tracking'
-import { esTablaAusente, isDataRejection } from '@/lib/data/pg-errors'
+import { esColumnaAusente, esTablaAusente, isDataRejection } from '@/lib/data/pg-errors'
 import { TOURNAMENT_ADMIN_ROLE } from '@/golf/torneo/permissions'
 import { fichaVigenteParaGuardar } from '@/lib/data/courses'
 import { mapCategoryForInsert } from './categories'
@@ -75,6 +75,19 @@ export interface PublishDraftMeta {
 }
 
 /**
+ * Inserta la fila del torneo. Si la base todavía no tiene `first_tee_time` (migración 20261218120000 esperando
+ * aprobación), reintenta sin esa columna: el torneo se crea igual y el panel parte de la hora por defecto. Cualquier
+ * otro error se devuelve tal cual (el slug repetido lo maneja `insertarConSlugLimpio`).
+ */
+export async function insertarTorneoTolerante(service: WriterClient, fila: TournamentInsertRow & { id?: string }) {
+  const intento = await service.from('tournaments').insert(fila).select('id, slug').single()
+  if (!esColumnaAusente(intento.error, 'first_tee_time')) return intento
+  void captureError(intento.error, { context: 'publishDraft.first_tee_time_ausente', level: 'warning' })
+  const { first_tee_time: _sinColumna, ...sinPrimeraSalida } = fila
+  return service.from('tournaments').insert(sinPrimeraSalida).select('id, slug').single()
+}
+
+/**
  * Inserta el torneo y sus hijos. Lanza `PublishError` con el paso que falló
  * (`categories: ...`, `tournament_rounds: ...`) después de compensar.
  */
@@ -96,7 +109,7 @@ export async function publishTournamentFromConfig(
       code,
     })
     if (meta.tournamentId) fila.id = meta.tournamentId
-    return service.from('tournaments').insert(fila).select('id, slug').single()
+    return insertarTorneoTolerante(service, fila)
   }
   const { data: tour, error: tErr } = meta.slug
     ? await insertarCon(meta.slug)

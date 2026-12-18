@@ -2,24 +2,21 @@
 
 // src/app/organizador/nuevo/DraftHeader.tsx
 //
-// Encabezado del editor del torneo, dirección «Programa del club» (17-dic-2026):
-// - Lámina: la foto del torneo o, sin una, la de la galería (decorativa, sin texto encima).
-// - Línea de estado: «Borrador · <estado del guardado>» y los avatares de quienes editan.
-// - Título: el nombre del torneo en Playfair, editable con un toque (Enter guarda, Esc vuelve).
+// Encabezado de «Nuevo torneo» (diseño v4, pantallas 1 a 3): flecha para volver a Mis torneos y el título centrado.
+// A la derecha, solo cuando hay algo que decir: el estado del guardado (guardando, sin conexión…) y los avatares si
+// edita más de uno. Debajo, las filas de problema del guardado (siempre visibles: en celular no hay hover).
+// El nombre del torneo se escribe en «Lo básico» (antes también se editaba acá: un concepto, un campo).
 
-import { useEffect, useRef, useState } from 'react'
-import type { TournamentConfig } from '@/lib/draft/types'
+import Link from 'next/link'
+import { ArrowLeft } from 'lucide-react'
 import type { SyncStatus, CollaboratorInfo } from '@/lib/draft/store'
 import { SessionExpiredRow, SyncChip, SyncProblemRow } from './components/DraftSyncStatus'
 import type { EventoNuevo } from './evento-nuevo'
-import { fotoDeLaLamina } from '@/lib/eventos/galeria-de-portada'
 
 export interface DraftHeaderProps {
   draftId: string
   /** «Evento de dos formatos»: volver a entrar tras vencer la sesión no saca al borrador de su evento. */
   evento?: EventoNuevo | null
-  config: TournamentConfig
-  applyChange: (partial: Partial<TournamentConfig>) => void
   syncStatus: SyncStatus
   pendingCount: number
   collaborators: CollaboratorInfo[]
@@ -29,93 +26,47 @@ export interface DraftHeaderProps {
   unsavedCount?: number
   /** Salida garantizada: descarta lo no guardado y vuelve a lo del server. */
   onDiscardUnsaved?: () => void
+  /**
+   * En los pasos 2 y 3 la flecha vuelve al paso anterior (no sale del torneo a medio armar): su nombre y la acción.
+   * Sin esto (paso 1), la flecha sale a Mis torneos.
+   */
+  volverAlPaso?: { titulo: string; onVolver: () => void } | null
 }
 
 export function DraftHeader({
   draftId,
   evento = null,
-  config,
-  applyChange,
   syncStatus,
   pendingCount,
   collaborators,
   statusMessage,
   unsavedCount = 0,
   onDiscardUnsaved,
+  volverAlPaso = null,
 }: DraftHeaderProps) {
-  const [editing, setEditing] = useState(false)
-  const [draft, setDraft] = useState(config.name ?? '')
-  const inputRef = useRef<HTMLInputElement>(null)
-
-  // Mantener sincronizado el draft local si el config externo cambió y no estamos editando.
-  useEffect(() => {
-    if (!editing) setDraft(config.name ?? '')
-  }, [config.name, editing])
-
-  useEffect(() => {
-    if (editing) inputRef.current?.focus()
-  }, [editing])
-
-  const commit = () => {
-    setEditing(false)
-    const next = draft.trim()
-    if (next !== (config.name ?? '')) {
-      applyChange({ name: next })
-    }
-  }
-
-  const nombre = config.name?.trim()
-  const foto = fotoDeLaLamina(config.cover_image_url)
-
+  // Guardado al día: no se dice nada (el mockup no lleva estado; tampoco «Guardado» tras cada cambio). Guardando,
+  // sin conexión o con problemas, sí.
+  const conEstado = (syncStatus !== 'idle' && syncStatus !== 'saved') || pendingCount > 0
   return (
     <header style={containerStyle}>
-      <div style={{ ...laminaStyle, backgroundImage: `url("${foto.replace(/"/g, "%22")}")` }} aria-hidden="true" />
-
-      <div style={estadoStyle}>
-        <span style={estadoTextoStyle}>
-          Borrador
-          <span aria-hidden="true">·</span>
-          <SyncChip status={syncStatus} pendingCount={pendingCount} />
-        </span>
-        <CollaboratorAvatars collaborators={collaborators} />
+      <div style={barraStyle}>
+        {volverAlPaso ? (
+          <button type="button" onClick={volverAlPaso.onVolver} style={{ ...volverStyle, ...botonSinFondoStyle }} aria-label={`Volver a ${volverAlPaso.titulo}`}>
+            <ArrowLeft size={24} strokeWidth={2} aria-hidden="true" />
+          </button>
+        ) : (
+          <Link href="/organizador" style={volverStyle} aria-label="Volver a Mis torneos">
+            <ArrowLeft size={24} strokeWidth={2} aria-hidden="true" />
+          </Link>
+        )}
+        <h1 style={tituloStyle}>Nuevo torneo</h1>
+        <div style={derechaStyle}>
+          {conEstado && <SyncChip status={syncStatus} pendingCount={pendingCount} />}
+          {collaborators.length > 1 && <CollaboratorAvatars collaborators={collaborators} />}
+        </div>
       </div>
 
-      {editing ? (
-        <input
-          ref={inputRef}
-          type="text"
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onBlur={commit}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault()
-              commit()
-            } else if (e.key === 'Escape') {
-              setDraft(config.name ?? '')
-              setEditing(false)
-            }
-          }}
-          placeholder="Torneo sin nombre"
-          aria-label="Nombre del torneo"
-          style={inputStyle}
-          maxLength={120}
-        />
-      ) : (
-        <h1 style={tituloStyle}>
-          <button
-            type="button"
-            style={{ ...nameButtonStyle, color: nombre ? 'var(--text)' : 'var(--text-3)' }}
-            onClick={() => setEditing(true)}
-            aria-label={`${nombre || 'Torneo sin nombre'}, cambiar el nombre`}
-          >
-            {nombre || 'Torneo sin nombre'}
-          </button>
-        </h1>
-      )}
-
       {(syncStatus === 'invalid' || syncStatus === 'rejected') && (
-        // Visible siempre (no un title=): en celular no hay hover.
         <SyncProblemRow
           message={statusMessage ?? 'Hay cambios que no se pudieron guardar.'}
           unsavedCount={unsavedCount}
@@ -158,74 +109,53 @@ function CollaboratorAvatars({ collaborators }: { collaborators: CollaboratorInf
 const containerStyle: React.CSSProperties = {
   display: 'flex',
   flexDirection: 'column',
-  gap: 4,
+  gap: 8,
   fontFamily: '"DM Sans", sans-serif',
 }
 
-// Lámina: foto de cancha sin texto encima (la excepción del velo es solo de BandaDelEvento).
-const laminaStyle: React.CSSProperties = {
-  height: 'clamp(120px, 24vw, 200px)',
-  borderRadius: 12,
-  backgroundColor: 'var(--bg-surface)',
-  backgroundSize: 'cover',
-  backgroundPosition: 'center 62%',
-  marginBottom: 12,
-}
-
-const estadoStyle: React.CSSProperties = {
-  display: 'flex',
+// Tres columnas: la flecha, el título centrado en la pantalla y el estado (mismo ancho a cada lado).
+const barraStyle: React.CSSProperties = {
+  display: 'grid',
+  gridTemplateColumns: '1fr auto 1fr',
   alignItems: 'center',
-  justifyContent: 'space-between',
-  gap: 12,
-  minHeight: 28,
+  minHeight: 56,
+  margin: '-16px -16px 0',
+  padding: '0 8px',
+  borderBottom: '1px solid var(--border-md)',
 }
 
-const estadoTextoStyle: React.CSSProperties = {
+const volverStyle: React.CSSProperties = {
+  justifySelf: 'start',
   display: 'inline-flex',
   alignItems: 'center',
-  flexWrap: 'wrap',
-  gap: 6,
-  fontSize: 13,
-  color: 'var(--text-2)',
-  minWidth: 0,
+  justifyContent: 'center',
+  width: 44,
+  height: 44,
+  color: 'var(--text)',
+}
+
+const botonSinFondoStyle: React.CSSProperties = {
+  appearance: 'none',
+  padding: 0,
+  border: 'none',
+  background: 'transparent',
+  cursor: 'pointer',
 }
 
 const tituloStyle: React.CSSProperties = {
   margin: 0,
-  fontFamily: 'var(--font-playfair)',
-  fontSize: 28,
-  fontWeight: 600,
-  lineHeight: 1.15,
-}
-
-// El nombre largo baja de línea entero (nunca se corta con «…»): el h1 es el único lugar donde se lee.
-const nameButtonStyle: React.CSSProperties = {
-  appearance: 'none',
-  background: 'transparent',
-  border: 'none',
-  padding: '4px 0',
-  margin: 0,
-  minHeight: 44,
-  font: 'inherit',
-  cursor: 'pointer',
-  textAlign: 'left',
-  overflowWrap: 'anywhere',
-}
-
-const inputStyle: React.CSSProperties = {
-  fontFamily: 'var(--font-playfair)',
-  fontSize: 28,
-  fontWeight: 600,
-  lineHeight: 1.15,
-  padding: '6px 8px',
-  margin: '0 -8px',
-  border: '1px solid var(--brand-on-bg)',
-  borderRadius: 8,
-  background: 'var(--bg-surface)',
+  fontSize: 17,
+  fontWeight: 700,
   color: 'var(--text)',
-  outline: 'none',
+}
+
+const derechaStyle: React.CSSProperties = {
+  justifySelf: 'end',
+  display: 'flex',
+  alignItems: 'center',
+  gap: 8,
+  paddingRight: 8,
   minWidth: 0,
-  width: 'calc(100% + 16px)',
 }
 
 const avatarsStyle: React.CSSProperties = {

@@ -150,3 +150,14 @@ describe('explicacionDelHcpPct — la misma en crear y editar', () => {
     }
   })
 })
+
+describe('Editar torneo no deja un Back 9 que el formato no juega', () => {
+  it('desde un formato que sale por el 10 (scramble, foursome) solo se elige otro que también sale por el 10', async () => {
+    const { formatosParaElegirAlEditar: elegibles } = await import('./edicion-del-torneo')
+    const { vuelveAlFront } = await import('./dos-formatos')
+    const { SHARED_BALL_FORMAT_KEYS } = await import('@/golf/formats')
+    for (const desde of SHARED_BALL_FORMAT_KEYS) {
+      for (const a of elegibles(desde)) expect(vuelveAlFront(9, 10, a.value), `${desde} → ${a.value}`).toBe(false)
+    }
+  })
+})

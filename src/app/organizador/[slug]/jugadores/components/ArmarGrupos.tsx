@@ -10,7 +10,7 @@ import { isMatchPlayFormat, isTeamFormat, resolveFormatoJuego } from '@/golf/for
 import { presentacionHandicapInscrito } from '@/golf/handicap-index-range'
 import { listaCorta, maxJugadoresDelGrupo, tamanoDeEquipoConfigurado } from '@/golf/torneo/gestion-en-juego'
 import { esScrambleDeParejas, JUGADORES_DEL_TRIO } from '@/golf/torneo/trio-de-parejas'
-import { gruposPorSalidaPorDefecto, HORA_DE_INICIO_POR_DEFECTO, INTERVALO_DE_SALIDA_POR_DEFECTO, unidadDelGrupo } from '@/golf/torneo/salidas'
+import { gruposPorSalidaPorDefecto, INTERVALO_DE_SALIDA_POR_DEFECTO, primeraSalidaDelTorneo, unidadDelGrupo } from '@/golf/torneo/salidas'
 import { inscritoAprobado } from '@/golf/tournament-status'
 import { ladoDeLaCategoria, ladosDeLaCopa } from '@/lib/data/tournaments/copa'
 import { nombreDelInscrito } from '@/lib/data/tournaments/motivo-para-no-iniciar'
@@ -60,7 +60,9 @@ function Armado({ players, groups, categories, tournament, avisar }: Props & { t
   const [deA, setDeA] = useState<number>(TAMANOS_DE_SALIDA[0])
   const [cambiando, setCambiando] = useState(false)
   const [hecho, setHecho] = useState<ArmadoHecho | null>(null)
-  const [inicio, setInicio] = useState(HORA_DE_INICIO_POR_DEFECTO)
+  // La primera salida que el organizador eligió al crear el torneo; sin elegir (o sin la columna), la de siempre.
+  const primeraSalida = primeraSalidaDelTorneo(tournament.first_tee_time)
+  const [inicio, setInicio] = useState(primeraSalida)
   const { irA } = usePestanaDelPanel(tournament.status)
   // El estado `ocupado` se lee igual en dos toques del mismo cuadro: cada jugador quedaría en dos grupos.
   const tapGuard = useTapGuard()
@@ -187,7 +189,7 @@ function Armado({ players, groups, categories, tournament, avisar }: Props & { t
               {!haySalidas && (
                 <label style={{ display: 'grid', gap: 8, fontSize: 13, color: 'var(--text-2)', justifyItems: 'start' }}>
                   Primera salida
-                  <input type="time" value={inicio} onChange={(e) => setInicio(e.target.value || HORA_DE_INICIO_POR_DEFECTO)} style={{ ...inputStyle, minHeight: 44, fontSize: 16, width: 140 }} />
+                  <input type="time" value={inicio} onChange={(e) => setInicio(e.target.value || primeraSalida)} style={{ ...inputStyle, minHeight: 44, fontSize: 16, width: 140 }} />
                 </label>
               )}
               {equipos && orden === 'indice' && <p style={{ margin: 0, fontSize: 14, color: 'var(--text-2)' }}>Quedan equilibrados: los más bajos con los más altos.</p>}

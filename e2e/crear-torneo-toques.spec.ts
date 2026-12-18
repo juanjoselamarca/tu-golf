@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test'
 import { adminDePruebas, simulacionHabilitada } from './helpers/simulacion-lb/base'
 import { getTestUserId } from './helpers/ronda-fixture'
 import { ContadorDeToques, esperarListoParaIniciar } from './helpers/contador-de-toques'
-import { borrarTorneosDePrueba, capturar, EQUIPOS, fechaEn, listaParaPegar, PREFIJO_TOQUES } from './helpers/crear-torneo-toques'
+import { borrarTorneosDePrueba, capturar, EQUIPOS, fechaEn, listaParaPegar, PREFIJO_TOQUES, sembrarCanchaDeSiempre } from './helpers/crear-torneo-toques'
 
 /**
  * Cuántos toques cuesta dejar un torneo listo para iniciar (misión del 16-dic-2026,
@@ -19,7 +19,11 @@ test.setTimeout(6 * 60_000)
 
 const NOMBRE_A = `${PREFIJO_TOQUES} Individual`
 
-test.beforeAll(async () => { await borrarTorneosDePrueba(adminDePruebas()) })
+test.beforeAll(async () => {
+  await borrarTorneosDePrueba(adminDePruebas())
+  // El organizador de verdad ya jugó en su club: el paso «Cancha» le propone la de su último torneo.
+  await sembrarCanchaDeSiempre(adminDePruebas())
+})
 test.afterAll(async () => { await borrarTorneosDePrueba(adminDePruebas()) })
 
 function revisarTecho(escenario: keyof typeof TECHO, t: ContadorDeToques, avisos: string[]) {
@@ -39,9 +43,19 @@ async function editorAbierto(page: Page, paso?: string) {
   await capturar(page, `editor-recien-abierto${paso ? '-segundo' : ''}`)
 }
 
+/** Paso «Cancha»: la de su último torneo ya viene propuesta; si no, el buscador abre con el cursor. */
 async function elegirCancha(page: Page, t: ContadorDeToques) {
+  await expect(page.getByTestId('paso-cancha-club').or(page.getByRole('textbox', { name: 'Buscar cancha' }))).toBeVisible({ timeout: 15_000 })
+  if (await page.getByTestId('paso-cancha-club').isVisible()) {
+    await expect(page.getByTestId('paso-cancha-club')).toContainText('Leones')
+    return
+  }
   await t.escribir(page.getByRole('textbox', { name: 'Buscar cancha' }), 'Leones', 'Buscar cancha')
   await t.tocar(page.locator('div[style*="cursor: pointer"]').filter({ hasText: /Leones/ }).first(), 'Elegir la cancha')
+}
+
+async function siguiente(page: Page, t: ContadorDeToques) {
+  await t.tocar(page.getByRole('button', { name: 'Siguiente', exact: true }), 'Siguiente')
 }
 
 async function crear(page: Page, t: ContadorDeToques) {
@@ -90,8 +104,10 @@ async function torneoIndividual(page: Page, t: ContadorDeToques, nombre: string)
   await editorAbierto(page)
   await t.escribir(page.locator('#t-name'), nombre, 'Nombre')
   await t.fecha(page.locator('#t-date'), fechaEn(7), 'Fecha')
-  await t.tocar(page.getByRole('button', { name: 'Neto', exact: true }), 'Neto')
+  await siguiente(page, t)
   await elegirCancha(page, t)
+  await siguiente(page, t)
+  await t.tocar(page.getByRole('button', { name: 'Neto', exact: true }), 'Neto')
   await crear(page, t)
 }
 
@@ -114,6 +130,7 @@ test('A con 100 · cuesta los mismos toques que con 24', async ({ page }) => {
 test('B · evento de dos torneos: Ryder y parejas', async ({ page }) => {
   const t = new ContadorDeToques()
   await abrirNuevoTorneo(page, t)
+  await t.tocar(page.getByTestId('nuevo-otras-formas'), 'Otras formas de empezar')
   await t.tocar(page.getByTestId('nuevo-evento-dos-formatos'), 'Evento de dos torneos')
   await t.escribir(page.getByTestId('nuevo-evento-nombre'), `${PREFIJO_TOQUES} Evento`, 'Nombre del evento')
   await t.tocar(page.getByTestId('nuevo-evento-empezar'), 'Crear el torneo 1')
@@ -121,17 +138,23 @@ test('B · evento de dos torneos: Ryder y parejas', async ({ page }) => {
   await editorAbierto(page)
   await t.escribir(page.locator('#t-name'), `${PREFIJO_TOQUES} Ryder`, 'Nombre')
   await t.fecha(page.locator('#t-date'), fechaEn(14), 'Fecha')
-  await t.tocar(page.getByRole('button', { name: 'Match Play', exact: true }), 'Formato')
-  await t.tocar(page.getByRole('button', { name: 'Neto', exact: true }), 'Neto')
-  await t.elegir(page.locator('#t-mp-bracket'), { label: 'Por equipos (copa)' }, 'Por equipos (copa)')
+  await siguiente(page, t)
+  await elegirCancha(page, t)
+  await siguiente(page, t)
+  await t.tocar(page.getByRole('radio', { name: 'Match Play', exact: true }), 'Formato')
+  await t.tocar(page.getByRole('button', { name: 'Dos equipos', exact: true }), 'Dos equipos')
+  // «Dos equipos» deja el cursor en el primero: escribirlo no cuesta un toque.
+  await expect(page.getByRole('textbox', { name: 'Equipo 1', exact: true })).toBeFocused()
   await t.escribir(page.getByRole('textbox', { name: 'Equipo 1', exact: true }), EQUIPOS[0], 'Nombre de un equipo')
   await t.escribir(page.getByRole('textbox', { name: 'Equipo 2', exact: true }), EQUIPOS[1], 'Nombre de un equipo')
-  await elegirCancha(page, t)
+  await t.tocar(page.getByRole('button', { name: 'Neto', exact: true }), 'Neto')
   await crear(page, t)
 
   await editorAbierto(page, 'Torneo 2 de 2')
   await t.escribir(page.locator('#t-name'), `${PREFIJO_TOQUES} Parejas`, 'Nombre')
-  await t.tocar(page.getByRole('button', { name: 'Scramble', exact: true }), 'Formato')
+  // Fecha y cancha vienen del torneo 1: se salta directo a «Cómo se juega».
+  await t.tocar(page.getByTestId('paso-como'), 'Paso «Cómo se juega»')
+  await t.tocar(page.getByRole('radio', { name: 'Scramble', exact: true }), 'Formato')
   await t.tocar(page.getByRole('button', { name: 'Neto', exact: true }), 'Neto')
   await crear(page, t)
 
@@ -222,18 +245,19 @@ test('un borrador viejo se abre con lo suyo, y asomarse a «Crear torneo» no de
   await editorAbierto(page)
   expect(await cuantos()).toBe(antes)
 
-  await page.getByTestId('nuevo-evento-dos-formatos').click()
-  await expect(page.getByTestId('nuevo-evento-nombre')).toBeFocused()
-  await capturar(page, 'evento-en-el-editor')
-  await page.getByRole('button', { name: 'Cancelar' }).click()
+  // «Otras formas de empezar» abre todas las otras formas de empezar, el evento de dos torneos incluido.
   await page.getByTestId('nuevo-otras-formas').click()
   await expect(page.getByRole('heading', { name: 'Empezar con plantilla' })).toBeVisible()
   await capturar(page, 'otras-formas')
+  await page.getByTestId('nuevo-evento-dos-formatos').click()
+  await expect(page.getByTestId('nuevo-evento-nombre')).toBeFocused()
+  await capturar(page, 'evento-en-el-editor')
   await page.getByRole('button', { name: 'Volver al torneo' }).click()
   await expect(page.locator('#t-name')).toHaveValue('')
 
   // Lo que ya escribió entra con él al evento; y dentro del evento se puede seguir otro borrador.
   await page.locator('#t-name').fill(`${PREFIJO_TOQUES} Escrito antes`)
+  await page.getByTestId('nuevo-otras-formas').click()
   await page.getByTestId('nuevo-evento-dos-formatos').click()
   await page.getByTestId('nuevo-evento-nombre').fill(`${PREFIJO_TOQUES} Evento tardío`)
   await page.getByTestId('nuevo-evento-empezar').click()
@@ -252,6 +276,7 @@ test('un borrador viejo se abre con lo suyo, y asomarse a «Crear torneo» no de
   await page.getByRole('link', { name: new RegExp(viejo) }).click()
   await expect(page.locator('#t-name')).toHaveValue(viejo, { timeout: 30_000 })
   await expect(page.locator('#t-date')).toHaveValue(fechaEn(30))
+  await page.getByTestId('paso-como').click()
   await expect(page.getByRole('button', { name: 'Neto', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByTestId('nuevo-otras-formas')).toHaveCount(0)
 })

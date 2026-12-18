@@ -4,7 +4,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn() }))
 
 import { createInitialConfig } from '@/lib/draft/initial-config'
-import { fetchDatosDelNuevoTorneo, fetchPrimerTorneoDelEvento } from './nuevo-torneo'
+import { canchaHabitualDelCatalogo, fetchDatosDelNuevoTorneo, fetchPrimerTorneoDelEvento } from './nuevo-torneo'
 import { fetchBorradoresDelOrganizador } from './tournaments/lista-organizador'
 
 type Resp = { data?: unknown; error?: { code?: string; message: string } | null }
@@ -22,7 +22,7 @@ function cliente(respuestas: Record<string, Resp[]>) {
         const v = lista[Math.min(i, lista.length - 1)]
         return { data: v.data ?? null, error: v.error ?? null }
       }
-      for (const op of ['select', 'eq', 'in', 'or', 'order', 'limit', 'range']) cadena[op] = () => cadena
+      for (const op of ['select', 'eq', 'in', 'or', 'not', 'order', 'limit', 'range']) cadena[op] = () => cadena
       cadena.maybeSingle = () => Promise.resolve(resolver())
       cadena.then = (ok: (v: unknown) => unknown, ko?: (e: unknown) => unknown) => Promise.resolve(resolver()).then(ok, ko)
       return cadena
@@ -66,6 +66,23 @@ describe('borradores en blanco', () => {
   it('sin ninguno en blanco, no hay qué reusar', async () => {
     const r = await fetchDatosDelNuevoTorneo(cliente({ tournament_drafts: [{ data: [fila('copa', copa)] }], courses: [{ data: [] }], course_tees: [{ data: [] }] }), 'u1')
     expect(r.borradorEnBlancoId).toBeNull()
+  })
+})
+
+describe('cancha habitual (paso «Cancha»)', () => {
+  const leones = { id: 'c-leones', nombre: 'C.G. Los Leones', ciudad: 'Las Condes', par_total: 72, course_rating: null }
+  it('propone la cancha de su último torneo si está en el catálogo', async () => {
+    // tournaments responde en orden: recientes, sin empezar, el último creado.
+    const r = await fetchDatosDelNuevoTorneo(cliente({ courses: [{ data: [leones] }], course_tees: [{ data: [] }], tournaments: [{ data: [] }, { data: [] }, { data: [{ course_id: 'c-leones' }] }] }), 'u1')
+    expect(r.canchaHabitualId).toBe('c-leones')
+  })
+  it('sin torneos, con una cancha que ya no está o sin poder leer, no propone nada', async () => {
+    const sinTorneos = await fetchDatosDelNuevoTorneo(cliente({ courses: [{ data: [leones] }], course_tees: [{ data: [] }], tournaments: [{ data: [] }] }), 'u1')
+    expect(sinTorneos.canchaHabitualId).toBeNull()
+    const conError = await fetchDatosDelNuevoTorneo(cliente({ courses: [{ data: [leones] }], course_tees: [{ data: [] }], tournaments: [{ data: [] }, { data: [] }, { error: { message: 'x' } }] }), 'u1')
+    expect(conError.canchaHabitualId).toBeNull()
+    expect(canchaHabitualDelCatalogo('borrada', [leones])).toBeNull()
+    expect(canchaHabitualDelCatalogo(null, [leones])).toBeNull()
   })
 })
 
