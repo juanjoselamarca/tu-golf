@@ -6,6 +6,7 @@ import { TarjetaDeInscripcion, type VarianteDeInscripcion } from './TarjetaDeIns
 import { SeccionParaJugar } from './SeccionParaJugar'
 import { SeccionSiLoNecesitas } from './SeccionSiLoNecesitas'
 import { fraseDelInicio } from './PieDeInicio'
+import { lasBases } from './PanelAntesDeIniciar'
 
 vi.mock('next/link', () => ({ default: ({ href, children, ...r }: { href: string; children: React.ReactNode }) => <a href={href} {...r}>{children}</a> }))
 
@@ -131,6 +132,43 @@ describe('SeccionSiLoNecesitas', () => {
     expect(screen.getByText('Cupo editable')).toBeTruthy()
     fireEvent.click(screen.getByTestId('fila-bases'))
     expect(screen.queryByText('Cupo editable')).toBeNull()
+  })
+
+  it('aria-controls apunta a un contenedor que existe aunque esté plegado (hidden)', () => {
+    render(<SeccionSiLoNecesitas filas={[{ clave: 'bases', titulo: 'Bases del torneo', detalle: 'Cupo 16', contenido: <p>Cupo editable</p> }]} />)
+    const id = screen.getByTestId('fila-bases').getAttribute('aria-controls')
+    const contenedor = document.getElementById(id ?? '')
+    expect(contenedor).not.toBeNull()
+    expect(contenedor?.hidden).toBe(true)
+    fireEvent.click(screen.getByTestId('fila-bases'))
+    expect(contenedor?.hidden).toBe(false)
+  })
+
+  it('una fila informativa no es link ni botón y no lleva flecha', () => {
+    render(<SeccionSiLoNecesitas filas={[{ clave: 'hcp', titulo: 'Hándicap de juego', detalle: '85 % del HCP', ir: { tipo: 'info' } }]} />)
+    const filaHcp = screen.getByTestId('fila-hcp')
+    expect(filaHcp.tagName).toBe('DIV')
+    expect(filaHcp.querySelector('svg')).toBeNull()
+    expect(screen.queryByRole('button')).toBeNull()
+    expect(screen.queryByRole('link')).toBeNull()
+  })
+})
+
+describe('lasBases', () => {
+  const hacer = { cupo: 'CUPO', aLosInscritos: vi.fn() }
+  it('mientras se lee el evento espera: no navega, no despliega, no afirma un cupo', () => {
+    expect(lasBases({ cargando: true, enEvento: false, cupo: 16 }, hacer)).toEqual({ detalle: 'Revisando…', ir: { tipo: 'info' } })
+  })
+  it('sin evento (o con la lectura fallida) despliega el cupo', () => {
+    expect(lasBases({ cargando: false, enEvento: false, cupo: 16 }, hacer)).toEqual({ detalle: 'Cupo 16', contenido: 'CUPO' })
+    expect(lasBases({ cargando: false, enEvento: false, cupo: null }, hacer).detalle).toBe('Sin cupo')
+  })
+  it('en un evento lleva a los inscritos', () => {
+    const b = lasBases({ cargando: false, enEvento: true, cupo: 16 }, hacer)
+    expect(b.detalle).toBe('Lista del comité · sin cupo')
+    expect(b.contenido).toBeUndefined()
+    if (b.ir?.tipo === 'tocar') b.ir.onTocar()
+    expect(hacer.aLosInscritos).toHaveBeenCalledOnce()
   })
 })
 

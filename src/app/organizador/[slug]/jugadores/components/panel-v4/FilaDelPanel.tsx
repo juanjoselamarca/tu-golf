@@ -5,10 +5,11 @@ import type { CSSProperties, ReactNode } from 'react'
 import { Check, ChevronRight, Plus } from '@/components/icons'
 import type { EstadoDeFila } from '@/lib/data/tournaments/para-jugar'
 
-/** Qué pasa al tocar la fila: ir a otra pantalla, o abrir/cerrar lo suyo debajo. */
+/** Qué pasa al tocar la fila: ir a otra pantalla, abrir/cerrar lo suyo debajo, o nada (solo informa, sin flecha). */
 export type AccionDeLaFila =
   | { tipo: 'ir'; href: string }
   | { tipo: 'tocar'; onTocar: () => void; expandida?: boolean; controla?: string }
+  | { tipo: 'info' }
 
 interface Props {
   titulo: string
@@ -55,7 +56,7 @@ export function FilaDelPanel({ titulo, detalle, estado = null, pendientes = null
         <span style={{ ...DETALLE, ...(estado === 'falta' ? { color: 'var(--error-fg)', fontWeight: 600 } : null) }}>{detalle}</span>
       </span>
       <span aria-hidden="true" style={{ color: 'var(--text-3)', display: 'grid', placeItems: 'center' }}>
-        {fin === 'mas' ? <Plus style={{ width: 20, height: 20 }} strokeWidth={1.75} /> : (
+        {accion.tipo === 'info' ? null : fin === 'mas' ? <Plus style={{ width: 20, height: 20 }} strokeWidth={1.75} /> : (
           <ChevronRight
             style={{ width: 20, height: 20, transition: 'transform 150ms', transform: accion.tipo === 'tocar' && accion.expandida ? 'rotate(90deg)' : undefined }}
             strokeWidth={1.75}
@@ -64,6 +65,7 @@ export function FilaDelPanel({ titulo, detalle, estado = null, pendientes = null
       </span>
     </>
   )
+  if (accion.tipo === 'info') return <div data-testid={testId} data-estado={estado ?? undefined} style={estilo}>{contenido}</div>
   if (accion.tipo === 'ir') {
     return <Link href={accion.href} data-testid={testId} data-estado={estado ?? undefined} style={estilo}>{contenido}</Link>
   }

@@ -3,9 +3,8 @@
 import type { ReactNode } from 'react'
 import { hcpPctDelTorneo } from '@/golf/core/playing-handicap'
 import { modoDeJuego } from '@/golf/core/rules'
-import { isSharedBallFormat, resolveFormatoJuego } from '@/golf/formats'
 import { buildInvitacionAlTorneoShare } from '@/golf/share/payload'
-import { shareableText } from '@/golf/share/whatsapp'
+import { whatsappShareUrl } from '@/golf/share/whatsapp'
 import type { unionPendienteDeLaUrl } from '@/lib/dos-formatos-cliente'
 import type { DondeSeArregla } from '@/lib/data/tournaments/para-jugar'
 import { useCapitanesDeLaCopa } from '../../hooks/useCapitanesDeLaCopa'
@@ -23,7 +22,6 @@ import { UnirEnEvento } from '../UnirEnEvento'
 import { EnlaceDelPanel } from '../PiezasDelPaso'
 import { CabezaDelTorneo } from './CabezaDelTorneo'
 import type { AccionDeLaFila } from './FilaDelPanel'
-import { PildoraSugerido } from './FilaDelPanel'
 import { SeccionParaJugar } from './SeccionParaJugar'
 import { SeccionSiLoNecesitas, type FilaOpcional } from './SeccionSiLoNecesitas'
 import { TarjetaDeInscripcion, type VarianteDeInscripcion } from './TarjetaDeInscripcion'
@@ -60,31 +58,43 @@ interface Props {
  * necesitas · Opcional». Cada fila lleva a lo que ya existe; lo de la pestaña Preparar que el mockup no muestra
  * (cupo, administradores, el evento de dos formatos) se abre desde su fila. El pie va aparte (`PieDeInicio`).
  */
+/**
+ * La fila «Bases del torneo». En un evento la lista la arma el comité: un tope de inscritos no aplica (simulación LB
+ * Open 09-dic) y la fila lleva a los inscritos. Mientras se lee si es de un evento, la fila espera: ni navega ni
+ * despliega, y su detalle no afirma un cupo que quizás no aplica. Si la lectura falló y no se sabe de un evento, el
+ * cupo se ofrece igual (el aviso del evento, con su «Reintentar», va arriba en el mismo panel).
+ */
+export function lasBases(
+  d: { cargando: boolean; enEvento: boolean; cupo: number | null },
+  hacer: { cupo: ReactNode; aLosInscritos: () => void },
+): Pick<FilaOpcional, 'detalle' | 'contenido' | 'ir'> {
+  if (d.enEvento) return { detalle: 'Lista del comité · sin cupo', ir: { tipo: 'tocar', onTocar: hacer.aLosInscritos } }
+  if (d.cargando) return { detalle: 'Revisando…', ir: { tipo: 'info' } }
+  return { detalle: d.cupo != null ? `Cupo ${d.cupo}` : 'Sin cupo', contenido: hacer.cupo }
+}
+
 export function PanelAntesDeIniciar(p: Props) {
   const { tournament: t, irA } = p
   const accionDe = (donde: DondeSeArregla): AccionDeLaFila =>
     donde === 'editar' ? { tipo: 'ir', href: `/organizador/${t.slug}/editar` } : { tipo: 'tocar', onTocar: () => irA(donde) }
   const invitacion = buildInvitacionAlTorneoShare({ tournamentName: t.name, slug: t.slug, portada: p.inscripcion.portada })
   const vinculo = p.dosFormatos.vinculo
-  const formato = resolveFormatoJuego(t)
 
   const bases: FilaOpcional = {
     clave: 'bases',
     titulo: 'Bases del torneo',
-    detalle: vinculo ? 'Lista del comité · sin cupo' : p.inscripcion.cupo != null ? `Cupo ${p.inscripcion.cupo}` : 'Sin cupo',
-    // En un evento la lista la arma el comité: un tope de inscritos no aplica (simulación LB Open 09-dic). Sin saber
-    // todavía si es de un evento, no se ofrece.
-    contenido: !vinculo && !p.dosFormatos.cargando && !p.dosFormatos.errorDeCarga
-        ? <CupoSection slug={t.slug} initialMax={t.max_players ?? null} approvedCount={p.inscripcion.aprobados} />
-        : undefined,
-    ir: { tipo: 'tocar', onTocar: () => irA('inscritos') },
+    ...lasBases({ cargando: p.dosFormatos.cargando, enEvento: vinculo != null, cupo: p.inscripcion.cupo }, {
+      cupo: <CupoSection slug={t.slug} initialMax={t.max_players ?? null} approvedCount={p.inscripcion.aprobados} />,
+      aLosInscritos: () => irA('inscritos'),
+    }),
   }
   const hcp: FilaOpcional | null = modoDeJuego(t.modo_juego) === 'neto' ? {
     clave: 'hcp',
     titulo: 'Hándicap de juego',
-    detalle: <>{hcpPctDelTorneo(t)} % del HCP{t.hcp_pct == null && <PildoraSugerido />}</>,
-    // El HCP de la pareja (bola compartida) se fija en los grupos; el de cada jugador, en los inscritos.
-    ir: { tipo: 'tocar', onTocar: () => irA(isSharedBallFormat(formato) ? 'grupos' : 'inscritos') },
+    detalle: `${hcpPctDelTorneo(t)} % del HCP`,
+    // Informativa: el % se fija al crear y hoy no se edita después (llega con el PR de editar). Sin «sugerido»: no
+    // hay nada que confirmar.
+    ir: { tipo: 'info' },
   } : null
   // Lo que existe hoy y no es para jugar (decisión CTO 17-dic): la hoja de salida, los administradores y el evento.
   const herramientas: FilaOpcional = {
@@ -105,7 +115,7 @@ export function PanelAntesDeIniciar(p: Props) {
   return (
     <>
       <CabezaDelTorneo nombre={t.name} cancha={p.cancha} fecha={t.date_start ?? null} />
-      <TarjetaDeInscripcion {...p.inscripcion} hrefInvitar={`https://wa.me/?text=${encodeURIComponent(shareableText(invitacion))}`} />
+      <TarjetaDeInscripcion {...p.inscripcion} hrefInvitar={whatsappShareUrl(invitacion)} />
       {/* Una unión al evento que no alcanzó a hacerse (o el evento que no se pudo leer) se avisa a la vista. */}
       {!vinculo && (p.unionPendiente || p.dosFormatos.errorDeCarga) && (
         <div style={{ marginTop: 16 }}>

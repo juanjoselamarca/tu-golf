@@ -26,11 +26,12 @@ export function SeccionSiLoNecesitas({ filas }: { filas: FilaOpcional[] }) {
         const expandida = abierta === f.clave
         const accion: AccionDeLaFila = f.contenido
           ? { tipo: 'tocar', onTocar: () => setAbierta(expandida ? null : f.clave), expandida, controla: id }
-          : f.ir ?? { tipo: 'tocar', onTocar: () => {} }
+          : f.ir ?? { tipo: 'info' }
         return (
           <div key={f.clave}>
             <FilaDelPanel testId={`fila-${f.clave}`} titulo={f.titulo} detalle={f.detalle} accion={accion} fin={f.fin} />
-            {f.contenido && expandida && <div id={id} style={{ padding: '8px 0 16px' }}>{f.contenido}</div>}
+            {/* Siempre presente (`aria-controls` apunta a algo que existe); plegado, `hidden`. */}
+            {f.contenido && <div id={id} hidden={!expandida} style={{ padding: '8px 0 16px' }}>{expandida ? f.contenido : null}</div>}
           </div>
         )
       })}
