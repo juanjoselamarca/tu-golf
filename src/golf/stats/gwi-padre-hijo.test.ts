@@ -54,3 +54,45 @@ describe('gwiPadreHijo: bordes', () => {
     expect(gwiPadreHijo([])).toEqual({})
   })
 })
+
+// Bug del en vivo del Padre-Hijo (16-dic): dos parejas terminadas en −4, la tabla ya las desempató (countback) y el GWI
+// mostraba 50 / 50 con flechas cruzadas. Entre terminadas el desempate ya está decidido.
+describe('gwiPadreHijo: empate en el 1º y desempate del torneo', () => {
+  const T = (id: string, neto: number, desempate?: number): ParejaParaGwi => ({ id, neto, hoyosPorJugar: 0, desempate })
+
+  it('dos terminadas empatadas que el desempate separó: la que lo gana se lleva el empate, la otra 0 (sin 50 / 50)', () => {
+    // R y C terminadas en −4 (R gana el desempate); V en +1 con 1 hoyo por jugar y D lejos: nadie más alcanza −4.
+    const g = gwiPadreHijo([T('r', -4, 1), T('c', -4, 2), P('v', 1, 8), P('d', 5, 8)])
+    expect(g).toEqual({ r: 99, c: 0, v: 0, d: 0 })
+  })
+
+  it('el orden de la lista no importa: manda el lugar del desempate', () => {
+    const g = gwiPadreHijo([T('c', -4, 2), T('r', -4, 1), P('v', 1, 8)])
+    expect(g.r).toBe(99)
+    expect(g.c).toBe(0)
+  })
+
+  it('la pareja en juego que puede empatar sigue repartiendo en partes iguales con la ganadora del desempate', () => {
+    // V en −3 con 1 hoyo: birdie (36 %) empata en −4 con R y C. Countback de V desconocido: R y V se reparten ese
+    // empate en partes iguales; C ya perdió contra R y no se lleva nada.
+    const p = probabilidadesPadreHijo([T('r', -4, 1), T('c', -4, 2), P('v', -3, 8)])
+    expect(p.c).toBe(0)
+    expect(p.v).toBeCloseTo(0.04 + 0.36 / 2, 12)
+    expect(p.r).toBeCloseTo(0.48 + 0.12 + 0.36 / 2, 12)
+    expect(p.r + p.c + p.v).toBeCloseTo(1, 12)
+  })
+
+  it('terminadas que el desempate NO separó (mismo lugar): reparto en partes iguales', () => {
+    expect(gwiPadreHijo([T('r', -4, 1), T('c', -4, 1), P('v', 1, 8)])).toEqual({ r: 50, c: 50, v: 0 })
+  })
+
+  it('sin dato del desempate: el comportamiento de siempre (partes iguales)', () => {
+    expect(gwiPadreHijo([T('r', -4), T('c', -4), P('v', 1, 8)])).toEqual({ r: 50, c: 50, v: 0 })
+    expect(gwiPadreHijo([T('r', -4, 1), T('c', -4), P('v', 1, 8)])).toEqual({ r: 50, c: 50, v: 0 })
+  })
+
+  it('el desempate de una pareja que todavía juega no se usa', () => {
+    const conDato: ParejaParaGwi = { ...P('v', -3, 8), desempate: 1 }
+    expect(probabilidadesPadreHijo([T('r', -4, 2), conDato])).toEqual(probabilidadesPadreHijo([T('r', -4), P('v', -3, 8)]))
+  })
+})
