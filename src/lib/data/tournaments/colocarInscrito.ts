@@ -13,6 +13,7 @@
 // (`miembrosQueCompiten`, el mismo conteo de la RPC) y la fila nueva con `filaDeHandicapDeTorneo` (la del inicio).
 // Plan: docs/superpowers/plans/2026-11-18-gestion-en-juego-814.md (D1-D14).
 
+import { canchaDeLosTeesDelTorneo } from '@/golf/tournament-rounds'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { captureError } from '@/lib/error-tracking'
 import { isSharedBallFormat, resolveFormatoJuego } from '@/golf/formats'
@@ -478,7 +479,7 @@ export async function colocarInscrito(
     const compartida = isSharedBallFormat(resolveFormatoJuego(torneo))
     // Con destino puede nacer una fila: necesita el tee del inscrito. Si no se puede leer, no se escribe nada.
     const teesDelTorneo = destinoId
-      ? await contextoTeesDelTorneo(svc, (await fetchRoundPlayConfig(svc, torneo, 1)).courseId ?? null, torneo.tees ?? null)
+      ? await contextoTeesDelTorneo(svc, canchaDeLosTeesDelTorneo(torneo), torneo.tees ?? null)
       : null
 
     for (let intento = 1; intento <= MAX_REINTENTOS_COLOCAR; intento++) {

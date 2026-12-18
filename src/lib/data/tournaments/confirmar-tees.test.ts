@@ -67,7 +67,7 @@ describe('confirmarTeesDelTorneo', () => {
     expect(r).toMatchObject({ estado: 'ok', tablaDeSi: 'ok' })
     expect(porJugador((r as { tees: TeeAConfirmar[] }).tees)).toEqual(lista)
     expect(mockValidar.mock.calls.map((c) => c[2]).sort()).toEqual(['azul', 'blanco'])
-    expect(mockValidar).toHaveBeenCalledWith(svc, 'cancha', 'azul')
+    expect(mockValidar).toHaveBeenCalledWith(svc, expect.objectContaining({ course_id: 'cancha' }), 'azul')
     expect(updates).toHaveLength(2)
     expect(updates[0]).toMatchObject({ update: { tee_id: 'azul' }, in: [['id', ['p1', 'p3']]], eq: [['tournament_id', 't1']], is: [['tee_id', null]] })
     expect(updates[1]).toMatchObject({ update: { tee_id: 'blanco' }, in: [['id', ['p2']]] })

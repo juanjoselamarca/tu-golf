@@ -299,7 +299,7 @@ describe('guest-join · tee de salida', () => {
   it('válido: se escribe en el MISMO update del vínculo', async () => {
     const res = await POST(req(undefined, { teeId: TEE }), params)
     expect(res.status).toBe(200)
-    expect(validarTee).toHaveBeenCalledWith(expect.anything(), 'c1', TEE)
+    expect(validarTee).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ course_id: 'c1' }), TEE)
     expect(ops.map(o => o.values)).toEqual([{ pending_user_id: GUEST, tee_id: TEE }])
   })
 

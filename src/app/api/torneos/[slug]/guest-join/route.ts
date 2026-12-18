@@ -111,7 +111,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ slug: st
     if (teeId === null || inscrito.tee_id === teeId) return {}
     if (inscrito.tee_id === null && torneoSinEmpezar(tournament.status)) {
       try {
-        if (await validarTeeDelTorneo(admin, tournament.course_id, teeId) === 'ok') {
+        if (await validarTeeDelTorneo(admin, tournament, teeId) === 'ok') {
           // Si el comité le puso uno entre medio, no hay fila que tocar: queda el del comité y se avisa.
           const { data, error } = await admin.from('players').update({ tee_id: teeId })
             .eq('id', inscrito.id).is('tee_id', null).select('id')
@@ -180,7 +180,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ slug: st
   if (teeId !== null) {
     let validacion: ValidacionDeTee
     try {
-      validacion = await validarTeeDelTorneo(admin, tournament.course_id, teeId)
+      validacion = await validarTeeDelTorneo(admin, tournament, teeId)
     } catch (err) {
       return lecturaFallida(err, 'guest-join.tee')
     }

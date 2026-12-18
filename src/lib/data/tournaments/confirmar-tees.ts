@@ -35,7 +35,7 @@ export async function confirmarTeesDelTorneo(
   for (const t of lista) porTee.set(t.teeId, [...(porTee.get(t.teeId) ?? []), t.playerId])
 
   try {
-    const validaciones = await Promise.all([...porTee.keys()].map((tee) => validarTeeDelTorneo(svc, torneo.course_id, tee)))
+    const validaciones = await Promise.all([...porTee.keys()].map((tee) => validarTeeDelTorneo(svc, torneo, tee)))
     if (validaciones.some((v) => v !== 'ok')) return { estado: 'tee_ajeno' }
   } catch (err) {
     void captureError(err, { context: 'torneo.confirmar-tees.validar', meta: { torneoId: torneo.id } })

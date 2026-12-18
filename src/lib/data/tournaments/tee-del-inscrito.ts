@@ -7,18 +7,23 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { z } from 'zod'
 import { contextoTeesDelTorneo } from './tabla-si-del-match'
 import { torneoSinEmpezar } from '@/golf/tournament-status'
+import { canchaDeLosTeesDelTorneo } from '@/golf/tournament-rounds'
 import { elTeeDecideElHcp, faltaElTeeDelHcp, type InscritoConTee } from '@/golf/courses/jugadores-sin-tee'
 
 export type ValidacionDeTee = 'ok' | 'no_existe' | 'otra_cancha'
 
 export const MENSAJE_TEE_AJENO = 'Ese tee no es de la cancha del torneo. Elige otro.'
 
-/** Un error de lectura LANZA: «no pude preguntar» no es «tee ajeno». */
+/**
+ * Un error de lectura LANZA: «no pude preguntar» no es «tee ajeno». La cancha es la de los tees del torneo
+ * (`canchaDeLosTeesDelTorneo`, la misma del gate de inicio): el caller pasa el torneo, nunca un course_id suelto.
+ */
 export async function validarTeeDelTorneo(
   svc: Pick<SupabaseClient, 'from'>,
-  courseId: string | null,
+  torneo: { course_id: string | null },
   teeId: unknown,
 ): Promise<ValidacionDeTee> {
+  const courseId = canchaDeLosTeesDelTorneo(torneo)
   const id = z.string().uuid().safeParse(teeId)
   if (!id.success) return 'no_existe'
   const { data, error } = await svc.from('course_tees').select('course_id').eq('id', id.data).maybeSingle()
@@ -50,6 +55,6 @@ export async function quitarElTeeLoDejaSinHcp(
   inscrito: InscritoConTee,
 ): Promise<boolean> {
   if (torneoSinEmpezar(torneo.status) || !elTeeDecideElHcp(torneo.hcp_calc_mode, torneo.modo_juego)) return false
-  const { courseTees } = await contextoTeesDelTorneo(svc, torneo.course_id, torneo.tees)
+  const { courseTees } = await contextoTeesDelTorneo(svc, canchaDeLosTeesDelTorneo(torneo), torneo.tees)
   return faltaElTeeDelHcp({ ...inscrito, tee_id: null }, courseTees, torneo.tees)
 }

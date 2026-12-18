@@ -1,5 +1,6 @@
 'use client'
 
+import { canchaDeLosTeesDelTorneo } from '@/golf/tournament-rounds'
 import { useCallback, useEffect, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { quitarUnionPendienteDeLaUrl, unionPendienteDeLaUrl } from '@/lib/dos-formatos-cliente'
@@ -197,7 +198,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories,
     })
 
   // Antes del ciclo de vida: su motivo pre-clic también frena al que no tiene tee (`motivoSinTee`).
-  const tees = useTees({ slug: tournament.slug, courseId: tournament.course_id })
+  const tees = useTees({ slug: tournament.slug, courseId: canchaDeLosTeesDelTorneo(tournament) })
   const {
     starting, preparandoInicio, closing, deleting, opening, allRoundsClosed,
     checkAllRoundsClosed, handleStartTournament,

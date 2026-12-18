@@ -136,7 +136,7 @@ export async function PATCH(
   if (tee_id !== null) {
     let validacion: ValidacionDeTee
     try {
-      validacion = await validarTeeDelTorneo(supabase, (t as { course_id: string | null }).course_id, tee_id)
+      validacion = await validarTeeDelTorneo(supabase, t as { course_id: string | null }, tee_id)
     } catch (err) {
       void captureError(err, { context: 'api.players.patch_tee.validar', meta: { playerId: params.playerId, tee_id } })
       return NextResponse.json({ error: 'update_failed' }, { status: 500 })

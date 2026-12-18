@@ -5,6 +5,7 @@
 // llega sin categoría y, sin esto, la copa no tiene marcador. Escribe con service role (la ruta ya validó que es el
 // organizador). La categoría tiene que ser del mismo torneo; null la quita.
 
+import { canchaDeLosTeesDelTorneo } from '@/golf/tournament-rounds'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { teePropioVuelveASugerido, type InscritoParaTee } from '@/golf/courses/tee-sugerido'
 import { torneoSinEmpezar } from '@/golf/tournament-status'
@@ -74,7 +75,7 @@ async function teeVuelveASugerido(
     const { data: t, error } = await svc.from('tournaments').select('course_id, tees, status').eq('id', torneoId).maybeSingle()
     if (error || !t) throw error ?? new Error('torneo no encontrado')
     const torneo = t as { course_id: string | null; tees: string | null; status: string | null }
-    const ctx = await contextoTeesDelTorneo(svc, torneo.course_id, torneo.tees)
+    const ctx = await contextoTeesDelTorneo(svc, canchaDeLosTeesDelTorneo(torneo), torneo.tees)
     return teePropioVuelveASugerido(
       antes, { ...antes, categories: nueva },
       { tournamentTeesGlobal: torneo.tees, courseTees: ctx.courseTees },

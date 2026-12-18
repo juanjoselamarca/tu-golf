@@ -146,7 +146,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ slug: st
   if (teeId !== null) {
     let validacion: ValidacionDeTee
     try {
-      validacion = await validarTeeDelTorneo(admin, tournament.course_id, teeId)
+      validacion = await validarTeeDelTorneo(admin, tournament, teeId)
     } catch (err) {
       void captureError(err, { context: 'api.organizador.players.validar_tee', meta: { slug: params.slug, teeId } })
       return NextResponse.json({ error: 'lookup_failed', message: 'No se pudo revisar el tee. Intenta de nuevo.' }, { status: 500 })
