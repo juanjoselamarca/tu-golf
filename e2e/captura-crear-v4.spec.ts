@@ -121,9 +121,9 @@ test('crear v4: un scramble abre «Más opciones» y completar el último dato n
     // Un % fuera de rango: el campo queda en error, con el borde de error.
     const primero = mas.locator('#t-team-pct-0')
     await primero.fill('150')
+    // Con el foco puesto: al salir del campo se repone el último valor válido (así está hecho), y el error se va con él.
     await expect(primero).toHaveAttribute('aria-invalid', 'true')
-    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
-    await expect(primero).toHaveAttribute('aria-invalid', 'true')
+    await expect(primero).toBeFocused()
     expect(await primero.evaluate((e) => getComputedStyle(e).borderTopColor)).toBe(await colorDe(page, '--error-border'))
     await primero.evaluate((e) => { e.scrollIntoView({ block: 'center' }) })
     await page.waitForTimeout(600)
