@@ -71,13 +71,6 @@ export function hcpPctEditable(status: string | null | undefined, hasScores: boo
   return !hasScores && torneoSinEmpezar(status)
 }
 
-/** Por qué el hándicap de juego ya no se cambia; null si se puede (`hcpPctEditable`). */
-export function motivoDelHcpPctFijo(status: string | null | undefined, hasScores: boolean): string | null {
-  if (hcpPctEditable(status, hasScores)) return null
-  if (hasScores) return 'Ya hay golpes anotados: cambiarlo cambiaría resultados ya jugados.'
-  return 'Ya no se puede cambiar: el torneo empezó.'
-}
-
 /** La explicación bajo el selector del % (crear y editar dicen lo mismo). */
 export function explicacionDelHcpPct(formato: string | null | undefined): string {
   return formato === 'best_ball'

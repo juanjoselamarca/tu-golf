@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   errorDeLaFechaDeInicio, errorDeLosNombresDeEquipos, explicacionDelHcpPct, formatosParaElegirAlEditar, hcpPctEditable,
-  motivoDelHcpPctFijo, motivoDeLaModalidadFija, motivoDeLosEquiposFijos,
+  motivoDeLaModalidadFija, motivoDeLosEquiposFijos,
   motivoDelFormatoFijo,
 } from './edicion-del-torneo'
 
@@ -85,17 +85,14 @@ describe('hcpPctEditable — el % se cambia mientras el torneo no empieza (PR 2b
   it('borrador e inscripción abierta sin golpes: se puede', () => {
     expect(hcpPctEditable('draft', false)).toBe(true)
     expect(hcpPctEditable('open', false)).toBe(true)
-    expect(motivoDelHcpPctFijo('open', false)).toBeNull()
   })
   it('en juego, cerrado o publicado: no (las tarjetas ya heredaron el %)', () => {
     for (const s of ['in_progress', 'closed', 'published']) {
       expect(hcpPctEditable(s, false)).toBe(false)
-      expect(motivoDelHcpPctFijo(s, false)).toBe('Ya no se puede cambiar: el torneo empezó.')
     }
   })
   it('con golpes anotados no, aunque el estado diga borrador; sin estado no se asume que se puede', () => {
     expect(hcpPctEditable('draft', true)).toBe(false)
-    expect(motivoDelHcpPctFijo('draft', true)).toMatch(/golpes anotados/)
     expect(hcpPctEditable(null, false)).toBe(false)
   })
 })

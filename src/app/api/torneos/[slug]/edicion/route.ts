@@ -37,7 +37,7 @@ const bodySchema = z.object({
 
 const RESPUESTA: Record<Exclude<ResultadoDeGuardarEdicion['estado'], 'ok' | 'dato-invalido'>, { status: number; message: string }> = {
   'cambio-de-estado': { status: 409, message: MENSAJE_CAMBIO_DE_ESTADO },
-  'con-golpes': { status: 409, message: 'Ya hay golpes anotados: el formato, los hoyos, la modalidad y la cancha quedan fijos. Recarga la página.' },
+  'con-golpes': { status: 409, message: 'Ya hay golpes anotados: el formato, los hoyos, la modalidad, el hándicap de juego y la cancha quedan fijos. Recarga la página.' },
   'formato-invalido': { status: 400, message: 'Ese formato no se puede elegir para este torneo.' },
   'hcp-pct-fijo': { status: 409, message: 'El torneo ya empezó: el hándicap de juego queda fijo. Recarga la página.' },
   rechazado: { status: 500, message: 'No se guardó. Revisa tu señal e intenta de nuevo.' },

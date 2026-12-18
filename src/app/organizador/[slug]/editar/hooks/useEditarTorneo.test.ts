@@ -3,7 +3,7 @@ import { describe, it, expect, vi } from 'vitest'
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }))
 
-import { avisoDeTees, mensajeDelRechazo } from './useEditarTorneo'
+import { avisoDeTees, hcpPctAlAbrir, hcpPctQueViaja, mensajeDelRechazo } from './useEditarTorneo'
 
 describe('mensajeDelRechazo', () => {
   it('manda el mensaje del servidor', () => expect(mensajeDelRechazo(409, 'El torneo cambió de estado, recarga la página.')).toBe('El torneo cambió de estado, recarga la página.'))
@@ -24,3 +24,19 @@ describe('avisoDeTees', () => {
     expect(avisoDeTees(3)).toMatch(/3 jugadores/)
   })
 })
+
+describe('hcpPctAlAbrir / hcpPctQueViaja', () => {
+  it('abre con el guardado; sin valor o fuera de las opciones, con 100 (así juega)', () => {
+    expect(hcpPctAlAbrir(85)).toBe(85)
+    expect(hcpPctAlAbrir(null)).toBe(100)
+    expect(hcpPctAlAbrir(60)).toBe(100)
+  })
+  it('viaja solo si se ve y cambió', () => {
+    expect(hcpPctQueViaja({ seVe: true, elegido: 85, guardado: 100 })).toBe(85)
+    expect(hcpPctQueViaja({ seVe: true, elegido: 100, guardado: 100 })).toBeUndefined()
+    expect(hcpPctQueViaja({ seVe: false, elegido: 85, guardado: 100 })).toBeUndefined()
+    // Guardado fuera de las opciones (juega al 100): elegir 100 lo deja escrito como corresponde.
+    expect(hcpPctQueViaja({ seVe: true, elegido: 100, guardado: 60 })).toBe(100)
+  })
+})
+

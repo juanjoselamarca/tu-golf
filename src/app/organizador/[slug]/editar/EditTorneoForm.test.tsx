@@ -20,7 +20,7 @@ const responde = (status: number, body: unknown) => fetchMock.mockResolvedValueO
 const enviado = () => JSON.parse((fetchMock.mock.calls[0][1] as { body: string }).body) as Record<string, unknown>
 
 const torneo = (status: string, has_scores = false, over: Partial<TorneoParaEditar> = {}): TorneoParaEditar => ({
-  id: 't1', name: 'Padre-Hijo', slug: 'padre-hijo', format: 'scramble', modo_juego: 'neto', hole_count: 9,
+  id: 't1', name: 'Padre-Hijo', slug: 'padre-hijo', format: 'scramble', modo_juego: 'neto', hcp_pct: 100, hole_count: 9,
   hoyo_inicio: null, date_start: '2026-12-10', date_end: '2026-12-10', total_rounds: 1, fecha_ronda_2: null,
   tees_etiqueta: 'por jugador', cover_image_url: null,
   courses: { id: 'c1', nombre: 'La Dehesa' }, has_scores, status, categorias: [], ...over,
@@ -267,3 +267,71 @@ describe('EditTorneoForm — guardar y volver', () => {
     expect(screen.getByRole('link', { name: 'Azul, en Inscritos' })).toBeTruthy()
   })
 })
+
+describe('EditTorneoForm — hándicap de juego (PR 2b: se cambia antes de iniciar)', () => {
+  const stroke = (status: string, over: Partial<TorneoParaEditar> = {}) => torneo(status, false, { format: 'stroke_play', hole_count: 18, ...over })
+  const grupoHcp = () => screen.queryByRole('group', { name: 'Hándicap de juego' })
+
+  it.each(['draft', 'open'])('neto "%s": las seis opciones, el guardado marcado y el 100 «sugerido»; elegir 85 lo envía', async (status) => {
+    responde(200, { ok: true, teesSinEquivalente: 0 })
+    render(<EditTorneoForm tournament={stroke(status)} courses={[]} />)
+    expect(grupoHcp()).toBeTruthy()
+    const cien = screen.getByRole('button', { name: '100 %, sugerido' })
+    expect(cien.getAttribute('aria-pressed')).toBe('true')
+    for (const p of [95, 90, 85, 80, 75]) expect(boton(`${p} %`)).toBeTruthy()
+    fireEvent.click(boton('85 %')!)
+    expect(boton('85 %')!.getAttribute('aria-pressed')).toBe('true')
+    enviar()
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    expect(enviado()).toMatchObject({ hcpPct: 85 })
+  })
+
+  it('sin tocarlo no viaja (lo guardado no se toca)', async () => {
+    responde(200, { ok: true, teesSinEquivalente: 0 })
+    render(<EditTorneoForm tournament={stroke('open', { hcp_pct: 90 })} courses={[]} />)
+    expect(boton('90 %')!.getAttribute('aria-pressed')).toBe('true')
+    enviar()
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    expect(enviado()).not.toHaveProperty('hcpPct')
+  })
+
+  it('gross: no se ofrece; en borrador, pasar a neto lo muestra con el % GUARDADO (gross no lo pisó)', async () => {
+    responde(200, { ok: true, teesSinEquivalente: 0 })
+    render(<EditTorneoForm tournament={stroke('draft', { modo_juego: 'gross', hcp_pct: 85 })} courses={[]} />)
+    expect(grupoHcp()).toBeNull()
+    fireEvent.click(boton('Neto')!)
+    expect(boton('85 %')!.getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(boton('75 %')!)
+    // Vuelve a gross: el control se va y el % elegido no viaja.
+    fireEvent.click(boton('Gross')!)
+    expect(grupoHcp()).toBeNull()
+    enviar()
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    expect(enviado()).not.toHaveProperty('hcpPct')
+  })
+
+  it('scramble neto: no se ofrece (el equipo tiene su propia asignación)', () => {
+    render(<EditTorneoForm tournament={torneo('draft')} courses={[]} />)
+    expect(grupoHcp()).toBeNull()
+    expect(screen.queryByText('Hándicap de juego')).toBeNull()
+  })
+
+  it.each(['in_progress', 'closed'])('torneo "%s": fijo (el motivo lo dice la Modalidad, una vez), sin opciones, y no viaja', async (status) => {
+    responde(200, { ok: true, teesSinEquivalente: 0 })
+    render(<EditTorneoForm tournament={stroke(status, { hcp_pct: 85 })} courses={[]} />)
+    expect(grupoHcp()).toBeNull()
+    expect(screen.getByText('85 % del HCP')).toBeTruthy()
+    expect(screen.getAllByText('Ya no se puede cambiar: el torneo empezó.')).toHaveLength(1)
+    enviar()
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    expect(enviado()).not.toHaveProperty('hcpPct')
+  })
+
+  it('con golpes en borrador: fijo (las tarjetas ya puntuaron con ese %)', () => {
+    render(<EditTorneoForm tournament={torneo('draft', true, { format: 'stroke_play', hole_count: 18 })} courses={[]} />)
+    expect(grupoHcp()).toBeNull()
+    expect(screen.getByText('Hándicap de juego')).toBeTruthy()
+    expect(screen.getByText('100 % del HCP')).toBeTruthy()
+  })
+})
+

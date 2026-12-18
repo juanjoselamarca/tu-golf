@@ -10,6 +10,9 @@ import { formatLabel, nombreDelModo, type ModoJuego } from '@/golf/core/rules'
 import { MENSAJE_NETO_PRO } from '@/golf/billing/modo-por-plan'
 import { isMatchPlayFormat } from '@/golf/formats'
 import { opcionesDeHoyosDelTorneo } from '@/golf/torneo/opciones-de-hoyos'
+import { HCP_PCT_OPCIONES } from '@/golf/core/playing-handicap'
+import { explicacionDelHcpPct } from '@/golf/torneo/edicion-del-torneo'
+import { PildoraSugerido } from '@/components/PildoraSugerido'
 import { rutaPanelDelTorneo } from '@/golf/torneo/entrada-del-evento'
 import { ladoDeLaCategoria, ladosDeLaCopa } from '@/lib/data/tournaments/copa'
 import { EQUIPO_DE_COPA } from '@/lib/torneo/colores-de-copa'
@@ -182,6 +185,33 @@ export default function EditTorneoForm({ tournament, courses }: Props) {
                   })}
                 </div>
                 {e.netoBloqueado && <p style={nota}>{MENSAJE_NETO_PRO}</p>}
+              </div>
+            )}
+            {/* `id`: la fila «Hándicap de juego» del panel llega acá (`#editar-hcp-pct`). */}
+            {e.muestraHcpPct && (
+              <div id="editar-hcp-pct" style={{ scrollMarginTop: 16 }}>
+                {e.hcpPctFijo ? (
+                  <FilaFija titulo="Hándicap de juego">{e.hcpPct} % del HCP</FilaFija>
+                ) : (
+                  <>
+                    <span id="editar-hcp-pct-etiqueta" style={etiqueta}>Hándicap de juego</span>
+                    <div role="group" aria-labelledby="editar-hcp-pct-etiqueta" aria-describedby="editar-hcp-pct-nota" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                      {HCP_PCT_OPCIONES.map((pct) => {
+                        const activa = e.hcpPct === pct
+                        const sugerido = pct === e.hcpPctDelFormato
+                        return (
+                          <button key={pct} type="button" aria-pressed={activa} onClick={() => e.setHcpPct(pct)}
+                            aria-label={sugerido ? `${pct} %, sugerido` : undefined}
+                            style={{ ...opcion(activa), flex: '1 1 auto', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, whiteSpace: 'nowrap' }}>
+                            {pct} %
+                            {sugerido && <PildoraSugerido />}
+                          </button>
+                        )
+                      })}
+                    </div>
+                    <p id="editar-hcp-pct-nota" style={nota}>{explicacionDelHcpPct(e.format)}</p>
+                  </>
+                )}
               </div>
             )}
             {lados && e.equiposEditables ? (

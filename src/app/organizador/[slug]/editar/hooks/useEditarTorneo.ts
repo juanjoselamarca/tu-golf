@@ -14,9 +14,10 @@ import type { NetoFeature } from '@/golf/billing/plans'
 import { opcionDeHoyosActual } from '@/golf/torneo/opciones-de-hoyos'
 import { rutaPanelDelTorneo } from '@/golf/torneo/entrada-del-evento'
 import {
-  errorDeLaFechaDeInicio, errorDeLosNombresDeEquipos, formatosParaElegirAlEditar, motivoDeLaModalidadFija, motivoDeLosEquiposFijos,
-  motivoDelFormatoFijo,
+  errorDeLaFechaDeInicio, errorDeLosNombresDeEquipos, formatosParaElegirAlEditar, hcpPctEditable, motivoDeLaModalidadFija,
+  motivoDeLosEquiposFijos, motivoDelFormatoFijo,
 } from '@/golf/torneo/edicion-del-torneo'
+import { HCP_PCT_DEFAULT, esHcpPctValido, formatoAdmiteHcpPct, hcpPctSugerido, type HcpPct } from '@/golf/core/playing-handicap'
 import { isMatchPlayFormat } from '@/golf/formats'
 import { captureError } from '@/lib/error-tracking'
 import {
@@ -24,7 +25,7 @@ import {
 } from '@/lib/data/tournaments/editar-torneo'
 
 export type TorneoParaEditar = Pick<TorneoDelFormularioDeEdicion,
-  'id' | 'name' | 'slug' | 'format' | 'modo_juego' | 'hole_count' | 'hoyo_inicio' | 'date_start' | 'date_end'
+  'id' | 'name' | 'slug' | 'format' | 'modo_juego' | 'hcp_pct' | 'hole_count' | 'hoyo_inicio' | 'date_start' | 'date_end'
   | 'total_rounds' | 'fecha_ronda_2' | 'tees_etiqueta' | 'cover_image_url' | 'courses' | 'status' | 'categorias'>
   & { has_scores?: boolean }
 
@@ -36,6 +37,22 @@ export function avisoDeTees(sinEquivalente: number | null): string | null {
   if (sinEquivalente === null) return 'No pudimos revisar el tee de los inscritos: revísalos en Inscritos.'
   if (sinEquivalente <= 0) return null
   return `Vuelve a elegir el tee de ${sinEquivalente} ${sinEquivalente === 1 ? 'jugador' : 'jugadores'} en Inscritos: la cancha del torneo no tiene su tee.`
+}
+
+/**
+ * El % que la pantalla muestra elegido al abrir: el GUARDADO, aunque el torneo sea gross (al pasar a neto es el que
+ * juega: gross no lo pisa). Uno fuera de las opciones juega al 100 (`hcpPctDelTorneo`) y así se muestra.
+ */
+export function hcpPctAlAbrir(guardado: number | null | undefined): HcpPct {
+  return esHcpPctValido(guardado) ? guardado : HCP_PCT_DEFAULT
+}
+
+/**
+ * El `hcpPct` que viaja al guardar: solo si el control se ve (neto, formato que lo admite, torneo sin empezar) y el
+ * organizador eligió otro que el guardado. Si no, undefined: lo guardado no se toca (gross no pisa el %).
+ */
+export function hcpPctQueViaja(a: { seVe: boolean; elegido: HcpPct; guardado: number | null | undefined }): HcpPct | undefined {
+  return a.seVe && a.elegido !== a.guardado ? a.elegido : undefined
 }
 
 /** La misma validación que hace el servidor (`errorDeLaFechaDeInicio`). */
@@ -72,6 +89,7 @@ export function useEditarTorneo(tournament: TorneoParaEditar) {
   const [equipos, setEquipos] = useState(tournament.categorias)
   const [holeCount, setHoleCount] = useState(tournament.hole_count)
   const [hoyoInicio, setHoyoInicio] = useState<number | null>(tournament.hoyo_inicio ?? 1)
+  const [hcpPct, setHcpPct] = useState<HcpPct>(hcpPctAlAbrir(tournament.hcp_pct))
   const [dateValue, setDateValue] = useState(tournament.date_start ?? '')
   const [coverUrl, setCoverUrl] = useState(tournament.cover_image_url || '')
   const [loading, setLoading] = useState(false)
@@ -96,6 +114,12 @@ export function useEditarTorneo(tournament: TorneoParaEditar) {
   const planPermite = (f: NetoFeature) => accesoNeto.loading || accesoNeto.puedeUsar(f)
   const netoBloqueado = netoBloqueadoPorPlan(format, planPermite) && modoDeJuego(tournament.modo_juego) !== 'neto'
   const opcionHoyos = opcionDeHoyosActual(holeCount, hoyoInicio, format)
+  // Hándicap de juego: se ve con la modalidad y el formato de la pantalla (pasar a neto en borrador lo muestra) y se
+  // elige mientras el torneo no empieza (`hcpPctEditable`, la misma regla que el servidor). Empezado, se ve fijo: la
+  // Modalidad, justo arriba y también fija, ya dice por qué (repetir el motivo era ruido).
+  const muestraHcpPct = modo === 'neto' && formatoAdmiteHcpPct(format)
+  const hcpPctFijo = !hcpPctEditable(tournament.status, hasScores)
+  const hcpPctDelFormato = hcpPctSugerido(format)
 
   const limpiar = () => { clearAll(); setErrorGeneral(null); setAvisoDeTeesConError(null) }
   const elegirCancha = (c: CanchaParaEditar) => { setSelectedCourse(c); setCourseSearch(c.nombre); limpiar() }
@@ -137,6 +161,7 @@ export function useEditarTorneo(tournament: TorneoParaEditar) {
           coverImageUrl: coverUrl.trim() || null,
           dateStart: dateValue,
           ...(equiposEditables ? { equipos: equipos.map((c) => ({ id: c.id, name: c.name.trim() })) } : {}),
+          hcpPct: hcpPctQueViaja({ seVe: muestraHcpPct && !hcpPctFijo, elegido: hcpPct, guardado: tournament.hcp_pct }),
           candados: { estructuraBloqueada, canchaBloqueada },
         }),
       })
@@ -167,5 +192,6 @@ export function useEditarTorneo(tournament: TorneoParaEditar) {
     modo, setModo, netoBloqueado, motivoModalidadFija, motivoEquiposFijos, equipos, renombrarEquipo, equiposEditables,
     opcionHoyos, elegirHoyos, avisoDeTeesConError, dateValue, cambiarFecha, coverUrl, setCoverUrl, loading, fieldError, guardar,
     estructuraBloqueada, motivoFormatoFijo, canchaBloqueada, hasScores, errorGeneral, avisoTrasGuardar,
+    muestraHcpPct, hcpPctFijo, hcpPct, setHcpPct, hcpPctDelFormato,
   }
 }
