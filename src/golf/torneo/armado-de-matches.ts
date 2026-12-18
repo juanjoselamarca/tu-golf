@@ -304,6 +304,8 @@ export function propuestaDeMatches(
 /**
  * La huella de una propuesta: qué matches toca, con quiénes, a qué hora y quién anota. «Usar estos matches» la compara
  * con la que calcula sobre la lista recién leída: si otra persona cambió algo entre medio, no escribe lo que no se vio.
+ * Lleva lo que la pantalla 7 muestra. El día (`dia`) no va porque la pantalla no muestra la fecha: si algún día la
+ * muestra, `dia` tiene que entrar en la huella (si no, un cambio de día pasaría sin aviso).
  */
 export function huellaDeLaPropuesta(p: PropuestaDeMatches): string {
   return JSON.stringify([

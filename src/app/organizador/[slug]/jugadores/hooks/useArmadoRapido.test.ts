@@ -44,6 +44,7 @@ vi.mock('@/lib/data/tournaments/groups', async () => ({
 
 import { useArmadoRapido } from './useArmadoRapido'
 import { propuestaDelCruce } from './entradaDelCruce'
+import { grupoDelPanel } from './useGroups'
 import { huellaDeLaPropuesta } from '@/golf/torneo/armado-de-matches'
 import { ladoDeLaCategoria } from '@/lib/data/tournaments/copa'
 
@@ -73,6 +74,44 @@ describe('useArmadoRapido · Armar matches', () => {
     db.createGroups.mockRejectedValueOnce(new Error('red'))
     await act(async () => { r = await h.result.current.armarMatches() })
     expect(r).toBe(false)
+  })
+
+  /** La huella de lo que mostraría la pantalla 7 con `filas` tal como están ahora (como la arma `usePropuestaDeMatches`). */
+  const huellaDeLaVista = () => {
+    const vista = filas.map((f) => grupoDelPanel(f as never, players))
+    const porId = new Map((players as Array<{ id: string; category_id: string }>).map((x) => [x.id, x]))
+    return huellaDeLaPropuesta(propuestaDelCruce(players, vista, (id) => ladoDeLaCategoria(porId.get(id)?.category_id, lados),
+      { organizer_id: 'org', hcp_calc_mode: 'whs', date_start: '2026-12-10' }, { inicio: '08:00', intervalo: 10, porSalida: 2 }))
+  }
+  const matchAMedias = (): Fila => ({
+    // 08:00 en Chile del 12-dic (date_start dice 10-dic), con su anotador puesto y un solo jugador.
+    id: 'm1', name: 'Match 1', tee_time: '2026-12-12T11:00:00.000Z', sort_order: 0, ronda_libre_id: null, anotador_user_id: 'u-j1',
+    tournament_group_players: [{ id: 'f1', player_id: 'j1' }],
+  })
+
+  it('pantalla 7: la vista de los grupos del panel (hora ISO, match a medias, anotador, otro día) calza con la relectura y arma', async () => {
+    filas = [matchAMedias()]
+    const vista = huellaDeLaVista()
+    const h = montar()
+    let r: boolean | undefined
+    await act(async () => { r = await h.result.current.armarMatches(vista) })
+    expect(r).toBe(true)
+    expect(showWarning).not.toHaveBeenCalledWith('La lista cambió', expect.any(String))
+    expect(db.addPlayersToGroups).toHaveBeenCalledTimes(1)
+  })
+
+  it('pantalla 7: si la lista cambia entre lo que se vio y el toque, no escribe nada', async () => {
+    filas = [matchAMedias()]
+    const vista = huellaDeLaVista()
+    // Otro teléfono completó el match con s2 entre medio.
+    filas[0].tournament_group_players.push({ id: 'f2', player_id: 's2' })
+    const h = montar()
+    let r: boolean | undefined
+    await act(async () => { r = await h.result.current.armarMatches(vista) })
+    expect(r).toBe(false)
+    expect(db.createGroups).not.toHaveBeenCalled()
+    expect(db.addPlayersToGroups).not.toHaveBeenCalled()
+    expect(showWarning).toHaveBeenCalledWith('La lista cambió', expect.any(String))
   })
 
   it('pantalla 7: con la huella de lo que se vio arma; si la lista recién leída propone otra cosa, no escribe y avisa', async () => {

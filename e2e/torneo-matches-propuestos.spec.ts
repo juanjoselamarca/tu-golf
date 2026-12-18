@@ -68,18 +68,21 @@ test('pantalla 7: la fila propone los matches, la propuesta los muestra y «Usar
       for (const li of await pantalla.getByTestId('match-propuesto').all()) {
         const [, nombre, hora] = /^(.+), sale a las (\d\d:\d\d)$/.exec((await li.getAttribute('aria-label')) ?? '') ?? []
         const pareja = (await li.getByText(/^Jugador \d+$/).allInnerTexts()).sort()
-        vistos.push(`${nombre} ${hora} ${pareja.join(' y ')}`)
+        // «Anota: tú» = el organizador; «Sin anotador» = nadie (los sembrados no tienen cuenta: así queda la base).
+        const anota = (await li.getByText(/^(Anota: .+|Sin anotador)$/).innerText()).trim()
+        const anotador = anota === 'Sin anotador' ? 'nadie' : anota === 'Anota: tú' ? org : `otra cuenta (${anota})`
+        vistos.push(`${nombre} ${hora} ${pareja.join(' y ')} · ${anotador}`)
       }
       expect(vistos).toHaveLength(6)
       await pantalla.getByRole('button', { name: 'Usar estos matches' }).click()
       await expect(pantalla).toBeHidden({ timeout: 60_000 })
       await expect(fila).not.toContainText('propuestos', { timeout: 30_000 })
       const grupos = await sinError('matches armados', admin.from('tournament_groups')
-        .select('name, tee_time, tournament_group_players(players(player_name))').eq('tournament_id', s.tournamentId)) as unknown as Array<{
-        name: string; tee_time: string | null; tournament_group_players: Array<{ players: { player_name: string | null } | null }>
+        .select('name, tee_time, anotador_user_id, tournament_group_players(players(player_name))').eq('tournament_id', s.tournamentId)) as unknown as Array<{
+        name: string; tee_time: string | null; anotador_user_id: string | null; tournament_group_players: Array<{ players: { player_name: string | null } | null }>
       }>
       const horaChile = (t: string) => new Date(t).toLocaleTimeString('es-CL', { timeZone: 'America/Santiago', hour: '2-digit', minute: '2-digit', hour12: false })
-      const escritos = grupos.map((g) => `${g.name} ${g.tee_time ? horaChile(g.tee_time) : 'sin hora'} ${g.tournament_group_players.map((x) => x.players?.player_name ?? '?').sort().join(' y ')}`)
+      const escritos = grupos.map((g) => `${g.name} ${g.tee_time ? horaChile(g.tee_time) : 'sin hora'} ${g.tournament_group_players.map((x) => x.players?.player_name ?? '?').sort().join(' y ')} · ${g.anotador_user_id ?? 'nadie'}`)
       expect(escritos.sort()).toEqual([...vistos].sort())
       await p.screenshot({ path: join(DIR, `08-despues-${tema}.png`) })
     }
