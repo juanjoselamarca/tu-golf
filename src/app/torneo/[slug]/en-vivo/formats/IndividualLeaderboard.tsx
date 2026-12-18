@@ -258,7 +258,7 @@ export default function IndividualLeaderboard({
           compacto (padding 4 px, encabezados en tipo oración, nombre sin "(M)"/"(F)"), y desde 640 px de caja se
           restaura lo ancho. Un navegador sin container queries queda en compacto con todas las columnas menos Cat.
           Lo que no cabe se reacomoda, no se pierde: Cat sale primero (bajo 420 px; el filtro de categoría está en la
-          barra), y el HCP baja a una segunda línea bajo el nombre (con 7 columnas bajo 350 px; siempre bajo 320 px). */}
+          barra), y el HCP baja a una segunda línea bajo el nombre (con 7 columnas bajo 360 px, o sea en todo teléfono, igual en el en vivo a 390 que en la hoja «Ver ejemplo»; siempre bajo 320 px). */}
       <style>{`
         .lb-individual table { --lb-pad-x: 4px; }
         .leaderboard-hcp-full, .leaderboard-name-full, .leaderboard-apar-full { display: none; }
@@ -273,7 +273,7 @@ export default function IndividualLeaderboard({
           .leaderboard-hcp-full, .leaderboard-name-full, .leaderboard-apar-full { display: inline; }
           .leaderboard-hcp-short, .leaderboard-name-short, .leaderboard-apar-short { display: none; }
         }
-        @container lb-individual (max-width: 349.98px) {
+        @container lb-individual (max-width: 359.98px) {
           .lb-muchas-columnas .lb-col-hcp { display: none; }
           .lb-muchas-columnas .lb-hcp-inline { display: block; }
         }
