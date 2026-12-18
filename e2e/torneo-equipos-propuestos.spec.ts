@@ -155,6 +155,7 @@ test('7 inscritos: queda uno sin pareja, la app pregunta y el trío entra con 30
       await p.screenshot({ path: join(DIR, `12-impar-${tema}.png`) })
       await d.getByTestId('trio-sumar').click()
       await expect(d.getByTestId('equipo-propuesto').nth(2)).toContainText('Jugador 7')
+      await expect(d.getByTestId('equipo-propuesto').nth(2).getByTestId('hcp-del-equipo')).toHaveText(/\d/, { timeout: 15_000 })
       await p.screenshot({ path: join(DIR, `12-trio-${tema}.png`) })
       await p.context().close()
     }
