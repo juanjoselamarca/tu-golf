@@ -8,7 +8,8 @@ import { aclaracionDelHcpDelJugador } from '@/golf/torneo/hcp-visible-del-torneo
 import { Fragment, useId, useState } from 'react'
 import { Loader2 } from '@/components/icons'
 import { playerGenderOf, resolvePlayerTee, type CourseTeeRow } from '@/golf/courses/resolve-player-tee'
-import { teeDelInscrito, type TeeAConfirmar, type TeeDelInscrito } from '@/golf/courses/tee-sugerido'
+import { teeDelInscrito, type TeeDelInscrito } from '@/golf/courses/tee-sugerido'
+import type { ConfirmacionDeTees } from '../hooks/useConfirmarTeesSugeridos'
 import { nombreVisibleDelTee, teesParaElegir, textoDelTeePorDefecto } from '@/golf/courses/opciones-de-tee'
 import { swatchDeTee } from '@/golf/courses/tee-colors'
 import { esModoHcpWhs, sinIndiceEnNingunaParte } from '@/golf/core/compute-player-course-hcp'
@@ -40,8 +41,8 @@ export interface ContextoDeFila {
   teesGuardando: ReadonlySet<string>
   teesErrores: ReadonlyMap<string, string>
   onTee: (playerId: string, teeId: string | null) => void
-  /** Guarda un tee sugerido como elegido (el mismo PATCH que `onTee`); lanza si no se guardó. */
-  confirmarTee: (t: TeeAConfirmar) => Promise<void>
+  /** «Confirmar los N sugeridos» (`useConfirmarTeesSugeridos`): los pendientes, la acción y su estado. */
+  sugeridos: ConfirmacionDeTees
   /** Alto de la barra fija de abajo: «Confirmar los N sugeridos» se queda pegado justo encima. */
   altoBarra: number
   lados: Record<LadoDeCopa, LadoDeLaCopa> | null
@@ -81,7 +82,8 @@ function ChipDelTee({ p, c, nombre, estado }: { p: Player; c: ContextoDeFila; no
   const porDefecto = textoDelTeePorDefecto(resolvePlayerTee(entrada), c.courseTees)
   const tee = estado.estado === 'sin_tee' ? null : estado.tee
   const muestra = swatchDeTee(tee?.nombre)
-  const guardando = c.teesGuardando.has(p.id)
+  // Mientras se confirman los sugeridos el chip no se toca: un tee elegido entre medio no se pisa, pero se vería saltar.
+  const guardando = c.teesGuardando.has(p.id) || c.sugeridos.confirmando
   const editable = c.teeEditable && inscritoAprobado(p.status)
   const sugerido = estado.estado === 'sugerido'
   return (

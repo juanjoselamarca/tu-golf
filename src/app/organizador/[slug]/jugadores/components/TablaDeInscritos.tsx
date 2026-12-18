@@ -7,14 +7,15 @@
 import { Fragment } from 'react'
 import { esModoHcpWhs } from '@/golf/core/compute-player-course-hcp'
 import { presentacionHandicapInscrito } from '@/golf/handicap-index-range'
-import { teesPorConfirmar } from '@/golf/courses/tee-sugerido'
-import { inscritoAprobado, torneoSinEmpezar } from '@/golf/tournament-status'
+import { inscritoAprobado } from '@/golf/tournament-status'
 import type { LadoDeCopa } from '@/golf/formats/copa-match-play'
 import { ladoDeLaCategoria } from '@/lib/data/tournaments/copa'
 import { EQUIPO_DE_COPA } from '@/lib/torneo/colores-de-copa'
-import { useConfirmarTeesSugeridos } from '../hooks/useConfirmarTeesSugeridos'
 import type { Player } from '../types'
 import { FilaDeInscrito, type ContextoDeFila } from './FilaDeInscrito'
+
+/** Ancla de la tabla: la fila «Tees y HCP» del panel lleva directo acá. */
+export const ID_DE_LA_TABLA_DE_INSCRITOS = 'tabla-de-inscritos'
 
 interface BloqueDeInscritos {
   clave: string
@@ -66,14 +67,14 @@ export function TablaDeInscritos({ visibles, players, contexto, etiqueta, vacio 
   const conTee = c.courseTees.length > 0
   const numeros = whs ? ['Índice', 'HCP'] : [presentacionHandicapInscrito(c.hcpCalcMode).rotulo]
   const columnas = ['minmax(0, 1fr)', ...(conTee ? ['max-content'] : []), ...numeros.map(() => 'max-content')].join(' ')
-  const pendientes = conTee && c.teeEditable && c.teesCargados && torneoSinEmpezar(c.tournamentStatus)
-    ? teesPorConfirmar(players, { tournamentTeesGlobal: c.torneoHcp.tees, courseTees: c.courseTees })
-    : []
-  const confirmacion = useConfirmarTeesSugeridos(c.confirmarTee)
-  const n = pendientes.length
+  // Los pendientes los calcula el panel (`useConfirmarTeesSugeridos`, sobre todos los inscritos, no solo los que deja
+  // ver el buscador) y decide si toca ofrecerlos: con la inscripción abierta y nada armado, «se confirman al cerrarla».
+  const confirmacion = c.sugeridos
+  const n = confirmacion.pendientes.length
 
   return (
-    <>
+    // Ancla de la fila «Tees y HCP» del panel: se entra justo acá (el margen deja la cabecera de la app a la vista).
+    <div id={ID_DE_LA_TABLA_DE_INSCRITOS} style={{ scrollMarginTop: 72 }}>
       {conTee && c.teeEditable && (
         <p style={{ margin: '0 0 4px', fontSize: 15, lineHeight: 1.45, color: 'var(--text-2)' }}>
           Borde punteado: tee sugerido, falta confirmarlo. Toca un jugador para cambiar su tee{c.categories.length >= 2 ? ` o su ${c.rotuloCategoria.toLowerCase()}` : ''}.
@@ -97,31 +98,31 @@ export function TablaDeInscritos({ visibles, players, contexto, etiqueta, vacio 
           </li>
         )}
       </ul>
-      {(n > 0 || confirmacion.fallidos > 0) && (
-        // Pegado encima de la barra de abajo mientras se recorre la lista: es lo único que falta en esta pantalla.
-        <div style={{ position: 'sticky', bottom: c.altoBarra + 12, zIndex: 5, marginTop: 16 }}>
-          {confirmacion.fallidos > 0 && !confirmacion.confirmando && (
-            <p role="alert" style={{ margin: '0 0 8px', padding: '8px 12px', borderRadius: 10, background: 'var(--error-bg)', color: 'var(--error-fg)', fontSize: 14 }}>
-              {confirmacion.fallidos === 1 ? 'No se guardó 1 tee.' : `No se guardaron ${confirmacion.fallidos} tees.`} Toca de nuevo para reintentar.
+      {n > 0 && (
+        // Pegado encima de la barra de abajo mientras se recorre la lista: es lo único que falta en esta pantalla. Con
+        // fondo propio, así las filas que pasan por detrás no se leen a través del botón.
+        <div style={{ position: 'sticky', bottom: c.altoBarra, zIndex: 5, marginTop: 16, padding: '12px 0', background: 'var(--bg)' }}>
+          {confirmacion.error && !confirmacion.confirmando && (
+            <p role="alert" style={{ margin: '0 0 8px', padding: '8px 12px', borderRadius: 10, background: 'var(--error-bg)', color: 'var(--error-fg)', fontSize: 15 }}>
+              {confirmacion.error}
             </p>
           )}
-          {n > 0 && (
-            <button
-              type="button"
-              onClick={() => void confirmacion.confirmar(pendientes)}
-              disabled={confirmacion.confirmando}
-              aria-busy={confirmacion.confirmando}
-              style={{
-                width: '100%', minHeight: 52, borderRadius: 12, border: 'none', font: 'inherit', fontSize: 17, fontWeight: 600,
-                background: 'var(--brand)', color: '#1a1d24', boxShadow: 'var(--shadow-card)',
-                cursor: confirmacion.confirmando ? 'wait' : 'pointer', opacity: confirmacion.confirmando ? 0.7 : 1,
-              }}
-            >
-              {confirmacion.confirmando ? 'Confirmando…' : n === 1 ? 'Confirmar el tee sugerido' : `Confirmar los ${n} sugeridos`}
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => void confirmacion.confirmar()}
+            disabled={confirmacion.confirmando || confirmacion.enPausa}
+            aria-busy={confirmacion.confirmando}
+            style={{
+              width: '100%', minHeight: 52, borderRadius: 12, border: 'none', font: 'inherit', fontSize: 17, fontWeight: 600,
+              background: 'var(--brand)', color: '#1a1d24', boxShadow: 'var(--shadow-card)',
+              cursor: confirmacion.confirmando ? 'wait' : confirmacion.enPausa ? 'not-allowed' : 'pointer',
+              opacity: confirmacion.confirmando || confirmacion.enPausa ? 0.7 : 1,
+            }}
+          >
+            {confirmacion.confirmando ? 'Confirmando…' : n === 1 ? 'Confirmar el tee sugerido' : `Confirmar los ${n} sugeridos`}
+          </button>
         </div>
       )}
-    </>
+    </div>
   )
 }

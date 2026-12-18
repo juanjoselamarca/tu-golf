@@ -1,52 +1,85 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
-import { confirmarTees, useConfirmarTeesSugeridos } from './useConfirmarTeesSugeridos'
+import type { CourseTeeRow } from '@/golf/courses/resolve-player-tee'
 
-const lista = Array.from({ length: 9 }, (_, i) => ({ playerId: `j${i + 1}`, teeId: 't-azul' }))
+vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn() }))
 
-describe('confirmarTees', () => {
-  it('guarda cada uno una sola vez, con a lo más 4 a la vez', async () => {
-    const vistos: string[] = []
-    let activos = 0
-    let maximo = 0
-    const fallidos = await confirmarTees(lista, async (t) => {
-      activos++; maximo = Math.max(maximo, activos)
-      await new Promise((r) => setTimeout(r, 1))
-      vistos.push(t.playerId); activos--
-    })
-    expect(fallidos).toBe(0)
-    expect(vistos.sort()).toEqual(lista.map((t) => t.playerId).sort())
-    expect(maximo).toBeLessThanOrEqual(4)
+import { enviarConfirmacion, PAUSA_POR_DEFECTO_MS, useConfirmarTeesSugeridos } from './useConfirmarTeesSugeridos'
+import { MENSAJE_NO_SE_CONFIRMARON } from '@/lib/torneo/confirmar-tees'
+
+const courseTees: CourseTeeRow[] = [
+  { id: 'azul-m', nombre: 'Azul', rating: 71.9, slope: 132, yardaje_total: 6573, genero: 'M' },
+  { id: 'negras-m', nombre: 'Negras', rating: 73.8, slope: 140, yardaje_total: 6810, genero: 'M' },
+]
+const players = [
+  { id: 'j1', status: 'approved', genero: 'M', tee_id: null },
+  { id: 'j2', status: 'approved', genero: 'M', tee_id: null },
+  { id: 'j5', status: 'approved', genero: 'M', tee_id: 'negras-m' },
+  { id: 'j7', status: 'pending', genero: 'M', tee_id: null },
+]
+const responder = (status: number, body: unknown, headers: Record<string, string> = {}) =>
+  vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify(body), { status, headers }))
+
+function montar(activo = true, onConfirmados = vi.fn()) {
+  return { onConfirmados, ...renderHook(() => useConfirmarTeesSugeridos({ slug: 'copa', players, tournamentTeesGlobal: 'Azul', courseTees, activo, onConfirmados })) }
+}
+
+describe('useConfirmarTeesSugeridos', () => {
+  beforeEach(() => { vi.restoreAllMocks() })
+  afterEach(() => { vi.useRealTimers() })
+
+  it('pendientes: solo los aprobados con tee sugerido; nada si no está activo', () => {
+    expect(montar().result.current.pendientes).toEqual([{ playerId: 'j1', teeId: 'azul-m' }, { playerId: 'j2', teeId: 'azul-m' }])
+    expect(montar(false).result.current.pendientes).toEqual([])
   })
 
-  it('uno que falla no corta a los demás: se cuentan los fallidos', async () => {
-    const guardados: string[] = []
-    const fallidos = await confirmarTees(lista, async (t) => {
-      if (t.playerId === 'j3' || t.playerId === 'j7') throw new Error('Demasiados cambios')
-      guardados.push(t.playerId)
-    })
-    expect(fallidos).toBe(2)
-    expect(guardados).toHaveLength(7)
+  it('confirma en UNA petición y pasa a confirmados solo los que el servidor guardó', async () => {
+    const fetchMock = responder(200, { ok: true, confirmados: ['j1'] })
+    const { result, onConfirmados } = montar()
+    await act(async () => { await result.current.confirmar() })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(fetchMock).toHaveBeenCalledWith('/api/torneos/copa/players/tees', expect.objectContaining({
+      method: 'POST', body: JSON.stringify({ tees: [{ player_id: 'j1', tee_id: 'azul-m' }, { player_id: 'j2', tee_id: 'azul-m' }] }),
+    }))
+    expect(onConfirmados).toHaveBeenCalledWith([{ playerId: 'j1', teeId: 'azul-m' }])
+    expect(result.current.error).toBeNull()
   })
 
-  it('lista vacía: no guarda nada', async () => {
-    expect(await confirmarTees([], async () => { throw new Error('no') })).toBe(0)
+  it('429: muestra el mensaje real y deja el botón en pausa hasta que se libera el tope', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const reset = new Date(Date.now() + 30_000).toISOString()
+    responder(429, { error: 'Demasiados cambios seguidos. Espera unos minutos y vuelve a intentar.' }, { 'X-RateLimit-Reset': reset })
+    const { result, onConfirmados } = montar()
+    await act(async () => { await result.current.confirmar() })
+    expect(result.current.error).toBe('Demasiados cambios seguidos. Espera unos minutos y vuelve a intentar.')
+    expect(result.current.enPausa).toBe(true)
+    expect(onConfirmados).not.toHaveBeenCalled()
+    await act(async () => { vi.advanceTimersByTime(31_000) })
+    expect(result.current.enPausa).toBe(false)
+    expect(result.current.error).toBeNull()
+  })
+
+  it('error del servidor con frase: se muestra tal cual, sin pausa; un código técnico no se muestra', async () => {
+    responder(409, { error: 'Ese tee no es de la cancha del torneo. Elige otro.' })
+    const { result } = montar()
+    await act(async () => { await result.current.confirmar() })
+    expect(result.current).toMatchObject({ error: 'Ese tee no es de la cancha del torneo. Elige otro.', enPausa: false })
+    responder(400, { error: 'invalid_body' })
+    await act(async () => { await result.current.confirmar() })
+    expect(result.current.error).toBe(MENSAJE_NO_SE_CONFIRMARON)
   })
 })
 
-describe('useConfirmarTeesSugeridos', () => {
-  it('marca «confirmando» mientras guarda y deja los fallidos', async () => {
-    let soltar: () => void = () => {}
-    const espera = new Promise<void>((r) => { soltar = r })
-    const { result } = renderHook(() => useConfirmarTeesSugeridos(async (t) => {
-      await espera
-      if (t.playerId === 'j1') throw new Error('x')
-    }))
-    let fin: Promise<void> = Promise.resolve()
-    act(() => { fin = result.current.confirmar(lista.slice(0, 2)) })
-    expect(result.current.confirmando).toBe(true)
-    await act(async () => { soltar(); await fin })
-    expect(result.current.confirmando).toBe(false)
-    expect(result.current.fallidos).toBe(1)
+describe('enviarConfirmacion', () => {
+  beforeEach(() => { vi.restoreAllMocks() })
+
+  it('sin señal: el mensaje para el organizador', async () => {
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'))
+    expect(await enviarConfirmacion('s', [{ playerId: 'a', teeId: 'b' }])).toEqual({ ok: false, mensaje: MENSAJE_NO_SE_CONFIRMARON, pausaMs: null })
+  })
+
+  it('429 sin hora de liberación: pausa por defecto', async () => {
+    responder(429, { error: 'Demasiados cambios seguidos. Espera unos minutos y vuelve a intentar.' })
+    expect(await enviarConfirmacion('s', [{ playerId: 'a', teeId: 'b' }])).toMatchObject({ ok: false, pausaMs: PAUSA_POR_DEFECTO_MS })
   })
 })

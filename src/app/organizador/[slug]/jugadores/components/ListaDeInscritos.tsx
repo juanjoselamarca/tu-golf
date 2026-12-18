@@ -58,7 +58,8 @@ export function ListaDeInscritos({ players, contexto }: { players: Player[]; con
         <div ref={panel.setHuecoDeLaLista} style={{ padding: '4px 16px 16px', marginBottom: 16, background: 'var(--bg-surface)', border: '1px solid var(--border)', borderRadius: 16, boxShadow: 'var(--shadow-card)' }} />
       )}
 
-      <ArmarGrupos players={players} groups={contexto.groups} categories={contexto.categories} editable={torneoSinEmpezar(contexto.tournamentStatus) && !contexto.notaGruposFijos} />
+      <ArmarGrupos players={players} groups={contexto.groups} categories={contexto.categories} editable={torneoSinEmpezar(contexto.tournamentStatus) && !contexto.notaGruposFijos}
+        secundario={contexto.sugeridos.pendientes.length > 0} />
 
       {(players.length >= INSCRITOS_PARA_BUSCAR || hayRetirados) && (
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>

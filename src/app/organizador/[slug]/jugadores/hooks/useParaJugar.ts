@@ -12,7 +12,7 @@ import { ladoDeLaCategoria, ladosDeLaCopa } from '@/lib/data/tournaments/copa'
 import type { ListaDeChequeoDeInicio } from '@/lib/data/tournaments/lista-de-chequeo-de-inicio'
 import { nombreDelInscrito } from '@/lib/data/tournaments/motivo-para-no-iniciar'
 import {
-  avanceParaJugar, filasParaJugar, sePuedeIniciar, type EntradaParaJugar, type FilaParaJugar,
+  avanceParaJugar, filasParaJugar, sePuedeIniciar, teesEsperanElCierre, type EntradaParaJugar, type FilaParaJugar,
 } from '@/lib/data/tournaments/para-jugar'
 import type { Player, Tournament, TournamentGroup } from '../types'
 import { idsSinTee } from './useHojaDeInicio'
@@ -85,6 +85,8 @@ export interface ParaJugar {
   filas: FilaParaJugar[]
   avance: { listas: number; total: number }
   sePuedeIniciar: boolean
+  /** La inscripción con link sigue abierta y no hay nada armado: los tees se confirman al cerrarla (`teesEsperanElCierre`). */
+  teesEsperanElCierre: boolean
 }
 
 /** Las filas de «Para jugar» del panel; null mientras la lista de chequeo no está leída. */
@@ -92,7 +94,8 @@ export function useParaJugar(a: ArgsParaJugar): ParaJugar | null {
   const { tournament, status, lista, players, groups, categorias, courseTees, inscribeElComite } = a
   return useMemo(() => {
     if (!lista) return null
-    const filas = filasParaJugar(entradaParaJugar({ tournament, status, lista, players, groups, categorias, courseTees, inscribeElComite }))
-    return { filas, avance: avanceParaJugar(filas), sePuedeIniciar: sePuedeIniciar(filas) }
+    const entrada = entradaParaJugar({ tournament, status, lista, players, groups, categorias, courseTees, inscribeElComite })
+    const filas = filasParaJugar(entrada)
+    return { filas, avance: avanceParaJugar(filas), sePuedeIniciar: sePuedeIniciar(filas), teesEsperanElCierre: teesEsperanElCierre(entrada) }
   }, [tournament, status, lista, players, groups, categorias, courseTees, inscribeElComite])
 }

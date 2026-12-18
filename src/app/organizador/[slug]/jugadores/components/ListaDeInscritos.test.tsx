@@ -11,6 +11,7 @@ import type { Player } from '../types'
 import type { UseHcpEditorReturn } from '../../scoring/hooks/useHcpEditor'
 import type { CourseTeeRow } from '@/golf/courses/resolve-player-tee'
 import { hcpVisibleDelInscrito } from '@/golf/core/hcp-visible-del-inscrito'
+import type { ConfirmacionDeTees } from '../hooks/useConfirmarTeesSugeridos'
 
 const TEES: CourseTeeRow[] = [
   { id: 'azul', nombre: 'Azul', rating: 72.4, slope: 131, yardaje_total: 6600, genero: 'M' },
@@ -23,6 +24,11 @@ const jugador = (over: Partial<Player> = {}): Player => ({
   tee_id: 'azul', genero: 'M', ...over,
 })
 
+const sinSugeridos: ConfirmacionDeTees = { pendientes: [], confirmar: vi.fn(async () => {}), confirmando: false, error: null, enPausa: false }
+const conSugeridos = (o: Partial<ConfirmacionDeTees> = {}): ConfirmacionDeTees => ({
+  ...sinSugeridos, pendientes: [{ playerId: 'a', teeId: 'rojo' }, { playerId: 'b', teeId: 'azul' }], ...o,
+})
+
 function pintar({ status = 'open', editor = {}, players = [jugador()], over = {} }: {
   status?: string; editor?: Partial<UseHcpEditorReturn>; players?: Player[]; over?: Partial<ContextoDeFila>
 } = {}) {
@@ -32,7 +38,7 @@ function pintar({ status = 'open', editor = {}, players = [jugador()], over = {}
   }
   const c: ContextoDeFila = {
     tournamentStatus: status, hcpCalcMode: 'whs', editor: e, torneoHcp: TORNEO, courseTees: TEES, catalogo: [], teesCargados: true,
-    teeEditable: true, teesGuardando: new Set(), teesErrores: new Map(), onTee: vi.fn(), confirmarTee: vi.fn(async () => {}), altoBarra: 0, lados: null, categories: [],
+    teeEditable: true, teesGuardando: new Set(), teesErrores: new Map(), onTee: vi.fn(), sugeridos: sinSugeridos, altoBarra: 0, lados: null, categories: [],
     rotuloCategoria: 'Categoría', onCategoria: vi.fn(), guardandoCategoriaIds: new Set(), groups: [], notaGruposFijos: null,
     grupoDe: () => '', grupoNoDisponible: () => null, onGrupo: vi.fn(), onWithdraw: vi.fn(), onDisqualify: vi.fn(), ...over,
   }
@@ -169,24 +175,29 @@ describe('ListaDeInscritos — tee en la fila', () => {
     expect(chip('Caro').style.color).toBe('var(--error-fg)')
   })
 
-  it('«Confirmar los N sugeridos» guarda cada sugerido con el id del tee que ya usa', async () => {
-    const confirmarTee = vi.fn(async () => {})
-    pintar({ players: [
-      jugador({ id: 'a', player_name: 'Ana', tee_id: null, categories: { name: 'Damas', default_tee_color: 'Rojo', gender: null } }),
-      jugador({ id: 'b', player_name: 'Bea', tee_id: null }),
-      jugador({ id: 'c', player_name: 'Caro', tee_id: 'azul' }),
-    ], over: { confirmarTee } })
+  it('«Confirmar los N sugeridos»: cuenta los pendientes que le pasa el panel y confirma en un toque', () => {
+    const sugeridos = conSugeridos()
+    pintar({ over: { sugeridos } })
     fireEvent.click(screen.getByRole('button', { name: 'Confirmar los 2 sugeridos' }))
-    await waitFor(() => expect(confirmarTee).toHaveBeenCalledTimes(2))
-    expect(confirmarTee).toHaveBeenCalledWith({ playerId: 'a', teeId: 'rojo' })
-    expect(confirmarTee).toHaveBeenCalledWith({ playerId: 'b', teeId: 'azul' })
+    expect(sugeridos.confirmar).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 
-  it('sin sugeridos, o ya en juego, no hay botón de confirmar', () => {
+  it('sin pendientes (nada sugerido, en juego o la inscripción esperando su cierre) no hay botón', () => {
     pintar()
     expect(screen.queryByRole('button', { name: /^Confirmar/ })).toBeNull()
-    pintar({ status: 'in_progress', players: [jugador({ id: 'z', player_name: 'Zoe', tee_id: null })] })
-    expect(screen.queryByRole('button', { name: /^Confirmar/ })).toBeNull()
+  })
+
+  it('rechazo: el mensaje real; tras un tope agotado, el botón queda deshabilitado (no se reintenta al tiro)', () => {
+    pintar({ over: { sugeridos: conSugeridos({ error: 'Demasiados cambios seguidos. Espera unos minutos y vuelve a intentar.', enPausa: true }) } })
+    expect(screen.getByRole('alert').textContent).toBe('Demasiados cambios seguidos. Espera unos minutos y vuelve a intentar.')
+    expect((screen.getByRole('button', { name: 'Confirmar los 2 sugeridos' }) as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it('mientras confirma: «Confirmando…» y los chips de tee no se tocan', () => {
+    pintar({ over: { sugeridos: conSugeridos({ confirmando: true }) } })
+    expect((screen.getByRole('button', { name: 'Confirmando…' }) as HTMLButtonElement).disabled).toBe(true)
+    expect((screen.getByRole('combobox', { name: /^Tee de Ana/ }) as HTMLSelectElement).disabled).toBe(true)
   })
 
   it('sin tees editables (en juego, sin modo manual) no hay selector', () => {
