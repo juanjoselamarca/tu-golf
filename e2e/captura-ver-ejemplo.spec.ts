@@ -45,6 +45,8 @@ async function hoja(page: Page, nombre: string, linea: string | RegExp) {
   await expect(dialogo.getByTestId('ejemplo-leaderboard')).toContainText('Jugador 1')
   await page.waitForTimeout(700)
   await page.screenshot({ path: join(DIR, `${nombre}.png`) })
+  // «Listo» siempre a la vista, sin scrollear la hoja (pegado abajo), aunque el leaderboard sea largo.
+  await expect(dialogo.getByRole('button', { name: 'Listo' })).toBeInViewport({ ratio: 1 })
   await dialogo.getByRole('button', { name: 'Listo' }).click()
   await expect(dialogo).toHaveCount(0)
 }
@@ -79,12 +81,30 @@ test('ver ejemplo: paso 3 y hoja, 390 px claro y oscuro', async ({ browser, base
     await page.screenshot({ path: join(DIR, `paso3-match-play-${tema}.png`) })
     await hoja(page, `hoja-copa-${tema}`, 'Match Play · Dos equipos')
 
+    // Match Play · Uno contra uno (lo que parte el formato sin equipos; las llaves están apagadas)
+    await page.getByRole('radio', { name: 'Uno contra uno', exact: true }).click()
+    await expect(page.getByRole('radio', { name: 'Llaves' })).toHaveCount(0)
+    await quieto(page)
+    await hoja(page, `hoja-uno-contra-uno-${tema}`, 'Match Play · Uno contra uno')
+
+    // Vuelve a «Dos equipos» para que el Stableford herede dos categorías nombradas y pregunte antes de borrarlas.
+    await page.getByRole('radio', { name: 'Dos equipos', exact: true }).click()
+    await page.getByRole('textbox', { name: 'Equipo 1', exact: true }).fill('Team Jr.')
+    await page.getByRole('textbox', { name: 'Equipo 2', exact: true }).fill('Team Sr.')
+
     // Stableford
     await page.getByRole('button', { name: 'Cambiar formato' }).click()
     await page.getByRole('radio', { name: 'Stableford', exact: true }).click()
     // Los dos equipos de la copa quedan como dos categorías: «Individual» deja una (el mockup es individual).
     await expect(page.getByRole('button', { name: 'Por categorías', exact: true })).toHaveAttribute('aria-pressed', 'true')
     await page.getByRole('button', { name: 'Individual', exact: true }).click()
+    const confirmar = page.getByRole('alertdialog')
+    await expect(confirmar).toContainText('Se borra la categoría «Team Sr.»')
+    await confirmar.scrollIntoViewIfNeeded()
+    await quieto(page)
+    await page.screenshot({ path: join(DIR, `paso3-confirmar-individual-${tema}.png`) })
+    await confirmar.getByRole('button', { name: 'Borrar' }).click()
+    await expect(page.getByRole('button', { name: 'Individual', exact: true })).toHaveAttribute('aria-pressed', 'true')
     await page.getByRole('button', { name: 'Neto', exact: true }).click()
     await page.evaluate(() => window.scrollTo(0, 0))
     await quieto(page)
@@ -97,6 +117,16 @@ test('ver ejemplo: paso 3 y hoja, 390 px claro y oscuro', async ({ browser, base
     await quieto(page)
     await page.screenshot({ path: join(DIR, `paso3-scramble-${tema}.png`) })
     await hoja(page, `hoja-scramble-${tema}`, /^Scramble · (Neto|Gross)$/)
+
+    // Best Ball y Stroke Play
+    await page.getByRole('button', { name: 'Cambiar formato' }).click()
+    await page.getByRole('radio', { name: 'Best Ball', exact: true }).click()
+    await quieto(page)
+    await hoja(page, `hoja-best-ball-${tema}`, /^Best Ball · (Neto|Gross)$/)
+    await page.getByRole('button', { name: 'Cambiar formato' }).click()
+    await page.getByRole('radio', { name: 'Stroke Play', exact: true }).click()
+    await quieto(page)
+    await hoja(page, `hoja-stroke-play-${tema}`, /^Stroke Play · (Neto|Gross)$/)
     await page.context().close()
   }
 })
