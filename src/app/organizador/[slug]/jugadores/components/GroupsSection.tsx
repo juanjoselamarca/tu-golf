@@ -48,8 +48,8 @@ interface Props {
    *  equipo: la sección se re-etiqueta y valida el tamaño esperado. */
   isTeam: boolean
   teamSize: number
-  /** Máximo de jugadores por grupo (`maxJugadoresDelGrupo`); null = sin tope. */
-  capacidadDelGrupo?: number | null
+  /** Máximo de jugadores de cada grupo (`capacidadDeLosGrupos`); null = sin tope. */
+  capacidadDelGrupo?: (g: TournamentGroup) => number | null
   /** Copa por equipos: cada tarjeta muestra el equipo de cada jugador. null = no es copa. */
   copa?: CopaDeLaTarjeta | null
   /** Match play neto: el HCP con que cada inscrito juega el match (`useHcpDeJuegoDelMatch`); null = no se muestra. */
@@ -94,7 +94,7 @@ export function GroupsSection({
   teeStartTime, setTeeStartTime, teeInterval, setTeeInterval,
   generatingTees, onGenerateTeeTimes, gruposPorSalida, setGruposPorSalida, onSetTeeTime, onRenameGroup, anotador, aprobados, esMatchPlay,
   onDeleteGroup, notaGruposFijos,
-  isTeam, teamSize, capacidadDelGrupo = null, copa = null, hcpDeJuego = null, handicapDeParejas, asignacion = null, armado = null, cambio = null,
+  isTeam, teamSize, capacidadDelGrupo = () => null, copa = null, hcpDeJuego = null, handicapDeParejas, asignacion = null, armado = null, cambio = null,
   organizerId = null, ponerHorarios = null,
 }: Props) {
   // El jugador tocado en su tarjeta: abre «Cambiar a X por…».
@@ -276,7 +276,7 @@ export function GroupsSection({
               noun={noun}
               isTeam={isTeam}
               teamSize={teamSize}
-              capacidad={capacidadDelGrupo}
+              capacidad={capacidadDelGrupo(g)}
               copa={copa}
               hcpDeJuego={hcpDeJuego}
               aprobados={aprobados}

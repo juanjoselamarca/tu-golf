@@ -1,4 +1,6 @@
 import { inscritoAprobado } from '@/golf/tournament-status'
+import { maxJugadoresDelGrupo, tamanoDeEquipoConfigurado } from '@/golf/torneo/gestion-en-juego'
+import { leerHandicapDeEquipo } from '@/lib/draft/team-config-legacy'
 import { ladoDeLaCategoria, ladosOcupadosDelMatch, type ladosDeLaCopa } from '@/lib/data/tournaments/copa'
 import { jugadoresSinGrupo, playerName, type GrupoParaIniciar } from '@/lib/data/tournaments/motivo-para-no-iniciar'
 import type { Player } from '../types'
@@ -116,4 +118,29 @@ export function motivoGrupoNoDisponible(
     if (lado && ladosOcupadosDelMatch(grupo, inscritos, lados).has(lado)) return `ya tiene ${lados[lado].nombre}`
   }
   return null
+}
+
+/**
+ * El tope de cada grupo del panel (`maxJugadoresDelGrupo`): en equipos, el tamaño del torneo (`team_config.size`), no
+ * el máximo del formato; en un scramble de parejas con número impar de inscritos, un grupo puede ser el trío
+ * (`puedeSerElTrio`, trio-de-parejas.ts) mientras ningún OTRO grupo lo sea.
+ */
+export function capacidadDeLosGrupos(
+  format: string | null | undefined,
+  teamConfig: unknown,
+  grupos: ReadonlyArray<Pick<GrupoParaIniciar, 'players' | 'handicap_comite'> & { id: string }>,
+  esAprobado: (playerId: string) => boolean,
+  aprobados: number,
+): (grupo: Pick<GrupoParaIniciar, 'handicap_comite'> & { id: string }) => number | null {
+  const tamano = tamanoDeEquipoConfigurado(teamConfig)
+  const handicap = leerHandicapDeEquipo(teamConfig)
+  const base = maxJugadoresDelGrupo(format, tamano)
+  const pasados = base == null ? [] : grupos.filter((g) => aprobadosEnElGrupo(g, esAprobado) > base).map((g) => g.id)
+  return (grupo) =>
+    maxJugadoresDelGrupo(format, tamano, {
+      handicap,
+      handicapComite: grupo.handicap_comite ?? null,
+      aprobados,
+      hayOtroTrio: pasados.some((id) => id !== grupo.id),
+    })
 }

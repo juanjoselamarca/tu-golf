@@ -15,7 +15,7 @@ import { useProfileSearch } from './hooks/useProfileSearch'
 import { usePlayers } from './hooks/usePlayers'
 import { useGroups, NOTA_GRUPOS_FIJOS } from './hooks/useGroups'
 import { desinscribir } from './hooks/desinscribir'
-import { motivoGrupoNoDisponible } from './hooks/candidatosPorEquipo'
+import { capacidadDeLosGrupos, motivoGrupoNoDisponible } from './hooks/candidatosPorEquipo'
 import { useRefrescoDelCierre } from './hooks/useRefrescoDelCierre'
 import { useTournamentLifecycle } from './hooks/useTournamentLifecycle'
 import { useTorneoDosFormatos } from './hooks/useTorneoDosFormatos'
@@ -34,7 +34,6 @@ import { firmaDeParejas, useHandicapDeParejas } from './hooks/useHandicapDeParej
 import { TournamentActionsBar } from './components/TournamentActionsBar'
 import { playerGenderOf, resolvePlayerTee } from '@/golf/courses/resolve-player-tee'
 import { inscritoAprobado, torneoSinEmpezar } from '@/golf/tournament-status'
-import { maxJugadoresDelGrupo } from '@/golf/torneo/gestion-en-juego'
 import { usePestanaDelPanel } from './hooks/usePestanaDelPanel'
 import { PestanasDelPanel, idDelPanelDePestana, idDeLaPestana } from './components/PestanasDelPanel'
 import { EncabezadoDelPanel } from './components/EncabezadoDelPanel'
@@ -262,8 +261,8 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories,
   const lados = ladosDeLaCopa(categories)
   const ladosDeCopa = isMatchPlayFormat(resolveFormatoJuego(tournament)) && lados != null ? lados : null
   const esCopa = ladosDeCopa != null
-  // El tope de cada grupo: en equipos, el tamaño del torneo (`team_config.size`), no el máximo del formato.
-  const capacidadDelGrupo = maxJugadoresDelGrupo(resolveFormatoJuego(tournament), tournament.team_config?.size ?? null)
+  // El tope de cada grupo: en equipos, el tamaño del torneo (`team_config.size`), salvo el trío de un scramble de parejas.
+  const capacidadDelGrupo = capacidadDeLosGrupos(resolveFormatoJuego(tournament), tournament.team_config, groups, (id) => idsAprobados.has(id), idsAprobados.size)
   const inscritoPorId = new Map(players.map((p) => [p.id, p]))
   const hcpDeJuego = useHcpDeJuegoDelMatch(tournament, players.filter((p) => idsAprobados.has(p.id)))
   const onTee = async (playerId: string, teeId: string | null) => {
@@ -366,7 +365,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories,
               groups, notaGruposFijos, grupoDe: getPlayerGroupId, onGrupo: handleAssignPlayer,
               grupoNoDisponible: (id, g) => {
                 const p = inscritoPorId.get(id)
-                return p ? motivoGrupoNoDisponible(p, g, players, capacidadDelGrupo, ladosDeCopa) : null
+                return p ? motivoGrupoNoDisponible(p, g, players, capacidadDelGrupo(g), ladosDeCopa) : null
               },
               onWithdraw: handleDesinscribir, onDisqualify: handleDescalificar,
             }}

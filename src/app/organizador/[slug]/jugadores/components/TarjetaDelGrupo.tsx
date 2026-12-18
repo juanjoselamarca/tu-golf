@@ -87,7 +87,9 @@ export function TarjetaDelGrupo({
   const aprobado = (playerId: string) => !aprobados || aprobados.has(playerId)
   const enElGrupo = aprobadosEnElGrupo(g, aprobado)
   const lleno = grupoLleno(g, aprobado, capacidad)
-  const completo = enElGrupo === teamSize
+  // El trío de un scramble de parejas (su tope es 3, `capacidadDeLosGrupos`) está completo de a 3: «3/3», no «3/2».
+  const completo = enElGrupo === teamSize || (capacidad != null && enElGrupo > teamSize && enElGrupo <= capacidad)
+  const esperados = completo ? enElGrupo : teamSize
   const moviendo = asignacion?.moviendo ?? false
   const salida = anotador?.salidaDe.get(g.id) ?? null
   const candidatos = asignacion?.candidatos ?? []
@@ -158,7 +160,7 @@ export function TarjetaDelGrupo({
       <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px', marginBottom: '10px' }}>
         {isTeam && (
           <span
-            title={completo ? 'Completo' : `Debería tener ${teamSize} jugadores`}
+            title={completo ? 'Completo' : `Debería tener ${esperados} jugadores`}
             style={{
               fontSize: '13px', fontWeight: 700, padding: '1px 7px', borderRadius: '10px', flexShrink: 0,
               // Sin relleno: el verde y el oro como texto cumplen AA sobre --bg (4,8:1), no sobre su tinte (4,35 y 4,26).
@@ -167,7 +169,7 @@ export function TarjetaDelGrupo({
               border: `1px solid ${completo ? 'rgba(34,197,94,0.3)' : 'var(--border-md)'}`,
             }}
           >
-            {enElGrupo}/{teamSize}
+            {enElGrupo}/{esperados}
           </span>
         )}
         {horaEditable ? (

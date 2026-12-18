@@ -11,7 +11,7 @@ import { inscritosSinPareja, type useArmadoRapido } from '../hooks/useArmadoRapi
 import type { useGroups } from '../hooks/useGroups'
 import type { useHandicapDeParejas } from '../hooks/useHandicapDeParejas'
 import type { useHcpDeJuegoDelMatch } from '../hooks/useHcpDeJuegoDelMatch'
-import type { Player, Tournament } from '../types'
+import type { Player, Tournament, TournamentGroup } from '../types'
 import { CapitanesDeLaCopaSection } from './CapitanesDeLaCopaSection'
 import { GroupsSection } from './GroupsSection'
 import { EnlaceDelPanel } from './PiezasDelPaso'
@@ -34,7 +34,7 @@ interface Props {
   ladosDeCopa: Record<LadoDeCopa, LadoDeLaCopa> | null
   teamFormat: boolean
   teamSize: number
-  capacidadDelGrupo: number | null
+  capacidadDelGrupo: (g: TournamentGroup) => number | null
   /** Los grupos se pueden rearmar (no cerrado y sin grupos fijos). */
   rearmable: boolean
 }
