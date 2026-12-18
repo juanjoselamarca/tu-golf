@@ -89,7 +89,6 @@ async function medir(page: Page) {
     const filas = Array.from(table.querySelectorAll('tbody tr'))
     const hcpEnLinea = filas.filter((tr) => visible(tr.querySelector('.lb-hcp-inline'))).length
     const thCat = Array.from(table.querySelectorAll('thead th')).find((x) => /^Cat$/i.test((x as HTMLElement).innerText.trim()))
-    const conCategoria = filas.filter((tr) => tr.querySelector('.lb-cat-inline')).length
     const catEnLinea = filas.filter((tr) => visible(tr.querySelector('.lb-cat-inline'))).length
     const lineas = filas.map((tr) => (tr.querySelector('.lb-linea') as HTMLElement | null)?.innerText.trim() ?? '')
     // Una palabra partida = el rango que la cubre ocupa más de un rectángulo (dos líneas).
@@ -111,7 +110,7 @@ async function medir(page: Page) {
       cajaIzq: c.left, cajaDer: c.right, scrollWidth: caja.scrollWidth, clientWidth: caja.clientWidth,
       columnas: Array.from(table.querySelectorAll('thead th')).filter(visible).map((x) => (x as HTMLElement).innerText.trim()),
       hcpColumna: visible(thHcp ?? null), hcpEnLinea, filas: filas.length, partidas,
-      catColumna: visible(thCat ?? null), conCategoria, catEnLinea, lineas,
+      catColumna: visible(thCat ?? null), catEnLinea, lineas,
     }
   })
 }
@@ -120,25 +119,29 @@ async function medir(page: Page) {
 async function contraste(page: Page) {
   return page.locator('table').first().evaluate((table) => {
     const rgba = (s: string) => { const n = s.match(/[\d.]+/g)!.map(Number); return [n[0], n[1], n[2], n[3] ?? 1] }
-    const fondo = (el: Element): number[] => {
-      const capas: number[][] = []
+    // Composición «over» capa por capa hasta la raíz: el fondo de cada ancestro y su `opacity` (que atenúa el
+    // grupo entero: texto y fondos de adentro). Sin la opacity, una fila a 0.5 mediría como si no estuviera atenuada.
+    const over = (arriba: number[], abajo: number[]) => {
+      const a = arriba[3] + abajo[3] * (1 - arriba[3])
+      if (a === 0) return [0, 0, 0, 0]
+      return [0, 1, 2].map((k) => (arriba[k] * arriba[3] + abajo[k] * abajo[3] * (1 - arriba[3])) / a).concat(a)
+    }
+    const enPantalla = (el: Element, pintado: number[]) => {
+      let c = pintado
       for (let e: Element | null = el; e; e = e.parentElement) {
-        const c = rgba(getComputedStyle(e).backgroundColor)
-        if (c[3] > 0) capas.push(c)
-        if (c[3] >= 1) break
+        const cs = getComputedStyle(e)
+        c = over(c, rgba(cs.backgroundColor))
+        c = [c[0], c[1], c[2], c[3] * Number(cs.opacity)]
       }
-      let base = [255, 255, 255]
-      for (const c of capas.reverse()) base = base.map((v, i) => v * (1 - c[3]) + c[i] * c[3])
-      return base
+      return over(c, [255, 255, 255, 1]).slice(0, 3)
     }
     const lum = (c: number[]) => {
       const [r, g, b] = c.map((v) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4 })
       return 0.2126 * r + 0.7152 * g + 0.0722 * b
     }
     const ratio = (el: Element) => {
-      const bg = fondo(el)
-      const t = rgba(getComputedStyle(el).color)
-      const fg = [0, 1, 2].map((i) => bg[i] * (1 - t[3]) + t[i] * t[3])
+      const fg = enPantalla(el, rgba(getComputedStyle(el).color))
+      const bg = enPantalla(el, [0, 0, 0, 0])
       const [a, b] = [lum(fg), lum(bg)].sort((x, y) => y - x)
       return Math.round(((a + 0.05) / (b + 0.05)) * 100) / 100
     }
@@ -184,9 +187,10 @@ for (const vista of VISTAS) {
           expect.soft(m.hcpColumna || m.hcpEnLinea === m.filas, `el HCP se ve, en columna o bajo el nombre · ${donde}`).toBe(true)
           expect.soft(m.hcpColumna && m.hcpEnLinea > 0, `HCP una sola vez · ${donde}`).toBe(false)
         }
-        if (m.conCategoria > 0) {
-          // La categoría sale exactamente una vez: en su columna o en la línea de cada fila que tiene categoría.
-          expect.soft(m.catColumna ? m.catEnLinea : m.conCategoria - m.catEnLinea, `categoría una sola vez · ${donde}`).toBe(0)
+        if (vista.torneo !== 'neto') {
+          // Todos los jugadores de estos torneos tienen categoría, y sale exactamente una vez en cada fila: en su
+          // columna, o (sin columna) en la línea bajo el nombre.
+          expect.soft(m.catColumna ? m.catEnLinea : m.filas - m.catEnLinea, `categoría una sola vez · ${donde}`).toBe(0)
           expect.soft(m.catColumna, `Cat en columna desde 420 px de caja · ${donde}`).toBe(m.clientWidth >= 420)
         }
         if (vista.conHcp) {
