@@ -6,6 +6,7 @@ import { isMatchPlayFormat, isTeamFormat, resolveFormatoJuego } from '@/golf/for
 import { hoyosDeLaRondaDelTorneo } from '@/golf/torneo/tarjeta-del-grupo'
 import { inscritoAprobado } from '@/golf/tournament-status'
 import type { CourseTeeRow } from '@/golf/courses/resolve-player-tee'
+import { teesPorConfirmar } from '@/golf/courses/tee-sugerido'
 import { horaDeSalidaEnChile } from '@/lib/fecha-chile'
 import { ladoDeLaCategoria, ladosDeLaCopa } from '@/lib/data/tournaments/copa'
 import type { ListaDeChequeoDeInicio } from '@/lib/data/tournaments/lista-de-chequeo-de-inicio'
@@ -73,8 +74,9 @@ export function entradaParaJugar(a: ArgsParaJugar & { lista: ListaDeChequeoDeIni
     horasDeSalida: conJugadores.map((g) => horaDeSalidaEnChile(g.tee_time)).filter((h): h is string => h != null).sort(),
     primeraSalida: null,
     intervaloMin: null,
-    // La app todavía no propone tees por jugador (el tee sugerido por índice llega después): nada por confirmar.
-    teesSugeridos: 0,
+    // Los que juegan el tee de su categoría o el del torneo sin que el organizador lo confirmara (`teesPorConfirmar`,
+    // la misma fuente que el botón «Confirmar los N sugeridos» de la lista): no bloquean, quedan «por confirmar».
+    teesSugeridos: teesPorConfirmar(a.players, { tournamentTeesGlobal: a.tournament.tees ?? null, courseTees: a.courseTees }).length,
     sinTee: aprobados.filter((p) => sinTee.has(p.id)).map((p) => nombreDelInscrito(p)),
   }
 }
