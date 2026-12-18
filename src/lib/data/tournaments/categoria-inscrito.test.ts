@@ -8,15 +8,19 @@ vi.mock('./contexto-tees-del-torneo', () => ({ contextoTeesDelTorneo: (...a: unk
 import { asignarCategoriaInscrito } from './categoria-inscrito'
 
 type Resp = { data: unknown; error: unknown }
-/** Cliente falso: registra filtros y el update; `lecturas[tabla]` es lo que devuelve cada maybeSingle, `actualizados` el update. */
+/**
+ * Cliente falso: registra filtros y cada update; `lecturas[tabla]` es lo que devuelve cada maybeSingle y `actualizados`
+ * lo que devuelve cada update, en orden (uno solo = todos iguales).
+ */
 function cliente({
   lecturas = {} as Record<string, Resp>,
-  actualizados = { data: [{ id: 'p1' }], error: null } as Resp,
+  actualizados = { data: [{ id: 'p1' }], error: null } as Resp | Resp[],
 } = {}) {
+  const respuestas = Array.isArray(actualizados) ? [...actualizados] : null
   const base: Record<string, Resp> = {
     categories: { data: { id: 'c1', default_tee_color: 'Blanco', gender: null }, error: null },
     players: { data: { tee_id: null, genero: 'M', status: 'approved', categories: null }, error: null },
-    tournaments: { data: { course_id: 'cancha', tees: null }, error: null },
+    tournaments: { data: { course_id: 'cancha', tees: null, status: 'open' }, error: null },
     ...lecturas,
   }
   const llamadas: Array<{ tabla: string; update?: unknown; eq: Array<[string, unknown]> }> = []
@@ -29,7 +33,9 @@ function cliente({
       q.update = (v: unknown) => { ll.update = v; return q }
       q.eq = (c: string, v: unknown) => { ll.eq.push([c, v]); return q }
       q.maybeSingle = async () => base[tabla]
-      q.then = (r: (v: unknown) => unknown) => Promise.resolve(actualizados).then(r)
+      q.is = (c: string, v: unknown) => { ll.eq.push([c, v]); return q }
+      q.then = (r: (v: unknown) => unknown) =>
+        Promise.resolve(respuestas ? (respuestas.shift() ?? { data: [], error: null }) : actualizados).then(r)
       return q
     },
   }
@@ -42,6 +48,7 @@ const tees: CourseTeeRow[] = [
   { id: 'negras-m', nombre: 'Negras', rating: 73.8, slope: 140, yardaje_total: 6810, genero: 'M' },
 ]
 const update = (ll: ReturnType<typeof cliente>['llamadas']) => ll.find((l) => l.update !== undefined)
+const updates = (ll: ReturnType<typeof cliente>['llamadas']) => ll.filter((l) => l.update !== undefined)
 
 describe('asignarCategoriaInscrito', () => {
   beforeEach(() => {
@@ -90,6 +97,38 @@ describe('asignarCategoriaInscrito', () => {
       expect(update(llamadas)).toMatchObject({ update: { category_id: 'c1', tee_id: null } })
     })
 
+    it('limpia solo si el tee sigue siendo el que se leyó (P2-3): el UPDATE va condicionado a ese tee_id', async () => {
+      const { svc, llamadas } = cliente({ lecturas: { players: conAzulDeJr } })
+      await asignarCategoriaInscrito(svc, 't1', 'p1', 'c1')
+      expect(update(llamadas)!.eq).toEqual(expect.arrayContaining([['id', 'p1'], ['tournament_id', 't1'], ['tee_id', 'azul-m']]))
+    })
+
+    it('otro organizador le cambió el tee entre medio (0 filas): se guarda solo el equipo y su tee nuevo se respeta', async () => {
+      const { svc, llamadas } = cliente({
+        lecturas: { players: conAzulDeJr },
+        actualizados: [{ data: [], error: null }, { data: [{ id: 'p1' }], error: null }],
+      })
+      expect(await asignarCategoriaInscrito(svc, 't1', 'p1', 'c1')).toBe('ok')
+      const [primero, segundo] = updates(llamadas)
+      expect(primero.update).toEqual({ category_id: 'c1', tee_id: null })
+      expect(segundo.update).toEqual({ category_id: 'c1' })
+      expect(segundo.eq).toEqual([['id', 'p1'], ['tournament_id', 't1']])
+    })
+
+    it('antes de iniciar, pasa a «Sin equipo» y no queda sugerencia: se limpia (queda «Elegir tee», P1-2)', async () => {
+      const { svc, llamadas } = cliente({ lecturas: { players: conAzulDeJr } })
+      expect(await asignarCategoriaInscrito(svc, 't1', 'p1', null)).toBe('ok_tee_sugerido')
+      expect(update(llamadas)!.update).toEqual({ category_id: null, tee_id: null })
+    })
+
+    it('en juego, pasa a «Sin equipo» y no queda sugerencia: el tee se conserva', async () => {
+      const { svc, llamadas } = cliente({
+        lecturas: { players: conAzulDeJr, tournaments: { data: { course_id: 'cancha', tees: null, status: 'in_progress' }, error: null } },
+      })
+      expect(await asignarCategoriaInscrito(svc, 't1', 'p1', null)).toBe('ok')
+      expect(update(llamadas)!.update).toEqual({ category_id: null })
+    })
+
     it('tee elegido a mano (negras, distinto de lo sugerido): se respeta', async () => {
       const aMano = { data: { ...conAzulDeJr.data, tee_id: 'negras-m' }, error: null }
       const { svc, llamadas } = cliente({ lecturas: { players: aMano } })
@@ -97,11 +136,11 @@ describe('asignarCategoriaInscrito', () => {
       expect(update(llamadas)!.update).toEqual({ category_id: 'c1' })
     })
 
-    it('no se pudieron leer los tees: igual cambia el equipo, sin tocar el tee (y queda registrado)', async () => {
+    it('no se pudieron leer los tees: error y no escribe nada (el panel revierte y avisa; P2-2)', async () => {
       mockContexto.mockRejectedValue(new Error('caída'))
       const { svc, llamadas } = cliente({ lecturas: { players: conAzulDeJr } })
-      expect(await asignarCategoriaInscrito(svc, 't1', 'p1', 'c1')).toBe('ok')
-      expect(update(llamadas)!.update).toEqual({ category_id: 'c1' })
+      expect(await asignarCategoriaInscrito(svc, 't1', 'p1', 'c1')).toBe('error')
+      expect(update(llamadas)).toBeUndefined()
       const { captureError } = await import('@/lib/error-tracking')
       expect(captureError).toHaveBeenCalled()
     })

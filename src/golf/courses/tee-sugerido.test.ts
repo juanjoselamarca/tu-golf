@@ -121,39 +121,58 @@ describe('teePropioVuelveASugerido (cambio de equipo con el tee ya confirmado)',
   const jr = { default_tee_color: 'Azul', gender: null }
   const sr = { default_tee_color: 'Blanco', gender: null }
   const t = torneo(null)
+  const ANTES_DE_INICIAR = true
+  const EN_JUEGO = false
 
   it('confirmó el azul que le sugería Team Jr. y pasa a Team Sr.: vuelve a sugerido (le toca el blanco)', () => {
     const antes = inscrito({ id: 'j1', genero: 'M', tee_id: 'azul-m', categories: jr })
-    expect(teePropioVuelveASugerido(antes, { ...antes, categories: sr }, t)).toBe(true)
+    expect(teePropioVuelveASugerido(antes, { ...antes, categories: sr }, t, ANTES_DE_INICIAR)).toBe(true)
   })
 
   it('jugadora: confirmó el rojo de DAMAS que le sugería su equipo y cambia a uno con blanco: vuelve a sugerido', () => {
     const antes = inscrito({ id: 'j6', genero: 'F', tee_id: 'rojo-f', categories: { default_tee_color: 'Rojo', gender: null } })
-    expect(teePropioVuelveASugerido(antes, { ...antes, categories: sr }, t)).toBe(true)
+    expect(teePropioVuelveASugerido(antes, { ...antes, categories: sr }, t, ANTES_DE_INICIAR)).toBe(true)
   })
 
   it('el organizador le eligió negras a mano (distinto de la sugerencia): se respeta', () => {
     const antes = inscrito({ id: 'j5', genero: 'M', tee_id: 'negras-m', categories: jr })
-    expect(teePropioVuelveASugerido(antes, { ...antes, categories: sr }, t)).toBe(false)
+    expect(teePropioVuelveASugerido(antes, { ...antes, categories: sr }, t, ANTES_DE_INICIAR)).toBe(false)
   })
 
   it('el equipo nuevo le sugiere el mismo tee: sigue confirmado', () => {
     const antes = inscrito({ id: 'j1', genero: 'M', tee_id: 'azul-m', categories: jr })
-    expect(teePropioVuelveASugerido(antes, { ...antes, categories: { default_tee_color: 'Azul', gender: null } }, t)).toBe(false)
+    expect(teePropioVuelveASugerido(antes, { ...antes, categories: { default_tee_color: 'Azul', gender: null } }, t, ANTES_DE_INICIAR)).toBe(false)
   })
 
   it('sin tee propio no hay nada que limpiar', () => {
     const antes = inscrito({ id: 'j1', genero: 'M', categories: jr })
-    expect(teePropioVuelveASugerido(antes, { ...antes, categories: sr }, t)).toBe(false)
+    expect(teePropioVuelveASugerido(antes, { ...antes, categories: sr }, t, ANTES_DE_INICIAR)).toBe(false)
   })
 
-  it('pasa a «Sin equipo» en un torneo sin tee: el tee confirmado se respeta (si no, quedaría sin tee)', () => {
+  it('antes de iniciar, pasa a «Sin equipo» en un torneo sin tee: se limpia y queda «Elegir tee» (no se arrastra el del equipo anterior)', () => {
     const antes = inscrito({ id: 'j1', genero: 'M', tee_id: 'azul-m', categories: jr })
-    expect(teePropioVuelveASugerido(antes, { ...antes, categories: null }, t)).toBe(false)
+    const despues = { ...antes, categories: null }
+    expect(teePropioVuelveASugerido(antes, despues, t, ANTES_DE_INICIAR)).toBe(true)
+    expect(teeDelInscrito({ ...despues, tee_id: null }, t).estado).toBe('sin_tee')
+  })
+
+  it('en juego, pasa a «Sin equipo» en un torneo sin tee: el tee confirmado se respeta (su tarjeta ya juega con él)', () => {
+    const antes = inscrito({ id: 'j1', genero: 'M', tee_id: 'azul-m', categories: jr })
+    expect(teePropioVuelveASugerido(antes, { ...antes, categories: null }, t, EN_JUEGO)).toBe(false)
+  })
+
+  it('antes de iniciar, en dos pasos Jr → Sin equipo → Sr: termina con el blanco de Team Sr. sugerido, no con el azul congelado', () => {
+    const enJr = inscrito({ id: 'j1', genero: 'M', tee_id: 'azul-m', categories: jr })
+    const sinEquipo = { ...enJr, categories: null }
+    expect(teePropioVuelveASugerido(enJr, sinEquipo, t, ANTES_DE_INICIAR)).toBe(true)
+    const sinEquipoLimpio = { ...sinEquipo, tee_id: null }
+    const enSr = { ...sinEquipoLimpio, categories: sr }
+    expect(teePropioVuelveASugerido(sinEquipoLimpio, enSr, t, ANTES_DE_INICIAR)).toBe(false)
+    expect(teeDelInscrito(enSr, t)).toEqual(expect.objectContaining({ estado: 'sugerido', teeIdAConfirmar: 'blanco-m' }))
   })
 
   it('pasa a «Sin equipo» con tee del torneo distinto: vuelve a sugerido con el del torneo', () => {
     const antes = inscrito({ id: 'j1', genero: 'M', tee_id: 'azul-m', categories: jr })
-    expect(teePropioVuelveASugerido(antes, { ...antes, categories: null }, torneo('Blanco'))).toBe(true)
+    expect(teePropioVuelveASugerido(antes, { ...antes, categories: null }, torneo('Blanco'), ANTES_DE_INICIAR)).toBe(true)
   })
 })

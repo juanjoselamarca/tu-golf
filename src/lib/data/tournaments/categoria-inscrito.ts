@@ -7,6 +7,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { teePropioVuelveASugerido, type InscritoParaTee } from '@/golf/courses/tee-sugerido'
+import { torneoSinEmpezar } from '@/golf/tournament-status'
 import { captureError } from '@/lib/error-tracking'
 import { contextoTeesDelTorneo } from './contexto-tees-del-torneo'
 
@@ -35,34 +36,50 @@ export async function asignarCategoriaInscrito(
     .eq('id', playerId).eq('tournament_id', torneoId).maybeSingle()
   if (eP) { void captureError(eP, { context: 'torneo.categoria-inscrito.leer-inscrito', meta: { torneoId, playerId } }); return 'error' }
   if (!leido) return 'no_inscrito'
-  const limpiarTee = await teeVuelveASugerido(svc, torneoId, { id: playerId, ...(leido as InscritoLeido) }, nueva)
+  const antes: InscritoParaTee = { id: playerId, ...(leido as InscritoLeido) }
+  const limpiarTee = await teeVuelveASugerido(svc, torneoId, antes, nueva)
+  if (limpiarTee === 'error') return 'error'
+  if (limpiarTee) {
+    // Solo si el tee sigue siendo el que se leyó: si otro organizador se lo cambió entre medio, el suyo se respeta y
+    // se guarda solo el equipo.
+    const { data, error } = await svc
+      .from('players').update({ category_id: categoryId, tee_id: null })
+      .eq('id', playerId).eq('tournament_id', torneoId).eq('tee_id', antes.tee_id)
+      .select('id')
+    if (error) { void captureError(error, { context: 'torneo.categoria-inscrito.escribir', meta: { torneoId, playerId } }); return 'error' }
+    if ((data ?? []).length > 0) return 'ok_tee_sugerido'
+  }
   const { data, error } = await svc
-    .from('players').update({ category_id: categoryId, ...(limpiarTee ? { tee_id: null } : {}) })
+    .from('players').update({ category_id: categoryId })
     .eq('id', playerId).eq('tournament_id', torneoId)
     .select('id')
   if (error) { void captureError(error, { context: 'torneo.categoria-inscrito.escribir', meta: { torneoId, playerId } }); return 'error' }
   if ((data ?? []).length === 0) return 'no_inscrito'
-  return limpiarTee ? 'ok_tee_sugerido' : 'ok'
+  return 'ok'
 }
 
 /**
  * La categoría es un eslabón de la sugerencia de tee (`default_tee_color`, `gender`). Si el inscrito confirmó tal cual
- * el tee que le sugería su equipo anterior, al cambiarlo vuelve a «sugerido» con el del equipo nuevo
- * (`teePropioVuelveASugerido`); uno elegido a mano se respeta. Si no se pueden leer los tees, el cambio de equipo
- * igual se guarda (es lo que pidió el organizador) y el tee queda como estaba: se registra.
+ * el tee que le sugería su equipo anterior, al cambiarlo se suelta (`teePropioVuelveASugerido`, que según el estado
+ * del torneo decide qué pasa si no queda sugerencia); uno elegido a mano se respeta. Si no se pueden leer los tees no
+ * se sabe si hay que soltarlo: 'error' y no se escribe nada (el panel revierte el cambio y avisa).
  */
 async function teeVuelveASugerido(
   svc: SupabaseClient, torneoId: string, antes: InscritoParaTee, nueva: CategoriaDelTee | null,
-): Promise<boolean> {
+): Promise<boolean | 'error'> {
   if (!antes.tee_id) return false
   try {
-    const { data: t, error } = await svc.from('tournaments').select('course_id, tees').eq('id', torneoId).maybeSingle()
+    const { data: t, error } = await svc.from('tournaments').select('course_id, tees, status').eq('id', torneoId).maybeSingle()
     if (error || !t) throw error ?? new Error('torneo no encontrado')
-    const torneo = t as { course_id: string | null; tees: string | null }
+    const torneo = t as { course_id: string | null; tees: string | null; status: string | null }
     const ctx = await contextoTeesDelTorneo(svc, torneo.course_id, torneo.tees)
-    return teePropioVuelveASugerido(antes, { ...antes, categories: nueva }, { tournamentTeesGlobal: torneo.tees, courseTees: ctx.courseTees })
+    return teePropioVuelveASugerido(
+      antes, { ...antes, categories: nueva },
+      { tournamentTeesGlobal: torneo.tees, courseTees: ctx.courseTees },
+      torneoSinEmpezar(torneo.status),
+    )
   } catch (err) {
     void captureError(err, { context: 'torneo.categoria-inscrito.tee-sugerido', meta: { torneoId, playerId: antes.id } })
-    return false
+    return 'error'
   }
 }

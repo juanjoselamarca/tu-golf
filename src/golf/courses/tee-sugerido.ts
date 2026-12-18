@@ -71,16 +71,22 @@ function teeSugeridoSinPropio(p: InscritoParaTee, t: TorneoParaTee): string | nu
 }
 
 /**
- * Al cambiar algo que decide la sugerencia (el equipo/categoría del inscrito), ¿su tee propio vuelve a «sugerido»?
- * Sí cuando el tee que tiene guardado es justo el que le sugería la app antes (lo confirmó tal cual, en un toque) y
- * ahora le sugeriría OTRO: si no se limpia, queda congelado en el tee del equipo anterior. Un tee elegido a mano
- * (distinto de la sugerencia) se respeta, y si después del cambio no hay sugerencia tampoco se limpia (quedaría sin
- * tee). Se compara por id de fila: el rojo de DAMAS de una jugadora es su sugerencia, no el rojo de VARONES.
+ * Al cambiar algo que decide la sugerencia (el equipo/categoría del inscrito), ¿hay que soltar su tee propio?
+ * Solo si el tee que tiene guardado es justo el que le sugería la app antes (lo confirmó tal cual, en un toque): uno
+ * elegido a mano (distinto de la sugerencia) se respeta siempre. Se compara por id de fila: el rojo de DAMAS de una
+ * jugadora es su sugerencia, no el rojo de VARONES.
+ * - Si ahora le sugeriría OTRO tee: se suelta y vuelve a «sugerido» con el nuevo.
+ * - Si ahora no hay sugerencia («Sin equipo» en un torneo sin tee): antes de iniciar se suelta igual y queda «Elegir
+ *   tee» (lo frena la hoja de inicio); si no, el tee del equipo anterior queda congelado y la próxima vez que cambie de
+ *   equipo ya no se reconoce como sugerido. Con el torneo en juego se conserva: su tarjeta ya se juega con ese tee.
  */
-export function teePropioVuelveASugerido(antes: InscritoParaTee, despues: InscritoParaTee, t: TorneoParaTee): boolean {
+export function teePropioVuelveASugerido(
+  antes: InscritoParaTee, despues: InscritoParaTee, t: TorneoParaTee, antesDeIniciar: boolean,
+): boolean {
   const propio = antes.tee_id ?? null
   if (!propio) return false
   if (teeSugeridoSinPropio(antes, t) !== propio) return false
   const nuevo = teeSugeridoSinPropio(despues, t)
-  return nuevo !== null && nuevo !== propio
+  if (nuevo === null) return antesDeIniciar
+  return nuevo !== propio
 }
