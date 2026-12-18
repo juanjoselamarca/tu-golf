@@ -102,15 +102,6 @@ export function MarcaDeEstado({ estado, pendientes }: { estado: EstadoDeFila; pe
   return <span aria-hidden="true" style={{ ...base, border: '2px dashed var(--panel-marca-pendiente)' }} />
 }
 
-/** La píldora gris «sugerido»: lo propuso la app y el organizador no lo ha tocado (regla 4). */
-export function PildoraSugerido() {
-  return (
-    <span style={{ flex: 'none', fontSize: 12, fontWeight: 600, color: 'var(--text-2)', border: '1px solid var(--border-md)', borderRadius: 6, padding: '0 6px', lineHeight: '18px' }}>
-      sugerido
-    </span>
-  )
-}
-
 const FILA: CSSProperties = {
   display: 'grid',
   columnGap: 12,
