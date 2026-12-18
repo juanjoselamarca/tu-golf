@@ -24,6 +24,10 @@
 -- Requiere el código de fix/rojo-solo-damas-claude (ronda libre ofrece «Rojo · Damas» de la carta hermana): sin él,
 -- en una ficha VARONES el rojo de una jugadora caería al rating de la cancha.
 --
+-- Si se aplicara antes que la 20261218130050 (quedan rojos 'M' en fichas DAMAS —marcador `\mdamas\M`, el mismo de
+-- courseGenderMarker en src/golf/courses/course-name.ts—), aborta con RAISE sin borrar nada: esos rojos son de damas
+-- mal etiquetados y se corrigen, no se borran. Además el DELETE excluye las fichas DAMAS, por si acaso.
+--
 -- Idempotente: una segunda corrida (o una base sin esas filas) no borra nada.
 --
 -- Verificación tras aplicar (solo lectura; esperado 0):
@@ -35,9 +39,19 @@ DO $$
 DECLARE
   v_borr int;
 BEGIN
+  IF EXISTS (
+    SELECT 1 FROM public.course_tees t JOIN public.courses c ON c.id = t.course_id
+    WHERE c.nombre ~* '\mdamas\M'
+      AND upper(trim(coalesce(t.genero, ''))) IN ('M','MASCULINO','MALE','HOMBRE','HOMBRES','VARON','VARONES','CABALLEROS')
+      AND t.nombre ~* 'roj|red'
+  ) THEN
+    RAISE EXCEPTION 'borrar_tees_rojo_de_varones: hay rojos ''M'' en fichas DAMAS; aplicar antes 20261218130050_rojo_de_fichas_damas_a_f';
+  END IF;
+
   DELETE FROM public.course_tees t
   WHERE upper(trim(coalesce(t.genero, ''))) IN ('M','MASCULINO','MALE','HOMBRE','HOMBRES','VARON','VARONES','CABALLEROS')
     AND lower(trim(t.nombre)) ~ '^(roj[oa]s?|red)([^a-z]|$)'
+    AND NOT EXISTS (SELECT 1 FROM public.courses c WHERE c.id = t.course_id AND c.nombre ~* '\mdamas\M')
     AND NOT EXISTS (SELECT 1 FROM public.players p WHERE p.tee_id = t.id);
   GET DIAGNOSTICS v_borr = ROW_COUNT;
   RAISE NOTICE 'borrar_tees_rojo_de_varones: % filas borradas', v_borr;
