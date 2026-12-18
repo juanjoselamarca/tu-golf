@@ -1,8 +1,8 @@
 // src/lib/draft/modos-de-match-play.ts
 //
-// Qué modos de Match Play ofrece hoy «Nuevo torneo». Las llaves (eliminación directa, todos contra todos) se apagan
-// acá, en un solo lugar, hasta que el torneo las juegue de verdad (Juanjo, 18-dic: se construyen en PRs posteriores):
-// hoy `bracket_mode` no se guarda en `tournaments` y el en vivo pinta cualquier match play como copa o matches
+// Qué modos de Match Play ofrece hoy «Nuevo torneo». Decisión de Juanjo (18-dic): las llaves (eliminación directa,
+// todos contra todos) se construyen de verdad en PRs posteriores, y mientras tanto quedan apagadas acá, en un solo
+// lugar. Hoy `bracket_mode` no se guarda en `tournaments` y el en vivo pinta cualquier match play como copa o matches
 // sueltos (`componenteDelLeaderboard`). Con esto apagado, el paso 3 no las ofrece (`pasos/variantes.ts`), la vista
 // previa simula uno contra uno y lo que proponga el asistente se lleva a uno contra uno.
 
@@ -10,7 +10,7 @@ import type { MatchPlayConfig } from './types'
 
 export type ModoDeMatchPlay = MatchPlayConfig['bracket_mode']
 
-/** Encender cuando las llaves se guarden y se jueguen en el torneo. */
+/** Se enciende en el PR que construye las llaves (se guardan en el torneo y el en vivo las juega). */
 export const LLAVES_DE_MATCH_PLAY_VISIBLES = false
 
 /** El modo con que parte un Match Play: el que el torneo juega hoy. */
