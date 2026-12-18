@@ -74,10 +74,13 @@ describe('fetchTorneosParaTraer', () => {
   // «Repetir trae siempre» (Juanjo, 18-dic). La base falsa respeta el filtro de estado como la real: así el test mira
   // qué se ofrece, no solo qué filtro se armó.
   const REPITE = '11111111-1111-1111-1111-111111111111'
-  const base = (filas: Array<FilaDeTorneo & { status: string }>) => clienteFalso((q) => {
+  // También respeta el filtro de dueño o miembro (`or`): sin él, un torneo `ajeno` se colaría.
+  const base = (filas: Array<FilaDeTorneo & { status: string; ajeno?: boolean }>) => clienteFalso((q) => {
     const enEstado = q.filtros.find(([m, c]) => m === 'in' && c === 'status')?.[2] as string[] | undefined
     const id = q.filtros.find(([m, c]) => m === 'eq' && c === 'id')?.[2]
-    return filas.filter((f) => (!enEstado || enEstado.includes(f.status)) && (id == null ? f.id !== REPITE : f.id === id))
+    const soloSuyos = q.filtros.some(([m, f]) => m === 'or' && f === 'organizer_id.eq.u')
+    return filas.filter((f) => (!enEstado || enEstado.includes(f.status)) && (!soloSuyos || !f.ajeno)
+      && (id == null ? f.id !== REPITE : f.id === id))
   })
 
   it('repite con el torneo de origen en borrador: se ofrece, marcado como el que se repite', async () => {
@@ -93,6 +96,13 @@ describe('fetchTorneosParaTraer', () => {
     const r = await fetchTorneosParaTraer(supabase, destino, 'u')
     expect(r.map((t) => [t.nombre, t.repetido])).toEqual([['Abierto', false]])
     expect(consultas).toHaveLength(1)
+  })
+
+  it('repite de un torneo ajeno (ni dueño ni miembro): no se ofrece aunque venga en la URL', async () => {
+    otroDelEvento.id = null
+    const { supabase, consultas } = base([{ ...torneo({ id: REPITE }), status: 'open', ajeno: true }])
+    expect(await fetchTorneosParaTraer(supabase, destino, 'u', REPITE)).toEqual([])
+    expect(consultas[1].filtros).toContainEqual(['or', 'organizer_id.eq.u'])
   })
 
   it('repite con el torneo de origen cancelado: no se ofrece', async () => {
