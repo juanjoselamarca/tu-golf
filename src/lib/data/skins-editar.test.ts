@@ -185,11 +185,12 @@ describe('prepararEdicionDelSkins: el rojo es solo de damas también al editar',
     expect(r).toMatchObject({ ok: false, status: 400, error: 'Elige el tee de Beto: el rojo es solo de damas.' })
   })
 
-  it('lo mismo con un rival con cuenta que aún no se une (perfil_sugerido_id de su fila)', async () => {
+  it('lo mismo con un rival con cuenta que aún no se une (perfil_sugerido_id que la ruta lee con el cliente admin)', async () => {
     const { ronda, ids } = await enRojo()
     const r = await prepararEdicionDelSkins(clienteFalso(cancha()), {
       ronda, creadorId: CREADOR, pedido: pedido(ids),
-      jugadoresActuales: ids.map((id, i) => ({ id, user_id: i === 0 ? CREADOR : null, perfil_sugerido_id: i === 1 ? PERFIL : null })),
+      jugadoresActuales: ids.map((id, i) => ({ id, user_id: i === 0 ? CREADOR : null })),
+      perfilesSugeridos: new Map([[ids[1], PERFIL]]),
     })
     expect(r).toMatchObject({ ok: false, status: 400, error: 'Elige el tee de Beto: el rojo es solo de damas.' })
   })

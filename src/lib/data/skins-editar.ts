@@ -12,6 +12,7 @@
  * entre la lectura y la escritura pasaría). La ruta traduce su P0003 a 409.
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { captureError } from '@/lib/error-tracking'
 import type { FormatoJuego, ModoJuego } from '@/golf/core/rules'
 import { MENSAJE_HANDICAP_UN_DECIMAL, tieneUnDecimalComoMaximo } from '@/golf/handicap-index-range'
 import { leerReglasSkins } from '@/golf/ronda-libre/skins-del-scorer'
@@ -40,8 +41,26 @@ export interface RondaDelSkinsAEditar {
 export interface JugadorActualDelSkins {
   id: string
   user_id: string | null
-  /** El rival con cuenta que aún no se une (lo validó crear). Para saber su género al heredar el tee. */
-  perfil_sugerido_id?: string | null
+}
+
+/**
+ * `perfil_sugerido_id` de cada fila de la ronda (id de la fila → perfil), leído con el cliente ADMIN: la columna es
+ * privada (authenticated no la lee, migración 20261026120000). Solo sirve para saber el género de un rival con cuenta
+ * que aún no se une, al heredar el tee. Si la lectura falla, su cuenta queda desconocida y no se frena (como
+ * `verificarTeesDeLaRonda` sin género): se avisa con captureError.
+ */
+export async function leerPerfilesSugeridosDelSkins(
+  admin: SupabaseClient,
+  rondaId: string,
+  userId: string,
+): Promise<ReadonlyMap<string, string>> {
+  const { data, error } = await admin.from('ronda_libre_jugadores').select('id, perfil_sugerido_id').eq('ronda_id', rondaId)
+  if (error) {
+    void captureError(error, { context: 'ronda-libre.skins-editar.perfiles-sugeridos', userId, level: 'warning' })
+    return new Map()
+  }
+  const filas = (data ?? []) as Array<{ id: string; perfil_sugerido_id: string | null }>
+  return new Map(filas.filter(f => f.perfil_sugerido_id).map(f => [f.id, f.perfil_sugerido_id as string]))
 }
 
 /** Un jugador del pedido: la forma de crear más el id si ya estaba en la ronda. */
@@ -74,6 +93,8 @@ export async function prepararEdicionDelSkins(
     jugadoresActuales: readonly JugadorActualDelSkins[]
     pedido: readonly JugadorEditado[]
     creadorId: string
+    /** De `leerPerfilesSugeridosDelSkins` (cliente admin). Sin él, nadie sin `user_id` cuenta como con cuenta. */
+    perfilesSugeridos?: ReadonlyMap<string, string>
   },
 ): Promise<EdicionDelSkins> {
   const { ronda, jugadoresActuales, pedido, creadorId } = input
@@ -115,13 +136,14 @@ export async function prepararEdicionDelSkins(
 
   const perfiles = await verificarPerfilesSugeridos(pedido, { userId: creadorId, context: 'ronda-libre.skins-editar.perfil-sugerido' })
   if (!perfiles.ok) return { ok: false, status: 400, error: perfiles.error }
-  // Los que ya estaban llegan sin su cuenta (el pedido no la manda): se toma de su fila, para que un varón con cuenta
-  // que hereda el rojo se frene igual que al crear.
+  // Los que ya estaban llegan sin su cuenta (el pedido no la manda): se toma de su fila (`user_id`, que lee la sesión)
+  // o de su `perfil_sugerido_id` (privado: lo leyó la ruta con el cliente admin, `leerPerfilesSugeridosDelSkins`), para
+  // que un varón con cuenta que hereda el rojo se frene igual que al crear.
   const filaActual = new Map(jugadoresActuales.map(j => [j.id, j]))
   const cuentasGuardadas = new Map<number, string>()
   pedido.forEach((j, i) => {
     const fila = j.id ? filaActual.get(j.id) : undefined
-    const cuenta = fila?.user_id ?? fila?.perfil_sugerido_id ?? null
+    const cuenta = fila?.user_id ?? (j.id ? input.perfilesSugeridos?.get(j.id) : undefined) ?? null
     if (cuenta) cuentasGuardadas.set(i, cuenta)
   })
   const teesDeLaRonda = await verificarTeesDeLaRonda(pedido, {
@@ -180,7 +202,7 @@ export async function leerSkinsAEditar(supabase: SupabaseClient, codigo: string)
   if (ronda.error) return { status: 'error', error: ronda.error }
   const fila = ronda.data as (RondaDelSkinsAEditar & { formato_juego: string | null; estado: string | null }) | null
   if (!fila || !esFormatoSkins(fila.formato_juego) || esRondaCerrada(fila.estado)) return { status: 'not_found' }
-  const jugadores = await supabase.from('ronda_libre_jugadores').select('id, user_id, perfil_sugerido_id').eq('ronda_id', fila.id)
+  const jugadores = await supabase.from('ronda_libre_jugadores').select('id, user_id').eq('ronda_id', fila.id)
   if (jugadores.error) return { status: 'error', error: jugadores.error }
   return { status: 'ok', ronda: fila, jugadores: (jugadores.data ?? []) as JugadorActualDelSkins[] }
 }
