@@ -1,5 +1,6 @@
 'use client'
 
+import { clubSinRecorrido } from '@/golf/courses/club-oficial'
 import { formatLabel } from '@/golf/core/rules'
 import type { RondaReciente } from '@/lib/data/ronda-libre-nueva'
 import { colores } from './estilos'
@@ -45,9 +46,12 @@ export function RondasRecientes({ rondas, onRepetir }: Props) {
               fontSize: '14px', fontWeight: 600, color: colores.texto,
               overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
             }}>
-              {r.course_name}
+              {/* Nombre oficial FedeGolf, nunca recortado ("Los Leones" → "C.G. Los Leones"), igual
+                  que la cabecera del anotador. */}
+              {clubSinRecorrido(r.course_name)}
             </div>
-            <div style={{ fontSize: '12px', color: colores.texto2, marginTop: '2px' }}>
+            {/* DESIGN.md §tipografía: piso absoluto 13 px. */}
+            <div style={{ fontSize: '13px', color: colores.texto2, marginTop: '2px' }}>
               {/* `formatLabel` es la fuente canónica. El mapa a mano que
                   había acá sólo conocía tres formatos, así que una ronda de
                   Best Ball reaparecía etiquetada "Stroke". */}
