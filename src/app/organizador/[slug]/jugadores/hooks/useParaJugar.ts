@@ -37,7 +37,7 @@ export function cupoDelTorneo(maxPlayers: number | null | undefined, players: Re
 }
 
 /** «Front 9 · Out» / «Back 9 · In» con 9 hoyos (los que juega la tarjeta); null con 18. */
-export function nueveDelTorneo(t: Pick<Tournament, 'hole_count' | 'hoyo_inicio' | 'formato_juego'>): string | null {
+export function nueveDelTorneo(t: Pick<Tournament, 'hole_count' | 'hoyo_inicio' | 'formato_juego' | 'format'>): string | null {
   const nueve = nueveQueSeJuega(t)
   return nueve ? `${ROTULO_DEL_NUEVE[nueve]} · ${MITAD_DE_LA_TARJETA[nueve]}` : null
 }

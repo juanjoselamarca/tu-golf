@@ -20,7 +20,7 @@ import { ownedOrMemberFilter } from '@/lib/data/tournaments/access'
 import { TORNEO_SIN_EMPEZAR_STATUSES, torneoSinEmpezar } from '@/golf/tournament-status'
 
 export const TORNEO_DE_LA_PORTADA_SELECT =
-  'id, slug, name, status, formato_juego, modo_juego, hole_count, hoyo_inicio, total_rounds, date_start, date_end, course_name, organizer_id, cover_image_url, courses(nombre, fedegolf_club_id)'
+  'id, slug, name, status, formato_juego, format, modo_juego, hole_count, hoyo_inicio, total_rounds, date_start, date_end, course_name, organizer_id, cover_image_url, courses(nombre, fedegolf_club_id)'
 
 const EVENTO_SELECT = 'id, slug, nombre, organizer_id, torneo_primero, torneo_segundo'
 

@@ -3,6 +3,7 @@
 // Acá viven las reglas puras de la portada y del vínculo; los datos en src/lib/data/torneos-dos-formatos.ts.
 
 import { formatLabel } from '@/golf/core/rules'
+import { resolveFormatoJuego } from '@/golf/formats'
 import { torneoVisiblePublicamente } from '@/golf/tournament-status'
 import { hoyosDeLaRondaDelTorneo } from './tarjeta-del-grupo'
 
@@ -13,6 +14,8 @@ export interface TorneoDeLaPortada {
   name: string
   status: string | null
   formato_juego: string | null
+  /** Respaldo de `formato_juego` en torneos viejos (`resolveFormatoJuego`). */
+  format?: string | null
   modo_juego: string | null
   hole_count: number | null
   hoyo_inicio: number | null
@@ -69,13 +72,13 @@ export function ofreceHojaSoyJugador(args: { enEvento: EnEvento; puedeAnotar: bo
 export const NOMBRE_EVENTO_MAX = 80
 
 /**
- * «Hoyos 1-9», «Hoyos 10-18» o «18 hoyos». Los hoyos salen de `hoyosDeLaRondaDelTorneo` (la fuente del motor), así
- * que un 9 que no puede salir por el 10 dice lo que de verdad juega.
+ * «Hoyos 1-9», «Hoyos 10-18» o «18 hoyos». Los hoyos salen de `hoyosDeLaRondaDelTorneo` (la fuente del motor) con el
+ * formato resuelto (`resolveFormatoJuego`), así que un 9 que no puede salir por el 10 dice lo que de verdad juega.
  */
-export function etiquetaDeLosHoyos(t: Pick<TorneoDeLaPortada, 'hole_count' | 'hoyo_inicio' | 'formato_juego'>): string {
+export function etiquetaDeLosHoyos(t: Pick<TorneoDeLaPortada, 'hole_count' | 'hoyo_inicio' | 'formato_juego' | 'format'>): string {
   const n = t.hole_count === 9 ? 9 : 18
   if (n === 18) return '18 hoyos'
-  const hoyos = hoyosDeLaRondaDelTorneo(t.hoyo_inicio, n, t.formato_juego)
+  const hoyos = hoyosDeLaRondaDelTorneo(t.hoyo_inicio, n, resolveFormatoJuego(t))
   return `Hoyos ${Math.min(...hoyos)}-${Math.max(...hoyos)}`
 }
 

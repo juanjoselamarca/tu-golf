@@ -18,4 +18,11 @@ describe('nueveQueSeJuega / rotuloDelNueve', () => {
   it('sin cantidad de hoyos: null (no se inventa)', () => {
     expect(rotuloDelNueve({ hole_count: null, hoyo_inicio: 1, formato_juego: 'stroke_play' })).toBeNull()
   })
+  it('formato resuelto: Scramble con formato_juego null (en format) y salida por el 10 → Back 9', () => {
+    expect(rotuloDelNueve({ hole_count: 9, hoyo_inicio: 10, formato_juego: null, format: 'scramble' })).toBe('Back 9')
+  })
+  it('stroke play con salida por el 10 → Front 9 (no puede salir por el 10)', () => {
+    expect(rotuloDelNueve({ hole_count: 9, hoyo_inicio: 10, formato_juego: 'stroke_play', format: 'stroke_play' })).toBe('Front 9')
+    expect(rotuloDelNueve({ hole_count: 9, hoyo_inicio: 10, formato_juego: null, format: 'stroke_play' })).toBe('Front 9')
+  })
 })

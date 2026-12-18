@@ -26,6 +26,7 @@
 import { isMatchPlayFormat, isTeamFormat, resolveFormatoJuego } from '@/golf/formats'
 import { esModoHcpWhs } from '@/golf/core/compute-player-course-hcp'
 import { hoyoDeSalidaEfectivo, type HoyoDeSalidaDelTorneo } from './tarjeta-del-grupo'
+import { ROTULO_DEL_NUEVE } from './nueve-del-torneo'
 
 /** Lo que el predicado necesita del torneo (las columnas de `tournaments`). */
 export interface TorneoParaEscalaDelHcp {
@@ -64,7 +65,7 @@ export function escalaDelHcpVisible(torneo: TorneoParaEscalaDelHcp): EscalaDelHc
  */
 export function aclaracionDeLaEscala(escala: EscalaDelHcpVisible): string | null {
   if (escala.hoyos !== 9) return null
-  return escala.hoyoInicio === 10 ? 'Back 9' : 'Front 9'
+  return ROTULO_DEL_NUEVE[escala.hoyoInicio === 10 ? 'back' : 'front']
 }
 
 /** Aclaración de la escala de 9 cuando todavía no se sabe qué nueve se juega: dice la escala sin nombrar un nueve. */

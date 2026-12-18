@@ -27,6 +27,9 @@ describe('etiquetaDeLosHoyos', () => {
     expect(etiquetaDeLosHoyos({ hole_count: 9, hoyo_inicio: 10, formato_juego: 'scramble' })).toBe('Hoyos 10-18')
     expect(etiquetaDeLosHoyos({ hole_count: 18, hoyo_inicio: 10, formato_juego: 'scramble' })).toBe('18 hoyos')
     expect(etiquetaDeLosHoyos({ hole_count: null, hoyo_inicio: null, formato_juego: null })).toBe('18 hoyos')
+    // Formato resuelto: scramble guardado solo en `format` (formato_juego null) sale por el 10; stroke play no puede.
+    expect(etiquetaDeLosHoyos({ hole_count: 9, hoyo_inicio: 10, formato_juego: null, format: 'scramble' })).toBe('Hoyos 10-18')
+    expect(etiquetaDeLosHoyos({ hole_count: 9, hoyo_inicio: 10, formato_juego: null, format: 'stroke_play' })).toBe('Hoyos 1-9')
   })
 })
 
