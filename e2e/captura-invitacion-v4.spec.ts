@@ -44,7 +44,14 @@ function proximoSabado(): string {
 
 /** Cada estado: si va con sesión, qué espera ver y cómo se cambia la respuesta real (null = sin cambios; 'abortar' = sin red). */
 const ESTADOS: Array<{ n: string; sesion: boolean; ve: RegExp; cambio: ((c: Cuerpo) => void) | null | 'abortar' }> = [
-  { n: '05', sesion: true, ve: /^Inscribirme$/, cambio: null },
+  // El usuario e2e no tiene índice en la base de pruebas: para la pantalla 5 se le pone uno (si no, ve «Necesitas tu índice»).
+  { n: '05', sesion: true, ve: /^Inscribirme$/, cambio: (c) => { (c.profile as Record<string, unknown>).indice = 12.4 } },
+  { n: '05-sin-cupo-ni-equipos', sesion: true, ve: /^Inscribirme$/, cambio: (c) => {
+    (c.profile as Record<string, unknown>).indice = 12.4
+    c.capacity = { full: false, maxPlayers: null, approved: 8 }
+    c.invitacion = { organizador: null, equipos: null }
+    c.tournament.formato_juego = 'stroke_play'
+  } },
   { n: 'cerrada', sesion: true, ve: /cerrad/i, cambio: (c) => { c.tournament.date_start = '2020-01-04' } },
   { n: 'completo', sesion: true, ve: /Torneo completo/, cambio: (c) => { c.capacity = { full: true, maxPlayers: 12, approved: 12 } } },
   { n: 'ya-inscrito', sesion: true, ve: /Ya estás inscrito/, cambio: (c) => { c.alreadyRegistered = true } },
@@ -88,7 +95,7 @@ test('invitación v4: fotos 390 px claro y oscuro de la pantalla 5 y de cada est
       await p.waitForLoadState('networkidle', { timeout: 10_000 }).catch(() => {})
       await p.waitForTimeout(700)
       await p.screenshot({ path: join(DIR, `${e.n}-${tema}.png`) })
-      if (e.n === '05' || e.n === 'sin-sesion-invitado') await p.screenshot({ path: join(DIR, `${e.n}-${tema}-entera.png`), fullPage: true })
+      if (e.n.startsWith('05') || e.n === 'sin-sesion-invitado') await p.screenshot({ path: join(DIR, `${e.n}-${tema}-entera.png`), fullPage: true })
       await p.context().close()
     }
   }

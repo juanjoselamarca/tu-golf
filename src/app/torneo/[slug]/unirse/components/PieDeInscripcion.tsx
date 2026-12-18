@@ -39,7 +39,12 @@ export function PieDeInscripcion({ profile, inscribing, onInscribirse }: {
 
 const NOTA: CSSProperties = { margin: '0 0 10px', fontSize: 15, lineHeight: 1.4, color: 'var(--text-2)', textAlign: 'center' }
 
+/**
+ * Pegado encima de la barra de abajo si la hay (`--bottom-nav-height`, 0 sin barra). Con barra, 24 px más de pie: el
+ * botón «Jugar» sobresale de la barra y no puede tapar «Inscribirme». Sin barra, el área segura del teléfono.
+ */
 const PIE: CSSProperties = {
-  position: 'sticky', bottom: 0, zIndex: 1, margin: '0 -20px', padding: '14px 20px calc(14px + env(safe-area-inset-bottom))',
+  position: 'sticky', bottom: 'var(--bottom-nav-height, 0px)', zIndex: 1, margin: '0 -20px',
+  padding: '14px 20px max(calc(14px + min(24px, var(--bottom-nav-height, 0px))), calc(14px + env(safe-area-inset-bottom, 0px) - var(--bottom-nav-height, 0px)))',
   background: 'var(--bg-surface)', borderTop: '1px solid var(--border)',
 }
