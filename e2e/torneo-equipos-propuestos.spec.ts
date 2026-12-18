@@ -221,3 +221,62 @@ test('mejor bola: cada uno juega con su HCP, así que no hay columna HCP ni avis
   await expect.poll(() => gruposEnLaBase(s.id), { timeout: 15_000 }).toEqual([[j[0], j[1]].sort(), [j[2], j[3]].sort()])
   expect(errores).toEqual([])
 })
+
+/** 7 inscritos con dos parejas ya armadas; la de 5-6 (la más alta) con un HCP fijado a mano por el comité. */
+async function sembrarConParejas(): Promise<{ id: string; slug: string; jugadores: string[]; conHcpAMano: string }> {
+  const s = await sembrar(7)
+  const admin = adminClient()
+  const pareja = async (nombre: string, orden: number, ids: string[], hcp: number | null) => {
+    const g = await sinError('insert tournament_groups', admin.from('tournament_groups').insert({
+      tournament_id: s.id, name: nombre, sort_order: orden, handicap_comite: hcp,
+    }).select('id').single()) as { id: string }
+    for (const id of ids) await sinError('insert tournament_group_players', admin.from('tournament_group_players').insert({ group_id: g.id, player_id: id }).select('id'))
+    return g.id
+  }
+  await pareja('Pareja 1', 0, [s.jugadores[0], s.jugadores[1]], null)
+  const conHcpAMano = await pareja('Pareja 2', 1, [s.jugadores[4], s.jugadores[5]], 9)
+  return { ...s, conHcpAMano }
+}
+
+test('el tercero cae en una pareja ya armada con HCP a mano: se ve el 30/20/10 que va a quedar y el HCP a mano se borra', async ({ page, browser, baseURL }) => {
+  test.setTimeout(300_000)
+  const errores: string[] = []
+  page.on('pageerror', (e) => errores.push(e.message))
+  const s = await sembrarConParejas()
+  const ch = await cancha()
+  const trio = deTres(ch, INDICES.slice(4, 7))
+  expect(trio, 'el caso distingue el HCP a mano del calculado').not.toBe(9)
+
+  const pantalla = await abrir(page, s.slug)
+  await pantalla.getByTestId('trio-sumar').click()
+  await expect(pantalla.getByText('Armamos 1 pareja. Jugador 7 se suma a Pareja 2.')).toBeVisible()
+  const delTrio = pantalla.getByTestId('equipo-propuesto').filter({ hasText: 'Jugador 7' })
+  await expect(delTrio).toContainText('Pareja 2')
+  await expect(delTrio.getByTestId('hcp-del-equipo')).toHaveText(String(trio), { timeout: 15_000 })
+  await expect(pantalla.getByTestId('trio-cambiar')).toHaveText('Elegir otra pareja')
+
+  if (process.env.CAPTURAS) {
+    mkdirSync(DIR, { recursive: true })
+    await page.screenshot({ path: join(DIR, '12-trio-a-pareja-armada-claro.png') })
+    // Aviso de incompleto: la escritura de las horas falla (otro torneo igual, para no gastar este).
+    const otro = await sembrarConParejas()
+    const p = await telefono(browser, baseURL, 'claro')
+    await p.route('**/rest/v1/tournament_groups**', (r) => (r.request().method() === 'PATCH' && (r.request().postData() ?? '').includes('tee_time')
+      ? r.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"falla de prueba"}' }) : r.continue()))
+    const d = await abrir(p, otro.slug)
+    await d.getByTestId('trio-sumar').click()
+    await d.getByRole('button', { name: 'Usar estos equipos' }).click()
+    await expect(p.getByText('Falta alguna hora o quién anota.', { exact: false })).toBeVisible({ timeout: 15_000 })
+    await p.screenshot({ path: join(DIR, '12-aviso-incompleto-claro.png') })
+    await p.context().close()
+  }
+
+  await pantalla.getByRole('button', { name: 'Usar estos equipos' }).click()
+  await expect(page.getByText('1 pareja armada, con hora de salida. Jugador 7 se suma a Pareja 2.')).toBeVisible({ timeout: 15_000 })
+  if (process.env.CAPTURAS) await page.screenshot({ path: join(DIR, '12-aviso-exito-claro.png') })
+  const j = s.jugadores
+  await expect.poll(() => gruposEnLaBase(s.id), { timeout: 15_000 }).toEqual([[j[0], j[1]].sort(), [j[4], j[5], j[6]].sort(), [j[2], j[3]].sort()])
+  const g = await sinError('grupo', adminClient().from('tournament_groups').select('handicap_comite').eq('id', s.conHcpAMano).single()) as { handicap_comite: number | null }
+  expect(g.handicap_comite, 'lo que se mostró (el calculado) es lo que queda').toBeNull()
+  expect(errores).toEqual([])
+})
