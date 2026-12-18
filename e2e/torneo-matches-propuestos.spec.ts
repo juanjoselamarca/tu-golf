@@ -63,12 +63,24 @@ test('pantalla 7: la fila propone los matches, la propuesta los muestra y «Usar
     await p.waitForTimeout(600)
     await p.screenshot({ path: join(DIR, `07-${tema}.png`) })
     if (tema === 'oscuro') {
+      // Lo que el comité vio: por match, su hora y su pareja. «Usar estos matches» tiene que escribir exactamente eso.
+      const vistos: string[] = []
+      for (const li of await pantalla.getByTestId('match-propuesto').all()) {
+        const [, nombre, hora] = /^(.+), sale a las (\d\d:\d\d)$/.exec((await li.getAttribute('aria-label')) ?? '') ?? []
+        const pareja = (await li.getByText(/^Jugador \d+$/).allInnerTexts()).sort()
+        vistos.push(`${nombre} ${hora} ${pareja.join(' y ')}`)
+      }
+      expect(vistos).toHaveLength(6)
       await pantalla.getByRole('button', { name: 'Usar estos matches' }).click()
       await expect(pantalla).toBeHidden({ timeout: 60_000 })
       await expect(fila).not.toContainText('propuestos', { timeout: 30_000 })
-      const grupos = await sinError('matches armados', admin.from('tournament_groups').select('id, tee_time, tournament_group_players(id)').eq('tournament_id', s.tournamentId)) as Array<{ tee_time: string | null; tournament_group_players: unknown[] }>
-      expect(grupos).toHaveLength(6)
-      expect(grupos.every((g) => g.tee_time != null && g.tournament_group_players.length === 2)).toBe(true)
+      const grupos = await sinError('matches armados', admin.from('tournament_groups')
+        .select('name, tee_time, tournament_group_players(players(player_name))').eq('tournament_id', s.tournamentId)) as unknown as Array<{
+        name: string; tee_time: string | null; tournament_group_players: Array<{ players: { player_name: string | null } | null }>
+      }>
+      const horaChile = (t: string) => new Date(t).toLocaleTimeString('es-CL', { timeZone: 'America/Santiago', hour: '2-digit', minute: '2-digit', hour12: false })
+      const escritos = grupos.map((g) => `${g.name} ${g.tee_time ? horaChile(g.tee_time) : 'sin hora'} ${g.tournament_group_players.map((x) => x.players?.player_name ?? '?').sort().join(' y ')}`)
+      expect(escritos.sort()).toEqual([...vistos].sort())
       await p.screenshot({ path: join(DIR, `08-despues-${tema}.png`) })
     }
     await p.context().close()
