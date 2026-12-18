@@ -323,7 +323,7 @@ describe('AgregarVarios — double tap', () => {
 })
 
 describe('«Traer jugadores de otro torneo» es la alternativa: al final y plegada (Juanjo, 18-dic)', () => {
-  const delEvento: TorneoParaTraer[] = [{ id: 'e', nombre: 'Ryder', delEvento: true, jugadores: [
+  const delEvento: TorneoParaTraer[] = [{ id: 'e', nombre: 'Ryder', delEvento: true, repetido: false, jugadores: [
     { nombre: 'Ana Soto', userId: null, hcp: 12, teeId: null, pierdeHcp: false, categoria: null },
   ] }]
   const torneo = { id: 't', slug: 't', format: 'stroke_play' } as unknown as Tournament
