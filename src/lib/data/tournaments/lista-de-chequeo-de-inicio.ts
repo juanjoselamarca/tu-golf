@@ -8,6 +8,7 @@
 // Módulo PURO, como el motivo: lo usa el cliente.
 
 import { inscritoAprobado } from '@/golf/tournament-status'
+import { avisoSinTeeEnGross, sinTeeSoloInforma } from '@/golf/courses/jugadores-sin-tee'
 import { isMatchPlayFormat, isTeamFormat } from '@/golf/formats'
 import { esCopaPorEquipos } from '@/golf/torneo/copa-por-equipos'
 import { cuantasSalidas, unidadDelGrupo } from '@/golf/torneo/salidas'
@@ -49,7 +50,10 @@ export interface ItemDeChequeo {
   bloquea: boolean
   /** La línea corta del ítem. */
   titulo: string
-  /** Qué falta, con nombres; null si está listo. */
+  /**
+   * Qué falta, con nombres; null si está listo. Un ítem listo (`ok`) puede traer igual un aviso gris que no pide nada
+   * (sin tee en gross: «Sin tee: X · juega con la tarjeta del torneo»).
+   */
   detalle: string | null
   /** Cuántos faltan, cuando el detalle los nombra (jugadores sin salida). */
   cantidad?: number
@@ -92,10 +96,6 @@ interface Args {
 }
 
 const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`
-
-/** El aviso gris de un sin tee cuando el tee no decide el HCP (gross, HCP crudo): informa, no pide nada. */
-export const avisoSinTeeQueNoCambiaElResultado = (nombres: readonly string[]) =>
-  `Sin tee: ${listaCorta([...nombres])} · no cambia el resultado`
 
 export function listaDeChequeoDeInicio({
   format, players, groups, teamConfig, torneo: torneoSinTees = {}, hcpCalcMode, sinTeeIds,
@@ -144,15 +144,20 @@ export function listaDeChequeoDeInicio({
   const motivoTee = motivoSinTee(format, aprobados, torneo)
   // El mismo aviso de la confirmación de inicio (WHS: «jugará con índice 0»; raw: «su neto puede salir mal»).
   const avisoIndice = avisoSinIndice(sinIndice, hcpCalcMode)
-  const faltas = [avisoIndice, motivoTee].filter((x): x is string => x != null)
-  // Gross o HCP crudo (el tee no decide el HCP): el sin tee no falta; se nombra en gris (decisión de Juanjo, 18-dic).
-  const avisoTee = motivoTee == null && sinTee.length > 0 ? avisoSinTeeQueNoCambiaElResultado(sinTee.map(playerName)) : null
+  // Gross (`sinTeeSoloInforma`): el sin tee no falta, se nombra en gris (decisión de Juanjo, 18-dic). Neto crudo: avisa
+  // sin frenar. Neto WHS: frena (`motivoSinTee`).
+  const enGross = sinTeeSoloInforma(torneo.modoJuego)
+  const nombresSinTee = sinTee.length > 0 ? listaCorta(sinTee.map(playerName)) : null
+  const faltas = [avisoIndice, motivoTee ?? (nombresSinTee && !enGross ? `Sin tee: ${nombresSinTee}.` : null)]
+    .filter((x): x is string => x != null)
+  const avisoTee = motivoTee == null && nombresSinTee && enGross ? avisoSinTeeEnGross(nombresSinTee) : null
   const detalle = [...faltas, avisoTee].filter((x): x is string => x != null)
   items.push({
     clave: 'indice_y_tee',
     ok: faltas.length === 0,
     bloquea: motivoTee != null,
-    titulo: faltas.length === 0 ? 'Índice y tee de todos' : 'Falta índice o tee',
+    // Con un sin tee en gris, «Índice y tee de todos» lo contradiría: dice solo lo que está completo.
+    titulo: faltas.length > 0 ? 'Falta índice o tee' : avisoTee ? 'Índice de todos' : 'Índice y tee de todos',
     detalle: detalle.length === 0 ? null : detalle.join(' '),
     pestana: 'inscritos',
   })

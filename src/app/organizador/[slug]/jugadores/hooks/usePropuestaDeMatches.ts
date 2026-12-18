@@ -18,7 +18,7 @@ import type { Player, Tournament, TournamentGroup } from '../types'
 import { propuestaDelCruce } from './entradaDelCruce'
 import { filasDeLaPropuesta, type FilaDelMatchPropuesto } from './matchesPropuestos'
 import type { HcpDeJuegoDelMatch } from './useHcpDeJuegoDelMatch'
-import { elTeeDecideElHcp, idsSinTee } from '@/golf/courses/jugadores-sin-tee'
+import { idsSinTee, sinTeeSoloInforma } from '@/golf/courses/jugadores-sin-tee'
 
 interface Args {
   tournament: Pick<Tournament, 'organizer_id' | 'hcp_calc_mode' | 'modo_juego' | 'tees' | 'date_start'>
@@ -59,8 +59,8 @@ export function usePropuestaDeMatches(a: Args): PropuestaDelPanel | null {
     const pres = presentacionHandicapInscrito(tournament.hcp_calc_mode)
     const filas = filasDeLaPropuesta(propuesta.matches, {
       hcpDeJuego,
-      // Solo frena el sin tee cuyo tee decide el HCP (neto WHS); en gross el tee no cambia el match (decisión 18-dic).
-      sinTee: new Set(elTeeDecideElHcp(tournament.hcp_calc_mode, tournament.modo_juego) ? idsSinTee(players, courseTees, tournament.tees ?? null) : []),
+      // En gross el sin tee no falta (`sinTeeSoloInforma`, decisión 18-dic); en neto, sí.
+      sinTee: new Set(sinTeeSoloInforma(tournament.modo_juego) ? [] : idsSinTee(players, courseTees, tournament.tees ?? null)),
       numeroInscrito: (id) => {
         const p = porId.get(id)
         const v = p ? datoDeHandicapDelInscrito(p, tournament.hcp_calc_mode) : null
