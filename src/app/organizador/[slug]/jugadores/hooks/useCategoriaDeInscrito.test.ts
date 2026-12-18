@@ -18,10 +18,10 @@ const SIN_LADO: Player = { id: 'p1', handicap_at_registration: 10, status: 'appr
 
 const BETO: Player = { ...SIN_LADO, id: 'p2', player_name: 'Beto' }
 
-function montar(tournamentStatus = 'open', onGuardada = vi.fn()) {
+function montar(tournamentStatus = 'open') {
   return renderHook(() => {
     const [players, setPlayers] = useState<Player[]>([SIN_LADO, BETO])
-    return { players, ...useCategoriaDeInscrito({ slug: 'lb-open', categories: CATS, setPlayers, tournamentStatus, onGuardada }) }
+    return { players, ...useCategoriaDeInscrito({ slug: 'lb-open', categories: CATS, setPlayers, tournamentStatus }) }
   })
 }
 
@@ -125,11 +125,4 @@ describe('useCategoriaDeInscrito', () => {
     expect(result.current.players[0].category_id).toBeNull()
   })
 
-  it('guardada: avisa al panel para recargar los tees', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{"ok":true}', { status: 200 }))
-    const onGuardada = vi.fn()
-    const { result } = montar('open', onGuardada)
-    await act(async () => { await result.current.cambiarCategoria(result.current.players[0], 'cs') })
-    expect(onGuardada).toHaveBeenCalledTimes(1)
-  })
 })

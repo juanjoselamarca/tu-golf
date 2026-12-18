@@ -194,6 +194,12 @@ describe('ListaDeInscritos — tee en la fila', () => {
     expect((screen.getByRole('button', { name: 'Confirmar los 2 sugeridos' }) as HTMLButtonElement).disabled).toBe(true)
   })
 
+  it('el torneo ya empezó (terminal): el botón se va pero el aviso queda a la vista', () => {
+    pintar({ over: { sugeridos: { ...sinSugeridos, error: 'El torneo ya empezó. Recarga la página para ver los tees de cada jugador.' } } })
+    expect(screen.queryByRole('button', { name: /^Confirmar/ })).toBeNull()
+    expect(screen.getByRole('alert').textContent).toBe('El torneo ya empezó. Recarga la página para ver los tees de cada jugador.')
+  })
+
   it('mientras confirma: «Confirmando…» y los chips de tee no se tocan', () => {
     pintar({ over: { sugeridos: conSugeridos({ confirmando: true }) } })
     expect((screen.getByRole('button', { name: 'Confirmando…' }) as HTMLButtonElement).disabled).toBe(true)

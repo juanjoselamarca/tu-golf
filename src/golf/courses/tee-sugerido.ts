@@ -79,6 +79,9 @@ function teeSugeridoSinPropio(p: InscritoParaTee, t: TorneoParaTee): string | nu
  * - Si ahora no hay sugerencia («Sin equipo» en un torneo sin tee): antes de iniciar se suelta igual y queda «Elegir
  *   tee» (lo frena la hoja de inicio); si no, el tee del equipo anterior queda congelado y la próxima vez que cambie de
  *   equipo ya no se reconoce como sugerido. Con el torneo en juego se conserva: su tarjeta ya se juega con ese tee.
+ * La asimetría en juego es DELIBERADA: con sugerencia nueva el tee cambia igual (el organizador movió al jugador de
+ * equipo y el tee del equipo nuevo es el que corresponde; el panel ya le pidió confirmar el cambio en juego, LB-24),
+ * pero sin sugerencia no hay tee al que pasarlo y soltarlo dejaría una tarjeta en juego sin tee: se conserva.
  */
 export function teePropioVuelveASugerido(
   antes: InscritoParaTee, despues: InscritoParaTee, t: TorneoParaTee, antesDeIniciar: boolean,

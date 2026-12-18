@@ -98,16 +98,17 @@ export function TablaDeInscritos({ visibles, players, contexto, etiqueta, vacio 
           </li>
         )}
       </ul>
-      {n > 0 && (
+      {(n > 0 || confirmacion.error) && (
         // Pegado encima de la barra de abajo mientras se recorre la lista: es lo único que falta en esta pantalla. Con
-        // fondo propio, así las filas que pasan por detrás no se leen a través del botón.
+        // fondo propio, así las filas que pasan por detrás no se leen a través del botón. Sin pendientes (el torneo ya
+        // empezó) el botón se va, pero el aviso queda a la vista.
         <div style={{ position: 'sticky', bottom: c.altoBarra, zIndex: 5, marginTop: 16, padding: '12px 0', background: 'var(--bg)' }}>
           {confirmacion.error && !confirmacion.confirmando && (
             <p role="alert" style={{ margin: '0 0 8px', padding: '8px 12px', borderRadius: 10, background: 'var(--error-bg)', color: 'var(--error-fg)', fontSize: 15 }}>
               {confirmacion.error}
             </p>
           )}
-          <button
+          {n > 0 && <button
             type="button"
             onClick={() => void confirmacion.confirmar()}
             disabled={confirmacion.confirmando || confirmacion.enPausa}
@@ -120,7 +121,7 @@ export function TablaDeInscritos({ visibles, players, contexto, etiqueta, vacio 
             }}
           >
             {confirmacion.confirmando ? 'Confirmando…' : n === 1 ? 'Confirmar el tee sugerido' : `Confirmar los ${n} sugeridos`}
-          </button>
+          </button>}
         </div>
       )}
     </div>

@@ -52,10 +52,12 @@ export async function asignarCategoriaInscrito(
   const { data, error } = await svc
     .from('players').update({ category_id: categoryId })
     .eq('id', playerId).eq('tournament_id', torneoId)
-    .select('id')
+    .select('id, tee_id')
   if (error) { void captureError(error, { context: 'torneo.categoria-inscrito.escribir', meta: { torneoId, playerId } }); return 'error' }
-  if ((data ?? []).length === 0) return 'no_inscrito'
-  return 'ok'
+  const fila = (data ?? [])[0] as { id: string; tee_id: string | null } | undefined
+  if (!fila) return 'no_inscrito'
+  // Tenía tee y ya no (otro organizador se lo quitó entre medio): el panel tiene que enterarse de que quedó sin él.
+  return antes.tee_id && fila.tee_id === null ? 'ok_tee_sugerido' : 'ok'
 }
 
 /**

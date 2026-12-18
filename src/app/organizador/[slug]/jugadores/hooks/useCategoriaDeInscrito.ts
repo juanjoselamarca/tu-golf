@@ -17,14 +17,14 @@ class RechazoDelServidor extends Error {}
  * - Optimista: la tabla cambia al tiro y, si el servidor no la guarda, vuelve a la de antes con un aviso.
  * - Varios jugadores en paralelo (asignar los lados de 40 inscritos seguidos): solo se bloquea el que está guardando.
  * - En juego pide confirmar: la categoría puede definir el tee del jugador y con él sus golpes.
- * - `onGuardada` avisa al panel para recargar lo que depende de la categoría (tees asignados).
+ * - El tee que el servidor soltó al cambiar de equipo (`teeVuelveASugerido`) se corrige en el estado local: no hay
+ *   nada que recargar.
  */
-export function useCategoriaDeInscrito({ slug, categories, setPlayers, tournamentStatus, onGuardada }: {
+export function useCategoriaDeInscrito({ slug, categories, setPlayers, tournamentStatus }: {
   slug: string
   categories: Category[]
   setPlayers: Dispatch<SetStateAction<Player[]>>
   tournamentStatus?: string
-  onGuardada?: () => void
 }) {
   const { showError, showWarning } = useToast()
   const { confirm, modalProps } = useConfirmModal()
@@ -81,7 +81,6 @@ export function useCategoriaDeInscrito({ slug, categories, setPlayers, tournamen
       // automático, sin dejar al jugador sin lado entre medio.
       let pendiente = await enviar()
       if (pendiente) pendiente = await enviar().catch(() => true)
-      onGuardada?.()
       if (pendiente) {
         showWarning(
           'Categoría guardada, falta su tarjeta',

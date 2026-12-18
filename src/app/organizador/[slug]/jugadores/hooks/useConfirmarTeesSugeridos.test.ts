@@ -5,7 +5,7 @@ import type { CourseTeeRow } from '@/golf/courses/resolve-player-tee'
 vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn() }))
 
 import { enviarConfirmacion, PAUSA_POR_DEFECTO_MS, useConfirmarTeesSugeridos } from './useConfirmarTeesSugeridos'
-import { MENSAJE_NO_SE_CONFIRMARON } from '@/lib/torneo/confirmar-tees'
+import { MENSAJE_NO_SE_CONFIRMARON, MENSAJE_TEES_TORNEO_YA_EMPEZO } from '@/lib/torneo/confirmar-tees'
 
 const courseTees: CourseTeeRow[] = [
   { id: 'azul-m', nombre: 'Azul', rating: 71.9, slope: 132, yardaje_total: 6573, genero: 'M' },
@@ -74,6 +74,16 @@ describe('useConfirmarTeesSugeridos', () => {
     expect(result.current.error).toBeNull()
   })
 
+  it('409 porque el torneo ya empezó: es terminal, el botón desaparece hasta recargar (no se reintenta)', async () => {
+    const fetchMock = responder(409, { error: MENSAJE_TEES_TORNEO_YA_EMPEZO })
+    const { result } = montar()
+    await act(async () => { await result.current.confirmar() })
+    expect(result.current.pendientes).toEqual([])
+    expect(result.current.error).toBe(MENSAJE_TEES_TORNEO_YA_EMPEZO)
+    await act(async () => { await result.current.confirmar() })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
   it('error del servidor con frase: se muestra tal cual, sin pausa; un código técnico no se muestra', async () => {
     responder(409, { error: 'Ese tee no es de la cancha del torneo. Elige otro.' })
     const { result } = montar()
@@ -90,7 +100,7 @@ describe('enviarConfirmacion', () => {
 
   it('sin señal: el mensaje para el organizador', async () => {
     vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'))
-    expect(await enviarConfirmacion('s', [{ playerId: 'a', teeId: 'b' }])).toEqual({ ok: false, mensaje: MENSAJE_NO_SE_CONFIRMARON, pausaMs: null, tees: [] })
+    expect(await enviarConfirmacion('s', [{ playerId: 'a', teeId: 'b' }])).toEqual({ ok: false, mensaje: MENSAJE_NO_SE_CONFIRMARON, pausaMs: null, tees: [], terminal: false })
   })
 
   it('429 sin hora de liberación: pausa por defecto', async () => {

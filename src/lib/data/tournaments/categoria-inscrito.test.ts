@@ -106,13 +106,21 @@ describe('asignarCategoriaInscrito', () => {
     it('otro organizador le cambió el tee entre medio (0 filas): se guarda solo el equipo y su tee nuevo se respeta', async () => {
       const { svc, llamadas } = cliente({
         lecturas: { players: conAzulDeJr },
-        actualizados: [{ data: [], error: null }, { data: [{ id: 'p1' }], error: null }],
+        actualizados: [{ data: [], error: null }, { data: [{ id: 'p1', tee_id: 'negras-m' }], error: null }],
       })
       expect(await asignarCategoriaInscrito(svc, 't1', 'p1', 'c1')).toBe('ok')
       const [primero, segundo] = updates(llamadas)
       expect(primero.update).toEqual({ category_id: 'c1', tee_id: null })
       expect(segundo.update).toEqual({ category_id: 'c1' })
       expect(segundo.eq).toEqual([['id', 'p1'], ['tournament_id', 't1']])
+    })
+
+    it('0 filas porque otro le quitó el tee entre medio (queda null): el respaldo lo ve y responde ok_tee_sugerido', async () => {
+      const { svc } = cliente({
+        lecturas: { players: conAzulDeJr },
+        actualizados: [{ data: [], error: null }, { data: [{ id: 'p1', tee_id: null }], error: null }],
+      })
+      expect(await asignarCategoriaInscrito(svc, 't1', 'p1', 'c1')).toBe('ok_tee_sugerido')
     })
 
     it('antes de iniciar, pasa a «Sin equipo» y no queda sugerencia: se limpia (queda «Elegir tee», P1-2)', async () => {
