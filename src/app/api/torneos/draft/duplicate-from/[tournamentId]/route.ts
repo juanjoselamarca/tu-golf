@@ -21,7 +21,9 @@ export async function POST(_req: NextRequest, props: { params: Promise<{ tournam
 
   const { data: src, error: sErr } = await supabase
     .from('tournaments')
-    .select('id, name, format, modo_juego, hcp_pct, team_config, description, hole_count, hoyo_inicio, tees, use_handicap, course_id, organizer_id, total_rounds, date_start')
+    // `*` y no la lista de columnas: `first_tee_time` (20261218120000) puede no estar todavía en la base y nombrarla
+    // rompía la lectura entera. Sin ella, el repetido parte sin primera salida elegida.
+    .select('*')
     .eq('id', params.tournamentId)
     .single()
 

@@ -12,6 +12,7 @@
 import type { TeamConfig, TournamentConfig } from '@/lib/draft/types'
 import { hcpPctEfectivo } from '@/golf/core/playing-handicap'
 import { hoyoDeSalidaEfectivo, type HoyoDeSalidaDelTorneo } from '@/golf/torneo/tarjeta-del-grupo'
+import { primeraSalidaElegida } from '@/golf/torneo/salidas'
 
 /** Alfabeto sin 0/O/1/I para que el código se dicte por teléfono sin ambigüedad. */
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
@@ -61,6 +62,11 @@ export interface TournamentInsertRow {
   description: string | null
   /** Handicap de juego (% del course handicap), ya pasado por `hcpPctEfectivo`. */
   hcp_pct: number
+  /**
+   * «Primera salida» («HH:MM») o null. Columna nueva (20261218120000): `publishTournamentFromConfig` reintenta sin ella
+   * si la base todavía no la tiene.
+   */
+  first_tee_time: string | null
 }
 
 export interface MapTournamentMeta {
@@ -127,5 +133,6 @@ export function mapTournamentForInsert(
     // Se persiste el % EFECTIVO: un scramble o un torneo gross guardan 100 aunque
     // el borrador traiga otro valor, así la columna nunca dice algo que no se juega.
     hcp_pct: hcpPctEfectivo({ formato: config.format, modo: config.modo, hcpPct: config.hcp_pct }),
+    first_tee_time: primeraSalidaElegida(config.first_tee_time),
   }
 }

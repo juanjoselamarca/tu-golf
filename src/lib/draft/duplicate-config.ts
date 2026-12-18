@@ -14,6 +14,7 @@ import type { RoundConfig, TeamConfig, TournamentConfig } from './types'
 import { categoryGenderFromDb } from '@/lib/data/tournaments/categories'
 import type { RoundPlayConfig } from '@/golf/tournament-rounds'
 import { HCP_PCT_DEFAULT, esHcpPctValido } from '@/golf/core/playing-handicap'
+import { primeraSalidaElegida } from '@/golf/torneo/salidas'
 
 export interface SourceTournament {
   /** `tournaments.name`: el que se repite se llama igual, salvo que el organizador lo cambie. */
@@ -29,6 +30,8 @@ export interface SourceTournament {
   description?: string | null
   /** `tournaments.hoyo_inicio`: un 9 por el 10 se duplica por el 10 (el selector lo valida contra el formato). */
   hoyo_inicio?: number | null
+  /** `tournaments.first_tee_time` («HH:MM»). Ausente si la base todavía no tiene la columna. */
+  first_tee_time?: string | null
 }
 
 /** El mismo tope que al editar el torneo ya creado (`/api/torneos/[slug]/edicion`). */
@@ -66,6 +69,9 @@ export function configFromTournament(
   // El handicap de juego se hereda: es una regla del torneo, como el formato.
   // 100 (o un valor que la UI no ofrece) = sin campo, el default.
   if (esHcpPctValido(src.hcp_pct) && src.hcp_pct !== HCP_PCT_DEFAULT) config.hcp_pct = src.hcp_pct
+  // La primera salida también se repite: el torneo de cada sábado sale a la misma hora.
+  const primeraSalida = primeraSalidaElegida(src.first_tee_time)
+  if (primeraSalida) config.first_tee_time = primeraSalida
   // Equipos (tamaño, formación, handicap de equipo): también es regla del torneo.
   // Pasa por el schema, que convierte la forma vieja (`normalizarTeamConfig`);
   // si no valida, el wizard lo pide de nuevo en vez de heredar algo inválido.

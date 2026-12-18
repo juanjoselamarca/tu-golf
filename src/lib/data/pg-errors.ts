@@ -9,3 +9,13 @@ export function esTablaAusente(error: ErrorPg): boolean {
 export function isDataRejection(error: ErrorPg): boolean {
   return !!error?.code && /^2[23]/.test(error.code)
 }
+
+/**
+ * La columna todavía no existe en esta base (migración sin aplicar): PostgREST 'PGRST204' (insert/update con una
+ * columna que no está en su caché) o Postgres '42703'. Con `columna`, solo si el mensaje la nombra: así reintentar sin
+ * ESA columna no tapa la falta de otra.
+ */
+export function esColumnaAusente(error: ErrorPg, columna?: string): boolean {
+  if (!error || (error.code !== 'PGRST204' && error.code !== '42703')) return false
+  return !columna || (error.message ?? '').includes(columna)
+}
