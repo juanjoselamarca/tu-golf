@@ -24,7 +24,7 @@ function ryder(o: { inscritos: number; grupos: GrupoParaIniciar[]; abierta: bool
   const lista = listaDeChequeoDeInicio({ format: 'match_play', players, groups: o.grupos, torneo: { categorias } })
   const conJugadores = o.grupos.filter((g) => g.players.length > 0)
   return {
-    lista, format: 'match_play', modo: 'neto', esMatch: true, esEquipo: false, nueve: 'Front 9 · Out',
+    lista, format: 'match_play', modo: 'neto', esMatch: true, esEquipo: false, teamSize: null, nueve: 'Front 9 · Out',
     quienInscribe: o.quien ?? 'jugadores', inscripcionAbierta: o.abierta,
     equipos: [
       { nombre: 'Team Jr.', lado: 'a', jugadores: players.filter((p) => p.category_id === 'jr').length },
@@ -161,5 +161,36 @@ describe('Salidas sin hora de primera salida', () => {
     const filas = sinPropuesta([1, 2, 3, 4, 5, 6].map((i) => match(i, null as unknown as string)))
     expect(por(filas, 'salidas')).toMatchObject({ estado: 'todavia_no', bloquea: false, detalle: 'Sin hora de salida' })
     expect(por(filas, 'matches_y_anotadores').estado).toBe('listo')
+  })
+})
+
+describe('revisión 17-dic', () => {
+  const seis = () => [1, 2, 3, 4, 5, 6].map((i) => match(i, HORAS[i - 1]))
+
+  it('inscripción abierta con matches armados: un jugador sin tee ya es «falta»', () => {
+    const filas = filasParaJugar(ryder({ inscritos: 12, grupos: seis(), abierta: true, sinTee: ['Jugador 3'] }))
+    expect(por(filas, 'tees_y_hcp')).toMatchObject({ estado: 'falta', detalle: 'Falta el tee de Jugador 3' })
+  })
+
+  it.each([['borrador', 'jugadores'], ['comité', 'comite']] as const)('%s sin inscritos: Tees y HCP «todavía no», nunca listo', (_, quien) => {
+    const filas = filasParaJugar(ryder({ inscritos: 0, grupos: [], abierta: false, quien }))
+    expect(por(filas, 'tees_y_hcp')).toMatchObject({ estado: 'todavia_no', detalle: 'Cuando haya inscritos' })
+  })
+
+  it('scramble de a 2: la unidad es la pareja (unidadDelGrupo)', () => {
+    const filas = filasParaJugar({ ...ryder({ inscritos: 12, grupos: [], abierta: false }), format: 'scramble', esMatch: false, esEquipo: true, teamSize: 2, equipos: null, primeraSalida: null })
+    expect(por(filas, 'matches_y_anotadores').titulo).toBe('Parejas y anotadores')
+    expect(por(filas, 'salidas').detalle).toBe('Se arman con las parejas')
+  })
+
+  it('nada armado: «Falta armar los matches», sin lista de nombres', () => {
+    const filas = filasParaJugar(ryder({ inscritos: 12, grupos: [], abierta: false }))
+    expect(por(filas, 'matches_y_anotadores')).toMatchObject({ estado: 'falta', detalle: 'Falta armar los matches' })
+  })
+
+  it('con matches armados y uno suelto, su nombre; con varios, cuántos', () => {
+    const uno = [...seis().slice(0, 5), match(6, HORAS[5], { players: [{ player_id: 'j11' }] })]
+    expect(por(filasParaJugar(ryder({ inscritos: 12, grupos: uno, abierta: false })), 'matches_y_anotadores').detalle).toBe('Falta el match de Jugador 12')
+    expect(por(filasParaJugar(ryder({ inscritos: 12, grupos: seis().slice(0, 5), abierta: false })), 'matches_y_anotadores').detalle).toBe('Faltan 2 jugadores por ubicar')
   })
 })

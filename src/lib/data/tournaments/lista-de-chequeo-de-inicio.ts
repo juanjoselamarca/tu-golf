@@ -47,6 +47,8 @@ export interface ItemDeChequeo {
   titulo: string
   /** Qué falta, con nombres; null si está listo. */
   detalle: string | null
+  /** Cuántos faltan, cuando el detalle los nombra (jugadores sin salida). */
+  cantidad?: number
   /** Dónde se arregla; null si no hay un lugar en el panel («otro»). */
   pestana: PasoDondeSeArregla | null
 }
@@ -138,6 +140,7 @@ export function listaDeChequeoDeInicio({
     bloquea: sinGrupo.length > 0,
     titulo: sinGrupo.length === 0 ? 'Todos con salida' : plural(sinGrupo.length, 'jugador sin salida', 'jugadores sin salida'),
     detalle: sinGrupo.length === 0 ? null : listaCorta(sinGrupo.map(playerName)),
+    cantidad: sinGrupo.length,
     // Las salidas se arman en «Grupos», no en la lista de inscritos.
     pestana: 'grupos',
   })

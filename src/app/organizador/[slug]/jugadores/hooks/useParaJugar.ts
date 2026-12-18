@@ -17,7 +17,7 @@ import type { Player, Tournament, TournamentGroup } from '../types'
 import { idsSinTee } from './useHojaDeInicio'
 
 export interface ArgsParaJugar {
-  tournament: Pick<Tournament, 'format' | 'formato_juego' | 'modo_juego' | 'hole_count' | 'hoyo_inicio' | 'max_players' | 'tees'>
+  tournament: Pick<Tournament, 'format' | 'formato_juego' | 'modo_juego' | 'hole_count' | 'hoyo_inicio' | 'max_players' | 'tees' | 'team_config'>
   status: string
   /** La lista de chequeo de `useHojaDeInicio`; null mientras se leen grupos y tees. */
   lista: ListaDeChequeoDeInicio | null
@@ -61,6 +61,7 @@ export function entradaParaJugar(a: ArgsParaJugar & { lista: ListaDeChequeoDeIni
     modo: modoDeJuego(a.tournament.modo_juego),
     esMatch,
     esEquipo: isTeamFormat(format),
+    teamSize: a.tournament.team_config?.size ?? null,
     nueve: nueveDelTorneo(a.tournament),
     quienInscribe,
     inscripcionAbierta: a.status === 'open' && quienInscribe === 'jugadores' && !cupoDelTorneo(a.tournament.max_players, a.players).lleno,

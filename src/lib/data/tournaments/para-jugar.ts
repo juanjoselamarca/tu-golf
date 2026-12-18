@@ -13,6 +13,7 @@
 
 import { formatLabel } from '@/golf/core/rules'
 import { listaCorta } from '@/golf/torneo/gestion-en-juego'
+import { unidadDelGrupo } from '@/golf/torneo/salidas'
 import { MOTIVO_FALTAN_JUGADORES } from './motivo-para-no-iniciar'
 import type { ClaveDeChequeo, ItemDeChequeo, ListaDeChequeoDeInicio, PasoDondeSeArregla } from './lista-de-chequeo-de-inicio'
 
@@ -56,6 +57,8 @@ export interface EntradaParaJugar {
   esMatch: boolean
   /** Formato de equipo (best ball, scramble, foursome): la unidad es el equipo. */
   esEquipo: boolean
+  /** Jugadores por equipo (`team_config.size`): de 2, la unidad es la pareja. */
+  teamSize: number | null
   /** «Front 9 · Out» / «Back 9 · In» cuando se juegan 9; null con 18. */
   nueve: string | null
   /** Cómo entran los jugadores: con el link (cada uno) o los inscribe el comité. */
@@ -96,7 +99,10 @@ export function filasParaJugar(e: EntradaParaJugar): FilaParaJugar[] {
   const faltanJugadores = (i: ItemDeChequeo) => i.clave === 'otro' && i.detalle === MOTIVO_FALTAN_JUGADORES
   const de = (claves: ClaveDeChequeo[]) => items.filter((i) => claves.includes(i.clave))
   const sinFila = items.filter((i) => !Object.values(CLAVES).flat().includes(i.clave) && !faltanJugadores(i))
-  const unidad = e.esMatch ? ['match', 'matches'] : e.esEquipo ? ['equipo', 'equipos'] : ['grupo', 'grupos']
+  const { uno, varios } = unidadDelGrupo(e.esMatch, e.esEquipo, e.teamSize)
+  // «las parejas», «la pareja»; el resto, masculino.
+  const [el, los] = uno === 'pareja' ? ['la', 'las'] : ['el', 'los']
+  const sinInscritos = items.some((i) => i.clave === 'inscritos' && i.bloquea)
   const filas: FilaParaJugar[] = []
   const fila = (f: Omit<FilaParaJugar, 'sugerido' | 'pendientes' | 'equipos'> & Partial<FilaParaJugar>): FilaParaJugar =>
     ({ sugerido: false, pendientes: null, equipos: null, ...f })
@@ -138,7 +144,7 @@ export function filasParaJugar(e: EntradaParaJugar): FilaParaJugar[] {
       : e.primeraSalida
         ? { estado: 'listo' as const, sugerido: true, detalle: e.intervaloMin ? `Desde ${e.primeraSalida}, cada ${e.intervaloMin} min` : `Desde ${e.primeraSalida}` }
         // Con los grupos ya armados y sin hora, decir «se arman con los matches» contradice la fila de matches lista.
-        : { estado: 'todavia_no' as const, detalle: e.armados > 0 ? 'Sin hora de salida' : `Se arman con los ${unidad[1]}` }),
+        : { estado: 'todavia_no' as const, detalle: e.armados > 0 ? 'Sin hora de salida' : `Se arman con ${los} ${varios}` }),
     bloquea: false,
     donde: 'grupos',
   }))
@@ -147,11 +153,15 @@ export function filasParaJugar(e: EntradaParaJugar): FilaParaJugar[] {
   const itemsTee = de(CLAVES.tees_y_hcp)
   const bloqueoTee = primerBloqueo(itemsTee)
   const avisoTee = itemsTee.find((i) => !i.ok) ?? null
-  const esperando = e.inscripcionAbierta && e.quienInscribe === 'jugadores'
+  // Esperar el cierre solo mientras no hay nada armado: con grupos armados, lo que falta se dice ya.
+  const esperando = e.inscripcionAbierta && e.quienInscribe === 'jugadores' && e.armados === 0
   filas.push(fila({
     clave: 'tees_y_hcp',
     titulo: 'Tees y HCP',
-    ...(bloqueoTee
+    // Sin inscritos no hay tee que revisar: nunca ✓ (el aviso de los inscritos vive en la fila de matches).
+    ...(sinInscritos
+      ? { estado: 'todavia_no' as const, detalle: 'Cuando haya inscritos' }
+      : bloqueoTee
       ? { estado: 'falta' as const, detalle: bloqueoTee.detalle ?? bloqueoTee.titulo }
       : esperando
         ? { estado: 'todavia_no' as const, detalle: 'Se confirman al cerrar la inscripción' }
@@ -171,8 +181,12 @@ export function filasParaJugar(e: EntradaParaJugar): FilaParaJugar[] {
   const bloqueoArmado = primerBloqueo(itemsArmado)
   const sinArmar = e.armados === 0
   const anotador = items.find((i) => i.clave === 'anotador')
-  const n = plural(e.armados, unidad[0], unidad[1])
-  const titulo = `${e.esMatch ? 'Matches' : e.esEquipo ? 'Equipos' : 'Grupos'} y anotadores`
+  const n = plural(e.armados, uno, varios)
+  const titulo = `${varios[0].toUpperCase()}${varios.slice(1)} y anotadores`
+  const faltaUbicar = (b: ItemDeChequeo) => sinArmar
+    ? `Falta armar ${los} ${varios}`
+    // Una línea: un nombre («Falta el match de Jugador 1», como «Falta el tee de Jugador 9») o cuántos.
+    : (b.cantidad ?? 1) > 1 ? `Faltan ${b.cantidad} jugadores por ubicar` : `Falta ${el} ${uno} de ${b.detalle}`
   filas.push(fila({
     clave: 'matches_y_anotadores',
     titulo,
@@ -183,11 +197,10 @@ export function filasParaJugar(e: EntradaParaJugar): FilaParaJugar[] {
         : bloqueoArmado
           ? {
             estado: 'falta' as const,
-            // «Falta el match de Jugador 1», como «Falta el tee de Jugador 9»: la lista trae solo los nombres.
-            detalle: bloqueoArmado.clave === 'todos_en_salida' ? `Falta el ${unidad[0]} de ${bloqueoArmado.detalle}` : bloqueoArmado.detalle ?? bloqueoArmado.titulo,
+            detalle: bloqueoArmado.clave === 'todos_en_salida' ? faltaUbicar(bloqueoArmado) : bloqueoArmado.detalle ?? bloqueoArmado.titulo,
           }
           : sinArmar
-            ? { estado: 'todavia_no' as const, detalle: `Falta armar los ${unidad[1]}` }
+            ? { estado: 'todavia_no' as const, detalle: `Falta armar ${los} ${varios}` }
             : {
               estado: 'listo' as const,
               // Sin ningún anotador se puede iniciar (cada jugador anota la suya): es una opción, no un error.
