@@ -16,7 +16,7 @@ describe('IndividualLeaderboard — columnas que caben por ancho de caja', () =>
     expect(caja.style.containerType).toBe('inline-size')
     expect(caja.style.containerName).toBe('lb-individual')
   })
-  it('neto con sesión (7 columnas): HCP marcada y la tabla en el grupo de muchas columnas', () => {
+  it('neto con sesión (7 columnas): HCP marcada y la tabla en el grupo de 7 columnas', () => {
     const { table } = tabla(<IndividualLeaderboard players={[jugador]} format="stroke_play" modo="neto" />)
     expect(table.querySelectorAll('thead th')).toHaveLength(7)
     expect(table.classList.contains('lb-muchas-columnas')).toBe(true)
@@ -33,9 +33,16 @@ describe('IndividualLeaderboard — columnas que caben por ancho de caja', () =>
     expect(table.classList.contains('lb-muchas-columnas')).toBe(false)
     expect(table.querySelectorAll('.lb-col-hcp')).toHaveLength(0)
   })
-  it('con categoría cuenta la columna Cat', () => {
+  it('Cat no cuenta para el grupo (sale primero, por CSS) y va marcada', () => {
     const { table } = tabla(<IndividualLeaderboard players={[{ ...jugador, points_total: 2, category_name: 'A' }]} format="stableford" modo="neto" />)
     expect(table.querySelectorAll('thead th')).toHaveLength(7)
-    expect(table.classList.contains('lb-muchas-columnas')).toBe(true)
+    expect(table.classList.contains('lb-muchas-columnas')).toBe(false)
+    expect(table.querySelectorAll('.lb-col-cat')).toHaveLength(2)
+  })
+  it('el HCP tiene su segunda línea bajo el nombre para cuando la columna no cabe; sólo bruto no la tiene', () => {
+    const { table } = tabla(<IndividualLeaderboard players={[jugador]} format="stroke_play" modo="neto" />)
+    expect(table.querySelector('tbody .lb-hcp-inline')!.textContent).toBe('HCP 12')
+    const solo = tabla(<IndividualLeaderboard players={[jugador]} format="stroke_play" modo="gross" soloBruto />)
+    expect(solo.container.querySelector('.lb-hcp-inline')).toBeNull()
   })
 })
