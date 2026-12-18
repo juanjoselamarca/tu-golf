@@ -43,6 +43,7 @@ export default defineConfig({
         'captura-portada-evento-b.spec.ts',
         'captura-revisar.spec.ts',
         'captura-panel-v4.spec.ts',
+        'captura-tee-sugerido.spec.ts',
         'captura-invitacion-v4.spec.ts',
         'captura-crear-v4.spec.ts',
         'torneo-matches-propuestos.spec.ts',

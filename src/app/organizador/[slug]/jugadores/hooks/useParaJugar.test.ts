@@ -57,6 +57,13 @@ describe('entradaParaJugar: la Ryder del mockup', () => {
     expect(e.sinTee).toEqual(['Jugador 9'])
   })
 
+  it('pantalla 6: los que juegan el tee del torneo o de su categoría quedan por confirmar; el elegido y el retirado no', () => {
+    const players = [jugador(1), jugador(2, { categories: { default_tee_color: 'Blanco' } as Player['categories'] }), jugador(3, { tee_id: 't1' }), jugador(4, { status: 'withdrawn' })]
+    const e = entrada({ players, courseTees: [tee('t1', 'Azul'), tee('t2', 'Blanco')] })
+    expect(e.teesSugeridos).toBe(2)
+    expect(e.sinTee).toEqual([])
+  })
+
   it('pantalla 10: inscribe el comité, nunca «esperando el cierre»', () => {
     const e = entrada({ players: [jugador(1)], inscribeElComite: true })
     expect(e).toMatchObject({ quienInscribe: 'comite', inscripcionAbierta: false })

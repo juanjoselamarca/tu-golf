@@ -19,7 +19,7 @@ import { usePestanaDelPanel } from '../hooks/usePestanaDelPanel'
 import { useArmadoRapido, type ArmadoHecho } from '../hooks/useArmadoRapido'
 import type { Category, Player, Tournament, TournamentGroup } from '../types'
 import { inputStyle } from '../styles'
-import { ArmadoRapido } from './ArmadoRapido'
+import { ArmadoRapido, botonPrincipal } from './ArmadoRapido'
 
 /** De a cuántos sale un grupo en un individual: el fourball, o de a tres si el comité lo prefiere. */
 const TAMANOS_DE_SALIDA = [4, 3] as const
@@ -30,6 +30,8 @@ interface Props {
   categories: Category[]
   /** El torneo no empieza y los grupos todavía se rearman. */
   editable: boolean
+  /** Hay otra acción primaria en pantalla («Confirmar los N sugeridos»): el armado pasa a secundario. */
+  secundario?: boolean
 }
 
 export function ArmarGrupos(props: Props) {
@@ -44,7 +46,7 @@ const botonDeTexto = {
   color: 'var(--brand-on-bg)', fontSize: 15, fontWeight: 600,
 } as const
 
-function Armado({ players, groups, categories, tournament, avisar }: Props & { tournament: Tournament; avisar: () => void }) {
+function Armado({ players, groups, categories, tournament, avisar, secundario = false }: Props & { tournament: Tournament; avisar: () => void }) {
   const formato = resolveFormatoJuego(tournament)
   const esMatchPlay = isMatchPlayFormat(formato)
   const equipos = isTeamFormat(tournament.format)
@@ -86,7 +88,7 @@ function Armado({ players, groups, categories, tournament, avisar }: Props & { t
     const delLado = (l: 'A' | 'B') => libres.filter((p) => ladoDeLaCategoria(p.category_id, lados) === l).length
     const [a, b] = [delLado('A'), delLado('B')]
     if (!lados || a === 0 || b === 0) return null
-    return <ArmadoRapido copa={{ libres: a + b, sinEquipo: libres.length - a - b, onArmar: () => void tapGuard(() => armarMatches()) }} parejas={null} ocupado={ocupado} />
+    return <ArmadoRapido copa={{ libres: a + b, sinEquipo: libres.length - a - b, onArmar: () => void tapGuard(() => armarMatches()) }} parejas={null} ocupado={ocupado} secundario={secundario} />
   }
 
   const tamano = tamanoDelEquipo ?? deA
@@ -147,11 +149,7 @@ function Armado({ players, groups, categories, tournament, avisar }: Props & { t
             disabled={ocupado != null}
             aria-busy={ocupado === 'armar'}
             onClick={() => void armar()}
-            style={{
-              width: '100%', minHeight: 52, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
-              borderRadius: 12, border: 'none', background: 'var(--brand)', color: 'var(--brand-dark)', fontSize: 16, fontWeight: 600,
-              cursor: ocupado ? 'wait' : 'pointer', opacity: ocupado ? 0.6 : 1, touchAction: 'manipulation',
-            }}
+            style={botonPrincipal(ocupado != null, secundario)}
           >
             <Shuffle size={20} aria-hidden="true" />
             {ocupado === 'armar' ? 'Armando…' : entraAUno ? `Poner a ${nombreDelInscrito(libres[0])} en un grupo` : `Armar ${plural(cuantos)}`}

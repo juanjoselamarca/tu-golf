@@ -93,7 +93,7 @@ describe('SeccionParaJugar', () => {
     render(
       <SeccionParaJugar errorDeLectura={null} accionDe={() => ({ tipo: 'tocar', onTocar: () => {} })} paraJugar={{
         filas: [fila({ clave: 'equipos', estado: 'listo', equipos: [{ nombre: 'Club de Golf Los Leones', lado: 'a', jugadores: 6 }, { nombre: 'Prince of Wales Country Club', lado: 'b', jugadores: 5 }] })],
-        avance: { listas: 1, total: 1 }, sePuedeIniciar: true,
+        avance: { listas: 1, total: 1 }, sePuedeIniciar: true, teesEsperanElCierre: false,
       }} />,
     )
     const nombre = screen.getByTitle('Prince of Wales Country Club')
@@ -108,7 +108,7 @@ describe('SeccionParaJugar', () => {
     render(
       <SeccionParaJugar errorDeLectura={null} accionDe={() => ({ tipo: 'tocar', onTocar: () => {} })} paraJugar={{
         filas: [fila({ clave: 'tees_y_hcp', estado: 'falta', detalle: largo, sugerido: true })],
-        avance: { listas: 0, total: 1 }, sePuedeIniciar: true,
+        avance: { listas: 0, total: 1 }, sePuedeIniciar: true, teesEsperanElCierre: false,
       }} />,
     )
     const texto = screen.getByTitle(largo)
@@ -126,7 +126,7 @@ describe('SeccionParaJugar', () => {
         paraJugar={{
           filas: [fila({ clave: 'torneo', estado: 'listo', donde: 'editar' }), fila({ clave: 'salidas', estado: 'falta' }), fila({ clave: 'tees_y_hcp', estado: 'todavia_no', sugerido: true })],
           avance: { listas: 1, total: 3 },
-          sePuedeIniciar: false,
+          sePuedeIniciar: false, teesEsperanElCierre: false,
         }}
       />,
     )
@@ -142,7 +142,7 @@ describe('SeccionParaJugar', () => {
     render(
       <SeccionParaJugar errorDeLectura={null} accionDe={() => ({ tipo: 'tocar', onTocar: () => {} })} paraJugar={{
         filas: [fila({ clave: 'equipos', estado: 'listo', equipos: [{ nombre: 'Azul', lado: 'a', jugadores: 6 }, { nombre: 'Rojo', lado: 'b', jugadores: 6 }] })],
-        avance: { listas: 1, total: 1 }, sePuedeIniciar: true,
+        avance: { listas: 1, total: 1 }, sePuedeIniciar: true, teesEsperanElCierre: false,
       }} />,
     )
     expect(screen.getByTestId('fila-equipos').textContent).toContain('Azul 6')
