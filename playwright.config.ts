@@ -46,6 +46,7 @@ export default defineConfig({
         'captura-tee-sugerido.spec.ts',
         'captura-invitacion-v4.spec.ts',
         'captura-crear-v4.spec.ts',
+        'captura-ver-ejemplo.spec.ts',
         'torneo-matches-propuestos.spec.ts',
         'authenticated-flow.spec.ts',
         'ronda-flow.spec.ts',

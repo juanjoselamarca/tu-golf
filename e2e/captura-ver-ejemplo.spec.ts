@@ -1,0 +1,99 @@
+import { test, expect, type Browser, type Page } from '@playwright/test'
+import { copyFileSync, mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { adminClient } from './helpers/ronda-fixture'
+import { elegirCanchaEnElPaso, elegirHoyos, esperarEditorDeBorrador } from './helpers/organizador-editor'
+
+/**
+ * Capturas del paso 3 con sus variantes y de la hoja «Ver ejemplo» (Match Play copa, Stableford, Stroke Play) a 390 px,
+ * claro y oscuro, al lado del mockup `ver-ejemplo`. Solo contra la app local y la base de pruebas
+ * (`scripts/test-db/e2e-local.mjs`). Borra los borradores que abre. Comprueba además que la hoja pinta el leaderboard
+ * real con los «Jugador N» y que «Listo» la cierra.
+ */
+const DIR = join(process.cwd(), '.claude', 'capturas-ver-ejemplo')
+const MOCKUP = join(process.cwd(), 'docs', 'design-decisions', 'img', '2026-12-17-crear-torneo-v4')
+const borradores: string[] = []
+test.afterAll(async () => {
+  if (borradores.length) await adminClient().from('tournament_drafts').delete().in('id', borradores)
+})
+
+const TEMAS = ['claro', 'oscuro'] as const
+type Tema = typeof TEMAS[number]
+
+async function telefono(browser: Browser, baseURL: string | undefined, tema: Tema): Promise<Page> {
+  const ctx = await browser.newContext({
+    viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, baseURL,
+    colorScheme: tema === 'oscuro' ? 'dark' : 'light', storageState: 'e2e/.auth/user.json',
+  })
+  await ctx.addInitScript((t) => { try { localStorage.setItem('golfers-theme', t) } catch { /* sin storage */ } }, tema === 'oscuro' ? 'dark' : 'light')
+  return ctx.newPage()
+}
+
+async function quieto(page: Page) {
+  await page.evaluate(() => { (document.activeElement as HTMLElement | null)?.blur() })
+  await page.waitForTimeout(700)
+}
+
+async function hoja(page: Page, nombre: string, linea: string | RegExp) {
+  const ver = page.getByRole('button', { name: 'Ver ejemplo' }).first()
+  await expect(ver).toBeVisible()
+  expect((await ver.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await ver.click()
+  const dialogo = page.getByRole('dialog', { name: 'Así lo verán los jugadores' })
+  await expect(dialogo).toBeVisible()
+  await expect(dialogo.getByText(linea, { exact: true })).toBeVisible()
+  await expect(dialogo.getByTestId('ejemplo-leaderboard')).toContainText('Jugador 1')
+  await page.waitForTimeout(700)
+  await page.screenshot({ path: join(DIR, `${nombre}.png`) })
+  await dialogo.getByRole('button', { name: 'Listo' }).click()
+  await expect(dialogo).toHaveCount(0)
+}
+
+test('ver ejemplo: paso 3 y hoja, 390 px claro y oscuro', async ({ browser, baseURL }) => {
+  test.setTimeout(300_000)
+  mkdirSync(DIR, { recursive: true })
+  copyFileSync(join(MOCKUP, 'ver-ejemplo.png'), join(DIR, 'mockup-ver-ejemplo.png'))
+  copyFileSync(join(MOCKUP, 'ver-ejemplo-copa.png'), join(DIR, 'mockup-ver-ejemplo-copa.png'))
+
+  for (const tema of TEMAS) {
+    const page = await telefono(browser, baseURL, tema)
+    await page.goto('/organizador/nuevo')
+    await esperarEditorDeBorrador(page)
+    await expect(page).toHaveURL(/draft=/)
+    borradores.push(new URL(page.url()).searchParams.get('draft')!)
+    await page.locator('#t-name').fill('LB Ryder Cup 2026')
+    await page.locator('#t-date').fill('2027-01-09')
+    await page.getByRole('button', { name: 'Siguiente', exact: true }).click()
+    await elegirCanchaEnElPaso(page, 'Leones', /Los Leones/)
+    await elegirHoyos(page, 18)
+    await page.getByRole('button', { name: 'Siguiente', exact: true }).click()
+
+    // Match Play · Dos equipos
+    await page.getByRole('radio', { name: 'Match Play', exact: true }).click()
+    await expect(page.getByRole('button', { name: 'Cambiar formato' })).toBeVisible()
+    await page.getByRole('radio', { name: 'Dos equipos', exact: true }).click()
+    await page.getByRole('textbox', { name: 'Equipo 1', exact: true }).fill('Team Jr.')
+    await page.getByRole('textbox', { name: 'Equipo 2', exact: true }).fill('Team Sr.')
+    await page.evaluate(() => window.scrollTo(0, 0))
+    await quieto(page)
+    await page.screenshot({ path: join(DIR, `paso3-match-play-${tema}.png`) })
+    await hoja(page, `hoja-copa-${tema}`, 'Match Play · Dos equipos')
+
+    // Stableford
+    await page.getByRole('button', { name: 'Cambiar formato' }).click()
+    await page.getByRole('radio', { name: 'Stableford', exact: true }).click()
+    await page.getByRole('button', { name: 'Neto', exact: true }).click()
+    await page.evaluate(() => window.scrollTo(0, 0))
+    await quieto(page)
+    await page.screenshot({ path: join(DIR, `paso3-stableford-${tema}.png`) })
+    await hoja(page, `hoja-stableford-${tema}`, /^Stableford · (Neto|Gross) · puntos oficiales$/)
+
+    // Scramble: «Ver ejemplo» junto a «Hándicap»
+    await page.getByRole('button', { name: 'Cambiar formato' }).click()
+    await page.getByRole('radio', { name: 'Scramble', exact: true }).click()
+    await quieto(page)
+    await page.screenshot({ path: join(DIR, `paso3-scramble-${tema}.png`) })
+    await hoja(page, `hoja-scramble-${tema}`, /^Scramble · (Neto|Gross)$/)
+    await page.context().close()
+  }
+})
