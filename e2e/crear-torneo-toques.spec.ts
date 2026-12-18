@@ -11,7 +11,10 @@ import { borrarTorneosDePrueba, capturar, EQUIPOS, fechaEn, listaParaPegar, PREF
  *
  * Metas de la misión: A ≤ 12, B ≤ 30, C ≤ 6.
  */
-const TECHO = { A: 11, B: 26, C: 6 }
+// B (26→27) y C (6→7) suben por el mismo toque intencional: los dos traen jugadores de otro torneo, y «Traer jugadores
+// de otro torneo» va plegado al final (decisión de Juanjo del 18-dic: traer de otro torneo es la alternativa última;
+// d3fba391d). Abrirlo es un toque del organizador.
+const TECHO = { A: 11, B: 27, C: 7 }
 
 test.describe.configure({ mode: 'serial' })
 test.skip(!simulacionHabilitada(), 'solo contra la app local y la base de pruebas (scripts/test-db/e2e-local.mjs)')
@@ -82,6 +85,11 @@ async function pegarLista(page: Page, t: ContadorDeToques, lista: string, n: num
 
 /** Los jugadores de otro torneo, con su índice y su tee. */
 async function traer(page: Page, t: ContadorDeToques, n: number, torneo: string) {
+  // «Traer de otro torneo» va al final y plegado (d3fba391d): abrirlo es un toque más del organizador.
+  const plegado = page.locator('summary', { hasText: 'Traer jugadores de otro torneo' })
+  await plegado.waitFor({ timeout: 30_000 })
+  await plegado.scrollIntoViewIfNeeded()
+  await t.tocar(plegado, 'Abrir «Traer jugadores de otro torneo»')
   const boton = page.getByRole('button', { name: `Traer los ${n} de «${torneo}»` })
   await boton.waitFor({ timeout: 30_000 })
   await boton.scrollIntoViewIfNeeded()
@@ -198,6 +206,11 @@ async function revisarListaSucia(page: Page) {
 }
 
 test('C · repetir un torneo anterior con otra fecha y los mismos jugadores', async ({ page }) => {
+  // Lo que se repite es un torneo que ya se jugó o se abrió: de un borrador no se traen jugadores (e7bf6370d). El
+  // escenario A lo deja listo para iniciar en borrador; abrirlo es preparación del caso, no toques de C.
+  const { error } = await adminDePruebas().from('tournaments').update({ status: 'open' })
+    .eq('name', NOMBRE_A).eq('organizer_id', await getTestUserId())
+  expect(error, 'abrir el torneo A para repetirlo').toBeNull()
   const t = new ContadorDeToques()
   await page.goto('/organizador')
   await page.getByRole('link', { name: `Repetir ${NOMBRE_A}`, exact: true }).scrollIntoViewIfNeeded()
