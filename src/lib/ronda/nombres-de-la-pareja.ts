@@ -6,6 +6,7 @@
 
 import { nombreDelSiguienteGrupo } from '@/golf/torneo/salidas'
 import { clave, esConjuncionDeApellidos, esParticulaDeApellido } from '@/lib/particulas-de-apellido'
+import { esColaDelApellido } from '@/lib/iniciales'
 
 const partesDe = (nombres: readonly string[]) => nombres.map((n) => n.trim().split(/\s+/).filter(Boolean))
 
@@ -101,10 +102,10 @@ export function nombreDeLaPareja(nombres: readonly [string, string], existentes:
   // Sin apellido común, «A / B» solo con nombre y un apellido cada uno: con más palabras el último puede ser el materno
   // («Juan Lamarca Ruiz» no es «Ruiz») y no se adivina. Si las dos palabras son la misma («Juan Do» / «Tomás Do»: una
   // partícula, que no cuenta como apellido común), «Do / Do» no dice nada: «Pareja N». Una partícula o una «y» nunca va
-  // como apellido («Juan De» / «Tomás La», «Juan Y» / «Tomás Soto»).
+  // como apellido («Juan De» / «Tomás La», «Juan Y» / «Tomás Soto»), ni un número o una cola («Jugador 1», «Juan Jr.»).
   const propuesto = comun
     ?? (partes.every((p) => p.length === 2)
-      && partes.every((p) => !esParticulaDeApellido(p[1]) && !esConjuncionDeApellidos(p[1]))
+      && partes.every((p) => !esParticulaDeApellido(p[1]) && !esConjuncionDeApellidos(p[1]) && !esColaDelApellido(p[1]))
       && clave(partes[0][1]) !== clave(partes[1][1])
       ? `${partes[0][1]} / ${partes[1][1]}`
       : null)
