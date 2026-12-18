@@ -9,7 +9,8 @@ import { createClient } from '@/lib/supabase'
 import { captureError } from '@/lib/error-tracking'
 import { canchaCanonica, type CanchaCanonica } from '@/lib/data/courses'
 import { teesDeLaCartaHermana } from '@/lib/data/course-tees'
-import { sinRojoDeVarones, teesConRojoDeDamas, tieneRojoPropio } from '@/golf/courses/tee-solo-damas'
+import { sinRojoDeVarones, teeNoExisteParaElGenero, teesConRojoDeDamas, tieneRojoPropio } from '@/golf/courses/tee-solo-damas'
+import { TEE_SUGERIDO_POR_DEFECTO } from '@/golf/courses/tees-de-recorridos'
 import { leerGeneroDelPerfil } from '@/lib/data/perfil'
 import { fichaDelGenero, normalizeGender, type CourseGender } from '@/golf/courses/gender-variant'
 import { esEquipoDeClub, type HandicapOrigen } from '@/golf/ronda-libre/equipos-de-club'
@@ -185,10 +186,13 @@ export async function fetchRondasRecientes(
     leerGeneroDelPerfil(supabase, userId),
   ])
 
+  // Repetir es un tee HEREDADO: el rojo no se le vuelve a poner a un creador varón (el rojo es solo de damas,
+  // `tee-solo-damas.ts`); si lo quiere, lo elige de nuevo («Rojo · Damas»).
+  const sinRojoHeredado = (tee: string | null) => (teeNoExisteParaElGenero(tee, genero) ? null : tee)
   return data.map(r => ({
     course_name: r.course_name,
     course_id: courseIdParaRepetir(r.course_id, vigentes, normalizeGender(genero)),
-    tees: r.tees,
+    tees: sinRojoHeredado(r.tees) ?? TEE_SUGERIDO_POR_DEFECTO,
     holes: r.holes,
     formato_juego: r.formato_juego,
     modo_juego: r.modo_juego,
@@ -196,7 +200,7 @@ export async function fetchRondasRecientes(
     jugadores: (r.ronda_libre_jugadores as FilaDeJugadorReciente[] | null ?? []).map(j => ({
       nombre: j.nombre,
       handicap: j.handicap == null ? null : Number(j.handicap),
-      tees: j.tees || null,
+      tees: j.user_id === userId ? sinRojoHeredado(j.tees || null) : j.tees || null,
       esCreador: j.user_id === userId,
     })),
     equiposDeClub: equiposDeClubDeLaRonda(r.ronda_equipos as FilaDeEquipoReciente[] | null),

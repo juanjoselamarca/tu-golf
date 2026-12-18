@@ -98,6 +98,8 @@ export interface ResolvePlayerTeeResult {
 function findByName(courseTees: CourseTeeRow[], name: string, gender: CourseGender | null | undefined): CourseTeeRow | null {
   // Rojo para un varón NO existe (decisión de producto 18-dic, `tee-solo-damas.ts`): heredado del torneo o de la
   // categoría, cuenta como sin tee y el gate de inicio lo pide. No se cae a la fila rojo/F (rating de damas).
+  // Elegido A MANO por el organizador sí se respeta (`?? manual` y `deOtraCarta` en `resolvePlayerTee`): se mide con la
+  // carta de damas. La regla completa, en la cabecera de `tee-solo-damas.ts`.
   if (teeNoExisteParaElGenero(name, gender)) return null
   const target = name.toLowerCase()
   const candidates = courseTees.filter((ct) => ct.nombre.toLowerCase() === target)

@@ -7,10 +7,18 @@
 // `genero='M'` que trae el rating y el slope de DAMAS copiados (Las Brisas 72,3/124; Los Leones 74,8). Es un tee
 // inventado: medir a un varón con esa fila le da un hándicap con la carta de las damas. El código las ignora en todas
 // partes (también mientras sigan en `course_tees`, hasta que las borre su migración, que va en un PR aparte) y los
-// importadores ya no las crean (`esRojoDeVarones`), pero el texto «rojo»
-// puede seguir llegando a un varón por herencia (tee del torneo, default de categoría, tee de una ronda libre): ahí el
-// resolver lo trata como SIN TEE (`teeNoExisteParaElGenero`) y el gate de inicio lo pide, en vez de caer en silencio a
-// la fila DAMAS o a un rating que no es el suyo.
+// importadores ya no las crean (`esRojoDeVarones`).
+//
+// La regla, para un jugador concreto (el rojo de una ficha sin rojo propio se busca en la carta DAMAS hermana):
+//   - ELEGIDO a mano («Rojo · Damas»: el organizador en el panel de un torneo, el creador de una ronda libre en la
+//     tarjeta del jugador) se respeta para CUALQUIERA, varón incluido, y se mide con la carta y el rating de DAMAS.
+//     Quien elige ve la etiqueta «· Damas»: sabe lo que asigna.
+//   - HEREDADO o implícito NUNCA llega a un varón: el tee del torneo o el default de la categoría (`resolve-player-tee`:
+//     sin tee, y el gate de inicio lo pide), el tee habitual del perfil, el recálculo y el banner de tee
+//     (`resolverRatingsDeLaFicha`: null), «repetir ronda» (`fetchRondasRecientes`: cae al tee sugerido), y el import de
+//     tarjetas y el coach (`resolveTeeRatingsForCourse`: null). Ninguno de esos caminos tiene a alguien que haya visto
+//     «Rojo · Damas» y lo haya elegido para ese varón, así que no se adivina un rating que no es el suyo.
+//   - Sin género conocido (invitado sin cuenta) no se descarta nada: no se adivina el género.
 
 import { canonicalColor, extractTeeColor } from './tee-resolver'
 import { normalizeGender } from './gender-variant'
