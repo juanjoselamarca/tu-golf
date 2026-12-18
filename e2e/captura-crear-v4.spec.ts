@@ -124,7 +124,9 @@ test('crear v4: un scramble abre «Más opciones» y completar el último dato n
     // Con el foco puesto: al salir del campo se repone el último valor válido (así está hecho), y el error se va con él.
     await expect(primero).toHaveAttribute('aria-invalid', 'true')
     await expect(primero).toBeFocused()
-    expect(await primero.evaluate((e) => getComputedStyle(e).borderTopColor)).toBe(await colorDe(page, '--error-border'))
+    // El borde cambia con una transición de 160 ms: se espera a que llegue.
+    const rojo = await colorDe(page, '--error-border')
+    await expect.poll(() => primero.evaluate((e) => getComputedStyle(e).borderTopColor)).toBe(rojo)
     await primero.evaluate((e) => { e.scrollIntoView({ block: 'center' }) })
     await page.waitForTimeout(600)
     await page.screenshot({ path: join(DIR, `05-${tema}-campo-con-error.png`) })
