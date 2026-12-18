@@ -89,6 +89,20 @@ const fila = (f: Partial<FilaParaJugar> & Pick<FilaParaJugar, 'clave' | 'estado'
 })
 
 describe('SeccionParaJugar', () => {
+  it('equipos con nombres largos: el nombre se corta con «…» y la cantidad siempre se ve', () => {
+    render(
+      <SeccionParaJugar errorDeLectura={null} accionDe={() => ({ tipo: 'tocar', onTocar: () => {} })} paraJugar={{
+        filas: [fila({ clave: 'equipos', estado: 'listo', equipos: [{ nombre: 'Club de Golf Los Leones', lado: 'a', jugadores: 6 }, { nombre: 'Prince of Wales Country Club', lado: 'b', jugadores: 5 }] })],
+        avance: { listas: 1, total: 1 }, sePuedeIniciar: true,
+      }} />,
+    )
+    const nombre = screen.getByTitle('Prince of Wales Country Club')
+    expect(nombre.style.whiteSpace).toBe('nowrap')
+    const cantidad = nombre.nextElementSibling as HTMLElement
+    expect(cantidad.textContent?.trim()).toBe('5')
+    expect(cantidad.style.flexShrink).toBe('0')
+  })
+
   it('una fila en falta con un nombre largo queda en una línea (como la pinta el panel, no un string suelto)', () => {
     const largo = 'Falta el tee de Juan Ignacio Fernández Concha'
     render(
