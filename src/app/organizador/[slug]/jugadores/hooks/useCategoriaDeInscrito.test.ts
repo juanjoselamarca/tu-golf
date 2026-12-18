@@ -38,6 +38,14 @@ describe('useCategoriaDeInscrito', () => {
     expect(showError).not.toHaveBeenCalled()
   })
 
+  it('su tee confirmado era el del equipo anterior: queda sin tee propio (vuelve a sugerido); el otro no se toca', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{"ok":true,"teeVuelveASugerido":true}', { status: 200 }))
+    const { result } = montar()
+    await act(async () => { await result.current.cambiarCategoria({ ...result.current.players[0], tee_id: 'azul' }, 'cs') })
+    expect(result.current.players[0].tee_id).toBeNull()
+    expect(result.current.players[1]).toEqual(BETO)
+  })
+
   it('el servidor no la guarda: vuelve a la de antes y avisa con su mensaje', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{"error":"Esa categoría no es de este torneo"}', { status: 409 }))
     const { result } = montar()

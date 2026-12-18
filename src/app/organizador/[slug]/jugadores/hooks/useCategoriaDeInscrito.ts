@@ -70,8 +70,10 @@ export function useCategoriaDeInscrito({ slug, categories, setPlayers, tournamen
         // `fetch` solo lanza por red (Chrome «Failed to fetch», Safari «Load failed», Firefox «NetworkError…»).
         throw new Error(SIN_CONEXION, { cause: err })
       }
-      const body = (await res.json().catch(() => ({}))) as { error?: string; tablaDeSi?: string }
+      const body = (await res.json().catch(() => ({}))) as { error?: string; tablaDeSi?: string; teeVuelveASugerido?: boolean }
       if (!res.ok) throw new RechazoDelServidor(body.error || 'No se pudo guardar la categoría. Intenta de nuevo.')
+      // Su tee confirmado era el que le sugería el equipo anterior: el servidor lo dejó en null y vuelve a sugerido.
+      if (body.teeVuelveASugerido) setPlayers((ps) => ps.map((p) => (p.id === player.id ? { ...p, tee_id: null } : p)))
       return body.tablaDeSi === 'pendiente'
     }
     try {

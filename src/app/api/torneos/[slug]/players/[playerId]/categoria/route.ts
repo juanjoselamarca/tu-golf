@@ -50,11 +50,12 @@ export async function PUT(
   }
 
   const res = await asignarCategoriaInscrito(svc, torneo.id, playerId, categoryId)
-  if (res === 'ok') {
+  if (res === 'ok' || res === 'ok_tee_sugerido') {
     // La categoría es un eslabón del tee (`categories.default_tee_color`): sin tee propio, el jugador puede cambiar
     // de tee y de género, y con eso la tabla de SI de su match. En juego, igual que al cambiar el tee (LB-24).
     const tabla = await alinearTeeYRefijarDelInscrito(svc, playerId)
-    return NextResponse.json({ ok: true, ...avisoDeTablaDeSi(tabla) })
+    // `teeVuelveASugerido`: su tee confirmado era el del equipo anterior y quedó en null; el panel lo refleja.
+    return NextResponse.json({ ok: true, ...(res === 'ok_tee_sugerido' ? { teeVuelveASugerido: true } : {}), ...avisoDeTablaDeSi(tabla) })
   }
   if (res === 'no_inscrito') return NextResponse.json({ error: NO_ENCONTRADO }, { status: 404 })
   if (res === 'categoria_ajena') return NextResponse.json({ error: 'Esa categoría no es de este torneo' }, { status: 409 })
