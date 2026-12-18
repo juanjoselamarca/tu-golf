@@ -6,13 +6,13 @@
 // la lista de opción única de las variantes y, en Stroke Play y Stableford, «Puntos por hoyo» y «Juegan». Match Play
 // usa la misma pregunta y lista desde `MatchPlaySection` (variante `juegan`). Qué escribe cada opción: `variantes.ts`.
 
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Eye } from '@/components/icons'
 import { LIST_ITEM_KEY, listPatchFrom } from '@/lib/draft/list-markers'
 import type { TournamentConfig } from '@/lib/draft/types'
 import { TABLA_STABLEFORD_OFICIAL } from '@/golf/core/stableford-score'
 import type { ApplyChangeManual } from '../hooks/useDraftActions'
-import { newCategory } from '../sections/CategoriasSection'
+import { categoriaConDatos, newCategory } from '../sections/CategoriasSection'
 import { StablefordSection } from '../sections/StablefordSection'
 import { segmentadoStyle, segmentoStyle, tituloDeGrupoStyle } from './estilos'
 import { formatoConJuegan, juegan, PUNTOS_STABLEFORD_VISIBLES, VARIANTES_STABLEFORD, type OpcionDeVariante, type PuntosStableford } from './variantes'
@@ -85,6 +85,8 @@ export interface VariantesIndividualesProps {
 
 /** Stroke Play y Stableford: «Puntos por hoyo» (solo Stableford) y «Juegan». Otro formato: nada. */
 export function VariantesIndividuales({ config, applyChange, puntosPropios, onPuntosPropios, onVerEjemplo, onVerCategorias }: VariantesIndividualesProps) {
+  // «Individual» con categorías ya nombradas o con rango: se pregunta antes de borrarlas (un toque no pierde trabajo).
+  const [confirmarIndividual, setConfirmarIndividual] = useState(false)
   if (!formatoConJuegan(config.format)) return null
   const stableford = config.format === 'stableford'
   const conPuntos = stableford && PUNTOS_STABLEFORD_VISIBLES
@@ -105,9 +107,15 @@ export function VariantesIndividuales({ config, applyChange, puntosPropios, onPu
       onVerCategorias()
       return
     }
-    // Lo mismo que «Eliminar» en cada categoría menos la primera: queda una y todos compiten juntos.
+    if (cats.slice(1).some(categoriaConDatos)) { setConfirmarIndividual(true); return }
+    pasarAIndividual()
+  }
+  // Lo mismo que «Eliminar» en cada categoría menos la primera: queda una y todos compiten juntos.
+  const pasarAIndividual = () => {
+    setConfirmarIndividual(false)
     applyChange({ categories: listPatchFrom(cats, cats.slice(0, 1), LIST_ITEM_KEY.categories) })
   }
+  const aBorrar = cats.slice(1)
 
   return (
     <>
@@ -134,7 +142,20 @@ export function VariantesIndividuales({ config, applyChange, puntosPropios, onPu
             Por categorías
           </button>
         </div>
-        {actual === 'por_categorias' && (
+        {confirmarIndividual && actual === 'por_categorias' && (
+          <div role="alertdialog" aria-labelledby="t-juegan-confirmar" style={confirmarStyle}>
+            <p id="t-juegan-confirmar" style={{ margin: 0, fontSize: 15, color: 'var(--text)' }}>
+              {aBorrar.length === 1
+                ? <>Se borra la categoría «{aBorrar[0].name.trim() || 'sin nombre'}». Todos juegan juntos en «{cats[0]?.name.trim() || 'General'}».</>
+                : <>Se borran {aBorrar.length} categorías. Todos juegan juntos en «{cats[0]?.name.trim() || 'General'}».</>}
+            </p>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button type="button" onClick={pasarAIndividual} style={botonConfirmarStyle(true)}>Borrar</button>
+              <button type="button" onClick={() => setConfirmarIndividual(false)} style={botonConfirmarStyle(false)}>Cancelar</button>
+            </div>
+          </div>
+        )}
+        {actual === 'por_categorias' && !confirmarIndividual && (
           <button type="button" onClick={onVerCategorias} style={enlaceStyle}>
             {cats.length === 1 ? '1 categoría' : `${cats.length} categorías`} · Editar
           </button>
@@ -210,3 +231,27 @@ const enlaceStyle: React.CSSProperties = {
   fontWeight: 600,
   cursor: 'pointer',
 }
+
+const confirmarStyle: React.CSSProperties = {
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 10,
+  padding: 12,
+  borderRadius: 12,
+  border: '1px solid var(--border-md)',
+  background: 'var(--bg-surface)',
+}
+
+const botonConfirmarStyle = (principal: boolean): React.CSSProperties => ({
+  appearance: 'none',
+  flex: 1,
+  minHeight: 44,
+  borderRadius: 10,
+  border: principal ? '1px solid var(--error-fg)' : '1px solid var(--border-md)',
+  background: 'transparent',
+  color: principal ? 'var(--error-fg)' : 'var(--text)',
+  fontFamily: 'inherit',
+  fontSize: 15,
+  fontWeight: 600,
+  cursor: 'pointer',
+})

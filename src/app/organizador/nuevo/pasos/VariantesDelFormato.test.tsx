@@ -33,12 +33,30 @@ describe('VariantesIndividuales', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Por categorías' }))
     expect(applyChange.mock.calls[0][0].categories).toHaveLength(2)
   })
-  it('«Individual» deja la primera y borra el resto con lápida', () => {
+  it('«Individual» con categorías nombradas pregunta antes; «Borrar» deja la primera y borra el resto con lápida', () => {
     const { applyChange } = pintar(cfg('stroke_play', [cat('a', 'Damas'), cat('b', 'Varones'), cat('c', 'Senior')]))
     expect(screen.getByRole('button', { name: 'Por categorías' }).getAttribute('aria-pressed')).toBe('true')
     expect(screen.getByRole('button', { name: '3 categorías · Editar' })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Individual' }))
+    expect(applyChange).not.toHaveBeenCalled()
+    expect(screen.getByRole('alertdialog').textContent).toContain('Se borran 2 categorías. Todos juegan juntos en «Damas».')
+    fireEvent.click(screen.getByRole('button', { name: 'Borrar' }))
     expect(applyChange.mock.calls[0][0].categories).toEqual([{ id: 'b', _delete: true }, { id: 'c', _delete: true }])
+  })
+  it('«Cancelar» no borra nada', () => {
+    const conRango = { ...cat('b', 'Nueva categoría'), handicap_min: 0, handicap_max: 12 }
+    const { applyChange } = pintar(cfg('stroke_play', [cat('a', 'General'), conRango]))
+    fireEvent.click(screen.getByRole('button', { name: 'Individual' }))
+    expect(screen.getByRole('alertdialog').textContent).toContain('Se borra la categoría «Nueva categoría».')
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(applyChange).not.toHaveBeenCalled()
+  })
+  it('recién agregadas y sin tocar, «Individual» las borra sin preguntar', () => {
+    const { applyChange } = pintar(cfg('stableford', [cat('a', 'General'), cat('b', 'Nueva categoría')]))
+    fireEvent.click(screen.getByRole('button', { name: 'Individual' }))
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(applyChange.mock.calls[0][0].categories).toEqual([{ id: 'b', _delete: true }])
   })
   it('Stableford: sin «Puntos por hoyo» mientras esté apagado; «Ver ejemplo» junto a «Juegan»', () => {
     expect(PUNTOS_STABLEFORD_VISIBLES).toBe(false)

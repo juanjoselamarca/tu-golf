@@ -32,7 +32,21 @@ export interface CategoriasSectionProps {
 }
 
 /** Una categoría nueva del borrador (también la de un equipo de la copa: `MatchPlaySection`). */
-export function newCategory(name = 'Nueva categoría'): CategoryConfig {
+/** El nombre con que nace una categoría agregada («+ Agregar categoría», «Juegan: Por categorías»). */
+export const NOMBRE_DE_CATEGORIA_NUEVA = 'Nueva categoría'
+
+/**
+ * Si la categoría tiene algo que el organizador escribió (nombre propio, rango de hándicap, género, edad o salida):
+ * borrarla pierde ese trabajo. Recién agregada y sin tocar, no.
+ */
+export function categoriaConDatos(c: CategoryConfig): boolean {
+  const nombre = c.name?.trim() ?? ''
+  return (nombre !== '' && nombre !== NOMBRE_DE_CATEGORIA_NUEVA)
+    || c.handicap_min != null || c.handicap_max != null || c.gender != null
+    || c.age_min != null || c.age_max != null || !!c.default_tee_color
+}
+
+export function newCategory(name = NOMBRE_DE_CATEGORIA_NUEVA): CategoryConfig {
   return {
     id:
       typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
