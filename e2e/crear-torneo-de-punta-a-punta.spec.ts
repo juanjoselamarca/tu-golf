@@ -254,3 +254,45 @@ test('iniciar, anotar un hoyo y verlo en el leaderboard', async ({ page }) => {
   await expect(page.getByText('Andrés Prueba').first()).toBeVisible({ timeout: 30_000 })
   await capturar(page, 'punta-leaderboard')
 })
+
+test('un club de varios recorridos: crear el torneo en Rocas combinando el Roja de ida y el Azul de vuelta', async ({ page }) => {
+  // Pantalla 11 de crear torneo v4: se elige el club, después «Combinar» y el recorrido de cada nueve. El torneo queda en
+  // la ficha FedeGolf de esa combinación («Roja - Azul»), con sus 18 hoyos y sus tees.
+  await page.setViewportSize({ width: 390, height: 844 })
+  const { data: ficha, error } = await adminDePruebas().from('courses').select('id')
+    .eq('nombre', 'C.G. Rocas De Santo Domingo - Roja - Azul (VARONES)').single()
+  expect(error).toBeNull()
+  const nombre = `${PREFIJO_TOQUES} Rocas combinado`
+
+  await page.goto('/organizador/nuevo')
+  await expect(page.locator('#t-name')).toBeFocused({ timeout: 30_000 })
+  await page.locator('#t-name').fill(nombre)
+  await page.locator('#t-date').fill(fechaEn(10))
+  await page.getByRole('button', { name: 'Siguiente', exact: true }).click()
+  await elegirCanchaEnElPaso(page, 'Rocas', /^C\.G\. Rocas De Santo Domingo/)
+  await expect(page.getByTestId('paso-cancha-club')).toContainText('5 recorridos')
+
+  const cancha = page.getByRole('group', { name: 'Cancha' })
+  await cancha.getByRole('button', { name: 'Combinar', exact: true }).click()
+  const ida = page.getByRole('group', { name: /^Front 9 · Out/ })
+  const vuelta = page.getByRole('group', { name: /^Back 9 · In/ })
+  await expect(ida.getByRole('button', { name: 'Azul', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(vuelta.getByRole('button', { name: 'Blanca', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await capturar(page, '11-paso-cancha-combinar')
+
+  await ida.getByRole('button', { name: 'Roja', exact: true }).click()
+  await expect(vuelta.getByRole('button', { name: /Roja/ })).toHaveAttribute('aria-disabled', 'true')
+  await vuelta.getByRole('button', { name: 'Azul', exact: true }).click()
+  await expect(vuelta.getByRole('button', { name: 'Azul', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await capturar(page, '11-paso-cancha-roja-azul')
+
+  await page.getByRole('button', { name: 'Siguiente', exact: true }).click()
+  await page.getByRole('button', { name: 'Neto', exact: true }).click()
+  const crear = page.getByRole('button', { name: /Crear torneo/ })
+  await expect(crear).toBeEnabled({ timeout: 20_000 })
+  await crear.click()
+  await page.waitForURL(/\/organizador\/[^/]+\/jugadores/, { timeout: 60_000 })
+  const { data: creado } = await adminDePruebas().from('tournaments').select('course_id, hole_count')
+    .eq('organizer_id', await getTestUserId()).eq('name', nombre).single()
+  expect(creado).toMatchObject({ course_id: ficha!.id, hole_count: 18 })
+})
