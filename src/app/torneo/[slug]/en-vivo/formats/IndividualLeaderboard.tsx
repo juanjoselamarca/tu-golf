@@ -82,18 +82,19 @@ export default function IndividualLeaderboard({
     background: 'var(--bg-surface)',
     borderBottom: '1px solid var(--border-md)',
     fontWeight: 600,
-    fontSize: '12px',
+    fontSize: '13px',
     textTransform: 'uppercase',
     letterSpacing: '0.04em',
     color: 'var(--text-2)',
   }
+  // El padding horizontal lo decide el ancho de la caja (ver `<style>` abajo), no el inline.
   const thStyle: React.CSSProperties = {
-    padding: '12px 8px',
+    padding: '12px var(--lb-pad-x, 8px)',
     textAlign: 'left',
   }
   const thNumStyle: React.CSSProperties = { ...thStyle, textAlign: 'right' }
   const tdStyle: React.CSSProperties = {
-    padding: '14px 8px',
+    padding: '14px var(--lb-pad-x, 8px)',
     borderBottom: '1px solid var(--border)',
   }
   const tdNumStyle: React.CSSProperties = {
@@ -120,7 +121,9 @@ export default function IndividualLeaderboard({
   }
 
   return (
-    <div style={{ overflowX: 'auto' }}>
+    // La caja es un container: columnas, paddings y encabezados se ajustan a SU ancho (la hoja «Ver ejemplo» la
+    // pinta más angosta que el viewport). En reposo todo cabe; el overflow queda solo como red.
+    <div className="lb-individual" style={{ overflowX: 'auto', containerType: 'inline-size', containerName: 'lb-individual' }}>
       {/* Keyframes para punto pulsante */}
       <style>{`
         @keyframes leaderboardPulse {
@@ -152,7 +155,7 @@ export default function IndividualLeaderboard({
             {!allCatsEmpty && <th style={thStyle}>Cat</th>}
             <th style={thNumStyle}>Gross</th>
             {!soloBruto && (
-              <th style={{ ...thNumStyle }} className="leaderboard-hcp-header">
+              <th style={{ ...thNumStyle }} className="leaderboard-hcp-header lb-col-hcp">
                 <span className="leaderboard-hcp-full">HCP Cancha</span>
                 <span className="leaderboard-hcp-short">HCP</span>
               </th>
@@ -197,7 +200,7 @@ export default function IndividualLeaderboard({
             return (
               <tr key={p.id} style={rowStyle}>
                 <td style={tdNumStyle}>{posicion ?? EMPTY}</td>
-                <td style={{ ...tdStyle, fontWeight: isLeader ? 700 : isFinished ? 600 : 400 }}>
+                <td style={{ ...tdStyle, fontWeight: isLeader ? 700 : isFinished ? 600 : 400, overflowWrap: 'anywhere' }}>
                   {/* Desktop: nombre completo con marcador. Mobile: sin "(M)"/"(F)" */}
                   <span className="leaderboard-name-full">{p.name}</span>
                   {/* El apellido y su cola no se parten (`nombreConApellidoSinPartir`): ni «Chadwick / Sr.» ni «Jugador / 12». */}
@@ -207,7 +210,7 @@ export default function IndividualLeaderboard({
                   <td style={{ ...tdStyle, color: 'var(--text-2)' }}>{p.category_name ?? EMPTY}</td>
                 )}
                 <td style={tdNumStyle}>{played ? p.gross_total : EMPTY}</td>
-                {!soloBruto && <td style={tdNumStyle}>{p.handicap_index != null ? formatearHandicap(p.handicap_index) : EMPTY}</td>}
+                {!soloBruto && <td style={tdNumStyle} className="lb-col-hcp">{p.handicap_index != null ? formatearHandicap(p.handicap_index) : EMPTY}</td>}
                 {isStableford ? (
                   <td style={{ ...tdNumStyle, fontWeight: 600, fontSize: isLeader ? '16px' : undefined }}>
                     {played ? (p.points_total ?? 0) : EMPTY}
@@ -242,21 +245,28 @@ export default function IndividualLeaderboard({
         </tbody>
       </table>
 
-      {/* Mobile responsive: ocultar "(M)"/"(F)" y abreviar HCP header */}
+      {/* Por ancho de la caja (no del viewport): bajo 640 px, nombre sin "(M)"/"(F)", encabezados cortos y padding
+          compacto; bajo 350 px (teléfonos de 360 y 320) se esconde HCP, la columna que menos falta hace (Neto = Gross − HCP).
+          El nombre puede partir una palabra solo como último recurso (overflowWrap 'anywhere'): THRU nunca queda afuera. */}
       <style>{`
+        .lb-individual table { --lb-pad-x: 8px; }
         .leaderboard-hcp-short { display: none; }
         .leaderboard-hcp-full { display: inline; }
         .leaderboard-name-short { display: none; }
         .leaderboard-name-full { display: inline; }
         .leaderboard-apar-short { display: none; }
         .leaderboard-apar-full { display: inline; }
-        @media (max-width: 639px) {
+        @container lb-individual (max-width: 639.98px) {
+          .lb-individual table { --lb-pad-x: 4px; }
           .leaderboard-hcp-short { display: inline; }
           .leaderboard-hcp-full { display: none; }
           .leaderboard-name-short { display: inline; }
           .leaderboard-name-full { display: none; }
           .leaderboard-apar-short { display: inline; }
           .leaderboard-apar-full { display: none; }
+        }
+        @container lb-individual (max-width: 349.98px) {
+          .lb-col-hcp { display: none; }
         }
       `}</style>
     </div>
