@@ -109,11 +109,14 @@ export function EquiposPropuestos(p: Props) {
             conOficial={trio.conOficial}
             ocupado={p.ocupado}
             elegido={trio.eleccion === 'trio'
-              ? { texto: `${trio.nombre} juega en ${trio.equipo ?? 'un equipo'}, de 3.` }
+              // Espacio duro: a 320 px «de 3.» no queda solo en la línea de abajo.
+              ? { texto: `${trio.nombre} juega en ${trio.equipo ?? 'un equipo'}, de\u00a03.` }
               : trio.eleccion === 'esperar' ? { texto: 'Esperamos a un jugador más: lo inscribes tú o entra con el link.' } : null}
             onSumar={() => trio.elegir('trio')}
             onEsperar={() => trio.elegir('esperar')}
             onCambiar={() => trio.elegir(null)}
+            // El «Cambiar» del pie cambia los equipos; este solo deshace la elección del trío.
+            textoCambiar="Elegir otra pareja"
           />
         </div>
       )}

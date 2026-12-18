@@ -62,7 +62,10 @@ describe('EquiposPropuestos (pantalla 12)', () => {
     const elegir = vi.fn()
     montar({ trio: { aprobados: 5, nombre: 'Jugador 5', conOficial: true, eleccion: 'trio', equipo: 'Pareja 2', elegir } })
     expect((screen.getByRole('button', { name: 'Usar estos equipos' }) as HTMLButtonElement).disabled).toBe(false)
-    expect(document.body.textContent).toContain('Jugador 5 juega en Pareja 2, de 3.')
+    expect(document.body.textContent).toContain('Jugador 5 juega en Pareja 2, de\u00a03.')
+    // Dos «Cambiar» confundían: el de la línea del trío es «Elegir otra pareja»; el del pie sigue siendo «Cambiar».
+    expect(screen.getByTestId('trio-cambiar').textContent).toBe('Elegir otra pareja')
+    expect(screen.getAllByRole('button', { name: 'Cambiar' })).toHaveLength(1)
     fireEvent.click(screen.getByTestId('trio-cambiar'))
     expect(elegir).toHaveBeenCalledWith(null)
   })

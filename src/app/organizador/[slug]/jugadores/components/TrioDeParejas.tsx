@@ -47,10 +47,12 @@ interface PropsDeLaPregunta {
   onEsperar: () => void
   /** Se arrepintió: vuelve la pregunta. */
   onCambiar: () => void
+  /** El texto del botón que vuelve a la pregunta (por defecto «Cambiar»). */
+  textoCambiar?: string
 }
 
 /** «¿Qué hacemos con Jugador 7?»: sumarlo a un equipo de 3 o esperar. Ya elegido, lo dice en una línea con «Cambiar». */
-export function PreguntaDelTrio({ nombre, conOficial, ocupado, sumando = false, elegido, onSumar, onEsperar, onCambiar }: PropsDeLaPregunta) {
+export function PreguntaDelTrio({ nombre, conOficial, ocupado, sumando = false, elegido, onSumar, onEsperar, onCambiar, textoCambiar = 'Cambiar' }: PropsDeLaPregunta) {
   if (elegido) {
     return (
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -65,7 +67,7 @@ export function PreguntaDelTrio({ nombre, conOficial, ocupado, sumando = false, 
             font: 'inherit', fontSize: 15, fontWeight: 600, color: 'var(--brand-on-bg)', cursor: ocupado ? 'not-allowed' : 'pointer',
           }}
         >
-          Cambiar
+          {textoCambiar}
         </button>
       </div>
     )
