@@ -3,7 +3,6 @@ import { assignPlayerToGroup, limpiarHandicapDelComite } from '@/lib/data/tourna
 import { captureError } from '@/lib/error-tracking'
 import { leerHandicapDeEquipo } from '@/lib/draft/team-config-legacy'
 import { trioConHandicap } from '@/golf/torneo/trio-de-parejas'
-import { isSharedBallFormat } from '@/golf/formats'
 import { unirNombres } from '@/golf/ronda-libre/juego-en-vivo'
 
 /** ¿El trío de este torneo juega con la asignación de 3 (30/20/10) sin HCP a mano? No con un personalizado de parejas. */
@@ -32,30 +31,40 @@ export function avisoDelHcpDelTrio(
   return null
 }
 
-/** Un grupo tal como lo leyó el panel: lo que hace falta para saber si tenía HCP del comité. */
-export interface GrupoConHcp { id: string; name: string; handicap_comite?: number | null }
+/** Un grupo tal como lo leyó el panel: lo que hace falta para saber si tenía HCP del comité y si quedó vacío. */
+export interface GrupoConHcp {
+  id: string
+  name: string
+  handicap_comite?: number | null
+  players?: readonly { player_id: string }[]
+}
 
 /**
  * «Cambió quién integra el equipo»: la regla única para todo movimiento de jugadores antes del inicio (selector de
- * grupo, «Sin grupo», sumar al trío, intercambiar, desinscribir). En un formato de bola compartida (`isSharedBallFormat`)
- * el HCP que fijó el comité (`tournament_groups.handicap_comite`) era de los que integraban el equipo: si el equipo
- * cambia, origen o destino, ese número ya no vale (p. ej. el que fijó para un trío no sirve para la pareja que queda).
- * Se borra y se avisa. Una falla del borrado se avisa acá y nunca lanza (el movimiento ya quedó).
+ * grupo, «Sin grupo», sumar al trío, intercambiar, desinscribir). El HCP que fijó el comité
+ * (`tournament_groups.handicap_comite`, solo lo tienen los formatos de bola compartida) era de los que integraban el
+ * equipo: si el equipo cambia, origen o destino, ese número ya no vale (p. ej. el que fijó para un trío no sirve para la
+ * pareja que queda). Se borra y se avisa. Una falla del borrado se avisa acá y nunca lanza (el movimiento ya quedó).
  *   `grupos`: lo leído de la base (no la memoria de la pantalla). `tocados`: ids de origen y destino (null = ninguno).
+ *   `movido`: el jugador que se movió y adónde, si `grupos` se leyó ANTES del movimiento; con eso se sabe qué grupo
+ *   quedó vacío. Un grupo vacío se limpia igual pero no se avisa: no hay equipo que revisar.
  *   `excepto`: se borra igual, pero su aviso lo da el llamador (el trío tiene uno propio).
+ *
+ * Ventana conocida: mover y borrar el HCP son dos escrituras (tablas distintas, sin RPC). Entre una y otra (unos
+ * milisegundos) otra pantalla puede leer el equipo nuevo con el HCP viejo. No llega a jugarse: el inicio relee la base
+ * y, si el borrado falló, el aviso de error pide corregirlo a mano.
  */
 export async function cambioQuienIntegraElEquipo(args: {
   supabase: SupabaseClient
-  format: string | null | undefined
   grupos: readonly GrupoConHcp[]
   tocados: readonly (string | null | undefined)[]
   avisos: AvisosDelTercero
   tournamentId: string
   onHandicapBorrado?: () => void
   excepto?: string
+  movido?: { jugador: string; hacia: string | null }
 }): Promise<{ borrados: string[]; fallo: boolean }> {
-  const { supabase, format, grupos, tocados, avisos, tournamentId, onHandicapBorrado, excepto } = args
-  if (!isSharedBallFormat(format)) return { borrados: [], fallo: false }
+  const { supabase, grupos, tocados, avisos, tournamentId, onHandicapBorrado, excepto, movido } = args
   const ids = new Set(tocados.filter((t): t is string => !!t))
   const conHcp = grupos.filter((g) => ids.has(g.id) && g.handicap_comite != null)
   if (conHcp.length === 0) return { borrados: [], fallo: false }
@@ -69,7 +78,9 @@ export async function cambioQuienIntegraElEquipo(args: {
     // Haya entrado o no, quien muestra el HCP relee lo que quedó en la base.
     onHandicapBorrado?.()
   }
-  const avisar = conHcp.filter((g) => g.id !== excepto).map((g) => g.name)
+  const quedoVacio = (g: GrupoConHcp) =>
+    g.players != null && g.id !== movido?.hacia && g.players.filter((p) => p.player_id !== movido?.jugador).length === 0
+  const avisar = conHcp.filter((g) => g.id !== excepto && !quedoVacio(g)).map((g) => g.name)
   if (avisar.length > 0) avisos.showWarning('Revisa el HCP del equipo', `Revisa el HCP de ${unirNombres(avisar)}: cambió quién lo integra.`)
   return { borrados: conHcp.map((g) => g.id), fallo: false }
 }
@@ -86,7 +97,6 @@ export async function cambioQuienIntegraElEquipo(args: {
 export async function sumarTerceroAPareja(args: {
   supabase: SupabaseClient
   playerId: string
-  format: string | null | undefined
   grupo: GrupoConHcp
   origen?: GrupoConHcp | null
   conOficial: boolean
@@ -94,11 +104,11 @@ export async function sumarTerceroAPareja(args: {
   tournamentId: string
   onHandicapBorrado?: () => void
 }): Promise<void> {
-  const { supabase, playerId, format, grupo, origen, conOficial, avisos, tournamentId, onHandicapBorrado } = args
+  const { supabase, playerId, grupo, origen, conOficial, avisos, tournamentId, onHandicapBorrado } = args
   await assignPlayerToGroup(supabase, playerId, grupo.id)
   const r = await cambioQuienIntegraElEquipo({
-    supabase, format, grupos: origen ? [origen, grupo] : [grupo], tocados: [origen?.id, grupo.id],
-    avisos, tournamentId, onHandicapBorrado, excepto: grupo.id,
+    supabase, grupos: origen ? [origen, grupo] : [grupo], tocados: [origen?.id, grupo.id],
+    avisos, tournamentId, onHandicapBorrado, excepto: grupo.id, movido: { jugador: playerId, hacia: grupo.id },
   })
   if (r.fallo) return
   const aviso = avisoDelHcpDelTrio(grupo.name, conOficial, r.borrados.includes(grupo.id))

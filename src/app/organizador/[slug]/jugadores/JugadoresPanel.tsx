@@ -173,7 +173,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories,
   const grupos = useGroups({ tournament, players, tournamentStatus })
   const {
     groups, gruposCargados, errorAlCargarGrupos, gruposFijos, notaGruposFijos, teeStartTime, teeInterval, gruposPorSalida,
-    fetchGroups, handleAssignPlayer, getPlayerGroupId, removePlayerAndRebalance,
+    fetchGroups, handleAssignPlayer, getPlayerGroupId, removePlayerAndRebalance, ubicarJugador,
   } = grupos
   // Los hoyos también quedan fijos si un inicio que falló a medias dejó tarjetas armadas (se ven en los grupos).
   const hoyos = useHoyosDelTorneo(tournament, tournamentStatus, errorAlCargarGrupos ? null : gruposCargados ? groups : 'cargando')
@@ -186,7 +186,8 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories,
       grupos: groups,
       retirar: (id) => withdrawPlayer(id, gruposFijos),
       // Si sale de un equipo con HCP del comité, ese HCP se borra: la caja «HCP» relee lo que quedó.
-      rebalancear: (id) => removePlayerAndRebalance(id, handicapDeParejas.releer),
+      rebalancear: (id, grupoId) => removePlayerAndRebalance(id, { grupoId, onHandicapBorrado: handicapDeParejas.releer }),
+      ubicar: ubicarJugador,
     }).catch((err) => {
       void captureError(err, { context: 'organizador-jugadores.desinscribir', level: 'error', meta: { playerId } })
       showError('No se pudieron ordenar los grupos', 'Recarga la página y revisa los grupos.')

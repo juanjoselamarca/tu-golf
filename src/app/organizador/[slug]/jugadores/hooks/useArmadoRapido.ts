@@ -363,7 +363,7 @@ export function useArmadoRapido({ tournament, players, lados, horario, gruposFij
         return null
       }
       await sumarTerceroAPareja({
-        supabase: supabase(), playerId: jugador, format: resolveFormatoJuego(tournament), grupo: destino,
+        supabase: supabase(), playerId: jugador, grupo: destino,
         conOficial: trioConAsignacionOficial(tournament.team_config),
         avisos: { showWarning, showError }, tournamentId: tournament.id, onHandicapBorrado,
       })
@@ -421,7 +421,7 @@ export function useArmadoRapido({ tournament, players, lados, horario, gruposFij
       // `cambioQuienIntegraElEquipo`; su falla la avisa ella y no corta el anotador: la salida igual necesita quién anote).
       etapa = 'hcp'
       await cambioQuienIntegraElEquipo({
-        supabase: supabase(), format: resolveFormatoJuego(tournament), grupos: leidos, tocados: plan.grupos,
+        supabase: supabase(), grupos: leidos, tocados: plan.grupos,
         avisos: { showWarning, showError }, tournamentId: tournament.id, onHandicapBorrado,
       })
       // Solo las salidas que ya tenían anotador: si el comité eligió «sin anotador», no se le pone uno.

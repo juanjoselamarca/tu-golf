@@ -476,11 +476,31 @@ describe('useGroups · el selector que deja a una pareja de 3 (trío de un scram
     expect(limpiarHandicapDelComite).toHaveBeenCalledWith({}, ['g3'])
   })
 
+  it('P2-2: ubicarJugador lee el grupo real de la base (la pantalla puede estar vieja)', async () => {
+    const h = await montarConTrio(4)
+    // Otro teléfono movió a g de g3 a g2.
+    filas = [grupo('g1', null, ['a', 'b']), { ...grupo('g2', null, ['c', 'd', 'g']), handicap_comite: 6 }, { ...grupo('g3', null, ['e', 'f']), handicap_comite: 4 }]
+    let real: string | null | undefined
+    await act(async () => { real = await h.result.current.ubicarJugador('g') })
+    expect(real).toBe('g2')
+    let nadie: string | null | undefined
+    await act(async () => { nadie = await h.result.current.ubicarJugador('zz') })
+    expect(nadie).toBeNull()
+  })
+
+  it('P2-2: desinscribir usa el grupo real leído antes de borrar la inscripción (el CASCADE ya sacó su fila)', async () => {
+    const h = await montarConTrio(4)
+    // La pantalla dice g3, pero estaba en g2; tras borrar la inscripción (ON DELETE CASCADE) ya no aparece en ninguno.
+    filas = [grupo('g1', null, ['a', 'b']), { ...grupo('g2', null, ['c', 'd']), handicap_comite: 6 }, { ...grupo('g3', null, ['e', 'f']), handicap_comite: 4 }]
+    await act(async () => { await h.result.current.removePlayerAndRebalance('g', { grupoId: 'g2' }) })
+    expect(limpiarHandicapDelComite).toHaveBeenCalledWith({}, ['g2'])
+  })
+
   it('desinscribir al tercero (removePlayerAndRebalance): el trío pierde su HCP del comité', async () => {
     const h = await montarConTrio(4)
     const releer = vi.fn()
     filas = [grupo('g1', null, ['a', 'b']), grupo('g2', null, ['c', 'd']), { ...grupo('g3', null, ['e', 'f']), handicap_comite: 4 }]
-    await act(async () => { await h.result.current.removePlayerAndRebalance('g', releer) })
+    await act(async () => { await h.result.current.removePlayerAndRebalance('g', { onHandicapBorrado: releer }) })
     expect(limpiarHandicapDelComite).toHaveBeenCalledWith({}, ['g3'])
     expect(releer).toHaveBeenCalled()
   })
@@ -498,6 +518,29 @@ describe('useGroups · el selector que deja a una pareja de 3 (trío de un scram
     await act(async () => { await h.result.current.fetchGroups() })
     await act(async () => { await h.result.current.handleAssignPlayer('g', 'g3') })
     expect(showWarning).not.toHaveBeenCalledWith('Revisa el HCP del equipo', expect.stringContaining('ahora es de 3'))
+  })
+
+  it('P2-1: otro teléfono ya armó el trío: no se escribe, avisa «Ya hay un equipo de 3» y relee', async () => {
+    const nueve = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i'].map((id) => ({ id, status: 'approved' }))
+    // En la pantalla: tres parejas y g, h, i sin grupo. En la base: otro teléfono ya sumó h a g1 (el trío).
+    filas = [grupo('g1', null, ['a', 'b']), grupo('g2', null, ['c', 'd']), grupo('g3', null, ['e', 'f'])]
+    const h = renderHook(() => useGroups({ tournament: scramble({ modo: 'oficial' }), players: nueve as never, tournamentStatus: 'open' }))
+    await act(async () => { await h.result.current.fetchGroups() })
+    filas = [grupo('g1', null, ['a', 'b', 'h']), grupo('g2', null, ['c', 'd']), grupo('g3', null, ['e', 'f'])]
+    const lecturas = vi.mocked((await import('@/lib/data/tournaments/groups')).listGroups).mock.calls.length
+    await act(async () => { await h.result.current.handleAssignPlayer('g', 'g3') })
+    expect(assignPlayerToGroup).not.toHaveBeenCalled()
+    expect(showWarning).toHaveBeenCalledWith('Ya hay un equipo de 3', expect.any(String))
+    expect(vi.mocked((await import('@/lib/data/tournaments/groups')).listGroups).mock.calls.length).toBeGreaterThan(lecturas + 1)
+  })
+
+  it('P2-1: el que sale del trío hacia otra pareja no cuenta como «otro trío» (su origen deja de serlo)', async () => {
+    const nueve = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i'].map((id) => ({ id, status: 'approved' }))
+    filas = [grupo('g1', null, ['a', 'b', 'g']), grupo('g2', null, ['c', 'd']), grupo('g3', null, ['e', 'f']), grupo('g4', null, ['h', 'i'])]
+    const h = renderHook(() => useGroups({ tournament: scramble({ modo: 'oficial' }), players: nueve as never, tournamentStatus: 'open' }))
+    await act(async () => { await h.result.current.fetchGroups() })
+    await act(async () => { await h.result.current.handleAssignPlayer('g', 'g3') })
+    expect(assignPlayerToGroup).toHaveBeenCalledWith({}, 'g', 'g3')
   })
 
   it('P2-E: decide con el destino recién leído, no con la pantalla (otro teléfono fijó el HCP)', async () => {

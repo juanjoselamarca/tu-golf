@@ -18,7 +18,7 @@ describe('cambioQuienIntegraElEquipo (cambió quién integra el equipo: el HCP d
   beforeEach(() => { vi.clearAllMocks() })
   const llamar = (over: Partial<Parameters<typeof cambioQuienIntegraElEquipo>[0]> = {}) =>
     cambioQuienIntegraElEquipo({
-      supabase, format: 'scramble', grupos: [g('1', 5), g('2', 7), g('3', null)], tocados: ['1', '3'],
+      supabase, grupos: [g('1', 5), g('2', 7), g('3', null)], tocados: ['1', '3'],
       avisos, tournamentId: 't', onHandicapBorrado, ...over,
     })
 
@@ -43,15 +43,32 @@ describe('cambioQuienIntegraElEquipo (cambió quién integra el equipo: el HCP d
     expect(r).toEqual({ borrados: [], fallo: false })
   })
 
-  it('fuera de la bola compartida (best ball, stroke play) no toca nada', async () => {
-    await llamar({ format: 'best_ball', tocados: ['1', '2'] })
-    await llamar({ format: 'stroke_play', tocados: ['1', '2'] })
-    expect(db.limpiarHandicapDelComite).not.toHaveBeenCalled()
+  it('no mira el formato: un HCP del comité de un equipo que cambió se borra siempre (P2-3)', async () => {
+    await llamar({ tocados: ['2'] })
+    expect(db.limpiarHandicapDelComite).toHaveBeenCalledWith(supabase, ['2'])
   })
 
-  it('foursome también es bola compartida: borra', async () => {
-    await llamar({ format: 'foursome', tocados: ['2'] })
-    expect(db.limpiarHandicapDelComite).toHaveBeenCalledWith(supabase, ['2'])
+  it('un grupo que quedó vacío se limpia pero no se avisa: no hay equipo que revisar (P2-4)', async () => {
+    const conJugadores = [{ ...g('1', 5), players: [{ player_id: 'p' }] }, { ...g('2', 7), players: [{ player_id: 'x' }, { player_id: 'y' }] }]
+    await llamar({ grupos: conJugadores, tocados: ['1', '2'], movido: { jugador: 'p', hacia: '2' } })
+    expect(db.limpiarHandicapDelComite).toHaveBeenCalledWith(supabase, ['1', '2'])
+    expect(avisos.showWarning).toHaveBeenCalledWith('Revisa el HCP del equipo', 'Revisa el HCP de Equipo 2: cambió quién lo integra.')
+  })
+
+  it('solo un grupo vacío: no hay aviso', async () => {
+    await llamar({ grupos: [{ ...g('1', 5), players: [{ player_id: 'p' }] }], tocados: ['1', null], movido: { jugador: 'p', hacia: null } })
+    expect(db.limpiarHandicapDelComite).toHaveBeenCalledWith(supabase, ['1'])
+    expect(avisos.showWarning).not.toHaveBeenCalled()
+  })
+
+  it('leído después del cambio (desinscribir): un grupo sin jugadores tampoco se avisa', async () => {
+    await llamar({ grupos: [{ ...g('1', 5), players: [] }], tocados: ['1'] })
+    expect(avisos.showWarning).not.toHaveBeenCalled()
+  })
+
+  it('un grupo vacío que RECIBE al jugador sí se avisa', async () => {
+    await llamar({ grupos: [{ ...g('2', 7), players: [] }], tocados: [null, '2'], movido: { jugador: 'p', hacia: '2' } })
+    expect(avisos.showWarning).toHaveBeenCalledWith('Revisa el HCP del equipo', 'Revisa el HCP de Equipo 2: cambió quién lo integra.')
   })
 
   it('`excepto` borra pero no avisa de ese grupo (el llamador tiene su propio aviso)', async () => {
@@ -76,7 +93,7 @@ describe('sumarTerceroAPareja usa la misma regla para el origen y el destino', (
 
   it('viene de otro equipo con HCP del comité: se borran los dos; el aviso del trío va aparte', async () => {
     await sumarTerceroAPareja({
-      supabase, playerId: 'p', format: 'scramble', grupo: g('2', 7), origen: g('1', 5), conOficial: true, avisos, tournamentId: 't',
+      supabase, playerId: 'p', grupo: g('2', 7), origen: g('1', 5), conOficial: true, avisos, tournamentId: 't',
     })
     expect(db.assignPlayerToGroup).toHaveBeenCalledWith(supabase, 'p', '2')
     expect(db.limpiarHandicapDelComite).toHaveBeenCalledWith(supabase, ['1', '2'])
@@ -86,7 +103,7 @@ describe('sumarTerceroAPareja usa la misma regla para el origen y el destino', (
 
   it('sin origen y sin HCP: no borra; con personalizado avisa que falta el HCP', async () => {
     await sumarTerceroAPareja({
-      supabase, playerId: 'p', format: 'scramble', grupo: g('2', null), conOficial: false, avisos, tournamentId: 't',
+      supabase, playerId: 'p', grupo: g('2', null), conOficial: false, avisos, tournamentId: 't',
     })
     expect(db.limpiarHandicapDelComite).not.toHaveBeenCalled()
     expect(avisos.showWarning).toHaveBeenCalledWith('Falta el HCP del equipo', 'Equipo 2 ahora es de 3: fija su HCP a mano; sin él no se puede iniciar.')
