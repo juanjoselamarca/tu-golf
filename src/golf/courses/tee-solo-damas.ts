@@ -43,3 +43,57 @@ export function esRojoDeVarones(tee: { nombre?: string | null; genero?: string |
 export function sinRojoDeVarones<T extends { nombre?: string | null; genero?: string | null }>(tees: readonly T[]): T[] {
   return tees.filter((t) => !esRojoDeVarones(t))
 }
+
+type TeeConNombre = { nombre: string; genero?: string | null }
+
+/** ¿La ficha tiene un rojo propio que sirva (de damas o sin género)? Entonces no se busca en la carta hermana. */
+export function tieneRojoPropio(tees: readonly TeeConNombre[]): boolean {
+  return sinRojoDeVarones(tees).some((t) => esTeeRojo(t.nombre))
+}
+
+/**
+ * El tee que corresponde a un nombre buscado por prefijo («rojo» → «rojo», «rojo - damas»): el que se llama
+ * EXACTAMENTE así y, si no hay, el primero por nombre. Determinista: la lista de la ronda libre y la búsqueda del
+ * rating eligen la misma fila.
+ */
+export function elegirTeePorNombre<T extends TeeConNombre>(tees: readonly T[], buscado: string): T | null {
+  const norm = (n: string) => n.trim().toLowerCase()
+  const b = norm(buscado)
+  const candidatos = tees.filter((t) => norm(t.nombre).startsWith(b))
+  return (
+    candidatos.find((t) => norm(t.nombre) === b) ??
+    [...candidatos].sort((x, y) => norm(x.nombre).localeCompare(norm(y.nombre)))[0] ??
+    null
+  )
+}
+
+/**
+ * El rojo de DAMAS de la carta hermana que hay que sumar a una ficha sin rojo propio (la ficha VARONES de FedeGolf:
+ * su único rojo es la fila rojo/M, que no existe). Null si la ficha ya tiene su rojo o la hermana no publica uno.
+ */
+export function rojoDeLaCartaHermana<T extends TeeConNombre>(propios: readonly T[], hermanos: readonly T[]): T | null {
+  if (tieneRojoPropio(propios)) return null
+  const rojos = sinRojoDeVarones(hermanos).filter((t) => esTeeRojo(t.nombre))
+  return elegirTeePorNombre(rojos, 'rojo') ?? rojos[0] ?? null
+}
+
+/**
+ * Los tees que se ofrecen en una ronda libre (una sola ficha): los propios sin el rojo de varones y, si la ficha no
+ * tiene rojo propio, el rojo de damas de la carta hermana marcado `deOtraCarta` («Rojo · Damas»), con su rating de
+ * damas real. Se inserta en su lugar por yardaje (la lista viene del más largo al más corto); sin yardaje, al final.
+ * Los tees propios conservan su orden.
+ */
+export function teesConRojoDeDamas<T extends TeeConNombre & { yardaje_total?: number | null }>(
+  propios: readonly T[],
+  hermanos: readonly T[],
+): Array<T & { deOtraCarta?: boolean }> {
+  const lista: Array<T & { deOtraCarta?: boolean }> = sinRojoDeVarones(propios)
+  const rojo = rojoDeLaCartaHermana(propios, hermanos)
+  if (!rojo) return lista
+  const y = rojo.yardaje_total
+  const i = y == null ? -1 : lista.findIndex((t) => t.yardaje_total != null && t.yardaje_total < y)
+  const conCarta = { ...rojo, deOtraCarta: true }
+  if (i < 0) lista.push(conCarta)
+  else lista.splice(i, 0, conCarta)
+  return lista
+}
