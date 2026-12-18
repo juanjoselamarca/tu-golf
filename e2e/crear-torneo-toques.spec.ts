@@ -231,7 +231,8 @@ test('C · repetir un torneo anterior con otra fecha y los mismos jugadores', as
   if (process.env.TOQUES_CAPTURAS) {
     const telefono = page.viewportSize()
     await page.setViewportSize({ width: 390, height: telefono?.height ?? 844 })
-    // El botón al centro: la barra fija de abajo no tapa el bloque abierto.
+    // Sin el aviso «Torneo creado» y con el botón al centro: ni el aviso ni la barra fija tapan el bloque abierto.
+    await expect(page.getByText('Torneo creado')).toBeHidden({ timeout: 15_000 })
     await page.getByRole('button', { name: `Traer los 24 de «${NOMBRE_A}»` })
       .evaluate((el) => el.scrollIntoView({ block: 'center' }))
     await capturar(page, 'traer-repetir-390')
