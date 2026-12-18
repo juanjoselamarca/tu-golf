@@ -20,7 +20,7 @@ import { isMatchPlayFormat, isTeamFormat, resolveFormatoJuego } from '@/golf/for
 import { primeraSalidaDelTorneo, gruposPorSalidaPorDefecto, horaDeInicio, horaDelGrupoNuevo, horasDeSalida, intervaloDeSalida, nombreDelSiguienteGrupo, ordenDelSiguienteGrupo, unidadDelGrupo } from '@/golf/torneo/salidas'
 import { gruposFijos as calcularGruposFijos, inscritoAprobado, torneoSinEmpezar } from '@/golf/tournament-status'
 import { tamanoDeEquipoConfigurado } from '@/golf/torneo/gestion-en-juego'
-import { esScrambleDeParejas, JUGADORES_DEL_TRIO, puedeRecibirAlTercero } from '@/golf/torneo/trio-de-parejas'
+import { esScrambleDeParejas, hayOtroTrio, JUGADORES_DEL_TRIO, puedeRecibirAlTercero } from '@/golf/torneo/trio-de-parejas'
 import { captureError } from '@/lib/error-tracking'
 import { nombreDelInscrito } from '@/lib/data/tournaments/motivo-para-no-iniciar'
 import { useContextoDelPanel } from './contextoDelPanel'
@@ -271,9 +271,9 @@ export function useGroups({ tournament, players, tournamentStatus }: UseGroupsAr
         && otrosAprobados(destino) + 1 === JUGADORES_DEL_TRIO
       if (destino && quedaDeTres) {
         // Revalida con lo leído (otro teléfono pudo armar el trío): solo uno puede ser de 3 y con impares.
-        const hayOtroTrio = leidos.some((g) => g.id !== destino.id && otrosAprobados(g) >= JUGADORES_DEL_TRIO)
-        if (!puedeRecibirAlTercero(formato, tamano, { aprobados: aprobados.size, hayOtroTrio })) {
-          showWarning('Ya hay un equipo de 3', hayOtroTrio ? 'Solo un equipo puede ser de 3. Actualizamos la lista.' : 'Los inscritos ya forman parejas. Actualizamos la lista.')
+        const otroTrio = hayOtroTrio(leidos.filter((g) => g.id !== destino.id).map(otrosAprobados))
+        if (!puedeRecibirAlTercero(formato, tamano, { aprobados: aprobados.size, hayOtroTrio: otroTrio })) {
+          showWarning('Ya hay un equipo de 3', otroTrio ? 'Solo un equipo puede ser de 3. Actualizamos la lista.' : 'Los inscritos ya forman parejas. Actualizamos la lista.')
           await fetchGroups()
           return
         }
