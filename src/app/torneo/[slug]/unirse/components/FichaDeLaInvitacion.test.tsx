@@ -11,11 +11,11 @@ afterEach(cleanup)
 
 const torneo = (format: string, formato_juego: string | null = null): JoinInfoTournament => ({
   id: 't1', name: 'LB Ryder Cup 2026', slug: 'lb', format, formato_juego, modo_juego: 'neto', status: 'open',
-  organizer_id: 'o', hcp_calc_mode: null, date_end: null, date_start: '2026-12-12', codigo: null,
+  organizer_id: 'o', hcp_calc_mode: null, date_end: null, date_start: '2026-12-12', codigo: null, hole_count: 9, hoyo_inicio: 1,
   course_name: 'C.G. Los Leones', course_id: null, tees: null, courses: null,
 })
 
-const SIN: DatosDeLaInvitacion = { organizador: null, equipos: null }
+const SIN: DatosDeLaInvitacion = { equipos: null }
 
 function pintar(t: JoinInfoTournament, datos: DatosDeLaInvitacion = SIN, capacity: { full: boolean; maxPlayers: number | null; approved: number } = { full: false, maxPlayers: 12, approved: 8 }) {
   render(<FichaDeLaInvitacion nombre={t.name} ficha={fichaDeLaInvitacion(t, capacity, datos)} />)
@@ -23,19 +23,19 @@ function pintar(t: JoinInfoTournament, datos: DatosDeLaInvitacion = SIN, capacit
 
 describe('FichaDeLaInvitacion', () => {
   it('el nombre es el único h1 y el club va con su nombre oficial y su logo', () => {
-    pintar(torneo('match_play'), { organizador: 'Jugador 1', equipos: { A: 'Team Jr.', B: 'Team Sr.' } })
+    pintar(torneo('match_play'), { equipos: { A: 'Team Jr.', B: 'Team Sr.' } })
     expect(screen.getAllByRole('heading', { level: 1 }).map((h) => h.textContent)).toEqual(['LB Ryder Cup 2026'])
-    expect(screen.getByText('C.G. Los Leones')).toBeTruthy()
+    expect(screen.getByText('C.G. Los Leones · Front 9')).toBeTruthy()
     expect(document.querySelector('img[src="/clubes/5.webp"]')).toBeTruthy()
   })
 
-  it('la tabla de clave y valor: equipos, organiza y cupos', () => {
-    pintar(torneo('match_play'), { organizador: 'Jugador 1', equipos: { A: 'Team Jr.', B: 'Team Sr.' } })
+  it('la tabla de clave y valor: equipos y cupos (sin organizador)', () => {
+    pintar(torneo('match_play'), { equipos: { A: 'Team Jr.', B: 'Team Sr.' } })
     const claves = Array.from(document.querySelectorAll('dt')).map((d) => d.textContent)
-    expect(claves).toEqual(['Cuándo', 'Dónde', 'Formato', 'Equipos', 'Organiza', 'Cupos'])
+    expect(claves).toEqual(['Cuándo', 'Dónde', 'Formato', 'Equipos', 'Cupos'])
     expect(screen.getByText('Match Play · Neto')).toBeTruthy()
     expect(screen.getByText('Team Jr.')).toBeTruthy()
-    expect(screen.getByText('Jugador 1')).toBeTruthy()
+    expect(screen.getByText('C.G. Los Leones · Front 9')).toBeTruthy()
     expect(within(screen.getByTestId('fila-cupos')).getByText('8')).toBeTruthy()
   })
 

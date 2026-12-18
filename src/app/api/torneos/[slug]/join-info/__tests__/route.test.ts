@@ -28,8 +28,8 @@ vi.mock('@/lib/data/course-tees', () => ({ getTeesElegiblesDelTorneo: getTees })
 const comiteQueInscribe = vi.hoisted(() => vi.fn(async (): Promise<{ portada: string | null } | null> => null))
 vi.mock('@/lib/data/torneos-dos-formatos', () => ({ comiteQueInscribe }))
 // Quién organiza y los equipos de la copa (pantalla 5 del v4): se leen aparte y nunca tumban la respuesta.
-const INVITACION = { organizador: 'Jugador 1', equipos: null }
-const leerDatosDeLaInvitacion = vi.hoisted(() => vi.fn(async () => ({ organizador: 'Jugador 1', equipos: null })))
+const INVITACION = { equipos: null }
+const leerDatosDeLaInvitacion = vi.hoisted(() => vi.fn(async () => ({ equipos: null })))
 vi.mock('@/lib/data/tournaments/datos-de-la-invitacion', () => ({ leerDatosDeLaInvitacion }))
 
 import { GET } from '../route'

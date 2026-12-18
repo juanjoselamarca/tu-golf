@@ -1,6 +1,7 @@
 /**
- * Lo que la invitación pública (`/torneo/[slug]/unirse`, pantalla 5 del v4) muestra además de la ficha: quién
- * organiza y, si el torneo es una copa por equipos, los dos equipos.
+ * Lo que la invitación pública (`/torneo/[slug]/unirse`, pantalla 5 del v4) muestra además de la ficha: si el torneo
+ * es una copa por equipos, los dos equipos. El nombre del organizador NO se lee: ninguna otra página pública lo
+ * muestra y la invitación no lo abre.
  *
  * Es información para decidir, no para inscribirse: si no se puede leer, el campo va en null (la fila se omite) y se
  * reporta. Nunca tumba la carga de la pantalla ni toca la inscripción (RUT, índice, cupo y rate limit siguen igual).
@@ -15,14 +16,7 @@ import type { DatosDeLaInvitacion } from './datos-de-la-invitacion-tipos'
 export { SIN_DATOS_DE_LA_INVITACION, type DatosDeLaInvitacion } from './datos-de-la-invitacion-tipos'
 
 
-type TorneoDeLaInvitacion = { id: string; organizer_id: string; format: string | null; formato_juego: string | null }
-
-async function leerOrganizador(admin: SupabaseClient, t: TorneoDeLaInvitacion): Promise<string | null> {
-  const { data, error } = await admin.from('profiles').select('name').eq('id', t.organizer_id).maybeSingle()
-  if (error) throw error
-  const nombre = (data as { name?: string | null } | null)?.name?.trim()
-  return nombre ? nombre : null
-}
+type TorneoDeLaInvitacion = { id: string; format: string | null; formato_juego: string | null }
 
 async function leerEquipos(admin: SupabaseClient, t: TorneoDeLaInvitacion): Promise<DatosDeLaInvitacion['equipos']> {
   const formato = formatoRealDelTorneo(t)
@@ -36,7 +30,7 @@ async function leerEquipos(admin: SupabaseClient, t: TorneoDeLaInvitacion): Prom
   return lados ? { A: lados.A.nombre, B: lados.B.nombre } : null
 }
 
-/** Un campo que no se pudo leer queda en null y se reporta; el otro sigue. */
+/** Un campo que no se pudo leer queda en null y se reporta. */
 async function oNull<T>(lectura: Promise<T>, contexto: string, torneoId: string): Promise<T | null> {
   try {
     return await lectura
@@ -47,9 +41,5 @@ async function oNull<T>(lectura: Promise<T>, contexto: string, torneoId: string)
 }
 
 export async function leerDatosDeLaInvitacion(admin: SupabaseClient, t: TorneoDeLaInvitacion): Promise<DatosDeLaInvitacion> {
-  const [organizador, equipos] = await Promise.all([
-    oNull(leerOrganizador(admin, t), 'organizador', t.id),
-    oNull(leerEquipos(admin, t), 'equipos', t.id),
-  ])
-  return { organizador, equipos }
+  return { equipos: await oNull(leerEquipos(admin, t), 'equipos', t.id) }
 }
