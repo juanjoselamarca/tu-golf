@@ -20,6 +20,11 @@
 --
 -- Uso previo (lectura de prod, 18-dic-2026): ninguna de las dos fichas tiene torneos, rondas de torneo, rondas libres
 -- (course_id ni si_course_id) ni rondas históricas. Ningún score quedó calculado con los datos malos.
+-- Las gemelas de varones (Rocas f3a7b550, Brisas 5b287a76) no se miran: una ronda sobre ellas solo lee los hoyos de
+-- la de damas por dos caminos, y los dos quedan escritos con el id de damas, que sí se mira: la tabla de SI del match
+-- (`rondas_libres.si_course_id`) y la tarjeta de una dama que entra al historial con su ficha (`fichaDelJugador` →
+-- `historical_rounds.course_id`). Al 18-dic, la gemela de Brisas tiene 2 rondas libres sin damas y la de Rocas, ninguna.
+-- El freno de abajo mira esas mismas cuatro tablas: torneos, rondas de torneo, rondas libres e historial.
 -- El sync de FedeGolf (scripts/fedegolf-sync.ts) no escribe course_holes: no pisa esta corrección.
 
 DO $$
@@ -79,7 +84,8 @@ BEGIN
   -- Si alguien ya jugó en estas fichas desde la auditoría, se frena: hay scores que revisar a mano antes de cambiar el SI.
   IF EXISTS (SELECT 1 FROM tournaments WHERE course_id IN (v_rocas, v_brisas))
      OR EXISTS (SELECT 1 FROM tournament_rounds WHERE course_id IN (v_rocas, v_brisas))
-     OR EXISTS (SELECT 1 FROM rondas_libres WHERE course_id IN (v_rocas, v_brisas) OR si_course_id IN (v_rocas, v_brisas)) THEN
+     OR EXISTS (SELECT 1 FROM rondas_libres WHERE course_id IN (v_rocas, v_brisas) OR si_course_id IN (v_rocas, v_brisas))
+     OR EXISTS (SELECT 1 FROM historical_rounds WHERE course_id IN (v_rocas, v_brisas)) THEN
     RAISE EXCEPTION 'Una de las fichas ya tiene torneos o rondas: revisar sus scores antes de corregir los hoyos';
   END IF;
 
