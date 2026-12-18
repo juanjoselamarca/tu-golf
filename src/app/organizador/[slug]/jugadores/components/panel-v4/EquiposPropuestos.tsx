@@ -27,6 +27,8 @@ interface Props {
   ocupado: boolean
 }
 
+/** El rótulo de la columna (la cifra ya viene formateada por `filasDeLosEquipos`). */
+const COLUMNA = 'HCP'
 const GRILLA: CSSProperties = { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 44px', columnGap: 8 }
 const LINEA: CSSProperties = { fontSize: 15, lineHeight: '22px', color: 'var(--text-2)', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }
 
@@ -60,7 +62,7 @@ export function EquiposPropuestos(p: Props) {
       )}
       {p.conHcp && (
         <div aria-hidden="true" style={{ ...GRILLA, marginTop: 16, fontSize: 13, color: 'var(--text-2)' }}>
-          <span /><span style={{ textAlign: 'right' }}>HCP</span>
+          <span /><span style={{ textAlign: 'right' }}>{COLUMNA}</span>
         </div>
       )}
       <ul style={{ listStyle: 'none', margin: p.conHcp ? 0 : '8px 0 0', padding: 0 }}>
@@ -69,7 +71,7 @@ export function EquiposPropuestos(p: Props) {
             <span style={{ minWidth: 0 }}>
               <span style={{ display: 'block', fontSize: 17, fontWeight: 600, lineHeight: '24px', color: 'var(--text)' }}>
                 {f.nombre}
-                {p.conHcp && <span className="sr-only">, HCP {f.cifra || 'sin dato'}</span>}
+                {p.conHcp && <span className="sr-only">, {COLUMNA} {f.cifra || 'sin dato'}</span>}
               </span>
               <span style={{ ...LINEA, display: 'block' }}>{f.jugadores}</span>
               <span style={{ ...LINEA, display: 'block', fontSize: 14 }}>{f.hora ? `Sale ${f.hora} · ` : ''}{f.anota}</span>
