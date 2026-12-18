@@ -49,7 +49,11 @@ async function hoja(page: Page, nombre: string, linea: string | RegExp, ultimaCo
     // La tabla no queda cortada: la caja desliza a lo ancho hasta la última columna, entera.
     const caja = dialogo.getByTestId('ejemplo-leaderboard').locator('..')
     await caja.evaluate((el) => { el.scrollLeft = el.scrollWidth })
-    await expect(dialogo.locator('th', { hasText: new RegExp(`^${ultimaColumna}$`) })).toBeInViewport({ ratio: 1 })
+    // Entera dentro de la caja (medio píxel de redondeo del navegador al fondo del scroll; una columna cortada son decenas).
+    const th = (await dialogo.locator('th', { hasText: new RegExp(`^${ultimaColumna}$`) }).boundingBox())!
+    const marco = (await caja.boundingBox())!
+    expect(th.x).toBeGreaterThanOrEqual(marco.x)
+    expect(th.x + th.width).toBeLessThanOrEqual(marco.x + marco.width + 0.5)
     await page.waitForTimeout(300)
     await page.screenshot({ path: join(DIR, `${nombre}-deslizada.png`) })
   }
