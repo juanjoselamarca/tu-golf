@@ -328,7 +328,9 @@ export function useArmadoRapido({ tournament, players, lados, horario, gruposFij
   /**
    * Scramble de parejas con un número impar de inscritos: suma al que quedó sin pareja a la pareja de números más altos
    * (`parejaParaElTrio`) y juegan de a 3 (trio-de-parejas.ts). Devuelve el nombre del equipo, o null si no se sumó.
-   * Revalida con lo recién leído (`puedeRecibirAlTercero`): otro teléfono pudo armar otro trío o cambiar la paridad.
+   * Revalida los grupos recién leídos (`puedeRecibirAlTercero`): otro teléfono pudo armar otro trío o poner al jugador.
+   * La paridad sale de los inscritos de la pantalla: un inscrito nuevo en otro teléfono no se ve acá hasta releer; si
+   * deja un número par con un trío, sobra uno y `motivoTamanoDeEquipo` no deja iniciar (la red de seguridad).
    * El HCP del equipo lo resuelve `sumarTerceroAPareja` (el mismo camino que el selector de grupo).
    */
   const sumarAlTrio = async (jugador: string): Promise<string | null> => {

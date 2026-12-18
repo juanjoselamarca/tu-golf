@@ -128,6 +128,11 @@ describe('equipoIncompleto (D5, D7, D14) / motivoTamanoDeEquipo', () => {
       // Un HCP a mano de 0 también es un número fijado.
       expect(motivoTamanoDeEquipo('scramble', [...parejas, g('Equipo 4', 3, 0)], 2, personalizado)).toBeNull()
     })
+    it('red de seguridad de la paridad: si tras armar el trío se suma un inscrito (8), el que sobra no deja iniciar', () => {
+      // `sumarAlTrio` revisa la paridad con los inscritos de la pantalla; un inscrito nuevo en otro teléfono no
+      // alcanza a verse ahí. Este motivo lo frena al iniciar: 8 con un trío deja a uno solo en su equipo.
+      expect(motivoTamanoDeEquipo('scramble', [g('Equipo 1', 3), g('Equipo 2', 2), g('Equipo 3', 2), g('Equipo 4', 1)], 2, null)).not.toBeNull()
+    })
     it('solo un equipo puede ser de 3', () => {
       expect(motivoTamanoDeEquipo('scramble', [g('Equipo 1', 3), g('Equipo 2', 3)], 2, null)).toBe(
         '«Equipo 2» tiene 3 jugadores; cada equipo es de 2 y solo uno puede ser de 3.',
