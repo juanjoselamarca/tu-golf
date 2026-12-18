@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { bloqueosPorPaso, botonPrincipal, pasoDelCampo, pasoSiguiente, primerPasoConFalta } from './pasos'
+import { bloqueosPorPaso, botonPrincipal, pasoAnterior, pasoDelCampo, pasoSiguiente, primerPasoConFalta } from './pasos'
 
 const b = (field: string, code = 'x') => ({ code, field, message: code })
 
@@ -41,5 +41,13 @@ describe('pasos de «Nuevo torneo»', () => {
     expect(botonPrincipal('como', false)).toBe('crear')
     // Repetir: con la fecha puesta ya no falta nada y se crea desde el paso 1.
     expect(botonPrincipal('basico', true)).toBe('crear')
+  })
+})
+
+describe('pasoAnterior', () => {
+  it('el 1 no tiene; el 2 vuelve al 1 y el 3 al 2', () => {
+    expect(pasoAnterior('basico')).toBeNull()
+    expect(pasoAnterior('cancha')).toBe('basico')
+    expect(pasoAnterior('como')).toBe('cancha')
   })
 })

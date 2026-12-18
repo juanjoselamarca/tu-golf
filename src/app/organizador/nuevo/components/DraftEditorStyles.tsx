@@ -5,6 +5,9 @@
 // son capítulos separados por un filete; el formulario se lee de corrido, como el programa
 // impreso de un torneo. Un solo lugar para las 11 secciones (evita editar cada archivo).
 
+/** Los campos de texto del editor (sin casillas, radios ni archivos). El foco y el error repiten esta cadena para ganarle. */
+const CAMPO = 'input:not([type="checkbox"]):not([type="radio"]):not([type="file"])'
+
 export function DraftEditorStyles() {
   const css = `
     /* Borde de los campos: --input-border (12 % de alfa) no llega al 3:1 que pide WCAG 1.4.11
@@ -44,7 +47,7 @@ export function DraftEditorStyles() {
 
     /* Campos y chips con un borde que se ve (3:1) y los controles nativos en el tono del tema:
        sin color-scheme, el ícono del calendario sale negro sobre el fondo oscuro. */
-    .draft-editor-form input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+    .draft-editor-form ${CAMPO},
     .draft-editor-form select,
     .draft-editor-form textarea {
       border-color: var(--campo) !important;
@@ -58,32 +61,48 @@ export function DraftEditorStyles() {
     .draft-editor-form textarea {
       transition: border-color 160ms ease, box-shadow 160ms ease;
     }
-    .draft-editor-form input:focus,
+    /* El foco repite la cadena de arriba (${CAMPO}): con solo \`input:focus\` perdía en especificidad y el campo
+       enfocado seguía gris (revisión del PR 4). */
+    .draft-editor-form ${CAMPO}:focus,
     .draft-editor-form select:focus,
     .draft-editor-form textarea:focus {
       border-color: var(--brand-on-bg) !important;
       box-shadow: 0 0 0 3px rgba(196, 153, 42, 0.15);
     }
-    /* Un campo con error sigue rojo aunque tenga el foco: el error manda. */
-    .draft-editor-form section [aria-invalid="true"],
-    .draft-editor-form section [aria-invalid="true"]:focus {
+    /* Un campo con error sigue rojo aunque tenga el foco: el error manda (una clase o atributo más que el foco). */
+    .draft-editor-form [aria-invalid="true"],
+    .draft-editor-form ${CAMPO}[aria-invalid="true"],
+    .draft-editor-form select[aria-invalid="true"],
+    .draft-editor-form textarea[aria-invalid="true"],
+    .draft-editor-form ${CAMPO}[aria-invalid="true"]:focus,
+    .draft-editor-form select[aria-invalid="true"]:focus,
+    .draft-editor-form textarea[aria-invalid="true"]:focus {
       border-color: var(--error-border) !important;
     }
-    .draft-editor-form section [aria-invalid="true"]:focus {
+    .draft-editor-form [aria-invalid="true"]:focus,
+    .draft-editor-form ${CAMPO}[aria-invalid="true"]:focus,
+    .draft-editor-form select[aria-invalid="true"]:focus,
+    .draft-editor-form textarea[aria-invalid="true"]:focus {
       box-shadow: 0 0 0 3px var(--error-bg);
     }
     /* Radios y casillas en el oro legible de la casa, no en el azul del navegador. */
-    .draft-editor-form section input[type="radio"],
-    .draft-editor-form section input[type="checkbox"] {
+    .draft-editor-form input[type="radio"],
+    .draft-editor-form input[type="checkbox"] {
       accent-color: var(--brand-on-bg);
     }
 
+    /* «Más opciones»: sin el triángulo del navegador; el chevron gira al abrir. */
+    .mas-opciones-resumen::-webkit-details-marker { display: none; }
+    .mas-opciones-chevron { transition: transform 160ms ease; }
+    details[open] > .mas-opciones-resumen .mas-opciones-chevron { transform: rotate(180deg); }
+
     @media (prefers-reduced-motion: reduce) {
-      .draft-editor-form section input,
-      .draft-editor-form section select,
-      .draft-editor-form section textarea {
+      .draft-editor-form input,
+      .draft-editor-form select,
+      .draft-editor-form textarea {
         transition: none;
       }
+      .mas-opciones-chevron { transition: none; }
     }
   `
   return <style dangerouslySetInnerHTML={{ __html: css }} />

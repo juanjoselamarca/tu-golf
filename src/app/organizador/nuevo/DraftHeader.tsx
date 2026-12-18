@@ -26,6 +26,11 @@ export interface DraftHeaderProps {
   unsavedCount?: number
   /** Salida garantizada: descarta lo no guardado y vuelve a lo del server. */
   onDiscardUnsaved?: () => void
+  /**
+   * En los pasos 2 y 3 la flecha vuelve al paso anterior (no sale del torneo a medio armar): su nombre y la acción.
+   * Sin esto (paso 1), la flecha sale a Mis torneos.
+   */
+  volverAlPaso?: { titulo: string; onVolver: () => void } | null
 }
 
 export function DraftHeader({
@@ -37,15 +42,23 @@ export function DraftHeader({
   statusMessage,
   unsavedCount = 0,
   onDiscardUnsaved,
+  volverAlPaso = null,
 }: DraftHeaderProps) {
-  // Guardado al día: no se dice nada (el mockup no lleva estado). Guardando, sin conexión o con problemas, sí.
-  const conEstado = syncStatus !== 'idle' || pendingCount > 0
+  // Guardado al día: no se dice nada (el mockup no lleva estado; tampoco «Guardado» tras cada cambio). Guardando,
+  // sin conexión o con problemas, sí.
+  const conEstado = (syncStatus !== 'idle' && syncStatus !== 'saved') || pendingCount > 0
   return (
     <header style={containerStyle}>
       <div style={barraStyle}>
-        <Link href="/organizador" style={volverStyle} aria-label="Volver a Mis torneos">
-          <ArrowLeft size={24} strokeWidth={2} aria-hidden="true" />
-        </Link>
+        {volverAlPaso ? (
+          <button type="button" onClick={volverAlPaso.onVolver} style={{ ...volverStyle, ...botonSinFondoStyle }} aria-label={`Volver a ${volverAlPaso.titulo}`}>
+            <ArrowLeft size={24} strokeWidth={2} aria-hidden="true" />
+          </button>
+        ) : (
+          <Link href="/organizador" style={volverStyle} aria-label="Volver a Mis torneos">
+            <ArrowLeft size={24} strokeWidth={2} aria-hidden="true" />
+          </Link>
+        )}
         <h1 style={tituloStyle}>Nuevo torneo</h1>
         <div style={derechaStyle}>
           {conEstado && <SyncChip status={syncStatus} pendingCount={pendingCount} />}
@@ -119,6 +132,14 @@ const volverStyle: React.CSSProperties = {
   width: 44,
   height: 44,
   color: 'var(--text)',
+}
+
+const botonSinFondoStyle: React.CSSProperties = {
+  appearance: 'none',
+  padding: 0,
+  border: 'none',
+  background: 'transparent',
+  cursor: 'pointer',
 }
 
 const tituloStyle: React.CSSProperties = {

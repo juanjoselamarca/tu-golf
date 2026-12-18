@@ -130,7 +130,7 @@ test('A con 100 · cuesta los mismos toques que con 24', async ({ page }) => {
 test('B · evento de dos torneos: Ryder y parejas', async ({ page }) => {
   const t = new ContadorDeToques()
   await abrirNuevoTorneo(page, t)
-  await t.tocar(page.getByTestId('nuevo-otras-formas'), 'Copiar un torneo anterior')
+  await t.tocar(page.getByTestId('nuevo-otras-formas'), 'Otras formas de empezar')
   await t.tocar(page.getByTestId('nuevo-evento-dos-formatos'), 'Evento de dos torneos')
   await t.escribir(page.getByTestId('nuevo-evento-nombre'), `${PREFIJO_TOQUES} Evento`, 'Nombre del evento')
   await t.tocar(page.getByTestId('nuevo-evento-empezar'), 'Crear el torneo 1')
@@ -245,7 +245,7 @@ test('un borrador viejo se abre con lo suyo, y asomarse a «Crear torneo» no de
   await editorAbierto(page)
   expect(await cuantos()).toBe(antes)
 
-  // «Copiar un torneo anterior» abre todas las otras formas de empezar, el evento de dos torneos incluido.
+  // «Otras formas de empezar» abre todas las otras formas de empezar, el evento de dos torneos incluido.
   await page.getByTestId('nuevo-otras-formas').click()
   await expect(page.getByRole('heading', { name: 'Empezar con plantilla' })).toBeVisible()
   await capturar(page, 'otras-formas')

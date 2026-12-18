@@ -56,7 +56,7 @@ Mis Torneos ──Crear torneo──▶ Editor ──Crear torneo──▶ Panel
 
 | Tramo | Toques | Detalle |
 |---|---|---|
-| Abrir el evento | 4 | Crear torneo, Copiar un torneo anterior, Evento de dos torneos, seguir. El nombre del evento ya tiene el cursor. El evento se pliega en «Copiar un torneo anterior» (v4): +1 |
+| Abrir el evento | 4 | Crear torneo, Otras formas de empezar, Evento de dos torneos, seguir. El nombre del evento ya tiene el cursor. El evento se pliega en «Otras formas de empezar» (v4): +1 |
 | Ryder | 9 | fecha (2), Siguiente, Siguiente (cancha propuesta), Match Play, Dos equipos (1: deja el cursor en el Equipo 1), Equipo 2, Neto, crear |
 | Parejas | 4 | paso «Cómo se juega» en la barra, Scramble, Neto, crear. Cancha y fecha vienen del primero: la barra salta los pasos 1 y 2 (+1) |
 | Inscribir el Ryder | 5 | entrar, pegar, tee, agregar, armar matches |

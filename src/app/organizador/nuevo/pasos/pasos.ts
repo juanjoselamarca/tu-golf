@@ -32,6 +32,12 @@ export function pasoSiguiente(clave: ClaveDePaso): ClaveDePaso | null {
   return PASOS[i + 1]?.clave ?? null
 }
 
+/** El paso anterior; el primero no tiene (su flecha sale a Mis torneos). */
+export function pasoAnterior(clave: ClaveDePaso): ClaveDePaso | null {
+  const i = PASOS.findIndex((p) => p.clave === clave)
+  return i > 0 ? PASOS[i - 1].clave : null
+}
+
 /**
  * El paso donde se corrige un campo del config (`name`, `rounds[1].course_id`, `categories.0.name`…). La fecha de la
  * ronda 1 es la fecha de inicio (paso 1); las demás rondas y toda cancha, el paso 2; el resto (formato, modo, equipos y

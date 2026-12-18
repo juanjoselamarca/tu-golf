@@ -23,7 +23,7 @@ export interface DraftFooterProps {
   onIrAPaso: (paso: ClaveDePaso, campo: string | null) => void
   onCreate: () => Promise<void>
   onPreview: () => void
-  /** Paso 1: «Copiar un torneo anterior» (abre las otras formas de empezar). Sin él no se ofrece. */
+  /** Paso 1: «Otras formas de empezar» (abre las otras formas de empezar). Sin él no se ofrece. */
   copiar?: { texto: string; onCopiar: () => void } | null
 }
 

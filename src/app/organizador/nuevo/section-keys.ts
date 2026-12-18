@@ -28,6 +28,36 @@ export const SECTION_KEYS = {
 } as const satisfies Record<string, readonly RootKey[]>
 
 /**
+ * Lo que vive dentro de «Más opciones» (paso «Cómo se juega»), sección por sección, con el id de su caja: el pie lleva
+ * ahí al tocar «Falta» y el desplegable se abre solo si algo de adentro bloquea o tiene error (escondido no se corrige).
+ */
+export const SECCIONES_DE_MAS_OPCIONES = [
+  { id: 'mas-hcp-de-juego', keys: ['hcp_pct'] },
+  { id: 'mas-equipos', keys: SECTION_KEYS.equipos },
+  { id: 'mas-match-play', keys: SECTION_KEYS.matchPlay },
+  { id: 'mas-stableford', keys: SECTION_KEYS.stableford },
+  { id: 'mas-categorias', keys: SECTION_KEYS.categorias },
+  { id: 'mas-inscripcion', keys: SECTION_KEYS.inscripcion },
+  { id: 'mas-premios', keys: SECTION_KEYS.premios },
+  { id: 'mas-portada', keys: SECTION_KEYS.portada },
+  { id: 'mas-admins', keys: SECTION_KEYS.admins },
+] as const satisfies readonly { id: string; keys: readonly RootKey[] }[]
+
+export const MAS_OPCIONES_KEYS: readonly RootKey[] = SECCIONES_DE_MAS_OPCIONES.flatMap((s) => s.keys)
+
+/** La key raíz de un campo del borrador: «team_config.size» → «team_config», «categories[0].name» → «categories». */
+function raizDelCampo(campo: string): string {
+  return campo.split(/[.[]/, 1)[0]
+}
+
+/** La caja de «Más opciones» donde se corrige este campo, o null si el campo no vive ahí. */
+export function seccionDeMasOpciones(campo: string | null | undefined): string | null {
+  if (!campo) return null
+  const raiz = raizDelCampo(campo)
+  return SECCIONES_DE_MAS_OPCIONES.find((s) => (s.keys as readonly string[]).includes(raiz))?.id ?? null
+}
+
+/**
  * ¿Alguna de estas keys raíz tiene un error, junto al campo o debajo de la sección? Sirve para no esconder una
  * sección que el organizador tiene que corregir.
  */

@@ -10,6 +10,7 @@ import { PasoCancha } from './PasoCancha'
 import { PasoBasico } from './PasoBasico'
 import { MatchPlaySection } from '../sections/MatchPlaySection'
 import { DraftFooter } from '../DraftFooter'
+import { DraftHeader } from '../DraftHeader'
 
 afterEach(cleanup)
 
@@ -96,9 +97,9 @@ describe('pie de cada paso', () => {
   const props = { onSiguiente: vi.fn(), onIrAPaso: vi.fn(), onCreate: vi.fn(async () => {}), onPreview: vi.fn() }
   it('en el paso 1 con algo pendiente dice «Siguiente» y ofrece copiar un torneo', () => {
     const onCopiar = vi.fn()
-    render(<DraftFooter paso="basico" bloqueos={[{ code: 'name_required', field: 'name', message: 'Falta el nombre del torneo' }]} listo={false} {...props} copiar={{ texto: 'Copiar un torneo anterior', onCopiar }} />)
+    render(<DraftFooter paso="basico" bloqueos={[{ code: 'name_required', field: 'name', message: 'Falta el nombre del torneo' }]} listo={false} {...props} copiar={{ texto: 'Otras formas de empezar', onCopiar }} />)
     expect(screen.getByRole('button', { name: 'Siguiente' })).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Copiar un torneo anterior' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Otras formas de empezar' }))
     expect(onCopiar).toHaveBeenCalled()
   })
 
@@ -114,5 +115,28 @@ describe('pie de cada paso', () => {
   it('sin nada pendiente, «Crear torneo» desde el paso 1 (repetir)', () => {
     render(<DraftFooter paso="basico" bloqueos={[]} listo {...props} />)
     expect((screen.getByRole('button', { name: 'Crear torneo' }) as HTMLButtonElement).disabled).toBe(false)
+  })
+})
+
+describe('cabecera de «Nuevo torneo»', () => {
+  const base = { draftId: 'd1', pendingCount: 0, collaborators: [] }
+
+  it('en el paso 1 la flecha sale a Mis torneos; en los pasos 2 y 3 vuelve al anterior', () => {
+    const { unmount } = render(<DraftHeader {...base} syncStatus="idle" />)
+    expect(screen.getByRole('link', { name: 'Volver a Mis torneos' }).getAttribute('href')).toBe('/organizador')
+    unmount()
+    const onVolver = vi.fn()
+    render(<DraftHeader {...base} syncStatus="idle" volverAlPaso={{ titulo: 'Cancha', onVolver }} />)
+    expect(screen.queryByRole('link', { name: 'Volver a Mis torneos' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Volver a Cancha' }))
+    expect(onVolver).toHaveBeenCalled()
+  })
+
+  it('guardado al día no dice nada; sincronizando, sí', () => {
+    const { unmount } = render(<DraftHeader {...base} syncStatus="saved" />)
+    expect(screen.queryByText('Guardado')).toBeNull()
+    unmount()
+    render(<DraftHeader {...base} syncStatus="syncing" pendingCount={1} />)
+    expect(screen.getByText(/Sincronizando/)).toBeTruthy()
   })
 })
