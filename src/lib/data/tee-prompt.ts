@@ -9,8 +9,8 @@
  * quede sin índice por saltarse esa pantalla.
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { getTeesForCourse } from './course-tees'
-import { resolveRatings, type TeeRow } from '@/golf/courses/tee-resolver'
+import { getTeesForCourse, lectorDeCartaHermana, resolverRatingsDeLaFicha, type LectorDeCartaHermana } from './course-tees'
+import type { TeeRow } from '@/golf/courses/tee-resolver'
 import { TEE_COLOR_OPTIONS } from '@/golf/courses/tee-colors'
 
 export interface TeePromptStatus {
@@ -45,13 +45,18 @@ const BANNER_COLORS = TEE_COLOR_OPTIONS.map(o => o.color)
  * cuál se jugó): el usuario elegía su color, el índice no cambiaba, y el banner
  * "no funcionaba". Contar solo lo recuperable de verdad = promesa honesta.
  */
-function isRoundRecoverable(
+async function isRoundRecoverable(
   tees: TeeRow[],
+  courseId: string,
   holesPlayed: number | null,
   genero: 'M' | 'F' | null,
-): boolean {
+  hermanas: LectorDeCartaHermana,
+): Promise<boolean> {
   if (!Array.isArray(tees) || tees.length === 0) return false
-  return BANNER_COLORS.some(color => resolveRatings(tees, color, holesPlayed, genero) != null)
+  for (const color of BANNER_COLORS) {
+    if (await resolverRatingsDeLaFicha(tees, courseId, color, holesPlayed, genero, hermanas)) return true
+  }
+  return false
 }
 
 /**
@@ -95,11 +100,12 @@ export async function getTeePromptStatus(
     return teeCache.get(courseId)!
   }
 
+  const hermanas = lectorDeCartaHermana(supabase)
   let recoverableRounds = 0
   for (const r of rounds) {
     if (!r.course_id) continue
     const tees = await teesFor(r.course_id)
-    if (isRoundRecoverable(tees, r.holes_played ?? null, genero)) recoverableRounds++
+    if (await isRoundRecoverable(tees, r.course_id, r.holes_played ?? null, genero, hermanas)) recoverableRounds++
   }
 
   return { show: recoverableRounds > 0, recoverableRounds, genero }

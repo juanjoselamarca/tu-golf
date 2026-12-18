@@ -133,19 +133,53 @@ export async function resolveTeeRatingsForCourse(
   holesPlayed: number | null | undefined,
   genero?: string | null,
 ): Promise<ResolvedRatings | null> {
+  if (!courseId) return null
   const tees = await getTeesForCourse(supabase, courseId)
+  return resolverRatingsDeLaFicha(tees, courseId, teeColor, holesPlayed, genero ?? null, lectorDeCartaHermana(supabase))
+}
+
+/** Lee los tees de la carta hermana de una ficha. Lanza si la lectura falla. */
+export type LectorDeCartaHermana = (courseId: string) => Promise<CourseTeeRow[]>
+
+/** Lector de la carta hermana con caché por ficha (un lote de tarjetas lee cada hermana una sola vez). */
+export function lectorDeCartaHermana(supabase: MinimalClient): LectorDeCartaHermana {
+  const cache = new Map<string, Promise<CourseTeeRow[]>>()
+  return (courseId) => {
+    let p = cache.get(courseId)
+    if (!p) { p = teesDeLaCartaHermana(supabase, courseId); cache.set(courseId, p) }
+    return p
+  }
+}
+
+/**
+ * CR/slope de un color en una ficha, con los tees de la ficha YA cargados (`getTeesForCourse`). Fuente única para
+ * importar, coach, recálculo de tarjetas y banner del tee habitual.
+ *
+ * Igual que `resolveRatings`, salvo el rojo de una jugadora (o sin género) en una ficha sin rojo propio (la ficha
+ * VARONES de FedeGolf: su fila rojo/M no existe, `tee-solo-damas.ts`): ese rojo es el de la carta de DAMAS hermana,
+ * con su rating real. A un varón no se le busca: aquí el rojo siempre es implícito (el tee habitual del perfil, o el
+ * color de una tarjeta importada, que viene del rojo/M inexistente de FedeGolf y no de alguien que eligió
+ * «Rojo · Damas»). La regla completa, en la cabecera de `tee-solo-damas.ts`. Una lectura fallida de la hermana da
+ * null: no se inventa un rating.
+ */
+export async function resolverRatingsDeLaFicha(
+  tees: TeeRow[],
+  courseId: string,
+  teeColor: string | null | undefined,
+  holesPlayed: number | null | undefined,
+  genero: string | null,
+  leerHermana: LectorDeCartaHermana,
+): Promise<ResolvedRatings | null> {
   if (tees.length === 0) return null
-  const propio = resolveRatings(tees, teeColor, holesPlayed, genero ?? null)
-  // El rojo de una jugadora (o sin género) en una ficha VARONES: esa ficha no tiene rojo propio (su fila rojo/M no
-  // existe, `tee-solo-damas.ts`), así que el rating es el de la carta de DAMAS. A un varón no se le busca.
+  const propio = resolveRatings(tees, teeColor, holesPlayed, genero)
   if (propio || !esTeeRojo(teeColor) || teeNoExisteParaElGenero(teeColor, genero) || tieneRojoPropio(tees)) return propio
   let hermanos: CourseTeeRow[]
   try {
-    hermanos = await teesDeLaCartaHermana(supabase, courseId as string)
+    hermanos = await leerHermana(courseId)
   } catch {
-    return null // mismo contrato que `getTeesForCourse`: una lectura fallida no inventa un rating
+    return null
   }
-  return hermanos.length > 0 ? resolveRatings(hermanos as TeeRow[], teeColor, holesPlayed, genero ?? null) : null
+  return hermanos.length > 0 ? resolveRatings(hermanos as TeeRow[], teeColor, holesPlayed, genero) : null
 }
 
 /** Tees de la carta hermana (DAMAS de una VARONES y viceversa) de una ficha, por id. Vacío sin pareja. Lanza si falla. */

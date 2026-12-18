@@ -382,3 +382,57 @@ describe('selects del recálculo (#545 P2-b)', () => {
     }
   })
 })
+
+// ── Rojo solo de damas (18-dic-2026): la ficha VARONES no tiene rojo propio ──────────────────────────────────────
+describe('applyDefaultTeeToRounds: rojo de una jugadora en una ficha VARONES', () => {
+  const VARONES = { id: 'v', nombre: 'C.G. Las Brisas - Sur - Norte (VARONES)', fedegolf_club_id: 9 }
+  const DAMAS = { id: 'd', nombre: 'C.G. Las Brisas - Sur - Norte (DAMAS)', fedegolf_club_id: 9 }
+  const t = (nombre: string, genero: string, rating: number, slope: number) =>
+    ({ nombre, genero, rating, slope, front_course_rating: null, front_slope_rating: null, back_course_rating: null, back_slope_rating: null })
+  const azulM = t('azul', 'M', 71.9, 132)
+  const rojoM = t('rojo', 'M', 72.3, 124) // la fila que no existe (rating distinto a propósito)
+  const rojoF = t('rojo', 'F', 72.7, 130)
+
+  /** Rondas, tees de la ficha VARONES y la carta del club (consulta con `courses!inner`). */
+  function stubConCartas(propios: unknown[], updates: Record<string, unknown>[]): SupabaseClient {
+    return {
+      from(table: string) {
+        let payload: Record<string, unknown> | null = null
+        let delClub = false
+        const b: Record<string, unknown> = {
+          select: (c: string) => { delClub = c.includes('!inner'); return b },
+          eq: () => b, is: () => b, not: () => b, or: () => b, order: () => b, in: () => b,
+          maybeSingle: () => Promise.resolve({ data: table === 'courses' ? VARONES : null, error: null }),
+          update: (p: Record<string, unknown>) => { payload = p; return b },
+          then: (ok: (v: unknown) => unknown) => {
+            if (payload) { updates.push(payload); return Promise.resolve({ error: null }).then(ok) }
+            if (table === 'course_tees') {
+              const data = delClub
+                ? [{ ...azulM, course_id: 'v', courses: VARONES }, { ...rojoF, course_id: 'd', courses: DAMAS }]
+                : propios
+              return Promise.resolve({ data, error: null }).then(ok)
+            }
+            if (table === 'historical_rounds') return Promise.resolve({ data: [{ id: 'r1', course_id: 'v', total_gross: 90, holes_played: 18 }] }).then(ok)
+            return Promise.resolve({ data: null, error: null }).then(ok)
+          },
+        }
+        return b
+      },
+    } as unknown as SupabaseClient
+  }
+
+  it.each([
+    ['con la fila rojo/M todavía en la base', [azulM, rojoM]],
+    ['sin la fila rojo/M (tras borrarla)', [azulM]],
+  ])('jugadora: recibe el rating de la carta de DAMAS (%s)', async (_caso, propios) => {
+    const updates: Record<string, unknown>[] = []
+    expect(await applyDefaultTeeToRounds(stubConCartas(propios, updates), 'u1', 'rojo', 'F')).toBe(1)
+    expect(updates[0]).toMatchObject({ tee_color: 'rojo', course_rating: 72.7, slope_rating: 130 })
+  })
+
+  it('varón: el rojo no existe para él, la tarjeta no se toca', async () => {
+    const updates: Record<string, unknown>[] = []
+    expect(await applyDefaultTeeToRounds(stubConCartas([azulM, rojoM], updates), 'u1', 'rojo', 'M')).toBe(0)
+    expect(updates).toHaveLength(0)
+  })
+})

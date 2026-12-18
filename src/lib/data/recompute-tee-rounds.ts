@@ -7,8 +7,8 @@
  * por hoyo (#545).
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { getTeesForCourse } from './course-tees'
-import { resolveRatings, type TeeRow } from '@/golf/courses/tee-resolver'
+import { getTeesForCourse, lectorDeCartaHermana, resolverRatingsDeLaFicha } from './course-tees'
+import type { TeeRow } from '@/golf/courses/tee-resolver'
 import { diferencialDeTarjeta } from '@/lib/indice-golfers'
 import { hoyosNoJugadosEstimados } from '@/golf/core/ajuste-whs'
 import { hoyosConGolpes } from '@/golf/core/hoyos-jugados'
@@ -114,12 +114,14 @@ export async function applyDefaultTeeToRounds(
     if (!teeCache.has(courseId)) teeCache.set(courseId, await getTeesForCourse(supabase, courseId))
     return teeCache.get(courseId)!
   }
+  // La carta de DAMAS hermana, para el rojo de una jugadora en una ficha VARONES (`resolverRatingsDeLaFicha`).
+  const hermanas = lectorDeCartaHermana(supabase)
 
   const ajustar = ajustadorDelLote(supabase, userId)
   let updated = 0
   for (const r of rounds) {
     const tees = await teesFor(r.course_id)
-    const resolved = resolveRatings(tees, color, r.holes_played, genero ?? null)
+    const resolved = await resolverRatingsDeLaFicha(tees, r.course_id, color, r.holes_played, genero ?? null, hermanas)
     if (!resolved) continue
     const ajuste = await ajustar({ ...r, tee_color: color }, resolved)
     const adjusted_gross = ajuste?.grossAjustado ?? null
@@ -237,6 +239,8 @@ export async function recomputeRoundsFromCatalog(
     if (!teeCache.has(courseId)) teeCache.set(courseId, await getTeesForCourse(supabase, courseId))
     return teeCache.get(courseId)!
   }
+  // La carta de DAMAS hermana, para el rojo de una jugadora en una ficha VARONES (`resolverRatingsDeLaFicha`).
+  const hermanas = lectorDeCartaHermana(supabase)
   const ajustar = ajustadorDelLote(supabase, userId)
 
   for (const r of rounds) {
@@ -254,7 +258,7 @@ export async function recomputeRoundsFromCatalog(
     }
 
     const tees = await teesFor(r.course_id)
-    const resolved = resolveRatings(tees, r.tee_color, r.holes_played, genero)
+    const resolved = await resolverRatingsDeLaFicha(tees, r.course_id, r.tee_color, r.holes_played, genero ?? null, hermanas)
     if (!resolved) {
       result.unresolved.push({ id: r.id, tee_color: r.tee_color })
       continue
