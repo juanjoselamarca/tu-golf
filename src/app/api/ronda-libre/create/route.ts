@@ -33,7 +33,7 @@ import { captureError } from '@/lib/error-tracking'
 import { checkRateLimit, rateLimitHeaders } from '@/lib/rate-limit'
 import { MENSAJE_HANDICAP_UN_DECIMAL, tieneUnDecimalComoMaximo } from '@/golf/handicap-index-range'
 import { checkModoAccess } from '@/golf/billing/require-feature'
-import { filasDeJugadores, jugadorDeRondaSchema, perfilSugerido, verificarPerfilesSugeridos } from '@/lib/data/ronda-libre-jugadores-filas'
+import { filasDeJugadores, jugadorDeRondaSchema, perfilSugerido, verificarPerfilesSugeridos, verificarTeesDeLaRonda } from '@/lib/data/ronda-libre-jugadores-filas'
 import { skinsParaCrearRonda } from '@/lib/data/skins-ronda-nueva'
 import { fichaVigenteParaGuardar } from '@/lib/data/courses'
 
@@ -229,6 +229,12 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: perfiles.error }, { status: 400 })
     }
     const perfilesValidos = perfiles.validos
+    const teesDeLaRonda = await verificarTeesDeLaRonda(body.jugadores, {
+      creadorId: user.id, perfilesValidos, teesDeLaRonda: body.tees, context: 'ronda-libre.create.tee-de-varon',
+    })
+    if (!teesDeLaRonda.ok) {
+      return NextResponse.json({ error: teesDeLaRonda.error }, { status: 400 })
+    }
 
     // Gate de plan: neto de Match Play / Best Ball / Stableford es Pro. El
     // asistente ya no deja elegirlo sin plan, pero el servidor es la autoridad

@@ -8,7 +8,9 @@
 import { z } from 'zod'
 import { HANDICAP_INDEX_MAX, HANDICAP_INDEX_MIN, MENSAJE_INDICE_FUERA_DE_RANGO } from '@/golf/handicap-index-range'
 import { captureError } from '@/lib/error-tracking'
-import { perfilesQueExisten } from './perfiles-existentes'
+import { teeHeredadoPara } from '@/golf/courses/tee-solo-damas'
+import { teeAlCrear } from '@/golf/ronda-libre/tee-del-jugador'
+import { generosDePerfiles, perfilesQueExisten } from './perfiles-existentes'
 
 /** Un jugador tal como lo manda el asistente de la ronda (crear y editar el Skins). */
 export const jugadorDeRondaSchema = z.object({
@@ -117,4 +119,47 @@ export async function verificarPerfilesSugeridos(
     return { ok: false, error: `No encontramos la cuenta de ${inexistente.nombre.trim()}. Vuelve a buscar su cuenta o elige «Invitado».` }
   }
   return { ok: true, validos }
+}
+
+/**
+ * El tee de la ronda lo HEREDA quien no eligió uno propio (`filasDeJugadores`). El rojo es solo de damas
+ * (`tee-solo-damas.ts`): un varón conocido —el creador o un rival con cuenta verificada— sin tee propio no lo hereda,
+ * elige el suyo. Devuelve el error para un 400 (como el gate de inicio del torneo) o ok.
+ *
+ * Solo se lee el género si hace falta (tee de la ronda que no sirve a un varón y alguien sin tee propio). Sin género
+ * conocido (invitado, perfil sin género, lectura que falla) no se adivina: hereda como siempre.
+ *
+ * `cuentasGuardadas` (editar un Skins): la cuenta de cada jugador que YA estaba en la ronda, por posición en el pedido,
+ * leída de la base (`user_id` o `perfil_sugerido_id` de su fila). El pedido no la trae para los que ya estaban.
+ */
+export async function verificarTeesDeLaRonda(
+  jugadores: readonly JugadorDeRonda[],
+  ctx: {
+    creadorId: string; perfilesValidos: ReadonlySet<string> | null; teesDeLaRonda: string; context: string
+    cuentasGuardadas?: ReadonlyMap<number, string>
+  },
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (teeHeredadoPara(ctx.teesDeLaRonda, 'M') != null) return { ok: true }
+  const cuentaDe = (j: JugadorDeRonda, i: number): string | null => {
+    if (i === 0) return ctx.creadorId
+    const guardada = ctx.cuentasGuardadas?.get(i)
+    if (guardada) return guardada
+    const id = perfilSugerido(j, i)
+    return id && ctx.perfilesValidos?.has(id) ? id : null
+  }
+  const sinTeePropio = jugadores
+    .map((j, i) => ({ j, cuenta: j.tees ? null : cuentaDe(j, i) }))
+    .filter((x): x is { j: JugadorDeRonda; cuenta: string } => x.cuenta != null)
+  if (sinTeePropio.length === 0) return { ok: true }
+  let generos: Map<string, string | null>
+  try {
+    generos = await generosDePerfiles(sinTeePropio.map(x => x.cuenta))
+  } catch (err) {
+    void captureError(err, { context: ctx.context, userId: ctx.creadorId, level: 'warning' })
+    return { ok: true }
+  }
+  const sinTee = sinTeePropio.filter(x => teeAlCrear(x.j.tees, ctx.teesDeLaRonda, generos.get(x.cuenta) ?? null) == null)
+  if (sinTee.length === 0) return { ok: true }
+  const nombres = sinTee.map(x => x.j.nombre.trim()).join(', ')
+  return { ok: false, error: `Elige el tee de ${nombres}: el rojo es solo de damas.` }
 }

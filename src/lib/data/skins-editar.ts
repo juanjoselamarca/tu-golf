@@ -12,6 +12,7 @@
  * entre la lectura y la escritura pasaría). La ruta traduce su P0003 a 409.
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { captureError } from '@/lib/error-tracking'
 import type { FormatoJuego, ModoJuego } from '@/golf/core/rules'
 import { MENSAJE_HANDICAP_UN_DECIMAL, tieneUnDecimalComoMaximo } from '@/golf/handicap-index-range'
 import { leerReglasSkins } from '@/golf/ronda-libre/skins-del-scorer'
@@ -19,7 +20,7 @@ import { esFormatoSkins } from '@/golf/formats/skins/clave'
 import { esRondaCerrada } from '@/golf/ronda-libre/estado-ronda'
 import type { ReglasSkinsGuardadas } from '@/golf/ronda-libre/skins-de-ronda-nueva'
 import { validarNuevaRonda } from '@/golf/ronda-libre/validar-nueva-ronda'
-import { filasDeJugadores, perfilSugerido, verificarPerfilesSugeridos, type FilaDeJugadorDeRonda, type JugadorDeRonda } from './ronda-libre-jugadores-filas'
+import { filasDeJugadores, perfilSugerido, verificarPerfilesSugeridos, verificarTeesDeLaRonda, type FilaDeJugadorDeRonda, type JugadorDeRonda } from './ronda-libre-jugadores-filas'
 import { skinsParaCrearRonda } from './skins-ronda-nueva'
 
 /** La ronda guardada, con lo que hace falta para validar y congelar igual que al crear. */
@@ -40,6 +41,26 @@ export interface RondaDelSkinsAEditar {
 export interface JugadorActualDelSkins {
   id: string
   user_id: string | null
+}
+
+/**
+ * `perfil_sugerido_id` de cada fila de la ronda (id de la fila → perfil), leído con el cliente ADMIN: la columna es
+ * privada (authenticated no la lee, migración 20261026120000). Solo sirve para saber el género de un rival con cuenta
+ * que aún no se une, al heredar el tee. Si la lectura falla, su cuenta queda desconocida y no se frena (como
+ * `verificarTeesDeLaRonda` sin género): se avisa con captureError.
+ */
+export async function leerPerfilesSugeridosDelSkins(
+  admin: SupabaseClient,
+  rondaId: string,
+  userId: string,
+): Promise<ReadonlyMap<string, string>> {
+  const { data, error } = await admin.from('ronda_libre_jugadores').select('id, perfil_sugerido_id').eq('ronda_id', rondaId)
+  if (error) {
+    void captureError(error, { context: 'ronda-libre.skins-editar.perfiles-sugeridos', userId, level: 'warning' })
+    return new Map()
+  }
+  const filas = (data ?? []) as Array<{ id: string; perfil_sugerido_id: string | null }>
+  return new Map(filas.filter(f => f.perfil_sugerido_id).map(f => [f.id, f.perfil_sugerido_id as string]))
 }
 
 /** Un jugador del pedido: la forma de crear más el id si ya estaba en la ronda. */
@@ -72,6 +93,8 @@ export async function prepararEdicionDelSkins(
     jugadoresActuales: readonly JugadorActualDelSkins[]
     pedido: readonly JugadorEditado[]
     creadorId: string
+    /** De `leerPerfilesSugeridosDelSkins` (cliente admin). Sin él, nadie sin `user_id` cuenta como con cuenta. */
+    perfilesSugeridos?: ReadonlyMap<string, string>
   },
 ): Promise<EdicionDelSkins> {
   const { ronda, jugadoresActuales, pedido, creadorId } = input
@@ -113,6 +136,24 @@ export async function prepararEdicionDelSkins(
 
   const perfiles = await verificarPerfilesSugeridos(pedido, { userId: creadorId, context: 'ronda-libre.skins-editar.perfil-sugerido' })
   if (!perfiles.ok) return { ok: false, status: 400, error: perfiles.error }
+  // Los que ya estaban llegan sin su cuenta (el pedido no la manda): se toma de su fila (`user_id`, que lee la sesión)
+  // o de su `perfil_sugerido_id` (privado: lo leyó la ruta con el cliente admin, `leerPerfilesSugeridosDelSkins`), para
+  // que un varón con cuenta que hereda el rojo se frene igual que al crear.
+  const filaActual = new Map(jugadoresActuales.map(j => [j.id, j]))
+  const cuentasGuardadas = new Map<number, string>()
+  pedido.forEach((j, i) => {
+    const fila = j.id ? filaActual.get(j.id) : undefined
+    // La sugerida guardada vale solo si el pedido no la toca (sin la clave): `null` la quitó y un uuid la cambió (ese
+    // lo valida `verificarPerfilesSugeridos`).
+    const guardada = j.id && j.perfil_sugerido_id === undefined ? input.perfilesSugeridos?.get(j.id) : undefined
+    const cuenta = fila?.user_id ?? guardada ?? null
+    if (cuenta) cuentasGuardadas.set(i, cuenta)
+  })
+  const teesDeLaRonda = await verificarTeesDeLaRonda(pedido, {
+    creadorId, perfilesValidos: perfiles.validos, teesDeLaRonda: ronda.tees, context: 'ronda-libre.skins-editar.tee-de-varon',
+    cuentasGuardadas,
+  })
+  if (!teesDeLaRonda.ok) return { ok: false, status: 400, error: teesDeLaRonda.error }
 
   const idsDelPedido = pedido.map(j => j.id ?? crypto.randomUUID())
   let siguiente = 0

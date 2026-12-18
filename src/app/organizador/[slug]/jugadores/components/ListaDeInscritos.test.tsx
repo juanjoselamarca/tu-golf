@@ -15,7 +15,8 @@ import type { ConfirmacionDeTees } from '../hooks/useConfirmarTeesSugeridos'
 
 const TEES: CourseTeeRow[] = [
   { id: 'azul', nombre: 'Azul', rating: 72.4, slope: 131, yardaje_total: 6600, genero: 'M' },
-  { id: 'rojo', nombre: 'Rojo', rating: 69.8, slope: 115, yardaje_total: 5240, genero: 'M' },
+  // Sin género: un rojo/M no existe (tee-solo-damas.ts) y no se ofrecería.
+  { id: 'rojo', nombre: 'Rojo', rating: 69.8, slope: 115, yardaje_total: 5240, genero: null },
 ]
 const TORNEO = { tees: 'Azul', courses: { par_total: 72, slope_rating: 125, course_rating: 71 }, escala: ESCALA_DE_18 }
 
@@ -162,7 +163,7 @@ describe('ListaDeInscritos — tee en la fila', () => {
   })
 
   it('sin tee propio muestra el heredado de su categoría', () => {
-    pintar({ players: [jugador({ tee_id: null, categories: { name: 'Damas', default_tee_color: 'Rojo', gender: null } })] })
+    pintar({ players: [jugador({ tee_id: null, genero: 'F', categories: { name: 'Damas', default_tee_color: 'Rojo', gender: null } })] })
     expect(screen.getByText('Rojo', { selector: 'span' })).toBeTruthy()
     expect((screen.getByRole('combobox', { name: 'Tee de Ana (sugerido)' }) as HTMLSelectElement).options[0].text).toBe('El de su categoría (Rojo)')
   })
@@ -170,7 +171,7 @@ describe('ListaDeInscritos — tee en la fila', () => {
   // Diseño v4 · 6: borde punteado = sugerido; lleno = elegido; «Elegir tee» en rojo y HCP «—» = ninguno le calza.
   it('sugerido, confirmado y sin tee se distinguen en el chip', () => {
     pintar({ players: [
-      jugador({ id: 'a', player_name: 'Ana', tee_id: null, categories: { name: 'Damas', default_tee_color: 'Rojo', gender: null } }),
+      jugador({ id: 'a', player_name: 'Ana', tee_id: null, genero: 'F', categories: { name: 'Damas', default_tee_color: 'Rojo', gender: null } }),
       jugador({ id: 'b', player_name: 'Bea', tee_id: 'azul' }),
       jugador({ id: 'c', player_name: 'Caro', tee_id: null }),
     ], over: { torneoHcp: { ...TORNEO, tees: 'manual' } } })

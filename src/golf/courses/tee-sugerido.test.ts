@@ -74,10 +74,16 @@ describe('teeDelInscrito', () => {
     expect(faltaElTeeDelHcp({ genero: 'M' }, sinRating, 'Azul')).toBe(true)
   })
 
+  it('varón con el rojo del torneo: sin tee (el rojo es solo de damas), ni rojo/M ni rojo/F', () => {
+    expect(teeDelInscrito(inscrito({ id: 'v', genero: 'M' }), torneo('Rojo')).estado).toBe('sin_tee')
+    expect(faltaElTeeDelHcp({ genero: 'M' }, courseTees, 'Rojo')).toBe(true)
+    expect(teeDelInscrito(inscrito({ id: 'd', genero: 'F' }), torneo('Rojo'))).toMatchObject({ estado: 'sugerido', tee: { id: 'rojo-f' } })
+  })
+
   it('nunca por prefijo: «Rojo» no toma «Rojo Damas»', () => {
     const conPrefijo: CourseTeeRow[] = [
       { id: 'rojo-damas', nombre: 'Rojo Damas', rating: 72.4, slope: 128, yardaje_total: 5240, genero: 'F' },
-      { id: 'rojo', nombre: 'Rojo', rating: 67.1, slope: 118, yardaje_total: 5240, genero: 'M' },
+      { id: 'rojo', nombre: 'Rojo', rating: 67.1, slope: 118, yardaje_total: 5240, genero: 'F' },
     ]
     const r = teeDelInscrito(inscrito({ id: 'j1', genero: 'F' }), { tournamentTeesGlobal: 'Rojo', courseTees: conPrefijo })
     expect(r).toMatchObject({ estado: 'sugerido', tee: { id: 'rojo' } })
@@ -90,7 +96,7 @@ describe('teeDelInscrito', () => {
     ['dama, tee del torneo compartido', inscrito({ id: 'b', genero: 'F' }), 'Blanco'],
     ['dama, rojo de su categoría', inscrito({ id: 'c', categories: { default_tee_color: 'Rojo', gender: 'F' } }), 'Azul'],
     ['invitado sin género', inscrito({ id: 'd' }), 'Rojo'],
-    ['varón, rojo (existe M y F)', inscrito({ id: 'e', genero: 'M' }), 'Rojo'],
+    ['varón, blanco (existe M y F)', inscrito({ id: 'e', genero: 'M' }), 'Blanco'],
   ])('confirmar no cambia el tee: %s', (_, p, global) => {
     const r = teeDelInscrito(p, torneo(global))
     if (r.estado !== 'sugerido') throw new Error('se esperaba sugerido')

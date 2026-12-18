@@ -113,5 +113,10 @@ export function etiquetaDelTee(
   const repetido = todos.some(
     (t) => t.id !== tee.id && t.nombre.trim().toLowerCase() === nombre && normalizeGender(t.genero) !== genero,
   )
-  return repetido ? `${tee.nombre} · ${genero === 'F' ? 'Damas' : 'Varones'}` : tee.nombre
+  return repetido ? `${tee.nombre} · ${nombreDeLaCarta(genero)}` : tee.nombre
+}
+
+/** Nombre de la carta de un género, como lo escribe FedeGolf: «Damas» / «Varones». */
+export function nombreDeLaCarta(genero: CourseGender): 'Damas' | 'Varones' {
+  return genero === 'F' ? 'Damas' : 'Varones'
 }

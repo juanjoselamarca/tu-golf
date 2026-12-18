@@ -1,4 +1,5 @@
 import { colorDeTee } from './tees-de-recorridos'
+import { teeNoExisteParaElGenero } from './tee-solo-damas'
 
 /**
  * Opciones de color de tee que se le ofrecen al jugador (las 4 del catálogo
@@ -24,6 +25,14 @@ export const TEE_COLOR_OPTIONS: TeeColorOption[] = [
   { color: 'blanco', label: 'Blanco', swatch: '#f8fafc', border: '#cbd5e1' },
   { color: 'rojo', label: 'Rojo', swatch: '#dc2626' },
 ]
+
+/**
+ * Las opciones del perfil que existen para ese género: a un varón no se le ofrece Rojo (es solo de damas,
+ * `tee-solo-damas.ts`). Sin género, las 4 (los dos clientes piden el género antes de habilitar los colores).
+ */
+export function opcionesDeTeeParaElGenero(genero: string | null | undefined): TeeColorOption[] {
+  return TEE_COLOR_OPTIONS.filter((o) => !teeNoExisteParaElGenero(o.color, genero))
+}
 
 /** Colores de tee fuera de las 4 opciones del perfil que igual aparecen en canchas chilenas (y en el historial). */
 const OTROS_SWATCHES: Record<string, Omit<TeeColorOption, 'color' | 'label'>> = {

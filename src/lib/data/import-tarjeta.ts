@@ -160,23 +160,28 @@ export async function resolverTarjetaImportada(
   // el par de los hoyos 10..18, no el del front.
   // La tarjeta manda; el catálogo rellena SÓLO las posiciones que quedaron sin par (p. ej.
   // el hoyo cuyo par mal leído descartó `paresValidosDelImport` en el confirm).
-  let parPerHole: Record<string, number> | null = t.parPerHole ?? null
-  if (courseId && posicionesSinPar(parPerHole, posiciones.length) > 0) {
-    const filas = await fetchHoyosDeLaRonda(supabase, courseId, recorridos)
-    parPerHole = completarParConCatalogo(parPerHole, parDelCatalogoPorPosicion(filas, posiciones), posiciones.length)
-  }
-
   // Tee: el de la tarjeta o, si no trae (foto/manual sin tee), el por defecto del usuario.
   const tee = t.teeColor || perfil?.default_tee_color || null
   const resolved = courseId && tee
     ? await resolveTeeRatingsForCourse(supabase, courseId, tee, t.holesPlayed, perfil?.genero)
     : null
+  // La carta de la que se leen par y SI: la del rating (con el rojo de la carta de DAMAS hermana, esa carta; sus
+  // recorridos son los mismos: ninguna pareja VARONES/DAMAS de FedeGolf tiene loops) o la propia.
+  const fichaDeLosHoyos = resolved?.fichaDeLosHoyos ?? courseId
+
+  let parPerHole: Record<string, number> | null = t.parPerHole ?? null
+  if (fichaDeLosHoyos && posicionesSinPar(parPerHole, posiciones.length) > 0) {
+    const filas = await fetchHoyosDeLaRonda(supabase, fichaDeLosHoyos, recorridos)
+    parPerHole = completarParConCatalogo(parPerHole, parDelCatalogoPorPosicion(filas, posiciones), posiciones.length)
+  }
   const ratings: RatingsResueltos | null = resolved
     ? { cr: resolved.cr, slope: resolved.slope, nineHoleRatings: resolved.nineHoleRatings }
     : null
 
   const ajuste = await grossAjustadoAlGuardar(supabase, {
-    course_id: courseId,
+    // Con el rojo de la carta de DAMAS hermana, el tope de doble bogey usa el SI (y el par de catálogo) de esa carta;
+    // la tarjeta se guarda igual en su ficha (`courseId`).
+    course_id: fichaDeLosHoyos,
     tee_color: tee,
     holes_played: t.holesPlayed,
     scores: t.scores,

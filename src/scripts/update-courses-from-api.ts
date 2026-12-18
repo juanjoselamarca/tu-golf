@@ -9,6 +9,7 @@
  */
 
 import { createClient } from '@supabase/supabase-js'
+import { teeNoExisteParaElGenero } from '../golf/courses/tee-solo-damas'
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -248,6 +249,8 @@ async function updateStandardCourse(mapping: CourseMapping) {
   for (const tee of allTees) {
     const genero = apiCourse.tees.female?.includes(tee) ? 'F' : 'M'
     const nombre = mapTeeName(tee.tee_name)
+    // Rojo es solo de damas (`tee-solo-damas.ts`): el rojo de la lista de varones no se guarda.
+    if (teeNoExisteParaElGenero(nombre, genero)) continue
 
     const { error } = await supabase
       .from('course_tees')
@@ -423,6 +426,7 @@ async function updateMultiRecorridoCourse(mapping: CourseMapping) {
     for (const tee of allTees) {
       const genero = course.tees.female?.includes(tee) ? 'F' : 'M'
       const nombre = `${mapTeeName(tee.tee_name)}_${combo.loop1}_${combo.loop2}`
+      if (teeNoExisteParaElGenero(nombre, genero)) continue
 
       await supabase
         .from('course_tees')
