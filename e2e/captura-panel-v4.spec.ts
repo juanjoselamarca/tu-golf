@@ -96,7 +96,7 @@ test('panel v4: fotos 390 px claro y oscuro de las pantallas 4, 8 y 10', async (
     format: 'stroke_play', formato_juego: 'stroke_play', status: 'draft', date_start: fecha, max_players: null,
   }).eq('id', vacio.tournamentId).select('id'))
 
-  const fotos = [['04', abierta, TEMAS], ['08', cerrada, TEMAS], ['10', ryder, TEMAS], ['borrador-vacio', vacio, ['claro']]] as const
+  const fotos = [['04', abierta, TEMAS], ['08', cerrada, TEMAS], ['10', ryder, TEMAS], ['borrador-vacio', vacio, TEMAS]] as const
   for (const [n, s, temas] of fotos) {
     if (n !== 'borrador-vacio') copyFileSync(join(MOCKUP, `v4-${n}.png`), join(DIR, `${n}-mockup.png`))
     for (const tema of temas) {
