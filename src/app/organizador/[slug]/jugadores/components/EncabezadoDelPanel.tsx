@@ -6,7 +6,7 @@ import { Share2 } from '@/components/icons'
 import { ShareButton } from '@/components/share/ShareButton'
 import { buttonClassName } from '@/components/ui/button-classes'
 import { badgeDelStatusEscrito } from '@/golf/tournament-status'
-import { VOLVER_A_MIS_TORNEOS, type VolverDelPanel } from '@/golf/torneo/entrada-del-evento'
+import { VOLVER_A_MIS_TORNEOS, type VolverDelPanel, TOCA_ABRIR_INSCRIPCIONES } from '@/golf/torneo/entrada-del-evento'
 import type { SharePayload } from '@/golf/share/types'
 import { useToast } from '@/hooks/useToast'
 import { fotoDeLaLamina } from '@/lib/eventos/galeria-de-portada'
@@ -62,7 +62,7 @@ export function EncabezadoDelPanel({ nombre, cancha, status, compartir, inscribe
         ) : (
           <button
             type="button"
-            onClick={() => showInfo(TEXTO_SIN_LINK_EN_BORRADOR, 'Toca «Abrir inscripciones» abajo.')}
+            onClick={() => showInfo(TEXTO_SIN_LINK_EN_BORRADOR, TOCA_ABRIR_INSCRIPCIONES)}
             className={`${buttonClassName({ variant: 'ghost', size: 'md' })} !px-0 w-12`}
             style={{ color: 'var(--text-2)' }}
           >

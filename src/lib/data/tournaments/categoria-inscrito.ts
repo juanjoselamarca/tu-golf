@@ -5,14 +5,20 @@
 // llega sin categoría y, sin esto, la copa no tiene marcador. Escribe con service role (la ruta ya validó que es el
 // organizador). La categoría tiene que ser del mismo torneo; null la quita.
 
+import { canchaDeLosTeesDelTorneo } from '@/golf/tournament-rounds'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { teePropioVuelveASugerido, type InscritoParaTee } from '@/golf/courses/tee-sugerido'
+import { teeAFijarAlCambiarDeCategoria, teePropioVuelveASugerido, type InscritoParaTee } from '@/golf/courses/tee-sugerido'
 import { torneoSinEmpezar } from '@/golf/tournament-status'
 import { captureError } from '@/lib/error-tracking'
 import { contextoTeesDelTorneo } from './contexto-tees-del-torneo'
 
-/** `ok_tee_sugerido`: se guardó y su tee confirmado volvió a «sugerido» (`players.tee_id` quedó en null). */
-export type ResultadoCategoriaInscrito = 'ok' | 'ok_tee_sugerido' | 'categoria_ajena' | 'no_inscrito' | 'error'
+/**
+ * `ok_tee_sugerido`: se guardó y su tee confirmado volvió a «sugerido» (`players.tee_id` quedó en null).
+ * `{ teeFijado }`: en juego, con la categoría nueva no le calzaba ningún tee; se le fijó el que venía jugando
+ * (`teeAFijarAlCambiarDeCategoria`) y el panel lo refleja.
+ */
+export type ResultadoCategoriaInscrito =
+  | 'ok' | 'ok_tee_sugerido' | { teeFijado: string } | 'categoria_ajena' | 'no_inscrito' | 'error'
 
 type CategoriaDelTee = { default_tee_color: string | null; gender: string | null }
 type InscritoLeido = Omit<InscritoParaTee, 'id'>
@@ -37,9 +43,18 @@ export async function asignarCategoriaInscrito(
   if (eP) { void captureError(eP, { context: 'torneo.categoria-inscrito.leer-inscrito', meta: { torneoId, playerId } }); return 'error' }
   if (!leido) return 'no_inscrito'
   const antes: InscritoParaTee = { id: playerId, ...(leido as InscritoLeido) }
-  const limpiarTee = await teeVuelveASugerido(svc, torneoId, antes, nueva)
-  if (limpiarTee === 'error') return 'error'
-  if (limpiarTee) {
+  const decision = await queHacerConElTee(svc, torneoId, antes, nueva)
+  if (decision === 'error') return 'error'
+  if (decision.fijar) {
+    // Solo si sigue sin tee propio: si otro organizador le eligió uno entre medio, el suyo manda y se guarda el equipo.
+    const { data, error } = await svc
+      .from('players').update({ category_id: categoryId, tee_id: decision.fijar })
+      .eq('id', playerId).eq('tournament_id', torneoId).is('tee_id', null)
+      .select('id')
+    if (error) { void captureError(error, { context: 'torneo.categoria-inscrito.escribir', meta: { torneoId, playerId } }); return 'error' }
+    if ((data ?? []).length > 0) return { teeFijado: decision.fijar }
+  }
+  if (decision.soltar) {
     // Solo si el tee sigue siendo el que se leyó: si otro organizador se lo cambió entre medio, el suyo se respeta y
     // se guarda solo el equipo.
     const { data, error } = await svc
@@ -61,25 +76,28 @@ export async function asignarCategoriaInscrito(
 }
 
 /**
- * La categoría es un eslabón de la sugerencia de tee (`default_tee_color`, `gender`). Si el inscrito confirmó tal cual
- * el tee que le sugería su equipo anterior, al cambiarlo se suelta (`teePropioVuelveASugerido`, que según el estado
- * del torneo decide qué pasa si no queda sugerencia); uno elegido a mano se respeta. Si no se pueden leer los tees no
- * se sabe si hay que soltarlo: 'error' y no se escribe nada (el panel revierte el cambio y avisa).
+ * La categoría es un eslabón de la sugerencia de tee (`default_tee_color`, `gender`):
+ * - Si el inscrito confirmó tal cual el tee que le sugería su equipo anterior, al cambiarlo se suelta
+ *   (`teePropioVuelveASugerido`, que según el estado del torneo decide qué pasa si no queda sugerencia); uno elegido a
+ *   mano se respeta.
+ * - En juego y sin tee propio, si el equipo nuevo lo dejaría sin ningún tee válido, se le fija el que venía jugando
+ *   (`teeAFijarAlCambiarDeCategoria`). Antes de iniciar no: la lista pide «Elegir tee» y el gate de inicio lo frena.
+ * Si no se pueden leer los tees no se sabe qué hacer: 'error' y no se escribe nada (el panel revierte y avisa).
  */
-async function teeVuelveASugerido(
+async function queHacerConElTee(
   svc: SupabaseClient, torneoId: string, antes: InscritoParaTee, nueva: CategoriaDelTee | null,
-): Promise<boolean | 'error'> {
-  if (!antes.tee_id) return false
+): Promise<{ soltar: boolean; fijar: string | null } | 'error'> {
   try {
     const { data: t, error } = await svc.from('tournaments').select('course_id, tees, status').eq('id', torneoId).maybeSingle()
     if (error || !t) throw error ?? new Error('torneo no encontrado')
     const torneo = t as { course_id: string | null; tees: string | null; status: string | null }
-    const ctx = await contextoTeesDelTorneo(svc, torneo.course_id, torneo.tees)
-    return teePropioVuelveASugerido(
-      antes, { ...antes, categories: nueva },
-      { tournamentTeesGlobal: torneo.tees, courseTees: ctx.courseTees },
-      torneoSinEmpezar(torneo.status),
-    )
+    const antesDeIniciar = torneoSinEmpezar(torneo.status)
+    if (!antes.tee_id && antesDeIniciar) return { soltar: false, fijar: null }
+    const ctx = await contextoTeesDelTorneo(svc, canchaDeLosTeesDelTorneo(torneo), torneo.tees)
+    const despues = { ...antes, categories: nueva }
+    const teeT = { tournamentTeesGlobal: torneo.tees, courseTees: ctx.courseTees }
+    if (antes.tee_id) return { soltar: teePropioVuelveASugerido(antes, despues, teeT, antesDeIniciar), fijar: null }
+    return { soltar: false, fijar: teeAFijarAlCambiarDeCategoria(antes, despues, teeT) }
   } catch (err) {
     void captureError(err, { context: 'torneo.categoria-inscrito.tee-sugerido', meta: { torneoId, playerId: antes.id } })
     return 'error'

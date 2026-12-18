@@ -3,6 +3,7 @@
 import type { CSSProperties, ReactNode } from 'react'
 import { Plus } from '@/components/icons'
 import { IconoWhatsApp } from '@/components/icons/IconoWhatsApp'
+import { TEXTO_ABRIR_INSCRIPCIONES } from '@/golf/torneo/entrada-del-evento'
 
 /**
  * abierta: cada jugador se inscribe con el link (pantalla 4) · cerrada: ya no entra nadie (pantalla 8) · comite: la
@@ -22,8 +23,6 @@ interface Props {
   onAbrir: () => void
   abriendo: boolean
 }
-
-export const TEXTO_ABRIR_INSCRIPCIONES = 'Abrir inscripciones'
 
 const TITULO: Record<VarianteDeInscripcion, string> = {
   abierta: 'Inscripción abierta',

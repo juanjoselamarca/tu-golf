@@ -12,6 +12,7 @@ import {
   mensajeDeMotivo,
   esCodigoMotivoColocar,
   politicaDeColocar,
+  type TamanoDeEquipoEnJuego,
   MENSAJE_MOTIVO_DESCONOCIDO,
   type CodigoMotivoColocar,
   tarjetaTieneAnotaciones,
@@ -198,8 +199,16 @@ type Caso = {
   op: OperacionEnJuego
   inscrito?: InscritoAColocar
   handicap?: TeamHandicapConfig | null
+  /** El tamaño del torneo y el posible trío del destino (`maxJugadoresDelGrupo`). */
+  tamano?: TamanoDeEquipoEnJuego | null
   esperado: CodigoMotivoNoColocar | null
 }
+
+const PAREJAS: TamanoDeEquipoEnJuego = { tamano: 2, trio: null }
+const trioPosible = (handicap: TeamHandicapConfig | null = null): TamanoDeEquipoEnJuego => ({
+  tamano: 2, trio: { handicap, handicapComite: null, aprobados: 9, hayOtroTrio: false },
+})
+const PERSONALIZADO_2: TeamHandicapConfig = { modo: 'personalizado', porcentajes: [35, 15] }
 
 const casos: Caso[] = [
   // ── Stroke play (individual) ──
@@ -325,14 +334,22 @@ const casos: Caso[] = [
   { nombre: 'formato inventado', format: 'inventado', op: { tipo: 'agregar', destino: G('d', 1) }, esperado: 'formato-desconocido' },
   // (a) PR3: solo se resta la fila que existe (espejo de `v_sale_f`). Un WD sin fila (se retiró antes del inicio) no deja al equipo sin filas.
   { nombre: '(a) mejor bola · borrar a un WD SIN fila de un equipo con golpes y una sola fila: se elimina', format: 'best_ball', op: { tipo: 'borrar', origen: G('o', 1, true, 1) }, inscrito: { tieneGolpes: false, estado: 'retirado', tieneFila: false }, esperado: null },
+  // ── Tamaño del torneo en juego (#1171 P2): el tope es `maxJugadoresDelGrupo`, no el 4 del formato ──
+  { nombre: 'scramble de parejas · agregar a una pareja completa: lleno (no topa en 4)', format: 'scramble', op: { tipo: 'agregar', destino: G('d', 2, true) }, tamano: PAREJAS, esperado: 'equipo-lleno' },
+  { nombre: 'scramble de parejas · mover a una pareja completa: lleno', format: 'scramble', op: { tipo: 'mover', origen: G('o', 2), destino: G('d', 2) }, tamano: PAREJAS, esperado: 'equipo-lleno' },
+  { nombre: 'scramble de parejas · número impar y sin otro trío: la pareja recibe al tercero (HCP de 3 oficial)', format: 'scramble', op: { tipo: 'agregar', destino: G('d', 2) }, tamano: trioPosible(), esperado: null },
+  { nombre: 'scramble de parejas · el trío ya tiene 3: lleno', format: 'scramble', op: { tipo: 'agregar', destino: G('d', 3) }, tamano: trioPosible(), esperado: 'equipo-lleno' },
+  { nombre: 'scramble de parejas · ya hay otro trío: lleno', format: 'scramble', op: { tipo: 'agregar', destino: G('d', 2) }, tamano: { tamano: 2, trio: { handicap: null, handicapComite: null, aprobados: 9, hayOtroTrio: true } }, esperado: 'equipo-lleno' },
+  { nombre: 'scramble de parejas · trío con % personalizado de parejas: sin HCP de 3, no se arma en juego', format: 'scramble', op: { tipo: 'agregar', destino: G('d', 2) }, tamano: trioPosible(PERSONALIZADO_2), handicap: PERSONALIZADO_2, esperado: 'handicap-de-equipo' },
+  { nombre: 'mejor bola de 3 · agregar a un equipo de 3: lleno', format: 'best_ball', op: { tipo: 'agregar', destino: G('d', 3) }, tamano: { tamano: 3, trio: null }, esperado: 'equipo-lleno' },
   { nombre: '(a) mejor bola · borrar a un WD CON fila (la única) de un equipo con golpes: sin miembros', format: 'best_ball', op: { tipo: 'borrar', origen: G('o', 0, true, 1) }, inscrito: { tieneGolpes: false, estado: 'retirado', tieneFila: true }, esperado: 'equipo-con-golpes-sin-miembros' },
 ]
 
 const SEIS_FORMATOS = ['stroke_play', 'stableford', 'match_play', 'best_ball', 'scramble', 'foursome']
 
 describe('motivoParaNoColocar (D1-D14)', () => {
-  it.each(casos)('$nombre → $esperado', ({ format, op, inscrito, handicap, esperado }) => {
-    const m = motivoParaNoColocar(format, op, inscrito ?? ACTIVO, handicap ?? null)
+  it.each(casos)('$nombre → $esperado', ({ format, op, inscrito, handicap, tamano, esperado }) => {
+    const m = motivoParaNoColocar(format, op, inscrito ?? ACTIVO, handicap ?? null, tamano ?? null)
     expect(m?.codigo ?? null).toBe(esperado)
     if (m) {
       expect(m.mensaje.length).toBeGreaterThan(0)
@@ -393,6 +410,12 @@ describe('politicaDeColocar (b): la arma el servidor con las fuentes canónicas'
     ['foursome', { equipo: true, bola_compartida: true, match_play: false, al_pie_con_retirado: true, jugadores_por_equipo: { min: 2, max: 2 } }],
   ])('%s', (formato, esperado) => {
     expect(politicaDeColocar(formato)).toEqual({ formato, jugadores_por_match: 2, ...esperado })
+  })
+  it('equipos: el máximo es el del destino (`maxJugadoresDelGrupo`): la pareja, o el trío', () => {
+    expect(politicaDeColocar('scramble', PAREJAS)?.jugadores_por_equipo).toEqual({ min: 2, max: 2 })
+    expect(politicaDeColocar('scramble', trioPosible())?.jugadores_por_equipo).toEqual({ min: 2, max: 3 })
+    expect(politicaDeColocar('best_ball', { tamano: 3, trio: null })?.jugadores_por_equipo).toEqual({ min: 2, max: 3 })
+    expect(politicaDeColocar('stroke_play', PAREJAS)?.jugadores_por_equipo).toBeNull()
   })
   it('formato desconocido o null → null (falla cerrado)', () => {
     expect(politicaDeColocar(null)).toBeNull()

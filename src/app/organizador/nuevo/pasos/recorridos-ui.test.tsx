@@ -44,7 +44,7 @@ describe('paso «Cancha» con un club de varios recorridos', () => {
     expect(tarjeta).toContain('5 recorridos')
     expect(boton('Antigua', 'Cancha').getAttribute('aria-pressed')).toBe('true')
     expect(screen.queryByRole('group', { name: /Front 9/ })).toBeNull()
-    expect(screen.getByText('El tee lo eliges para cada jugador en Jugadores.')).toBeTruthy()
+    expect(screen.getByText('El tee no va acá: sale de la categoría de cada jugador o del que le asignes al inscribirlo.')).toBeTruthy()
   })
 
   it('«Combinar» elige la primera combinación (Azul - Blanca)', () => {
@@ -67,7 +67,9 @@ describe('paso «Cancha» con un club de varios recorridos', () => {
     expect(azulDeVuelta.getAttribute('aria-describedby')).toBe(porQue.id)
     fireEvent.click(azulDeVuelta)
     expect(applyChange).not.toHaveBeenCalled()
-    expect(screen.getByText('Azul, Blanca y Roja son nombres de recorrido, no de tee. El tee lo eliges para cada jugador.')).toBeTruthy()
+    expect(screen.getByText('Azul, Blanca y Roja son nombres de recorrido, no de tee.')).toBeTruthy()
+    // El tee lo dice una sola frase, la del paso (la misma con o sin combinar).
+    expect(screen.getAllByText(/tee/).map((e) => e.textContent)).toEqual(['Azul, Blanca y Roja son nombres de recorrido, no de tee.', 'El tee no va acá: sale de la categoría de cada jugador o del que le asignes al inscribirlo.'])
 
     fireEvent.click(boton('Roja', /^Back 9 · In/ ))
     expect(ultimaRonda(applyChange)).toMatchObject({ course_id: 'ar' })

@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { resolveFormatoJuego } from '@/golf/formats'
 import { esCopaPorEquipos } from '@/golf/torneo/copa-por-equipos'
+import { canchaDeLosTeesDelTorneo } from '@/golf/tournament-rounds'
 import type { TorneoParaTraer } from '@/lib/data/tournaments/traer-inscritos'
 import type { CourseTeeRow } from '@/golf/courses/resolve-player-tee'
 import type { Category, Tournament } from '../types'
@@ -40,6 +41,9 @@ interface ContextoDelPanel {
   /** Dónde va la caja de pegar la lista en un torneo sin inscritos (la dibuja `AgregarJugadorSheet`, dueño del alta). */
   huecoDeLaLista: HTMLElement | null
   setHuecoDeLaLista: (el: HTMLElement | null) => void
+  /** Dónde va «Traer jugadores de otro torneo» en la pestaña: al final, después de «Agregar jugador» (es la alternativa). */
+  huecoDeTraer: HTMLElement | null
+  setHuecoDeTraer: (el: HTMLElement | null) => void
   /** Un lote a medias o con líneas que no entraron: la caja sigue ahí aunque ya haya inscritos. */
   listaPendiente: boolean
   setListaPendiente: (v: boolean) => void
@@ -58,21 +62,24 @@ export function ProveedorDelPanel({ tournament, categorias = SIN_CATEGORIAS, tor
 }) {
   const altaDeLote = useRef<AltaDeLote | null>(null)
   const esCopa = esCopaPorEquipos(resolveFormatoJuego(tournament), categorias)
-  const [leyendoTees, setLeyendoTees] = useState(false)
+  // Con cancha, se parte leyendo (como `cargados` de `useTees`): el aviso lo publica un efecto que corre después de que
+  // la lista para pegar ya se ve, y entre medio «Agregar N» quedaba habilitado sin el tee por elegir (e2e «Agregar 24»).
+  const [leyendoTees, setLeyendoTees] = useState(() => canchaDeLosTeesDelTorneo(tournament) != null)
   const [gruposLeidos, setGruposLeidos] = useState(false)
   const [versionDeGrupos, setVersion] = useState(0)
   const [inscritos, setInscritos] = useState<string[]>([])
   const [progresoDelLote, setProgresoDelLote] = useState<ProgresoDelLote | null>(null)
   const [huecoDeLaLista, setHuecoDeLaLista] = useState<HTMLElement | null>(null)
+  const [huecoDeTraer, setHuecoDeTraer] = useState<HTMLElement | null>(null)
   const [listaPendiente, setListaPendiente] = useState(false)
   const marcarGruposLeidos = useCallback(() => setGruposLeidos(true), [])
   const avisarCambioDeGrupos = useCallback(() => setVersion((v) => v + 1), [])
   const valor = useMemo(
     () => ({
       tournament, categorias, esCopa, torneosParaTraer, leyendoTees, setLeyendoTees, altaDeLote, gruposLeidos, marcarGruposLeidos, versionDeGrupos, avisarCambioDeGrupos, inscritos, setInscritos,
-      progresoDelLote, setProgresoDelLote, huecoDeLaLista, setHuecoDeLaLista, listaPendiente, setListaPendiente,
+      progresoDelLote, setProgresoDelLote, huecoDeLaLista, setHuecoDeLaLista, huecoDeTraer, setHuecoDeTraer, listaPendiente, setListaPendiente,
     }),
-    [tournament, categorias, esCopa, torneosParaTraer, leyendoTees, gruposLeidos, marcarGruposLeidos, versionDeGrupos, avisarCambioDeGrupos, inscritos, progresoDelLote, huecoDeLaLista, listaPendiente])
+    [tournament, categorias, esCopa, torneosParaTraer, leyendoTees, gruposLeidos, marcarGruposLeidos, versionDeGrupos, avisarCambioDeGrupos, inscritos, progresoDelLote, huecoDeLaLista, huecoDeTraer, listaPendiente])
   return <Contexto.Provider value={valor}>{children}</Contexto.Provider>
 }
 

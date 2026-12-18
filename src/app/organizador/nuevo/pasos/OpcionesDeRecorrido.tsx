@@ -106,7 +106,7 @@ export function OpcionesDeRecorrido({ recorridos, hoyos, onElegir }: {
 
       {combinando && (
         <p style={ayudaPasoStyle}>
-          {unirNombres(nueves)} son nombres de recorrido, no de tee. El tee lo eliges para cada jugador.
+          {unirNombres(nueves)} son nombres de recorrido, no de tee.
         </p>
       )}
     </>

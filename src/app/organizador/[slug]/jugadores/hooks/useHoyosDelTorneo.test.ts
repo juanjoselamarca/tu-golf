@@ -21,8 +21,8 @@ describe('useHoyosDelTorneo', () => {
 
   it('match play ofrece 18 y 1-9, y marca lo guardado', () => {
     const { result } = renderHook(() => useHoyosDelTorneo(ryder, 'draft', []))
-    expect(result.current.opciones.map((o) => o.label)).toEqual(['18 hoyos', 'Hoyos 1-9'])
-    expect(result.current.actual.label).toBe('Hoyos 1-9')
+    expect(result.current.opciones.map((o) => o.label)).toEqual(['18 hoyos', 'Front 9 · Out'])
+    expect(result.current.actual.label).toBe('Front 9 · Out')
     expect(result.current.bloqueado).toBe(false)
   })
 
@@ -39,7 +39,7 @@ describe('useHoyosDelTorneo', () => {
     guardar.mockResolvedValue('rechazado')
     const { result } = renderHook(() => useHoyosDelTorneo(ryder, 'draft', []))
     await act(() => result.current.elegir(result.current.opciones[0]))
-    expect(result.current.actual.label).toBe('Hoyos 1-9')
+    expect(result.current.actual.label).toBe('Front 9 · Out')
     expect(result.current.error).toMatch(/No pudimos/)
     expect(refresh).not.toHaveBeenCalled()
   })
@@ -87,7 +87,7 @@ describe('useHoyosDelTorneo', () => {
   it('el scramble del Padre-Hijo ofrece 10-18', () => {
     const ph = { ...ryder, format: 'scramble', hoyo_inicio: 10 } as Tournament
     const { result } = renderHook(() => useHoyosDelTorneo(ph, 'draft', []))
-    expect(result.current.opciones.map((o) => o.label)).toContain('Hoyos 10-18')
-    expect(result.current.actual.label).toBe('Hoyos 10-18')
+    expect(result.current.opciones.map((o) => o.label)).toContain('Back 9 · In')
+    expect(result.current.actual.label).toBe('Back 9 · In')
   })
 })
