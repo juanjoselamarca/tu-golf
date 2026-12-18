@@ -16,7 +16,7 @@
  */
 
 import type { LadoDeCopa } from '@/golf/formats/copa-match-play'
-import { agruparPorSalida, nombreDelSiguienteGrupo, ordenDelSiguienteGrupo, puedeAnotarElGrupo } from './salidas'
+import { agruparPorSalida, horasParaLosSinHora, nombreDelSiguienteGrupo, ordenDelSiguienteGrupo, puedeAnotarElGrupo } from './salidas'
 
 export interface JugadorParaArmar {
   id: string
@@ -197,4 +197,95 @@ export function anotadoresPorSalida(
       yaTiene: s.every((g) => g.anotadorUserId != null && g.anotadorUserId === elegido),
     }
   })
+}
+
+/** Un match que ya existe, con lo que la propuesta necesita para simular las horas y el anotador. */
+export interface MatchExistente extends MatchParaArmar {
+  /** Hora visible («08:30»); null = sin hora. */
+  hora: string | null
+  anotadorUserId: string | null
+}
+
+export interface JugadorDelMatchPropuesto {
+  id: string
+  nombre: string
+  lado: LadoDeCopa | null
+  userId: string | null
+}
+
+export interface MatchPropuesto {
+  nombre: string
+  /** La hora con que queda («08:30»); null = sin hora. */
+  hora: string | null
+  /** Los aprobados del match, el lado A primero. */
+  jugadores: JugadorDelMatchPropuesto[]
+  /** La cuenta que anota su salida; null = nadie de la salida tiene cuenta. */
+  anotadorUserId: string | null
+}
+
+export interface PropuestaDeMatches {
+  /** Solo los matches que «Usar estos matches» toca, en el orden de salida. */
+  matches: MatchPropuesto[]
+  sinRival: PlanDeMatches['sinRival']
+}
+
+/**
+ * Lo que «Armar matches» va a dejar, sin escribir nada (pantalla 7 del diseño v4: «Usar estos matches»). Corre las
+ * MISMAS piezas que escribe `useArmadoRapido.armarMatches`, en el mismo orden: el cruce (`planDeMatches`), la hora a
+ * los que no tienen (`horasParaLosSinHora`, en el orden del panel) y un anotador por salida (`anotadoresPorSalida`,
+ * respetando el que ya eligió el comité). No es una cuenta paralela: si una pieza cambia, la propuesta cambia con ella.
+ */
+export function propuestaDeMatches(
+  libres: ReadonlyArray<JugadorParaArmar>,
+  existentes: ReadonlyArray<MatchExistente>,
+  horario: { inicio: string; intervalo: number; porSalida: number },
+  organizerId: string | null | undefined,
+  cuentaDe: ReadonlyMap<string, string | null>,
+): PropuestaDeMatches {
+  const plan = planDeMatches(libres, existentes)
+  const porId = new Map(libres.map((j) => [j.id, j]))
+  interface Simulado { id: string; nombre: string; orden: number; hora: string | null; anotadorUserId: string | null; jugadores: JugadorDelMatchPropuesto[] }
+  const aprobadosDe = (m: MatchExistente): JugadorDelMatchPropuesto[] =>
+    m.jugadores.filter((j) => j.aprobado).map((j) => ({ id: j.id, nombre: j.nombre, lado: j.lado, userId: j.userId }))
+  const simulados: Simulado[] = existentes.map((m) => ({
+    id: m.id, nombre: m.nombre, orden: m.orden, hora: m.hora, anotadorUserId: m.anotadorUserId, jugadores: aprobadosDe(m),
+  }))
+  const tocados: Simulado[] = plan.matches.map((pm, i) => {
+    const entran = pm.agregar.flatMap((id) => {
+      const j = porId.get(id)
+      return j ? [{ id: j.id, nombre: j.nombre, lado: j.lado, userId: j.userId }] : []
+    })
+    if (pm.destino.tipo === 'existente') {
+      const id = pm.destino.id
+      const s = simulados.find((x) => x.id === id) as Simulado
+      s.jugadores = [...s.jugadores, ...entran]
+      return s
+    }
+    const nuevo: Simulado = { id: `nuevo:${i}`, nombre: pm.nombre, orden: pm.destino.orden, hora: null, anotadorUserId: null, jugadores: entran }
+    simulados.push(nuevo)
+    return nuevo
+  })
+  // El orden del panel (`listGroups`: sort_order y después id).
+  simulados.sort((a, b) => a.orden - b.orden || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+  const horas = horasParaLosSinHora(simulados.map((g) => g.hora), horario.inicio, horario.intervalo, horario.porSalida)
+  simulados.forEach((g, i) => { if (g.hora == null) g.hora = horas[i] ?? null })
+  const salidas = anotadoresPorSalida(
+    simulados.map((g) => ({ id: g.id, nombre: g.nombre, tee_time: g.hora, anotadorUserId: g.anotadorUserId, jugadores: g.jugadores })),
+    organizerId,
+    cuentaDe,
+  )
+  const anotadorDe = (id: string): string | null => {
+    const s = salidas.find((x) => x.grupos.includes(id))
+    return s ? s.userId : null
+  }
+  const rango = (l: LadoDeCopa | null) => (l === 'A' ? 0 : l === 'B' ? 1 : 2)
+  const matches = [...tocados]
+    .sort((a, b) => simulados.indexOf(a) - simulados.indexOf(b))
+    .map((g) => ({
+      nombre: g.nombre,
+      hora: g.hora,
+      jugadores: g.jugadores.map((j, i) => ({ j, i })).sort((x, y) => rango(x.j.lado) - rango(y.j.lado) || x.i - y.i).map(({ j }) => j),
+      anotadorUserId: anotadorDe(g.id),
+    }))
+  return { matches, sinRival: plan.sinRival }
 }
