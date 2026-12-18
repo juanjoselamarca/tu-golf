@@ -95,3 +95,22 @@ export function planDeGrupos(
   })
   return { grupos, fuera: fuera.map((j) => j.id) }
 }
+
+/** Una pareja completa vista para elegir dónde entra el tercero: los números de sus dos jugadores (`indiceParaElCruce`). */
+export interface ParejaParaElTrio { id: string; orden: number; indices: ReadonlyArray<number | null> }
+
+/**
+ * Scramble de parejas con uno sin pareja: a qué pareja se suma para jugar de a 3 (trio-de-parejas.ts). A la de números
+ * más altos (la más débil), para que el tercero equilibre en vez de reforzar a la mejor. Las parejas con alguien sin
+ * número van al final (no se sabe cuánto suman); empate, la última. El organizador lo cambia con «Cambiar» si quiere.
+ * null si no hay parejas.
+ */
+export function parejaParaElTrio(parejas: readonly ParejaParaElTrio[]): string | null {
+  const suma = (p: ParejaParaElTrio) => (p.indices.every((v) => v != null) ? p.indices.reduce<number>((a, v) => a + (v as number), 0) : null)
+  const ordenadas = [...parejas].sort((a, b) => {
+    const [sa, sb] = [suma(a), suma(b)]
+    if (sa == null || sb == null) return sa == null && sb == null ? b.orden - a.orden : sa == null ? 1 : -1
+    return sb - sa || b.orden - a.orden
+  })
+  return ordenadas[0]?.id ?? null
+}

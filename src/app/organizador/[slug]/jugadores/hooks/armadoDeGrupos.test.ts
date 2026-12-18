@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { planDeGrupos, tamanosDeLosGrupos, type GrupoParaArmar } from './armadoDeGrupos'
+import { parejaParaElTrio, planDeGrupos, tamanosDeLosGrupos, type GrupoParaArmar } from './armadoDeGrupos'
 
 const jugadores = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `j${i + 1}`, nombre: `Nombre${i + 1} Apellido${i + 1}`, indice: n - i }))
 const individual = { tamano: 4, orden: 'lista', unidad: 'grupo', equipos: false } as const
@@ -69,5 +69,22 @@ describe('planDeGrupos · parejas y equipos', () => {
     expect(grupos.every((g) => g.agregar.length === 4)).toBe(true)
     expect(new Set(grupos.flatMap((g) => g.agregar)).size).toBe(100)
     expect(grupos[24].nombre).toBe('Equipo 25')
+  })
+})
+
+describe('parejaParaElTrio (scramble de parejas con uno sin pareja)', () => {
+  const pareja = (id: string, orden: number, indices: Array<number | null>) => ({ id, orden, indices })
+  it('el tercero va a la pareja de números más altos', () => {
+    expect(parejaParaElTrio([pareja('e1', 1, [2, 4]), pareja('e2', 2, [10, 18]), pareja('e3', 3, [5, 9])])).toBe('e2')
+  })
+  it('empate: la última', () => {
+    expect(parejaParaElTrio([pareja('e1', 1, [10, 10]), pareja('e2', 2, [12, 8])])).toBe('e2')
+  })
+  it('una pareja con alguien sin número va al final', () => {
+    expect(parejaParaElTrio([pareja('e1', 1, [30, null]), pareja('e2', 2, [1, 2])])).toBe('e2')
+    expect(parejaParaElTrio([pareja('e1', 1, [null, null]), pareja('e2', 2, [3, null])])).toBe('e2')
+  })
+  it('sin parejas: null', () => {
+    expect(parejaParaElTrio([])).toBeNull()
   })
 })

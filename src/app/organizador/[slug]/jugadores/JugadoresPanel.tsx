@@ -15,7 +15,7 @@ import { useProfileSearch } from './hooks/useProfileSearch'
 import { usePlayers } from './hooks/usePlayers'
 import { useGroups, NOTA_GRUPOS_FIJOS } from './hooks/useGroups'
 import { desinscribir } from './hooks/desinscribir'
-import { motivoGrupoNoDisponible } from './hooks/candidatosPorEquipo'
+import { capacidadDeLosGrupos, motivoGrupoNoDisponible, trioDeLosGrupos } from './hooks/candidatosPorEquipo'
 import { useRefrescoDelCierre } from './hooks/useRefrescoDelCierre'
 import { useTournamentLifecycle } from './hooks/useTournamentLifecycle'
 import { useTorneoDosFormatos } from './hooks/useTorneoDosFormatos'
@@ -37,7 +37,6 @@ import { useConfirmarTeesSugeridos } from './hooks/useConfirmarTeesSugeridos'
 import { useEntrarALaTabla } from './hooks/useEntrarALaTabla'
 import { playerGenderOf, resolvePlayerTee } from '@/golf/courses/resolve-player-tee'
 import { inscritoAprobado, torneoSinEmpezar } from '@/golf/tournament-status'
-import { maxJugadoresDelGrupo } from '@/golf/torneo/gestion-en-juego'
 import { usePestanaDelPanel } from './hooks/usePestanaDelPanel'
 import { PestanasDelPanel, idDelPanelDePestana, idDeLaPestana } from './components/PestanasDelPanel'
 import { EncabezadoDelPanel } from './components/EncabezadoDelPanel'
@@ -177,7 +176,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories,
   const grupos = useGroups({ tournament, players, tournamentStatus })
   const {
     groups, gruposCargados, errorAlCargarGrupos, gruposFijos, notaGruposFijos, teeStartTime, teeInterval, gruposPorSalida,
-    fetchGroups, handleAssignPlayer, getPlayerGroupId, removePlayerAndRebalance,
+    fetchGroups, handleAssignPlayer, getPlayerGroupId, removePlayerAndRebalance, ubicarJugador,
   } = grupos
   // Los hoyos también quedan fijos si un inicio que falló a medias dejó tarjetas armadas (se ven en los grupos).
   const hoyos = useHoyosDelTorneo(tournament, tournamentStatus, errorAlCargarGrupos ? null : gruposCargados ? groups : 'cargando')
@@ -189,7 +188,9 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories,
       status: tournamentStatus,
       grupos: groups,
       retirar: (id) => withdrawPlayer(id, gruposFijos),
-      rebalancear: removePlayerAndRebalance,
+      // Si sale de un equipo con HCP del comité, ese HCP se borra: la caja «HCP» relee lo que quedó.
+      rebalancear: (id, grupoId) => removePlayerAndRebalance(id, { grupoId, onHandicapBorrado: handicapDeParejas.releer }),
+      ubicar: ubicarJugador,
     }).catch((err) => {
       void captureError(err, { context: 'organizador-jugadores.desinscribir', level: 'error', meta: { playerId } })
       showError('No se pudieron ordenar los grupos', 'Recarga la página y revisa los grupos.')
@@ -270,8 +271,9 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories,
   const lados = ladosDeLaCopa(categories)
   const ladosDeCopa = isMatchPlayFormat(resolveFormatoJuego(tournament)) && lados != null ? lados : null
   const esCopa = ladosDeCopa != null
-  // El tope de cada grupo: en equipos, el tamaño del torneo (`team_config.size`), no el máximo del formato.
-  const capacidadDelGrupo = maxJugadoresDelGrupo(resolveFormatoJuego(tournament), tournament.team_config?.size ?? null)
+  // El tope de cada grupo: en equipos, el tamaño del torneo (`team_config.size`), salvo el trío de un scramble de parejas.
+  const capacidadDelGrupo = capacidadDeLosGrupos(resolveFormatoJuego(tournament), tournament.team_config, groups, (id) => idsAprobados.has(id), idsAprobados.size)
+  const trioDelGrupo = trioDeLosGrupos(resolveFormatoJuego(tournament), tournament.team_config, groups, (id) => idsAprobados.has(id), idsAprobados.size)
   const inscritoPorId = new Map(players.map((p) => [p.id, p]))
   const hcpDeJuego = useHcpDeJuegoDelMatch(tournament, players.filter((p) => idsAprobados.has(p.id)))
   // Un tee elegido: el PATCH del inscrito y, si se guardó, la fila (si no, useTees deja el error en su fila).
@@ -401,10 +403,10 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories,
               sugeridos, altoBarra,
               lados, categories, rotuloCategoria: esCopa ? 'Equipo' : 'Categoría',
               onCategoria: categoria.cambiarCategoria, guardandoCategoriaIds: categoria.guardandoIds,
-              groups, notaGruposFijos, grupoDe: getPlayerGroupId, onGrupo: handleAssignPlayer,
+              groups, notaGruposFijos, grupoDe: getPlayerGroupId, onGrupo: (jugador: string, grupo: string) => handleAssignPlayer(jugador, grupo, handicapDeParejas.releer),
               grupoNoDisponible: (id, g) => {
                 const p = inscritoPorId.get(id)
-                return p ? motivoGrupoNoDisponible(p, g, players, capacidadDelGrupo, ladosDeCopa) : null
+                return p ? motivoGrupoNoDisponible(p, g, players, capacidadDelGrupo(g), ladosDeCopa) : null
               },
               onWithdraw: handleDesinscribir, onDisqualify: handleDescalificar,
             }}
@@ -416,7 +418,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories,
             tournament={tournament} tournamentStatus={tournamentStatus} players={players} grupos={grupos} aprobados={idsAprobados}
             anotador={anotadorDeGrupos} armado={armado} handicapDeParejas={handicapDeParejas} parejasActivas={parejasActivas}
             hcpDeJuego={hcpDeJuego} ladosDeCopa={ladosDeCopa} teamFormat={teamFormat} teamSize={teamSize}
-            capacidadDelGrupo={capacidadDelGrupo} rearmable={rearmable}
+            capacidadDelGrupo={capacidadDelGrupo} trioDelGrupo={trioDelGrupo} rearmable={rearmable}
           />
         )}
 

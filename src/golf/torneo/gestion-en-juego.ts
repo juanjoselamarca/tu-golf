@@ -20,6 +20,7 @@
 import { FORMAT_META, type FormatoJuego } from '@/golf/core/rules'
 import { isMatchPlayFormat, isSharedBallFormat, isTeamFormat, KNOWN_FORMAT_KEYS } from '@/golf/formats'
 import { handicapDeEquipo, type TeamHandicapConfig } from '@/golf/formats/team-handicap'
+import { esScrambleDeParejas, indiceDelTrioAceptado, JUGADORES_DEL_TRIO, puedeRecibirAlTercero, type PosibleTrio } from './trio-de-parejas'
 import { JUGADORES_POR_MATCH } from '@/golf/ronda-libre/formato-tarjeta-de-grupo'
 import { jugadoresPorEquipo } from '@/golf/ronda-libre/plantilla-de-jugadores'
 import { hoyosAnotados } from '@/golf/ronda-libre/progreso-de-ronda'
@@ -65,12 +66,21 @@ function rango(format: string | null | undefined): { min: number; max: number } 
  * `tamanoDelEquipo` (`tournaments.team_config.size`): en un formato de equipos manda el tamaño que eligió el
  * organizador si cae dentro del rango del formato (un scramble de parejas: 2, no el 4 del formato; prueba real 08-dic:
  * la pareja «2/2» seguía ofreciendo un tercero). Sin dato o fuera de rango, el máximo del formato.
+ * `trio` (`PosibleTrio`, trio-de-parejas.ts): en un scramble de parejas con número impar de inscritos, un grupo puede
+ * recibir a un tercero si todavía no hay trío (`puedeRecibirAlTercero`, Juanjo 18-dic). El hándicap no frena el tope:
+ * con % personalizados el HCP del trío se fija a mano después (sumarlo borra el que tuviera la pareja); lo exigen el
+ * inicio (`indiceDelTrioAceptado`) y la tarjeta («falta HCP»).
  */
-export function maxJugadoresDelGrupo(format: string | null | undefined, tamanoDelEquipo?: number | null): number | null {
+export function maxJugadoresDelGrupo(
+  format: string | null | undefined,
+  tamanoDelEquipo?: number | null,
+  trio?: PosibleTrio | null,
+): number | null {
   if (isMatchPlayFormat(format)) return JUGADORES_POR_MATCH
   const r = rango(format)
   if (!r) return null
   const t = tamanoDelEquipo
+  if (trio && puedeRecibirAlTercero(format, t, trio)) return JUGADORES_DEL_TRIO
   return typeof t === 'number' && Number.isInteger(t) && t >= r.min && t <= r.max ? t : r.max
 }
 
@@ -102,19 +112,30 @@ export function tamanoDeEquipoConfigurado(teamConfig: unknown): number | null {
  * vacío no cuenta. `groups` trae solo a los que compiten (`soloAprobados`). La usa el inicio
  * (`motivoParaNoIniciar`): al iniciar, todos los equipos tienen que estar completos.
  * `tamano` (`tamanoDeEquipoConfigurado`): además, ningún equipo puede pasarse del tamaño que fijó el organizador
- * (3 en un scramble de parejas pasaba porque el formato admite hasta 4; simulación LB Open 08-dic).
+ * (3 en un scramble de parejas pasaba porque el formato admite hasta 4; simulación LB Open 08-dic). Excepción: el trío
+ * de un scramble de parejas (`indiceDelTrioAceptado`, con `handicap` = `leerHandicapDeEquipo(team_config)`).
  */
 export function motivoTamanoDeEquipo(
   format: string | null | undefined,
-  groups: ReadonlyArray<{ name: string; players: ReadonlyArray<unknown> }>,
-  tamano: number | null = null,
+  groups: ReadonlyArray<{ name: string; players: ReadonlyArray<unknown>; handicap_comite?: number | null }>,
+  tamano: number | null,
+  handicap: TeamHandicapConfig | null,
 ): string | null {
   const r = rango(format)
   if (!r) return null
   if (tamano != null && tamano >= r.min && tamano <= r.max) {
-    const pasados = groups.filter((g) => g.players.length > tamano)
+    const todos = groups.filter((g) => g.players.length > tamano)
+    // Scramble de parejas: UN equipo de 3 vale si su hándicap sale del oficial de 3 o del comité (trio-de-parejas.ts).
+    const trio = indiceDelTrioAceptado(format, tamano, handicap, todos)
+    const pasados = todos.filter((_, i) => i !== trio)
     if (pasados.length > 0) {
-      return `${listaCorta(pasados.map((g) => `«${g.name}» tiene ${g.players.length} jugadores`))}; cada equipo es de ${tamano}.`
+      const nombres = listaCorta(pasados.map((g) => `«${g.name}» tiene ${g.players.length} jugadores`))
+      const soloTrios = esScrambleDeParejas(format, tamano) && pasados.every((g) => g.players.length === JUGADORES_DEL_TRIO)
+      if (soloTrios && trio >= 0) return `${nombres}; cada equipo es de ${tamano} y solo uno puede ser de ${JUGADORES_DEL_TRIO}.`
+      if (soloTrios) {
+        return `${nombres} y los % de hándicap del torneo son para parejas: fija su HCP a mano para que juegue de a ${JUGADORES_DEL_TRIO}.`
+      }
+      return `${nombres}; cada equipo es de ${tamano}.`
     }
   }
   const fueraDeRango = groups.filter((g) => g.players.length > 0 && (g.players.length < r.min || g.players.length > r.max))

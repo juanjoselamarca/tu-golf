@@ -54,8 +54,8 @@ const p = (id: string, cat: string, hcp: number | null, user: string | null = `u
 const players = [p('j1', 'cat-j', 5), p('j2', 'cat-j', 20), p('s1', 'cat-s', 8), p('s2', 'cat-s', 3, null)] as never[]
 const fetchGroups = vi.fn(async () => {})
 const onHandicapBorrado = vi.fn()
-const montar = (ps: never[] = players, inicio = '08:00') => renderHook(() => useArmadoRapido({
-  tournament: { id: 't1', date_start: '2026-12-10', organizer_id: 'org', hcp_calc_mode: 'whs' } as never, players: ps, lados, gruposFijos: false, fetchGroups, onHandicapBorrado,
+const montar = (ps: never[] = players, inicio = '08:00', formato?: string) => renderHook(() => useArmadoRapido({
+  tournament: { id: 't1', date_start: '2026-12-10', organizer_id: 'org', hcp_calc_mode: 'whs', ...(formato ? { format: formato, formato_juego: formato } : {}) } as never, players: ps, lados, gruposFijos: false, fetchGroups, onHandicapBorrado,
   horario: { inicio, intervalo: 10, porSalida: 2 },
 }))
 
@@ -255,22 +255,22 @@ describe('useArmadoRapido · cambiar (hándicap y anotador)', () => {
   })
 
   it('cambió quién integra la pareja: borra el HCP que escribió el comité y avisa', async () => {
-    const h = montar()
+    const h = montar(players, '08:00', 'foursome')
     await act(async () => { await h.result.current.cambiar('j1', 'j2', 'm2') })
     expect(db.limpiarHandicapDelComite).toHaveBeenCalledWith({}, ['m1'])
     expect(onHandicapBorrado).toHaveBeenCalledTimes(1)
-    expect(showWarning).toHaveBeenCalledWith('Revisa el HCP de pareja', 'Revisa el HCP de pareja de Pareja 1: cambió quién la integra.')
+    expect(showWarning).toHaveBeenCalledWith('Revisa el HCP del equipo', 'Revisa el HCP de Pareja 1: cambió quién lo integra.')
   })
 
   it('si el cambio quedó pero falla el borrado del HCP: lo dice con el nombre de la pareja, relee y sigue con el anotador', async () => {
     db.limpiarHandicapDelComite.mockRejectedValueOnce(new Error('No se borró el HCP de pareja.'))
     filas[0].anotador_user_id = 'u-j1'
-    const h = montar()
+    const h = montar(players, '08:00', 'foursome')
     let ok = false
     await act(async () => { ok = await h.result.current.cambiar('j1', 'j2', 'm2') })
     expect(ok).toBe(true)
     expect(showError).toHaveBeenCalledTimes(1)
-    expect(showError).toHaveBeenCalledWith('Falta borrar el HCP de pareja', 'El cambio quedó, pero no se borró el HCP de pareja de Pareja 1. Corrígelo en su campo "HCP de pareja".')
+    expect(showError).toHaveBeenCalledWith('Falta borrar el HCP del equipo', 'El cambio quedó, pero no se borró el HCP de Pareja 1. Corrígelo en su campo "HCP".')
     expect(onHandicapBorrado).toHaveBeenCalledTimes(1)
     // La etapa del anotador corrió igual.
     expect(db.setGroupsAnotador).toHaveBeenCalled()
@@ -281,10 +281,10 @@ describe('useArmadoRapido · cambiar (hándicap y anotador)', () => {
     db.limpiarHandicapDelComite.mockRejectedValueOnce(new Error('No se borró el HCP de pareja.'))
     db.setGroupsAnotador.mockRejectedValueOnce(new Error('No se guardó el anotador.'))
     filas[0].anotador_user_id = 'u-j1'
-    const h = montar()
+    const h = montar(players, '08:00', 'foursome')
     await act(async () => { await h.result.current.cambiar('j1', 'j2', 'm2') })
     expect(showError).toHaveBeenCalledTimes(2)
-    expect(showError).toHaveBeenNthCalledWith(1, 'Falta borrar el HCP de pareja', expect.stringContaining('Corrígelo en su campo "HCP de pareja"'))
+    expect(showError).toHaveBeenNthCalledWith(1, 'Falta borrar el HCP del equipo', expect.stringContaining('Corrígelo en su campo "HCP"'))
     expect(showError).toHaveBeenNthCalledWith(2, 'Falta revisar el anotador', expect.any(String))
     expect(onHandicapBorrado).toHaveBeenCalledTimes(1)
     expect(fetchGroups).toHaveBeenCalled()
@@ -293,7 +293,7 @@ describe('useArmadoRapido · cambiar (hándicap y anotador)', () => {
 
   it('si falla el cambio mismo: «Nadie se movió» y no se toca el HCP', async () => {
     db.reemplazarJugadoresEnGrupos.mockRejectedValueOnce(new Error('x'))
-    const h = montar()
+    const h = montar(players, '08:00', 'foursome')
     await act(async () => { await h.result.current.cambiar('j1', 'j2', 'm2') })
     expect(showError).toHaveBeenCalledWith('No se hizo el cambio', 'Nadie se movió. Revisa tu conexión y reintenta.')
     expect(db.limpiarHandicapDelComite).not.toHaveBeenCalled()
@@ -301,7 +301,7 @@ describe('useArmadoRapido · cambiar (hándicap y anotador)', () => {
 
   it('sin HCP del comité no borra nada', async () => {
     filas[0].handicap_comite = null
-    const h = montar()
+    const h = montar(players, '08:00', 'foursome')
     await act(async () => { await h.result.current.cambiar('j1', 'j2', 'm2') })
     expect(db.limpiarHandicapDelComite).not.toHaveBeenCalled()
   })
@@ -465,5 +465,58 @@ describe('useArmadoRapido · Armar grupos (individual y equipos)', () => {
     expect(db.deleteGroup).not.toHaveBeenCalled()
     expect(showWarning).toHaveBeenCalledWith('Los grupos cambiaron', expect.any(String))
     filas = []
+  })
+})
+
+describe('useArmadoRapido · sumarAlTrio (scramble de parejas con impares)', () => {
+  const inscrito = (id: string, indice: number) => ({ id, status: 'approved', profiles: { name: `Jugador ${id}`, indice } })
+  const pareja = (id: string, a: string, b: string, comite: number | null = null): Fila =>
+    ({ id, name: id, tee_time: null, sort_order: 0, ronda_libre_id: null, anotador_user_id: null, handicap_comite: comite, tournament_group_players: [{ id: `f-${a}`, player_id: a }, { id: `f-${b}`, player_id: b }] })
+  const montarTrio = (ps: unknown[], teamConfig: unknown = { size: 2, handicap: { modo: 'oficial' } }) => renderHook(() => useArmadoRapido({
+    tournament: { id: 't1', date_start: '2026-12-10', organizer_id: 'org', hcp_calc_mode: 'whs', format: 'scramble', formato_juego: 'scramble', team_config: teamConfig } as never,
+    players: ps as never[], lados: null, gruposFijos: false, fetchGroups, onHandicapBorrado, horario: { inicio: '08:00', intervalo: 10, porSalida: 2 },
+  }))
+  const siete = [inscrito('1', 2), inscrito('2', 6), inscrito('3', 4), inscrito('4', 9), inscrito('5', 8), inscrito('6', 15), inscrito('7', 12)]
+
+  it('7 aprobados: el séptimo va a la pareja de números más altos', async () => {
+    filas = [pareja('E1', '1', '2'), pareja('E2', '3', '4'), pareja('E3', '5', '6')]
+    const h = montarTrio(siete)
+    let equipo: string | null = null
+    await act(async () => { equipo = await h.result.current.sumarAlTrio('7') })
+    expect(equipo).toBe('E3')
+    expect(db.assignPlayerToGroup).toHaveBeenCalledWith({}, '7', 'E3')
+    expect(showWarning).not.toHaveBeenCalled()
+  })
+
+  it('paridad con lo recién leído: con 8 aprobados no sobra nadie y no se suma', async () => {
+    filas = [pareja('E1', '1', '2'), pareja('E2', '3', '4'), pareja('E3', '5', '6')]
+    const h = montarTrio([...siete, inscrito('8', 20)])
+    await act(async () => { await h.result.current.sumarAlTrio('7') })
+    expect(db.assignPlayerToGroup).not.toHaveBeenCalled()
+    expect(showWarning).toHaveBeenCalledWith('Ya no hace falta', expect.any(String))
+  })
+
+  it('ya hay un equipo de 3 (otro teléfono): no se suma otro', async () => {
+    filas = [pareja('E1', '1', '2'), { ...pareja('E2', '3', '4'), tournament_group_players: [{ id: 'f3', player_id: '3' }, { id: 'f4', player_id: '4' }, { id: 'f5', player_id: '5' }] }]
+    const h = montarTrio([...siete.slice(0, 5), inscrito('6', 15), inscrito('7', 12)])
+    await act(async () => { await h.result.current.sumarAlTrio('7') })
+    expect(db.assignPlayerToGroup).not.toHaveBeenCalled()
+  })
+
+  it('personalizado de parejas: se suma y avisa que falta su HCP a mano (sin él no se inicia)', async () => {
+    filas = [pareja('E1', '1', '2'), pareja('E2', '3', '4'), pareja('E3', '5', '6')]
+    const h = montarTrio(siete, { size: 2, handicap: { modo: 'personalizado', porcentajes: [40, 10] } })
+    await act(async () => { await h.result.current.sumarAlTrio('7') })
+    expect(db.assignPlayerToGroup).toHaveBeenCalledWith({}, '7', 'E3')
+    expect(showWarning).toHaveBeenCalledWith('Falta el HCP del equipo', 'E3 ahora es de 3: fija su HCP a mano; sin él no se puede iniciar.')
+  })
+
+  it('la pareja tenía HCP del comité: se borra, se relee y se avisa', async () => {
+    filas = [pareja('E1', '1', '2'), pareja('E2', '3', '4'), pareja('E3', '5', '6', 9)]
+    const h = montarTrio(siete)
+    await act(async () => { await h.result.current.sumarAlTrio('7') })
+    expect(db.limpiarHandicapDelComite).toHaveBeenCalledWith({}, ['E3'])
+    expect(onHandicapBorrado).toHaveBeenCalled()
+    expect(showWarning).toHaveBeenCalledWith('Revisa el HCP del equipo', expect.stringContaining('30 %, 20 % y 10 %'))
   })
 })

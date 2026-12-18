@@ -6,9 +6,10 @@ import { useEffect, type ReactNode } from 'react'
 
 const armarGrupos = vi.fn()
 const deshacerArmado = vi.fn(async () => true)
+const sumarAlTrio = vi.fn(async () => 'g')
 const horarioDelArmado = vi.fn()
 vi.mock('../hooks/useArmadoRapido', () => ({
-  useArmadoRapido: (o: { horario: unknown }) => { horarioDelArmado(o.horario); return { armarGrupos, deshacerArmado, armarMatches: vi.fn(), ocupado: null } },
+  useArmadoRapido: (o: { horario: unknown }) => { horarioDelArmado(o.horario); return { armarGrupos, deshacerArmado, sumarAlTrio, armarMatches: vi.fn(), ocupado: null } },
 }))
 
 import { ArmarGrupos } from './ArmarGrupos'
@@ -87,10 +88,43 @@ describe('ArmarGrupos', () => {
     expect(armarGrupos).toHaveBeenCalledWith(expect.objectContaining({ tamano: 2, equipos: true }))
     expect(pintar({ t, players: inscritos(1) }).container.textContent).toBe('')
   })
-  it('17 en parejas: el que sobra se nombra', () => {
-    const t = torneo({ format: 'scramble', team_config: { size: 2 } })
+  it('mejor bola en parejas: el que sobra se nombra', () => {
+    const t = torneo({ format: 'best_ball', team_config: { size: 2 } })
     pintar({ t, players: inscritos(3), groups: [grupo('g', ['j0', 'j1'])] })
     expect(screen.getByText(/Sin pareja: Jugador 2/)).toBeTruthy()
+    expect(screen.queryByTestId('trio-de-parejas')).toBeNull()
+  })
+  describe('scramble de parejas con número impar (pantalla 12, trío)', () => {
+    const tres = [grupo('e1', ['j0', 'j1']), grupo('e2', ['j2', 'j3']), grupo('e3', ['j4', 'j5'])]
+    it('7 inscritos: ofrece sumarlo a un equipo de 3 con el HCP oficial, o esperar', async () => {
+      const t = torneo({ format: 'scramble', team_config: { size: 2 } })
+      pintar({ t, players: inscritos(7), groups: tres })
+      expect(screen.getByText('7 inscritos en un Scramble de parejas.')).toBeTruthy()
+      expect(screen.getByRole('heading', { name: '¿Qué hacemos con Jugador 6?' })).toBeTruthy()
+      expect(screen.getByText('HCP del equipo: 30 %, 20 % y 10 %. Lo puedes cambiar a mano.')).toBeTruthy()
+      fireEvent.click(screen.getByTestId('trio-sumar'))
+      await waitFor(() => expect(sumarAlTrio).toHaveBeenCalledWith('j6'))
+    })
+    it('esperar: queda nombrado, sin la pregunta', () => {
+      pintar({ t: torneo({ format: 'scramble', team_config: { size: 2 } }), players: inscritos(7), groups: tres })
+      fireEvent.click(screen.getByTestId('trio-esperar'))
+      expect(screen.queryByRole('heading', { name: /Qué hacemos/ })).toBeNull()
+      expect(screen.getByText(/Sin pareja: Jugador 6/)).toBeTruthy()
+      // «Cambiar» vuelve a la pregunta.
+      fireEvent.click(screen.getByRole('button', { name: 'Cambiar' }))
+      expect(screen.getByRole('heading', { name: /Qué hacemos con Jugador 6/ })).toBeTruthy()
+      expect(screen.getByTestId('trio-sumar')).toBeTruthy()
+    })
+    it('% personalizados de pareja: el HCP del trío va a mano', () => {
+      const t = torneo({ format: 'scramble', team_config: { size: 2, handicap: { modo: 'personalizado', porcentajes: [40, 10] } } })
+      pintar({ t, players: inscritos(7), groups: tres })
+      expect(screen.getByText('Su HCP lo fijas a mano en la tarjeta del equipo.')).toBeTruthy()
+    })
+    it('con el trío ya armado o en foursome, no se ofrece', () => {
+      const conTrio = [grupo('e1', ['j0', 'j1', 'j2']), grupo('e2', ['j3', 'j4'])]
+      expect(pintar({ t: torneo({ format: 'scramble', team_config: { size: 2 } }), players: inscritos(6), groups: conTrio }).queryByTestId('trio-de-parejas')).toBeNull()
+      expect(pintar({ t: torneo({ format: 'foursome', team_config: { size: 2 } }), players: inscritos(7), groups: tres }).queryByTestId('trio-de-parejas')).toBeNull()
+    })
   })
   it('si faltó una hora, no dice que quedaron con hora de salida', async () => {
     armarGrupos.mockResolvedValue({ grupos: 2, jugadores: 8, fuera: 0, creados: ['g'], asignados: [], incompleto: true })

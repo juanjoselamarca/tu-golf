@@ -59,10 +59,13 @@ describe('motivoParaNoIniciar — hándicap del comité por pareja (a 18, o a lo
     expect(motivoParaNoIniciar('scramble', cuatro, parejas(7, null), null, { holeCount: 9 })).toBeNull()
   })
 
-  it('con número del comité la configuración de equipo igual tiene que servir (con ella se lleva a los hoyos de la ronda)', () => {
+  it('el número del comité se juega tal cual: no necesita que los % calcen; la pareja sin número, sí', () => {
+    // `handicapsDeEquipoDelComite` no usa la configuración (18 hoyos o copa de 9: el número tal cual). Lo necesita el
+    // trío de un scramble de parejas con % personalizados de pareja (trio-de-parejas.ts, Juanjo 18-dic).
     const incalculable = { size: 2, formation_mode: 'manual', handicap: { modo: 'personalizado', porcentajes: [1, 2, 3] } }
-    expect(motivoParaNoIniciar('scramble', cuatro, parejas(7, 4), incalculable, { holeCount: 9 })).toMatch(
-      /hándicap personalizado está definido para 3/,
+    expect(motivoParaNoIniciar('scramble', cuatro, parejas(7, 4), incalculable, { holeCount: 9 })).toBeNull()
+    expect(motivoParaNoIniciar('scramble', cuatro, parejas(7, null), incalculable, { holeCount: 9 })).toBe(
+      'El equipo "Pareja 2" tiene 2 jugadores y el hándicap personalizado está definido para 3. Ajusta los porcentajes o el equipo antes de iniciar.',
     )
   })
 

@@ -1,4 +1,7 @@
 import { inscritoAprobado } from '@/golf/tournament-status'
+import { maxJugadoresDelGrupo, tamanoDeEquipoConfigurado } from '@/golf/torneo/gestion-en-juego'
+import { esTrioSinHandicap, JUGADORES_DEL_TRIO, puedeSerElTrio, type PosibleTrio } from '@/golf/torneo/trio-de-parejas'
+import { leerHandicapDeEquipo } from '@/lib/draft/team-config-legacy'
 import { ladoDeLaCategoria, ladosOcupadosDelMatch, type ladosDeLaCopa } from '@/lib/data/tournaments/copa'
 import { jugadoresSinGrupo, playerName, type GrupoParaIniciar } from '@/lib/data/tournaments/motivo-para-no-iniciar'
 import type { Player } from '../types'
@@ -116,4 +119,66 @@ export function motivoGrupoNoDisponible(
     if (lado && ladosOcupadosDelMatch(grupo, inscritos, lados).has(lado)) return `ya tiene ${lados[lado].nombre}`
   }
   return null
+}
+
+type GrupoDelTrio = Pick<GrupoParaIniciar, 'handicap_comite'> & { id: string }
+
+/** Lo que comparten el tope de cada grupo y el trío: la config del torneo y qué grupos ya se pasan del tamaño. */
+function contextoDelTrio(
+  format: string | null | undefined,
+  teamConfig: unknown,
+  grupos: ReadonlyArray<Pick<GrupoParaIniciar, 'players' | 'handicap_comite'> & { id: string }>,
+  esAprobado: (playerId: string) => boolean,
+  aprobados: number,
+) {
+  const tamano = tamanoDeEquipoConfigurado(teamConfig)
+  const handicap = leerHandicapDeEquipo(teamConfig)
+  const base = maxJugadoresDelGrupo(format, tamano)
+  const pasados = base == null ? [] : grupos.filter((g) => aprobadosEnElGrupo(g, esAprobado) > base).map((g) => g.id)
+  const posible = (grupo: GrupoDelTrio): PosibleTrio => ({
+    handicap,
+    handicapComite: grupo.handicap_comite ?? null,
+    aprobados,
+    hayOtroTrio: pasados.some((id) => id !== grupo.id),
+  })
+  return { tamano, posible }
+}
+
+/**
+ * El tope de cada grupo del panel (`maxJugadoresDelGrupo`): en equipos, el tamaño del torneo (`team_config.size`), no
+ * el máximo del formato; en un scramble de parejas con número impar de inscritos, un grupo puede ser el trío
+ * (`puedeSerElTrio`, trio-de-parejas.ts) mientras ningún OTRO grupo lo sea.
+ */
+export function capacidadDeLosGrupos(
+  format: string | null | undefined,
+  teamConfig: unknown,
+  grupos: ReadonlyArray<Pick<GrupoParaIniciar, 'players' | 'handicap_comite'> & { id: string }>,
+  esAprobado: (playerId: string) => boolean,
+  aprobados: number,
+): (grupo: GrupoDelTrio) => number | null {
+  const { tamano, posible } = contextoDelTrio(format, teamConfig, grupos, esAprobado, aprobados)
+  return (grupo) => maxJugadoresDelGrupo(format, tamano, posible(grupo))
+}
+
+/** El trío de un scramble de parejas: con hándicap con que jugar, sin él (personalizado sin HCP a mano), o no es. */
+export type TrioDelGrupo = 'con_hcp' | 'sin_hcp' | null
+
+/**
+ * ¿Este grupo es el trío del scramble de parejas? `sin_hcp`: es de 3 y le cabe serlo, pero con un personalizado de
+ * parejas le falta su HCP a mano (`esTrioSinHandicap`): su tarjeta lo dice en vez de «debería tener 2».
+ */
+export function trioDeLosGrupos(
+  format: string | null | undefined,
+  teamConfig: unknown,
+  grupos: ReadonlyArray<Pick<GrupoParaIniciar, 'players' | 'handicap_comite'> & { id: string }>,
+  esAprobado: (playerId: string) => boolean,
+  aprobados: number,
+): (grupo: GrupoDelTrio & Pick<GrupoParaIniciar, 'players'>) => TrioDelGrupo {
+  const { tamano, posible } = contextoDelTrio(format, teamConfig, grupos, esAprobado, aprobados)
+  return (grupo) => {
+    const enElGrupo = aprobadosEnElGrupo(grupo, esAprobado)
+    if (enElGrupo !== JUGADORES_DEL_TRIO) return null
+    if (puedeSerElTrio(format, tamano, posible(grupo))) return 'con_hcp'
+    return esTrioSinHandicap(format, tamano, enElGrupo, posible(grupo)) ? 'sin_hcp' : null
+  }
 }

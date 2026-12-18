@@ -157,7 +157,8 @@ export function motivoParaNoIniciar(
 
   // `isTeamFormat` = `isProducerTeamFormat` (teamRounds.ts es su alias).
   if (isTeamFormat(format)) {
-    const motivoTamano = motivoTamanoDeEquipo(format, groups, tamanoDeEquipoConfigurado(teamConfig))
+    const handicap = leerHandicapDeEquipo(teamConfig)
+    const motivoTamano = motivoTamanoDeEquipo(format, groups, tamanoDeEquipoConfigurado(teamConfig), handicap)
     if (motivoTamano) return motivoTamano
     const motivoSinWhs = motivoCopaDeNueveSinWhs(format, torneo, groups)
     if (motivoSinWhs) return motivoSinWhs
@@ -376,8 +377,10 @@ export function motivoHandicapDeEquipo(
   handicap: TeamHandicapConfig | null,
 ): string | null {
   if (!isSharedBallFormat(format)) return null
+  // El que fijó el comité se juega tal cual (`handicapsDeEquipoDelComite`): no necesita que los % calcen con el equipo
+  // (el trío de un scramble de parejas con % personalizados, trio-de-parejas.ts).
   const sinHandicap = groups.filter(
-    (g) => g.players.length > 0 && !handicapDeEquipoCalculable(format, g.players.length, handicap),
+    (g) => g.players.length > 0 && g.handicap_comite == null && !handicapDeEquipoCalculable(format, g.players.length, handicap),
   )
   if (sinHandicap.length === 0) return null
   const primero = sinHandicap[0]

@@ -4,7 +4,7 @@ import { hoyEnChile } from '@/lib/fecha-chile'
 import { useToast } from '@/hooks/useToast'
 import { captureError } from '@/lib/error-tracking'
 import {
-  addPlayersToGroups, assignPlayerToGroup, createGroups, deleteGroup, escribirHorasDeSalida, limpiarHandicapDelComite, listGroups, reemplazarJugadoresEnGrupos,
+  addPlayersToGroups, assignPlayerToGroup, createGroups, deleteGroup, escribirHorasDeSalida, listGroups, reemplazarJugadoresEnGrupos,
   setGroupsAnotador, teeTimeDesdeHoraLocal, diaDeLasSalidas, quedaronHorasAMedias, ErrorAlEscribirHoras,
 } from '@/lib/data/tournaments/groups'
 import { ladoDeLaCategoria, type LadoDeLaCopa } from '@/lib/data/tournaments/copa'
@@ -21,7 +21,11 @@ import { anotadoresPorSalida, huellaDeLaPropuesta, planDeMatches } from '@/golf/
 import { entradaDelCruce, horaVisibleDelGrupo, propuestaDelCruce } from './entradaDelCruce'
 import { grupoDelPanel } from './useGroups'
 import { planDelCambio } from './cambioDeJugadores'
-import { planDeGrupos, type OrdenDelArmado } from './armadoDeGrupos'
+import { parejaParaElTrio, planDeGrupos, type OrdenDelArmado } from './armadoDeGrupos'
+import { cambioQuienIntegraElEquipo, sumarTerceroAPareja, trioConAsignacionOficial } from './terceroEnLaPareja'
+import { puedeRecibirAlTercero } from '@/golf/torneo/trio-de-parejas'
+import { tamanoDeEquipoConfigurado } from '@/golf/torneo/gestion-en-juego'
+import { resolveFormatoJuego } from '@/golf/formats'
 import type { Player, Tournament, TournamentGroup } from '../types'
 
 /** Lo que creó un «Armar grupos», para deshacerlo entero. */
@@ -40,7 +44,7 @@ export interface ArmadoHecho {
 type Lados = Record<LadoDeCopa, LadoDeLaCopa> | null
 
 interface Args {
-  tournament: Pick<Tournament, 'id' | 'date_start' | 'organizer_id' | 'hcp_calc_mode'>
+  tournament: Pick<Tournament, 'id' | 'date_start' | 'organizer_id' | 'hcp_calc_mode' | 'team_config' | 'format' | 'formato_juego'>
   players: Player[]
   /** Copa por equipos (Ryder): sus dos lados. null = no es copa. */
   lados: Lados
@@ -322,6 +326,59 @@ export function useArmadoRapido({ tournament, players, lados, horario, gruposFij
     return ok
   }
 
+  /**
+   * Scramble de parejas con un número impar de inscritos: suma al que quedó sin pareja a la pareja de números más altos
+   * (`parejaParaElTrio`) y juegan de a 3 (trio-de-parejas.ts). Devuelve el nombre del equipo, o null si no se sumó.
+   * Revalida los grupos recién leídos (`puedeRecibirAlTercero`): otro teléfono pudo armar otro trío o poner al jugador.
+   * La paridad sale de los inscritos de la pantalla: un inscrito nuevo en otro teléfono no se ve acá hasta releer; si
+   * deja un número par con un trío, sobra uno y `motivoTamanoDeEquipo` no deja iniciar (la red de seguridad).
+   * El HCP del equipo lo resuelve `sumarTerceroAPareja` (el mismo camino que el selector de grupo).
+   */
+  const sumarAlTrio = async (jugador: string): Promise<string | null> => {
+    if (gruposFijos || ocupado) return null
+    setOcupado('pareja')
+    let equipo: string | null = null
+    try {
+      const grupos = await leer()
+      if (grupos.some((g) => g.players.some((gp) => gp.player_id === jugador))) {
+        showWarning('Ya tiene equipo', 'Alguien ya lo puso en un equipo. Actualizamos la lista.')
+        return null
+      }
+      const deLaPareja = (g: TournamentGroup) => g.players.filter((gp) => aprobado.has(gp.player_id))
+      const tamano = tamanoDeEquipoConfigurado(tournament.team_config)
+      const hayOtroTrio = grupos.some((g) => deLaPareja(g).length > 2)
+      if (!puedeRecibirAlTercero(resolveFormatoJuego(tournament), tamano, { aprobados: aprobado.size, hayOtroTrio })) {
+        showWarning('Ya no hace falta', hayOtroTrio ? 'Ya hay un equipo de 3. Actualizamos la lista.' : 'Los inscritos ya forman parejas. Actualizamos la lista.')
+        return null
+      }
+      const parejas = grupos.filter((g) => g.players.length === 2 && deLaPareja(g).length === 2)
+      const id = parejaParaElTrio(parejas.map((g) => ({
+        id: g.id,
+        orden: g.sort_order ?? 0,
+        indices: deLaPareja(g).map((gp) => { const p = porId.get(gp.player_id); return p ? indiceParaElCruce(p, tournament.hcp_calc_mode) : null }),
+      })))
+      const destino = grupos.find((g) => g.id === id)
+      if (!destino) {
+        showWarning('No hay pareja completa', 'Arma las parejas primero y vuelve a intentarlo.')
+        return null
+      }
+      await sumarTerceroAPareja({
+        supabase: supabase(), playerId: jugador, grupo: destino,
+        conOficial: trioConAsignacionOficial(tournament.team_config),
+        avisos: { showWarning, showError }, tournamentId: tournament.id, onHandicapBorrado,
+      })
+      equipo = destino.name
+      showSuccess('Equipo de 3', `${nombreDelInscrito(porId.get(jugador))} quedó en ${destino.name}.`)
+    } catch (e) {
+      captureError(e, { context: 'organizador.jugadores.sumar-al-trio', meta: { tournamentId: tournament.id } })
+      showError('No se sumó al equipo', 'Revisa tu conexión y reintenta.')
+    } finally {
+      await fetchGroups()
+      setOcupado(null)
+    }
+    return equipo
+  }
+
   /** El atajo explícito: horas con el recuadro y un anotador por salida (los que ya tienen uno válido se respetan). */
   const completarSalidas = async () => {
     if (gruposFijos || ocupado) return
@@ -351,7 +408,6 @@ export function useArmadoRapido({ tournament, players, lados, horario, gruposFij
     // sola escritura sin RPC): primero el cambio, después el HCP, después el anotador.
     let etapa: 'cambio' | 'hcp' | 'anotador' = 'cambio' // la etapa `hcp` maneja su propia falla (no corta el anotador)
     let ok = false
-    let conComite: string[] = []
     try {
       const leidos = await leer()
       const plan = planDelCambio(leidos, a, b, bGrupoId)
@@ -361,23 +417,13 @@ export function useArmadoRapido({ tournament, players, lados, horario, gruposFij
       }
       await reemplazarJugadoresEnGrupos(supabase(), plan.filas)
       ok = true
-      // El hándicap que escribió el comité era de la pareja de antes: cambió quién la integra, se borra y se avisa.
-      const tocadosConComite = leidos.filter((g) => plan.grupos.includes(g.id) && g.handicap_comite != null)
-      conComite = tocadosConComite.map((g) => g.name)
-      if (tocadosConComite.length > 0) {
-        etapa = 'hcp'
-        try {
-          await limpiarHandicapDelComite(supabase(), tocadosConComite.map((g) => g.id))
-          showWarning('Revisa el HCP de pareja', `Revisa el HCP de pareja de ${unirNombres(conComite)}: cambió quién la integra.`)
-        } catch (e) {
-          // Falla propia: se avisa y se sigue con el anotador (el cambio ya quedó y la salida igual necesita quién anote).
-          captureError(e, { context: 'organizador.jugadores.cambiar-jugadores', meta: { tournamentId: tournament.id, a, b, bGrupoId, etapa } })
-          showError('Falta borrar el HCP de pareja', `El cambio quedó, pero no se borró el HCP de pareja de ${unirNombres(conComite)}. Corrígelo en su campo "HCP de pareja".`)
-        } finally {
-          // Haya entrado o no, quien muestra el HCP relee lo que quedó en la base.
-          onHandicapBorrado?.()
-        }
-      }
+      // Cambió quién integra cada equipo tocado: el HCP que fijó el comité era de los de antes (la regla única de
+      // `cambioQuienIntegraElEquipo`; su falla la avisa ella y no corta el anotador: la salida igual necesita quién anote).
+      etapa = 'hcp'
+      await cambioQuienIntegraElEquipo({
+        supabase: supabase(), grupos: leidos, tocados: plan.grupos,
+        avisos: { showWarning, showError }, tournamentId: tournament.id, onHandicapBorrado,
+      })
       // Solo las salidas que ya tenían anotador: si el comité eligió «sin anotador», no se le pone uno.
       etapa = 'anotador'
       const antes = await leer()
@@ -395,5 +441,5 @@ export function useArmadoRapido({ tournament, players, lados, horario, gruposFij
     return ok
   }
 
-  return { armarMatches, armarGrupos, deshacerArmado, armarPareja, completarSalidas, cambiar, ocupado }
+  return { armarMatches, armarGrupos, deshacerArmado, armarPareja, sumarAlTrio, completarSalidas, cambiar, ocupado }
 }

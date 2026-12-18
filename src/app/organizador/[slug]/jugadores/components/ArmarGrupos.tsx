@@ -8,18 +8,22 @@ import { ChipsRadio } from '@/components/ui/ChipsRadio'
 import { useTapGuard } from '@/hooks/useTapGuard'
 import { isMatchPlayFormat, isTeamFormat, resolveFormatoJuego } from '@/golf/formats'
 import { presentacionHandicapInscrito } from '@/golf/handicap-index-range'
-import { listaCorta, maxJugadoresDelGrupo } from '@/golf/torneo/gestion-en-juego'
+import { listaCorta, maxJugadoresDelGrupo, tamanoDeEquipoConfigurado } from '@/golf/torneo/gestion-en-juego'
+import { esScrambleDeParejas, JUGADORES_DEL_TRIO } from '@/golf/torneo/trio-de-parejas'
 import { gruposPorSalidaPorDefecto, INTERVALO_DE_SALIDA_POR_DEFECTO, primeraSalidaDelTorneo, unidadDelGrupo } from '@/golf/torneo/salidas'
 import { inscritoAprobado } from '@/golf/tournament-status'
 import { ladoDeLaCategoria, ladosDeLaCopa } from '@/lib/data/tournaments/copa'
 import { nombreDelInscrito } from '@/lib/data/tournaments/motivo-para-no-iniciar'
 import { tamanosDeLosGrupos, type OrdenDelArmado } from '../hooks/armadoDeGrupos'
+import { aprobadosEnElGrupo } from '../hooks/candidatosPorEquipo'
+import { trioConAsignacionOficial } from '../hooks/terceroEnLaPareja'
 import { useContextoDelPanel } from '../hooks/contextoDelPanel'
 import { usePestanaDelPanel } from '../hooks/usePestanaDelPanel'
 import { useArmadoRapido, type ArmadoHecho } from '../hooks/useArmadoRapido'
 import type { Category, Player, Tournament, TournamentGroup } from '../types'
 import { inputStyle } from '../styles'
 import { ArmadoRapido, botonPrincipal } from './ArmadoRapido'
+import { TrioDeParejas } from './TrioDeParejas'
 
 /** De a cuántos sale un grupo en un individual: el fourball, o de a tres si el comité lo prefiere. */
 const TAMANOS_DE_SALIDA = [4, 3] as const
@@ -75,7 +79,7 @@ function Armado({ players, groups, categories, tournament, avisar, secundario = 
     enfocarArmar.current = false
     botonArmar.current.focus({ preventScroll: true })
   }, [hecho, groups])
-  const { armarMatches, armarGrupos, deshacerArmado, ocupado } = useArmadoRapido({
+  const { armarMatches, armarGrupos, deshacerArmado, sumarAlTrio, ocupado } = useArmadoRapido({
     tournament, players, lados, gruposFijos: false, fetchGroups: async () => avisar(),
     horario: { inicio, intervalo: INTERVALO_DE_SALIDA_POR_DEFECTO, porSalida: gruposPorSalidaPorDefecto(formato, tamanoDelEquipo ?? 2) },
   })
@@ -96,6 +100,13 @@ function Armado({ players, groups, categories, tournament, avisar, secundario = 
   // Con equipos, los que no alcanzan a completar uno se dicen por su nombre: si no, el que sobra se descubre en el tee.
   const sueltos = equipos && cuantos === 0 && groups.some((g) => g.players.length > 0) ? libres : []
   const haySalidas = groups.some((g) => g.tee_time)
+  // Scramble de parejas con número impar: el que sobra puede sumarse a un equipo de 3 (trio-de-parejas.ts, pantalla 12).
+  const idsAprobados = new Set(players.filter((p) => inscritoAprobado(p.status)).map((p) => p.id))
+  const aprobados = idsAprobados.size
+  const sinTrio = !groups.some((g) => aprobadosEnElGrupo(g, (id) => idsAprobados.has(id)) >= JUGADORES_DEL_TRIO)
+  const trio = esScrambleDeParejas(formato, tamanoDeEquipoConfigurado(tournament.team_config)) && sueltos.length === 1 && aprobados % 2 === 1 && sinTrio
+    ? sueltos[0]
+    : null
   const plural = (n: number) => `${n} ${n === 1 ? unidad.uno : unidad.varios}`
   // Uno que llega tarde no abre un grupo: entra al que tiene espacio (`planDeGrupos`).
   const entraAUno = !equipos && libres.length === 1 && groups.some((g) => g.players.length > 0 && g.players.length < tamano)
@@ -135,7 +146,16 @@ function Armado({ players, groups, categories, tournament, avisar, secundario = 
           <button type="button" disabled={ocupado != null} style={botonDeTexto} onClick={() => void deshacer()}>Deshacer</button>
         </div>
       )}
-      {sueltos.length > 0 && (
+      {trio && (
+        <TrioDeParejas
+          aprobados={aprobados}
+          nombre={nombreDelInscrito(trio)}
+          conOficial={trioConAsignacionOficial(tournament.team_config)}
+          ocupado={ocupado != null}
+          onSumar={() => void tapGuard(async () => { await sumarAlTrio(trio.id) })}
+        />
+      )}
+      {sueltos.length > 0 && !trio && (
         <p style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 10, fontSize: 15, color: 'var(--status-warn-fg)' }}>
           <AlertTriangle size={20} aria-hidden="true" style={{ flexShrink: 0 }} />
           Sin {unidad.uno}: {listaCorta(sueltos.map((p) => nombreDelInscrito(p)))}
