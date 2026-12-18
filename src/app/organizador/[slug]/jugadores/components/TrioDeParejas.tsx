@@ -32,7 +32,7 @@ export function TrioDeParejas({ aprobados, nombre, conOficial, ocupado, onSumar 
       <p
         style={{
           margin: 0, padding: '12px 16px', borderRadius: 12, fontSize: 15, lineHeight: 1.45,
-          background: 'var(--error-bg)', border: '1px solid var(--error-border)', color: 'var(--text-2)',
+          background: 'var(--error-bg)', border: '1px solid color-mix(in srgb, var(--error-border) 30%, transparent)', color: 'var(--text-2)',
         }}
       >
         <strong style={{ color: 'var(--text)', fontWeight: 600 }}>{aprobados} inscritos en un Scramble de parejas.</strong>{' '}
@@ -47,7 +47,8 @@ export function TrioDeParejas({ aprobados, nombre, conOficial, ocupado, onSumar 
           <h3 style={{ margin: '12px 0 0', fontSize: 16, fontWeight: 600, color: 'var(--text)' }}>¿Qué hacemos con {nombre}?</h3>
           <FilaDelPanel
             titulo={ocupado ? 'Sumando…' : `Sumarlo a un equipo de ${JUGADORES_DEL_TRIO}`}
-            detalle={conOficial ? `HCP del equipo: ${OFICIAL_DEL_TRIO}. Lo puedes cambiar a mano.` : 'Su HCP lo fijas a mano en la tarjeta del equipo.'}
+            // Dos líneas como el mockup: «Lo puedes cambiar a mano» es la mitad del mensaje y no puede quedar tras un «…».
+            detalle={<span style={{ minWidth: 0 }}>{conOficial ? `HCP del equipo: ${OFICIAL_DEL_TRIO}. Lo puedes cambiar a mano.` : 'Su HCP lo fijas a mano en la tarjeta del equipo.'}</span>}
             accion={{ tipo: 'tocar', onTocar: () => { if (!ocupado) onSumar() } }}
             testId="trio-sumar"
           />
