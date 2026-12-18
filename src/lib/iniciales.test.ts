@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { inicialesDelNombre, nombreConInicial, nombresConInicialDelPar, partesDelNombre } from './iniciales'
+import { esColaDelApellido, esColaDelNombre, esNumeroSuelto, inicialesDelNombre, nombreConInicial, nombresConInicialDelPar, partesDelNombre } from './iniciales'
 
 describe('inicialesDelNombre', () => {
   it('primer nombre y última palabra', () => {
@@ -113,6 +113,23 @@ describe('un número al final no es apellido (datos de ejemplo «Jugador N»)', 
     expect(nombreConInicial('Alfonso Chadwick Sr.')).toBe('A. Chadwick Sr.')
     expect(nombreConInicial('Jorge Lamarca B.')).toBe('J. Lamarca B.')
     expect(partesDelNombre('Pedro de la Maza').apellido).toBe('de la Maza')
+  })
+})
+
+describe('esNumeroSuelto (fuente única del número que no es apellido)', () => {
+  it('solo dígitos', () => {
+    expect(esNumeroSuelto('1')).toBe(true)
+    expect(esNumeroSuelto('12')).toBe(true)
+    expect(esNumeroSuelto('II')).toBe(false)
+    expect(esNumeroSuelto('B.')).toBe(false)
+    expect(esNumeroSuelto('1a')).toBe(false)
+    expect(esNumeroSuelto('')).toBe(false)
+  })
+  it('es cola del apellido, no de las iniciales', () => {
+    expect(esColaDelApellido('2')).toBe(true)
+    expect(esColaDelNombre('2')).toBe(false)
+    expect(esColaDelApellido('Sr.')).toBe(true)
+    expect(esColaDelNombre('Sr.')).toBe(true)
   })
 })
 
