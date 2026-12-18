@@ -96,6 +96,18 @@ describe('un número al final no es apellido (datos de ejemplo «Jugador N»)', 
     expect(apellidosDelMatch('Jugador 1', 'Jugador 6')).toEqual({ a: 'Jugador 1', b: 'Jugador 6' })
     expect(apellidoConCola('Jugador 12')).toEqual({ antes: '', apellidoYCola: 'Jugador 12' })
   })
+  it('las iniciales del avatar siguen contando el número (no colapsan a los invitados)', () => {
+    expect(inicialesDelNombre('Invitado 1')).toBe('I1')
+    expect(inicialesDelNombre('Invitado 2')).toBe('I2')
+    expect(inicialesDelNombre('Invitado 3')).toBe('I3')
+    expect(inicialesDelNombre('Juan Pérez 2')).toBe('J2')
+    expect(inicialesDelNombre('Jorge Lamarca B.')).toBe('JL')
+    expect(inicialesDelNombre('Alfonso Chadwick Sr.')).toBe('AC')
+  })
+  it('«Invitado 1» en la fila del match queda entero (antes «I. 1»)', () => {
+    expect(nombreConInicial('Invitado 1')).toBe('Invitado 1')
+    expect(nombresConInicialDelPar('Invitado 1', 'Juan Pérez')).toEqual({ a: 'Invitado 1', b: 'J. Pérez' })
+  })
   it('los nombres reales no cambian', () => {
     expect(nombreConInicial('Juan José Lamarca')).toBe('J. Lamarca')
     expect(nombreConInicial('Alfonso Chadwick Sr.')).toBe('A. Chadwick Sr.')
