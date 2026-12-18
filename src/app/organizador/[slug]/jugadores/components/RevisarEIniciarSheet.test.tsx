@@ -4,7 +4,7 @@ import { RevisarEIniciarSheet } from './RevisarEIniciarSheet'
 import type { FilaParaJugar } from '@/lib/data/tournaments/para-jugar'
 
 const fila = (f: Partial<FilaParaJugar> & Pick<FilaParaJugar, 'clave' | 'titulo' | 'detalle'>): FilaParaJugar => ({
-  estado: 'listo', bloquea: false, sugerido: false, pendientes: null, equipos: null, donde: 'inscritos', ...f,
+  estado: 'listo', bloquea: false, sugerido: false, pendientes: null, equipos: null, donde: 'inscritos', sinIndiceNombrados: [], ...f,
 })
 
 const TORNEO = fila({ clave: 'torneo', titulo: 'Torneo', detalle: 'Match Play · Neto · Front 9', donde: 'editar' })
@@ -49,6 +49,13 @@ describe('RevisarEIniciarSheet (pantalla 9)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Elegir: Tees y HCP' }))
     expect(p.onElegir).toHaveBeenCalledWith('inscritos')
     expect(botonIniciar().disabled).toBe(false)
+  })
+
+  it('un motivo sin dónde arreglarlo no ofrece «Elegir» (no lleva a ninguna parte)', () => {
+    montar([{ ...TORNEO, estado: 'falta', bloquea: true, detalle: 'Por ahora los torneos se juegan en una sola ronda.', donde: null }, SALIDAS, TEES, MATCHES])
+    expect(screen.getByRole('heading', { name: 'Falta 1' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /^Elegir/ })).toBeNull()
+    expect(botonIniciar().disabled).toBe(true)
   })
 
   it('el pie dice cuándo se inicia, con la frase del panel', () => {

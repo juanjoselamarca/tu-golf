@@ -59,6 +59,7 @@ import { buildTorneoDelOrganizadorShare } from '@/golf/share/payload'
 import { ID_SELECTOR_DE_EQUIPO_DEL_ALTA, SelectorDeEquipoDelAlta } from './components/SelectorDeEquipoDelAlta'
 import { ladoDeLaCategoria, ladosDeLaCopa } from '@/lib/data/tournaments/copa'
 import { escalaDelHcpVisible } from '@/golf/torneo/hcp-visible-del-torneo'
+import { sinIndiceVistosEnRevisar } from '@/lib/data/tournaments/para-jugar'
 
 import type { Tournament, Category, Player } from './types'
 import { isTeamFormat } from './types'
@@ -475,7 +476,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories,
         ocupado={starting || preparandoInicio}
         onElegir={(donde) => { hojaDeInicio.cerrar(); if (donde === 'editar') router.push(rutaEditarTorneo(tournament.slug)); else irA(donde) }}
         errorDeLectura={errorDeLectura}
-        onIniciar={() => { void handleStartTournament(hojaDeInicio.lista?.sinIndiceIds ?? [], hojaDeInicio.cerrar) }}
+        onIniciar={() => { void handleStartTournament(sinIndiceVistosEnRevisar(paraJugar?.filas ?? []), hojaDeInicio.cerrar) }}
       />
 
       {/* Modales de confirmación (reemplazan window.confirm nativo) */}

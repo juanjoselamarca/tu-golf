@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { listaDeChequeoDeInicio } from './lista-de-chequeo-de-inicio'
 import type { GrupoParaIniciar } from './motivo-para-no-iniciar'
-import { avanceParaJugar, filasParaJugar, seccionesDeRevisar, sePuedeIniciar, type EntradaParaJugar } from './para-jugar'
+import { avanceParaJugar, filasParaJugar, seccionesDeRevisar, sePuedeIniciar, sinIndiceVistosEnRevisar, type EntradaParaJugar } from './para-jugar'
 
 type Inscrito = {
   id: string; user_id: string | null; player_name: string; profiles: { name: string; indice: number | null } | null
@@ -19,9 +19,17 @@ const match = (i: number, hora: string, o: Partial<GrupoParaIniciar> = {}): Grup
 const HORAS = ['08:30', '08:40', '08:50', '09:00', '09:10', '09:20']
 
 /** La LB Ryder Cup del mockup: Match Play neto, Front 9, Team Jr. contra Team Sr. */
-function ryder(o: { inscritos: number; grupos: GrupoParaIniciar[]; abierta: boolean; quien?: 'jugadores' | 'comite'; sugeridos?: number; sinTee?: string[] }): EntradaParaJugar {
-  const players = Array.from({ length: o.inscritos }, (_, i) => jugador(i + 1))
-  const lista = listaDeChequeoDeInicio({ format: 'match_play', players, groups: o.grupos, torneo: { categorias } })
+function ryder(o: {
+  inscritos: number; grupos: GrupoParaIniciar[]; abierta: boolean; quien?: 'jugadores' | 'comite'; sugeridos?: number; sinTee?: string[]
+  /** Hándicap WHS y neto: el tee decide el HCP (`motivoSinTee`). Sin esto, el torneo no es WHS. */
+  whsNeto?: boolean; sinTeeIds?: string[]; cambios?: Record<number, Partial<Inscrito>>
+}): EntradaParaJugar {
+  const players = Array.from({ length: o.inscritos }, (_, i) => jugador(i + 1, o.cambios?.[i + 1]))
+  const hcpCalcMode = o.whsNeto ? 'whs' : null
+  const lista = listaDeChequeoDeInicio({
+    format: 'match_play', players, groups: o.grupos, hcpCalcMode, sinTeeIds: o.sinTeeIds,
+    torneo: { categorias, hcpCalcMode, modoJuego: o.whsNeto ? 'neto' : null },
+  })
   const conJugadores = o.grupos.filter((g) => g.players.length > 0)
   return {
     lista, format: 'match_play', modo: 'neto', esMatch: true, esEquipo: false, nueve: 'Front 9 · Out',
@@ -207,7 +215,7 @@ describe('revisión 17-dic', () => {
 describe('Revisar (pantalla 9): Falta, Por confirmar y Listo salen de las mismas filas', () => {
   const claves = (f: ReturnType<typeof filasParaJugar>) => f.map((x) => x.clave)
 
-  it('sin tee no impide iniciar: va a «Por confirmar», no a «Falta»', () => {
+  it('sin tee fuera de WHS neto no impide iniciar: va a «Por confirmar», no a «Falta»', () => {
     const s = seccionesDeRevisar(filasParaJugar(ryder({ inscritos: 12, grupos: HORAS.map((h, i) => match(i + 1, h)), abierta: false, sinTee: ['Jugador 9'] })))
     expect(s.falta).toEqual([])
     expect(claves(s.porConfirmar)).toEqual(['tees_y_hcp'])
@@ -232,5 +240,36 @@ describe('Revisar (pantalla 9): Falta, Por confirmar y Listo salen de las mismas
     expect(s.falta).toEqual([])
     expect(s.porConfirmar).toEqual([])
     expect(s.listo).toHaveLength(5)
+  })
+})
+
+describe('Revisar: sin tee en WHS neto (diseño v4, pantalla 9)', () => {
+  it('bloquea: «Falta» con el texto del mockup, y la ruta de inicio tiene el mismo motivo', () => {
+    const entrada = ryder({ inscritos: 12, grupos: HORAS.map((h, i) => match(i + 1, h)), abierta: false, sinTee: ['Jugador 9'], sinTeeIds: ['j9'], whsNeto: true })
+    const s = seccionesDeRevisar(filasParaJugar(entrada))
+    expect(s.falta.map((f) => f.clave)).toEqual(['tees_y_hcp'])
+    expect(s.falta[0]).toMatchObject({ estado: 'falta', bloquea: true, donde: 'inscritos', detalle: 'Falta el tee de Jugador 9 · Sin tee no hay HCP para su match' })
+    expect(entrada.lista.motivo).toBe('Falta el tee de Jugador 9 · Sin tee no hay HCP para su match')
+    expect(sePuedeIniciar(filasParaJugar(entrada))).toBe(false)
+  })
+
+  it('«Por confirmar» no lleva el «!» rojo: una fila que no bloquea se dibuja por confirmar', () => {
+    const s = seccionesDeRevisar(filasParaJugar(ryder({ inscritos: 12, grupos: HORAS.map((h, i) => match(i + 1, h)), abierta: false, sinTee: ['Jugador 9'] })))
+    expect(s.porConfirmar.map((f) => f.estado)).toEqual(['por_confirmar'])
+  })
+})
+
+describe('Revisar: los sin índice que se dan por vistos son los que la pantalla nombra', () => {
+  const sinIndice = { 3: { profiles: { name: 'Jugador 3', indice: null }, handicap_at_registration: null } }
+
+  it('cerrada y armada: «Tees y HCP» lo dice entero (tee + índice) y solo ese queda visto; abierta sin armar no lo nombra y no queda visto', () => {
+    const armada = filasParaJugar(ryder({ inscritos: 12, grupos: HORAS.map((h, i) => match(i + 1, h)), abierta: false, sinTee: ['Jugador 9'], cambios: sinIndice, whsNeto: true }))
+    const tees = armada.find((f) => f.clave === 'tees_y_hcp')!
+    expect(tees.detalle).toBe('Falta el tee de Jugador 9 · Sin índice: Jugador 3. Jugará con índice 0. Corrígelo en la lista de jugadores.')
+    expect(sinIndiceVistosEnRevisar(armada)).toEqual(['j3'])
+
+    const esperando = filasParaJugar(ryder({ inscritos: 12, grupos: [], abierta: true, cambios: sinIndice, whsNeto: true }))
+    expect(esperando.find((f) => f.clave === 'tees_y_hcp')).toMatchObject({ estado: 'todavia_no', detalle: 'Se confirman al cerrar la inscripción' })
+    expect(sinIndiceVistosEnRevisar(esperando)).toEqual([])
   })
 })

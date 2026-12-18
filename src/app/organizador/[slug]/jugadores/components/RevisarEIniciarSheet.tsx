@@ -3,7 +3,7 @@
 import type { CSSProperties } from 'react'
 import { BottomSheet } from '@/components/ui/BottomSheet'
 import { ArrowLeft } from '@/components/icons'
-import { seccionesDeRevisar, type DondeSeArregla, type FilaParaJugar } from '@/lib/data/tournaments/para-jugar'
+import { seccionesDeRevisar, sePuedeIniciar, type DondeSeArregla, type FilaParaJugar } from '@/lib/data/tournaments/para-jugar'
 import { MarcaDeEstado } from './panel-v4/FilaDelPanel'
 import { LineaDelInicio } from './panel-v4/PieDeInicio'
 
@@ -29,7 +29,7 @@ interface Props {
  */
 export function RevisarEIniciarSheet({ abierto, onCerrar, filas, fecha, ocupado, onElegir, onIniciar, errorDeLectura = null }: Props) {
   const secciones = filas ? seccionesDeRevisar(filas) : null
-  const habilitado = secciones != null && secciones.falta.length === 0 && !ocupado
+  const habilitado = filas != null && sePuedeIniciar(filas) && !ocupado
   return (
     <BottomSheet abierto={abierto} onCerrar={onCerrar} etiqueta="Revisar" pantallaCompleta>
       <header style={{ display: 'grid', gridTemplateColumns: '44px 1fr 44px', alignItems: 'center', minHeight: 56, padding: '0 8px', borderBottom: '1px solid var(--border)', background: 'var(--bg)', flex: 'none' }}>
@@ -58,7 +58,7 @@ export function RevisarEIniciarSheet({ abierto, onCerrar, filas, fecha, ocupado,
         )}
       </div>
 
-      <footer style={{ flex: 'none', background: 'var(--bg-surface)', borderTop: '1px solid var(--border)', padding: '12px 16px', paddingBottom: 'max(20px, env(safe-area-inset-bottom, 0px))', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
+      <footer style={{ flex: 'none', background: 'var(--bg-surface)', borderTop: '1px solid var(--border)', padding: '12px 20px', paddingBottom: 'max(20px, env(safe-area-inset-bottom, 0px))', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
         <LineaDelInicio fecha={fecha} />
         <button
           type="button"
@@ -66,7 +66,8 @@ export function RevisarEIniciarSheet({ abierto, onCerrar, filas, fecha, ocupado,
           disabled={!habilitado}
           aria-busy={ocupado}
           style={{
-            width: '100%', maxWidth: 640, height: 52, borderRadius: 12, border: 'none', font: 'inherit', fontSize: 16, fontWeight: 600,
+            // El mismo ancho que las filas (640 menos los 20 px de cada lado): el botón calza con ellas en cualquier pantalla.
+            width: '100%', maxWidth: 600, height: 52, borderRadius: 12, border: 'none', font: 'inherit', fontSize: 16, fontWeight: 600,
             background: habilitado ? 'var(--brand)' : 'var(--panel-boton-apagado)',
             color: habilitado ? '#1a1d24' : 'var(--text-2)',
             cursor: habilitado ? 'pointer' : 'not-allowed',
@@ -101,7 +102,9 @@ function Seccion({ id, titulo, nota, filas, onElegir }: {
 const ESTADO_LEIDO = { listo: 'Listo', falta: 'Falta', por_confirmar: 'Por confirmar', todavia_no: 'Todavía no' } as const
 
 function FilaDeRevisar({ fila, onElegir }: { fila: FilaParaJugar; onElegir: ((d: DondeSeArregla) => void) | null }) {
-  const conBoton = onElegir != null
+  // Sin dónde arreglarlo (un motivo que no es de ninguna pestaña) no se ofrece un botón que no lleva a nada.
+  const donde = fila.donde
+  const conBoton = onElegir != null && donde != null
   return (
     <li data-estado={fila.estado} data-testid={`revisar-${fila.clave}`} style={{ ...FILA, gridTemplateColumns: conBoton ? '28px minmax(0, 1fr) auto' : '28px minmax(0, 1fr)' }}>
       <MarcaDeEstado estado={fila.estado} pendientes={fila.pendientes} />
@@ -118,7 +121,7 @@ function FilaDeRevisar({ fila, onElegir }: { fila: FilaParaJugar; onElegir: ((d:
       {conBoton && (
         <button
           type="button"
-          onClick={() => onElegir(fila.donde ?? 'editar')}
+          onClick={() => onElegir(donde)}
           aria-label={`Elegir: ${fila.titulo}`}
           style={{ minHeight: 44, padding: '0 18px', borderRadius: 12, border: '1px solid var(--surface-border-strong)', background: 'var(--bg-surface)', color: 'var(--text)', font: 'inherit', fontWeight: 600, fontSize: 15, cursor: 'pointer' }}
         >
