@@ -137,7 +137,8 @@ export function filasParaJugar(e: EntradaParaJugar): FilaParaJugar[] {
       ? { estado: 'listo' as const, detalle: horas.length === 1 ? horas[0] : `${horas[0]} a ${horas[horas.length - 1]}` }
       : e.primeraSalida
         ? { estado: 'listo' as const, sugerido: true, detalle: e.intervaloMin ? `Desde ${e.primeraSalida}, cada ${e.intervaloMin} min` : `Desde ${e.primeraSalida}` }
-        : { estado: 'todavia_no' as const, detalle: `Se arman con los ${unidad[1]}` }),
+        // Con los grupos ya armados y sin hora, decir «se arman con los matches» contradice la fila de matches lista.
+        : { estado: 'todavia_no' as const, detalle: e.armados > 0 ? 'Sin hora de salida' : `Se arman con los ${unidad[1]}` }),
     bloquea: false,
     donde: 'grupos',
   }))

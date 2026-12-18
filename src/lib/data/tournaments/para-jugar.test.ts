@@ -150,3 +150,16 @@ describe('sin jugadores', () => {
     expect(por(filas, 'matches_y_anotadores')).toMatchObject({ estado: 'falta', detalle: 'Se necesitan al menos 2 jugadores aprobados' })
   })
 })
+
+describe('Salidas sin hora de primera salida', () => {
+  const sinPropuesta = (grupos: GrupoParaIniciar[]) => filasParaJugar({ ...ryder({ inscritos: 12, grupos, abierta: false }), primeraSalida: null, intervaloMin: null })
+
+  it('sin matches armados: se arman con los matches', () => {
+    expect(por(sinPropuesta([]), 'salidas')).toMatchObject({ estado: 'todavia_no', bloquea: false, detalle: 'Se arman con los matches' })
+  })
+  it('con matches armados y sin horas: «Sin hora de salida», no bloquea ni contradice la fila de matches', () => {
+    const filas = sinPropuesta([1, 2, 3, 4, 5, 6].map((i) => match(i, null as unknown as string)))
+    expect(por(filas, 'salidas')).toMatchObject({ estado: 'todavia_no', bloquea: false, detalle: 'Sin hora de salida' })
+    expect(por(filas, 'matches_y_anotadores').estado).toBe('listo')
+  })
+})
