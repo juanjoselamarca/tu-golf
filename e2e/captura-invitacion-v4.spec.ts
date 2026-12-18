@@ -22,7 +22,7 @@ type Cuerpo = Record<string, unknown> & { tournament: Record<string, unknown>; c
 async function telefono(browser: Browser, baseURL: string | undefined, tema: Tema, conSesion: boolean): Promise<Page> {
   const ctx = await browser.newContext({
     viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, baseURL,
-    colorScheme: tema === 'oscuro' ? 'dark' : 'light', ...(conSesion ? { storageState: 'e2e/.auth/user.json' } : {}),
+    colorScheme: tema === 'oscuro' ? 'dark' : 'light', storageState: conSesion ? 'e2e/.auth/user.json' : { cookies: [], origins: [] },
   })
   await ctx.addInitScript((t) => { try { localStorage.setItem('golfers-theme', t) } catch { /* sin storage */ } }, tema === 'oscuro' ? 'dark' : 'light')
   return ctx.newPage()

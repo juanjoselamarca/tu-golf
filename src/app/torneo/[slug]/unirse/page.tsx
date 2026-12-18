@@ -80,7 +80,9 @@ export default function UnirsePage() {
           </Link>
         )}
       </div>
-      <div style={{ maxWidth: '480px', margin: '0 auto', padding: ficha ? '4px 20px 0' : '32px 20px' }}>
+      {/* Con la invitación, la columna llena la pantalla: en un torneo de pocas filas el pie «Inscribirme» queda abajo,
+          junto al pulgar, y no flotando a media pantalla (56 px: la fila de «← Volver al torneo»). */}
+      <div style={ficha ? COLUMNA_DE_LA_INVITACION : { maxWidth: '480px', margin: '0 auto', padding: '32px 20px' }}>
         {!(tournament && ficha) && (
           <h1 style={{ fontFamily: '"Playfair Display", serif', fontSize: '26px', color: 'var(--text)', fontWeight: 700, margin: '0 0 24px' }}>
             Inscribirse al torneo
@@ -116,7 +118,8 @@ export default function UnirsePage() {
           <>
             <FichaDeLaInvitacion nombre={tournament.name} ficha={ficha} />
 
-            <div style={{ marginTop: '20px' }}>
+            {/* Sin envoltorio: el pie «Inscribirme» es sticky y necesita a toda la columna como contenedor. */}
+            <div aria-hidden="true" style={{ height: '20px' }} />
             {avisoDeError}
 
             {comite && comiteAvisa ? (
@@ -182,10 +185,14 @@ export default function UnirsePage() {
             ) : (
               <PieDeInscripcion profile={profile} inscribing={inscribing} onInscribirse={handleInscribirse} />
             )}
-            </div>
           </>
         )}
       </div>
     </div>
   )
 }
+
+const COLUMNA_DE_LA_INVITACION = {
+  maxWidth: '480px', margin: '0 auto', padding: '4px 20px 0', display: 'flex', flexDirection: 'column',
+  minHeight: 'calc(100dvh - var(--navbar-height, 0px) - var(--bottom-nav-height, 0px) - 56px)',
+} as const

@@ -44,7 +44,7 @@ const NOTA: CSSProperties = { margin: '0 0 10px', fontSize: 15, lineHeight: 1.4,
  * botón «Jugar» sobresale de la barra y no puede tapar «Inscribirme». Sin barra, el área segura del teléfono.
  */
 const PIE: CSSProperties = {
-  position: 'sticky', bottom: 'var(--bottom-nav-height, 0px)', zIndex: 1, margin: '0 -20px',
+  position: 'sticky', bottom: 'var(--bottom-nav-height, 0px)', zIndex: 1, margin: 'auto -20px 0',
   padding: '14px 20px max(calc(14px + min(24px, var(--bottom-nav-height, 0px))), calc(14px + env(safe-area-inset-bottom, 0px) - var(--bottom-nav-height, 0px)))',
   background: 'var(--bg-surface)', borderTop: '1px solid var(--border)',
 }

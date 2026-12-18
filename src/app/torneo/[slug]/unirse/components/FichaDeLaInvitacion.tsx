@@ -26,15 +26,15 @@ export function FichaDeLaInvitacion({ nombre, ficha }: { nombre: string; ficha: 
         {frase && <p style={{ margin: '6px 0 0', fontSize: 15, lineHeight: 1.45, color: 'var(--text-2)' }}>{frase}</p>}
       </header>
       <dl style={{ margin: '8px 0 0', padding: 0 }}>
-        {filas.map((f) => (
-          <Fila key={f.clave} fila={f} />
+        {filas.map((f, i) => (
+          <Fila key={f.clave} fila={f} ultima={i === filas.length - 1} />
         ))}
       </dl>
     </section>
   )
 }
 
-function Fila({ fila }: { fila: FilaDeLaInvitacion }) {
+function Fila({ fila, ultima }: { fila: FilaDeLaInvitacion; ultima: boolean }) {
   if (fila.tipo === 'cupos') {
     const lleno = Math.min(1, fila.inscritos / fila.maximo)
     return (
@@ -53,7 +53,7 @@ function Fila({ fila }: { fila: FilaDeLaInvitacion }) {
     )
   }
   return (
-    <div style={FILA}>
+    <div style={ultima ? { ...FILA, borderBottom: 'none' } : FILA}>
       <dt style={CLAVE}>{fila.clave}</dt>
       <dd style={VALOR}>
         {fila.tipo === 'equipos' ? (
