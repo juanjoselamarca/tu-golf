@@ -67,9 +67,9 @@ function builder(table: string) {
   return b
 }
 const validarTee = vi.fn()
-vi.mock('@/lib/data/tournaments/tee-del-inscrito', () => ({
+vi.mock('@/lib/data/tournaments/tee-del-inscrito', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/data/tournaments/tee-del-inscrito')>()),
   validarTeeDelTorneo: (...a: unknown[]) => validarTee(...a),
-  MENSAJE_TEE_AJENO: 'Ese tee no es de la cancha del torneo. Elige otro.',
 }))
 vi.mock('@/lib/supabaseAdmin', () => ({ createAdminClient: () => ({ from: (t: string) => builder(t) }) }))
 
@@ -309,6 +309,21 @@ describe('guest-join · tee de salida', () => {
     expect(res.status).toBe(400)
     expect(await res.json()).toEqual({ error: 'invalid_tee', message: 'Ese tee no es de la cancha del torneo. Elige otro.' })
     expect(enrollPlayer).not.toHaveBeenCalled()
+  })
+
+  it('sin_rating: 400 con su propio mensaje en español y no inscribe', async () => {
+    validarTee.mockResolvedValue('sin_rating')
+    const res = await POST(req(undefined, { teeId: TEE }), params)
+    expect(res.status).toBe(400)
+    expect(await res.json()).toEqual({ error: 'invalid_tee', message: 'Ese tee no tiene rating ni slope. Elige otro.' })
+    expect(enrollPlayer).not.toHaveBeenCalled()
+  })
+
+  it('cancha sin ningún tee con rating: el formulario no manda tee y el invitado entra igual, sin tee', async () => {
+    const res = await POST(req(undefined, {}), params)
+    expect(res.status).toBe(200)
+    expect(validarTee).not.toHaveBeenCalled()
+    expect(ops.map(o => o.values)).toEqual([{ pending_user_id: GUEST }])
   })
 
   it('no se pudo leer el tee: 500 reintentable y no inscribe', async () => {

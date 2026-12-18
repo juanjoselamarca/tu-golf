@@ -32,7 +32,7 @@ import { signGuestToken, verifyGuestToken } from '@/lib/guest-token'
 import { pruebaDeInvitadoValida } from '@/lib/guest-identity'
 import { checkRateLimit, rateLimitHeaders } from '@/lib/rate-limit'
 import { esIndiceDeHandicapValido, MENSAJE_INDICE_FUERA_DE_RANGO } from '@/golf/handicap-index-range'
-import { MENSAJE_TEE_AJENO, validarTeeDelTorneo, type ValidacionDeTee } from '@/lib/data/tournaments/tee-del-inscrito'
+import { mensajeDeTeeInvalido, validarTeeDelTorneo, type ValidacionDeTee } from '@/lib/data/tournaments/tee-del-inscrito'
 import { captureError } from '@/lib/error-tracking'
 
 export const dynamic = 'force-dynamic'
@@ -184,7 +184,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ slug: st
     } catch (err) {
       return lecturaFallida(err, 'guest-join.tee')
     }
-    if (validacion !== 'ok') return NextResponse.json({ error: 'invalid_tee', message: MENSAJE_TEE_AJENO }, { status: 400 })
+    if (validacion !== 'ok') return NextResponse.json({ error: 'invalid_tee', message: mensajeDeTeeInvalido(validacion) }, { status: 400 })
   }
 
   // Inscribir como invitado

@@ -30,7 +30,7 @@ import { checkRateLimit, rateLimitHeaders } from '@/lib/rate-limit'
 import { courseDataDeInscripcion, esIndiceDeHandicapValido, MENSAJE_INDICE_FUERA_DE_RANGO } from '@/golf/handicap-index-range'
 import { colocarInscrito, prechequearAltaConGrupo } from '@/lib/data/tournaments/colocarInscrito'
 import { avisoDeTablaDeSi, alinearTeeYRefijarDelInscrito } from '@/lib/data/tournaments/tabla-si-del-match'
-import { MENSAJE_TEE_AJENO, validarTeeDelTorneo, type ValidacionDeTee } from '@/lib/data/tournaments/tee-del-inscrito'
+import { mensajeDeTeeInvalido, validarTeeDelTorneo, type ValidacionDeTee } from '@/lib/data/tournaments/tee-del-inscrito'
 import { cuerpoDeColocarFallido, leerTorneoParaColocar, respuestaDeColocar } from '@/lib/api/gestion-en-juego'
 
 export const dynamic = 'force-dynamic'
@@ -151,7 +151,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ slug: st
       void captureError(err, { context: 'api.organizador.players.validar_tee', meta: { slug: params.slug, teeId } })
       return NextResponse.json({ error: 'lookup_failed', message: 'No se pudo revisar el tee. Intenta de nuevo.' }, { status: 500 })
     }
-    if (validacion !== 'ok') return NextResponse.json({ error: 'invalid_tee', message: MENSAJE_TEE_AJENO }, { status: 400 })
+    if (validacion !== 'ok') return NextResponse.json({ error: 'invalid_tee', message: mensajeDeTeeInvalido(validacion) }, { status: 400 })
   }
 
   // Con grupo: ANTES de inscribir se valida todo lo que se sabe sin el jugador (torneo en juego de una ronda, grupo

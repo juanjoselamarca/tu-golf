@@ -80,7 +80,7 @@ function chain(result: { data: unknown; error: unknown }) {
 function setupMocks(opts: {
   tournament?: { id: string; course_id: string; organizer_id: string; status?: string; tees?: string | null; modo_juego?: string; hcp_calc_mode?: string } | null
   player?: { id: string; tee_id?: string | null; genero?: string | null } | null
-  courseTee?: { course_id: string } | null
+  courseTee?: { course_id: string; rating?: number | null; slope?: number | null } | null
   updateError?: { message: string } | null
 }) {
   let playerCall = 0
@@ -212,7 +212,7 @@ describe('PATCH /api/torneos/[slug]/players/[playerId]', () => {
     setupMocks({
       tournament: { id: TOURNAMENT_ID, course_id: 'course-abc', organizer_id: ORGANIZER_ID },
       player: { id: 'p1' },
-      courseTee: { course_id: 'course-abc' },
+      courseTee: { course_id: 'course-abc', rating: 71.2, slope: 128 },
     })
     const res = await PATCH(makeReq({ tee_id: VALID_TEE_ID }), { params: Promise.resolve({ slug: 'abc', playerId: 'p1' }) })
     expect(res.status).toBe(200)
@@ -230,12 +230,23 @@ describe('PATCH /api/torneos/[slug]/players/[playerId]', () => {
     expect(j.error).toBe('tee_belongs_to_other_course')
   })
 
+  it('409 en español si el tee del torneo no tiene slope (no da HCP) y no lo guarda', async () => {
+    setupMocks({
+      tournament: { id: TOURNAMENT_ID, course_id: 'course-abc', organizer_id: ORGANIZER_ID },
+      player: { id: 'p1' },
+      courseTee: { course_id: 'course-abc', rating: 71.2, slope: null },
+    })
+    const res = await PATCH(makeReq({ tee_id: VALID_TEE_ID }), { params: Promise.resolve({ slug: 'abc', playerId: 'p1' }) })
+    expect(res.status).toBe(409)
+    expect(await res.json()).toMatchObject({ error: 'Ese tee no tiene rating ni slope. Elige otro.', code: 'tee-sin-rating' })
+  })
+
   it('LB-24: acepta el tee de la carta hermana (rojo · Damas) y re-fija la tabla de SI del match', async () => {
     cartaPorTee.set(VALID_TEE_ID, 'course-abc-damas')
     setupMocks({
       tournament: { id: TOURNAMENT_ID, course_id: 'course-abc', organizer_id: ORGANIZER_ID },
       player: { id: 'p1' },
-      courseTee: { course_id: 'course-abc-damas' },
+      courseTee: { course_id: 'course-abc-damas', rating: 72.4, slope: 131 },
     })
     const res = await PATCH(makeReq({ tee_id: VALID_TEE_ID }), { params: Promise.resolve({ slug: 'abc', playerId: 'p1' }) })
     cartaPorTee.clear()
@@ -249,7 +260,7 @@ describe('PATCH /api/torneos/[slug]/players/[playerId]', () => {
     setupMocks({
       tournament: { id: TOURNAMENT_ID, course_id: 'course-abc', organizer_id: ORGANIZER_ID },
       player: { id: 'p1' },
-      courseTee: { course_id: 'course-abc' },
+      courseTee: { course_id: 'course-abc', rating: 71.2, slope: 128 },
     })
     const res = await PATCH(makeReq({ tee_id: VALID_TEE_ID }), { params: Promise.resolve({ slug: 'abc', playerId: 'p1' }) })
     expect(res.status).toBe(200)

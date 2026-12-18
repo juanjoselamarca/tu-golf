@@ -9,11 +9,11 @@ import { canchaDeLosTeesDelTorneo } from '@/golf/tournament-rounds'
 
 const TEE = '00000000-0000-4000-8000-0000000000aa'
 
-function svcConTeeDe(courseId: string | null) {
+function svcConTeeDe(courseId: string | null, ratings: { rating: number | null; slope: number | null } = { rating: 71.2, slope: 128 }) {
   const q: Record<string, unknown> = {}
   q.select = () => q
   q.eq = () => q
-  q.maybeSingle = async () => ({ data: courseId ? { course_id: courseId } : null, error: null })
+  q.maybeSingle = async () => ({ data: courseId ? { course_id: courseId, ...ratings } : null, error: null })
   return { from: () => q } as never
 }
 
@@ -37,6 +37,15 @@ describe('validarTeeDelTorneo — valida contra la cancha de los tees del torneo
   it('la carta hermana (damas) de la cancha del torneo vale', async () => {
     mockContexto.mockResolvedValue({ teesDelTorneo: null, courseTees: [], cartaPorTee: new Map([[TEE, 'cancha-A-damas']]) })
     expect(await validarTeeDelTorneo(svcConTeeDe('cancha-A-damas'), { course_id: 'cancha-A' }, TEE)).toBe('ok')
+  })
+
+  it('un tee del torneo sin rating o sin slope: sin_rating (el mismo predicado de los selectores)', async () => {
+    expect(await validarTeeDelTorneo(svcConTeeDe('cancha-A', { rating: 71.2, slope: null }), { course_id: 'cancha-A' }, TEE)).toBe('sin_rating')
+    expect(await validarTeeDelTorneo(svcConTeeDe('cancha-A', { rating: null, slope: 128 }), { course_id: 'cancha-A' }, TEE)).toBe('sin_rating')
+  })
+
+  it('un tee ajeno sin rating sigue siendo otra_cancha (lo ajeno manda)', async () => {
+    expect(await validarTeeDelTorneo(svcConTeeDe('cancha-B', { rating: null, slope: null }), { course_id: 'cancha-A' }, TEE)).toBe('otra_cancha')
   })
 
   it('id que no es uuid o tee inexistente: no_existe', async () => {

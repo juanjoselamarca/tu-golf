@@ -9,14 +9,22 @@ import { contextoTeesDelTorneo } from './tabla-si-del-match'
 import { torneoSinEmpezar } from '@/golf/tournament-status'
 import { canchaDeLosTeesDelTorneo } from '@/golf/tournament-rounds'
 import { elTeeDecideElHcp, faltaElTeeDelHcp, type InscritoConTee } from '@/golf/courses/jugadores-sin-tee'
+import { teeConRatings } from '@/golf/courses/resolve-player-tee'
 
-export type ValidacionDeTee = 'ok' | 'no_existe' | 'otra_cancha'
+export type ValidacionDeTee = 'ok' | 'no_existe' | 'otra_cancha' | 'sin_rating'
 
 export const MENSAJE_TEE_AJENO = 'Ese tee no es de la cancha del torneo. Elige otro.'
+
+/** Un tee sin rating o slope no da HCP: los selectores no lo ofrecen (`teeConRatings`) y el servidor tampoco lo guarda. */
+export const MENSAJE_TEE_SIN_RATING = 'Ese tee no tiene rating ni slope. Elige otro.'
+
+/** El mensaje en español de un tee que no se guarda (nunca 'ok'). */
+export const mensajeDeTeeInvalido = (v: Exclude<ValidacionDeTee, 'ok'>) => (v === 'sin_rating' ? MENSAJE_TEE_SIN_RATING : MENSAJE_TEE_AJENO)
 
 /**
  * Un error de lectura LANZA: «no pude preguntar» no es «tee ajeno». La cancha es la de los tees del torneo
  * (`canchaDeLosTeesDelTorneo`, la misma del gate de inicio): el caller pasa el torneo, nunca un course_id suelto.
+ * Un tee del torneo sin rating o slope es 'sin_rating' (el mismo predicado de los selectores, `teeConRatings`).
  */
 export async function validarTeeDelTorneo(
   svc: Pick<SupabaseClient, 'from'>,
@@ -26,11 +34,13 @@ export async function validarTeeDelTorneo(
   const courseId = canchaDeLosTeesDelTorneo(torneo)
   const id = z.string().uuid().safeParse(teeId)
   if (!id.success) return 'no_existe'
-  const { data, error } = await svc.from('course_tees').select('course_id').eq('id', id.data).maybeSingle()
+  const { data, error } = await svc.from('course_tees').select('course_id, rating, slope').eq('id', id.data).maybeSingle()
   if (error) throw error
   if (!data) return 'no_existe'
-  if ((data as { course_id: string }).course_id === courseId) return 'ok'
-  return (await contextoTeesDelTorneo(svc, courseId, null)).cartaPorTee.has(id.data) ? 'ok' : 'otra_cancha'
+  const tee = data as { course_id: string; rating: number | null; slope: number | null }
+  const delTorneo = tee.course_id === courseId || (await contextoTeesDelTorneo(svc, courseId, null)).cartaPorTee.has(id.data)
+  if (!delTorneo) return 'otra_cancha'
+  return teeConRatings(tee) ? 'ok' : 'sin_rating'
 }
 
 /** El PATCH no quita el tee si eso deja al jugador sin HCP (409 con este texto, que el panel muestra en su fila). */
