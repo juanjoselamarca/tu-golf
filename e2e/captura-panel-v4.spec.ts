@@ -88,9 +88,18 @@ test('panel v4: fotos 390 px claro y oscuro de las pantallas 4, 8 y 10', async (
     slug: `e2e-panel-v4-${sufijo()}`, nombre: 'LB Open 2026', organizer_id: org, torneo_primero: ryder.tournamentId, torneo_segundo: ph.tournamentId,
   }).select('id'))
 
-  for (const [n, s] of [['04', abierta], ['08', cerrada], ['10', ryder]] as const) {
-    copyFileSync(join(MOCKUP, `v4-${n}.png`), join(DIR, `${n}-mockup.png`))
-    for (const tema of TEMAS) {
+  // Borrador sin inscritos de stroke play individual (sin mockup: la revisión pidió ver el caso vacío), solo en claro.
+  const vacio = await sembrarTorneoAbierto({
+    organizerId: org, registro: torneos, slugPrefijo: 'e2e-panel-v4', nombre: 'Medal de los sábados', formato: 'match_play', grupos: [],
+  })
+  await sinError('borrador stroke play', admin.from('tournaments').update({
+    format: 'stroke_play', formato_juego: 'stroke_play', status: 'draft', date_start: fecha, max_players: null,
+  }).eq('id', vacio.tournamentId).select('id'))
+
+  const fotos = [['04', abierta, TEMAS], ['08', cerrada, TEMAS], ['10', ryder, TEMAS], ['borrador-vacio', vacio, ['claro']]] as const
+  for (const [n, s, temas] of fotos) {
+    if (n !== 'borrador-vacio') copyFileSync(join(MOCKUP, `v4-${n}.png`), join(DIR, `${n}-mockup.png`))
+    for (const tema of temas) {
       const p = await telefono(browser, baseURL, tema)
       await p.goto(`/organizador/${s.slug}/jugadores`)
       await expect(p.getByTestId('panel-para-jugar').getByText(/\d+ de \d+/)).toBeVisible({ timeout: 30_000 })
