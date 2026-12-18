@@ -13,6 +13,7 @@ import { COPY_POR_EQUIPOS, esCopaPorEquipos } from '@/golf/torneo/copa-por-equip
 import { TABLA_STABLEFORD_OFICIAL } from '@/golf/core/stableford-score'
 import { LLAVES_DE_MATCH_PLAY_VISIBLES, modoDeMatchPlayEfectivo, type ModoDeMatchPlay } from '@/lib/draft/modos-de-match-play'
 import { FORMATOS_DEL_TORNEO } from './formatos'
+import { hayErrorEn, SECTION_KEYS, seccionDeMasOpciones } from '../section-keys'
 
 export interface OpcionDeVariante<V extends string> {
   value: V
@@ -99,3 +100,19 @@ export function lineaDeLoElegido(
   if (formatoConJuegan(format) && juegan(config.categories) === 'por_categorias') partes.push('por categorías')
   return partes.join(' · ')
 }
+
+/**
+ * ¿«Más opciones» muestra la tabla de puntos del Stableford? Se apaga junto con «Puntos por hoyo»
+ * (`PUNTOS_STABLEFORD_VISIBLES`): el motor siempre cuenta con la oficial. Vuelve si el borrador ya trae otra tabla o
+ * un error o bloqueo ahí, para poder verlo y corregirlo (si no, el pie nombraría un campo escondido).
+ */
+export function tablaStablefordVisible(
+  pointsTable: StablefordConfig['points_table'] | null | undefined,
+  errores: Parameters<typeof hayErrorEn>[0],
+  bloqueos: ReadonlyArray<{ field?: string | null }>,
+): boolean {
+  return PUNTOS_STABLEFORD_VISIBLES || !sonPuntosOficiales(pointsTable)
+    || hayErrorEn(errores, SECTION_KEYS.stableford)
+    || bloqueos.some((b) => seccionDeMasOpciones(b.field) === 'mas-stableford')
+}
+

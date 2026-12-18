@@ -3,7 +3,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { VariantesIndividuales } from './VariantesDelFormato'
-import { juegan, lineaDeLoElegido, PUNTOS_STABLEFORD_VISIBLES, varianteMatchPlay, VARIANTES_MATCH_PLAY } from './variantes'
+import { tablaStablefordVisible, juegan, lineaDeLoElegido, PUNTOS_STABLEFORD_VISIBLES, varianteMatchPlay, VARIANTES_MATCH_PLAY } from './variantes'
 import type { TournamentConfig } from '@/lib/draft/types'
 
 const cat = (id: string, name: string) => ({ id, name, handicap_min: null, handicap_max: null, gender: null, default_tee_color: '' })
@@ -100,3 +100,19 @@ describe('variantes.ts', () => {
     expect(lineaDeLoElegido(cfg('scramble', []))).toBe('Scramble · Neto')
   })
 })
+
+describe('tablaStablefordVisible (Más opciones)', () => {
+  const sinErrores = { byPath: {}, sectionMessages: {} }
+  const oficial = { double_or_worse: 0, bogey: 1, par: 2, birdie: 3, eagle: 4, albatross_or_better: 5 }
+  it('con la tabla oficial y sin errores, escondida', () => {
+    expect(tablaStablefordVisible(oficial, sinErrores, [])).toBe(false)
+    expect(tablaStablefordVisible(undefined, sinErrores, [])).toBe(false)
+  })
+  it('vuelve con otra tabla, un error del servidor o un bloqueo del validador', () => {
+    expect(tablaStablefordVisible({ ...oficial, eagle: 5, albatross_or_better: 8 }, sinErrores, [])).toBe(true)
+    expect(tablaStablefordVisible(oficial, { byPath: { 'stableford_config.points_table.par': 'x' }, sectionMessages: {} }, [])).toBe(true)
+    expect(tablaStablefordVisible(oficial, sinErrores, [{ field: 'stableford_config' }])).toBe(true)
+    expect(tablaStablefordVisible(oficial, sinErrores, [{ field: 'name' }])).toBe(false)
+  })
+})
+

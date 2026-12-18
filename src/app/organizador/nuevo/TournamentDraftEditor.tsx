@@ -46,7 +46,7 @@ import { AdminsSection, type Collaborator as AdminCollaborator } from './section
 import { BarraDePasos } from './pasos/BarraDePasos'
 import { HojaVerEjemplo } from './pasos/HojaVerEjemplo'
 import { VariantesIndividuales } from './pasos/VariantesDelFormato'
-import { formatoConJuegan, PUNTOS_STABLEFORD_VISIBLES, sonPuntosOficiales } from './pasos/variantes'
+import { formatoConJuegan, sonPuntosOficiales, tablaStablefordVisible } from './pasos/variantes'
 import { isTeamFormat } from '@/golf/formats'
 import { PasoBasico } from './pasos/PasoBasico'
 import { PasoCancha } from './pasos/PasoCancha'
@@ -212,11 +212,7 @@ export default function TournamentDraftEditor({
     setCampoPendiente('categories')
   }, [])
   const puntosPropios = puntosPropiosElegidos || !sonPuntosOficiales(config?.stableford_config?.points_table)
-  // La tabla de puntos del Stableford se apaga junto con «Puntos por hoyo» (`PUNTOS_STABLEFORD_VISIBLES`): el motor
-  // siempre cuenta con la oficial. Vuelve a verse si el borrador ya trae otra tabla o un error ahí, para poder verlo
-  // y corregirlo (si no, el pie nombraría un campo escondido).
-  const tablaStablefordVisible = PUNTOS_STABLEFORD_VISIBLES || !sonPuntosOficiales(config?.stableford_config?.points_table)
-    || hayErrorEn(errors, SECTION_KEYS.stableford) || bloqueos.some((b) => b.field === 'stableford_config')
+  const mostrarTablaStableford = tablaStablefordVisible(config?.stableford_config?.points_table, errors, bloqueos)
 
   const handlePreview = useCallback(() => setPreviewOpen(true), [])
   const handlePreviewClose = useCallback(() => setPreviewOpen(false), [])
@@ -366,7 +362,7 @@ export default function TournamentDraftEditor({
                     <MatchPlaySection config={config} applyChange={applyChangeManual} variante="llaves" />
                     <FieldErrors keys={SECTION_KEYS.matchPlay} sectionMessages={sectionMessages} />
                   </div>
-                  {tablaStablefordVisible && (
+                  {mostrarTablaStableford && (
                     <div id="mas-stableford" style={cajaDeSeccionStyle}>
                       <StablefordSection config={config} applyChange={applyChangeManual} />
                       <FieldErrors keys={SECTION_KEYS.stableford} sectionMessages={sectionMessages} />
