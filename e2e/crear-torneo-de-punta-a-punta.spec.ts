@@ -278,6 +278,8 @@ test('un club de varios recorridos: crear el torneo en Rocas combinando el Roja 
   const vuelta = page.getByRole('group', { name: /^Back 9 · In/ })
   await expect(ida.getByRole('button', { name: 'Azul', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await expect(vuelta.getByRole('button', { name: 'Blanca', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  // El nueve que no se puede de vuelta dice por qué en pantalla.
+  await expect(vuelta.getByText('Azul ya es el Front 9: no se repite.')).toBeVisible()
   await capturar(page, '11-paso-cancha-combinar')
 
   await ida.getByRole('button', { name: 'Roja', exact: true }).click()
@@ -320,6 +322,14 @@ test('paso «Cancha» de otros clubes: 9 hoyos combinando, Marbella, Las Brisas 
   await elegirCanchaEnElPaso(page, 'Brisas De Santo', /^C\.G\. Las Brisas De Santo Domingo/)
   await expect(page.getByTestId('paso-cancha-club')).toContainText('recorridos')
   await capturar(page, '11-paso-cancha-brisas')
+
+  // En 18 hoyos: Las Brisas combina con Front 9 y Back 9; Marbella, sin juego limpio de nueves, solo ofrece sus fichas.
+  await page.getByRole('group', { name: 'Hoyos' }).getByRole('button', { name: '18 hoyos', exact: true }).click()
+  await expect(page.getByRole('group', { name: /^Back 9 · In/ })).toBeVisible()
+  await capturar(page, '11-paso-cancha-brisas-18-hoyos')
+  await elegirCanchaEnElPaso(page, 'Marbella', /^Marbella C\.C\./)
+  await expect(page.getByRole('group', { name: /^Back 9 · In/ })).toHaveCount(0)
+  await capturar(page, '11-paso-cancha-marbella-18-hoyos')
 
   // La ficha manual (no FedeGolf) no se combina: se elige entera y el paso avisa lo que le falta.
   await elegirCanchaEnElPaso(page, 'Rocas de Santo', /^Club de Golf Rocas de Santo Domingo/)
