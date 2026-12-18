@@ -48,6 +48,9 @@ describe('resumenDeLosEquipos', () => {
   it('con trío', () => {
     expect(resumenDeLosEquipos(armar(7, 'trio'), { ...d, aprobados: 7 }).detalle).toBe('Armamos 2 parejas y un equipo de 3.')
   })
+  it('con 3 inscritos y el trío: un solo equipo, sin «0 parejas»', () => {
+    expect(resumenDeLosEquipos(armar(3, 'trio'), { ...d, aprobados: 3, cupo: 3 }).detalle).toBe('Armamos un equipo de 3.')
+  })
   it('esperando pareja', () => {
     expect(resumenDeLosEquipos(armar(7, 'esperar'), { ...d, aprobados: 7 }).detalle).toBe('Armamos 3 parejas con su salida. Jugador 7 espera pareja.')
   })

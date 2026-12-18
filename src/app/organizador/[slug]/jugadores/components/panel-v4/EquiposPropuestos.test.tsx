@@ -67,6 +67,28 @@ describe('EquiposPropuestos (pantalla 12)', () => {
     expect(elegir).toHaveBeenCalledWith(null)
   })
 
+  it('el equipo de 3 lleva la marca «· de 3»; las parejas no', () => {
+    montar({ filas: [fila(1), fila(2, { jugadores: 'Jugador 3, Jugador 4 y Jugador 5', trio: true })] })
+    const marcas = screen.getAllByTestId('marca-del-trio')
+    expect(marcas).toHaveLength(1)
+    expect(screen.getAllByTestId('equipo-propuesto')[1].textContent).toContain('Pareja 2 · de 3')
+  })
+
+  it('lector de pantalla: la cifra, «sin dato» si es «—» y «leyendo» mientras se lee', () => {
+    montar({ filas: [fila(1), fila(2, { cifra: '—' }), fila(3, { cifra: '' })] })
+    const sr = Array.from(document.querySelectorAll('.sr-only')).map((e) => e.textContent)
+    expect(sr).toEqual([', HCP 5.4', ', HCP sin dato', ', HCP leyendo'])
+  })
+
+  it('mientras se escribe «Usar»: la pregunta del trío no se puede tocar ni dice «Sumando…» (elegir no escribe)', () => {
+    const elegir = vi.fn()
+    montar({ ocupado: true, sinEquipo: ['Jugador 5'], trio: { aprobados: 5, nombre: 'Jugador 5', conOficial: true, eleccion: null, equipo: null, elegir } })
+    expect(document.body.textContent).not.toContain('Sumando')
+    fireEvent.click(screen.getByTestId('trio-sumar'))
+    fireEvent.click(screen.getByTestId('trio-esperar'))
+    expect(elegir).not.toHaveBeenCalled()
+  })
+
   it('sin HCP leído: ofrece reintentar', () => {
     const p = montar({ errorDeHcp: true })
     fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }))

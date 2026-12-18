@@ -37,7 +37,10 @@ interface PropsDeLaPregunta {
   nombre: string
   /** El trío juega con la asignación oficial de 3 (`trioConHandicap` sin número a mano); si no, su HCP va a mano. */
   conOficial: boolean
+  /** Hay algo escribiéndose: no se elige nada mientras tanto. */
   ocupado: boolean
+  /** La escritura en curso es la de sumarlo (dice «Sumando…»). En la propuesta elegir no escribe: nunca. */
+  sumando?: boolean
   /** Lo que ya eligió: null = la pregunta. */
   elegido: { texto: string } | null
   onSumar: () => void
@@ -47,7 +50,7 @@ interface PropsDeLaPregunta {
 }
 
 /** «¿Qué hacemos con Jugador 7?»: sumarlo a un equipo de 3 o esperar. Ya elegido, lo dice en una línea con «Cambiar». */
-export function PreguntaDelTrio({ nombre, conOficial, ocupado, elegido, onSumar, onEsperar, onCambiar }: PropsDeLaPregunta) {
+export function PreguntaDelTrio({ nombre, conOficial, ocupado, sumando = false, elegido, onSumar, onEsperar, onCambiar }: PropsDeLaPregunta) {
   if (elegido) {
     return (
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -71,7 +74,7 @@ export function PreguntaDelTrio({ nombre, conOficial, ocupado, elegido, onSumar,
     <div>
       <h3 style={{ margin: '12px 0 0', fontSize: 16, fontWeight: 600, color: 'var(--text)' }}>¿Qué hacemos con {nombre}?</h3>
       <FilaDelPanel
-        titulo={ocupado ? 'Sumando…' : `Sumarlo a un equipo de ${JUGADORES_DEL_TRIO}`}
+        titulo={sumando ? 'Sumando…' : `Sumarlo a un equipo de ${JUGADORES_DEL_TRIO}`}
         // Dos líneas como el mockup: «Lo puedes cambiar a mano» es la mitad del mensaje y no puede quedar tras un «…».
         detalle={<span style={{ minWidth: 0 }}>{conOficial ? `HCP del equipo: ${OFICIAL_DEL_TRIO}. Lo puedes cambiar a mano.` : 'Su HCP lo fijas a mano en la tarjeta del equipo.'}</span>}
         accion={{ tipo: 'tocar', onTocar: () => { if (!ocupado) onSumar() } }}
@@ -80,7 +83,7 @@ export function PreguntaDelTrio({ nombre, conOficial, ocupado, elegido, onSumar,
       <FilaDelPanel
         titulo="Esperar a un jugador más"
         detalle="Lo inscribes tú o entra con el link"
-        accion={{ tipo: 'tocar', onTocar: onEsperar }}
+        accion={{ tipo: 'tocar', onTocar: () => { if (!ocupado) onEsperar() } }}
         testId="trio-esperar"
       />
     </div>
@@ -106,6 +109,7 @@ export function TrioDeParejas({ aprobados, nombre, conOficial, ocupado, onSumar 
         nombre={nombre}
         conOficial={conOficial}
         ocupado={ocupado}
+        sumando={ocupado}
         elegido={esperando ? { texto: `Sin pareja: ${nombre}. Lo inscribes tú o entra con el link.` } : null}
         onSumar={onSumar}
         onEsperar={() => setEsperando(true)}

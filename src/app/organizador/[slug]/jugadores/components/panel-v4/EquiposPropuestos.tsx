@@ -1,7 +1,8 @@
 'use client'
 
 import type { CSSProperties } from 'react'
-import type { FilaDelEquipoPropuesto } from '../../hooks/equiposPropuestos'
+import { JUGADORES_DEL_TRIO } from '@/golf/torneo/trio-de-parejas'
+import { SIN_CIFRA, type FilaDelEquipoPropuesto } from '../../hooks/equiposPropuestos'
 import type { EleccionDelTrio } from '../../hooks/propuestaDeEquipos'
 import { AvisoDelTrio, PreguntaDelTrio } from '../TrioDeParejas'
 import { BotonCambiar, BotonUsar, NOTA_DE_LA_PROPUESTA, PantallaDePropuesta } from './PantallaDePropuesta'
@@ -71,7 +72,8 @@ export function EquiposPropuestos(p: Props) {
             <span style={{ minWidth: 0 }}>
               <span style={{ display: 'block', fontSize: 17, fontWeight: 600, lineHeight: '24px', color: 'var(--text)' }}>
                 {f.nombre}
-                {p.conHcp && <span className="sr-only">, {COLUMNA} {f.cifra || 'sin dato'}</span>}
+                {f.trio && <span data-testid="marca-del-trio" style={{ fontWeight: 400, color: 'var(--text-2)' }}> · de {JUGADORES_DEL_TRIO}</span>}
+                {p.conHcp && <span className="sr-only">, {COLUMNA} {f.cifra === '' ? 'leyendo' : f.cifra === SIN_CIFRA ? 'sin dato' : f.cifra}</span>}
               </span>
               <span style={{ ...LINEA, display: 'block' }}>{f.jugadores}</span>
               <span style={{ ...LINEA, display: 'block', fontSize: 14 }}>{f.hora ? `Sale ${f.hora} · ` : ''}{f.anota}</span>
