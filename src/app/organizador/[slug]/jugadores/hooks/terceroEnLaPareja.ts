@@ -49,6 +49,8 @@ export interface GrupoConHcp {
  *   `movido`: el jugador que se movió y adónde, si `grupos` se leyó ANTES del movimiento; con eso se sabe qué grupo
  *   quedó vacío. Un grupo vacío se limpia igual pero no se avisa: no hay equipo que revisar.
  *   `excepto`: se borra igual, pero su aviso lo da el llamador (el trío tiene uno propio).
+ * Devuelve `intentados` (los que tenían HCP y se intentó borrar) además de `borrados`: con una falla, el llamador sabe
+ * si el HCP viejo que quedó es el de SU grupo (`fallaEnElGrupo`).
  *
  * Ventana conocida: mover y borrar el HCP son dos escrituras (tablas distintas, sin RPC). Entre una y otra (unos
  * milisegundos) otra pantalla puede leer el equipo nuevo con el HCP viejo. No llega a jugarse: el inicio relee la base
@@ -63,17 +65,18 @@ export async function cambioQuienIntegraElEquipo(args: {
   onHandicapBorrado?: () => void
   excepto?: string
   movido?: { jugador: string; hacia: string | null }
-}): Promise<{ borrados: string[]; fallo: boolean }> {
+}): Promise<{ borrados: string[]; intentados: string[]; fallo: boolean }> {
   const { supabase, grupos, tocados, avisos, tournamentId, onHandicapBorrado, excepto, movido } = args
   const ids = new Set(tocados.filter((t): t is string => !!t))
   const conHcp = grupos.filter((g) => ids.has(g.id) && g.handicap_comite != null)
-  if (conHcp.length === 0) return { borrados: [], fallo: false }
+  const intentados = conHcp.map((g) => g.id)
+  if (conHcp.length === 0) return { borrados: [], intentados, fallo: false }
   try {
     await limpiarHandicapDelComite(supabase, conHcp.map((g) => g.id))
   } catch (e) {
     void captureError(e, { context: 'organizador.jugadores.cambio-del-equipo', meta: { tournamentId, grupos: conHcp.map((g) => g.id) } })
     avisos.showError('Falta borrar el HCP del equipo', `El cambio quedó, pero no se borró el HCP de ${unirNombres(conHcp.map((g) => g.name))}. Corrígelo en su campo "HCP".`)
-    return { borrados: [], fallo: true }
+    return { borrados: [], intentados, fallo: true }
   } finally {
     // Haya entrado o no, quien muestra el HCP relee lo que quedó en la base.
     onHandicapBorrado?.()
@@ -82,7 +85,12 @@ export async function cambioQuienIntegraElEquipo(args: {
     g.players != null && g.id !== movido?.hacia && g.players.filter((p) => p.player_id !== movido?.jugador).length === 0
   const avisar = conHcp.filter((g) => g.id !== excepto && !quedoVacio(g)).map((g) => g.name)
   if (avisar.length > 0) avisos.showWarning('Revisa el HCP del equipo', `Revisa el HCP de ${unirNombres(avisar)}: cambió quién lo integra.`)
-  return { borrados: conHcp.map((g) => g.id), fallo: false }
+  return { borrados: intentados, intentados, fallo: false }
+}
+
+/** ¿Quedó puesto el HCP viejo de este grupo porque su borrado falló? Ahí el error ya pidió corregirlo a mano. */
+export function fallaEnElGrupo(r: { intentados: readonly string[]; fallo: boolean }, grupoId: string | null | undefined): boolean {
+  return r.fallo && grupoId != null && r.intentados.includes(grupoId)
 }
 
 /**
@@ -92,7 +100,8 @@ export async function cambioQuienIntegraElEquipo(args: {
  *   2. `cambioQuienIntegraElEquipo` con origen y destino: el HCP del comité de los dos se borra.
  *   3. Avisa del HCP del trío: con un personalizado de parejas falta fijarlo a mano (sin él no se inicia); con el
  *      oficial, solo si se borró uno.
- * Si el paso 1 falla, lanza (el llamador avisa a su modo). Lo del HCP lo avisa acá y nunca lanza.
+ * Si el paso 1 falla, lanza (el llamador avisa a su modo). Lo del HCP lo avisa acá y nunca lanza; si el borrado falló en
+ * el grupo del trío, no va el aviso del paso 3 (contradiría el error que pide corregirlo a mano).
  */
 export async function sumarTerceroAPareja(args: {
   supabase: SupabaseClient
@@ -110,7 +119,9 @@ export async function sumarTerceroAPareja(args: {
     supabase, grupos: origen ? [origen, grupo] : [grupo], tocados: [origen?.id, grupo.id],
     avisos, tournamentId, onHandicapBorrado, excepto: grupo.id, movido: { jugador: playerId, hacia: grupo.id },
   })
-  if (r.fallo) return
+  // Si quedó puesto el HCP viejo del trío, el error ya pidió corregirlo: su aviso lo contradiría. Si falló otro grupo
+  // (el de origen), el trío igual necesita su aviso.
+  if (fallaEnElGrupo(r, grupo.id)) return
   const aviso = avisoDelHcpDelTrio(grupo.name, conOficial, r.borrados.includes(grupo.id))
   if (aviso) avisos.showWarning(aviso.titulo, aviso.detalle)
 }
