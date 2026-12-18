@@ -6,14 +6,16 @@
 //
 //   - `confirmado`: el organizador le eligió un tee (`players.tee_id`) que existe en la cancha.
 //   - `sugerido`:   sale de su categoría o del tee del torneo; se muestra con borde punteado y se confirma en un toque.
-//   - `sin_tee`:    ningún eslabón calza (torneo con tees manuales, o el tee del torneo no existe en la cancha).
+//   - `sin_tee`:    ningún eslabón calza (torneo con tees manuales, o el tee del torneo no existe en la cancha), o el
+//                   que calza no tiene rating o slope: el mismo criterio que frena el inicio (`faltaElTeeDelHcp`,
+//                   src/golf/courses/jugadores-sin-tee.ts), así la lista pide «Elegir tee» justo a los que frenan.
 //
 // Confirmar guarda `teeIdAConfirmar` en `players.tee_id`: es el id de la FILA que el motor ya está usando (rojo/F de
 // la carta DAMAS para una jugadora, no el rojo/M de la del torneo), así que el tee, el rating, el slope y el HCP no
 // cambian al confirmar. Siempre por id, nunca por nombre: «Rojo» y «Rojo Damas» no se confunden.
 
 import { inscritoAprobado } from '@/golf/tournament-status'
-import { playerGenderOf, resolvePlayerTee, type CourseTeeRow, type PlayerGenderSources } from './resolve-player-tee'
+import { playerGenderOf, resolvePlayerTee, teeConRatings, type CourseTeeRow, type PlayerGenderSources } from './resolve-player-tee'
 
 export interface InscritoParaTee extends PlayerGenderSources {
   id: string
@@ -42,7 +44,7 @@ export function teeDelInscrito(p: InscritoParaTee, t: TorneoParaTee): TeeDelInsc
     courseTees: t.courseTees,
     playerGender: playerGenderOf(p),
   })
-  if (!tee) return { estado: 'sin_tee' }
+  if (!teeConRatings(tee)) return { estado: 'sin_tee' }
   if (source === 'manual') return { estado: 'confirmado', tee }
   if (source === 'category' || source === 'global') return { estado: 'sugerido', tee, origen: source, teeIdAConfirmar: tee.id }
   return { estado: 'sin_tee' }

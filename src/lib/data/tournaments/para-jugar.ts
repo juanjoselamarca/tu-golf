@@ -12,7 +12,7 @@
 // Módulo PURO: lo usa el cliente.
 
 import { formatLabel } from '@/golf/core/rules'
-import { listaCorta } from '@/golf/torneo/gestion-en-juego'
+import { listaCorta, nombradosEnListaCorta } from '@/golf/torneo/gestion-en-juego'
 import { MIN_JUGADORES_PARA_INICIAR, MOTIVO_FALTAN_JUGADORES } from './motivo-para-no-iniciar'
 import type { ClaveDeChequeo, ItemDeChequeo, ListaDeChequeoDeInicio, PasoDondeSeArregla } from './lista-de-chequeo-de-inicio'
 
@@ -21,8 +21,8 @@ export type EstadoDeFila = 'listo' | 'falta' | 'por_confirmar' | 'todavia_no'
 
 export type ClaveParaJugar = 'torneo' | 'equipos' | 'salidas' | 'tees_y_hcp' | 'matches_y_anotadores'
 
-/** Dónde se arregla: una pestaña del panel o la edición del torneo. */
-export type DondeSeArregla = PasoDondeSeArregla | 'editar'
+/** Dónde se arregla: una pestaña del panel, la edición del torneo o la propuesta de matches (pantalla 7). */
+export type DondeSeArregla = PasoDondeSeArregla | 'editar' | 'propuesta'
 
 export interface EquipoDeLaFila {
   nombre: string
@@ -46,6 +46,11 @@ export interface FilaParaJugar {
   /** Solo la fila de equipos: los cuadrados con su nombre y cuántos tiene cada uno. */
   equipos: EquipoDeLaFila[] | null
   donde: DondeSeArregla | null
+  /**
+   * Ids de los sin índice que el detalle de esta fila NOMBRA (solo «Tees y HCP»). Iniciar desde «Revisar» los da por
+   * vistos (la ruta no vuelve a pedir confirmarlos); los que la fila no muestra, no.
+   */
+  sinIndiceNombrados: string[]
 }
 
 export interface EntradaParaJugar {
@@ -75,6 +80,8 @@ export interface EntradaParaJugar {
   teesSugeridos: number
   /** Nombres de los aprobados sin tee (la cancha tiene tees y ninguno les calza). */
   sinTee: string[]
+  /** Matches (o equipos) que la app propone armar con los inscritos sin ubicar; 0 = ninguna propuesta. */
+  propuestos: number
 }
 
 const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`
@@ -111,8 +118,8 @@ export function filasParaJugar(e: EntradaParaJugar): FilaParaJugar[] {
   const [el, los] = uno === 'pareja' ? ['la', 'las'] : ['el', 'los']
   const sinInscritos = items.some((i) => i.clave === 'inscritos' && i.bloquea)
   const filas: FilaParaJugar[] = []
-  const fila = (f: Omit<FilaParaJugar, 'sugerido' | 'pendientes' | 'equipos'> & Partial<FilaParaJugar>): FilaParaJugar =>
-    ({ sugerido: false, pendientes: null, equipos: null, ...f })
+  const fila = (f: Omit<FilaParaJugar, 'sugerido' | 'pendientes' | 'equipos' | 'sinIndiceNombrados'> & Partial<FilaParaJugar>): FilaParaJugar =>
+    ({ sugerido: false, pendientes: null, equipos: null, sinIndiceNombrados: [], ...f })
 
   // ── Torneo: siempre configurado (existe). Lo que bloquea sin fila propia (varias rondas, hoyo de salida, mínimo de
   // jugadores, hándicap de equipo) aparece acá, con el texto de la fuente única.
@@ -156,29 +163,36 @@ export function filasParaJugar(e: EntradaParaJugar): FilaParaJugar[] {
     donde: 'grupos',
   }))
 
-  // ── Tees y HCP: mientras la inscripción con link sigue abierta, todavía no; después, el que falta manda.
-  const itemsTee = de(CLAVES.tees_y_hcp)
-  const bloqueoTee = primerBloqueo(itemsTee)
-  const avisoTee = itemsTee.find((i) => !i.ok) ?? null
+  // ── Tees y HCP: mientras la inscripción con link sigue abierta, todavía no; después, el que falta manda. El detalle
+  // dice el tee y, aparte, los sin índice (entero en «Revisar»: lo que se ve ahí es lo que se da por visto al iniciar).
+  const bloqueoTee = primerBloqueo(de(CLAVES.tees_y_hcp))
   // Esperar el cierre solo mientras no hay nada armado: con grupos armados, lo que falta se dice ya.
   const esperando = teesEsperanElCierre(e)
+  const avisoIndice = e.lista.avisoSinIndice
+  const tee = bloqueoTee
+    ? { estado: 'falta' as const, texto: e.lista.motivoSinTee ?? bloqueoTee.detalle ?? bloqueoTee.titulo }
+    : e.sinTee.length > 0
+      ? { estado: 'falta' as const, texto: `Falta el tee de ${listaCorta(e.sinTee)}` }
+      : e.teesSugeridos > 0
+        ? { estado: 'por_confirmar' as const, pendientes: e.teesSugeridos, texto: `${plural(e.teesSugeridos, 'tee sugerido', 'tees sugeridos')} por confirmar` }
+        : null
   filas.push(fila({
     clave: 'tees_y_hcp',
     titulo: 'Tees y HCP',
     // Sin inscritos no hay tee que revisar: nunca ✓ (el aviso de los inscritos vive en la fila de matches).
     ...(sinInscritos
       ? { estado: 'todavia_no' as const, detalle: 'Cuando haya inscritos' }
-      : bloqueoTee
-      ? { estado: 'falta' as const, detalle: bloqueoTee.detalle ?? bloqueoTee.titulo }
-      : esperando
+      : esperando && !bloqueoTee
         ? { estado: 'todavia_no' as const, detalle: 'Se confirman al cerrar la inscripción' }
-        : e.sinTee.length > 0
-          ? { estado: 'falta' as const, detalle: `Falta el tee de ${listaCorta(e.sinTee)}` }
-          : e.teesSugeridos > 0
-            ? { estado: 'por_confirmar' as const, pendientes: e.teesSugeridos, detalle: `${plural(e.teesSugeridos, 'tee sugerido', 'tees sugeridos')} por confirmar` }
-            : avisoTee
-              ? { estado: 'falta' as const, detalle: avisoTee.detalle ?? avisoTee.titulo }
-              : { estado: 'listo' as const, detalle: 'Todos con tee y HCP' }),
+        : tee || avisoIndice
+          ? {
+            estado: tee?.estado ?? 'falta',
+            pendientes: tee && 'pendientes' in tee ? tee.pendientes : null,
+            detalle: [tee?.texto, avisoIndice].filter(Boolean).join(' · '),
+            // Solo los que `avisoSinIndice` nombra (`listaCorta`: los 5 primeros); el «y N más» no es haberlos visto.
+            sinIndiceNombrados: avisoIndice ? nombradosEnListaCorta(e.lista.sinIndiceIds) : [],
+          }
+          : { estado: 'listo' as const, detalle: 'Todos con tee y HCP' }),
     bloquea: bloqueoTee != null,
     donde: 'inscritos',
   }))
@@ -194,13 +208,23 @@ export function filasParaJugar(e: EntradaParaJugar): FilaParaJugar[] {
     ? `Falta armar ${los} ${varios}`
     // Una línea: un nombre («Falta el match de Jugador 1», como «Falta el tee de Jugador 9») o cuántos.
     : (b.cantidad ?? 1) > 1 ? `Faltan ${b.cantidad} jugadores por ubicar` : `Falta ${el} ${uno} de ${b.detalle}`
+  const esperaLosTees = sinArmar && e.quienInscribe === 'comite' && (e.teesSugeridos > 0 || e.sinTee.length > 0)
+  // Hay inscritos sin ubicar y la app ya sabe dónde ponerlos (`propuestaDeMatches`): se confirma de un toque.
+  const proponer = !(sinArmar && esperando) && !esperaLosTees && e.propuestos > 0 && bloqueoArmado?.clave === 'todos_en_salida'
   filas.push(fila({
     clave: 'matches_y_anotadores',
     titulo,
     ...(sinArmar && esperando
       ? { estado: 'todavia_no' as const, detalle: 'Se arman al cerrar la inscripción' }
-      : sinArmar && e.quienInscribe === 'comite' && (e.teesSugeridos > 0 || e.sinTee.length > 0)
+      : esperaLosTees
         ? { estado: 'todavia_no' as const, detalle: 'Se arman cuando confirmes los tees' }
+        // La app ya los propone (pantalla 7): número dorado por confirmar y la fila abre la propuesta.
+        : proponer
+          ? {
+            estado: 'por_confirmar' as const,
+            pendientes: e.propuestos,
+            detalle: `${plural(e.propuestos, `${uno} propuesto`, `${varios} propuestos`)} por confirmar`,
+          }
         : bloqueoArmado
           ? {
             estado: 'falta' as const,
@@ -219,7 +243,7 @@ export function filasParaJugar(e: EntradaParaJugar): FilaParaJugar[] {
               detalle: anotador && !anotador.ok ? `${n}; cada jugador anota su tarjeta` : `${n}, cada uno con anotador`,
             }),
     bloquea: bloqueoArmado != null,
-    donde: 'grupos',
+    donde: proponer ? 'propuesta' : 'grupos',
   }))
 
   return filas
@@ -233,4 +257,35 @@ export function avanceParaJugar(filas: readonly FilaParaJugar[]): { listas: numb
 /** Se puede iniciar: ninguna fila bloquea (equivale a `lista.motivo === null`). */
 export function sePuedeIniciar(filas: readonly FilaParaJugar[]): boolean {
   return !filas.some((f) => f.bloquea)
+}
+
+export interface SeccionesDeRevisar {
+  /** Lo que impide iniciar (`bloquea`): mientras haya algo acá el botón queda gris. */
+  falta: FilaParaJugar[]
+  /** Sin terminar pero no impide iniciar (tee sin elegir, sin índice, salidas sin hora): se puede iniciar igual. */
+  porConfirmar: FilaParaJugar[]
+  listo: FilaParaJugar[]
+}
+
+/**
+ * La pantalla «Revisar» (diseño v4, pantalla 9) reparte las mismas filas del panel en tres grupos. La regla que separa
+ * «Falta» es `bloquea` (la de la ruta de inicio), nunca el dibujo: una fila roja que no bloquea va a «Por confirmar» y
+ * ahí se dibuja como tal (sin el «!» rojo: no impide iniciar).
+ */
+export function seccionesDeRevisar(filas: readonly FilaParaJugar[]): SeccionesDeRevisar {
+  return {
+    falta: filas.filter((f) => f.bloquea),
+    porConfirmar: filas
+      .filter((f) => !f.bloquea && f.estado !== 'listo')
+      .map((f) => (f.estado === 'falta' ? { ...f, estado: 'por_confirmar' as const } : f)),
+    listo: filas.filter((f) => !f.bloquea && f.estado === 'listo'),
+  }
+}
+
+/**
+ * Los sin índice que «Revisar» mostró (los que nombra alguna fila): iniciar desde ahí los da por vistos, y solo a
+ * ellos. Un sin índice que ninguna fila nombra lo vuelve a pedir la ruta (409 `confirmar-sin-indice`).
+ */
+export function sinIndiceVistosEnRevisar(filas: readonly FilaParaJugar[]): string[] {
+  return filas.flatMap((f) => f.sinIndiceNombrados)
 }

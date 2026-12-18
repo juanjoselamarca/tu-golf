@@ -41,8 +41,10 @@ export default defineConfig({
       name: 'mobile-chromium-auth',
       testMatch: [
         'captura-portada-evento-b.spec.ts',
+        'captura-revisar.spec.ts',
         'captura-panel-v4.spec.ts',
         'captura-tee-sugerido.spec.ts',
+        'torneo-matches-propuestos.spec.ts',
         'authenticated-flow.spec.ts',
         'ronda-flow.spec.ts',
         'ronda-scoring.spec.ts',

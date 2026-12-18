@@ -6,6 +6,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { z } from 'zod'
 import { contextoTeesDelTorneo } from './tabla-si-del-match'
+import { torneoSinEmpezar } from '@/golf/tournament-status'
+import { elTeeDecideElHcp, faltaElTeeDelHcp, type InscritoConTee } from '@/golf/courses/jugadores-sin-tee'
 
 export type ValidacionDeTee = 'ok' | 'no_existe' | 'otra_cancha'
 
@@ -24,4 +26,30 @@ export async function validarTeeDelTorneo(
   if (!data) return 'no_existe'
   if ((data as { course_id: string }).course_id === courseId) return 'ok'
   return (await contextoTeesDelTorneo(svc, courseId, null)).cartaPorTee.has(id.data) ? 'ok' : 'otra_cancha'
+}
+
+/** El PATCH no quita el tee si eso deja al jugador sin HCP (409 con este texto, que el panel muestra en su fila). */
+export const MENSAJE_QUITAR_TEE_SIN_HCP = 'Sin tee no hay HCP para su match. Elige otro tee en vez de quitarlo.'
+
+export interface TorneoDelTee {
+  status: string | null
+  course_id: string | null
+  tees: string | null
+  modo_juego: string | null
+  hcp_calc_mode: string | null
+}
+
+/**
+ * Con el torneo ya empezado, quitarle el tee a un jugador no puede dejarlo sin ninguno que sirva para su HCP
+ * (`faltaElTeeDelHcp`): el inicio ya no lo vuelve a revisar. Antes de iniciar lo frena el gate (`motivoSinTee`), y en
+ * gross o con HCP crudo el tee no cambia el resultado. Un error de lectura LANZA.
+ */
+export async function quitarElTeeLoDejaSinHcp(
+  svc: Pick<SupabaseClient, 'from'>,
+  torneo: TorneoDelTee,
+  inscrito: InscritoConTee,
+): Promise<boolean> {
+  if (torneoSinEmpezar(torneo.status) || !elTeeDecideElHcp(torneo.hcp_calc_mode, torneo.modo_juego)) return false
+  const { courseTees } = await contextoTeesDelTorneo(svc, torneo.course_id, torneo.tees)
+  return faltaElTeeDelHcp({ ...inscrito, tee_id: null }, courseTees, torneo.tees)
 }

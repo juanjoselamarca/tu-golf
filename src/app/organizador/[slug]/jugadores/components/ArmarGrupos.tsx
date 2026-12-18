@@ -86,7 +86,7 @@ function Armado({ players, groups, categories, tournament, avisar, secundario = 
     const delLado = (l: 'A' | 'B') => libres.filter((p) => ladoDeLaCategoria(p.category_id, lados) === l).length
     const [a, b] = [delLado('A'), delLado('B')]
     if (!lados || a === 0 || b === 0) return null
-    return <ArmadoRapido copa={{ libres: a + b, sinEquipo: libres.length - a - b, onArmar: () => void tapGuard(armarMatches) }} parejas={null} ocupado={ocupado} secundario={secundario} />
+    return <ArmadoRapido copa={{ libres: a + b, sinEquipo: libres.length - a - b, onArmar: () => void tapGuard(() => armarMatches()) }} parejas={null} ocupado={ocupado} secundario={secundario} />
   }
 
   const tamano = tamanoDelEquipo ?? deA

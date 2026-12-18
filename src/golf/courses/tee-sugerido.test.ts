@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { resolvePlayerTee, type CourseTeeRow } from './resolve-player-tee'
+import { faltaElTeeDelHcp } from './jugadores-sin-tee'
 import { teeDelInscrito, teePropioVuelveASugerido, teesPorConfirmar, type InscritoParaTee } from './tee-sugerido'
 
 // C.G. Los Leones (tarjeta del club): fila VARONES con su rojo/M, y la fila DAMAS hermana con rojo/F y blanco/F
@@ -63,6 +64,14 @@ describe('teeDelInscrito', () => {
   it('cancha sin tees cargados: nada que sugerir ni que confirmar', () => {
     const r = teeDelInscrito(inscrito({ id: 'j1' }), { tournamentTeesGlobal: 'Azul', courseTees: [] })
     expect(r).toEqual({ estado: 'sin_tee' })
+  })
+
+  it('un tee sin rating o slope es «sin tee», igual que para el gate de inicio (`faltaElTeeDelHcp`): ni se sugiere ni se da por confirmado', () => {
+    const sinRating: CourseTeeRow[] = [{ id: 'azul-m', nombre: 'Azul', rating: null as unknown as number, slope: 132, yardaje_total: 6573, genero: 'M' }]
+    const t = { tournamentTeesGlobal: 'Azul', courseTees: sinRating }
+    expect(teeDelInscrito(inscrito({ id: 'a', genero: 'M' }), t).estado).toBe('sin_tee')
+    expect(teeDelInscrito(inscrito({ id: 'a', genero: 'M', tee_id: 'azul-m' }), t).estado).toBe('sin_tee')
+    expect(faltaElTeeDelHcp({ genero: 'M' }, sinRating, 'Azul')).toBe(true)
   })
 
   it('nunca por prefijo: «Rojo» no toma «Rojo Damas»', () => {

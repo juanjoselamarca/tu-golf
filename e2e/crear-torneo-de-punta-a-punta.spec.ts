@@ -179,7 +179,7 @@ test('editar el torneo ya creado guarda el cambio, y el hándicap de juego se ca
 test('iniciar, anotar un hoyo y verlo en el leaderboard', async ({ page }) => {
   await page.goto(`/organizador/${slug}/jugadores`)
   await page.getByRole('button', { name: 'Revisar e iniciar' }).click()
-  const hoja = page.getByRole('dialog', { name: 'Iniciar torneo' })
+  const hoja = page.getByRole('dialog', { name: 'Revisar' })
   const confirmar = hoja.getByRole('button', { name: 'Iniciar torneo', exact: true })
   await expect(confirmar).toBeEnabled({ timeout: 20_000 })
   await capturar(page, 'punta-revisar-e-iniciar')
