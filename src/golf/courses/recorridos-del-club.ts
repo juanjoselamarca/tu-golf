@@ -27,6 +27,14 @@ export interface FichaDelCatalogo {
   esRecorridoHijo?: boolean
 }
 
+/**
+ * ¿La ficha se ofrece al armar un torneo? Activa y no recorrido hijo de 9 h (esos son del modelo de ronda libre).
+ * Fuente única del paso «Cancha»: la usan `recorridosDelClub` y el atajo de club de `PasoCancha`.
+ */
+export function seOfreceEnTorneo(f: Pick<FichaDelCatalogo, 'activa' | 'esRecorridoHijo'>): boolean {
+  return f.activa !== false && !f.esRecorridoHijo
+}
+
 /** Una forma de jugar el club que es una ficha entera («Antigua»), o una combinación que no arma juego de nueves. */
 export interface CanchaDelClub {
   nombre: string
@@ -84,7 +92,7 @@ export function recorridosDelClub(catalogo: readonly FichaDelCatalogo[], courseI
   let club = ''
   for (const f of catalogo) {
     if (f.fuente !== 'fedegolf' || f.fedegolfClubId !== clubId) continue
-    if ((f.activa === false || f.esRecorridoHijo) && f.id !== elegida.id) continue
+    if (!seOfreceEnTorneo(f) && f.id !== elegida.id) continue
     const oficial = clubOficial(f.nombre, { clubIdFedegolf: clubId })
     club = oficial.nombre
     const recorrido = oficial.recorrido ?? oficial.nombre

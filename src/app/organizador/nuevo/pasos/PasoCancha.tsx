@@ -21,7 +21,7 @@ import { aplicarCambioDeRonda, nuevaRondaDesde } from '@/lib/draft/rounds-defaul
 import { hoyoDeSalidaEfectivo, puedeSalirPorElDiez } from '@/golf/torneo/tarjeta-del-grupo'
 import { NOMBRE_DEL_NUEVE } from '@/golf/torneo/dos-formatos'
 import { excedeRondasDeTorneo } from '@/golf/tournament-rounds'
-import { recorridosDelClub } from '@/golf/courses/recorridos-del-club'
+import { recorridosDelClub, seOfreceEnTorneo } from '@/golf/courses/recorridos-del-club'
 import { SHARED_BALL_FORMAT_KEYS } from '@/golf/formats'
 import { formatLabel } from '@/golf/core/rules'
 import { unirNombres } from '@/golf/ronda-libre/juego-en-vivo'
@@ -99,7 +99,7 @@ function UnaRonda({ config, applyChange, courses, sugerida }: {
     fichaIds.length > 0 &&
     fichaIds.every((id) => {
       const ficha = courses.find((c) => c.id === id)
-      return ficha != null && ficha.activa !== false && !ficha.esRecorridoHijo && recorridosDelClub(courses, id) != null
+      return ficha != null && seOfreceEnTorneo(ficha) && recorridosDelClub(courses, id) != null
     })
 
   if (!ronda) return null

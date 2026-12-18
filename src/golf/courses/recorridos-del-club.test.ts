@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  combinacionAlCambiarIda, combinacionAlCombinar, recorridosDelClub, vueltaPosible, type FichaDelCatalogo,
+  combinacionAlCambiarIda, combinacionAlCombinar, recorridosDelClub, seOfreceEnTorneo, vueltaPosible, type FichaDelCatalogo,
 } from './recorridos-del-club'
 
 const ROCAS = 'C.G. Rocas De Santo Domingo'
@@ -114,5 +114,14 @@ describe('elegir los nueves', () => {
     const r = recorridosDelClub(sinBa, 'ab')!
     expect(vueltaPosible(r, 'Blanca', 'Azul')).toBe(false)
     expect(vueltaPosible(r, 'Blanca', 'Roja')).toBe(true)
+  })
+})
+
+describe('seOfreceEnTorneo', () => {
+  it('activa (o sin dato) y no hijo: sí; de baja o recorrido hijo: no', () => {
+    expect(seOfreceEnTorneo({})).toBe(true)
+    expect(seOfreceEnTorneo({ activa: true, esRecorridoHijo: false })).toBe(true)
+    expect(seOfreceEnTorneo({ activa: false })).toBe(false)
+    expect(seOfreceEnTorneo({ esRecorridoHijo: true })).toBe(false)
   })
 })
