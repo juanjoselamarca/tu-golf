@@ -3,8 +3,10 @@
 // Acá viven las reglas puras de la portada y del vínculo; los datos en src/lib/data/torneos-dos-formatos.ts.
 
 import { formatLabel } from '@/golf/core/rules'
+import { resolveFormatoJuego } from '@/golf/formats'
 import { torneoVisiblePublicamente } from '@/golf/tournament-status'
-import { hoyosDeLaRondaDelTorneo } from './tarjeta-del-grupo'
+import { MITAD_DE_LA_TARJETA, ROTULO_DEL_NUEVE } from './nueve-del-torneo'
+import { hoyosDeLaRondaDelTorneo, puedeSalirPorElDiez, type HoyoDeSalidaDelTorneo } from './tarjeta-del-grupo'
 
 /** Lo que la portada necesita de cada torneo. */
 export interface TorneoDeLaPortada {
@@ -13,6 +15,8 @@ export interface TorneoDeLaPortada {
   name: string
   status: string | null
   formato_juego: string | null
+  /** Respaldo de `formato_juego` en torneos viejos (`resolveFormatoJuego`). */
+  format: string | null
   modo_juego: string | null
   hole_count: number | null
   hoyo_inicio: number | null
@@ -69,14 +73,43 @@ export function ofreceHojaSoyJugador(args: { enEvento: EnEvento; puedeAnotar: bo
 export const NOMBRE_EVENTO_MAX = 80
 
 /**
- * «Hoyos 1-9», «Hoyos 10-18» o «18 hoyos». Los hoyos salen de `hoyosDeLaRondaDelTorneo` (la fuente del motor), así
- * que un 9 que no puede salir por el 10 dice lo que de verdad juega.
+ * FUENTE ÚNICA del nombre de cada nueve (las palabras salen de `ROTULO_DEL_NUEVE`/`MITAD_DE_LA_TARJETA`, `nueve-del-torneo.ts`). `hoyos` es el rótulo de la portada y del selector («Hoyos 1-9»); `jerga` es como
+ * se dice en la cancha (paso «Cancha» del diseño v4: «Front 9 · Out»). Jerga de golf, no se traduce.
  */
-export function etiquetaDeLosHoyos(t: Pick<TorneoDeLaPortada, 'hole_count' | 'hoyo_inicio' | 'formato_juego'>): string {
+export const NUEVES: Readonly<Record<HoyoDeSalidaDelTorneo, { hoyos: string; jerga: string }>> = {
+  1: { hoyos: 'Hoyos 1-9', jerga: `${ROTULO_DEL_NUEVE.front} · ${MITAD_DE_LA_TARJETA.front}` },
+  10: { hoyos: 'Hoyos 10-18', jerga: `${ROTULO_DEL_NUEVE.back} · ${MITAD_DE_LA_TARJETA.back}` },
+}
+
+/** El nombre en la cancha de cada nueve, por hoyo de salida (`NUEVES[h].jerga`). */
+export const NOMBRE_DEL_NUEVE: Readonly<Record<HoyoDeSalidaDelTorneo, string>> = { 1: NUEVES[1].jerga, 10: NUEVES[10].jerga }
+
+/**
+ * «Hoyos 1-9», «Hoyos 10-18» o «18 hoyos» (con `estilo: 'jerga'`, «Front 9 · Out» / «Back 9 · In»). Los hoyos salen de
+ * `hoyosDeLaRondaDelTorneo` (la fuente del motor) con el formato resuelto (`resolveFormatoJuego`), así que un 9 que no puede salir por el 10 dice lo que de verdad juega.
+ */
+export function etiquetaDeLosHoyos(
+  t: Pick<TorneoDeLaPortada, 'hole_count' | 'hoyo_inicio' | 'formato_juego' | 'format'>,
+  estilo: 'hoyos' | 'jerga' = 'hoyos',
+): string {
   const n = t.hole_count === 9 ? 9 : 18
   if (n === 18) return '18 hoyos'
-  const hoyos = hoyosDeLaRondaDelTorneo(t.hoyo_inicio, n, t.formato_juego)
-  return `Hoyos ${Math.min(...hoyos)}-${Math.max(...hoyos)}`
+  const salida: HoyoDeSalidaDelTorneo = Math.min(...hoyosDeLaRondaDelTorneo(t.hoyo_inicio, n, resolveFormatoJuego(t))) === 10 ? 10 : 1
+  return NUEVES[salida][estilo]
+}
+
+/**
+ * FUENTE ÚNICA de «un Back 9 que el formato elegido no juega»: un 9 por el 10 al que le pusieron un formato que no puede
+ * salir por el 10 (`puedeSalirPorElDiez`). Se publica/guarda por el 1 (`hoyoDeSalidaEfectivo`), así que se avisa: crear
+ * torneo (paso 3) y Editar torneo usan esta misma regla y este mismo texto.
+ */
+export function vuelveAlFront(holeCount: number | null | undefined, hoyoInicio: unknown, formato: string | null | undefined): boolean {
+  return holeCount === 9 && hoyoInicio === 10 && !puedeSalirPorElDiez(9, formato)
+}
+
+/** El aviso de `vuelveAlFront`: «Match Play no se juega por el Back 9: el torneo sale por el Front 9 · Out.» */
+export function avisoDeVueltaAlFront(formato: string): string {
+  return `${formatLabel(formato)} no se juega por el ${NUEVES[10].jerga.split(' · ')[0]}: el torneo sale por el ${NUEVES[1].jerga}.`
 }
 
 /** Bajada del botón: «Match Play Neto · Hoyos 1-9», «Scramble Neto · Hoyos 10-18». Formato con `formatLabel` (canónico). */

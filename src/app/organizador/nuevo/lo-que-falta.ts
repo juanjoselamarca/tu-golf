@@ -9,6 +9,7 @@
 import type { ValidationError } from '@/golf/tournament-config-validator'
 import type { TournamentConfig } from '@/lib/draft/types'
 import type { CourseOption } from './types'
+import { seccionDeMasOpciones } from './section-keys'
 
 /** Bloqueos que son un dato vacío, con la palabra con que se nombran en la línea. */
 const PALABRA_DEL_DATO: Record<string, string> = {
@@ -63,7 +64,7 @@ export function idDelCampo(campo: string | null): string | null {
   if (campo === 'modo') return 't-modo'
   const ronda = /^rounds\[(\d+)\]\.(date|course_id)$/.exec(campo)
   if (ronda) return ronda[2] === 'date' ? `r-date-${ronda[1]}` : `r-course-${ronda[1]}`
-  return null
+  return seccionDeMasOpciones(campo)
 }
 
 /** La línea entera: «nombre y fecha. Match Play: elige el modo de bracket». Sin dobles puntos. */

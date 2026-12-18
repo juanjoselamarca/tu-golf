@@ -282,7 +282,7 @@ describe('useDraftActions', () => {
 })
 
 describe('useDraftActions en un «Evento de dos formatos»', () => {
-  const PRIMERO = { id: 't-ryder', slug: 'lb-ryder', name: 'Ryder', course_id: 'c1', date_start: '2026-12-10', hole_count: 9 as const, hoyo_inicio: 1, formato_juego: 'match_play' }
+  const PRIMERO = { id: 't-ryder', slug: 'lb-ryder', name: 'Ryder', course_id: 'c1', date_start: '2026-12-10', hole_count: 9 as const, hoyo_inicio: 1, formato_juego: 'match_play', format: null }
   let fetchSpy: ReturnType<typeof vi.spyOn>
 
   beforeEach(() => {

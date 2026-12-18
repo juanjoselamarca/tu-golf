@@ -73,3 +73,6 @@ los jugadores», línea de lo elegido, etiqueta «ejemplo», botón «Listo»); 
 - **Varios recorridos** (pantalla 11): confirmar con la base cómo está modelado un club de varios recorridos y si
   combinar dos nueves de recorridos distintos ya existe; si no, el paso muestra solo lo que el modelo soporta.
 - **Índice automático de FedeGolf** («Se actualizan solos el vie 11 dic»): confirmar si FedeGolf permite consultar en lote.
+
+**Ajuste tras la revisión del PR 4 (18-dic):** el link del paso 1 dice «Otras formas de empezar» y no «Copiar un torneo
+anterior»: abre todas las formas (plantilla, repetir, retomar un borrador, evento de dos torneos), no solo copiar.

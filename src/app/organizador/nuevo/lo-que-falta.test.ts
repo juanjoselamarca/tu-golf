@@ -47,8 +47,15 @@ describe('idDelCampo', () => {
     expect(idDelCampo('modo')).toBe('t-modo')
     expect(idDelCampo('rounds[0].date')).toBe('r-date-0')
     expect(idDelCampo('rounds[2].course_id')).toBe('r-course-2')
-    expect(idDelCampo('categories')).toBeNull()
+    expect(idDelCampo('format')).toBeNull()
     expect(idDelCampo(null)).toBeNull()
+  })
+  it('lo que se corrige en «Más opciones» lleva a su sección', () => {
+    expect(idDelCampo('team_config.size')).toBe('mas-equipos')
+    expect(idDelCampo('stableford_config')).toBe('mas-stableford')
+    expect(idDelCampo('hcp_pct')).toBe('mas-hcp-de-juego')
+    expect(idDelCampo('match_play_config.bracket_mode')).toBe('mas-match-play')
+    expect(idDelCampo('categories[1].name')).toBe('mas-categorias')
   })
 })
 

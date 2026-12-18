@@ -4,7 +4,8 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn() }))
 
 import { createInitialConfig } from '@/lib/draft/initial-config'
-import { fetchDatosDelNuevoTorneo, fetchPrimerTorneoDelEvento } from './nuevo-torneo'
+import { etiquetaDeLosHoyos } from '@/golf/torneo/dos-formatos'
+import { canchaHabitualDelCatalogo, fetchDatosDelNuevoTorneo, fetchPrimerTorneoDelEvento } from './nuevo-torneo'
 import { fetchBorradoresDelOrganizador } from './tournaments/lista-organizador'
 
 type Resp = { data?: unknown; error?: { code?: string; message: string } | null }
@@ -22,7 +23,7 @@ function cliente(respuestas: Record<string, Resp[]>) {
         const v = lista[Math.min(i, lista.length - 1)]
         return { data: v.data ?? null, error: v.error ?? null }
       }
-      for (const op of ['select', 'eq', 'in', 'or', 'order', 'limit', 'range']) cadena[op] = () => cadena
+      for (const op of ['select', 'eq', 'in', 'or', 'not', 'order', 'limit', 'range']) cadena[op] = () => cadena
       cadena.maybeSingle = () => Promise.resolve(resolver())
       cadena.then = (ok: (v: unknown) => unknown, ko?: (e: unknown) => unknown) => Promise.resolve(resolver()).then(ok, ko)
       return cadena
@@ -30,7 +31,7 @@ function cliente(respuestas: Record<string, Resp[]>) {
   } as unknown as SupabaseClient
 }
 
-const RYDER = { id: 't1', slug: 'ryder', name: 'Ryder', course_id: 'c1', date_start: '2026-12-10', hole_count: 9, hoyo_inicio: 1, formato_juego: 'match_play' }
+const RYDER = { id: 't1', slug: 'ryder', name: 'Ryder', course_id: 'c1', date_start: '2026-12-10', hole_count: 9, hoyo_inicio: 1, formato_juego: 'match_play', format: null }
 // La fila trae el status (para decidir); el primer torneo devuelto no.
 const FILA_RYDER = { ...RYDER, status: 'open' }
 const PH = { ...RYDER, id: 't2', slug: 'padre-hijo', name: 'Padre-Hijo', hoyo_inicio: 10, formato_juego: 'scramble' }
@@ -69,7 +70,32 @@ describe('borradores en blanco', () => {
   })
 })
 
+describe('cancha habitual (paso «Cancha»)', () => {
+  const leones = { id: 'c-leones', nombre: 'C.G. Los Leones', ciudad: 'Las Condes', par_total: 72, course_rating: null }
+  it('propone la cancha de su último torneo si está en el catálogo', async () => {
+    // tournaments responde en orden: recientes, sin empezar, el último creado.
+    const r = await fetchDatosDelNuevoTorneo(cliente({ courses: [{ data: [leones] }], course_tees: [{ data: [] }], tournaments: [{ data: [] }, { data: [] }, { data: [{ course_id: 'c-leones' }] }] }), 'u1')
+    expect(r.canchaHabitualId).toBe('c-leones')
+  })
+  it('sin torneos, con una cancha que ya no está o sin poder leer, no propone nada', async () => {
+    const sinTorneos = await fetchDatosDelNuevoTorneo(cliente({ courses: [{ data: [leones] }], course_tees: [{ data: [] }], tournaments: [{ data: [] }] }), 'u1')
+    expect(sinTorneos.canchaHabitualId).toBeNull()
+    const conError = await fetchDatosDelNuevoTorneo(cliente({ courses: [{ data: [leones] }], course_tees: [{ data: [] }], tournaments: [{ data: [] }, { data: [] }, { error: { message: 'x' } }] }), 'u1')
+    expect(conError.canchaHabitualId).toBeNull()
+    expect(canchaHabitualDelCatalogo('borrada', [leones])).toBeNull()
+    expect(canchaHabitualDelCatalogo(null, [leones])).toBeNull()
+  })
+})
+
 describe('fetchPrimerTorneoDelEvento', () => {
+  it('lleva `format`: un scramble de 9 por el 10 con formato_juego null se rotula «Hoyos 10-18»', async () => {
+    const fila = { ...FILA_RYDER, formato_juego: null, format: 'scramble', hoyo_inicio: 10 }
+    const r = await fetchPrimerTorneoDelEvento(cliente({ tournaments: [{ data: fila }], torneos_dos_formatos: [{ data: null }] }), 'u1', 'ryder', 'LB Open 2026')
+    if (r.estado !== 'ok') throw new Error(r.estado)
+    expect(r.primero.format).toBe('scramble')
+    expect(etiquetaDeLosHoyos(r.primero)).toBe('Hoyos 10-18')
+  })
+
   it('libre: ok, con los hoyos que juega', async () => {
     const r = await fetchPrimerTorneoDelEvento(cliente({ tournaments: [{ data: FILA_RYDER }], torneos_dos_formatos: [{ data: null }] }), 'u1', 'ryder', 'LB Open 2026')
     expect(r).toEqual({ estado: 'ok', primero: { ...RYDER, hole_count: 9 } })

@@ -6,7 +6,10 @@ import { useEffect, type ReactNode } from 'react'
 
 const armarGrupos = vi.fn()
 const deshacerArmado = vi.fn(async () => true)
-vi.mock('../hooks/useArmadoRapido', () => ({ useArmadoRapido: () => ({ armarGrupos, deshacerArmado, armarMatches: vi.fn(), ocupado: null }) }))
+const horarioDelArmado = vi.fn()
+vi.mock('../hooks/useArmadoRapido', () => ({
+  useArmadoRapido: (o: { horario: unknown }) => { horarioDelArmado(o.horario); return { armarGrupos, deshacerArmado, armarMatches: vi.fn(), ocupado: null } },
+}))
 
 import { ArmarGrupos } from './ArmarGrupos'
 import { ProveedorDelPanel, useContextoDelPanel } from '../hooks/contextoDelPanel'
@@ -25,6 +28,23 @@ const grupo = (id: string, ids: string[]) => ({ id, name: id, sort_order: 0, pla
 beforeEach(() => { armarGrupos.mockReset(); armarGrupos.mockResolvedValue(null); deshacerArmado.mockClear() })
 
 describe('ArmarGrupos', () => {
+  it('arma desde la primera salida elegida al crear el torneo; sin elegir, desde las 08:00', () => {
+    pintar({ t: torneo({ first_tee_time: '08:30' }), players: inscritos(8) })
+    expect(screen.getByText(/Desde las 08:30/)).toBeTruthy()
+    expect(horarioDelArmado).toHaveBeenLastCalledWith(expect.objectContaining({ inicio: '08:30' }))
+  })
+  it('borrar la hora vuelve a la primera salida del torneo, no a la de siempre', () => {
+    pintar({ t: torneo({ first_tee_time: '09:10' }), players: inscritos(8) })
+    fireEvent.click(screen.getByRole('button', { name: 'Cambiar' }))
+    const hora = screen.getByLabelText('Primera salida') as HTMLInputElement
+    fireEvent.change(hora, { target: { value: '10:00' } })
+    fireEvent.change(hora, { target: { value: '' } })
+    expect(hora.value).toBe('09:10')
+  })
+  it('un torneo sin primera salida (o sin la columna) arma desde las 08:00', () => {
+    pintar({ players: inscritos(8) })
+    expect(screen.getByText(/Desde las 08:00/)).toBeTruthy()
+  })
   it.each([[4, 'Armar 1 grupo'], [24, 'Armar 6 grupos'], [100, 'Armar 25 grupos']])('%i inscritos: %s, en un toque', (n, texto) => {
     pintar({ players: inscritos(n) })
     fireEvent.click(screen.getByRole('button', { name: texto }))

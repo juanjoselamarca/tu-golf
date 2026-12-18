@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { configFromTournament } from './duplicate-config'
+import { configFromTournament, sourceDeLaFila } from './duplicate-config'
 import { tournamentConfigSchema } from './schema'
 
 const src = { format: 'scramble', modo_juego: 'neto', use_handicap: true }
@@ -128,5 +128,30 @@ describe('configFromTournament — equipos y descripción', () => {
     // Sin partir un emoji en el borde (un surrogate suelto lo rechaza Postgres).
     expect(configFromTournament({ ...src, description: 'x'.repeat(499) + '⛳' + 'y' }, [], unaRonda9h).description).toBe('x'.repeat(499) + '⛳') // una unidad: entra
     expect(configFromTournament({ ...src, description: 'x'.repeat(499) + '🏌' + 'y' }, [], unaRonda9h).description).toBe('x'.repeat(499))
+  })
+})
+
+describe('sourceDeLaFila (fila de tournaments → SourceTournament)', () => {
+  const fila = {
+    id: 't1', name: 'Copa del Club', format: 'scramble', modo_juego: 'neto', use_handicap: true, hcp_pct: 85,
+    hoyo_inicio: 10, team_config: { size: 2 }, description: 'Jugador 1 organiza', first_tee_time: '08:30', status: 'closed',
+  }
+
+  it('lleva la primera salida y el resto de lo que se repite', () => {
+    expect(sourceDeLaFila(fila)).toEqual({
+      name: 'Copa del Club', format: 'scramble', modo_juego: 'neto', use_handicap: true, hcp_pct: 85,
+      hoyo_inicio: 10, team_config: { size: 2 }, description: 'Jugador 1 organiza', first_tee_time: '08:30',
+    })
+  })
+
+  it('el repetido sale con la primera salida del origen', () => {
+    const config = configFromTournament(sourceDeLaFila(fila), [], unaRonda9h, () => 'c1')
+    expect(config.first_tee_time).toBe('08:30')
+  })
+
+  it('sin la columna en la base (fila sin first_tee_time) el repetido parte sin primera salida', () => {
+    const { first_tee_time: _sinColumna, ...vieja } = fila
+    expect(sourceDeLaFila(vieja).first_tee_time).toBeNull()
+    expect(configFromTournament(sourceDeLaFila(vieja), [], unaRonda9h, () => 'c1').first_tee_time).toBeUndefined()
   })
 })

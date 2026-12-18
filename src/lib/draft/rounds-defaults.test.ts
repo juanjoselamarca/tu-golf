@@ -7,6 +7,7 @@ import {
   rondasSonSecuenciales,
   siguienteNumeroDeRonda,
   patchAlEliminarRonda,
+  rondasTrasCambioDeFormato,
 } from './rounds-defaults'
 import type { RoundConfig } from '@/lib/draft/types'
 
@@ -149,5 +150,23 @@ describe('patchAlEliminarRonda', () => {
     const out = patchAlEliminarRonda([r(1, '2026-10-10'), r(2, '2026-10-11')], 1)
     expect('date_start' in out).toBe(false)
     expect(out.rounds).toEqual([{ round_number: 2, _delete: true }])
+  })
+})
+
+describe('rondasTrasCambioDeFormato — un Back 9 no se publica por el 1 en silencio', () => {
+  const back9 = [ronda({ round_number: 1, hole_count: 9, hoyo_inicio: 10 })]
+
+  it('a un formato que no sale por el 10, la ronda 1 vuelve al 1', () => {
+    for (const f of ['stroke_play', 'stableford', 'match_play', 'best_ball']) {
+      expect(rondasTrasCambioDeFormato(back9, f)?.[0]).toMatchObject({ hole_count: 9, hoyo_inicio: 1 })
+    }
+  })
+
+  it('a bola compartida, o si ya salía por el 1 o eran 18, no cambia nada', () => {
+    expect(rondasTrasCambioDeFormato(back9, 'scramble')).toBeNull()
+    expect(rondasTrasCambioDeFormato(back9, 'foursome')).toBeNull()
+    expect(rondasTrasCambioDeFormato([ronda({ round_number: 1, hole_count: 9, hoyo_inicio: 1 })], 'match_play')).toBeNull()
+    expect(rondasTrasCambioDeFormato([ronda({ round_number: 1, hole_count: 18 })], 'match_play')).toBeNull()
+    expect(rondasTrasCambioDeFormato([], 'match_play')).toBeNull()
   })
 })

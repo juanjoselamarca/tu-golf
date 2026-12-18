@@ -3,7 +3,7 @@
 import { useMemo } from 'react'
 import { modoDeJuego } from '@/golf/core/rules'
 import { isMatchPlayFormat, isTeamFormat, resolveFormatoJuego } from '@/golf/formats'
-import { hoyosDeLaRondaDelTorneo } from '@/golf/torneo/tarjeta-del-grupo'
+import { MITAD_DE_LA_TARJETA, ROTULO_DEL_NUEVE, nueveQueSeJuega } from '@/golf/torneo/nueve-del-torneo'
 import { inscritoAprobado } from '@/golf/tournament-status'
 import type { CourseTeeRow } from '@/golf/courses/resolve-player-tee'
 import { teesPorConfirmar } from '@/golf/courses/tee-sugerido'
@@ -40,9 +40,9 @@ export function cupoDelTorneo(maxPlayers: number | null | undefined, players: Re
 }
 
 /** «Front 9 · Out» / «Back 9 · In» con 9 hoyos (los que juega la tarjeta); null con 18. */
-export function nueveDelTorneo(t: Pick<Tournament, 'hole_count' | 'hoyo_inicio' | 'formato_juego'>): string | null {
-  if (t.hole_count !== 9) return null
-  return Math.min(...hoyosDeLaRondaDelTorneo(t.hoyo_inicio, 9, t.formato_juego)) === 1 ? 'Front 9 · Out' : 'Back 9 · In'
+export function nueveDelTorneo(t: Pick<Tournament, 'hole_count' | 'hoyo_inicio' | 'formato_juego' | 'format'>): string | null {
+  const nueve = nueveQueSeJuega(t)
+  return nueve ? `${ROTULO_DEL_NUEVE[nueve]} · ${MITAD_DE_LA_TARJETA[nueve]}` : null
 }
 
 /**

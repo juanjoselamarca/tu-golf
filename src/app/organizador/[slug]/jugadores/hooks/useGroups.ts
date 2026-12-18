@@ -17,7 +17,7 @@ import {
   type GroupRow,
 } from '@/lib/data/tournaments/groups'
 import { isMatchPlayFormat, isTeamFormat, resolveFormatoJuego } from '@/golf/formats'
-import { gruposPorSalidaPorDefecto, horaDeInicio, horaDelGrupoNuevo, horasDeSalida, intervaloDeSalida, nombreDelSiguienteGrupo, ordenDelSiguienteGrupo, unidadDelGrupo } from '@/golf/torneo/salidas'
+import { primeraSalidaDelTorneo, gruposPorSalidaPorDefecto, horaDeInicio, horaDelGrupoNuevo, horasDeSalida, intervaloDeSalida, nombreDelSiguienteGrupo, ordenDelSiguienteGrupo, unidadDelGrupo } from '@/golf/torneo/salidas'
 import { gruposFijos as calcularGruposFijos, torneoSinEmpezar } from '@/golf/tournament-status'
 import { captureError } from '@/lib/error-tracking'
 import { nombreDelInscrito } from '@/lib/data/tournaments/motivo-para-no-iniciar'
@@ -85,7 +85,7 @@ export function useGroups({ tournament, players, tournamentStatus }: UseGroupsAr
   /** La última lectura pedida falló: la hoja de inicio ofrece «Reintentar» en vez de quedarse en «Revisando…». */
   const [errorAlCargarGrupos, setErrorAlCargarGrupos] = useState(false)
   const [creatingGroup, setCreatingGroup] = useState(false)
-  const [teeStartTime, setTeeStartTime] = useState('08:00')
+  const [teeStartTime, setTeeStartTime] = useState(() => primeraSalidaDelTorneo(tournament.first_tee_time))
   const [teeInterval, setTeeInterval] = useState(10)
   const [generatingTees, setGeneratingTees] = useState(false)
   // Cuántos grupos comparten hora al generar: los que la comparten se anotan juntos (`mismaSalida`).

@@ -7,6 +7,7 @@ import type { CourseTeeRow } from '@/golf/courses/resolve-player-tee'
 import { tournamentCapacity, type CapacityInfo } from '@/lib/data/tournaments/enrollPlayer'
 import { fetchJoinInfo, fetchJoinInfoPublica, FICHA_EN_BORRADOR } from '@/lib/data/tournaments/joinFlow'
 import { comiteQueInscribe } from '@/lib/data/torneos-dos-formatos'
+import { leerDatosDeLaInvitacion } from '@/lib/data/tournaments/datos-de-la-invitacion'
 
 export const dynamic = 'force-dynamic'
 
@@ -41,7 +42,12 @@ export async function GET(_req: NextRequest, props: { params: Promise<{ slug: st
     if (!info || info === FICHA_EN_BORRADOR) return respuestaSinFicha(info)
     // Quien organiza (dueño o miembro) y abre el link de su borrador recibe la salida al panel, no «el organizador todavía…».
     // `comite`: torneo de un evento, inscribe el comité (la pantalla no ofrece inscribirse; el servidor tampoco lo deja).
-    return NextResponse.json({ ...info, authenticated: true, comite: await comiteQueInscribe(admin, info.tournament.id) })
+    // `invitacion`: quién organiza y los equipos de la copa (no falla: lo que no se lee va en null).
+    const [comite, invitacion] = await Promise.all([
+      comiteQueInscribe(admin, info.tournament.id),
+      leerDatosDeLaInvitacion(admin, info.tournament),
+    ])
+    return NextResponse.json({ ...info, authenticated: true, comite, invitacion })
   }
 
   // Unauthenticated → public tournament info (no redirect, no 401) + cupo,
@@ -68,9 +74,14 @@ export async function GET(_req: NextRequest, props: { params: Promise<{ slug: st
     void captureError(e, { context: 'join-info.tees', level: 'error', meta: { tournamentId: tournament.id } })
   }
 
+  const [comite, invitacion] = await Promise.all([
+    comiteQueInscribe(admin, tournament.id),
+    leerDatosDeLaInvitacion(admin, tournament),
+  ])
   return NextResponse.json({
     tournament,
-    comite: await comiteQueInscribe(admin, tournament.id),
+    comite,
+    invitacion,
     courseTees,
     ...(teesNoLeidos ? { teesNoLeidos } : {}),
     profile: null,
