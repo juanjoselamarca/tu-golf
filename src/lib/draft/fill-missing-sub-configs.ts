@@ -24,6 +24,7 @@
 import type { TournamentConfig } from './types'
 import { isTeamFormat, isSharedBallFormat } from '@/golf/formats'
 import { normalizarTeamConfig } from './team-config-legacy'
+import { MODO_DE_MATCH_PLAY_POR_DEFECTO } from './modos-de-match-play'
 
 const TEAM_CONFIG_DEFAULTS = {
   size: 2,
@@ -33,7 +34,7 @@ const TEAM_CONFIG_DEFAULTS = {
 const TEAM_HANDICAP_DEFAULT = { modo: 'oficial' } as const
 
 const MATCH_PLAY_CONFIG_DEFAULTS = {
-  bracket_mode: 'single_elimination',
+  bracket_mode: MODO_DE_MATCH_PLAY_POR_DEFECTO,
   extra_holes_on_tie: false,
 } as const
 

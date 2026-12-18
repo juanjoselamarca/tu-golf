@@ -111,11 +111,14 @@ export async function llenarTorneoPorElEditor(page: Page, t: TorneoPorElEditor):
 
   await irAlPaso(page, 'como')
   const formato = page.getByRole('radiogroup', { name: 'Formato' }).getByRole('radio', { name: t.formato, exact: true })
+  // Con un formato ya elegido queda la tarjeta «<Formato> · Cambiar»: si no es el pedido, se abre la lista.
+  await expect(page.getByRole('radiogroup', { name: 'Formato' })).toBeVisible()
+  if (!(await formato.count())) await page.getByRole('button', { name: 'Cambiar formato' }).click()
   await formato.click()
   await expect(formato).toHaveAttribute('aria-checked', 'true')
   await page.getByRole('button', { name: t.modo, exact: true }).click()
   if (t.equipos) {
-    await page.getByRole('button', { name: 'Dos equipos', exact: true }).click()
+    await page.getByRole('radio', { name: 'Dos equipos', exact: true }).click()
     for (const [k, nombre] of t.equipos.entries()) await page.getByRole('textbox', { name: `Equipo ${k + 1}`, exact: true }).fill(nombre)
   }
 

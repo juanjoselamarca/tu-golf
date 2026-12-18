@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   entradaDelTorneo, etiquetaAnotar, ofrecerEntrarParaAnotar, type TorneoDeLaEntrada, destinoDirectoDelAnotador,
-  avisoAlQueVinoAAnotar, rutaDelEvento, rutaParaEntrarAAnotar, volverDelPanelDelTorneo, VOLVER_A_MIS_TORNEOS,
+  avisoAlQueVinoAAnotar, rutaDelEvento, rutaParaEntrarAAnotar, volverDelPanelDelTorneo, VOLVER_A_MIS_TORNEOS, TEXTO_ABRIR_INSCRIPCIONES, TOCA_ABRIR_INSCRIPCIONES,
 } from './entrada-del-evento'
 
 // 10-dic-2026 al mediodía en Chile (UTC-3).
@@ -276,5 +276,29 @@ describe('volverDelPanelDelTorneo', () => {
     expect(volverDelPanelDelTorneo('lb-open-2026')).toEqual({ href: '/organizador/evento/lb-open-2026', texto: 'Panel del evento' })
     expect(volverDelPanelDelTorneo(null)).toBe(VOLVER_A_MIS_TORNEOS)
     expect(VOLVER_A_MIS_TORNEOS).toEqual({ href: '/organizador', texto: 'Mis torneos' })
+  })
+})
+
+describe('«Abrir inscripciones»: un solo texto', () => {
+  // Estaba escrito a mano en la barra, el encabezado, la invitación y la ficha: cambiarlo en uno dejaba a los otros
+  // nombrando un botón que ya no existe.
+  it('ningún componente lo vuelve a escribir: todos importan TEXTO_ABRIR_INSCRIPCIONES', async () => {
+    const { readdirSync, readFileSync } = await import('node:fs')
+    const { join } = await import('node:path')
+    const conElTexto: string[] = []
+    const recorrer = (dir: string) => {
+      for (const e of readdirSync(dir, { withFileTypes: true })) {
+        const ruta = join(dir, e.name)
+        if (e.isDirectory()) recorrer(ruta)
+        else if (/\.tsx?$/.test(e.name) && !/\.test\.tsx?$/.test(e.name) && !ruta.endsWith('entrada-del-evento.ts')) {
+          const codigo = readFileSync(ruta, 'utf8').split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n')
+          if (/['">«]\s*Abrir inscripciones/.test(codigo)) conElTexto.push(ruta)
+        }
+      }
+    }
+    recorrer(join(process.cwd(), 'src'))
+    expect(conElTexto).toEqual([])
+    expect(TEXTO_ABRIR_INSCRIPCIONES).toBe('Abrir inscripciones')
+    expect(TOCA_ABRIR_INSCRIPCIONES).toBe('Toca «Abrir inscripciones» abajo.')
   })
 })

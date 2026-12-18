@@ -8,6 +8,7 @@
 // marcada y las filas que se deslizan.
 // Tocar un equipo abre su tarjeta: integrantes, handicap del equipo (solo con el neto) y el hoyo a hoyo bruto.
 
+import { nombreConApellidoSinPartir } from '@/lib/nombre-corto'
 import { Fragment, useRef, useState } from 'react'
 import type { LiveTeam } from '../types'
 import { formatVsPar, formatThru, vsParColor, vsParColorDelEvento } from './golf-format'
@@ -78,7 +79,8 @@ function NombreSinSalto({ nombre, pesado }: { nombre: string; pesado: boolean })
   // `anywhere`: si una palabra no cabe ni en el ancho que deja el resto de la tabla, se parte antes que salirse.
   const capa: React.CSSProperties = { gridArea: '1 / 1', overflowWrap: 'anywhere' }
   // El «·» entre los dos nombres va pegado al primero (espacio duro): no queda solo al inicio de una línea, salvo a ~320 px, donde una palabra que no cabe se parte igual (overflow-wrap: anywhere).
-  const texto = nombre.replace(/ · /g, '\u00a0· ')
+  // El apellido y su cola de cada integrante tampoco se parten (`nombreConApellidoSinPartir`): ni «Jugador / 11».
+  const texto = nombreConApellidoSinPartir(nombre).replace(/ · /g, '\u00a0· ')
   return (
     <span style={{ display: 'inline-grid' }}>
       <span aria-hidden style={{ ...capa, fontWeight: 700, visibility: 'hidden' }}>{texto}</span>
@@ -194,7 +196,7 @@ export default function TeamLeaderboard({ teams, holeCount, posiciones, formato,
                       {/* El nombre del equipo (baja de línea si no cabe); sus integrantes van en la tarjeta al tocarlo (diseño v26 · 11). */}
                       {presentacion
                         ? <NombreSinSalto nombre={t.name} pesado={isLeader || marcada} />
-                        : <span style={{ fontWeight: isLeader || marcada ? 700 : 600 }}>{t.name}</span>}
+                        : <span style={{ fontWeight: isLeader || marcada ? 700 : 600 }}>{nombreConApellidoSinPartir(t.name)}</span>}
                       <svg aria-hidden className="tabla-gwi-chevron" width="12" height="12" viewBox="0 0 12 12" style={{ flex: 'none', color: 'var(--text-3)', transform: estaAbierto ? 'rotate(180deg)' : undefined }}>
                         <path d="M2 4h8L6 9z" fill="currentColor" />
                       </svg>

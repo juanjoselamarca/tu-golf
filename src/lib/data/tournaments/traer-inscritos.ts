@@ -5,7 +5,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { esModoHcpWhs } from '@/golf/core/compute-player-course-hcp'
-import { inscritoAprobado } from '@/golf/tournament-status'
+import { INSCRITO_APROBADO_STATUS, TORNEO_VISIBLE_PUBLICO_STATUSES, inscritoAprobado } from '@/golf/tournament-status'
 import { fetchOtroTorneoDelEvento } from '@/lib/data/torneos-dos-formatos'
 import { nombreDelInscrito } from './motivo-para-no-iniciar'
 import { ownedOrMemberFilter } from './access'
@@ -57,11 +57,19 @@ export interface FilaDeTorneo {
 }
 
 const ES_UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
-const SELECT =
-  'id, name, course_id, hcp_calc_mode, players(user_id, player_name, handicap_at_registration, status, tee_id, created_at, profiles(name), categories(name))'
+const INSCRITOS = 'user_id, player_name, handicap_at_registration, status, tee_id, created_at, profiles(name), categories(name)'
+const SELECT = `id, name, course_id, hcp_calc_mode, players(${INSCRITOS})`
+/** `!inner` + el filtro de abajo: solo torneos con algún aprobado, así el límite no se gasta en torneos vacíos. */
+const SELECT_CON_INSCRITOS = `id, name, course_id, hcp_calc_mode, players!inner(${INSCRITOS})`
 /** Cuántos torneos se revisan y cuántos se ofrecen: elegir entre más de tres ya es buscar. */
 const TORNEOS_A_REVISAR = 8
 const TORNEOS_A_OFRECER = 3
+/**
+ * De dónde se traen: torneos que existieron para sus jugadores (inscripciones abiertas, en juego, cerrados o
+ * publicados). Un borrador o uno cancelado no (foto 18-dic: se ofrecía «Borrador Padre e Hijo»). Es la misma lista de
+ * `TORNEO_VISIBLE_PUBLICO_STATUSES`: lo que el jugador ve es lo que se jugó o se va a jugar.
+ */
+export const TORNEO_FUENTE_DE_INSCRITOS_STATUSES = TORNEO_VISIBLE_PUBLICO_STATUSES
 
 /** Lo que se puede llevar de un torneo a otro. Sin los retirados ni los que no tienen nombre. */
 export function torneoParaTraer(t: FilaDeTorneo, destino: TorneoDestino, delEvento: boolean): TorneoParaTraer {
@@ -92,11 +100,17 @@ export async function fetchTorneosParaTraer(supabase: SupabaseClient, destino: T
     fetchOtroTorneoDelEvento(supabase, destino.id),
   ])
   const primero = otroDelEvento ?? (typeof repite === 'string' && ES_UUID.test(repite) && repite !== destino.id ? repite : null)
-  const leer = () => supabase.from('tournaments').select(SELECT).or(suyos)
+  const estados = [...TORNEO_FUENTE_DE_INSCRITOS_STATUSES]
+  const leerPrimero = (id: string) => {
+    const q = supabase.from('tournaments').select(SELECT).or(suyos).eq('id', id)
+    // El otro torneo del evento se ofrece aunque siga en borrador: los dos formatos se preparan juntos.
+    return otroDelEvento ? q : q.in('status', estados)
+  }
   const [recientes, pedido] = await Promise.all([
-    leer().neq('id', destino.id).eq('es_demo', false)
+    supabase.from('tournaments').select(SELECT_CON_INSCRITOS).or(suyos)
+      .neq('id', destino.id).eq('es_demo', false).in('status', estados).eq('players.status', INSCRITO_APROBADO_STATUS)
       .order('date_start', { ascending: false, nullsFirst: false }).order('id').limit(TORNEOS_A_REVISAR),
-    primero ? leer().eq('id', primero) : null,
+    primero ? leerPrimero(primero) : null,
   ])
   const error = recientes.error ?? pedido?.error
   if (error) throw new Error(error.message)

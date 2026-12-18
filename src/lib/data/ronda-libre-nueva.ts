@@ -13,6 +13,7 @@ import { sinRojoDeVarones, teeNoExisteParaElGenero } from '@/golf/courses/tee-so
 import { TEE_SUGERIDO_POR_DEFECTO } from '@/golf/courses/tees-de-recorridos'
 import { leerGeneroDelPerfil } from '@/lib/data/perfil'
 import { fichaDelGenero, normalizeGender, type CourseGender } from '@/golf/courses/gender-variant'
+import { ordenarPorColor } from '@/golf/courses/opciones-de-tee'
 import { esEquipoDeClub, type HandicapOrigen } from '@/golf/ronda-libre/equipos-de-club'
 import { esFormatoSkins, type ConfigSkins } from '@/golf/formats/skins'
 import { leerReglasSkins } from '@/golf/ronda-libre/skins-del-scorer'
@@ -221,7 +222,7 @@ export async function fetchTeesDeCancha(courseId: string): Promise<CourseTee[]> 
   const supabase = createClient()
   const { data, error } = await consultaDeTees(supabase, courseId)
   if (error) throw error
-  return teesQueOfreceLaRondaLibre(supabase, courseId, (data as CourseTee[] | null) ?? [])
+  return ordenarPorColor(await teesQueOfreceLaRondaLibre(supabase, courseId, (data as CourseTee[] | null) ?? []))
 }
 
 export async function fetchSetupDeCancha(courseId: string): Promise<SetupDeCancha> {
@@ -264,7 +265,7 @@ export async function fetchSetupDeCancha(courseId: string): Promise<SetupDeCanch
     await captureError(err, { context: 'ronda-libre.nueva.rojo-de-damas', level: 'warning', meta: { courseId } })
     elegibles = sinRojoDeVarones(propios)
   }
-  return { details, tees: elegibles, loops }
+  return { details, tees: ordenarPorColor(elegibles), loops }
 }
 
 /** Modelo actual: cada recorrido es una fila hija de `courses`. */

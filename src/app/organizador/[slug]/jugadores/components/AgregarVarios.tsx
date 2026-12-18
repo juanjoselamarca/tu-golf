@@ -1,11 +1,11 @@
 'use client'
 
-import { useState, type CSSProperties, type ReactNode } from 'react'
+import { useContext, useState, type CSSProperties, type ReactNode } from 'react'
 import { SelectorTeeInvitado, teesConRating, useTeeAlEnviar } from '@/components/torneo/SelectorTeeInvitado'
 import { useTapGuard } from '@/hooks/useTapGuard'
 import { presentacionHandicapInscrito } from '@/golf/handicap-index-range'
 import { inputStyle } from '../styles'
-import { useContextoDelPanel, useTeesDelAlta } from '../hooks/contextoDelPanel'
+import { EnLaPestana, useContextoDelPanel, useTeesDelAlta } from '../hooks/contextoDelPanel'
 import type { LoteDelAlta } from '../hooks/useLoteDelAlta'
 import {
   cambiarFilas, claveDelNombre, escribirLinea, hcpFueraDeRango, indiceSugerido, leerListaPegada,
@@ -42,6 +42,7 @@ export function AgregarVarios({ lote, onInscribirBatch, hcpCalcMode, campoEquipo
   const { texto, setTexto, resultado, setResultado, agregando, setAgregando } = lote
   const presentacion = presentacionHandicapInscrito(hcpCalcMode)
   const panel = useContextoDelPanel()
+  const enLaPestana = useContext(EnLaPestana)
   const { courseTees, teeId: teeHeredado } = useTeesDelAlta()
   const [teeElegido, setTeeElegido] = useState<string | null>(null)
   // El texto para el que se pidió agregar también a los que ya están (dos socios con el mismo nombre).
@@ -125,7 +126,6 @@ export function AgregarVarios({ lote, onInscribirBatch, hcpCalcMode, campoEquipo
 
   return (
     <div>
-      <TraerInscritos lote={lote} />
       {!todosConEquipo && campoEquipo}
       {!todosConEquipo && campoEquipo != null && porAgregar.some((l) => l.categoriaId) && (
         <p style={{ margin: '4px 0 0', fontSize: 14, color: 'var(--text-2)' }}>Solo para los que no traen equipo en la lista.</p>
@@ -293,6 +293,8 @@ export function AgregarVarios({ lote, onInscribirBatch, hcpCalcMode, campoEquipo
           )}
         </div>
       )}
+      {/* La alternativa, al final. En la pestaña va todavía más abajo, después de «Agregar jugador» (`huecoDeTraer`). */}
+      {!enLaPestana && <TraerInscritos lote={lote} />}
     </div>
   )
 }

@@ -1,9 +1,11 @@
 'use client'
 
+import { useId } from 'react'
 import { AvisoCampo } from '@/components/ui/AvisoCampo'
 import { ChipsRadio } from '@/components/ui/ChipsRadio'
 import { useAvisoDeCampo } from '@/hooks/useAvisoDeCampo'
 import { etiquetaDelTee } from '@/golf/courses/gender-variant'
+import { ordenarPorColor } from '@/golf/courses/opciones-de-tee'
 import { teeConRatings, type CourseTeeRow } from '@/golf/courses/resolve-player-tee'
 
 export interface TeeDelInvitado {
@@ -14,7 +16,6 @@ export interface TeeDelInvitado {
   onTee: (teeId: string) => void
 }
 
-const ID_CAMPO = 'tee-salida'
 export const MENSAJE_ELIGE_TEE = 'Elige el tee de salida.'
 
 /**
@@ -34,20 +35,23 @@ export const faltaElegirTee = ({ courseTees, teeId }: Pick<TeeDelInvitado, 'cour
  * género), y sin él el neto saldría con la carta del torneo sin que nadie lo note.
  */
 export function useTeeAlEnviar({ courseTees, teeId }: TeeDelInvitado) {
-  const { avisoDelEnvio, idAviso, avisar, limpiar } = useAvisoDeCampo(teeId ?? '', ID_CAMPO)
+  // Un id por campo: la lista pegada y «Traer de otro torneo» montan cada uno el suyo en la misma pantalla, y con un id
+  // fijo el aviso enfocaba el chip del otro.
+  const idCampo = `tee-salida-${useId()}`
+  const { avisoDelEnvio, idAviso, avisar, limpiar } = useAvisoDeCampo(teeId ?? '', idCampo)
   const validarAlEnviar = () => {
     limpiar()
     if (!faltaElegirTee({ courseTees, teeId })) return true
     avisar(MENSAJE_ELIGE_TEE)
     return false
   }
-  return { aviso: avisoDelEnvio, idAviso, validarAlEnviar }
+  return { aviso: avisoDelEnvio, idAviso, idCampo, validarAlEnviar, limpiar }
 }
 
 /** «Tee de salida» de un invitado sin cuenta: el mismo campo en el panel y en la autoinscripción. */
 export function SelectorTeeInvitado({ courseTees, teeId, onTee, deshabilitado, campo }: TeeDelInvitado & {
   deshabilitado?: boolean
-  campo: Pick<ReturnType<typeof useTeeAlEnviar>, 'aviso' | 'idAviso'>
+  campo: Pick<ReturnType<typeof useTeeAlEnviar>, 'aviso' | 'idAviso' | 'idCampo'>
 }) {
   const elegibles = teesConRating(courseTees)
   if (elegibles.length === 0) return null
@@ -55,14 +59,14 @@ export function SelectorTeeInvitado({ courseTees, teeId, onTee, deshabilitado, c
     <>
       <ChipsRadio
         etiqueta="Tee de salida"
-        opciones={elegibles.map(t => {
+        opciones={ordenarPorColor(elegibles).map(t => {
           const texto = etiquetaDelTee(t, courseTees)
           return { valor: t.id, texto: texto.charAt(0).toUpperCase() + texto.slice(1) }
         })}
         valor={teeId}
         onElegir={onTee}
         deshabilitado={deshabilitado}
-        idCampo={ID_CAMPO}
+        idCampo={campo.idCampo}
         idAviso={campo.aviso != null ? campo.idAviso : undefined}
       />
       {campo.aviso != null && <AvisoCampo id={campo.idAviso}>{campo.aviso}</AvisoCampo>}

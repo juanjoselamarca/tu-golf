@@ -5,19 +5,24 @@
 // Paso 2 de 3, «Cancha» (diseño v4, pantalla 2). Con una ronda:
 // - la tarjeta del club (escudo, nombre oficial, ciudad) con «Cambiar», que abre el buscador; sin cancha, el buscador
 //   abierto y con el cursor. La cancha de su último torneo llega propuesta con la píldora «sugerido».
-// - «Hoyos»: 18 / 9; con 9, «¿Qué nueve?»: Front 9 · Out / Back 9 · In. La vuelta solo donde el motor la juega
-//   (`puedeSalirPorElDiez`: bola compartida); en otro formato se ve deshabilitada y dice por qué.
-// - el tee no se elige acá: es de cada jugador (Jugadores).
+// - «Hoyos»: 18 / 9; con 9, «¿Qué nueve?»: Front 9 · Out / Back 9 · In (`nuevesParaElegir`, el mismo nombre del selector
+//   de rondas y de «Editar torneo»). La vuelta solo donde el motor la juega (`puedeSalirPorElDiez`: bola compartida); en
+//   otro formato el botón se ve deshabilitado y dice en él mismo por qué.
+// - club de varios recorridos (pantalla 11): la tarjeta dice «N recorridos» y abajo se elige la cancha (Antigua / Nueva
+//   / Combinar) y, al combinar, el recorrido de cada nueve (`OpcionesDeRecorrido`, `recorridosDelClub`).
+// - el tee no se elige acá: sale de la categoría de cada jugador o del que se le asigne al inscribirlo.
 // Con más de una ronda (torneo de varios días), la lista de rondas de siempre (`RondasSection`).
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import CourseSelector from '@/components/CourseSelector'
+import { recordarCanchaReciente } from '@/hooks/useCanchasGuardadas'
 import type { TournamentConfig } from '@/lib/draft/types'
 import type { RoundConfig } from '@/lib/draft/types'
 import { aplicarCambioDeRonda, nuevaRondaDesde } from '@/lib/draft/rounds-defaults'
-import { hoyoDeSalidaEfectivo, puedeSalirPorElDiez } from '@/golf/torneo/tarjeta-del-grupo'
-import { NOMBRE_DEL_NUEVE } from '@/golf/torneo/dos-formatos'
+import { hoyoDeSalidaEfectivo } from '@/golf/torneo/tarjeta-del-grupo'
+import { nuevesParaElegir } from '@/golf/torneo/opciones-de-hoyos'
 import { excedeRondasDeTorneo } from '@/golf/tournament-rounds'
+import { recorridosDelClub, seOfreceEnTorneo } from '@/golf/courses/recorridos-del-club'
 import { SHARED_BALL_FORMAT_KEYS } from '@/golf/formats'
 import { formatLabel } from '@/golf/core/rules'
 import { unirNombres } from '@/golf/ronda-libre/juego-en-vivo'
@@ -31,6 +36,7 @@ import { RondasSection } from '../sections/RondasSection'
 import { AvisosDeLaCancha } from '../components/AvisosDeLaCancha'
 import { InlineFieldError, useFieldErrors } from '../components/InlineFieldError'
 import { addBtnStyle } from '../styles'
+import { OpcionesDeRecorrido } from './OpcionesDeRecorrido'
 import {
   ayudaPasoStyle, grupoPasoStyle, opcionSueltaStyle, opcionesSueltasStyle, tituloDeGrupoStyle,
 } from './estilos'
@@ -63,7 +69,10 @@ function UnaRonda({ config, applyChange, courses, sugerida }: {
   const rounds = config.rounds
   const ronda = rounds[0]
   const cancha = useMemo(() => courses.find((c) => c.id === ronda?.course_id) ?? null, [courses, ronda?.course_id])
+  const recorridos = useMemo(() => recorridosDelClub(courses, ronda?.course_id), [courses, ronda?.course_id])
   const [buscando, setBuscando] = useState(!ronda?.course_id)
+  /** Tocó el Back 9 deshabilitado: se le dice qué hacer para jugarlo. */
+  const [porQue, setPorQue] = useState(false)
   const fieldError = useFieldErrors()
   const errorCancha = fieldError('rounds.0.course_id')
 
@@ -73,10 +82,41 @@ function UnaRonda({ config, applyChange, courses, sugerida }: {
     document.querySelector<HTMLInputElement>('#r-course-0 input[aria-label="Buscar cancha"]')?.focus({ preventScroll: true })
   }, [buscando])
 
+  // Un borrador que ya llega combinando dos nueves a 9 hoyos por el 10 (un torneo duplicado, uno de antes de esta
+  // pantalla): la fila «Recorrido» muestra el Front 9 de la ficha, así que se juega por el 1, como se ve.
+  const combinaPorElDiez = recorridos?.eleccion.tipo === 'combinar' && ronda?.hole_count === 9 && ronda.hoyo_inicio === 10
+  useEffect(() => {
+    if (combinaPorElDiez) applyChange({ rounds: aplicarCambioDeRonda(rounds, 0, { hoyo_inicio: 1 }) })
+  }, [combinaPorElDiez, applyChange, rounds])
+
+  // Al salir del paso, la ficha con que quedó (la del club elegido de paso no se guardó) va a las recientes del selector.
+  const fichaFinal = useRef<string | null>(null)
+  fichaFinal.current = ronda?.course_id ?? null
+  useEffect(() => () => { if (fichaFinal.current) recordarCanchaReciente(courses, fichaFinal.current) }, [courses])
+
+  // El atajo de club del selector solo si este paso ofrece TODAS sus fichas: cada una está en el catálogo y cae en una
+  // cancha o combinación del club (la de damas cae en la de varones de su recorrido; la búsqueda puede traer solo la de
+  // damas). Si alguna no (otro catálogo, de baja, recorrido hijo: recorridosDelClub la conserva solo si ya es la
+  // elegida), el club se abre con su lista, como antes.
+  const clubSeOfreceEntero = (fichaIds: string[]) =>
+    fichaIds.length > 0 &&
+    fichaIds.every((id) => {
+      const ficha = courses.find((c) => c.id === id)
+      return ficha != null && seOfreceEnTorneo(ficha) && recorridosDelClub(courses, id) != null
+    })
+
   if (!ronda) return null
   const cambiar = (patch: Partial<RoundConfig>) => applyChange({ rounds: aplicarCambioDeRonda(rounds, 0, patch) })
+  // Una sola puerta para cambiar de ficha (buscador, favoritas, recientes, club o fila de recorridos): si la nueva es
+  // una combinación de nueves y se juegan 9, sale por el 1 (se juega el recorrido que muestra la fila).
+  const cambiarCancha = (courseId: string) => {
+    const combinada = recorridosDelClub(courses, courseId)?.eleccion.tipo === 'combinar'
+    cambiar(combinada && ronda.hole_count === 9 ? { course_id: courseId, hoyo_inicio: 1 } : { course_id: courseId })
+  }
   const salida = hoyoDeSalidaEfectivo(ronda.hoyo_inicio, ronda.hole_count, config.format)
-  const vueltaPosible = puedeSalirPorElDiez(9, config.format)
+  const nueves = nuevesParaElegir(config.format)
+  // Dos nueves combinados: con 9 hoyos se juega el Front 9 de la ficha (el recorrido que eligió), siempre por el 1.
+  const combinando = recorridos?.eleccion.tipo === 'combinar'
 
   return (
     <div style={grupoPasoStyle}>
@@ -92,17 +132,21 @@ function UnaRonda({ config, applyChange, courses, sugerida }: {
             </div>
             <CourseSelector
               conGenero={false}
+              elegirClub={clubSeOfreceEntero}
               initialValue=""
               onSelect={(course) => {
-                cambiar({ course_id: course.id })
-                if (course.id) setBuscando(false)
+                if (!course.id) { cambiar({ course_id: course.id }); return }
+                cambiarCancha(course.id)
+                setBuscando(false)
               }}
             />
           </>
         ) : (
           <TarjetaDelClub
             nombre={cancha?.nombre ?? null}
+            clubIdFedegolf={cancha?.fedegolfClubId ?? null}
             ciudad={cancha?.ciudad ?? null}
+            recorridos={recorridos ? { club: recorridos.club, cuantos: recorridos.cuantos } : null}
             sugerida={sugerida}
             onCambiar={() => setBuscando(true)}
           />
@@ -121,7 +165,7 @@ function UnaRonda({ config, applyChange, courses, sugerida }: {
               aria-pressed={ronda.hole_count === n}
               style={opcionSueltaStyle(ronda.hole_count === n)}
               // 18 sale siempre por el 1; 9 conserva el nueve que ya estaba (si el formato lo puede jugar).
-              onClick={() => cambiar(n === 18 ? { hole_count: 18, hoyo_inicio: 1 } : { hole_count: 9, hoyo_inicio: hoyoDeSalidaEfectivo(ronda.hoyo_inicio, 9, config.format) })}
+              onClick={() => cambiar(n === 18 || combinando ? { hole_count: n, hoyo_inicio: 1 } : { hole_count: 9, hoyo_inicio: hoyoDeSalidaEfectivo(ronda.hoyo_inicio, 9, config.format) })}
             >
               {n} hoyos
             </button>
@@ -129,36 +173,40 @@ function UnaRonda({ config, applyChange, courses, sugerida }: {
         </div>
       </div>
 
-      {ronda.hole_count === 9 && (
+      {recorridos && (
+        <OpcionesDeRecorrido
+          recorridos={recorridos}
+          hoyos={ronda.hole_count}
+          onElegir={cambiarCancha}
+        />
+      )}
+
+      {ronda.hole_count === 9 && !combinando && (
         <div style={columnaStyle} role="group" aria-labelledby="r-nueve-titulo">
           <span id="r-nueve-titulo" style={tituloDeGrupoStyle}>¿Qué nueve?</span>
           <div style={opcionesSueltasStyle}>
-            {([1, 10] as const).map((h) => {
-              const deshabilitada = h === 10 && !vueltaPosible
-              return (
-                <button
-                  key={h}
-                  type="button"
-                  aria-pressed={salida === h}
-                  aria-disabled={deshabilitada || undefined}
-                  aria-describedby={deshabilitada ? 'r-nueve-por-que' : undefined}
-                  style={opcionSueltaStyle(salida === h, deshabilitada)}
-                  onClick={() => { if (!deshabilitada) cambiar({ hoyo_inicio: h }) }}
-                >
-                  {NOMBRE_DEL_NUEVE[h]}
-                </button>
-              )
-            })}
+            {nueves.map(({ hoyoInicio: h, label, posible }) => (
+              <button
+                key={h}
+                type="button"
+                aria-pressed={salida === h}
+                aria-disabled={!posible || undefined}
+                style={opcionSueltaStyle(salida === h, !posible)}
+                onClick={() => { if (posible) cambiar({ hoyo_inicio: h }); else setPorQue(true) }}
+              >
+                {label}
+                {/* El porqué va en el botón mismo: abajo, en otro párrafo, remitía a un paso que todavía no se ve. */}
+                {!posible && <span style={porQueStyle}>Solo {FORMATOS_POR_EL_DIEZ}</span>}
+              </button>
+            ))}
           </div>
-          {!vueltaPosible && (
-            <p id="r-nueve-por-que" style={ayudaPasoStyle}>
-              Por ahora el Back 9 se juega solo en {FORMATOS_POR_EL_DIEZ} (el formato se elige en el paso 3).
-            </p>
+          {porQue && nueves.some((n) => !n.posible) && (
+            <p role="status" style={ayudaPasoStyle}>Por ahora el Back 9 se juega solo en {FORMATOS_POR_EL_DIEZ}. Si eliges uno de esos formatos, vuelve y márcalo.</p>
           )}
         </div>
       )}
 
-      <p style={ayudaPasoStyle}>El tee lo eliges para cada jugador en Jugadores.</p>
+      <p style={ayudaPasoStyle}>El tee no va acá: sale de la categoría de cada jugador o del que le asignes al inscribirlo.</p>
 
       {/* Torneo de varios días: suma una ronda y se pasa a la lista de rondas. */}
       {!excedeRondasDeTorneo(rounds.length + 1) && (
@@ -170,23 +218,27 @@ function UnaRonda({ config, applyChange, courses, sugerida }: {
   )
 }
 
-function TarjetaDelClub({ nombre, ciudad, sugerida, onCambiar }: {
+function TarjetaDelClub({ nombre, clubIdFedegolf, ciudad, recorridos, sugerida, onCambiar }: {
   nombre: string | null
+  clubIdFedegolf: number | null
   ciudad: string | null
+  /** Club de varios recorridos: la tarjeta es del club («5 recorridos»); la cancha se elige abajo. */
+  recorridos: { club: string; cuantos: number } | null
   sugerida: boolean
   onCambiar: () => void
 }) {
   // Nombre oficial FedeGolf del club (nunca recortado) y su escudo; sin logo cargado, el monograma.
-  const club = clubOficial(nombre)
-  const titulo = club.recorrido ? `${club.nombre} · ${club.recorrido}` : club.nombre
+  const club = clubOficial(nombre, { clubIdFedegolf })
+  const titulo = recorridos ? recorridos.club : club.recorrido ? `${club.nombre} · ${club.recorrido}` : club.nombre
+  const detalle = recorridos ? `${recorridos.cuantos} recorridos` : ciudad
   return (
     <div style={tarjetaStyle} data-testid="paso-cancha-club">
       <EscudoDelClub club={{ logo: logoDelClub(club), monograma: monogramaDelClub(club.nombre) }} />
       <div style={textoTarjetaStyle}>
         <span style={nombreClubStyle}>{titulo || 'Cancha elegida'}</span>
-        {(ciudad || sugerida) && (
+        {(detalle || sugerida) && (
           <span style={ciudadStyle}>
-            {ciudad}
+            {detalle}
             {sugerida && <PildoraSugerido />}
           </span>
         )}
@@ -199,6 +251,8 @@ function TarjetaDelClub({ nombre, ciudad, sugerida, onCambiar }: {
 }
 
 const columnaStyle: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 10 }
+/** La segunda línea del Back 9 deshabilitado: por qué no se puede, en el botón mismo. */
+const porQueStyle: React.CSSProperties = { display: 'block', marginTop: 2, fontSize: 13, fontWeight: 400 }
 
 const tarjetaStyle: React.CSSProperties = {
   display: 'flex',

@@ -4,6 +4,7 @@
 // Tabla individual para stroke_play y stableford.
 // Sin click-expandir (eso es follow-up de Wave 3 tanda 2).
 
+import { nombreConApellidoSinPartir } from '@/lib/nombre-corto'
 import type { LivePlayer } from '../types'
 import { hasPlayData } from '@/golf/leaderboard/board-rules'
 import { formatVsPar, formatThru, vsParColor } from './golf-format'
@@ -199,7 +200,8 @@ export default function IndividualLeaderboard({
                 <td style={{ ...tdStyle, fontWeight: isLeader ? 700 : isFinished ? 600 : 400 }}>
                   {/* Desktop: nombre completo con marcador. Mobile: sin "(M)"/"(F)" */}
                   <span className="leaderboard-name-full">{p.name}</span>
-                  <span className="leaderboard-name-short">{shortName}</span>
+                  {/* El apellido y su cola no se parten (`nombreConApellidoSinPartir`): ni «Chadwick / Sr.» ni «Jugador / 12». */}
+                  <span className="leaderboard-name-short">{nombreConApellidoSinPartir(shortName)}</span>
                 </td>
                 {!allCatsEmpty && (
                   <td style={{ ...tdStyle, color: 'var(--text-2)' }}>{p.category_name ?? EMPTY}</td>

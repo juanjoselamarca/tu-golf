@@ -26,7 +26,7 @@ Modos válidos (literal exacto): "gross", "neto".  ← OJO: es "neto" en españo
 Géneros válidos (literal exacto): "male", "female", "mixed".
 team_config.handicap (objeto, solo scramble y foursome): { "modo": "oficial" } por defecto (scramble: 35/15 en parejas, 30/20/10 en tríos, 25/20/15/10 en equipos de 4, del menor al mayor handicap; foursome: 50 % de la suma). Si el usuario pide otros porcentajes: scramble { "modo": "personalizado", "porcentajes": [un número 0-100 por jugador, del menor al mayor handicap; tantos como team_config.size] }; foursome { "modo": "personalizado", "porcentaje_suma": número 0-100 }.
 team_config.formation_mode (literal exacto): "manual", "random", "by_handicap", "players_choose".
-match_play_config.bracket_mode (literal exacto): "single_elimination", "round_robin", "one_vs_one".
+match_play_config.bracket_mode (literal exacto): "one_vs_one". Es el único modo disponible: el torneo todavía no juega llaves (eliminación directa ni todos contra todos). Si el usuario las pide, usa "one_vs_one" y explícale que las llaves vienen pronto; hoy cada match se juega por su cuenta, o en dos equipos tipo Ryder.
 hcp_pct (número): handicap de juego, % del handicap de cancha con que juega cada jugador. Solo uno de: 100, 95, 90, 85, 80, 75. Solo si el usuario lo pide, el modo es "neto" y el formato es stroke_play, stableford, match_play o best_ball (en best_ball cada jugador juega su bola con ese %); en scramble y foursome no aplica (el equipo tiene su propio cálculo): omítelo (vale 100).
 registration.mode (literal exacto): "open_with_code", "invite_only", "club_members_only".
 rounds[].tee_assignment_mode (literal exacto): "per_player", "per_category", "manual". "manual" = el admin asigna desde qué tee sale cada jugador uno por uno.

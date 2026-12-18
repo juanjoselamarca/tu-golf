@@ -8,7 +8,8 @@ import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 import { AgregarVarios } from '../AgregarVarios'
 import { useLoteDelAlta } from '../../hooks/useLoteDelAlta'
 import { leerListaPegada, escribirLinea, type LineaDeLaLista, type ResultadoDeInscribir } from '../../hooks/listaPegada'
-import { ProveedorDelPanel, ProveedorDeTeesDelAlta, useContextoDelPanel } from '../../hooks/contextoDelPanel'
+import { EnLaPestana, ProveedorDelPanel, ProveedorDeTeesDelAlta, useContextoDelPanel } from '../../hooks/contextoDelPanel'
+import type { TorneoParaTraer } from '@/lib/data/tournaments/traer-inscritos'
 import type { Category, Tournament } from '../../types'
 import type { CourseTeeRow } from '@/golf/courses/resolve-player-tee'
 import { TAP_COOLDOWN_MS } from '@/hooks/useTapGuard'
@@ -318,5 +319,29 @@ describe('AgregarVarios — double tap', () => {
     fireEvent.click(boton)
     fireEvent.click(boton)
     expect(onInscribirBatch).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('«Traer jugadores de otro torneo» es la alternativa: al final y plegada (Juanjo, 18-dic)', () => {
+  const delEvento: TorneoParaTraer[] = [{ id: 'e', nombre: 'Ryder', delEvento: true, jugadores: [
+    { nombre: 'Ana Soto', userId: null, hcp: 12, teeId: null, pierdeHcp: false, categoria: null },
+  ] }]
+  const torneo = { id: 't', slug: 't', format: 'stroke_play' } as unknown as Tournament
+
+  it('en la hoja va después de la lista para pegar, plegado', () => {
+    render(<ProveedorDelPanel tournament={torneo} torneosParaTraer={delEvento}><Montar onInscribirBatch={ninguno} /></ProveedorDelPanel>)
+    const lista = screen.getByLabelText('Pega una lista, un jugador por línea')
+    const traer = screen.getByText('Traer jugadores de otro torneo')
+    expect(lista.compareDocumentPosition(traer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(traer.closest('details')?.open).toBe(false)
+  })
+
+  it('en la pestaña la caja de la lista no lo dibuja: va más abajo, después de «Agregar jugador»', () => {
+    render(
+      <ProveedorDelPanel tournament={torneo} torneosParaTraer={delEvento}>
+        <EnLaPestana.Provider value><Montar onInscribirBatch={ninguno} /></EnLaPestana.Provider>
+      </ProveedorDelPanel>,
+    )
+    expect(screen.queryByText('Traer jugadores de otro torneo')).toBeNull()
   })
 })

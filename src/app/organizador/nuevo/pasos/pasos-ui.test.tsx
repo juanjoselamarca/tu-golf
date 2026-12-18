@@ -32,11 +32,19 @@ describe('paso «Cancha»', () => {
   it('9 hoyos en Stroke Play: el Back 9 no se puede elegir y dice por qué', () => {
     const applyChange = vi.fn()
     render(<PasoCancha config={conCancha({ format: 'stroke_play' }, { hole_count: 9 })} applyChange={applyChange} courses={[LEONES]} sugerida={false} />)
-    const back = screen.getByRole('button', { name: 'Back 9 · In' })
+    // El porqué va en el botón mismo, sin remitir a un paso que todavía no se ve.
+    const back = screen.getByRole('button', { name: 'Back 9 · In Solo Scramble y Foursome' })
     expect(back.getAttribute('aria-disabled')).toBe('true')
+    expect(screen.queryByText(/paso 3/)).toBeNull()
     fireEvent.click(back)
     expect(applyChange).not.toHaveBeenCalled()
-    expect(screen.getByText(/solo en Scramble y Foursome \(/)).toBeTruthy()
+    expect(screen.getByRole('status').textContent).toBe('Por ahora el Back 9 se juega solo en Scramble y Foursome. Si eliges uno de esos formatos, vuelve y márcalo.')
+  })
+
+  it('el tee: no nombra una pestaña que no existe ni contradice «Uno por categoría»', () => {
+    render(<PasoCancha config={conCancha()} applyChange={vi.fn()} courses={[LEONES]} sugerida={false} />)
+    expect(screen.queryByText(/en Jugadores/)).toBeNull()
+    expect(screen.getByText('El tee no va acá: sale de la categoría de cada jugador o del que le asignes al inscribirlo.')).toBeTruthy()
   })
 
   it('9 hoyos en Scramble: el Back 9 sale por el 10', () => {
@@ -80,12 +88,12 @@ describe('paso «Lo básico»', () => {
   })
 })
 
-describe('«Juegan» en Match Play', () => {
+describe('«¿Cómo se juega?» en Match Play', () => {
   it('«Dos equipos» arma la copa con dos equipos en un toque', () => {
     const applyChange = vi.fn()
     const config = { ...createInitialConfig(), format: 'match_play', match_play_config: { bracket_mode: 'single_elimination', extra_holes_on_tie: true } } as TournamentConfig
     render(<MatchPlaySection config={config} applyChange={applyChange} variante="juegan" />)
-    fireEvent.click(screen.getByRole('button', { name: 'Dos equipos' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Dos equipos' }))
     // El patch de la lista lleva solo lo nuevo: la «General» se queda como Equipo 1 y se suma el Equipo 2.
     const patch = applyChange.mock.calls.at(-1)![0].categories as Array<{ name?: string; _delete?: boolean }>
     expect(patch.some((c) => c._delete)).toBe(false)
