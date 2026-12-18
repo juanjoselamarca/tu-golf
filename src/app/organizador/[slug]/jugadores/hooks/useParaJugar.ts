@@ -3,15 +3,16 @@
 import { useMemo } from 'react'
 import { modoDeJuego } from '@/golf/core/rules'
 import { isMatchPlayFormat, isTeamFormat, resolveFormatoJuego } from '@/golf/formats'
-import { hoyosDeLaRondaDelTorneo } from '@/golf/torneo/tarjeta-del-grupo'
+import { MITAD_DE_LA_TARJETA, ROTULO_DEL_NUEVE, nueveQueSeJuega } from '@/golf/torneo/nueve-del-torneo'
 import { inscritoAprobado } from '@/golf/tournament-status'
 import type { CourseTeeRow } from '@/golf/courses/resolve-player-tee'
+import { teesPorConfirmar } from '@/golf/courses/tee-sugerido'
 import { horaDeSalidaEnChile } from '@/lib/fecha-chile'
 import { ladoDeLaCategoria, ladosDeLaCopa } from '@/lib/data/tournaments/copa'
 import type { ListaDeChequeoDeInicio } from '@/lib/data/tournaments/lista-de-chequeo-de-inicio'
 import { nombreDelInscrito } from '@/lib/data/tournaments/motivo-para-no-iniciar'
 import {
-  avanceParaJugar, filasParaJugar, sePuedeIniciar, type EntradaParaJugar, type FilaParaJugar,
+  avanceParaJugar, filasParaJugar, sePuedeIniciar, teesEsperanElCierre, type EntradaParaJugar, type FilaParaJugar,
 } from '@/lib/data/tournaments/para-jugar'
 import type { Player, Tournament, TournamentGroup } from '../types'
 import { idsSinTee } from '@/golf/courses/jugadores-sin-tee'
@@ -39,9 +40,9 @@ export function cupoDelTorneo(maxPlayers: number | null | undefined, players: Re
 }
 
 /** «Front 9 · Out» / «Back 9 · In» con 9 hoyos (los que juega la tarjeta); null con 18. */
-export function nueveDelTorneo(t: Pick<Tournament, 'hole_count' | 'hoyo_inicio' | 'formato_juego'>): string | null {
-  if (t.hole_count !== 9) return null
-  return Math.min(...hoyosDeLaRondaDelTorneo(t.hoyo_inicio, 9, t.formato_juego)) === 1 ? 'Front 9 · Out' : 'Back 9 · In'
+export function nueveDelTorneo(t: Pick<Tournament, 'hole_count' | 'hoyo_inicio' | 'formato_juego' | 'format'>): string | null {
+  const nueve = nueveQueSeJuega(t)
+  return nueve ? `${ROTULO_DEL_NUEVE[nueve]} · ${MITAD_DE_LA_TARJETA[nueve]}` : null
 }
 
 /**
@@ -75,8 +76,9 @@ export function entradaParaJugar(a: ArgsParaJugar & { lista: ListaDeChequeoDeIni
     horasDeSalida: conJugadores.map((g) => horaDeSalidaEnChile(g.tee_time)).filter((h): h is string => h != null).sort(),
     primeraSalida: null,
     intervaloMin: null,
-    // La app todavía no propone tees por jugador (el tee sugerido por índice llega después): nada por confirmar.
-    teesSugeridos: 0,
+    // Los que juegan el tee de su categoría o el del torneo sin que el organizador lo confirmara (`teesPorConfirmar`,
+    // la misma fuente que el botón «Confirmar los N sugeridos» de la lista): no bloquean, quedan «por confirmar».
+    teesSugeridos: teesPorConfirmar(a.players, { tournamentTeesGlobal: a.tournament.tees ?? null, courseTees: a.courseTees }).length,
     sinTee: aprobados.filter((p) => sinTee.has(p.id)).map((p) => nombreDelInscrito(p)),
     propuestos: a.propuestos,
   }
@@ -86,6 +88,8 @@ export interface ParaJugar {
   filas: FilaParaJugar[]
   avance: { listas: number; total: number }
   sePuedeIniciar: boolean
+  /** La inscripción con link sigue abierta y no hay nada armado: los tees se confirman al cerrarla (`teesEsperanElCierre`). */
+  teesEsperanElCierre: boolean
 }
 
 /** Las filas de «Para jugar» del panel; null mientras la lista de chequeo no está leída. */
@@ -93,7 +97,8 @@ export function useParaJugar(a: ArgsParaJugar): ParaJugar | null {
   const { tournament, status, lista, players, groups, categorias, courseTees, inscribeElComite, propuestos } = a
   return useMemo(() => {
     if (!lista) return null
-    const filas = filasParaJugar(entradaParaJugar({ tournament, status, lista, players, groups, categorias, courseTees, inscribeElComite, propuestos }))
-    return { filas, avance: avanceParaJugar(filas), sePuedeIniciar: sePuedeIniciar(filas) }
+    const entrada = entradaParaJugar({ tournament, status, lista, players, groups, categorias, courseTees, inscribeElComite, propuestos })
+    const filas = filasParaJugar(entrada)
+    return { filas, avance: avanceParaJugar(filas), sePuedeIniciar: sePuedeIniciar(filas), teesEsperanElCierre: teesEsperanElCierre(entrada) }
   }, [tournament, status, lista, players, groups, categorias, courseTees, inscribeElComite, propuestos])
 }

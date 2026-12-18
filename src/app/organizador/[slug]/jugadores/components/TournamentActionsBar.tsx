@@ -95,6 +95,8 @@ interface Props {
   onReopen: () => void
   /** Altura real de la barra (cambia con el ancho): la página la usa de holgura inferior. */
   onAltura?: (px: number) => void
+  /** Hay otra acción primaria en pantalla («Confirmar los N sugeridos»): «Revisar e iniciar» pasa a secundario. */
+  iniciarSecundario?: boolean
 }
 
 /** Barra de acciones fija inferior: cambia según estado del torneo
@@ -102,7 +104,7 @@ interface Props {
  *  in_progress → salida/scoring/cerrar; closed → reabrir/leaderboard). */
 export function TournamentActionsBar({
   tournamentStatus, slug, tournamentName, portada = null, playersCount, starting, preparandoInicio, closing, opening, allRoundsClosed,
-  onStart, onOpenInscriptions, onAgregarJugador, onClose, onReopen, onAltura,
+  onStart, onOpenInscriptions, onAgregarJugador, onClose, onReopen, onAltura, iniciarSecundario = false,
 }: Props) {
   const router = useRouter()
   const [copied, setCopied] = useState(false)
@@ -156,7 +158,7 @@ export function TournamentActionsBar({
               {copied ? '¡Link copiado!' : 'Compartir link'}
             </button>
           )}
-          <BotonIniciar playersCount={playersCount} starting={starting} preparando={preparandoInicio} onStart={onStart} />
+          <BotonIniciar playersCount={playersCount} starting={starting} preparando={preparandoInicio} onStart={onStart} secundario={iniciarSecundario} />
         </div>
       )}
 
@@ -225,7 +227,8 @@ export function TournamentActionsBar({
  * "Iniciar torneo": abre la hoja que revisa qué falta (`RevisarEIniciarSheet`), así que solo se apaga mientras
  * inicia. El conteo es de jugadores aprobados.
  */
-function BotonIniciar({ playersCount, starting, preparando, onStart }: {
+function BotonIniciar({ playersCount, starting, preparando, onStart, secundario: otraPrimaria = false }: {
+  secundario?: boolean
   playersCount: number
   starting: boolean
   preparando: boolean
@@ -233,22 +236,24 @@ function BotonIniciar({ playersCount, starting, preparando, onStart }: {
 }) {
   const ocupado = starting || preparando
   // Sin aprobados todavía no es el paso que sigue: se ve como secundario (abre igual la hoja, que dice qué falta).
+  // Con «Confirmar los N sugeridos» en pantalla, también: un solo dorado.
   const sinJugadores = playersCount === 0
+  const secundario = sinJugadores || otraPrimaria
   return (
     <button
       onClick={() => onStart()}
       disabled={ocupado}
       data-sin-jugadores={sinJugadores || undefined}
       style={{
-        background: sinJugadores ? 'transparent' : 'var(--brand)',
-        color: sinJugadores ? 'var(--text-2)' : '#070d18',
+        background: secundario ? 'transparent' : 'var(--brand)',
+        color: secundario ? 'var(--text-2)' : '#070d18',
         fontWeight: 700,
         fontSize: '15px',
         lineHeight: 1.25,
         padding: '12px 14px',
         minHeight: '48px',
         borderRadius: '8px',
-        border: sinJugadores ? '1px solid var(--border-md)' : 'none',
+        border: secundario ? '1px solid var(--border-md)' : 'none',
         cursor: ocupado ? 'not-allowed' : 'pointer',
         transition: 'all 200ms',
         // LB-32: siempre en una línea. No se achica (shrink 0): con dos dígitos la acción secundaria cede el ancho.

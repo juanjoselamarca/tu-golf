@@ -86,6 +86,15 @@ export interface EntradaParaJugar {
 
 const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`
 
+/**
+ * Mientras la inscripción con link sigue abierta y no hay nada armado, los tees «se confirman al cerrar la inscripción».
+ * Fuente única de la fila «Tees y HCP» y del botón «Confirmar los N sugeridos» de la lista (no se ofrece confirmar
+ * lo que el panel dice que todavía no toca). Con grupos armados, lo que falta se dice ya.
+ */
+export function teesEsperanElCierre(e: Pick<EntradaParaJugar, 'inscripcionAbierta' | 'quienInscribe' | 'armados'>): boolean {
+  return e.inscripcionAbierta && e.quienInscribe === 'jugadores' && e.armados === 0
+}
+
 /** Las claves de la lista que caen en cada fila. Lo que no esté acá («otro») va a la fila Torneo. */
 const CLAVES: Record<Exclude<ClaveParaJugar, 'torneo'>, ClaveDeChequeo[]> = {
   equipos: ['equipos_de_la_copa'],
@@ -158,7 +167,7 @@ export function filasParaJugar(e: EntradaParaJugar): FilaParaJugar[] {
   // dice el tee y, aparte, los sin índice (entero en «Revisar»: lo que se ve ahí es lo que se da por visto al iniciar).
   const bloqueoTee = primerBloqueo(de(CLAVES.tees_y_hcp))
   // Esperar el cierre solo mientras no hay nada armado: con grupos armados, lo que falta se dice ya.
-  const esperando = e.inscripcionAbierta && e.quienInscribe === 'jugadores' && e.armados === 0
+  const esperando = teesEsperanElCierre(e)
   const avisoIndice = e.lista.avisoSinIndice
   const tee = bloqueoTee
     ? { estado: 'falta' as const, texto: e.lista.motivoSinTee ?? bloqueoTee.detalle ?? bloqueoTee.titulo }

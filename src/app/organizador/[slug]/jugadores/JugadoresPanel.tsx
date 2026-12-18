@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { quitarUnionPendienteDeLaUrl, unionPendienteDeLaUrl } from '@/lib/dos-formatos-cliente'
 import { inscribeElComite } from '@/golf/torneo/dos-formatos'
@@ -32,6 +32,9 @@ import { useCategoriaDeInscrito } from './hooks/useCategoriaDeInscrito'
 import { useHcpEditor } from '../scoring/hooks/useHcpEditor'
 import { firmaDeParejas, useHandicapDeParejas } from './hooks/useHandicapDeParejas'
 import { TournamentActionsBar } from './components/TournamentActionsBar'
+import { ID_DE_LA_TABLA_DE_INSCRITOS } from './components/TablaDeInscritos'
+import { useConfirmarTeesSugeridos } from './hooks/useConfirmarTeesSugeridos'
+import { useEntrarALaTabla } from './hooks/useEntrarALaTabla'
 import { playerGenderOf, resolvePlayerTee } from '@/golf/courses/resolve-player-tee'
 import { inscritoAprobado, torneoSinEmpezar } from '@/golf/tournament-status'
 import { usePestanaDelPanel } from './hooks/usePestanaDelPanel'
@@ -273,6 +276,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories,
   const trioDelGrupo = trioDeLosGrupos(resolveFormatoJuego(tournament), tournament.team_config, groups, (id) => idsAprobados.has(id), idsAprobados.size)
   const inscritoPorId = new Map(players.map((p) => [p.id, p]))
   const hcpDeJuego = useHcpDeJuegoDelMatch(tournament, players.filter((p) => idsAprobados.has(p.id)))
+  // Un tee elegido: el PATCH del inscrito y, si se guardó, la fila (si no, useTees deja el error en su fila).
   const onTee = async (playerId: string, teeId: string | null) => {
     try {
       await tees.assignTee(playerId, teeId)
@@ -322,6 +326,18 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories,
     tournament, status: tournamentStatus, lista: hojaDeInicio.lista, players, groups, categorias: categories, courseTees: tees.courseTees, inscribeElComite: avisaInscribeElComite,
     propuestos: propuesta?.filas.length ?? 0,
   })
+  // «Confirmar los N sugeridos» (pantalla 6): solo cuando el panel no dice «se confirman al cerrar la inscripción».
+  const aplicarTeesConfirmados = useCallback((guardados: Array<{ playerId: string; teeId: string }>) => {
+    const tee = new Map(guardados.map((g) => [g.playerId, g.teeId]))
+    setPlayers((prev) => prev.map((p) => (tee.has(p.id) ? { ...p, tee_id: tee.get(p.id)! } : p)))
+  }, [setPlayers])
+  const sugeridos = useConfirmarTeesSugeridos({
+    slug: tournament.slug, players, tournamentTeesGlobal: torneoHcp.tees, courseTees: tees.courseTees,
+    activo: mostrarTees && tees.cargados && torneoSinEmpezar(tournamentStatus) && paraJugar != null && !paraJugar.teesEsperanElCierre,
+    onConfirmados: aplicarTeesConfirmados,
+  })
+  const hayQueConfirmarTees = sugeridos.pendientes.length > 0
+  const irADesdeElPanel = useEntrarALaTabla(pestana, irA, ID_DE_LA_TABLA_DE_INSCRITOS)
   // Antes de iniciar, «Preparar» es el panel v4 (pantallas 4, 8 y 10): su cabeza y su pie reemplazan el encabezado con
   // pestañas y la barra de acciones; el resto de las pestañas sigue igual (a ellas llevan sus filas).
   const panelV4 = pestana === 'preparar' && torneoSinEmpezar(tournamentStatus)
@@ -354,7 +370,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories,
               aprobados: aprobadosCount, cupo: yaVinculado ? null : cupo.cupo, portada,
               onAgregar: abrirAlta, onPegarLista: () => { abrirAlta(); setMode('batch') }, onAbrir: handleOpenInscriptions, abriendo: opening,
             }}
-            irA={irA} esCopa={esCopa} claveDeCapitanes={players.map((p) => `${p.id}:${p.category_id}:${p.status}`).join(',')}
+            irA={irADesdeElPanel} esCopa={esCopa} claveDeCapitanes={players.map((p) => `${p.id}:${p.category_id}:${p.status}`).join(',')}
             dosFormatos={dosFormatos} unionPendiente={unionPendiente} members={members}
             propuesta={propuesta && ladosDeCopa ? {
               datos: propuesta, equipos: { A: ladosDeCopa.A.nombre, B: ladosDeCopa.B.nombre },
@@ -384,6 +400,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories,
               tournamentStatus, hcpCalcMode: tournament.hcp_calc_mode, editor: hcpEditor, torneoHcp,
               courseTees: tees.courseTees, catalogo: tees.catalogo, teesCargados: tees.cargados, teeEditable: mostrarTees,
               teesGuardando: tees.loading, teesErrores: tees.errors, onTee: (id, tee) => void onTee(id, tee),
+              sugeridos, altoBarra,
               lados, categories, rotuloCategoria: esCopa ? 'Equipo' : 'Categoría',
               onCategoria: categoria.cambiarCategoria, guardandoCategoriaIds: categoria.guardandoIds,
               groups, notaGruposFijos, grupoDe: getPlayerGroupId, onGrupo: (jugador: string, grupo: string) => handleAssignPlayer(jugador, grupo, handicapDeParejas.releer),
@@ -448,6 +465,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories,
         onClose={handleCloseTournament}
         onReopen={handleReopenTournament}
         onAltura={setAltoBarra}
+        iniciarSecundario={pestana === 'inscritos' && hayQueConfirmarTees}
       />}
 
       <AgregarJugadorSheet

@@ -34,7 +34,7 @@ export interface PreparacionDelTorneo {
   conValor?: ReadonlyArray<{ valor: number; matches: number }>
 }
 
-export interface TorneoDelPanelDelEvento extends Pick<TorneoDelEvento, 'id' | 'slug' | 'name' | 'status' | 'formato_juego' | 'modo_juego' | 'hole_count' | 'hoyo_inicio' | 'total_rounds' | 'date_start' | 'organizer_id'> {
+export interface TorneoDelPanelDelEvento extends Pick<TorneoDelEvento, 'id' | 'slug' | 'name' | 'status' | 'formato_juego' | 'format' | 'modo_juego' | 'hole_count' | 'hoyo_inicio' | 'total_rounds' | 'date_start' | 'organizer_id'> {
   cancha: string | null
   /** null = no se pudo leer lo armado: la tarjeta lo dice en vez de mostrar ceros. */
   preparacion: PreparacionDelTorneo | null
@@ -106,7 +106,7 @@ export function matchesConValor(valores: ReadonlyArray<{ valor: number }>): Arra
 
 function torneoDelPanel(t: TorneoDelEvento, preparacion: PreparacionDelTorneo | null): TorneoDelPanelDelEvento {
   return {
-    id: t.id, slug: t.slug, name: t.name, status: t.status, formato_juego: t.formato_juego, modo_juego: t.modo_juego, hole_count: t.hole_count,
+    id: t.id, slug: t.slug, name: t.name, status: t.status, formato_juego: t.formato_juego, format: t.format, modo_juego: t.modo_juego, hole_count: t.hole_count,
     hoyo_inicio: t.hoyo_inicio, total_rounds: t.total_rounds ?? null, date_start: t.date_start, organizer_id: t.organizer_id,
     cancha: canchaDelTorneo(t), preparacion,
   }

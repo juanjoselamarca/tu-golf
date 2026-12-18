@@ -262,7 +262,7 @@ describe('useDraftSession — arranque directo', () => {
   })
 
   it('el segundo del evento parte con la cancha y la fecha del primero', async () => {
-    const primero = { id: 't1', slug: 'ryder', name: 'Ryder', course_id: '6437dc6e-7f65-4e49-9e5b-e60e69f8a796', date_start: '2026-12-20', hole_count: 18 as const, hoyo_inicio: 1, formato_juego: 'match_play' }
+    const primero = { id: 't1', slug: 'ryder', name: 'Ryder', course_id: '6437dc6e-7f65-4e49-9e5b-e60e69f8a796', date_start: '2026-12-20', hole_count: 18 as const, hoyo_inicio: 1, formato_juego: 'match_play', format: null }
     data.createDraft.mockResolvedValue(record('s1'))
     data.fetchDraft.mockResolvedValue(record('s1'))
     const { result } = renderHook(() => useDraftSession(undefined, { paso: 'segundo', nombre: 'LB', primero }, { tipo: 'junto', borradorId: null }))
@@ -337,7 +337,7 @@ describe('useDraftSession — arranque directo', () => {
 })
 
 describe('useDraftSession — el borrador recuerda su «Evento de dos formatos»', () => {
-  const PRIMERO = { id: 't1', slug: 'lb-ryder', name: 'Ryder', course_id: null, date_start: null, hole_count: 9 as const, hoyo_inicio: 1, formato_juego: null }
+  const PRIMERO = { id: 't1', slug: 'lb-ryder', name: 'Ryder', course_id: null, date_start: null, hole_count: 9 as const, hoyo_inicio: 1, formato_juego: null, format: null }
 
   it('abierto dentro del evento y retomado después sin él (Mis Torneos, sesión vencida): vuelve a la URL del evento', async () => {
     data.fetchDraft.mockResolvedValue(record('d2'))

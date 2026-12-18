@@ -1,7 +1,9 @@
 import { describe, it, expect } from 'vitest'
 import { listaDeChequeoDeInicio } from './lista-de-chequeo-de-inicio'
 import type { GrupoParaIniciar } from './motivo-para-no-iniciar'
-import { avanceParaJugar, filasParaJugar, seccionesDeRevisar, sePuedeIniciar, sinIndiceVistosEnRevisar, type EntradaParaJugar } from './para-jugar'
+import {
+  avanceParaJugar, filasParaJugar, seccionesDeRevisar, sePuedeIniciar, sinIndiceVistosEnRevisar, teesEsperanElCierre, type EntradaParaJugar,
+} from './para-jugar'
 
 type Inscrito = {
   id: string; user_id: string | null; player_name: string; profiles: { name: string; indice: number | null } | null
@@ -209,6 +211,17 @@ describe('revisión 17-dic', () => {
     const uno = [...[1, 2, 3, 4, 5].map((i) => match(i, HORAS[i - 1])), match(6, HORAS[5], { players: [{ player_id: 'j11' }] })]
     expect(por(filasParaJugar(ryder({ inscritos: 12, grupos: uno, abierta: false })), 'matches_y_anotadores').detalle).toBe('Falta el match de Jugador 12')
     expect(por(filasParaJugar(ryder({ inscritos: 12, grupos: seis().slice(0, 5), abierta: false })), 'matches_y_anotadores').detalle).toBe('Faltan 2 jugadores por ubicar')
+  })
+})
+
+describe('teesEsperanElCierre (fila «Tees y HCP» y botón «Confirmar los N sugeridos»)', () => {
+  it('inscripción con link abierta y nada armado: se confirman al cerrarla', () => {
+    expect(teesEsperanElCierre({ inscripcionAbierta: true, quienInscribe: 'jugadores', armados: 0 })).toBe(true)
+  })
+  it('con grupos armados, inscribiendo el comité o la inscripción cerrada: se confirman ya', () => {
+    expect(teesEsperanElCierre({ inscripcionAbierta: true, quienInscribe: 'jugadores', armados: 1 })).toBe(false)
+    expect(teesEsperanElCierre({ inscripcionAbierta: true, quienInscribe: 'comite', armados: 0 })).toBe(false)
+    expect(teesEsperanElCierre({ inscripcionAbierta: false, quienInscribe: 'jugadores', armados: 0 })).toBe(false)
   })
 })
 

@@ -18,7 +18,8 @@ export interface TeeColorOption {
 }
 
 export const TEE_COLOR_OPTIONS: TeeColorOption[] = [
-  { color: 'negro', label: 'Negro', swatch: '#1f2937' },
+  // Borde gris: sin él el punto negro desaparece sobre la superficie oscura (como el blanco sobre la clara).
+  { color: 'negro', label: 'Negro', swatch: '#1f2937', border: '#9ca3af' },
   { color: 'azul', label: 'Azul', swatch: '#2563eb' },
   { color: 'blanco', label: 'Blanco', swatch: '#f8fafc', border: '#cbd5e1' },
   { color: 'rojo', label: 'Rojo', swatch: '#dc2626' },
