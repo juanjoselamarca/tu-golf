@@ -7,39 +7,56 @@
 // cae a `tournaments.courses`), que no es el del tee que juega: en Hacienda Chicureo blanco el de damas y el de
 // varones difieren 7 puntos de rating (78.6/142 vs 71.6/137), unos 8 golpes. WHS 6.1 calcula el Course Handicap con
 // el rating y el slope del tee que se juega; sin tee no hay HCP correcto.
+//
+// Un tee resuelto SIN rating o slope cuenta igual como «sin tee»: el motor (`teeConRatings`) lo salta y cae al mismo
+// rating general. En prod, al 18-dic-2026, 0 de las 485 filas de `course_tees` tienen rating o slope en null, pero las
+// columnas lo aceptan (sin constraint): el gate no puede depender de eso. Un rating «no creíble» (`ratingEsCreible`)
+// NO entra acá: frenaría una cancha entera por un dato que el motor ya maneja con su propio respaldo.
 
 import { inscritoAprobado } from '@/golf/tournament-status'
 import { esModoHcpWhs } from '@/golf/core/compute-player-course-hcp'
 import { modoDeJuego } from '@/golf/core/rules'
-import { playerGenderOf, resolvePlayerTee, type CourseTeeRow } from './resolve-player-tee'
+import { playerGenderOf, resolvePlayerTee, teeConRatings, type CourseTeeRow } from './resolve-player-tee'
 
-export interface InscritoParaTee {
-  id: string
-  status: string
+/** Lo que un inscrito de torneo trae para resolver su tee (el suyo, el de su categoría, su género). */
+export interface InscritoConTee {
   tee_id?: string | null
   genero?: string | null
   categories?: { default_tee_color?: string | null; gender?: string | null } | null
 }
 
+/** El tee que juega el inscrito: el suyo, el de su categoría o el del torneo (`resolvePlayerTee`); null si ninguno. */
+export function teeResueltoDelInscrito(
+  p: InscritoConTee,
+  courseTees: CourseTeeRow[],
+  tournamentTeesGlobal: string | null,
+): CourseTeeRow | null {
+  return resolvePlayerTee({
+    playerTeeId: p.tee_id ?? null,
+    categoryDefaultTeeColor: p.categories?.default_tee_color ?? null,
+    tournamentTeesGlobal,
+    courseTees,
+    playerGender: playerGenderOf(p),
+  }).tee
+}
+
 /**
- * Aprobados a los que ningún tee les calza: ni el propio, ni el de su categoría, ni el del torneo (`resolvePlayerTee`,
- * el mismo resolver del motor). Sin tees en la cancha no hay nada que elegir: nadie falta.
+ * El inscrito no tiene un tee que sirva para su HCP: ninguno resuelto, o el resuelto sin rating o slope. Sin tees en la
+ * cancha no hay nada que elegir: nunca falta.
  */
+export function faltaElTeeDelHcp(p: InscritoConTee, courseTees: CourseTeeRow[], tournamentTeesGlobal: string | null): boolean {
+  if (courseTees.length === 0) return false
+  return !teeConRatings(teeResueltoDelInscrito(p, courseTees, tournamentTeesGlobal))
+}
+
+/** Los aprobados a los que les falta el tee del HCP (`faltaElTeeDelHcp`). */
 export function idsSinTee(
-  inscritos: ReadonlyArray<InscritoParaTee>,
+  inscritos: ReadonlyArray<InscritoConTee & { id: string; status: string }>,
   courseTees: CourseTeeRow[],
   tournamentTeesGlobal: string | null,
 ): string[] {
-  if (courseTees.length === 0) return []
   return inscritos
-    .filter((p) => inscritoAprobado(p.status))
-    .filter((p) => resolvePlayerTee({
-      playerTeeId: p.tee_id ?? null,
-      categoryDefaultTeeColor: p.categories?.default_tee_color ?? null,
-      tournamentTeesGlobal,
-      courseTees,
-      playerGender: playerGenderOf(p),
-    }).tee == null)
+    .filter((p) => inscritoAprobado(p.status) && faltaElTeeDelHcp(p, courseTees, tournamentTeesGlobal))
     .map((p) => p.id)
 }
 
