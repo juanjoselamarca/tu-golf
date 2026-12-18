@@ -150,3 +150,34 @@ export function contraLaDeuda(
     saldadas: Object.keys(deuda).filter((k) => !vistas.has(k)),
   }
 }
+
+/** Una ficha de combinación que `nuevesQueNoCalzan` no puede auditar, y por qué. */
+export interface CombinacionIncompleta {
+  fichaId: string
+  ficha: string
+  motivo: string
+}
+
+const DEL_1_AL_18 = Array.from({ length: 18 }, (_, i) => i + 1).join(',')
+
+/**
+ * Las fichas de combinación (nombre con dos nueves) cuyos hoyos no son 1..18 con par y con SI permutación de 1..18.
+ * `nuevesQueNoCalzan` las salta (no puede partirlas en dos nueves comparables): sin esto, una combinación con 17 hoyos
+ * o un SI nulo pasaría el canario en silencio.
+ */
+export function combinacionesIncompletas(fichas: readonly FichaParaAuditar[]): CombinacionIncompleta[] {
+  const out: CombinacionIncompleta[] = []
+  for (const f of fichas) {
+    const recorrido = clubOficial(f.nombre, { clubIdFedegolf: f.fedegolfClubId }).recorrido
+    if (!recorrido || !nuevesDelRecorrido(recorrido)) continue
+    const numeros = f.hoyos.map((h) => h.numero).sort((a, b) => a - b).join(',')
+    const si = f.hoyos.map((h) => h.strokeIndex ?? 0).sort((a, b) => a - b).join(',')
+    const motivo =
+      numeros !== DEL_1_AL_18 ? `hoyos ${f.hoyos.length === 0 ? 'ninguno' : numeros} en vez de 1 a 18`
+      : f.hoyos.some((h) => !(h.par >= 3 && h.par <= 6)) ? 'un hoyo sin par válido'
+      : si !== DEL_1_AL_18 ? 'el SI no es permutación de 1 a 18'
+      : null
+    if (motivo) out.push({ fichaId: f.id, ficha: f.nombre, motivo })
+  }
+  return out
+}

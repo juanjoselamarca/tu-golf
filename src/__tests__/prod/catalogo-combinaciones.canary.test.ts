@@ -11,7 +11,7 @@
 
 import { describe, it, expect } from 'vitest'
 import { createClient } from '@supabase/supabase-js'
-import { contraLaDeuda, nuevesQueNoCalzan, type FichaParaAuditar } from '@/golf/courses/combinaciones-coherentes'
+import { combinacionesIncompletas, contraLaDeuda, nuevesQueNoCalzan, type FichaParaAuditar } from '@/golf/courses/combinaciones-coherentes'
 import { paginar } from './paginar'
 
 const supabaseUrl = process.env.SUPABASE_URL ?? process.env.NEXT_PUBLIC_SUPABASE_URL
@@ -52,9 +52,10 @@ describe('canario de catálogo — los nueves de cada combinación calzan', () =
       lista.push({ numero: h.numero, par: h.par, strokeIndex: h.stroke_index })
       hoyosPorFicha.set(h.course_id, lista)
     }
-    const hallazgos = nuevesQueNoCalzan(
-      fichas.map((f) => ({ id: f.id, nombre: f.nombre, fedegolfClubId: f.fedegolf_club_id, hoyos: hoyosPorFicha.get(f.id) ?? [] })),
-    )
+    const auditables = fichas.map((f) => ({ id: f.id, nombre: f.nombre, fedegolfClubId: f.fedegolf_club_id, hoyos: hoyosPorFicha.get(f.id) ?? [] }))
+    // Las que el guard de nueves salta (≠18 hoyos, SI nulo o repetido, par vacío): ninguna, o pasarían calladas.
+    expect(combinacionesIncompletas(auditables).map((f) => `${f.ficha} (${f.fichaId}): ${f.motivo}`)).toEqual([])
+    const hallazgos = nuevesQueNoCalzan(auditables)
 
     const { nuevos, saldadas } = contraLaDeuda(hallazgos)
     expect(

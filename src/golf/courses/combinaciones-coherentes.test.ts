@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { contraLaDeuda, DEUDA_CONOCIDA_DE_COMBINACIONES, nuevesQueNoCalzan, type FichaParaAuditar, type NueveQueNoCalza } from './combinaciones-coherentes'
+import { combinacionesIncompletas, contraLaDeuda, DEUDA_CONOCIDA_DE_COMBINACIONES, nuevesQueNoCalzan, type FichaParaAuditar, type NueveQueNoCalza } from './combinaciones-coherentes'
 
 // Los tres nueves de C.G. Rocas De Santo Domingo (club FedeGolf 17), con el SI de ida (de vuelta es +1), tal como
 // están en el catálogo (lectura de prod, 18-dic-2026).
@@ -103,5 +103,32 @@ describe('contraLaDeuda — la deuda conocida es por ficha, nueve y qué no calz
 
   it('la lista real tiene claves con el formato de claveDeDeuda', () => {
     for (const k of Object.keys(DEUDA_CONOCIDA_DE_COMBINACIONES)) expect(k).toMatch(/^[0-9a-f-]{36}\|[^|]+\|(par|orden del SI)$/)
+  })
+})
+
+describe('combinacionesIncompletas — lo que nuevesQueNoCalzan no puede auditar', () => {
+  const sana = ficha('Roja', 'Azul', 'VARONES')
+  const con = (cambio: (h: FichaParaAuditar['hoyos'][number][]) => FichaParaAuditar['hoyos'][number][]): FichaParaAuditar => ({ ...sana, hoyos: cambio([...sana.hoyos]) })
+
+  it('una combinación completa no aparece', () => {
+    expect(combinacionesIncompletas([sana])).toEqual([])
+  })
+
+  it('con 17 hoyos, un SI nulo, un SI repetido o un par vacío, sí (y el guard de nueves la saltaría)', () => {
+    const corta = con((h) => h.slice(0, 17))
+    const siNulo = con((h) => h.map((x) => (x.numero === 4 ? { ...x, strokeIndex: null } : x)))
+    const siRepetido = con((h) => h.map((x) => (x.numero === 4 ? { ...x, strokeIndex: h[0].strokeIndex } : x)))
+    const sinPar = con((h) => h.map((x) => (x.numero === 4 ? { ...x, par: 0 } : x)))
+    expect(nuevesQueNoCalzan([corta, ...rocas('VARONES').slice(1)]).map((x) => x.fichaId)).not.toContain(corta.id)
+    expect(combinacionesIncompletas([corta, siNulo, siRepetido, sinPar]).map((x) => x.motivo)).toEqual([
+      expect.stringContaining('en vez de 1 a 18'),
+      'el SI no es permutación de 1 a 18',
+      'el SI no es permutación de 1 a 18',
+      'un hoyo sin par válido',
+    ])
+  })
+
+  it('una cancha entera (no combinación) no se mira acá', () => {
+    expect(combinacionesIncompletas([{ ...sana, id: 'antigua', nombre: 'C.G. Rocas De Santo Domingo - Antigua (VARONES)', hoyos: [] }])).toEqual([])
   })
 })
