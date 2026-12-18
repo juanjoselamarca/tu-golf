@@ -143,7 +143,10 @@ export async function prepararEdicionDelSkins(
   const cuentasGuardadas = new Map<number, string>()
   pedido.forEach((j, i) => {
     const fila = j.id ? filaActual.get(j.id) : undefined
-    const cuenta = fila?.user_id ?? (j.id ? input.perfilesSugeridos?.get(j.id) : undefined) ?? null
+    // La sugerida guardada vale solo si el pedido no la toca (sin la clave): `null` la quitó y un uuid la cambió (ese
+    // lo valida `verificarPerfilesSugeridos`).
+    const guardada = j.id && j.perfil_sugerido_id === undefined ? input.perfilesSugeridos?.get(j.id) : undefined
+    const cuenta = fila?.user_id ?? guardada ?? null
     if (cuenta) cuentasGuardadas.set(i, cuenta)
   })
   const teesDeLaRonda = await verificarTeesDeLaRonda(pedido, {
