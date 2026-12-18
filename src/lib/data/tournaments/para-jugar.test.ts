@@ -273,3 +273,12 @@ describe('Revisar: los sin índice que se dan por vistos son los que la pantalla
     expect(sinIndiceVistosEnRevisar(esperando)).toEqual([])
   })
 })
+
+describe('Revisar: con más de 5 sin índice, solo los 5 que el aviso nombra quedan vistos', () => {
+  it('«y 2 más» no cuenta como visto: la ruta vuelve a pedir confirmar a esos dos', () => {
+    const sinIndice = Object.fromEntries([1, 2, 3, 4, 5, 6, 7].map((n) => [n, { profiles: { name: `Jugador ${n}`, indice: null }, handicap_at_registration: null }]))
+    const filas = filasParaJugar(ryder({ inscritos: 12, grupos: HORAS.map((h, i) => match(i + 1, h)), abierta: false, cambios: sinIndice, whsNeto: true }))
+    expect(filas.find((f) => f.clave === 'tees_y_hcp')?.detalle).toContain('Jugador 5 y 2 más')
+    expect(sinIndiceVistosEnRevisar(filas)).toEqual(['j1', 'j2', 'j3', 'j4', 'j5'])
+  })
+})

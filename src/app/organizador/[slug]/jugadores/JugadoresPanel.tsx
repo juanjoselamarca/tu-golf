@@ -189,6 +189,8 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories,
       showError('No se pudieron ordenar los grupos', 'Recarga la página y revisa los grupos.')
     })
 
+  // Antes del ciclo de vida: su motivo pre-clic también frena al que no tiene tee (`motivoSinTee`).
+  const tees = useTees({ slug: tournament.slug, courseId: tournament.course_id })
   const {
     starting, preparandoInicio, closing, deleting, opening, allRoundsClosed,
     checkAllRoundsClosed, handleStartTournament,
@@ -197,7 +199,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories,
     handleCancelTournament, handleCloseTournament,
     handleReopenTournament,
     confirmModalProps: lifecycleModalProps,
-  } = useTournamentLifecycle({ tournament, tournamentStatus, players, groups, gruposCargados, categorias: categories, setTournamentStatus, inscribeElComite: avisaInscribeElComite })
+  } = useTournamentLifecycle({ tournament, tournamentStatus, players, groups, gruposCargados, courseTees: tees.courseTees, teesCargados: tees.cargados, categorias: categories, setTournamentStatus, inscribeElComite: avisaInscribeElComite })
 
   // Alto de la barra fija de acciones; 180 hasta que se mide (primer paint).
   const [altoBarra, setAltoBarra] = useState(180)
@@ -227,7 +229,6 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories,
   const teesManualMode =
     tournament.tees === 'manual' ||
     (tournament.rounds ?? []).some((r) => r?.tee_assignment_mode === 'manual')
-  const tees = useTees({ slug: tournament.slug, courseId: tournament.course_id })
   const categoriaDelAlta = categories.find((c) => c.id === selectedCat) ?? null
   const teeHeredado = resolvePlayerTee({
     playerTeeId: null,

@@ -12,7 +12,7 @@
 // Módulo PURO: lo usa el cliente.
 
 import { formatLabel } from '@/golf/core/rules'
-import { listaCorta } from '@/golf/torneo/gestion-en-juego'
+import { listaCorta, nombradosEnListaCorta } from '@/golf/torneo/gestion-en-juego'
 import { MIN_JUGADORES_PARA_INICIAR, MOTIVO_FALTAN_JUGADORES } from './motivo-para-no-iniciar'
 import type { ClaveDeChequeo, ItemDeChequeo, ListaDeChequeoDeInicio, PasoDondeSeArregla } from './lista-de-chequeo-de-inicio'
 
@@ -178,7 +178,8 @@ export function filasParaJugar(e: EntradaParaJugar): FilaParaJugar[] {
             estado: tee?.estado ?? 'falta',
             pendientes: tee && 'pendientes' in tee ? tee.pendientes : null,
             detalle: [tee?.texto, avisoIndice].filter(Boolean).join(' · '),
-            sinIndiceNombrados: avisoIndice ? e.lista.sinIndiceIds : [],
+            // Solo los que `avisoSinIndice` nombra (`listaCorta`: los 5 primeros); el «y N más» no es haberlos visto.
+            sinIndiceNombrados: avisoIndice ? nombradosEnListaCorta(e.lista.sinIndiceIds) : [],
           }
           : { estado: 'listo' as const, detalle: 'Todos con tee y HCP' }),
     bloquea: bloqueoTee != null,
