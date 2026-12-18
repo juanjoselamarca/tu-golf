@@ -37,7 +37,7 @@ function pintar({ status = 'open', editor = {}, players = [jugador()], over = {}
     save: vi.fn(), salir: vi.fn(), guardando: new Set(), ...editor,
   }
   const c: ContextoDeFila = {
-    tournamentStatus: status, hcpCalcMode: 'whs', editor: e, torneoHcp: TORNEO, courseTees: TEES, catalogo: [], teesCargados: true,
+    tournamentStatus: status, hcpCalcMode: 'whs', teeDecideElHcp: true, editor: e, torneoHcp: TORNEO, courseTees: TEES, catalogo: [], teesCargados: true,
     teeEditable: true, teesGuardando: new Set(), teesErrores: new Map(), onTee: vi.fn(), sugeridos: sinSugeridos, altoBarra: 0, lados: null, categories: [],
     rotuloCategoria: 'Categoría', onCategoria: vi.fn(), guardandoCategoriaIds: new Set(), groups: [], notaGruposFijos: null,
     grupoDe: () => '', grupoNoDisponible: () => null, onGrupo: vi.fn(), onWithdraw: vi.fn(), onDisqualify: vi.fn(), ...over,
@@ -182,6 +182,14 @@ describe('ListaDeInscritos — tee en la fila', () => {
     expect(chip('Caro').dataset.tee).toBe('sin_tee')
     expect(chip('Caro').textContent).toContain('Elegir tee')
     expect(chip('Caro').style.color).toBe('var(--error-fg)')
+  })
+
+  it('gross (el tee no decide el HCP): el sin tee se ve en gris, no en rojo', () => {
+    pintar({ players: [jugador({ tee_id: null })], over: { torneoHcp: { ...TORNEO, tees: 'manual' }, teeDecideElHcp: false } })
+    const chip = screen.getByRole('combobox', { name: /^Tee de Ana/ }).closest('label') as HTMLElement
+    expect(chip.dataset.tee).toBe('sin_tee')
+    expect(chip.style.color).toBe('var(--text-2)')
+    expect(chip.style.border).not.toContain('error')
   })
 
   it('«Confirmar los N sugeridos»: cuenta los pendientes que le pasa el panel y confirma en un toque', () => {

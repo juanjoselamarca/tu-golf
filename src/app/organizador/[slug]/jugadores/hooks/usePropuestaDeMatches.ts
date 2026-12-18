@@ -18,10 +18,10 @@ import type { Player, Tournament, TournamentGroup } from '../types'
 import { propuestaDelCruce } from './entradaDelCruce'
 import { filasDeLaPropuesta, type FilaDelMatchPropuesto } from './matchesPropuestos'
 import type { HcpDeJuegoDelMatch } from './useHcpDeJuegoDelMatch'
-import { idsSinTee } from '@/golf/courses/jugadores-sin-tee'
+import { elTeeDecideElHcp, idsSinTee } from '@/golf/courses/jugadores-sin-tee'
 
 interface Args {
-  tournament: Pick<Tournament, 'organizer_id' | 'hcp_calc_mode' | 'tees' | 'date_start'>
+  tournament: Pick<Tournament, 'organizer_id' | 'hcp_calc_mode' | 'modo_juego' | 'tees' | 'date_start'>
   players: Player[]
   groups: TournamentGroup[]
   /** Los dos lados de la copa; null = no es copa (no hay propuesta). */
@@ -59,7 +59,8 @@ export function usePropuestaDeMatches(a: Args): PropuestaDelPanel | null {
     const pres = presentacionHandicapInscrito(tournament.hcp_calc_mode)
     const filas = filasDeLaPropuesta(propuesta.matches, {
       hcpDeJuego,
-      sinTee: new Set(idsSinTee(players, courseTees, tournament.tees ?? null)),
+      // Solo frena el sin tee cuyo tee decide el HCP (neto WHS); en gross el tee no cambia el match (decisión 18-dic).
+      sinTee: new Set(elTeeDecideElHcp(tournament.hcp_calc_mode, tournament.modo_juego) ? idsSinTee(players, courseTees, tournament.tees ?? null) : []),
       numeroInscrito: (id) => {
         const p = porId.get(id)
         const v = p ? datoDeHandicapDelInscrito(p, tournament.hcp_calc_mode) : null
@@ -69,5 +70,5 @@ export function usePropuestaDeMatches(a: Args): PropuestaDelPanel | null {
       organizerId: tournament.organizer_id,
     })
     return { propuesta, huella: huellaDeLaPropuesta(propuesta), filas, columna: hcpDeJuego ? 'HCP' : pres.rotulo }
-  }, [activo, lados, players, groups, tournament.hcp_calc_mode, tournament.organizer_id, tournament.tees, tournament.date_start, inicio, intervalo, porSalida, hcpDeJuego, courseTees, nombresDeAnotadores])
+  }, [activo, lados, players, groups, tournament.hcp_calc_mode, tournament.modo_juego, tournament.organizer_id, tournament.tees, tournament.date_start, inicio, intervalo, porSalida, hcpDeJuego, courseTees, nombresDeAnotadores])
 }

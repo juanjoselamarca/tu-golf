@@ -25,6 +25,8 @@ function ryder(o: {
   inscritos: number; grupos: GrupoParaIniciar[]; abierta: boolean; quien?: 'jugadores' | 'comite'; sugeridos?: number; sinTee?: string[]
   /** Hándicap WHS y neto: el tee decide el HCP (`motivoSinTee`). Sin esto, el torneo no es WHS. */
   whsNeto?: boolean; sinTeeIds?: string[]; cambios?: Record<number, Partial<Inscrito>>; propuestos?: number
+  /** Gross o HCP crudo: el tee no decide el HCP (`elTeeDecideElHcp` falso). Por defecto, el match play neto del mockup. */
+  teeNoDecide?: boolean
 }): EntradaParaJugar {
   const players = Array.from({ length: o.inscritos }, (_, i) => jugador(i + 1, o.cambios?.[i + 1]))
   const hcpCalcMode = o.whsNeto ? 'whs' : null
@@ -43,7 +45,7 @@ function ryder(o: {
     armados: conJugadores.length,
     horasDeSalida: conJugadores.map((g) => g.tee_time ?? '').filter(Boolean),
     primeraSalida: '08:30', intervaloMin: 10,
-    teesSugeridos: o.sugeridos ?? 0, sinTee: o.sinTee ?? [], propuestos: o.propuestos ?? 0,
+    teesSugeridos: o.sugeridos ?? 0, sinTee: o.sinTee ?? [], propuestos: o.propuestos ?? 0, teeDecideElHcp: !o.teeNoDecide,
   }
 }
 const por = (f: ReturnType<typeof filasParaJugar>, clave: string) => f.find((x) => x.clave === clave)!
@@ -254,11 +256,33 @@ describe('pantalla 7: la app propone los matches al cierre', () => {
 describe('Revisar (pantalla 9): Falta, Por confirmar y Listo salen de las mismas filas', () => {
   const claves = (f: ReturnType<typeof filasParaJugar>) => f.map((x) => x.clave)
 
-  it('sin tee fuera de WHS neto no impide iniciar: va a «Por confirmar», no a «Falta»', () => {
+  it('sin tee fuera de WHS neto, con el tee decidiendo el HCP pero sin tees leídos: va a «Por confirmar», no a «Falta»', () => {
     const s = seccionesDeRevisar(filasParaJugar(ryder({ inscritos: 12, grupos: HORAS.map((h, i) => match(i + 1, h)), abierta: false, sinTee: ['Jugador 9'] })))
     expect(s.falta).toEqual([])
     expect(claves(s.porConfirmar)).toEqual(['tees_y_hcp'])
     expect(claves(s.listo)).toEqual(['torneo', 'equipos', 'salidas', 'matches_y_anotadores'])
+  })
+
+  // Decisión de Juanjo (18-dic): en gross (o HCP crudo) el tee no cambia el resultado. Aviso gris, nada falta.
+  it('gross: el sin tee es un aviso gris en una fila lista; ni «Falta» ni «Por confirmar», y se puede iniciar', () => {
+    const filas = filasParaJugar(ryder({ inscritos: 12, grupos: HORAS.map((h, i) => match(i + 1, h)), abierta: false, sinTee: ['Jugador 9'], teeNoDecide: true }))
+    expect(por(filas, 'tees_y_hcp')).toMatchObject({ estado: 'listo', bloquea: false, detalle: 'Sin tee: Jugador 9 · no cambia el resultado' })
+    const s = seccionesDeRevisar(filas)
+    expect(s.falta).toEqual([])
+    expect(s.porConfirmar).toEqual([])
+    expect(sePuedeIniciar(filas)).toBe(true)
+  })
+
+  it('gross con un sin índice: el índice avisa y el sin tee se nombra igual, en gris', () => {
+    const sinIndice = { 2: { handicap_at_registration: null } as Partial<Inscrito> }
+    const filas = filasParaJugar(ryder({ inscritos: 12, grupos: HORAS.map((h, i) => match(i + 1, h)), abierta: false, sinTee: ['Jugador 9'], teeNoDecide: true, cambios: sinIndice, whsNeto: true }))
+    expect(por(filas, 'tees_y_hcp').detalle).toContain('Sin tee: Jugador 9 · no cambia el resultado')
+  })
+
+  it('el comité con un sin tee en gross no espera los tees para proponer los matches', () => {
+    const conTee = filasParaJugar(ryder({ inscritos: 12, grupos: [], abierta: false, quien: 'comite', sinTee: ['Jugador 9'], propuestos: 6 }))
+    const gross = filasParaJugar(ryder({ inscritos: 12, grupos: [], abierta: false, quien: 'comite', sinTee: ['Jugador 9'], propuestos: 6, teeNoDecide: true }))
+    expect(por(conTee, 'matches_y_anotadores')).not.toEqual(por(gross, 'matches_y_anotadores'))
   })
 
   it('«Falta» es exactamente lo que bloquea, y hay algo ahí ⇔ la ruta de inicio tiene un motivo', () => {

@@ -69,6 +69,7 @@ import { sinIndiceVistosEnRevisar } from '@/lib/data/tournaments/para-jugar'
 
 import type { Tournament, Category, Player } from './types'
 import { isTeamFormat } from './types'
+import { elTeeDecideElHcp } from '@/golf/courses/jugadores-sin-tee'
 
 export type { Player } from './types'
 
@@ -398,7 +399,8 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories,
             onReintentarTees={tees.reintentar}
             onAgregar={agregaDesdeLaBarra ? null : abrirAlta}
             contexto={{
-              tournamentStatus, hcpCalcMode: tournament.hcp_calc_mode, editor: hcpEditor, torneoHcp,
+              tournamentStatus, hcpCalcMode: tournament.hcp_calc_mode, teeDecideElHcp: elTeeDecideElHcp(tournament.hcp_calc_mode, tournament.modo_juego),
+              editor: hcpEditor, torneoHcp,
               courseTees: tees.courseTees, catalogo: tees.catalogo, teesCargados: tees.cargados, teeEditable: mostrarTees,
               teesGuardando: tees.loading, teesErrores: tees.errors, onTee: (id, tee) => void onTee(id, tee),
               sugeridos, altoBarra,

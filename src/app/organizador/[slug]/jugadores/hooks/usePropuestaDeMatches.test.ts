@@ -9,7 +9,7 @@ const jugador = (n: number, cat: 'jr' | 'sr', indice: number, user: string | nul
 }) as unknown as Player
 const lados = { A: { id: 'jr', nombre: 'Team Jr.' }, B: { id: 'sr', nombre: 'Team Sr.' } }
 const base = {
-  tournament: { organizer_id: 'org', hcp_calc_mode: 'whs', tees: undefined },
+  tournament: { organizer_id: 'org', hcp_calc_mode: 'whs', modo_juego: 'neto', tees: undefined },
   players: [jugador(1, 'jr', 9), jugador(2, 'sr', 5), jugador(3, 'jr', 11), jugador(4, 'sr', 9, null)],
   groups: [] as TournamentGroup[],
   lados, horario: { inicio: '08:30', intervalo: 10, porSalida: 1 }, activo: true,
@@ -31,6 +31,18 @@ describe('usePropuestaDeMatches', () => {
     const { result } = renderHook(() => usePropuestaDeMatches({ ...base, hcpDeJuego: null }))
     expect(result.current?.columna).toBe('Índice')
     expect(result.current?.filas[0].jugadores.map((j) => j.cifra)).toEqual(['9.0', '5.0'])
+  })
+
+  // Decisión 18-dic: el sin tee solo «falta» si el tee decide el HCP (neto WHS); en gross no frena el match.
+  it('sin tee: en neto WHS «Falta el tee de …»; en gross no falta nada y la columna muestra el índice', () => {
+    const tees = [{ id: 'az', nombre: 'Azul', rating: 71.9, slope: 132, yardaje_total: 6500, genero: 'F' }]
+    const neto = renderHook(() => usePropuestaDeMatches({ ...base, courseTees: tees })).result.current
+    expect(neto?.filas[0].linea).toEqual({ texto: 'Falta el tee de Jugador 1', tono: 'falta' })
+    const gross = renderHook(() => usePropuestaDeMatches({
+      ...base, courseTees: tees, hcpDeJuego: null, tournament: { ...base.tournament, modo_juego: 'gross' },
+    })).result.current
+    expect(gross?.filas[0].linea?.tono).not.toBe('falta')
+    expect(gross?.filas[0].jugadores.map((j) => j.cifra)).toEqual(['9.0', '5.0'])
   })
 
   it('no hay propuesta si no es copa, si los grupos no se rearman o si todos tienen match', () => {

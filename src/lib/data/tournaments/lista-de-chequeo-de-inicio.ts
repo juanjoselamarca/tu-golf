@@ -93,6 +93,10 @@ interface Args {
 
 const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`
 
+/** El aviso gris de un sin tee cuando el tee no decide el HCP (gross, HCP crudo): informa, no pide nada. */
+export const avisoSinTeeQueNoCambiaElResultado = (nombres: readonly string[]) =>
+  `Sin tee: ${listaCorta([...nombres])} · no cambia el resultado`
+
 export function listaDeChequeoDeInicio({
   format, players, groups, teamConfig, torneo: torneoSinTees = {}, hcpCalcMode, sinTeeIds,
 }: Args): ListaDeChequeoDeInicio {
@@ -140,16 +144,16 @@ export function listaDeChequeoDeInicio({
   const motivoTee = motivoSinTee(format, aprobados, torneo)
   // El mismo aviso de la confirmación de inicio (WHS: «jugará con índice 0»; raw: «su neto puede salir mal»).
   const avisoIndice = avisoSinIndice(sinIndice, hcpCalcMode)
-  const faltas = [
-    avisoIndice,
-    motivoTee ?? (sinTee.length > 0 ? `Sin tee: ${listaCorta(sinTee.map(playerName))}.` : null),
-  ].filter((x): x is string => x != null)
+  const faltas = [avisoIndice, motivoTee].filter((x): x is string => x != null)
+  // Gross o HCP crudo (el tee no decide el HCP): el sin tee no falta; se nombra en gris (decisión de Juanjo, 18-dic).
+  const avisoTee = motivoTee == null && sinTee.length > 0 ? avisoSinTeeQueNoCambiaElResultado(sinTee.map(playerName)) : null
+  const detalle = [...faltas, avisoTee].filter((x): x is string => x != null)
   items.push({
     clave: 'indice_y_tee',
     ok: faltas.length === 0,
     bloquea: motivoTee != null,
     titulo: faltas.length === 0 ? 'Índice y tee de todos' : 'Falta índice o tee',
-    detalle: faltas.length === 0 ? null : faltas.join(' '),
+    detalle: detalle.length === 0 ? null : detalle.join(' '),
     pestana: 'inscritos',
   })
 

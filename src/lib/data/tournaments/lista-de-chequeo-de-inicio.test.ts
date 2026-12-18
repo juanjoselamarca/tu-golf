@@ -96,9 +96,9 @@ describe('listaDeChequeoDeInicio', () => {
     expect(l.motivo).toBeNull()
   })
 
-  it('sin tee avisa y no bloquea', () => {
+  it('sin tee fuera de WHS neto: no falta ni bloquea, solo lo nombra', () => {
     const l = listaDeChequeoDeInicio({ ...ryder(), sinTeeIds: ['c'] })
-    expect(item(l, 'indice_y_tee')).toMatchObject({ ok: false, bloquea: false })
+    expect(item(l, 'indice_y_tee')).toMatchObject({ ok: true, bloquea: false })
     expect(item(l, 'indice_y_tee')?.detalle).toContain('J c')
   })
 
@@ -165,6 +165,12 @@ describe('listaDeChequeoDeInicio', () => {
     expect(item(l, 'indice_y_tee')).toMatchObject({ bloquea: true, detalle: l.motivo, pestana: 'inscritos' })
     expect(l.motivoSinTee).toBe(l.motivo)
     expect(item(l, 'otro')).toBeUndefined()
+  })
+
+  it('sin tee en gross: «Índice y tee» queda ok, no bloquea y lo nombra en gris (decisión 18-dic)', () => {
+    const l = listaDeChequeoDeInicio({ ...ryder(), hcpCalcMode: 'whs', sinTeeIds: ['d'], torneo: { hcpCalcMode: 'whs', modoJuego: 'gross' } })
+    expect(l.motivo).toBeNull()
+    expect(item(l, 'indice_y_tee')).toMatchObject({ ok: true, bloquea: false, titulo: 'Índice y tee de todos', detalle: 'Sin tee: J d · no cambia el resultado' })
   })
 
   it('sin aprobados: un solo ítem que manda a inscribir, sin ticks verdes sobre nada (07-dic)', () => {
