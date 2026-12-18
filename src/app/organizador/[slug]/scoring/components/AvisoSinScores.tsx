@@ -17,6 +17,8 @@ export function AvisoSinScores({ motivo, status, slug }: {
 }) {
   const noEmpezo = motivo === 'no_empezo'
   const reabrible = status === 'closed'
+  const pestana: PestanaDelPanel = noEmpezo ? 'preparar' : 'cierre'
+  const nombrePestana = PESTANAS_DEL_PANEL.find((p) => p.clave === pestana)!.etiqueta
   const titulo = noEmpezo ? 'El torneo todavía no empieza' : reabrible ? 'Torneo cerrado' : badgeDelStatusEscrito(status, 'organizer').label
   const detalle = noEmpezo
     ? `Inícialo desde ${nombrePestana} para anotar scores.`
@@ -24,8 +26,6 @@ export function AvisoSinScores({ motivo, status, slug }: {
       ? `Las tarjetas son solo lectura. Si necesitas corregir un score, reábrelo desde ${nombrePestana}.`
       : 'Ya no acepta scores. Las tarjetas son solo lectura.'
   const conAccion = noEmpezo || reabrible
-  const pestana: PestanaDelPanel = noEmpezo ? 'preparar' : 'cierre'
-  const nombrePestana = PESTANAS_DEL_PANEL.find((p) => p.clave === pestana)!.etiqueta
 
   return (
     <div role="status" style={{
