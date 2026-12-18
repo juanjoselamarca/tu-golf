@@ -181,7 +181,7 @@ export function useInscripcionTorneo(slug: string) {
     const body = (res.body ?? {}) as { error?: string; message?: string }
     if (body.error === 'already_registered') {
       setAlreadyRegistered(true)
-      setError(body.message ?? 'Ya estás inscrito en este torneo.')
+      // Sin error: el aviso «Ya estás inscrito» ya lo dice (con el error se decía dos veces, una en rojo).
     } else {
       setError(body.message ?? 'No se pudo completar la inscripción. Intenta nuevamente.')
     }
