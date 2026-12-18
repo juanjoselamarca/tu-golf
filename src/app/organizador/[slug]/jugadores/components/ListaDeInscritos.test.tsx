@@ -146,6 +146,15 @@ describe('ListaDeInscritos — tee en la fila', () => {
     expect(opciones).toEqual(['El del torneo (Azul)', 'Azul', 'Rojo'])
   })
 
+  it('un tee sin rating o slope se ve deshabilitado con su motivo (contaría como «sin tee»)', () => {
+    pintar({ over: { courseTees: [...TEES, { id: 'blanco', nombre: 'Blanco', rating: null, slope: null, yardaje_total: 5900, genero: 'M' }] } })
+    const opciones = [...(screen.getByRole('combobox', { name: 'Tee de Ana' }) as HTMLSelectElement).options]
+    const blanco = opciones.find((o) => o.value === 'blanco')!
+    expect(blanco.disabled).toBe(true)
+    expect(blanco.text).toBe('Blanco · sin rating')
+    expect(opciones.find((o) => o.value === 'rojo')!.disabled).toBe(false)
+  })
+
   it('volver a la opción por defecto manda null (sin tee propio)', () => {
     const { c } = pintar()
     fireEvent.change(screen.getByRole('combobox', { name: 'Tee de Ana' }), { target: { value: '' } })

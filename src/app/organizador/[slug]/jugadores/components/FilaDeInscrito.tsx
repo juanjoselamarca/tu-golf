@@ -10,7 +10,7 @@ import { Loader2 } from '@/components/icons'
 import { playerGenderOf, resolvePlayerTee, type CourseTeeRow } from '@/golf/courses/resolve-player-tee'
 import { teeDelInscrito, type TeeDelInscrito } from '@/golf/courses/tee-sugerido'
 import type { ConfirmacionDeTees } from '../hooks/useConfirmarTeesSugeridos'
-import { nombreVisibleDelTee, teesParaElegir, textoDelTeePorDefecto } from '@/golf/courses/opciones-de-tee'
+import { MOTIVO_TEE_SIN_RATING, nombreVisibleDelTee, teesParaElegir, textoDelTeePorDefecto } from '@/golf/courses/opciones-de-tee'
 import { swatchDeTee } from '@/golf/courses/tee-colors'
 import { esModoHcpWhs, sinIndiceEnNingunaParte } from '@/golf/core/compute-player-course-hcp'
 import { datoDeHandicapDelInscrito, hcpVisibleDelInscrito, indiceDesdeHcpVisibleDelInscrito, type CatalogoDeHoyos, type TorneoParaHcpVisible } from '@/golf/core/hcp-visible-del-inscrito'
@@ -119,7 +119,10 @@ function ChipDelTee({ p, c, nombre, estado }: { p: Player; c: ContextoDeFila; no
         >
           <option value="">{porDefecto}</option>
           {teesParaElegir(c.courseTees).map((g, i) => {
-            const opciones = g.opciones.map(({ tee: t, etiqueta }) => <option key={t.id} value={t.id}>{etiqueta}</option>)
+            // Sin rating o slope no da HCP (cuenta como «sin tee»): se ve, deshabilitado y con el motivo.
+            const opciones = g.opciones.map(({ tee: t, etiqueta, elegible }) => (
+              <option key={t.id} value={t.id} disabled={!elegible}>{elegible ? etiqueta : `${etiqueta} · ${MOTIVO_TEE_SIN_RATING}`}</option>
+            ))
             return g.titulo ? <optgroup key={g.titulo} label={g.titulo}>{opciones}</optgroup> : <Fragment key={`sin-titulo-${i}`}>{opciones}</Fragment>
           })}
         </select>

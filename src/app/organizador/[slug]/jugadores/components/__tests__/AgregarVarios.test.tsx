@@ -183,7 +183,8 @@ describe('AgregarVarios — lo que no entra y lo que se lanzaría dos veces', ()
 
 describe('AgregarVarios — el tee de toda la lista', () => {
   const TEES = [
-    { id: 'az', nombre: 'azul', genero: 'M' }, { id: 'rv', nombre: 'rojo', genero: 'M' }, { id: 'rd', nombre: 'rojo', genero: 'F' },
+    { id: 'az', nombre: 'azul', genero: 'M', rating: 71.9, slope: 132 }, { id: 'rv', nombre: 'rojo', genero: 'M', rating: 67.1, slope: 118 },
+    { id: 'rd', nombre: 'rojo', genero: 'F', rating: 72.4, slope: 128 },
   ] as unknown as CourseTeeRow[]
   const conTees = (onInscribirBatch: Inscribir, teeId: string | null = null) => render(
     <ProveedorDeTeesDelAlta value={{ courseTees: TEES, teeId }}><Montar onInscribirBatch={onInscribirBatch} /></ProveedorDeTeesDelAlta>)

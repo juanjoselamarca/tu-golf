@@ -92,3 +92,17 @@ describe('textoDelTeePorDefecto — dice qué tee se aplica, nunca «hereda»', 
     expect(textoDelTeePorDefecto({ tee: null, source: 'none' }, leones)).toBe('Sin tee asignado')
   })
 })
+
+describe('teesParaElegir — un tee sin rating o slope no se puede elegir (cuenta como «sin tee»)', () => {
+  it('marca elegible solo a los que tienen rating Y slope, en las dos formas de la lista', () => {
+    const tees: TeeElegible[] = [
+      { id: 'a', nombre: 'Azul', genero: 'M', yardaje_total: 6500, rating: 71.9, slope: 132 },
+      { id: 'b', nombre: 'Blanco', genero: 'M', yardaje_total: 6000, rating: 69.9, slope: null },
+      { id: 'n', nombre: 'Negro', genero: 'M', yardaje_total: 6800, rating: null, slope: 140 },
+    ]
+    const elegibles = (gs: ReturnType<typeof teesParaElegir>) => gs.flatMap((g) => g.opciones.map((o) => [o.tee.id, o.elegible]))
+    expect(elegibles(teesParaElegir(tees))).toEqual([['n', false], ['a', true], ['b', false]])
+    const conDamas = [...tees, { id: 'r', nombre: 'Rojo', genero: 'F', yardaje_total: 5200, rating: 72.4, slope: 128 }]
+    expect(elegibles(teesParaElegir(conDamas))).toEqual([['n', false], ['a', true], ['b', false], ['r', true]])
+  })
+})
