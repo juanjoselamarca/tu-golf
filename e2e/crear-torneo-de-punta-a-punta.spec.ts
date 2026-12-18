@@ -254,3 +254,97 @@ test('iniciar, anotar un hoyo y verlo en el leaderboard', async ({ page }) => {
   await expect(page.getByText('Andrés Prueba').first()).toBeVisible({ timeout: 30_000 })
   await capturar(page, 'punta-leaderboard')
 })
+
+test('un club de varios recorridos: crear el torneo en Rocas combinando el Roja de ida y el Azul de vuelta', async ({ page }) => {
+  // Pantalla 11 de crear torneo v4: se elige el club, después «Combinar» y el recorrido de cada nueve. El torneo queda en
+  // la ficha FedeGolf de esa combinación («Roja - Azul»), con sus 18 hoyos y sus tees.
+  await page.setViewportSize({ width: 390, height: 844 })
+  const { data: ficha, error } = await adminDePruebas().from('courses').select('id')
+    .eq('nombre', 'C.G. Rocas De Santo Domingo - Roja - Azul (VARONES)').single()
+  expect(error).toBeNull()
+  const nombre = `${PREFIJO_TOQUES} Rocas combinado`
+
+  await page.goto('/organizador/nuevo')
+  await expect(page.locator('#t-name')).toBeFocused({ timeout: 30_000 })
+  await page.locator('#t-name').fill(nombre)
+  await page.locator('#t-date').fill(fechaEn(10))
+  await page.getByRole('button', { name: 'Siguiente', exact: true }).click()
+  await elegirCanchaEnElPaso(page, 'Rocas', /^C\.G\. Rocas De Santo Domingo/)
+  await expect(page.getByTestId('paso-cancha-club')).toContainText('5 recorridos')
+
+  const cancha = page.getByRole('group', { name: 'Cancha' })
+  await cancha.getByRole('button', { name: 'Combinar', exact: true }).click()
+  const ida = page.getByRole('group', { name: /^Front 9 · Out/ })
+  const vuelta = page.getByRole('group', { name: /^Back 9 · In/ })
+  await expect(ida.getByRole('button', { name: 'Azul', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(vuelta.getByRole('button', { name: 'Blanca', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  // El nueve que no se puede de vuelta dice por qué en pantalla.
+  await expect(vuelta.getByText('Azul ya es el Front 9: no se repite.')).toBeVisible()
+  await capturar(page, '11-paso-cancha-combinar')
+  // La nota del mockup y el aviso del tee, bajo los nueves: a 390 px quedan detrás del pie pegajoso de «Siguiente» (Playwright la da por
+  // visible sin hacer scroll, y la captura de página completa tampoco la muestra). Se baja al final, como haría el
+  // organizador, y ahí tienen que quedar enteros sobre el pie.
+  const nota = page.getByText('Azul, Blanca y Roja son nombres de recorrido, no de tee.')
+  const tee = page.getByText('El tee no va acá: sale de la categoría de cada jugador o del que le asignes al inscribirlo.')
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+  await expect(nota).toBeInViewport({ ratio: 1 })
+  await expect(tee).toBeInViewport({ ratio: 1 })
+  const barra = await page.getByRole('button', { name: 'Siguiente', exact: true }).boundingBox()
+  const caja = await tee.boundingBox()
+  expect(caja!.y + caja!.height, 'el aviso del tee no queda tapado por la barra de «Siguiente»').toBeLessThanOrEqual(barra!.y)
+  await capturar(page, '11-paso-cancha-combinar-nota')
+
+  await ida.getByRole('button', { name: 'Roja', exact: true }).click()
+  await expect(vuelta.getByRole('button', { name: /Roja/ })).toHaveAttribute('aria-disabled', 'true')
+  await vuelta.getByRole('button', { name: 'Azul', exact: true }).click()
+  await expect(vuelta.getByRole('button', { name: 'Azul', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await capturar(page, '11-paso-cancha-roja-azul')
+
+  await page.getByRole('button', { name: 'Siguiente', exact: true }).click()
+  await page.getByRole('button', { name: 'Neto', exact: true }).click()
+  const crear = page.getByRole('button', { name: /Crear torneo/ })
+  await expect(crear).toBeEnabled({ timeout: 20_000 })
+  await crear.click()
+  await page.waitForURL(/\/organizador\/[^/]+\/jugadores/, { timeout: 60_000 })
+  const { data: creado } = await adminDePruebas().from('tournaments').select('course_id, hole_count')
+    .eq('organizer_id', await getTestUserId()).eq('name', nombre).single()
+  expect(creado).toMatchObject({ course_id: ficha!.id, hole_count: 18 })
+})
+
+test('paso «Cancha» de otros clubes: 9 hoyos combinando, Marbella, Las Brisas y la ficha manual de Rocas', async ({ page }) => {
+  // Solo recorre el paso (no crea torneos): capturas de pantalla 11 para la revisión visual, y que cada club se ofrezca.
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/organizador/nuevo')
+  await expect(page.locator('#t-name')).toBeFocused({ timeout: 30_000 })
+  await page.locator('#t-name').fill(`${PREFIJO_TOQUES} Otros clubes`)
+  await page.getByRole('button', { name: 'Siguiente', exact: true }).click()
+
+  await elegirCanchaEnElPaso(page, 'Rocas', /^C\.G\. Rocas De Santo Domingo/)
+  await page.getByRole('group', { name: 'Cancha' }).getByRole('button', { name: 'Combinar', exact: true }).click()
+  await page.getByRole('group', { name: 'Hoyos' }).getByRole('button', { name: '9 hoyos', exact: true }).click()
+  const recorrido = page.getByRole('group', { name: 'Recorrido' })
+  await expect(recorrido.getByRole('button', { name: 'Azul', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('group', { name: /^Back 9 · In/ })).toHaveCount(0)
+  await capturar(page, '11-paso-cancha-9-hoyos-combinando')
+
+  await elegirCanchaEnElPaso(page, 'Marbella', /^Marbella C\.C\./)
+  await expect(page.getByTestId('paso-cancha-club')).toContainText('recorridos')
+  await capturar(page, '11-paso-cancha-marbella')
+
+  await elegirCanchaEnElPaso(page, 'Brisas De Santo', /^C\.G\. Las Brisas De Santo Domingo/)
+  await expect(page.getByTestId('paso-cancha-club')).toContainText('recorridos')
+  await capturar(page, '11-paso-cancha-brisas')
+
+  // En 18 hoyos: Las Brisas combina con Front 9 y Back 9; Marbella, sin juego limpio de nueves, solo ofrece sus fichas.
+  await page.getByRole('group', { name: 'Hoyos' }).getByRole('button', { name: '18 hoyos', exact: true }).click()
+  await expect(page.getByRole('group', { name: /^Back 9 · In/ })).toBeVisible()
+  await capturar(page, '11-paso-cancha-brisas-18-hoyos')
+  await elegirCanchaEnElPaso(page, 'Marbella', /^Marbella C\.C\./)
+  await expect(page.getByRole('group', { name: /^Back 9 · In/ })).toHaveCount(0)
+  await capturar(page, '11-paso-cancha-marbella-18-hoyos')
+
+  // La ficha manual (no FedeGolf) no se combina: se elige entera y el paso avisa lo que le falta.
+  await elegirCanchaEnElPaso(page, 'Rocas de Santo', /^Club de Golf Rocas de Santo Domingo/)
+  await expect(page.getByRole('group', { name: 'Cancha' })).toHaveCount(0)
+  await capturar(page, '11-paso-cancha-rocas-manual')
+})

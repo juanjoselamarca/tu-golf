@@ -10,6 +10,7 @@
 import { teeLabel } from './category-tee-options'
 import { etiquetaDelTee, normalizeGender, type CourseGender } from './gender-variant'
 import { teeConRatings, type TeeSource } from './resolve-player-tee'
+import { sinRojoDeVarones } from './tee-solo-damas'
 
 export interface TeeElegible {
   id: string
@@ -106,7 +107,9 @@ export function nombreVisibleDelTee(tee: TeeElegible, todos: readonly TeeElegibl
  * largo a más corto; dentro del grupo no hace falta el sufijo de género) y al final los tees sin género. Con una
  * sola carta: un solo grupo sin título.
  */
-export function teesParaElegir<T extends TeeElegible>(tees: readonly T[]): GrupoDeTees<T>[] {
+export function teesParaElegir<T extends TeeElegible>(todosLosTees: readonly T[]): GrupoDeTees<T>[] {
+  // Rojo es solo de damas (`tee-solo-damas.ts`): la fila rojo/M de la ficha VARONES no se ofrece.
+  const tees = sinRojoDeVarones(todosLosTees)
   const ordenados = ordenarDeLargoACorto(tees)
   const deGenero = (g: CourseGender | null) => ordenados.filter((t) => normalizeGender(t.genero) === g)
   const varones = deGenero('M')

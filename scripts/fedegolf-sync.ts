@@ -20,6 +20,7 @@ config({ path: resolve(__dirname, '..', '.env.local') })
 import { createClient } from '@supabase/supabase-js'
 import { fedegolfLogin, fedegolfDownloadAll } from '../src/lib/fedegolf/client'
 import type { FedegolfCourseData, FedegolfTeeInfo } from '../src/lib/fedegolf/types'
+import { teesDeLaFichaFedegolf } from '../src/lib/fedegolf/tees-de-la-ficha'
 
 // ─── Validar env vars ────────────────────────────────────────────────
 
@@ -136,18 +137,8 @@ async function upsertCancha(
     .eq('course_id', courseId)
     .eq('fuente', 'fedegolf')
 
-  // Insertar tees (solo los que tienen datos)
-  const genero = info.genero === 'femenino' ? 'F' : 'M'
-  const teesToInsert = info.tees
-    .filter((tee: FedegolfTeeInfo) => tee.slope > 0 || tee.rating > 0)
-    .map((tee: FedegolfTeeInfo) => ({
-      course_id: courseId,
-      nombre: tee.label,
-      slope: tee.slope > 0 ? Math.round(tee.slope) : null,
-      rating: tee.rating > 0 ? tee.rating : null,
-      genero,
-      fuente: 'fedegolf',
-    }))
+  // Insertar tees (solo los que tienen datos; sin el rojo de la ficha VARONES: es solo de damas)
+  const teesToInsert = teesDeLaFichaFedegolf(courseId, info.tees, info.genero)
 
   if (teesToInsert.length > 0) {
     const { error: teesError } = await supabase
