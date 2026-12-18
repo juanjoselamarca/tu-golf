@@ -61,4 +61,24 @@ describe('datos de ejemplo — 12 «Jugador N», números que cuadran', () => {
     expect(c.matches.every((m) => m.a.lado === null && m.b.lado === null)).toBe(true)
     expect(matchesDeEjemplo('neto').map((m) => m.result)).toEqual(['2&1', 'AS', '3&2', '1 UP', '2&1', '2&1'])
   })
+
+  // Cotas de verosimilitud por formato (revisión Fable PR 5: el scramble saturaba en −18 con cuatro empatados arriba).
+  // Neto contra el par en 18 hoyos; la punta nunca empatada, que «Empate en neto» no rotule al ganador del ejemplo.
+  const COTAS = {
+    stroke_play: [-4, 8], best_ball: [-8, 2], scramble: [-8, -2], foursome: [0, 14],
+  } as const
+  it.each(Object.entries(COTAS))('%s neto: entre %j, sin empate en la punta', (format, [min, max]) => {
+    const filas: Array<{ vs_par: number }> = format === 'stroke_play'
+      ? jugadoresDeEjemplo('stroke_play', 'neto')
+      : equiposDeEjemplo(format as 'best_ball' | 'scramble' | 'foursome', 'neto')
+    for (const f of filas) {
+      expect(f.vs_par).toBeGreaterThanOrEqual(min)
+      expect(f.vs_par).toBeLessThanOrEqual(max)
+    }
+    expect(filas[0].vs_par).toBeLessThan(filas[1].vs_par)
+  })
+  it('stableford neto: la punta sin empate', () => {
+    const j = jugadoresDeEjemplo('stableford', 'neto')
+    expect(j[0].points_total!).toBeGreaterThan(j[1].points_total!)
+  })
 })

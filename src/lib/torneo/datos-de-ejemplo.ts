@@ -89,6 +89,22 @@ export function jugadoresDeEjemplo(format: 'stroke_play' | 'stableford', modo: S
 
 // ─── Equipos de dos (best ball, scramble, foursome) ─────────────────────────────────────────────────────
 
+/**
+ * Birdies netos que la pareja k del scramble suma sobre su mejor bola, en sus primeros hoyos a neto par. Con esto los
+ * netos quedan entre −2 y −8, sin empate en la punta (un scramble real anda por ahí; con «un golpe mejor por hoyo»
+ * saturaba en −18 con empates arriba: revisión Fable del PR 5).
+ */
+const BIRDIES_DE_SCRAMBLE = [4, 5, 3, 1, 5, 1] as const
+
+function deltaDeScramble(k: number, i: number, j: number): number[] {
+  let quedan: number = BIRDIES_DE_SCRAMBLE[k]
+  return PARES.map((_, h) => {
+    const mejor = Math.min(PATRONES[i][h], PATRONES[j][h])
+    if (mejor === 0 && quedan > 0) { quedan--; return -1 }
+    return mejor
+  })
+}
+
 export function equiposDeEjemplo(format: 'best_ball' | 'scramble' | 'foursome', modo: ScoringMode): LiveTeam[] {
   const equipos = Array.from({ length: 6 }, (_, k) => {
     const [i, j] = [k, 11 - k] // un bajo con un alto: parejas parejas
@@ -112,11 +128,9 @@ export function equiposDeEjemplo(format: 'best_ball' | 'scramble' | 'foursome', 
       // Una bola por equipo: el hándicap del equipo es el oficial del formato (motor) y se reparte por SI.
       const hcp = (format === 'scramble' ? handicapEquipoScramble : handicapEquipoFoursome)(jugadores.map(ch)) ?? 0
       golpes = PARES.map((_, h) => (modo === 'neto' ? strokesRecibidosEnHoyo(hcp, SI[h], HOYOS_DEL_EJEMPLO) : 0))
-      // Contra su neto par: el scramble juega un golpe mejor que la mejor bola de los dos (nunca mejor que birdie neto);
-      // el foursome (golpes alternados), como la peor.
-      const delta = PARES.map((_, h) => format === 'scramble'
-        ? Math.max(-1, Math.min(PATRONES[i][h], PATRONES[j][h]) - 1)
-        : Math.max(PATRONES[i][h], PATRONES[j][h]))
+      // Contra su neto par: el scramble juega la mejor bola de los dos más unos birdies netos de equipo
+      // (`BIRDIES_DE_SCRAMBLE`); el foursome (golpes alternados), como la peor.
+      const delta = format === 'scramble' ? deltaDeScramble(k, i, j) : PARES.map((_, h) => Math.max(PATRONES[i][h], PATRONES[j][h]))
       grossPorHoyo = PARES.map((par, h) => par + golpes[h] + delta[h])
       hcpEquipo = modo === 'neto' ? hcp : undefined
     }
