@@ -231,7 +231,9 @@ test('C · repetir un torneo anterior con otra fecha y los mismos jugadores', as
   if (process.env.TOQUES_CAPTURAS) {
     const telefono = page.viewportSize()
     await page.setViewportSize({ width: 390, height: telefono?.height ?? 844 })
-    await page.locator('summary', { hasText: 'Traer jugadores de otro torneo' }).scrollIntoViewIfNeeded()
+    // El botón al centro: la barra fija de abajo no tapa el bloque abierto.
+    await page.getByRole('button', { name: `Traer los 24 de «${NOMBRE_A}»` })
+      .evaluate((el) => el.scrollIntoView({ block: 'center' }))
     await capturar(page, 'traer-repetir-390')
     if (telefono) await page.setViewportSize(telefono)
   }
