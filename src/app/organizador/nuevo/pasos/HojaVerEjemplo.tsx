@@ -32,18 +32,25 @@ export interface HojaVerEjemploProps {
 
 export function HojaVerEjemplo({ abierta, onCerrar, config, puntosPropios }: HojaVerEjemploProps) {
   return (
-    <BottomSheet abierto={abierta} onCerrar={onCerrar} etiqueta="Así lo verán los jugadores">
+    <BottomSheet
+      abierto={abierta}
+      onCerrar={onCerrar}
+      etiqueta="Así lo verán los jugadores"
+      // «Listo» siempre a la vista, aunque el leaderboard sea largo.
+      pie={<button type="button" onClick={onCerrar} style={botonDeOroStyle(true, false)}>Listo</button>}
+    >
       <div style={cabezaStyle}>
         <h2 style={tituloStyle}>Así lo verán los jugadores</h2>
         <span style={etiquetaEjemploStyle}>ejemplo</span>
       </div>
       <p style={lineaStyle}>{lineaDeLoElegido(config, puntosPropios)}</p>
       {/* `inert`: es una muestra; nada adentro se toca ni recibe foco (seguir, abrir un match, ir al panel). */}
-      <div data-testid="ejemplo-leaderboard" inert style={cajaStyle}>
-        <LeaderboardDeEjemplo config={config} />
-      </div>
-      <div style={pieStyle}>
-        <button type="button" onClick={onCerrar} style={botonDeOroStyle(true, false)}>Listo</button>
+      {/* La caja scrollea a lo ancho (afuera de lo `inert`, que no se deja tocar): una tabla que no cabe a 390 px se
+          ve entera deslizando, como en el en vivo, en vez de quedar cortada. */}
+      <div style={cajaStyle}>
+        <div data-testid="ejemplo-leaderboard" inert style={{ width: 'fit-content', minWidth: '100%' }}>
+          <LeaderboardDeEjemplo config={config} />
+        </div>
       </div>
     </BottomSheet>
   )
@@ -106,15 +113,7 @@ const cajaStyle: React.CSSProperties = {
   background: 'var(--bg)',
   // Sin relleno (mockup: `.sheet .pb{padding:0}`): el leaderboard real usa todo el ancho que tendría en la página.
   padding: 0,
-  overflow: 'hidden',
+  overflowX: 'auto',
+  overflowY: 'hidden',
 }
 
-/** «Listo» siempre a la vista: pegado abajo de la hoja, sobre su mismo fondo, aunque el leaderboard sea largo. */
-const pieStyle: React.CSSProperties = {
-  position: 'sticky',
-  bottom: 'calc(-24px - env(safe-area-inset-bottom))',
-  margin: '0 -20px calc(-24px - env(safe-area-inset-bottom))',
-  padding: '12px 20px calc(24px + env(safe-area-inset-bottom))',
-  background: 'var(--bg-surface)',
-  borderTop: '1px solid var(--border-md)',
-}

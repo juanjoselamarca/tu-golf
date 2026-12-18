@@ -15,7 +15,16 @@ interface Props {
   /** Ocupa toda la pantalla (sin esquinas, sin tirador ni arrastre): para pantallas con su propio encabezado. */
   pantallaCompleta?: boolean
   children: ReactNode
+  /**
+   * Lo que va siempre a la vista abajo (un «Listo»): pegado al borde inferior de la hoja, sobre su fondo, aunque el
+   * contenido sea largo y scrollee. Usa el mismo relleno de la hoja (no se copia afuera).
+   */
+  pie?: ReactNode
 }
+
+/** Relleno de la hoja: lo comparten el cuerpo y el `pie` pegado abajo. */
+const RELLENO_LATERAL = '20px'
+const RELLENO_INFERIOR = 'calc(24px + env(safe-area-inset-bottom))'
 
 /**
  * Hoja inferior modal (fuente única para el patrón "bottom sheet" del asistente). Se cierra tocando fuera,
@@ -23,7 +32,7 @@ interface Props {
  * (`Portal`) para anclarse al viewport. Trampa de foco real (`useDialogFocus`): el foco entra al abrir, Tab no
  * se escapa al fondo y al cerrar vuelve a quien la abrió.
  */
-export function BottomSheet({ abierto, onCerrar, etiqueta, pantallaCompleta = false, children }: Props) {
+export function BottomSheet({ abierto, onCerrar, etiqueta, pantallaCompleta = false, children, pie }: Props) {
   const hoja = useRef<HTMLDivElement>(null)
   const inicioY = useRef<number | null>(null)
   const [arrastre, setArrastre] = useState(0)
@@ -97,7 +106,7 @@ export function BottomSheet({ abierto, onCerrar, etiqueta, pantallaCompleta = fa
           position: 'fixed', left: 0, right: 0, bottom: 0, zIndex: Z_OVERLAY,
           maxWidth: '600px', margin: '0 auto', maxHeight: '88dvh', overflowY: 'auto',
           background: 'var(--bg-surface)', color: 'var(--text)',
-          borderRadius: '20px 20px 0 0', padding: '12px 20px calc(24px + env(safe-area-inset-bottom))',
+          borderRadius: '20px 20px 0 0', padding: `12px ${RELLENO_LATERAL} ${RELLENO_INFERIOR}`,
           boxShadow: '0 -8px 24px rgba(0,0,0,0.12)', outline: 'none',
           transform: arrastre > 0 ? `translateY(${arrastre}px)` : undefined,
           transition: arrastre > 0 ? 'none' : 'transform 0.2s ease-out',
@@ -106,6 +115,18 @@ export function BottomSheet({ abierto, onCerrar, etiqueta, pantallaCompleta = fa
       >
         <div aria-hidden="true" style={{ width: '40px', height: '4px', borderRadius: '2px', background: 'var(--border)', margin: '0 auto 12px' }} />
         {children}
+        {pie != null && (
+          // Pegado al fondo del área con scroll: se mete en el relleno inferior de la hoja (margen negativo) y lo repone
+          // adentro, así el botón queda a la misma altura que sin scroll y el contenido pasa por debajo, no a través.
+          <div style={{
+            position: 'sticky', bottom: `calc(-1 * ${RELLENO_INFERIOR})`,
+            margin: `0 calc(-1 * ${RELLENO_LATERAL}) calc(-1 * ${RELLENO_INFERIOR})`,
+            padding: `12px ${RELLENO_LATERAL} ${RELLENO_INFERIOR}`,
+            background: 'var(--bg-surface)', borderTop: '1px solid var(--border-md)',
+          }}>
+            {pie}
+          </div>
+        )}
       </div>
     </Portal>
   )
