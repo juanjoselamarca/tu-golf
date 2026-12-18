@@ -253,7 +253,7 @@ test('el tercero cae en una pareja ya armada con HCP a mano: se ve el 30/20/10 q
   const delTrio = pantalla.getByTestId('equipo-propuesto').filter({ hasText: 'Jugador 7' })
   await expect(delTrio).toContainText('Pareja 2')
   await expect(delTrio.getByTestId('hcp-del-equipo')).toHaveText(String(trio), { timeout: 15_000 })
-  await expect(pantalla.getByTestId('trio-cambiar')).toHaveText('Elegir otra pareja')
+  await expect(pantalla.getByTestId('trio-cambiar')).toHaveText('Cambiar respuesta')
 
   if (process.env.CAPTURAS) {
     mkdirSync(DIR, { recursive: true })

@@ -63,8 +63,8 @@ describe('EquiposPropuestos (pantalla 12)', () => {
     montar({ trio: { aprobados: 5, nombre: 'Jugador 5', conOficial: true, eleccion: 'trio', equipo: 'Pareja 2', elegir } })
     expect((screen.getByRole('button', { name: 'Usar estos equipos' }) as HTMLButtonElement).disabled).toBe(false)
     expect(document.body.textContent).toContain('Jugador 5 juega en Pareja 2, de\u00a03.')
-    // Dos «Cambiar» confundían: el de la línea del trío es «Elegir otra pareja»; el del pie sigue siendo «Cambiar».
-    expect(screen.getByTestId('trio-cambiar').textContent).toBe('Elegir otra pareja')
+    // Dos «Cambiar» confundían: el de la línea del trío es «Cambiar respuesta»; el del pie sigue siendo «Cambiar».
+    expect(screen.getByTestId('trio-cambiar').textContent).toBe('Cambiar respuesta')
     expect(screen.getAllByRole('button', { name: 'Cambiar' })).toHaveLength(1)
     fireEvent.click(screen.getByTestId('trio-cambiar'))
     expect(elegir).toHaveBeenCalledWith(null)
@@ -90,6 +90,17 @@ describe('EquiposPropuestos (pantalla 12)', () => {
     fireEvent.click(screen.getByTestId('trio-sumar'))
     fireEvent.click(screen.getByTestId('trio-esperar'))
     expect(elegir).not.toHaveBeenCalled()
+  })
+
+  it('impar con «esperar» elegido: lo dice y «Cambiar respuesta» vuelve a la pregunta', () => {
+    const elegir = vi.fn()
+    montar({ sinEquipo: ['Jugador 5'], trio: { aprobados: 5, nombre: 'Jugador 5', conOficial: true, eleccion: 'esperar', equipo: null, elegir } })
+    expect(document.body.textContent).toContain('Esperamos a un jugador más: lo inscribes tú o entra con el link.')
+    expect(screen.queryByTestId('trio-sumar')).toBeNull()
+    const cambiar = screen.getByTestId('trio-cambiar')
+    expect(cambiar.textContent).toBe('Cambiar respuesta')
+    fireEvent.click(cambiar)
+    expect(elegir).toHaveBeenCalledWith(null)
   })
 
   it('sin HCP leído: ofrece reintentar', () => {
