@@ -197,6 +197,8 @@ export default function IndividualLeaderboard({
               // HCP de la segunda línea) de AA. Las celdas que fijan color propio ya lo hacen tenue o AA por su cuenta.
               color: notStarted ? 'var(--text-3)' : undefined,
             }
+            const categoria = (p.category_name ?? '').trim()
+            const conCategoria = !allCatsEmpty && !EMPTY_CAT.has(categoria)
 
             const shortName = stripGenderMarker(p.name)
 
@@ -210,9 +212,16 @@ export default function IndividualLeaderboard({
                       «Jugador / 12». `break-word` no achica la columna, así que una palabra solo se partiría si sola no
                       cupiera en la caja. */}
                   <span className="leaderboard-name-short">{nombreConApellidoSinPartir(shortName)}</span>
-                  {!soloBruto && (
-                    <span className="lb-hcp-inline" style={{ fontSize: '13px', fontWeight: 400, color: 'var(--text-2)', fontVariantNumeric: 'tabular-nums' }}>
-                      HCP {p.handicap_index != null ? formatearHandicap(p.handicap_index) : EMPTY}
+                  {/* Segunda línea: lo que en esta caja no tiene columna («Primera · HCP 12.4»). Vacía, no ocupa alto. */}
+                  {(conCategoria || !soloBruto) && (
+                    <span className="lb-linea" style={{ display: 'block', fontSize: '13px', fontWeight: 400, color: 'var(--text-2)' }}>
+                      {conCategoria && <span className="lb-cat-inline">{categoria}</span>}
+                      {conCategoria && !soloBruto && <span className="lb-sep"> · </span>}
+                      {!soloBruto && (
+                        <span className="lb-hcp-inline" style={{ whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
+                          HCP {p.handicap_index != null ? formatearHandicap(p.handicap_index) : EMPTY}
+                        </span>
+                      )}
                     </span>
                   )}
                 </td>
@@ -257,16 +266,19 @@ export default function IndividualLeaderboard({
 
       {/* Mobile-first, por ancho de la CAJA (no del viewport; la hoja «Ver ejemplo» la pinta más angosta): por defecto
           compacto (padding 4 px, encabezados en tipo oración, nombre sin "(M)"/"(F)"), y desde 640 px de caja se
-          restaura lo ancho. Un navegador sin container queries queda en compacto con todas las columnas menos Cat.
-          Lo que no cabe se reacomoda, no se pierde: Cat sale primero (bajo 420 px; el filtro de categoría está en la
-          barra), y el HCP baja a una segunda línea bajo el nombre (con 7 columnas bajo 360 px, o sea en todo teléfono, igual en el en vivo a 390 que en la hoja «Ver ejemplo»; siempre bajo 320 px). */}
+          restaura lo ancho. Lo que no cabe se reacomoda, nunca se pierde, y sale exactamente una vez:
+          - Cat: columna desde 420 px de caja; más angosto va en la segunda línea bajo el nombre («Primera»).
+          - HCP: columna, salvo con 7 columnas bajo 360 px (todo teléfono: igual en el en vivo a 390 que en la hoja
+            «Ver ejemplo») o con cualquier tabla bajo 320 px; ahí va en la segunda línea («Primera · HCP 12.4»).
+          Un navegador sin container queries queda en compacto: Cat en la línea y HCP en columna. */}
       <style>{`
         .lb-individual table { --lb-pad-x: 4px; }
         .leaderboard-hcp-full, .leaderboard-name-full, .leaderboard-apar-full { display: none; }
         .lb-col-cat { display: none; }
-        .lb-hcp-inline { display: none; }
+        .lb-hcp-inline, .lb-sep { display: none; }
         @container lb-individual (min-width: 420px) {
           .lb-col-cat { display: table-cell; }
+          .lb-cat-inline { display: none; }
         }
         @container lb-individual (min-width: 640px) {
           .lb-individual table { --lb-pad-x: 8px; }
@@ -276,11 +288,11 @@ export default function IndividualLeaderboard({
         }
         @container lb-individual (max-width: 359.98px) {
           .lb-muchas-columnas .lb-col-hcp { display: none; }
-          .lb-muchas-columnas .lb-hcp-inline { display: block; }
+          .lb-muchas-columnas .lb-hcp-inline, .lb-muchas-columnas .lb-sep { display: inline; }
         }
         @container lb-individual (max-width: 319.98px) {
           .lb-col-hcp { display: none; }
-          .lb-hcp-inline { display: block; }
+          .lb-hcp-inline, .lb-sep { display: inline; }
         }
       `}</style>
     </div>
