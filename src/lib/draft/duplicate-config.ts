@@ -15,6 +15,8 @@ import { categoryGenderFromDb } from '@/lib/data/tournaments/categories'
 import type { RoundPlayConfig } from '@/golf/tournament-rounds'
 import { HCP_PCT_DEFAULT, esHcpPctValido } from '@/golf/core/playing-handicap'
 import { primeraSalidaElegida } from '@/golf/torneo/salidas'
+import { tablaStablefordDelTorneo } from '@/golf/formats/tabla-stableford'
+import { sonPuntosOficiales } from '@/golf/core/stableford-score'
 
 export interface SourceTournament {
   /** `tournaments.name`: el que se repite se llama igual, salvo que el organizador lo cambie. */
@@ -32,6 +34,8 @@ export interface SourceTournament {
   hoyo_inicio?: number | null
   /** `tournaments.first_tee_time` («HH:MM»). Ausente si la base todavía no tiene la columna. */
   first_tee_time?: string | null
+  /** `tournaments.stableford_points`. Ausente/null si la base no tiene la columna o el torneo juega la oficial. */
+  stableford_points?: unknown
 }
 
 /**
@@ -54,6 +58,8 @@ export function sourceDeLaFila(fila: Record<string, unknown>): SourceTournament 
     description: texto(fila.description),
     // Ausente si la base todavía no tiene la columna (20261218120000): el repetido parte sin primera salida elegida.
     first_tee_time: texto(fila.first_tee_time),
+    // Los puntos Stableford propios también se repiten (20261219120000; ausente = la oficial).
+    stableford_points: fila.stableford_points ?? null,
   }
 }
 
@@ -95,6 +101,9 @@ export function configFromTournament(
   // La primera salida también se repite: el torneo de cada sábado sale a la misma hora.
   const primeraSalida = primeraSalidaElegida(src.first_tee_time)
   if (primeraSalida) config.first_tee_time = primeraSalida
+  // Los puntos Stableford propios son regla del torneo: se repiten. Con la oficial el borrador queda sin tabla.
+  const tabla = tablaStablefordDelTorneo({ format: config.format, stableford_points: src.stableford_points })
+  if (!sonPuntosOficiales(tabla)) config.stableford_config = { points_table: tabla }
   // Equipos (tamaño, formación, handicap de equipo): también es regla del torneo.
   // Pasa por el schema, que convierte la forma vieja (`normalizarTeamConfig`);
   // si no valida, el wizard lo pide de nuevo en vez de heredar algo inválido.

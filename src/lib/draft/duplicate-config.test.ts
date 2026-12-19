@@ -141,6 +141,7 @@ describe('sourceDeLaFila (fila de tournaments → SourceTournament)', () => {
     expect(sourceDeLaFila(fila)).toEqual({
       name: 'Copa del Club', format: 'scramble', modo_juego: 'neto', use_handicap: true, hcp_pct: 85,
       hoyo_inicio: 10, team_config: { size: 2 }, description: 'Jugador 1 organiza', first_tee_time: '08:30',
+      stableford_points: null,
     })
   })
 
@@ -153,5 +154,22 @@ describe('sourceDeLaFila (fila de tournaments → SourceTournament)', () => {
     const { first_tee_time: _sinColumna, ...vieja } = fila
     expect(sourceDeLaFila(vieja).first_tee_time).toBeNull()
     expect(configFromTournament(sourceDeLaFila(vieja), [], unaRonda9h, () => 'c1').first_tee_time).toBeUndefined()
+  })
+})
+
+describe('repetir un Stableford con puntos propios', () => {
+  const PROPIA = { albatross_or_better: 10, eagle: 8, birdie: 6, par: 2, bogey: 0, double_or_worse: -1 }
+  const fila = { name: 'Copa', format: 'stableford', modo_juego: 'neto', use_handicap: true }
+
+  it('el repetido sale con la misma tabla', () => {
+    const config = configFromTournament(sourceDeLaFila({ ...fila, stableford_points: PROPIA }), [], unaRonda9h, () => 'c1')
+    expect(config.stableford_config?.points_table).toEqual(PROPIA)
+  })
+
+  it('sin la columna, en null o en otro formato: sin tabla propia (la oficial)', () => {
+    expect(configFromTournament(sourceDeLaFila(fila), [], unaRonda9h, () => 'c1').stableford_config).toBeUndefined()
+    expect(configFromTournament(sourceDeLaFila({ ...fila, stableford_points: null }), [], unaRonda9h, () => 'c1').stableford_config).toBeUndefined()
+    const scramble = { ...fila, format: 'stroke_play', stableford_points: PROPIA }
+    expect(configFromTournament(sourceDeLaFila(scramble), [], unaRonda9h, () => 'c1').stableford_config).toBeUndefined()
   })
 })

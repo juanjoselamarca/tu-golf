@@ -9,6 +9,8 @@
 // mapeo acá garantiza que el contrato quede cubierto por test y no se vuelva
 // a romper en silencio.
 
+import { tablaParaGuardar } from '@/golf/formats/tabla-stableford'
+import type { TablaStableford } from '@/golf/core/stableford-score'
 import type { TeamConfig, TournamentConfig } from '@/lib/draft/types'
 import { hcpPctEfectivo } from '@/golf/core/playing-handicap'
 import { hoyoDeSalidaEfectivo, type HoyoDeSalidaDelTorneo } from '@/golf/torneo/tarjeta-del-grupo'
@@ -67,6 +69,12 @@ export interface TournamentInsertRow {
    * si la base todavía no la tiene.
    */
   first_tee_time: string | null
+  /**
+   * Puntos Stableford propios (`tablaParaGuardar`, 20261219120000). Solo viaja cuando hay tabla propia: con la oficial
+   * la columna no se nombra, así publicar funciona igual en una base que todavía no la tiene. Con tabla propia y sin la
+   * columna, `insertarTorneoTolerante` NO la quita (el torneo puntuaría con la oficial): devuelve el error.
+   */
+  stableford_points?: TablaStableford
 }
 
 export interface MapTournamentMeta {
@@ -134,5 +142,12 @@ export function mapTournamentForInsert(
     // el borrador traiga otro valor, así la columna nunca dice algo que no se juega.
     hcp_pct: hcpPctEfectivo({ formato: config.format, modo: config.modo, hcpPct: config.hcp_pct }),
     first_tee_time: primeraSalidaElegida(config.first_tee_time),
+    ...conTablaStableford(config),
   }
+}
+
+/** `{ stableford_points }` si el borrador juega con puntos propios; `{}` con la oficial. Lanza si la propia es inválida. */
+function conTablaStableford(config: TournamentConfig): { stableford_points?: TablaStableford } {
+  const tabla = tablaParaGuardar(config)
+  return tabla ? { stableford_points: tabla } : {}
 }

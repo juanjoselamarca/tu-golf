@@ -77,7 +77,8 @@ export interface PublishDraftMeta {
 /**
  * Inserta la fila del torneo. Si la base todavía no tiene `first_tee_time` (migración 20261218120000 esperando
  * aprobación), reintenta sin esa columna: el torneo se crea igual y el panel parte de la hora por defecto. Cualquier
- * otro error se devuelve tal cual (el slug repetido lo maneja `insertarConSlugLimpio`).
+ * otro error se devuelve tal cual (el slug repetido lo maneja `insertarConSlugLimpio`). `stableford_points` NO se
+ * tolera: solo viaja con una tabla propia, y quitarla haría puntuar el torneo con la oficial sin que nadie lo sepa.
  */
 export async function insertarTorneoTolerante(service: WriterClient, fila: TournamentInsertRow & { id?: string }) {
   const intento = await service.from('tournaments').insert(fila).select('id, slug').single()
