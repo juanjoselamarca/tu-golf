@@ -56,8 +56,13 @@ export interface RecorridosDelClub {
   /** Nombre oficial FedeGolf del club. */
   club: string
   canchas: CanchaDelClub[]
-  /** Los nueves que se combinan, en orden alfabético («Azul», «Blanca», «Roja»). */
+  /** Los nueves que se juegan de ida (Front 9) en alguna combinación, en orden alfabético («Azul», «Blanca», «Roja»). */
   nueves: string[]
+  /**
+   * Los nueves que se juegan de vuelta (Back 9) en alguna combinación, en orden alfabético. Es la lista de 9 hoyos por
+   * el 10. No siempre es igual a `nueves`: con BA, RA, BR y RB, Azul solo se juega de vuelta.
+   */
+  nuevesDeVuelta: string[]
   combinaciones: CombinacionDeNueves[]
   /** Cuántos recorridos tiene el club para mostrarlo: canchas enteras + nueves («5 recorridos» en Rocas). */
   cuantos: number
@@ -122,13 +127,15 @@ export function recorridosDelClub(catalogo: readonly FichaDelCatalogo[], courseI
     .map(([nombre, { id }]) => ({ nombre, id }))
     .sort((a, b) => porNombre(a.nombre, b.nombre))
   const nueves = [...new Set(combinaciones.map((c) => c.ida))].sort(porNombre)
+  const nuevesDeVuelta = [...new Set(combinaciones.map((c) => c.vuelta))].sort(porNombre)
 
   const combo = combinaciones.find((c) => c.id === fichaPorRecorrido.get(recorridoElegido!)?.id)
   const eleccion: EleccionDeRecorrido = combo
     ? { tipo: 'combinar', ida: combo.ida, vuelta: combo.vuelta }
     : { tipo: 'cancha', nombre: recorridoElegido }
 
-  return { club, canchas, nueves, combinaciones, cuantos: canchas.length + nueves.length, eleccion }
+  const cuantos = canchas.length + todosLosNueves({ nueves, nuevesDeVuelta }).length
+  return { club, canchas, nueves, nuevesDeVuelta, combinaciones, cuantos, eleccion }
 }
 
 /** La ficha que juega `ida` y después `vuelta`, si FedeGolf la publica. */
@@ -141,9 +148,9 @@ export function vueltaPosible(r: RecorridosDelClub, ida: string, vuelta: string)
   return combinacion(r, ida, vuelta) != null
 }
 
-/** ¿El club juega `nueve` como Back 9 en alguna combinación publicada? (9 hoyos por el 10: se juega la vuelta.) */
-export function seJuegaDeVuelta(r: RecorridosDelClub, nueve: string): boolean {
-  return r.combinaciones.some((c) => c.vuelta === nueve)
+/** Todos los nueves del club, de ida o de vuelta, en orden alfabético (los recorridos de nueve que tiene). */
+export function todosLosNueves(r: Pick<RecorridosDelClub, 'nueves' | 'nuevesDeVuelta'>): string[] {
+  return [...new Set([...r.nueves, ...r.nuevesDeVuelta])].sort(porNombre)
 }
 
 /** Al tocar «Combinar» desde una cancha entera: la primera combinación (Front 9 y Back 9 en orden alfabético). */

@@ -73,6 +73,28 @@ describe('recorridosDelClub', () => {
   })
 })
 
+describe('nuevesDeVuelta', () => {
+  it('Rocas completo: los mismos tres de ida y de vuelta', () => {
+    expect(recorridosDelClub(CATALOGO, 'ab')!.nuevesDeVuelta).toEqual(['Azul', 'Blanca', 'Roja'])
+  })
+
+  it('BA, RA, BR, RB: Azul solo se juega de vuelta; no está en los de ida pero sí en los de vuelta, y cuenta como recorrido', () => {
+    const r = recorridosDelClub([ficha('ba', 'Blanca - Azul'), ficha('ra', 'Roja - Azul'), ficha('br', 'Blanca - Roja'), ficha('rb', 'Roja - Blanca')], 'ra')!
+    expect(r.nueves).toEqual(['Blanca', 'Roja'])
+    expect(r.nuevesDeVuelta).toEqual(['Azul', 'Blanca', 'Roja'])
+    expect(r.cuantos).toBe(3)
+  })
+
+  it('sin juego limpio de nueves no hay nueves de vuelta', () => {
+    const M = 'Marbella C.C.'
+    const r = recorridosDelClub([
+      ficha('m1', 'Andes Pro - Pacifico Norte', M, 20), ficha('m2', 'Pacifico Norte - Sur', M, 20), ficha('m3', 'Pacifico Sur - Andes Pro', M, 20),
+    ], 'm2')!
+    expect(r.nueves).toEqual([])
+    expect(r.nuevesDeVuelta).toEqual([])
+  })
+})
+
 describe('elegir los nueves', () => {
   const r = recorridosDelClub(CATALOGO, 'antigua')!
 

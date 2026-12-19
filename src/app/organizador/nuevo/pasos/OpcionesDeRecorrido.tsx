@@ -9,7 +9,7 @@
 // devuelve la ficha elegida.
 
 import {
-  combinacion, combinacionAlCambiarIda, combinacionAlCambiarVuelta, combinacionAlCombinar, seJuegaDeVuelta, vueltaPosible, type RecorridosDelClub,
+  combinacion, combinacionAlCambiarIda, combinacionAlCambiarVuelta, combinacionAlCombinar, todosLosNueves, vueltaPosible, type RecorridosDelClub,
 } from '@/golf/courses/recorridos-del-club'
 import { NOMBRE_DEL_NUEVE } from '@/golf/torneo/dos-formatos'
 import { unirNombres } from '@/golf/ronda-libre/juego-en-vivo'
@@ -29,7 +29,7 @@ export function OpcionesDeRecorrido({ recorridos, hoyos, porElDiez = false, onEl
   /** La ficha elegida (quien la recibe decide el hoyo de salida: `cambiarCancha` de PasoCancha). */
   onElegir: (courseId: string) => void
 }) {
-  const { canchas, nueves, combinaciones, eleccion } = recorridos
+  const { canchas, nueves, nuevesDeVuelta, combinaciones, eleccion } = recorridos
   const combinando = eleccion.tipo === 'combinar'
   const ida = eleccion.tipo === 'combinar' ? eleccion.ida : null
   const vuelta = eleccion.tipo === 'combinar' ? eleccion.vuelta : null
@@ -80,11 +80,10 @@ export function OpcionesDeRecorrido({ recorridos, hoyos, porElDiez = false, onEl
         <FilaDeNueves
           id="r-recorrido"
           titulo="Recorrido"
-          nueves={nueves}
+          // Por el 10 se elige la vuelta: los nueves que alguna combinación del club juega de vuelta.
+          nueves={porElDiez ? nuevesDeVuelta : nueves}
           elegido={porElDiez ? vuelta : ida}
-          // Por el 10 se elige la vuelta: solo los nueves que alguna combinación del club juega de vuelta.
-          posible={porElDiez ? (n) => seJuegaDeVuelta(recorridos, n) : () => true}
-          porQue={porElDiez ? porQueNoSeJuegaDeVuelta(recorridos) : null}
+          posible={() => true}
           onElegir={porElDiez ? elegirVuelta : elegirIda}
         />
       )}
@@ -104,7 +103,7 @@ export function OpcionesDeRecorrido({ recorridos, hoyos, porElDiez = false, onEl
             id="r-back"
             titulo={NOMBRE_DEL_NUEVE[10]}
             conSufijo
-            nueves={nueves}
+            nueves={nuevesDeVuelta}
             elegido={vuelta}
             posible={(n) => ida != null && vueltaPosible(recorridos, ida, n)}
             porQue={ida ? porQueNoDeVuelta(recorridos, ida) : null}
@@ -118,7 +117,7 @@ export function OpcionesDeRecorrido({ recorridos, hoyos, porElDiez = false, onEl
 
       {combinando && (
         <p style={ayudaPasoStyle}>
-          {unirNombres(nueves)} son nombres de recorrido, no de tee.
+          {unirNombres(todosLosNueves(recorridos))} son nombres de recorrido, no de tee.
         </p>
       )}
     </>
@@ -130,18 +129,12 @@ export function OpcionesDeRecorrido({ recorridos, hoyos, porElDiez = false, onEl
  * repite; otro que no se puede es porque FedeGolf no publica esa combinación del club.
  */
 export function porQueNoDeVuelta(r: RecorridosDelClub, ida: string): string | null {
-  const otros = r.nueves.filter((n) => n !== ida && !vueltaPosible(r, ida, n))
+  const otros = r.nuevesDeVuelta.filter((n) => n !== ida && !vueltaPosible(r, ida, n))
   const frases = [
-    r.nueves.includes(ida) ? `${ida} ya es el Front 9: no se repite.` : null,
+    r.nuevesDeVuelta.includes(ida) ? `${ida} ya es el Front 9: no se repite.` : null,
     otros.length > 0 ? `${unirNombres(otros)} no se juega${otros.length > 1 ? 'n' : ''} después de ${ida} en este club.` : null,
   ].filter(Boolean)
   return frases.length > 0 ? frases.join(' ') : null
-}
-
-/** Por el 10: los nueves que FedeGolf no publica de vuelta en ninguna combinación del club. */
-export function porQueNoSeJuegaDeVuelta(r: RecorridosDelClub): string | null {
-  const otros = r.nueves.filter((n) => !seJuegaDeVuelta(r, n))
-  return otros.length > 0 ? `${unirNombres(otros)} no se juega${otros.length > 1 ? 'n' : ''} de vuelta en este club.` : null
 }
 
 function FilaDeNueves({ id, titulo, conSufijo = false, nueves, elegido, posible, porQue = null, onElegir }: {

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { createInitialConfig } from '@/lib/draft/initial-config'
 import type { TournamentConfig } from '@/lib/draft/types'
 import type { CourseOption } from '../types'
@@ -153,20 +153,36 @@ describe('paso «Cancha» con un club de varios recorridos', () => {
     expect(ultimaRonda(applyChange)).toMatchObject({ course_id: 'ar', hole_count: 9, hoyo_inicio: 10 })
   })
 
-  it('por el 10, «Recorrido» ofrece solo los nueves que el club juega de vuelta, y dice por qué los otros no', () => {
+  it('por el 10, «Recorrido» ofrece los nueves que el club juega de vuelta (no los que solo van de ida)', () => {
     const applyChange = vi.fn()
-    // Azul solo se juega de ida (Azul - Blanca, Azul - Roja); Blanca y Roja también de vuelta.
+    // Azul solo se juega de ida (Azul - Blanca, Azul - Roja): por el 10 no aparece.
     const soloDesdeAzul = ROCAS.filter((c) => ['ab', 'ar', 'br', 'rb'].includes(c.id))
     const config = { ...conCancha('ab', { hole_count: 9, hoyo_inicio: 10 }), format: 'scramble' } as TournamentConfig
     render(<PasoCancha config={config} applyChange={applyChange} courses={soloDesdeAzul} sugerida={false} edicion={{ hoyosFijos: null, tee: null }} />)
-    const azul = boton('Azul', 'Recorrido')
-    expect(azul.getAttribute('aria-disabled')).toBe('true')
-    expect(document.getElementById(azul.getAttribute('aria-describedby') ?? '')?.textContent).toMatch(/Azul/)
-    applyChange.mockClear()
-    fireEvent.click(azul)
-    expect(applyChange).not.toHaveBeenCalled()
+    const recorrido = screen.getByRole('group', { name: 'Recorrido' })
+    expect(within(recorrido).getAllByRole('button').map((b) => b.textContent)).toEqual(['Blanca', 'Roja'])
     fireEvent.click(boton('Roja', 'Recorrido'))
     expect(ultimaRonda(applyChange)).toMatchObject({ course_id: 'ar', hoyo_inicio: 10 })
+  })
+
+  it('por el 10, un nueve que solo se juega de vuelta (BA, RA, BR, RB: Azul) se ofrece y se elige', () => {
+    const applyChange = vi.fn()
+    const azulSoloDeVuelta = ROCAS.filter((c) => ['ba', 'ra', 'br', 'rb'].includes(c.id))
+    const config = { ...conCancha('br', { hole_count: 9, hoyo_inicio: 10 }), format: 'scramble' } as TournamentConfig
+    render(<PasoCancha config={config} applyChange={applyChange} courses={azulSoloDeVuelta} sugerida={false} edicion={{ hoyosFijos: null, tee: null }} />)
+    const recorrido = screen.getByRole('group', { name: 'Recorrido' })
+    expect(within(recorrido).getAllByRole('button').map((b) => b.textContent)).toEqual(['Azul', 'Blanca', 'Roja'])
+    expect(boton('Roja', 'Recorrido').getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(boton('Azul', 'Recorrido'))
+    expect(ultimaRonda(applyChange)).toMatchObject({ course_id: 'ba', hole_count: 9, hoyo_inicio: 10 })
+  })
+
+  it('a 18 hoyos, el Back 9 ofrece el nueve que solo se juega de vuelta (Blanca - Azul)', () => {
+    const applyChange = vi.fn()
+    const azulSoloDeVuelta = ROCAS.filter((c) => ['ba', 'ra', 'br', 'rb'].includes(c.id))
+    render(<PasoCancha config={conCancha('br')} applyChange={applyChange} courses={azulSoloDeVuelta} sugerida={false} />)
+    fireEvent.click(boton('Azul', /^Back 9 · In/))
+    expect(ultimaRonda(applyChange)).toMatchObject({ course_id: 'ba' })
   })
 
   it('tocar «9 hoyos» cuando ya está marcado no cambia nada (no pasa un 10 al 1)', () => {
