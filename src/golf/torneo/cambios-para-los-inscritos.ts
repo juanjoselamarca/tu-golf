@@ -84,7 +84,7 @@ export function hojaDeCambios(a: {
   if (cambios.length === 0) return null
 
   const matchPlay = isMatchPlayFormat(d.formato)
-  const losHcp = n == null ? 'Los HCP se recalculan' : plural(n, 'El HCP se recalcula', `Los ${n} HCP se recalculan`)
+  const seRecalculan = n == null ? 'Los HCP se recalculan' : plural(n, 'El HCP se recalcula', `Los ${n} HCP se recalculan`)
   const soloSalida = antes.holeCount === d.holeCount
   const nombreFormato = formatLabel(d.formato)
   const pct = pctQueJuega(d)
@@ -95,7 +95,7 @@ export function hojaDeCambios(a: {
   for (const c of cambios) {
     if (c === 'fecha') partesDelAviso.push(`ahora es el ${fechaEnPalabras(d.fecha) ?? d.fecha}`)
     if (c === 'cancha') {
-      recalcula(`${losHcp} para la nueva cancha`)
+      recalcula(`${seRecalculan} para la nueva cancha`)
       recalcula('Cada jugador sigue en su tee si la nueva cancha lo tiene')
       partesDelAviso.push(`se juega en ${d.canchaNombre ?? 'otra cancha'}`)
     }
@@ -104,7 +104,7 @@ export function hojaDeCambios(a: {
         recalcula(`La salida pasa al hoyo ${d.hoyoInicio}`)
         partesDelAviso.push(`se sale por el hoyo ${d.hoyoInicio}`)
       } else {
-        recalcula(`${losHcp} para ${d.holeCount} hoyos`)
+        recalcula(`${seRecalculan} para ${d.holeCount} hoyos`)
         partesDelAviso.push(`se juega a ${d.holeCount} hoyos`)
       }
     }
