@@ -8,8 +8,21 @@
 import { hoyosDesdeElUno } from './hoyos-jugados'
 
 /**
- * La tabla oficial (R&A Rule 32.1), en la forma de la tabla del borrador (`StablefordConfig.points_table`). La misma
- * que aplica `puntosStablefordHoyo`: la usan «Puntos por hoyo · Oficiales» de crear torneo y el simulador.
+ * Puntos por resultado del hoyo (neto − par). La forma es la de la tabla del borrador
+ * (`StablefordConfig.points_table`) y la de `tournaments.stableford_points`.
+ */
+export interface TablaStableford {
+  readonly albatross_or_better: number
+  readonly eagle: number
+  readonly birdie: number
+  readonly par: number
+  readonly bogey: number
+  readonly double_or_worse: number
+}
+
+/**
+ * La tabla oficial (R&A Rule 32.1). Es la que juega todo torneo sin tabla propia, la ronda libre, los formatos de
+ * equipo y los índices de rendimiento (GWI).
  */
 export const TABLA_STABLEFORD_OFICIAL = {
   albatross_or_better: 5,
@@ -18,23 +31,56 @@ export const TABLA_STABLEFORD_OFICIAL = {
   par: 2,
   bogey: 1,
   double_or_worse: 0,
-} as const
+} as const satisfies TablaStableford
+
+/** Los escalones de peor a mejor resultado: una tabla válida da estrictamente más puntos en cada uno. */
+const ESCALONES_STABLEFORD = ['double_or_worse', 'bogey', 'par', 'birdie', 'eagle', 'albatross_or_better'] as const
 
 /**
- * Puntos Stableford por un hoyo según R&A Rule 32.1.
+ * Rango de puntos por resultado: admite negativos (el Stableford modificado resta en el bogey y el doble). El mismo del CHECK de `tournaments.stableford_points` (20261219120000). */
+export const PUNTOS_STABLEFORD_MIN = -99
+export const PUNTOS_STABLEFORD_MAX = 99
+
+/**
+ * ¿Es una tabla que se puede jugar? Las 6 claves, enteros de −99 a 99, y cada resultado mejor vale MÁS que el anterior.
+ * FUENTE ÚNICA de la regla: la usan el validador del borrador, la lectura de la columna y (en SQL) su CHECK.
+ */
+export function esTablaStablefordValida(x: unknown): x is TablaStableford {
+  if (x == null || typeof x !== 'object' || Array.isArray(x)) return false
+  const t = x as Record<string, unknown>
+  const valores = ESCALONES_STABLEFORD.map((k) => t[k])
+  if (!valores.every((v) => typeof v === 'number' && Number.isInteger(v)
+    && v >= PUNTOS_STABLEFORD_MIN && v <= PUNTOS_STABLEFORD_MAX)) return false
+  return (valores as number[]).every((v, i, arr) => i === 0 || v > arr[i - 1])
+}
+
+/** ¿Es la tabla oficial? Sin tabla, sí: el motor puntúa con la oficial. */
+export function sonPuntosOficiales(tabla: Partial<TablaStableford> | null | undefined): boolean {
+  if (!tabla) return true
+  return ESCALONES_STABLEFORD.every((k) => tabla[k] === TABLA_STABLEFORD_OFICIAL[k])
+}
+
+/**
+ * FUENTE ÚNICA de «cuántos puntos vale este resultado». `diff` = neto − par. Sin tabla, la oficial.
+ */
+export function puntosDeLaTabla(diff: number, tabla: TablaStableford = TABLA_STABLEFORD_OFICIAL): number {
+  if (diff <= -3) return tabla.albatross_or_better
+  if (diff === -2) return tabla.eagle
+  if (diff === -1) return tabla.birdie
+  if (diff === 0) return tabla.par
+  if (diff === 1) return tabla.bogey
+  return tabla.double_or_worse
+}
+
+/**
+ * Puntos Stableford por un hoyo desde el NETO. Sin tabla, R&A Rule 32.1.
  *
  * @param scoreNeto golpes netos (después de aplicar ventaja de handicap)
  * @param par par del hoyo
- * @returns puntos: 0, 1, 2, 3, 4, 5
+ * @param tabla la del torneo (`tablaStablefordDelTorneo`); sin ella, la oficial
  */
-export function puntosStablefordHoyo(scoreNeto: number, par: number): number {
-  const diff = scoreNeto - par
-  if (diff <= -3) return 5 // Albatross o mejor
-  if (diff === -2) return 4 // Eagle
-  if (diff === -1) return 3 // Birdie
-  if (diff === 0) return 2 // Par
-  if (diff === 1) return 1 // Bogey
-  return 0 // Doble bogey o peor
+export function puntosStablefordHoyo(scoreNeto: number, par: number, tabla?: TablaStableford): number {
+  return puntosDeLaTabla(scoreNeto - par, tabla)
 }
 
 export interface StablefordInput {
@@ -45,6 +91,8 @@ export interface StablefordInput {
   strokeIndexMap: Record<number, number>
   /** Hoyos jugados (`hoyosDeLaRonda`). Default 1..roundHoles. */
   hoyos?: readonly number[]
+  /** La tabla del torneo (`tablaStablefordDelTorneo`). Default la oficial. */
+  tabla?: TablaStableford
 }
 
 export interface StablefordResult {
@@ -89,7 +137,7 @@ export function calcularStableford(input: StablefordInput): StablefordResult {
     const si = strokeIndexMap[h] ?? h
     const ventaja = strokesRecibidosEnHoyo(courseHandicap, si, roundHoles)
     const neto = scoreRaw - ventaja
-    const puntos = puntosStablefordHoyo(neto, par)
+    const puntos = puntosStablefordHoyo(neto, par, input.tabla)
 
     puntosPorHoyo[h] = puntos
     puntosTotales += puntos

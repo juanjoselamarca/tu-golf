@@ -1,5 +1,5 @@
 // Variantes del paso 3 en Stroke Play y Stableford: «Juegan» Individual / Por categorías escribe lo mismo que
-// «+ Agregar categoría» / «Eliminar» en «Más opciones → Categorías». «Puntos por hoyo» está apagado (18-dic).
+// «+ Agregar categoría» / «Eliminar» en «Más opciones → Categorías». «Puntos por hoyo: Oficiales / Propios» abre la tabla (19-dic).
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { VariantesIndividuales } from './VariantesDelFormato'
@@ -70,11 +70,22 @@ describe('VariantesIndividuales', () => {
     expect(screen.queryByRole('alertdialog')).toBeNull()
     expect(applyChange.mock.calls[0][0].categories).toEqual([{ id: 'b', _delete: true }])
   })
-  it('Stableford: sin «Puntos por hoyo» mientras esté apagado; «Ver ejemplo» junto a «Juegan»', () => {
-    expect(PUNTOS_STABLEFORD_VISIBLES).toBe(false)
-    const { onVerEjemplo } = pintar(cfg('stableford', []))
-    expect(screen.queryByText('Puntos por hoyo')).toBeNull()
-    expect(screen.queryByRole('radio', { name: 'Propios' })).toBeNull()
+  it('Stableford: «Puntos por hoyo» con Oficiales / Propios; «Propios» abre la tabla y «Oficiales» vuelve a la R&A', () => {
+    expect(PUNTOS_STABLEFORD_VISIBLES).toBe(true)
+    const applyChange = vi.fn()
+    const onPuntosPropios = vi.fn()
+    const onVerEjemplo = vi.fn()
+    const props = { applyChange, onPuntosPropios, onVerEjemplo, onVerCategorias: vi.fn() }
+    const { rerender } = render(<VariantesIndividuales config={cfg('stableford', [])} puntosPropios={false} {...props} />)
+    expect(screen.getByText('Puntos por hoyo')).toBeTruthy()
+    expect(screen.queryByText('Tabla de puntos Stableford')).toBeNull()
+    fireEvent.click(screen.getByRole('radio', { name: /Propios/ }))
+    expect(onPuntosPropios).toHaveBeenCalledWith(true)
+    rerender(<VariantesIndividuales config={cfg('stableford', [])} puntosPropios {...props} />)
+    expect(screen.getByText('Tabla de puntos Stableford')).toBeTruthy()
+    fireEvent.click(screen.getByRole('radio', { name: /Oficiales/ }))
+    expect(onPuntosPropios).toHaveBeenLastCalledWith(false)
+    expect(applyChange).toHaveBeenLastCalledWith({ stableford_config: { points_table: { albatross_or_better: 5, eagle: 4, birdie: 3, par: 2, bogey: 1, double_or_worse: 0 } } })
     fireEvent.click(screen.getByRole('button', { name: 'Ver ejemplo' }))
     expect(onVerEjemplo).toHaveBeenCalled()
   })
@@ -99,6 +110,8 @@ describe('variantes.ts', () => {
     expect(lineaDeLoElegido(cfg('match_play', [cat('a', 'A'), cat('b', 'B')]))).toBe('Match Play · Dos equipos')
     expect(lineaDeLoElegido(cfg('match_play', []))).toBe('Match Play · Uno contra uno')
     expect(lineaDeLoElegido(cfg('stableford', []))).toBe('Stableford · Neto · puntos oficiales')
+    const propia = { ...cfg('stableford', []), stableford_config: { points_table: { albatross_or_better: 8, eagle: 6, birdie: 4, par: 2, bogey: 1, double_or_worse: 0 } } }
+    expect(lineaDeLoElegido(propia)).toBe('Stableford · Neto · puntos propios')
     expect(lineaDeLoElegido(cfg('stroke_play', [cat('a', 'A'), cat('b', 'B')]))).toBe('Stroke Play · Neto · por categorías')
     expect(lineaDeLoElegido(cfg('scramble', []))).toBe('Scramble · Neto')
   })
@@ -107,12 +120,12 @@ describe('variantes.ts', () => {
 describe('tablaStablefordVisible (Más opciones)', () => {
   const sinErrores = { byPath: {}, sectionMessages: {} }
   const oficial = { double_or_worse: 0, bogey: 1, par: 2, birdie: 3, eagle: 4, albatross_or_better: 5 }
-  it('con la tabla oficial y sin errores, escondida', () => {
+  it('sin error ni bloqueo, escondida: la tabla vive en el paso 3 bajo «Propios»', () => {
     expect(tablaStablefordVisible(oficial, sinErrores, [])).toBe(false)
     expect(tablaStablefordVisible(undefined, sinErrores, [])).toBe(false)
+    expect(tablaStablefordVisible({ ...oficial, eagle: 5, albatross_or_better: 8 }, sinErrores, [])).toBe(false)
   })
-  it('vuelve con otra tabla, un error del servidor o un bloqueo del validador', () => {
-    expect(tablaStablefordVisible({ ...oficial, eagle: 5, albatross_or_better: 8 }, sinErrores, [])).toBe(true)
+  it('vuelve con un error del servidor o un bloqueo del validador', () => {
     expect(tablaStablefordVisible(oficial, { byPath: { 'stableford_config.points_table.par': 'x' }, sectionMessages: {} }, [])).toBe(true)
     expect(tablaStablefordVisible(oficial, sinErrores, [{ field: 'stableford_config' }])).toBe(true)
     expect(tablaStablefordVisible(oficial, sinErrores, [{ field: 'name' }])).toBe(false)

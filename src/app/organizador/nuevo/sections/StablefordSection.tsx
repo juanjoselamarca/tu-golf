@@ -6,7 +6,7 @@
 // Edita la tabla de puntos en config.stableford_config.points_table.
 
 import type { TournamentConfig, StablefordConfig } from '@/lib/draft/types'
-import { TABLA_STABLEFORD_OFICIAL } from '@/golf/core/stableford-score'
+import { PUNTOS_STABLEFORD_MAX, PUNTOS_STABLEFORD_MIN, TABLA_STABLEFORD_OFICIAL } from '@/golf/core/stableford-score'
 
 export interface StablefordSectionProps {
   config: TournamentConfig
@@ -59,12 +59,14 @@ export function StablefordSection({ config, applyChange }: StablefordSectionProp
               id={`sb-${row.key}`}
               type="number"
               step={1}
-              min={0}
+              min={PUNTOS_STABLEFORD_MIN}
+              max={PUNTOS_STABLEFORD_MAX}
               style={numInputStyle}
               value={sb.points_table[row.key]}
               onChange={(e) =>
-                // Entero ≥ 0, como pide el schema: el input no puede producir 1.5.
-                update(row.key, Math.max(0, Math.round(Number.isFinite(Number(e.target.value)) ? Number(e.target.value) : 0)))
+                // Entero dentro del rango de `esTablaStablefordValida` (admite negativos: Stableford modificado).
+                update(row.key, Math.min(PUNTOS_STABLEFORD_MAX, Math.max(PUNTOS_STABLEFORD_MIN,
+                  Math.round(Number.isFinite(Number(e.target.value)) ? Number(e.target.value) : 0))))
               }
             />
           </div>

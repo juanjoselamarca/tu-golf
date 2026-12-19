@@ -9,7 +9,7 @@
 import type { LiveMatch, LivePlayer, LiveTeam } from '@/app/torneo/[slug]/en-vivo/types'
 import type { CopaEnVivo, MatchEnVivo } from '@/lib/data/tournaments/copa'
 import type { ScoringMode } from '@/lib/draft/types'
-import { calcularStableford, strokesRecibidosEnHoyo } from '@/golf/core/stableford-score'
+import { calcularStableford, strokesRecibidosEnHoyo, type TablaStableford } from '@/golf/core/stableford-score'
 import { calcularDiferenciaHandicap, calcularMatchPlay, strokesMatchPlayEnHoyo, type MatchResult } from '@/golf/formats/match-play'
 import { calcularCopaMatchPlay, marcadorDelMatch, puntosDeMatchDeCopa, type LadoDeCopa, type MatchDeCopa } from '@/golf/formats/copa-match-play'
 import { handicapEquipoFoursome, handicapEquipoScramble } from '@/golf/formats/team-handicap'
@@ -53,7 +53,8 @@ const suma = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0)
 
 // ─── Individual (stroke play, stableford) ───────────────────────────────────────────────────────────────
 
-export function jugadoresDeEjemplo(format: 'stroke_play' | 'stableford', modo: ScoringMode): LivePlayer[] {
+/** `tabla`: la del borrador (puntos propios); sin ella, la oficial. */
+export function jugadoresDeEjemplo(format: 'stroke_play' | 'stableford', modo: ScoringMode, tabla?: TablaStableford): LivePlayer[] {
   const filas = INDICES.map((indice, i) => {
     const gross = grossDe(i)
     const grossTotal = suma(gross)
@@ -65,6 +66,7 @@ export function jugadoresDeEjemplo(format: 'stroke_play' | 'stableford', modo: S
       strokeIndexMap: Object.fromEntries(HOYOS.map((h) => [h.numero, h.stroke_index])),
       // Stableford gross: sin golpes recibidos.
       courseHandicap: modo === 'neto' ? ch(i) : 0,
+      tabla,
     }).puntosTotales
     const fila: LivePlayer = {
       id: `ejemplo-${i + 1}`,

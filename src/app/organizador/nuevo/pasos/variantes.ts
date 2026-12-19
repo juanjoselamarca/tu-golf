@@ -10,7 +10,7 @@
 
 import type { CategoryConfig, StablefordConfig, TournamentConfig, TournamentFormat } from '@/lib/draft/types'
 import { COPY_POR_EQUIPOS, esCopaPorEquipos } from '@/golf/torneo/copa-por-equipos'
-import { TABLA_STABLEFORD_OFICIAL } from '@/golf/core/stableford-score'
+import { sonPuntosOficiales } from '@/golf/core/stableford-score'
 import { LLAVES_DE_MATCH_PLAY_VISIBLES, modoDeMatchPlayEfectivo, type ModoDeMatchPlay } from '@/lib/draft/modos-de-match-play'
 import { FORMATOS_DEL_TORNEO } from './formatos'
 import { hayErrorEn, SECTION_KEYS, seccionDeMasOpciones } from '../section-keys'
@@ -50,24 +50,17 @@ export function varianteMatchPlay(config: Pick<TournamentConfig, 'format' | 'cat
 export type PuntosStableford = 'oficiales' | 'propios'
 
 /**
- * «Puntos por hoyo: Oficiales / Propios» del mockup. Apagado (decisión de producto pendiente, 18-dic): el torneo no
- * publica `stableford_config.points_table` y el motor siempre puntúa con `TABLA_STABLEFORD_OFICIAL`, así que
- * «Propios» prometería algo que no pasa. Encenderlo es cambiar esto a `true` cuando la tabla llegue al motor; la
- * pieza (`VariantesIndividuales`) ya la pinta y pliega ahí la tabla de `StablefordSection`.
+ * «Puntos por hoyo: Oficiales / Propios» del mockup. Encendido desde que la tabla llega al motor (19-dic): se publica
+ * en `tournaments.stableford_points` y todo el puntaje del torneo sale de `tablaStablefordDelTorneo`.
  */
-export const PUNTOS_STABLEFORD_VISIBLES = false
+export const PUNTOS_STABLEFORD_VISIBLES = true
 
 export const VARIANTES_STABLEFORD: readonly OpcionDeVariante<PuntosStableford>[] = [
   { value: 'oficiales', label: 'Oficiales', descripcion: 'Bogey 1 · Par 2 · Birdie 3 · Eagle 4' },
   { value: 'propios', label: 'Propios', descripcion: 'Defines cuánto vale cada resultado' },
 ]
 
-/** ¿La tabla del borrador es la oficial? Sin tabla, sí (el motor puntúa con la oficial). */
-export function sonPuntosOficiales(tabla: StablefordConfig['points_table'] | undefined | null): boolean {
-  if (!tabla) return true
-  return (Object.keys(TABLA_STABLEFORD_OFICIAL) as Array<keyof typeof TABLA_STABLEFORD_OFICIAL>)
-    .every((k) => tabla[k] === TABLA_STABLEFORD_OFICIAL[k])
-}
+export { sonPuntosOficiales }
 
 export type Juegan = 'individual' | 'por_categorias'
 
@@ -95,24 +88,22 @@ export function lineaDeLoElegido(
     return `${formato} · ${VARIANTES_MATCH_PLAY.find((v) => v.value === varianteMatchPlay(config))!.label}`
   }
   const partes = [formato, config.modo === 'neto' ? 'Neto' : 'Gross']
-  // Hoy el motor puntúa siempre con la tabla oficial: es lo que la línea dice mientras «Propios» esté apagado.
   if (format === 'stableford') partes.push(PUNTOS_STABLEFORD_VISIBLES && puntosPropios ? 'puntos propios' : 'puntos oficiales')
   if (formatoConJuegan(format) && juegan(config.categories) === 'por_categorias') partes.push('por categorías')
   return partes.join(' · ')
 }
 
 /**
- * ¿«Más opciones» muestra la tabla de puntos del Stableford? Se apaga junto con «Puntos por hoyo»
- * (`PUNTOS_STABLEFORD_VISIBLES`): el motor siempre cuenta con la oficial. Vuelve si el borrador ya trae otra tabla o
- * un error o bloqueo ahí, para poder verlo y corregirlo (si no, el pie nombraría un campo escondido).
+ * ¿«Más opciones» muestra la tabla de puntos del Stableford? Con «Puntos por hoyo» encendido (`PUNTOS_STABLEFORD_VISIBLES`)
+ * la tabla vive en el paso 3 bajo «Propios» y acá solo aparece si hay un error o un bloqueo en ella: es a donde lleva
+ * el pie (si no, nombraría un campo escondido). Apagado, vuelve también cuando el borrador ya trae otra tabla.
  */
 export function tablaStablefordVisible(
   pointsTable: StablefordConfig['points_table'] | null | undefined,
   errores: Parameters<typeof hayErrorEn>[0],
   bloqueos: ReadonlyArray<{ field?: string | null }>,
 ): boolean {
-  return PUNTOS_STABLEFORD_VISIBLES || !sonPuntosOficiales(pointsTable)
+  return (!PUNTOS_STABLEFORD_VISIBLES && !sonPuntosOficiales(pointsTable))
     || hayErrorEn(errores, SECTION_KEYS.stableford)
     || bloqueos.some((b) => seccionDeMasOpciones(b.field) === 'mas-stableford')
 }
-
