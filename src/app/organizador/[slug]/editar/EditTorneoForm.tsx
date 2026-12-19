@@ -6,6 +6,7 @@
 
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import Link from 'next/link'
+import { Check } from 'lucide-react'
 import { formatLabel, nombreDelModo, type ModoJuego } from '@/golf/core/rules'
 import { MENSAJE_NETO_PRO } from '@/golf/billing/modo-por-plan'
 import { isMatchPlayFormat } from '@/golf/formats'
@@ -65,6 +66,16 @@ function FilaFija({ titulo, children, motivo, salida }: { titulo: string; childr
 /** «Volver a borrador» vive al final de la pestaña Cierre del panel (`AccionesDeGestion`): se lleva ahí. */
 function IrAVolverABorrador({ slug }: { slug: string }) {
   return <Link href={rutaPanelDelTorneo(slug, 'cierre')} style={{ ...enlace, fontSize: 15 }}>Volver a borrador (en Cierre)</Link>
+}
+
+const centrado: CSSProperties = { display: 'flex', alignItems: 'center', justifyContent: 'center', textDecoration: 'none', boxSizing: 'border-box' }
+const contornoStyle: CSSProperties = {
+  ...centrado, minHeight: 52, borderRadius: 12, border: '1px solid var(--border-md)', color: 'var(--text)', fontSize: 16, fontWeight: 600,
+}
+// «Cambios guardados»: tono neutro (no es una advertencia); el check en oro de texto (`--brand-on-bg`, AA).
+const guardadoStyle: CSSProperties = {
+  display: 'flex', alignItems: 'center', gap: 10, borderRadius: 12, padding: '12px 14px', fontSize: 15,
+  background: 'var(--surface-soft)', border: '1px solid var(--surface-border)', color: 'var(--text)',
 }
 
 function Aviso({ tono, children }: { tono: 'error' | 'aviso'; children: ReactNode }) {
@@ -301,31 +312,47 @@ export default function EditTorneoForm({ tournament, courses }: Props) {
             </Aviso>
           )}
           {e.guardado && (
-            <div ref={trasGuardar}>
-            <Aviso tono="aviso">
-              <strong style={{ display: 'block', marginBottom: 4 }}>Cambios guardados.</strong>
-              {e.avisoTrasGuardar}
+            <div ref={trasGuardar} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div role="status" style={guardadoStyle}>
+                <Check size={20} aria-hidden style={{ color: 'var(--brand-on-bg)', flexShrink: 0 }} />
+                <strong>Cambios guardados.</strong>
+              </div>
               {e.avisoTrasGuardar && (
-                <Link href={inscritos} style={{ ...enlace, color: 'inherit', display: 'flex', fontWeight: 600 }}>Ir a Inscritos</Link>
+                <Aviso tono="aviso">
+                  {e.avisoTrasGuardar}
+                  <Link href={inscritos} style={{ ...enlace, color: 'inherit', display: 'flex', fontWeight: 600 }}>Ir a Inscritos</Link>
+                </Aviso>
               )}
-              {/* «Avisar a los N» de la hoja: el enlace queda a la vista; abrirlo solo tras guardar lo bloquea el navegador. */}
-              {e.avisoPorWhatsApp && (
-                <a href={e.avisoPorWhatsApp} target="_blank" rel="noopener noreferrer" style={{ ...botonDeOroStyle(true, false), display: 'flex', alignItems: 'center', justifyContent: 'center', marginTop: 12, textDecoration: 'none', boxSizing: 'border-box' }}>
-                  Avisar por WhatsApp
-                </a>
-              )}
-            </Aviso>
             </div>
           )}
 
-          <div style={{ display: 'flex', gap: 12 }}>
-            <Link href={regreso} style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 52, borderRadius: 12, border: '1px solid var(--border-md)', color: 'var(--text)', fontSize: 16, fontWeight: 600, textDecoration: 'none' }}>
-              {e.guardado ? 'Volver' : 'Cancelar'}
-            </Link>
-            <button type="submit" disabled={e.loading} style={{ flex: 2, minHeight: 52, borderRadius: 12, border: 'none', background: 'var(--brand)', color: 'var(--brand-dark)', fontSize: 16, fontWeight: 700, cursor: e.loading ? 'wait' : 'pointer', opacity: e.loading ? 0.6 : 1 }}>
-              {e.loading ? 'Guardando…' : 'Guardar cambios'}
-            </button>
-          </div>
+          {/* Guardado y sin tocar nada más: lo que sigue es avisar (o volver), no guardar. Si vuelve a editar, «Guardar
+              cambios» recupera el oro y el aviso baja a contorno. El enlace de WhatsApp queda a la vista: abrirlo solo
+              tras el guardado lo bloquea el navegador. */}
+          {e.sinEdicionesTrasGuardar ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              {e.avisoPorWhatsApp && (
+                <a href={e.avisoPorWhatsApp} target="_blank" rel="noopener noreferrer" style={{ ...botonDeOroStyle(true, false), ...centrado }}>
+                  Avisar por WhatsApp
+                </a>
+              )}
+              <Link href={regreso} style={e.avisoPorWhatsApp ? contornoStyle : { ...botonDeOroStyle(true, false), ...centrado }}>Volver al torneo</Link>
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              {e.guardado && e.avisoPorWhatsApp && (
+                <a href={e.avisoPorWhatsApp} target="_blank" rel="noopener noreferrer" style={contornoStyle}>Avisar por WhatsApp</a>
+              )}
+              <div style={{ display: 'flex', gap: 12 }}>
+                <Link href={regreso} style={{ ...contornoStyle, flex: 1 }}>
+                  {e.guardado ? 'Volver' : 'Cancelar'}
+                </Link>
+                <button type="submit" disabled={e.loading} style={{ flex: 2, minHeight: 52, borderRadius: 12, border: 'none', background: 'var(--brand)', color: 'var(--brand-dark)', fontSize: 16, fontWeight: 700, cursor: e.loading ? 'wait' : 'pointer', opacity: e.loading ? 0.6 : 1 }}>
+                  {e.loading ? 'Guardando…' : 'Guardar cambios'}
+                </button>
+              </div>
+            </div>
+          )}
         </form>
         <HojaDeCambios hoja={e.hoja} guardando={e.loading} onCancelar={e.cerrarHoja} onConfirmar={(avisar) => { void e.confirmarHoja(avisar) }} />
       </div>

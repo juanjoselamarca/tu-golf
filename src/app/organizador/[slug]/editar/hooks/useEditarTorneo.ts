@@ -29,8 +29,8 @@ import {
 
 export type TorneoParaEditar = Pick<TorneoDelFormularioDeEdicion,
   'id' | 'name' | 'slug' | 'format' | 'modo_juego' | 'hcp_pct' | 'hole_count' | 'hoyo_inicio' | 'date_start' | 'date_end'
-  | 'total_rounds' | 'fecha_ronda_2' | 'tees_etiqueta' | 'cover_image_url' | 'courses' | 'status' | 'categorias' | 'grupos'>
-  & { has_scores?: boolean; inscritos?: number | null }
+  | 'total_rounds' | 'fecha_ronda_2' | 'tees_etiqueta' | 'cover_image_url' | 'courses' | 'status' | 'categorias' | 'grupos' | 'inscritos'>
+  & { has_scores?: boolean }
 
 /** Lo que ven los inscritos tal como está guardado (el «antes» de la hoja de cambios). */
 export function loGuardado(t: TorneoParaEditar): LoQueVenLosInscritos {
@@ -109,6 +109,11 @@ export function useEditarTorneo(tournament: TorneoParaEditar) {
   const [avisoTrasGuardar, setAvisoTrasGuardar] = useState<string | null>(null)
   // Guardó y se quedó en la pantalla (hay un aviso de tees o de WhatsApp que leer).
   const [guardado, setGuardado] = useState(false)
+  // Lo que ven los inscritos tal como está guardado: el «antes» de la hoja y el % que no se reenvía. Parte del
+  // servidor y se renueva con cada guardado OK (quedarse en la pantalla y volver a guardar compara contra lo último).
+  const [base, setBase] = useState<LoQueVenLosInscritos>(() => loGuardado(tournament))
+  // El formulario tal como se guardó la última vez: si difiere del actual, hay ediciones nuevas («Guardar» vuelve).
+  const [formularioGuardado, setFormularioGuardado] = useState<string | null>(null)
   // Los tees se remapearon pero falló un paso posterior: el aviso va junto al error, no se pierde.
   const [avisoDeTeesConError, setAvisoDeTeesConError] = useState<string | null>(null)
   // Con inscritos, un cambio que los afecta abre la hoja de la pantalla 13 antes de guardar.
@@ -144,6 +149,20 @@ export function useEditarTorneo(tournament: TorneoParaEditar) {
   const muestraHcpPct = modo === 'neto' && formatoAdmiteHcpPct(format)
   const hcpPctFijo = !hcpPctEditable(tournament.status, hasScores, grupos)
   const hcpPctDelFormato = hcpPctSugerido(format)
+
+  const hcpPctParaGuardar = () => hcpPctQueViaja({ seVe: muestraHcpPct && !hcpPctFijo, elegido: hcpPct, guardado: base.hcpPct })
+  /** Lo que verían los inscritos si se guarda lo que muestra la pantalla. */
+  const loQueQuedaria = (): LoQueVenLosInscritos => ({
+    fecha: dateValue, canchaId: selectedCourse?.id ?? null, canchaNombre: selectedCourse?.nombre ?? null,
+    holeCount: opcionHoyos.holeCount, hoyoInicio: opcionHoyos.hoyoInicio, formato: format, modo,
+    hcpPct: hcpPctParaGuardar() ?? base.hcpPct,
+  })
+  const formularioActual = JSON.stringify([
+    name.trim(), selectedCourse?.id ?? null, format, modo, opcionHoyos.holeCount, opcionHoyos.hoyoInicio, coverUrl.trim(), dateValue,
+    equipos.map((c) => c.name.trim()), hcpPct,
+  ])
+  /** Guardó, se quedó en la pantalla y no volvió a tocar nada: lo que sigue es avisar o volver, no guardar. */
+  const sinEdicionesTrasGuardar = guardado && formularioGuardado === formularioActual
 
   const limpiar = () => { clearAll(); setErrorGeneral(null); setAvisoDeTeesConError(null) }
   const elegirCancha = (c: CanchaParaEditar) => { setSelectedCourse(c); setCourseSearch(c.nombre); limpiar() }
@@ -187,7 +206,7 @@ export function useEditarTorneo(tournament: TorneoParaEditar) {
           coverImageUrl: coverUrl.trim() || null,
           dateStart: dateValue,
           ...(equiposEditables ? { equipos: equipos.map((c) => ({ id: c.id, name: c.name.trim() })) } : {}),
-          hcpPct: hcpPctQueViaja({ seVe: muestraHcpPct && !hcpPctFijo, elegido: hcpPct, guardado: tournament.hcp_pct }),
+          hcpPct: hcpPctParaGuardar(),
           candados: { estructuraBloqueada, canchaBloqueada },
         }),
       })
@@ -198,6 +217,8 @@ export function useEditarTorneo(tournament: TorneoParaEditar) {
         return
       }
       const tees = avisoDeTees(body.teesSinEquivalente ?? 0)
+      setBase(loQueQuedaria())
+      setFormularioGuardado(formularioActual)
       if (aviso) setAvisoPorWhatsApp(whatsappShareUrl(buildAvisoDeCambioDelTorneoShare({ tournamentName: name.trim(), slug: tournament.slug, aviso })))
       if (tees || aviso) {
         // Se queda en la pantalla: el aviso tiene que leerse (y mandarse); desde acá se va directo a Inscritos.
@@ -219,13 +240,8 @@ export function useEditarTorneo(tournament: TorneoParaEditar) {
   /** «Guardar cambios»: valida y, si hay inscritos y el cambio los afecta, abre la hoja en vez de guardar. */
   const guardar = async () => {
     if (!validar()) return
-    const despues: LoQueVenLosInscritos = {
-      fecha: dateValue, canchaId: selectedCourse!.id, canchaNombre: selectedCourse!.nombre,
-      holeCount: opcionHoyos.holeCount, hoyoInicio: opcionHoyos.hoyoInicio, formato: format, modo,
-      hcpPct: hcpPctQueViaja({ seVe: muestraHcpPct && !hcpPctFijo, elegido: hcpPct, guardado: tournament.hcp_pct }) ?? tournament.hcp_pct,
-    }
     const laHoja = hojaDeCambios({
-      antes: loGuardado(tournament), despues, inscritos: tournament.inscritos === undefined ? 0 : tournament.inscritos,
+      antes: base, despues: loQueQuedaria(), inscritos: tournament.inscritos,
       salidasArmadas: grupos?.length ?? 0, nombreDelTorneo: name.trim(),
     })
     if (laHoja) { setHoja(laHoja); return }
@@ -245,6 +261,6 @@ export function useEditarTorneo(tournament: TorneoParaEditar) {
     modo, setModo, netoBloqueado, motivoModalidadFija, motivoEquiposFijos, equipos, renombrarEquipo, equiposEditables,
     opcionHoyos, elegirHoyos, avisoDeTeesConError, dateValue, cambiarFecha, coverUrl, setCoverUrl, loading, fieldError, guardar,
     estructuraBloqueada, motivoFormatoFijo, canchaBloqueada, motivoCanchaFija, motivoHoyosFijos, motivoTarjetas, hasScores, errorGeneral, avisoTrasGuardar,
-    muestraHcpPct, hcpPctFijo, hcpPct, setHcpPct, hcpPctDelFormato, hoja, confirmarHoja, cerrarHoja, avisoPorWhatsApp, guardado,
+    muestraHcpPct, hcpPctFijo, hcpPct, setHcpPct, hcpPctDelFormato, hoja, confirmarHoja, cerrarHoja, avisoPorWhatsApp, guardado, sinEdicionesTrasGuardar,
   }
 }
