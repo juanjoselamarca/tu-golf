@@ -9,6 +9,7 @@ import {
 } from '@/lib/data/tournaments/groups'
 import { ladoDeLaCategoria, type LadoDeLaCopa } from '@/lib/data/tournaments/copa'
 import { nombreDelInscrito } from '@/lib/data/tournaments/motivo-para-no-iniciar'
+import { listInscritosDelPanel } from '@/lib/data/tournaments/players'
 import { cuentasDeLosAprobados } from '@/lib/data/tournaments/anotador-antes-de-iniciar'
 import { nombreDeLaPareja } from '@/lib/ronda/nombres-de-la-pareja'
 import { inscritoAprobado } from '@/golf/tournament-status'
@@ -21,9 +22,11 @@ import { anotadoresPorSalida, huellaDeLaPropuesta, planDeMatches } from '@/golf/
 import { entradaDelCruce, horaVisibleDelGrupo, propuestaDelCruce } from './entradaDelCruce'
 import { grupoDelPanel } from './useGroups'
 import { planDelCambio } from './cambioDeJugadores'
-import { parejaParaElTrio, planDeGrupos, type OrdenDelArmado } from './armadoDeGrupos'
-import { cambioQuienIntegraElEquipo, sumarTerceroAPareja, trioConAsignacionOficial } from './terceroEnLaPareja'
-import { puedeRecibirAlTercero } from '@/golf/torneo/trio-de-parejas'
+import { planDeGrupos, type OrdenDelArmado } from './armadoDeGrupos'
+import { avisoDelHcpDelTrio, cambioQuienIntegraElEquipo, fallaEnElGrupo, sumarTerceroAPareja, trioConAsignacionOficial } from './terceroEnLaPareja'
+import { huellaDeLosEquipos, propuestaDeEquipos, type EleccionDelTrio, type PropuestaDeEquipos } from './propuestaDeEquipos'
+import { textoDeLosEquiposArmados } from './equiposPropuestos'
+import { esParejaCompleta, hayOtroTrio, parejaParaElTrio, puedeRecibirAlTercero } from '@/golf/torneo/trio-de-parejas'
 import { tamanoDeEquipoConfigurado } from '@/golf/torneo/gestion-en-juego'
 import { resolveFormatoJuego } from '@/golf/formats'
 import type { Player, Tournament, TournamentGroup } from '../types'
@@ -53,6 +56,8 @@ interface Args {
   /** Con los grupos fijos (torneo iniciado) no se arma nada. */
   gruposFijos: boolean
   fetchGroups: () => Promise<void>
+  /** Relee los inscritos del panel: «Usar estos equipos» encontró la lista cambiada en la base (otro teléfono). */
+  fetchPlayers?: () => Promise<void>
   /** Se borró el HCP de pareja de algún grupo: quien lo muestra lo relee (`useHandicapDeParejas.releer`). */
   onHandicapBorrado?: () => void
 }
@@ -83,7 +88,7 @@ export function inscritosSinPareja(libres: readonly Player[], hcpCalcMode: strin
  * anotador por salida, e intercambiar dos jugadores. Cada escritura relee los grupos antes (planifica sobre lo que hay
  * en la base) y después (la pantalla muestra lo que quedó, aunque se corte a medio camino).
  */
-export function useArmadoRapido({ tournament, players, lados, horario, gruposFijos, fetchGroups, onHandicapBorrado }: Args) {
+export function useArmadoRapido({ tournament, players, lados, horario, gruposFijos, fetchGroups, fetchPlayers, onHandicapBorrado }: Args) {
   const { showError, showWarning, showSuccess } = useToast()
   const [ocupado, setOcupado] = useState<null | 'armar' | 'pareja' | 'salidas' | 'cambio'>(null)
   const supabase = () => createClient()
@@ -200,9 +205,15 @@ export function useArmadoRapido({ tournament, players, lados, horario, gruposFij
   /**
    * Individual y equipos: arma de una vez a todos los que no tienen grupo (`planDeGrupos`), con sus horas. Los equipos
    * quedan además con un anotador por salida; en individual cada grupo elige el suyo en su tarjeta. null = no se armó.
+   * `propuesta` (pantalla 12, «Usar estos equipos»): lo que el comité vio (`huellaDeLosEquipos`) y qué eligió para el que
+   * quedó sin pareja. Se recalcula con la lista recién leída (`propuestaDeEquipos`, la misma cuenta de la pantalla) y
+   * se escribe ese plan, con el trío si lo eligió; si no calza (otro teléfono armó o movió algo), no escribe nada.
    */
   const armarGrupos = async (
-    { tamano, orden, unidad, equipos }: { tamano: number; orden: OrdenDelArmado; unidad: { uno: string; varios: string }; equipos: boolean },
+    { tamano, orden, unidad, equipos, propuesta }: {
+      tamano: number; orden: OrdenDelArmado; unidad: { uno: string; varios: string }; equipos: boolean
+      propuesta?: { huella: string; eleccion: EleccionDelTrio }
+    },
   ): Promise<ArmadoHecho | null> => {
     if (gruposFijos || ocupado) return null
     setOcupado('armar')
@@ -211,7 +222,25 @@ export function useArmadoRapido({ tournament, players, lados, horario, gruposFij
       const enGrupo = new Set(grupos.flatMap((g) => g.players.map((gp) => gp.player_id)))
       const libres = players.filter((p) => aprobado.has(p.id) && !enGrupo.has(p.id))
         .map((p) => ({ id: p.id, nombre: nombreDelInscrito(p), indice: indiceParaElCruce(p, tournament.hcp_calc_mode) }))
-      const plan = planDeGrupos(libres, grupos.map((g) => ({ id: g.id, nombre: g.name, orden: g.sort_order, jugadores: g.players.length })), { tamano, orden, unidad: unidad.uno, equipos })
+      let trio: { id: string | null; nombre: string } | null = null
+      let vista: PropuestaDeEquipos | null = null
+      let plan
+      if (propuesta) {
+        // Los inscritos también se releen: uno pudo retirarse (o sumarse) en otro teléfono y la lista del panel no lo
+        // sabe todavía. Lo que se escribe sale de la base, no de la memoria.
+        const inscritos = await listInscritosDelPanel<Player>(supabase(), tournament.id)
+        vista = propuestaDeEquipos(inscritos, grupos, tournament, { tamano, unidad: unidad.uno, horario, eleccion: propuesta.eleccion })
+        if (vista.faltaElegir || huellaDeLosEquipos(vista) !== propuesta.huella) {
+          showWarning('La lista cambió', 'Revísala antes de usar los equipos.')
+          void fetchPlayers?.()
+          return null
+        }
+        plan = { grupos: vista.plan, fuera: vista.sinEquipo.map((j) => j.id) }
+        const delTrio = vista.equipos.find((e) => e.trio)
+        trio = delTrio ? { id: grupos.some((g) => g.id === delTrio.id) ? delTrio.id : null, nombre: delTrio.nombre } : null
+      } else {
+        plan = planDeGrupos(libres, grupos.map((g) => ({ id: g.id, nombre: g.name, orden: g.sort_order, jugadores: g.players.length })), { tamano, orden, unidad: unidad.uno, equipos })
+      }
       if (plan.grupos.length === 0) { showWarning('Nada que armar', `Faltan jugadores para completar ${equipos && tamano === 2 ? 'una pareja' : `un ${unidad.uno}`}.`); return null }
       const nuevos = plan.grupos.filter((g) => g.id == null)
       // Los nuevos nacen con su hora, en la misma escritura: con 100 jugadores son 25 grupos y una escritura por hora
@@ -237,6 +266,13 @@ export function useArmadoRapido({ tournament, players, lados, horario, gruposFij
         for (const id of ids) await deleteGroup(supabase(), id).catch(() => {})
         throw e
       }
+      // Cambió quién integra los grupos que ya existían (un grupo vacío reutilizado, una pareja que recibe al tercero):
+      // el HCP que el comité les fijó ya no vale (`cambioQuienIntegraElEquipo`, la regla de todo movimiento). Va apenas
+      // entran los jugadores, antes de horas y anotadores: si eso falla, el HCP viejo no puede quedar puesto.
+      const limpieza = await cambioQuienIntegraElEquipo({
+        supabase: supabase(), grupos, tocados: plan.grupos.map((g) => g.id), avisos: { showWarning, showError },
+        tournamentId: tournament.id, onHandicapBorrado, excepto: trio?.id ?? undefined,
+      })
       let incompleto = false
       // Desde acá los grupos YA están armados: si falla lo que sigue se avisa qué falta, y se puede deshacer igual.
       try {
@@ -249,7 +285,22 @@ export function useArmadoRapido({ tournament, players, lados, horario, gruposFij
         incompleto = true
         captureError(e, { context: 'organizador.jugadores.armar-grupos.salidas', meta: { tournamentId: tournament.id } })
       }
-      return { grupos: plan.grupos.length, jugadores: asignados.length, fuera: plan.fuera.length, creados: ids, asignados, incompleto }
+      const hecho = { grupos: plan.grupos.length, jugadores: asignados.length, fuera: plan.fuera.length, creados: ids, asignados, incompleto }
+      // Desde la pantalla «Equipos» no hay frase debajo del botón (la de «Armar parejas»): lo hecho se dice en un aviso,
+      // con las palabras de la pantalla (`textoDeLosEquiposArmados`, la misma fuente que su nota).
+      if (vista) {
+        const texto = textoDeLosEquiposArmados(vista, unidad, incompleto)
+        if (incompleto) showWarning(`${unidad.varios[0].toUpperCase()}${unidad.varios.slice(1)} sin salida completa`, texto)
+        else showSuccess('Equipos armados', texto)
+      }
+      // El trío con un % personalizado de parejas no tiene con qué jugar hasta que se fije su HCP a mano (trio-de-parejas.ts).
+      // Si quedó puesto el HCP viejo del trío (falló su borrado), el error ya pidió corregirlo a mano: un aviso del trío lo
+      // contradiría (igual que `sumarTerceroAPareja`). Si falló el de otro grupo, el del trío sí va.
+      const aviso = trio && !fallaEnElGrupo(limpieza, trio.id)
+        ? avisoDelHcpDelTrio(trio.nombre, trioConAsignacionOficial(tournament.team_config), trio.id != null && limpieza.borrados.includes(trio.id))
+        : null
+      if (aviso) showWarning(aviso.titulo, aviso.detalle)
+      return hecho
     } catch (e) {
       captureError(e, { context: 'organizador.jugadores.armar-grupos', meta: { tournamentId: tournament.id } })
       showError(`No se armaron ${unidad.uno === 'pareja' ? 'las' : 'los'} ${unidad.varios}`, 'Revisa tu conexión y reintenta. La lista muestra lo que quedó guardado.')
@@ -264,6 +315,8 @@ export function useArmadoRapido({ tournament, players, lados, horario, gruposFij
    * Deshace un «Armar grupos»: borra lo que creó y saca a los que sumó a un grupo que ya existía (ese grupo conserva la
    * hora que recibió). Relee antes: si otro organizador metió a alguien en un grupo creado, borrarlo lo dejaría sin
    * grupo sin que nadie lo note; ahí no se toca nada. false = se puede reintentar.
+   * Solo lo ofrece «Armar parejas/grupos» (ArmarGrupos); la pantalla «Equipos» no tiene deshacer. Ahí el armado solo
+   * borra el HCP del comité de un grupo vacío reutilizado (sin equipo al que pertenecía), y deshacer no lo restaura.
    */
   const deshacerArmado = async (hecho: ArmadoHecho): Promise<boolean> => {
     if (gruposFijos || ocupado) return false
@@ -346,12 +399,12 @@ export function useArmadoRapido({ tournament, players, lados, horario, gruposFij
       }
       const deLaPareja = (g: TournamentGroup) => g.players.filter((gp) => aprobado.has(gp.player_id))
       const tamano = tamanoDeEquipoConfigurado(tournament.team_config)
-      const hayOtroTrio = grupos.some((g) => deLaPareja(g).length > 2)
-      if (!puedeRecibirAlTercero(resolveFormatoJuego(tournament), tamano, { aprobados: aprobado.size, hayOtroTrio })) {
-        showWarning('Ya no hace falta', hayOtroTrio ? 'Ya hay un equipo de 3. Actualizamos la lista.' : 'Los inscritos ya forman parejas. Actualizamos la lista.')
+      const otroTrio = hayOtroTrio(grupos.map((g) => deLaPareja(g).length))
+      if (!puedeRecibirAlTercero(resolveFormatoJuego(tournament), tamano, { aprobados: aprobado.size, hayOtroTrio: otroTrio })) {
+        showWarning('Ya no hace falta', otroTrio ? 'Ya hay un equipo de 3. Actualizamos la lista.' : 'Los inscritos ya forman parejas. Actualizamos la lista.')
         return null
       }
-      const parejas = grupos.filter((g) => g.players.length === 2 && deLaPareja(g).length === 2)
+      const parejas = grupos.filter((g) => esParejaCompleta(g.players.length, deLaPareja(g).length))
       const id = parejaParaElTrio(parejas.map((g) => ({
         id: g.id,
         orden: g.sort_order ?? 0,

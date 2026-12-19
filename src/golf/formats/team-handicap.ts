@@ -57,6 +57,14 @@ export const SCRAMBLE_ASIGNACION_OFICIAL: Readonly<Record<TamanoEquipo, readonly
   4: [25, 20, 15, 10],
 }
 
+/**
+ * ¿La asignación de scramble de este tamaño la publica el WHS (Reglas de Hándicap, Apéndice C)? Solo la de 2 (35/15)
+ * y la de 4 (25/20/15/10). La de 3 (30/20/10) es la práctica habitual de clubes: la UI no puede llamarla «oficial».
+ */
+export function asignacionScramblePublicadaPorWhs(n: TamanoEquipo): boolean {
+  return n === 2 || n === 4
+}
+
 export const FOURSOME_PCT_SUMA_OFICIAL = 50
 
 /**

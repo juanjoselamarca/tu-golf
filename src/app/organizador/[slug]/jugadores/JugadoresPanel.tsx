@@ -48,6 +48,7 @@ import { errorDeLecturaDeInicio, useHojaDeInicio } from './hooks/useHojaDeInicio
 import { useAnotadorDeGrupos } from './hooks/useAnotadorDeGrupos'
 import { useArmadoRapido } from './hooks/useArmadoRapido'
 import { usePropuestaDeMatches } from './hooks/usePropuestaDeMatches'
+import { usePropuestaDeEquipos } from './hooks/usePropuestaDeEquipos'
 import { useVerLaPropuesta } from './hooks/useVerLaPropuesta'
 import { elegirDesdeRevisar } from './hooks/irALaFila'
 import { useHcpDeJuegoDelMatch } from './hooks/useHcpDeJuegoDelMatch'
@@ -305,7 +306,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories,
   // Los atajos del armado (`PestanaGrupos`) solo mientras los grupos se rearman.
   const rearmable = tournamentStatus !== 'closed' && !notaGruposFijos
   const armado = useArmadoRapido({
-    tournament, players, lados: ladosDeCopa, gruposFijos: !rearmable, fetchGroups, onHandicapBorrado: handicapDeParejas.releer,
+    tournament, players, lados: ladosDeCopa, gruposFijos: !rearmable, fetchGroups, fetchPlayers, onHandicapBorrado: handicapDeParejas.releer,
     horario: { inicio: teeStartTime, intervalo: teeInterval, porSalida: gruposPorSalida },
   })
   // Pantalla 7: los matches que la app propone con los inscritos sin match (copa); la fila de matches la abre.
@@ -314,8 +315,15 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories,
     horario: { inicio: teeStartTime, intervalo: teeInterval, porSalida: gruposPorSalida },
     hcpDeJuego, courseTees: tees.courseTees, nombresDeAnotadores: anotadorDeGrupos?.nombres ?? null,
   })
-  // La pantalla «Matches» vive en el panel v4 (pestaña Preparar); la abren su fila y «Elegir» en Revisar e iniciar.
-  const hayPropuesta = propuesta != null && ladosDeCopa != null
+  // Pantalla 12: los equipos que la app propone (scramble, foursome, mejor bola), con su HCP del motor.
+  const equiposPropuestos = usePropuestaDeEquipos({
+    tournament, players, groups, activo: rearmable && torneoSinEmpezar(tournamentStatus) && gruposCargados,
+    horario: { inicio: teeStartTime, intervalo: teeInterval, porSalida: gruposPorSalida },
+    nombresDeAnotadores: anotadorDeGrupos?.nombres ?? null, firma: firmaParejas,
+  })
+  // Las pantallas «Matches» y «Equipos» viven en el panel v4 (pestaña Preparar); las abren su fila y «Elegir» en
+  // Revisar e iniciar. Un torneo tiene una u otra (copa o equipos), nunca las dos.
+  const hayPropuesta = (propuesta != null && ladosDeCopa != null) || equiposPropuestos != null
   const verPropuesta = useVerLaPropuesta(hayPropuesta)
   const abrirPropuesta = hayPropuesta ? () => { if (pestana !== 'preparar') irA('preparar'); verPropuesta.abrir() } : null
   const hojaDeInicio = useHojaDeInicio({
@@ -326,7 +334,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories,
   const errorDeLectura = errorDeLecturaDeInicio({ tees: tees.errorAlCargar, grupos: errorAlCargarGrupos, reintentarTees: tees.reintentar, reintentarGrupos: () => { void fetchGroups() } })
   const paraJugar = useParaJugar({
     tournament, status: tournamentStatus, lista: hojaDeInicio.lista, players, groups, categorias: categories, courseTees: tees.courseTees, inscribeElComite: avisaInscribeElComite,
-    propuestos: propuesta?.filas.length ?? 0,
+    propuestos: propuesta?.filas.length ?? equiposPropuestos?.filas.length ?? 0,
   })
   // «Confirmar los N sugeridos» (pantalla 6): solo cuando el panel no dice «se confirman al cerrar la inscripción».
   const aplicarTeesConfirmados = useCallback((guardados: Array<{ playerId: string; teeId: string }>) => {
@@ -377,6 +385,14 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories,
             propuesta={propuesta && ladosDeCopa ? {
               datos: propuesta, equipos: { A: ladosDeCopa.A.nombre, B: ladosDeCopa.B.nombre },
               onUsar: () => armado.armarMatches(propuesta.huella), ocupado: armado.ocupado != null,
+              abierta: verPropuesta.ver, onAbrir: verPropuesta.abrir, onCerrar: verPropuesta.cerrar,
+            } : null}
+            equipos={equiposPropuestos ? {
+              datos: equiposPropuestos, ocupado: armado.ocupado != null,
+              onUsar: async () => (await armado.armarGrupos({
+                tamano: equiposPropuestos.tamano, orden: 'lista', unidad: equiposPropuestos.unidad, equipos: true,
+                propuesta: { huella: equiposPropuestos.huella, eleccion: equiposPropuestos.eleccion },
+              })) != null,
               abierta: verPropuesta.ver, onAbrir: verPropuesta.abrir, onCerrar: verPropuesta.cerrar,
             } : null}
           />

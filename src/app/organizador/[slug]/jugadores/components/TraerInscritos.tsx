@@ -23,7 +23,12 @@ const nota: CSSProperties = { margin: '6px 0 0', fontSize: 14, color: 'var(--tex
 /**
  * «Traer jugadores de otro torneo»: copia los inscritos de otro torneo del organizador, con su cuenta, índice, tee y
  * equipo. Es una alternativa: va al final de la inscripción y plegada (pedido de Juanjo, 18-dic), después del link, de
- * agregar uno y de pegar la lista. En la hoja (con gente ya inscrita) solo queda el otro torneo del evento.
+ * agregar uno y de pegar la lista. En la hoja «Agregar jugador» (con gente ya inscrita) solo queda el otro torneo del
+ * evento, también si este torneo nace de «Repetir».
+ *
+ * «Repetir trae siempre» (Juanjo, 18-dic): en la pestaña, si este torneo nace de «Repetir» y el que se repite se puede
+ * traer, el bloque parte abierto y ofrece solo ese, con el borde de la marca: es lo que el organizador vino a hacer. Si
+ * no se puede traer (ya están todos, o las categorías no calzan), vuelve a los recientes, plegado.
  *
  * El tee de cada traído: el suyo si los dos torneos son en la misma cancha; si no, el que le toca acá (su categoría o el
  * del torneo, `faltaElTeeDelHcp`). Solo a los que no tienen ninguno se les pide uno, debajo del torneo que se trae y con
@@ -48,11 +53,13 @@ export function TraerInscritos({ lote }: { lote: LoteDelAlta }) {
   const inscritos = new Set([...panel.inscritos.map(claveDelNombre), ...traidos])
   const categoriaDe = (j: JugadorParaTraer) =>
     j.categoria == null ? undefined : panel.categorias.find((c) => claveDelNombre(c.name) === claveDelNombre(j.categoria as string))
-  const opciones = panel.torneosParaTraer
-    .filter((t) => enLaPestana || t.delEvento)
+  const ofrecibles = (torneos: readonly TorneoParaTraer[]) => torneos
     .map((t) => ({ ...t, faltan: t.jugadores.filter((j) => !inscritos.has(claveDelNombre(j.nombre))) }))
     // Con equipos o categorías hay que saber la de cada uno: sin eso no se ofrece, para no mandar a todos a la primera.
     .filter((t) => t.faltan.length > 0 && (panel.categorias.length <= 1 || t.faltan.every((j) => categoriaDe(j) != null)))
+  const delRepetido = enLaPestana ? ofrecibles(panel.torneosParaTraer.filter((t) => t.repetido)) : []
+  const repite = delRepetido.length > 0
+  const opciones = repite ? delRepetido : ofrecibles(panel.torneosParaTraer.filter((t) => enLaPestana || t.delEvento))
   if (opciones.length === 0) return null
 
   // Sin la suya, el alta lo deja en la primera categoría (`inscribirBatch`): de ahí sale el tee que hereda.
@@ -97,7 +104,9 @@ export function TraerInscritos({ lote }: { lote: LoteDelAlta }) {
 
   const soloDelEvento = opciones.every((t) => t.delEvento)
   return (
-    <details style={{ marginTop: 20, borderTop: '1px solid var(--border)', paddingTop: 4 }}>
+    // Plegado al final: traer de otro torneo es la alternativa última (18-dic). Con «Repetir» es lo que se vino a hacer:
+    // parte abierto.
+    <details open={repite} style={{ marginTop: 20, borderTop: '1px solid var(--border)', paddingTop: 4 }}>
       <summary className="plegable-summary" style={{ minHeight: 44, display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', color: 'var(--text-2)', fontSize: 15 }}>
         Traer jugadores de otro torneo
         <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg>
@@ -127,7 +136,11 @@ export function TraerInscritos({ lote }: { lote: LoteDelAlta }) {
                 aria-expanded={porElegir > 0 ? abierto : undefined}
                 // Abierto, este botón solo pliega: inscribe únicamente el de abajo, con el tee a la vista.
                 onClick={() => { if (abierto) { campoTee.limpiar(); setEleccion(null) } else void tapGuard(() => traer(t)) }}
-                style={{ ...botonDelTorneo, cursor: apagado ? 'not-allowed' : 'pointer', opacity: apagado ? 0.6 : 1 }}
+                style={{
+                  ...botonDelTorneo, cursor: apagado ? 'not-allowed' : 'pointer', opacity: apagado ? 0.6 : 1,
+                  // El dorado que se lee sobre el fondo: 5,06:1 en claro y 6,47:1 en oscuro (WCAG 1.4.11, ≥3:1).
+                  ...(t.repetido && repite ? { border: '2px solid var(--brand-on-bg)' } : {}),
+                }}
               >
                 {t.faltan.length === 1 ? `Traer a ${t.faltan[0].nombre}` : t.faltan.length === t.jugadores.length ? `Traer los ${t.faltan.length}` : `Traer ${t.faltan.length} más`} de «{t.nombre}»
               </button>

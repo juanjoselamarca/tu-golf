@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test'
 import { adminDePruebas, simulacionHabilitada } from './helpers/simulacion-lb/base'
 import { getTestUserId } from './helpers/ronda-fixture'
 import { ContadorDeToques, esperarListoParaIniciar } from './helpers/contador-de-toques'
-import { borrarTorneosDePrueba, capturar, EQUIPOS, fechaEn, listaParaPegar, PREFIJO_TOQUES, sembrarCanchaDeSiempre } from './helpers/crear-torneo-toques'
+import { borrarTorneosDePrueba, capturar, EQUIPOS, fechaEn, listaParaPegar, ponerTema, PREFIJO_TOQUES, sembrarCanchaDeSiempre } from './helpers/crear-torneo-toques'
 
 /**
  * Cuántos toques cuesta dejar un torneo listo para iniciar (misión del 16-dic-2026,
@@ -11,7 +11,11 @@ import { borrarTorneosDePrueba, capturar, EQUIPOS, fechaEn, listaParaPegar, PREF
  *
  * Metas de la misión: A ≤ 12, B ≤ 30, C ≤ 6.
  */
-const TECHO = { A: 11, B: 26, C: 6 }
+// B sube de 26 a 27 por un toque intencional: «Traer jugadores de otro torneo» va plegado al final (decisión de Juanjo
+// del 18-dic: traer de otro torneo es la alternativa última; d3fba391d) y abrirlo es un toque del organizador.
+// C sigue en 6: «Repetir trae siempre» (decisión de Juanjo del 18-dic): el torneo que se repite se ofrece aunque esté en
+// borrador, y el bloque parte abierto con solo ese torneo.
+const TECHO = { A: 11, B: 27, C: 6 }
 
 test.describe.configure({ mode: 'serial' })
 test.skip(!simulacionHabilitada(), 'solo contra la app local y la base de pruebas (scripts/test-db/e2e-local.mjs)')
@@ -80,8 +84,22 @@ async function pegarLista(page: Page, t: ContadorDeToques, lista: string, n: num
   await expect(page.getByRole('heading', { name: `${n} inscritos` })).toBeVisible({ timeout: 180_000 })
 }
 
-/** Los jugadores de otro torneo, con su índice y su tee. */
-async function traer(page: Page, t: ContadorDeToques, n: number, torneo: string) {
+/**
+ * Los jugadores de otro torneo, con su índice y su tee. `plegado`: «Traer de otro torneo» va al final y plegado
+ * (d3fba391d) y abrirlo es un toque más; con «Repetir» parte abierto (Juanjo, 18-dic) y no cuesta nada.
+ */
+async function traer(page: Page, t: ContadorDeToques, n: number, torneo: string, plegado = true) {
+  const resumen = page.locator('summary', { hasText: 'Traer jugadores de otro torneo' })
+  await resumen.waitFor({ timeout: 30_000 })
+  const bloque = page.locator('details', { has: resumen })
+  if (plegado) {
+    await expect(bloque).not.toHaveAttribute('open', /.*/)
+    await resumen.scrollIntoViewIfNeeded()
+    await t.tocar(resumen, 'Abrir «Traer jugadores de otro torneo»')
+  } else {
+    await expect(bloque, 'con «Repetir» el bloque parte abierto').toHaveAttribute('open', /.*/)
+    await expect(bloque.getByRole('button', { name: /^Traer / }), 'y ofrece solo el torneo que se repite').toHaveCount(1)
+  }
   const boton = page.getByRole('button', { name: `Traer los ${n} de «${torneo}»` })
   await boton.waitFor({ timeout: 30_000 })
   await boton.scrollIntoViewIfNeeded()
@@ -209,7 +227,26 @@ test('C · repetir un torneo anterior con otra fecha y los mismos jugadores', as
   await crear(page, t)
   await revisarListaSucia(page)
   await page.locator('#alta-lista').fill('')
-  await traer(page, t, 24, NOMBRE_A)
+  // El torneo A quedó en borrador: «Repetir trae siempre» (Juanjo, 18-dic) igual lo ofrece, abierto y solo.
+  const carpeta = process.env.TOQUES_CAPTURAS
+  if (carpeta) {
+    const telefono = page.viewportSize()
+    const tema = await page.evaluate(() => document.documentElement.getAttribute('data-theme'))
+    await page.setViewportSize({ width: 390, height: telefono?.height ?? 844 })
+    // Sin el aviso «Torneo creado» y con el botón al centro: ni el aviso ni la barra fija tapan el bloque abierto. Se
+    // centra en cada tema (capturar() cambia el ancho y pierde el scroll).
+    await expect(page.getByText('Torneo creado')).toBeHidden({ timeout: 15_000 })
+    for (const [t, sufijo] of [['light', 'claro'], ['dark', 'oscuro']] as const) {
+      await ponerTema(page, t)
+      await page.getByRole('button', { name: `Traer los 24 de «${NOMBRE_A}»` })
+        .evaluate((el) => el.scrollIntoView({ block: 'center' }))
+      await page.waitForTimeout(400)
+      await page.screenshot({ path: `${carpeta}/traer-repetir-390-${sufijo}.png` })
+    }
+    if (tema === 'light' || tema === 'dark') await ponerTema(page, tema)
+    if (telefono) await page.setViewportSize(telefono)
+  }
+  await traer(page, t, 24, NOMBRE_A, false)
   await armarTodo(page, t, 'Armar 6 grupos', '6 grupos armados, con hora de salida.')
   revisarTecho('C', t, await esperarListoParaIniciar(page))
 })

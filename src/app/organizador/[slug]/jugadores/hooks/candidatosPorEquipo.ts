@@ -1,6 +1,6 @@
 import { inscritoAprobado } from '@/golf/tournament-status'
 import { maxJugadoresDelGrupo, tamanoDeEquipoConfigurado } from '@/golf/torneo/gestion-en-juego'
-import { esTrioSinHandicap, JUGADORES_DEL_TRIO, puedeSerElTrio, type PosibleTrio } from '@/golf/torneo/trio-de-parejas'
+import { esTrioSinHandicap, hayOtroTrio, JUGADORES_DEL_TRIO, puedeSerElTrio, type PosibleTrio } from '@/golf/torneo/trio-de-parejas'
 import { leerHandicapDeEquipo } from '@/lib/draft/team-config-legacy'
 import { ladoDeLaCategoria, ladosOcupadosDelMatch, type ladosDeLaCopa } from '@/lib/data/tournaments/copa'
 import { jugadoresSinGrupo, playerName, type GrupoParaIniciar } from '@/lib/data/tournaments/motivo-para-no-iniciar'
@@ -134,12 +134,12 @@ function contextoDelTrio(
   const tamano = tamanoDeEquipoConfigurado(teamConfig)
   const handicap = leerHandicapDeEquipo(teamConfig)
   const base = maxJugadoresDelGrupo(format, tamano)
-  const pasados = base == null ? [] : grupos.filter((g) => aprobadosEnElGrupo(g, esAprobado) > base).map((g) => g.id)
   const posible = (grupo: GrupoDelTrio): PosibleTrio => ({
     handicap,
     handicapComite: grupo.handicap_comite ?? null,
     aprobados,
-    hayOtroTrio: pasados.some((id) => id !== grupo.id),
+    // Solo pesa en scramble de parejas (`puedeRecibirAlTercero` lo exige antes): la misma regla que el armado.
+    hayOtroTrio: base != null && hayOtroTrio(grupos.filter((g) => g.id !== grupo.id).map((g) => aprobadosEnElGrupo(g, esAprobado))),
   })
   return { tamano, posible }
 }

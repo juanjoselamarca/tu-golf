@@ -27,7 +27,7 @@ describe('cambioQuienIntegraElEquipo (cambió quién integra el equipo: el HCP d
     expect(db.limpiarHandicapDelComite).toHaveBeenCalledWith(supabase, ['1', '2'])
     expect(avisos.showWarning).toHaveBeenCalledWith('Revisa el HCP del equipo', 'Revisa el HCP de Equipo 1 y Equipo 2: cambió quién lo integra.')
     expect(onHandicapBorrado).toHaveBeenCalledTimes(1)
-    expect(r).toEqual({ borrados: ['1', '2'], fallo: false })
+    expect(r).toEqual({ borrados: ['1', '2'], intentados: ['1', '2'], fallo: false })
   })
 
   it('el tercero que SALE de un trío: el grupo de origen pierde el HCP fijado para tres', async () => {
@@ -40,7 +40,7 @@ describe('cambioQuienIntegraElEquipo (cambió quién integra el equipo: el HCP d
     expect(db.limpiarHandicapDelComite).not.toHaveBeenCalled()
     expect(avisos.showWarning).not.toHaveBeenCalled()
     expect(onHandicapBorrado).not.toHaveBeenCalled()
-    expect(r).toEqual({ borrados: [], fallo: false })
+    expect(r).toEqual({ borrados: [], intentados: [], fallo: false })
   })
 
   it('no mira el formato: un HCP del comité de un equipo que cambió se borra siempre (P2-3)', async () => {
@@ -83,7 +83,7 @@ describe('cambioQuienIntegraElEquipo (cambió quién integra el equipo: el HCP d
     expect(avisos.showError).toHaveBeenCalledWith('Falta borrar el HCP del equipo', 'El cambio quedó, pero no se borró el HCP de Equipo 1. Corrígelo en su campo "HCP".')
     expect(avisos.showWarning).not.toHaveBeenCalled()
     expect(onHandicapBorrado).toHaveBeenCalledTimes(1)
-    expect(r).toEqual({ borrados: [], fallo: true })
+    expect(r).toEqual({ borrados: [], intentados: ['1'], fallo: true })
   })
 })
 
@@ -99,6 +99,24 @@ describe('sumarTerceroAPareja usa la misma regla para el origen y el destino', (
     expect(db.limpiarHandicapDelComite).toHaveBeenCalledWith(supabase, ['1', '2'])
     expect(avisos.showWarning).toHaveBeenCalledWith('Revisa el HCP del equipo', 'Revisa el HCP de Equipo 1: cambió quién lo integra.')
     expect(avisos.showWarning).toHaveBeenCalledWith('Revisa el HCP del equipo', 'Equipo 2 ahora es de 3: juega con 30 %, 20 % y 10 %; fija de nuevo su HCP si quieres otro.')
+  })
+
+  it('falla el borrado del HCP del trío: solo el error, sin el aviso del trío que lo contradiría', async () => {
+    db.limpiarHandicapDelComite.mockRejectedValueOnce(new Error('red'))
+    await sumarTerceroAPareja({
+      supabase, playerId: 'p', grupo: g('2', 7), origen: g('1', 5), conOficial: false, avisos, tournamentId: 't',
+    })
+    expect(avisos.showError).toHaveBeenCalledWith('Falta borrar el HCP del equipo', expect.stringContaining('Equipo 2'))
+    expect(avisos.showWarning).not.toHaveBeenCalled()
+  })
+
+  it('falla el borrado solo en el origen (el trío no tenía HCP): el error y además el aviso del trío', async () => {
+    db.limpiarHandicapDelComite.mockRejectedValueOnce(new Error('red'))
+    await sumarTerceroAPareja({
+      supabase, playerId: 'p', grupo: g('2', null), origen: g('1', 5), conOficial: false, avisos, tournamentId: 't',
+    })
+    expect(avisos.showError).toHaveBeenCalledWith('Falta borrar el HCP del equipo', 'El cambio quedó, pero no se borró el HCP de Equipo 1. Corrígelo en su campo "HCP".')
+    expect(avisos.showWarning).toHaveBeenCalledWith('Falta el HCP del equipo', 'Equipo 2 ahora es de 3: fija su HCP a mano; sin él no se puede iniciar.')
   })
 
   it('sin origen y sin HCP: no borra; con personalizado avisa que falta el HCP', async () => {

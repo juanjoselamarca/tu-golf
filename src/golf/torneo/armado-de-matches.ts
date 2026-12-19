@@ -233,6 +233,47 @@ export interface PropuestaDeMatches {
   sinRival: PlanDeMatches['sinRival']
 }
 
+/** Un grupo como queda en una propuesta (pantallas 7 y 12): lo que hace falta para simular sus horas y su anotador. */
+export interface GrupoSimulado {
+  id: string
+  nombre: string
+  orden: number
+  /** «08:30»; null = sin hora (la recibe la simulación si el horario alcanza). */
+  hora: string | null
+  /** El día de su salida; null = sin hora. */
+  dia: string | null
+  anotadorUserId: string | null
+  jugadores: ReadonlyArray<{ lado: LadoDeCopa | null; userId: string | null }>
+}
+
+/**
+ * Las salidas que deja una propuesta, sin escribir nada: ordena como el panel (`listGroups`: sort_order y después id),
+ * da hora a los que no tienen (`horasParaLosSinHora`, en ese orden; muta `hora` y `dia`) y elige UN anotador por
+ * salida (`anotadoresPorSalida`, respetando el que ya eligió el comité). La misma cuenta para los matches (pantalla 7)
+ * y los equipos (pantalla 12): las dos simulan lo que después escribe `useArmadoRapido`.
+ */
+export function salidasDeLaPropuesta<G extends GrupoSimulado>(
+  simulados: G[],
+  horario: { inicio: string; intervalo: number; porSalida: number },
+  organizerId: string | null | undefined,
+  cuentaDe: ReadonlyMap<string, string | null>,
+  diaDe: (hora: string) => string,
+): { anotadorDe: (id: string) => string | null } {
+  simulados.sort((a, b) => a.orden - b.orden || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+  const horas = horasParaLosSinHora(simulados.map((g) => g.hora), horario.inicio, horario.intervalo, horario.porSalida)
+  simulados.forEach((g, i) => {
+    const h = horas[i]
+    if (g.hora == null && h != null) { g.hora = h; g.dia = diaDe(h) }
+  })
+  const salidas = anotadoresPorSalida(
+    // La salida es día y hora, como `mismaSalida` sobre el `tee_time` que se escribe: las 08:30 de otro día son otra.
+    simulados.map((g) => ({ id: g.id, nombre: g.nombre, tee_time: g.hora != null ? `${g.dia ?? ''}T${g.hora}` : null, anotadorUserId: g.anotadorUserId, jugadores: g.jugadores })),
+    organizerId,
+    cuentaDe,
+  )
+  return { anotadorDe: (id) => salidas.find((x) => x.grupos.includes(id))?.userId ?? null }
+}
+
 /**
  * Lo que «Armar matches» va a dejar, sin escribir nada (pantalla 7 del diseño v4: «Usar estos matches»). Corre las
  * MISMAS piezas que escribe `useArmadoRapido.armarMatches`, en el mismo orden: el cruce (`planDeMatches`), la hora a
@@ -250,7 +291,7 @@ export function propuestaDeMatches(
 ): PropuestaDeMatches {
   const plan = planDeMatches(libres, existentes)
   const porId = new Map(libres.map((j) => [j.id, j]))
-  interface Simulado { id: string; nombre: string; orden: number; hora: string | null; dia: string | null; anotadorUserId: string | null; jugadores: JugadorDelMatchPropuesto[] }
+  type Simulado = Omit<GrupoSimulado, 'jugadores'> & { jugadores: JugadorDelMatchPropuesto[] }
   const aprobadosDe = (m: MatchExistente): JugadorDelMatchPropuesto[] =>
     m.jugadores.filter((j) => j.aprobado).map((j) => ({ id: j.id, nombre: j.nombre, lado: j.lado, userId: j.userId }))
   const simulados: Simulado[] = existentes.map((m) => ({
@@ -271,23 +312,7 @@ export function propuestaDeMatches(
     simulados.push(nuevo)
     return nuevo
   })
-  // El orden del panel (`listGroups`: sort_order y después id).
-  simulados.sort((a, b) => a.orden - b.orden || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
-  const horas = horasParaLosSinHora(simulados.map((g) => g.hora), horario.inicio, horario.intervalo, horario.porSalida)
-  simulados.forEach((g, i) => {
-    const h = horas[i]
-    if (g.hora == null && h != null) { g.hora = h; g.dia = diaDe(h) }
-  })
-  const salidas = anotadoresPorSalida(
-    // La salida es día y hora, como `mismaSalida` sobre el `tee_time` que se escribe: las 08:30 de otro día son otra.
-    simulados.map((g) => ({ id: g.id, nombre: g.nombre, tee_time: g.hora != null ? `${g.dia ?? ''}T${g.hora}` : null, anotadorUserId: g.anotadorUserId, jugadores: g.jugadores })),
-    organizerId,
-    cuentaDe,
-  )
-  const anotadorDe = (id: string): string | null => {
-    const s = salidas.find((x) => x.grupos.includes(id))
-    return s ? s.userId : null
-  }
+  const { anotadorDe } = salidasDeLaPropuesta(simulados, horario, organizerId, cuentaDe, diaDe)
   const rango = (l: LadoDeCopa | null) => (l === 'A' ? 0 : l === 'B' ? 1 : 2)
   const matches = [...tocados]
     .sort((a, b) => simulados.indexOf(a) - simulados.indexOf(b))
