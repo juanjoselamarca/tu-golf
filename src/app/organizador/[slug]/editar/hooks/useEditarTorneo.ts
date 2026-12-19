@@ -63,6 +63,7 @@ export function hcpPctAlAbrir(guardado: number | null | undefined): HcpPct {
  * El `hcpPct` que viaja al guardar: el elegido siempre que el control se vea (neto, formato que lo admite, torneo sin
  * empezar). Idempotente: no depende de que el cliente sepa qué quedó guardado (una respuesta perdida o un guardado a
  * medias no lo dejan atrás). Si no se ve, undefined: lo guardado no se toca (gross no pisa el %).
+ * Con dos organizadores editando a la vez, el último que guarda gana, igual que en los demás campos del formulario.
  */
 export function hcpPctQueViaja(a: { seVe: boolean; elegido: HcpPct }): HcpPct | undefined {
   return a.seVe ? a.elegido : undefined
@@ -110,7 +111,7 @@ export function useEditarTorneo(tournament: TorneoParaEditar) {
   const [avisoTrasGuardar, setAvisoTrasGuardar] = useState<string | null>(null)
   // Guardó y se quedó en la pantalla (hay un aviso de tees o de WhatsApp que leer).
   const [guardado, setGuardado] = useState(false)
-  // Lo que ven los inscritos tal como está guardado: el «antes» de la hoja y el % que no se reenvía. Parte del
+  // Lo que ven los inscritos tal como está guardado: el «antes» de la hoja (el % viaja siempre que el control se ve). Parte del
   // servidor y se renueva con cada guardado OK (quedarse en la pantalla y volver a guardar compara contra lo último).
   const [base, setBase] = useState<LoQueVenLosInscritos>(() => loGuardado(tournament))
   // El formulario tal como se guardó la última vez: si difiere del actual, hay ediciones nuevas («Guardar» vuelve).

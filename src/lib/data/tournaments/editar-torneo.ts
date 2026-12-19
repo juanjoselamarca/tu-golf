@@ -176,8 +176,9 @@ export interface EdicionDelTorneo {
   /** Nombres de los equipos de la copa (categorías). Se escriben con la estructura. */
   equipos?: Array<{ id: string; name: string }>
   /**
-   * `tournaments.hcp_pct`: viaja SOLO si el organizador lo cambió (si no, lo guardado no se toca). Se escribe mientras
-   * el torneo no empieza (`hcpPctEditable`, el UPDATE lo exige con el estado).
+   * `tournaments.hcp_pct`: viaja siempre que el control se ve (neto, formato que lo admite, torneo sin empezar); si no
+   * se ve, no viaja y lo guardado no se toca. Se escribe mientras el torneo no empieza (`hcpPctEditable`, el UPDATE lo
+   * exige con el estado).
    */
   hcpPct?: number
 }
@@ -205,7 +206,7 @@ export function filaDeLaEdicion(e: EdicionDelTorneo, candados: CandadosDeLaEdici
       modo_juego: modoDeJuego(e.modo),
       ...filaDeLosHoyos(e),
     }),
-    // `hcp_pct` solo si el organizador lo cambió: todos lo leen por `hcpPctDelTorneo` (gross o bola compartida → 100).
+    // `hcp_pct` solo si viaja (el control se ve): todos lo leen por `hcpPctDelTorneo` (gross o bola compartida → 100).
     // Si pasar a gross lo dejara en 100, volver a neto perdía en silencio el 85 % elegido.
     ...(e.hcpPct !== undefined ? { hcp_pct: e.hcpPct } : {}),
     // `tees` y `use_handicap` no se escriben: `tees` guarda el modo de asignación del wizard (por jugador, manual), y

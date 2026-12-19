@@ -31,7 +31,7 @@ const bodySchema = z.object({
   coverImageUrl: z.string().max(2000).nullable(),
   dateStart: fecha,
   equipos: z.array(z.object({ id: z.string().uuid(), name: z.string().trim().min(1).max(60) })).max(8).optional(),
-  /** Solo si el organizador lo cambió; la opción válida y el estado los revisa `guardarEdicionDelTorneo`. */
+  /** Viaja siempre que el control se ve (el cliente lo manda idempotente); la opción válida y el estado los revisa `guardarEdicionDelTorneo`. */
   hcpPct: z.number().int().optional(),
   candados: z.object({ estructuraBloqueada: z.boolean(), canchaBloqueada: z.boolean() }),
 })
