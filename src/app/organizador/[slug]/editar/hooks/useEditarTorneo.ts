@@ -156,30 +156,6 @@ export function useEditarTorneo(tournament: TorneoParaEditar) {
     if (fieldError('equipos')) clearAll()
   }
 
-  /** «Guardar cambios»: valida y, si hay inscritos y el cambio los afecta, abre la hoja en vez de guardar. */
-  const guardar = async () => {
-    if (!validar()) return
-    const despues: LoQueVenLosInscritos = {
-      fecha: dateValue, canchaId: selectedCourse!.id, canchaNombre: selectedCourse!.nombre,
-      holeCount: opcionHoyos.holeCount, hoyoInicio: opcionHoyos.hoyoInicio, formato: format, modo,
-      hcpPct: hcpPctQueViaja({ seVe: muestraHcpPct && !hcpPctFijo, elegido: hcpPct, guardado: tournament.hcp_pct }) ?? tournament.hcp_pct,
-    }
-    const laHoja = hojaDeCambios({
-      antes: loGuardado(tournament), despues, inscritos: tournament.inscritos === undefined ? 0 : tournament.inscritos,
-      salidasArmadas: grupos?.length ?? 0, nombreDelTorneo: name.trim(),
-    })
-    if (laHoja) { setHoja(laHoja); return }
-    await enviar(null)
-  }
-
-  /** Confirmó en la hoja: guarda, y con «Avisar» deja a mano el aviso por WhatsApp. */
-  const confirmarHoja = async (avisar: boolean) => {
-    const laHoja = hoja
-    setHoja(null)
-    await enviar(avisar && laHoja ? laHoja.aviso : null)
-  }
-  const cerrarHoja = () => setHoja(null)
-
   const validar = (): boolean => {
     limpiar()
     let conErrores = false
@@ -238,6 +214,31 @@ export function useEditarTorneo(tournament: TorneoParaEditar) {
       setLoading(false)
     }
   }
+
+
+  /** «Guardar cambios»: valida y, si hay inscritos y el cambio los afecta, abre la hoja en vez de guardar. */
+  const guardar = async () => {
+    if (!validar()) return
+    const despues: LoQueVenLosInscritos = {
+      fecha: dateValue, canchaId: selectedCourse!.id, canchaNombre: selectedCourse!.nombre,
+      holeCount: opcionHoyos.holeCount, hoyoInicio: opcionHoyos.hoyoInicio, formato: format, modo,
+      hcpPct: hcpPctQueViaja({ seVe: muestraHcpPct && !hcpPctFijo, elegido: hcpPct, guardado: tournament.hcp_pct }) ?? tournament.hcp_pct,
+    }
+    const laHoja = hojaDeCambios({
+      antes: loGuardado(tournament), despues, inscritos: tournament.inscritos === undefined ? 0 : tournament.inscritos,
+      salidasArmadas: grupos?.length ?? 0, nombreDelTorneo: name.trim(),
+    })
+    if (laHoja) { setHoja(laHoja); return }
+    await enviar(null)
+  }
+
+  /** Confirmó en la hoja: guarda, y con «Avisar» deja a mano el aviso por WhatsApp. */
+  const confirmarHoja = async (avisar: boolean) => {
+    const laHoja = hoja
+    setHoja(null)
+    await enviar(avisar && laHoja ? laHoja.aviso : null)
+  }
+  const cerrarHoja = () => setHoja(null)
 
   return {
     name, cambiarNombre, courseSearch, buscarCancha, selectedCourse, elegirCancha, format, setFormat, formatos,
