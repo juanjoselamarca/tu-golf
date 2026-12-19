@@ -5040,6 +5040,23 @@ BEGIN
   RETURN NEW;
 END;
 $function$;
+CREATE OR REPLACE FUNCTION public.tournaments_stableford_fijo_en_juego()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
+BEGIN
+  IF current_user IN ('anon', 'authenticated')
+     AND NEW.stableford_points IS DISTINCT FROM OLD.stableford_points
+     AND (OLD.status IS DISTINCT FROM 'draft'
+          OR EXISTS (SELECT 1 FROM public.tournament_groups g WHERE g.tournament_id = OLD.id AND g.ronda_libre_id IS NOT NULL)
+          OR EXISTS (SELECT 1 FROM public.hole_scores h JOIN public.rounds r ON r.id = h.round_id WHERE r.tournament_id = OLD.id)) THEN
+    RAISE EXCEPTION 'Los puntos Stableford quedan fijos cuando el torneo deja de ser borrador'
+      USING ERRCODE = '42501', DETAIL = 'stableford_fijo_en_juego';
+  END IF;
+  RETURN NEW;
+END;
+$function$;
 CREATE OR REPLACE FUNCTION public.unaccent_immutable(text)
  RETURNS text
  LANGUAGE plpgsql
@@ -5958,6 +5975,7 @@ CREATE TRIGGER copa_valores_guard BEFORE INSERT OR UPDATE OF valor_en_copa, es_c
 CREATE TRIGGER grupos_fijos_grupo BEFORE DELETE OR UPDATE ON public.tournament_groups FOR EACH ROW EXECUTE FUNCTION public.grupos_fijos_guard_grupo();
 CREATE TRIGGER tournament_groups_ronda_solo_por_servidor BEFORE INSERT OR UPDATE OF ronda_libre_id ON public.tournament_groups FOR EACH ROW EXECUTE FUNCTION public.tournament_groups_ronda_solo_por_servidor();
 CREATE TRIGGER tournaments_organizer_id_solo_privilegiado BEFORE UPDATE OF organizer_id ON public.tournaments FOR EACH ROW EXECUTE FUNCTION public.tournaments_organizer_id_solo_privilegiado();
+CREATE TRIGGER tournaments_stableford_fijo_en_juego BEFORE UPDATE OF stableford_points ON public.tournaments FOR EACH ROW EXECUTE FUNCTION public.tournaments_stableford_fijo_en_juego();
 CREATE TRIGGER update_tournaments_updated_at BEFORE UPDATE ON public.tournaments FOR EACH ROW EXECUTE FUNCTION public.update_updated_at();
 -- ===== 9. RLS =====
 alter table public."ai_usage" enable row level security;
@@ -6444,6 +6462,7 @@ revoke all on function public.tournament_ids_with_permission(public.tournament_p
 revoke all on function public.tournament_member_cap() from public, anon, authenticated, service_role, postgres;
 revoke all on function public.tournament_member_scope(uuid) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.tournaments_organizer_id_solo_privilegiado() from public, anon, authenticated, service_role, postgres;
+revoke all on function public.tournaments_stableford_fijo_en_juego() from public, anon, authenticated, service_role, postgres;
 revoke all on function public.unaccent_immutable(text) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.update_updated_at() from public, anon, authenticated, service_role, postgres;
 revoke all on function public.upsert_ronda_equipos_scores(uuid,text,jsonb,bigint,uuid,integer) from public, anon, authenticated, service_role, postgres;
@@ -6946,6 +6965,7 @@ grant EXECUTE on function public.tournament_member_scope(uuid) to postgres;
 grant EXECUTE on function public.tournament_member_scope(uuid) to service_role;
 grant EXECUTE on function public.tournaments_organizer_id_solo_privilegiado() to postgres;
 grant EXECUTE on function public.tournaments_organizer_id_solo_privilegiado() to service_role;
+grant EXECUTE on function public.tournaments_stableford_fijo_en_juego() to postgres;
 grant EXECUTE on function public.unaccent_immutable(text) to anon;
 grant EXECUTE on function public.unaccent_immutable(text) to authenticated;
 grant EXECUTE on function public.unaccent_immutable(text) to postgres;
