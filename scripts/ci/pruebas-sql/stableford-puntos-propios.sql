@@ -7,7 +7,9 @@
 --   · tournaments y rondas_libres solo guardan null (la oficial) o una tabla válida (CHECK);
 --   · la tabla de la tarjeta la fija el servidor: anon y authenticated no la escriben (ni el creador de la ronda), y sí
 --     pueden seguir escribiendo el resto de la ronda; postgres/service_role (el inicio del torneo) sí la escribe;
---   · anon lee la tabla de la tarjeta (el en vivo público puntúa con ella).
+--   · anon lee la tabla de la tarjeta (el en vivo público puntúa con ella);
+--   · el organizador (authenticated, por PostgREST) cambia la tabla del torneo SOLO en borrador sin tarjetas ni golpes
+--     (trigger tournaments_stableford_fijo_en_juego); el resto del torneo lo sigue editando; postgres/service_role pasan.
 -- Cada caso es un DO que lanza una excepción si el resultado no es el esperado. Todo termina en ROLLBACK.
 
 BEGIN;
@@ -70,6 +72,21 @@ DO $$ BEGIN
   RAISE NOTICE 'OK tournaments: null (la oficial) y una tabla propia válida';
 END $$;
 
+-- Torneos del candado de la tabla (trigger tournaments_stableford_fijo_en_juego): borrador libre, abierto, borrador con
+-- una tarjeta armada (inicio que falló a medias) y borrador con un golpe anotado. El en juego es b919…0001.
+INSERT INTO public.tournaments (id, name, slug, organizer_id, date_start, status, format) VALUES
+  ('b9190000-0000-4000-8000-000000000002', 'Borrador', 'stableford-sql-borrador', 'a9190000-0000-4000-8000-000000000000', current_date, 'draft', 'stableford'),
+  ('b9190000-0000-4000-8000-000000000003', 'Abierto', 'stableford-sql-abierto', 'a9190000-0000-4000-8000-000000000000', current_date, 'open', 'stableford'),
+  ('b9190000-0000-4000-8000-000000000004', 'Con tarjeta', 'stableford-sql-tarjeta', 'a9190000-0000-4000-8000-000000000000', current_date, 'draft', 'stableford'),
+  ('b9190000-0000-4000-8000-000000000005', 'Con golpe', 'stableford-sql-golpe', 'a9190000-0000-4000-8000-000000000000', current_date, 'draft', 'stableford');
+INSERT INTO public.tournament_groups (id, tournament_id, name, ronda_libre_id) VALUES
+  ('e9190000-0000-4000-8000-000000000004', 'b9190000-0000-4000-8000-000000000004', 'G1', 'd9190000-0000-4000-8000-000000000001');
+INSERT INTO public.players (id, tournament_id, player_name, handicap_at_registration, status, user_id) VALUES
+  ('c9190000-0000-4000-8000-000000000005', 'b9190000-0000-4000-8000-000000000005', 'Jugador 1', 10, 'approved', 'a9190000-0000-4000-8000-000000000000');
+INSERT INTO public.rounds (id, tournament_id, player_id, status) VALUES
+  ('f9190000-0000-4000-8000-000000000005', 'b9190000-0000-4000-8000-000000000005', 'c9190000-0000-4000-8000-000000000005', 'in_progress');
+INSERT INTO public.hole_scores (round_id, hole_number, par, gross_score) VALUES ('f9190000-0000-4000-8000-000000000005', 1, 4, 5);
+
 -- ── El creador de la ronda (authenticated) no fija la tabla de su tarjeta ──────────────────────────────────────
 SET LOCAL ROLE authenticated;
 SET LOCAL request.jwt.claims = '{"sub":"a9190000-0000-4000-8000-000000000000","role":"authenticated"}';
@@ -98,6 +115,44 @@ DO $$ BEGIN
      '{"albatross_or_better":10,"eagle":7,"birdie":5,"par":3,"bogey":1,"double_or_worse":0}');
   RAISE EXCEPTION 'FALLA: authenticated creó una ronda con tabla propia';
 EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'OK authenticated: no crea una ronda con tabla propia -> 42501';
+END $$;
+
+-- ── El organizador (authenticated) y la tabla de su torneo ───────────────────────────────────────────────────
+-- Control: edita el torneo en juego (si esto fallara, el 42501 de abajo no probaría el trigger).
+DO $$ BEGIN
+  UPDATE public.tournaments SET name = 'Stableford propios 2' WHERE id = 'b9190000-0000-4000-8000-000000000001';
+  IF NOT FOUND THEN RAISE EXCEPTION 'FALLA: el organizador no edita su torneo (el control no sirve)'; END IF;
+  RAISE NOTICE 'OK authenticated: el organizador edita el resto del torneo en juego';
+END $$;
+
+DO $$ BEGIN
+  UPDATE public.tournaments SET stableford_points = '{"albatross_or_better":9,"eagle":7,"birdie":5,"par":2,"bogey":0,"double_or_worse":-1}'
+   WHERE id = 'b9190000-0000-4000-8000-000000000002';
+  IF NOT FOUND THEN RAISE EXCEPTION 'FALLA: el organizador no ve su borrador'; END IF;
+  IF (SELECT (stableford_points ->> 'par')::int FROM public.tournaments WHERE id = 'b9190000-0000-4000-8000-000000000002') IS DISTINCT FROM 2 THEN
+    RAISE EXCEPTION 'FALLA: el borrador no guardó la tabla';
+  END IF;
+  UPDATE public.tournaments SET stableford_points = NULL WHERE id = 'b9190000-0000-4000-8000-000000000002';
+  RAISE NOTICE 'OK authenticated: en borrador cambia la tabla (propia y vuelta a la oficial)';
+END $$;
+
+DO $$
+DECLARE
+  t uuid;
+  detalle text;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['b9190000-0000-4000-8000-000000000001', 'b9190000-0000-4000-8000-000000000003',
+                           'b9190000-0000-4000-8000-000000000004', 'b9190000-0000-4000-8000-000000000005']::uuid[] LOOP
+    BEGIN
+      UPDATE public.tournaments SET stableford_points = '{"albatross_or_better":9,"eagle":7,"birdie":5,"par":2,"bogey":0,"double_or_worse":-1}'
+       WHERE id = t;
+      RAISE EXCEPTION 'FALLA: el organizador cambió la tabla del torneo % (en juego, abierto, con tarjeta o con golpe)', t;
+    EXCEPTION WHEN insufficient_privilege THEN
+      GET STACKED DIAGNOSTICS detalle = PG_EXCEPTION_DETAIL;
+      IF detalle IS DISTINCT FROM 'stableford_fijo_en_juego' THEN RAISE EXCEPTION 'FALLA: 42501 sin el trigger en % (detalle %)', t, detalle; END IF;
+    END;
+  END LOOP;
+  RAISE NOTICE 'OK authenticated: en juego, abierto, con tarjeta o con golpe la tabla no cambia -> 42501 stableford_fijo_en_juego';
 END $$;
 
 -- ── anon lee la tabla de la tarjeta (el en vivo público puntúa con ella) ──────────────────────────────────────

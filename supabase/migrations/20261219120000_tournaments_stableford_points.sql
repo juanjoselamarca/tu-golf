@@ -68,4 +68,36 @@ BEGIN
   END IF;
 END $$;
 
+-- Candado: la tabla es parte del formato y se fija con él (`ESTADOS_QUE_EDITAN_LA_ESTRUCTURA` = solo borrador, sin
+-- golpes y sin tarjetas armadas: `estructuraDelTorneoBloqueada` en src/lib/data/tournaments/editar-torneo.ts). La
+-- pantalla y /api/torneos/[slug]/edicion ya la respetan, pero la policy «Organizador edita torneos» deja al organizador
+-- hacer UPDATE por PostgREST: sin esto podía cambiar los puntos de un torneo en juego (las tarjetas de grupo ya copiaron
+-- la tabla vieja y el board puntuaría con dos tablas). Corre como el rol de la sesión (no SECURITY DEFINER), como
+-- tournaments_organizer_id_solo_privilegiado: service_role y postgres pasan; hole_scores, rounds y tournament_groups
+-- son de lectura pública, así que los EXISTS ven todo con la sesión del organizador.
+CREATE OR REPLACE FUNCTION public.tournaments_stableford_fijo_en_juego()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path TO ''
+AS $function$
+BEGIN
+  IF current_user IN ('anon', 'authenticated')
+     AND NEW.stableford_points IS DISTINCT FROM OLD.stableford_points
+     AND (OLD.status IS DISTINCT FROM 'draft'
+          OR EXISTS (SELECT 1 FROM public.tournament_groups g WHERE g.tournament_id = OLD.id AND g.ronda_libre_id IS NOT NULL)
+          OR EXISTS (SELECT 1 FROM public.hole_scores h JOIN public.rounds r ON r.id = h.round_id WHERE r.tournament_id = OLD.id)) THEN
+    RAISE EXCEPTION 'Los puntos Stableford quedan fijos cuando el torneo deja de ser borrador'
+      USING ERRCODE = '42501', DETAIL = 'stableford_fijo_en_juego';
+  END IF;
+  RETURN NEW;
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.tournaments_stableford_fijo_en_juego() FROM PUBLIC, anon, authenticated, service_role;
+
+DROP TRIGGER IF EXISTS tournaments_stableford_fijo_en_juego ON public.tournaments;
+CREATE TRIGGER tournaments_stableford_fijo_en_juego
+  BEFORE UPDATE OF stableford_points ON public.tournaments
+  FOR EACH ROW EXECUTE FUNCTION public.tournaments_stableford_fijo_en_juego();
+
 NOTIFY pgrst, 'reload schema';
