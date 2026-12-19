@@ -195,7 +195,6 @@ function UnaRonda({ config, applyChange, courses, sugerida, edicion }: {
           recorridos={recorridos}
           hoyos={ronda.hole_count}
           porElDiez={porElDiez}
-          soloLectura={edicion?.hoyosFijos != null}
           onElegir={elegirRecorrido}
         />
       )}

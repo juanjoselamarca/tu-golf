@@ -144,20 +144,13 @@ describe('paso «Cancha» con un club de varios recorridos', () => {
     expect(ultimaRonda(applyChange)).toMatchObject({ course_id: 'ba', hole_count: 9, hoyo_inicio: 10 })
   })
 
-  it('en «Editar torneo» con los hoyos fijos, «Recorrido» es solo de lectura y dice el nueve que se juega (la vuelta, por el 10)', () => {
+  it('en «Editar torneo» con los hoyos fijos, a 9 hoyos por el 10 se puede elegir otro nueve y la salida sigue en el 10', () => {
+    const applyChange = vi.fn()
     const config = { ...conCancha('ab', { hole_count: 9, hoyo_inicio: 10 }), format: 'scramble' } as TournamentConfig
-    render(<PasoCancha config={config} applyChange={vi.fn()} courses={ROCAS} sugerida={false} edicion={{ hoyosFijos: <p>Back 9 · In</p>, tee: null }} />)
-    const fila = screen.getByRole('group', { name: 'Recorrido' })
-    expect(fila.querySelectorAll('button')).toHaveLength(0)
-    expect(fila.textContent).toContain('Blanca')
-    expect(fila.textContent).not.toContain('Azul')
-  })
-
-  it('en crear, combinando a 9 hoyos por el 1, «Recorrido» sigue marcando la ida', () => {
-    const config = conCancha('ab', { hole_count: 9, hoyo_inicio: 1 })
-    render(<PasoCancha config={config} applyChange={vi.fn()} courses={ROCAS} sugerida={false} />)
-    expect(boton('Azul', 'Recorrido').getAttribute('aria-pressed')).toBe('true')
-    expect(boton('Blanca', 'Recorrido').getAttribute('aria-pressed')).toBe('false')
+    render(<PasoCancha config={config} applyChange={applyChange} courses={ROCAS} sugerida={false} edicion={{ hoyosFijos: <p>Back 9 · In</p>, tee: null }} />)
+    expect(boton('Blanca', 'Recorrido').getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(boton('Roja', 'Recorrido'))
+    expect(ultimaRonda(applyChange)).toMatchObject({ course_id: 'ar', hole_count: 9, hoyo_inicio: 10 })
   })
 
   it('al salir del paso, la ficha con que quedó (con su hermana de damas) va primera a las recientes del selector', () => {

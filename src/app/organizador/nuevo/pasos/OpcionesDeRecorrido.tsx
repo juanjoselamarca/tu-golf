@@ -18,7 +18,7 @@ import { ayudaPasoStyle, opcionSueltaStyle, opcionesSueltasStyle, tituloDeGrupoS
 /** Más de esto y la opción no cabe de a tres en 390 px: van una debajo de otra. */
 const LARGO_MAXIMO_EN_FILA = 12
 
-export function OpcionesDeRecorrido({ recorridos, hoyos, porElDiez = false, soloLectura = false, onElegir }: {
+export function OpcionesDeRecorrido({ recorridos, hoyos, porElDiez = false, onElegir }: {
   recorridos: RecorridosDelClub
   hoyos: number
   /**
@@ -26,8 +26,6 @@ export function OpcionesDeRecorrido({ recorridos, hoyos, porElDiez = false, solo
    * así que «Recorrido» marca y cambia la vuelta.
    */
   porElDiez?: boolean
-  /** Los hoyos no se pueden cambiar («Editar torneo» con la estructura fija): «Recorrido» se lee, no se elige. */
-  soloLectura?: boolean
   /** La ficha elegida (quien la recibe decide el hoyo de salida: `cambiarCancha` de PasoCancha). */
   onElegir: (courseId: string) => void
 }) {
@@ -78,12 +76,7 @@ export function OpcionesDeRecorrido({ recorridos, hoyos, porElDiez = false, solo
         </div>
       )}
 
-      {combinando && hoyos === 9 && (soloLectura ? (
-        <div style={filaDeLecturaStyle} role="group" aria-labelledby="r-recorrido-titulo">
-          <span id="r-recorrido-titulo" style={tituloDeGrupoStyle}>Recorrido</span>
-          <span style={valorDeLecturaStyle}><IconoRecorrido />{porElDiez ? vuelta : ida}</span>
-        </div>
-      ) : (
+      {combinando && hoyos === 9 && (
         <FilaDeNueves
           id="r-recorrido"
           titulo="Recorrido"
@@ -92,7 +85,7 @@ export function OpcionesDeRecorrido({ recorridos, hoyos, porElDiez = false, solo
           posible={() => true}
           onElegir={porElDiez ? elegirVuelta : elegirIda}
         />
-      ))}
+      )}
 
       {combinando && hoyos !== 9 && (
         <>
@@ -200,10 +193,6 @@ function IconoRecorrido() {
 const columnaStyle: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 10 }
 
 const columnaDeOpcionesStyle: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 10 }
-
-const filaDeLecturaStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 32 }
-
-const valorDeLecturaStyle: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 8, fontWeight: 600, fontSize: 16, color: 'var(--text)' }
 
 const sufijoStyle: React.CSSProperties = { fontWeight: 400, color: 'var(--text-2)' }
 
