@@ -45,6 +45,11 @@ BEGIN
 END;
 $$;
 
+-- La evalúan los CHECK de tournaments y rondas_libres en inserts de cualquier rol (una ronda libre la crea el
+-- jugador con su sesión): es pura e inmutable, así que la ejecutan todos los roles de forma explícita.
+REVOKE ALL ON FUNCTION public.es_tabla_stableford_valida(jsonb) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.es_tabla_stableford_valida(jsonb) TO anon, authenticated, service_role;
+
 COMMENT ON FUNCTION public.es_tabla_stableford_valida(jsonb) IS
   'CHECK de tournaments.stableford_points: 6 enteros −99..99, estrictamente crecientes. Espejo de esTablaStablefordValida.';
 
