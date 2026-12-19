@@ -104,7 +104,10 @@ describe('hojaDeCambios', () => {
   it('sin salidas armadas: nadie pierde su inscripción', () => {
     const h = hoja({ fecha: '2026-12-19' })!
     expect(h.contexto).toBe('Hay 12 inscritos.')
-    expect(h.lineas).toEqual([{ tipo: 'no-cambia', texto: 'Los 12 siguen inscritos' }])
+    expect(h.lineas).toEqual([
+      { tipo: 'cambia', texto: 'Se juega el sábado 19 de diciembre' },
+      { tipo: 'no-cambia', texto: 'Los 12 siguen inscritos' },
+    ])
     expect(h.titulo).toBe('¿Cambiar la fecha?')
     expect(h.boton).toBe('Cambiar la fecha')
   })
@@ -179,6 +182,10 @@ describe('hojaDeCambios', () => {
     const h = hoja({ holeCount: 18, fecha: '2026-12-19' })!
     expect(h.titulo).toBe('¿Guardar 2 cambios?')
     expect(h.boton).toBe('Guardar cambios')
+    // Cada cambio se ve en la lista (el título solo dice cuántos): la fecha también.
+    expect(h.lineas.map((l) => l.texto)).toEqual([
+      'Se juega el sábado 19 de diciembre', 'Los 12 HCP se recalculan para 18 hoyos', 'Los 12 siguen inscritos',
+    ])
   })
 
   it('el aviso de WhatsApp dice qué cambió, en el orden de la lista', () => {

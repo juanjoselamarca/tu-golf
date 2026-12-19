@@ -49,7 +49,8 @@ export function cambiosQueAfectanALosInscritos(antes: LoQueVenLosInscritos, desp
   return CAMBIOS_QUE_AFECTAN.filter((c) => CAMBIO[c](antes, despues))
 }
 
-export interface LineaDeLaHoja { tipo: 'recalcula' | 'no-cambia'; texto: string }
+/** `cambia`: lo nuevo (la fecha); `recalcula`: lo que se vuelve a calcular; `no-cambia`: lo que se mantiene. */
+export interface LineaDeLaHoja { tipo: 'cambia' | 'recalcula' | 'no-cambia'; texto: string }
 
 export interface HojaDeCambios {
   titulo: string
@@ -96,7 +97,12 @@ export function hojaDeCambios(a: {
   const recalcula = (texto: string) => lineas.push({ tipo: 'recalcula', texto })
   const partesDelAviso: string[] = []
   for (const c of cambios) {
-    if (c === 'fecha') partesDelAviso.push(`ahora es el ${fechaEnPalabrasEnLaFrase(d.fecha) ?? d.fecha}`)
+    if (c === 'fecha') {
+      // La fecha no recalcula nada, pero la hoja dice cada cambio (con varios, el título solo dice cuántos).
+      const nuevaFecha = fechaEnPalabrasEnLaFrase(d.fecha) ?? d.fecha
+      lineas.push({ tipo: 'cambia', texto: `Se juega el ${nuevaFecha}` })
+      partesDelAviso.push(`ahora es el ${nuevaFecha}`)
+    }
     if (c === 'cancha') {
       recalcula(`${seRecalculan} para la nueva cancha`)
       recalcula('Cada jugador sigue en su tee si la nueva cancha lo tiene')
