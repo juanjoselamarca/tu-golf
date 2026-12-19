@@ -84,7 +84,7 @@ export default function EditTorneoForm({ tournament, courses }: Props) {
   const [verCanchas, setVerCanchas] = useState(false)
   // Guardó y se queda (aviso de tees o «Avisar por WhatsApp»): el aviso está al final del formulario; se trae a la vista.
   const trasGuardar = useRef<HTMLDivElement>(null)
-  useEffect(() => { if (e.guardado) trasGuardar.current?.scrollIntoView?.({ block: 'center', behavior: 'smooth' }) }, [e.guardado])
+  useEffect(() => { if (e.guardado) trasGuardar.current?.scrollIntoView?.({ block: 'center' }) }, [e.guardado])
   const texto = e.courseSearch.trim().toLowerCase()
   const canchas = courses.filter((c) => !texto || c.nombre.toLowerCase().includes(texto) || (c.ciudad || '').toLowerCase().includes(texto)).slice(0, 15)
   const lados = isMatchPlayFormat(tournament.format) ? ladosDeLaCopa(tournament.categorias) : null

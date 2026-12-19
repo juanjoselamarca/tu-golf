@@ -198,6 +198,7 @@ test('editar el torneo ya creado guarda el cambio, y el hándicap de juego se ca
   // Con «Avisar» se queda: el aviso por WhatsApp con el cambio y la ficha del torneo.
   const whatsapp = page.getByRole('link', { name: 'Avisar por WhatsApp' })
   await expect(whatsapp).toBeVisible({ timeout: 10_000 })
+  await expect(whatsapp).toBeInViewport()
   const href = decodeURIComponent((await whatsapp.getAttribute('href')) ?? '')
   expect(href).toContain(`Cambio en ${RENOMBRADO}: el HCP de juego es el 85 %.`)
   expect(href).toContain(`/torneo/${slug}`)
