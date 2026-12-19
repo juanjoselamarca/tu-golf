@@ -339,7 +339,8 @@ describe('useGuardarEnMiHistorial — Timba libre con retiro', () => {
 })
 
 // Stableford con puntos propios (decisión 18-dic): el historial personal guarda GOLPES, no puntos; sus estadísticas y
-// el índice (GWI/WHS) puntúan siempre con la tabla oficial. La tabla propia de la tarjeta no cambia nada de lo que se
+// el índice WHS puntúan siempre con la tabla oficial (el GWI, que es la probabilidad de ganar el evento, usa la del
+// evento). La tabla propia de la tarjeta no cambia nada de lo que se
 // guarda ni de la vista previa.
 describe('useGuardarEnMiHistorial — Stableford con puntos propios', () => {
   beforeEach(() => { vi.clearAllMocks(); fetchTarjetaCuentaParaEstadisticas.mockResolvedValue(true) })
