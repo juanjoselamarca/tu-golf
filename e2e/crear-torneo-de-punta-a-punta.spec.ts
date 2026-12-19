@@ -176,6 +176,25 @@ async function capturarPasosDeEditar(page: Page) {
       }
     }
   }
+  // Un error de validación (nombre vacío): el aviso bajo el campo y el punto en la pestaña «Lo básico», que se ve
+  // también desde otro paso. No se guarda: se sale recargando.
+  await irAlPaso(page, 'basico')
+  await page.getByLabel('Nombre del torneo').fill('')
+  await page.getByRole('button', { name: 'Guardar cambios' }).click()
+  await expect(page.getByText('El nombre es obligatorio.')).toBeVisible()
+  for (const [vista, paso] of [['error', 'basico'], ['error-desde-cancha', 'cancha']] as const) {
+    await irAlPaso(page, paso)
+    await expect(page.getByTestId('paso-basico-error')).toBeVisible()
+    for (const ancho of [390, 320]) {
+      await page.setViewportSize({ width: ancho, height: 844 })
+      for (const [t, sufijo] of [['light', 'claro'], ['dark', 'oscuro']] as const) {
+        await ponerTema(page, t)
+        await page.waitForTimeout(400)
+        await page.screenshot({ path: `${carpeta}/editar-${vista}-${ancho}-${sufijo}.png` })
+      }
+    }
+  }
+  await page.reload()
   await ponerTema(page, 'light')
   if (telefono) await page.setViewportSize(telefono)
 }
