@@ -18,6 +18,7 @@ import type { ReactNode } from 'react'
 import { getFormat, KNOWN_FORMAT_KEYS } from '@/golf/formats'
 import { sufijoDeModalidad } from '@/golf/core/rules'
 import { COPY_CLASIFICACION_BRUTA } from '@/lib/vista-publica-copy'
+import { COPY_PUNTOS_PROPIOS } from '@/golf/formats/tabla-stableford'
 import { badgeDelTorneo } from '@/golf/tournament-status'
 import type { StatusAudience, VistaDelBadge } from '@/golf/tournament-status'
 import type { TorneoConFechas } from '@/golf/tournament-live-status'
@@ -62,6 +63,8 @@ export interface TorneoHeaderProps {
    * del torneo; lo que cambia es la clasificación que se muestra.
    */
   clasificacionBruta?: boolean
+  /** Stableford con tabla propia (`juegaConPuntosPropios`): la modalidad suma «· puntos propios». */
+  puntosPropios?: boolean
 }
 
 function metaLine(p: TorneoHeaderProps): string {
@@ -75,6 +78,7 @@ function metaLine(p: TorneoHeaderProps): string {
     ...(p.clasificacionBruta
       ? [formatName, COPY_CLASIFICACION_BRUTA]
       : [[formatName, sufijoDeModalidad(p.format, p.modo)].filter(Boolean).join(' ')]),
+    p.puntosPropios ? COPY_PUNTOS_PROPIOS : null,
     p.dateStr || null,
   ].filter(Boolean).join('  ·  ')
 }
