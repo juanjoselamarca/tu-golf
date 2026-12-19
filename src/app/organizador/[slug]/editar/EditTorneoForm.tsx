@@ -14,7 +14,8 @@ import { primeraSalidaDelTorneo } from '@/golf/torneo/salidas'
 import { ANCLA_HCP_DE_JUEGO, rutaPanelDelTorneo } from '@/golf/torneo/entrada-del-evento'
 import { ladoDeLaCategoria, ladosDeLaCopa } from '@/lib/data/tournaments/copa'
 import { EQUIPO_DE_COPA } from '@/lib/torneo/colores-de-copa'
-import { BarraDePasos } from '@/app/organizador/nuevo/pasos/BarraDePasos'
+import { BarraDePasos, idDePestana, idDelPanel } from '@/app/organizador/nuevo/pasos/BarraDePasos'
+import { PASOS } from '@/app/organizador/nuevo/pasos/pasos'
 import { PasoBasico } from '@/app/organizador/nuevo/pasos/PasoBasico'
 import { PasoCancha } from '@/app/organizador/nuevo/pasos/PasoCancha'
 import { FORMATOS_DEL_TORNEO } from '@/app/organizador/nuevo/pasos/formatos'
@@ -143,6 +144,12 @@ export default function EditTorneoForm({ tournament, courses }: Props) {
           <BarraDePasos actual={e.paso} onIr={setPaso} etiqueta="Pasos para editar el torneo" modo="pestanas" pasosConError={e.pasosConError} />
 
           <DraftFieldErrorsContext.Provider value={e.errores}>
+            {/* El paso activo en su panel; los otros dos, vacíos y ocultos, para que cada pestaña apunte a un panel. El
+                primer capítulo del paso va directo en el panel (sin filete bajo las pestañas, regla de DraftEditorStyles). */}
+            {PASOS.filter((p) => p.clave !== e.paso).map((p) => (
+              <div key={p.clave} role="tabpanel" id={idDelPanel(p.clave)} aria-labelledby={idDePestana(p.clave)} hidden />
+            ))}
+            <div role="tabpanel" id={idDelPanel(e.paso)} aria-labelledby={idDePestana(e.paso)} style={grupoPasoStyle}>
             {e.paso === 'basico' && (
               <PasoBasico
                 config={e.config}
@@ -155,11 +162,11 @@ export default function EditTorneoForm({ tournament, courses }: Props) {
             )}
 
             {e.paso === 'cancha' && (e.canchaBloqueada ? (
-              <div style={grupoPasoStyle}>
+              <>
                 <FilaFija titulo="Cancha" motivo={enLaFila(e.motivoCanchaFija)}>{tournament.courses?.nombre ?? 'Sin cancha'}</FilaFija>
                 {hoyosFijos}
                 {filaTee}
-              </div>
+              </>
             ) : (
               <PasoCancha
                 config={e.config}
@@ -171,7 +178,7 @@ export default function EditTorneoForm({ tournament, courses }: Props) {
             ))}
 
             {e.paso === 'como' && (
-              <div style={grupoPasoStyle}>
+              <>
                 <ComoJueganSection
                   config={e.config}
                   applyChange={e.applyChange}
@@ -238,8 +245,9 @@ export default function EditTorneoForm({ tournament, courses }: Props) {
                   <input id="editar-foto" type="url" inputMode="url" placeholder="https://…" value={e.config.cover_image_url ?? ''}
                     onChange={(ev) => e.applyChange({ cover_image_url: ev.target.value })} style={campoGrandeStyle} />
                 </div>
-              </div>
+              </>
             )}
+            </div>
           </DraftFieldErrorsContext.Provider>
 
           {e.errorGeneral && (

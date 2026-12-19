@@ -81,6 +81,10 @@ const botonStyle: React.CSSProperties = {
 
 const segmentoStyle: React.CSSProperties = { display: 'block', width: '100%', height: 5, borderRadius: 3 }
 
+/** Las pestañas y sus paneles se nombran igual en la barra y en quien pinta el paso (`role="tabpanel"`). */
+export const idDePestana = (paso: ClaveDePaso) => `pestana-${paso}`
+export const idDelPanel = (paso: ClaveDePaso) => `panel-${paso}`
+
 function Pestanas({ actual, onIr, etiqueta, pasosConError }: {
   actual: ClaveDePaso
   onIr: (paso: ClaveDePaso) => void
@@ -106,6 +110,8 @@ function Pestanas({ actual, onIr, etiqueta, pasosConError }: {
             key={p.clave}
             type="button"
             role="tab"
+            id={idDePestana(p.clave)}
+            aria-controls={idDelPanel(p.clave)}
             aria-selected={activa}
             tabIndex={activa ? 0 : -1}
             aria-label={conError ? `${p.titulo}, con un error` : undefined}

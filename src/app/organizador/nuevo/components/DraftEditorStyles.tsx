@@ -32,8 +32,10 @@ export function DraftEditorStyles() {
       box-shadow: none !important;
       padding: 20px 0 8px !important;
     }
-    /* El primer capítulo de un paso va pegado a la barra de pasos: sin filete (diseño v4, pantalla 3). */
-    .draft-editor-form > section:first-child {
+    /* El primer capítulo de un paso va pegado a la barra de pasos: sin filete (diseño v4, pantalla 3). En «Editar
+       torneo» el paso va dentro de su panel de pestaña. */
+    .draft-editor-form > section:first-child,
+    .draft-editor-form > [role="tabpanel"] > section:first-child {
       border-top: none !important;
       padding-top: 4px !important;
     }

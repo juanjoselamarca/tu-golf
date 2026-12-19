@@ -104,6 +104,26 @@ describe('EditTorneoForm — los tres pasos de crear', () => {
     expect(screen.queryByTestId('paso-basico-error')).toBeNull()
   })
 
+  it('cada pestaña controla su panel (id y aria-controls) y el paso activo va en un tabpanel con aria-labelledby', () => {
+    render(<EditTorneoForm tournament={torneo('draft')} courses={[]} />)
+    const pestanas = screen.getAllByRole('tab')
+    expect(pestanas).toHaveLength(3)
+    for (const t of pestanas) {
+      const panel = document.getElementById(t.getAttribute('aria-controls') ?? '')
+      expect(t.id).toBeTruthy()
+      expect(panel?.getAttribute('role')).toBe('tabpanel')
+      expect(panel?.getAttribute('aria-labelledby')).toBe(t.id)
+      expect(panel?.hidden).toBe(t.getAttribute('aria-selected') !== 'true')
+    }
+    const activo = screen.getByRole('tabpanel')
+    expect(activo.getAttribute('aria-labelledby')).toBe(screen.getByRole('tab', { selected: true }).id)
+    expect(activo.contains(screen.getByLabelText('Nombre del torneo'))).toBe(true)
+    // El primer capítulo del paso va directo en el panel: la regla de crear le quita el filete bajo las pestañas.
+    fireEvent.click(screen.getByRole('tab', { name: 'Cómo se juega' }))
+    expect(screen.getByRole('tabpanel').firstElementChild?.tagName).toBe('SECTION')
+    expect(document.querySelector('style')?.textContent).toMatch(/\.draft-editor-form > \[role="tabpanel"\] > section:first-child/)
+  })
+
   it('los campos llevan el estilo de crear (borde 3:1 y foco visible en oro): draft-editor-page / draft-editor-form', () => {
     const { container } = render(<EditTorneoForm tournament={torneo('draft')} courses={[]} />)
     const campo = screen.getByLabelText('Nombre del torneo')
