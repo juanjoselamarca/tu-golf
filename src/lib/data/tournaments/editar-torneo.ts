@@ -9,7 +9,8 @@ import { captureError } from '@/lib/error-tracking'
 import { resolveFormatoJuego } from '@/golf/formats'
 import { hoyoDeSalidaEfectivo, type HoyoDeSalidaDelTorneo } from '@/golf/torneo/tarjeta-del-grupo'
 import { modoDeJuego } from '@/golf/core/rules'
-import { INSCRITO_APROBADO_STATUS, TORNEO_SIN_EMPEZAR_STATUSES } from '@/golf/tournament-status'
+import { TORNEO_SIN_EMPEZAR_STATUSES } from '@/golf/tournament-status'
+import { consultarInscritosAprobados } from './inscritos-aprobados'
 import { hayTarjetasArmadas, type GruposConTarjeta } from '@/golf/torneo/edicion-del-torneo'
 import { displayTees } from './hoja-salida'
 
@@ -73,7 +74,7 @@ export async function leerTorneoParaEditar(supabase: Cliente, slug: string): Pro
   const [hasScores, grupos, categorias, fechaRonda2, inscritos] = await Promise.all([
     torneoTieneGolpes(supabase, t.id), leerTarjetasDeLosGrupos(supabase, t.id), leerCategorias(supabase, t.id),
     (t.total_rounds ?? 1) > 1 ? leerFechaDeLaRonda2(supabase, t.id) : Promise.resolve(null),
-    contarInscritos(supabase, t.id),
+    inscritosParaLaHojaDeCambios(supabase, t.id),
   ])
   const { formato_juego, tees, ...resto } = t
   return {
@@ -82,16 +83,17 @@ export async function leerTorneoParaEditar(supabase: Cliente, slug: string): Pro
   }
 }
 
-/** Inscritos aprobados del torneo; null si la cuenta falla (queda registrado). */
-export async function contarInscritos(supabase: Cliente, torneoId: string): Promise<number | null> {
-  const { count, error } = await supabase
-    .from('players').select('id', { count: 'exact', head: true })
-    .eq('tournament_id', torneoId).eq('status', INSCRITO_APROBADO_STATUS)
+/**
+ * Inscritos aprobados, para la hoja de cambios. null si la cuenta falla (queda registrado) o no trae número: la hoja
+ * se abre igual. (`contarInscritos` de tournament-status es otra cosa: cuenta una lista ya leída.)
+ */
+export async function inscritosParaLaHojaDeCambios(supabase: Cliente, torneoId: string): Promise<number | null> {
+  const { count, error } = await consultarInscritosAprobados(supabase, torneoId)
   if (error) {
     await captureError(error, { context: 'torneo.editar.contar-inscritos', meta: { torneoId } })
     return null
   }
-  return count ?? 0
+  return count ?? null
 }
 
 /** Fecha de la ronda 2. Un fallo no bloquea: se valida contra `date_end` (la última ronda). */

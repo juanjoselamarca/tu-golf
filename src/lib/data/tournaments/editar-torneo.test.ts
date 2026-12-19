@@ -7,7 +7,7 @@ vi.mock('@/lib/error-tracking', () => ({ captureError: (...a: unknown[]) => mock
 
 import {
   canchaDelTorneoBloqueada, estadosQuePermitenLaEdicion, estructuraDelTorneoBloqueada, filaDeLaEdicion, filaDeLosHoyos,
-  contarInscritos, guardarHoyosDelTorneo, leerTorneoParaEditar, type CandadosDeLaEdicion, type EdicionDelTorneo,
+  inscritosParaLaHojaDeCambios, guardarHoyosDelTorneo, leerTorneoParaEditar, type CandadosDeLaEdicion, type EdicionDelTorneo,
 } from './editar-torneo'
 
 const base: EdicionDelTorneo = {
@@ -200,7 +200,7 @@ describe('estadosQuePermitenLaEdicion — el más estricto de lo que viaja', () 
   })
 })
 
-describe('contarInscritos', () => {
+describe('inscritosParaLaHojaDeCambios', () => {
   const clienteDeCuenta = (r: { count: number | null; error: unknown }) => {
     const filtros: Array<[string, unknown]> = []
     const q = { select: () => q, eq: (c: string, v: unknown) => { filtros.push([c, v]); return q }, then: (ok: (x: unknown) => unknown) => ok(r) }
@@ -208,12 +208,16 @@ describe('contarInscritos', () => {
   }
   it('cuenta solo los aprobados del torneo', async () => {
     const { cliente, filtros } = clienteDeCuenta({ count: 12, error: null })
-    expect(await contarInscritos(cliente, 't1')).toBe(12)
+    expect(await inscritosParaLaHojaDeCambios(cliente, 't1')).toBe(12)
     expect(filtros).toEqual([['tournament_id', 't1'], ['status', 'approved']])
+  })
+  it('sin número (count null) no es 0: null', async () => {
+    const { cliente } = clienteDeCuenta({ count: null, error: null })
+    expect(await inscritosParaLaHojaDeCambios(cliente, 't1')).toBeNull()
   })
   it('si la cuenta falla: null y queda registrado (la hoja se abre igual)', async () => {
     const { cliente } = clienteDeCuenta({ count: null, error: { message: 'x' } })
-    expect(await contarInscritos(cliente, 't1')).toBeNull()
+    expect(await inscritosParaLaHojaDeCambios(cliente, 't1')).toBeNull()
     expect(mockCapture).toHaveBeenCalled()
   })
 })
