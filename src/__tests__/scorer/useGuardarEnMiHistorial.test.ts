@@ -337,3 +337,39 @@ describe('useGuardarEnMiHistorial — Timba libre con retiro', () => {
     expect(tarjetaYaEnMiHistorial).not.toHaveBeenCalled()
   })
 })
+
+// Stableford con puntos propios (decisión 18-dic): el historial personal guarda GOLPES, no puntos; sus estadísticas y
+// el índice (GWI/WHS) puntúan siempre con la tabla oficial. La tabla propia de la tarjeta no cambia nada de lo que se
+// guarda ni de la vista previa.
+describe('useGuardarEnMiHistorial — Stableford con puntos propios', () => {
+  beforeEach(() => { vi.clearAllMocks(); fetchTarjetaCuentaParaEstadisticas.mockResolvedValue(true) })
+  const PROPIA = { albatross_or_better: 10, eagle: 7, birdie: 5, par: 3, bogey: 1, double_or_worse: 0 }
+  const rondaStableford = (stableford_points: unknown) => ({
+    ...(ronda as object), formato_juego: 'stableford', modo_juego: 'neto', stableford_points,
+  }) as never
+  const guardarCon = async (stableford_points: unknown) => {
+    vi.clearAllMocks()
+    fetchTarjetaCuentaParaEstadisticas.mockResolvedValue(true)
+    tarjetaYaEnMiHistorial.mockResolvedValue(false)
+    guardarTarjetaEnHistorial.mockResolvedValue({ status: 'insertada', id: 'h1', tarjeta: {} })
+    const { result } = renderHook(() => useGuardarEnMiHistorial({
+      ronda: rondaStableford(stableford_points), isFinished: true, currentUserId: 'u2',
+      parMap: { 10: 4 }, siMap: { 10: 1 }, courseHcpMap: { p2: 3 }, courseHcpCompletoMap: { p2: 3 }, sinIndice: [], equipos: [],
+    }))
+    await waitFor(() => expect(result.current.estado).toBe('disponible'))
+    const vistaPrevia = result.current.vistaPrevia
+    await act(async () => { await result.current.guardar() })
+    const [, input] = guardarTarjetaEnHistorial.mock.calls[0] as [unknown, Record<string, unknown>]
+    const { ronda: _r, ...resto } = input
+    return { vistaPrevia, resto }
+  }
+
+  it('la misma tarjeta (golpes) con la tabla propia que con la oficial', async () => {
+    const propia = await guardarCon(PROPIA)
+    const oficial = await guardarCon(null)
+    expect(propia.resto).toMatchObject({ scores: { '10': 5 } })
+    expect(propia.resto).toEqual(oficial.resto)
+    expect(propia.vistaPrevia).toEqual(oficial.vistaPrevia)
+    expect(JSON.stringify(propia.resto)).not.toMatch(/stableford|points/i)
+  })
+})
