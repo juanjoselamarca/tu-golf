@@ -29,15 +29,15 @@ export const tituloDeGrupoStyle: React.CSSProperties = { margin: 0, fontSize: 16
 
 /**
  * Opciones sueltas del mismo ancho (paso 2: hoyos y qué nueve): la elegida con borde de oro y en negrita. Ninguna baja
- * del ancho de su texto: si no caben en una fila (a 320 px «Antigua · Nueva · Combinar»), la que sobra pasa a la
- * siguiente en vez de salirse del botón.
+ * de su palabra más larga (`min-content`): si no caben en una fila (a 320 px «Antigua · Nueva · Combinar»), la que
+ * sobra pasa a la siguiente en vez de salirse del botón.
  */
 export const opcionesSueltasStyle: React.CSSProperties = { display: 'flex', flexWrap: 'wrap', gap: 10 }
 
 export const opcionSueltaStyle = (elegida: boolean, deshabilitada = false): React.CSSProperties => ({
   appearance: 'none',
   flex: '1 1 0',
-  minWidth: 'max-content',
+  minWidth: 'min-content',
   minHeight: 56,
   padding: '0 12px',
   borderRadius: 14,
