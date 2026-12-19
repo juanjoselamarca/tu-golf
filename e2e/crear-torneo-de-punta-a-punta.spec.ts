@@ -4,7 +4,7 @@ import { getTestUserId } from './helpers/ronda-fixture'
 import { tapNav } from './helpers/tap-nav'
 import { TAP_COOLDOWN_MS } from '../src/hooks/useTapGuard'
 import { borrarTorneosDePrueba, capturar, fechaEn, listaParaPegar, ponerTema, PREFIJO_TOQUES } from './helpers/crear-torneo-toques'
-import { elegirCanchaEnElPaso, irAlPaso } from './helpers/organizador-editor'
+import { elegirCanchaEnElPaso, elegirHoyos, irAlPaso } from './helpers/organizador-editor'
 
 /**
  * Crear un torneo de punta a punta, como un organizador apurado (misión del 16-dic-2026, etapa 4): recargar a mitad
@@ -143,6 +143,43 @@ async function capturarHoja(page: Page, nombre: string, anchos: readonly number[
   if (telefono) await page.setViewportSize(telefono)
 }
 
+/** «Editar torneo» cargado: la barra de pasos de la edición y el nombre guardado en «Lo básico». */
+async function abrirEditarTorneo(page: Page, nombre: string) {
+  await page.goto(`/organizador/${slug}/editar`)
+  await expect(page.getByRole('navigation', { name: 'Pasos para editar el torneo' })).toBeVisible({ timeout: 30_000 })
+  await expect(page.locator('#t-name')).toHaveValue(nombre)
+}
+
+/** Cambia la cancha por otra del buscador (no la actual): la hoja de cambios la nombra. */
+async function cambiarLaCancha(page: Page) {
+  await irAlPaso(page, 'cancha')
+  await elegirCanchaEnElPaso(page, 'Club', /^(?![\s\S]*Leones)/)
+}
+
+/**
+ * Evidencia del PR 11b: cada paso de «Editar torneo» con inscritos, a 390 y 320 px, claro y oscuro (página entera).
+ * Solo con `TOQUES_CAPTURAS`.
+ */
+async function capturarPasosDeEditar(page: Page) {
+  const carpeta = process.env.TOQUES_CAPTURAS
+  if (!carpeta) return
+  const telefono = page.viewportSize()
+  await abrirEditarTorneo(page, RENOMBRADO)
+  for (const paso of ['basico', 'cancha', 'como'] as const) {
+    await irAlPaso(page, paso)
+    for (const ancho of [390, 320]) {
+      await page.setViewportSize({ width: ancho, height: 844 })
+      for (const [t, sufijo] of [['light', 'claro'], ['dark', 'oscuro']] as const) {
+        await ponerTema(page, t)
+        await page.waitForTimeout(400)
+        await page.screenshot({ path: `${carpeta}/editar-paso-${paso}-${ancho}-${sufijo}.png`, fullPage: true })
+      }
+    }
+  }
+  await ponerTema(page, 'light')
+  if (telefono) await page.setViewportSize(telefono)
+}
+
 /**
  * «Si lo necesitas» queda bajo el pliegue a 390 px (y tras la barra fija de «Revisar e iniciar»): con
  * `TOQUES_CAPTURAS`, la sección sola en claro y oscuro, para ver la fila «Hándicap de juego» (evidencia del PR).
@@ -159,8 +196,8 @@ async function capturarHojaSinCuentaDeInscritos(page: Page) {
     const html = (await res.text()).replace(/(\\?"inscritos\\?":)\d+/g, '$1null')
     await route.fulfill({ response: res, body: html })
   })
-  await page.goto(`/organizador/${slug}/editar`)
-  await expect(page.locator('#editar-nombre')).toHaveValue(RENOMBRADO, { timeout: 30_000 })
+  await abrirEditarTorneo(page, RENOMBRADO)
+  await irAlPaso(page, 'como')
   await page.getByRole('button', { name: 'Gross', exact: true }).click()
   await page.getByRole('button', { name: 'Guardar cambios' }).click()
   const hoja = page.getByRole('dialog').filter({ has: page.getByTestId('hoja-de-cambios') })
@@ -177,15 +214,12 @@ async function capturarHojaSinCuentaDeInscritos(page: Page) {
  */
 async function hojaPeorCasoYEstadosTrasGuardar(page: Page) {
   const hoja = page.getByRole('dialog').filter({ has: page.getByTestId('hoja-de-cambios') })
-  const abrirEditar = async () => {
-    await page.goto(`/organizador/${slug}/editar`)
-    await expect(page.locator('#editar-nombre')).toHaveValue(RENOMBRADO, { timeout: 30_000 })
-  }
+  const abrirEditar = () => abrirEditarTorneo(page, RENOMBRADO)
   await page.setViewportSize({ width: 320, height: 640 })
 
   // Solo la fecha: la hoja dice la fecha nueva.
   await abrirEditar()
-  await page.locator('#editar-fecha').fill(fechaEn(12))
+  await page.locator('#t-date').fill(fechaEn(12))
   await page.getByRole('button', { name: 'Guardar cambios' }).click()
   await expect(hoja.getByRole('heading', { name: '¿Cambiar la fecha?' })).toBeVisible({ timeout: 10_000 })
   await expect(hoja).toContainText(/Se juega el /)
@@ -194,12 +228,11 @@ async function hojaPeorCasoYEstadosTrasGuardar(page: Page) {
 
   // Peor caso: fecha, cancha, hoyos, formato y modalidad → 6 líneas. Queda en gross: ninguna anuncia recálculo de HCP.
   await abrirEditar()
-  await page.locator('#editar-fecha').fill(fechaEn(12))
-  const canchaActual = await page.locator('#editar-cancha').inputValue()
-  await page.locator('#editar-cancha').fill('Club')
-  await page.locator('#editar-canchas button').filter({ hasNotText: canchaActual }).first().click()
-  await page.getByRole('button', { name: 'Front 9 · Out', exact: true }).click()
-  await page.getByRole('button', { name: /^Stableford/ }).click()
+  await page.locator('#t-date').fill(fechaEn(12))
+  await cambiarLaCancha(page)
+  await elegirHoyos(page, 9, 'Front 9 · Out')
+  await irAlPaso(page, 'como')
+  await page.getByRole('radio', { name: 'Stableford' }).click()
   await page.getByRole('button', { name: 'Gross', exact: true }).click()
   await page.getByRole('button', { name: 'Guardar cambios' }).click()
   await expect(hoja.getByRole('heading', { name: '¿Guardar 5 cambios?' })).toBeVisible({ timeout: 10_000 })
@@ -222,14 +255,14 @@ async function hojaPeorCasoYEstadosTrasGuardar(page: Page) {
   const edicion = `**/api/torneos/${slug}/edicion`
   await page.route(edicion, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, teesSinEquivalente: 2 }) }))
   await abrirEditar()
-  await page.locator('#editar-fecha').fill(fechaEn(12))
+  await page.locator('#t-date').fill(fechaEn(12))
   await page.getByRole('button', { name: 'Guardar cambios' }).click()
   await hoja.getByRole('button', { name: 'Cambiar la fecha' }).click()
   await expect(page.getByText(/Vuelve a elegir el tee de 2 jugadores/)).toBeVisible({ timeout: 10_000 })
   await expect(page.getByRole('link', { name: 'Avisar por WhatsApp' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Guardar cambios' })).toHaveCount(0)
   await capturarHoja(page, 'punta-tras-guardar-tees-y-whatsapp', [320], 640)
-  await page.locator('#editar-nombre').fill(`${RENOMBRADO} 2`)
+  await page.locator('#t-name').fill(`${RENOMBRADO} 2`)
   await expect(page.getByRole('button', { name: 'Guardar cambios' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Avisar por WhatsApp' })).toBeVisible()
   await page.getByRole('button', { name: 'Guardar cambios' }).scrollIntoViewIfNeeded()
@@ -267,7 +300,8 @@ test('editar el torneo ya creado guarda el cambio, y el hándicap de juego se ca
   await capturarSiLoNecesitas(page, 'punta-panel-hcp-sugerido')
   await tapNav(filaHcp)
   await page.waitForURL(new RegExp(`/organizador/${slug}/editar#editar-hcp-pct$`), { timeout: 30_000 })
-  await expect(page.locator('#editar-nombre')).toHaveValue(NOMBRE, { timeout: 30_000 })
+  // El ancla abre el paso «Cómo se juega» con el selector a la vista.
+  await expect(page.getByTestId('paso-como')).toHaveAttribute('aria-current', 'step', { timeout: 30_000 })
   const cien = page.getByRole('button', { name: '100 %, sugerido' })
   await expect(cien).toHaveAttribute('aria-pressed', 'true')
   await expect(page.locator('#editar-hcp-pct')).toBeInViewport()
@@ -275,7 +309,9 @@ test('editar el torneo ya creado guarda el cambio, y el hándicap de juego se ca
 
   await page.getByRole('button', { name: '85 %', exact: true }).click()
   await expect(page.getByRole('button', { name: '85 %', exact: true })).toHaveAttribute('aria-pressed', 'true')
-  await page.locator('#editar-nombre').fill(RENOMBRADO)
+  await irAlPaso(page, 'basico')
+  await expect(page.locator('#t-name')).toHaveValue(NOMBRE)
+  await page.locator('#t-name').fill(RENOMBRADO)
   await page.getByRole('button', { name: 'Guardar cambios' }).click()
 
   // Ya hay inscritos (la lista pegada): cambiar el % los afecta y abre la hoja de cambios (pantalla 13) antes de guardar.
@@ -305,7 +341,8 @@ test('editar el torneo ya creado guarda el cambio, y el hándicap de juego se ca
   await capturarHoja(page, 'punta-editar-avisar-whatsapp')
 
   // Varios cambios a la vez (fecha y modalidad): una hoja que los junta. Se cancela: nada se guarda.
-  await page.locator('#editar-fecha').fill(fechaEn(12))
+  await page.locator('#t-date').fill(fechaEn(12))
+  await irAlPaso(page, 'como')
   await page.getByRole('button', { name: 'Gross', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Guardar cambios' })).toBeVisible()
   await page.getByRole('button', { name: 'Guardar cambios' }).click()
@@ -315,16 +352,29 @@ test('editar el torneo ya creado guarda el cambio, y el hándicap de juego se ca
   await expect(hojaDeCambios).toHaveCount(0)
 
   // Cambio de cancha (otra de la lista real): la hoja dice que los HCP se recalculan. Se cancela.
-  await page.goto(`/organizador/${slug}/editar`)
-  await expect(page.locator('#editar-nombre')).toHaveValue(RENOMBRADO, { timeout: 30_000 })
-  const canchaActual = await page.locator('#editar-cancha').inputValue()
-  await page.locator('#editar-cancha').fill('Club')
-  await page.locator('#editar-canchas button').filter({ hasNotText: canchaActual }).first().click()
+  await abrirEditarTorneo(page, RENOMBRADO)
+  await cambiarLaCancha(page)
   await page.getByRole('button', { name: 'Guardar cambios' }).click()
   await expect(hojaDeCambios.getByRole('heading', { name: '¿Cambiar la cancha?' })).toBeVisible({ timeout: 10_000 })
   await expect(hojaDeCambios).toContainText(/HCP se recalculan para la nueva cancha/)
   await capturarHoja(page, 'punta-hoja-cambio-de-cancha')
   await hojaDeCambios.getByRole('button', { name: 'Cancelar' }).click()
+
+  // La primera salida (PR 11b): con inscritos abre la hoja; sin «Avisar» guarda y vuelve a Preparar.
+  await abrirEditarTorneo(page, RENOMBRADO)
+  await page.locator('#t-primera-salida').fill('09:30')
+  await page.getByRole('button', { name: 'Guardar cambios' }).click()
+  await expect(hojaDeCambios.getByRole('heading', { name: '¿Cambiar la primera salida?' })).toBeVisible({ timeout: 10_000 })
+  await capturarHoja(page, 'punta-hoja-primera-salida')
+  await hojaDeCambios.getByRole('switch', { name: /^Avisar a los \d+ por WhatsApp$/ }).click()
+  await hojaDeCambios.getByRole('button', { name: 'Salir a las 09:30' }).click()
+  await page.waitForURL(new RegExp(`/organizador/${slug}/jugadores\\?paso=preparar`), { timeout: 30_000 })
+  await expect.poll(async () => {
+    const { data } = await adminDePruebas().from('tournaments').select('first_tee_time').eq('slug', slug).single()
+    return (data as { first_tee_time: string | null } | null)?.first_tee_time
+  }, { timeout: 20_000 }).toBe('09:30')
+
+  await capturarPasosDeEditar(page)
   await capturarHojaSinCuentaDeInscritos(page)
   await hojaPeorCasoYEstadosTrasGuardar(page)
 
@@ -353,7 +403,11 @@ test('iniciar, anotar un hoyo y verlo en el leaderboard', async ({ page }) => {
   const { data: tarjetas } = await adminDePruebas().from('rondas_libres').select('hcp_pct').in('id', idsDeTarjetas)
   expect((tarjetas ?? []).length).toBeGreaterThan(0)
   expect(new Set((tarjetas ?? []).map((r) => (r as { hcp_pct: number }).hcp_pct))).toEqual(new Set([85]))
-  await page.goto(`/organizador/${slug}/editar`)
+  await abrirEditarTorneo(page, RENOMBRADO)
+  // Ya empezó: la primera salida queda fija con su motivo.
+  await expect(page.locator('#t-primera-salida')).toHaveCount(0)
+  await expect(page.getByText('La primera salida ya no se puede cambiar: el torneo empezó.')).toBeVisible()
+  await irAlPaso(page, 'como')
   await expect(page.getByText('85 % del HCP')).toBeVisible({ timeout: 30_000 })
   await expect(page.getByRole('button', { name: '85 %', exact: true })).toHaveCount(0)
   await page.locator('#editar-hcp-pct').evaluate((el) => el.scrollIntoView({ block: 'center' }))
@@ -369,13 +423,18 @@ test('iniciar, anotar un hoyo y verlo en el leaderboard', async ({ page }) => {
   }
   await ponerEstado('draft')
   try {
-    await page.goto(`/organizador/${slug}/editar`)
+    await abrirEditarTorneo(page, RENOMBRADO)
     const motivo = 'Formato, modalidad, hoyos, cancha y hándicap de juego quedaron fijos: las tarjetas se armaron al intentar iniciar. Inicia el torneo.'
     await expect(page.getByText(motivo)).toHaveCount(1, { timeout: 30_000 })
     await expect(page.getByText(/empezó/)).toHaveCount(0)
+    await irAlPaso(page, 'como')
+    await expect(page.getByText(motivo)).toHaveCount(1)
+    await expect(page.getByText(/empezó/)).toHaveCount(0)
     await expect(page.getByRole('button', { name: '85 %', exact: true })).toHaveCount(0)
-    await expect(page.locator('#editar-cancha')).toHaveCount(0)
     await capturar(page, 'punta-editar-borrador-con-tarjetas')
+    await irAlPaso(page, 'cancha')
+    await expect(page.getByRole('button', { name: /^Cambiar la cancha/ })).toHaveCount(0)
+    await expect(page.getByRole('textbox', { name: 'Buscar cancha' })).toHaveCount(0)
     // El servidor tampoco lo deja: 18 → 9 con tarjetas armadas responde el motivo real.
     const { data: fila } = await adminDePruebas().from('tournaments').select('course_id, format, date_start').eq('id', torneoId).single()
     const t = fila as { course_id: string; format: string; date_start: string }
