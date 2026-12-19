@@ -171,7 +171,7 @@ describe('EditTorneoForm — primera salida (PR 11b)', () => {
   })
 
   it.each([
-    ['con salidas armadas', [{ ronda_libre_id: null }], 'Las salidas ya están armadas: cambia las horas en Grupos.'],
+    ['con salidas armadas', [{ ronda_libre_id: null }], 'Las salidas ya están armadas: la hora se cambia en Grupos.'],
     ['sin poder leer los grupos', null, 'No pudimos revisar las salidas armadas: recarga la página para cambiarla.'],
   ] as const)('abierto %s: fija con su motivo y no viaja', async (_c, grupos, motivo) => {
     responde(200, { ok: true, teesSinEquivalente: 0 })

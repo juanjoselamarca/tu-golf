@@ -180,7 +180,7 @@ describe('primeraSalidaEditable — mientras el torneo no empieza y no hay salid
 
   it('el motivo dice por qué: salidas armadas, sin poder leerlas o torneo empezado', async () => {
     const { motivoDeLaPrimeraSalidaFija, MOTIVO_PRIMERA_SALIDA_FIJA } = await import('./edicion-del-torneo')
-    expect(motivoDeLaPrimeraSalidaFija('open', false, [{ ronda_libre_id: null }])).toBe('Las salidas ya están armadas: cambia las horas en Grupos.')
+    expect(motivoDeLaPrimeraSalidaFija('open', false, [{ ronda_libre_id: null }])).toBe('Las salidas ya están armadas: la hora se cambia en Grupos.')
     expect(motivoDeLaPrimeraSalidaFija('draft', false, null)).toBe('No pudimos revisar las salidas armadas: recarga la página para cambiarla.')
     expect(motivoDeLaPrimeraSalidaFija('in_progress', false, [{ ronda_libre_id: 'r1' }])).toBe(MOTIVO_PRIMERA_SALIDA_FIJA)
     expect(motivoDeLaPrimeraSalidaFija('draft', true, [])).toBe(MOTIVO_PRIMERA_SALIDA_FIJA)

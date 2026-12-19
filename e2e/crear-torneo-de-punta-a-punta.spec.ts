@@ -383,7 +383,7 @@ test('editar el torneo ya creado guarda el cambio, y el hándicap de juego se ca
   // cambia grupo a grupo) y no viaja. La hoja con la primera salida la cubren los tests de la pantalla.
   await abrirEditarTorneo(page, RENOMBRADO)
   await expect(page.locator('#t-primera-salida')).toHaveCount(0)
-  await expect(page.getByText('Las salidas ya están armadas: cambia las horas en Grupos.')).toBeVisible()
+  await expect(page.getByText('Las salidas ya están armadas: la hora se cambia en Grupos.')).toBeVisible()
 
   await capturarPasosDeEditar(page)
   await capturarHojaSinCuentaDeInscritos(page)

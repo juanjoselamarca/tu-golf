@@ -118,7 +118,7 @@ export function primeraSalidaEditable(status: string | null | undefined, hasScor
 /** Por qué la primera salida quedó fija con el torneo empezado o con golpes. */
 export const MOTIVO_PRIMERA_SALIDA_FIJA = 'La primera salida ya no se puede cambiar: el torneo empezó.'
 /** Por qué quedó fija con las salidas armadas: la hora se cambia grupo a grupo. */
-export const MOTIVO_PRIMERA_SALIDA_CON_SALIDAS = 'Las salidas ya están armadas: cambia las horas en Grupos.'
+export const MOTIVO_PRIMERA_SALIDA_CON_SALIDAS = 'Las salidas ya están armadas: la hora se cambia en Grupos.'
 
 /** Por qué la primera salida quedó fija (`primeraSalidaEditable`). */
 export function motivoDeLaPrimeraSalidaFija(status: string | null | undefined, hasScores: boolean, grupos: GruposConTarjeta): string {
