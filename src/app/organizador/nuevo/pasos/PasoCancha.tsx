@@ -95,8 +95,9 @@ function UnaRonda({ config, applyChange, courses, sugerida, edicion }: {
   }, [buscando])
 
   // Un borrador que ya llega combinando dos nueves a 9 hoyos por el 10 (un torneo duplicado, uno de antes de esta
-  // pantalla): la fila «Recorrido» muestra el Front 9 de la ficha, así que se juega por el 1, como se ve.
-  const combinaPorElDiez = recorridos?.eleccion.tipo === 'combinar' && ronda?.hole_count === 9 && ronda.hoyo_inicio === 10
+  // pantalla): la fila «Recorrido» muestra el Front 9 de la ficha, así que se juega por el 1, como se ve. En «Editar
+  // torneo» no: lo guardado manda y abrir el paso no puede cambiarlo solo (revisión Fable 11b).
+  const combinaPorElDiez = !edicion && recorridos?.eleccion.tipo === 'combinar' && ronda?.hole_count === 9 && ronda.hoyo_inicio === 10
   useEffect(() => {
     if (combinaPorElDiez) applyChange({ rounds: aplicarCambioDeRonda(rounds, 0, { hoyo_inicio: 1 }) })
   }, [combinaPorElDiez, applyChange, rounds])

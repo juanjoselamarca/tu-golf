@@ -123,6 +123,13 @@ describe('paso «Cancha» con un club de varios recorridos', () => {
     render(<PasoCancha config={config} applyChange={applyChange} courses={ROCAS} sugerida={false} />)
     expect(ultimaRonda(applyChange)).toMatchObject({ course_id: 'ab', hoyo_inicio: 1 })
   })
+  it('en «Editar torneo» un torneo combinando a 9 hoyos por el 10 queda por el 10 al abrir Cancha (no se toca solo)', () => {
+    const applyChange = vi.fn()
+    const config = { ...conCancha('ab', { hole_count: 9, hoyo_inicio: 10 }), format: 'scramble' } as TournamentConfig
+    render(<PasoCancha config={config} applyChange={applyChange} courses={ROCAS} sugerida={false} edicion={{ hoyosFijos: null, tee: null }} />)
+    expect(applyChange.mock.calls.some((c) => c[0]?.rounds?.[0]?.hoyo_inicio === 1)).toBe(false)
+  })
+
   it('al salir del paso, la ficha con que quedó (con su hermana de damas) va primera a las recientes del selector', () => {
     localStorage.clear()
     const { unmount } = render(<PasoCancha config={conCancha('ab')} applyChange={vi.fn()} courses={ROCAS} sugerida={false} />)
