@@ -161,6 +161,11 @@ test('iniciar copia la tabla a cada tarjeta; anotar un hoyo suma con ella en el 
   // toggle: un Stableford nunca se clasifica por golpes contra el par.
   await expect(page.getByText('PUNTOS', { exact: true }).first()).toBeVisible()
   const fila = page.getByText(nombre, { exact: true }).first().locator('xpath=..')
-  await expect(fila.locator('xpath=./span[last()]')).toHaveText(String(esperados))
+  await expect(fila.getByTestId('celda-puntaje')).toHaveText(String(esperados))
   await capturar(page, 'stableford-propios-leaderboard')
+
+  // La pantalla en vivo también lo nombra en su cabecera (`puntosPropios` del payload).
+  await page.goto(`/torneo/${slug}/en-vivo`)
+  await expect(page.getByText(/puntos propios/).first()).toBeVisible({ timeout: 30_000 })
+  await capturar(page, 'stableford-propios-en-vivo')
 })

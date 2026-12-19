@@ -316,7 +316,7 @@ export default function TournamentTabs({ players, playersByGross, playersByNeto,
 
                     {/* SCORE + expand chevron */}
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}>
-                      <span style={{
+                      <span data-testid="celda-puntaje" style={{
                         fontFamily: '"DM Mono", monospace',
                         fontSize: '18px',
                         fontWeight: 700,
