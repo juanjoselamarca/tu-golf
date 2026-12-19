@@ -150,3 +150,11 @@ export function combinacionAlCombinar(r: RecorridosDelClub): CombinacionDeNueves
 export function combinacionAlCambiarIda(r: RecorridosDelClub, ida: string, vueltaActual: string | null): CombinacionDeNueves | null {
   return (vueltaActual ? combinacion(r, ida, vueltaActual) : null) ?? r.combinaciones.find((c) => c.ida === ida) ?? null
 }
+
+/**
+ * Al cambiar el Back 9 que se juega solo (9 hoyos por el 10 en «Editar torneo»): se conserva el Front 9 si esa
+ * combinación existe; si no, la primera que juega `vuelta` de vuelta.
+ */
+export function combinacionAlCambiarVuelta(r: RecorridosDelClub, vuelta: string, idaActual: string | null): CombinacionDeNueves | null {
+  return (idaActual ? combinacion(r, idaActual, vuelta) : null) ?? r.combinaciones.find((c) => c.vuelta === vuelta) ?? null
+}

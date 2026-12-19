@@ -122,14 +122,18 @@ function UnaRonda({ config, applyChange, courses, sugerida, edicion }: {
   const cambiar = (patch: Partial<RoundConfig>) => applyChange({ rounds: aplicarCambioDeRonda(rounds, 0, patch) })
   // Una sola puerta para cambiar de ficha (buscador, favoritas, recientes, club o fila de recorridos): si la nueva es
   // una combinación de nueves y se juegan 9, sale por el 1 (se juega el recorrido que muestra la fila).
+  // En «Editar torneo» con los hoyos fijos, la salida no se mueve: cambia solo la ficha.
   const cambiarCancha = (courseId: string) => {
     const combinada = recorridosDelClub(courses, courseId)?.eleccion.tipo === 'combinar'
-    cambiar(combinada && ronda.hole_count === 9 ? { course_id: courseId, hoyo_inicio: 1 } : { course_id: courseId })
+    cambiar(combinada && ronda.hole_count === 9 && !edicion?.hoyosFijos ? { course_id: courseId, hoyo_inicio: 1 } : { course_id: courseId })
   }
   const salida = hoyoDeSalidaEfectivo(ronda.hoyo_inicio, ronda.hole_count, config.format)
   const nueves = nuevesParaElegir(config.format)
-  // Dos nueves combinados: con 9 hoyos se juega el Front 9 de la ficha (el recorrido que eligió), siempre por el 1.
+  // Dos nueves combinados: con 9 hoyos se juega el Front 9 de la ficha (el recorrido que eligió), por el 1. En «Editar
+  // torneo» lo guardado puede salir por el 10: se juega la vuelta de la ficha, y elegir otro nueve lo conserva.
   const combinando = recorridos?.eleccion.tipo === 'combinar'
+  const porElDiez = combinando && ronda.hole_count === 9 && salida === 10
+  const elegirRecorrido = (courseId: string) => (porElDiez ? cambiar({ course_id: courseId }) : cambiarCancha(courseId))
 
   return (
     <div style={grupoPasoStyle}>
@@ -190,7 +194,9 @@ function UnaRonda({ config, applyChange, courses, sugerida, edicion }: {
         <OpcionesDeRecorrido
           recorridos={recorridos}
           hoyos={ronda.hole_count}
-          onElegir={cambiarCancha}
+          porElDiez={porElDiez}
+          soloLectura={edicion?.hoyosFijos != null}
+          onElegir={elegirRecorrido}
         />
       )}
 
