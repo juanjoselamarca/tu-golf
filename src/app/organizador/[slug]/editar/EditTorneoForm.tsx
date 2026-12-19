@@ -109,6 +109,12 @@ export default function EditTorneoForm({ tournament, courses }: Props) {
   // Los formatos de crear (mismo nombre y misma línea), solo los que se pueden elegir al editar.
   const formatos = FORMATOS_DEL_TORNEO.filter((f) => e.formatos.some((x) => x.value === f.value))
   const errorEquipos = e.errores[CAMPO.equipos] ?? null
+  // La cancha guardada puede no estar en el catálogo de crear (una ficha dada de baja después): se suma con su nombre
+  // para que la tarjeta del paso la muestre, nunca en blanco.
+  const guardada = tournament.courses
+  const opcionesDeCancha = !guardada || courses.some((c) => c.id === guardada.id)
+    ? courses
+    : [...courses, { id: guardada.id, nombre: guardada.nombre, activa: false }]
 
   const filaTee = (
     <FilaFija titulo="Tee">
@@ -159,7 +165,7 @@ export default function EditTorneoForm({ tournament, courses }: Props) {
               <PasoCancha
                 config={e.config}
                 applyChange={e.applyChange}
-                courses={courses}
+                courses={opcionesDeCancha}
                 sugerida={false}
                 edicion={{ hoyosFijos: e.estructuraBloqueada ? hoyosFijos : null, tee: filaTee }}
               />
