@@ -332,7 +332,8 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
       // Aunque todos los equipos hayan quedado al pie: nunca cae al podio individual.
       resultados = orderedTeams.length > 0 ? computeTeamTournamentResults(orderedTeams, teamMemberNames, vista.modo, formatoJuego) : null
     } else if (players.length > 0) {
-      resultados = computeTournamentResults(playersByGross, playersByNeto, parTotal, stats)
+      // Stableford: las vistas vienen por puntos y el podio Gross/Neto vale puntos (mismo criterio que la tabla).
+      resultados = computeTournamentResults(playersByGross, playersByNeto, parTotal, stats, { porPuntos: vista.formatoFilas === 'stableford' })
     }
   }
 

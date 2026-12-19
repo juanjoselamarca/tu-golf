@@ -188,6 +188,8 @@ export interface TournamentResultados {
   netoWinner:  ResultadoIndividual | null
   grossSecond: ResultadoIndividual | null
   netoSecond:  ResultadoIndividual | null
+  /** Stableford: el `score` de cada lugar son PUNTOS (de su vista), no golpes. `avgField` sigue en golpes brutos. */
+  porPuntos?: boolean
   avgField: number
   totalEagles: number
   totalBirdies: number

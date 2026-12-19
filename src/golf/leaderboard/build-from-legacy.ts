@@ -21,7 +21,7 @@ import type {
   RoundLeaderboardContext,
   TournamentLeaderboardContext,
 } from './types'
-import { rankEntries, type RankingMode } from './rank-entries'
+import { rankEntries, rankingsDeLasVistas, type RankingMode } from './rank-entries'
 import { resolveLegacyPlayerName, parOfPlayedHoles } from './board-rules'
 
 /**
@@ -157,6 +157,8 @@ export function buildLeaderboardFromLegacy(
     const sortedRounds = [...(p.rounds || [])].sort((a, b) => (a.round_number ?? 1) - (b.round_number ?? 1))
 
     let cumulGross = 0, cumulNet = 0, cumulPoints = 0, totalHolesPlayed = 0
+    // Puntos de las dos vistas del board (Stableford): sin hándicap y con el course handicap completo.
+    let cumulPointsGross = 0, cumulPointsNeto = 0
     let cumulParPlayed = 0
     let todayNet = 0
     let latestScores = new Array(totalHoyos).fill(null) as (number | null)[]
@@ -190,8 +192,9 @@ export function buildLeaderboardFromLegacy(
       // queda en 0 si los scores entraron por cualquier otro camino — de ahí
       // salían los "líderes" a −72 que nadie había jugado.
       let roundGross: number, roundNet: number, roundPoints: number, roundPar: number
+      let roundPointsGross: number, roundPointsNeto: number
       if (playedHoles.length > 0) {
-        roundGross = 0; roundNet = 0; roundPoints = 0
+        roundGross = 0; roundNet = 0; roundPoints = 0; roundPointsGross = 0; roundPointsNeto = 0
         for (const h of playedHoles) {
           const gross = scores[h - 1] as number
           const hole = holeMap.get(h)
@@ -201,7 +204,11 @@ export function buildLeaderboardFromLegacy(
           // Puntos: sólo los golpes que la modalidad pone en juego (gross → 0,
           // `handicapQueJuega`). El neto de arriba sigue con el course handicap
           // completo: es el tab "Neto", también en un torneo gross.
-          if (hole) roundPoints += puntosStablefordHoyo(gross, hole.par, handicapQueJuega(modoJuego, hcp), si, totalHoyos, tabla)
+          if (hole) {
+            roundPoints += puntosStablefordHoyo(gross, hole.par, handicapQueJuega(modoJuego, hcp), si, totalHoyos, tabla)
+            roundPointsGross += puntosStablefordHoyo(gross, hole.par, 0, si, totalHoyos, tabla)
+            roundPointsNeto += puntosStablefordHoyo(gross, hole.par, hcp, si, totalHoyos, tabla)
+          }
         }
         roundPar = parOfPlayedHoles(eng.ctx.courseHoles, playedHoles)
       } else {
@@ -212,6 +219,9 @@ export function buildLeaderboardFromLegacy(
         // mostraba en "—" y caía al fondo del ranking teniendo tarjeta.
         roundGross = round.total_gross ?? 0
         roundPoints = round.total_points ?? 0
+        // Sin detalle por hoyo no hay cómo repartir los golpes: las dos vistas usan los puntos guardados.
+        roundPointsGross = roundPoints
+        roundPointsNeto = roundPoints
         // `total_net` en 0 NO es "hizo 0 golpes netos": es la columna sin
         // escribir (19 de 77 rondas de prod están así). `??` no lo atrapa
         // porque 0 no es null, y con el neto en 0 el jugador salía a −72 y
@@ -235,6 +245,8 @@ export function buildLeaderboardFromLegacy(
       cumulGross += roundGross
       cumulNet += roundNet
       cumulPoints += roundPoints
+      cumulPointsGross += roundPointsGross
+      cumulPointsNeto += roundPointsNeto
       cumulParPlayed += roundPar
       totalHolesPlayed += roundHolesPlayed
       todayNet = roundPar > 0 ? roundNet - roundPar : 0
@@ -249,16 +261,20 @@ export function buildLeaderboardFromLegacy(
 
     // Puntos por hoyo de la tarjeta que se MUESTRA (la última ronda), con el
     // motor de ESA ronda: su par, su SI y su course handicap.
-    const stablefordScores: number[] = formatoJuego === 'stableford'
-      ? Array.from({ length: latest.totalHoyos }, (_, i) => {
-          const h = i + 1
-          const gross = latestScores[i] ?? 0
-          if (gross === 0) return 0
-          const hole = latest.holeMap.get(h)
-          if (!hole) return 0
-          return puntosStablefordHoyo(gross, hole.par, handicapQueJuega(modoJuego, hcp), (latest.siAlloc[hole.numero] ?? hole.stroke_index), latest.totalHoyos, tabla)
-        })
-      : []
+    const puntosPorHoyo = (hcpDeLosPuntos: number): number[] => Array.from({ length: latest.totalHoyos }, (_, i) => {
+      const h = i + 1
+      const gross = latestScores[i] ?? 0
+      if (gross === 0) return 0
+      const hole = latest.holeMap.get(h)
+      if (!hole) return 0
+      return puntosStablefordHoyo(gross, hole.par, hcpDeLosPuntos, (latest.siAlloc[hole.numero] ?? hole.stroke_index), latest.totalHoyos, tabla)
+    })
+    const esStableford = formatoJuego === 'stableford'
+    const stablefordScores: number[] = esStableford ? puntosPorHoyo(handicapQueJuega(modoJuego, hcp)) : []
+    // El total de cada vista es el ACUMULADO de todas las rondas; el detalle por hoyo, el de la tarjeta que se muestra.
+    const stablefordPorVista = esStableford
+      ? { gross: { total: cumulPointsGross, porHoyo: puntosPorHoyo(0) }, neto: { total: cumulPointsNeto, porHoyo: puntosPorHoyo(hcp) } }
+      : undefined
 
     return {
       id: p.id,
@@ -273,6 +289,7 @@ export function buildLeaderboardFromLegacy(
       netTotal: cumulNet,
       stablefordTotal: cumulPoints,
       stablefordScores,
+      ...(stablefordPorVista ? { stablefordPorVista } : {}),
       vsPar: netVsPar,
       parPlayed: cumulParPlayed,
       holesPlayed: totalHolesPlayed,
@@ -300,8 +317,8 @@ export function buildLeaderboardFromLegacy(
     })
 
   const primaryRanked = rankEntries(entries, primaryMode, rankOpts)
-  const grossRanked = rankEntries(entries, 'gross', rankOpts)
-  const netoRanked = rankEntries(entries, 'neto', rankOpts)
+  // Las vistas Gross/Neto: en un Stableford, por puntos (sin y con hándicap); si no, por golpes.
+  const { gross: grossRanked, neto: netoRanked } = rankingsDeLasVistas(entries, rankOpts)
 
   const primaryPlayers = applyToday(primaryRanked.players, primaryRanked.order)
   const playersByGross = applyToday(grossRanked.players, grossRanked.order)

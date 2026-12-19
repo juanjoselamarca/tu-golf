@@ -91,14 +91,11 @@ export default function TournamentTabs({ players, playersByGross, playersByNeto,
     ? (viewMode === 'gross' ? (playersByGross as Player[]) : (playersByNeto as Player[]))
     : players
 
-  // El header de la columna SCORE cambia según contexto:
-  // - stableford SIN dual = PUNTOS (ranking primario por puntos)
-  // - stableford + dual activo = SCORE (Gross/Neto strokes vs par)
-  // - resto = SCORE
-  const scoreHeader = formato === 'stableford' && !supportsDualLeaderboard ? 'PUNTOS' : 'SCORE'
-  // `p.total` son PUNTOS cuando la lista activa es el ranking por puntos: se
-  // escriben sin signo (`formatScoreDelRanking`, fuente única).
-  const esPuntos = scoreHeader === 'PUNTOS'
+  // Un Stableford se clasifica por PUNTOS en todas sus vistas: el ranking primario y, con el toggle, Gross (puntos
+  // sin hándicap) y Neto (puntos con hándicap), que el motor ya ordena por puntos (`rankingsDeLasVistas`). `p.total`
+  // son puntos y se escriben sin signo (`formatScoreDelRanking`, fuente única). El resto: golpes contra el par.
+  const esPuntos = formato === 'stableford'
+  const scoreHeader = esPuntos ? 'PUNTOS' : 'SCORE'
 
   // Los hoyos de la RONDA (fuente única `@/golf/courses/vueltas`): sin catálogo
   // arma una cancha neutra, y con una cancha de 9 en un torneo de 18 repite la

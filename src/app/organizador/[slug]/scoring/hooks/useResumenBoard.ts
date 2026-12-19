@@ -112,9 +112,12 @@ export function useResumenBoard({
   const cards = useMemo(
     () =>
       out
-        ? computeResumenCards(out.players, out.playersByGross, out.playersByNeto, parTotal)
+        // Un Stableford mide al mejor de cada vista en puntos: sus vistas vienen ordenadas por puntos.
+        ? computeResumenCards(out.players, out.playersByGross, out.playersByNeto, parTotal, {
+            porPuntos: !!tournament && resolveFormatoJuego(tournament) === 'stableford',
+          })
         : null,
-    [out, parTotal],
+    [out, parTotal, tournament],
   )
 
   return { loading, error, rows: out?.players ?? [], cards, reload }

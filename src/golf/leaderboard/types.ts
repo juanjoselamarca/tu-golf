@@ -8,6 +8,15 @@ import type { ModoJuego, FormatoJuego } from '@/golf/core/rules'
 import type { CourseTeeRow } from '@/golf/courses/resolve-player-tee'
 import type { TablaStableford } from '@/golf/core/stableford-score'
 
+/** Las dos vistas del board de un torneo individual. */
+export type VistaDelBoard = 'gross' | 'neto'
+
+/** Los puntos Stableford de una vista: el total y el detalle por hoyo de la tarjeta que se muestra. */
+export interface PuntosDeLaVista {
+  total: number
+  porHoyo: number[]
+}
+
 export interface LeaderboardEntry {
   name: string
   /** Course handicap de SCORING (9h en rondas de 9h: reparte strokes/neto). */
@@ -31,6 +40,12 @@ export interface LeaderboardEntry {
   stablefordTotal: number
   /** Puntos stableford por hoyo (solo formato stableford). */
   stablefordScores?: number[]
+  /**
+   * Puntos Stableford de cada VISTA del board (solo formato stableford): `gross` sin hándicap, `neto` con el
+   * course handicap completo. En un Stableford las vistas Gross y Neto se clasifican por estos puntos, nunca por
+   * golpes contra el par (`rankingsDeLasVistas`). `stablefordTotal`/`stablefordScores` son los de la modalidad.
+   */
+  stablefordPorVista?: Record<VistaDelBoard, PuntosDeLaVista>
   /** Score vs par para el modo elegido por el torneo (mostrado en TournamentTabs). */
   vsPar: number
   holesPlayed: number

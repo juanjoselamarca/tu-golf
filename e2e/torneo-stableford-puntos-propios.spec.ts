@@ -157,5 +157,10 @@ test('iniciar copia la tabla a cada tarjeta; anotar un hoyo suma con ella en el 
   await page.goto(`/torneo/${slug}`)
   await expect(page.getByText(nombre).first()).toBeVisible({ timeout: 30_000 })
   await expect(page.getByText(/puntos propios/).first()).toBeVisible()
+  // La fila del board escribe los PUNTOS propios (sin signo) bajo la cabecera PUNTOS, también en la vista Gross del
+  // toggle: un Stableford nunca se clasifica por golpes contra el par.
+  await expect(page.getByText('PUNTOS', { exact: true }).first()).toBeVisible()
+  const fila = page.getByText(nombre, { exact: true }).first().locator('xpath=..')
+  await expect(fila.locator('xpath=./span[last()]')).toHaveText(String(esperados))
   await capturar(page, 'stableford-propios-leaderboard')
 })
