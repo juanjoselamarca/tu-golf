@@ -171,7 +171,7 @@ async function capturarHojaSinCuentaDeInscritos(page: Page) {
 }
 
 /**
- * A 320 px: la hoja con solo la fecha, el peor caso (5 cambios, 7 líneas: los botones se alcanzan con scroll) y los
+ * A 320 px: la hoja con solo la fecha, el peor caso (5 cambios, 6 líneas: los botones siguen a la vista) y los
  * estados tras guardar (aviso de tees + WhatsApp; editando otra vez). El guardado se responde en el navegador
  * (`page.route`): el torneo no cambia para los tests que siguen.
  */
@@ -192,7 +192,7 @@ async function hojaPeorCasoYEstadosTrasGuardar(page: Page) {
   await capturarHoja(page, 'punta-hoja-solo-fecha', [320], 640)
   await hoja.getByRole('button', { name: 'Cancelar' }).click()
 
-  // Peor caso: fecha, cancha, hoyos, formato y modalidad → 7 líneas.
+  // Peor caso: fecha, cancha, hoyos, formato y modalidad → 6 líneas. Queda en gross: ninguna anuncia recálculo de HCP.
   await abrirEditar()
   await page.locator('#editar-fecha').fill(fechaEn(12))
   const canchaActual = await page.locator('#editar-cancha').inputValue()
@@ -203,7 +203,8 @@ async function hojaPeorCasoYEstadosTrasGuardar(page: Page) {
   await page.getByRole('button', { name: 'Gross', exact: true }).click()
   await page.getByRole('button', { name: 'Guardar cambios' }).click()
   await expect(hoja.getByRole('heading', { name: '¿Guardar 5 cambios?' })).toBeVisible({ timeout: 10_000 })
-  await expect(hoja.locator('li')).toHaveCount(7)
+  await expect(hoja.locator('li')).toHaveCount(6)
+  await expect(hoja).not.toContainText('se recalculan')
   // En un teléfono bajo los botones van pegados al pie de la hoja: a la vista sin desplazar; la lista pasa por debajo.
   for (const alto of [640, 568]) {
     await page.setViewportSize({ width: 320, height: alto })
