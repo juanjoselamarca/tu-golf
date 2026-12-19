@@ -9,8 +9,9 @@
 -- (src/golf/core/stableford-score.ts) y el validador del borrador. Admite negativos: Stableford modificado.
 -- anon ya lee `tournaments` completo (grant de tabla): la tabla de puntos es pública como el formato.
 --
--- Aditiva e idempotente. El código tolera la columna ausente: publicar reintenta el insert sin ella
--- (`insertarTorneoTolerante`) y las lecturas que puntúan usan `*`.
+-- Aditiva e idempotente. El código tolera la columna ausente: con la oficial publicar y editar no la nombran y las
+-- lecturas que puntúan usan `*`; con una tabla propia, publicar y editar fallan a la vista (nunca se publica en
+-- silencio con la oficial).
 -- Rollback: supabase/migrations/rollback/20261219_tournaments_stableford_points_rollback.sql
 
 CREATE OR REPLACE FUNCTION public.es_tabla_stableford_valida(t jsonb)
