@@ -50,3 +50,9 @@ describe('fechaEnPalabrasEnLaFrase', () => {
     expect(fechaEnPalabrasEnLaFrase(null)).toBeNull()
   })
 })
+
+describe('fechaEnPalabrasEnLaFrase con año', () => {
+  it('sin la coma tras el día, con el año', () => {
+    expect(fechaEnPalabrasEnLaFrase('2027-01-02', true)).toBe('sábado 2 de enero de 2027')
+  })
+})
