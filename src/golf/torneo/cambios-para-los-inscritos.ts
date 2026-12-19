@@ -12,7 +12,8 @@ import { formatLabel, nombreDelModo, type ModoJuego } from '@/golf/core/rules'
 import { hcpPctEfectivo } from '@/golf/core/playing-handicap'
 import { isMatchPlayFormat } from '@/golf/formats'
 import { unirNombres } from '@/golf/ronda-libre/juego-en-vivo'
-import { fechaEnPalabras } from '@/lib/fecha-chile'
+import { fechaEnPalabrasEnLaFrase } from '@/lib/fecha-chile'
+import { NOMBRE_DEL_NUEVE } from './dos-formatos'
 
 /** Lo del torneo que ven los inscritos, antes y después de editar. */
 export interface LoQueVenLosInscritos {
@@ -86,6 +87,8 @@ export function hojaDeCambios(a: {
   const matchPlay = isMatchPlayFormat(d.formato)
   const seRecalculan = n == null ? 'Los HCP se recalculan' : plural(n, 'El HCP se recalcula', `Los ${n} HCP se recalculan`)
   const soloSalida = antes.holeCount === d.holeCount
+  /** Con 9 hoyos, el nombre del nueve que se juega (`NOMBRE_DEL_NUEVE`, la misma jerga del paso «Cancha»). */
+  const nueve = d.holeCount === 9 ? NOMBRE_DEL_NUEVE[d.hoyoInicio === 10 ? 10 : 1] : null
   const nombreFormato = formatLabel(d.formato)
   const pct = pctQueJuega(d)
 
@@ -93,14 +96,18 @@ export function hojaDeCambios(a: {
   const recalcula = (texto: string) => lineas.push({ tipo: 'recalcula', texto })
   const partesDelAviso: string[] = []
   for (const c of cambios) {
-    if (c === 'fecha') partesDelAviso.push(`ahora es el ${fechaEnPalabras(d.fecha) ?? d.fecha}`)
+    if (c === 'fecha') partesDelAviso.push(`ahora es el ${fechaEnPalabrasEnLaFrase(d.fecha) ?? d.fecha}`)
     if (c === 'cancha') {
       recalcula(`${seRecalculan} para la nueva cancha`)
       recalcula('Cada jugador sigue en su tee si la nueva cancha lo tiene')
       partesDelAviso.push(`se juega en ${d.canchaNombre ?? 'otra cancha'}`)
     }
     if (c === 'hoyos') {
-      if (soloSalida) {
+      if (nueve) {
+        // Con 9 hoyos, salir por otro hoyo es jugar otro nueve: otros hoyos, otro par y otro hándicap de cancha.
+        recalcula(`${seRecalculan} para el ${nueve}`)
+        partesDelAviso.push(d.hoyoInicio === 10 ? `se juega el ${nueve} (se sale por el 10)` : `se juega el ${nueve}`)
+      } else if (soloSalida) {
         recalcula(`La salida pasa al hoyo ${d.hoyoInicio}`)
         partesDelAviso.push(`se sale por el hoyo ${d.hoyoInicio}`)
       } else {
@@ -114,9 +121,9 @@ export function hojaDeCambios(a: {
     }
     if (c === 'modalidad') {
       recalcula(d.modo === 'neto'
-        ? `El leaderboard pasa a ${nombreDelModo('neto')}, con el ${pct} % del HCP`
-        : `El leaderboard pasa a ${nombreDelModo('gross')}: el HCP no cuenta`)
-      partesDelAviso.push(`se juega ${nombreDelModo(d.modo)}`)
+        ? `El leaderboard pasa a neto, con el ${pct} % del HCP`
+        : 'El leaderboard pasa a gross: el HCP no cuenta')
+      partesDelAviso.push(`se juega ${d.modo}`)
     }
     if (c === 'hcp_pct') {
       recalcula(n == null ? `Los HCP de juego pasan al ${pct} %` : `${plural(n, 'El HCP de juego pasa', `Los ${n} HCP de juego pasan`)} al ${pct} %`)
@@ -130,14 +137,13 @@ export function hojaDeCambios(a: {
       : n == null ? 'Los inscritos siguen inscritos' : plural(n, 'El inscrito sigue inscrito', `Los ${n} siguen inscritos`),
   })
 
-  const armados = s > 0
-    ? ` y ${s} ${matchPlay ? plural(s, 'match armado', 'matches armados') : plural(s, 'salida armada', 'salidas armadas')}`
-    : ''
+  // Salidas, no matches: en una copa un grupo puede llevar más de un match (dos singles en un grupo de cuatro).
+  const armados = s > 0 ? ` y ${s} ${plural(s, 'salida armada', 'salidas armadas')}` : ''
   const contexto = n == null ? 'No pudimos contar los inscritos.' : `Hay ${n} ${plural(n, 'inscrito', 'inscritos')}${armados}.`
 
   const [titulo, boton] = cambios.length > 1
     ? [`¿Guardar ${cambios.length} cambios?`, 'Guardar cambios']
-    : tituloYBoton(cambios[0], d, soloSalida, nombreFormato, pct)
+    : tituloYBoton(cambios[0], d, soloSalida, nueve, nombreFormato, pct)
 
   return {
     titulo, contexto, lineas, boton,
@@ -147,12 +153,14 @@ export function hojaDeCambios(a: {
   }
 }
 
-function tituloYBoton(c: CambioQueAfecta, d: LoQueVenLosInscritos, soloSalida: boolean, nombreFormato: string, pct: number): [string, string] {
+function tituloYBoton(
+  c: CambioQueAfecta, d: LoQueVenLosInscritos, soloSalida: boolean, nueve: string | null, nombreFormato: string, pct: number,
+): [string, string] {
   switch (c) {
     case 'fecha': return ['¿Cambiar la fecha?', 'Cambiar la fecha']
     case 'cancha': return ['¿Cambiar la cancha?', 'Cambiar la cancha']
     case 'hoyos': return soloSalida
-      ? [`¿Salir por el hoyo ${d.hoyoInicio}?`, `Salir por el ${d.hoyoInicio}`]
+      ? (nueve ? [`¿Cambiar al ${nueve}?`, 'Cambiar el nueve'] : [`¿Salir por el hoyo ${d.hoyoInicio}?`, `Salir por el ${d.hoyoInicio}`])
       : [`¿Cambiar a ${d.holeCount} hoyos?`, `Cambiar a ${d.holeCount}`]
     case 'formato': return [`¿Cambiar a ${nombreFormato}?`, `Cambiar a ${nombreFormato}`]
     case 'modalidad': return [`¿Cambiar a ${nombreDelModo(d.modo)}?`, `Cambiar a ${nombreDelModo(d.modo)}`]

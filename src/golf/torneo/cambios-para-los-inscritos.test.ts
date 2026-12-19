@@ -83,7 +83,7 @@ describe('hojaDeCambios', () => {
   it('la pantalla 13: a 18 hoyos con 12 inscritos y 6 matches armados', () => {
     const h = hoja({ holeCount: 18 }, { salidas: 6, antes: { formato: 'match_play' } })!
     expect(h.titulo).toBe('¿Cambiar a 18 hoyos?')
-    expect(h.contexto).toBe('Hay 12 inscritos y 6 matches armados.')
+    expect(h.contexto).toBe('Hay 12 inscritos y 6 salidas armadas.')
     expect(h.lineas).toEqual([
       { tipo: 'recalcula', texto: 'Los 12 HCP se recalculan para 18 hoyos' },
       { tipo: 'no-cambia', texto: 'Los matches y las salidas no cambian' },
@@ -117,9 +117,9 @@ describe('hojaDeCambios', () => {
   })
 
   it('modalidad: el leaderboard pasa a gross o a neto', () => {
-    expect(hoja({ modo: 'gross' })!.lineas[0].texto).toBe('El leaderboard pasa a Gross: el HCP no cuenta')
+    expect(hoja({ modo: 'gross' })!.lineas[0].texto).toBe('El leaderboard pasa a gross: el HCP no cuenta')
     const aNeto = hoja({ modo: 'neto' }, { antes: { modo: 'gross' } })!
-    expect(aNeto.lineas[0].texto).toBe('El leaderboard pasa a Neto, con el 100 % del HCP')
+    expect(aNeto.lineas[0].texto).toBe('El leaderboard pasa a neto, con el 100 % del HCP')
     expect(aNeto.cambiaElLeaderboard).toBe(true)
     expect(aNeto.boton).toBe('Cambiar a Neto')
   })
@@ -141,11 +141,38 @@ describe('hojaDeCambios', () => {
     expect(h.lineas[0].texto).toBe('Los 12 HCP de juego pasan al 85 %')
   })
 
-  it('solo el hoyo de salida', () => {
-    const h = hoja({ hoyoInicio: 10 }, { antes: { formato: 'scramble' } })!
+  it('18 hoyos, solo el hoyo de salida (bola compartida por el 10): los HCP no cambian', () => {
+    const h = hoja({ hoyoInicio: 10 }, { antes: { formato: 'scramble', holeCount: 18 } })!
     expect(h.titulo).toBe('¿Salir por el hoyo 10?')
     expect(h.boton).toBe('Salir por el 10')
     expect(h.lineas[0].texto).toBe('La salida pasa al hoyo 10')
+    expect(h.aviso).toBe('Cambio en Copa del Club: se sale por el hoyo 10.')
+  })
+
+  it('9 hoyos, del 1 al 10: es otro nueve, con su nombre, y los HCP se recalculan', () => {
+    const h = hoja({ hoyoInicio: 10 }, { antes: { formato: 'scramble' } })!
+    expect(h.titulo).toBe('¿Cambiar al Back 9 · In?')
+    expect(h.boton).toBe('Cambiar el nueve')
+    expect(h.lineas[0]).toEqual({ tipo: 'recalcula', texto: 'Los 12 HCP se recalculan para el Back 9 · In' })
+    expect(h.aviso).toBe('Cambio en Copa del Club: se juega el Back 9 · In (se sale por el 10).')
+  })
+
+  it('9 hoyos, del 10 al 1: el Front 9', () => {
+    const h = hoja({ hoyoInicio: 1 }, { antes: { formato: 'scramble', hoyoInicio: 10 } })!
+    expect(h.lineas[0].texto).toBe('Los 12 HCP se recalculan para el Front 9 · Out')
+    expect(h.aviso).toBe('Cambio en Copa del Club: se juega el Front 9 · Out.')
+  })
+
+  it('de 18 a 9 hoyos nombra el nueve', () => {
+    const h = hoja({ holeCount: 9, hoyoInicio: 10 }, { antes: { formato: 'scramble', holeCount: 18 } })!
+    expect(h.titulo).toBe('¿Cambiar a 9 hoyos?')
+    expect(h.lineas[0].texto).toBe('Los 12 HCP se recalculan para el Back 9 · In')
+  })
+
+  it('copa: cuenta salidas, no matches (un grupo puede llevar dos)', () => {
+    const h = hoja({ fecha: '2026-12-19' }, { salidas: 4, antes: { formato: 'match_play' } })!
+    expect(h.contexto).toBe('Hay 12 inscritos y 4 salidas armadas.')
+    expect(h.lineas.at(-1)!.texto).toBe('Los matches y las salidas no cambian')
   })
 
   it('varios cambios: un título general y una línea por cambio', () => {
@@ -157,10 +184,10 @@ describe('hojaDeCambios', () => {
   it('el aviso de WhatsApp dice qué cambió, en el orden de la lista', () => {
     expect(hoja({ holeCount: 18 })!.aviso).toBe('Cambio en Copa del Club: se juega a 18 hoyos.')
     expect(hoja({ fecha: '2026-12-19', canchaId: 'c2', canchaNombre: 'Club de Golf Valle Escondido' })!.aviso)
-      .toBe('Cambio en Copa del Club: ahora es el sábado, 19 de diciembre y se juega en Club de Golf Valle Escondido.')
+      .toBe('Cambio en Copa del Club: ahora es el sábado 19 de diciembre y se juega en Club de Golf Valle Escondido.')
     expect(hoja({ formato: 'stableford', hcpPct: 85 })!.aviso)
       .toBe('Cambio en Copa del Club: se juega Stableford y el HCP de juego es el 85 %.')
-    expect(hoja({ modo: 'gross' })!.aviso).toBe('Cambio en Copa del Club: se juega Gross.')
-    expect(hoja({ hoyoInicio: 10 })!.aviso).toBe('Cambio en Copa del Club: se sale por el hoyo 10.')
+    expect(hoja({ modo: 'gross' })!.aviso).toBe('Cambio en Copa del Club: se juega gross.')
+    expect(hoja({ hoyoInicio: 10 })!.aviso).toBe('Cambio en Copa del Club: se juega el Back 9 · In (se sale por el 10).')
   })
 })
