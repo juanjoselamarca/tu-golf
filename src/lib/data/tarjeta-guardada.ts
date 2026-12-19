@@ -8,6 +8,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { ParPerHoleInput } from '@/golf/core/holes'
 import type { HoyoDeCatalogo } from '@/golf/courses/vueltas'
 import { captureError } from '@/lib/error-tracking'
+import { isStablefordFormat } from '@/golf/formats'
 
 /**
  * Columnas que viajan a cualquiera que tenga el link. SIN `notes`: son privadas
@@ -66,6 +67,7 @@ export async function cargarTarjetaGuardada(
   supabase: SupabaseClient,
   id: string,
   nombrePublico?: (roundId: string) => Promise<string | null>,
+  tablaPublica?: (roundId: string) => Promise<{ tabla: unknown } | null>,
 ): Promise<CargaDeTarjeta> {
   try {
     const { data: { user } } = await supabase.auth.getUser()
@@ -86,7 +88,9 @@ export async function cargarTarjetaGuardada(
     const ronda = r as unknown as Omit<TarjetaGuardada, 'notes'>
     const esDueño = !!user && user.id === ronda.user_id
 
-    const [notas, nombre, hoyos] = await Promise.all([
+    // Un tercero no lee `metadata`: la tabla Stableford propia le llega por la puerta pública (`tablaPublica`).
+    const pideTablaPublica = !esDueño && isStablefordFormat(ronda.formato_juego ?? null) && !!tablaPublica
+    const [notas, nombre, hoyos, tablaDelTercero] = await Promise.all([
       // RLS no filtra columnas: las notas se piden aparte y sólo si es el dueño.
       // Con las notas, su `metadata` (anon no la lee): la tabla Stableford propia con que se jugó la tarjeta.
       esDueño
@@ -99,6 +103,7 @@ export async function cargarTarjetaGuardada(
       ronda.course_id
         ? supabase.from('course_holes').select('numero, par, stroke_index').eq('course_id', ronda.course_id).order('numero')
         : Promise.resolve({ data: [], error: null }),
+      pideTablaPublica ? tablaPublica!(id) : Promise.resolve({ tabla: null }),
     ])
 
     // Sin catálogo (o sin las notas del dueño) la tarjeta saldría sin pares o
@@ -108,13 +113,17 @@ export async function cargarTarjetaGuardada(
       void captureError(fallo, { context: 'tarjeta-guardada.detalle', meta: { roundId: id } })
       return { estado: 'error' }
     }
+    // Sin la tabla, la tarjeta sumaría con la oficial como si fuera el dato real: reintentable, como el catálogo.
+    if (!tablaDelTercero) return { estado: 'error' }
 
     return {
       estado: 'ok',
       ronda: {
         ...ronda,
         notes: (notas.data as { notes: string | null } | null)?.notes ?? null,
-        metadata: (notas.data as { metadata?: unknown } | null)?.metadata ?? null,
+        metadata: esDueño
+          ? (notas.data as { metadata?: unknown } | null)?.metadata ?? null
+          : (tablaDelTercero.tabla != null ? { stableford_points: tablaDelTercero.tabla } : null),
       },
       hoyosDelCatalogo: (hoyos.data as HoyoDeCatalogo[] | null) ?? [],
       nombreDelJugador: nombre,
@@ -137,6 +146,21 @@ export async function nombrePublicoDesdeApi(roundId: string): Promise<string | n
     if (!res.ok) return null
     const { nombre } = (await res.json()) as { nombre?: unknown }
     return typeof nombre === 'string' && nombre ? nombre : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * `tablaPublica` del navegador: pide la tabla Stableford propia a `/api/tarjeta/[id]/puntos`. null = no respondió
+ * (la carga queda reintentable: sin la tabla, los puntos saldrían con la oficial).
+ */
+export async function tablaStablefordPublicaDesdeApi(roundId: string): Promise<{ tabla: unknown } | null> {
+  try {
+    const res = await fetch(`/api/tarjeta/${encodeURIComponent(roundId)}/puntos`)
+    if (!res.ok) return null
+    const { stableford_points } = (await res.json()) as { stableford_points?: unknown }
+    return { tabla: stableford_points ?? null }
   } catch {
     return null
   }

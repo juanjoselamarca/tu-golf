@@ -82,6 +82,32 @@ describe('cargarTarjetaGuardada', () => {
     expect(t.estado === 'ok' && (t.ronda.metadata ?? null)).toBeNull()
   })
 
+  describe('la tabla Stableford propia de un tercero (anon no lee `metadata`): por la puerta pública', () => {
+    const STABLEFORD = { ...RONDA, formato_juego: 'stableford' }
+    const PROPIA = { albatross_or_better: 9, eagle: 7, birdie: 5, par: 2, bogey: 0, double_or_worse: -1 }
+
+    it('Stableford visto por un tercero (con o sin sesión): la tabla sale de tablaPublica, no de la oficial', async () => {
+      for (const usuario of [null, 'otro']) {
+        const tablaPublica = vi.fn(async () => ({ tabla: PROPIA }))
+        const r = await cargarTarjetaGuardada(cliente({ usuario, ronda: { data: STABLEFORD, error: null } }), 'r1', undefined, tablaPublica)
+        expect(tablaPublica).toHaveBeenCalledWith('r1')
+        expect(r.estado === 'ok' && r.ronda.metadata).toEqual({ stableford_points: PROPIA })
+      }
+    })
+
+    it('si la puerta pública falla → error reintentable, nunca puntos con la oficial', async () => {
+      const r = await cargarTarjetaGuardada(cliente({ usuario: null, ronda: { data: STABLEFORD, error: null } }), 'r1', undefined, async () => null)
+      expect(r.estado).toBe('error')
+    })
+
+    it('el dueño la lee de su metadata y un formato que no es Stableford no la pide', async () => {
+      const tablaPublica = vi.fn(async () => ({ tabla: PROPIA }))
+      await cargarTarjetaGuardada(cliente({ usuario: 'dueño', ronda: { data: STABLEFORD, error: null } }), 'r1', undefined, tablaPublica)
+      await cargarTarjetaGuardada(cliente({ usuario: null, ronda: { data: RONDA, error: null } }), 'r1', undefined, tablaPublica)
+      expect(tablaPublica).not.toHaveBeenCalled()
+    })
+  })
+
   it('si falla el catálogo → error (reintentable), no una tarjeta sin pares', async () => {
     const c = cliente({ usuario: 'dueño', ronda: { data: RONDA, error: null }, catalogoFalla: true })
     expect(await cargarTarjetaGuardada(c, 'r1')).toEqual({ estado: 'error' })

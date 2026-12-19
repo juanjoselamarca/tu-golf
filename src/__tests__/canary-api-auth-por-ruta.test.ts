@@ -81,6 +81,7 @@ const SIN_GUARD: Record<string, string> = {
   'GET torneo/[slug]/live':
     'board público del torneo; en un torneo neto el visor sin sesión ve solo el bruto (el neto va por /neto, con sesión)',
   'GET tarjeta/[id]/jugador': 'nombre del dueño de una tarjeta que él mismo hizo pública',
+  'GET tarjeta/[id]/puntos': 'tabla Stableford propia (solo esa clave de metadata) de una tarjeta que el dueño hizo pública',
   'GET torneos/[slug]/nombres': 'los mismos nombres que el board público; solo torneos visibles públicamente',
   'POST torneos/[slug]/guest-join':
     'inscripción de invitado sin cuenta: valida guestId, nombre, índice, estado y cupo del torneo; rate limit por IP',
