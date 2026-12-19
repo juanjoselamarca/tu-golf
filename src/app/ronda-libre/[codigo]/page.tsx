@@ -310,7 +310,7 @@ function RondaLibrePageContent() {
         // nunca "Stroke Play Neto" encima de una tabla gross, ni "bruta" sobre un neto (copa sin sesión, #1037).
         formatoDisplay={conPuntosPropios(vistaVisor
           ? etiquetaDeLaTarjeta(vistaVisor, (rondaLive ?? ronda).formato_juego as FormatoJuego, (rondaLive ?? ronda).modo_juego as ModoJuego)
-          : formatLabel((rondaLive ?? ronda).formato_juego, (rondaLive ?? ronda).modo_juego), ronda)}
+          : formatLabel((rondaLive ?? ronda).formato_juego, (rondaLive ?? ronda).modo_juego), rondaLive ?? ronda)}
         participantes={participantesDeLaRonda(ronda.ronda_libre_jugadores.map(j => j.id), equipos)}
       />
 
