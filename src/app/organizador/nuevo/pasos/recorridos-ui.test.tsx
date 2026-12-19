@@ -185,6 +185,15 @@ describe('paso «Cancha» con un club de varios recorridos', () => {
     expect(ultimaRonda(applyChange)).toMatchObject({ course_id: 'ba' })
   })
 
+  it('combinado a 9 hoyos por el 10, bajo «Recorrido» dice que se sale por el 10; por el 1 no lo dice', () => {
+    const config = { ...conCancha('ab', { hole_count: 9, hoyo_inicio: 10 }), format: 'scramble' } as TournamentConfig
+    render(<PasoCancha config={config} applyChange={vi.fn()} courses={ROCAS} sugerida={false} edicion={{ hoyosFijos: null, tee: null }} />)
+    expect(screen.getByText('Se sale por el 10 (Back 9).')).toBeTruthy()
+    cleanup()
+    render(<PasoCancha config={conCancha('ab', { hole_count: 9, hoyo_inicio: 1 })} applyChange={vi.fn()} courses={ROCAS} sugerida={false} />)
+    expect(screen.queryByText('Se sale por el 10 (Back 9).')).toBeNull()
+  })
+
   it('tocar «9 hoyos» cuando ya está marcado no cambia nada (no pasa un 10 al 1)', () => {
     const applyChange = vi.fn()
     const config = { ...conCancha('ab', { hole_count: 9, hoyo_inicio: 10 }), format: 'scramble' } as TournamentConfig

@@ -77,15 +77,19 @@ export function OpcionesDeRecorrido({ recorridos, hoyos, porElDiez = false, onEl
       )}
 
       {combinando && hoyos === 9 && (
-        <FilaDeNueves
-          id="r-recorrido"
-          titulo="Recorrido"
-          // Por el 10 se elige la vuelta: los nueves que alguna combinación del club juega de vuelta.
-          nueves={porElDiez ? nuevesDeVuelta : nueves}
-          elegido={porElDiez ? vuelta : ida}
-          posible={() => true}
-          onElegir={porElDiez ? elegirVuelta : elegirIda}
-        />
+        <>
+          <FilaDeNueves
+            id="r-recorrido"
+            titulo="Recorrido"
+            // Por el 10 se elige la vuelta: los nueves que alguna combinación del club juega de vuelta.
+            nueves={porElDiez ? nuevesDeVuelta : nueves}
+            elegido={porElDiez ? vuelta : ida}
+            posible={() => true}
+            onElegir={porElDiez ? elegirVuelta : elegirIda}
+          />
+          {/* La fila no dice por dónde se sale: por el 10 se juega la vuelta de la ficha, y se nota. */}
+          {porElDiez && <p style={ayudaPasoStyle}>Se sale por el 10 (Back 9).</p>}
+        </>
       )}
 
       {combinando && hoyos !== 9 && (
