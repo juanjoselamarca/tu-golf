@@ -153,6 +153,22 @@ describe('paso «Cancha» con un club de varios recorridos', () => {
     expect(ultimaRonda(applyChange)).toMatchObject({ course_id: 'ar', hole_count: 9, hoyo_inicio: 10 })
   })
 
+  it('por el 10, «Recorrido» ofrece solo los nueves que el club juega de vuelta, y dice por qué los otros no', () => {
+    const applyChange = vi.fn()
+    // Azul solo se juega de ida (Azul - Blanca, Azul - Roja); Blanca y Roja también de vuelta.
+    const soloDesdeAzul = ROCAS.filter((c) => ['ab', 'ar', 'br', 'rb'].includes(c.id))
+    const config = { ...conCancha('ab', { hole_count: 9, hoyo_inicio: 10 }), format: 'scramble' } as TournamentConfig
+    render(<PasoCancha config={config} applyChange={applyChange} courses={soloDesdeAzul} sugerida={false} edicion={{ hoyosFijos: null, tee: null }} />)
+    const azul = boton('Azul', 'Recorrido')
+    expect(azul.getAttribute('aria-disabled')).toBe('true')
+    expect(document.getElementById(azul.getAttribute('aria-describedby') ?? '')?.textContent).toMatch(/Azul/)
+    applyChange.mockClear()
+    fireEvent.click(azul)
+    expect(applyChange).not.toHaveBeenCalled()
+    fireEvent.click(boton('Roja', 'Recorrido'))
+    expect(ultimaRonda(applyChange)).toMatchObject({ course_id: 'ar', hoyo_inicio: 10 })
+  })
+
   it('al salir del paso, la ficha con que quedó (con su hermana de damas) va primera a las recientes del selector', () => {
     localStorage.clear()
     const { unmount } = render(<PasoCancha config={conCancha('ab')} applyChange={vi.fn()} courses={ROCAS} sugerida={false} />)

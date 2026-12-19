@@ -9,7 +9,7 @@
 // devuelve la ficha elegida.
 
 import {
-  combinacion, combinacionAlCambiarIda, combinacionAlCambiarVuelta, combinacionAlCombinar, vueltaPosible, type RecorridosDelClub,
+  combinacion, combinacionAlCambiarIda, combinacionAlCambiarVuelta, combinacionAlCombinar, seJuegaDeVuelta, vueltaPosible, type RecorridosDelClub,
 } from '@/golf/courses/recorridos-del-club'
 import { NOMBRE_DEL_NUEVE } from '@/golf/torneo/dos-formatos'
 import { unirNombres } from '@/golf/ronda-libre/juego-en-vivo'
@@ -82,7 +82,9 @@ export function OpcionesDeRecorrido({ recorridos, hoyos, porElDiez = false, onEl
           titulo="Recorrido"
           nueves={nueves}
           elegido={porElDiez ? vuelta : ida}
-          posible={() => true}
+          // Por el 10 se elige la vuelta: solo los nueves que alguna combinación del club juega de vuelta.
+          posible={porElDiez ? (n) => seJuegaDeVuelta(recorridos, n) : () => true}
+          porQue={porElDiez ? porQueNoSeJuegaDeVuelta(recorridos) : null}
           onElegir={porElDiez ? elegirVuelta : elegirIda}
         />
       )}
@@ -134,6 +136,12 @@ export function porQueNoDeVuelta(r: RecorridosDelClub, ida: string): string | nu
     otros.length > 0 ? `${unirNombres(otros)} no se juega${otros.length > 1 ? 'n' : ''} después de ${ida} en este club.` : null,
   ].filter(Boolean)
   return frases.length > 0 ? frases.join(' ') : null
+}
+
+/** Por el 10: los nueves que FedeGolf no publica de vuelta en ninguna combinación del club. */
+export function porQueNoSeJuegaDeVuelta(r: RecorridosDelClub): string | null {
+  const otros = r.nueves.filter((n) => !seJuegaDeVuelta(r, n))
+  return otros.length > 0 ? `${unirNombres(otros)} no se juega${otros.length > 1 ? 'n' : ''} de vuelta en este club.` : null
 }
 
 function FilaDeNueves({ id, titulo, conSufijo = false, nueves, elegido, posible, porQue = null, onElegir }: {

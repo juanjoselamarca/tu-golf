@@ -141,6 +141,11 @@ export function vueltaPosible(r: RecorridosDelClub, ida: string, vuelta: string)
   return combinacion(r, ida, vuelta) != null
 }
 
+/** ¿El club juega `nueve` como Back 9 en alguna combinación publicada? (9 hoyos por el 10: se juega la vuelta.) */
+export function seJuegaDeVuelta(r: RecorridosDelClub, nueve: string): boolean {
+  return r.combinaciones.some((c) => c.vuelta === nueve)
+}
+
 /** Al tocar «Combinar» desde una cancha entera: la primera combinación (Front 9 y Back 9 en orden alfabético). */
 export function combinacionAlCombinar(r: RecorridosDelClub): CombinacionDeNueves | null {
   return r.combinaciones[0] ?? null
