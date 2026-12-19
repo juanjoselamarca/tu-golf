@@ -13,7 +13,7 @@ Contado por `e2e/crear-torneo-toques.spec.ts` en la app local. El techo del spec
 | Escenario | Partida | Tras inscritos y grupos | Ahora | Meta |
 |---|---|---|---|---|
 | A. Individual de 24, grupos armados (igual con 100) | 69 | 13 | **11** | 12 |
-| B. Evento: Ryder de 16 + parejas de 16 | 59 | 30 | **26** | 30 |
+| B. Evento: Ryder de 16 + parejas de 16 | 59 | 30 | **27** | 30 |
 | C. Repetir un torneo con los mismos 24 | 66 | 8 | **6** | 6 |
 
 **Lo que el número no dice:** el nombre no cuenta porque el cursor ya está ahí. En iPhone el cursor puede quedar puesto
@@ -52,7 +52,7 @@ Mis Torneos ──Crear torneo──▶ Editor ──Crear torneo──▶ Panel
 | 10 | Agregar | Se ve lo entendido antes de guardar. |
 | 11 | Armar los grupos | Un toque, con horas. |
 
-### B. Evento (26)
+### B. Evento (27)
 
 | Tramo | Toques | Detalle |
 |---|---|---|
@@ -60,7 +60,7 @@ Mis Torneos ──Crear torneo──▶ Editor ──Crear torneo──▶ Panel
 | Ryder | 9 | fecha (2), Siguiente, Siguiente (cancha propuesta), Match Play, Dos equipos (1: deja el cursor en el Equipo 1), Equipo 2, Neto, crear |
 | Parejas | 4 | paso «Cómo se juega» en la barra, Scramble, Neto, crear. Cancha y fecha vienen del primero: la barra salta los pasos 1 y 2 (+1) |
 | Inscribir el Ryder | 5 | entrar, pegar, tee, agregar, armar matches |
-| Inscribir las parejas | 4 | volver al evento, entrar, traer los 16, armar parejas |
+| Inscribir las parejas | 5 | volver al evento, entrar, abrir «Traer jugadores de otro torneo», traer los 16, armar parejas. «Traer» va plegado al final (decisión de Juanjo del 18-dic: traer de otro torneo es la alternativa última, #1179): +1 |
 
 ### C. Repetir (6)
 
