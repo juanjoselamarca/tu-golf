@@ -1,0 +1,166 @@
+import { describe, expect, it } from 'vitest'
+import {
+  CAMBIOS_QUE_AFECTAN, cambiosQueAfectanALosInscritos, hojaDeCambios, type LoQueVenLosInscritos,
+} from './cambios-para-los-inscritos'
+
+const base: LoQueVenLosInscritos = {
+  fecha: '2026-12-12', canchaId: 'c1', canchaNombre: 'C.G. Los Leones', holeCount: 9, hoyoInicio: 1,
+  formato: 'stroke_play', modo: 'neto', hcpPct: 100,
+}
+const hoja = (despues: Partial<LoQueVenLosInscritos>, extra: { inscritos?: number | null; salidas?: number; antes?: Partial<LoQueVenLosInscritos> } = {}) =>
+  hojaDeCambios({
+    antes: { ...base, ...extra.antes }, despues: { ...base, ...extra.antes, ...despues },
+    inscritos: extra.inscritos === undefined ? 12 : extra.inscritos, salidasArmadas: extra.salidas ?? 0,
+    nombreDelTorneo: 'Copa del Club',
+  })
+
+// Un cambio por cada campo que afecta a los inscritos.
+const UN_CAMBIO_POR_CAMPO: Array<[string, Partial<LoQueVenLosInscritos>]> = [
+  ['fecha', { fecha: '2026-12-19' }],
+  ['cancha', { canchaId: 'c2', canchaNombre: 'Club de Golf Valle Escondido' }],
+  ['hoyos', { holeCount: 18 }],
+  ['formato', { formato: 'stableford' }],
+  ['modalidad', { modo: 'gross' }],
+  ['hcp_pct', { hcpPct: 85 }],
+]
+
+describe('cambiosQueAfectanALosInscritos', () => {
+  it('cubre cada campo de la lista, y la lista es exactamente esos', () => {
+    expect([...CAMBIOS_QUE_AFECTAN].sort()).toEqual(UN_CAMBIO_POR_CAMPO.map(([c]) => c).sort())
+    for (const [campo, cambio] of UN_CAMBIO_POR_CAMPO) {
+      expect(cambiosQueAfectanALosInscritos(base, { ...base, ...cambio })).toEqual([campo])
+    }
+  })
+
+  it('sin cambios no hay nada', () => {
+    expect(cambiosQueAfectanALosInscritos(base, { ...base })).toEqual([])
+  })
+
+  it('el hoyo de salida solo (9 por el 10) también cuenta como hoyos', () => {
+    expect(cambiosQueAfectanALosInscritos(base, { ...base, hoyoInicio: 10 })).toEqual(['hoyos'])
+  })
+
+  it('el % solo cuenta cuando juega: en gross elegir otro % no afecta a nadie', () => {
+    const gross = { ...base, modo: 'gross' as const }
+    expect(cambiosQueAfectanALosInscritos(gross, { ...gross, hcpPct: 85 })).toEqual([])
+  })
+
+  it('pasar a neto es un cambio de modalidad, no además uno de %', () => {
+    const gross = { ...base, modo: 'gross' as const }
+    expect(cambiosQueAfectanALosInscritos(gross, { ...base, hcpPct: 85 })).toEqual(['modalidad'])
+  })
+
+  it('en un formato sin % (scramble) el % no cuenta', () => {
+    const scr = { ...base, formato: 'scramble' }
+    expect(cambiosQueAfectanALosInscritos(scr, { ...scr, hcpPct: 85 })).toEqual([])
+  })
+
+  it('un % guardado fuera de las opciones juega al 100: elegir 100 no es un cambio', () => {
+    expect(cambiosQueAfectanALosInscritos({ ...base, hcpPct: 37 }, { ...base, hcpPct: 100 })).toEqual([])
+  })
+})
+
+describe('hojaDeCambios', () => {
+  it('sin inscritos no se abre, por ningún campo', () => {
+    for (const [, cambio] of UN_CAMBIO_POR_CAMPO) expect(hoja(cambio, { inscritos: 0 })).toBeNull()
+  })
+
+  it('con inscritos se abre, por cada campo', () => {
+    for (const [, cambio] of UN_CAMBIO_POR_CAMPO) expect(hoja(cambio)).not.toBeNull()
+  })
+
+  it('con inscritos pero sin cambios que los afecten (nombre, portada) no se abre', () => {
+    expect(hoja({})).toBeNull()
+  })
+
+  it('sin poder contar los inscritos, se abre igual y lo dice', () => {
+    const h = hoja({ holeCount: 18 }, { inscritos: null })!
+    expect(h.contexto).toBe('No pudimos contar los inscritos.')
+    expect(h.avisar).toBe('Avisar a los inscritos')
+    expect(h.lineas[0].texto).toBe('Los HCP se recalculan para 18 hoyos')
+  })
+
+  it('la pantalla 13: a 18 hoyos con 12 inscritos y 6 matches armados', () => {
+    const h = hoja({ holeCount: 18 }, { salidas: 6, antes: { formato: 'match_play' } })!
+    expect(h.titulo).toBe('¿Cambiar a 18 hoyos?')
+    expect(h.contexto).toBe('Hay 12 inscritos y 6 matches armados.')
+    expect(h.lineas).toEqual([
+      { tipo: 'recalcula', texto: 'Los 12 HCP se recalculan para 18 hoyos' },
+      { tipo: 'no-cambia', texto: 'Los matches y las salidas no cambian' },
+    ])
+    expect(h.avisar).toBe('Avisar a los 12')
+    expect(h.boton).toBe('Cambiar a 18')
+    expect(h.cambiaElLeaderboard).toBe(false)
+  })
+
+  it('singular: 1 inscrito y 1 salida', () => {
+    const h = hoja({ holeCount: 18 }, { inscritos: 1, salidas: 1 })!
+    expect(h.contexto).toBe('Hay 1 inscrito y 1 salida armada.')
+    expect(h.lineas[0].texto).toBe('El HCP se recalcula para 18 hoyos')
+    expect(h.lineas[1].texto).toBe('Las salidas no cambian')
+    expect(h.avisar).toBe('Avisar al inscrito')
+  })
+
+  it('sin salidas armadas: nadie pierde su inscripción', () => {
+    const h = hoja({ fecha: '2026-12-19' })!
+    expect(h.contexto).toBe('Hay 12 inscritos.')
+    expect(h.lineas).toEqual([{ tipo: 'no-cambia', texto: 'Los 12 siguen inscritos' }])
+    expect(h.titulo).toBe('¿Cambiar la fecha?')
+    expect(h.boton).toBe('Cambiar la fecha')
+  })
+
+  it('formato: avisa que cambia el leaderboard', () => {
+    const h = hoja({ formato: 'stableford' })!
+    expect(h.cambiaElLeaderboard).toBe(true)
+    expect(h.titulo).toBe('¿Cambiar a Stableford?')
+    expect(h.lineas[0]).toEqual({ tipo: 'recalcula', texto: 'El leaderboard pasa a Stableford' })
+  })
+
+  it('modalidad: el leaderboard pasa a gross o a neto', () => {
+    expect(hoja({ modo: 'gross' })!.lineas[0].texto).toBe('El leaderboard pasa a Gross: el HCP no cuenta')
+    const aNeto = hoja({ modo: 'neto' }, { antes: { modo: 'gross' } })!
+    expect(aNeto.lineas[0].texto).toBe('El leaderboard pasa a Neto, con el 100 % del HCP')
+    expect(aNeto.cambiaElLeaderboard).toBe(true)
+    expect(aNeto.boton).toBe('Cambiar a Neto')
+  })
+
+  it('cancha: HCP y tees', () => {
+    const h = hoja({ canchaId: 'c2', canchaNombre: 'Club de Golf Valle Escondido' })!
+    expect(h.lineas.map((l) => l.texto)).toEqual([
+      'Los 12 HCP se recalculan para la nueva cancha',
+      'Cada jugador sigue en su tee si la nueva cancha lo tiene',
+      'Los 12 siguen inscritos',
+    ])
+    expect(h.titulo).toBe('¿Cambiar la cancha?')
+  })
+
+  it('% de hándicap', () => {
+    const h = hoja({ hcpPct: 85 })!
+    expect(h.titulo).toBe('¿Cambiar al 85 %?')
+    expect(h.boton).toBe('Cambiar al 85 %')
+    expect(h.lineas[0].texto).toBe('Los 12 HCP de juego pasan al 85 %')
+  })
+
+  it('solo el hoyo de salida', () => {
+    const h = hoja({ hoyoInicio: 10 }, { antes: { formato: 'scramble' } })!
+    expect(h.titulo).toBe('¿Salir por el hoyo 10?')
+    expect(h.boton).toBe('Salir por el 10')
+    expect(h.lineas[0].texto).toBe('La salida pasa al hoyo 10')
+  })
+
+  it('varios cambios: un título general y una línea por cambio', () => {
+    const h = hoja({ holeCount: 18, fecha: '2026-12-19' })!
+    expect(h.titulo).toBe('¿Guardar 2 cambios?')
+    expect(h.boton).toBe('Guardar cambios')
+  })
+
+  it('el aviso de WhatsApp dice qué cambió, en el orden de la lista', () => {
+    expect(hoja({ holeCount: 18 })!.aviso).toBe('Cambio en Copa del Club: se juega a 18 hoyos.')
+    expect(hoja({ fecha: '2026-12-19', canchaId: 'c2', canchaNombre: 'Club de Golf Valle Escondido' })!.aviso)
+      .toBe('Cambio en Copa del Club: ahora es el sábado, 19 de diciembre y se juega en Club de Golf Valle Escondido.')
+    expect(hoja({ formato: 'stableford', hcpPct: 85 })!.aviso)
+      .toBe('Cambio en Copa del Club: se juega Stableford y el HCP de juego es el 85 %.')
+    expect(hoja({ modo: 'gross' })!.aviso).toBe('Cambio en Copa del Club: se juega Gross.')
+    expect(hoja({ hoyoInicio: 10 })!.aviso).toBe('Cambio en Copa del Club: se sale por el hoyo 10.')
+  })
+})

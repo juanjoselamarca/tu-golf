@@ -1,0 +1,161 @@
+// src/golf/torneo/cambios-para-los-inscritos.ts
+//
+// «Editar torneo» con inscritos (diseño v4, pantalla 13): qué cambios los afectan y qué se les dice. Es la ÚNICA lista
+// de lo que afecta a los inscritos; la hoja, el botón y el aviso por WhatsApp salen de acá (la vista no decide nada).
+//
+// Afectan: la fecha, la cancha, los hoyos (cuántos o por dónde se sale), el formato, la modalidad y el % de hándicap que
+// juega (`hcpPctEfectivo`: en gross o en un formato sin % elegir otro no cambia nada). El nombre, la portada y el nombre
+// de los equipos de la copa no los afectan. Guardar no toca los grupos (`guardarEdicionDelTorneo`): los matches y las
+// salidas armados quedan como están, y la hoja lo dice.
+
+import { formatLabel, nombreDelModo, type ModoJuego } from '@/golf/core/rules'
+import { hcpPctEfectivo } from '@/golf/core/playing-handicap'
+import { isMatchPlayFormat } from '@/golf/formats'
+import { unirNombres } from '@/golf/ronda-libre/juego-en-vivo'
+import { fechaEnPalabras } from '@/lib/fecha-chile'
+
+/** Lo del torneo que ven los inscritos, antes y después de editar. */
+export interface LoQueVenLosInscritos {
+  fecha: string | null
+  canchaId: string | null
+  canchaNombre: string | null
+  holeCount: number
+  hoyoInicio: number
+  formato: string
+  modo: ModoJuego
+  /** El % elegido (crudo): lo que juega lo decide `hcpPctEfectivo`. */
+  hcpPct: number | null
+}
+
+export type CambioQueAfecta = 'fecha' | 'cancha' | 'hoyos' | 'formato' | 'modalidad' | 'hcp_pct'
+
+/** En este orden se listan en la hoja y en el aviso. */
+export const CAMBIOS_QUE_AFECTAN: readonly CambioQueAfecta[] = ['fecha', 'cancha', 'hoyos', 'formato', 'modalidad', 'hcp_pct']
+
+const pctQueJuega = (x: LoQueVenLosInscritos) => hcpPctEfectivo({ formato: x.formato, modo: x.modo, hcpPct: x.hcpPct })
+
+const CAMBIO: Record<CambioQueAfecta, (a: LoQueVenLosInscritos, d: LoQueVenLosInscritos) => boolean> = {
+  fecha: (a, d) => a.fecha !== d.fecha,
+  cancha: (a, d) => a.canchaId !== d.canchaId,
+  hoyos: (a, d) => a.holeCount !== d.holeCount || a.hoyoInicio !== d.hoyoInicio,
+  formato: (a, d) => a.formato !== d.formato,
+  modalidad: (a, d) => a.modo !== d.modo,
+  // Pasar de gross a neto ya es «modalidad»: el % cuenta como cambio aparte solo si en los dos se juega neto.
+  hcp_pct: (a, d) => a.modo === 'neto' && d.modo === 'neto' && pctQueJuega(a) !== pctQueJuega(d),
+}
+
+export function cambiosQueAfectanALosInscritos(antes: LoQueVenLosInscritos, despues: LoQueVenLosInscritos): CambioQueAfecta[] {
+  return CAMBIOS_QUE_AFECTAN.filter((c) => CAMBIO[c](antes, despues))
+}
+
+export interface LineaDeLaHoja { tipo: 'recalcula' | 'no-cambia'; texto: string }
+
+export interface HojaDeCambios {
+  titulo: string
+  /** «Hay 12 inscritos y 6 matches armados.» */
+  contexto: string
+  lineas: LineaDeLaHoja[]
+  /** «Avisar a los 12» */
+  avisar: string
+  boton: string
+  /** Cambia cómo se ordena el leaderboard (formato o modalidad). */
+  cambiaElLeaderboard: boolean
+  /** El texto del aviso por WhatsApp (sin el enlace). */
+  aviso: string
+}
+
+const plural = (n: number, uno: string, varios: string) => (n === 1 ? uno : varios)
+
+/**
+ * La hoja que se abre antes de guardar, o null si no hay que abrirla: sin inscritos, o sin cambios que los afecten.
+ * `inscritos` null = no se pudo contar: se abre igual (no se arriesga a cambiarles el torneo sin decirlo).
+ */
+export function hojaDeCambios(a: {
+  antes: LoQueVenLosInscritos
+  despues: LoQueVenLosInscritos
+  inscritos: number | null
+  /** Grupos armados (`tournament_groups`): en match play cada uno es un match. */
+  salidasArmadas: number
+  nombreDelTorneo: string
+}): HojaDeCambios | null {
+  const { antes, despues: d, inscritos: n, salidasArmadas: s } = a
+  if (n === 0) return null
+  const cambios = cambiosQueAfectanALosInscritos(antes, d)
+  if (cambios.length === 0) return null
+
+  const matchPlay = isMatchPlayFormat(d.formato)
+  const losHcp = n == null ? 'Los HCP se recalculan' : plural(n, 'El HCP se recalcula', `Los ${n} HCP se recalculan`)
+  const soloSalida = antes.holeCount === d.holeCount
+  const nombreFormato = formatLabel(d.formato)
+  const pct = pctQueJuega(d)
+
+  const lineas: LineaDeLaHoja[] = []
+  const recalcula = (texto: string) => lineas.push({ tipo: 'recalcula', texto })
+  const partesDelAviso: string[] = []
+  for (const c of cambios) {
+    if (c === 'fecha') partesDelAviso.push(`ahora es el ${fechaEnPalabras(d.fecha) ?? d.fecha}`)
+    if (c === 'cancha') {
+      recalcula(`${losHcp} para la nueva cancha`)
+      recalcula('Cada jugador sigue en su tee si la nueva cancha lo tiene')
+      partesDelAviso.push(`se juega en ${d.canchaNombre ?? 'otra cancha'}`)
+    }
+    if (c === 'hoyos') {
+      if (soloSalida) {
+        recalcula(`La salida pasa al hoyo ${d.hoyoInicio}`)
+        partesDelAviso.push(`se sale por el hoyo ${d.hoyoInicio}`)
+      } else {
+        recalcula(`${losHcp} para ${d.holeCount} hoyos`)
+        partesDelAviso.push(`se juega a ${d.holeCount} hoyos`)
+      }
+    }
+    if (c === 'formato') {
+      recalcula(`El leaderboard pasa a ${nombreFormato}`)
+      partesDelAviso.push(`se juega ${nombreFormato}`)
+    }
+    if (c === 'modalidad') {
+      recalcula(d.modo === 'neto'
+        ? `El leaderboard pasa a ${nombreDelModo('neto')}, con el ${pct} % del HCP`
+        : `El leaderboard pasa a ${nombreDelModo('gross')}: el HCP no cuenta`)
+      partesDelAviso.push(`se juega ${nombreDelModo(d.modo)}`)
+    }
+    if (c === 'hcp_pct') {
+      recalcula(n == null ? `Los HCP de juego pasan al ${pct} %` : `${plural(n, 'El HCP de juego pasa', `Los ${n} HCP de juego pasan`)} al ${pct} %`)
+      partesDelAviso.push(`el HCP de juego es el ${pct} %`)
+    }
+  }
+  lineas.push({
+    tipo: 'no-cambia',
+    texto: s > 0
+      ? (matchPlay ? 'Los matches y las salidas no cambian' : 'Las salidas no cambian')
+      : n == null ? 'Los inscritos siguen inscritos' : plural(n, 'El inscrito sigue inscrito', `Los ${n} siguen inscritos`),
+  })
+
+  const armados = s > 0
+    ? ` y ${s} ${matchPlay ? plural(s, 'match armado', 'matches armados') : plural(s, 'salida armada', 'salidas armadas')}`
+    : ''
+  const contexto = n == null ? 'No pudimos contar los inscritos.' : `Hay ${n} ${plural(n, 'inscrito', 'inscritos')}${armados}.`
+
+  const [titulo, boton] = cambios.length > 1
+    ? [`¿Guardar ${cambios.length} cambios?`, 'Guardar cambios']
+    : tituloYBoton(cambios[0], d, soloSalida, nombreFormato, pct)
+
+  return {
+    titulo, contexto, lineas, boton,
+    avisar: n == null ? 'Avisar a los inscritos' : plural(n, 'Avisar al inscrito', `Avisar a los ${n}`),
+    cambiaElLeaderboard: cambios.includes('formato') || cambios.includes('modalidad'),
+    aviso: `Cambio en ${a.nombreDelTorneo}: ${unirNombres(partesDelAviso)}.`,
+  }
+}
+
+function tituloYBoton(c: CambioQueAfecta, d: LoQueVenLosInscritos, soloSalida: boolean, nombreFormato: string, pct: number): [string, string] {
+  switch (c) {
+    case 'fecha': return ['¿Cambiar la fecha?', 'Cambiar la fecha']
+    case 'cancha': return ['¿Cambiar la cancha?', 'Cambiar la cancha']
+    case 'hoyos': return soloSalida
+      ? [`¿Salir por el hoyo ${d.hoyoInicio}?`, `Salir por el ${d.hoyoInicio}`]
+      : [`¿Cambiar a ${d.holeCount} hoyos?`, `Cambiar a ${d.holeCount}`]
+    case 'formato': return [`¿Cambiar a ${nombreFormato}?`, `Cambiar a ${nombreFormato}`]
+    case 'modalidad': return [`¿Cambiar a ${nombreDelModo(d.modo)}?`, `Cambiar a ${nombreDelModo(d.modo)}`]
+    case 'hcp_pct': return [`¿Cambiar al ${pct} %?`, `Cambiar al ${pct} %`]
+  }
+}
