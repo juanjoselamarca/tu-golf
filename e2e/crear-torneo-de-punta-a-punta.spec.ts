@@ -554,7 +554,8 @@ test('un club de varios recorridos: crear el torneo en Rocas combinando el Roja 
   expect(creado).toMatchObject({ course_id: ficha!.id, hole_count: 18 })
 
   // «Editar torneo» de un torneo combinado a 9 hoyos por el 10 (uno de antes de esta pantalla: crear lo pasa al 1).
-  // Se arma en la base de pruebas (`formato_juego` es la columna que manda: van las dos). «Recorrido» marca la vuelta que se juega (Azul) y elegir otro nueve deja el 10.
+  // Se arma en la base de pruebas (`formato_juego` es la columna que manda: van las dos). «Recorrido» marca la vuelta
+  // que se juega (Azul); elegir otro nueve y guardar deja la ficha de esa vuelta con `hoyo_inicio` en 10.
   const slug = new URL(page.url()).pathname.split('/')[2]
   const { data: porElDiez, error: errPorElDiez } = await adminDePruebas().from('tournaments')
     .update({ hole_count: 9, hoyo_inicio: 10, format: 'scramble', formato_juego: 'scramble' }).eq('slug', slug)
@@ -578,6 +579,15 @@ test('un club de varios recorridos: crear el torneo en Rocas combinando el Roja 
     }
     await ponerTema(page, 'light')
   }
+  await expect(page.getByText('Se sale por el 10 (Back 9).')).toBeVisible()
+  await recorrido.getByRole('button', { name: 'Blanca', exact: true }).click()
+  await expect(recorrido.getByRole('button', { name: 'Blanca', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('button', { name: 'Guardar cambios' }).click()
+  // Roja - Azul pasa a Roja - Blanca (se conserva la ida): Blanca de vuelta, saliendo por el 10.
+  await expect.poll(async () => {
+    const { data } = await adminDePruebas().from('tournaments').select('hole_count, hoyo_inicio, courses(nombre)').eq('slug', slug).single()
+    return data
+  }, { timeout: 15_000 }).toMatchObject({ hole_count: 9, hoyo_inicio: 10, courses: { nombre: expect.stringMatching(/Roja - Blanca/) } })
 })
 
 test('paso «Cancha» de otros clubes: 9 hoyos combinando, Marbella, Las Brisas y la ficha manual de Rocas', async ({ page }) => {
