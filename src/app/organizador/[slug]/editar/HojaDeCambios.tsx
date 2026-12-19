@@ -18,7 +18,7 @@ const lineaStyle: React.CSSProperties = {
   borderBottom: '1px solid var(--border)',
 }
 const lineaQueNoCambiaStyle: React.CSSProperties = { ...lineaStyle, color: 'var(--text-2)' }
-const avisarStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 12, justifyContent: 'space-between', padding: '14px 0 20px' }
+const avisarStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 12, justifyContent: 'space-between', padding: '14px 0 8px' }
 const avisarTituloStyle: React.CSSProperties = { margin: 0, fontSize: 16, fontWeight: 500, color: 'var(--text)' }
 const avisarDetalleStyle: React.CSSProperties = { margin: '2px 0 0', fontSize: 14, color: 'var(--text-2)' }
 const botonesStyle: React.CSSProperties = { display: 'flex', gap: 12 }
@@ -36,7 +36,17 @@ export function HojaDeCambios({ hoja, guardando, onCancelar, onConfirmar }: {
   // Encendido: lo normal con inscritos es avisarles (el switch dorado del mockup).
   const [avisar, setAvisar] = useState(true)
   return (
-    <BottomSheet abierto={hoja != null} onCerrar={onCancelar} etiqueta={hoja?.titulo ?? 'Cambios'}>
+    // Los botones van en el pie pegado de la hoja: con muchas líneas en un teléfono bajo (320×568) la lista se desplaza
+    // por debajo y «Cancelar» / confirmar quedan siempre a la vista.
+    <BottomSheet abierto={hoja != null} onCerrar={onCancelar} etiqueta={hoja?.titulo ?? 'Cambios'} pie={hoja && (
+      <div style={botonesStyle}>
+        <button type="button" onClick={onCancelar} style={cancelarStyle}>Cancelar</button>
+        <button type="button" onClick={() => onConfirmar(avisar)} disabled={guardando}
+          style={{ ...botonDeOroStyle(true, guardando), flex: 1.6 }}>
+          {guardando ? 'Guardando…' : hoja.boton}
+        </button>
+      </div>
+    )}>
       {hoja && (
         <div data-testid="hoja-de-cambios">
           <h2 style={tituloStyle}>{hoja.titulo}</h2>
@@ -56,13 +66,6 @@ export function HojaDeCambios({ hoja, guardando, onCancelar, onConfirmar }: {
               <p style={avisarDetalleStyle}>Por WhatsApp, con el cambio</p>
             </div>
             <Toggle checked={avisar} onChange={setAvisar} ariaLabel={`${hoja.avisar} por WhatsApp`} />
-          </div>
-          <div style={botonesStyle}>
-            <button type="button" onClick={onCancelar} style={cancelarStyle}>Cancelar</button>
-            <button type="button" onClick={() => onConfirmar(avisar)} disabled={guardando}
-              style={{ ...botonDeOroStyle(true, guardando), flex: 1.6 }}>
-              {guardando ? 'Guardando…' : hoja.boton}
-            </button>
           </div>
         </div>
       )}
