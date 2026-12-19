@@ -3,10 +3,12 @@
 // Hasta el 10-dic-2026 la pantalla era un hero navy forzado a `data-theme="dark"`; ahí los avisos
 // usaban `var(--double)` (el rojo del doble bogey, DESIGN.md §3) y daban 3,03:1 / 3,57:1, bajo AA.
 // Desde el 10-dic la pantalla sigue el estándar del panel del organizador: tokens con modo de color
-// tri-state, sin hero, y cada aviso vive dentro de una tarjeta `var(--bg-surface)`. El canario fija:
+// tri-state, sin hero. Desde el 19-dic (PR 11b) usa los tres pasos de crear: sin tarjeta, sobre el fondo
+// de la página `var(--bg)`. El error de un campo va pelado sobre `--bg`; el error general va en un aviso
+// teñido `--error-bg` (rgba) compositado sobre `--bg`. El canario fija:
 //  1. que la pantalla ya no fuerza `data-theme="dark"` (si vuelve el hero, el fondo cambia y esto
 //     hay que remedirlo);
-//  2. que `--error-fg` alcanza AA sobre `--bg-surface` en los dos temas;
+//  2. que `--error-fg` alcanza AA sobre los dos fondos reales en los dos temas (el tinte, compositado);
 //  3. que `var(--double)` no reaparece y que se usan los tokens de error.
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
@@ -54,20 +56,42 @@ function ratio(a: RGB, b: RGB): number {
   return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)
 }
 
-/** Fondo real del aviso: la tarjeta del panel, que la pantalla pinta con `var(--bg-surface)`. */
-function fondoDeLaTarjeta(tema: 'light' | 'dark'): RGB {
-  expect(FORM).toMatch(/background: 'var\(--bg-surface\)'/)
-  return hexARgb(token('bg-surface', tema))
+/** Fondo de la página: el editor pinta su contenedor con `var(--bg)` (como crear). */
+function fondoDeLaPagina(tema: 'light' | 'dark'): RGB {
+  expect(FORM).toMatch(/background: 'var\(--bg\)'/)
+  return hexARgb(token('bg', tema))
 }
 
-describe('avisos de error de editar torneo sobre la tarjeta del panel', () => {
+/** Valor rgba() de un token (mismo criterio de cascada que `token`). */
+function tokenRgba(nombre: string, tema: 'light' | 'dark'): [number, number, number, number] {
+  const corte = CSS.indexOf('[data-theme="dark"] {')
+  expect(corte).toBeGreaterThan(0)
+  const re = () => new RegExp(`--${nombre}:[ ]*rgba\\(([\\d.]+),\\s*([\\d.]+),\\s*([\\d.]+),\\s*([\\d.]+)\\)`)
+  const m = (tema === 'dark' ? CSS.slice(corte).match(re()) : null) ?? CSS.slice(0, corte).match(re())
+  if (!m) throw new Error(`token --${nombre} (${tema}) no es rgba() en globals.css`)
+  return [Number(m[1]), Number(m[2]), Number(m[3]), Number(m[4])]
+}
+
+/** Fondo del aviso de error: el tinte `--error-bg` compositado sobre la página. */
+function fondoDelAvisoDeError(tema: 'light' | 'dark'): RGB {
+  expect(FORM).toMatch(/background: error \? 'var\(--error-bg\)'/)
+  const [r, g, b, a] = tokenRgba('error-bg', tema)
+  const base = fondoDeLaPagina(tema)
+  return [r, g, b].map((c, i) => Math.round(c * a + base[i] * (1 - a))) as RGB
+}
+
+describe('avisos de error de editar torneo sobre sus fondos reales', () => {
   it('la pantalla no fuerza el tema oscuro: sigue el modo de color del usuario', () => {
     expect(FORM).not.toMatch(/data-theme/)
   })
 
   for (const tema of ['light', 'dark'] as const) {
-    it(`--error-fg alcanza AA sobre la tarjeta (tema ${tema})`, () => {
-      const r = ratio(hexARgb(token('error-fg', tema)), fondoDeLaTarjeta(tema))
+    it(`--error-fg alcanza AA bajo un campo, sobre la página (tema ${tema})`, () => {
+      const r = ratio(hexARgb(token('error-fg', tema)), fondoDeLaPagina(tema))
+      expect(r).toBeGreaterThanOrEqual(4.5)
+    })
+    it(`--error-fg alcanza AA en el aviso de error, sobre el tinte compositado (tema ${tema})`, () => {
+      const r = ratio(hexARgb(token('error-fg', tema)), fondoDelAvisoDeError(tema))
       expect(r).toBeGreaterThanOrEqual(4.5)
     })
   }
