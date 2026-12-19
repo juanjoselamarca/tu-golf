@@ -127,12 +127,12 @@ test('sin señal, agregar la lista avisa y no pierde lo pegado; con señal se ag
  * Hoja de cambios y lo que queda tras guardar, a 390 y 320 px, en claro y oscuro. El tema va por el menú (`ponerTema`):
  * poner `data-theme` a mano dejaba el Navbar en claro (no se entera del cambio) y la captura mentía.
  */
-async function capturarHoja(page: Page, nombre: string, anchos: readonly number[] = [390, 320]) {
+async function capturarHoja(page: Page, nombre: string, anchos: readonly number[] = [390, 320], alto = 844) {
   const carpeta = process.env.TOQUES_CAPTURAS
   if (!carpeta) return
   const telefono = page.viewportSize()
   for (const ancho of anchos) {
-    await page.setViewportSize({ width: ancho, height: 844 })
+    await page.setViewportSize({ width: ancho, height: alto })
     for (const [t, sufijo] of [['light', 'claro'], ['dark', 'oscuro']] as const) {
       await ponerTema(page, t)
       await page.waitForTimeout(400)
@@ -163,7 +163,7 @@ async function capturarHojaSinCuentaDeInscritos(page: Page) {
   await expect(page.locator('#editar-nombre')).toHaveValue(RENOMBRADO, { timeout: 30_000 })
   await page.getByRole('button', { name: 'Gross', exact: true }).click()
   await page.getByRole('button', { name: 'Guardar cambios' }).click()
-  const hoja = page.getByTestId('hoja-de-cambios')
+  const hoja = page.getByRole('dialog').filter({ has: page.getByTestId('hoja-de-cambios') })
   await expect(hoja).toContainText('No pudimos contar los inscritos.', { timeout: 10_000 })
   await capturarHoja(page, 'punta-hoja-inscritos-null')
   await hoja.getByRole('button', { name: 'Cancelar' }).click()
@@ -176,7 +176,7 @@ async function capturarHojaSinCuentaDeInscritos(page: Page) {
  * (`page.route`): el torneo no cambia para los tests que siguen.
  */
 async function hojaPeorCasoYEstadosTrasGuardar(page: Page) {
-  const hoja = page.getByTestId('hoja-de-cambios')
+  const hoja = page.getByRole('dialog').filter({ has: page.getByTestId('hoja-de-cambios') })
   const abrirEditar = async () => {
     await page.goto(`/organizador/${slug}/editar`)
     await expect(page.locator('#editar-nombre')).toHaveValue(RENOMBRADO, { timeout: 30_000 })
@@ -189,7 +189,7 @@ async function hojaPeorCasoYEstadosTrasGuardar(page: Page) {
   await page.getByRole('button', { name: 'Guardar cambios' }).click()
   await expect(hoja.getByRole('heading', { name: '¿Cambiar la fecha?' })).toBeVisible({ timeout: 10_000 })
   await expect(hoja).toContainText(/Se juega el /)
-  await capturarHoja(page, 'punta-hoja-solo-fecha', [320])
+  await capturarHoja(page, 'punta-hoja-solo-fecha', [320], 640)
   await hoja.getByRole('button', { name: 'Cancelar' }).click()
 
   // Peor caso: fecha, cancha, hoyos, formato y modalidad → 7 líneas.
@@ -204,12 +204,17 @@ async function hojaPeorCasoYEstadosTrasGuardar(page: Page) {
   await page.getByRole('button', { name: 'Guardar cambios' }).click()
   await expect(hoja.getByRole('heading', { name: '¿Guardar 5 cambios?' })).toBeVisible({ timeout: 10_000 })
   await expect(hoja.locator('li')).toHaveCount(7)
-  await capturarHoja(page, 'punta-hoja-peor-caso', [320])
-  const confirmar = hoja.getByRole('button', { name: 'Guardar cambios' })
-  await confirmar.scrollIntoViewIfNeeded()
-  await expect(confirmar).toBeInViewport()
-  await expect(hoja.getByRole('button', { name: 'Cancelar' })).toBeInViewport()
-  await capturarHoja(page, 'punta-hoja-peor-caso-abajo', [320])
+  // En un teléfono bajo los botones van pegados al pie de la hoja: a la vista sin desplazar; la lista pasa por debajo.
+  for (const alto of [640, 568]) {
+    await page.setViewportSize({ width: 320, height: alto })
+    await hoja.evaluate((el) => { el.scrollTop = 0 })
+    await expect(hoja.getByRole('button', { name: 'Guardar cambios' })).toBeInViewport({ ratio: 1 })
+    await expect(hoja.getByRole('button', { name: 'Cancelar' })).toBeInViewport({ ratio: 1 })
+    await capturarHoja(page, `punta-hoja-peor-caso-${alto}`, [320], alto)
+    await hoja.evaluate((el) => { el.scrollTop = el.scrollHeight })
+    await capturarHoja(page, `punta-hoja-peor-caso-${alto}-abajo`, [320], alto)
+  }
+  await page.setViewportSize({ width: 320, height: 640 })
   await hoja.getByRole('button', { name: 'Cancelar' }).click()
 
   // Tras guardar con tees sin equivalente y aviso: los dos avisos y WhatsApp a la vista. Luego, editando otra vez.
@@ -222,12 +227,12 @@ async function hojaPeorCasoYEstadosTrasGuardar(page: Page) {
   await expect(page.getByText(/Vuelve a elegir el tee de 2 jugadores/)).toBeVisible({ timeout: 10_000 })
   await expect(page.getByRole('link', { name: 'Avisar por WhatsApp' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Guardar cambios' })).toHaveCount(0)
-  await capturarHoja(page, 'punta-tras-guardar-tees-y-whatsapp', [320])
+  await capturarHoja(page, 'punta-tras-guardar-tees-y-whatsapp', [320], 640)
   await page.locator('#editar-nombre').fill(`${RENOMBRADO} 2`)
   await expect(page.getByRole('button', { name: 'Guardar cambios' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Avisar por WhatsApp' })).toBeVisible()
   await page.getByRole('button', { name: 'Guardar cambios' }).scrollIntoViewIfNeeded()
-  await capturarHoja(page, 'punta-tras-guardar-editando', [320])
+  await capturarHoja(page, 'punta-tras-guardar-editando', [320], 640)
   await page.unroute(edicion)
   await page.setViewportSize({ width: 390, height: 844 })
 }
@@ -273,7 +278,7 @@ test('editar el torneo ya creado guarda el cambio, y el hándicap de juego se ca
   await page.getByRole('button', { name: 'Guardar cambios' }).click()
 
   // Ya hay inscritos (la lista pegada): cambiar el % los afecta y abre la hoja de cambios (pantalla 13) antes de guardar.
-  const hojaDeCambios = page.getByTestId('hoja-de-cambios')
+  const hojaDeCambios = page.getByRole('dialog').filter({ has: page.getByTestId('hoja-de-cambios') })
   await expect(hojaDeCambios.getByRole('heading', { name: '¿Cambiar al 85 %?' })).toBeVisible({ timeout: 10_000 })
   await expect(hojaDeCambios).toContainText(/Hay \d+ inscritos/)
   await expect(hojaDeCambios).toContainText(/HCP de juego pasan al 85 %/)
