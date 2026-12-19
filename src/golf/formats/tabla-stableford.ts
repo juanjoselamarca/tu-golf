@@ -32,6 +32,29 @@ export function juegaConPuntosPropios(torneo: TorneoConTablaStableford | null | 
   return !sonPuntosOficiales(tablaStablefordDelTorneo(torneo))
 }
 
+/** Lo que se agrega al nombre del formato cuando el torneo juega con su tabla («Stableford · puntos propios»). */
+export const COPY_PUNTOS_PROPIOS = 'puntos propios'
+
+/**
+ * El nombre del formato tal como se muestra, más « · puntos propios» si el torneo juega con su tabla (ficha, invitación,
+ * cabecera del board). Con la oficial u otro formato, la etiqueta tal cual.
+ */
+export function conPuntosPropios(etiqueta: string, torneo: TorneoConTablaStableford | null | undefined): string {
+  return juegaConPuntosPropios(torneo) ? `${etiqueta} · ${COPY_PUNTOS_PROPIOS}` : etiqueta
+}
+
+/**
+ * La tabla de una RONDA LIBRE: `rondas_libres.stableford_points`, que `startTournament` copia del torneo al crear la
+ * tarjeta de cada grupo (migración 20261219130000). Una ronda libre suelta (null), una base sin la columna, un valor
+ * inválido u otro formato: la oficial. Misma regla que `tablaStablefordDelTorneo`: la ronda también tiene
+ * `formato_juego` y `stableford_points`.
+ */
+export function tablaStablefordDeLaRonda(
+  ronda: { formato_juego?: string | null; stableford_points?: unknown } | null | undefined,
+): TablaStableford {
+  return tablaStablefordDelTorneo(ronda ? { formato_juego: ronda.formato_juego ?? null, stableford_points: ronda.stableford_points } : null)
+}
+
 type ConfigConTabla = {
   format?: string | null
   stableford_config?: { points_table?: Partial<TablaStableford> | null } | null

@@ -11,7 +11,7 @@
 
 import { indicesDePerfil } from '@/lib/data/indices-de-perfil'
 import { nombresDePerfil } from '@/lib/data/nombres-de-perfil'
-import { tablaStablefordDelTorneo } from '@/golf/formats/tabla-stableford'
+import { conPuntosPropios, tablaStablefordDelTorneo } from '@/golf/formats/tabla-stableford'
 import { boardPublicoRondaLibre, etiquetaDelFormato, gwiDelBoardPublico, torneoPublicaNetoCompleto, vistaPublica, type VistaPublica } from '@/lib/data/tournaments/vista-publica'
 import { AvisoSoloBruto } from './components/AvisoSoloBruto'
 import TournamentTabs from '@/components/TournamentTabs'
@@ -504,7 +504,7 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
             courseHoles={courseHoles}
             courseHolesByRound={courseHolesByRound}
             courseName={tournament?.courses?.nombre}
-            formatLabel={etiquetaDelFormato(vista, formatoJuego, modoJuego)}
+            formatLabel={conPuntosPropios(etiquetaDelFormato(vista, formatoJuego, modoJuego), tournament)}
             etiquetaHcpPct={tournament ? etiquetaHcpPct(hcpPctDelTorneo(tournament)) : null}
             tablaStableford={tablaStablefordDelTorneo(tournament)}
           />

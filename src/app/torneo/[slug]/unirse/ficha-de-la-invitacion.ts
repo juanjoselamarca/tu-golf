@@ -9,6 +9,7 @@ import { clubVM, type ClubVM } from '@/lib/mi-golf/vm-comun'
 import { fechaCorta } from '@/lib/fecha-chile'
 import { FORMAT_META, formatLabel, sufijoDeModalidad, type FormatoJuego } from '@/golf/core/rules'
 import { resolveFormatoJuego } from '@/golf/formats'
+import { conPuntosPropios } from '@/golf/formats/tabla-stableford'
 import { rotuloDelNueve } from '@/golf/torneo/nueve-del-torneo'
 import type { JoinInfoTournament } from '@/lib/data/tournaments/joinFlow'
 import type { CapacityInfo } from '@/lib/data/tournaments/enrollPlayer'
@@ -74,7 +75,7 @@ export function fichaDeLaInvitacion(
   if (cuando) filas.push({ clave: 'Cuándo', tipo: 'texto', valor: cuando })
   const donde = dondeDelTorneo(club, rotuloDelNueve(t))
   if (donde) filas.push({ clave: 'Dónde', tipo: 'texto', valor: donde })
-  filas.push({ clave: 'Formato', tipo: 'texto', valor: formatoDelTorneo(formato, t.modo_juego) })
+  filas.push({ clave: 'Formato', tipo: 'texto', valor: conPuntosPropios(formatoDelTorneo(formato, t.modo_juego), t) })
   if (datos.equipos) filas.push({ clave: 'Equipos', tipo: 'equipos', ...datos.equipos })
   if (capacity?.maxPlayers != null && capacity.maxPlayers > 0) {
     filas.push({ clave: 'Cupos', tipo: 'cupos', inscritos: capacity.approved, maximo: capacity.maxPlayers })

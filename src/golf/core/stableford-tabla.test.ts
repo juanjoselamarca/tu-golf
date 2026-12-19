@@ -8,7 +8,7 @@ import {
   sonPuntosOficiales,
 } from './stableford-score'
 import { calcularResumenRonda, puntosStablefordHoyo } from './scoring'
-import { tablaStablefordDelTorneo, tablaParaGuardar, tablaPropiaDelBorrador, juegaConPuntosPropios } from '../formats/tabla-stableford'
+import { tablaStablefordDelTorneo, tablaParaGuardar, tablaPropiaDelBorrador, juegaConPuntosPropios, conPuntosPropios, tablaStablefordDeLaRonda } from '../formats/tabla-stableford'
 
 /** Tabla propia que se aleja de la oficial en cada escalón: el birdie vale el doble que el par y el bogey nada. */
 const PROPIA = { albatross_or_better: 8, eagle: 6, birdie: 4, par: 2, bogey: 0, double_or_worse: 0 } as const
@@ -135,5 +135,25 @@ describe('tablaPropiaDelBorrador / juegaConPuntosPropios', () => {
     expect(juegaConPuntosPropios({ formato_juego: 'stableford', stableford_points: { ...TABLA_STABLEFORD_OFICIAL } })).toBe(false)
     expect(juegaConPuntosPropios({ formato_juego: 'stableford' })).toBe(false)
     expect(juegaConPuntosPropios({ formato_juego: 'stroke_play', stableford_points: PROPIA_CRECIENTE })).toBe(false)
+  })
+})
+
+describe('conPuntosPropios', () => {
+  it('nombra «puntos propios» junto al formato solo si el torneo juega con su tabla', () => {
+    expect(conPuntosPropios('Stableford', { formato_juego: 'stableford', stableford_points: PROPIA_CRECIENTE })).toBe('Stableford · puntos propios')
+    expect(conPuntosPropios('Stableford', { formato_juego: 'stableford', stableford_points: null })).toBe('Stableford')
+    expect(conPuntosPropios('Stableford', { formato_juego: 'stableford' })).toBe('Stableford')
+    expect(conPuntosPropios('Stroke Play', { formato_juego: 'stroke_play', stableford_points: PROPIA_CRECIENTE })).toBe('Stroke Play')
+  })
+})
+
+describe('tablaStablefordDeLaRonda', () => {
+  it('la tabla copiada a la ronda manda en Stableford; sin columna, null, inválida u otro formato: la oficial', () => {
+    expect(tablaStablefordDeLaRonda({ formato_juego: 'stableford', stableford_points: PROPIA_CRECIENTE })).toEqual(PROPIA_CRECIENTE)
+    expect(tablaStablefordDeLaRonda({ formato_juego: 'stableford' })).toEqual(TABLA_STABLEFORD_OFICIAL)
+    expect(tablaStablefordDeLaRonda({ formato_juego: 'stableford', stableford_points: null })).toEqual(TABLA_STABLEFORD_OFICIAL)
+    expect(tablaStablefordDeLaRonda({ formato_juego: 'stableford', stableford_points: PROPIA })).toEqual(TABLA_STABLEFORD_OFICIAL)
+    expect(tablaStablefordDeLaRonda({ formato_juego: 'stroke_play', stableford_points: PROPIA_CRECIENTE })).toEqual(TABLA_STABLEFORD_OFICIAL)
+    expect(tablaStablefordDeLaRonda(null)).toEqual(TABLA_STABLEFORD_OFICIAL)
   })
 })
