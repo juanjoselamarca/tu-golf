@@ -124,23 +124,50 @@ test('sin señal, agregar la lista avisa y no pierde lo pegado; con señal se ag
 })
 
 /**
- * «Si lo necesitas» queda bajo el pliegue a 390 px (y tras la barra fija de «Revisar e iniciar»): con
- * `TOQUES_CAPTURAS`, la sección sola en claro y oscuro, para ver la fila «Hándicap de juego» (evidencia del PR).
+ * Hoja de cambios y lo que queda tras guardar, a 390 y 320 px, en claro y oscuro. El tema va por el menú (`ponerTema`):
+ * poner `data-theme` a mano dejaba el Navbar en claro (no se entera del cambio) y la captura mentía.
  */
-/** La hoja de cambios es modal: el tema se cambia directo en el documento (el menú queda detrás), a 390 px. */
 async function capturarHoja(page: Page, nombre: string) {
   const carpeta = process.env.TOQUES_CAPTURAS
   if (!carpeta) return
   const telefono = page.viewportSize()
-  await page.setViewportSize({ width: 390, height: 844 })
-  const tema = await page.evaluate(() => document.documentElement.getAttribute('data-theme'))
-  for (const [t, sufijo] of [['light', 'claro'], ['dark', 'oscuro']] as const) {
-    await page.evaluate((x) => document.documentElement.setAttribute('data-theme', x), t)
-    await page.waitForTimeout(400)
-    await page.screenshot({ path: `${carpeta}/${nombre}-${sufijo}.png` })
+  for (const ancho of [390, 320]) {
+    await page.setViewportSize({ width: ancho, height: 844 })
+    for (const [t, sufijo] of [['light', 'claro'], ['dark', 'oscuro']] as const) {
+      await ponerTema(page, t)
+      await page.waitForTimeout(400)
+      await page.screenshot({ path: `${carpeta}/${nombre}-${ancho}-${sufijo}.png` })
+    }
   }
-  await page.evaluate((x) => { if (x) document.documentElement.setAttribute('data-theme', x) }, tema)
+  await ponerTema(page, 'light')
   if (telefono) await page.setViewportSize(telefono)
+}
+
+/**
+ * «Si lo necesitas» queda bajo el pliegue a 390 px (y tras la barra fija de «Revisar e iniciar»): con
+ * `TOQUES_CAPTURAS`, la sección sola en claro y oscuro, para ver la fila «Hándicap de juego» (evidencia del PR).
+ */
+/**
+ * Evidencia de la hoja cuando no se pudieron contar los inscritos (`inscritos: null`): la cuenta falla de verdad solo
+ * si la base falla, así que para la captura se reescribe ese número en la página que llega. Solo con `TOQUES_CAPTURAS`.
+ */
+async function capturarHojaSinCuentaDeInscritos(page: Page) {
+  if (!process.env.TOQUES_CAPTURAS) return
+  const ruta = `**/organizador/${slug}/editar`
+  await page.route(ruta, async (route) => {
+    const res = await route.fetch()
+    const html = (await res.text()).replace(/(\\?"inscritos\\?":)\d+/g, '$1null')
+    await route.fulfill({ response: res, body: html })
+  })
+  await page.goto(`/organizador/${slug}/editar`)
+  await expect(page.locator('#editar-nombre')).toHaveValue(RENOMBRADO, { timeout: 30_000 })
+  await page.getByRole('button', { name: 'Gross', exact: true }).click()
+  await page.getByRole('button', { name: 'Guardar cambios' }).click()
+  const hoja = page.getByTestId('hoja-de-cambios')
+  await expect(hoja).toContainText('No pudimos contar los inscritos.', { timeout: 10_000 })
+  await capturarHoja(page, 'punta-hoja-inscritos-null')
+  await hoja.getByRole('button', { name: 'Cancelar' }).click()
+  await page.unroute(ruta)
 }
 
 async function capturarSiLoNecesitas(page: Page, nombre: string) {
@@ -192,6 +219,8 @@ test('editar el torneo ya creado guarda el cambio, y el hándicap de juego se ca
   await capturarHoja(page, 'punta-hoja-de-cambios')
   const avisar = hojaDeCambios.getByRole('switch', { name: /^Avisar a los \d+ por WhatsApp$/ })
   await expect(avisar).toHaveAttribute('aria-checked', 'true')
+  // Con guante: el switch se toca en 44 px de alto (el riel de 28 va adentro).
+  expect((await avisar.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44)
   await hojaDeCambios.getByRole('button', { name: 'Cambiar al 85 %' }).click()
   await expect.poll(async () => (await torneosConNombre(RENOMBRADO)).length, { timeout: 20_000 }).toBe(1)
   expect(await hcpPctDelTorneo()).toBe(85)
@@ -202,7 +231,33 @@ test('editar el torneo ya creado guarda el cambio, y el hándicap de juego se ca
   const href = decodeURIComponent((await whatsapp.getAttribute('href')) ?? '')
   expect(href).toContain(`Cambio en ${RENOMBRADO}: el HCP de juego es el 85 %.`)
   expect(href).toContain(`/torneo/${slug}`)
+  // Guardado y sin tocar nada más: avisar o volver; «Guardar cambios» no está hasta que se vuelva a editar.
+  await expect(page.getByRole('button', { name: 'Guardar cambios' })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Volver al torneo' })).toBeVisible()
   await capturarHoja(page, 'punta-editar-avisar-whatsapp')
+
+  // Varios cambios a la vez (fecha y modalidad): una hoja que los junta. Se cancela: nada se guarda.
+  await page.locator('#editar-fecha').fill(fechaEn(12))
+  await page.getByRole('button', { name: 'Gross', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Guardar cambios' })).toBeVisible()
+  await page.getByRole('button', { name: 'Guardar cambios' }).click()
+  await expect(hojaDeCambios.getByRole('heading', { name: '¿Guardar 2 cambios?' })).toBeVisible({ timeout: 10_000 })
+  await capturarHoja(page, 'punta-hoja-varios-cambios')
+  await hojaDeCambios.getByRole('button', { name: 'Cancelar' }).click()
+  await expect(hojaDeCambios).toHaveCount(0)
+
+  // Cambio de cancha (otra de la lista real): la hoja dice que los HCP se recalculan. Se cancela.
+  await page.goto(`/organizador/${slug}/editar`)
+  await expect(page.locator('#editar-nombre')).toHaveValue(RENOMBRADO, { timeout: 30_000 })
+  const canchaActual = await page.locator('#editar-cancha').inputValue()
+  await page.locator('#editar-cancha').fill('Club')
+  await page.locator('#editar-canchas button').filter({ hasNotText: canchaActual }).first().click()
+  await page.getByRole('button', { name: 'Guardar cambios' }).click()
+  await expect(hojaDeCambios.getByRole('heading', { name: '¿Cambiar la cancha?' })).toBeVisible({ timeout: 10_000 })
+  await expect(hojaDeCambios).toContainText(/HCP se recalculan para la nueva cancha/)
+  await capturarHoja(page, 'punta-hoja-cambio-de-cancha')
+  await hojaDeCambios.getByRole('button', { name: 'Cancelar' }).click()
+  await capturarHojaSinCuentaDeInscritos(page)
 
   // De vuelta en el panel: 85 % sin «sugerido» (lo eligió el organizador).
   await page.goto(`/organizador/${slug}/jugadores`)
