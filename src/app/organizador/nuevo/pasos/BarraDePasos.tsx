@@ -5,15 +5,24 @@
 // «Paso N de 3 · <título>» y la barra de tres segmentos (diseño v4): dorado el actual, oscuros los que ya pasó y grises
 // los que vienen. Cada segmento es un botón de 44 px de alto: se puede saltar a cualquier paso (ningún paso obliga a
 // recorrer los otros; repetir un torneo o corregir lo que falta en otro paso no cuesta tres «Siguiente»).
+//
+// «Editar torneo» (modo `pestanas`, revisión Fable 11b): editar es acceso libre, no un recorrido. Los tres nombres van
+// como pestañas tocables (tablist): la activa en oro con subrayado de 2 px, las otras en secundario, y un punto de error
+// en la del paso que tiene uno. Crear no pasa el modo y queda idéntico.
 
 import { PASOS, pasoPorClave, type ClaveDePaso } from './pasos'
 
-export function BarraDePasos({ actual, onIr, etiqueta = 'Pasos para crear el torneo' }: {
+export function BarraDePasos({ actual, onIr, etiqueta = 'Pasos para crear el torneo', modo = 'pasos', pasosConError = [] }: {
   actual: ClaveDePaso
   onIr: (paso: ClaveDePaso) => void
   /** «Editar torneo» usa los mismos pasos: la barra dice para qué son. */
   etiqueta?: string
+  /** `pestanas`: los tres nombres tocables, sin «Paso N de 3» (editar). Por defecto, la barra de crear. */
+  modo?: 'pasos' | 'pestanas'
+  /** Solo con `pestanas`: los pasos con un error de validación llevan un punto. */
+  pasosConError?: readonly ClaveDePaso[]
 }) {
+  if (modo === 'pestanas') return <Pestanas actual={actual} onIr={onIr} etiqueta={etiqueta} pasosConError={pasosConError} />
   const paso = pasoPorClave(actual)
   return (
     <nav aria-label={etiqueta} style={contenedorStyle}>
@@ -71,3 +80,73 @@ const botonStyle: React.CSSProperties = {
 }
 
 const segmentoStyle: React.CSSProperties = { display: 'block', width: '100%', height: 5, borderRadius: 3 }
+
+function Pestanas({ actual, onIr, etiqueta, pasosConError }: {
+  actual: ClaveDePaso
+  onIr: (paso: ClaveDePaso) => void
+  etiqueta: string
+  pasosConError: readonly ClaveDePaso[]
+}) {
+  // Flechas izquierda/derecha: la pestaña vecina, con activación automática (patrón de pestañas WAI-ARIA).
+  const mover = (ev: React.KeyboardEvent<HTMLButtonElement>, i: number) => {
+    const d = ev.key === 'ArrowRight' ? 1 : ev.key === 'ArrowLeft' ? -1 : 0
+    if (!d) return
+    ev.preventDefault()
+    const destino = PASOS[(i + d + PASOS.length) % PASOS.length].clave
+    onIr(destino)
+    ev.currentTarget.parentElement?.querySelector<HTMLButtonElement>(`[data-testid="paso-${destino}"]`)?.focus()
+  }
+  return (
+    <div role="tablist" aria-label={etiqueta} style={pestanasStyle}>
+      {PASOS.map((p, i) => {
+        const activa = p.clave === actual
+        const conError = pasosConError.includes(p.clave)
+        return (
+          <button
+            key={p.clave}
+            type="button"
+            role="tab"
+            aria-selected={activa}
+            tabIndex={activa ? 0 : -1}
+            aria-label={conError ? `${p.titulo}, con un error` : undefined}
+            data-testid={`paso-${p.clave}`}
+            onClick={() => onIr(p.clave)}
+            onKeyDown={(ev) => mover(ev, i)}
+            style={{
+              ...pestanaStyle,
+              color: activa ? 'var(--brand-on-bg)' : 'var(--text-2)',
+              fontWeight: activa ? 700 : 500,
+              borderBottom: `2px solid ${activa ? 'var(--brand-on-bg)' : 'transparent'}`,
+            }}
+          >
+            {p.titulo}
+            {conError && <span aria-hidden="true" data-testid={`paso-${p.clave}-error`} style={puntoDeErrorStyle} />}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+// Una línea fina bajo las tres pestañas; la activa la tapa con su subrayado de 2 px.
+const pestanasStyle: React.CSSProperties = { display: 'flex', gap: 4, borderBottom: '1px solid var(--border)' }
+
+// 15 px a 390; baja hasta 13 px en 320 para que «Cómo se juega» no se corte.
+const pestanaStyle: React.CSSProperties = {
+  appearance: 'none',
+  flex: '1 1 auto',
+  display: 'inline-flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  gap: 6,
+  minHeight: 44,
+  margin: '0 0 -1px',
+  padding: '0 4px',
+  border: 'none',
+  background: 'transparent',
+  fontSize: 'clamp(13px, 4vw, 15px)',
+  whiteSpace: 'nowrap',
+  cursor: 'pointer',
+}
+
+const puntoDeErrorStyle: React.CSSProperties = { width: 8, height: 8, borderRadius: '50%', background: 'var(--error-fg)', flexShrink: 0 }

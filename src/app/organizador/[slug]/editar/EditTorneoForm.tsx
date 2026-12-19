@@ -141,7 +141,7 @@ export default function EditTorneoForm({ tournament, courses }: Props) {
         {/* Sin <form>, como crear: Enter en «Buscar cancha» o en cualquier campo no guarda el torneo (revisión Fable 11b). */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
           {e.motivoTarjetas && <Aviso tono="aviso">{e.motivoTarjetas}</Aviso>}
-          <BarraDePasos actual={e.paso} onIr={setPaso} etiqueta="Pasos para editar el torneo" />
+          <BarraDePasos actual={e.paso} onIr={setPaso} etiqueta="Pasos para editar el torneo" modo="pestanas" pasosConError={e.pasosConError} />
 
           <DraftFieldErrorsContext.Provider value={e.errores}>
             {e.paso === 'basico' && (

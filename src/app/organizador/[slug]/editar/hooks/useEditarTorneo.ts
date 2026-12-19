@@ -186,6 +186,9 @@ export function useEditarTorneo(tournament: TorneoParaEditar, courses: readonly 
     setErrores((e) => (CAMPO.equipos in e ? Object.fromEntries(Object.entries(e).filter(([k]) => k !== CAMPO.equipos)) : e))
   }
 
+  /** Los pasos con un error a la vista: su pestaña lleva un punto (`BarraDePasos` en modo pestañas). */
+  const pasosConError = [...new Set(Object.keys(errores).map(pasoDelCampo))]
+
   /** Valida; con errores, lleva al primer paso que tiene uno (`pasoDelCampo`) y devuelve false. */
   const validar = (): boolean => {
     setErrorGeneral(null); setAvisoDeTeesConError(null)
@@ -277,7 +280,7 @@ export function useEditarTorneo(tournament: TorneoParaEditar, courses: readonly 
   const cerrarHoja = () => setHoja(null)
 
   return {
-    config, applyChange, errores, paso, setPaso, format, formatos, modo, conservaNeto,
+    config, applyChange, errores, pasosConError, paso, setPaso, format, formatos, modo, conservaNeto,
     motivoModalidadFija, motivoEquiposFijos, equipos, renombrarEquipo, equiposEditables,
     opcionHoyos, avisoDeTeesConError, loading, guardar, canchaNombre,
     estructuraBloqueada, motivoFormatoFijo, canchaBloqueada, motivoCanchaFija, motivoHoyosFijos, motivoTarjetas, hasScores, errorGeneral, avisoTrasGuardar,

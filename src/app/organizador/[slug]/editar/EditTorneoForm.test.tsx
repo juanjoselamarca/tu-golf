@@ -60,7 +60,7 @@ afterEach(() => { window.location.hash = '' })
 describe('EditTorneoForm — los tres pasos de crear', () => {
   it('abre en «Lo básico», con la barra de pasos de la edición', () => {
     render(<EditTorneoForm tournament={torneo('draft')} courses={[]} />)
-    expect(screen.getByRole('navigation', { name: 'Pasos para editar el torneo' })).toBeTruthy()
+    expect(screen.getByRole('tablist', { name: 'Pasos para editar el torneo' })).toBeTruthy()
     expect((screen.getByLabelText('Nombre del torneo') as HTMLInputElement).value).toBe('Padre-Hijo')
     expect((screen.getByLabelText('Fecha') as HTMLInputElement).value).toBe('2026-12-10')
     irA('cancha')
@@ -68,6 +68,40 @@ describe('EditTorneoForm — los tres pasos de crear', () => {
     expect(screen.getByText('C.G. La Dehesa')).toBeTruthy()
     irA('como')
     expect(screen.getByText('Formato')).toBeTruthy()
+  })
+
+  it('los tres pasos son pestañas tocables con su nombre (acceso libre: editar no es lineal)', () => {
+    render(<EditTorneoForm tournament={torneo('draft')} courses={[]} />)
+    const tabs = screen.getAllByRole('tab')
+    expect(tabs.map((t) => t.textContent)).toEqual(['Lo básico', 'Cancha', 'Cómo se juega'])
+    expect(tabs.map((t) => t.getAttribute('aria-selected'))).toEqual(['true', 'false', 'false'])
+    expect(screen.queryByText(/Paso 1 de 3/)).toBeNull()
+    // La activa en oro con subrayado de 2 px; las otras en secundario. Cada una ≥ 44 px.
+    expect(tabs[0].getAttribute('style')).toMatch(/color: var\(--brand-on-bg\)/)
+    expect(tabs[0].getAttribute('style')).toMatch(/border-bottom: 2px solid var\(--brand-on-bg\)/)
+    expect(tabs[1].getAttribute('style')).toMatch(/color: var\(--text-2\)/)
+    for (const t of tabs) expect(t.getAttribute('style')).toMatch(/min-height: 44px/)
+    fireEvent.click(screen.getByRole('tab', { name: 'Cómo se juega' }))
+    expect(screen.getByRole('tab', { name: 'Cómo se juega' }).getAttribute('aria-selected')).toBe('true')
+    expect(screen.getByText('Formato')).toBeTruthy()
+    // Flechas: la pestaña siguiente / anterior (patrón de pestañas WAI-ARIA).
+    fireEvent.keyDown(screen.getByRole('tab', { name: 'Cómo se juega' }), { key: 'ArrowLeft' })
+    expect(screen.getByRole('tab', { name: 'Cancha' }).getAttribute('aria-selected')).toBe('true')
+  })
+
+  it('un paso con error lleva un punto de error en su pestaña, y se va al corregirlo', async () => {
+    render(<EditTorneoForm tournament={torneo('draft')} courses={[]} />)
+    nombre('  ')
+    irA('como')
+    enviar()
+    expect(await screen.findByText('El nombre es obligatorio.')).toBeTruthy()
+    irA('cancha')
+    expect(screen.getByRole('tab', { name: 'Lo básico, con un error' })).toBeTruthy()
+    expect(screen.getByTestId('paso-basico-error')).toBeTruthy()
+    expect(screen.queryByTestId('paso-cancha-error')).toBeNull()
+    irA('basico')
+    nombre('Padre-Hijo 2')
+    expect(screen.queryByTestId('paso-basico-error')).toBeNull()
   })
 
   it('guardar con un error en otro paso lleva al paso del error (nombre vacío desde «Cómo se juega»)', async () => {

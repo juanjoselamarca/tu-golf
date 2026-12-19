@@ -301,7 +301,7 @@ test('editar el torneo ya creado guarda el cambio, y el hándicap de juego se ca
   await tapNav(filaHcp)
   await page.waitForURL(new RegExp(`/organizador/${slug}/editar#editar-hcp-pct$`), { timeout: 30_000 })
   // El ancla abre el paso «Cómo se juega» con el selector a la vista.
-  await expect(page.getByTestId('paso-como')).toHaveAttribute('aria-current', 'step', { timeout: 30_000 })
+  await expect(page.getByRole('tab', { name: 'Cómo se juega' })).toHaveAttribute('aria-selected', 'true', { timeout: 30_000 })
   const cien = page.getByRole('button', { name: '100 %, sugerido' })
   await expect(cien).toHaveAttribute('aria-pressed', 'true')
   await expect(page.locator('#editar-hcp-pct')).toBeInViewport()
