@@ -11,6 +11,7 @@
 // Se refetchea cada vez que el tab se ACTIVA (y vía `reload()` tras editar un
 // handicap): el organizador siempre mira números frescos post-scoring.
 
+import { tablaStablefordDelTorneo } from '@/golf/formats/tabla-stableford'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createClient } from '@/lib/supabase'
 import { captureError } from '@/lib/error-tracking'
@@ -86,6 +87,7 @@ export function useResumenBoard({
           courseHoles: hoyosDeLaVuelta(courseHoles, totalHoyos),
           hcp,
           rounds,
+          tablaStableford: tablaStablefordDelTorneo(tournament),
         }
         const board = buildLeaderboardFromLegacy(dbPlayers, ctx, tournament.total_rounds ?? 1)
         if (!cancelled) setOut(board)

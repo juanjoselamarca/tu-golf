@@ -36,7 +36,7 @@ export function buildLeaderboardFromRondaLibre(
 ): RondaLibreLeaderboardOutput {
   const { parTotal, totalHoyos, modoJuego, formatoJuego, courseHoles } = ctx
   // Los puntos del torneo (tabla propia o la oficial). Ausente = la oficial.
-  const tabla = ctx.hcp?.tablaStableford
+  const tabla = ctx.tablaStableford
   const holeMap = new Map(courseHoles.map((h) => [h.numero, h]))
   // Normaliza el stroke_index a permutación 1..N para ALOCAR golpes: garantiza
   // que Σ golpes == course handicap de la ronda aunque el SI de catálogo sea

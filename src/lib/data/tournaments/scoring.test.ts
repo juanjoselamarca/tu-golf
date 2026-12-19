@@ -57,7 +57,7 @@ describe('fetchScoringTournament', () => {
     await fetchScoringTournament(client, 'mi-torneo')
     // `*`: trae modo_juego, formato_juego, hcp_calc_mode, hcp_pct, hole_count, total_rounds y `stableford_points`
     // cuando la columna exista (20261219120000); nombrarla rompería la lectura si todavía no está en la base.
-    expect(calls.tournaments.select.startsWith('*, courses(')).toBe(true)
+    expect(calls.tournaments.select?.startsWith('*, courses(')).toBe(true)
     expect(calls.tournaments.select).not.toContain('stableford_points')
   })
 

@@ -102,8 +102,8 @@ export interface LegacyHcpContext {
    *  `hcpPctEfectivo`: scramble/foursome, gross y torneos sin el dato → 100. */
   hcpPct: number
   /**
-   * Con qué puntos se cuenta el Stableford del torneo (`tablaStablefordDelTorneo`). Es del TORNEO, no de la ronda: el
-   * motor la lee del contexto base aunque la ronda 2 se juegue en otra cancha. Ausente = la oficial R&A.
+   * La tabla del torneo (`tablaStablefordDelTorneo`) para el que FIRMA (`/api/game`). Los boards no la leen de acá
+   * sino de `TournamentLeaderboardContext.tablaStableford`, que existe también en el camino de ronda libre.
    */
   tablaStableford?: TablaStableford
 }
@@ -136,4 +136,9 @@ export interface TournamentLeaderboardContext extends RoundLeaderboardContext {
    * Fuente: `fetchRoundContexts` en `lib/data/tournaments/leaderboard.ts`.
    */
   rounds?: ReadonlyMap<number, RoundLeaderboardContext> | null
+  /**
+   * Con qué puntos se cuenta el Stableford del torneo (`tablaStablefordDelTorneo`). Es del TORNEO, no de la ronda: los
+   * dos motores (legacy y ronda libre) la leen solo de acá. Ausente = la oficial R&A.
+   */
+  tablaStableford?: TablaStableford
 }

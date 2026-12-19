@@ -110,7 +110,7 @@ export function buildLeaderboardFromLegacy(
 ): LegacyLeaderboardOutput {
   const { totalHoyos, parTotal, modoJuego, formatoJuego } = ctx
   // Los puntos del torneo (tabla propia o la oficial): del contexto BASE, nunca de la ronda — la tabla es del torneo.
-  const tabla = ctx.hcp?.tablaStableford
+  const tabla = ctx.tablaStableford
   const playerIdToIndex: Record<string, number> = {}
 
   if (dbPlayers.length === 0) {

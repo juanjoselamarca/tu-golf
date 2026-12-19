@@ -46,12 +46,11 @@ const JUGADOR_FUERA_IN = `(${JUGADOR_FUERA_STATUSES.map((e) => `"${e}"`).join(',
  *  helpers de acá con un solo cast, en vez de duplicar la query. */
 export type Client = Awaited<ReturnType<typeof createClient>>
 
+// `*`: además de lo que muestra la ficha, `course_id`, `tees`, `hcp_calc_mode`, `hcp_pct` (los pide
+// `fetchRoundContexts`) y `stableford_points` (20261219120000), que puede no estar todavía en la base: nombrarla
+// rompería la ficha de TODO torneo. Sin la columna se puntúa con la oficial.
 const TOURNAMENT_SELECT =
-  'id, name, slug, format, hole_count, hoyo_inicio, total_rounds, modo_juego, formato_juego, ' +
-  'date_start, date_end, status, codigo, afecta_estadisticas, es_demo, cover_image_url, max_players, organizer_id, description, ' +
-  // `course_id`, `tees`, `hcp_calc_mode`, `hcp_pct`: los pide `fetchRoundContexts` para
-  // resolver las rondas que se juegan en otra cancha.
-  'course_id, tees, hcp_calc_mode, hcp_pct, ' +
+  '*, ' +
   'courses(id, nombre, ciudad, par_total, slope_rating, course_rating)'
 
 export async function fetchTournamentBySlug(

@@ -1,4 +1,4 @@
-// Puntos Stableford propios en el board de torneo: con la tabla del torneo en el contexto (`hcp.tablaStableford`)
+// Puntos Stableford propios en el board de torneo: con la tabla del torneo en el contexto (`ctx.tablaStableford`)
 // los puntos cambian; sin ella, son exactamente los de siempre (regresión). Discrimina: la tabla propia premia el
 // birdie con 5 y deja el bogey en 0, así que el total NO puede coincidir con la oficial salvo por accidente.
 
@@ -17,11 +17,10 @@ const GROSS = { 1: 3, 2: 4, 3: 5, 4: 6 }
 const OFICIAL_TOTAL = 3 + 2 + 1 + 0
 const PROPIA_TOTAL = 5 + 2 + 0 - 1
 
-const hcp = (tabla?: TablaStableford): LegacyHcpContext => ({
-  mode: null, tees: null, course: null, courseTees: [], hcpPct: 100, ...(tabla ? { tablaStableford: tabla } : {}),
-})
+const hcp: LegacyHcpContext = { mode: null, tees: null, course: null, courseTees: [], hcpPct: 100 }
 const ctx = (tabla?: TablaStableford): TournamentLeaderboardContext => ({
-  parTotal: 16, totalHoyos: 4, modoJuego: 'gross', formatoJuego: 'stableford', courseHoles: HOYOS, hcp: hcp(tabla),
+  parTotal: 16, totalHoyos: 4, modoJuego: 'gross', formatoJuego: 'stableford', courseHoles: HOYOS, hcp,
+  ...(tabla ? { tablaStableford: tabla } : {}),
 })
 
 const legacy: DBPlayer = {

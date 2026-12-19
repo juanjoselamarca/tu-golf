@@ -8,6 +8,7 @@ import type { ModoJuego } from '@/golf/core/rules'
 import Scorecard from '@/components/Scorecard'
 import { formatScoreDelRanking } from '@/golf/leaderboard/formato-score'
 import type { ScorecardHole, ScorecardProps } from '@/components/Scorecard'
+import type { TablaStableford } from '@/golf/core/stableford-score'
 import { ChevronDown } from '@/components/icons'
 import { isMatchPlayFormat } from '@/golf/formats'
 import { hasPlayData } from '@/golf/leaderboard/board-rules'
@@ -61,13 +62,15 @@ interface Props {
    * no por jugador (la privacidad del handicap de cada uno no cambia).
    */
   etiquetaHcpPct?: string | null
+  /** La tabla Stableford del torneo (`tablaStablefordDelTorneo`): la tarjeta desplegada cuenta con la misma que la fila. */
+  tablaStableford?: TablaStableford
 }
 
 type Tab = 'leaderboard' | 'grupos'
 type ViewMode = 'gross' | 'neto'
 
 /* ── Component ────────────────────────────────────────────── */
-export default function TournamentTabs({ players, playersByGross, playersByNeto, groups, modoJuego, totalHoyos, isLive, gwi, playerIdToIndex, formato, courseHoles, courseHolesByRound, courseName, formatLabel: formatLabelProp, etiquetaHcpPct }: Props) {
+export default function TournamentTabs({ players, playersByGross, playersByNeto, groups, modoJuego, totalHoyos, isLive, gwi, playerIdToIndex, formato, courseHoles, courseHolesByRound, courseName, formatLabel: formatLabelProp, etiquetaHcpPct, tablaStableford }: Props) {
   const [tab, setTab] = useState<Tab>('leaderboard')
   const [expandedIdx, setExpandedIdx] = useState<number | null>(null)
   const hasGroups = groups.length > 0
@@ -371,6 +374,7 @@ export default function TournamentTabs({ players, playersByGross, playersByNeto,
                         playerName={p.name}
                         courseName={courseName}
                         formatLabel={formatLabelProp}
+                        tablaStableford={tablaStableford}
                       />
                     </div>
                   )}

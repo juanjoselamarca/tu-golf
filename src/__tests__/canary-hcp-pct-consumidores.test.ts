@@ -90,11 +90,13 @@ describe('canario · cada llamada al gate pasa el handicap de juego del torneo',
 describe('canario · las lecturas de tournaments que alimentan el gate traen hcp_pct', () => {
   // Cada uno de estos SELECT termina en el gate. Sin la columna, `hcpPctDelTorneo`
   // la ve como ausente y el torneo se juega al 100 % sin que nada falle.
+  // `*` también la trae: lo usan las lecturas que además necesitan `stableford_points` (20261219120000), que puede no
+  // estar todavía en la base. Lo que el canario caza es una LISTA de columnas que se olvida `hcp_pct`.
   const LECTURAS: Array<[string, RegExp]> = [
-    ['lib/data/tournaments/leaderboard.ts', /'course_id, tees, hcp_calc_mode, hcp_pct, '/],
-    ['lib/data/tournaments/leaderboard.ts', /select\(`tees, hcp_calc_mode, hcp_pct, modo_juego, formato_juego, format,/],
-    ['lib/data/tournaments/scoring.ts', /hcp_calc_mode, hcp_pct,/],
-    ['lib/data/tournaments/en-vivo.ts', /hcp_calc_mode, hcp_pct,/],
+    ['lib/data/tournaments/leaderboard.ts', /const TOURNAMENT_SELECT =\s*'\*, '/],
+    ['lib/data/tournaments/leaderboard.ts', /\.select\(`\*, courses\(\$\{HCP_COURSE_SELECT\}\)`\)/],
+    ['lib/data/tournaments/scoring.ts', /const SCORING_TOURNAMENT_SELECT = `\*, courses\(/],
+    ['lib/data/tournaments/en-vivo.ts', /const TORNEO_EN_VIVO_SELECT =\s*'\*, '/],
     ['lib/data/gwi-torneo.ts', /hcp_calc_mode, hcp_pct,/],
   ]
   it.each(LECTURAS)('%s pide hcp_pct', (archivo, re) => {

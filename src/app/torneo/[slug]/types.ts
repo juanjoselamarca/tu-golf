@@ -41,6 +41,8 @@ export interface DBPlayer {
 
 export interface DBTournament {
   id: string
+  /** `tournaments.stableford_points` (con `*`; ausente sin la columna). Se lee con `tablaStablefordDelTorneo`. */
+  stableford_points?: unknown
   name: string
   slug: string
   format: string
