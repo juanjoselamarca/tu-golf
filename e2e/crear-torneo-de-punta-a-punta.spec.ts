@@ -176,6 +176,20 @@ async function capturarPasosDeEditar(page: Page) {
       }
     }
   }
+  // El foco por teclado en las pestañas: la flecha mueve y enfoca la vecina; el anillo tiene que verse.
+  await irAlPaso(page, 'basico')
+  await page.getByRole('tab', { name: 'Lo básico' }).focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(page.getByRole('tab', { name: 'Cancha' })).toBeFocused()
+  for (const ancho of [390, 320]) {
+    await page.setViewportSize({ width: ancho, height: 844 })
+    for (const [t, sufijo] of [['light', 'claro'], ['dark', 'oscuro']] as const) {
+      await ponerTema(page, t)
+      await page.waitForTimeout(400)
+      await page.getByRole('tablist').screenshot({ path: `${carpeta}/editar-pestanas-foco-${ancho}-${sufijo}.png` })
+    }
+  }
+
   // Un error de validación (nombre vacío): el aviso bajo el campo y el punto en la pestaña «Lo básico», que se ve
   // también desde otro paso. No se guarda: se sale recargando.
   await irAlPaso(page, 'basico')
