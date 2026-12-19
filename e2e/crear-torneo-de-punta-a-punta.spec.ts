@@ -127,6 +127,22 @@ test('sin señal, agregar la lista avisa y no pierde lo pegado; con señal se ag
  * «Si lo necesitas» queda bajo el pliegue a 390 px (y tras la barra fija de «Revisar e iniciar»): con
  * `TOQUES_CAPTURAS`, la sección sola en claro y oscuro, para ver la fila «Hándicap de juego» (evidencia del PR).
  */
+/** La hoja de cambios es modal: el tema se cambia directo en el documento (el menú queda detrás), a 390 px. */
+async function capturarHoja(page: Page, nombre: string) {
+  const carpeta = process.env.TOQUES_CAPTURAS
+  if (!carpeta) return
+  const telefono = page.viewportSize()
+  await page.setViewportSize({ width: 390, height: 844 })
+  const tema = await page.evaluate(() => document.documentElement.getAttribute('data-theme'))
+  for (const [t, sufijo] of [['light', 'claro'], ['dark', 'oscuro']] as const) {
+    await page.evaluate((x) => document.documentElement.setAttribute('data-theme', x), t)
+    await page.waitForTimeout(400)
+    await page.screenshot({ path: `${carpeta}/${nombre}-${sufijo}.png` })
+  }
+  await page.evaluate((x) => { if (x) document.documentElement.setAttribute('data-theme', x) }, tema)
+  if (telefono) await page.setViewportSize(telefono)
+}
+
 async function capturarSiLoNecesitas(page: Page, nombre: string) {
   const carpeta = process.env.TOQUES_CAPTURAS
   if (!carpeta) return
@@ -166,8 +182,26 @@ test('editar el torneo ya creado guarda el cambio, y el hándicap de juego se ca
   await expect(page.getByRole('button', { name: '85 %', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await page.locator('#editar-nombre').fill(RENOMBRADO)
   await page.getByRole('button', { name: 'Guardar cambios' }).click()
+
+  // Ya hay inscritos (la lista pegada): cambiar el % los afecta y abre la hoja de cambios (pantalla 13) antes de guardar.
+  const hojaDeCambios = page.getByTestId('hoja-de-cambios')
+  await expect(hojaDeCambios.getByRole('heading', { name: '¿Cambiar al 85 %?' })).toBeVisible({ timeout: 10_000 })
+  await expect(hojaDeCambios).toContainText(/Hay \d+ inscritos/)
+  await expect(hojaDeCambios).toContainText(/HCP de juego pasan al 85 %/)
+  expect(await hcpPctDelTorneo()).not.toBe(85)
+  await capturarHoja(page, 'punta-hoja-de-cambios')
+  const avisar = hojaDeCambios.getByRole('switch', { name: /^Avisar a los \d+ por WhatsApp$/ })
+  await expect(avisar).toHaveAttribute('aria-checked', 'true')
+  await hojaDeCambios.getByRole('button', { name: 'Cambiar al 85 %' }).click()
   await expect.poll(async () => (await torneosConNombre(RENOMBRADO)).length, { timeout: 20_000 }).toBe(1)
   expect(await hcpPctDelTorneo()).toBe(85)
+  // Con «Avisar» se queda: el aviso por WhatsApp con el cambio y la ficha del torneo.
+  const whatsapp = page.getByRole('link', { name: 'Avisar por WhatsApp' })
+  await expect(whatsapp).toBeVisible({ timeout: 10_000 })
+  const href = decodeURIComponent((await whatsapp.getAttribute('href')) ?? '')
+  expect(href).toContain(`Cambio en ${RENOMBRADO}: el HCP de juego es el 85 %.`)
+  expect(href).toContain(`/torneo/${slug}`)
+  await capturarHoja(page, 'punta-editar-avisar-whatsapp')
 
   // De vuelta en el panel: 85 % sin «sugerido» (lo eligió el organizador).
   await page.goto(`/organizador/${slug}/jugadores`)
