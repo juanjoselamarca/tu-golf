@@ -57,3 +57,31 @@ Fuera de alcance, con motivo (quedan con la oficial):
 - Tabla propia (birdie 4, par 2, bogey 0 …) da puntos distintos a la oficial en `puntajeDeHoyo`, `build-from-legacy`
   y `Scorecard`; sin tabla, idéntico a hoy (regresión).
 - e2e: crear torneo Stableford con puntos propios, anotar un hoyo, ver los puntos propios en el leaderboard.
+
+## Hallazgo (19-dic): el camino de ronda libre — el encargo se parte
+
+Al iniciar un torneo con grupos, `startTournament` crea una `rondas_libres` por grupo (`tournament_groups.ronda_libre_id`)
+y desde ahí se anota y se mira con el código de la ronda libre, que no conoce al torneo. Ese es el camino de casi todo
+torneo nuevo, así que la tabla tiene que llegar también ahí. Es un segundo frente del mismo tamaño que el primero:
+
+**Parte A (hecha en esta rama):** fuente única, migración de `tournaments`, contexto `hcp.tablaStableford`,
+`build-from-legacy`, `build-from-ronda-libre` (lee `ctx.hcp`), `puntajeDeHoyo` y la firma del servidor (`/api/game`).
+
+**Parte A' (pendiente, mismo PR):** scorers del camino legacy (`fetchScoringTournament` con `*` → `useScoreEntry`,
+`torneo/[slug]/score/page.tsx`, `useGuardadoTorneo` pasan `tablaStablefordDelTorneo(tournament)` a `puntajeDeHoyo`);
+`Scorecard` con prop `tablaStableford` ← `TournamentTabs`; publicar (`mapTournamentForInsert` + `insertarTorneoTolerante`
+generalizado a columnas opcionales), duplicar (`duplicate-config.ts`), editar (`config-de-la-edicion.ts`,
+`editar-torneo.ts` con lectura tolerante, `FilaFija` con golpes); ficha «Stableford · puntos propios»
+(`juegaConPuntosPropios`); `supabase/schema.sql` regenerado.
+
+**Parte B (otro PR, antes de mostrar «Propios»):** la tabla en el camino de ronda libre de un torneo.
+- Columna `rondas_libres.stableford_points` (misma forma y CHECK) que `startTournament` copia del torneo al crear la
+  tarjeta de cada grupo (`rondaDeLaTarjetaDelGrupo`); null en rondas libres sueltas. Alternativa descartada: resolver
+  el torneo desde cada vista de ronda libre por `tournament_groups` (N lecturas más y N lugares que olvidarlo).
+- Consumidores: `ronda-libre/[codigo]/score/hooks/useScoreboardCalc.ts`, `score-grupo/components/PlayerScoreCard.tsx`,
+  `components/MiniLeaderboard.tsx`, `components/Scorecard.tsx` (IndividualLeaderboard de ronda libre, `tarjeta/[id]`),
+  `lib/ronda/leaderboard.ts`, `lib/ronda/share.ts`, `/api/en-vivo` y `torneo/[slug]/page.tsx` (rama de grupos: el ctx de
+  `boardPublicoRondaLibre` tiene que llevar `hcp.tablaStableford`), `lib/data/tournaments/en-vivo.ts` (rama de grupos).
+- e2e: crear Stableford con puntos propios → iniciar → anotar por la tarjeta del grupo → leaderboard.
+
+Hasta que A' y B estén, `PUNTOS_STABLEFORD_VISIBLES` NO puede llegar a main en `true`.
