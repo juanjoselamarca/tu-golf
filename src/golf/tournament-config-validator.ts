@@ -40,6 +40,12 @@ import { HCP_PCT_OPCIONES, esHcpPctValido } from './core/playing-handicap'
 export const MENSAJE_PUNTOS_STABLEFORD_INVALIDOS =
   'Puntos de Stableford deben ser monotónicos: doble < bogey < par < birdie < eagle < albatross (enteros de −99 a 99)'
 
+/**
+ * Lo que se dice si se elige una tabla propia y la base todavía no tiene `stableford_points` (migración 20261219120000
+ * sin aplicar). Publicar y editar dicen lo mismo; reintentar no lo arregla, así que no se habla de la señal.
+ */
+export const MENSAJE_PUNTOS_PROPIOS_NO_DISPONIBLES = 'Los puntos propios aún no están disponibles. Elige los oficiales para seguir.'
+
 export interface ValidationError {
   code: string
   field: string

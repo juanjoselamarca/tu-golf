@@ -8,6 +8,7 @@ const mockRemapear = vi.fn(async (..._a: unknown[]) => 0)
 vi.mock('./remapear-tees-por-cancha', () => ({ remapearTeesPorCambioDeCancha: (...a: unknown[]) => mockRemapear(...a) }))
 
 import { errorDelHcpPct, guardarEdicionDelTorneo } from './guardar-edicion-del-torneo'
+import { MENSAJE_PUNTOS_PROPIOS_NO_DISPONIBLES } from '@/golf/tournament-config-validator'
 import type { CandadosDeLaEdicion, EdicionDelTorneo } from './editar-torneo'
 
 const base: EdicionDelTorneo = {
@@ -102,6 +103,12 @@ describe('guardarEdicionDelTorneo — guard de estado en el UPDATE', () => {
   it('0 filas = el torneo cambió de estado (antes era un éxito mudo)', async () => {
     const { sb } = cliente({ data: [], error: null })
     expect(await guardarEdicionDelTorneo(sb, 't', base, libre, antes)).toEqual({ estado: 'cambio-de-estado' })
+  })
+
+  it('tabla propia y la base sin stableford_points: dice por qué (no «revisa tu señal», que nunca se arregla reintentando)', async () => {
+    const { sb } = cliente({ data: null, error: { code: 'PGRST204', message: "Could not find the 'stableford_points' column of 'tournaments' in the schema cache" } })
+    expect(await guardarEdicionDelTorneo(sb, 't', base, libre, antes)).toEqual({ estado: 'dato-invalido', mensaje: MENSAJE_PUNTOS_PROPIOS_NO_DISPONIBLES })
+    expect(mockCapture).toHaveBeenCalled()
   })
 
   it('error de la base: rechazado y se reporta', async () => {

@@ -9,7 +9,8 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { captureError } from '@/lib/error-tracking'
 import { isMatchPlayFormat, isStablefordFormat } from '@/golf/formats'
 import { esTablaStablefordValida } from '@/golf/core/stableford-score'
-import { MENSAJE_PUNTOS_STABLEFORD_INVALIDOS } from '@/golf/tournament-config-validator'
+import { MENSAJE_PUNTOS_PROPIOS_NO_DISPONIBLES, MENSAJE_PUNTOS_STABLEFORD_INVALIDOS } from '@/golf/tournament-config-validator'
+import { esColumnaAusente } from '@/lib/data/pg-errors'
 import { modoDeJuego } from '@/golf/core/rules'
 import { esHcpPctValido, formatoAdmiteHcpPct } from '@/golf/core/playing-handicap'
 import {
@@ -144,6 +145,8 @@ export async function guardarEdicionDelTorneo(
   const { data, error } = await q.select('id')
   if (error) {
     await captureError(error, { context: 'torneo.editar.guardar', meta: { torneoId } })
+    // Tabla propia sin la columna en la base (solo viaja así con una propia): reintentar no lo arregla.
+    if (esColumnaAusente(error, 'stableford_points')) return { estado: 'dato-invalido', mensaje: MENSAJE_PUNTOS_PROPIOS_NO_DISPONIBLES }
     return { estado: 'rechazado' }
   }
   if ((data ?? []).length === 0) return { estado: 'cambio-de-estado' }
