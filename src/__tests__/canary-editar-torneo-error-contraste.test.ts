@@ -17,6 +17,8 @@ import { join } from 'node:path'
 const RAIZ = join(__dirname, '..', '..')
 const CSS = readFileSync(join(RAIZ, 'src/app/globals.css'), 'utf8')
 const FORM = readFileSync(join(RAIZ, 'src/app/organizador/[slug]/editar/EditTorneoForm.tsx'), 'utf8')
+// El error de cada campo lo dibuja la pieza de crear (los pasos y el editor la comparten): entra en los guards.
+const INLINE = readFileSync(join(RAIZ, 'src/app/organizador/nuevo/components/InlineFieldError.tsx'), 'utf8')
 
 type RGB = [number, number, number]
 
@@ -87,6 +89,7 @@ describe('avisos de error de editar torneo sobre sus fondos reales', () => {
 
   for (const tema of ['light', 'dark'] as const) {
     it(`--error-fg alcanza AA bajo un campo, sobre la página (tema ${tema})`, () => {
+      expect(INLINE).toMatch(/color: 'var\(--error-fg\)'/)
       const r = ratio(hexARgb(token('error-fg', tema)), fondoDeLaPagina(tema))
       expect(r).toBeGreaterThanOrEqual(4.5)
     })
@@ -103,12 +106,15 @@ describe('avisos de error de editar torneo sobre sus fondos reales', () => {
   // y los 3,0:1 de vuelta en cancha. `--double` no tiene ningún uso legítimo en esta
   // pantalla —ni texto ni borde—, así que se prohíbe entero: el texto va a `--error-fg`
   // y el borde a `--error-border`. Hallazgo P1 de la revisión Opus del 30-oct-2026.
-  it('la pantalla no nombra var(--double) en ninguna forma: no es un token de error', () => {
+  it('la pantalla y el error de campo no nombran var(--double) en ninguna forma: no es un token de error', () => {
     expect(FORM).not.toMatch(/var\(--double\)/)
+    expect(INLINE).not.toMatch(/var\(--double\)/)
   })
 
   it('y sí usa los tokens de error: --error-fg el texto, --error-border el borde', () => {
     expect(FORM).toMatch(/var\(--error-fg\)/)
     expect(FORM).toMatch(/var\(--error-border\)/)
+    expect(INLINE).toMatch(/var\(--error-fg\)/)
+    expect(INLINE).toMatch(/var\(--error-border\)/)
   })
 })

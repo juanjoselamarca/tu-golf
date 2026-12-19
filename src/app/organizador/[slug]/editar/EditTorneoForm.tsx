@@ -19,7 +19,7 @@ import { PasoBasico } from '@/app/organizador/nuevo/pasos/PasoBasico'
 import { PasoCancha } from '@/app/organizador/nuevo/pasos/PasoCancha'
 import { FORMATOS_DEL_TORNEO } from '@/app/organizador/nuevo/pasos/formatos'
 import { ComoJueganSection, HcpDeJuegoSection } from '@/app/organizador/nuevo/sections/ComoJueganSection'
-import { DraftFieldErrorsContext } from '@/app/organizador/nuevo/components/InlineFieldError'
+import { DraftFieldErrorsContext, InlineFieldError, fieldErrorState } from '@/app/organizador/nuevo/components/InlineFieldError'
 import type { CourseOption } from '@/app/organizador/nuevo/types'
 import {
   botonDeOroStyle, campoGrandeStyle, etiquetaPasoStyle, grupoPasoStyle, tituloDeGrupoStyle,
@@ -30,11 +30,6 @@ import { HojaDeCambios } from './HojaDeCambios'
 interface Props { tournament: TorneoParaEditar; courses: CourseOption[] }
 
 const nota: CSSProperties = { fontSize: 14, color: 'var(--text-2)', margin: '6px 0 0', lineHeight: 1.4 }
-
-function ErrorDeCampo({ msg }: { msg: string | null }) {
-  if (!msg) return null
-  return <p role="alert" style={{ color: 'var(--error-fg)', fontSize: 14, margin: '6px 0 0' }}>{msg}</p>
-}
 
 const enlace: CSSProperties = { color: 'var(--brand-on-bg)', textDecoration: 'underline', textUnderlineOffset: 3, display: 'inline-flex', alignItems: 'center', minHeight: 44 }
 
@@ -108,6 +103,7 @@ export default function EditTorneoForm({ tournament, courses }: Props) {
   // Los formatos de crear (mismo nombre y misma línea), solo los que se pueden elegir al editar.
   const formatos = FORMATOS_DEL_TORNEO.filter((f) => e.formatos.some((x) => x.value === f.value))
   const errorEquipos = e.errores[CAMPO.equipos] ?? null
+  const estadoErrorEquipos = fieldErrorState(e.errores, CAMPO.equipos)
   // La cancha guardada puede no estar en el catálogo de crear (una ficha dada de baja después): se suma con su nombre
   // para que la tarjeta del paso la muestre, nunca en blanco.
   const guardada = tournament.courses
@@ -200,14 +196,14 @@ export default function EditTorneoForm({ tournament, courses }: Props) {
                             <div key={l} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                               <span aria-hidden="true" style={{ width: 12, height: 12, borderRadius: '50%', background: EQUIPO_DE_COPA[lado].relleno, flexShrink: 0 }} />
                               <input type="text" aria-label={`Nombre del equipo ${i + 1}`} value={cat.name} maxLength={60}
-                                aria-invalid={!!errorEquipos || undefined}
+                                {...estadoErrorEquipos.inputProps}
                                 onChange={(ev) => e.renombrarEquipo(cat.id, ev.target.value)}
                                 style={{ ...campoGrandeStyle, ...(errorEquipos ? { borderColor: 'var(--error-border)' } : {}) }} />
                             </div>
                           )
                         })}
                       </div>
-                      <ErrorDeCampo msg={errorEquipos} />
+                      <InlineFieldError state={estadoErrorEquipos} />
                       <p style={nota}>Cambiar el nombre no mueve a nadie: cada jugador sigue en su equipo.</p>
                     </div>
                   ) : lados ? (
