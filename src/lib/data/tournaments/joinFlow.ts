@@ -17,7 +17,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { getTournamentAccess } from './access'
 import { captureError } from '@/lib/error-tracking'
-import { esColumnaAusente } from '@/lib/data/pg-errors'
+import { leerConColumnaOpcional } from '@/lib/data/pg-errors'
 import {
   enrollPlayer,
   tournamentCapacity,
@@ -128,10 +128,8 @@ const COLUMNAS_FICHA =
  * La fila de la ficha con `stableford_points` (20261219120000, «puntos propios» en la fila Formato). Si la base todavía
  * no tiene esa columna (y solo por ESA columna) se lee sin ella: la ficha se muestra igual, con la oficial.
  */
-async function leerFicha(admin: SupabaseClient, slug: string) {
-  const conTabla = await admin.from('tournaments').select(`${COLUMNAS_FICHA}, stableford_points`).eq('slug', slug).maybeSingle()
-  if (!esColumnaAusente(conTabla.error, 'stableford_points')) return conTabla
-  return admin.from('tournaments').select(COLUMNAS_FICHA).eq('slug', slug).maybeSingle()
+function leerFicha(admin: SupabaseClient, slug: string) {
+  return leerConColumnaOpcional((cols) => admin.from('tournaments').select(cols).eq('slug', slug).maybeSingle(), COLUMNAS_FICHA, 'stableford_points')
 }
 
 export { FICHA_EN_BORRADOR, type FichaEnBorrador }

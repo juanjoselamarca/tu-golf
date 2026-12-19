@@ -21,3 +21,18 @@ export function esColumnaAusente(error: ErrorPg, columna?: string): boolean {
   if (!error || !esColumnaInexistente(error.code)) return false
   return !columna || (error.message ?? '').includes(columna)
 }
+
+/**
+ * Lee con una columna de una migración que la base puede no tener todavía: pide `columnas, opcional` y, SOLO si la
+ * base no tiene ESA columna (`esColumnaAusente`), vuelve a leer sin ella (quien lee la trata como ausente). Cualquier
+ * otro error vuelve tal cual.
+ */
+export async function leerConColumnaOpcional<R extends { error: ErrorPg }>(
+  leer: (columnas: string) => PromiseLike<R>,
+  columnas: string,
+  opcional: string,
+): Promise<R> {
+  const con = await leer(`${columnas}, ${opcional}`)
+  if (!esColumnaAusente(con.error, opcional)) return con
+  return leer(columnas)
+}

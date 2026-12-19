@@ -131,7 +131,7 @@ describe('canario · la tarjeta del grupo hereda el % del torneo', () => {
   })
   it('el inicio del torneo pide hcp_pct', () => {
     // La ruta de inicio lee el torneo con `leerParaIniciar` (compartido por GET y POST).
-    expect(leer('lib/data/tournaments/leer-para-iniciar.ts')).toMatch(/\.select\('[^']*\bhcp_pct\b/)
+    expect(leer('lib/data/tournaments/leer-para-iniciar.ts')).toMatch(/COLUMNAS_TORNEO_PARA_INICIAR =\s*'[^']*\bhcp_pct\b/)
   })
 })
 
