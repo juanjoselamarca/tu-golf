@@ -128,6 +128,20 @@ describe('EditTorneoForm — primera salida (PR 11b)', () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
+  it.each([
+    ['con salidas armadas', [{ ronda_libre_id: null }], 'Las salidas ya están armadas: cambia las horas en Grupos.'],
+    ['sin poder leer los grupos', null, 'No pudimos revisar las salidas armadas: recarga la página para cambiarla.'],
+  ] as const)('abierto %s: fija con su motivo y no viaja', async (_c, grupos, motivo) => {
+    responde(200, { ok: true, teesSinEquivalente: 0 })
+    render(<EditTorneoForm tournament={torneo('open', false, { first_tee_time: '08:30', grupos: grupos as TorneoParaEditar['grupos'] })} courses={[]} />)
+    expect(screen.queryByLabelText('Primera salida')).toBeNull()
+    expect(screen.getByText('08:30')).toBeTruthy()
+    expect(screen.getByText(motivo)).toBeTruthy()
+    enviar()
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    expect(enviado()).not.toHaveProperty('firstTeeTime')
+  })
+
   it.each(['in_progress', 'closed'])('torneo "%s": fija con su motivo y no viaja', async (status) => {
     responde(200, { ok: true, teesSinEquivalente: 0 })
     render(<EditTorneoForm tournament={torneo(status, false, { first_tee_time: '08:30' })} courses={[]} />)

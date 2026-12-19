@@ -73,6 +73,32 @@ describe('guardarEdicionDelTorneo — guard de estado en el UPDATE', () => {
     expect(llamadas).toContainEqual(['in', 'status', ['draft', 'open']])
     expect(llamadas.find((l) => l[0] === 'update')![1]).toMatchObject({ first_tee_time: '09:30' })
   })
+  it('primera salida con salidas armadas: se rechaza sin escribir (P1 Fable 11b)', async () => {
+    const { sb, llamadas } = cliente({ data: [{ id: 't' }], error: null }, 0, { grupos: [{ ronda_libre_id: null }] })
+    expect(await guardarEdicionDelTorneo(sb, 't', { ...base, firstTeeTime: '09:30' }, enJuego, { ...antes, status: 'open' }))
+      .toEqual({ estado: 'salidas-armadas' })
+    expect(llamadas.some((l) => l[0] === 'update')).toBe(false)
+  })
+
+  it('primera salida sin poder leer los grupos: 500 reintentable, sin escribir', async () => {
+    const { sb, llamadas } = cliente({ data: [{ id: 't' }], error: null }, 0, { errorGrupos: true })
+    expect(await guardarEdicionDelTorneo(sb, 't', { ...base, firstTeeTime: '09:30' }, enJuego, { ...antes, status: 'open' }))
+      .toEqual({ estado: 'tarjetas-sin-leer' })
+    expect(llamadas.some((l) => l[0] === 'update')).toBe(false)
+  })
+
+  it('primera salida con golpes: no se escribe', async () => {
+    const { sb, llamadas } = cliente({ data: [{ id: 't' }], error: null }, 3)
+    expect(await guardarEdicionDelTorneo(sb, 't', { ...base, firstTeeTime: '09:30' }, enJuego, antes)).toEqual({ estado: 'con-golpes' })
+    expect(llamadas.some((l) => l[0] === 'update')).toBe(false)
+  })
+
+  it('sin primera salida y todo fijo: no lee los grupos', async () => {
+    const { sb, llamadas } = cliente({ data: [{ id: 't' }], error: null }, 0, { grupos: [{ ronda_libre_id: null }] })
+    expect(await guardarEdicionDelTorneo(sb, 't', base, enJuego, antes)).toEqual({ estado: 'ok', teesSinEquivalente: 0 })
+    expect(llamadas.some((l) => l[0] === 'tournament_groups.select')).toBe(false)
+  })
+
   it('0 filas = el torneo cambió de estado (antes era un éxito mudo)', async () => {
     const { sb } = cliente({ data: [], error: null })
     expect(await guardarEdicionDelTorneo(sb, 't', base, libre, antes)).toEqual({ estado: 'cambio-de-estado' })

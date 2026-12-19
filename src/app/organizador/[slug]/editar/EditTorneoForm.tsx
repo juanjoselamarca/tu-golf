@@ -10,7 +10,6 @@ import Link from 'next/link'
 import { Check } from 'lucide-react'
 import { formatLabel, nombreDelModo } from '@/golf/core/rules'
 import { isMatchPlayFormat } from '@/golf/formats'
-import { MOTIVO_PRIMERA_SALIDA_FIJA } from '@/golf/torneo/edicion-del-torneo'
 import { primeraSalidaDelTorneo } from '@/golf/torneo/salidas'
 import { ANCLA_HCP_DE_JUEGO, rutaPanelDelTorneo } from '@/golf/torneo/entrada-del-evento'
 import { ladoDeLaCategoria, ladosDeLaCopa } from '@/lib/data/tournaments/copa'
@@ -150,7 +149,7 @@ export default function EditTorneoForm({ tournament, courses }: Props) {
                 applyChange={e.applyChange}
                 notaDeLaFecha={varias ? 'Las fechas de las otras rondas no se mueven.' : null}
                 primeraSalidaFija={e.primeraSalidaFija
-                  ? <FilaFija titulo="Primera salida" motivo={MOTIVO_PRIMERA_SALIDA_FIJA}>{primeraSalidaDelTorneo(tournament.first_tee_time)}</FilaFija>
+                  ? <FilaFija titulo="Primera salida" motivo={e.motivoPrimeraSalidaFija}>{primeraSalidaDelTorneo(tournament.first_tee_time)}</FilaFija>
                   : undefined}
               />
             )}

@@ -13,7 +13,7 @@ import { opcionDeHoyosActual } from '@/golf/torneo/opciones-de-hoyos'
 import { rutaPanelDelTorneo } from '@/golf/torneo/entrada-del-evento'
 import {
   errorDeLaFechaDeInicio, errorDeLosNombresDeEquipos, formatosParaElegirAlEditar, hcpPctEditable, motivoDeLaCanchaFija, motivoDeLaModalidadFija,
-  motivoDeLasTarjetasArmadas, motivoDeLosEquiposFijos, motivoDeLosHoyosFijos, motivoDelFormatoFijo, primeraSalidaEditable,
+  motivoDeLasTarjetasArmadas, motivoDeLosEquiposFijos, motivoDeLosHoyosFijos, motivoDelFormatoFijo, motivoDeLaPrimeraSalidaFija, primeraSalidaEditable,
 } from '@/golf/torneo/edicion-del-torneo'
 import { formatoAdmiteHcpPct, hcpPctSugerido, type HcpPct } from '@/golf/core/playing-handicap'
 import { isMatchPlayFormat } from '@/golf/formats'
@@ -141,7 +141,8 @@ export function useEditarTorneo(tournament: TorneoParaEditar, courses: readonly 
   const motivoEquiposFijos = motivoDeLosEquiposFijos(tournament.status, hasScores, grupos)
   const motivoCanchaFija = motivoDeLaCanchaFija(tournament.status, hasScores, grupos)
   const motivoHoyosFijos = motivoDeLosHoyosFijos(tournament.status, hasScores, grupos)
-  const primeraSalidaFija = !primeraSalidaEditable(tournament.status, hasScores)
+  const primeraSalidaFija = !primeraSalidaEditable(tournament.status, hasScores, grupos)
+  const motivoPrimeraSalidaFija = motivoDeLaPrimeraSalidaFija(tournament.status, hasScores, grupos)
   const formatos = formatosParaElegirAlEditar(tournament.format)
   // Los equipos que se renombran son los dos lados de la copa (categorías). Renombrar no mueve a nadie: cada jugador
   // sigue en su categoría (`players.category_id`).
@@ -280,6 +281,6 @@ export function useEditarTorneo(tournament: TorneoParaEditar, courses: readonly 
     motivoModalidadFija, motivoEquiposFijos, equipos, renombrarEquipo, equiposEditables,
     opcionHoyos, avisoDeTeesConError, loading, guardar, canchaNombre,
     estructuraBloqueada, motivoFormatoFijo, canchaBloqueada, motivoCanchaFija, motivoHoyosFijos, motivoTarjetas, hasScores, errorGeneral, avisoTrasGuardar,
-    primeraSalidaFija, muestraHcpPct, hcpPctFijo, hcpPct: ed.hcpPct, hcpPctDelFormato, hoja, confirmarHoja, cerrarHoja, avisoPorWhatsApp, guardado, sinEdicionesTrasGuardar,
+    primeraSalidaFija, motivoPrimeraSalidaFija, muestraHcpPct, hcpPctFijo, hcpPct: ed.hcpPct, hcpPctDelFormato, hoja, confirmarHoja, cerrarHoja, avisoPorWhatsApp, guardado, sinEdicionesTrasGuardar,
   }
 }

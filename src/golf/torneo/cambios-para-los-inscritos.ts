@@ -161,11 +161,9 @@ export function hojaDeCambios(a: {
   }
   lineas.push({
     tipo: 'no-cambia',
-    // Guardar no mueve los grupos: con la primera salida nueva, las salidas ya armadas conservan su hora.
+    // Con salidas armadas la primera salida no se ofrece (`primeraSalidaEditable`): guardar no mueve los grupos.
     texto: s > 0
-      ? (cambios.includes('primera_salida')
-        ? (matchPlay ? 'Los matches no cambian y las salidas armadas mantienen su hora' : 'Las salidas armadas mantienen su hora')
-        : matchPlay ? 'Los matches y las salidas no cambian' : 'Las salidas no cambian')
+      ? (matchPlay ? 'Los matches y las salidas no cambian' : 'Las salidas no cambian')
       : n == null ? 'Los inscritos siguen inscritos' : plural(n, 'El inscrito sigue inscrito', `Los ${n} siguen inscritos`),
   })
 

@@ -248,10 +248,9 @@ describe('primera salida (PR 11b)', () => {
     expect(hoja({ primeraSalida: '09:30' }, { inscritos: 0 })).toBeNull()
   })
 
-  it('con salidas armadas dice que mantienen su hora (guardar no mueve los grupos)', () => {
-    expect(hoja({ primeraSalida: '09:30' }, { salidas: 3 })!.lineas.at(-1)).toEqual({ tipo: 'no-cambia', texto: 'Las salidas armadas mantienen su hora' })
-    expect(hoja({ primeraSalida: '09:30' }, { salidas: 3, antes: { formato: 'match_play' } })!.lineas.at(-1)!.texto)
-      .toBe('Los matches no cambian y las salidas armadas mantienen su hora')
+  it('con salidas armadas la primera salida ya no se ofrece: la hoja no promete «mantienen su hora»', () => {
     expect(hoja({ fecha: '2026-12-19' }, { salidas: 3 })!.lineas.at(-1)!.texto).toBe('Las salidas no cambian')
+    expect(hoja({ fecha: '2026-12-19' }, { salidas: 3, antes: { formato: 'match_play' } })!.lineas.at(-1)!.texto).toBe('Los matches y las salidas no cambian')
+    expect(JSON.stringify(hoja({ primeraSalida: '09:30' }, { salidas: 3 }))).not.toMatch(/mantienen su hora/)
   })
 })

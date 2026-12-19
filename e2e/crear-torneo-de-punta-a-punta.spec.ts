@@ -360,19 +360,11 @@ test('editar el torneo ya creado guarda el cambio, y el hándicap de juego se ca
   await capturarHoja(page, 'punta-hoja-cambio-de-cancha')
   await hojaDeCambios.getByRole('button', { name: 'Cancelar' }).click()
 
-  // La primera salida (PR 11b): con inscritos abre la hoja; sin «Avisar» guarda y vuelve a Preparar.
+  // La primera salida (PR 11b, revisión Fable P1): con las salidas ya armadas queda fija con su motivo (la hora se
+  // cambia grupo a grupo) y no viaja. La hoja con la primera salida la cubren los tests de la pantalla.
   await abrirEditarTorneo(page, RENOMBRADO)
-  await page.locator('#t-primera-salida').fill('09:30')
-  await page.getByRole('button', { name: 'Guardar cambios' }).click()
-  await expect(hojaDeCambios.getByRole('heading', { name: '¿Cambiar la primera salida?' })).toBeVisible({ timeout: 10_000 })
-  await capturarHoja(page, 'punta-hoja-primera-salida')
-  await hojaDeCambios.getByRole('switch', { name: /^Avisar a los \d+ por WhatsApp$/ }).click()
-  await hojaDeCambios.getByRole('button', { name: 'Salir a las 09:30' }).click()
-  await page.waitForURL(new RegExp(`/organizador/${slug}/jugadores\\?paso=preparar`), { timeout: 30_000 })
-  await expect.poll(async () => {
-    const { data } = await adminDePruebas().from('tournaments').select('first_tee_time').eq('slug', slug).single()
-    return (data as { first_tee_time: string | null } | null)?.first_tee_time
-  }, { timeout: 20_000 }).toBe('09:30')
+  await expect(page.locator('#t-primera-salida')).toHaveCount(0)
+  await expect(page.getByText('Las salidas ya están armadas: cambia las horas en Grupos.')).toBeVisible()
 
   await capturarPasosDeEditar(page)
   await capturarHojaSinCuentaDeInscritos(page)

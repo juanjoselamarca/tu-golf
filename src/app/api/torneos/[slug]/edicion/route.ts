@@ -14,7 +14,7 @@ import { checkRateLimit, rateLimitHeaders } from '@/lib/rate-limit'
 import { denyWithoutPermission } from '@/lib/api/tournament-access'
 import { resolveFormatoJuego } from '@/golf/formats'
 import { modoDeJuego } from '@/golf/core/rules'
-import { MOTIVO_FIJO_POR_TARJETAS } from '@/golf/torneo/edicion-del-torneo'
+import { MOTIVO_FIJO_POR_TARJETAS, MOTIVO_PRIMERA_SALIDA_CON_SALIDAS } from '@/golf/torneo/edicion-del-torneo'
 import { PRIMERA_SALIDA_RE } from '@/golf/torneo/salidas'
 import { MENSAJE_CAMBIO_DE_ESTADO } from '@/lib/data/tournaments/editar-torneo'
 import { guardarEdicionDelTorneo, type ResultadoDeGuardarEdicion } from '@/lib/data/tournaments/guardar-edicion-del-torneo'
@@ -47,8 +47,10 @@ const RESPUESTA: Record<Exclude<ResultadoDeGuardarEdicion['estado'], 'ok' | 'dat
   // Un inicio que falló a medias dejó tarjetas armadas: lo que heredaron queda fijo (mismo texto que la pantalla).
   // Una pestaña abierta antes del inicio fallido sigue ofreciendo los campos: recargar la deja al día.
   'con-tarjetas': { status: 409, message: `${MOTIVO_FIJO_POR_TARJETAS} Recarga la página.` },
-  // No se pudo leer si hay tarjetas: no se escribió nada y reintentar es seguro.
-  'tarjetas-sin-leer': { status: 500, message: 'No se guardó: no pudimos revisar las tarjetas de los grupos. Intenta de nuevo.' },
+  // No se pudo leer si hay tarjetas o salidas: no se escribió nada y reintentar es seguro.
+  'tarjetas-sin-leer': { status: 500, message: 'No se guardó: no pudimos revisar los grupos del torneo. Intenta de nuevo.' },
+  // Una pestaña abierta antes de armar las salidas: la primera salida ya no se cambia (mismo texto que la pantalla).
+  'salidas-armadas': { status: 409, message: `${MOTIVO_PRIMERA_SALIDA_CON_SALIDAS} Recarga la página.` },
   rechazado: { status: 500, message: 'No se guardó. Revisa tu señal e intenta de nuevo.' },
 }
 
