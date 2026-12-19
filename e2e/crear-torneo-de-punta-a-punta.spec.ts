@@ -124,9 +124,120 @@ test('sin señal, agregar la lista avisa y no pierde lo pegado; con señal se ag
 })
 
 /**
+ * Hoja de cambios y lo que queda tras guardar, a 390 y 320 px, en claro y oscuro. El tema va por el menú (`ponerTema`):
+ * poner `data-theme` a mano dejaba el Navbar en claro (no se entera del cambio) y la captura mentía.
+ */
+async function capturarHoja(page: Page, nombre: string, anchos: readonly number[] = [390, 320], alto = 844) {
+  const carpeta = process.env.TOQUES_CAPTURAS
+  if (!carpeta) return
+  const telefono = page.viewportSize()
+  for (const ancho of anchos) {
+    await page.setViewportSize({ width: ancho, height: alto })
+    for (const [t, sufijo] of [['light', 'claro'], ['dark', 'oscuro']] as const) {
+      await ponerTema(page, t)
+      await page.waitForTimeout(400)
+      await page.screenshot({ path: `${carpeta}/${nombre}-${ancho}-${sufijo}.png` })
+    }
+  }
+  await ponerTema(page, 'light')
+  if (telefono) await page.setViewportSize(telefono)
+}
+
+/**
  * «Si lo necesitas» queda bajo el pliegue a 390 px (y tras la barra fija de «Revisar e iniciar»): con
  * `TOQUES_CAPTURAS`, la sección sola en claro y oscuro, para ver la fila «Hándicap de juego» (evidencia del PR).
  */
+/**
+ * Evidencia de la hoja cuando no se pudieron contar los inscritos (`inscritos: null`): la cuenta falla de verdad solo
+ * si la base falla, así que para la captura se reescribe ese número en la página que llega. Solo con `TOQUES_CAPTURAS`.
+ */
+async function capturarHojaSinCuentaDeInscritos(page: Page) {
+  if (!process.env.TOQUES_CAPTURAS) return
+  const ruta = `**/organizador/${slug}/editar`
+  await page.route(ruta, async (route) => {
+    const res = await route.fetch()
+    const html = (await res.text()).replace(/(\\?"inscritos\\?":)\d+/g, '$1null')
+    await route.fulfill({ response: res, body: html })
+  })
+  await page.goto(`/organizador/${slug}/editar`)
+  await expect(page.locator('#editar-nombre')).toHaveValue(RENOMBRADO, { timeout: 30_000 })
+  await page.getByRole('button', { name: 'Gross', exact: true }).click()
+  await page.getByRole('button', { name: 'Guardar cambios' }).click()
+  const hoja = page.getByRole('dialog').filter({ has: page.getByTestId('hoja-de-cambios') })
+  await expect(hoja).toContainText('No pudimos contar los inscritos.', { timeout: 10_000 })
+  await capturarHoja(page, 'punta-hoja-inscritos-null')
+  await hoja.getByRole('button', { name: 'Cancelar' }).click()
+  await page.unroute(ruta)
+}
+
+/**
+ * A 320 px: la hoja con solo la fecha, el peor caso (5 cambios, 6 líneas: los botones siguen a la vista) y los
+ * estados tras guardar (aviso de tees + WhatsApp; editando otra vez). El guardado se responde en el navegador
+ * (`page.route`): el torneo no cambia para los tests que siguen.
+ */
+async function hojaPeorCasoYEstadosTrasGuardar(page: Page) {
+  const hoja = page.getByRole('dialog').filter({ has: page.getByTestId('hoja-de-cambios') })
+  const abrirEditar = async () => {
+    await page.goto(`/organizador/${slug}/editar`)
+    await expect(page.locator('#editar-nombre')).toHaveValue(RENOMBRADO, { timeout: 30_000 })
+  }
+  await page.setViewportSize({ width: 320, height: 640 })
+
+  // Solo la fecha: la hoja dice la fecha nueva.
+  await abrirEditar()
+  await page.locator('#editar-fecha').fill(fechaEn(12))
+  await page.getByRole('button', { name: 'Guardar cambios' }).click()
+  await expect(hoja.getByRole('heading', { name: '¿Cambiar la fecha?' })).toBeVisible({ timeout: 10_000 })
+  await expect(hoja).toContainText(/Se juega el /)
+  await capturarHoja(page, 'punta-hoja-solo-fecha', [320], 640)
+  await hoja.getByRole('button', { name: 'Cancelar' }).click()
+
+  // Peor caso: fecha, cancha, hoyos, formato y modalidad → 6 líneas. Queda en gross: ninguna anuncia recálculo de HCP.
+  await abrirEditar()
+  await page.locator('#editar-fecha').fill(fechaEn(12))
+  const canchaActual = await page.locator('#editar-cancha').inputValue()
+  await page.locator('#editar-cancha').fill('Club')
+  await page.locator('#editar-canchas button').filter({ hasNotText: canchaActual }).first().click()
+  await page.getByRole('button', { name: 'Front 9 · Out', exact: true }).click()
+  await page.getByRole('button', { name: /^Stableford/ }).click()
+  await page.getByRole('button', { name: 'Gross', exact: true }).click()
+  await page.getByRole('button', { name: 'Guardar cambios' }).click()
+  await expect(hoja.getByRole('heading', { name: '¿Guardar 5 cambios?' })).toBeVisible({ timeout: 10_000 })
+  await expect(hoja.locator('li')).toHaveCount(6)
+  await expect(hoja).not.toContainText('se recalculan')
+  // En un teléfono bajo los botones van pegados al pie de la hoja: a la vista sin desplazar; la lista pasa por debajo.
+  for (const alto of [640, 568]) {
+    await page.setViewportSize({ width: 320, height: alto })
+    await hoja.evaluate((el) => { el.scrollTop = 0 })
+    await expect(hoja.getByRole('button', { name: 'Guardar cambios' })).toBeInViewport({ ratio: 1 })
+    await expect(hoja.getByRole('button', { name: 'Cancelar' })).toBeInViewport({ ratio: 1 })
+    await capturarHoja(page, `punta-hoja-peor-caso-${alto}`, [320], alto)
+    await hoja.evaluate((el) => { el.scrollTop = el.scrollHeight })
+    await capturarHoja(page, `punta-hoja-peor-caso-${alto}-abajo`, [320], alto)
+  }
+  await page.setViewportSize({ width: 320, height: 640 })
+  await hoja.getByRole('button', { name: 'Cancelar' }).click()
+
+  // Tras guardar con tees sin equivalente y aviso: los dos avisos y WhatsApp a la vista. Luego, editando otra vez.
+  const edicion = `**/api/torneos/${slug}/edicion`
+  await page.route(edicion, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, teesSinEquivalente: 2 }) }))
+  await abrirEditar()
+  await page.locator('#editar-fecha').fill(fechaEn(12))
+  await page.getByRole('button', { name: 'Guardar cambios' }).click()
+  await hoja.getByRole('button', { name: 'Cambiar la fecha' }).click()
+  await expect(page.getByText(/Vuelve a elegir el tee de 2 jugadores/)).toBeVisible({ timeout: 10_000 })
+  await expect(page.getByRole('link', { name: 'Avisar por WhatsApp' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Guardar cambios' })).toHaveCount(0)
+  await capturarHoja(page, 'punta-tras-guardar-tees-y-whatsapp', [320], 640)
+  await page.locator('#editar-nombre').fill(`${RENOMBRADO} 2`)
+  await expect(page.getByRole('button', { name: 'Guardar cambios' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Avisar por WhatsApp' })).toBeVisible()
+  await page.getByRole('button', { name: 'Guardar cambios' }).scrollIntoViewIfNeeded()
+  await capturarHoja(page, 'punta-tras-guardar-editando', [320], 640)
+  await page.unroute(edicion)
+  await page.setViewportSize({ width: 390, height: 844 })
+}
+
 async function capturarSiLoNecesitas(page: Page, nombre: string) {
   const carpeta = process.env.TOQUES_CAPTURAS
   if (!carpeta) return
@@ -166,8 +277,56 @@ test('editar el torneo ya creado guarda el cambio, y el hándicap de juego se ca
   await expect(page.getByRole('button', { name: '85 %', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await page.locator('#editar-nombre').fill(RENOMBRADO)
   await page.getByRole('button', { name: 'Guardar cambios' }).click()
+
+  // Ya hay inscritos (la lista pegada): cambiar el % los afecta y abre la hoja de cambios (pantalla 13) antes de guardar.
+  const hojaDeCambios = page.getByRole('dialog').filter({ has: page.getByTestId('hoja-de-cambios') })
+  await expect(hojaDeCambios.getByRole('heading', { name: '¿Cambiar al 85 %?' })).toBeVisible({ timeout: 10_000 })
+  await expect(hojaDeCambios).toContainText(/Hay \d+ inscritos/)
+  await expect(hojaDeCambios).toContainText(/HCP de juego pasan al 85 %/)
+  expect(await hcpPctDelTorneo()).not.toBe(85)
+  await capturarHoja(page, 'punta-hoja-de-cambios')
+  const avisar = hojaDeCambios.getByRole('switch', { name: /^Avisar a los \d+ por WhatsApp$/ })
+  await expect(avisar).toHaveAttribute('aria-checked', 'true')
+  // Con guante: el switch se toca en 44 px de alto (el riel de 28 va adentro).
+  expect((await avisar.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44)
+  await hojaDeCambios.getByRole('button', { name: 'Cambiar al 85 %' }).click()
   await expect.poll(async () => (await torneosConNombre(RENOMBRADO)).length, { timeout: 20_000 }).toBe(1)
   expect(await hcpPctDelTorneo()).toBe(85)
+  // Con «Avisar» se queda: el aviso por WhatsApp con el cambio y la ficha del torneo.
+  const whatsapp = page.getByRole('link', { name: 'Avisar por WhatsApp' })
+  await expect(whatsapp).toBeVisible({ timeout: 10_000 })
+  await expect(whatsapp).toBeInViewport()
+  const href = decodeURIComponent((await whatsapp.getAttribute('href')) ?? '')
+  expect(href).toContain(`Cambio en ${RENOMBRADO}: el HCP de juego es el 85 %.`)
+  expect(href).toContain(`/torneo/${slug}`)
+  // Guardado y sin tocar nada más: avisar o volver; «Guardar cambios» no está hasta que se vuelva a editar.
+  await expect(page.getByRole('button', { name: 'Guardar cambios' })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Volver al torneo' })).toBeVisible()
+  await capturarHoja(page, 'punta-editar-avisar-whatsapp')
+
+  // Varios cambios a la vez (fecha y modalidad): una hoja que los junta. Se cancela: nada se guarda.
+  await page.locator('#editar-fecha').fill(fechaEn(12))
+  await page.getByRole('button', { name: 'Gross', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Guardar cambios' })).toBeVisible()
+  await page.getByRole('button', { name: 'Guardar cambios' }).click()
+  await expect(hojaDeCambios.getByRole('heading', { name: '¿Guardar 2 cambios?' })).toBeVisible({ timeout: 10_000 })
+  await capturarHoja(page, 'punta-hoja-varios-cambios')
+  await hojaDeCambios.getByRole('button', { name: 'Cancelar' }).click()
+  await expect(hojaDeCambios).toHaveCount(0)
+
+  // Cambio de cancha (otra de la lista real): la hoja dice que los HCP se recalculan. Se cancela.
+  await page.goto(`/organizador/${slug}/editar`)
+  await expect(page.locator('#editar-nombre')).toHaveValue(RENOMBRADO, { timeout: 30_000 })
+  const canchaActual = await page.locator('#editar-cancha').inputValue()
+  await page.locator('#editar-cancha').fill('Club')
+  await page.locator('#editar-canchas button').filter({ hasNotText: canchaActual }).first().click()
+  await page.getByRole('button', { name: 'Guardar cambios' }).click()
+  await expect(hojaDeCambios.getByRole('heading', { name: '¿Cambiar la cancha?' })).toBeVisible({ timeout: 10_000 })
+  await expect(hojaDeCambios).toContainText(/HCP se recalculan para la nueva cancha/)
+  await capturarHoja(page, 'punta-hoja-cambio-de-cancha')
+  await hojaDeCambios.getByRole('button', { name: 'Cancelar' }).click()
+  await capturarHojaSinCuentaDeInscritos(page)
+  await hojaPeorCasoYEstadosTrasGuardar(page)
 
   // De vuelta en el panel: 85 % sin «sugerido» (lo eligió el organizador).
   await page.goto(`/organizador/${slug}/jugadores`)

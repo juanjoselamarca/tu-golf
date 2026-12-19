@@ -10,6 +10,7 @@ import { resolveFormatoJuego } from '@/golf/formats'
 import { hoyoDeSalidaEfectivo, type HoyoDeSalidaDelTorneo } from '@/golf/torneo/tarjeta-del-grupo'
 import { modoDeJuego } from '@/golf/core/rules'
 import { TORNEO_SIN_EMPEZAR_STATUSES } from '@/golf/tournament-status'
+import { consultarInscritosAprobados } from './inscritos-aprobados'
 import { hayTarjetasArmadas, type GruposConTarjeta } from '@/golf/torneo/edicion-del-torneo'
 import { displayTees } from './hoja-salida'
 
@@ -48,6 +49,11 @@ export interface TorneoDelFormularioDeEdicion {
   grupos: Array<{ ronda_libre_id: string | null }> | null
   /** Categorías del torneo (en una copa, sus dos equipos). Solo se muestran. */
   categorias: Array<{ id: string; name: string }>
+  /**
+   * Inscritos aprobados (`INSCRITO_APROBADO_STATUS`), para la hoja de cambios (`hojaDeCambios`). null si no se pudo
+   * contar: la hoja se abre igual.
+   */
+  inscritos: number | null
 }
 
 const SELECT_TORNEO =
@@ -62,18 +68,32 @@ export async function leerTorneoParaEditar(supabase: Cliente, slug: string): Pro
     return null
   }
   if (!data) return null
-  const t = data as unknown as Omit<TorneoDelFormularioDeEdicion, 'has_scores' | 'grupos' | 'categorias' | 'fecha_ronda_2' | 'tees_etiqueta'>
+  const t = data as unknown as Omit<TorneoDelFormularioDeEdicion, 'has_scores' | 'grupos' | 'categorias' | 'fecha_ronda_2' | 'tees_etiqueta' | 'inscritos'>
     & { formato_juego: string | null; tees: string | null }
 
-  const [hasScores, grupos, categorias, fechaRonda2] = await Promise.all([
+  const [hasScores, grupos, categorias, fechaRonda2, inscritos] = await Promise.all([
     torneoTieneGolpes(supabase, t.id), leerTarjetasDeLosGrupos(supabase, t.id), leerCategorias(supabase, t.id),
     (t.total_rounds ?? 1) > 1 ? leerFechaDeLaRonda2(supabase, t.id) : Promise.resolve(null),
+    inscritosParaLaHojaDeCambios(supabase, t.id),
   ])
   const { formato_juego, tees, ...resto } = t
   return {
     ...resto, format: resolveFormatoJuego({ formato_juego, format: t.format }), has_scores: hasScores, grupos, categorias,
-    fecha_ronda_2: fechaRonda2, tees_etiqueta: tees ? displayTees(tees) : null,
+    fecha_ronda_2: fechaRonda2, tees_etiqueta: tees ? displayTees(tees) : null, inscritos,
   }
+}
+
+/**
+ * Inscritos aprobados, para la hoja de cambios. null si la cuenta falla (queda registrado) o no trae número: la hoja
+ * se abre igual. (`contarInscritos` de tournament-status es otra cosa: cuenta una lista ya leída.)
+ */
+export async function inscritosParaLaHojaDeCambios(supabase: Cliente, torneoId: string): Promise<number | null> {
+  const { count, error } = await consultarInscritosAprobados(supabase, torneoId)
+  if (error) {
+    await captureError(error, { context: 'torneo.editar.contar-inscritos', meta: { torneoId } })
+    return null
+  }
+  return count ?? null
 }
 
 /** Fecha de la ronda 2. Un fallo no bloquea: se valida contra `date_end` (la última ronda). */
@@ -156,8 +176,9 @@ export interface EdicionDelTorneo {
   /** Nombres de los equipos de la copa (categorías). Se escriben con la estructura. */
   equipos?: Array<{ id: string; name: string }>
   /**
-   * `tournaments.hcp_pct`: viaja SOLO si el organizador lo cambió (si no, lo guardado no se toca). Se escribe mientras
-   * el torneo no empieza (`hcpPctEditable`, el UPDATE lo exige con el estado).
+   * `tournaments.hcp_pct`: viaja siempre que el control se ve (neto, formato que lo admite, torneo sin empezar); si no
+   * se ve, no viaja y lo guardado no se toca. Se escribe mientras el torneo no empieza (`hcpPctEditable`, el UPDATE lo
+   * exige con el estado).
    */
   hcpPct?: number
 }
@@ -185,7 +206,7 @@ export function filaDeLaEdicion(e: EdicionDelTorneo, candados: CandadosDeLaEdici
       modo_juego: modoDeJuego(e.modo),
       ...filaDeLosHoyos(e),
     }),
-    // `hcp_pct` solo si el organizador lo cambió: todos lo leen por `hcpPctDelTorneo` (gross o bola compartida → 100).
+    // `hcp_pct` solo si viaja (el control se ve): todos lo leen por `hcpPctDelTorneo` (gross o bola compartida → 100).
     // Si pasar a gross lo dejara en 100, volver a neto perdía en silencio el 85 % elegido.
     ...(e.hcpPct !== undefined ? { hcp_pct: e.hcpPct } : {}),
     // `tees` y `use_handicap` no se escriben: `tees` guarda el modo de asignación del wizard (por jugador, manual), y

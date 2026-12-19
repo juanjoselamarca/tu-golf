@@ -31,12 +31,10 @@ describe('hcpPctAlAbrir / hcpPctQueViaja', () => {
     expect(hcpPctAlAbrir(null)).toBe(100)
     expect(hcpPctAlAbrir(60)).toBe(100)
   })
-  it('viaja solo si se ve y cambió', () => {
-    expect(hcpPctQueViaja({ seVe: true, elegido: 85, guardado: 100 })).toBe(85)
-    expect(hcpPctQueViaja({ seVe: true, elegido: 100, guardado: 100 })).toBeUndefined()
-    expect(hcpPctQueViaja({ seVe: false, elegido: 85, guardado: 100 })).toBeUndefined()
-    // Guardado fuera de las opciones (juega al 100): elegir 100 lo deja escrito como corresponde.
-    expect(hcpPctQueViaja({ seVe: true, elegido: 100, guardado: 60 })).toBe(100)
+  it('viaja siempre que se vea (idempotente: no depende de lo que el cliente cree guardado); si no se ve, nunca', () => {
+    expect(hcpPctQueViaja({ seVe: true, elegido: 85 })).toBe(85)
+    expect(hcpPctQueViaja({ seVe: true, elegido: 100 })).toBe(100)
+    expect(hcpPctQueViaja({ seVe: false, elegido: 85 })).toBeUndefined()
   })
 })
 

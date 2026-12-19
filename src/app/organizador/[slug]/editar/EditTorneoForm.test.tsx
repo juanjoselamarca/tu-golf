@@ -18,13 +18,13 @@ import { MOTIVO_FIJO_POR_TARJETAS } from '@/golf/torneo/edicion-del-torneo'
 
 const fetchMock = vi.fn()
 const responde = (status: number, body: unknown) => fetchMock.mockResolvedValueOnce({ ok: status < 400, status, json: async () => body })
-const enviado = () => JSON.parse((fetchMock.mock.calls[0][1] as { body: string }).body) as Record<string, unknown>
+const enviado = (i = 0) => JSON.parse((fetchMock.mock.calls[i][1] as { body: string }).body) as Record<string, unknown>
 
 const torneo = (status: string, has_scores = false, over: Partial<TorneoParaEditar> = {}): TorneoParaEditar => ({
   id: 't1', name: 'Padre-Hijo', slug: 'padre-hijo', format: 'scramble', modo_juego: 'neto', hcp_pct: 100, hole_count: 9,
   hoyo_inicio: null, date_start: '2026-12-10', date_end: '2026-12-10', total_rounds: 1, fecha_ronda_2: null,
   tees_etiqueta: 'por jugador', cover_image_url: null,
-  courses: { id: 'c1', nombre: 'La Dehesa' }, has_scores, status, categorias: [], grupos: [], ...over,
+  courses: { id: 'c1', nombre: 'La Dehesa' }, has_scores, status, categorias: [], grupos: [], inscritos: 0, ...over,
 }) as TorneoParaEditar
 const copa = (status: string) => torneo(status, false, {
   name: 'Ryder', format: 'match_play', categorias: [{ id: 'k2', name: 'Senior' }, { id: 'k1', name: 'Junior' }],
@@ -287,13 +287,43 @@ describe('EditTorneoForm — hándicap de juego (PR 2b: se cambia antes de inici
     expect(enviado()).toMatchObject({ hcpPct: 85 })
   })
 
-  it('sin tocarlo no viaja (lo guardado no se toca)', async () => {
+  it('sin tocarlo viaja el mismo (el envío es idempotente: reescribe lo que ya estaba)', async () => {
     responde(200, { ok: true, teesSinEquivalente: 0 })
     render(<EditTorneoForm tournament={stroke('open', { hcp_pct: 90 })} courses={[]} />)
     expect(boton('90 %')!.getAttribute('aria-pressed')).toBe('true')
     enviar()
     await waitFor(() => expect(fetchMock).toHaveBeenCalled())
-    expect(enviado()).not.toHaveProperty('hcpPct')
+    expect(enviado()).toMatchObject({ hcpPct: 90 })
+  })
+
+  it('respuesta perdida (el servidor sí guardó el 85) y reintento al 100: el PATCH lleva el 100', async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    responde(200, { ok: true, teesSinEquivalente: 0 })
+    render(<EditTorneoForm tournament={stroke('open', { hcp_pct: 100 })} courses={[]} />)
+    fireEvent.click(screen.getByRole('button', { name: /^85 %/ }))
+    enviar()
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(boton('Guardar cambios')!.disabled).toBe(false))
+    // El cliente no sabe que el 85 quedó escrito: vuelve al 100 (lo que cree guardado) y guarda.
+    fireEvent.click(screen.getByRole('button', { name: /^100 %/ }))
+    enviar()
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
+    expect(enviado(0)).toMatchObject({ hcpPct: 85 })
+    expect(enviado(1)).toMatchObject({ hcpPct: 100 })
+  })
+
+  it('guardado a medias (rechazado tras escribir la fila): el siguiente guardado vuelve a llevar el %', async () => {
+    responde(500, { error: 'rechazado', message: 'No se guardó. Revisa tu señal e intenta de nuevo.', teesSinEquivalente: 1 })
+    responde(200, { ok: true, teesSinEquivalente: 0 })
+    render(<EditTorneoForm tournament={stroke('open', { hcp_pct: 100 })} courses={[]} />)
+    fireEvent.click(screen.getByRole('button', { name: /^85 %/ }))
+    enviar()
+    await screen.findByRole('alert')
+    // La fila quedó en 85 aunque la respuesta fue un error: volver al 100 tiene que viajar.
+    fireEvent.click(screen.getByRole('button', { name: /^100 %/ }))
+    enviar()
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
+    expect(enviado(1)).toMatchObject({ hcpPct: 100 })
   })
 
   it('gross: no se ofrece; en borrador, pasar a neto lo muestra con el % GUARDADO (gross no lo pisó)', async () => {
@@ -366,3 +396,207 @@ describe('EditTorneoForm — hándicap de juego (PR 2b: se cambia antes de inici
   })
 })
 
+
+// Pantalla 13 (diseño v4): con inscritos, un cambio que los afecta abre la hoja antes de guardar. Qué cambio afecta
+// lo decide `hojaDeCambios` (sus tests cubren cada campo); acá, que la pantalla la respeta.
+describe('EditTorneoForm — hoja de cambios con inscritos', () => {
+  const stroke = (over: Partial<TorneoParaEditar> = {}) => torneo('draft', false, { format: 'stroke_play', ...over })
+  const cambiarFecha = () => fireEvent.change(screen.getByLabelText('Fecha'), { target: { value: '2026-12-19' } })
+
+  it('sin inscritos: guarda directo, sin hoja', async () => {
+    responde(200, { ok: true, teesSinEquivalente: 0 })
+    render(<EditTorneoForm tournament={stroke({ inscritos: 0 })} courses={[]} />)
+    cambiarFecha(); enviar()
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+    expect(screen.queryByTestId('hoja-de-cambios')).toBeNull()
+  })
+
+  it('con inscritos y solo el nombre cambiado: guarda directo', async () => {
+    responde(200, { ok: true, teesSinEquivalente: 0 })
+    render(<EditTorneoForm tournament={stroke({ inscritos: 12 })} courses={[]} />)
+    fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Otro nombre' } }); enviar()
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+  })
+
+  it('con inscritos, cada campo que los afecta abre la hoja y no guarda hasta confirmar', async () => {
+    const casos: Array<[string, () => void]> = [
+      ['¿Cambiar la fecha?', cambiarFecha],
+      ['¿Cambiar a Stableford?', () => fireEvent.click(screen.getByRole('button', { name: /^Stableford/ }))],
+      ['¿Cambiar a Gross?', () => fireEvent.click(boton('Gross')!)],
+      ['¿Cambiar al 85 %?', () => fireEvent.click(screen.getByRole('button', { name: /^85 %/ }))],
+      ['¿Cambiar a 18 hoyos?', () => fireEvent.click(boton('18 hoyos')!)],
+    ]
+    for (const [titulo, cambiar] of casos) {
+      const { unmount } = render(<EditTorneoForm tournament={stroke({ inscritos: 12 })} courses={[]} />)
+      cambiar(); enviar()
+      expect(await screen.findByRole('heading', { name: titulo })).toBeTruthy()
+      expect(fetchMock).not.toHaveBeenCalled()
+      unmount()
+    }
+  })
+
+  it('cancelar cierra la hoja sin guardar', async () => {
+    render(<EditTorneoForm tournament={stroke({ inscritos: 12 })} courses={[]} />)
+    cambiarFecha(); enviar()
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancelar' }))
+    await waitFor(() => expect(screen.queryByTestId('hoja-de-cambios')).toBeNull())
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('confirmar con «Avisar» guarda, se queda y deja el aviso por WhatsApp con el cambio', async () => {
+    responde(200, { ok: true, teesSinEquivalente: 0 })
+    render(<EditTorneoForm tournament={stroke({ inscritos: 12, grupos: [{ ronda_libre_id: null }] })} courses={[]} />)
+    fireEvent.click(boton('18 hoyos')!); enviar()
+    expect(await screen.findByText('Hay 12 inscritos y 1 salida armada.')).toBeTruthy()
+    // Lo que cambia en texto pleno; lo que se mantiene, en secundario.
+    expect(screen.getByText('Los 12 HCP se recalculan para 18 hoyos').closest('li')!.getAttribute('style')).toMatch(/color: var\(--text\)/)
+    expect(screen.getByText('Las salidas no cambian').closest('li')!.getAttribute('style')).toMatch(/color: var\(--text-2\)/)
+    expect(screen.getByRole('switch', { name: 'Avisar a los 12 por WhatsApp' }).getAttribute('aria-checked')).toBe('true')
+    fireEvent.click(screen.getByRole('button', { name: 'Cambiar a 18' }))
+    const wa = await screen.findByRole('link', { name: 'Avisar por WhatsApp' })
+    expect(decodeURIComponent(wa.getAttribute('href')!)).toContain('Cambio en Padre-Hijo: se juega a 18 hoyos.')
+    expect(decodeURIComponent(wa.getAttribute('href')!)).toContain('/torneo/padre-hijo')
+    expect(enviado().holeCount).toBe(18)
+    expect(push).not.toHaveBeenCalled()
+  })
+
+  it('confirmar sin «Avisar» guarda y vuelve a Preparar', async () => {
+    responde(200, { ok: true, teesSinEquivalente: 0 })
+    render(<EditTorneoForm tournament={stroke({ inscritos: 12 })} courses={[]} />)
+    cambiarFecha(); enviar()
+    fireEvent.click(await screen.findByRole('switch', { name: 'Avisar a los 12 por WhatsApp' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Cambiar la fecha' }))
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/organizador/padre-hijo/jugadores?paso=preparar'))
+  })
+
+  it('con inscritos que no se pudieron contar (null): la hoja se abre igual y lo dice', async () => {
+    render(<EditTorneoForm tournament={stroke({ inscritos: null })} courses={[]} />)
+    cambiarFecha(); enviar()
+    expect(await screen.findByText('No pudimos contar los inscritos.')).toBeTruthy()
+    expect(screen.getByRole('switch', { name: 'Avisar a los inscritos por WhatsApp' })).toBeTruthy()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('cambiar la cancha (de la lista real) abre la hoja con la cancha nueva, y viaja su id', async () => {
+    responde(200, { ok: true, teesSinEquivalente: 0 })
+    const canchas = [{ id: 'c1', nombre: 'La Dehesa', ciudad: 'Santiago' }, { id: 'c2', nombre: 'Club de Golf Valle Escondido', ciudad: 'Santiago' }]
+    render(<EditTorneoForm tournament={stroke({ inscritos: 12 })} courses={canchas} />)
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'Valle' } })
+    fireEvent.click(await screen.findByRole('button', { name: /Club de Golf Valle Escondido/ }))
+    enviar()
+    expect(await screen.findByRole('heading', { name: '¿Cambiar la cancha?' })).toBeTruthy()
+    expect(screen.getByText('Los 12 HCP se recalculan para la nueva cancha')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Cambiar la cancha' }))
+    const wa = await screen.findByRole('link', { name: 'Avisar por WhatsApp' })
+    expect(decodeURIComponent(wa.getAttribute('href')!)).toContain('se juega en Club de Golf Valle Escondido.')
+    expect(enviado().courseId).toBe('c2')
+  })
+
+  it('9 hoyos, salir por el 10: es otro nueve, la hoja lo nombra y recalcula los HCP', async () => {
+    responde(200, { ok: true, teesSinEquivalente: 0 })
+    render(<EditTorneoForm tournament={torneo('draft', false, { inscritos: 12 })} courses={[]} />)
+    fireEvent.click(boton('Back 9 · In')!); enviar()
+    expect(await screen.findByRole('heading', { name: '¿Cambiar al Back 9 · In?' })).toBeTruthy()
+    expect(screen.getByText('Los 12 HCP se recalculan para el Back 9 · In')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Cambiar el nueve' }))
+    const wa = await screen.findByRole('link', { name: 'Avisar por WhatsApp' })
+    expect(decodeURIComponent(wa.getAttribute('href')!)).toContain('se juega el Back 9 · In (se sale por el 10).')
+    expect(enviado()).toMatchObject({ holeCount: 9, hoyoInicio: 10 })
+  })
+
+  it('tras guardar con aviso y sin tocar nada: WhatsApp en oro, «Volver al torneo» y sin «Guardar cambios»', async () => {
+    responde(200, { ok: true, teesSinEquivalente: 0 })
+    render(<EditTorneoForm tournament={stroke({ inscritos: 12 })} courses={[]} />)
+    cambiarFecha(); enviar()
+    fireEvent.click(await screen.findByRole('button', { name: 'Cambiar la fecha' }))
+    await screen.findByRole('link', { name: 'Avisar por WhatsApp' })
+    expect(screen.getByRole('status').textContent).toBe('Cambios guardados.')
+    expect(boton('Guardar cambios')).toBeNull()
+    expect(screen.getByRole('link', { name: 'Volver al torneo' }).getAttribute('href')).toBe('/organizador/padre-hijo/jugadores?paso=preparar')
+    // Vuelve a editar: «Guardar cambios» reaparece; volver a como estaba lo esconde otra vez.
+    fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Otro nombre' } })
+    expect(boton('Guardar cambios')).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Avisar por WhatsApp' })).toBeTruthy()
+    fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Padre-Hijo' } })
+    expect(boton('Guardar cambios')).toBeNull()
+  })
+
+  it('guardar otra vez tras un guardado: compara contra lo último guardado (no reabre la hoja por lo ya avisado)', async () => {
+    responde(200, { ok: true, teesSinEquivalente: 0 })
+    responde(200, { ok: true, teesSinEquivalente: 0 })
+    render(<EditTorneoForm tournament={stroke({ inscritos: 12 })} courses={[]} />)
+    cambiarFecha(); enviar()
+    fireEvent.click(await screen.findByRole('button', { name: 'Cambiar la fecha' }))
+    await screen.findByRole('link', { name: 'Avisar por WhatsApp' })
+    fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Otro nombre' } }); enviar()
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
+    expect(screen.queryByTestId('hoja-de-cambios')).toBeNull()
+    expect(enviado(1)).toMatchObject({ name: 'Otro nombre', dateStart: '2026-12-19' })
+  })
+
+  it('100 → 85 → 100 sin salir: el segundo guardado manda el 100 (lo guardado ya es 85)', async () => {
+    responde(200, { ok: true, teesSinEquivalente: 0 })
+    responde(200, { ok: true, teesSinEquivalente: 0 })
+    render(<EditTorneoForm tournament={stroke({ inscritos: 12, hcp_pct: 100 })} courses={[]} />)
+    fireEvent.click(screen.getByRole('button', { name: /^85 %/ })); enviar()
+    fireEvent.click(await screen.findByRole('button', { name: 'Cambiar al 85 %' }))
+    await screen.findByRole('link', { name: 'Avisar por WhatsApp' })
+    expect(enviado(0).hcpPct).toBe(85)
+    fireEvent.click(screen.getByRole('button', { name: /^100 %/ })); enviar()
+    expect(await screen.findByRole('heading', { name: '¿Cambiar al 100 %?' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Cambiar al 100 %' }))
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
+    expect(enviado(1).hcpPct).toBe(100)
+  })
+
+  it('dos guardados, el segundo sin aviso: no deja a la vista el WhatsApp del primero', async () => {
+    responde(200, { ok: true, teesSinEquivalente: 0 })
+    responde(200, { ok: true, teesSinEquivalente: 2 })
+    render(<EditTorneoForm tournament={stroke({ inscritos: 12 })} courses={[]} />)
+    cambiarFecha(); enviar()
+    fireEvent.click(await screen.findByRole('button', { name: 'Cambiar la fecha' }))
+    await screen.findByRole('link', { name: 'Avisar por WhatsApp' })
+    // Segundo cambio que afecta, guardado con el switch apagado (se queda por el aviso de tees).
+    fireEvent.click(boton('Gross')!); enviar()
+    fireEvent.click(await screen.findByRole('switch', { name: 'Avisar a los 12 por WhatsApp' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Cambiar a Gross' }))
+    expect(await screen.findByText(/Vuelve a elegir el tee de 2 jugadores/)).toBeTruthy()
+    expect(screen.queryByRole('link', { name: 'Avisar por WhatsApp' })).toBeNull()
+    expect(enviado(1)).not.toHaveProperty('hcpPct')
+  })
+
+  it('editando otra vez tras guardar: «Cambios guardados» se va; si el segundo guardado falla, no conviven los dos mensajes', async () => {
+    responde(200, { ok: true, teesSinEquivalente: 0 })
+    responde(500, { error: 'rechazado', message: 'No se guardó. Revisa tu señal e intenta de nuevo.' })
+    render(<EditTorneoForm tournament={stroke({ inscritos: 12 })} courses={[]} />)
+    cambiarFecha(); enviar()
+    fireEvent.click(await screen.findByRole('button', { name: 'Cambiar la fecha' }))
+    expect((await screen.findByRole('status')).textContent).toBe('Cambios guardados.')
+    fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Otro nombre' } })
+    expect(screen.queryByRole('status')).toBeNull()
+    enviar()
+    expect((await screen.findByRole('alert')).textContent).toMatch(/No se guardó/)
+    expect(screen.queryByText('Cambios guardados.')).toBeNull()
+  })
+
+  it('gross: el cuerpo sale sin hcpPct', async () => {
+    responde(200, { ok: true, teesSinEquivalente: 0 })
+    render(<EditTorneoForm tournament={stroke({ modo_juego: 'gross', hcp_pct: 85 })} courses={[]} />)
+    fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Otro nombre' } }); enviar()
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+    expect(enviado()).not.toHaveProperty('hcpPct')
+  })
+
+  it.each([
+    ['abierto', torneo('open', false, { format: 'stroke_play' })],
+    ['en juego', torneo('in_progress', false, { format: 'stroke_play' })],
+    ['borrador con golpes', torneo('draft', true, { format: 'stroke_play' })],
+    ['borrador con tarjetas', torneo('draft', false, { format: 'stroke_play', grupos: [{ ronda_libre_id: 'r1' }] })],
+  ])('estructura bloqueada (%s): formato y modalidad son filas fijas, sin opciones', (_caso, t) => {
+    render(<EditTorneoForm tournament={t} courses={[]} />)
+    for (const nombre of ['Gross', 'Neto']) expect(boton(nombre)).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Stableford/ })).toBeNull()
+    expect(screen.getByText('Formato')).toBeTruthy()
+    expect(screen.getByText('Modalidad')).toBeTruthy()
+  })
+})

@@ -30,6 +30,14 @@ export function fechaEnPalabras(fecha: string | null | undefined, conAnio = fals
   return d.toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'long', ...(conAnio ? { year: 'numeric' } : {}) })
 }
 
+/**
+ * La misma fecha en palabras sin la coma que pone `toLocaleDateString` tras el día de la semana: «sábado 19 de
+ * diciembre» (a mitad de frase: «ahora es el sábado 19 de diciembre»; o en un resumen, con mayúscula inicial).
+ */
+export function fechaEnPalabrasEnLaFrase(fecha: string | null | undefined, conAnio = false): string | null {
+  return fechaEnPalabras(fecha, conAnio)?.replace(/^(\p{L}+),\s/u, '$1 ') ?? null
+}
+
 const DIAS_CORTOS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'] as const
 
 /**
