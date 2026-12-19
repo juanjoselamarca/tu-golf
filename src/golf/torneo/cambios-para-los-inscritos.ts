@@ -3,10 +3,10 @@
 // «Editar torneo» con inscritos (diseño v4, pantalla 13): qué cambios los afectan y qué se les dice. Es la ÚNICA lista
 // de lo que afecta a los inscritos; la hoja, el botón y el aviso por WhatsApp salen de acá (la vista no decide nada).
 //
-// Afectan: la fecha, la cancha, los hoyos (cuántos o por dónde se sale), el formato, la modalidad y el % de hándicap que
+// Afectan: la fecha, la primera salida (la hora del primer grupo), la cancha, los hoyos (cuántos o por dónde se sale), el formato, la modalidad y el % de hándicap que
 // juega (`hcpPctEfectivo`: en gross o en un formato sin % elegir otro no cambia nada). El nombre, la portada y el nombre
 // de los equipos de la copa no los afectan. Guardar no toca los grupos (`guardarEdicionDelTorneo`): los matches y las
-// salidas armados quedan como están, y la hoja lo dice.
+// salidas armados quedan como están, y la hoja lo dice (también su hora, si cambia la primera salida).
 
 import { formatLabel, nombreDelModo, type ModoJuego } from '@/golf/core/rules'
 import { hcpPctEfectivo } from '@/golf/core/playing-handicap'
@@ -14,6 +14,7 @@ import { isMatchPlayFormat } from '@/golf/formats'
 import { unirNombres } from '@/golf/ronda-libre/juego-en-vivo'
 import { fechaEnPalabrasEnLaFrase } from '@/lib/fecha-chile'
 import { NOMBRE_DEL_NUEVE } from './dos-formatos'
+import { primeraSalidaDelTorneo } from './salidas'
 
 /** Lo del torneo que ven los inscritos, antes y después de editar. */
 export interface LoQueVenLosInscritos {
@@ -26,17 +27,24 @@ export interface LoQueVenLosInscritos {
   modo: ModoJuego
   /** El % elegido (crudo): lo que juega lo decide `hcpPctEfectivo`. */
   hcpPct: number | null
+  /**
+   * `tournaments.first_tee_time` («HH:MM» o null = la de la app, `primeraSalidaDelTorneo`). Opcional: sin ella no cuenta
+   * como cambio (la hoja de un torneo que no la lee).
+   */
+  primeraSalida?: string | null
 }
 
-export type CambioQueAfecta = 'fecha' | 'cancha' | 'hoyos' | 'formato' | 'modalidad' | 'hcp_pct'
+export type CambioQueAfecta = 'fecha' | 'primera_salida' | 'cancha' | 'hoyos' | 'formato' | 'modalidad' | 'hcp_pct'
 
 /** En este orden se listan en la hoja y en el aviso. */
-export const CAMBIOS_QUE_AFECTAN: readonly CambioQueAfecta[] = ['fecha', 'cancha', 'hoyos', 'formato', 'modalidad', 'hcp_pct']
+export const CAMBIOS_QUE_AFECTAN: readonly CambioQueAfecta[] = ['fecha', 'primera_salida', 'cancha', 'hoyos', 'formato', 'modalidad', 'hcp_pct']
 
 const pctQueJuega = (x: LoQueVenLosInscritos) => hcpPctEfectivo({ formato: x.formato, modo: x.modo, hcpPct: x.hcpPct })
 
 const CAMBIO: Record<CambioQueAfecta, (a: LoQueVenLosInscritos, d: LoQueVenLosInscritos) => boolean> = {
   fecha: (a, d) => a.fecha !== d.fecha,
+  // La que juega: sin elegir es la de la app, así que null y «08:00» (la de la app) no son un cambio.
+  primera_salida: (a, d) => primeraSalidaDelTorneo(a.primeraSalida) !== primeraSalidaDelTorneo(d.primeraSalida),
   cancha: (a, d) => a.canchaId !== d.canchaId,
   hoyos: (a, d) => a.holeCount !== d.holeCount || a.hoyoInicio !== d.hoyoInicio,
   formato: (a, d) => a.formato !== d.formato,
@@ -108,6 +116,11 @@ export function hojaDeCambios(a: {
       cambia(`Se juega el ${nuevaFecha}`)
       partesDelAviso.push(`ahora es el ${nuevaFecha}`)
     }
+    if (c === 'primera_salida') {
+      const hora = primeraSalidaDelTorneo(d.primeraSalida)
+      cambia(`La primera salida pasa a las ${hora}`)
+      partesDelAviso.push(`la primera salida es a las ${hora}`)
+    }
     if (c === 'cancha') {
       // Una sola línea de HCP aunque cambien también los hoyos: la cancha nueva la dice con el recorrido que se juega.
       // En gross el HCP no cuenta: no se anuncia que se recalcula (el tee sí importa para la tarjeta).
@@ -148,8 +161,11 @@ export function hojaDeCambios(a: {
   }
   lineas.push({
     tipo: 'no-cambia',
+    // Guardar no mueve los grupos: con la primera salida nueva, las salidas ya armadas conservan su hora.
     texto: s > 0
-      ? (matchPlay ? 'Los matches y las salidas no cambian' : 'Las salidas no cambian')
+      ? (cambios.includes('primera_salida')
+        ? (matchPlay ? 'Los matches no cambian y las salidas armadas mantienen su hora' : 'Las salidas armadas mantienen su hora')
+        : matchPlay ? 'Los matches y las salidas no cambian' : 'Las salidas no cambian')
       : n == null ? 'Los inscritos siguen inscritos' : plural(n, 'El inscrito sigue inscrito', `Los ${n} siguen inscritos`),
   })
 
@@ -174,6 +190,7 @@ function tituloYBoton(
 ): [string, string] {
   switch (c) {
     case 'fecha': return ['¿Cambiar la fecha?', 'Cambiar la fecha']
+    case 'primera_salida': return ['¿Cambiar la primera salida?', `Salir a las ${primeraSalidaDelTorneo(d.primeraSalida)}`]
     case 'cancha': return ['¿Cambiar la cancha?', 'Cambiar la cancha']
     case 'hoyos': return soloSalida
       ? (nueve ? [`¿Cambiar al ${nueve}?`, 'Cambiar el nueve'] : [`¿Salir por el hoyo ${d.hoyoInicio}?`, `Salir por el ${d.hoyoInicio}`])

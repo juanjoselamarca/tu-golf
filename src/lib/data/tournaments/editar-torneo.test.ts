@@ -191,6 +191,14 @@ describe('filaDeLaEdicion — hándicap de juego (PR 2b)', () => {
   })
 })
 
+describe('filaDeLaEdicion — primera salida (PR 11b)', () => {
+  it('viaja solo si la pantalla la ofrece; null = la de la app', () => {
+    expect(filaDeLaEdicion({ ...base, firstTeeTime: '09:30' }, enJuego)).toMatchObject({ first_tee_time: '09:30' })
+    expect(filaDeLaEdicion({ ...base, firstTeeTime: null }, enJuego)).toMatchObject({ first_tee_time: null })
+    expect(filaDeLaEdicion(base, libre)).not.toHaveProperty('first_tee_time')
+  })
+})
+
 describe('estadosQuePermitenLaEdicion — el más estricto de lo que viaja', () => {
   it('estructura → borrador; cancha → sin empezar; solo el % → sin empezar; nada fijo → sin guard', () => {
     expect(estadosQuePermitenLaEdicion(libre, true)).toEqual(['draft'])

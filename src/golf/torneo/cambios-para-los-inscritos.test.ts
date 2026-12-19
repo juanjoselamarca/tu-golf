@@ -17,6 +17,7 @@ const hoja = (despues: Partial<LoQueVenLosInscritos>, extra: { inscritos?: numbe
 // Un cambio por cada campo que afecta a los inscritos.
 const UN_CAMBIO_POR_CAMPO: Array<[string, Partial<LoQueVenLosInscritos>]> = [
   ['fecha', { fecha: '2026-12-19' }],
+  ['primera_salida', { primeraSalida: '09:30' }],
   ['cancha', { canchaId: 'c2', canchaNombre: 'Club de Golf Valle Escondido' }],
   ['hoyos', { holeCount: 18 }],
   ['formato', { formato: 'stableford' }],
@@ -227,5 +228,30 @@ describe('hojaDeCambios — líneas de HCP sin repetir ni contradecir', () => {
   it('ya en gross, solo cambian los hoyos: dice los hoyos, no un recálculo', () => {
     const h = hoja({ holeCount: 18 }, { antes: { modo: 'gross' } })!
     expect(h.lineas[0].texto).toBe('Se juega a 18 hoyos')
+  })
+})
+
+describe('primera salida (PR 11b)', () => {
+  it('sin elegir juega la de la app: null y la de la app no son un cambio; sin el dato, tampoco', () => {
+    expect(cambiosQueAfectanALosInscritos({ ...base, primeraSalida: null }, { ...base, primeraSalida: '08:00' })).toEqual([])
+    expect(cambiosQueAfectanALosInscritos({ ...base }, { ...base })).toEqual([])
+    expect(cambiosQueAfectanALosInscritos({ ...base, primeraSalida: '08:00' }, { ...base, primeraSalida: '08:10' })).toEqual(['primera_salida'])
+  })
+
+  it('con inscritos abre la hoja con la hora nueva; sin inscritos no', () => {
+    const h = hoja({ primeraSalida: '09:30' })!
+    expect(h.titulo).toBe('¿Cambiar la primera salida?')
+    expect(h.boton).toBe('Salir a las 09:30')
+    expect(h.lineas[0]).toEqual({ tipo: 'cambia', texto: 'La primera salida pasa a las 09:30' })
+    expect(h.aviso).toBe('Cambio en Copa del Club: la primera salida es a las 09:30.')
+    expect(h.cambiaElLeaderboard).toBe(false)
+    expect(hoja({ primeraSalida: '09:30' }, { inscritos: 0 })).toBeNull()
+  })
+
+  it('con salidas armadas dice que mantienen su hora (guardar no mueve los grupos)', () => {
+    expect(hoja({ primeraSalida: '09:30' }, { salidas: 3 })!.lineas.at(-1)).toEqual({ tipo: 'no-cambia', texto: 'Las salidas armadas mantienen su hora' })
+    expect(hoja({ primeraSalida: '09:30' }, { salidas: 3, antes: { formato: 'match_play' } })!.lineas.at(-1)!.texto)
+      .toBe('Los matches no cambian y las salidas armadas mantienen su hora')
+    expect(hoja({ fecha: '2026-12-19' }, { salidas: 3 })!.lineas.at(-1)!.texto).toBe('Las salidas no cambian')
   })
 })

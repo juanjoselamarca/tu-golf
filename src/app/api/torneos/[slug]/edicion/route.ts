@@ -15,6 +15,7 @@ import { denyWithoutPermission } from '@/lib/api/tournament-access'
 import { resolveFormatoJuego } from '@/golf/formats'
 import { modoDeJuego } from '@/golf/core/rules'
 import { MOTIVO_FIJO_POR_TARJETAS } from '@/golf/torneo/edicion-del-torneo'
+import { PRIMERA_SALIDA_RE } from '@/golf/torneo/salidas'
 import { MENSAJE_CAMBIO_DE_ESTADO } from '@/lib/data/tournaments/editar-torneo'
 import { guardarEdicionDelTorneo, type ResultadoDeGuardarEdicion } from '@/lib/data/tournaments/guardar-edicion-del-torneo'
 
@@ -33,6 +34,8 @@ const bodySchema = z.object({
   equipos: z.array(z.object({ id: z.string().uuid(), name: z.string().trim().min(1).max(60) })).max(8).optional(),
   /** Viaja siempre que el control se ve (el cliente lo manda idempotente); la opción válida y el estado los revisa `guardarEdicionDelTorneo`. */
   hcpPct: z.number().int().optional(),
+  /** La primera salida («HH:MM» o null): la misma regla que el borrador y el CHECK de `tournaments.first_tee_time`. */
+  firstTeeTime: z.string().regex(PRIMERA_SALIDA_RE).nullable().optional(),
   candados: z.object({ estructuraBloqueada: z.boolean(), canchaBloqueada: z.boolean() }),
 })
 

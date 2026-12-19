@@ -152,6 +152,18 @@ describe('PATCH edicion', () => {
     expect(guardados).toHaveLength(0)
   })
 
+  it('primera salida: «HH:MM» o null viajan al guardado; otra forma, 400 sin guardar (PR 11b)', async () => {
+    await patch(cuerpo({ firstTeeTime: '09:30' }))
+    expect(guardados[0][1]).toMatchObject({ firstTeeTime: '09:30' })
+    await patch(cuerpo({ firstTeeTime: null }))
+    expect(guardados[1][1]).toMatchObject({ firstTeeTime: null })
+    await patch(cuerpo())
+    expect(guardados[2][1]).not.toHaveProperty('firstTeeTime')
+    expect((await patch(cuerpo({ firstTeeTime: '9:30' }))).status).toBe(400)
+    expect((await patch(cuerpo({ firstTeeTime: '24:00' }))).status).toBe(400)
+    expect(guardados).toHaveLength(3)
+  })
+
   it('cuerpo inválido: 400', async () => {
     expect((await patch(cuerpo({ modo: 'medio' }))).status).toBe(400)
   })

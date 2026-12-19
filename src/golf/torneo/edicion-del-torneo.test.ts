@@ -161,3 +161,14 @@ describe('Editar torneo no deja un Back 9 que el formato no juega', () => {
     }
   })
 })
+
+describe('primeraSalidaEditable — mientras el torneo no empieza (PR 11b)', () => {
+  it('borrador y abierto sí; empezado, terminado o con golpes no', async () => {
+    const { primeraSalidaEditable } = await import('./edicion-del-torneo')
+    expect(primeraSalidaEditable('draft', false)).toBe(true)
+    expect(primeraSalidaEditable('open', false)).toBe(true)
+    expect(primeraSalidaEditable('in_progress', false)).toBe(false)
+    expect(primeraSalidaEditable('finished', false)).toBe(false)
+    expect(primeraSalidaEditable('open', true)).toBe(false)
+  })
+})

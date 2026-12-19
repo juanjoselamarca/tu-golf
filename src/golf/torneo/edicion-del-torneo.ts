@@ -104,6 +104,18 @@ export function hcpPctEditable(status: string | null | undefined, hasScores: boo
   return !hasScores && !hayTarjetasArmadas(grupos) && torneoSinEmpezar(status)
 }
 
+/**
+ * La primera salida (`tournaments.first_tee_time`, la hora desde la que se arman los grupos) se cambia mientras el
+ * torneo no empieza: no la hereda ninguna tarjeta, y los grupos ya armados conservan su hora. La misma regla en la
+ * pantalla y en el servidor (el UPDATE la exige con el estado).
+ */
+export function primeraSalidaEditable(status: string | null | undefined, hasScores: boolean): boolean {
+  return !hasScores && torneoSinEmpezar(status)
+}
+
+/** Por qué la primera salida quedó fija (`primeraSalidaEditable`). */
+export const MOTIVO_PRIMERA_SALIDA_FIJA = 'La primera salida ya no se puede cambiar: el torneo empezó.'
+
 /** Por qué la cancha quedó fija (`canchaDelTorneoBloqueada`). */
 export function motivoDeLaCanchaFija(status: string | null | undefined, hasScores: boolean, grupos: GruposConTarjeta): string {
   if (hasScores) return 'La cancha ya no se puede cambiar: ya hay golpes anotados.'

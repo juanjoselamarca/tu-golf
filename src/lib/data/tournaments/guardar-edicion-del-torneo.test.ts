@@ -67,6 +67,12 @@ describe('guardarEdicionDelTorneo — guard de estado en el UPDATE', () => {
     expect(llamadas.some((l) => l[0] === 'in')).toBe(false)
   })
 
+  it('primera salida con todo lo demás fijo: se escribe y el UPDATE exige el torneo sin empezar (PR 11b)', async () => {
+    const { sb, llamadas } = cliente({ data: [{ id: 't' }], error: null })
+    await guardarEdicionDelTorneo(sb, 't', { ...base, firstTeeTime: '09:30' }, enJuego, { ...antes, status: 'open' })
+    expect(llamadas).toContainEqual(['in', 'status', ['draft', 'open']])
+    expect(llamadas.find((l) => l[0] === 'update')![1]).toMatchObject({ first_tee_time: '09:30' })
+  })
   it('0 filas = el torneo cambió de estado (antes era un éxito mudo)', async () => {
     const { sb } = cliente({ data: [], error: null })
     expect(await guardarEdicionDelTorneo(sb, 't', base, libre, antes)).toEqual({ estado: 'cambio-de-estado' })

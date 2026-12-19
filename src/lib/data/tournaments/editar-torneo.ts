@@ -54,10 +54,12 @@ export interface TorneoDelFormularioDeEdicion {
    * contar: la hoja se abre igual.
    */
   inscritos: number | null
+  /** `tournaments.first_tee_time` («HH:MM» o null = la de la app): la primera salida del paso «Lo básico». */
+  first_tee_time: string | null
 }
 
 const SELECT_TORNEO =
-  'id, name, slug, format, formato_juego, modo_juego, hcp_pct, hole_count, hoyo_inicio, date_start, date_end, total_rounds, tees, cover_image_url, organizer_id, status, courses(id, nombre)'
+  'id, name, slug, format, formato_juego, modo_juego, hcp_pct, hole_count, hoyo_inicio, first_tee_time, date_start, date_end, total_rounds, tees, cover_image_url, organizer_id, status, courses(id, nombre)'
 
 /** El torneo del formulario, o null si no existe. El dueño lo valida la página. */
 export async function leerTorneoParaEditar(supabase: Cliente, slug: string): Promise<TorneoDelFormularioDeEdicion | null> {
@@ -181,6 +183,11 @@ export interface EdicionDelTorneo {
    * exige con el estado).
    */
   hcpPct?: number
+  /**
+   * `tournaments.first_tee_time` («HH:MM» o null = la de la app): viaja solo si la pantalla la ofrece
+   * (`primeraSalidaEditable`); se escribe con el torneo sin empezar (el UPDATE lo exige con el estado).
+   */
+  firstTeeTime?: string | null
 }
 
 /**
@@ -209,6 +216,7 @@ export function filaDeLaEdicion(e: EdicionDelTorneo, candados: CandadosDeLaEdici
     // `hcp_pct` solo si viaja (el control se ve): todos lo leen por `hcpPctDelTorneo` (gross o bola compartida → 100).
     // Si pasar a gross lo dejara en 100, volver a neto perdía en silencio el 85 % elegido.
     ...(e.hcpPct !== undefined ? { hcp_pct: e.hcpPct } : {}),
+    ...(e.firstTeeTime !== undefined ? { first_tee_time: e.firstTeeTime } : {}),
     // `tees` y `use_handicap` no se escriben: `tees` guarda el modo de asignación del wizard (por jugador, manual), y
     // el formulario ofrecía cuatro colores fijos que lo pisaban y cambiaban el tee con que se calcula el hándicap.
     cover_image_url: e.coverImageUrl,
@@ -222,6 +230,7 @@ export function filaDeLaEdicion(e: EdicionDelTorneo, candados: CandadosDeLaEdici
 /**
  * El estado que exige el UPDATE: el más estricto de lo que viaja. null = solo datos libres (nombre, fecha, portada).
  * Con el hándicap de juego, el torneo sin empezar: si otra pestaña lo inició, sus tarjetas ya heredaron el % viejo.
+ * Con la primera salida, también sin empezar (`primeraSalidaEditable`): `conHcpPct` cubre los dos.
  */
 export function estadosQuePermitenLaEdicion(candados: CandadosDeLaEdicion, conHcpPct = false): readonly string[] | null {
   if (!candados.estructuraBloqueada) return ESTADOS_QUE_EDITAN_LA_ESTRUCTURA

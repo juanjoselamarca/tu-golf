@@ -128,7 +128,8 @@ export async function guardarEdicionDelTorneo(
 
   const fila = filaDeLaEdicion({ ...e, totalRounds: antes.total_rounds }, candados)
   let q = supabase.from('tournaments').update(fila).eq('id', torneoId)
-  const estados = estadosQuePermitenLaEdicion(candados, conHcpPct)
+  // La primera salida, como el %, solo con el torneo sin empezar (si otra pestaña lo inició: 'cambio-de-estado').
+  const estados = estadosQuePermitenLaEdicion(candados, conHcpPct || e.firstTeeTime !== undefined)
   if (estados) q = q.in('status', [...estados])
   const { data, error } = await q.select('id')
   if (error) {
