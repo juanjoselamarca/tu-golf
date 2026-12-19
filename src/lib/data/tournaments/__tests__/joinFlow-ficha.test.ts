@@ -43,4 +43,30 @@ describe('ficha de inscripción · columnas', () => {
     await fetchJoinInfo(auth.client, 'copa', 'u1')
     expect(auth.selects[0]).toBe(pub.selects[0])
   })
+
+  it('pide stableford_points y, si la base no tiene la columna, vuelve a leer sin ella (la ficha no se cae)', async () => {
+    const selects: string[] = []
+    const b: Record<string, unknown> = {}
+    b.select = (cols: string) => { selects.push(cols); return b }
+    b.eq = () => b
+    b.maybeSingle = () =>
+      Promise.resolve(
+        selects.length === 1
+          ? { data: null, error: { code: '42703', message: 'column tournaments.stableford_points does not exist' } }
+          : { data: fila, error: null },
+      )
+    const t = await fetchJoinInfoPublica({ from: () => b } as never, 'copa')
+    expect(selects[0]).toContain('stableford_points')
+    expect(selects[1]).not.toContain('stableford_points')
+    expect(t !== 'borrador' ? t?.formato_juego : t).toBe('scramble')
+  })
+
+  it('otra columna ausente no se reintenta: sube el error', async () => {
+    const b: Record<string, unknown> = {}
+    b.select = () => b
+    b.eq = () => b
+    const err = { code: '42703', message: 'column tournaments.hoyo_inicio does not exist' }
+    b.maybeSingle = () => Promise.resolve({ data: null, error: err })
+    await expect(fetchJoinInfoPublica({ from: () => b } as never, 'copa')).rejects.toBe(err)
+  })
 })

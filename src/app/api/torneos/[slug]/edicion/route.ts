@@ -36,6 +36,8 @@ const bodySchema = z.object({
   hcpPct: z.number().int().optional(),
   /** La primera salida («HH:MM» o null): la misma regla que el borrador y el CHECK de `tournaments.first_tee_time`. */
   firstTeeTime: z.string().regex(PRIMERA_SALIDA_RE).nullable().optional(),
+  /** Tabla Stableford propia o null (= la oficial). La forma y el formato los revisa `guardarEdicionDelTorneo`. */
+  stablefordPoints: z.unknown().optional(),
   candados: z.object({ estructuraBloqueada: z.boolean(), canchaBloqueada: z.boolean() }),
 })
 

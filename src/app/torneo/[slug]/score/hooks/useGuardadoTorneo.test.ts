@@ -471,3 +471,23 @@ describe('useGuardadoTorneo — orden de los guardados de un hoyo', () => {
     await waitFor(() => expect(respaldo()).toBeNull())
   })
 })
+
+// Los puntos que el scorer del jugador manda (y muestra) salen de la tabla del torneo: la misma con que el servidor
+// firma. Sin tabla, la oficial (lo de hoy).
+describe('useGuardadoTorneo — puntos Stableford del torneo', () => {
+  const ultimosPuntos = () => JSON.parse(String(fetchMock.mock.calls.at(-1)![1].body)).points
+  const stableford = { id: 't1', formato_juego: 'stableford', modo_juego: 'gross' }
+
+  it('con puntos propios manda los propios (birdie 6)', async () => {
+    const tournament = { ...stableford, stableford_points: { albatross_or_better: 10, eagle: 8, birdie: 6, par: 2, bogey: 0, double_or_worse: -1 } } as unknown as ScoringTournament
+    const { result } = await montar({ tournament })
+    await act(async () => { await result.current.guardarHoyo(3, '3') })
+    expect(ultimosPuntos()).toBe(6)
+  })
+
+  it('sin tabla manda la oficial (birdie 3)', async () => {
+    const { result } = await montar({ tournament: stableford as unknown as ScoringTournament })
+    await act(async () => { await result.current.guardarHoyo(3, '3') })
+    expect(ultimosPuntos()).toBe(3)
+  })
+})

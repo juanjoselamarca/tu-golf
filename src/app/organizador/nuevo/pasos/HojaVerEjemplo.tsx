@@ -19,6 +19,7 @@ import CopaRyder from '@/app/torneo/[slug]/en-vivo/formats/CopaRyder'
 import MatchPlayHeadToHead from '@/app/torneo/[slug]/en-vivo/formats/MatchPlayHeadToHead'
 import MatchPlayBracket from '@/app/torneo/[slug]/en-vivo/formats/MatchPlayBracket'
 import { lineaDeLoElegido } from './variantes'
+import { tablaPropiaDelBorrador } from '@/golf/formats/tabla-stableford'
 
 type ConfigDelEjemplo = Pick<TournamentConfig, 'format' | 'modo' | 'categories' | 'stableford_config' | 'match_play_config'>
 
@@ -64,7 +65,9 @@ export function LeaderboardDeEjemplo({ config }: { config: ConfigDelEjemplo }) {
   switch (componenteDelLeaderboard(format, varianteDelBorrador(config))) {
     case 'individual': {
       const f = format === 'stableford' ? 'stableford' : 'stroke_play'
-      return <IndividualLeaderboard players={jugadoresDeEjemplo(f, modo)} format={f} modo={modo} holeCount={HOYOS_DEL_EJEMPLO} />
+      // Con puntos propios el ejemplo cuenta con la tabla del borrador, como el motor contará el torneo publicado.
+      const tabla = f === 'stableford' ? tablaPropiaDelBorrador(config) ?? undefined : undefined
+      return <IndividualLeaderboard players={jugadoresDeEjemplo(f, modo, tabla)} format={f} modo={modo} holeCount={HOYOS_DEL_EJEMPLO} />
     }
     case 'equipos': {
       const f = format === 'scramble' || format === 'foursome' ? format : 'best_ball'

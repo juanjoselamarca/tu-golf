@@ -25,6 +25,12 @@ describe('TorneoHeader — modalidad', () => {
     expect(meta('match_play', 'gross')).toContain('C.G. Los Leones  ·  Match Play  ·  12 dic')
     expect(meta('match_play', 'neto')).toContain('Match Play Neto')
   })
+  it('Stableford con tabla propia: la modalidad suma «puntos propios»; sin ella, nada', () => {
+    const { container, unmount } = render(<TorneoHeader name="T" format="stableford" modo="neto" torneo={torneo} courseName="C.G. Los Leones" dateStr="12 dic" puntosPropios />)
+    expect(container.textContent).toContain('C.G. Los Leones  ·  Stableford Neto  ·  puntos propios  ·  12 dic')
+    unmount()
+    expect(meta('stableford', 'neto')).not.toContain('puntos propios')
+  })
 })
 
 describe('TorneoHeader — footer', () => {

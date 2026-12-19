@@ -120,6 +120,7 @@ export default defineConfig({
         'scramble-equipo-liberado-sin-senal.spec.ts',
         'scramble-drive-obligatorio.spec.ts',
         'torneo-invitado-recuperar-tarjeta.spec.ts',
+        'torneo-stableford-puntos-propios.spec.ts',
       ],
       use: {
         ...devices['Pixel 5'],

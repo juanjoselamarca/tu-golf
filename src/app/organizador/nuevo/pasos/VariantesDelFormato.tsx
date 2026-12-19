@@ -72,6 +72,37 @@ export function ListaDeVariantes<V extends string>({ tituloId, opciones, elegida
   )
 }
 
+export interface PuntosPorHoyoProps {
+  config: TournamentConfig
+  applyChange: ApplyChangeManual
+  /** «Propios» elegido (estado de la vista: con la tabla aún oficial, no hay nada que guardar). */
+  puntosPropios: boolean
+  onPuntosPropios: (propios: boolean) => void
+  onVerEjemplo?: () => void
+}
+
+/** «Puntos por hoyo: Oficiales / Propios» de un Stableford, con la tabla bajo «Propios». Lo usan crear y editar. */
+export function PuntosPorHoyo({ config, applyChange, puntosPropios, onPuntosPropios, onVerEjemplo }: PuntosPorHoyoProps) {
+  const elegirPuntos = (v: PuntosStableford) => {
+    onPuntosPropios(v === 'propios')
+    // Oficiales vuelve a la tabla R&A (la que el motor aplica). Propios no escribe nada hasta que se edita la tabla.
+    if (v === 'oficiales') applyChange({ stableford_config: { points_table: { ...TABLA_STABLEFORD_OFICIAL } } })
+  }
+  return (
+    <div style={grupoStyle} id="t-puntos">
+      <PreguntaConEjemplo id="t-puntos-titulo" texto="Puntos por hoyo" onVerEjemplo={onVerEjemplo} />
+      <ListaDeVariantes
+        tituloId="t-puntos-titulo"
+        prefijo="t-puntos"
+        opciones={VARIANTES_STABLEFORD}
+        elegida={puntosPropios ? 'propios' : 'oficiales'}
+        onElegir={elegirPuntos}
+      />
+      {puntosPropios && <StablefordSection config={config} applyChange={applyChange} />}
+    </div>
+  )
+}
+
 export interface VariantesIndividualesProps {
   config: TournamentConfig
   applyChange: ApplyChangeManual
@@ -98,11 +129,6 @@ export function VariantesIndividuales({ config, applyChange, puntosPropios, onPu
   const cats = config.categories ?? []
   const actual = juegan(cats)
 
-  const elegirPuntos = (v: PuntosStableford) => {
-    onPuntosPropios(v === 'propios')
-    // Oficiales vuelve a la tabla R&A (la que el motor aplica). Propios no escribe nada hasta que se edita la tabla.
-    if (v === 'oficiales') applyChange({ stableford_config: { points_table: { ...TABLA_STABLEFORD_OFICIAL } } })
-  }
   const elegirJuegan = (v: 'individual' | 'por_categorias') => {
     if (v === actual) { if (v === 'por_categorias') onVerCategorias(); return }
     if (v === 'por_categorias') {
@@ -127,17 +153,8 @@ export function VariantesIndividuales({ config, applyChange, puntosPropios, onPu
   return (
     <>
       {conPuntos && (
-        <div style={grupoStyle} id="t-puntos">
-          <PreguntaConEjemplo id="t-puntos-titulo" texto="Puntos por hoyo" onVerEjemplo={onVerEjemplo} />
-          <ListaDeVariantes
-            tituloId="t-puntos-titulo"
-            prefijo="t-puntos"
-            opciones={VARIANTES_STABLEFORD}
-            elegida={puntosPropios ? 'propios' : 'oficiales'}
-            onElegir={elegirPuntos}
-          />
-          {puntosPropios && <StablefordSection config={config} applyChange={applyChange} />}
-        </div>
+        <PuntosPorHoyo config={config} applyChange={applyChange} puntosPropios={puntosPropios}
+          onPuntosPropios={onPuntosPropios} onVerEjemplo={onVerEjemplo} />
       )}
       <div style={grupoStyle} role="group" aria-labelledby="t-juegan-titulo">
         <PreguntaConEjemplo id="t-juegan-titulo" texto="Juegan" onVerEjemplo={conPuntos ? undefined : onVerEjemplo} />

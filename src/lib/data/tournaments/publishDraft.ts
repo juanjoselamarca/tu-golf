@@ -28,6 +28,7 @@ import type { TournamentConfig } from '@/lib/draft/types'
 import { captureError } from '@/lib/error-tracking'
 import { esColumnaAusente, esTablaAusente, isDataRejection } from '@/lib/data/pg-errors'
 import { TOURNAMENT_ADMIN_ROLE } from '@/golf/torneo/permissions'
+import { MENSAJE_PUNTOS_PROPIOS_NO_DISPONIBLES } from '@/golf/tournament-config-validator'
 import { fichaVigenteParaGuardar } from '@/lib/data/courses'
 import { mapCategoryForInsert } from './categories'
 import {
@@ -77,7 +78,8 @@ export interface PublishDraftMeta {
 /**
  * Inserta la fila del torneo. Si la base todavía no tiene `first_tee_time` (migración 20261218120000 esperando
  * aprobación), reintenta sin esa columna: el torneo se crea igual y el panel parte de la hora por defecto. Cualquier
- * otro error se devuelve tal cual (el slug repetido lo maneja `insertarConSlugLimpio`).
+ * otro error se devuelve tal cual (el slug repetido lo maneja `insertarConSlugLimpio`). `stableford_points` NO se
+ * tolera: solo viaja con una tabla propia, y quitarla haría puntuar el torneo con la oficial sin que nadie lo sepa.
  */
 export async function insertarTorneoTolerante(service: WriterClient, fila: TournamentInsertRow & { id?: string }) {
   const intento = await service.from('tournaments').insert(fila).select('id, slug').single()
@@ -115,6 +117,9 @@ export async function publishTournamentFromConfig(
     ? await insertarCon(meta.slug)
     : (await insertarConSlugLimpio(config.name, insertarCon)).resultado
 
+  // Tabla propia sin la columna en la base: `insertarTorneoTolerante` no la quita (puntuaría con la oficial); el
+  // organizador lee por qué en vez del error de PostgREST.
+  if (esColumnaAusente(tErr, 'stableford_points')) throw new PublishError(MENSAJE_PUNTOS_PROPIOS_NO_DISPONIBLES, tErr?.code ?? null)
   if (tErr || !tour) throw new PublishError(tErr?.message || 'Error creando tournament', tErr?.code ?? null)
   const tournamentId = (tour as { id: string; slug: string }).id
   const tournamentSlug = (tour as { id: string; slug: string }).slug

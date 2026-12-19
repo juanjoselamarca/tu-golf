@@ -860,3 +860,85 @@ describe('EditTorneoForm — hoja de cambios con inscritos', () => {
     expect(screen.getByText('Hándicap')).toBeTruthy()
   })
 })
+
+describe('EditTorneoForm — puntos Stableford propios', () => {
+  const PROPIA = { albatross_or_better: 10, eagle: 7, birdie: 5, par: 3, bogey: 1, double_or_worse: 0 }
+  const stableford = (status: string, over: Partial<TorneoParaEditar> = {}) =>
+    torneo(status, false, { format: 'stableford', modo_juego: 'neto', ...over })
+
+  it('abre con «Propios» y la tabla guardada; cambiar un valor viaja como stablefordPoints', async () => {
+    responde(200, { ok: true, teesSinEquivalente: 0 })
+    render(<EditTorneoForm tournament={stableford('draft', { stableford_points: PROPIA })} courses={[]} />)
+    irA('como')
+    expect(screen.getByRole('radio', { name: 'Propios' }).getAttribute('aria-checked')).toBe('true')
+    expect((screen.getByLabelText('Birdie') as HTMLInputElement).value).toBe('5')
+    fireEvent.change(screen.getByLabelText('Birdie'), { target: { value: '6' } })
+    enviar()
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    expect(enviado().stablefordPoints).toEqual({ ...PROPIA, birdie: 6 })
+  })
+
+  it('con la oficial guardada: elegir «Propios» y escribir la tabla la guarda', async () => {
+    responde(200, { ok: true, teesSinEquivalente: 0 })
+    render(<EditTorneoForm tournament={stableford('draft', { stableford_points: null })} courses={[]} />)
+    irA('como')
+    expect(screen.getByRole('radio', { name: 'Oficiales' }).getAttribute('aria-checked')).toBe('true')
+    fireEvent.click(screen.getByRole('radio', { name: 'Propios' }))
+    fireEvent.change(screen.getByLabelText('Albatros o mejor'), { target: { value: '8' } })
+    enviar()
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    expect(enviado().stablefordPoints).toEqual({ albatross_or_better: 8, eagle: 4, birdie: 3, par: 2, bogey: 1, double_or_worse: 0 })
+  })
+
+  it('volver de «Propios» a «Oficiales» guarda null (la oficial)', async () => {
+    responde(200, { ok: true, teesSinEquivalente: 0 })
+    render(<EditTorneoForm tournament={stableford('draft', { stableford_points: PROPIA })} courses={[]} />)
+    irA('como')
+    fireEvent.click(screen.getByRole('radio', { name: 'Oficiales' }))
+    enviar()
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    expect(enviado().stablefordPoints).toBeNull()
+  })
+
+  it('base sin la columna y la oficial: stablefordPoints no viaja (el servidor no la nombra)', async () => {
+    responde(200, { ok: true, teesSinEquivalente: 0 })
+    render(<EditTorneoForm tournament={stableford('draft')} courses={[]} />)
+    nombre('Otro nombre')
+    enviar()
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    expect(enviado()).not.toHaveProperty('stablefordPoints')
+  })
+
+  it('una tabla que no crece no se guarda: el error queda en la pantalla', () => {
+    render(<EditTorneoForm tournament={stableford('draft', { stableford_points: PROPIA })} courses={[]} />)
+    irA('como')
+    fireEvent.change(screen.getByLabelText('Birdie'), { target: { value: '2' } })
+    enviar()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('en juego: los puntos quedan fijos con el formato (se ven, no se editan) y no viajan', async () => {
+    responde(200, { ok: true, teesSinEquivalente: 0 })
+    render(<EditTorneoForm tournament={stableford('in_progress', { stableford_points: PROPIA })} courses={[]} />)
+    irA('como')
+    const fila = screen.getByText('Puntos por hoyo').parentElement!.parentElement!
+    expect(fila.textContent).toContain('Propios · Bogey 1 · Par 3 · Birdie 5 · Eagle 7')
+    expect(fila.textContent).toContain('El formato ya no se puede cambiar: el torneo empezó.')
+    expect(screen.queryByRole('radio', { name: 'Propios' })).toBeNull()
+    expect(screen.queryByLabelText('Birdie')).toBeNull()
+    irA('basico')
+    nombre('Otro nombre')
+    enviar()
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    expect(enviado()).not.toHaveProperty('stablefordPoints')
+  })
+
+  it('abierto: fijos con el motivo de volver a borrador, y la oficial se lee «Oficiales»', () => {
+    render(<EditTorneoForm tournament={stableford('open', { stableford_points: null })} courses={[]} />)
+    irA('como')
+    const fila = screen.getByText('Puntos por hoyo').parentElement!.parentElement!
+    expect(fila.textContent).toMatch(/^Puntos por hoyoOficiales/)
+    expect(fila.textContent).toContain('Para cambiar el formato, vuelve el torneo a borrador.')
+    expect(screen.queryByLabelText('Birdie')).toBeNull()
+  })
+})

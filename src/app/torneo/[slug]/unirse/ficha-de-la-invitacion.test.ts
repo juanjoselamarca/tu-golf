@@ -70,6 +70,14 @@ describe('fichaDeLaInvitacion', () => {
     const f = fichaDeLaInvitacion(torneo({ format: 'stroke_play', formato_juego: 'stableford', modo_juego: 'gross' }), null, SIN)
     expect(f.filas.find((x) => x.clave === 'Formato')).toMatchObject({ valor: 'Stableford · Gross' })
   })
+
+  it('Stableford con tabla propia dice «puntos propios» en la fila Formato; con la oficial, no', () => {
+    const propia = { albatross_or_better: 10, eagle: 7, birdie: 5, par: 3, bogey: 1, double_or_worse: 0 }
+    const f = fichaDeLaInvitacion(torneo({ formato_juego: 'stableford', modo_juego: 'neto', stableford_points: propia }), null, SIN)
+    expect(f.filas.find((x) => x.clave === 'Formato')).toMatchObject({ valor: 'Stableford · Neto · puntos propios' })
+    const oficial = fichaDeLaInvitacion(torneo({ formato_juego: 'stableford', modo_juego: 'neto', stableford_points: null }), null, SIN)
+    expect(oficial.filas.find((x) => x.clave === 'Formato')).toMatchObject({ valor: 'Stableford · Neto' })
+  })
 })
 
 describe('piezas', () => {

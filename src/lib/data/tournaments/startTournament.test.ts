@@ -120,7 +120,7 @@ const group = (playerIds: string[], name = 'Grupo 1'): StartGroup => ({
   ronda_libre_id: null,
   players: playerIds.map((pid, i) => ({ id: `gp${i}`, player_id: pid })),
 })
-const tournament = (format: string | null = 'stroke_play', extra: { formato_juego?: string | null; modo_juego?: string | null; hcp_pct?: number | null; team_config?: unknown; hcp_calc_mode?: string | null } = {}) =>
+const tournament = (format: string | null = 'stroke_play', extra: { formato_juego?: string | null; modo_juego?: string | null; hcp_pct?: number | null; team_config?: unknown; hcp_calc_mode?: string | null; stableford_points?: unknown } = {}) =>
   ({ format, tees: 'azul', course_name: 'Los Leones', courses: null, hoyo_inicio: 1, modo_juego: null, hcp_pct: null, ...extra })
 const ronda1 = { courseId: 'c1', holeCount: 18, date: '2026-10-30' }
 
@@ -160,6 +160,26 @@ describe('materializeGroupScorecard', () => {
       tournament: tournament('stroke_play', { formato_juego, modo_juego }), group: group(['p1', 'p2']), players, ronda1, creatorId: 'org',
     })
     expect(rondaInsertada(db)).toMatchObject({ formato_juego: esperado, modo_juego })
+  })
+
+  it('Stableford con puntos propios: la tarjeta nace con la tabla del torneo; con la oficial no nombra la columna', async () => {
+    const propia = { albatross_or_better: 10, eagle: 7, birdie: 5, par: 3, bogey: 1, double_or_worse: 0 }
+    const players = [player('p1'), player('p2')]
+    const conPropia = fakeDb()
+    await materializeGroupScorecard(conPropia.svc, {
+      tournament: tournament('stableford', { formato_juego: 'stableford', modo_juego: 'neto', stableford_points: { ...propia, extra: 1 } }),
+      group: group(['p1', 'p2']), players, ronda1, creatorId: 'org',
+    })
+    expect(rondaInsertada(conPropia).stableford_points).toEqual(propia)
+    // Oficial (null) o columna ausente en el torneo: la tarjeta NO nombra la columna (una base sin la migración inicia igual).
+    for (const extra of [{ stableford_points: null }, {}]) {
+      const db = fakeDb()
+      await materializeGroupScorecard(db.svc, {
+        tournament: tournament('stableford', { formato_juego: 'stableford', modo_juego: 'neto', ...extra }),
+        group: group(['p1', 'p2']), players, ronda1, creatorId: 'org',
+      })
+      expect(rondaInsertada(db)).not.toHaveProperty('stableford_points')
+    }
   })
 
   it('la tarjeta nace con las mismas columnas de hándicap que evalúa el panel (Grupos muestra lo que se juega)', async () => {

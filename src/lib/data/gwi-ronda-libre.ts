@@ -3,6 +3,8 @@
 // del GWI — incluidos los privados (historial, patrones) cuando quien pregunta
 // participa — calcula el GWI aquí y devuelve SOLO la respuesta pública.
 
+import { leerConColumnaOpcional } from '@/lib/data/pg-errors'
+import { tablaStablefordDeLaRonda } from '@/golf/formats/tabla-stableford'
 import { handicapOcultoSinSesion } from '@/golf/ronda-libre/permisos'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { publicarGWIParaVisor, vistaPublica } from './tournaments/vista-publica'
@@ -56,17 +58,20 @@ export async function gwiDeRondaLibre(
   viewerUserId: string | null,
   leerIndices: LeerIndicesDePerfil,
 ): Promise<GWIResponse | null> {
-  const { data: ronda } = await supabase
-    .from('rondas_libres')
-    .select('id, course_name, course_id, tees, holes, hoyo_inicio, modo_juego, formato_juego, creador_id, admin_user_id, recorridos, hcp_pct, ronda_libre_jugadores(id, nombre, user_id, scores, handicap, handicap_de_inscripcion, tees)')
-    .eq('codigo', codigo)
-    .single()
+  // `stableford_points` (la tabla que la tarjeta copió de su torneo) es de una migración que la base puede no tener
+  // aún: se lee tolerante (ausente = la oficial).
+  const { data: ronda } = await leerConColumnaOpcional(
+    (columnas) => supabase.from('rondas_libres').select(columnas).eq('codigo', codigo).single<Record<string, unknown>>(),
+    'id, course_name, course_id, tees, holes, hoyo_inicio, modo_juego, formato_juego, creador_id, admin_user_id, recorridos, hcp_pct, ronda_libre_jugadores(id, nombre, user_id, scores, handicap, handicap_de_inscripcion, tees)',
+    'stableford_points',
+  )
 
   if (!ronda) return null
 
   const modo = ((ronda.modo_juego as ModoJuego | null) || 'gross')
   const formato = ((ronda.formato_juego as FormatoJuego | null) || 'stroke_play')
   const totalHoyos = (ronda.holes as number | null) ?? 18
+  const tabla = tablaStablefordDeLaRonda(ronda as { formato_juego?: string | null; stableford_points?: unknown })
 
   // Regla canónica (`vistaPublica`, la misma de /torneo y de la vista en vivo): sin
   // sesión, en una ronda NETO sólo se ve el bruto, y el GWI modela el neto — no se
@@ -134,6 +139,8 @@ export async function gwiDeRondaLibre(
       // Gross: el handicap no entra en juego (`handicapQueJuega`) — el panel rankea igual que la tabla.
       courseHcp: handicapQueJuega(modo, courseHcpMap[j.id]),
       totalHoyos,
+      // El GWI es la probabilidad de ganar ESTA ronda: cuenta con su tabla, la misma de su leaderboard.
+      tabla,
     })
     const currentScore = formato === 'stableford' ? totalStableford
       : modo === 'neto' ? overUnderNeto

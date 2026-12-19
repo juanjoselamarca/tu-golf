@@ -11,6 +11,7 @@
 
 import { indicesDePerfil } from '@/lib/data/indices-de-perfil'
 import { nombresDePerfil } from '@/lib/data/nombres-de-perfil'
+import { conPuntosPropios, juegaConPuntosPropios, tablaStablefordDelTorneo } from '@/golf/formats/tabla-stableford'
 import { boardPublicoRondaLibre, etiquetaDelFormato, gwiDelBoardPublico, torneoPublicaNetoCompleto, vistaPublica, type VistaPublica } from '@/lib/data/tournaments/vista-publica'
 import { AvisoSoloBruto } from './components/AvisoSoloBruto'
 import TournamentTabs from '@/components/TournamentTabs'
@@ -224,6 +225,8 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
 
     const ctx: TournamentLeaderboardContext = {
       parTotal, totalHoyos, modoJuego, formatoJuego, courseHoles,
+      // La tabla del torneo: la misma en el camino legacy y en el de grupos (ronda libre).
+      tablaStableford: tablaStablefordDelTorneo(tournament),
     }
 
     // Qué puede VER este visor (decisiones de producto 08-oct, `vista-publica.ts`):
@@ -329,7 +332,8 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
       // Aunque todos los equipos hayan quedado al pie: nunca cae al podio individual.
       resultados = orderedTeams.length > 0 ? computeTeamTournamentResults(orderedTeams, teamMemberNames, vista.modo, formatoJuego) : null
     } else if (players.length > 0) {
-      resultados = computeTournamentResults(playersByGross, playersByNeto, parTotal, stats)
+      // Stableford: las vistas vienen por puntos y el podio Gross/Neto vale puntos (mismo criterio que la tabla).
+      resultados = computeTournamentResults(playersByGross, playersByNeto, parTotal, stats, { porPuntos: vista.formatoFilas === 'stableford' })
     }
   }
 
@@ -379,6 +383,7 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
         format={formatoJuego}
         modo={modoJuego}
         clasificacionBruta={vista.soloBruto}
+        puntosPropios={juegaConPuntosPropios(tournament)}
         torneo={{ status: tournament.status, date_start: tournament.date_start, date_end: tournament.date_end }}
         dateDisplay={dateDisplay}
         coverImageUrl={tournament?.cover_image_url ?? null}
@@ -501,8 +506,9 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
             courseHoles={courseHoles}
             courseHolesByRound={courseHolesByRound}
             courseName={tournament?.courses?.nombre}
-            formatLabel={etiquetaDelFormato(vista, formatoJuego, modoJuego)}
+            formatLabel={conPuntosPropios(etiquetaDelFormato(vista, formatoJuego, modoJuego), tournament)}
             etiquetaHcpPct={tournament ? etiquetaHcpPct(hcpPctDelTorneo(tournament)) : null}
+            tablaStableford={tablaStablefordDelTorneo(tournament)}
           />
         ) : (
           !showEventCard && <TournamentEmptyState tournamentFound={tournament !== null} estado={estado} />

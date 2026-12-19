@@ -253,6 +253,8 @@ export async function upsertScore(
           formato: { formato_juego: tournInfo?.formato_juego, format: tournInfo?.format },
           // Stableford Gross: los puntos se cuentan contra el par, sin golpes.
           modo: tournInfo?.modo_juego,
+          // Los puntos propios del torneo (o la oficial): el servidor firma con la tabla del torneo.
+          tablaStableford: hcpCtx.tablaStableford,
         })
 
         net_score = puntaje.neto

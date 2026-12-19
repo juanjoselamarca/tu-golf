@@ -19,6 +19,11 @@ export function computeTournamentResults(
   playersByNeto: Player[],
   parTotal: number,
   stats: TourneyStats | null,
+  /**
+   * `porPuntos`: un Stableford. Sus vistas llegan ordenadas por PUNTOS (`rankingsDeLasVistas`) y el lugar de cada
+   * podio vale sus puntos (`p.total`), no sus golpes. Mismo criterio que la tabla (`TournamentTabs`).
+   */
+  { porPuntos = false }: { porPuntos?: boolean } = {},
 ): TournamentResultados | null {
   // Golpes brutos ACUMULADOS. `p.scores` es la tarjeta de la última ronda, así
   // que re-sumarla en un torneo multi-ronda devuelve sólo la vuelta final. El
@@ -41,8 +46,9 @@ export function computeTournamentResults(
   const byNeto  = playersByNeto.filter(isFinishedCard)
   if (byGross.length === 0) return null
 
-  const grossScore1 = byGross[0] ? grossOf(byGross[0]) : 0
-  const grossScore2 = byGross[1] ? grossOf(byGross[1]) : 0
+  const grossLugar = (p: Player) => (porPuntos ? p.total : grossOf(p))
+  const grossScore1 = byGross[0] ? grossLugar(byGross[0]) : 0
+  const grossScore2 = byGross[1] ? grossLugar(byGross[1]) : 0
   // Golpes netos ABSOLUTOS, leídos del motor. NO se reconstruyen como
   // `total + parTotal`: desde que `total` es vs par de los hoyos JUGADOS, esa
   // suma sólo acierta cuando el jugador completó la vuelta entera de una cancha
@@ -51,8 +57,9 @@ export function computeTournamentResults(
   // multi-ronda sumaba un solo par por varias vueltas. La fórmula vieja queda
   // de respaldo para rankings sin `netTotal` (datos mock).
   const netoStrokesOf = (p: Player) => p.netTotal ?? p.total + parTotal
-  const netoScore1  = byNeto[0]  ? netoStrokesOf(byNeto[0]) : 0
-  const netoScore2  = byNeto[1]  ? netoStrokesOf(byNeto[1]) : 0
+  const netoLugar = (p: Player) => (porPuntos ? p.total : netoStrokesOf(p))
+  const netoScore1  = byNeto[0]  ? netoLugar(byNeto[0]) : 0
+  const netoScore2  = byNeto[1]  ? netoLugar(byNeto[1]) : 0
 
   const avgGross = byGross.reduce((sum, p) => sum + grossOf(p), 0) / byGross.length
 
@@ -61,8 +68,8 @@ export function computeTournamentResults(
   // dicen T1, igual que el podio. Antes numeraba por fila: "1° Juan / 2° Pedro".
   const lugares = (ranking: Player[], score: (p: Player) => number) =>
     etiquetasConRespaldo(ranking, (p) => p.claveEmpate, (a, b) => score(a) === score(b), () => false)
-  const lugaresGross = lugares(byGross, grossOf)
-  const lugaresNeto = lugares(byNeto, netoStrokesOf)
+  const lugaresGross = lugares(byGross, grossLugar)
+  const lugaresNeto = lugares(byNeto, netoLugar)
 
   return {
     grossWinner: byGross[0] ? { name: byGross[0].name, score: grossScore1, etiqueta: lugaresGross[0] ?? '1' } : null,
@@ -72,6 +79,7 @@ export function computeTournamentResults(
     avgField: avgGross,
     totalEagles:  stats?.eagles  ?? 0,
     totalBirdies: stats?.birdies ?? 0,
+    ...(porPuntos ? { porPuntos: true } : {}),
   }
 }
 

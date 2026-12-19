@@ -9,6 +9,7 @@
 import { canchaDeLosTeesDelTorneo } from '@/golf/tournament-rounds'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { captureError } from '@/lib/error-tracking'
+import { leerConColumnaOpcional } from '@/lib/data/pg-errors'
 import { ACCESS_UNAVAILABLE_MESSAGE, getTournamentAccess, type TournamentAccess } from '@/lib/data/tournaments/access'
 import { inscritoAprobado, torneoSinEmpezar } from '@/golf/tournament-status'
 import { resolveFormatoJuego } from '@/golf/formats'
@@ -51,7 +52,13 @@ export interface TorneoParaIniciar {
   team_config: unknown
   hcp_calc_mode: string | null
   hoyo_inicio: number | null
+  /** `tournaments.stableford_points` (20261219120000): la tarjeta de cada grupo la copia. Ausente sin la columna. */
+  stableford_points?: unknown
 }
+
+/** Lo que el inicio lee del torneo (más `stableford_points` si la base la tiene). */
+const COLUMNAS_TORNEO_PARA_INICIAR =
+  'id, slug, organizer_id, status, format, formato_juego, modo_juego, hcp_pct, course_id, course_name, tees, hole_count, date_start, date_end, total_rounds, team_config, hcp_calc_mode, hoyo_inicio, courses(nombre)'
 
 export type LecturaParaIniciar =
   | {
@@ -72,11 +79,12 @@ export async function leerParaIniciar(
   slug: string,
   userId: string,
 ): Promise<LecturaParaIniciar> {
-  const { data: tournament, error: tErr } = await svc
-    .from('tournaments')
-    .select('id, slug, organizer_id, status, format, formato_juego, modo_juego, hcp_pct, course_id, course_name, tees, hole_count, date_start, date_end, total_rounds, team_config, hcp_calc_mode, hoyo_inicio, courses(nombre)')
-    .eq('slug', slug)
-    .single()
+  // Con `stableford_points` si la base ya la tiene: la tarjeta de cada grupo copia la tabla del torneo.
+  const { data: tournament, error: tErr } = await leerConColumnaOpcional(
+    (cols) => svc.from('tournaments').select(cols).eq('slug', slug).single(),
+    COLUMNAS_TORNEO_PARA_INICIAR,
+    'stableford_points',
+  )
 
   if (tErr || !tournament) return { ok: false, status: 404, error: 'Torneo no encontrado' }
   const torneo = tournament as unknown as TorneoParaIniciar

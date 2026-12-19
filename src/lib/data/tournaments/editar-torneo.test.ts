@@ -229,3 +229,18 @@ describe('inscritosParaLaHojaDeCambios', () => {
     expect(mockCapture).toHaveBeenCalled()
   })
 })
+
+describe('filaDeLaEdicion — puntos Stableford', () => {
+  const PROPIA = { albatross_or_better: 10, eagle: 8, birdie: 6, par: 2, bogey: 0, double_or_worse: -1 }
+  const st = { ...base, format: 'stableford', hoyoInicio: 1 }
+
+  it('con la estructura abierta y la tabla viajando: se escribe (también null = volver a la oficial)', () => {
+    expect(filaDeLaEdicion({ ...st, stablefordPoints: PROPIA }, libre)).toMatchObject({ stableford_points: PROPIA })
+    expect(filaDeLaEdicion({ ...st, stablefordPoints: null }, libre)).toMatchObject({ stableford_points: null })
+  })
+
+  it('sin viajar (base sin la columna) o con la estructura fija: no se nombra', () => {
+    expect(filaDeLaEdicion(st, libre)).not.toHaveProperty('stableford_points')
+    expect(filaDeLaEdicion({ ...st, stablefordPoints: PROPIA }, enJuego)).not.toHaveProperty('stableford_points')
+  })
+})

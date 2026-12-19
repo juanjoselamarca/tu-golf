@@ -48,10 +48,14 @@ describe('HojaVerEjemplo', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Listo' }))
     expect(onCerrar).toHaveBeenCalled()
   })
-  it('stableford: «Stableford · Neto · puntos oficiales», aun con una tabla editada (el motor puntúa con la oficial)', () => {
-    const tabla = { albatross_or_better: 8, eagle: 5, birdie: 3, par: 2, bogey: 1, double_or_worse: 0 }
-    render(<HojaVerEjemplo abierta onCerrar={() => {}} config={{ format: 'stableford', modo: 'neto', categories: [], stableford_config: { points_table: tabla } }} />)
-    expect(screen.getByText('Stableford · Neto · puntos oficiales')).toBeTruthy()
+  it('stableford con tabla propia: «Stableford · Neto · puntos propios» y el ejemplo cuenta con esa tabla', () => {
+    const oficial = { albatross_or_better: 5, eagle: 4, birdie: 3, par: 2, bogey: 1, double_or_worse: 0 }
+    const { unmount } = render(<HojaVerEjemplo abierta onCerrar={() => {}} config={{ format: 'stableford', modo: 'neto', categories: [], stableford_config: { points_table: oficial } }} />)
+    const conOficial = screen.getByTestId('ejemplo-leaderboard').textContent
+    unmount()
+    render(<HojaVerEjemplo abierta onCerrar={() => {}} config={{ format: 'stableford', modo: 'neto', categories: [], stableford_config: { points_table: { ...oficial, par: 1, bogey: 0, birdie: 4, eagle: 6, albatross_or_better: 8, double_or_worse: -1 } } }} />)
+    expect(screen.getByText('Stableford · Neto · puntos propios')).toBeTruthy()
+    expect(screen.getByTestId('ejemplo-leaderboard').textContent).not.toBe(conOficial)
   })
   it('cerrada no pinta nada', () => {
     render(<HojaVerEjemplo abierta={false} onCerrar={() => {}} config={{ format: 'stroke_play', modo: 'gross', categories: [] }} />)

@@ -10,6 +10,7 @@
  */
 'use client'
 
+import { tablaStablefordDeLaFilaHistorica } from '@/golf/formats/tabla-stableford'
 import { useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { formatoQueSeNombra } from '@/golf/core/rules'
@@ -292,6 +293,7 @@ export function RoundCard({
               courseHandicap={0}
               modo="gross"
               formato={(r.formato_juego as ScorecardProps['formato']) ?? 'stroke_play'}
+              tablaStableford={tablaStablefordDeLaFilaHistorica(r)}
               playerName={undefined}
               courseName={r.course_name}
               date={dateStr}

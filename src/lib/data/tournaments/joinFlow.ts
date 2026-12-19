@@ -17,6 +17,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { getTournamentAccess } from './access'
 import { captureError } from '@/lib/error-tracking'
+import { leerConColumnaOpcional } from '@/lib/data/pg-errors'
 import {
   enrollPlayer,
   tournamentCapacity,
@@ -60,6 +61,8 @@ export interface JoinInfoTournament {
   /** Tee del torneo: el que se preselecciona al invitado si calza con uno de la cancha. */
   tees: string | null
   courses: JoinInfoCourse | null
+  /** `tournaments.stableford_points` (20261219120000): la fila «Formato» dice «puntos propios». Ausente sin la columna. */
+  stableford_points?: unknown
 }
 
 export interface JoinInfoProfile {
@@ -121,6 +124,14 @@ export async function buscarSlugPorCodigo(supabase: SupabaseClient, codigo: stri
 const COLUMNAS_FICHA =
   'id, name, slug, format, formato_juego, modo_juego, hole_count, hoyo_inicio, status, organizer_id, hcp_calc_mode, date_start, date_end, codigo, course_name, course_id, tees, courses(nombre, ciudad, slope_rating, course_rating, par_total)'
 
+/**
+ * La fila de la ficha con `stableford_points` (20261219120000, «puntos propios» en la fila Formato). Si la base todavía
+ * no tiene esa columna (y solo por ESA columna) se lee sin ella: la ficha se muestra igual, con la oficial.
+ */
+function leerFicha(admin: SupabaseClient, slug: string) {
+  return leerConColumnaOpcional((cols) => admin.from('tournaments').select(cols).eq('slug', slug).maybeSingle(), COLUMNAS_FICHA, 'stableford_points')
+}
+
 export { FICHA_EN_BORRADOR, type FichaEnBorrador }
 
 /** Ficha no visible: borrador (se dice, sin datos) o nada (404). */
@@ -134,7 +145,7 @@ export async function fetchJoinInfoPublica(
   slug: string,
 ): Promise<JoinInfoTournament | FichaEnBorrador | null> {
   // "No pude preguntar" no es "no existe": un error de la base sube como 500 y el hook ofrece reintentar.
-  const { data: tournament, error } = await admin.from('tournaments').select(COLUMNAS_FICHA).eq('slug', slug).maybeSingle()
+  const { data: tournament, error } = await leerFicha(admin, slug)
   if (error) throw error
   if (!tournament) return null
   const t = tournament as unknown as JoinInfoTournament
@@ -146,11 +157,7 @@ export async function fetchJoinInfo(
   slug: string,
   userId: string
 ): Promise<JoinInfoPayload | FichaEnBorrador | null> {
-  const { data: tournament, error } = await admin
-    .from('tournaments')
-    .select(COLUMNAS_FICHA)
-    .eq('slug', slug)
-    .maybeSingle()
+  const { data: tournament, error } = await leerFicha(admin, slug)
 
   if (error) throw error
   if (!tournament) return null

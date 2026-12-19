@@ -8,6 +8,7 @@ const mockRemapear = vi.fn(async (..._a: unknown[]) => 0)
 vi.mock('./remapear-tees-por-cancha', () => ({ remapearTeesPorCambioDeCancha: (...a: unknown[]) => mockRemapear(...a) }))
 
 import { errorDelHcpPct, guardarEdicionDelTorneo } from './guardar-edicion-del-torneo'
+import { MENSAJE_PUNTOS_PROPIOS_NO_DISPONIBLES } from '@/golf/tournament-config-validator'
 import type { CandadosDeLaEdicion, EdicionDelTorneo } from './editar-torneo'
 
 const base: EdicionDelTorneo = {
@@ -102,6 +103,12 @@ describe('guardarEdicionDelTorneo — guard de estado en el UPDATE', () => {
   it('0 filas = el torneo cambió de estado (antes era un éxito mudo)', async () => {
     const { sb } = cliente({ data: [], error: null })
     expect(await guardarEdicionDelTorneo(sb, 't', base, libre, antes)).toEqual({ estado: 'cambio-de-estado' })
+  })
+
+  it('tabla propia y la base sin stableford_points: dice por qué (no «revisa tu señal», que nunca se arregla reintentando)', async () => {
+    const { sb } = cliente({ data: null, error: { code: 'PGRST204', message: "Could not find the 'stableford_points' column of 'tournaments' in the schema cache" } })
+    expect(await guardarEdicionDelTorneo(sb, 't', base, libre, antes)).toEqual({ estado: 'dato-invalido', mensaje: MENSAJE_PUNTOS_PROPIOS_NO_DISPONIBLES })
+    expect(mockCapture).toHaveBeenCalled()
   })
 
   it('error de la base: rechazado y se reporta', async () => {
@@ -381,5 +388,36 @@ describe('errorDelHcpPct — la modalidad y el formato que QUEDAN', () => {
     for (const p of [100, 95, 90, 85, 80, 75]) expect(errorDelHcpPct(p, { format: 'stroke_play', modo: 'neto' }, { estructuraBloqueada: false, canchaBloqueada: false }, abiertoNeto)).toBeNull()
     expect(errorDelHcpPct(60, { format: 'stroke_play', modo: 'neto' }, { estructuraBloqueada: false, canchaBloqueada: false }, abiertoNeto)).toMatch(/no se puede elegir/)
     expect(errorDelHcpPct(101, { format: 'stroke_play', modo: 'neto' }, { estructuraBloqueada: false, canchaBloqueada: false }, abiertoNeto)).toMatch(/no se puede elegir/)
+  })
+})
+
+describe('guardarEdicionDelTorneo — puntos Stableford', () => {
+  const PROPIA = { albatross_or_better: 10, eagle: 8, birdie: 6, par: 2, bogey: 0, double_or_worse: -1 }
+  const antesSt = { format: 'stableford', course_id: 'c1', total_rounds: 1, date_end: '2026-12-10', status: 'draft', modo_juego: 'neto' }
+  const st = { ...base, format: 'stableford', hoyoInicio: 1 }
+  const sb = () => {
+    const llamadas: unknown[][] = []
+    const q: Record<string, unknown> = {}
+    for (const m of ['update', 'eq', 'in']) q[m] = (...a: unknown[]) => { llamadas.push([m, ...a]); return q }
+    q.select = () => Promise.resolve({ data: [{ id: 't' }], error: null })
+    const conteo = { select: () => ({ eq: () => Promise.resolve({ count: 0, error: null }) }) }
+    const grupos = { select: () => ({ eq: () => Promise.resolve({ data: [], error: null }) }) }
+    return { sb: { from: (t: string) => (t === 'hole_scores' ? conteo : t === 'tournament_groups' ? grupos : q) } as never, llamadas }
+  }
+
+  it('una tabla inválida no se guarda', async () => {
+    const r = await guardarEdicionDelTorneo(sb().sb, 't', { ...st, stablefordPoints: { ...PROPIA, par: 9 } }, libre, antesSt)
+    expect(r.estado).toBe('dato-invalido')
+  })
+
+  it('una tabla propia en otro formato no se guarda', async () => {
+    const r = await guardarEdicionDelTorneo(sb().sb, 't', { ...st, format: 'stroke_play', stablefordPoints: PROPIA }, libre, antesSt)
+    expect(r.estado).toBe('dato-invalido')
+  })
+
+  it('la válida se escribe con la estructura (borrador)', async () => {
+    const { sb: c, llamadas } = sb()
+    expect((await guardarEdicionDelTorneo(c, 't', { ...st, stablefordPoints: PROPIA }, libre, antesSt)).estado).toBe('ok')
+    expect(llamadas.find((l) => l[0] === 'update')![1]).toMatchObject({ stableford_points: PROPIA })
   })
 })

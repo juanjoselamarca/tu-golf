@@ -18,10 +18,12 @@ import {
   creatingIsStale,
   findRecoverableTournament,
   lockAndPublish,
+  PublishError,
   publishTournamentFromConfig,
   type DraftForPublish,
 } from './publishDraft'
 import type { TournamentConfig } from '@/lib/draft/types'
+import { MENSAJE_PUNTOS_PROPIOS_NO_DISPONIBLES } from '@/golf/tournament-config-validator'
 
 interface Insert { table: string; rows: unknown }
 interface Update { table: string; patch: Record<string, unknown>; filters: Array<[string, unknown]> }
@@ -36,6 +38,8 @@ function fakeService(opts: {
   failDelete?: boolean
   /** Código Postgres del fallo del insert de `tournaments`. */
   tournamentsErrorCode?: string
+  /** Mensaje del fallo del insert de `tournaments` (por defecto `boom tournaments`). */
+  tournamentsErrorMessage?: string
   /** Fila que devuelve `tournaments.select().eq('id').maybeSingle()`. */
   existingTournament?: { id: string; slug: string; organizer_id?: string } | null
   /** Filas afectadas por el UPDATE del lock (0 = lo ganó otro). */
@@ -57,7 +61,7 @@ function fakeService(opts: {
         insert(rows: unknown) {
           inserts.push({ table, rows })
           const result = opts.failOn === table
-            ? { data: null, error: { message: `boom ${table}`, code: table === 'tournaments' ? opts.tournamentsErrorCode ?? null : null } }
+            ? { data: null, error: { message: table === 'tournaments' && opts.tournamentsErrorMessage ? opts.tournamentsErrorMessage : `boom ${table}`, code: table === 'tournaments' ? opts.tournamentsErrorCode ?? null : null } }
             : { data: table === 'tournaments' ? { id: (rows as { id?: string }).id ?? 'tour-1', slug: 'mi-torneo-x' } : null, error: null }
           const p = Promise.resolve(result)
           return Object.assign(p, {
@@ -209,6 +213,16 @@ describe('publishTournamentFromConfig — torneo de 2 rondas en canchas distinta
     const { client: c2, inserts: i2 } = fakeService()
     await publishTournamentFromConfig(c2, config(), META)
     expect((i2[0].rows as Record<string, unknown>).id).toBeUndefined()
+  })
+
+  it('«Propios» con la base sin stableford_points: el organizador lee por qué, no el error crudo de PostgREST', async () => {
+    const { client } = fakeService({
+      failOn: 'tournaments', tournamentsErrorCode: 'PGRST204',
+      tournamentsErrorMessage: "Could not find the 'stableford_points' column of 'tournaments' in the schema cache",
+    })
+    const err = await publishTournamentFromConfig(client, config(), META).catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(PublishError)
+    expect((err as Error).message).toBe(MENSAJE_PUNTOS_PROPIOS_NO_DISPONIBLES)
   })
 
   it('si falla el insert de tournaments no hay nada que compensar', async () => {

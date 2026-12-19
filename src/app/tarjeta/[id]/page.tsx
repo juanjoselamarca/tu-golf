@@ -8,6 +8,7 @@
  * Si el visitante no tiene cuenta, se le muestra un CTA de registro.
  */
 
+import { tablaStablefordDeLaFilaHistorica } from '@/golf/formats/tabla-stableford'
 import { useState } from 'react'
 import { useParams } from 'next/navigation'
 import Link from 'next/link'
@@ -116,6 +117,7 @@ export default function TarjetaPublicaPage() {
           courseHandicap={0}
           modo="gross"
           formato={(round.formato_juego as ScorecardProps['formato']) ?? 'stroke_play'}
+          tablaStableford={tablaStablefordDeLaFilaHistorica(round)}
           playerName={playerName}
           courseName={round.course_name}
           date={dateStr}

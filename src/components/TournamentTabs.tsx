@@ -8,6 +8,7 @@ import type { ModoJuego } from '@/golf/core/rules'
 import Scorecard from '@/components/Scorecard'
 import { formatScoreDelRanking } from '@/golf/leaderboard/formato-score'
 import type { ScorecardHole, ScorecardProps } from '@/components/Scorecard'
+import type { TablaStableford } from '@/golf/core/stableford-score'
 import { ChevronDown } from '@/components/icons'
 import { isMatchPlayFormat } from '@/golf/formats'
 import { hasPlayData } from '@/golf/leaderboard/board-rules'
@@ -61,13 +62,15 @@ interface Props {
    * no por jugador (la privacidad del handicap de cada uno no cambia).
    */
   etiquetaHcpPct?: string | null
+  /** La tabla Stableford del torneo (`tablaStablefordDelTorneo`): la tarjeta desplegada cuenta con la misma que la fila. */
+  tablaStableford?: TablaStableford
 }
 
 type Tab = 'leaderboard' | 'grupos'
 type ViewMode = 'gross' | 'neto'
 
 /* ── Component ────────────────────────────────────────────── */
-export default function TournamentTabs({ players, playersByGross, playersByNeto, groups, modoJuego, totalHoyos, isLive, gwi, playerIdToIndex, formato, courseHoles, courseHolesByRound, courseName, formatLabel: formatLabelProp, etiquetaHcpPct }: Props) {
+export default function TournamentTabs({ players, playersByGross, playersByNeto, groups, modoJuego, totalHoyos, isLive, gwi, playerIdToIndex, formato, courseHoles, courseHolesByRound, courseName, formatLabel: formatLabelProp, etiquetaHcpPct, tablaStableford }: Props) {
   const [tab, setTab] = useState<Tab>('leaderboard')
   const [expandedIdx, setExpandedIdx] = useState<number | null>(null)
   const hasGroups = groups.length > 0
@@ -88,14 +91,11 @@ export default function TournamentTabs({ players, playersByGross, playersByNeto,
     ? (viewMode === 'gross' ? (playersByGross as Player[]) : (playersByNeto as Player[]))
     : players
 
-  // El header de la columna SCORE cambia según contexto:
-  // - stableford SIN dual = PUNTOS (ranking primario por puntos)
-  // - stableford + dual activo = SCORE (Gross/Neto strokes vs par)
-  // - resto = SCORE
-  const scoreHeader = formato === 'stableford' && !supportsDualLeaderboard ? 'PUNTOS' : 'SCORE'
-  // `p.total` son PUNTOS cuando la lista activa es el ranking por puntos: se
-  // escriben sin signo (`formatScoreDelRanking`, fuente única).
-  const esPuntos = scoreHeader === 'PUNTOS'
+  // Un Stableford se clasifica por PUNTOS en todas sus vistas: el ranking primario y, con el toggle, Gross (puntos
+  // sin hándicap) y Neto (puntos con hándicap), que el motor ya ordena por puntos (`rankingsDeLasVistas`). `p.total`
+  // son puntos y se escriben sin signo (`formatScoreDelRanking`, fuente única). El resto: golpes contra el par.
+  const esPuntos = formato === 'stableford'
+  const scoreHeader = esPuntos ? 'PUNTOS' : 'SCORE'
 
   // Los hoyos de la RONDA (fuente única `@/golf/courses/vueltas`): sin catálogo
   // arma una cancha neutra, y con una cancha de 9 en un torneo de 18 repite la
@@ -316,7 +316,7 @@ export default function TournamentTabs({ players, playersByGross, playersByNeto,
 
                     {/* SCORE + expand chevron */}
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}>
-                      <span style={{
+                      <span data-testid="celda-puntaje" style={{
                         fontFamily: '"DM Mono", monospace',
                         fontSize: '18px',
                         fontWeight: 700,
@@ -371,6 +371,7 @@ export default function TournamentTabs({ players, playersByGross, playersByNeto,
                         playerName={p.name}
                         courseName={courseName}
                         formatLabel={formatLabelProp}
+                        tablaStableford={tablaStableford}
                       />
                     </div>
                   )}
