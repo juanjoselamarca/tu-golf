@@ -366,3 +366,73 @@ describe('EditTorneoForm — hándicap de juego (PR 2b: se cambia antes de inici
   })
 })
 
+
+// Pantalla 13 (diseño v4): con inscritos, un cambio que los afecta abre la hoja antes de guardar. Qué cambio afecta
+// lo decide `hojaDeCambios` (sus tests cubren cada campo); acá, que la pantalla la respeta.
+describe('EditTorneoForm — hoja de cambios con inscritos', () => {
+  const stroke = (over: Partial<TorneoParaEditar> = {}) => torneo('draft', false, { format: 'stroke_play', ...over })
+  const cambiarFecha = () => fireEvent.change(screen.getByLabelText('Fecha'), { target: { value: '2026-12-19' } })
+
+  it('sin inscritos: guarda directo, sin hoja', async () => {
+    responde(200, { ok: true, teesSinEquivalente: 0 })
+    render(<EditTorneoForm tournament={stroke({ inscritos: 0 })} courses={[]} />)
+    cambiarFecha(); enviar()
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+    expect(screen.queryByTestId('hoja-de-cambios')).toBeNull()
+  })
+
+  it('con inscritos y solo el nombre cambiado: guarda directo', async () => {
+    responde(200, { ok: true, teesSinEquivalente: 0 })
+    render(<EditTorneoForm tournament={stroke({ inscritos: 12 })} courses={[]} />)
+    fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Otro nombre' } }); enviar()
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+  })
+
+  it('con inscritos, cada campo que los afecta abre la hoja y no guarda hasta confirmar', async () => {
+    const casos: Array<[string, () => void]> = [
+      ['¿Cambiar la fecha?', cambiarFecha],
+      ['¿Cambiar a Stableford?', () => fireEvent.click(screen.getByRole('button', { name: /^Stableford/ }))],
+      ['¿Cambiar a Gross?', () => fireEvent.click(boton('Gross')!)],
+      ['¿Cambiar al 85 %?', () => fireEvent.click(screen.getByRole('button', { name: /^85 %/ }))],
+      ['¿Cambiar a 18 hoyos?', () => fireEvent.click(boton('18 hoyos')!)],
+    ]
+    for (const [titulo, cambiar] of casos) {
+      const { unmount } = render(<EditTorneoForm tournament={stroke({ inscritos: 12 })} courses={[]} />)
+      cambiar(); enviar()
+      expect(await screen.findByRole('heading', { name: titulo })).toBeTruthy()
+      expect(fetchMock).not.toHaveBeenCalled()
+      unmount()
+    }
+  })
+
+  it('cancelar cierra la hoja sin guardar', async () => {
+    render(<EditTorneoForm tournament={stroke({ inscritos: 12 })} courses={[]} />)
+    cambiarFecha(); enviar()
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancelar' }))
+    await waitFor(() => expect(screen.queryByTestId('hoja-de-cambios')).toBeNull())
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('confirmar con «Avisar» guarda, se queda y deja el aviso por WhatsApp con el cambio', async () => {
+    responde(200, { ok: true, teesSinEquivalente: 0 })
+    render(<EditTorneoForm tournament={stroke({ inscritos: 12, grupos: [{ ronda_libre_id: null }] })} courses={[]} />)
+    fireEvent.click(boton('18 hoyos')!); enviar()
+    expect(await screen.findByText('Hay 12 inscritos y 1 salida armada.')).toBeTruthy()
+    expect(screen.getByRole('switch', { name: 'Avisar a los 12 por WhatsApp' }).getAttribute('aria-checked')).toBe('true')
+    fireEvent.click(screen.getByRole('button', { name: 'Cambiar a 18' }))
+    const wa = await screen.findByRole('link', { name: 'Avisar por WhatsApp' })
+    expect(decodeURIComponent(wa.getAttribute('href')!)).toContain('Cambio en Padre-Hijo: se juega a 18 hoyos.')
+    expect(decodeURIComponent(wa.getAttribute('href')!)).toContain('/torneo/padre-hijo')
+    expect(enviado().holeCount).toBe(18)
+    expect(push).not.toHaveBeenCalled()
+  })
+
+  it('confirmar sin «Avisar» guarda y vuelve a Preparar', async () => {
+    responde(200, { ok: true, teesSinEquivalente: 0 })
+    render(<EditTorneoForm tournament={stroke({ inscritos: 12 })} courses={[]} />)
+    cambiarFecha(); enviar()
+    fireEvent.click(await screen.findByRole('switch', { name: 'Avisar a los 12 por WhatsApp' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Cambiar la fecha' }))
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/organizador/padre-hijo/jugadores?paso=preparar'))
+  })
+})

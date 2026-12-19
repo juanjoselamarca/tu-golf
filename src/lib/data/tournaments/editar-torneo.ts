@@ -9,7 +9,7 @@ import { captureError } from '@/lib/error-tracking'
 import { resolveFormatoJuego } from '@/golf/formats'
 import { hoyoDeSalidaEfectivo, type HoyoDeSalidaDelTorneo } from '@/golf/torneo/tarjeta-del-grupo'
 import { modoDeJuego } from '@/golf/core/rules'
-import { TORNEO_SIN_EMPEZAR_STATUSES } from '@/golf/tournament-status'
+import { INSCRITO_APROBADO_STATUS, TORNEO_SIN_EMPEZAR_STATUSES } from '@/golf/tournament-status'
 import { hayTarjetasArmadas, type GruposConTarjeta } from '@/golf/torneo/edicion-del-torneo'
 import { displayTees } from './hoja-salida'
 
@@ -48,6 +48,11 @@ export interface TorneoDelFormularioDeEdicion {
   grupos: Array<{ ronda_libre_id: string | null }> | null
   /** Categorías del torneo (en una copa, sus dos equipos). Solo se muestran. */
   categorias: Array<{ id: string; name: string }>
+  /**
+   * Inscritos aprobados (`INSCRITO_APROBADO_STATUS`), para la hoja de cambios (`hojaDeCambios`). null si no se pudo
+   * contar: la hoja se abre igual.
+   */
+  inscritos: number | null
 }
 
 const SELECT_TORNEO =
@@ -62,18 +67,31 @@ export async function leerTorneoParaEditar(supabase: Cliente, slug: string): Pro
     return null
   }
   if (!data) return null
-  const t = data as unknown as Omit<TorneoDelFormularioDeEdicion, 'has_scores' | 'grupos' | 'categorias' | 'fecha_ronda_2' | 'tees_etiqueta'>
+  const t = data as unknown as Omit<TorneoDelFormularioDeEdicion, 'has_scores' | 'grupos' | 'categorias' | 'fecha_ronda_2' | 'tees_etiqueta' | 'inscritos'>
     & { formato_juego: string | null; tees: string | null }
 
-  const [hasScores, grupos, categorias, fechaRonda2] = await Promise.all([
+  const [hasScores, grupos, categorias, fechaRonda2, inscritos] = await Promise.all([
     torneoTieneGolpes(supabase, t.id), leerTarjetasDeLosGrupos(supabase, t.id), leerCategorias(supabase, t.id),
     (t.total_rounds ?? 1) > 1 ? leerFechaDeLaRonda2(supabase, t.id) : Promise.resolve(null),
+    contarInscritos(supabase, t.id),
   ])
   const { formato_juego, tees, ...resto } = t
   return {
     ...resto, format: resolveFormatoJuego({ formato_juego, format: t.format }), has_scores: hasScores, grupos, categorias,
-    fecha_ronda_2: fechaRonda2, tees_etiqueta: tees ? displayTees(tees) : null,
+    fecha_ronda_2: fechaRonda2, tees_etiqueta: tees ? displayTees(tees) : null, inscritos,
   }
+}
+
+/** Inscritos aprobados del torneo; null si la cuenta falla (queda registrado). */
+export async function contarInscritos(supabase: Cliente, torneoId: string): Promise<number | null> {
+  const { count, error } = await supabase
+    .from('players').select('id', { count: 'exact', head: true })
+    .eq('tournament_id', torneoId).eq('status', INSCRITO_APROBADO_STATUS)
+  if (error) {
+    await captureError(error, { context: 'torneo.editar.contar-inscritos', meta: { torneoId } })
+    return null
+  }
+  return count ?? 0
 }
 
 /** Fecha de la ronda 2. Un fallo no bloquea: se valida contra `date_end` (la última ronda). */

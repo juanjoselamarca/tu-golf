@@ -18,6 +18,8 @@ import { ladoDeLaCategoria, ladosDeLaCopa } from '@/lib/data/tournaments/copa'
 import { EQUIPO_DE_COPA } from '@/lib/torneo/colores-de-copa'
 import type { CanchaParaEditar } from '@/lib/data/tournaments/editar-torneo'
 import { rutaDeRegreso, useEditarTorneo, type TorneoParaEditar } from './hooks/useEditarTorneo'
+import { HojaDeCambios } from './HojaDeCambios'
+import { botonDeOroStyle } from '@/app/organizador/nuevo/pasos/estilos'
 
 interface Props { tournament: TorneoParaEditar; courses: CanchaParaEditar[] }
 
@@ -295,23 +297,32 @@ export default function EditTorneoForm({ tournament, courses }: Props) {
               )}
             </Aviso>
           )}
-          {e.avisoTrasGuardar && (
+          {e.guardado && (
             <Aviso tono="aviso">
               <strong style={{ display: 'block', marginBottom: 4 }}>Cambios guardados.</strong>
               {e.avisoTrasGuardar}
-              <Link href={inscritos} style={{ ...enlace, color: 'inherit', display: 'flex', fontWeight: 600 }}>Ir a Inscritos</Link>
+              {e.avisoTrasGuardar && (
+                <Link href={inscritos} style={{ ...enlace, color: 'inherit', display: 'flex', fontWeight: 600 }}>Ir a Inscritos</Link>
+              )}
+              {/* «Avisar a los N» de la hoja: el enlace queda a la vista; abrirlo solo tras guardar lo bloquea el navegador. */}
+              {e.avisoPorWhatsApp && (
+                <a href={e.avisoPorWhatsApp} target="_blank" rel="noopener noreferrer" style={{ ...botonDeOroStyle(true, false), display: 'flex', alignItems: 'center', justifyContent: 'center', marginTop: 12, textDecoration: 'none', boxSizing: 'border-box' }}>
+                  Avisar por WhatsApp
+                </a>
+              )}
             </Aviso>
           )}
 
           <div style={{ display: 'flex', gap: 12 }}>
             <Link href={regreso} style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 52, borderRadius: 12, border: '1px solid var(--border-md)', color: 'var(--text)', fontSize: 16, fontWeight: 600, textDecoration: 'none' }}>
-              {e.avisoTrasGuardar ? 'Volver' : 'Cancelar'}
+              {e.guardado ? 'Volver' : 'Cancelar'}
             </Link>
             <button type="submit" disabled={e.loading} style={{ flex: 2, minHeight: 52, borderRadius: 12, border: 'none', background: 'var(--brand)', color: 'var(--brand-dark)', fontSize: 16, fontWeight: 700, cursor: e.loading ? 'wait' : 'pointer', opacity: e.loading ? 0.6 : 1 }}>
               {e.loading ? 'Guardando…' : 'Guardar cambios'}
             </button>
           </div>
         </form>
+        <HojaDeCambios hoja={e.hoja} guardando={e.loading} onCancelar={e.cerrarHoja} onConfirmar={(avisar) => { void e.confirmarHoja(avisar) }} />
       </div>
     </div>
   )

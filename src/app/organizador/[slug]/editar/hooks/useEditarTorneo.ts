@@ -20,6 +20,9 @@ import {
 import { HCP_PCT_DEFAULT, esHcpPctValido, formatoAdmiteHcpPct, hcpPctSugerido, type HcpPct } from '@/golf/core/playing-handicap'
 import { isMatchPlayFormat } from '@/golf/formats'
 import { captureError } from '@/lib/error-tracking'
+import { hojaDeCambios, type HojaDeCambios, type LoQueVenLosInscritos } from '@/golf/torneo/cambios-para-los-inscritos'
+import { buildAvisoDeCambioDelTorneoShare } from '@/golf/share/payload'
+import { whatsappShareUrl } from '@/golf/share/whatsapp'
 import {
   canchaDelTorneoBloqueada, estructuraDelTorneoBloqueada, type CanchaParaEditar, type TorneoDelFormularioDeEdicion,
 } from '@/lib/data/tournaments/editar-torneo'
@@ -27,7 +30,16 @@ import {
 export type TorneoParaEditar = Pick<TorneoDelFormularioDeEdicion,
   'id' | 'name' | 'slug' | 'format' | 'modo_juego' | 'hcp_pct' | 'hole_count' | 'hoyo_inicio' | 'date_start' | 'date_end'
   | 'total_rounds' | 'fecha_ronda_2' | 'tees_etiqueta' | 'cover_image_url' | 'courses' | 'status' | 'categorias' | 'grupos'>
-  & { has_scores?: boolean }
+  & { has_scores?: boolean; inscritos?: number | null }
+
+/** Lo que ven los inscritos tal como está guardado (el «antes» de la hoja de cambios). */
+export function loGuardado(t: TorneoParaEditar): LoQueVenLosInscritos {
+  const hoyos = opcionDeHoyosActual(t.hole_count, t.hoyo_inicio ?? 1, t.format)
+  return {
+    fecha: t.date_start, canchaId: t.courses?.id ?? null, canchaNombre: t.courses?.nombre ?? null,
+    holeCount: hoyos.holeCount, hoyoInicio: hoyos.hoyoInicio, formato: t.format, modo: modoDeJuego(t.modo_juego), hcpPct: t.hcp_pct,
+  }
+}
 
 /** Se vuelve a Preparar: de ahí se llega («Editar torneo» en el resumen). */
 export const rutaDeRegreso = (slug: string) => rutaPanelDelTorneo(slug, 'preparar')
@@ -95,8 +107,14 @@ export function useEditarTorneo(tournament: TorneoParaEditar) {
   const [loading, setLoading] = useState(false)
   const [errorGeneral, setErrorGeneral] = useState<string | null>(null)
   const [avisoTrasGuardar, setAvisoTrasGuardar] = useState<string | null>(null)
+  // Guardó y se quedó en la pantalla (hay un aviso de tees o de WhatsApp que leer).
+  const [guardado, setGuardado] = useState(false)
   // Los tees se remapearon pero falló un paso posterior: el aviso va junto al error, no se pierde.
   const [avisoDeTeesConError, setAvisoDeTeesConError] = useState<string | null>(null)
+  // Con inscritos, un cambio que los afecta abre la hoja de la pantalla 13 antes de guardar.
+  const [hoja, setHoja] = useState<HojaDeCambios | null>(null)
+  // Guardó con «Avisar a los N»: el enlace de WhatsApp queda a la vista (abrirlo solo tras el guardado lo bloquea el navegador).
+  const [avisoPorWhatsApp, setAvisoPorWhatsApp] = useState<string | null>(null)
 
   const hasScores = !!tournament.has_scores
   const grupos = tournament.grupos
@@ -138,7 +156,31 @@ export function useEditarTorneo(tournament: TorneoParaEditar) {
     if (fieldError('equipos')) clearAll()
   }
 
+  /** «Guardar cambios»: valida y, si hay inscritos y el cambio los afecta, abre la hoja en vez de guardar. */
   const guardar = async () => {
+    if (!validar()) return
+    const despues: LoQueVenLosInscritos = {
+      fecha: dateValue, canchaId: selectedCourse!.id, canchaNombre: selectedCourse!.nombre,
+      holeCount: opcionHoyos.holeCount, hoyoInicio: opcionHoyos.hoyoInicio, formato: format, modo,
+      hcpPct: hcpPctQueViaja({ seVe: muestraHcpPct && !hcpPctFijo, elegido: hcpPct, guardado: tournament.hcp_pct }) ?? tournament.hcp_pct,
+    }
+    const laHoja = hojaDeCambios({
+      antes: loGuardado(tournament), despues, inscritos: tournament.inscritos === undefined ? 0 : tournament.inscritos,
+      salidasArmadas: grupos?.length ?? 0, nombreDelTorneo: name.trim(),
+    })
+    if (laHoja) { setHoja(laHoja); return }
+    await enviar(null)
+  }
+
+  /** Confirmó en la hoja: guarda, y con «Avisar» deja a mano el aviso por WhatsApp. */
+  const confirmarHoja = async (avisar: boolean) => {
+    const laHoja = hoja
+    setHoja(null)
+    await enviar(avisar && laHoja ? laHoja.aviso : null)
+  }
+  const cerrarHoja = () => setHoja(null)
+
+  const validar = (): boolean => {
     limpiar()
     let conErrores = false
     if (!name.trim()) { setFieldError('name', 'El nombre es obligatorio.'); conErrores = true }
@@ -152,8 +194,10 @@ export function useEditarTorneo(tournament: TorneoParaEditar) {
       const errEquipos = errorDeLosNombresDeEquipos(equipos.map((c) => c.name))
       if (errEquipos) { setFieldError('equipos', errEquipos); conErrores = true }
     }
-    if (conErrores) return
+    return !conErrores
+  }
 
+  const enviar = async (aviso: string | null) => {
     setLoading(true)
     try {
       const res = await fetch(`/api/torneos/${encodeURIComponent(tournament.slug)}/edicion`, {
@@ -177,10 +221,12 @@ export function useEditarTorneo(tournament: TorneoParaEditar) {
         if (body.teesSinEquivalente !== undefined) setAvisoDeTeesConError(avisoDeTees(body.teesSinEquivalente))
         return
       }
-      const aviso = avisoDeTees(body.teesSinEquivalente ?? 0)
-      if (aviso) {
-        // Se queda en la pantalla: el aviso tiene que leerse, y desde acá se va directo a Inscritos.
-        setAvisoTrasGuardar(aviso)
+      const tees = avisoDeTees(body.teesSinEquivalente ?? 0)
+      if (aviso) setAvisoPorWhatsApp(whatsappShareUrl(buildAvisoDeCambioDelTorneoShare({ tournamentName: name.trim(), slug: tournament.slug, aviso })))
+      if (tees || aviso) {
+        // Se queda en la pantalla: el aviso tiene que leerse (y mandarse); desde acá se va directo a Inscritos.
+        setAvisoTrasGuardar(tees)
+        setGuardado(true)
         return
       }
       showSuccess('Torneo actualizado', 'Los cambios quedaron guardados.')
@@ -198,6 +244,6 @@ export function useEditarTorneo(tournament: TorneoParaEditar) {
     modo, setModo, netoBloqueado, motivoModalidadFija, motivoEquiposFijos, equipos, renombrarEquipo, equiposEditables,
     opcionHoyos, elegirHoyos, avisoDeTeesConError, dateValue, cambiarFecha, coverUrl, setCoverUrl, loading, fieldError, guardar,
     estructuraBloqueada, motivoFormatoFijo, canchaBloqueada, motivoCanchaFija, motivoHoyosFijos, motivoTarjetas, hasScores, errorGeneral, avisoTrasGuardar,
-    muestraHcpPct, hcpPctFijo, hcpPct, setHcpPct, hcpPctDelFormato,
+    muestraHcpPct, hcpPctFijo, hcpPct, setHcpPct, hcpPctDelFormato, hoja, confirmarHoja, cerrarHoja, avisoPorWhatsApp, guardado,
   }
 }
