@@ -4,7 +4,7 @@
 // (tokens, modo claro/oscuro del usuario, filas de 48 px). Lo que se puede cambiar se cambia; lo que no, se muestra
 // fijo con el motivo, nunca como un botón apagado sin explicación (reporte de Juanjo, 10-dic).
 
-import { useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import Link from 'next/link'
 import { formatLabel, nombreDelModo, type ModoJuego } from '@/golf/core/rules'
 import { MENSAJE_NETO_PRO } from '@/golf/billing/modo-por-plan'
@@ -82,6 +82,9 @@ function Aviso({ tono, children }: { tono: 'error' | 'aviso'; children: ReactNod
 export default function EditTorneoForm({ tournament, courses }: Props) {
   const e = useEditarTorneo(tournament)
   const [verCanchas, setVerCanchas] = useState(false)
+  // Guardó y se queda (aviso de tees o «Avisar por WhatsApp»): el aviso está al final del formulario; se trae a la vista.
+  const trasGuardar = useRef<HTMLDivElement>(null)
+  useEffect(() => { if (e.guardado) trasGuardar.current?.scrollIntoView?.({ block: 'center', behavior: 'smooth' }) }, [e.guardado])
   const texto = e.courseSearch.trim().toLowerCase()
   const canchas = courses.filter((c) => !texto || c.nombre.toLowerCase().includes(texto) || (c.ciudad || '').toLowerCase().includes(texto)).slice(0, 15)
   const lados = isMatchPlayFormat(tournament.format) ? ladosDeLaCopa(tournament.categorias) : null
@@ -298,6 +301,7 @@ export default function EditTorneoForm({ tournament, courses }: Props) {
             </Aviso>
           )}
           {e.guardado && (
+            <div ref={trasGuardar}>
             <Aviso tono="aviso">
               <strong style={{ display: 'block', marginBottom: 4 }}>Cambios guardados.</strong>
               {e.avisoTrasGuardar}
@@ -311,6 +315,7 @@ export default function EditTorneoForm({ tournament, courses }: Props) {
                 </a>
               )}
             </Aviso>
+            </div>
           )}
 
           <div style={{ display: 'flex', gap: 12 }}>
