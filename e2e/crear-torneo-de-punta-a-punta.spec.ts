@@ -146,7 +146,7 @@ async function capturarHoja(page: Page, nombre: string, anchos: readonly number[
 /** «Editar torneo» cargado: la barra de pasos de la edición y el nombre guardado en «Lo básico». */
 async function abrirEditarTorneo(page: Page, nombre: string) {
   await page.goto(`/organizador/${slug}/editar`)
-  await expect(page.getByRole('navigation', { name: 'Pasos para editar el torneo' })).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByRole('tablist', { name: 'Pasos para editar el torneo' })).toBeVisible({ timeout: 30_000 })
   await expect(page.locator('#t-name')).toHaveValue(nombre)
 }
 
