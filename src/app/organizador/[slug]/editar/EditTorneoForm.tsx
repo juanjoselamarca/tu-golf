@@ -138,7 +138,8 @@ export default function EditTorneoForm({ tournament, courses }: Props) {
 
         {/* `noValidate`: la fecha guardada puede quedar fuera de los límites del calendario (un torneo de ayer); la
             valida `errorDeLaFechaDeInicio`, igual que el servidor, y no el navegador en silencio. */}
-        <form noValidate onSubmit={(ev) => { ev.preventDefault(); void e.guardar() }} style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+        {/* Sin <form>, como crear: Enter en «Buscar cancha» o en cualquier campo no guarda el torneo (revisión Fable 11b). */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
           {e.motivoTarjetas && <Aviso tono="aviso">{e.motivoTarjetas}</Aviso>}
           <BarraDePasos actual={e.paso} onIr={setPaso} etiqueta="Pasos para editar el torneo" />
 
@@ -294,13 +295,13 @@ export default function EditTorneoForm({ tournament, courses }: Props) {
                 <Link href={regreso} style={{ ...contornoStyle, flex: 1 }}>
                   {e.guardado ? 'Volver' : 'Cancelar'}
                 </Link>
-                <button type="submit" disabled={e.loading} style={{ flex: 2, minHeight: 52, borderRadius: 12, border: 'none', background: 'var(--brand)', color: 'var(--brand-dark)', fontSize: 16, fontWeight: 700, cursor: e.loading ? 'wait' : 'pointer', opacity: e.loading ? 0.6 : 1 }}>
+                <button type="button" onClick={() => { void e.guardar() }} disabled={e.loading} style={{ flex: 2, minHeight: 52, borderRadius: 12, border: 'none', background: 'var(--brand)', color: 'var(--brand-dark)', fontSize: 16, fontWeight: 700, cursor: e.loading ? 'wait' : 'pointer', opacity: e.loading ? 0.6 : 1 }}>
                   {e.loading ? 'Guardando…' : 'Guardar cambios'}
                 </button>
               </div>
             </div>
           )}
-        </form>
+        </div>
         <HojaDeCambios hoja={e.hoja} guardando={e.loading} onCancelar={e.cerrarHoja} onConfirmar={(avisar) => { void e.confirmarHoja(avisar) }} />
       </div>
     </div>

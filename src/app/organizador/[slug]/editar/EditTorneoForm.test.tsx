@@ -41,7 +41,7 @@ const copa = (status: string) => torneo(status, false, {
   name: 'Ryder', format: 'match_play', categorias: [{ id: 'k2', name: 'Senior' }, { id: 'k1', name: 'Junior' }],
 })
 const boton = (label: string) => screen.queryByRole('button', { name: label }) as HTMLButtonElement | null
-const enviar = () => fireEvent.submit(screen.getByRole('button', { name: 'Guardar cambios' }).closest('form')!)
+const enviar = () => fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
 const irA = (paso: 'basico' | 'cancha' | 'como') => fireEvent.click(screen.getByTestId(`paso-${paso}`))
 /** Un formato que no es el por defecto se ve como tarjeta; «Cambiar formato» abre la lista (igual que en crear). */
 const elegirFormato = (nombre: string) => {
@@ -320,6 +320,21 @@ describe('EditTorneoForm — cancha', () => {
     expect(screen.getByText('C.G. La Dehesa')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: /^Cambiar la cancha/ }))
     expect(screen.getByLabelText('Buscar cancha')).toBeTruthy()
+  })
+
+  it('Enter en «Buscar cancha» u otro campo no guarda el torneo (sin <form>, como crear)', async () => {
+    render(<EditTorneoForm tournament={torneo('open')} courses={[]} />)
+    const nombreInput = screen.getByLabelText('Nombre del torneo')
+    expect(nombreInput.closest('form')).toBeNull()
+    fireEvent.keyDown(nombreInput, { key: 'Enter', code: 'Enter' })
+    irA('cancha')
+    fireEvent.click(screen.getByRole('button', { name: /^Cambiar la cancha/ }))
+    const buscar = screen.getByLabelText('Buscar cancha')
+    expect(buscar.closest('form')).toBeNull()
+    fireEvent.keyDown(buscar, { key: 'Enter', code: 'Enter' })
+    await new Promise((r) => setTimeout(r, 50))
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Guardar cambios' }).getAttribute('type')).toBe('button')
   })
 
   it('en juego: lo fijo viaja como candado (el servidor no lo escribe)', async () => {
