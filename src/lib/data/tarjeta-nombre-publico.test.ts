@@ -81,6 +81,12 @@ describe('leerTablaStablefordDeTarjetaPublica — la tabla propia de una tarjeta
     expect(captureError).not.toHaveBeenCalled()
   })
 
+  it('basura bajo la clave (no es una tabla válida) → null: la puerta pública no devuelve lo que el dueño escriba', async () => {
+    for (const basura of ['hola', { secreto: 'x' }, [1, 2], { ...PROPIA, par: 'dos' }]) {
+      expect(await leerTablaStablefordDeTarjetaPublica(admin({ data: { stableford_points: basura }, error: null }), 'r1')).toEqual({ tabla: null })
+    }
+  })
+
   it('error de la base → { error: true } y se reporta', async () => {
     expect(await leerTablaStablefordDeTarjetaPublica(admin({ data: null, error: { code: '57014' } }), 'r1')).toEqual({ error: true })
     expect(captureError).toHaveBeenCalled()

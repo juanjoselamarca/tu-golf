@@ -11,6 +11,7 @@ import 'server-only'
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { captureError } from '@/lib/error-tracking'
+import { esTablaStablefordValida } from '@/golf/core/stableford-score'
 
 /**
  * `{ nombre: null }` = ronda inexistente, privada o sin nombre (respuesta firme).
@@ -73,7 +74,9 @@ export async function leerTablaStablefordDeTarjetaPublica(admin: SupabaseClient,
       void captureError(error, { context: 'tarjeta-tabla-publica', meta: { roundId } })
       return { error: true }
     }
-    return { tabla: (data as { stableford_points?: unknown } | null)?.stableford_points ?? null }
+    // Solo sale una tabla válida: `metadata` la escribe el dueño y esta puerta es pública.
+    const t = (data as { stableford_points?: unknown } | null)?.stableford_points
+    return { tabla: esTablaStablefordValida(t) ? t : null }
   } catch (err) {
     void captureError(err, { context: 'tarjeta-tabla-publica', meta: { roundId } })
     return { error: true }
