@@ -35,6 +35,7 @@ import { fetchHoyosDelHcpVisiblePorTarjeta, hoyosDelHcpVisibleDe } from './hcp-v
 import { COURSE_VARIANT_COLUMNS, getTeesWithGenderVariants } from '../course-tees'
 import { JUGADOR_EN_TABLA_STATUSES, JUGADOR_FUERA_STATUSES } from '@/golf/tournament-status'
 import { HCP_PCT_DEFAULT, hcpPctDeRonda, hcpPctEfectivo, resolverHandicapDeJuego } from '@/golf/core/playing-handicap'
+import { tablaStablefordDelTorneo } from '@/golf/formats/tabla-stableford'
 
 /** Lista PostgREST para `.not('status', 'in', …)`: los inscritos sin retirados ni descalificados. */
 const JUGADOR_FUERA_IN = `(${JUGADOR_FUERA_STATUSES.map((e) => `"${e}"`).join(',')})`
@@ -200,6 +201,8 @@ interface HcpContextRow {
   format: string | null
   course_id: string | null
   courses: HcpCourseRow | null
+  /** `tournaments.stableford_points` (20261219120000). Ausente si la base todavía no tiene la columna: oficial. */
+  stableford_points?: unknown
 }
 
 /** Columnas de `courses` que necesita el contexto de handicap. Fuente única. */
@@ -237,7 +240,7 @@ async function teesConVarianteDeGenero(supabase: Client, c: HcpCourseRow | null)
  * columnas en null.
  */
 function hcpContextDeCancha(
-  row: Pick<HcpContextRow, 'tees' | 'hcp_calc_mode' | 'hcp_pct' | 'modo_juego' | 'formato_juego' | 'format'>,
+  row: Pick<HcpContextRow, 'tees' | 'hcp_calc_mode' | 'hcp_pct' | 'modo_juego' | 'formato_juego' | 'format' | 'stableford_points'>,
   c: HcpCourseRow | null,
   courseTees: CourseTeeRow[],
 ): LegacyHcpContext {
@@ -254,6 +257,7 @@ function hcpContextDeCancha(
         : null,
     courseTees,
     hcpPct: hcpPctEfectivo({ formato: row, modo: row.modo_juego, hcpPct: row.hcp_pct }),
+    tablaStableford: tablaStablefordDelTorneo(row),
   }
 }
 
@@ -292,7 +296,9 @@ export async function fetchLegacyHcpContext(
 ): Promise<LegacyHcpContext> {
   const { data, error } = await supabase
     .from('tournaments')
-    .select(`tees, hcp_calc_mode, hcp_pct, modo_juego, formato_juego, format, course_id, courses(${HCP_COURSE_SELECT})`)
+    // `*` y no la lista: `stableford_points` (20261219120000) puede no estar todavía en la base y nombrarla rompería
+    // la lectura de TODO torneo. Con `*` la columna llega cuando existe y, si no, la tabla es la oficial.
+    .select(`*, courses(${HCP_COURSE_SELECT})`)
     .eq('id', tournamentId)
     .maybeSingle()
 

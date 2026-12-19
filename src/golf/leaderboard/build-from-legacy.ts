@@ -109,6 +109,8 @@ export function buildLeaderboardFromLegacy(
   tournamentTotalRounds: number,
 ): LegacyLeaderboardOutput {
   const { totalHoyos, parTotal, modoJuego, formatoJuego } = ctx
+  // Los puntos del torneo (tabla propia o la oficial): del contexto BASE, nunca de la ronda — la tabla es del torneo.
+  const tabla = ctx.hcp?.tablaStableford
   const playerIdToIndex: Record<string, number> = {}
 
   if (dbPlayers.length === 0) {
@@ -199,7 +201,7 @@ export function buildLeaderboardFromLegacy(
           // Puntos: sólo los golpes que la modalidad pone en juego (gross → 0,
           // `handicapQueJuega`). El neto de arriba sigue con el course handicap
           // completo: es el tab "Neto", también en un torneo gross.
-          if (hole) roundPoints += puntosStablefordHoyo(gross, hole.par, handicapQueJuega(modoJuego, hcp), si, totalHoyos)
+          if (hole) roundPoints += puntosStablefordHoyo(gross, hole.par, handicapQueJuega(modoJuego, hcp), si, totalHoyos, tabla)
         }
         roundPar = parOfPlayedHoles(eng.ctx.courseHoles, playedHoles)
       } else {
@@ -254,7 +256,7 @@ export function buildLeaderboardFromLegacy(
           if (gross === 0) return 0
           const hole = latest.holeMap.get(h)
           if (!hole) return 0
-          return puntosStablefordHoyo(gross, hole.par, handicapQueJuega(modoJuego, hcp), (latest.siAlloc[hole.numero] ?? hole.stroke_index), latest.totalHoyos)
+          return puntosStablefordHoyo(gross, hole.par, handicapQueJuega(modoJuego, hcp), (latest.siAlloc[hole.numero] ?? hole.stroke_index), latest.totalHoyos, tabla)
         })
       : []
 
@@ -362,7 +364,7 @@ export function buildLeaderboardFromLegacy(
         hoyosComp++
         overUnderGross += hs.gross_score - hole.par
         overUnderNeto  += (hs.gross_score - strokesRecibidosEnHoyo(courseHcp, si, eng.totalHoyos)) - hole.par
-        totalSF        += puntosStablefordHoyo(hs.gross_score, hole.par, handicapQueJuega(modoJuego, courseHcp), si, eng.totalHoyos)
+        totalSF        += puntosStablefordHoyo(hs.gross_score, hole.par, handicapQueJuega(modoJuego, courseHcp), si, eng.totalHoyos, tabla)
       }
 
       const currentScore = formatoJuego === 'stableford'

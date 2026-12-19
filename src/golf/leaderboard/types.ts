@@ -6,6 +6,7 @@
 
 import type { ModoJuego, FormatoJuego } from '@/golf/core/rules'
 import type { CourseTeeRow } from '@/golf/courses/resolve-player-tee'
+import type { TablaStableford } from '@/golf/core/stableford-score'
 
 export interface LeaderboardEntry {
   name: string
@@ -100,6 +101,11 @@ export interface LegacyHcpContext {
   /** Handicap de juego del torneo (`tournaments.hcp_pct`) YA pasado por
    *  `hcpPctEfectivo`: scramble/foursome, gross y torneos sin el dato → 100. */
   hcpPct: number
+  /**
+   * Con qué puntos se cuenta el Stableford del torneo (`tablaStablefordDelTorneo`). Es del TORNEO, no de la ronda: el
+   * motor la lee del contexto base aunque la ronda 2 se juegue en otra cancha. Ausente = la oficial R&A.
+   */
+  tablaStableford?: TablaStableford
 }
 
 /**

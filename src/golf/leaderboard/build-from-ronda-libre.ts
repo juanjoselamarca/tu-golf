@@ -35,6 +35,8 @@ export function buildLeaderboardFromRondaLibre(
   ctx: TournamentLeaderboardContext,
 ): RondaLibreLeaderboardOutput {
   const { parTotal, totalHoyos, modoJuego, formatoJuego, courseHoles } = ctx
+  // Los puntos del torneo (tabla propia o la oficial). Ausente = la oficial.
+  const tabla = ctx.hcp?.tablaStableford
   const holeMap = new Map(courseHoles.map((h) => [h.numero, h]))
   // Normaliza el stroke_index a permutación 1..N para ALOCAR golpes: garantiza
   // que Σ golpes == course handicap de la ronda aunque el SI de catálogo sea
@@ -62,7 +64,7 @@ export function buildLeaderboardFromRondaLibre(
         const hole = holeMap.get(h)
         const strokes = hole ? strokesRecibidosEnHoyo(hcp, (siAlloc[hole.numero] ?? hole.stroke_index), totalHoyos) : 0
         netTotal += gross - strokes
-        if (hole) stablefordTotal += puntosStablefordHoyo(gross, hole.par, hcpPuntos, (siAlloc[hole.numero] ?? hole.stroke_index), totalHoyos)
+        if (hole) stablefordTotal += puntosStablefordHoyo(gross, hole.par, hcpPuntos, (siAlloc[hole.numero] ?? hole.stroke_index), totalHoyos, tabla)
         holesPlayed++
       }
     }
@@ -82,7 +84,7 @@ export function buildLeaderboardFromRondaLibre(
           if (gross === 0) return 0
           const hole = holeMap.get(h)
           if (!hole) return 0
-          return puntosStablefordHoyo(gross, hole.par, hcpPuntos, (siAlloc[hole.numero] ?? hole.stroke_index), totalHoyos)
+          return puntosStablefordHoyo(gross, hole.par, hcpPuntos, (siAlloc[hole.numero] ?? hole.stroke_index), totalHoyos, tabla)
         })
       : []
 
@@ -129,7 +131,7 @@ export function buildLeaderboardFromRondaLibre(
       hoyosComp++
       overUnderGross += gross - hole.par
       overUnderNeto += (gross - strokesRecibidosEnHoyo(hcp, (siAlloc[hole.numero] ?? hole.stroke_index), totalHoyos)) - hole.par
-      totalSF += puntosStablefordHoyo(gross, hole.par, handicapQueJuega(modoJuego, hcp), (siAlloc[hole.numero] ?? hole.stroke_index), totalHoyos)
+      totalSF += puntosStablefordHoyo(gross, hole.par, handicapQueJuega(modoJuego, hcp), (siAlloc[hole.numero] ?? hole.stroke_index), totalHoyos, tabla)
     }
 
     const currentScore = formatoJuego === 'stableford'

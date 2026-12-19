@@ -114,9 +114,8 @@ describe('fetchResumenBoardInputs', () => {
       })
       const { hcp } = await fetchResumenBoardInputs(client, TORNEO_UNA_RONDA)
       expect(hcp.hcpPct).toBe(esperado)
-      for (const col of ['hcp_pct', 'modo_juego', 'formato_juego', 'format']) {
-        expect(calls.tournaments.select).toContain(col)
-      }
+      // `*`: trae `hcp_pct`, `modo_juego`, `formato_juego`, `format` (y `stableford_points` cuando exista).
+      expect(calls.tournaments.select.startsWith('*, ')).toBe(true)
     }
   })
 
