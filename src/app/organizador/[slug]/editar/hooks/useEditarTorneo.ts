@@ -18,7 +18,7 @@ import {
 import { formatoAdmiteHcpPct, hcpPctSugerido, type HcpPct } from '@/golf/core/playing-handicap'
 import { isMatchPlayFormat } from '@/golf/formats'
 import { captureError } from '@/lib/error-tracking'
-import { hojaDeCambios, type HojaDeCambios, type LoQueVenLosInscritos } from '@/golf/torneo/cambios-para-los-inscritos'
+import { fichaEnElAviso, hojaDeCambios, type HojaDeCambios, type LoQueVenLosInscritos } from '@/golf/torneo/cambios-para-los-inscritos'
 import { buildAvisoDeCambioDelTorneoShare } from '@/golf/share/payload'
 import { whatsappShareUrl } from '@/golf/share/whatsapp'
 import type { TournamentConfig, TournamentConfigPartial } from '@/lib/draft/types'
@@ -35,10 +35,11 @@ export type TorneoParaEditar = Pick<TorneoDelFormularioDeEdicion,
   & { has_scores?: boolean; first_tee_time?: string | null }
 
 /** Lo que ven los inscritos tal como está guardado (el «antes» de la hoja de cambios). */
-export function loGuardado(t: TorneoParaEditar): LoQueVenLosInscritos {
+export function loGuardado(t: TorneoParaEditar, courses: readonly CourseOption[]): LoQueVenLosInscritos {
   const hoyos = opcionDeHoyosActual(t.hole_count, t.hoyo_inicio ?? 1, t.format)
   return {
     fecha: t.date_start, canchaId: t.courses?.id ?? null, canchaNombre: t.courses?.nombre ?? null,
+    ...fichaEnElAviso(courses, t.courses?.id),
     holeCount: hoyos.holeCount, hoyoInicio: hoyos.hoyoInicio, formato: t.format, modo: modoDeJuego(t.modo_juego), hcpPct: t.hcp_pct,
     primeraSalida: t.first_tee_time ?? null,
   }
@@ -101,7 +102,7 @@ export function useEditarTorneo(tournament: TorneoParaEditar, courses: readonly 
   const [guardado, setGuardado] = useState(false)
   // Lo que ven los inscritos tal como está guardado: el «antes» de la hoja (el % viaja siempre que el control se ve). Parte del
   // servidor y se renueva con cada guardado OK (quedarse en la pantalla y volver a guardar compara contra lo último).
-  const [base, setBase] = useState<LoQueVenLosInscritos>(() => loGuardado(tournament))
+  const [base, setBase] = useState<LoQueVenLosInscritos>(() => loGuardado(tournament, courses))
   // El formulario tal como se guardó la última vez: si difiere del actual, hay ediciones nuevas («Guardar» vuelve).
   const [formularioGuardado, setFormularioGuardado] = useState<string | null>(null)
   // Los tees se remapearon pero falló un paso posterior: el aviso va junto al error, no se pierde.
@@ -169,7 +170,7 @@ export function useEditarTorneo(tournament: TorneoParaEditar, courses: readonly 
   const hcpPctParaGuardar = () => hcpPctQueViaja({ seVe: muestraHcpPct && !hcpPctFijo, elegido: ed.hcpPct })
   /** Lo que verían los inscritos si se guarda lo que muestran los pasos. */
   const loQueQuedaria = (): LoQueVenLosInscritos => ({
-    fecha: ed.dateStart, canchaId, canchaNombre,
+    fecha: ed.dateStart, canchaId, canchaNombre, ...fichaEnElAviso(courses, canchaId),
     holeCount: opcionHoyos.holeCount, hoyoInicio: opcionHoyos.hoyoInicio, formato: format, modo,
     hcpPct: hcpPctParaGuardar() ?? base.hcpPct,
     primeraSalida: primeraSalidaFija ? base.primeraSalida : ed.firstTeeTime,

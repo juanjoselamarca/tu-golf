@@ -15,7 +15,7 @@ import { unirNombres } from '@/golf/ronda-libre/juego-en-vivo'
 import { fechaEnPalabrasEnLaFrase } from '@/lib/fecha-chile'
 import { NOMBRE_DEL_NUEVE } from './dos-formatos'
 import { clubOficial } from '@/golf/courses/club-oficial'
-import { nuevesDelRecorrido } from '@/golf/courses/recorridos-del-club'
+import { recorridosDelClub, type FichaDelCatalogo } from '@/golf/courses/recorridos-del-club'
 import { primeraSalidaDelTorneo } from './salidas'
 
 /** Lo del torneo que ven los inscritos, antes y después de editar. */
@@ -23,6 +23,13 @@ export interface LoQueVenLosInscritos {
   fecha: string | null
   canchaId: string | null
   canchaNombre: string | null
+  /** El club FedeGolf de la ficha: el nombre oficial sale de aquí, como en `TarjetaDelClub`. */
+  clubIdFedegolf?: number | null
+  /**
+   * Los dos nueves de la ficha si arma un juego limpio de nueves del club (`recorridosDelClub`, el criterio de la
+   * pantalla «Cancha»); null si no («Pacifico Norte - Sur» de Marbella se nombra entera).
+   */
+  nuevesCombinados?: { ida: string; vuelta: string } | null
   holeCount: number
   hoyoInicio: number
   formato: string
@@ -206,11 +213,28 @@ function tituloYBoton(
  * el género de la ficha («(VARONES)»). Con dos nueves combinados a 9 hoyos se juega uno solo: la ida por el 1, la
  * vuelta por el 10 (la ficha «Blanca - Azul» por el 10 es jugar Azul).
  */
-export function canchaEnElAviso(d: Pick<LoQueVenLosInscritos, 'canchaNombre' | 'holeCount' | 'hoyoInicio'>): string | null {
+export function canchaEnElAviso(
+  d: Pick<LoQueVenLosInscritos, 'canchaNombre' | 'clubIdFedegolf' | 'nuevesCombinados' | 'holeCount' | 'hoyoInicio'>,
+): string | null {
   if (!d.canchaNombre) return null
-  const { nombre, recorrido } = clubOficial(d.canchaNombre)
+  const { nombre, recorrido } = clubOficial(d.canchaNombre, { clubIdFedegolf: d.clubIdFedegolf ?? null })
   if (!recorrido) return nombre
-  const nueves = d.holeCount === 9 ? nuevesDelRecorrido(recorrido) : null
-  const queSeJuega = nueves ? nueves[d.hoyoInicio === 10 ? 1 : 0] : recorrido
+  const nueves = d.holeCount === 9 ? d.nuevesCombinados ?? null : null
+  const queSeJuega = nueves ? (d.hoyoInicio === 10 ? nueves.vuelta : nueves.ida) : recorrido
   return `${nombre} (${queSeJuega})`
+}
+
+/**
+ * Lo de la ficha que el aviso necesita, sacado del catálogo con el mismo criterio que la pantalla «Cancha»: el club
+ * FedeGolf y, si la ficha es una combinación de un juego limpio de nueves (`recorridosDelClub`), sus dos nueves.
+ */
+export function fichaEnElAviso(
+  catalogo: readonly FichaDelCatalogo[], canchaId: string | null | undefined,
+): Pick<LoQueVenLosInscritos, 'clubIdFedegolf' | 'nuevesCombinados'> {
+  const ficha = canchaId ? catalogo.find((c) => c.id === canchaId) : undefined
+  const eleccion = recorridosDelClub(catalogo, canchaId)?.eleccion
+  return {
+    clubIdFedegolf: ficha?.fedegolfClubId ?? null,
+    nuevesCombinados: eleccion?.tipo === 'combinar' ? { ida: eleccion.ida, vuelta: eleccion.vuelta } : null,
+  }
 }

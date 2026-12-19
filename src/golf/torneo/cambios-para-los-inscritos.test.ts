@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  CAMBIOS_QUE_AFECTAN, cambiosQueAfectanALosInscritos, hojaDeCambios, type LoQueVenLosInscritos,
+  CAMBIOS_QUE_AFECTAN, cambiosQueAfectanALosInscritos, canchaEnElAviso, fichaEnElAviso, hojaDeCambios, type LoQueVenLosInscritos,
 } from './cambios-para-los-inscritos'
 
 const base: LoQueVenLosInscritos = {
@@ -192,14 +192,29 @@ describe('hojaDeCambios', () => {
   // Revisión Fable 11b (3ª vuelta): el aviso nombra el club y lo que se juega, no la ficha cruda («Blanca - Azul
   // (VARONES)»): a 9 hoyos de dos nueves combinados, el nueve que se juega (la vuelta si se sale por el 10).
   it('el aviso nombra el club y el nueve que se juega, sin el género de la ficha', () => {
-    const rocas = 'C.G. Rocas De Santo Domingo - Blanca - Azul (VARONES)'
-    expect(hoja({ canchaId: 'c2', canchaNombre: rocas, hoyoInicio: 10 }, { antes: { formato: 'scramble' } })!.aviso)
+    const rocas = {
+      canchaId: 'c2', canchaNombre: 'C.G. Rocas De Santo Domingo - Blanca - Azul (VARONES)', clubIdFedegolf: 17,
+      nuevesCombinados: { ida: 'Blanca', vuelta: 'Azul' },
+    }
+    expect(hoja({ ...rocas, hoyoInicio: 10 }, { antes: { formato: 'scramble' } })!.aviso)
       .toContain('se juega en C.G. Rocas De Santo Domingo (Azul)')
-    expect(hoja({ canchaId: 'c2', canchaNombre: rocas })!.aviso).toContain('se juega en C.G. Rocas De Santo Domingo (Blanca)')
-    expect(hoja({ canchaId: 'c2', canchaNombre: rocas, holeCount: 18 })!.aviso)
-      .toContain('se juega en C.G. Rocas De Santo Domingo (Blanca - Azul)')
+    expect(hoja(rocas)!.aviso).toContain('se juega en C.G. Rocas De Santo Domingo (Blanca)')
+    expect(hoja({ ...rocas, holeCount: 18 })!.aviso).toContain('se juega en C.G. Rocas De Santo Domingo (Blanca - Azul)')
     expect(hoja({ canchaId: 'c2', canchaNombre: 'C.G. Los Leones - Los Leones (VARONES)' })!.aviso)
       .toContain('se juega en C.G. Los Leones.')
+  })
+
+  // Revisión 11b (4ª vuelta): el nueve sale del mismo criterio que la pantalla (`recorridosDelClub`, juego limpio).
+  it('a 9 hoyos, una ficha que no arma juego de nueves (Marbella «Pacifico Norte - Sur») se nombra entera', () => {
+    const marbella = { canchaId: 'c2', canchaNombre: 'Marbella C.C. - Pacifico Norte - Sur (VARONES)', clubIdFedegolf: 20, nuevesCombinados: null }
+    const aviso = hoja({ ...marbella, hoyoInicio: 10 }, { antes: { formato: 'scramble' } })!.aviso
+    expect(aviso).toContain('se juega en Marbella C.C. (Pacifico Norte - Sur)')
+    expect(aviso).not.toContain('(Sur)')
+  })
+
+  it('el club del aviso sale del id FedeGolf de la ficha, aunque el nombre no lo diga como el oficial', () => {
+    expect(canchaEnElAviso({ canchaNombre: 'Golf Rocas (VARONES)', clubIdFedegolf: 17, holeCount: 18, hoyoInicio: 1 }))
+      .toBe('C.G. Rocas De Santo Domingo')
   })
 
   it('el aviso de WhatsApp dice qué cambió, en el orden de la lista', () => {
@@ -265,5 +280,24 @@ describe('primera salida (PR 11b)', () => {
     expect(hoja({ fecha: '2026-12-19' }, { salidas: 3 })!.lineas.at(-1)!.texto).toBe('Las salidas no cambian')
     expect(hoja({ fecha: '2026-12-19' }, { salidas: 3, antes: { formato: 'match_play' } })!.lineas.at(-1)!.texto).toBe('Los matches y las salidas no cambian')
     expect(JSON.stringify(hoja({ primeraSalida: '09:30' }, { salidas: 3 }))).not.toMatch(/mantienen su hora/)
+  })
+})
+
+describe('fichaEnElAviso', () => {
+  const f = (id: string, nombre: string, club: number) => ({ id, nombre, fuente: 'fedegolf', fedegolfClubId: club })
+  const rocas = (id: string, rec: string) => f(id, `C.G. Rocas De Santo Domingo - ${rec} (VARONES)`, 17)
+  const ROCAS = [rocas('ab', 'Azul - Blanca'), rocas('ba', 'Blanca - Azul'), rocas('ar', 'Azul - Roja'), rocas('ra', 'Roja - Azul'), rocas('n', 'Nueva')]
+  const M = (id: string, rec: string) => f(id, `Marbella C.C. - ${rec} (VARONES)`, 20)
+  const MARBELLA = [M('m1', 'Andes Pro - Pacifico Norte'), M('m2', 'Pacifico Norte - Sur'), M('m3', 'Pacifico Sur - Andes Pro')]
+
+  it('una combinación de juego limpio trae sus dos nueves y el club', () => {
+    expect(fichaEnElAviso(ROCAS, 'ba')).toEqual({ clubIdFedegolf: 17, nuevesCombinados: { ida: 'Blanca', vuelta: 'Azul' } })
+  })
+
+  it('una cancha entera, una ficha sin juego limpio o una que no está en el catálogo no traen nueves', () => {
+    expect(fichaEnElAviso(ROCAS, 'n')).toEqual({ clubIdFedegolf: 17, nuevesCombinados: null })
+    expect(fichaEnElAviso(MARBELLA, 'm2')).toEqual({ clubIdFedegolf: 20, nuevesCombinados: null })
+    expect(fichaEnElAviso(ROCAS, 'otra')).toEqual({ clubIdFedegolf: null, nuevesCombinados: null })
+    expect(fichaEnElAviso(ROCAS, null)).toEqual({ clubIdFedegolf: null, nuevesCombinados: null })
   })
 })

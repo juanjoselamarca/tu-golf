@@ -4,7 +4,7 @@
 // ronda_equipos (no en hole_scores), así que `has_scores` llega en false y manda el estado (revisión Fable de #934).
 // PR 11b: la pantalla usa los tres pasos de crear (Lo básico · Cancha · Cómo se juega); cada caso va al paso donde vive.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
 const push = vi.fn()
 let puedeNeto = true
@@ -733,6 +733,21 @@ describe('EditTorneoForm — hoja de cambios con inscritos', () => {
     const wa = await screen.findByRole('link', { name: 'Avisar por WhatsApp' })
     expect(decodeURIComponent(wa.getAttribute('href')!)).toContain('se juega en C.G. Valle Escondido.')
     expect(enviado().courseId).toBe('c2')
+  })
+
+  it('combinado a 9 hoyos por el 10: cambiar el nueve avisa por WhatsApp el nueve que se juega, con el club oficial', async () => {
+    responde(200, { ok: true, teesSinEquivalente: 0 })
+    const club = 'C.G. Rocas De Santo Domingo'
+    const f = (id: string, rec: string) => ({ id, nombre: `${club} - ${rec} (VARONES)`, fuente: 'fedegolf', fedegolfClubId: 17 })
+    const rocas = [f('ab', 'Azul - Blanca'), f('ar', 'Azul - Roja'), f('ba', 'Blanca - Azul'), f('br', 'Blanca - Roja'), f('ra', 'Roja - Azul'), f('rb', 'Roja - Blanca')]
+    render(<EditTorneoForm tournament={torneo('draft', false, { hoyo_inicio: 10, inscritos: 12, courses: { id: 'ab', nombre: rocas[0].nombre } })} courses={rocas} />)
+    irA('cancha')
+    fireEvent.click(within(screen.getByRole('group', { name: 'Recorrido' })).getByRole('button', { name: 'Azul' }))
+    enviar()
+    fireEvent.click(await screen.findByRole('button', { name: 'Cambiar la cancha' }))
+    const wa = await screen.findByRole('link', { name: 'Avisar por WhatsApp' })
+    expect(decodeURIComponent(wa.getAttribute('href')!)).toContain(`se juega en ${club} (Azul)`)
+    expect(enviado().courseId).toBe('ba')
   })
 
   it('9 hoyos, salir por el 10: es otro nueve, la hoja lo nombra y recalcula los HCP', async () => {
