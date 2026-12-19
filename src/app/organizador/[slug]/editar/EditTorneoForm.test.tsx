@@ -104,6 +104,11 @@ describe('EditTorneoForm — los tres pasos de crear', () => {
     expect(screen.queryByTestId('paso-basico-error')).toBeNull()
   })
 
+  it('las pestañas van a 14 px fijos (Secundario de DESIGN.md §4: 15 px no existe en la escala)', () => {
+    render(<EditTorneoForm tournament={torneo('draft')} courses={[]} />)
+    for (const t of screen.getAllByRole('tab')) expect(t.style.fontSize).toBe('14px')
+  })
+
   it('cada pestaña controla su panel (id y aria-controls) y el paso activo va en un tabpanel con aria-labelledby', () => {
     render(<EditTorneoForm tournament={torneo('draft')} courses={[]} />)
     const pestanas = screen.getAllByRole('tab')

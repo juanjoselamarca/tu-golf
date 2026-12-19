@@ -137,7 +137,8 @@ function Pestanas({ actual, onIr, etiqueta, pasosConError }: {
 // Una línea fina bajo las tres pestañas; la activa la tapa con su subrayado de 2 px.
 const pestanasStyle: React.CSSProperties = { display: 'flex', gap: 4, borderBottom: '1px solid var(--border)' }
 
-// 15 px a 390; baja hasta 13 px en 320 para que «Cómo se juega» no se corte.
+// 14 px fijo (Secundario, DESIGN.md §4): la escala no tiene 15 px, y a 14 «Lo básico · Cancha · Cómo se juega» cabe
+// entero en 320 (medido en la captura del e2e de punta a punta).
 const pestanaStyle: React.CSSProperties = {
   appearance: 'none',
   flex: '1 1 auto',
@@ -150,7 +151,7 @@ const pestanaStyle: React.CSSProperties = {
   padding: '0 4px',
   border: 'none',
   background: 'transparent',
-  fontSize: 'clamp(13px, 4vw, 15px)',
+  fontSize: 14,
   whiteSpace: 'nowrap',
   cursor: 'pointer',
 }
