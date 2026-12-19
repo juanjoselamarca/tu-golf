@@ -7,6 +7,7 @@ import { useScoreSync } from '@/hooks/useScoreSync'
 import { leerRespaldoPendiente } from '@/lib/ronda/respaldo-local'
 import { grossPorHoyo, puntajeDeHoyo } from '@/golf/core/hole-scoring'
 import { normalizedStrokeIndexByHole } from '@/golf/core/stroke-index'
+import { tablaStablefordDelTorneo } from '@/golf/formats/tabla-stableford'
 import type { CourseHole } from '@/golf/leaderboard/types'
 import { fetchRoundHoleScores, type ScoringPlayer, type ScoringTournament } from '@/lib/data/tournaments/scoring'
 import {
@@ -172,7 +173,7 @@ export function useGuardadoTorneo(args: UseGuardadoTorneoArgs) {
     const si = normalizedStrokeIndexByHole(hoyosRonda, holeCount)[holeNumber] ?? holeNumber
     const { neto, puntos } = puntajeDeHoyo({
       gross, par, courseHandicap: courseHcpDe(jugador), strokeIndex: si, holeCount,
-      formato: tournament, modo: tournament.modo_juego,
+      formato: tournament, modo: tournament.modo_juego, tablaStableford: tablaStablefordDelTorneo(tournament),
     })
     return { par, neto, puntos }
   }, [tournament, hoyosRonda, holeCount, courseHcpDe])

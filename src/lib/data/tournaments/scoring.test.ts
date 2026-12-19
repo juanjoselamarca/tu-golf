@@ -55,9 +55,10 @@ describe('fetchScoringTournament', () => {
   it('pide las columnas del board (modo_juego / formato_juego) además de las del scorer', async () => {
     const { client, calls } = supabaseMock({ tournaments: { data: { id: 't1' } } })
     await fetchScoringTournament(client, 'mi-torneo')
-    for (const col of ['modo_juego', 'formato_juego', 'hcp_calc_mode', 'hcp_pct', 'hole_count', 'total_rounds']) {
-      expect(calls.tournaments.select).toContain(col)
-    }
+    // `*`: trae modo_juego, formato_juego, hcp_calc_mode, hcp_pct, hole_count, total_rounds y `stableford_points`
+    // cuando la columna exista (20261219120000); nombrarla rompería la lectura si todavía no está en la base.
+    expect(calls.tournaments.select.startsWith('*, courses(')).toBe(true)
+    expect(calls.tournaments.select).not.toContain('stableford_points')
   })
 
   it('0 filas (PGRST116) → null; otro error → propaga', async () => {
