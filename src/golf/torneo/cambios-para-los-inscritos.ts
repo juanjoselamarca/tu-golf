@@ -14,6 +14,8 @@ import { isMatchPlayFormat } from '@/golf/formats'
 import { unirNombres } from '@/golf/ronda-libre/juego-en-vivo'
 import { fechaEnPalabrasEnLaFrase } from '@/lib/fecha-chile'
 import { NOMBRE_DEL_NUEVE } from './dos-formatos'
+import { clubOficial } from '@/golf/courses/club-oficial'
+import { nuevesDelRecorrido } from '@/golf/courses/recorridos-del-club'
 import { primeraSalidaDelTorneo } from './salidas'
 
 /** Lo del torneo que ven los inscritos, antes y después de editar. */
@@ -126,7 +128,7 @@ export function hojaDeCambios(a: {
       // En gross el HCP no cuenta: no se anuncia que se recalcula (el tee sí importa para la tarjeta).
       if (cuentaElHcp) cambia(`${seRecalculan} para la nueva cancha${recorrido && cambiosDeHoyos ? ` (${recorrido})` : ''}`)
       cambia('Cada jugador sigue en su tee si la nueva cancha lo tiene')
-      partesDelAviso.push(`se juega en ${d.canchaNombre ?? 'otra cancha'}`)
+      partesDelAviso.push(`se juega en ${canchaEnElAviso(d) ?? 'otra cancha'}`)
     }
     if (c === 'hoyos') {
       const conLaCancha = cambios.includes('cancha')
@@ -197,4 +199,18 @@ function tituloYBoton(
     case 'modalidad': return [`¿Cambiar a ${nombreDelModo(d.modo)}?`, `Cambiar a ${nombreDelModo(d.modo)}`]
     case 'hcp_pct': return [`¿Cambiar al ${pct} %?`, `Cambiar al ${pct} %`]
   }
+}
+
+/**
+ * La cancha como la lee un jugador en el aviso: el club oficial y, entre paréntesis, el recorrido que se juega. Sin
+ * el género de la ficha («(VARONES)»). Con dos nueves combinados a 9 hoyos se juega uno solo: la ida por el 1, la
+ * vuelta por el 10 (la ficha «Blanca - Azul» por el 10 es jugar Azul).
+ */
+export function canchaEnElAviso(d: Pick<LoQueVenLosInscritos, 'canchaNombre' | 'holeCount' | 'hoyoInicio'>): string | null {
+  if (!d.canchaNombre) return null
+  const { nombre, recorrido } = clubOficial(d.canchaNombre)
+  if (!recorrido) return nombre
+  const nueves = d.holeCount === 9 ? nuevesDelRecorrido(recorrido) : null
+  const queSeJuega = nueves ? nueves[d.hoyoInicio === 10 ? 1 : 0] : recorrido
+  return `${nombre} (${queSeJuega})`
 }

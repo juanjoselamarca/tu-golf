@@ -731,7 +731,7 @@ describe('EditTorneoForm — hoja de cambios con inscritos', () => {
     expect(screen.getByText('Los 12 HCP se recalculan para la nueva cancha')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Cambiar la cancha' }))
     const wa = await screen.findByRole('link', { name: 'Avisar por WhatsApp' })
-    expect(decodeURIComponent(wa.getAttribute('href')!)).toContain('se juega en Club de Golf Valle Escondido.')
+    expect(decodeURIComponent(wa.getAttribute('href')!)).toContain('se juega en C.G. Valle Escondido.')
     expect(enviado().courseId).toBe('c2')
   })
 

@@ -189,10 +189,23 @@ describe('hojaDeCambios', () => {
     ])
   })
 
+  // Revisión Fable 11b (3ª vuelta): el aviso nombra el club y lo que se juega, no la ficha cruda («Blanca - Azul
+  // (VARONES)»): a 9 hoyos de dos nueves combinados, el nueve que se juega (la vuelta si se sale por el 10).
+  it('el aviso nombra el club y el nueve que se juega, sin el género de la ficha', () => {
+    const rocas = 'C.G. Rocas De Santo Domingo - Blanca - Azul (VARONES)'
+    expect(hoja({ canchaId: 'c2', canchaNombre: rocas, hoyoInicio: 10 }, { antes: { formato: 'scramble' } })!.aviso)
+      .toContain('se juega en C.G. Rocas De Santo Domingo (Azul)')
+    expect(hoja({ canchaId: 'c2', canchaNombre: rocas })!.aviso).toContain('se juega en C.G. Rocas De Santo Domingo (Blanca)')
+    expect(hoja({ canchaId: 'c2', canchaNombre: rocas, holeCount: 18 })!.aviso)
+      .toContain('se juega en C.G. Rocas De Santo Domingo (Blanca - Azul)')
+    expect(hoja({ canchaId: 'c2', canchaNombre: 'C.G. Los Leones - Los Leones (VARONES)' })!.aviso)
+      .toContain('se juega en C.G. Los Leones.')
+  })
+
   it('el aviso de WhatsApp dice qué cambió, en el orden de la lista', () => {
     expect(hoja({ holeCount: 18 })!.aviso).toBe('Cambio en Copa del Club: se juega a 18 hoyos.')
     expect(hoja({ fecha: '2026-12-19', canchaId: 'c2', canchaNombre: 'Club de Golf Valle Escondido' })!.aviso)
-      .toBe('Cambio en Copa del Club: ahora es el sábado 19 de diciembre y se juega en Club de Golf Valle Escondido.')
+      .toBe('Cambio en Copa del Club: ahora es el sábado 19 de diciembre y se juega en C.G. Valle Escondido.')
     expect(hoja({ formato: 'stableford', hcpPct: 85 })!.aviso)
       .toBe('Cambio en Copa del Club: se juega Stableford y el HCP de juego es el 85 %.')
     expect(hoja({ modo: 'gross' })!.aviso).toBe('Cambio en Copa del Club: se juega gross.')
