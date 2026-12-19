@@ -552,6 +552,32 @@ test('un club de varios recorridos: crear el torneo en Rocas combinando el Roja 
   const { data: creado } = await adminDePruebas().from('tournaments').select('course_id, hole_count')
     .eq('organizer_id', await getTestUserId()).eq('name', nombre).single()
   expect(creado).toMatchObject({ course_id: ficha!.id, hole_count: 18 })
+
+  // «Editar torneo» de un torneo combinado a 9 hoyos por el 10 (uno de antes de esta pantalla: crear lo pasa al 1).
+  // Se arma en la base de pruebas (`formato_juego` es la columna que manda: van las dos). «Recorrido» marca la vuelta que se juega (Azul) y elegir otro nueve deja el 10.
+  const slug = new URL(page.url()).pathname.split('/')[2]
+  const { data: porElDiez, error: errPorElDiez } = await adminDePruebas().from('tournaments')
+    .update({ hole_count: 9, hoyo_inicio: 10, format: 'scramble', formato_juego: 'scramble' }).eq('slug', slug)
+    .select('hole_count, hoyo_inicio, format')
+  expect(errPorElDiez).toBeNull()
+  expect(porElDiez).toEqual([{ hole_count: 9, hoyo_inicio: 10, format: 'scramble' }])
+  await page.goto(`/organizador/${slug}/editar`)
+  await irAlPaso(page, 'cancha')
+  const recorrido = page.getByRole('group', { name: 'Recorrido' })
+  await expect(recorrido.getByRole('button', { name: 'Azul', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(recorrido.getByRole('button', { name: 'Roja', exact: true })).toHaveAttribute('aria-pressed', 'false')
+  const carpeta = process.env.TOQUES_CAPTURAS
+  if (carpeta) {
+    for (const ancho of [390, 320]) {
+      await page.setViewportSize({ width: ancho, height: 844 })
+      for (const [t, sufijo] of [['light', 'claro'], ['dark', 'oscuro']] as const) {
+        await ponerTema(page, t)
+        await page.waitForTimeout(400)
+        await page.screenshot({ path: `${carpeta}/editar-recorrido-por-el-10-${ancho}-${sufijo}.png`, fullPage: true })
+      }
+    }
+    await ponerTema(page, 'light')
+  }
 })
 
 test('paso «Cancha» de otros clubes: 9 hoyos combinando, Marbella, Las Brisas y la ficha manual de Rocas', async ({ page }) => {
