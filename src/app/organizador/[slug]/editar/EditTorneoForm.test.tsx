@@ -287,13 +287,43 @@ describe('EditTorneoForm — hándicap de juego (PR 2b: se cambia antes de inici
     expect(enviado()).toMatchObject({ hcpPct: 85 })
   })
 
-  it('sin tocarlo no viaja (lo guardado no se toca)', async () => {
+  it('sin tocarlo viaja el mismo (el envío es idempotente: reescribe lo que ya estaba)', async () => {
     responde(200, { ok: true, teesSinEquivalente: 0 })
     render(<EditTorneoForm tournament={stroke('open', { hcp_pct: 90 })} courses={[]} />)
     expect(boton('90 %')!.getAttribute('aria-pressed')).toBe('true')
     enviar()
     await waitFor(() => expect(fetchMock).toHaveBeenCalled())
-    expect(enviado()).not.toHaveProperty('hcpPct')
+    expect(enviado()).toMatchObject({ hcpPct: 90 })
+  })
+
+  it('respuesta perdida (el servidor sí guardó el 85) y reintento al 100: el PATCH lleva el 100', async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    responde(200, { ok: true, teesSinEquivalente: 0 })
+    render(<EditTorneoForm tournament={stroke('open', { hcp_pct: 100 })} courses={[]} />)
+    fireEvent.click(screen.getByRole('button', { name: /^85 %/ }))
+    enviar()
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(boton('Guardar cambios')!.disabled).toBe(false))
+    // El cliente no sabe que el 85 quedó escrito: vuelve al 100 (lo que cree guardado) y guarda.
+    fireEvent.click(screen.getByRole('button', { name: /^100 %/ }))
+    enviar()
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
+    expect(enviado(0)).toMatchObject({ hcpPct: 85 })
+    expect(enviado(1)).toMatchObject({ hcpPct: 100 })
+  })
+
+  it('guardado a medias (rechazado tras escribir la fila): el siguiente guardado vuelve a llevar el %', async () => {
+    responde(500, { error: 'rechazado', message: 'No se guardó. Revisa tu señal e intenta de nuevo.', teesSinEquivalente: 1 })
+    responde(200, { ok: true, teesSinEquivalente: 0 })
+    render(<EditTorneoForm tournament={stroke('open', { hcp_pct: 100 })} courses={[]} />)
+    fireEvent.click(screen.getByRole('button', { name: /^85 %/ }))
+    enviar()
+    await screen.findByRole('alert')
+    // La fila quedó en 85 aunque la respuesta fue un error: volver al 100 tiene que viajar.
+    fireEvent.click(screen.getByRole('button', { name: /^100 %/ }))
+    enviar()
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
+    expect(enviado(1)).toMatchObject({ hcpPct: 100 })
   })
 
   it('gross: no se ofrece; en borrador, pasar a neto lo muestra con el % GUARDADO (gross no lo pisó)', async () => {
@@ -418,6 +448,9 @@ describe('EditTorneoForm — hoja de cambios con inscritos', () => {
     render(<EditTorneoForm tournament={stroke({ inscritos: 12, grupos: [{ ronda_libre_id: null }] })} courses={[]} />)
     fireEvent.click(boton('18 hoyos')!); enviar()
     expect(await screen.findByText('Hay 12 inscritos y 1 salida armada.')).toBeTruthy()
+    // Lo que cambia en texto pleno; lo que se mantiene, en secundario.
+    expect(screen.getByText('Los 12 HCP se recalculan para 18 hoyos').closest('li')!.getAttribute('style')).toMatch(/color: var\(--text\)/)
+    expect(screen.getByText('Las salidas no cambian').closest('li')!.getAttribute('style')).toMatch(/color: var\(--text-2\)/)
     expect(screen.getByRole('switch', { name: 'Avisar a los 12 por WhatsApp' }).getAttribute('aria-checked')).toBe('true')
     fireEvent.click(screen.getByRole('button', { name: 'Cambiar a 18' }))
     const wa = await screen.findByRole('link', { name: 'Avisar por WhatsApp' })
@@ -514,5 +547,21 @@ describe('EditTorneoForm — hoja de cambios con inscritos', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cambiar al 100 %' }))
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
     expect(enviado(1).hcpPct).toBe(100)
+  })
+
+  it('dos guardados, el segundo sin aviso: no deja a la vista el WhatsApp del primero', async () => {
+    responde(200, { ok: true, teesSinEquivalente: 0 })
+    responde(200, { ok: true, teesSinEquivalente: 2 })
+    render(<EditTorneoForm tournament={stroke({ inscritos: 12 })} courses={[]} />)
+    cambiarFecha(); enviar()
+    fireEvent.click(await screen.findByRole('button', { name: 'Cambiar la fecha' }))
+    await screen.findByRole('link', { name: 'Avisar por WhatsApp' })
+    // Segundo cambio que afecta, guardado con el switch apagado (se queda por el aviso de tees).
+    fireEvent.click(boton('Gross')!); enviar()
+    fireEvent.click(await screen.findByRole('switch', { name: 'Avisar a los 12 por WhatsApp' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Cambiar a Gross' }))
+    expect(await screen.findByText(/Vuelve a elegir el tee de 2 jugadores/)).toBeTruthy()
+    expect(screen.queryByRole('link', { name: 'Avisar por WhatsApp' })).toBeNull()
+    expect(enviado(1)).not.toHaveProperty('hcpPct')
   })
 })

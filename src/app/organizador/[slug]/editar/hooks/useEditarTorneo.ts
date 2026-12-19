@@ -60,11 +60,12 @@ export function hcpPctAlAbrir(guardado: number | null | undefined): HcpPct {
 }
 
 /**
- * El `hcpPct` que viaja al guardar: solo si el control se ve (neto, formato que lo admite, torneo sin empezar) y el
- * organizador eligió otro que el guardado. Si no, undefined: lo guardado no se toca (gross no pisa el %).
+ * El `hcpPct` que viaja al guardar: el elegido siempre que el control se vea (neto, formato que lo admite, torneo sin
+ * empezar). Idempotente: no depende de que el cliente sepa qué quedó guardado (una respuesta perdida o un guardado a
+ * medias no lo dejan atrás). Si no se ve, undefined: lo guardado no se toca (gross no pisa el %).
  */
-export function hcpPctQueViaja(a: { seVe: boolean; elegido: HcpPct; guardado: number | null | undefined }): HcpPct | undefined {
-  return a.seVe && a.elegido !== a.guardado ? a.elegido : undefined
+export function hcpPctQueViaja(a: { seVe: boolean; elegido: HcpPct }): HcpPct | undefined {
+  return a.seVe ? a.elegido : undefined
 }
 
 /** La misma validación que hace el servidor (`errorDeLaFechaDeInicio`). */
@@ -150,7 +151,7 @@ export function useEditarTorneo(tournament: TorneoParaEditar) {
   const hcpPctFijo = !hcpPctEditable(tournament.status, hasScores, grupos)
   const hcpPctDelFormato = hcpPctSugerido(format)
 
-  const hcpPctParaGuardar = () => hcpPctQueViaja({ seVe: muestraHcpPct && !hcpPctFijo, elegido: hcpPct, guardado: base.hcpPct })
+  const hcpPctParaGuardar = () => hcpPctQueViaja({ seVe: muestraHcpPct && !hcpPctFijo, elegido: hcpPct })
   /** Lo que verían los inscritos si se guarda lo que muestra la pantalla. */
   const loQueQuedaria = (): LoQueVenLosInscritos => ({
     fecha: dateValue, canchaId: selectedCourse?.id ?? null, canchaNombre: selectedCourse?.nombre ?? null,
@@ -219,7 +220,8 @@ export function useEditarTorneo(tournament: TorneoParaEditar) {
       const tees = avisoDeTees(body.teesSinEquivalente ?? 0)
       setBase(loQueQuedaria())
       setFormularioGuardado(formularioActual)
-      if (aviso) setAvisoPorWhatsApp(whatsappShareUrl(buildAvisoDeCambioDelTorneoShare({ tournamentName: name.trim(), slug: tournament.slug, aviso })))
+      // Cada guardado deja SU aviso: uno sin aviso no puede dejar a la vista el de un guardado anterior.
+      setAvisoPorWhatsApp(aviso ? whatsappShareUrl(buildAvisoDeCambioDelTorneoShare({ tournamentName: name.trim(), slug: tournament.slug, aviso })) : null)
       if (tees || aviso) {
         // Se queda en la pantalla: el aviso tiene que leerse (y mandarse); desde acá se va directo a Inscritos.
         setAvisoTrasGuardar(tees)
