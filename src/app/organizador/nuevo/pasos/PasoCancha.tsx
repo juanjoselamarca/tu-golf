@@ -181,8 +181,9 @@ function UnaRonda({ config, applyChange, courses, sugerida, edicion }: {
               type="button"
               aria-pressed={ronda.hole_count === n}
               style={opcionSueltaStyle(ronda.hole_count === n)}
-              // 18 sale siempre por el 1; 9 conserva el nueve que ya estaba (si el formato lo puede jugar).
-              onClick={() => cambiar(n === 18 || combinando ? { hole_count: n, hoyo_inicio: 1 } : { hole_count: 9, hoyo_inicio: hoyoDeSalidaEfectivo(ronda.hoyo_inicio, 9, config.format) })}
+              // 18 sale siempre por el 1; 9 conserva el nueve que ya estaba (si el formato lo puede jugar). Tocar el que ya
+              // está marcado no hace nada: no puede pasar un 10 guardado al 1 (revisión Fable 11b).
+              onClick={() => ronda.hole_count !== n && cambiar(n === 18 || combinando ? { hole_count: n, hoyo_inicio: 1 } : { hole_count: 9, hoyo_inicio: hoyoDeSalidaEfectivo(ronda.hoyo_inicio, 9, config.format) })}
             >
               {n} hoyos
             </button>

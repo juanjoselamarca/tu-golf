@@ -169,6 +169,22 @@ describe('paso «Cancha» con un club de varios recorridos', () => {
     expect(ultimaRonda(applyChange)).toMatchObject({ course_id: 'ar', hoyo_inicio: 10 })
   })
 
+  it('tocar «9 hoyos» cuando ya está marcado no cambia nada (no pasa un 10 al 1)', () => {
+    const applyChange = vi.fn()
+    const config = { ...conCancha('ab', { hole_count: 9, hoyo_inicio: 10 }), format: 'scramble' } as TournamentConfig
+    render(<PasoCancha config={config} applyChange={applyChange} courses={ROCAS} sugerida={false} edicion={{ hoyosFijos: null, tee: null }} />)
+    applyChange.mockClear()
+    fireEvent.click(boton('9 hoyos', 'Hoyos'))
+    expect(applyChange).not.toHaveBeenCalled()
+  })
+
+  it('en crear, combinando a 9 hoyos por el 1, «Recorrido» sigue marcando la ida', () => {
+    const config = conCancha('ab', { hole_count: 9, hoyo_inicio: 1 })
+    render(<PasoCancha config={config} applyChange={vi.fn()} courses={ROCAS} sugerida={false} />)
+    expect(boton('Azul', 'Recorrido').getAttribute('aria-pressed')).toBe('true')
+    expect(boton('Blanca', 'Recorrido').getAttribute('aria-pressed')).toBe('false')
+  })
+
   it('al salir del paso, la ficha con que quedó (con su hermana de damas) va primera a las recientes del selector', () => {
     localStorage.clear()
     const { unmount } = render(<PasoCancha config={conCancha('ab')} applyChange={vi.fn()} courses={ROCAS} sugerida={false} />)
