@@ -161,3 +161,28 @@ describe('Editar torneo no deja un Back 9 que el formato no juega', () => {
     }
   })
 })
+
+describe('primeraSalidaEditable — mientras el torneo no empieza y no hay salidas armadas (PR 11b)', () => {
+  it('borrador y abierto sin grupos sí; empezado, terminado o con golpes no', async () => {
+    const { primeraSalidaEditable } = await import('./edicion-del-torneo')
+    expect(primeraSalidaEditable('draft', false, [])).toBe(true)
+    expect(primeraSalidaEditable('open', false, [])).toBe(true)
+    expect(primeraSalidaEditable('in_progress', false, [])).toBe(false)
+    expect(primeraSalidaEditable('finished', false, [])).toBe(false)
+    expect(primeraSalidaEditable('open', true, [])).toBe(false)
+  })
+
+  it('con salidas armadas, o sin poder leerlas, queda fija (no se arriesga)', async () => {
+    const { primeraSalidaEditable } = await import('./edicion-del-torneo')
+    expect(primeraSalidaEditable('open', false, [{ ronda_libre_id: null }])).toBe(false)
+    expect(primeraSalidaEditable('draft', false, null)).toBe(false)
+  })
+
+  it('el motivo dice por qué: salidas armadas, sin poder leerlas o torneo empezado', async () => {
+    const { motivoDeLaPrimeraSalidaFija, MOTIVO_PRIMERA_SALIDA_FIJA } = await import('./edicion-del-torneo')
+    expect(motivoDeLaPrimeraSalidaFija('open', false, [{ ronda_libre_id: null }])).toBe('Las salidas ya están armadas: la hora se cambia en Grupos.')
+    expect(motivoDeLaPrimeraSalidaFija('draft', false, null)).toBe('No pudimos revisar las salidas armadas: recarga la página para cambiarla.')
+    expect(motivoDeLaPrimeraSalidaFija('in_progress', false, [{ ronda_libre_id: 'r1' }])).toBe(MOTIVO_PRIMERA_SALIDA_FIJA)
+    expect(motivoDeLaPrimeraSalidaFija('draft', true, [])).toBe(MOTIVO_PRIMERA_SALIDA_FIJA)
+  })
+})

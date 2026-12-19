@@ -104,6 +104,29 @@ export function hcpPctEditable(status: string | null | undefined, hasScores: boo
   return !hasScores && !hayTarjetasArmadas(grupos) && torneoSinEmpezar(status)
 }
 
+/**
+ * La primera salida (`tournaments.first_tee_time`, la hora desde la que se arman los grupos) se cambia mientras el
+ * torneo no empieza y no hay salidas armadas: con grupos ya armados la hora vive en cada grupo
+ * (`tournament_groups.tee_time`) y cambiar la primera no los movería (revisión Fable 11b, P1). Sin poder leer los
+ * grupos (null) queda fija: no se arriesga. La misma regla en la pantalla (`useEditarTorneo`) y en el servidor
+ * (`guardarEdicionDelTorneo` lee los grupos y rechaza `salidas-armadas`; el UPDATE además exige el estado).
+ */
+export function primeraSalidaEditable(status: string | null | undefined, hasScores: boolean, grupos: GruposConTarjeta): boolean {
+  return !hasScores && torneoSinEmpezar(status) && grupos != null && grupos.length === 0
+}
+
+/** Por qué la primera salida quedó fija con el torneo empezado o con golpes. */
+export const MOTIVO_PRIMERA_SALIDA_FIJA = 'La primera salida ya no se puede cambiar: el torneo empezó.'
+/** Por qué quedó fija con las salidas armadas: la hora se cambia grupo a grupo. */
+export const MOTIVO_PRIMERA_SALIDA_CON_SALIDAS = 'Las salidas ya están armadas: la hora se cambia en Grupos.'
+
+/** Por qué la primera salida quedó fija (`primeraSalidaEditable`). */
+export function motivoDeLaPrimeraSalidaFija(status: string | null | undefined, hasScores: boolean, grupos: GruposConTarjeta): string {
+  if (hasScores || !torneoSinEmpezar(status)) return MOTIVO_PRIMERA_SALIDA_FIJA
+  if (grupos == null) return 'No pudimos revisar las salidas armadas: recarga la página para cambiarla.'
+  return MOTIVO_PRIMERA_SALIDA_CON_SALIDAS
+}
+
 /** Por qué la cancha quedó fija (`canchaDelTorneoBloqueada`). */
 export function motivoDeLaCanchaFija(status: string | null | undefined, hasScores: boolean, grupos: GruposConTarjeta): string {
   if (hasScores) return 'La cancha ya no se puede cambiar: ya hay golpes anotados.'

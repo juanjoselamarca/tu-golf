@@ -18,7 +18,12 @@ export type PasoDelEditor = 'basico' | 'cancha' | 'como'
 /** Salta a un paso del editor con la barra (diseño v4: Lo básico, Cancha, Cómo se juega). */
 export async function irAlPaso(page: Page, paso: PasoDelEditor): Promise<void> {
   await page.getByTestId(`paso-${paso}`).click()
-  await expect(page.getByTestId(`paso-${paso}`)).toHaveAttribute('aria-current', 'step')
+  await expect(pasoActivo(page, paso)).toHaveCount(1)
+}
+
+/** El paso activo: en crear la barra lo marca con aria-current="step"; en editar son pestañas (aria-selected). */
+export function pasoActivo(page: Page, paso: PasoDelEditor) {
+  return page.locator(`[data-testid="paso-${paso}"]:is([aria-current="step"], [aria-selected="true"])`)
 }
 
 /** Paso «Cancha»: 18 o 9 hoyos y, con 9, qué nueve (Front 9 · Out / Back 9 · In). */

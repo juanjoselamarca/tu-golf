@@ -2,42 +2,46 @@
 
 // Estado y guardado de «Editar torneo». La pantalla solo pinta (regla «el que toca, ordena»). Se guarda por
 // `PATCH /api/torneos/[slug]/edicion`: el gate de plan de la modalidad y el guard de estado viven en el servidor.
+// Lo que muestran los tres pasos de crear (PR 11b) vive en un `TournamentConfig` (`config-de-la-edicion.ts`, el único
+// adaptador); los nombres de los equipos, los candados y la hoja de cambios siguen acá.
 
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useToast } from '@/hooks/useToast'
-import { useFormErrors } from '@/hooks/useFormErrors'
-import { useAccesoNeto } from '@/hooks/useAccesoNeto'
-import { modoDeJuego, type ModoJuego } from '@/golf/core/rules'
-import { netoBloqueadoPorPlan } from '@/golf/billing/modo-por-plan'
-import type { NetoFeature } from '@/golf/billing/plans'
+import { modoDeJuego } from '@/golf/core/rules'
 import { opcionDeHoyosActual } from '@/golf/torneo/opciones-de-hoyos'
 import { rutaPanelDelTorneo } from '@/golf/torneo/entrada-del-evento'
 import {
   errorDeLaFechaDeInicio, errorDeLosNombresDeEquipos, formatosParaElegirAlEditar, hcpPctEditable, motivoDeLaCanchaFija, motivoDeLaModalidadFija,
-  motivoDeLasTarjetasArmadas, motivoDeLosEquiposFijos, motivoDeLosHoyosFijos, motivoDelFormatoFijo,
+  motivoDeLasTarjetasArmadas, motivoDeLosEquiposFijos, motivoDeLosHoyosFijos, motivoDelFormatoFijo, motivoDeLaPrimeraSalidaFija, primeraSalidaEditable,
 } from '@/golf/torneo/edicion-del-torneo'
-import { HCP_PCT_DEFAULT, esHcpPctValido, formatoAdmiteHcpPct, hcpPctSugerido, type HcpPct } from '@/golf/core/playing-handicap'
+import { formatoAdmiteHcpPct, hcpPctSugerido, type HcpPct } from '@/golf/core/playing-handicap'
 import { isMatchPlayFormat } from '@/golf/formats'
 import { captureError } from '@/lib/error-tracking'
-import { hojaDeCambios, type HojaDeCambios, type LoQueVenLosInscritos } from '@/golf/torneo/cambios-para-los-inscritos'
+import { fichaEnElAviso, hojaDeCambios, type HojaDeCambios, type LoQueVenLosInscritos } from '@/golf/torneo/cambios-para-los-inscritos'
 import { buildAvisoDeCambioDelTorneoShare } from '@/golf/share/payload'
 import { whatsappShareUrl } from '@/golf/share/whatsapp'
+import type { TournamentConfig, TournamentConfigPartial } from '@/lib/draft/types'
 import {
-  canchaDelTorneoBloqueada, estructuraDelTorneoBloqueada, type CanchaParaEditar, type TorneoDelFormularioDeEdicion,
+  canchaDelTorneoBloqueada, estructuraDelTorneoBloqueada, type TorneoDelFormularioDeEdicion,
 } from '@/lib/data/tournaments/editar-torneo'
+import { pasoDelCampo, type ClaveDePaso } from '@/app/organizador/nuevo/pasos/pasos'
+import type { CourseOption } from '@/app/organizador/nuevo/types'
+import { aplicarCambioDeLaEdicion, configDeLaEdicion, edicionDelConfig } from './config-de-la-edicion'
 
 export type TorneoParaEditar = Pick<TorneoDelFormularioDeEdicion,
   'id' | 'name' | 'slug' | 'format' | 'modo_juego' | 'hcp_pct' | 'hole_count' | 'hoyo_inicio' | 'date_start' | 'date_end'
   | 'total_rounds' | 'fecha_ronda_2' | 'tees_etiqueta' | 'cover_image_url' | 'courses' | 'status' | 'categorias' | 'grupos' | 'inscritos'>
-  & { has_scores?: boolean }
+  & { has_scores?: boolean; first_tee_time?: string | null }
 
 /** Lo que ven los inscritos tal como está guardado (el «antes» de la hoja de cambios). */
-export function loGuardado(t: TorneoParaEditar): LoQueVenLosInscritos {
+export function loGuardado(t: TorneoParaEditar, courses: readonly CourseOption[]): LoQueVenLosInscritos {
   const hoyos = opcionDeHoyosActual(t.hole_count, t.hoyo_inicio ?? 1, t.format)
   return {
     fecha: t.date_start, canchaId: t.courses?.id ?? null, canchaNombre: t.courses?.nombre ?? null,
+    ...fichaEnElAviso(courses, t.courses?.id),
     holeCount: hoyos.holeCount, hoyoInicio: hoyos.hoyoInicio, formato: t.format, modo: modoDeJuego(t.modo_juego), hcpPct: t.hcp_pct,
+    primeraSalida: t.first_tee_time ?? null,
   }
 }
 
@@ -49,14 +53,6 @@ export function avisoDeTees(sinEquivalente: number | null): string | null {
   if (sinEquivalente === null) return 'No pudimos revisar el tee de los inscritos: revísalos en Inscritos.'
   if (sinEquivalente <= 0) return null
   return `Vuelve a elegir el tee de ${sinEquivalente} ${sinEquivalente === 1 ? 'jugador' : 'jugadores'} en Inscritos: la cancha del torneo no tiene su tee.`
-}
-
-/**
- * El % que la pantalla muestra elegido al abrir: el GUARDADO, aunque el torneo sea gross (al pasar a neto es el que
- * juega: gross no lo pisa). Uno fuera de las opciones juega al 100 (`hcpPctDelTorneo`) y así se muestra.
- */
-export function hcpPctAlAbrir(guardado: number | null | undefined): HcpPct {
-  return esHcpPctValido(guardado) ? guardado : HCP_PCT_DEFAULT
 }
 
 /**
@@ -87,25 +83,18 @@ export function mensajeDelRechazo(status: number, message: string | undefined): 
   return 'No se guardó. Revisa tu señal e intenta de nuevo.'
 }
 
-export function useEditarTorneo(tournament: TorneoParaEditar) {
+/** Los errores de validación, por la ruta del config que leen los pasos (`DraftFieldErrorsContext`). */
+export const CAMPO = { nombre: 'name', fecha: 'date_start', cancha: 'rounds.0.course_id', equipos: 'equipos' } as const
+
+export function useEditarTorneo(tournament: TorneoParaEditar, courses: readonly CourseOption[]) {
   const router = useRouter()
   const { showError, showSuccess } = useToast()
-  const { fieldError, setFieldError, clearAll } = useFormErrors()
-  const accesoNeto = useAccesoNeto()
 
-  const [name, setName] = useState(tournament.name)
-  const [courseSearch, setCourseSearch] = useState(tournament.courses?.nombre || '')
-  const [selectedCourse, setSelectedCourse] = useState<CanchaParaEditar | null>(
-    tournament.courses ? { id: tournament.courses.id, nombre: tournament.courses.nombre, ciudad: null } : null,
-  )
-  const [format, setFormat] = useState(tournament.format)
-  const [modo, setModo] = useState<ModoJuego>(modoDeJuego(tournament.modo_juego))
+  // Lo que muestran los tres pasos (nombre, fecha, primera salida, cancha, hoyos, formato, modo, %, portada).
+  const [config, setConfig] = useState<TournamentConfig>(() => configDeLaEdicion(tournament))
+  const [errores, setErrores] = useState<Record<string, string>>({})
+  const [paso, setPaso] = useState<ClaveDePaso>('basico')
   const [equipos, setEquipos] = useState(tournament.categorias)
-  const [holeCount, setHoleCount] = useState(tournament.hole_count)
-  const [hoyoInicio, setHoyoInicio] = useState<number | null>(tournament.hoyo_inicio ?? 1)
-  const [hcpPct, setHcpPct] = useState<HcpPct>(hcpPctAlAbrir(tournament.hcp_pct))
-  const [dateValue, setDateValue] = useState(tournament.date_start ?? '')
-  const [coverUrl, setCoverUrl] = useState(tournament.cover_image_url || '')
   const [loading, setLoading] = useState(false)
   const [errorGeneral, setErrorGeneral] = useState<string | null>(null)
   const [avisoTrasGuardar, setAvisoTrasGuardar] = useState<string | null>(null)
@@ -113,7 +102,7 @@ export function useEditarTorneo(tournament: TorneoParaEditar) {
   const [guardado, setGuardado] = useState(false)
   // Lo que ven los inscritos tal como está guardado: el «antes» de la hoja (el % viaja siempre que el control se ve). Parte del
   // servidor y se renueva con cada guardado OK (quedarse en la pantalla y volver a guardar compara contra lo último).
-  const [base, setBase] = useState<LoQueVenLosInscritos>(() => loGuardado(tournament))
+  const [base, setBase] = useState<LoQueVenLosInscritos>(() => loGuardado(tournament, courses))
   // El formulario tal como se guardó la última vez: si difiere del actual, hay ediciones nuevas («Guardar» vuelve).
   const [formularioGuardado, setFormularioGuardado] = useState<string | null>(null)
   // Los tees se remapearon pero falló un paso posterior: el aviso va junto al error, no se pierde.
@@ -123,6 +112,22 @@ export function useEditarTorneo(tournament: TorneoParaEditar) {
   // Guardó con «Avisar a los N»: el enlace de WhatsApp queda a la vista (abrirlo solo tras el guardado lo bloquea el navegador).
   const [avisoPorWhatsApp, setAvisoPorWhatsApp] = useState<string | null>(null)
 
+  /**
+   * Lo que cambia un paso. Estable (los pasos lo ponen en dependencias de efectos). Corregir un campo borra su error
+   * (el nombre, la fecha o la cancha), como antes en cada campo.
+   */
+  const applyChange = useCallback((partial: TournamentConfigPartial) => {
+    setConfig((c) => aplicarCambioDeLaEdicion(c, partial))
+    const tocados: string[] = []
+    if ('name' in partial) tocados.push(CAMPO.nombre)
+    if ('date_start' in partial) tocados.push(CAMPO.fecha)
+    if ('rounds' in partial) tocados.push(CAMPO.cancha)
+    if (tocados.length > 0) {
+      setErrores((e) => (tocados.some((k) => k in e) ? Object.fromEntries(Object.entries(e).filter(([k]) => !tocados.includes(k))) : e))
+    }
+  }, [])
+
+  const ed = edicionDelConfig(config)
   const hasScores = !!tournament.has_scores
   const grupos = tournament.grupos
   // Formato, hoyos y modalidad son la estructura: se fijan apenas deja de ser borrador (un scramble anota en
@@ -137,61 +142,76 @@ export function useEditarTorneo(tournament: TorneoParaEditar) {
   const motivoEquiposFijos = motivoDeLosEquiposFijos(tournament.status, hasScores, grupos)
   const motivoCanchaFija = motivoDeLaCanchaFija(tournament.status, hasScores, grupos)
   const motivoHoyosFijos = motivoDeLosHoyosFijos(tournament.status, hasScores, grupos)
+  const primeraSalidaFija = !primeraSalidaEditable(tournament.status, hasScores, grupos)
+  const motivoPrimeraSalidaFija = motivoDeLaPrimeraSalidaFija(tournament.status, hasScores, grupos)
   const formatos = formatosParaElegirAlEditar(tournament.format)
   // Los equipos que se renombran son los dos lados de la copa (categorías). Renombrar no mueve a nadie: cada jugador
   // sigue en su categoría (`players.category_id`).
   const equiposEditables = isMatchPlayFormat(tournament.format) && !estructuraBloqueada
-  // Mientras el plan carga no se bloquea: el servidor es la autoridad. El neto que el torneo ya tenía no se quita.
-  const planPermite = (f: NetoFeature) => accesoNeto.loading || accesoNeto.puedeUsar(f)
-  const netoBloqueado = netoBloqueadoPorPlan(format, planPermite) && modoDeJuego(tournament.modo_juego) !== 'neto'
-  const opcionHoyos = opcionDeHoyosActual(holeCount, hoyoInicio, format)
+  // El neto que el torneo ya tenía no se quita por el plan (el servidor solo hace el gate si cambia el juego).
+  const conservaNeto = modoDeJuego(tournament.modo_juego) === 'neto'
+  // Con la estructura fija lo que cuenta es lo guardado (elegir otro recorrido del club no mueve los hoyos).
+  const opcionHoyos = estructuraBloqueada
+    ? opcionDeHoyosActual(tournament.hole_count, tournament.hoyo_inicio ?? 1, tournament.format)
+    : opcionDeHoyosActual(ed.holeCount, ed.hoyoInicio, ed.format)
+  const format = estructuraBloqueada ? tournament.format : ed.format
+  const modo = estructuraBloqueada ? modoDeJuego(tournament.modo_juego) : ed.modo
   // Hándicap de juego: se ve con la modalidad y el formato de la pantalla (pasar a neto en borrador lo muestra) y se
   // elige mientras el torneo no empieza y no hay tarjetas armadas (`hcpPctEditable`, la misma regla que el servidor).
   // Fijo, su fila no repite el porqué: lo dicen la Modalidad (empezado, con golpes) o el aviso de arriba (tarjetas).
   const muestraHcpPct = modo === 'neto' && formatoAdmiteHcpPct(format)
   const hcpPctFijo = !hcpPctEditable(tournament.status, hasScores, grupos)
   const hcpPctDelFormato = hcpPctSugerido(format)
+  // La cancha elegida, con su nombre (el de la ficha del catálogo; la del torneo si no está en él).
+  const canchaId = canchaBloqueada ? tournament.courses?.id ?? null : ed.courseId
+  const canchaNombre = courses.find((c) => c.id === canchaId)?.nombre
+    ?? (canchaId && canchaId === tournament.courses?.id ? tournament.courses.nombre : null)
 
-  const hcpPctParaGuardar = () => hcpPctQueViaja({ seVe: muestraHcpPct && !hcpPctFijo, elegido: hcpPct })
-  /** Lo que verían los inscritos si se guarda lo que muestra la pantalla. */
+  const hcpPctParaGuardar = () => hcpPctQueViaja({ seVe: muestraHcpPct && !hcpPctFijo, elegido: ed.hcpPct })
+  /** Lo que verían los inscritos si se guarda lo que muestran los pasos. */
   const loQueQuedaria = (): LoQueVenLosInscritos => ({
-    fecha: dateValue, canchaId: selectedCourse?.id ?? null, canchaNombre: selectedCourse?.nombre ?? null,
+    fecha: ed.dateStart, canchaId, canchaNombre, ...fichaEnElAviso(courses, canchaId),
     holeCount: opcionHoyos.holeCount, hoyoInicio: opcionHoyos.hoyoInicio, formato: format, modo,
     hcpPct: hcpPctParaGuardar() ?? base.hcpPct,
+    primeraSalida: primeraSalidaFija ? base.primeraSalida : ed.firstTeeTime,
   })
   const formularioActual = JSON.stringify([
-    name.trim(), selectedCourse?.id ?? null, format, modo, opcionHoyos.holeCount, opcionHoyos.hoyoInicio, coverUrl.trim(), dateValue,
-    equipos.map((c) => c.name.trim()), hcpPct,
+    ed.name.trim(), canchaId, format, modo, opcionHoyos.holeCount, opcionHoyos.hoyoInicio, ed.coverUrl.trim(), ed.dateStart,
+    equipos.map((c) => c.name.trim()), ed.hcpPct, ed.firstTeeTime,
   ])
   /** Guardó, se quedó en la pantalla y no volvió a tocar nada: lo que sigue es avisar o volver, no guardar. */
   const sinEdicionesTrasGuardar = guardado && formularioGuardado === formularioActual
 
-  const limpiar = () => { clearAll(); setErrorGeneral(null); setAvisoDeTeesConError(null) }
-  const elegirCancha = (c: CanchaParaEditar) => { setSelectedCourse(c); setCourseSearch(c.nombre); limpiar() }
-  const buscarCancha = (texto: string) => { setCourseSearch(texto); setSelectedCourse(null) }
-  const elegirHoyos = (o: { holeCount: number; hoyoInicio: number }) => { setHoleCount(o.holeCount); setHoyoInicio(o.hoyoInicio) }
-  const cambiarNombre = (v: string) => { setName(v); if (fieldError('name')) clearAll() }
-  const cambiarFecha = (v: string) => { setDateValue(v); if (fieldError('date')) clearAll() }
   const renombrarEquipo = (id: string, nombre: string) => {
     setEquipos((prev) => prev.map((c) => (c.id === id ? { ...c, name: nombre } : c)))
-    if (fieldError('equipos')) clearAll()
+    setErrores((e) => (CAMPO.equipos in e ? Object.fromEntries(Object.entries(e).filter(([k]) => k !== CAMPO.equipos)) : e))
   }
 
+  /** Los pasos con un error a la vista: su pestaña lleva un punto (`BarraDePasos` en modo pestañas). */
+  const pasosConError = [...new Set(Object.keys(errores).map(pasoDelCampo))]
+
+  /** Valida; con errores, lleva al primer paso que tiene uno (`pasoDelCampo`) y devuelve false. */
   const validar = (): boolean => {
-    limpiar()
-    let conErrores = false
-    if (!name.trim()) { setFieldError('name', 'El nombre es obligatorio.'); conErrores = true }
-    if (!selectedCourse) { setFieldError('course', 'Elige una cancha de la lista.'); conErrores = true }
-    if (!dateValue) { setFieldError('date', 'La fecha es obligatoria.'); conErrores = true }
+    setErrorGeneral(null); setAvisoDeTeesConError(null)
+    const nuevos: Record<string, string> = {}
+    if (!ed.name.trim()) nuevos[CAMPO.nombre] = 'El nombre es obligatorio.'
+    if (!canchaId) nuevos[CAMPO.cancha] = 'Elige una cancha de la lista.'
+    if (!ed.dateStart) nuevos[CAMPO.fecha] = 'La fecha es obligatoria.'
     else {
-      const errFecha = errorDeFecha(dateValue, tournament)
-      if (errFecha) { setFieldError('date', errFecha); conErrores = true }
+      const errFecha = errorDeFecha(ed.dateStart, tournament)
+      if (errFecha) nuevos[CAMPO.fecha] = errFecha
     }
     if (equiposEditables) {
       const errEquipos = errorDeLosNombresDeEquipos(equipos.map((c) => c.name))
-      if (errEquipos) { setFieldError('equipos', errEquipos); conErrores = true }
+      if (errEquipos) nuevos[CAMPO.equipos] = errEquipos
     }
-    return !conErrores
+    setErrores(nuevos)
+    const campos = Object.keys(nuevos)
+    if (campos.length === 0) return true
+    // En el orden de los pasos: el primero que tiene algo por corregir.
+    const orden: ClaveDePaso[] = ['basico', 'cancha', 'como']
+    setPaso(orden.find((p) => campos.some((c) => pasoDelCampo(c) === p)) ?? 'basico')
+    return false
   }
 
   const enviar = async (aviso: string | null) => {
@@ -201,14 +221,16 @@ export function useEditarTorneo(tournament: TorneoParaEditar) {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          name: name.trim(),
-          courseId: selectedCourse!.id,
+          name: ed.name.trim(),
+          courseId: canchaId!,
           // Lo que la pantalla muestra elegido (`opcionHoyos`), no el valor crudo: un 10 guardado en 18 hoyos viaja como 1.
           format, modo, holeCount: opcionHoyos.holeCount, hoyoInicio: opcionHoyos.hoyoInicio,
-          coverImageUrl: coverUrl.trim() || null,
-          dateStart: dateValue,
+          coverImageUrl: ed.coverUrl.trim() || null,
+          dateStart: ed.dateStart,
           ...(equiposEditables ? { equipos: equipos.map((c) => ({ id: c.id, name: c.name.trim() })) } : {}),
           hcpPct: hcpPctParaGuardar(),
+          // La primera salida viaja solo si se ofrece (torneo sin empezar); null = la de la app.
+          ...(primeraSalidaFija ? {} : { firstTeeTime: ed.firstTeeTime }),
           candados: { estructuraBloqueada, canchaBloqueada },
         }),
       })
@@ -222,7 +244,7 @@ export function useEditarTorneo(tournament: TorneoParaEditar) {
       setBase(loQueQuedaria())
       setFormularioGuardado(formularioActual)
       // Cada guardado deja SU aviso: uno sin aviso no puede dejar a la vista el de un guardado anterior.
-      setAvisoPorWhatsApp(aviso ? whatsappShareUrl(buildAvisoDeCambioDelTorneoShare({ tournamentName: name.trim(), slug: tournament.slug, aviso })) : null)
+      setAvisoPorWhatsApp(aviso ? whatsappShareUrl(buildAvisoDeCambioDelTorneoShare({ tournamentName: ed.name.trim(), slug: tournament.slug, aviso })) : null)
       if (tees || aviso) {
         // Se queda en la pantalla: el aviso tiene que leerse (y mandarse); desde acá se va directo a Inscritos.
         setAvisoTrasGuardar(tees)
@@ -239,13 +261,12 @@ export function useEditarTorneo(tournament: TorneoParaEditar) {
     }
   }
 
-
   /** «Guardar cambios»: valida y, si hay inscritos y el cambio los afecta, abre la hoja en vez de guardar. */
   const guardar = async () => {
     if (!validar()) return
     const laHoja = hojaDeCambios({
       antes: base, despues: loQueQuedaria(), inscritos: tournament.inscritos,
-      salidasArmadas: grupos?.length ?? 0, nombreDelTorneo: name.trim(),
+      salidasArmadas: grupos?.length ?? 0, nombreDelTorneo: ed.name.trim(),
     })
     if (laHoja) { setHoja(laHoja); return }
     await enviar(null)
@@ -260,10 +281,10 @@ export function useEditarTorneo(tournament: TorneoParaEditar) {
   const cerrarHoja = () => setHoja(null)
 
   return {
-    name, cambiarNombre, courseSearch, buscarCancha, selectedCourse, elegirCancha, format, setFormat, formatos,
-    modo, setModo, netoBloqueado, motivoModalidadFija, motivoEquiposFijos, equipos, renombrarEquipo, equiposEditables,
-    opcionHoyos, elegirHoyos, avisoDeTeesConError, dateValue, cambiarFecha, coverUrl, setCoverUrl, loading, fieldError, guardar,
+    config, applyChange, errores, pasosConError, paso, setPaso, format, formatos, modo, conservaNeto,
+    motivoModalidadFija, motivoEquiposFijos, equipos, renombrarEquipo, equiposEditables,
+    opcionHoyos, avisoDeTeesConError, loading, guardar, canchaNombre,
     estructuraBloqueada, motivoFormatoFijo, canchaBloqueada, motivoCanchaFija, motivoHoyosFijos, motivoTarjetas, hasScores, errorGeneral, avisoTrasGuardar,
-    muestraHcpPct, hcpPctFijo, hcpPct, setHcpPct, hcpPctDelFormato, hoja, confirmarHoja, cerrarHoja, avisoPorWhatsApp, guardado, sinEdicionesTrasGuardar,
+    primeraSalidaFija, motivoPrimeraSalidaFija, muestraHcpPct, hcpPctFijo, hcpPct: ed.hcpPct, hcpPctDelFormato, hoja, confirmarHoja, cerrarHoja, avisoPorWhatsApp, guardado, sinEdicionesTrasGuardar,
   }
 }

@@ -41,7 +41,7 @@ export type ResultadoDeGuardarEdicion =
   | { estado: 'dato-invalido'; mensaje: string }
   /** `teesSinEquivalente` viaja si los tees ya se remapearon cuando falló un paso posterior (los equipos). */
   | { estado: 'rechazado'; teesSinEquivalente?: number | null }
-  | { estado: 'cambio-de-estado' | 'con-golpes' | 'con-tarjetas' | 'tarjetas-sin-leer' | 'formato-invalido' | 'hcp-pct-fijo' }
+  | { estado: 'cambio-de-estado' | 'con-golpes' | 'con-tarjetas' | 'tarjetas-sin-leer' | 'formato-invalido' | 'hcp-pct-fijo' | 'salidas-armadas' }
 
 /**
  * Lo mismo que valida la pantalla, del lado del servidor (la pantalla no es la autoridad): fecha contra la ronda 2,
@@ -115,20 +115,25 @@ export async function guardarEdicionDelTorneo(
   // Lo que la tarjeta hereda (estructura, cancha, hándicap de juego). Los candados los manda el cliente: basta que UNO
   // venga abierto, o que viaje el %, para revisar.
   const tocaLoQueHereda = !candados.estructuraBloqueada || !candados.canchaBloqueada || conHcpPct
+  // La primera salida (`primeraSalidaEditable`): sin golpes y sin salidas armadas (los grupos guardan su propia hora).
+  const conPrimeraSalida = e.firstTeeTime !== undefined
   // Con golpes no se toca: cambia tarjetas ya anotadas.
-  if (tocaLoQueHereda && await torneoTieneGolpes(supabase, torneoId)) return { estado: 'con-golpes' }
+  if ((tocaLoQueHereda || conPrimeraSalida) && await torneoTieneGolpes(supabase, torneoId)) return { estado: 'con-golpes' }
   // Tarjetas armadas por un inicio que falló a medias (el torneo sigue sin empezar, aun tras «Volver a borrador»):
   // nacieron con esta configuración y el inicio las salta al reintentar. Cambiarla deja tarjetas mezcladas o un inicio
   // que no termina. Una lectura fallida no se da por buena: 500 reintentable.
-  if (tocaLoQueHereda) {
+  if (tocaLoQueHereda || conPrimeraSalida) {
     const grupos = await leerTarjetasDeLosGrupos(supabase, torneoId)
     if (grupos == null) return { estado: 'tarjetas-sin-leer' }
-    if (hayTarjetasArmadas(grupos)) return { estado: 'con-tarjetas' }
+    if (tocaLoQueHereda && hayTarjetasArmadas(grupos)) return { estado: 'con-tarjetas' }
+    // Una pestaña abierta antes de armar los grupos sigue ofreciendo la primera salida: no se pisa.
+    if (conPrimeraSalida && grupos.length > 0) return { estado: 'salidas-armadas' }
   }
 
   const fila = filaDeLaEdicion({ ...e, totalRounds: antes.total_rounds }, candados)
   let q = supabase.from('tournaments').update(fila).eq('id', torneoId)
-  const estados = estadosQuePermitenLaEdicion(candados, conHcpPct)
+  // La primera salida, como el %, solo con el torneo sin empezar (si otra pestaña lo inició: 'cambio-de-estado').
+  const estados = estadosQuePermitenLaEdicion(candados, conHcpPct || e.firstTeeTime !== undefined)
   if (estados) q = q.in('status', [...estados])
   const { data, error } = await q.select('id')
   if (error) {

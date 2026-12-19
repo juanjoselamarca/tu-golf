@@ -73,12 +73,35 @@ async function fetchCatalogoDelTorneo(supabase: SupabaseClient): Promise<FichaDe
   }
 }
 
+/**
+ * Las canchas que se ofrecen al crear y al editar un torneo (paso «Cancha»): el catálogo con lo que arma los recorridos
+ * del club y la aptitud de cada ficha. par_total + course_rating viajan en la MISMA consulta del catálogo: el
+ * guardarrail no agrega un round-trip.
+ */
+export async function fetchCanchasDelTorneo(supabase: SupabaseClient): Promise<CourseOption[]> {
+  const [courseRows, teesRes] = await Promise.all([fetchCatalogoDelTorneo(supabase), fetchTeesParaAptitud(supabase)])
+  // Aptitud de cada cancha precalculada en el servidor. Al cliente le viaja el
+  // veredicto (2 booleanos + mensaje), no los ratings crudos de las ~477 filas
+  // de course_tees: sólo necesita saber si puede elegirla y por qué no.
+  const aptitudes = aptitudDeCatalogo(courseRows, teesRes)
+  return courseRows.map((c) => ({
+    id: c.id,
+    nombre: c.nombre,
+    ciudad: c.ciudad,
+    // El club FedeGolf y la fuente arman los recorridos del club en el paso «Cancha» (`recorridosDelClub`).
+    fuente: c.fuente,
+    fedegolfClubId: c.fedegolf_club_id,
+    // Una ficha dada de baja o un recorrido hijo de 9 h no se ofrecen como recorrido del club (`recorridosDelClub`).
+    activa: c.activa !== false,
+    parTotal: c.par_total,
+    esRecorridoHijo: c.parent_id != null,
+    aptitud: aptitudes.get(c.id),
+  }))
+}
+
 export async function fetchDatosDelNuevoTorneo(supabase: SupabaseClient, userId: string): Promise<DatosDelNuevoTorneo> {
-  const [coursesRes, teesRes, draftsRes, tournamentsRes, sinEmpezarRes, eventosRes, habitualRes] = await Promise.all([
-    // par_total + course_rating viajan en la MISMA consulta que ya se hacía:
-    // el guardarrail no agrega un round-trip a la carga del wizard.
-    fetchCatalogoDelTorneo(supabase),
-    fetchTeesParaAptitud(supabase),
+  const [courses, draftsRes, tournamentsRes, sinEmpezarRes, eventosRes, habitualRes] = await Promise.all([
+    fetchCanchasDelTorneo(supabase),
     supabase
       .from('tournament_drafts')
       .select('id, updated_at, config, tournament_draft_collaborators(user_id), tournament_draft_share_tokens(token)')
@@ -130,25 +153,6 @@ export async function fetchDatosDelNuevoTorneo(supabase: SupabaseClient, userId:
       name: nombreDelBorrador(d.config),
       updated_at: d.updated_at as string,
     }))
-
-  // Aptitud de cada cancha precalculada en el servidor. Al cliente le viaja el
-  // veredicto (2 booleanos + mensaje), no los ratings crudos de las ~477 filas
-  // de course_tees: sólo necesita saber si puede elegirla y por qué no.
-  const courseRows = coursesRes
-  const aptitudes = aptitudDeCatalogo(courseRows, teesRes)
-  const courses: CourseOption[] = courseRows.map((c) => ({
-    id: c.id,
-    nombre: c.nombre,
-    ciudad: c.ciudad,
-    // El club FedeGolf y la fuente arman los recorridos del club en el paso «Cancha» (`recorridosDelClub`).
-    fuente: c.fuente,
-    fedegolfClubId: c.fedegolf_club_id,
-    // Una ficha dada de baja o un recorrido hijo de 9 h no se ofrecen como recorrido del club (`recorridosDelClub`).
-    activa: c.activa !== false,
-    parTotal: c.par_total,
-    esRecorridoHijo: c.parent_id != null,
-    aptitud: aptitudes.get(c.id),
-  }))
 
   const aResumen = (t: Record<string, unknown>): TournamentSummary => ({
     id: t.id as string,

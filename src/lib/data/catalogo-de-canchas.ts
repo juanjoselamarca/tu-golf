@@ -2,6 +2,10 @@
 //
 // Lecturas del selector de canchas (`CourseSelector`): el catálogo FedeGolf activo y la búsqueda por nombre con los
 // recorridos hijos de cada resultado. Movidas tal cual desde CourseSelector.tsx al ordenarlo (PR 6 crear torneo v4).
+// Ninguna ofrece una ficha archivada: ni dada de baja (`activa`) ni la que apunta a su ficha vigente
+// (`canonical_course_id`, LB-21). La base ya ata las dos marcas (CHECK `courses_redirigida_inactiva`: redirigida ⇒
+// inactiva; `courses_fedegolf_no_se_redirige`) y el canario `catalogo-canonicidad` las vigila: el filtro por
+// `canonical_course_id` es defensa en profundidad, por si un CHECK se cae.
 
 import { createClient } from '@/lib/supabase'
 import type { CourseRow } from '@/components/course-selector/catalogo'
@@ -15,6 +19,7 @@ export async function fetchCatalogoFedegolf(): Promise<CourseRow[] | null> {
     .select(COLUMNAS)
     .eq('fuente', 'fedegolf')
     .eq('activa', true)
+    .is('canonical_course_id', null)
   return (data as CourseRow[] | null) ?? null
 }
 
@@ -28,6 +33,7 @@ export async function buscarCanchasDelCatalogo(query: string): Promise<CourseRow
     .from('courses')
     .select(COLUMNAS)
     .eq('activa', true)
+    .is('canonical_course_id', null)
     .is('parent_id', null)
     .ilike('nombre', `%${query}%`)
     .order('datos_verificados', { ascending: false })
@@ -40,5 +46,6 @@ export async function buscarCanchasDelCatalogo(query: string): Promise<CourseRow
     .select(COLUMNAS)
     .in('parent_id', parents.map(p => p.id))
     .eq('activa', true)
+    .is('canonical_course_id', null)
   return [...(parents as CourseRow[]), ...((children as CourseRow[]) ?? [])]
 }

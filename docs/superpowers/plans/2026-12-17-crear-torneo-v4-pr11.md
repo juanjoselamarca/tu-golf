@@ -48,3 +48,48 @@ La hoja de cambios no depende de cómo se reparten los campos en la pantalla: se
    (con inscritos abre la hoja y no guarda hasta confirmar; sin inscritos guarda directo).
 6. **e2e:** `e2e/editar-torneo-hoja-de-cambios.spec.ts` — torneo con inscritos, cambiar el %, ver la hoja, guardar.
 7. Capturas 390 px claro y oscuro junto a `v4-13.png` en `.claude/capturas-editar-tres-pasos/`.
+
+## PR 11b — el editor en los tres pasos de crear
+
+### Archivos leídos (además de los de 11a)
+
+- `EditTorneoForm.tsx` (365 LOC, ya con la hoja), `hooks/useEditarTorneo.ts` (269), `EditTorneoForm.test.tsx` (602, 47 casos).
+- `nuevo/pasos/{pasos.ts, BarraDePasos, PasoBasico, PasoCancha}` y `nuevo/sections/ComoJueganSection.tsx` (+
+  `HcpDeJuegoSection`): trabajan sobre `TournamentConfig` con `applyChange(partial)`; los errores llegan por
+  `DraftFieldErrorsContext` con rutas del config (`name`, `date_start`, `rounds.0.course_id`).
+- `lib/data/nuevo-torneo.ts` (catálogo de canchas con aptitud, el `CourseOption` que consume `PasoCancha`),
+  `lib/data/tournaments/editar-torneo.ts`, `guardar-edicion-del-torneo.ts`, `api/torneos/[slug]/edicion/route.ts`.
+- `golf/torneo/cambios-para-los-inscritos.ts` (la hoja), `golf/torneo/salidas.ts` (`primeraSalidaElegida/DelTorneo`).
+- Prod (lectura, sin evento en vivo, 19-dic): `tournaments.first_tee_time` existe (text, CHECK HH:MM).
+
+### Diseño
+
+1. **Adaptador único** `editar/hooks/config-de-la-edicion.ts` (puro, con tests de ida y vuelta):
+   `configDeLaEdicion(t)` arma el `TournamentConfig` que consumen los pasos (una ronda: fecha, cancha, hoyos, salida;
+   formato, modo, % al abrir, primera salida, portada) y `edicionDelConfig(config)` lo lee de vuelta (nombre, cancha,
+   hoyos, formato, modo, %, fecha, primera salida, portada). `aplicarCambioDeLaEdicion(config, partial)` es la única
+   regla del merge: el % solo lo cambia el chip (un `hcp_pct` que viaja junto a un cambio de formato o modo es la
+   corrección de crear a 100 y se ignora: gross no pisa el % guardado, como hoy).
+2. **Hook** `useEditarTorneo`: el estado de lo que muestran los pasos pasa a ser ese `config` (nombre, portada y
+   equipos siguen); los errores por ruta del config (`name`, `date_start`, `rounds.0.course_id`, `equipos`) y, si falla
+   validar, se salta al primer paso con error (`pasoDelCampo`). Lo fijo no cambia: los mismos candados y motivos.
+   Con la estructura fija, los hoyos que cuentan son los guardados (un cambio de recorrido no los mueve).
+3. **Vista** `EditTorneoForm`: «← Preparar», título, aviso de tarjetas, `BarraDePasos` (etiqueta «para editar») y el
+   paso; pie «Cancelar · Guardar cambios» en los tres pasos (todo viene completo: `botonPrincipal` daría «crear» en
+   cualquiera). Paso 1: `PasoBasico` (primera salida fija con su motivo una vez empezado). Paso 2: `PasoCancha` o
+   `FilaFija` de cancha; hoyos fijos con su `FilaFija`; sin «+ Agregar ronda»; fila del tee → Inscritos. Paso 3:
+   `ComoJueganSection` con los formatos de `formatosParaElegirAlEditar` (o `FilaFija` de formato con «volver a
+   borrador»), modalidad fija como `FilaFija`, equipos (children), `HcpDeJuegoSection` con «sugerido» bajo el ancla
+   `ANCLA_HCP_DE_JUEGO` (el enlace con ese ancla abre el paso 3), y la portada. La hoja de 11a, igual.
+4. **Componentes compartidos**: props opcionales, sin cambiar crear: `BarraDePasos.etiqueta`,
+   `PasoBasico.conPrimeraSalida`, `PasoCancha.edicion` (hoyos fijos, fila del tee, sin agregar ronda),
+   `ComoJueganSection.{formatos, formatoFijo, modoFijo, conservaNeto}`, `HcpDeJuegoSection.{conSugerido, conservaNeto}`.
+5. **Canchas**: la página usa el mismo catálogo que crear (`fetchCanchasDelTorneo`, extraído de `nuevo-torneo.ts`):
+   recorridos del club, escudo y avisos de aptitud. `leerCanchasParaEditar` se va.
+6. **Primera salida editable** (la columna está en prod): `PATCH …/edicion` acepta `firstTeeTime` (HH:MM o null, la
+   misma regla que el borrador), se escribe solo con el torneo sin empezar (en el UPDATE). La hoja suma
+   `primera_salida` a `CAMBIOS_QUE_AFECTAN` («La primera salida pasa a las 09:30»; con salidas armadas, «Las salidas
+   armadas mantienen su hora»).
+7. **Tests**: adaptador (ida y vuelta), hoja (primera salida), ruta/fila (firstTeeTime), y `EditTorneoForm.test.tsx`
+   reescrito para los pasos sin perder casos (lista antes/después en el estado). e2e: tramo de editar de
+   `crear-torneo-de-punta-a-punta.spec.ts` y `editar-torneo-hoja-de-cambios.spec.ts`; capturas 390/320 claro/oscuro.

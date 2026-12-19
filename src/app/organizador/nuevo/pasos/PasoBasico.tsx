@@ -7,8 +7,10 @@
 //   queden distintas). Los límites del input salen de la misma regla que valida el servidor.
 // - Primera salida: la hora del primer grupo (`first_tee_time`). Sin elegir, muestra la que la app usa
 //   (`HORA_DE_INICIO_POR_DEFECTO`) con la píldora «sugerido»; los grupos se arman desde ella.
+// «Editar torneo» usa este mismo paso: con el torneo empezado la primera salida va fija (`primeraSalidaFija`), y en un
+// torneo de varias rondas la fecha lleva su nota (`notaDeLaFecha`).
 
-import { useMemo } from 'react'
+import { useMemo, type ReactNode } from 'react'
 import type { TournamentConfig } from '@/lib/draft/types'
 import { limitesFechaTorneo } from '@/golf/tournament-fechas'
 import { HORA_DE_INICIO_POR_DEFECTO, primeraSalidaElegida } from '@/golf/torneo/salidas'
@@ -17,9 +19,13 @@ import { InlineFieldError, useFieldErrors } from '../components/InlineFieldError
 import { FechaEnPalabras } from '../components/FechaEnPalabras'
 import { campoGrandeStyle, etiquetaPasoStyle, filaEtiquetaStyle, grupoPasoStyle } from './estilos'
 
-export function PasoBasico({ config, applyChange }: {
+export function PasoBasico({ config, applyChange, notaDeLaFecha, primeraSalidaFija }: {
   config: TournamentConfig
   applyChange: (partial: Partial<TournamentConfig>) => void
+  /** Bajo la fecha (al editar un torneo de varias rondas: las otras no se mueven). */
+  notaDeLaFecha?: string | null
+  /** Al editar un torneo empezado: la primera salida fija, con su motivo, en lugar del campo. */
+  primeraSalidaFija?: ReactNode
 }) {
   const limitesFecha = useMemo(() => limitesFechaTorneo(new Date()), [])
   const fieldError = useFieldErrors()
@@ -62,9 +68,10 @@ export function PasoBasico({ config, applyChange }: {
         />
         <FechaEnPalabras fecha={config.date_start} />
         <InlineFieldError state={dateError} />
+        {notaDeLaFecha && <p style={notaStyle}>{notaDeLaFecha}</p>}
       </div>
 
-      <div style={campoStyle}>
+      {primeraSalidaFija ?? <div style={campoStyle}>
         <div style={filaEtiquetaStyle}>
           <label style={etiquetaPasoStyle} htmlFor="t-primera-salida">Primera salida</label>
           {!salidaElegida && <PildoraSugerido />}
@@ -77,9 +84,11 @@ export function PasoBasico({ config, applyChange }: {
           style={campoGrandeStyle}
           onChange={(e) => applyChange({ first_tee_time: primeraSalidaElegida(e.target.value) })}
         />
-      </div>
+      </div>}
     </div>
   )
 }
 
 const campoStyle: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 8 }
+
+const notaStyle: React.CSSProperties = { margin: 0, fontSize: 15, lineHeight: 1.4, color: 'var(--text-2)' }
