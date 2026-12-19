@@ -90,6 +90,11 @@ export function hojaDeCambios(a: {
   const soloSalida = antes.holeCount === d.holeCount
   /** Con 9 hoyos, el nombre del nueve que se juega (`NOMBRE_DEL_NUEVE`, la misma jerga del paso «Cancha»). */
   const nueve = d.holeCount === 9 ? NOMBRE_DEL_NUEVE[d.hoyoInicio === 10 ? 10 : 1] : null
+  /** Gross: el HCP no cuenta, así que ninguna línea anuncia que se recalcula. */
+  const cuentaElHcp = d.modo === 'neto'
+  /** Lo que se juega si cambian los hoyos (para la línea de la cancha): el nueve o los 18; null si solo cambia la salida. */
+  const recorrido = nueve ?? (soloSalida ? null : `${d.holeCount} hoyos`)
+  const cambiosDeHoyos = cambios.includes('hoyos')
   const nombreFormato = formatLabel(d.formato)
   const pct = pctQueJuega(d)
 
@@ -104,20 +109,25 @@ export function hojaDeCambios(a: {
       partesDelAviso.push(`ahora es el ${nuevaFecha}`)
     }
     if (c === 'cancha') {
-      cambia(`${seRecalculan} para la nueva cancha`)
+      // Una sola línea de HCP aunque cambien también los hoyos: la cancha nueva la dice con el recorrido que se juega.
+      // En gross el HCP no cuenta: no se anuncia que se recalcula (el tee sí importa para la tarjeta).
+      if (cuentaElHcp) cambia(`${seRecalculan} para la nueva cancha${recorrido && cambiosDeHoyos ? ` (${recorrido})` : ''}`)
       cambia('Cada jugador sigue en su tee si la nueva cancha lo tiene')
       partesDelAviso.push(`se juega en ${d.canchaNombre ?? 'otra cancha'}`)
     }
     if (c === 'hoyos') {
+      const conLaCancha = cambios.includes('cancha')
       if (nueve) {
         // Con 9 hoyos, salir por otro hoyo es jugar otro nueve: otros hoyos, otro par y otro hándicap de cancha.
-        cambia(`${seRecalculan} para el ${nueve}`)
+        if (!cuentaElHcp) cambia(`Se juega el ${nueve}`)
+        else if (!conLaCancha) cambia(`${seRecalculan} para el ${nueve}`)
         partesDelAviso.push(d.hoyoInicio === 10 ? `se juega el ${nueve} (se sale por el 10)` : `se juega el ${nueve}`)
       } else if (soloSalida) {
         cambia(`La salida pasa al hoyo ${d.hoyoInicio}`)
         partesDelAviso.push(`se sale por el hoyo ${d.hoyoInicio}`)
       } else {
-        cambia(`${seRecalculan} para ${d.holeCount} hoyos`)
+        if (!cuentaElHcp) cambia(`Se juega a ${d.holeCount} hoyos`)
+        else if (!conLaCancha) cambia(`${seRecalculan} para ${d.holeCount} hoyos`)
         partesDelAviso.push(`se juega a ${d.holeCount} hoyos`)
       }
     }

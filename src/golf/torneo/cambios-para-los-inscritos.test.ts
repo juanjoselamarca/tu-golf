@@ -198,3 +198,34 @@ describe('hojaDeCambios', () => {
     expect(hoja({ hoyoInicio: 10 })!.aviso).toBe('Cambio en Copa del Club: se juega el Back 9 · In (se sale por el 10).')
   })
 })
+
+describe('hojaDeCambios — líneas de HCP sin repetir ni contradecir', () => {
+  it('cancha y nueve a la vez: una sola línea de HCP, con el nueve', () => {
+    const h = hoja({ canchaId: 'c2', canchaNombre: 'Club de Golf Valle Escondido', hoyoInicio: 10 }, { antes: { formato: 'scramble' } })!
+    const deHcp = h.lineas.filter((l) => /HCP se recalculan/.test(l.texto))
+    expect(deHcp.map((l) => l.texto)).toEqual(['Los 12 HCP se recalculan para la nueva cancha (Back 9 · In)'])
+    expect(h.lineas.map((l) => l.texto)).toContain('Cada jugador sigue en su tee si la nueva cancha lo tiene')
+  })
+
+  it('cancha y de 9 a 18 a la vez: una sola línea de HCP, con los 18 hoyos', () => {
+    const h = hoja({ canchaId: 'c2', canchaNombre: 'Club de Golf Valle Escondido', holeCount: 18 })!
+    expect(h.lineas.filter((l) => /HCP se recalculan/.test(l.texto)).map((l) => l.texto))
+      .toEqual(['Los 12 HCP se recalculan para la nueva cancha (18 hoyos)'])
+  })
+
+  it('el cambio deja el torneo en gross: no anuncia que los HCP se recalculan, pero sí el tee y los hoyos', () => {
+    const h = hoja({ canchaId: 'c2', canchaNombre: 'Club de Golf Valle Escondido', hoyoInicio: 10, modo: 'gross' }, { antes: { formato: 'scramble' } })!
+    expect(h.lineas.some((l) => /recalcula/.test(l.texto))).toBe(false)
+    expect(h.lineas.map((l) => l.texto)).toEqual([
+      'Cada jugador sigue en su tee si la nueva cancha lo tiene',
+      'Se juega el Back 9 · In',
+      'El leaderboard pasa a gross: el HCP no cuenta',
+      'Los 12 siguen inscritos',
+    ])
+  })
+
+  it('ya en gross, solo cambian los hoyos: dice los hoyos, no un recálculo', () => {
+    const h = hoja({ holeCount: 18 }, { antes: { modo: 'gross' } })!
+    expect(h.lineas[0].texto).toBe('Se juega a 18 hoyos')
+  })
+})
