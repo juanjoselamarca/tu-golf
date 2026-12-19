@@ -383,3 +383,34 @@ describe('errorDelHcpPct — la modalidad y el formato que QUEDAN', () => {
     expect(errorDelHcpPct(101, { format: 'stroke_play', modo: 'neto' }, { estructuraBloqueada: false, canchaBloqueada: false }, abiertoNeto)).toMatch(/no se puede elegir/)
   })
 })
+
+describe('guardarEdicionDelTorneo — puntos Stableford', () => {
+  const PROPIA = { albatross_or_better: 10, eagle: 8, birdie: 6, par: 2, bogey: 0, double_or_worse: -1 }
+  const antesSt = { format: 'stableford', course_id: 'c1', total_rounds: 1, date_end: '2026-12-10', status: 'draft', modo_juego: 'neto' }
+  const st = { ...base, format: 'stableford', hoyoInicio: 1 }
+  const sb = () => {
+    const llamadas: unknown[][] = []
+    const q: Record<string, unknown> = {}
+    for (const m of ['update', 'eq', 'in']) q[m] = (...a: unknown[]) => { llamadas.push([m, ...a]); return q }
+    q.select = () => Promise.resolve({ data: [{ id: 't' }], error: null })
+    const conteo = { select: () => ({ eq: () => Promise.resolve({ count: 0, error: null }) }) }
+    const grupos = { select: () => ({ eq: () => Promise.resolve({ data: [], error: null }) }) }
+    return { sb: { from: (t: string) => (t === 'hole_scores' ? conteo : t === 'tournament_groups' ? grupos : q) } as never, llamadas }
+  }
+
+  it('una tabla inválida no se guarda', async () => {
+    const r = await guardarEdicionDelTorneo(sb().sb, 't', { ...st, stablefordPoints: { ...PROPIA, par: 9 } }, libre, antesSt)
+    expect(r.estado).toBe('dato-invalido')
+  })
+
+  it('una tabla propia en otro formato no se guarda', async () => {
+    const r = await guardarEdicionDelTorneo(sb().sb, 't', { ...st, format: 'stroke_play', stablefordPoints: PROPIA }, libre, antesSt)
+    expect(r.estado).toBe('dato-invalido')
+  })
+
+  it('la válida se escribe con la estructura (borrador)', async () => {
+    const { sb: c, llamadas } = sb()
+    expect((await guardarEdicionDelTorneo(c, 't', { ...st, stablefordPoints: PROPIA }, libre, antesSt)).estado).toBe('ok')
+    expect(llamadas.find((l) => l[0] === 'update')![1]).toMatchObject({ stableford_points: PROPIA })
+  })
+})

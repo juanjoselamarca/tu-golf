@@ -62,6 +62,12 @@ export const VARIANTES_STABLEFORD: readonly OpcionDeVariante<PuntosStableford>[]
 
 export { sonPuntosOficiales }
 
+/** La tabla en una línea, con los resultados de las opciones de arriba: «Oficiales» o «Propios · Bogey 0 · Par 2 · …». */
+export function resumenDePuntos(tabla: StablefordConfig['points_table']): string {
+  if (sonPuntosOficiales(tabla)) return 'Oficiales'
+  return `Propios · Bogey ${tabla.bogey} · Par ${tabla.par} · Birdie ${tabla.birdie} · Eagle ${tabla.eagle}`
+}
+
 export type Juegan = 'individual' | 'por_categorias'
 
 /** Los formatos con «Juegan: Individual / Por categorías» en el paso 3. */

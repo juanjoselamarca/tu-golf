@@ -7,7 +7,9 @@
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { captureError } from '@/lib/error-tracking'
-import { isMatchPlayFormat } from '@/golf/formats'
+import { isMatchPlayFormat, isStablefordFormat } from '@/golf/formats'
+import { esTablaStablefordValida } from '@/golf/core/stableford-score'
+import { MENSAJE_PUNTOS_STABLEFORD_INVALIDOS } from '@/golf/tournament-config-validator'
 import { modoDeJuego } from '@/golf/core/rules'
 import { esHcpPctValido, formatoAdmiteHcpPct } from '@/golf/core/playing-handicap'
 import {
@@ -60,6 +62,10 @@ async function errorDeLaEdicion(
   const hoyoInicio = hoyoDeSalidaEfectivo(e.hoyoInicio, e.holeCount, e.format)
   if (!opcionesDeHoyosDelTorneo(e.format).some((o) => o.holeCount === e.holeCount && o.hoyoInicio === hoyoInicio)) {
     return 'Esa cantidad de hoyos no se puede elegir para este formato.'
+  }
+  if (e.stablefordPoints != null) {
+    if (!isStablefordFormat(e.format)) return 'Los puntos propios solo se eligen en Stableford.'
+    if (!esTablaStablefordValida(e.stablefordPoints)) return MENSAJE_PUNTOS_STABLEFORD_INVALIDOS
   }
   if (e.equipos?.length) return errorDeLosNombresDeEquipos(e.equipos.map((q) => q.name))
   return null

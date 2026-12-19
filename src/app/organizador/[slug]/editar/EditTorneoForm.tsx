@@ -20,6 +20,8 @@ import { PasoBasico } from '@/app/organizador/nuevo/pasos/PasoBasico'
 import { PasoCancha } from '@/app/organizador/nuevo/pasos/PasoCancha'
 import { FORMATOS_DEL_TORNEO } from '@/app/organizador/nuevo/pasos/formatos'
 import { ComoJueganSection, HcpDeJuegoSection } from '@/app/organizador/nuevo/sections/ComoJueganSection'
+import { PuntosPorHoyo } from '@/app/organizador/nuevo/pasos/VariantesDelFormato'
+import { resumenDePuntos } from '@/app/organizador/nuevo/pasos/variantes'
 import { DraftEditorStyles } from '@/app/organizador/nuevo/components/DraftEditorStyles'
 import { DraftFieldErrorsContext, InlineFieldError, fieldErrorState } from '@/app/organizador/nuevo/components/InlineFieldError'
 import type { CourseOption } from '@/app/organizador/nuevo/types'
@@ -192,6 +194,14 @@ export default function EditTorneoForm({ tournament, courses }: Props) {
                     ? <FilaFija titulo="Hándicap" motivo={enLaFila(e.motivoModalidadFija)}>{nombreDelModo(e.modo)}</FilaFija>
                     : undefined}
                 >
+                  {e.format === 'stableford' && (e.estructuraBloqueada ? (
+                    <FilaFija titulo="Puntos por hoyo" motivo={enLaFila(e.motivoFormatoFijo)}>{resumenDePuntos(e.tablaGuardada)}</FilaFija>
+                  ) : (
+                    <>
+                      <PuntosPorHoyo config={e.config} applyChange={e.applyChange} puntosPropios={e.puntosPropios} onPuntosPropios={e.setPuntosPropios} />
+                      <InlineFieldError state={fieldErrorState(e.errores, CAMPO.puntos)} />
+                    </>
+                  ))}
                   {lados && e.equiposEditables ? (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                       <span id="editar-equipos" style={tituloDeGrupoStyle}>Equipos</span>

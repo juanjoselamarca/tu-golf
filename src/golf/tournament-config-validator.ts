@@ -36,6 +36,10 @@ import { avisoSumaScramble, esPorcentajeDeEquipo } from './formats/team-handicap
 import type { TeamConfig } from '@/lib/draft/types'
 import { HCP_PCT_OPCIONES, esHcpPctValido } from './core/playing-handicap'
 
+/** Lo que se dice cuando la tabla Stableford propia no vale (`esTablaStablefordValida`). Crear y editar dicen lo mismo. */
+export const MENSAJE_PUNTOS_STABLEFORD_INVALIDOS =
+  'Puntos de Stableford deben ser monotónicos: doble < bogey < par < birdie < eagle < albatross (enteros de −99 a 99)'
+
 export interface ValidationError {
   code: string
   field: string
@@ -163,8 +167,7 @@ export function validateGolfRules(
       errors.push({
         code: 'stableford_points_not_monotonic',
         field: 'stableford_config',
-        message:
-          'Puntos de Stableford deben ser monotónicos: doble < bogey < par < birdie < eagle < albatross (enteros de −99 a 99)',
+        message: MENSAJE_PUNTOS_STABLEFORD_INVALIDOS,
       })
     }
   }

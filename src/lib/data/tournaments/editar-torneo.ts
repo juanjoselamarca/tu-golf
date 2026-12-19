@@ -54,10 +54,15 @@ export interface TorneoDelFormularioDeEdicion {
   inscritos: number | null
   /** `tournaments.first_tee_time` («HH:MM» o null = la de la app): la primera salida del paso «Lo básico». */
   first_tee_time: string | null
+  /**
+   * `tournaments.stableford_points`. AUSENTE (la clave no viene) si la base todavía no tiene la columna: la pantalla
+   * entonces no manda null (nombrarla rompería el guardado); una tabla propia sí viaja y el guardado falla a la vista.
+   */
+  stableford_points?: unknown
 }
 
-const SELECT_TORNEO =
-  'id, name, slug, format, formato_juego, modo_juego, hcp_pct, hole_count, hoyo_inicio, first_tee_time, date_start, date_end, total_rounds, tees, cover_image_url, organizer_id, status, courses(id, nombre)'
+// `*` y no la lista: `stableford_points` (20261219120000) puede no estar todavía en la base.
+const SELECT_TORNEO = '*, courses(id, nombre)'
 
 /** El torneo del formulario, o null si no existe. El dueño lo valida la página. */
 export async function leerTorneoParaEditar(supabase: Cliente, slug: string): Promise<TorneoDelFormularioDeEdicion | null> {
@@ -175,6 +180,11 @@ export interface EdicionDelTorneo {
    * (`primeraSalidaEditable`); se escribe con el torneo sin empezar (el UPDATE lo exige con el estado).
    */
   firstTeeTime?: string | null
+  /**
+   * `tournaments.stableford_points` (tabla propia, o null = la oficial). Viaja solo si la base tiene la columna o hay
+   * tabla propia que guardar (la pantalla lo decide); se escribe con la estructura (borrador, sin golpes ni tarjetas).
+   */
+  stablefordPoints?: unknown
 }
 
 /**
@@ -199,6 +209,8 @@ export function filaDeLaEdicion(e: EdicionDelTorneo, candados: CandadosDeLaEdici
       formato_juego: e.format,
       modo_juego: modoDeJuego(e.modo),
       ...filaDeLosHoyos(e),
+      // Los puntos Stableford son parte del formato: se fijan con él. Solo si viajan (la base puede no tener la columna).
+      ...(e.stablefordPoints !== undefined ? { stableford_points: e.stablefordPoints } : {}),
     }),
     // `hcp_pct` solo si viaja (el control se ve): todos lo leen por `hcpPctDelTorneo` (gross o bola compartida → 100).
     // Si pasar a gross lo dejara en 100, volver a neto perdía en silencio el 85 % elegido.

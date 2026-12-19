@@ -16,7 +16,7 @@ import {
   motivoDeLasTarjetasArmadas, motivoDeLosEquiposFijos, motivoDeLosHoyosFijos, motivoDelFormatoFijo, motivoDeLaPrimeraSalidaFija, primeraSalidaEditable,
 } from '@/golf/torneo/edicion-del-torneo'
 import { formatoAdmiteHcpPct, hcpPctSugerido, type HcpPct } from '@/golf/core/playing-handicap'
-import { isMatchPlayFormat } from '@/golf/formats'
+import { isMatchPlayFormat, isStablefordFormat } from '@/golf/formats'
 import { captureError } from '@/lib/error-tracking'
 import { fichaEnElAviso, hojaDeCambios, type HojaDeCambios, type LoQueVenLosInscritos } from '@/golf/torneo/cambios-para-los-inscritos'
 import { buildAvisoDeCambioDelTorneoShare } from '@/golf/share/payload'
@@ -27,11 +27,15 @@ import {
 } from '@/lib/data/tournaments/editar-torneo'
 import { pasoDelCampo, type ClaveDePaso } from '@/app/organizador/nuevo/pasos/pasos'
 import type { CourseOption } from '@/app/organizador/nuevo/types'
+import { esTablaStablefordValida, sonPuntosOficiales } from '@/golf/core/stableford-score'
+import { tablaStablefordDelTorneo } from '@/golf/formats/tabla-stableford'
+import { MENSAJE_PUNTOS_STABLEFORD_INVALIDOS } from '@/golf/tournament-config-validator'
 import { aplicarCambioDeLaEdicion, configDeLaEdicion, edicionDelConfig } from './config-de-la-edicion'
 
 export type TorneoParaEditar = Pick<TorneoDelFormularioDeEdicion,
   'id' | 'name' | 'slug' | 'format' | 'modo_juego' | 'hcp_pct' | 'hole_count' | 'hoyo_inicio' | 'date_start' | 'date_end'
-  | 'total_rounds' | 'fecha_ronda_2' | 'tees_etiqueta' | 'cover_image_url' | 'courses' | 'status' | 'categorias' | 'grupos' | 'inscritos'>
+  | 'total_rounds' | 'fecha_ronda_2' | 'tees_etiqueta' | 'cover_image_url' | 'courses' | 'status' | 'categorias' | 'grupos' | 'inscritos'
+  | 'stableford_points'>
   & { has_scores?: boolean; first_tee_time?: string | null }
 
 /** Lo que ven los inscritos tal como está guardado (el «antes» de la hoja de cambios). */
@@ -84,7 +88,7 @@ export function mensajeDelRechazo(status: number, message: string | undefined): 
 }
 
 /** Los errores de validación, por la ruta del config que leen los pasos (`DraftFieldErrorsContext`). */
-export const CAMPO = { nombre: 'name', fecha: 'date_start', cancha: 'rounds.0.course_id', equipos: 'equipos' } as const
+export const CAMPO = { nombre: 'name', fecha: 'date_start', cancha: 'rounds.0.course_id', equipos: 'equipos', puntos: 'stableford_config' } as const
 
 export function useEditarTorneo(tournament: TorneoParaEditar, courses: readonly CourseOption[]) {
   const router = useRouter()
@@ -128,6 +132,9 @@ export function useEditarTorneo(tournament: TorneoParaEditar, courses: readonly 
   }, [])
 
   const ed = edicionDelConfig(config)
+  // «Puntos por hoyo: Propios» elegido con la tabla aún oficial (nada que guardar todavía), como en crear.
+  const [puntosPropiosElegidos, setPuntosPropios] = useState(false)
+  const puntosPropios = puntosPropiosElegidos || !sonPuntosOficiales(config.stableford_config?.points_table)
   const hasScores = !!tournament.has_scores
   const grupos = tournament.grupos
   // Formato, hoyos y modalidad son la estructura: se fijan apenas deja de ser borrador (un scramble anota en
@@ -177,7 +184,7 @@ export function useEditarTorneo(tournament: TorneoParaEditar, courses: readonly 
   })
   const formularioActual = JSON.stringify([
     ed.name.trim(), canchaId, format, modo, opcionHoyos.holeCount, opcionHoyos.hoyoInicio, ed.coverUrl.trim(), ed.dateStart,
-    equipos.map((c) => c.name.trim()), ed.hcpPct, ed.firstTeeTime,
+    equipos.map((c) => c.name.trim()), ed.hcpPct, ed.firstTeeTime, config.stableford_config?.points_table ?? null,
   ])
   /** Guardó, se quedó en la pantalla y no volvió a tocar nada: lo que sigue es avisar o volver, no guardar. */
   const sinEdicionesTrasGuardar = guardado && formularioGuardado === formularioActual
@@ -200,6 +207,11 @@ export function useEditarTorneo(tournament: TorneoParaEditar, courses: readonly 
     else {
       const errFecha = errorDeFecha(ed.dateStart, tournament)
       if (errFecha) nuevos[CAMPO.fecha] = errFecha
+    }
+    // La tabla propia se escribe con el formato: solo con la estructura abierta.
+    const tabla = config.stableford_config?.points_table
+    if (!estructuraBloqueada && isStablefordFormat(ed.format) && tabla && !esTablaStablefordValida(tabla)) {
+      nuevos[CAMPO.puntos] = MENSAJE_PUNTOS_STABLEFORD_INVALIDOS
     }
     if (equiposEditables) {
       const errEquipos = errorDeLosNombresDeEquipos(equipos.map((c) => c.name))
@@ -231,6 +243,9 @@ export function useEditarTorneo(tournament: TorneoParaEditar, courses: readonly 
           hcpPct: hcpPctParaGuardar(),
           // La primera salida viaja solo si se ofrece (torneo sin empezar); null = la de la app.
           ...(primeraSalidaFija ? {} : { firstTeeTime: ed.firstTeeTime }),
+          // Los puntos Stableford viajan con la estructura abierta: la propia siempre; null (la oficial) solo si la base
+          // ya tiene la columna (el torneo se leyó con ella), para no romper el guardado antes de la migración.
+          ...(!estructuraBloqueada && (ed.stablefordPoints || 'stableford_points' in tournament) ? { stablefordPoints: ed.stablefordPoints } : {}),
           candados: { estructuraBloqueada, canchaBloqueada },
         }),
       })
@@ -285,6 +300,7 @@ export function useEditarTorneo(tournament: TorneoParaEditar, courses: readonly 
     motivoModalidadFija, motivoEquiposFijos, equipos, renombrarEquipo, equiposEditables,
     opcionHoyos, avisoDeTeesConError, loading, guardar, canchaNombre,
     estructuraBloqueada, motivoFormatoFijo, canchaBloqueada, motivoCanchaFija, motivoHoyosFijos, motivoTarjetas, hasScores, errorGeneral, avisoTrasGuardar,
+    puntosPropios, setPuntosPropios, tablaGuardada: tablaStablefordDelTorneo(tournament),
     primeraSalidaFija, motivoPrimeraSalidaFija, muestraHcpPct, hcpPctFijo, hcpPct: ed.hcpPct, hcpPctDelFormato, hoja, confirmarHoja, cerrarHoja, avisoPorWhatsApp, guardado, sinEdicionesTrasGuardar,
   }
 }

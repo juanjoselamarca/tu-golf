@@ -14,7 +14,7 @@ describe('configDeLaEdicion → edicionDelConfig (ida y vuelta)', () => {
   it('lo guardado vuelve igual: nombre, cancha, fecha, primera salida, formato, modo, %, hoyos y portada', () => {
     expect(edicionDelConfig(configDeLaEdicion(torneo()))).toEqual({
       name: 'Copa del Club', courseId: 'c1', dateStart: '2026-12-26', firstTeeTime: '08:30', format: 'stroke_play',
-      modo: 'neto', hcpPct: 85, holeCount: 9, hoyoInicio: 1, coverUrl: 'https://x.cl/f.jpg',
+      modo: 'neto', hcpPct: 85, holeCount: 9, hoyoInicio: 1, coverUrl: 'https://x.cl/f.jpg', stablefordPoints: null,
     })
   })
 
@@ -63,5 +63,26 @@ describe('aplicarCambioDeLaEdicion', () => {
     expect(e).toMatchObject({ format: 'stableford', hcpPct: 85 })
     const r = aplicarCambioDeLaEdicion(c, { name: 'Otra', first_tee_time: '09:00', rounds: [{ ...c.rounds[0], course_id: 'c2', hole_count: 18 }] })
     expect(edicionDelConfig(r)).toMatchObject({ name: 'Otra', firstTeeTime: '09:00', courseId: 'c2', holeCount: 18 })
+  })
+})
+
+describe('puntos Stableford propios al editar', () => {
+  const PROPIA = { albatross_or_better: 10, eagle: 8, birdie: 6, par: 2, bogey: 0, double_or_worse: -1 }
+
+  it('un Stableford con tabla propia abre con ella y la devuelve tal cual', () => {
+    const c = configDeLaEdicion(torneo({ format: 'stableford', stableford_points: PROPIA }))
+    expect(c.stableford_config?.points_table).toEqual(PROPIA)
+    expect(edicionDelConfig(c).stablefordPoints).toEqual(PROPIA)
+  })
+
+  it('con la oficial, sin la columna o en otro formato: sin tabla propia (null)', () => {
+    expect(configDeLaEdicion(torneo({ format: 'stableford' })).stableford_config).toBeUndefined()
+    expect(edicionDelConfig(configDeLaEdicion(torneo({ format: 'stableford', stableford_points: null }))).stablefordPoints).toBeNull()
+    expect(edicionDelConfig(configDeLaEdicion(torneo({ stableford_points: PROPIA }))).stablefordPoints).toBeNull()
+  })
+
+  it('pasar a stroke play con la tabla puesta: lo que se guarda es la oficial (null)', () => {
+    const c = configDeLaEdicion(torneo({ format: 'stableford', stableford_points: PROPIA }))
+    expect(edicionDelConfig({ ...c, format: 'stroke_play' }).stablefordPoints).toBeNull()
   })
 })
