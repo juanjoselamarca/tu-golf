@@ -564,4 +564,39 @@ describe('EditTorneoForm — hoja de cambios con inscritos', () => {
     expect(screen.queryByRole('link', { name: 'Avisar por WhatsApp' })).toBeNull()
     expect(enviado(1)).not.toHaveProperty('hcpPct')
   })
+
+  it('editando otra vez tras guardar: «Cambios guardados» se va; si el segundo guardado falla, no conviven los dos mensajes', async () => {
+    responde(200, { ok: true, teesSinEquivalente: 0 })
+    responde(500, { error: 'rechazado', message: 'No se guardó. Revisa tu señal e intenta de nuevo.' })
+    render(<EditTorneoForm tournament={stroke({ inscritos: 12 })} courses={[]} />)
+    cambiarFecha(); enviar()
+    fireEvent.click(await screen.findByRole('button', { name: 'Cambiar la fecha' }))
+    expect((await screen.findByRole('status')).textContent).toBe('Cambios guardados.')
+    fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Otro nombre' } })
+    expect(screen.queryByRole('status')).toBeNull()
+    enviar()
+    expect((await screen.findByRole('alert')).textContent).toMatch(/No se guardó/)
+    expect(screen.queryByText('Cambios guardados.')).toBeNull()
+  })
+
+  it('gross: el cuerpo sale sin hcpPct', async () => {
+    responde(200, { ok: true, teesSinEquivalente: 0 })
+    render(<EditTorneoForm tournament={stroke({ modo_juego: 'gross', hcp_pct: 85 })} courses={[]} />)
+    fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Otro nombre' } }); enviar()
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+    expect(enviado()).not.toHaveProperty('hcpPct')
+  })
+
+  it.each([
+    ['abierto', torneo('open', false, { format: 'stroke_play' })],
+    ['en juego', torneo('in_progress', false, { format: 'stroke_play' })],
+    ['borrador con golpes', torneo('draft', true, { format: 'stroke_play' })],
+    ['borrador con tarjetas', torneo('draft', false, { format: 'stroke_play', grupos: [{ ronda_libre_id: 'r1' }] })],
+  ])('estructura bloqueada (%s): formato y modalidad son filas fijas, sin opciones', (_caso, t) => {
+    render(<EditTorneoForm tournament={t} courses={[]} />)
+    for (const nombre of ['Gross', 'Neto']) expect(boton(nombre)).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Stableford/ })).toBeNull()
+    expect(screen.getByText('Formato')).toBeTruthy()
+    expect(screen.getByText('Modalidad')).toBeTruthy()
+  })
 })

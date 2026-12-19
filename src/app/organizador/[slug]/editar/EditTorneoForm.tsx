@@ -313,10 +313,14 @@ export default function EditTorneoForm({ tournament, courses }: Props) {
           )}
           {e.guardado && (
             <div ref={trasGuardar} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <div role="status" style={guardadoStyle}>
-                <Check size={20} aria-hidden style={{ color: 'var(--brand-on-bg)', flexShrink: 0 }} />
-                <strong>Cambios guardados.</strong>
-              </div>
+              {/* Solo mientras lo de la pantalla es lo guardado: editando otra vez ya no es cierto (y un segundo
+                  guardado que falla no puede convivir con «guardados»). */}
+              {e.sinEdicionesTrasGuardar && (
+                <div role="status" style={guardadoStyle}>
+                  <Check size={20} aria-hidden style={{ color: 'var(--brand-on-bg)', flexShrink: 0 }} />
+                  <strong>Cambios guardados.</strong>
+                </div>
+              )}
               {e.avisoTrasGuardar && (
                 <Aviso tono="aviso">
                   {e.avisoTrasGuardar}
