@@ -13,6 +13,10 @@
 //   (`hcpPctEfectivo` es la única regla; publicar la vuelve a aplicar igual).
 //
 // Hoyos por ronda: paso «Cancha».
+//
+// «Editar torneo» usa esta misma sección: sus formatos son los que se pueden elegir al editar (`formatos`), lo que ya
+// no se cambia va fijo con su motivo (`formatoFijo`, `modoFijo`) y el neto que el torneo ya tenía no se pierde por el
+// plan (`conservaNeto`, la misma regla del servidor: el gate corre solo si cambia el juego).
 
 import { useEffect, useState, type ReactNode } from 'react'
 import type { TournamentConfig, TournamentFormat, ScoringMode } from '@/lib/draft/types'
@@ -27,14 +31,16 @@ import {
   esHcpPctValido,
   formatoAdmiteHcpPct,
   hcpPctEfectivo,
+  hcpPctSugerido,
 } from '@/golf/core/playing-handicap'
 import { explicacionDelHcpPct } from '@/golf/torneo/edicion-del-torneo'
-import { FORMATOS_DEL_TORNEO } from '../pasos/formatos'
+import { FORMATOS_DEL_TORNEO, type FormatoDelTorneo } from '../pasos/formatos'
 import { rondasTrasCambioDeFormato } from '@/lib/draft/rounds-defaults'
 import { avisoDeVueltaAlFront } from '@/golf/torneo/dos-formatos'
 import { segmentadoStyle, segmentoStyle, tituloDeGrupoStyle } from '../pasos/estilos'
 import { PreguntaConEjemplo } from '../pasos/VariantesDelFormato'
 import { FORMATO_POR_DEFECTO } from '@/lib/draft/initial-config'
+import { PildoraSugerido } from '@/components/PildoraSugerido'
 
 export interface ComoJueganSectionProps {
   config: TournamentConfig
@@ -45,21 +51,32 @@ export interface ComoJueganSectionProps {
   children?: ReactNode
   /** «Ver ejemplo» junto a «Hándicap»: en los formatos sin variantes (los de equipo) es la única pregunta. */
   onVerEjemploEnHandicap?: () => void
+  /** Los formatos que se ofrecen (al editar, los de la misma estructura). Por defecto, los seis de crear. */
+  formatos?: readonly FormatoDelTorneo[]
+  /** Al editar: el formato fijo con su motivo, en lugar de la lista. */
+  formatoFijo?: ReactNode
+  /** Al editar: la modalidad fija con su motivo, en lugar de Gross / Neto. */
+  modoFijo?: ReactNode
+  /** Al editar un torneo que ya era neto: el plan no lo quita (el servidor tampoco). */
+  conservaNeto?: boolean
 }
 
 /** El modo que el plan deja usar en este formato (mientras el plan carga no se bloquea nada: decide el servidor). */
-function usePlanDelModo(config: TournamentConfig) {
+function usePlanDelModo(config: TournamentConfig, conservaNeto = false) {
   const accesoNeto = useAccesoNeto()
   // Mientras el plan carga no se bloquea ni se corrige nada: el servidor
   // (`create-tournament`) es la autoridad y responde 403 si no corresponde.
-  const planPermite = (feature: NetoFeature) => accesoNeto.loading || accesoNeto.puedeUsar(feature)
+  const planPermite = (feature: NetoFeature) => conservaNeto || accesoNeto.loading || accesoNeto.puedeUsar(feature)
   const netoLocked = netoBloqueadoPorPlan(config.format, planPermite)
   const modoPermitido = modoPermitidoPorPlan(config.format, config.modo, planPermite)
   return { planPermite, netoLocked, modoPermitido }
 }
 
-export function ComoJueganSection({ config, applyChange, hcpDeJuegoAparte = false, children, onVerEjemploEnHandicap }: ComoJueganSectionProps) {
-  const { planPermite, netoLocked, modoPermitido } = usePlanDelModo(config)
+export function ComoJueganSection({
+  config, applyChange, hcpDeJuegoAparte = false, children, onVerEjemploEnHandicap, formatos = FORMATOS_DEL_TORNEO,
+  formatoFijo, modoFijo, conservaNeto = false,
+}: ComoJueganSectionProps) {
+  const { planPermite, netoLocked, modoPermitido } = usePlanDelModo(config, conservaNeto)
 
   // El modo vive en el borrador (autosave), no se puede derivar: si el plan
   // resuelve bloqueado con un neto ya guardado (borrador duplicado, plan
@@ -114,11 +131,11 @@ export function ComoJueganSection({ config, applyChange, hcpDeJuegoAparte = fals
 
   return (
     <section style={seccionStyle}>
-      <div role="radiogroup" aria-labelledby="t-formato-titulo" style={groupStyle}>
+      {formatoFijo ?? <div role="radiogroup" aria-labelledby="t-formato-titulo" style={groupStyle}>
         <span id="t-formato-titulo" style={tituloDeGrupoStyle}>Formato</span>
         {listaAbierta ? (
           <div style={listaFormatosStyle}>
-            {FORMATOS_DEL_TORNEO.map((opt) => {
+            {formatos.map((opt) => {
               const elegido = config.format === opt.value
               return (
                 <button
@@ -155,11 +172,11 @@ export function ComoJueganSection({ config, applyChange, hcpDeJuegoAparte = fals
             {volvioAlFront}
           </p>
         )}
-      </div>
+      </div>}
 
       {children}
 
-      <div style={groupStyle} id="t-modo" role="group" aria-labelledby="t-modo-titulo">
+      {modoFijo ?? <div style={groupStyle} id="t-modo" role="group" aria-labelledby="t-modo-titulo">
         <PreguntaConEjemplo id="t-modo-titulo" texto="Hándicap" onVerEjemplo={onVerEjemploEnHandicap} />
         <div style={segmentadoStyle}>
           <button
@@ -189,7 +206,7 @@ export function ComoJueganSection({ config, applyChange, hcpDeJuegoAparte = fals
         {netoLocked && (
           <span style={hintStyle}>El modo Neto de este formato es del plan Pro.</span>
         )}
-      </div>
+      </div>}
 
       {!hcpDeJuegoAparte && <HcpDeJuego config={config} applyChange={applyChange} modo={modoPermitido} />}
     </section>
@@ -197,14 +214,18 @@ export function ComoJueganSection({ config, applyChange, hcpDeJuegoAparte = fals
 }
 
 /** El hándicap de juego en «Más opciones»: solo con neto y un formato que lo admite; si no, nada. */
-export function HcpDeJuegoSection({ config, applyChange }: Pick<ComoJueganSectionProps, 'config' | 'applyChange'>) {
-  const { modoPermitido } = usePlanDelModo(config)
-  return <HcpDeJuego config={config} applyChange={applyChange} modo={modoPermitido} />
+export function HcpDeJuegoSection({ config, applyChange, conservaNeto = false, conSugerido = false }: Pick<ComoJueganSectionProps, 'config' | 'applyChange' | 'conservaNeto'> & {
+  /** El % que el formato sugiere lleva la píldora «sugerido» (al editar, como lo mostraba el editor). */
+  conSugerido?: boolean
+}) {
+  const { modoPermitido } = usePlanDelModo(config, conservaNeto)
+  return <HcpDeJuego config={config} applyChange={applyChange} modo={modoPermitido} conSugerido={conSugerido} />
 }
 
-function HcpDeJuego({ config, applyChange, modo }: Pick<ComoJueganSectionProps, 'config' | 'applyChange'> & { modo: ScoringMode }) {
+function HcpDeJuego({ config, applyChange, modo, conSugerido = false }: Pick<ComoJueganSectionProps, 'config' | 'applyChange'> & { modo: ScoringMode; conSugerido?: boolean }) {
   if (modo !== 'neto' || !formatoAdmiteHcpPct(config.format)) return null
   const hcpPctActual = esHcpPctValido(config.hcp_pct) ? config.hcp_pct : HCP_PCT_DEFAULT
+  const sugerido = conSugerido ? hcpPctSugerido(config.format) : null
   return (
     <div role="group" aria-labelledby="t-hcp-pct-label" aria-describedby="t-hcp-pct-hint" style={groupStyle}>
       <span id="t-hcp-pct-label" style={labelStyle}>Hándicap de juego</span>
@@ -214,10 +235,12 @@ function HcpDeJuego({ config, applyChange, modo }: Pick<ComoJueganSectionProps, 
             type="button"
             key={pct}
             aria-pressed={hcpPctActual === pct}
-            style={chipStyle(hcpPctActual === pct, false)}
+            aria-label={pct === sugerido ? `${pct} %, sugerido` : undefined}
+            style={{ ...chipStyle(hcpPctActual === pct, false), ...(pct === sugerido ? chipConPildoraStyle : {}) }}
             onClick={() => applyChange({ hcp_pct: pct })}
           >
             {pct} %
+            {pct === sugerido && <PildoraSugerido />}
           </button>
         ))}
       </div>
@@ -242,6 +265,8 @@ function hcpPctTrasCambio(
   const efectivo = hcpPctEfectivo({ formato: format, modo, hcpPct: actual })
   return efectivo === actual ? {} : { hcp_pct: efectivo }
 }
+
+const chipConPildoraStyle: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 6 }
 
 const hintStyle: React.CSSProperties = {
   fontSize: 12,

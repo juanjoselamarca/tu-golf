@@ -8,10 +8,15 @@
 
 import { PASOS, pasoPorClave, type ClaveDePaso } from './pasos'
 
-export function BarraDePasos({ actual, onIr }: { actual: ClaveDePaso; onIr: (paso: ClaveDePaso) => void }) {
+export function BarraDePasos({ actual, onIr, etiqueta = 'Pasos para crear el torneo' }: {
+  actual: ClaveDePaso
+  onIr: (paso: ClaveDePaso) => void
+  /** «Editar torneo» usa los mismos pasos: la barra dice para qué son. */
+  etiqueta?: string
+}) {
   const paso = pasoPorClave(actual)
   return (
-    <nav aria-label="Pasos para crear el torneo" style={contenedorStyle}>
+    <nav aria-label={etiqueta} style={contenedorStyle}>
       <p style={tituloStyle}>
         Paso {paso.numero} de {PASOS.length} · <b style={negritaStyle}>{paso.titulo}</b>
       </p>

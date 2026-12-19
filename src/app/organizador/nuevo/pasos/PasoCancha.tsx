@@ -12,8 +12,10 @@
 //   / Combinar) y, al combinar, el recorrido de cada nueve (`OpcionesDeRecorrido`, `recorridosDelClub`).
 // - el tee no se elige acá: sale de la categoría de cada jugador o del que se le asigne al inscribirlo.
 // Con más de una ronda (torneo de varios días), la lista de rondas de siempre (`RondasSection`).
+// «Editar torneo» usa este mismo paso (`edicion`): sin «+ Agregar ronda» (las rondas no se editan ahí), los hoyos fijos
+// con su motivo cuando la estructura ya no se cambia, y la fila del tee que lleva a Inscritos en vez de la nota.
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import CourseSelector from '@/components/CourseSelector'
 import { recordarCanchaReciente } from '@/hooks/useCanchasGuardadas'
 import type { TournamentConfig } from '@/lib/draft/types'
@@ -44,12 +46,21 @@ import {
 /** Los formatos que pueden salir por el 10 (bola compartida, `puedeSalirPorElDiez`), con su nombre: «Scramble y Foursome». */
 const FORMATOS_POR_EL_DIEZ = unirNombres(SHARED_BALL_FORMAT_KEYS.map((k) => formatLabel(k)))
 
-export function PasoCancha({ config, applyChange, courses, sugerida }: {
+/** Lo que cambia al editar un torneo ya creado. */
+export interface PasoCanchaEnEdicion {
+  /** Los hoyos fijos (con su motivo) en lugar de «Hoyos» y «¿Qué nueve?»; null si se pueden cambiar. */
+  hoyosFijos: ReactNode | null
+  /** La fila del tee (cómo se asigna, con el enlace a Inscritos), en lugar de la nota. */
+  tee: ReactNode
+}
+
+export function PasoCancha({ config, applyChange, courses, sugerida, edicion }: {
   config: TournamentConfig
   applyChange: ApplyChangeManual
   courses: CourseOption[]
   /** La cancha que está puesta la propuso la app (su último torneo) y no la ha cambiado: píldora «sugerido». */
   sugerida: boolean
+  edicion?: PasoCanchaEnEdicion
 }) {
   const rounds = config.rounds ?? []
   // Una sola ronda es el caso del diseño v4; con varias (o ninguna, un borrador viejo) va la lista de rondas, que
@@ -57,14 +68,15 @@ export function PasoCancha({ config, applyChange, courses, sugerida }: {
   if (rounds.length !== 1) {
     return <RondasSection config={config} applyChange={applyChange} courses={courses} />
   }
-  return <UnaRonda config={config} applyChange={applyChange} courses={courses} sugerida={sugerida} />
+  return <UnaRonda config={config} applyChange={applyChange} courses={courses} sugerida={sugerida} edicion={edicion} />
 }
 
-function UnaRonda({ config, applyChange, courses, sugerida }: {
+function UnaRonda({ config, applyChange, courses, sugerida, edicion }: {
   config: TournamentConfig
   applyChange: ApplyChangeManual
   courses: CourseOption[]
   sugerida: boolean
+  edicion?: PasoCanchaEnEdicion
 }) {
   const rounds = config.rounds
   const ronda = rounds[0]
@@ -155,7 +167,7 @@ function UnaRonda({ config, applyChange, courses, sugerida }: {
         <AvisosDeLaCancha cancha={cancha} hoyos={ronda.hole_count} />
       </div>
 
-      <div style={columnaStyle} role="group" aria-labelledby="r-hoyos-titulo">
+      {edicion?.hoyosFijos ?? <div style={columnaStyle} role="group" aria-labelledby="r-hoyos-titulo">
         <span id="r-hoyos-titulo" style={tituloDeGrupoStyle}>Hoyos</span>
         <div style={opcionesSueltasStyle}>
           {([18, 9] as const).map((n) => (
@@ -171,7 +183,7 @@ function UnaRonda({ config, applyChange, courses, sugerida }: {
             </button>
           ))}
         </div>
-      </div>
+      </div>}
 
       {recorridos && (
         <OpcionesDeRecorrido
@@ -181,7 +193,7 @@ function UnaRonda({ config, applyChange, courses, sugerida }: {
         />
       )}
 
-      {ronda.hole_count === 9 && !combinando && (
+      {!edicion?.hoyosFijos && ronda.hole_count === 9 && !combinando && (
         <div style={columnaStyle} role="group" aria-labelledby="r-nueve-titulo">
           <span id="r-nueve-titulo" style={tituloDeGrupoStyle}>¿Qué nueve?</span>
           <div style={opcionesSueltasStyle}>
@@ -206,10 +218,10 @@ function UnaRonda({ config, applyChange, courses, sugerida }: {
         </div>
       )}
 
-      <p style={ayudaPasoStyle}>El tee no va acá: sale de la categoría de cada jugador o del que le asignes al inscribirlo.</p>
+      {edicion ? edicion.tee : <p style={ayudaPasoStyle}>El tee no va acá: sale de la categoría de cada jugador o del que le asignes al inscribirlo.</p>}
 
       {/* Torneo de varios días: suma una ronda y se pasa a la lista de rondas. */}
-      {!excedeRondasDeTorneo(rounds.length + 1) && (
+      {!edicion && !excedeRondasDeTorneo(rounds.length + 1) && (
         <button type="button" style={{ ...addBtnStyle, alignSelf: 'flex-start' }} onClick={() => applyChange({ rounds: [...rounds, nuevaRondaDesde(rounds)] })}>
           + Agregar ronda
         </button>
