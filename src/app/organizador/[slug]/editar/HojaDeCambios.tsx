@@ -14,9 +14,10 @@ const tituloStyle: React.CSSProperties = { margin: 0, fontSize: 22, fontWeight: 
 const contextoStyle: React.CSSProperties = { margin: '6px 0 8px', fontSize: 15, color: 'var(--text-2)' }
 const listaStyle: React.CSSProperties = { listStyle: 'none', margin: 0, padding: 0 }
 const lineaStyle: React.CSSProperties = {
-  display: 'flex', alignItems: 'center', gap: 14, minHeight: 56, fontSize: 16, color: 'var(--text)',
+  display: 'flex', alignItems: 'center', gap: 14, minHeight: 56, fontSize: 16, fontWeight: 500, color: 'var(--text)',
   borderBottom: '1px solid var(--border)',
 }
+const lineaQueNoCambiaStyle: React.CSSProperties = { ...lineaStyle, color: 'var(--text-2)' }
 const avisarStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 12, justifyContent: 'space-between', padding: '14px 0 20px' }
 const avisarTituloStyle: React.CSSProperties = { margin: 0, fontSize: 16, fontWeight: 500, color: 'var(--text)' }
 const avisarDetalleStyle: React.CSSProperties = { margin: '2px 0 0', fontSize: 14, color: 'var(--text-2)' }
@@ -42,7 +43,8 @@ export function HojaDeCambios({ hoja, guardando, onCancelar, onConfirmar }: {
           <p style={contextoStyle}>{hoja.contexto}</p>
           <ul style={listaStyle}>
             {hoja.lineas.map((l) => (
-              <li key={l.texto} style={lineaStyle}>
+              // Lo que el cambio mueve va en texto pleno; lo que se mantiene (la tranquilidad) en secundario.
+              <li key={l.texto} style={l.tipo === 'cambia' ? lineaStyle : lineaQueNoCambiaStyle}>
                 <Check aria-hidden="true" size={18} strokeWidth={2} style={{ flexShrink: 0, color: 'var(--text-2)' }} />
                 <span>{l.texto}</span>
               </li>

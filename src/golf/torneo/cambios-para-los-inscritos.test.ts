@@ -85,7 +85,7 @@ describe('hojaDeCambios', () => {
     expect(h.titulo).toBe('¿Cambiar a 18 hoyos?')
     expect(h.contexto).toBe('Hay 12 inscritos y 6 salidas armadas.')
     expect(h.lineas).toEqual([
-      { tipo: 'recalcula', texto: 'Los 12 HCP se recalculan para 18 hoyos' },
+      { tipo: 'cambia', texto: 'Los 12 HCP se recalculan para 18 hoyos' },
       { tipo: 'no-cambia', texto: 'Los matches y las salidas no cambian' },
     ])
     expect(h.avisar).toBe('Avisar a los 12')
@@ -116,7 +116,7 @@ describe('hojaDeCambios', () => {
     const h = hoja({ formato: 'stableford' })!
     expect(h.cambiaElLeaderboard).toBe(true)
     expect(h.titulo).toBe('¿Cambiar a Stableford?')
-    expect(h.lineas[0]).toEqual({ tipo: 'recalcula', texto: 'El leaderboard pasa a Stableford' })
+    expect(h.lineas[0]).toEqual({ tipo: 'cambia', texto: 'El leaderboard pasa a Stableford' })
   })
 
   it('modalidad: el leaderboard pasa a gross o a neto', () => {
@@ -156,7 +156,7 @@ describe('hojaDeCambios', () => {
     const h = hoja({ hoyoInicio: 10 }, { antes: { formato: 'scramble' } })!
     expect(h.titulo).toBe('¿Cambiar al Back 9 · In?')
     expect(h.boton).toBe('Cambiar el nueve')
-    expect(h.lineas[0]).toEqual({ tipo: 'recalcula', texto: 'Los 12 HCP se recalculan para el Back 9 · In' })
+    expect(h.lineas[0]).toEqual({ tipo: 'cambia', texto: 'Los 12 HCP se recalculan para el Back 9 · In' })
     expect(h.aviso).toBe('Cambio en Copa del Club: se juega el Back 9 · In (se sale por el 10).')
   })
 

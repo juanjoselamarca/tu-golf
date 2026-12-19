@@ -49,8 +49,8 @@ export function cambiosQueAfectanALosInscritos(antes: LoQueVenLosInscritos, desp
   return CAMBIOS_QUE_AFECTAN.filter((c) => CAMBIO[c](antes, despues))
 }
 
-/** `cambia`: lo nuevo (la fecha); `recalcula`: lo que se vuelve a calcular; `no-cambia`: lo que se mantiene. */
-export interface LineaDeLaHoja { tipo: 'cambia' | 'recalcula' | 'no-cambia'; texto: string }
+/** `cambia`: lo que el cambio mueve (la fecha nueva, lo que se recalcula); `no-cambia`: lo que se mantiene. */
+export interface LineaDeLaHoja { tipo: 'cambia' | 'no-cambia'; texto: string }
 
 export interface HojaDeCambios {
   titulo: string
@@ -94,45 +94,45 @@ export function hojaDeCambios(a: {
   const pct = pctQueJuega(d)
 
   const lineas: LineaDeLaHoja[] = []
-  const recalcula = (texto: string) => lineas.push({ tipo: 'recalcula', texto })
+  const cambia = (texto: string) => lineas.push({ tipo: 'cambia', texto })
   const partesDelAviso: string[] = []
   for (const c of cambios) {
     if (c === 'fecha') {
       // La fecha no recalcula nada, pero la hoja dice cada cambio (con varios, el título solo dice cuántos).
       const nuevaFecha = fechaEnPalabrasEnLaFrase(d.fecha) ?? d.fecha
-      lineas.push({ tipo: 'cambia', texto: `Se juega el ${nuevaFecha}` })
+      cambia(`Se juega el ${nuevaFecha}`)
       partesDelAviso.push(`ahora es el ${nuevaFecha}`)
     }
     if (c === 'cancha') {
-      recalcula(`${seRecalculan} para la nueva cancha`)
-      recalcula('Cada jugador sigue en su tee si la nueva cancha lo tiene')
+      cambia(`${seRecalculan} para la nueva cancha`)
+      cambia('Cada jugador sigue en su tee si la nueva cancha lo tiene')
       partesDelAviso.push(`se juega en ${d.canchaNombre ?? 'otra cancha'}`)
     }
     if (c === 'hoyos') {
       if (nueve) {
         // Con 9 hoyos, salir por otro hoyo es jugar otro nueve: otros hoyos, otro par y otro hándicap de cancha.
-        recalcula(`${seRecalculan} para el ${nueve}`)
+        cambia(`${seRecalculan} para el ${nueve}`)
         partesDelAviso.push(d.hoyoInicio === 10 ? `se juega el ${nueve} (se sale por el 10)` : `se juega el ${nueve}`)
       } else if (soloSalida) {
-        recalcula(`La salida pasa al hoyo ${d.hoyoInicio}`)
+        cambia(`La salida pasa al hoyo ${d.hoyoInicio}`)
         partesDelAviso.push(`se sale por el hoyo ${d.hoyoInicio}`)
       } else {
-        recalcula(`${seRecalculan} para ${d.holeCount} hoyos`)
+        cambia(`${seRecalculan} para ${d.holeCount} hoyos`)
         partesDelAviso.push(`se juega a ${d.holeCount} hoyos`)
       }
     }
     if (c === 'formato') {
-      recalcula(`El leaderboard pasa a ${nombreFormato}`)
+      cambia(`El leaderboard pasa a ${nombreFormato}`)
       partesDelAviso.push(`se juega ${nombreFormato}`)
     }
     if (c === 'modalidad') {
-      recalcula(d.modo === 'neto'
+      cambia(d.modo === 'neto'
         ? `El leaderboard pasa a neto, con el ${pct} % del HCP`
         : 'El leaderboard pasa a gross: el HCP no cuenta')
       partesDelAviso.push(`se juega ${d.modo}`)
     }
     if (c === 'hcp_pct') {
-      recalcula(n == null ? `Los HCP de juego pasan al ${pct} %` : `${plural(n, 'El HCP de juego pasa', `Los ${n} HCP de juego pasan`)} al ${pct} %`)
+      cambia(n == null ? `Los HCP de juego pasan al ${pct} %` : `${plural(n, 'El HCP de juego pasa', `Los ${n} HCP de juego pasan`)} al ${pct} %`)
       partesDelAviso.push(`el HCP de juego es el ${pct} %`)
     }
   }
