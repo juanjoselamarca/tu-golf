@@ -13,7 +13,7 @@
 //  - torneos LEGACY: `buildLeaderboardFromLegacy`, completos para cualquier visor
 //    (decisión de producto 2 de #509: quedan como están).
 
-import { tablaStablefordDelTorneo } from '@/golf/formats/tabla-stableford'
+import { juegaConPuntosPropios, tablaStablefordDelTorneo } from '@/golf/formats/tabla-stableford'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { LivePlayer, LiveTournament, LiveFormat, LiveMode, LiveTeam } from '@/app/torneo/[slug]/en-vivo/types'
 import type { Player } from '@/lib/golf-data'
@@ -268,6 +268,7 @@ export async function armarTorneoEnVivo(
     date_end: row.date_end ?? null,
     // Fuente única de liveness (misma que /torneo): date-aware, no solo status.
     live: torneoEnVivo(row.status, row.date_start, row.date_end, new Date()),
+    puntosPropios: juegaConPuntosPropios(row),
   }
 
   // Equipos: scramble/foursome = score COMPARTIDO por hoyo; best_ball = mejor bola.

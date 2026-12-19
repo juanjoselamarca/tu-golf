@@ -321,6 +321,15 @@ describe('GET /api/torneo/[slug]/live', () => {
     expect(json.fuera[0].score.valor).toBeGreaterThan(0)
   })
 
+  it('Stableford con puntos propios: el payload lo dice (puntosPropios) para que la cabecera en vivo lo muestre', async () => {
+    const PROPIA = { albatross_or_better: 9, eagle: 7, birdie: 5, par: 2, bogey: 0, double_or_worse: -1 }
+    const base = { ...RL, modo_juego: 'gross', format: 'stableford', formato_juego: 'stableford' }
+    tablas = { ...tablas, tournaments: { ...base, stableford_points: PROPIA }, ronda_libre_jugadores: JUGADORES, rondas_libres: [{ id: 'rl1', course_id: 'cancha-1', holes: 9, recorridos: null, tees: 'azul' }] }
+    expect((await (await pedir()).json()).tournament.puntosPropios).toBe(true)
+    tablas = { ...tablas, tournaments: { ...base, stableford_points: null } }
+    expect((await (await pedir()).json()).tournament.puntosPropios).toBe(false)
+  })
+
   it('scramble NETO (ronda libre), sin sesión: equipos en BRUTO, sin handicap; el índice de perfil sólo por la canónica', async () => {
     tablas = {
       ...tablas,
