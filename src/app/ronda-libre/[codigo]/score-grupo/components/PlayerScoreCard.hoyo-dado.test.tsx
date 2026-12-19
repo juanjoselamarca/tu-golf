@@ -5,6 +5,7 @@ import { SCORER_THEME } from '@/components/ronda/scorer-theme'
 import { CONCEDE } from '@/golf/formats/match-play'
 import type { HoleData, Jugador } from '@/types/ronda'
 import type { EstadoHoyoDado } from '@/golf/ronda-libre/hoyo-dado'
+import { TABLA_STABLEFORD_OFICIAL } from '@/golf/core/stableford-score'
 
 afterEach(cleanup)
 
@@ -15,7 +16,7 @@ function tarjeta(estado: EstadoHoyoDado, golpes?: number, extra: { porConfirmar?
   const onTocar = vi.fn()
   const onChange = vi.fn()
   render(
-    <PlayerScoreCard
+    <PlayerScoreCard tablaStableford={TABLA_STABLEFORD_OFICIAL}
       jugador={JUGADOR} playerScores={golpes == null ? {} : { 7: golpes }} currentHole={7} par={4} holeData={HOYO}
       totals={{ gross: 0, vsPar: 0, out: 0, inn: 0, holesPlayed: 0, parJugado: 0 }} played={0} hcp={10} displayHcp={10} dotHcp={0}
       siAllocByHole={{ 7: 1 }} ordenHoyos={[7]} holeDataMap={{ 7: HOYO }} totalHoles={9} modoJuego="neto" formatoJuego="match_play"

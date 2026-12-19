@@ -64,6 +64,7 @@ import { useTimbaDeLaRonda } from './hooks/useTimbaDeLaRonda'
 import { hoyosCerradosDeLaRonda } from '@/golf/ronda-libre/hoyos-cerrados-del-grupo'
 import { useOfreceAnotarMiEquipo } from './hooks/useOfreceAnotarMiEquipo'
 import { netoEnVivoDeLaTarjeta } from '@/golf/leaderboard/neto-en-vivo'
+import { conPuntosPropios, tablaStablefordDeLaRonda } from '@/golf/formats/tabla-stableford'
 import { AYUDA_CREADOR_FALTA_QUE_TERMINEN, textoFaltaQueTerminen } from '@/components/ronda/finalizar-copy'
 
 const SITE_URL = 'https://golfersplus.vercel.app'
@@ -128,6 +129,7 @@ function RondaLibrePageContent() {
         parMap, siMap, courseHcpMap,
         modoJuego: ronda.modo_juego,
         formatoJuego: ronda.formato_juego,
+        tablaStableford: tablaStablefordDeLaRonda(ronda),
       })
     : []
 
@@ -306,9 +308,9 @@ function RondaLibrePageContent() {
         timeSinceUpdate={timeSinceUpdate}
         // Decisión 5 (#509): en la vista bruta, "<Formato real> · Clasificación bruta";
         // nunca "Stroke Play Neto" encima de una tabla gross, ni "bruta" sobre un neto (copa sin sesión, #1037).
-        formatoDisplay={vistaVisor
+        formatoDisplay={conPuntosPropios(vistaVisor
           ? etiquetaDeLaTarjeta(vistaVisor, (rondaLive ?? ronda).formato_juego as FormatoJuego, (rondaLive ?? ronda).modo_juego as ModoJuego)
-          : formatLabel((rondaLive ?? ronda).formato_juego, (rondaLive ?? ronda).modo_juego)}
+          : formatLabel((rondaLive ?? ronda).formato_juego, (rondaLive ?? ronda).modo_juego), ronda)}
         participantes={participantesDeLaRonda(ronda.ronda_libre_jugadores.map(j => j.id), equipos)}
       />
 
