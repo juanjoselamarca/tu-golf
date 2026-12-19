@@ -3,7 +3,9 @@
 // Lecturas del selector de canchas (`CourseSelector`): el catálogo FedeGolf activo y la búsqueda por nombre con los
 // recorridos hijos de cada resultado. Movidas tal cual desde CourseSelector.tsx al ordenarlo (PR 6 crear torneo v4).
 // Ninguna ofrece una ficha archivada: ni dada de baja (`activa`) ni la que apunta a su ficha vigente
-// (`canonical_course_id`, LB-21); ninguna restricción de la base ata las dos marcas, así que se filtran ambas.
+// (`canonical_course_id`, LB-21). La base ya ata las dos marcas (CHECK `courses_redirigida_inactiva`: redirigida ⇒
+// inactiva; `courses_fedegolf_no_se_redirige`) y el canario `catalogo-canonicidad` las vigila: el filtro por
+// `canonical_course_id` es defensa en profundidad, por si un CHECK se cae.
 
 import { createClient } from '@/lib/supabase'
 import type { CourseRow } from '@/components/course-selector/catalogo'

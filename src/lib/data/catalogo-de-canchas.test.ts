@@ -1,6 +1,6 @@
 // El selector de canchas (crear y «Editar torneo») no ofrece fichas archivadas: ni dadas de baja (`activa=false`) ni
 // las que apuntan a su ficha vigente (`canonical_course_id`), como hacía `leerCanchasParaEditar` (LB-21). Revisión
-// Fable 11b, P2: la marca de archivada no la garantiza ninguna restricción de la base, así que se filtran las dos.
+// Fable 11b, P2: los CHECK de la base ya atan las dos marcas; el filtro es defensa en profundidad.
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 const llamadas: unknown[][] = []
