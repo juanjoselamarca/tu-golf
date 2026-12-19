@@ -140,7 +140,8 @@ describe('canario · las lecturas de rondas_libres que alimentan el handicap tra
   const LECTURAS: Array<[string, RegExp]> = [
     ['lib/data/ronda-libre.ts', /COLUMNAS_RONDA_EN_VIVO =\s*'[^']*\bhcp_pct\b/],
     ['lib/data/ronda-libre-scorer.ts', /COLUMNAS_RONDA_SCORER =\s*'[^']*\bhcp_pct\b/],
-    ['lib/data/gwi-ronda-libre.ts', /from\('rondas_libres'\)\s*\.select\('[^']*\bhcp_pct\b/],
+    // Lectura tolerante (`leerConColumnaOpcional`): `.select(columnas)` y las columnas en la línea siguiente.
+    ['lib/data/gwi-ronda-libre.ts', /from\('rondas_libres'\)\s*\.select\((?:'[^']*\bhcp_pct\b|columnas\)[^\n]*\n\s*'[^']*\bhcp_pct\b)/],
     ['lib/data/tournaments/leaderboard.ts', /from\('rondas_libres'\)\s*\.select\('[^']*\bhcp_pct\b/],
     ['lib/data/tournaments/teamLeaderboard.ts', /from\('rondas_libres'\)\s*\.select\('[^']*\bhcp_pct\b/],
   ]
