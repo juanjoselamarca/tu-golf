@@ -33,6 +33,11 @@ export interface TarjetaGuardada {
   modo_juego: string | null
   /** Sólo para el dueño; `null` para cualquier otro. */
   notes: string | null
+  /**
+   * `historical_rounds.metadata`, solo para el dueño (anon no tiene SELECT sobre la columna): de ahí sale la tabla
+   * Stableford propia de la tarjeta (`tablaStablefordDeLaFilaHistorica`). Null para cualquier otro visitante.
+   */
+  metadata?: unknown
 }
 
 export type CargaDeTarjeta =
@@ -83,8 +88,9 @@ export async function cargarTarjetaGuardada(
 
     const [notas, nombre, hoyos] = await Promise.all([
       // RLS no filtra columnas: las notas se piden aparte y sólo si es el dueño.
+      // Con las notas, su `metadata` (anon no la lee): la tabla Stableford propia con que se jugó la tarjeta.
       esDueño
-        ? supabase.from('historical_rounds').select('notes').eq('id', id).maybeSingle()
+        ? supabase.from('historical_rounds').select('notes, metadata').eq('id', id).maybeSingle()
         : Promise.resolve({ data: null, error: null }),
       user
         ? supabase.from('profiles').select('name').eq('id', ronda.user_id).maybeSingle()
@@ -105,7 +111,11 @@ export async function cargarTarjetaGuardada(
 
     return {
       estado: 'ok',
-      ronda: { ...ronda, notes: (notas.data as { notes: string | null } | null)?.notes ?? null },
+      ronda: {
+        ...ronda,
+        notes: (notas.data as { notes: string | null } | null)?.notes ?? null,
+        metadata: (notas.data as { metadata?: unknown } | null)?.metadata ?? null,
+      },
       hoyosDelCatalogo: (hoyos.data as HoyoDeCatalogo[] | null) ?? [],
       nombreDelJugador: nombre,
       esDueño,

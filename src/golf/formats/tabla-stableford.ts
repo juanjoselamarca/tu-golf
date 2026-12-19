@@ -55,6 +55,19 @@ export function tablaStablefordDeLaRonda(
   return tablaStablefordDelTorneo(ronda ? { formato_juego: ronda.formato_juego ?? null, stableford_points: ronda.stableford_points } : null)
 }
 
+/**
+ * La tabla de una tarjeta del HISTORIAL (`historical_rounds`): la que la tarjeta de un torneo con puntos propios
+ * guardó en `metadata.stableford_points` (`filaHistorialRondaLibre`). Sin ella (ronda suelta, importada, oficial):
+ * la oficial. Así la tarjeta guardada suma lo mismo que el jugador vio en el torneo.
+ */
+export function tablaStablefordDeLaFilaHistorica(
+  fila: { formato_juego?: string | null; metadata?: unknown } | null | undefined,
+): TablaStableford {
+  const metadata = fila?.metadata
+  const guardada = metadata && typeof metadata === 'object' ? (metadata as { stableford_points?: unknown }).stableford_points : undefined
+  return tablaStablefordDeLaRonda(fila ? { formato_juego: fila.formato_juego ?? null, stableford_points: guardada } : null)
+}
+
 type ConfigConTabla = {
   format?: string | null
   stableford_config?: { points_table?: Partial<TablaStableford> | null } | null

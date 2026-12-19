@@ -28,7 +28,7 @@ function cliente({ usuario, ronda, catalogoFalla }: Escenario) {
     b.single = () => (ronda instanceof Error ? Promise.reject(ronda) : Promise.resolve(ronda))
     // RLS real: `profiles` sólo responde con sesión ("Profiles solo autenticados").
     b.maybeSingle = () => Promise.resolve(
-      tabla === 'profiles' ? { data: usuario ? { name: 'Juanjo' } : null } : { data: { notes: 'privadas' } },
+      tabla === 'profiles' ? { data: usuario ? { name: 'Juanjo' } : null } : { data: { notes: 'privadas', metadata: { stableford_points: { par: 3 } } } },
     )
     return b
   }
@@ -73,6 +73,13 @@ describe('cargarTarjetaGuardada', () => {
       estado: 'ok', esDueño: true, nombreDelJugador: 'Juanjo',
       ronda: { notes: 'privadas' }, hoyosDelCatalogo: [{ numero: 1, par: 4 }],
     })
+  })
+
+  it('el dueño recibe la metadata (la tabla Stableford propia de la tarjeta); un tercero no', async () => {
+    const r = await cargarTarjetaGuardada(cliente({ usuario: 'dueño', ronda: { data: RONDA, error: null } }), 'r1')
+    expect(r.estado === 'ok' && r.ronda.metadata).toEqual({ stableford_points: { par: 3 } })
+    const t = await cargarTarjetaGuardada(cliente({ usuario: 'otro', ronda: { data: RONDA, error: null } }), 'r1')
+    expect(t.estado === 'ok' && (t.ronda.metadata ?? null)).toBeNull()
   })
 
   it('si falla el catálogo → error (reintentable), no una tarjeta sin pares', async () => {
