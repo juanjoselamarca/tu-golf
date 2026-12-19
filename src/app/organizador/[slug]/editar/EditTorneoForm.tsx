@@ -19,6 +19,7 @@ import { PasoBasico } from '@/app/organizador/nuevo/pasos/PasoBasico'
 import { PasoCancha } from '@/app/organizador/nuevo/pasos/PasoCancha'
 import { FORMATOS_DEL_TORNEO } from '@/app/organizador/nuevo/pasos/formatos'
 import { ComoJueganSection, HcpDeJuegoSection } from '@/app/organizador/nuevo/sections/ComoJueganSection'
+import { DraftEditorStyles } from '@/app/organizador/nuevo/components/DraftEditorStyles'
 import { DraftFieldErrorsContext, InlineFieldError, fieldErrorState } from '@/app/organizador/nuevo/components/InlineFieldError'
 import type { CourseOption } from '@/app/organizador/nuevo/types'
 import {
@@ -123,7 +124,9 @@ export default function EditTorneoForm({ tournament, courses }: Props) {
 
   return (
     <div style={{ background: 'var(--bg)', flex: '1 0 auto' }}>
-      <div style={{ maxWidth: 600, margin: '0 auto', padding: '12px 16px 32px' }}>
+      {/* Los mismos estilos de campo que crear: borde que llega a 3:1 y foco visible en oro (revisión Fable 11b). */}
+      <DraftEditorStyles />
+      <div className="draft-editor-page" style={{ maxWidth: 600, margin: '0 auto', padding: '12px 16px 32px' }}>
         <Link href={regreso} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 44, color: 'var(--text-2)', fontSize: 15, textDecoration: 'none' }}>
           <span aria-hidden="true" style={{ fontSize: 18 }}>←</span> Preparar
         </Link>
@@ -132,10 +135,10 @@ export default function EditTorneoForm({ tournament, courses }: Props) {
         </h1>
         <p style={{ color: 'var(--text-2)', fontSize: 15, margin: '0 0 16px' }}>{tournament.name}</p>
 
-        {/* `noValidate`: la fecha guardada puede quedar fuera de los límites del calendario (un torneo de ayer); la
-            valida `errorDeLaFechaDeInicio`, igual que el servidor, y no el navegador en silencio. */}
-        {/* Sin <form>, como crear: Enter en «Buscar cancha» o en cualquier campo no guarda el torneo (revisión Fable 11b). */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+        {/* Sin <form>, como crear: Enter en «Buscar cancha» o en cualquier campo no guarda el torneo (revisión Fable 11b).
+            La fecha guardada puede quedar fuera de los límites del calendario (un torneo de ayer): la valida
+            `errorDeLaFechaDeInicio`, igual que el servidor. */}
+        <div className="draft-editor-form" style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
           {e.motivoTarjetas && <Aviso tono="aviso">{e.motivoTarjetas}</Aviso>}
           <BarraDePasos actual={e.paso} onIr={setPaso} etiqueta="Pasos para editar el torneo" modo="pestanas" pasosConError={e.pasosConError} />
 

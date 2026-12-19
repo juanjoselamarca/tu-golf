@@ -104,6 +104,14 @@ describe('EditTorneoForm — los tres pasos de crear', () => {
     expect(screen.queryByTestId('paso-basico-error')).toBeNull()
   })
 
+  it('los campos llevan el estilo de crear (borde 3:1 y foco visible en oro): draft-editor-page / draft-editor-form', () => {
+    const { container } = render(<EditTorneoForm tournament={torneo('draft')} courses={[]} />)
+    const campo = screen.getByLabelText('Nombre del torneo')
+    expect(campo.closest('.draft-editor-form')).toBeTruthy()
+    expect(campo.closest('.draft-editor-page')).toBeTruthy()
+    expect(container.querySelector('style')?.textContent).toMatch(/\.draft-editor-form [^{]*:focus/)
+  })
+
   it('guardar con un error en otro paso lleva al paso del error (nombre vacío desde «Cómo se juega»)', async () => {
     render(<EditTorneoForm tournament={torneo('draft')} courses={[]} />)
     nombre('  ')
