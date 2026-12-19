@@ -23,6 +23,12 @@ const tabla = () => JSON.parse(screen.getByTestId('tabla').textContent ?? '{}')
 const campo = () => screen.getByLabelText('Doble bogey o peor') as HTMLInputElement
 
 describe('StablefordSection', () => {
+  it('copy: la oficial con su regla, sin inglés ni «custom»', () => {
+    render(<Con />)
+    expect(screen.getByText('Oficiales: 5 · 4 · 3 · 2 · 1 · 0 (Regla 21.1).')).toBeTruthy()
+    expect(document.body.textContent).not.toMatch(/USGA|custom|Default/i)
+  })
+
   it('escribir «-» y luego «-1» deja −1 (el «-» suelto no salta a 0)', () => {
     render(<Con />)
     fireEvent.change(campo(), { target: { value: '-' } })

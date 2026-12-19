@@ -46,9 +46,7 @@ export function StablefordSection({ config, applyChange }: StablefordSectionProp
   return (
     <section style={cardStyle}>
       <h2 style={titleStyle}>Tabla de puntos Stableford</h2>
-      <p style={helperStyle}>
-        Defaults USGA: 5/4/3/2/1/0. Ajusta si tu torneo usa una tabla custom.
-      </p>
+      <p style={helperStyle}>Oficiales: 5 · 4 · 3 · 2 · 1 · 0 (Regla 21.1).</p>
 
       <div style={tableStyle}>
         {ROWS.map((row) => (
