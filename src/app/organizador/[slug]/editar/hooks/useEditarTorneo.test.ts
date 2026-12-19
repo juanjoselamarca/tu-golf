@@ -3,7 +3,8 @@ import { describe, it, expect, vi } from 'vitest'
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }))
 
-import { avisoDeTees, hcpPctAlAbrir, hcpPctQueViaja, mensajeDelRechazo } from './useEditarTorneo'
+import { avisoDeTees, hcpPctQueViaja, mensajeDelRechazo } from './useEditarTorneo'
+import { hcpPctAlAbrir } from './config-de-la-edicion'
 
 describe('mensajeDelRechazo', () => {
   it('manda el mensaje del servidor', () => expect(mensajeDelRechazo(409, 'El torneo cambió de estado, recarga la página.')).toBe('El torneo cambió de estado, recarga la página.'))

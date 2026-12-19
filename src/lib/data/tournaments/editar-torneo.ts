@@ -16,8 +16,6 @@ import { displayTees } from './hoja-salida'
 
 type Cliente = Pick<SupabaseClient, 'from'>
 
-export interface CanchaParaEditar { id: string; nombre: string; ciudad: string | null }
-
 export interface TorneoDelFormularioDeEdicion {
   id: string; name: string; slug: string
   /** Formato REAL (`resolveFormatoJuego`): el que juega el motor, aunque `format` diga otro. */
@@ -150,17 +148,6 @@ export async function torneoTieneGolpes(supabase: Cliente, torneoId: string): Pr
     return true
   }
   return (count ?? 0) > 0
-}
-
-/** Canchas que se ofrecen: solo fichas vigentes (la manual archivada por «FedeGolf manda» no, LB-21). */
-export async function leerCanchasParaEditar(supabase: Cliente): Promise<CanchaParaEditar[]> {
-  const { data } = await supabase
-    .from('courses')
-    .select('id, nombre, ciudad')
-    .eq('activa', true)
-    .is('canonical_course_id', null)
-    .order('nombre')
-  return (data as CanchaParaEditar[] | null) ?? []
 }
 
 export interface EdicionDelTorneo {

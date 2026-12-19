@@ -7,7 +7,7 @@
 // - `aplicarCambioDeLaEdicion`: el merge de lo que cambia un paso, con la regla del % (abajo).
 // Nombres de los equipos, candados y motivos no pasan por acá: los pasos no los conocen.
 
-import type { TournamentConfig, TournamentFormat } from '@/lib/draft/types'
+import type { RoundConfig, TournamentConfig, TournamentConfigPartial, TournamentFormat } from '@/lib/draft/types'
 import { modoDeJuego, type ModoJuego } from '@/golf/core/rules'
 import { HCP_PCT_DEFAULT, esHcpPctValido, type HcpPct } from '@/golf/core/playing-handicap'
 import { opcionDeHoyosActual } from '@/golf/torneo/opciones-de-hoyos'
@@ -16,8 +16,8 @@ import type { TorneoDelFormularioDeEdicion } from '@/lib/data/tournaments/editar
 
 /** Lo del torneo que el adaptador lleva a los pasos. */
 export type TorneoDeLosPasos = Pick<TorneoDelFormularioDeEdicion,
-  'name' | 'format' | 'modo_juego' | 'hcp_pct' | 'hole_count' | 'hoyo_inicio' | 'date_start' | 'first_tee_time'
-  | 'cover_image_url' | 'courses'>
+  'name' | 'format' | 'modo_juego' | 'hcp_pct' | 'hole_count' | 'hoyo_inicio' | 'date_start' | 'cover_image_url' | 'courses'>
+  & { first_tee_time?: string | null }
 
 /** Lo que muestran los pasos, en los términos del guardado. */
 export interface EdicionDeLosPasos {
@@ -93,8 +93,12 @@ export function edicionDelConfig(c: TournamentConfig): EdicionDeLosPasos {
  * (`hcpPctTrasCambio`); al editar eso se ignora: gross no pisa el % guardado y volver a neto lo recupera (el % que
  * juega lo decide `hcpPctEfectivo` igual). La fecha de la ronda sigue a la de inicio (`PasoBasico` las mueve juntas).
  */
-export function aplicarCambioDeLaEdicion(c: TournamentConfig, partial: Partial<TournamentConfig>): TournamentConfig {
+export function aplicarCambioDeLaEdicion(c: TournamentConfig, partial: TournamentConfigPartial): TournamentConfig {
   const soloElPct = Object.keys(partial).length === 1 && 'hcp_pct' in partial
-  const { hcp_pct: _correccion, ...resto } = partial
-  return soloElPct ? { ...c, hcp_pct: partial.hcp_pct } : { ...c, ...resto }
+  if (soloElPct) return { ...c, hcp_pct: partial.hcp_pct }
+  // Categorías y premios no se editan desde los pasos acá (no viajan en `…/edicion`). Las rondas llegan enteras
+  // (`aplicarCambioDeRonda`); una marca de borrado (solo la usa la lista de varias rondas, que acá no se muestra) se descarta.
+  const { hcp_pct: _correccion, categories: _c, prizes: _p, rounds, ...resto } = partial
+  const rondas = rounds?.filter((r): r is RoundConfig => !('_delete' in r))
+  return { ...c, ...resto, ...(rondas ? { rounds: rondas } : {}) }
 }

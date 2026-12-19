@@ -14,8 +14,8 @@ vi.mock('@/lib/data/tournaments/panel-jugadores', () => ({
 }))
 vi.mock('@/lib/data/tournaments/editar-torneo', () => ({
   leerTorneoParaEditar: async () => TOURNAMENT,
-  leerCanchasParaEditar: async () => [],
 }))
+vi.mock('@/lib/data/nuevo-torneo', () => ({ fetchCanchasDelTorneo: async () => [] }))
 vi.mock('../jugadores/JugadoresPanel', () => ({ default: () => null }))
 let slugDelEvento: () => Promise<string | null> = async () => null
 vi.mock('@/lib/data/torneos-dos-formatos', () => ({ fetchSlugDelEventoDelTorneo: () => slugDelEvento() }))

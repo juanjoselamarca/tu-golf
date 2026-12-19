@@ -3,10 +3,9 @@ import { getPageUser } from '@/lib/auth/getPageUser'
 import { redirect } from 'next/navigation'
 import EditTorneoForm from './EditTorneoForm'
 import { loginUrl } from '@/lib/auth/login-url'
-import { leerCanchasParaEditar, leerTorneoParaEditar, type CanchaParaEditar } from '@/lib/data/tournaments/editar-torneo'
+import { leerTorneoParaEditar } from '@/lib/data/tournaments/editar-torneo'
+import { fetchCanchasDelTorneo } from '@/lib/data/nuevo-torneo'
 import { getViewerTournamentAccess } from '@/lib/data/tournaments/viewer-access'
-
-export type CourseOption = CanchaParaEditar
 
 export default async function EditarTorneoPage(props: { params: Promise<{ slug: string }> }) {
   const params = await props.params
@@ -19,7 +18,8 @@ export default async function EditarTorneoPage(props: { params: Promise<{ slug: 
   const access = await getViewerTournamentAccess(tournament, user.id)
   if (!access.can('tournament.edit')) redirect('/dashboard')
 
-  const courses = await leerCanchasParaEditar(supabase)
+  // El mismo catálogo que el paso «Cancha» de crear: recorridos del club, escudo y avisos de aptitud.
+  const courses = await fetchCanchasDelTorneo(supabase)
 
   return <EditTorneoForm tournament={tournament} courses={courses} />
 }
