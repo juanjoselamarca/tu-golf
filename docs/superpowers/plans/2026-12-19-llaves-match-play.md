@@ -103,3 +103,8 @@ Decididas por Juanjo (20-dic):
 - PR 4: el WD de quien espera rival no se adjudica hasta que el rival exista. Quien arme `jugadores {a,b}` en orden de tarjeta lleva el test de orden inverso al cruce.
 - PR 5: `LiveView.tsx:50` declara su propia unión de `bracket_mode`; que use `ModoDeMatchPlayGuardado`
   (`src/lib/draft/modos-de-match-play.ts`, fuente única del CHECK `tournaments_bracket_mode_check` desde el PR 2).
+- PR 3/4: los FK de `tournament_bracket_matches` a `players` son NO ACTION: borrar un inscrito que está en la llave da 23503.
+  Lo sufren `deletePlayer` (`src/lib/data/tournaments/players.ts:141`) y `colocar_inscrito_en_grupo('borrar')`
+  (`src/lib/data/tournaments/colocarInscrito.ts`): antes de iniciar, re-armar la llave sin él (o traducir el 23503 a un
+  mensaje claro); después de iniciar, el retiro es WD/adjudicación, nunca borrar. `admin/tournaments/[id]` (DELETE)
+  ya no lo ignora en silencio: registra el error y sigue, porque el DELETE de `tournaments` arrastra jugadores y cruces juntos.

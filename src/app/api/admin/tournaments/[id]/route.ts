@@ -4,6 +4,7 @@ import { createAdminClient } from '@/lib/supabaseAdmin'
 import { isAdmin } from '@/lib/admin'
 import { z } from 'zod'
 import { TOURNAMENT_STATUSES } from '@/lib/data/tournaments/status'
+import { captureError } from '@/lib/error-tracking'
 export const dynamic = 'force-dynamic'
 
 const tournamentPatchSchema = z.object({
@@ -107,7 +108,10 @@ export async function DELETE(
       await admin.from('hole_scores').delete().in('round_id', roundIds)
       await admin.from('rounds').delete().in('player_id', playerIds)
     }
-    await admin.from('players').delete().eq('tournament_id', id)
+    // Si falla (p. ej. 23503: el jugador está en una llave), el DELETE de tournaments de abajo lo arrastra igual por
+    // el cascade: se registra y se sigue, como antes.
+    const { error: errorJugadores } = await admin.from('players').delete().eq('tournament_id', id)
+    if (errorJugadores) void captureError(errorJugadores, { context: 'api.admin.tournaments.delete.players', level: 'warning', meta: { tournamentId: id } })
   }
 
   const { error } = await admin.from('tournaments').delete().eq('id', id)
