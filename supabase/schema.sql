@@ -1230,6 +1230,7 @@ CREATE OR REPLACE FUNCTION public.avanzar_llave(p_match_id uuid, p_ganador uuid,
  SET search_path TO ''
 AS $function$
 DECLARE
+  v_t uuid;
   v_m public.tournament_bracket_matches%ROWTYPE;
   v_s public.tournament_bracket_matches%ROWTYPE;
   v_siembra smallint;
@@ -1243,6 +1244,12 @@ BEGIN
     RAISE EXCEPTION 'avanzar_llave: falta el ganador' USING ERRCODE = '22023';
   END IF;
 
+  -- Primero el candado del torneo (leído sin candado de fila), después los de fila: el orden del guard.
+  SELECT tournament_id INTO v_t FROM public.tournament_bracket_matches WHERE id = p_match_id;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'avanzar_llave: el cruce no existe' USING ERRCODE = 'P0002';
+  END IF;
+  PERFORM public.bloquear_llave(v_t);
   SELECT * INTO v_m FROM public.tournament_bracket_matches WHERE id = p_match_id FOR UPDATE;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'avanzar_llave: el cruce no existe' USING ERRCODE = 'P0002';
@@ -1252,8 +1259,8 @@ BEGIN
   END IF;
 
   IF v_m.ganador_player_id IS NULL THEN
-    -- Jugado o desempate exigen rival; walkover o retiro no (cruce desierto: el rival que queda avanza).
-    IF p_decision IN ('jugado', 'desempate') AND (v_m.player_a_id IS NULL OR v_m.player_b_id IS NULL) THEN
+    -- Toda decisión exige a los dos jugadores (CHECK decidido_con_rival): un cruce desierto son dos adjudicaciones.
+    IF v_m.player_a_id IS NULL OR v_m.player_b_id IS NULL THEN
       RAISE EXCEPTION 'avanzar_llave: % sin rival', p_decision USING ERRCODE = '22023';
     END IF;
     UPDATE public.tournament_bracket_matches
@@ -1280,6 +1287,10 @@ BEGIN
   v_lado_a := v_m.posicion % 2 = 0;
   IF v_lado_a THEN
     IF v_s.player_a_id IS NULL THEN
+      -- Defensa: un cruce decidido no recibe jugador (el CHECK ya lo impide; esto da el error claro).
+      IF v_s.ganador_player_id IS NOT NULL THEN
+        RAISE EXCEPTION 'avanzar_llave: el cruce siguiente ya está decidido' USING ERRCODE = 'P0003';
+      END IF;
       UPDATE public.tournament_bracket_matches SET player_a_id = p_ganador, siembra_a = v_siembra WHERE id = v_s.id;
       v_s.player_a_id := p_ganador;
       v_cambio := true;
@@ -1288,6 +1299,10 @@ BEGIN
     END IF;
   ELSE
     IF v_s.player_b_id IS NULL THEN
+      -- Defensa: un cruce decidido no recibe jugador (el CHECK ya lo impide; esto da el error claro).
+      IF v_s.ganador_player_id IS NOT NULL THEN
+        RAISE EXCEPTION 'avanzar_llave: el cruce siguiente ya está decidido' USING ERRCODE = 'P0003';
+      END IF;
       UPDATE public.tournament_bracket_matches SET player_b_id = p_ganador, siembra_b = v_siembra WHERE id = v_s.id;
       v_s.player_b_id := p_ganador;
       v_cambio := true;
@@ -1317,6 +1332,13 @@ BEGIN
   GET DIAGNOSTICS n = ROW_COUNT;
   RETURN n;
 END;
+$function$;
+CREATE OR REPLACE FUNCTION public.bloquear_llave(p_tournament_id uuid)
+ RETURNS void
+ LANGUAGE sql
+ SET search_path TO ''
+AS $function$
+  SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('tournament_bracket_matches:' || p_tournament_id::text, 0));
 $function$;
 CREATE OR REPLACE FUNCTION public.calcular_indice_golfers(p_user_id uuid)
  RETURNS numeric
@@ -2427,11 +2449,18 @@ CREATE OR REPLACE FUNCTION public.deshacer_avance_llave(p_match_id uuid)
  SET search_path TO ''
 AS $function$
 DECLARE
+  v_t uuid;
   v_m public.tournament_bracket_matches%ROWTYPE;
   v_s public.tournament_bracket_matches%ROWTYPE;
   v_card uuid;
   v_grupo uuid;
 BEGIN
+  -- Primero el candado del torneo (leído sin candado de fila), después los de fila: el orden del guard.
+  SELECT tournament_id INTO v_t FROM public.tournament_bracket_matches WHERE id = p_match_id;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'deshacer_avance_llave: el cruce no existe' USING ERRCODE = 'P0002';
+  END IF;
+  PERFORM public.bloquear_llave(v_t);
   SELECT * INTO v_m FROM public.tournament_bracket_matches WHERE id = p_match_id FOR UPDATE;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'deshacer_avance_llave: el cruce no existe' USING ERRCODE = 'P0002';
@@ -2452,6 +2481,11 @@ BEGIN
     END IF;
     IF v_s.group_id IS NOT NULL THEN
       SELECT g.ronda_libre_id INTO v_card FROM public.tournament_groups g WHERE g.id = v_s.group_id;
+      -- Sin carrera con un golpe en vuelo: upsert_ronda_libre_scores toma la tarjeta FOR SHARE antes de escribir, así
+      -- que este FOR UPDATE espera a que ese golpe confirme (y el EXISTS lo ve) y frena los siguientes hasta el commit.
+      IF v_card IS NOT NULL THEN
+        PERFORM 1 FROM public.rondas_libres WHERE id = v_card FOR UPDATE;
+      END IF;
       IF v_card IS NOT NULL AND (
            EXISTS (SELECT 1 FROM public.ronda_libre_jugadores j
                     WHERE j.ronda_id = v_card AND public.tarjeta_tiene_anotaciones(j.scores))
@@ -5104,7 +5138,7 @@ CREATE OR REPLACE FUNCTION public.tournament_bracket_matches_guard()
  SET search_path TO ''
 AS $function$
 BEGIN
-  PERFORM pg_advisory_xact_lock(hashtextextended('tournament_bracket_matches:' || NEW.tournament_id::text, 0));
+  PERFORM public.bloquear_llave(NEW.tournament_id);
   IF EXISTS (SELECT 1 FROM public.players p
               WHERE p.id IN (NEW.player_a_id, NEW.player_b_id) AND p.tournament_id IS DISTINCT FROM NEW.tournament_id) THEN
     RAISE EXCEPTION 'llave: un jugador del cruce no es del torneo' USING ERRCODE = '23514';
@@ -5809,6 +5843,7 @@ alter table public."torneos_dos_formatos" add constraint "torneos_dos_formatos_s
 alter table public."torneos_dos_formatos" add constraint "torneos_dos_formatos_slug_check" CHECK (((slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$'::text) AND (char_length(slug) <= 90)));
 alter table public."torneos_dos_formatos" add constraint "torneos_dos_formatos_slug_key" UNIQUE (slug);
 alter table public."tournament_bracket_matches" add constraint "tournament_bracket_matches_bye" CHECK (((decision IS DISTINCT FROM 'bye'::text) OR ((ronda = 1) AND ((player_a_id IS NULL) <> (player_b_id IS NULL)))));
+alter table public."tournament_bracket_matches" add constraint "tournament_bracket_matches_decidido_con_rival" CHECK (((decision IS NULL) OR (decision = 'bye'::text) OR ((player_a_id IS NOT NULL) AND (player_b_id IS NOT NULL))));
 alter table public."tournament_bracket_matches" add constraint "tournament_bracket_matches_decision_check" CHECK ((decision = ANY (ARRAY['jugado'::text, 'bye'::text, 'walkover'::text, 'retiro'::text, 'desempate'::text])));
 alter table public."tournament_bracket_matches" add constraint "tournament_bracket_matches_ganador_juega" CHECK (((ganador_player_id IS NULL) OR (NOT (ganador_player_id IS DISTINCT FROM player_a_id)) OR (NOT (ganador_player_id IS DISTINCT FROM player_b_id))));
 alter table public."tournament_bracket_matches" add constraint "tournament_bracket_matches_ganador_y_decision" CHECK (((ganador_player_id IS NULL) = (decision IS NULL)));
@@ -6588,6 +6623,7 @@ revoke all on function public.aprobar_en_juego_guard() from public, anon, authen
 revoke all on function public.asegurar_tarjeta_vigente(uuid,uuid) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.avanzar_llave(uuid,uuid,text,text,uuid) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.backfill_handicap_de_inscripcion() from public, anon, authenticated, service_role, postgres;
+revoke all on function public.bloquear_llave(uuid) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.calcular_indice_golfers(uuid) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.cambiar_anotador_de_grupo(uuid,uuid,uuid) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.capitan_de_equipo_guard() from public, anon, authenticated, service_role, postgres;
@@ -6976,6 +7012,8 @@ grant EXECUTE on function public.asegurar_tarjeta_vigente(uuid,uuid) to service_
 grant EXECUTE on function public.avanzar_llave(uuid,uuid,text,text,uuid) to postgres;
 grant EXECUTE on function public.avanzar_llave(uuid,uuid,text,text,uuid) to service_role;
 grant EXECUTE on function public.backfill_handicap_de_inscripcion() to postgres;
+grant EXECUTE on function public.bloquear_llave(uuid) to postgres;
+grant EXECUTE on function public.bloquear_llave(uuid) to service_role;
 grant EXECUTE on function public.calcular_indice_golfers(uuid) to authenticated;
 grant EXECUTE on function public.calcular_indice_golfers(uuid) to postgres;
 grant EXECUTE on function public.calcular_indice_golfers(uuid) to service_role;
