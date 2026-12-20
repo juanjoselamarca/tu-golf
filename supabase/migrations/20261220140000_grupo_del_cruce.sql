@@ -19,6 +19,8 @@
 -- Errores: 22023 = entrada inválida, P0002 = el cruce no existe, P0003 = el cruce o el torneo no están para esto.
 -- Devuelve {group_id, creado}.
 --
+-- Y `deshacer_tarjeta_del_cruce` (abajo): suelta la tarjeta de un armado cortado solo si nadie jugó con ella.
+--
 -- Aditiva e idempotente. El código de hoy no la llama (flag apagado hasta el PR 7).
 -- Prueba: scripts/ci/pruebas-sql/grupo-del-cruce.sql. Rollback: supabase/migrations/rollback/20261220_grupo_del_cruce_rollback.sql
 
@@ -77,5 +79,68 @@ END;
 $$;
 REVOKE ALL ON FUNCTION public.crear_grupo_del_cruce(uuid, text, integer) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.crear_grupo_del_cruce(uuid, text, integer) TO service_role;
+
+-- `deshacer_tarjeta_del_cruce(p_group_id, p_ronda_id)` suelta la tarjeta de un grupo de cruce que quedó a medio armar
+-- (el grupo enlazado a la tarjeta y algún jugador sin su fila: el armado se cortó). Borra la tarjeta (y sus filas en
+-- cascada) y deja el grupo sin tarjeta para que la reconciliación la arme de nuevo. Como borra, lo hace SOLO si nadie
+-- pudo haber jugado con ella, comprobado bajo candado y en la misma transacción que el borrado:
+--   · la tarjeta sigue enlazada a ese grupo y el grupo sigue incompleto (si no, otra pasada ya la resolvió: no-op);
+--   · la tarjeta sigue `en_curso` (cerrada: «cerrada»);
+--   · ninguna fila de la tarjeta tiene anotaciones (`tarjeta_tiene_anotaciones`; con golpes: «con-golpes»);
+--   · el grupo tiene exactamente 2 jugadores (otro número: «jugadores»).
+-- Con cualquier motivo no borra nada: lo resuelve el comité. Candados en el orden de la llave: `bloquear_llave` →
+-- grupos del torneo → grupo → tarjeta → filas (un golpe que llega a la vez espera y después no encuentra la fila; uno
+-- que llegó antes se ve y la tarjeta no se borra).
+-- Errores: P0002 = el grupo no existe, P0003 = el grupo no es de un cruce. Devuelve {deshecho, motivo}.
+CREATE OR REPLACE FUNCTION public.deshacer_tarjeta_del_cruce(p_group_id uuid, p_ronda_id uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_t       uuid;
+  v_ronda   uuid;
+  v_estado  text;
+  v_n       integer;
+BEGIN
+  SELECT tournament_id INTO v_t FROM public.tournament_groups WHERE id = p_group_id;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'deshacer_tarjeta_del_cruce: el grupo no existe' USING ERRCODE = 'P0002';
+  END IF;
+  PERFORM public.bloquear_llave(v_t);
+  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('grupos:' || v_t::text, 0));
+
+  IF NOT EXISTS (SELECT 1 FROM public.tournament_bracket_matches m WHERE m.group_id = p_group_id) THEN
+    RAISE EXCEPTION 'deshacer_tarjeta_del_cruce: el grupo no es de un cruce' USING ERRCODE = 'P0003';
+  END IF;
+  SELECT ronda_libre_id INTO v_ronda FROM public.tournament_groups WHERE id = p_group_id FOR UPDATE;
+  PERFORM 1 FROM public.tournament_group_players gp WHERE gp.group_id = p_group_id ORDER BY gp.player_id FOR UPDATE;
+  IF v_ronda IS DISTINCT FROM p_ronda_id
+     OR NOT EXISTS (SELECT 1 FROM public.tournament_group_players gp WHERE gp.group_id = p_group_id AND gp.jugador_ronda_id IS NULL) THEN
+    RETURN jsonb_build_object('deshecho', false, 'motivo', 'resuelto');
+  END IF;
+
+  SELECT estado INTO v_estado FROM public.rondas_libres WHERE id = p_ronda_id FOR UPDATE;
+  PERFORM 1 FROM public.ronda_libre_jugadores j WHERE j.ronda_id = p_ronda_id ORDER BY j.id FOR UPDATE;
+  IF v_estado IS DISTINCT FROM 'en_curso' THEN
+    RETURN jsonb_build_object('deshecho', false, 'motivo', 'cerrada');
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.ronda_libre_jugadores j WHERE j.ronda_id = p_ronda_id AND public.tarjeta_tiene_anotaciones(j.scores)) THEN
+    RETURN jsonb_build_object('deshecho', false, 'motivo', 'con-golpes');
+  END IF;
+  SELECT count(*) INTO v_n FROM public.tournament_group_players gp WHERE gp.group_id = p_group_id;
+  IF v_n <> 2 THEN
+    RETURN jsonb_build_object('deshecho', false, 'motivo', 'jugadores');
+  END IF;
+
+  UPDATE public.tournament_group_players SET jugador_ronda_id = NULL WHERE group_id = p_group_id;
+  UPDATE public.tournament_groups SET ronda_libre_id = NULL WHERE id = p_group_id;
+  DELETE FROM public.rondas_libres WHERE id = p_ronda_id;
+  RETURN jsonb_build_object('deshecho', true, 'motivo', null);
+END;
+$$;
+REVOKE ALL ON FUNCTION public.deshacer_tarjeta_del_cruce(uuid, uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.deshacer_tarjeta_del_cruce(uuid, uuid) TO service_role;
 
 NOTIFY pgrst, 'reload schema';

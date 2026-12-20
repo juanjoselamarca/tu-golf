@@ -2698,6 +2698,54 @@ BEGIN
   RETURN jsonb_build_object('grupo_liberado', v_grupo, 'cambio', true);
 END;
 $function$;
+CREATE OR REPLACE FUNCTION public.deshacer_tarjeta_del_cruce(p_group_id uuid, p_ronda_id uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+DECLARE
+  v_t       uuid;
+  v_ronda   uuid;
+  v_estado  text;
+  v_n       integer;
+BEGIN
+  SELECT tournament_id INTO v_t FROM public.tournament_groups WHERE id = p_group_id;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'deshacer_tarjeta_del_cruce: el grupo no existe' USING ERRCODE = 'P0002';
+  END IF;
+  PERFORM public.bloquear_llave(v_t);
+  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('grupos:' || v_t::text, 0));
+
+  IF NOT EXISTS (SELECT 1 FROM public.tournament_bracket_matches m WHERE m.group_id = p_group_id) THEN
+    RAISE EXCEPTION 'deshacer_tarjeta_del_cruce: el grupo no es de un cruce' USING ERRCODE = 'P0003';
+  END IF;
+  SELECT ronda_libre_id INTO v_ronda FROM public.tournament_groups WHERE id = p_group_id FOR UPDATE;
+  PERFORM 1 FROM public.tournament_group_players gp WHERE gp.group_id = p_group_id ORDER BY gp.player_id FOR UPDATE;
+  IF v_ronda IS DISTINCT FROM p_ronda_id
+     OR NOT EXISTS (SELECT 1 FROM public.tournament_group_players gp WHERE gp.group_id = p_group_id AND gp.jugador_ronda_id IS NULL) THEN
+    RETURN jsonb_build_object('deshecho', false, 'motivo', 'resuelto');
+  END IF;
+
+  SELECT estado INTO v_estado FROM public.rondas_libres WHERE id = p_ronda_id FOR UPDATE;
+  PERFORM 1 FROM public.ronda_libre_jugadores j WHERE j.ronda_id = p_ronda_id ORDER BY j.id FOR UPDATE;
+  IF v_estado IS DISTINCT FROM 'en_curso' THEN
+    RETURN jsonb_build_object('deshecho', false, 'motivo', 'cerrada');
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.ronda_libre_jugadores j WHERE j.ronda_id = p_ronda_id AND public.tarjeta_tiene_anotaciones(j.scores)) THEN
+    RETURN jsonb_build_object('deshecho', false, 'motivo', 'con-golpes');
+  END IF;
+  SELECT count(*) INTO v_n FROM public.tournament_group_players gp WHERE gp.group_id = p_group_id;
+  IF v_n <> 2 THEN
+    RETURN jsonb_build_object('deshecho', false, 'motivo', 'jugadores');
+  END IF;
+
+  UPDATE public.tournament_group_players SET jugador_ronda_id = NULL WHERE group_id = p_group_id;
+  UPDATE public.tournament_groups SET ronda_libre_id = NULL WHERE id = p_group_id;
+  DELETE FROM public.rondas_libres WHERE id = p_ronda_id;
+  RETURN jsonb_build_object('deshecho', true, 'motivo', null);
+END;
+$function$;
 CREATE OR REPLACE FUNCTION public.editar_handicap_inscrito(p_player_id uuid, p_esperado numeric, p_valor numeric, p_tocar_tarjeta boolean, p_handicap_tarjeta numeric, p_base jsonb, p_equipos jsonb)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -6820,6 +6868,7 @@ revoke all on function public.crear_grupo_del_cruce(uuid,text,integer) from publ
 revoke all on function public.delete_tournament(uuid) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.descartar_ronda_libre(text) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.deshacer_avance_llave(uuid) from public, anon, authenticated, service_role, postgres;
+revoke all on function public.deshacer_tarjeta_del_cruce(uuid,uuid) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.editar_handicap_inscrito(uuid,numeric,numeric,boolean,numeric,jsonb,jsonb) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.editar_jugadores_skins(uuid,jsonb,jsonb) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.eliminar_cuenta(uuid) from public, anon, authenticated, service_role, postgres;
@@ -7240,6 +7289,8 @@ grant EXECUTE on function public.descartar_ronda_libre(text) to postgres;
 grant EXECUTE on function public.descartar_ronda_libre(text) to service_role;
 grant EXECUTE on function public.deshacer_avance_llave(uuid) to postgres;
 grant EXECUTE on function public.deshacer_avance_llave(uuid) to service_role;
+grant EXECUTE on function public.deshacer_tarjeta_del_cruce(uuid,uuid) to postgres;
+grant EXECUTE on function public.deshacer_tarjeta_del_cruce(uuid,uuid) to service_role;
 grant EXECUTE on function public.editar_handicap_inscrito(uuid,numeric,numeric,boolean,numeric,jsonb,jsonb) to postgres;
 grant EXECUTE on function public.editar_handicap_inscrito(uuid,numeric,numeric,boolean,numeric,jsonb,jsonb) to service_role;
 grant EXECUTE on function public.editar_jugadores_skins(uuid,jsonb,jsonb) to postgres;
