@@ -138,12 +138,18 @@ Decididas por Juanjo (20-dic):
    «se marcan como par» en ese caso. Necesita saber en el scorer que la tarjeta es de un cruce (`tournament_bracket_matches`
    por `group_id` tiene lectura pública; en una base sin la tabla, fallar a «no es llave»). PR propio, zona crítica
    (scorer), con Fable. El cierre del torneo, el forzado y el del admin NO rellenan: ahí un match sin terminar va al comité.
+   **Bloqueo con test:** `src/__tests__/bloqueos-de-la-llave.test.ts` se salta con `LLAVES_DE_MATCH_PLAY_VISIBLES`
+   apagado; el PR que lo encienda lo corre y falla (comprobado: `expected [] to deeply equal [11..18]`) hasta que el
+   scorer no rellene un cruce sin terminar. Ese mismo PR propio cubre el reintento del aviso de /api/push/round-update.
 2. **Golpes tardíos o corrección de una tarjeta cerrada después del avance** (`/api/admin/rondas-libres/[id]/scores`,
    golpes tardíos con sello): la reconciliación solo mira cruces SIN ganador, así que una corrección que cambia el
    ganador no se refleja ni falla: la llave queda con el ganador viejo en silencio. 4b: al corregir/aceptar golpes de
    una tarjeta de cruce con ganador, si el motor da otro ganador y el cruce siguiente no tiene golpes, `deshacer_avance_llave`
    y reconciliar; si ya tiene golpes, avisar al comité (nunca reescribir solo).
-3. **`colocar_inscrito_en_grupo` no conoce la llave.** Toma `grupos:<torneo>` → `tournaments FOR UPDATE`, sin
+3. **`colocar_inscrito_en_grupo` no conoce la llave** (verificado en la 2ª revisión: hoy sus tres caminos pasan por
+   `colocarInscrito`, que ya rechaza con `grupos-de-la-llave` si `juegaConLlave` + llave armada; y
+   `assignPlayerToGroup` es del cliente, que los triggers `grupos_fijos_*` cortan con el torneo empezado. Lo de abajo
+   queda para quien llame a la RPC sin pasar por `colocarInscrito`). Toma `grupos:<torneo>` → `tournaments FOR UPDATE`, sin
    `bloquear_llave`. No hay inversión con las RPC de la llave (todas: `bloquear_llave` → `grupos:` → fila), pero en un
    torneo con llave (a) un jugador que avanzó está en dos grupos y colocarlo falla con «el inscrito está en más de un
    grupo», y (b) podría mover a alguien dentro o fuera del grupo de un cruce y descuadrar cruce y tarjeta. 4b (o el PR
@@ -156,3 +162,15 @@ Decididas por Juanjo (20-dic):
 5. **Tabla de SI del cruce (P2-5):** se fija después de enlazar la tarjeta porque `fijarTablaDeSiDelMatch` lee el tee
    de cada jugador por el enlace del grupo. Ventana de milisegundos con la SI de la ronda; si falla, la tarjeta se
    deshace. Cerrarla del todo exige que `fijarTablaDeSiDelMatch` reciba los jugadores en vez de leerlos.
+6. **El cierre forzado del admin (`/api/admin/actions/force-close`) finaliza toda tarjeta `en_curso` creada hace más de
+   24 h.** Un cruce de ronda 1 nace con el inicio del torneo: si se juega días después y el admin fuerza el cierre
+   antes, su tarjeta queda cerrada sin terminar y el cruce va al comité (no avanza solo, pero tampoco se juega). PR 7 /
+   panel: excluir las tarjetas de cruces de llave del forzado, o contar el plazo desde el primer golpe.
+7. **Tarjeta a medio armar (2ª revisión, cerrado en 4a):** la reconciliación ya no la borra por edad; la suelta la RPC
+   `deshacer_tarjeta_del_cruce` solo si sigue en curso, sin un golpe y con el grupo de 2 (bajo `bloquear_llave`, en la
+   misma transacción del borrado). Si no, el cruce va al comité.
+8. **Duración de `after()`:** las rutas que agendan el avance (round-update, force-close, admin de rondas, cierre del
+   torneo en /api/game) no fijan `maxDuration`: con Fluid Compute el tope es 300 s y un cuadro de 64 en el peor caso
+   son decenas de segundos. Si se corta, la próxima pasada sigue (idempotente).
+9. **Doble embed verificado contra la base de pruebas (20-dic):** `tournament_groups → tournaments(bracket_mode),
+   tournament_bracket_matches(ganador_player_id)` resuelve; el grupo con cruce trae el objeto y el sin cruce, `null`.
