@@ -1,9 +1,10 @@
-import { NextResponse } from 'next/server'
+import { after, NextResponse } from 'next/server'
 import { createClient } from '@/utils/supabase/server'
 import { createAdminClient } from '@/lib/supabaseAdmin'
 import { isAdmin } from '@/lib/admin'
 import { captureError } from '@/lib/error-tracking'
 import { pushRoundUpdate } from '@/lib/push/round-update'
+import { avanzarLlaveTrasCerrarTarjetas } from '@/lib/data/tournaments/llave-reconciliar'
 export const dynamic = 'force-dynamic'
 
 export async function POST() {
@@ -19,7 +20,7 @@ export async function POST() {
     .update({ estado: 'finalizada' })
     .eq('estado', 'en_curso')
     .lt('created_at', cutoff)
-    .select('id, codigo')
+    .select('id, codigo, formato_juego')
 
   if (error) return NextResponse.json({ error: 'Error al procesar la solicitud. Intenta de nuevo.' }, { status: 500 })
 
@@ -30,6 +31,11 @@ export async function POST() {
   await Promise.allSettled((data ?? []).map(r =>
     pushRoundUpdate(admin, r.codigo as string, undefined, undefined, { skipTournamentFanOut: true }).catch(err =>
       captureError(err, { context: 'push.round-update.force-close', meta: { codigo: r.codigo } }))))
+
+  // Una tarjeta de un cruce de llave que se cierra así también avanza la llave (match terminado con ganador; uno
+  // abandonado queda para el comité). Después de responder: nunca frena el cierre.
+  const tarjetas = (data ?? []).map((r) => ({ rondaId: r.id as string, formato: (r.formato_juego as string | null) ?? null, estado: 'finalizada' }))
+  after(() => avanzarLlaveTrasCerrarTarjetas(admin, tarjetas))
 
   await admin.from('analytics_events').insert({
     event_type: 'admin_action',
