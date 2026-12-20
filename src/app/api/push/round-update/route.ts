@@ -44,6 +44,7 @@ import { loadRoundAccess, loadRoundForPush, isRoundParticipant, isRoundPlayer } 
 import { fetchIsRondaManager } from '@/lib/data/ronda-manager'
 import { needsRetry, pushRoundUpdate } from '@/lib/push/round-update'
 import { esRondaCerrada } from '@/golf/ronda-libre/estado-ronda'
+import { avanzarLlaveTrasCerrarTarjeta } from '@/lib/data/tournaments/llave-reconciliar'
 
 export const dynamic = 'force-dynamic'
 
@@ -106,6 +107,10 @@ export async function POST(request: NextRequest) {
     if (!snapshot) {
       return NextResponse.json({ error: 'Ronda no encontrada' }, { status: 404 })
     }
+
+    // La tarjeta de un cruce de una llave que se acaba de cerrar: el servidor avanza la llave (después del commit del
+    // cierre, en su propia transacción). Nunca lanza ni cambia la respuesta; sin match play, ni una consulta.
+    await avanzarLlaveTrasCerrarTarjeta(admin, { rondaId: access.rondaId, formato: snapshot.formato, estado: access.estado })
 
     const result = await pushRoundUpdate(admin, codigo, undefined, snapshot)
     if (result.status === 'not_found') {
