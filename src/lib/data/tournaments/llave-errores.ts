@@ -3,8 +3,11 @@
 // Lo que el organizador lee cuando la llave le impide borrar o mover a un inscrito. Módulo aparte de `llave.ts` (que
 // importa la lectura del inicio, de servidor) porque `deletePlayer` corre también en el cliente (`usePlayers`).
 
-/** Borrar a quien está en la llave (FK NO ACTION de los cruces) da 23503: el organizador lee qué hacer. */
-export const MENSAJE_JUGADOR_EN_LA_LLAVE = 'Este jugador está en la llave. Vuelve a armarla sin él antes de borrarlo.'
+/**
+ * Borrar a quien está en la llave (FK NO ACTION de los cruces) da 23503: el organizador lee qué hacer. Re-armar no
+ * sirve (el armado toma a todos los aprobados): hay que desarmarla, desde la pestaña Llave (PR 6 del plan).
+ */
+export const MENSAJE_JUGADOR_EN_LA_LLAVE = 'Este jugador está en la llave. Para borrarlo hay que desarmar la llave, desde la pestaña Llave.'
 
 /** Lo mismo con el torneo en juego: la llave ya no se re-arma, así que quien no sigue sale con WD. */
 export const MENSAJE_JUGADOR_EN_LA_LLAVE_EN_JUEGO = 'Este jugador está en la llave: no se puede borrar con el torneo en juego. Retíralo con WD.'
