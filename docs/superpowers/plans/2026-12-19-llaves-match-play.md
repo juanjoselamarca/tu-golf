@@ -36,6 +36,8 @@ Migración A (zona crítica):
 - Prueba SQL `scripts/ci/pruebas-sql/llave-match-play.sql`, rollback, schema.sql.
 
 Reglas: byes a los mejores sembrados, tamaño = siguiente potencia de 2, el cruce con bye nace decidido y sin tarjeta.
+Toda decisión que no es bye exige los dos jugadores puestos (CHECK `decidido_con_rival`, también walkover y retiro): un cruce
+decidido nunca tiene un lado por llenar.
 Empate al 18 = D1. Plazos informativos (nunca walkover automático). Walkover/retiro los adjudica el organizador; un WD por
 `/api/game` adjudica el match del jugador en la misma acción; la adjudicación manda sobre los golpes (`copa-match-play.ts:38`).
 
@@ -91,7 +93,9 @@ Decididas por Juanjo (20-dic):
 
 ## Anotado en la revisión del PR 1 (para PR 2–4)
 - Migración A: CHECKs `player_a_id <> player_b_id`, `player_x_id IS NULL OR siembra_x IS NOT NULL`, `decision <> 'bye' OR (ronda = 1 AND ((player_a_id IS NULL) <> (player_b_id IS NULL)))`, para que el esquema nunca acepte una fila que `llaveDesdeFilas` rechace. `avanzar_llave` rechaza `p_decision = 'bye'`.
-- Cruce desierto (los dos se retiran): el rival del cruce siguiente avanza por `walkover` con un lado nulo, nunca `bye`.
+- Cruce desierto (los dos se retiran): se resuelve en dos adjudicaciones, nunca con un lado nulo. El comité adjudica el cruce
+  anterior a uno de los dos (retiro del otro) y después da `walkover` a su rival en el cruce siguiente. Nunca `bye`.
+  (Revisión del PR 2: un walkover con un lado nulo dejaba que el ganador tardío del cruce anterior cayera en un cruce ya decidido.)
 - PR 3: leer todas las filas del torneo sin paginar; re-armar = borrar + insertar en una transacción.
 - Prueba SQL del PR 2: el ganador figura en el cruce siguiente; nadie en dos cruces de ronda 1.
 - PR 4: el WD de quien espera rival no se adjudica hasta que el rival exista. Quien arme `jugadores {a,b}` en orden de tarjeta lleva el test de orden inverso al cruce.

@@ -61,7 +61,12 @@ CREATE TABLE IF NOT EXISTS public.tournament_bracket_matches (
     ganador_player_id IS NULL
     OR ganador_player_id IS NOT DISTINCT FROM player_a_id
     OR ganador_player_id IS NOT DISTINCT FROM player_b_id),
-  CONSTRAINT tournament_bracket_matches_ganador_y_decision CHECK ((ganador_player_id IS NULL) = (decision IS NULL))
+  CONSTRAINT tournament_bracket_matches_ganador_y_decision CHECK ((ganador_player_id IS NULL) = (decision IS NULL)),
+  -- Toda decisión que no es bye se toma con los dos jugadores puestos (también walkover y retiro). Así un cruce
+  -- decidido nunca tiene un lado por llenar. El cruce desierto (los dos se retiran) son dos adjudicaciones: el comité
+  -- adjudica el cruce anterior a uno de los dos y después da walkover a su rival.
+  CONSTRAINT tournament_bracket_matches_decidido_con_rival CHECK (
+    decision IS NULL OR decision = 'bye' OR (player_a_id IS NOT NULL AND player_b_id IS NOT NULL))
 );
 
 CREATE INDEX IF NOT EXISTS idx_tournament_bracket_matches_tournament ON public.tournament_bracket_matches (tournament_id);
@@ -143,8 +148,8 @@ BEGIN
   END IF;
 
   IF v_m.ganador_player_id IS NULL THEN
-    -- Jugado o desempate exigen rival; walkover o retiro no (cruce desierto: el rival que queda avanza).
-    IF p_decision IN ('jugado', 'desempate') AND (v_m.player_a_id IS NULL OR v_m.player_b_id IS NULL) THEN
+    -- Toda decisión exige a los dos jugadores (CHECK decidido_con_rival): un cruce desierto son dos adjudicaciones.
+    IF v_m.player_a_id IS NULL OR v_m.player_b_id IS NULL THEN
       RAISE EXCEPTION 'avanzar_llave: % sin rival', p_decision USING ERRCODE = '22023';
     END IF;
     UPDATE public.tournament_bracket_matches
@@ -171,6 +176,10 @@ BEGIN
   v_lado_a := v_m.posicion % 2 = 0;
   IF v_lado_a THEN
     IF v_s.player_a_id IS NULL THEN
+      -- Defensa: un cruce decidido no recibe jugador (el CHECK ya lo impide; esto da el error claro).
+      IF v_s.ganador_player_id IS NOT NULL THEN
+        RAISE EXCEPTION 'avanzar_llave: el cruce siguiente ya está decidido' USING ERRCODE = 'P0003';
+      END IF;
       UPDATE public.tournament_bracket_matches SET player_a_id = p_ganador, siembra_a = v_siembra WHERE id = v_s.id;
       v_s.player_a_id := p_ganador;
       v_cambio := true;
@@ -179,6 +188,10 @@ BEGIN
     END IF;
   ELSE
     IF v_s.player_b_id IS NULL THEN
+      -- Defensa: un cruce decidido no recibe jugador (el CHECK ya lo impide; esto da el error claro).
+      IF v_s.ganador_player_id IS NOT NULL THEN
+        RAISE EXCEPTION 'avanzar_llave: el cruce siguiente ya está decidido' USING ERRCODE = 'P0003';
+      END IF;
       UPDATE public.tournament_bracket_matches SET player_b_id = p_ganador, siembra_b = v_siembra WHERE id = v_s.id;
       v_s.player_b_id := p_ganador;
       v_cambio := true;

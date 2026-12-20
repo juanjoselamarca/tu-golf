@@ -5,8 +5,9 @@
 --   · permisos: anon sin nada; authenticated lee y no escribe (42501); las dos funciones solo service_role,
 --     SECURITY DEFINER con search_path fijo; RLS encendido;
 --   · avanzar: el ganador queda en su lado del cruce siguiente CON su siembra; avanzar dos veces no cambia nada;
---     otro ganador = P0003; 'bye' o un ganador que no juega = 22023; 'jugado' sin rival = 22023, walkover sí (cruce
---     desierto); la final devuelve cruce_siguiente NULL;
+--     otro ganador = P0003; 'bye' o un ganador que no juega = 22023; cualquier decisión sin rival = 22023 (el cruce
+--     desierto son dos adjudicaciones); un cruce siguiente ya decidido no recibe jugador (P0003); la final devuelve
+--     cruce_siguiente NULL;
 --   · deshacer: con golpes en la tarjeta del cruce siguiente = P0003; sin golpes saca al ganador y su siembra del
 --     siguiente, suelta su grupo y lo devuelve;
 --   · los CHECK y el guard rechazan lo que `llaveDesdeFilas` rechaza: a = b, bye fuera de ronda 1 o con dos
@@ -26,6 +27,8 @@ INSERT INTO auth.users (id, email, raw_user_meta_data) VALUES
   ('a9b00000-0000-4000-8000-000000000013', 'j3-llave@prueba.test', '{"name":"Jugador 3"}'),
   ('a9b00000-0000-4000-8000-000000000014', 'j4-llave@prueba.test', '{"name":"Jugador 4"}'),
   ('a9b00000-0000-4000-8000-000000000015', 'j5-llave@prueba.test', '{"name":"Jugador 5"}'),
+  ('a9b00000-0000-4000-8000-000000000017', 'j7-llave@prueba.test', '{"name":"Jugador 7"}'),
+  ('a9b00000-0000-4000-8000-000000000018', 'j8-llave@prueba.test', '{"name":"Jugador 8"}'),
   ('a9b00000-0000-4000-8000-000000000019', 'j9-llave@prueba.test', '{"name":"Jugador 9"}');
 
 INSERT INTO public.tournaments (id, name, slug, organizer_id, date_start, status, bracket_mode) VALUES
@@ -38,6 +41,8 @@ INSERT INTO public.players (id, tournament_id, player_name, handicap_at_registra
   ('c9b00000-0000-4000-8000-000000000003', 'd9b00000-0000-4000-8000-000000000001', 'Jugador 3', 8, 'approved', 'a9b00000-0000-4000-8000-000000000013'),
   ('c9b00000-0000-4000-8000-000000000004', 'd9b00000-0000-4000-8000-000000000001', 'Jugador 4', 11, 'approved', 'a9b00000-0000-4000-8000-000000000014'),
   ('c9b00000-0000-4000-8000-000000000005', 'd9b00000-0000-4000-8000-000000000001', 'Jugador 5', 14, 'approved', 'a9b00000-0000-4000-8000-000000000015'),
+  ('c9b00000-0000-4000-8000-000000000007', 'd9b00000-0000-4000-8000-000000000002', 'Jugador 7', 18, 'approved', 'a9b00000-0000-4000-8000-000000000017'),
+  ('c9b00000-0000-4000-8000-000000000008', 'd9b00000-0000-4000-8000-000000000002', 'Jugador 8', 19, 'approved', 'a9b00000-0000-4000-8000-000000000018'),
   ('c9b00000-0000-4000-8000-000000000009', 'd9b00000-0000-4000-8000-000000000002', 'Jugador 9', 20, 'approved', 'a9b00000-0000-4000-8000-000000000019');
 
 -- Ronda 1: 1-bye, 4-5, 2-bye, 3-bye. Ronda 2 ya trae a los que pasaron por bye (lo hace el armado, no avanzar_llave).
@@ -243,20 +248,34 @@ DO $$ BEGIN
 EXCEPTION WHEN SQLSTATE '22023' THEN RAISE NOTICE 'OK deshacer un bye -> 22023';
 END $$;
 
--- ── Cruce desierto y final ───────────────────────────────────────────────────────────────────────────────────
--- Los dos de 4-5 se retiraron: la semifinal 1 tiene solo a Jugador 1. Jugado sin rival no; walkover sí.
-DO $$ BEGIN
-  PERFORM public.avanzar_llave('f9b00000-0000-4000-8000-000000000020', 'c9b00000-0000-4000-8000-000000000001', 'jugado', NULL, NULL);
-  RAISE EXCEPTION 'FALLA: avanzar aceptó jugado sin rival';
-EXCEPTION WHEN SQLSTATE '22023' THEN RAISE NOTICE 'OK avanzar jugado sin rival -> 22023';
+-- ── Toda decisión exige a los dos jugadores; la final ─────────────────────────────────────────────────────────
+-- La semifinal 1 tiene solo a Jugador 1 (se deshizo el 4-5). Ni jugado ni walkover: un cruce decidido con un lado
+-- vacío recibiría después al ganador del 4-5. El cruce desierto son dos adjudicaciones (el 4-5 a uno, luego walkover).
+DO $$
+DECLARE d text;
+BEGIN
+  FOREACH d IN ARRAY ARRAY['jugado', 'walkover', 'retiro', 'desempate'] LOOP
+    BEGIN
+      PERFORM public.avanzar_llave('f9b00000-0000-4000-8000-000000000020', 'c9b00000-0000-4000-8000-000000000001', d, NULL, NULL);
+      RAISE EXCEPTION 'FALLA: avanzar aceptó % sin rival', d;
+    EXCEPTION WHEN SQLSTATE '22023' THEN NULL;
+    END;
+  END LOOP;
+  RAISE NOTICE 'OK avanzar sin rival (jugado, walkover, retiro, desempate) -> 22023';
 END $$;
 
 DO $$
 DECLARE r jsonb;
 BEGIN
+  -- Los dos de 4-5 se retiran: el comité adjudica el 4-5 a Jugador 5 (retiro de 4) y después walkover a Jugador 1.
+  r := public.avanzar_llave('f9b00000-0000-4000-8000-000000000011', 'c9b00000-0000-4000-8000-000000000005', 'retiro', NULL, NULL);
+  IF (r->>'completo')::boolean IS NOT TRUE OR NOT EXISTS (SELECT 1 FROM public.tournament_bracket_matches
+       WHERE id = 'f9b00000-0000-4000-8000-000000000020' AND player_b_id = 'c9b00000-0000-4000-8000-000000000005' AND siembra_b = 5) THEN
+    RAISE EXCEPTION 'FALLA: el retiro no dejó a Jugador 5 (siembra 5) en la semifinal 1: %', r;
+  END IF;
   r := public.avanzar_llave('f9b00000-0000-4000-8000-000000000020', 'c9b00000-0000-4000-8000-000000000001', 'walkover', NULL, NULL);
   IF r->>'cruce_siguiente' IS DISTINCT FROM 'f9b00000-0000-4000-8000-000000000030' OR (r->>'completo')::boolean IS NOT FALSE THEN
-    RAISE EXCEPTION 'FALLA: walkover del cruce desierto devolvió %', r;
+    RAISE EXCEPTION 'FALLA: el walkover de la semifinal 1 devolvió %', r;
   END IF;
   r := public.avanzar_llave('f9b00000-0000-4000-8000-000000000021', 'c9b00000-0000-4000-8000-000000000003', 'desempate', 'D1', NULL);
   IF (r->>'completo')::boolean IS NOT TRUE THEN
@@ -271,8 +290,34 @@ BEGIN
   IF r->'cruce_siguiente' <> 'null'::jsonb OR (r->>'cambio')::boolean IS NOT TRUE THEN
     RAISE EXCEPTION 'FALLA: la final devolvió %', r;
   END IF;
-  RAISE NOTICE 'OK walkover de un cruce desierto, desempate a la final y la final sin cruce siguiente';
+  -- Idempotente aunque el cruce siguiente ya esté decidido: el mismo ganador ya está en su lado.
+  r := public.avanzar_llave('f9b00000-0000-4000-8000-000000000021', 'c9b00000-0000-4000-8000-000000000003', 'desempate', 'D1', NULL);
+  IF (r->>'cambio')::boolean IS NOT FALSE THEN
+    RAISE EXCEPTION 'FALLA: repetir el avance con la final decidida cambió algo: %', r;
+  END IF;
+  RAISE NOTICE 'OK desierto en dos adjudicaciones (retiro + walkover), desempate, final; repetir con la final decidida = no-op';
 END $$;
+
+-- Defensa de avanzar_llave por si el CHECK decidido_con_rival faltara: un cruce siguiente decidido con un lado vacío
+-- no recibe jugador (P0003). Se quita el CHECK dentro del bloque; el EXCEPTION lo devuelve.
+RESET ROLE;
+DO $$ BEGIN
+  ALTER TABLE public.tournament_bracket_matches DROP CONSTRAINT tournament_bracket_matches_decidido_con_rival;
+  INSERT INTO public.tournament_bracket_matches
+    (id, tournament_id, ronda, posicion, player_a_id, siembra_a, player_b_id, siembra_b, ganador_player_id, decision) VALUES
+    ('f9b00000-0000-4000-8000-000000000910', 'd9b00000-0000-4000-8000-000000000002', 1, 0, 'c9b00000-0000-4000-8000-000000000009', 1, 'c9b00000-0000-4000-8000-000000000008', 4, NULL, NULL),
+    ('f9b00000-0000-4000-8000-000000000911', 'd9b00000-0000-4000-8000-000000000002', 1, 1, 'c9b00000-0000-4000-8000-000000000007', 2, NULL, NULL, 'c9b00000-0000-4000-8000-000000000007', 'bye'),
+    ('f9b00000-0000-4000-8000-000000000920', 'd9b00000-0000-4000-8000-000000000002', 2, 0, NULL, NULL, 'c9b00000-0000-4000-8000-000000000007', 2, 'c9b00000-0000-4000-8000-000000000007', 'walkover');
+  PERFORM public.avanzar_llave('f9b00000-0000-4000-8000-000000000910', 'c9b00000-0000-4000-8000-000000000009', 'jugado', NULL, NULL);
+  RAISE EXCEPTION 'FALLA: avanzar metió un jugador en un cruce ya decidido';
+EXCEPTION WHEN SQLSTATE 'P0003' THEN RAISE NOTICE 'OK avanzar a un cruce siguiente ya decidido -> P0003 (defensa)';
+END $$;
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'tournament_bracket_matches_decidido_con_rival') THEN
+    RAISE EXCEPTION 'FALLA: el CHECK decidido_con_rival no volvió';
+  END IF;
+END $$;
+SET LOCAL ROLE service_role;
 
 DO $$ BEGIN
   PERFORM public.deshacer_avance_llave('f9b00000-0000-4000-8000-000000000020');
@@ -287,12 +332,13 @@ DECLARE
     ['a = b',                  $q$INSERT INTO public.tournament_bracket_matches (tournament_id, ronda, posicion, player_a_id, siembra_a, player_b_id, siembra_b) VALUES ('d9b00000-0000-4000-8000-000000000002', 1, 0, 'c9b00000-0000-4000-8000-000000000009', 1, 'c9b00000-0000-4000-8000-000000000009', 2)$q$, 'no_contra_si_mismo'],
     ['bye en ronda 2',         $q$INSERT INTO public.tournament_bracket_matches (tournament_id, ronda, posicion, player_a_id, siembra_a, ganador_player_id, decision) VALUES ('d9b00000-0000-4000-8000-000000000002', 2, 0, 'c9b00000-0000-4000-8000-000000000009', 1, 'c9b00000-0000-4000-8000-000000000009', 'bye')$q$, '_bye$'],
     ['bye con dos jugadores',  $q$UPDATE public.tournament_bracket_matches SET ganador_player_id = 'c9b00000-0000-4000-8000-000000000004', decision = 'bye' WHERE id = 'f9b00000-0000-4000-8000-000000000011'$q$, '_bye$'],
-    ['ganador que no juega',   $q$UPDATE public.tournament_bracket_matches SET ganador_player_id = 'c9b00000-0000-4000-8000-000000000005', decision = 'walkover' WHERE id = 'f9b00000-0000-4000-8000-000000000020'$q$, 'ganador_juega'],
+    ['walkover sin rival',     $q$UPDATE public.tournament_bracket_matches SET ganador_player_id = 'c9b00000-0000-4000-8000-000000000001', decision = 'walkover' WHERE id = 'f9b00000-0000-4000-8000-000000000010'$q$, 'decidido_con_rival'],
+    ['ganador que no juega',   $q$UPDATE public.tournament_bracket_matches SET ganador_player_id = 'c9b00000-0000-4000-8000-000000000004', decision = 'walkover' WHERE id = 'f9b00000-0000-4000-8000-000000000020'$q$, 'ganador_juega'],
     ['jugador sin siembra',    $q$UPDATE public.tournament_bracket_matches SET siembra_a = NULL WHERE id = 'f9b00000-0000-4000-8000-000000000011'$q$, '_siembra_a$'],
     ['siembra sin jugador',    $q$UPDATE public.tournament_bracket_matches SET siembra_b = 9 WHERE id = 'f9b00000-0000-4000-8000-000000000010'$q$, '_siembra_b$'],
     ['siembra 65',             $q$UPDATE public.tournament_bracket_matches SET siembra_a = 65 WHERE id = 'f9b00000-0000-4000-8000-000000000011'$q$, 'siembra_a_check'],
     ['decisión desconocida',   $q$UPDATE public.tournament_bracket_matches SET decision = 'abandono' WHERE id = 'f9b00000-0000-4000-8000-000000000030'$q$, 'decision_check'],
-    ['ganador sin decisión',   $q$UPDATE public.tournament_bracket_matches SET ganador_player_id = 'c9b00000-0000-4000-8000-000000000004' WHERE id = 'f9b00000-0000-4000-8000-000000000011'$q$, 'ganador_y_decision'],
+    ['ganador sin decisión',   $q$UPDATE public.tournament_bracket_matches SET decision = NULL WHERE id = 'f9b00000-0000-4000-8000-000000000011'$q$, 'ganador_y_decision'],
     ['posición fuera',         $q$INSERT INTO public.tournament_bracket_matches (tournament_id, ronda, posicion) VALUES ('d9b00000-0000-4000-8000-000000000002', 2, 16)$q$, 'posicion_en_el_cuadro'],
     ['ronda 7',                $q$INSERT INTO public.tournament_bracket_matches (tournament_id, ronda, posicion) VALUES ('d9b00000-0000-4000-8000-000000000002', 7, 0)$q$, '(ronda_check|posicion_en_el_cuadro)'],
     ['modo de llave inválido', $q$UPDATE public.tournaments SET bracket_mode = 'round_robin' WHERE id = 'd9b00000-0000-4000-8000-000000000002'$q$, 'bracket_mode_check'],
