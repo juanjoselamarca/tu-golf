@@ -5,6 +5,7 @@ import { isAdmin } from '@/lib/admin'
 import { z } from 'zod'
 import { TOURNAMENT_STATUSES } from '@/lib/data/tournaments/status'
 import { captureError } from '@/lib/error-tracking'
+import { esTablaAusente } from '@/lib/data/pg-errors'
 export const dynamic = 'force-dynamic'
 
 const tournamentPatchSchema = z.object({
@@ -111,7 +112,7 @@ export async function DELETE(
     // Primero la llave de match play (sus cruces apuntan a players sin cascade). PGRST205 = la tabla todavía no
     // existe en esta base (migración 20261220120000 sin aplicar): no hay llave que borrar.
     const { error: errorLlave } = await admin.from('tournament_bracket_matches').delete().eq('tournament_id', id)
-    if (errorLlave && errorLlave.code !== 'PGRST205') void captureError(errorLlave, { context: 'api.admin.tournaments.delete.llave', level: 'warning', meta: { tournamentId: id } })
+    if (errorLlave && !esTablaAusente(errorLlave)) void captureError(errorLlave, { context: 'api.admin.tournaments.delete.llave', level: 'warning', meta: { tournamentId: id } })
     // Si falla (p. ej. 23503: el jugador está en una llave), el DELETE de tournaments de abajo lo arrastra igual por
     // el cascade: se registra y se sigue, como antes.
     const { error: errorJugadores } = await admin.from('players').delete().eq('tournament_id', id)
