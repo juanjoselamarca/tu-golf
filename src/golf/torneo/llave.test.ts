@@ -282,27 +282,29 @@ describe('llaveDesdeFilas', () => {
   it('ida y vuelta: las filas de armarLlave reconstruyen la misma llave, en cualquier orden', () => {
     for (const n of [2, 3, 5, 8, 13, 64]) {
       const llave = armarLlave(ids(n))
-      expect(llaveDesdeFilas([...aFilas(llave)].reverse(), n)).toEqual(llave)
+      expect(llaveDesdeFilas([...aFilas(llave)].reverse())).toEqual(llave)
     }
   })
 
   it('con un avance y la final decidida, el campeón sale de la reconstrucción', () => {
     const filas = aFilas(armarLlave(ids(2)))
     filas[0] = { ...filas[0], ganador: 'j2', decision: 'desempate' }
-    expect(campeonDeLaLlave(llaveDesdeFilas(filas, 2))).toBe('j2')
+    expect(campeonDeLaLlave(llaveDesdeFilas(filas))).toBe('j2')
   })
 
   it('lanza con la base inconsistente', () => {
     const base = aFilas(armarLlave(ids(5)))
     const con = (i: number, cambio: Partial<FilaDelCruce>) => base.map((f, k) => (k === i ? { ...f, ...cambio } : f))
-    expect(() => llaveDesdeFilas(base.slice(1), 5)).toThrow(/cruces/) // falta uno
-    expect(() => llaveDesdeFilas([...base, base[0]], 5)).toThrow(/repetido/)
-    expect(() => llaveDesdeFilas(con(0, { posicion: 9 }), 5)).toThrow(/fuera del cuadro/)
-    expect(() => llaveDesdeFilas(con(1, { ganador: 'j4' }), 5)).toThrow(/no van juntos/)
-    expect(() => llaveDesdeFilas(con(1, { ganador: 'j9', decision: 'jugado' }), 5)).toThrow(/no juega/)
-    expect(() => llaveDesdeFilas(con(1, { ganador: 'j4', decision: 'sorteo' }), 5)).toThrow(/desconocida/)
-    expect(() => llaveDesdeFilas(con(1, { siembraA: null }), 5)).toThrow(/siembra/)
-    expect(() => llaveDesdeFilas(base, 9)).toThrow(/cruces/) // 9 jugadores = cuadro de 16
-    expect(() => llaveDesdeFilas(base, 1)).toThrow(/al menos 2/)
+    expect(() => llaveDesdeFilas(base.slice(1))).toThrow(/no forman un cuadro/) // falta uno: 6 cruces
+    expect(() => llaveDesdeFilas([])).toThrow(/no forman un cuadro/)
+    // 15 cruces = cuadro de 16, pero uno repetido deja otro lugar sin cruce.
+    const de16 = aFilas(armarLlave(ids(9)))
+    expect(() => llaveDesdeFilas([...de16.slice(0, 14), de16[0]])).toThrow(/repetido/)
+    expect(() => llaveDesdeFilas(aFilas(armarLlave(ids(64))).concat(aFilas(armarLlave(ids(64))).slice(0, 64)))).toThrow(/hasta 64/)
+    expect(() => llaveDesdeFilas(con(0, { posicion: 9 }))).toThrow(/fuera del cuadro/)
+    expect(() => llaveDesdeFilas(con(1, { ganador: 'j4' }))).toThrow(/no van juntos/)
+    expect(() => llaveDesdeFilas(con(1, { ganador: 'j9', decision: 'jugado' }))).toThrow(/no juega/)
+    expect(() => llaveDesdeFilas(con(1, { ganador: 'j4', decision: 'sorteo' }))).toThrow(/desconocida/)
+    expect(() => llaveDesdeFilas(con(1, { siembraA: null }))).toThrow(/siembra/)
   })
 })

@@ -213,21 +213,24 @@ export interface FilaDelCruce {
 }
 
 /**
- * Reconstruye la llave desde sus filas y la cantidad de jugadores sembrados. Valida lo mismo que el esquema y el
- * cuadro: cantidad válida (`motivoLlave`), un cruce por (ronda, posición) dentro del cuadro y ninguno de menos,
- * jugador con su siembra, ganador ∈ {a, b} y ganador y decisión nulos a la vez. Lanza si la base está inconsistente:
- * una llave a medias no se muestra ni se avanza en silencio.
+ * Reconstruye la llave SOLO desde sus filas: el cuadro de N lugares tiene N − 1 cruces, así que el tamaño es
+ * `filas.length + 1` (potencia de 2, hasta `JUGADORES_MAX_DE_LA_LLAVE`). No depende de los inscritos de hoy: un
+ * retiro a mitad de la llave no la rompe. Valida lo mismo que el esquema y el cuadro: un cruce por (ronda, posición)
+ * dentro del cuadro (con el tamaño, ninguno falta), jugador con su siembra entre 1 y el tamaño, ganador ∈ {a, b} y
+ * ganador y decisión nulos a la vez. Lanza si la base está inconsistente: una llave rota no se muestra ni se avanza
+ * en silencio.
  */
-export function llaveDesdeFilas(filas: readonly FilaDelCruce[], jugadores: number): Llave {
-  const motivo = motivoLlave(jugadores)
-  if (motivo) throw new Error(motivo)
-  const tamano = tamanoDeLaLlave(jugadores)
+export function llaveDesdeFilas(filas: readonly FilaDelCruce[]): Llave {
+  const tamano = filas.length + 1
+  if (!esPotenciaDeDos(tamano) || tamano > JUGADORES_MAX_DE_LA_LLAVE) {
+    throw new Error(`Llave inconsistente: ${filas.length} cruces no forman un cuadro de hasta ${JUGADORES_MAX_DE_LA_LLAVE}.`)
+  }
   const rondas = Math.log2(tamano)
   const enCuadro = (f: FilaDelCruce) =>
     Number.isInteger(f.ronda) && Number.isInteger(f.posicion) && f.ronda >= 1 && f.ronda <= rondas && f.posicion >= 0 && f.posicion < tamano / 2 ** f.ronda
   const lado = (id: string | null, siembra: number | null, donde: string): JugadorDelCruce | null => {
     if (id == null) return null
-    if (siembra == null || !Number.isInteger(siembra) || siembra < 1 || siembra > jugadores) {
+    if (siembra == null || !Number.isInteger(siembra) || siembra < 1 || siembra > tamano) {
       throw new Error(`Llave inconsistente: siembra inválida en ${donde}.`)
     }
     return { jugadorId: id, siembra }
@@ -253,7 +256,6 @@ export function llaveDesdeFilas(filas: readonly FilaDelCruce[], jugadores: numbe
       decision: f.decision as DecisionDelCruce | null,
     })
   }
-  if (porLugar.size !== tamano - 1) throw new Error(`Llave inconsistente: hay ${porLugar.size} cruces y el cuadro de ${tamano} lleva ${tamano - 1}.`)
   const cruces = [...porLugar.values()].sort((x, y) => x.ronda - y.ronda || x.posicion - y.posicion)
   return { tamano, rondas, cruces }
 }
