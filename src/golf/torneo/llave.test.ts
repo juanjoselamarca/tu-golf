@@ -300,7 +300,10 @@ describe('llaveDesdeFilas', () => {
     // 15 cruces = cuadro de 16, pero uno repetido deja otro lugar sin cruce.
     const de16 = aFilas(armarLlave(ids(9)))
     expect(() => llaveDesdeFilas([...de16.slice(0, 14), de16[0]])).toThrow(/repetido/)
-    expect(() => llaveDesdeFilas(aFilas(armarLlave(ids(64))).concat(aFilas(armarLlave(ids(64))).slice(0, 64)))).toThrow(/hasta 64/)
+    // Un cuadro de 128 bien formado (127 cruces vacíos) pasa el tope.
+    const de128: FilaDelCruce[] = []
+    for (let r = 1; r <= 7; r++) for (let p = 0; p < 128 / 2 ** r; p++) de128.push({ ronda: r, posicion: p, a: null, b: null, siembraA: null, siembraB: null, ganador: null, decision: null })
+    expect(() => llaveDesdeFilas(de128)).toThrow(/hasta 64/)
     expect(() => llaveDesdeFilas(con(0, { posicion: 9 }))).toThrow(/fuera del cuadro/)
     expect(() => llaveDesdeFilas(con(1, { ganador: 'j4' }))).toThrow(/no van juntos/)
     expect(() => llaveDesdeFilas(con(1, { ganador: 'j9', decision: 'jugado' }))).toThrow(/no juega/)
