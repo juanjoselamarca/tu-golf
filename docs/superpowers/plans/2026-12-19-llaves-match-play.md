@@ -36,6 +36,8 @@ Migración A (zona crítica):
 - Prueba SQL `scripts/ci/pruebas-sql/llave-match-play.sql`, rollback, schema.sql.
 
 Reglas: byes a los mejores sembrados, tamaño = siguiente potencia de 2, el cruce con bye nace decidido y sin tarjeta.
+Toda decisión que no es bye exige los dos jugadores puestos (CHECK `decidido_con_rival`, también walkover y retiro): un cruce
+decidido nunca tiene un lado por llenar.
 Empate al 18 = D1. Plazos informativos (nunca walkover automático). Walkover/retiro los adjudica el organizador; un WD por
 `/api/game` adjudica el match del jugador en la misma acción; la adjudicación manda sobre los golpes (`copa-match-play.ts:38`).
 
@@ -91,7 +93,25 @@ Decididas por Juanjo (20-dic):
 
 ## Anotado en la revisión del PR 1 (para PR 2–4)
 - Migración A: CHECKs `player_a_id <> player_b_id`, `player_x_id IS NULL OR siembra_x IS NOT NULL`, `decision <> 'bye' OR (ronda = 1 AND ((player_a_id IS NULL) <> (player_b_id IS NULL)))`, para que el esquema nunca acepte una fila que `llaveDesdeFilas` rechace. `avanzar_llave` rechaza `p_decision = 'bye'`.
-- Cruce desierto (los dos se retiran): el rival del cruce siguiente avanza por `walkover` con un lado nulo, nunca `bye`.
+- Cruce desierto (los dos se retiran): se resuelve en dos adjudicaciones, nunca con un lado nulo. El comité adjudica el cruce
+  anterior a uno de los dos (retiro del otro) y después da `walkover` a su rival en el cruce siguiente. Nunca `bye`.
+  (Revisión del PR 2: un walkover con un lado nulo dejaba que el ganador tardío del cruce anterior cayera en un cruce ya decidido.)
 - PR 3: leer todas las filas del torneo sin paginar; re-armar = borrar + insertar en una transacción.
+- PR 3: antes de insertar, validar las filas con `llaveDesdeFilas`. Los CHECK de la migración A son por fila y con los topes del
+  cuadro de 64: no ven la posición ni la siembra contra el tamaño real de la llave, ni un cruce faltante.
 - Prueba SQL del PR 2: el ganador figura en el cruce siguiente; nadie en dos cruces de ronda 1.
 - PR 4: el WD de quien espera rival no se adjudica hasta que el rival exista. Quien arme `jugadores {a,b}` en orden de tarjeta lleva el test de orden inverso al cruce.
+- PR 5: `LiveView.tsx:50` declara su propia unión de `bracket_mode`; que use `ModoDeMatchPlayGuardado`
+  (`src/lib/draft/modos-de-match-play.ts`, fuente única del CHECK `tournaments_bracket_mode_check` desde el PR 2).
+- PR 3/4: los FK de `tournament_bracket_matches` a `players` son NO ACTION: borrar un inscrito que está en la llave da 23503.
+  Lo sufren `deletePlayer` (`src/lib/data/tournaments/players.ts:141`) y `colocar_inscrito_en_grupo('borrar')`
+  (`src/lib/data/tournaments/colocarInscrito.ts`): antes de iniciar, re-armar la llave sin él (o traducir el 23503 a un
+  mensaje claro); después de iniciar, el retiro es WD/adjudicación, nunca borrar. `admin/tournaments/[id]` (DELETE)
+  ya no lo ignora en silencio: registra el error y sigue, porque el DELETE de `tournaments` arrastra jugadores y cruces juntos.
+- Candado de la llave (revisión 2 y 3 del PR 2): todo UPDATE o DELETE de `tournament_bracket_matches` va por una RPC que llame a
+  `bloquear_llave` antes de tocar filas; nunca un `.update()` directo (en un UPDATE la fila se bloquea antes del trigger
+  BEFORE y el orden «torneo, después filas» se invierte). Borrar el grupo de un cruce vivo también va por RPC con el
+  candado (el FK SET NULL actualiza el cruce). El re-armado del PR 3 (borrar + insertar) es una RPC cuya primera sentencia es `bloquear_llave`. Las rutas de la llave reintentan 40P01 (deadlock_detected).
+- PR 4: el finalizador avanza la llave en una transacción aparte, después del commit del cierre de la tarjeta. Si algún
+  día va en una sola RPC, toma `bloquear_llave` antes de bloquear la ronda (`rondas_libres`), el mismo orden que
+  `deshacer_avance_llave` (torneo → cruces → tarjeta).

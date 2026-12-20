@@ -10,6 +10,14 @@ import type { MatchPlayConfig } from './types'
 
 export type ModoDeMatchPlay = MatchPlayConfig['bracket_mode']
 
+/**
+ * Los modos que guarda `tournaments.bracket_mode`. FUENTE ÚNICA del CHECK `tournaments_bracket_mode_check`
+ * (lo ata src/__tests__/canary-llave-match-play.test.ts). NULL en la base = uno contra uno de siempre. Todos contra
+ * todos no se guarda: su flag sigue apagado.
+ */
+export const MODOS_DE_MATCH_PLAY_GUARDADOS = ['one_vs_one', 'single_elimination'] as const satisfies readonly ModoDeMatchPlay[]
+export type ModoDeMatchPlayGuardado = (typeof MODOS_DE_MATCH_PLAY_GUARDADOS)[number]
+
 /** Se enciende en el PR que construye las llaves (se guardan en el torneo y el en vivo las juega). */
 export const LLAVES_DE_MATCH_PLAY_VISIBLES = false
 
