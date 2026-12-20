@@ -74,9 +74,11 @@ CREATE TABLE IF NOT EXISTS public.tournament_bracket_matches (
 
 CREATE INDEX IF NOT EXISTS idx_tournament_bracket_matches_tournament ON public.tournament_bracket_matches (tournament_id);
 
--- El candado de una llave: lo toman el guard y, ANTES de cualquier FOR UPDATE de fila, avanzar_llave y
--- deshacer_avance_llave. Siempre en ese orden (torneo, después filas), para que dos escrituras del mismo cuadro no se
--- crucen en un deadlock. La clave vive solo aquí.
+-- El candado de una llave (la clave vive solo aquí). El orden «torneo, después filas» lo garantizan avanzar_llave y
+-- deshacer_avance_llave (lo toman ANTES de su primer FOR UPDATE) y los INSERT (el guard corre antes de que exista la
+-- fila). Un UPDATE directo NO: Postgres bloquea la fila antes de que corra el trigger BEFORE, y el guard pide el
+-- candado del torneo con la fila ya tomada. Por eso todo UPDATE de la tabla va por una RPC que llame a bloquear_llave
+-- antes de tocar filas (plan, notas para PR 2–4); el guard queda como respaldo de los INSERT.
 CREATE OR REPLACE FUNCTION public.bloquear_llave(p_tournament_id uuid)
 RETURNS void
 LANGUAGE sql

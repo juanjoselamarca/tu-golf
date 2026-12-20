@@ -108,3 +108,10 @@ Decididas por Juanjo (20-dic):
   (`src/lib/data/tournaments/colocarInscrito.ts`): antes de iniciar, re-armar la llave sin él (o traducir el 23503 a un
   mensaje claro); después de iniciar, el retiro es WD/adjudicación, nunca borrar. `admin/tournaments/[id]` (DELETE)
   ya no lo ignora en silencio: registra el error y sigue, porque el DELETE de `tournaments` arrastra jugadores y cruces juntos.
+- Candado de la llave (revisión 2 del PR 2): todo UPDATE de `tournament_bracket_matches` va por una RPC que llame a
+  `bloquear_llave` antes de tocar filas; nunca un `.update()` directo (en un UPDATE la fila se bloquea antes del trigger
+  BEFORE y el orden «torneo, después filas» se invierte). Borrar el grupo de un cruce vivo también va por RPC con el
+  candado (el FK SET NULL actualiza el cruce). Las rutas de la llave reintentan 40P01 (deadlock_detected).
+- PR 4: el finalizador avanza la llave en una transacción aparte, después del commit del cierre de la tarjeta. Si algún
+  día va en una sola RPC, toma `bloquear_llave` antes de bloquear la ronda (`rondas_libres`), el mismo orden que
+  `deshacer_avance_llave` (torneo → cruces → tarjeta).
