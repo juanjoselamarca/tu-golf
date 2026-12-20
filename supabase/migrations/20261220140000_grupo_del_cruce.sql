@@ -86,7 +86,8 @@ GRANT EXECUTE ON FUNCTION public.crear_grupo_del_cruce(uuid, text, integer) TO s
 -- pudo haber jugado con ella, comprobado bajo candado y en la misma transacción que el borrado:
 --   · la tarjeta sigue enlazada a ese grupo y el grupo sigue incompleto (si no, otra pasada ya la resolvió: no-op);
 --   · la tarjeta sigue `en_curso` (cerrada: «cerrada»);
---   · ninguna fila de la tarjeta tiene anotaciones (`tarjeta_tiene_anotaciones`; con golpes: «con-golpes»);
+--   · ninguna fila ni equipo de la tarjeta tiene anotaciones (`tarjeta_tiene_anotaciones`) ni hay golpes tardíos en
+--     espera (con golpes: «con-golpes»);
 --   · el grupo tiene exactamente 2 jugadores (otro número: «jugadores»).
 -- Con cualquier motivo no borra nada: lo resuelve el comité. Candados en el orden de la llave: `bloquear_llave` →
 -- grupos del torneo → grupo → tarjeta → filas (un golpe que llega a la vez espera y después no encuentra la fila; uno
@@ -126,7 +127,10 @@ BEGIN
   IF v_estado IS DISTINCT FROM 'en_curso' THEN
     RETURN jsonb_build_object('deshecho', false, 'motivo', 'cerrada');
   END IF;
-  IF EXISTS (SELECT 1 FROM public.ronda_libre_jugadores j WHERE j.ronda_id = p_ronda_id AND public.tarjeta_tiene_anotaciones(j.scores)) THEN
+  -- Golpes en las filas, golpes tardíos en espera o golpes de equipo: cualquiera es una tarjeta jugada.
+  IF EXISTS (SELECT 1 FROM public.ronda_libre_jugadores j WHERE j.ronda_id = p_ronda_id AND public.tarjeta_tiene_anotaciones(j.scores))
+     OR EXISTS (SELECT 1 FROM public.ronda_libre_golpes_tardios t WHERE t.ronda_id = p_ronda_id)
+     OR EXISTS (SELECT 1 FROM public.ronda_equipos re WHERE re.ronda_id = p_ronda_id AND public.tarjeta_tiene_anotaciones(re.scores)) THEN
     RETURN jsonb_build_object('deshecho', false, 'motivo', 'con-golpes');
   END IF;
   SELECT count(*) INTO v_n FROM public.tournament_group_players gp WHERE gp.group_id = p_group_id;

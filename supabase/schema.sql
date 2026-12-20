@@ -2732,7 +2732,10 @@ BEGIN
   IF v_estado IS DISTINCT FROM 'en_curso' THEN
     RETURN jsonb_build_object('deshecho', false, 'motivo', 'cerrada');
   END IF;
-  IF EXISTS (SELECT 1 FROM public.ronda_libre_jugadores j WHERE j.ronda_id = p_ronda_id AND public.tarjeta_tiene_anotaciones(j.scores)) THEN
+  -- Golpes en las filas, golpes tardíos en espera o golpes de equipo: cualquiera es una tarjeta jugada.
+  IF EXISTS (SELECT 1 FROM public.ronda_libre_jugadores j WHERE j.ronda_id = p_ronda_id AND public.tarjeta_tiene_anotaciones(j.scores))
+     OR EXISTS (SELECT 1 FROM public.ronda_libre_golpes_tardios t WHERE t.ronda_id = p_ronda_id)
+     OR EXISTS (SELECT 1 FROM public.ronda_equipos re WHERE re.ronda_id = p_ronda_id AND public.tarjeta_tiene_anotaciones(re.scores)) THEN
     RETURN jsonb_build_object('deshecho', false, 'motivo', 'con-golpes');
   END IF;
   SELECT count(*) INTO v_n FROM public.tournament_group_players gp WHERE gp.group_id = p_group_id;
