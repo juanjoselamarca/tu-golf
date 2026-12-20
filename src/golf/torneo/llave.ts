@@ -14,11 +14,11 @@
  *    tiene un bye (5 jugadores: 4 contra 5 en ronda 1; 2 contra 3 ya armado en la ronda 2).
  *  - Cruce siguiente: (ronda + 1, posición / 2); par → lado A, impar → lado B.
  *  - Ganador de un match jugado: lo dice el motor (`calcularMatchPlay`) con la tarjeta cerrada, con el mismo estado
- *    de la copa (`puntosDeMatchDeCopa`). AS al último hoyo = 'empate': lo resuelve el comité (D1), nunca esta función.
+ *    (`estadoDelMatch`, el mismo de la copa). AS al último hoyo = 'empate': lo resuelve el comité (D1), nunca esta función.
  */
 
 import type { MatchResult } from '@/golf/formats/match-play'
-import { puntosDeMatchDeCopa } from '@/golf/formats/copa-match-play'
+import { estadoDelMatch } from '@/golf/formats/copa-match-play'
 import { compararParaElCruce, type JugadorParaArmar } from './armado-de-matches'
 
 /** Tope de inscritos de una llave (D6): un cuadro de 64, seis rondas. */
@@ -165,13 +165,11 @@ export function nombreDeLaRonda(ronda: number, rondas: number): string {
 /**
  * Quién ganó un match jugado: 'a' o 'b' solo si el motor lo da por terminado (4&3, 1 UP) y la tarjeta está cerrada;
  * 'empate' si terminó AS con la tarjeta cerrada (el comité decide, D1). null = sin terminar o con la tarjeta abierta
- * (un golpe mal tipeado todavía puede cambiarlo). Usa el estado de la copa: 'cerrado' es el único que cuenta.
+ * (un golpe mal tipeado todavía puede cambiarlo). Lee `estadoDelMatch`: 'cerrado' es el único que cuenta.
  */
 export function ganadorDelMatchJugado(resultado: MatchResult | null, tarjetaCerrada: boolean): LadoDelCruce | 'empate' | null {
-  if (resultado == null) return null
-  const { estado } = puntosDeMatchDeCopa({ id: '', ladoDeA: 'A', resultado, tarjetaCerrada })
-  if (estado !== 'cerrado') return null
-  return resultado.winner ?? 'empate'
+  const { estado, arriba } = estadoDelMatch(resultado, tarjetaCerrada)
+  return estado === 'cerrado' ? arriba : null
 }
 
 /** El campeón: el ganador de la final (el cruce de la última ronda); null mientras no se decide. */
