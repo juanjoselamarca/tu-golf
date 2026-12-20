@@ -61,12 +61,16 @@ export function formatosParaElegirAlEditar(formatoActual: string): FormatoElegib
   return formatoActual in FORMAT_META ? [elegible(formatoActual as FormatoJuego)] : []
 }
 
-/** Por qué no se puede cambiar el formato; null si se puede. */
+/** Un torneo de llave (`juegaConLlave(bracket_mode)`) juega match play: la llave y sus cruces dependen del formato. */
+export const MOTIVO_FORMATO_FIJO_POR_LLAVE = 'Este torneo se juega con llave: el formato queda en match play.'
+
+/** Por qué no se puede cambiar el formato; null si se puede. `conLlave`: `juegaConLlave(bracket_mode)`. */
 export function motivoDelFormatoFijo(
   formatoActual: string,
   status: string | null | undefined,
   hasScores: boolean,
   grupos: GruposConTarjeta,
+  conLlave = false,
 ): string | null {
   if (hasScores) return 'No se puede cambiar el formato después de que los jugadores comenzaron a scorear.'
   const porTarjetas = motivoDeLasTarjetasArmadas(status, hasScores, grupos)
@@ -74,6 +78,7 @@ export function motivoDelFormatoFijo(
   if (status != null && status !== 'draft') {
     return status === 'open' ? 'Para cambiar el formato, vuelve el torneo a borrador.' : 'El formato ya no se puede cambiar: el torneo empezó.'
   }
+  if (conLlave) return MOTIVO_FORMATO_FIJO_POR_LLAVE
   if (formatosParaElegirAlEditar(formatoActual).length > 1) return null
   if (isMatchPlayFormat(formatoActual)) return 'En match play el formato queda fijo: los equipos y los matches dependen de él.'
   if (isTeamFormat(formatoActual)) return 'En un torneo por equipos el formato queda fijo: las parejas dependen de él.'

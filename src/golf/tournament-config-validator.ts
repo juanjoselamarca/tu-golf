@@ -46,6 +46,9 @@ export const MENSAJE_PUNTOS_STABLEFORD_INVALIDOS =
  */
 export const MENSAJE_PUNTOS_PROPIOS_NO_DISPONIBLES = 'Los puntos propios aún no están disponibles. Elige los oficiales para seguir.'
 
+/** Publicar con llave en una base que todavía no tiene `tournaments.bracket_mode` (20261220120000). */
+export const MENSAJE_LLAVE_NO_DISPONIBLE_AL_PUBLICAR = 'Las llaves aún no están disponibles. Elige uno contra uno para seguir.'
+
 export interface ValidationError {
   code: string
   field: string

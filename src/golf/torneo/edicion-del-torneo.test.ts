@@ -3,7 +3,7 @@ import {
   errorDeLaFechaDeInicio, errorDeLosNombresDeEquipos, explicacionDelHcpPct, formatosParaElegirAlEditar, hayTarjetasArmadas, hcpPctEditable,
   MOTIVO_FIJO_POR_TARJETAS, MOTIVO_TARJETAS_SIN_LEER, motivoDeLaCanchaFija, motivoDeLaModalidadFija, motivoDeLasTarjetasArmadas,
   motivoDeLosEquiposFijos, motivoDeLosHoyosFijos,
-  motivoDelFormatoFijo,
+  motivoDelFormatoFijo, MOTIVO_FORMATO_FIJO_POR_LLAVE,
 } from './edicion-del-torneo'
 
 const valores = (f: string) => formatosParaElegirAlEditar(f).map((o) => o.value)
@@ -29,6 +29,12 @@ describe('motivoDelFormatoFijo', () => {
     expect(motivoDelFormatoFijo('stroke_play', 'draft', true, [])).toMatch(/comenzaron a scorear/)
     expect(motivoDelFormatoFijo('match_play', 'open', false, [])).toBe('Para cambiar el formato, vuelve el torneo a borrador.')
     expect(motivoDelFormatoFijo('scramble', 'in_progress', false, [])).toBe('El formato ya no se puede cambiar: el torneo empezó.')
+  })
+  it('con llave: fijo en match play, con el porqué (golpes y estado mandan antes)', () => {
+    expect(motivoDelFormatoFijo('match_play', 'draft', false, [], true)).toBe(MOTIVO_FORMATO_FIJO_POR_LLAVE)
+    expect(motivoDelFormatoFijo('stroke_play', 'draft', false, [], true)).toBe(MOTIVO_FORMATO_FIJO_POR_LLAVE)
+    expect(motivoDelFormatoFijo('match_play', 'open', false, [], true)).toBe('Para cambiar el formato, vuelve el torneo a borrador.')
+    expect(motivoDelFormatoFijo('stroke_play', 'draft', false, [], false)).toBeNull()
   })
   it('copa y equipos en borrador: fijo, con el porqué', () => {
     expect(motivoDelFormatoFijo('match_play', 'draft', false, [])).toMatch(/^En match play el formato queda fijo/)

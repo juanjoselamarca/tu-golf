@@ -23,7 +23,7 @@ import {
   type DraftForPublish,
 } from './publishDraft'
 import type { TournamentConfig } from '@/lib/draft/types'
-import { MENSAJE_PUNTOS_PROPIOS_NO_DISPONIBLES } from '@/golf/tournament-config-validator'
+import { MENSAJE_PUNTOS_PROPIOS_NO_DISPONIBLES, MENSAJE_LLAVE_NO_DISPONIBLE_AL_PUBLICAR } from '@/golf/tournament-config-validator'
 
 interface Insert { table: string; rows: unknown }
 interface Update { table: string; patch: Record<string, unknown>; filters: Array<[string, unknown]> }
@@ -223,6 +223,16 @@ describe('publishTournamentFromConfig — torneo de 2 rondas en canchas distinta
     const err = await publishTournamentFromConfig(client, config(), META).catch((e: unknown) => e)
     expect(err).toBeInstanceOf(PublishError)
     expect((err as Error).message).toBe(MENSAJE_PUNTOS_PROPIOS_NO_DISPONIBLES)
+  })
+
+  it('llave con la base sin bracket_mode: el organizador lee por qué (no se publica uno contra uno)', async () => {
+    const { client } = fakeService({
+      failOn: 'tournaments', tournamentsErrorCode: 'PGRST204',
+      tournamentsErrorMessage: "Could not find the 'bracket_mode' column of 'tournaments' in the schema cache",
+    })
+    const err = await publishTournamentFromConfig(client, config(), META).catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(PublishError)
+    expect((err as Error).message).toBe(MENSAJE_LLAVE_NO_DISPONIBLE_AL_PUBLICAR)
   })
 
   it('si falla el insert de tournaments no hay nada que compensar', async () => {

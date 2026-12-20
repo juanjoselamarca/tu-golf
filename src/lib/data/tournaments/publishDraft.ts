@@ -28,7 +28,7 @@ import type { TournamentConfig } from '@/lib/draft/types'
 import { captureError } from '@/lib/error-tracking'
 import { esColumnaAusente, esTablaAusente, isDataRejection } from '@/lib/data/pg-errors'
 import { TOURNAMENT_ADMIN_ROLE } from '@/golf/torneo/permissions'
-import { MENSAJE_PUNTOS_PROPIOS_NO_DISPONIBLES } from '@/golf/tournament-config-validator'
+import { MENSAJE_LLAVE_NO_DISPONIBLE_AL_PUBLICAR, MENSAJE_PUNTOS_PROPIOS_NO_DISPONIBLES } from '@/golf/tournament-config-validator'
 import { fichaVigenteParaGuardar } from '@/lib/data/courses'
 import { mapCategoryForInsert } from './categories'
 import {
@@ -120,6 +120,8 @@ export async function publishTournamentFromConfig(
   // Tabla propia sin la columna en la base: `insertarTorneoTolerante` no la quita (puntuaría con la oficial); el
   // organizador lee por qué en vez del error de PostgREST.
   if (esColumnaAusente(tErr, 'stableford_points')) throw new PublishError(MENSAJE_PUNTOS_PROPIOS_NO_DISPONIBLES, tErr?.code ?? null)
+  // Lo mismo con la llave: sin la columna, el torneo se jugaría uno contra uno.
+  if (esColumnaAusente(tErr, 'bracket_mode')) throw new PublishError(MENSAJE_LLAVE_NO_DISPONIBLE_AL_PUBLICAR, tErr?.code ?? null)
   if (tErr || !tour) throw new PublishError(tErr?.message || 'Error creando tournament', tErr?.code ?? null)
   const tournamentId = (tour as { id: string; slug: string }).id
   const tournamentSlug = (tour as { id: string; slug: string }).slug

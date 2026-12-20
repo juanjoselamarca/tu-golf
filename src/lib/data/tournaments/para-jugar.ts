@@ -104,7 +104,7 @@ const CLAVES: Record<Exclude<ClaveParaJugar, 'torneo'>, ClaveDeChequeo[]> = {
   salidas: [],
   tees_y_hcp: ['indice_y_tee'],
   // Sin jugadores aprobados no hay qué armar: el aviso vive con los matches (mientras la inscripción sigue abierta, «todavía no»).
-  matches_y_anotadores: ['inscritos', 'todos_en_salida', 'matches_completos', 'anotador'],
+  matches_y_anotadores: ['inscritos', 'llave', 'todos_en_salida', 'matches_completos', 'anotador'],
 }
 
 const primerBloqueo = (items: ItemDeChequeo[]) => items.find((i) => i.bloquea) ?? null

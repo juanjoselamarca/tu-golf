@@ -4,6 +4,7 @@ import { useToast } from '@/hooks/useToast'
 import { useConfirmModal } from '@/hooks/useConfirmModal'
 import { captureError } from '@/lib/error-tracking'
 import { deletePlayer, listInscritosDelPanel } from '@/lib/data/tournaments/players'
+import { ErrorJugadorEnLaLlave } from '@/lib/data/tournaments/llave-errores'
 import { esErrorGruposFijos } from '@/lib/data/tournaments/groups'
 import { nombreDelInscrito } from '@/lib/data/tournaments/motivo-para-no-iniciar'
 import { jugadorFueraDelTorneo } from '@/golf/tournament-status'
@@ -200,6 +201,11 @@ export function usePlayers({ tournament, categories, initialPlayers }: UsePlayer
         // Pestaña abierta antes del inicio: la base ya no deja eliminar, solo WD (#810).
         if (esErrorGruposFijos(err)) {
           showError('El torneo ya empezó', 'Recarga la página y retira al jugador con WD.')
+          return false
+        }
+        // Está en la llave: para borrarlo hay que desarmarla desde la pestaña Llave (lo dice el mensaje). No es una falla: no va a Sentry.
+        if (err instanceof ErrorJugadorEnLaLlave) {
+          showError('No se puede eliminar', err.message)
           return false
         }
         void captureError(err, { context: 'organizador-jugadores.eliminar', level: 'error', meta: { playerId } })

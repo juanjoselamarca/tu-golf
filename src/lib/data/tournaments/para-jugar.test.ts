@@ -144,6 +144,18 @@ describe('invariante: el panel bloquea exactamente lo que bloquea la ruta de ini
   })
 })
 
+describe('torneo con llave', () => {
+  it('la llave sin armar cae en la fila de matches (no en Torneo) y la bloquea', () => {
+    const base = ryder({ inscritos: 4, grupos: [], abierta: false })
+    const lista = listaDeChequeoDeInicio({
+      format: 'match_play', players: Array.from({ length: 4 }, (_, i) => jugador(i + 1)), groups: [], torneo: { llave: { cruces: [] } },
+    })
+    const filas = filasParaJugar({ ...base, lista })
+    expect(por(filas, 'matches_y_anotadores')).toMatchObject({ estado: 'falta', bloquea: true, detalle: 'Falta armar la llave.' })
+    expect(por(filas, 'torneo').bloquea).toBe(false)
+  })
+})
+
 describe('falta armar', () => {
   it('un jugador sin match se nombra', () => {
     const filas = filasParaJugar(ryder({ inscritos: 12, grupos: HORAS.slice(0, 5).map((h, i) => match(i + 1, h)).concat([{ ...match(6, '09:20'), players: [{ player_id: 'j12' }] }]), abierta: false }))

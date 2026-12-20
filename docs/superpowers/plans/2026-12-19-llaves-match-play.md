@@ -108,6 +108,17 @@ Decididas por Juanjo (20-dic):
   (`src/lib/data/tournaments/colocarInscrito.ts`): antes de iniciar, re-armar la llave sin él (o traducir el 23503 a un
   mensaje claro); después de iniciar, el retiro es WD/adjudicación, nunca borrar. `admin/tournaments/[id]` (DELETE)
   ya no lo ignora en silencio: registra el error y sigue, porque el DELETE de `tournaments` arrastra jugadores y cruces juntos.
+- PR 6 (revisión del PR 3): borrar antes de iniciar a un inscrito que está en la llave. Hoy da 23503 y
+  `MENSAJE_JUGADOR_EN_LA_LLAVE` (`src/lib/data/tournaments/llave-errores.ts`) remite a la pestaña Llave. Falta la acción de
+  servidor que, bajo `bloquear_llave`, desarme la llave (los cruces y sus grupos de ronda 1: el mismo bloque de reemplazo de
+  `armar_llave`) y borre al inscrito en la misma transacción, con una confirmación que avise que hay que volver a armarla.
+  Al terminarla, ajustar el copy del mensaje a esa acción.
+- PR 4/5 (verificado en la revisión del PR 3): `ensureRound1Cards` (`startTournament.ts`) crea una `rounds` de ronda 1
+  `in_progress` para TODOS los aprobados, también los que pasan con bye y no tienen grupo. No rompe el cierre: el cierre
+  automático decide por fechas, `closeTournament` cierra todas las `rounds` y `guardarRondaDeTorneoEnHistorial` saca del
+  historial una ronda sin golpes. Pero esa tarjeta vacía puede aparecer como «sin empezar» o pendiente en el en vivo, en la
+  vista del jugador y en cualquier «faltan por terminar». Decidir en el PR 4/5 si el inicio la omite para los byes
+  (`jugadoresConBye`) o si las vistas de llave la ignoran.
 - Candado de la llave (revisión 2 y 3 del PR 2): todo UPDATE o DELETE de `tournament_bracket_matches` va por una RPC que llame a
   `bloquear_llave` antes de tocar filas; nunca un `.update()` directo (en un UPDATE la fila se bloquea antes del trigger
   BEFORE y el orden «torneo, después filas» se invierte). Borrar el grupo de un cruce vivo también va por RPC con el

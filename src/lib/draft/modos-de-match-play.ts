@@ -29,3 +29,11 @@ export function modoDeMatchPlayEfectivo(modo: ModoDeMatchPlay | null | undefined
   if (!modo) return MODO_DE_MATCH_PLAY_POR_DEFECTO
   return LLAVES_DE_MATCH_PLAY_VISIBLES ? modo : MODO_DE_MATCH_PLAY_POR_DEFECTO
 }
+
+/** El modo guardado de una llave de eliminación directa. */
+export const MODO_LLAVE: ModoDeMatchPlayGuardado = 'single_elimination'
+
+/** ¿El torneo se juega con llave (`tournaments.bracket_mode`)? NULL o la columna ausente = no. FUENTE ÚNICA. */
+export function juegaConLlave(bracketMode: string | null | undefined): boolean {
+  return bracketMode === MODO_LLAVE
+}

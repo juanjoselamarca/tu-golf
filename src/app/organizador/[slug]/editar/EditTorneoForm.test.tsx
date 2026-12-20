@@ -231,6 +231,13 @@ describe('EditTorneoForm — formato', () => {
     expect(screen.getByText('En match play el formato queda fijo: los equipos y los matches dependen de él.')).toBeTruthy()
   })
 
+  it('con llave (bracket_mode): el formato queda fijo con el motivo de la llave, aunque format diga otro', () => {
+    render(<EditTorneoForm tournament={torneo('draft', false, { format: 'stroke_play', hole_count: 18, bracket_mode: 'single_elimination' })} courses={[]} />)
+    irA('como')
+    expect(screen.queryByRole('radio', { name: 'Stableford' })).toBeNull()
+    expect(screen.getByText('Este torneo se juega con llave: el formato queda en match play.')).toBeTruthy()
+  })
+
   it('scramble: formato fijo con su motivo', () => {
     render(<EditTorneoForm tournament={torneo('draft')} courses={[]} />)
     irA('como')

@@ -17,6 +17,9 @@ import { hoyoDeSalidaEfectivo, hoyosDeLaRondaDelTorneo } from '@/golf/torneo/tar
 import { fetchRoundPlayConfig } from '@/lib/data/tournaments/rounds'
 import { contextoTeesDelTorneo } from '@/lib/data/tournaments/contexto-tees-del-torneo'
 import { elTeeDecideElHcp, idsSinTee } from '@/golf/courses/jugadores-sin-tee'
+import { juegaConLlave } from '@/lib/draft/modos-de-match-play'
+import type { CruceConGrupo } from '@/golf/torneo/llave'
+import { leerCrucesDeLaLlave } from '@/lib/data/tournaments/llave'
 import {
   fetchStartGroups,
   START_PLAYER_SELECT,
@@ -54,6 +57,8 @@ export interface TorneoParaIniciar {
   hoyo_inicio: number | null
   /** `tournaments.stableford_points` (20261219120000): la tarjeta de cada grupo la copia. Ausente sin la columna. */
   stableford_points?: unknown
+  /** `tournaments.bracket_mode` si la base la tiene (`juegaConLlave`). */
+  bracket_mode?: string | null
 }
 
 /** Lo que el inicio lee del torneo (más `stableford_points` si la base la tiene). */
@@ -79,9 +84,10 @@ export async function leerParaIniciar(
   slug: string,
   userId: string,
 ): Promise<LecturaParaIniciar> {
-  // Con `stableford_points` si la base ya la tiene: la tarjeta de cada grupo copia la tabla del torneo.
+  // Con `stableford_points` si la base ya la tiene: la tarjeta de cada grupo copia la tabla del torneo. Y con
+  // `bracket_mode` si la tiene: sin la columna (20261220120000 sin aplicar), ningún torneo tiene llave.
   const { data: tournament, error: tErr } = await leerConColumnaOpcional(
-    (cols) => svc.from('tournaments').select(cols).eq('slug', slug).single(),
+    (cols) => leerConColumnaOpcional((c) => svc.from('tournaments').select(c).eq('slug', slug).single(), cols, 'bracket_mode'),
     COLUMNAS_TORNEO_PARA_INICIAR,
     'stableford_points',
   )
@@ -149,6 +155,17 @@ export async function leerParaIniciar(
     }
   }
 
+  // Con llave, sus cruces: el inicio exige que esté armada con los aprobados de ahora y cada match con su grupo.
+  let llave: { cruces: CruceConGrupo[] } | undefined
+  if (juegaConLlave(torneo.bracket_mode)) {
+    try {
+      llave = { cruces: await leerCrucesDeLaLlave(svc, torneo.id) }
+    } catch (err) {
+      void captureError(err, { context: 'start-tournament.leer-llave', level: 'error', meta: { slug } })
+      return { ok: false, status: 500, error: 'No se pudo leer la llave del torneo. Intenta de nuevo.' }
+    }
+  }
+
   return {
     ok: true,
     torneo,
@@ -163,6 +180,7 @@ export async function leerParaIniciar(
       modoJuego: torneo.modo_juego,
       sinTeeIds,
       categorias: (categorias ?? []) as Array<{ id: string; name: string }>,
+      llave,
     }),
     sinIndice: jugadoresSinIndice(aprobados, torneo.hcp_calc_mode),
   }

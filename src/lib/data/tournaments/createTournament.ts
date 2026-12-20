@@ -15,6 +15,8 @@ import type { TeamConfig, TournamentConfig } from '@/lib/draft/types'
 import { hcpPctEfectivo } from '@/golf/core/playing-handicap'
 import { hoyoDeSalidaEfectivo, type HoyoDeSalidaDelTorneo } from '@/golf/torneo/tarjeta-del-grupo'
 import { primeraSalidaElegida } from '@/golf/torneo/salidas'
+import { isMatchPlayFormat } from '@/golf/formats'
+import { juegaConLlave, MODO_LLAVE, modoDeMatchPlayEfectivo } from '@/lib/draft/modos-de-match-play'
 
 /** Alfabeto sin 0/O/1/I para que el código se dicte por teléfono sin ambigüedad. */
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
@@ -75,6 +77,12 @@ export interface TournamentInsertRow {
    * columna, `insertarTorneoTolerante` NO la quita (el torneo puntuaría con la oficial): devuelve el error.
    */
   stableford_points?: TablaStableford
+  /**
+   * Llave de eliminación directa (`tournaments.bracket_mode`, 20261220120000). Solo viaja con llave: uno contra uno es
+   * NULL y la columna no se nombra, así publicar funciona igual en una base que todavía no la tiene. Con llave y sin la
+   * columna, `insertarTorneoTolerante` NO la quita (se jugaría sin llave): devuelve el error.
+   */
+  bracket_mode?: typeof MODO_LLAVE
 }
 
 export interface MapTournamentMeta {
@@ -143,7 +151,14 @@ export function mapTournamentForInsert(
     hcp_pct: hcpPctEfectivo({ formato: config.format, modo: config.modo, hcpPct: config.hcp_pct }),
     first_tee_time: primeraSalidaElegida(config.first_tee_time),
     ...conTablaStableford(config),
+    ...conModoDeLlave(config),
   }
+}
+
+/** `{ bracket_mode }` si el borrador es match play con llave (`modoDeMatchPlayEfectivo`: con el flag apagado, nunca). */
+function conModoDeLlave(config: TournamentConfig): { bracket_mode?: typeof MODO_LLAVE } {
+  if (!isMatchPlayFormat(config.format)) return {}
+  return juegaConLlave(modoDeMatchPlayEfectivo(config.match_play_config?.bracket_mode)) ? { bracket_mode: MODO_LLAVE } : {}
 }
 
 /** `{ stableford_points }` si el borrador juega con puntos propios; `{}` con la oficial. Lanza si la propia es inválida. */

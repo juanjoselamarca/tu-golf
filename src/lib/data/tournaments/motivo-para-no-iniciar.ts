@@ -27,6 +27,7 @@ import { conJugadores, jugadoresSinGrupo, matchCompleto, soloAprobados } from '.
 export { jugadoresSinGrupo, matchCompleto, soloAprobados }
 import { puedeAnotarElGrupo } from '@/golf/torneo/salidas'
 import { esCopaPorEquipos } from '@/golf/torneo/copa-por-equipos'
+import { jugadoresConBye, motivoDeLaLlaveParaIniciar, type CruceConGrupo } from '@/golf/torneo/llave'
 
 /** Lo que el motivo necesita de un jugador aprobado. `StartPlayer` lo cumple. */
 export interface JugadorParaIniciar {
@@ -41,6 +42,8 @@ export interface JugadorParaIniciar {
 
 /** Lo que el motivo necesita de un grupo de salida. `StartGroup` lo cumple. */
 export interface GrupoParaIniciar {
+  /** `tournament_groups.id`: el match de la llave apunta a su grupo. Con llave es obligatorio (`motivoDeLaLlave` lanza sin él). */
+  id?: string
   name: string
   ronda_libre_id: string | null
   /** `jugador_ronda_id`: su fila en la tarjeta del grupo, si el grupo ya se armó. */
@@ -80,6 +83,11 @@ export interface TorneoParaIniciarMotivo {
    * cancha no tiene tees). `undefined` = tees no leídos: no se bloquea por esto.
    */
   sinTeeIds?: readonly string[]
+  /**
+   * La llave, si el torneo se juega con ella (`juegaConLlave(bracket_mode)`): sus cruces, todos (vacío = sin armar).
+   * `undefined` = el torneo no tiene llave o no se leyó: no se bloquea por esto y todos salen en un grupo.
+   */
+  llave?: { cruces: readonly CruceConGrupo[] }
 }
 
 /** Un torneo de varias rondas no se puede iniciar todavía (ver `motivoParaNoIniciar`). */
@@ -114,6 +122,35 @@ export function motivoSinGrupo(ungrouped: JugadorParaIniciar[]): string {
   return `Jugadores sin grupo: ${listaCorta(ungrouped.map(playerName))}. Asigna a un grupo antes de iniciar.`
 }
 
+/**
+ * Con llave: que esté armada con los aprobados de ahora y que cada match de ronda 1 tenga su grupo con sus dos
+ * (`motivoDeLaLlaveParaIniciar`). Sin llave (`undefined`), null: el torneo se inicia como siempre. Con llave, cada
+ * grupo tiene que traer su `id` (el cruce apunta a él): sin él lanza, porque un id inventado haría pasar o fallar
+ * el chequeo por accidente.
+ */
+export function motivoDeLaLlave(
+  approvedPlayers: JugadorParaIniciar[],
+  groups: GrupoParaIniciar[],
+  llave: TorneoParaIniciarMotivo['llave'],
+): string | null {
+  if (!llave) return null
+  return motivoDeLaLlaveParaIniciar(
+    llave.cruces,
+    approvedPlayers.map((p) => ({ id: p.id, nombre: playerName(p) })),
+    groups.map((g) => {
+      if (!g.id) throw new Error(`motivoDeLaLlave: el grupo "${g.name}" llegó sin id; con llave, los grupos se leen con su id`)
+      return { id: g.id, nombre: g.name, jugadores: g.players.map((gp) => gp.player_id) }
+    }),
+  )
+}
+
+/** Los aprobados que salen a jugar en un grupo: con llave, quien pasa con bye no juega la ronda 1 (no tiene grupo). */
+export function aprobadosQueSalen<T extends { id: string }>(approvedPlayers: T[], llave: TorneoParaIniciarMotivo['llave']): T[] {
+  if (!llave) return approvedPlayers
+  const conBye = jugadoresConBye(llave.cruces)
+  return approvedPlayers.filter((p) => !conBye.has(p.id))
+}
+
 /** Grupo con tarjeta pero con algún integrante fuera de ella. */
 export function grupoEnlazadoIncompleto(g: GrupoParaIniciar): boolean {
   return Boolean(g.ronda_libre_id) && g.players.some((gp) => !gp.jugador_ronda_id)
@@ -142,7 +179,10 @@ export function motivoParaNoIniciar(
     return MOTIVO_FALTAN_JUGADORES
   }
 
-  const ungrouped = jugadoresSinGrupo(approvedPlayers, groups)
+  const motivoLlave = motivoDeLaLlave(approvedPlayers, groups, torneo.llave)
+  if (motivoLlave) return motivoLlave
+
+  const ungrouped = jugadoresSinGrupo(aprobadosQueSalen(approvedPlayers, torneo.llave), groups)
   if (ungrouped.length > 0) return motivoSinGrupo(ungrouped)
 
   const motivoTarjetas = motivoTarjetasIncompletas(groups)
