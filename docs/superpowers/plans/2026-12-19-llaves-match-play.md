@@ -126,3 +126,33 @@ Decididas por Juanjo (20-dic):
 - PR 4: el finalizador avanza la llave en una transacción aparte, después del commit del cierre de la tarjeta. Si algún
   día va en una sola RPC, toma `bloquear_llave` antes de bloquear la ronda (`rondas_libres`), el mismo orden que
   `deshacer_avance_llave` (torneo → cruces → tarjeta).
+
+## Anotado en la revisión del PR 4a (verificado 20-dic, para 4b o el PR que se indica)
+
+1. **P1 abierto, bloquea el PR 7 (prender el flag): el cierre desde el scorer de grupo rellena con par los hoyos sin
+   jugar de un match NO terminado.** `useFinalizeGrupo` → `hoyosQueNoSeRellenan` solo excluye los hoyos posteriores a
+   un match YA decidido (`hoyosSinTerminarDeJugador`); en uno abandonado rellena con par a los dos y la tarjeta cerrada
+   puede dar un ganador (con golpes de ventaja, los hoyos rellenados los gana el que recibe). La reconciliación lo
+   avanzaría solo. El servidor no puede distinguir un par rellenado de uno jugado: el arreglo va en el scorer (un cruce
+   de llave sin terminar no se rellena y queda `sin_terminar` → comité), con la decisión de producto del aviso
+   «se marcan como par» en ese caso. Necesita saber en el scorer que la tarjeta es de un cruce (`tournament_bracket_matches`
+   por `group_id` tiene lectura pública; en una base sin la tabla, fallar a «no es llave»). PR propio, zona crítica
+   (scorer), con Fable. El cierre del torneo, el forzado y el del admin NO rellenan: ahí un match sin terminar va al comité.
+2. **Golpes tardíos o corrección de una tarjeta cerrada después del avance** (`/api/admin/rondas-libres/[id]/scores`,
+   golpes tardíos con sello): la reconciliación solo mira cruces SIN ganador, así que una corrección que cambia el
+   ganador no se refleja ni falla: la llave queda con el ganador viejo en silencio. 4b: al corregir/aceptar golpes de
+   una tarjeta de cruce con ganador, si el motor da otro ganador y el cruce siguiente no tiene golpes, `deshacer_avance_llave`
+   y reconciliar; si ya tiene golpes, avisar al comité (nunca reescribir solo).
+3. **`colocar_inscrito_en_grupo` no conoce la llave.** Toma `grupos:<torneo>` → `tournaments FOR UPDATE`, sin
+   `bloquear_llave`. No hay inversión con las RPC de la llave (todas: `bloquear_llave` → `grupos:` → fila), pero en un
+   torneo con llave (a) un jugador que avanzó está en dos grupos y colocarlo falla con «el inscrito está en más de un
+   grupo», y (b) podría mover a alguien dentro o fuera del grupo de un cruce y descuadrar cruce y tarjeta. 4b (o el PR
+   del panel): rechazar `colocar` en torneos con llave (o sobre grupos con cruce) con un mensaje para el organizador; si
+   se permitiera, tomar `bloquear_llave` antes de `grupos:`.
+4. **Cierre automático por fecha (§7):** hoy no tiene ejecutor (solo `decisionDeCierre` en `tournament-live-status.ts`).
+   Cuando se cablee debe cerrar con `closeTournament`, que ya agenda el avance de la llave de las tarjetas que cierra
+   (PR 4a). Un match que el cierre deja sin terminar queda para el comité; con la llave sin campeón, el cierre
+   automático de un torneo con llave debería esperar o avisar al comité (decisión de producto pendiente).
+5. **Tabla de SI del cruce (P2-5):** se fija después de enlazar la tarjeta porque `fijarTablaDeSiDelMatch` lee el tee
+   de cada jugador por el enlace del grupo. Ventana de milisegundos con la SI de la ronda; si falla, la tarjeta se
+   deshace. Cerrarla del todo exige que `fijarTablaDeSiDelMatch` reciba los jugadores en vez de leerlos.
