@@ -203,7 +203,7 @@ export function usePlayers({ tournament, categories, initialPlayers }: UsePlayer
           showError('El torneo ya empezó', 'Recarga la página y retira al jugador con WD.')
           return false
         }
-        // Está en la llave: se re-arma sin él y después se borra (no es una falla, no va a Sentry).
+        // Está en la llave: para borrarlo hay que desarmarla desde la pestaña Llave (lo dice el mensaje). No es una falla: no va a Sentry.
         if (err instanceof ErrorJugadorEnLaLlave) {
           showError('No se puede eliminar', err.message)
           return false
