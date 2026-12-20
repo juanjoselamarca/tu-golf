@@ -101,6 +101,12 @@ BEGIN
       RAISE EXCEPTION 'FALLA: % toma un FOR UPDATE antes del candado de la llave', f;
     END IF;
   END LOOP;
+  -- Contra un golpe en vuelo: deshacer bloquea la tarjeta del cruce siguiente antes de mirar si tiene golpes.
+  IF NOT (SELECT position('FROM public.rondas_libres WHERE id = v_card FOR UPDATE' IN prosrc)
+                 BETWEEN 1 AND position('tarjeta_tiene_anotaciones' IN prosrc)
+            FROM pg_proc WHERE oid = 'public.deshacer_avance_llave(uuid)'::regprocedure) THEN
+    RAISE EXCEPTION 'FALLA: deshacer mira los golpes sin bloquear la tarjeta';
+  END IF;
   IF has_function_privilege('anon', 'public.bloquear_llave(uuid)', 'EXECUTE')
      OR has_function_privilege('authenticated', 'public.bloquear_llave(uuid)', 'EXECUTE') THEN
     RAISE EXCEPTION 'FALLA: bloquear_llave quedó con EXECUTE para un cliente';

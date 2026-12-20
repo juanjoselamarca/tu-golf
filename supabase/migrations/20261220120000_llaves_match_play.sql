@@ -274,6 +274,11 @@ BEGIN
     END IF;
     IF v_s.group_id IS NOT NULL THEN
       SELECT g.ronda_libre_id INTO v_card FROM public.tournament_groups g WHERE g.id = v_s.group_id;
+      -- Sin carrera con un golpe en vuelo: upsert_ronda_libre_scores toma la tarjeta FOR SHARE antes de escribir, así
+      -- que este FOR UPDATE espera a que ese golpe confirme (y el EXISTS lo ve) y frena los siguientes hasta el commit.
+      IF v_card IS NOT NULL THEN
+        PERFORM 1 FROM public.rondas_libres WHERE id = v_card FOR UPDATE;
+      END IF;
       IF v_card IS NOT NULL AND (
            EXISTS (SELECT 1 FROM public.ronda_libre_jugadores j
                     WHERE j.ronda_id = v_card AND public.tarjeta_tiene_anotaciones(j.scores))
