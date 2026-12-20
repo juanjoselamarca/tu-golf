@@ -306,5 +306,10 @@ describe('llaveDesdeFilas', () => {
     expect(() => llaveDesdeFilas(con(1, { ganador: 'j9', decision: 'jugado' }))).toThrow(/no juega/)
     expect(() => llaveDesdeFilas(con(1, { ganador: 'j4', decision: 'sorteo' }))).toThrow(/desconocida/)
     expect(() => llaveDesdeFilas(con(1, { siembraA: null }))).toThrow(/siembra/)
+    // base: [0] = 1 contra bye, [1] = 4 contra 5, [4] = ronda 2 posición 0 (el 1 espera rival).
+    expect(() => llaveDesdeFilas(con(1, { b: 'j4', siembraB: 4 }))).toThrow(/contra sí mismo/)
+    expect(() => llaveDesdeFilas(con(1, { ganador: 'j4', decision: 'bye' }))).toThrow(/bye/) // ronda 1 con los dos lados
+    expect(() => llaveDesdeFilas(con(4, { ganador: 'j1', decision: 'bye' }))).toThrow(/bye/) // ronda 2
+    expect(base[0].decision).toBe('bye') // el bye legítimo pasa (ida y vuelta)
   })
 })

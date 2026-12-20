@@ -217,7 +217,7 @@ export interface FilaDelCruce {
  * `filas.length + 1` (potencia de 2, hasta `JUGADORES_MAX_DE_LA_LLAVE`). No depende de los inscritos de hoy: un
  * retiro a mitad de la llave no la rompe. Valida lo mismo que el esquema y el cuadro: un cruce por (ronda, posición)
  * dentro del cuadro (con el tamaño, ninguno falta), jugador con su siembra entre 1 y el tamaño, ganador ∈ {a, b} y
- * ganador y decisión nulos a la vez. Lanza si la base está inconsistente: una llave rota no se muestra ni se avanza
+ * ganador y decisión nulos a la vez, nadie contra sí mismo y bye solo en ronda 1 con un lado vacío. Lanza si la base está inconsistente: una llave rota no se muestra ni se avanza
  * en silencio.
  */
 export function llaveDesdeFilas(filas: readonly FilaDelCruce[]): Llave {
@@ -245,6 +245,10 @@ export function llaveDesdeFilas(filas: readonly FilaDelCruce[]): Llave {
     if ((f.ganador == null) !== (f.decision == null)) throw new Error(`Llave inconsistente: ganador y decisión no van juntos en ${donde}.`)
     if (f.decision != null && !(DECISIONES_DEL_CRUCE as readonly string[]).includes(f.decision)) {
       throw new Error(`Llave inconsistente: decisión desconocida en ${donde}.`)
+    }
+    if (f.a != null && f.a === f.b) throw new Error(`Llave inconsistente: un jugador contra sí mismo en ${donde}.`)
+    if (f.decision === 'bye' && !(f.ronda === 1 && (f.a == null) !== (f.b == null))) {
+      throw new Error(`Llave inconsistente: bye fuera de un cruce de ronda 1 con un solo jugador en ${donde}.`)
     }
     if (f.ganador != null && f.ganador !== f.a && f.ganador !== f.b) throw new Error(`Llave inconsistente: el ganador no juega ${donde}.`)
     porLugar.set(clave, {
