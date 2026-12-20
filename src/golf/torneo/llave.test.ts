@@ -216,6 +216,12 @@ describe('ganadorDelMatchJugado (motor real, 18 hoyos gross)', () => {
   it('1 UP para la segunda fila, cerrado: gana ella', () => {
     expect(ganadorDelMatchJugado(bUnoArriba, true, FILAS)).toEqual({ estado: 'ganado', ganador: 'p2' })
   })
+  it('tarjeta cerrada con el match abierto (1 UP al 16, sin concesión): sin_terminar, para que adjudique el comité', () => {
+    const unoArribaAl16 = match([3, ...pares(15)], pares(16))
+    expect([unoArribaAl16.isFinished, unoArribaAl16.state, unoArribaAl16.holesPlayed]).toEqual([false, 1, 16])
+    expect(ganadorDelMatchJugado(unoArribaAl16, true, FILAS)).toEqual({ estado: 'sin_terminar' })
+    expect(ganadorDelMatchJugado(unoArribaAl16, false, FILAS)).toBeNull()
+  })
   it('en juego o sin empezar con la tarjeta abierta: null', () => {
     const enJuego = match([3, 4, 4], [4, 4, 4])
     expect(enJuego.isFinished).toBe(false)
