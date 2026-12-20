@@ -33,7 +33,7 @@
  * un aviso por hoyo (LB Open, 10-dic-2026).
  */
 
-import { NextRequest, NextResponse } from 'next/server'
+import { after, NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { createClient } from '@/utils/supabase/server'
 import { createAdminClient } from '@/lib/supabaseAdmin'
@@ -108,9 +108,11 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Ronda no encontrada' }, { status: 404 })
     }
 
-    // La tarjeta de un cruce de una llave que se acaba de cerrar: el servidor avanza la llave (después del commit del
-    // cierre, en su propia transacción). Nunca lanza ni cambia la respuesta; sin match play, ni una consulta.
-    await avanzarLlaveTrasCerrarTarjeta(admin, { rondaId: access.rondaId, formato: snapshot.formato, estado: access.estado })
+    // La tarjeta de un cruce de una llave que se acaba de cerrar: el servidor avanza la llave DESPUÉS de responder
+    // (`after`), en su propia transacción, así el aviso nunca la espera. Se agenda antes del aviso para que un aviso que
+    // falla no la salte. Nunca lanza; sin match play cerrado, ni una consulta.
+    const tarjeta = { rondaId: access.rondaId, formato: snapshot.formato, estado: access.estado }
+    after(() => avanzarLlaveTrasCerrarTarjeta(admin, tarjeta))
 
     const result = await pushRoundUpdate(admin, codigo, undefined, snapshot)
     if (result.status === 'not_found') {
