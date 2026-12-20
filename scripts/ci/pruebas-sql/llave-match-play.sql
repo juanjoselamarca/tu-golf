@@ -107,6 +107,12 @@ BEGIN
             FROM pg_proc WHERE oid = 'public.deshacer_avance_llave(uuid)'::regprocedure) THEN
     RAISE EXCEPTION 'FALLA: deshacer mira los golpes sin bloquear la tarjeta';
   END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_proc WHERE oid = 'public.bloquear_llave(uuid)'::regprocedure AND 'search_path=""' = ANY (proconfig)) THEN
+    RAISE EXCEPTION 'FALLA: bloquear_llave sin search_path fijo';
+  END IF;
+  IF position('bloquear_llave(' IN (SELECT prosrc FROM pg_proc WHERE oid = 'public.tournament_bracket_matches_guard()'::regprocedure)) = 0 THEN
+    RAISE EXCEPTION 'FALLA: el guard no toma el candado de la llave';
+  END IF;
   IF has_function_privilege('anon', 'public.bloquear_llave(uuid)', 'EXECUTE')
      OR has_function_privilege('authenticated', 'public.bloquear_llave(uuid)', 'EXECUTE') THEN
     RAISE EXCEPTION 'FALLA: bloquear_llave quedó con EXECUTE para un cliente';
