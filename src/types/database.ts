@@ -48,6 +48,8 @@ export interface Tournament {
   total_rounds?:         number
   /** Hoyo de salida del torneo: 1 o 10 (CHECK en la base). El Padre-Hijo del LB Open sale por el 10. */
   hoyo_inicio?:          1 | 10
+  /** Match play: NULL = uno contra uno sin llave; 'single_elimination' = llave (tournament_bracket_matches). CHECK en la base. */
+  bracket_mode?:         'one_vs_one' | 'single_elimination' | null
   created_at:            string
 }
 
