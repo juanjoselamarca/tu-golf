@@ -174,3 +174,15 @@ Decididas por Juanjo (20-dic):
    son decenas de segundos. Si se corta, la próxima pasada sigue (idempotente).
 9. **Doble embed verificado contra la base de pruebas (20-dic):** `tournament_groups → tournaments(bracket_mode),
    tournament_bracket_matches(ganador_player_id)` resuelve; el grupo con cruce trae el objeto y el sin cruce, `null`.
+10. **(4b) `deshacerGrupo` tras fallar la tabla de SI** (`llave-reconciliar.ts`, paso 3) borra la tarjeta recién armada
+    sin mirar golpes, tardíos ni FK. La ventana es de milisegundos, pero debe pasar por una RPC equivalente a
+    `deshacer_tarjeta_del_cruce` (que hoy exige el grupo incompleto: hará falta una variante para la tarjeta completa).
+11. **(4b) Tarjeta incompleta con golpes que se cierra:** `deshacer_tarjeta_del_cruce` ya no la borra (va al comité),
+    pero si se cierra, el paso 1 lanza «la tarjeta del cruce no calza» (falta la fila de un jugador) en cada pasada.
+    Lo correcto es completar el enlace (crear la fila del jugador faltante y enlazarla), nunca borrar.
+12. **(PR 7) El test de bloqueo del scorer** (`src/__tests__/bloqueos-de-la-llave.test.ts`) se salta según
+    `LLAVES_DE_MATCH_PLAY_VISIBLES`. Hoy ese flag solo lo leen `variantes.ts` (paso 3 de crear torneo) y los tests;
+    si el PR 7 enciende las llaves por otro mecanismo (`MODOS_DE_MATCH_PLAY_VISIBLES` por modo, §6), el test debe
+    atarse a ese mecanismo real en el mismo PR. Además, hoy ningún código le pasa `esCruceDeLlave` al scorer
+    (`useFinalizeGrupo` → `hoyosQueNoSeRellenan`): el arreglo tiene que leerlo de `tournament_bracket_matches` por
+    `group_id` y el test debe ejercer ese camino, no solo la función pura.
