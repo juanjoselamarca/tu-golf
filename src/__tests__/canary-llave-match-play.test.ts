@@ -7,6 +7,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { DECISIONES_DEL_CRUCE, JUGADORES_MAX_DE_LA_LLAVE } from '@/golf/torneo/llave'
+import { MODOS_DE_MATCH_PLAY_GUARDADOS } from '@/lib/draft/modos-de-match-play'
 import { readMigration, stripSqlComments } from './helpers/migration-sql'
 
 const sql = stripSqlComments(readMigration('20261220120000_llaves_match_play.sql'))
@@ -31,5 +32,11 @@ describe('canario: migración de las llaves ↔ src/golf/torneo/llave.ts', () =>
     expect(sql).toMatch(new RegExp(String.raw`siembra_b\s+smallint\s+CHECK\s*\(\s*siembra_b\s+BETWEEN\s+1\s+AND\s+${max}\s*\)`, 'i'))
     expect(sql).toMatch(new RegExp(String.raw`ronda\s+BETWEEN\s+1\s+AND\s+${Math.log2(max)}\b`, 'i'))
     expect(sql).toMatch(new RegExp(String.raw`posicion\s*<\s*\(\s*${max}\s*>>\s*ronda\s*\)`, 'i'))
+  })
+
+  it('el CHECK de tournaments.bracket_mode lleva exactamente MODOS_DE_MATCH_PLAY_GUARDADOS', () => {
+    const check = sql.match(/tournaments_bracket_mode_check\s+CHECK\s*\(\s*bracket_mode\s+IS\s+NULL\s+OR\s+bracket_mode\s+IN\s*\(([^)]*)\)/i)
+    expect(check, 'no encontré tournaments_bracket_mode_check').not.toBeNull()
+    expect(literales(check![1])).toEqual([...MODOS_DE_MATCH_PLAY_GUARDADOS])
   })
 })

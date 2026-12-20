@@ -101,3 +101,5 @@ Decididas por Juanjo (20-dic):
   cuadro de 64: no ven la posición ni la siembra contra el tamaño real de la llave, ni un cruce faltante.
 - Prueba SQL del PR 2: el ganador figura en el cruce siguiente; nadie en dos cruces de ronda 1.
 - PR 4: el WD de quien espera rival no se adjudica hasta que el rival exista. Quien arme `jugadores {a,b}` en orden de tarjeta lleva el test de orden inverso al cruce.
+- PR 5: `LiveView.tsx:50` declara su propia unión de `bracket_mode`; que use `ModoDeMatchPlayGuardado`
+  (`src/lib/draft/modos-de-match-play.ts`, fuente única del CHECK `tournaments_bracket_mode_check` desde el PR 2).
