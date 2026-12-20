@@ -2443,6 +2443,59 @@ AS $function$
       )
   ) t
 $function$;
+CREATE OR REPLACE FUNCTION public.crear_grupo_del_cruce(p_match_id uuid, p_nombre text, p_sort_order integer)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+DECLARE
+  v_t    uuid;
+  v_m    public.tournament_bracket_matches%ROWTYPE;
+  v_modo text;
+  v_id   uuid;
+BEGIN
+  IF p_nombre IS NULL OR btrim(p_nombre) = '' OR p_sort_order IS NULL THEN
+    RAISE EXCEPTION 'crear_grupo_del_cruce: falta el nombre o el orden del grupo' USING ERRCODE = '22023';
+  END IF;
+
+  -- Primero el candado del torneo (leído sin candado de fila), después los de fila: el orden del guard.
+  SELECT tournament_id INTO v_t FROM public.tournament_bracket_matches WHERE id = p_match_id;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'crear_grupo_del_cruce: el cruce no existe' USING ERRCODE = 'P0002';
+  END IF;
+  PERFORM public.bloquear_llave(v_t);
+  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('grupos:' || v_t::text, 0));
+
+  SELECT * INTO v_m FROM public.tournament_bracket_matches WHERE id = p_match_id FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'crear_grupo_del_cruce: el cruce no existe' USING ERRCODE = 'P0002';
+  END IF;
+  IF v_m.group_id IS NOT NULL THEN
+    RETURN jsonb_build_object('group_id', v_m.group_id, 'creado', false);
+  END IF;
+  IF v_m.player_a_id IS NULL OR v_m.player_b_id IS NULL OR v_m.ganador_player_id IS NOT NULL THEN
+    RAISE EXCEPTION 'crear_grupo_del_cruce: el cruce no está listo para jugarse' USING ERRCODE = 'P0003';
+  END IF;
+
+  SELECT t.bracket_mode INTO v_modo FROM public.tournaments t WHERE t.id = v_t;
+  IF v_modo IS DISTINCT FROM 'single_elimination' THEN
+    RAISE EXCEPTION 'crear_grupo_del_cruce: el torneo no se juega con llave' USING ERRCODE = 'P0003';
+  END IF;
+  IF NOT public.torneo_con_grupos_fijos(v_t) THEN
+    RAISE EXCEPTION 'crear_grupo_del_cruce: el torneo no ha empezado' USING ERRCODE = 'P0003';
+  END IF;
+
+  INSERT INTO public.tournament_groups (tournament_id, name, sort_order)
+  VALUES (v_t, btrim(p_nombre), p_sort_order)
+  RETURNING id INTO v_id;
+  INSERT INTO public.tournament_group_players (group_id, player_id)
+  VALUES (v_id, v_m.player_a_id), (v_id, v_m.player_b_id);
+  UPDATE public.tournament_bracket_matches SET group_id = v_id WHERE id = p_match_id;
+
+  RETURN jsonb_build_object('group_id', v_id, 'creado', true);
+END;
+$function$;
 CREATE OR REPLACE FUNCTION public.delete_tournament(p_tournament_id uuid)
  RETURNS uuid[]
  LANGUAGE plpgsql
@@ -6763,6 +6816,7 @@ revoke all on function public.copa_valores_guard() from public, anon, authentica
 revoke all on function public.course_name_canonical_ordered(text) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.course_name_canonical(text) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.course_name_tokens(text) from public, anon, authenticated, service_role, postgres;
+revoke all on function public.crear_grupo_del_cruce(uuid,text,integer) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.delete_tournament(uuid) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.descartar_ronda_libre(text) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.deshacer_avance_llave(uuid) from public, anon, authenticated, service_role, postgres;
@@ -7177,6 +7231,8 @@ grant EXECUTE on function public.course_name_tokens(text) to authenticated;
 grant EXECUTE on function public.course_name_tokens(text) to postgres;
 grant EXECUTE on function public.course_name_tokens(text) to public;
 grant EXECUTE on function public.course_name_tokens(text) to service_role;
+grant EXECUTE on function public.crear_grupo_del_cruce(uuid,text,integer) to postgres;
+grant EXECUTE on function public.crear_grupo_del_cruce(uuid,text,integer) to service_role;
 grant EXECUTE on function public.delete_tournament(uuid) to postgres;
 grant EXECUTE on function public.delete_tournament(uuid) to service_role;
 grant EXECUTE on function public.descartar_ronda_libre(text) to authenticated;
