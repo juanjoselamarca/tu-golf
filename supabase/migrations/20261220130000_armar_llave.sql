@@ -4,7 +4,8 @@
 -- `armar_llave(p_torneo, p_filas, p_grupos)` reemplaza, en UNA transacción, la llave de un torneo que no ha empezado:
 --   1. toma el candado de la llave (`bloquear_llave`, PRIMERA sentencia: el orden «torneo, después filas» de la
 --      migración 20261220120000) y el de los grupos del torneo (el mismo de `colocar_inscrito_en_grupo`);
---   2. exige el torneo sin empezar con el predicado que ya existe (`torneo_con_grupos_fijos`, 20261117120000: ni
+--   2. bloquea las filas de los grupos del torneo (FOR UPDATE, antes del predicado: no se cruza con un inicio) y
+--      exige el torneo sin empezar con el predicado que ya existe (`torneo_con_grupos_fijos`, 20261117120000: ni
 --      draft/open ni con tarjetas = fijo) y `bracket_mode = 'single_elimination'`;
 --   3. borra los cruces de la llave y los grupos que eran suyos (sus integrantes caen por el FK CASCADE): re-armar no
 --      deja grupos huérfanos;
@@ -48,6 +49,10 @@ BEGIN
   IF NOT FOUND THEN
     RAISE EXCEPTION 'armar_llave: el torneo no existe' USING ERRCODE = 'P0002';
   END IF;
+  -- Las filas de los grupos del torneo, bajo candado ANTES del predicado: el inicio enlaza la tarjeta de cada grupo
+  -- (UPDATE de ronda_libre_id) y con eso el torneo pasa a «grupos fijos»; sin este FOR UPDATE, un inicio en curso
+  -- podría no verse todavía y la llave se re-armaría sobre grupos que ya tienen tarjeta.
+  PERFORM 1 FROM public.tournament_groups g WHERE g.tournament_id = p_torneo FOR UPDATE;
   IF public.torneo_con_grupos_fijos(p_torneo) THEN
     RAISE EXCEPTION 'armar_llave: el torneo ya empezó' USING ERRCODE = 'P0003';
   END IF;

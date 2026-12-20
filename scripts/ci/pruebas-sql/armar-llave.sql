@@ -92,7 +92,13 @@ BEGIN
   IF NOT (btrim(split_part(split_part(v_src, 'BEGIN', 2), ';', 1), E' \n\r\t') = 'PERFORM public.bloquear_llave(p_torneo)') THEN
     RAISE EXCEPTION 'FALLA: la primera sentencia de armar_llave no es bloquear_llave';
   END IF;
-  RAISE NOTICE 'OK permisos: armar_llave solo service_role, DEFINER, search_path fijo, bloquear_llave primero';
+  -- Los grupos del torneo, bajo candado ANTES del predicado «sin empezar» (P1-1: carrera con el inicio).
+  IF NOT (strpos(v_src, 'FROM public.tournament_groups g WHERE g.tournament_id = p_torneo FOR UPDATE') > 0
+          AND strpos(v_src, 'FROM public.tournament_groups g WHERE g.tournament_id = p_torneo FOR UPDATE')
+              < strpos(v_src, 'IF public.torneo_con_grupos_fijos(p_torneo)')) THEN
+    RAISE EXCEPTION 'FALLA: armar_llave no bloquea los grupos del torneo antes de torneo_con_grupos_fijos';
+  END IF;
+  RAISE NOTICE 'OK permisos: armar_llave solo service_role, DEFINER, search_path fijo, bloquear_llave primero, grupos FOR UPDATE antes del predicado';
 END $$;
 
 -- ── authenticated no la ejecuta ──────────────────────────────────────────────────────────────────────────────
