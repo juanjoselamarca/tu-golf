@@ -914,6 +914,24 @@ create table public."torneos_dos_formatos" (
   "torneo_segundo" uuid not null,
   "created_at" timestamp with time zone default now() not null
 );
+create table public."tournament_bracket_matches" (
+  "id" uuid default gen_random_uuid() not null,
+  "tournament_id" uuid not null,
+  "ronda" smallint not null,
+  "posicion" smallint not null,
+  "player_a_id" uuid,
+  "player_b_id" uuid,
+  "siembra_a" smallint,
+  "siembra_b" smallint,
+  "group_id" uuid,
+  "ganador_player_id" uuid,
+  "decision" text,
+  "resultado" text,
+  "decidido_at" timestamp with time zone,
+  "decidido_por" uuid,
+  "plazo" date,
+  "created_at" timestamp with time zone default now() not null
+);
 create table public."tournament_draft_collaborators" (
   "draft_id" uuid not null,
   "user_id" uuid not null,
@@ -1061,7 +1079,8 @@ create table public."tournaments" (
   "cierre_automatico" boolean default true not null,
   "hoyo_inicio" smallint default 1 not null,
   "first_tee_time" text,
-  "stableford_points" jsonb
+  "stableford_points" jsonb,
+  "bracket_mode" text
 );
 -- ===== 5. funciones =====
 CREATE OR REPLACE FUNCTION public.add_tournament_member(p_tournament_id uuid, p_user_id uuid, p_role text)
@@ -1202,6 +1221,84 @@ BEGIN
     RETURN jsonb_build_object('ok', true, 'round_id', v_round_id, 'round_number', v_vigente, 'creada', false);
   END IF;
   RETURN jsonb_build_object('ok', true, 'round_id', v_round_id, 'round_number', v_vigente, 'creada', true);
+END;
+$function$;
+CREATE OR REPLACE FUNCTION public.avanzar_llave(p_match_id uuid, p_ganador uuid, p_decision text, p_resultado text, p_por uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+DECLARE
+  v_m public.tournament_bracket_matches%ROWTYPE;
+  v_s public.tournament_bracket_matches%ROWTYPE;
+  v_siembra smallint;
+  v_lado_a boolean;
+  v_cambio boolean := false;
+BEGIN
+  IF p_decision IS NULL OR p_decision NOT IN ('jugado', 'walkover', 'retiro', 'desempate') THEN
+    RAISE EXCEPTION 'avanzar_llave: decisión inválida (%)', COALESCE(p_decision, 'null') USING ERRCODE = '22023';
+  END IF;
+  IF p_ganador IS NULL THEN
+    RAISE EXCEPTION 'avanzar_llave: falta el ganador' USING ERRCODE = '22023';
+  END IF;
+
+  SELECT * INTO v_m FROM public.tournament_bracket_matches WHERE id = p_match_id FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'avanzar_llave: el cruce no existe' USING ERRCODE = 'P0002';
+  END IF;
+  IF p_ganador IS DISTINCT FROM v_m.player_a_id AND p_ganador IS DISTINCT FROM v_m.player_b_id THEN
+    RAISE EXCEPTION 'avanzar_llave: el ganador no juega este cruce' USING ERRCODE = '22023';
+  END IF;
+
+  IF v_m.ganador_player_id IS NULL THEN
+    -- Jugado o desempate exigen rival; walkover o retiro no (cruce desierto: el rival que queda avanza).
+    IF p_decision IN ('jugado', 'desempate') AND (v_m.player_a_id IS NULL OR v_m.player_b_id IS NULL) THEN
+      RAISE EXCEPTION 'avanzar_llave: % sin rival', p_decision USING ERRCODE = '22023';
+    END IF;
+    UPDATE public.tournament_bracket_matches
+       SET ganador_player_id = p_ganador, decision = p_decision, resultado = p_resultado,
+           decidido_at = now(), decidido_por = p_por
+     WHERE id = p_match_id;
+    v_cambio := true;
+  ELSIF v_m.ganador_player_id <> p_ganador THEN
+    RAISE EXCEPTION 'avanzar_llave: el cruce ya tiene otro ganador' USING ERRCODE = 'P0003';
+  END IF;
+
+  SELECT * INTO v_s FROM public.tournament_bracket_matches
+   WHERE tournament_id = v_m.tournament_id AND ronda = v_m.ronda + 1 AND posicion = v_m.posicion / 2
+   FOR UPDATE;
+  IF NOT FOUND THEN
+    IF EXISTS (SELECT 1 FROM public.tournament_bracket_matches
+                WHERE tournament_id = v_m.tournament_id AND ronda > v_m.ronda) THEN
+      RAISE EXCEPTION 'avanzar_llave: llave inconsistente, falta el cruce siguiente' USING ERRCODE = 'P0003';
+    END IF;
+    RETURN jsonb_build_object('cruce_siguiente', NULL, 'completo', false, 'cambio', v_cambio);
+  END IF;
+
+  v_siembra := CASE WHEN p_ganador = v_m.player_a_id THEN v_m.siembra_a ELSE v_m.siembra_b END;
+  v_lado_a := v_m.posicion % 2 = 0;
+  IF v_lado_a THEN
+    IF v_s.player_a_id IS NULL THEN
+      UPDATE public.tournament_bracket_matches SET player_a_id = p_ganador, siembra_a = v_siembra WHERE id = v_s.id;
+      v_s.player_a_id := p_ganador;
+      v_cambio := true;
+    ELSIF v_s.player_a_id <> p_ganador THEN
+      RAISE EXCEPTION 'avanzar_llave: el lado del cruce siguiente ya tiene otro jugador' USING ERRCODE = 'P0003';
+    END IF;
+  ELSE
+    IF v_s.player_b_id IS NULL THEN
+      UPDATE public.tournament_bracket_matches SET player_b_id = p_ganador, siembra_b = v_siembra WHERE id = v_s.id;
+      v_s.player_b_id := p_ganador;
+      v_cambio := true;
+    ELSIF v_s.player_b_id <> p_ganador THEN
+      RAISE EXCEPTION 'avanzar_llave: el lado del cruce siguiente ya tiene otro jugador' USING ERRCODE = 'P0003';
+    END IF;
+  END IF;
+
+  RETURN jsonb_build_object('cruce_siguiente', v_s.id,
+                            'completo', v_s.player_a_id IS NOT NULL AND v_s.player_b_id IS NOT NULL,
+                            'cambio', v_cambio);
 END;
 $function$;
 CREATE OR REPLACE FUNCTION public.backfill_handicap_de_inscripcion()
@@ -2321,6 +2418,69 @@ BEGIN
     -- p. ej. taiger_sessions (NO ACTION): la ronda tiene datos asociados.
     RAISE EXCEPTION 'RONDA_FORBIDDEN' USING ERRCODE = 'P0003', DETAIL = 'ronda con datos asociados';
   END;
+END;
+$function$;
+CREATE OR REPLACE FUNCTION public.deshacer_avance_llave(p_match_id uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+DECLARE
+  v_m public.tournament_bracket_matches%ROWTYPE;
+  v_s public.tournament_bracket_matches%ROWTYPE;
+  v_card uuid;
+  v_grupo uuid;
+BEGIN
+  SELECT * INTO v_m FROM public.tournament_bracket_matches WHERE id = p_match_id FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'deshacer_avance_llave: el cruce no existe' USING ERRCODE = 'P0002';
+  END IF;
+  IF v_m.ganador_player_id IS NULL THEN
+    RETURN jsonb_build_object('grupo_liberado', NULL, 'cambio', false);
+  END IF;
+  IF v_m.decision = 'bye' THEN
+    RAISE EXCEPTION 'deshacer_avance_llave: un bye no se deshace' USING ERRCODE = '22023';
+  END IF;
+
+  SELECT * INTO v_s FROM public.tournament_bracket_matches
+   WHERE tournament_id = v_m.tournament_id AND ronda = v_m.ronda + 1 AND posicion = v_m.posicion / 2
+   FOR UPDATE;
+  IF FOUND THEN
+    IF v_s.ganador_player_id IS NOT NULL THEN
+      RAISE EXCEPTION 'deshacer_avance_llave: el cruce siguiente ya está decidido' USING ERRCODE = 'P0003';
+    END IF;
+    IF v_s.group_id IS NOT NULL THEN
+      SELECT g.ronda_libre_id INTO v_card FROM public.tournament_groups g WHERE g.id = v_s.group_id;
+      IF v_card IS NOT NULL AND (
+           EXISTS (SELECT 1 FROM public.ronda_libre_jugadores j
+                    WHERE j.ronda_id = v_card AND public.tarjeta_tiene_anotaciones(j.scores))
+        OR EXISTS (SELECT 1 FROM public.ronda_equipos re
+                    WHERE re.ronda_id = v_card AND public.tarjeta_tiene_anotaciones(re.scores))) THEN
+        RAISE EXCEPTION 'deshacer_avance_llave: el cruce siguiente ya tiene golpes' USING ERRCODE = 'P0003';
+      END IF;
+      v_grupo := v_s.group_id;
+    END IF;
+    IF v_m.posicion % 2 = 0 THEN
+      IF v_s.player_a_id IS DISTINCT FROM v_m.ganador_player_id AND v_s.player_a_id IS NOT NULL THEN
+        RAISE EXCEPTION 'deshacer_avance_llave: llave inconsistente, el lado siguiente tiene otro jugador' USING ERRCODE = 'P0003';
+      END IF;
+      UPDATE public.tournament_bracket_matches SET player_a_id = NULL, siembra_a = NULL, group_id = NULL WHERE id = v_s.id;
+    ELSE
+      IF v_s.player_b_id IS DISTINCT FROM v_m.ganador_player_id AND v_s.player_b_id IS NOT NULL THEN
+        RAISE EXCEPTION 'deshacer_avance_llave: llave inconsistente, el lado siguiente tiene otro jugador' USING ERRCODE = 'P0003';
+      END IF;
+      UPDATE public.tournament_bracket_matches SET player_b_id = NULL, siembra_b = NULL, group_id = NULL WHERE id = v_s.id;
+    END IF;
+  ELSIF EXISTS (SELECT 1 FROM public.tournament_bracket_matches
+                 WHERE tournament_id = v_m.tournament_id AND ronda > v_m.ronda) THEN
+    RAISE EXCEPTION 'deshacer_avance_llave: llave inconsistente, falta el cruce siguiente' USING ERRCODE = 'P0003';
+  END IF;
+
+  UPDATE public.tournament_bracket_matches
+     SET ganador_player_id = NULL, decision = NULL, resultado = NULL, decidido_at = NULL, decidido_por = NULL
+   WHERE id = p_match_id;
+  RETURN jsonb_build_object('grupo_liberado', v_grupo, 'cambio', true);
 END;
 $function$;
 CREATE OR REPLACE FUNCTION public.editar_handicap_inscrito(p_player_id uuid, p_esperado numeric, p_valor numeric, p_tocar_tarjeta boolean, p_handicap_tarjeta numeric, p_base jsonb, p_equipos jsonb)
@@ -4938,6 +5098,29 @@ AS $function$
   END
   WHERE t.id = p_tournament_id AND p_user_id IS NOT NULL;
 $function$;
+CREATE OR REPLACE FUNCTION public.tournament_bracket_matches_guard()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
+BEGIN
+  PERFORM pg_advisory_xact_lock(hashtextextended('tournament_bracket_matches:' || NEW.tournament_id::text, 0));
+  IF EXISTS (SELECT 1 FROM public.players p
+              WHERE p.id IN (NEW.player_a_id, NEW.player_b_id) AND p.tournament_id IS DISTINCT FROM NEW.tournament_id) THEN
+    RAISE EXCEPTION 'llave: un jugador del cruce no es del torneo' USING ERRCODE = '23514';
+  END IF;
+  IF NEW.group_id IS NOT NULL AND NOT EXISTS (
+       SELECT 1 FROM public.tournament_groups g WHERE g.id = NEW.group_id AND g.tournament_id = NEW.tournament_id) THEN
+    RAISE EXCEPTION 'llave: el grupo del cruce no es del torneo' USING ERRCODE = '23514';
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.tournament_bracket_matches m
+              WHERE m.tournament_id = NEW.tournament_id AND m.ronda = NEW.ronda AND m.id <> NEW.id
+                AND (m.player_a_id IN (NEW.player_a_id, NEW.player_b_id) OR m.player_b_id IN (NEW.player_a_id, NEW.player_b_id))) THEN
+    RAISE EXCEPTION 'llave: un jugador está en dos cruces de la ronda %', NEW.ronda USING ERRCODE = '23505';
+  END IF;
+  RETURN NEW;
+END;
+$function$;
 CREATE OR REPLACE FUNCTION public.tournament_drafts_asegurar_dueno_colaborador()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -5625,6 +5808,20 @@ alter table public."torneos_dos_formatos" add constraint "torneos_dos_formatos_p
 alter table public."torneos_dos_formatos" add constraint "torneos_dos_formatos_segundo_key" UNIQUE (torneo_segundo);
 alter table public."torneos_dos_formatos" add constraint "torneos_dos_formatos_slug_check" CHECK (((slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$'::text) AND (char_length(slug) <= 90)));
 alter table public."torneos_dos_formatos" add constraint "torneos_dos_formatos_slug_key" UNIQUE (slug);
+alter table public."tournament_bracket_matches" add constraint "tournament_bracket_matches_bye" CHECK (((decision IS DISTINCT FROM 'bye'::text) OR ((ronda = 1) AND ((player_a_id IS NULL) <> (player_b_id IS NULL)))));
+alter table public."tournament_bracket_matches" add constraint "tournament_bracket_matches_decision_check" CHECK ((decision = ANY (ARRAY['jugado'::text, 'bye'::text, 'walkover'::text, 'retiro'::text, 'desempate'::text])));
+alter table public."tournament_bracket_matches" add constraint "tournament_bracket_matches_ganador_juega" CHECK (((ganador_player_id IS NULL) OR (NOT (ganador_player_id IS DISTINCT FROM player_a_id)) OR (NOT (ganador_player_id IS DISTINCT FROM player_b_id))));
+alter table public."tournament_bracket_matches" add constraint "tournament_bracket_matches_ganador_y_decision" CHECK (((ganador_player_id IS NULL) = (decision IS NULL)));
+alter table public."tournament_bracket_matches" add constraint "tournament_bracket_matches_group_id_key" UNIQUE (group_id);
+alter table public."tournament_bracket_matches" add constraint "tournament_bracket_matches_lugar_key" UNIQUE (tournament_id, ronda, posicion);
+alter table public."tournament_bracket_matches" add constraint "tournament_bracket_matches_no_contra_si_mismo" CHECK ((player_a_id <> player_b_id));
+alter table public."tournament_bracket_matches" add constraint "tournament_bracket_matches_pkey" PRIMARY KEY (id);
+alter table public."tournament_bracket_matches" add constraint "tournament_bracket_matches_posicion_en_el_cuadro" CHECK (((posicion >= 0) AND (posicion < (64 >> (ronda)::integer))));
+alter table public."tournament_bracket_matches" add constraint "tournament_bracket_matches_ronda_check" CHECK (((ronda >= 1) AND (ronda <= 6)));
+alter table public."tournament_bracket_matches" add constraint "tournament_bracket_matches_siembra_a" CHECK (((player_a_id IS NULL) = (siembra_a IS NULL)));
+alter table public."tournament_bracket_matches" add constraint "tournament_bracket_matches_siembra_a_check" CHECK (((siembra_a >= 1) AND (siembra_a <= 64)));
+alter table public."tournament_bracket_matches" add constraint "tournament_bracket_matches_siembra_b" CHECK (((player_b_id IS NULL) = (siembra_b IS NULL)));
+alter table public."tournament_bracket_matches" add constraint "tournament_bracket_matches_siembra_b_check" CHECK (((siembra_b >= 1) AND (siembra_b <= 64)));
 alter table public."tournament_draft_collaborators" add constraint "tournament_draft_collaborators_pkey" PRIMARY KEY (draft_id, user_id);
 alter table public."tournament_draft_collaborators" add constraint "tournament_draft_collaborators_role_check" CHECK ((role = ANY (ARRAY['owner'::text, 'collaborator'::text])));
 alter table public."tournament_draft_events" add constraint "tournament_draft_events_pkey" PRIMARY KEY (id);
@@ -5652,6 +5849,7 @@ alter table public."tournament_watchers" add constraint "tournament_watchers_one
 alter table public."tournament_watchers" add constraint "tournament_watchers_pkey" PRIMARY KEY (id);
 alter table public."tournament_watchers" add constraint "tournament_watchers_sub_target_key" UNIQUE (push_subscription_id, target);
 alter table public."tournament_watchers" add constraint "tournament_watchers_user_target_key" UNIQUE (user_id, target);
+alter table public."tournaments" add constraint "tournaments_bracket_mode_check" CHECK (((bracket_mode IS NULL) OR (bracket_mode = ANY (ARRAY['one_vs_one'::text, 'single_elimination'::text]))));
 alter table public."tournaments" add constraint "tournaments_codigo_key" UNIQUE (codigo);
 alter table public."tournaments" add constraint "tournaments_first_tee_time_check" CHECK ((first_tee_time ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'::text));
 alter table public."tournaments" add constraint "tournaments_format_check" CHECK ((format = ANY (ARRAY['stroke_play'::text, 'stableford'::text, 'match_play'::text, 'best_ball'::text, 'scramble'::text, 'foursome'::text])));
@@ -5764,6 +5962,12 @@ alter table public."timba_probadores" add constraint "timba_probadores_user_id_f
 alter table public."torneos_dos_formatos" add constraint "torneos_dos_formatos_organizer_id_fkey" FOREIGN KEY (organizer_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
 alter table public."torneos_dos_formatos" add constraint "torneos_dos_formatos_torneo_primero_fkey" FOREIGN KEY (torneo_primero) REFERENCES public.tournaments(id) ON DELETE CASCADE;
 alter table public."torneos_dos_formatos" add constraint "torneos_dos_formatos_torneo_segundo_fkey" FOREIGN KEY (torneo_segundo) REFERENCES public.tournaments(id) ON DELETE CASCADE;
+alter table public."tournament_bracket_matches" add constraint "tournament_bracket_matches_decidido_por_fkey" FOREIGN KEY (decidido_por) REFERENCES public.profiles(id) ON DELETE SET NULL;
+alter table public."tournament_bracket_matches" add constraint "tournament_bracket_matches_ganador_player_id_fkey" FOREIGN KEY (ganador_player_id) REFERENCES public.players(id);
+alter table public."tournament_bracket_matches" add constraint "tournament_bracket_matches_group_id_fkey" FOREIGN KEY (group_id) REFERENCES public.tournament_groups(id) ON DELETE SET NULL;
+alter table public."tournament_bracket_matches" add constraint "tournament_bracket_matches_player_a_id_fkey" FOREIGN KEY (player_a_id) REFERENCES public.players(id);
+alter table public."tournament_bracket_matches" add constraint "tournament_bracket_matches_player_b_id_fkey" FOREIGN KEY (player_b_id) REFERENCES public.players(id);
+alter table public."tournament_bracket_matches" add constraint "tournament_bracket_matches_tournament_id_fkey" FOREIGN KEY (tournament_id) REFERENCES public.tournaments(id) ON DELETE CASCADE;
 alter table public."tournament_draft_collaborators" add constraint "tournament_draft_collaborators_added_by_fkey" FOREIGN KEY (added_by) REFERENCES auth.users(id) ON DELETE CASCADE;
 alter table public."tournament_draft_collaborators" add constraint "tournament_draft_collaborators_draft_id_fkey" FOREIGN KEY (draft_id) REFERENCES public.tournament_drafts(id) ON DELETE CASCADE;
 alter table public."tournament_draft_collaborators" add constraint "tournament_draft_collaborators_user_id_fkey" FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
@@ -5903,6 +6107,7 @@ CREATE INDEX idx_tdc_user ON public.tournament_draft_collaborators USING btree (
 CREATE INDEX idx_tde_draft ON public.tournament_draft_events USING btree (draft_id, created_at);
 CREATE INDEX idx_tdst_draft ON public.tournament_draft_share_tokens USING btree (draft_id);
 CREATE INDEX idx_tdst_expires ON public.tournament_draft_share_tokens USING btree (expires_at) WHERE (consumed_at IS NULL);
+CREATE INDEX idx_tournament_bracket_matches_tournament ON public.tournament_bracket_matches USING btree (tournament_id);
 CREATE INDEX idx_tournament_drafts_owner ON public.tournament_drafts USING btree (owner_id);
 CREATE INDEX idx_tournament_drafts_status ON public.tournament_drafts USING btree (status);
 CREATE INDEX idx_tournament_drafts_updated ON public.tournament_drafts USING btree (updated_at);
@@ -5967,6 +6172,7 @@ CREATE TRIGGER skins_congelado_tras_el_primer_golpe BEFORE INSERT OR UPDATE OF r
 CREATE TRIGGER update_taiger_sessions_updated_at BEFORE UPDATE ON public.taiger_sessions FOR EACH ROW EXECUTE FUNCTION public.update_updated_at();
 CREATE TRIGGER torneos_dos_formatos_coherencia BEFORE INSERT OR UPDATE ON public.torneos_dos_formatos FOR EACH ROW EXECUTE FUNCTION public.torneos_dos_formatos_coherencia();
 CREATE TRIGGER torneos_dos_formatos_unir_miembros AFTER INSERT OR UPDATE OF torneo_primero, torneo_segundo ON public.torneos_dos_formatos FOR EACH ROW EXECUTE FUNCTION public.torneos_dos_formatos_unir_miembros();
+CREATE TRIGGER tournament_bracket_matches_guard BEFORE INSERT OR UPDATE ON public.tournament_bracket_matches FOR EACH ROW EXECUTE FUNCTION public.tournament_bracket_matches_guard();
 CREATE TRIGGER trg_tournament_drafts_dueno_colaborador AFTER INSERT ON public.tournament_drafts FOR EACH ROW EXECUTE FUNCTION public.tournament_drafts_asegurar_dueno_colaborador();
 CREATE TRIGGER trg_tournament_drafts_owner_change BEFORE UPDATE OF owner_id ON public.tournament_drafts FOR EACH ROW EXECUTE FUNCTION public.guard_tournament_drafts_owner_change();
 CREATE TRIGGER trg_tournament_drafts_updated_at BEFORE UPDATE ON public.tournament_drafts FOR EACH ROW EXECUTE FUNCTION public.touch_tournament_drafts_updated_at();
@@ -6047,6 +6253,7 @@ alter table public."taiger_recommendations" enable row level security;
 alter table public."taiger_sessions" enable row level security;
 alter table public."timba_probadores" enable row level security;
 alter table public."torneos_dos_formatos" enable row level security;
+alter table public."tournament_bracket_matches" enable row level security;
 alter table public."tournament_draft_collaborators" enable row level security;
 alter table public."tournament_draft_events" enable row level security;
 alter table public."tournament_draft_share_tokens" enable row level security;
@@ -6241,6 +6448,7 @@ create policy "Dos formatos visibles con sus dos torneos" on "public"."torneos_d
 create policy "Organizador borra sus dos formatos" on "public"."torneos_dos_formatos" as permissive for delete to public using ((public.has_tournament_permission(torneo_primero, 'tournament.edit'::public.tournament_permission) AND public.has_tournament_permission(torneo_segundo, 'tournament.edit'::public.tournament_permission)));
 create policy "Organizador crea sus dos formatos" on "public"."torneos_dos_formatos" as permissive for insert to public with check ((public.has_tournament_permission(torneo_primero, 'tournament.edit'::public.tournament_permission) AND public.has_tournament_permission(torneo_segundo, 'tournament.edit'::public.tournament_permission)));
 create policy "Organizador edita sus dos formatos" on "public"."torneos_dos_formatos" as permissive for update to public using ((public.has_tournament_permission(torneo_primero, 'tournament.edit'::public.tournament_permission) AND public.has_tournament_permission(torneo_segundo, 'tournament.edit'::public.tournament_permission))) with check ((public.has_tournament_permission(torneo_primero, 'tournament.edit'::public.tournament_permission) AND public.has_tournament_permission(torneo_segundo, 'tournament.edit'::public.tournament_permission)));
+create policy "Public read tournament_bracket_matches" on "public"."tournament_bracket_matches" as permissive for select to public using (true);
 create policy "tdc_delete" on "public"."tournament_draft_collaborators" as permissive for delete to public using ((draft_id IN ( SELECT tournament_drafts.id
    FROM public.tournament_drafts
   WHERE (tournament_drafts.owner_id = auth.uid()))));
@@ -6354,6 +6562,7 @@ revoke all on table public."taiger_recommendations" from public, anon, authentic
 revoke all on table public."taiger_sessions" from public, anon, authenticated, service_role, postgres;
 revoke all on table public."timba_probadores" from public, anon, authenticated, service_role, postgres;
 revoke all on table public."torneos_dos_formatos" from public, anon, authenticated, service_role, postgres;
+revoke all on table public."tournament_bracket_matches" from public, anon, authenticated, service_role, postgres;
 revoke all on table public."tournament_draft_collaborators" from public, anon, authenticated, service_role, postgres;
 revoke all on table public."tournament_draft_events" from public, anon, authenticated, service_role, postgres;
 revoke all on table public."tournament_draft_share_tokens" from public, anon, authenticated, service_role, postgres;
@@ -6377,6 +6586,7 @@ revoke all on sequence public."pattern_observations_id_seq" from public, anon, a
 revoke all on function public.add_tournament_member(uuid,uuid,text) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.aprobar_en_juego_guard() from public, anon, authenticated, service_role, postgres;
 revoke all on function public.asegurar_tarjeta_vigente(uuid,uuid) from public, anon, authenticated, service_role, postgres;
+revoke all on function public.avanzar_llave(uuid,uuid,text,text,uuid) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.backfill_handicap_de_inscripcion() from public, anon, authenticated, service_role, postgres;
 revoke all on function public.calcular_indice_golfers(uuid) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.cambiar_anotador_de_grupo(uuid,uuid,uuid) from public, anon, authenticated, service_role, postgres;
@@ -6390,6 +6600,7 @@ revoke all on function public.course_name_canonical(text) from public, anon, aut
 revoke all on function public.course_name_tokens(text) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.delete_tournament(uuid) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.descartar_ronda_libre(text) from public, anon, authenticated, service_role, postgres;
+revoke all on function public.deshacer_avance_llave(uuid) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.editar_handicap_inscrito(uuid,numeric,numeric,boolean,numeric,jsonb,jsonb) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.editar_jugadores_skins(uuid,jsonb,jsonb) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.eliminar_cuenta(uuid) from public, anon, authenticated, service_role, postgres;
@@ -6456,6 +6667,7 @@ revoke all on function public.torneos_dos_formatos_coherencia() from public, ano
 revoke all on function public.torneos_dos_formatos_unir_miembros() from public, anon, authenticated, service_role, postgres;
 revoke all on function public.touch_tournament_drafts_updated_at() from public, anon, authenticated, service_role, postgres;
 revoke all on function public.tournament_access_of(uuid,uuid) from public, anon, authenticated, service_role, postgres;
+revoke all on function public.tournament_bracket_matches_guard() from public, anon, authenticated, service_role, postgres;
 revoke all on function public.tournament_drafts_asegurar_dueno_colaborador() from public, anon, authenticated, service_role, postgres;
 revoke all on function public.tournament_groups_ronda_solo_por_servidor() from public, anon, authenticated, service_role, postgres;
 revoke all on function public.tournament_ids_with_permission(public.tournament_permission) from public, anon, authenticated, service_role, postgres;
@@ -6695,6 +6907,9 @@ grant SELECT on table public."torneos_dos_formatos" to anon;
 grant DELETE, INSERT, SELECT, UPDATE on table public."torneos_dos_formatos" to authenticated;
 grant DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE on table public."torneos_dos_formatos" to postgres;
 grant DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE on table public."torneos_dos_formatos" to service_role;
+grant SELECT on table public."tournament_bracket_matches" to authenticated;
+grant DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE on table public."tournament_bracket_matches" to postgres;
+grant DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE on table public."tournament_bracket_matches" to service_role;
 grant DELETE, INSERT, SELECT, UPDATE on table public."tournament_draft_collaborators" to authenticated;
 grant DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE on table public."tournament_draft_collaborators" to postgres;
 grant DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE on table public."tournament_draft_collaborators" to service_role;
@@ -6758,6 +6973,8 @@ grant EXECUTE on function public.add_tournament_member(uuid,uuid,text) to servic
 grant EXECUTE on function public.aprobar_en_juego_guard() to postgres;
 grant EXECUTE on function public.asegurar_tarjeta_vigente(uuid,uuid) to postgres;
 grant EXECUTE on function public.asegurar_tarjeta_vigente(uuid,uuid) to service_role;
+grant EXECUTE on function public.avanzar_llave(uuid,uuid,text,text,uuid) to postgres;
+grant EXECUTE on function public.avanzar_llave(uuid,uuid,text,text,uuid) to service_role;
 grant EXECUTE on function public.backfill_handicap_de_inscripcion() to postgres;
 grant EXECUTE on function public.calcular_indice_golfers(uuid) to authenticated;
 grant EXECUTE on function public.calcular_indice_golfers(uuid) to postgres;
@@ -6796,6 +7013,8 @@ grant EXECUTE on function public.delete_tournament(uuid) to service_role;
 grant EXECUTE on function public.descartar_ronda_libre(text) to authenticated;
 grant EXECUTE on function public.descartar_ronda_libre(text) to postgres;
 grant EXECUTE on function public.descartar_ronda_libre(text) to service_role;
+grant EXECUTE on function public.deshacer_avance_llave(uuid) to postgres;
+grant EXECUTE on function public.deshacer_avance_llave(uuid) to service_role;
 grant EXECUTE on function public.editar_handicap_inscrito(uuid,numeric,numeric,boolean,numeric,jsonb,jsonb) to postgres;
 grant EXECUTE on function public.editar_handicap_inscrito(uuid,numeric,numeric,boolean,numeric,jsonb,jsonb) to service_role;
 grant EXECUTE on function public.editar_jugadores_skins(uuid,jsonb,jsonb) to postgres;
@@ -6952,6 +7171,8 @@ grant EXECUTE on function public.touch_tournament_drafts_updated_at() to public;
 grant EXECUTE on function public.touch_tournament_drafts_updated_at() to service_role;
 grant EXECUTE on function public.tournament_access_of(uuid,uuid) to postgres;
 grant EXECUTE on function public.tournament_access_of(uuid,uuid) to service_role;
+grant EXECUTE on function public.tournament_bracket_matches_guard() to postgres;
+grant EXECUTE on function public.tournament_bracket_matches_guard() to service_role;
 grant EXECUTE on function public.tournament_drafts_asegurar_dueno_colaborador() to postgres;
 grant EXECUTE on function public.tournament_drafts_asegurar_dueno_colaborador() to service_role;
 grant EXECUTE on function public.tournament_groups_ronda_solo_por_servidor() to postgres;
