@@ -38,6 +38,7 @@ import { handicapsDeEquipoDelGrupo } from './teamRounds'
 import { fetchContextoHcpDeEquipos } from './startTournament'
 import { CATALOGO_LEONES, CTX_LEONES, JUEGO_PAREJA_9_24_POR_LA_VUELTA } from './__fixtures__/padre-hijo-por-el-10'
 import { MENSAJE_MOTIVO_DESCONOCIDO, mensajeDeMotivo } from '@/golf/torneo/gestion-en-juego'
+import { MENSAJE_GRUPOS_DE_LA_LLAVE, MENSAJE_JUGADOR_EN_LA_LLAVE_EN_JUEGO } from './llave-errores'
 
 // ── Base en memoria ──────────────────────────────────────────────────────────────────────────────────────────
 type Fila = Record<string, unknown>
@@ -47,9 +48,12 @@ interface Db {
   tournament_group_players: Fila[]
   rondas_libres: Fila[]
   rounds: Fila[]
+  tournament_bracket_matches: Fila[]
 }
 let db: Db
-let rpcRespuestas: Array<Record<string, unknown> | 'error'>
+let rpcRespuestas: Array<Record<string, unknown> | 'error' | 'fk-llave'>
+/** `db.tournament_bracket_matches` con este valor: la lectura de la llave falla. */
+const LECTURA_FALLA: Fila[] = []
 let rpcLlamadas: ArgumentosDeColocar[]
 
 function query(tabla: keyof Db) {
@@ -58,17 +62,25 @@ function query(tabla: keyof Db) {
     select: () => q,
     eq: (c: string, v: unknown) => { filas = filas.filter((f) => f[c] === v); return q },
     in: (c: string, vs: unknown[]) => { filas = filas.filter((f) => vs.includes(f[c])); return q },
+    limit: (n: number) => { filas = filas.slice(0, n); return q },
     maybeSingle: async () => ({ data: filas[0] ?? null, error: null }),
     then: (r: (v: { data: Fila[]; error: null }) => unknown) => r({ data: filas, error: null }),
   }
   return q
 }
 const svc = {
-  from: (t: keyof Db) => query(t),
+  from: (t: keyof Db) => {
+    if (t === 'tournament_bracket_matches' && db.tournament_bracket_matches === LECTURA_FALLA) {
+      const q = { select: () => q, eq: () => q, limit: () => q, then: (r: (v: unknown) => unknown) => r({ data: null, error: { code: '57014', message: 'timeout' } }) }
+      return q
+    }
+    return query(t)
+  },
   rpc: async (_n: string, args: ArgumentosDeColocar) => {
     rpcLlamadas.push(args)
     const r = rpcRespuestas.shift() ?? { ok: true, operacion: 'mover', aprobado: false, jugador_ronda_id: 'jr' }
     if (r === 'error') return { data: null, error: { message: 'colocar_inscrito_en_grupo: p_esperado mal formado' } }
+    if (r === 'fk-llave') return { data: null, error: { code: '23503', message: 'update or delete on table "players" violates foreign key constraint "tournament_bracket_matches_player_a_id_fkey" on table "tournament_bracket_matches"' } }
     return { data: r, error: null }
   },
 } as unknown as SupabaseClient
@@ -99,7 +111,7 @@ function enGrupo(groupId: string, playerId: string, conFila = true) {
 }
 
 beforeEach(() => {
-  db = { players: [], tournament_groups: [], tournament_group_players: [], rondas_libres: [], rounds: [] }
+  db = { players: [], tournament_groups: [], tournament_group_players: [], rondas_libres: [], rounds: [], tournament_bracket_matches: [] }
   rpcRespuestas = []
   rpcLlamadas = []
   catalogoDeLaCancha = []
@@ -294,6 +306,47 @@ describe('colocarInscrito — la RPC es la autoridad', () => {
   })
 })
 
+describe('colocarInscrito — torneo con llave', () => {
+  it('con la llave armada no mueve, no agrega ni borra: grupos-de-la-llave, sin RPC', async () => {
+    db.players.push(jugador('a', 10))
+    grupo('G1', { a: {} }); enGrupo('G1', 'a'); grupo('G2', {})
+    db.tournament_bracket_matches.push({ id: 'm1', tournament_id: 'T' })
+    for (const destino of ['G2', null]) {
+      expect(await colocarInscrito(svc, torneoDe('match_play'), 'a', destino)).toEqual({
+        ok: false, motivo: 'grupos-de-la-llave', ofreceRetirar: false, mensaje: MENSAJE_GRUPOS_DE_LA_LLAVE,
+      })
+    }
+    expect(await prechequearAltaConGrupo(svc, torneoDe('match_play'), 'G2', true)).toMatchObject({ motivo: 'grupos-de-la-llave' })
+    expect(rpcLlamadas).toHaveLength(0)
+  })
+
+  it('la llave de otro torneo no bloquea', async () => {
+    db.players.push(jugador('a', 10))
+    grupo('G1', { a: {} }); enGrupo('G1', 'a')
+    db.tournament_bracket_matches.push({ id: 'm1', tournament_id: 'OTRO' })
+    rpcRespuestas = [{ ok: true, operacion: 'borrar', aprobado: false, jugador_ronda_id: null }]
+    expect(await colocarInscrito(svc, torneoDe('stroke_play'), 'a', null)).toMatchObject({ ok: true })
+  })
+
+  it('si la lectura de la llave falla, no escribe: error', async () => {
+    db.players.push(jugador('a', 10))
+    grupo('G1', { a: {} }); enGrupo('G1', 'a')
+    db.tournament_bracket_matches = LECTURA_FALLA
+    expect(await colocarInscrito(svc, torneoDe('stroke_play'), 'a', null)).toMatchObject({ ok: false, motivo: 'error' })
+    expect(rpcLlamadas).toHaveLength(0)
+  })
+
+  it('la RPC choca con el FK de la llave (23503): mensaje claro, sin reintentar', async () => {
+    db.players.push(jugador('a', 10))
+    grupo('G1', { a: {} }); enGrupo('G1', 'a')
+    rpcRespuestas = ['fk-llave']
+    expect(await colocarInscrito(svc, torneoDe('stroke_play'), 'a', null)).toEqual({
+      ok: false, motivo: 'jugador-en-la-llave', ofreceRetirar: false, mensaje: MENSAJE_JUGADOR_EN_LA_LLAVE_EN_JUEGO,
+    })
+    expect(rpcLlamadas).toHaveLength(1)
+  })
+})
+
 describe('colocarInscrito — hándicap de equipo (bola compartida) con los que COMPITEN', () => {
   const hcpDe = (hcps: number[]) => handicapsDeEquipoDelGrupo({
     formato: 'scramble', members: hcps.map((h, i) => jugador('m' + i, h) as never), handicap: null,
@@ -412,7 +465,7 @@ describe('colocarInscrito — hándicap de equipo (bola compartida) con los que 
     await colocarInscrito(svc, torneoDe('scramble'), 'a', 'G2')
     expect(rpcLlamadas[0].p_equipos[0]).toEqual({ group_id: 'G1', handicap_equipo: null, handicap_equipo_juego: null })
 
-    db = { players: [jugador('a', 10), jugador('c', 5)], tournament_groups: [], tournament_group_players: [], rondas_libres: [], rounds: [] }
+    db = { players: [jugador('a', 10), jugador('c', 5)], tournament_groups: [], tournament_group_players: [], rondas_libres: [], rounds: [], tournament_bracket_matches: [] }
     grupo('G1', { a: {} }, { scores: {}, handicap_equipo: null, handicap_equipo_juego: null })
     grupo('G2', { c: {} }, { scores: {}, handicap_equipo: null, handicap_equipo_juego: null })
     enGrupo('G1', 'a'); enGrupo('G2', 'c')

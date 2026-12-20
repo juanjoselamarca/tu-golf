@@ -14,6 +14,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { captureError } from '@/lib/error-tracking'
 import { esColumnaAusente, esTablaAusente, type ErrorPg } from '@/lib/data/pg-errors'
+export { esJugadorEnLaLlave, MENSAJE_GRUPOS_DE_LA_LLAVE, MENSAJE_JUGADOR_EN_LA_LLAVE } from './llave-errores'
 import { juegaConLlave } from '@/lib/draft/modos-de-match-play'
 import { inscritoAprobado, torneoSinEmpezar } from '@/golf/tournament-status'
 import { datoDeHandicapDelInscrito } from '@/golf/core/hcp-visible-del-inscrito'
@@ -233,18 +234,6 @@ function errorDeArmar(error: NonNullable<ErrorPg>, aprobados: readonly AprobadoP
 }
 
 // ─── Inscrito en la llave ────────────────────────────────────────────────────────────────────────────────────
-
-/** Borrar a quien está en la llave (FK NO ACTION de los cruces) da 23503: el organizador lee qué hacer. */
-export const MENSAJE_JUGADOR_EN_LA_LLAVE = 'Este jugador está en la llave. Vuelve a armarla sin él antes de borrarlo.'
-
-/** Con la llave armada, los grupos los arma la llave: no se mueve a nadie entre ellos (hora y anotador sí se editan). */
-export const MENSAJE_GRUPOS_DE_LA_LLAVE = 'Los matches de este torneo los arma la llave: no se mueven jugadores entre grupos.'
-
-/** ¿El error es el FK de un cruce de la llave que impide borrar al inscrito (23503 sobre tournament_bracket_matches)? */
-export function esJugadorEnLaLlave(error: ErrorPg | unknown): boolean {
-  const e = error as { code?: string | null; message?: string } | null
-  return !!e && e.code === '23503' && (e.message ?? '').includes('tournament_bracket_matches')
-}
 
 /** ¿El torneo tiene llave armada (algún cruce)? false si la base todavía no tiene la tabla. Lanza si la lectura falla. */
 export async function tieneLlaveArmada(svc: SupabaseClient, torneoId: string): Promise<boolean> {

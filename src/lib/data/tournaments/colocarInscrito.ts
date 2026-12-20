@@ -47,6 +47,8 @@ import type { TorneoParaEditar } from './editarHandicapInscrito'
 import { teeDeLaTarjetaDeTorneo, type ContextoTeesDelTorneo } from '@/golf/ronda-libre/tee-de-la-tarjeta-de-torneo'
 import { contextoTeesDelTorneo } from './tabla-si-del-match'
 import { trioDelDestino, type ConteoDelTrio } from './trio-en-juego'
+import { tieneLlaveArmada } from './llave'
+import { esJugadorEnLaLlave, MENSAJE_GRUPOS_DE_LA_LLAVE, MENSAJE_JUGADOR_EN_LA_LLAVE_EN_JUEGO } from './llave-errores'
 
 // ─── Lectura ─────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -446,14 +448,17 @@ export type ResultadoColocar =
   | { ok: false; motivo: CodigoMotivoColocar; mensaje: string; ofreceRetirar: boolean }
   /** Toca golpes y el organizador no lo confirmó (D2, D4, D9): la UI muestra los hoyos y vuelve con `confirmado`. */
   | { ok: false; motivo: 'requiere-confirmacion'; mensaje: string; ofreceRetirar: false; golpes: GolpesEnJuego }
-  | { ok: false; motivo: 'no-existe' | 'grupo-no-existe' | 'cambio-el-origen' | 'error'; mensaje: string; ofreceRetirar: false }
+  | { ok: false; motivo: MotivoDeFalla; mensaje: string; ofreceRetirar: false }
+
+/** Fallas de esta capa (no de las reglas): `grupos-de-la-llave` = el torneo tiene llave; los grupos los arma ella. */
+type MotivoDeFalla = 'no-existe' | 'grupo-no-existe' | 'cambio-el-origen' | 'error' | 'grupos-de-la-llave' | 'jugador-en-la-llave'
 
 /** Reintentos cuando otro cambio gana la carrera (`conflicto`). */
 export const MAX_REINTENTOS_COLOCAR = 3
 
 export const MENSAJE_REQUIERE_CONFIRMACION = 'Este cambio toca golpes ya anotados. Confírmalo para seguir.'
 
-const falla = (motivo: 'no-existe' | 'grupo-no-existe' | 'cambio-el-origen' | 'error'): ResultadoColocar => ({
+const falla = (motivo: MotivoDeFalla): Exclude<ResultadoColocar, { ok: true }> => ({
   ok: false,
   motivo,
   ofreceRetirar: false,
@@ -462,6 +467,8 @@ const falla = (motivo: 'no-existe' | 'grupo-no-existe' | 'cambio-el-origen' | 'e
     'grupo-no-existe': 'Ese grupo no es de este torneo.',
     'cambio-el-origen': mensajeDeMotivo('conflicto'),
     error: 'No se pudo hacer el cambio. Intenta de nuevo.',
+    'grupos-de-la-llave': MENSAJE_GRUPOS_DE_LA_LLAVE,
+    'jugador-en-la-llave': MENSAJE_JUGADOR_EN_LA_LLAVE_EN_JUEGO,
   }[motivo],
 })
 
@@ -480,6 +487,7 @@ export async function colocarInscrito(
 ): Promise<ResultadoColocar> {
   const meta = { tournamentId: torneo.id, playerId, destinoId }
   try {
+    if (await tieneLlaveArmada(svc, torneo.id)) return falla('grupos-de-la-llave')
     let contexto: ContextoHcpDeEquipos | null | undefined
     const leerContexto = async () => {
       if (contexto !== undefined) return contexto
@@ -519,6 +527,7 @@ export async function colocarInscrito(
         const { tees: _sinTee, ...filaVieja } = plan.args.p_fila
         ;({ data, error } = await svc.rpc('colocar_inscrito_en_grupo', { ...plan.args, p_fila: filaVieja }))
       }
+      if (esJugadorEnLaLlave(error)) return falla('jugador-en-la-llave')
       if (error) {
         void captureError(error, { context: 'colocar-inscrito.rpc', level: 'error', meta })
         return falla('error')
@@ -557,10 +566,11 @@ export async function prechequearAltaConGrupo(
 ): Promise<Exclude<ResultadoColocar, { ok: true }> | null> {
   const meta = { tournamentId: torneo.id, destinoId }
   try {
+    if (await tieneLlaveArmada(svc, torneo.id)) return falla('grupos-de-la-llave')
     const { data: g, error } = await svc
       .from('tournament_groups').select('id, ronda_libre_id, handicap_comite').eq('id', destinoId).eq('tournament_id', torneo.id).maybeSingle()
     if (error) throw error
-    if (!g) return falla('grupo-no-existe') as Exclude<ResultadoColocar, { ok: true }>
+    if (!g) return falla('grupo-no-existe')
     const destino = await leerGrupo(svc, g as GrupoDelTorneo)
     const nuevo = {
       id: '', user_id: null, player_name: null, handicap_at_registration: null, status: 'approved', tee_id: null,
@@ -585,6 +595,6 @@ export async function prechequearAltaConGrupo(
     return null
   } catch (err) {
     void captureError(err, { context: 'colocar-inscrito.prechequeo-alta', level: 'error', meta })
-    return falla('error') as Exclude<ResultadoColocar, { ok: true }>
+    return falla('error')
   }
 }
