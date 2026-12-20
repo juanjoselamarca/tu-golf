@@ -16,12 +16,14 @@ import { motivoTamanoDeEquipo, tamanoDeEquipoConfigurado } from '@/golf/torneo/g
 import { leerHandicapDeEquipo } from '@/lib/draft/team-config-legacy'
 import type { InscritoConIndice } from '@/golf/core/compute-player-course-hcp'
 import {
+  aprobadosQueSalen,
   avisoSinIndice,
   jugadoresSinGrupo,
   jugadoresSinIndice,
   listaCorta,
   MOTIVO_FALTAN_JUGADORES,
   motivoAnotadores,
+  motivoDeLaLlave,
   motivoEquiposDeLaCopa,
   motivoGruposDeMatchPlay,
   motivoParaNoIniciar,
@@ -40,7 +42,7 @@ import {
 /** La pestaña del panel donde se arregla un ítem (`PestanaDelPanel`; acá como texto para no depender de la UI). */
 export type PasoDondeSeArregla = 'inscritos' | 'grupos'
 
-export type ClaveDeChequeo = 'inscritos' | 'indice_y_tee' | 'todos_en_salida' | 'matches_completos' | 'equipos_de_la_copa' | 'anotador' | 'otro'
+export type ClaveDeChequeo = 'inscritos' | 'indice_y_tee' | 'llave' | 'todos_en_salida' | 'matches_completos' | 'equipos_de_la_copa' | 'anotador' | 'otro'
 
 export interface ItemDeChequeo {
   clave: ClaveDeChequeo
@@ -163,7 +165,21 @@ export function listaDeChequeoDeInicio({
     pestana: 'inscritos',
   })
 
-  const sinGrupo = jugadoresSinGrupo(aprobados, grupos)
+  // Llave (match play de eliminación directa): armada con los aprobados de ahora y cada match con su grupo.
+  if (torneo.llave) {
+    const motivoLlave = motivoDeLaLlave(aprobados, grupos, torneo.llave)
+    items.push({
+      clave: 'llave',
+      ok: motivoLlave == null,
+      bloquea: motivoLlave != null,
+      titulo: motivoLlave == null ? 'Llave armada' : torneo.llave.cruces.length === 0 ? 'Falta armar la llave' : 'Revisa la llave',
+      detalle: motivoLlave,
+      pestana: 'grupos',
+    })
+  }
+
+  // Con llave, quien pasa con bye no juega la ronda 1: no le falta salida.
+  const sinGrupo = jugadoresSinGrupo(aprobadosQueSalen(aprobados, torneo.llave), grupos)
   items.push({
     clave: 'todos_en_salida',
     ok: sinGrupo.length === 0,
