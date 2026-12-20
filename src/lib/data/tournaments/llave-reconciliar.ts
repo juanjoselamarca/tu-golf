@@ -258,7 +258,7 @@ export async function reconciliarLaLlave(svc: SupabaseClient, torneoId: string):
  * De los grupos sin tarjeta completa, los que se pueden armar ya: los sin tarjeta, y los de enlace incompleto vencido
  * (`ENLACE_INCOMPLETO_VENCIDO_MS`) que `deshacer_tarjeta_del_cruce` soltó. Esa RPC borra la tarjeta solo si sigue en
  * curso, sin un golpe y con el grupo de 2, comprobado bajo candado en la misma transacción del borrado; si no, la
- * tarjeta queda como está y el cruce va al comité (y a Sentry). Uno incompleto reciente lo está armando otra pasada: se
+ * tarjeta queda como está y el cruce va al comité (con un aviso en Sentry, sin 500). Uno incompleto reciente lo está armando otra pasada: se
  * deja. Lanza si no se pudo leer cuándo nació la tarjeta.
  */
 async function soltarEnlacesVencidos(
@@ -286,9 +286,12 @@ async function soltarEnlacesVencidos(
     // Otra pasada ya la resolvió (la completó o la soltó): nada que hacer aquí.
     if (!deshecho && motivo === 'resuelto') continue
     if (!deshecho) {
-      // Con golpes, cerrada o un grupo que no es de 2: nunca se borra sola, lo decide el comité.
+      // Con golpes, cerrada, con datos asociados o un grupo que no es de 2: nunca se borra sola, lo decide el comité.
+      // No es una falla de la pasada (reintentar no lo cambia): 200 con el cruce contado para el comité, y un aviso.
       paraElComite()
-      fallo('incompleto-con-golpes', new Error(`la tarjeta incompleta del cruce no se puede soltar: ${motivo ?? 'sin respuesta'}`), { grupo: g.name, motivo })
+      void captureError(new Error(`la tarjeta incompleta del cruce no se puede soltar: ${motivo ?? 'sin respuesta'}`), {
+        context: 'llave.reconciliar.incompleto-no-soltable', level: 'warning', meta: { groupId: g.id, rondaId, grupo: g.name, motivo },
+      })
       continue
     }
     listos.push({ ...g, ronda_libre_id: null, players: g.players.map((p) => ({ ...p, jugador_ronda_id: null })) })

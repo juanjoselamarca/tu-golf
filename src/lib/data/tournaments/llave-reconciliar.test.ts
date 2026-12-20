@@ -315,7 +315,8 @@ describe('reconciliarLaLlave: más casos', () => {
       ['con golpes', 'con-golpes'],
       ['finalizada', 'cerrada'],
       ['grupo de 3 con una fila sin enlace', 'jugadores'],
-    ])('vencido %s: no se deshace ni se arma otra; va al comité y a Sentry', async (_caso, motivo) => {
+      ['con datos asociados (FK)', 'con-datos'],
+    ])('vencido %s: no se deshace ni se arma otra; va al comité (200) con aviso warning', async (_caso, motivo) => {
       vencido()
       if (motivo === 'jugadores') {
         gruposDelTorneo = [{ ...incompleto(), players: [...incompleto().players, { id: 'c', player_id: P.tres, jugador_ronda_id: null }] }]
@@ -327,10 +328,19 @@ describe('reconciliarLaLlave: más casos', () => {
       expect(llamadas('deshacer_tarjeta_del_cruce')).toHaveLength(1)
       expect(mockDeshacer).not.toHaveBeenCalled()
       expect(mockMaterializar).not.toHaveBeenCalled()
-      expect(res).toMatchObject({ ok: false, status: 500 })
+      expect(res).toMatchObject({ ok: true, paraElComite: 1, tarjetasCreadas: 0 })
       expect(captureError).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
-        context: 'llave.reconciliar.incompleto-con-golpes', meta: expect.objectContaining({ motivo }),
+        context: 'llave.reconciliar.incompleto-no-soltable', level: 'warning', meta: expect.objectContaining({ motivo }),
       }))
+    })
+
+    it('la RPC de soltar falla (error de base): 500 para reintentar', async () => {
+      vencido()
+      rpc.mockImplementation(async (nombre: string) => (nombre === 'deshacer_tarjeta_del_cruce'
+        ? { data: null, error: { code: 'XX000', message: 'boom' } }
+        : { data: { group_id: 'gF', creado: false }, error: null }))
+      expect(await reconciliarLaLlave(svc, 't1')).toMatchObject({ ok: false, status: 500 })
+      expect(mockMaterializar).not.toHaveBeenCalled()
     })
 
     it('vencido que otra pasada ya resolvió: ni comité ni error', async () => {
