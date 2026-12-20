@@ -16,7 +16,7 @@
 import { canchaDeLosTeesDelTorneo } from '@/golf/tournament-rounds'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { captureError } from '@/lib/error-tracking'
-import { isSharedBallFormat, resolveFormatoJuego } from '@/golf/formats'
+import { isMatchPlayFormat, isSharedBallFormat, resolveFormatoJuego } from '@/golf/formats'
 import { hoyosJugadosDeLaRonda } from '@/golf/core/hoyos-jugados'
 import { hoyosAnotados } from '@/golf/ronda-libre/progreso-de-ronda'
 import { filaDeHandicapDeTorneo } from '@/golf/ronda-libre/handicap-tarjeta-de-torneo'
@@ -298,6 +298,11 @@ type MotivoDeFalla = 'no-existe' | 'grupo-no-existe' | 'cambio-el-origen' | 'err
 /** Reintentos cuando otro cambio gana la carrera (`conflicto`). */
 export const MAX_REINTENTOS_COLOCAR = 3
 
+/** ¿El torneo tiene llave armada? Solo un torneo match play puede tenerla: en los demás ni se consulta. */
+async function torneoConLlave(svc: SupabaseClient, torneo: TorneoParaEditar): Promise<boolean> {
+  return isMatchPlayFormat(resolveFormatoJuego(torneo)) && (await tieneLlaveArmada(svc, torneo.id))
+}
+
 export const MENSAJE_REQUIERE_CONFIRMACION = 'Este cambio toca golpes ya anotados. Confírmalo para seguir.'
 
 const falla = (motivo: MotivoDeFalla): Exclude<ResultadoColocar, { ok: true }> => ({
@@ -329,7 +334,7 @@ export async function colocarInscrito(
 ): Promise<ResultadoColocar> {
   const meta = { tournamentId: torneo.id, playerId, destinoId }
   try {
-    if (await tieneLlaveArmada(svc, torneo.id)) return falla('grupos-de-la-llave')
+    if (await torneoConLlave(svc, torneo)) return falla('grupos-de-la-llave')
     let contexto: ContextoHcpDeEquipos | null | undefined
     const leerContexto = async () => {
       if (contexto !== undefined) return contexto
@@ -408,7 +413,7 @@ export async function prechequearAltaConGrupo(
 ): Promise<Exclude<ResultadoColocar, { ok: true }> | null> {
   const meta = { tournamentId: torneo.id, destinoId }
   try {
-    if (await tieneLlaveArmada(svc, torneo.id)) return falla('grupos-de-la-llave')
+    if (await torneoConLlave(svc, torneo)) return falla('grupos-de-la-llave')
     const { data: g, error } = await svc
       .from('tournament_groups').select('id, ronda_libre_id, handicap_comite').eq('id', destinoId).eq('tournament_id', torneo.id).maybeSingle()
     if (error) throw error
