@@ -199,12 +199,9 @@ describe('ganadorDelMatchJugado (motor real, 18 hoyos gross)', () => {
   it('4&3 con la tarjeta cerrada: gana el de la primera fila de la tarjeta', () => {
     expect(ganadorDelMatchJugado(cuatroYTres, true, FILAS)).toEqual({ estado: 'ganado', ganador: 'p1' })
   })
-  it('tarjeta en orden inverso al del cruce: devuelve el id del que ganó, no el lado del cruce', () => {
-    // Cruce: a = p2, b = p1. La tarjeta tiene a p1 en la primera fila y p1 ganó 4&3.
-    const cruce = { a: { jugadorId: 'p2', siembra: 1 }, b: { jugadorId: 'p1', siembra: 2 } }
-    const r = ganadorDelMatchJugado(cuatroYTres, true, { a: cruce.b.jugadorId, b: cruce.a.jugadorId })
-    expect(r).toEqual({ estado: 'ganado', ganador: 'p1' })
-    expect(r && r.estado === 'ganado' && r.ganador).toBe(cruce.b.jugadorId)
+  it('tarjeta en orden inverso: gana la segunda fila y se devuelve su id (p1), no el de la primera', () => {
+    // La primera fila de la tarjeta es p2 y la segunda p1; la segunda gana 1 UP.
+    expect(ganadorDelMatchJugado(bUnoArriba, true, { a: 'p2', b: 'p1' })).toEqual({ estado: 'ganado', ganador: 'p1' })
   })
   it('4&3 con la tarjeta sin cerrar: null (un golpe mal tipeado todavía lo cambia)', () => {
     expect(ganadorDelMatchJugado(cuatroYTres, false, FILAS)).toBeNull()
