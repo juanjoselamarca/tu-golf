@@ -289,6 +289,33 @@ describe('llaveDesdeFilas', () => {
     expect(campeonDeLaLlave(llaveDesdeFilas(filas))).toBe('j2')
   })
 
+  it('llave a medio avanzar (5 jugadores, el 4 le ganó al 5): se reconstruye y el 1 contra el 4 queda listo', () => {
+    const filas = aFilas(armarLlave(ids(5))).map((f) =>
+      f.ronda === 1 && f.posicion === 1 ? { ...f, ganador: 'j4', decision: 'jugado' }
+        : f.ronda === 2 && f.posicion === 0 ? { ...f, b: 'j4', siembraB: 4 }
+          : f)
+    const llave = llaveDesdeFilas(filas)
+    const r2p0 = llave.cruces.find((c) => c.ronda === 2 && c.posicion === 0)!
+    expect([r2p0.a, r2p0.b]).toEqual([{ jugadorId: 'j1', siembra: 1 }, { jugadorId: 'j4', siembra: 4 }])
+    expect(cruceListoParaJugar(r2p0)).toBe(true)
+    expect(cruceListoParaJugar(llave.cruces.find((c) => c.ronda === 1 && c.posicion === 1)!)).toBe(false)
+    expect(llave.cruces.filter(cruceListoParaJugar).map((c) => [c.ronda, c.posicion])).toEqual([[2, 0], [2, 1]])
+  })
+
+  it('la siembra va de 1 al tamaño del cuadro (aunque hoy haya menos inscritos)', () => {
+    const base = aFilas(armarLlave(ids(5))) // cuadro de 8
+    const con = (cambio: Partial<FilaDelCruce>) => base.map((f, k) => (k === 1 ? { ...f, ...cambio } : f))
+    expect(() => llaveDesdeFilas(con({ siembraB: 8 }))).not.toThrow()
+    expect(() => llaveDesdeFilas(con({ siembraB: 9 }))).toThrow(/siembra/)
+    expect(() => llaveDesdeFilas(con({ siembraA: 0 }))).toThrow(/siembra/)
+    expect(() => llaveDesdeFilas(con({ siembraA: 2.5 }))).toThrow(/siembra/)
+  })
+
+  it('un jugador contra sí mismo no se reconstruye', () => {
+    const base = aFilas(armarLlave(ids(5)))
+    expect(() => llaveDesdeFilas(base.map((f, k) => (k === 1 ? { ...f, a: 'j5', siembraA: 5 } : f)))).toThrow(/contra sí mismo/)
+  })
+
   it('lanza con la base inconsistente', () => {
     const base = aFilas(armarLlave(ids(5)))
     const con = (i: number, cambio: Partial<FilaDelCruce>) => base.map((f, k) => (k === i ? { ...f, ...cambio } : f))
