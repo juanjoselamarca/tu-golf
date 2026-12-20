@@ -6,8 +6,11 @@
 -- 1. `tournaments.bracket_mode`: NULL = como hoy (match play uno contra uno sin llave); 'one_vs_one' | 'single_elimination'.
 -- 2. `tournament_bracket_matches`: el cuadro de N lugares (potencia de 2, hasta 64 = JUGADORES_MAX_DE_LA_LLAVE de
 --    src/golf/torneo/llave.ts) tiene N − 1 cruces. El cruce siguiente se deriva: (ronda + 1, posicion / 2), lado a si la
---    posición es par. Los CHECK son el espejo de `llaveDesdeFilas`: el esquema nunca acepta una fila que el lector
---    rechace. `decision` lleva exactamente DECISIONES_DEL_CRUCE (lo compara src/__tests__/canary-llave-match-play.test.ts).
+--    posición es par. Los CHECK son el espejo, por fila, de `llaveDesdeFilas` (a ≠ b, siembra con su jugador, bye solo
+--    en ronda 1 con un lado vacío, ganador ∈ {a, b}, ganador y decisión juntos); los topes de posición y siembra son
+--    los del cuadro máximo (64). Lo que depende del tamaño REAL de la llave (posición < tamaño / 2^ronda, siembra ≤
+--    tamaño, ningún cruce faltante) el esquema no lo ve: quien inserta valida con `llaveDesdeFilas` antes (PR 3).
+--    `decision` lleva exactamente DECISIONES_DEL_CRUCE (lo compara src/__tests__/canary-llave-match-play.test.ts).
 --    Un guard (trigger) exige además que los jugadores y el grupo sean del mismo torneo y que nadie esté en dos cruces
 --    de la misma ronda.
 -- 3. RLS: SELECT con el mismo criterio que `tournament_groups` (lectura pública, `using (true)`); sin policies de

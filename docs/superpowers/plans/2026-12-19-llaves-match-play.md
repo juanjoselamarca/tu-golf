@@ -97,5 +97,7 @@ Decididas por Juanjo (20-dic):
   anterior a uno de los dos (retiro del otro) y después da `walkover` a su rival en el cruce siguiente. Nunca `bye`.
   (Revisión del PR 2: un walkover con un lado nulo dejaba que el ganador tardío del cruce anterior cayera en un cruce ya decidido.)
 - PR 3: leer todas las filas del torneo sin paginar; re-armar = borrar + insertar en una transacción.
+- PR 3: antes de insertar, validar las filas con `llaveDesdeFilas`. Los CHECK de la migración A son por fila y con los topes del
+  cuadro de 64: no ven la posición ni la siembra contra el tamaño real de la llave, ni un cruce faltante.
 - Prueba SQL del PR 2: el ganador figura en el cruce siguiente; nadie en dos cruces de ronda 1.
 - PR 4: el WD de quien espera rival no se adjudica hasta que el rival exista. Quien arme `jugadores {a,b}` en orden de tarjeta lleva el test de orden inverso al cruce.
