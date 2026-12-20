@@ -6,7 +6,8 @@
 --   · permisos: solo service_role, SECURITY DEFINER con search_path fijo, `bloquear_llave` antes del candado de grupos
 --     y de cualquier FOR UPDATE; authenticated no la ejecuta (42501);
 --   · incompleta, en curso, sin golpes y grupo de 2: borra la tarjeta (y sus filas) y deja el grupo sin enlaces;
---   · NO borra nada con golpes en las filas, un golpe tardío en espera o golpes de equipo («con-golpes»), cerrada («cerrada»), con un grupo de 3 («jugadores»), ni si el grupo ya
+--   · NO borra nada con golpes en las filas, un golpe tardío en espera, golpes de equipo, un retiro, la marca del
+--     primer golpe o una X («con-golpes», `tarjeta_jugada`), cerrada («cerrada»), con un grupo de 3 («jugadores»), ni si el grupo ya
 --     no está enlazado a esa tarjeta o ya está completo («resuelto»);
 --   · con otra tabla apuntando a la tarjeta sin cascada (sesión del coach): «con-datos», y los enlaces quedan como
 --     estaban (el bloque deshace también los UPDATE);
@@ -114,6 +115,12 @@ BEGIN
     RAISE EXCEPTION 'FALLA: deshacer_tarjeta_del_cruce no toma bloquear_llave antes que los otros candados';
   END IF;
   RAISE NOTICE 'OK permisos: deshacer_tarjeta_del_cruce solo service_role, DEFINER, search_path fijo, bloquear_llave primero';
+  IF has_function_privilege('authenticated', 'public.tarjeta_jugada(uuid)', 'EXECUTE')
+     OR has_function_privilege('anon', 'public.tarjeta_jugada(uuid)', 'EXECUTE')
+     OR NOT EXISTS (SELECT 1 FROM pg_proc WHERE oid = 'public.tarjeta_jugada(uuid)'::regprocedure AND 'search_path=""' = ANY (proconfig)) THEN
+    RAISE EXCEPTION 'FALLA: tarjeta_jugada la ejecuta anon/authenticated o no tiene search_path fijo';
+  END IF;
+  RAISE NOTICE 'OK permisos: tarjeta_jugada sin anon ni authenticated, search_path fijo';
 END $$;
 
 SET LOCAL ROLE authenticated;
@@ -124,6 +131,33 @@ DO $$ BEGIN
 EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'OK authenticated: deshacer_tarjeta_del_cruce -> 42501';
 END $$;
 RESET ROLE;
+
+-- La tarjeta 1 (limpia, la que se deshace más abajo) con un solo rastro de juego fuera de las filas tampoco se borra:
+-- `tarjeta_jugada` es la misma definición que usa `deshacer_avance_llave`. Cada caso corre en un sub-bloque que se
+-- deshace al final (P0001 propio), así la tarjeta 1 sigue limpia para el caso que sí borra.
+DO $$
+DECLARE caso text[]; v jsonb;
+BEGIN
+  FOREACH caso SLICE 1 IN ARRAY ARRAY[
+    ['un retiro', $q$INSERT INTO public.ronda_libre_retiros (ronda_id, jugador_id, desde_hoyo)
+       VALUES ('d9b10000-0000-4000-8000-000000000001', 'f9b10000-0000-4000-8000-000000000001', 5)$q$],
+    ['la marca del primer golpe', $q$INSERT INTO public.ronda_libre_primer_golpe (ronda_id) VALUES ('d9b10000-0000-4000-8000-000000000001')$q$],
+    ['una X (bola levantada)', $q$UPDATE public.ronda_libre_jugadores SET fuera_del_hoyo = '{"1":true}' WHERE id = 'f9b10000-0000-4000-8000-000000000001'$q$]
+  ] LOOP
+    BEGIN
+      EXECUTE caso[2];
+      v := public.deshacer_tarjeta_del_cruce('e9b00000-0000-4000-8000-000000000001', 'd9b10000-0000-4000-8000-000000000001');
+      IF (v->>'deshecho')::boolean OR v->>'motivo' IS DISTINCT FROM 'con-golpes'
+         OR NOT EXISTS (SELECT 1 FROM public.rondas_libres WHERE id = 'd9b10000-0000-4000-8000-000000000001') THEN
+        RAISE EXCEPTION 'FALLA: con % la tarjeta debía quedar «con-golpes» (%)', caso[1], v;
+      END IF;
+      RAISE EXCEPTION 'deshacer el caso' USING ERRCODE = 'P0001', DETAIL = 'ok';
+    EXCEPTION WHEN SQLSTATE 'P0001' THEN
+      IF SQLERRM <> 'deshacer el caso' THEN RAISE; END IF;
+      RAISE NOTICE 'OK no deshace con % -> con-golpes', caso[1];
+    END;
+  END LOOP;
+END $$;
 
 -- ── Como service_role ────────────────────────────────────────────────────────────────────────────────────────
 SET LOCAL ROLE service_role;

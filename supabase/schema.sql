@@ -2667,11 +2667,7 @@ BEGIN
       IF v_card IS NOT NULL THEN
         PERFORM 1 FROM public.rondas_libres WHERE id = v_card FOR UPDATE;
       END IF;
-      IF v_card IS NOT NULL AND (
-           EXISTS (SELECT 1 FROM public.ronda_libre_jugadores j
-                    WHERE j.ronda_id = v_card AND public.tarjeta_tiene_anotaciones(j.scores))
-        OR EXISTS (SELECT 1 FROM public.ronda_equipos re
-                    WHERE re.ronda_id = v_card AND public.tarjeta_tiene_anotaciones(re.scores))) THEN
+      IF v_card IS NOT NULL AND public.tarjeta_jugada(v_card) THEN
         RAISE EXCEPTION 'deshacer_avance_llave: el cruce siguiente ya tiene golpes' USING ERRCODE = 'P0003';
       END IF;
       v_grupo := v_s.group_id;
@@ -2732,10 +2728,8 @@ BEGIN
   IF v_estado IS DISTINCT FROM 'en_curso' THEN
     RETURN jsonb_build_object('deshecho', false, 'motivo', 'cerrada');
   END IF;
-  -- Golpes en las filas, golpes tardíos en espera o golpes de equipo: cualquiera es una tarjeta jugada.
-  IF EXISTS (SELECT 1 FROM public.ronda_libre_jugadores j WHERE j.ronda_id = p_ronda_id AND public.tarjeta_tiene_anotaciones(j.scores))
-     OR EXISTS (SELECT 1 FROM public.ronda_libre_golpes_tardios t WHERE t.ronda_id = p_ronda_id)
-     OR EXISTS (SELECT 1 FROM public.ronda_equipos re WHERE re.ronda_id = p_ronda_id AND public.tarjeta_tiene_anotaciones(re.scores)) THEN
+  -- Cualquier rastro de juego (`tarjeta_jugada`, la única definición) la deja para el comité.
+  IF public.tarjeta_jugada(p_ronda_id) THEN
     RETURN jsonb_build_object('deshecho', false, 'motivo', 'con-golpes');
   END IF;
   SELECT count(*) INTO v_n FROM public.tournament_group_players gp WHERE gp.group_id = p_group_id;
@@ -5096,6 +5090,24 @@ AS $function$
     OR EXISTS (SELECT 1 FROM public.ronda_libre_puntitos p WHERE p.ronda_id = p_ronda_id)
     OR EXISTS (SELECT 1 FROM public.ronda_libre_retiros r WHERE r.ronda_id = p_ronda_id);
 $function$;
+CREATE OR REPLACE FUNCTION public.tarjeta_jugada(p_ronda_id uuid)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE
+ SET search_path TO ''
+AS $function$
+  SELECT EXISTS (SELECT 1 FROM public.ronda_libre_jugadores j
+                  WHERE j.ronda_id = p_ronda_id
+                    AND (public.tarjeta_tiene_anotaciones(j.scores) OR COALESCE(j.fuera_del_hoyo, '{}'::jsonb) <> '{}'::jsonb))
+      OR EXISTS (SELECT 1 FROM public.ronda_equipos re
+                  WHERE re.ronda_id = p_ronda_id
+                    AND (public.tarjeta_tiene_anotaciones(re.scores) OR COALESCE(re.drives, '{}'::jsonb) <> '{}'::jsonb))
+      OR EXISTS (SELECT 1 FROM public.ronda_libre_golpes_tardios t WHERE t.ronda_id = p_ronda_id)
+      OR EXISTS (SELECT 1 FROM public.ronda_libre_retiros r WHERE r.ronda_id = p_ronda_id)
+      OR EXISTS (SELECT 1 FROM public.ronda_libre_primer_golpe m WHERE m.ronda_id = p_ronda_id)
+      OR EXISTS (SELECT 1 FROM public.ronda_libre_puntitos x WHERE x.ronda_id = p_ronda_id)
+      OR EXISTS (SELECT 1 FROM public.ronda_libre_juego_orden o WHERE o.ronda_id = p_ronda_id);
+$function$;
 CREATE OR REPLACE FUNCTION public.tarjeta_tiene_anotaciones(p_scores jsonb)
  RETURNS boolean
  LANGUAGE sql
@@ -6935,6 +6947,7 @@ revoke all on function public.search_chunks_hybrid(public.vector,text,numeric,in
 revoke all on function public.skins_congelado_jugador() from public, anon, authenticated, service_role, postgres;
 revoke all on function public.skins_congelado_ronda() from public, anon, authenticated, service_role, postgres;
 revoke all on function public.skins_ronda_empezada(uuid) from public, anon, authenticated, service_role, postgres;
+revoke all on function public.tarjeta_jugada(uuid) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.tarjeta_tiene_anotaciones(jsonb) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.terminar_equipo_de_ronda(text,uuid) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.timba_registrar_secuencia(uuid,text,bigint,uuid) from public, anon, authenticated, service_role, postgres;
@@ -7434,6 +7447,8 @@ grant EXECUTE on function public.skins_congelado_ronda() to postgres;
 grant EXECUTE on function public.skins_congelado_ronda() to service_role;
 grant EXECUTE on function public.skins_ronda_empezada(uuid) to postgres;
 grant EXECUTE on function public.skins_ronda_empezada(uuid) to service_role;
+grant EXECUTE on function public.tarjeta_jugada(uuid) to postgres;
+grant EXECUTE on function public.tarjeta_jugada(uuid) to service_role;
 grant EXECUTE on function public.tarjeta_tiene_anotaciones(jsonb) to postgres;
 grant EXECUTE on function public.tarjeta_tiene_anotaciones(jsonb) to service_role;
 grant EXECUTE on function public.terminar_equipo_de_ronda(text,uuid) to authenticated;

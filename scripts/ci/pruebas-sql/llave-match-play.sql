@@ -8,7 +8,8 @@
 --     otro ganador = P0003; 'bye' o un ganador que no juega = 22023; cualquier decisión sin rival = 22023 (el cruce
 --     desierto son dos adjudicaciones); un cruce siguiente ya decidido no recibe jugador (P0003); la final devuelve
 --     cruce_siguiente NULL;
---   · deshacer: con golpes en la tarjeta del cruce siguiente = P0003; sin golpes saca al ganador y su siembra del
+--   · deshacer: con golpes en la tarjeta del cruce siguiente = P0003, y también con solo un golpe tardío, un retiro,
+--     la marca del primer golpe, una X, un puntito o una secuencia de juego (`tarjeta_jugada`, de 20261220140000); sin golpes saca al ganador y su siembra del
 --     siguiente, suelta su grupo y lo devuelve;
 --   · los CHECK y el guard rechazan lo que `llaveDesdeFilas` rechaza: a = b, bye fuera de ronda 1 o con dos
 --     jugadores, ganador que no juega, jugador sin siembra, siembra fuera de 1..64, decisión desconocida, ganador sin
@@ -103,7 +104,7 @@ BEGIN
   END LOOP;
   -- Contra un golpe en vuelo: deshacer bloquea la tarjeta del cruce siguiente antes de mirar si tiene golpes.
   IF NOT (SELECT position('FROM public.rondas_libres WHERE id = v_card FOR UPDATE' IN prosrc)
-                 BETWEEN 1 AND position('tarjeta_tiene_anotaciones' IN prosrc)
+                 BETWEEN 1 AND position('public.tarjeta_jugada(v_card)' IN prosrc)
             FROM pg_proc WHERE oid = 'public.deshacer_avance_llave(uuid)'::regprocedure) THEN
     RAISE EXCEPTION 'FALLA: deshacer mira los golpes sin bloquear la tarjeta';
   END IF;
@@ -244,6 +245,36 @@ END $$;
 
 RESET ROLE;
 UPDATE public.ronda_libre_jugadores SET scores = '{}' WHERE id = 'e9b00000-0000-4000-8000-000000000001';
+
+-- Sin golpes en las filas, cualquier otro rastro de juego también frena (`tarjeta_jugada`, la misma definición que
+-- `deshacer_tarjeta_del_cruce`). Cada caso corre en su sub-bloque: el P0003 deshace también su INSERT.
+DO $$
+DECLARE caso text[];
+BEGIN
+  FOREACH caso SLICE 1 IN ARRAY ARRAY[
+    ['un golpe tardío en espera', $q$INSERT INTO public.ronda_libre_golpes_tardios (ronda_id, jugador_id, hoyo, golpes, de_user_id)
+       VALUES ('b9b00000-0000-4000-8000-000000000001', 'e9b00000-0000-4000-8000-000000000001', 2, 5, 'a9b00000-0000-4000-8000-000000000001')$q$],
+    ['un retiro', $q$INSERT INTO public.ronda_libre_retiros (ronda_id, jugador_id, desde_hoyo)
+       VALUES ('b9b00000-0000-4000-8000-000000000001', 'e9b00000-0000-4000-8000-000000000001', 3)$q$],
+    ['la marca del primer golpe', $q$INSERT INTO public.ronda_libre_primer_golpe (ronda_id) VALUES ('b9b00000-0000-4000-8000-000000000001')$q$],
+    ['una X (bola levantada)', $q$UPDATE public.ronda_libre_jugadores SET fuera_del_hoyo = '{"2":true}' WHERE id = 'e9b00000-0000-4000-8000-000000000001'$q$],
+    ['un puntito', $q$INSERT INTO public.ronda_libre_puntitos (ronda_id, jugador_id, hoyo, puntito_id)
+       VALUES ('b9b00000-0000-4000-8000-000000000001', 'e9b00000-0000-4000-8000-000000000001', 1, 'sandy')$q$],
+    ['una secuencia de juego', $q$INSERT INTO public.ronda_libre_juego_orden (ronda_id, clave, dispositivo, seq)
+       VALUES ('b9b00000-0000-4000-8000-000000000001', 'x', gen_random_uuid(), 1)$q$]
+  ] LOOP
+    BEGIN
+      EXECUTE caso[2];
+      PERFORM public.deshacer_avance_llave('f9b00000-0000-4000-8000-000000000011');
+      RAISE EXCEPTION 'FALLA: deshacer procedió con % en el cruce siguiente', caso[1];
+    EXCEPTION WHEN SQLSTATE 'P0003' THEN
+      IF SQLERRM NOT LIKE '%ya tiene golpes%' THEN
+        RAISE EXCEPTION 'FALLA: deshacer con % dio otro P0003: %', caso[1], SQLERRM;
+      END IF;
+      RAISE NOTICE 'OK deshacer con % en el cruce siguiente -> P0003', caso[1];
+    END;
+  END LOOP;
+END $$;
 SET LOCAL ROLE service_role;
 
 DO $$

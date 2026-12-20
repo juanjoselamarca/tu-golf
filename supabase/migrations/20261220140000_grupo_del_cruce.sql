@@ -21,8 +21,52 @@
 --
 -- Y `deshacer_tarjeta_del_cruce` (abajo): suelta la tarjeta de un armado cortado solo si nadie jugó con ella.
 --
+-- Y `tarjeta_jugada(p_ronda_id)` (abajo): LA definición de «alguien jugó con esta tarjeta», que usan las dos funciones
+-- que sueltan o borran una tarjeta de cruce (`deshacer_tarjeta_del_cruce` y `deshacer_avance_llave`, que se redefine
+-- aquí solo para usarla: antes miraba filas y equipos pero no los golpes tardíos, y el comité podía liberar un cruce
+-- cuyos golpes en espera después se perdían en cascada).
+--
 -- Aditiva e idempotente. El código de hoy no la llama (flag apagado hasta el PR 7).
 -- Prueba: scripts/ci/pruebas-sql/grupo-del-cruce.sql. Rollback: supabase/migrations/rollback/20261220_grupo_del_cruce_rollback.sql
+
+-- `tarjeta_jugada(p_ronda_id)`: ¿quedó algún rastro de juego real en esta tarjeta? UNA sola definición para todo lo
+-- que suelta o borra una tarjeta de cruce (`deshacer_tarjeta_del_cruce`, `deshacer_avance_llave`). Criterio
+-- conservador: ante la duda es «jugada» y no se borra sola; lo resuelve el comité (equivocarse hacia «jugada» cuesta
+-- una decisión del comité; hacia «no jugada», golpes reales perdidos en cascada).
+-- Entra (cada una apunta a la tarjeta con ON DELETE CASCADE, o sea, borrarla las pierde):
+--   · ronda_libre_jugadores.scores con algún número (`tarjeta_tiene_anotaciones`): golpes anotados.
+--   · ronda_libre_jugadores.fuera_del_hoyo no vacío: una X (bola levantada) es un hoyo jugado sin golpes en scores.
+--   · ronda_equipos.scores con algún número o drives elegidos: golpes / drives de un equipo (scramble, fourball).
+--   · ronda_libre_golpes_tardios: golpes que llegaron con el hoyo ya escrito y esperan al anotador.
+--   · ronda_libre_retiros: un jugador se retiró desde un hoyo (WD en cancha: decisión de juego).
+--   · ronda_libre_primer_golpe: marca permanente de que se jugó (Skins); queda aunque después se borren los golpes.
+--   · ronda_libre_puntitos: puntitos ganados en un hoyo (timba): se anotan jugando.
+--   · ronda_libre_juego_orden: secuencia de escrituras de juego desde un dispositivo (timba); existe solo si alguien
+--     anotó desde el celular, aunque después lo deshiciera.
+-- Quedan fuera (no registran juego): match_pairings (configuración de la tarjeta, se arma al crearla),
+-- plan_outcomes (coach, ON DELETE SET NULL: no se pierde), taiger_sessions (coach, sin cascada: el borrado choca con la
+-- FK y quien borra lo trata como «con-datos»), tournament_groups (el enlace del grupo, no juego).
+-- Quien llama bloquea antes la tarjeta (FOR UPDATE): los golpes entran con la tarjeta FOR SHARE, así que un golpe en
+-- vuelo confirma antes y se ve aquí. Sin SECURITY DEFINER: la llaman funciones que ya corren como su dueño.
+CREATE OR REPLACE FUNCTION public.tarjeta_jugada(p_ronda_id uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SET search_path = ''
+AS $$
+  SELECT EXISTS (SELECT 1 FROM public.ronda_libre_jugadores j
+                  WHERE j.ronda_id = p_ronda_id
+                    AND (public.tarjeta_tiene_anotaciones(j.scores) OR COALESCE(j.fuera_del_hoyo, '{}'::jsonb) <> '{}'::jsonb))
+      OR EXISTS (SELECT 1 FROM public.ronda_equipos re
+                  WHERE re.ronda_id = p_ronda_id
+                    AND (public.tarjeta_tiene_anotaciones(re.scores) OR COALESCE(re.drives, '{}'::jsonb) <> '{}'::jsonb))
+      OR EXISTS (SELECT 1 FROM public.ronda_libre_golpes_tardios t WHERE t.ronda_id = p_ronda_id)
+      OR EXISTS (SELECT 1 FROM public.ronda_libre_retiros r WHERE r.ronda_id = p_ronda_id)
+      OR EXISTS (SELECT 1 FROM public.ronda_libre_primer_golpe m WHERE m.ronda_id = p_ronda_id)
+      OR EXISTS (SELECT 1 FROM public.ronda_libre_puntitos x WHERE x.ronda_id = p_ronda_id)
+      OR EXISTS (SELECT 1 FROM public.ronda_libre_juego_orden o WHERE o.ronda_id = p_ronda_id);
+$$;
+REVOKE ALL ON FUNCTION public.tarjeta_jugada(uuid) FROM PUBLIC, anon, authenticated;
 
 CREATE OR REPLACE FUNCTION public.crear_grupo_del_cruce(p_match_id uuid, p_nombre text, p_sort_order integer)
 RETURNS jsonb
@@ -86,8 +130,8 @@ GRANT EXECUTE ON FUNCTION public.crear_grupo_del_cruce(uuid, text, integer) TO s
 -- pudo haber jugado con ella, comprobado bajo candado y en la misma transacción que el borrado:
 --   · la tarjeta sigue enlazada a ese grupo y el grupo sigue incompleto (si no, otra pasada ya la resolvió: no-op);
 --   · la tarjeta sigue `en_curso` (cerrada: «cerrada»);
---   · ninguna fila ni equipo de la tarjeta tiene anotaciones (`tarjeta_tiene_anotaciones`) ni hay golpes tardíos en
---     espera (con golpes: «con-golpes»);
+--   · nadie jugó con ella (`tarjeta_jugada`: golpes, X, golpes tardíos, retiros, primer golpe, puntitos...; si no,
+--     «con-golpes»);
 --   · el grupo tiene exactamente 2 jugadores (otro número: «jugadores»).
 --   · nada más apunta a la tarjeta sin cascada (FK: «con-datos», sin tocar nada).
 -- Con cualquier motivo no borra nada: lo resuelve el comité. Candados en el orden de la llave: `bloquear_llave` →
@@ -128,10 +172,8 @@ BEGIN
   IF v_estado IS DISTINCT FROM 'en_curso' THEN
     RETURN jsonb_build_object('deshecho', false, 'motivo', 'cerrada');
   END IF;
-  -- Golpes en las filas, golpes tardíos en espera o golpes de equipo: cualquiera es una tarjeta jugada.
-  IF EXISTS (SELECT 1 FROM public.ronda_libre_jugadores j WHERE j.ronda_id = p_ronda_id AND public.tarjeta_tiene_anotaciones(j.scores))
-     OR EXISTS (SELECT 1 FROM public.ronda_libre_golpes_tardios t WHERE t.ronda_id = p_ronda_id)
-     OR EXISTS (SELECT 1 FROM public.ronda_equipos re WHERE re.ronda_id = p_ronda_id AND public.tarjeta_tiene_anotaciones(re.scores)) THEN
+  -- Cualquier rastro de juego (`tarjeta_jugada`, la única definición) la deja para el comité.
+  IF public.tarjeta_jugada(p_ronda_id) THEN
     RETURN jsonb_build_object('deshecho', false, 'motivo', 'con-golpes');
   END IF;
   SELECT count(*) INTO v_n FROM public.tournament_group_players gp WHERE gp.group_id = p_group_id;
@@ -153,5 +195,88 @@ END;
 $$;
 REVOKE ALL ON FUNCTION public.deshacer_tarjeta_del_cruce(uuid, uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.deshacer_tarjeta_del_cruce(uuid, uuid) TO service_role;
+
+-- `deshacer_avance_llave` (de 20261220120000, #1207) redefinida con el cuerpo idéntico salvo el chequeo de golpes, que
+-- pasa a `tarjeta_jugada`: así «el cruce siguiente ya tiene golpes» y «la tarjeta no se puede soltar» son el mismo
+-- predicado (antes este no veía los golpes tardíos, ni retiros, X o primer golpe). Mismo search_path, grants y comentario.
+--
+-- Deshace el avance de un cruce (reabrir su tarjeta): saca al ganador de su lado del cruce siguiente y borra la
+-- decisión. Solo si el cruce siguiente no está decidido ni se jugó con la tarjeta de su grupo (`tarjeta_jugada`). Si
+-- el siguiente ya tenía grupo (sin juego), lo suelta (group_id = NULL) y lo devuelve en `grupo_liberado`: quien llama
+-- lo descarta.
+-- Un bye no se deshace (se re-arma la llave). Sin ganador = no hace nada. Devuelve {grupo_liberado, cambio}.
+CREATE OR REPLACE FUNCTION public.deshacer_avance_llave(p_match_id uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_t uuid;
+  v_m public.tournament_bracket_matches%ROWTYPE;
+  v_s public.tournament_bracket_matches%ROWTYPE;
+  v_card uuid;
+  v_grupo uuid;
+BEGIN
+  -- Primero el candado del torneo (leído sin candado de fila), después los de fila: el orden del guard.
+  SELECT tournament_id INTO v_t FROM public.tournament_bracket_matches WHERE id = p_match_id;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'deshacer_avance_llave: el cruce no existe' USING ERRCODE = 'P0002';
+  END IF;
+  PERFORM public.bloquear_llave(v_t);
+  SELECT * INTO v_m FROM public.tournament_bracket_matches WHERE id = p_match_id FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'deshacer_avance_llave: el cruce no existe' USING ERRCODE = 'P0002';
+  END IF;
+  IF v_m.ganador_player_id IS NULL THEN
+    RETURN jsonb_build_object('grupo_liberado', NULL, 'cambio', false);
+  END IF;
+  IF v_m.decision = 'bye' THEN
+    RAISE EXCEPTION 'deshacer_avance_llave: un bye no se deshace' USING ERRCODE = '22023';
+  END IF;
+
+  SELECT * INTO v_s FROM public.tournament_bracket_matches
+   WHERE tournament_id = v_m.tournament_id AND ronda = v_m.ronda + 1 AND posicion = v_m.posicion / 2
+   FOR UPDATE;
+  IF FOUND THEN
+    IF v_s.ganador_player_id IS NOT NULL THEN
+      RAISE EXCEPTION 'deshacer_avance_llave: el cruce siguiente ya está decidido' USING ERRCODE = 'P0003';
+    END IF;
+    IF v_s.group_id IS NOT NULL THEN
+      SELECT g.ronda_libre_id INTO v_card FROM public.tournament_groups g WHERE g.id = v_s.group_id;
+      -- Sin carrera con un golpe en vuelo: upsert_ronda_libre_scores toma la tarjeta FOR SHARE antes de escribir, así
+      -- que este FOR UPDATE espera a que ese golpe confirme (y el EXISTS lo ve) y frena los siguientes hasta el commit.
+      IF v_card IS NOT NULL THEN
+        PERFORM 1 FROM public.rondas_libres WHERE id = v_card FOR UPDATE;
+      END IF;
+      IF v_card IS NOT NULL AND public.tarjeta_jugada(v_card) THEN
+        RAISE EXCEPTION 'deshacer_avance_llave: el cruce siguiente ya tiene golpes' USING ERRCODE = 'P0003';
+      END IF;
+      v_grupo := v_s.group_id;
+    END IF;
+    IF v_m.posicion % 2 = 0 THEN
+      IF v_s.player_a_id IS DISTINCT FROM v_m.ganador_player_id AND v_s.player_a_id IS NOT NULL THEN
+        RAISE EXCEPTION 'deshacer_avance_llave: llave inconsistente, el lado siguiente tiene otro jugador' USING ERRCODE = 'P0003';
+      END IF;
+      UPDATE public.tournament_bracket_matches SET player_a_id = NULL, siembra_a = NULL, group_id = NULL WHERE id = v_s.id;
+    ELSE
+      IF v_s.player_b_id IS DISTINCT FROM v_m.ganador_player_id AND v_s.player_b_id IS NOT NULL THEN
+        RAISE EXCEPTION 'deshacer_avance_llave: llave inconsistente, el lado siguiente tiene otro jugador' USING ERRCODE = 'P0003';
+      END IF;
+      UPDATE public.tournament_bracket_matches SET player_b_id = NULL, siembra_b = NULL, group_id = NULL WHERE id = v_s.id;
+    END IF;
+  ELSIF EXISTS (SELECT 1 FROM public.tournament_bracket_matches
+                 WHERE tournament_id = v_m.tournament_id AND ronda > v_m.ronda) THEN
+    RAISE EXCEPTION 'deshacer_avance_llave: llave inconsistente, falta el cruce siguiente' USING ERRCODE = 'P0003';
+  END IF;
+
+  UPDATE public.tournament_bracket_matches
+     SET ganador_player_id = NULL, decision = NULL, resultado = NULL, decidido_at = NULL, decidido_por = NULL
+   WHERE id = p_match_id;
+  RETURN jsonb_build_object('grupo_liberado', v_grupo, 'cambio', true);
+END;
+$$;
+REVOKE ALL ON FUNCTION public.deshacer_avance_llave(uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.deshacer_avance_llave(uuid) TO service_role;
 
 NOTIFY pgrst, 'reload schema';
