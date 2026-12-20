@@ -292,13 +292,54 @@ describe('reconciliarLaLlave: más casos', () => {
       gruposDelTorneo = [incompleto()]
     })
 
-    it('vencido: se deshace y se vuelve a armar (sin 500 perpetuo)', async () => {
-      tablas.rondas_libres = [{ id: 'rX', created_at: new Date(Date.now() - 10 * 60 * 1000).toISOString() }]
+    const vencido = () => { tablas.rondas_libres = [{ id: 'rX', created_at: new Date(Date.now() - 10 * 60 * 1000).toISOString() }] }
+    /** Lo que responde `deshacer_tarjeta_del_cruce` (las demás RPC, como en el beforeEach). */
+    const alDeshacer = (respuesta: { deshecho: boolean; motivo: string | null }) => {
+      rpc.mockImplementation(async (nombre: string) => (nombre === 'deshacer_tarjeta_del_cruce'
+        ? { data: respuesta, error: null }
+        : { data: { group_id: 'gF', creado: false }, error: null }))
+    }
+
+    it('vencido y limpio: la RPC lo suelta y se vuelve a armar (sin 500 perpetuo)', async () => {
+      vencido()
+      alDeshacer({ deshecho: true, motivo: null })
       const res = await reconciliarLaLlave(svc, 't1')
-      expect(mockDeshacer).toHaveBeenCalledWith(svc, 'gF', 'rX', ['fx'])
+      expect(llamadas('deshacer_tarjeta_del_cruce')).toEqual([{ p_group_id: 'gF', p_ronda_id: 'rX' }])
+      // Nunca un borrado directo: solo la RPC que comprueba golpes, estado y tamaño bajo candado.
+      expect(mockDeshacer).not.toHaveBeenCalled()
       expect(mockMaterializar.mock.calls[0][1].grupo).toMatchObject({ id: 'gF', ronda_libre_id: null })
-      expect(res).toMatchObject({ ok: true, tarjetasCreadas: 1 })
+      expect(res).toMatchObject({ ok: true, tarjetasCreadas: 1, paraElComite: 0 })
     })
+
+    it.each([
+      ['con golpes', 'con-golpes'],
+      ['finalizada', 'cerrada'],
+      ['grupo de 3 con una fila sin enlace', 'jugadores'],
+    ])('vencido %s: no se deshace ni se arma otra; va al comité y a Sentry', async (_caso, motivo) => {
+      vencido()
+      if (motivo === 'jugadores') {
+        gruposDelTorneo = [{ ...incompleto(), players: [...incompleto().players, { id: 'c', player_id: P.tres, jugador_ronda_id: null }] }]
+      }
+      alDeshacer({ deshecho: false, motivo })
+      const { captureError } = await import('@/lib/error-tracking')
+      vi.mocked(captureError).mockClear()
+      const res = await reconciliarLaLlave(svc, 't1')
+      expect(llamadas('deshacer_tarjeta_del_cruce')).toHaveLength(1)
+      expect(mockDeshacer).not.toHaveBeenCalled()
+      expect(mockMaterializar).not.toHaveBeenCalled()
+      expect(res).toMatchObject({ ok: false, status: 500 })
+      expect(captureError).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+        context: 'llave.reconciliar.incompleto-con-golpes', meta: expect.objectContaining({ motivo }),
+      }))
+    })
+
+    it('vencido que otra pasada ya resolvió: ni comité ni error', async () => {
+      vencido()
+      alDeshacer({ deshecho: false, motivo: 'resuelto' })
+      expect(await reconciliarLaLlave(svc, 't1')).toMatchObject({ ok: true, tarjetasCreadas: 0, paraElComite: 0 })
+      expect(mockMaterializar).not.toHaveBeenCalled()
+    })
+
 
     it('reciente: lo está armando otra pasada, no se toca', async () => {
       tablas.rondas_libres = [{ id: 'rX', created_at: new Date().toISOString() }]

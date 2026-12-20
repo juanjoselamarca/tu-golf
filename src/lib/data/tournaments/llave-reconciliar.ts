@@ -131,7 +131,8 @@ async function resultadoDeLaTarjeta(
 /**
  * Un grupo con la tarjeta enlazada pero con un jugador sin su fila (`grupoEnlazadoIncompleto`) es, durante unos
  * segundos, otra reconciliación armándolo (enlaza el grupo y después a cada jugador). Pasado este plazo es un armado que
- * quedó a medias (se cortó la función): se deshace y se vuelve a armar.
+ * quedó a medias (se cortó la función): se deshace y se vuelve a armar, SOLO si nadie pudo jugar con esa tarjeta
+ * (`deshacer_tarjeta_del_cruce`). La edad sola no basta: desde el enlace del grupo la tarjeta ya se puede anotar.
  */
 export const ENLACE_INCOMPLETO_VENCIDO_MS = 2 * 60 * 1000
 
@@ -205,7 +206,7 @@ export async function reconciliarLaLlave(svc: SupabaseClient, torneoId: string):
     if (gErr) throw gErr
     const pendientes = gruposSinTarjeta(groups).filter((g) => conGrupo.has(g.id))
     if (pendientes.length === 0) return cerrar()
-    const porArmar = await soltarEnlacesVencidos(svc, pendientes, fallo)
+    const porArmar = await soltarEnlacesVencidos(svc, pendientes, fallo, () => { r.paraElComite++ })
     if (porArmar.length === 0) return cerrar()
 
     const { data: inscritos, error: pErr } = await svc.from('players').select(START_PLAYER_SELECT).eq('tournament_id', torneoId)
@@ -252,13 +253,16 @@ export async function reconciliarLaLlave(svc: SupabaseClient, torneoId: string):
 
 /**
  * De los grupos sin tarjeta completa, los que se pueden armar ya: los sin tarjeta, y los de enlace incompleto vencido
- * (`ENLACE_INCOMPLETO_VENCIDO_MS`) después de deshacerlos. Uno incompleto reciente lo está armando otra pasada: se
+ * (`ENLACE_INCOMPLETO_VENCIDO_MS`) que `deshacer_tarjeta_del_cruce` soltó. Esa RPC borra la tarjeta solo si sigue en
+ * curso, sin un golpe y con el grupo de 2, comprobado bajo candado en la misma transacción del borrado; si no, la
+ * tarjeta queda como está y el cruce va al comité (y a Sentry). Uno incompleto reciente lo está armando otra pasada: se
  * deja. Lanza si no se pudo leer cuándo nació la tarjeta.
  */
 async function soltarEnlacesVencidos(
   svc: SupabaseClient,
   pendientes: StartGroup[],
   fallo: (context: string, err: unknown, extra?: Record<string, unknown>) => void,
+  paraElComite: () => void,
 ): Promise<StartGroup[]> {
   const incompletos = pendientes.filter(grupoEnlazadoIncompleto)
   if (incompletos.length === 0) return pendientes
@@ -270,9 +274,18 @@ async function soltarEnlacesVencidos(
     const rondaId = g.ronda_libre_id as string
     const creada = nacio.get(rondaId)
     if (creada && Date.now() - Date.parse(creada) < ENLACE_INCOMPLETO_VENCIDO_MS) continue
-    const filas = g.players.map((p) => p.jugador_ronda_id).filter((id): id is string => !!id)
-    if (!(await deshacerGrupo(svc, g.id, rondaId, filas))) {
-      fallo('deshacer-incompleto', new Error('no se pudo deshacer la tarjeta incompleta'), { grupo: g.name })
+    const { data: res, error: dErr } = await rpcDeLaLlave(() => svc.rpc('deshacer_tarjeta_del_cruce', { p_group_id: g.id, p_ronda_id: rondaId }))
+    if (dErr) {
+      fallo('deshacer-incompleto', dErr, { grupo: g.name })
+      continue
+    }
+    const { deshecho, motivo } = (res ?? {}) as { deshecho?: boolean; motivo?: string | null }
+    // Otra pasada ya la resolvió (la completó o la soltó): nada que hacer aquí.
+    if (!deshecho && motivo === 'resuelto') continue
+    if (!deshecho) {
+      // Con golpes, cerrada o un grupo que no es de 2: nunca se borra sola, lo decide el comité.
+      paraElComite()
+      fallo('incompleto-con-golpes', new Error(`la tarjeta incompleta del cruce no se puede soltar: ${motivo ?? 'sin respuesta'}`), { grupo: g.name, motivo })
       continue
     }
     listos.push({ ...g, ronda_libre_id: null, players: g.players.map((p) => ({ ...p, jugador_ronda_id: null })) })
