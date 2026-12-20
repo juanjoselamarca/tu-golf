@@ -49,6 +49,7 @@ interface Db {
   rondas_libres: Fila[]
   rounds: Fila[]
   tournament_bracket_matches: Fila[]
+  tournaments?: Fila[]
 }
 let db: Db
 let rpcRespuestas: Array<Record<string, unknown> | 'error' | 'fk-llave'>
@@ -57,7 +58,7 @@ const LECTURA_FALLA: Fila[] = []
 let rpcLlamadas: ArgumentosDeColocar[]
 
 function query(tabla: keyof Db) {
-  let filas = [...db[tabla]]
+  let filas = [...(db[tabla] ?? [])]
   const q = {
     select: () => q,
     eq: (c: string, v: unknown) => { filas = filas.filter((f) => f[c] === v); return q },
@@ -88,8 +89,9 @@ const svc = {
 const torneoDe = (formato_juego: string, extra: Partial<TorneoParaEditar> = {}): TorneoParaEditar => ({
   id: 'T', organizer_id: 'org', status: 'in_progress', format: null, formato_juego, modo_juego: null, hcp_pct: null,
   tees: 'Blancas', course_name: null, course_id: null, hole_count: 18, hoyo_inicio: 1, date_start: null, total_rounds: 1,
-  team_config: null, hcp_calc_mode: 'whs', courses: null, ...extra,
+  team_config: null, hcp_calc_mode: 'whs', courses: null, bracket_mode: null, ...extra,
 })
+const CON_LLAVE = { bracket_mode: 'single_elimination' }
 
 const jugador = (id: string, hcp: number | null, status = 'approved', extra: Fila = {}): Fila => ({
   id, tournament_id: 'T', user_id: 'u-' + id, player_name: id, status, handicap_at_registration: hcp,
@@ -312,11 +314,11 @@ describe('colocarInscrito — torneo con llave', () => {
     grupo('G1', { a: {} }); enGrupo('G1', 'a'); grupo('G2', {})
     db.tournament_bracket_matches.push({ id: 'm1', tournament_id: 'T' })
     for (const destino of ['G2', null]) {
-      expect(await colocarInscrito(svc, torneoDe('match_play'), 'a', destino)).toEqual({
+      expect(await colocarInscrito(svc, torneoDe('match_play', CON_LLAVE), 'a', destino)).toEqual({
         ok: false, motivo: 'grupos-de-la-llave', ofreceRetirar: false, mensaje: MENSAJE_GRUPOS_DE_LA_LLAVE,
       })
     }
-    expect(await prechequearAltaConGrupo(svc, torneoDe('match_play'), 'G2', true)).toMatchObject({ motivo: 'grupos-de-la-llave' })
+    expect(await prechequearAltaConGrupo(svc, torneoDe('match_play', CON_LLAVE), 'G2', true)).toMatchObject({ motivo: 'grupos-de-la-llave' })
     expect(rpcLlamadas).toHaveLength(0)
   })
 
@@ -325,24 +327,40 @@ describe('colocarInscrito — torneo con llave', () => {
     grupo('G1', { a: {} }); enGrupo('G1', 'a')
     db.tournament_bracket_matches.push({ id: 'm1', tournament_id: 'OTRO' })
     rpcRespuestas = [{ ok: true, operacion: 'borrar', aprobado: false, jugador_ronda_id: null }]
-    expect(await colocarInscrito(svc, torneoDe('match_play'), 'a', null)).toMatchObject({ ok: true })
+    expect(await colocarInscrito(svc, torneoDe('match_play', CON_LLAVE), 'a', null)).toMatchObject({ ok: true })
   })
 
-  it('match play: si la lectura de la llave falla, no escribe: error', async () => {
+  it('con llave: si la lectura de la tabla falla, no escribe: error', async () => {
     db.players.push(jugador('a', 10))
     grupo('G1', { a: {} }); enGrupo('G1', 'a')
     db.tournament_bracket_matches = LECTURA_FALLA
-    expect(await colocarInscrito(svc, torneoDe('match_play'), 'a', null)).toMatchObject({ ok: false, motivo: 'error' })
+    expect(await colocarInscrito(svc, torneoDe('match_play', CON_LLAVE), 'a', null)).toMatchObject({ ok: false, motivo: 'error' })
     expect(rpcLlamadas).toHaveLength(0)
   })
 
-  it('fuera de match play la llave ni se consulta: aunque su lectura fallaría, coloca', async () => {
+  it('sin llave (bracket_mode null), la tabla ni se consulta, también en match play: coloca aunque su lectura fallaría', async () => {
+    for (const formato of ['match_play', 'stroke_play']) {
+      db = { ...db, players: [jugador('a', 10)], tournament_groups: [], tournament_group_players: [], rondas_libres: [], tournament_bracket_matches: LECTURA_FALLA }
+      grupo('G1', { a: {} }); enGrupo('G1', 'a'); grupo('G2', {})
+      rpcRespuestas = [{ ok: true, operacion: 'borrar', aprobado: false, jugador_ronda_id: null }]
+      expect(await colocarInscrito(svc, torneoDe(formato, { bracket_mode: null }), 'a', null)).toMatchObject({ ok: true })
+      expect(await prechequearAltaConGrupo(svc, torneoDe(formato, { bracket_mode: null }), 'G2', true)).not.toMatchObject({ motivo: 'error' })
+    }
+  })
+
+  it('decide bracket_mode, no el formato: con llave y un formato que ya no dice match play, igual bloquea', async () => {
     db.players.push(jugador('a', 10))
-    grupo('G1', { a: {} }); enGrupo('G1', 'a'); grupo('G2', {})
-    db.tournament_bracket_matches = LECTURA_FALLA
-    rpcRespuestas = [{ ok: true, operacion: 'borrar', aprobado: false, jugador_ronda_id: null }]
-    expect(await colocarInscrito(svc, torneoDe('stroke_play'), 'a', null)).toMatchObject({ ok: true })
-    expect(await prechequearAltaConGrupo(svc, torneoDe('stroke_play'), 'G2', true)).toBeNull()
+    grupo('G1', { a: {} }); enGrupo('G1', 'a')
+    db.tournament_bracket_matches.push({ id: 'm1', tournament_id: 'T' })
+    expect(await colocarInscrito(svc, torneoDe('stroke_play', CON_LLAVE), 'a', null)).toMatchObject({ motivo: 'grupos-de-la-llave' })
+  })
+
+  it('bracket_mode sin leer (undefined): lo lee antes de decidir', async () => {
+    db.players.push(jugador('a', 10))
+    grupo('G1', { a: {} }); enGrupo('G1', 'a')
+    db.tournaments = [{ id: 'T', bracket_mode: 'single_elimination' }]
+    db.tournament_bracket_matches.push({ id: 'm1', tournament_id: 'T' })
+    expect(await colocarInscrito(svc, torneoDe('match_play', { bracket_mode: undefined }), 'a', null)).toMatchObject({ motivo: 'grupos-de-la-llave' })
   })
 
   it('la RPC choca con el FK de la llave (23503): mensaje claro, sin reintentar', async () => {

@@ -16,7 +16,8 @@
 import { canchaDeLosTeesDelTorneo } from '@/golf/tournament-rounds'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { captureError } from '@/lib/error-tracking'
-import { isMatchPlayFormat, isSharedBallFormat, resolveFormatoJuego } from '@/golf/formats'
+import { isSharedBallFormat, resolveFormatoJuego } from '@/golf/formats'
+import { juegaConLlave } from '@/lib/draft/modos-de-match-play'
 import { hoyosJugadosDeLaRonda } from '@/golf/core/hoyos-jugados'
 import { hoyosAnotados } from '@/golf/ronda-libre/progreso-de-ronda'
 import { filaDeHandicapDeTorneo } from '@/golf/ronda-libre/handicap-tarjeta-de-torneo'
@@ -47,7 +48,7 @@ import type { TorneoParaEditar } from './editarHandicapInscrito'
 import { teeDeLaTarjetaDeTorneo, type ContextoTeesDelTorneo } from '@/golf/ronda-libre/tee-de-la-tarjeta-de-torneo'
 import { contextoTeesDelTorneo } from './tabla-si-del-match'
 import { trioDelDestino, type ConteoDelTrio } from './trio-en-juego'
-import { tieneLlaveArmada } from './llave'
+import { leerModoDeLlave, tieneLlaveArmada } from './llave'
 import { esJugadorEnLaLlave, MENSAJE_GRUPOS_DE_LA_LLAVE, MENSAJE_JUGADOR_EN_LA_LLAVE_EN_JUEGO } from './llave-errores'
 
 // ─── Plan (puro) ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -298,9 +299,14 @@ type MotivoDeFalla = 'no-existe' | 'grupo-no-existe' | 'cambio-el-origen' | 'err
 /** Reintentos cuando otro cambio gana la carrera (`conflicto`). */
 export const MAX_REINTENTOS_COLOCAR = 3
 
-/** ¿El torneo tiene llave armada? Solo un torneo match play puede tenerla: en los demás ni se consulta. */
+/**
+ * ¿El torneo tiene llave armada? Decide la fuente canónica, `juegaConLlave(bracket_mode)` (no el formato): sin llave
+ * la tabla ni se consulta. `bracket_mode` viene en el torneo leído (`leerTorneoParaColocar`); si quien llama no lo
+ * leyó (undefined), se lee aquí: nunca se asume «sin llave» por no haberlo leído.
+ */
 async function torneoConLlave(svc: SupabaseClient, torneo: TorneoParaEditar): Promise<boolean> {
-  return isMatchPlayFormat(resolveFormatoJuego(torneo)) && (await tieneLlaveArmada(svc, torneo.id))
+  const modo = torneo.bracket_mode !== undefined ? torneo.bracket_mode : await leerModoDeLlave(svc, torneo.id)
+  return juegaConLlave(modo) && (await tieneLlaveArmada(svc, torneo.id))
 }
 
 export const MENSAJE_REQUIERE_CONFIRMACION = 'Este cambio toca golpes ya anotados. Confírmalo para seguir.'
