@@ -53,7 +53,7 @@ interface Db {
 }
 let db: Db
 let rpcRespuestas: Array<Record<string, unknown> | 'error' | 'fk-llave'>
-/** `db.tournament_bracket_matches` con este valor: la lectura de la llave falla. */
+/** `db.tournament_bracket_matches` (o `db.tournaments`) con este valor: su lectura falla. */
 const LECTURA_FALLA: Fila[] = []
 let rpcLlamadas: ArgumentosDeColocar[]
 
@@ -71,8 +71,9 @@ function query(tabla: keyof Db) {
 }
 const svc = {
   from: (t: keyof Db) => {
-    if (t === 'tournament_bracket_matches' && db.tournament_bracket_matches === LECTURA_FALLA) {
-      const q = { select: () => q, eq: () => q, limit: () => q, then: (r: (v: unknown) => unknown) => r({ data: null, error: { code: '57014', message: 'timeout' } }) }
+    if ((t === 'tournament_bracket_matches' || t === 'tournaments') && db[t] === LECTURA_FALLA) {
+      const falla = { data: null, error: { code: '57014', message: 'timeout' } }
+      const q = { select: () => q, eq: () => q, limit: () => q, maybeSingle: async () => falla, then: (r: (v: unknown) => unknown) => r(falla) }
       return q
     }
     return query(t)
@@ -361,6 +362,15 @@ describe('colocarInscrito — torneo con llave', () => {
     db.tournaments = [{ id: 'T', bracket_mode: 'single_elimination' }]
     db.tournament_bracket_matches.push({ id: 'm1', tournament_id: 'T' })
     expect(await colocarInscrito(svc, torneoDe('match_play', { bracket_mode: undefined }), 'a', null)).toMatchObject({ motivo: 'grupos-de-la-llave' })
+  })
+
+  it('bracket_mode sin leer y su lectura falla: no escribe (error), no asume «sin llave»', async () => {
+    db.players.push(jugador('a', 10))
+    grupo('G1', { a: {} }); enGrupo('G1', 'a')
+    db.tournaments = LECTURA_FALLA
+    rpcRespuestas = [{ ok: true, operacion: 'borrar', aprobado: false, jugador_ronda_id: null }]
+    expect(await colocarInscrito(svc, torneoDe('match_play', { bracket_mode: undefined }), 'a', null)).toMatchObject({ ok: false, motivo: 'error' })
+    expect(rpcLlamadas).toHaveLength(0)
   })
 
   it('la RPC choca con el FK de la llave (23503): mensaje claro, sin reintentar', async () => {
