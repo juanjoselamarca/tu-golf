@@ -263,3 +263,130 @@ export function llaveDesdeFilas(filas: readonly FilaDelCruce[]): Llave {
   const cruces = [...porLugar.values()].sort((x, y) => x.ronda - y.ronda || x.posicion - y.posicion)
   return { tamano, rondas, cruces }
 }
+
+/** Las filas de una llave (el inverso de `llaveDesdeFilas`): lo que se inserta en `tournament_bracket_matches`. */
+export function filasDeLaLlave(llave: Pick<Llave, 'cruces'>): FilaDelCruce[] {
+  return llave.cruces.map((c) => ({
+    ronda: c.ronda,
+    posicion: c.posicion,
+    a: c.a?.jugadorId ?? null,
+    b: c.b?.jugadorId ?? null,
+    siembraA: c.a?.siembra ?? null,
+    siembraB: c.b?.siembra ?? null,
+    ganador: c.ganador,
+    decision: c.decision,
+  }))
+}
+
+/**
+ * Por qué no sirve un orden manual de siembra (D2) para los `aprobados` (sus ids); null = sirve. Tiene que traer a
+ * cada aprobado exactamente una vez: un id repetido, uno ajeno al torneo (o sin aprobar) o un aprobado que falta se
+ * rechazan. El orden es la siembra: el primero es la 1.
+ */
+export function motivoDelOrdenManual(aprobados: readonly string[], orden: readonly string[]): string | null {
+  if (new Set(orden).size !== orden.length) return 'El orden de la llave repite a un jugador.'
+  const delTorneo = new Set(aprobados)
+  if (orden.some((id) => !delTorneo.has(id))) return 'El orden de la llave trae a alguien que no es un jugador aprobado del torneo.'
+  const faltan = aprobados.length - orden.length
+  if (faltan > 0) return `Al orden de la llave le ${faltan === 1 ? 'falta 1 jugador aprobado' : `faltan ${faltan} jugadores aprobados`}.`
+  return null
+}
+
+/** La siembra que reconstruye una llave: los ids de ronda 1 en el orden de su siembra; null si no es 1..N sin huecos. */
+function sembradosDeLaLlave(llave: Llave): string[] | null {
+  const porSiembra = new Map<number, string>()
+  for (const c of llave.cruces) {
+    if (c.ronda !== 1) continue
+    for (const j of [c.a, c.b]) {
+      if (!j) continue
+      if (porSiembra.has(j.siembra)) return null
+      porSiembra.set(j.siembra, j.jugadorId)
+    }
+  }
+  const sembrados: string[] = []
+  for (let s = 1; s <= porSiembra.size; s++) {
+    const id = porSiembra.get(s)
+    if (id == null) return null
+    sembrados.push(id)
+  }
+  return sembrados
+}
+
+const CAMPOS_DE_LA_FILA = ['ronda', 'posicion', 'a', 'b', 'siembraA', 'siembraB', 'ganador', 'decision'] as const
+
+/** Las dos listas de filas son iguales campo a campo (las dos vienen ordenadas por ronda y posición). */
+function mismasFilas(x: readonly FilaDelCruce[], y: readonly FilaDelCruce[]): boolean {
+  return x.length === y.length && x.every((f, i) => CAMPOS_DE_LA_FILA.every((k) => f[k] === y[i][k]))
+}
+
+/** Un cruce de la llave como lo lee el inicio: su fila y el grupo (la tarjeta) que lo juega. */
+export interface CruceConGrupo extends FilaDelCruce {
+  groupId: string | null
+}
+
+/** Un grupo del torneo como lo lee el inicio: sus integrantes aprobados. */
+export interface GrupoDeLaLlave {
+  id: string
+  nombre: string
+  jugadores: readonly string[]
+}
+
+export const MOTIVO_LLAVE_SIN_ARMAR = 'Falta armar la llave.'
+export const MOTIVO_LLAVE_INCONSISTENTE = 'La llave quedó inconsistente. Vuelve a armarla.'
+
+/**
+ * Por qué un torneo de llave no puede iniciar; null = puede. Antes de iniciar, la llave tiene que ser exactamente la
+ * que arma su siembra (`armarLlave`: sin resultados que no sean byes, nada fuera de lugar), con todos los aprobados y
+ * solo ellos, y cada match de ronda 1 con su grupo y en él exactamente sus dos jugadores. Ningún otro grupo tiene
+ * jugadores: quien tiene bye no sale en la ronda 1. `aprobados` con su nombre; `grupos` solo con aprobados.
+ */
+export function motivoDeLaLlaveParaIniciar(
+  cruces: readonly CruceConGrupo[],
+  aprobados: ReadonlyArray<{ id: string; nombre: string }>,
+  grupos: readonly GrupoDeLaLlave[],
+): string | null {
+  const motivo = motivoLlave(aprobados.length)
+  if (motivo) return motivo
+  if (cruces.length === 0) return MOTIVO_LLAVE_SIN_ARMAR
+
+  let llave: Llave
+  try {
+    llave = llaveDesdeFilas(cruces)
+  } catch {
+    return MOTIVO_LLAVE_INCONSISTENTE
+  }
+  const sembrados = sembradosDeLaLlave(llave)
+  if (!sembrados || motivoLlave(sembrados.length) || !mismasFilas(filasDeLaLlave(armarLlave(sembrados)), filasDeLaLlave(llave))) {
+    return MOTIVO_LLAVE_INCONSISTENTE
+  }
+
+  const enLaLlave = new Set(sembrados)
+  const fuera = aprobados.filter((p) => !enLaLlave.has(p.id))
+  if (fuera.length > 0) {
+    return `${fuera.length === 1 ? `${fuera[0].nombre} no está` : `${fuera.map((p) => p.nombre).join(', ')} no están`} en la llave. Vuelve a armarla.`
+  }
+  if (sembrados.length !== aprobados.length) return 'Hay jugadores en la llave que ya no están aprobados. Vuelve a armarla.'
+
+  const porId = new Map(grupos.map((g) => [g.id, g]))
+  const deLaLlave = new Set<string>()
+  for (const c of cruces) {
+    if (c.ronda !== 1 || c.a == null || c.b == null) continue
+    const g = c.groupId ? porId.get(c.groupId) : undefined
+    const exactos = g != null && g.jugadores.length === 2 && g.jugadores.includes(c.a) && g.jugadores.includes(c.b)
+    if (!exactos) {
+      const nombre = (id: string) => aprobados.find((p) => p.id === id)?.nombre ?? 'Jugador'
+      return `El match de ${nombre(c.a)} y ${nombre(c.b)} no tiene su grupo con los dos. Vuelve a armar la llave.`
+    }
+    deLaLlave.add(g.id)
+  }
+  const sobra = grupos.find((g) => g.jugadores.length > 0 && !deLaLlave.has(g.id))
+  if (sobra) return `"${sobra.nombre}" no es un match de la llave. Vuelve a armar la llave.`
+  return null
+}
+
+/** Los que pasan la ronda 1 por bye (no salen a jugar en ella): sus ids. */
+export function jugadoresConBye(cruces: readonly FilaDelCruce[]): Set<string> {
+  const conBye = new Set<string>()
+  for (const c of cruces) if (c.ronda === 1 && c.decision === 'bye' && c.ganador) conBye.add(c.ganador)
+  return conBye
+}
