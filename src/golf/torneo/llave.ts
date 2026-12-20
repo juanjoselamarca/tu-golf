@@ -163,6 +163,23 @@ export function nombreDeLaRonda(ronda: number, rondas: number): string {
 }
 
 /**
+ * Nombre del grupo (la tarjeta) de un cruce después de la ronda 1: «Final», o la ronda con su número en el cuadro
+ * («Semifinal 2», «Cuartos 1»). Los de ronda 1 los nombra el armado («Match N»).
+ */
+export function nombreDelGrupoDelCruce(cruce: Pick<CruceDeLaLlave, 'ronda' | 'posicion'>, rondas: number): string {
+  const nombre = nombreDeLaRonda(cruce.ronda, rondas)
+  return cruce.ronda >= rondas ? nombre : `${nombre} ${cruce.posicion + 1}`
+}
+
+/**
+ * Orden del grupo de un cruce en el panel: el lugar del cruce en el cuadro leído por rondas (todos los de ronda 1,
+ * después los de ronda 2…). Los de ronda 1 usan 0..n−1 (el armado), así que los siguientes quedan después.
+ */
+export function ordenDelGrupoDelCruce(cruce: Pick<CruceDeLaLlave, 'ronda' | 'posicion'>, tamano: number): number {
+  return tamano - tamano / 2 ** (cruce.ronda - 1) + cruce.posicion
+}
+
+/**
  * Resultado de un match jugado para la llave. 'sin_terminar' = la tarjeta se cerró con el match abierto (nadie
  * concedió): lo adjudica el comité. null = en juego, sin empezar o con la tarjeta abierta.
  */
@@ -195,8 +212,8 @@ export function campeonDeLaLlave(llave: Pick<Llave, 'rondas' | 'cruces'>): strin
   return final?.ganador ?? null
 }
 
-/** Un cruce a jugarse: los dos lados puestos y sin ganador (ni bye, ni decidido por el comité). */
-export function cruceListoParaJugar(cruce: Pick<CruceDeLaLlave, 'a' | 'b' | 'ganador'>): boolean {
+/** Un cruce a jugarse: los dos lados puestos y sin ganador (ni bye, ni decidido por el comité). Sirve para el cruce de la llave y para su fila (`FilaDelCruce`). */
+export function cruceListoParaJugar(cruce: { a: JugadorDelCruce | string | null; b: JugadorDelCruce | string | null; ganador: string | null }): boolean {
   return cruce.a != null && cruce.b != null && cruce.ganador == null
 }
 
