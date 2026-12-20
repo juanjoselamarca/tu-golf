@@ -220,8 +220,12 @@ function errorDeArmar(error: NonNullable<ErrorPg>, aprobados: readonly AprobadoP
     return { ok: false, status: 409, error: /no se juega con llave/.test(error.message ?? '') ? MENSAJE_TORNEO_SIN_LLAVE : MENSAJE_LLAVE_TORNEO_EMPEZADO }
   }
   if (error.code === '23505') {
+    // Solo el RAISE de la RPC nombra a un aprobado. Otro 23505 (un UNIQUE de la tabla) es una falla, no un aviso.
     const id = /jugador (\S+) ya está en otro grupo/.exec(error.message ?? '')?.[1]
-    return { ok: false, status: 409, error: mensajeJugadorEnOtroGrupo(aprobados.find((p) => p.id === id)?.nombre ?? 'Un jugador') }
+    const jugador = aprobados.find((p) => p.id === id)
+    if (jugador) return { ok: false, status: 409, error: mensajeJugadorEnOtroGrupo(jugador.nombre) }
+    void captureError(error, { context: 'llave.armar.23505', level: 'error', meta })
+    return { ok: false, status: 500, error: MENSAJE_LLAVE_ERROR }
   }
   // 22023 con un plan ya validado: lo que cambió fue la base (alguien dejó de estar aprobado entre la lectura y el armado).
   if (error.code === '22023') return { ok: false, status: 409, error: MENSAJE_LLAVE_CAMBIARON_LOS_INSCRITOS }

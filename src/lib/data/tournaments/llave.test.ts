@@ -4,10 +4,11 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn() }))
 
 import {
-  armarLaLlave, esJugadorEnLaLlave, leerCrucesDeLaLlave, MENSAJE_LLAVE_CAMBIARON_LOS_INSCRITOS,
+  armarLaLlave, esJugadorEnLaLlave, leerCrucesDeLaLlave, MENSAJE_LLAVE_CAMBIARON_LOS_INSCRITOS, MENSAJE_LLAVE_ERROR,
   MENSAJE_LLAVE_TORNEO_EMPEZADO, MENSAJE_TORNEO_SIN_LLAVE, planDeArmado, REINTENTOS_ARMAR_LLAVE, tieneLlaveArmada,
 } from './llave'
 import { llaveDesdeFilas } from '@/golf/torneo/llave'
+import { captureError } from '@/lib/error-tracking'
 
 const aprobado = (n: number, indice: number | null) => ({ id: `j${n}`, nombre: `Jugador ${n}`, indice })
 
@@ -156,6 +157,18 @@ describe('armarLaLlave', () => {
     for (const [error, esperado] of casos) {
       const { svc } = baseSimulada({ bracketMode: 'single_elimination', jugadores: [inscrito(1), inscrito(2)], rpc: [error] })
       expect(await armarLaLlave(svc, torneo)).toEqual(esperado)
+    }
+  })
+
+  it('un 23505 que no nombra a un aprobado (otro UNIQUE, otro id): 500 y a Sentry', async () => {
+    for (const message of [
+      'duplicate key value violates unique constraint "tournament_bracket_matches_group_id_key"',
+      'armar_llave: el jugador j9 ya está en otro grupo del torneo',
+    ]) {
+      vi.mocked(captureError).mockClear()
+      const { svc } = baseSimulada({ bracketMode: 'single_elimination', jugadores: [inscrito(1), inscrito(2)], rpc: [{ code: '23505', message }] })
+      expect(await armarLaLlave(svc, torneo)).toEqual({ ok: false, status: 500, error: MENSAJE_LLAVE_ERROR })
+      expect(captureError).toHaveBeenCalledWith(expect.objectContaining({ code: '23505' }), expect.objectContaining({ context: 'llave.armar.23505' }))
     }
   })
 })
