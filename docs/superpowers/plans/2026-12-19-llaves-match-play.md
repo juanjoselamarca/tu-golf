@@ -1,0 +1,89 @@
+# Plan: llaves de match play (eliminación directa) — 19-dic-2026
+
+Diseño de `refactor-arquitecto` (Fable). Decisiones D1–D6 cerradas (ver §9).
+
+## 1. Estado actual: la llave es maqueta
+- Apagada en `src/lib/draft/modos-de-match-play.ts:14` (`LLAVES_DE_MATCH_PLAY_VISIBLES = false`); `modoDeMatchPlayEfectivo` (:20) cae a `one_vs_one`.
+- `tournaments` no tiene `bracket_mode` (schema.sql:1027-1065); `LiveView.tsx:49-51` lo inventa en un tipo local.
+- `MatchPlayBracket` nunca recibe datos reales (LiveView.tsx:56,88: `matches` default `[]`) → solo el placeholder (:356).
+  Adivina la ronda con un regex sobre el id (:16-22), no marca ganador (:34-42), `div role="button"` sin teclado ni 44 px (:111-115).
+- Simulador `src/lib/draft/simulators/match-play-bracket.ts:49-111`: 8 jugadores fijos, resultados al azar, empate «a favor de A» (:76); lo pinta `HojaVerEjemplo.tsx:93`.
+- Match play real hoy = copa (`src/lib/torneo/componente-del-leaderboard.ts:45,57-59`): cada grupo es un match de 2 con su tarjeta; todas nacen en «Iniciar torneo» (`startTournament.ts:346`).
+- `extra_holes_on_tie` (`MatchPlaySection.tsx:147`) no llega a ninguna parte; el motor da `winner: null` con AS al 18 (`match-play.ts:421-423`).
+
+Falta: persistir el modo, tabla de cruces, siembra con byes, crear tarjetas después del inicio (hoy los grupos quedan fijos,
+migración 20261117120000), avance en servidor, desempate, walkover, vista.
+
+## 2. Alcance
+Entra: eliminación directa individual, 2–64 jugadores, neto o gross, 9 o 18 hoyos, una cancha.
+No entra: todos contra todos (flag propio, sigue apagado), parejas, tercer puesto, hoyos extra golpe a golpe, el latente chip dotHcp vs total.
+
+## 3. Modelo de datos
+Principio: un match de la llave sigue siendo un grupo con su tarjeta (anotador único, golpes tardíos, SI del que recibe, 4&3 y en vivo se reutilizan). Lo nuevo es el árbol.
+
+Migración A (zona crítica):
+- `tournaments.bracket_mode text NULL CHECK IN ('one_vs_one','single_elimination')` (NULL = hoy).
+- `tournament_bracket_matches`: id, tournament_id (FK cascade), ronda smallint ≥1, posicion smallint ≥0, UNIQUE(tournament_id, ronda, posicion);
+  player_a_id, player_b_id (FK players, NULL = por definir), siembra_a, siembra_b; group_id uuid NULL UNIQUE (FK tournament_groups);
+  ganador_player_id NULL, decision CHECK IN ('jugado','bye','walkover','retiro','desempate'), resultado text, decidido_at, decidido_por; plazo date NULL.
+  CHECK ganador ∈ {A,B}; decision y ganador nulos a la vez.
+- Cruce siguiente derivado: (ronda+1, posicion/2), lado por paridad.
+- RLS: SELECT como `tournament_groups`; sin INSERT/UPDATE/DELETE; REVOKE escritura a anon/authenticated: solo service_role.
+- `avanzar_llave(p_match_id, p_ganador, p_decision, p_resultado, p_por)` (solo service_role): FOR UPDATE, fija ganador si NULL,
+  llena el lado siguiente si NULL, idempotente (mismo ganador no-op; otro = error).
+- `deshacer_avance_llave(p_match_id)`: solo si el siguiente no tiene anotaciones (`tarjeta_tiene_anotaciones`).
+- Prueba SQL `scripts/ci/pruebas-sql/llave-match-play.sql`, rollback, schema.sql.
+
+Reglas: byes a los mejores sembrados, tamaño = siguiente potencia de 2, el cruce con bye nace decidido y sin tarjeta.
+Empate al 18 = D1. Plazos informativos (nunca walkover automático). Walkover/retiro los adjudica el organizador; un WD por
+`/api/game` adjudica el match del jugador en la misma acción; la adjudicación manda sobre los golpes (`copa-match-play.ts:38`).
+
+## 4. Golf: todo canónico
+Golpes: 100 % de la diferencia de CH con `calcularDiferenciaHandicap` (match-play.ts:112), `hcp_pct` viaja en la tarjeta.
+Comité: `ventajaDelMatch`, `hcpDeJuegoDeLosInscritos`. SI del que recibe: `canchaDeLaTablaDeSi`/`conLaTablaDeSi`.
+Ganador y 4&3: `calcularMatchPlay` vía `buildMatchResult` (cadena de `copa.ts:264-277`). Siembra: `compararParaElCruce` (armado-de-matches.ts:58).
+
+Módulo nuevo `src/golf/torneo/llave.ts` (puro, zona crítica): `tamanoDeLaLlave`, `ordenDeSiembra` (8 → [1,8,4,5,2,7,3,6]),
+`sembrarPorIndice`, `armarLlave`, `siguienteCruce`, `nombreDeLaRonda` (reemplaza `roundLabel` y literales del simulador),
+`ganadorDelMatchJugado`, `campeonDeLaLlave`, `motivoLlave`, `JUGADORES_MAX_DE_LA_LLAVE = 64`.
+
+## 5. Flujos
+- Crear: variante «Llaves» escribe `bracket_mode`; el publicador lo persiste.
+- Sembrar (antes de iniciar): pantalla «Llave» en el panel; `POST /api/torneos/[slug]/llave` arma/re-arma cruces y grupos de ronda 1
+  (índice o manual), solo con `torneoSinEmpezar`. Con llave, Grupos no mueve jugadores (hora y anotador sí).
+- Iniciar: `motivoParaNoIniciar` suma `motivoLlave`. `startTournament` no cambia.
+- Anotar: scorer de grupo actual.
+- Avanzar: `POST …/llave/reconciliar`, idempotente, recalcula desde la base; crea grupo+tarjeta del cruce completo con
+  `materializarGrupoDelTorneo` (extraído de la ruta de inicio). Lo llaman el finalizador, el panel y la vista. Nada depende de un teléfono.
+- Desempate/adjudicación: `POST …/llave/decidir`. Reabrir tarjeta solo si el match siguiente no tiene golpes (deshace).
+- Vistas: organizador (siembra, plazos, adjudicar); jugador (su match, golpes, próximo rival); espectador (selector de ronda +
+  `FilaDelMatchDeLaCopa` con tira de hoyos; sin árbol horizontal a 390 px; design-shotgun + revisión visual).
+
+## 6. PRs (flag apagado hasta el 7)
+| PR | Contenido | Crítica |
+|---|---|---|
+| 0 | Verificación (Haiku) de supuestos «un jugador = un grupo» y archivos no leídos (start route, en-vivo.ts, auto-close, Grupos, publicador, policies). | no |
+| 1 | `src/golf/torneo/llave.ts` + tests (N=2..64, byes, 1 y 2 solo en la final, AS cerrado = empate, 4&3 sin cerrar = null). | sí |
+| 2 | Migración A + prueba SQL (authenticated no escribe; doble avance no-op; otro ganador error; deshacer con golpes error). | sí |
+| 3 | `src/lib/data/tournaments/llave.ts`, ruta `llave`, publicador con `bracket_mode`, `motivoLlave` en el inicio. | sí |
+| 4 | `materializarGrupoDelTorneo`, reconciliar, decidir, WD, reabrir, bloqueo de «colocar». Ordenar `/start` si >600 LOC. | sí |
+| 5 | `leerMatchDelGrupo` (una fuente copa+llave), campo `llave` en el en vivo, `LlaveDeMatchPlay`, `componenteDelLeaderboard`, HojaVerEjemplo con `armarLlave`; borrar SingleEliminationBracket y el simulador. | sí |
+| 6 | Panel «Llave» (`useLlave`) y destino al finalizar. | visual |
+| 7 | Encender por modo (`MODOS_DE_MATCH_PLAY_VISIBLES`), variantes, prompt, normalize-ai-partial. e2e 5 jugadores (3 byes) hasta campeón con 4&3, AS+desempate y walkover; `/pre-torneo`. | sí |
+
+## 7. Riesgos
+Cierre automático por fecha (`tournament-auto-close.ts`, `tournament-live-status.ts`: predicado `campeonDeLaLlave != null`);
+matches de una ronda en días distintos (cada tarjeta con su fecha); retiro a mitad (avanza el rival actual); siembra congelada al iniciar;
+código que asume un jugador = un grupo (PR 0); carga del en vivo (decididos desde `resultado`); historial por match (P1 latente CONCEDE).
+
+## 8. Terminado
+Escrituras solo en servidor; cero cálculo fuera de las fuentes; copa y uno-contra-uno idénticos con fixtures; flag por modo;
+sin console ni supabase.from en src/app fuera de api; protegidos sin tocar.
+
+## 9. Decisiones
+Decididas por Juanjo (20-dic):
+- **D1 empate al 18: lo decide el comité.** La tarjeta queda AS; SOLO el organizador asigna ganador (`decidir`, decision='desempate'). El anotador NO puede.
+- **D2 siembra: por índice + ajuste manual** antes de iniciar.
+- **D3 hándicap: el de la inscripción** para toda la llave (el organizador puede corregir un índice).
+- **D4 plazos: informativos.** El walkover lo decide el comité.
+- D5 tercer puesto y todos contra todos: después (decidido CTO). D6 tope 64 (decidido CTO).
