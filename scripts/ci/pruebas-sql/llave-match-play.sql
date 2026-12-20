@@ -13,7 +13,8 @@
 --   · los CHECK y el guard rechazan lo que `llaveDesdeFilas` rechaza: a = b, bye fuera de ronda 1 o con dos
 --     jugadores, ganador que no juega, jugador sin siembra, siembra fuera de 1..64, decisión desconocida, ganador sin
 --     decisión, jugador de otro torneo, nadie en dos cruces de la misma ronda;
---   · borrar el torneo arrastra sus cruces.
+--   · un grupo de otro torneo = 23514; borrar un jugador que está en un cruce = 23503; borrar un grupo deja group_id
+--     en NULL; borrar el torneo arrastra sus cruces, también los que tienen grupo.
 -- Todo corre en una transacción que termina en ROLLBACK.
 
 BEGIN;
@@ -63,6 +64,11 @@ INSERT INTO public.ronda_libre_jugadores (id, ronda_id, nombre, scores) VALUES
   ('e9b00000-0000-4000-8000-000000000001', 'b9b00000-0000-4000-8000-000000000001', 'Jugador 1', '{"1":4}');
 INSERT INTO public.tournament_groups (id, tournament_id, name, ronda_libre_id, sort_order) VALUES
   ('e9b00000-0000-4000-8000-000000000101', 'd9b00000-0000-4000-8000-000000000001', 'Semifinal 1', 'b9b00000-0000-4000-8000-000000000001', 1);
+-- Grupos sin tarjeta: uno de otro torneo, uno que se borra y uno que llega vivo al borrado del torneo.
+INSERT INTO public.tournament_groups (id, tournament_id, name, sort_order) VALUES
+  ('e9b00000-0000-4000-8000-000000000102', 'd9b00000-0000-4000-8000-000000000002', 'Ajeno', 1),
+  ('e9b00000-0000-4000-8000-000000000103', 'd9b00000-0000-4000-8000-000000000001', 'Se borra', 2),
+  ('e9b00000-0000-4000-8000-000000000104', 'd9b00000-0000-4000-8000-000000000001', 'Final', 3);
 
 -- ── Permisos ─────────────────────────────────────────────────────────────────────────────────────────────────
 DO $$
@@ -351,6 +357,7 @@ DECLARE
     ['posición fuera',         $q$INSERT INTO public.tournament_bracket_matches (tournament_id, ronda, posicion) VALUES ('d9b00000-0000-4000-8000-000000000002', 2, 16)$q$, 'posicion_en_el_cuadro'],
     ['ronda 7',                $q$INSERT INTO public.tournament_bracket_matches (tournament_id, ronda, posicion) VALUES ('d9b00000-0000-4000-8000-000000000002', 7, 0)$q$, '(ronda_check|posicion_en_el_cuadro)'],
     ['modo de llave inválido', $q$UPDATE public.tournaments SET bracket_mode = 'round_robin' WHERE id = 'd9b00000-0000-4000-8000-000000000002'$q$, 'bracket_mode_check'],
+    ['grupo de otro torneo',   $q$UPDATE public.tournament_bracket_matches SET group_id = 'e9b00000-0000-4000-8000-000000000102' WHERE id = 'f9b00000-0000-4000-8000-000000000030'$q$, 'grupo del cruce no es del torneo'],
     ['jugador de otro torneo', $q$INSERT INTO public.tournament_bracket_matches (tournament_id, ronda, posicion, player_a_id, siembra_a) VALUES ('d9b00000-0000-4000-8000-000000000002', 1, 0, 'c9b00000-0000-4000-8000-000000000001', 1)$q$, 'no es del torneo']
   ];
   i int;
@@ -378,6 +385,26 @@ DO $$ BEGIN
   RAISE EXCEPTION 'FALLA: un jugador quedó en dos cruces de la ronda 1';
 EXCEPTION WHEN unique_violation THEN RAISE NOTICE 'OK nadie en dos cruces de la misma ronda -> 23505';
 END $$;
+
+-- ── Borrados que tocan la llave ──────────────────────────────────────────────────────────────────────────────
+DO $$ BEGIN
+  DELETE FROM public.players WHERE id = 'c9b00000-0000-4000-8000-000000000002';
+  RAISE EXCEPTION 'FALLA: se borró un jugador que está en la llave';
+EXCEPTION WHEN foreign_key_violation THEN RAISE NOTICE 'OK borrar un jugador que está en un cruce -> 23503';
+END $$;
+
+DO $$ BEGIN
+  UPDATE public.tournament_bracket_matches SET group_id = 'e9b00000-0000-4000-8000-000000000103' WHERE id = 'f9b00000-0000-4000-8000-000000000021';
+  DELETE FROM public.tournament_groups WHERE id = 'e9b00000-0000-4000-8000-000000000103';
+  IF (SELECT group_id FROM public.tournament_bracket_matches WHERE id = 'f9b00000-0000-4000-8000-000000000021') IS NOT NULL THEN
+    RAISE EXCEPTION 'FALLA: borrar el grupo no dejó group_id en NULL';
+  END IF;
+  RAISE NOTICE 'OK borrar el grupo de un cruce deja su group_id en NULL';
+END $$;
+
+-- Al borrado del torneo llegan cruces con grupo (cascade a grupos -> SET NULL -> guard).
+UPDATE public.tournament_bracket_matches SET group_id = 'e9b00000-0000-4000-8000-000000000101' WHERE id = 'f9b00000-0000-4000-8000-000000000020';
+UPDATE public.tournament_bracket_matches SET group_id = 'e9b00000-0000-4000-8000-000000000104' WHERE id = 'f9b00000-0000-4000-8000-000000000030';
 
 -- ── Borrar el torneo arrastra la llave ───────────────────────────────────────────────────────────────────────
 RESET ROLE;
