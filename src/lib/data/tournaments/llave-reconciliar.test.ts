@@ -385,6 +385,48 @@ describe('avanzarLlaveTrasCerrarTarjetas', () => {
     expect(captureError).not.toHaveBeenCalled()
   })
 
+  it('PGRST200 (PostgREST no conoce la relación con los cruces): sale, pero con aviso warning en Sentry', async () => {
+    const { captureError } = await import('@/lib/error-tracking')
+    vi.mocked(captureError).mockClear()
+    const error = { code: 'PGRST200', message: "Could not find a relationship between 'tournament_groups' and 'tournament_bracket_matches' in the schema cache" }
+    from.mockImplementationOnce(() => ({ select: () => ({ in: async () => ({ data: null, error }) }) }) as never)
+    await avanzarLlaveTrasCerrarTarjeta(svc, { rondaId: 'r0', formato: 'match_play', estado: 'finalizada' })
+    expect(captureError).toHaveBeenCalledTimes(1)
+    expect(captureError).toHaveBeenCalledWith(error, expect.objectContaining({ context: 'llave.tras-cerrar-tarjeta.relacion-ausente', level: 'warning' }))
+    expect(rpc).not.toHaveBeenCalled()
+  })
+
+  it('más de 100 tarjetas (cierre del torneo): las lee en lotes de 100 y reconcilia una vez', async () => {
+    const lotes: string[][] = []
+    const { leerTorneoParaMaterializar } = await import('./leer-para-iniciar')
+    vi.mocked(leerTorneoParaMaterializar).mockClear()
+    const original = from.getMockImplementation()
+    from.mockImplementation(((tabla: string) => {
+      const q: Record<string, unknown> = {}
+      for (const m of ['select', 'eq', 'limit']) q[m] = () => q
+      let ids: string[] | null = null
+      q.in = (_c: string, v: string[]) => { ids = v; return q }
+      q.then = (ok: (v: unknown) => unknown) => {
+        if (tabla === 'tournament_groups' && ids?.[0]?.startsWith('rr')) {
+          lotes.push(ids)
+          return Promise.resolve({ data: ids.includes('rr0') ? [grupo('single_elimination', { ganador_player_id: null })] : [], error: null }).then(ok)
+        }
+        return Promise.resolve({ data: tablas[tabla] ?? [], error: null }).then(ok)
+      }
+      return q
+    }) as never)
+    const muchas = Array.from({ length: 250 }, (_, i) => ({ rondaId: `rr${i}`, formato: 'match_play', estado: 'finalizada' }))
+    try {
+      await avanzarLlaveTrasCerrarTarjetas(svc, muchas)
+    } finally {
+      from.mockImplementation(original as never)
+    }
+    expect(lotes.map((l) => l.length)).toEqual([100, 100, 50])
+    expect(lotes.flat()).toEqual(muchas.map((t) => t.rondaId))
+    // Una sola reconciliación del torneo: lee el torneo una vez.
+    expect(vi.mocked(leerTorneoParaMaterializar)).toHaveBeenCalledTimes(1)
+  })
+
   it('la tarjeta de un cruce sin ganador → reconcilia una vez por torneo; si algo falla no lanza', async () => {
     tablas.tournament_groups = [grupo('single_elimination', { ganador_player_id: null }), grupo('single_elimination', { ganador_player_id: null })]
     cerrar('T0', ganado('a'))

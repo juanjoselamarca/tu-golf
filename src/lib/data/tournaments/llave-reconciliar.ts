@@ -15,6 +15,9 @@
 //     jugador, `hcp_pct`, hándicap de la inscripción, D3) y la tabla de SI del match (LB-22). Si algo falla, la tarjeta
 //     se deshace y la próxima pasada la arma.
 // Todo UPDATE de cruces va por RPC (las que toman `bloquear_llave`); un deadlock (40P01) se reintenta.
+// Duración: corre en `after()` de rutas sin `maxDuration` propio (Fluid Compute: 300 s). Un cuadro de 64 en el peor
+// caso (32 tarjetas cerradas a la vez por el cierre del torneo, o 16 grupos y tarjetas por armar) son unas pocas
+// centenas de consultas cortas: decenas de segundos como mucho. Si se corta, la próxima pasada sigue (idempotente).
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { captureError } from '@/lib/error-tracking'
@@ -293,20 +296,28 @@ async function soltarEnlacesVencidos(
   return listos
 }
 
-/** Base sin la llave (migración sin aplicar): sin la columna `bracket_mode` o sin la tabla de cruces. */
-function esBaseSinLlave(error: ErrorPg): boolean {
+/**
+ * Base sin la llave (migración sin aplicar): sin la columna `bracket_mode` o sin la tabla de cruces. El PGRST200
+ * (PostgREST no conoce la relación) también puede ser su caché de esquema desfasada con la tabla ya creada: se sale
+ * igual, pero queda un aviso en Sentry para que no pase en silencio.
+ */
+function esBaseSinLlave(error: ErrorPg, meta: Record<string, unknown>): boolean {
   if (esColumnaAusente(error, 'bracket_mode') || esTablaAusente(error)) return true
-  // PGRST200: PostgREST no conoce la relación (la tabla de cruces no existe en su caché).
-  return error?.code === 'PGRST200' && (error.message ?? '').includes('tournament_bracket_matches')
+  if (error?.code !== 'PGRST200' || !(error.message ?? '').includes('tournament_bracket_matches')) return false
+  void captureError(error, { context: 'llave.tras-cerrar-tarjeta.relacion-ausente', level: 'warning', meta })
+  return true
 }
+
+/** Tamaño de cada `.in()` de ids: la URL de PostgREST tiene un largo máximo (un cierre puede traer cientos). */
+export const LOTE_DE_IDS = 100
 
 const unaFila = <T>(x: T | T[] | null | undefined): T | null => (Array.isArray(x) ? (x[0] ?? null) : (x ?? null))
 
 /**
  * Después de cerrarse tarjetas (el anotador por /api/push/round-update, el cierre del torneo, el admin): si alguna es
  * de un cruce de una llave que todavía no tiene ganador, pone al día su llave (una vez por torneo). Sin tarjetas de
- * match play cerradas, ni una consulta; con ellas, una (grupo → modo de llave del torneo y ganador del cruce). Nunca
- * lanza: el cierre ya está confirmado y lo que falle aquí lo recupera la reconciliación del panel.
+ * match play cerradas, ni una consulta; con ellas, una por cada `LOTE_DE_IDS` tarjetas (grupo → modo de llave del
+ * torneo y ganador del cruce). Nunca lanza: el cierre ya está confirmado y lo que falle aquí lo recupera la reconciliación del panel.
  */
 export async function avanzarLlaveTrasCerrarTarjetas(
   svc: SupabaseClient,
@@ -315,16 +326,20 @@ export async function avanzarLlaveTrasCerrarTarjetas(
   const rondaIds = tarjetas.filter((t) => esRondaCerrada(t.estado) && isMatchPlayFormat(t.formato)).map((t) => t.rondaId)
   if (rondaIds.length === 0) return
   try {
-    const { data, error } = await svc
-      .from('tournament_groups')
-      .select('tournament_id, tournaments(bracket_mode), tournament_bracket_matches(ganador_player_id)')
-      .in('ronda_libre_id', rondaIds)
-    if (error) {
-      if (esBaseSinLlave(error)) return
-      throw new Error(error.message)
+    const filas: unknown[] = []
+    for (let i = 0; i < rondaIds.length; i += LOTE_DE_IDS) {
+      const { data, error } = await svc
+        .from('tournament_groups')
+        .select('tournament_id, tournaments(bracket_mode), tournament_bracket_matches(ganador_player_id)')
+        .in('ronda_libre_id', rondaIds.slice(i, i + LOTE_DE_IDS))
+      if (error) {
+        if (esBaseSinLlave(error, { rondas: rondaIds.length })) return
+        throw new Error(error.message)
+      }
+      filas.push(...(data ?? []))
     }
     const torneos = new Set<string>()
-    for (const g of (data ?? []) as unknown as Array<{
+    for (const g of filas as Array<{
       tournament_id: string
       tournaments: { bracket_mode?: string | null } | Array<{ bracket_mode?: string | null }> | null
       tournament_bracket_matches: { ganador_player_id: string | null } | Array<{ ganador_player_id: string | null }> | null
