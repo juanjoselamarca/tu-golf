@@ -3,7 +3,8 @@
 // Avanzar la llave de match play con el torneo en juego (plan docs/superpowers/plans/2026-12-19-llaves-match-play.md §5,
 // «Avanzar»). `reconciliarLaLlave` recalcula TODO desde la base, sin nada del cliente, y es idempotente: correrla dos
 // veces (o dos a la vez) deja lo mismo. Lo llaman el organizador (POST …/llave/reconciliar), el servidor después de que
-// se cierra la tarjeta de un cruce (`avanzarLlaveTrasCerrarTarjeta`, desde /api/push/round-update) y, más adelante, el
+// se cierran tarjetas de cruces (`avanzarLlaveTrasCerrarTarjetas`: el aviso de /api/push/round-update, el cierre del
+// torneo, el cierre forzado y el cambio de estado del admin) y, más adelante, el
 // panel y la vista: nada depende de un teléfono.
 //
 //  1. Cada cruce por jugarse con grupo y su tarjeta CERRADA: el ganador lo dice el motor (`buildMatchResult` →
@@ -17,10 +18,10 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { captureError } from '@/lib/error-tracking'
-import type { ErrorPg } from '@/lib/data/pg-errors'
+import { esColumnaAusente, esTablaAusente, type ErrorPg } from '@/lib/data/pg-errors'
 import { juegaConLlave } from '@/lib/draft/modos-de-match-play'
 import { inscritoAprobado } from '@/golf/tournament-status'
-import { fechaHoyChile, torneoAceptaScores } from '@/golf/tournament-live-status'
+import { FINALIZADO_STATUSES, fechaHoyChile, torneoAceptaScores } from '@/golf/tournament-live-status'
 import { esRondaCerrada } from '@/golf/ronda-libre/estado-ronda'
 import { parDelMatch } from '@/golf/ronda-libre/formato-tarjeta-de-grupo'
 import { isMatchPlayFormat, resolveFormatoJuego } from '@/golf/formats'
@@ -31,10 +32,11 @@ import {
 import { buildMatchResult } from '@/lib/ronda/match'
 import { cargarRondaLibreEnVivo } from '@/lib/data/ronda-libre'
 import { leerIndicesDelCliente } from '@/lib/data/indices-de-perfil-lectura'
-import { leerCrucesDeLaLlave, leerModoDeLlave, MENSAJE_TORNEO_SIN_LLAVE, type CruceGuardado } from './llave'
+import { leerCrucesDeLaLlave, MENSAJE_TORNEO_SIN_LLAVE, type CruceGuardado } from './llave'
 import { leerTorneoParaMaterializar } from './leer-para-iniciar'
 import { leerContextoDeMaterializar, materializarGrupoDelTorneo, type ContextoDeMaterializar } from './materializar-grupo'
-import { deshacerGrupo, fetchStartGroups, START_PLAYER_SELECT, type StartPlayer } from './startTournament'
+import { deshacerGrupo, fetchStartGroups, gruposSinTarjeta, START_PLAYER_SELECT, type StartGroup, type StartPlayer } from './startTournament'
+import { grupoEnlazadoIncompleto } from './motivo-para-no-iniciar'
 import { fijarTablasDeSiDeLosMatches } from './tabla-si-del-match'
 
 export const MENSAJE_RECONCILIAR_ERROR = 'No se pudo poner al día la llave. Intenta de nuevo.'
@@ -127,9 +129,16 @@ async function resultadoDeLaTarjeta(
 }
 
 /**
- * Pone al día la llave del torneo (ver la cabecera). Sin llave: 409. Con el torneo sin empezar o ya cerrado no hace
- * nada (antes de iniciar, la llave se arma; cerrado, no se juega). Lo que no pudo hacer queda en Sentry y la respuesta
- * es 500: reintentar es seguro.
+ * Un grupo con la tarjeta enlazada pero con un jugador sin su fila (`grupoEnlazadoIncompleto`) es, durante unos
+ * segundos, otra reconciliación armándolo (enlaza el grupo y después a cada jugador). Pasado este plazo es un armado que
+ * quedó a medias (se cortó la función): se deshace y se vuelve a armar.
+ */
+export const ENLACE_INCOMPLETO_VENCIDO_MS = 2 * 60 * 1000
+
+/**
+ * Pone al día la llave del torneo (ver la cabecera). Sin llave: 409. Sin empezar: nada. Con el torneo cerrado solo
+ * avanza (paso 1): el cierre finaliza las tarjetas y un match terminado avanza igual; no se crean grupos ni tarjetas.
+ * Lo que no pudo hacer queda en Sentry y la respuesta es 500: reintentar es seguro.
  */
 export async function reconciliarLaLlave(svc: SupabaseClient, torneoId: string): Promise<ResultadoDeReconciliar> {
   const meta = { tournamentId: torneoId }
@@ -143,15 +152,16 @@ export async function reconciliarLaLlave(svc: SupabaseClient, torneoId: string):
     const torneo = await leerTorneoParaMaterializar(svc, torneoId)
     if (!torneo) return { ok: false, status: 404, error: 'Torneo no encontrado' }
     if (!juegaConLlave(torneo.bracket_mode)) return { ok: false, status: 409, error: MENSAJE_TORNEO_SIN_LLAVE }
-    if (!torneoAceptaScores(torneo.status)) return { ok: true, ...r }
+    const enJuego = torneoAceptaScores(torneo.status)
+    if (!enJuego && !FINALIZADO_STATUSES.has(torneo.status ?? '')) return { ok: true, ...r }
 
     // 1. Avanzar los cruces cuya tarjeta cerró con ganador.
     let cruces = await leerCrucesDeLaLlave(svc, torneoId)
     if (cruces.length === 0) return { ok: true, ...r }
     const llave = llaveDesdeFilas(cruces)
-    const enJuego = cruces.filter((c) => c.groupId && cruceListoParaJugar(c))
-    const tarjetas = enJuego.length > 0 ? await leerTarjetasDeLosGrupos(svc, enJuego.map((c) => c.groupId as string)) : new Map<string, TarjetaDelGrupo>()
-    for (const c of enJuego) {
+    const conTarjeta = cruces.filter((c) => c.groupId && cruceListoParaJugar(c))
+    const tarjetas = conTarjeta.length > 0 ? await leerTarjetasDeLosGrupos(svc, conTarjeta.map((c) => c.groupId as string)) : new Map<string, TarjetaDelGrupo>()
+    for (const c of conTarjeta) {
       const tarjeta = tarjetas.get(c.groupId as string)
       if (!tarjeta || !esRondaCerrada(tarjeta.estado)) continue
       try {
@@ -169,8 +179,10 @@ export async function reconciliarLaLlave(svc: SupabaseClient, torneoId: string):
         fallo('leer-tarjeta', err, { ronda: c.ronda, posicion: c.posicion })
       }
     }
+    // Cerrado, la llave no sigue armándose: lo que falte lo decide el comité.
+    if (!enJuego) return cerrar()
 
-    // 2. Un grupo por cada cruce listo para jugarse que todavía no lo tiene.
+    // 2. Un grupo por cada cruce listo para jugarse que todavía no lo tiene. Se relee: el paso 1 completó cruces.
     if (r.avanzados > 0) cruces = await leerCrucesDeLaLlave(svc, torneoId)
     const listos = cruces.filter((c) => cruceListoParaJugar(c))
     for (const c of listos.filter((x) => !x.groupId)) {
@@ -186,13 +198,15 @@ export async function reconciliarLaLlave(svc: SupabaseClient, torneoId: string):
       if (creado.creado) r.gruposCreados++
     }
 
-    // 3. La tarjeta de cada grupo de un cruce listo que no la tiene.
+    // 3. La tarjeta de cada grupo de un cruce listo que no la tiene completa (`gruposSinTarjeta`, la del inicio).
     const conGrupo = new Set(listos.map((c) => c.groupId).filter((id): id is string => !!id))
     if (conGrupo.size === 0) return cerrar()
     const { groups, error: gErr } = await fetchStartGroups(svc, torneoId)
     if (gErr) throw gErr
-    const sinTarjeta = groups.filter((g) => conGrupo.has(g.id) && !g.ronda_libre_id)
-    if (sinTarjeta.length === 0) return cerrar()
+    const pendientes = gruposSinTarjeta(groups).filter((g) => conGrupo.has(g.id))
+    if (pendientes.length === 0) return cerrar()
+    const porArmar = await soltarEnlacesVencidos(svc, pendientes, fallo)
+    if (porArmar.length === 0) return cerrar()
 
     const { data: inscritos, error: pErr } = await svc.from('players').select(START_PLAYER_SELECT).eq('tournament_id', torneoId)
     if (pErr) throw new Error(pErr.message)
@@ -201,7 +215,7 @@ export async function reconciliarLaLlave(svc: SupabaseClient, torneoId: string):
     // El cruce de una ronda siguiente se juega otro día: su tarjeta lleva la fecha en que nace.
     const contexto: ContextoDeMaterializar = await leerContextoDeMaterializar(svc, torneo, fechaHoyChile(new Date()))
     const deMatch = isMatchPlayFormat(resolveFormatoJuego(torneo))
-    for (const grupo of sinTarjeta) {
+    for (const grupo of porArmar) {
       // Un retirado (WD) no juega: ese cruce lo resuelve el comité (walkover o retiro), no una tarjeta.
       if (grupo.players.length !== 2 || !grupo.players.every((gp) => aprobado.has(gp.player_id))) {
         r.paraElComite++
@@ -214,7 +228,10 @@ export async function reconciliarLaLlave(svc: SupabaseClient, torneoId: string):
         fallo('tarjeta', new Error(res.error), { grupo: grupo.name })
         continue
       }
-      // Match play neto: la tabla de SI del match es la carta del que recibe golpes (LB-22), como en el inicio.
+      // Match play neto: la tabla de SI del match es la carta del que recibe golpes (LB-22), como en el inicio. Se fija
+      // después de enlazar porque `fijarTablaDeSiDelMatch` lee el tee de cada jugador por el enlace del grupo. Ventana:
+      // entre el enlace y esta escritura (milisegundos) quien abra la tarjeta la ve con la SI de la ronda; si no se
+      // fija, la tarjeta se deshace y la próxima pasada la arma de nuevo.
       if (deMatch && !(await fijarTablasDeSiDeLosMatches(svc, [res.rondaId], contexto.teesDelTorneo))) {
         await deshacerGrupo(svc, res.groupId, res.rondaId, res.jugadorRondaIds)
         fallo('tabla-si', new Error('no se pudo fijar la tabla de SI del match'), { grupo: grupo.name })
@@ -234,23 +251,85 @@ export async function reconciliarLaLlave(svc: SupabaseClient, torneoId: string):
 }
 
 /**
- * Después de que se cierra una tarjeta (el cierre es una RPC del anotador; el servidor se entera por el aviso de
- * /api/push/round-update): si es la de un cruce de una llave, la pone al día. Una ronda que no es match play no hace
- * ninguna consulta; una de match play, una (¿es de un torneo con llave?). Nunca lanza: el cierre ya está confirmado y
- * lo que falle aquí lo recupera la reconciliación del panel o de la vista.
+ * De los grupos sin tarjeta completa, los que se pueden armar ya: los sin tarjeta, y los de enlace incompleto vencido
+ * (`ENLACE_INCOMPLETO_VENCIDO_MS`) después de deshacerlos. Uno incompleto reciente lo está armando otra pasada: se
+ * deja. Lanza si no se pudo leer cuándo nació la tarjeta.
  */
-export async function avanzarLlaveTrasCerrarTarjeta(
+async function soltarEnlacesVencidos(
+  svc: SupabaseClient,
+  pendientes: StartGroup[],
+  fallo: (context: string, err: unknown, extra?: Record<string, unknown>) => void,
+): Promise<StartGroup[]> {
+  const incompletos = pendientes.filter(grupoEnlazadoIncompleto)
+  if (incompletos.length === 0) return pendientes
+  const { data, error } = await svc.from('rondas_libres').select('id, created_at').in('id', incompletos.map((g) => g.ronda_libre_id as string))
+  if (error) throw new Error(error.message)
+  const nacio = new Map(((data ?? []) as Array<{ id: string; created_at: string | null }>).map((x) => [x.id, x.created_at]))
+  const listos = pendientes.filter((g) => !grupoEnlazadoIncompleto(g))
+  for (const g of incompletos) {
+    const rondaId = g.ronda_libre_id as string
+    const creada = nacio.get(rondaId)
+    if (creada && Date.now() - Date.parse(creada) < ENLACE_INCOMPLETO_VENCIDO_MS) continue
+    const filas = g.players.map((p) => p.jugador_ronda_id).filter((id): id is string => !!id)
+    if (!(await deshacerGrupo(svc, g.id, rondaId, filas))) {
+      fallo('deshacer-incompleto', new Error('no se pudo deshacer la tarjeta incompleta'), { grupo: g.name })
+      continue
+    }
+    listos.push({ ...g, ronda_libre_id: null, players: g.players.map((p) => ({ ...p, jugador_ronda_id: null })) })
+  }
+  return listos
+}
+
+/** Base sin la llave (migración sin aplicar): sin la columna `bracket_mode` o sin la tabla de cruces. */
+function esBaseSinLlave(error: ErrorPg): boolean {
+  if (esColumnaAusente(error, 'bracket_mode') || esTablaAusente(error)) return true
+  // PGRST200: PostgREST no conoce la relación (la tabla de cruces no existe en su caché).
+  return error?.code === 'PGRST200' && (error.message ?? '').includes('tournament_bracket_matches')
+}
+
+const unaFila = <T>(x: T | T[] | null | undefined): T | null => (Array.isArray(x) ? (x[0] ?? null) : (x ?? null))
+
+/**
+ * Después de cerrarse tarjetas (el anotador por /api/push/round-update, el cierre del torneo, el admin): si alguna es
+ * de un cruce de una llave que todavía no tiene ganador, pone al día su llave (una vez por torneo). Sin tarjetas de
+ * match play cerradas, ni una consulta; con ellas, una (grupo → modo de llave del torneo y ganador del cruce). Nunca
+ * lanza: el cierre ya está confirmado y lo que falle aquí lo recupera la reconciliación del panel.
+ */
+export async function avanzarLlaveTrasCerrarTarjetas(
+  svc: SupabaseClient,
+  tarjetas: ReadonlyArray<{ rondaId: string; formato: string | null; estado: string | null }>,
+): Promise<void> {
+  const rondaIds = tarjetas.filter((t) => esRondaCerrada(t.estado) && isMatchPlayFormat(t.formato)).map((t) => t.rondaId)
+  if (rondaIds.length === 0) return
+  try {
+    const { data, error } = await svc
+      .from('tournament_groups')
+      .select('tournament_id, tournaments(bracket_mode), tournament_bracket_matches(ganador_player_id)')
+      .in('ronda_libre_id', rondaIds)
+    if (error) {
+      if (esBaseSinLlave(error)) return
+      throw new Error(error.message)
+    }
+    const torneos = new Set<string>()
+    for (const g of (data ?? []) as unknown as Array<{
+      tournament_id: string
+      tournaments: { bracket_mode?: string | null } | Array<{ bracket_mode?: string | null }> | null
+      tournament_bracket_matches: { ganador_player_id: string | null } | Array<{ ganador_player_id: string | null }> | null
+    }>) {
+      const cruce = unaFila(g.tournament_bracket_matches)
+      // El cruce ya tiene ganador (un reintento del aviso, otra pasada): nada que avanzar.
+      if (juegaConLlave(unaFila(g.tournaments)?.bracket_mode) && cruce && !cruce.ganador_player_id) torneos.add(g.tournament_id)
+    }
+    for (const torneoId of torneos) await reconciliarLaLlave(svc, torneoId)
+  } catch (err) {
+    void captureError(err, { context: 'llave.tras-cerrar-tarjeta', level: 'error', meta: { rondaIds } })
+  }
+}
+
+/** Una tarjeta (`avanzarLlaveTrasCerrarTarjetas`). */
+export function avanzarLlaveTrasCerrarTarjeta(
   svc: SupabaseClient,
   tarjeta: { rondaId: string; formato: string | null; estado: string | null },
 ): Promise<void> {
-  if (!esRondaCerrada(tarjeta.estado) || !isMatchPlayFormat(tarjeta.formato)) return
-  try {
-    const { data, error } = await svc.from('tournament_groups').select('tournament_id').eq('ronda_libre_id', tarjeta.rondaId).limit(1)
-    if (error) throw new Error(error.message)
-    const torneoId = ((data ?? []) as Array<{ tournament_id: string }>)[0]?.tournament_id
-    if (!torneoId || !juegaConLlave(await leerModoDeLlave(svc, torneoId))) return
-    await reconciliarLaLlave(svc, torneoId)
-  } catch (err) {
-    void captureError(err, { context: 'llave.tras-cerrar-tarjeta', level: 'error', meta: { rondaId: tarjeta.rondaId } })
-  }
+  return avanzarLlaveTrasCerrarTarjetas(svc, [tarjeta])
 }

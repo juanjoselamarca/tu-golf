@@ -9,10 +9,8 @@ vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn(async () => {}) }))
 const P = { uno: 'p1', dos: 'p2', tres: 'p3', cuatro: 'p4' }
 type Cruce = { id: string; ronda: number; posicion: number; a: string | null; b: string | null; siembraA: number | null; siembraB: number | null; ganador: string | null; decision: string | null; groupId: string | null }
 let lecturasDeCruces: Cruce[][] = []
-const mockModo = vi.fn()
 vi.mock('./llave', () => ({
   leerCrucesDeLaLlave: vi.fn(async () => lecturasDeCruces.length > 1 ? lecturasDeCruces.shift() : lecturasDeCruces[0]),
-  leerModoDeLlave: (...a: unknown[]) => mockModo(...a),
   MENSAJE_TORNEO_SIN_LLAVE: 'Este torneo no se juega con llave.',
 }))
 let torneo: Record<string, unknown> | null
@@ -23,9 +21,10 @@ vi.mock('./materializar-grupo', () => ({
   leerContextoDeMaterializar: (...a: unknown[]) => mockContexto(...a),
   materializarGrupoDelTorneo: (...a: unknown[]) => mockMaterializar(...a),
 }))
-let gruposDelTorneo: Array<{ id: string; name: string; ronda_libre_id: string | null; players: Array<{ id: string; player_id: string }> }> = []
+let gruposDelTorneo: Array<{ id: string; name: string; ronda_libre_id: string | null; players: Array<{ id: string; player_id: string; jugador_ronda_id?: string | null }> }> = []
 const mockDeshacer = vi.fn()
-vi.mock('./startTournament', () => ({
+vi.mock('./startTournament', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./startTournament')>()),
   START_PLAYER_SELECT: '*',
   fetchStartGroups: vi.fn(async () => ({ groups: gruposDelTorneo, error: null })),
   deshacerGrupo: (...a: unknown[]) => mockDeshacer(...a),
@@ -43,7 +42,7 @@ vi.mock('@/lib/data/ronda-libre', () => ({
 }))
 vi.mock('@/lib/ronda/match', () => ({ buildMatchResult: (ronda: { codigo: string }) => tarjetas[ronda.codigo].match }))
 
-import { avanzarLlaveTrasCerrarTarjeta, jugadoresEnOrdenDeLaTarjeta, reconciliarLaLlave } from './llave-reconciliar'
+import { avanzarLlaveTrasCerrarTarjeta, avanzarLlaveTrasCerrarTarjetas, jugadoresEnOrdenDeLaTarjeta, reconciliarLaLlave } from './llave-reconciliar'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 // ─── svc falso ───────────────────────────────────────────────────────────────────────────────────────────────
@@ -91,7 +90,6 @@ beforeEach(() => {
   }
   rpc.mockReset().mockResolvedValue({ data: { cambio: true }, error: null })
   from.mockClear()
-  mockModo.mockReset().mockResolvedValue('single_elimination')
   mockContexto.mockReset().mockResolvedValue({ ronda1: {}, hcpEquipos: null, teesDelTorneo: { tees: 1 } })
   mockMaterializar.mockReset().mockResolvedValue({ ok: true, groupId: 'gF', rondaId: 'rF', jugadorRondaIds: ['x', 'y'] })
   mockFijarSi.mockReset().mockResolvedValue(true)
@@ -185,7 +183,7 @@ describe('reconciliarLaLlave', () => {
     })
 
     it('si el grupo ya tiene tarjeta no arma otra (idempotente)', async () => {
-      gruposDelTorneo[0].ronda_libre_id = 'rF'
+      gruposDelTorneo[0] = { ...gruposDelTorneo[0], ronda_libre_id: 'rF', players: gruposDelTorneo[0].players.map((p) => ({ ...p, jugador_ronda_id: `f-${p.player_id}` })) }
       rpc.mockImplementation(async () => ({ data: { group_id: 'gF', creado: false }, error: null }))
       expect(await reconciliarLaLlave(svc, 't1')).toEqual({ ok: true, avanzados: 0, gruposCreados: 0, tarjetasCreadas: 0, paraElComite: 0 })
       expect(mockMaterializar).not.toHaveBeenCalled()
@@ -211,28 +209,150 @@ describe('reconciliarLaLlave', () => {
   })
 })
 
-describe('avanzarLlaveTrasCerrarTarjeta', () => {
+describe('reconciliarLaLlave: más casos', () => {
+  const semifinalesConLaFinalVacia = (): Cruce[] => {
+    const [s0, s1, final] = cuadroDeCuatro()
+    return [{ ...s0, ganador: P.uno, decision: 'jugado' }, s1, final]
+  }
+  const finalCompleta = (): Cruce[] => {
+    const [s0, s1, final] = cuadroDeCuatro()
+    return [{ ...s0, ganador: P.uno, decision: 'jugado' }, { ...s1, ganador: P.dos, decision: 'jugado' }, { ...final, a: P.uno, siembraA: 1, b: P.dos, siembraB: 2 }]
+  }
+  const grupoDeLaFinal = () => ({ id: 'gF', name: 'Final', ronda_libre_id: null as string | null, players: [{ id: 'a', player_id: P.uno }, { id: 'b', player_id: P.dos }] as Array<{ id: string; player_id: string; jugador_ronda_id?: string | null }> })
+  const rpcDeLaFinal = () => rpc.mockImplementation(async (nombre: string) =>
+    nombre === 'crear_grupo_del_cruce' ? { data: { group_id: 'gF', creado: true }, error: null } : { data: null, error: null })
+
+  it('flujo en una pasada: cierra la semifinal, avanza, relee y arma grupo y tarjeta de la final', async () => {
+    lecturasDeCruces = [semifinalesConLaFinalVacia(), finalCompleta()]
+    cerrar('T1', ganado('a', '2&1'))
+    rpcDeLaFinal()
+    gruposDelTorneo = [grupoDeLaFinal()]
+    const res = await reconciliarLaLlave(svc, 't1')
+    expect(llamadas('avanzar_llave')).toEqual([expect.objectContaining({ p_match_id: 'm1', p_ganador: P.dos, p_resultado: '2&1' })])
+    expect(llamadas('crear_grupo_del_cruce')).toEqual([{ p_match_id: 'm2', p_nombre: 'Final', p_sort_order: 2 }])
+    expect(mockMaterializar).toHaveBeenCalledTimes(1)
+    expect(res).toEqual({ ok: true, avanzados: 1, gruposCreados: 1, tarjetasCreadas: 1, paraElComite: 0 })
+  })
+
+  it('la tarjeta nace con la fecha de HOY en Chile (no la UTC)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    // 23:30 del 19-dic en Santiago (UTC−3) = 02:30 UTC del 20-dic.
+    vi.setSystemTime(new Date('2026-12-20T02:30:00Z'))
+    try {
+      lecturasDeCruces = [finalCompleta()]
+      rpcDeLaFinal()
+      gruposDelTorneo = [grupoDeLaFinal()]
+      await reconciliarLaLlave(svc, 't1')
+      expect(mockContexto).toHaveBeenCalledWith(svc, torneo, '2026-12-19')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('un grupo del cruce con más o menos de 2 jugadores no se arma: comité', async () => {
+    lecturasDeCruces = [finalCompleta()]
+    rpcDeLaFinal()
+    gruposDelTorneo = [{ ...grupoDeLaFinal(), players: [{ id: 'a', player_id: P.uno }] }]
+    expect(await reconciliarLaLlave(svc, 't1')).toMatchObject({ ok: true, paraElComite: 1, tarjetasCreadas: 0 })
+    expect(mockMaterializar).not.toHaveBeenCalled()
+  })
+
+  it('crear_grupo_del_cruce falla → no arma tarjeta y responde 500 para reintentar', async () => {
+    lecturasDeCruces = [finalCompleta()]
+    rpc.mockResolvedValue({ data: null, error: { code: 'P0003', message: 'no' } })
+    gruposDelTorneo = [grupoDeLaFinal()]
+    expect(await reconciliarLaLlave(svc, 't1')).toMatchObject({ ok: false, status: 500 })
+    expect(mockMaterializar).not.toHaveBeenCalled()
+  })
+
+  describe('torneo cerrado (el cierre finalizó las tarjetas)', () => {
+    beforeEach(() => { torneo = { ...torneo, status: 'closed' } })
+
+    it('avanza el match terminado pero no arma grupos ni tarjetas', async () => {
+      lecturasDeCruces = [semifinalesConLaFinalVacia(), finalCompleta()]
+      cerrar('T1', ganado('b'))
+      const res = await reconciliarLaLlave(svc, 't1')
+      expect(llamadas('avanzar_llave')).toEqual([expect.objectContaining({ p_match_id: 'm1', p_ganador: P.tres })])
+      expect(llamadas('crear_grupo_del_cruce')).toEqual([])
+      expect(mockMaterializar).not.toHaveBeenCalled()
+      expect(res).toEqual({ ok: true, avanzados: 1, gruposCreados: 0, tarjetasCreadas: 0, paraElComite: 0 })
+    })
+
+    it('el match que el cierre dejó sin terminar queda para el comité', async () => {
+      cerrar('T0', { isFinished: false, winner: null, holesPlayed: 12, state: 2, display: '2 UP' })
+      expect(await reconciliarLaLlave(svc, 't1')).toMatchObject({ ok: true, avanzados: 0, paraElComite: 1 })
+    })
+  })
+
+  describe('grupo con la tarjeta enlazada a medias', () => {
+    const incompleto = () => ({ ...grupoDeLaFinal(), ronda_libre_id: 'rX', players: [{ id: 'a', player_id: P.uno, jugador_ronda_id: 'fx' }, { id: 'b', player_id: P.dos, jugador_ronda_id: null }] })
+    beforeEach(() => {
+      lecturasDeCruces = [finalCompleta()]
+      rpc.mockResolvedValue({ data: { group_id: 'gF', creado: false }, error: null })
+      gruposDelTorneo = [incompleto()]
+    })
+
+    it('vencido: se deshace y se vuelve a armar (sin 500 perpetuo)', async () => {
+      tablas.rondas_libres = [{ id: 'rX', created_at: new Date(Date.now() - 10 * 60 * 1000).toISOString() }]
+      const res = await reconciliarLaLlave(svc, 't1')
+      expect(mockDeshacer).toHaveBeenCalledWith(svc, 'gF', 'rX', ['fx'])
+      expect(mockMaterializar.mock.calls[0][1].grupo).toMatchObject({ id: 'gF', ronda_libre_id: null })
+      expect(res).toMatchObject({ ok: true, tarjetasCreadas: 1 })
+    })
+
+    it('reciente: lo está armando otra pasada, no se toca', async () => {
+      tablas.rondas_libres = [{ id: 'rX', created_at: new Date().toISOString() }]
+      expect(await reconciliarLaLlave(svc, 't1')).toMatchObject({ ok: true, tarjetasCreadas: 0 })
+      expect(mockDeshacer).not.toHaveBeenCalled()
+      expect(mockMaterializar).not.toHaveBeenCalled()
+    })
+  })
+})
+
+describe('avanzarLlaveTrasCerrarTarjetas', () => {
+  /** Fila de tournament_groups con el modo de llave del torneo y el ganador del cruce (la consulta única). */
+  const grupo = (bracket_mode: string | null, cruce: { ganador_player_id: string | null } | null) => ({
+    ...(tablas.tournament_groups as Array<Record<string, unknown>>)[0], tournament_id: 't1', tournaments: { bracket_mode }, tournament_bracket_matches: cruce,
+  })
+
   it('una ronda que no es match play, o abierta, no hace ni una consulta', async () => {
     await avanzarLlaveTrasCerrarTarjeta(svc, { rondaId: 'r0', formato: 'stroke_play', estado: 'finalizada' })
     await avanzarLlaveTrasCerrarTarjeta(svc, { rondaId: 'r0', formato: 'match_play', estado: 'en_curso' })
     expect(from).not.toHaveBeenCalled()
-    expect(mockModo).not.toHaveBeenCalled()
   })
 
-  it('una copa (match play sin llave) no reconcilia', async () => {
-    tablas.tournament_groups = [{ tournament_id: 't1' }]
-    mockModo.mockResolvedValue(null)
-    await avanzarLlaveTrasCerrarTarjeta(svc, { rondaId: 'r0', formato: 'match_play', estado: 'finalizada' })
+  it('una copa (match play sin llave): UNA consulta y nada más', async () => {
+    tablas.tournament_groups = [grupo(null, null)]
+    await avanzarLlaveTrasCerrarTarjetas(svc, [
+      { rondaId: 'r0', formato: 'match_play', estado: 'finalizada' }, { rondaId: 'r1', formato: 'match_play', estado: 'finalizada' },
+    ])
+    expect(from.mock.calls).toEqual([['tournament_groups']])
     expect(rpc).not.toHaveBeenCalled()
   })
 
-  it('la tarjeta de un cruce cerrada → avanza la llave; si algo falla no lanza', async () => {
-    tablas.tournament_groups = [{ tournament_id: 't1', id: 'g0', ronda_libre_id: 'r0', tournament_group_players: [{ player_id: P.uno, jugador_ronda_id: 'f1' }, { player_id: P.cuatro, jugador_ronda_id: 'f4' }] }]
-    cerrar('T0', ganado('a'))
+  it('el cruce ya tiene ganador (reintento del aviso): sale sin reconciliar', async () => {
+    tablas.tournament_groups = [grupo('single_elimination', { ganador_player_id: P.uno })]
     await avanzarLlaveTrasCerrarTarjeta(svc, { rondaId: 'r0', formato: 'match_play', estado: 'finalizada' })
+    expect(from.mock.calls).toEqual([['tournament_groups']])
+  })
+
+  it('base sin la llave (migración sin aplicar): sale en silencio', async () => {
+    const { captureError } = await import('@/lib/error-tracking')
+    vi.mocked(captureError).mockClear()
+    from.mockImplementationOnce(() => ({ select: () => ({ in: async () => ({ data: null, error: { code: '42703', message: 'column tournaments.bracket_mode does not exist' } }) }) }) as never)
+    await avanzarLlaveTrasCerrarTarjeta(svc, { rondaId: 'r0', formato: 'match_play', estado: 'finalizada' })
+    expect(captureError).not.toHaveBeenCalled()
+  })
+
+  it('la tarjeta de un cruce sin ganador → reconcilia una vez por torneo; si algo falla no lanza', async () => {
+    tablas.tournament_groups = [grupo('single_elimination', { ganador_player_id: null }), grupo('single_elimination', { ganador_player_id: null })]
+    cerrar('T0', ganado('a'))
+    await avanzarLlaveTrasCerrarTarjetas(svc, [
+      { rondaId: 'r0', formato: 'match_play', estado: 'finalizada' }, { rondaId: 'r1', formato: 'match_play', estado: 'finalizada' },
+    ])
     expect(llamadas('avanzar_llave')).toEqual([expect.objectContaining({ p_match_id: 'm0', p_ganador: P.cuatro })])
 
-    mockModo.mockRejectedValue(new Error('red'))
+    from.mockImplementationOnce(() => { throw new Error('red') })
     await expect(avanzarLlaveTrasCerrarTarjeta(svc, { rondaId: 'r0', formato: 'match_play', estado: 'finalizada' })).resolves.toBeUndefined()
   })
 })
