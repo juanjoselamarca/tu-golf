@@ -213,6 +213,15 @@ describe('ganadorDelMatchJugado (motor real, 18 hoyos gross)', () => {
     expect(ganadorDelMatchJugado(asAl18, true, FILAS)).toEqual({ estado: 'empate' })
     expect(ganadorDelMatchJugado(asAl18, false, FILAS)).toBeNull()
   })
+  it('AS al 9 en un match de 9 hoyos, tarjeta cerrada: empate; abierta: null', () => {
+    const nueve = hoyos.slice(0, 9)
+    const asAl9 = calcularMatchPlay(tarjeta([3, ...pares(8)]), tarjeta([...pares(8), 3]), nueve, {
+      courseHandicapA: 0, courseHandicapB: 0, totalHoles: 9, modo: 'gross',
+    })
+    expect([asAl9.isFinished, asAl9.winner, asAl9.state, asAl9.holesPlayed]).toEqual([true, null, 0, 9])
+    expect(ganadorDelMatchJugado(asAl9, true, FILAS)).toEqual({ estado: 'empate' })
+    expect(ganadorDelMatchJugado(asAl9, false, FILAS)).toBeNull()
+  })
   it('1 UP para la segunda fila, cerrado: gana ella', () => {
     expect(ganadorDelMatchJugado(bUnoArriba, true, FILAS)).toEqual({ estado: 'ganado', ganador: 'p2' })
   })
