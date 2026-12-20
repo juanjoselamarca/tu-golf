@@ -108,6 +108,10 @@ export async function DELETE(
       await admin.from('hole_scores').delete().in('round_id', roundIds)
       await admin.from('rounds').delete().in('player_id', playerIds)
     }
+    // Primero la llave de match play (sus cruces apuntan a players sin cascade). PGRST205 = la tabla todavía no
+    // existe en esta base (migración 20261220120000 sin aplicar): no hay llave que borrar.
+    const { error: errorLlave } = await admin.from('tournament_bracket_matches').delete().eq('tournament_id', id)
+    if (errorLlave && errorLlave.code !== 'PGRST205') void captureError(errorLlave, { context: 'api.admin.tournaments.delete.llave', level: 'warning', meta: { tournamentId: id } })
     // Si falla (p. ej. 23503: el jugador está en una llave), el DELETE de tournaments de abajo lo arrastra igual por
     // el cascade: se registra y se sigue, como antes.
     const { error: errorJugadores } = await admin.from('players').delete().eq('tournament_id', id)
