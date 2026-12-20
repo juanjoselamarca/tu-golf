@@ -2743,9 +2743,15 @@ BEGIN
     RETURN jsonb_build_object('deshecho', false, 'motivo', 'jugadores');
   END IF;
 
-  UPDATE public.tournament_group_players SET jugador_ronda_id = NULL WHERE group_id = p_group_id;
-  UPDATE public.tournament_groups SET ronda_libre_id = NULL WHERE id = p_group_id;
-  DELETE FROM public.rondas_libres WHERE id = p_ronda_id;
+  -- Otra tabla que apunta a la tarjeta sin cascada (p. ej. una sesión del coach): no se borra y lo ve el comité. El
+  -- bloque deshace también los dos UPDATE (como descartar_ronda_libre).
+  BEGIN
+    UPDATE public.tournament_group_players SET jugador_ronda_id = NULL WHERE group_id = p_group_id;
+    UPDATE public.tournament_groups SET ronda_libre_id = NULL WHERE id = p_group_id;
+    DELETE FROM public.rondas_libres WHERE id = p_ronda_id;
+  EXCEPTION WHEN foreign_key_violation THEN
+    RETURN jsonb_build_object('deshecho', false, 'motivo', 'con-datos');
+  END;
   RETURN jsonb_build_object('deshecho', true, 'motivo', null);
 END;
 $function$;

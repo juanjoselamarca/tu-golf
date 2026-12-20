@@ -8,6 +8,8 @@
 --   · incompleta, en curso, sin golpes y grupo de 2: borra la tarjeta (y sus filas) y deja el grupo sin enlaces;
 --   · NO borra nada con golpes en las filas, un golpe tardío en espera o golpes de equipo («con-golpes»), cerrada («cerrada»), con un grupo de 3 («jugadores»), ni si el grupo ya
 --     no está enlazado a esa tarjeta o ya está completo («resuelto»);
+--   · con otra tabla apuntando a la tarjeta sin cascada (sesión del coach): «con-datos», y los enlaces quedan como
+--     estaban (el bloque deshace también los UPDATE);
 --   · grupo inexistente (P0002), grupo que no es de un cruce (P0003).
 -- Todo corre en una transacción que termina en ROLLBACK.
 
@@ -18,7 +20,7 @@ INSERT INTO auth.users (id, email, raw_user_meta_data) VALUES
   ('a9b00000-0000-4000-8000-000000000001', 'org-deshacer-cruce@prueba.test', '{"name":"Organizador"}');
 INSERT INTO auth.users (id, email, raw_user_meta_data)
 SELECT ('a9b00000-0000-4000-8000-0000000001' || lpad(n::text, 2, '0'))::uuid, 'j' || n || '-deshacer-cruce@prueba.test', jsonb_build_object('name', 'Jugador ' || n)
-FROM generate_series(1, 15) n;
+FROM generate_series(1, 17) n;
 
 INSERT INTO public.tournaments (id, name, slug, organizer_id, date_start, status, bracket_mode) VALUES
   ('d9b00000-0000-4000-8000-000000000001', 'Llave en juego', 'deshacer-cruce', 'a9b00000-0000-4000-8000-000000000001', current_date, 'in_progress', 'single_elimination');
@@ -26,14 +28,15 @@ INSERT INTO public.tournaments (id, name, slug, organizer_id, date_start, status
 INSERT INTO public.players (id, tournament_id, player_name, handicap_at_registration, status, user_id)
 SELECT ('c9b00000-0000-4000-8000-0000000000' || lpad(n::text, 2, '0'))::uuid, 'd9b00000-0000-4000-8000-000000000001', 'Jugador ' || n, n, 'approved',
        ('a9b00000-0000-4000-8000-0000000001' || lpad(n::text, 2, '0'))::uuid
-FROM generate_series(1, 15) n;
+FROM generate_series(1, 17) n;
 
 -- Una tarjeta por grupo: 1 limpia, 2 con golpes, 3 cerrada, 4 limpia con un grupo de 3, 5 completa, 6 de un grupo sin cruce,
--- 7 filas sin golpes pero con un golpe tardío en espera, 8 filas sin golpes pero con golpes en un equipo.
+-- 7 filas sin golpes pero con un golpe tardío en espera, 8 filas sin golpes pero con golpes en un equipo, 9 limpia pero
+-- con una sesión del coach que apunta a ella (FK sin cascada).
 INSERT INTO public.rondas_libres (id, codigo, course_name, fecha, formato_juego, holes, estado)
 SELECT ('d9b10000-0000-4000-8000-00000000000' || n)::uuid, 'DC910' || n, 'Cancha', current_date, 'match_play', 18,
        CASE WHEN n = 3 THEN 'finalizada' ELSE 'en_curso' END
-FROM generate_series(1, 8) n;
+FROM generate_series(1, 9) n;
 
 -- Cada tarjeta con la fila del primer jugador del grupo (la del segundo no llegó: el armado se cortó), salvo la 5.
 INSERT INTO public.ronda_libre_jugadores (id, ronda_id, nombre, handicap, scores) VALUES
@@ -45,7 +48,10 @@ INSERT INTO public.ronda_libre_jugadores (id, ronda_id, nombre, handicap, scores
   ('f9b10000-0000-4000-8000-000000000052', 'd9b10000-0000-4000-8000-000000000005', 'Jugador 11', 11, '{}'),
   ('f9b10000-0000-4000-8000-000000000006', 'd9b10000-0000-4000-8000-000000000006', 'Jugador 9', 9, '{}'),
   ('f9b10000-0000-4000-8000-000000000007', 'd9b10000-0000-4000-8000-000000000007', 'Jugador 12', 12, '{}'),
-  ('f9b10000-0000-4000-8000-000000000008', 'd9b10000-0000-4000-8000-000000000008', 'Jugador 14', 14, '{}');
+  ('f9b10000-0000-4000-8000-000000000008', 'd9b10000-0000-4000-8000-000000000008', 'Jugador 14', 14, '{}'),
+  ('f9b10000-0000-4000-8000-000000000009', 'd9b10000-0000-4000-8000-000000000009', 'Jugador 16', 16, '{}');
+
+INSERT INTO public.taiger_sessions (session_type, ronda_libre_id) VALUES ('post_round', 'd9b10000-0000-4000-8000-000000000009');
 
 INSERT INTO public.ronda_libre_golpes_tardios (ronda_id, jugador_id, hoyo, golpes, de_user_id) VALUES
   ('d9b10000-0000-4000-8000-000000000007', 'f9b10000-0000-4000-8000-000000000007', 1, 4, 'a9b00000-0000-4000-8000-000000000001');
@@ -55,7 +61,7 @@ INSERT INTO public.ronda_equipos (ronda_id, nombre, scores) VALUES
 INSERT INTO public.tournament_groups (id, tournament_id, name, ronda_libre_id)
 SELECT ('e9b00000-0000-4000-8000-00000000000' || n)::uuid, 'd9b00000-0000-4000-8000-000000000001', 'G' || n,
        ('d9b10000-0000-4000-8000-00000000000' || n)::uuid
-FROM generate_series(1, 8) n;
+FROM generate_series(1, 9) n;
 
 INSERT INTO public.tournament_group_players (group_id, player_id, jugador_ronda_id) VALUES
   ('e9b00000-0000-4000-8000-000000000001', 'c9b00000-0000-4000-8000-000000000001', 'f9b10000-0000-4000-8000-000000000001'),
@@ -73,9 +79,11 @@ INSERT INTO public.tournament_group_players (group_id, player_id, jugador_ronda_
   ('e9b00000-0000-4000-8000-000000000007', 'c9b00000-0000-4000-8000-000000000012', 'f9b10000-0000-4000-8000-000000000007'),
   ('e9b00000-0000-4000-8000-000000000007', 'c9b00000-0000-4000-8000-000000000013', NULL),
   ('e9b00000-0000-4000-8000-000000000008', 'c9b00000-0000-4000-8000-000000000014', 'f9b10000-0000-4000-8000-000000000008'),
-  ('e9b00000-0000-4000-8000-000000000008', 'c9b00000-0000-4000-8000-000000000015', NULL);
+  ('e9b00000-0000-4000-8000-000000000008', 'c9b00000-0000-4000-8000-000000000015', NULL),
+  ('e9b00000-0000-4000-8000-000000000009', 'c9b00000-0000-4000-8000-000000000016', 'f9b10000-0000-4000-8000-000000000009'),
+  ('e9b00000-0000-4000-8000-000000000009', 'c9b00000-0000-4000-8000-000000000017', NULL);
 
--- Cruces de ronda 1 con los grupos 1 a 5, 7 y 8 (el 6 es un grupo sin cruce).
+-- Cruces de ronda 1 con los grupos 1 a 5, 7, 8 y 9 (el 6 es un grupo sin cruce).
 INSERT INTO public.tournament_bracket_matches (id, tournament_id, ronda, posicion, player_a_id, siembra_a, player_b_id, siembra_b, group_id) VALUES
   ('f9b00000-0000-4000-8000-000000000001', 'd9b00000-0000-4000-8000-000000000001', 1, 0, 'c9b00000-0000-4000-8000-000000000001', 1, 'c9b00000-0000-4000-8000-000000000002', 16, 'e9b00000-0000-4000-8000-000000000001'),
   ('f9b00000-0000-4000-8000-000000000002', 'd9b00000-0000-4000-8000-000000000001', 1, 1, 'c9b00000-0000-4000-8000-000000000003', 2, 'c9b00000-0000-4000-8000-000000000004', 15, 'e9b00000-0000-4000-8000-000000000002'),
@@ -83,7 +91,8 @@ INSERT INTO public.tournament_bracket_matches (id, tournament_id, ronda, posicio
   ('f9b00000-0000-4000-8000-000000000004', 'd9b00000-0000-4000-8000-000000000001', 1, 3, 'c9b00000-0000-4000-8000-000000000007', 4, 'c9b00000-0000-4000-8000-000000000008', 13, 'e9b00000-0000-4000-8000-000000000004'),
   ('f9b00000-0000-4000-8000-000000000005', 'd9b00000-0000-4000-8000-000000000001', 1, 4, 'c9b00000-0000-4000-8000-000000000010', 5, 'c9b00000-0000-4000-8000-000000000011', 12, 'e9b00000-0000-4000-8000-000000000005'),
   ('f9b00000-0000-4000-8000-000000000007', 'd9b00000-0000-4000-8000-000000000001', 1, 5, 'c9b00000-0000-4000-8000-000000000012', 6, 'c9b00000-0000-4000-8000-000000000013', 11, 'e9b00000-0000-4000-8000-000000000007'),
-  ('f9b00000-0000-4000-8000-000000000008', 'd9b00000-0000-4000-8000-000000000001', 1, 6, 'c9b00000-0000-4000-8000-000000000014', 7, 'c9b00000-0000-4000-8000-000000000015', 10, 'e9b00000-0000-4000-8000-000000000008');
+  ('f9b00000-0000-4000-8000-000000000008', 'd9b00000-0000-4000-8000-000000000001', 1, 6, 'c9b00000-0000-4000-8000-000000000014', 7, 'c9b00000-0000-4000-8000-000000000015', 10, 'e9b00000-0000-4000-8000-000000000008'),
+  ('f9b00000-0000-4000-8000-000000000009', 'd9b00000-0000-4000-8000-000000000001', 1, 7, 'c9b00000-0000-4000-8000-000000000016', 8, 'c9b00000-0000-4000-8000-000000000017', 9, 'e9b00000-0000-4000-8000-000000000009');
 
 -- ── Permisos y forma ─────────────────────────────────────────────────────────────────────────────────────────
 DO $$
@@ -125,7 +134,7 @@ DECLARE
   motivo text;
 BEGIN
   -- Lo que NO se borra: cada caso devuelve su motivo y deja la tarjeta, sus filas y los enlaces como estaban.
-  FOR g, motivo IN VALUES ('2', 'con-golpes'), ('3', 'cerrada'), ('4', 'jugadores'), ('5', 'resuelto'), ('7', 'con-golpes'), ('8', 'con-golpes') LOOP
+  FOR g, motivo IN VALUES ('2', 'con-golpes'), ('3', 'cerrada'), ('4', 'jugadores'), ('5', 'resuelto'), ('7', 'con-golpes'), ('8', 'con-golpes'), ('9', 'con-datos') LOOP
     v := public.deshacer_tarjeta_del_cruce(('e9b00000-0000-4000-8000-00000000000' || g)::uuid, ('d9b10000-0000-4000-8000-00000000000' || g)::uuid);
     IF (v->>'deshecho')::boolean OR v->>'motivo' IS DISTINCT FROM motivo THEN
       RAISE EXCEPTION 'FALLA: el grupo % debía quedar con motivo % (%)', g, motivo, v;
