@@ -186,3 +186,12 @@ Decididas por Juanjo (20-dic):
     atarse a ese mecanismo real en el mismo PR. Además, hoy ningún código le pasa `esCruceDeLlave` al scorer
     (`useFinalizeGrupo` → `hoyosQueNoSeRellenan`): el arreglo tiene que leerlo de `tournament_bracket_matches` por
     `group_id` y el test debe ejercer ese camino, no solo la función pura.
+13. **(4b) Agrupar el aviso «incompleto-no-soltable» por cruce.** La revisión pidió un fingerprint por `groupId` para
+    el warning `llave.reconciliar.incompleto-no-soltable` (`llave-reconciliar.ts`, `soltarEnlacesVencidos`), pero
+    `captureError` (`src/lib/error-tracking.ts`) no admite fingerprint: ya no hay Sentry (PostHog en cliente +
+    `error_logs`), y `error_logs` agrupa por `source` (= `context`) y `message`. Hoy `groupId` va en `meta`. Si en el 4b
+    hace falta agrupar por cruce, agregar `fingerprint?: string[]` a `CaptureErrorOptions` (a `meta`/columna propia
+    de `error_logs` y a `ph.captureException` con `$exception_fingerprint`) para todos los llamadores, no un parche local.
+14. **Hecho en el 4a (revisión final):** «la tarjeta se jugó» es UNA función SQL, `public.tarjeta_jugada(uuid)`
+    (migración 20261220140000), que usan `deshacer_tarjeta_del_cruce` y `deshacer_avance_llave`. Toda RPC futura que
+    suelte, borre o rehaga una tarjeta de cruce (el `deshacerGrupo` del punto 10, reabrir del 4b) debe usarla.
