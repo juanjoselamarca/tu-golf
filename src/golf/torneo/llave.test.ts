@@ -5,7 +5,7 @@ import { describe, it, expect } from 'vitest'
 import { calcularMatchPlay, type MatchResult } from '@/golf/formats/match-play'
 import {
   armarLlave, campeonDeLaLlave, ganadorDelMatchJugado, JUGADORES_MAX_DE_LA_LLAVE, motivoLlave, nombreDeLaRonda, ordenDeSiembra,
-  sembrarPorIndice, siguienteCruce, tamanoDeLaLlave, type Llave,
+  cruceListoParaJugar, llaveDesdeFilas, sembrarPorIndice, siguienteCruce, tamanoDeLaLlave, type FilaDelCruce, type Llave,
 } from './llave'
 
 const ids = (n: number) => Array.from({ length: n }, (_, i) => `j${i + 1}`)
@@ -258,5 +258,51 @@ describe('campeonDeLaLlave', () => {
     dos.cruces[0].ganador = 'j1'
     expect(campeonDeLaLlave(dos)).toBe('j1')
     expect(campeonDeLaLlave(armarLlave(ids(3)))).toBeNull()
+  })
+})
+
+describe('cruceListoParaJugar', () => {
+  it('los dos lados puestos y sin ganador', () => {
+    const llave = armarLlave(ids(5))
+    const listos = llave.cruces.filter(cruceListoParaJugar).map((c) => [c.ronda, c.posicion])
+    // Ronda 1: solo 4 contra 5 (los demás son byes). Ronda 2: 2 contra 3; el 1 espera rival.
+    expect(listos).toEqual([[1, 1], [2, 1]])
+    const decidido = { ...llave.cruces[1], ganador: 'j4', decision: 'jugado' as const }
+    expect(cruceListoParaJugar(decidido)).toBe(false)
+  })
+})
+
+describe('llaveDesdeFilas', () => {
+  const aFilas = (llave: Llave): FilaDelCruce[] =>
+    llave.cruces.map((c) => ({
+      ronda: c.ronda, posicion: c.posicion, a: c.a?.jugadorId ?? null, b: c.b?.jugadorId ?? null,
+      siembraA: c.a?.siembra ?? null, siembraB: c.b?.siembra ?? null, ganador: c.ganador, decision: c.decision,
+    }))
+
+  it('ida y vuelta: las filas de armarLlave reconstruyen la misma llave, en cualquier orden', () => {
+    for (const n of [2, 3, 5, 8, 13, 64]) {
+      const llave = armarLlave(ids(n))
+      expect(llaveDesdeFilas([...aFilas(llave)].reverse(), n)).toEqual(llave)
+    }
+  })
+
+  it('con un avance y la final decidida, el campeón sale de la reconstrucción', () => {
+    const filas = aFilas(armarLlave(ids(2)))
+    filas[0] = { ...filas[0], ganador: 'j2', decision: 'desempate' }
+    expect(campeonDeLaLlave(llaveDesdeFilas(filas, 2))).toBe('j2')
+  })
+
+  it('lanza con la base inconsistente', () => {
+    const base = aFilas(armarLlave(ids(5)))
+    const con = (i: number, cambio: Partial<FilaDelCruce>) => base.map((f, k) => (k === i ? { ...f, ...cambio } : f))
+    expect(() => llaveDesdeFilas(base.slice(1), 5)).toThrow(/cruces/) // falta uno
+    expect(() => llaveDesdeFilas([...base, base[0]], 5)).toThrow(/repetido/)
+    expect(() => llaveDesdeFilas(con(0, { posicion: 9 }), 5)).toThrow(/fuera del cuadro/)
+    expect(() => llaveDesdeFilas(con(1, { ganador: 'j4' }), 5)).toThrow(/no van juntos/)
+    expect(() => llaveDesdeFilas(con(1, { ganador: 'j9', decision: 'jugado' }), 5)).toThrow(/no juega/)
+    expect(() => llaveDesdeFilas(con(1, { ganador: 'j4', decision: 'sorteo' }), 5)).toThrow(/desconocida/)
+    expect(() => llaveDesdeFilas(con(1, { siembraA: null }), 5)).toThrow(/siembra/)
+    expect(() => llaveDesdeFilas(base, 9)).toThrow(/cruces/) // 9 jugadores = cuadro de 16
+    expect(() => llaveDesdeFilas(base, 1)).toThrow(/al menos 2/)
   })
 })

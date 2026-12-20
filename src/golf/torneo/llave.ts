@@ -194,3 +194,66 @@ export function campeonDeLaLlave(llave: Pick<Llave, 'rondas' | 'cruces'>): strin
   const final = llave.cruces.find((c) => c.ronda === llave.rondas && c.posicion === 0)
   return final?.ganador ?? null
 }
+
+/** Un cruce a jugarse: los dos lados puestos y sin ganador (ni bye, ni decidido por el comité). */
+export function cruceListoParaJugar(cruce: Pick<CruceDeLaLlave, 'a' | 'b' | 'ganador'>): boolean {
+  return cruce.a != null && cruce.b != null && cruce.ganador == null
+}
+
+/** Un cruce tal como viene de la base (`tournament_bracket_matches`), con los nombres de la capa de datos. */
+export interface FilaDelCruce {
+  ronda: number
+  posicion: number
+  a: string | null
+  b: string | null
+  siembraA: number | null
+  siembraB: number | null
+  ganador: string | null
+  decision: string | null
+}
+
+/**
+ * Reconstruye la llave desde sus filas y la cantidad de jugadores sembrados. Valida lo mismo que el esquema y el
+ * cuadro: cantidad válida (`motivoLlave`), un cruce por (ronda, posición) dentro del cuadro y ninguno de menos,
+ * jugador con su siembra, ganador ∈ {a, b} y ganador y decisión nulos a la vez. Lanza si la base está inconsistente:
+ * una llave a medias no se muestra ni se avanza en silencio.
+ */
+export function llaveDesdeFilas(filas: readonly FilaDelCruce[], jugadores: number): Llave {
+  const motivo = motivoLlave(jugadores)
+  if (motivo) throw new Error(motivo)
+  const tamano = tamanoDeLaLlave(jugadores)
+  const rondas = Math.log2(tamano)
+  const enCuadro = (f: FilaDelCruce) =>
+    Number.isInteger(f.ronda) && Number.isInteger(f.posicion) && f.ronda >= 1 && f.ronda <= rondas && f.posicion >= 0 && f.posicion < tamano / 2 ** f.ronda
+  const lado = (id: string | null, siembra: number | null, donde: string): JugadorDelCruce | null => {
+    if (id == null) return null
+    if (siembra == null || !Number.isInteger(siembra) || siembra < 1 || siembra > jugadores) {
+      throw new Error(`Llave inconsistente: siembra inválida en ${donde}.`)
+    }
+    return { jugadorId: id, siembra }
+  }
+
+  const porLugar = new Map<string, CruceDeLaLlave>()
+  for (const f of filas) {
+    const donde = `ronda ${f.ronda}, posición ${f.posicion}`
+    if (!enCuadro(f)) throw new Error(`Llave inconsistente: ${donde} está fuera del cuadro de ${tamano}.`)
+    const clave = `${f.ronda}:${f.posicion}`
+    if (porLugar.has(clave)) throw new Error(`Llave inconsistente: ${donde} está repetido.`)
+    if ((f.ganador == null) !== (f.decision == null)) throw new Error(`Llave inconsistente: ganador y decisión no van juntos en ${donde}.`)
+    if (f.decision != null && !(DECISIONES_DEL_CRUCE as readonly string[]).includes(f.decision)) {
+      throw new Error(`Llave inconsistente: decisión desconocida en ${donde}.`)
+    }
+    if (f.ganador != null && f.ganador !== f.a && f.ganador !== f.b) throw new Error(`Llave inconsistente: el ganador no juega ${donde}.`)
+    porLugar.set(clave, {
+      ronda: f.ronda,
+      posicion: f.posicion,
+      a: lado(f.a, f.siembraA, donde),
+      b: lado(f.b, f.siembraB, donde),
+      ganador: f.ganador,
+      decision: f.decision as DecisionDelCruce | null,
+    })
+  }
+  if (porLugar.size !== tamano - 1) throw new Error(`Llave inconsistente: hay ${porLugar.size} cruces y el cuadro de ${tamano} lleva ${tamano - 1}.`)
+  const cruces = [...porLugar.values()].sort((x, y) => x.ronda - y.ronda || x.posicion - y.posicion)
+  return { tamano, rondas, cruces }
+}
