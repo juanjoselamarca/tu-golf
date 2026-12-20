@@ -89,7 +89,16 @@ BEGIN
        OR NOT EXISTS (SELECT 1 FROM pg_proc WHERE oid = f::regprocedure AND 'search_path=""' = ANY (proconfig)) THEN
       RAISE EXCEPTION 'FALLA: % no es SECURITY DEFINER con search_path fijo', f;
     END IF;
+    -- Contra el deadlock con el guard: el candado del torneo va antes del primer FOR UPDATE de fila.
+    IF NOT (SELECT position('bloquear_llave(' IN prosrc) BETWEEN 1 AND position('FOR UPDATE' IN prosrc)
+              FROM pg_proc WHERE oid = f::regprocedure) THEN
+      RAISE EXCEPTION 'FALLA: % toma un FOR UPDATE antes del candado de la llave', f;
+    END IF;
   END LOOP;
+  IF has_function_privilege('anon', 'public.bloquear_llave(uuid)', 'EXECUTE')
+     OR has_function_privilege('authenticated', 'public.bloquear_llave(uuid)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'FALLA: bloquear_llave quedó con EXECUTE para un cliente';
+  END IF;
   IF has_function_privilege('anon', 'public.tournament_bracket_matches_guard()', 'EXECUTE')
      OR has_function_privilege('authenticated', 'public.tournament_bracket_matches_guard()', 'EXECUTE') THEN
     RAISE EXCEPTION 'FALLA: el guard de la llave quedó con EXECUTE para un cliente';

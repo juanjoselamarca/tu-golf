@@ -6,6 +6,7 @@ DROP FUNCTION IF EXISTS public.deshacer_avance_llave(uuid);
 DROP FUNCTION IF EXISTS public.avanzar_llave(uuid, uuid, text, text, uuid);
 DROP TABLE IF EXISTS public.tournament_bracket_matches;
 DROP FUNCTION IF EXISTS public.tournament_bracket_matches_guard();
+DROP FUNCTION IF EXISTS public.bloquear_llave(uuid);
 ALTER TABLE public.tournaments DROP CONSTRAINT IF EXISTS tournaments_bracket_mode_check;
 ALTER TABLE public.tournaments DROP COLUMN IF EXISTS bracket_mode;
 

@@ -71,6 +71,19 @@ CREATE TABLE IF NOT EXISTS public.tournament_bracket_matches (
 
 CREATE INDEX IF NOT EXISTS idx_tournament_bracket_matches_tournament ON public.tournament_bracket_matches (tournament_id);
 
+-- El candado de una llave: lo toman el guard y, ANTES de cualquier FOR UPDATE de fila, avanzar_llave y
+-- deshacer_avance_llave. Siempre en ese orden (torneo, después filas), para que dos escrituras del mismo cuadro no se
+-- crucen en un deadlock. La clave vive solo aquí.
+CREATE OR REPLACE FUNCTION public.bloquear_llave(p_tournament_id uuid)
+RETURNS void
+LANGUAGE sql
+SET search_path = ''
+AS $$
+  SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('tournament_bracket_matches:' || p_tournament_id::text, 0));
+$$;
+REVOKE ALL ON FUNCTION public.bloquear_llave(uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.bloquear_llave(uuid) TO service_role;
+
 -- Lo que un CHECK no ve: jugadores y grupo del mismo torneo; nadie en dos cruces de la misma ronda. El candado por
 -- torneo serializa dos escrituras concurrentes del mismo cuadro.
 CREATE OR REPLACE FUNCTION public.tournament_bracket_matches_guard()
@@ -79,7 +92,7 @@ LANGUAGE plpgsql
 SET search_path = ''
 AS $$
 BEGIN
-  PERFORM pg_advisory_xact_lock(hashtextextended('tournament_bracket_matches:' || NEW.tournament_id::text, 0));
+  PERFORM public.bloquear_llave(NEW.tournament_id);
   IF EXISTS (SELECT 1 FROM public.players p
               WHERE p.id IN (NEW.player_a_id, NEW.player_b_id) AND p.tournament_id IS DISTINCT FROM NEW.tournament_id) THEN
     RAISE EXCEPTION 'llave: un jugador del cruce no es del torneo' USING ERRCODE = '23514';
@@ -126,6 +139,7 @@ SECURITY DEFINER
 SET search_path = ''
 AS $$
 DECLARE
+  v_t uuid;
   v_m public.tournament_bracket_matches%ROWTYPE;
   v_s public.tournament_bracket_matches%ROWTYPE;
   v_siembra smallint;
@@ -139,6 +153,12 @@ BEGIN
     RAISE EXCEPTION 'avanzar_llave: falta el ganador' USING ERRCODE = '22023';
   END IF;
 
+  -- Primero el candado del torneo (leído sin candado de fila), después los de fila: el orden del guard.
+  SELECT tournament_id INTO v_t FROM public.tournament_bracket_matches WHERE id = p_match_id;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'avanzar_llave: el cruce no existe' USING ERRCODE = 'P0002';
+  END IF;
+  PERFORM public.bloquear_llave(v_t);
   SELECT * INTO v_m FROM public.tournament_bracket_matches WHERE id = p_match_id FOR UPDATE;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'avanzar_llave: el cruce no existe' USING ERRCODE = 'P0002';
@@ -219,11 +239,18 @@ SECURITY DEFINER
 SET search_path = ''
 AS $$
 DECLARE
+  v_t uuid;
   v_m public.tournament_bracket_matches%ROWTYPE;
   v_s public.tournament_bracket_matches%ROWTYPE;
   v_card uuid;
   v_grupo uuid;
 BEGIN
+  -- Primero el candado del torneo (leído sin candado de fila), después los de fila: el orden del guard.
+  SELECT tournament_id INTO v_t FROM public.tournament_bracket_matches WHERE id = p_match_id;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'deshacer_avance_llave: el cruce no existe' USING ERRCODE = 'P0002';
+  END IF;
+  PERFORM public.bloquear_llave(v_t);
   SELECT * INTO v_m FROM public.tournament_bracket_matches WHERE id = p_match_id FOR UPDATE;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'deshacer_avance_llave: el cruce no existe' USING ERRCODE = 'P0002';
