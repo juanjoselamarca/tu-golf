@@ -192,3 +192,16 @@ describe('mapTournamentForInsert — puntos Stableford propios', () => {
     expect(() => mapTournamentForInsert(config({ format: 'stableford', stableford_config: { points_table: mala } }), META)).toThrow()
   })
 })
+
+describe('bracket_mode con las llaves apagadas (LLAVES_DE_MATCH_PLAY_VISIBLES = false)', () => {
+  it('ningún borrador nombra la columna: match play con llave, uno contra uno o sin config, y los otros formatos', () => {
+    for (const c of [
+      config({ format: 'match_play', match_play_config: { bracket_mode: 'single_elimination' } as TournamentConfig['match_play_config'] }),
+      config({ format: 'match_play', match_play_config: { bracket_mode: 'one_vs_one' } as TournamentConfig['match_play_config'] }),
+      config({ format: 'match_play' }),
+      config({ format: 'stroke_play' }),
+    ]) {
+      expect(mapTournamentForInsert(c, META)).not.toHaveProperty('bracket_mode')
+    }
+  })
+})
