@@ -53,6 +53,14 @@ describe('motivoParaNoIniciar con llave', () => {
     expect(motivoParaNoIniciar(FORMATO, aprobadosDe(4), cambiados, undefined, { llave: { cruces } })).toMatch(/no tiene su grupo con los dos/)
   })
 
+  it('con llave, un grupo sin id es un error de programación: lanza (nunca un id inventado)', () => {
+    const { cruces, grupos } = armada(4)
+    const sinId = grupos.map(({ id: _id, ...g }) => g)
+    expect(() => motivoParaNoIniciar(FORMATO, aprobadosDe(4), sinId, undefined, { llave: { cruces } })).toThrow(/sin id/)
+    // Sin llave, el id sigue siendo opcional.
+    expect(motivoParaNoIniciar(FORMATO, aprobadosDe(4), sinId)).toBeNull()
+  })
+
   it('un grupo con jugadores que no es match de la llave: bloquea', () => {
     const { cruces, grupos } = armada(5)
     const conBye = cruces.find((c) => c.decision === 'bye')!.ganador!
