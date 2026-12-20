@@ -18,6 +18,7 @@ import {
 import { formatoAdmiteHcpPct, hcpPctSugerido, type HcpPct } from '@/golf/core/playing-handicap'
 import { isMatchPlayFormat, isStablefordFormat } from '@/golf/formats'
 import { captureError } from '@/lib/error-tracking'
+import { juegaConLlave } from '@/lib/draft/modos-de-match-play'
 import { fichaEnElAviso, hojaDeCambios, type HojaDeCambios, type LoQueVenLosInscritos } from '@/golf/torneo/cambios-para-los-inscritos'
 import { buildAvisoDeCambioDelTorneoShare } from '@/golf/share/payload'
 import { whatsappShareUrl } from '@/golf/share/whatsapp'
@@ -35,7 +36,7 @@ import { aplicarCambioDeLaEdicion, configDeLaEdicion, edicionDelConfig } from '.
 export type TorneoParaEditar = Pick<TorneoDelFormularioDeEdicion,
   'id' | 'name' | 'slug' | 'format' | 'modo_juego' | 'hcp_pct' | 'hole_count' | 'hoyo_inicio' | 'date_start' | 'date_end'
   | 'total_rounds' | 'fecha_ronda_2' | 'tees_etiqueta' | 'cover_image_url' | 'courses' | 'status' | 'categorias' | 'grupos' | 'inscritos'
-  | 'stableford_points'>
+  | 'stableford_points' | 'bracket_mode'>
   & { has_scores?: boolean; first_tee_time?: string | null }
 
 /** Lo que ven los inscritos tal como está guardado (el «antes» de la hoja de cambios). */
@@ -144,7 +145,7 @@ export function useEditarTorneo(tournament: TorneoParaEditar, courses: readonly 
   const estructuraBloqueada = estructuraDelTorneoBloqueada(tournament.status, hasScores, grupos)
   const canchaBloqueada = canchaDelTorneoBloqueada(tournament.status, hasScores, grupos)
   const motivoTarjetas = motivoDeLasTarjetasArmadas(tournament.status, hasScores, grupos)
-  const motivoFormatoFijo = motivoDelFormatoFijo(tournament.format, tournament.status, hasScores, grupos)
+  const motivoFormatoFijo = motivoDelFormatoFijo(tournament.format, tournament.status, hasScores, grupos, juegaConLlave(tournament.bracket_mode))
   const motivoModalidadFija = motivoDeLaModalidadFija(tournament.status, hasScores, grupos)
   const motivoEquiposFijos = motivoDeLosEquiposFijos(tournament.status, hasScores, grupos)
   const motivoCanchaFija = motivoDeLaCanchaFija(tournament.status, hasScores, grupos)

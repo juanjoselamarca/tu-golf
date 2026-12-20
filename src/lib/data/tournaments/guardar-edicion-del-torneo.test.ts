@@ -9,6 +9,7 @@ vi.mock('./remapear-tees-por-cancha', () => ({ remapearTeesPorCambioDeCancha: (.
 
 import { errorDelHcpPct, guardarEdicionDelTorneo } from './guardar-edicion-del-torneo'
 import { MENSAJE_PUNTOS_PROPIOS_NO_DISPONIBLES } from '@/golf/tournament-config-validator'
+import { MOTIVO_FORMATO_FIJO_POR_LLAVE } from '@/golf/torneo/edicion-del-torneo'
 import type { CandadosDeLaEdicion, EdicionDelTorneo } from './editar-torneo'
 
 const base: EdicionDelTorneo = {
@@ -127,6 +128,23 @@ describe('guardarEdicionDelTorneo — guard de estado en el UPDATE', () => {
     const { sb, llamadas } = cliente({ data: [{ id: 't' }], error: null })
     expect(await guardarEdicionDelTorneo(sb, 't', { ...base, format: 'stroke_play' }, libre, antes)).toEqual({ estado: 'formato-invalido' })
     expect(llamadas.some((l) => l[0] === 'update')).toBe(false)
+  })
+
+  it('con llave (bracket_mode) el formato no deja match play: dato-invalido con el motivo, sin escribir', async () => {
+    const antesLlave = { ...antes, format: 'match_play', bracket_mode: 'single_elimination' }
+    const { sb, llamadas } = cliente({ data: [{ id: 't' }], error: null })
+    expect(await guardarEdicionDelTorneo(sb, 't', { ...base, format: 'stroke_play' }, libre, antesLlave))
+      .toEqual({ estado: 'dato-invalido', mensaje: MOTIVO_FORMATO_FIJO_POR_LLAVE })
+    expect(llamadas.some((l) => l[0] === 'update')).toBe(false)
+  })
+
+  it('con llave, seguir en match play se guarda; sin llave, match play → stroke sigue la regla general', async () => {
+    const antesLlave = { ...antes, format: 'match_play', bracket_mode: 'single_elimination' }
+    const { sb } = cliente({ data: [{ id: 't' }], error: null })
+    expect(await guardarEdicionDelTorneo(sb, 't', { ...base, format: 'match_play' }, libre, antesLlave)).toMatchObject({ estado: 'ok' })
+    const { sb: sb2 } = cliente({ data: [{ id: 't' }], error: null })
+    expect(await guardarEdicionDelTorneo(sb2, 't', { ...base, format: 'stroke_play' }, libre, { ...antesLlave, bracket_mode: null }))
+      .toEqual({ estado: 'formato-invalido' })
   })
 
   it('cancha nueva: remapea los tees y devuelve cuántos quedaron sin tee', async () => {

@@ -24,6 +24,8 @@ import {
   type EdicionDelTorneo,
 } from './editar-torneo'
 import { remapearTeesPorCambioDeCancha } from './remapear-tees-por-cancha'
+import { juegaConLlave } from '@/lib/draft/modos-de-match-play'
+import { MOTIVO_FORMATO_FIJO_POR_LLAVE } from '@/golf/torneo/edicion-del-torneo'
 
 type Cliente = Pick<SupabaseClient, 'from'>
 
@@ -37,6 +39,8 @@ export interface TorneoAntesDeGuardar {
   status: string | null
   /** `tournaments.modo_juego`: con la estructura fija, la modalidad que rige es la guardada. */
   modo_juego: string | null
+  /** `tournaments.bracket_mode` (null sin la columna): con llave, el formato no deja de ser match play. */
+  bracket_mode?: string | null
 }
 
 export type ResultadoDeGuardarEdicion =
@@ -106,6 +110,11 @@ export async function guardarEdicionDelTorneo(
   candados: CandadosDeLaEdicion,
   antes: TorneoAntesDeGuardar,
 ): Promise<ResultadoDeGuardarEdicion> {
+  // Con llave el formato sigue en match play (`juegaConLlave`, la fuente que usan el inicio y colocar): antes que la
+  // regla general, para decir por qué.
+  if (!candados.estructuraBloqueada && juegaConLlave(antes.bracket_mode) && !isMatchPlayFormat(e.format)) {
+    return { estado: 'dato-invalido', mensaje: MOTIVO_FORMATO_FIJO_POR_LLAVE }
+  }
   // Solo entre formatos de la misma estructura (un torneo por equipos no pasa a individual desde acá). El mismo
   // formato siempre vale: uno fuera de FORMAT_META no tiene lista para elegir, y guardar el nombre no puede fallar.
   if (!candados.estructuraBloqueada && e.format !== antes.format

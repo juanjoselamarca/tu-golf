@@ -18,6 +18,7 @@ import { MOTIVO_FIJO_POR_TARJETAS, MOTIVO_PRIMERA_SALIDA_CON_SALIDAS } from '@/g
 import { PRIMERA_SALIDA_RE } from '@/golf/torneo/salidas'
 import { MENSAJE_CAMBIO_DE_ESTADO } from '@/lib/data/tournaments/editar-torneo'
 import { guardarEdicionDelTorneo, type ResultadoDeGuardarEdicion } from '@/lib/data/tournaments/guardar-edicion-del-torneo'
+import { leerConColumnaOpcional } from '@/lib/data/pg-errors'
 
 export const dynamic = 'force-dynamic'
 
@@ -72,15 +73,16 @@ export async function PATCH(req: NextRequest, props: { params: Promise<{ slug: s
   const { candados, ...edicion } = parsed.data
 
   const admin = createAdminClient()
-  const { data: t, error: errT } = await admin
-    .from('tournaments')
-    .select('id, organizer_id, status, format, formato_juego, modo_juego, course_id, total_rounds, date_end')
-    .eq('slug', slug)
-    .maybeSingle()
+  // Con `bracket_mode` si la base la tiene (sin la columna, ningún torneo tiene llave).
+  const { data: t, error: errT } = await leerConColumnaOpcional(
+    (cols) => admin.from('tournaments').select(cols).eq('slug', slug).maybeSingle(),
+    'id, organizer_id, status, format, formato_juego, modo_juego, course_id, total_rounds, date_end',
+    'bracket_mode',
+  )
   if (errT || !t) return NextResponse.json({ error: 'tournament_not_found' }, { status: 404 })
-  const torneo = t as {
+  const torneo = t as unknown as {
     id: string; organizer_id: string; status: string | null; format: string; formato_juego: string | null; modo_juego: string | null
-    course_id: string | null; total_rounds: number | null; date_end: string | null
+    course_id: string | null; total_rounds: number | null; date_end: string | null; bracket_mode?: string | null
   }
   const denied = await denyWithoutPermission(admin, torneo, user.id, 'tournament.edit', { context: 'api.torneo.edicion.access' })
   if (denied) return denied
@@ -96,7 +98,7 @@ export async function PATCH(req: NextRequest, props: { params: Promise<{ slug: s
 
   const r = await guardarEdicionDelTorneo(admin, torneo.id, edicion, candados, {
     format: formatoAntes, course_id: torneo.course_id, total_rounds: torneo.total_rounds, date_end: torneo.date_end,
-    status: torneo.status, modo_juego: torneo.modo_juego,
+    status: torneo.status, modo_juego: torneo.modo_juego, bracket_mode: torneo.bracket_mode ?? null,
   })
   if (r.estado === 'ok') return NextResponse.json({ ok: true, teesSinEquivalente: r.teesSinEquivalente })
   if (r.estado === 'dato-invalido') return NextResponse.json({ error: r.estado, message: r.mensaje }, { status: 400 })

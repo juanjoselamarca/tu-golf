@@ -20,6 +20,8 @@ export interface TorneoDelFormularioDeEdicion {
   id: string; name: string; slug: string
   /** Formato REAL (`resolveFormatoJuego`): el que juega el motor, aunque `format` diga otro. */
   format: string
+  /** `tournaments.bracket_mode` (viene con el `*`; ausente si la base no tiene la columna): con llave el formato queda fijo. */
+  bracket_mode?: string | null
   hole_count: number
   /** `tournaments.hoyo_inicio` (1 o 10). */
   hoyo_inicio: number | null

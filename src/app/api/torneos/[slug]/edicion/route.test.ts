@@ -120,6 +120,15 @@ describe('PATCH edicion', () => {
     expect(guardados[0][3]).toMatchObject({ status: 'open', modo_juego: 'neto' })
   })
 
+  it('bracket_mode de la base viaja al guardado (con llave el formato no deja match play); sin la columna, null', async () => {
+    torneo = { ...torneo, bracket_mode: 'single_elimination' }
+    await patch(cuerpo())
+    expect(guardados[0][3]).toMatchObject({ bracket_mode: 'single_elimination' })
+    torneo = { ...torneo, bracket_mode: undefined }
+    await patch(cuerpo())
+    expect(guardados[1][3]).toMatchObject({ bracket_mode: null })
+  })
+
   it('sin hcpPct en el cuerpo: no viaja (lo guardado no se toca)', async () => {
     await patch(cuerpo())
     expect(guardados[0][1]).not.toHaveProperty('hcpPct')
