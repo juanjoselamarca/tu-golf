@@ -138,6 +138,14 @@ describe('guardarEdicionDelTorneo — guard de estado en el UPDATE', () => {
     expect(llamadas.some((l) => l[0] === 'update')).toBe(false)
   })
 
+  it('con llave y un formato guardado que no es match play (inalcanzable hoy): falla cerrado aunque no lo cambie', async () => {
+    const antesRaro = { ...antes, format: 'stroke_play', bracket_mode: 'single_elimination' }
+    const { sb, llamadas } = cliente({ data: [{ id: 't' }], error: null })
+    expect(await guardarEdicionDelTorneo(sb, 't', { ...base, format: 'stroke_play' }, libre, antesRaro))
+      .toEqual({ estado: 'dato-invalido', mensaje: MOTIVO_FORMATO_FIJO_POR_LLAVE })
+    expect(llamadas.some((l) => l[0] === 'update')).toBe(false)
+  })
+
   it('con llave, seguir en match play se guarda; sin llave, match play → stroke sigue la regla general', async () => {
     const antesLlave = { ...antes, format: 'match_play', bracket_mode: 'single_elimination' }
     const { sb } = cliente({ data: [{ id: 't' }], error: null })

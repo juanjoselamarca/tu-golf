@@ -111,7 +111,9 @@ export async function guardarEdicionDelTorneo(
   antes: TorneoAntesDeGuardar,
 ): Promise<ResultadoDeGuardarEdicion> {
   // Con llave el formato sigue en match play (`juegaConLlave`, la fuente que usan el inicio y colocar): antes que la
-  // regla general, para decir por qué.
+  // regla general, para decir por qué. Falla CERRADO a propósito: si un torneo con llave tuviera guardado un formato
+  // que no es match play (hoy inalcanzable: `createTournament` solo escribe bracket_mode en match play), tampoco se
+  // guarda dejándolo igual; hay que pasarlo a match play. Mejor trabar la edición que guardar un estado incoherente.
   if (!candados.estructuraBloqueada && juegaConLlave(antes.bracket_mode) && !isMatchPlayFormat(e.format)) {
     return { estado: 'dato-invalido', mensaje: MOTIVO_FORMATO_FIJO_POR_LLAVE }
   }
