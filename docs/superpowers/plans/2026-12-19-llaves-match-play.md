@@ -30,7 +30,8 @@ Migración A (zona crítica):
 - Cruce siguiente derivado: (ronda+1, posicion/2), lado por paridad.
 - RLS: SELECT como `tournament_groups`; sin INSERT/UPDATE/DELETE; REVOKE escritura a anon/authenticated: solo service_role.
 - `avanzar_llave(p_match_id, p_ganador, p_decision, p_resultado, p_por)` (solo service_role): FOR UPDATE, fija ganador si NULL,
-  llena el lado siguiente si NULL, idempotente (mismo ganador no-op; otro = error).
+  llena el lado siguiente si NULL **con el jugador y su siembra** (`player_x_id` y `siembra_x`: `llaveDesdeFilas` exige siembra
+  en todo lado puesto; la prueba SQL del PR 2 lo verifica), idempotente (mismo ganador no-op; otro = error).
 - `deshacer_avance_llave(p_match_id)`: solo si el siguiente no tiene anotaciones (`tarjeta_tiene_anotaciones`).
 - Prueba SQL `scripts/ci/pruebas-sql/llave-match-play.sql`, rollback, schema.sql.
 
