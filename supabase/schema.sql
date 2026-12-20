@@ -1173,8 +1173,9 @@ BEGIN
   END IF;
   -- Las filas de los grupos del torneo, bajo candado ANTES del predicado: el inicio enlaza la tarjeta de cada grupo
   -- (UPDATE de ronda_libre_id) y con eso el torneo pasa a «grupos fijos»; sin este FOR UPDATE, un inicio en curso
-  -- podría no verse todavía y la llave se re-armaría sobre grupos que ya tienen tarjeta.
-  PERFORM 1 FROM public.tournament_groups g WHERE g.tournament_id = p_torneo FOR UPDATE;
+  -- podría no verse todavía y la llave se re-armaría sobre grupos que ya tienen tarjeta. ORDER BY id: el mismo orden
+  -- de bloqueo en cada llamada (dos armados a la vez no se cruzan en deadlock).
+  PERFORM 1 FROM public.tournament_groups g WHERE g.tournament_id = p_torneo ORDER BY g.id FOR UPDATE;
   IF public.torneo_con_grupos_fijos(p_torneo) THEN
     RAISE EXCEPTION 'armar_llave: el torneo ya empezó' USING ERRCODE = 'P0003';
   END IF;

@@ -93,8 +93,8 @@ BEGIN
     RAISE EXCEPTION 'FALLA: la primera sentencia de armar_llave no es bloquear_llave';
   END IF;
   -- Los grupos del torneo, bajo candado ANTES del predicado «sin empezar» (P1-1: carrera con el inicio).
-  IF NOT (strpos(v_src, 'FROM public.tournament_groups g WHERE g.tournament_id = p_torneo FOR UPDATE') > 0
-          AND strpos(v_src, 'FROM public.tournament_groups g WHERE g.tournament_id = p_torneo FOR UPDATE')
+  IF NOT (strpos(v_src, 'FROM public.tournament_groups g WHERE g.tournament_id = p_torneo ORDER BY g.id FOR UPDATE') > 0
+          AND strpos(v_src, 'FROM public.tournament_groups g WHERE g.tournament_id = p_torneo ORDER BY g.id FOR UPDATE')
               < strpos(v_src, 'IF public.torneo_con_grupos_fijos(p_torneo)')) THEN
     RAISE EXCEPTION 'FALLA: armar_llave no bloquea los grupos del torneo antes de torneo_con_grupos_fijos';
   END IF;
