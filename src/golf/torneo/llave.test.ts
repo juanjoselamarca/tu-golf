@@ -181,6 +181,8 @@ describe('ganadorDelMatchJugado (motor real, 18 hoyos gross)', () => {
   const match = (a: number[], b: number[]): MatchResult =>
     calcularMatchPlay(tarjeta(a), tarjeta(b), hoyos, { courseHandicapA: 0, courseHandicapB: 0, totalHoles: 18, modo: 'gross' })
   const pares = (n: number) => Array(n).fill(4)
+  /** Ids de la tarjeta: p1 = primera fila, p2 = segunda. */
+  const FILAS = { a: 'p1', b: 'p2' }
 
   // A gana del 1 al 4, después empatan hasta el 15: 4 UP con 3 por jugar → 4&3.
   const cuatroYTres = match([3, 3, 3, 3, ...pares(11)], pares(15))
@@ -194,25 +196,32 @@ describe('ganadorDelMatchJugado (motor real, 18 hoyos gross)', () => {
     expect([asAl18.isFinished, asAl18.winner, asAl18.state]).toEqual([true, null, 0])
     expect([bUnoArriba.isFinished, bUnoArriba.winner]).toEqual([true, 'b'])
   })
-  it('4&3 con la tarjeta cerrada: gana A', () => {
-    expect(ganadorDelMatchJugado(cuatroYTres, true)).toBe('a')
+  it('4&3 con la tarjeta cerrada: gana el de la primera fila de la tarjeta', () => {
+    expect(ganadorDelMatchJugado(cuatroYTres, true, FILAS)).toEqual({ estado: 'ganado', ganador: 'p1' })
+  })
+  it('tarjeta en orden inverso al del cruce: devuelve el id del que ganó, no el lado del cruce', () => {
+    // Cruce: a = p2, b = p1. La tarjeta tiene a p1 en la primera fila y p1 ganó 4&3.
+    const cruce = { a: { jugadorId: 'p2', siembra: 1 }, b: { jugadorId: 'p1', siembra: 2 } }
+    const r = ganadorDelMatchJugado(cuatroYTres, true, { a: cruce.b.jugadorId, b: cruce.a.jugadorId })
+    expect(r).toEqual({ estado: 'ganado', ganador: 'p1' })
+    expect(r && r.estado === 'ganado' && r.ganador).toBe(cruce.b.jugadorId)
   })
   it('4&3 con la tarjeta sin cerrar: null (un golpe mal tipeado todavía lo cambia)', () => {
-    expect(ganadorDelMatchJugado(cuatroYTres, false)).toBeNull()
+    expect(ganadorDelMatchJugado(cuatroYTres, false, FILAS)).toBeNull()
   })
   it('AS al 18 con la tarjeta cerrada: empate, nunca un ganador (lo decide el comité)', () => {
-    expect(ganadorDelMatchJugado(asAl18, true)).toBe('empate')
-    expect(ganadorDelMatchJugado(asAl18, false)).toBeNull()
+    expect(ganadorDelMatchJugado(asAl18, true, FILAS)).toEqual({ estado: 'empate' })
+    expect(ganadorDelMatchJugado(asAl18, false, FILAS)).toBeNull()
   })
-  it('1 UP para B cerrado: gana B', () => {
-    expect(ganadorDelMatchJugado(bUnoArriba, true)).toBe('b')
+  it('1 UP para la segunda fila, cerrado: gana ella', () => {
+    expect(ganadorDelMatchJugado(bUnoArriba, true, FILAS)).toEqual({ estado: 'ganado', ganador: 'p2' })
   })
-  it('en juego o sin empezar: null, aunque la tarjeta esté cerrada', () => {
+  it('en juego o sin empezar con la tarjeta abierta: null', () => {
     const enJuego = match([3, 4, 4], [4, 4, 4])
     expect(enJuego.isFinished).toBe(false)
-    expect(ganadorDelMatchJugado(enJuego, true)).toBeNull()
-    expect(ganadorDelMatchJugado(enJuego, false)).toBeNull()
-    expect(ganadorDelMatchJugado(null, true)).toBeNull()
+    expect(ganadorDelMatchJugado(enJuego, false, FILAS)).toBeNull()
+    expect(ganadorDelMatchJugado(null, true, FILAS)).toBeNull()
+    expect(ganadorDelMatchJugado(null, false, FILAS)).toBeNull()
   })
 })
 

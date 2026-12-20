@@ -162,14 +162,25 @@ export function nombreDeLaRonda(ronda: number, rondas: number): string {
   return `Ronda ${ronda}`
 }
 
+/** Resultado de un match jugado para la llave. null = en juego, sin empezar o con la tarjeta abierta. */
+export type ResultadoDelMatchJugado = { estado: 'ganado'; ganador: string } | { estado: 'empate' } | null
+
 /**
- * Quién ganó un match jugado: 'a' o 'b' solo si el motor lo da por terminado (4&3, 1 UP) y la tarjeta está cerrada;
- * 'empate' si terminó AS con la tarjeta cerrada (el comité decide, D1). null = sin terminar o con la tarjeta abierta
- * (un golpe mal tipeado todavía puede cambiarlo). Lee `estadoDelMatch`: 'cerrado' es el único que cuenta.
+ * Quién ganó un match jugado. `jugadores` son los ids EN EL ORDEN DE LA TARJETA: `a` = primera fila del
+ * `MatchResult`, que no tiene por qué ser el lado A del cruce (la copa traduce igual, `playerDe` en copa.ts).
+ * - 'ganado' solo si el motor lo da por terminado (4&3, 1 UP) y la tarjeta está cerrada.
+ * - 'empate' si terminó AS con la tarjeta cerrada: lo decide el comité (D1), nunca esta función.
+ * - null con la tarjeta abierta (un golpe mal tipeado todavía puede cambiarlo), en juego o sin empezar.
+ * Lee `estadoDelMatch`: 'cerrado' es el único estado que decide.
  */
-export function ganadorDelMatchJugado(resultado: MatchResult | null, tarjetaCerrada: boolean): LadoDelCruce | 'empate' | null {
+export function ganadorDelMatchJugado(
+  resultado: MatchResult | null,
+  tarjetaCerrada: boolean,
+  jugadores: { a: string; b: string },
+): ResultadoDelMatchJugado {
   const { estado, arriba } = estadoDelMatch(resultado, tarjetaCerrada)
-  return estado === 'cerrado' ? arriba : null
+  if (estado !== 'cerrado' || arriba == null) return null
+  return arriba === 'empate' ? { estado: 'empate' } : { estado: 'ganado', ganador: jugadores[arriba] }
 }
 
 /** El campeón: el ganador de la final (el cruce de la última ronda); null mientras no se decide. */
