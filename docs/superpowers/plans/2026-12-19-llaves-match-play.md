@@ -88,3 +88,10 @@ Decididas por Juanjo (20-dic):
 - **D3 hándicap: el de la inscripción** para toda la llave (el organizador puede corregir un índice).
 - **D4 plazos: informativos.** El walkover lo decide el comité.
 - D5 tercer puesto y todos contra todos: después (decidido CTO). D6 tope 64 (decidido CTO).
+
+## Anotado en la revisión del PR 1 (para PR 2–4)
+- Migración A: CHECKs `player_a_id <> player_b_id`, `player_x_id IS NULL OR siembra_x IS NOT NULL`, `decision <> 'bye' OR (ronda = 1 AND ((player_a_id IS NULL) <> (player_b_id IS NULL)))`, para que el esquema nunca acepte una fila que `llaveDesdeFilas` rechace. `avanzar_llave` rechaza `p_decision = 'bye'`.
+- Cruce desierto (los dos se retiran): el rival del cruce siguiente avanza por `walkover` con un lado nulo, nunca `bye`.
+- PR 3: leer todas las filas del torneo sin paginar; re-armar = borrar + insertar en una transacción.
+- Prueba SQL del PR 2: el ganador figura en el cruce siguiente; nadie en dos cruces de ronda 1.
+- PR 4: el WD de quien espera rival no se adjudica hasta que el rival exista. Quien arme `jugadores {a,b}` en orden de tarjeta lleva el test de orden inverso al cruce.
