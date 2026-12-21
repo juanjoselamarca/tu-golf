@@ -23,7 +23,7 @@
 -- las filas de ronda_libre_jugadores: no hay filas que la guardia dejaría inválidas.
 -- El código de la app no escribe `scores` por la tabla con la sesión del usuario (solo service_role y las RPC).
 --
--- Aditiva e idempotente. Rollback: supabase/migrations/rollback/20261214_ronda_libre_jugadores_scores_por_la_tabla_rollback.sql
+-- Aditiva e idempotente. Rollback: supabase/migrations/rollback/20261220_ronda_libre_jugadores_scores_por_la_tabla_rollback.sql
 -- Pruebas con roles reales: scripts/ci/pruebas-sql/scores-por-la-tabla.sql
 
 CREATE OR REPLACE FUNCTION public.ronda_libre_jugadores_scores_por_la_tabla()
