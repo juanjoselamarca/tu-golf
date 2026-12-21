@@ -132,6 +132,28 @@ describe('/torneo/[slug]/unirse · torneo de un evento (inscribe el comité)', (
     expect(screen.queryByRole('textbox')).toBeNull()
   })
 
+  // Revisión Fable: en juego (in_progress) el jugador del evento sigue viendo el aviso del comité, no «cerradas».
+  it('torneo de evento en juego hoy: sigue «Te inscribe el comité»', () => {
+    const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Santiago' })
+    estado.actual = { ...BASE, tournament: { ...ABIERTO, status: 'in_progress', date_start: hoy, date_end: null }, comite: { portada: '/evento/lb-open' } }
+    render(<UnirsePage />)
+    expect(screen.getByText('Te inscribe el comité')).toBeTruthy()
+    expect(screen.queryByText('Las inscripciones de este torneo están cerradas')).toBeNull()
+  })
+
+  it('torneo de evento open con la fecha ya pasada: no dice «Te inscribe el comité»', () => {
+    estado.actual = { ...BASE, tournament: { ...ABIERTO, status: 'open', date_start: '2020-01-04', date_end: null }, comite: { portada: '/evento/lb-open' } }
+    render(<UnirsePage />)
+    expect(screen.queryByText('Te inscribe el comité')).toBeNull()
+  })
+
+  it('torneo de evento cerrado y sin lectura del comité: manda «cerradas», no el error de carga', () => {
+    estado.actual = { ...BASE, tournament: { ...ABIERTO, status: 'closed' }, comite: { portada: null, sinLectura: true } }
+    render(<UnirsePage />)
+    expect(screen.getByText('Las inscripciones de este torneo están cerradas')).toBeTruthy()
+    expect(screen.queryByText('No pudimos cargar la inscripción')).toBeNull()
+  })
+
   it('torneo suelto (comite null): el formulario de siempre', () => {
     estado.actual = { ...BASE, tournament: ABIERTO, authenticated: true, profile: { name: 'Ana', indice: 12.3 }, comite: null }
     render(<UnirsePage />)

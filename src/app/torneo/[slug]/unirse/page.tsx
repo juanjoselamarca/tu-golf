@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { useParams } from 'next/navigation'
 import Link from 'next/link'
 import { motivoNoInscribible } from '@/golf/tournament-status'
+import { estadoDelTorneo } from '@/golf/tournament-live-status'
 import { RUTA_EDITAR_INDICE } from '@/lib/rutas'
 import { useInscripcionTorneo } from './hooks/useInscripcionTorneo'
 import { FichaDeLaInvitacion } from './components/FichaDeLaInvitacion'
@@ -51,10 +52,13 @@ export default function UnirsePage() {
     return <InscripcionExitosa slug={slug} nombreTorneo={tournament.name} />
   }
   // Fuente única con la ficha y el servidor (`enrollPlayer`): borrador, fecha vencida o cerrado.
-  const motivoCerrado = tournament ? motivoNoInscribible(tournament, new Date()) : null
-  // Torneo de un evento (inscribe el comité) y quien mira no está inscrito: aviso en vez de formulario. Ya cerrado,
-  // manda «inscripciones cerradas»: «si juegas, ya estás en la lista» habla de un torneo que ya se jugó.
-  const comiteAvisa = comite != null && !alreadyRegistered && motivoCerrado !== 'cerrado'
+  const ahora = new Date()
+  const motivoCerrado = tournament ? motivoNoInscribible(tournament, ahora) : null
+  // Torneo de un evento (inscribe el comité) y quien mira no está inscrito: aviso en vez de formulario, por jugar y en
+  // juego (el jugador del evento que abre el link en plena ronda ya está en la lista). Ya jugado (finalizado o vencido)
+  // manda el aviso de cerrado o de fecha pasada: «si juegas, ya estás en la lista» habla de un torneo por jugarse.
+  const estado = tournament ? estadoDelTorneo(tournament, ahora) : null
+  const comiteAvisa = comite != null && !alreadyRegistered && estado !== 'finalizado' && estado !== 'vencido'
   // Pantalla 5 del v4: la invitación (logo, nombre, frase del formato y tabla). Sin torneo, el título genérico.
   const ficha = tournament && !loading ? fichaDeLaInvitacion(tournament, capacity, invitacion) : null
   const avisoDeError = error && <AvisoDeError>{error}</AvisoDeError>
