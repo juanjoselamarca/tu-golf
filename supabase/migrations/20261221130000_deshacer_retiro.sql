@@ -25,10 +25,15 @@
 --     de la llave que está en dos grupos (un cruce cerrado y otro abierto) vuelve. Cubre al pendiente o rechazado que
 --     el organizador marcó WD, al WD de antes del inicio (el inicio no le materializa fila) y al WD que D13 soltó del
 --     grupo en foursome. En `rounds`: sin tarjeta en NINGUNA ronda de este torneo hasta la vigente (nunca jugó).
+--     Torneo por grupos desde la ronda 2: ANTES de mirar `rounds` exige que siga en un grupo del torneo con su fila
+--     (tournament_group_players.jugador_ronda_id no nulo); si no, sin_tarjeta. Sin esto el WD que D13 soltó del grupo
+--     volvía por su `rounds` de la ronda 1 y asegurar_tarjeta_vigente le daba la vigente sin pasar por colocar.
 --     Si tiene una de una ronda anterior pero no de la vigente (lo retiraron entre rondas y start_next_round abrió
 --     la siguiente sin él) vuelve, y en la MISMA transacción se le crea la tarjeta vigente con
---     `asegurar_tarjeta_vigente` (SQL; atómico: si falla, no queda 'approved' sin tarjeta). Si la ronda vigente ya
---     terminó y queda una siguiente (round_not_in_play), no se crea nada: start_next_round se la da al abrirla.
+--     `asegurar_tarjeta_vigente`. Qué garantiza: si esa llamada no da tarjeta por otro motivo que round_not_in_play,
+--     la RPC lanza P0003 sin_tarjeta y se deshace todo (no queda 'approved' sin la tarjeta que debía crearse). No
+--     garantiza nada sobre lo que pase DESPUÉS del commit (ver «Casos aceptados»). Si la ronda vigente ya terminó y
+--     queda una siguiente (round_not_in_play), no se crea nada: start_next_round se la da al abrirla.
 --   · Tarjeta cerrada: NO frena (decisión de CTO, 21-dic, 3ª revisión). Volver a 'approved' no escribe la tarjeta.
 --     Cualquier regla de «terminó o no» bloqueaba a quien sí terminó (match play decidido 4&3, jugador de la llave
 --     en dos grupos, pickups de best ball), que es justo el bug que se arregla. El único daño posible es que el
@@ -41,6 +46,28 @@
 --     su lugar, y si hoy hay más aprobados que max_players es por decisión del organizador (aprobó por encima).
 -- Antes del inicio no cambia nada respecto de la ruta vieja: solo estado y torneo cerrado (el organizador gestiona
 -- los grupos libremente y la aprobación no pasa por colocar).
+-- «En juego» es `torneo_con_grupos_fijos`, el mismo predicado del trigger: status fuera de draft/open, o alguna
+-- tarjeta de grupo. Un torneo iniciado no vuelve a open (startTournament lo pasa a in_progress y solo existen
+-- draft→open y open→draft), así que un torneo ya iniciado nunca queda con el predicado en falso. Un torneo open puede
+-- tener filas `rounds` sin haber empezado (asegurar_tarjeta_vigente no mira el status: el jugador abrió su tarjeta
+-- antes; en prod, 21-dic, uno solo, con fecha futura y sin WD): ahí deshacer no exige tarjeta, igual que el trigger
+-- deja aprobar a cualquiera. No es un atajo: antes del inicio aprobar no pasa por colocar.
+--
+-- Casos aceptados (decisión de CTO, 21-dic, 4ª revisión: deshacer es un acto deliberado del organizador):
+--   · Rama `rounds` (legado, o por grupos desde la ronda 2) con la última ronda ya cerrada para todos: al volver,
+--     asegurar_tarjeta_vigente le crea una tarjeta 'in_progress' vacía de esa ronda (en la última ronda sí crea, para
+--     el agregado tarde). En el legado, mientras siga abierta «Cerrar torneo» no aparece (`ultimaRondaCerrada` exige
+--     todas las `rounds` de la última ronda cerradas). Se destraba finalizando esa tarjeta desde el scorer (el del
+--     jugador o el del organizador: finalize_round). La acción close_tournament no se frena (cierra todas las
+--     `rounds`); lo que se oculta es el botón. No hay cierre automático que lo destrabe: 20261118130000 dejó las
+--     columnas, pero hoy ningún cron llama a closeTournament. En un torneo por grupos «Cerrar torneo» mira solo las
+--     tarjetas de grupo y no se frena.
+--   · Quien vuelve con su tarjeta de la ronda vigente abierta (o recién creada) frena «abrir la ronda siguiente»
+--     (`contarTarjetasEnJuego` cuenta las abiertas de los aprobados) hasta que alguien la finalice.
+--   · Carrera con startNextRound (TS, sin el advisory): si deshacer confirma entre que startNextRound lee los
+--     aprobados y crea las tarjetas de la ronda nueva, el que volvió queda sin la de esa ronda. Se corrige sola: al
+--     abrir su tarjeta, el scorer llama a asegurar_tarjeta_vigente (src/lib/data/tournaments/tarjeta-vigente.ts),
+--     que se la crea.
 --
 -- Qué NO revierte, y por qué no hace falta: el WD (`withdraw_player`) solo escribe players.status / status_reason /
 -- status_changed_at; no borra la fila de la tarjeta ni sus golpes ni recalcula ronda_equipos. Lo que sí pudo cambiar
@@ -169,6 +196,16 @@ BEGIN
           USING ERRCODE = 'P0003', HINT = 'sin_tarjeta';
       END IF;
     ELSE
+      -- Torneo por grupos desde la ronda 2: antes que su `rounds`, que siga en un grupo del torneo con su fila. El WD
+      -- que D13 soltó del grupo (foursome) conserva su `rounds` de la 1, y asegurar_tarjeta_vigente le daría la
+      -- vigente sin pasar por colocar.
+      IF v_por_grupos AND (SELECT count(DISTINCT gp.player_id)
+                             FROM public.tournament_group_players gp
+                             JOIN public.tournament_groups g ON g.id = gp.group_id AND g.tournament_id = p_tournament_id
+                            WHERE gp.player_id = ANY (p_player_ids) AND gp.jugador_ronda_id IS NOT NULL) <> v_n THEN
+        RAISE EXCEPTION 'deshacer_retiro: alguno ya no está en un grupo del torneo'
+          USING ERRCODE = 'P0003', HINT = 'sin_tarjeta';
+      END IF;
       PERFORM 1 FROM public.rounds r
        WHERE r.tournament_id = p_tournament_id AND r.player_id = ANY (p_player_ids)
          AND COALESCE(r.round_number, 1) = v_vigente
@@ -211,7 +248,10 @@ BEGIN
   FOREACH v_id IN ARRAY v_sin_vig LOOP
     v_r := public.asegurar_tarjeta_vigente(p_tournament_id, v_id);
     IF (v_r->>'ok')::boolean IS DISTINCT FROM true AND v_r->>'reason' IS DISTINCT FROM 'round_not_in_play' THEN
-      RAISE EXCEPTION 'deshacer_retiro: asegurar_tarjeta_vigente: %', v_r;
+      -- Inalcanzable con los locks de arriba (aprobado recién, torneo abierto); si pasa, no vuelve sin tarjeta. Solo el
+      -- motivo (un código fijo) va al detalle, nunca el jsonb.
+      RAISE EXCEPTION 'deshacer_retiro: no se pudo dar la tarjeta de la ronda vigente'
+        USING ERRCODE = 'P0003', HINT = 'sin_tarjeta', DETAIL = COALESCE(v_r->>'reason', 'sin motivo');
     END IF;
   END LOOP;
   RETURN v_n;
@@ -859,7 +899,10 @@ BEGIN
 END;
 $function$;
 
--- Privada para el cliente (igual que 20261202120100; CREATE OR REPLACE ya los conserva, se declaran por el canario).
+-- Privada para el cliente (igual que 20261202120100). CREATE OR REPLACE ya los conserva; se declaran porque lo exige
+-- src/__tests__/canary-privado-por-defecto.test.ts («every migration after the baseline declares the privileges of
+-- what it creates»: tras el último CREATE de cada función, un GRANT a un rol cliente o un REVOKE de PUBLIC, anon y
+-- authenticated).
 REVOKE ALL ON FUNCTION public.colocar_inscrito_en_grupo(uuid, uuid, uuid, jsonb, jsonb, jsonb, jsonb, boolean)
   FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.colocar_inscrito_en_grupo(uuid, uuid, uuid, jsonb, jsonb, jsonb, jsonb, boolean)

@@ -2784,6 +2784,16 @@ BEGIN
           USING ERRCODE = 'P0003', HINT = 'sin_tarjeta';
       END IF;
     ELSE
+      -- Torneo por grupos desde la ronda 2: antes que su `rounds`, que siga en un grupo del torneo con su fila. El WD
+      -- que D13 soltó del grupo (foursome) conserva su `rounds` de la 1, y asegurar_tarjeta_vigente le daría la
+      -- vigente sin pasar por colocar.
+      IF v_por_grupos AND (SELECT count(DISTINCT gp.player_id)
+                             FROM public.tournament_group_players gp
+                             JOIN public.tournament_groups g ON g.id = gp.group_id AND g.tournament_id = p_tournament_id
+                            WHERE gp.player_id = ANY (p_player_ids) AND gp.jugador_ronda_id IS NOT NULL) <> v_n THEN
+        RAISE EXCEPTION 'deshacer_retiro: alguno ya no está en un grupo del torneo'
+          USING ERRCODE = 'P0003', HINT = 'sin_tarjeta';
+      END IF;
       PERFORM 1 FROM public.rounds r
        WHERE r.tournament_id = p_tournament_id AND r.player_id = ANY (p_player_ids)
          AND COALESCE(r.round_number, 1) = v_vigente
@@ -2826,7 +2836,10 @@ BEGIN
   FOREACH v_id IN ARRAY v_sin_vig LOOP
     v_r := public.asegurar_tarjeta_vigente(p_tournament_id, v_id);
     IF (v_r->>'ok')::boolean IS DISTINCT FROM true AND v_r->>'reason' IS DISTINCT FROM 'round_not_in_play' THEN
-      RAISE EXCEPTION 'deshacer_retiro: asegurar_tarjeta_vigente: %', v_r;
+      -- Inalcanzable con los locks de arriba (aprobado recién, torneo abierto); si pasa, no vuelve sin tarjeta. Solo el
+      -- motivo (un código fijo) va al detalle, nunca el jsonb.
+      RAISE EXCEPTION 'deshacer_retiro: no se pudo dar la tarjeta de la ronda vigente'
+        USING ERRCODE = 'P0003', HINT = 'sin_tarjeta', DETAIL = COALESCE(v_r->>'reason', 'sin motivo');
     END IF;
   END LOOP;
   RETURN v_n;

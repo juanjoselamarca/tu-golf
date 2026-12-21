@@ -24,7 +24,7 @@
 -- a5 scramble de parejas (tope de equipo) · a6 max_players · a7 open (antes del inicio) · a8 dos rondas sin tarjetas
 -- de grupo (legado: se anota en rounds) · a9 foursome con la tarjeta finalizada · aa dos rondas por grupos, entre la 1
 -- y la 2 · ab dos rondas por grupos, ronda 2 abierta · ac tres rondas
--- (legado), la 2 terminada y la 3 sin abrir.
+-- (legado), la 2 terminada y la 3 sin abrir · ad foursome de dos rondas, ronda 2 abierta (D13).
 
 BEGIN;
 
@@ -44,7 +44,8 @@ INSERT INTO public.tournaments (id, name, slug, organizer_id, date_start, status
   ('b1221000-0000-4000-8000-0000000000a9', 'Foursome cerrado', 'dr-foursome-cerrado', 'a1221000-0000-4000-8000-0000000000a0', current_date, 'in_progress', NULL, 1),
   ('b1221000-0000-4000-8000-0000000000aa', 'Grupos entre rondas', 'dr-grupos-entre', 'a1221000-0000-4000-8000-0000000000a0', current_date, 'in_progress', NULL, 2),
   ('b1221000-0000-4000-8000-0000000000ab', 'Grupos ronda 2', 'dr-grupos-r2', 'a1221000-0000-4000-8000-0000000000a0', current_date, 'in_progress', NULL, 2),
-  ('b1221000-0000-4000-8000-0000000000ac', 'Tres rondas', 'dr-tres-rondas', 'a1221000-0000-4000-8000-0000000000a0', current_date, 'in_progress', NULL, 3);
+  ('b1221000-0000-4000-8000-0000000000ac', 'Tres rondas', 'dr-tres-rondas', 'a1221000-0000-4000-8000-0000000000a0', current_date, 'in_progress', NULL, 3),
+  ('b1221000-0000-4000-8000-0000000000ad', 'Foursome dos rondas', 'dr-foursome-r2', 'a1221000-0000-4000-8000-0000000000a0', current_date, 'in_progress', NULL, 2);
 
 -- Prefijo del id = torneo: c1 → a1, c2 → a2, … c8 → a8.
 INSERT INTO public.players (id, tournament_id, player_name, handicap_at_registration, status, status_reason, pending_user_id) VALUES
@@ -110,7 +111,13 @@ INSERT INTO public.players (id, tournament_id, player_name, handicap_at_registra
   -- ac tres rondas, la 2 terminada (todos cerrados) y la 3 sin abrir: b1 jugó la 1 y la 2; b2 se retiró al final de
   --    la 1 (startNextRound no le creó la 2).
   ('cc000000-0000-4000-8000-0000000000b1', 'b1221000-0000-4000-8000-0000000000ac', 'Tres rondas A', 10, 'approved', NULL, gen_random_uuid()),
-  ('cc000000-0000-4000-8000-0000000000b2', 'b1221000-0000-4000-8000-0000000000ac', 'Retirado tras la 1', 11, 'withdrawn', NULL, gen_random_uuid());
+  ('cc000000-0000-4000-8000-0000000000b2', 'b1221000-0000-4000-8000-0000000000ac', 'Retirado tras la 1', 11, 'withdrawn', NULL, gen_random_uuid()),
+  -- ad foursome de dos rondas, ronda 2 abierta: b1 sigue en su grupo; b2 se retiró y D13 lo soltó del grupo y de la
+  --    tarjeta (colocar), pero conserva su `rounds` de la 1.
+  ('cd000000-0000-4000-8000-0000000000b1', 'b1221000-0000-4000-8000-0000000000ad', 'Foursome r2 A', 10, 'approved', NULL, gen_random_uuid()),
+  ('cd000000-0000-4000-8000-0000000000b2', 'b1221000-0000-4000-8000-0000000000ad', 'Foursome r2 soltado', 11, 'withdrawn', NULL, gen_random_uuid()),
+  --    b3: en el grupo pero sin fila enlazada (jugador_ronda_id null), con su `rounds` de la 1.
+  ('cd000000-0000-4000-8000-0000000000b3', 'b1221000-0000-4000-8000-0000000000ad', 'Foursome r2 sin fila', 12, 'withdrawn', NULL, gen_random_uuid());
 
 INSERT INTO public.rondas_libres (id, codigo, course_name, fecha, creador_id, formato_juego, holes, estado) VALUES
   ('d1000000-0000-4000-8000-0000000000a1', 'DR1221', 'Cancha', current_date, 'a1221000-0000-4000-8000-0000000000a0', 'stroke_play', 18, 'en_curso'),
@@ -121,7 +128,8 @@ INSERT INTO public.rondas_libres (id, codigo, course_name, fecha, creador_id, fo
   ('d6000000-0000-4000-8000-0000000000a1', 'DR6221', 'Cancha', current_date, 'a1221000-0000-4000-8000-0000000000a0', 'stroke_play', 18, 'en_curso'),
   ('d9000000-0000-4000-8000-0000000000a1', 'DR9221', 'Cancha', current_date, 'a1221000-0000-4000-8000-0000000000a0', 'foursome', 18, 'finalizada'),
   ('da000000-0000-4000-8000-0000000000a1', 'DRA221', 'Cancha', current_date, 'a1221000-0000-4000-8000-0000000000a0', 'stroke_play', 18, 'finalizada'),
-  ('db000000-0000-4000-8000-0000000000a1', 'DRB221', 'Cancha', current_date, 'a1221000-0000-4000-8000-0000000000a0', 'stroke_play', 18, 'finalizada');
+  ('db000000-0000-4000-8000-0000000000a1', 'DRB221', 'Cancha', current_date, 'a1221000-0000-4000-8000-0000000000a0', 'stroke_play', 18, 'finalizada'),
+  ('dd000000-0000-4000-8000-0000000000a1', 'DRD221', 'Cancha', current_date, 'a1221000-0000-4000-8000-0000000000a0', 'foursome', 18, 'finalizada');
 
 -- Filas de tarjeta reales (la que el inicio o colocar materializan), una por jugador con tarjeta.
 INSERT INTO public.ronda_libre_jugadores (id, ronda_id, nombre, handicap) VALUES
@@ -151,7 +159,8 @@ INSERT INTO public.ronda_libre_jugadores (id, ronda_id, nombre, handicap) VALUES
   ('fa000000-0000-4000-8000-0000000000b2', 'da000000-0000-4000-8000-0000000000a1', 'A mitad de la 1', 11),
   ('fb000000-0000-4000-8000-0000000000b1', 'db000000-0000-4000-8000-0000000000a1', 'Ronda 2 abierta', 10),
   ('f1000000-0000-4000-8000-0000000000bd', 'd1000000-0000-4000-8000-0000000000a1', 'Dos grupos', 22),
-  ('f1000000-0000-4000-8000-0000000000be', 'd1000000-0000-4000-8000-0000000000a2', 'Dos grupos', 22);
+  ('f1000000-0000-4000-8000-0000000000be', 'd1000000-0000-4000-8000-0000000000a2', 'Dos grupos', 22),
+  ('fd000000-0000-4000-8000-0000000000b1', 'dd000000-0000-4000-8000-0000000000a1', 'Foursome r2 A', 10);
 
 -- Golpes de las tarjetas finalizadas (como las deja el scorer: claves = número de hoyo).
 UPDATE public.ronda_libre_jugadores SET scores = (SELECT jsonb_object_agg(h::text, 5) FROM generate_series(1, 5) h)
@@ -182,7 +191,8 @@ INSERT INTO public.tournament_groups (id, tournament_id, name, ronda_libre_id) V
   ('e7000000-0000-4000-8000-0000000000a1', 'b1221000-0000-4000-8000-0000000000a7', 'G7', NULL),
   ('e9000000-0000-4000-8000-0000000000a1', 'b1221000-0000-4000-8000-0000000000a9', 'G9', 'd9000000-0000-4000-8000-0000000000a1'),
   ('ea000000-0000-4000-8000-0000000000a1', 'b1221000-0000-4000-8000-0000000000aa', 'GA', 'da000000-0000-4000-8000-0000000000a1'),
-  ('eb000000-0000-4000-8000-0000000000a1', 'b1221000-0000-4000-8000-0000000000ab', 'GB', 'db000000-0000-4000-8000-0000000000a1');
+  ('eb000000-0000-4000-8000-0000000000a1', 'b1221000-0000-4000-8000-0000000000ab', 'GB', 'db000000-0000-4000-8000-0000000000a1'),
+  ('ed000000-0000-4000-8000-0000000000a1', 'b1221000-0000-4000-8000-0000000000ad', 'GD', 'dd000000-0000-4000-8000-0000000000a1');
 
 INSERT INTO public.tournament_group_players (group_id, player_id, jugador_ronda_id) VALUES
   ('e1000000-0000-4000-8000-0000000000a1', 'c1000000-0000-4000-8000-0000000000b1', 'f1000000-0000-4000-8000-0000000000b1'),
@@ -213,7 +223,9 @@ INSERT INTO public.tournament_group_players (group_id, player_id, jugador_ronda_
   ('ea000000-0000-4000-8000-0000000000a1', 'ca000000-0000-4000-8000-0000000000b2', 'fa000000-0000-4000-8000-0000000000b2'),
   ('eb000000-0000-4000-8000-0000000000a1', 'cb000000-0000-4000-8000-0000000000b1', 'fb000000-0000-4000-8000-0000000000b1'),
   ('e1000000-0000-4000-8000-0000000000a1', 'c1000000-0000-4000-8000-0000000000bd', 'f1000000-0000-4000-8000-0000000000bd'),
-  ('e1000000-0000-4000-8000-0000000000a2', 'c1000000-0000-4000-8000-0000000000bd', 'f1000000-0000-4000-8000-0000000000be');
+  ('e1000000-0000-4000-8000-0000000000a2', 'c1000000-0000-4000-8000-0000000000bd', 'f1000000-0000-4000-8000-0000000000be'),
+  ('ed000000-0000-4000-8000-0000000000a1', 'cd000000-0000-4000-8000-0000000000b1', 'fd000000-0000-4000-8000-0000000000b1'),
+  ('ed000000-0000-4000-8000-0000000000a1', 'cd000000-0000-4000-8000-0000000000b3', NULL);
 
 -- a8: tarjetas individuales (rounds). Ronda 1 cerrada para todos; la 2 la abrió startNextRound solo para quienes
 -- estaban aprobados (b1, b3, b4); b2 se retiró al terminar la 1; b3 y b4 se retiraron después, b4 con su tarjeta de
@@ -236,7 +248,12 @@ INSERT INTO public.rounds (tournament_id, player_id, round_number, status) VALUE
   -- ac: la 1 y la 2 cerradas; b2 solo tiene la 1.
   ('b1221000-0000-4000-8000-0000000000ac', 'cc000000-0000-4000-8000-0000000000b1', 1, 'closed'),
   ('b1221000-0000-4000-8000-0000000000ac', 'cc000000-0000-4000-8000-0000000000b1', 2, 'closed'),
-  ('b1221000-0000-4000-8000-0000000000ac', 'cc000000-0000-4000-8000-0000000000b2', 1, 'closed');
+  ('b1221000-0000-4000-8000-0000000000ac', 'cc000000-0000-4000-8000-0000000000b2', 1, 'closed'),
+  -- ad: los dos jugaron la 1; startNextRound abrió la 2 solo para b1 (b2 ya estaba retirado).
+  ('b1221000-0000-4000-8000-0000000000ad', 'cd000000-0000-4000-8000-0000000000b1', 1, 'closed'),
+  ('b1221000-0000-4000-8000-0000000000ad', 'cd000000-0000-4000-8000-0000000000b2', 1, 'closed'),
+  ('b1221000-0000-4000-8000-0000000000ad', 'cd000000-0000-4000-8000-0000000000b3', 1, 'closed'),
+  ('b1221000-0000-4000-8000-0000000000ad', 'cd000000-0000-4000-8000-0000000000b1', 2, 'in_progress');
 -- a8 b5: su tarjeta de la 2 cerrada con los 18 hoyos (b4 la tiene cerrada sin golpes).
 INSERT INTO public.hole_scores (round_id, hole_number, par, gross_score)
 SELECT r.id, h, 4, 5 FROM public.rounds r, generate_series(1, 18) h
@@ -346,6 +363,11 @@ SELECT pg_temp.espera_hint('b1221000-0000-4000-8000-0000000000a4', ARRAY['c40000
   'sin_tarjeta', 'foursome: WD que D13 soltó del grupo y de la tarjeta');
 SELECT pg_temp.espera_hint('b1221000-0000-4000-8000-0000000000a8', ARRAY['c8000000-0000-4000-8000-0000000000b6']::uuid[], NULL,
   'sin_tarjeta', 'dos rondas: WD de antes del inicio, nunca tuvo tarjeta');
+-- Por grupos desde la ronda 2: su `rounds` de la 1 no alcanza si ya no está en un grupo (D13 lo soltó).
+SELECT pg_temp.espera_hint('b1221000-0000-4000-8000-0000000000ad', ARRAY['cd000000-0000-4000-8000-0000000000b2']::uuid[], NULL,
+  'sin_tarjeta', 'foursome de dos rondas, ronda 2: WD que D13 soltó del grupo, con su rounds de la 1');
+SELECT pg_temp.espera_hint('b1221000-0000-4000-8000-0000000000ad', ARRAY['cd000000-0000-4000-8000-0000000000b3']::uuid[], NULL,
+  'sin_tarjeta', 'foursome de dos rondas, ronda 2: en el grupo sin fila enlazada, con su rounds de la 1');
 -- La pareja con uno sin tarjeta tampoco vuelve a medias.
 SELECT pg_temp.espera_hint('b1221000-0000-4000-8000-0000000000a1',
   ARRAY['c1000000-0000-4000-8000-0000000000b1', 'c1000000-0000-4000-8000-0000000000b9']::uuid[], NULL,
