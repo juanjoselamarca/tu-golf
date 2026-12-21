@@ -16,6 +16,8 @@
 --      nadie la reabre entre la lectura del AS y la adjudicación). El AS lo comprueba el servidor con el motor.
 --   5. `adjudicar_por_retiro(cruce, retirado)`: el rival del retirado (WD o DQ) pasa. 'retiro' si se jugó con la
 --      tarjeta (`tarjeta_jugada`), 'walkover' si no. Quien espera rival no se adjudica (`espera-rival`).
+--   6. `completar_enlace_del_cruce(grupo, tarjeta)`: una tarjeta de cruce que se cerró con un jugador sin enlace (armado
+--      cortado y después jugado) se completa, nunca se borra; solo si la fila de cada uno no es ambigua.
 --
 -- Candados en el orden de la llave: `bloquear_llave` → grupos del torneo → filas. SECURITY DEFINER (los guardas
 -- `grupos_fijos_*` miran current_user), search_path vacío, EXECUTE solo service_role.
@@ -270,5 +272,87 @@ END;
 $$;
 REVOKE ALL ON FUNCTION public.adjudicar_por_retiro(uuid, uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.adjudicar_por_retiro(uuid, uuid) TO service_role;
+
+-- ── 6. Completar el enlace de una tarjeta de cruce que se cerró a medio enlazar ─────────────────────────────────
+-- El armado crea las dos filas de la tarjeta, enlaza el grupo y después a cada jugador con su fila. Si se cortó entre
+-- esos pasos y alguien jugó con la tarjeta (no se puede soltar), al cerrarse le falta el enlace de un jugador: su fila
+-- existe, solo no está apuntada. Nunca se borra: se completa, SOLO si no hay ambigüedad. Bajo candado: la tarjeta
+-- sigue enlazada al grupo («resuelto»), el grupo es de 2 («jugadores»), la tarjeta tiene exactamente 2 filas y la ya
+-- enlazada es de esta tarjeta («no-calza»), y cada jugador sin enlace tiene UNA fila suelta que es suya: la de su
+-- usuario, o la única fila suelta sin usuario si es el único sin enlace (el armado solo crea filas para los del grupo,
+-- con el usuario del inscrito). Dos sin enlace sin usuarios que los distingan, o una fila de otro usuario: «ambiguo»,
+-- sin tocar nada (el comité). Ya completo: {completado: true}. Devuelve {completado, motivo}.
+CREATE OR REPLACE FUNCTION public.completar_enlace_del_cruce(p_group_id uuid, p_ronda_id uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_t      uuid;
+  v_ronda  uuid;
+  v_sin    integer;
+  v_n      integer;
+  v_gp     record;
+  v_fila   uuid;
+BEGIN
+  SELECT tournament_id INTO v_t FROM public.tournament_groups WHERE id = p_group_id;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'completar_enlace_del_cruce: el grupo no existe' USING ERRCODE = 'P0002';
+  END IF;
+  PERFORM public.bloquear_llave(v_t);
+  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('grupos:' || v_t::text, 0));
+
+  IF NOT EXISTS (SELECT 1 FROM public.tournament_bracket_matches m WHERE m.group_id = p_group_id) THEN
+    RAISE EXCEPTION 'completar_enlace_del_cruce: el grupo no es de un cruce' USING ERRCODE = 'P0003';
+  END IF;
+  SELECT ronda_libre_id INTO v_ronda FROM public.tournament_groups WHERE id = p_group_id FOR UPDATE;
+  PERFORM 1 FROM public.tournament_group_players gp WHERE gp.group_id = p_group_id ORDER BY gp.player_id FOR UPDATE;
+  IF v_ronda IS DISTINCT FROM p_ronda_id THEN
+    RETURN jsonb_build_object('completado', false, 'motivo', 'resuelto');
+  END IF;
+  PERFORM 1 FROM public.rondas_libres WHERE id = p_ronda_id FOR UPDATE;
+  PERFORM 1 FROM public.ronda_libre_jugadores j WHERE j.ronda_id = p_ronda_id ORDER BY j.id FOR UPDATE;
+
+  SELECT count(*) INTO v_n FROM public.tournament_group_players gp WHERE gp.group_id = p_group_id;
+  IF v_n <> 2 THEN
+    RETURN jsonb_build_object('completado', false, 'motivo', 'jugadores');
+  END IF;
+  SELECT count(*) INTO v_n FROM public.ronda_libre_jugadores j WHERE j.ronda_id = p_ronda_id;
+  IF v_n <> 2 OR EXISTS (
+       SELECT 1 FROM public.tournament_group_players gp
+        WHERE gp.group_id = p_group_id AND gp.jugador_ronda_id IS NOT NULL
+          AND NOT EXISTS (SELECT 1 FROM public.ronda_libre_jugadores j WHERE j.id = gp.jugador_ronda_id AND j.ronda_id = p_ronda_id)) THEN
+    RETURN jsonb_build_object('completado', false, 'motivo', 'no-calza');
+  END IF;
+  SELECT count(*) INTO v_sin FROM public.tournament_group_players gp WHERE gp.group_id = p_group_id AND gp.jugador_ronda_id IS NULL;
+  IF v_sin = 0 THEN
+    RETURN jsonb_build_object('completado', true, 'motivo', null);
+  END IF;
+
+  -- Todo o nada: si un jugador no tiene su fila sin ambigüedad, se deshacen los enlaces que esta llamada ya puso.
+  BEGIN
+    FOR v_gp IN
+      SELECT gp.id, p.user_id FROM public.tournament_group_players gp JOIN public.players p ON p.id = gp.player_id
+       WHERE gp.group_id = p_group_id AND gp.jugador_ronda_id IS NULL ORDER BY gp.player_id
+    LOOP
+      SELECT count(*), min(j.id::text)::uuid INTO v_n, v_fila
+        FROM public.ronda_libre_jugadores j
+       WHERE j.ronda_id = p_ronda_id
+         AND NOT EXISTS (SELECT 1 FROM public.tournament_group_players o WHERE o.group_id = p_group_id AND o.jugador_ronda_id = j.id)
+         AND ((v_gp.user_id IS NOT NULL AND j.user_id = v_gp.user_id) OR (j.user_id IS NULL AND v_sin = 1));
+      IF v_n <> 1 THEN
+        RAISE EXCEPTION 'ambiguo' USING ERRCODE = 'P0004';
+      END IF;
+      UPDATE public.tournament_group_players SET jugador_ronda_id = v_fila WHERE id = v_gp.id;
+    END LOOP;
+  EXCEPTION WHEN SQLSTATE 'P0004' THEN
+    RETURN jsonb_build_object('completado', false, 'motivo', 'ambiguo');
+  END;
+  RETURN jsonb_build_object('completado', true, 'motivo', null);
+END;
+$$;
+REVOKE ALL ON FUNCTION public.completar_enlace_del_cruce(uuid, uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.completar_enlace_del_cruce(uuid, uuid) TO service_role;
 
 NOTIFY pgrst, 'reload schema';

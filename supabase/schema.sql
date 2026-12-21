@@ -2438,6 +2438,76 @@ BEGIN
                             'equipo_creado', v_eq_creado, 'equipo_borrado', v_eq_borrado);
 END;
 $function$;
+CREATE OR REPLACE FUNCTION public.completar_enlace_del_cruce(p_group_id uuid, p_ronda_id uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+DECLARE
+  v_t      uuid;
+  v_ronda  uuid;
+  v_sin    integer;
+  v_n      integer;
+  v_gp     record;
+  v_fila   uuid;
+BEGIN
+  SELECT tournament_id INTO v_t FROM public.tournament_groups WHERE id = p_group_id;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'completar_enlace_del_cruce: el grupo no existe' USING ERRCODE = 'P0002';
+  END IF;
+  PERFORM public.bloquear_llave(v_t);
+  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('grupos:' || v_t::text, 0));
+
+  IF NOT EXISTS (SELECT 1 FROM public.tournament_bracket_matches m WHERE m.group_id = p_group_id) THEN
+    RAISE EXCEPTION 'completar_enlace_del_cruce: el grupo no es de un cruce' USING ERRCODE = 'P0003';
+  END IF;
+  SELECT ronda_libre_id INTO v_ronda FROM public.tournament_groups WHERE id = p_group_id FOR UPDATE;
+  PERFORM 1 FROM public.tournament_group_players gp WHERE gp.group_id = p_group_id ORDER BY gp.player_id FOR UPDATE;
+  IF v_ronda IS DISTINCT FROM p_ronda_id THEN
+    RETURN jsonb_build_object('completado', false, 'motivo', 'resuelto');
+  END IF;
+  PERFORM 1 FROM public.rondas_libres WHERE id = p_ronda_id FOR UPDATE;
+  PERFORM 1 FROM public.ronda_libre_jugadores j WHERE j.ronda_id = p_ronda_id ORDER BY j.id FOR UPDATE;
+
+  SELECT count(*) INTO v_n FROM public.tournament_group_players gp WHERE gp.group_id = p_group_id;
+  IF v_n <> 2 THEN
+    RETURN jsonb_build_object('completado', false, 'motivo', 'jugadores');
+  END IF;
+  SELECT count(*) INTO v_n FROM public.ronda_libre_jugadores j WHERE j.ronda_id = p_ronda_id;
+  IF v_n <> 2 OR EXISTS (
+       SELECT 1 FROM public.tournament_group_players gp
+        WHERE gp.group_id = p_group_id AND gp.jugador_ronda_id IS NOT NULL
+          AND NOT EXISTS (SELECT 1 FROM public.ronda_libre_jugadores j WHERE j.id = gp.jugador_ronda_id AND j.ronda_id = p_ronda_id)) THEN
+    RETURN jsonb_build_object('completado', false, 'motivo', 'no-calza');
+  END IF;
+  SELECT count(*) INTO v_sin FROM public.tournament_group_players gp WHERE gp.group_id = p_group_id AND gp.jugador_ronda_id IS NULL;
+  IF v_sin = 0 THEN
+    RETURN jsonb_build_object('completado', true, 'motivo', null);
+  END IF;
+
+  -- Todo o nada: si un jugador no tiene su fila sin ambigüedad, se deshacen los enlaces que esta llamada ya puso.
+  BEGIN
+    FOR v_gp IN
+      SELECT gp.id, p.user_id FROM public.tournament_group_players gp JOIN public.players p ON p.id = gp.player_id
+       WHERE gp.group_id = p_group_id AND gp.jugador_ronda_id IS NULL ORDER BY gp.player_id
+    LOOP
+      SELECT count(*), min(j.id::text)::uuid INTO v_n, v_fila
+        FROM public.ronda_libre_jugadores j
+       WHERE j.ronda_id = p_ronda_id
+         AND NOT EXISTS (SELECT 1 FROM public.tournament_group_players o WHERE o.group_id = p_group_id AND o.jugador_ronda_id = j.id)
+         AND ((v_gp.user_id IS NOT NULL AND j.user_id = v_gp.user_id) OR (j.user_id IS NULL AND v_sin = 1));
+      IF v_n <> 1 THEN
+        RAISE EXCEPTION 'ambiguo' USING ERRCODE = 'P0004';
+      END IF;
+      UPDATE public.tournament_group_players SET jugador_ronda_id = v_fila WHERE id = v_gp.id;
+    END LOOP;
+  EXCEPTION WHEN SQLSTATE 'P0004' THEN
+    RETURN jsonb_build_object('completado', false, 'motivo', 'ambiguo');
+  END;
+  RETURN jsonb_build_object('completado', true, 'motivo', null);
+END;
+$function$;
 CREATE OR REPLACE FUNCTION public.copa_valores_bloqueados(p_tournament_id uuid)
  RETURNS boolean
  LANGUAGE sql
@@ -7175,6 +7245,7 @@ revoke all on function public.cambiar_anotador_de_grupo(uuid,uuid,uuid) from pub
 revoke all on function public.capitan_de_equipo_guard() from public, anon, authenticated, service_role, postgres;
 revoke all on function public.cleanup_old_e2e_runs() from public, anon, authenticated, service_role, postgres;
 revoke all on function public.colocar_inscrito_en_grupo(uuid,uuid,uuid,jsonb,jsonb,jsonb,jsonb,boolean) from public, anon, authenticated, service_role, postgres;
+revoke all on function public.completar_enlace_del_cruce(uuid,uuid) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.copa_valores_bloqueados(uuid) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.copa_valores_guard() from public, anon, authenticated, service_role, postgres;
 revoke all on function public.course_name_canonical_ordered(text) from public, anon, authenticated, service_role, postgres;
@@ -7586,6 +7657,8 @@ grant EXECUTE on function public.cleanup_old_e2e_runs() to postgres;
 grant EXECUTE on function public.cleanup_old_e2e_runs() to service_role;
 grant EXECUTE on function public.colocar_inscrito_en_grupo(uuid,uuid,uuid,jsonb,jsonb,jsonb,jsonb,boolean) to postgres;
 grant EXECUTE on function public.colocar_inscrito_en_grupo(uuid,uuid,uuid,jsonb,jsonb,jsonb,jsonb,boolean) to service_role;
+grant EXECUTE on function public.completar_enlace_del_cruce(uuid,uuid) to postgres;
+grant EXECUTE on function public.completar_enlace_del_cruce(uuid,uuid) to service_role;
 grant EXECUTE on function public.copa_valores_bloqueados(uuid) to authenticated;
 grant EXECUTE on function public.copa_valores_bloqueados(uuid) to postgres;
 grant EXECUTE on function public.copa_valores_bloqueados(uuid) to service_role;

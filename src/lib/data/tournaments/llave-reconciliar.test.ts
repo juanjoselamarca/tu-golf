@@ -28,7 +28,11 @@ vi.mock('./startTournament', async (importOriginal) => ({
   fetchStartGroups: vi.fn(async () => ({ groups: gruposDelTorneo, error: null })),
 }))
 const mockFijarSi = vi.fn()
-vi.mock('./tabla-si-del-match', () => ({ fijarTablasDeSiDeLosMatches: (...a: unknown[]) => mockFijarSi(...a) }))
+const mockSiAlDia = vi.fn()
+vi.mock('./tabla-si-del-match', () => ({
+  fijarTablasDeSiDeLosMatches: (...a: unknown[]) => mockFijarSi(...a),
+  tablaDeSiDelMatchAlDia: (...a: unknown[]) => mockSiAlDia(...a),
+}))
 /** La tarjeta de cada código: filas en el orden de la tarjeta, estado y el MatchResult que da el motor. */
 let tarjetas: Record<string, { filas: string[]; estado: string; match: Partial<MatchResult> | null }> = {}
 vi.mock('@/lib/data/ronda-libre', () => ({
@@ -91,6 +95,7 @@ beforeEach(() => {
   mockContexto.mockReset().mockResolvedValue({ ronda1: {}, hcpEquipos: null, teesDelTorneo: { tees: 1 } })
   mockMaterializar.mockReset().mockResolvedValue({ ok: true, groupId: 'gF', rondaId: 'rF', jugadorRondaIds: ['x', 'y'] })
   mockFijarSi.mockReset().mockResolvedValue(true)
+  mockSiAlDia.mockReset().mockResolvedValue(true)
 })
 
 const cerrar = (codigo: string, match: Partial<MatchResult> | null) => {
@@ -293,15 +298,73 @@ describe('reconciliarLaLlave', () => {
     })
   })
 
-  it('tarjeta cerrada sin la fila de uno de los dos → el comité, sin lanzar', async () => {
-    tablas.tournament_groups = [
-      { id: 'g0', ronda_libre_id: 'r0', tournament_group_players: [{ player_id: P.uno, jugador_ronda_id: 'f1' }, { player_id: P.cuatro, jugador_ronda_id: null }] },
-      (tablas.tournament_groups as unknown[])[1],
-    ]
+  describe('tarjeta cerrada sin la fila de uno de los dos (armado cortado y después jugado)', () => {
+    const sinEnlace = () => {
+      tablas.tournament_groups = [
+        { id: 'g0', ronda_libre_id: 'r0', tournament_group_players: [{ player_id: P.uno, jugador_ronda_id: 'f1' }, { player_id: P.cuatro, jugador_ronda_id: null }] },
+        (tablas.tournament_groups as unknown[])[1],
+      ]
+      cerrar('T0', ganado('a'))
+    }
+    const completarResponde = (respuesta: { data: unknown; error: unknown }, alCompletar?: () => void) =>
+      rpc.mockImplementation(async (nombre: string) => {
+        if (nombre !== 'completar_enlace_del_cruce') return { data: { cambio: true }, error: null }
+        alCompletar?.()
+        return respuesta
+      })
+
+    it('se completa el enlace (nunca se borra) y avanza con el ganador de la tarjeta releída', async () => {
+      sinEnlace()
+      completarResponde({ data: { completado: true, motivo: null }, error: null }, () => {
+        tablas.tournament_groups = [
+          { id: 'g0', ronda_libre_id: 'r0', tournament_group_players: [{ player_id: P.uno, jugador_ronda_id: 'f1' }, { player_id: P.cuatro, jugador_ronda_id: 'f4' }] },
+          (tablas.tournament_groups as unknown[])[1],
+        ]
+      })
+      const res = await reconciliarLaLlave(svc, 't1')
+      expect(llamadas('completar_enlace_del_cruce')).toEqual([{ p_group_id: 'g0', p_ronda_id: 'r0' }])
+      expect(llamadas('soltar_tarjeta_del_cruce')).toEqual([])
+      expect(llamadas('deshacer_tarjeta_del_cruce')).toEqual([])
+      // La fila 1 de la tarjeta es f4 (el 4): gana el 4, no el 1.
+      expect(llamadas('avanzar_llave')).toEqual([expect.objectContaining({ p_match_id: 'm0', p_ganador: P.cuatro, p_decision: 'jugado' })])
+      expect(res).toMatchObject({ ok: true, avanzados: 1, paraElComite: 0 })
+    })
+
+    it('ambiguo (o la fila suelta es de otro) → el comité, sin avanzar ni lanzar', async () => {
+      const { captureError } = await import('@/lib/error-tracking')
+      vi.mocked(captureError).mockClear()
+      sinEnlace()
+      completarResponde({ data: { completado: false, motivo: 'ambiguo' }, error: null })
+      const res = await reconciliarLaLlave(svc, 't1')
+      expect(llamadas('avanzar_llave')).toEqual([])
+      expect(res).toMatchObject({ ok: true, paraElComite: 1 })
+      expect(captureError).toHaveBeenCalledWith(expect.any(Error), expect.objectContaining({ context: 'llave.reconciliar.tarjeta-cerrada-incompleta', level: 'warning' }))
+    })
+
+    it('resuelto (otra pasada la cambió) → nada, ni comité', async () => {
+      sinEnlace()
+      completarResponde({ data: { completado: false, motivo: 'resuelto' }, error: null })
+      const res = await reconciliarLaLlave(svc, 't1')
+      expect(llamadas('avanzar_llave')).toEqual([])
+      expect(res).toMatchObject({ ok: true, paraElComite: 0 })
+    })
+
+    it('la RPC falla → 500 para reintentar', async () => {
+      sinEnlace()
+      completarResponde({ data: null, error: { code: 'XX000', message: 'boom' } })
+      const res = await reconciliarLaLlave(svc, 't1')
+      expect(llamadas('avanzar_llave')).toEqual([])
+      expect(res).toMatchObject({ ok: false, status: 500 })
+    })
+  })
+
+  it('tarjeta jugada sin la tabla de SI del match → no avanza: el comité', async () => {
     cerrar('T0', ganado('a'))
+    mockSiAlDia.mockResolvedValue(false)
     const res = await reconciliarLaLlave(svc, 't1')
+    expect(mockSiAlDia).toHaveBeenCalledWith(svc, 'r0')
     expect(llamadas('avanzar_llave')).toEqual([])
-    expect(res).toMatchObject({ ok: true, paraElComite: 1 })
+    expect(res).toMatchObject({ ok: true, avanzados: 0, paraElComite: 1 })
   })
 })
 

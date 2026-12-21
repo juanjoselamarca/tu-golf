@@ -10,6 +10,7 @@ import {
   avisoDeTablaDeSi,
   fijarTablasDeSiDeLosMatches,
   refijarTablaDeSiDelInscrito,
+  tablaDeSiDelMatchAlDia,
 } from './tabla-si-del-match'
 
 type Res = { data: unknown; error: unknown }
@@ -121,5 +122,21 @@ describe('fijarTablasDeSiDeLosMatches (P2-c)', () => {
     const { svc } = fakeSvc((op) => (op.tabla === 'rondas_libres' ? { data: null, error: { message: 'x' } } : base(op)))
     expect(await fijarTablasDeSiDeLosMatches(svc, ['r1', 'r2'], ctx)).toBe(false)
     expect(await fijarTablasDeSiDeLosMatches(svc, [], ctx)).toBe(true)
+  })
+})
+
+describe('tablaDeSiDelMatchAlDia (llave: una tarjeta jugada no se re-fija)', () => {
+  it('la carta vigente es la del match → true; otra → false; y nunca escribe', async () => {
+    const alDia = fakeSvc((op) => base(op))
+    expect(await tablaDeSiDelMatchAlDia(alDia.svc, 'r1')).toBe(true)
+    const vieja = fakeSvc((op) => base(op, op.cols === 'si_course_id' ? { rondas_libres: { data: { si_course_id: 'otra-carta' }, error: null } } : {}))
+    expect(await tablaDeSiDelMatchAlDia(vieja.svc, 'r1')).toBe(false)
+    expect([...alDia.ops, ...vieja.ops].some((o) => o.op === 'update')).toBe(false)
+  })
+  it('no es de grupo → true; una lectura que falla lanza (no se toma por «al día»)', async () => {
+    const sinGrupo = fakeSvc((op) => base(op, { tournament_groups: { data: null, error: null } }))
+    expect(await tablaDeSiDelMatchAlDia(sinGrupo.svc, 'r1')).toBe(true)
+    const falla = fakeSvc((op) => base(op, { tournament_groups: { data: null, error: { message: 'boom' } } }))
+    await expect(tablaDeSiDelMatchAlDia(falla.svc, 'r1')).rejects.toBeTruthy()
   })
 })

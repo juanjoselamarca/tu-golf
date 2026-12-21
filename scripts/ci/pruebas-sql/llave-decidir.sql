@@ -13,7 +13,9 @@
 --   · `adjudicar_por_retiro`: espera rival («espera-rival»), inscrito que compite («compite»), los dos retirados
 --     («los-dos»); 'walkover' sin juego en la tarjeta y 'retiro' con juego; el rival pasa al cruce siguiente;
 --   · `soltar_tarjeta_del_cruce` sin `solo_incompleta`: suelta una tarjeta completa y limpia; con golpes, «con-golpes»;
---     `deshacer_tarjeta_del_cruce` (el envoltorio) sobre una completa: «resuelto».
+--     `deshacer_tarjeta_del_cruce` (el envoltorio) sobre una completa: «resuelto»;
+--   · `completar_enlace_del_cruce`: completa el enlace de una tarjeta cerrada sin borrarla cuando la fila de cada uno no
+--     es ambigua (su usuario, o la única suelta sin usuario); ambiguo, fila de otro usuario o tres filas: nada cambia.
 -- Todo corre en una transacción que termina en ROLLBACK.
 
 BEGIN;
@@ -71,7 +73,8 @@ DO $$
 DECLARE f text; v_src text;
 BEGIN
   FOREACH f IN ARRAY ARRAY['public.soltar_tarjeta_del_cruce(uuid,uuid,boolean)', 'public.deshacer_decision_del_cruce(uuid)',
-                           'public.adjudicar_desempate(uuid,uuid,uuid,uuid)', 'public.adjudicar_por_retiro(uuid,uuid)'] LOOP
+                           'public.adjudicar_desempate(uuid,uuid,uuid,uuid)', 'public.adjudicar_por_retiro(uuid,uuid)',
+                           'public.completar_enlace_del_cruce(uuid,uuid)'] LOOP
     IF has_function_privilege('authenticated', f, 'EXECUTE') OR has_function_privilege('anon', f, 'EXECUTE')
        OR NOT has_function_privilege('service_role', f, 'EXECUTE') THEN
       RAISE EXCEPTION 'FALLA: % no es solo de service_role', f;
@@ -87,7 +90,7 @@ BEGIN
       RAISE EXCEPTION 'FALLA: % no toma bloquear_llave antes que los otros candados', f;
     END IF;
   END LOOP;
-  RAISE NOTICE 'OK permisos: 4 funciones solo service_role, DEFINER, search_path fijo, bloquear_llave primero';
+  RAISE NOTICE 'OK permisos: 5 funciones solo service_role, DEFINER, search_path fijo, bloquear_llave primero';
 END $$;
 
 SET LOCAL ROLE authenticated;
@@ -299,6 +302,116 @@ BEGIN
     RAISE EXCEPTION 'FALLA: no soltó la tarjeta completa y limpia (%)', v;
   END IF;
   RAISE NOTICE 'OK soltar completa y limpia -> deshecho, grupo sin enlaces';
+END $$;
+
+-- ── Completar el enlace de una tarjeta cerrada a medio enlazar (torneo 3, como postgres para armar los casos) ──
+-- G31: J31 enlazado a su fila, J34 sin enlace y su fila (con su usuario) suelta. G32: J32 y J33 sin enlace.
+RESET ROLE;
+INSERT INTO auth.users (id, email, raw_user_meta_data)
+SELECT ('a4b00000-0000-4000-8000-00000000013' || n)::uuid, 'j3' || n || '-llave-decidir@prueba.test', jsonb_build_object('name', 'Jugador 3' || n)
+FROM generate_series(1, 4) n;
+INSERT INTO public.tournaments (id, name, slug, organizer_id, date_start, status, bracket_mode) VALUES
+  ('d4b00000-0000-4000-8000-000000000003', 'Llave enlace', 'llave-decidir-3', 'a4b00000-0000-4000-8000-000000000001', current_date, 'in_progress', 'single_elimination');
+INSERT INTO public.players (id, tournament_id, player_name, handicap_at_registration, status, user_id)
+SELECT ('c4b00000-0000-4000-8000-00000000003' || n)::uuid, 'd4b00000-0000-4000-8000-000000000003', 'Jugador 3' || n, n, 'approved',
+       ('a4b00000-0000-4000-8000-00000000013' || n)::uuid
+FROM generate_series(1, 4) n;
+INSERT INTO public.rondas_libres (id, codigo, course_name, fecha, formato_juego, holes, estado)
+SELECT ('d4b10000-0000-4000-8000-00000000003' || n)::uuid, 'LD3' || n, 'Cancha', current_date, 'match_play', 18, 'finalizada'
+FROM generate_series(1, 2) n;
+-- Fila j de la tarjeta n: del jugador n (j = 1) o 5 - n (j = 2). En G31 con su usuario; en G32 sin usuario.
+INSERT INTO public.ronda_libre_jugadores (id, ronda_id, nombre, handicap, scores, user_id)
+SELECT ('f4b10000-0000-4000-8000-0000000003' || n || j)::uuid, ('d4b10000-0000-4000-8000-00000000003' || n)::uuid, 'J', 0, '{"1":4}',
+       CASE WHEN n = 1 THEN ('a4b00000-0000-4000-8000-00000000013' || CASE j WHEN 1 THEN n ELSE 5 - n END)::uuid END
+FROM generate_series(1, 2) n, generate_series(1, 2) j;
+INSERT INTO public.tournament_groups (id, tournament_id, name, ronda_libre_id)
+SELECT ('e4b00000-0000-4000-8000-00000000003' || n)::uuid, 'd4b00000-0000-4000-8000-000000000003', 'G' || n,
+       ('d4b10000-0000-4000-8000-00000000003' || n)::uuid
+FROM generate_series(1, 2) n;
+INSERT INTO public.tournament_group_players (group_id, player_id, jugador_ronda_id)
+SELECT ('e4b00000-0000-4000-8000-00000000003' || n)::uuid,
+       ('c4b00000-0000-4000-8000-00000000003' || CASE j WHEN 1 THEN n ELSE 5 - n END)::uuid,
+       CASE WHEN n = 1 AND j = 1 THEN 'f4b10000-0000-4000-8000-000000000311'::uuid END
+FROM generate_series(1, 2) n, generate_series(1, 2) j;
+INSERT INTO public.tournament_bracket_matches (id, tournament_id, ronda, posicion, player_a_id, siembra_a, player_b_id, siembra_b, group_id)
+SELECT ('f4b00000-0000-4000-8000-00000000003' || p)::uuid, 'd4b00000-0000-4000-8000-000000000003', 1, p,
+       ('c4b00000-0000-4000-8000-00000000003' || (p + 1))::uuid, p + 1,
+       ('c4b00000-0000-4000-8000-00000000003' || (4 - p))::uuid, 4 - p,
+       ('e4b00000-0000-4000-8000-00000000003' || (p + 1))::uuid
+FROM generate_series(0, 1) p;
+
+SET LOCAL ROLE service_role;
+DO $$
+DECLARE v jsonb;
+  g31 constant uuid := 'e4b00000-0000-4000-8000-000000000031'; r31 constant uuid := 'd4b10000-0000-4000-8000-000000000031';
+  g32 constant uuid := 'e4b00000-0000-4000-8000-000000000032'; r32 constant uuid := 'd4b10000-0000-4000-8000-000000000032';
+BEGIN
+  -- Otra tarjeta: «resuelto», sin tocar nada.
+  v := public.completar_enlace_del_cruce(g31, r32);
+  IF (v->>'completado')::boolean OR v->>'motivo' IS DISTINCT FROM 'resuelto' THEN RAISE EXCEPTION 'FALLA: completó con otra tarjeta (%)', v; END IF;
+  -- Uno sin enlace, su fila con su usuario: se completa (y la cerrada no se borra).
+  v := public.completar_enlace_del_cruce(g31, r31);
+  IF NOT (v->>'completado')::boolean
+     OR (SELECT jugador_ronda_id FROM public.tournament_group_players WHERE group_id = g31 AND player_id = 'c4b00000-0000-4000-8000-000000000034')
+        IS DISTINCT FROM 'f4b10000-0000-4000-8000-000000000312'
+     OR (SELECT jugador_ronda_id FROM public.tournament_group_players WHERE group_id = g31 AND player_id = 'c4b00000-0000-4000-8000-000000000031')
+        IS DISTINCT FROM 'f4b10000-0000-4000-8000-000000000311'
+     OR NOT EXISTS (SELECT 1 FROM public.rondas_libres WHERE id = r31 AND estado = 'finalizada') THEN
+    RAISE EXCEPTION 'FALLA: no completó el enlace de la tarjeta cerrada (%)', v;
+  END IF;
+  v := public.completar_enlace_del_cruce(g31, r31);
+  IF NOT (v->>'completado')::boolean THEN RAISE EXCEPTION 'FALLA: la ya completa no responde completado (%)', v; END IF;
+  RAISE NOTICE 'OK completar: otra tarjeta -> resuelto; uno sin enlace -> su fila; ya completa -> completado';
+
+  -- Dos sin enlace y filas sin usuario: ambiguo, y nada cambia (todo o nada).
+  v := public.completar_enlace_del_cruce(g32, r32);
+  IF (v->>'completado')::boolean OR v->>'motivo' IS DISTINCT FROM 'ambiguo'
+     OR EXISTS (SELECT 1 FROM public.tournament_group_players WHERE group_id = g32 AND jugador_ronda_id IS NOT NULL) THEN
+    RAISE EXCEPTION 'FALLA: enlazó a dos sin enlace sin usuarios que los distingan (%)', v;
+  END IF;
+  -- Dos sin enlace, una fila con el usuario de J33 y otra sin usuario: el descarte solo vale con UNO sin enlace (si no,
+  -- dependería del orden en que se miran): ambiguo, sin tocar nada.
+  UPDATE public.ronda_libre_jugadores SET user_id = 'a4b00000-0000-4000-8000-000000000133' WHERE id = 'f4b10000-0000-4000-8000-000000000321';
+  v := public.completar_enlace_del_cruce(g32, r32);
+  IF (v->>'completado')::boolean OR v->>'motivo' IS DISTINCT FROM 'ambiguo'
+     OR EXISTS (SELECT 1 FROM public.tournament_group_players WHERE group_id = g32 AND jugador_ronda_id IS NOT NULL) THEN
+    RAISE EXCEPTION 'FALLA: completó por descarte con dos sin enlace (%)', v;
+  END IF;
+  -- Con usuarios cruzados respecto del orden de las filas: cada uno va a la fila de SU usuario.
+  UPDATE public.ronda_libre_jugadores SET user_id = 'a4b00000-0000-4000-8000-000000000133' WHERE id = 'f4b10000-0000-4000-8000-000000000321';
+  UPDATE public.ronda_libre_jugadores SET user_id = 'a4b00000-0000-4000-8000-000000000132' WHERE id = 'f4b10000-0000-4000-8000-000000000322';
+  v := public.completar_enlace_del_cruce(g32, r32);
+  IF NOT (v->>'completado')::boolean
+     OR (SELECT jugador_ronda_id FROM public.tournament_group_players WHERE group_id = g32 AND player_id = 'c4b00000-0000-4000-8000-000000000032')
+        IS DISTINCT FROM 'f4b10000-0000-4000-8000-000000000322'
+     OR (SELECT jugador_ronda_id FROM public.tournament_group_players WHERE group_id = g32 AND player_id = 'c4b00000-0000-4000-8000-000000000033')
+        IS DISTINCT FROM 'f4b10000-0000-4000-8000-000000000321' THEN
+    RAISE EXCEPTION 'FALLA: no enlazó a cada uno con la fila de su usuario (%)', v;
+  END IF;
+  RAISE NOTICE 'OK completar: dos sin usuarios -> ambiguo sin tocar nada; con usuarios -> cada uno a la suya';
+
+  -- Uno sin enlace y la fila suelta es de OTRO usuario: ambiguo. Sin usuario (por descarte): se completa.
+  UPDATE public.tournament_group_players SET jugador_ronda_id = NULL WHERE group_id = g32 AND player_id = 'c4b00000-0000-4000-8000-000000000033';
+  UPDATE public.ronda_libre_jugadores SET user_id = 'a4b00000-0000-4000-8000-000000000131' WHERE id = 'f4b10000-0000-4000-8000-000000000321';
+  v := public.completar_enlace_del_cruce(g32, r32);
+  IF (v->>'completado')::boolean OR v->>'motivo' IS DISTINCT FROM 'ambiguo' THEN
+    RAISE EXCEPTION 'FALLA: enlazó a un jugador con la fila de otro usuario (%)', v;
+  END IF;
+  UPDATE public.ronda_libre_jugadores SET user_id = NULL WHERE id = 'f4b10000-0000-4000-8000-000000000321';
+  -- Una tercera fila en la tarjeta: no-calza.
+  INSERT INTO public.ronda_libre_jugadores (id, ronda_id, nombre, handicap, scores) VALUES ('f4b10000-0000-4000-8000-000000000329', r32, 'X', 0, '{}');
+  v := public.completar_enlace_del_cruce(g32, r32);
+  IF (v->>'completado')::boolean OR v->>'motivo' IS DISTINCT FROM 'no-calza' THEN
+    RAISE EXCEPTION 'FALLA: completó una tarjeta con tres filas (%)', v;
+  END IF;
+  DELETE FROM public.ronda_libre_jugadores WHERE id = 'f4b10000-0000-4000-8000-000000000329';
+  v := public.completar_enlace_del_cruce(g32, r32);
+  IF NOT (v->>'completado')::boolean
+     OR (SELECT jugador_ronda_id FROM public.tournament_group_players WHERE group_id = g32 AND player_id = 'c4b00000-0000-4000-8000-000000000033')
+        IS DISTINCT FROM 'f4b10000-0000-4000-8000-000000000321' THEN
+    RAISE EXCEPTION 'FALLA: no completó por descarte con la única fila suelta sin usuario (%)', v;
+  END IF;
+  RAISE NOTICE 'OK completar: fila de otro usuario -> ambiguo; tres filas -> no-calza; única suelta sin usuario -> completa';
 END $$;
 
 RESET ROLE;

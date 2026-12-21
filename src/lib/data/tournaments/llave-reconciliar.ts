@@ -11,6 +11,8 @@
 //     `ganadorDelMatchJugado`, la cadena de la copa). Con ganador, `avanzar_llave` (decisión 'jugado', el texto del
 //     resultado: «4&3», «1 UP»). AS al último hoyo o cerrada sin terminar: queda para el comité (D1), nunca aquí.
 //     Con `auditar`, también relee los cruces ya avanzados de esas tarjetas y deshace lo que la tarjeta ya no respalda.
+//     A una tarjeta cerrada a medio enlazar se le completa el enlace (`completar_enlace_del_cruce`), nunca se borra. Una
+//     jugada sin la tabla de SI del match (`tablaDeSiDelMatchAlDia`) no avanza sola: el comité.
 // 1b. Cada cruce listo con UN jugador retirado (WD/DQ): `adjudicar_por_retiro` (walkover si su tarjeta no tiene
 //     juego, retiro si lo tiene). Los dos retirados: el comité. El retiro adjudica en el acto, también desde /api/game.
 //  2. Cada cruce listo para jugarse sin grupo: `crear_grupo_del_cruce` (bajo `bloquear_llave`, idempotente).
@@ -43,7 +45,7 @@ import { leerTorneoParaMaterializar } from './leer-para-iniciar'
 import { leerContextoDeMaterializar, materializarGrupoDelTorneo, type ContextoDeMaterializar } from './materializar-grupo'
 import { fetchStartGroups, gruposSinTarjeta, START_PLAYER_SELECT, type StartGroup, type StartPlayer } from './startTournament'
 import { grupoEnlazadoIncompleto } from './motivo-para-no-iniciar'
-import { fijarTablasDeSiDeLosMatches } from './tabla-si-del-match'
+import { fijarTablasDeSiDeLosMatches, tablaDeSiDelMatchAlDia } from './tabla-si-del-match'
 
 export const MENSAJE_RECONCILIAR_ERROR = 'No se pudo poner al día la llave. Intenta de nuevo.'
 
@@ -186,17 +188,20 @@ export async function reconciliarLaLlave(
       if (!tarjeta || !esRondaCerrada(tarjeta.estado)) continue
       if (c.ganador && !auditar.has(tarjeta.rondaId)) continue
       const donde = { ronda: c.ronda, posicion: c.posicion }
-      // Un jugador sin su fila (armado cortado y después jugado: no se pudo soltar) no da un match: el comité.
-      if (tarjeta.playerDeFila.size !== 2) {
-        alComite('tarjeta-cerrada-incompleta', 'la tarjeta cerrada del cruce no tiene la fila de los dos jugadores', donde)
-        continue
-      }
       try {
-        const { resultado, texto } = await resultadoDeLaTarjeta(svc, c, tarjeta)
-        if (c.ganador) {
-          if (resultado?.estado === 'ganado' && resultado.ganador === c.ganador) continue
-          if (!(await deshacerDecision(svc, c, fallo, alComite))) continue
+        // Un jugador sin su fila (armado cortado y después jugado: no se pudo soltar): se completa el enlace, nunca se
+        // borra; si no se puede sin ambigüedad, el comité.
+        const deLaTarjeta = tarjeta.playerDeFila.size === 2 ? tarjeta : await completarElEnlace(svc, c.groupId as string, tarjeta, fallo, alComite, donde)
+        if (!deLaTarjeta) continue
+        const { resultado, texto } = await resultadoDeLaTarjeta(svc, c, deLaTarjeta)
+        if (c.ganador && resultado?.estado === 'ganado' && resultado.ganador === c.ganador) continue
+        // Una tarjeta jugada sin la tabla de SI del match (el armado se cortó antes de fijarla, o no se pudo fijar y ya
+        // tenía golpes) no se re-fija: cambiarle la SI reescribe el resultado. El ganador no es seguro: el comité.
+        if (resultado?.estado === 'ganado' && !(await tablaDeSiDelMatchAlDia(svc, deLaTarjeta.rondaId))) {
+          alComite('tabla-si-de-la-ronda', 'la tarjeta del cruce se jugó sin la tabla de SI del match', donde)
+          continue
         }
+        if (c.ganador && !(await deshacerDecision(svc, c, fallo, alComite))) continue
         if (resultado?.estado !== 'ganado') {
           if (resultado) r.paraElComite++
           continue
@@ -316,6 +321,40 @@ async function leerInscritos(svc: SupabaseClient, torneoId: string): Promise<Sta
   const { data, error } = await svc.from('players').select(START_PLAYER_SELECT).eq('tournament_id', torneoId)
   if (error) throw new Error(error.message)
   return (data ?? []) as unknown as StartPlayer[]
+}
+
+/**
+ * Completa el enlace de una tarjeta de cruce cerrada a la que le falta la fila de un jugador (`completar_enlace_del_cruce`,
+ * bajo `bloquear_llave`: solo si la fila de cada uno no es ambigua). Devuelve la tarjeta releída con sus dos filas, o
+ * null si no se pudo: «resuelto» (otra pasada la cambió; la próxima la ve como es), lo demás al comité y un error de
+ * la RPC como falla de la pasada.
+ */
+async function completarElEnlace(
+  svc: SupabaseClient,
+  groupId: string,
+  tarjeta: TarjetaDelGrupo,
+  fallo: (context: string, err: unknown, extra?: Record<string, unknown>) => void,
+  alComite: (context: string, mensaje: string, extra: Record<string, unknown>) => void,
+  donde: Record<string, unknown>,
+): Promise<TarjetaDelGrupo | null> {
+  const { data, error } = await rpcDeLaLlave(() => svc.rpc('completar_enlace_del_cruce', { p_group_id: groupId, p_ronda_id: tarjeta.rondaId }))
+  if (error) {
+    fallo('completar-enlace', error, donde)
+    return null
+  }
+  const { completado, motivo } = (data ?? {}) as { completado?: boolean; motivo?: string | null }
+  if (!completado) {
+    if (motivo !== 'resuelto') {
+      alComite('tarjeta-cerrada-incompleta', `la tarjeta cerrada del cruce no tiene la fila de los dos jugadores y no se puede completar: ${motivo ?? 'sin respuesta'}`, { ...donde, motivo })
+    }
+    return null
+  }
+  const releida = (await leerTarjetasDeLosGrupos(svc, [groupId])).get(groupId)
+  if (!releida || releida.rondaId !== tarjeta.rondaId || releida.playerDeFila.size !== 2) {
+    fallo('completar-enlace', new Error('la tarjeta completada no se releyó con sus dos filas'), donde)
+    return null
+  }
+  return releida
 }
 
 /**

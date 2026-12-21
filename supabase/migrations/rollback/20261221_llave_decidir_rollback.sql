@@ -3,6 +3,7 @@
 -- funciones nuevas. Sin datos que deshacer: la migración no escribe filas.
 BEGIN;
 
+DROP FUNCTION IF EXISTS public.completar_enlace_del_cruce(uuid, uuid);
 DROP FUNCTION IF EXISTS public.adjudicar_por_retiro(uuid, uuid);
 DROP FUNCTION IF EXISTS public.adjudicar_desempate(uuid, uuid, uuid, uuid);
 DROP FUNCTION IF EXISTS public.deshacer_decision_del_cruce(uuid);
