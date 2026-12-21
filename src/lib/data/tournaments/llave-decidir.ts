@@ -106,3 +106,28 @@ export async function decidirCruce(
   const alDia = await reconciliarLaLlave(svc, torneo.id)
   return { ok: true, cambio, llaveAlDia: alDia.ok }
 }
+
+/** El cruce de la llave embebido en la lectura de un grupo (`tournament_groups → tournament_bracket_matches`). */
+export type CruceDelGrupo = { id: string; ganador_player_id: string | null; decision: string | null }
+
+/** Lo que se embebe en la lectura de un grupo para saber si su tarjeta decidió un cruce (`deshacerLaDecisionAlReabrir`). */
+export const CRUCE_DEL_GRUPO_EMBED = 'tournament_bracket_matches(id, ganador_player_id, decision)'
+
+/**
+ * Reabrir la tarjeta de un cruce que ya avanzó: el resultado que la tarjeta decidió ('jugado', o el desempate atado a
+ * ella) se deshace, solo si el match siguiente no tiene juego (`deshacer_decision_del_cruce`: P0003 si ya lo tiene).
+ * Walkover y retiro no: la adjudicación manda sobre los golpes. Al cerrarse de nuevo la tarjeta, la llave avanza con
+ * el resultado corregido. Quien llama ya reabrió la tarjeta (así ninguna reconciliación la ve cerrada sin ganador y la
+ * vuelve a avanzar con el resultado viejo) y la vuelve a cerrar si esto responde 'siguiente-jugado'. Lanza si la base falla.
+ */
+export async function deshacerLaDecisionAlReabrir(
+  svc: SupabaseClient,
+  cruce: CruceDelGrupo | null,
+): Promise<'sin-cambio' | 'deshecha' | 'siguiente-jugado'> {
+  if (!cruce?.ganador_player_id || (cruce.decision !== 'jugado' && cruce.decision !== 'desempate')) return 'sin-cambio'
+  const { data, error } = await rpcDeLaLlave(() => svc.rpc('deshacer_decision_del_cruce', { p_match_id: cruce.id }))
+  if (error?.code === 'P0003') return 'siguiente-jugado'
+  if (error) throw new Error(error.message ?? 'deshacer_decision_del_cruce falló')
+  // La tarjeta del siguiente tiene datos asociados: tampoco se puede soltar, igual que si se hubiera jugado.
+  return (data as { motivo?: string | null } | null)?.motivo === 'con-datos' ? 'siguiente-jugado' : 'deshecha'
+}

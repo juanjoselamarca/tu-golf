@@ -6,6 +6,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { after } from 'next/server'
 import { avanzarLlaveTrasCerrarTarjetas } from './llave-reconciliar'
+import { CRUCE_DEL_GRUPO_EMBED, deshacerLaDecisionAlReabrir, type CruceDelGrupo } from './llave-decidir'
+import { esTablaAusente } from '@/lib/data/pg-errors'
 import { start } from 'workflow/api'
 import { captureError } from '@/lib/error-tracking'
 import { pushRoundUpdate } from '@/lib/push/round-update'
@@ -204,9 +206,24 @@ async function reabrirRondasLibres(supabase: SupabaseClient, rondaIds: readonly 
 /**
  * Qué pasó al reabrir la tarjeta de un grupo: `reabierta`; `ya_en_curso` (no estaba finalizada: un doble toque o un
  * reintento tras «Sin señal», no se escribió nada); `sin_tarjeta` (el grupo no es de ese torneo, o no tiene tarjeta);
- * `torneo_cerrado` (el torneo dejó de estar en juego mientras se reabría: la tarjeta volvió a quedar finalizada).
+ * `torneo_cerrado` (el torneo dejó de estar en juego mientras se reabría: la tarjeta volvió a quedar finalizada);
+ * `siguiente_jugado` (llave de match play: el resultado de esta tarjeta ya llevó al ganador a un match que se empezó a
+ * jugar; la tarjeta volvió a quedar finalizada y la corrección la decide el comité).
  */
-export type ResultadoReabrirTarjeta = 'reabierta' | 'ya_en_curso' | 'sin_tarjeta' | 'torneo_cerrado'
+export type ResultadoReabrirTarjeta = 'reabierta' | 'ya_en_curso' | 'sin_tarjeta' | 'torneo_cerrado' | 'siguiente_jugado'
+
+/** El grupo con su cruce de la llave en la misma consulta; base sin la llave (relación o tabla ausente) → sin cruce. */
+async function leerGrupoParaReabrir(supabase: SupabaseClient, tournamentId: string, grupoId: string) {
+  const leer = (columnas: string) => supabase
+    .from('tournament_groups')
+    .select(columnas)
+    .eq('id', grupoId)
+    .eq('tournament_id', tournamentId)
+    .maybeSingle()
+  const con = await leer(`ronda_libre_id, ${CRUCE_DEL_GRUPO_EMBED}`)
+  const sinLlave = con.error && (con.error.code === 'PGRST200' || esTablaAusente(con.error))
+  return sinLlave ? leer('ronda_libre_id') : con
+}
 
 /**
  * Reabre SOLO la tarjeta (ronda libre) de un grupo del torneo, para corregirla con el torneo en juego sin reabrir las
@@ -218,15 +235,21 @@ export async function reabrirTarjetaDelGrupo(
   tournamentId: string,
   grupoId: string,
 ): Promise<ResultadoReabrirTarjeta> {
-  const { data: grupo, error: gErr } = await supabase
-    .from('tournament_groups')
-    .select('ronda_libre_id')
-    .eq('id', grupoId)
-    .eq('tournament_id', tournamentId)
-    .maybeSingle()
+  const { data: grupo, error: gErr } = await leerGrupoParaReabrir(supabase, tournamentId, grupoId)
   if (gErr) throw new Error(gErr.message)
-  const rondaId = (grupo as { ronda_libre_id: string | null } | null)?.ronda_libre_id ?? null
+  const fila = grupo as unknown as { ronda_libre_id: string | null; tournament_bracket_matches?: CruceDelGrupo | CruceDelGrupo[] | null } | null
+  const rondaId = fila?.ronda_libre_id ?? null
   if (!rondaId) return 'sin_tarjeta'
+  const cruces = fila?.tournament_bracket_matches
+  const cruce = (Array.isArray(cruces) ? cruces[0] : cruces) ?? null
+  const volverACerrar = async () => {
+    const { error: vErr } = await supabase
+      .from('rondas_libres')
+      .update({ estado: RONDA_FINALIZADA })
+      .eq('id', rondaId)
+      .eq('estado', RONDA_EN_CURSO)
+    if (vErr) throw new Error(vErr.message)
+  }
 
   const reabiertas = await reabrirRondasLibres(supabase, [rondaId])
   if (reabiertas.length > 0) {
@@ -239,14 +262,23 @@ export async function reabrirTarjetaDelGrupo(
       .eq('id', tournamentId)
       .maybeSingle()
     if (tErr) throw new Error(tErr.message)
-    if ((torneo as { status: string } | null)?.status === 'in_progress') return 'reabierta'
-    const { error: vErr } = await supabase
-      .from('rondas_libres')
-      .update({ estado: RONDA_FINALIZADA })
-      .eq('id', rondaId)
-      .eq('estado', RONDA_EN_CURSO)
-    if (vErr) throw new Error(vErr.message)
-    return 'torneo_cerrado'
+    if ((torneo as { status: string } | null)?.status !== 'in_progress') {
+      await volverACerrar()
+      return 'torneo_cerrado'
+    }
+    // Llave de match play: el resultado que esta tarjeta decidió se deshace (si el siguiente no se jugó todavía).
+    let decision: Awaited<ReturnType<typeof deshacerLaDecisionAlReabrir>>
+    try {
+      decision = await deshacerLaDecisionAlReabrir(supabase, cruce)
+    } catch (e) {
+      await volverACerrar()
+      throw e
+    }
+    if (decision === 'siguiente-jugado') {
+      await volverACerrar()
+      return 'siguiente_jugado'
+    }
+    return 'reabierta'
   }
 
   // Nada que reabrir: ya estaba en curso, o la ronda ya no está.

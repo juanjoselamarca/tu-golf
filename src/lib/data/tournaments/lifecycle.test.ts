@@ -16,6 +16,11 @@ vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn(async () => undefin
 vi.mock('@/lib/push/round-update', () => ({ pushRoundUpdate: vi.fn(async () => undefined) }))
 vi.mock('@/lib/push/tournament-update', () => ({ pushTournamentFinal: vi.fn(async () => undefined) }))
 vi.mock('./llave-reconciliar', () => ({ avanzarLlaveTrasCerrarTarjetas: vi.fn(async () => undefined) }))
+const mockDeshacerAlReabrir = vi.fn()
+vi.mock('./llave-decidir', () => ({
+  CRUCE_DEL_GRUPO_EMBED: 'tournament_bracket_matches(id, ganador_player_id, decision)',
+  deshacerLaDecisionAlReabrir: (...a: unknown[]) => mockDeshacerAlReabrir(...a),
+}))
 vi.mock('./recalculate-indices', () => ({ recalculateIndicesWorkflow: vi.fn(), recalculateIndices: vi.fn(async () => undefined) }))
 
 const mockFrom = vi.fn()
@@ -362,6 +367,61 @@ describe('reabrirTarjetaDelGrupo', () => {
       rondas_libres: [makeBuilder({ data: [], error: null }), makeBuilder({ data: null, error: null })],
     })
     await expect(reabrirTarjetaDelGrupo(mockSupabase, 't1', 'g1')).resolves.toBe('sin_tarjeta')
+  })
+
+  describe('llave de match play: la tarjeta de un cruce que ya avanzó', () => {
+    const cruce = { id: 'm0', ganador_player_id: 'p1', decision: 'jugado' }
+    beforeEach(() => { mockDeshacerAlReabrir.mockReset().mockResolvedValue('deshecha') })
+
+    it('el grupo y su cruce se leen en UNA consulta; se reabre y después se deshace la decisión', async () => {
+      const grupo = makeBuilder({ data: { ronda_libre_id: 'r1', tournament_bracket_matches: [cruce] }, error: null })
+      tablasEnCola({
+        tournament_groups: [grupo],
+        rondas_libres: [makeBuilder({ data: [{ id: 'r1' }], error: null })],
+        tournaments: [makeBuilder({ data: { status: 'in_progress' }, error: null })],
+      })
+      await expect(reabrirTarjetaDelGrupo(mockSupabase, 't1', 'g1')).resolves.toBe('reabierta')
+      expect(grupo.select).toHaveBeenCalledWith('ronda_libre_id, tournament_bracket_matches(id, ganador_player_id, decision)')
+      expect(mockDeshacerAlReabrir).toHaveBeenCalledWith(mockSupabase, cruce)
+    })
+
+    it('el match siguiente ya se jugó → la tarjeta vuelve a finalizada y responde siguiente_jugado', async () => {
+      mockDeshacerAlReabrir.mockResolvedValue('siguiente-jugado')
+      const vuelta = makeBuilder({ error: null })
+      tablasEnCola({
+        tournament_groups: [makeBuilder({ data: { ronda_libre_id: 'r1', tournament_bracket_matches: cruce }, error: null })],
+        rondas_libres: [makeBuilder({ data: [{ id: 'r1' }], error: null }), vuelta],
+        tournaments: [makeBuilder({ data: { status: 'in_progress' }, error: null })],
+      })
+      await expect(reabrirTarjetaDelGrupo(mockSupabase, 't1', 'g1')).resolves.toBe('siguiente_jugado')
+      expect(vuelta.update).toHaveBeenCalledWith({ estado: 'finalizada' })
+      expect(vuelta.eq).toHaveBeenCalledWith('estado', 'en_curso')
+    })
+
+    it('deshacer falla → la tarjeta vuelve a finalizada y lanza (nunca abierta con el ganador viejo avanzado)', async () => {
+      mockDeshacerAlReabrir.mockRejectedValue(new Error('caída'))
+      const vuelta = makeBuilder({ error: null })
+      tablasEnCola({
+        tournament_groups: [makeBuilder({ data: { ronda_libre_id: 'r1', tournament_bracket_matches: cruce }, error: null })],
+        rondas_libres: [makeBuilder({ data: [{ id: 'r1' }], error: null }), vuelta],
+        tournaments: [makeBuilder({ data: { status: 'in_progress' }, error: null })],
+      })
+      await expect(reabrirTarjetaDelGrupo(mockSupabase, 't1', 'g1')).rejects.toThrow('caída')
+      expect(vuelta.update).toHaveBeenCalledWith({ estado: 'finalizada' })
+    })
+
+    it('base sin la relación con los cruces (PGRST200) → relee sin ella y reabre como siempre', async () => {
+      const sinRelacion = makeBuilder({ data: null, error: { code: 'PGRST200', message: 'no relationship' } })
+      const plano = makeBuilder({ data: { ronda_libre_id: 'r1' }, error: null })
+      tablasEnCola({
+        tournament_groups: [sinRelacion, plano],
+        rondas_libres: [makeBuilder({ data: [{ id: 'r1' }], error: null })],
+        tournaments: [makeBuilder({ data: { status: 'in_progress' }, error: null })],
+      })
+      await expect(reabrirTarjetaDelGrupo(mockSupabase, 't1', 'g1')).resolves.toBe('reabierta')
+      expect(plano.select).toHaveBeenCalledWith('ronda_libre_id')
+      expect(mockDeshacerAlReabrir).toHaveBeenCalledWith(mockSupabase, null)
+    })
   })
 
   it('propaga el error de la base (lectura del grupo o update)', async () => {

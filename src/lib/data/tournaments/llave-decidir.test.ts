@@ -19,7 +19,7 @@ vi.mock('./llave-reconciliar', () => ({
   rpcDeLaLlave: (llamar: () => unknown) => llamar(),
 }))
 
-import { decidirCruce, MENSAJES_DECIDIR } from './llave-decidir'
+import { decidirCruce, deshacerLaDecisionAlReabrir, MENSAJES_DECIDIR } from './llave-decidir'
 
 const rpc = vi.fn()
 const svc = { rpc } as unknown as SupabaseClient
@@ -162,5 +162,32 @@ describe('decidirCruce: deshacer', () => {
     rpc.mockResolvedValueOnce({ data: { cambio: false, grupo_descartado: null, motivo: 'con-datos' }, error: null })
     expect(await decidirCruce(svc, torneo, deshacer, 'org')).toEqual({ ok: false, status: 409, error: MENSAJES_DECIDIR.conDatos })
     expect(mockReconciliar).not.toHaveBeenCalled()
+  })
+})
+
+describe('deshacerLaDecisionAlReabrir', () => {
+  it('sin cruce, sin ganador, walkover, retiro o bye → nada (la adjudicación manda sobre los golpes)', async () => {
+    for (const c of [null, { id: 'm0', ganador_player_id: null, decision: null }, ...['walkover', 'retiro', 'bye'].map((d) => ({ id: 'm0', ganador_player_id: A, decision: d }))]) {
+      expect(await deshacerLaDecisionAlReabrir(svc, c)).toBe('sin-cambio')
+    }
+    expect(rpc).not.toHaveBeenCalled()
+  })
+
+  it('jugado o desempate → deshacer_decision_del_cruce', async () => {
+    for (const decision of ['jugado', 'desempate']) {
+      rpc.mockClear()
+      expect(await deshacerLaDecisionAlReabrir(svc, { id: 'm0', ganador_player_id: A, decision })).toBe('deshecha')
+      expect(rpc).toHaveBeenCalledWith('deshacer_decision_del_cruce', { p_match_id: 'm0' })
+    }
+  })
+
+  it('P0003 o con-datos → siguiente-jugado; otro error → lanza', async () => {
+    const jugado = { id: 'm0', ganador_player_id: A, decision: 'jugado' }
+    rpc.mockResolvedValueOnce({ data: null, error: { code: 'P0003', message: 'x' } })
+    expect(await deshacerLaDecisionAlReabrir(svc, jugado)).toBe('siguiente-jugado')
+    rpc.mockResolvedValueOnce({ data: { cambio: false, motivo: 'con-datos' }, error: null })
+    expect(await deshacerLaDecisionAlReabrir(svc, jugado)).toBe('siguiente-jugado')
+    rpc.mockResolvedValueOnce({ data: null, error: { code: 'XX000', message: 'caída' } })
+    await expect(deshacerLaDecisionAlReabrir(svc, jugado)).rejects.toThrow('caída')
   })
 })
