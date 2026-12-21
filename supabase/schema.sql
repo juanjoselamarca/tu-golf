@@ -2855,7 +2855,9 @@ BEGIN
   IF NOT public.adjudicacion_automatica_en_contra(v_m.decision, v_m.decidido_por, v_m.ganador_player_id, p_jugador) THEN
     -- Lo decidió el comité («comite»: no se toca) o no lo perdió por un retiro automático («sin-adjudicacion»).
     RETURN jsonb_build_object('cambio', false, 'grupo_descartado', NULL,
-                              'motivo', CASE WHEN v_m.decidido_por IS NOT NULL THEN 'comite' ELSE 'sin-adjudicacion' END);
+                              'motivo', CASE WHEN v_m.decidido_por IS NOT NULL AND v_m.decision IN ('walkover', 'retiro')
+                                                 AND v_m.ganador_player_id IS DISTINCT FROM p_jugador
+                                            THEN 'comite' ELSE 'sin-adjudicacion' END);
   END IF;
   SELECT status INTO v_status FROM public.players WHERE id = p_jugador FOR SHARE;
   IF v_status IS DISTINCT FROM 'approved' THEN

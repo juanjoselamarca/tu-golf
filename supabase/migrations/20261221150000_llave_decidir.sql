@@ -484,9 +484,11 @@ BEGIN
     RAISE EXCEPTION 'deshacer_adjudicacion_por_retiro: el jugador no juega este cruce' USING ERRCODE = '22023';
   END IF;
   IF NOT public.adjudicacion_automatica_en_contra(v_m.decision, v_m.decidido_por, v_m.ganador_player_id, p_jugador) THEN
-    -- Lo decidió el comité («comite»: no se toca) o no lo perdió por un retiro automático («sin-adjudicacion»).
+    -- «comite»: un walkover/retiro en su contra que adjudicó el comité (no se toca). «sin-adjudicacion»: cualquier otro.
     RETURN jsonb_build_object('cambio', false, 'grupo_descartado', NULL,
-                              'motivo', CASE WHEN v_m.decidido_por IS NOT NULL THEN 'comite' ELSE 'sin-adjudicacion' END);
+                              'motivo', CASE WHEN v_m.decidido_por IS NOT NULL AND v_m.decision IN ('walkover', 'retiro')
+                                                 AND v_m.ganador_player_id IS DISTINCT FROM p_jugador
+                                            THEN 'comite' ELSE 'sin-adjudicacion' END);
   END IF;
   SELECT status INTO v_status FROM public.players WHERE id = p_jugador FOR SHARE;
   IF v_status IS DISTINCT FROM 'approved' THEN

@@ -340,6 +340,8 @@ describe('deshacerAdjudicacionesPorRetiro (deshacer «Se retiró»)', () => {
     expect(filtroDelCruce).toHaveBeenCalledWith(`player_a_id.eq.${A},player_b_id.eq.${A}`)
   })
 
+  // Defensivo: en eliminación simple quien pierde sale de la llave, así que esta forma no ocurre en una llave real;
+  // fija que el recorrido no dependa de la forma del cuadro.
   it('recorre todos sus cruces, no solo el último: el walkover automático de una ronda anterior también se deshace', async () => {
     crucesDelJugador = { data: [
       { id: 'm2', ronda: 2, ganador_player_id: null, decision: null, decidido_por: null },
