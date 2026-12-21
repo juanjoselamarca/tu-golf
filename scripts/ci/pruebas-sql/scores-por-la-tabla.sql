@@ -5,7 +5,9 @@
 -- mismo que la RPC upsert_ronda_libre_scores:
 --   · golpes inválidos (fuera de 1..20, clave no canónica, no entero, no número) → P0004;
 --   · ronda finalizada → P0002 RONDA_FINALIZED;
---   · un INSERT con golpes inválidos → P0004.
+--   · un INSERT con golpes inválidos → P0004; un INSERT con golpes en ronda finalizada → P0002;
+--   · mover una tarjeta de ronda (UPDATE de ronda_id) → P0003;
+--   · el diff de UPDATE es por igualdad del valor; la ronda se lee FOR SHARE.
 -- Controles positivos: golpes válidos, CONCEDE (-1) y borrar un hoyo siguen pasando por la tabla; un INSERT con `{}`
 -- (crear un jugador) pasa; service_role escribe la ronda finalizada (endpoints del servidor, E2E).
 -- Sin la migración, los casos negativos escribían la fila sin error.
@@ -22,11 +24,17 @@ INSERT INTO public.rondas_libres (id, codigo, course_name, fecha, creador_id, fo
   ('d2140000-0000-4000-8000-000000000001', 'TABLA1', 'Cancha', current_date,
    'a2140000-0000-4000-8000-000000000001', 'stroke_play', 18, 'en_curso'),
   ('d2140000-0000-4000-8000-000000000002', 'TABLA2', 'Cancha', current_date,
-   'a2140000-0000-4000-8000-000000000001', 'stroke_play', 18, 'finalizada');
+   'a2140000-0000-4000-8000-000000000001', 'stroke_play', 18, 'finalizada'),
+  ('d2140000-0000-4000-8000-000000000003', 'TABLA3', 'Cancha', current_date,
+   'a2140000-0000-4000-8000-000000000001', 'stroke_play', 18, 'en_curso');
 
 INSERT INTO public.ronda_libre_jugadores (id, ronda_id, nombre, scores) VALUES
   ('e2140000-0000-4000-8000-000000000001', 'd2140000-0000-4000-8000-000000000001', 'En curso', '{"1": 5}'::jsonb),
-  ('e2140000-0000-4000-8000-000000000002', 'd2140000-0000-4000-8000-000000000002', 'Cerrada', '{"1": 5}'::jsonb);
+  ('e2140000-0000-4000-8000-000000000002', 'd2140000-0000-4000-8000-000000000002', 'Cerrada', '{"1": 5}'::jsonb),
+  -- Dato viejo inválido (solo postgres lo deja): un arreglo en el hoyo 2, para el diff por igualdad (P2-3).
+  ('e2140000-0000-4000-8000-000000000003', 'd2140000-0000-4000-8000-000000000001', 'Viejo', '{"1": 5, "2": [4, 5]}'::jsonb),
+  -- Tarjeta de una ronda que nadie más toca en la prueba: para ver que la guardia bloquea la ronda (P2-2).
+  ('e2140000-0000-4000-8000-000000000004', 'd2140000-0000-4000-8000-000000000003', 'Bloqueo', '{}'::jsonb);
 
 -- ── El creador de las dos rondas ─────────────────────────────────────────────────────────────────────────────
 SET LOCAL ROLE authenticated;
@@ -120,6 +128,66 @@ BEGIN
   RAISE NOTICE 'OK en ronda finalizada se editan otras columnas y los mismos golpes no cuentan como cambio';
 END $$;
 
+-- ── 2ª vuelta (revisión Fable 21-dic) ───────────────────────────────────────────────────────────────────────────
+-- P1-a: mover una tarjeta de ronda por la tabla (a una cerrada o a una en curso) -> P0003, aunque gestione ambas.
+DO $$
+BEGIN
+  UPDATE public.ronda_libre_jugadores SET ronda_id = 'd2140000-0000-4000-8000-000000000002'
+   WHERE id = 'e2140000-0000-4000-8000-000000000001';
+  RAISE EXCEPTION 'FALLA: el creador movió por la tabla una tarjeta a una ronda finalizada';
+EXCEPTION WHEN SQLSTATE 'P0003' THEN RAISE NOTICE 'OK mover tarjeta a ronda cerrada por la tabla -> P0003';
+END $$;
+
+DO $$
+BEGIN
+  UPDATE public.ronda_libre_jugadores SET ronda_id = 'd2140000-0000-4000-8000-000000000003', scores = scores
+   WHERE id = 'e2140000-0000-4000-8000-000000000001';
+  RAISE EXCEPTION 'FALLA: el creador movió por la tabla una tarjeta entre rondas en curso';
+EXCEPTION WHEN SQLSTATE 'P0003' THEN RAISE NOTICE 'OK mover tarjeta entre rondas en curso por la tabla -> P0003';
+END $$;
+
+DO $$
+DECLARE n integer;
+BEGIN
+  UPDATE public.ronda_libre_jugadores SET ronda_id = ronda_id, nombre = 'Mismo ronda_id'
+   WHERE id = 'e2140000-0000-4000-8000-000000000002';
+  GET DIAGNOSTICS n = ROW_COUNT;
+  IF n <> 1 THEN RAISE EXCEPTION 'FALLA: reescribir el mismo ronda_id se rechazó (% filas)', n; END IF;
+  RAISE NOTICE 'OK reescribir el mismo ronda_id no es moverla';
+END $$;
+
+-- P2-1: INSERT con golpes en una ronda finalizada -> P0002; sin golpes ({} o NULL) pasa.
+DO $$
+BEGIN
+  INSERT INTO public.ronda_libre_jugadores (ronda_id, nombre, scores)
+  VALUES ('d2140000-0000-4000-8000-000000000002', 'Tarde', '{"1": 4}'::jsonb);
+  RAISE EXCEPTION 'FALLA: el creador insertó golpes en una ronda finalizada';
+EXCEPTION WHEN SQLSTATE 'P0002' THEN RAISE NOTICE 'OK INSERT con golpes en ronda finalizada -> P0002 RONDA_FINALIZED';
+END $$;
+
+DO $$
+DECLARE n integer;
+BEGIN
+  INSERT INTO public.ronda_libre_jugadores (ronda_id, nombre, scores)
+  VALUES ('d2140000-0000-4000-8000-000000000002', 'Sin golpes', '{}'::jsonb);
+  GET DIAGNOSTICS n = ROW_COUNT;
+  IF n <> 1 THEN RAISE EXCEPTION 'FALLA: el creador no agregó un jugador sin golpes a la ronda cerrada'; END IF;
+  RAISE NOTICE 'OK INSERT sin golpes en ronda finalizada pasa (no mira el estado)';
+END $$;
+
+-- P2-3: el diff es por igualdad del valor. Con {"2": [4, 5]} viejo, escribir {"2": [4]} es un cambio (con @> se
+-- colaba como "contenido") y se valida -> P0004.
+DO $$
+BEGIN
+  UPDATE public.ronda_libre_jugadores SET scores = '{"1": 5, "2": [4]}'::jsonb
+   WHERE id = 'e2140000-0000-4000-8000-000000000003';
+  RAISE EXCEPTION 'FALLA: el diff por contención dejó pasar {"2": [4]}';
+EXCEPTION WHEN SQLSTATE 'P0004' THEN RAISE NOTICE 'OK diff por igualdad: {"2": [4]} sobre [4, 5] se valida -> P0004';
+END $$;
+
+-- P2-2 (1/2): golpe válido en la ronda TABLA3, sin bloque EXCEPTION (sin subtransacción); el bloqueo se mira abajo.
+UPDATE public.ronda_libre_jugadores SET scores = '{"1": 4}'::jsonb WHERE id = 'e2140000-0000-4000-8000-000000000004';
+
 -- ── service_role (endpoints del servidor, E2E) no pasa por la guardia ────────────────────────────────────────
 RESET ROLE;
 SET LOCAL ROLE service_role;
@@ -132,6 +200,17 @@ BEGIN
   GET DIAGNOSTICS n = ROW_COUNT;
   IF n <> 1 THEN RAISE EXCEPTION 'FALLA: service_role no escribió la ronda finalizada (% filas)', n; END IF;
   RAISE NOTICE 'OK service_role escribe por la tabla sin la guardia';
+END $$;
+
+-- P2-2 (2/2): la guardia leyó la ronda FOR SHARE, como la RPC: la fila de TABLA3 (que nadie más escribió ni bloqueó en
+-- esta transacción) quedó con xmax de un bloqueo. Sin el FOR SHARE, xmax seguiría en 0 y un cierre concurrente no
+-- esperaría a esta escritura.
+DO $$
+DECLARE x text;
+BEGIN
+  SELECT rl.xmax::text INTO x FROM public.rondas_libres rl WHERE rl.id = 'd2140000-0000-4000-8000-000000000003';
+  IF x = '0' THEN RAISE EXCEPTION 'FALLA: la guardia no bloqueó la ronda (xmax 0)'; END IF;
+  RAISE NOTICE 'OK la guardia lee la ronda FOR SHARE (xmax %)', x;
 END $$;
 
 ROLLBACK;

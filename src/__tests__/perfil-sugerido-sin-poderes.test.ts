@@ -330,7 +330,7 @@ describe('perfil_sugerido_id no se expone sin nombrarla', () => {
       const cuerpo = /\$(\w*)\$([\s\S]*?)\$\1\$/.exec(def)?.[2] ?? ''
       expect(cuerpo, f).not.toContain(COLUMNA)
       const usos = [...cuerpo.matchAll(/\b(NEW|OLD)\b(\.\w+)?/gi)].map(m => `${m[1].toUpperCase()}${m[2] ?? ''}`)
-      expect(new Set(usos), f).toEqual(new Set(['NEW.scores', 'OLD.scores', 'NEW.ronda_id', 'NEW']))
+      expect(new Set(usos), f).toEqual(new Set(['NEW.scores', 'OLD.scores', 'NEW.ronda_id', 'OLD.ronda_id', 'NEW']))
       // NEW sin columna solo como valor de retorno: nunca pasado a una función ni serializado.
       const sueltas = cuerpo.match(/\bNEW\b(?!\.)/gi)?.length
       expect(sueltas, f).toBe((cuerpo.match(/\bRETURN NEW\b/gi) ?? []).length)
