@@ -2,24 +2,29 @@
 //
 // Lo que decide el comité en un cruce de la llave de match play (plan docs/superpowers/plans/2026-12-19-llaves-match-play.md
 // §5, «Decidir»): el desempate de un match AS al último hoyo (D1: nunca el anotador), el walkover y el retiro (la
-// adjudicación manda sobre los golpes), y deshacer una decisión suya. Todo va por RPC bajo `bloquear_llave`
-// (`adjudicar_desempate`, `avanzar_llave`, `deshacer_decision_del_cruce`) con reintento en deadlock, y después la llave se
-// pone al día (`reconciliarLaLlave`). Un cruce desierto (los dos retirados) se resuelve con dos adjudicaciones, nunca
-// con un lado vacío: aquí no se adjudica un cruce al que le falta un jugador.
+// adjudicación manda sobre los golpes), confirmar el ganador que da la tarjeta cuando la llave no avanzó sola (p. ej. la
+// tarjeta se jugó sin la tabla de SI del match), y deshacer una decisión suya. Todo va por RPC bajo `bloquear_llave`
+// (`adjudicar_con_la_tarjeta`, `avanzar_llave`, `deshacer_decision_del_cruce`) con reintento en deadlock, y después la
+// llave se pone al día (`reconciliarLaLlave`). Un cruce desierto (los dos retirados) se resuelve con dos adjudicaciones,
+// nunca con un lado vacío: aquí no se adjudica un cruce al que le falta un jugador.
+//
+// Desempate y confirmar se deciden sobre lo que el motor leyó de la tarjeta cerrada. Control optimista: antes de correr
+// el motor se lee la huella de la tarjeta (`huella_de_la_tarjeta`) y la RPC la compara bajo candado; si alguien la
+// reabrió y corrigió entretanto, P0003 y se vuelve a leer todo una vez (después, 409 «la llave cambió»).
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { esRondaCerrada } from '@/golf/ronda-libre/estado-ronda'
 import { FINALIZADO_STATUSES, torneoAceptaScores } from '@/golf/tournament-live-status'
+import { inscritoAprobado } from '@/golf/tournament-status'
+import { decisionAtadaALaTarjeta, decisionPorRetiro, type DecisionDelComite } from '@/golf/torneo/llave'
 import { juegaConLlave } from '@/lib/draft/modos-de-match-play'
-import { leerCrucesDeLaLlave, MENSAJE_TORNEO_SIN_LLAVE } from './llave'
+import { leerCrucesDeLaLlave, MENSAJE_TORNEO_SIN_LLAVE, type CruceGuardado } from './llave'
 import { leerTarjetasDeLosGrupos, reconciliarLaLlave, resultadoDeLaTarjeta, rpcDeLaLlave } from './llave-reconciliar'
-
-/** Las decisiones que el comité toma a mano (las de `DECISIONES_DEL_CRUCE` que no salen solas: ni 'jugado' ni 'bye'). */
-export const DECISIONES_DEL_COMITE = ['desempate', 'walkover', 'retiro'] as const
-export type DecisionDelComite = (typeof DECISIONES_DEL_COMITE)[number]
 
 export type PedidoDeDecidir =
   | { accion: 'adjudicar'; cruceId: string; decision: DecisionDelComite; ganador: string }
+  /** El comité confirma el ganador que da la tarjeta cerrada: avanza como 'jugado', con el resultado del motor. */
+  | { accion: 'confirmar'; cruceId: string; ganador: string }
   | { accion: 'deshacer'; cruceId: string }
 
 export type ResultadoDeDecidir =
@@ -32,11 +37,14 @@ export const MENSAJES_DECIDIR = {
   sinRival: 'Este match todavía no tiene rival: se decide cuando lo tenga.',
   ganadorAjeno: 'El ganador tiene que ser uno de los dos jugadores del match.',
   otroGanador: 'Este match ya tiene ganador. Deshaz la decisión para cambiarla.',
-  sinTarjeta: 'Este match no tiene tarjeta: el desempate se decide sobre un match jugado.',
-  tarjetaAbierta: 'La tarjeta del match sigue abierta: ciérrala antes de decidir el desempate.',
+  sinTarjeta: 'Este match no tiene tarjeta: se decide sobre un match jugado.',
+  tarjetaAbierta: 'La tarjeta del match sigue abierta: ciérrala antes de decidir.',
   sinEmpate: 'El match no terminó empatado al último hoyo: no hay desempate que decidir.',
+  sinGanadorEnLaTarjeta: 'La tarjeta no da un ganador: el match terminó empatado o sin terminar.',
+  otroGanadorEnLaTarjeta: 'La tarjeta da otro ganador. Revísala antes de confirmar.',
   deshacerJugado: 'Este resultado salió de la tarjeta: se corrige reabriendo su tarjeta.',
   deshacerBye: 'Un bye no se deshace: es parte del cuadro.',
+  sigueRetirado: 'Sigue retirado: reincorpóralo primero.',
   siguienteJugado: 'El match siguiente ya se empezó a jugar o está decidido: deshaz primero ese.',
   conDatos: 'La tarjeta del match siguiente tiene datos asociados y no se puede descartar.',
   llaveCambio: 'La llave cambió mientras decidías. Recarga e intenta de nuevo.',
@@ -44,6 +52,9 @@ export const MENSAJES_DECIDIR = {
 } as const
 
 const no = (status: number, error: string): ResultadoDeDecidir => ({ ok: false, status, error })
+
+/** Veces que se lee y decide de nuevo cuando la RPC responde P0003 (la llave o la tarjeta cambiaron entre lectura y candado). */
+export const INTENTOS_DE_DECIDIR = 2
 
 /**
  * Aplica la decisión del comité. `torneo` ya pasó el permiso de la ruta; `porUserId` queda en el cruce como quien
@@ -58,53 +69,85 @@ export async function decidirCruce(
   if (!juegaConLlave(torneo.bracket_mode)) return no(409, MENSAJE_TORNEO_SIN_LLAVE)
   if (!torneoAceptaScores(torneo.status) && !FINALIZADO_STATUSES.has(torneo.status ?? '')) return no(409, MENSAJES_DECIDIR.torneoSinJugar)
 
-  const cruce = (await leerCrucesDeLaLlave(svc, torneo.id)).find((c) => c.id === pedido.cruceId)
-  if (!cruce) return no(404, MENSAJES_DECIDIR.cruceNoEncontrado)
+  for (let intento = 1; ; intento++) {
+    const cruce = (await leerCrucesDeLaLlave(svc, torneo.id)).find((c) => c.id === pedido.cruceId)
+    if (!cruce) return no(404, MENSAJES_DECIDIR.cruceNoEncontrado)
+    const res = pedido.accion === 'deshacer' ? await deshacer(svc, cruce) : await adjudicar(svc, cruce, pedido, porUserId)
+    if (res === 'P0003') {
+      // Entre la lectura y el candado otro decidió el cruce o la tarjeta cambió: se lee todo de nuevo (una vez).
+      if (intento < INTENTOS_DE_DECIDIR) continue
+      return no(409, MENSAJES_DECIDIR.llaveCambio)
+    }
+    if (!res.ok || !res.cambio) return res
+    // La decisión ya quedó; si poner al día la llave falla, la próxima pasada lo hace (idempotente).
+    const alDia = await reconciliarLaLlave(svc, torneo.id)
+    return { ok: true, cambio: true, llaveAlDia: alDia.ok }
+  }
+}
 
-  let cambio: boolean
-  if (pedido.accion === 'deshacer') {
-    if (!cruce.ganador) return { ok: true, cambio: false, llaveAlDia: true }
-    if (cruce.decision === 'jugado') return no(409, MENSAJES_DECIDIR.deshacerJugado)
-    if (cruce.decision === 'bye') return no(409, MENSAJES_DECIDIR.deshacerBye)
-    const { data, error } = await rpcDeLaLlave(() => svc.rpc('deshacer_decision_del_cruce', { p_match_id: cruce.id }))
-    if (error?.code === 'P0003') return no(409, MENSAJES_DECIDIR.siguienteJugado)
-    if (error) throw new Error(error.message ?? 'deshacer_decision_del_cruce falló')
-    const res = (data ?? {}) as { cambio?: boolean; motivo?: string | null }
-    if (res.motivo === 'con-datos') return no(409, MENSAJES_DECIDIR.conDatos)
-    cambio = !!res.cambio
-  } else {
-    if (!cruce.a || !cruce.b) return no(409, MENSAJES_DECIDIR.sinRival)
-    if (pedido.ganador !== cruce.a && pedido.ganador !== cruce.b) return no(400, MENSAJES_DECIDIR.ganadorAjeno)
-    if (cruce.ganador) {
-      // El mismo ganador con la misma decisión es un reintento (doble toque, red): nada que hacer.
-      if (cruce.ganador === pedido.ganador && cruce.decision === pedido.decision) return { ok: true, cambio: false, llaveAlDia: true }
-      return no(409, MENSAJES_DECIDIR.otroGanador)
-    }
-    let rpc: { nombre: string; args: Record<string, unknown> }
-    if (pedido.decision === 'desempate') {
-      // D1: solo un match terminado AS con la tarjeta cerrada (lo dice el motor, la misma cadena que avanza la llave).
-      const tarjeta = cruce.groupId ? (await leerTarjetasDeLosGrupos(svc, [cruce.groupId])).get(cruce.groupId) : undefined
-      if (!tarjeta) return no(409, MENSAJES_DECIDIR.sinTarjeta)
-      if (!esRondaCerrada(tarjeta.estado)) return no(409, MENSAJES_DECIDIR.tarjetaAbierta)
-      const { resultado } = await resultadoDeLaTarjeta(svc, cruce, tarjeta)
-      if (resultado?.estado !== 'empate') return no(409, MENSAJES_DECIDIR.sinEmpate)
-      rpc = { nombre: 'adjudicar_desempate', args: { p_match_id: cruce.id, p_ganador: pedido.ganador, p_ronda_id: tarjeta.rondaId, p_por: porUserId } }
-    } else {
-      rpc = {
-        nombre: 'avanzar_llave',
-        args: { p_match_id: cruce.id, p_ganador: pedido.ganador, p_decision: pedido.decision, p_resultado: null, p_por: porUserId },
-      }
-    }
-    const { data, error } = await rpcDeLaLlave(() => svc.rpc(rpc.nombre, rpc.args))
-    // P0003: entre la lectura y el candado otro decidió el cruce o la tarjeta se reabrió.
-    if (error?.code === 'P0003') return no(409, MENSAJES_DECIDIR.llaveCambio)
-    if (error) throw new Error(error.message ?? `${rpc.nombre} falló`)
-    cambio = (data as { cambio?: boolean } | null)?.cambio !== false
+async function deshacer(svc: SupabaseClient, cruce: CruceGuardado): Promise<ResultadoDeDecidir> {
+  if (!cruce.ganador) return { ok: true, cambio: false, llaveAlDia: true }
+  if (cruce.decision === 'jugado') return no(409, MENSAJES_DECIDIR.deshacerJugado)
+  if (cruce.decision === 'bye') return no(409, MENSAJES_DECIDIR.deshacerBye)
+  // Walkover o retiro de alguien que sigue retirado: deshacerlo solo haría que la llave lo volviera a adjudicar.
+  if (decisionPorRetiro(cruce.decision)) {
+    const perdedor = cruce.ganador === cruce.a ? cruce.b : cruce.a
+    const { data, error } = await svc.from('players').select('status').eq('id', perdedor as string).maybeSingle()
+    if (error) throw new Error(error.message ?? 'no se pudo leer al jugador del match')
+    if (!inscritoAprobado((data as { status: string | null } | null)?.status)) return no(409, MENSAJES_DECIDIR.sigueRetirado)
+  }
+  const { data, error } = await rpcDeLaLlave(() => svc.rpc('deshacer_decision_del_cruce', { p_match_id: cruce.id }))
+  if (error?.code === 'P0003') return no(409, MENSAJES_DECIDIR.siguienteJugado)
+  if (error) throw new Error(error.message ?? 'deshacer_decision_del_cruce falló')
+  const res = (data ?? {}) as { cambio?: boolean; motivo?: string | null }
+  if (res.motivo === 'con-datos') return no(409, MENSAJES_DECIDIR.conDatos)
+  return { ok: true, cambio: !!res.cambio, llaveAlDia: true }
+}
+
+async function adjudicar(
+  svc: SupabaseClient,
+  cruce: CruceGuardado,
+  pedido: Exclude<PedidoDeDecidir, { accion: 'deshacer' }>,
+  porUserId: string,
+): Promise<ResultadoDeDecidir | 'P0003'> {
+  const decision = pedido.accion === 'confirmar' ? 'jugado' : pedido.decision
+  if (!cruce.a || !cruce.b) return no(409, MENSAJES_DECIDIR.sinRival)
+  if (pedido.ganador !== cruce.a && pedido.ganador !== cruce.b) return no(400, MENSAJES_DECIDIR.ganadorAjeno)
+  if (cruce.ganador) {
+    // El mismo ganador con la misma decisión es un reintento (doble toque, red): nada que hacer.
+    if (cruce.ganador === pedido.ganador && cruce.decision === decision) return { ok: true, cambio: false, llaveAlDia: true }
+    return no(409, MENSAJES_DECIDIR.otroGanador)
   }
 
-  // La decisión ya quedó; si poner al día la llave falla, la próxima pasada lo hace (idempotente).
-  const alDia = await reconciliarLaLlave(svc, torneo.id)
-  return { ok: true, cambio, llaveAlDia: alDia.ok }
+  let rpc: { nombre: string; args: Record<string, unknown> }
+  if (decisionAtadaALaTarjeta(decision)) {
+    // D1 y confirmar: sobre la tarjeta cerrada, con lo que dice el motor (la misma cadena que avanza la llave). La
+    // huella se lee ANTES del motor: si la tarjeta cambia después, la RPC no calza y se vuelve a leer.
+    const tarjeta = cruce.groupId ? (await leerTarjetasDeLosGrupos(svc, [cruce.groupId])).get(cruce.groupId) : undefined
+    if (!tarjeta) return no(409, MENSAJES_DECIDIR.sinTarjeta)
+    if (!esRondaCerrada(tarjeta.estado)) return no(409, MENSAJES_DECIDIR.tarjetaAbierta)
+    const { data: huella, error: hErr } = await svc.rpc('huella_de_la_tarjeta', { p_ronda_id: tarjeta.rondaId })
+    if (hErr || typeof huella !== 'string') throw new Error(hErr?.message ?? 'huella_de_la_tarjeta sin respuesta')
+    const { resultado, texto } = await resultadoDeLaTarjeta(svc, cruce, tarjeta)
+    if (decision === 'desempate' && resultado?.estado !== 'empate') return no(409, MENSAJES_DECIDIR.sinEmpate)
+    if (decision === 'jugado') {
+      if (resultado?.estado !== 'ganado') return no(409, MENSAJES_DECIDIR.sinGanadorEnLaTarjeta)
+      if (resultado.ganador !== pedido.ganador) return no(409, MENSAJES_DECIDIR.otroGanadorEnLaTarjeta)
+    }
+    rpc = {
+      nombre: 'adjudicar_con_la_tarjeta',
+      args: {
+        p_match_id: cruce.id, p_ganador: pedido.ganador, p_decision: decision, p_resultado: decision === 'jugado' ? texto : null,
+        p_ronda_id: tarjeta.rondaId, p_huella: huella, p_por: porUserId,
+      },
+    }
+  } else {
+    rpc = { nombre: 'avanzar_llave', args: { p_match_id: cruce.id, p_ganador: pedido.ganador, p_decision: decision, p_resultado: null, p_por: porUserId } }
+  }
+  const { data, error } = await rpcDeLaLlave(() => svc.rpc(rpc.nombre, rpc.args))
+  if (error?.code === 'P0003') return 'P0003'
+  if (error) throw new Error(error.message ?? `${rpc.nombre} falló`)
+  return { ok: true, cambio: (data as { cambio?: boolean } | null)?.cambio !== false, llaveAlDia: true }
 }
 
 /** El cruce de la llave embebido en la lectura de un grupo (`tournament_groups → tournament_bracket_matches`). */
@@ -124,7 +167,7 @@ export async function deshacerLaDecisionAlReabrir(
   svc: SupabaseClient,
   cruce: CruceDelGrupo | null,
 ): Promise<'sin-cambio' | 'deshecha' | 'siguiente-jugado'> {
-  if (!cruce?.ganador_player_id || (cruce.decision !== 'jugado' && cruce.decision !== 'desempate')) return 'sin-cambio'
+  if (!cruce?.ganador_player_id || !decisionAtadaALaTarjeta(cruce.decision)) return 'sin-cambio'
   const { data, error } = await rpcDeLaLlave(() => svc.rpc('deshacer_decision_del_cruce', { p_match_id: cruce.id }))
   if (error?.code === 'P0003') return 'siguiente-jugado'
   if (error) throw new Error(error.message ?? 'deshacer_decision_del_cruce falló')

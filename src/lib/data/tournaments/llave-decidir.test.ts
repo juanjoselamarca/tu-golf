@@ -11,31 +11,48 @@ vi.mock('./llave', () => ({
 }))
 let tarjeta: { rondaId: string; codigo: string; estado: string; playerDeFila: Map<string, string> } | undefined
 let resultado: unknown
+let texto: string | null = 'AS'
 const mockReconciliar = vi.fn()
 vi.mock('./llave-reconciliar', () => ({
   leerTarjetasDeLosGrupos: vi.fn(async (_s: unknown, ids: string[]) => new Map(tarjeta ? [[ids[0], tarjeta]] : [])),
-  resultadoDeLaTarjeta: vi.fn(async () => ({ resultado, texto: 'AS' })),
+  resultadoDeLaTarjeta: vi.fn(async () => ({ resultado, texto })),
   reconciliarLaLlave: (...a: unknown[]) => mockReconciliar(...a),
   rpcDeLaLlave: (llamar: () => unknown) => llamar(),
 }))
 
 import { decidirCruce, deshacerLaDecisionAlReabrir, MENSAJES_DECIDIR } from './llave-decidir'
+import { resultadoDeLaTarjeta } from './llave-reconciliar'
+import { leerCrucesDeLaLlave } from './llave'
 
-const rpc = vi.fn()
-const svc = { rpc } as unknown as SupabaseClient
+// Las RPC de la llave (`rpcLlave`); la huella de la tarjeta se responde aparte (`huella`).
+const rpcLlave = vi.fn()
+let huella: { data: unknown; error: unknown }
+const rpc = vi.fn((n: string, a: unknown) => (n === 'huella_de_la_tarjeta' ? Promise.resolve(huella) : rpcLlave(n, a)))
+let estadoDelPerdedor: string | null
+const idLeido = vi.fn()
+const from = vi.fn(() => ({ select: () => ({ eq: (_c: string, id: string) => {
+  idLeido(id)
+  return { maybeSingle: async () => ({ data: { status: estadoDelPerdedor }, error: null }) }
+} }) }))
+const svc = { rpc, from } as unknown as SupabaseClient
 const torneo = { id: 't1', status: 'in_progress', bracket_mode: 'single_elimination' }
 const A = 'pa'
 const B = 'pb'
 const cruce = (c: Partial<Cruce> = {}): Cruce => ({ id: 'm0', ronda: 1, posicion: 0, a: A, b: B, ganador: null, decision: null, groupId: 'g0', ...c })
 const adjudicar = (decision: 'desempate' | 'walkover' | 'retiro', ganador = A) => ({ accion: 'adjudicar' as const, cruceId: 'm0', decision, ganador })
 const deshacer = { accion: 'deshacer' as const, cruceId: 'm0' }
-const nombres = () => rpc.mock.calls.map(([n]) => n)
+const nombres = () => rpcLlave.mock.calls.map(([n]) => n)
 
 beforeEach(() => {
   cruces = [cruce()]
   tarjeta = { rondaId: 'r0', codigo: 'T0', estado: 'finalizada', playerDeFila: new Map() }
   resultado = { estado: 'empate' }
-  rpc.mockReset().mockResolvedValue({ data: { cambio: true }, error: null })
+  texto = 'AS'
+  rpcLlave.mockReset().mockResolvedValue({ data: { cambio: true }, error: null })
+  rpc.mockClear()
+  huella = { data: 'h0', error: null }
+  estadoDelPerdedor = 'approved'
+  idLeido.mockClear()
   mockReconciliar.mockReset().mockResolvedValue({ ok: true })
 })
 
@@ -43,7 +60,7 @@ describe('decidirCruce: el torneo', () => {
   it('sin llave → 409; sin empezar → 409; sin tocar nada', async () => {
     expect(await decidirCruce(svc, { ...torneo, bracket_mode: null }, adjudicar('walkover'), 'org')).toMatchObject({ ok: false, status: 409 })
     expect(await decidirCruce(svc, { ...torneo, status: 'open' }, adjudicar('walkover'), 'org')).toEqual({ ok: false, status: 409, error: MENSAJES_DECIDIR.torneoSinJugar })
-    expect(rpc).not.toHaveBeenCalled()
+    expect(rpcLlave).not.toHaveBeenCalled()
   })
 
   it('cruce de otra llave → 404', async () => {
@@ -58,24 +75,24 @@ describe('decidirCruce: el torneo', () => {
 describe('decidirCruce: adjudicar', () => {
   it('walkover → avanzar_llave con la decisión y quién decidió, y pone al día la llave', async () => {
     expect(await decidirCruce(svc, torneo, adjudicar('walkover', B), 'org')).toEqual({ ok: true, cambio: true, llaveAlDia: true })
-    expect(rpc).toHaveBeenCalledWith('avanzar_llave', { p_match_id: 'm0', p_ganador: B, p_decision: 'walkover', p_resultado: null, p_por: 'org' })
+    expect(rpcLlave).toHaveBeenCalledWith('avanzar_llave', { p_match_id: 'm0', p_ganador: B, p_decision: 'walkover', p_resultado: null, p_por: 'org' })
     expect(mockReconciliar).toHaveBeenCalledWith(svc, 't1')
   })
 
   it('retiro → avanzar_llave con decisión retiro', async () => {
     await decidirCruce(svc, torneo, adjudicar('retiro'), 'org')
-    expect(rpc).toHaveBeenCalledWith('avanzar_llave', expect.objectContaining({ p_decision: 'retiro', p_ganador: A }))
+    expect(rpcLlave).toHaveBeenCalledWith('avanzar_llave', expect.objectContaining({ p_decision: 'retiro', p_ganador: A }))
   })
 
   it('falta un lado (espera rival) → 409, nunca un cruce con un lado vacío', async () => {
     cruces = [cruce({ b: null })]
     expect(await decidirCruce(svc, torneo, adjudicar('walkover'), 'org')).toEqual({ ok: false, status: 409, error: MENSAJES_DECIDIR.sinRival })
-    expect(rpc).not.toHaveBeenCalled()
+    expect(rpcLlave).not.toHaveBeenCalled()
   })
 
   it('un ganador que no juega el match → 400', async () => {
     expect(await decidirCruce(svc, torneo, adjudicar('walkover', 'pz'), 'org')).toMatchObject({ ok: false, status: 400 })
-    expect(rpc).not.toHaveBeenCalled()
+    expect(rpcLlave).not.toHaveBeenCalled()
   })
 
   it('ya decidido igual → reintento idempotente; con otro ganador → 409', async () => {
@@ -83,17 +100,29 @@ describe('decidirCruce: adjudicar', () => {
     expect(await decidirCruce(svc, torneo, adjudicar('walkover', A), 'org')).toEqual({ ok: true, cambio: false, llaveAlDia: true })
     expect(await decidirCruce(svc, torneo, adjudicar('walkover', B), 'org')).toEqual({ ok: false, status: 409, error: MENSAJES_DECIDIR.otroGanador })
     expect(await decidirCruce(svc, torneo, adjudicar('retiro', A), 'org')).toMatchObject({ ok: false, status: 409 })
-    expect(rpc).not.toHaveBeenCalled()
+    expect(rpcLlave).not.toHaveBeenCalled()
   })
 
-  it('P0003 (otro decidió entre la lectura y el candado) → 409', async () => {
-    rpc.mockResolvedValue({ data: null, error: { code: 'P0003', message: 'x' } })
+  it('P0003 (otro decidió entre la lectura y el candado) → relee y decide una vez más; dos veces → 409', async () => {
+    rpcLlave.mockResolvedValue({ data: null, error: { code: 'P0003', message: 'x' } })
+    vi.mocked(leerCrucesDeLaLlave).mockClear()
     expect(await decidirCruce(svc, torneo, adjudicar('walkover'), 'org')).toEqual({ ok: false, status: 409, error: MENSAJES_DECIDIR.llaveCambio })
+    expect(rpcLlave).toHaveBeenCalledTimes(2)
+    expect(leerCrucesDeLaLlave).toHaveBeenCalledTimes(2)
     expect(mockReconciliar).not.toHaveBeenCalled()
   })
 
+  it('P0003 y en la relectura el cruce ya lo decidió otro con lo mismo → idempotente, sin otra RPC', async () => {
+    rpcLlave.mockImplementationOnce(async () => {
+      cruces = [cruce({ ganador: B, decision: 'walkover' })]
+      return { data: null, error: { code: 'P0003', message: 'x' } }
+    })
+    expect(await decidirCruce(svc, torneo, adjudicar('walkover', B), 'org')).toEqual({ ok: true, cambio: false, llaveAlDia: true })
+    expect(rpcLlave).toHaveBeenCalledTimes(1)
+  })
+
   it('error de base → lanza (la ruta responde 500)', async () => {
-    rpc.mockResolvedValue({ data: null, error: { code: 'XX000', message: 'caída' } })
+    rpcLlave.mockResolvedValue({ data: null, error: { code: 'XX000', message: 'caída' } })
     await expect(decidirCruce(svc, torneo, adjudicar('walkover'), 'org')).rejects.toThrow('caída')
   })
 
@@ -104,9 +133,28 @@ describe('decidirCruce: adjudicar', () => {
 })
 
 describe('decidirCruce: desempate (D1)', () => {
-  it('AS al último hoyo con la tarjeta cerrada → adjudicar_desempate atado a esa tarjeta', async () => {
+  it('AS al último hoyo con la tarjeta cerrada → adjudicar_con_la_tarjeta con la huella leída ANTES del motor', async () => {
     expect(await decidirCruce(svc, torneo, adjudicar('desempate', B), 'org')).toMatchObject({ ok: true })
-    expect(rpc).toHaveBeenCalledWith('adjudicar_desempate', { p_match_id: 'm0', p_ganador: B, p_ronda_id: 'r0', p_por: 'org' })
+    expect(rpcLlave).toHaveBeenCalledWith('adjudicar_con_la_tarjeta', {
+      p_match_id: 'm0', p_ganador: B, p_decision: 'desempate', p_resultado: null, p_ronda_id: 'r0', p_huella: 'h0', p_por: 'org',
+    })
+    const huellaEn = rpc.mock.invocationCallOrder[rpc.mock.calls.findIndex(([n]) => n === 'huella_de_la_tarjeta')]
+    expect(huellaEn).toBeLessThan(vi.mocked(resultadoDeLaTarjeta).mock.invocationCallOrder.at(-1)!)
+  })
+
+  it('la tarjeta cambió tras leerla (P0003 huella) → relee la huella y el motor y adjudica con la nueva', async () => {
+    rpcLlave.mockImplementationOnce(async () => {
+      huella = { data: 'h1', error: null }
+      return { data: null, error: { code: 'P0003', message: 'huella', details: 'huella' } }
+    })
+    expect(await decidirCruce(svc, torneo, adjudicar('desempate', B), 'org')).toEqual({ ok: true, cambio: true, llaveAlDia: true })
+    expect(rpcLlave.mock.calls.map(([, a]) => (a as { p_huella: string }).p_huella)).toEqual(['h0', 'h1'])
+  })
+
+  it('la huella no se pudo leer → lanza, sin adjudicar', async () => {
+    huella = { data: null, error: { message: 'caída' } }
+    await expect(decidirCruce(svc, torneo, adjudicar('desempate'), 'org')).rejects.toThrow('caída')
+    expect(rpcLlave).not.toHaveBeenCalled()
   })
 
   it('sin tarjeta → 409', async () => {
@@ -115,13 +163,13 @@ describe('decidirCruce: desempate (D1)', () => {
     tarjeta = undefined
     cruces = [cruce()]
     expect(await decidirCruce(svc, torneo, adjudicar('desempate'), 'org')).toEqual({ ok: false, status: 409, error: MENSAJES_DECIDIR.sinTarjeta })
-    expect(rpc).not.toHaveBeenCalled()
+    expect(rpcLlave).not.toHaveBeenCalled()
   })
 
   it('tarjeta abierta → 409', async () => {
     tarjeta = { ...tarjeta!, estado: 'en_curso' }
     expect(await decidirCruce(svc, torneo, adjudicar('desempate'), 'org')).toEqual({ ok: false, status: 409, error: MENSAJES_DECIDIR.tarjetaAbierta })
-    expect(rpc).not.toHaveBeenCalled()
+    expect(rpcLlave).not.toHaveBeenCalled()
   })
 
   it('el match tiene ganador o quedó sin terminar → no hay desempate (409)', async () => {
@@ -129,7 +177,44 @@ describe('decidirCruce: desempate (D1)', () => {
       resultado = r
       expect(await decidirCruce(svc, torneo, adjudicar('desempate'), 'org')).toEqual({ ok: false, status: 409, error: MENSAJES_DECIDIR.sinEmpate })
     }
-    expect(rpc).not.toHaveBeenCalled()
+    expect(rpcLlave).not.toHaveBeenCalled()
+  })
+})
+
+describe('decidirCruce: confirmar (el ganador que da la tarjeta, como jugado)', () => {
+  const confirmar = (ganador = A) => ({ accion: 'confirmar' as const, cruceId: 'm0', ganador })
+
+  it('la tarjeta cerrada da ese ganador → adjudicar_con_la_tarjeta jugado, con el texto del motor y quién decidió', async () => {
+    resultado = { estado: 'ganado', ganador: A }
+    texto = '2&1'
+    expect(await decidirCruce(svc, torneo, confirmar(A), 'org')).toEqual({ ok: true, cambio: true, llaveAlDia: true })
+    expect(rpcLlave).toHaveBeenCalledWith('adjudicar_con_la_tarjeta', {
+      p_match_id: 'm0', p_ganador: A, p_decision: 'jugado', p_resultado: '2&1', p_ronda_id: 'r0', p_huella: 'h0', p_por: 'org',
+    })
+    expect(mockReconciliar).toHaveBeenCalledWith(svc, 't1')
+  })
+
+  it('la tarjeta da otro ganador, empate o sin terminar → 409 sin adjudicar', async () => {
+    resultado = { estado: 'ganado', ganador: B }
+    expect(await decidirCruce(svc, torneo, confirmar(A), 'org')).toEqual({ ok: false, status: 409, error: MENSAJES_DECIDIR.otroGanadorEnLaTarjeta })
+    for (const r of [{ estado: 'empate' }, { estado: 'sin_terminar' }, null]) {
+      resultado = r
+      expect(await decidirCruce(svc, torneo, confirmar(A), 'org')).toEqual({ ok: false, status: 409, error: MENSAJES_DECIDIR.sinGanadorEnLaTarjeta })
+    }
+    expect(rpcLlave).not.toHaveBeenCalled()
+  })
+
+  it('tarjeta abierta o sin tarjeta → 409; ya confirmado igual → idempotente; con otra decisión → 409', async () => {
+    resultado = { estado: 'ganado', ganador: A }
+    tarjeta = { ...tarjeta!, estado: 'en_curso' }
+    expect(await decidirCruce(svc, torneo, confirmar(A), 'org')).toEqual({ ok: false, status: 409, error: MENSAJES_DECIDIR.tarjetaAbierta })
+    cruces = [cruce({ groupId: null })]
+    expect(await decidirCruce(svc, torneo, confirmar(A), 'org')).toEqual({ ok: false, status: 409, error: MENSAJES_DECIDIR.sinTarjeta })
+    cruces = [cruce({ ganador: A, decision: 'jugado' })]
+    expect(await decidirCruce(svc, torneo, confirmar(A), 'org')).toEqual({ ok: true, cambio: false, llaveAlDia: true })
+    cruces = [cruce({ ganador: A, decision: 'desempate' })]
+    expect(await decidirCruce(svc, torneo, confirmar(A), 'org')).toEqual({ ok: false, status: 409, error: MENSAJES_DECIDIR.otroGanador })
+    expect(rpcLlave).not.toHaveBeenCalled()
   })
 })
 
@@ -138,13 +223,33 @@ describe('decidirCruce: deshacer', () => {
     cruces = [cruce({ ganador: A, decision: 'walkover' })]
     expect(await decidirCruce(svc, torneo, deshacer, 'org')).toEqual({ ok: true, cambio: true, llaveAlDia: true })
     expect(nombres()).toEqual(['deshacer_decision_del_cruce'])
-    expect(rpc).toHaveBeenCalledWith('deshacer_decision_del_cruce', { p_match_id: 'm0' })
+    expect(rpcLlave).toHaveBeenCalledWith('deshacer_decision_del_cruce', { p_match_id: 'm0' })
     expect(mockReconciliar).toHaveBeenCalledTimes(1)
+  })
+
+  it('walkover o retiro de quien sigue retirado → 409 «reincorpóralo primero», sin deshacer', async () => {
+    for (const [decision, estado] of [['walkover', 'withdrawn'], ['retiro', 'disqualified']] as const) {
+      cruces = [cruce({ ganador: A, decision })]
+      estadoDelPerdedor = estado
+      expect(await decidirCruce(svc, torneo, deshacer, 'org')).toEqual({ ok: false, status: 409, error: MENSAJES_DECIDIR.sigueRetirado })
+    }
+    expect(rpcLlave).not.toHaveBeenCalled()
+    // Lee al perdedor (B), no al ganador.
+    expect(from).toHaveBeenCalledWith('players')
+    expect(idLeido.mock.calls.map(([id]) => id)).toEqual([B, B])
+  })
+
+  it('desempate: no mira al perdedor (no es un retiro)', async () => {
+    cruces = [cruce({ ganador: A, decision: 'desempate' })]
+    estadoDelPerdedor = 'withdrawn'
+    from.mockClear()
+    expect(await decidirCruce(svc, torneo, deshacer, 'org')).toMatchObject({ ok: true, cambio: true })
+    expect(from).not.toHaveBeenCalled()
   })
 
   it('sin ganador → nada que deshacer (idempotente)', async () => {
     expect(await decidirCruce(svc, torneo, deshacer, 'org')).toEqual({ ok: true, cambio: false, llaveAlDia: true })
-    expect(rpc).not.toHaveBeenCalled()
+    expect(rpcLlave).not.toHaveBeenCalled()
   })
 
   it('jugado → 409 (se corrige reabriendo la tarjeta); bye → 409', async () => {
@@ -152,14 +257,14 @@ describe('decidirCruce: deshacer', () => {
     expect(await decidirCruce(svc, torneo, deshacer, 'org')).toEqual({ ok: false, status: 409, error: MENSAJES_DECIDIR.deshacerJugado })
     cruces = [cruce({ b: null, ganador: A, decision: 'bye' })]
     expect(await decidirCruce(svc, torneo, deshacer, 'org')).toEqual({ ok: false, status: 409, error: MENSAJES_DECIDIR.deshacerBye })
-    expect(rpc).not.toHaveBeenCalled()
+    expect(rpcLlave).not.toHaveBeenCalled()
   })
 
   it('el siguiente ya se jugó (P0003) → 409; con datos asociados → 409', async () => {
     cruces = [cruce({ ganador: A, decision: 'desempate' })]
-    rpc.mockResolvedValueOnce({ data: null, error: { code: 'P0003', message: 'x' } })
+    rpcLlave.mockResolvedValueOnce({ data: null, error: { code: 'P0003', message: 'x' } })
     expect(await decidirCruce(svc, torneo, deshacer, 'org')).toEqual({ ok: false, status: 409, error: MENSAJES_DECIDIR.siguienteJugado })
-    rpc.mockResolvedValueOnce({ data: { cambio: false, grupo_descartado: null, motivo: 'con-datos' }, error: null })
+    rpcLlave.mockResolvedValueOnce({ data: { cambio: false, grupo_descartado: null, motivo: 'con-datos' }, error: null })
     expect(await decidirCruce(svc, torneo, deshacer, 'org')).toEqual({ ok: false, status: 409, error: MENSAJES_DECIDIR.conDatos })
     expect(mockReconciliar).not.toHaveBeenCalled()
   })
@@ -170,24 +275,24 @@ describe('deshacerLaDecisionAlReabrir', () => {
     for (const c of [null, { id: 'm0', ganador_player_id: null, decision: null }, ...['walkover', 'retiro', 'bye'].map((d) => ({ id: 'm0', ganador_player_id: A, decision: d }))]) {
       expect(await deshacerLaDecisionAlReabrir(svc, c)).toBe('sin-cambio')
     }
-    expect(rpc).not.toHaveBeenCalled()
+    expect(rpcLlave).not.toHaveBeenCalled()
   })
 
   it('jugado o desempate → deshacer_decision_del_cruce', async () => {
     for (const decision of ['jugado', 'desempate']) {
-      rpc.mockClear()
+      rpcLlave.mockClear()
       expect(await deshacerLaDecisionAlReabrir(svc, { id: 'm0', ganador_player_id: A, decision })).toBe('deshecha')
-      expect(rpc).toHaveBeenCalledWith('deshacer_decision_del_cruce', { p_match_id: 'm0' })
+      expect(rpcLlave).toHaveBeenCalledWith('deshacer_decision_del_cruce', { p_match_id: 'm0' })
     }
   })
 
   it('P0003 o con-datos → siguiente-jugado; otro error → lanza', async () => {
     const jugado = { id: 'm0', ganador_player_id: A, decision: 'jugado' }
-    rpc.mockResolvedValueOnce({ data: null, error: { code: 'P0003', message: 'x' } })
+    rpcLlave.mockResolvedValueOnce({ data: null, error: { code: 'P0003', message: 'x' } })
     expect(await deshacerLaDecisionAlReabrir(svc, jugado)).toBe('siguiente-jugado')
-    rpc.mockResolvedValueOnce({ data: { cambio: false, motivo: 'con-datos' }, error: null })
+    rpcLlave.mockResolvedValueOnce({ data: { cambio: false, motivo: 'con-datos' }, error: null })
     expect(await deshacerLaDecisionAlReabrir(svc, jugado)).toBe('siguiente-jugado')
-    rpc.mockResolvedValueOnce({ data: null, error: { code: 'XX000', message: 'caída' } })
+    rpcLlave.mockResolvedValueOnce({ data: null, error: { code: 'XX000', message: 'caída' } })
     await expect(deshacerLaDecisionAlReabrir(svc, jugado)).rejects.toThrow('caída')
   })
 })

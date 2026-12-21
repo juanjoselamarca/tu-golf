@@ -33,6 +33,25 @@ export const JUGADORES_MIN_DE_LA_LLAVE = 2
 export const DECISIONES_DEL_CRUCE = ['jugado', 'bye', 'walkover', 'retiro', 'desempate'] as const
 export type DecisionDelCruce = (typeof DECISIONES_DEL_CRUCE)[number]
 
+/** Las que no salen solas del cuadro ni de la tarjeta: las adjudica el comité a mano (ni 'jugado' ni 'bye'). */
+export type DecisionDelComite = Exclude<DecisionDelCruce, 'jugado' | 'bye'>
+const esDelComite = (d: DecisionDelCruce): d is DecisionDelComite => d !== 'jugado' && d !== 'bye'
+export const DECISIONES_DEL_COMITE = DECISIONES_DEL_CRUCE.filter(esDelComite) as unknown as readonly [DecisionDelComite, ...DecisionDelComite[]]
+
+/**
+ * Las decisiones atadas a la tarjeta del cruce: 'jugado' (lo dio el motor) y 'desempate' (D1: el comité decide un AS
+ * que el motor leyó de la tarjeta). Corregir esa tarjeta puede cambiarlas: reabrirla las deshace y la auditoría las
+ * relee. Walkover y retiro no: la adjudicación manda sobre los golpes.
+ */
+export function decisionAtadaALaTarjeta(decision: string | null | undefined): boolean {
+  return decision === 'jugado' || decision === 'desempate'
+}
+
+/** Decisiones que adjudica un retiro (WD/DQ): sola (`adjudicar_por_retiro`, sin quién decidió) o el comité. */
+export function decisionPorRetiro(decision: string | null | undefined): boolean {
+  return decision === 'walkover' || decision === 'retiro'
+}
+
 export type LadoDelCruce = 'a' | 'b'
 
 export interface JugadorDelCruce {

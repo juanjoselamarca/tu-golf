@@ -32,7 +32,7 @@ describe('POST /api/torneos/[slug]/llave/decidir', () => {
   })
 
   it('body inválido (sin acción, decisión desconocida, jugado a mano, ids no uuid, sin JSON) → 400 sin tocar nada', async () => {
-    for (const body of [{}, { ...adjudicar, decision: 'jugado' }, { ...adjudicar, decision: 'bye' }, { ...adjudicar, ganador: 'x' }, { accion: 'deshacer', cruceId: 'x' }, null]) {
+    for (const body of [{}, { ...adjudicar, decision: 'jugado' }, { ...adjudicar, decision: 'bye' }, { ...adjudicar, ganador: 'x' }, { accion: 'deshacer', cruceId: 'x' }, { accion: 'confirmar', cruceId: CRUCE }, null]) {
       expect((await post(body)).status).toBe(400)
     }
     const sinJson = await POST({ json: async () => { throw new Error('no') } } as unknown as NextRequest, { params: Promise.resolve({ slug: 's' }) })
@@ -61,6 +61,9 @@ describe('POST /api/torneos/[slug]/llave/decidir', () => {
     expect(mockDecidir).toHaveBeenCalledWith({ svc: 1 }, { id: 't1' }, adjudicar, 'org')
     await post({ accion: 'deshacer', cruceId: CRUCE })
     expect(mockDecidir).toHaveBeenLastCalledWith({ svc: 1 }, { id: 't1' }, { accion: 'deshacer', cruceId: CRUCE }, 'org')
+    const confirmar = { accion: 'confirmar', cruceId: CRUCE, ganador: JUGADOR }
+    expect((await post(confirmar)).status).toBe(200)
+    expect(mockDecidir).toHaveBeenLastCalledWith({ svc: 1 }, { id: 't1' }, confirmar, 'org')
   })
 
   it('el rechazo de la decisión → su estado y su mensaje; si lanza → 500 con aviso en Sentry', async () => {
