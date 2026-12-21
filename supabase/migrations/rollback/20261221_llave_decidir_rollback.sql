@@ -5,7 +5,10 @@ BEGIN;
 
 DROP FUNCTION IF EXISTS public.completar_enlace_del_cruce(uuid, uuid);
 DROP FUNCTION IF EXISTS public.adjudicar_por_retiro(uuid, uuid);
-DROP FUNCTION IF EXISTS public.adjudicar_desempate(uuid, uuid, uuid, uuid);
+DROP FUNCTION IF EXISTS public.deshacer_adjudicacion_por_retiro(uuid, uuid);
+DROP FUNCTION IF EXISTS public.cruce_siguiente_en_juego(uuid);
+DROP FUNCTION IF EXISTS public.adjudicar_con_la_tarjeta(uuid, uuid, text, text, uuid, text, uuid);
+DROP FUNCTION IF EXISTS public.huella_de_la_tarjeta(uuid);
 DROP FUNCTION IF EXISTS public.deshacer_decision_del_cruce(uuid);
 
 CREATE OR REPLACE FUNCTION public.tarjeta_jugada(p_ronda_id uuid)

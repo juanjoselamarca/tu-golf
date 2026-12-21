@@ -6,10 +6,15 @@
 --     `bloquear_llave` antes de todo FOR UPDATE; authenticated no las ejecuta (42501);
 --   · `tarjeta_jugada` (sobre `skins_ronda_empezada`): limpia = no; golpes, X, retiro, golpes tardíos, golpes de equipo
 --     o secuencia de juego = sí;
---   · `adjudicar_desempate`: con la tarjeta en curso o con otra tarjeta, P0003 sin tocar nada; cerrada, fija el
---     ganador con decisión 'desempate' y lo pone en el cruce siguiente;
+--   · `adjudicar_con_la_tarjeta`: con la tarjeta en curso, con otra tarjeta o con una huella vieja (un golpe corregido
+--     después de leerla), P0003 sin tocar nada; decisión que no sea desempate/jugado o sin quién decide, 22023;
+--     cerrada y con su huella, fija el ganador ('desempate' sin texto, 'jugado' con el del motor) y lo pone en el
+--     cruce siguiente;
+--   · `cruce_siguiente_en_juego`: true con la tarjeta del siguiente jugada, false sin juego y en la final;
 --   · `deshacer_decision_del_cruce`: con el cruce siguiente sin juego, saca al ganador y descarta el grupo y la
---     tarjeta del siguiente; con juego en esa tarjeta, P0003 y nada cambia;
+--     tarjeta del siguiente; con juego en esa tarjeta, P0003 y nada cambia (y lo comprueba junto al borrado);
+--   · `deshacer_adjudicacion_por_retiro`: deshace el walkover automático de quien volvió a competir; con el jugador
+--     todavía retirado («retirado»), una adjudicación del comité («comite») o el siguiente decidido (P0003), nada cambia;
 --   · `adjudicar_por_retiro`: espera rival («espera-rival»), inscrito que compite («compite»), los dos retirados
 --     («los-dos»); 'walkover' sin juego en la tarjeta y 'retiro' con juego; el rival pasa al cruce siguiente;
 --   · `soltar_tarjeta_del_cruce` sin `solo_incompleta`: suelta una tarjeta completa y limpia; con golpes, «con-golpes»;
@@ -73,8 +78,8 @@ DO $$
 DECLARE f text; v_src text;
 BEGIN
   FOREACH f IN ARRAY ARRAY['public.soltar_tarjeta_del_cruce(uuid,uuid,boolean)', 'public.deshacer_decision_del_cruce(uuid)',
-                           'public.adjudicar_desempate(uuid,uuid,uuid,uuid)', 'public.adjudicar_por_retiro(uuid,uuid)',
-                           'public.completar_enlace_del_cruce(uuid,uuid)'] LOOP
+                           'public.adjudicar_con_la_tarjeta(uuid,uuid,text,text,uuid,text,uuid)', 'public.adjudicar_por_retiro(uuid,uuid)',
+                           'public.completar_enlace_del_cruce(uuid,uuid)', 'public.deshacer_adjudicacion_por_retiro(uuid,uuid)'] LOOP
     IF has_function_privilege('authenticated', f, 'EXECUTE') OR has_function_privilege('anon', f, 'EXECUTE')
        OR NOT has_function_privilege('service_role', f, 'EXECUTE') THEN
       RAISE EXCEPTION 'FALLA: % no es solo de service_role', f;
@@ -90,16 +95,37 @@ BEGIN
       RAISE EXCEPTION 'FALLA: % no toma bloquear_llave antes que los otros candados', f;
     END IF;
   END LOOP;
-  RAISE NOTICE 'OK permisos: 5 funciones solo service_role, DEFINER, search_path fijo, bloquear_llave primero';
+  RAISE NOTICE 'OK permisos: 6 funciones solo service_role, DEFINER, search_path fijo, bloquear_llave primero';
+  FOREACH f IN ARRAY ARRAY['public.huella_de_la_tarjeta(uuid)', 'public.cruce_siguiente_en_juego(uuid)'] LOOP
+    IF has_function_privilege('authenticated', f, 'EXECUTE') OR has_function_privilege('anon', f, 'EXECUTE')
+       OR NOT has_function_privilege('service_role', f, 'EXECUTE')
+       OR NOT EXISTS (SELECT 1 FROM pg_proc WHERE oid = f::regprocedure AND 'search_path=""' = ANY (proconfig)) THEN
+      RAISE EXCEPTION 'FALLA: % no es solo de service_role con search_path fijo', f;
+    END IF;
+  END LOOP;
+  -- deshacer_decision_del_cruce comprueba el juego de la tarjeta del siguiente junto al borrado, no solo en la otra.
+  SELECT prosrc INTO v_src FROM pg_proc WHERE oid = 'public.deshacer_decision_del_cruce(uuid)'::regprocedure;
+  IF NOT (strpos(v_src, 'public.tarjeta_jugada(v_card)') > 0
+          AND strpos(v_src, 'public.tarjeta_jugada(v_card)') < strpos(v_src, 'DELETE FROM public.rondas_libres')
+          AND strpos(v_src, 'FROM public.rondas_libres WHERE id = v_card FOR UPDATE') > 0) THEN
+    RAISE EXCEPTION 'FALLA: deshacer_decision_del_cruce no bloquea y mira el juego de la tarjeta antes de borrarla';
+  END IF;
+  RAISE NOTICE 'OK lectores solo service_role; deshacer_decision_del_cruce mira el juego antes de borrar';
 END $$;
 
 SET LOCAL ROLE authenticated;
 SET LOCAL request.jwt.claims = '{"sub":"a4b00000-0000-4000-8000-000000000001","role":"authenticated"}';
 DO $$ BEGIN
-  PERFORM public.adjudicar_desempate('f4b00000-0000-4000-8000-000000000010', 'c4b00000-0000-4000-8000-000000000011',
-                                     'd4b10000-0000-4000-8000-000000000011', NULL);
+  PERFORM public.adjudicar_con_la_tarjeta('f4b00000-0000-4000-8000-000000000010', 'c4b00000-0000-4000-8000-000000000011',
+                                          'desempate', NULL, 'd4b10000-0000-4000-8000-000000000011', 'x',
+                                          'a4b00000-0000-4000-8000-000000000001');
   RAISE EXCEPTION 'FALLA: authenticated adjudicó un desempate';
-EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'OK authenticated: adjudicar_desempate -> 42501';
+EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'OK authenticated: adjudicar_con_la_tarjeta -> 42501';
+END $$;
+DO $$ BEGIN
+  PERFORM public.deshacer_adjudicacion_por_retiro('f4b00000-0000-4000-8000-000000000010', 'c4b00000-0000-4000-8000-000000000014');
+  RAISE EXCEPTION 'FALLA: authenticated deshizo una adjudicación por retiro';
+EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'OK authenticated: deshacer_adjudicacion_por_retiro -> 42501';
 END $$;
 DO $$ BEGIN
   PERFORM public.adjudicar_por_retiro('f4b00000-0000-4000-8000-000000000010', 'c4b00000-0000-4000-8000-000000000014');
@@ -144,30 +170,60 @@ END $$;
 -- ── Como service_role ────────────────────────────────────────────────────────────────────────────────────────
 SET LOCAL ROLE service_role;
 
--- Desempate (D1).
+-- Desempate (D1) y confirmar ('jugado'), sobre la tarjeta cerrada y con la huella leída antes del motor.
 DO $$
-DECLARE v jsonb;
+DECLARE v jsonb; h text; h0 text;
 BEGIN
+  h := public.huella_de_la_tarjeta('d4b10000-0000-4000-8000-000000000011');
   BEGIN
-    PERFORM public.adjudicar_desempate('f4b00000-0000-4000-8000-000000000010', 'c4b00000-0000-4000-8000-000000000011',
-                                       'd4b10000-0000-4000-8000-000000000011', NULL);
+    PERFORM public.adjudicar_con_la_tarjeta('f4b00000-0000-4000-8000-000000000010', 'c4b00000-0000-4000-8000-000000000011',
+                                            'desempate', NULL, 'd4b10000-0000-4000-8000-000000000011', h, 'a4b00000-0000-4000-8000-000000000001');
     RAISE EXCEPTION 'FALLA: desempate con la tarjeta en curso';
   EXCEPTION WHEN SQLSTATE 'P0003' THEN RAISE NOTICE 'OK desempate con la tarjeta en curso -> P0003';
   END;
   UPDATE public.rondas_libres SET estado = 'finalizada' WHERE id = 'd4b10000-0000-4000-8000-000000000011';
+  h0 := h;
+  h := public.huella_de_la_tarjeta('d4b10000-0000-4000-8000-000000000011');
+  IF h = h0 THEN RAISE EXCEPTION 'FALLA: cerrar la tarjeta no cambió su huella'; END IF;
   BEGIN
-    PERFORM public.adjudicar_desempate('f4b00000-0000-4000-8000-000000000010', 'c4b00000-0000-4000-8000-000000000011',
-                                       'd4b10000-0000-4000-8000-000000000012', NULL);
+    PERFORM public.adjudicar_con_la_tarjeta('f4b00000-0000-4000-8000-000000000010', 'c4b00000-0000-4000-8000-000000000011',
+                                            'desempate', NULL, 'd4b10000-0000-4000-8000-000000000012', h, 'a4b00000-0000-4000-8000-000000000001');
     RAISE EXCEPTION 'FALLA: desempate con la tarjeta de otro cruce';
   EXCEPTION WHEN SQLSTATE 'P0003' THEN RAISE NOTICE 'OK desempate con otra tarjeta -> P0003';
+  END;
+  BEGIN
+    PERFORM public.adjudicar_con_la_tarjeta('f4b00000-0000-4000-8000-000000000010', 'c4b00000-0000-4000-8000-000000000011',
+                                            'walkover', NULL, 'd4b10000-0000-4000-8000-000000000011', h, 'a4b00000-0000-4000-8000-000000000001');
+    RAISE EXCEPTION 'FALLA: adjudicar_con_la_tarjeta aceptó un walkover';
+  EXCEPTION WHEN SQLSTATE '22023' THEN RAISE NOTICE 'OK walkover sobre la tarjeta -> 22023';
+  END;
+  BEGIN
+    PERFORM public.adjudicar_con_la_tarjeta('f4b00000-0000-4000-8000-000000000010', 'c4b00000-0000-4000-8000-000000000011',
+                                            'desempate', NULL, 'd4b10000-0000-4000-8000-000000000011', h, NULL);
+    RAISE EXCEPTION 'FALLA: adjudicar_con_la_tarjeta sin quién decide';
+  EXCEPTION WHEN SQLSTATE '22023' THEN RAISE NOTICE 'OK sin quién decide -> 22023';
+  END;
+  -- La tarjeta se corrigió (reabrir, golpe, cerrar) después de leer la huella: P0003 con DETAIL 'huella'.
+  UPDATE public.ronda_libre_jugadores SET scores = '{"1":4}' WHERE id = 'f4b10000-0000-4000-8000-000000000111';
+  BEGIN
+    PERFORM public.adjudicar_con_la_tarjeta('f4b00000-0000-4000-8000-000000000010', 'c4b00000-0000-4000-8000-000000000011',
+                                            'desempate', NULL, 'd4b10000-0000-4000-8000-000000000011', h, 'a4b00000-0000-4000-8000-000000000001');
+    RAISE EXCEPTION 'FALLA: desempate con la huella vieja';
+  EXCEPTION WHEN SQLSTATE 'P0003' THEN
+    DECLARE d text; BEGIN
+      GET STACKED DIAGNOSTICS d = PG_EXCEPTION_DETAIL;
+      IF d IS DISTINCT FROM 'huella' THEN RAISE EXCEPTION 'FALLA: huella vieja sin DETAIL huella (%)', d; END IF;
+    END;
+    RAISE NOTICE 'OK desempate con la tarjeta corregida tras leerla -> P0003 huella';
   END;
   IF EXISTS (SELECT 1 FROM public.tournament_bracket_matches WHERE id = 'f4b00000-0000-4000-8000-000000000010' AND ganador_player_id IS NOT NULL) THEN
     RAISE EXCEPTION 'FALLA: un desempate rechazado dejó ganador';
   END IF;
-  v := public.adjudicar_desempate('f4b00000-0000-4000-8000-000000000010', 'c4b00000-0000-4000-8000-000000000011',
-                                  'd4b10000-0000-4000-8000-000000000011', 'a4b00000-0000-4000-8000-000000000001');
+  h := public.huella_de_la_tarjeta('d4b10000-0000-4000-8000-000000000011');
+  v := public.adjudicar_con_la_tarjeta('f4b00000-0000-4000-8000-000000000010', 'c4b00000-0000-4000-8000-000000000011',
+                                       'desempate', 'texto ignorado', 'd4b10000-0000-4000-8000-000000000011', h, 'a4b00000-0000-4000-8000-000000000001');
   IF NOT EXISTS (SELECT 1 FROM public.tournament_bracket_matches WHERE id = 'f4b00000-0000-4000-8000-000000000010'
-                  AND ganador_player_id = 'c4b00000-0000-4000-8000-000000000011' AND decision = 'desempate'
+                  AND ganador_player_id = 'c4b00000-0000-4000-8000-000000000011' AND decision = 'desempate' AND resultado IS NULL
                   AND decidido_por = 'a4b00000-0000-4000-8000-000000000001')
      OR NOT EXISTS (SELECT 1 FROM public.tournament_bracket_matches WHERE id = 'f4b00000-0000-4000-8000-000000000019'
                      AND player_a_id = 'c4b00000-0000-4000-8000-000000000011' AND siembra_a = 1) THEN
@@ -180,7 +236,19 @@ END $$;
 DO $$
 DECLARE v jsonb; g uuid;
 BEGIN
-  PERFORM public.avanzar_llave('f4b00000-0000-4000-8000-000000000011', 'c4b00000-0000-4000-8000-000000000012', 'jugado', '2&1', NULL);
+  -- El comité confirma el ganador que da el motor en la tarjeta 12 cerrada ('jugado', con el texto).
+  UPDATE public.rondas_libres SET estado = 'finalizada' WHERE id = 'd4b10000-0000-4000-8000-000000000012';
+  v := public.adjudicar_con_la_tarjeta('f4b00000-0000-4000-8000-000000000011', 'c4b00000-0000-4000-8000-000000000012', 'jugado', '2&1',
+                                       'd4b10000-0000-4000-8000-000000000012', public.huella_de_la_tarjeta('d4b10000-0000-4000-8000-000000000012'),
+                                       'a4b00000-0000-4000-8000-000000000001');
+  IF NOT EXISTS (SELECT 1 FROM public.tournament_bracket_matches WHERE id = 'f4b00000-0000-4000-8000-000000000011'
+                  AND ganador_player_id = 'c4b00000-0000-4000-8000-000000000012' AND decision = 'jugado' AND resultado = '2&1'
+                  AND decidido_por = 'a4b00000-0000-4000-8000-000000000001') THEN
+    RAISE EXCEPTION 'FALLA: confirmar no dejó jugado con el texto y quién decidió (%)', v;
+  END IF;
+  RAISE NOTICE 'OK confirmar: jugado con el texto del motor y decidido_por';
+  -- La tarjeta 12 vuelve a en curso para las pruebas de soltar (más abajo).
+  UPDATE public.rondas_libres SET estado = 'en_curso' WHERE id = 'd4b10000-0000-4000-8000-000000000012';
   v := public.crear_grupo_del_cruce('f4b00000-0000-4000-8000-000000000019', 'Final', 9);
   g := (v->>'group_id')::uuid;
   INSERT INTO public.rondas_libres (id, codigo, course_name, fecha, formato_juego, holes, estado)
@@ -190,7 +258,15 @@ BEGIN
   UPDATE public.tournament_groups SET ronda_libre_id = 'd4b10000-0000-4000-8000-000000000019' WHERE id = g;
 
   -- Con un golpe en la tarjeta de la final: P0003 y nada cambia.
+  IF public.cruce_siguiente_en_juego('f4b00000-0000-4000-8000-000000000010') THEN
+    RAISE EXCEPTION 'FALLA: cruce_siguiente_en_juego con la final sin juego';
+  END IF;
   UPDATE public.ronda_libre_jugadores SET scores = '{"1":5}' WHERE id = 'f4b10000-0000-4000-8000-000000000191';
+  IF NOT public.cruce_siguiente_en_juego('f4b00000-0000-4000-8000-000000000010')
+     OR public.cruce_siguiente_en_juego('f4b00000-0000-4000-8000-000000000019') THEN
+    RAISE EXCEPTION 'FALLA: cruce_siguiente_en_juego no ve la final jugada (o ve un siguiente de la final)';
+  END IF;
+  RAISE NOTICE 'OK cruce_siguiente_en_juego: sin juego no, jugada sí, la final no tiene siguiente';
   BEGIN
     PERFORM public.deshacer_decision_del_cruce('f4b00000-0000-4000-8000-000000000010');
     RAISE EXCEPTION 'FALLA: deshizo con la final ya jugada';
@@ -274,6 +350,69 @@ BEGIN
     RAISE EXCEPTION 'FALLA: adjudicó un cruce con los dos retirados (%)', v;
   END IF;
   RAISE NOTICE 'OK cruce desierto -> los-dos (comité)';
+END $$;
+
+-- Deshacer «Se retiró» (torneo 2): J4 vuelve a competir; su walkover automático (cruce 20) se deshace.
+DO $$
+DECLARE v jsonb;
+BEGIN
+  BEGIN
+    PERFORM public.deshacer_adjudicacion_por_retiro('f4b00000-0000-4000-8000-000000000020', 'c4b00000-0000-4000-8000-000000000022');
+    RAISE EXCEPTION 'FALLA: deshizo con un jugador de otro cruce';
+  EXCEPTION WHEN SQLSTATE '22023' THEN RAISE NOTICE 'OK deshacer retiro de un jugador ajeno -> 22023';
+  END;
+  v := public.deshacer_adjudicacion_por_retiro('f4b00000-0000-4000-8000-000000000020', 'c4b00000-0000-4000-8000-000000000024');
+  IF (v->>'cambio')::boolean OR v->>'motivo' IS DISTINCT FROM 'retirado' THEN
+    RAISE EXCEPTION 'FALLA: deshizo el walkover de quien sigue retirado (%)', v;
+  END IF;
+  RAISE NOTICE 'OK deshacer con el jugador todavía retirado -> retirado';
+END $$;
+-- Vuelven a competir J4 y J3 (como postgres: el guarda `aprobar_en_juego` corta a service_role; la app deshace el WD
+-- con service_role y hoy ese guarda lo bloquea en todo torneo empezado, hallazgo anotado aparte).
+RESET ROLE;
+UPDATE public.players SET status = 'approved'
+ WHERE id IN ('c4b00000-0000-4000-8000-000000000024', 'c4b00000-0000-4000-8000-000000000023');
+SET LOCAL ROLE service_role;
+DO $$
+DECLARE v jsonb;
+BEGIN
+  v := public.deshacer_adjudicacion_por_retiro('f4b00000-0000-4000-8000-000000000020', 'c4b00000-0000-4000-8000-000000000024');
+  IF NOT (v->>'cambio')::boolean
+     OR NOT EXISTS (SELECT 1 FROM public.tournament_bracket_matches WHERE id = 'f4b00000-0000-4000-8000-000000000020'
+                     AND ganador_player_id IS NULL AND decision IS NULL)
+     OR NOT EXISTS (SELECT 1 FROM public.tournament_bracket_matches WHERE id = 'f4b00000-0000-4000-8000-000000000029' AND player_a_id IS NULL) THEN
+    RAISE EXCEPTION 'FALLA: no deshizo el walkover automático de quien volvió (%)', v;
+  END IF;
+  RAISE NOTICE 'OK deshacer «Se retiró»: el walkover automático se deshace y la final queda sin ese lado';
+  v := public.deshacer_adjudicacion_por_retiro('f4b00000-0000-4000-8000-000000000020', 'c4b00000-0000-4000-8000-000000000024');
+  IF (v->>'cambio')::boolean OR v->>'motivo' IS DISTINCT FROM 'sin-adjudicacion' THEN
+    RAISE EXCEPTION 'FALLA: deshacer dos veces cambió algo (%)', v;
+  END IF;
+  RAISE NOTICE 'OK deshacer sin adjudicación -> sin-adjudicacion';
+
+  -- El comité adjudica el mismo walkover: deshacer el retiro no lo toca.
+  PERFORM public.avanzar_llave('f4b00000-0000-4000-8000-000000000020', 'c4b00000-0000-4000-8000-000000000021', 'walkover', NULL,
+                               'a4b00000-0000-4000-8000-000000000001');
+  v := public.deshacer_adjudicacion_por_retiro('f4b00000-0000-4000-8000-000000000020', 'c4b00000-0000-4000-8000-000000000024');
+  IF (v->>'cambio')::boolean OR v->>'motivo' IS DISTINCT FROM 'comite'
+     OR NOT EXISTS (SELECT 1 FROM public.tournament_bracket_matches WHERE id = 'f4b00000-0000-4000-8000-000000000020'
+                     AND ganador_player_id = 'c4b00000-0000-4000-8000-000000000021' AND decision = 'walkover') THEN
+    RAISE EXCEPTION 'FALLA: deshacer el retiro tocó una adjudicación del comité (%)', v;
+  END IF;
+  RAISE NOTICE 'OK adjudicación del comité -> comite, sin cambio';
+
+  -- El retiro automático de J3 (cruce 21) con la final ya decidida: P0003 y nada cambia.
+  PERFORM public.avanzar_llave('f4b00000-0000-4000-8000-000000000029', 'c4b00000-0000-4000-8000-000000000021', 'walkover', NULL,
+                               'a4b00000-0000-4000-8000-000000000001');
+  BEGIN
+    PERFORM public.deshacer_adjudicacion_por_retiro('f4b00000-0000-4000-8000-000000000021', 'c4b00000-0000-4000-8000-000000000023');
+    RAISE EXCEPTION 'FALLA: deshizo un retiro con la final decidida';
+  EXCEPTION WHEN SQLSTATE 'P0003' THEN RAISE NOTICE 'OK deshacer retiro con el siguiente decidido -> P0003';
+  END;
+  IF NOT EXISTS (SELECT 1 FROM public.tournament_bracket_matches WHERE id = 'f4b00000-0000-4000-8000-000000000021'
+                  AND ganador_player_id = 'c4b00000-0000-4000-8000-000000000022' AND decision = 'retiro') THEN
+    RAISE EXCEPTION 'FALLA: un deshacer rechazado tocó el cruce';
+  END IF;
 END $$;
 
 -- Soltar una tarjeta completa (la tabla de SI falló tras armarla).

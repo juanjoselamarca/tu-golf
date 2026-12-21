@@ -12,12 +12,20 @@
 --   3. `deshacer_decision_del_cruce(cruce)`: `deshacer_avance_llave` y, en la misma transacción, descarta el grupo y
 --      la tarjeta (sin juego) que quedaron sueltos en el cruce siguiente. Lo usan reabrir una tarjeta de cruce y el
 --      comité al deshacer una adjudicación.
---   4. `adjudicar_desempate(cruce, ganador, tarjeta, por)`: D1. Solo con la tarjeta del cruce CERRADA (bajo candado:
---      nadie la reabre entre la lectura del AS y la adjudicación). El AS lo comprueba el servidor con el motor.
+--   4. `huella_de_la_tarjeta(tarjeta)` y `adjudicar_con_la_tarjeta(cruce, ganador, decision, resultado, tarjeta,
+--      huella, por)`: el comité decide sobre lo que el motor leyó de la tarjeta CERRADA: el desempate de un AS (D1) o
+--      confirmar el ganador que el motor da y la llave no avanzó sola ('jugado'). El motor corre en el servidor (TS):
+--      aquí, bajo candado, la tarjeta sigue siendo la del cruce, cerrada, y con la MISMA huella que se leyó antes de
+--      correr el motor (control optimista: si alguien la reabrió y corrigió entretanto, P0003 y se reintenta).
+--   4b. `cruce_siguiente_en_juego(cruce)`: solo lee. ¿El cruce siguiente ya está decidido o se jugó con su tarjeta? El
+--      pre-chequeo de «Reabrir tarjeta» (no reabre lo que no va a poder deshacer); el candado lo repite al deshacer.
 --   5. `adjudicar_por_retiro(cruce, retirado)`: el rival del retirado (WD o DQ) pasa. 'retiro' si se jugó con la
 --      tarjeta (`tarjeta_jugada`), 'walkover' si no. Quien espera rival no se adjudica (`espera-rival`).
 --   6. `completar_enlace_del_cruce(grupo, tarjeta)`: una tarjeta de cruce que se cerró con un jugador sin enlace (armado
 --      cortado y después jugado) se completa, nunca se borra; solo si la fila de cada uno no es ambigua.
+--   7. `deshacer_adjudicacion_por_retiro(cruce, jugador)`: deshacer «Se retiró» deshace la adjudicación AUTOMÁTICA que
+--      ese retiro produjo (walkover o retiro sin `decidido_por`), solo si el jugador volvió a competir. Lo del comité
+--      no se toca.
 --
 -- Candados en el orden de la llave: `bloquear_llave` → grupos del torneo → filas. SECURITY DEFINER (los guardas
 -- `grupos_fijos_*` miran current_user), search_path vacío, EXECUTE solo service_role.
@@ -149,6 +157,14 @@ BEGIN
     v_grupo := NULLIF(v_res->>'grupo_liberado', '')::uuid;
     IF v_grupo IS NOT NULL THEN
       SELECT ronda_libre_id INTO v_card FROM public.tournament_groups WHERE id = v_grupo FOR UPDATE;
+      -- `deshacer_avance_llave` ya lo comprobó bajo este mismo candado; se repite junto al borrado para que esta
+      -- función no dependa de cómo lo haga la otra: una tarjeta con juego nunca se borra.
+      IF v_card IS NOT NULL THEN
+        PERFORM 1 FROM public.rondas_libres WHERE id = v_card FOR UPDATE;
+        IF public.tarjeta_jugada(v_card) THEN
+          RAISE EXCEPTION 'deshacer_decision_del_cruce: la tarjeta del cruce siguiente tiene juego' USING ERRCODE = 'P0003';
+        END IF;
+      END IF;
       UPDATE public.tournament_group_players SET jugador_ronda_id = NULL WHERE group_id = v_grupo;
       UPDATE public.tournament_groups SET ronda_libre_id = NULL WHERE id = v_grupo;
       IF v_card IS NOT NULL THEN
@@ -166,11 +182,31 @@ $$;
 REVOKE ALL ON FUNCTION public.deshacer_decision_del_cruce(uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.deshacer_decision_del_cruce(uuid) TO service_role;
 
--- ── 4. Desempate del comité (D1) ───────────────────────────────────────────────────────────────────────────────
--- El servidor ya comprobó con el motor que el match terminó AS en `p_ronda_id`. Aquí, bajo candado: esa es la tarjeta
--- del grupo del cruce y sigue cerrada (FOR SHARE: reabrirla espera a que esto confirme). Después, `avanzar_llave` con
--- decisión 'desempate' (idempotente: el mismo ganador otra vez no cambia nada).
-CREATE OR REPLACE FUNCTION public.adjudicar_desempate(p_match_id uuid, p_ganador uuid, p_ronda_id uuid, p_por uuid)
+-- ── 4. Decidir sobre la tarjeta cerrada: desempate (D1) y confirmar ───────────────────────────────────────────
+-- La huella de lo que el motor lee de una tarjeta: la fila de la tarjeta (tees, hcp_pct, tabla de SI, estado…) y las
+-- de sus jugadores (golpes, hándicap, tee; `updated_at` cambia con cada escritura). Una tarjeta reabierta, corregida y
+-- vuelta a cerrar cambia de huella. Los datos de la cancha no entran: corregir una tarjeta no los toca.
+CREATE OR REPLACE FUNCTION public.huella_de_la_tarjeta(p_ronda_id uuid)
+RETURNS text
+LANGUAGE sql
+STABLE
+SET search_path = ''
+AS $$
+  SELECT pg_catalog.md5(
+           COALESCE((SELECT to_jsonb(r)::text FROM public.rondas_libres r WHERE r.id = p_ronda_id), '')
+           || '|' ||
+           COALESCE((SELECT jsonb_agg(to_jsonb(j) ORDER BY j.id)::text FROM public.ronda_libre_jugadores j WHERE j.ronda_id = p_ronda_id), ''));
+$$;
+REVOKE ALL ON FUNCTION public.huella_de_la_tarjeta(uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.huella_de_la_tarjeta(uuid) TO service_role;
+
+-- El servidor leyó la huella, corrió el motor sobre la tarjeta cerrada y decidió: 'desempate' (el motor dio AS al
+-- último hoyo; D1, sin texto de resultado) o 'jugado' (el comité confirma el ganador que da el motor, con su texto).
+-- Aquí, bajo candado: es la tarjeta del grupo del cruce, sigue cerrada (FOR SHARE: reabrirla espera a que esto
+-- confirme) y su huella es la que se leyó antes del motor; si no, P0003 sin tocar nada (DETAIL 'huella' cuando la
+-- tarjeta cambió). Después, `avanzar_llave` (idempotente: el mismo ganador y la misma decisión otra vez no cambian nada).
+CREATE OR REPLACE FUNCTION public.adjudicar_con_la_tarjeta(
+  p_match_id uuid, p_ganador uuid, p_decision text, p_resultado text, p_ronda_id uuid, p_huella text, p_por uuid)
 RETURNS jsonb
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -182,31 +218,60 @@ DECLARE
   v_card   uuid;
   v_estado text;
 BEGIN
-  IF p_ronda_id IS NULL OR p_ganador IS NULL THEN
-    RAISE EXCEPTION 'adjudicar_desempate: falta la tarjeta o el ganador' USING ERRCODE = '22023';
+  IF p_ronda_id IS NULL OR p_ganador IS NULL OR p_huella IS NULL OR p_por IS NULL THEN
+    RAISE EXCEPTION 'adjudicar_con_la_tarjeta: falta la tarjeta, la huella, el ganador o quién decide' USING ERRCODE = '22023';
+  END IF;
+  IF p_decision IS NULL OR p_decision NOT IN ('desempate', 'jugado') THEN
+    RAISE EXCEPTION 'adjudicar_con_la_tarjeta: decisión inválida (%)', COALESCE(p_decision, 'null') USING ERRCODE = '22023';
   END IF;
   SELECT tournament_id INTO v_t FROM public.tournament_bracket_matches WHERE id = p_match_id;
   IF NOT FOUND THEN
-    RAISE EXCEPTION 'adjudicar_desempate: el cruce no existe' USING ERRCODE = 'P0002';
+    RAISE EXCEPTION 'adjudicar_con_la_tarjeta: el cruce no existe' USING ERRCODE = 'P0002';
   END IF;
   PERFORM public.bloquear_llave(v_t);
   SELECT * INTO v_m FROM public.tournament_bracket_matches WHERE id = p_match_id FOR UPDATE;
   IF v_m.group_id IS NULL THEN
-    RAISE EXCEPTION 'adjudicar_desempate: el cruce no tiene tarjeta' USING ERRCODE = 'P0003';
+    RAISE EXCEPTION 'adjudicar_con_la_tarjeta: el cruce no tiene tarjeta' USING ERRCODE = 'P0003';
   END IF;
   SELECT g.ronda_libre_id INTO v_card FROM public.tournament_groups g WHERE g.id = v_m.group_id;
   IF v_card IS DISTINCT FROM p_ronda_id THEN
-    RAISE EXCEPTION 'adjudicar_desempate: la tarjeta no es la del cruce' USING ERRCODE = 'P0003';
+    RAISE EXCEPTION 'adjudicar_con_la_tarjeta: la tarjeta no es la del cruce' USING ERRCODE = 'P0003';
   END IF;
   SELECT estado INTO v_estado FROM public.rondas_libres WHERE id = v_card FOR SHARE;
   IF v_estado IS NULL OR v_estado = 'en_curso' THEN
-    RAISE EXCEPTION 'adjudicar_desempate: la tarjeta del cruce no está cerrada' USING ERRCODE = 'P0003';
+    RAISE EXCEPTION 'adjudicar_con_la_tarjeta: la tarjeta del cruce no está cerrada' USING ERRCODE = 'P0003';
   END IF;
-  RETURN public.avanzar_llave(p_match_id, p_ganador, 'desempate', NULL, p_por);
+  IF public.huella_de_la_tarjeta(v_card) IS DISTINCT FROM p_huella THEN
+    RAISE EXCEPTION 'adjudicar_con_la_tarjeta: la tarjeta cambió desde que se leyó' USING ERRCODE = 'P0003', DETAIL = 'huella';
+  END IF;
+  RETURN public.avanzar_llave(p_match_id, p_ganador, p_decision,
+                              CASE WHEN p_decision = 'jugado' THEN p_resultado END, p_por);
 END;
 $$;
-REVOKE ALL ON FUNCTION public.adjudicar_desempate(uuid, uuid, uuid, uuid) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.adjudicar_desempate(uuid, uuid, uuid, uuid) TO service_role;
+REVOKE ALL ON FUNCTION public.adjudicar_con_la_tarjeta(uuid, uuid, text, text, uuid, text, uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.adjudicar_con_la_tarjeta(uuid, uuid, text, text, uuid, text, uuid) TO service_role;
+
+-- ¿El cruce siguiente ya está decidido o se jugó con su tarjeta (`tarjeta_jugada`)? Solo lee, sin candado: es el
+-- pre-chequeo de «Reabrir tarjeta» para no reabrir lo que no se va a poder deshacer. `deshacer_avance_llave` lo vuelve
+-- a mirar bajo candado (la carrera). Sin cruce siguiente (la final): false.
+CREATE OR REPLACE FUNCTION public.cruce_siguiente_en_juego(p_match_id uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  SELECT EXISTS (
+    SELECT 1
+      FROM public.tournament_bracket_matches m
+      JOIN public.tournament_bracket_matches s
+        ON s.tournament_id = m.tournament_id AND s.ronda = m.ronda + 1 AND s.posicion = m.posicion / 2
+      LEFT JOIN public.tournament_groups g ON g.id = s.group_id
+     WHERE m.id = p_match_id
+       AND (s.ganador_player_id IS NOT NULL OR (g.ronda_libre_id IS NOT NULL AND public.tarjeta_jugada(g.ronda_libre_id))));
+$$;
+REVOKE ALL ON FUNCTION public.cruce_siguiente_en_juego(uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.cruce_siguiente_en_juego(uuid) TO service_role;
 
 -- ── 5. El retiro adjudica ──────────────────────────────────────────────────────────────────────────────────────
 -- `p_retirado` dejó de competir (WD o DQ: su inscripción ya no está 'approved', leída bajo candado de fila, así que un
@@ -354,5 +419,53 @@ END;
 $$;
 REVOKE ALL ON FUNCTION public.completar_enlace_del_cruce(uuid, uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.completar_enlace_del_cruce(uuid, uuid) TO service_role;
+
+-- ── 7. Deshacer «Se retiró»: la adjudicación automática se deshace ─────────────────────────────────────────────
+-- `p_jugador` volvió a competir (deshacer el WD). Si su cruce lo perdió por una adjudicación AUTOMÁTICA de ese retiro
+-- (`adjudicar_por_retiro`: walkover o retiro, sin `decidido_por`) y ya está aprobado, bajo candado, se deshace
+-- (`deshacer_decision_del_cruce`: P0003 si el cruce siguiente ya se jugó o está decidido). Lo que decidió el comité
+-- (`decidido_por`) no se toca: «comite». Devuelve lo de `deshacer_decision_del_cruce` o {cambio: false, motivo}.
+CREATE OR REPLACE FUNCTION public.deshacer_adjudicacion_por_retiro(p_match_id uuid, p_jugador uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_t      uuid;
+  v_m      public.tournament_bracket_matches%ROWTYPE;
+  v_status text;
+BEGIN
+  IF p_jugador IS NULL THEN
+    RAISE EXCEPTION 'deshacer_adjudicacion_por_retiro: falta el jugador' USING ERRCODE = '22023';
+  END IF;
+  SELECT tournament_id INTO v_t FROM public.tournament_bracket_matches WHERE id = p_match_id;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'deshacer_adjudicacion_por_retiro: el cruce no existe' USING ERRCODE = 'P0002';
+  END IF;
+  -- Los dos candados del orden de la llave ANTES de cualquier fila: `deshacer_decision_del_cruce` los vuelve a pedir
+  -- (son reentrantes) y una fila tomada antes del de grupos invertiría el orden.
+  PERFORM public.bloquear_llave(v_t);
+  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('grupos:' || v_t::text, 0));
+  SELECT * INTO v_m FROM public.tournament_bracket_matches WHERE id = p_match_id FOR UPDATE;
+  IF p_jugador IS DISTINCT FROM v_m.player_a_id AND p_jugador IS DISTINCT FROM v_m.player_b_id THEN
+    RAISE EXCEPTION 'deshacer_adjudicacion_por_retiro: el jugador no juega este cruce' USING ERRCODE = '22023';
+  END IF;
+  IF v_m.ganador_player_id IS NULL OR v_m.ganador_player_id = p_jugador
+     OR v_m.decision IS NULL OR v_m.decision NOT IN ('walkover', 'retiro') THEN
+    RETURN jsonb_build_object('cambio', false, 'grupo_descartado', NULL, 'motivo', 'sin-adjudicacion');
+  END IF;
+  IF v_m.decidido_por IS NOT NULL THEN
+    RETURN jsonb_build_object('cambio', false, 'grupo_descartado', NULL, 'motivo', 'comite');
+  END IF;
+  SELECT status INTO v_status FROM public.players WHERE id = p_jugador FOR SHARE;
+  IF v_status IS DISTINCT FROM 'approved' THEN
+    RETURN jsonb_build_object('cambio', false, 'grupo_descartado', NULL, 'motivo', 'retirado');
+  END IF;
+  RETURN public.deshacer_decision_del_cruce(p_match_id);
+END;
+$$;
+REVOKE ALL ON FUNCTION public.deshacer_adjudicacion_por_retiro(uuid, uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.deshacer_adjudicacion_por_retiro(uuid, uuid) TO service_role;
 
 NOTIFY pgrst, 'reload schema';
