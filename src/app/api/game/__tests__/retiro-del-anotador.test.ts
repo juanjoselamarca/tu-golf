@@ -11,10 +11,28 @@ type Fila = { id: string; user_id: string | null; status: string | null }
 let filas: Fila[]
 let updates: Array<{ cambios: Record<string, unknown>; filtros: Array<[string, unknown]> }>
 let estadoEnLaEscritura: Record<string, string>
+let rpcs: Array<{ fn: string; args: Record<string, unknown> }>
+/** Error que devuelve la RPC sin mirar las filas (torneo cerrado en el intertanto, caída de la base). */
+let errorDeLaRpc: { code: string; hint?: string; message: string } | null
+
+/**
+ * La RPC `deshacer_retiro` falsa, con la regla de la real: todo o nada sobre quien está en WD
+ * (`estadoEnLaEscritura` simula el estado al momento de escribir).
+ */
+function rpcFalsa(fn: string, args: Record<string, unknown>) {
+  rpcs.push({ fn, args })
+  if (errorDeLaRpc) return Promise.resolve({ data: null, error: errorDeLaRpc })
+  const ids = args.p_player_ids as string[]
+  const enWd = filas.filter(f => ids.includes(f.id) && (estadoEnLaEscritura[f.id] ?? f.status) === 'withdrawn')
+  return Promise.resolve(enWd.length === ids.length
+    ? { data: ids.length, error: null }
+    : { data: null, error: { code: 'P0003', hint: 'estado_cambio', message: 'deshacer_retiro: no todos están retirados' } })
+}
 
 /** Supabase falso: lee `players` y registra el UPDATE con sus filtros. */
 function svcFalso() {
   return {
+    rpc: rpcFalsa,
     from: () => ({
       select: () => ({ in: (_c: string, ids: string[]) => ({ eq: async () => ({ data: filas.filter(f => ids.includes(f.id)), error: null }) }) }),
       update: (cambios: Record<string, unknown>) => {
@@ -26,10 +44,16 @@ function svcFalso() {
           c === 'id' ? (v as string[]).includes(f.id)
             : c === 'status' ? (estadoEnLaEscritura[f.id] ?? f.status) === v
             : true))
+        // El trigger aprobar_en_juego: con el torneo en juego, service_role no pone 'approved' con un UPDATE directo.
+        const errorDelTrigger = cambios.status === 'approved'
+          ? { code: 'P0001', hint: 'grupos_fijos', message: 'El torneo ya empezó: asigna al jugador a un grupo para sumarlo' }
+          : null
         const q = {
           in: (c: string, v: unknown) => { reg.filtros.push([c, v]); return q },
           eq: (c: string, v: unknown) => { reg.filtros.push([c, v]); return q },
-          select: () => ({ then: (r: (x: unknown) => unknown) => r({ data: tocadas().map(f => ({ id: f.id })), error: null }) }),
+          select: () => ({ then: (r: (x: unknown) => unknown) => r(errorDelTrigger
+            ? { data: null, error: errorDelTrigger }
+            : { data: tocadas().map(f => ({ id: f.id })), error: null }) }),
         }
         return q
       },
@@ -46,6 +70,8 @@ beforeEach(() => {
   anota.mockReset()
   updates = []
   estadoEnLaEscritura = {}
+  rpcs = []
+  errorDeLaRpc = null
   filas =[{ id: 'p1', user_id: 'u1', status: 'approved' }, { id: 'p2', user_id: null, status: 'approved' }]
 })
 
@@ -87,6 +113,7 @@ describe('retiro (WD) desde el scorer de torneo', () => {
     estadoEnLaEscritura = { p1: 'approved' }
     const res = await reinstatePlayer(svcFalso(), 'anotador', 'T1', accessOf('anotador'), 'in_progress', { player_ids: ['p1', 'p2'] })
     expect(res.status).toBe(409)
+    expect((await res.json()).error).toBe('El estado de un jugador cambió recién. Recarga la tarjeta y revisa.')
   })
   it('el organizador retira sin guard de estado (puede retirar a un inscrito pendiente)', async () => {
     const res = await withdrawPlayer(svcFalso(), ORG, 'T1', accessOf(ORG), 'in_progress', { player_id: 'p1' })
@@ -101,13 +128,33 @@ describe('retiro (WD) desde el scorer de torneo', () => {
     anota.mockResolvedValue(true)
     expect((await disqualifyPlayer(svcFalso(), 'anotador', 'T1', accessOf('anotador'), 'in_progress', { player_id: 'p1' })).status).toBe(403)
   })
-  it('deshacer: vuelve a approved SOLO quien está en WD (un DQ no cambia)', async () => {
+  it('deshacer con el torneo en juego: va por la RPC deshacer_retiro (el UPDATE directo lo corta el trigger)', async () => {
     anota.mockResolvedValue(true)
     filas = filas.map(f => ({ ...f, status: 'withdrawn' }))
     const res = await reinstatePlayer(svcFalso(), 'anotador', 'T1', accessOf('anotador'), 'in_progress', { player_ids: ['p1', 'p2'] })
     expect(res.status).toBe(200)
-    expect(updates[0].cambios.status).toBe('approved')
-    expect(updates[0].filtros).toContainEqual(['status', 'withdrawn'])
+    expect(await res.json()).toEqual({ success: true, status: 'approved' })
+    expect(rpcs).toEqual([{ fn: 'deshacer_retiro', args: { p_tournament_id: 'T1', p_player_ids: ['p1', 'p2'] } }])
+    expect(updates).toHaveLength(0)
+  })
+  it('deshacer antes del inicio también va por la RPC: un solo camino', async () => {
+    filas = [{ id: 'p1', user_id: 'u1', status: 'withdrawn' }]
+    const res = await reinstatePlayer(svcFalso(), ORG, 'T1', accessOf(ORG), 'open', { player_id: 'p1' })
+    expect(res.status).toBe(200)
+    expect(rpcs).toHaveLength(1)
+    expect(updates).toHaveLength(0)
+  })
+  it('el torneo se cerró entre la lectura y la RPC: 409 con el mensaje de torneo cerrado', async () => {
+    filas = [{ id: 'p1', user_id: 'u1', status: 'withdrawn' }]
+    errorDeLaRpc = { code: 'P0003', hint: 'torneo_cerrado', message: 'deshacer_retiro: el torneo está cerrado' }
+    const res = await reinstatePlayer(svcFalso(), ORG, 'T1', accessOf(ORG), 'in_progress', { player_id: 'p1' })
+    expect(res.status).toBe(409)
+    expect((await res.json()).error).toBe('No se puede modificar jugadores de un torneo cerrado')
+  })
+  it('la base cae en la RPC: 500 (reintentable), no un 409 que corte el reintento', async () => {
+    filas = [{ id: 'p1', user_id: 'u1', status: 'withdrawn' }]
+    errorDeLaRpc = { code: '57014', message: 'canceling statement due to statement timeout' }
+    expect((await reinstatePlayer(svcFalso(), ORG, 'T1', accessOf(ORG), 'in_progress', { player_id: 'p1' })).status).toBe(500)
   })
   it('torneo cerrado: 409; ids inválidos: 400; inscrito de otro torneo: 404', async () => {
     anota.mockResolvedValue(true)
@@ -148,6 +195,7 @@ describe('nadie deshace una salida que no le toca (Fable D2 v1, P1)', () => {
     filas = [{ id: 'p1', user_id: 'u1', status: 'withdrawn' }, { id: 'p2', user_id: null, status: 'approved' }]
     expect((await reinstatePlayer(svcFalso(), 'anotador', 'T1', accessOf('anotador'), 'in_progress', { player_ids: ['p1', 'p2'] })).status).toBe(409)
     expect(updates).toHaveLength(0)
+    expect(rpcs).toHaveLength(0)
   })
   it('un no-organizador solo retira a quien compite: un WD ya puesto (pareja a medias) da 409', async () => {
     anota.mockResolvedValue(true)

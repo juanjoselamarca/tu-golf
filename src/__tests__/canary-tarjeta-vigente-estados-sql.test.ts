@@ -6,6 +6,7 @@
  *   - "en juego" = tarjeta abierta de un jugador INSCRITO_APROBADO_STATUS (= contarTarjetasEnJuego de
  *     src/lib/data/tournaments/siguiente-ronda.ts): la tarjeta abierta de un WD/DQ no deja la ronda en juego.
  * Revisión del PR #828: la primera versión cortaba solo con 'closed' y dejaba crear tarjetas en un torneo 'published'.
+ * `deshacer_retiro` (20261221130000) repite la de torneo finalizado: con el torneo cerrado no se deshace un WD.
  * Mira la ÚLTIMA migración que define la función y la copia de `supabase/schema.sql` (las dos tienen que decir lo mismo).
  */
 import { readFileSync } from 'node:fs'
@@ -16,10 +17,11 @@ import { FINALIZADO_STATUSES } from '@/golf/tournament-live-status'
 import { INSCRITO_APROBADO_STATUS } from '@/golf/tournament-status'
 
 const leer = (...p: string[]) => readFileSync(path.resolve(process.cwd(), ...p), 'utf8').replace(/\r/g, '')
-const funcion = (sql: string) => {
-  const ini = sql.indexOf('CREATE OR REPLACE FUNCTION public.asegurar_tarjeta_vigente')
-  expect(ini, 'no encontré asegurar_tarjeta_vigente').toBeGreaterThanOrEqual(0)
-  return sql.slice(ini, sql.indexOf('$function$;', ini)).replace(/--.*$/gm, '')
+const funcion = (sql: string, nombre = 'asegurar_tarjeta_vigente') => {
+  const ini = sql.indexOf(`CREATE OR REPLACE FUNCTION public.${nombre}(`)
+  expect(ini, `no encontré ${nombre}`).toBeGreaterThanOrEqual(0)
+  const fin = Math.min(...['$function$;', '$;'].map((m) => sql.indexOf(m, ini)).filter((i) => i > ini))
+  return sql.slice(ini, fin).replace(/--.*$/gm, '')
 }
 const lista = (s: string) => [...s.matchAll(/'([^']+)'/g)].map((m) => m[1]).sort()
 
@@ -51,5 +53,17 @@ describe('canario: estados de asegurar_tarjeta_vigente = fuentes únicas de Type
     const m = /pl\.status\s*=\s*'([^']+)'/i.exec(sql)
     expect(m, sql).not.toBeNull()
     expect(m![1]).toBe(INSCRITO_APROBADO_STATUS)
+  })
+})
+
+describe('canario: deshacer_retiro corta con el torneo finalizado = FINALIZADO_STATUSES', () => {
+  const fuentesDeshacer = [
+    ['migración', funcion(leer('supabase', 'migrations', '20261221130000_deshacer_retiro.sql'), 'deshacer_retiro')],
+    ['schema.sql', funcion(leer('supabase', 'schema.sql'), 'deshacer_retiro')],
+  ] as const
+  it.each(fuentesDeshacer)('%s', (_, sql) => {
+    const m = /v_tstatus\s+IN\s*\(([^)]*)\)/i.exec(sql)
+    expect(m, sql).not.toBeNull()
+    expect(lista(m![1])).toEqual([...FINALIZADO_STATUSES].sort())
   })
 })

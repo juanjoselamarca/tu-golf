@@ -14,6 +14,9 @@ import { anotaLasTarjetasDeLosInscritos } from '@/lib/data/tournaments/anotador-
 // WITHDRAW / DISQUALIFY / REINSTATE PLAYER
 // ═══════════════════════════════════════════════════════════
 
+const ESTADO_CAMBIO_RECIEN = 'El estado de un jugador cambió recién. Recarga la tarjeta y revisa.'
+const TORNEO_CERRADO = 'No se puede modificar jugadores de un torneo cerrado'
+
 type CambioDeEstado = 'withdrawn' | 'disqualified' | 'reinstate'
 
 /** `player_ids` (la pareja que se retira en un solo UPDATE) o `player_id`. */
@@ -77,7 +80,7 @@ async function setPlayerStatus(
 
   // Torneo terminado (cerrado, publicado o finalizado): el resultado es definitivo; nadie cambia un estado.
   if (FINALIZADO_STATUSES.has(tournamentStatus)) {
-    return NextResponse.json({ error: 'No se puede modificar jugadores de un torneo cerrado' }, { status: 409 })
+    return NextResponse.json({ error: TORNEO_CERRADO }, { status: 409 })
   }
   if (cambio === 'reinstate' && !jugadores.every(j => j.status === 'withdrawn')) {
     return NextResponse.json({ error: 'Solo se puede deshacer el retiro de quien está retirado' }, { status: 409 })
@@ -86,27 +89,41 @@ async function setPlayerStatus(
     return NextResponse.json({ error: 'Este jugador ya no está compitiendo' }, { status: 409 })
   }
 
-  const cambios = cambio === 'reinstate'
-    ? { status: INSCRITO_APROBADO_STATUS, status_reason: null, status_changed_at: new Date().toISOString() }
-    : { status: cambio, status_reason: typeof reason === 'string' ? reason : null, status_changed_at: new Date().toISOString() }
+  if (cambio === 'reinstate') return deshacerRetiro(svc, tournamentId, ids)
+
+  const cambios = { status: cambio, status_reason: typeof reason === 'string' ? reason : null, status_changed_at: new Date().toISOString() }
   let update = svc.from('players').update(cambios).in('id', ids).eq('tournament_id', tournamentId)
   // Guard en la escritura, no solo en la lectura (Fable D2 v2): si el organizador cambia el estado entre ambas
-  // (p. ej. un DQ), el UPDATE no lo pisa. Deshacer solo saca del WD; el anotador solo retira a quien compite.
-  const estadoEsperado = cambio === 'reinstate' ? 'withdrawn'
-    : cambio === 'withdrawn' && !isOrganizer ? INSCRITO_APROBADO_STATUS
-    : null
+  // (p. ej. un DQ), el UPDATE no lo pisa. El anotador solo retira a quien compite.
+  const estadoEsperado = cambio === 'withdrawn' && !isOrganizer ? INSCRITO_APROBADO_STATUS : null
   if (estadoEsperado) update = update.eq('status', estadoEsperado)
   const { data: cambiadas, error } = await update.select('id')
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   // Pareja a medias: si alguien cambió de estado en el intertanto, no se responde éxito por un cambio parcial.
   if (estadoEsperado && (cambiadas?.length ?? 0) < ids.length) {
-    return NextResponse.json(
-      { error: 'El estado de un jugador cambió recién. Recarga la tarjeta y revisa.' }, { status: 409 },
-    )
+    return NextResponse.json({ error: ESTADO_CAMBIO_RECIEN }, { status: 409 })
   }
 
-  return NextResponse.json({ success: true, status: cambio === 'reinstate' ? INSCRITO_APROBADO_STATUS : cambio })
+  return NextResponse.json({ success: true, status: cambio })
+}
+
+/**
+ * WD → approved por la RPC `deshacer_retiro` (20261221130000), antes y después del inicio: un solo camino. Con el
+ * torneo en juego el trigger `aprobar_en_juego` corta el UPDATE directo de service_role (era un 500 y el anotador
+ * reintentaba sin fin); la RPC queda exenta. Es todo o nada: si alguno ya no está en WD, o el torneo se cerró en el
+ * intertanto, no escribe y responde P0003 → 409, igual que el guard en la escritura de antes.
+ */
+async function deshacerRetiro(svc: Svc, tournamentId: string, ids: string[]): Promise<NextResponse> {
+  const { error } = await svc.rpc('deshacer_retiro', { p_tournament_id: tournamentId, p_player_ids: ids })
+  if (error) {
+    if (error.code === 'P0003') {
+      return NextResponse.json({ error: error.hint === 'torneo_cerrado' ? TORNEO_CERRADO : ESTADO_CAMBIO_RECIEN }, { status: 409 })
+    }
+    void captureError(error, { context: 'game-engine.deshacer-retiro', level: 'error', meta: { tournamentId } })
+    return NextResponse.json({ error: error.message }, { status: 500 })
+  }
+  return NextResponse.json({ success: true, status: INSCRITO_APROBADO_STATUS })
 }
 
 export async function withdrawPlayer(
