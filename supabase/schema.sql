@@ -2712,13 +2712,16 @@ CREATE OR REPLACE FUNCTION public.deshacer_retiro(p_tournament_id uuid, p_player
  SET search_path TO ''
 AS $function$
 DECLARE
-  v_n         integer := cardinality(p_player_ids);
-  v_tstatus   text;
-  v_en_juego  boolean;
+  v_n          integer := cardinality(p_player_ids);
+  v_tstatus    text;
+  v_hoyos_t    integer;
+  v_en_juego   boolean;
   v_por_grupos boolean := false;
-  v_cards     uuid[] := '{}';
-  v_vigente   integer;
-  v_grupo     record;
+  v_en_grupo   boolean := false;   -- la tarjeta vigente es la del grupo (ronda 1 de un torneo por grupos)
+  v_cards      uuid[] := '{}';
+  v_vigente    integer;
+  v_hoyos      integer;
+  v_grupo      record;
 BEGIN
   IF p_tournament_id IS NULL OR p_player_ids IS NULL OR cardinality(p_player_ids) = 0
      OR array_position(p_player_ids, NULL) IS NOT NULL OR (p_tope_equipo IS NOT NULL AND p_tope_equipo < 1) THEN
@@ -2730,7 +2733,7 @@ BEGIN
 
   -- ── Locks 1-2: torneo ─────────────────────────────────────────────────────────────────────────────────────
   PERFORM pg_advisory_xact_lock(hashtextextended('grupos:' || p_tournament_id::text, 0));
-  SELECT t.status INTO v_tstatus FROM public.tournaments t WHERE t.id = p_tournament_id FOR UPDATE;
+  SELECT t.status, t.hole_count INTO v_tstatus, v_hoyos_t FROM public.tournaments t WHERE t.id = p_tournament_id FOR UPDATE;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'deshacer_retiro: el torneo no existe' USING ERRCODE = 'P0002';
   END IF;
@@ -2739,12 +2742,17 @@ BEGIN
   END IF;
   v_en_juego := COALESCE(public.torneo_con_grupos_fijos(p_tournament_id), false);
 
-  -- ── Lock 3: las tarjetas de grupo de los ids (en juego, torneo que se anota por grupos) ───────────────────
+  -- ── Lock 3: las tarjetas de grupo de los ids (en juego, ronda 1 de un torneo que se anota por grupos) ─────
   -- tournament_group_players no cambia en juego fuera de colocar (triggers grupos_fijos_*), que espera el advisory.
   IF v_en_juego THEN
     v_por_grupos := EXISTS (SELECT 1 FROM public.tournament_groups g
                              WHERE g.tournament_id = p_tournament_id AND g.ronda_libre_id IS NOT NULL);
-    IF v_por_grupos THEN
+    -- Ronda vigente = la mayor con tarjetas (startNextRound); sin tarjetas, la 1. round_number null = 1.
+    SELECT COALESCE(max(COALESCE(r.round_number, 1)), 1) INTO v_vigente
+      FROM public.rounds r WHERE r.tournament_id = p_tournament_id;
+    -- Las tarjetas de grupo son de la ronda 1: desde la 2 la vigente es su fila de `rounds`.
+    v_en_grupo := v_por_grupos AND v_vigente = 1;
+    IF v_en_grupo THEN
       v_cards := ARRAY(SELECT DISTINCT g.ronda_libre_id
                          FROM public.tournament_group_players gp
                          JOIN public.tournament_groups g ON g.id = gp.group_id AND g.tournament_id = p_tournament_id
@@ -2763,8 +2771,8 @@ BEGIN
   END IF;
 
   IF v_en_juego THEN
-    -- ── Su tarjeta ──────────────────────────────────────────────────────────────────────────────────────────
-    IF v_por_grupos THEN
+    -- ── Su tarjeta vigente ──────────────────────────────────────────────────────────────────────────────────
+    IF v_en_grupo THEN
       IF (SELECT count(*)
             FROM public.tournament_group_players gp
             JOIN public.tournament_groups g ON g.id = gp.group_id AND g.tournament_id = p_tournament_id
@@ -2773,35 +2781,59 @@ BEGIN
         RAISE EXCEPTION 'deshacer_retiro: alguno no tiene su fila en la tarjeta de un grupo'
           USING ERRCODE = 'P0003', HINT = 'sin_tarjeta';
       END IF;
-      IF EXISTS (SELECT 1 FROM public.rondas_libres rl WHERE rl.id = ANY (v_cards) AND rl.estado IS DISTINCT FROM 'en_curso') THEN
-        RAISE EXCEPTION 'deshacer_retiro: la tarjeta ya está cerrada' USING ERRCODE = 'P0003', HINT = 'tarjeta_cerrada';
+      -- Cerrada e incompleta (completa = ronda_libre_tarjeta_completa, la regla del cierre).
+      IF EXISTS (
+        SELECT 1
+          FROM public.tournament_group_players gp
+          JOIN public.tournament_groups g ON g.id = gp.group_id AND g.tournament_id = p_tournament_id
+          JOIN public.ronda_libre_jugadores j ON j.id = gp.jugador_ronda_id AND j.ronda_id = g.ronda_libre_id
+          JOIN public.rondas_libres rl ON rl.id = g.ronda_libre_id
+         WHERE gp.player_id = ANY (p_player_ids)
+           AND rl.estado IS DISTINCT FROM 'en_curso'
+           AND NOT COALESCE(public.ronda_libre_tarjeta_completa(
+                 CASE WHEN rl.formato_juego IN ('scramble', 'foursome')
+                      THEN (SELECT re.scores FROM public.ronda_equipo_jugadores rej
+                              JOIN public.ronda_equipos re ON re.id = rej.equipo_id AND re.ronda_id = rl.id
+                             WHERE rej.jugador_id = j.id ORDER BY re.id LIMIT 1)
+                      ELSE COALESCE(j.scores, '{}'::jsonb) || COALESCE(j.fuera_del_hoyo, '{}'::jsonb)
+                 END, rl.holes), false)) THEN
+        RAISE EXCEPTION 'deshacer_retiro: su tarjeta se cerró sin terminar' USING ERRCODE = 'P0003', HINT = 'tarjeta_cerrada';
       END IF;
     ELSE
-      -- Ronda vigente = la mayor con tarjetas (startNextRound); sin tarjetas, la 1.
-      SELECT COALESCE(max(r.round_number), 1) INTO v_vigente FROM public.rounds r WHERE r.tournament_id = p_tournament_id;
       PERFORM 1 FROM public.rounds r
-       WHERE r.tournament_id = p_tournament_id AND r.player_id = ANY (p_player_ids) AND r.round_number = v_vigente
+       WHERE r.tournament_id = p_tournament_id AND r.player_id = ANY (p_player_ids)
+         AND COALESCE(r.round_number, 1) = v_vigente
        ORDER BY r.id FOR UPDATE;
       IF (SELECT count(*) FROM public.rounds r
-           WHERE r.tournament_id = p_tournament_id AND r.player_id = ANY (p_player_ids) AND r.round_number = v_vigente) <> v_n THEN
+           WHERE r.tournament_id = p_tournament_id AND r.player_id = ANY (p_player_ids)
+             AND COALESCE(r.round_number, 1) = v_vigente) <> v_n THEN
         RAISE EXCEPTION 'deshacer_retiro: alguno no tiene tarjeta de la ronda vigente'
           USING ERRCODE = 'P0003', HINT = 'sin_tarjeta';
       END IF;
+      -- Hoyos de la ronda vigente (resolveRoundPlayConfig): la 1 es el torneo; desde la 2, su fila de tournament_rounds.
+      v_hoyos := COALESCE(
+        CASE WHEN v_vigente > 1 THEN (SELECT tr.hole_count FROM public.tournament_rounds tr
+                                       WHERE tr.tournament_id = p_tournament_id AND tr.round_number = v_vigente) END,
+        v_hoyos_t, 18);
       IF EXISTS (SELECT 1 FROM public.rounds r
-                  WHERE r.tournament_id = p_tournament_id AND r.player_id = ANY (p_player_ids) AND r.round_number = v_vigente
-                    AND r.status IN ('closed', 'official')) THEN
-        RAISE EXCEPTION 'deshacer_retiro: la tarjeta ya está cerrada' USING ERRCODE = 'P0003', HINT = 'tarjeta_cerrada';
+                  WHERE r.tournament_id = p_tournament_id AND r.player_id = ANY (p_player_ids)
+                    AND COALESCE(r.round_number, 1) = v_vigente
+                    AND r.status IN ('closed', 'official')
+                    AND NOT public.ronda_libre_tarjeta_completa(
+                          (SELECT COALESCE(jsonb_object_agg(hs.hole_number::text, hs.gross_score), '{}'::jsonb)
+                             FROM public.hole_scores hs WHERE hs.round_id = r.id AND hs.gross_score IS NOT NULL),
+                          v_hoyos)) THEN
+        RAISE EXCEPTION 'deshacer_retiro: su tarjeta se cerró sin terminar' USING ERRCODE = 'P0003', HINT = 'tarjeta_cerrada';
       END IF;
     END IF;
 
-    -- ── Cupos: los mismos predicados que colocar ────────────────────────────────────────────────────────────
-    IF public.cupo_del_torneo_excedido(p_tournament_id, v_n) THEN
-      RAISE EXCEPTION 'deshacer_retiro: el torneo está lleno' USING ERRCODE = 'P0003', HINT = 'cupo_lleno';
-    END IF;
+    -- ── Tope del equipo: el mismo predicado que colocar (el cupo del torneo no se mira; ver arriba) ─────────
     IF v_por_grupos AND p_tope_equipo IS NOT NULL THEN
       FOR v_grupo IN
         SELECT gp.group_id, count(*)::integer AS entran
-          FROM public.tournament_group_players gp WHERE gp.player_id = ANY (p_player_ids) GROUP BY gp.group_id
+          FROM public.tournament_group_players gp
+          JOIN public.tournament_groups g ON g.id = gp.group_id AND g.tournament_id = p_tournament_id
+         WHERE gp.player_id = ANY (p_player_ids) GROUP BY gp.group_id
       LOOP
         IF public.equipo_excede_su_tope(v_grupo.group_id, v_grupo.entran, p_tope_equipo) THEN
           RAISE EXCEPTION 'deshacer_retiro: el equipo ya está completo' USING ERRCODE = 'P0003', HINT = 'equipo_lleno';

@@ -13,26 +13,37 @@
 --   · torneo_cerrado: torneo finalizado (= FINALIZADO_STATUSES de src/golf/tournament-live-status.ts; canario).
 --   · estado_cambio:  alguno no está en WD dentro de este torneo (un DQ, un pendiente o uno ya aprobado no cambian).
 -- Con el torneo en juego (`torneo_con_grupos_fijos`, el predicado del trigger), deshacer NO es un atajo para aprobar
--- saltándose colocar_inscrito_en_grupo (D12: grupo, cupo, hándicap de equipo). Solo vuelve quien tiene su tarjeta:
---   · sin_tarjeta: en un torneo que se anota por grupos, el id no tiene fila en tournament_group_players con
---     jugador_ronda_id en un grupo de este torneo, o esa fila de ronda_libre_jugadores no está en la tarjeta del
---     grupo. Cubre al pendiente o rechazado que el organizador marcó WD, al WD de antes del inicio (el inicio no le
---     materializa fila) y al WD que D13 soltó del grupo en foursome. En un torneo en juego que NO se anota por grupos
---     (legado, varias rondas: `rechazoSiJuegaPorGrupos` lo deja anotar en hole_scores), la tarjeta es su fila de
---     `rounds` de la ronda vigente (= la mayor con tarjetas, la regla de startNextRound y de la RPC que asegura la
---     tarjeta); quien no la tiene (p. ej. retirado antes de abrir la ronda 2) vuelve por el organizador, no por acá.
---   · tarjeta_cerrada: esa tarjeta ya no está 'en_curso' (rondas_libres) o está cerrada (rounds 'closed'/'official'
---     = CLOSED_ROUND_STATUSES de src/golf/tournament-rounds.ts), igual que colocar responde 'tarjeta-cerrada'.
---   · cupo_lleno / equipo_lleno: mientras estaba retirado, colocar pudo ocupar su lugar (D12 cuenta solo aprobados;
---     el tope de equipo también). Al volver se exigen los mismos predicados que colocar, extraídos aquí para que
---     haya una sola regla: `cupo_del_torneo_excedido` (max_players) y `equipo_excede_su_tope` (el tope del equipo
---     lo calcula la ruta igual que colocar, `politicaDeColocar` + trío; null = sin tope de equipo).
+-- saltándose colocar_inscrito_en_grupo (D12: grupo, hándicap de equipo). Solo vuelve quien tiene su tarjeta VIGENTE:
+--   · Tarjeta vigente. Ronda vigente = la mayor con tarjetas en `rounds` (startNextRound, asegurar_tarjeta_vigente;
+--     round_number null = 1, como `tarjetaDeLaRonda`). En un torneo que se anota por grupos, en la ronda 1 es su fila
+--     de la tarjeta del grupo: el inicio arma las tarjetas de grupo SOLO para la ronda 1 y start_next_round crea solo
+--     `rounds`, así que `tournament_groups.ronda_libre_id` sigue apuntando a la de la ronda 1 durante la 2
+--     (REORDENAMIENTO_TRACKING, «equipos multi-ronda»). Desde la ronda 2, y en un torneo que NO se anota por grupos
+--     (legado: `rechazoSiJuegaPorGrupos` lo deja anotar en hole_scores), es su fila de `rounds` de la ronda vigente.
+--   · sin_tarjeta: no tiene esa tarjeta. Por grupos: sin fila en tournament_group_players con jugador_ronda_id en un
+--     grupo de este torneo, o esa fila (de cualquier tarjeta) no está en la tarjeta de SU grupo. Cubre al pendiente o
+--     rechazado que el organizador marcó WD, al WD de antes del inicio (el inicio no le materializa fila), al WD que
+--     D13 soltó del grupo en foursome y al retirado antes de abrir la ronda 2 (start_next_round no le dio tarjeta).
+--   · tarjeta_cerrada: la tarjeta ya se cerró (rondas_libres no 'en_curso'; rounds 'closed'/'official' =
+--     CLOSED_ROUND_STATUSES de src/golf/tournament-rounds.ts) Y su tarjeta está incompleta: se retiró de verdad a
+--     mitad de ronda y ya no hay dónde anotarle los hoyos que faltan. Con la tarjeta cerrada y completa se deshace
+--     (retirarse entre rondas es legítimo y un toque errado tiene que poder volver atrás). «Completa» = la regla del
+--     cierre, `ronda_libre_tarjeta_completa` (20261127150000), sin reescribirla: por grupos sobre su fila (golpes en
+--     `scores` y la X de `fuera_del_hoyo`) o, en bola compartida (= SHARED_BALL_FORMAT_KEYS de src/golf/formats;
+--     canario), sobre `ronda_equipos.scores` de su equipo, con los hoyos de la tarjeta; en `rounds`, sobre sus
+--     hole_scores con golpes, con los hoyos de la ronda (`tournament_rounds.hole_count` desde la 2, si no
+--     `tournaments.hole_count` o 18; = `resolveRoundPlayConfig` de src/golf/tournament-rounds.ts).
+--   · equipo_lleno: mientras estaba retirado, colocar pudo ocupar su lugar en el equipo (D12 cuenta solo aprobados).
+--     Al volver se exige el mismo predicado que colocar, extraído aquí para que haya una sola regla:
+--     `equipo_excede_su_tope` (el tope lo calcula la ruta igual que colocar, `politicaDeColocar` + trío; null = sin
+--     tope de equipo). El cupo del TORNEO (max_players, `cupo_del_torneo_excedido`) NO se mira: el jugador ya ocupaba
+--     su lugar, y si hoy hay más aprobados que max_players es por decisión del organizador (aprobó por encima).
 -- Antes del inicio no cambia nada respecto de la ruta vieja: solo estado y torneo cerrado (el organizador gestiona
 -- los grupos libremente y la aprobación no pasa por colocar).
 --
 -- Qué NO revierte, y por qué no hace falta: el WD (`withdraw_player`) solo escribe players.status / status_reason /
 -- status_changed_at; no borra la fila de la tarjeta ni sus golpes ni recalcula ronda_equipos. Lo que sí pudo cambiar
--- mientras estaba retirado (D13 lo soltó del grupo, se cerró la tarjeta, colocar ocupó su lugar) lo frenan los hints
+-- mientras estaba retirado (D13 lo soltó del grupo, se cerró su tarjeta a medias, colocar ocupó su lugar) lo frenan los hints
 -- de arriba con 409 en vez de devolverlo a medias.
 --
 -- Locks, en el orden de colocar_inscrito_en_grupo: advisory 'grupos:'||torneo → tournaments FOR UPDATE →
@@ -45,7 +56,7 @@
 -- Solo la ejecuta service_role (la ruta). Prueba: scripts/ci/pruebas-sql/deshacer-retiro.sql.
 -- Idempotente. Rollback: supabase/migrations/rollback/20261221_deshacer_retiro_rollback.sql
 
--- ── Predicados de cupo (una sola fuente para colocar y deshacer) ─────────────────────────────────────────────
+-- ── Predicados de cupo de colocar (equipo_excede_su_tope también lo usa deshacer) ────────────────────────────
 -- ¿Entrar p_entran aprobados más deja al torneo sobre max_players? Sin tope (null o 0) nunca.
 CREATE OR REPLACE FUNCTION public.cupo_del_torneo_excedido(p_tournament_id uuid, p_entran integer)
 RETURNS boolean
@@ -85,13 +96,16 @@ SECURITY DEFINER
 SET search_path = ''
 AS $$
 DECLARE
-  v_n         integer := cardinality(p_player_ids);
-  v_tstatus   text;
-  v_en_juego  boolean;
+  v_n          integer := cardinality(p_player_ids);
+  v_tstatus    text;
+  v_hoyos_t    integer;
+  v_en_juego   boolean;
   v_por_grupos boolean := false;
-  v_cards     uuid[] := '{}';
-  v_vigente   integer;
-  v_grupo     record;
+  v_en_grupo   boolean := false;   -- la tarjeta vigente es la del grupo (ronda 1 de un torneo por grupos)
+  v_cards      uuid[] := '{}';
+  v_vigente    integer;
+  v_hoyos      integer;
+  v_grupo      record;
 BEGIN
   IF p_tournament_id IS NULL OR p_player_ids IS NULL OR cardinality(p_player_ids) = 0
      OR array_position(p_player_ids, NULL) IS NOT NULL OR (p_tope_equipo IS NOT NULL AND p_tope_equipo < 1) THEN
@@ -103,7 +117,7 @@ BEGIN
 
   -- ── Locks 1-2: torneo ─────────────────────────────────────────────────────────────────────────────────────
   PERFORM pg_advisory_xact_lock(hashtextextended('grupos:' || p_tournament_id::text, 0));
-  SELECT t.status INTO v_tstatus FROM public.tournaments t WHERE t.id = p_tournament_id FOR UPDATE;
+  SELECT t.status, t.hole_count INTO v_tstatus, v_hoyos_t FROM public.tournaments t WHERE t.id = p_tournament_id FOR UPDATE;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'deshacer_retiro: el torneo no existe' USING ERRCODE = 'P0002';
   END IF;
@@ -112,12 +126,17 @@ BEGIN
   END IF;
   v_en_juego := COALESCE(public.torneo_con_grupos_fijos(p_tournament_id), false);
 
-  -- ── Lock 3: las tarjetas de grupo de los ids (en juego, torneo que se anota por grupos) ───────────────────
+  -- ── Lock 3: las tarjetas de grupo de los ids (en juego, ronda 1 de un torneo que se anota por grupos) ─────
   -- tournament_group_players no cambia en juego fuera de colocar (triggers grupos_fijos_*), que espera el advisory.
   IF v_en_juego THEN
     v_por_grupos := EXISTS (SELECT 1 FROM public.tournament_groups g
                              WHERE g.tournament_id = p_tournament_id AND g.ronda_libre_id IS NOT NULL);
-    IF v_por_grupos THEN
+    -- Ronda vigente = la mayor con tarjetas (startNextRound); sin tarjetas, la 1. round_number null = 1.
+    SELECT COALESCE(max(COALESCE(r.round_number, 1)), 1) INTO v_vigente
+      FROM public.rounds r WHERE r.tournament_id = p_tournament_id;
+    -- Las tarjetas de grupo son de la ronda 1: desde la 2 la vigente es su fila de `rounds`.
+    v_en_grupo := v_por_grupos AND v_vigente = 1;
+    IF v_en_grupo THEN
       v_cards := ARRAY(SELECT DISTINCT g.ronda_libre_id
                          FROM public.tournament_group_players gp
                          JOIN public.tournament_groups g ON g.id = gp.group_id AND g.tournament_id = p_tournament_id
@@ -136,8 +155,8 @@ BEGIN
   END IF;
 
   IF v_en_juego THEN
-    -- ── Su tarjeta ──────────────────────────────────────────────────────────────────────────────────────────
-    IF v_por_grupos THEN
+    -- ── Su tarjeta vigente ──────────────────────────────────────────────────────────────────────────────────
+    IF v_en_grupo THEN
       IF (SELECT count(*)
             FROM public.tournament_group_players gp
             JOIN public.tournament_groups g ON g.id = gp.group_id AND g.tournament_id = p_tournament_id
@@ -146,35 +165,59 @@ BEGIN
         RAISE EXCEPTION 'deshacer_retiro: alguno no tiene su fila en la tarjeta de un grupo'
           USING ERRCODE = 'P0003', HINT = 'sin_tarjeta';
       END IF;
-      IF EXISTS (SELECT 1 FROM public.rondas_libres rl WHERE rl.id = ANY (v_cards) AND rl.estado IS DISTINCT FROM 'en_curso') THEN
-        RAISE EXCEPTION 'deshacer_retiro: la tarjeta ya está cerrada' USING ERRCODE = 'P0003', HINT = 'tarjeta_cerrada';
+      -- Cerrada e incompleta (completa = ronda_libre_tarjeta_completa, la regla del cierre).
+      IF EXISTS (
+        SELECT 1
+          FROM public.tournament_group_players gp
+          JOIN public.tournament_groups g ON g.id = gp.group_id AND g.tournament_id = p_tournament_id
+          JOIN public.ronda_libre_jugadores j ON j.id = gp.jugador_ronda_id AND j.ronda_id = g.ronda_libre_id
+          JOIN public.rondas_libres rl ON rl.id = g.ronda_libre_id
+         WHERE gp.player_id = ANY (p_player_ids)
+           AND rl.estado IS DISTINCT FROM 'en_curso'
+           AND NOT COALESCE(public.ronda_libre_tarjeta_completa(
+                 CASE WHEN rl.formato_juego IN ('scramble', 'foursome')
+                      THEN (SELECT re.scores FROM public.ronda_equipo_jugadores rej
+                              JOIN public.ronda_equipos re ON re.id = rej.equipo_id AND re.ronda_id = rl.id
+                             WHERE rej.jugador_id = j.id ORDER BY re.id LIMIT 1)
+                      ELSE COALESCE(j.scores, '{}'::jsonb) || COALESCE(j.fuera_del_hoyo, '{}'::jsonb)
+                 END, rl.holes), false)) THEN
+        RAISE EXCEPTION 'deshacer_retiro: su tarjeta se cerró sin terminar' USING ERRCODE = 'P0003', HINT = 'tarjeta_cerrada';
       END IF;
     ELSE
-      -- Ronda vigente = la mayor con tarjetas (startNextRound); sin tarjetas, la 1.
-      SELECT COALESCE(max(r.round_number), 1) INTO v_vigente FROM public.rounds r WHERE r.tournament_id = p_tournament_id;
       PERFORM 1 FROM public.rounds r
-       WHERE r.tournament_id = p_tournament_id AND r.player_id = ANY (p_player_ids) AND r.round_number = v_vigente
+       WHERE r.tournament_id = p_tournament_id AND r.player_id = ANY (p_player_ids)
+         AND COALESCE(r.round_number, 1) = v_vigente
        ORDER BY r.id FOR UPDATE;
       IF (SELECT count(*) FROM public.rounds r
-           WHERE r.tournament_id = p_tournament_id AND r.player_id = ANY (p_player_ids) AND r.round_number = v_vigente) <> v_n THEN
+           WHERE r.tournament_id = p_tournament_id AND r.player_id = ANY (p_player_ids)
+             AND COALESCE(r.round_number, 1) = v_vigente) <> v_n THEN
         RAISE EXCEPTION 'deshacer_retiro: alguno no tiene tarjeta de la ronda vigente'
           USING ERRCODE = 'P0003', HINT = 'sin_tarjeta';
       END IF;
+      -- Hoyos de la ronda vigente (resolveRoundPlayConfig): la 1 es el torneo; desde la 2, su fila de tournament_rounds.
+      v_hoyos := COALESCE(
+        CASE WHEN v_vigente > 1 THEN (SELECT tr.hole_count FROM public.tournament_rounds tr
+                                       WHERE tr.tournament_id = p_tournament_id AND tr.round_number = v_vigente) END,
+        v_hoyos_t, 18);
       IF EXISTS (SELECT 1 FROM public.rounds r
-                  WHERE r.tournament_id = p_tournament_id AND r.player_id = ANY (p_player_ids) AND r.round_number = v_vigente
-                    AND r.status IN ('closed', 'official')) THEN
-        RAISE EXCEPTION 'deshacer_retiro: la tarjeta ya está cerrada' USING ERRCODE = 'P0003', HINT = 'tarjeta_cerrada';
+                  WHERE r.tournament_id = p_tournament_id AND r.player_id = ANY (p_player_ids)
+                    AND COALESCE(r.round_number, 1) = v_vigente
+                    AND r.status IN ('closed', 'official')
+                    AND NOT public.ronda_libre_tarjeta_completa(
+                          (SELECT COALESCE(jsonb_object_agg(hs.hole_number::text, hs.gross_score), '{}'::jsonb)
+                             FROM public.hole_scores hs WHERE hs.round_id = r.id AND hs.gross_score IS NOT NULL),
+                          v_hoyos)) THEN
+        RAISE EXCEPTION 'deshacer_retiro: su tarjeta se cerró sin terminar' USING ERRCODE = 'P0003', HINT = 'tarjeta_cerrada';
       END IF;
     END IF;
 
-    -- ── Cupos: los mismos predicados que colocar ────────────────────────────────────────────────────────────
-    IF public.cupo_del_torneo_excedido(p_tournament_id, v_n) THEN
-      RAISE EXCEPTION 'deshacer_retiro: el torneo está lleno' USING ERRCODE = 'P0003', HINT = 'cupo_lleno';
-    END IF;
+    -- ── Tope del equipo: el mismo predicado que colocar (el cupo del torneo no se mira; ver arriba) ─────────
     IF v_por_grupos AND p_tope_equipo IS NOT NULL THEN
       FOR v_grupo IN
         SELECT gp.group_id, count(*)::integer AS entran
-          FROM public.tournament_group_players gp WHERE gp.player_id = ANY (p_player_ids) GROUP BY gp.group_id
+          FROM public.tournament_group_players gp
+          JOIN public.tournament_groups g ON g.id = gp.group_id AND g.tournament_id = p_tournament_id
+         WHERE gp.player_id = ANY (p_player_ids) GROUP BY gp.group_id
       LOOP
         IF public.equipo_excede_su_tope(v_grupo.group_id, v_grupo.entran, p_tope_equipo) THEN
           RAISE EXCEPTION 'deshacer_retiro: el equipo ya está completo' USING ERRCODE = 'P0003', HINT = 'equipo_lleno';

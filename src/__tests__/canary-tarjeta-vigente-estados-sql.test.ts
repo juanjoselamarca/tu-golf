@@ -7,7 +7,8 @@
  *     src/lib/data/tournaments/siguiente-ronda.ts): la tarjeta abierta de un WD/DQ no deja la ronda en juego.
  * Revisión del PR #828: la primera versión cortaba solo con 'closed' y dejaba crear tarjetas en un torneo 'published'.
  * `deshacer_retiro` (20261221130000) repite la de torneo finalizado (con el torneo cerrado no se deshace un WD) y la de
- * tarjeta cerrada (en juego, sin tarjetas de grupo, su fila de rounds cerrada frena el deshacer).
+ * tarjeta cerrada (en juego, su fila de rounds cerrada e incompleta frena el deshacer) y la de bola compartida =
+ * SHARED_BALL_FORMAT_KEYS (en scramble/foursome la tarjeta completa es la del equipo, `ronda_equipos.scores`).
  * Mira la ÚLTIMA migración que define la función y la copia de `supabase/schema.sql` (las dos tienen que decir lo mismo).
  */
 import { readFileSync } from 'node:fs'
@@ -16,6 +17,7 @@ import { describe, expect, it } from 'vitest'
 import { CLOSED_ROUND_STATUSES } from '@/golf/tournament-rounds'
 import { FINALIZADO_STATUSES } from '@/golf/tournament-live-status'
 import { INSCRITO_APROBADO_STATUS } from '@/golf/tournament-status'
+import { SHARED_BALL_FORMAT_KEYS } from '@/golf/formats'
 
 const leer = (...p: string[]) => readFileSync(path.resolve(process.cwd(), ...p), 'utf8').replace(/\r/g, '')
 const funcion = (sql: string, nombre = 'asegurar_tarjeta_vigente') => {
@@ -71,5 +73,10 @@ describe('canario: deshacer_retiro corta con el torneo finalizado = FINALIZADO_S
     const m = /r\.status\s+IN\s*\(([^)]*)\)/i.exec(sql)
     expect(m, sql).not.toBeNull()
     expect(lista(m![1])).toEqual([...CLOSED_ROUND_STATUSES].sort())
+  })
+  it.each(fuentesDeshacer)('%s: bola compartida = SHARED_BALL_FORMAT_KEYS', (_, sql) => {
+    const m = /rl\.formato_juego\s+IN\s*\(([^)]*)\)/i.exec(sql)
+    expect(m, sql).not.toBeNull()
+    expect(lista(m![1])).toEqual([...SHARED_BALL_FORMAT_KEYS].sort())
   })
 })
