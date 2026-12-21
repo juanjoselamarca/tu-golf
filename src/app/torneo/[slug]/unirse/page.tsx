@@ -58,7 +58,9 @@ export default function UnirsePage() {
   // juego (el jugador del evento que abre el link en plena ronda ya está en la lista). Ya jugado (finalizado o vencido)
   // manda el aviso de cerrado o de fecha pasada: «si juegas, ya estás en la lista» habla de un torneo por jugarse.
   const estado = tournament ? estadoDelTorneo(tournament, ahora) : null
-  const comiteAvisa = comite != null && !alreadyRegistered && estado !== 'finalizado' && estado !== 'vencido'
+  // Sin poder leer el comité y con el torneo ya sin inscripción, «Reintentar» no cambia nada: manda la cascada normal.
+  const comiteSinLecturaInutil = comite?.sinLectura === true && motivoCerrado !== null
+  const comiteAvisa = comite != null && !alreadyRegistered && estado !== 'finalizado' && estado !== 'vencido' && !comiteSinLecturaInutil
   // Pantalla 5 del v4: la invitación (logo, nombre, frase del formato y tabla). Sin torneo, el título genérico.
   const ficha = tournament && !loading ? fichaDeLaInvitacion(tournament, capacity, invitacion) : null
   const avisoDeError = error && <AvisoDeError>{error}</AvisoDeError>
