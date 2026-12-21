@@ -172,7 +172,7 @@ SET LOCAL ROLE service_role;
 
 -- Desempate (D1) y confirmar ('jugado'), sobre la tarjeta cerrada y con la huella leída antes del motor.
 DO $$
-DECLARE v jsonb; h text; h0 text;
+DECLARE v jsonb; h text; h0 text; p public.rondas_libres.hcp_pct%TYPE;
 BEGIN
   h := public.huella_de_la_tarjeta('d4b10000-0000-4000-8000-000000000011');
   BEGIN
@@ -185,6 +185,32 @@ BEGIN
   h0 := h;
   h := public.huella_de_la_tarjeta('d4b10000-0000-4000-8000-000000000011');
   IF h = h0 THEN RAISE EXCEPTION 'FALLA: cerrar la tarjeta no cambió su huella'; END IF;
+  -- Lo que se anota de paso no lo lee el motor: aceptar la tarjeta, el turno del anotador, los avisos push, los
+  -- tardíos usados y el updated_at de las filas no cambian la huella (si no, un decidir chocaría sin motivo).
+  UPDATE public.ronda_libre_jugadores SET tarjeta_aceptada = true, updated_at = now() + interval '1 minute'
+   WHERE ronda_id = 'd4b10000-0000-4000-8000-000000000011';
+  UPDATE public.rondas_libres
+     SET anotador_turno = anotador_turno + 1, push_hoyos_avisados = push_hoyos_avisados + 3, tardios_usados_at = now()
+   WHERE id = 'd4b10000-0000-4000-8000-000000000011';
+  IF public.huella_de_la_tarjeta('d4b10000-0000-4000-8000-000000000011') IS DISTINCT FROM h THEN
+    RAISE EXCEPTION 'FALLA: aceptar la tarjeta, el turno, los avisos o los tardíos cambiaron la huella';
+  END IF;
+  RAISE NOTICE 'OK huella: tarjeta_aceptada, anotador_turno, push_hoyos_avisados, tardios_usados_at y updated_at no la cambian';
+  -- Lo que sí lee el motor la cambia: un golpe, el hándicap del jugador, el tee o el % de hándicap (y se vuelve atrás).
+  UPDATE public.ronda_libre_jugadores SET scores = '{"2":5}' WHERE id = 'f4b10000-0000-4000-8000-000000000112';
+  IF public.huella_de_la_tarjeta('d4b10000-0000-4000-8000-000000000011') = h THEN RAISE EXCEPTION 'FALLA: un golpe no cambió la huella'; END IF;
+  UPDATE public.ronda_libre_jugadores SET scores = '{}' WHERE id = 'f4b10000-0000-4000-8000-000000000112';
+  UPDATE public.ronda_libre_jugadores SET handicap = 7 WHERE id = 'f4b10000-0000-4000-8000-000000000112';
+  IF public.huella_de_la_tarjeta('d4b10000-0000-4000-8000-000000000011') = h THEN RAISE EXCEPTION 'FALLA: el hándicap no cambió la huella'; END IF;
+  UPDATE public.ronda_libre_jugadores SET handicap = 0 WHERE id = 'f4b10000-0000-4000-8000-000000000112';
+  SELECT hcp_pct INTO p FROM public.rondas_libres WHERE id = 'd4b10000-0000-4000-8000-000000000011';
+  UPDATE public.rondas_libres SET hcp_pct = CASE WHEN p = 85 THEN 90 ELSE 85 END WHERE id = 'd4b10000-0000-4000-8000-000000000011';
+  IF public.huella_de_la_tarjeta('d4b10000-0000-4000-8000-000000000011') = h THEN RAISE EXCEPTION 'FALLA: el %% de hándicap no cambió la huella'; END IF;
+  UPDATE public.rondas_libres SET hcp_pct = p WHERE id = 'd4b10000-0000-4000-8000-000000000011';
+  IF public.huella_de_la_tarjeta('d4b10000-0000-4000-8000-000000000011') IS DISTINCT FROM h THEN
+    RAISE EXCEPTION 'FALLA: la huella no volvió a la de antes al deshacer los cambios';
+  END IF;
+  RAISE NOTICE 'OK huella: un golpe, el hándicap y el %% de hándicap la cambian';
   BEGIN
     PERFORM public.adjudicar_con_la_tarjeta('f4b00000-0000-4000-8000-000000000010', 'c4b00000-0000-4000-8000-000000000011',
                                             'desempate', NULL, 'd4b10000-0000-4000-8000-000000000012', h, 'a4b00000-0000-4000-8000-000000000001');

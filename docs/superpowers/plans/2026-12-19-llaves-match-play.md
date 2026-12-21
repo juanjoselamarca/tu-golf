@@ -219,3 +219,12 @@ Decididas por Juanjo (20-dic):
 - **DQ no tiene deshacer.** «Deshacer» de un walkover/retiro con el perdedor en DQ y el ganador compitiendo responde
   409 «Está descalificado: este match no se puede deshacer.» (`MENSAJES_DECIDIR.sigueDescalificado`); con WD, «Sigue
   retirado: reincorpóralo primero.». Con los dos fuera (cruce desierto) o el ganador fuera, el comité sí lo deshace.
+- **Hándicap fijo en las tarjetas de cruce (verificado 21-dic).** La tarjeta de un cruce se arma con la del inicio
+  (`materializarGrupoDelTorneo` → `materializeGroupScorecard` → `filaDeHandicapDeTorneo`): en modo WHS cada fila nace con
+  `handicap` = lo inscrito y `handicap_de_inscripcion = true`, así que `indiceVieneDelPerfil` es falso y un sync de
+  FedeGolf no mueve el neto del match. Solo en modo `raw` (torneos viejos) un individual con cuenta toma el índice del
+  perfil. `raw` no se puede crear hoy (default `whs`, ninguna ruta lo escribe) y prod tiene 0 torneos `raw` (consulta
+  del 21-dic): no se agrega un freno. **PR 7 (encender):** volver a consultarlo; si apareciera un `raw`, la llave tiene
+  que exigir WHS al armarse (`motivoDeLaLlaveParaIniciar`), porque la huella no ve el índice del perfil.
+- **Huella de la tarjeta = columnas del motor.** `huella_de_la_tarjeta` lista las columnas que lee el motor del match
+  (ver su cabecera); una columna nueva que lea el motor va también ahí.

@@ -4137,9 +4137,13 @@ CREATE OR REPLACE FUNCTION public.huella_de_la_tarjeta(p_ronda_id uuid)
  SET search_path TO ''
 AS $function$
   SELECT pg_catalog.md5(
-           COALESCE((SELECT to_jsonb(r)::text FROM public.rondas_libres r WHERE r.id = p_ronda_id), '')
+           COALESCE((SELECT jsonb_build_array(r.id, r.course_id, r.si_course_id, r.recorridos, r.tees, r.holes, r.hoyo_inicio,
+                                              r.hcp_pct, r.formato_juego, r.modo_juego, r.estado)::text
+                       FROM public.rondas_libres r WHERE r.id = p_ronda_id), '')
            || '|' ||
-           COALESCE((SELECT jsonb_agg(jsonb_build_array(j.id, j.user_id, j.pending_user_id, j.handicap, j.handicap_de_inscripcion, j.tees, j.scores, j.fuera_del_hoyo, j.updated_at) ORDER BY j.id)::text FROM public.ronda_libre_jugadores j WHERE j.ronda_id = p_ronda_id), ''));
+           COALESCE((SELECT jsonb_agg(jsonb_build_array(j.id, j.user_id, j.handicap, j.handicap_de_inscripcion, j.tees, j.scores,
+                                                        j.fuera_del_hoyo) ORDER BY j.id)::text
+                       FROM public.ronda_libre_jugadores j WHERE j.ronda_id = p_ronda_id), ''));
 $function$;
 CREATE OR REPLACE FUNCTION public.is_draft_collaborator(p_draft_id uuid, p_user_id uuid)
  RETURNS boolean
