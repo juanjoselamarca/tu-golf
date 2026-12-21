@@ -24,6 +24,8 @@ export function OpcionEventoDeDosFormatos({
   disabled,
   entrando = false,
   torneosPropios = [],
+  abiertaDeEntrada = false,
+  onCancelar,
 }: {
   onEmpezar: (nombre: string, slugDelPrimero?: string) => void
   disabled?: boolean
@@ -31,8 +33,11 @@ export function OpcionEventoDeDosFormatos({
   entrando?: boolean
   /** Sus torneos sin empezar y fuera de otro evento: se ofrecen como torneo 1 («Ya lo creé»). */
   torneosPropios?: readonly TournamentSummary[]
+  /** Desde el editor: el toque que la muestra ya la abre. */
+  abiertaDeEntrada?: boolean
+  onCancelar?: () => void
 }) {
-  const [abierta, setAbierta] = useState(false)
+  const [abierta, setAbierta] = useState(abiertaDeEntrada)
   const [nombre, setNombre] = useState('')
   const [slugDelPrimero, setSlugDelPrimero] = useState('')
   const idNombre = useId()
@@ -103,7 +108,7 @@ export function OpcionEventoDeDosFormatos({
         <Button type="submit" variant="commit" fullWidth loading={entrando} disabled={!valido || disabled} data-testid="nuevo-evento-empezar">
           {slugDelPrimero ? 'Seguir con el torneo 2' : 'Crear el torneo 1'}
         </Button>
-        <Button type="button" variant="ghost" fullWidth disabled={disabled} onClick={() => setAbierta(false)}>Cancelar</Button>
+        <Button type="button" variant="ghost" fullWidth disabled={disabled} onClick={onCancelar ?? (() => setAbierta(false))}>Cancelar</Button>
       </div>
     </form>
   )

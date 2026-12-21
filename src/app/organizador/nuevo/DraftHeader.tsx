@@ -2,14 +2,13 @@
 
 // src/app/organizador/nuevo/DraftHeader.tsx
 //
-// Header del editor del torneo. Muestra:
-// - Nombre del torneo editable inline (click → input → blur dispara applyChange)
-// - Badge "Borrador" dorado
-// - Chip de sync (verde/amarillo/rojo según syncStatus)
-// - Avatares de collaborators
+// Encabezado de «Nuevo torneo» (diseño v4, pantallas 1 a 3): flecha para volver a Mis torneos y el título centrado.
+// A la derecha, solo cuando hay algo que decir: el estado del guardado (guardando, sin conexión…) y los avatares si
+// edita más de uno. Debajo, las filas de problema del guardado (siempre visibles: en celular no hay hover).
+// El nombre del torneo se escribe en «Lo básico» (antes también se editaba acá: un concepto, un campo).
 
-import { useEffect, useRef, useState } from 'react'
-import type { TournamentConfig } from '@/lib/draft/types'
+import Link from 'next/link'
+import { ArrowLeft } from 'lucide-react'
 import type { SyncStatus, CollaboratorInfo } from '@/lib/draft/store'
 import { SessionExpiredRow, SyncChip, SyncProblemRow } from './components/DraftSyncStatus'
 import type { EventoNuevo } from './evento-nuevo'
@@ -18,8 +17,6 @@ export interface DraftHeaderProps {
   draftId: string
   /** «Evento de dos formatos»: volver a entrar tras vencer la sesión no saca al borrador de su evento. */
   evento?: EventoNuevo | null
-  config: TournamentConfig
-  applyChange: (partial: Partial<TournamentConfig>) => void
   syncStatus: SyncStatus
   pendingCount: number
   collaborators: CollaboratorInfo[]
@@ -29,90 +26,47 @@ export interface DraftHeaderProps {
   unsavedCount?: number
   /** Salida garantizada: descarta lo no guardado y vuelve a lo del server. */
   onDiscardUnsaved?: () => void
+  /**
+   * En los pasos 2 y 3 la flecha vuelve al paso anterior (no sale del torneo a medio armar): su nombre y la acción.
+   * Sin esto (paso 1), la flecha sale a Mis torneos.
+   */
+  volverAlPaso?: { titulo: string; onVolver: () => void } | null
 }
 
 export function DraftHeader({
   draftId,
   evento = null,
-  config,
-  applyChange,
   syncStatus,
   pendingCount,
   collaborators,
   statusMessage,
   unsavedCount = 0,
   onDiscardUnsaved,
+  volverAlPaso = null,
 }: DraftHeaderProps) {
-  const [editing, setEditing] = useState(false)
-  const [draft, setDraft] = useState(config.name ?? '')
-  const inputRef = useRef<HTMLInputElement>(null)
-
-  // Mantener sincronizado el draft local si el config externo cambió y no estamos editando.
-  useEffect(() => {
-    if (!editing) setDraft(config.name ?? '')
-  }, [config.name, editing])
-
-  useEffect(() => {
-    if (editing) inputRef.current?.focus()
-  }, [editing])
-
-  const commit = () => {
-    setEditing(false)
-    const next = draft.trim()
-    if (next !== (config.name ?? '')) {
-      applyChange({ name: next })
-    }
-  }
-
+  // Guardado al día: no se dice nada (el mockup no lleva estado; tampoco «Guardado» tras cada cambio). Guardando,
+  // sin conexión o con problemas, sí.
+  const conEstado = (syncStatus !== 'idle' && syncStatus !== 'saved') || pendingCount > 0
   return (
     <header style={containerStyle}>
-      <div style={leftStyle}>
-        <span style={badgeStyle}>Borrador</span>
-
-        {editing ? (
-          <input
-            ref={inputRef}
-            type="text"
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            onBlur={commit}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault()
-                commit()
-              } else if (e.key === 'Escape') {
-                setDraft(config.name ?? '')
-                setEditing(false)
-              }
-            }}
-            placeholder="Sin nombre"
-            style={inputStyle}
-            maxLength={120}
-          />
-        ) : (
-          <button
-            type="button"
-            style={{
-              ...nameButtonStyle,
-              color: config.name
-                ? 'var(--text-primary)'
-                : 'var(--text-secondary)',
-            }}
-            onClick={() => setEditing(true)}
-            title="Click para editar"
-          >
-            {config.name?.trim() || 'Sin nombre'}
+      <div style={barraStyle}>
+        {volverAlPaso ? (
+          <button type="button" onClick={volverAlPaso.onVolver} style={{ ...volverStyle, ...botonSinFondoStyle }} aria-label={`Volver a ${volverAlPaso.titulo}`}>
+            <ArrowLeft size={24} strokeWidth={2} aria-hidden="true" />
           </button>
+        ) : (
+          <Link href="/organizador" style={volverStyle} aria-label="Volver a Mis torneos">
+            <ArrowLeft size={24} strokeWidth={2} aria-hidden="true" />
+          </Link>
         )}
-      </div>
-
-      <div style={rightStyle}>
-        <SyncChip status={syncStatus} pendingCount={pendingCount} />
-        <CollaboratorAvatars collaborators={collaborators} />
+        <h1 style={tituloStyle}>Nuevo torneo</h1>
+        <div style={derechaStyle}>
+          {conEstado && <SyncChip status={syncStatus} pendingCount={pendingCount} />}
+          {collaborators.length > 1 && <CollaboratorAvatars collaborators={collaborators} />}
+        </div>
       </div>
 
       {(syncStatus === 'invalid' || syncStatus === 'rejected') && (
-        // Visible siempre (no un title=): en celular no hay hover.
         <SyncProblemRow
           message={statusMessage ?? 'Hay cambios que no se pudieron guardar.'}
           unsavedCount={unsavedCount}
@@ -135,7 +89,8 @@ function CollaboratorAvatars({ collaborators }: { collaborators: CollaboratorInf
           style={{
             ...avatarStyle,
             marginLeft: idx === 0 ? 0 : -8,
-            background: c.role === 'owner' ? 'var(--brand-dark)' : 'var(--text-3)',
+            // El dueño lleva el filete de oro: antes era --brand-dark, invisible sobre el fondo oscuro.
+            border: `1.5px solid ${c.role === 'owner' ? 'var(--brand-on-bg)' : 'var(--campo, var(--border-md))'}`,
           }}
           title={`${c.name ?? c.user_id} · ${c.role === 'owner' ? 'Dueño' : 'Colaborador'}`}
         >
@@ -143,7 +98,7 @@ function CollaboratorAvatars({ collaborators }: { collaborators: CollaboratorInf
         </div>
       ))}
       {extra > 0 && (
-        <div style={{ ...avatarStyle, marginLeft: -8, background: 'var(--text-3)', fontSize: 11 }}>
+        <div style={{ ...avatarStyle, marginLeft: -8, fontSize: 13 }}>
           +{extra}
         </div>
       )}
@@ -153,94 +108,72 @@ function CollaboratorAvatars({ collaborators }: { collaborators: CollaboratorInf
 
 const containerStyle: React.CSSProperties = {
   display: 'flex',
-  flexDirection: 'row',
-  alignItems: 'center',
-  justifyContent: 'space-between',
-  gap: 16,
-  padding: '14px 20px',
-  borderRadius: 14,
-  border: '1px solid var(--border)',
-  background: 'var(--card-bg)',
+  flexDirection: 'column',
+  gap: 8,
   fontFamily: '"DM Sans", sans-serif',
-  flexWrap: 'wrap',
 }
 
-const leftStyle: React.CSSProperties = {
-  display: 'flex',
+// Tres columnas: la flecha, el título centrado en la pantalla y el estado (mismo ancho a cada lado).
+const barraStyle: React.CSSProperties = {
+  display: 'grid',
+  gridTemplateColumns: '1fr auto 1fr',
   alignItems: 'center',
-  gap: 12,
-  flex: '1 1 auto',
-  minWidth: 0,
+  minHeight: 56,
+  margin: '-16px -16px 0',
+  padding: '0 8px',
+  borderBottom: '1px solid var(--border-md)',
 }
 
-const rightStyle: React.CSSProperties = {
-  display: 'flex',
+const volverStyle: React.CSSProperties = {
+  justifySelf: 'start',
+  display: 'inline-flex',
   alignItems: 'center',
-  gap: 12,
-  flex: '0 0 auto',
+  justifyContent: 'center',
+  width: 44,
+  height: 44,
+  color: 'var(--text)',
 }
 
-const badgeStyle: React.CSSProperties = {
-  fontSize: 11,
-  fontWeight: 700,
-  letterSpacing: 0.6,
-  textTransform: 'uppercase',
-  padding: '4px 8px',
-  borderRadius: 999,
-  background: 'rgba(196, 153, 42, 0.14)',
-  color: 'var(--brand-gold)',
-  flexShrink: 0,
-}
-
-const nameButtonStyle: React.CSSProperties = {
+const botonSinFondoStyle: React.CSSProperties = {
   appearance: 'none',
-  background: 'transparent',
+  padding: 0,
   border: 'none',
-  padding: '4px 6px',
-  margin: 0,
-  fontSize: 22,
-  fontWeight: 700,
-  fontFamily: 'inherit',
+  background: 'transparent',
   cursor: 'pointer',
-  textAlign: 'left',
-  borderRadius: 8,
-  minWidth: 0,
-  overflow: 'hidden',
-  textOverflow: 'ellipsis',
-  whiteSpace: 'nowrap',
 }
 
-const inputStyle: React.CSSProperties = {
-  fontSize: 22,
+const tituloStyle: React.CSSProperties = {
+  margin: 0,
+  fontSize: 17,
   fontWeight: 700,
-  fontFamily: 'inherit',
-  padding: '4px 8px',
-  border: '1px solid var(--brand-gold)',
-  borderRadius: 8,
-  background: 'var(--bg-surface)',
-  color: 'var(--text-primary)',
-  outline: 'none',
-  minWidth: 200,
-  flex: '1 1 auto',
+  color: 'var(--text)',
 }
 
-
+const derechaStyle: React.CSSProperties = {
+  justifySelf: 'end',
+  display: 'flex',
+  alignItems: 'center',
+  gap: 8,
+  paddingRight: 8,
+  minWidth: 0,
+}
 
 const avatarsStyle: React.CSSProperties = {
   display: 'flex',
   alignItems: 'center',
+  flexShrink: 0,
 }
 
 const avatarStyle: React.CSSProperties = {
   width: 28,
   height: 28,
   borderRadius: '50%',
-  background: 'var(--text-3)',
-  color: 'var(--bg)',
-  fontSize: 12,
-  fontWeight: 700,
+  background: 'var(--bg-surface)',
+  color: 'var(--text)',
+  fontSize: 13,
+  fontWeight: 600,
   display: 'inline-flex',
   alignItems: 'center',
   justifyContent: 'center',
-  border: '2px solid var(--card-bg)',
+  border: '1.5px solid var(--border-md)',
 }

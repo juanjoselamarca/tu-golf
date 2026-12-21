@@ -19,6 +19,7 @@ import { payloadParaSeguirElEvento } from '@/lib/torneo/compartir-el-evento'
 import { ShareButton } from '@/components/share/ShareButton'
 import { enlacesDeTorneo } from '@/components/ronda/OpcionesParaCompartir'
 import { ChevronLeft, Share2 } from '@/components/icons'
+import { FollowTournamentButton } from './FollowTournamentButton'
 import { BandaDelEvento, BOTON_DE_LA_BANDA, FONDO_SOBRE_LA_FOTO, SOMBRA_DEL_TITULO, TEXTO_2_SOBRE_LA_FOTO } from './BandaDelEvento'
 
 /** Botón sobre la foto (volver, compartir): 44 px, velo propio para leerse sobre cualquier foto. */
@@ -31,7 +32,7 @@ const PASTILLA_SOBRE_LA_FOTO = {
   borderRadius: '999px', background: FONDO_SOBRE_LA_FOTO, fontSize: '13px', fontWeight: 600, color: '#ffffff',
 } as const
 
-export function CabeceraDelEvento({ evento, torneo, estado, lastUpdate }: {
+export function CabeceraDelEvento({ evento, torneo, estado, lastUpdate, followable = false }: {
   evento: EventoDelEnVivo
   /** El torneo que se mira: lo que se comparte si la portada todavía no es pública, y su badge al terminar. */
   torneo: TorneoConFechas & { slug: string; name: string }
@@ -43,6 +44,8 @@ export function CabeceraDelEvento({ evento, torneo, estado, lastUpdate }: {
   estado: EstadoDelTorneo
   /** Cuándo se armó lo que se ve (ms). */
   lastUpdate: number
+  /** The tournament can be followed now (`canFollowNow`): «Seguir» under the date, wide enough for every state. */
+  followable?: boolean
 }) {
   const enVivo = estado === 'en_curso'
   const terminado = estado === 'finalizado' ? badgeDelTorneo(torneo, new Date(lastUpdate), 'player', 'ficha').label : null
@@ -126,6 +129,11 @@ export function CabeceraDelEvento({ evento, torneo, estado, lastUpdate }: {
             {nombreDelTorneo}
           </h1>
           {linea && <p className="num" style={{ margin: '2px 0 0', fontSize: '14px', color: TEXTO_2_SOBRE_LA_FOTO }}>{linea}</p>}
+          {followable && (
+            <div className="flex empty:hidden" style={{ marginTop: '10px' }}>
+              <FollowTournamentButton follow={{ slug: torneo.slug }} variant="onDark" />
+            </div>
+          )}
         </div>
       </BandaDelEvento>
 

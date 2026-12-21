@@ -95,7 +95,6 @@ export function TarjetaDelMatchEnJuego({ motor: m, titulo = 'Match', detalle, pi
             golpesQueRecibe={m.strokesEnHoyo(j.id, hoyo)}
             noSeJuega={m.paso.noSeJuega(j.id)}
             faltaGolpe={m.paso.faltaGolpe(j.id)}
-            pending={m.pendingScoreConfirm?.jugadorId === j.id && m.pendingScoreConfirm?.hole === hoyo}
             hoyoDado={dado ? { ...dado, onTocar: () => { alTocar(); dado.onTocar() } } : undefined}
             ganoConGolpes={idGanador === j.id}
             onChange={(delta) => { alTocar(); m.anotar(j.id, delta) }}

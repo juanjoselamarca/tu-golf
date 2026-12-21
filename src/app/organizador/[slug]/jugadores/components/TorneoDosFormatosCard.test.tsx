@@ -57,8 +57,8 @@ describe('TorneoDosFormatosCard', () => {
     const d = dos({
       vinculo: {
         id: 'e1', slug: 'lb-open-x', nombre: 'LB Open', compartible: true,
-        primero: { id: 't1', slug: 'ryder', name: 'Ryder', status: 'open', formato_juego: null, hole_count: 18, hoyo_inicio: 1 },
-        segundo: { id: 't2', slug: 'ph', name: 'Padre-Hijo', status: 'open', formato_juego: null, hole_count: 18, hoyo_inicio: 1 },
+        primero: { id: 't1', slug: 'ryder', name: 'Ryder', status: 'open', formato_juego: null, format: null, hole_count: 18, hoyo_inicio: 1 },
+        segundo: { id: 't2', slug: 'ph', name: 'Padre-Hijo', status: 'open', formato_juego: null, format: null, hole_count: 18, hoyo_inicio: 1 },
       },
     })
     const { container } = render(<TorneoDosFormatosCard dos={d} tournamentName="Ryder" />)

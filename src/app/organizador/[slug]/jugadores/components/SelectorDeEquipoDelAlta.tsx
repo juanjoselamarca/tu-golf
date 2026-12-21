@@ -1,5 +1,8 @@
 'use client'
 
+import { useContext, useEffect } from 'react'
+import { EnLaPestana } from '../hooks/contextoDelPanel'
+
 interface Props {
   categorias: ReadonlyArray<{ id: string; name: string }>
   elegida: string
@@ -20,6 +23,9 @@ export const ID_SELECTOR_DE_EQUIPO_DEL_ALTA = 'selector-equipo-del-alta'
  * primera categoría: en el Ryder, cada invitado quedaba Junior. Con una sola categoría no hay nada que elegir.
  */
 export function SelectorDeEquipoDelAlta({ categorias, elegida, onElegir, etiqueta, colorDe, pidiendo = false }: Props) {
+  // En la copa el equipo se elige cada vez. La hoja parte sin elegir al abrirla; la caja de la pestaña, al aparecer.
+  const enLaPestana = useContext(EnLaPestana)
+  useEffect(() => { if (enLaPestana && etiqueta === 'Equipo') onElegir('') }, [enLaPestana, etiqueta, onElegir])
   if (categorias.length < 2) return null
   return (
     <div id={ID_SELECTOR_DE_EQUIPO_DEL_ALTA} style={{ marginTop: 16 }}>

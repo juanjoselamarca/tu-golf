@@ -8,8 +8,12 @@
 import { createClient } from '@/lib/supabase'
 import { captureError } from '@/lib/error-tracking'
 import { canchaCanonica, type CanchaCanonica } from '@/lib/data/courses'
+import { teesQueOfreceLaRondaLibre, type TeeDeLaRondaLibre } from '@/lib/data/course-tees'
+import { sinRojoDeVarones, teeNoExisteParaElGenero } from '@/golf/courses/tee-solo-damas'
+import { TEE_SUGERIDO_POR_DEFECTO } from '@/golf/courses/tees-de-recorridos'
 import { leerGeneroDelPerfil } from '@/lib/data/perfil'
 import { fichaDelGenero, normalizeGender, type CourseGender } from '@/golf/courses/gender-variant'
+import { ordenarPorColor } from '@/golf/courses/opciones-de-tee'
 import { esEquipoDeClub, type HandicapOrigen } from '@/golf/ronda-libre/equipos-de-club'
 import { esFormatoSkins, type ConfigSkins } from '@/golf/formats/skins'
 import { leerReglasSkins } from '@/golf/ronda-libre/skins-del-scorer'
@@ -17,6 +21,8 @@ import { leerReglasSkins } from '@/golf/ronda-libre/skins-del-scorer'
 export interface PerfilCreador {
   nombre: string
   indice: number | null
+  /** `profiles.genero`: el asistente no le sugiere a un varón un tee que no existe para él (`teeSugerido`). */
+  genero: string | null
 }
 
 export interface RondaReciente {
@@ -73,12 +79,7 @@ export interface CourseDetails {
   has_holes: boolean
 }
 
-export interface CourseTee {
-  nombre: string
-  yardaje_total: number | null
-  rating: number | null
-  slope: number | null
-}
+export type CourseTee = TeeDeLaRondaLibre
 
 /** Todo lo que el asistente necesita saber de una cancha, en una sola pasada. */
 export interface SetupDeCancha {
@@ -100,13 +101,14 @@ export async function fetchPerfilCreador(
   const supabase = createClient()
   const { data } = await supabase
     .from('profiles')
-    .select('name, indice')
+    .select('name, indice, genero')
     .eq('id', userId)
     .single()
 
   return {
     nombre: data?.name || fallback,
     indice: data?.indice ?? null,
+    genero: (data?.genero as string | null | undefined) ?? null,
   }
 }
 
@@ -180,10 +182,13 @@ export async function fetchRondasRecientes(
     leerGeneroDelPerfil(supabase, userId),
   ])
 
+  // Repetir es un tee HEREDADO: el rojo no se le vuelve a poner a un creador varón (el rojo es solo de damas,
+  // `tee-solo-damas.ts`); si lo quiere, lo elige de nuevo («Rojo · Damas»).
+  const sinRojoHeredado = (tee: string | null) => (teeNoExisteParaElGenero(tee, genero) ? null : tee)
   return data.map(r => ({
     course_name: r.course_name,
     course_id: courseIdParaRepetir(r.course_id, vigentes, normalizeGender(genero)),
-    tees: r.tees,
+    tees: sinRojoHeredado(r.tees) ?? TEE_SUGERIDO_POR_DEFECTO,
     holes: r.holes,
     formato_juego: r.formato_juego,
     modo_juego: r.modo_juego,
@@ -191,7 +196,7 @@ export async function fetchRondasRecientes(
     jugadores: (r.ronda_libre_jugadores as FilaDeJugadorReciente[] | null ?? []).map(j => ({
       nombre: j.nombre,
       handicap: j.handicap == null ? null : Number(j.handicap),
-      tees: j.tees || null,
+      tees: j.user_id === userId ? sinRojoHeredado(j.tees || null) : j.tees || null,
       esCreador: j.user_id === userId,
     })),
     equiposDeClub: equiposDeClubDeLaRonda(r.ronda_equipos as FilaDeEquipoReciente[] | null),
@@ -209,14 +214,15 @@ export async function fetchRondasRecientes(
  */
 /** Los tees de una cancha, del más largo al más corto (la misma lista que ofrece el asistente). */
 function consultaDeTees(supabase: ReturnType<typeof createClient>, courseId: string) {
-  return supabase.from('course_tees').select('nombre, yardaje_total, rating, slope').eq('course_id', courseId).order('yardaje_total', { ascending: false })
+  return supabase.from('course_tees').select('nombre, yardaje_total, rating, slope, genero').eq('course_id', courseId).order('yardaje_total', { ascending: false })
 }
 
 /** Solo los tees (Editar un Skins: cada jugador elige el suyo). Lanza si la lectura falla: quien llama ofrece reintentar. */
 export async function fetchTeesDeCancha(courseId: string): Promise<CourseTee[]> {
-  const { data, error } = await consultaDeTees(createClient(), courseId)
+  const supabase = createClient()
+  const { data, error } = await consultaDeTees(supabase, courseId)
   if (error) throw error
-  return (data as CourseTee[] | null) ?? []
+  return ordenarPorColor(await teesQueOfreceLaRondaLibre(supabase, courseId, (data as CourseTee[] | null) ?? []))
 }
 
 export async function fetchSetupDeCancha(courseId: string): Promise<SetupDeCancha> {
@@ -225,7 +231,7 @@ export async function fetchSetupDeCancha(courseId: string): Promise<SetupDeCanch
   const [
     { data: course },
     { count: holeCount },
-    { data: tees },
+    { data: tees, error: errorDeTees },
     { data: children },
   ] = await Promise.all([
     supabase.from('courses').select('par_total, course_rating, slope_rating').eq('id', courseId).single(),
@@ -233,6 +239,9 @@ export async function fetchSetupDeCancha(courseId: string): Promise<SetupDeCanch
     consultaDeTees(supabase, courseId),
     supabase.from('courses').select('id, loop_nombre, par_total').eq('parent_id', courseId).order('loop_nombre'),
   ])
+  // Sin los tees de la cancha no se puede seguir: el asistente caería a los genéricos, que son para una cancha que de
+  // verdad no publica tees. Quien llama (`useSetupDeCancha`) muestra el error con «Reintentar».
+  if (errorDeTees) throw errorDeTees
 
   const details: CourseDetails | null = course
     ? {
@@ -247,7 +256,16 @@ export async function fetchSetupDeCancha(courseId: string): Promise<SetupDeCanch
     ? await loopsDesdeHijos(courseId, children as HijoDeCancha[])
     : await loopsDesdeHoyos(courseId)
 
-  return { details, tees: (tees as CourseTee[]) || [], loops }
+  const propios = (tees as CourseTee[] | null) ?? []
+  let elegibles: CourseTee[]
+  try {
+    elegibles = await teesQueOfreceLaRondaLibre(supabase, courseId, propios)
+  } catch (err) {
+    // Sin la carta hermana igual se juega: los tees propios (sin el rojo de varones); solo falta «Rojo · Damas».
+    await captureError(err, { context: 'ronda-libre.nueva.rojo-de-damas', level: 'warning', meta: { courseId } })
+    elegibles = sinRojoDeVarones(propios)
+  }
+  return { details, tees: ordenarPorColor(elegibles), loops }
 }
 
 /** Modelo actual: cada recorrido es una fila hija de `courses`. */

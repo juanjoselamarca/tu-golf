@@ -9,7 +9,7 @@ function fila(nombre: string, golpesQueRecibe: number) {
   return render(
     <FilaDeAnotacion
       nombre={nombre} golpesQueRecibe={golpesQueRecibe} numero="5" golpes={5} sinGolpesQueAnotar={false}
-      resaltado={false} pending={false} onChange={() => {}} theme={SCORER_THEME}
+      resaltado={false} onChange={() => {}} theme={SCORER_THEME}
     />,
   )
 }

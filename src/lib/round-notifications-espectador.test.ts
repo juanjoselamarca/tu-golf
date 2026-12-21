@@ -58,6 +58,14 @@ describe('showSpectatorNotification — primer aviso con el primer hoyo cerrado 
     expect(payload.body).not.toContain('Aún sin puntajes')
   })
 
+  it('shared ball: shows nothing and clears nothing, each team has its own notification from the server', async () => {
+    for (const formato of ['scramble', 'foursome']) {
+      await showSpectatorNotification({ ...base, formato, hoyosCerrados: 0, players: [] })
+      await showSpectatorNotification({ ...base, formato, hoyosCerrados: 3, players: [p('Alberto Chadwick', 3)], finished: true })
+    }
+    expect(postMessage).not.toHaveBeenCalled()
+  })
+
   it('el resultado final sale aunque no haya puntajes', async () => {
     await showSpectatorNotification({ ...base, hoyosCerrados: 0, players: [p('Alberto Chadwick', 0)], finished: true })
     expect(postMessage).toHaveBeenCalledTimes(1)

@@ -4,12 +4,13 @@ import CourseSelector from '@/components/CourseSelector'
 import type { MitadDeCancha } from '@/golf/ronda-libre/forma-de-la-ronda'
 import type { RondaReciente } from '@/lib/data/ronda-libre-nueva'
 import type { EstadoDeCancha } from '../hooks/useSetupDeCancha'
-import { colores, etiqueta, input, primario, tarjeta } from './estilos'
+import { avisoQueFrena, colores, etiqueta, input, primario, tarjeta } from './estilos'
 import { PartidaShotgun } from './PartidaShotgun'
 import { RondasRecientes } from './RondasRecientes'
 import { SelectorHoyos } from './SelectorHoyos'
 import { SelectorRecorridos } from './SelectorRecorridos'
 import { SelectorTees } from './SelectorTees'
+import { BotonReintentar } from './BotonReintentar'
 
 interface Props {
   rondasRecientes: RondaReciente[]
@@ -128,12 +129,22 @@ export function PasoCancha(props: Props) {
 
       <div style={tarjeta}>
         <div style={{ marginBottom: '20px' }}>
-          <SelectorTees
-            tees={setup.tees}
-            recorridosElegidos={setup.recorridosElegidos}
-            valor={props.tees}
-            onElegir={props.onTees}
-          />
+          {setup.error ? (
+            // Sin los tees de la cancha no hay con qué seguir: los genéricos son solo para una cancha sin tees.
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              <div role="alert" style={{ ...avisoQueFrena, fontSize: '14px', fontWeight: 600 }}>
+                No pudimos cargar los tees.
+              </div>
+              <BotonReintentar onReintentar={setup.reintentar} />
+            </div>
+          ) : (
+            <SelectorTees
+              tees={setup.tees}
+              recorridosElegidos={setup.recorridosElegidos}
+              valor={props.tees}
+              onElegir={props.onTees}
+            />
+          )}
         </div>
 
         <div>
@@ -166,9 +177,9 @@ export function PasoCancha(props: Props) {
 
       <button
         type="button"
-        disabled={!props.cancha}
+        disabled={!props.cancha || setup.error}
         onClick={props.onSiguiente}
-        style={{ ...primario(!props.cancha), width: '100%' }}
+        style={{ ...primario(!props.cancha || setup.error), width: '100%' }}
       >
         Siguiente →
       </button>

@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent, cleanup } from '@testing-library/react'
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/torneo/ryder/en-vivo' }))
+vi.mock('@/lib/push-notifications', () => ({ getPushSupportStatus: () => ({ supported: true }) }))
 vi.mock('@/hooks/useEntitlement', () => ({ useEntitlement: () => ({ allowed: true, loading: false, tier: 'pro', signedIn: true }) }))
 
 // El sondeo real, salvo que el test fije lo que devuelve (`sondeo.tournament`): así se simula que el comité cerró.
@@ -170,5 +171,12 @@ describe('/en-vivo de un torneo de evento (diseño v26)', () => {
     expect(screen.queryByTestId('cabecera-del-evento')).toBeNull()
     expect(screen.getByText('LB Open 2026 — Ryder')).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'TV mode' })).toBeNull()
+  })
+  it('«Seguir» in the event header only while the tournament is live and can be followed', () => {
+    render(<LiveView tournament={{ ...tournament, live: true, follow: ['tournament', 'player'] } as never} players={[]} categories={[]} groups={[]} evento={evento} />)
+    expect(screen.getByRole('button', { name: 'Seguir' })).toBeTruthy()
+    cleanup()
+    render(<LiveView tournament={{ ...tournament, follow: ['tournament', 'player'] } as never} players={[]} categories={[]} groups={[]} evento={evento} />)
+    expect(screen.queryByRole('button', { name: 'Seguir' })).toBeNull()
   })
 })

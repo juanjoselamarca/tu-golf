@@ -35,6 +35,13 @@ describe('ArmadoRapido · parejas de a dos toques', () => {
 })
 
 describe('ArmadoRapido · copa y salidas', () => {
+  it('«Armar matches» secundario mientras hay tees por confirmar: contorno, no dorado', () => {
+    render(<ArmadoRapido copa={{ libres: 12, sinEquipo: 0, onArmar: () => {} }} parejas={null} ocupado={null} secundario />)
+    const boton = screen.getByRole('button', { name: /Armar matches/ })
+    expect(boton.style.background).toBe('transparent')
+    expect(boton.style.border).toContain('var(--brand-on-bg)')
+  })
+
   it('«Armar matches» con cuántos quedan y el aviso de los sin equipo', () => {
     const onArmar = vi.fn()
     render(<ArmadoRapido copa={{ libres: 12, sinEquipo: 1, onArmar }} parejas={null} ocupado={null} />)

@@ -4,6 +4,7 @@
 
 import { getVsPar, getVsParNeto, getHolesPlayed } from '@/lib/ronda/helpers'
 import { puntosStablefordHoyo } from '@/golf/core/scoring'
+import type { TablaStableford } from '@/golf/core/stableford-score'
 import { handicapQueJuega } from '@/golf/core/rules'
 import { normalizeStrokeIndexMap } from '@/golf/core/stroke-index'
 import { hoyosDeLaRonda } from '@/golf/core/hoyos-jugados'
@@ -33,6 +34,11 @@ export interface BuildLeaderboardArgs {
   courseHcpMap: Record<string, number>
   modoJuego: ModoJuego
   formatoJuego: FormatoJuego
+  /**
+   * La tabla de puntos de la ronda (`tablaStablefordDeLaRonda`): la propia del torneo en la tarjeta de un grupo, la
+   * oficial en una ronda libre suelta. Obligatoria: quien arma el board no puede olvidarla y puntuar con la oficial.
+   */
+  tablaStableford: TablaStableford
 }
 
 /**
@@ -50,6 +56,7 @@ export function buildLeaderboard({
   courseHcpMap,
   modoJuego,
   formatoJuego,
+  tablaStableford,
 }: BuildLeaderboardArgs): LeaderboardEntry[] {
   // Timba libre: no hay tabla por golpes ni por neto (gana el que suma puntos) y, sin el course handicap de los
   // otros, el neto caería a hándicap 0. Sus puntos se leen solo de `GET /juego` (spec, "Para el PR C").
@@ -78,7 +85,7 @@ export function buildLeaderboard({
           if (s != null) {
             const si = siMapNorm[h]
             const par = parMap[h] ?? 4
-            stablefordPts += puntosStablefordHoyo(s, par, handicapQueJuega(modoJuego, courseHcp), si, holes)
+            stablefordPts += puntosStablefordHoyo(s, par, handicapQueJuega(modoJuego, courseHcp), si, holes, tablaStableford)
           }
         }
       }

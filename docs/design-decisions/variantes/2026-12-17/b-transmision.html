@@ -1,0 +1,44 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<link rel="stylesheet" href="base.css">
+<script>document.documentElement.dataset.theme=new URLSearchParams(location.search).get('t')||'light'</script>
+<style>
+/* B · TRANSMISIÓN: un «rótulo» de torneo que se llena mientras se escribe (como el lower-third de una transmisión),
+   sin foto; las secciones son tarjetas con borde a 3:1. */
+.rotulo { margin:16px; border-left:4px solid var(--brand); padding:4px 0 4px 12px; }
+.rotulo .k { font-size:13px; font-weight:500; color:var(--text-2); }
+.rotulo .t { font-size:24px; font-weight:700; line-height:1.2; margin:2px 0 8px; }
+.rotulo .t.vacio { color:var(--text-3); }
+.ficha { display:grid; grid-template-columns:auto 1fr; gap:4px 12px; font-size:14px; }
+.ficha dt { color:var(--text-2); } .ficha dd { margin:0; }
+.ficha dd.f { color:var(--text-3); }
+.otras { display:flex; gap:8px; padding:0 16px; }
+.otras button { flex:1; }
+.card { margin:16px 16px 0; background:var(--bg-surface); border:1px solid var(--border-md); border-radius:16px; padding:16px; }
+.card h2 { margin:0 0 12px; font-size:18px; font-weight:600; }
+.campo { margin-bottom:16px; } .campo:last-child { margin-bottom:0; }
+.pie { position:fixed; left:0; right:0; bottom:0; background:var(--bg-surface); border-top:1px solid var(--border-md); padding:12px 16px 16px; }
+.pie .barra { display:flex; gap:4px; margin-bottom:10px; } .pie .barra i { flex:1; height:4px; border-radius:2px; background:var(--border-md); }
+.pie .barra i.ok { background:var(--brand); }
+.pie .fila { display:flex; justify-content:space-between; align-items:center; gap:12px; }
+.pie p { margin:0; font-size:13px; color:var(--text-2); }
+</style></head><body>
+<div class="topbar"><div class="burger"></div><b>Golfers<i>+</i></b><div class="avatar">JP</div></div>
+<div class="rotulo">
+  <div class="k">Nuevo torneo · borrador</div>
+  <div class="t vacio">Sin nombre</div>
+  <dl class="ficha">
+    <dt>Fecha</dt><dd class="f">por elegir</dd>
+    <dt>Cancha</dt><dd class="f">por elegir</dd>
+    <dt>Formato</dt><dd>Stroke Play · 18 hoyos</dd>
+    <dt>Modo</dt><dd class="f">Gross o Neto, por elegir</dd>
+  </dl>
+</div>
+<div class="otras"><button class="btn-nav">Evento de dos torneos</button><button class="btn-nav">Repetir o plantilla</button></div>
+<section class="card">
+  <h2>Qué torneo</h2>
+  <div class="campo"><label class="l">Nombre</label><div class="input ph focus">Copa del Club, Pro-Am, Match Anual…</div></div>
+  <div class="campo"><label class="l">Fecha</label><div class="input ph">Elegir día <svg class="ico" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></div></div>
+</section>
+<div class="pie"><div class="barra"><i class="ok"></i><i></i><i></i><i></i><i></i></div>
+<div class="fila"><p class="num">1 de 5 listo</p><button class="btn-commit" disabled>Crear torneo</button></div></div>
+</body></html>

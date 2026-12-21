@@ -101,8 +101,8 @@ export function useMotorDeTarjeta(codigo: string, opciones: OpcionesDelMotor = {
     estado: tarjeta.estado, turno: tarjeta.turno, turnoPintado, repintando, hayPendientes: hayPendientes(codigo), repintar: repintarDesdeElServidor,
     sello: tarjeta.selloTardios, selloPintado,
   })
-  const { saveStatus, guardados, hasUnsaved, setHasUnsaved, pendingScoreConfirm, handleScoreChange, saveAllScores, programarEnvio, enviarYa, pendienteDeEnvio, rondaCerrada, rondaNoExiste, sesionPerdida, rechazoFirmeVigente } =
-    useGrupoScoreSave({ ronda, codigo, currentHole, setScores, scoresRef, parMap, teamEquipos, unCelularPorEquipo: porCelular, fueraDelHoyo, alFaltarUnJugador: recargar, anotador: anotadorDeLaTarjeta })
+  const { saveStatus, guardados, hasUnsaved, setHasUnsaved, handleScoreChange, saveAllScores, programarEnvio, enviarYa, pendienteDeEnvio, rondaCerrada, rondaNoExiste, sesionPerdida, rechazoFirmeVigente } =
+    useGrupoScoreSave({ ronda, codigo, setScores, scoresRef, parMap, teamEquipos, unCelularPorEquipo: porCelular, fueraDelHoyo, alFaltarUnJugador: recargar, anotador: anotadorDeLaTarjeta })
   // La ronda se borró mientras se anotaba: el guardado ya avisó y limpió la copia local.
   useEffect(() => {
     if (rondaNoExiste) navegar('/dashboard', { motivo: 'borrada' })
@@ -249,7 +249,7 @@ export function useMotorDeTarjeta(codigo: string, opciones: OpcionesDelMotor = {
     valorSkins, authUserId, scores, fueraSkins, recargar, saveAllScores, bestBall, jugadores, modoJuego, formatoJuego,
     anotar, anotarEquipo, totalesDeEquipo, foursomeInvertido, toggleFoursomeInvertido, drivesDe, freno, paso, handicap,
     getPlayerTotal, holesWithScores, getDotHcp, isMatchPlay, matchResult, strokesEnHoyo, siAllocByHole, showNetStableford,
-    pendingScoreConfirm, hoyoDadoDe, hoyosSinAnotar, hoyosSinJugarTimba, hoyosNadieJugoTimba, parEnPantallaTimba,
+    hoyoDadoDe, hoyosSinAnotar, hoyosSinJugarTimba, hoyosNadieJugoTimba, parEnPantallaTimba,
     hoyosPorMarcar, canFinalize, siguienteConDrive, cerrarSiNoFrena, confirmarHoyoEnPantalla,
     terminar, finalizeRound, confirmFinalize, setConfirmFinalize, confirmarTerminar, setConfirmarTerminar,
     descarteCerrado, showDiscardConfirm, setShowDiscardConfirm, discarding, discardRound,

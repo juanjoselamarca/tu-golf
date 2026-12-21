@@ -7,6 +7,7 @@ import { formatOverUnder } from '@/constants/golf'
 import { scoreFgVar } from '@/lib/score-tokens'
 import { formatThru, THRU_LABEL } from '@/golf/leaderboard/thru'
 import type { RondaLibre } from '@/types/ronda'
+import { conPuntosPropios, tablaStablefordDeLaRonda } from '@/golf/formats/tabla-stableford'
 import type { HcpAMostrar } from '@/lib/data/ronda-libre-live-api'
 import { HcpCelda } from './HcpCelda'
 import { posicionesDelLeaderboard, type LeaderboardEntry } from '@/lib/ronda/leaderboard'
@@ -165,11 +166,12 @@ export function IndividualLeaderboard({
                 displayHandicap={hcpAMostrar(j.id)}
                 modo={ronda.modo_juego as 'gross' | 'neto'}
                 formato={ronda.formato_juego as ScorecardProps['formato']}
+                tablaStableford={tablaStablefordDeLaRonda(ronda)}
                 playerName={j.nombre}
                 courseName={ronda.course_name}
                 date={fechaDisplay}
                 formatLabel={(() => {
-                  if (ronda.formato_juego === 'stableford') return 'Stableford'
+                  if (ronda.formato_juego === 'stableford') return conPuntosPropios('Stableford', ronda)
                   const modoSuffix = ronda.modo_juego === 'neto' ? 'Neto' : 'Gross'
                   if (ronda.formato_juego === 'match_play') return `Match Play ${modoSuffix}`
                   return `Stroke Play ${modoSuffix}`

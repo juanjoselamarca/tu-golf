@@ -74,7 +74,7 @@ describe('PWAInstallBanner — no tapa el scorer', () => {
   it('un pedido explícito se muestra aunque sea en el scorer', () => {
     ruta.value = '/ronda-libre/ABC123/score'
     render(<PWAInstallBanner />)
-    act(() => { requestPwaInstall('Para recibir el marcador en vivo') })
+    act(() => { requestPwaInstall({ title: 'Instala Golfers+ para seguir la ronda', reason: 'Para recibir el marcador en vivo' }) })
     expect(screen.getByText('Instala Golfers+ para seguir la ronda')).toBeTruthy()
   })
 
@@ -106,11 +106,13 @@ describe('PWAInstallBanner — no tapa el scorer', () => {
     expect(screen.queryByText('Golfers+ funciona mejor como app')).toBeNull()
   })
 
-  it('still shows an explicit request during an event visit', () => {
+  it('still shows an explicit request during an event visit, with the title and reason it brings', () => {
     window.history.replaceState({}, '', '/evento/lb-open-2026')
     ruta.value = '/evento/lb-open-2026'
     render(<PWAInstallBanner />)
-    act(() => { requestPwaInstall('Para recibir el marcador en vivo') })
-    expect(screen.getByText('Instala Golfers+ para seguir la ronda')).toBeTruthy()
+    act(() => { requestPwaInstall({ title: 'Instala Golfers+ para seguir el torneo', reason: 'Para recibir los avisos de este torneo, instala Golfers+.' }) })
+    expect(screen.getByText('Instala Golfers+ para seguir el torneo')).toBeTruthy()
+    expect(screen.getByText('Para recibir los avisos de este torneo, instala Golfers+.')).toBeTruthy()
+    expect(screen.queryByText('Instala Golfers+ para seguir la ronda')).toBeNull()
   })
 })

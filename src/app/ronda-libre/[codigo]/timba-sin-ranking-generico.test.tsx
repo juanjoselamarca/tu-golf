@@ -16,6 +16,7 @@ import { gwiDeRondaLibre } from '@/lib/data/gwi-ronda-libre'
 import { useGrupoScoreboard } from './score-grupo/hooks/useGrupoScoreboard'
 import { PlayerSelectorScreen } from './score/components/PlayerSelectorScreen'
 import { PlayerScoreCard } from './score-grupo/components/PlayerScoreCard'
+import { TABLA_STABLEFORD_OFICIAL } from '@/golf/core/stableford-score'
 
 // El tipo de la app aún no incluye `personalizado` (llega de la base como string).
 const TIMBA = 'personalizado' as unknown as FormatoJuego
@@ -37,7 +38,7 @@ const hcpAMostrar = crearHcpAMostrar(jugadores, {}, [], 'todos')
 
 describe('Timba libre — sin ranking ni neto genérico', () => {
   it('buildLeaderboard: no arma tabla', () => {
-    expect(buildLeaderboard({
+    expect(buildLeaderboard({ tablaStableford: TABLA_STABLEFORD_OFICIAL,
       jugadores: jugadores as never, holes: 18, hoyoInicio: 1, parMap, siMap, courseHcpMap: {},
       modoJuego: 'neto', formatoJuego: TIMBA,
     })).toEqual([])
@@ -58,7 +59,7 @@ describe('Timba libre — sin ranking ni neto genérico', () => {
   })
 
   it('buildLeaderboardShareData: la imagen no lleva jugadores ordenados', () => {
-    const lbFalso = buildLeaderboard({
+    const lbFalso = buildLeaderboard({ tablaStableford: TABLA_STABLEFORD_OFICIAL,
       jugadores: jugadores as never, holes: 18, hoyoInicio: 1, parMap, siMap, courseHcpMap: {}, modoJuego: 'gross', formatoJuego: 'stroke_play',
     })
     const data = buildLeaderboardShareData({
@@ -107,12 +108,12 @@ describe('Timba libre — sin ranking ni neto genérico', () => {
   it('PlayerScoreCard: anota golpes igual (score y vs par), sin HCP, sin neto ni golpes recibidos genéricos', () => {
     const HOYO: HoleData = { numero: 1, par: 4, stroke_index: 1, yardaje: null }
     render(
-      <PlayerScoreCard
+      <PlayerScoreCard tablaStableford={TABLA_STABLEFORD_OFICIAL}
         jugador={{ id: 'j1', nombre: 'Juan', user_id: null, handicap_de_inscripcion: false, scores: {}, handicap: 18 }}
         playerScores={{ 1: 5 }} currentHole={1} par={4} holeData={HOYO}
         totals={{ gross: 5, vsPar: 1, out: 5, inn: 0, holesPlayed: 1, parJugado: 4 }} played={1}
         hcp={18} displayHcp={18} dotHcp={18} siAllocByHole={{ 1: 1 }} ordenHoyos={[1]} holeDataMap={{ 1: HOYO }}
-        totalHoles={18} modoJuego="neto" formatoJuego={TIMBA} showNetStableford muestraGolpes pending={false}
+        totalHoles={18} modoJuego="neto" formatoJuego={TIMBA} showNetStableford muestraGolpes
         onChange={() => {}} theme={SCORER_THEME}
       />,
     )
@@ -159,7 +160,7 @@ describe('Skins — sin ranking ni neto genérico', () => {
   const rondaSkins = { ...ronda, codigo: 'SKINS1', formato_juego: SKINS } as unknown as RondaLibre
 
   it('buildLeaderboard y rankTeams: no arman tabla', () => {
-    expect(buildLeaderboard({
+    expect(buildLeaderboard({ tablaStableford: TABLA_STABLEFORD_OFICIAL,
       jugadores: jugadores as never, holes: 18, hoyoInicio: 1, parMap, siMap, courseHcpMap: {}, modoJuego: 'gross', formatoJuego: SKINS,
     })).toEqual([])
     expect(rankTeams({
@@ -172,7 +173,7 @@ describe('Skins — sin ranking ni neto genérico', () => {
     const texto = buildShareText(rondaSkins, parMap, siMap, {})
     expect(texto).not.toMatch(/Juan|Pedro|Diego/)
     expect(texto).toContain('Skins en Los Leones')
-    const lbFalso = buildLeaderboard({
+    const lbFalso = buildLeaderboard({ tablaStableford: TABLA_STABLEFORD_OFICIAL,
       jugadores: jugadores as never, holes: 18, hoyoInicio: 1, parMap, siMap, courseHcpMap: {}, modoJuego: 'gross', formatoJuego: 'stroke_play',
     })
     const data = buildLeaderboardShareData({

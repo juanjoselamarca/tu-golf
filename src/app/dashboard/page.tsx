@@ -46,7 +46,7 @@ export default async function DashboardPage(props: { searchParams: Promise<Recor
 
   if (showOnboarding) {
     return (
-      <div style={{ background: 'var(--bg)', minHeight: '100vh' }}>
+      <div style={{ background: 'var(--bg)', flex: '1 0 auto', display: 'flex', flexDirection: 'column' }}>
         <PostLoginRedirect />
         <OnboardingWizard userId={user.id} userName={userName} />
       </div>
@@ -54,7 +54,7 @@ export default async function DashboardPage(props: { searchParams: Promise<Recor
   }
 
   return (
-    <div style={{ background: 'var(--bg)', minHeight: '100vh' }}>
+    <div style={{ background: 'var(--bg)', flex: '1 0 auto' }}>
       <PageTracker page="/dashboard" />
       <PostLoginRedirect />
 

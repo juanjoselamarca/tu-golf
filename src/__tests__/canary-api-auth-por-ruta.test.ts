@@ -81,6 +81,7 @@ const SIN_GUARD: Record<string, string> = {
   'GET torneo/[slug]/live':
     'board público del torneo; en un torneo neto el visor sin sesión ve solo el bruto (el neto va por /neto, con sesión)',
   'GET tarjeta/[id]/jugador': 'nombre del dueño de una tarjeta que él mismo hizo pública',
+  'GET tarjeta/[id]/puntos': 'tabla Stableford propia (solo esa clave de metadata) de una tarjeta que el dueño hizo pública',
   'GET torneos/[slug]/nombres': 'los mismos nombres que el board público; solo torneos visibles públicamente',
   'POST torneos/[slug]/guest-join':
     'inscripción de invitado sin cuenta: valida guestId, nombre, índice, estado y cupo del torneo; rate limit por IP',
@@ -104,6 +105,11 @@ const SESION_OPCIONAL: Record<string, string> = {
     'con prueba de posesión, tope de seguidores por ronda y rate limit por IP',
   'DELETE push/follow':
     'dejar de seguir sin cuenta: solo borra el watcher de la suscripción que prueba posesión (endpoint + auth)',
+  'POST push/follow-tournament':
+    'seguir un torneo, jugador o equipo sin cuenta (decisión de producto 11-dic-2026), igual que una ronda: suscripción ' +
+    'del dispositivo con prueba de posesión, torneo público y en juego, tope por torneo y rate limit por IP',
+  'DELETE push/follow-tournament':
+    'dejar de seguir sin cuenta: solo borra el follow de la suscripción que prueba posesión (endpoint + auth)',
   'GET torneos/[slug]/join-info':
     'sin sesión entrega solo la info pública del torneo, el cupo y si admite invitados, para pintar la pantalla de unirse',
 }

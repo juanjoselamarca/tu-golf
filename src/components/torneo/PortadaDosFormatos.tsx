@@ -260,7 +260,7 @@ export function PortadaDosFormatos({ evento, ahora, quien = SIN_SESION, salidas 
     : avisoAlQueVinoAAnotar(quien.vinoAAnotar === true, quien.userId, quien.tarjetas, torneos.map(t => ({ nombre: nombreEnElEvento(t.torneo.name, evento.nombre, t.torneo.lados), slug: t.torneo.slug, status: t.torneo.status, entrada: t.entrada })))
 
   return (
-    <main style={{ minHeight: '100dvh', background: 'var(--bg)', color: 'var(--text)' }}>
+    <main style={{ flex: '1 0 auto', background: 'var(--bg)', color: 'var(--text)' }}>
       <div style={{ maxWidth: '480px', margin: '0 auto', padding: '32px 16px 48px' }}>
         {/* La foto del evento (`fotoDelEvento`; sin ella, la de cancha de la marca), con el nombre y «cancha · día».
             Sin sello: Juanjo 10-dic, «ícono de bandera en círculo» = look IA. */}

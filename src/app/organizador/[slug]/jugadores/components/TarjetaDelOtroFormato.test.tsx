@@ -5,8 +5,8 @@ import type { VinculoDelPanel } from '@/lib/data/torneos-dos-formatos'
 
 const vinculo: VinculoDelPanel = {
   id: 'v', slug: 'lb-open', nombre: 'LB Open', compartible: true,
-  primero: { id: 'r', slug: 'lb-ryder', name: 'Ryder', status: 'draft', formato_juego: 'match_play', hole_count: 9, hoyo_inicio: 1 },
-  segundo: { id: 'p', slug: 'lb-padre-hijo', name: 'Padre-Hijo', status: 'draft', formato_juego: 'scramble', hole_count: 9, hoyo_inicio: 10 },
+  primero: { id: 'r', slug: 'lb-ryder', name: 'Ryder', status: 'draft', formato_juego: 'match_play', format: null, hole_count: 9, hoyo_inicio: 1 },
+  segundo: { id: 'p', slug: 'lb-padre-hijo', name: 'Padre-Hijo', status: 'draft', formato_juego: 'scramble', format: null, hole_count: 9, hoyo_inicio: 10 },
 }
 
 describe('otroDelVinculo', () => {

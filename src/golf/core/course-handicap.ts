@@ -12,6 +12,8 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { lanzarSiLecturaFallo, type ErrorDePostgrest } from '@/lib/red/lectura-fallida'
 import { captureError } from '@/lib/error-tracking'
 import { ratingEsCreible } from '@/golf/courses/rating-coherente'
+import { teeDeLaFichaPorNombre } from '@/lib/data/course-tees'
+import { sinRojoDeVarones } from '@/golf/courses/tee-solo-damas'
 import { mitadQueSeJuega, primerHoyoDeLaMitad, type MitadDeLaCancha } from '@/golf/core/hoyos-jugados'
 import { courseHandicap9hSinRedondear, courseHandicap18hSinRedondear, redondearHandicapWHS } from '@/golf/core/stroke-index'
 import {
@@ -653,12 +655,14 @@ export async function resolverCourseData(
       // Fallback a tee-specific lookup sobre children individualmente.
       const teeNorm2 = tees.toLowerCase()
       const childIds = children.map(c => c.id)
-      const { data: teeRows, error: errorTeesHijos } = await supabase
+      const { data: teeRowsCrudas, error: errorTeesHijos } = await supabase
         .from('course_tees')
-        .select('course_id, rating, slope, front_course_rating, front_slope_rating')
+        .select('course_id, nombre, genero, rating, slope, front_course_rating, front_slope_rating')
         .in('course_id', childIds)
         .ilike('nombre', `${teeNorm2}%`)
       siFalla(errorTeesHijos, 'los tees de los recorridos')
+      // Sin la fila rojo/M (no existe, `tee-solo-damas.ts`): con un loop sin su tee se cae al flujo de una ficha.
+      const teeRows = teeRowsCrudas ? sinRojoDeVarones(teeRowsCrudas) : teeRowsCrudas
       if (teeRows && teeRows.length === children.length) {
         // Mismo criterio que `crSum`: `front_course_rating` ya es un CR de 9
         // hoyos MEDIDO y se usa tal cual; el `rating` genérico del tee hay que
@@ -694,13 +698,8 @@ export async function resolverCourseData(
       .select('slope_rating, course_rating, par_total')
       .eq('id', courseId)
       .maybeSingle(),
-    supabase
-      .from('course_tees')
-      .select('rating, slope, front_course_rating, front_slope_rating, back_course_rating, back_slope_rating')
-      .eq('course_id', courseId)
-      .ilike('nombre', `${teeNorm}%`)
-      .limit(1)
-      .maybeSingle(),
+    // El tee por nombre, con la regla del rojo (nunca la fila rojo/M; en la ficha VARONES, el rojo de DAMAS).
+    teeDeLaFichaPorNombre(supabase, courseId, teeNorm),
   ])
   siFalla(errorCancha, 'el rating de la cancha')
   siFalla(errorTee, 'el rating del tee')
@@ -768,7 +767,7 @@ export async function resolverCourseData(
       const par = await resolveNineHolePar(supabase, courseId, parTotal ?? parDeLaCancha ?? undefined, siFalla, inicioDeLaMitad)
       // Este eslabón aproxima siempre (no hay CR de 9 en `courses`): avisa salvo que el tee publique el de esta mitad
       // (entonces el tee mintió en otra cosa y ya no es un dato faltante).
-      avisarRatingDe9Aproximado(teeData, { courseId, tee: teeNorm, mitad, slope: course.slope_rating, courseRating, fuente: 'courses' })
+      avisarRatingDe9Aproximado(teeData as TeeRatings | null, { courseId, tee: teeNorm, mitad, slope: course.slope_rating, courseRating, fuente: 'courses' })
       return { slope: course.slope_rating, courseRating, par, is9Hole: true }
     }
     if (vueltas > 1) {

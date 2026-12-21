@@ -7,20 +7,24 @@
  *
  * - GWI de cada pareja sobre la competencia (`gwiPadreHijo`). Con TODAS las parejas terminadas no hay GWI (null):
  *   la columna desaparece y el empate en el 1º lo resuelve el desempate del torneo (decisión de Juanjo, 10-dic).
+ *   Mientras otras juegan, dos parejas terminadas empatadas que la tabla ya desempató no se reparten el empate: se lo
+ *   lleva la que va arriba (su lugar en la tabla, `posicionesDeEquipos`), igual que lo muestra la tabla.
  * - Se marca solo la pareja que mejora su posición Y jugó un hoyo más. Alcanzar al líder cuenta como subir; el
  *   líder que queda T1 no; bajar no; subir porque otro bajó tampoco (no jugó). Sin posición antes (no había
  *   jugado) no es «subir».
  * - Tira solo cuando una pareja marcada entra al 1º: «nuevos líderes», o «empatan el liderato» si el 1º queda
  *   compartido. Una corrección del comité (nadie jugó un hoyo más) no marca ni lleva tira, y las cifras saltan.
+ * - Campeón (Juanjo 11-dic: «como la de la Ryder»): con todas terminadas (o el torneo cerrado) las del 1º de la tabla
+ *   (`liderDeEquipos`, con el desempate del torneo). Se celebra solo cuando la última pareja termina con una jugada.
  */
 
 import type { LiveTeam } from '../types'
-import { gwiPadreHijo } from '@/golf/stats/gwi-padre-hijo'
+import { gwiPadreHijo, type ParejaParaGwi } from '@/golf/stats/gwi-padre-hijo'
 import { esPrimerLugar, lugarDeEtiqueta } from '@/golf/core/posiciones'
 import { labelResultado } from '@/golf/core/rules'
 import { sentidoDelCambio, type Sentido } from '@/lib/en-vivo/transiciones'
 import type { JugadaDeLaTira } from '@/components/en-vivo/TiraDeLaJugada'
-import { posicionesDeEquipos } from '../posiciones-en-vivo'
+import { liderDeEquipos, posicionesDeEquipos, type LiderDeEquipos } from '../posiciones-en-vivo'
 
 /** Lo que cambia lo que se ve de la competencia (orden, neto, thru, empate, nombre). */
 export function huellaDelPadreHijo(competencia: readonly LiveTeam[]): string {
@@ -52,7 +56,11 @@ export function netoParaElGwi(t: LiveTeam): number | null {
 }
 
 /**
- * GWI (%) por pareja; null = sin columna: torneo cerrado (`cerrado`), todas terminadas, sin parejas, ronda sin hoyos,
+ * GWI (%) por pareja; el lugar de la tabla (`posicionesDeEquipos`, con el desempate del torneo) va como `desempate`
+ * de las parejas terminadas. Límite aceptado (decisión CTO, revisión de #1148): si una pareja en juego comparte el vs_par
+ * en vivo de terminadas empatadas, el motor no corre el countback de ese grupo (empate provisorio) y la tabla las muestra
+ * a todas T1; el GWI sigue a la tabla y reparte en partes iguales entre las T1, aunque entre las terminadas el countback
+ * ya estaría decidido. No se desempata acá por otra vía: el GWI nunca contradice la tabla. null = sin columna: torneo cerrado (`cerrado`), todas terminadas, sin parejas, ronda sin hoyos,
  * alguna pareja sin el dato del neto (`netoParaElGwi` null) o dato raro.
  */
 export function gwiDelPadreHijoEnVivo(
@@ -62,15 +70,50 @@ export function gwiDelPadreHijoEnVivo(
 ): Record<string, number> | null {
   try {
     if (cerrado || !(holeCount > 0) || competencia.length === 0 || todasTerminadas(competencia, holeCount)) return null
-    const parejas = []
+    const lugares = posicionesDeEquipos(competencia)
+    const parejas: ParejaParaGwi[] = []
     for (const t of competencia) {
       const neto = netoParaElGwi(t)
       if (neto == null) return null
-      parejas.push({ id: t.id, neto, hoyosPorJugar: holeCount - t.thru })
+      const lugar = t.thru >= holeCount ? lugarDeEtiqueta(lugares.get(t.id)) : null
+      parejas.push({ id: t.id, neto, hoyosPorJugar: holeCount - t.thru, ...(lugar != null ? { desempate: lugar } : {}) })
     }
     return gwiPadreHijo(parejas)
   } catch {
     return null
+  }
+}
+
+/**
+ * Las parejas campeonas: las del 1º de la tabla cuando ya no queda vuelta (todas terminadas, o el torneo cerrado
+ * aunque alguna tarjeta haya quedado incompleta). Más de una = empate que el desempate no resolvió. null mientras se
+ * juega, sin nadie que haya jugado, si alguna pareja del 1º no terminó su vuelta (una tarjeta incompleta no es un
+ * resultado: no se proclama campeona) o con un dato raro. Nunca lanza.
+ */
+export function campeonDelPadreHijo(competencia: readonly LiveTeam[], holeCount: number, cerrado = false): LiderDeEquipos | null {
+  try {
+    if (!(holeCount > 0) || (!cerrado && !todasTerminadas(competencia, holeCount))) return null
+    const lider = liderDeEquipos(competencia, 'neto')
+    if (!lider) return null
+    const primeros = new Set(lider.ids)
+    return competencia.every((t) => !primeros.has(t.id) || t.thru >= holeCount) ? lider : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * ¿Esta actualización terminó el torneo con una jugada? Antes quedaba vuelta y ahora todas terminaron, y alguna
+ * pareja jugó un hoyo más (una corrección del comité que lo cierra no se celebra). Misma competencia en las dos fotos.
+ */
+export function terminoConUnaJugada(anterior: readonly LiveTeam[], actual: readonly LiveTeam[], holeCount: number): boolean {
+  try {
+    if (!mismasParejas(anterior, actual)) return false
+    if (todasTerminadas(anterior, holeCount) || !todasTerminadas(actual, holeCount)) return false
+    const antes = new Map(anterior.map((t) => [t.id, t.thru]))
+    return actual.some((t) => t.thru > (antes.get(t.id) ?? Infinity))
+  } catch {
+    return false
   }
 }
 

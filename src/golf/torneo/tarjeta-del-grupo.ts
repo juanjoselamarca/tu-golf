@@ -9,6 +9,7 @@
 import { hoyosJugadosDeLaRonda } from '@/golf/core/hoyos-jugados'
 import { hcpPctDelTorneo } from '@/golf/core/playing-handicap'
 import { isSharedBallFormat, resolveFormatoJuego } from '@/golf/formats'
+import { juegaConPuntosPropios, tablaStablefordDelTorneo } from '@/golf/formats/tabla-stableford'
 import { filaDeHandicapDeTorneo, type InscritoParaTarjeta } from '@/golf/ronda-libre/handicap-tarjeta-de-torneo'
 import { teeDeLaTarjetaDeTorneo, type ContextoTeesDelTorneo } from '@/golf/ronda-libre/tee-de-la-tarjeta-de-torneo'
 import type { PlayerForCourseHcp } from '@/golf/core/compute-player-course-hcp'
@@ -89,6 +90,8 @@ export interface TorneoDeLaTarjeta {
   modo_juego: string | null | undefined
   formato_juego?: string | null
   format?: string | null
+  /** `tournaments.stableford_points`: la tarjeta copia la tabla propia del torneo. Ausente sin la columna (oficial). */
+  stableford_points?: unknown
 }
 
 /** La ronda del torneo que juega la tarjeta (`fetchRoundPlayConfig`): su cancha y sus hoyos. */
@@ -110,6 +113,9 @@ export function rondaDeLaTarjetaDelGrupo(t: TorneoDeLaTarjeta, ronda: RondaDeLaT
     hoyo_inicio: hoyoDeSalidaEfectivo(t.hoyo_inicio, ronda.holeCount, resolveFormatoJuego(t)),
     // Handicap de juego: el % con que puntúa la tarjeta (scramble/foursome y gross → 100).
     hcp_pct: hcpPctDelTorneo(t),
+    // Los puntos Stableford propios del torneo (`rondas_libres.stableford_points`, los leen las vistas de ronda libre con
+    // `tablaStablefordDeLaRonda`). Con la oficial la columna no se nombra: una base sin la migración inicia igual.
+    ...(juegaConPuntosPropios(t) ? { stableford_points: tablaStablefordDelTorneo(t) } : {}),
   }
 }
 

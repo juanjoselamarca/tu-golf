@@ -70,7 +70,7 @@ Casos cubiertos:
 
 Usa los helpers en `helpers/ronda-fixture.ts`:
 - `createRondaFixture({creadorUserId, ...})` — insert directo admin
-- `cleanupRondaFixture(id)` — cascade delete (scores → jugadores → ronda)
+- `cleanupRondaFixture(id)` — borra la ronda; jugadores y tablas hijas se van en cascada (no borrar jugadores primero: un skins con golpes lo rechaza con SKINS_CONGELADO)
 - `cleanupAllE2ERondas(userId)` — safety net en afterAll
 
 Modifica la base de pruebas. Cleanup en afterEach + afterAll.

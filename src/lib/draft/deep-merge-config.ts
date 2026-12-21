@@ -23,6 +23,7 @@
 //     config, borraría el item del partial pendiente y a sí misma, y el server
 //     nunca se enteraría.
 import type { TournamentConfig, TournamentConfigPartial } from './types'
+import { conModoElegido } from '@/golf/tournament-modo'
 import { LIST_ITEM_KEY, isListField, isReplace, isTombstone, stripMarkers } from './list-markers'
 
 type Item = Record<string, unknown>
@@ -96,9 +97,10 @@ function mergeInto(base: Record<string, unknown>, partial: Record<string, unknow
   return result
 }
 
-/** Aplica un partial sobre la config: resultado sin marcas, listas ya borradas/reemplazadas. */
+/** Aplica un partial sobre la config: resultado sin marcas, listas ya borradas/reemplazadas. Si trae modo, queda elegido. */
 export function deepMergeConfig(base: TournamentConfig, partial: TournamentConfigPartial): TournamentConfig {
-  return mergeInto(base as unknown as Record<string, unknown>, partial as Record<string, unknown>, 'config') as unknown as TournamentConfig
+  const config = mergeInto(base as unknown as Record<string, unknown>, partial as Record<string, unknown>, 'config') as unknown as TournamentConfig
+  return partial.modo ? conModoElegido(config) : config
 }
 
 /** Combina dos partials de la cola conservando las marcas (el borrado tiene que viajar). */

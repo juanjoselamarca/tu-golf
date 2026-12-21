@@ -186,14 +186,19 @@ export function ajustesDeAnotadorPorSalida(
 /**
  * La salida de cada grupo para el selector «Anota»: UNO por salida (decisión de Juanjo, 08-dic). El primer grupo con
  * jugadores de la salida lleva el selector; los demás dicen quién la anota. `otros` = los otros grupos de la salida.
+ * `primero.anotadorUserId`: el anotador del primero. Un grupo que no lo comparte (un match que llegó después a la
+ * salida y no lo heredó) lleva su propio selector: decir «igual que Match 1» sería falso (LB Ryder, 11-dic).
  */
 export function salidaDelAnotador(
-  grupos: ReadonlyArray<Pick<GrupoDelPanel, 'id' | 'name' | 'tee_time' | 'players'>>,
-): Map<string, { primero: { id: string; nombre: string }; otros: string[] }> {
+  grupos: ReadonlyArray<Pick<GrupoDelPanel, 'id' | 'name' | 'tee_time' | 'players' | 'anotador_user_id'>>,
+): Map<string, { primero: { id: string; nombre: string; anotadorUserId: string | null }; otros: string[] }> {
   const salidas = salidasConJugadores(grupos)
-  const de = new Map<string, { primero: { id: string; nombre: string }; otros: string[] }>()
+  const de = new Map<string, { primero: { id: string; nombre: string; anotadorUserId: string | null }; otros: string[] }>()
   for (const s of salidas) for (const g of s) {
-    de.set(g.id, { primero: { id: s[0].id, nombre: s[0].name }, otros: s.filter((x) => x.id !== g.id).map((x) => x.name) })
+    de.set(g.id, {
+      primero: { id: s[0].id, nombre: s[0].name, anotadorUserId: s[0].anotador_user_id ?? null },
+      otros: s.filter((x) => x.id !== g.id).map((x) => x.name),
+    })
   }
   return de
 }

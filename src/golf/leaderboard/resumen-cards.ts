@@ -40,6 +40,8 @@ export interface ResumenLider {
   thru: number
   /** `true` = todavía no terminó. La UI lo rotula "en curso". */
   enCurso: boolean
+  /** Stableford: `score` son PUNTOS de la vista (Gross sin hándicap, Neto con hándicap), no golpes. */
+  esPuntos?: boolean
 }
 
 export interface ResumenCards {
@@ -76,14 +78,21 @@ export function computeResumenCards(
   playersByGross: Player[],
   playersByNeto: Player[],
   parTotal: number,
+  /** `porPuntos`: un Stableford. Sus vistas vienen ordenadas por puntos y el mejor de cada una se mide en puntos. */
+  { porPuntos = false }: { porPuntos?: boolean } = {},
 ): ResumenCards {
   // El podio sólo existe cuando hay tarjetas terminadas; devuelve null si no.
-  const resultados = computeTournamentResults(playersByGross, playersByNeto, parTotal, null)
+  const resultados = computeTournamentResults(playersByGross, playersByNeto, parTotal, null, { porPuntos })
+  const marca = porPuntos ? { esPuntos: true } : {}
 
   const campeon = (e: { name: string; score: number } | null | undefined, ranking: Player[]): ResumenLider | null => {
     if (!e) return null
     const p = ranking.find((x) => x.name === e.name)
-    return { name: e.name, score: e.score, thru: p?.holes ?? 0, enCurso: false }
+    return { name: e.name, score: e.score, thru: p?.holes ?? 0, enCurso: false, ...marca }
+  }
+  const parcial = (ranking: Player[], golpesDe: (p: Player) => number | undefined): ResumenLider | null => {
+    const l = liderParcial(ranking, porPuntos ? (p) => p.total : golpesDe)
+    return l ? { ...l, ...marca } : null
   }
 
   return {
@@ -91,8 +100,8 @@ export function computeResumenCards(
     conScore: players.filter(conDatos).length,
     completos: players.filter(isFinishedCard).length,
     mejorGross: campeon(resultados?.grossWinner, playersByGross)
-      ?? liderParcial(playersByGross, (p) => p.grossTotal),
+      ?? parcial(playersByGross, (p) => p.grossTotal),
     mejorNeto: campeon(resultados?.netoWinner, playersByNeto)
-      ?? liderParcial(playersByNeto, (p) => p.netTotal),
+      ?? parcial(playersByNeto, (p) => p.netTotal),
   }
 }

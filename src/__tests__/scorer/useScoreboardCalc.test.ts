@@ -115,6 +115,20 @@ describe('useScoreboardCalc', () => {
     expect(result.current.display.displayTotal).toBe(result.current.neto.totalStableford)
   })
 
+  it('Stableford con la tabla propia de la tarjeta (rondas_libres.stableford_points): 3 pares gross = 9, no 6', () => {
+    const holeDataMap = {
+      1: { numero: 1, par: 4, stroke_index: 1, yardaje: null },
+      2: { numero: 2, par: 5, stroke_index: 5, yardaje: null },
+      3: { numero: 3, par: 3, stroke_index: 9, yardaje: null },
+    } as Record<number, HoleData>
+    const ronda = { ...baseInput.ronda, formato_juego: 'stableford' as const }
+    const propia = { albatross_or_better: 10, eagle: 7, birdie: 5, par: 3, bogey: 1, double_or_worse: 0 }
+    const oficial = renderHook(() => useScoreboardCalc({ ...baseInput, holeDataMap, ronda }))
+    expect(oficial.result.current.neto.totalStableford).toBe(6)
+    const conPropia = renderHook(() => useScoreboardCalc({ ...baseInput, holeDataMap, ronda: { ...ronda, stableford_points: propia } }))
+    expect(conPropia.result.current.neto.totalStableford).toBe(9)
+  })
+
   it('edge: match play 2-player con diferencia de hcp → el punto sale del motor (diferencia al 100 %, LB-2)', () => {
     // Juanjo (CH 11) vs rival (CH 5): Juanjo recibe 6 golpes, en los SI 1..6. El rival, ninguno.
     // Antes se comparaba CH completo contra CH completo y daba los SI 6..11 (LB-2).

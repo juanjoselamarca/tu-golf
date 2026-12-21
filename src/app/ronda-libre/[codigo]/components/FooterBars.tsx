@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import Link from 'next/link'
 import { ClipboardList } from '@/components/icons'
+import { BOTTOM_ANCHOR_ATTR } from '@/hooks/useBottomAnchors'
 
 /** Banner informativo cuando un admin lleva el score del grupo. */
 export function AdminInfoBanner({ adminPlayerName }: { adminPlayerName: string }) {
@@ -54,13 +55,14 @@ export function PostRondaLinks({ isAnonymous, onRequireAuth }: { isAnonymous: bo
 
 /**
  * Pie fijo abajo de la pantalla para las barras de esta vista, que RESERVA su alto al final de la página: sin eso las
- * barras flotaban sobre lo último (el pie del sitio con Términos y Privacidad, "Copiar link") y no se podía ver.
+ * barras flotaban sobre lo último ("Copiar link") y no se podía ver.
  *
- * El alto se mide (cambia con el texto y el ancho) y se suma como `padding-bottom` del `body`, porque el pie del sitio
- * vive en el layout, fuera de esta página.
+ * El alto se mide (cambia con el texto y el ancho) y se reserva con un espacio al final de la página, menos el de la
+ * barra de navegación: esa ya ocupa su lugar después de la página, y este pie la cubre. Nunca como `padding` del
+ * `body`: dejaría una franja vacía sobre ella.
  */
 /**
- * Uno más que la barra de navegación de abajo (Navbar, z-index 100, archivo protegido): le gana sin depender del
+ * Por sobre la barra de navegación de abajo (Navbar, z-index 99, archivo protegido): le gana sin depender del
  * orden en el DOM, y "Volver a scorear" / "Continuar marcando" (solo con sesión, donde esa barra siempre está)
  * quedan tocables. Con 50 el nav los tapaba. Los modales (AuthModal, Z_OVERLAY 250) siguen por encima.
  */
@@ -81,14 +83,12 @@ export function PieFijo({ children }: { children: ReactNode }) {
     return () => ro.disconnect()
   }, [])
 
-  useEffect(() => {
-    if (alto <= 0) return
-    const antes = document.body.style.paddingBottom
-    document.body.style.paddingBottom = `${alto}px`
-    return () => { document.body.style.paddingBottom = antes }
-  }, [alto])
-
-  return <div ref={ref} style={{ position: 'fixed', bottom: 0, left: 0, right: 0, zIndex: Z_PIE_FIJO }}>{children}</div>
+  return (
+    <>
+      <div aria-hidden style={{ height: `max(0px, calc(${alto}px - var(--bottom-nav-height)))` }} />
+      <div ref={ref} {...{ [BOTTOM_ANCHOR_ATTR]: alto > 0 ? 'covers-nav' : undefined }} style={{ position: 'fixed', bottom: 0, left: 0, right: 0, zIndex: Z_PIE_FIJO }}>{children}</div>
+    </>
+  )
 }
 
 const CONTENEDOR_DE_LA_BARRA: CSSProperties = {

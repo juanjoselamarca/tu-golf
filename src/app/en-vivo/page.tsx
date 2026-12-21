@@ -9,7 +9,7 @@ import { Radio, Flag } from '@/components/icons'
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
 import { trackPageView } from '@/lib/analytics'
 import { FollowRoundButton } from '@/components/ronda/FollowRoundButton'
-import { cleanupFollowedRounds } from '@/lib/round-notifications'
+import { cleanupFollowedRounds, dropRoundsStoppedFromNotifications } from '@/lib/round-notifications'
 import { chipDeFormato, filasDeLaTarjeta, publicaPuntos, scoreDeLaFila, separarPorTorneo } from '@/lib/ronda/feed-en-vivo'
 import { TorneoEnVivoCard } from './components/TorneoEnVivoCard'
 import { esPrimerLugar } from '@/golf/core/posiciones'
@@ -90,6 +90,8 @@ export default function EnVivoPage() {
     }
   }, [])
 
+  useEffect(() => dropRoundsStoppedFromNotifications(), [])
+
   // Track page view (auth comes from useAuth — no extra getSession needed)
   useEffect(() => {
     const supabase = createClient()
@@ -130,7 +132,7 @@ export default function EnVivoPage() {
   }
 
   return (
-    <div style={{ background: 'var(--bg)', minHeight: '100dvh', padding: '0 0 100px' }}>
+    <div style={{ background: 'var(--bg)', flex: '1 0 auto', padding: '0 0 44px' }}>
       {/* Header sticky */}
       <div style={{
         position: 'sticky', top: 'var(--navbar-height)', zIndex: 40,

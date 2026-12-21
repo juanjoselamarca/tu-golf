@@ -30,7 +30,7 @@ function motor(codigo: string, ids: [string, string], extra: Partial<Record<stri
     confirmFinalize: false, modoLabel: 'Match play neto', anotadorNombre: 'Juanjo', totalHoles: 9, ordenHoyos: [1, 2, 3, 4, 5, 6, 7, 8, 9],
     setCurrentHole: vi.fn(), hoyoCompleto: () => false, hoyoConGolpe: () => false, isLastHole: false, cerrando: false, repintando: false,
     jugadores: [{ id: ids[0], nombre: `Pérez ${codigo}` }, { id: ids[1], nombre: `Ross ${codigo}` }], torneo: TORNEO,
-    hoyoDadoDe: () => undefined, scores: {}, strokesEnHoyo: () => 0, pendingScoreConfirm: null, anotar: vi.fn(),
+    hoyoDadoDe: () => undefined, scores: {}, strokesEnHoyo: () => 0, anotar: vi.fn(),
     canFinalize: false, cerrarSiNoFrena: vi.fn(), finalizeRound: vi.fn(), recargar: vi.fn(), marcarInteraccion: vi.fn(),
     handicap: { equipo: null }, teamEquipos: [],
     ...extra,

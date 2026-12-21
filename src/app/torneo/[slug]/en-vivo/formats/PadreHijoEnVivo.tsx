@@ -16,6 +16,9 @@ import { SoloPresentacion } from '@/components/en-vivo/SoloPresentacion'
 import { TiraDeLaJugada } from '@/components/en-vivo/TiraDeLaJugada'
 import { useTransicionesDelPadreHijo } from '@/hooks/en-vivo/useTransicionesDelPadreHijo'
 import { rondaConFormaDeCopa } from '@/golf/leaderboard/neto-en-vivo'
+import type { LiderDeEquipos } from '../posiciones-en-vivo'
+import { formatVsPar } from './golf-format'
+import { CelebracionConTrofeo, COLORES_DORADOS, FranjaConTrofeo } from './CelebracionConTrofeo'
 
 export interface PadreHijoEnVivoProps extends TeamLeaderboardProps {
   /** Parejas de la competencia (filtradas por categoría, no por grupo): el GWI y el líder se calculan sobre ellas. */
@@ -48,9 +51,16 @@ export default function PadreHijoEnVivo({ competencia, cerrado = false, ...tabla
 
 function ConTransiciones({ competencia, cerrado, teams, posiciones, ...resto }: PadreHijoEnVivoProps) {
   const dato = useMemo(() => ({ competencia, teams, posiciones }), [competencia, teams, posiciones])
-  const { foto, presentacion, jugadas } = useTransicionesDelPadreHijo(dato, resto.holeCount, !!cerrado)
+  const { foto, presentacion, jugadas, campeon, celebracion, terminarCelebracion } = useTransicionesDelPadreHijo(dato, resto.holeCount, !!cerrado)
   return (
     <>
+      {campeon && (
+        <SoloPresentacion nombre="franja-del-campeon">
+          <div style={{ marginBottom: '12px' }}>
+            <FranjaConTrofeo testId="franja-del-campeon" texto={textoDeLaFranja(campeon)} colores={COLORES_DORADOS} />
+          </div>
+        </SoloPresentacion>
+      )}
       <TeamLeaderboard {...resto} teams={foto.teams} posiciones={foto.posiciones} presentacion={presentacion} />
       {presentacion.gwi && (
         <p data-testid="leyenda-del-gwi" style={{ margin: '12px 0 0', fontFamily: "var(--font-dm-sans, 'DM Sans', sans-serif)", fontSize: '13px', lineHeight: 1.45, color: 'var(--text-2)' }}>
@@ -60,6 +70,30 @@ function ConTransiciones({ competencia, cerrado, teams, posiciones, ...resto }: 
         </p>
       )}
       <TiraDeLaJugada jugadas={jugadas} version={presentacion.version} />
+      {celebracion && (
+        <SoloPresentacion nombre="celebracion-del-campeon">
+          <CelebracionConTrofeo
+            key={celebracion.version}
+            testId="celebracion-del-campeon"
+            titulo={celebracion.campeon.nombres.length > 1 ? 'Empate en el 1º' : celebracion.campeon.nombres[0]}
+            subtitulo={celebracion.campeon.nombres.length > 1 ? listaConY(celebracion.campeon.nombres) : 'Campeones'}
+            linea={`neto ${formatVsPar(celebracion.campeon.vsPar)}`}
+            colores={COLORES_DORADOS}
+            onFin={terminarCelebracion}
+          />
+        </SoloPresentacion>
+      )}
     </>
   )
+}
+
+/** «Campeones: Lamarca · Lamarca, neto −6»; con un empate que el desempate no resolvió, las parejas empatadas. */
+export function textoDeLaFranja(c: LiderDeEquipos): string {
+  const neto = `neto ${formatVsPar(c.vsPar)}`
+  return c.nombres.length > 1 ? `Empate en el 1º: ${listaConY(c.nombres)}, ${neto}` : `Campeones: ${c.nombres[0]}, ${neto}`
+}
+
+/** «A y B», «A, B y C». */
+function listaConY(nombres: readonly string[]): string {
+  return nombres.length <= 1 ? (nombres[0] ?? '') : `${nombres.slice(0, -1).join(', ')} y ${nombres[nombres.length - 1]}`
 }

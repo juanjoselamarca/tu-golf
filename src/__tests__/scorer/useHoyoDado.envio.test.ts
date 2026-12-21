@@ -44,7 +44,7 @@ const MATCH = { holes: [1, 2, 3, 4, 5, 6, 7, 8, 9].map(numero => ({ numero, afte
 function montar(inicial: Record<string, Record<number, number>> = { a: {}, b: {} }) {
   return renderHook(() => {
     const [scores, setScores, scoresRef] = useEstadoConRef(inicial)
-    const save = useGrupoScoreSave({ ronda, codigo: COD, currentHole: 7, setScores, scoresRef, parMap: PAR })
+    const save = useGrupoScoreSave({ ronda, codigo: COD, setScores, scoresRef, parMap: PAR })
     const de = useHoyoDado({
       codigo: COD, matchResult: MATCH, currentHole: 7, jugadores: J, scoresRef, setScores,
       setHasUnsaved: save.setHasUnsaved, enviar: save.saveAllScores, congelada: false, marcarInteraccion: () => {},

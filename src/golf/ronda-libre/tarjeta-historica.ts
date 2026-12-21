@@ -16,6 +16,7 @@
  * `metadata.hoyos`.
  */
 
+import { juegaConPuntosPropios, tablaStablefordDeLaRonda } from '@/golf/formats/tabla-stableford'
 import { hoyosDesdeElUno } from '@/golf/core/hoyos-jugados'
 import type { AjusteWHSMetadata, HoyoEstimado } from '@/golf/core/ajuste-whs'
 
@@ -206,6 +207,8 @@ export function filaHistorialRondaLibre(input: {
     formato_juego?: string | null
     modo_juego?: string | null
     recorridos?: string[] | null
+    /** La tabla de la tarjeta (`rondas_libres.stableford_points`); con una propia se guarda en `metadata`. */
+    stableford_points?: unknown
   }
   userId: string
   jugadorId: string
@@ -235,6 +238,10 @@ export function filaHistorialRondaLibre(input: {
       ...(input.estimados?.length ? { estimados: input.estimados } : {}),
       ...(ronda.recorridos?.length ? { recorridos: [...ronda.recorridos] } : {}),
       ...(input.ajusteWHS ? { ajuste_whs: input.ajusteWHS.metadata } : {}),
+      // Stableford con puntos propios: la tabla con que se jugó, para que el historial sume lo mismo que el torneo.
+      ...(juegaConPuntosPropios({ formato_juego: ronda.formato_juego ?? null, stableford_points: ronda.stableford_points })
+        ? { stableford_points: tablaStablefordDeLaRonda(ronda) }
+        : {}),
     },
     holes_played: tarjeta.holesPlayed,
     tee_color: input.tee ?? null,

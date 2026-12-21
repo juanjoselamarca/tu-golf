@@ -8,6 +8,8 @@ export interface ResultadoDelLote {
   added: number
   total: number
   fallidas: LineaFallida[]
+  /** Vinieron de otro torneo: los que no entraron no quedan escritos en la lista, se vuelven a ofrecer. */
+  traidos?: boolean
 }
 
 /**

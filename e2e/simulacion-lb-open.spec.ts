@@ -1,4 +1,5 @@
 import { expect, test, type Browser, type Page } from '@playwright/test'
+import { llenarTorneoPorElEditor, type HoyosDelEditor } from './helpers/organizador-editor'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { adminDePruebas, simulacionHabilitada, Bitacora, foto, login, nuevoContexto, type Evento } from './helpers/simulacion-lb/base'
 import { crearCuentas, email, LEONES_VARONES, jugador, JUNIORS, limpiar, ORGANIZADOR, PAREJAS, SENIORS, type Jugador } from './helpers/simulacion-lb/datos'
@@ -70,46 +71,14 @@ type ConfigTorneo = { nombre: string; formato: 'Match Play' | 'Scramble'; catego
 /** El organizador crea un torneo por el editor, como Juanjo: nombre, fecha, formato, neto, categorías, cancha, 9 hoyos. */
 async function crearTorneoPorUI(p: Page, b: Bitacora, cfg: ConfigTorneo): Promise<string> {
   await p.goto('/organizador/nuevo')
-  await p.getByRole('button', { name: /Empezar desde cero/i }).click()
-  await p.getByRole('heading', { name: /^Qué torneo$/i }).waitFor({ timeout: 20_000 })
-  const main = p.getByRole('main')
-  await main.getByRole('textbox', { name: 'Nombre' }).first().fill(cfg.nombre)
-  await main.getByRole('textbox', { name: 'Fecha de inicio' }).fill('2026-12-10')
-  await main.getByRole('button', { name: cfg.formato, exact: true }).click()
-  await main.getByRole('button', { name: 'Neto', exact: true }).click()
-  if (cfg.formato === 'Match Play' && cfg.categorias.length === 2) {
-    // La copa: «¿Cómo se juega?» → «Por equipos (copa)» y los dos equipos por su nombre (sin sección Categorías).
-    await main.getByRole('combobox', { name: '¿Cómo se juega?' }).selectOption({ label: 'Por equipos (copa)' })
-    for (const [k, nombre] of cfg.categorias.entries()) await main.getByRole('textbox', { name: `Equipo ${k + 1}`, exact: true }).fill(nombre)
-    if (await main.getByRole('button', { name: '+ Agregar categoría' }).count()) b.hallazgo({ sev: 'P1', rol: 'organizador', que: 'Con «Por equipos (copa)» elegido el editor sigue mostrando la sección Categorías', evidencia: `${cfg.foto}-b-editor-lleno.png` })
-  } else {
-    // Categorías: la primera se renombra; el resto se agrega.
-    const nombresCat = main.getByRole('textbox', { name: 'Nombre', exact: true })
-    await nombresCat.nth(1).fill(cfg.categorias[0])
-    for (let k = 1; k < cfg.categorias.length; k++) {
-      await main.getByRole('button', { name: '+ Agregar categoría' }).click()
-      await nombresCat.nth(k + 1).fill(cfg.categorias[k])
-    }
-  }
-  await main.getByRole('textbox', { name: 'Fecha', exact: true }).fill('2026-12-10')
-  await main.getByRole('textbox', { name: 'Buscar cancha' }).fill('Leones')
-  const resultados = main.getByText(/Los Leones/)
-  await resultados.first().waitFor({ timeout: 10_000 })
+  const copa = cfg.formato === 'Match Play' && cfg.categorias.length === 2
+  await llenarTorneoPorElEditor(p, {
+    nombre: cfg.nombre, fecha: '2026-12-10', formato: cfg.formato, modo: 'Neto', hoyos: cfg.hoyos, teeManual: true,
+    ...(copa ? { equipos: [cfg.categorias[0], cfg.categorias[1]] as const } : { categorias: cfg.categorias }),
+  })
   await foto(p, `${cfg.foto}-a-cancha-resultados`)
-  // El resultado del buscador es un <div> con onClick, sin rol de botón (hallazgo a11y): se toca como lo haría un dedo.
-  await main.locator('div[style*="cursor: pointer"]', { hasText: 'Los Leones' }).first().click()
-  await main.getByRole('combobox', { name: 'Hoyos' }).selectOption({ label: cfg.hoyos })
-  await p.waitForTimeout(1500)
-  // Tees: en el LB cada jugador juega su tee (negras/azul/blanco/rojo). «Cada jugador elige su tee» (el default) no lo
-  // pide en ninguna inscripción y deja tee_id vacío: el organizador elige «Manual» y lo asigna en el panel.
-  const manual = main.locator('input[name="tee-mode"][value="manual"]')
-  // Se toca la fila (el <label>) como un dedo, sin `force`: forzado, el clic iba a las coordenadas del radio y, si
-  // quedaba bajo la barra fija de arriba, abría «Menú» y tapaba el editor (corrida 5-dic).
-  if (await manual.count()) {
-    await main.getByText('Tú eliges, jugador por jugador').click()
-    await expect(manual).toBeChecked()
-  }
-  else b.hallazgo({ sev: 'P1', rol: 'organizador', que: 'El editor no ofrece el modo de tee «Manual»', evidencia: `${cfg.foto}-b-editor-lleno.png` })
+  // Con la copa (Dos equipos), las categorías son los equipos: «Más opciones» no ofrece agregar otra.
+  if (copa && await p.getByRole('main').getByRole('button', { name: '+ Agregar categoría' }).count()) b.hallazgo({ sev: 'P1', rol: 'organizador', que: 'Con «Dos equipos» elegido el editor sigue mostrando la sección Categorías', evidencia: `${cfg.foto}-b-editor-lleno.png` })
   await foto(p, `${cfg.foto}-b-editor-lleno`)
   const crear = p.getByRole('button', { name: /Crear torneo/i })
   b.log(`crear habilitado=${await crear.isEnabled()}`)

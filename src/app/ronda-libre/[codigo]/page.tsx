@@ -64,6 +64,7 @@ import { useTimbaDeLaRonda } from './hooks/useTimbaDeLaRonda'
 import { hoyosCerradosDeLaRonda } from '@/golf/ronda-libre/hoyos-cerrados-del-grupo'
 import { useOfreceAnotarMiEquipo } from './hooks/useOfreceAnotarMiEquipo'
 import { netoEnVivoDeLaTarjeta } from '@/golf/leaderboard/neto-en-vivo'
+import { conPuntosPropios, tablaStablefordDeLaRonda } from '@/golf/formats/tabla-stableford'
 import { AYUDA_CREADOR_FALTA_QUE_TERMINEN, textoFaltaQueTerminen } from '@/components/ronda/finalizar-copy'
 
 const SITE_URL = 'https://golfersplus.vercel.app'
@@ -128,20 +129,17 @@ function RondaLibrePageContent() {
         parMap, siMap, courseHcpMap,
         modoJuego: ronda.modo_juego,
         formatoJuego: ronda.formato_juego,
+        tablaStableford: tablaStablefordDeLaRonda(ronda),
       })
     : []
 
   // ── Hooks que deben ejecutarse ANTES de los guards (React #310) ──
-  // Jugadores del aviso con la misma fuente que el push del servidor (en
-  // scramble/foursome el puntaje vive en ronda_equipos). Son arrays nuevos en
+  // Jugadores del aviso con la misma fuente que el push del servidor. Son arrays nuevos en
   // cada render: la clave estable evita que la notificación del espectador se
   // re-dispare si los puntajes no cambiaron.
   const totalHoles = ronda?.holes ?? 18
   const spectatorPlayersRaw: SpectatorPlayer[] = ronda
-    ? buildSpectatorPlayers({
-        formato: ronda.formato_juego, modo: ronda.modo_juego, totalHoles, hoyoInicio: ronda.hoyo_inicio,
-        leaderboard, equipos, parMap, siMap,
-      })
+    ? buildSpectatorPlayers({ formato: ronda.formato_juego, totalHoles, leaderboard })
     : []
   const spectatorKey = JSON.stringify(spectatorPlayersRaw)
   const spectatorPlayers: SpectatorPlayer[] = useMemo(
@@ -300,7 +298,7 @@ function RondaLibrePageContent() {
   )
 
   return (
-    <div style={{ background: 'var(--bg)', minHeight: '100vh', fontFamily: 'DM Sans, sans-serif' }}>
+    <div style={{ background: 'var(--bg)', flex: '1 0 auto', fontFamily: 'DM Sans, sans-serif' }}>
       <RondaHeader
         isFinished={isFinished}
         isEnCurso={isEnCurso}
@@ -310,9 +308,9 @@ function RondaLibrePageContent() {
         timeSinceUpdate={timeSinceUpdate}
         // Decisión 5 (#509): en la vista bruta, "<Formato real> · Clasificación bruta";
         // nunca "Stroke Play Neto" encima de una tabla gross, ni "bruta" sobre un neto (copa sin sesión, #1037).
-        formatoDisplay={vistaVisor
+        formatoDisplay={conPuntosPropios(vistaVisor
           ? etiquetaDeLaTarjeta(vistaVisor, (rondaLive ?? ronda).formato_juego as FormatoJuego, (rondaLive ?? ronda).modo_juego as ModoJuego)
-          : formatLabel((rondaLive ?? ronda).formato_juego, (rondaLive ?? ronda).modo_juego)}
+          : formatLabel((rondaLive ?? ronda).formato_juego, (rondaLive ?? ronda).modo_juego), rondaLive ?? ronda)}
         participantes={participantesDeLaRonda(ronda.ronda_libre_jugadores.map(j => j.id), equipos)}
       />
 

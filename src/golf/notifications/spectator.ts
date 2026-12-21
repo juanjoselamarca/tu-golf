@@ -14,9 +14,10 @@
 // Puro: sin DOM, sin React, sin Supabase.
 
 import { formatVsPar } from '@/golf/share/vs-par'
-import { partesDelNombre } from '@/lib/iniciales'
+import { esNumeroSuelto, partesDelNombre } from '@/lib/iniciales'
 import { formatThru, THRU_LABEL } from '@/golf/leaderboard/thru'
 import { nombreDelJuegoConPlata } from '@/golf/formats/juegos-con-plata'
+import { teamLine, teamTitle, winnersLine, type TeamRow } from './team-notification'
 
 // ── Tags (deben coincidir con public/sw.js) ──
 export const TAG_PLAYER = 'golfers-player-round'
@@ -25,6 +26,11 @@ export const TAG_SPECTATOR_PREFIX = 'golfers-spectator-'
 /** Tag por ronda: el SO reemplaza la notificación anterior con el mismo tag. */
 export function spectatorTag(codigo: string): string {
   return `${TAG_SPECTATOR_PREFIX}${codigo}`
+}
+
+/** Scramble and foursome: one per team. The service worker finds every team of a round by the part before the "/". */
+export function spectatorTeamTag(codigo: string, teamId: string): string {
+  return `${spectatorTag(codigo)}/${teamId}`
 }
 
 /** Cuántos jugadores caben en la línea colapsada de la notificación. */
@@ -105,8 +111,11 @@ export function sortSpectatorPlayers(players: SpectatorPlayer[]): SpectatorPlaye
  * El apellido paterno de `partesDelNombre` (fuente única, la misma del titular de la copa): nunca la cola del nombre
  * («Sr.», «Jr.», «B.») ni el materno. Antes tomaba la última palabra y el padre del LB Open salía «Sr. -1».
  */
-function lastName(nombre: string): string {
+export function lastName(nombre: string): string {
   const p = partesDelNombre(nombre)
+  // Un número al final es cola (nunca apellido) y es lo que distingue a uno de otro: va con él. «Invitado 1» entero
+  // (antes «Invitado»), «Juan Pérez 2» → «Pérez 2» (antes «2»).
+  if (p.sufijo && esNumeroSuelto(p.sufijo)) return p.apellido ? `${p.apellido} ${p.sufijo}` : p.completo
   if (p.apellido) return p.apellido
   // Sin apellido (una palabra, o un equipo «Los Tigres»): la última palabra sin la cola, como siempre.
   const sinCola = p.sufijo ? p.completo.slice(0, p.completo.length - p.sufijo.length).trim() : p.completo
@@ -157,11 +166,52 @@ export function buildSpectatorNotification(input: SpectatorNotificationInput): S
   const totalHoles = resolveTotalHoles(input)
   return {
     title: finished
-      ? `${SPECTATOR_COPY.finalResult} · ${input.courseName}`
+      ? finalTitle(input.courseName)
       : buildSpectatorTitle(input.courseName, input.hoyosCerrados, totalHoles),
     body: buildCollapsedBody(input.players, { formato: input.formato, finished }),
     tag: spectatorTag(input.codigo),
-    url: `/ronda-libre/${input.codigo}${finished ? '?finished=true' : ''}`,
+    url: spectatorUrl(input.codigo, finished),
     finished,
+  }
+}
+
+/** "Resultado final · Los Leones": the round's course, the tournament or whoever is followed. */
+export function finalTitle(name: string): string {
+  return `${SPECTATOR_COPY.finalResult} · ${name}`
+}
+
+function spectatorUrl(codigo: string, finished: boolean): string {
+  return `/ronda-libre/${codigo}${finished ? '?finished=true' : ''}`
+}
+
+/** What the notifications of a shared-ball round read from it. */
+export interface TeamRound {
+  codigo: string
+  courseName: string
+  totalHoles: number
+}
+
+/**
+ * A team closed a hole. Never `finished`, not even when the team ends its card: only the final of the round closes it,
+ * and takes out the ones of every team.
+ */
+export function buildTeamSpectatorNotification(round: TeamRound, team: TeamRow): SpectatorNotification {
+  return {
+    title: teamTitle(team, round.totalHoles),
+    body: teamLine(team),
+    tag: spectatorTeamTag(round.codigo, team.id),
+    url: spectatorUrl(round.codigo, false),
+    finished: false,
+  }
+}
+
+/** The round ended: a single notification with who won, instead of one per team. */
+export function buildTeamsFinalNotification(round: TeamRound, teams: readonly TeamRow[]): SpectatorNotification {
+  return {
+    title: finalTitle(round.courseName),
+    body: winnersLine(teams) ?? SPECTATOR_COPY.noScoresYet,
+    tag: spectatorTag(round.codigo),
+    url: spectatorUrl(round.codigo, true),
+    finished: true,
   }
 }

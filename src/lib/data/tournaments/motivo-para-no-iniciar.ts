@@ -20,12 +20,14 @@ import { puedeSalirPorElDiez } from '@/golf/torneo/tarjeta-del-grupo'
 import { excedeRondasDeTorneo } from '@/golf/tournament-rounds'
 import { leerHandicapDeEquipo } from '@/lib/draft/team-config-legacy'
 import { esModoHcpWhs, sinIndiceEnNingunaParte, type InscritoConIndice } from '@/golf/core/compute-player-course-hcp'
+import { elTeeDecideElHcp } from '@/golf/courses/jugadores-sin-tee'
 import { ladoDeLaCategoria, ladosDeLaCopa } from './copa'
 import { conJugadores, jugadoresSinGrupo, matchCompleto, soloAprobados } from './integrantes-de-los-grupos'
 
 export { jugadoresSinGrupo, matchCompleto, soloAprobados }
 import { puedeAnotarElGrupo } from '@/golf/torneo/salidas'
 import { esCopaPorEquipos } from '@/golf/torneo/copa-por-equipos'
+import { jugadoresConBye, motivoDeLaLlaveParaIniciar, type CruceConGrupo } from '@/golf/torneo/llave'
 
 /** Lo que el motivo necesita de un jugador aprobado. `StartPlayer` lo cumple. */
 export interface JugadorParaIniciar {
@@ -40,6 +42,8 @@ export interface JugadorParaIniciar {
 
 /** Lo que el motivo necesita de un grupo de salida. `StartGroup` lo cumple. */
 export interface GrupoParaIniciar {
+  /** `tournament_groups.id`: el match de la llave apunta a su grupo. Con llave es obligatorio (`motivoDeLaLlave` lanza sin él). */
+  id?: string
   name: string
   ronda_libre_id: string | null
   /** `jugador_ronda_id`: su fila en la tarjeta del grupo, si el grupo ya se armó. */
@@ -72,6 +76,18 @@ export interface TorneoParaIniciarMotivo {
    * enfrenta a uno de cada equipo. `undefined` = no leídas: no se bloquea por esto.
    */
   categorias?: ReadonlyArray<{ id: string; name: string }>
+  /** `tournaments.modo_juego`: en neto WHS el tee decide el HCP (`motivoSinTee`). */
+  modoJuego?: string | null
+  /**
+   * Aprobados sin NINGÚN tee resuelto (`idsSinTee`: ni el propio, ni el de su categoría, ni el del torneo; vacío si la
+   * cancha no tiene tees). `undefined` = tees no leídos: no se bloquea por esto.
+   */
+  sinTeeIds?: readonly string[]
+  /**
+   * La llave, si el torneo se juega con ella (`juegaConLlave(bracket_mode)`): sus cruces, todos (vacío = sin armar).
+   * `undefined` = el torneo no tiene llave o no se leyó: no se bloquea por esto y todos salen en un grupo.
+   */
+  llave?: { cruces: readonly CruceConGrupo[] }
 }
 
 /** Un torneo de varias rondas no se puede iniciar todavía (ver `motivoParaNoIniciar`). */
@@ -106,6 +122,35 @@ export function motivoSinGrupo(ungrouped: JugadorParaIniciar[]): string {
   return `Jugadores sin grupo: ${listaCorta(ungrouped.map(playerName))}. Asigna a un grupo antes de iniciar.`
 }
 
+/**
+ * Con llave: que esté armada con los aprobados de ahora y que cada match de ronda 1 tenga su grupo con sus dos
+ * (`motivoDeLaLlaveParaIniciar`). Sin llave (`undefined`), null: el torneo se inicia como siempre. Con llave, cada
+ * grupo tiene que traer su `id` (el cruce apunta a él): sin él lanza, porque un id inventado haría pasar o fallar
+ * el chequeo por accidente.
+ */
+export function motivoDeLaLlave(
+  approvedPlayers: JugadorParaIniciar[],
+  groups: GrupoParaIniciar[],
+  llave: TorneoParaIniciarMotivo['llave'],
+): string | null {
+  if (!llave) return null
+  return motivoDeLaLlaveParaIniciar(
+    llave.cruces,
+    approvedPlayers.map((p) => ({ id: p.id, nombre: playerName(p) })),
+    groups.map((g) => {
+      if (!g.id) throw new Error(`motivoDeLaLlave: el grupo "${g.name}" llegó sin id; con llave, los grupos se leen con su id`)
+      return { id: g.id, nombre: g.name, jugadores: g.players.map((gp) => gp.player_id) }
+    }),
+  )
+}
+
+/** Los aprobados que salen a jugar en un grupo: con llave, quien pasa con bye no juega la ronda 1 (no tiene grupo). */
+export function aprobadosQueSalen<T extends { id: string }>(approvedPlayers: T[], llave: TorneoParaIniciarMotivo['llave']): T[] {
+  if (!llave) return approvedPlayers
+  const conBye = jugadoresConBye(llave.cruces)
+  return approvedPlayers.filter((p) => !conBye.has(p.id))
+}
+
 /** Grupo con tarjeta pero con algún integrante fuera de ella. */
 export function grupoEnlazadoIncompleto(g: GrupoParaIniciar): boolean {
   return Boolean(g.ronda_libre_id) && g.players.some((gp) => !gp.jugador_ronda_id)
@@ -134,38 +179,80 @@ export function motivoParaNoIniciar(
     return MOTIVO_FALTAN_JUGADORES
   }
 
-  const ungrouped = jugadoresSinGrupo(approvedPlayers, groups)
+  const motivoLlave = motivoDeLaLlave(approvedPlayers, groups, torneo.llave)
+  if (motivoLlave) return motivoLlave
+
+  const ungrouped = jugadoresSinGrupo(aprobadosQueSalen(approvedPlayers, torneo.llave), groups)
   if (ungrouped.length > 0) return motivoSinGrupo(ungrouped)
 
-  // Un grupo enlazado con un integrante fuera de la tarjeta: o lo está armando
-  // otro inicio en este momento, o viene de un intento anterior al todo-o-nada.
-  // Saltarlo (ya tiene ronda) iniciaría el torneo con ese jugador sin poder anotar.
-  const incompletos = groups.filter(grupoEnlazadoIncompleto)
-  if (incompletos.length > 0) {
-    return `La tarjeta de ${listaCorta(incompletos.map((g) => `"${g.name}"`))} está incompleta. Si alguien más está iniciando el torneo, espera unos segundos y recarga; si sigue así, escríbenos a soporte.`
-  }
+  const motivoTarjetas = motivoTarjetasIncompletas(groups)
+  if (motivoTarjetas) return motivoTarjetas
 
   const motivoMatch = motivoGruposDeMatchPlay(format, groups)
   if (motivoMatch) return motivoMatch
   const motivoEquipos = motivoEquiposDeLaCopa(format, approvedPlayers, groups, torneo.categorias)
   if (motivoEquipos) return motivoEquipos
+  const motivoTee = motivoSinTee(format, approvedPlayers, torneo)
+  if (motivoTee) return motivoTee
 
   // `isTeamFormat` = `isProducerTeamFormat` (teamRounds.ts es su alias).
   if (isTeamFormat(format)) {
-    const motivoTamano = motivoTamanoDeEquipo(format, groups, tamanoDeEquipoConfigurado(teamConfig))
+    const handicap = leerHandicapDeEquipo(teamConfig)
+    const motivoTamano = motivoTamanoDeEquipo(format, groups, tamanoDeEquipoConfigurado(teamConfig), handicap)
     if (motivoTamano) return motivoTamano
     const motivoSinWhs = motivoCopaDeNueveSinWhs(format, torneo, groups)
     if (motivoSinWhs) return motivoSinWhs
-    // El comité puede fijar el de una pareja y dejar el resto calculado (por pareja, decisión 02-dic). Su número va
-    // en la escala del HCP visible y se juega tal cual: 18 hoyos, o los 9 que se juegan en una copa de 9 (Juanjo 8-dic).
-    const handicap = leerHandicapDeEquipo(teamConfig)
-    const motivoHcp = hayHandicapDelComite(format, groups)
-      ? motivoHandicapDelComite(groups, escalaDelHcpVisible({ hole_count: torneo.holeCount, formato_juego: format }).hoyos) ??
-        motivoHandicapDeEquipo(format, groups, handicap)
-      : motivoHandicapDeEquipo(format, groups, handicap)
+    const motivoHcp = motivoHandicapDeLosGrupos(format, groups, teamConfig, torneo)
     if (motivoHcp) return motivoHcp
   }
   return motivoAnotadores(approvedPlayers, groups, torneo.organizerId)
+}
+
+/**
+ * Un grupo enlazado con un integrante fuera de la tarjeta: o lo está armando otro inicio en este momento, o viene de
+ * un intento anterior al todo-o-nada. Saltarlo (ya tiene ronda) iniciaría el torneo con ese jugador sin poder anotar.
+ */
+export function motivoTarjetasIncompletas(groups: GrupoParaIniciar[]): string | null {
+  const incompletos = groups.filter(grupoEnlazadoIncompleto)
+  if (incompletos.length === 0) return null
+  return `La tarjeta de ${listaCorta(incompletos.map((g) => `"${g.name}"`))} está incompleta. Si alguien más está iniciando el torneo, espera unos segundos y recarga; si sigue así, escríbenos a soporte.`
+}
+
+/**
+ * El hándicap de cada pareja o equipo (formatos de equipo). El comité puede fijar el de una pareja y dejar el resto
+ * calculado (por pareja, decisión 02-dic). Su número va en la escala del HCP visible y se juega tal cual: 18 hoyos, o
+ * los 9 que se juegan en una copa de 9 (Juanjo 8-dic). Se arregla en «Grupos».
+ */
+export function motivoHandicapDeLosGrupos(
+  format: string | null,
+  groups: GrupoParaIniciar[],
+  teamConfig: unknown,
+  torneo: Pick<TorneoParaIniciarMotivo, 'holeCount'>,
+): string | null {
+  if (!isTeamFormat(format)) return null
+  const handicap = leerHandicapDeEquipo(teamConfig)
+  return hayHandicapDelComite(format, groups)
+    ? motivoHandicapDelComite(groups, escalaDelHcpVisible({ hole_count: torneo.holeCount, formato_juego: format }).hoyos) ??
+      motivoHandicapDeEquipo(format, groups, handicap)
+    : motivoHandicapDeEquipo(format, groups, handicap)
+}
+
+/**
+ * Un aprobado sin ningún tee en un torneo neto con hándicap WHS: su HCP saldría del rating general de la cancha, no del
+ * tee que juega (WHS 6.1; en Hacienda Chicureo blanco, damas y varones difieren unos 8 golpes). Diseño v4 (17-dic,
+ * pantalla 9): «Falta el tee de Jugador 9 · Sin tee no hay HCP para su match». Un tee sugerido (de la categoría o del
+ * torneo) ya resuelve: no bloquea. Gross, HCP crudo o cancha sin tees: no bloquea.
+ */
+export function motivoSinTee(
+  format: string | null,
+  approvedPlayers: JugadorParaIniciar[],
+  torneo: Pick<TorneoParaIniciarMotivo, 'hcpCalcMode' | 'modoJuego' | 'sinTeeIds'>,
+): string | null {
+  if (!elTeeDecideElHcp(torneo.hcpCalcMode, torneo.modoJuego)) return null
+  const ids = new Set(torneo.sinTeeIds ?? [])
+  const sinTee = approvedPlayers.filter((p) => ids.has(p.id))
+  if (sinTee.length === 0) return null
+  return `Falta el tee de ${listaCorta(sinTee.map(playerName))} · Sin tee no hay HCP para su ${isMatchPlayFormat(format) ? 'match' : 'neto'}`
 }
 
 /**
@@ -330,8 +417,10 @@ export function motivoHandicapDeEquipo(
   handicap: TeamHandicapConfig | null,
 ): string | null {
   if (!isSharedBallFormat(format)) return null
+  // El que fijó el comité se juega tal cual (`handicapsDeEquipoDelComite`): no necesita que los % calcen con el equipo
+  // (el trío de un scramble de parejas con % personalizados, trio-de-parejas.ts).
   const sinHandicap = groups.filter(
-    (g) => g.players.length > 0 && !handicapDeEquipoCalculable(format, g.players.length, handicap),
+    (g) => g.players.length > 0 && g.handicap_comite == null && !handicapDeEquipoCalculable(format, g.players.length, handicap),
   )
   if (sinHandicap.length === 0) return null
   const primero = sinHandicap[0]

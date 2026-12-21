@@ -167,3 +167,41 @@ describe('mapTournamentForInsert — hoyo de salida (Padre-Hijo LB Open por el 1
     expect(mapTournamentForInsert(config({ format: 'match_play', rounds: ronda(9, 10) }), META).hoyo_inicio).toBe(1)
   })
 })
+
+describe('mapTournamentForInsert — puntos Stableford propios', () => {
+  const PROPIA = { albatross_or_better: 10, eagle: 8, birdie: 6, par: 2, bogey: 0, double_or_worse: -1 }
+  const OFICIAL = { albatross_or_better: 5, eagle: 4, birdie: 3, par: 2, bogey: 1, double_or_worse: 0 }
+
+  it('Stableford con tabla propia: la guarda en stableford_points', () => {
+    const fila = mapTournamentForInsert(config({ format: 'stableford', stableford_config: { points_table: PROPIA } }), META)
+    expect(fila.stableford_points).toEqual(PROPIA)
+  })
+
+  it('con la oficial, sin tabla o en otro formato: no nombra la columna (la base puede no tenerla todavía)', () => {
+    for (const c of [
+      config({ format: 'stableford', stableford_config: { points_table: OFICIAL } }),
+      config({ format: 'stableford' }),
+      config({ format: 'stroke_play', stableford_config: { points_table: PROPIA } }),
+    ]) {
+      expect(mapTournamentForInsert(c, META)).not.toHaveProperty('stableford_points')
+    }
+  })
+
+  it('una tabla propia inválida no se guarda como oficial en silencio: lanza', () => {
+    const mala = { ...PROPIA, par: 9 }
+    expect(() => mapTournamentForInsert(config({ format: 'stableford', stableford_config: { points_table: mala } }), META)).toThrow()
+  })
+})
+
+describe('bracket_mode con las llaves apagadas (LLAVES_DE_MATCH_PLAY_VISIBLES = false)', () => {
+  it('ningún borrador nombra la columna: match play con llave, uno contra uno o sin config, y los otros formatos', () => {
+    for (const c of [
+      config({ format: 'match_play', match_play_config: { bracket_mode: 'single_elimination' } as TournamentConfig['match_play_config'] }),
+      config({ format: 'match_play', match_play_config: { bracket_mode: 'one_vs_one' } as TournamentConfig['match_play_config'] }),
+      config({ format: 'match_play' }),
+      config({ format: 'stroke_play' }),
+    ]) {
+      expect(mapTournamentForInsert(c, META)).not.toHaveProperty('bracket_mode')
+    }
+  })
+})

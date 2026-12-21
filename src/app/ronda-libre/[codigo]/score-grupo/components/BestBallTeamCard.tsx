@@ -56,8 +56,6 @@ export interface BestBallTeamCardProps {
   hoyos: readonly number[]
   onIncrement: (jugadorId: string) => void
   onDecrement: (jugadorId: string) => void
-  /** A1 anti-toque: el cambio de este jugador en el hoyo espera el segundo toque (se tiñe y avisa, como las demás tarjetas). */
-  pendiente?: (jugadorId: string) => boolean
   theme: ScorerTheme
 }
 
@@ -78,7 +76,6 @@ export function BestBallTeamCard({
   hoyos,
   onIncrement,
   onDecrement,
-  pendiente,
   theme,
 }: BestBallTeamCardProps): React.ReactElement {
   const totals = calcBestBallTotals({
@@ -134,7 +131,6 @@ export function BestBallTeamCard({
         const isWinner = holeWinner?.winnerJugadorId === jid && gross != null
         // Sólo se muestra: por eso es el de 18h, no el que reparte golpes.
         const hcp = playerDisplayHcp?.[jid] ?? playerHcp[jid] ?? 0
-        const pending = pendiente?.(jid) ?? false
 
         return (
           <div
@@ -156,8 +152,7 @@ export function BestBallTeamCard({
               ])}
               golpes={gross}
               sinGolpesQueAnotar={false}
-              resaltado={pending}
-              pending={pending}
+              resaltado={false}
               onChange={(delta) => (delta > 0 ? onIncrement(jid) : onDecrement(jid))}
               theme={theme}
               numero={(

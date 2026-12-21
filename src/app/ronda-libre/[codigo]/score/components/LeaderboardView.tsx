@@ -5,6 +5,7 @@ import GWILeaderboard from '@/components/GWILeaderboard'
 import { hayGWIParaMostrar, hoyosJugadosGWI } from '@/golf/stats/gwi'
 import type { GwiDelScorer } from '../hooks/useGwiLeaderboard'
 import type { HoleData, ModoJuego, FormatoJuego } from '@/types/ronda'
+import type { TablaStableford } from '@/golf/core/stableford-score'
 import type { ScorerTheme } from '@/components/ronda/scorer-theme'
 
 interface LeaderboardViewProps {
@@ -14,6 +15,8 @@ interface LeaderboardViewProps {
   totalHoles: number
   modoJuego: ModoJuego
   formatoJuego: FormatoJuego
+  /** La tabla de puntos de la tarjeta (`tablaStablefordDeLaRonda`). */
+  tablaStableford: TablaStableford
   playerHcp: Record<string, number>
   holeDataMap: Record<number, HoleData>
   hoyos: readonly number[]
@@ -25,7 +28,7 @@ interface LeaderboardViewProps {
 
 /** Vista "Leaderboard" del scorer (multi-jugador): en cancha + GWI. Vuelve sola a los 10s. */
 export function LeaderboardView({
-  codigo, parMap, currentUserId, totalHoles, modoJuego, formatoJuego, playerHcp, holeDataMap, hoyos, gwi, theme, scoresLocales,
+  codigo, parMap, currentUserId, totalHoles, modoJuego, formatoJuego, tablaStableford, playerHcp, holeDataMap, hoyos, gwi, theme, scoresLocales,
 }: LeaderboardViewProps) {
   return (
     <div style={{ flex: 1, overflowY: 'auto', padding: '8px 16px' }}>
@@ -39,6 +42,7 @@ export function LeaderboardView({
         totalHoles={totalHoles}
         modoJuego={modoJuego}
         formatoJuego={formatoJuego}
+        tablaStableford={tablaStableford}
         hcpMap={playerHcp}
         siMap={Object.fromEntries(Object.entries(holeDataMap).map(([k, v]) => [k, v.stroke_index]))}
         hoyos={hoyos}

@@ -215,7 +215,7 @@ describe('resolverCourseHandicap — regresiones', () => {
  *   course_holes: .select().eq().order().limit()  (awaited, sin maybeSingle)
  *   courses:     .select().eq().maybeSingle()
  */
-function makeQuery(result: { data: unknown }) {
+function makeQuery(result: { data: unknown }, awaited: { data: unknown } = result) {
   const q: Record<string, unknown> = {
     select: () => q,
     eq: () => q,
@@ -225,7 +225,7 @@ function makeQuery(result: { data: unknown }) {
     limit: () => q,
     maybeSingle: () => Promise.resolve(result),
     then: (onF: (v: { data: unknown }) => unknown, onR?: (e: unknown) => unknown) =>
-      Promise.resolve(result).then(onF, onR),
+      Promise.resolve(awaited).then(onF, onR),
   }
   return q
 }
@@ -233,7 +233,8 @@ function makeQuery(result: { data: unknown }) {
 function mockSupabase(opts: { tee?: unknown; holes9?: unknown[]; course?: unknown }): SupabaseClient {
   return {
     from(table: string) {
-      if (table === 'course_tees') return makeQuery({ data: opts.tee ?? null })
+      // Una fila con maybeSingle; la lista si se espera sin él (la búsqueda del rojo, `teeDeLaFichaPorNombre`).
+      if (table === 'course_tees') return makeQuery({ data: opts.tee ?? null }, { data: opts.tee ? [opts.tee] : [] })
       if (table === 'course_holes') return makeQuery({ data: opts.holes9 ?? null })
       if (table === 'courses') return makeQuery({ data: opts.course ?? null })
       return makeQuery({ data: null })
@@ -508,6 +509,7 @@ describe('resolverCourseData — par de 9h (regresión neto>gross, 11-jun-2026)'
 // courses (línea ~251): slope18≈slope9, CR9=CR18/2, par del front-9 real.
 describe('resolverCourseData — tee 9h sin front ratings (P0 16-jul)', () => {
   const teeRojoSinFront = {
+    nombre: 'rojo', genero: 'F',
     rating: 72.3, slope: 124,
     front_course_rating: null, front_slope_rating: null,
   }

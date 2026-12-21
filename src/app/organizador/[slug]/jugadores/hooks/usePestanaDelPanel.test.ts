@@ -15,7 +15,7 @@ import { pestanaInicial, pestanaVigente, usePestanaDelPanel, PESTANAS_DEL_PANEL 
 describe('pestanaInicial', () => {
   it('abre la pestaña del trabajo que toca según el estado', () => {
     expect(pestanaInicial('draft')).toBe('preparar')
-    expect(pestanaInicial('open')).toBe('inscritos')
+    expect(pestanaInicial('open')).toBe('preparar')
     expect(pestanaInicial('in_progress')).toBe('en_juego')
     expect(pestanaInicial('closed')).toBe('cierre')
     expect(pestanaInicial('published')).toBe('cierre')
@@ -33,8 +33,8 @@ describe('pestanaVigente', () => {
     expect(pestanaVigente('grupos', 'draft')).toBe('grupos')
   })
   it('una pestaña inventada cae a la inicial', () => {
-    expect(pestanaVigente('hackeo', 'open')).toBe('inscritos')
-    expect(pestanaVigente('', 'in_progress')).toBe('en_juego')
+    expect(pestanaVigente('hackeo', 'in_progress')).toBe('en_juego')
+    expect(pestanaVigente('', 'closed')).toBe('cierre')
   })
 })
 
@@ -46,8 +46,8 @@ describe('usePestanaDelPanel', () => {
   })
 
   it('sin ?paso= usa la inicial', () => {
-    const { result } = renderHook(() => usePestanaDelPanel('open'))
-    expect(result.current.pestana).toBe('inscritos')
+    const { result } = renderHook(() => usePestanaDelPanel('in_progress'))
+    expect(result.current.pestana).toBe('en_juego')
   })
 
   it('cambiar reemplaza la URL sin ir al servidor, conserva otros parámetros y no apila historial', () => {

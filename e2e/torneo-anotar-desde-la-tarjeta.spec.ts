@@ -30,7 +30,7 @@ const ESPERA_DEL_ARMADO_MS = 45_000
 
 /**
  * Anota `golpes` en una tarjeta sin nada en ese hoyo: parte del par gris («Par N, sin anotar» para el lector) y toca
- * «+» o «−»; el par se guarda explícito con «+» y «−» (ventana libre de 3 s). Devuelve el par que mostraba la tarjeta,
+ * «+» o «−»; el par se guarda explícito con «+» y «−». Devuelve el par que mostraba la tarjeta,
  * para comparar con el par real de la cancha.
  */
 async function anotar(card: Locator, golpes: number): Promise<number> {

@@ -96,6 +96,8 @@ export interface ScoringTournament {
   es_demo: boolean | null
   /** `tournaments.status`: el scorer del jugador sólo deja anotar en curso (`motivoSinScores`). */
   status: string | null
+  /** `tournaments.stableford_points`: se lee SIEMPRE con `tablaStablefordDelTorneo`. Ausente sin la columna. */
+  stableford_points?: unknown
   courses: ScoringCourse | null
 }
 
@@ -111,9 +113,9 @@ export interface HoleScoreRow {
  *  rondas 2..N (`fetchScoringCourse`) tienen que traer lo mismo. */
 const SCORING_COURSE_COLUMNS = 'id, nombre, par_total, slope_rating, course_rating'
 
-const SCORING_TOURNAMENT_SELECT =
-  'id, name, slug, status, format, modo_juego, formato_juego, hole_count, total_rounds, ' +
-  `course_id, date_start, tees, hcp_calc_mode, hcp_pct, es_demo, courses(${SCORING_COURSE_COLUMNS})`
+// `*` y no la lista: `stableford_points` (20261219120000) puede no estar todavía en la base y nombrarla rompería la
+// carga del scorer. Con `*` la tabla propia llega cuando la columna existe; si no, se puntúa con la oficial.
+const SCORING_TOURNAMENT_SELECT = `*, courses(${SCORING_COURSE_COLUMNS})`
 
 // Sin `pending_user_id`: es la credencial del invitado y la sesión ya no la lee
 // (migración 20261102230000_players_ocultar_pending_user_id). El invitado ubica su fila con

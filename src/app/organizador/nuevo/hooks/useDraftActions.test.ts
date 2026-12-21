@@ -106,7 +106,7 @@ describe('useDraftActions', () => {
 
     expect(calls).toEqual(['flush', 'create'])
     expect(data.createTournamentFromDraft).toHaveBeenCalledWith('d1')
-    expect(router.push).toHaveBeenCalledWith('/organizador/copa-club/jugadores')
+    expect(router.push).toHaveBeenCalledWith('/organizador/copa-club/jugadores?paso=inscritos')
   })
 
   it('createTournament: un borrador de un evento abierto sin él no se crea suelto, vuelve al evento', async () => {
@@ -162,7 +162,7 @@ describe('useDraftActions', () => {
 
     expect(data.saveDraftPartial).not.toHaveBeenCalled()
     expect(useDraftStore.getState().lastError).toBeNull()
-    expect(router.push).toHaveBeenCalledWith('/organizador/copa/jugadores')
+    expect(router.push).toHaveBeenCalledWith('/organizador/copa/jugadores?paso=inscritos')
   })
 
   it('LB-19: la respuesta tardía de crear no cierra otro borrador que se abrió mientras tanto', async () => {
@@ -282,7 +282,7 @@ describe('useDraftActions', () => {
 })
 
 describe('useDraftActions en un «Evento de dos formatos»', () => {
-  const PRIMERO = { id: 't-ryder', slug: 'lb-ryder', name: 'Ryder', course_id: 'c1', date_start: '2026-12-10', hole_count: 9 as const, hoyo_inicio: 1, formato_juego: 'match_play' }
+  const PRIMERO = { id: 't-ryder', slug: 'lb-ryder', name: 'Ryder', course_id: 'c1', date_start: '2026-12-10', hole_count: 9 as const, hoyo_inicio: 1, formato_juego: 'match_play', format: null }
   let fetchSpy: ReturnType<typeof vi.spyOn>
 
   beforeEach(() => {

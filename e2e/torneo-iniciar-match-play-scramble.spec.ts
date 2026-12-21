@@ -101,7 +101,8 @@ test.describe('Iniciar torneo — match play neto a 9 hoyos (Ryder)', () => {
     await page.reload()
     // LB-31: el estado va en su propia fila, fuera del h1.
     await expect(page.getByRole('heading', { level: 1, name: /E2E Ryder match play/ })).toBeVisible({ timeout: 30_000 })
-    await expect(page.getByText('● En curso')).toBeVisible()
+    // La pastilla dice «En curso» a secas (sin «●», desde la cabecera común del evento, 10-dic).
+    await expect(page.getByText('En curso', { exact: true })).toBeVisible()
     await expect(page.getByRole('button', { name: /^Cambiar anotador de Match [12]$/ })).toHaveCount(2)
     await expect(page.getByRole('button', { name: /^Iniciar torneo/ })).toHaveCount(0)
 
@@ -200,9 +201,9 @@ test.describe('Iniciar torneo — scramble neto de parejas a 9 hoyos (Padre-Hijo
     expect(ross.ronda_equipo_jugadores).toHaveLength(2)
     expect(Object.keys(lamarca.scores ?? {})).toEqual([])
 
-    // Hándicap de pareja oficial (35 % del menor + 15 % del mayor), Los Leones blanco (CR 71,6 · slope 129 · par 72).
-    //  Completo (a 18, el que se muestra): CH 10 = 10·129/113 − 0,4 ≈ 11,0 · CH 20 ≈ 22,4
-    //    → 0,35·11,0 + 0,15·22,4 ≈ 7,2 → 7.   CH 0 = −0,4 · CH 30 ≈ 33,8 → −0,14 + 5,07 ≈ 4,9 → 5.
+    // Hándicap de pareja oficial (35 % del menor + 15 % del mayor), Los Leones blanco.
+    //  En una copa de 9 hoyos el que se muestra (`handicap_equipo`) es el mismo de juego, el de los 9 que se juegan
+    //  (excepción de Juanjo 8-dic, `hcpVisibleEnLosHoyosQueSeJuegan`): el de 18 (7 y 5) ya no se guarda ni se ve.
     //  De juego (los 9 de la ida, CR 36,2 · slope 128 · par 36): CH 10 ≈ 5,9 · CH 20 ≈ 11,5 → 2,05 + 1,73 ≈ 3,8 → 4.
     //    CH 0 = 0,2 · CH 30 ≈ 17,2 → 0,07 + 2,58 ≈ 2,6 → 3.
     // El de juego es el que reparte golpes en la vuelta de 9: si quedara el de 18, la pareja jugaría con el doble.
@@ -210,8 +211,8 @@ test.describe('Iniciar torneo — scramble neto de parejas a 9 hoyos (Padre-Hijo
     // par de índices entre 0 y 54 (se buscó por fuerza bruta, de a 0,1), así que este assert no distingue esa
     // fórmula equivocada de la correcta. Los unitarios separan el CH de 9 h del «18/2» solo por jugador
     // (course-handicap.test.ts, stroke-index.test.ts); el de pareja a 9 h no tiene un unitario que los distinga.
-    expect([lamarca.handicap_equipo, lamarca.handicap_equipo_juego], 'pareja 10 + 20').toEqual([7, 4])
-    expect([ross.handicap_equipo, ross.handicap_equipo_juego], 'pareja 0 + 30').toEqual([5, 3])
+    expect([lamarca.handicap_equipo, lamarca.handicap_equipo_juego], 'pareja 10 + 20').toEqual([4, 4])
+    expect([ross.handicap_equipo, ross.handicap_equipo_juego], 'pareja 0 + 30').toEqual([3, 3])
 
     expect(errores).toEqual([])
   })

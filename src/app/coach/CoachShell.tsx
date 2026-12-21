@@ -6,7 +6,7 @@ import Link from 'next/link'
 // era redundante y bloqueaba el render server-side — se eliminó.
 export function CoachShell({ children }: { children: React.ReactNode }) {
   return (
-    <div style={{ background: 'var(--bg)', minHeight: '100vh' }}>
+    <div className="flex flex-col grow shrink-0 [&>*]:w-full" style={{ background: 'var(--bg)' }}>
       <header style={{
         background: 'var(--bg)',
         borderBottom: '1px solid rgba(196,153,42,0.15)',

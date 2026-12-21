@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase'
 import { useToast } from '@/hooks/useToast'
 import { captureError } from '@/lib/error-tracking'
@@ -42,8 +42,12 @@ export interface AnotadorDeGrupos {
   /** El grupo cuyo anotador se está guardando (los demás esperan). */
   guardando: string | null
   /** La salida de cada grupo: UN selector por salida, en su primer grupo (`salidaDelAnotador`). Vacío sin `porSalida`. */
-  salidaDe: ReadonlyMap<string, { primero: { id: string; nombre: string }; otros: string[] }>
-  /** Tras cambiar una hora a mano: deja cada salida con un solo anotador que juegue en ella, y avisa qué cambió. */
+  salidaDe: ReadonlyMap<string, { primero: { id: string; nombre: string; anotadorUserId: string | null }; otros: string[] }>
+  /**
+   * Deja cada salida con un solo anotador que juegue en ella, y avisa qué cambió. Corre sola cada vez que los grupos
+   * quedan dispares (un match nuevo o con jugadores recién puestos en una salida que ya tenía anotador, una hora
+   * cambiada); el panel la llama también tras cambiar horas, con la base recién escrita.
+   */
   emparejarSalidas: () => Promise<void>
   /** Nadie de la salida del grupo tiene cuenta (`salidaSinCuentas`): solo queda el organizador o el papel. */
   sinCuentas: (grupoId: string) => boolean
@@ -54,6 +58,9 @@ export interface AnotadorDeGrupos {
   /** Por qué esa cuenta no puede anotar la salida del grupo (null = puede): `motivoParaNoAnotarElGrupo`. */
   motivoParaNoElegir: (grupoId: string, perfil: { id: string; name: string | null }) => string | null
 }
+
+/** El valor de `guardando` mientras se emparejan las salidas: ningún grupo en particular, todos en espera. */
+const SALIDAS_EN_AJUSTE = '__salidas__'
 
 export { COPY_JUEGA_EN_OTRA_SALIDA } from '@/golf/torneo/salidas'
 
@@ -90,8 +97,13 @@ export function useAnotadorDeGrupos({ tournamentId, slug, groups, players, organ
   const salidaDe = useMemo(() => (porSalida ? salidaDelAnotador(groups) : new Map()), [groups, porSalida])
   const sinCuentas = (grupoId: string) => salidaSinCuentas(groups, grupoId, players, organizerId)
 
+  // Una sola escritura a la vez: el emparejado automático y la elección a mano no se pisan (la del organizador no la
+  // reemplaza un emparejado que leyó la base antes de que él eligiera).
+  // Un solo candado (ref, no el state del render: una llamada con un closure viejo también lo ve).
+  const escribiendo = useRef(false)
   const elegirEn = async (grupoIds: string[], userId: string | null) => {
-    if (guardando || grupoIds.length === 0) return
+    if (escribiendo.current || grupoIds.length === 0) return
+    escribiendo.current = true
     setGuardando(grupoIds[0])
     try {
       await setGroupsAnotador(createClient(), grupoIds, userId)
@@ -101,6 +113,7 @@ export function useAnotadorDeGrupos({ tournamentId, slug, groups, players, organ
     } finally {
       // Siempre se relee: el select muestra lo que quedó en la base, haya entrado o no.
       await fetchGroups()
+      escribiendo.current = false
       setGuardando(null)
     }
   }
@@ -118,11 +131,18 @@ export function useAnotadorDeGrupos({ tournamentId, slug, groups, players, organ
     return motivoParaNoAnotarElGrupo(grupo, groups, cuentasDeLosAprobados(players), perfil, organizerId, jugadoresSinCuenta(groups, players), (g) => g.name)
   }
 
+  // Una sola pasada a la vez (la automática y la del cambio de hora no escriben dos veces ni avisan dos veces); mientras
+  // corre, los selectores quedan en espera (`guardando`).
   const emparejarSalidas = async () => {
-    if (!activo || !porSalida) return
+    if (!activo || !porSalida || escribiendo.current) return
+    escribiendo.current = true
+    setGuardando(SALIDAS_EN_AJUSTE)
     try {
       // Se lee de la base: la hora recién guardada todavía no está en `groups`.
       const frescos = (await listGroups(createClient(), tournamentId)).map((g) => grupoDelPanel(g, players))
+      // Con alguna tarjeta ya armada (el torneo se inició en otra pestaña o la página volvió con «atrás»), el anotador
+      // se cambia en la tarjeta: acá no se ajusta ni se avisa.
+      if (frescos.some((g) => g.ronda_libre_id != null)) return
       const ajustes = ajustesDeAnotadorPorSalida(frescos, cuentasDeLosAprobados(players), organizerId)
       if (ajustes.length === 0) return
       const nombresFrescos = new Map([...nombresDeFuera, ...nombresPorCuenta(frescos, players, organizerId)])
@@ -138,8 +158,30 @@ export function useAnotadorDeGrupos({ tournamentId, slug, groups, players, organ
       showError('No se ajustó quién anota', 'Revisa el anotador de cada salida antes de iniciar.')
     } finally {
       await fetchGroups()
+      escribiendo.current = false
+      setGuardando(null)
     }
   }
+
+  // El emparejado automático (LB Ryder, 11-dic): un match armado después en una salida que ya tenía anotador quedaba
+  // sin el suyo, el panel decía «igual que Match 1» y el inicio frenaba con «Falta el anotador». Se dispara con lo que
+  // muestra el panel y escribe lo que dice la base (`emparejarSalidas` relee). Una misma disparidad se intenta una vez:
+  // si la escritura falla se avisa y no se reintenta en bucle; vuelve a intentarse cuando cambien los grupos.
+  const disparidad = useMemo(() => {
+    if (!activo || !porSalida || players.length === 0) return ''
+    const ajustes = ajustesDeAnotadorPorSalida(groups, cuentasDeLosAprobados(players), organizerId)
+    return ajustes.length === 0 ? '' : JSON.stringify(ajustes)
+  }, [activo, porSalida, groups, players, organizerId])
+  const intentada = useRef('')
+  useEffect(() => {
+    // Pareja de nuevo: la misma disparidad, si reaparece (un match que se va y vuelve), se intenta otra vez.
+    if (!disparidad) { intentada.current = ''; return }
+    if (guardando || disparidad === intentada.current) return
+    intentada.current = disparidad
+    void emparejarSalidas()
+    // emparejarSalidas se recrea en cada render; la disparidad es lo que manda.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [disparidad, guardando])
 
   return activo
     ? { candidatos, nombres, elegir, elegirSalida, guardando, salidaDe, emparejarSalidas, sinCuentas, noJuega, elegirOtro, motivoParaNoElegir }

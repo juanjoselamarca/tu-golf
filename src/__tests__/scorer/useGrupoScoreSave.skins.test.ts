@@ -39,7 +39,7 @@ function montar(opts: { inicial?: Record<string, Record<number, number>>; fuera?
     const [scores, setScores, scoresRef] = useEstadoConRef(opts.inicial ?? { p1: {}, p2: {} })
     const [fuera, setFuera, fueraRef] = useEstadoConRef<Record<string, Record<number, true>>>(opts.fuera ?? {})
     const save = useGrupoScoreSave({
-      ronda, codigo: 'SKN', currentHole: 1, setScores, scoresRef, parMap: PAR,
+      ronda, codigo: 'SKN', setScores, scoresRef, parMap: PAR,
       fueraDelHoyo: opts.skins === false ? undefined : { setFuera, fueraRef },
     })
     return { scores, fuera, save, setScores, setFuera }
@@ -79,36 +79,30 @@ describe('useGrupoScoreSave — X del skins', () => {
     expect(leerPendientes('SKN')).toEqual({})
   })
 
-  it('X sobre golpes pide el 2º toque (A1) y borra los golpes del hoyo', () => {
+  it('X sobre golpes los borra al primer toque', () => {
     const { result } = montar({ inicial: { p1: { 1: 6 }, p2: {} } })
-    act(() => { result.current.save.handleScoreChange('p1', 1, 'X') })
-    expect(result.current.scores.p1[1]).toBe(6)
-    expect(result.current.save.pendingScoreConfirm).toEqual({ jugadorId: 'p1', hole: 1 })
     act(() => { result.current.save.handleScoreChange('p1', 1, 'X') })
     expect(result.current.scores.p1[1]).toBeUndefined()
     expect(result.current.fuera.p1).toEqual({ 1: true })
     expect(leerPendientes('SKN')).toEqual({ p1: { 1: 'X' } })
   })
 
-  it('X → número: el 1er cambio confirmado deja el par y saca la X (en pantalla, respaldo y cola)', async () => {
+  it('X → número: el 1er toque deja el par y saca la X (en pantalla, respaldo y cola)', async () => {
     const { result } = montar({ fuera: { p1: { 1: true } } })
-    act(() => { result.current.save.handleScoreChange('p1', 1, 1) }) // arma (la X es un valor anotado)
-    expect(result.current.fuera.p1).toEqual({ 1: true })
-    act(() => { result.current.save.handleScoreChange('p1', 1, 1) }) // confirma
+    act(() => { result.current.save.handleScoreChange('p1', 1, 1) })
     expect(result.current.scores.p1[1]).toBe(4)
     expect(result.current.fuera.p1).toEqual({})
     expect(loadGroupFuera('SKN')).toEqual({ p1: {} })
     expect(leerPendientes('SKN')).toEqual({ p1: { 1: 4 } })
-    act(() => { result.current.save.handleScoreChange('p1', 1, 1) }) // ventana A3: libre
+    act(() => { result.current.save.handleScoreChange('p1', 1, 1) })
     expect(result.current.scores.p1[1]).toBe(5)
     await act(async () => { await vi.advanceTimersByTimeAsync(500) })
     expect(saveRondaLibreScores).toHaveBeenCalledWith(cliente, { codigo: 'SKN', jugadorId: 'p1', delta: { 1: 5 } })
   })
 
-  it('X sobre X no hace nada (ni pide confirmar ni reenvía)', () => {
+  it('X sobre X no hace nada (no reenvía)', () => {
     const { result } = montar({ fuera: { p1: { 1: true } } })
     act(() => { result.current.save.handleScoreChange('p1', 1, 'X') })
-    expect(result.current.save.pendingScoreConfirm).toBeNull()
     expect(leerPendientes('SKN')).toEqual({})
   })
 
@@ -143,15 +137,14 @@ describe('useGrupoScoreSave — el toque parte de lo último pedido, no de lo ú
     expect(loadGroupScores('SKN')).toEqual({ p1: { 1: 5, 2: 4, 3: 4 }, p2: { 2: 4 } })
   })
 
-  it('un setFuera de afuera seguido de un toque antes del render: la X recién puesta pide el 2º toque', () => {
+  it('un setFuera de afuera seguido de un toque antes del render: el toque ve la X recién puesta y deja el par', () => {
     const { result } = montar({ inicial: { p1: {}, p2: {} } })
     act(() => {
       result.current.setFuera({ p1: { 4: true } })
       result.current.save.handleScoreChange('p1', 4, 1)
     })
-    // Hay una X: cambiarla pide confirmación; la X sigue y no hay golpes.
-    expect(result.current.fuera).toEqual({ p1: { 4: true } })
-    expect(result.current.scores.p1[4]).toBeUndefined()
+    expect(result.current.fuera).toEqual({ p1: {} })
+    expect(result.current.scores.p1[4]).toBe(5)
   })
 
   it('dos toques seguidos antes de re-renderizar se suman (el estado sale de la ref, no de un render viejo)', () => {
@@ -160,7 +153,7 @@ describe('useGrupoScoreSave — el toque parte de lo último pedido, no de lo ú
       result.current.save.handleScoreChange('p1', 3, 1)
       result.current.save.handleScoreChange('p1', 3, 1)
     })
-    // Par 3: el primer toque deja 4 y el segundo 5 (sin anti-toque: subir de a uno no pide confirmación).
+    // Par 3: el primer toque deja 4 y el segundo 5.
     expect(result.current.scores.p1[3]).toBe(5)
   })
 })

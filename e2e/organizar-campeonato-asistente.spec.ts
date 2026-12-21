@@ -1,5 +1,5 @@
-import { test, expect } from '@playwright/test'
-import { entrarAlEditorDesdeCero as entrarAlEditor, proBloqueadoEsperado } from './helpers/organizador-editor'
+import { test, expect, type Page } from '@playwright/test'
+import { entrarAlEditorDesdeCero, irAlPaso, proBloqueadoEsperado } from './helpers/organizador-editor'
 
 /**
  * E2E — Organizar Campeonato: chat IA (tAIger+ asistente).
@@ -19,6 +19,13 @@ import { entrarAlEditorDesdeCero as entrarAlEditor, proBloqueadoEsperado } from 
  *     puede devolver 500/fallback → toleramos y skipeamos la aserción
  *     dura sobre el formato (verificamos solo el round-trip básico).
  */
+
+/** El asistente va al final del paso 3 («Cómo se juega») y cerrado: se abre con un toque. */
+async function entrarAlEditor(page: Page): Promise<void> {
+  await entrarAlEditorDesdeCero(page)
+  await irAlPaso(page, 'como')
+  await page.getByTestId('asistente-plegado').click()
+}
 
 test.beforeEach(async () => {
   if (!process.env.E2E_TEST_USER_EMAIL || !process.env.E2E_TEST_USER_PASSWORD) {
@@ -63,7 +70,7 @@ test.describe('Organizar Campeonato — asistente IA', () => {
     }
 
     // El gate no bloquea el formulario manual: el editor sigue usable sin el asistente.
-    await expect(page.getByRole('heading', { name: /^Cómo juegan$/i })).toBeVisible()
+    await expect(page.getByRole('radiogroup', { name: 'Formato' })).toBeVisible()
   })
 
   test('enviar mensaje al chat dispara request al backend', async ({ page }) => {

@@ -41,7 +41,7 @@ export async function GET(request: Request) {
   const admin = createAdminClient()
   const { data, error } = await admin
     .from('profiles')
-    .select('id, name, email, indice')
+    .select('id, name, email, indice, genero')
     .or(`name.ilike.%${safe}%,email.ilike.%${safe}%`)
     .limit(10)
 

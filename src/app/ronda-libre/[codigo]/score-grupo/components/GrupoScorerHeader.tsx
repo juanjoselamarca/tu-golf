@@ -24,6 +24,8 @@ export function GrupoScorerHeader({ currentHole, modoLabel, anotadorNombre, maxT
   return (
     <>
       <header style={{
+        // iOS 27 blurs the top of the installed app unless a sticky or fixed bar sits there.
+        position: 'sticky', top: 0, zIndex: 30,
         display: 'flex', alignItems: 'center', justifyContent: 'space-between',
         padding: '0 12px', height: '48px', flexShrink: 0,
         borderBottom: `1px solid ${theme.border}`,

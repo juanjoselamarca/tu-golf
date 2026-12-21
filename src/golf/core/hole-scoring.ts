@@ -14,6 +14,7 @@
 // `resolveScoringCourseHcp`, el gate por torneo.
 
 import { puntosStablefordHoyo, strokesRecibidosEnHoyo } from './scoring'
+import type { TablaStableford } from './stableford-score'
 import { mitadQueSeJuega } from './hoyos-jugados'
 import { handicapQueJuega, type ModoJuego } from './rules'
 import { isStablefordFormat, resolveFormatoJuego } from '@/golf/formats'
@@ -120,6 +121,11 @@ export interface PuntajeDeHoyoArgs {
    * en neto. null/undefined = gross (`handicapQueJuega`).
    */
   modo: ModoJuego | string | null | undefined
+  /**
+   * Los puntos del torneo (`tablaStablefordDelTorneo`; en el servidor, `LegacyHcpContext.tablaStableford`). Ausente =
+   * la oficial R&A. Los que muestran y el que firma tienen que pasar la MISMA.
+   */
+  tablaStableford?: TablaStableford
 }
 
 function esStableford(formato: FormatoDelHoyo): boolean {
@@ -143,7 +149,7 @@ export function grossPorHoyo(
 }
 
 export function puntajeDeHoyo(args: PuntajeDeHoyoArgs): PuntajeDeHoyo {
-  const { gross, par, courseHandicap, strokeIndex, holeCount, formato, modo } = args
+  const { gross, par, courseHandicap, strokeIndex, holeCount, formato, modo, tablaStableford } = args
 
   const strokesRecibidos = strokesRecibidosEnHoyo(courseHandicap, strokeIndex, holeCount)
 
@@ -151,7 +157,7 @@ export function puntajeDeHoyo(args: PuntajeDeHoyoArgs): PuntajeDeHoyo {
     strokesRecibidos,
     neto: gross - strokesRecibidos,
     puntos: esStableford(formato)
-      ? puntosStablefordHoyo(gross, par, handicapQueJuega(modo, courseHandicap), strokeIndex, holeCount)
+      ? puntosStablefordHoyo(gross, par, handicapQueJuega(modo, courseHandicap), strokeIndex, holeCount, tablaStableford)
       : 0,
   }
 }

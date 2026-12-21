@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect } from 'react'
-import { teeSugerido } from '@/golf/courses/tees-de-recorridos'
+import { SIN_TEE_ELEGIDO, teeSugerido, teesDeLosRecorridos } from '@/golf/courses/tees-de-recorridos'
 import type { CourseTee } from '@/lib/data/ronda-libre-nueva'
 import type { RivalDelCreador } from './useFormularioDeRonda'
 
@@ -11,9 +11,12 @@ interface Args {
   /** Recorridos elegidos en canchas de 27/36 hoyos. */
   recorridos: string[]
   teeGlobal: string
+  /** Género del creador (el tee de la ronda es el suyo): a un varón no se le sugiere el rojo. */
+  generoDelCreador: string | null
   onTeeGlobal: (tee: string) => void
   rivales: RivalDelCreador[]
-  onTeeDeRival: (idx: number, tee: string) => void
+  /** null = el rival pasa a heredar el tee de la ronda. */
+  onTeeDeRival: (idx: number, tee: string | null) => void
 }
 
 /**
@@ -26,19 +29,33 @@ interface Args {
  * hoyos, cambiar de combinación dejaba un tee de OTRA combinación elegido.
  * Ahora sólo se corrige un tee que ya no existe, y se prefiere el mismo color.
  */
-export function useTeesCoherentes({ tees, recorridos, teeGlobal, onTeeGlobal, rivales, onTeeDeRival }: Args) {
+export function useTeesCoherentes({ tees, recorridos, teeGlobal, generoDelCreador, onTeeGlobal, rivales, onTeeDeRival }: Args) {
   useEffect(() => {
-    const global = teeSugerido(tees, recorridos, teeGlobal)
-    if (global && global !== teeGlobal) onTeeGlobal(global)
+    // Sin tees cargados (o una ficha sin tees publicados) no hay nada que corregir.
+    const hayTees = teesDeLosRecorridos(tees, recorridos).length > 0
+    const global = teeSugerido(tees, recorridos, teeGlobal, generoDelCreador)
+    if (global) {
+      if (global !== teeGlobal) onTeeGlobal(global)
+    } else if (hayTees && teeGlobal) {
+      // El tee que tenía no está en la cancha y no hay otro que sugerirle (un varón en una ficha que solo publica el
+      // rojo de damas): queda sin tee, como un rival, y elige el suyo.
+      onTeeGlobal(SIN_TEE_ELEGIDO)
+    }
 
     rivales.forEach((rival, idx) => {
       // `null` = hereda el tee de la ronda: no hay nada que corregir.
       if (!rival.tees) return
-      const propio = teeSugerido(tees, recorridos, rival.tees)
-      if (propio && propio !== rival.tees) onTeeDeRival(idx, propio)
+      const propio = teeSugerido(tees, recorridos, rival.tees, rival.genero)
+      if (propio) {
+        if (propio !== rival.tees) onTeeDeRival(idx, propio)
+      } else if (hayTees) {
+        // Su tee no está en la cancha y no hay otro que sugerirle: vuelve a heredar el de la ronda (`teeDelRival`
+        // decide si puede o si su tarjeta pide «Elige tee»).
+        onTeeDeRival(idx, null)
+      }
     })
     // Los callbacks son setters del formulario; incluirlos obligaría a
     // memoizarlos sin cambiar nada de lo que este efecto decide.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tees, recorridos, teeGlobal, rivales])
+  }, [tees, recorridos, teeGlobal, generoDelCreador, rivales])
 }

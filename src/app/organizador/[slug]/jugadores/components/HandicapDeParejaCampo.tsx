@@ -26,11 +26,13 @@ interface Props {
   /** Torneo sin empezar y pareja sin tarjeta: se puede fijar. Si no, solo se muestra. */
   editable: boolean
   guardar: GuardarHandicap
+  /** Integrantes del grupo: el trío de un scramble de parejas (trio-de-parejas.ts) dice «HCP equipo», no «pareja». */
+  jugadores?: number
 }
 
 const textoDe = (v: number | null | undefined) => (v == null ? '' : String(v))
 
-export function HandicapDeParejaCampo({ grupoId, nombre, pareja, editable, guardar }: Props) {
+export function HandicapDeParejaCampo({ grupoId, nombre, pareja, editable, guardar, jugadores = 2 }: Props) {
   const calculado = pareja?.calculado ?? null
   const comite = pareja?.comite ?? null
   const hoyos = pareja?.hoyos ?? 18
@@ -91,7 +93,7 @@ export function HandicapDeParejaCampo({ grupoId, nombre, pareja, editable, guard
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
         <div style={{ minWidth: 0 }}>
           <div style={{ fontSize: '13px', fontWeight: 500, color: 'var(--text-2)' }}>
-            HCP pareja{escala ? ` · ${escala}` : ''}
+            HCP {jugadores > 2 ? 'equipo' : 'pareja'}{escala ? ` · ${escala}` : ''}
           </div>
           {delComite && (
             <div style={{ fontSize: '13px', color: 'var(--text-2)', marginTop: '2px', whiteSpace: 'nowrap' }}>

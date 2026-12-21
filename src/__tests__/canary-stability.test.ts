@@ -25,7 +25,13 @@ function readFile(relativePath: string): string {
   if (!fs.existsSync(fullPath)) {
     throw new Error(`Archivo crítico no existe: ${relativePath}`)
   }
-  return fs.readFileSync(fullPath, 'utf-8')
+  // En Windows git hace checkout con CRLF (core.autocrlf): los canarios comparan contra '\n'.
+  return fs.readFileSync(fullPath, 'utf-8').replace(/\r\n/g, '\n')
+}
+
+// Todos los archivos bajo src/, con rutas relativas en formato posix ('app/x.tsx'), también en Windows.
+function listSrcFiles(): string[] {
+  return (fs.readdirSync(SRC, { recursive: true }) as string[]).map((f) => f.split(path.sep).join('/'))
 }
 
 describe('Canario: Archivos críticos existen', () => {
@@ -196,6 +202,52 @@ describe('Canario: Layout no importa componentes pesados que puedan bloquear', (
     for (const forcedDark of [coachShell, readFile('app/coach/sesion/[id]/page.tsx')]) {
       expect(forcedDark).not.toContain('data-theme="dark"')
     }
+  })
+
+  it('keeps a sticky bar with a background on top of the scorers: without one iOS 27 blurs their header', () => {
+    for (const header of [
+      'app/ronda-libre/[codigo]/score-grupo/components/GrupoScorerHeader.tsx',
+      'app/ronda-libre/[codigo]/score/components/ScorerHeader.tsx',
+    ]) {
+      expect(readFile(header), header).toMatch(/<header style=\{\{[^}]*position: 'sticky', top: 0,/)
+    }
+  })
+
+  it('keeps a sticky band with the page background on top of the pages without the top nav', () => {
+    expect(readFile('components/ui/StatusBarBand.tsx')).toMatch(/position: 'sticky', top: 0,[^}]*background: 'var\(--bg\)'/)
+    for (const route of ['planes', 'login', 'register']) {
+      expect(readFile(`app/${route}/layout.tsx`), route).toContain('<StatusBarBand />{children}')
+    }
+  })
+
+  it('lays the page out as a column that ends in a spacer as tall as the fixed bottom nav: no view reserves its space', () => {
+    const css = readFile('app/globals.css')
+    expect(css).toContain('body { display: flex; flex-direction: column; min-height: 100dvh; }')
+    expect(css).toContain('body > main { flex: 1 0 auto; display: flex; flex-direction: column; }')
+    expect(css).toContain('body > main > * { width: 100%; }')
+    expect(css).not.toMatch(/padding-bottom:[^;]*--bottom-nav-height/)
+    expect(readFile('app/layout.tsx')).toContain('<main>{children}</main>')
+    // Padding on body leaves an empty strip above the bottom nav.
+    const paddingOnBody = listSrcFiles()
+      .filter((f) => /\.tsx?$/.test(f) && !/\.test\./.test(f) && /body\.style\.padding/.test(readFile(f)))
+    expect(paddingOnBody).toEqual([])
+
+    const navbar = readFile('components/Navbar.tsx')
+    const bottomNav = navbar.slice(navbar.indexOf('data-navbar="bottom"'))
+    expect(bottomNav.slice(0, bottomNav.indexOf('}}>'))).toMatch(/position: 'fixed', bottom: 0, left: 0, right: 0, order: 1,[^]*zIndex: 99,/)
+    // Its place in the flow is as tall as the nav itself: 1px border + the row + the home indicator.
+    const row = Number(bottomNav.match(/height: '(\d+)px'/)?.[1])
+    expect(navbar).toContain(`<div aria-hidden style={{ order: 1, flexShrink: 0, height: 'calc(${row + 1}px + env(safe-area-inset-bottom, 0px))' }} />\n          <nav data-navbar="bottom"`)
+    expect(css).toContain(`--bottom-nav-height: calc(${row + 1}px + env(safe-area-inset-bottom, 0px));`)
+  })
+
+  it('never sizes a view by the whole screen: with the nav bars a short page scrolls into an empty strip', () => {
+    // Without the Navbar, or (global-error) without globals.css.
+    const withoutBars = /^app\/(admin|login|register|planes|coach\/sesion)\/|\/score(-grupo)?\/|^app\/global-error\.tsx$|ScorerMessageScreen|StepCelebration/
+    const offenders = listSrcFiles()
+      .filter((f) => /\.tsx?$/.test(f) && !/\.test\./.test(f) && !withoutBars.test(f))
+      .filter((f) => /(minHeight|min-height):\s*['"`]?(calc\()?100d?vh|min-h-(screen|dvh)/.test(readFile(f)))
+    expect(offenders).toEqual([])
   })
 
   it('gives the installed iOS app a 180px PNG icon: iOS ignores an SVG one and shows a generic letter', () => {

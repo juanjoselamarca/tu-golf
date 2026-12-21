@@ -24,8 +24,8 @@ describe('footerVisible', () => {
 })
 
 describe('GlobalFooter', () => {
-  it('leaves room for the fixed bottom nav so it does not cover the footer', () => {
+  it('does not reserve the bottom nav again: body already does (globals.css)', () => {
     const { container } = render(createElement(GlobalFooter))
-    expect(container.querySelector('footer')?.style.paddingBottom).toBe('var(--bottom-nav-height)')
+    expect(container.querySelector('footer')?.style.paddingBottom).toBe('')
   })
 })

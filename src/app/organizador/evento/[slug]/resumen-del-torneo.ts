@@ -129,11 +129,13 @@ export function resumenDelTorneoEnElEvento(t: TorneoDelPanelDelEvento, nombreDel
   // En borrador lo primero es abrir el evento (el bloque dorado de arriba lo pide): antes de eso la lista no se arma,
   // así que no se adelanta lo que falta adentro. Abierto, se dice lo que falta para iniciar.
   const falta = !sinEmpezar ? null : torneoEnBorrador(t.status) ? FALTA_ABRIR_EL_EVENTO : loQueFalta(t)
+  // Sin nadie inscrito, preparar es la lista.
+  const sinNadie = sinEmpezar && t.preparacion?.inscritos === 0
   const accion: ResumenDelTorneoEnElEvento['accion'] = !sinEmpezar && verEnVivo
     ? { tipo: 'ver', ...verEnVivo }
     : sinEmpezar && falta === null
       ? { tipo: 'iniciar', href: rutaParaIniciarElTorneo(t.slug), etiqueta: 'Iniciar torneo' }
-      : { tipo: 'preparar', href: preparar, etiqueta: 'Preparar' }
+      : { tipo: 'preparar', href: sinNadie ? rutaPanelDelTorneo(t.slug, 'inscritos') : preparar, etiqueta: 'Preparar' }
   return {
     accion,
     falta,

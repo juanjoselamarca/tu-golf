@@ -26,6 +26,8 @@ export interface Tournament {
   course_id: string
   status: string
   format?: string
+  /** Foto del torneo (lo trae el `*` del panel): la lámina del encabezado. */
+  cover_image_url?: string | null
   /** Formato real de juego si difiere de `format` (lo resuelve `resolveFormatoJuego`). */
   formato_juego?: string | null
   /** 'neto' | 'gross' (lo trae el `*` del panel; `modoDeJuego` lo resuelve). */
@@ -51,6 +53,11 @@ export interface Tournament {
   organizer_id?: string
   /** Hoyo de salida, 1 o 10 (lo trae el `*` del panel): por ahora solo se inicia por el 1. */
   hoyo_inicio: number | null
+  /**
+   * «Primera salida» elegida al crear («HH:MM»; lo trae el `*` del panel). Ausente si la base todavía no tiene la columna
+   * (migración 20261218120000): el panel parte de `HORA_DE_INICIO_POR_DEFECTO`.
+   */
+  first_tee_time?: string | null
 }
 
 /**

@@ -63,9 +63,9 @@ describe('canario — caminos de escritura de ronda libre avisan a los seguidore
     expect(offenders, 'usá finalizarRondaLibre() de src/lib/data/ronda-libre-scores.ts').toEqual([])
   })
 
-  it('scramble/foursome: el snapshot del push lee ronda_equipos por la fuente única (fetchRondaEquipos), no una copia', () => {
+  it('scramble/foursome: el snapshot del push lee ronda_equipos por la fuente única (fetchEquiposDeRondas), no una copia', () => {
     const snapshot = files.find(f => f.file === 'lib/push/round-snapshot.ts')?.text ?? ''
-    expect(snapshot).toContain('fetchRondaEquipos(')
+    expect(snapshot).toContain('fetchEquiposDeRondas(')
     expect(snapshot).not.toContain("from('ronda_equipos')")
     const copies = files.filter(f => f.text.includes("from('ronda_equipos')")).map(f => f.file)
     expect(copies).toEqual(expect.arrayContaining(['lib/data/ronda-libre.ts']))

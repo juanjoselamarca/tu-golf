@@ -23,7 +23,7 @@ export function PanelDelEventoNoDisponible({ nombre, torneos, motivo }: {
   motivo: MotivoSinPanel
 }) {
   return (
-    <div className="min-h-screen" style={{ background: 'var(--bg)', paddingBottom: 'calc(100px + env(safe-area-inset-bottom, 0px))' }}>
+    <div className="grow shrink-0" style={{ background: 'var(--bg)', paddingBottom: 'calc(44px + env(safe-area-inset-bottom, 0px))' }}>
       <div className="mx-auto max-w-[640px] px-4 pt-3">
         <Link href={VOLVER_A_MIS_TORNEOS.href} className="inline-flex min-h-[44px] items-center gap-1.5 text-[15px]" style={{ color: 'var(--text-2)' }}>
           <span aria-hidden="true" style={{ fontSize: 18 }}>←</span> {VOLVER_A_MIS_TORNEOS.texto}

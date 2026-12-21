@@ -31,6 +31,8 @@ export function posicionesDeEquipos(teams: readonly LiveTeam[]): PosicionesPorId
 
 /** Quién va primero en la tabla de equipos: el o los equipos en el primer lugar y su score (vs par, el de la tabla). */
 export interface LiderDeEquipos {
+  /** Ids de los equipos en el 1º, en el orden de `nombres`. */
+  ids: string[]
   nombres: string[]
   vsPar: number
 }
@@ -45,5 +47,5 @@ export function liderDeEquipos(teams: readonly LiveTeam[], modoDelTorneo: LiveMo
   const posiciones = posicionesDeEquipos(teams)
   const primeros = teams.filter((t) => esPrimerLugar(posiciones.get(t.id)))
   if (primeros.length === 0) return null
-  return { nombres: primeros.map((t) => t.name), vsPar: primeros[0].vs_par }
+  return { ids: primeros.map((t) => t.id), nombres: primeros.map((t) => t.name), vsPar: primeros[0].vs_par }
 }

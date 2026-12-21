@@ -36,7 +36,7 @@ function motor(extra: Partial<Record<string, unknown>> = {}): MotorDeTarjeta {
     jugadores: [{ id: 'a', nombre: 'Agustín Pérez' }, { id: 'b', nombre: 'Cristián Ross' }],
     isMatchPlay: true, matchResult: null, strokesEnHoyo: () => 0, hoyoDadoDe: () => undefined, paso: {}, freno: {}, handicap: {},
     drivesDe: () => null, getPlayerTotal: () => 0, holesWithScores: () => 0, getDotHcp: () => 0, siAllocByHole: {},
-    pendingScoreConfirm: null, hoyosSinAnotar: [], hoyosPorMarcar: [], canFinalize: false, confirmFinalize: false,
+    hoyosSinAnotar: [], hoyosPorMarcar: [], canFinalize: false, confirmFinalize: false,
     showDiscardConfirm: false, confirmarTerminar: false,
     ...extra,
   } as unknown as MotorDeTarjeta

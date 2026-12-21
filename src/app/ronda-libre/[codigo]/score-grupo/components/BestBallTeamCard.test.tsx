@@ -58,12 +58,6 @@ describe('BestBallTeamCard · fila compacta (cuatro jugadores sin scroll, inbox 
     expect(p.onDecrement).toHaveBeenCalledWith('a')
   })
 
-  it('segundo toque pendiente: el aviso aparece en la fila de ese jugador', () => {
-    tarjeta({ pendiente: (jid) => jid === 'a' })
-    expect(fila('a').getByText(/Toca otra vez para cambiar el score/)).toBeTruthy()
-    expect(fila('b').queryByText(/Toca otra vez/)).toBeNull()
-  })
-
   it('la cabecera dice cómo va el equipo con su rótulo (Neto)', () => {
     tarjeta()
     expect(screen.getByText('Los Lamarca')).toBeTruthy()

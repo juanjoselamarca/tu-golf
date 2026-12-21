@@ -40,11 +40,13 @@ const FUNCIONES_TRIGGER = ['handle_new_user', 'update_updated_at', 'log_role_cha
  * "authenticated conserva SELECT" y se exige lo contrario. rate_limit_hits: 20261019200000; ronda_libre_scores_orden: 20261020190000;
  * ronda_equipos_scores_orden: 20261020200000; ronda_libre_juego_orden, ronda_libre_puntitos y ronda_libre_retiros: 20261027180000; timba_probadores: 20261117020000;
  * hole_scores_orden: 20261121100000; ronda_libre_primer_golpe: 20261125140000 (Skins);
- * ronda_libre_golpes_tardios: 20261201100000 (un anotador por tarjeta de torneo).
+ * ronda_libre_golpes_tardios: 20261201100000 (un anotador por tarjeta de torneo); tournament_watchers: 20261211120000
+ * (seguir un torneo, solo la toca el servidor con service role).
  */
 const TABLAS_PRIVADAS = [
   'rate_limit_hits', 'ronda_equipos_scores_orden', 'ronda_libre_juego_orden', 'ronda_libre_puntitos', 'ronda_libre_retiros', 'timba_probadores',
   'ronda_libre_scores_orden', 'hole_scores_orden', 'ronda_libre_primer_golpe', 'ronda_libre_golpes_tardios',
+  'tournament_watchers',
 ] as const
 const listaSql = (xs: readonly string[]) => xs.map(x => `'${x}'`).join(',')
 

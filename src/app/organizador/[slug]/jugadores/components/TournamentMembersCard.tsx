@@ -24,7 +24,6 @@ const card: CSSProperties = {
   border: '1px solid var(--border-md)',
   borderRadius: '16px',
   padding: '16px',
-  marginBottom: '24px',
 }
 const title: CSSProperties = { margin: 0, fontSize: '18px', fontWeight: 600, color: 'var(--text)' }
 const text: CSSProperties = { margin: '4px 0 0', fontSize: '14px', color: 'var(--text-2)', lineHeight: 1.45 }

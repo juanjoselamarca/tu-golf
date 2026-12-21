@@ -26,7 +26,7 @@ describe('DraftPreviewModal — handicap de juego', () => {
   it('avisa en futuro con qué % se jugará (la simulación no lo aplica)', async () => {
     mockPreviewOk()
     render(<DraftPreviewModal draftId="d1" open onClose={() => {}} hcpPct={85} />)
-    expect(await screen.findByText('Se jugará con handicap al 85 %')).toBeTruthy()
+    expect(await screen.findByText('Se jugará con hándicap al 85 %')).toBeTruthy()
   })
 
   it('al 100 % no muestra nada extra', async () => {

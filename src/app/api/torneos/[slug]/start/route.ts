@@ -22,7 +22,6 @@ import { createClient as createServerClient } from '@/utils/supabase/server'
 import { createAdminClient } from '@/lib/supabaseAdmin'
 import { captureError } from '@/lib/error-tracking'
 import { checkRateLimit, rateLimitHeaders } from '@/lib/rate-limit'
-import { fetchRoundPlayConfig } from '@/lib/data/tournaments/rounds'
 import {
   deshacerGrupo,
   ensureRound1Cards,
@@ -33,14 +32,13 @@ import {
   ERROR_HANDICAP_CAMBIO_AL_INICIAR,
   ERROR_COMITE_CAMBIO_AL_INICIAR,
   ERROR_RELEER_RONDA_AL_INICIAR,
+  ERROR_TARJETA_CON_OTRO_HCP_PCT,
   estadoAntesDeDeshacer,
   gruposDelComiteCambiaron,
   handicapsCambiaronAlIniciar,
   rondaDeSalidaCambioAlIniciar,
-  fetchContextoHcpDeEquipos,
   fetchStartGroups,
   gruposSinTarjeta,
-  materializeGroupScorecard,
   type GrupoArmado,
   ponerEnJuego,
   moverFechasDeRondas,
@@ -48,7 +46,13 @@ import {
   completarIndicesInscritos,
 } from '@/lib/data/tournaments/startTournament'
 import { leerParaIniciar } from '@/lib/data/tournaments/leer-para-iniciar'
-import { contextoTeesDelTorneo, fijarTablasDeSiDeLosMatches } from '@/lib/data/tournaments/tabla-si-del-match'
+import { fijarTablasDeSiDeLosMatches } from '@/lib/data/tournaments/tabla-si-del-match'
+import {
+  ErrorTeesDelTorneo,
+  leerContextoDeMaterializar,
+  materializarGrupoDelTorneo,
+  type ContextoDeMaterializar,
+} from '@/lib/data/tournaments/materializar-grupo'
 import { isMatchPlayFormat, resolveFormatoJuego } from '@/golf/formats'
 import { fechasAlIniciar } from '@/golf/tournament-live-status'
 import {
@@ -177,21 +181,21 @@ export async function POST(
     // duración. Se calcula UNA vez: la tarjeta de cada grupo (ronda1.date) y el update del torneo
     // (`ponerEnJuego`) usan la misma fecha.
     const fechas = fechasAlIniciar(t, new Date())
-    const ronda1 = await fetchRoundPlayConfig(svc, { ...t, date_start: fechas?.date_start ?? t.date_start }, 1)
-    // Scramble/foursome: ratings, tees y par de la ronda para el handicap de
-    // equipo, una sola vez para todos los grupos (null en otros formatos).
-    const hcpEquipos = await fetchContextoHcpDeEquipos(svc, t, ronda1)
-    // Tees de la cancha y de su variante de género: cada fila de la tarjeta nace con el tee del inscrito (LB-24).
-    let teesDelTorneo
+    // Ronda 1 (cancha, hoyos y fecha de la fuente única `@/golf/tournament-rounds`, que para la ronda 1 es el torneo
+    // mismo), el contexto del handicap de equipo (scramble/foursome; null en otros formatos) y los tees de la cancha
+    // con su variante de género (cada fila nace con el tee del inscrito, LB-24): una sola vez para todos los grupos.
+    let contexto: ContextoDeMaterializar
     try {
-      teesDelTorneo = await contextoTeesDelTorneo(svc, ronda1.courseId, t.tees)
+      contexto = await leerContextoDeMaterializar(svc, t, fechas?.date_start ?? t.date_start)
     } catch (err) {
-      void captureError(err, { context: 'start-tournament.tees', level: 'error', meta: { slug } })
+      if (!(err instanceof ErrorTeesDelTorneo)) throw err
+      void captureError(err.causa, { context: 'start-tournament.tees', level: 'error', meta: { slug } })
       return NextResponse.json({ error: 'No se pudieron leer los tees de la cancha. Intenta de nuevo.' }, { status: 500 })
     }
+    const { ronda1, teesDelTorneo } = contexto
 
     for (const group of groups.filter((g) => !g.ronda_libre_id && g.players.length > 0)) {
-      const res = await materializeGroupScorecard(svc, { tournament: t, group, players: approvedPlayers, ronda1, creatorId: t.organizer_id, hcpEquipos, teesDelTorneo })
+      const res = await materializarGrupoDelTorneo(svc, { torneo: t, grupo: group, inscritos: approvedPlayers, contexto })
       // Otro inicio ganó este grupo: lo ya armado aquí está completo y es
       // válido (el otro lo saltó al leer) → NO se deshace; el otro termina.
       if (!res.ok && res.conflicto) return NextResponse.json({ error: res.error }, { status: 409 })
@@ -210,8 +214,12 @@ export async function POST(
     // El comité (otra pestaña) cambió el hándicap o el anotador de un grupo, o el hoyo de salida, mientras se armaban
     // las tarjetas: quedaron con lo viejo. Se deshace lo armado y se reintenta, igual que con un hándicap individual.
     if (gruposDelComiteCambiaron(groups, finales)) return fallar(ERROR_COMITE_CAMBIO_AL_INICIAR, 409)
-    const rondaCambio = await rondaDeSalidaCambioAlIniciar(svc, t.id, t, ronda1)
+    // Con el % de cada tarjeta enlazada, también las saltadas por ya armadas (un inicio que falló a medias).
+    const tarjetasEnlazadas = finales.map((g) => g.ronda_libre_id).filter((id): id is string => !!id)
+    const rondaCambio = await rondaDeSalidaCambioAlIniciar(svc, t.id, t, ronda1, tarjetasEnlazadas)
     if (rondaCambio === 'error') return fallar(ERROR_RELEER_RONDA_AL_INICIAR, 500)
+    // Una tarjeta de un inicio anterior con otro %: reintentar no la arregla (este inicio la salta). Ya reportada.
+    if (rondaCambio === 'tarjeta-vieja') return fallar(ERROR_TARJETA_CON_OTRO_HCP_PCT, 409)
     if (rondaCambio) return fallar(ERROR_COMITE_CAMBIO_AL_INICIAR, 409)
 
     // Una corrección de hándicap (Scoring → Resumen) que llegó mientras se armaban las
@@ -223,9 +231,7 @@ export async function POST(
 
     // Match play neto: la tabla de SI de cada match es la carta del que recibe golpes (LB-22). Con los hándicaps
     // ya confirmados. Idempotente; sin la columna (migración pendiente) rige la carta de la ronda, como antes.
-    const tarjetasDeMatch = isMatchPlayFormat(resolveFormatoJuego(t))
-      ? finales.map((g) => g.ronda_libre_id).filter((id): id is string => !!id)
-      : []
+    const tarjetasDeMatch = isMatchPlayFormat(resolveFormatoJuego(t)) ? tarjetasEnlazadas : []
     if (!(await fijarTablasDeSiDeLosMatches(svc, tarjetasDeMatch, teesDelTorneo))) {
       return fallar('No se pudo preparar el hándicap de los matches. Intenta de nuevo.', 500)
     }
@@ -233,9 +239,12 @@ export async function POST(
     // ÚLTIMO: estado a in_progress, solo si todas las tarjetas quedaron armadas
     // y el torneo sigue sin iniciar. Si otro inicio ganó, lo propio no se deshace.
     // Las fechas corridas van en el mismo update compare-and-set.
-    const enJuego = await ponerEnJuego(svc, t.id, fechas)
+    const enJuego = await ponerEnJuego(svc, t.id, fechas, { hcp_pct: t.hcp_pct, modo_juego: t.modo_juego })
     if (enJuego === 'otro-gano') {
       const ahora = await estadoAntesDeDeshacer(svc, t.id)
+      // Sigue sin iniciar: lo que no calzó fue el hándicap de juego (lo cambiaron después de la relectura). Las
+      // tarjetas armadas aquí tienen el % viejo: se deshacen y se reintenta, como cualquier cambio del comité.
+      if (ahora === 'sin-iniciar') return fallar(ERROR_COMITE_CAMBIO_AL_INICIAR, 409)
       return NextResponse.json({ error: ahora === 'otro-estado' ? ERROR_CAMBIO_DE_ESTADO : ERROR_OTRO_INICIO }, { status: 409 })
     }
     if (enJuego === 'error') return fallar('No se pudo actualizar el estado del torneo. Intenta de nuevo.', 500)

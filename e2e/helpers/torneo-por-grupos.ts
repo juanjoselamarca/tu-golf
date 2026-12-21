@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { expect, type Locator, type Page } from '@playwright/test'
+import { expect, type Browser, type Locator, type Page } from '@playwright/test'
 import { adminClient, DEFAULT_COURSE_ID, sinError, sufijo } from './ronda-fixture'
 
 /**
@@ -95,10 +95,14 @@ export async function iniciarDesdeElPanel(page: Page, s: Sembrado, inscritos: nu
   const boton = page.getByRole('button', { name: 'Revisar e iniciar' })
   await expect(boton).toBeEnabled({ timeout: 30_000 })
   await boton.click()
-  // La hoja dice cuántos juegan; su botón «Iniciar torneo» es la confirmación.
-  await expect(page.getByText(new RegExp(`^${inscritos} jugador(es)? · `))).toBeVisible({ timeout: 20_000 })
-  const confirmar = page.getByRole('button', { name: 'Iniciar torneo', exact: true })
-  await expect(confirmar).toBeVisible()
+  // «Revisar» (pantalla 9) con todo en «Listo»; su botón «Iniciar torneo» es la confirmación.
+  const { count } = await adminClient().from('players').select('id', { count: 'exact', head: true }).eq('tournament_id', s.tournamentId).eq('status', 'approved')
+  expect(count, 'los inscritos que se sembraron').toBe(inscritos)
+  const hoja = page.getByRole('dialog', { name: 'Revisar' })
+  await expect(hoja.getByRole('heading', { name: 'Listo' })).toBeVisible({ timeout: 20_000 })
+  await expect(hoja.getByTestId('revisar-falta')).toHaveCount(0)
+  const confirmar = hoja.getByRole('button', { name: 'Iniciar torneo', exact: true })
+  await expect(confirmar).toBeEnabled()
   await confirmar.click()
   await expect.poll(async () => {
     const { data } = await adminClient().from('tournaments').select('status').eq('id', s.tournamentId).single()
@@ -170,12 +174,41 @@ export function erroresDePagina(page: Page): string[] {
   return errores
 }
 
+// ── Cierre del comité y visor sin cuenta: compartidos por los specs de la ficha cerrada ──
+
+/**
+ * El cierre del comité con la sesión del organizador (lo mismo que hace «Cerrar torneo» del panel: `close_tournament`
+ * de /api/game). Verifica que el torneo y todas sus rounds quedaron cerrados.
+ */
+export async function cerrarComoElComite(page: Page, s: Sembrado) {
+  const res = await page.request.post('/api/game', { data: { action: 'close_tournament', tournament_id: s.tournamentId } })
+  expect(res.status(), await res.text()).toBe(200)
+  const admin = adminClient()
+  const t = await sinError('torneo', admin.from('tournaments').select('status').eq('id', s.tournamentId).single()) as { status: string }
+  expect(t.status).toBe('closed')
+  const rounds = await sinError('rounds', admin.from('rounds').select('status').eq('tournament_id', s.tournamentId)) as Array<{ status: string }>
+  expect(rounds.length).toBeGreaterThan(0)
+  expect(rounds.every(r => r.status === 'closed'), `rounds: ${rounds.map(r => r.status).join(',')}`).toBe(true)
+}
+
+/** Un visor sin sesión (el proyecto trae la del organizador): contexto limpio, mismo ancho de teléfono. */
+export async function abrirComoEspectador(browser: Browser, baseURL: string | undefined, ruta: string) {
+  const ctx = await browser.newContext({ storageState: { cookies: [], origins: [] }, baseURL, viewport: { width: 390, height: 844 } })
+  const page = await ctx.newPage()
+  const errores = erroresDePagina(page)
+  await page.goto(ruta)
+  return { ctx, page, errores }
+}
+
+/** Texto visible normalizado: guiones tipográficos a «-», espacios colapsados. */
+export const plano = (x: string) => x.replace(/[−–]/g, '-').replace(/\s+/g, ' ').trim()
+
 // ── Anotar en la pantalla del anotador (score-grupo) y leer lo guardado: compartido por los specs de salida y de copa ──
 
 /**
  * Anota `golpes` en una tarjeta (jugador o pareja) sin nada en ese hoyo. El número sin anotar parte en el par gris
  * (para el lector «Par N, sin anotar», `ParSinAnotar`) y «+» / «−» parten de él. El par se guarda explícito con «+» y
- * «−» (dentro de la ventana libre de 3 s, A3), sin depender de que «Siguiente» lo confirme: el hoyo en que se decide
+ * «−», sin depender de que «Siguiente» lo confirme: el hoyo en que se decide
  * un match no siempre lleva «Siguiente».
  */
 export async function anotar(card: Locator, golpes: number, parEsperado: number) {
@@ -222,3 +255,12 @@ export interface CopaApi {
   marcador: { oficial: Record<'A' | 'B', number>; cerrados: number; enJuego: number }
   matches: MatchApi[]
 }
+
+/** La copa de /api/torneo/[slug]/live con lo que dice si está decidida (lo que leen los specs de la ficha cerrada). */
+export type CopaDecidida = CopaApi & {
+  sinMarcador: unknown[]
+  marcador: CopaApi['marcador'] & { sinEmpezar: number; puntosEnJuego: number; puntosParaGanar: number; decidida: 'A' | 'B' | 'empate' | null }
+}
+
+/** Quién ganó el match, por nombre (null si quedó AS o no terminó): el lado `a`/`b` que da la API no dice quién es. */
+export const ganadorDelMatch = (m: MatchApi): string | null => (m.lider ? m[m.lider].nombre : null)

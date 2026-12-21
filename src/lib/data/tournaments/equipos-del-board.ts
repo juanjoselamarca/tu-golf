@@ -74,19 +74,19 @@ export async function armarEquiposDelBoard(
   const hoyos = hoyosDeLaRondaDelTorneo(args.hoyoInicio, totalHoyos, args.formatoReal)
   if (isSharedBallFormat(args.formatoReal)) {
     const netoEnVivo = netoEnVivoRestaElHcpCompleto({ hole_count: totalHoyos, formato: args.formatoReal, modo, status: args.status })
-    const { teams, memberNames, salidaPorEquipo, estadoPorEquipo, estadoScramblePorEquipo } = await fetchScrambleTeams(supabase, args.tournamentId, args.porTarjeta)
+    const { teams, memberNames, salidaPorEquipo, followGroupByTeam, estadoPorEquipo, estadoScramblePorEquipo } = await fetchScrambleTeams(supabase, args.tournamentId, args.porTarjeta)
     if (teams.length === 0) return null
     // Foursome: un miembro fuera deja al equipo al pie (Regla 22). Scramble: solo sin ningún miembro compitiendo.
     const equipos = args.formatoReal === 'foursome'
       ? separarEquiposFuera(computeFoursomeStandings(teams, memberNames, courseHoles, parTotal, formato, modo, hoyos, netoEnVivo), estadoPorEquipo, modoLive)
       : separarEquiposFuera(computeScrambleStandings(teams, courseHoles, parTotal, formato, modo, hoyos, netoEnVivo), estadoScramblePorEquipo, modoLive)
-    return { ordenados: equipos.enRanking, live: conSalida(scrambleResultsToLiveTeams(equipos.enRanking, memberNames, modoLive), salidaPorEquipo, args.status), memberNames, fuera: equipos.fuera }
+    return { ordenados: equipos.enRanking, live: withFollowGroup(conSalida(scrambleResultsToLiveTeams(equipos.enRanking, memberNames, modoLive), salidaPorEquipo, args.status), followGroupByTeam), memberNames, fuera: equipos.fuera }
   }
   if (args.formatoReal === 'best_ball') {
-    const { teams, memberNames, salidaPorEquipo, estadoPorEquipo } = await fetchBestBallTeams(supabase, args.tournamentId, parTotal, args.leerIndices, args.porTarjeta)
+    const { teams, memberNames, salidaPorEquipo, followGroupByTeam, estadoPorEquipo } = await fetchBestBallTeams(supabase, args.tournamentId, parTotal, args.leerIndices, args.porTarjeta)
     if (teams.length === 0) return null
     const equipos = separarEquiposFuera(computeBestBallStandings(teams, courseHoles, parTotal, formato, modo, hoyos), estadoPorEquipo, modoLive)
-    return { ordenados: equipos.enRanking, live: conSalida(bestBallResultsToLiveTeams(equipos.enRanking, memberNames, modoLive), salidaPorEquipo, args.status), memberNames, fuera: equipos.fuera }
+    return { ordenados: equipos.enRanking, live: withFollowGroup(conSalida(bestBallResultsToLiveTeams(equipos.enRanking, memberNames, modoLive), salidaPorEquipo, args.status), followGroupByTeam), memberNames, fuera: equipos.fuera }
   }
   return null
 }
@@ -96,4 +96,8 @@ function conSalida(live: LiveTeam[], salidaPorEquipo: Record<string, string | nu
   // Con el torneo cerrado, la pareja que nunca salió no muestra su hora como si aún fuera a salir.
   if (!torneoPorJugarOEnJuego(status)) return live
   return live.map((t) => ({ ...t, salida: salidaPorEquipo[t.id] ?? null }))
+}
+
+function withFollowGroup(live: LiveTeam[], followGroupByTeam: Record<string, string>): LiveTeam[] {
+  return live.map((t) => (followGroupByTeam[t.id] ? { ...t, follow_group_id: followGroupByTeam[t.id] } : t))
 }

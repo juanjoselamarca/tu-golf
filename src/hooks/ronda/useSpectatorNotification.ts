@@ -4,18 +4,18 @@
  * Shows a PGA-style table of all players in the notification tray.
  * Updates once per hole closed by the whole group, and with the final result: like the server push, never on every
  * saved score (iOS ignores `silent` and every update rings).
- * Handles the "unfollow" action from the notification itself.
+ * A stop from the notification itself («Dejar de seguir»): dropRoundsStoppedFromNotifications.
  *
  * Used in: /ronda-libre/[codigo] (spectator view) and /en-vivo feed.
  */
 
 'use client'
 
-import { useEffect, useCallback, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   showSpectatorNotification,
   isFollowingRound,
-  unfollowRound,
+  dropRoundsStoppedFromNotifications,
   type SpectatorPlayer,
 } from '@/lib/round-notifications'
 import { isPushSupported } from '@/lib/push-notifications'
@@ -40,8 +40,14 @@ interface UseSpectatorNotificationOptions {
 export function useSpectatorNotification(opts: UseSpectatorNotificationOptions): void {
   const { codigo, courseName, players, totalHoles, hoyosCerrados, isFinished, formato } = opts
   const shown = useRef<{ codigo: string; hoyosCerrados: number; finished: boolean } | null>(null)
+  // A round stopped with the app closed is still on the list until what the service worker kept is read: showing it
+  // first would ring once and be cleared right after.
+  const [stopsRead, setStopsRead] = useState(false)
+
+  useEffect(() => dropRoundsStoppedFromNotifications(() => setStopsRead(true)), [])
 
   useEffect(() => {
+    if (!stopsRead) return
     if (!isPushSupported() || Notification.permission !== 'granted') return
     if (!isFollowingRound(codigo)) return
     if (players.length === 0) return
@@ -50,19 +56,5 @@ export function useSpectatorNotification(opts: UseSpectatorNotificationOptions):
     shown.current = { codigo, hoyosCerrados, finished: isFinished }
 
     void showSpectatorNotification({ courseName, codigo, players, totalHoles, hoyosCerrados, finished: isFinished, formato })
-  }, [codigo, courseName, players, totalHoles, hoyosCerrados, isFinished, formato])
-
-  // Listen for "unfollow" messages from the Service Worker
-  const handleSWMessage = useCallback((event: MessageEvent) => {
-    if (event.data?.type === 'UNFOLLOW_ROUND' && event.data?.rondaCodigo === codigo) {
-      void unfollowRound(codigo)
-    }
-  }, [codigo])
-
-  useEffect(() => {
-    navigator.serviceWorker?.addEventListener('message', handleSWMessage)
-    return () => {
-      navigator.serviceWorker?.removeEventListener('message', handleSWMessage)
-    }
-  }, [handleSWMessage])
+  }, [stopsRead, codigo, courseName, players, totalHoles, hoyosCerrados, isFinished, formato])
 }

@@ -6,8 +6,8 @@ import { triggerRoundUpdatePush } from '@/lib/round-notifications'
 /**
  * Pide el resumen del hoyo para quienes siguen la ronda al dejar un hoyo hacia adelante («Siguiente», deslizar o tocar
  * un hoyo posterior), después de que lo pendiente llega al servidor. Decide el servidor (`pushRoundUpdate`): avisa
- * solo si todo el grupo cerró un hoyo más que el último avisado, así que un par en gris (no guardado) no da resumen
- * y el celular que completa el hoyo es el que lo manda. Abrir el scorer o volver a un hoyo anterior no pide nada.
+ * solo si todo el grupo (en scramble y foursome, un equipo) cerró un hoyo más que el último avisado, así que un par en
+ * gris (no guardado) no da resumen y el celular que completa el hoyo es el que lo manda. Abrir el scorer o volver a un hoyo anterior no pide nada.
  * Si al dejar el hoyo lo pendiente no llegó (sin señal), se pide otra vez cuando llega.
  */
 export function useResumenAlDejarElHoyo(input: {

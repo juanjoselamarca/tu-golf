@@ -10,12 +10,13 @@ import { fetchDatosDelNuevoTorneo, fetchPrimerTorneoDelEvento } from '@/lib/data
 import TournamentDraftEditor from './TournamentDraftEditor'
 import { loginUrl } from '@/lib/auth/login-url'
 import { nombreDelEvento as leerNombreDelEvento, rutaDelSegundoTorneo, type EventoNuevo, type ProblemaDelEvento } from './evento-nuevo'
+import { arranqueDeLaPagina } from './arranque'
 import { PantallaDelProblema } from './components/EventoNuevo'
 
 export const dynamic = 'force-dynamic'
 
 interface NuevoTorneoPageProps {
-  searchParams: Promise<{ draft?: string; evento?: string; eventoCon?: string }>
+  searchParams: Promise<{ draft?: string; evento?: string; eventoCon?: string; repetir?: string }>
 }
 
 export default async function NuevoTorneoPage(props: NuevoTorneoPageProps) {
@@ -28,7 +29,7 @@ export default async function NuevoTorneoPage(props: NuevoTorneoPageProps) {
   // de este organizador y estar libre). Si no se puede seguir unido a él, se dice en vez de abrir un torneo suelto.
   const nombreDelEvento = leerNombreDelEvento(searchParams.evento)
   const slugDelPrimero = nombreDelEvento ? searchParams.eventoCon : undefined
-  const [{ courses, drafts, tournaments, libresParaEvento }, primero] = await Promise.all([
+  const [{ courses, drafts, borradorEnBlancoId, tournaments, libresParaEvento, canchaHabitualId }, primero] = await Promise.all([
     fetchDatosDelNuevoTorneo(supabase, user.id),
     slugDelPrimero && nombreDelEvento ? fetchPrimerTorneoDelEvento(supabase, user.id, slugDelPrimero, nombreDelEvento) : Promise.resolve(null),
   ])
@@ -51,14 +52,16 @@ export default async function NuevoTorneoPage(props: NuevoTorneoPageProps) {
   return (
     <TournamentDraftEditor
       // Pasar de un torneo del evento al siguiente (o entrar y salir del evento) es la misma ruta: el editor se monta
-      // de nuevo para arrancar limpio, con su pantalla de inicio, en vez de seguir sobre el borrador ya convertido.
+      // de nuevo para arrancar limpio en vez de seguir sobre el borrador ya convertido.
       key={evento ? `${evento.paso}:${evento.nombre}` : 'suelto'}
       userId={user.id}
       courses={courses}
       existingDrafts={drafts}
       recentTournaments={tournaments}
       libresParaEvento={libresParaEvento}
+      canchaHabitualId={canchaHabitualId}
       initialDraftId={searchParams.draft}
+      arranque={arranqueDeLaPagina({ draft: searchParams.draft, repetir: searchParams.repetir, evento, borradorEnBlancoId })}
       evento={evento}
     />
   )

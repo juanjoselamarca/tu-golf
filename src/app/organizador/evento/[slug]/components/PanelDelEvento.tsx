@@ -50,7 +50,7 @@ export function PanelDelEvento({ evento }: { evento: Datos }) {
   }
 
   return (
-    <div style={{ paddingBottom: 'calc(60px + env(safe-area-inset-bottom, 0px))', background: 'var(--bg)' }} data-testid="panel-del-evento">
+    <div style={{ paddingBottom: 'calc(44px + env(safe-area-inset-bottom, 0px))', background: 'var(--bg)' }} data-testid="panel-del-evento">
       <PortadaDosFormatos
         evento={portada}
         ahora={new Date()}

@@ -126,23 +126,40 @@ export function puntosPorEmpate(valor: unknown): number {
   return repartir('empate', valorDeMatch(valor)).A
 }
 
+/** Estado de un match de match play leído del motor, sin adjudicación ni lados de copa. */
+export interface EstadoDelMatch {
+  estado: EstadoMatchDeCopa
+  /**
+   * Cerrado o por cerrar: quién lo ganó en la tarjeta ('a' / 'b' = primera / segunda fila del `MatchResult`;
+   * 'empate' = AS al último hoyo). En juego: quién va arriba ('empate' = AS). Sin empezar o sin terminar: null.
+   */
+  arriba: 'a' | 'b' | 'empate' | null
+}
+
+/**
+ * Estado de un match desde su `MatchResult` y su tarjeta. FUENTE ÚNICA de «terminado / por cerrar / sin terminar»
+ * para la copa (`puntosDeMatchDeCopa`) y la llave (`ganadorDelMatchJugado`).
+ * - `tarjetaCerrada === true` con el match sin terminar → 'sin_terminar' (lo adjudica el comité).
+ * - Terminado con `tarjetaCerrada === false` → 'por_cerrar' (virtual); sin el dato (undefined) se toma como cerrada.
+ */
+export function estadoDelMatch(resultado: MatchResult | null, tarjetaCerrada?: boolean): EstadoDelMatch {
+  if (resultado != null && !resultado.isFinished && tarjetaCerrada === true) return { estado: 'sin_terminar', arriba: null }
+  if (resultado == null || (!resultado.isFinished && resultado.holesPlayed === 0)) return { estado: 'sin_empezar', arriba: null }
+  if (resultado.isFinished) {
+    return { estado: tarjetaCerrada === false ? 'por_cerrar' : 'cerrado', arriba: resultado.winner ?? 'empate' }
+  }
+  return { estado: 'en_juego', arriba: resultado.state === 0 ? 'empate' : resultado.state > 0 ? 'a' : 'b' }
+}
+
 /** Estado de un match dentro de la copa y los puntos que aporta a cada lado. */
 export function puntosDeMatchDeCopa(match: MatchDeCopa): PuntosDeMatchDeCopa {
-  const { ladoDeA, resultado, adjudicado } = match
+  const { ladoDeA, adjudicado } = match
   const valor = valorDeMatch(match.valor ?? VALOR_DE_MATCH_POR_DEFECTO)
   if (adjudicado != null) return { estado: 'cerrado', puntos: repartir(adjudicado, valor) }
-  if (resultado != null && !resultado.isFinished && match.tarjetaCerrada === true) {
-    return { estado: 'sin_terminar', puntos: { A: 0, B: 0 } }
-  }
-  if (resultado == null || (!resultado.isFinished && resultado.holesPlayed === 0)) {
-    return { estado: 'sin_empezar', puntos: { A: 0, B: 0 } }
-  }
-  if (resultado.isFinished) {
-    const ganador = resultado.winner == null ? 'empate' : resultado.winner === 'a' ? ladoDeA : otroLado(ladoDeA)
-    return { estado: match.tarjetaCerrada === false ? 'por_cerrar' : 'cerrado', puntos: repartir(ganador, valor) }
-  }
-  const va = resultado.state === 0 ? 'empate' : resultado.state > 0 ? ladoDeA : otroLado(ladoDeA)
-  return { estado: 'en_juego', puntos: repartir(va, valor) }
+  const { estado, arriba } = estadoDelMatch(match.resultado, match.tarjetaCerrada)
+  if (arriba == null) return { estado, puntos: { A: 0, B: 0 } }
+  const lado = arriba === 'empate' ? 'empate' : arriba === 'a' ? ladoDeA : otroLado(ladoDeA)
+  return { estado, puntos: repartir(lado, valor) }
 }
 
 export function calcularCopaMatchPlay(matches: readonly MatchDeCopa[]): MarcadorDeCopa {

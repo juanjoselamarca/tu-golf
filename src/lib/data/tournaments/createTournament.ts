@@ -9,9 +9,14 @@
 // mapeo acá garantiza que el contrato quede cubierto por test y no se vuelva
 // a romper en silencio.
 
+import { tablaParaGuardar } from '@/golf/formats/tabla-stableford'
+import type { TablaStableford } from '@/golf/core/stableford-score'
 import type { TeamConfig, TournamentConfig } from '@/lib/draft/types'
 import { hcpPctEfectivo } from '@/golf/core/playing-handicap'
 import { hoyoDeSalidaEfectivo, type HoyoDeSalidaDelTorneo } from '@/golf/torneo/tarjeta-del-grupo'
+import { primeraSalidaElegida } from '@/golf/torneo/salidas'
+import { isMatchPlayFormat } from '@/golf/formats'
+import { juegaConLlave, MODO_LLAVE, modoDeMatchPlayEfectivo } from '@/lib/draft/modos-de-match-play'
 
 /** Alfabeto sin 0/O/1/I para que el código se dicte por teléfono sin ambigüedad. */
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
@@ -61,6 +66,23 @@ export interface TournamentInsertRow {
   description: string | null
   /** Handicap de juego (% del course handicap), ya pasado por `hcpPctEfectivo`. */
   hcp_pct: number
+  /**
+   * «Primera salida» («HH:MM») o null. Columna nueva (20261218120000): `publishTournamentFromConfig` reintenta sin ella
+   * si la base todavía no la tiene.
+   */
+  first_tee_time: string | null
+  /**
+   * Puntos Stableford propios (`tablaParaGuardar`, 20261219120000). Solo viaja cuando hay tabla propia: con la oficial
+   * la columna no se nombra, así publicar funciona igual en una base que todavía no la tiene. Con tabla propia y sin la
+   * columna, `insertarTorneoTolerante` NO la quita (el torneo puntuaría con la oficial): devuelve el error.
+   */
+  stableford_points?: TablaStableford
+  /**
+   * Llave de eliminación directa (`tournaments.bracket_mode`, 20261220120000). Solo viaja con llave: uno contra uno es
+   * NULL y la columna no se nombra, así publicar funciona igual en una base que todavía no la tiene. Con llave y sin la
+   * columna, `insertarTorneoTolerante` NO la quita (se jugaría sin llave): devuelve el error.
+   */
+  bracket_mode?: typeof MODO_LLAVE
 }
 
 export interface MapTournamentMeta {
@@ -127,5 +149,20 @@ export function mapTournamentForInsert(
     // Se persiste el % EFECTIVO: un scramble o un torneo gross guardan 100 aunque
     // el borrador traiga otro valor, así la columna nunca dice algo que no se juega.
     hcp_pct: hcpPctEfectivo({ formato: config.format, modo: config.modo, hcpPct: config.hcp_pct }),
+    first_tee_time: primeraSalidaElegida(config.first_tee_time),
+    ...conTablaStableford(config),
+    ...conModoDeLlave(config),
   }
+}
+
+/** `{ bracket_mode }` si el borrador es match play con llave (`modoDeMatchPlayEfectivo`: con el flag apagado, nunca). */
+function conModoDeLlave(config: TournamentConfig): { bracket_mode?: typeof MODO_LLAVE } {
+  if (!isMatchPlayFormat(config.format)) return {}
+  return juegaConLlave(modoDeMatchPlayEfectivo(config.match_play_config?.bracket_mode)) ? { bracket_mode: MODO_LLAVE } : {}
+}
+
+/** `{ stableford_points }` si el borrador juega con puntos propios; `{}` con la oficial. Lanza si la propia es inválida. */
+function conTablaStableford(config: TournamentConfig): { stableford_points?: TablaStableford } {
+  const tabla = tablaParaGuardar(config)
+  return tabla ? { stableford_points: tabla } : {}
 }

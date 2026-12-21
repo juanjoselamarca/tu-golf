@@ -61,6 +61,10 @@ function countbackSegments(holeCount: number): [number, number][] {
     .map((k) => [holeCount - k + 1, holeCount] as [number, number])
 }
 
+/** Anotaciones que el motor pega al nombre (`rank-entries`): quedan empatados o el countback los separó. */
+export const ANOTACION_EMPATE = '(empate)'
+export const ANOTACION_DESEMPATE = '(desempate)'
+
 /**
  * El desempate del motor en palabras, para la línea de la tabla que muestra dos scores iguales en posiciones
  * distintas. Sale de los MISMOS segmentos que `compareCountback` (si cambia el motor, cambia el texto):
@@ -160,7 +164,7 @@ export function applyCountback(
       name: p.name,
       primaryScore: p.primaryScore,
       resolvedByCountback: wasResolved,
-      annotation: wasResolved ? '(desempate)' : stillTied ? '(empate)' : '',
+      annotation: wasResolved ? ANOTACION_DESEMPATE : stillTied ? ANOTACION_EMPATE : '',
       subgrupo,
     }
   })

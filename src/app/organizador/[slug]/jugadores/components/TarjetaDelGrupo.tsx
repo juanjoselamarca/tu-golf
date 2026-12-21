@@ -7,7 +7,7 @@ import type { LadoDeLaCopa } from '@/lib/data/tournaments/copa'
 import { ordenarPorEquipo } from '@/golf/torneo/orden-por-equipo'
 import { textoDeLaVentaja, ventajaDelMatch } from '@/golf/torneo/ventaja-del-match'
 import { horaDeSalidaEnChile } from '@/lib/fecha-chile'
-import { aprobadosEnElGrupo, grupoLleno, textoSinEquipo, type CandidatosDeUnEquipo } from '../hooks/candidatosPorEquipo'
+import { aprobadosEnElGrupo, grupoLleno, textoSinEquipo, type CandidatosDeUnEquipo, type TrioDelGrupo } from '../hooks/candidatosPorEquipo'
 import { grupoConJuego } from '../hooks/useGroups'
 import type { AnotadorDeGrupos } from '../hooks/useAnotadorDeGrupos'
 import type { GuardarHandicap, HandicapDePareja } from '../hooks/useHandicapDeParejas'
@@ -56,6 +56,8 @@ interface Props {
   teamSize: number
   /** Máximo de jugadores del grupo (`maxJugadoresDelGrupo`); null = sin tope. */
   capacidad: number | null
+  /** El trío de un scramble de parejas (`trioDeLosGrupos`); `sin_hcp`: le falta su HCP a mano. */
+  trio?: TrioDelGrupo
   /** Copa por equipos; null = no es copa (sin equipo en la fila). */
   copa?: CopaDeLaTarjeta | null
   /** Inscritos aprobados (ids). Cuentan como el inicio: un pendiente no ocupa cupo y se marca. Sin dato, todos. */
@@ -81,13 +83,17 @@ interface Props {
 
 /** La tarjeta de un grupo (match o equipo) en el paso Grupos: cabecera, jugadores, agregar, anotador y hándicap. */
 export function TarjetaDelGrupo({
-  g, noun, isTeam, teamSize, capacidad, copa = null, aprobados, hayAprobados, tournamentStatus, notaGruposFijos, horaEditable,
+  g, noun, isTeam, teamSize, capacidad, trio = null, copa = null, aprobados, hayAprobados, tournamentStatus, notaGruposFijos, horaEditable,
   onSetTeeTime, onRenameGroup, onDeleteGroup, anotador, handicapDeParejas, asignacion, onTocarJugador = null, hcpDeJuego = null,
 }: Props) {
   const aprobado = (playerId: string) => !aprobados || aprobados.has(playerId)
   const enElGrupo = aprobadosEnElGrupo(g, aprobado)
   const lleno = grupoLleno(g, aprobado, capacidad)
-  const completo = enElGrupo === teamSize
+  // El trío de un scramble de parejas (su tope es 3, `capacidadDeLosGrupos`) está completo de a 3: «3/3», no «3/2».
+  const completo = enElGrupo === teamSize || (capacidad != null && enElGrupo > teamSize && enElGrupo <= capacidad)
+  const esperados = completo ? enElGrupo : teamSize
+  // Trío con % personalizados y sin HCP a mano: lo que falta es su HCP, no un jugador menos.
+  const faltaHcpDelTrio = isTeam && trio === 'sin_hcp'
   const moviendo = asignacion?.moviendo ?? false
   const salida = anotador?.salidaDe.get(g.id) ?? null
   const candidatos = asignacion?.candidatos ?? []
@@ -158,7 +164,7 @@ export function TarjetaDelGrupo({
       <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px', marginBottom: '10px' }}>
         {isTeam && (
           <span
-            title={completo ? 'Completo' : `Debería tener ${teamSize} jugadores`}
+            title={faltaHcpDelTrio ? 'Falta el HCP del equipo: fíjalo a mano' : completo ? 'Completo' : `Debería tener ${esperados} jugadores`}
             style={{
               fontSize: '13px', fontWeight: 700, padding: '1px 7px', borderRadius: '10px', flexShrink: 0,
               // Sin relleno: el verde y el oro como texto cumplen AA sobre --bg (4,8:1), no sobre su tinte (4,35 y 4,26).
@@ -167,7 +173,7 @@ export function TarjetaDelGrupo({
               border: `1px solid ${completo ? 'rgba(34,197,94,0.3)' : 'var(--border-md)'}`,
             }}
           >
-            {enElGrupo}/{teamSize}
+            {faltaHcpDelTrio ? `${enElGrupo}/${enElGrupo} · falta HCP` : `${enElGrupo}/${esperados}`}
           </span>
         )}
         {horaEditable ? (
@@ -244,8 +250,10 @@ export function TarjetaDelGrupo({
           </div>
         )
       )}
-      {anotador && g.players.length > 0 && salida && salida.primero.id !== g.id ? (
-        // Uno por salida: el selector está en el primer grupo de la salida; este dice quién la anota.
+      {anotador && g.players.length > 0 && salida && salida.primero.id !== g.id
+        && (g.anotador_user_id ?? null) === salida.primero.anotadorUserId ? (
+        // Uno por salida: el selector está en el primer grupo de la salida; este dice quién la anota. Si no comparte su
+        // anotador (llegó después a la salida), lleva su propio selector: elegir escribe en toda la salida.
         <AnotadorDeLaSalida
           grupoId={g.id}
           primero={salida.primero.nombre}
@@ -280,6 +288,7 @@ export function TarjetaDelGrupo({
           pareja={handicapDeParejas.parejas.get(g.id)}
           editable={handicapDeParejas.editable && !handicapDeParejas.errorLectura && g.ronda_libre_id == null}
           guardar={handicapDeParejas.guardar}
+          jugadores={enElGrupo}
         />
       )}
       <ConfirmModal

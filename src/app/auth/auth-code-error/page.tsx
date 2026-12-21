@@ -24,7 +24,7 @@ export default async function AuthCodeErrorPage({
   return (
     <div style={{
       display: 'flex', flexDirection: 'column', alignItems: 'center',
-      justifyContent: 'center', minHeight: '100vh', padding: '0 24px', textAlign: 'center',
+      justifyContent: 'center', flex: '1 0 auto', padding: '0 24px', textAlign: 'center',
       background: 'var(--bg)', color: 'var(--text)',
     }}>
       <div style={{ maxWidth: '360px', width: '100%' }}>

@@ -1,6 +1,5 @@
 import type { CapacityInfo } from '@/lib/data/tournaments/enrollPlayer'
-import { motivoNoInscribible } from '@/golf/tournament-status'
-import type { JoinInfoTournament } from '@/lib/data/tournaments/joinFlow'
+import type { MotivoNoInscribible } from '@/golf/tournament-status'
 import { AvisoInscripcion, AvisoInscripcionesCerradas, AvisoTorneoCompleto, LinkVerLeaderboard } from './AvisoInscripcion'
 import type { TeeDelInvitado } from '@/components/torneo/SelectorTeeInvitado'
 import { FormInvitado } from './FormInvitado'
@@ -20,9 +19,26 @@ export const COPY_ACCESO_PERDIDO = {
   detalle: 'Este teléfono perdió el acceso a tu tarjeta. Pídele al organizador que anote tus golpes.',
 } as const
 
+export type QueVeElInvitado = 'acceso-perdido' | 'cerrado' | 'completo' | 'formulario'
+
+/**
+ * FUENTE ÚNICA de la cascada de arriba (pura): la usan el componente (qué pinta) y la página (dónde lo pone: un aviso va
+ * entre la cabeza y la tabla; el formulario, bajo la tabla). `motivoCerrado` es `motivoNoInscribible` del torneo.
+ */
+export function queVeElInvitado(args: {
+  accesoPerdido: boolean
+  motivoCerrado: MotivoNoInscribible | null
+  capacity: CapacityInfo | null
+}): QueVeElInvitado {
+  if (args.accesoPerdido) return 'acceso-perdido'
+  if (args.motivoCerrado) return 'cerrado'
+  if (args.capacity?.full) return 'completo'
+  return 'formulario'
+}
+
 export function InscripcionSinSesion({
   slug,
-  tournament,
+  motivoCerrado,
   capacity,
   guestName,
   onGuestName,
@@ -31,11 +47,13 @@ export function InscripcionSinSesion({
   teeDelInvitado,
   guestJoining,
   accesoPerdido = false,
+  error = null,
   onJoin,
   onReintentar,
 }: {
   slug: string
-  tournament: JoinInfoTournament
+  /** `motivoNoInscribible` del torneo (lo calcula la página una vez, con la misma fecha para todo). */
+  motivoCerrado: MotivoNoInscribible | null
   capacity: CapacityInfo | null
   guestName: string
   onGuestName: (v: string) => void
@@ -44,21 +62,23 @@ export function InscripcionSinSesion({
   teeDelInvitado: TeeDelInvitado
   guestJoining: boolean
   accesoPerdido?: boolean
+  /** Error de la inscripción del invitado: lo pinta el formulario, sobre su botón. */
+  error?: string | null
   onJoin: () => void
   onReintentar: () => void
 }) {
-  if (accesoPerdido) {
+  const vista = queVeElInvitado({ accesoPerdido, motivoCerrado, capacity })
+  if (vista === 'acceso-perdido') {
     return (
       <AvisoInscripcion titulo={COPY_ACCESO_PERDIDO.titulo} detalle={COPY_ACCESO_PERDIDO.detalle}>
         <LinkVerLeaderboard slug={slug} />
       </AvisoInscripcion>
     )
   }
-  const motivo = motivoNoInscribible(tournament, new Date())
-  if (motivo) {
-    return <AvisoInscripcionesCerradas motivo={motivo} slug={slug} onRevisar={onReintentar} />
+  if (vista === 'cerrado' && motivoCerrado) {
+    return <AvisoInscripcionesCerradas motivo={motivoCerrado} slug={slug} onRevisar={onReintentar} />
   }
-  if (capacity?.full) {
+  if (vista === 'completo' && capacity) {
     return <AvisoTorneoCompleto capacity={capacity} slug={slug} />
   }
   return (
@@ -70,6 +90,7 @@ export function InscripcionSinSesion({
       onGuestHandicap={onGuestHandicap}
       teeDelInvitado={teeDelInvitado}
       guestJoining={guestJoining}
+      error={error}
       onJoin={onJoin}
     />
   )

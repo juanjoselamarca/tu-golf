@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react'
 import type { ScorerTheme } from '@/components/ronda/scorer-theme'
 import { ANCHO_BOTON_FILA, DENSIDAD_SCORER } from '@/components/ronda/scorer-densidad'
-import { AvisoSegundoToque, ControlesDeGolpes } from './ControlesDeGolpes'
+import { ControlesDeGolpes } from './ControlesDeGolpes'
 import { ANCHO_NUMERO_COMPACTO } from './MarcasDelNumeroDelHoyo'
 
 /** Un golpe de ventaja en el hoyo junto al nombre: el mismo punto dorado (texto AA) que la fila del match de la copa. */
@@ -71,7 +71,7 @@ export function RotuloAbreviable({ largo, corto }: { largo: string; corto?: stri
  * La línea de detalle guarda su alto aunque esté vacía: el primer toque no empuja las filas de abajo bajo el dedo.
  */
 export function FilaDeAnotacion({
-  nombre, golpesQueRecibe, detalle, debajo, numero, golpes, sinGolpesQueAnotar, resaltado, pending, onChange,
+  nombre, golpesQueRecibe, detalle, debajo, numero, golpes, sinGolpesQueAnotar, resaltado, onChange,
   despues, anchoBoton = ANCHO_BOTON_FILA, accion, dio = false, theme,
 }: {
   nombre: string
@@ -86,7 +86,6 @@ export function FilaDeAnotacion({
   golpes: number | undefined
   sinGolpesQueAnotar: boolean
   resaltado: boolean
-  pending: boolean
   onChange: (delta: number) => void
   /** Tecla extra a la derecha del + (Skins: la X). */
   despues?: ReactNode
@@ -98,7 +97,6 @@ export function FilaDeAnotacion({
 }) {
   return (
     <>
-      {pending && <AvisoSegundoToque />}
       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
         <div style={{ flex: 1, minWidth: 0, opacity: dio ? 0.55 : 1 }}>
           {/* Nombre y puntos de golpe, hermanos en una fila (como `FilaDeJugadorDelMatch`): el nombre, hasta dos líneas
@@ -129,7 +127,7 @@ export function FilaDeAnotacion({
           </div>
         ) : (
           <ControlesDeGolpes
-            golpes={golpes} sinGolpesQueAnotar={sinGolpesQueAnotar} resaltado={resaltado} pending={pending} onChange={onChange}
+            golpes={golpes} sinGolpesQueAnotar={sinGolpesQueAnotar} resaltado={resaltado} onChange={onChange}
             theme={theme} estilo={{ gap: '4px', flex: '0 0 auto' }} anchoBoton={anchoBoton} despues={despues}
           >
             {numero}

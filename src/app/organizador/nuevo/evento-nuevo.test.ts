@@ -20,6 +20,7 @@ const RYDER = {
   hole_count: 9 as const,
   hoyo_inicio: 1,
   formato_juego: 'match_play',
+  format: null,
 }
 
 describe('nombreDelEvento', () => {
