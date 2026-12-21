@@ -9,10 +9,10 @@ import { Radio, Flag } from '@/components/icons'
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
 import { trackPageView } from '@/lib/analytics'
 import { FollowRoundButton } from '@/components/ronda/FollowRoundButton'
-import { cleanupFollowedRounds } from '@/lib/round-notifications'
-import { chipDeFormato, filasDeLaTarjeta, publicaPuntos, scoreDeLaFila } from '@/lib/ronda/feed-en-vivo'
+import { cleanupFollowedRounds, dropRoundsStoppedFromNotifications } from '@/lib/round-notifications'
+import { chipDeFormato, filasDeLaTarjeta, publicaPuntos, scoreDeLaFila, separarPorTorneo } from '@/lib/ronda/feed-en-vivo'
+import { TorneoEnVivoCard } from './components/TorneoEnVivoCard'
 import { esPrimerLugar } from '@/golf/core/posiciones'
-import { ALTO_NAVBAR_PX } from '@/lib/constants'
 
 /** Fila de la tarjeta: un jugador, o un equipo en scramble/foursome (el puntaje es del equipo). */
 interface JugadorEnVivo {
@@ -39,12 +39,16 @@ interface RondaEnVivo {
   formato_juego: string
   /** false en Stableford neto: el feed público es "solo bruto" (decisión 08-oct). */
   muestra_puntos?: boolean
-  /** true en una ronda NETO: lo que llega es la clasificación bruta, y la tarjeta lo dice (chip "· bruto", "Gross +7"). */
+  /** true en una ronda NETO: lo que llega es la clasificación bruta, y la tarjeta lo dice (chip "Stroke Play Neto · en gross", "Gross +7"). */
   clasificacion_bruta?: boolean
   jugadores: JugadorEnVivo[]
   maxHolesCompleted: number
+  /** Hoyos que cerró todo el grupo: el «Thru» del aviso al seguir la ronda. */
+  hoyosCerrados: number
   /** Personas en la ronda (no filas): en un scramble de 2 equipos sigue siendo 4. */
   totalJugadores: number
+  /** El torneo de la ronda (null = ronda libre): las de un torneo van juntas en una tarjeta. */
+  torneo?: { slug: string; nombre: string; formato?: string | null } | null
 }
 
 export default function EnVivoPage() {
@@ -86,6 +90,8 @@ export default function EnVivoPage() {
     }
   }, [])
 
+  useEffect(() => dropRoundsStoppedFromNotifications(), [])
+
   // Track page view (auth comes from useAuth — no extra getSession needed)
   useEffect(() => {
     const supabase = createClient()
@@ -112,6 +118,10 @@ export default function EnVivoPage() {
     return () => clearTimeout(t)
   }, [busqueda, cargarFeed])
 
+  // Una tarjeta por torneo (sus matches juntos) y una por ronda libre: es lo que el espectador cuenta como «activas».
+  const { torneos, sueltas } = separarPorTorneo(rondas)
+  const tarjetas = torneos.length + sueltas.length
+
   const tiempoRelativo = (instante: string) => {
     const diff = Date.now() - new Date(instante).getTime()
     const mins = Math.floor(diff / 60000)
@@ -122,10 +132,10 @@ export default function EnVivoPage() {
   }
 
   return (
-    <div style={{ background: 'var(--bg)', minHeight: '100dvh', padding: '0 0 100px' }}>
+    <div style={{ background: 'var(--bg)', flex: '1 0 auto', padding: '0 0 44px' }}>
       {/* Header sticky */}
       <div style={{
-        position: 'sticky', top: ALTO_NAVBAR_PX, zIndex: 40,
+        position: 'sticky', top: 'var(--navbar-height)', zIndex: 40,
         background: 'var(--bg-surface)', backdropFilter: 'blur(12px)',
         padding: '16px 16px 12px',
         borderBottom: '1px solid var(--border)',
@@ -149,7 +159,7 @@ export default function EnVivoPage() {
               letterSpacing: '0.08em', padding: '2px 8px', borderRadius: '4px',
               background: 'rgba(74,222,128,0.15)', color: 'var(--status-live-fg)',
               border: '1px solid rgba(74,222,128,0.3)',
-            }}>{rondas.length} ACTIVA{rondas.length > 1 ? 'S' : ''}</span>
+            }}>{tarjetas} ACTIVA{tarjetas > 1 ? 'S' : ''}</span>
           )}
         </div>
 
@@ -207,30 +217,24 @@ export default function EnVivoPage() {
             }}>
               Las rondas activas aparecen aquí en tiempo real.
             </p>
-            {isLoggedIn ? (
+            {isLoggedIn && (
               <Link href="/ronda-libre/nueva" style={{
                 display: 'inline-block', padding: '14px 28px',
                 background: 'var(--brand)', color: 'var(--brand-dark)',
                 borderRadius: '10px', fontSize: '15px', fontWeight: 700,
                 textDecoration: 'none',
               }}>Crea una ronda y empieza a jugar →</Link>
-            ) : (
-              <Link href="/register" style={{
-                display: 'inline-block', padding: '14px 28px',
-                background: 'var(--brand)', color: 'var(--brand-dark)',
-                borderRadius: '10px', fontSize: '15px', fontWeight: 700,
-                textDecoration: 'none',
-              }}>Crear cuenta — es gratis →</Link>
             )}
           </div>
         ) : (
           /* Rondas activas — agrupadas por cancha (H15: evita duplicación del header de club) */
           <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+            {torneos.map(t => <TorneoEnVivoCard key={t.slug} torneo={t} haceCuanto={tiempoRelativo(t.inicio)} />)}
             {(() => {
               // Agrupa rondas manteniendo orden del feed (rondas ya vienen ordenadas por recencia)
               const orderedCourses: string[] = []
               const byCourse = new Map<string, RondaEnVivo[]>()
-              rondas.forEach(r => {
+              sueltas.forEach(r => {
                 const key = r.course_name
                 if (!byCourse.has(key)) {
                   byCourse.set(key, [])
@@ -343,6 +347,8 @@ export default function EnVivoPage() {
                           totalHoles: j.totalHoles,
                         }))}
                         totalHoles={ronda.holes}
+                        hoyosCerrados={ronda.hoyosCerrados}
+                        formato={ronda.formato_juego}
                       />
                     </div>
                   </div>
@@ -422,25 +428,6 @@ export default function EnVivoPage() {
                 )
               })
             })()}
-          </div>
-        )}
-
-        {/* CTA para no registrados */}
-        {!isLoggedIn && rondas.length > 0 && (
-          <div style={{
-            marginTop: '20px', padding: '16px',
-            // Fondo ≤0.08 (no --gold-soft, 0.18): el link --brand-on-bg queda en 4.52:1 sobre
-            // --bg en claro, justo sobre AA. Subir el alpha lo hace fallar.
-            background: 'rgba(196,153,42,0.08)', border: '1px solid var(--border-md)',
-            borderRadius: '14px', textAlign: 'center',
-          }}>
-            <p style={{ fontSize: '14px', fontWeight: 600, color: 'var(--text)', margin: '0 0 8px' }}>
-              Regístrate para ver scores completos
-            </p>
-            <Link href="/register" style={{
-              fontSize: '14px', fontWeight: 700, color: 'var(--brand-on-bg)',
-              textDecoration: 'none',
-            }}>Crear cuenta — es gratis →</Link>
           </div>
         )}
       </div>

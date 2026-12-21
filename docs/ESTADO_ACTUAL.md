@@ -1,15 +1,15 @@
 # TU GOLF — ESTADO ACTUAL
 
-> Auto-generado: 2026-10-02 | Commit: `9776dbb`
+> Auto-generado: 2026-12-19 | Commit: `a6f8a4e`
 
 ## Último deploy
 
-- **Commit:** `9776dbb` — fix(ceo): hallazgos de la revisión de Fable — candado por identidad, retoma vencida, cupo viejo, rescate de ramas, revert por PR, guard con pull_request_target, prompt por stdin
-- **Fecha:** 2026-10-01
-- **Branch:** chore/scheduler-v4-juanjo-claude (1711 commits total)
+- **Commit:** `a6f8a4e` — docs(crear-torneo-v4): entrega con pantallas junto a sus mockups, toques antes y después y lo que quedó fuera; B 27 justificado en el documento de toques
+- **Fecha:** 2026-12-19
+- **Branch:** chore/cierre-v4-claude (4378 commits total)
 - **URL:** https://golfersplus.vercel.app
 
-## Páginas en producción (56 páginas)
+## Páginas en producción (61 páginas)
 
 - `/admin/analytics`
 - `/admin/cerebro/fuentes`
@@ -28,6 +28,7 @@
 - `/admin/usuarios`
 - `/admin/usuarios/[id]`
 - `/auth/auth-code-error`
+- `/auth/nueva-contrasena`
 - `/coach`
 - `/coach/progreso`
 - `/coach/sesion/[id]`
@@ -35,14 +36,18 @@
 - `/demo`
 - `/demo/taiger`
 - `/en-vivo`
+- `/evento/[slug]`
 - `/importar`
 - `/indices`
 - `/leaderboard`
 - `/login`
+- `/organizador/evento/[slug]/foto`
+- `/organizador/evento/[slug]`
 - `/organizador/nuevo`
 - `/organizador`
 - `/organizador/[slug]/editar`
 - `/organizador/[slug]/jugadores`
+- `/organizador/[slug]`
 - `/organizador/[slug]/salida`
 - `/organizador/[slug]/scoring`
 - `/perfil/historial`
@@ -54,6 +59,7 @@
 - `/ranking`
 - `/recuperar`
 - `/reembolsos`
+- `/regalo/[clave]`
 - `/register`
 - `/ronda-libre/nueva`
 - `/ronda-libre/[codigo]`
@@ -65,7 +71,6 @@
 - `/torneo/[slug]/en-vivo`
 - `/torneo/[slug]`
 - `/torneo/[slug]/score`
-- `/torneo/[slug]/tv`
 - `/torneo/[slug]/unirse`
 
 ## Documentación del proyecto
@@ -87,25 +92,25 @@
 
 ---
 
-## 2026-10-01 · Scheduler nocturno v4: trabaja hasta que se acaba el cupo y después retoma
+## 2026-12-19 · Crear y preparar un torneo v4: rediseño cerrado (PR #1161 a #1198)
 
-**Problema.** La noche del 29→30-sep los 4 agentes fallaron por el límite de 5 h (16 lanzamientos
-quemados) y el deadman informó "4/4 OK". El 01-oct a las 05:26 un agente aplicó a prod migraciones
-de un PR sin mergear (#468 → hotfix #470). Además se descubrió que node resolvía `claude` a una copia
-WinGet congelada en 2.1.86: los agentes corrían con un CLI de marzo.
+**Problema.** Juanjo no veía al crear un torneo lo que había aprobado: el flujo vivía en una sola página larga, el panel
+no decía qué faltaba para iniciar con la misma regla que el servidor, y editar era otra pantalla con otras piezas. El
+17-dic aprobó 13 mockups (`docs/design-decisions/2026-12-17-crear-torneo-v4.md`) con la orden de respetarlos tal cual.
 
 **Solución.**
-- Cola persistente por noche (`scripts/ceo/state.mjs`). Límite de 5 h → el trabajo queda en pausa,
-  se registra una tarea de Windows con WakeToRun para el reset y el proceso termina (sobrevive a
-  suspensión y reinicios). Retoma sin tope fijo; "atascado" si se pausa 2 veces sin avanzar.
-- Cupo medido con `unifiedWindows` del CLI ≥2.1.286 (5 h y semanal exactos). Techo semanal
-  dinámico: 1 − 0,08 × días al reset (0,60 a 0,97), calibrado después con el uso real de Juanjo.
-  Semanal agotado → cola congelada; la noche siguiente retoma lo pausado primero.
-- Candados mecánicos: los agentes no reciben `SUPABASE_ACCESS_TOKEN`; `run-sql.mjs` pasa por un
-  proxy de solo lectura (`supabase_read_only_user`). El scheduler detiene en caliente
-  `--no-verify`, `--admin`, merge por API, auto-label `fable-reviewed`, cambios a la protección de
-  main, edición del guard y lectura del `.env.local` principal.
-- Guard `critical-zone-guard.yml` (pull_request_target) + lista única `.github/critical-zone-paths.txt`.
+- Crear en 3 pasos (Lo básico, Cancha, Cómo se juega) con primera salida (`first_tee_time`) y variantes por formato;
+  «Ver ejemplo» renderiza el leaderboard real con datos de ejemplo y un test de igualdad lo ata a la página pública.
+- Panel v4 y Revisar desde una sola fuente (`para-jugar.ts` ← `listaDeChequeoDeInicio` ← `motivoParaNoIniciar`): lo que
+  el panel marca como falta es exactamente lo que impide iniciar. Sin tee en neto WHS bloquea; en gross solo avisa.
+- Cancha con varios recorridos (Antigua / Nueva / Combinar), tee sugerido por equipo con borde punteado, matches y
+  equipos propuestos (lo mostrado es lo escrito), trío en Scramble de parejas, invitación pública v4.
+- Editar usa los 3 pasos como pestañas; un cambio que afecta a los inscritos abre la hoja de cambios con «Avisar a los N».
+- Puntos Stableford propios de punta a punta, y el board Stableford clasifica por puntos (antes, por golpes).
+- Orden: `JugadoresPanel.tsx` partido por pestaña, `CourseSelector.tsx` de 971 a 224 LOC.
+- Toques: A 11 · B 27 (+1 por «Traer» plegado, decisión de Juanjo) · C 6.
+- Revisión `revisor-fable` en cada PR con pantalla o zona crítica (APROBADO antes de cada merge).
+
 
 ---
 

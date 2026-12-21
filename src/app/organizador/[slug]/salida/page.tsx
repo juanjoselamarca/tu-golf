@@ -10,6 +10,8 @@ import { SITE_DOMAIN } from '@/lib/site-url'
 import { createClient } from '@/lib/supabase'
 import { copyToClipboard } from '@/lib/clipboard'
 import { captureError } from '@/lib/error-tracking'
+import { rutaPanelDelTorneo, TEXTO_VOLVER_AL_PANEL } from '@/golf/torneo/entrada-del-evento'
+import { horaDeSalidaEnChile } from '@/lib/fecha-chile'
 import {
   cargarHojaSalida,
   fechaHojaSalida,
@@ -76,7 +78,7 @@ export default function HojaSalidaPage() {
   const handlePrint = () => window.print()
 
   return (
-    <div style={{ maxWidth: '600px', margin: '0 auto', padding: '24px 16px 100px' }}>
+    <div style={{ maxWidth: '600px', margin: '0 auto', padding: '24px 16px 44px' }}>
       {/* Print stylesheet */}
       <style>{`
         @media print {
@@ -105,7 +107,7 @@ export default function HojaSalidaPage() {
         )}
       </div>
 
-      <Link href={`/organizador/${slug}/jugadores`} data-no-print="" style={{ color: 'var(--text-2)', fontSize: '13px', textDecoration: 'none', marginBottom: '16px', display: 'inline-block' }}>&larr; Volver</Link>
+      <Link href={rutaPanelDelTorneo(slug)} data-no-print="" style={{ color: 'var(--text-2)', fontSize: '14px', textDecoration: 'none', marginBottom: '8px', display: 'inline-flex', alignItems: 'center', minHeight: '44px' }}>{TEXTO_VOLVER_AL_PANEL}</Link>
 
       {/* Header */}
       <div style={{ marginBottom: '24px' }} data-no-print="">
@@ -151,7 +153,7 @@ export default function HojaSalidaPage() {
             <span style={{ fontSize: '15px', fontWeight: 600, color: 'var(--text)' }}>{g.name}</span>
             {g.tee_time && (
               <span style={{ fontSize: '13px', color: 'var(--brand-on-bg)', fontFamily: 'var(--font-dm-mono, "DM Mono", monospace)' }}>
-                {new Date(g.tee_time).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' })}
+                {horaDeSalidaEnChile(g.tee_time)}
               </span>
             )}
           </div>

@@ -27,12 +27,15 @@ import {
 import { normalizedStrokeIndexByHole } from '@/golf/core/stroke-index'
 import { INDEX_WINDOW_COLUMNS, type IndexWindowRound } from '@/golf/core/index-window'
 import { courseHandicapDeLaCancha, resolverCourseData } from '@/golf/core/course-handicap'
+import { mitadJugada, primerHoyoDeLaMitad } from '@/golf/core/hoyos-jugados'
 import { hoyosDeLaVuelta, type HoyoDeCatalogo } from '@/golf/courses/vueltas'
 import { normalizeParPerHole } from '@/golf/coach/hole-pars'
 import { isSharedBallFormat } from '@/golf/formats'
 import { captureError } from '@/lib/error-tracking'
-import { ratingsDe9DelDiferencial } from '@/lib/indice-golfers'
+import { courseHcpDeLosRatings } from '@/golf/ronda-libre/ficha-del-jugador'
 import { fetchHoyosDeLaRonda } from './course-holes'
+import { IMPORT_SOURCE_FEDEGOLF } from './historical-rounds-filters'
+import { tieneNumerosDeHoyoUnicos } from '@/golf/core/holes'
 
 /** Columnas de `historical_rounds` que necesita `grossAjustadoDeFila`. */
 export const COLS_AJUSTE_WHS = 'course_id, tee_color, holes_played, scores, par_per_hole, metadata, formato_juego, import_source'
@@ -223,7 +226,7 @@ export async function grossAjustadoDeFila(
   fila: FilaParaAjuste,
   opts: OpcionesAjusteFila,
 ): Promise<GrossAjustadoDeFila | null> {
-  if (fila.import_source === 'fedegolf') return null
+  if (fila.import_source === IMPORT_SOURCE_FEDEGOLF) return null
   if (isSharedBallFormat(fila.formato_juego)) return null
   if (!Array.isArray(fila.scores) || fila.scores.length === 0) return null
 
@@ -367,7 +370,7 @@ export function catalogoPorHoyo(
   hoyosTarjeta: readonly number[],
 ): { pares: Record<number, number>; si: Record<number, number> } | null {
   if (filas.length === 0 || hoyosTarjeta.length === 0) return null
-  if (new Set(filas.map(f => f.numero)).size !== filas.length) return null
+  if (!tieneNumerosDeHoyoUnicos(filas)) return null
   const porNumero = new Map(filas.map(f => [f.numero, f]))
   const vuelta = hoyosDeLaVuelta(filas, Math.max(...hoyosTarjeta))
   const pares: Record<number, number> = {}
@@ -403,11 +406,7 @@ async function courseHcpDeLaFila(
     // Sin par conocido no hay CH (no se inventa el par): tope sin índice.
     if (parTotal == null) return null
     // 9 hoyos: los mismos CR/slope de 9 que usa el diferencial (publicados o CR/2).
-    const r9 = ratingsDe9DelDiferencial(ratings.cr, ratings.slope, ratings.nineHoleRatings)
-    const cd = roundHoles <= 9
-      ? { slope: r9.slope9h, courseRating: r9.cr9h, par: parTotal, is9Hole: true }
-      : { slope: ratings.slope, courseRating: ratings.cr, par: parTotal }
-    return courseHandicapDeLaCancha(indice, cd, roundHoles)
+    return courseHcpDeLosRatings(indice, { cr: ratings.cr, slope: ratings.slope, nineHole: ratings.nineHoleRatings }, parTotal, roundHoles)
   }
   // Sin tee no se sabe de qué fila salen los ratings: buscar con '' sería
   // `ilike '%'` (un tee cualquiera de la cancha). Sin CH: tope par + 5.
@@ -416,8 +415,10 @@ async function courseHcpDeLaFila(
   try {
     const { course_id: courseId, tee_color: tee } = fila
     const recorridos = fila.metadata?.recorridos ?? null
-    courseData = await memo(cache, `cd|${courseId}|${tee}|${roundHoles}|${parTotal ?? ''}|${(recorridos ?? []).join(',')}`,
-      () => resolverCourseData(supabase as SupabaseClient, courseId, tee, roundHoles, parTotal, recorridos))
+    // 9 hoyos por la vuelta (10-18): ratings y par de la vuelta, no de la ida.
+    const hoyoInicio = primerHoyoDeLaMitad(mitadJugada(hoyos) ?? 'front')
+    courseData = await memo(cache, `cd|${courseId}|${tee}|${roundHoles}|${hoyoInicio}|${parTotal ?? ''}|${(recorridos ?? []).join(',')}`,
+      () => resolverCourseData(supabase as SupabaseClient, courseId, tee, roundHoles, parTotal, recorridos, { hoyoInicio }))
   } catch {
     return null
   }

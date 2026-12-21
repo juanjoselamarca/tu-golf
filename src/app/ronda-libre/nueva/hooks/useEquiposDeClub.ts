@@ -2,7 +2,14 @@
 
 import { useRef, useState } from 'react'
 import type { FormatoJuego, ModoJuego } from '@/golf/core/rules'
-import { MAX_EQUIPOS_DE_CLUB, adminModeDeEquiposDeClub, admiteEquiposDeClub, type QuienAnota } from '@/golf/ronda-libre/equipos-de-club'
+import {
+  MAX_EQUIPOS_DE_CLUB,
+  adminModeDeEquiposDeClub,
+  admiteEquiposDeClub,
+  handicapDeClubDesdeTexto,
+  textoDeHandicapDeClub,
+  type QuienAnota,
+} from '@/golf/ronda-libre/equipos-de-club'
 import { NOMBRE_EQUIPO_MAX, nombreDeEquipo, nombreVisibleDeEquipo } from '@/golf/ronda-libre/nombre-de-equipo'
 import type { EquipoDeClubAValidar } from '@/golf/ronda-libre/validar-nueva-ronda'
 import {
@@ -33,23 +40,6 @@ export interface EquipoDeClubDelFormulario {
 
 function jugadoresVacios(): string[] {
   return Array.from({ length: JUGADORES_POR_EQUIPO_CON_DRIVES }, () => '')
-}
-
-/**
- * Lo que el campo deja escribir: dígitos y un separador decimal (coma o punto), no más de 4 caracteres. Un
- * decimal se deja escribir a propósito: lo frena el validador con su frase («sin decimales») en vez de que el
- * campo se trague la coma y "8,5" quede como 85.
- */
-export function textoDeHandicapDeClub(crudo: string): string {
-  return crudo.replace(/[^0-9.,]/g, '').slice(0, 4)
-}
-
-/** El número escrito, o `null` si el campo está vacío. "8,5" → 8.5 (lo rechaza el validador: sin decimales). */
-export function handicapDeClubDesdeTexto(texto: string): number | null {
-  const limpio = texto.trim().replace(',', '.')
-  if (!limpio) return null
-  // "8,5,1" o "." no son un número: quedan NaN y el validador los rechaza por rango, igual que un decimal.
-  return Number(limpio)
 }
 
 /**

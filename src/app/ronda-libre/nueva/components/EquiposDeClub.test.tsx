@@ -86,16 +86,12 @@ describe('PasoJugadores — «Con jugadores» | «Solo equipos»', () => {
     expect((screen.getByLabelText('Equipo 1') as HTMLInputElement).placeholder).toBe('Equipo 1')
   })
 
-  it('el aviso es el del validador compartido y «Revisar» no avanza hasta que esté el hándicap', () => {
+  it('sin hándicap se puede seguir: el label dice que se pone después (bug 28-nov)', () => {
     const onSiguiente = vi.fn()
     render(<Paso onSiguiente={onSiguiente} />)
     fireEvent.click(soloEquipos())
-    expect(revisar().disabled).toBe(true)
-    expect(aviso().textContent).toBe('Escribe el hándicap de Equipo 1.')
-    // Solo falta completar: neutro (--text-2), no rojo de error con el paso recién abierto.
-    expect(aviso().style.color).toBe('var(--text-2)')
-    expect(aviso().style.fontSize).toBe('12px')
-    fireEvent.change(handicaps()[0], { target: { value: '8' } })
+    expect(screen.getByText('(puedes ponerlo después)')).toBeTruthy()
+    expect(handicaps()[0].value).toBe('')
     expect(revisar().disabled).toBe(false)
     fireEvent.click(revisar())
     expect(onSiguiente).toHaveBeenCalledTimes(1)
@@ -111,7 +107,6 @@ describe('PasoJugadores — «Con jugadores» | «Solo equipos»', () => {
     expect(aviso().style.color).toBe('var(--error-fg)')
     expect(aviso().style.fontSize).toBe('12px')
     expect(handicaps()[0].placeholder).toBe('0–18')
-    expect(screen.getByText('(0–18)')).toBeTruthy() // el rango también en el label
     fireEvent.change(handicaps()[0], { target: { value: '18' } })
     expect(handicaps()[0].getAttribute('aria-invalid')).toBeNull()
   })
@@ -189,6 +184,14 @@ describe('PasoConfirmar — equipos de club', () => {
       hayVariosTees={false} problema={null} creando={false} onEditar={vi.fn()} onCrear={vi.fn()}
     />,
   )
+
+  it('neto sin hándicap: «Sin HCP · lo pones después», nunca «HCP 0» (bug 28-nov)', () => {
+    pintar('neto', [{ nombre: 'Los Tigres', handicap: null }, { nombre: 'Los Pumas', handicap: 8 }])
+    expect(screen.getByText('Sin HCP')).toBeTruthy()
+    expect(screen.getByText('lo pones después')).toBeTruthy()
+    expect(screen.getByText('HCP 8')).toBeTruthy()
+    expect(screen.queryByText('HCP 0')).toBeNull()
+  })
 
   it('neto: «Scramble · Neto», «Equipos (3)» y cada equipo con su HCP del club', () => {
     pintar('neto', [{ nombre: 'Los Tigres', handicap: 8 }, { nombre: 'Los Pumas', handicap: 0 }, { nombre: 'Equipo 3', handicap: 12 }])

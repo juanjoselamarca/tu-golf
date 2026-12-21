@@ -9,8 +9,12 @@
  */
 
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { lanzarSiLecturaFallo, type ErrorDePostgrest } from '@/lib/red/lectura-fallida'
+import { captureError } from '@/lib/error-tracking'
 import { ratingEsCreible } from '@/golf/courses/rating-coherente'
-import type { MitadDeLaCancha } from '@/golf/core/hoyos-jugados'
+import { teeDeLaFichaPorNombre } from '@/lib/data/course-tees'
+import { sinRojoDeVarones } from '@/golf/courses/tee-solo-damas'
+import { mitadQueSeJuega, primerHoyoDeLaMitad, type MitadDeLaCancha } from '@/golf/core/hoyos-jugados'
 import { courseHandicap9hSinRedondear, courseHandicap18hSinRedondear, redondearHandicapWHS } from '@/golf/core/stroke-index'
 import {
   PAR_FALLBACK,
@@ -190,6 +194,12 @@ export function resolverCourseHandicapDisplay(
  *   consulta. La clave lleva la CANCHA además del tee: un torneo puede tener
  *   rondas en canchas distintas, y cachear sólo por tee devolvería el
  *   CourseData de la cancha equivocada.
+ * EXCEPCIÓN, las copas de 9 hoyos (Juanjo 8-dic, `hcpVisibleEnLosHoyosQueSeJuegan`): con `hoyosDelHcpVisible: 9`
+ * el número que se muestra es el course handicap de los 9 hoyos que se juegan, al 100 %, con el `courseData9h` con el
+ * que PUNTÚA la tarjeta (rating, slope y par de ese nueve): la MISMA llamada que arma `courseHcpCompletoMap`
+ * (`courseHandicapsDeRonda`), así lo visible y lo que reparte el motor no pueden separarse. Sin el campo, 18 (ronda
+ * libre y todo torneo fuera del alcance): lo decide `fetchHoyosDelHcpVisiblePorTarjeta`, nunca el que llama a mano.
+ *
  * @param cargar Inyectable porque hay dos clientes de Supabase: las pantallas
  *   de ronda libre corren en el browser y el board de torneo corre en el
  *   servidor con el cliente del request.
@@ -202,10 +212,13 @@ export async function resolverHandicapDisplayDeRonda(
     tee: string
     finalParTotal?: number
     tieneRecorridos: boolean
+    /** Escala del HCP visible de la tarjeta (`EscalaDelHcpVisible['hoyos']`); sin ella, 18. */
+    hoyosDelHcpVisible?: 9 | 18
   },
   cache18h: Map<string, CourseData | null>,
   cargar: CargadorDeCourseData = cargarCourseData,
 ): Promise<number> {
+  if (ronda.hoyosDelHcpVisible === 9) return resolverCourseHandicap(handicapIndex, courseData9h, 9)
   const courseData18h = await cargarCourseDataParaMostrar(courseData9h, ronda, cache18h, cargar)
   return resolverCourseHandicapDisplay(handicapIndex, courseData9h, courseData18h)
 }
@@ -280,17 +293,21 @@ async function resolveNineHolePar(
   supabase: SupabaseClient,
   courseId: string,
   parTotal: number | undefined,
+  siFalla: SiFallaLaLectura = () => {},
+  /** Hoyo de salida: 10 = el par de la vuelta (10-18), no el de la ida. */
+  hoyoInicio = 1,
 ): Promise<number> {
   // Si el caller ya pasó un par de 9 hoyos, es correcto: respetarlo.
   if (parTotal != null && !esEscalaDe18Hoyos(parTotal)) return parTotal
   // El caller pasó el par de 18 (o nada): derivar el par del front-9 real.
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('course_holes')
     .select('numero, par')
     .eq('course_id', courseId)
     .order('numero')
+  siFalla(error, 'los hoyos de la cancha')
   if (data && data.length > 0) {
-    const par9 = parDeLosHoyosJugados(data as Array<{ numero: number; par: number | null }>, 9)
+    const par9 = parDeLosHoyosJugados(data as Array<{ numero: number; par: number | null }>, 9, hoyoInicio)
     if (par9 > 0) return par9
   }
   // Sin datos de hoyos: mitad del par-18 si lo tenemos (aprox. simétrica), si no 36.
@@ -317,12 +334,20 @@ async function resolveNineHolePar(
  *
  * El corte a `roundHoles` es de acá y no de `hoyosDeLaVuelta`: esa devuelve la
  * cancha entera a propósito (una ronda de 9 puede jugar los hoyos 10-18).
+ *
+ * `hoyoInicio` (default 1): la ronda corta desde ese hoyo, en orden de juego. Un 9 por el 10 suma el par de 10-18
+ * (antes sumaba el de la ida). Con 1 es exactamente el corte de siempre. Si el catálogo no tiene ningún hoyo desde
+ * `hoyoInicio`, corta desde el primero (suma la ida) sin avisar: es un respaldo, no un caso válido. El inicio del
+ * torneo frena antes una salida por el 10 en una cancha sin los hoyos 10-18 (`motivoCanchaSinLosHoyosDeSalida`).
  */
 export function parDeLosHoyosJugados(
   holes: Array<{ numero: number; par: number | null }>,
   roundHoles: number,
+  hoyoInicio = 1,
 ): number {
-  const hoyos = hoyosDeLaVuelta(holes, roundHoles).slice(0, roundHoles)
+  const vuelta = hoyosDeLaVuelta(holes, roundHoles)
+  const desde = Math.max(0, vuelta.findIndex((h) => h.numero >= hoyoInicio))
+  const hoyos = [...vuelta.slice(desde), ...vuelta.slice(0, desde)].slice(0, roundHoles)
   const faltantes = Math.max(0, roundHoles - hoyos.length)
   return hoyos.reduce((sum, h) => sum + h.par, 0) + faltantes * PAR_FALLBACK
 }
@@ -337,7 +362,7 @@ export function parDeLosHoyosJugados(
  *
  * Existe porque el par del torneo estaba contestado de dos formas:
  * `/torneo/[slug]` y el Resumen del organizador usaban `courses.par_total ?? 72`
- * y `/en-vivo` y `/tv` usaban la suma del catálogo. Con una cancha de 18 par 71
+ * y `/en-vivo` (y el modo TV, eliminado el 10-dic-2026) usaban la suma del catálogo. Con una cancha de 18 par 71
  * sin hoyos cargados ya discrepaban (71 contra 72); con una cancha de 9 en un
  * torneo de 18 la diferencia salta a 35 golpes, porque `courses.par_total` es
  * el par de UNA vuelta y la ronda da dos. Ese número es el que usa el board para
@@ -349,8 +374,10 @@ export function parDeLaRondaDelTorneo(
   catalogo: Array<{ numero: number; par: number | null }>,
   roundHoles: number,
   parDeLaCancha: number | null | undefined,
+  /** `tournaments.hoyo_inicio`: un torneo de 9 por el 10 mide contra el par de 10-18. */
+  hoyoInicio = 1,
 ): number {
-  if (catalogo.length > 0) return parDeLosHoyosJugados(catalogo, roundHoles)
+  if (catalogo.length > 0) return parDeLosHoyosJugados(catalogo, roundHoles, hoyoInicio)
   return parDeVariasVueltas(
     parDeLaCancha,
     vueltasDeLaRonda(hoyosDeUnaVuelta(parDeLaCancha), roundHoles),
@@ -365,6 +392,14 @@ export interface TeeRatings {
   front_slope_rating?: number | null
   back_course_rating?: number | null
   back_slope_rating?: number | null
+}
+
+/**
+ * FUENTE ÚNICA de «¿este CR o slope de 9 hoyos está publicado?»: un número finito y > 0. Un 0 de catálogo roto cuenta
+ * como no publicado (dividiría por cero en el diferencial y, como CR, no pasa `ratingEsCreible`): se aproxima y avisa.
+ */
+export function ratingDe9Publicado(valor: number | null | undefined): valor is number {
+  return valor != null && Number.isFinite(valor) && valor > 0
 }
 
 /**
@@ -383,9 +418,9 @@ export function ratingsPublicadosDe9(
 ): { cr9h: number; slope9h: number } | null {
   if (!tee) return null
   const cr = mitad === 'back' ? tee.back_course_rating : tee.front_course_rating
-  const slope = (mitad === 'back' ? tee.back_slope_rating : tee.front_slope_rating) ?? tee.slope
-  // > 0: un 0 de catálogo roto dividiría por cero en el diferencial.
-  if (cr == null || !Number.isFinite(cr) || cr <= 0 || slope == null || !Number.isFinite(slope) || slope <= 0) return null
+  const slopeDe9 = mitad === 'back' ? tee.back_slope_rating : tee.front_slope_rating
+  const slope = ratingDe9Publicado(slopeDe9) ? slopeDe9 : tee.slope
+  if (!ratingDe9Publicado(cr) || !ratingDe9Publicado(slope)) return null
   return { cr9h: cr, slope9h: slope }
 }
 
@@ -406,10 +441,16 @@ export function ratingsPublicadosDe9(
 export function ratingsDe9DelTee(
   tee: TeeRatings,
   parDeLaCancha: number,
+  /**
+   * Mitad que se juega (default `front`, el comportamiento de siempre). Con `back` toma `back_*`: un torneo de 9 por
+   * el 10 en Los Leones medía con el CR/slope de la ida (37.8/137) en vez del de la vuelta (37.3/147).
+   */
+  mitad: MitadDeLaCancha = 'front',
 ): { slope: number; courseRating: number } {
-  if (tee.front_course_rating != null) {
-    return { slope: tee.front_slope_rating ?? tee.slope, courseRating: tee.front_course_rating }
-  }
+  const crPublicado = mitad === 'back' ? tee.back_course_rating : tee.front_course_rating
+  const slopePublicado = mitad === 'back' ? tee.back_slope_rating : tee.front_slope_rating
+  const slope = ratingDe9Publicado(slopePublicado) ? slopePublicado : tee.slope
+  if (ratingDe9Publicado(crPublicado)) return { slope, courseRating: crPublicado }
   // Un `rating` IMPOSIBLE deja a este eslabón SIN dato utilizable, y hay que
   // decirlo: `resolverRatingEnEscalaDe9` devuelve el par cuando se rinde, y ese
   // valor pasa el guardarrail con delta 0 — el tee roto ganaba y la cadena de
@@ -417,10 +458,7 @@ export function ratingsDe9DelTee(
   // significa "no hay rating" para `ratingEsCreible` (`Number.isFinite`), así
   // que el eslabón de abajo corre igual que si el tee no publicara nada.
   const { courseRating, escala } = resolverRatingEnEscalaDe9(tee.rating, parDeLaCancha)
-  return {
-    slope: tee.front_slope_rating ?? tee.slope,
-    courseRating: escala === 'imposible' ? NaN : courseRating,
-  }
+  return { slope, courseRating: escala === 'imposible' ? NaN : courseRating }
 }
 
 /**
@@ -453,12 +491,59 @@ export async function cargarCourseData(
   tees: string,
   holes: number,
   parTotal?: number,
-  recorridos?: string[] | null
+  recorridos?: string[] | null,
+  hoyoInicio?: number | null,
 ): Promise<CourseData | null> {
   if (!courseId) return null
   // Dynamic import para evitar que el módulo se evalúe en contextos no-browser
   const { createClient } = await import('@/lib/supabase')
-  return resolverCourseData(createClient(), courseId, tees, holes, parTotal, recorridos)
+  return resolverCourseData(createClient(), courseId, tees, holes, parTotal, recorridos, { hoyoInicio })
+}
+
+/** Qué hacer con el `error` de una lectura: nada (por defecto) o lanzar. */
+type SiFallaLaLectura = (error: ErrorDePostgrest | null | undefined, que: string) => void
+
+const avisadosRatingDe9 = new Set<string>()
+
+/**
+ * Una ronda de 9 cuyo tee no publica el CR de 9 hoyos del nueve que se juega (`ratingsPublicadosDe9`) puntúa con una
+ * aproximación: CR18/2 del tee, o de la fila de `courses` si el tee no está o miente. Se juega igual, pero no es el
+ * número del club: queda registrado (una vez por cancha, tee y nueve en este proceso) para cargar el dato que falta.
+ *
+ * Solo en el servidor: esta función corre también en el navegador (scorer, armado de la ronda), y ahí cada carga de
+ * cada jugador escribía la misma fila en `error_logs`. El servidor la ve igual: leaderboards, en vivo y finalizar.
+ */
+function avisarRatingDe9Aproximado(
+  tee: Partial<TeeRatings> | null | undefined,
+  datos: { courseId: string; tee: string; mitad: MitadDeLaCancha; slope: number; courseRating: number; fuente: 'tee' | 'courses' },
+): void {
+  if (typeof window !== 'undefined') return
+  if (ratingsPublicadosDe9(tee, datos.mitad) != null) return
+  const clave = `${datos.courseId}|${datos.tee}|${datos.mitad}`
+  if (avisadosRatingDe9.has(clave)) return
+  avisadosRatingDe9.add(clave)
+  void captureError(new Error('Tee sin rating de 9 hoyos publicado: se aproxima con el de 18'), {
+    context: 'golf.course-handicap.rating-9-aproximado',
+    level: 'warning',
+    meta: { ...datos, nueve: datos.mitad === 'back' ? 'vuelta (10-18)' : 'ida (1-9)' },
+  })
+}
+
+export interface OpcionesCourseData {
+  /**
+   * Por defecto `false`: un error de lectura se trata como «la cancha no tiene el dato» y la función devuelve `null`
+   * (o el eslabón siguiente). Así lo necesitan el scorer, los leaderboards y el ajuste WHS: degradan, no tumban.
+   *
+   * `true`: un error de lectura LANZA `LecturaFallidaError` (con el `code` de PostgREST). Para quien no puede
+   * confundir «no pude leer» con «no existe»: el skins neto, que con plata en juego no aproxima el CH.
+   */
+  lanzarSiFalla?: boolean
+  /**
+   * Hoyo de salida de la ronda (`hoyo_inicio`; default 1). En una ronda de 9 por el 10 se juega la VUELTA: rating y
+   * slope `back_*` del tee y el par de los hoyos 10-18. Antes se medía siempre con los de la ida, así que una ronda de
+   * 9 por el 10 puntuaba con la dificultad de los otros 9 hoyos.
+   */
+  hoyoInicio?: number | null
 }
 
 /**
@@ -473,19 +558,27 @@ export async function resolverCourseData(
   tees: string,
   holes: number,
   parTotal?: number,
-  recorridos?: string[] | null
+  recorridos?: string[] | null,
+  opciones: OpcionesCourseData = {},
 ): Promise<CourseData | null> {
   if (!courseId) return null
+  const siFalla: SiFallaLaLectura = opciones.lanzarSiFalla ? lanzarSiLecturaFallo : () => {}
+  // Qué nueve se juega en una ronda de 9 (la misma cadena que el scorer: `hoyosDeLaRonda` → `mitadJugada`).
+  // El par de 9 sale de la MISMA mitad que los ratings (`primerHoyoDeLaMitad`), no del hoyo de salida: una salida en el
+  // 5 (9 hoyos que cruzan de mitad) mide con la ida entera, no con el rating de la ida y el par de los hoyos 5-13.
+  const mitad = mitadQueSeJuega(opciones.hoyoInicio, holes)
+  const inicioDeLaMitad = primerHoyoDeLaMitad(mitad)
 
   // 0. Multi-recorrido: si hay loops seleccionados, combinar ratings de los
   //    child courses correspondientes (ej: Brisas 27h = parent + 3 children).
   //    Cada child (9h) aporta su CR (aditivo) y slope (promediado).
   if (recorridos && recorridos.length >= 1) {
-    const { data: children } = await supabase
+    const { data: children, error: errorHijos } = await supabase
       .from('courses')
       .select('id, loop_nombre, course_rating, slope_rating, par_total')
       .eq('parent_id', courseId)
       .in('loop_nombre', recorridos)
+    siFalla(errorHijos, 'los recorridos de la cancha')
 
     if (children && children.length === recorridos.length) {
       // Sumar CR/par across loops; promediar slope ponderado por hoyos.
@@ -562,11 +655,14 @@ export async function resolverCourseData(
       // Fallback a tee-specific lookup sobre children individualmente.
       const teeNorm2 = tees.toLowerCase()
       const childIds = children.map(c => c.id)
-      const { data: teeRows } = await supabase
+      const { data: teeRowsCrudas, error: errorTeesHijos } = await supabase
         .from('course_tees')
-        .select('course_id, rating, slope, front_course_rating, front_slope_rating')
+        .select('course_id, nombre, genero, rating, slope, front_course_rating, front_slope_rating')
         .in('course_id', childIds)
         .ilike('nombre', `${teeNorm2}%`)
+      siFalla(errorTeesHijos, 'los tees de los recorridos')
+      // Sin la fila rojo/M (no existe, `tee-solo-damas.ts`): con un loop sin su tee se cae al flujo de una ficha.
+      const teeRows = teeRowsCrudas ? sinRojoDeVarones(teeRowsCrudas) : teeRowsCrudas
       if (teeRows && teeRows.length === children.length) {
         // Mismo criterio que `crSum`: `front_course_rating` ya es un CR de 9
         // hoyos MEDIDO y se usa tal cual; el `rating` genérico del tee hay que
@@ -596,20 +692,17 @@ export async function resolverCourseData(
   // nunca, así que no podía enterarse de que la cancha era de 9. Va en paralelo
   // con la del tee para no agregar un viaje de ida y vuelta al board.
   const teeNorm = tees.toLowerCase()
-  const [{ data: course }, { data: teeData }] = await Promise.all([
+  const [{ data: course, error: errorCancha }, { data: teeData, error: errorTee }] = await Promise.all([
     supabase
       .from('courses')
       .select('slope_rating, course_rating, par_total')
       .eq('id', courseId)
       .maybeSingle(),
-    supabase
-      .from('course_tees')
-      .select('rating, slope, front_course_rating, front_slope_rating')
-      .eq('course_id', courseId)
-      .ilike('nombre', `${teeNorm}%`)
-      .limit(1)
-      .maybeSingle(),
+    // El tee por nombre, con la regla del rojo (nunca la fila rojo/M; en la ficha VARONES, el rojo de DAMAS).
+    teeDeLaFichaPorNombre(supabase, courseId, teeNorm),
   ])
+  siFalla(errorCancha, 'el rating de la cancha')
+  siFalla(errorTee, 'el rating del tee')
 
   const parDeLaCancha: number | null = course?.par_total ?? null
   // Una cancha de 9 hoyos jugada a 18 se recorre DOS VECES: su Course Rating y
@@ -627,9 +720,10 @@ export async function resolverCourseData(
       // jugador recibía ~2× los golpes — mismo criterio que el fallback courses (abajo).
       // La escala del `rating` de 18h sale del par propio de la cancha; sin la
       // fila de courses se asume 18h — comportamiento previo.
-      const { slope, courseRating } = ratingsDe9DelTee(teeData as TeeRatings, parDeLaCancha ?? 72)
-      const par = await resolveNineHolePar(supabase, courseId, parTotal)
+      const { slope, courseRating } = ratingsDe9DelTee(teeData as TeeRatings, parDeLaCancha ?? 72, mitad)
+      const par = await resolveNineHolePar(supabase, courseId, parTotal, siFalla, inicioDeLaMitad)
       if (ratingEsCreible({ courseRating, par, holes: 9 })) {
+        avisarRatingDe9Aproximado(teeData as TeeRatings, { courseId, tee: teeNorm, mitad, slope, courseRating, fuente: 'tee' })
         return { slope, courseRating, par, is9Hole: true }
       }
       // El tee MIENTE: se baja al siguiente eslabón (la tabla `courses`), igual
@@ -667,14 +761,14 @@ export async function resolverCourseData(
     if (holes <= 9) {
       // Sin CR/slope de 9h en la tabla courses: aprox. WHS (CR/2), mismo criterio
       // que indice-golfers.ts. El par debe ser de 9 hoyos, NO de 18.
-      return {
-        slope: course.slope_rating,
-        // Acá sí tenemos el par PROPIO de la cancha en la mano: esa es la señal
-        // de escala, y tiene prioridad sobre el `parTotal` de la ronda.
-        courseRating: courseRatingEnEscalaDe9(course.course_rating, parDeLaCancha ?? parTotal ?? 72),
-        par: await resolveNineHolePar(supabase, courseId, parTotal ?? parDeLaCancha ?? undefined),
-        is9Hole: true,
-      }
+      // Acá sí tenemos el par PROPIO de la cancha en la mano: esa es la señal
+      // de escala, y tiene prioridad sobre el `parTotal` de la ronda.
+      const courseRating = courseRatingEnEscalaDe9(course.course_rating, parDeLaCancha ?? parTotal ?? 72)
+      const par = await resolveNineHolePar(supabase, courseId, parTotal ?? parDeLaCancha ?? undefined, siFalla, inicioDeLaMitad)
+      // Este eslabón aproxima siempre (no hay CR de 9 en `courses`): avisa salvo que el tee publique el de esta mitad
+      // (entonces el tee mintió en otra cosa y ya no es un dato faltante).
+      avisarRatingDe9Aproximado(teeData as TeeRatings | null, { courseId, tee: teeNorm, mitad, slope: course.slope_rating, courseRating, fuente: 'courses' })
+      return { slope: course.slope_rating, courseRating, par, is9Hole: true }
     }
     if (vueltas > 1) {
       const courseRating = sumaDeVueltas(

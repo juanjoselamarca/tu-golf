@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient as createServerClient } from '@/utils/supabase/server'
 import { createAdminClient } from '@/lib/supabaseAdmin'
 import { captureError } from '@/lib/error-tracking'
-import { fetchJoinInfo, registerPlayerAndRound } from '@/lib/data/tournaments/joinFlow'
+import { fetchJoinInfo, registerPlayerAndRound, FICHA_EN_BORRADOR } from '@/lib/data/tournaments/joinFlow'
 import { resolverCourseHandicap } from '@/golf/core/course-handicap'
 import { esModoHcpWhs } from '@/golf/core/compute-player-course-hcp'
 import { courseDataDeInscripcion } from '@/golf/handicap-index-range'
@@ -39,7 +39,8 @@ export async function POST(_req: NextRequest, props: { params: Promise<{ slug: s
       { status: 500 },
     )
   }
-  if (!info) return NextResponse.json({ error: 'not_found' }, { status: 404 })
+  // Borrador de otro organizador: no se inscribe ni se confirma nada (mismo 404 de siempre).
+  if (!info || info === FICHA_EN_BORRADOR) return NextResponse.json({ error: 'not_found' }, { status: 404 })
 
   if (info.alreadyRegistered)
     return NextResponse.json(

@@ -198,24 +198,6 @@ async function iniciarSesion(page) {
 }
 
 /**
- * El aviso de "No molestar" es correcto en cancha y arruina la toma: tapa media
- * pantalla con una hoja modal. Se marca como visto antes de entrar al scorer,
- * que es lo mismo que pasa en el teléfono de alguien que ya lo vio.
- */
-async function silenciarAvisoNoMolestar(page, codigo) {
-  await page.addInitScript(
-    ({ clave, valor }) => {
-      try {
-        window.localStorage.setItem(clave, JSON.stringify([valor]))
-      } catch {
-        /* sin storage la toma igual corre, solo sale el aviso */
-      }
-    },
-    { clave: 'gp:aviso-no-molestar:v1', valor: `ronda-libre:${codigo}` },
-  )
-}
-
-/**
  * El tema con el que se graba. La app arranca en claro salvo que el teléfono
  * ya tenga elegido el oscuro, y en Instagram el navy con dorado es la marca:
  * el crema del modo claro se pierde en el feed y parte la pantalla en dos.
@@ -294,7 +276,6 @@ export async function grabar(slug) {
     await cortarTraficoAProd(page, aborto)
     await ocultarRuidoDeDev(page)
     await fijarTema(page, escena.tema ?? 'dark')
-    await silenciarAvisoNoMolestar(page, escena.codigo)
     await iniciarSesion(page)
     const toma = new Toma(page, dir)
     const notas = await guion({ page, toma, escena, BASE })

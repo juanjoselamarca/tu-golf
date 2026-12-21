@@ -26,7 +26,7 @@ export function ChatStyles() {
         margin: 12px 0 6px 0; font-size: 15px; color: var(--coach-brass); font-weight: 600;
       }
       .taiger-md code {
-        background: rgba(255,255,255,0.08); padding: 1px 6px;
+        background: var(--surface-border); padding: 1px 6px;
         border-radius: 4px; font-size: 13px;
       }
       .taiger-md hr {

@@ -4,7 +4,7 @@ REM Plan: docs\superpowers\plans\2026-10-01-scheduler-nocturno-v4.md
 REM Rollback: setup-ceo-task.v3.bat (+ git revert del PR del scheduler v4).
 REM Ejecutar UNA VEZ con permisos de administrador.
 
-set REPO_DIR=C:\Users\juanj\OneDrive\Escritorio\Proyectos IA\tu-golf
+set REPO_DIR=C:\dev\tu-golf
 set SCRIPT=%REPO_DIR%\scripts\ceo-autonomo.mjs
 
 echo Registrando tareas del CEO Autonomo v4...

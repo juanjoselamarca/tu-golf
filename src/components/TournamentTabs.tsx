@@ -8,9 +8,12 @@ import type { ModoJuego } from '@/golf/core/rules'
 import Scorecard from '@/components/Scorecard'
 import { formatScoreDelRanking } from '@/golf/leaderboard/formato-score'
 import type { ScorecardHole, ScorecardProps } from '@/components/Scorecard'
+import type { TablaStableford } from '@/golf/core/stableford-score'
 import { ChevronDown } from '@/components/icons'
+import { isMatchPlayFormat } from '@/golf/formats'
 import { hasPlayData } from '@/golf/leaderboard/board-rules'
 import { hoyosDeLaVuelta } from '@/golf/courses/vueltas'
+import { hoyosJugadosDeLaRonda } from '@/golf/core/hoyos-jugados'
 import { AvisoHcpPct } from '@/components/AvisoHcpPct'
 import { formatearHandicap } from '@/golf/handicap-index-range'
 import { redondearHandicapWHS } from '@/golf/core/stroke-index'
@@ -54,18 +57,20 @@ interface Props {
   courseName?: string
   formatLabel?: string
   /**
-   * "Handicap al 85 %" del torneo (`etiquetaHcpPct(hcpPctDelTorneo(t))`), o
+   * "Hándicap al 85 %" del torneo (`etiquetaHcpPct(hcpPctDelTorneo(t))`), o
    * null al 100 %. Es una regla del torneo: se avisa una vez en la cabecera,
    * no por jugador (la privacidad del handicap de cada uno no cambia).
    */
   etiquetaHcpPct?: string | null
+  /** La tabla Stableford del torneo (`tablaStablefordDelTorneo`): la tarjeta desplegada cuenta con la misma que la fila. */
+  tablaStableford?: TablaStableford
 }
 
 type Tab = 'leaderboard' | 'grupos'
 type ViewMode = 'gross' | 'neto'
 
 /* ── Component ────────────────────────────────────────────── */
-export default function TournamentTabs({ players, playersByGross, playersByNeto, groups, modoJuego, totalHoyos, isLive, gwi, playerIdToIndex, formato, courseHoles, courseHolesByRound, courseName, formatLabel: formatLabelProp, etiquetaHcpPct }: Props) {
+export default function TournamentTabs({ players, playersByGross, playersByNeto, groups, modoJuego, totalHoyos, isLive, gwi, playerIdToIndex, formato, courseHoles, courseHolesByRound, courseName, formatLabel: formatLabelProp, etiquetaHcpPct, tablaStableford }: Props) {
   const [tab, setTab] = useState<Tab>('leaderboard')
   const [expandedIdx, setExpandedIdx] = useState<number | null>(null)
   const hasGroups = groups.length > 0
@@ -75,7 +80,7 @@ export default function TournamentTabs({ players, playersByGross, playersByNeto,
   // no es match_play (modo exclusivo: un solo bracket válido), (c) hay
   // jugadores con datos en ambas listas. Default: el modo del torneo.
   const supportsDualLeaderboard =
-    formato !== 'match_play'
+    !isMatchPlayFormat(formato)
     && (playersByGross?.length ?? 0) > 0
     && (playersByNeto?.length ?? 0) > 0
   const [viewMode, setViewMode] = useState<ViewMode>(modoJuego === 'neto' ? 'neto' : 'gross')
@@ -86,14 +91,11 @@ export default function TournamentTabs({ players, playersByGross, playersByNeto,
     ? (viewMode === 'gross' ? (playersByGross as Player[]) : (playersByNeto as Player[]))
     : players
 
-  // El header de la columna SCORE cambia según contexto:
-  // - stableford SIN dual = PUNTOS (ranking primario por puntos)
-  // - stableford + dual activo = SCORE (Gross/Neto strokes vs par)
-  // - resto = SCORE
-  const scoreHeader = formato === 'stableford' && !supportsDualLeaderboard ? 'PUNTOS' : 'SCORE'
-  // `p.total` son PUNTOS cuando la lista activa es el ranking por puntos: se
-  // escriben sin signo (`formatScoreDelRanking`, fuente única).
-  const esPuntos = scoreHeader === 'PUNTOS'
+  // Un Stableford se clasifica por PUNTOS en todas sus vistas: el ranking primario y, con el toggle, Gross (puntos
+  // sin hándicap) y Neto (puntos con hándicap), que el motor ya ordena por puntos (`rankingsDeLasVistas`). `p.total`
+  // son puntos y se escriben sin signo (`formatScoreDelRanking`, fuente única). El resto: golpes contra el par.
+  const esPuntos = formato === 'stableford'
+  const scoreHeader = esPuntos ? 'PUNTOS' : 'SCORE'
 
   // Los hoyos de la RONDA (fuente única `@/golf/courses/vueltas`): sin catálogo
   // arma una cancha neutra, y con una cancha de 9 en un torneo de 18 repite la
@@ -101,8 +103,14 @@ export default function TournamentTabs({ players, playersByGross, playersByNeto,
   const resolvedHoles: ScorecardHole[] = hoyosDeLaVuelta(courseHoles ?? [], totalHoyos)
   // Los hoyos contra los que se pinta la tarjeta de UN jugador: los de la
   // ronda a la que pertenecen sus `scores` (multi-ronda con canchas distintas).
-  const holesFor = (p: Player): ScorecardHole[] =>
-    (p.latestRound != null && courseHolesByRound?.get(p.latestRound)) || resolvedHoles
+  // Solo los hoyos que juega esa ronda: el catálogo trae los 18, y una tarjeta de 9 con los 18 muestra nueve en
+  // blanco y reparte los golpes entre 18 hoyos (otro neto que el de la tabla). `scores` trae un lugar por hoyo de
+  // SU ronda. Este board siempre parte en el 1 (`puedeSalirPorElDiez`: por el 10 solo bola compartida).
+  const holesFor = (p: Player): ScorecardHole[] => {
+    const holes = (p.latestRound != null && courseHolesByRound?.get(p.latestRound)) || resolvedHoles
+    const juega = new Set(hoyosJugadosDeLaRonda(1, p.scores?.length || totalHoyos))
+    return holes.filter((h) => juega.has(h.numero))
+  }
 
   // Columna HCP sólo si algún jugador tiene un handicap que mostrar: sin sesión, en
   // la vista bruta, no viaja ninguno, y una cabecera sobre celdas vacías es ruido.
@@ -308,7 +316,7 @@ export default function TournamentTabs({ players, playersByGross, playersByNeto,
 
                     {/* SCORE + expand chevron */}
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}>
-                      <span style={{
+                      <span data-testid="celda-puntaje" style={{
                         fontFamily: '"DM Mono", monospace',
                         fontSize: '18px',
                         fontWeight: 700,
@@ -343,14 +351,16 @@ export default function TournamentTabs({ players, playersByGross, playersByNeto,
                       <Scorecard
                         holes={holesFor(p)}
                         scores={scoresRecord}
-                        {...(p.hcp == null
+                        {...(p.hcp == null || (isMatchPlayFormat(formato) && modoJuego === 'gross')
+                          // Match play con las filas en bruto: la tarjeta también. El match reparte la DIFERENCIA de hándicaps con la tabla del que
+                          // recibe; esta tarjeta individual repartiría el hándicap completo y lo contradiría.
                           // Handicap oculto a este visor: la tarjeta muestra sólo golpes brutos.
                           // Sin el handicap no se puede repartir golpes hoyo a hoyo, y un neto o
                           // unos puntos netos recalculados con 0 serían falsos.
                           ? {
                               courseHandicap: 0,
                               modo: 'gross' as const,
-                              formato: (formato === 'stableford' && modoJuego === 'neto' ? 'stroke_play' : formato ?? 'stroke_play') as ScorecardProps['formato'],
+                              formato: (isMatchPlayFormat(formato) || (formato === 'stableford' && modoJuego === 'neto') ? 'stroke_play' : formato ?? 'stroke_play') as ScorecardProps['formato'],
                             }
                           : {
                               courseHandicap: redondearHandicapWHS(p.hcp),
@@ -361,6 +371,7 @@ export default function TournamentTabs({ players, playersByGross, playersByNeto,
                         playerName={p.name}
                         courseName={courseName}
                         formatLabel={formatLabelProp}
+                        tablaStableford={tablaStableford}
                       />
                     </div>
                   )}

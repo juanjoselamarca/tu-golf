@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import type React from 'react'
-import { useRouter } from 'next/navigation'
+import { useNavegarDelMotor, type NavegarDelMotor } from './navegar-del-motor'
 import { createClient } from '@/lib/supabase'
 import { addToast } from '@/hooks/useToast'
 import { captureError } from '@/lib/error-tracking'
@@ -15,7 +15,8 @@ import type { EquipoDelScorer } from '@/lib/data/ronda-libre-scorer'
 import type { RondaLibre } from '@/types/ronda'
 import type { ResultadoEnvio } from './useGrupoScoreSave'
 import type { CierreEnCurso } from './useFinalizeGrupo'
-import { resolverEnvioDelCierre, subirDrivesAntesDeCerrar } from './cierre-compartido'
+import type { HandicapDeEquipo } from './useHandicapDeEquipo'
+import { compuertaDelAnotador, resolverEnvioDelCierre, subirDrivesAntesDeCerrar, type AnotadorDelCierre } from './cierre-compartido'
 
 export interface TerminarEquipo {
   /** Primer toque: abre la hoja (o avisa qué equipo está incompleto). Con la hoja abierta: termina. */
@@ -34,7 +35,8 @@ export interface TerminarEquipo {
  *  2. se envían los pendientes y se espera el resultado (`resolverEnvioDelCierre`, el mismo de Finalizar);
  *  3. drives en cola, mejor esfuerzo;
  *  4. `terminarEquipoDeRonda` por cada equipo. Sin señal no se encola: el aviso pide reintentar y el reintento es
- *     idempotente.
+ *     idempotente. En neto, un equipo de club sin hándicap no termina (`falta_handicap`): se abre su hoja, igual que
+ *     el pre-chequeo del primer toque (`equiposSinHandicapDeClub`).
  * Historial: en esta ronda nadie juega una tarjeta propia (todo jugador va solo por estructura en un equipo de club,
  * `vaSoloPorEstructura`), así que no hay nada que guardar, igual que al finalizar hoy.
  */
@@ -58,9 +60,14 @@ export function useTerminarEquipo(input: {
   /** Exclusión con Finalizar y Descartar (`useFinalizeGrupo`). */
   cierreEnCurso: React.MutableRefObject<CierreEnCurso>
   recargar: () => Promise<void>
+  /** Equipo de club en neto sin hándicap: no termina; se abre su hoja (`useHandicapDeEquipo`). */
+  handicap: Pick<HandicapDeEquipo, 'pedirSiFalta' | 'abrir'>
+  /** Igual que en Finalizar (`compuertaDelAnotador`). Hoy no se cruza: un celular por equipo es sin `admin_mode`. */
+  anotadorDeLaTarjeta?: AnotadorDelCierre
+  navegar?: NavegarDelMotor
 }): TerminarEquipo {
   const { ronda, codigo, hoyos, teamEquipos, authUserId, hoyoEnPantalla, cierreEnCurso } = input
-  const router = useRouter()
+  const navegar = useNavegarDelMotor(input.navegar)
   const [terminando, setTerminando] = useState(false)
   const [confirmarTerminar, setConfirmarTerminar] = useState(false)
 
@@ -76,6 +83,8 @@ export function useTerminarEquipo(input: {
         haptic([30, 60, 30])
         return
       }
+      // Neto con un equipo de club sin su hándicap: sin él no hay resultado neto. Se pide antes de la hoja.
+      if (input.handicap.pedirSiFalta(teamEquipos.filter(e => !equipoTerminado(e)))) return
       setConfirmarTerminar(true)
       haptic([20, 50, 20])
       return
@@ -102,13 +111,20 @@ export function useTerminarEquipo(input: {
   const terminarUnaVez = async (ronda: RondaLibre, nav: { navegando: boolean }): Promise<void> => {
     const irA = (destino: string) => {
       nav.navegando = true
-      router.push(destino)
+      navegar(destino, { motivo: 'cierre' })
     }
     const avisarSinServidor = () => addToast({ ...AVISO_TERMINAR_SIN_SERVIDOR, type: 'error', duration: 7000 })
     if (!authUserId) { avisarSinServidor(); return }
     const porTerminar = teamEquipos.filter(e => !equipoTerminado(e))
     // Sin equipos que terminar (la lista cambió): se relee; si todos los suyos terminaron, la carga lleva a la vista en vivo.
     if (porTerminar.length === 0) { await input.recargar(); return }
+
+    // 0. Tarjeta de torneo con un anotador que cambió: no se completa ni se termina (`compuertaDelAnotador`). Un celular
+    //    por equipo exige `admin_mode` apagado, así que hoy no lee nada; queda por si las reglas se cruzan.
+    const compuerta = await compuertaDelAnotador(createClient(), ronda, {
+      ...input.anotadorDeLaTarjeta, authUserId, turnoPintado: input.anotadorDeLaTarjeta?.turnoPintado, avisarSinServidor,
+    })
+    if (compuerta === 'corta') return
 
     // 1. Primero el par del equipo reclamado (encola su `setTeamEquipos`) y después el hoyo en pantalla: `confirmarHoyo`
     //    actualiza sobre el estado anterior con flushSync, así que no pisa lo que se acaba de completar.
@@ -147,6 +163,12 @@ export function useTerminarEquipo(input: {
         addToast({ type: 'error', title: avisoEquipoIncompletoAlTerminar(equipo.nombre, hoyo), duration: 8000 })
         haptic([30, 60, 30])
         void input.recargar()
+        return
+      }
+      if (r.estado === 'falta_handicap') {
+        // El servidor no tiene su hándicap (se escribió en otro celular y no llegó, o el poll aún no lo borró): se pide.
+        input.handicap.abrir(equipo, 'falta')
+        haptic([30, 60, 30])
         return
       }
       if (r.ronda === 'sin_respuesta') { avisarSinServidor(); return }

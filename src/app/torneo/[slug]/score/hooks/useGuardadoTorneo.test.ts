@@ -47,7 +47,7 @@ function args(extra: Partial<UseGuardadoTorneoArgs> = {}): UseGuardadoTorneoArgs
   return {
     slug: SLUG, tournament: torneo, player: jugador, roundId: RONDA, contextoListo: true,
     hoyosRonda: hoyos, holeCount: 18, courseHcpDe: () => 0, bloqueado: false,
-    guestId: null, guestToken: null, onRondaCerrada: vi.fn(), onInvitadoCompleto: vi.fn(),
+    guestId: null, guestToken: null, onRondaCerrada: vi.fn(), onTorneoPorGrupos: vi.fn(),
     ...extra,
   }
 }
@@ -129,6 +129,16 @@ describe('useGuardadoTorneo — caracterización', () => {
     expect(addToast).toHaveBeenCalledTimes(1)
   })
 
+  it('409 torneo_por_grupos (pantalla abierta desde antes del inicio): avisa dónde se anota y lleva al torneo', async () => {
+    respuestas = [{ status: 409, body: { code: 'torneo_por_grupos' } }]
+    const onTorneoPorGrupos = vi.fn()
+    const { result } = await montar({ onTorneoPorGrupos })
+    await act(async () => { await result.current.guardarHoyo(4, '6') })
+    expect(onTorneoPorGrupos).toHaveBeenCalledTimes(1)
+    expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Se anota en tu grupo' }))
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
   it('al cargar mezcla lo pendiente del teléfono con lo del servidor', async () => {
     fetchRoundHoleScores.mockResolvedValue([{ hole_number: 1, gross_score: 4 }])
     dejarPendiente({ 1: 4, 2: 7 })
@@ -155,14 +165,12 @@ describe('useGuardadoTorneo — caracterización', () => {
     await waitFor(() => expect(result.current.currentScores).toEqual({}))
   })
 
-  it('invitado: manda sus headers y al completar la tarjeta pide registrarse', async () => {
-    const onInvitadoCompleto = vi.fn()
-    const { result } = await montar({ guestId: 'g1', guestToken: 'tok', holeCount: 1, onInvitadoCompleto })
+  it('invitado: manda sus headers al guardar', async () => {
+    const { result } = await montar({ guestId: 'g1', guestToken: 'tok', holeCount: 1 })
     await act(async () => { await result.current.guardarHoyo(1, '4') })
     const headers = fetchMock.mock.calls[0][1].headers as Record<string, string>
     expect(headers['x-guest-id']).toBe('g1')
     expect(headers['x-guest-token']).toBe('tok')
-    expect(onInvitadoCompleto).toHaveBeenCalledTimes(1)
   })
 })
 
@@ -222,14 +230,11 @@ describe('useGuardadoTorneo — 401/403 (PR #754)', () => {
 
   it('403 guest_not_owner con sesión de cuenta (guestId viejo): entra sin headers y deja de mandarlos', async () => {
     respuestas = [{ status: 403, body: { code: 'guest_not_owner' } }, { status: 200 }]
-    const onInvitadoCompleto = vi.fn()
-    const { result } = await montar({ guestId: 'g1', guestToken: 'tok', holeCount: 2, onInvitadoCompleto })
+    const { result } = await montar({ guestId: 'g1', guestToken: 'tok', holeCount: 2 })
     await act(async () => { await result.current.guardarHoyo(1, '5') })
     expect(result.current.saveStatus).toBe('saved')
     await act(async () => { await result.current.guardarHoyo(2, '4') })
     expect(conHeadersInvitado).toEqual([true, false, false])
-    // No es invitado: no se le ofrece registrarse al completar.
-    expect(onInvitadoCompleto).not.toHaveBeenCalled()
   })
 
   it('403 player_withdrawn: aviso de retirado, sin reinscripción', async () => {
@@ -464,5 +469,25 @@ describe('useGuardadoTorneo — orden de los guardados de un hoyo', () => {
     expect(enviados).not.toContainEqual({ hole: 2, gross: 5 })
     expect(enviados.at(-1)).toEqual({ hole: 2, gross: 6 })
     await waitFor(() => expect(respaldo()).toBeNull())
+  })
+})
+
+// Los puntos que el scorer del jugador manda (y muestra) salen de la tabla del torneo: la misma con que el servidor
+// firma. Sin tabla, la oficial (lo de hoy).
+describe('useGuardadoTorneo — puntos Stableford del torneo', () => {
+  const ultimosPuntos = () => JSON.parse(String(fetchMock.mock.calls.at(-1)![1].body)).points
+  const stableford = { id: 't1', formato_juego: 'stableford', modo_juego: 'gross' }
+
+  it('con puntos propios manda los propios (birdie 6)', async () => {
+    const tournament = { ...stableford, stableford_points: { albatross_or_better: 10, eagle: 8, birdie: 6, par: 2, bogey: 0, double_or_worse: -1 } } as unknown as ScoringTournament
+    const { result } = await montar({ tournament })
+    await act(async () => { await result.current.guardarHoyo(3, '3') })
+    expect(ultimosPuntos()).toBe(6)
+  })
+
+  it('sin tabla manda la oficial (birdie 3)', async () => {
+    const { result } = await montar({ tournament: stableford as unknown as ScoringTournament })
+    await act(async () => { await result.current.guardarHoyo(3, '3') })
+    expect(ultimosPuntos()).toBe(3)
   })
 })

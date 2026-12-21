@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { golpesAReintentar, hayEquipoTerminadoConApartados } from './apartados-del-envio'
+import { FUERA_DEL_HOYO } from '@/golf/formats/skins/motor'
 
 describe('golpesAReintentar', () => {
   it('sólo tarjetas vigentes y sin los hoyos con un valor pendiente más nuevo', () => {
@@ -9,6 +10,11 @@ describe('golpesAReintentar', () => {
   })
   it('una tarjeta cuyos hoyos están todos pendientes no se reenvía', () => {
     expect(golpesAReintentar({ p1: { 3: 5 } }, { p1: { 3: 4 } }, new Set(['p1']))).toEqual([])
+  })
+  it('skins: una X apartada se reenvía como cualquier valor, y una X pendiente más nueva tapa el golpe apartado', () => {
+    const rech = { p1: { 3: FUERA_DEL_HOYO, 4: 6 }, p2: { 5: 4 } }
+    const pend = { p2: { 5: FUERA_DEL_HOYO } }
+    expect(golpesAReintentar(rech, pend, new Set(['p1', 'p2']))).toEqual([['p1', { 3: FUERA_DEL_HOYO, 4: 6 }]])
   })
 })
 

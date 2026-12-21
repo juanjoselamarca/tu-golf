@@ -46,7 +46,7 @@ Estos defaults se aplican SIEMPRE que el contexto matchee, sin que Juanjo deba m
 - "consulta al consejo", decisión grande de producto/marketing/negocio antes de preguntarle a Juanjo → `/consejo`
 - "esta pantalla es enredada", "espanta usuarios", "qué le sacamos a X", simplificar un flujo → `/consejo` en modo pantalla
   (decide qué sacar; las variantes después van a `design-shotgun`)
-- "ship", "push", "deploy", "PR" → skill `ship` (gstack)
+- "ship", "push", "PR" → protocolo del repo: `/pre-push` + PR propio (nunca la skill `gstack-ship`: sube VERSION/CHANGELOG que este repo no tiene y empuja a main). `/ship` es el comando de Claude Code: solo lo inicia Juanjo tecleándolo (abre el PR, lo revisa y lo vigila; no mergea).
 - "bug", "error", "no funciona", "500" → skill `investigate` (gstack)
 - "QA", "probar la app", "encontrar bugs" → skill `qa` (gstack)
 - "review", "check my diff" → skill `review` (gstack)

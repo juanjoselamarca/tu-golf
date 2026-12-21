@@ -12,6 +12,8 @@
 // `ronda-libre-cierre.ts`: son los únicos caminos que empujan el push.
 
 import type { PostgrestError, SupabaseClient } from '@supabase/supabase-js'
+import { teeDeLaFichaPorNombre } from '@/lib/data/course-tees'
+import { lanzarSiLecturaFallo } from '@/lib/red/lectura-fallida'
 import { captureError } from '@/lib/error-tracking'
 import type { IndicesDelJugador } from '@/lib/ronda/aviso-indices-ronda'
 import { calcularNivel, diferencialDeTarjeta } from '@/lib/indice-golfers'
@@ -19,6 +21,8 @@ import { hoyosConGolpes, mitadJugada } from '@/golf/core/hoyos-jugados'
 import { ratingsPublicadosDe9 } from '@/golf/core/course-handicap'
 import { hoyosNoJugadosEstimados, type HoyoEstimado } from '@/golf/core/ajuste-whs'
 import { isSharedBallFormat, isTeamFormat } from '@/golf/formats'
+import { tarjetaVaAlHistorial } from '@/golf/formats/skins/clave'
+import { torneoCuentaParaEstadisticas, type TorneoParaEstadisticas } from '@/golf/torneo/cuenta-para-estadisticas'
 import { tarjetaParaHistorial } from '@/golf/ronda-libre/tarjeta-para-historial'
 import {
   armarTarjetaHistorica,
@@ -28,9 +32,15 @@ import {
   type TarjetaHistorica,
 } from '@/golf/ronda-libre/tarjeta-historica'
 import { teeDelJugador } from '@/golf/ronda-libre/tee-del-jugador'
+import { fichaDeLaTarjeta } from '@/lib/data/ficha-de-la-tarjeta'
+import type { HoyoDelMatch } from '@/golf/ronda-libre/match-de-la-ronda'
+import { courseHcpConLaFicha } from '@/golf/ronda-libre/ficha-del-jugador'
+import {
+  equiposConGolpesEnPantalla, tarjetaPropiaParaElHistorial, type EquipoParaElHistorial, type RondaParaElHistorial,
+} from '@/golf/ronda-libre/tarjeta-propia-por-guardar'
 import { courseHandicapsDeRonda } from '@/lib/data/ronda-libre'
 import { leerIndicesDelCliente } from '@/lib/data/indices-de-perfil-lectura'
-import { cargarHoyosDelScorer } from '@/lib/data/ronda-libre-scorer'
+import { cargarHoyosDelScorer, fetchEquiposDelScorer } from '@/lib/data/ronda-libre-scorer'
 import { conTimeout } from '@/lib/red/con-timeout'
 import { RONDA_ERRCODE } from '@/lib/data/ronda-libre-cierre'
 import { RONDA_NO_EXISTE } from '@/lib/data/ronda-libre-estado'
@@ -83,6 +93,10 @@ export async function fetchRondaParaCierre(
  * si no publica rating/slope, los de la cancha. El rating de 9 es el de la
  * MITAD jugada (back 9 → back_*); un shotgun que cruza no tiene rating de 9.
  * Sin `courseId` o sin tee no hay nada que buscar.
+ *
+ * LANZA si una lectura falla (red, base): «no pude leer» no es «no hay rating». Guardar la tarjeta con el rating de
+ * la cancha por un corte de señal la dejaría mal medida para siempre; así `guardarTarjetaEnHistorial` la devuelve
+ * como `error` y el jugador reintenta.
  */
 export async function fetchRatingsDelTee(
   supabase: Client,
@@ -96,26 +110,23 @@ export async function fetchRatingsDelTee(
   if (!courseId) return { slope, cr, nineHole }
 
   if (tee) {
-    const { data: teeData } = await supabase
-      .from('course_tees')
-      .select('rating, slope, front_course_rating, front_slope_rating, back_course_rating, back_slope_rating')
-      .eq('course_id', courseId)
-      .ilike('nombre', `${tee}%`)
-      .limit(1)
-      .single()
+    // Misma búsqueda que el board y la tarjeta en vivo (`teeDeLaFichaPorNombre`, con la regla del rojo de damas).
+    const { data: teeData, error: errorTee } = await teeDeLaFichaPorNombre(supabase, courseId, tee)
+    lanzarSiLecturaFallo(errorTee, 'el rating del tee')
     if (teeData?.rating && teeData?.slope) { cr = teeData.rating; slope = teeData.slope }
     const mitad = mitadJugada(hoyos)
-    if (mitad) nineHole = ratingsPublicadosDe9(teeData, mitad)
+    if (mitad) nineHole = ratingsPublicadosDe9(teeData as Parameters<typeof ratingsPublicadosDe9>[0], mitad)
   }
   if (!slope || !cr) {
-    const { data: cd } = await supabase.from('courses').select('slope_rating, course_rating').eq('id', courseId).single()
+    const { data: cd, error: errorCancha } = await supabase.from('courses').select('slope_rating, course_rating').eq('id', courseId).maybeSingle()
+    lanzarSiLecturaFallo(errorCancha, 'el rating de la cancha')
     slope = slope ?? cd?.slope_rating ?? null
     cr = cr ?? cd?.course_rating ?? null
   }
   return { slope, cr, nineHole }
 }
 
-/** Cache de ratings por tee para una misma finalización (varios jugadores, mismo tee). */
+/** Cache de ratings por ficha y tee (`<courseId>|<tee>`) para una misma finalización (varios jugadores, mismo tee). */
 export type RatingsPorTee = Map<string, RatingsDelTee>
 
 export type ResultadoGuardarTarjeta =
@@ -123,6 +134,11 @@ export type ResultadoGuardarTarjeta =
   /** `id` de la fila nueva (para el coach: plan-outcome, post-round); `null` si el servidor no lo devolvió. */
   | { status: 'insertada'; tarjeta: TarjetaHistorica; id: string | null }
   | { status: 'duplicada'; tarjeta: TarjetaHistorica }
+  /**
+   * Tarjeta de grupo de un torneo que no afecta estadísticas (`torneoCuentaParaEstadisticas`): no se guardó, a propósito.
+   * No es un error ni un «guardado»: el que llama no anuncia nada ni recalcula el índice.
+   */
+  | { status: 'no_cuenta'; tarjeta: TarjetaHistorica }
   /** PostgREST rechazó el guardado, o falló una lectura previa (red): `Error`. */
   | { status: 'error'; tarjeta: TarjetaHistorica; error: PostgrestError | Error }
 
@@ -204,21 +220,40 @@ async function ajusteWHSDeLaFila(
 async function guardarTarjeta(supabase: SupabaseClient, input: GuardarTarjetaInput): Promise<ResultadoGuardarTarjeta> {
   const { ronda, jugador } = input
   const roundHoles = ronda.holes ?? 18
+  // Tarjeta de grupo de un torneo de práctica: no va al historial ni al índice. Sin poder leer el torneo no se guarda
+  // como si contara: error reintentable (los tres caminos ofrecen reintentar), igual que cualquier lectura que falla.
+  const { cuenta, deTorneo } = await leerTorneoDeLaTarjeta(supabase, ronda.id)
+  if (cuenta !== true) {
+    const tarjetaSinGuardar = armarTarjetaHistorica({ scores: input.scores, hoyos: input.hoyos, roundHoles, parMap: input.parMap })
+    if (cuenta === false) return { status: 'no_cuenta', tarjeta: tarjetaSinGuardar }
+    return { status: 'error', tarjeta: tarjetaSinGuardar, error: new Error('no se pudo leer el torneo de la tarjeta') }
+  }
+  const tee = teeDelJugador(jugador, ronda)
+  // La ficha de SU género (#1055): la ronda apunta a la que eligió el creador, y en un grupo mixto un varón no puede
+  // quedar medido con la carta DAMAS (ni una dama con la VARONES). Si cambia, de esa ficha salen el course_id, el
+  // nombre, los ratings (de su tee verificado), el par por hoyo, el SI de los estimados y el catálogo del tope.
+  // Las tarjetas de grupo de torneo NO cambian: su tee y su carta los resuelve el torneo (`players.genero`,
+  // `teeDeLaTarjetaDeTorneo`) y el board tiene que coincidir con el historial.
+  const propia = deTorneo ? null : await fichaDeLaTarjeta(supabase, { ronda, userId: input.userId, tee, hoyos: input.hoyos })
+  const parMap = propia?.parMap ?? input.parMap
   const contexto = await contextoDeTarjeta(supabase, {
     ronda, jugadorId: jugador.id, scores: input.scores, scoresPorJugador: input.scoresPorJugador,
-    hoyos: input.hoyos, parMap: input.parMap, correcciones: input.correcciones,
+    hoyos: input.hoyos, parMap, fichaDelJugador: propia ? { hoyos: propia.hoyos, ratings: propia.ratings } : undefined, correcciones: input.correcciones,
   })
-  const tarjeta = armarTarjetaHistorica({ scores: contexto.scores, hoyos: input.hoyos, roundHoles, parMap: input.parMap })
+  const tarjeta = armarTarjetaHistorica({ scores: contexto.scores, hoyos: input.hoyos, roundHoles, parMap })
   if (tarjeta.holesPlayed === 0) return { status: 'sin_hoyos', tarjeta }
 
-  const tee = teeDelJugador(jugador, ronda)
-  let ratings = input.ratingsPorTee.get(tee)
+  let ratings = propia?.ratings
   if (!ratings) {
-    ratings = await fetchRatingsDelTee(supabase, ronda.course_id, tee, input.hoyos)
-    input.ratingsPorTee.set(tee, ratings)
+    const claveRatings = `${ronda.course_id ?? ''}|${tee}`
+    ratings = input.ratingsPorTee.get(claveRatings)
+    if (!ratings) {
+      ratings = await fetchRatingsDelTee(supabase, ronda.course_id, tee, input.hoyos)
+      input.ratingsPorTee.set(claveRatings, ratings)
+    }
   }
   const filaBase = {
-    ronda, userId: input.userId, jugadorId: jugador.id, tarjeta, tee, ratings,
+    ronda: propia ? { ...ronda, course_id: propia.courseId, course_name: propia.courseName } : ronda, userId: input.userId, jugadorId: jugador.id, tarjeta, tee, ratings,
     matchResult: contexto.matchResult, teamName: contexto.teamName, estimados: contexto.estimados,
   }
   // WHS 3.1: el diferencial sale del gross AJUSTADO, calculado sobre la MISMA fila
@@ -249,6 +284,39 @@ async function guardarTarjeta(supabase: SupabaseClient, input: GuardarTarjetaInp
   if (error?.code === '23505') return { status: 'duplicada', tarjeta }
   if (error) return { status: 'error', tarjeta, error }
   return { status: 'insertada', tarjeta, id: typeof data === 'string' ? data : null }
+}
+
+/**
+ * ¿La tarjeta de esta ronda libre cuenta para las estadísticas de quien la guarda? Una ronda libre suelta, sí. Una
+ * tarjeta de grupo de torneo (`tournament_groups.ronda_libre_id`) cuenta si el torneo afecta estadísticas
+ * (`torneoCuentaParaEstadisticas`, la misma regla que el camino de `rounds`). `null` = no se sabe: la lectura falló o
+ * el grupo existe pero su torneo no se pudo leer (RLS). Se reporta: el que llama no la guarda.
+ */
+export async function fetchTarjetaCuentaParaEstadisticas(supabase: Client, rondaId: string): Promise<boolean | null> {
+  return (await leerTorneoDeLaTarjeta(supabase, rondaId)).cuenta
+}
+
+/** `cuenta` como arriba; `deTorneo` = la ronda es la tarjeta de un grupo de torneo (aunque su torneo no se lea). */
+async function leerTorneoDeLaTarjeta(supabase: Client, rondaId: string): Promise<{ cuenta: boolean | null; deTorneo: boolean }> {
+  const { data, error } = await supabase
+    .from('tournament_groups')
+    .select('tournament_id, tournaments(afecta_estadisticas)')
+    .eq('ronda_libre_id', rondaId)
+    .limit(1)
+  if (error) {
+    void captureError(error, { context: 'historial.torneo-de-la-tarjeta', level: 'warning', meta: { rondaId } })
+    return { cuenta: null, deTorneo: false }
+  }
+  const grupo = ((data ?? []) as Array<{ tournament_id?: string | null; tournaments?: TorneoParaEstadisticas | TorneoParaEstadisticas[] | null }>)[0]
+  if (!grupo) return { cuenta: true, deTorneo: false }
+  const torneo = Array.isArray(grupo.tournaments) ? grupo.tournaments[0] : grupo.tournaments
+  if (!torneo) {
+    void captureError(new Error('tarjeta de grupo sin torneo legible'), {
+      context: 'historial.torneo-de-la-tarjeta', level: 'warning', meta: { rondaId, torneoId: grupo.tournament_id ?? null },
+    })
+    return { cuenta: null, deTorneo: true }
+  }
+  return { cuenta: torneoCuentaParaEstadisticas(torneo), deTorneo: true }
 }
 
 /**
@@ -410,6 +478,11 @@ export async function contextoDeTarjeta(
     scoresPorJugador: Record<string, ScoresDeTarjeta | null | undefined>
     hoyos: readonly number[]
     parMap: Record<number, number>
+    /**
+     * La ficha del jugador si no es la de la ronda (#1055): par, SI y ratings de SUS estimados WHS (su CH completo sale
+     * de ahí). El match y el rival siguen con la ficha de la ronda.
+     */
+    fichaDelJugador?: { hoyos: readonly HoyoDelMatch[]; ratings: RatingsDelTee }
     correcciones?: Readonly<Record<number, number>>
   },
 ): Promise<ContextoDeTarjeta> {
@@ -422,12 +495,19 @@ export async function contextoDeTarjeta(
   }
 
   const { holeDataMap, finalParTotal } = await cargarHoyosDelScorer(supabase, ronda)
-  const { courseHcpMap, courseHcpCompletoMap, sinIndice } = await courseHandicapsDeRonda(supabase, ronda, finalParTotal, leerIndicesDelCliente(supabase))
+  const { courseHcpMap, courseHcpCompletoMap: completoDeLaRonda, indexByJugador, sinIndice } = await courseHandicapsDeRonda(supabase, ronda, finalParTotal, leerIndicesDelCliente(supabase))
+  // Con ficha propia, el CH completo del DUEÑO (solo sus estimados) sale de su ficha; el del rival y el de juego del
+  // match no se tocan. Si su rating no es creíble contra ese par, se queda el de la ronda.
+  const propia = input.fichaDelJugador
+  const chPropio = propia && !sinIndice.has(jugadorId)
+    ? courseHcpConLaFicha(indexByJugador[jugadorId] ?? 0, propia.ratings, propia.hoyos, ronda.holes)
+    : null
+  const courseHcpCompletoMap = chPropio != null ? { ...completoDeLaRonda, [jugadorId]: chPropio } : completoDeLaRonda
   const tarjeta = tarjetaParaHistorial({
     ronda, jugadorId, scores: input.scores, scoresPorJugador, hoyos, parMap,
     hoyosConSi: Object.values(holeDataMap).map(h => ({ numero: h.numero, par: h.par, stroke_index: h.stroke_index })),
     handicapDeJuegoPorJugador: courseHcpMap, courseHcpPorJugador: courseHcpCompletoMap,
-    sinIndice, correcciones: input.correcciones,
+    sinIndice, correcciones: input.correcciones, hoyosDelJugador: propia?.hoyos,
   })
   return { ...tarjeta, teamName }
 }
@@ -458,5 +538,31 @@ export async function tarjetaYaEnMiHistorial(supabase: Client, jugadorId: string
     .limit(1)
   if (error) return null
   return (data ?? []).length > 0
+}
+
+/**
+ * Quien anota una ronda CERRADA tiene su tarjeta fuera de su historial (`tarjetaPropiaParaElHistorial` + no está en
+ * `historical_rounds`): la ronda terminada se la ofrece. Decide si una tarjeta de copa cerrada (Finalizar, reabrir el
+ * scorer, la cerró otro) lleva a la copa o a la ronda (Fable LB-I P1-1). Los equipos se leen SIEMPRE completos (un
+ * celular puede tener solo los suyos, y el de club decide); los golpes de los `equiposEnPantalla` van encima de los
+ * leídos, hoyo por hoyo (`equiposConGolpesEnPantalla`).
+ * Una tarjeta de grupo de un torneo que no afecta estadísticas no se ofrece (`fetchTarjetaCuentaParaEstadisticas`).
+ * Lectura fallida = true: como la ronda terminada, ante la duda se ofrece (el guardado vuelve a preguntar).
+ */
+export async function tengoTarjetaPorGuardar(
+  supabase: Client,
+  ronda: RondaParaElHistorial & { id: string },
+  userId: string | null | undefined,
+  equiposEnPantalla: readonly EquipoParaElHistorial[] = [],
+): Promise<boolean> {
+  if (!userId || !tarjetaVaAlHistorial(ronda.formato_juego ?? null)) return false
+  if (!ronda.ronda_libre_jugadores.some(j => j.user_id === userId)) return false
+  const leidos: readonly EquipoParaElHistorial[] = await fetchEquiposDelScorer(supabase, ronda as unknown as Parameters<typeof fetchEquiposDelScorer>[1])
+  const mia = tarjetaPropiaParaElHistorial(ronda, userId, equiposConGolpesEnPantalla(leidos, equiposEnPantalla))
+  if (!mia) return false
+  const [cuenta, yaGuardada] = await Promise.all([
+    fetchTarjetaCuentaParaEstadisticas(supabase, ronda.id), tarjetaYaEnMiHistorial(supabase, mia),
+  ])
+  return cuenta !== false && yaGuardada !== true
 }
 

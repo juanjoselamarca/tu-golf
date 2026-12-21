@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { esperarEditorDeBorrador } from './helpers/organizador-editor'
 
 /**
  * E2E — Dashboard del organizador: /organizador
@@ -143,12 +144,9 @@ test.describe('Organizador Dashboard — /organizador', () => {
     await page.getByRole('link', { name: /Crear torneo/i }).first().click()
 
     // Debe navegar a /organizador/nuevo
-    await page.waitForURL('**/organizador/nuevo', { timeout: 10_000 })
-    expect(page.url()).toContain('/organizador/nuevo')
+    await page.waitForURL('**/organizador/nuevo?draft=*', { timeout: 20_000 })
 
-    // La página de nuevo torneo debe cargar (modal o formulario)
-    await expect(
-      page.getByRole('heading', { name: /Nuevo torneo/i }),
-    ).toBeVisible({ timeout: 10_000 })
+    // Abre directo el editor del borrador
+    await esperarEditorDeBorrador(page)
   })
 })

@@ -66,6 +66,8 @@ Definida en `src/app/globals.css` como CSS custom properties. NO inventar colore
 | `--par` | `#6B7280` | Par. Neutro, sin borde. |
 | `--bogey` | `#C4992A` | Bogey (+1). Mismo gold que brand. |
 | `--double` | `#DC2626` | Doble bogey+ (+2+). Rojo. |
+| `--aviso-solido` / `--on-aviso-solido` | `var(--brand-hover)` (`#A67D1E`) / `#ffffff`, iguales en los dos temas | Círculo sólido del ícono de guardado del scorer cuando hay un aviso (sin señal, sin enviar, golpes en el teléfono; v26 SinSenal), con el ícono blanco encima. Ícono 3,76:1 sobre el círculo; círculo sobre `--bg-surface` 3,77:1 en claro y ~4,5:1 en oscuro (≥3:1, WCAG 1.4.11). Solo para íconos: nunca como fondo de texto (no llega a 4,5:1). |
+| `--copa-a` / `--copa-b` | `#1D4E89` / `#A1450F` (oscuro `#2F6DB5` / `#B8561A`) | Lados de una copa por equipos (Ryder del LB Open): Junior azul, Senior naranja. Relleno con texto `--copa-sobre-lado` (blanco); `--copa-*-texto` para nombres y estados sobre la superficie; `--copa-*-tinte` para la fila del lado que gana. Solo la copa: los duelos sueltos siguen en verde/rojo (`COLOR_DEL_LADO`). |
 
 **Fuente única de color+forma por resultado:** `getScoreIndicator(gross, par)` y `GARMIN_COLORS` en `src/components/ScoreSymbol.tsx`. Lo consumen Scorecard, HoleBar y MiniScorecardGrid. Los CSS vars de arriba son un espejo (no una segunda fuente): si divergen, gana ScoreSymbol.
 
@@ -275,9 +277,124 @@ sin datos explícito (texto, no gráfico vacío).
 5. Filtros: un control segmentado **o** un select, no ambos; máximo una fila.
 6. Texto de ayuda bajo un número solo si cambia una decisión del usuario.
 
+**Excepción (9-dic-2026, pedido de Juanjo):** el widget del PGA Tour del home (`PgaBroadcast`, `.pgalive`) conserva su
+look de transmisión deportiva: mono, mayúsculas, letra bajo 13 px y el punto rojo que late mientras hay ronda en vivo. Es
+el único lugar donde aplica; no se copia a otras pantallas.
+
+**Excepción (10-dic-2026, variante B de la portada del evento):** el velo de la banda del evento (`BandaDelEvento`). Es un
+degradado navy (0 → .72 en 40 px → .92) SOLO detrás del bloque de texto: su alto es el del bloque de texto + 40 px de
+entrada (`ENTRADA_DEL_VELO_PX`), nunca un porcentaje de la foto; un nombre largo lo alarga con su texto y la banda crece
+con él, reservando arriba 64 px (`RESERVA_DE_LOS_BOTONES_PX`) para los botones sobre la foto. Existe para que el texto blanco encima cumpla AA sobre
+cualquier foto (medido con toda la galería). Encima del texto la foto queda sin velo: la foto se ve limpia. No se copia a
+otras superficies.
+
 **Migración:** por "el que toca, ordena" — cada pantalla se lleva a §4/§13 cuando se modifica. Lo que vive en archivos
 protegidos (`layout.tsx`, `Navbar.tsx`) va por el protocolo de §11, en PR individual. Las pantallas de cancha (scorer,
 leaderboard, scorecard) se migran probando primero la alineación con `tabular-nums`.
+
+---
+
+## 14. Patrones del organizador (crear y preparar torneo v4, 19-dic-2026)
+
+Introducidos por el rediseño v4 (`docs/design-decisions/2026-12-17-crear-torneo-v4.md`, entrega en
+`…-crear-torneo-v4-entrega.md`). Ya viven en el código; esta sección los describe con sus medidas reales para que una
+pantalla nueva del organizador los reuse en vez de copiarlos. Si el código cambia, se actualiza esta sección en el mismo
+PR. Tokens nuevos de esta familia (en `globals.css`, claro / oscuro): `--panel-fila-destacada` `#FDF6E3` /
+`rgba(196,153,42,0.14)`, `--panel-marca-pendiente` `#8f8b82` / `rgba(237,234,228,0.40)`, `--panel-boton-apagado`
+`#e7e5df` / `rgba(255,255,255,0.08)`.
+
+### 14.1 Tres marcas que no se mezclan
+
+Un equipo, un tee y un recorrido pueden ser «azules» a la vez; la **forma** los separa, no el color.
+
+| Marca | Qué es | Medidas y color | Fuente |
+|---|---|---|---|
+| **Cuadrado** | Equipo de la copa | 12×12 px, radio 3, relleno `EQUIPO_DE_COPA[lado].relleno` (`--copa-a` `#1D4E89` / `#2F6DB5`, `--copa-b` `#A1450F` / `#B8561A`), `aria-hidden` | `panel-v4/CuadradoDeEquipo.tsx`, colores en `src/lib/torneo/colores-de-copa.ts` |
+| **Círculo** | Tee | 12×12 px, radio 50 %, relleno `swatchDeTee(nombre).swatch`, borde 1,5 px `swatchDeTee(...).border` (el blanco trae borde); tee de color desconocido → `--text-3` | `src/golf/courses/tee-colors.ts` (`swatchDeTee`), chip en `FilaDeInscrito.tsx` |
+| **Bandera** | Recorrido (Antigua, Nueva, Azul, Blanca…) | SVG 16×16, trazo 2 en `currentColor`, mástil + banderín; va antes del nombre en la opción, `gap` 8 | `IconoRecorrido` en `nuevo/pasos/OpcionesDeRecorrido.tsx` |
+
+La marca es solo forma y siempre va con su texto (el nombre del equipo, del tee o del recorrido). El cuadrado no se usa
+para un tee ni el círculo para un equipo.
+
+### 14.2 La fila de 64 px (`FilaDelPanel`)
+
+`src/app/organizador/[slug]/jugadores/components/panel-v4/FilaDelPanel.tsx`. Todas las filas del panel son iguales:
+
+- Grilla `28px minmax(0,1fr) 20px` (sin estado: `minmax(0,1fr) 20px`), `column-gap` 12, `min-height` 64, `padding` 8 0,
+  divisor `1px solid var(--border)`.
+- **Título** 16 px / 500 `--text`. **Detalle** 14 px `--text-2`, margen superior 2, **siempre en una línea**: lo largo se
+  corta con «…» (`TextoEnUnaLinea`, texto completo en `title`); el texto entero lo da «Revisar».
+- **Fin**: flecha (`ChevronRight` 20 px, trazo 1,75, `--text-3`) si va a otra pantalla, gira 90° si despliega lo suyo;
+  `+` si agrega; nada si la fila solo informa.
+- **Marca de estado** (28×28, circular, 13 px / 700, `MarcaDeEstado`): listo = ✓ 16 px sobre `--text` con `--bg`;
+  falta = «!» `--error-fg` sobre `--error-bg`; por confirmar = número en `--brand-on-bg` con borde 2 px `--brand-on-bg`;
+  todavía no = círculo con borde `2px dashed var(--panel-marca-pendiente)`. La marca es `aria-hidden`; el lector lee
+  «Listo: / Falta: / Por confirmar: / Todavía no:» antes del título.
+- **Fila destacada** (falta o por confirmar): fondo `--panel-fila-destacada` de borde a borde (margen −16, `padding`
+  8 16, sin divisor). La que falta pone además el detalle en `--error-fg` / 600.
+
+### 14.3 «sugerido» (`PildoraSugerido`)
+
+`src/components/PildoraSugerido.tsx`. Píldora gris junto al valor que la app propuso y el organizador no ha tocado:
+texto «sugerido» 12 px / 600 `--text-2`, borde `1px solid var(--border-md)`, radio 6, `padding` 0 6, `line-height`
+18 px, `flex: none` (no se parte ni salta de línea). La usan las filas de «Para jugar» y «Hándicap de juego» del panel,
+la cancha propuesta del paso Cancha y la opción del % de hándicap que el formato sugiere en «Cómo se juega». Desaparece
+cuando el valor deja de ser el propuesto. No es un estado de error ni un llamado a la acción: nunca en oro ni en rojo.
+
+### 14.4 Borde punteado = propuesto y sin confirmar
+
+El borde punteado dice «esto lo puso la app, todavía no es tuyo»; el borde lleno, «confirmado». Usos vigentes:
+
+- **Tee sugerido** (chip de `FilaDeInscrito.tsx`, 36 px de alto, área tocable 46): sugerido `1px dashed var(--text-3)`
+  sobre fondo transparente; confirmado `1px solid var(--text-3)` sobre `--bg-surface`. `--text-3` da ≥ 3:1 en ambos temas.
+  Sin tee: `1.5px solid var(--error-fg)` en neto; `1px solid var(--text-3)` y texto `--text-2` en gross (solo informa).
+- **«Todavía no»** en la marca de estado de la fila (14.2): `2px dashed var(--panel-marca-pendiente)`.
+- **Nueve que no se puede combinar** (paso Cancha): `1px dashed var(--campo, var(--border-md))`, fondo transparente,
+  texto `--text-3`, con su porqué debajo (14.6).
+- **Jugador sin equipo** (`ChipDelEquipo.tsx`, `FilaDelJugadorDelGrupo.tsx`): `1px dashed var(--border-md)`.
+
+No se usa el punteado como decoración ni para «opcional».
+
+### 14.5 Pestañas del editor (`BarraDePasos`, modo `pestanas`)
+
+`src/app/organizador/nuevo/pasos/BarraDePasos.tsx`. Crear usa la barra de 3 segmentos («Paso N de 3 · **Título**» en
+15 px `--text-2`; segmentos de 5 px, radio 3, `gap` 8: actual `--brand-gold`, hecho `--text`, viene `--border-md`; cada
+segmento dentro de un botón de 44 px). **Editar** usa los mismos pasos como pestañas, porque editar es acceso libre:
+
+- `role="tablist"` con `tab` / `tabpanel` (`idDePestana`, `idDelPanel`), flechas izquierda/derecha con activación
+  automática (WAI-ARIA).
+- Contenedor `display: flex`, `gap` 4, línea inferior `1px solid var(--border)`.
+- Pestaña `min-height` 44, 14 px fijo, `white-space: nowrap`, `padding` 0 4: «Lo básico · Cancha · Cómo se juega» cabe a
+  320 px. Activa: `--brand-on-bg`, 700, subrayado `2px solid var(--brand-on-bg)` que tapa la línea (margen −1). Las
+  otras: `--text-2`, 500.
+- **Punto de error**: 8×8, `--error-fg`, `gap` 6 tras el nombre; el nombre accesible pasa a «<Paso>, con un error».
+
+### 14.6 La nota bajo una fila de opciones
+
+`ayudaPasoStyle` en `src/app/organizador/nuevo/pasos/estilos.ts`: `<p>` sin margen, 14 px, `line-height` 1,4,
+`--text-2`, en la misma columna de la fila de opciones (`gap` 10 entre la fila y la nota). Dice por qué una opción está
+apagada o qué implica la elegida, en una frase: «Azul ya es el Front 9: no se repite», «Se sale por el 10 (Back 9).»,
+«El tee no va acá: sale de la categoría de cada jugador…». Si explica una opción apagada, la opción la referencia con
+`aria-describedby`. No lleva ícono, caja ni color de aviso: si bloquea, el bloqueo vive en el pie («Falta: …»), no aquí.
+
+Las opciones mismas (`opcionSueltaStyle`) miden 56 px de alto, radio 14, borde `1px solid var(--campo,
+var(--border-md))`; la elegida, `2px solid var(--brand-gold)` y 700. Ninguna baja de su palabra más larga
+(`min-width: min-content`): a 320 px la que no cabe pasa a la línea siguiente.
+
+### 14.7 Pie pegado del `BottomSheet`
+
+`src/components/ui/BottomSheet.tsx`, prop `pie`. Lo que tiene que quedar siempre a la vista (el «Listo» de «Ver
+ejemplo», los botones de la hoja de cambios) va en `pie`, no al final de `children`:
+
+- `position: sticky`, `bottom: calc(-1 * (24px + env(safe-area-inset-bottom)))`: se mete en el relleno inferior de la
+  hoja y lo repone adentro, así el botón queda a la misma altura con o sin scroll y el contenido pasa por debajo.
+- Fondo `--bg-surface` (el de la hoja), línea superior `1px solid var(--border-md)`, `padding` 12 20 + safe area.
+- Relleno lateral (20 px) e inferior compartidos con el cuerpo de la hoja (`RELLENO_LATERAL`, `RELLENO_INFERIOR`): no se
+  copian afuera.
+- Con `pantallaCompleta` la hoja ocupa todo el alto, sin tirador ni arrastre (Revisar). El arrastre de la hoja se fija
+  al eje dominante pasados 10 px: deslizar una tabla de lado no la cierra.
+
+Medido en la hoja de cambios: los botones quedan a la vista a 320×568 con 7 líneas de contenido.
 
 ---
 

@@ -5,7 +5,6 @@ import {
   puedeFinalizar,
   hoyosAnotados,
   posicionEnLaRonda,
-  posicionDeRondaEnCurso,
   totalesDeTarjeta,
   rachaParOMejor,
 } from './progreso-de-ronda'
@@ -23,6 +22,12 @@ describe('puedeFinalizar', () => {
     expect(puedeFinalizar(8, false)).toBe(false)
     expect(puedeFinalizar(9, false)).toBe(true)
     expect(puedeFinalizar(0, true)).toBe(true)
+  })
+
+  it('con el match play decidido (4&3 a 9 hoyos: 6 anotados) se ofrece sin llegar al último hoyo', () => {
+    expect(puedeFinalizar(6, false, true)).toBe(true)
+    expect(puedeFinalizar(6, false, false)).toBe(false)
+    expect(puedeFinalizar(6, false)).toBe(false)
   })
 })
 
@@ -139,18 +144,5 @@ describe('etiquetaDeModalidad', () => {
     expect(etiquetaDeModalidad('neto', 'foursome')).toBe('Foursome Neto')
     expect(etiquetaDeModalidad('gross', 'best_ball')).toBe('Best Ball')
     expect(etiquetaDeModalidad('neto', 'best_ball')).toBe('Best Ball Neto')
-  })
-})
-
-describe('posicionDeRondaEnCurso', () => {
-  const ronda = (formato_juego: string | null, hoyo_inicio = 1, holes = 9) => ({ formato_juego, hoyo_inicio, holes })
-  it('stroke play individual: dice dónde va', () => {
-    expect(posicionDeRondaEnCurso(ronda('stroke_play', 10), { 10: 4 })).toEqual({ siguienteHoyo: 11, jugados: 1, totalHoyos: 9 })
-  })
-  it.each(['scramble', 'foursome'])('%s: los golpes son del equipo → no afirma hoyo', (f) => {
-    expect(posicionDeRondaEnCurso(ronda(f), {})).toBeNull()
-  })
-  it('sin scores legibles (error o no juega la ronda) → null', () => {
-    expect(posicionDeRondaEnCurso(ronda('stroke_play'), null)).toBeNull()
   })
 })

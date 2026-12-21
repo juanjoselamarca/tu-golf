@@ -89,12 +89,20 @@ function tablaFoursome(page: Page): Locator {
     .last()
 }
 
+/**
+ * Cabecera de columnas de la tabla (2ª hija: la 1ª es el título con el badge del modo). textContent y no innerText:
+ * la cabecera va en mayúsculas por CSS y innerText devolvería "POS".
+ */
+async function cabecera(tabla: Locator): Promise<string[]> {
+  return (await tabla.locator(':scope > div').nth(1).locator(':scope > span').allTextContents()).map(t => t.trim())
+}
+
 function filaDe(tabla: Locator, pareja: string): Locator {
   return tabla.locator(':scope > div').filter({ hasText: pareja })
 }
 
 /**
- * Celdas de la fila normalizadas: posición, pareja (+ jugadores y HCP), score, thru. Se lee dentro de `expect.poll`
+ * Celdas de la fila normalizadas: posición, pareja (+ jugadores y HCP), neto, gross (columna desde #894), thru. Se lee dentro de `expect.poll`
  * para no fallar si la vista repinta justo en la lectura.
  */
 async function celdas(fila: Locator): Promise<string[]> {
@@ -189,7 +197,10 @@ test.describe('Ronda libre Foursome neto — clasificación', () => {
 
     const tabla = tablaFoursome(page)
     await expect(tabla).toBeVisible({ timeout: 20_000 })
-    await expect(tabla.getByText('Neto', { exact: true })).toBeVisible()
+    // Desde #894 la columna del score se rotula con el modo («Neto»), además del badge del título, y en neto va
+    // también la columna Gross.
+    await expect.poll(() => cabecera(tabla)).toEqual(['Pos', 'Equipo', 'Neto', 'Gross', 'Thru'])
+    await expect(tabla.getByText('Neto', { exact: true })).toHaveCount(2)
 
     const robles = filaDe(tabla, 'Los Robles')
     const pumas = filaDe(tabla, 'Los Pumas')
@@ -198,10 +209,10 @@ test.describe('Ronda libre Foursome neto — clasificación', () => {
 
     await expect
       .poll(() => celdas(robles), { message: 'fila de Los Robles' })
-      .toEqual(['1', expect.stringMatching(new RegExp(`^Los Robles Ignacio Roble · Josefa Roble ?HCP ${hcpRobles}$`)), fmt(-1), '5'])
+      .toEqual(['1', expect.stringMatching(new RegExp(`^Los Robles Ignacio Roble · Josefa Roble ?HCP ${hcpRobles}$`)), fmt(-1), fmt(5), '5'])
     await expect
       .poll(() => celdas(pumas), { message: 'fila de Los Pumas' })
-      .toEqual(['2', expect.stringMatching(new RegExp(`^Los Pumas Kurt Puma · Lía Puma ?HCP ${hcpPumas}$`)), fmt(0), '5'])
+      .toEqual(['2', expect.stringMatching(new RegExp(`^Los Pumas Kurt Puma · Lía Puma ?HCP ${hcpPumas}$`)), fmt(0), fmt(2), '5'])
 
     // El líder va arriba en el DOM (no solo con el número 1).
     await expect

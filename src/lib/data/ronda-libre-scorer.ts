@@ -22,16 +22,25 @@ import { parTotalEstandar } from '@/golf/core/round-score'
 import { hoyosDeLaRonda } from '@/golf/core/hoyos-jugados'
 import { hoyosDeLaVuelta } from '@/golf/courses/vueltas'
 import { isTeamFormat } from '@/golf/formats'
+import { esFormatoSkins } from '@/golf/formats/skins/clave'
+import { hoyosFueraDesdeLaBase, type HoyosFuera } from '@/golf/formats/skins/fuera-del-hoyo'
 import { teeDelJugador } from '@/golf/ronda-libre/tee-del-jugador'
+import { handicapOcultoSinSesion, tarjetaPublicaNetoCompleto } from '@/golf/ronda-libre/permisos'
 import { getTeeYardageColumn } from '@/lib/ronda/helpers'
-import { fetchHoyosDeLaRonda } from './course-holes'
+import { fetchHoyosDeLaRondaLibre } from './course-holes'
 import { conPlazoCancelable } from '@/lib/red/con-timeout'
+import { captureError } from '@/lib/error-tracking'
+import { LecturaFallidaError } from '@/lib/red/lectura-fallida'
+import { esFilaInexistente } from '@/lib/red/codigos-postgrest'
 import { fetchEquiposConAnotador, courseHandicapsDeRonda } from './ronda-libre'
+import { COLUMNA_SELLO_TARDIOS } from './anotador-de-tarjeta'
 import type { LeerIndicesDePerfil } from './indices-de-perfil-lectura'
 import { crearHcpAMostrar, type HcpAMostrar } from './ronda-libre-live-api'
 import type { HoleData, RondaLibre } from '@/types/ronda'
 import { conJugadoresOrdenados } from '@/lib/ronda/orden-jugadores'
+import { fetchHoyosDelHcpVisiblePorTarjeta, hoyosDelHcpVisibleDe, type HoyosDelHcpVisible } from '@/lib/data/tournaments/hcp-visible-de-las-tarjetas'
 import type { Equipo } from '@/app/ronda-libre/[codigo]/types'
+import { leerConColumnaOpcional } from '@/lib/data/pg-errors'
 
 type Client = Pick<SupabaseClient, 'from'>
 
@@ -45,10 +54,39 @@ export const COLUMNAS_RONDA_SCORER =
   'id, codigo, course_name, course_id, tees, holes, fecha, estado, modo_juego, formato_juego, admin_mode, admin_user_id, creador_id, hoyo_inicio, recorridos, es_demo, hcp_pct, drives_minimo, ronda_libre_jugadores(id, nombre, user_id, scores, handicap, handicap_de_inscripcion, tees)'
 
 /**
+ * La tarjeta de torneo con un anotador (migración 20261201100000): turno, anotadores anteriores y los grupos que la
+ * apuntan (`soloLaAnotaSuAnotador`); `admin_mode` y `admin_user_id` ya vienen en `COLUMNAS_RONDA_SCORER`. Fuera del
+ * grant de anon: solo con sesión (scorer de grupo). Las relee `leerAnotadorVigente`.
+ */
+export const COLUMNAS_DEL_ANOTADOR = 'anotador_turno, anotadores_previos, grupos_de_torneo:tournament_groups(id)'
+
+/**
  * Más el orden del juego de una Timba (`reglas_juego`, fuera del grant de anon). Solo el scorer de grupo, que exige
  * sesión antes de leer la ronda (`sesionDelScorer`).
+ * Y la X del skins (`fuera_del_hoyo`, migración 20261125100000) en un embebido aparte con alias (`jugadores_fuera`):
+ * así el SELECT de jugadores que comparten los dos scorers no cambia, y fuera del skins nadie la lee
+ * (`fueraDesdeLaRonda`).
  */
-export const COLUMNAS_RONDA_SCORER_CON_REGLAS = `${COLUMNAS_RONDA_SCORER}, reglas_juego`
+/** Con el sello de los tardíos usados (`COLUMNA_SELLO_TARDIOS`, migración 20261207100000): el scorer pinta y lo recuerda. */
+export const COLUMNAS_RONDA_SCORER_CON_REGLAS =
+  `${COLUMNAS_RONDA_SCORER}, reglas_juego, jugadores_fuera:ronda_libre_jugadores(id, fuera_del_hoyo), ${COLUMNAS_DEL_ANOTADOR}, ${COLUMNA_SELLO_TARDIOS}`
+
+/**
+ * `COLUMNAS_RONDA_SCORER_CON_REGLAS` sin el sello: respaldo si la base tiene el anotador pero no la migración del sello
+ * (el anotador sigue andando; solo no se repinta por tardíos usados).
+ */
+export const COLUMNAS_RONDA_SCORER_SIN_SELLO = COLUMNAS_RONDA_SCORER_CON_REGLAS.replace(`, ${COLUMNA_SELLO_TARDIOS}`, '')
+
+/** `COLUMNAS_RONDA_SCORER_SIN_SELLO` sin `COLUMNAS_DEL_ANOTADOR`: respaldo si la base no tiene la migración del anotador. */
+export const COLUMNAS_RONDA_SCORER_SIN_ANOTADOR = COLUMNAS_RONDA_SCORER_SIN_SELLO.replace(`, ${COLUMNAS_DEL_ANOTADOR}`, '')
+
+/**
+ * Columna inexistente (42703, PGRST204) o relación embebida inexistente (PGRST200): lo que responde PostgREST si la
+ * migración 20261201100000 no está aplicada.
+ */
+function esFaltaDeColumnaDelAnotador(code: string | undefined): boolean {
+  return code === '42703' || code === 'PGRST204' || code === 'PGRST200'
+}
 
 /** Plazo para leer la ronda: con la base saturada PostgREST tardaba 20-80 s (caída 04-oct-2026). */
 export const PLAZO_CARGA_SCORER_MS = 10_000
@@ -89,20 +127,44 @@ export async function fetchRondaLibreParaScorer(
 ): Promise<CargaRondaScorer> {
   try {
     // Al vencer el plazo la lectura se cancela de verdad (no queda ocupando la conexión ni contesta tarde).
-    const { data, error } = await conPlazoCancelable(
+    const leerSolo = (columnas: string) => conPlazoCancelable(
       s => supabase
         .from('rondas_libres')
-        .select(conReglasDelJuego ? COLUMNAS_RONDA_SCORER_CON_REGLAS : COLUMNAS_RONDA_SCORER)
+        .select(columnas)
         .eq('codigo', codigo)
         .abortSignal(s)
         .single(),
       PLAZO_CARGA_SCORER_MS,
       { signal },
     )
+    // Siempre con la tabla de puntos de la tarjeta (`rondas_libres.stableford_points`, `tablaStablefordDeLaRonda`); una
+    // base sin esa columna relee sin ella y la tarjeta puntúa con la oficial.
+    const leer = (columnas: string) => leerConColumnaOpcional(leerSolo, columnas, 'stableford_points')
+    let { data, error } = await leer(conReglasDelJuego ? COLUMNAS_RONDA_SCORER_CON_REGLAS : COLUMNAS_RONDA_SCORER)
+    // La base todavía sin la migración del anotador (columna o relación inexistente): se relee sin esas columnas y el
+    // scorer sigue como siempre (ronda libre, Timba, skins y torneos sin un anotador). Se reporta: la función queda
+    // apagada hasta aplicar la migración, nunca en silencio.
+    // Primero sin el sello de tardíos (migración 20261207100000); si aún falta, sin el anotador.
+    if (conReglasDelJuego && !data && esFaltaDeColumnaDelAnotador(error?.code) && !signal?.aborted) {
+      const codigoSinSello = error?.code
+      ;({ data, error } = await leer(COLUMNAS_RONDA_SCORER_SIN_SELLO))
+      if (!data && esFaltaDeColumnaDelAnotador(error?.code) && !signal?.aborted) {
+        void captureError(new Error('Scorer sin las columnas del anotador (¿migración 20261201100000 sin aplicar?)'), {
+          context: 'fetchRondaLibreParaScorer', level: 'warning', meta: { code: error?.code },
+        })
+        ;({ data, error } = await leer(COLUMNAS_RONDA_SCORER_SIN_ANOTADOR))
+      } else if (data) {
+        void captureError(new Error('Scorer sin el sello de tardíos (¿migración 20261207100000 sin aplicar?)'), {
+          context: 'fetchRondaLibreParaScorer', level: 'warning', meta: { code: codigoSinSello },
+        })
+      }
+    }
     // Orden estable de los jugadores: el embebido llega en orden físico, que cambia con cada guardado. En una Timba,
     // el del juego (`reglas_juego`, solo con `conReglasDelJuego`: el scorer de grupo), sin esperar a `GET /juego`.
     if (data) return { estado: 'ok', ronda: conJugadoresOrdenados(data as unknown as RondaLibre) }
-    if (error?.code === 'PGRST116') return { estado: 'no_existe' }
+    if (esFilaInexistente(error?.code)) return { estado: 'no_existe' }
+    // Transitorio (`esCodigoTransitorio`: 57014, PGRST003…) o sin `code` (red): releer lo arregla. Un código
+    // permanente (42501, 42703) también cae acá a propósito: el scorer reintenta y nunca saca al marcador de su ronda.
     return { estado: 'sin_conexion' }
   } catch {
     return { estado: 'sin_conexion' }
@@ -134,7 +196,7 @@ export function hoyosPorDefecto(holes: number, hoyoInicio?: number | null): Hoyo
 /**
  * Par, stroke index y yardajes de cada hoyo DE LA RONDA.
  *
- * Fuente única `fetchHoyosDeLaRonda`: ya viene en el orden en que se juegan
+ * Fuente única `fetchHoyosDeLaRondaLibre`: ya viene en el orden en que se juegan
  * los recorridos elegidos y renumerada (en un complejo de 27 hoyos el par
  * cuelga de los recorridos hijos). Una cancha de 9 en una ronda de 18 se
  * recorre dos veces (`hoyosDeLaVuelta`): los hoyos 10-18 son los 1-9 otra
@@ -144,12 +206,18 @@ export function hoyosPorDefecto(holes: number, hoyoInicio?: number | null): Hoyo
  */
 export async function cargarHoyosDelScorer(
   supabase: Client,
-  ronda: Pick<RondaLibre, 'course_id' | 'recorridos' | 'holes' | 'tees' | 'hoyo_inicio'>,
+  ronda: Pick<RondaLibre, 'id' | 'course_id' | 'recorridos' | 'holes' | 'tees' | 'hoyo_inicio' | 'formato_juego' | 'modo_juego'>,
 ): Promise<HoyosDelScorer> {
   const defaults = hoyosPorDefecto(ronda.holes, ronda.hoyo_inicio)
   if (!ronda.course_id) return defaults
 
-  const holes = await fetchHoyosDeLaRonda(supabase, ronda.course_id, ronda.recorridos as string[] | null)
+  const holes = await fetchHoyosDeLaRondaLibre(supabase, {
+    id: ronda.id,
+    course_id: ronda.course_id,
+    recorridos: ronda.recorridos as string[] | null,
+    formato_juego: ronda.formato_juego,
+    modo_juego: ronda.modo_juego,
+  })
   if (holes.length === 0) return defaults
 
   const teeCol = getTeeYardageColumn(teeDelJugador(null, ronda))
@@ -157,7 +225,7 @@ export async function cargarHoyosDelScorer(
     numero: h.numero,
     par: h.par,
     stroke_index: h.stroke_index as number,
-    yardaje: (h as Record<string, unknown>).yardaje_verificado_at
+    yardaje: (h as Record<string, unknown>).yardaje_verificado_at && teeCol
       ? ((h as Record<string, unknown>)[teeCol] as number | null) ?? null
       : null,
     yardajes: (h as Record<string, unknown>).yardaje_verificado_at ? {
@@ -187,12 +255,34 @@ export async function cargarHoyosDelScorer(
 export interface HandicapsDelScorer {
   /** Handicap que PUNTÚA (en una vuelta de 9, la mitad — WHS; con el % de la ronda — `hcp_pct`). */
   hcpMap: Record<string, number>
-  /** Course handicap que se MUESTRA: siempre en escala de 18 hoyos. */
+  /** Course handicap que se MUESTRA: en escala de 18 hoyos; en una copa de 9, el de los 9 que se juegan (`fetchHoyosDelHcpVisiblePorTarjeta`). */
   displayMap: Record<string, number>
   /** Jugadores sin índice declarado o legible (juegan con 0): no se muestra su HCP. */
   sinIndice: Set<string>
   /** HCP a MOSTRAR por jugador (fuente única `crearHcpAMostrar`): número, `SIN_INDICE` o `null` (no se muestra). */
   hcpAMostrar: HcpAMostrar
+  /**
+   * `false` si no se pudo leer la escala del HCP visible (`fetchHoyosDelHcpVisiblePorTarjeta`): el scorer sigue con la
+   * de 18 y la relee (score-grupo en su refresco de fondo; el individual con su propio reintento).
+   */
+  escalaDelHcpLeida: boolean
+  /**
+   * La escala no se leyó por señal (red caída o base que no contestó a tiempo: `LecturaFallidaError.deSenal`), así
+   * que releerla puede funcionar. Con una falla permanente (permisos, consulta mal armada) es `false`: releer repite
+   * el error y el scorer se queda con la de 18.
+   */
+  escalaReintentable: boolean
+}
+
+/**
+ * Esperas entre relecturas de la escala del HCP visible en el scorer individual (15, 30 y 60 s, y dos más de 60):
+ * cinco intentos y para. Pasado eso el HCP queda a 18 y la falla ya está reportada.
+ */
+export const ESPERAS_RELECTURA_ESCALA_MS: readonly number[] = [15_000, 30_000, 60_000, 60_000, 60_000]
+
+/** Espera antes de la relectura número `intento` (desde 0); `null` = no se relee más. */
+export function esperaParaReleerLaEscala(intento: number): number | null {
+  return ESPERAS_RELECTURA_ESCALA_MS[intento] ?? null
 }
 
 /**
@@ -204,14 +294,33 @@ export interface HandicapsDelScorer {
  */
 export async function resolverHandicapsDelScorer(
   supabase: SupabaseClient,
-  ronda: Pick<RondaLibre, 'course_id' | 'recorridos' | 'holes' | 'tees' | 'hcp_pct' | 'ronda_libre_jugadores'>,
+  ronda: Pick<RondaLibre, 'id' | 'course_id' | 'recorridos' | 'holes' | 'hoyo_inicio' | 'tees' | 'hcp_pct' | 'ronda_libre_jugadores' | 'formato_juego' | 'modo_juego'>,
   finalParTotal: number,
   /** Lector de índices (contrato de `courseHandicapsDeRonda`): sin sesión, `null`. */
   leerIndices: LeerIndicesDePerfil | null,
 ): Promise<HandicapsDelScorer> {
   // Índice y course handicap de scoring: fuente única `courseHandicapsDeRonda`
   // (la misma de la vista en vivo y del GWI). Antes el scorer tenía su propia copia.
-  const { courseHcpMap, indexByJugador, courseDataByTee, sinIndice } = await courseHandicapsDeRonda(supabase, ronda, finalParTotal, leerIndices)
+  // En paralelo, la escala del HCP visible (copa de 9 hoyos: el de los 9 que se juegan; si no, 18).
+  // Si esa lectura falla, el scorer no se queda sin abrir: sigue con 18 y lo avisa (`escalaDelHcpLeida`) para releerla.
+  let escalaDelHcpLeida = true
+  let escalaReintentable = false
+  const indiceDeInscripcionPublico = leerIndices === null && tarjetaPublicaNetoCompleto(ronda)
+  const [{ courseHcpMap, indexByJugador, courseDataByTee, sinIndice }, escalas] = await Promise.all([
+    // Copa sin sesión (`tarjetaPublicaNetoCompleto`): el inscrito juega con el índice de su inscripción, que está en la
+    // fila; así el scorer anota el mismo neto que la vista pública (#1037). Sin `lanzarSiFalla`: el scorer degrada.
+    courseHandicapsDeRonda(supabase, ronda, finalParTotal, leerIndices, {
+      indiceDeInscripcionPublico,
+    }),
+    fetchHoyosDelHcpVisiblePorTarjeta(supabase, [ronda], { lanzarSiFalla: true }).catch((e: unknown) => {
+      if (!(e instanceof LecturaFallidaError)) throw e
+      escalaDelHcpLeida = false
+      escalaReintentable = e.deSenal
+      void captureError(e, { context: 'data.resolverHandicapsDelScorer.escala', level: 'warning', meta: { rondaId: ronda.id } })
+      return new Map<string, HoyosDelHcpVisible>()
+    }),
+  ])
+  const hoyosDelHcpVisible = hoyosDelHcpVisibleDe(escalas, ronda.id)
   const jugadoresConIndice = ronda.ronda_libre_jugadores.map(j => ({ ...j, index: indexByJugador[j.id], playerTee: teeDelJugador(j, ronda) }))
 
   const hcpMap: Record<string, number> = {}
@@ -228,11 +337,20 @@ export async function resolverHandicapsDelScorer(
         tee: j.playerTee,
         finalParTotal,
         tieneRecorridos: !!(ronda.recorridos as string[] | null)?.length,
+        hoyosDelHcpVisible,
       },
       courseDataFullByTee,
     )
   }
-  return { hcpMap, displayMap, sinIndice, hcpAMostrar: crearHcpAMostrar(ronda.ronda_libre_jugadores, displayMap, [...sinIndice], leerIndices ? 'todos' : new Set()) }
+  // Puntuar no es mostrar: en la copa sin sesión el inscrito con cuenta puntúa con el índice de su inscripción, pero
+  // su HCP no se pinta (privacidad 08-oct, igual que la vista pública). Solo se oculta; `hcpMap` no se toca.
+  const ocultosAlMostrar = indiceDeInscripcionPublico
+    ? ronda.ronda_libre_jugadores.filter(handicapOcultoSinSesion).map(j => j.id)
+    : []
+  const hcpAMostrar = crearHcpAMostrar(
+    ronda.ronda_libre_jugadores, displayMap, [...sinIndice, ...ocultosAlMostrar], leerIndices ? 'todos' : new Set(),
+  )
+  return { hcpMap, displayMap, sinIndice, hcpAMostrar, escalaDelHcpLeida, escalaReintentable }
 }
 
 /**
@@ -264,6 +382,18 @@ export async function fetchEquiposDelScorer(
     ...e,
     jugadorNombres: e.jugadorIds.map(id => ronda.ronda_libre_jugadores.find(j => j.id === id)?.nombre || '?'),
   }))
+}
+
+/**
+ * Skins: los hoyos con X de cada tarjeta, solo los de la ronda (`hoyosFueraDesdeLaBase`). Fuera de un skins, vacío: un
+ * hoyo con X ahí es «sin golpes» (solo un UPDATE directo podría dejarla; la RPC la rechaza).
+ */
+export function fueraDesdeLaRonda(
+  ronda: Pick<RondaLibre, 'formato_juego' | 'holes' | 'hoyo_inicio' | 'jugadores_fuera'>,
+): Record<string, HoyosFuera> {
+  if (!esFormatoSkins(ronda.formato_juego)) return {}
+  const orden = hoyosDeLaRonda(ronda.hoyo_inicio ?? 1, ronda.holes)
+  return Object.fromEntries((ronda.jugadores_fuera ?? []).map(j => [j.id, hoyosFueraDesdeLaBase(j.fuera_del_hoyo, orden)]))
 }
 
 /** Las tarjetas de la BD como estado del scorer (claves numéricas), por jugador. */

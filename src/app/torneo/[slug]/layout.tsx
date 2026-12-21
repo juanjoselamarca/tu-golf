@@ -2,6 +2,8 @@ import type { Metadata } from 'next'
 import { createClient } from '@/utils/supabase/server'
 import { badgeDelTorneo, contarInscritos } from '@/golf/tournament-status'
 import { fetchTorneoParaMetadata } from '@/lib/data/tournaments/metadata'
+import { esParteDeUnEvento } from '@/lib/data/torneos-dos-formatos'
+import { inscribeElComite } from '@/golf/torneo/dos-formatos'
 
 export async function generateMetadata(props: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const params = await props.params
@@ -21,7 +23,9 @@ export async function generateMetadata(props: { params: Promise<{ slug: string }
     ? new Date(torneo.date_start + 'T12:00:00').toLocaleDateString('es-CL', { day: 'numeric', month: 'long', year: 'numeric' })
     : ''
 
-  const statusLabel = badgeDelTorneo(torneo, new Date(), 'player', 'ficha').label
+  // El preview del link (WhatsApp) de un torneo del evento no invita a inscribirse: inscribe el comité («Por jugar»).
+  const enEvento = await esParteDeUnEvento(supabase, torneo.id)
+  const statusLabel = badgeDelTorneo(torneo, new Date(), 'player', 'ficha', { inscribeElComite: inscribeElComite(enEvento) }).label
 
   const parts = [courseName, fecha].filter(Boolean).join(' · ')
   const title = `${torneo.name} — Golfers+`

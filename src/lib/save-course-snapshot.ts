@@ -1,26 +1,11 @@
 /**
  * Guarda un snapshot inmutable de los datos de la cancha en el torneo o ronda.
- * Se llama después de crear el torneo/ronda. El scoring usa SOLO el snapshot.
+ * Se llama después de crear el torneo/ronda. Hoy solo se escribe: el scoring lee course_holes en vivo.
  */
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { buildCourseSnapshot } from '@/golf/core/stroke-index'
-
-/** Map tee name → column for hole yardage */
-function getTeeYardageColumn(tee: string): string {
-  const map: Record<string, string> = {
-    negras: 'yardaje_negras',
-    // Aliases defensivos para datos externos / snapshots viejos.
-    campeonato: 'yardaje_negras',
-    negro: 'yardaje_negras',
-    black: 'yardaje_negras',
-    azul: 'yardaje_azul',
-    blanco: 'yardaje_blanco',
-    amarillo: 'yardaje_blanco',
-    rojo: 'yardaje_rojo',
-  }
-  return map[tee.toLowerCase()] ?? 'yardaje_blanco'
-}
+import { getTeeYardageColumn } from '@/lib/ronda/helpers'
 
 export async function saveCourseSnapshot(
   supabase: SupabaseClient,
@@ -30,8 +15,9 @@ export async function saveCourseSnapshot(
   customSI?: Record<string, number> | null,
   teeName?: string | null
 ): Promise<void> {
-  const tee = teeName?.toLowerCase() ?? 'blanco'
-  const yardCol = getTeeYardageColumn(tee)
+  const tee = teeName?.toLowerCase() ?? 'blanco' // solo para elegir el rating del tee (como antes)
+  // Sin tee, o un tee sin yardas publicadas (dorado): sin yardas, nunca las de otro tee.
+  const yardCol = teeName ? getTeeYardageColumn(teeName) : null
 
   // Fetch course base data
   const { data: course } = await supabase
@@ -76,7 +62,7 @@ export async function saveCourseSnapshot(
       par: h.par,
       stroke_index: h.stroke_index,
       // Snapshot solo persiste yardajes auditados contra fuente primaria.
-      yardaje: (h as Record<string, unknown>).yardaje_verificado_at
+      yardaje: (h as Record<string, unknown>).yardaje_verificado_at && yardCol
         ? ((h as Record<string, unknown>)[yardCol] as number | null) ?? null
         : null,
     })),

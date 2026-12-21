@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { captureError } from '@/lib/error-tracking'
 import {
   fetchSetupDeCancha,
@@ -17,12 +17,16 @@ export interface EstadoDeCancha extends SetupDeCancha {
   recorridosElegidos: string[]
   setRecorridosElegidos: (recorridos: string[]) => void
   cargando: boolean
+  /** La lectura de la cancha falló: la pantalla muestra el error con «Reintentar», nunca los tees genéricos. */
+  error: boolean
+  reintentar: () => void
 }
 
 /** Lo cargado, amarrado a la cancha para la que se pidió. */
 interface Cargado {
   courseId: string
   setup: SetupDeCancha
+  error: boolean
 }
 
 /**
@@ -40,6 +44,7 @@ interface Cargado {
 export function useSetupDeCancha({ courseId }: Args): EstadoDeCancha {
   const [cargado, setCargado] = useState<Cargado | null>(null)
   const [recorridosElegidos, setRecorridosElegidos] = useState<string[]>([])
+  const [intento, setIntento] = useState(0)
 
   useEffect(() => {
     if (!courseId) return
@@ -48,7 +53,7 @@ export function useSetupDeCancha({ courseId }: Args): EstadoDeCancha {
     fetchSetupDeCancha(courseId)
       .then(nuevo => {
         if (cancelado) return
-        setCargado({ courseId, setup: nuevo })
+        setCargado({ courseId, setup: nuevo, error: false })
         // Por defecto se juegan los dos primeros recorridos: son los 18 hoyos
         // más comunes de la cancha y dejan al usuario con una ronda válida sin
         // tener que elegir. Con menos de dos no hay combinación posible.
@@ -59,12 +64,17 @@ export function useSetupDeCancha({ courseId }: Args): EstadoDeCancha {
       .catch(err => {
         if (cancelado) return
         captureError(err, { context: 'ronda-libre.nueva.setup-cancha', meta: { courseId } })
-        setCargado({ courseId, setup: SETUP_DE_CANCHA_VACIO })
+        setCargado({ courseId, setup: SETUP_DE_CANCHA_VACIO, error: true })
         setRecorridosElegidos([])
       })
 
     return () => { cancelado = true }
-  }, [courseId])
+  }, [courseId, intento])
+
+  const reintentar = useCallback(() => {
+    setCargado(null)
+    setIntento(n => n + 1)
+  }, [])
 
   const vigente = courseId !== null && cargado?.courseId === courseId
   return {
@@ -72,5 +82,7 @@ export function useSetupDeCancha({ courseId }: Args): EstadoDeCancha {
     recorridosElegidos: vigente ? recorridosElegidos : [],
     setRecorridosElegidos,
     cargando: courseId !== null && !vigente,
+    error: vigente && cargado.error,
+    reintentar,
   }
 }

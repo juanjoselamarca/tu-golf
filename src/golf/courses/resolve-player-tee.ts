@@ -23,6 +23,7 @@
 // render haría que el handicap dependa de quién mira el board.
 
 import { normalizeGender, type CourseGender } from './gender-variant'
+import { sinRojoDeVarones, teeHeredadoPara } from './tee-solo-damas'
 
 export interface CourseTeeRow {
   id: string
@@ -35,6 +36,12 @@ export interface CourseTeeRow {
   front_slope_rating?: number | null
   back_course_rating?: number | null
   back_slope_rating?: number | null
+  /**
+   * true = el tee viene de la carta HERMANA (variante de género de la cancha del torneo), no de la propia. Lo marca
+   * `getSiblingVariantTees`. Un `tee_id` explícito de la carta hermana es una elección deliberada del organizador
+   * («rojo · Damas»): manda sobre el género del jugador.
+   */
+  deOtraCarta?: boolean
 }
 
 /**
@@ -66,6 +73,17 @@ export interface ResolvePlayerTeeInput {
   playerGender?: CourseGender | null
 }
 
+/**
+ * El tee sirve para el Course Handicap: tiene rating y slope (los dos, distintos de 0). FUENTE ÚNICA de la condición
+ * que usa el motor (`computePlayerCourseHcpSinRedondear`) y el gate de inicio (`idsSinTee`): sin ellos el motor cae
+ * al rating general de la cancha, que no es el del tee que se juega.
+ */
+export function teeConRatings<T extends { rating?: number | null; slope?: number | null }>(
+  tee: T | null | undefined,
+): tee is T & { rating: number; slope: number } {
+  return Boolean(tee?.slope && tee?.rating)
+}
+
 export interface ResolvePlayerTeeResult {
   tee: CourseTeeRow | null
   source: TeeSource
@@ -78,6 +96,8 @@ export interface ResolvePlayerTeeResult {
  * en que vinieron (la cancha del torneo primero).
  */
 function findByName(courseTees: CourseTeeRow[], name: string, gender: CourseGender | null | undefined): CourseTeeRow | null {
+  // Las filas rojo/M ya salieron de la lista (`sinRojoDeVarones`): un rojo elegido a mano por el organizador encuentra
+  // la fila rojo/F (se mide con la carta de damas). El heredado lo filtra `teeHeredadoPara` antes de llegar acá.
   const target = name.toLowerCase()
   const candidates = courseTees.filter((ct) => ct.nombre.toLowerCase() === target)
   if (candidates.length === 0) return null
@@ -88,22 +108,39 @@ function findByName(courseTees: CourseTeeRow[], name: string, gender: CourseGend
   return candidates[0]
 }
 
-export function resolvePlayerTee(input: ResolvePlayerTeeInput): ResolvePlayerTeeResult {
+export function resolvePlayerTee(entrada: ResolvePlayerTeeInput): ResolvePlayerTeeResult {
+  // Las filas rojo/M (ficha VARONES de FedeGolf, con el rating de damas copiado) no son un tee: no se resuelven a nadie.
+  const input = { ...entrada, courseTees: sinRojoDeVarones(entrada.courseTees) }
   if (input.playerTeeId) {
     const manual = input.courseTees.find(ct => ct.id === input.playerTeeId)
-    // El admin elige un NOMBRE de tee ("blanco"), no una fila: `tee_id` apunta
+    // Tee de la carta PROPIA del torneo (el de la carta hermana se devuelve tal cual, abajo):
+    // el admin elige un NOMBRE de tee ("blanco"), no una fila: `tee_id` apunta
     // a la fila de la cancha del torneo, y el rating correcto para una jugadora
     // es el de ese mismo nombre en la fila DAMAS. Se resuelve por nombre y
     // género, igual que los otros dos eslabones — si no, "blanco" manual daba
     // el rating VARONES y "blanco" global daba el DAMAS a la misma jugadora.
-    if (manual) return { tee: findByName(input.courseTees, manual.nombre, input.playerGender) ?? manual, source: 'manual' }
+    // Sin género del jugador manda el del tee elegido (LB-24): una invitada sin
+    // género a la que el admin le asigna "rojo · Damas" juega la carta DAMAS;
+    // sin esto el nombre "rojo" devolvía el primero, el de VARONES. No se le
+    // pregunta el género a nadie: sale del tee asignado.
+    // Elegido de la carta hermana («rojo · Damas» en el panel): esa elección manda, aunque el género congelado diga
+    // otra cosa (revisión Fable #950, P2d). Ningún torneo previo lo tiene: el PATCH lo rechazaba hasta LB-24.
+    if (manual?.deOtraCarta) return { tee: manual, source: 'manual' }
+    if (manual) {
+      const genero = input.playerGender ?? normalizeGender(manual.genero)
+      return { tee: findByName(input.courseTees, manual.nombre, genero) ?? manual, source: 'manual' }
+    }
   }
-  if (input.categoryDefaultTeeColor) {
-    const t = findByName(input.courseTees, input.categoryDefaultTeeColor, input.playerGender)
+  // Heredados: rojo para un varón NO existe (decisión de producto 18-dic, `tee-solo-damas.ts`); cuenta como sin tee y
+  // el gate de inicio lo pide. No se cae a la fila rojo/F (rating de damas).
+  const deLaCategoria = teeHeredadoPara(input.categoryDefaultTeeColor, input.playerGender)
+  if (deLaCategoria) {
+    const t = findByName(input.courseTees, deLaCategoria, input.playerGender)
     if (t) return { tee: t, source: 'category' }
   }
-  if (input.tournamentTeesGlobal) {
-    const t = findByName(input.courseTees, input.tournamentTeesGlobal, input.playerGender)
+  const delTorneo = teeHeredadoPara(input.tournamentTeesGlobal, input.playerGender)
+  if (delTorneo) {
+    const t = findByName(input.courseTees, delTorneo, input.playerGender)
     if (t) return { tee: t, source: 'global' }
   }
   return { tee: null, source: 'none' }

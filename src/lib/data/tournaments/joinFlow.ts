@@ -15,18 +15,19 @@
  */
 
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { checkFeatureAccess, rechazoDeFeature, type RechazoFeature } from '@/golf/billing/require-feature'
-import { MENSAJE_PLAN_ORGANIZADOR_NO_VERIFICADO } from '@/golf/billing/modo-por-plan'
+import { getTournamentAccess } from './access'
+import { captureError } from '@/lib/error-tracking'
+import { leerConColumnaOpcional } from '@/lib/data/pg-errors'
 import {
   enrollPlayer,
   tournamentCapacity,
   type EnrollResult,
   type CapacityInfo,
 } from './enrollPlayer'
-import { torneoInscribible } from '@/golf/tournament-status'
+import { FICHA_EN_BORRADOR, type FichaEnBorrador, TORNEO_VISIBLE_PUBLICO_STATUSES, torneoEnBorrador, torneoVisiblePublicamente } from '@/golf/tournament-status'
 import type { TorneoConFechas } from '@/golf/tournament-live-status'
 
-const PUBLIC_VISIBLE_STATUSES = ['open', 'in_progress', 'closed', 'published'] as const
+const PUBLIC_VISIBLE_STATUSES = TORNEO_VISIBLE_PUBLICO_STATUSES
 
 type PublicStatus = (typeof PUBLIC_VISIBLE_STATUSES)[number]
 
@@ -44,6 +45,11 @@ export interface JoinInfoTournament {
   slug: string
   format: string
   formato_juego: string | null
+  /** 'neto' | 'gross' (null en torneos viejos): la fila «Formato» de la invitación. */
+  modo_juego: string | null
+  /** 9 o 18, y el hoyo de salida: el nueve que juega la fila «Dónde» (`rotuloDelNueve`). */
+  hole_count: number | null
+  hoyo_inicio: number | null
   status: string
   organizer_id: string
   hcp_calc_mode: string | null
@@ -51,7 +57,12 @@ export interface JoinInfoTournament {
   date_end: string | null
   codigo: string | null
   course_name: string | null
+  course_id: string | null
+  /** Tee del torneo: el que se preselecciona al invitado si calza con uno de la cancha. */
+  tees: string | null
   courses: JoinInfoCourse | null
+  /** `tournaments.stableford_points` (20261219120000): la fila «Formato» dice «puntos propios». Ausente sin la columna. */
+  stableford_points?: unknown
 }
 
 export interface JoinInfoProfile {
@@ -69,16 +80,13 @@ export interface JoinInfoPayload {
    *  — para que la UI muestre "torneo completo" ANTES de que el jugador choque
    *  contra el 409 del RPC (cuyo mensaje está escrito para el organizador). */
   capacity: CapacityInfo
+  /** Tiene tournament.view (dueño o miembro): la pantalla le ofrece el panel en vez de inscribirse. */
+  esOrganizador: boolean
 }
 
 /** ¿Un visitante cualquiera (sin ser el organizador) puede ver el torneo en este estado? */
 export function esVisiblePublicamente(status: string): boolean {
-  return (PUBLIC_VISIBLE_STATUSES as readonly string[]).includes(status)
-}
-
-function isVisibleToUser(t: { status: string; organizer_id: string }, userId: string): boolean {
-  if (esVisiblePublicamente(t.status)) return true
-  return t.organizer_id === userId
+  return torneoVisiblePublicamente(status)
 }
 
 /** El código que se tipea a mano ("abc 123", con espacios o minúsculas) → "ABC123". */
@@ -114,35 +122,62 @@ export async function buscarSlugPorCodigo(supabase: SupabaseClient, codigo: stri
 
 /** Columnas de la ficha del torneo que ve quien se inscribe, con o sin sesión (una sola lista: antes eran dos y divergieron). */
 const COLUMNAS_FICHA =
-  'id, name, slug, format, formato_juego, status, organizer_id, hcp_calc_mode, date_start, date_end, codigo, course_name, courses(nombre, ciudad, slope_rating, course_rating, par_total)'
+  'id, name, slug, format, formato_juego, modo_juego, hole_count, hoyo_inicio, status, organizer_id, hcp_calc_mode, date_start, date_end, codigo, course_name, course_id, tees, courses(nombre, ciudad, slope_rating, course_rating, par_total)'
 
-/** Ficha pública del torneo para un visitante sin sesión; null si no existe o no es visible públicamente. */
-export async function fetchJoinInfoPublica(admin: SupabaseClient, slug: string): Promise<JoinInfoTournament | null> {
+/**
+ * La fila de la ficha con `stableford_points` (20261219120000, «puntos propios» en la fila Formato). Si la base todavía
+ * no tiene esa columna (y solo por ESA columna) se lee sin ella: la ficha se muestra igual, con la oficial.
+ */
+function leerFicha(admin: SupabaseClient, slug: string) {
+  return leerConColumnaOpcional((cols) => admin.from('tournaments').select(cols).eq('slug', slug).maybeSingle(), COLUMNAS_FICHA, 'stableford_points')
+}
+
+export { FICHA_EN_BORRADOR, type FichaEnBorrador }
+
+/** Ficha no visible: borrador (se dice, sin datos) o nada (404). */
+function sinFicha(status: string | null | undefined): FichaEnBorrador | null {
+  return torneoEnBorrador(status) ? FICHA_EN_BORRADOR : null
+}
+
+/** Ficha pública del torneo para un visitante sin sesión; FICHA_EN_BORRADOR si sigue en borrador; null si no existe o no es visible. */
+export async function fetchJoinInfoPublica(
+  admin: SupabaseClient,
+  slug: string,
+): Promise<JoinInfoTournament | FichaEnBorrador | null> {
   // "No pude preguntar" no es "no existe": un error de la base sube como 500 y el hook ofrece reintentar.
-  const { data: tournament, error } = await admin.from('tournaments').select(COLUMNAS_FICHA).eq('slug', slug).maybeSingle()
+  const { data: tournament, error } = await leerFicha(admin, slug)
   if (error) throw error
   if (!tournament) return null
   const t = tournament as unknown as JoinInfoTournament
-  return esVisiblePublicamente(t.status) ? t : null
+  return esVisiblePublicamente(t.status) ? t : sinFicha(t.status)
 }
 
 export async function fetchJoinInfo(
   admin: SupabaseClient,
   slug: string,
   userId: string
-): Promise<JoinInfoPayload | null> {
-  const { data: tournament, error } = await admin
-    .from('tournaments')
-    .select(COLUMNAS_FICHA)
-    .eq('slug', slug)
-    .maybeSingle()
+): Promise<JoinInfoPayload | FichaEnBorrador | null> {
+  const { data: tournament, error } = await leerFicha(admin, slug)
 
   if (error) throw error
   if (!tournament) return null
   const t = tournament as unknown as JoinInfoTournament
-  if (!isVisibleToUser(t, userId)) return null
+  // In a draft the permission decides visibility (a failed read throws: 500 and retry); on a public tournament it only
+  // adds the organizer extras, so a failed read hides them and is reported.
+  const publico = esVisiblePublicamente(t.status)
+  const accessP = getTournamentAccess(admin, t, userId)
+  const esOrganizadorP = publico
+    ? accessP.then(
+        (access) => access.can('tournament.view'),
+        (err) => {
+          void captureError(err, { context: 'join-info.tournament-access', level: 'warning' })
+          return false
+        },
+      )
+    : accessP.then((access) => access.can('tournament.view'))
+  if (!publico && !(await esOrganizadorP)) return sinFicha(t.status)
 
-  const [{ data: profile, error: errorPerfil }, { data: existing, error: errorInscripcion }, capacity] = await Promise.all([
+  const [{ data: profile, error: errorPerfil }, { data: existing, error: errorInscripcion }, capacity, esOrganizador] = await Promise.all([
     admin.from('profiles').select('name, indice, genero').eq('id', userId).maybeSingle(),
     admin
       .from('players')
@@ -151,6 +186,7 @@ export async function fetchJoinInfo(
       .eq('user_id', userId)
       .maybeSingle(),
     tournamentCapacity(admin, t.id),
+    esOrganizadorP,
   ])
   // "No pude leer" no es "sin perfil" ni "no inscrito": con `profile: null` la pantalla dejaba «Inscribirme»
   // deshabilitado sin explicación y el POST respondía «Necesitas tu índice» a quien sí lo tiene. El error sube
@@ -163,60 +199,8 @@ export async function fetchJoinInfo(
     profile: (profile as JoinInfoProfile | null) ?? null,
     alreadyRegistered: !!existing,
     capacity,
+    esOrganizador,
   }
-}
-
-/**
- * ¿El torneo acepta invitados sin cuenta? Lo que el visitante ve ANTES de llenar el formulario.
- * Solo el 503 trae mensaje (es reintentable y la UI lo muestra); el "necesita Pro" es del organizador,
- * no del visitante anónimo, y la pantalla tiene su propio copy.
- */
-export type InvitadosInfo =
-  | { permitido: true }
-  | { permitido: false; motivo: 'pro_required' }
-  | { permitido: false; motivo: 'plan_unavailable'; mensaje: string }
-
-export const MENSAJES_GATE_INVITADOS = {
-  proRequerido: 'El organizador necesita plan Pro para invitados.',
-  planNoVerificado: MENSAJE_PLAN_ORGANIZADOR_NO_VERIFICADO,
-} as const
-
-/**
- * Gate Pro de la inscripción de invitados: fuente única para `guest-join` (que responde con
- * él) y `join-info` (que lo adelanta a la pantalla). Antes solo lo aplicaba guest-join: el
- * invitado llenaba nombre e índice y recién al enviar recibía el 403 (22-oct-2026).
- */
-export async function rechazoInvitados(
-  admin: SupabaseClient,
-  organizerId: string,
-): Promise<RechazoFeature<'guest-tournament'> | null> {
-  const access = await checkFeatureAccess(admin, organizerId, 'guest-tournament')
-  return rechazoDeFeature(access, 'guest-tournament', MENSAJES_GATE_INVITADOS)
-}
-
-export function invitadosDesdeRechazo(rechazo: RechazoFeature | null): InvitadosInfo {
-  if (!rechazo) return { permitido: true }
-  if (rechazo.status === 503) return { permitido: false, motivo: 'plan_unavailable', mensaje: rechazo.body.message }
-  return { permitido: false, motivo: 'pro_required' }
-}
-
-/** Lo que un visitante sin sesión necesita saber antes de inscribirse: cupo y si se aceptan invitados. */
-export interface CondicionesInscripcionPublica {
-  capacity: CapacityInfo
-  invitados: InvitadosInfo
-}
-
-export async function condicionesInscripcionPublica(
-  admin: SupabaseClient,
-  tournament: Pick<JoinInfoTournament, 'id' | 'organizer_id' | 'status' | 'date_start' | 'date_end'>,
-): Promise<CondicionesInscripcionPublica> {
-  // Un torneo cerrado o en borrador no se inscribe: no se lee el plan del organizador por cada
-  // espectador que llega al link (y una lectura fallida no ensucia error_logs en pleno evento).
-  const [capacity, rechazo] = await Promise.all([
-    tournamentCapacity(admin, tournament.id),
-    torneoInscribible(tournament, new Date()) ? rechazoInvitados(admin, tournament.organizer_id) : null,
-  ])
-  return { capacity, invitados: invitadosDesdeRechazo(rechazo) }
 }
 
 /** @deprecated Usar `EnrollResult` de `./enrollPlayer`. Alias por compatibilidad. */

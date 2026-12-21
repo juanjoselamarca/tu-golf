@@ -16,6 +16,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { hoyosDesdeElUno } from '@/golf/core/hoyos-jugados'
 import { fetchRatingsDelTee } from './ronda-libre-finalizar'
 import { diferencialRecalculado } from './recompute-tee-rounds'
+import { IMPORT_SOURCE_FEDEGOLF } from './historical-rounds-filters'
 import { fetchIndiceParaTope, grossAjustadoDeFila, metadataConAjusteWHS, ratingsGuardadosDeLaFila, type RatingsResueltos } from './ajuste-whs-fila'
 
 type Estimado = { hoyo: number; motivo: string }
@@ -56,7 +57,7 @@ export function estimadosTrasEditar(
 
 /** ¿Se pueden corregir los golpes de esta ronda? Las de FedeGolf (oficiales, sin golpes por hoyo) no. */
 export function esRondaEditable(r: { import_source?: string | null }): boolean {
-  return r.import_source !== 'fedegolf'
+  return r.import_source !== IMPORT_SOURCE_FEDEGOLF
 }
 
 export type ResultadoEdicion =
@@ -96,8 +97,9 @@ export async function actualizarScoresDeRonda(
   let resolved: RatingsResueltos | null = null
   if (f.course_id && f.tee_color) {
     const hoyos = f.metadata?.hoyos ?? hoyosDesdeElUno(scores.length)
-    const r = await fetchRatingsDelTee(supabase, f.course_id, f.tee_color, hoyos)
-    if (r.cr && r.slope) resolved = { cr: Number(r.cr), slope: Number(r.slope), nineHoleRatings: r.nineHole }
+    // Una lectura fallida cae a los ratings guardados en la fila (como siempre): editar no espera a la red.
+    const r = await fetchRatingsDelTee(supabase, f.course_id, f.tee_color, hoyos).catch(() => null)
+    if (r?.cr && r.slope) resolved = { cr: Number(r.cr), slope: Number(r.slope), nineHoleRatings: r.nineHole }
   }
   if (!resolved) resolved = ratingsGuardadosDeLaFila(f)
 
@@ -137,6 +139,16 @@ async function filas(q: PromiseLike<{ data: unknown[] | null; error: unknown | n
 
 export function borrarRonda(supabase: SupabaseClient, id: string): Promise<ResultadoMutacion> {
   return filas(supabase.from('historical_rounds').delete().eq('id', id).select('id'))
+}
+
+/**
+ * ¿Sigue la ronda en la base? `null` si no se pudo saber. Distingue un borrado de 0 filas
+ * porque ya no estaba (se borró antes y la pantalla mostraba una lista vieja) de uno que RLS frenó.
+ */
+export async function existeRonda(supabase: SupabaseClient, id: string): Promise<boolean | null> {
+  const { data, error } = await supabase.from('historical_rounds').select('id').eq('id', id).maybeSingle()
+  if (error) return null
+  return data != null
 }
 
 export function marcarExcluidaDelIndice(supabase: SupabaseClient, id: string, excluida: boolean): Promise<ResultadoMutacion> {

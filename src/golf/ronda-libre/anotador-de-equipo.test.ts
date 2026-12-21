@@ -24,6 +24,7 @@ import {
   ofreceAnotarMiEquipo,
   unCelularPorEquipo,
   type EquipoConAnotador,
+  puedeEscribirHandicapDeClub,
 } from './anotador-de-equipo'
 
 const CREADOR = 'u-creador'
@@ -360,5 +361,24 @@ describe('«Terminar mi equipo»: equipoTerminado, equiposPorTerminar, equiposTe
     expect(entradaAlScorerDeEquipos(multi, es, JUAN)).toBe('elegir_equipo')
     expect(entradaAlScorerDeEquipos(multi, es, CREADOR, new Set(['e3']))).toBe('anota')
     expect(entradaAlScorerDeEquipos(multi, [club('e1', CREADOR), term(club('e2', PEDRO))], CREADOR)).toBe('anota')
+  })
+})
+
+describe('puedeEscribirHandicapDeClub (espejo de escribir_handicap_de_equipo_de_club)', () => {
+  const unCel = { admin_mode: true, creador_id: 'c', admin_user_id: 'm' }
+  const porEquipo = { admin_mode: false, creador_id: 'c', admin_user_id: null }
+  it('un celular: el creador o el marcador; nadie más', () => {
+    expect(puedeEscribirHandicapDeClub(unCel, { anotador_user_id: null }, 'c')).toBe(true)
+    expect(puedeEscribirHandicapDeClub(unCel, { anotador_user_id: null }, 'm')).toBe(true)
+    expect(puedeEscribirHandicapDeClub(unCel, { anotador_user_id: 'x' }, 'x')).toBe(false)
+  })
+  it('un celular por equipo: su anotador; el creador solo si nadie lo reclamó', () => {
+    expect(puedeEscribirHandicapDeClub(porEquipo, { anotador_user_id: 'a' }, 'a')).toBe(true)
+    expect(puedeEscribirHandicapDeClub(porEquipo, { anotador_user_id: 'a' }, 'c')).toBe(false)
+    expect(puedeEscribirHandicapDeClub(porEquipo, { anotador_user_id: null }, 'c')).toBe(true)
+    expect(puedeEscribirHandicapDeClub(porEquipo, { anotador_user_id: null }, 'b')).toBe(false)
+  })
+  it('sin sesión, nunca', () => {
+    expect(puedeEscribirHandicapDeClub(unCel, { anotador_user_id: null }, null)).toBe(false)
   })
 })

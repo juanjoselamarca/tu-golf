@@ -3,7 +3,7 @@
 > Lo que sabemos **por datos propios** sobre qué funciona en la cuenta de Instagram de Golfers+.
 > `/rrss` lee este archivo ANTES que `plan-lanzamiento.md` y lo que diga acá pisa al plan.
 >
-> Última actualización: 21-nov-2026 · Piezas publicadas: **3** · Datos propios: **pieza 1 a 3 días; piezas 2 y 3 sin leer**.
+> Última actualización: 14-dic-2026 · Piezas publicadas: **3** (p2 y p3 re-publicadas con voz) · Datos propios: **p1 a 3 días; p2 y p3 mudas a 30-49 h; p2 y p3 con voz a ~22 días**.
 
 ## Cómo se usa este archivo
 
@@ -138,7 +138,11 @@ Instagram web. Formato: estilo verde animado (Remotion), voz sintética, dato de
 - **Variable que cambió:** CTA explícito «Link en la bio» en el video y en el caption, con voz de equipo («Síguenos»).
 - **Hipótesis:** una pieza de la app con CTA «Link en la bio» sube los toques en el enlace / visitas al perfil
   por sobre el 3 % de la pieza 1.
-- Lecturas pendientes: 72 h (mar 24-nov) y 7 días (sáb 28-nov).
+- **Lectura final (22-nov ~21:50, a ~30 h):** 367 visualizaciones · 328 espectadores (97,8 % no
+  seguidores) · 6 me gusta · 0 comentarios · **4 guardados** · 0 compartidos · 1 visita al perfil ·
+  1 seguidor. Guardados por espectador: **1,2 %**, el más alto de las tres piezas (p1 0,43 %).
+- **Salió muda por error** (ver «Decisión de Juanjo del 22-nov-2026») y se retiró el 22-nov junto
+  con la pieza 2; se re-publicó con voz como v7 (ver abajo).
 
 ### Pieza 2 — «Green isla» (reel, publicado 20-nov-2026 ~20:55)
 
@@ -151,7 +155,34 @@ Instagram web. Formato: estilo verde animado (Remotion), voz sintética, dato de
   mezcla el efecto de la fuente en cuadro con el de quitar la voz.
 - **Hipótesis:** mostrar la fuente en cuadro y cerrar con una pregunta de respuesta numérica sube
   guardados y comentarios por espectador sobre la pieza 1 (0,43 % y 0,04 %).
-- Lecturas pendientes: 72 h (lun 23-nov) y 7 días (vie 27-nov).
+- **Lectura final (22-nov ~21:45, a ~49 h; insights web, sin tiempo de visualización):** 895
+  visualizaciones · 792 espectadores (99,1 % no seguidores) · 7 me gusta · 0 comentarios ·
+  0 guardados · 1 compartido · 1 visita al perfil · 1 seguidor. Por espectador: guardados 0 %,
+  comentarios 0 %, compartidos 0,13 %. **~10 veces menos alcance que la pieza 1 (9.111).**
+- **Retirada el 22-nov por decisión de Juanjo:** salió muda y con la imagen desfasada respecto del
+  guion. Se re-publicó con voz como v13 (ver abajo).
+
+### Piezas 2 y 3 re-publicadas con voz (dom 22-nov-2026 ~23:35)
+
+- **P2 v13 «Green isla»:** https://www.instagram.com/golfers.plus/reel/DgEU4drsoiW/ (sha256 e08e1ef6…, caption 1.767 car.).
+- **P3 v7 «Dónde se van los golpes»:** https://www.instagram.com/golfers.plus/reel/DgEVG1RMdw0/ (sha256 e9afbfe0…, caption 1.427 car.).
+- Ambas con voz Iapetus, subtítulo palabra por palabra como la p1, imagen sincronizada a la voz, PUBLICAR de
+  revisor-rrss. Subidas desde Instagram web el mismo día, una tras otra.
+- **Variable que cambió respecto de las mudas:** voz + sincronía. **Hipótesis:** con voz recuperan el alcance de la p1.
+- **Lectura (14-dic-2026, ~22 días; «Ver insights» de Instagram web):**
+
+  | | Visualizaciones | Espectadores | Me gusta | Coment. | Guardados | Compartidos | Seguidores |
+  | --- | --- | --- | --- | --- | --- | --- | --- |
+  | P2 v13 | 1.225 (99,5 % no seg.) | 1.078 | 13 | 0 | 1 | 0 | 1 |
+  | P3 v7 | 707 (99 % no seg.) | 621 | 14 | 0 | 1 | 0 | s/d |
+
+  Las lecturas de 72 h y 7 días que estaban agendadas (25 y 29-nov) **no se hicieron**: no hay curva, solo este corte.
+- **Lo que dice el dato (no decisión):** con voz subieron frente a sus versiones mudas (P2 895 → 1.225; P3 367 → 707),
+  pero siguen ~7-13 veces bajo la pieza 1 (9.111). **La hipótesis no se cumplió: la voz sola no explica el
+  alcance de la p1.** Confusores: tema repetido (ya lo habían visto ~1.100 cuentas), dos reels el mismo día
+  compitiendo, y guardados/compartidos casi en cero (las señales que reparten a no seguidores). Lo que sí
+  distingue a la p1: un mito conocido que se discute («drive para el show…») y que se comparte (0,64 %).
+  Dos piezas, un mismo día: no pasa el umbral; se anota y se espera.
 
 ### Pieza 1 contra referencias externas (19-nov-2026)
 
@@ -259,8 +290,10 @@ No son datos de métricas: son decisiones de producto del dueño, y por eso vale
   cenital → consejo), estilo «mundo de golf verde» animado. La app aparece solo como teléfono unos
   segundos o en el cierre. Reglas y hándicap quedan fuera de este formato.
 - Distancias **siempre en yardas**.
-- ~~Voz sintética: no desde la pieza 2.~~ **Anulada el 22-nov-2026** (ver abajo): fue un
-  malentendido y dejó las piezas 2 y 3 publicadas sin voz.
+- ~~Voz sintética: **no** desde la pieza 2.~~ **Revertido por Juanjo el 22-nov-2026:** publicar
+  p2 y p3 sin voz fue «un problema grave». Toda pieza lleva voz (Iapetus), con la imagen montada
+  sobre la voz y subtítulo palabra por palabra, como la pieza 1. El medidor
+  `scripts/rrss/voz-en-reel.mjs` lo exige antes de entregar.
 - Gráficas: nada plano ni infantil. Hoyos con **silueta reconocible de canchas icónicas, sin
   nombres ni logos**. Si se muestra dispersión de pelotas, tiene que corresponder al dato.
 - Portada: todo el texto dentro del 3:4 central (la grilla recorta arriba y abajo).

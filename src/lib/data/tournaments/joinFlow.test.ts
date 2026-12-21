@@ -5,6 +5,28 @@ import {
   buscarSlugPorCodigo, normalizarCodigoTorneo, esVisiblePublicamente,
 } from './joinFlow'
 
+const captureError = vi.fn()
+// Torneo suelto (no de un evento): la regla del comité la cubre enrollPlayer.test.
+vi.mock('@/lib/data/torneos-dos-formatos', () => ({ esParteDeUnEvento: async () => false }))
+vi.mock('@/lib/error-tracking', () => ({ captureError: (...a: unknown[]) => captureError(...a) }))
+let accessError: Error | null = null
+vi.mock('@/lib/data/tournaments/access', async (orig) => {
+  const f = await import('@/lib/data/tournaments/__fixtures__/tournament-access')
+  return {
+    ...(await orig<object>()),
+    getTournamentAccess: async (svc: unknown, t: { id: string; organizer_id?: string | null }, userId: string) => {
+      if (accessError) throw accessError
+      return userId === 'admin-1' ? f.accessByTournament({ t1: { 'admin-1': 'admin' } })(svc, t, userId) : f.ownerOnlyAccess(svc, t, userId)
+    },
+  }
+})
+
+/** La ficha visible (ni «borrador» ni null): falla el test si no la hay. */
+function ficha<T>(r: T | 'borrador' | null): T {
+  if (r === null || r === 'borrador') throw new Error('sin ficha: ' + String(r))
+  return r
+}
+
 // Fabrica un SupabaseClient mockeado donde cada `.from(tabla)` devuelve un objeto
 // con los metodos chaining que usan fetchJoinInfo y registerPlayerAndRound.
 // `tableData` maps tabla → respuesta de .maybeSingle()/.single().
@@ -96,7 +118,7 @@ describe('fetchJoinInfo — visibility rules (espejo de RLS, post-bypass)', () =
   it('permite ver torneo open a un invitado (NO organizer)', async () => {
     const c = makeMockClient({ tournaments: { data: open } })
     const r = await fetchJoinInfo(c, 's', 'guest')
-    expect(r?.tournament.id).toBe('t1')
+    expect(ficha(r).tournament.id).toBe('t1')
   })
 
   it('permite ver torneo in_progress, closed, published a invitado', async () => {
@@ -109,13 +131,34 @@ describe('fetchJoinInfo — visibility rules (espejo de RLS, post-bypass)', () =
 
   it('OCULTA draft a un usuario que NO es el organizer (C1 — espejo de RLS)', async () => {
     const c = makeMockClient({ tournaments: { data: draft } })
-    expect(await fetchJoinInfo(c, 's', 'guest')).toBeNull()
+    // Solo dice «borrador» (LB-13), sin ningún dato del torneo.
+    expect(await fetchJoinInfo(c, 's', 'guest')).toBe('borrador')
   })
 
   it('permite ver draft al organizer (preview de su propio torneo)', async () => {
     const c = makeMockClient({ tournaments: { data: draft } })
     const r = await fetchJoinInfo(c, 's', 'org')
-    expect(r?.tournament.status).toBe('draft')
+    expect(ficha(r).tournament.status).toBe('draft')
+    expect(ficha(r).esOrganizador).toBe(true)
+  })
+
+  it('un admin del torneo ve el draft y se marca como organizador; un invitado en open no', async () => {
+    const r = await fetchJoinInfo(makeMockClient({ tournaments: { data: draft } }), 's', 'admin-1')
+    expect(ficha(r).esOrganizador).toBe(true)
+    const g = await fetchJoinInfo(makeMockClient({ tournaments: { data: open } }), 's', 'guest')
+    expect(ficha(g).esOrganizador).toBe(false)
+  })
+
+  it('acceso ilegible: en open la ficha sale sin extras de organizador (reportado); en draft lanza', async () => {
+    accessError = new Error('down')
+    try {
+      const r = await fetchJoinInfo(makeMockClient({ tournaments: { data: open } }), 's', 'org')
+      expect(ficha(r).esOrganizador).toBe(false)
+      expect(captureError).toHaveBeenCalledWith(accessError, expect.objectContaining({ level: 'warning' }))
+      await expect(fetchJoinInfo(makeMockClient({ tournaments: { data: draft } }), 's', 'org')).rejects.toThrow('down')
+    } finally {
+      accessError = null
+    }
   })
 
   it('marca alreadyRegistered si players devuelve un row', async () => {
@@ -124,7 +167,7 @@ describe('fetchJoinInfo — visibility rules (espejo de RLS, post-bypass)', () =
       players_select: { data: { id: 'p1' }, error: null },
     })
     const r = await fetchJoinInfo(c, 's', 'guest')
-    expect(r?.alreadyRegistered).toBe(true)
+    expect(ficha(r).alreadyRegistered).toBe(true)
   })
 
   // Cupo: la UI (/unirse) debe poder mostrar "torneo completo" ANTES de que el
@@ -136,7 +179,7 @@ describe('fetchJoinInfo — visibility rules (espejo de RLS, post-bypass)', () =
       players_count: 2,
     })
     const r = await fetchJoinInfo(c, 's', 'guest')
-    expect(r?.capacity).toEqual({ full: true, maxPlayers: 2, approved: 2 })
+    expect(ficha(r).capacity).toEqual({ full: true, maxPlayers: 2, approved: 2 })
   })
 
   it('reporta capacity con lugar disponible (inscritos < cupo)', async () => {
@@ -146,7 +189,7 @@ describe('fetchJoinInfo — visibility rules (espejo de RLS, post-bypass)', () =
       players_count: 2,
     })
     const r = await fetchJoinInfo(c, 's', 'guest')
-    expect(r?.capacity).toEqual({ full: false, maxPlayers: 4, approved: 2 })
+    expect(ficha(r).capacity).toEqual({ full: false, maxPlayers: 4, approved: 2 })
   })
 
   it('sin tope (max_players null) nunca reporta full aunque haya muchos inscritos', async () => {
@@ -156,7 +199,7 @@ describe('fetchJoinInfo — visibility rules (espejo de RLS, post-bypass)', () =
       players_count: 10,
     })
     const r = await fetchJoinInfo(c, 's', 'guest')
-    expect(r?.capacity.full).toBe(false)
+    expect(ficha(r).capacity.full).toBe(false)
   })
 })
 

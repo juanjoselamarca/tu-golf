@@ -8,7 +8,6 @@ import {
   sinError,
   sufijo,
 } from './helpers/ronda-fixture'
-import { marcarAvisoNoMolestarVistoTorneo } from './helpers/aviso-no-molestar'
 
 /**
  * «Recuperar mi tarjeta»: el invitado de un torneo cuyo token dejó de servir (secret rotado, token vencido) recupera
@@ -108,10 +107,7 @@ test.describe.configure({ mode: 'serial' })
 test.describe('Torneo: el invitado con el token roto recupera su tarjeta desde el scorer', () => {
   test.beforeAll(async ({ browser }, testInfo) => {
     organizadorId = await createEphemeralUser('e2e-org-recupera')
-    // `guest-tournament` es feature Pro: con un organizador Free el join responde 403 pro_required.
-    await sinError('update organizador pro', adminClient().from('profiles')
-      .update({ subscription_tier: 'pro', subscription_status: 'active' })
-      .eq('id', organizadorId).select('id').single())
+    // Organizador Free a propósito: inscribir invitados es gratis para todos.
     const t = await sinError('insert tournaments', adminClient().from('tournaments').insert({
       name: nombreTorneo,
       slug,
@@ -150,7 +146,10 @@ test.describe('Torneo: el invitado con el token roto recupera su tarjeta desde e
     expect(res?.status()).toBeLessThan(400)
     await page.locator('#guest-name').fill(NOMBRE_INVITADO)
     await page.locator('#guest-handicap').fill('14.2')
-    await page.getByRole('button', { name: 'Scorear como invitado' }).click()
+    // El torneo no define tee: hay que elegirlo (si la cancha tiene tees cargados).
+    const tee = page.getByRole('radiogroup', { name: 'Tee de salida' }).getByRole('radio').first()
+    if (await tee.isVisible()) await tee.click()
+    await page.getByRole('button', { name: 'Inscribirme como invitado' }).click()
     await page.waitForURL(new RegExp(`/torneo/${slug}/score`), { timeout: 20_000 })
 
     guestId = (await leerLocal(page, 'gp_guest_id')) ?? ''
@@ -167,9 +166,6 @@ test.describe('Torneo: el invitado con el token roto recupera su tarjeta desde e
     playerId = filas[0].id
     roundId = filas[0].rounds[0].id
 
-    // La hoja «Activa No molestar» entra 400 ms después de abrir la tarjeta y tapa el banner: se marca vista (la hoja
-    // se prueba aparte, en ronda-scoring.spec.ts).
-    await marcarAvisoNoMolestarVistoTorneo(page, roundId)
 
     // El organizador inicia el torneo (legacy, sin grupos: status en juego y la tarjeta ya existe).
     await sinError('torneo → in_progress', adminClient().from('tournaments')

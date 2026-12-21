@@ -7,7 +7,7 @@ import { planesUrl } from '@/lib/planes-url'
 const S = {
   page: {
     background: 'var(--bg)',
-    minHeight: '100vh',
+    flex: '1 0 auto',
     padding: '24px 16px 80px',
   } as React.CSSProperties,
   container: {

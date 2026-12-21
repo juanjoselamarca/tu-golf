@@ -4,7 +4,7 @@ vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn() }))
 const triggerRoundUpdatePush = vi.hoisted(() => vi.fn())
 vi.mock('@/lib/round-notifications', () => ({ triggerRoundUpdatePush }))
 
-import { reclamarEquipoDeRonda, liberarEquipoDeRonda, terminarEquipoDeRonda, reabrirEquipoDeRonda, mensajeEquipoTomado, MENSAJE_YA_NO_ANOTAS, MENSAJE_EQUIPO_YA_NO_ES_TUYO, MENSAJE_EQUIPO_SIN_SESION } from './ronda-libre-anotador'
+import { reclamarEquipoDeRonda, liberarEquipoDeRonda, terminarEquipoDeRonda, reabrirEquipoDeRonda, escribirHandicapDeEquipo, MENSAJE_HANDICAP_DE_OTRO, MENSAJE_HANDICAP_EQUIPO_TERMINADO, MENSAJE_HANDICAP_INVALIDO, mensajeEquipoTomado, MENSAJE_YA_NO_ANOTAS, MENSAJE_EQUIPO_YA_NO_ES_TUYO, MENSAJE_EQUIPO_SIN_SESION } from './ronda-libre-anotador'
 
 const cliente = (r: { data?: unknown; error?: { code: string; details?: string | null } | null } | Error) => ({
   rpc: vi.fn(() => (r instanceof Error ? Promise.reject(r) : Promise.resolve({ data: r.data ?? null, error: r.error ?? null }))),
@@ -64,6 +64,10 @@ describe('terminarEquipoDeRonda (contrato de pruebas-sql/terminar-equipo.sql)', 
     expect(await terminarEquipoDeRonda(cliente({ data: { estado: 'ok', ronda_cerrada: true } }), 'ABC', 'e1')).toEqual({ estado: 'ok', rondaCerrada: true })
     expect(triggerRoundUpdatePush).toHaveBeenCalledWith('ABC', { force: true })
   })
+  it('falta_handicap (neto, equipo de club sin hándicap): no cierra y no avisa', async () => {
+    expect(await terminarEquipoDeRonda(cliente({ data: { estado: 'falta_handicap' } }), 'ABC', 'e1')).toEqual({ estado: 'falta_handicap' })
+    expect(triggerRoundUpdatePush).not.toHaveBeenCalled()
+  })
   it('incompleto: sin aviso a nadie', async () => {
     expect(await terminarEquipoDeRonda(cliente({ data: { estado: 'incompleto' } }), 'ABC', 'e1')).toEqual({ estado: 'incompleto' })
     expect(triggerRoundUpdatePush).not.toHaveBeenCalled()
@@ -103,5 +107,37 @@ describe('reabrirEquipoDeRonda', () => {
     expect(await reabrirEquipoDeRonda(cliente({ error: { code: 'P0002' } }), 'X', 'e1')).toEqual({ estado: 'error', ronda: 'cerrada', mensaje: 'La ronda ya terminó.' })
     expect(await reabrirEquipoDeRonda(cliente({ error: { code: 'P0003' } }), 'X', 'e1')).toMatchObject({ ronda: 'sin_permiso' })
     expect(await reabrirEquipoDeRonda(cliente(new Error('x')), 'X', 'e1')).toMatchObject({ ronda: 'sin_respuesta' })
+  })
+})
+
+describe('escribirHandicapDeEquipo (contrato de pruebas-sql/handicap-equipo-club.sql)', () => {
+  beforeEach(() => triggerRoundUpdatePush.mockClear())
+  it('llama la RPC con código, equipo y número; ok avisa a quienes siguen la ronda', async () => {
+    const c = cliente({ data: { estado: 'ok', handicap: 12 } })
+    expect(await escribirHandicapDeEquipo(c, 'ABC', 'e1', 12)).toEqual({ estado: 'ok', handicap: 12 })
+    expect((c as unknown as { rpc: ReturnType<typeof vi.fn> }).rpc).toHaveBeenCalledWith('escribir_handicap_de_equipo_de_club', { p_codigo: 'ABC', p_equipo_id: 'e1', p_handicap: 12 })
+    expect(triggerRoundUpdatePush).toHaveBeenCalledWith('ABC')
+  })
+  it('equipo terminado: dice cómo corregirlo', async () => {
+    expect(await escribirHandicapDeEquipo(cliente({ error: { code: 'P0003', details: 'equipo_terminado' } }), 'X', 'e1', 8))
+      .toEqual({ estado: 'error', motivo: 'terminado', mensaje: MENSAJE_HANDICAP_EQUIPO_TERMINADO })
+  })
+  it('fuera de rango o ronda gross (22023): inválido', async () => {
+    for (const details of ['handicap_fuera_de_rango', 'ronda_gross']) {
+      expect(await escribirHandicapDeEquipo(cliente({ error: { code: '22023', details } }), 'X', 'e1', 99))
+        .toEqual({ estado: 'error', motivo: 'invalido', mensaje: MENSAJE_HANDICAP_INVALIDO })
+    }
+  })
+  it('lo anota otro celular, ronda de un celular o el equipo ya no está: sin permiso', async () => {
+    for (const error of [{ code: 'P0003', details: 'equipo_de_otro_anotador' }, { code: 'P0003', details: 'ronda de un celular' }, { code: 'P0001' }]) {
+      expect(await escribirHandicapDeEquipo(cliente({ error }), 'X', 'e1', 8)).toEqual({ estado: 'error', motivo: 'sin_permiso', mensaje: MENSAJE_HANDICAP_DE_OTRO })
+    }
+  })
+  it('sin sesión, ronda cerrada y sin red, cada uno con lo suyo; nada avisa', async () => {
+    expect(await escribirHandicapDeEquipo(cliente({ error: { code: 'P0003', details: 'sin sesión' } }), 'X', 'e1', 8)).toMatchObject({ motivo: 'sin_sesion' })
+    expect(await escribirHandicapDeEquipo(cliente({ error: { code: 'P0002' } }), 'X', 'e1', 8)).toMatchObject({ motivo: 'cerrada', mensaje: 'La ronda ya terminó.' })
+    expect(await escribirHandicapDeEquipo(cliente(new Error('fetch failed')), 'X', 'e1', 8)).toMatchObject({ motivo: 'sin_respuesta', mensaje: 'Sin conexión. Prueba de nuevo.' })
+    expect(await escribirHandicapDeEquipo(cliente({ data: { estado: 'raro' } }), 'X', 'e1', 8)).toMatchObject({ motivo: 'sin_respuesta' })
+    expect(triggerRoundUpdatePush).not.toHaveBeenCalled()
   })
 })

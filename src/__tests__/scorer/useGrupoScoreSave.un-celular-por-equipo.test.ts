@@ -7,7 +7,7 @@
  */
 import { renderHook, act } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { useState } from 'react'
+import { useEstadoConRef } from '@/hooks/useEstadoConRef'
 import { useGrupoScoreSave } from '@/app/ronda-libre/[codigo]/score-grupo/hooks/useGrupoScoreSave'
 import { hayPendientes, leerPendientes, leerRechazados, marcarPendientes } from '@/lib/ronda/score-storage'
 import { AVISO_EQUIPO_YA_TERMINADO } from '@/components/ronda/finalizar-copy'
@@ -35,8 +35,8 @@ const ronda = {
 
 function montar(teamEquipos: { id: string; scores: Record<string, number> }[], porCelular?: { ajenos: { id: string }[]; alPerderEquipo: () => void }) {
   return renderHook(() => {
-    const [scores, setScores] = useState<Record<string, Record<number, number>>>({ p1: {} })
-    return useGrupoScoreSave({ ronda, codigo: 'ABC', currentHole: 1, scores, setScores, parMap: {}, teamEquipos, unCelularPorEquipo: porCelular })
+    const [scores, setScores, scoresRef] = useEstadoConRef<Record<string, Record<number, number>>>({ p1: {} })
+    return useGrupoScoreSave({ ronda, codigo: 'ABC', setScores, scoresRef, parMap: {}, teamEquipos, unCelularPorEquipo: porCelular })
   })
 }
 
@@ -120,13 +120,29 @@ describe('useGrupoScoreSave — un celular por equipo', () => {
     expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ title: AVISO_EQUIPO_YA_TERMINADO.title }))
   })
 
-  it('el rebote «equipo_terminado» no se muestra como guardado: sin «saved» y `hasUnsaved` sigue arriba', async () => {
+  it('el rebote «equipo_terminado» no se muestra como guardado ni deja «Enviando…» pegado: cola vacía → `hasUnsaved` baja', async () => {
     saveRondaEquiposScores.mockResolvedValue({ error: { code: 'P0003', details: 'equipo_terminado' } })
     marcarPendientes('ABC', 'eq:e1', { 18: 3 })
     const { result } = montar([{ id: 'e1', scores: { '18': 3 } }], { ajenos: [], alPerderEquipo: vi.fn() })
     act(() => result.current.setHasUnsaved(true))
     await act(async () => { await result.current.saveAllScores() })
     expect(result.current.saveStatus).toBe('idle')
+    expect(hayPendientes('ABC')).toBe(false)
+    expect(result.current.hasUnsaved).toBe(false)
+    // El golpe apartado no se pierde: queda en rechazados.
+    expect(leerRechazados('ABC')['eq:e1']).toEqual({ '18': 3 })
+  })
+
+  it('el rebote con otro golpe que entró a la cola durante el envío deja `hasUnsaved` arriba (sigue por enviar)', async () => {
+    saveRondaEquiposScores.mockImplementation(async () => {
+      marcarPendientes('ABC', 'p1', { 2: 4 })
+      return { error: { code: 'P0003', details: 'equipo_terminado' } }
+    })
+    marcarPendientes('ABC', 'eq:e1', { 18: 3 })
+    const { result } = montar([{ id: 'e1', scores: { '18': 3 } }], { ajenos: [], alPerderEquipo: vi.fn() })
+    act(() => result.current.setHasUnsaved(true))
+    await act(async () => { await result.current.saveAllScores() })
+    expect(hayPendientes('ABC')).toBe(true)
     expect(result.current.hasUnsaved).toBe(true)
   })
 

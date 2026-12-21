@@ -63,6 +63,9 @@ const PERMITIDOS: Record<string, string> = {
   // Aviso al finalizar una ronda libre: los dos índices, cada uno rotulado ("Federación X ·
   // Golfers+ Y"). Decisión de Juanjo 09-nov-2026, ratificada el 16-nov-2026.
   'src/lib/ronda/aviso-indices-ronda.ts': 'aviso post-ronda rotulado',
+  // Mi Golf rediseñado: los dos índices lado a lado, cada uno con su logo y su «Actualizado …»
+  // (Golfers+ y FedeGolf oficial). Decisión de Juanjo 9-dic-2026 (SPEC Mi Golf v4).
+  'src/lib/mi-golf/view-models.ts': 'Mi Golf: los dos índices rotulados',
 }
 
 const enAlcance = (ruta: string) =>
@@ -111,8 +114,8 @@ describe('canario — el Índice Golfers+ se muestra solo en /perfil', () => {
   })
 
   it('el dashboard lee el índice oficial a través de indiceVisible', () => {
-    for (const ruta of ['src/components/mi-golf/CompetenciaSection.tsx', 'src/components/mi-golf/IdentidadSection.tsx']) {
-      expect(readFileSync(join(ROOT, ruta), 'utf8'), ruta).toMatch(/indiceVisible\(\{ indice: data\.indice \}\)/)
+    for (const ruta of ['src/lib/mi-golf/view-models.ts']) {
+      expect(readFileSync(join(ROOT, ruta), 'utf8'), ruta).toMatch(/indiceVisible\(\{ indice: /)
     }
   })
 })

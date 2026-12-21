@@ -1,7 +1,7 @@
 'use client'
 
 // src/app/torneo/[slug]/en-vivo/LiveFilterBar.tsx
-// Barra de filtros: categoria, grupo, "solo mi grupo", boton TV mode.
+// Barra de filtros: categoria, grupo, "solo mi grupo".
 
 export interface LiveFilterBarProps {
   categories: Array<{ id: string; name: string }>
@@ -13,8 +13,6 @@ export interface LiveFilterBarProps {
   onCategoryChange: (cat: string | null) => void
   onGroupChange: (g: string | null) => void
   onMyViewToggle: (enabled: boolean) => void
-  /** Sólo con acceso al Modo TV (PRO): sin él, el botón no se muestra. */
-  onTVMode?: () => void
 }
 
 const labelStyle: React.CSSProperties = {
@@ -39,20 +37,6 @@ const selectStyle: React.CSSProperties = {
   minHeight: '44px',
 }
 
-const tvButtonStyle: React.CSSProperties = {
-  padding: '8px 14px',
-  borderRadius: '8px',
-  border: '1px solid var(--brand)',
-  background: 'transparent',
-  color: 'var(--brand-on-bg)',
-  fontFamily: "var(--font-dm-sans, 'DM Sans', sans-serif)",
-  fontSize: '14px',
-  fontWeight: 600,
-  cursor: 'pointer',
-  whiteSpace: 'nowrap',
-  minHeight: '44px',
-}
-
 export default function LiveFilterBar({
   categories,
   groups,
@@ -63,8 +47,9 @@ export default function LiveFilterBar({
   onCategoryChange,
   onGroupChange,
   onMyViewToggle,
-  onTVMode,
 }: LiveFilterBarProps) {
+  // Nada que filtrar (p. ej. la copa Ryder, que oculta los grupos): sin barra vacía.
+  if (categories.length === 0 && groups.length === 0 && !canEnableMyView) return null
   return (
     <div
       style={{
@@ -102,6 +87,8 @@ export default function LiveFilterBar({
       </div>
       )}
 
+      {/* Sin grupos, un selector con solo «Todos» no filtra nada. */}
+      {groups.length > 0 && (
       <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
         <label htmlFor="live-group-filter" style={labelStyle}>
           Grupo
@@ -120,6 +107,7 @@ export default function LiveFilterBar({
           ))}
         </select>
       </div>
+      )}
 
       {canEnableMyView && (
         <label
@@ -148,14 +136,6 @@ export default function LiveFilterBar({
           />
           Solo mi grupo
         </label>
-      )}
-
-      <div style={{ flex: 1 }} />
-
-      {onTVMode && (
-        <button type="button" style={tvButtonStyle} onClick={onTVMode}>
-          TV mode
-        </button>
       )}
     </div>
   )

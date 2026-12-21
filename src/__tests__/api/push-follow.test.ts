@@ -66,7 +66,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   rondaRow.value = { id: 'r1', estado: 'en_curso' }
   getUserMock.mockResolvedValue({ data: { user: null } })
-  vi.mocked(upsertPushSubscription).mockResolvedValue({ id: 'sub-1' })
+  vi.mocked(upsertPushSubscription).mockResolvedValue({ id: 'sub-1', existed: true })
   vi.mocked(addWatcher).mockResolvedValue(undefined)
 })
 

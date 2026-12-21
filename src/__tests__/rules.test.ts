@@ -60,6 +60,10 @@ describe('formatLabel', () => {
     expect(formatLabel('personalizado', 'gross')).toBe('Timba libre')
     expect(formatLabel('personalizado', 'neto')).toBe('Timba libre Neto')
     expect(formatLabel('personalizado')).toBe('Timba libre')
+    // Skins: igual que la Timba (antes caía en «Stroke Play»).
+    expect(formatLabel('skins', 'gross')).toBe('Skins')
+    expect(formatLabel('skins', 'neto')).toBe('Skins Neto')
+    expect(formatLabel('skins')).toBe('Skins')
   })
   it('stroke_play gross → Stroke Play Gross', () => {
     expect(formatLabel('stroke_play', 'gross')).toBe('Stroke Play Gross')
@@ -74,8 +78,9 @@ describe('formatLabel', () => {
     expect(formatLabel('stableford')).toBe('Stableford')
   })
 
-  it('match_play never shows Neto suffix (always neto by rule)', () => {
-    expect(formatLabel('match_play', 'neto')).toBe('Match Play')
+  it('match_play: el neto se dice; gross o sin modo queda «Match Play» (como etiquetaDeModalidad)', () => {
+    expect(formatLabel('match_play', 'neto')).toBe('Match Play Neto')
+    expect(formatLabel('match_play', 'gross')).toBe('Match Play')
     expect(formatLabel('match_play')).toBe('Match Play')
   })
 

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { parYSiDeLaRonda, cargarRondaLibreEnVivo } from './ronda-libre'
+import { parYSiDeLaRonda, cargarRondaLibreEnVivo, COLUMNAS_RONDA_EN_VIVO } from './ronda-libre'
 import { leerIndicesDelCliente } from './indices-de-perfil-lectura'
 import { armarEntradaDelJuego, vistaDelJuego } from '@/golf/ronda-libre/juego-de-la-ronda'
 import { armarReglasGuardadas, calcularJuegoPersonalizado, crearConfigDePlantilla } from '@/golf/formats/personalizado'
@@ -82,12 +82,17 @@ describe('parYSiDeLaRonda (pura)', () => {
 })
 
 /** Supabase falso: cada `from(tabla)` resuelve con lo dado, sea cual sea la cadena. */
-function fakeSupabase(tablas: Record<string, { data: unknown; error?: unknown }>) {
+// `maybe`: lo que devuelve `.maybeSingle()` de esa tabla si difiere del resto (la carta de la tabla de SI de un match).
+function fakeSupabase(tablas: Record<string, { data: unknown; error?: unknown; rechaza?: unknown; maybe?: { data: unknown; error?: unknown } }>) {
   const consultas: string[] = []
-  const builder = (res: { data: unknown; error: unknown }): unknown => {
+  const builder = (res: { data: unknown; error: unknown }, rechaza?: unknown, maybe?: { data: unknown; error?: unknown }): unknown => {
     const b: unknown = new Proxy({}, {
       get(_t, k) {
-        if (k === 'then') return (ok: (r: unknown) => unknown, ko?: (e: unknown) => unknown) => Promise.resolve(res).then(ok, ko)
+        if (k === 'then') {
+          const p = rechaza !== undefined ? Promise.reject(rechaza) : Promise.resolve(res)
+          return (ok: (r: unknown) => unknown, ko?: (e: unknown) => unknown) => p.then(ok, ko)
+        }
+        if (k === 'maybeSingle' && maybe) return async () => ({ data: maybe.data, error: maybe.error ?? null })
         if (k === 'single' || k === 'maybeSingle') return async () => res
         return () => b
       },
@@ -99,7 +104,7 @@ function fakeSupabase(tablas: Record<string, { data: unknown; error?: unknown }>
     from(tabla: string) {
       consultas.push(tabla)
       const t = tablas[tabla]
-      return builder({ data: t?.data ?? null, error: t?.error ?? null })
+      return builder({ data: t?.data ?? null, error: t?.error ?? null }, t?.rechaza, t?.maybe)
     },
   }
 }
@@ -131,6 +136,33 @@ describe('cargarRondaLibreEnVivo', () => {
     expect(r.parMap).toEqual({})
   })
 
+  // Juanjo 8-dic «Neto en copas»: en la respuesta pública (sin perfiles) la tarjeta de un match de torneo calcula lo
+  // que PUNTÚA con el índice de la inscripción (está en la fila); fuera de las copas, el inscrito con cuenta sigue
+  // oculto (sinIndice, regla del 08-oct).
+  it('respuesta pública: la tarjeta de una copa puntúa con el índice de la inscripción; una de stroke play, no', async () => {
+    const inscritos = [
+      { id: 'j1', nombre: 'Ana', user_id: 'u1', scores: { 1: 4 }, handicap: 12.7, handicap_de_inscripcion: true, tees: null },
+      { id: 'j2', nombre: 'Bea', user_id: 'u2', scores: { 1: 5 }, handicap: 17.8, handicap_de_inscripcion: true, tees: null },
+    ]
+    const match = fakeSupabase({ rondas_libres: { data: { ...RONDA, formato_juego: 'match_play', ronda_libre_jugadores: inscritos } } })
+    const r = await cargarRondaLibreEnVivo(match as never, 'ABC123', null)
+    expect(r.status).toBe('ok')
+    if (r.status !== 'ok') return
+    expect(match.consultas).not.toContain('profiles')
+    expect(r.courseHcpMap).toEqual({ j1: 13, j2: 18 })
+    expect(r.sinIndice).toEqual([])
+
+    const medal = await cargarRondaLibreEnVivo(fakeSupabase({ rondas_libres: { data: { ...RONDA, ronda_libre_jugadores: inscritos } } }) as never, 'ABC123', null)
+    if (medal.status !== 'ok') throw new Error(medal.status)
+    expect(medal.courseHcpMap).toEqual({ j1: 0, j2: 0 })
+    expect(medal.sinIndice).toEqual(['j1', 'j2'])
+
+    // Con sesión (lector de perfiles) nada cambia: el inscrito ya puntuaba con su índice.
+    const conSesion = await cargarRondaLibreEnVivo(fakeSupabase({ rondas_libres: { data: { ...RONDA, ronda_libre_jugadores: inscritos } } }) as never, 'ABC123', leerIndicesDelCliente(fakeSupabase({ profiles: { data: [] } }) as never))
+    if (conSesion.status !== 'ok') throw new Error(conSesion.status)
+    expect(conSesion.courseHcpMap).toEqual({ j1: 13, j2: 18 })
+  })
+
   it('ronda de 9 desde el 10 con cancha: el siMap trae los hoyos 10..18 (cablea hoyo_inicio)', async () => {
     const CANCHA = Array.from({ length: 18 }, (_, i) => ({ numero: i + 1, par: 4, stroke_index: 18 - i, recorrido: null }))
     const anon = fakeSupabase({ rondas_libres: { data: { ...RONDA, course_id: 'c1', holes: 9, hoyo_inicio: 10 } }, course_holes: { data: CANCHA } })
@@ -139,6 +171,135 @@ describe('cargarRondaLibreEnVivo', () => {
     if (r.status !== 'ok') return
     expect(Object.keys(r.siMap).map(Number).sort((a, b) => a - b)).toEqual([10, 11, 12, 13, 14, 15, 16, 17, 18])
     expect(r.siMap[18]).toBe(1)
+  })
+
+  // Copas del LB Open (Juanjo 8-dic): la tarjeta de una copa de 9 hoyos muestra el HCP de los 9 que se juegan; una
+  // ronda libre de 9 hoyos (sin grupo de torneo) sigue a 18. Mismo predicado que el scorer y el board (Fable #1031,
+  // 3ª vuelta): se consulta toda ronda de 9 hoyos, lleve o no la marca de inscripción; una de 18 no consulta.
+  const NUEVE = { ...RONDA, course_id: 'c1', holes: 9, formato_juego: 'match_play' }
+  // Tarjeta armada desde la inscripción de un torneo (`esTarjetaDeInscripcionDeTorneo`).
+  const TARJETA_NUEVE = { ...NUEVE, id: 'r-escala', ronda_libre_jugadores: NUEVE.ronda_libre_jugadores.map(j => ({ ...j, handicap_de_inscripcion: true })) }
+  const RYDER = { hole_count: 9, formato_juego: 'match_play', format: 'match_play', hoyo_inicio: 1 }
+  // La copa pública falla cerrado sin los hoyos de su cancha (#1037 P1-2): sus fixtures traen la cancha.
+  const HOYOS_C1 = { course_holes: { data: Array.from({ length: 18 }, (_, i) => ({ numero: i + 1, par: 4, stroke_index: i + 1, recorrido: null })) } }
+
+  // Fable #1037 P1-2: la respuesta pública de una copa queda en el CDN. Cada lectura que arma su neto falla CERRADO:
+  // sin los hoyos (error o cancha vacía) → status error (503 no-store); los ratings se piden con `lanzarSiFalla`.
+  // Fable #1037 v2: solo un error de SEÑAL da 503 (el visor conserva lo último bueno). Una falla permanente (cancha sin
+  // hoyos, permiso caído en hoyos o ratings) daría 503 en cada poll: la copa sale solo bruto, fuera del CDN, y avisa una vez.
+  it('copa pública: señal caída en hoyos o ratings → error; falla permanente o cancha vacía → solo bruto, avisa una vez', async () => {
+    const { resolverCourseData } = await import('@/golf/core/course-handicap')
+    const { LecturaFallidaError } = await import('@/lib/red/lectura-fallida')
+    const { datosRondaLibrePublicos } = await import('@/lib/data/tournaments/vista-publica')
+    const grupos = { tournament_groups: { data: [{ ronda_libre_id: 'r-escala', tournaments: RYDER }] } }
+    const avisos = () => captureError.mock.calls.filter(c => (c as unknown as [unknown, { context?: string }])[1]?.context === 'data.cargarRondaLibreEnVivo.netoPublico')
+    const enBruto = (r: Awaited<ReturnType<typeof cargarRondaLibreEnVivo>>) => {
+      expect(r.status).toBe('ok')
+      if (r.status !== 'ok') return
+      expect(r.netoPublicoSinLeer).toBe(true)
+      const pub = datosRondaLibrePublicos(r)
+      expect(pub.vista.soloBruto).toBe(true)
+      expect(pub.courseHcpMap).toEqual({})
+    }
+
+    const caida = fakeSupabase({ ...grupos, rondas_libres: { data: TARJETA_NUEVE }, course_holes: { data: null, error: { code: '57014', message: 'statement timeout' } } })
+    expect((await cargarRondaLibreEnVivo(caida as never, 'ABC123', null)).status).toBe('error')
+    vi.mocked(resolverCourseData).mockRejectedValueOnce(new LecturaFallidaError('ratings', '57014'))
+    expect((await cargarRondaLibreEnVivo(fakeSupabase({ ...grupos, ...HOYOS_C1, rondas_libres: { data: TARJETA_NUEVE } }) as never, 'ABC123', null)).status).toBe('error')
+
+    captureError.mockClear()
+    const sinPermiso = () => fakeSupabase({ ...grupos, rondas_libres: { data: TARJETA_NUEVE }, course_holes: { data: null, error: { code: '42501', message: 'permission denied' } } })
+    enBruto(await cargarRondaLibreEnVivo(sinPermiso() as never, 'ABC123', null))
+    enBruto(await cargarRondaLibreEnVivo(sinPermiso() as never, 'ABC123', null))
+    expect(avisos()).toHaveLength(1)
+    const vacia = fakeSupabase({ ...grupos, rondas_libres: { data: TARJETA_NUEVE }, course_holes: { data: [] } })
+    enBruto(await cargarRondaLibreEnVivo(vacia as never, 'ABC123', null))
+    vi.mocked(resolverCourseData).mockRejectedValueOnce(new LecturaFallidaError('ratings', '42501'))
+    enBruto(await cargarRondaLibreEnVivo(fakeSupabase({ ...grupos, ...HOYOS_C1, rondas_libres: { data: TARJETA_NUEVE } }) as never, 'ABC123', null))
+    // Tabla de SI del match sin permiso (42501): en la copa pública no cae en silencio a la carta de la ronda; solo bruto.
+    const siSinPermiso = { data: TARJETA_NUEVE, maybe: { data: null, error: { code: '42501', message: 'permission denied for column si_course_id' } } }
+    enBruto(await cargarRondaLibreEnVivo(fakeSupabase({ ...grupos, ...HOYOS_C1, rondas_libres: siSinPermiso }) as never, 'ABC123', null))
+    // El mismo error en una ronda suelta (sin la marca de inscripción) se tolera como siempre: neto con la carta de la ronda.
+    const suelta42501 = await cargarRondaLibreEnVivo(fakeSupabase({ ...HOYOS_C1, tournament_groups: { data: [] }, rondas_libres: { ...siSinPermiso, data: NUEVE } }) as never, 'ABC123', null)
+    expect(suelta42501.status).toBe('ok')
+    if (suelta42501.status === 'ok') expect(suelta42501.netoPublicoSinLeer).toBe(false)
+    // Y con señal caída en esa misma lectura: 503 (error), no bruto.
+    const siTimeout = { data: TARJETA_NUEVE, maybe: { data: null, error: { code: '57014', message: 'statement timeout' } } }
+    expect((await cargarRondaLibreEnVivo(fakeSupabase({ ...grupos, ...HOYOS_C1, rondas_libres: siTimeout }) as never, 'ABC123', null)).status).toBe('error')
+
+    vi.mocked(resolverCourseData).mockClear()
+    expect((await cargarRondaLibreEnVivo(fakeSupabase({ ...grupos, ...HOYOS_C1, rondas_libres: { data: TARJETA_NUEVE } }) as never, 'ABC123', null)).status).toBe('ok')
+    expect(vi.mocked(resolverCourseData).mock.calls.length).toBeGreaterThan(0)
+    expect(vi.mocked(resolverCourseData).mock.calls.every(c => c[6]?.lanzarSiFalla === true)).toBe(true)
+    // Una lectura buena vuelve a armar el aviso.
+    captureError.mockClear()
+    enBruto(await cargarRondaLibreEnVivo(sinPermiso() as never, 'ABC123', null))
+    expect(avisos()).toHaveLength(1)
+    // Fuera de la copa pública (con sesión, o una ronda suelta) se degrada como siempre.
+    vi.mocked(resolverCourseData).mockClear()
+    const suelta = fakeSupabase({ rondas_libres: { data: NUEVE }, tournament_groups: { data: [] }, course_holes: { data: [] } })
+    expect((await cargarRondaLibreEnVivo(suelta as never, 'ABC123', null)).status).toBe('ok')
+    expect(vi.mocked(resolverCourseData).mock.calls.length).toBeGreaterThan(0)
+    expect(vi.mocked(resolverCourseData).mock.calls.every(c => !c[6]?.lanzarSiFalla)).toBe(true)
+  })
+
+  it('tarjeta de la copa de 9 → escala de 9, con o sin marca de inscripción; ronda libre de 9 → 18; de 18 no consulta', async () => {
+    const { resolverHandicapDisplayDeRonda } = await import('@/golf/core/course-handicap')
+    const escalaPedida = () => vi.mocked(resolverHandicapDisplayDeRonda).mock.calls.map(c => c[2].hoyosDelHcpVisible)
+
+    vi.mocked(resolverHandicapDisplayDeRonda).mockClear()
+    const copa = fakeSupabase({ ...HOYOS_C1, rondas_libres: { data: TARJETA_NUEVE }, tournament_groups: { data: [{ ronda_libre_id: 'r-escala', tournaments: RYDER }] } })
+    expect((await cargarRondaLibreEnVivo(copa as never, 'ABC123', null)).status).toBe('ok')
+    expect(copa.consultas).toContain('tournament_groups')
+    expect(escalaPedida()).toEqual([9, 9, 9])
+
+    // Tarjeta del torneo SIN la marca (`handicap_de_inscripcion`): la escala la decide el grupo que la apunta.
+    vi.mocked(resolverHandicapDisplayDeRonda).mockClear()
+    const sinMarca = fakeSupabase({ rondas_libres: { data: { ...NUEVE, id: 'r-escala' } }, tournament_groups: { data: [{ ronda_libre_id: 'r-escala', tournaments: RYDER }] } })
+    const rSinMarca = await cargarRondaLibreEnVivo(sinMarca as never, 'ABC123', null)
+    expect(rSinMarca.status).toBe('ok')
+    expect(escalaPedida()).toEqual([9, 9, 9])
+    // P2 de #1031: el neto en vivo de la copa también lee el torneo sin mirar la marca (como el scorer y el board).
+    // Forma de copa = bola compartida de 9 en neto (`rondaConFormaDeCopa`): un scramble del torneo sin la marca.
+    const PADRE_HIJO = { hole_count: 9, formato_juego: 'scramble', format: 'scramble', status: 'in_progress', hoyo_inicio: 1 }
+    const scrambleSinMarca = fakeSupabase({ rondas_libres: { data: { ...NUEVE, id: 'r-escala', formato_juego: 'scramble' } }, tournament_groups: { data: [{ ronda_libre_id: 'r-escala', tournaments: PADRE_HIJO }] }, ronda_equipos: { data: [] } })
+    const rScramble = await cargarRondaLibreEnVivo(scrambleSinMarca as never, 'ABC123', null)
+    expect(rScramble.status).toBe('ok')
+    if (rScramble.status === 'ok') expect(rScramble.torneo).toMatchObject({ formato: 'scramble', hoyos: 9, estado: 'in_progress' })
+
+    vi.mocked(resolverHandicapDisplayDeRonda).mockClear()
+    const libre = fakeSupabase({ rondas_libres: { data: NUEVE }, tournament_groups: { data: [] } })
+    expect((await cargarRondaLibreEnVivo(libre as never, 'ABC123', null)).status).toBe('ok')
+    expect(escalaPedida()).toEqual([18, 18, 18])
+
+    const dieciocho = fakeSupabase({ rondas_libres: { data: { ...NUEVE, holes: 18 } }, tournament_groups: { data: [] } })
+    expect((await cargarRondaLibreEnVivo(dieciocho as never, 'ABC123', null)).status).toBe('ok')
+    expect(dieciocho.consultas).not.toContain('tournament_groups')
+  })
+
+  // Fable #1031 P1-B: si la lectura del torneo de la tarjeta falla por señal, la vista en vivo no publica el de 18 como
+  // si fuera el de la copa: status error (la ruta responde 503 no-store y el cliente conserva lo que tenía).
+  it('tarjeta de 9 sin poder leer su torneo por señal → status error, nunca ok con la escala de 18', async () => {
+    const caido = fakeSupabase({ ...HOYOS_C1, rondas_libres: { data: TARJETA_NUEVE }, tournament_groups: { data: null, error: { code: '57014', message: 'statement timeout' } } })
+    expect((await cargarRondaLibreEnVivo(caido as never, 'ABC123', null)).status).toBe('error')
+  })
+
+  // Con una falla permanente (permisos) un 503 dejaría la vista muerta en cada poll: sigue a 18, marca
+  // `escalaDelHcpSinLeer` (la ruta no la deja en el CDN) y avisa una sola vez por tarjeta.
+  it('falla permanente de la escala → ok con 18, escalaDelHcpSinLeer y un aviso por caída (una lectura buena lo rearma)', async () => {
+    captureError.mockClear()
+    const negado = () => fakeSupabase({ ...HOYOS_C1, rondas_libres: { data: TARJETA_NUEVE }, tournament_groups: { data: null, error: { code: '42501', message: 'permission denied' } } })
+    const r = await cargarRondaLibreEnVivo(negado() as never, 'ABC123', null)
+    expect(r.status).toBe('ok')
+    if (r.status !== 'ok') return
+    expect(r.escalaDelHcpSinLeer).toBe(true)
+    await cargarRondaLibreEnVivo(negado() as never, 'ABC123', null)
+    const avisos = () => captureError.mock.calls.filter(c => (c as unknown as [unknown, { context?: string }])[1]?.context === 'data.cargarRondaLibreEnVivo.escala')
+    expect(avisos()).toHaveLength(1)
+    // Una lectura buena la vuelve a armar: si el permiso cae otra vez, se avisa de nuevo (como el torneo, #1034).
+    await cargarRondaLibreEnVivo(fakeSupabase({ ...HOYOS_C1, rondas_libres: { data: TARJETA_NUEVE }, tournament_groups: { data: [{ ronda_libre_id: 'r-escala', tournaments: RYDER }] } }) as never, 'ABC123', null)
+    await cargarRondaLibreEnVivo(negado() as never, 'ABC123', null)
+    expect(avisos()).toHaveLength(2)
   })
 
   it('código inexistente → not_found; error de la base → transient', async () => {
@@ -155,6 +316,57 @@ describe('cargarRondaLibreEnVivo', () => {
     const caido = fakeSupabase({ profiles: { data: null, error: { code: '57014', message: 'statement timeout' } } })
     const r = await cargarRondaLibreEnVivo(anon as never, 'ABC123', leerIndicesDelCliente(caido as never))
     expect(r.status).toBe('error')
+  })
+})
+
+// Vuelta 2 Fable (P2-4): `fuera_del_hoyo` estaba en COLUMNAS_RONDA_EN_VIVO, que leen TODOS los formatos. Sin la
+// columna o su grant en prod, /live caía en cualquier ronda. Ahora se lee aparte y solo en un Skins.
+describe('cargarRondaLibreEnVivo — la X del Skins no entra en la lectura compartida', () => {
+  it('COLUMNAS_RONDA_EN_VIVO no pide fuera_del_hoyo', () => {
+    expect(COLUMNAS_RONDA_EN_VIVO).not.toContain('fuera_del_hoyo')
+  })
+  it('stroke play: ni consulta la X', async () => {
+    const anon = fakeSupabase({ rondas_libres: { data: RONDA } })
+    const r = await cargarRondaLibreEnVivo(anon as never, 'ABC123', null)
+    expect(r.status).toBe('ok')
+    expect(anon.consultas).not.toContain('ronda_libre_jugadores')
+  })
+  it('Skins: la X llega a cada jugador por una lectura aparte', async () => {
+    const anon = fakeSupabase({
+      rondas_libres: { data: { ...RONDA, formato_juego: 'skins' } },
+      ronda_libre_jugadores: { data: [{ id: 'j2', fuera_del_hoyo: { 1: true } }] },
+    })
+    const r = await cargarRondaLibreEnVivo(anon as never, 'ABC123', null)
+    expect(r.status).toBe('ok')
+    if (r.status !== 'ok') return
+    expect(r.ronda.ronda_libre_jugadores.map(j => [j.id, j.fuera_del_hoyo])).toEqual([['j1', null], ['j2', { 1: true }], ['j3', null]])
+  })
+  it('Skins: si la lectura de la X falla, la vista en vivo sigue (sin la X) y se reporta', async () => {
+    captureError.mockClear()
+    const anon = fakeSupabase({
+      rondas_libres: { data: { ...RONDA, formato_juego: 'skins' } },
+      ronda_libre_jugadores: { data: null, error: { code: '42703', message: 'column does not exist' } },
+    })
+    const r = await cargarRondaLibreEnVivo(anon as never, 'ABC123', null)
+    expect(r.status).toBe('ok')
+    expect(captureError).toHaveBeenCalled()
+  })
+  // Vuelta 3 Fable: la lectura de la X solo miraba `error`; si la promesa se rechazaba (red cortada, fetch abortado),
+  // el throw subía al try de afuera y la vista en vivo del Skins caía a transient.
+  it('Skins: si la lectura de la X se rechaza, la vista sigue ok (sin la X) y se reporta con su contexto', async () => {
+    captureError.mockClear()
+    const anon = fakeSupabase({
+      rondas_libres: { data: { ...RONDA, formato_juego: 'skins' } },
+      ronda_libre_jugadores: { data: null, rechaza: new TypeError('Failed to fetch') },
+    })
+    const r = await cargarRondaLibreEnVivo(anon as never, 'ABC123', null)
+    expect(r.status).toBe('ok')
+    if (r.status !== 'ok') return
+    expect(r.ronda.ronda_libre_jugadores.map(j => j.fuera_del_hoyo ?? null)).toEqual([null, null, null])
+    expect(captureError).toHaveBeenCalledWith(
+      expect.any(TypeError),
+      expect.objectContaining({ context: 'data.cargarRondaLibreEnVivo.fueraDelHoyo' }),
+    )
   })
 })
 

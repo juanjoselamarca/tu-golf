@@ -12,7 +12,8 @@
 // Las guardas "set solo si hay datos" mantienen que un hiccup de red NO borre
 // pares ni equipos ya cargados.
 
-import { esFormatoPersonalizado } from '@/golf/formats/personalizado'
+import type { TorneoDeLaTarjetaParaNeto } from '@/golf/leaderboard/neto-en-vivo'
+import { esJuegoConPlata } from '@/golf/formats/juegos-con-plata'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { loadRondaLibre, loadHcpConSesion, aplicarHcpConSesion, rehidratarHandicaps, crearHcpAMostrar, type HcpConSesion, type HcpAMostrar } from '@/lib/data/ronda-libre-live-api'
 import type { VistaPublica } from '@/lib/data/tournaments/vista-publica'
@@ -43,6 +44,8 @@ export interface UseRondaLibreLiveResult {
   /** HCP a mostrar de un jugador (`crearHcpAMostrar`): número, `SIN_INDICE` o `null` = no se muestra (#511). */
   hcpAMostrar: HcpAMostrar
   equipos: Equipo[]
+  /** Torneo de la tarjeta (`LoadRondaResult.torneo`): null = ronda libre suelta o no se sabe. */
+  torneo: TorneoDeLaTarjetaParaNeto | null
   loading: boolean
   notFound: boolean
   fetchError: boolean
@@ -90,6 +93,7 @@ export function useRondaLibreLive(codigo: string, onRefresh?: () => void): UseRo
   const [displayHcpMap, setDisplayHcpMap] = useState<Record<string, number>>({})
   const [sinIndice, setSinIndice] = useState<string[]>([])
   const [equipos, setEquipos] = useState<Equipo[]>([])
+  const [torneo, setTorneo] = useState<TorneoDeLaTarjetaParaNeto | null>(null)
   const [loading, setLoading] = useState(true)
   const [notFound, setNotFound] = useState(false)
   const [fetchError, setFetchError] = useState(false)
@@ -132,7 +136,7 @@ export function useRondaLibreLive(codigo: string, onRefresh?: () => void): UseRo
     const isNeto = r.modo_juego === 'neto'
     // Timba libre: no hay líder por golpes ni neto (gana el que suma puntos, y sin el hándicap de los otros el
     // neto caería a 0). No se avisa cambio de líder (spec, "Para el PR C").
-    const avisaLider = conLider && !esFormatoPersonalizado(r.formato_juego)
+    const avisaLider = conLider && !esJuegoConPlata(r.formato_juego)
     const hoyos = hoyosDeLaRonda(r.hoyo_inicio, r.holes)
     // Sin líder que avisar no se arma la tabla: en una Timba el `?? handicap` de abajo sería un neto inventado.
     const lb = !avisaLider ? [] : [...r.ronda_libre_jugadores]
@@ -191,6 +195,8 @@ export function useRondaLibreLive(codigo: string, onRefresh?: () => void): UseRo
       setSinIndice(res.sinIndice)
       // No borrar equipos ante hiccup: solo actualizar si vinieron.
       if (res.equipos.length > 0) setEquipos(res.equipos)
+      // Sin la clave (no se pudo leer el torneo): se conserva el último bueno; el neto de la copa no salta.
+      if (res.torneo !== undefined) setTorneo(res.torneo)
 
       const huella = huellaDeLaRonda(res.ronda, res.equipos)
       const primera = huellaRef.current === null
@@ -261,11 +267,20 @@ export function useRondaLibreLive(codigo: string, onRefresh?: () => void): UseRo
     if (!claveJugadores) return
     let vigente = true
     let reintento: ReturnType<typeof setTimeout> | null = null
+    // Backoff: 10 s, 20 s, 40 s… tope 2 min.
+    const releerConBackoff = () => {
+      const espera = Math.min(120_000, 10_000 * 2 ** fallasHcpRef.current)
+      fallasHcpRef.current += 1
+      reintento = setTimeout(() => setIntentoHcp(n => n + 1), espera)
+    }
     loadHcpConSesion(codigo).then(r => {
       if (!vigente) return
       setEstadoSesion(r.status)
       if (r.status === 'ok') {
-        fallasHcpRef.current = 0
+        // Escala del HCP visible sin leer (la columna HCP de una copa de 9 vino a 18): los datos se aplican igual (el
+        // neto no depende de ella) y se relee con el mismo backoff hasta que venga bien (Fable #1031, 3ª vuelta).
+        if (r.data.escalaDelHcpSinLeer) releerConBackoff()
+        else fallasHcpRef.current = 0
         const primeraVez = hcpSesionRef.current === null
         hcpSesionRef.current = r.data
         // Ronda neto vista sin handicaps hasta ahora: el líder NETO no estaba
@@ -279,10 +294,7 @@ export function useRondaLibreLive(codigo: string, onRefresh?: () => void): UseRo
         }
         setHcpSesion(r.data)
       } else if (r.status === 'error') {
-        // Backoff: 10 s, 20 s, 40 s… tope 2 min.
-        const espera = Math.min(120_000, 10_000 * 2 ** fallasHcpRef.current)
-        fallasHcpRef.current += 1
-        reintento = setTimeout(() => setIntentoHcp(n => n + 1), espera)
+        releerConBackoff()
       }
     })
     return () => {
@@ -330,7 +342,7 @@ export function useRondaLibreLive(codigo: string, onRefresh?: () => void): UseRo
   return {
     ronda: datos.ronda, parMap, siMap,
     courseHcpMap: hcp.courseHcpMap, courseHcpCompletoMap: hcp.courseHcpCompletoMap, displayHcpMap: hcp.displayHcpMap, sinIndice: hcp.sinIndice, hcpAMostrar,
-    equipos: datos.equipos,
+    equipos: datos.equipos, torneo,
     loading: loading || esperandoNeto, notFound, fetchError, role,
     countdown, timeSinceUpdate,
     retry,

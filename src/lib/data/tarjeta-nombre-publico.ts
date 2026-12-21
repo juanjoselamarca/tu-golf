@@ -11,6 +11,7 @@ import 'server-only'
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { captureError } from '@/lib/error-tracking'
+import { esTablaStablefordValida } from '@/golf/core/stableford-score'
 
 /**
  * `{ nombre: null }` = ronda inexistente, privada o sin nombre (respuesta firme).
@@ -48,6 +49,36 @@ export async function leerNombreDelDueñoDeTarjetaPublica(admin: SupabaseClient,
     return { nombre: nombre || null }
   } catch (err) {
     void captureError(err, { context: 'tarjeta-nombre-publico', meta: { roundId } })
+    return { error: true }
+  }
+}
+
+/**
+ * `{ tabla }` = la tabla Stableford propia con que se jugó la tarjeta (`metadata.stableford_points`, la guarda
+ * `filaHistorialRondaLibre`), o null (oficial, privada, inexistente). `{ error: true }` = no se pudo preguntar.
+ * anon no tiene SELECT sobre `metadata` (y no debe: guarda más cosas); esta puerta pide SOLO esa clave, solo de
+ * rondas públicas (la misma regla que el nombre), para que el visitante sume con la tabla del torneo y no la oficial.
+ */
+export type TablaPublica = { tabla: unknown } | { error: true }
+
+export async function leerTablaStablefordDeTarjetaPublica(admin: SupabaseClient, roundId: string): Promise<TablaPublica> {
+  try {
+    const { data, error } = await admin
+      .from('historical_rounds')
+      .select('stableford_points:metadata->stableford_points')
+      .eq('id', roundId)
+      .eq('privacy', 'public')
+      .maybeSingle()
+    if (error) {
+      if (error.code === '22P02') return { tabla: null }
+      void captureError(error, { context: 'tarjeta-tabla-publica', meta: { roundId } })
+      return { error: true }
+    }
+    // Solo sale una tabla válida: `metadata` la escribe el dueño y esta puerta es pública.
+    const t = (data as { stableford_points?: unknown } | null)?.stableford_points
+    return { tabla: esTablaStablefordValida(t) ? t : null }
+  } catch (err) {
+    void captureError(err, { context: 'tarjeta-tabla-publica', meta: { roundId } })
     return { error: true }
   }
 }

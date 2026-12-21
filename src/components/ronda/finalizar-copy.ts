@@ -63,6 +63,24 @@ export const AVISO_YA_NO_ESTAS_EN_LA_RONDA_TERMINADA = {
  * Finalizar encontró la ronda ya cerrada (por otro dispositivo, el organizador o el ganador del match): el
  * mismo aviso en los dos scorers, al leerla cerrada o cuando el envío de Finalizar responde que ya cerró.
  */
+/**
+ * Finalizar (o «Terminar mi equipo») en una tarjeta de torneo que mientras tanto cambió de anotador: lo enviado quedó
+ * como tardío (lo revisa el organizador) y no se cierra con la pantalla de antes.
+ */
+export const AVISO_FINALIZAR_OTRO_ANOTADOR = {
+  title: 'No se finalizó',
+  message: 'Esta tarjeta cambió de anotador.',
+} as const
+
+/**
+ * Finalizar (o «Terminar mi equipo») cuando el organizador acaba de usar hoyos que llegaron tarde y esta pantalla aún
+ * no los muestra: se repinta y se vuelve a finalizar con la tarjeta al día.
+ */
+export const AVISO_FINALIZAR_TARDIOS_USADOS = {
+  title: 'No se finalizó',
+  message: 'El organizador sumó hoyos que llegaron tarde. Revisa la tarjeta y vuelve a finalizar.',
+} as const
+
 export const AVISO_RONDA_YA_FINALIZADA = {
   title: 'Esta ronda ya fue finalizada',
 } as const
@@ -89,6 +107,12 @@ export function avisoTarjetasNoGuardadas(nombres: readonly string[]): { title: s
   return { title: `No pudimos guardar ${tarjetas}.`, message: 'Revisa sus golpes y vuelve a finalizar.' }
 }
 
+/** El servidor no vio sesión al cerrar una tarjeta de torneo: la ronda sigue en curso y los golpes, anotados. */
+export const AVISO_FINALIZAR_SIN_SESION = {
+  title: 'Inicia sesión para finalizar',
+  message: 'Tu sesión venció. Tus golpes siguen anotados.',
+} as const
+
 /**
  * Match play NETO sin sesión con un jugador cuyo índice está en su perfil (#511):
  * sin ese índice el match (y qué hoyos quedaron sin jugar) saldría como gross. No
@@ -104,8 +128,9 @@ export const AVISO_FINALIZAR_MATCH_SIN_SESION = {
  * scorers: avisa cuántos hoyos se marcarán como par. `hoyosPorMarcar` sale de
  * `hoyosPorMarcarAlFinalizar`; en 0 ya no falta nada.
  */
-export function textoConfirmarFinalizar(hoyosPorMarcar: number): string {
-  if (hoyosPorMarcar === 0) return '¿Finalizar ronda?'
+export function textoConfirmarFinalizar(hoyosPorMarcar: number, matchDecidido = false): string {
+  // Match play decidido (4&3): el botón dice «Finalizar match» y la hoja pregunta lo mismo.
+  if (hoyosPorMarcar === 0) return matchDecidido ? '¿Finalizar el match?' : '¿Finalizar ronda?'
   return `¿Marcar ${hoyosPorMarcar} hoyo${hoyosPorMarcar > 1 ? 's' : ''} como par y finalizar?`
 }
 
@@ -146,6 +171,26 @@ export function hojaFinalizarTimba(input: {
   return { titulo: '¿Finalizar la Timba?', detalle: lineas.length > 0 ? lineas.join(' ') : undefined }
 }
 
+/**
+ * Skins: la hoja de Finalizar. Como en la Timba, cerrar no inventa pares (un par decidiría un hoyo con plata): los
+ * hoyos sin anotar quedan sin resolver y el skins no se liquida solo (spec «Pozo y liquidación»). Lo dice antes de
+ * cerrar, con los hoyos, para que el grupo los anote o marque X si quiere cerrarlo completo.
+ */
+export function hojaFinalizarSkins(input: {
+  hoyosSinAnotar: readonly number[]
+  parEnPantalla: { hoyo: number; nombres: readonly string[] } | null
+}): { titulo: string; detalle: string | undefined } {
+  const { hoyosSinAnotar, parEnPantalla } = input
+  const lineas: string[] = []
+  if (hoyosSinAnotar.length === 1) lineas.push(`El hoyo ${hoyosSinAnotar[0]} no está anotado: queda sin resolver y el skins no se liquida.`)
+  if (hoyosSinAnotar.length > 1) lineas.push(`Los hoyos ${rangoDeHoyos(hoyosSinAnotar)} no están anotados: quedan sin resolver y el skins no se liquida.`)
+  if (parEnPantalla && parEnPantalla.nombres.length > 0) {
+    const verbo = parEnPantalla.nombres.length > 1 ? 'quedan' : 'queda'
+    lineas.push(`En el hoyo ${parEnPantalla.hoyo}, ${enumerar(parEnPantalla.nombres)} ${verbo} con par.`)
+  }
+  return { titulo: '¿Finalizar el skins?', detalle: lineas.length > 0 ? lineas.join(' ') : undefined }
+}
+
 /** Aviso al pie de la tarjeta completa de quien cierra la ronda. */
 export const TEXTO_TARJETA_COMPLETA = 'Tarjeta completa · Finalizar ronda'
 
@@ -169,6 +214,15 @@ export function hojaTerminarEquipo(hoyosPorMarcar: number): { titulo: string; de
 }
 
 /** «Terminar mi equipo» no llegó al servidor: los golpes siguen en el teléfono y reintentar es seguro. */
+/**
+ * Finalizar rebotó porque a un equipo de club le falta su hándicap (P0003 `falta_handicap_equipo`) y este teléfono no
+ * sabe cuál (lo que veía estaba atrasado). Lo normal es que el pre-chequeo abra la hoja del equipo antes de llegar acá.
+ */
+export const AVISO_FALTA_HANDICAP_DE_UN_EQUIPO = {
+  title: 'Falta el hándicap de un equipo',
+  message: 'Sin él no se cierra la ronda. Revisa la tarjeta de cada equipo.',
+} as const
+
 export const AVISO_TERMINAR_SIN_SERVIDOR = {
   title: 'No se pudo terminar todavía',
   message: 'Sin conexión con el servidor. Tus golpes están guardados en este teléfono; vuelve a tocar Terminar mi equipo en un momento.',
@@ -205,4 +259,37 @@ export const AYUDA_CREADOR_FALTA_QUE_TERMINEN = '¿No puede terminar? Corrige tu
 export function avisoEquipoIncompletoAlTerminar(nombreEquipo: string, hoyo: number | null): string {
   if (hoyo == null) return `A ${nombreEquipo} le faltan hoyos. Anótalos y vuelve a tocar Terminar mi equipo.`
   return `${nombreEquipo} no tiene golpes en el hoyo ${hoyo}. Anótalo y vuelve a tocar Terminar mi equipo.`
+}
+
+/**
+ * Hoja de Finalizar del scorer de grupo: Timba y Skins dicen qué hoyos quedan sin jugar; el resto, cuántos hoyos se
+ * marcan como par (o, con el match play decidido, «¿Finalizar el match?» y el resultado debajo: es el último punto
+ * para ver un marcador mal anotado antes de cerrar un punto de la copa).
+ */
+export function hojaFinalizarGrupo(input: {
+  esTimba: boolean
+  esSkins: boolean
+  hoyosSinJugarTimba: readonly number[]
+  hoyosNadieJugoTimba: readonly number[]
+  parEnPantallaTimba: { hoyo: number; nombres: readonly string[] } | null
+  hoyosPorMarcar: number
+  /** `resultadoDelMatchDecidido` («Anita gana 4&3»); null mientras el match se juega. */
+  resultadoMatch: string | null
+  /**
+   * Varias tarjetas en una pantalla (la salida de un torneo): el botón que se tocó («Finalizar Lamarca», «Finalizar
+   * match 3»). La hoja pregunta por ESA tarjeta y los hoyos que se marcan como par bajan al detalle.
+   */
+  finalizarCual?: string | null
+}): { titulo: string; detalle: string | undefined } {
+  const { esTimba, esSkins, hoyosSinJugarTimba, hoyosNadieJugoTimba, parEnPantallaTimba, hoyosPorMarcar, resultadoMatch } = input
+  if (esTimba) return hojaFinalizarTimba({ hoyosSinJugar: hoyosSinJugarTimba, hoyosQueNadieJugo: hoyosNadieJugoTimba, parEnPantalla: parEnPantallaTimba })
+  if (esSkins) return hojaFinalizarSkins({ hoyosSinAnotar: hoyosSinJugarTimba, parEnPantalla: parEnPantallaTimba })
+  if (input.finalizarCual) {
+    const marca = hoyosPorMarcar > 0
+      ? `Se marcará${hoyosPorMarcar > 1 ? 'n' : ''} ${hoyosPorMarcar} hoyo${hoyosPorMarcar > 1 ? 's' : ''} como par.`
+      : null
+    const detalle = resultadoMatch && marca ? `${resultadoMatch}. ${marca}` : resultadoMatch ?? marca ?? undefined
+    return { titulo: `¿${input.finalizarCual}?`, detalle }
+  }
+  return { titulo: textoConfirmarFinalizar(hoyosPorMarcar, resultadoMatch != null), detalle: resultadoMatch ?? undefined }
 }

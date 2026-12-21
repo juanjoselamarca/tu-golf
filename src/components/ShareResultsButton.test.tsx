@@ -32,6 +32,11 @@ function setNavigator(nav: Partial<Navigator>) {
 }
 
 describe('ShareResultsButton', () => {
+  it('mide al menos 44 px de alto (objetivo táctil en cancha)', () => {
+    render(<ShareResultsButton {...props} />)
+    expect(screen.getByRole('button', { name: /compartir resultados/i }).style.minHeight).toBe('44px')
+  })
+
   it('comparte el leaderboard con título = nombre del torneo y los jugadores', async () => {
     const share = vi.fn().mockResolvedValue(undefined)
     setNavigator({ share } as unknown as Navigator)
@@ -46,6 +51,19 @@ describe('ShareResultsButton', () => {
     expect(arg.text).toContain('Pedro')
     expect(arg.text).toContain('Los Leones')
     expect(arg.url).toBeTruthy() // ahora comparte CON el link del leaderboard
+  })
+
+  it('con `lineas` (copa match play) comparte esas líneas y no el podio', async () => {
+    const share = vi.fn().mockResolvedValue(undefined)
+    setNavigator({ share } as unknown as Navigator)
+    render(<ShareResultsButton {...props} lineas={['Senior gana la copa', 'Senior 4 – Junior 2']} />)
+
+    fireEvent.click(screen.getByRole('button', { name: /compartir resultados/i }))
+    await flush()
+
+    const arg = share.mock.calls[0][0] as { text: string }
+    expect(arg.text).toContain('Senior gana la copa\nSenior 4 – Junior 2\n')
+    expect(arg.text).not.toContain('Pedro')
   })
 
   it('sin navigator.share cae a wa.me con el texto del leaderboard', async () => {

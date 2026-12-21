@@ -10,6 +10,7 @@
  */
 
 import type { FedegolfTarjeta } from './types'
+import { IMPORT_SOURCE_FEDEGOLF } from '@/lib/data/historical-rounds-filters'
 
 /**
  * `historical_rounds.holes_played` es NOT NULL, pero el listado no expone el n°
@@ -35,7 +36,7 @@ export interface HistoricalRoundFedegolfRow {
   slope_rating: number
   diferencial: number
   holes_played: number
-  import_source: 'fedegolf'
+  import_source: typeof IMPORT_SOURCE_FEDEGOLF
   excluded_from_handicap: true
   fedegolf_ticket: string
   vale_doble: boolean
@@ -71,7 +72,7 @@ export function tarjetaToRow(
     slope_rating: t.slope,
     diferencial: t.diferencial,
     holes_played: inferirHoles(t),
-    import_source: 'fedegolf',
+    import_source: IMPORT_SOURCE_FEDEGOLF,
     excluded_from_handicap: true,
     fedegolf_ticket: t.ticket,
     vale_doble: t.valeDoble,

@@ -2,8 +2,11 @@
 // como si el jugador no tuviera perfil o no estuviera inscrito. Antes (25-nov-2026) un error de la base dejaba
 // `profile: null` → «Inscribirme» deshabilitado sin explicación en la pantalla, y el POST respondía
 // «Necesitas tu índice de handicap» a quien sí lo tiene. Ahora el error sube (500) y la pantalla ofrece reintentar.
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { fetchJoinInfo } from '../joinFlow'
+
+vi.mock('@/lib/data/tournaments/access', async (orig) =>
+  (await import('@/lib/data/tournaments/__fixtures__/tournament-access')).withOwnerOnlyAccess(await orig()))
 
 type Resp = { data: unknown; error: unknown }
 const torneo = { id: 't1', status: 'open', organizer_id: 'o', format: 'stroke_play' }
@@ -31,8 +34,9 @@ const caida = { code: '57014', message: 'canceling statement due to statement ti
 describe('fetchJoinInfo · lecturas del jugador', () => {
   it('con todo bien trae perfil e inscripción', async () => {
     const r = await fetchJoinInfo(admin({ profiles: ok({ name: 'A', indice: 12.3, genero: 'M' }), players: ok({ id: 'p1' }) }), 's', 'u1')
-    expect(r?.profile?.indice).toBe(12.3)
-    expect(r?.alreadyRegistered).toBe(true)
+    if (r === null || r === 'borrador') throw new Error('sin ficha')
+    expect(r.profile?.indice).toBe(12.3)
+    expect(r.alreadyRegistered).toBe(true)
   })
 
   it('un error al leer el perfil no se disfraza de "sin perfil" (ni de "sin índice")', async () => {

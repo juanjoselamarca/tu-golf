@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/utils/supabase/server'
 import { applyDefaultTeeToRounds } from '@/lib/data/recompute-tee-rounds'
 import { extractTeeColor } from '@/golf/courses/tee-resolver'
+import { teeNoExisteParaElGenero } from '@/golf/courses/tee-solo-damas'
 import { captureError } from '@/lib/error-tracking'
 import { checkRateLimit, rateLimitHeaders } from '@/lib/rate-limit'
 
@@ -48,6 +49,10 @@ export async function POST(req: NextRequest) {
   // color por género.
   const generoRaw = typeof body.genero === 'string' ? body.genero.trim().toUpperCase() : ''
   const genero = generoRaw === 'M' || generoRaw === 'F' ? generoRaw : null
+  // Rojo es solo de damas (`tee-solo-damas.ts`): un varón no puede dejarlo como su tee habitual.
+  if (teeNoExisteParaElGenero(color, genero)) {
+    return NextResponse.json({ error: 'El rojo es tee de damas. Elige negro, azul o blanco.' }, { status: 400 })
+  }
 
   // 1. Guardar la preferencia.
   const { error: upErr } = await supabase

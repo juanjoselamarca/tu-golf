@@ -1,9 +1,10 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { after, NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/utils/supabase/server'
 import { createAdminClient } from '@/lib/supabaseAdmin'
 import { isAdmin } from '@/lib/admin'
 import { captureError } from '@/lib/error-tracking'
 import { pushRoundUpdate } from '@/lib/push/round-update'
+import { avanzarLlaveTrasCerrarTarjeta } from '@/lib/data/tournaments/llave-reconciliar'
 import { isUuid } from '@/lib/uuid'
 export const dynamic = 'force-dynamic'
 
@@ -74,6 +75,9 @@ export async function PATCH(
   if (estado === 'finalizada' && data?.codigo) {
     await pushRoundUpdate(admin, data.codigo as string).catch(err =>
       captureError(err, { context: 'push.round-update.admin-estado', meta: { codigo: data.codigo } }))
+    // La tarjeta de un cruce de llave cerrada por el admin también avanza la llave, después de responder.
+    const tarjeta = { rondaId: data.id as string, formato: (data.formato_juego as string | null) ?? null, estado: 'finalizada' }
+    after(() => avanzarLlaveTrasCerrarTarjeta(admin, tarjeta))
   }
 
   await admin.from('analytics_events').insert({

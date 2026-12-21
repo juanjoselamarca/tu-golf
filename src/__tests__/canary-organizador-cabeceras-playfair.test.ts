@@ -4,8 +4,12 @@ import { join } from 'node:path'
 
 /** Canario: cabeceras de "Mis Torneos" (`/organizador`) según DESIGN.md §4 (reescrito el 16-nov-2026):
  *  Playfair SOLO en el h1 de página (28 / 600, el techo de la escala), y el h2 del estado vacío en DM Sans
- *  18 / 600. El 08-nov se pidió lo contrario (h2 en Playfair, h1 a 32 px); el 24-nov seguía así en prod. */
-const SRC = readFileSync(join(process.cwd(), 'src/app/organizador/page.tsx'), 'utf8')
+ *  18 / 600. El 08-nov se pidió lo contrario (h2 en Playfair, h1 a 32 px); el 24-nov seguía así en prod.
+ *  Desde el 05-dic las tarjetas y el estado vacío viven en `components/TarjetasMisTorneos.tsx`: se leen los dos. */
+const PAGINA = readFileSync(join(process.cwd(), 'src/app/organizador/page.tsx'), 'utf8')
+const TARJETAS = readFileSync(join(process.cwd(), 'src/app/organizador/components/TarjetasMisTorneos.tsx'), 'utf8')
+const SRC = `${PAGINA}
+${TARJETAS}`
 const cabecera = (tag: 'h1' | 'h2') => SRC.match(new RegExp(`<${tag}[^>]*>`, 'g')) ?? []
 
 describe('canario: cabeceras de Mis Torneos (DESIGN.md §4)', () => {
@@ -18,12 +22,14 @@ describe('canario: cabeceras de Mis Torneos (DESIGN.md §4)', () => {
     expect(h1).toMatch(/font-semibold/)
   })
 
-  it('el h2 del estado vacío va en DM Sans 18 / 600, no en Playfair', () => {
-    const [h2] = cabecera('h2')
-    expect(h2).toBeDefined()
-    expect(h2).not.toMatch(/playfair/)
-    expect(h2).toMatch(/text-lg/)
-    expect(h2).toMatch(/font-semibold/)
+  it('los h2 (estado vacío, nombre del evento) van en DM Sans 18 / 600, no en Playfair', () => {
+    const h2s = cabecera('h2')
+    expect(h2s.length).toBeGreaterThan(0)
+    for (const h2 of h2s) {
+      expect(h2).not.toMatch(/playfair/)
+      expect(h2).toMatch(/text-lg/)
+      expect(h2).toMatch(/font-semibold/)
+    }
   })
 
   it('nada en mayúsculas espaciadas ni bajo 13 px (text-xs = 12 px)', () => {
@@ -31,7 +37,7 @@ describe('canario: cabeceras de Mis Torneos (DESIGN.md §4)', () => {
   })
 
   it('el botón "Crear torneo" de la cabecera no se aplasta cuando el h1 crece (shrink-0)', () => {
-    const header = SRC.slice(SRC.indexOf('{/* Header */}'), SRC.indexOf('{/* Contenido */}'))
+    const header = PAGINA.slice(PAGINA.indexOf('{/* Header */}'), PAGINA.indexOf('{/* Contenido */}'))
     expect(header).toMatch(/shrink-0/)
   })
 })

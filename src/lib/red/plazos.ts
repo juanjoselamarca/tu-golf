@@ -27,6 +27,12 @@ export const PLAZO_LECTURA_INDICE_MS = 10_000
  */
 export const PLAZO_TARJETA_VIGENTE_MS = 10_000
 
+/**
+ * Sondeo del anotador vigente de una tarjeta de torneo (`leerAnotadorVigente`, cada 20 s): una lectura chica en
+ * segundo plano; si no contesta, se reintenta en el próximo sondeo.
+ */
+export const PLAZO_ANOTADOR_VIGENTE_MS = 8_000
+
 /** Chequeo de salud del banner de estado (`/api/health`). */
 export const PLAZO_SALUD_MS = 10_000
 
@@ -82,3 +88,9 @@ export const PLAZO_RELEER_TARJETAS_MS = 10_000
  * nuevo, el servidor la descarta (ver `nuevaSecuencia`).
  */
 export const PLAZO_GUARDADO_MS = 12_000
+
+/** Plazo de las acciones del panel del organizador sobre el vínculo «Torneo dos formatos» (leer, vincular, desvincular). */
+export const PLAZO_DOS_FORMATOS_MS = 12_000
+
+/** Timeout of the organizer panel requests on tournament admins (read, invite, remove). */
+export const MEMBERS_REQUEST_TIMEOUT_MS = 12_000

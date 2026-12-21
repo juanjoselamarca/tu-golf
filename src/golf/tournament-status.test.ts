@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  badgeDelTorneo, badgeDelStatusEscrito, contarInscritos, torneoAceptaScores, jugadorFueraDelTorneo, visorPuedeAnotar, motivoSinScores, torneoInscribible, motivoNoInscribible, gruposFijos,
+  badgeDelTorneo, badgeEnJuego, badgeDelStatusEscrito, contarInscritos, torneoAceptaScores, jugadorFueraDelTorneo, visorPuedeAnotar, motivoSinScores, torneoInscribible, motivoNoInscribible, gruposFijos, torneoEnBorrador,
 } from './tournament-status'
 
 // Mediodía de Chile del 17-nov-2026 (15:00 UTC).
@@ -24,6 +24,19 @@ describe('badgeDelTorneo · label (torneo de hoy)', () => {
     expect(label('in_progress')).toBe('En vivo')
     expect(label('closed')).toBe('Finalizado')
     expect(label('published')).toBe('Finalizado')
+  })
+
+  it('en un evento (inscribe el comité) un torneo abierto dice «Por jugar» al jugador, nunca «Inscripciones abiertas»', () => {
+    const torneo = { status: 'open', date_start: HOY, date_end: null }
+    expect(badgeDelTorneo(torneo, AHORA, 'player', 'lista', { inscribeElComite: true }).label).toBe('Por jugar')
+    expect(badgeDelTorneo(torneo, AHORA, 'player', 'ficha', { inscribeElComite: true }).label).toBe('Por jugar')
+    expect(badgeDelTorneo(torneo, AHORA, 'player', 'lista', { inscribeElComite: false }).label).toBe('Inscripciones abiertas')
+    // Al organizador: «Armando lista» (es el comité el que inscribe); sin evento, su estado de siempre.
+    expect(badgeDelTorneo(torneo, AHORA, 'organizer', 'lista', { inscribeElComite: true }).label).toBe('Armando lista')
+    expect(badgeDelTorneo(torneo, AHORA, 'organizer', 'lista').label).toBe('Inscripciones abiertas')
+    expect(badgeDelStatusEscrito('open', 'organizer', { inscribeElComite: true }).label).toBe('Armando lista')
+    expect(badgeDelStatusEscrito('open', 'organizer').label).toBe('Inscripciones abiertas')
+    expect(badgeDelTorneo({ status: 'in_progress', date_start: HOY, date_end: null }, AHORA, 'player', 'lista', { inscribeElComite: true }).label).toBe('En vivo')
   })
 
   it('trata "active" como sinónimo histórico de in_progress', () => {
@@ -239,5 +252,23 @@ describe('torneoInscribible / motivoNoInscribible — fuente única de la inscri
     for (const status of ['in_progress', 'active', 'closed', 'published', 'cancelled', '', null]) {
       expect(motivoNoInscribible({ status, date_start: '2026-11-20' }, AHORA)).toBe('cerrado')
     }
+  })
+})
+
+describe('torneoEnBorrador (LB-13)', () => {
+  it('solo el status draft', () => {
+    expect(torneoEnBorrador('draft')).toBe(true)
+    for (const s of ['open', 'in_progress', 'closed', 'published', '', null, undefined]) {
+      expect(torneoEnBorrador(s)).toBe(false)
+    }
+  })
+})
+
+describe('badgeEnJuego (en juego por status, la fecha no manda)', () => {
+  it('es el mismo badge de en_curso de badgeDelTorneo', () => {
+    const hoy = new Date('2026-12-10T15:00:00Z')
+    const enCurso = badgeDelTorneo({ status: 'in_progress', date_start: '2026-12-10' }, hoy)
+    expect(badgeEnJuego()).toEqual(enCurso)
+    expect(badgeEnJuego('organizer').label).toBe(badgeDelTorneo({ status: 'in_progress', date_start: '2026-12-10' }, hoy, 'organizer').label)
   })
 })

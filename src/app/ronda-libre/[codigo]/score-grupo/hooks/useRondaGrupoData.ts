@@ -1,36 +1,27 @@
 'use client'
 
-import { leerEquiposTomados } from '@/lib/ronda/equipos-tomados'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { esRondaCerrada } from '@/lib/data/ronda-libre-estado'
+import { useEstadoConRef } from '@/hooks/useEstadoConRef'
 import type React from 'react'
-import { useRouter } from 'next/navigation'
-import { createClient } from '@/lib/supabase'
+import { useNavegarDelMotor, type OpcionesDelMotor } from './navegar-del-motor'
 import { captureError } from '@/lib/error-tracking'
-import { isSharedBallFormat, isTeamFormat } from '@/golf/formats'
-import { esFormatoPersonalizado } from '@/golf/formats/personalizado'
-import { anotaLaRonda } from '@/golf/ronda-libre/permisos'
-import {
-  entradaAlScorerDeEquipos, equiposDeOtroCelular, equiposPorTerminar, equipoTerminado, unCelularPorEquipo, nombreDelAnotadorDelCelular, NOMBRE_ANOTADOR_GENERICO,
-} from '@/golf/ronda-libre/anotador-de-equipo'
+import { isSharedBallFormat } from '@/golf/formats'
 import { MENSAJE_YA_NO_ANOTAS } from '@/lib/data/ronda-libre-anotador'
 import { addToast } from '@/hooks/useToast'
-import { tarjetaAlDiaEnHoyo } from '@/golf/ronda-libre/hoyos-sin-rellenar'
+import { hoyoCerradoPorElGrupo } from '@/golf/ronda-libre/hoyos-cerrados-del-grupo'
 import { hoyoParaRetomar, hoyosDeLaRonda } from '@/golf/core/hoyos-jugados'
+import { capaDbSinConcesionesDeshechas, capaDeTarjeta, combinarCapasDeTarjeta, soloGolpes, type FueraPorJugador } from '@/golf/formats/skins/fuera-del-hoyo'
 import {
-  fetchRondaLibreParaScorer,
-  cargarHoyosDelScorer,
-  resolverHandicapsDelScorer,
-  fetchEquiposDelScorer,
   tarjetasDesdeLaRonda,
+  fueraDesdeLaRonda,
   MENSAJE_SCORER_SIN_CONEXION,
-  PLAZO_CARGA_SCORER_MS,
   REINTENTO_CARGA_MS,
   type EquipoDelScorer,
 } from '@/lib/data/ronda-libre-scorer'
-import { sesionDelScorer } from '@/lib/auth/sesion-del-scorer'
 import {
   loadGroupScores,
+  olvidarRespaldoDeGolpes,
+  loadGroupFuera,
   loadGroupTeamScores,
   leerPendientes,
   leerRechazados,
@@ -39,16 +30,16 @@ import {
   loadScorerGrupoSnapshot,
   clearScorerGrupoSnapshot,
   type ScorerGrupoSnapshot,
-  limpiarCopiaLocalDeRonda,
 } from '@/lib/ronda/score-storage'
 import { useRefreshOnResume } from '@/hooks/ronda/useRefreshOnResume'
 import type { HoleData, RondaLibre } from '@/types/ronda'
 import { conOrdenEnPantalla } from '@/lib/ronda/orden-jugadores'
 import { loginUrl } from '@/lib/auth/login-url'
-import { leerIndicesDelCliente } from '@/lib/data/indices-de-perfil-lectura'
-import { leerNombresDePerfilCon } from '@/lib/data/nombres-de-perfil-lectura'
-import { conPlazoCancelable, LecturaCanceladaError } from '@/lib/red/con-timeout'
-import { clienteConSenal } from '@/lib/red/cliente-con-senal'
+import { conHandicapDeClubEnPantalla } from '@/golf/ronda-libre/equipos-de-club'
+import { estadoDeLaCopaPorConfirmar } from '@/golf/leaderboard/neto-en-vivo'
+import type { TorneoDeLaTarjetaEnElScorer } from '@/lib/data/tournaments/tarjetas-que-anoto'
+import { usePedidoDeRepintado, type MotivoDeRepintado } from './usePedidoDeRepintado'
+import { cargarDelServidor } from './server-load'
 
 /**
  * Estado de la conexión del scorer con el servidor.
@@ -67,6 +58,12 @@ export interface RondaGrupoData {
   setCurrentHole: React.Dispatch<React.SetStateAction<number>>
   scores: Record<string, Record<number, number>>
   setScores: React.Dispatch<React.SetStateAction<Record<string, Record<number, number>>>>
+  /** `scores` al día con el último `setScores` (no con el último render): lo leen los toques (`useEstadoConRef`). */
+  scoresRef: Readonly<React.MutableRefObject<Record<string, Record<number, number>>>>
+  /** Skins: hoyos con X de cada tarjeta, aparte de los golpes (`fuera_del_hoyo` + respaldo + pendientes). Vacío fuera del skins. */
+  fuera: FueraPorJugador
+  setFuera: React.Dispatch<React.SetStateAction<Record<string, Record<number, true>>>>
+  fueraRef: Readonly<React.MutableRefObject<Record<string, Record<number, true>>>>
   parMap: Record<number, number>
   holeDataMap: Record<number, HoleData>
   /** Course handicap que PUNTÚA (en 9h, la mitad). */
@@ -89,144 +86,48 @@ export interface RondaGrupoData {
   equiposDeOtroCelular: EquipoDelScorer[]
   /** Este celular todavía no anota ningún equipo: tiene que elegir uno (`ElegirEquipo`). */
   eleccion: { ronda: RondaLibre; equipos: EquipoDelScorer[] } | null
+  /**
+   * El torneo de esta tarjeta (null = ronda libre suelta; `undefined` = no se sabe todavía, p. ej. una copia local de
+   * antes). Llega con la misma carga que la ronda.
+   */
+  torneo: TorneoDeLaTarjetaEnElScorer | null | undefined
   /** Vuelve a leer la ronda y quién anota qué (tras reclamar o liberar un equipo, o si el servidor rechazó uno). */
   recargar: () => Promise<void>
   /** Igual que `recargar`, tras «Dejar este equipo»: vuelve a elegir equipo sin el aviso «Ya no anotas». */
   recargarTrasDejarEquipo: () => Promise<void>
-}
-
-type Carga =
-  /** `terminados`: ids de los equipos que ya terminaron su tarjeta (salen de la pantalla sin el aviso «Ya no anotas»). */
-  | { tipo: 'ok'; ronda: RondaLibre; userId: string; email: string | null; snap: Omit<ScorerGrupoSnapshot, 'v'>; terminados: ReadonlySet<string> }
-  | { tipo: 'redirigir'; a: string; reemplazar: boolean }
-  | { tipo: 'elegir_equipo'; ronda: RondaLibre; equipos: EquipoDelScorer[] }
-  | { tipo: 'sin_conexion'; userId: string | null }
-  | { tipo: 'sin_sesion' }
-  /** La vuelta se canceló (pantalla desmontada o `codigo` nuevo): lo leído no se aplica. */
-  | { tipo: 'cancelada' }
-
-/** Pendientes vienen con claves string (JSON): a hoyo numérico. */
-function numerico(golpes: Record<string, number> | undefined): Record<number, number> {
-  return Object.fromEntries(Object.entries(golpes ?? {}).map(([h, v]) => [Number(h), v]))
+  /** Turno del anotador de la ronda pintada (tarjeta de torneo; `null` hasta pintar). */
+  turnoPintado: number | null
+  /** Sello de tardíos usados de la ronda pintada (`COLUMNA_SELLO_TARDIOS`): la página repinta si el servidor trae uno más nuevo. */
+  selloPintado: string | null
+  /** Repintando desde el servidor (`repintarDesdeElServidor`): la pantalla no acepta golpes. */
+  repintando: boolean
+  /**
+   * La tarjeta de torneo volvió a este teléfono con un turno nuevo y la cola vacía (A→B→A): borra el respaldo local de
+   * golpes y repinta desde el servidor (lo que anotó el otro teléfono). Sin señal, se repinta con la próxima lectura.
+   */
+  repintarDesdeElServidor: (motivo: MotivoDeRepintado) => Promise<void>
 }
 
 /**
  * Hoyo en que se abre el scorer (`hoyoParaRetomar`): el primero que le falte a alguna
  * tarjeta, las de los jugadores o, en bola compartida (scramble/foursome, sin golpes
  * propios), las de los equipos. Con todas llenas, el último, donde está Finalizar.
- * Timba libre: con `retiros`, los hoyos de un retirado no le faltan (`tarjetaAlDiaEnHoyo`).
+ * Timba libre: con `retiros`, los hoyos de un retirado no le faltan (`tarjetaAlDiaEnHoyo`). Skins: tampoco los con X.
  */
 export function hoyoInicial(
   r: RondaLibre,
   scores: Record<string, Record<number, number>>,
-  equipos: ReadonlyArray<{ scores: Record<string, number> }> = [],
+  equipos: ReadonlyArray<{ id: string; scores: Record<string, number> }> = [],
   retiros?: Readonly<Record<string, number>>,
+  fuera?: FueraPorJugador,
 ): number {
   const orden = hoyosDeLaRonda(r.hoyo_inicio ?? 1, r.holes)
-  if (isSharedBallFormat(r.formato_juego)) {
-    if (equipos.length === 0) return orden[0] ?? 1
-    return hoyoParaRetomar(orden, h => equipos.every(e => e.scores[String(h)] != null))
-  }
-  const jugadores = r.ronda_libre_jugadores
-  if (jugadores.length === 0) return orden[0] ?? 1
-  return hoyoParaRetomar(orden, h => jugadores.every(j => tarjetaAlDiaEnHoyo(scores[j.id], j.id, h, retiros, orden)))
+  const tarjetas = isSharedBallFormat(r.formato_juego) ? equipos : r.ronda_libre_jugadores
+  if (tarjetas.length === 0) return orden[0] ?? 1
+  const grupo = { formato: r.formato_juego, ordenHoyos: orden, jugadores: r.ronda_libre_jugadores, scores, equipos, retiros, fuera }
+  return hoyoParaRetomar(orden, h => hoyoCerradoPorElGrupo(grupo, h))
 }
 
-/**
- * Lee del servidor todo lo que el scorer necesita. Nunca lanza: una falla de red,
- * 5xx o timeout vuelve como `sin_conexion` (jamás como "la ronda no existe").
- * Cada lectura espera a lo más `PLAZO_CARGA_SCORER_MS` (la sesión y la ronda traen el suyo): una colgada dejaba el
- * scorer en "Cargando…" para siempre, sin copia local ni reintento (la carga en vuelo bloquea las siguientes).
- * Al vencer, la lectura se CANCELA (`conPlazoCancelable` + `clienteConSenal`: la señal llega al fetch), y `signal` (la
- * de la vuelta) corta todo lo que falte: con la vuelta cancelada devuelve `cancelada` y no toca nada (ni la copia
- * local de una ronda "borrada").
- */
-async function cargarDelServidor(codigo: string, signal: AbortSignal): Promise<Carga> {
-  // Nacida cancelada: ni siquiera se espera la sesión (hasta 8 s).
-  if (signal.aborted) return { tipo: 'cancelada' }
-  const supabase = createClient()
-  /** Un paso de la lectura: su plazo propio, cancelable, con el cliente que lleva la señal al fetch. */
-  const paso = <T,>(leer: (cliente: typeof supabase) => PromiseLike<T>) =>
-    conPlazoCancelable(s => leer(clienteConSenal(supabase, s)), PLAZO_CARGA_SCORER_MS, { signal })
-  const sesion = await sesionDelScorer(supabase)
-  if (signal.aborted) return { tipo: 'cancelada' }
-  if (sesion.estado === 'sin_sesion') return { tipo: 'sin_sesion' }
-  if (sesion.estado === 'sin_conexion') return { tipo: 'sin_conexion', userId: null }
-  const userId = sesion.userId
-
-  // Con sesión ya confirmada: puede pedir `reglas_juego` (el orden del juego de una Timba; anon no la lee).
-  const carga = await fetchRondaLibreParaScorer(supabase, codigo, { conReglasDelJuego: true, signal })
-  if (signal.aborted) return { tipo: 'cancelada' }
-  // Ronda borrada (PGRST116, confirmado por el servidor): su copia local ya no tiene dónde subirse.
-  if (carga.estado === 'no_existe') { limpiarCopiaLocalDeRonda(codigo); return { tipo: 'redirigir', a: '/dashboard', reemplazar: false } }
-  if (carga.estado === 'sin_conexion') return { tipo: 'sin_conexion', userId }
-  const r = carga.ronda
-
-  // Team formats MUST use score-grupo (individual scoring doesn't support them).
-  // Non-team rounds require admin_mode + matching admin user (`anotaLaRonda`, la misma regla que usa /score).
-  // Timba libre: quien no anota va a la ronda en vivo (el individual nunca se usa en una Timba).
-  if (!isTeamFormat(r.formato_juego) && !anotaLaRonda(r, userId)) {
-    const a = esFormatoPersonalizado(r.formato_juego) ? `/ronda-libre/${codigo}` : `/ronda-libre/${codigo}/score`
-    return { tipo: 'redirigir', a, reemplazar: true }
-  }
-  // Demo rondas son spectator-only (misma regla que /score); finalizada → vista de resultados.
-  if (r.es_demo || esRondaCerrada(r.estado)) {
-    return { tipo: 'redirigir', a: `/ronda-libre/${codigo}`, reemplazar: true }
-  }
-
-  try {
-    // scramble/foursome usan equipo.scores (compartido); best_ball lee la
-    // membresía (jugadorIds) y agrupa los scores INDIVIDUALES por equipo.
-    const equipos = await paso(c => fetchEquiposDelScorer(c, r))
-    // Formatos por equipo: quién entra lo decide `entradaAlScorerDeEquipos` (un celular por equipo: elegir equipo;
-    // un celular: solo quien puede anotar la ronda; el resto, a la ronda en vivo).
-    if (isTeamFormat(r.formato_juego)) {
-      const entrada = entradaAlScorerDeEquipos(r, equipos, userId, leerEquiposTomados(codigo))
-      if (entrada === 'en_vivo') return { tipo: 'redirigir', a: `/ronda-libre/${codigo}`, reemplazar: true }
-      if (entrada === 'elegir_equipo') return { tipo: 'elegir_equipo', ronda: r, equipos }
-    }
-    // Identidad del anotador (`nombreDelAnotadorDelCelular`): nunca el correo. Su perfil se lee solo si la ronda no
-    // trae su nombre, EN PARALELO con hoyos y hándicaps (no suma un plazo más con señal lenta); una falla de esa
-    // lectura no frena el scorer (queda el genérico) y su cancelación la recoge el `signal.aborted` de abajo.
-    const delCelular = { jugadores: r.ronda_libre_jugadores, equipos, userId, email: sesion.email }
-    const nombreSinPerfil = nombreDelAnotadorDelCelular(delCelular)
-    const nombreDePerfilP: Promise<string | null> = nombreSinPerfil === NOMBRE_ANOTADOR_GENERICO
-      ? paso(c => leerNombresDePerfilCon(c, [userId])).then(m => m.get(userId) ?? null, () => null)
-      : Promise.resolve(null)
-    const hoyos = await paso(c => cargarHoyosDelScorer(c, r))
-    // El scorer de grupo exige sesión (arriba): `profiles` es legible.
-    const { hcpMap, displayMap } = await paso(c => resolverHandicapsDelScorer(c, r, hoyos.finalParTotal, leerIndicesDelCliente(c)))
-    if (signal.aborted) return { tipo: 'cancelada' }
-    // UN solo filtro: este celular carga solo los equipos que anota. Todo lo que manda golpes (par al pasar de hoyo,
-    // completar al finalizar, pendientes, hoyo inicial, copia local) parte de esta lista: nunca toca un equipo de
-    // otro celular. En una ronda de un celular son todos.
-    // Un celular por equipo: los sin reclamar que el creador tomó a mano en este teléfono («Anotarlo yo»), y nunca uno
-    // ya terminado (`equiposPorTerminar`: el servidor no acepta sus golpes; se corrige reabriéndolo).
-    const tomados = leerEquiposTomados(codigo)
-    const teamEquipos = equiposPorTerminar(r, equipos, userId, tomados)
-    const nombreDePerfil = await nombreDePerfilP
-    if (signal.aborted) return { tipo: 'cancelada' }
-    const anotadorNombre = nombreSinPerfil === NOMBRE_ANOTADOR_GENERICO
-      ? nombreDelAnotadorDelCelular({ ...delCelular, nombreDePerfil })
-      : nombreSinPerfil
-    return {
-      tipo: 'ok', ronda: r, userId, email: sesion.email,
-      terminados: new Set(equipos.filter(equipoTerminado).map(e => e.id)),
-      snap: {
-        at: Date.now(), authUserId: userId, anotadorNombre, ronda: r,
-        parMap: hoyos.parMap, holeDataMap: hoyos.holeDataMap,
-        playerHcp: hcpMap, playerDisplayHcp: displayMap, teamEquipos,
-        equiposDeOtroCelular: equiposDeOtroCelular(r, equipos, userId, tomados),
-        unCelularPorEquipo: unCelularPorEquipo(r, equipos),
-      },
-    }
-  } catch (err) {
-    // Cancelarla no es una falla: no se reporta ni se aplica.
-    if (err instanceof LecturaCanceladaError || signal.aborted) return { tipo: 'cancelada' }
-    captureError(err instanceof Error ? err : new Error(String(err)), { context: 'score_grupo_load', level: 'warning' })
-    return { tipo: 'sin_conexion', userId }
-  }
-}
 
 /**
  * Carga de la ronda para el scorer de GRUPO / admin: quién puede entrar
@@ -241,18 +142,28 @@ async function cargarDelServidor(codigo: string, signal: AbortSignal): Promise<C
  * reintenta solo cada 15 s y al volver a la app. Al reconectar se refrescan los
  * datos de la ronda SIN pisar los golpes locales (los envía useGrupoScoreSave).
  */
-export function useRondaGrupoData(codigo: string): RondaGrupoData {
-  const router = useRouter()
+export function useRondaGrupoData(codigo: string, opciones: OpcionesDelMotor = {}): RondaGrupoData {
+  const navegar = useNavegarDelMotor(opciones.navegar)
 
   const [ronda, setRonda] = useState<RondaLibre | null>(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
-  const [currentHole, setCurrentHole] = useState(1)
-  const [scores, setScores] = useState<Record<string, Record<number, number>>>({})
+  const [hoyoPropio, setHoyoPropio] = useState(1)
+  // Hoyo compartido (la salida de la copa: un hoyo en pantalla para todos los motores) o el propio de la tarjeta.
+  const currentHole = opciones.hoyo ? opciones.hoyo.actual : hoyoPropio
+  const setCurrentHole = opciones.hoyo ? opciones.hoyo.set : setHoyoPropio
+  // El hoyo de la primera pintura: compartido, lo decide quien reparte (el más temprano que falte entre las tarjetas).
+  const sembrarRef = useRef(opciones.hoyo?.sembrar)
+  sembrarRef.current = opciones.hoyo?.sembrar
+  // Con ref al día en el mismo `set`: un toque que llega antes del render ve lo último (relleno de «Siguiente»,
+  // primera pintura, finalizar). Toda escritura de golpes y X pasa por estos setters.
+  const [scores, setScores, scoresRef] = useEstadoConRef<Record<string, Record<number, number>>>({})
+  const [fuera, setFuera, fueraRef] = useEstadoConRef<Record<string, Record<number, true>>>({})
   const [parMap, setParMap] = useState<Record<number, number>>({})
   const [holeDataMap, setHoleDataMap] = useState<Record<number, HoleData>>({})
   const [playerHcp, setPlayerHcp] = useState<Record<string, number>>({})
   const [playerDisplayHcp, setPlayerDisplayHcp] = useState<Record<string, number>>({})
+  const [torneo, setTorneo] = useState<TorneoDeLaTarjetaEnElScorer | null | undefined>(undefined)
   const [teamEquipos, setTeamEquipos] = useState<EquipoDelScorer[]>([])
   const [anotadorNombre, setAnotadorNombre] = useState<string>('')
   const [authUserId, setAuthUserId] = useState<string | null>(null)
@@ -264,6 +175,12 @@ export function useRondaGrupoData(codigo: string): RondaGrupoData {
 
   /** ¿Ya hay una ronda en pantalla? (la recarga de fondo no toca golpes ni hoyo) */
   const cargadaRef = useRef(false)
+  /** Repintado pedido (`repintarDesdeElServidor`): la próxima lectura buena repinta desde el servidor (`MotivoDeRepintado`). */
+  const repintado = usePedidoDeRepintado(codigo)
+  const { repintando } = repintado
+  /** Turno del anotador de la ronda que se pintó (tarjeta de torneo): la página repinta si vuelve con uno mayor. */
+  const [turnoPintado, setTurnoPintado] = useState<number | null>(null)
+  const [selloPintado, setSelloPintado] = useState<string | null>(null)
   /**
    * La corrida de lecturas en vuelo (una o más vueltas). Quien pide leer mientras hay una recibe ESTA promesa, que no
    * se resuelve hasta la vuelta que atiende su pedido: `useAnotadorDeEquipo` espera la lista de verdad nueva tras
@@ -298,12 +215,17 @@ export function useRondaGrupoData(codigo: string): RondaGrupoData {
     setHoleDataMap(s.holeDataMap as Record<number, HoleData>)
     setPlayerHcp(s.playerHcp)
     setPlayerDisplayHcp(s.playerDisplayHcp)
+    setTorneo(s.torneo)
     // Ya en pantalla (refresco de fondo): los golpes de equipo en pantalla NO se pisan.
     const equipos = s.teamEquipos as EquipoDelScorer[]
     if (cargadaRef.current) {
       setTeamEquipos(prev => {
-        const enPantalla = new Map(prev.map(e => [e.id, e.scores]))
-        return equipos.map(eq => ({ ...eq, scores: { ...eq.scores, ...(enPantalla.get(eq.id) ?? {}) } }))
+        // …ni el hándicap de club recién guardado (una relectura que salió antes de guardar lo traería en null).
+        const enPantalla = new Map(prev.map(e => [e.id, e]))
+        return equipos.map(eq => {
+          const local = enPantalla.get(eq.id)
+          return { ...conHandicapDeClubEnPantalla(eq, local), scores: { ...eq.scores, ...(local?.scores ?? {}) } }
+        })
       })
     } else {
       setTeamEquipos(equipos)
@@ -325,14 +247,25 @@ export function useRondaGrupoData(codigo: string): RondaGrupoData {
     // Tarjetas que el servidor rechazó en firme: sus golpes se muestran (para revisarlos) por encima de la BD.
     const rech = leerRechazados(codigo)
     const db = tarjetasDesdeLaRonda(r)
+    // Skins: la X va aparte de los golpes en la base y en el respaldo; se combina con ellos por capas (un hoyo con X
+    // en una capa más nueva le gana a golpes de una más vieja, y al revés). Fuera del skins las dos están vacías.
+    const dbFuera = fueraDesdeLaRonda(r)
+    const cachedFuera = loadGroupFuera(codigo)
     const initialScores: Record<string, Record<number, number>> = {}
+    const initialFuera: Record<string, Record<number, true>> = {}
     for (const j of r.ronda_libre_jugadores) {
-      const base = localGana
-        ? { ...db[j.id], ...(cached[j.id] ?? {}) }
-        : { ...(cached[j.id] ?? {}), ...db[j.id] } // online: BD manda; lo local aporta lo que falta
-      initialScores[j.id] = { ...base, ...numerico(rech[j.id]), ...numerico(pend[j.id]) }
+      const capaDb = capaDeTarjeta(db[j.id], dbFuera[j.id])
+      const capaLocal = capaDeTarjeta(cached[j.id], cachedFuera[j.id])
+      // Online: BD manda y lo local aporta lo que falta. Sin servidor: lo local es lo más nuevo. Siempre encima, los
+      // rechazados (para revisarlos) y lo pendiente de confirmar.
+      const { golpes, fuera: x } = combinarCapasDeTarjeta(localGana
+        ? [capaDbSinConcesionesDeshechas(capaDb, capaLocal), capaLocal, rech[j.id], pend[j.id]]
+        : [capaLocal, capaDb, rech[j.id], pend[j.id]])
+      initialScores[j.id] = golpes
+      if (Object.keys(x).length > 0) initialFuera[j.id] = x
     }
     setScores(initialScores)
+    setFuera(initialFuera)
     // Equipos (scramble/foursome): respaldo local + pendientes por encima del servidor/copia.
     const cachedEq = loadGroupTeamScores(codigo)
     const equiposIniciales = equipos.map(eq => ({
@@ -340,13 +273,17 @@ export function useRondaGrupoData(codigo: string): RondaGrupoData {
       scores: {
         ...eq.scores,
         ...(localGana ? cachedEq[eq.id] ?? {} : {}),
-        ...(rech[ID_PENDIENTE_EQUIPO(eq.id)] ?? {}),
-        ...(pend[ID_PENDIENTE_EQUIPO(eq.id)] ?? {}),
+        ...soloGolpes(rech[ID_PENDIENTE_EQUIPO(eq.id)]),
+        ...soloGolpes(pend[ID_PENDIENTE_EQUIPO(eq.id)]),
       },
     }))
     setTeamEquipos(equiposIniciales)
     setGolpesSinSubir(Object.keys(pend).length > 0)
-    setCurrentHole(hoyoInicial(r, initialScores, equiposIniciales))
+    const inicial = hoyoInicial(r, initialScores, equiposIniciales, undefined, initialFuera)
+    if (sembrarRef.current) sembrarRef.current(inicial, hoyosDeLaRonda(r.hoyo_inicio ?? 1, r.holes))
+    else setHoyoPropio(inicial)
+    setTurnoPintado(r.anotador_turno ?? 0)
+    setSelloPintado(localGana ? null : (r.tardios_usados_at ?? null)) // copia local: sello desconocido, repinta al ver uno
     cargadaRef.current = true
     setLoadError(null)
     setLoading(false)
@@ -355,12 +292,12 @@ export function useRondaGrupoData(codigo: string): RondaGrupoData {
   /** Una vuelta de lectura. Nunca se llama directo: pasa por `cargar`, que no superpone vueltas. */
   const leerUnaVez = useCallback(async (signal: AbortSignal) => {
     {
+      const lectura = repintado.alSalir()
       const c = await cargarDelServidor(codigo, signal)
       // Vuelta vencida (desmontada o `codigo` nuevo): nada de lo leído se aplica (ni navegación ni copia local).
       if (c.tipo === 'cancelada' || signal.aborted) return
       if (c.tipo === 'redirigir') {
-        if (c.reemplazar) router.replace(c.a)
-        else router.push(c.a)
+        navegar(c.a, { motivo: c.motivo, reemplazar: c.reemplazar })
         return
       }
       if (c.tipo === 'elegir_equipo') {
@@ -390,13 +327,23 @@ export function useRondaGrupoData(codigo: string): RondaGrupoData {
         setEleccion(null)
         saveScorerGrupoSnapshot(codigo, c.snap)
         aplicarMetadatos(c.snap)
-        if (!cargadaRef.current) pintarPrimeraVez(c.ronda, false, c.snap.teamEquipos as EquipoDelScorer[])
+        const paso = repintado.hayPedido() ? repintado.alLlegar(lectura) : null
+        if (paso === 'releer') { otraVueltaRef.current = true; setConexion('ok'); return }
+        if (paso) {
+          // Respaldo según el motivo (`usePedidoDeRepintado.alLlegar`). El pedido se suelta DESPUÉS de pintar: si pintar
+          // lanza, sigue pedido y el reintento de 15 s lo repite.
+          if (paso === 'pintar_sin_respaldo') olvidarRespaldoDeGolpes(codigo)
+          pintarPrimeraVez(c.ronda, false, c.snap.teamEquipos as EquipoDelScorer[])
+          repintado.atendido()
+        }
+        else if (!cargadaRef.current) pintarPrimeraVez(c.ronda, false, c.snap.teamEquipos as EquipoDelScorer[])
         setConexion('ok')
         return
       }
       // Sin servidor o sin sesión: nunca se expulsa a alguien que ya está anotando.
       setConexion(c.tipo)
-      if (cargadaRef.current) return
+      // Repintando sin señal: el pedido sigue y lo atiende la próxima lectura buena (15 s); por tardíos, se descongela.
+      if (cargadaRef.current) { repintado.sinSenal(); return }
       // «Elige tu equipo» (sin copia local: se borró al entrar): la lista sigue en pantalla y se relee sola.
       if (c.tipo === 'sin_conexion' && eligiendoRef.current) return
       const snap = loadScorerGrupoSnapshot(codigo, c.tipo === 'sin_conexion' ? c.userId : null)
@@ -406,14 +353,13 @@ export function useRondaGrupoData(codigo: string): RondaGrupoData {
         return
       }
       if (c.tipo === 'sin_sesion') {
-        router.push(loginUrl(`/ronda-libre/${codigo}/score-grupo`))
+        navegar(loginUrl(`/ronda-libre/${codigo}/score-grupo`), { motivo: 'login' })
         return
       }
       setLoadError(MENSAJE_SCORER_SIN_CONEXION)
       setLoading(false)
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- router is stable (Next.js App Router)
-  }, [codigo, aplicarMetadatos, pintarPrimeraVez])
+  }, [codigo, aplicarMetadatos, pintarPrimeraVez, navegar])
   const leerRef = useRef(leerUnaVez)
   useEffect(() => { leerRef.current = leerUnaVez }, [leerUnaVez])
 
@@ -450,6 +396,9 @@ export function useRondaGrupoData(codigo: string): RondaGrupoData {
               context: 'score_grupo_load', level: errorDeLecturaReportadoRef.current ? 'warning' : 'error',
             })
             errorDeLecturaReportadoRef.current = true
+            // Repintando: como sin señal, corre el reintento de 15 s y la próxima lectura buena repinta (sin esto, una
+            // vuelta quedaba congelada para siempre; por tardíos se descongela ya, `usePedidoDeRepintado`).
+            if (repintado.hayPedido()) { setConexion('sin_conexion'); repintado.sinSenal() }
             if (!cargadaRef.current && !eligiendoRef.current) {
               setConexion('sin_conexion')
               setLoadError(MENSAJE_SCORER_SIN_CONEXION)
@@ -470,6 +419,8 @@ export function useRondaGrupoData(codigo: string): RondaGrupoData {
   }, [leerUnaVez])
   const recargar = useCallback(() => cargar(), [cargar])
   const recargarTrasDejarEquipo = useCallback(() => { dejoElEquipoRef.current = true; return cargar() }, [cargar])
+  const { pedir: pedirRepintado } = repintado
+  const repintarDesdeElServidor = useCallback((motivo: MotivoDeRepintado) => { pedirRepintado(motivo); return cargar() }, [cargar, pedirRepintado])
 
   // Vida por `codigo`. Al desmontar (o con un `codigo` nuevo) muere la vida y se cancela la vuelta en curso: su fetch se
   // corta, lo que llegue tarde no navega ni pinta, y ninguna vuelta encolada arranca. Va ANTES de la carga inicial: con
@@ -487,7 +438,9 @@ export function useRondaGrupoData(codigo: string): RondaGrupoData {
   // Un celular por equipo: también con conexión se relee quién anota qué. Un equipo que otro celular reclamó sale de
   // este (y sus pendientes no se envían: useGrupoScoreSave); uno liberado vuelve al creador. «Elige tu equipo» también
   // relee: un equipo que liberan o que otro toma aparece al día sin que nadie recargue la página.
-  const releer = reintentando || unCelular || eleccion != null
+  // Copa de 9 cuyo estado aún no dice «en juego» (`estadoDeLaCopaPorConfirmar`): se relee hasta saberlo, para que la
+  // tarjeta muestre el neto en vivo de la tabla. Ya en juego, deja de releer (no suma lecturas por hoyo).
+  const releer = reintentando || unCelular || eleccion != null || estadoDeLaCopaPorConfirmar(torneo, ronda?.modo_juego)
   useEffect(() => {
     if (!releer) return
     const id = setInterval(() => { void cargar({ deFondo: true }) }, REINTENTO_CARGA_MS)
@@ -500,11 +453,13 @@ export function useRondaGrupoData(codigo: string): RondaGrupoData {
   return {
     ronda, loading, loadError,
     currentHole, setCurrentHole,
-    scores, setScores,
+    scores, setScores, scoresRef, fuera, setFuera, fueraRef,
     parMap, holeDataMap, playerHcp, playerDisplayHcp,
     teamEquipos, setTeamEquipos,
     anotadorNombre, authUserId,
     conexion, golpesSinSubir,
     unCelularPorEquipo: unCelular, equiposDeOtroCelular: ajenos, eleccion, recargar, recargarTrasDejarEquipo,
+    turnoPintado, selloPintado, repintando, repintarDesdeElServidor,
+    torneo,
   }
 }

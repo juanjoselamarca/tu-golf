@@ -4,6 +4,11 @@ import { equiposDeClubDeLaRonda, fetchRondasRecientes } from './ronda-libre-nuev
 const respuesta = vi.hoisted(() => ({ actual: { data: null as unknown, error: null as unknown } }))
 const captureError = vi.hoisted(() => vi.fn(async () => undefined))
 vi.mock('@/lib/error-tracking', () => ({ captureError }))
+// La revalidación de la cancha (LB-21) tiene sus propias pruebas (ronda-libre-nueva.repetir-cancha.test.ts):
+// acá la base de canchas "falla" y el id queda como estaba.
+vi.mock('@/lib/data/courses', () => ({ canchaCanonica: async () => null }))
+const generoDelCreador = vi.hoisted(() => ({ actual: null as string | null }))
+vi.mock('@/lib/data/perfil', () => ({ leerGeneroDelPerfil: async () => generoDelCreador.actual }))
 vi.mock('@/lib/supabase', () => {
   // Cadena de PostgREST: cada paso devuelve la misma consulta; el await entrega la respuesta.
   const consulta: Record<string, unknown> = {}
@@ -47,5 +52,59 @@ describe('fetchRondasRecientes — un error no se calla', () => {
     respuesta.actual = { data: [], error: null }
     expect(await fetchRondasRecientes('u1')).toEqual([])
     expect(captureError).not.toHaveBeenCalled()
+  })
+})
+
+describe('fetchRondasRecientes — repetir un Skins', () => {
+  const fila = (over: Record<string, unknown>) => ({
+    course_name: 'Los Leones', course_id: 'c1', tees: 'blanco', holes: 18, modo_juego: 'gross', fecha: '2026-11-20',
+    ronda_libre_jugadores: [], ronda_equipos: [], ...over,
+  })
+  const config = {
+    version: 1, modo: 'gross', hcpPct: 100, empateUltimoHoyo: 'repartir', validacion: true, pozoPorJugador: 10_000,
+    puntitos: [{ id: 'p1', tipo: 'greenie' }],
+  }
+
+  it('trae las reglas del Skins para repetirlo igual (sin los ids de la ronda vieja)', async () => {
+    respuesta.actual = { data: [fila({ formato_juego: 'skins', reglas_juego: { config, jugadorIds: ['x', 'y'] } })], error: null }
+    const [r] = await fetchRondasRecientes('u1')
+    expect(r.skins).toEqual(config)
+  })
+
+  it('otra ronda, o un Skins con reglas ilegibles: sin reglas (se repite la ronda individual)', async () => {
+    respuesta.actual = {
+      data: [
+        fila({ formato_juego: 'stroke_play', reglas_juego: { config, jugadorIds: [] } }),
+        fila({ formato_juego: 'skins', reglas_juego: { config: { ...config, modo: 'raro' }, jugadorIds: [] } }),
+      ],
+      error: null,
+    }
+    expect((await fetchRondasRecientes('u1')).map(r => r.skins)).toEqual([null, null])
+  })
+})
+
+describe('fetchRondasRecientes — repetir no hereda el rojo a un varón (el rojo es solo de damas)', () => {
+  const fila = (tees: string, jugadores: Array<{ user_id: string | null; tees: string | null }>) => ({
+    course_name: 'Los Leones', course_id: 'c1', tees, holes: 18, modo_juego: 'gross', fecha: '2026-11-20', formato_juego: 'stroke_play',
+    ronda_libre_jugadores: jugadores.map((j, i) => ({ nombre: `J${i}`, handicap_index: 10, orden: i, ...j })), ronda_equipos: [],
+  })
+
+  it('creador varón: el tee de la ronda pasa al sugerido y su rojo propio queda sin tee; el rojo de una jugadora se respeta', async () => {
+    generoDelCreador.actual = 'M'
+    respuesta.actual = { data: [fila('rojo', [{ user_id: 'u1', tees: 'rojo' }, { user_id: 'u2', tees: 'rojo' }, { user_id: null, tees: 'azul' }])], error: null }
+    const [r] = await fetchRondasRecientes('u1')
+    expect(r.tees).toBe('blanco')
+    expect(r.jugadores.map(j => j.tees)).toEqual([null, 'rojo', 'azul'])
+  })
+
+  it('creadora dama (o sin género): se repite tal cual', async () => {
+    for (const g of ['F', null]) {
+      generoDelCreador.actual = g
+      respuesta.actual = { data: [fila('rojo', [{ user_id: 'u1', tees: 'rojo' }])], error: null }
+      const [r] = await fetchRondasRecientes('u1')
+      expect(r.tees).toBe('rojo')
+      expect(r.jugadores[0].tees).toBe('rojo')
+    }
+    generoDelCreador.actual = null
   })
 })

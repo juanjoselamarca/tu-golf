@@ -1,19 +1,20 @@
 // Decisiones puras sobre los golpes apartados (`apartarRechazados`) que toma `saveAllScores` de `useGrupoScoreSave`.
 
-import type { PendientesGrupo } from '@/lib/ronda/score-storage'
+import type { PendientesGrupo, ValorPendiente } from '@/lib/ronda/score-storage'
 
 /**
  * Golpes apartados que Finalizar / «Terminar mi equipo» reenvían (`reintentarRechazados`): sólo de tarjetas vigentes, y
- * sin los hoyos que tienen un valor pendiente de subir (ese valor es más nuevo: una corrección del marcador).
+ * sin los hoyos que tienen un valor pendiente de subir (ese valor es más nuevo: una corrección del marcador). En skins un
+ * valor puede ser la X (`ValorPendiente`): se reenvía igual que un golpe.
  */
 export function golpesAReintentar(
   rechazados: PendientesGrupo,
   pendientes: PendientesGrupo,
   vigentes: ReadonlySet<string>,
-): [string, Record<string, number>][] {
+): [string, Record<string, ValorPendiente>][] {
   return Object.entries(rechazados)
     .filter(([id]) => vigentes.has(id))
-    .map(([id, golpes]): [string, Record<string, number>] =>
+    .map(([id, golpes]): [string, Record<string, ValorPendiente>] =>
       [id, Object.fromEntries(Object.entries(golpes).filter(([h]) => pendientes[id]?.[h] == null))])
     .filter(([, libres]) => Object.keys(libres).length > 0)
 }

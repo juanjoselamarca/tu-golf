@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 
 /** Lo que necesita el preview del link compartido (`/torneo/[slug]` → metadata). */
 export interface TorneoParaMetadata {
+  id: string
   name: string
   format: string
   status: string
@@ -20,7 +21,7 @@ export async function fetchTorneoParaMetadata(
 ): Promise<TorneoParaMetadata | null> {
   const { data } = await supabase
     .from('tournaments')
-    .select('name, format, status, date_start, date_end, courses(nombre), players(status)')
+    .select('id, name, format, status, date_start, date_end, courses(nombre), players(status)')
     .eq('slug', slug)
     .single<TorneoParaMetadata>()
   return data ?? null

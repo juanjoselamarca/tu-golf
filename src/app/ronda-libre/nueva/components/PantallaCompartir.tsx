@@ -30,7 +30,7 @@ export function textoDeEmpezar(unCelularPorEquipo: boolean, llevaElScoreDelGrupo
 export function PantallaCompartir({ codigo, cancha, holes, llevaElScoreDelGrupo, unCelularPorEquipo = false, onEmpezar }: Props) {
   const enlaces = enlacesDeRondaLibre(codigo, { conJugar: !llevaElScoreDelGrupo, unCelularPorEquipo })
   return (
-    <div style={{ background: colores.fondo, minHeight: '100vh', padding: '24px 16px 32px' }}>
+    <div style={{ background: colores.fondo, flex: '1 0 auto', padding: '24px 16px 32px' }}>
       <div style={{ maxWidth: '480px', margin: '0 auto' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           <Check size={24} strokeWidth={2} aria-hidden="true" style={{ color: colores.ok, flexShrink: 0 }} />

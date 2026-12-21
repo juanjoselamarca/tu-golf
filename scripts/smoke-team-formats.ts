@@ -37,7 +37,7 @@ async function holesFor(courseId: string, holeCount: number) {
   return hoyosDeLaVuelta(real, holeCount)
 }
 
-function printBoard(label: string, rows: Array<{ teamNombre: string; teamHandicap: number; totalGross: number; totalNeto: number; overUnderNeto: number; holesPlayed: number }>) {
+function printBoard(label: string, rows: Array<{ teamNombre: string; teamHandicap: number | null; totalGross: number; totalNeto: number; overUnderNeto: number; holesPlayed: number }>) {
   log(`  ${label}:`)
   rows.forEach((r, i) => log(`    #${i + 1} ${r.teamNombre} | hcp=${r.teamHandicap} | gross=${r.totalGross} neto=${r.totalNeto} (${r.overUnderNeto >= 0 ? '+' : ''}${r.overUnderNeto}) | thru=${r.holesPlayed}`))
 }
@@ -77,7 +77,7 @@ async function testScramble() {
     for (const r of ordered) {
       const stored = t2.find((x) => x.nombre === r.teamNombre)?.teamHandicap
       assert(stored != null && r.teamHandicap === stored, `${r.teamNombre}: usa handicap almacenado (${stored})`)
-      if (r.teamHandicap > 0) assert(r.totalNeto < r.totalGross, `${r.teamNombre}: neto < gross con hcp ${r.teamHandicap}`)
+      if (r.teamHandicap != null && r.teamHandicap > 0) assert(r.totalNeto < r.totalGross, `${r.teamNombre}: neto < gross con hcp ${r.teamHandicap}`)
     }
     const topId = t2.find((x) => x.nombre === ordered[0]?.teamNombre)?.id ?? ''
     log(`    jugadores equipo top: [${(memberNames[topId] ?? []).join(', ')}]`)

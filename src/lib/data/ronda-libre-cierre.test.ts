@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { PLAZO_GUARDADO_MS } from '@/lib/red/plazos'
 import {
+  esRechazoPorFaltaDeHandicap,
   descartarRondaLibre,
   mensajeErrorDescartar,
   RONDA_ERRCODE,
@@ -145,5 +146,14 @@ describe('esRechazoDelCierre', () => {
   it('sin red, plazo vencido, 5xx y sesión caída no dicen si cerró: se reintenta', () => {
     for (const code of ['', 'SIN_RESPUESTA', '503', '42501', 'PGRST301']) expect(esRechazoDelCierre({ code })).toBe(false)
     expect(esRechazoDelCierre(null)).toBe(false)
+  })
+})
+
+describe('esRechazoPorFaltaDeHandicap', () => {
+  it('solo P0003 con DETAIL falta_handicap_equipo', () => {
+    expect(esRechazoPorFaltaDeHandicap({ code: 'P0003', details: 'falta_handicap_equipo' })).toBe(true)
+    expect(esRechazoPorFaltaDeHandicap({ code: 'P0003', details: null })).toBe(false)
+    expect(esRechazoPorFaltaDeHandicap({ code: 'P0002', details: 'falta_handicap_equipo' })).toBe(false)
+    expect(esRechazoPorFaltaDeHandicap(null)).toBe(false)
   })
 })

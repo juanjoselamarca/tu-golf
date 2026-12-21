@@ -2,6 +2,9 @@ import type { MatchResult } from '@/golf/formats/match-play'
 import { estaRetiradoEn, hoyosNoJugadosPorRetiro } from '@/golf/formats/personalizado/retiro'
 import { hoyosSinTerminarDeJugador } from './match-de-la-ronda'
 import { scoreDelHoyo, type ScoresDeTarjeta } from './tarjeta-historica'
+import { estaFueraDelHoyo, hoyosConX, type HoyosFuera } from '@/golf/formats/skins/fuera-del-hoyo'
+import { esJuegoConPlata } from '@/golf/formats/juegos-con-plata'
+import { ganoElHoyoPorConcesion } from './hoyo-dado'
 
 /**
  * Hoyos de un jugador que NO se rellenan con par al cerrar ni al pasar de hoyo. Fuente única para el scorer de
@@ -13,6 +16,8 @@ import { scoreDelHoyo, type ScoresDeTarjeta } from './tarjeta-historica'
  *   es "no jugó" y quien no anotó lo pierde; un par inventado le regalaría el hoyo. El hoyo en pantalla se
  *   rellena (es el par gris que el anotador está viendo, igual que "Siguiente": bug del 30-abr) SOLO si alguien
  *   que sigue jugando ya lo anotó (`hoyoEnPantallaQueSeRellenaEnLaTimba`); si nadie lo tocó, no se jugó.
+ * - Skins: los hoyos con X («Fuera del hoyo»). La X es un valor anotado, no un hueco: un par ahí inventaría golpes.
+ * - match play: el hoyo que el rival le dio (`ganoElHoyoPorConcesion`): completo sin golpes.
  */
 export function hoyosQueNoSeRellenan(input: {
   matchResult: MatchResult | null
@@ -27,17 +32,28 @@ export function hoyosQueNoSeRellenan(input: {
   hoyoEnPantalla?: number
   /** Scores de todos los jugadores. En una Timba deciden si el hoyo en pantalla se jugó; sin ellos, no se rellena. */
   scores?: Readonly<Record<string, ScoresDeTarjeta | undefined>>
+  /**
+   * Skins: hoyos con X de TODO el grupo (jugadorId → hoyos). Del grupo y no solo de este jugador: una X de otro
+   * también hace que el hoyo en pantalla se haya jugado. Es la misma entrada que `hoyosQueQuedanSinJugarEnLaTimba`
+   * (lo que avisa la hoja): si el cierre viera solo la X propia, la hoja callaría y el cierre dejaría el hoyo vacío.
+   */
+  fuera?: FueraDelGrupo
 }): number[] {
-  const { matchResult, jugadores, jugadorId, retiros, ordenHoyos, esTimba, hoyoEnPantalla, scores } = input
-  const retiro = hoyosNoJugadosPorRetiro(retiros?.[jugadorId], ordenHoyos)
+  const { matchResult, jugadores, jugadorId, retiros, ordenHoyos, esTimba, hoyoEnPantalla, scores, fuera } = input
+  // Hoyos de ESTE jugador que no esperan golpes: desde su retiro (Timba), los que marcó con X (skins) y los que ganó
+  // porque el rival se los dio (match play, Regla 3.2c: sin score).
+  const propios = [
+    ...hoyosNoJugadosPorRetiro(retiros?.[jugadorId], ordenHoyos), ...hoyosConX(fuera?.[jugadorId], ordenHoyos),
+    ...ordenHoyos.filter(h => ganoElHoyoPorConcesion(jugadores, scores ?? {}, jugadorId, h)),
+  ]
   if (esTimba) {
     const seRellena = hoyoEnPantalla == null ? undefined
-      : hoyoEnPantallaQueSeRellenaEnLaTimba({ jugadores, scores: scores ?? {}, retiros, ordenHoyos, hoyoEnPantalla })
-    return ordenHoyos.filter(h => h !== seRellena || retiro.includes(h))
+      : hoyoEnPantallaQueSeRellenaEnLaTimba({ jugadores, scores: scores ?? {}, retiros, ordenHoyos, hoyoEnPantalla, fuera })
+    return ordenHoyos.filter(h => h !== seRellena || propios.includes(h))
   }
   const match = hoyosSinTerminarDeJugador(matchResult, jugadores, jugadorId)
-  if (retiro.length === 0) return match
-  return ordenHoyos.filter(h => match.includes(h) || retiro.includes(h))
+  if (propios.length === 0) return match
+  return ordenHoyos.filter(h => match.includes(h) || propios.includes(h))
 }
 
 /**
@@ -45,6 +61,7 @@ export function hoyosQueNoSeRellenan(input: {
  * libre). Fuente única del ✓ de la fila de hoyos, del hoyo en que se retoma el scorer, de a quién rellena con par
  * "Siguiente" y de los hoyos que la hoja de Finalizar avisa como no jugados: sin el retiro, los hoyos del
  * retirado quedaban "por anotar" para siempre y el scorer reabría en el hoyo del retiro (QA 17-nov, ronda 8722R3).
+ * Skins: un hoyo con X está anotado (`fuera`, los hoyos con X de este jugador).
  */
 export function tarjetaAlDiaEnHoyo(
   scores: ScoresDeTarjeta | undefined,
@@ -52,8 +69,58 @@ export function tarjetaAlDiaEnHoyo(
   hoyo: number,
   retiros: Readonly<Record<string, number>> | null | undefined,
   ordenHoyos: readonly number[],
+  fuera?: HoyosFuera,
 ): boolean {
-  return scoreDelHoyo(scores ?? {}, hoyo) !== undefined || estaRetiradoEn(retiros?.[jugadorId], hoyo, ordenHoyos)
+  return scoreDelHoyo(scores ?? {}, hoyo) !== undefined || estaFueraDelHoyo(fuera, hoyo) || estaRetiradoEn(retiros?.[jugadorId], hoyo, ordenHoyos)
+}
+
+/**
+ * ¿El hoyo está al día para TODO el grupo de individuales? Cada tarjeta al día (`tarjetaAlDiaEnHoyo`) o, en un match,
+ * ganado porque el rival lo dio (sin golpes, Regla 3.2c). Fuente del ✓ de la fila de hoyos y del hoyo en que se retoma
+ * el scorer: sin el hoyo dado, el scorer reabría en un hoyo ya decidido.
+ */
+export function grupoAlDiaEnHoyo(input: {
+  jugadores: ReadonlyArray<{ id: string }>
+  scores: Readonly<Record<string, ScoresDeTarjeta | undefined>>
+  hoyo: number
+  retiros?: Readonly<Record<string, number>> | null
+  ordenHoyos: readonly number[]
+  fuera?: FueraDelGrupo
+}): boolean {
+  const { jugadores, scores, hoyo, retiros, ordenHoyos, fuera } = input
+  return jugadores.every(j => tarjetaAlDiaEnHoyo(scores[j.id], j.id, hoyo, retiros, ordenHoyos, fuera?.[j.id])
+    || ganoElHoyoPorConcesion(jugadores, scores, j.id, hoyo))
+}
+
+/** Skins: hoyos con X de cada jugador del grupo. */
+type FueraDelGrupo = Readonly<Record<string, HoyosFuera | undefined>>
+
+/**
+ * «Siguiente»: jugadores a los que se rellena con par el hoyo que se deja. No se rellena quien ya lo anotó (golpes o
+ * X) ni quien se retiró en ese hoyo o antes: con par el motor le contaría un hoyo jugado. Los retiros se respetan
+ * SIEMPRE que lleguen: el llamador los trae de su única fuente (`useRetirosDelScorer`: Timba/Skins, o el WD de una
+ * tarjeta de torneo) y llegan vacíos donde no existen. Mismo predicado que `hoyosQueNoSeRellenan` (el cierre) y que
+ * `tarjetasQueFaltanEnElHoyo` (el paso de hoyo): antes este filtraba por formato y el paso no le pasaba la tarjeta de
+ * torneo, así que el WD frenaba «Siguiente» en stroke play (Fable D2 v1, P2).
+ */
+export function jugadoresQueSiguienteRellena(input: {
+  formato: string | null | undefined
+  jugadores: ReadonlyArray<{ id: string }>
+  scores: Readonly<Record<string, ScoresDeTarjeta | undefined>>
+  hoyo: number
+  retiros?: Readonly<Record<string, number>> | null
+  ordenHoyos: readonly number[]
+  fuera?: FueraDelGrupo
+  /** Hoyo jugado con el match ya decidido (`hoyoFueraDelMatch`): no se juega, «Siguiente» no le pone par a nadie. */
+  fueraDelMatch?: boolean
+}): string[] {
+  if (input.fueraDelMatch) return []
+  const retiros = input.retiros ?? undefined
+  return input.jugadores
+    .filter(j => !tarjetaAlDiaEnHoyo(input.scores[j.id], j.id, input.hoyo, retiros, input.ordenHoyos, input.fuera?.[j.id]))
+    // Hoyo dado: el ganador no lleva golpes (Regla 3.2c).
+    .filter(j => !ganoElHoyoPorConcesion(input.jugadores, input.scores, j.id, input.hoyo))
+    .map(j => j.id)
 }
 
 interface HoyoEnPantallaDeLaTimba {
@@ -62,6 +129,13 @@ interface HoyoEnPantallaDeLaTimba {
   retiros?: Readonly<Record<string, number>>
   ordenHoyos: readonly number[]
   hoyoEnPantalla: number
+  /** Skins: hoyos con X de cada jugador. La X es un hoyo anotado (sin golpes), no uno sin jugar. */
+  fuera?: FueraDelGrupo
+}
+
+/** ¿`jugadorId` anotó el hoyo (golpes o X)? */
+function anotoElHoyo(input: HoyoEnPantallaDeLaTimba, jugadorId: string, hoyo: number): boolean {
+  return scoreDelHoyo(input.scores[jugadorId] ?? {}, hoyo) !== undefined || estaFueraDelHoyo(input.fuera?.[jugadorId], hoyo)
 }
 
 /**
@@ -70,10 +144,10 @@ interface HoyoEnPantallaDeLaTimba {
  * dejó el scorer en el 10): entonces cuenta como no jugado, igual que los demás.
  */
 export function hoyoEnPantallaQueSeRellenaEnLaTimba(input: HoyoEnPantallaDeLaTimba): number | undefined {
-  const { jugadores, scores, retiros, ordenHoyos, hoyoEnPantalla } = input
+  const { jugadores, retiros, ordenHoyos, hoyoEnPantalla } = input
   if (!ordenHoyos.includes(hoyoEnPantalla)) return undefined
   const alguienLoAnoto = jugadores.some(j =>
-    !estaRetiradoEn(retiros?.[j.id], hoyoEnPantalla, ordenHoyos) && scoreDelHoyo(scores[j.id] ?? {}, hoyoEnPantalla) !== undefined,
+    !estaRetiradoEn(retiros?.[j.id], hoyoEnPantalla, ordenHoyos) && anotoElHoyo(input, j.id, hoyoEnPantalla),
   )
   return alguienLoAnoto ? hoyoEnPantalla : undefined
 }
@@ -87,7 +161,7 @@ export function hoyosQueQuedanSinJugarEnLaTimba(input: HoyoEnPantallaDeLaTimba):
   const { jugadores, scores, retiros, ordenHoyos } = input
   const seRellena = hoyoEnPantallaQueSeRellenaEnLaTimba(input)
   return ordenHoyos.filter(h => h !== seRellena && jugadores.some(j =>
-    !tarjetaAlDiaEnHoyo(scores[j.id], j.id, h, retiros, ordenHoyos),
+    !tarjetaAlDiaEnHoyo(scores[j.id], j.id, h, retiros, ordenHoyos, input.fuera?.[j.id]),
   ))
 }
 
@@ -97,8 +171,8 @@ export function hoyosQueQuedanSinJugarEnLaTimba(input: HoyoEnPantallaDeLaTimba):
  * de Finalizar los avisa distinto (decisión de Juanjo, 17-nov).
  */
 export function hoyosQueNadieJugoEnLaTimba(input: HoyoEnPantallaDeLaTimba): number[] {
-  const { jugadores, scores, retiros, ordenHoyos } = input
+  const { jugadores, retiros, ordenHoyos } = input
   return hoyosQueQuedanSinJugarEnLaTimba(input).filter(h => !jugadores.some(j =>
-    !estaRetiradoEn(retiros?.[j.id], h, ordenHoyos) && scoreDelHoyo(scores[j.id] ?? {}, h) !== undefined,
+    !estaRetiradoEn(retiros?.[j.id], h, ordenHoyos) && anotoElHoyo(input, j.id, h),
   ))
 }

@@ -22,7 +22,7 @@ export async function fetchInscritosYCategorias<P, C>(
 ): Promise<{ players: P[]; categories: C[] }> {
   const [players, { data: categories, error }] = await Promise.all([
     listInscritosDelPanel<P>(supabase, tournamentId),
-    supabase.from('categories').select('id, name, handicap_min, handicap_max').eq('tournament_id', tournamentId),
+    supabase.from('categories').select('id, name, handicap_min, handicap_max, default_tee_color, gender').eq('tournament_id', tournamentId),
   ])
   if (error) throw new Error(error.message)
   return { players, categories: (categories ?? []) as unknown as C[] }

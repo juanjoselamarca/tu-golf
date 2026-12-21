@@ -14,10 +14,13 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { MAX_FILAS_POSTGREST } from './postgrest-limites'
+import { lanzarSiLecturaFallo, type ErrorDePostgrest } from '@/lib/red/lectura-fallida'
 import {
   ordenarHoyosDeLosRecorridos,
   type HoyoDelCatalogo,
 } from '@/golf/courses/hoyos-de-la-ronda'
+import { conLaTablaDeSi } from '@/golf/ronda-libre/tabla-si-del-match'
+import { modoDeJuego } from '@/golf/core/rules'
 
 /** Cliente mínimo que necesita este módulo (sirve anon, ssr o service role). */
 type MinimalClient = Pick<SupabaseClient, 'from'>
@@ -77,6 +80,74 @@ export async function fetchHoyosDeLaRonda(
   return hoyos
 }
 
+/** Lo que `fetchHoyosDeLaRondaLibre` necesita de la ronda libre. */
+export interface RondaLibreParaHoyos {
+  id: string
+  course_id: string | null | undefined
+  recorridos: string[] | null | undefined
+  formato_juego: string | null | undefined
+  modo_juego: string | null | undefined
+}
+
+/**
+ * FUENTE ÚNICA: ¿el error de leer `rondas_libres.si_course_id` significa «la columna no está» (migración
+ * 20261202120000 sin aplicar, 42703, o sin su GRANT, 42501)? Entonces rige la carta de la ronda, como antes.
+ */
+export function esSinColumnaDeTablaDeSi(error: unknown): boolean {
+  const code = (error as { code?: string } | null)?.code ?? ''
+  return code === '42703' || code === '42501'
+}
+
+/**
+ * Carta de la tabla de SI congelada del match (`rondas_libres.si_course_id`), o null = rige `course_id`.
+ * Consulta APARTE y solo en match play neto: los SELECT de los consumidores no la piden, así el
+ * código funciona igual antes de aplicar la migración (42703/42501 → null).
+ * Con `lanzarSiFalla` (respuesta pública de una copa, #1037) no hay tolerancia: la migración ya da la columna a anon,
+ * y un 42501 ahí repartiría los golpes con la carta de la ronda y quedaría en el CDN. Lanza con su `code`
+ * (`LecturaFallidaError`): la vista decide si es señal (503) o permanente (solo bruto).
+ */
+async function cartaDeLaTablaDeSi(
+  supabase: MinimalClient,
+  ronda: RondaLibreParaHoyos,
+  { lanzarSiFalla = false }: { lanzarSiFalla?: boolean } = {},
+): Promise<string | null> {
+  if (ronda.formato_juego !== 'match_play' || modoDeJuego(ronda.modo_juego) !== 'neto') return null
+  const { data, error } = await supabase.from('rondas_libres').select('si_course_id').eq('id', ronda.id).maybeSingle()
+  if (error) {
+    // Sin la columna rige la carta de la ronda (como antes). Otro error (red, timeout) LANZA, igual que la
+    // lectura de los hoyos: caer a la carta de la ronda repartiría los golpes con la tabla equivocada en silencio.
+    if (!lanzarSiFalla && esSinColumnaDeTablaDeSi(error)) return null
+    lanzarSiLecturaFallo(error, 'tabla de SI')
+  }
+  return (data as { si_course_id?: string | null } | null)?.si_course_id ?? null
+}
+
+/**
+ * PUNTO ÚNICO de lectura de los hoyos (par + SI) de una RONDA LIBRE: scorer, vista en vivo,
+ * GWI, push y cierre leen por acá. En match play neto aplica la tabla de SI del match (LB-22:
+ * la carta del que recibe golpes, congelada en `si_course_id` por `fijarTablaDeSiDelMatch`),
+ * todo o nada (`conLaTablaDeSi`). Sin cancha → `[]` (el caller cae a sus respaldos).
+ * Test de escaneo: `course-holes-ronda-libre.test.ts`.
+ */
+export async function fetchHoyosDeLaRondaLibre(
+  supabase: MinimalClient,
+  ronda: RondaLibreParaHoyos,
+  columnas: string = COLUMNAS_HOYOS,
+  /** `lanzarSiFalla`: un error de la BD LANZA en vez de devolver `[]` (la respuesta pública de una copa, #1037). */
+  { lanzarSiFalla = false }: { lanzarSiFalla?: boolean } = {},
+): Promise<HoyoDelCatalogo[]> {
+  if (!ronda.course_id) return []
+  const leer = async (courseId: string, cols: string) =>
+    (await resolverHoyosDeLaRonda(supabase, courseId, ronda.recorridos, { columnas: cols, lanzarSiFalla })).hoyos
+  const [hoyos, carta] = await Promise.all([
+    leer(ronda.course_id, columnas),
+    cartaDeLaTablaDeSi(supabase, ronda, { lanzarSiFalla }),
+  ])
+  if (!carta || carta === ronda.course_id || hoyos.length === 0) return hoyos
+  const tabla = await leer(carta, 'numero, stroke_index, recorrido')
+  return conLaTablaDeSi(hoyos, tabla)
+}
+
 /**
  * Igual que `fetchHoyosDeLaRonda`, con el detalle que necesita el gate y la
  * opción de fallar CERRADO ante un error de la BD.
@@ -92,12 +163,12 @@ export async function resolverHoyosDeLaRonda(
 
   /** Aplica el contrato de error elegido por el caller. */
   const filas = <T>(
-    { data, error }: { data: unknown; error: { message?: string } | null },
+    { data, error }: { data: unknown; error: ErrorDePostgrest | null },
     que: string,
   ): T[] => {
-    if (error && opciones.lanzarSiFalla) {
-      throw new Error(`No se pudo leer ${que}: ${error.message ?? 'error desconocido'}`)
-    }
+    // `LecturaFallidaError` conserva el `code` de PostgREST: el que reintenta distingue la red caída de un error
+    // permanente (permisos, columna inexistente).
+    if (opciones.lanzarSiFalla) lanzarSiLecturaFallo(error, que)
     return (data ?? []) as T[]
   }
 

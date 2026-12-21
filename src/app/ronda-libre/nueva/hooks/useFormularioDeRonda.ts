@@ -3,6 +3,7 @@
 import { useRef, useState } from 'react'
 import { FORMAT_META, type FormatoJuego, type ModoJuego } from '@/golf/core/rules'
 import { isTeamFormat } from '@/golf/formats'
+import { teeAlCrear } from '@/golf/ronda-libre/tee-del-jugador'
 import {
   exigeLlevarElScoreDelGrupo,
   jugadoresPorEquipo,
@@ -14,7 +15,7 @@ import {
 import type { MitadDeCancha } from '@/golf/ronda-libre/forma-de-la-ronda'
 import type { ProblemaDeLaRonda } from '@/golf/ronda-libre/validar-nueva-ronda'
 import type { RondaReciente } from '@/lib/data/ronda-libre-nueva'
-import { esFormatoPersonalizado } from '@/golf/formats/personalizado'
+import { esJuegoConPlata } from '@/golf/formats/juegos-con-plata'
 import { modoPermitidoPorPlan, netoBloqueadoPorPlan } from '@/golf/billing/modo-por-plan'
 import type { NetoFeature } from '@/golf/billing/plans'
 import { useAccesoNeto } from '@/hooks/useAccesoNeto'
@@ -37,6 +38,19 @@ export function problemaPorNombresQueFaltan(cuantos: number): ProblemaDeLaRonda 
       ? 'Escribe el nombre del jugador que falta.'
       : `Escribe el nombre de los ${cuantos} jugadores que faltan.`,
   }
+}
+
+/** Rivales que no pueden heredar el tee de la ronda (el rojo es solo de damas) y aún no eligieron el suyo. */
+export function problemaPorTeesQueFaltan(
+  sinTee: ReadonlyArray<Pick<RivalDelCreador, 'nombre'>>,
+  faltaElDelCreador = false,
+): ProblemaDeLaRonda | null {
+  if (sinTee.length === 0 && !faltaElDelCreador) return null
+  const nombres = sinTee.map(r => r.nombre.trim()).join(', ')
+  const detalle = !faltaElDelCreador ? `Elige el tee de ${nombres}.`
+    : nombres ? `Elige tu tee y el de ${nombres}.`
+      : 'Elige tu tee.'
+  return { titulo: 'Falta un tee', detalle }
 }
 
 export { ID_DEL_CREADOR } from './equipos-del-formulario'
@@ -65,6 +79,17 @@ export interface RivalDelCreador {
   tees: string | null
   /** UUID del perfil Golfers+ si se vinculó con búsqueda. `null` = jugador manual. */
   profileId: string | null
+  /** `profiles.genero` del perfil vinculado (null o ausente = no se sabe: invitado o perfil sin género). */
+  genero?: string | null
+}
+
+/**
+ * El tee con que juega un rival: el suyo si lo eligió; si no, el de la ronda, salvo que no exista para su género (el
+ * rojo para un varón con cuenta, `teeHeredadoPara`): null = tiene que elegir el suyo (su tarjeta dice «Elige tee» y el
+ * servidor no crea la ronda sin él). Un invitado sin género conocido hereda como siempre.
+ */
+export function teeDelRival(rival: Pick<RivalDelCreador, 'tees' | 'genero'>, teeGlobal: string): string | null {
+  return teeAlCrear(rival.tees, teeGlobal, rival.genero)
 }
 
 /**
@@ -376,8 +401,8 @@ export function useFormularioDeRonda() {
     setCourseId(r.course_id)
     setTees(r.tees)
     elegirHoyos(r.holes === 9 ? 9 : 18)
-    // Timba libre no es un formato del formulario (su juego se arma de nuevo): se repite la ronda individual base.
-    const formatoRepetido = esFormatoPersonalizado(r.formato_juego) ? 'stroke_play' : ((r.formato_juego as FormatoJuego) ?? 'stroke_play')
+    // Timba libre y Skins no son formatos del formulario (su juego se arma de nuevo): se repite la ronda individual base.
+    const formatoRepetido = esJuegoConPlata(r.formato_juego) ? 'stroke_play' : ((r.formato_juego as FormatoJuego) ?? 'stroke_play')
     // Se guarda lo pedido; `modo` le aplica formato y plan (un Match Play
     // Neto viejo, repetido por alguien sin Pro, queda en Gross a la vista).
     if (r.modo_juego === 'gross' || r.modo_juego === 'neto') setModo(r.modo_juego)
@@ -400,7 +425,10 @@ export function useFormularioDeRonda() {
   const sinNombreEnEquipos = esFormatoDeEquipo
     ? rivalesEnJuego.filter(r => !r.nombre.trim() && equipos.some(e => e.miembros.includes(r.id))).length
     : 0
-  const problemaDelFormulario = problemaPorNombresQueFaltan(sinNombreEnEquipos)
+  // Un varón con cuenta no hereda el rojo de la ronda (`teeDelRival`): hasta que elija su tee, no se puede crear.
+  // Ni el creador sin un tee que la cancha publique (`SIN_TEE_ELEGIDO`, `useTeesCoherentes`).
+  const sinTee = rivalesConNombre.filter(r => teeDelRival(r, tees) == null)
+  const problemaDelFormulario = problemaPorNombresQueFaltan(sinNombreEnEquipos) ?? problemaPorTeesQueFaltan(sinTee, !tees)
   /** Tarjetas de rival agregadas sin nombre (no viajan a la ronda). */
   const filasSinNombre = rivalesEnJuego.length - rivalesConNombre.length
 

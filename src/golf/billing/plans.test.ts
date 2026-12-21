@@ -19,7 +19,6 @@ describe('catálogo de planes', () => {
     expect(FEATURE_MIN_TIER['coach-plan']).toBe('pro')
     expect(FEATURE_MIN_TIER['gwi']).toBe('pro')
     expect(FEATURE_MIN_TIER['match-play-neto']).toBe('pro')
-    expect(FEATURE_MIN_TIER['tournament-tv']).toBe('pro')
   })
 
   it('features Pro+ están correctamente asignados', () => {
@@ -28,11 +27,15 @@ describe('catálogo de planes', () => {
     expect(FEATURE_MIN_TIER['handicap-trend']).toBe('pro_plus')
   })
 
-  it('tiene exactamente 22 features', () => {
-    expect(Object.keys(FEATURE_MIN_TIER)).toHaveLength(22)
+  it('tiene exactamente 20 features (el Modo TV se eliminó el 10-dic-2026)', () => {
+    expect(Object.keys(FEATURE_MIN_TIER)).toHaveLength(20)
   })
 
   it('el leaderboard en vivo del torneo no tiene gate de plan (24-nov-2026: lo ve cualquier cuenta)', () => {
     expect(FEATURE_MIN_TIER).not.toHaveProperty('leaderboard-live')
+  })
+
+  it('inscribir invitados en un torneo no tiene gate de plan (Juanjo 30-nov-2026: gratis para todos)', () => {
+    expect(FEATURE_MIN_TIER).not.toHaveProperty('guest-tournament')
   })
 })

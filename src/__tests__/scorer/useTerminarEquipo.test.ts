@@ -63,6 +63,7 @@ const enviarPendientes = vi.fn(async (): Promise<ResultadoEnvio> => ({ estado: '
 const completarEquiposConPar = vi.fn((eqs: unknown[]) => eqs)
 const confirmarHoyoEnPantalla = vi.fn(async () => {})
 const recargar = vi.fn(async () => {})
+const handicap = { pedirSiFalta: vi.fn((_e: unknown[]) => false), abrir: vi.fn() }
 
 function montar(teamEquipos: unknown[], opciones: { userId?: string; hoyoEnPantalla?: number; cierre?: CierreEnCurso } = {}) {
   return renderHook(() => {
@@ -70,7 +71,7 @@ function montar(teamEquipos: unknown[], opciones: { userId?: string; hoyoEnPanta
     return useTerminarEquipo({
       ronda: ronda as never, codigo: 'ABC', hoyos, teamEquipos: teamEquipos as never, authUserId: opciones.userId ?? CREADOR,
       hoyoEnPantalla: opciones.hoyoEnPantalla ?? 9, confirmarHoyoEnPantalla, completarEquiposConPar: completarEquiposConPar as never,
-      enviarPendientes: enviarPendientes as never, cierreEnCurso, recargar,
+      enviarPendientes: enviarPendientes as never, cierreEnCurso, recargar, handicap: handicap as never,
     })
   })
 }
@@ -87,6 +88,7 @@ beforeEach(() => {
   drives.pendientes = false; drives.orden = []; drives.cuelga = false
   enviarPendientes.mockImplementation(async () => ({ estado: 'ronda_abierta', rechazadas: [] }))
   confirmarHoyoEnPantalla.mockImplementation(async () => {})
+  handicap.pedirSiFalta.mockImplementation(() => false)
 })
 
 describe('useTerminarEquipo', () => {
@@ -257,5 +259,29 @@ describe('useTerminarEquipo', () => {
     const { result } = montar([eq('e1', 'Los Tigres', 'u-pedro', lleno)], { userId: 'u-pedro', cierre: 'descartar' })
     await act(async () => { await result.current.terminar() })
     expect(result.current.confirmarTerminar).toBe(false)
+  })
+})
+
+describe('useTerminarEquipo — hándicap del equipo de club (neto)', () => {
+  it('falta el hándicap: el primer toque lo pide (hoja del hándicap) y no abre la de terminar', async () => {
+    handicap.pedirSiFalta.mockImplementation(() => true)
+    const tigres = eq('e1', 'Los Tigres', 'u-pedro', hasta8)
+    const { result } = montar([tigres, eq('e2', 'Terminado', 'u-pedro', lleno, '2026-11-28T12:00:00Z')], { userId: 'u-pedro' })
+    await act(async () => { await result.current.terminar() })
+    expect(result.current.confirmarTerminar).toBe(false)
+    // Solo los que faltan por terminar.
+    expect(handicap.pedirSiFalta).toHaveBeenCalledWith([tigres])
+    expect(servidor.llamadas).toEqual([])
+  })
+
+  it('el servidor responde falta_handicap: abre la hoja de ese equipo, no navega ni borra la copia', async () => {
+    servidor.respuestas.e1 = { estado: 'falta_handicap' }
+    const tigres = eq('e1', 'Los Tigres', 'u-pedro', hasta8)
+    const { result } = montar([tigres], { userId: 'u-pedro' })
+    await terminar(result)
+    expect(handicap.abrir).toHaveBeenCalledWith(tigres, 'falta')
+    expect(push).not.toHaveBeenCalled()
+    expect(cerrarCopiaLocalAlFinalizar).not.toHaveBeenCalled()
+    expect(result.current.terminando).toBe(false)
   })
 })

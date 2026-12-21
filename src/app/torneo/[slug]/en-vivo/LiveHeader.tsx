@@ -8,13 +8,15 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import type { LiveTournament } from './types'
+import type { ProgresoEnVivo } from './progreso-en-vivo'
 import type { StatusAudience } from '@/golf/tournament-status'
 import { TorneoHeader } from '@/components/torneo/TorneoHeader'
 import { useShare } from '@/components/share/useShare'
 import { enlacesDeTorneo } from '@/components/ronda/OpcionesParaCompartir'
+import { FollowTournamentButton } from '@/components/torneo/FollowTournamentButton'
 
 /* ── ConnectionStatus — indicador de conectividad en vivo ── */
-function ConnectionStatus() {
+function ConnectionStatus({ empezado }: { empezado: boolean }) {
   const [online, setOnline] = useState(true)
 
   useEffect(() => {
@@ -34,15 +36,16 @@ function ConnectionStatus() {
     <div style={{
       display: 'flex', alignItems: 'center', gap: '6px',
       fontSize: '11px', fontWeight: 500, letterSpacing: '0.02em',
-      color: online ? 'var(--status-live-fg)' : 'var(--status-closed-fg)',
+      color: !online ? 'var(--status-closed-fg)' : empezado ? 'var(--status-live-fg)' : 'var(--text-2)',
     }}>
       <div style={{
         width: '8px', height: '8px', borderRadius: '50%',
-        background: online ? 'var(--status-live-fg)' : 'var(--status-closed-fg)',
-        boxShadow: online ? '0 0 4px rgba(22,163,106,0.4)' : '0 0 4px rgba(220,38,38,0.4)',
-        animation: online ? 'livePulse 2s ease-in-out infinite' : 'none',
+        background: !online ? 'var(--status-closed-fg)' : empezado ? 'var(--status-live-fg)' : 'var(--text-3)',
+        boxShadow: online && empezado ? '0 0 4px rgba(22,163,106,0.4)' : 'none',
+        animation: online && empezado ? 'livePulse 2s ease-in-out infinite' : 'none',
       }} />
-      {online ? 'En vivo' : 'Sin conexión'}
+      {/* Sin un hoyo jugado no hay nada en vivo todavía: el punto verde pulsando al lado de «0 de 6» mentía. */}
+      {!online ? 'Sin conexión' : empezado ? 'En vivo' : 'Por comenzar'}
     </div>
   )
 }
@@ -52,10 +55,12 @@ export interface LiveHeaderProps {
   lastUpdate: number
   /** Organizador o espectador (por defecto espectador). */
   audiencia?: StatusAudience
-  /** Numero de jugadores que terminaron su ronda (THRU = "F"). */
-  completedCount?: number
-  /** Total de jugadores activos (no WD/DQ). */
-  totalActivePlayers?: number
+  /** Cuántos terminaron su ronda (THRU = "F"): jugadores, o equipos en un formato de equipos. */
+  progreso?: ProgresoEnVivo
+  /** ¿Alguien jugó ya un hoyo? Sin eso el indicador dice «Por comenzar» en vez de «En vivo». */
+  empezado?: boolean
+  /** The tournament can be followed now (`canFollowNow`): «Seguir» in its own row, wide enough for every state. */
+  followable?: boolean
 }
 
 function formatLastUpdate(ts: number): string {
@@ -116,8 +121,8 @@ function LiveShareButton({ tournament }: { tournament: LiveTournament }) {
   )
 }
 
-export default function LiveHeader({ tournament, lastUpdate, audiencia = 'player', completedCount, totalActivePlayers }: LiveHeaderProps) {
-  const showProgress = totalActivePlayers != null && totalActivePlayers > 0
+export default function LiveHeader({ tournament, lastUpdate, audiencia = 'player', progreso, empezado = true, followable = false }: LiveHeaderProps) {
+  const showProgress = progreso != null && progreso.total > 0
 
   return (
     <div>
@@ -128,10 +133,13 @@ export default function LiveHeader({ tournament, lastUpdate, audiencia = 'player
         torneo={{ status: tournament.status, date_start: tournament.date_start, date_end: tournament.date_end }}
         courseName={tournament.course_name}
         holeCount={tournament.hole_count}
+        // Sólo si la vista muestra el Stableford (un neto sin sesión se ve en golpes): nunca «puntos propios» sobre golpes.
+        puntosPropios={!!tournament.puntosPropios && tournament.format === 'stableford'}
         audience={audiencia}
         vista="ficha"
         note={formatLastUpdate(lastUpdate)}
         right={<LiveShareButton tournament={tournament} />}
+        footer={followable ? (onDark) => <FollowTournamentButton follow={{ slug: tournament.slug }} variant={onDark ? 'onDark' : 'full'} /> : undefined}
       />
       <div style={{
         display: 'flex',
@@ -148,7 +156,7 @@ export default function LiveHeader({ tournament, lastUpdate, audiencia = 'player
             fontFamily: "var(--font-dm-sans, 'DM Sans', sans-serif)",
           }}>
             <span>
-              {completedCount ?? 0} de {totalActivePlayers} rondas completadas
+              {progreso.texto}
             </span>
             {/* Mini progress bar */}
             <div style={{
@@ -158,7 +166,7 @@ export default function LiveHeader({ tournament, lastUpdate, audiencia = 'player
               overflow: 'hidden',
             }}>
               <div style={{
-                width: `${totalActivePlayers > 0 ? ((completedCount ?? 0) / totalActivePlayers) * 100 : 0}%`,
+                width: `${(progreso.completados / progreso.total) * 100}%`,
                 height: '100%',
                 borderRadius: '2px',
                 background: 'var(--brand-gold)',
@@ -168,7 +176,8 @@ export default function LiveHeader({ tournament, lastUpdate, audiencia = 'player
           </div>
         )}
         {!showProgress && <div />}
-        <ConnectionStatus />
+        {/* Sin torneo en curso no hay nada «en vivo»: el indicador mentiría sobre una copa ya decidida. */}
+        {tournament.live && <ConnectionStatus empezado={empezado} />}
       </div>
     </div>
   )

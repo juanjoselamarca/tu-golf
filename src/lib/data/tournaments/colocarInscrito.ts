@@ -13,12 +13,13 @@
 // (`miembrosQueCompiten`, el mismo conteo de la RPC) y la fila nueva con `filaDeHandicapDeTorneo` (la del inicio).
 // Plan: docs/superpowers/plans/2026-11-18-gestion-en-juego-814.md (D1-D14).
 
+import { canchaDeLosTeesDelTorneo } from '@/golf/tournament-rounds'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { captureError } from '@/lib/error-tracking'
 import { isSharedBallFormat, resolveFormatoJuego } from '@/golf/formats'
+import { juegaConLlave } from '@/lib/draft/modos-de-match-play'
 import { hoyosJugadosDeLaRonda } from '@/golf/core/hoyos-jugados'
 import { hoyosAnotados } from '@/golf/ronda-libre/progreso-de-ronda'
-import type { ScoresDeTarjeta } from '@/golf/ronda-libre/tarjeta-historica'
 import { filaDeHandicapDeTorneo } from '@/golf/ronda-libre/handicap-tarjeta-de-torneo'
 import {
   esCodigoMotivoColocar,
@@ -28,7 +29,9 @@ import {
   miembrosQueCompiten,
   motivoParaNoColocar,
   politicaDeColocar,
+  tamanoDeEquipoConfigurado,
   tarjetaTieneAnotaciones,
+  type TamanoDeEquipoEnJuego,
   type CodigoMotivoColocar,
   type GrupoEnJuego,
   type OperacionEnJuego,
@@ -37,153 +40,16 @@ import {
 import { leerHandicapDeEquipo } from '@/lib/draft/team-config-legacy'
 import { playerName } from './motivo-para-no-iniciar'
 import { fetchRoundPlayConfig } from './rounds'
-import { fetchContextoHcpDeEquipos, START_PLAYER_SELECT, type ContextoHcpDeEquipos, type StartPlayer } from './startTournament'
+import { fetchContextoHcpDeEquipos, type ContextoHcpDeEquipos } from './startTournament'
+import { leerColocar, leerGrupo, type GrupoDelTorneo, type GrupoLeido, type InscritoLeido, type LecturaDeColocar } from './leer-colocar'
+export { INSCRITO_PARA_COLOCAR_SELECT, leerColocar, type GrupoLeido, type InscritoLeido, type LecturaDeColocar } from './leer-colocar'
 import { handicapsDeEquipoDelGrupo, isProducerTeamFormat } from './teamRounds'
 import type { TorneoParaEditar } from './editarHandicapInscrito'
-
-// ─── Lectura ─────────────────────────────────────────────────────────────────────────────────────────────────
-
-/** `players` con lo que entra a la huella de `p_esperado` (`category_id` no está en `START_PLAYER_SELECT`). */
-export const INSCRITO_PARA_COLOCAR_SELECT = `${START_PLAYER_SELECT}, category_id`
-
-export interface InscritoLeido extends StartPlayer {
-  category_id: string | null
-}
-
-/** Un grupo del torneo con su tarjeta, tal como lo lee la gestión. */
-export interface GrupoLeido {
-  id: string
-  ronda_libre_id: string | null
-  /** Todos sus inscritos (`tournament_group_players`), también WD/DQ y sin aprobar. */
-  jugadores: InscritoLeido[]
-  /** Las filas de su tarjeta (`ronda_libre_jugadores`), también las de WD/DQ. */
-  filas: Array<{ id: string; scores: ScoresDeTarjeta | null }>
-  /** `ronda_equipos.scores` de su tarjeta (bola compartida), o null si no hay equipo. */
-  equipoScores: ScoresDeTarjeta | null
-  /** El hándicap guardado de su equipo (`ronda_equipos`), o null si no hay equipo. */
-  equipoHandicap: { completo: number | null; juego: number | null } | null
-  /** Su tarjeta (`rondas_libres`), o null si el grupo todavía no la tiene. */
-  tarjeta: { estado: string | null; holes: number; hoyo_inicio: number | null } | null
-}
-
-export interface LecturaDeColocar {
-  inscrito: InscritoLeido
-  /** Su fila en la tarjeta de su grupo (`tournament_group_players.jugador_ronda_id`). */
-  jugadorRondaId: string | null
-  origen: GrupoLeido | null
-  destino: GrupoLeido | null
-  /** ¿Anotó en su tarjeta individual del torneo (`rounds` → `hole_scores`, #828)? */
-  golpesEnTarjetaIndividual: boolean
-}
-
-type LecturaFallida = 'no-existe' | 'grupo-no-existe' | 'inconsistente'
-
-/** `numeric` llega como number; por si acaso, string → number. */
-function numeroONull(v: unknown): number | null {
-  if (v == null) return null
-  const n = typeof v === 'number' ? v : Number(v)
-  return Number.isFinite(n) ? n : null
-}
-
-function normalizar(p: InscritoLeido): InscritoLeido {
-  return { ...p, handicap_at_registration: numeroONull(p.handicap_at_registration), category_id: p.category_id ?? null }
-}
-
-/**
- * Lee al inscrito, su grupo actual (origen) y el destino con sus tarjetas. `destinoId` null = borrar.
- * 'inconsistente' = el inscrito aparece en más de un grupo (la RPC también lo rechaza).
- */
-export async function leerColocar(
-  svc: SupabaseClient,
-  torneoId: string,
-  playerId: string,
-  destinoId: string | null,
-): Promise<LecturaDeColocar | LecturaFallida> {
-  const { data: player, error: pErr } = await svc
-    .from('players')
-    .select(INSCRITO_PARA_COLOCAR_SELECT)
-    .eq('id', playerId)
-    .eq('tournament_id', torneoId)
-    .maybeSingle()
-  if (pErr) throw pErr
-  if (!player) return 'no-existe'
-  const inscrito = normalizar(player as unknown as InscritoLeido)
-
-  const { data: grupos, error: gErr } = await svc
-    .from('tournament_groups')
-    .select('id, ronda_libre_id')
-    .eq('tournament_id', torneoId)
-  if (gErr) throw gErr
-  const delTorneo = new Map(((grupos ?? []) as Array<{ id: string; ronda_libre_id: string | null }>).map((g) => [g.id, g]))
-  if (destinoId && !delTorneo.has(destinoId)) return 'grupo-no-existe'
-
-  const { data: enlaces, error: eErr } = await svc
-    .from('tournament_group_players')
-    .select('group_id, jugador_ronda_id')
-    .eq('player_id', playerId)
-  if (eErr) throw eErr
-  const suyos = ((enlaces ?? []) as Array<{ group_id: string; jugador_ronda_id: string | null }>).filter((e) => delTorneo.has(e.group_id))
-  if (suyos.length > 1) return 'inconsistente'
-  const enlace = suyos[0] ?? null
-
-  const ids = [...new Set([enlace?.group_id, destinoId].filter((x): x is string => !!x))]
-  const leidos = new Map<string, GrupoLeido>()
-  for (const id of ids) leidos.set(id, await leerGrupo(svc, delTorneo.get(id)!))
-
-  // #828: un inscrito anota en su tarjeta individual del torneo. Cualquier hole_score cuenta (espejo de la RPC).
-  const { data: rondas, error: rErr } = await svc
-    .from('rounds')
-    .select('id, hole_scores(id)')
-    .eq('tournament_id', torneoId)
-    .eq('player_id', playerId)
-  if (rErr) throw rErr
-  const golpesEnTarjetaIndividual = ((rondas ?? []) as Array<{ hole_scores: unknown[] | null }>).some((r) => (r.hole_scores?.length ?? 0) > 0)
-
-  return {
-    inscrito,
-    jugadorRondaId: enlace?.jugador_ronda_id ?? null,
-    origen: enlace ? leidos.get(enlace.group_id)! : null,
-    destino: destinoId ? leidos.get(destinoId)! : null,
-    golpesEnTarjetaIndividual,
-  }
-}
-
-async function leerGrupo(svc: SupabaseClient, g: { id: string; ronda_libre_id: string | null }): Promise<GrupoLeido> {
-  const { data: tgps, error: tErr } = await svc.from('tournament_group_players').select('player_id').eq('group_id', g.id)
-  if (tErr) throw tErr
-  const playerIds = ((tgps ?? []) as Array<{ player_id: string }>).map((t) => t.player_id)
-  let jugadores: InscritoLeido[] = []
-  if (playerIds.length > 0) {
-    const { data, error } = await svc.from('players').select(INSCRITO_PARA_COLOCAR_SELECT).in('id', playerIds)
-    if (error) throw error
-    jugadores = ((data ?? []) as unknown as InscritoLeido[]).map(normalizar)
-  }
-  if (!g.ronda_libre_id) return { id: g.id, ronda_libre_id: null, jugadores, filas: [], equipoScores: null, equipoHandicap: null, tarjeta: null }
-
-  const { data: rl, error: rlErr } = await svc
-    .from('rondas_libres')
-    .select('estado, holes, hoyo_inicio, ronda_libre_jugadores(id, scores), ronda_equipos(scores, handicap_equipo, handicap_equipo_juego)')
-    .eq('id', g.ronda_libre_id)
-    .maybeSingle()
-  if (rlErr) throw rlErr
-  const card = rl as {
-    estado: string | null
-    holes: number | null
-    hoyo_inicio: number | null
-    ronda_libre_jugadores: Array<{ id: string; scores: ScoresDeTarjeta | null }> | null
-    ronda_equipos: Array<{ scores: ScoresDeTarjeta | null; handicap_equipo: unknown; handicap_equipo_juego: unknown }> | null
-  } | null
-  const equipo = card?.ronda_equipos?.[0] ?? null
-  return {
-    id: g.id,
-    ronda_libre_id: g.ronda_libre_id,
-    jugadores,
-    filas: card?.ronda_libre_jugadores ?? [],
-    equipoScores: equipo?.scores ?? null,
-    equipoHandicap: equipo ? { completo: numeroONull(equipo.handicap_equipo), juego: numeroONull(equipo.handicap_equipo_juego) } : null,
-    tarjeta: card ? { estado: card.estado, holes: card.holes ?? 18, hoyo_inicio: card.hoyo_inicio } : null,
-  }
-}
+import { teeDeLaTarjetaDeTorneo, type ContextoTeesDelTorneo } from '@/golf/ronda-libre/tee-de-la-tarjeta-de-torneo'
+import { contextoTeesDelTorneo } from './tabla-si-del-match'
+import { trioDelDestino, type ConteoDelTrio } from './trio-en-juego'
+import { leerModoDeLlave, tieneLlaveArmada } from './llave'
+import { esJugadorEnLaLlave, MENSAJE_GRUPOS_DE_LA_LLAVE, MENSAJE_JUGADOR_EN_LA_LLAVE_EN_JUEGO } from './llave-errores'
 
 // ─── Plan (puro) ─────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -215,7 +81,8 @@ export interface ArgumentosDeColocar {
     inscrito: HuellaDeInscrito & { grupo: string | null }
     grupos: Array<{ group_id: string; ronda_libre_id: string | null; jugadores: Array<HuellaDeInscrito & { player_id: string }> }>
   }
-  p_fila: { nombre: string; handicap?: number | null; handicap_de_inscripcion?: boolean } | null
+  /** `tees`: el tee resuelto del inscrito (LB-24); la RPC lo graba en la fila (migración 20261202120100). */
+  p_fila: { nombre: string; handicap?: number | null; handicap_de_inscripcion?: boolean; tees?: string | null } | null
   p_equipos: Array<{ group_id: string; handicap_equipo: number | null; handicap_equipo_juego: number | null }>
   p_politica: PoliticaDeColocar
   p_borrar_inscrito: boolean
@@ -267,11 +134,21 @@ export function planDeColocar(args: {
   torneo: Pick<TorneoParaEditar, 'id' | 'status' | 'total_rounds' | 'format' | 'formato_juego' | 'hcp_calc_mode' | 'team_config'>
   lectura: LecturaDeColocar
   destinoId: string | null
-  contexto: { hcp: ContextoHcpDeEquipos; holeCount: number } | null
+  contexto: ContextoHcpDeEquipos | null
+  /** Tees de la cancha del torneo (y su carta hermana): con ellos la fila nueva nace con el tee del inscrito. */
+  teesDelTorneo?: ContextoTeesDelTorneo | null
+  /** Scramble de parejas con destino: el conteo del trío (`leerTrioDelDestino`); sin él, el destino no puede ser el trío. */
+  trio?: ConteoDelTrio | null
 }): PlanDeColocar | { error: 'equipo-sin-contexto' } {
-  const { torneo, lectura, destinoId, contexto } = args
+  const { torneo, lectura, destinoId, contexto, teesDelTorneo } = args
   const formato = resolveFormatoJuego(torneo)
-  const politica = politicaDeColocar(formato)
+  const handicap = leerHandicapDeEquipo(torneo.team_config)
+  // El tope del destino es el del panel y el del inicio (`maxJugadoresDelGrupo`): el tamaño del torneo o el trío.
+  const tamano: TamanoDeEquipoEnJuego = {
+    tamano: tamanoDeEquipoConfigurado(torneo.team_config),
+    trio: args.trio && lectura.destino ? { handicap, handicapComite: lectura.destino.handicapComite ?? null, ...args.trio } : null,
+  }
+  const politica = politicaDeColocar(formato, tamano)
   if (!politica) return rechazo('formato-desconocido')
   // Respuesta rápida de lo que la RPC exige bajo lock.
   if (torneo.status !== 'in_progress') return rechazo('torneo-no-en-juego')
@@ -297,9 +174,8 @@ export function planDeColocar(args: {
   const hoyosSuyos = suFila && origen ? hoyosAnotados(suFila.scores, hoyosDe(origen)) : 0
   const tieneGolpes = hoyosSuyos > 0 || ((!origen || op.tipo === 'borrar') && lectura.golpesEnTarjetaIndividual)
   const estado = estadoDelInscrito(inscrito.status)
-  const handicap = leerHandicapDeEquipo(torneo.team_config)
 
-  const m = motivoParaNoColocar(formato, op, { tieneGolpes, estado, tieneFila: jugadorRondaId != null }, handicap)
+  const m = motivoParaNoColocar(formato, op, { tieneGolpes, estado, tieneFila: jugadorRondaId != null }, handicap, tamano)
   if (m) return { motivo: { codigo: m.codigo, mensaje: m.mensaje, ofreceRetirar: m.ofreceRetirar } }
 
   // Equipos: cada grupo tocado que queda con filas lleva su hándicap, con los que COMPITEN después de la operación.
@@ -330,6 +206,15 @@ export function planDeColocar(args: {
       // Si los que compiten no cambian (sale un sin aprobar o un WD/DQ), el equipo es el mismo: se reescribe el
       // hándicap guardado, sin recalcular (no cambia el neto de un equipo por algo que no lo toca).
       const guardado = g.equipoHandicap
+      // Hándicap fijado (del comité, LB Open): es el número que decidió el comité para esa pareja, no sale de los
+      // índices de quienes la forman. Se conserva tal cual.
+      if (g.equipoHandicapFijado && guardado) {
+        p_equipos.push({ group_id: g.id, handicap_equipo: guardado.completo, handicap_equipo_juego: guardado.juego })
+        continue
+      }
+      // El comité fijó el número de este grupo pero su tarjeta ya no tiene ese equipo (la pareja se vació en juego y la
+      // RPC lo recrearía 'calculado'): no se recalcula por índices a escondidas. Falla cerrado.
+      if (g.handicapComite != null) return rechazo('pareja-del-comite-sin-equipo')
       const mismos = mismosIds(miembrosQueCompiten(g.jugadores), compiten)
       if (mismos && guardado && (compiten.length < min || (guardado.completo !== null && guardado.juego !== null))) {
         p_equipos.push({ group_id: g.id, handicap_equipo: guardado.completo, handicap_equipo_juego: guardado.juego })
@@ -347,10 +232,7 @@ export function planDeColocar(args: {
         formato,
         members: compiten,
         handicap,
-        ctx: contexto.hcp.ctx,
-        parTotal: contexto.hcp.parTotal,
-        holeCount: contexto.holeCount,
-        parDe18Hoyos: contexto.hcp.parDe18Hoyos,
+        contexto,
       })
       if (hcp.completo === null) return rechazo('handicap-de-equipo')
       p_equipos.push({ group_id: g.id, handicap_equipo: hcp.completo, handicap_equipo_juego: hcp.juego })
@@ -361,6 +243,8 @@ export function planDeColocar(args: {
   let p_fila: ArgumentosDeColocar['p_fila'] = null
   if (destino && !jugadorRondaId) {
     p_fila = { nombre: playerName(inscrito), ...filaDeHandicapDeTorneo(inscrito, torneo.hcp_calc_mode, isProducerTeamFormat(formato)) }
+    // LB-24: con el tee resuelto (manual → categoría → global, con género), igual que la fila que nace al iniciar.
+    if (teesDelTorneo) p_fila.tees = teeDeLaTarjetaDeTorneo(inscrito, teesDelTorneo)?.nombre ?? null
   }
 
   const grupos = [origen, destino].filter((g): g is GrupoLeido => !!g)
@@ -407,14 +291,27 @@ export type ResultadoColocar =
   | { ok: false; motivo: CodigoMotivoColocar; mensaje: string; ofreceRetirar: boolean }
   /** Toca golpes y el organizador no lo confirmó (D2, D4, D9): la UI muestra los hoyos y vuelve con `confirmado`. */
   | { ok: false; motivo: 'requiere-confirmacion'; mensaje: string; ofreceRetirar: false; golpes: GolpesEnJuego }
-  | { ok: false; motivo: 'no-existe' | 'grupo-no-existe' | 'cambio-el-origen' | 'error'; mensaje: string; ofreceRetirar: false }
+  | { ok: false; motivo: MotivoDeFalla; mensaje: string; ofreceRetirar: false }
+
+/** Fallas de esta capa (no de las reglas): `grupos-de-la-llave` = el torneo tiene llave; los grupos los arma ella. */
+type MotivoDeFalla = 'no-existe' | 'grupo-no-existe' | 'cambio-el-origen' | 'error' | 'grupos-de-la-llave' | 'jugador-en-la-llave'
 
 /** Reintentos cuando otro cambio gana la carrera (`conflicto`). */
 export const MAX_REINTENTOS_COLOCAR = 3
 
+/**
+ * ¿El torneo tiene llave armada? Decide la fuente canónica, `juegaConLlave(bracket_mode)` (no el formato): sin llave
+ * la tabla ni se consulta. `bracket_mode` viene en el torneo leído (`leerTorneoParaColocar`); si quien llama no lo
+ * leyó (undefined), se lee aquí: nunca se asume «sin llave» por no haberlo leído.
+ */
+async function torneoConLlave(svc: SupabaseClient, torneo: TorneoParaEditar): Promise<boolean> {
+  const modo = torneo.bracket_mode !== undefined ? torneo.bracket_mode : await leerModoDeLlave(svc, torneo.id)
+  return juegaConLlave(modo) && (await tieneLlaveArmada(svc, torneo.id))
+}
+
 export const MENSAJE_REQUIERE_CONFIRMACION = 'Este cambio toca golpes ya anotados. Confírmalo para seguir.'
 
-const falla = (motivo: 'no-existe' | 'grupo-no-existe' | 'cambio-el-origen' | 'error'): ResultadoColocar => ({
+const falla = (motivo: MotivoDeFalla): Exclude<ResultadoColocar, { ok: true }> => ({
   ok: false,
   motivo,
   ofreceRetirar: false,
@@ -423,6 +320,8 @@ const falla = (motivo: 'no-existe' | 'grupo-no-existe' | 'cambio-el-origen' | 'e
     'grupo-no-existe': 'Ese grupo no es de este torneo.',
     'cambio-el-origen': mensajeDeMotivo('conflicto'),
     error: 'No se pudo hacer el cambio. Intenta de nuevo.',
+    'grupos-de-la-llave': MENSAJE_GRUPOS_DE_LA_LLAVE,
+    'jugador-en-la-llave': MENSAJE_JUGADOR_EN_LA_LLAVE_EN_JUEGO,
   }[motivo],
 })
 
@@ -441,15 +340,18 @@ export async function colocarInscrito(
 ): Promise<ResultadoColocar> {
   const meta = { tournamentId: torneo.id, playerId, destinoId }
   try {
-    let contexto: { hcp: ContextoHcpDeEquipos; holeCount: number } | null | undefined
+    if (await torneoConLlave(svc, torneo)) return falla('grupos-de-la-llave')
+    let contexto: ContextoHcpDeEquipos | null | undefined
     const leerContexto = async () => {
       if (contexto !== undefined) return contexto
-      const ronda1 = await fetchRoundPlayConfig(svc, torneo, 1)
-      const hcp = await fetchContextoHcpDeEquipos(svc, torneo, ronda1)
-      contexto = hcp ? { hcp, holeCount: ronda1.holeCount } : null
+      contexto = await fetchContextoHcpDeEquipos(svc, torneo, await fetchRoundPlayConfig(svc, torneo, 1))
       return contexto
     }
     const compartida = isSharedBallFormat(resolveFormatoJuego(torneo))
+    // Con destino puede nacer una fila: necesita el tee del inscrito. Si no se puede leer, no se escribe nada.
+    const teesDelTorneo = destinoId
+      ? await contextoTeesDelTorneo(svc, canchaDeLosTeesDelTorneo(torneo), torneo.tees ?? null)
+      : null
 
     for (let intento = 1; intento <= MAX_REINTENTOS_COLOCAR; intento++) {
       const lectura = await leerColocar(svc, torneo.id, playerId, destinoId)
@@ -460,7 +362,7 @@ export async function colocarInscrito(
       }
       if (opciones.desde !== undefined && (lectura.origen?.id ?? null) !== opciones.desde) return falla('cambio-el-origen')
 
-      const plan = planDeColocar({ torneo, lectura, destinoId, contexto: compartida ? await leerContexto() : null })
+      const plan = planDeColocar({ torneo, lectura, destinoId, contexto: compartida ? await leerContexto() : null, teesDelTorneo, trio: await trioDelDestino(svc, torneo, destinoId, playerId) })
       if ('error' in plan) {
         void captureError(new Error(`colocar-inscrito: ${plan.error}`), { context: 'colocar-inscrito.plan', level: 'error', meta })
         return falla('error')
@@ -470,7 +372,15 @@ export async function colocarInscrito(
         return { ok: false, motivo: 'requiere-confirmacion', mensaje: MENSAJE_REQUIERE_CONFIRMACION, ofreceRetirar: false, golpes: plan.golpes }
       }
 
-      const { data, error } = await svc.rpc('colocar_inscrito_en_grupo', plan.args)
+      let { data, error } = await svc.rpc('colocar_inscrito_en_grupo', plan.args)
+      // Migración 20261202120100 sin aplicar: la RPC vieja no conoce p_fila.tees. Se reintenta sin el tee (la fila
+      // hereda el de la ronda, como antes); queda en Sentry para saber que falta aplicarla.
+      if (error && plan.args.p_fila && 'tees' in plan.args.p_fila && /p_fila mal formada/.test(error.message ?? '')) {
+        void captureError(error, { context: 'colocar-inscrito.rpc-sin-tees', level: 'warning', meta })
+        const { tees: _sinTee, ...filaVieja } = plan.args.p_fila
+        ;({ data, error } = await svc.rpc('colocar_inscrito_en_grupo', { ...plan.args, p_fila: filaVieja }))
+      }
+      if (esJugadorEnLaLlave(error)) return falla('jugador-en-la-llave')
       if (error) {
         void captureError(error, { context: 'colocar-inscrito.rpc', level: 'error', meta })
         return falla('error')
@@ -509,11 +419,12 @@ export async function prechequearAltaConGrupo(
 ): Promise<Exclude<ResultadoColocar, { ok: true }> | null> {
   const meta = { tournamentId: torneo.id, destinoId }
   try {
+    if (await torneoConLlave(svc, torneo)) return falla('grupos-de-la-llave')
     const { data: g, error } = await svc
-      .from('tournament_groups').select('id, ronda_libre_id').eq('id', destinoId).eq('tournament_id', torneo.id).maybeSingle()
+      .from('tournament_groups').select('id, ronda_libre_id, handicap_comite').eq('id', destinoId).eq('tournament_id', torneo.id).maybeSingle()
     if (error) throw error
-    if (!g) return falla('grupo-no-existe') as Exclude<ResultadoColocar, { ok: true }>
-    const destino = await leerGrupo(svc, g as { id: string; ronda_libre_id: string | null })
+    if (!g) return falla('grupo-no-existe')
+    const destino = await leerGrupo(svc, g as GrupoDelTorneo)
     const nuevo = {
       id: '', user_id: null, player_name: null, handicap_at_registration: null, status: 'approved', tee_id: null,
       genero: null, category_id: null, profiles: null, categories: null,
@@ -523,6 +434,7 @@ export async function prechequearAltaConGrupo(
       lectura: { inscrito: nuevo, jugadorRondaId: null, origen: null, destino, golpesEnTarjetaIndividual: false },
       destinoId,
       contexto: null,
+      trio: await trioDelDestino(svc, torneo, destinoId, ''),
     })
     if ('motivo' in plan) {
       return { ok: false, motivo: plan.motivo.codigo, mensaje: plan.motivo.mensaje, ofreceRetirar: false }
@@ -536,6 +448,6 @@ export async function prechequearAltaConGrupo(
     return null
   } catch (err) {
     void captureError(err, { context: 'colocar-inscrito.prechequeo-alta', level: 'error', meta })
-    return falla('error') as Exclude<ResultadoColocar, { ok: true }>
+    return falla('error')
   }
 }

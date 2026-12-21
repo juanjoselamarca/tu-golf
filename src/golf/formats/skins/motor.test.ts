@@ -3,6 +3,7 @@ import {
   calcularSkins,
   golpesDelSkins,
   repartirPorRestoMayor,
+  pozoTotalDelSkins,
   FUERA_DEL_HOYO as X,
   type EntradaSkins,
   type OpcionesSkins,
@@ -480,6 +481,8 @@ describe('puntos especiales en el reparto', () => {
       ] },
     ))
     expect(r.jugadores.map(j => j.skins)).toEqual([18, 2])
+    // De los 2 de b, los 2 son especiales (s y c en el 5); el repetido y el de alguien de afuera no cuentan.
+    expect(r.jugadores.map(j => j.especiales)).toEqual([0, 2])
   })
 
   it('reparto del último entre 3 con especiales: fracciones exactas y la plata cuadra con resto', () => {
@@ -513,5 +516,18 @@ describe('bordes de la entrada (revisión Fable, 2ª vuelta)', () => {
       },
     ))
     expect(r.jugadores.find(j => j.id === 'b')!.skins).toBe(1)
+  })
+})
+
+describe('pozoTotalDelSkins (fuente única del pozo)', () => {
+  it('aporte por jugadores: $10.000 × 4 = $40.000', () => {
+    expect(pozoTotalDelSkins(10_000, 4)).toBe(40_000)
+    expect(pozoTotalDelSkins(10_000, 3)).toBe(30_000)
+  })
+  it('sin plata o valor raro: 0', () => {
+    expect(pozoTotalDelSkins(0, 4)).toBe(0)
+    expect(pozoTotalDelSkins(Number.NaN, 4)).toBe(0)
+    expect(pozoTotalDelSkins(-5, 4)).toBe(0)
+    expect(pozoTotalDelSkins(1500.9, 2)).toBe(3000)
   })
 })

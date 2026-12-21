@@ -52,7 +52,7 @@
 
   /* Legacy palette aliases (compat con .glass-card, .leader-row, etc.)
      --bg-deep / --bg-deep-2 son el fondo navy fijo de marca, igual en ambos temas
-     (RondaHeader en `/ronda-libre/<codigo>` y `/score`, TVMode): --bg-deep es
+     (RondaHeader en `/ronda-libre/<codigo>` y `/score`): --bg-deep es
      --brand-dark. Eran el oliva #08120f / #0d1b17; con el body oscuro en navy, dejarlos
      oliva abría una costura de tono en pantalla de cancha. */
   --bg-deep: var(--brand-dark);
@@ -71,6 +71,7 @@
      anti-FOUC. En condiciones normales [data-theme="light|dark"] sobreescribe
      estos valores antes del primer paint. */
   --bg:          #fafaf7;
+  --color-scheme: light; /* controles nativos (reloj de input time, etc.) en el tono del tema */
   --bg-surface:  #ffffff;
   --bg-card-light: #ffffff;
   --text:        #1a1d24;
@@ -133,17 +134,88 @@
   --status-draft-fg:  #1a4fd6;
   --status-closed-bg: rgba(220, 38, 38, 0.10);
   --status-closed-fg: #b91c1c;
+  /* Texto de score sobre par (ámbar) también en :root, como --status-live-fg: un componente fuera de
+     [data-theme] no queda sin color. */
+  --score-bogey-fg:   #92400e;
+  /* Fila del líder en los tableros (diseño v26 · TableroPH, crema). Opaca: su contraste no depende de lo de abajo.
+     Sobre ella: --status-live-fg 4.73, --score-bogey-fg 6.69, --text-2 5.59, --text-3 4.56, --brand-on-bg 4.77. */
+  --leader-row-bg:    #fef8e8;
   --status-open-bg:   rgba(196, 153, 42, 0.12);
-  --status-open-fg:   #8a6a16;
+  /* #7a5c12 y no #8a6a16: en 13 px sobre --status-open-bg compositado con --bg daba 4.25:1; ahora 5.24 (y 5.63 sobre blanco). */
+  --status-open-fg:   #7a5c12;
+  /* Estado de ADVERTENCIA (golpes sin enviar, sin conexión): no es color de resultado (--score-bogey-fg es de score).
+     Texto 5.02:1 sobre --bg-surface y 4.80 sobre --bg; como punto/ícono sobre --status-warn-bg compositado, 4.16. */
+  --status-warn-fg:     #b45309;
+  --status-warn-bg:     rgba(217, 119, 6, 0.14);
+  --status-warn-border: rgba(217, 119, 6, 0.45);
+  /* Aviso sólido (círculo del ícono de guardado del scorer en aviso, v26 SinSenal): el dorado de --brand-hover, que
+     no cambia con el tema. Ícono blanco 3,76:1 sobre el círculo; el círculo sobre --bg-surface 3,77:1 en claro y
+     ~4,5:1 en oscuro (WCAG 1.4.11, ≥3:1). Uno solo en :root: el bloque oscuro lo hereda. */
+  --aviso-solido:       var(--brand-hover);
+  --on-aviso-solido:    #ffffff;
   /* Error de formulario (texto de ayuda + borde). No usar --double: es color
      de score (espejo de GARMIN_COLORS) y en oscuro no llega a 4.5:1. */
   --error-fg:     #b91c1c;
   --error-border: #dc2626;
   --error-bg:     rgba(220, 38, 38, 0.10);
+  /* Lados de la copa Ryder (LB Open, lienzo aprobado 30-nov): Junior azul, Senior naranja.
+     Relleno con texto blanco (casilla, marcador), texto sobre superficie y tinte del lado que gana.
+     Contraste compositado: blanco/relleno 8.4 y 6.2; texto/tinte 7.4 y 5.5 (claro). */
+  --copa-a:        #1D4E89;
+  --copa-a-texto:  #1D4E89;
+  --copa-a-tinte:  rgba(29, 78, 137, 0.08);
+  --copa-b:        #A1450F;
+  --copa-b-texto:  #A1450F;
+  --copa-b-tinte:  rgba(161, 69, 15, 0.08);
+  --copa-sobre-lado: #ffffff;
+  /* Panel del organizador v4 (mockups 17-dic): fila destacada (falta o por confirmar), círculo punteado de «todavía
+     no» y botón apagado del pie. Contraste compositado (claro): --text-2 5,6, --error-fg 6,1 y --brand-on-bg 4,7 sobre
+     la fila destacada; el «!» (--error-fg sobre --error-bg sobre la fila destacada) 5,2; --text-2 4,9 sobre el botón
+     apagado. El círculo punteado es un componente no textual (WCAG 1.4.11, ≥3:1): 3,3 sobre --bg y 3,2 sobre la fila
+     destacada. */
+  --panel-fila-destacada: #FDF6E3;
+  --panel-marca-pendiente: #8f8b82;
+  --panel-boton-apagado: #e7e5df;
+  /* Aviso «Sin señal · marcador de las 10:42» de la portada del evento (8.40:1 claro, 9.58:1 oscuro). */
+  --aviso-sin-senal-bg: #fff4d6;
+  --aviso-sin-senal-fg: #5c4400;
+  /* Transiciones del en vivo (diseño cerrado 10-dic, gen-borrador.mjs). Tintes de cada lado de la copa por uso:
+     panel del GWI (.05 / favorito .12), media fila del que va arriba y fila del ganador (.14), destello (.24) y
+     destello al cerrar (.28); el empate en dorado (.16 / .30) y el destello dorado (.22). `-cero` = el mismo color
+     transparente (inicio y fin de los keyframes: nunca pasa por gris). Contraste compositado sobre --bg-surface:
+     texto A 5.2 (.28), texto B 4.8 (.14) y 4.0 en el pico del destello (≤ 3 s, cifra grande 3:1 OK), --text sobre
+     dorado .30 12.9. Flechas del GWI (gráfico, 3:1): verde 3.2 y roja 4.3 sobre el pico del destello. */
+  --copa-a-cero:     rgba(29, 78, 137, 0);
+  --copa-a-panel:    rgba(29, 78, 137, 0.05);
+  --copa-a-favorito: rgba(29, 78, 137, 0.12);
+  --copa-a-marca:    rgba(29, 78, 137, 0.14);
+  --copa-a-destello: rgba(29, 78, 137, 0.24);
+  --copa-a-cierre:   rgba(29, 78, 137, 0.28);
+  --copa-b-cero:     rgba(161, 69, 15, 0);
+  --copa-b-panel:    rgba(161, 69, 15, 0.05);
+  --copa-b-favorito: rgba(161, 69, 15, 0.12);
+  --copa-b-marca:    rgba(161, 69, 15, 0.14);
+  --copa-b-destello: rgba(161, 69, 15, 0.24);
+  --copa-b-cierre:   rgba(161, 69, 15, 0.28);
+  --oro-cero:        rgba(196, 153, 42, 0);
+  --oro-marca:       rgba(196, 153, 42, 0.16);
+  --oro-destello:    rgba(196, 153, 42, 0.22);
+  --oro-cierre:      rgba(196, 153, 42, 0.30);
+  --gwi-sube:        #15803d;
+  --gwi-baja:        #b91c1c;
+  /* Velo de la copa ganada y la tira de la jugada (tira oscura sobre la pantalla clara: blanco 16.9:1). */
+  --copa-velo:       rgba(250, 250, 247, 0.92);
+  --tira-fondo:      #1a1d24;
+  --tira-texto:      #ffffff;
+  /* El trofeo es una ilustración: el mismo dorado en los dos temas (uno solo en :root). */
+  --trofeo:          #C4992A;
+  --trofeo-sombra:   #8A6A16;
+  --trofeo-brillo:   #E8C766;
 }
 
 [data-theme="light"] {
   --bg:          #fafaf7;
+  --color-scheme: light;
   --bg-surface:  #ffffff;
   --bg-card-light: #ffffff;
   --text:        #1a1d24;
@@ -171,6 +243,7 @@
   --score-birdie-fg: #0e6f8a; /* 4.80:1 sobre --score-birdie-bg compositado en --bg (#0e7490 daba 4.49) */
   --score-bogey-bg:  rgba(196,153,42,0.18);
   --score-bogey-fg:  #92400e;
+  --leader-row-bg:   #fef8e8;
   --score-double-bg: rgba(220,59,46,0.15);
   --score-double-fg: #b91c1c;
 
@@ -182,6 +255,7 @@
 
 [data-theme="dark"] {
   --bg:          #070d18;
+  --color-scheme: dark;
   --bg-surface:  #0e1c2f;
   --bg-card-light: #0e1c2f;
   --text:        #edeae4;
@@ -198,9 +272,51 @@
   --status-closed-fg: #fca5a5;
   --status-open-bg:   rgba(196, 153, 42, 0.20);
   --status-open-fg:   #d9b350;
+  /* Advertencia en oscuro: 10.26:1 sobre --bg-surface, 8.69 sobre --status-warn-bg compositado. */
+  --status-warn-fg:     #fbbf24;
+  --status-warn-bg:     rgba(217, 119, 6, 0.14);
+  --status-warn-border: rgba(217, 119, 6, 0.45);
   --error-fg:     #fca5a5;
   --error-border: #f87171;
   --error-bg:     rgba(220, 38, 38, 0.22);
+  /* Copa en oscuro: rellenos más claros (blanco 5.3 y 4.8; contra la superficie 3.2 y 3.6) y texto
+     claro (7.1 y 7.0 sobre el tinte compositado). */
+  --copa-a:        #2F6DB5;
+  --copa-a-texto:  #93BDF0;
+  --copa-a-tinte:  rgba(47, 109, 181, 0.22);
+  --copa-b:        #B8561A;
+  --copa-b-texto:  #F4A574;
+  --copa-b-tinte:  rgba(184, 86, 26, 0.22);
+  /* Panel v4 en oscuro: --text-2 7,0 y --error-fg 9,4 sobre la fila destacada; el «!» 7,2 y --brand-on-bg 6,1 sobre
+     ella; --text-2 5,5 sobre el botón apagado; el círculo punteado 3,3 sobre --bg y sobre la fila destacada. */
+  --panel-fila-destacada: rgba(196, 153, 42, 0.14);
+  --panel-marca-pendiente: rgba(237, 234, 228, 0.40);
+  --panel-boton-apagado: rgba(255, 255, 255, 0.08);
+  --aviso-sin-senal-bg: rgba(196, 153, 42, 0.16);
+  --aviso-sin-senal-fg: #E8C766;
+  /* Transiciones del en vivo en oscuro: los mismos usos con alfas más altos (el tinte al .14 sobre navy no se
+     ve). Compositado sobre --bg-surface: texto A 5.6 y B 5.5 en el pico (.42), --text sobre dorado .38 7.2,
+     --text-2 sobre dorado .22 4.9; flechas 7.5 y 6.8. */
+  --copa-a-cero:     rgba(47, 109, 181, 0);
+  --copa-a-panel:    rgba(47, 109, 181, 0.10);
+  --copa-a-favorito: rgba(47, 109, 181, 0.22);
+  --copa-a-marca:    rgba(47, 109, 181, 0.24);
+  --copa-a-destello: rgba(47, 109, 181, 0.38);
+  --copa-a-cierre:   rgba(47, 109, 181, 0.42);
+  --copa-b-cero:     rgba(184, 86, 26, 0);
+  --copa-b-panel:    rgba(184, 86, 26, 0.10);
+  --copa-b-favorito: rgba(184, 86, 26, 0.22);
+  --copa-b-marca:    rgba(184, 86, 26, 0.24);
+  --copa-b-destello: rgba(184, 86, 26, 0.38);
+  --copa-b-cierre:   rgba(184, 86, 26, 0.42);
+  --oro-marca:       rgba(196, 153, 42, 0.22);
+  --oro-destello:    rgba(196, 153, 42, 0.30);
+  --oro-cierre:      rgba(196, 153, 42, 0.38);
+  --gwi-sube:        #4ade80;
+  --gwi-baja:        #fca5a5;
+  --copa-velo:       rgba(7, 13, 24, 0.92);
+  --tira-fondo:      #f4f1e8;
+  --tira-texto:      #1a1d24;
   --border:      rgba(196,153,42,0.12);
   --border-md:   rgba(196,153,42,0.2);
   --shadow-sm:   0 1px 3px rgba(0,0,0,0.3);
@@ -220,6 +336,9 @@
   --score-birdie-fg: #67e8f9;
   --score-bogey-bg:  rgba(196,153,42,0.25);
   --score-bogey-fg:  #fcd34d;
+  /* Fila del líder en oscuro: navy con un toque dorado. --status-live-fg 8.69, --score-bogey-fg 10.5,
+     --text-2 6.21, --text-3 4.98, --brand-on-bg 5.72. */
+  --leader-row-bg:   #1c2733;
   --score-double-bg: rgba(220,59,46,0.30);
   --score-double-fg: #fca5a5;
 
@@ -392,6 +511,16 @@
   .plegable-summary::-webkit-details-marker {
     display: none;
   }
+  /* El chevron dice si está abierto: abajo plegado, arriba abierto. */
+  .plegable-summary svg {
+    transition: transform 150ms;
+  }
+  details[open] > .plegable-summary svg {
+    transform: rotate(180deg);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .plegable-summary svg { transition: none; }
+  }
 
   /* Golden divider line */
   .gold-divider {
@@ -559,6 +688,32 @@ html {
   padding-top: env(safe-area-inset-top, 0px);
 }
 
+/* Space taken by the global Navbar bars (src/components/Navbar.tsx), notch and home indicator included; 0 on routes
+   that hide them. Only for what floats over the page (sticky or fixed bars, toasts): the page itself never needs them. */
+:root {
+  --navbar-height: 0px;
+  --bottom-nav-height: 0px;
+}
+:root:has([data-navbar="top"]) { --navbar-height: calc(56px + env(safe-area-inset-top, 0px)); }
+:root:has([data-navbar="bottom"]) { --bottom-nav-height: calc(53px + env(safe-area-inset-bottom, 0px)); }
+/* Fully under a taller bar it only lets the glow of its play button show above it. */
+body:has([data-bottom-anchor="covers-nav"]) [data-navbar="bottom"] { visibility: hidden; }
+/* scrollIntoView, anchors and focus land below the sticky top bar instead of under it. */
+html { scroll-padding-top: var(--navbar-height); }
+/* The page is a column as tall as the screen: top nav, main, footer, bottom nav. A bar that is not rendered takes no
+   space. A view that has to fill the screen says flex: 1 0 auto, never 100vh: that is the screen plus the bars. */
+body { display: flex; flex-direction: column; min-height: 100dvh; }
+body > main { flex: 1 0 auto; display: flex; flex-direction: column; }
+/* Without it a view centered with auto margins shrinks to its content. */
+body > main > * { width: 100%; }
+/* Paper is not a screen, and blocks split into pages where flex columns may not. */
+@media print { body, body > main { display: block; min-height: 0; } }
+/* viewport-fit=cover (layout.tsx) also lets landscape content run under the notch. */
+body {
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+}
+
 /* Altura real del viewport en mobile */
 .full-height {
   height: 100dvh;
@@ -586,14 +741,9 @@ html {
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.02em;
 }
-.score-display {
-  font-family: var(--font-dm-mono), 'DM Mono', ui-monospace, monospace;
-  font-variant-numeric: tabular-nums;
-}
 /* Landscape — sube a 48px para llenar pantalla horizontal sin chrome. */
 @media (orientation: landscape) and (max-height: 500px) {
   .hole-number   { font-size: 3rem  !important; }
-  .score-display { font-size: 3rem  !important; }
   .score-controls-row { gap: 12px  !important; }
 }
 
@@ -722,27 +872,13 @@ main {
 .score-animating { animation: scoreChange 0.15s ease-out; }
 .ctrl-btn:active { transform: scale(0.88); }
 
-/* â”€â”€ PR1: Bottom nav spacing â”€â”€ */
-.has-bottom-nav {
-  padding-bottom: calc(56px + env(safe-area-inset-bottom, 0px));
-}
-
 /* Barra fija de acciones del organizador (/organizador/[slug]/jugadores): en móvil sube sobre el
-   bottom nav; con bottom: 0 el nav tapaba el CTA "Iniciar torneo" (03-nov-2026). La holgura de la
-   página crece lo mismo. Misma altura que .has-bottom-nav. */
+   bottom nav; con bottom: 0 el nav tapaba el CTA "Iniciar torneo" (03-nov-2026). Con
+   --bottom-nav-height (0 si el nav no está: desde el 09-dic el Navbar lo esconde en /organizador/*), para que la barra
+   no quede flotando sobre un hueco. La página solo reserva la barra: el nav ocupa su propio lugar. */
 @media (max-width: 767px) {
   .organizador-barra-acciones {
-    bottom: calc(56px + env(safe-area-inset-bottom, 0px)) !important;
-  }
-  .organizador-jugadores-panel {
-    padding-bottom: calc(var(--alto-barra, 0px) + 24px + 56px + env(safe-area-inset-bottom, 0px)) !important;
-  }
-}
-
-/* â”€â”€ Toast: sube sobre bottom nav en mÃ³vil autenticado â”€â”€ */
-@media (max-width: 767px) {
-  body:has(.bottom-nav-bar) .toast-container {
-    bottom: calc(70px + env(safe-area-inset-bottom, 0px)) !important;
+    bottom: var(--bottom-nav-height) !important;
   }
 }
 
@@ -754,8 +890,52 @@ body:has(.scorer-pantalla) .toast-container {
   bottom: auto !important;
 }
 
+/* Densidad del scorer (inbox 10-dic: los cuatro jugadores o dos matches sin scroll). Una fuente para todas las
+   tarjetas (`DENSIDAD_SCORER`, src/components/ronda/scorer-densidad.ts). En pantallas bajas (360×640, o el
+   navegador con su barra) se aprieta el aire, nunca el toque: los botones no bajan de 48 px ni las casillas de 44. */
+.scorer-pantalla {
+  --scorer-panel-py: 12px;
+  --scorer-fila-py: 6px;
+  --scorer-info-py: 6px;
+  --scorer-franja-py: 6px;
+  --scorer-barra-py: 8px;
+  --scorer-alto-boton: 52px;
+  --scorer-separacion: 12px;
+  --scorer-linea-extra: block;
+}
+@media (max-height: 720px) {
+  .scorer-pantalla {
+    --scorer-panel-py: 8px;
+    --scorer-fila-py: 2px;
+    --scorer-info-py: 2px;
+    --scorer-franja-py: 4px;
+    --scorer-barra-py: 6px;
+    --scorer-alto-boton: 48px;
+    --scorer-separacion: 8px;
+  }
+  /* La línea extra (el gross bajo «HCP · Neto») se esconde solo si hay 4 filas o más: con 2 o 3 cabe y se ve. */
+  .scorer-pantalla [data-muchas-filas] {
+    --scorer-linea-extra: none;
+  }
+}
+/* Detalle bajo el nombre en una fila de anotación (FilaDeAnotacion → unirDetalle / RotuloAbreviable). 10em (= 130 px
+   con la letra de 13 px del detalle; crece si se agranda el texto) es lo que pide «Gross +12 · 10 fuera»: más angosto el
+   rótulo se esconde a la vista («+12 · 1 fuera») y la tarjeta no crece. El lector de pantalla lo sigue leyendo. */
+.detalle-de-la-fila { container-type: inline-size; }
+.detalle-de-la-fila .rotulo-corto { display: none; }
+@container (max-width: 9.99em) {
+  .detalle-de-la-fila .rotulo-corto { display: inline; }
+  .detalle-de-la-fila .rotulo-largo {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap;
+  }
+}
+
 /* â”€â”€ QA: Prevent horizontal overflow â”€â”€ */
 html, body { overflow-x: hidden; max-width: 100vw; }
+/* hidden turns body into a scroll container that never scrolls, so no position: sticky stuck to the screen; clip trims
+   the same without one. The :has() in the selector keeps hidden where :has() is missing, because the sticky offsets
+   (--navbar-height) depend on it; where clip is missing the declaration is dropped and hidden stays too. */
+:root:has(body), :root:has(body) > body { overflow-x: clip; }
 
 /* â”€â”€ Demo leaderboard animations â”€â”€ */
 @keyframes slideInRight {
@@ -838,4 +1018,63 @@ html, body { overflow-x: hidden; max-width: 100vw; }
 .num {
   font-family: var(--font-dm-sans), system-ui, sans-serif;
   font-variant-numeric: tabular-nums lining-nums;
+}
+
+/* Menú contextual flotante (⋮ del organizador). Como los nativos: en claro lo separa la sombra; en oscuro, una
+   superficie un paso más clara (elevación de Material), porque una sombra no se ve sobre fondo oscuro. Sin borde. */
+.menu-flotante { background: var(--bg-surface); box-shadow: 0 8px 28px rgba(20, 25, 35, 0.16), 0 1px 4px rgba(20, 25, 35, 0.08); }
+[data-theme="dark"] .menu-flotante { background: color-mix(in srgb, var(--bg-surface) 90%, #ffffff); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); }
+.menu-flotante-fila:hover, .menu-flotante-fila:active { background: var(--surface-soft); }
+.menu-flotante-fila:focus-visible { outline: 2px solid var(--brand-on-bg); outline-offset: -2px; }
+
+/* Foto del evento (BandaDelEvento). Si la del organizador no carga, Chrome y Firefox pintan el pseudo-elemento de un
+   <img> roto (en uno sano no se pinta): tapa el ícono de imagen rota con la foto de cancha de la marca. Sin JS. Safari
+   no muestra ícono con alt="": queda a la vista el fondo del contenedor, la misma foto. */
+.banda-del-evento-foto { color: transparent; }
+.banda-del-evento-foto::before { content: ''; position: absolute; inset: 0; background: #070d18 url('/home/hero-2.webp') center / cover no-repeat; }
+
+/* ── Transiciones del en vivo (leaderboards Ryder y Padre-Hijo, diseño cerrado 10-dic-2026) ──────────────────────
+   Keyframes y tiempos del mockup aprobado (`.claude/lb-transiciones/gen-borrador.mjs`); los colores son tokens.
+   Quién los usa y cuándo lo decide `useActualizacionEnVivo` (src/hooks/en-vivo): nunca al abrir, volver a la app o
+   recuperar la señal, ni en una corrección del comité. Los destellos terminan en el fondo persistente, nunca en blanco. */
+@keyframes ev-marca-fila { 0% { background-color: var(--oro-cero) } 5% { background-color: var(--oro-destello) } 55% { background-color: var(--oro-destello) } 100% { background-color: var(--oro-cero) } }
+@keyframes ev-marca-num { 0% { box-shadow: inset 0 0 0 0 var(--oro-cero); background-color: transparent } 5% { box-shadow: inset 0 0 0 2px var(--trofeo-sombra); background-color: var(--bg-surface) } 55% { box-shadow: inset 0 0 0 2px var(--trofeo-sombra); background-color: var(--bg-surface) } 100% { box-shadow: inset 0 0 0 2px var(--oro-cero); background-color: transparent } }
+@keyframes ev-destello-a { 0% { background-color: var(--copa-a-cero) } 5% { background-color: var(--copa-a-destello) } 55% { background-color: var(--copa-a-destello) } 100% { background-color: var(--copa-a-cero) } }
+@keyframes ev-destello-b { 0% { background-color: var(--copa-b-cero) } 5% { background-color: var(--copa-b-destello) } 55% { background-color: var(--copa-b-destello) } 100% { background-color: var(--copa-b-cero) } }
+@keyframes ev-cierre-a { 0% { background-color: var(--copa-a-cero) } 5% { background-color: var(--copa-a-cierre) } 55% { background-color: var(--copa-a-cierre) } 100% { background-color: var(--copa-a-marca) } }
+@keyframes ev-cierre-b { 0% { background-color: var(--copa-b-cero) } 5% { background-color: var(--copa-b-cierre) } 55% { background-color: var(--copa-b-cierre) } 100% { background-color: var(--copa-b-marca) } }
+@keyframes ev-cierre-oro { 0% { background-color: var(--oro-cero) } 5% { background-color: var(--oro-cierre) } 55% { background-color: var(--oro-cierre) } 100% { background-color: var(--oro-marca) } }
+@keyframes ev-latido { 0% { transform: scale(1) } 12% { transform: scale(1.12) } 30% { transform: scale(1) } 100% { transform: scale(1) } }
+@keyframes ev-tira { 0% { transform: translateY(120%) } 6% { transform: translateY(0) } 92% { transform: translateY(0) } 100% { transform: translateY(120%) } }
+@keyframes ev-copa-velo { 0% { opacity: 0; visibility: visible } 6% { opacity: 1 } 84% { opacity: 1 } 99% { opacity: 0; visibility: visible } 100% { opacity: 0; visibility: hidden } }
+@keyframes ev-copa-sube { 0% { opacity: 0; transform: translateY(110px) scale(.5) } 20% { opacity: 1; transform: translateY(-10px) scale(1.06) } 28% { transform: translateY(0) scale(1) } 100% { opacity: 1; transform: translateY(0) scale(1) } }
+@keyframes ev-copa-aro { 0% { opacity: 0; transform: scale(.4) } 18% { opacity: .9; transform: scale(.8) } 48% { opacity: 0; transform: scale(1.7) } 100% { opacity: 0; transform: scale(1.7) } }
+@keyframes ev-copa-texto { 0% { opacity: 0; transform: translateY(12px) } 22% { opacity: 0; transform: translateY(12px) } 32% { opacity: 1; transform: translateY(0) } 100% { opacity: 1; transform: translateY(0) } }
+.ev-fila { animation: ev-marca-fila 5s ease-out both }
+.ev-num { animation: ev-marca-num 5s ease-out both }
+.ev-destello-a { animation: ev-destello-a 5s ease-out both }
+.ev-destello-b { animation: ev-destello-b 5s ease-out both }
+.ev-destello-oro { animation: ev-marca-fila 5s ease-out both }
+.ev-cierre-a { animation: ev-cierre-a 5s ease-out both }
+.ev-cierre-b { animation: ev-cierre-b 5s ease-out both }
+.ev-cierre-oro { animation: ev-cierre-oro 5s ease-out both }
+/* Cada cifra del GWI crece hacia su borde exterior (el padding de 12 px lo absorbe), nunca hacia la flecha ▲▼ que tiene al lado. */
+.ev-latido { display: inline-block; transform-origin: right bottom; animation: ev-latido 1.4s ease-out backwards }
+.ev-latido-der { display: inline-block; transform-origin: left bottom; animation: ev-latido 1.4s ease-out backwards }
+.ev-tira { animation: ev-tira 4.5s ease-out backwards }
+/* Tabla del Padre-Hijo con GWI (seis columnas, TeamLeaderboard): en pantallas angostas, márgenes chicos y sin chevron
+   para que el nombre de la pareja quepa por palabras desde ~360 px (a 320 px una palabra larga aún se parte). El latido del GWI (×1.12) sigue cabiendo en 8 px. */
+@media (max-width: 400px) { .tabla-gwi { --tl-x: 3px; --tl-borde: 8px; --tl-gwi-izq: 6px; --tl-nombre: 15px } }
+@media (max-width: 340px) { .tabla-gwi .tabla-gwi-chevron { display: none } }
+.ev-copa { animation: ev-copa-velo 6s ease-out both }
+.ev-copa-sube { animation: ev-copa-sube 6s cubic-bezier(.2, .8, .2, 1) backwards }
+.ev-copa-aro { animation: ev-copa-aro 6s ease-out backwards }
+.ev-copa-texto { animation: ev-copa-texto 6s ease-out backwards }
+/* Movimiento reducido: sin latido, la tira aparece sin deslizarse y sin copa animada (la franja queda igual). Los
+   destellos de color no son movimiento: se quedan. Los componentes además no montan la copa ni corren cifras.
+   Lo que mueve (transform) va con `backwards`, nunca `both`: no deja un transform aplicado para siempre (canario
+   main-sin-transform). La tira y la copa se desmontan al terminar su tiempo, antes de volver al primer cuadro. */
+@media (prefers-reduced-motion: reduce) {
+  .ev-tira, .ev-latido, .ev-latido-der { animation: none }
+  .ev-copa { display: none }
 }

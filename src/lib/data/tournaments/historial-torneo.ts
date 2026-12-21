@@ -28,6 +28,7 @@ import { diferencialDeTarjeta } from '@/lib/indice-golfers'
 import { esTarjetaCompletaOMitad, hoyosConGolpes } from '@/golf/core/hoyos-jugados'
 import { esModoHcpWhs, ratingsDeLaRondaDelJugador } from '@/golf/core/compute-player-course-hcp'
 import { parDeLaRondaDelTorneo } from '@/golf/core/course-handicap'
+import { torneoCuentaParaEstadisticas } from '@/golf/torneo/cuenta-para-estadisticas'
 import { fechaDeJuegoDeLaRonda } from '@/golf/tournament-live-status'
 import {
   fetchIndiceParaTope,
@@ -133,7 +134,7 @@ async function escribirEnElHistorial(svc: SupabaseClient, roundId: string): Prom
     .single()
   if (torneoError) throw torneoError
   const torneo = tourneyData as unknown as TorneoRow | null
-  if (!torneo?.afecta_estadisticas || !(round.total_gross > 0)) return sacarDelHistorial(svc, roundId)
+  if (!torneoCuentaParaEstadisticas(torneo) || !(round.total_gross > 0)) return sacarDelHistorial(svc, roundId)
 
   const { data: player, error: jugadorError } = await svc
     .from('players')

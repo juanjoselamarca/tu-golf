@@ -163,9 +163,9 @@ describe('calcularScramble — handicap_equipo_juego', () => {
     expect(golpes({ id: 't', nombre: 'T', teamHandicap: 1, teamHandicapJuego: 0, scores })).toBe(0)
   })
 
-  it('sin handicap guardado → 0 golpes, se muestra 0', () => {
+  it('sin handicap guardado → 0 golpes, y el HCP sale null (la vista muestra «—», nunca un «HCP 0» falso)', () => {
     const t: ScrambleTeam = { id: 't', nombre: 'T', teamHandicap: null, scores }
     expect(golpes(t)).toBe(0)
-    expect(calcularScramble(t, HOLES_9, PAR_9).teamHandicap).toBe(0)
+    expect(calcularScramble(t, HOLES_9, PAR_9).teamHandicap).toBeNull()
   })
 })

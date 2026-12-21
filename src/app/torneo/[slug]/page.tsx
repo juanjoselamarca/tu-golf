@@ -9,23 +9,27 @@
 //   - Queries Supabase -> src/lib/data/tournaments/leaderboard.ts
 //   - Sub-componentes JSX -> components/*
 
-import Link from 'next/link'
 import { indicesDePerfil } from '@/lib/data/indices-de-perfil'
 import { nombresDePerfil } from '@/lib/data/nombres-de-perfil'
-import { boardPublicoRondaLibre, etiquetaDelFormato, gwiDelBoardPublico, vistaPublica, type VistaPublica } from '@/lib/data/tournaments/vista-publica'
+import { conPuntosPropios, juegaConPuntosPropios, tablaStablefordDelTorneo } from '@/golf/formats/tabla-stableford'
+import { boardPublicoRondaLibre, etiquetaDelFormato, gwiDelBoardPublico, torneoPublicaNetoCompleto, vistaPublica, type VistaPublica } from '@/lib/data/tournaments/vista-publica'
 import { AvisoSoloBruto } from './components/AvisoSoloBruto'
 import TournamentTabs from '@/components/TournamentTabs'
 import type { GroupData } from '@/components/TournamentTabs'
 import TeamLeaderboard from './en-vivo/formats/TeamLeaderboard'
+import { EquiposPorJugar, muestraEquiposSinIniciar } from './components/EquiposPorJugar'
 import type { LiveTeam } from './en-vivo/types'
+import { progresoDelEnVivo, quedaAlguienEnCancha } from './en-vivo/progreso-en-vivo'
 import { estadoDelTorneo, type EstadoDelTorneo } from '@/golf/tournament-live-status'
 import type { EstadoPorTarjeta } from '@/lib/data/tournaments/teamLeaderboard'
 import { armarEquiposDelBoard } from '@/lib/data/tournaments/equipos-del-board'
+import { hoyoDeSalidaEfectivo, juegaConTarjetasDeGrupo } from '@/golf/torneo/tarjeta-del-grupo'
 import { TournamentBottomSheet } from '@/components/TournamentBottomSheet'
 import ShareResultsButton from '@/components/ShareResultsButton'
 import { notFound } from 'next/navigation'
 import type { Player } from '@/lib/golf-data'
 import { createClient } from '@/utils/supabase/server'
+import { viewerCanOrFalse } from '@/lib/data/tournaments/viewer-access'
 import { formatLabel, type ModoJuego, type FormatoJuego } from '@/golf/core/rules'
 import { etiquetaHcpPct, hcpPctDelTorneo } from '@/golf/core/playing-handicap'
 import type { JugadorGWIInput } from '@/golf/stats/gwi'
@@ -54,7 +58,19 @@ import {
   type TournamentLeaderboardContext,
   type TeamStandingForPodium,
 } from '@/golf/leaderboard'
-import { isTeamFormat } from '@/golf/formats'
+import { isMatchPlayFormat, resolveFormatoJuego, seJuegaComoCopa } from '@/golf/formats'
+import { componenteDelLeaderboard } from '@/lib/torneo/componente-del-leaderboard'
+import { leerCopaDelTorneo, type CopaEnVivo } from '@/lib/data/tournaments/copa'
+import { copaDefinida, lineasDeLaCopaParaCompartir } from './en-vivo/formats/copa-texto'
+import { CopaCerrada } from './components/CopaCerrada'
+import { CopaEnJuego } from './components/CopaEnJuego'
+import { eventoDeLaFicha } from '@/lib/data/torneos-dos-formatos'
+import { AccesoALaPortadaDelEvento } from './components/AccesoALaPortadaDelEvento'
+import { inscribeElComite, ofreceHojaSoyJugador, seUnePorSuCuenta, seVeComoEvento } from '@/golf/torneo/dos-formatos'
+import { torneoEnVivoDeLaFicha } from '@/lib/data/tournaments/en-vivo-de-la-ficha'
+import { hayScoresEn, muestraTarjetaDelEvento, piezasDelCierre } from './piezas-del-cierre'
+import { captureError } from '@/lib/error-tracking'
+import type { SupabaseClient } from '@supabase/supabase-js'
 
 import { TournamentHeader } from './components/TournamentHeader'
 import { TournamentCountdown } from './components/TournamentCountdown'
@@ -64,7 +80,6 @@ import { TournamentPodium } from './components/TournamentPodium'
 import { TournamentResults } from './components/TournamentResults'
 import { TournamentWithdrawnList } from './components/TournamentWithdrawnList'
 import { TournamentEmptyState } from './components/TournamentEmptyState'
-import { TournamentFooter } from './components/TournamentFooter'
 import { DuplicateTournamentButton } from './components/DuplicateTournamentButton'
 import { ResultsShareCard } from './components/ResultsShareCard'
 import type { PodiumEntry, TournamentResultados, WithdrawnEntry } from './types'
@@ -72,28 +87,10 @@ import { hoyosDeLaVuelta } from '@/golf/courses/vueltas'
 import { parDeLaRondaDelTorneo } from '@/golf/core/course-handicap'
 import { Suspense } from 'react'
 import { GuestClaim } from './components/GuestClaim'
-import { SITE_URL } from '@/lib/site-url'
+import { TournamentVisorCtas } from './components/TournamentVisorCtas'
 import { fetchInscripcionDelVisor, destinoDelScorer, fetchCodigoSiSeAnota, inscritoSinGrupo } from '@/lib/data/tournaments/players'
 import { inscritoAprobado, visorPuedeAnotar, torneoInscribible } from '@/golf/tournament-status'
-
-/** ¿Alguien anotó al menos un hoyo? (individual: `holes`; equipos: `thru`). */
-function hayScoresEn(players: Player[], teams: LiveTeam[]): boolean {
-  return players.some((p) => p.holes > 0) || teams.some((t) => t.thru > 0)
-}
-
-/**
- * ¿La ficha es la tarjeta del evento? Inscribible, siempre. Si no, igual que antes de PR4: sin
- * nadie en la tabla y sin cerrar (borrador o en curso sin jugadores). Un vencido o un finalizado
- * nunca: sin hoyos muestra el estado vacío honesto, no la invitación de un torneo que ya pasó.
- */
-function muestraTarjetaDelEvento(
-  isOpen: boolean, isClosed: boolean, estado: EstadoDelTorneo, players: Player[], hayEquipos: boolean,
-): boolean {
-  if (isOpen) return true
-  if (isClosed || estado === 'vencido' || estado === 'finalizado') return false
-  // `hayEquipos`: hay equipos armados aunque todos hayan quedado al pie (#813).
-  return players.length === 0 && !hayEquipos
-}
+import { horaDeSalidaEnChile } from '@/lib/fecha-chile'
 
 export default async function TorneoPage(props: { params: Promise<{ slug: string }> }) {
   const params = await props.params
@@ -110,7 +107,12 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
   if (!tournament) notFound()
 
   // ── Check si el viewer ya esta inscrito ─────────────────────────────
-  const inscripcion = viewer ? await fetchInscripcionDelVisor(supabase, tournament.id, viewer.id) : null
+  // Una sola lectura de «el visor es el organizador» (dueño o admin) para toda la ficha (CTAs, copa, «Crear otro igual»).
+  const [inscripcion, { enEvento, portada: portadaDelEvento }, esOrganizador] = await Promise.all([
+    viewer ? fetchInscripcionDelVisor(supabase, tournament.id, viewer.id) : Promise.resolve(null),
+    eventoDeLaFicha(supabase as unknown as SupabaseClient, tournament.id),
+    viewerCanOrFalse(tournament, viewer?.id, 'tournament.view', 'torneo.ficha.acceso'),
+  ])
   const viewerIsParticipant = !!inscripcion
   // Un solo `ahora` y un solo estado para toda la ficha (estadoDelTorneo: status + fechas).
   const ahora = new Date()
@@ -120,7 +122,11 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
   const isOpen = torneoInscribible(tournament, ahora)
   // Antes de jugarse (por jugar o borrador) la ficha es la tarjeta del evento con los inscritos.
   const antesDeJugarse = estado === 'por_jugar' || estado === 'borrador'
-  const canJoin = isOpen && !viewerIsParticipant
+  // Unirse por su cuenta (código, pestaña, botón y hoja «¿Estás jugando?»): un solo predicado. En un evento inscribe el comité.
+  const admiteUnirse = seUnePorSuCuenta({ inscribible: isOpen, enEvento })
+  // La vista del evento (neto verde / ámbar, sin la hoja) solo si se SABE que es de uno; con la lectura caída, la de siempre.
+  const vistaDeEvento = seVeComoEvento(enEvento)
+  const canJoin = admiteUnirse && !viewerIsParticipant
   // El jugador inscrito con el torneo en curso anota su tarjeta. Antes ninguna pantalla lo llevaba al scorer:
   // solo veía "Ver leaderboard" (hunter 16-oct-2026). Se resuelve con los grupos (más abajo).
   let scoreHref: string | null = null
@@ -158,6 +164,10 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
   /** Ids cuyo handicap no viaja a este visor (tabla y GWI). */
   let handicapOculto: ReadonlySet<string> = new Set()
   /** Lo que puede ver este visor; por defecto, todo (se recalcula abajo). */
+  /** Match play por tarjetas de grupo con el neto a la vista (`seJuegaComoCopa`): el resultado es la copa. */
+  let esCopa = false
+  /** La copa cerrada; null si no aplica o no se pudo leer (ya reportado). */
+  let copa: CopaEnVivo | null = null
   let vista: VistaPublica = vistaPublica({ visorConSesion: true, caminoRondaLibre: false, modoJuego, formatoJuego })
 
   // Datos para la tarjeta de evento (torneos abiertos)
@@ -185,10 +195,10 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
       ? await fetchCourseHoles(supabase, tournament.courses.id)
       : []
     courseHoles = hoyosDeLaVuelta(catalogo, totalHoyos)
-    parTotal = parDeLaRondaDelTorneo(catalogo, totalHoyos, tournament.courses?.par_total)
+    parTotal = parDeLaRondaDelTorneo(catalogo, totalHoyos, tournament.courses?.par_total, hoyoDeSalidaEfectivo(tournament.hoyo_inicio, totalHoyos, resolveFormatoJuego(tournament)))
 
     const groups = await fetchTournamentGroups(supabase, tournament.id)
-    const hasRondaLibreGroups = groups.some((g) => g.ronda_libre_id != null)
+    const hasRondaLibreGroups = juegaConTarjetasDeGrupo(groups)
 
     // El scorer al que va "Anotar mi score" es el que lee este leaderboard: la ronda de su grupo
     // si el torneo juega con rondas de grupo; el camino legacy si no.
@@ -207,7 +217,7 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
       id: g.id,
       name: g.name,
       teeTime: g.tee_time
-        ? new Date(g.tee_time).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', hour12: false })
+        ? horaDeSalidaEnChile(g.tee_time)
         : null,
       sortOrder: g.sort_order ?? 0,
       playerIds: (g.tournament_group_players || []).map((gp) => gp.player_id),
@@ -215,28 +225,49 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
 
     const ctx: TournamentLeaderboardContext = {
       parTotal, totalHoyos, modoJuego, formatoJuego, courseHoles,
+      // La tabla del torneo: la misma en el camino legacy y en el de grupos (ronda libre).
+      tablaStableford: tablaStablefordDelTorneo(tournament),
     }
 
     // Qué puede VER este visor (decisiones de producto 08-oct, `vista-publica.ts`):
     // sin sesión no viaja nada neto, y en un torneo neto la clasificación es la
     // bruta. Sólo el camino de ronda libre (ver la rama legacy, abajo).
-    vista = vistaPublica({ visorConSesion: !!viewer, caminoRondaLibre: hasRondaLibreGroups, modoJuego, formatoJuego })
+    // LB-5 (D1): match play y bola compartida se publican completos. Mismo predicado que el en vivo.
+    const publicaNetoCompleto = hasRondaLibreGroups && torneoPublicaNetoCompleto({ formatoJuego })
+    vista = vistaPublica({ visorConSesion: !!viewer, caminoRondaLibre: hasRondaLibreGroups, modoJuego, formatoJuego, publicaNetoCompleto })
+    // Copa cerrada (Ryder): el resultado es la copa, con el mismo cálculo que el en vivo. Si no se puede leer, se dice;
+    // nunca se cae al podio individual (sería un ganador falso).
+    esCopa = seJuegaComoCopa({ formato: formatoJuego, caminoRondaLibre: hasRondaLibreGroups, netoVisible: !vista.sinNeto })
+    const copaCerrada = piezasDelCierre({ cerrado: isClosed, estado, esCopa }).copa
+    if (copaCerrada) {
+      try {
+        copa = await leerCopaDelTorneo(supabase as unknown as SupabaseClient, tournament.id, groups, indicesDePerfil)
+      } catch (err) {
+        void captureError(err, { context: 'torneo.ficha.copa', meta: { torneo: params.slug } })
+      }
+    }
 
     if (hasRondaLibreGroups) {
       const rondaIds = groups.map((g) => g.ronda_libre_id).filter(Boolean) as string[]
-      const tarjetas = await fetchRondaLibreJugadoresConCourseHcp(supabase, rondaIds, parTotal, indicesDePerfil)
+      // En la copa las tarjetas solo arman el pie de WD/DQ: sin la escala del HCP visible, ese pie cae a 18 y se reporta;
+      // la ficha no se cae a la pantalla de error por eso.
+      const tarjetas = await fetchRondaLibreJugadoresConCourseHcp(supabase, rondaIds, parTotal, indicesDePerfil, { escalaObligatoria: !esCopa })
       // El WD/DQ sale del ranking (y del podio, los resultados y el GWI) y va al pie con su score (#813).
       const { enRanking, fuera, porTarjeta: estados } = await separarTarjetasFueraDelRanking(supabase, {
         tournamentId: tournament.id, grupos: groups, tarjetas,
       })
       withdrawnPlayers = pieDeTarjetas(fuera, ctx, vista)
       porTarjeta = estados
-      const out = boardPublicoRondaLibre(enRanking, ctx, vista)
-      players = out.players
-      playersByGross = out.playersByGross
-      playersByNeto = out.playersByNeto
-      gwiInputs = out.gwiInputs
-      handicapOculto = out.handicapOculto
+      // Copa (cerrada, en juego o por jugar): la ficha nunca muestra tabla individual (`piezasDelCierre`); solo el
+      // pie de WD/DQ de arriba.
+      if (!esCopa) {
+        const out = boardPublicoRondaLibre(enRanking, ctx, vista)
+        players = out.players
+        playersByGross = out.playersByGross
+        playersByNeto = out.playersByNeto
+        gwiInputs = out.gwiInputs
+        handicapOculto = out.handicapOculto
+      }
     } else {
       // DECISIÓN DE PRODUCTO (Juanjo, 08-oct-2026): los torneos legacy (sin grupos
       // de ronda libre) quedan COMO ESTÁN — HCP de inscripción y neto visibles para
@@ -247,7 +278,7 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
         fetchLegacyPlayers(supabase, tournament.id, nombresDePerfil),
         fetchLegacyHcpContext(supabase, tournament.id),
         // Contexto propio de las rondas que se juegan en otra cancha que la 1
-        // (vacío en un torneo de una ronda). Misma fuente que /tv, /en-vivo y
+        // (vacío en un torneo de una ronda). Misma fuente que /en-vivo y
         // el Resumen del organizador.
         fetchRoundContexts(supabase, tournament),
       ])
@@ -268,7 +299,7 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
     // de equipos (foursome, mejor bola DQ); el WD/DQ de un equipo que sigue va marcado.
     const equipos = await armarEquiposDelBoard(supabase, {
       tournamentId: tournament.id, formatoReal: formatoJuego, formato: formatoJuego, modo: vista.modo,
-      courseHoles, parTotal, totalHoyos, leerIndices: indicesDePerfil, porTarjeta,
+      courseHoles, parTotal, totalHoyos, hoyoInicio: tournament.hoyo_inicio, status: tournament.status, leerIndices: indicesDePerfil, porTarjeta,
     })
     if (equipos) {
       hayEquipos = true
@@ -279,7 +310,7 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
     }
 
     // Info de inscritos para la tarjeta de evento (la misma función que `showEventCard`, abajo)
-    if (muestraTarjetaDelEvento(isOpen, isClosed, estado, players, hayEquipos)) {
+    if (muestraTarjetaDelEvento(piezasDelCierre({ cerrado: isClosed, estado, esCopa }), isOpen, isClosed, estado, players, hayEquipos)) {
       const [count, names] = await Promise.all([
         fetchEnrolledPlayerCount(supabase, tournament.id),
         fetchEnrolledPlayerNames(supabase, tournament.id, nombresDePerfil),
@@ -289,33 +320,41 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
     }
   }
 
-  if (isClosed) {
-    if (isTeamFormat(formatoJuego) && hayEquipos) {
+  // Qué muestra la ficha: una copa cerrada se cuenta con la copa, no con un podio individual por gross.
+  const piezas = piezasDelCierre({ cerrado: isClosed, estado, esCopa })
+  // El leaderboard es de equipos (fuente única con el en vivo y la hoja «Ver ejemplo»: `componenteDelLeaderboard`).
+  const leaderboardDeEquipos = componenteDelLeaderboard(formatoJuego, { copa: esCopa }) === 'equipos'
+  // Copa en juego: el mismo armado que el en vivo (`armarTorneoEnVivo`), que después se actualiza por polling.
+  const copaEnJuego = piezas.copaEnJuego ? await torneoEnVivoDeLaFicha(supabase, params.slug, !!viewer) : null
+
+  if (piezas.podio) {
+    if (leaderboardDeEquipos && hayEquipos) {
       // Aunque todos los equipos hayan quedado al pie: nunca cae al podio individual.
       resultados = orderedTeams.length > 0 ? computeTeamTournamentResults(orderedTeams, teamMemberNames, vista.modo, formatoJuego) : null
     } else if (players.length > 0) {
-      resultados = computeTournamentResults(playersByGross, playersByNeto, parTotal, stats)
+      // Stableford: las vistas vienen por puntos y el podio Gross/Neto vale puntos (mismo criterio que la tabla).
+      resultados = computeTournamentResults(playersByGross, playersByNeto, parTotal, stats, { porPuntos: vista.formatoFilas === 'stableford' })
     }
   }
 
   // `players` es el ranking PRIMARIO: en Stableford ordena por puntos y `p.total`
-  // son puntos (sin signo). En la vista bruta de un Stableford neto, `vista.formato`
+  // son puntos (sin signo). Con las filas en bruto de un Stableford neto, `vista.formatoFilas`
   // es stroke play y `p.total` es vs par bruto.
-  const rankingPorPuntos = vista.formato === 'stableford'
+  const rankingPorPuntos = vista.formatoFilas === 'stableford'
 
   // ── Podio y resultados para compartir (torneos cerrados) ─────────────
   // Fuente única para el podio (top 3), el texto de WhatsApp y la imagen (top 5).
   // El lugar sale de la misma clave de empate que la tabla: T1 y T1 si el countback
   // no los separó; la medalla va por el número del lugar.
   const podio = (limite: number): PodiumEntry[] => {
-    if (isTeamFormat(formatoJuego) && hayEquipos) {
+    if (leaderboardDeEquipos && hayEquipos) {
       // Formato de equipos: podio de equipos (vacío si todos quedaron al pie), nunca individual.
       return buildTeamPodium(orderedTeams, teamMemberNames, vista.modo, formatoJuego, limite)
         .map((t) => ({ pos: t.pos, etiqueta: t.etiqueta, name: t.name, score: t.score }))
     }
     return podioIndividual(players, limite, rankingPorPuntos)
   }
-  const podiumEntries = isClosed ? podio(3) : []
+  const podiumEntries = piezas.podio ? podio(3) : []
 
   // Un inscrito con tarjeta vacía no es un resultado: un vencido ("Sin iniciar") o un finalizado sin un
   // solo hoyo muestran el estado vacío honesto, no una tabla de inscritos en cero. Por jugar o en curso
@@ -324,10 +363,17 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
   const hayScores = hayScoresEn(players, teamStandings)
     || (hayEquipos && withdrawnPlayers.some((w) => (w.score?.hoyos ?? 0) > 0))
   const hasData = (players.length > 0 || hayEquipos) && (hayScores || antesDeJugarse || estado === 'en_curso')
-  const showEventCard = muestraTarjetaDelEvento(isOpen, isClosed, estado, players, hayEquipos)
+  // Por equipos y sin iniciar: los equipos con score se crean al iniciar; hasta entonces la ficha muestra los equipos
+  // armados (grupos), nunca la tabla individual con el HCP de cada jugador.
+  const equiposSinIniciar = muestraEquiposSinIniciar({
+    formato: formatoJuego, status: tournament.status, antesDeJugarse, hayEquipos, groups: groupsData,
+  })
+  const codigoParaUnirse = admiteUnirse ? tournament.codigo ?? null : null
+  const showEventCard = muestraTarjetaDelEvento(piezas, isOpen, isClosed, estado, players, hayEquipos)
+  const quedanEnCancha = quedaAlguienEnCancha(progresoDelEnVivo(hayEquipos ? formatoJuego : 'stroke_play', totalHoyos, players.map((p) => ({ thru: p.holes })), teamStandings))
 
   return (
-    <div style={{ minHeight: '100vh', background: 'var(--bg)' }}>
+    <div style={{ flex: '1 0 auto', background: 'var(--bg)' }}>
       <TournamentHeader
         tournamentName={tournamentName}
         courseName={tournament?.courses?.nombre ?? null}
@@ -337,12 +383,18 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
         format={formatoJuego}
         modo={modoJuego}
         clasificacionBruta={vista.soloBruto}
+        puntosPropios={juegaConPuntosPropios(tournament)}
         torneo={{ status: tournament.status, date_start: tournament.date_start, date_end: tournament.date_end }}
         dateDisplay={dateDisplay}
         coverImageUrl={tournament?.cover_image_url ?? null}
-        codigo={tournament?.codigo ?? null}
+        codigo={codigoParaUnirse}
         slug={params.slug}
+        // En un evento inscribe el comité: el estado que se comparte dice «Por jugar», no «Inscripciones abiertas».
+        inscribeElComite={inscribeElComite(enEvento)}
       />
+
+      {/* El link suelto de un torneo del evento lleva a la portada (sin redirigir: el comité usa esta ficha). */}
+      {portadaDelEvento && <AccesoALaPortadaDelEvento href={portadaDelEvento.href} nombre={portadaDelEvento.nombre} />}
 
       {/* ── Descripción del torneo ── */}
       {tournament.description && (
@@ -401,141 +453,69 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
         </div>
       )}
 
-      {/* ── CTA del jugador inscrito: anotar su tarjeta ── */}
-      {scoreHref && (
-        <div style={{ maxWidth: '1080px', margin: '0 auto', padding: '16px 16px 0' }}>
-          <Link
-            href={scoreHref}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              width: '100%',
-              background: 'var(--brand)',
-              color: 'var(--brand-dark)',
-              fontWeight: 700,
-              fontSize: '16px',
-              padding: '14px 24px',
-              borderRadius: '12px',
-              textDecoration: 'none',
-              letterSpacing: '-0.01em',
-              minHeight: '48px',
-            }}
-          >
-            Anotar mi score →
-          </Link>
-        </div>
-      )}
-
-      {/* ── Inscrito sin grupo: no tiene dónde anotar y se le dice por qué ── */}
-      {avisoSinGrupo && (
-        <div style={{ maxWidth: '1080px', margin: '0 auto', padding: '16px 16px 0' }}>
-          <p
-            role="status"
-            style={{
-              margin: 0,
-              padding: '14px 16px',
-              background: 'var(--bg-surface)',
-              border: '1px solid var(--border-md)',
-              borderLeft: '3px solid var(--brand-on-bg)',
-              borderRadius: '12px',
-              color: 'var(--text)',
-              fontSize: '15px',
-              lineHeight: 1.45,
-            }}
-          >
-            {viewer?.id === tournament.organizer_id
-              ? 'Aún no estás en un grupo. Asígnate uno desde el panel del torneo.'
-              : 'Aún no estás en un grupo. Avísale al organizador para que te asigne uno.'}
-          </p>
-        </div>
-      )}
-
-      {/* ── CTA "Unirme" + invitar por WhatsApp ── */}
-      {canJoin && (
-        <div style={{ maxWidth: '1080px', margin: '0 auto', padding: '16px 16px 0' }}>
-          <Link
-            href={`/torneo/${params.slug}/unirse`}
-            style={{
-              display: 'block',
-              width: '100%',
-              background: 'var(--brand)',
-              color: 'var(--brand-dark)',
-              fontWeight: 700,
-              fontSize: '16px',
-              padding: '14px 24px',
-              borderRadius: '12px',
-              textDecoration: 'none',
-              textAlign: 'center',
-              letterSpacing: '-0.01em',
-              minHeight: '48px',
-            }}
-          >
-            Inscribirme en este torneo
-          </Link>
-          <a
-            href={`https://wa.me/?text=${encodeURIComponent(`Te invito al torneo ${tournamentName} en Golfers+. Inscr\u00edbete ac\u00e1: ${SITE_URL}/torneo/${params.slug}/unirse`)}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '6px',
-              marginTop: '8px',
-              fontSize: '14px',
-              color: 'var(--text-3)',
-              fontWeight: 500,
-              textDecoration: 'none',
-              padding: '8px',
-              minHeight: '44px',
-            }}
-          >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.019-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>
-            Invitar amigos por WhatsApp
-          </a>
-        </div>
-      )}
+      <TournamentVisorCtas
+        scoreHref={scoreHref}
+        avisoSinGrupo={avisoSinGrupo}
+        esOrganizador={esOrganizador}
+        canJoin={canJoin}
+        slug={params.slug}
+        tournamentName={tournamentName}
+        status={tournament.status}
+      />
 
       {/* ── Podio top 3 (torneo cerrado) ── */}
-      {isClosed && podiumEntries.length > 0 && (
+      {/* ── Copa match play cerrada: el resultado de la copa en vez del podio ── */}
+      {piezas.copa && (
+        <CopaCerrada copa={copa} audiencia={esOrganizador ? 'organizer' : 'player'} slug={params.slug} />
+      )}
+
+      {piezas.copaEnJuego && (
+        <CopaEnJuego inicial={copaEnJuego} audiencia={esOrganizador ? 'organizer' : 'player'} conSesion={!!viewer} slug={params.slug} />
+      )}
+
+      {piezas.podio && podiumEntries.length > 0 && (
         <div style={{ marginTop: '16px' }}>
           <TournamentPodium entries={podiumEntries} />
         </div>
       )}
 
       {/* ── Leaderboard / Empty state ── */}
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-7">
-        {vista.soloBruto && hasData && <AvisoSoloBruto slug={params.slug} />}
-        {hasData && hayEquipos ? (
-          <TeamLeaderboard teams={teamStandings} holeCount={totalHoyos} />
+      {/* Copa cerrada: sin tabla, el contenedor no deja un hueco vacío entre la copa y «Compartir». */}
+      <div className={`max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 ${piezas.tabla ? 'py-7' : ''}`}>
+        {/* Filas individuales en bruto: el aviso va con la tabla individual. En match play van así para todos: sin CTA de login. */}
+        {piezas.tabla && hasData && !equiposSinIniciar && (vista.soloBruto || (vista.filasSoloBruto && !hayEquipos)) && <AvisoSoloBruto slug={params.slug} sinCta={isMatchPlayFormat(formatoJuego)} />}
+        {!piezas.tabla ? null : hasData && equiposSinIniciar ? (
+          <EquiposPorJugar groups={groupsData} players={players} playerIdToIndex={playerIdToIndex} />
+        ) : hasData && hayEquipos ? (
+          <TeamLeaderboard teams={teamStandings} holeCount={totalHoyos} formato={formatoJuego} delEvento={vistaDeEvento} />
         ) : hasData && players.length > 0 ? (
           <TournamentTabs
             players={players}
             playersByGross={playersByGross}
             playersByNeto={playersByNeto}
             groups={groupsData}
-            modoJuego={vista.modo}
+            modoJuego={vista.modoFilas}
             totalHoyos={totalHoyos}
             isLive={isLive}
             gwi={gwiDelBoardPublico(
               { gwiInputs: isLive ? gwiInputs : [], handicapOculto },
-              { totalHoyos, modoJuego: vista.modo, formatoJuego: vista.formato },
+              { totalHoyos, modoJuego: vista.modoFilas, formatoJuego: vista.formatoFilas },
             )}
             playerIdToIndex={playerIdToIndex}
-            formato={vista.formato}
+            formato={vista.formatoFilas}
             courseHoles={courseHoles}
             courseHolesByRound={courseHolesByRound}
             courseName={tournament?.courses?.nombre}
-            formatLabel={etiquetaDelFormato(vista, formatoJuego, modoJuego)}
+            formatLabel={conPuntosPropios(etiquetaDelFormato(vista, formatoJuego, modoJuego), tournament)}
             etiquetaHcpPct={tournament ? etiquetaHcpPct(hcpPctDelTorneo(tournament)) : null}
+            tablaStableford={tablaStablefordDelTorneo(tournament)}
           />
         ) : (
           !showEventCard && <TournamentEmptyState tournamentFound={tournament !== null} estado={estado} />
         )}
 
-        {/* Hint sutil cuando hay pocos jugadores y el torneo está en curso */}
-        {hasData && (players.length + teamStandings.length) < 10 && isLive && (
+        {/* Hint sutil: pocos jugadores, en curso y de verdad queda alguien jugando (LB-33; la copa no: 4&3 no llega al 9). */}
+        {hasData && (players.length + teamStandings.length) < 10 && isLive && !esCopa && quedanEnCancha && (
           <p style={{
             color: 'var(--text-3)',
             textAlign: 'center',
@@ -544,7 +524,7 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
             fontSize: '14px',
             margin: 0,
           }}>
-            Los demas jugadores estan en cancha...
+            Los demás jugadores están en cancha…
           </p>
         )}
       </div>
@@ -558,7 +538,22 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
 
       {resultados && <TournamentResults resultados={resultados} />}
 
-      {isClosed && (players.length > 0 || orderedTeams.length > 0) && (
+      {/* Se comparte como resultado solo una copa definida (con matches sin terminar no es final).
+          El aire sobre «Compartir» lo pone la copa (paddingBottom): la copa sin definir no queda pegada (Fable B2 v2). */}
+      {piezas.copa && copa && copa.matches.length > 0 && copaDefinida(copa) && (
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pb-6 text-center">
+          <ShareResultsButton
+            tournamentName={tournamentName}
+            courseName={tournament?.courses?.nombre ?? 'Cancha'}
+            dateDisplay={dateDisplay}
+            parTotal={parTotal}
+            topPlayers={[]}
+            lineas={lineasDeLaCopaParaCompartir(copa)}
+          />
+        </div>
+      )}
+
+      {piezas.podio && (players.length > 0 || orderedTeams.length > 0) && (
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pb-8 text-center">
           <ShareResultsButton
             tournamentName={tournamentName}
@@ -573,23 +568,23 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
             dateDisplay={dateDisplay}
             topPlayers={podio(5)}
             totalPlayers={
-              isTeamFormat(formatoJuego) ? orderedTeams.length : players.length
+              leaderboardDeEquipos ? orderedTeams.length : players.length
             }
           />
         </div>
       )}
 
       {/* ── "Crear otro igual" — solo organizador en torneo cerrado ── */}
-      {isClosed && viewer && viewer.id === tournament.organizer_id && (
+      {isClosed && esOrganizador && (
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pb-6 text-center">
           <DuplicateTournamentButton tournamentId={tournament.id} />
         </div>
       )}
 
-      {/* Footer CTA registro/demo -- solo a usuarios sin sesion Y sin data */}
-      {!viewer && players.length === 0 && !hayEquipos && <TournamentFooter />}
-
-      {tournament && (
+      {/* En un torneo de evento no: «Soy jugador» llevaba a unirse (inscribe el comité) y la hoja tapaba la copa. Quien
+          anota llega por «Anotar mi score» (arriba) o por la portada del evento. Sin saber si es de un evento, solo si
+          «Soy jugador» lleva a anotar (`ofreceHojaSoyJugador`). */}
+      {tournament && ofreceHojaSoyJugador({ enEvento, puedeAnotar: !!scoreHref }) && (
         <TournamentBottomSheet slug={tournament.slug} isLive={isLive} isDemo={!!tournament.es_demo} scoreHref={scoreHref} />
       )}
 

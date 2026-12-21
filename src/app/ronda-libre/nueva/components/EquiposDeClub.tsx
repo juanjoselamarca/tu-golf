@@ -2,11 +2,11 @@
 
 import { useEffect, useRef } from 'react'
 import type { ModoJuego } from '@/golf/core/rules'
-import { esHandicapDeClubValido, handicapDeClubMaximo, type QuienAnota } from '@/golf/ronda-libre/equipos-de-club'
+import { esHandicapDeClubValido, handicapDeClubDesdeTexto, handicapDeClubMaximo, type QuienAnota } from '@/golf/ronda-libre/equipos-de-club'
 import { NOMBRE_EQUIPO_MAX, nombreDeEquipo, nombreVisibleDeEquipo } from '@/golf/ronda-libre/nombre-de-equipo'
 import { DETALLE_DEMASIADOS_EQUIPOS_DE_CLUB } from '@/golf/ronda-libre/validar-nueva-ronda'
 import { NOMBRE_JUGADOR_DE_DRIVE_MAX } from '@/golf/formats/drives-scramble'
-import { handicapDeClubDesdeTexto, type EquipoDeClubDelFormulario } from '../hooks/useEquiposDeClub'
+import type { EquipoDeClubDelFormulario } from '../hooks/useEquiposDeClub'
 import { colores, etiqueta, input, inputQueBloquea, opcion } from './estilos'
 import { SelectorAnotarDrives } from './SelectorAnotarDrives'
 
@@ -175,8 +175,8 @@ export function EquiposDeClub(props: Props) {
 
   return (
     <div>
-      {/* De dónde sale el hándicap ya lo dice la opción elegida arriba; el rango (0–N) va en el label del
-          hándicap y la validación avisa si se escribe uno fuera. Con 2 o más equipos, quién anota lo dice esa elección (abajo). */}
+      {/* De dónde sale el hándicap ya lo dice la opción elegida arriba; el label dice que es opcional (se escribe
+          en la ronda, bug 28-nov), el rango (0–N) va en el placeholder y la validación avisa si se escribe uno fuera. Con 2 o más equipos, quién anota lo dice esa elección (abajo). */}
       {props.equipos.length < 2 && (
         <div style={{ fontSize: '13px', color: colores.texto2, marginBottom: '12px', lineHeight: 1.4 }}>
           Anotas el equipo desde tu celular.
@@ -241,7 +241,7 @@ export function EquiposDeClub(props: Props) {
               {esNeto && (
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', marginTop: '12px' }}>
                   <label htmlFor={idHandicap} style={{ ...etiqueta, marginBottom: 0, fontSize: '14px', color: colores.texto }}>
-                    Hándicap del equipo <span style={{ fontWeight: 400, color: colores.texto2 }}>(0–{maximo})</span>
+                    Hándicap <span style={{ fontWeight: 400, color: colores.texto2 }}>(puedes ponerlo después)</span>
                   </label>
                   <input
                     id={idHandicap}

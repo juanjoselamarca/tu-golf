@@ -179,6 +179,7 @@ describe('useFinalizeRonda', () => {
     // Segundo tap
     await act(async () => { await result.current.finalizeRound() })
     expect(result.current.roundDone).toBe(true)
+    expect(result.current.cierreConfirmado).toBe(true) // la cerró: la copa puede abrirse (LB-I)
     expect(result.current.finalScore.gross).toBeGreaterThan(0)
   })
 
@@ -206,6 +207,7 @@ describe('useFinalizeRonda', () => {
     const { result } = renderHook(() => useFinalizeRonda(baseOpts()))
     await finalizarConDosToques(result)
     expect(result.current.roundDone).toBe(true)
+    expect(result.current.cierreConfirmado).toBe(true)
   })
 
   it('si no se pudo leer la ronda antes de cerrarla avisa y no la da por terminada', async () => {
@@ -559,5 +561,18 @@ describe('useFinalizeRonda — descarte cerrado tras finalizar', () => {
     expect(onDiscardSuccess).not.toHaveBeenCalled()
     expect(limpiarCopiaLocalDeRonda).not.toHaveBeenCalled()
     expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Esta ronda ya terminó y no se puede descartar.', type: 'error' }))
+  })
+})
+
+describe('useFinalizeRonda — cierreConfirmado (Fable LB-I P2-1)', () => {
+  it('el rival todavía juega: «Ronda terminada» para mí, pero la ronda sigue abierta (no abre la copa)', async () => {
+    const conRival = { estado: 'en_curso', jugadores: [{ id: 'p1', scores: { 1: 4 } }, { id: 'p2', scores: {} }] }
+    vi.mocked(fetchRondaParaCierre).mockResolvedValue(conRival as never)
+    const { result } = renderHook(() => useFinalizeRonda(baseOpts()))
+    await act(async () => { await result.current.finalizeRound() })
+    await act(async () => { await result.current.finalizeRound() })
+    expect(result.current.roundDone).toBe(true)
+    expect(finalizarRondaLibre).not.toHaveBeenCalled()
+    expect(result.current.cierreConfirmado).toBe(false)
   })
 })

@@ -12,6 +12,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { colocarInscrito } from '@/lib/data/tournaments/colocarInscrito'
+import { avisoDeTablaDeSi, alinearTeeYRefijarDelInscrito } from '@/lib/data/tournaments/tabla-si-del-match'
 import { respuestaDeColocar, torneoDelOrganizador } from '@/lib/api/gestion-en-juego'
 import { createClient as createServerClient } from '@/utils/supabase/server'
 
@@ -43,12 +44,14 @@ export async function PUT(
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Debes iniciar sesión' }, { status: 401 })
 
-  const acceso = await torneoDelOrganizador(slug, user)
+  const acceso = await torneoDelOrganizador(slug, user, 'groups.manage')
   if (!acceso.ok) return acceso.respuesta
 
   const res = await colocarInscrito(acceso.svc, acceso.torneo, playerId, body.data.groupId, {
     desde: body.data.desde,
     confirmado: body.data.confirmado === true,
   })
+  // Cambia quién juega el match: re-fija la tabla de SI de su tarjeta (LB-22).
+  if (res.ok) return NextResponse.json({ ...res, ...avisoDeTablaDeSi(await alinearTeeYRefijarDelInscrito(acceso.svc, playerId)) })
   return respuestaDeColocar(res)
 }

@@ -3,11 +3,29 @@
 // incidente del torneo Los Leones (04-oct-2026): la actualización es siempre por polling.
 import type { ReactNode } from 'react'
 
-export function RefreshStatus({ countdown, maxCountdown = 15, onRefresh, aviso }: {
+export function RefreshStatus({ countdown, maxCountdown = 15, onRefresh, aviso, alPie = false }: {
   countdown: number; maxCountdown?: number; onRefresh?: () => void
   /** Reemplaza "Actualiza en Ns" cuando el polling no puede seguir (ej. sesión vencida). */
   aviso?: ReactNode
+  /** Una línea discreta bajo la tabla, sin barra: arriba le quitaba el primer lugar al marcador (revisión LB Open, 10-dic). */
+  alPie?: boolean
 }) {
+  if (alPie && !aviso) {
+    return (
+      <div data-testid="refresco-al-pie" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px', marginTop: '16px', fontSize: '13px', color: 'var(--text-3)' }}>
+        <span>Se actualiza solo · en {countdown} s</span>
+        {onRefresh && (
+          <button
+            type="button"
+            onClick={onRefresh}
+            style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--brand-on-bg)', fontSize: '13px', fontWeight: 600, minHeight: '44px', padding: '0 8px' }}
+          >
+            Actualizar ahora
+          </button>
+        )}
+      </div>
+    )
+  }
   return (
     <div style={{ marginBottom: '16px' }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>

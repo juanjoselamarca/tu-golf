@@ -3,6 +3,11 @@ import { z } from 'zod'
 import { HCP_PCT_OPCIONES, esHcpPctValido } from '@/golf/core/playing-handicap'
 import { esPorcentajeDeEquipo } from '@/golf/formats/team-handicap'
 import { normalizarTeamConfig } from './team-config-legacy'
+import { CUPO_MAXIMO } from '@/lib/torneo/cupo-maximo'
+import { PRIMERA_SALIDA_RE } from '@/golf/torneo/salidas'
+
+/** «Primera salida»: «HH:MM» o null (sin elegir). Misma regla que el CHECK de `tournaments.first_tee_time`. */
+const firstTeeTimeSchema = z.string().regex(PRIMERA_SALIDA_RE).nullable().optional()
 
 /** Largo máximo de la descripción de un torneo. */
 export const DESCRIPCION_MAX = 500
@@ -70,7 +75,8 @@ export const stablefordConfigSchema = z.object({
 
 export const categoryConfigSchema = z.object({
   id: z.string(),
-  name: z.string().min(1),
+  // Solo espacios no es un nombre (sin `.trim()`: transformaría lo que el organizador va escribiendo).
+  name: z.string().min(1).refine((s) => s.trim().length > 0),
   handicap_min: z.number().nullable(),
   handicap_max: z.number().nullable(),
   gender: z.enum(['male', 'female', 'mixed']).nullable(),
@@ -84,6 +90,7 @@ export const roundConfigSchema = z.object({
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
   course_id: z.string().uuid().nullable(),
   hole_count: z.union([z.literal(9), z.literal(18)]),
+  hoyo_inicio: z.union([z.literal(1), z.literal(10)]).optional(),
   tee_assignment_mode: z.enum(['per_player', 'per_category', 'manual']),
   custom_si: z.record(z.string(), z.number().int().min(1).max(18)).optional(),
   notes: z.string().optional(),
@@ -97,7 +104,7 @@ export const registrationConfigSchema = z.object({
   mode: z.enum(['open_with_code', 'invite_only', 'club_members_only']),
   code: z.string().optional(),
   deadline: z.string().nullable().optional(),
-  max_players: z.number().int().positive().nullable().optional(),
+  max_players: z.number().int().positive().max(CUPO_MAXIMO).nullable().optional(),
 })
 
 export const prizeConfigSchema = z.object({
@@ -125,6 +132,7 @@ export const tournamentConfigSchema = z.object({
   modo: scoringModeSchema,
   use_handicap: z.boolean(),
   hcp_pct: hcpPctSchema.optional(),
+  first_tee_time: firstTeeTimeSchema,
   team_config: teamConfigSchema.optional(),
   match_play_config: matchPlayConfigSchema.optional(),
   stableford_config: stablefordConfigSchema.optional(),
@@ -157,6 +165,7 @@ export const tournamentConfigPartialSchema = z.object({
   modo: scoringModeSchema.optional(),
   use_handicap: z.boolean().optional(),
   hcp_pct: hcpPctSchema.optional(),
+  first_tee_time: firstTeeTimeSchema,
   team_config: teamConfigPartialSchema.optional(),
   match_play_config: matchPlayConfigSchema.partial().optional(),
   stableford_config: stablefordConfigSchema.partial().optional(),

@@ -19,16 +19,20 @@ export interface TournamentHeaderProps {
   modo: 'gross' | 'neto'
   /** Vista pública "solo bruto": ver `TorneoHeader.clasificacionBruta`. */
   clasificacionBruta?: boolean
+  /** Stableford con tabla propia: ver `TorneoHeader.puntosPropios`. */
+  puntosPropios?: boolean
   /** Status + fechas: el estado que se muestra sale de `estadoDelTorneo`. */
   torneo: TorneoConFechas
   dateDisplay: string
   coverImageUrl: string | null
   codigo: string | null
   slug: string
+  /** Torneo de un evento (inscribe el comité, `inscribeElComite`): por jugar dice «Por jugar», no «Inscripciones abiertas». */
+  inscribeElComite?: boolean
 }
 
 export function TournamentHeader(props: TournamentHeaderProps) {
-  const { tournamentName, courseName, totalHoyos, format, modo, clasificacionBruta, torneo, dateDisplay, coverImageUrl, codigo, slug } = props
+  const { tournamentName, courseName, totalHoyos, format, modo, clasificacionBruta, puntosPropios, torneo, dateDisplay, coverImageUrl, codigo, slug } = props
 
   return (
     <div style={{ maxWidth: '1080px', margin: '0 auto', padding: '16px 16px 0' }}>
@@ -106,13 +110,14 @@ export function TournamentHeader(props: TournamentHeaderProps) {
         format={format}
         modo={modo}
         clasificacionBruta={clasificacionBruta}
+        puntosPropios={puntosPropios}
         torneo={torneo}
         courseName={courseName}
         holeCount={totalHoyos}
         dateStr={dateDisplay}
         audience="player"
         vista="ficha"
-        right={<TournamentShareButton slug={slug} tournamentName={tournamentName} estadoTexto={badgeDelTorneo(torneo, new Date(), 'player', 'ficha').label} />}
+        right={<TournamentShareButton slug={slug} tournamentName={tournamentName} estadoTexto={badgeDelTorneo(torneo, new Date(), 'player', 'ficha', { inscribeElComite: props.inscribeElComite }).label} />}
       />
 
       {codigo && (

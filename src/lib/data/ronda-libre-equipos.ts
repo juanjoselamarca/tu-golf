@@ -32,6 +32,8 @@ export interface RondaNuevaParaEquipos {
   formato: string
   courseId: string | null
   holes: number
+  /** Hoyo de salida (`hoyo_inicio`): en 9 hoyos por el 10 el de juego se mide con la vuelta. */
+  hoyoInicio: number | null
   recorridos: string[] | null
 }
 
@@ -61,7 +63,9 @@ export async function handicapsDeEquipoDeRondaNueva(
   const catalogo = ronda.courseId
     ? ((await fetchHoyosDeLaRonda(supabase, ronda.courseId, ronda.recorridos, 'numero, par, stroke_index, recorrido')) as unknown as HoyoDeCatalogoEnVivo[])
     : []
-  const parDe = (hoyos: number) => parYSiDeLaRonda(catalogo, hoyos).parTotal
+  // El de juego (los hoyos de la ronda) parte en su hoyo de salida; el completo (18) parte en el 1.
+  const inicioDe = (hoyos: number) => (hoyos === ronda.holes ? ronda.hoyoInicio : 1)
+  const parDe = (hoyos: number) => parYSiDeLaRonda(catalogo, hoyos, inicioDe(hoyos)).parTotal
 
   const cache = new Map<string, Promise<CourseData | null>>()
   const courseData = (tee: string, hoyos: number): Promise<CourseData | null> => {
@@ -70,7 +74,7 @@ export async function handicapsDeEquipoDeRondaNueva(
       cache.set(
         clave,
         ronda.courseId
-          ? resolverCourseData(supabase, ronda.courseId, tee, hoyos, parDe(hoyos), ronda.recorridos)
+          ? resolverCourseData(supabase, ronda.courseId, tee, hoyos, parDe(hoyos), ronda.recorridos, { hoyoInicio: inicioDe(hoyos) })
           : Promise.resolve(null),
       )
     }

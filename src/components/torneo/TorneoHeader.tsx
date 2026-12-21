@@ -16,21 +16,26 @@
 
 import type { ReactNode } from 'react'
 import { getFormat, KNOWN_FORMAT_KEYS } from '@/golf/formats'
+import { sufijoDeModalidad } from '@/golf/core/rules'
 import { COPY_CLASIFICACION_BRUTA } from '@/lib/vista-publica-copy'
+import { COPY_PUNTOS_PROPIOS } from '@/golf/formats/tabla-stableford'
 import { badgeDelTorneo } from '@/golf/tournament-status'
 import type { StatusAudience, VistaDelBadge } from '@/golf/tournament-status'
 import type { TorneoConFechas } from '@/golf/tournament-live-status'
 
 /** CSS keyframes para el punto pulsante del badge "En vivo". Inyectado inline
  *  para no depender de globals.css ni de Tailwind @keyframes. */
+// El punto late solo si el sistema no pide menos movimiento (WCAG 2.3.3): quieto sigue diciendo «en vivo».
 const LIVE_PULSE_KEYFRAMES = `
 @keyframes statusLivePulse {
   0%, 100% { opacity: 1; transform: scale(1); }
   50% { opacity: 0.4; transform: scale(0.85); }
 }
+@media (prefers-reduced-motion: no-preference) {
+  .status-live-dot { animation: statusLivePulse 2s ease-in-out infinite; }
+}
 `
 
-const MODO_LABEL: Record<'gross' | 'neto', string> = { gross: 'Bruto', neto: 'Neto' }
 
 export interface TorneoHeaderProps {
   name: string
@@ -50,12 +55,16 @@ export interface TorneoHeaderProps {
   vista?: VistaDelBadge
   /** Slot opcional a la derecha (acciones). En vivo suele ir el chip solo. */
   right?: ReactNode
+  /** Own row under the meta, for an action as wide as its text; told whether the header is the navy one. */
+  footer?: (onDark: boolean) => ReactNode
   /**
    * Vista pública "solo bruto" (torneo neto, visor sin sesión): en vez de
    * "<Formato> Neto" dice "<Formato> · Clasificación bruta". El formato es el REAL
    * del torneo; lo que cambia es la clasificación que se muestra.
    */
   clasificacionBruta?: boolean
+  /** Stableford con tabla propia (`juegaConPuntosPropios`): la modalidad suma «· puntos propios». */
+  puntosPropios?: boolean
 }
 
 function metaLine(p: TorneoHeaderProps): string {
@@ -68,14 +77,16 @@ function metaLine(p: TorneoHeaderProps): string {
     p.holeCount ? `${p.holeCount} hoyos` : null,
     ...(p.clasificacionBruta
       ? [formatName, COPY_CLASIFICACION_BRUTA]
-      : [`${formatName} ${MODO_LABEL[p.modo]}`.trim()]),
+      : [[formatName, sufijoDeModalidad(p.format, p.modo)].filter(Boolean).join(' ')]),
+    p.puntosPropios ? COPY_PUNTOS_PROPIOS : null,
     p.dateStr || null,
   ].filter(Boolean).join('  ·  ')
 }
 
-/** Chip de estado canónico. `onDark` fuerza el verde brillante sobre el navy
- *  (los tokens `--status-*` están calibrados para superficies claras). */
-function StatusChip({ label, bg, fg, tone, onDark }: { label: string; bg: string; fg: string; tone: string; onDark?: boolean }) {
+/** Chip de estado canónico (cabecera del torneo y portada del evento). `onDark` fuerza el verde brillante sobre el navy
+ *  (los tokens `--status-*` están calibrados para superficies claras). En vivo va con punto y en mayúsculas
+ *  («● EN VIVO», como la píldora de la ronda activa `LiveBadge` y el diseño v26 · 1); el texto del DOM no cambia. */
+export function StatusChip({ label, bg, fg, tone, onDark }: { label: string; bg: string; fg: string; tone: string; onDark?: boolean }) {
   const liveDark = onDark && tone === 'live'
   return (
     <span
@@ -84,6 +95,7 @@ function StatusChip({ label, bg, fg, tone, onDark }: { label: string; bg: string
         padding: '5px 11px', borderRadius: '999px',
         fontSize: '12px', fontWeight: 700, letterSpacing: '0.06em',
         fontFamily: "var(--font-dm-sans, 'DM Sans', sans-serif)",
+        textTransform: tone === 'live' ? 'uppercase' : undefined,
         background: liveDark ? 'rgba(74,222,128,0.14)' : bg,
         color: liveDark ? '#4ade80' : fg,
       }}
@@ -91,10 +103,7 @@ function StatusChip({ label, bg, fg, tone, onDark }: { label: string; bg: string
       {tone === 'live' && (
         <>
           <style>{LIVE_PULSE_KEYFRAMES}</style>
-          <span style={{
-            width: '7px', height: '7px', borderRadius: '50%', background: 'currentColor',
-            animation: 'statusLivePulse 2s ease-in-out infinite',
-          }} />
+          <span className="status-live-dot" style={{ width: '7px', height: '7px', borderRadius: '50%', background: 'currentColor' }} />
         </>
       )}
       {label}
@@ -103,7 +112,7 @@ function StatusChip({ label, bg, fg, tone, onDark }: { label: string; bg: string
 }
 
 export function TorneoHeader(props: TorneoHeaderProps) {
-  const { name, torneo, audience = 'player', vista = 'lista', note, right } = props
+  const { name, torneo, audience = 'player', vista = 'lista', note, right, footer } = props
   // Una sola regla para el chip y para navy vs claro: un torneo in_progress pero
   // pasado de fecha no puede verse "en vivo" en un lado y cerrado en otro.
   const badge = badgeDelTorneo(torneo, new Date(), audience, vista)
@@ -138,6 +147,7 @@ export function TorneoHeader(props: TorneoHeaderProps) {
         </div>
         {meta && <div style={{ marginTop: '12px', fontSize: '13px', color: 'rgba(255,255,255,0.66)' }}>{meta}</div>}
         {note && <div style={{ marginTop: '6px', fontSize: '12px', color: 'rgba(255,255,255,0.56)' }}>{note}</div>}
+        {footer && <div className="flex empty:hidden" style={{ marginTop: '14px' }}>{footer(true)}</div>}
       </section>
     )
   }
@@ -162,6 +172,7 @@ export function TorneoHeader(props: TorneoHeaderProps) {
       <div style={{ height: '2px', width: '40px', background: 'var(--brand-gold)', borderRadius: '2px', margin: '14px 0 0' }} />
       {meta && <div style={{ marginTop: '12px', fontSize: '13.5px', color: 'var(--text-2)' }}>{meta}</div>}
       {note && <div style={{ marginTop: '6px', fontSize: '12px', color: 'var(--text-3)' }}>{note}</div>}
+      {footer && <div className="flex empty:hidden" style={{ marginTop: '14px' }}>{footer(false)}</div>}
     </section>
   )
 }

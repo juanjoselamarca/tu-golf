@@ -4,9 +4,10 @@ import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { Check } from '@/components/icons'
 import { useShare } from '@/components/share/useShare'
-import { buildLiveShare, buildRoundInviteShare, buildFollowTournamentShare, buildTeamScorerShare } from '@/golf/share/payload'
+import { buildLiveShare, buildRoundInviteShare, buildFollowTournamentShare, buildTeamScorerShare, urlDelScorerDeGrupo } from '@/golf/share/payload'
 import type { SharePayload } from '@/golf/share/types'
 import { SITE_URL } from '@/lib/site-url'
+import { rutaDeLaFichaDelTorneo } from '@/golf/torneo/entrada-del-evento'
 
 /**
  * Qué se comparte: el mensaje completo (texto + link) de cada invitación, armado con los builders de
@@ -32,16 +33,16 @@ export function enlacesDeRondaLibre(
 ): EnlacesDeLaRonda {
   const url = `${SITE_URL}/ronda-libre/${codigo}`
   const seguir = buildLiveShare({ url })
-  if (unCelularPorEquipo) return { anotar: buildTeamScorerShare({ url: `${url}/score-grupo` }), seguir }
+  if (unCelularPorEquipo) return { anotar: buildTeamScorerShare({ url: urlDelScorerDeGrupo(codigo) }), seguir }
   return conJugar ? { jugar: buildRoundInviteShare({ url: `${url}/score` }), seguir } : { seguir }
 }
 
 /**
- * Un torneo se invita a seguir por su página pública (`/torneo/<slug>`): `/en-vivo` pide sesión (cuenta
- * gratis basta), y quien recibe el link por WhatsApp sin cuenta se toparía con el login.
+ * Un torneo se invita a seguir por su ficha pública (`/torneo/<slug>`), que lleva al en vivo. `/en-vivo` también es
+ * público (sin sesión arma la vista del anónimo); la ficha sigue siendo la entrada del link.
  */
 export function enlacesDeTorneo(slug: string, nombre: string): EnlacesDeLaRonda {
-  return { seguir: buildFollowTournamentShare({ tournamentName: nombre, url: `${SITE_URL}/torneo/${slug}` }) }
+  return { seguir: buildFollowTournamentShare({ tournamentName: nombre, url: `${SITE_URL}${rutaDeLaFichaDelTorneo(slug)}` }) }
 }
 
 type Destino = 'anotar' | 'jugar' | 'seguir'

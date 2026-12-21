@@ -7,11 +7,22 @@
 
 import { createClient } from '@/lib/supabase'
 import { captureError } from '@/lib/error-tracking'
+import { canchaCanonica, type CanchaCanonica } from '@/lib/data/courses'
+import { teesQueOfreceLaRondaLibre, type TeeDeLaRondaLibre } from '@/lib/data/course-tees'
+import { sinRojoDeVarones, teeNoExisteParaElGenero } from '@/golf/courses/tee-solo-damas'
+import { TEE_SUGERIDO_POR_DEFECTO } from '@/golf/courses/tees-de-recorridos'
+import { leerGeneroDelPerfil } from '@/lib/data/perfil'
+import { fichaDelGenero, normalizeGender, type CourseGender } from '@/golf/courses/gender-variant'
+import { ordenarPorColor } from '@/golf/courses/opciones-de-tee'
 import { esEquipoDeClub, type HandicapOrigen } from '@/golf/ronda-libre/equipos-de-club'
+import { esFormatoSkins, type ConfigSkins } from '@/golf/formats/skins'
+import { leerReglasSkins } from '@/golf/ronda-libre/skins-del-scorer'
 
 export interface PerfilCreador {
   nombre: string
   indice: number | null
+  /** `profiles.genero`: el asistente no le sugiere a un varón un tee que no existe para él (`teeSugerido`). */
+  genero: string | null
 }
 
 export interface RondaReciente {
@@ -28,6 +39,12 @@ export interface RondaReciente {
    * lo fue. Solo los nombres: el hándicap del club no se repite (cambia de un torneo a otro).
    */
   equiposDeClub: string[] | null
+  /**
+   * Las reglas de un Skins (modo, pozo, empate del último hoyo, validación y puntos especiales), para repetirlo igual
+   * entre los mismos amigos; `null` si la ronda no fue un Skins o sus reglas no se pueden leer. Los ids de los
+   * jugadores no se repiten: la ronda nueva los asigna al crear.
+   */
+  skins: ConfigSkins | null
 }
 
 /** Un jugador de una ronda anterior, con lo que hace falta para volver a sumarlo sin retipear. */
@@ -62,12 +79,7 @@ export interface CourseDetails {
   has_holes: boolean
 }
 
-export interface CourseTee {
-  nombre: string
-  yardaje_total: number | null
-  rating: number | null
-  slope: number | null
-}
+export type CourseTee = TeeDeLaRondaLibre
 
 /** Todo lo que el asistente necesita saber de una cancha, en una sola pasada. */
 export interface SetupDeCancha {
@@ -89,13 +101,14 @@ export async function fetchPerfilCreador(
   const supabase = createClient()
   const { data } = await supabase
     .from('profiles')
-    .select('name, indice')
+    .select('name, indice, genero')
     .eq('id', userId)
     .single()
 
   return {
     nombre: data?.name || fallback,
     indice: data?.indice ?? null,
+    genero: (data?.genero as string | null | undefined) ?? null,
   }
 }
 
@@ -118,6 +131,23 @@ interface FilaDeJugadorReciente {
 }
 
 /**
+ * El id de cancha con que se repite una ronda: el mismo si sigue vigente; si se redirigió, la ficha canónica o su
+ * hermana del género del creador (sin género, la canónica: la VARONES); si no lleva a ninguna ficha vigente, null
+ * (la cancha queda por nombre, como una cancha libre). Si la base falló (`vigentes` null), el id como estaba.
+ */
+export function courseIdParaRepetir(
+  courseId: string | null,
+  vigentes: ReadonlyMap<string, CanchaCanonica> | null,
+  generoCreador: CourseGender | null,
+): string | null {
+  if (!courseId || !vigentes) return courseId
+  const r = vigentes.get(courseId)
+  if (!r) return null
+  if (!r.redirigida) return courseId
+  return fichaDelGenero(r.canonica, r.hermana, generoCreador).id
+}
+
+/**
  * Últimas rondas finalizadas del creador, para el atajo "jugar como la última vez".
  */
 export async function fetchRondasRecientes(
@@ -127,7 +157,7 @@ export async function fetchRondasRecientes(
   const supabase = createClient()
   const { data, error } = await supabase
     .from('rondas_libres')
-    .select('course_name, course_id, tees, holes, formato_juego, modo_juego, fecha, ronda_libre_jugadores(nombre, user_id, handicap, tees), ronda_equipos(nombre, handicap_origen)')
+    .select('course_name, course_id, tees, holes, formato_juego, modo_juego, reglas_juego, fecha, ronda_libre_jugadores(nombre, user_id, handicap, tees), ronda_equipos(nombre, handicap_origen)')
     .eq('creador_id', userId)
     .eq('estado', 'finalizada')
     .order('fecha', { ascending: false })
@@ -145,10 +175,20 @@ export async function fetchRondasRecientes(
   }
   if (!data) return []
 
+  // La cancha de una ronda vieja puede estar archivada (LB-21: la manual de Los Leones, La Dehesa y Lomas redirige
+  // a la FedeGolf): repetirla debe abrir la ficha vigente, la del género del creador.
+  const [vigentes, genero] = await Promise.all([
+    canchaCanonica(supabase, data.map(r => r.course_id).filter((id): id is string => !!id)),
+    leerGeneroDelPerfil(supabase, userId),
+  ])
+
+  // Repetir es un tee HEREDADO: el rojo no se le vuelve a poner a un creador varón (el rojo es solo de damas,
+  // `tee-solo-damas.ts`); si lo quiere, lo elige de nuevo («Rojo · Damas»).
+  const sinRojoHeredado = (tee: string | null) => (teeNoExisteParaElGenero(tee, genero) ? null : tee)
   return data.map(r => ({
     course_name: r.course_name,
-    course_id: r.course_id,
-    tees: r.tees,
+    course_id: courseIdParaRepetir(r.course_id, vigentes, normalizeGender(genero)),
+    tees: sinRojoHeredado(r.tees) ?? TEE_SUGERIDO_POR_DEFECTO,
     holes: r.holes,
     formato_juego: r.formato_juego,
     modo_juego: r.modo_juego,
@@ -156,10 +196,11 @@ export async function fetchRondasRecientes(
     jugadores: (r.ronda_libre_jugadores as FilaDeJugadorReciente[] | null ?? []).map(j => ({
       nombre: j.nombre,
       handicap: j.handicap == null ? null : Number(j.handicap),
-      tees: j.tees || null,
+      tees: j.user_id === userId ? sinRojoHeredado(j.tees || null) : j.tees || null,
       esCreador: j.user_id === userId,
     })),
     equiposDeClub: equiposDeClubDeLaRonda(r.ronda_equipos as FilaDeEquipoReciente[] | null),
+    skins: esFormatoSkins(r.formato_juego) ? (leerReglasSkins(r.reglas_juego)?.config ?? null) : null,
   }))
 }
 
@@ -171,20 +212,36 @@ export async function fetchRondasRecientes(
  * salvo que haya AL MENOS DOS recorridos jugables: con uno solo no hay nada que
  * elegir, y la UI de combinaciones no debe aparecer.
  */
+/** Los tees de una cancha, del más largo al más corto (la misma lista que ofrece el asistente). */
+function consultaDeTees(supabase: ReturnType<typeof createClient>, courseId: string) {
+  return supabase.from('course_tees').select('nombre, yardaje_total, rating, slope, genero').eq('course_id', courseId).order('yardaje_total', { ascending: false })
+}
+
+/** Solo los tees (Editar un Skins: cada jugador elige el suyo). Lanza si la lectura falla: quien llama ofrece reintentar. */
+export async function fetchTeesDeCancha(courseId: string): Promise<CourseTee[]> {
+  const supabase = createClient()
+  const { data, error } = await consultaDeTees(supabase, courseId)
+  if (error) throw error
+  return ordenarPorColor(await teesQueOfreceLaRondaLibre(supabase, courseId, (data as CourseTee[] | null) ?? []))
+}
+
 export async function fetchSetupDeCancha(courseId: string): Promise<SetupDeCancha> {
   const supabase = createClient()
 
   const [
     { data: course },
     { count: holeCount },
-    { data: tees },
+    { data: tees, error: errorDeTees },
     { data: children },
   ] = await Promise.all([
     supabase.from('courses').select('par_total, course_rating, slope_rating').eq('id', courseId).single(),
     supabase.from('course_holes').select('*', { count: 'exact', head: true }).eq('course_id', courseId),
-    supabase.from('course_tees').select('nombre, yardaje_total, rating, slope').eq('course_id', courseId).order('yardaje_total', { ascending: false }),
+    consultaDeTees(supabase, courseId),
     supabase.from('courses').select('id, loop_nombre, par_total').eq('parent_id', courseId).order('loop_nombre'),
   ])
+  // Sin los tees de la cancha no se puede seguir: el asistente caería a los genéricos, que son para una cancha que de
+  // verdad no publica tees. Quien llama (`useSetupDeCancha`) muestra el error con «Reintentar».
+  if (errorDeTees) throw errorDeTees
 
   const details: CourseDetails | null = course
     ? {
@@ -199,7 +256,16 @@ export async function fetchSetupDeCancha(courseId: string): Promise<SetupDeCanch
     ? await loopsDesdeHijos(courseId, children as HijoDeCancha[])
     : await loopsDesdeHoyos(courseId)
 
-  return { details, tees: (tees as CourseTee[]) || [], loops }
+  const propios = (tees as CourseTee[] | null) ?? []
+  let elegibles: CourseTee[]
+  try {
+    elegibles = await teesQueOfreceLaRondaLibre(supabase, courseId, propios)
+  } catch (err) {
+    // Sin la carta hermana igual se juega: los tees propios (sin el rojo de varones); solo falta «Rojo · Damas».
+    await captureError(err, { context: 'ronda-libre.nueva.rojo-de-damas', level: 'warning', meta: { courseId } })
+    elegibles = sinRojoDeVarones(propios)
+  }
+  return { details, tees: ordenarPorColor(elegibles), loops }
 }
 
 /** Modelo actual: cada recorrido es una fila hija de `courses`. */
