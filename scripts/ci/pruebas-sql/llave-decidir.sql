@@ -329,7 +329,7 @@ BEGIN
 
   -- J3 se retira con un golpe ya anotado: retiro, J2 pasa a la final.
   UPDATE public.ronda_libre_jugadores SET scores = '{"1":4}' WHERE id = 'f4b10000-0000-4000-8000-000000000221';
-  UPDATE public.players SET status = 'disqualified' WHERE id = 'c4b00000-0000-4000-8000-000000000023';
+  UPDATE public.players SET status = 'withdrawn' WHERE id = 'c4b00000-0000-4000-8000-000000000023';
   v := public.adjudicar_por_retiro('f4b00000-0000-4000-8000-000000000021', 'c4b00000-0000-4000-8000-000000000023');
   IF NOT (v->>'adjudicado')::boolean OR v->>'decision' IS DISTINCT FROM 'retiro'
      OR NOT EXISTS (SELECT 1 FROM public.tournament_bracket_matches WHERE id = 'f4b00000-0000-4000-8000-000000000029'
@@ -343,8 +343,8 @@ BEGIN
   END IF;
   RAISE NOTICE 'OK retiro repetido -> decidido';
 
-  -- Final: J1 retirado (esperaba) y ahora J2 también: los dos, lo decide el comité.
-  UPDATE public.players SET status = 'withdrawn' WHERE id = 'c4b00000-0000-4000-8000-000000000022';
+  -- Final: J1 retirado (esperaba) y ahora J2 descalificado (DQ cuenta igual que WD): los dos, lo decide el comité.
+  UPDATE public.players SET status = 'disqualified' WHERE id = 'c4b00000-0000-4000-8000-000000000022';
   v := public.adjudicar_por_retiro('f4b00000-0000-4000-8000-000000000029', 'c4b00000-0000-4000-8000-000000000021');
   IF (v->>'adjudicado')::boolean OR v->>'motivo' IS DISTINCT FROM 'los-dos' THEN
     RAISE EXCEPTION 'FALLA: adjudicó un cruce con los dos retirados (%)', v;
@@ -367,12 +367,21 @@ BEGIN
   END IF;
   RAISE NOTICE 'OK deshacer con el jugador todavía retirado -> retirado';
 END $$;
--- Vuelven a competir J4 y J3 (como postgres: el guarda `aprobar_en_juego` corta a service_role; la app deshace el WD
--- con service_role y hoy ese guarda lo bloquea en todo torneo empezado, hallazgo anotado aparte).
-RESET ROLE;
-UPDATE public.players SET status = 'approved'
- WHERE id IN ('c4b00000-0000-4000-8000-000000000024', 'c4b00000-0000-4000-8000-000000000023');
-SET LOCAL ROLE service_role;
+-- Vuelven a competir J4 y J3 por el MISMO camino que la app (service_role → RPC `deshacer_retiro`, exenta del guarda
+-- `aprobar_en_juego`); después, como en player-status-actions, se deshace la adjudicación automática.
+DO $$
+DECLARE n integer;
+BEGIN
+  -- En una variable: el orden de evaluación de un OR no está garantizado (el EXISTS podría mirar antes).
+  n := public.deshacer_retiro('d4b00000-0000-4000-8000-000000000002',
+         ARRAY['c4b00000-0000-4000-8000-000000000024', 'c4b00000-0000-4000-8000-000000000023']::uuid[], NULL);
+  IF n <> 2
+     OR EXISTS (SELECT 1 FROM public.players WHERE id IN ('c4b00000-0000-4000-8000-000000000024', 'c4b00000-0000-4000-8000-000000000023')
+                AND status <> 'approved') THEN
+    RAISE EXCEPTION 'FALLA: deshacer_retiro no devolvió a J4 y J3 a competir';
+  END IF;
+  RAISE NOTICE 'OK deshacer_retiro (service_role) con la llave en juego -> aprobados';
+END $$;
 DO $$
 DECLARE v jsonb;
 BEGIN
