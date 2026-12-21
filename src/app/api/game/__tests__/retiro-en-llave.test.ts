@@ -12,14 +12,23 @@ vi.mock('@/lib/data/tournaments/llave-decidir', () => ({
   deshacerAdjudicacionesPorRetiro: (...a: unknown[]) => mockDeshacerPorRetiro(...a),
 }))
 
+vi.mock('@/lib/data/tournaments/tope-del-equipo-al-volver', () => ({ leerTopeDelEquipoAlVolver: vi.fn(async () => null) }))
+
 import { disqualifyPlayer, reinstatePlayer, withdrawPlayer } from '../player-status-actions'
 import type { TournamentAccess } from '@/lib/data/tournaments/access'
 
 let bracketMode: string | null
 let sinColumna: boolean
 let lecturas: string[]
+/** Orden de lo que pasa en el deshacer: la RPC `deshacer_retiro` y después lo de la llave. */
+let orden: string[]
+let errorDeLaRpc: { code: string; message: string; hint?: string } | null
 function svcFalso() {
   return {
+    rpc: vi.fn(async (nombre: string) => {
+      orden.push(nombre)
+      return { data: errorDeLaRpc ? null : 1, error: errorDeLaRpc }
+    }),
     from: (tabla: string) => ({
       select: (columnas: string) => ({
         in: () => ({
@@ -44,8 +53,13 @@ beforeEach(() => {
   bracketMode = 'single_elimination'
   sinColumna = false
   lecturas = []
+  orden = []
+  errorDeLaRpc = null
   mockReconciliar.mockReset().mockResolvedValue({ ok: true })
-  mockDeshacerPorRetiro.mockReset().mockResolvedValue({ deshechas: 0, alComite: 0 })
+  mockDeshacerPorRetiro.mockReset().mockImplementation(async () => {
+    orden.push('deshacerAdjudicacionesPorRetiro')
+    return { deshechas: 0, alComite: 0 }
+  })
 })
 
 describe('retiro con llave de match play', () => {
@@ -60,11 +74,15 @@ describe('retiro con llave de match play', () => {
     expect(mockReconciliar).toHaveBeenCalledTimes(1)
   })
 
-  it('deshacer el WD deshace la adjudicación automática de ese retiro y pone al día la llave', async () => {
-    mockDeshacerPorRetiro.mockResolvedValue({ deshechas: 1, alComite: 0 })
+  it('deshacer el WD: primero la RPC deshacer_retiro, DESPUÉS deshace la adjudicación automática y pone al día la llave', async () => {
+    mockDeshacerPorRetiro.mockImplementation(async () => {
+      orden.push('deshacerAdjudicacionesPorRetiro')
+      return { deshechas: 1, alComite: 0 }
+    })
     const res = await reinstatePlayer(svcFalso(), 'org', 'T1', org, 'in_progress', { player_id: 'p1' })
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ success: true, status: 'approved' })
+    expect(orden).toEqual(['deshacer_retiro', 'deshacerAdjudicacionesPorRetiro'])
     expect(mockDeshacerPorRetiro).toHaveBeenCalledWith(expect.anything(), 'T1', ['p1'])
     expect(mockReconciliar).toHaveBeenCalledWith(expect.anything(), 'T1')
   })
@@ -82,10 +100,26 @@ describe('retiro con llave de match play', () => {
     expect(await res.json()).toEqual({ success: true, status: 'approved', aviso: 'aviso-llave' })
   })
 
-  it('deshacer el WD sin llave → ni lo intenta', async () => {
+  it('deshacer el WD sin llave → solo la RPC, la respuesta de siempre', async () => {
     bracketMode = null
-    await reinstatePlayer(svcFalso(), 'org', 'T1', org, 'in_progress', { player_id: 'p1' })
+    const res = await reinstatePlayer(svcFalso(), 'org', 'T1', org, 'in_progress', { player_id: 'p1' })
+    expect(await res.json()).toEqual({ success: true, status: 'approved' })
+    expect(orden).toEqual(['deshacer_retiro'])
     expect(mockDeshacerPorRetiro).not.toHaveBeenCalled()
+    expect(mockReconciliar).not.toHaveBeenCalled()
+  })
+
+  it('la RPC deshacer_retiro rechaza (P0003) → 409 y la llave no se toca', async () => {
+    errorDeLaRpc = { code: 'P0003', message: 'x', hint: 'sin_tarjeta' }
+    const res = await reinstatePlayer(svcFalso(), 'org', 'T1', org, 'in_progress', { player_id: 'p1' })
+    expect(res.status).toBe(409)
+    expect(mockDeshacerPorRetiro).not.toHaveBeenCalled()
+    expect(mockReconciliar).not.toHaveBeenCalled()
+  })
+
+  it('torneo sin empezar → deshacer el WD no mira la llave', async () => {
+    await reinstatePlayer(svcFalso(), 'org', 'T1', org, 'open', { player_id: 'p1' })
+    expect(orden).toEqual(['deshacer_retiro'])
   })
 
   it('torneo sin empezar → no reconcilia (no hay cruces en juego)', async () => {
