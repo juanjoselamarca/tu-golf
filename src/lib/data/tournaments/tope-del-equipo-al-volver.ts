@@ -9,7 +9,8 @@
  * null = sin tope que mirar: formato individual, sin grupo (la RPC responde sin_tarjeta en juego) o grupo sin tarjeta
  * (antes del inicio la RPC no mira cupos). Si los ids estuvieran en grupos distintos (la ruta manda la pareja, que
  * comparte grupo), se usa el tope del grupo del primero: el tamaño de equipo es uno por torneo; solo el trío varía.
- * Un error de lectura LANZA (la ruta responde 503, reintentable).
+ * Un error de lectura LANZA (la ruta responde 503, reintentable). También lanza, como colocar, si es formato de equipo,
+ * el grupo tiene tarjeta y no hay política con tope: falla cerrado en vez de dejarlo volver sin mirar el equipo.
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { isTeamFormat, resolveFormatoJuego } from '@/golf/formats'
@@ -45,5 +46,8 @@ export async function leerTopeDelEquipoAlVolver(
   const conteo = await trioDelDestino(svc, t, grupoId, playerIds[0])
   const trio = conteo ? { ...conteo, aprobados: conteo.aprobados + playerIds.length - 1 } : null
   const politica = politicaDeColocar(formato, tamanoDelEquipoEnJuego(t.team_config, { handicapComite: numeroONull(g.handicap_comite) }, trio))
-  return politica?.jugadores_por_equipo?.max ?? null
+  // Falla cerrado, como colocar (`formato-desconocido`): formato de equipo con tarjeta y sin política no es «sin tope».
+  const max = politica?.jugadores_por_equipo?.max
+  if (max == null) throw new Error(`deshacer «Se retiró»: sin tope de equipo para el formato ${formato}`)
+  return max
 }

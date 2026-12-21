@@ -1,5 +1,13 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { leerTopeDelEquipoAlVolver } from './tope-del-equipo-al-volver'
+
+// Para forzar «formato de equipo sin política» (lo que colocar rechaza como `formato-desconocido`).
+const sinPolitica = vi.hoisted(() => ({ activo: false }))
+vi.mock('@/golf/torneo/gestion-en-juego', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@/golf/torneo/gestion-en-juego')>()
+  return { ...real, politicaDeColocar: (...a: Parameters<typeof real.politicaDeColocar>) => (sinPolitica.activo ? null : real.politicaDeColocar(...a)) }
+})
+afterEach(() => { sinPolitica.activo = false })
 
 type Tablas = Record<string, Array<Record<string, unknown>>>
 
@@ -78,6 +86,16 @@ describe('leerTopeDelEquipoAlVolver', () => {
     })
     expect(await leerTopeDelEquipoAlVolver(svcFalso(tablas(['w1'])).svc, T, ['w1'])).toBe(3)
     expect(await leerTopeDelEquipoAlVolver(svcFalso(tablas(['w1', 'w2'])).svc, T, ['w1', 'w2'])).toBe(2)
+  })
+
+  it('formato de equipo con tarjeta y sin política: lanza (falla cerrado, la ruta responde 503), no «sin tope»', async () => {
+    const { svc } = svcFalso({
+      tournaments: [torneo('best_ball', { size: 2 })],
+      tournament_group_players: [{ group_id: G, player_id: 'p1' }],
+      tournament_groups: [{ id: G, ronda_libre_id: 'R1', handicap_comite: null }],
+    })
+    sinPolitica.activo = true
+    await expect(leerTopeDelEquipoAlVolver(svc, T, ['p1'])).rejects.toThrow(/sin tope de equipo/)
   })
 
   it.each(['tournaments', 'tournament_group_players', 'tournament_groups'])('error al leer %s: lanza (la ruta responde 503)', async (tabla) => {

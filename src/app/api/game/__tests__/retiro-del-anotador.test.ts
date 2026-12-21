@@ -174,9 +174,8 @@ describe('retiro (WD) desde el scorer de torneo', () => {
     expect(updates).toHaveLength(0)
   })
   it.each([
-    ['sin_tarjeta', 'Asígnalo a un grupo desde el torneo para sumarlo.'],
+    ['sin_tarjeta', 'Ya no tiene tarjeta en juego, así que no se puede reincorporar.'],
     ['tarjeta_cerrada', 'La tarjeta de ese grupo ya está cerrada.'],
-    ['cupo_lleno', 'El torneo está lleno. Amplía el cupo para sumarlo.'],
     ['equipo_lleno', 'Ese equipo ya está completo.'],
     ['estado_cambio', 'El estado de un jugador cambió recién. Recarga la tarjeta y revisa.'],
     ['un_hint_nuevo', 'El estado de un jugador cambió recién. Recarga la tarjeta y revisa.'],

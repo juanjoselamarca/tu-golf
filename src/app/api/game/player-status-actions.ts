@@ -42,7 +42,7 @@ function idsDelCuerpo(body: Record<string, unknown>): string[] | null {
  *   compitiendo (`approved`): un DQ no se convierte en WD ni se re-escribe el WD que puso el organizador (409).
  * - DQ (disqualified): solo organizador.
  * - Deshacer el WD (reinstate): el organizador o el anotador de la tarjeta, NUNCA el propio jugador por ser él (si no,
- *   revertiría el WD del organizador o volvería sin pasar por el cupo). Exige que todos estén en WD (409 si no).
+ *   revertiría el WD del organizador o volvería sin pasar por el tope del equipo). Exige que todos estén en WD (409 si no).
  */
 async function setPlayerStatus(
   svc: Svc, userId: string, tournamentId: string,
@@ -115,18 +115,17 @@ async function setPlayerStatus(
 const MENSAJE_DESHACER: Record<string, string> = {
   torneo_cerrado: TORNEO_CERRADO,
   estado_cambio: ESTADO_CAMBIO_RECIEN,
-  sin_tarjeta: 'Asígnalo a un grupo desde el torneo para sumarlo.',
+  sin_tarjeta: 'Ya no tiene tarjeta en juego, así que no se puede reincorporar.',
   tarjeta_cerrada: mensajeDeMotivo('tarjeta-cerrada'),
-  cupo_lleno: mensajeDeMotivo('cupo-lleno'),
   equipo_lleno: mensajeDeMotivo('equipo-lleno'),
 }
 
 /**
  * WD → approved por la RPC `deshacer_retiro` (20261221130000), antes y después del inicio: un solo camino. Con el
  * torneo en juego el trigger `aprobar_en_juego` corta el UPDATE directo de service_role (era un 500 y el anotador
- * reintentaba sin fin); la RPC queda exenta, y en juego exige lo que exigiría colocar: su fila en la tarjeta, la
- * tarjeta abierta y lugar en el equipo y en el torneo. Todo o nada: si algo no se cumple, no escribe y responde
- * P0003 → 409 con el motivo.
+ * reintentaba sin fin); la RPC queda exenta, y en juego exige su tarjeta vigente (cerrada solo si la terminó) y lugar
+ * en el equipo (el mismo predicado que colocar). El cupo del torneo no se mira: ya ocupaba su lugar. Todo o nada: si
+ * algo no se cumple, no escribe y responde P0003 → 409 con el motivo.
  *
  * Orden de despliegue: el código llega a prod antes que la migración (`migraciones-prod` se aprueba después de
  * promover). Sin la RPC (`esFuncionInexistente`) se usa el UPDATE directo de antes: igual que hoy antes del inicio,
