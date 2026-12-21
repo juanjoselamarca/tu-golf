@@ -744,5 +744,24 @@ BEGIN
   RAISE NOTICE 'OK deshacer_retiro de quien perdió por retiro automático (sin grupo) -> aprobado';
 END $$;
 
+-- Ningún grupo con tarjeta (transitorio: la reconciliación soltó la última tarjeta sin juego antes de volver a
+-- armarla; al iniciar no pasa: el inicio no arranca con un grupo sin tarjeta). Sin grupos que anotar, la vigente es
+-- `rounds`: el bye que el inicio dejó con su tarjeta individual de la ronda 1 vuelve igual (no queda en 409).
+RESET ROLE;
+UPDATE public.tournament_groups SET ronda_libre_id = NULL WHERE tournament_id = 'd4b00000-0000-4000-8000-000000000004';
+UPDATE public.players SET status = 'withdrawn' WHERE id = 'c4b00000-0000-4000-8000-000000000041';
+INSERT INTO public.rounds (tournament_id, player_id, round_number, status) VALUES
+  ('d4b00000-0000-4000-8000-000000000004', 'c4b00000-0000-4000-8000-000000000041', 1, 'in_progress');
+SET LOCAL ROLE service_role;
+DO $$
+DECLARE n integer;
+BEGIN
+  n := public.deshacer_retiro('d4b00000-0000-4000-8000-000000000004', ARRAY['c4b00000-0000-4000-8000-000000000041']::uuid[], NULL);
+  IF n <> 1 OR (SELECT status FROM public.players WHERE id = 'c4b00000-0000-4000-8000-000000000041') IS DISTINCT FROM 'approved' THEN
+    RAISE EXCEPTION 'FALLA: sin grupos con tarjeta, el bye con su tarjeta de rounds no volvió';
+  END IF;
+  RAISE NOTICE 'OK sin grupos con tarjeta: el bye vuelve por su tarjeta de rounds';
+END $$;
+
 RESET ROLE;
 ROLLBACK;
