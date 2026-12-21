@@ -88,7 +88,7 @@ describe('fillMissingSubConfigs — post-merge defense (inbox 047ca225)', () => 
     const c = makeConfig({ format: 'match_play' })
     const paths = fillMissingSubConfigs(c)
     expect(c.match_play_config).toEqual({
-      bracket_mode: 'single_elimination',
+      bracket_mode: 'one_vs_one',
       extra_holes_on_tie: false,
     })
     expect(paths).toEqual([

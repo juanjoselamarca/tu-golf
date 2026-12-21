@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=Playfair+Display:wght@600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#fafaf7;--surface:#fff;--text:#1a1d24;--text2:#5a6573;--text3:#6B7280;
+  --brand:#C4992A;--brand-on:#8A6A16;--brand-light:#FDF6E3;--border:rgba(26,29,36,.12);--line:rgba(26,29,36,.08);
+  --ok:#1F7A4D;
+  --tee-negras:#1a1d24;--tee-azul:#1D4E89;--tee-blanco:#ffffff;--tee-rojo:#B3261E;--tee-dorado:#C4992A;
+  --pub:url('file:///C:/dev/tu-golf/public');
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#d9d6cf;font-family:'DM Sans',sans-serif;color:var(--text);padding:24px;display:flex;flex-direction:column;gap:32px}
+.board{display:flex;gap:24px;align-items:flex-start;background:#d9d6cf;padding:8px}
+.phone{width:390px;min-height:844px;background:var(--bg);position:relative;overflow:hidden;display:flex;flex-direction:column;border-radius:0}
+.num{font-variant-numeric:tabular-nums lining-nums}
+svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
+svg.i24{width:24px;height:24px}
+.top{height:56px;display:flex;align-items:center;justify-content:space-between;padding:0 16px;border-bottom:1px solid var(--line);background:var(--bg)}
+.wm{font-weight:700;font-size:18px}.wm b{color:var(--brand)}
+.av{width:36px;height:36px;border-radius:50%;background:var(--brand);color:#fff;font-weight:600;font-size:13px;display:grid;place-items:center}
+.h1{font-family:'Playfair Display',serif;font-weight:600;font-size:28px;line-height:1.15}
+.h2{font-size:18px;font-weight:600}
+.b16{font-size:16px}.s14{font-size:14px;color:var(--text2)}.c13{font-size:13px;font-weight:500}
+.pad{padding:0 16px}
+.foot{margin-top:auto;border-top:1px solid var(--line);background:var(--surface);padding:12px 16px 20px;display:flex;flex-direction:column;gap:10px;box-shadow:0 -6px 16px rgba(26,29,36,.06)}
+.btn{height:48px;border-radius:12px;font:600 16px 'DM Sans';display:flex;align-items:center;justify-content:center;gap:8px;border:none}
+.btn.pri{background:var(--brand);color:#1a1d24}
+.btn.sec{background:transparent;border:1px solid var(--border);color:var(--text)}
+.btn.dis{background:#e7e5df;color:#5a6573}
+.row{display:flex;align-items:center;gap:12px;min-height:56px;padding:8px 0;border-bottom:1px solid var(--line)}
+.row:last-child{border-bottom:none}
+.grow{flex:1;min-width:0}
+.chev{color:var(--text3)}
+.logo{width:40px;height:40px;border-radius:8px;background:#fff;border:1px solid var(--line);object-fit:contain;padding:3px;flex:none}
+.tee{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 10px;border-radius:8px;border:1px solid var(--border);font-size:13px;font-weight:500;background:var(--surface)}
+.dot{width:14px;height:14px;border-radius:50%;border:1px solid rgba(26,29,36,.35)}
+.done{color:var(--ok)}
+/* ===== A: barra segmentada nombrada ===== */
+.segbar{display:grid;grid-template-columns:repeat(5,1fr);gap:4px}
+.seg{display:flex;flex-direction:column;gap:6px}
+.seg i{height:6px;border-radius:3px;background:#e3e1da;display:block}
+.seg.ok i{background:var(--text)}
+.seg.cur i{background:var(--brand)}
+.seg span{font-size:13px;font-weight:500;color:var(--text3);display:flex;align-items:center;gap:3px}
+.seg.ok span{color:var(--text)}.seg.cur span{color:var(--brand-on);font-weight:600}
+.seg svg.i{width:14px;height:14px;stroke-width:2.25}
+.hero{height:168px;background:center/cover;position:relative}
+.hero .lg{position:absolute;left:16px;bottom:-24px;width:56px;height:56px;border-radius:12px;background:#fff;padding:5px;box-shadow:0 4px 12px rgba(0,0,0,.18)}
+.summ{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.ck{width:24px;height:24px;border-radius:50%;background:var(--text);color:#fff;display:grid;place-items:center;flex:none}
+.ck svg.i{width:14px;height:14px;stroke-width:2.5}
+.fmt{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.opt{border:1px solid var(--border);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px;background:var(--surface);min-height:112px}
+.opt.sel{border:2px solid var(--brand);padding:11px}
+.opt .pic{height:32px;color:var(--text)}
+.seg2{display:flex;border:1px solid var(--border);border-radius:12px;overflow:hidden;height:48px}
+.seg2 div{flex:1;display:grid;place-items:center;font-weight:600;font-size:16px;color:var(--text2)}
+.seg2 div+div{border-left:1px solid var(--border)}
+/* ===== B: checklist ===== */
+.prog{height:8px;border-radius:4px;background:#e3e1da;overflow:hidden}.prog i{display:block;height:100%;background:var(--text);border-radius:4px}
+.task{display:flex;gap:12px;align-items:flex-start;padding:14px 0;border-bottom:1px solid var(--line)}
+.st{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;flex:none;margin-top:1px}
+.st.ok{background:var(--text);color:#fff}.st.ok svg.i{width:16px;height:16px;stroke-width:2.5}
+.st.now{border:2px solid var(--brand);color:var(--brand-on);font-weight:700;font-size:13px}
+.st.todo{border:1.5px solid var(--border);color:var(--text3);font-size:13px;font-weight:600}
+.task.next{background:var(--brand-light);margin:0 -16px;padding:14px 16px;border-bottom:none;border-radius:0}
+.mini{height:36px;padding:0 14px;border-radius:12px;font:600 14px 'DM Sans';display:inline-flex;align-items:center;gap:6px;border:1px solid var(--border);background:var(--surface);color:var(--text)}
+.mini.pri{background:var(--brand);border-color:var(--brand)}
+.field{display:flex;flex-direction:column;gap:6px}
+.field label{font-size:14px;color:var(--text2)}
+.inp{height:52px;border:1px solid rgba(26,29,36,.35);border-radius:12px;background:var(--surface);display:flex;align-items:center;padding:0 14px;gap:10px;font-size:16px}
+.inp.focus{border:2px solid var(--brand);padding:0 13px}
+.inp .ph{color:var(--text3)}
+.cover{height:120px;background:center/cover;border-radius:16px;position:relative;overflow:hidden}
+/* ===== C: wizard ===== */
+.steps{display:flex;gap:6px;align-items:center}
+.steps i{flex:1;height:4px;border-radius:2px;background:#e3e1da}
+.steps i.ok{background:var(--text)}.steps i.cur{background:var(--brand)}
+.club{display:flex;align-items:center;gap:12px;padding:12px;border:1px solid var(--border);border-radius:16px;background:var(--surface)}
+.club.sel{border:2px solid var(--brand);padding:11px}
+.teesel{display:flex;flex-direction:column}
+.teerow{display:flex;align-items:center;gap:12px;min-height:56px;border-bottom:1px solid var(--line)}
+.teerow .dot{width:20px;height:20px}
+.big{border:1px solid var(--border);border-radius:16px;padding:14px;display:flex;gap:14px;align-items:flex-start;background:var(--surface)}
+.big.sel{border:2px solid var(--brand);padding:13px}
+.big .pic{width:56px;height:56px;border-radius:12px;background:var(--bg);display:grid;place-items:center;flex:none;color:var(--text)}
+.tag{font-size:13px;font-weight:500;color:var(--text2)}
+.cap{font:600 22px 'DM Sans';margin:0 0 8px 0}
+.lbl{font:600 22px 'DM Sans'}
+.boardtitle{font:700 20px 'DM Sans';color:#1a1d24;margin:0 0 4px 8px}
+.boardsub{font:400 15px 'DM Sans';color:#3d434d;margin:0 0 8px 8px;max-width:800px}
+
+.wiz{padding:16px 16px 0;display:flex;flex-direction:column;gap:8px}
+.wiz .lab{display:flex;justify-content:space-between;font-size:14px;color:var(--text2)}.wiz .lab b{color:var(--text);font-weight:600}
+.oblig{display:inline-flex;align-items:center;height:24px;padding:0 8px;border-radius:999px;font-size:13px;font-weight:600;background:var(--text);color:#fff}
+.opc{display:inline-flex;align-items:center;height:24px;padding:0 8px;border-radius:999px;font-size:13px;font-weight:600;border:1px solid var(--border);color:var(--text2)}
+.sect{display:flex;align-items:center;justify-content:space-between;margin-top:24px;margin-bottom:4px}
+.chipt{display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 14px;border-radius:12px;border:1px solid var(--border);background:var(--surface);font:600 14px 'DM Sans';color:var(--text)}
+.chipt.add{border-style:dashed;border-color:var(--brand-on);color:var(--brand-on)}
+.sw{width:48px;height:28px;border-radius:14px;background:#d4d2cc;position:relative;flex:none}.sw::after{content:'';position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff}
+.sw.on{background:var(--text)}.sw.on::after{left:23px}
+.ic{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;flex:none;color:var(--text);border:1px solid var(--line);background:var(--bg)}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:var(--surface);border-radius:16px 16px 0 0;box-shadow:0 -8px 24px rgba(0,0,0,.18);padding:8px 16px 24px}
+.grab{width:40px;height:4px;border-radius:2px;background:#d4d2cc;margin:4px auto 12px}
+.scrim{position:absolute;inset:0;background:rgba(7,13,24,.45)}
+.pill{display:inline-flex;align-items:center;height:24px;padding:0 8px;border-radius:999px;font-size:13px;font-weight:500}
+.pill.debe{background:#FBEAE8;color:#8C1D18}.pill.ok{background:#E6F2EC;color:#1F5C3E}
+.flow{display:grid;grid-template-columns:repeat(4,390px);gap:28px 24px;padding:8px}
+.cell{display:flex;flex-direction:column;gap:10px}
+.cap2{font:600 16px 'DM Sans';color:#1a1d24;display:flex;gap:8px;align-items:baseline}
+.cap2 span{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:#1a1d24;color:#fff;font-size:13px;flex:none}
+.capd{font:400 14px 'DM Sans';color:#3d434d;min-height:40px}
+.nuevo{font:600 13px 'DM Sans';color:#8A6A16}
+.phone{min-height:780px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:16px}
+:root{--copa-a:#1D4E89;--copa-b:#A1450F;--warn:#8C1D18;--warn-bg:#FBEAE8}
+.flow{grid-template-columns:repeat(4,390px)!important}
+.hd{display:flex;align-items:center;gap:12px;padding:16px 16px 0}
+.sec{display:flex;align-items:center;justify-content:space-between;margin:24px 0 4px}
+.sec .t{font-size:16px;font-weight:600;display:flex;align-items:center;gap:8px}
+.sec .k{font-size:14px;color:var(--text2)}
+.r{display:grid;grid-template-columns:28px 1fr 20px;column-gap:12px;align-items:center;min-height:64px;border-bottom:1px solid var(--line);padding:8px 0;box-sizing:border-box}
+.r.noS{grid-template-columns:1fr 20px}
+.r .t{font-size:16px;font-weight:500}.r .d{font-size:14px;color:var(--text2);margin-top:2px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.r .e{color:var(--text3);display:grid;place-items:center}
+.r.hot{background:var(--brand-light);margin:0 -16px;padding:8px 16px;border-bottom:none}
+.r.bad .d{color:var(--warn);font-weight:600}
+.s{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;box-sizing:border-box;font-size:13px;font-weight:700}
+.s.ok{background:var(--text);color:#fff}.s.wait{border:2px dashed #b9b6ae}.s.now{border:2px solid var(--brand);color:var(--brand-on)}.s.bad{background:var(--warn-bg);color:var(--warn)}
+.tag{font-size:12px;font-weight:600;color:var(--text2);border:1px solid var(--border);border-radius:6px;padding:0 6px;line-height:18px}
+.sq{width:12px;height:12px;border-radius:3px;display:inline-block;flex:none}
+.cardI{margin:16px 16px 0;padding:14px 16px;border:1px solid var(--border);border-radius:16px;background:var(--surface)}
+.bar{height:6px;border-radius:3px;background:#e7e5df;overflow:hidden;margin-top:10px}.bar i{display:block;height:100%;background:var(--brand)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.two .mini{justify-content:center;height:44px}
+.q{font-size:16px;font-weight:600;margin:24px 0 8px}
+.chips{display:grid;gap:8px}.chips.c2{grid-template-columns:1fr 1fr}.chips.c3{grid-template-columns:1fr 1fr 1fr}
+.ch{height:48px;border:1px solid var(--border);border-radius:12px;background:var(--surface);display:flex;align-items:center;justify-content:center;gap:6px;font-size:16px;box-sizing:border-box}
+.ch.sel{border:2px solid var(--brand);font-weight:600}.ch.off{color:#a3a09a;background:transparent;border-style:dashed}
+.seg2>div{flex:1;display:flex;align-items:center;justify-content:center;font-size:16px}.seg2>div.on{background:var(--text);color:#fff;font-weight:600}
+.help{font-size:14px;color:var(--text2);margin-top:8px}
+.fr{display:grid;grid-template-columns:22px 1fr;column-gap:12px;align-items:center;min-height:60px;border-bottom:1px solid var(--line)}
+.rad{width:22px;height:22px;border-radius:50%;border:2px solid #b9b6ae;box-sizing:border-box}.rad.on{border:7px solid var(--brand)}
+.fr .t{font-size:16px;font-weight:500}.fr .d{font-size:14px;color:var(--text2);margin-top:1px}
+.team{display:flex;align-items:center;gap:8px;font-weight:600;font-size:16px;margin-top:20px;padding-bottom:8px;border-bottom:2px solid}
+.pl{display:grid;grid-template-columns:1fr 104px 52px 40px;align-items:center;min-height:52px;border-bottom:1px solid var(--line);font-size:16px}
+.pl .n{text-align:right;font-variant-numeric:tabular-nums}
+.pl.h{min-height:28px;font-size:13px;color:var(--text2);border:none;margin-top:8px}
+.tee{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px;border-radius:15px;border:1px solid var(--border);font-size:14px;box-sizing:border-box;width:max-content}
+.tee.sug{border:1px dashed #8d8a83;color:var(--text2)}.tee.bad{border-color:var(--warn);color:var(--warn);font-weight:600}
+.dot{width:12px;height:12px;border-radius:50%;border:1px solid rgba(0,0,0,.3);display:inline-block;flex:none;box-sizing:border-box}
+.note{display:flex;gap:10px;align-items:flex-start;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:12px 14px;font-size:14px;color:var(--text2)}
+.note b{color:var(--text);font-weight:600}
+.note.bad{background:#FDF4F3;border-color:#F0C9C4}
+.m{display:grid;grid-template-columns:56px 1fr 36px;column-gap:8px;padding:12px 0;border-bottom:1px solid var(--line)}
+.m .h{font-weight:700;font-size:16px;font-variant-numeric:tabular-nums}
+.m .p{display:flex;align-items:center;gap:8px;font-size:16px;min-height:24px}
+.m .hc{text-align:right;font-weight:700;font-variant-numeric:tabular-nums;font-size:16px;line-height:24px}
+.m .x{grid-column:2/4;font-size:14px;color:var(--text2);margin-top:6px;display:flex;justify-content:space-between}
+.m .x b{color:var(--brand-on);font-weight:600}.m .x .w{color:var(--warn);font-weight:600}
+.kv{display:grid;grid-template-columns:104px 1fr;align-items:center;min-height:48px;border-bottom:1px solid var(--line);font-size:16px}
+.kv span:first-child{color:var(--text2);font-size:14px}.kv b{font-weight:600;display:flex;align-items:center;gap:6px}
+.sw{width:48px;height:28px;border-radius:14px;background:var(--brand);position:relative;flex:none}.sw:after{content:'';position:absolute;right:3px;top:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25)}
+.when{font-size:14px;color:var(--text2);text-align:center;display:flex;align-items:center;justify-content:center;gap:6px}
+.wl{font-size:14px;color:var(--text2)}.wl b{color:var(--text);font-weight:600}
+.btn.sec{background:var(--surface);border:1px solid rgba(26,29,36,.35);color:var(--text);justify-content:center;margin:0!important;height:48px!important;box-sizing:border-box}</style></head><body>
+<div class="boardtitle">Preparar un torneo · versión 4</div>
+<div class="boardsub">Vuelve el texto que explica; los íconos quedan solo donde se entienden solos (listo, falta, WhatsApp, agregar, recorrido). Todas las filas con la misma estructura: estado, qué es, qué falta o cuándo se hace. Obligatorio y opcional separados. Índices y HCP reales del LB Ryder con nombres ocultos; fechas y horas de ejemplo.</div>
+<div class="flow">
+<div class="cell"><div class="cap2"><span>1</span>Lo básico</div><div class="capd">Nombre, fecha y primera salida. Copiar un torneo anterior queda abajo, como link.</div><div id="f1"><div class="phone"><div class="top"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7M19 12H5"/></svg><div class="b16" style="font-weight:600">Nuevo torneo</div><div style="width:24px"></div></div><div class="wiz"><div class="wl">Paso 1 de 3 · <b>Lo básico</b></div><div class="steps"><i class="cur"></i><i class=""></i><i class=""></i></div></div><div class="pad" style="padding-top:24px;display:flex;flex-direction:column;gap:20px">
+<div class="field"><label class="s14">Nombre del torneo</label><div class="inp" style="border:2px solid var(--brand)">LB Ryder Cup 2026</div></div>
+<div class="field"><label class="s14">Fecha</label><div class="inp">sábado 12 de diciembre</div></div>
+<div class="field"><label class="s14">Primera salida</label><div class="inp">08:30</div></div>
+</div><div class="foot"><div class="btn pri">Siguiente</div><div class="when" style="color:var(--brand-on);font-weight:600">Copiar un torneo anterior</div></div></div></div></div>
+<div class="cell"><div class="cap2"><span>2</span>Cancha</div><div class="capd">Club, hoyos y qué nueve.</div><div id="f2"><div class="phone"><div class="top"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7M19 12H5"/></svg><div class="b16" style="font-weight:600">Nuevo torneo</div><div style="width:24px"></div></div><div class="wiz"><div class="wl">Paso 2 de 3 · <b>Cancha</b></div><div class="steps"><i class="ok"></i><i class="cur"></i><i class=""></i></div></div><div class="pad" style="padding-top:24px">
+<div class="club" style="border:2px solid var(--brand);padding:11px"><img class="logo" src="file:///C:/dev/tu-golf/public/clubes/5.webp"><div style="flex:1"><div class="b16" style="font-weight:600">C.G. Los Leones</div><div class="s14">Las Condes</div></div><span class="s14" style="color:var(--brand-on);font-weight:600">Cambiar</span></div>
+<div class="q">Hoyos</div><div class="chips c2"><div class="ch">18 hoyos</div><div class="ch sel">9 hoyos</div></div>
+<div class="q">¿Qué nueve?</div><div class="chips c2"><div class="ch sel">Front 9 · Out</div><div class="ch">Back 9 · In</div></div>
+<div class="help" style="margin-top:20px">El tee lo eliges para cada jugador en Jugadores.</div>
+</div><div class="foot"><div class="btn pri">Siguiente</div></div></div></div></div>
+<div class="cell"><div class="cap2"><span>3</span>Cómo se juega</div><div class="capd">Los 6 formatos con una línea cada uno. En equipos se nombran acá. Se elige quién inscribe.</div><div id="f3"><div class="phone"><div class="top"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7M19 12H5"/></svg><div class="b16" style="font-weight:600">Nuevo torneo</div><div style="width:24px"></div></div><div class="wiz"><div class="wl">Paso 3 de 3 · <b>Cómo se juega</b></div><div class="steps"><i class="ok"></i><i class="ok"></i><i class="cur"></i></div></div><div class="pad" style="padding-top:8px">
+<div class="q" style="margin-top:16px">Formato</div>
+<div class="fr"><div class="rad"></div><div><div class="t">Stroke Play</div><div class="d">Gana el que hace menos golpes</div></div></div><div class="fr"><div class="rad"></div><div><div class="t">Stableford</div><div class="d">Puntos por hoyo; gana el que suma más</div></div></div><div class="fr"><div class="rad on"></div><div><div class="t" style="font-weight:600">Match Play</div><div class="d">Hoyo a hoyo; gana el que gana más hoyos</div></div></div><div class="fr"><div class="rad"></div><div><div class="t">Best Ball</div><div class="d">En parejas; vale el mejor score del hoyo</div></div></div><div class="fr"><div class="rad"></div><div><div class="t">Scramble</div><div class="d">En equipo; todos juegan desde la mejor bola</div></div></div><div class="fr"><div class="rad"></div><div><div class="t">Foursome</div><div class="d">En parejas; una bola, golpes alternados</div></div></div>
+<div class="q">Juegan</div><div class="seg2"><div class="">Individual</div><div class="on">Dos equipos</div></div>
+<div class="chips c2" style="margin-top:8px"><div class="inp" style="height:48px"><span class="sq" style="background:var(--copa-a)"></span>Team Jr.</div><div class="inp" style="height:48px"><span class="sq" style="background:var(--copa-b)"></span>Team Sr.</div></div>
+<div class="q">Hándicap</div><div class="seg2"><div class="">Gross</div><div class="on">Neto</div></div>
+<div class="q">¿Quién inscribe?</div><div class="seg2"><div class="on">Cada jugador, con link</div><div class="">El comité</div></div>
+</div><div class="foot" style="margin-top:24px"><div class="btn pri">Crear torneo</div></div></div></div></div>
+<div class="cell"><div class="cap2"><span>4</span>Panel · inscripción abierta</div><div class="capd">Cada fila dice qué falta y cuándo se hace. Lo opcional, aparte.</div><div id="f4"><div class="phone"><div class="top"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg><div class="wm">Golfers<b>+</b></div><div class="av">JP</div></div><div class="hd"><img class="logo" src="file:///C:/dev/tu-golf/public/clubes/5.webp" style="width:48px;height:48px"><div><div class="h1" style="font-size:24px">LB Ryder Cup 2026</div><div class="s14">C.G. Los Leones · sáb 12 dic</div></div></div>
+<div class="cardI"><div style="display:flex;justify-content:space-between;align-items:baseline"><span class="b16" style="font-weight:600">Inscripción abierta</span><span class="num"><b>8</b> <span class="s14">de 12</span></span></div><div class="bar"><i style="width:66.6%"></i></div><div class="s14" style="margin-top:8px">Cierra el jue 10 dic</div>
+<div class="two"><span class="mini pri" style="background:var(--brand);border:none;color:#1a1d24"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm5.3 14.1c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .2-3.3-.7-2.8-1.1-4.5-4-4.7-4.2-.1-.2-1.1-1.5-1.1-2.9s.7-2 1-2.3c.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.8 2c.1.2.1.3 0 .5l-.4.5-.3.4c-.1.1-.3.3-.1.6.2.3.7 1.2 1.6 2 1.1 1 2 1.3 2.3 1.4.3.1.5.1.6-.1l.9-1c.2-.3.4-.2.6-.1l1.9.9c.3.1.5.2.5.3.1.1.1.6-.1 1.3Z"/></svg>Invitar</span><span class="mini"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>Agregar</span></div></div>
+<div class="pad"><div class="sec"><span class="t">Para jugar<span class="oblig">Obligatorio</span></span><span class="k num">3 de 5</span></div>
+<div class="r "><div class="s ok"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></div><div><div class="t">Torneo</div><div class="d">Match Play · Neto · Front 9</div></div><div class="e"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></div></div>
+<div class="r "><div class="s ok"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></div><div><div class="t">Equipos</div><div class="d"><span class="sq" style="background:var(--copa-a)"></span> Team Jr. 4 <span style="color:var(--text3)">·</span> <span class="sq" style="background:var(--copa-b)"></span> Team Sr. 4</div></div><div class="e"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></div></div>
+<div class="r "><div class="s ok"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></div><div><div class="t">Salidas</div><div class="d">Desde 08:30, cada 10 min <span class="tag">sugerido</span></div></div><div class="e"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></div></div>
+<div class="r "><div class="s wait"></div><div><div class="t">Tees y HCP</div><div class="d">Se confirman al cerrar la inscripción</div></div><div class="e"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></div></div>
+<div class="r "><div class="s wait"></div><div><div class="t">Matches y anotadores</div><div class="d">Se arman al cerrar la inscripción</div></div><div class="e"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></div></div>
+<div class="sec"><span class="t">Si lo necesitas<span class="opc">Opcional</span></span><span class="k num"></span></div>
+<div class="r noS"><div><div class="t">Bases del torneo</div><div class="d">Cupo 12 · cierre jue 10 · índice hasta 36,0</div></div><div class="e"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></div></div>
+<div class="r noS"><div><div class="t">Hándicap de juego</div><div class="d">100 % del HCP <span class="tag">sugerido</span></div></div><div class="e"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></div></div>
+<div class="r noS"><div><div class="t">Capitanes</div><div class="d">Sin capitanes</div></div><div class="e"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></div></div>
+<div class="r noS"><div><div class="t">Herramientas</div><div class="d">Grupo de WhatsApp, quién pagó, horarios</div></div><div class="e"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg></div></div></div><div class="foot" style="margin-top:24px"><div class="when"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="16" height="10" x="4" y="11" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>El torneo se inicia el sáb 12 dic, en la cancha</div><div class="btn dis">Revisar e iniciar</div></div></div></div></div>
+<div class="cell"><div class="cap2"><span>5</span>Invitación</div><div class="capd">Lo que ve el jugador antes de inscribirse.</div><div id="f5"><div class="phone"><div class="top"><div style="width:24px"></div><div class="wm">Golfers<b>+</b></div><div style="width:24px"></div></div>
+<div class="pad" style="padding-top:24px;text-align:center"><img class="logo" src="file:///C:/dev/tu-golf/public/clubes/5.webp" style="width:72px;height:72px;margin:0 auto"><div class="h1" style="margin-top:12px">LB Ryder Cup 2026</div><div class="s14" style="margin-top:6px">Dos equipos, Team Jr. y Team Sr. Cada match vale un punto.</div></div>
+<div class="pad" style="margin-top:16px">
+<div class="kv"><span>Cuándo</span><b>sáb 12 dic · 08:30</b></div>
+<div class="kv"><span>Dónde</span><b>C.G. Los Leones · Front 9</b></div>
+<div class="kv"><span>Formato</span><b>Match Play · Neto</b></div>
+<div class="kv"><span>Equipos</span><b><span class="sq" style="background:var(--copa-a)"></span>Team Jr. <span class="sq" style="background:var(--copa-b)"></span>Team Sr.</b></div>
+<div class="kv"><span>Índice</span><b>Hasta 36,0</b></div>
+<div class="kv"><span>Inscripción</span><b>Hasta el jue 10 dic</b></div>
+<div class="kv"><span>Organiza</span><b>Jugador 1</b></div>
+<div style="margin-top:16px;display:flex;justify-content:space-between"><span class="s14">Cupos</span><span class="num"><b>8</b> <span class="s14">de 12</span></span></div><div class="bar"><i style="width:66.6%"></i></div>
+</div><div class="foot"><div class="s14" style="text-align:center">Te pedimos tu RUT para traer tu índice de FedeGolf.</div><div class="btn pri">Inscribirme</div></div></div></div></div>
+<div class="cell"><div class="cap2"><span>6</span>Jugadores</div><div class="capd">Por equipo. Tee sugerido con borde punteado, explicado arriba.</div><div id="f6"><div class="phone"><div class="top"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7M19 12H5"/></svg><div class="b16" style="font-weight:600">Jugadores</div><div style="width:24px"></div></div><div class="pad" style="padding-top:16px">
+<div class="note"><div><b>Índices de FedeGolf.</b> Se actualizan solos el vie 11 dic y quedan fijos para el torneo.</div></div>
+<div class="help">Borde punteado: tee sugerido por su índice. Toca un jugador para cambiar su tee o su equipo.</div>
+<div class="team" style="border-color:var(--copa-a);color:var(--copa-a)"><span class="sq" style="background:var(--copa-a)"></span>Team Jr.<span class="s14" style="margin-left:auto;font-weight:400">6</span></div><div class="pl h"><div></div><div>Tee</div><div class="n">Índice</div><div class="n">HCP</div></div>
+<div class="pl"><div>Jugador 1</div>
+<div><span class="tee sug"><span class="dot" style="background:var(--tee-azul)"></span>Azul</span></div>
+<div class="n">14,0</div><div class="n" style="font-weight:700">9</div></div><div class="pl"><div>Jugador 3</div>
+<div><span class="tee sug"><span class="dot" style="background:var(--tee-azul)"></span>Azul</span></div>
+<div class="n">16,7</div><div class="n" style="font-weight:700">11</div></div><div class="pl"><div>Jugador 5</div>
+<div><span class="tee"><span class="dot" style="background:var(--tee-negras)"></span>Negras</span></div>
+<div class="n">6,8</div><div class="n" style="font-weight:700">6</div></div><div class="pl"><div>Jugador 7</div>
+<div><span class="tee sug"><span class="dot" style="background:var(--tee-azul)"></span>Azul</span></div>
+<div class="n">19,7</div><div class="n" style="font-weight:700">13</div></div><div class="pl"><div>Jugador 9<div class="s14" style="font-size:13px">Invitado</div></div>
+<div><span class="tee bad">Elegir tee</span></div>
+<div class="n">20,2</div><div class="n" style="font-weight:700">—</div></div><div class="pl"><div>Jugador 11</div>
+<div><span class="tee sug"><span class="dot" style="background:var(--tee-azul)"></span>Azul</span></div>
+<div class="n">8,6</div><div class="n" style="font-weight:700">6</div></div>
+<div class="team" style="border-color:var(--copa-b);color:var(--copa-b)"><span class="sq" style="background:var(--copa-b)"></span>Team Sr.<span class="s14" style="margin-left:auto;font-weight:400">6</span></div><div class="pl h"><div></div><div>Tee</div><div class="n">Índice</div><div class="n">HCP</div></div>
+<div class="pl"><div>Jugador 2</div>
+<div><span class="tee sug"><span class="dot" style="background:#fff"></span>Blanco</span></div>
+<div class="n">9,3</div><div class="n" style="font-weight:700">5</div></div><div class="pl"><div>Jugador 4</div>
+<div><span class="tee sug"><span class="dot" style="background:#fff"></span>Blanco</span></div>
+<div class="n">16,2</div><div class="n" style="font-weight:700">9</div></div><div class="pl"><div>Jugador 6</div>
+<div><span class="tee sug"><span class="dot" style="background:#fff"></span>Blanco</span></div>
+<div class="n">26,6</div><div class="n" style="font-weight:700">15</div></div><div class="pl"><div>Jugador 8</div>
+<div><span class="tee sug"><span class="dot" style="background:#fff"></span>Blanco</span></div>
+<div class="n">25,0</div><div class="n" style="font-weight:700">14</div></div><div class="pl"><div>Jugador 10</div>
+<div><span class="tee sug"><span class="dot" style="background:#fff"></span>Blanco</span></div>
+<div class="n">22,7</div><div class="n" style="font-weight:700">13</div></div><div class="pl"><div>Jugador 12</div>
+<div><span class="tee"><span class="dot" style="background:#fff"></span>Blanco</span></div>
+<div class="n">9,7</div><div class="n" style="font-weight:700">6</div></div>
+</div><div class="foot" style="margin-top:20px"><div class="btn pri">Confirmar los 9 sugeridos</div></div></div></div></div>
+<div class="cell"><div class="cap2"><span>7</span>Matches propuestos</div><div class="capd">Al cierre: hora, HCP, quién recibe golpes y quién anota.</div><div id="f7"><div class="phone"><div class="top"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7M19 12H5"/></svg><div class="b16" style="font-weight:600">Matches</div><div style="width:24px"></div></div><div class="pad" style="padding-top:16px">
+<div class="note"><div><b>Cerró la inscripción: 12 de 12.</b> Armamos 6 matches, Team Jr. contra Team Sr., con HCP parecido.</div></div>
+<div style="display:grid;grid-template-columns:56px 1fr 36px;column-gap:8px;font-size:13px;color:var(--text2);margin-top:16px"><span>Salida</span><span></span><span style="text-align:right">HCP</span></div>
+<div class="m"><div class="h">08:30</div>
+<div><div class="p"><span class="sq" style="background:var(--copa-a)"></span>Jugador 1</div><div class="p" style="margin-top:4px"><span class="sq" style="background:var(--copa-b)"></span>Jugador 2</div></div>
+<div><div class="hc">9</div><div class="hc" style="margin-top:4px">5</div></div>
+<div class="x"><span><b>Jugador 1 recibe 4</b></span><span>Anota: Jugador 1</span></div></div>
+<div class="m"><div class="h">08:40</div>
+<div><div class="p"><span class="sq" style="background:var(--copa-a)"></span>Jugador 3</div><div class="p" style="margin-top:4px"><span class="sq" style="background:var(--copa-b)"></span>Jugador 4</div></div>
+<div><div class="hc">11</div><div class="hc" style="margin-top:4px">9</div></div>
+<div class="x"><span><b>Jugador 3 recibe 2</b></span><span>Anota: Jugador 4</span></div></div>
+<div class="m"><div class="h">08:50</div>
+<div><div class="p"><span class="sq" style="background:var(--copa-a)"></span>Jugador 5</div><div class="p" style="margin-top:4px"><span class="sq" style="background:var(--copa-b)"></span>Jugador 6</div></div>
+<div><div class="hc">6</div><div class="hc" style="margin-top:4px">15</div></div>
+<div class="x"><span><b>Jugador 6 recibe 9</b></span><span>Anota: Jugador 5</span></div></div>
+<div class="m"><div class="h">09:00</div>
+<div><div class="p"><span class="sq" style="background:var(--copa-a)"></span>Jugador 7</div><div class="p" style="margin-top:4px"><span class="sq" style="background:var(--copa-b)"></span>Jugador 8</div></div>
+<div><div class="hc">13</div><div class="hc" style="margin-top:4px">14</div></div>
+<div class="x"><span><b>Jugador 8 recibe 1</b></span><span>Anota: Jugador 7</span></div></div>
+<div class="m"><div class="h">09:10</div>
+<div><div class="p"><span class="sq" style="background:var(--copa-a)"></span>Jugador 9</div><div class="p" style="margin-top:4px"><span class="sq" style="background:var(--copa-b)"></span>Jugador 10</div></div>
+<div><div class="hc">—</div><div class="hc" style="margin-top:4px">13</div></div>
+<div class="x"><span><span class="w">Falta el tee de Jugador 9</span></span><span>Anota: Jugador 10</span></div></div>
+<div class="m"><div class="h">09:20</div>
+<div><div class="p"><span class="sq" style="background:var(--copa-a)"></span>Jugador 11</div><div class="p" style="margin-top:4px"><span class="sq" style="background:var(--copa-b)"></span>Jugador 12</div></div>
+<div><div class="hc">6</div><div class="hc" style="margin-top:4px">6</div></div>
+<div class="x"><span>Sin golpes</span><span>Anota: Jugador 11</span></div></div>
+</div><div class="foot" style="margin-top:20px;flex-direction:row"><div class="btn sec" style="flex:1">Cambiar</div><div class="btn pri" style="flex:2">Usar estos matches</div></div></div></div></div>
+<div class="cell"><div class="cap2"><span>8</span>Panel tras el cierre</div><div class="capd">Falta una cosa y se ve en la misma fila donde se arregla.</div><div id="f8"><div class="phone"><div class="top"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg><div class="wm">Golfers<b>+</b></div><div class="av">JP</div></div><div class="hd"><img class="logo" src="file:///C:/dev/tu-golf/public/clubes/5.webp" style="width:48px;height:48px"><div><div class="h1" style="font-size:24px">LB Ryder Cup 2026</div><div class="s14">C.G. Los Leones · sáb 12 dic</div></div></div>
+<div class="cardI" style="display:flex;justify-content:space-between;align-items:center"><span class="b16" style="font-weight:600">Inscripción cerrada</span><span class="num"><b>12</b> <span class="s14">de 12</span></span></div>
+<div class="pad"><div class="sec"><span class="t">Para jugar<span class="oblig">Obligatorio</span></span><span class="k num">4 de 5</span></div>
+<div class="r "><div class="s ok"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></div><div><div class="t">Torneo</div><div class="d">Match Play · Neto · Front 9</div></div><div class="e"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></div></div>
+<div class="r "><div class="s ok"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></div><div><div class="t">Equipos</div><div class="d"><span class="sq" style="background:var(--copa-a)"></span> Team Jr. 6 <span style="color:var(--text3)">·</span> <span class="sq" style="background:var(--copa-b)"></span> Team Sr. 6</div></div><div class="e"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></div></div>
+<div class="r "><div class="s ok"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></div><div><div class="t">Salidas</div><div class="d">08:30 a 09:20</div></div><div class="e"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></div></div>
+<div class="r bad hot"><div class="s bad">!</div><div><div class="t">Tees y HCP</div><div class="d">Falta el tee de Jugador 9</div></div><div class="e"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></div></div>
+<div class="r "><div class="s ok"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></div><div><div class="t">Matches y anotadores</div><div class="d">6 matches, cada uno con anotador</div></div><div class="e"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></div></div>
+<div class="sec"><span class="t">Si lo necesitas<span class="opc">Opcional</span></span><span class="k num"></span></div>
+<div class="r noS"><div><div class="t">Bases del torneo</div><div class="d">Cupo 12 · cierre jue 10 · índice hasta 36,0</div></div><div class="e"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></div></div>
+<div class="r noS"><div><div class="t">Hándicap de juego</div><div class="d">100 % del HCP <span class="tag">sugerido</span></div></div><div class="e"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></div></div>
+<div class="r noS"><div><div class="t">Capitanes</div><div class="d">Sin capitanes</div></div><div class="e"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></div></div>
+<div class="r noS"><div><div class="t">Herramientas</div><div class="d">Grupo de WhatsApp, quién pagó, horarios</div></div><div class="e"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg></div></div></div><div class="foot" style="margin-top:24px"><div class="when"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="16" height="10" x="4" y="11" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>El torneo se inicia el sáb 12 dic, en la cancha</div><div class="btn pri">Revisar e iniciar</div></div></div></div></div>
+<div class="cell"><div class="cap2"><span>9</span>Revisar</div><div class="capd">Dice lo mismo que el panel. Iniciar se activa el día del torneo.</div><div id="f9"><div class="phone"><div class="top"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7M19 12H5"/></svg><div class="b16" style="font-weight:600">Revisar</div><div style="width:24px"></div></div><div class="pad">
+<div class="sec"><span class="t">Falta 1</span><span class="k num"></span></div>
+<div class="r bad" style="grid-template-columns:28px 1fr auto"><div class="s bad">!</div><div><div class="t">Tee de Jugador 9</div><div class="d">Sin tee no hay HCP para su match</div></div><div class="e"><span class="mini" style="color:var(--text)">Elegir</span></div></div>
+<div class="sec"><span class="t">Listo</span><span class="k num"></span></div>
+<div class="r "><div class="s ok"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></div><div><div class="t">12 jugadores</div><div class="d">Índices de FedeGolf al vie 11 dic</div></div><div class="e"></div></div>
+<div class="r "><div class="s ok"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></div><div><div class="t">6 matches</div><div class="d">Team Jr. contra Team Sr.</div></div><div class="e"></div></div>
+<div class="r "><div class="s ok"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></div><div><div class="t">Anotadores</div><div class="d">Uno por match</div></div><div class="e"></div></div>
+<div class="r "><div class="s ok"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></div><div><div class="t">Salidas</div><div class="d">08:30 a 09:20, cada 10 min</div></div><div class="e"></div></div>
+<div class="r "><div class="s ok"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></div><div><div class="t">Hándicap</div><div class="d">100 % del HCP · Neto</div></div><div class="e"></div></div>
+</div><div class="foot" style="margin-top:24px"><div class="when"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="16" height="10" x="4" y="11" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>El torneo se inicia el sáb 12 dic, en la cancha</div><div class="btn dis">Iniciar torneo</div></div></div></div></div>
+<div class="cell"><div class="cap2"><span>10</span>El comité inscribe</div><div class="capd">Elegido al crear. Lo siguiente queda destacado.</div><div id="f10"><div class="phone"><div class="top"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg><div class="wm">Golfers<b>+</b></div><div class="av">JP</div></div><div class="hd"><img class="logo" src="file:///C:/dev/tu-golf/public/clubes/5.webp" style="width:48px;height:48px"><div><div class="h1" style="font-size:24px">LB Ryder Cup 2026</div><div class="s14">C.G. Los Leones · sáb 12 dic</div></div></div>
+<div class="cardI"><div style="display:flex;justify-content:space-between;align-items:baseline"><span class="b16" style="font-weight:600">Lista del comité</span><span class="num"><b>12</b> <span class="s14">de 12</span></span></div><div class="bar"><i style="width:100%"></i></div>
+<div class="two"><span class="mini"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>Agregar</span><span class="mini">Pegar lista</span></div></div>
+<div class="pad"><div class="sec"><span class="t">Para jugar<span class="oblig">Obligatorio</span></span><span class="k num">3 de 5</span></div>
+<div class="r "><div class="s ok"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></div><div><div class="t">Torneo</div><div class="d">Match Play · Neto · Front 9</div></div><div class="e"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></div></div>
+<div class="r "><div class="s ok"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></div><div><div class="t">Equipos</div><div class="d"><span class="sq" style="background:var(--copa-a)"></span> Team Jr. 6 <span style="color:var(--text3)">·</span> <span class="sq" style="background:var(--copa-b)"></span> Team Sr. 6</div></div><div class="e"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></div></div>
+<div class="r "><div class="s ok"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></div><div><div class="t">Salidas</div><div class="d">Desde 08:30, cada 10 min <span class="tag">sugerido</span></div></div><div class="e"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></div></div>
+<div class="r hot"><div class="s now">4</div><div><div class="t">Tees y HCP</div><div class="d">9 tees sugeridos por confirmar</div></div><div class="e"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></div></div>
+<div class="r "><div class="s wait"></div><div><div class="t">Matches y anotadores</div><div class="d">Se arman cuando confirmes los tees</div></div><div class="e"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></div></div>
+</div><div class="foot" style="margin-top:24px"><div class="when"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="16" height="10" x="4" y="11" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>El torneo se inicia el sáb 12 dic, en la cancha</div><div class="btn dis">Revisar e iniciar</div></div></div></div></div>
+<div class="cell"><div class="cap2"><span>11</span>Varios recorridos</div><div class="capd">Antigua, Nueva o combinar recorridos por nueve.</div><div id="f11"><div class="phone"><div class="top"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7M19 12H5"/></svg><div class="b16" style="font-weight:600">Nuevo torneo</div><div style="width:24px"></div></div><div class="wiz"><div class="wl">Paso 2 de 3 · <b>Cancha</b></div><div class="steps"><i class="ok"></i><i class="cur"></i><i class=""></i></div></div><div class="pad" style="padding-top:24px">
+<div class="club" style="border:2px solid var(--brand);padding:11px"><img class="logo" src="file:///C:/dev/tu-golf/public/clubes/17.webp"><div style="flex:1"><div class="b16" style="font-weight:600">C.G. Rocas De Santo Domingo</div><div class="s14">5 recorridos</div></div><span class="s14" style="color:var(--brand-on);font-weight:600">Cambiar</span></div>
+<div class="q">Hoyos</div><div class="chips c2"><div class="ch sel">18 hoyos</div><div class="ch">9 hoyos</div></div>
+<div class="q">Cancha</div><div class="chips c3"><div class="ch">Antigua</div><div class="ch">Nueva</div><div class="ch sel">Combinar</div></div>
+<div class="q">Front 9 · Out <span class="s14" style="font-weight:400">· recorrido</span></div><div class="chips c3"><div class="ch sel"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 22V3M5 4h11l-2 4 2 4H5"/></svg>Azul</div><div class="ch"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 22V3M5 4h11l-2 4 2 4H5"/></svg>Blanca</div><div class="ch"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 22V3M5 4h11l-2 4 2 4H5"/></svg>Roja</div></div>
+<div class="q">Back 9 · In <span class="s14" style="font-weight:400">· recorrido</span></div><div class="chips c3"><div class="ch off"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 22V3M5 4h11l-2 4 2 4H5"/></svg>Azul</div><div class="ch sel"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 22V3M5 4h11l-2 4 2 4H5"/></svg>Blanca</div><div class="ch"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 22V3M5 4h11l-2 4 2 4H5"/></svg>Roja</div></div>
+<div class="help" style="margin-top:16px">Azul, Blanca y Roja son nombres de recorrido, no de tee. El tee lo eliges para cada jugador.</div>
+</div><div class="foot" style="margin-top:24px"><div class="btn pri">Siguiente</div></div></div></div></div>
+<div class="cell"><div class="cap2"><span>12</span>Scramble con 7</div><div class="capd">Equipo de 3 con la fórmula oficial, o esperar a uno más.</div><div id="f12"><div class="phone"><div class="top"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7M19 12H5"/></svg><div class="b16" style="font-weight:600">Equipos</div><div style="width:24px"></div></div><div class="pad" style="padding-top:16px">
+<div class="note bad"><div><b>7 inscritos en un Scramble de parejas.</b> Queda un jugador sin pareja.</div></div>
+<div class="pl h" style="grid-template-columns:1fr 40px"><div></div><div class="n">HCP</div></div>
+<div class="pl" style="grid-template-columns:1fr 40px"><div><div style="font-weight:600">Equipo 1</div><div class="s14">Jugador 1 y Jugador 2</div></div><div class="n" style="font-weight:700">2</div></div><div class="pl" style="grid-template-columns:1fr 40px"><div><div style="font-weight:600">Equipo 2</div><div class="s14">Jugador 3 y Jugador 4</div></div><div class="n" style="font-weight:700">3</div></div><div class="pl" style="grid-template-columns:1fr 40px"><div><div style="font-weight:600">Equipo 3</div><div class="s14">Jugador 5 y Jugador 6</div></div><div class="n" style="font-weight:700">5</div></div>
+<div class="pl" style="grid-template-columns:1fr 40px"><div><div style="font-weight:600;color:var(--warn)">Sin pareja</div><div class="s14">Jugador 7</div></div><div></div></div>
+<div class="q">¿Qué hacemos con Jugador 7?</div>
+<div class="r noS"><div><div class="t">Sumarlo a un equipo de 3</div><div class="d">HCP del equipo: 30 %, 20 % y 10 %. Lo puedes cambiar a mano.</div></div><div class="e"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></div></div>
+<div class="r noS"><div><div class="t">Esperar a un jugador más</div><div class="d">Lo inscribes tú o entra con el link</div></div><div class="e"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></div></div>
+</div><div class="foot" style="margin-top:24px"><div class="btn dis">Usar estos equipos</div></div></div></div></div>
+<div class="cell"><div class="cap2"><span>13</span>Cambiar con inscritos</div><div class="capd">Qué pasa al cambiar, y si se avisa.</div><div id="f13"><div class="phone" style="position:relative"><div class="top"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7M19 12H5"/></svg><div class="b16" style="font-weight:600">Torneo</div><div style="width:24px"></div></div><div class="scrim"></div><div class="sheet"><div class="grab"></div>
+<div class="b16" style="font-size:20px;font-weight:600">¿Cambiar a 18 hoyos?</div>
+<div class="s14" style="margin-top:4px">Hay 12 inscritos y 6 matches armados.</div>
+<div style="margin-top:8px"><div class="r noS" style="grid-template-columns:20px 1fr;min-height:52px"><div class="e" style="color:var(--text2)"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></div><div class="t" style="font-weight:400">Los 12 HCP se recalculan para 18 hoyos</div></div><div class="r noS" style="grid-template-columns:20px 1fr;min-height:52px"><div class="e" style="color:var(--text2)"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></div><div class="t" style="font-weight:400">Los matches y las salidas no cambian</div></div>
+<div class="r noS" style="grid-template-columns:1fr auto;min-height:60px;border:none"><div><div class="t">Avisar a los 12</div><div class="d">Por WhatsApp, con el cambio</div></div><span class="sw"></span></div></div>
+<div style="display:flex;gap:8px;margin-top:12px"><div class="btn sec" style="flex:1">Cancelar</div><div class="btn pri" style="flex:2">Cambiar a 18</div></div></div></div></div></div>
+</div></body></html>

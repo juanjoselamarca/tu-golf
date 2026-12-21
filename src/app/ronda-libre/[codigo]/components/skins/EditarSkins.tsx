@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/Button'
 import { AvisoCampo } from '@/components/ui/AvisoCampo'
 import { MENSAJE_HANDICAP_OPCIONAL_NO_ES_NUMERO, MENSAJE_HANDICAP_UN_DECIMAL, PLACEHOLDER_CAMPO_HANDICAP_ANGOSTO } from '@/golf/handicap-index-range'
 import { teeLabel } from '@/golf/courses/category-tee-options'
+import { teeAlCrear } from '@/golf/ronda-libre/tee-del-jugador'
 import { useCampoHandicap } from '@/hooks/useCampoHandicap'
 import { formatPesos } from '@/lib/format'
 import { nombreOJugadorN } from '@/lib/nombre-de-jugador'
@@ -214,7 +215,8 @@ function FilaExistente({ fila, editor, tees, teeGlobal }: {
   const idIndice = `editar-skins-${fila.id}-indice`
   const nombre = nombreOJugadorN(fila.nombre, 1)
   const confirmando = editor.pidiendoQuitar === fila.clave
-  const tee = (fila.tees ?? teeGlobal).toLowerCase()
+  // Sin género conocido en el editor: hereda como al crear (`teeAlCrear`); el servidor frena a un varón con cuenta.
+  const tee = teeAlCrear(fila.tees, teeGlobal, null)?.toLowerCase() ?? null
 
   return (
     <div style={{ padding: '12px 0', borderBottom: '1px solid var(--border)' }}>
@@ -251,7 +253,7 @@ function FilaExistente({ fila, editor, tees, teeGlobal }: {
           />
         ) : (
           // Sin lista (cargando, carga fallida o un solo tee) el selector no se dibuja: se muestra el tee que tiene.
-          <span style={{ fontSize: '15px', color: 'var(--text)' }}>Tee {teeLabel(tee)}</span>
+          <span style={{ fontSize: '15px', color: 'var(--text)' }}>Tee {tee ? teeLabel(tee) : '—'}</span>
         )}
       </div>
       {campo.invalido && <AvisoCampo id={`${idIndice}-error`}>{MENSAJE_HANDICAP_OPCIONAL_NO_ES_NUMERO}</AvisoCampo>}

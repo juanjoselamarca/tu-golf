@@ -61,6 +61,7 @@ import { ScorerViewTabs } from './components/ScorerViewTabs'
 import { teeDelJugador } from '@/golf/ronda-libre/tee-del-jugador'
 import { vistaPublicaDeRondaLibre } from '@/lib/data/tournaments/vista-publica'
 import { AvisoSoloBruto } from '@/app/torneo/[slug]/components/AvisoSoloBruto'
+import { tablaStablefordDeLaRonda } from '@/golf/formats/tabla-stableford'
 
 /* ── Main ────────────────────────────────────────────────────────────── */
 function ScorePageContent() {
@@ -451,6 +452,7 @@ function ScorePageContent() {
           totalHoles={ronda.holes}
           modoJuego={modoJuego}
           formatoJuego={formatoJuego}
+          tablaStableford={tablaStablefordDeLaRonda(ronda)}
           playerHcp={playerHcp}
           holeDataMap={holeDataMap}
           hoyos={ordenHoyos}

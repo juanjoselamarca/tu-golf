@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { etiquetaDeLosHoyos } from '@/golf/torneo/dos-formatos'
 import {
   actualizarVinculo,
   borrarVinculo,
@@ -10,6 +11,7 @@ import {
   crearVinculo,
   fetchEventoDelTorneo,
   fetchEventosDelOrganizador,
+  vinculoParaElPanel,
   fetchPortadaPorSlug,
   listarTorneosVinculables,
   ambosSinEmpezar,
@@ -54,6 +56,13 @@ describe('fetchPortadaPorSlug', () => {
     expect(e?.primero.id).toBe('t1')
     expect(e?.segundo.id).toBe('t2')
     expect(e?.nombre).toBe('LB Open')
+  })
+  it('copa con formato_juego null y format match_play: igual trae sus lados (acorta el nombre)', async () => {
+    const copa = { ...T1, formato_juego: null, format: 'match_play' }
+    const categorias = [{ id: 'c2', name: 'Senior', tournament_id: 't1' }, { id: 'c1', name: 'Junior', tournament_id: 't1' }]
+    const { client } = cliente({ torneos_dos_formatos: { data: FILA }, tournaments: { data: [copa, T2] }, categories: { data: categorias } })
+    const e = await fetchPortadaPorSlug(client, 'lb-open-abc')
+    expect(e?.primero.lados).toEqual(['Junior', 'Senior'])
   })
   it('sin fila (no existe o la RLS no la deja ver al anónimo) → null', async () => {
     const { client } = cliente({ torneos_dos_formatos: { data: null } })
@@ -250,5 +259,18 @@ describe('ambosSinEmpezar', () => {
     expect(await ambosSinEmpezar(con([{ id: 'a', status: 'open' }, { id: 'b', status: 'closed' }]), ['a', 'b'])).toBe(false)
     expect(await ambosSinEmpezar(con([{ id: 'a', status: 'open' }]), ['a', 'b'])).toBeNull()
     expect(await ambosSinEmpezar(con([{ id: 'a', status: 'in_progress' }]), ['a', 'b'])).toBe(false)
+  })
+})
+
+describe('vinculoParaElPanel', () => {
+  it('lleva `format`: un scramble de 9 por el 10 con formato_juego null se rotula «Hoyos 10-18»', () => {
+    const base = {
+      id: 't1', slug: 'ryder', name: 'Ryder', status: 'open', formato_juego: 'match_play', format: null, modo_juego: 'neto',
+      hole_count: 9, hoyo_inicio: 1, date_start: null, date_end: null, course_name: null, organizer_id: 'u1',
+    }
+    const segundo = { ...base, id: 't2', slug: 'ph', name: 'Padre-Hijo', formato_juego: null, format: 'scramble', hoyo_inicio: 10 }
+    const v = vinculoParaElPanel({ id: 'e1', slug: 'lb', nombre: 'LB', organizer_id: 'u1', primero: base, segundo })
+    expect(v.segundo.format).toBe('scramble')
+    expect(etiquetaDeLosHoyos(v.segundo)).toBe('Hoyos 10-18')
   })
 })

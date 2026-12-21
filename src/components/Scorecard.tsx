@@ -18,6 +18,7 @@ import { memo, useState, useEffect } from 'react'
 import ScoreSymbol from './ScoreSymbol'
 import { strokesRecibidosEnHoyo, puntosStablefordHoyo } from '@/golf/core/scoring'
 import { handicapQueJuega } from '@/golf/core/rules'
+import type { TablaStableford } from '@/golf/core/stableford-score'
 import { normalizedStrokeIndexByHole } from '@/golf/core/stroke-index'
 import { etiquetaDeMitad } from '@/golf/core/hoyos-jugados'
 import type { HcpMostrado } from '@/lib/data/ronda-libre-live-api'
@@ -63,6 +64,8 @@ export interface ScorecardProps {
    * (DESIGN.md §4). Las demás pantallas siguen igual.
    */
   incrustada?: boolean
+  /** Los puntos Stableford del torneo o la ronda (`tablaStablefordDelTorneo` / de la ronda). Ausente = la oficial. */
+  tablaStableford?: TablaStableford
 }
 
 // ═══════════════════════════════════════════════════════════
@@ -93,7 +96,7 @@ interface HS {
   neto: number | null; stabPts: number | null; diff: number
 }
 
-function buildStats(h: ScorecardHole[], sc: Record<string, number>, ch: number, tH: number, fmt: string): HS[] {
+function buildStats(h: ScorecardHole[], sc: Record<string, number>, ch: number, tH: number, fmt: string, tabla?: TablaStableford): HS[] {
   // SI normalizado a permutación 1..N sólo para ALOCAR golpes (Σ == course
   // handicap aunque el SI sea 18h-impar en 9h). El SI que se MUESTRA usa
   // hole.stroke_index crudo (data de catálogo). No-op si el SI ya es válido.
@@ -107,7 +110,7 @@ function buildStats(h: ScorecardHole[], sc: Record<string, number>, ch: number, 
     const strokes = strokesRecibidosEnHoyo(ch, siA, tH)
     const neto = score != null ? score - strokes : null
     const stabPts = score != null && fmt === 'stableford' && hole.par != null
-      ? puntosStablefordHoyo(score, hole.par, ch, siA, tH) : null
+      ? puntosStablefordHoyo(score, hole.par, ch, siA, tH, tabla) : null
     return { hole, score, strokes, neto, stabPts, diff: score != null && hole.par != null ? score - hole.par : 0 }
   })
 }
@@ -414,7 +417,7 @@ const DesktopTable = memo(function DesktopTable({ f, b, ft, bt, gt, modo, fmt, e
 export default function Scorecard({
   holes, scores, courseHandicap, displayHandicap, modo, formato,
   playerName, avatarUrl, sinInicial = false, showExtendedInfo = false,
-  courseName, date, formatLabel, incrustada = false,
+  courseName, date, formatLabel, incrustada = false, tablaStableford,
 }: ScorecardProps) {
   const wide = useIsWide(768)
   const tH = holes.length
@@ -422,7 +425,7 @@ export default function Scorecard({
   const isSt = formato === 'stableford'
 
   // Golpes que reparte la modalidad: en gross ninguno (`handicapQueJuega`). El header sigue mostrando el HCP real.
-  const all = buildStats(holes, scores, handicapQueJuega(modo, courseHandicap), tH, formato)
+  const all = buildStats(holes, scores, handicapQueJuega(modo, courseHandicap), tH, formato, tablaStableford)
   // Mitades por NÚMERO de hoyo, no por orden de juego: un 18h que sale del 10 muestra
   // 1-9 en OUT y 10-18 en IN; un 9h que se juega en la vuelta de atrás se rotula IN.
   const porNumero = [...all].sort((a, b) => a.hole.numero - b.hole.numero)

@@ -11,6 +11,7 @@
 // - match_play típicamente neto (warning, no error). Es el único formato
 //   donde el modo es exclusivo: no se pueden mantener brackets paralelos
 //   gross/neto porque la concesión de palos cambia quién gana cada hoyo.
+// - el modo (gross o neto) se elige: parte sin elegir (`@/golf/tournament-modo`)
 // - stableford acepta gross ("Scratch Stableford") y neto — ambos válidos
 //   USGA/R&A. El motor calcula los dos rankings en paralelo.
 // - rondas con round_number duplicado son inválidas
@@ -26,12 +27,27 @@
 import type { TournamentConfig } from '@/lib/draft/types'
 import { excedeRondasDeTorneo, rondasSonSecuenciales } from './tournament-rounds'
 import { validarFechasDeTorneo } from './tournament-fechas'
+import { modoSinElegir } from './tournament-modo'
+import { esTablaStablefordValida } from './core/stableford-score'
 import { isTeamFormat } from './formats'
 import { COPY_NOMBRES_DE_EQUIPO, esCopaPorEquipos, nombresDeEquiposValidos } from './torneo/copa-por-equipos'
 import { formatLabel } from './core/rules'
 import { avisoSumaScramble, esPorcentajeDeEquipo } from './formats/team-handicap'
 import type { TeamConfig } from '@/lib/draft/types'
 import { HCP_PCT_OPCIONES, esHcpPctValido } from './core/playing-handicap'
+
+/** Lo que se dice cuando la tabla Stableford propia no vale (`esTablaStablefordValida`). Crear y editar dicen lo mismo. */
+export const MENSAJE_PUNTOS_STABLEFORD_INVALIDOS =
+  'Puntos de Stableford deben ser monotónicos: doble < bogey < par < birdie < eagle < albatross (enteros de −99 a 99)'
+
+/**
+ * Lo que se dice si se elige una tabla propia y la base todavía no tiene `stableford_points` (migración 20261219120000
+ * sin aplicar). Publicar y editar dicen lo mismo; reintentar no lo arregla, así que no se habla de la señal.
+ */
+export const MENSAJE_PUNTOS_PROPIOS_NO_DISPONIBLES = 'Los puntos propios aún no están disponibles. Elige los oficiales para seguir.'
+
+/** Publicar con llave en una base que todavía no tiene `tournaments.bracket_mode` (20261220120000). */
+export const MENSAJE_LLAVE_NO_DISPONIBLE_AL_PUBLICAR = 'Las llaves aún no están disponibles. Elige uno contra uno para seguir.'
 
 export interface ValidationError {
   code: string
@@ -58,6 +74,9 @@ export function validateGolfRules(
   const warnings: ValidationError[] = []
   const hoy = opts.hoy ?? new Date()
 
+  const sinModo = modoSinElegir(config)
+  if (sinModo) errors.push({ code: 'modo_required', field: 'modo', message: 'Falta elegir Gross o Neto' })
+
   // ── Reglas invariantes por formato ─────────────────────────────────────
   if (isTeamFormat(config.format) && !config.team_config) {
     errors.push({
@@ -75,7 +94,7 @@ export function validateGolfRules(
     })
   }
 
-  if (config.format === 'match_play' && config.modo === 'gross') {
+  if (config.format === 'match_play' && config.modo === 'gross' && !sinModo) {
     warnings.push({
       code: 'match_play_typically_neto',
       field: 'modo',
@@ -149,20 +168,15 @@ export function validateGolfRules(
     errors.push({ code: 'copa_team_names', field: 'categories', message: COPY_NOMBRES_DE_EQUIPO })
   }
 
-  // ── Stableford points table monotónica ─────────────────────────────────
+  // ── Stableford points table: válida para el motor y para la base ──────
+  // La regla es UNA (`esTablaStablefordValida`): enteros de −99 a 99 y cada escalón, de peor a mejor resultado, da
+  // MÁS puntos que el anterior. Es la misma que el CHECK de `tournaments.stableford_points`: lo que pasa acá se publica.
   if (config.format === 'stableford' && config.stableford_config) {
-    const t = config.stableford_config.points_table
-    // La tabla completa, de peor a mejor resultado: cada escalón tiene que dar
-    // MÁS puntos que el anterior. Antes no se revisaban los extremos (albatros
-    // vs eagle, bogey vs doble bogey o peor) y una tabla con el doble bogey
-    // premiado más que el bogey pasaba.
-    const escalones = [t.double_or_worse, t.bogey, t.par, t.birdie, t.eagle, t.albatross_or_better]
-    if (escalones.some((puntos, i) => i > 0 && puntos <= escalones[i - 1])) {
+    if (!esTablaStablefordValida(config.stableford_config.points_table)) {
       errors.push({
         code: 'stableford_points_not_monotonic',
         field: 'stableford_config',
-        message:
-          'Puntos de Stableford deben ser monotónicos: doble < bogey < par < birdie < eagle < albatross',
+        message: MENSAJE_PUNTOS_STABLEFORD_INVALIDOS,
       })
     }
   }

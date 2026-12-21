@@ -8,7 +8,9 @@ import { CODIGO_RONDA_VALIDO } from '@/lib/api-en-vivo'
 import { checkRateLimit, rateLimitHeaders } from '@/lib/rate-limit'
 import { MAX_JUGADORES_POR_RONDA } from '@/golf/ronda-libre/plantilla-de-jugadores'
 import { jugadorDeRondaSchema } from '@/lib/data/ronda-libre-jugadores-filas'
-import { MENSAJE_SKINS_YA_EMPEZO, guardarEdicionDelSkins, leerSkinsAEditar, prepararEdicionDelSkins } from '@/lib/data/skins-editar'
+import {
+  MENSAJE_SKINS_YA_EMPEZO, guardarEdicionDelSkins, leerPerfilesSugeridosDelSkins, leerSkinsAEditar, prepararEdicionDelSkins,
+} from '@/lib/data/skins-editar'
 
 // PUT /api/ronda-libre/[codigo]/skins/jugadores — el creador corrige los jugadores de su Skins ANTES del primer golpe
 // (spec docs/specs/formato-skins.md, «Editar antes del primer golpe»). Lista completa en el orden final; un jugador
@@ -56,12 +58,15 @@ export async function PUT(req: Request, props: { params: Promise<{ codigo: strin
       return NextResponse.json({ error: 'Solo quien creó la ronda puede editar el Skins.' }, { status: 403, headers: PRIVADO })
     }
 
+    // Ya autorizado: la cuenta sugerida de cada fila es una columna privada (authenticated no la lee): cliente admin.
+    const admin = createAdminClient()
+    const perfilesSugeridos = await leerPerfilesSugeridosDelSkins(admin, leida.ronda.id, userId)
     const edicion = await prepararEdicionDelSkins(supabase, {
-      ronda: leida.ronda, jugadoresActuales: leida.jugadores, pedido: parsed.data.jugadores, creadorId: userId,
+      ronda: leida.ronda, jugadoresActuales: leida.jugadores, pedido: parsed.data.jugadores, creadorId: userId, perfilesSugeridos,
     })
     if (!edicion.ok) return NextResponse.json({ error: edicion.error }, { status: edicion.status, headers: PRIVADO })
 
-    const guardada = await guardarEdicionDelSkins(createAdminClient(), leida.ronda.id, edicion)
+    const guardada = await guardarEdicionDelSkins(admin, leida.ronda.id, edicion)
     if (guardada.ok) return NextResponse.json({ ok: true }, { headers: PRIVADO })
     switch (guardada.motivo) {
       case 'empezado': return NextResponse.json({ error: MENSAJE_SKINS_YA_EMPEZO }, { status: 409, headers: PRIVADO })

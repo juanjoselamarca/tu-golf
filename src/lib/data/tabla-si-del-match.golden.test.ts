@@ -132,11 +132,12 @@ describe('GOLDEN LB-22 — Los Leones, la tabla de SI del match es la del que re
 })
 
 describe('GOLDEN LB-22/LB-24 — escritura: qué carta se fija', () => {
-  const tee = (id: string, genero: 'M' | 'F') => ({ id, nombre: 'rojo', rating: 74.8, slope: 131, yardaje_total: null, genero })
+  const tee = (id: string, nombre: string, genero: 'M' | 'F') => ({ id, nombre, rating: 74.8, slope: 131, yardaje_total: null, genero })
+  // El torneo juega blanco; a María el panel le asigna «rojo · Damas». (Ya no hay rojo de VARONES: tee-solo-damas.ts.)
   const ctx: ContextoTeesDelTorneo = {
-    teesDelTorneo: 'rojo',
-    courseTees: [tee('v-rojo', 'M'), tee('d-rojo', 'F')],
-    cartaPorTee: new Map([['v-rojo', VARONES], ['d-rojo', DAMAS]]),
+    teesDelTorneo: 'blanco',
+    courseTees: [tee('v-blanco', 'blanco', 'M'), tee('d-rojo', 'rojo', 'F')],
+    cartaPorTee: new Map([['v-blanco', VARONES], ['d-rojo', DAMAS]]),
   }
   const maria = { tee_id: 'd-rojo', genero: null, categories: null }
   const pedro = { tee_id: null, genero: null, categories: null }
@@ -152,7 +153,7 @@ describe('GOLDEN LB-22/LB-24 — escritura: qué carta se fija', () => {
 
   it('«rojo · Damas» asignado en el panel, sin preguntar género → la fila nace «rojo» con carta DAMAS', () => {
     expect(teeDeLaTarjetaDeTorneo(maria, ctx)).toEqual({ nombre: 'rojo', carta: DAMAS })
-    expect(teeDeLaTarjetaDeTorneo(pedro, ctx)).toEqual({ nombre: 'rojo', carta: VARONES })
+    expect(teeDeLaTarjetaDeTorneo(pedro, ctx)).toEqual({ nombre: 'blanco', carta: VARONES })
   })
 
   it('la dama recibe (dif. 6) → se fija DAMAS', () => expect(fijar(16, 10)).toBe(DAMAS))

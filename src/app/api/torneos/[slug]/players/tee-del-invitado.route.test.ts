@@ -11,7 +11,7 @@ vi.mock('@/utils/supabase/server', () => ({
 /** Orden real de lo que pasa: el tee va después del alta y antes de colocarlo en su grupo. */
 const pasos: unknown[] = []
 let teeError: { message: string } | null
-let tee: { data: { course_id: string } | null; error: { message: string } | null }
+let tee: { data: { course_id: string; rating?: number | null; slope?: number | null } | null; error: { message: string } | null }
 vi.mock('@/lib/supabaseAdmin', () => ({
   createAdminClient: () => ({
     from: (t: string) => {
@@ -56,7 +56,7 @@ const alta = (extra: object) => POST(
 beforeEach(() => {
   pasos.length = 0
   teeError = null
-  tee = { data: { course_id: 'c1' }, error: null }
+  tee = { data: { course_id: 'c1', rating: 71.2, slope: 128 }, error: null }
   captureError.mockReset()
 })
 
@@ -73,7 +73,7 @@ describe('POST players · tee del invitado', () => {
   })
 
   it('de la carta hermana («rojo · Damas»): vale', async () => {
-    tee = { data: { course_id: 'c2' }, error: null }
+    tee = { data: { course_id: 'c2', rating: 72.4, slope: 131 }, error: null }
     expect((await alta({ teeId: HERMANO })).status).toBe(200)
   })
 
@@ -86,6 +86,14 @@ describe('POST players · tee del invitado', () => {
     const res = await alta({ teeId })
     expect(res.status).toBe(400)
     expect((await res.json()).message).toBe('Ese tee no es de la cancha del torneo. Elige otro.')
+    expect(pasos).toEqual([])
+  })
+
+  it('del torneo pero sin slope: 400 con su mensaje y no inscribe', async () => {
+    tee = { data: { course_id: 'c1', rating: 71.2, slope: null }, error: null }
+    const res = await alta({ teeId: TEE })
+    expect(res.status).toBe(400)
+    expect((await res.json()).message).toBe('Ese tee no tiene rating ni slope. Elige otro.')
     expect(pasos).toEqual([])
   })
 

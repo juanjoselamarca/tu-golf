@@ -106,6 +106,11 @@ export interface RondaLibre {
   recorridos?:           string[] | null
   /** Handicap de juego: % del course handicap con que puntúa (`hcpPctDeRonda`). 100 salvo tarjetas de torneo. */
   hcp_pct?:              number | null
+  /**
+   * Puntos Stableford propios de la tarjeta (`rondas_libres.stableford_points`, copiados del torneo al iniciar). Se lee
+   * SIEMPRE con `tablaStablefordDeLaRonda` (null o ausente = la oficial). Ausente si la base no tiene la columna.
+   */
+  stableford_points?:    unknown
   /** Drives mínimos por jugador del scramble de club (`@/golf/formats/drives-scramble`). `null`/ausente = sin drives. */
   drives_minimo?:        number | null
   ronda_libre_jugadores: Jugador[]

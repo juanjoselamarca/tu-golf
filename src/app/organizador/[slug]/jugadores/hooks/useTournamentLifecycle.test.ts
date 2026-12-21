@@ -383,6 +383,16 @@ describe('useTournamentLifecycle — motivo para no iniciar', () => {
     expect(fetchMock).toHaveBeenCalledWith('/api/torneos/test/start', expect.objectContaining({ method: 'POST' }))
   })
 
+  it('sin tee en neto WHS: el motivo pre-clic es el mismo de la hoja y la ruta; sin los tees leídos no afirma nada', () => {
+    const args = buildArgsSizes('stroke_play', [2])
+    Object.assign(args.tournament, { modo_juego: 'neto', hcp_calc_mode: 'whs', tees: null })
+    const tee = { id: 't-blanco', nombre: 'Blanco', rating: 71.6, slope: 137, yardaje_total: null, genero: 'M' }
+    args.players[0].tee_id = 't-blanco'
+    const conTees = { ...args, courseTees: [tee], teesCargados: true }
+    expect(renderHook(() => useTournamentLifecycle(conTees)).result.current.motivoNoIniciar).toMatch(/^Falta el tee de .+ · Sin tee no hay HCP para su neto$/)
+    expect(renderHook(() => useTournamentLifecycle({ ...conTees, teesCargados: false })).result.current.motivoNoIniciar).toBeNull()
+  })
+
   it('pendientes y en lista de espera no cuentan como aprobados', () => {
     const args = buildArgsSizes('stroke_play', [2])
     args.players.push(
@@ -404,10 +414,13 @@ describe('useTournamentLifecycle — motivo para no iniciar', () => {
     )
   })
 
-  it('LB Open: con hándicap del comité la configuración de equipo igual tiene que servir (con ella se lleva a 9 hoyos)', () => {
+  it('LB Open: el equipo con hándicap del comité no usa la configuración; el que no lo tiene sí la necesita', () => {
+    // `handicapsDeEquipoDelComite` juega el número del comité tal cual (18 hoyos o copa de 9): no lee los %.
     const args = buildArgsSizes('scramble', [2, 2])
     ;(args.tournament as unknown as { team_config: unknown }).team_config = { handicap: { modo: 'personalizado', porcentajes: [35, 25, 15] } }
     args.groups.forEach((g) => { g.handicap_comite = 7 })
+    expect(renderHook(() => useTournamentLifecycle(args)).result.current.motivoNoIniciar).toBeNull()
+    args.groups[1].handicap_comite = null
     expect(renderHook(() => useTournamentLifecycle(args)).result.current.motivoNoIniciar).toMatch(/personalizado/)
   })
 

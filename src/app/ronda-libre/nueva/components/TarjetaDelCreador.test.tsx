@@ -45,3 +45,24 @@ describe('TarjetaDelCreador — índice', () => {
     expect(screen.queryByRole('alert')).toBeNull()
   })
 })
+
+describe('TarjetaDelCreador — tee (ficha que solo publica el rojo de damas)', () => {
+  const rojo = [{ nombre: 'rojo', genero: 'F', rating: 70, slope: 120, yardaje_total: 4800 }] as never
+  const pintar = (teeGlobal: string, onTeeGlobal = vi.fn()) => {
+    render(<TarjetaDelCreador nombre="Juanjo" indice={10} onIndice={vi.fn()} onBloqueo={vi.fn()}
+      tees={rojo} teeGlobal={teeGlobal} onTeeGlobal={onTeeGlobal} hcp={null} />)
+    return onTeeGlobal
+  }
+  it('sin tee (varón): el selector se muestra con «Elige tee» aunque haya un solo tee, y elegirlo avisa', () => {
+    const onTeeGlobal = pintar('')
+    const select = screen.getByLabelText('Tu tee de salida') as HTMLSelectElement
+    expect(select.value).toBe('')
+    expect(screen.getByText('Elige tee')).toBeTruthy()
+    fireEvent.change(select, { target: { value: 'rojo' } })
+    expect(onTeeGlobal).toHaveBeenCalledWith('rojo')
+  })
+  it('con el tee elegido y un solo tee publicado, no hay selector', () => {
+    pintar('rojo')
+    expect(screen.queryByLabelText('Tu tee de salida')).toBeNull()
+  })
+})

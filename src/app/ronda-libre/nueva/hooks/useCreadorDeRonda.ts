@@ -23,6 +23,8 @@ export interface CreadorDeRonda {
   userId: string | null
   nombre: string
   indice: number | null
+  /** `profiles.genero` del creador (null mientras carga o si no lo dice). */
+  genero: string | null
   setIndice: (indice: number | null) => void
   rondasRecientes: RondaReciente[]
   /** Cancha de la ronda anterior, si el navegador la recuerda. */
@@ -66,6 +68,7 @@ export function useCreadorDeRonda(): CreadorDeRonda {
   const [userId, setUserId] = useState<string | null>(null)
   const [nombre, setNombre] = useState('')
   const [indice, setIndice] = useState<number | null>(null)
+  const [genero, setGenero] = useState<string | null>(null)
   const [rondasRecientes, setRondasRecientes] = useState<RondaReciente[]>([])
   const [ultimaCancha, setUltimaCancha] = useState<UltimaCancha | null>(null)
 
@@ -116,6 +119,7 @@ export function useCreadorDeRonda(): CreadorDeRonda {
       if (cancelado) return
       setNombre(perfil.nombre)
       setIndice(perfil.indice)
+      setGenero(perfil.genero)
       setUltimaCancha(leerUltimaCancha())
 
       // Las rondas recientes son un atajo, no un requisito: si fallan, la
@@ -135,5 +139,5 @@ export function useCreadorDeRonda(): CreadorDeRonda {
     return () => { cancelado = true }
   }, [router])
 
-  return { userId, nombre, indice, setIndice, rondasRecientes, ultimaCancha }
+  return { userId, nombre, indice, genero, setIndice, rondasRecientes, ultimaCancha }
 }

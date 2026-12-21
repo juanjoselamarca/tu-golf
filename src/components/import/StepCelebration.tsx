@@ -22,7 +22,7 @@ import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase'
 import type { ResultadoCPI } from '@/golf/stats/cpi'
 import { Check } from '@/components/icons'
-import { TEE_COLOR_OPTIONS } from '@/golf/courses/tee-colors'
+import { opcionesDeTeeParaElGenero } from '@/golf/courses/tee-colors'
 
 interface StepCelebrationProps {
   /** Puede ser null: el CPI solo se calcula con ≥3 rondas. Prop conservado por
@@ -38,9 +38,8 @@ interface StepCelebrationProps {
   teelessCount: number
 }
 
-// Las 4 opciones de la pregunta de 1 vez + su swatch (sin emoji, premium).
-// Colores de tee: fuente única compartida con DefaultTeeBanner.
-const TEE_OPTIONS = TEE_COLOR_OPTIONS
+// Las opciones de la pregunta de 1 vez + su swatch (sin emoji, premium): fuente única compartida con DefaultTeeBanner.
+// A un varón no se le ofrece Rojo (`opcionesDeTeeParaElGenero`).
 
 const KEYFRAMES = `
 @keyframes celebFadeIn {
@@ -252,7 +251,11 @@ export default function StepCelebration({ roundCount, teelessCount, detalle = nu
                 <button
                   key={g}
                   disabled={savingTee}
-                  onClick={() => setGenero(g)}
+                  onClick={() => {
+                    setGenero(g)
+                    // Rojo elegido y después «Varones»: ese tee no existe para él, se deselecciona.
+                    if (selectedColor && !opcionesDeTeeParaElGenero(g).some((o) => o.color === selectedColor)) setSelectedColor(null)
+                  }}
                   style={{
                     flex: 1,
                     padding: '10px',
@@ -275,7 +278,7 @@ export default function StepCelebration({ roundCount, teelessCount, detalle = nu
               ¿Desde qué color sales normalmente?
             </p>
             <div style={{ display: 'flex', gap: '8px', justifyContent: 'center', flexWrap: 'wrap' }}>
-              {TEE_OPTIONS.map((t) => (
+              {opcionesDeTeeParaElGenero(genero).map((t) => (
                 <button
                   key={t.color}
                   disabled={savingTee}

@@ -71,11 +71,29 @@ describe('fetchRondaLibreParaScorer', () => {
     const r = await fetchRondaLibreParaScorer(sb as never, 'ABC')
     expect(r.estado).toBe('ok')
     expect(r.estado === 'ok' && r.ronda.id).toBe('r1')
-    expect(sb.llamadas[0].cadena[0]).toEqual(['select', [COLUMNAS_RONDA_SCORER]])
+    // Más la tabla de puntos de la tarjeta (`tablaStablefordDeLaRonda`).
+    expect(sb.llamadas[0].cadena[0]).toEqual(['select', [`${COLUMNAS_RONDA_SCORER}, stableford_points`]])
     expect(COLUMNAS_RONDA_SCORER).toContain('es_demo')
     // `creador_id`: la UI sólo ofrece "Descartar ronda" al creador (puedeDescartarRonda).
     expect(COLUMNAS_RONDA_SCORER).toContain('creador_id')
     expect(COLUMNAS_RONDA_SCORER).toContain('ronda_libre_jugadores(id, nombre, user_id, scores, handicap, handicap_de_inscripcion, tees)')
+  })
+  it('base sin rondas_libres.stableford_points: relee sin ella y la tarjeta abre igual (la oficial)', async () => {
+    let n = 0
+    const sb = fakeSupabase({
+      rondas_libres: () => (++n === 1
+        ? { error: { code: '42703', message: 'column rondas_libres.stableford_points does not exist' } }
+        : { data: { id: 'r1', codigo: 'ABC' } }),
+    })
+    const r = await fetchRondaLibreParaScorer(sb as never, 'ABC')
+    expect(r.estado).toBe('ok')
+    expect(sb.llamadas[1].cadena[0]).toEqual(['select', [COLUMNAS_RONDA_SCORER]])
+  })
+  it('con la tabla en la base, la ronda la trae', async () => {
+    const tabla = { albatross_or_better: 10, eagle: 7, birdie: 5, par: 3, bogey: 1, double_or_worse: 0 }
+    const sb = fakeSupabase({ rondas_libres: { data: { id: 'r1', codigo: 'ABC', stableford_points: tabla } } })
+    const r = await fetchRondaLibreParaScorer(sb as never, 'ABC')
+    expect(r.estado === 'ok' && r.ronda.stableford_points).toEqual(tabla)
   })
   it('no_existe sólo cuando PostgREST dice que no hay fila (PGRST116)', async () => {
     const sb = fakeSupabase({ rondas_libres: { data: null, error: { code: 'PGRST116', message: 'no rows' } } })
@@ -331,7 +349,7 @@ describe('COLUMNAS_RONDA_SCORER — legibles sin sesión', () => {
     expect(columnas(COLUMNAS_RONDA_SCORER_CON_REGLAS).ronda).toContain('reglas_juego')
     const sb = fakeSupabase({ rondas_libres: { data: { id: 'r1', codigo: 'ABC', ronda_libre_jugadores: [] } } })
     await fetchRondaLibreParaScorer(sb as never, 'ABC', { conReglasDelJuego: true })
-    expect(sb.llamadas[0].cadena[0]).toEqual(['select', [COLUMNAS_RONDA_SCORER_CON_REGLAS]])
+    expect(sb.llamadas[0].cadena[0]).toEqual(['select', [`${COLUMNAS_RONDA_SCORER_CON_REGLAS}, stableford_points`]])
   })
 })
 
@@ -360,8 +378,8 @@ describe('fetchRondaLibreParaScorer — base sin la migración del anotador', ()
       expect(r.estado).toBe('ok')
       // Con el sello (falla), sin el sello (falla: sigue pidiendo el anotador) y sin el anotador.
       expect(sb.llamadas).toHaveLength(3)
-      expect(sb.llamadas[1].cadena[0]).toEqual(['select', [COLUMNAS_RONDA_SCORER_SIN_SELLO]])
-      expect(sb.llamadas[2].cadena[0]).toEqual(['select', [COLUMNAS_RONDA_SCORER_SIN_ANOTADOR]])
+      expect(sb.llamadas[1].cadena[0]).toEqual(['select', [`${COLUMNAS_RONDA_SCORER_SIN_SELLO}, stableford_points`]])
+      expect(sb.llamadas[2].cadena[0]).toEqual(['select', [`${COLUMNAS_RONDA_SCORER_SIN_ANOTADOR}, stableford_points`]])
       expect(captureError).toHaveBeenCalledTimes(1)
       expect(captureError.mock.calls[0][1]).toMatchObject({ level: 'warning' })
     })
@@ -388,7 +406,7 @@ describe('fetchRondaLibreParaScorer — base sin la migración del anotador', ()
     const r = await fetchRondaLibreParaScorer(sb as never, 'ABC', { conReglasDelJuego: true })
     expect(r.estado).toBe('ok')
     expect(sb.llamadas).toHaveLength(2)
-    expect(sb.llamadas[1].cadena[0]).toEqual(['select', [COLUMNAS_RONDA_SCORER_SIN_SELLO]])
+    expect(sb.llamadas[1].cadena[0]).toEqual(['select', [`${COLUMNAS_RONDA_SCORER_SIN_SELLO}, stableford_points`]])
     expect(captureError).toHaveBeenCalledTimes(1)
     expect(String(captureError.mock.calls[0][0])).toContain('sello')
   })

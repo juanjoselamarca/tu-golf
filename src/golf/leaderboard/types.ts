@@ -6,6 +6,16 @@
 
 import type { ModoJuego, FormatoJuego } from '@/golf/core/rules'
 import type { CourseTeeRow } from '@/golf/courses/resolve-player-tee'
+import type { TablaStableford } from '@/golf/core/stableford-score'
+
+/** Las dos vistas del board de un torneo individual. */
+export type VistaDelBoard = 'gross' | 'neto'
+
+/** Los puntos Stableford de una vista: el total y el detalle por hoyo de la tarjeta que se muestra. */
+export interface PuntosDeLaVista {
+  total: number
+  porHoyo: number[]
+}
 
 export interface LeaderboardEntry {
   name: string
@@ -30,6 +40,12 @@ export interface LeaderboardEntry {
   stablefordTotal: number
   /** Puntos stableford por hoyo (solo formato stableford). */
   stablefordScores?: number[]
+  /**
+   * Puntos Stableford de cada VISTA del board (solo formato stableford): `gross` sin hándicap, `neto` con el
+   * course handicap completo. En un Stableford las vistas Gross y Neto se clasifican por estos puntos, nunca por
+   * golpes contra el par (`rankingsDeLasVistas`). `stablefordTotal`/`stablefordScores` son los de la modalidad.
+   */
+  stablefordPorVista?: Record<VistaDelBoard, PuntosDeLaVista>
   /** Score vs par para el modo elegido por el torneo (mostrado en TournamentTabs). */
   vsPar: number
   holesPlayed: number
@@ -100,6 +116,11 @@ export interface LegacyHcpContext {
   /** Handicap de juego del torneo (`tournaments.hcp_pct`) YA pasado por
    *  `hcpPctEfectivo`: scramble/foursome, gross y torneos sin el dato → 100. */
   hcpPct: number
+  /**
+   * La tabla del torneo (`tablaStablefordDelTorneo`) para el que FIRMA (`/api/game`). Los boards no la leen de acá
+   * sino de `TournamentLeaderboardContext.tablaStableford`, que existe también en el camino de ronda libre.
+   */
+  tablaStableford?: TablaStableford
 }
 
 /**
@@ -130,4 +151,9 @@ export interface TournamentLeaderboardContext extends RoundLeaderboardContext {
    * Fuente: `fetchRoundContexts` en `lib/data/tournaments/leaderboard.ts`.
    */
   rounds?: ReadonlyMap<number, RoundLeaderboardContext> | null
+  /**
+   * Con qué puntos se cuenta el Stableford del torneo (`tablaStablefordDelTorneo`). Es del TORNEO, no de la ronda: los
+   * dos motores (legacy y ronda libre) la leen solo de acá. Ausente = la oficial R&A.
+   */
+  tablaStableford?: TablaStableford
 }

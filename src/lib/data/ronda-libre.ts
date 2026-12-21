@@ -33,6 +33,7 @@ import { esFilaInexistente } from '@/lib/red/codigos-postgrest'
 import { teeDelJugador } from '@/golf/ronda-libre/tee-del-jugador'
 import type { LeerIndicesDePerfil } from './indices-de-perfil-lectura'
 import { leerHandicapOrigen } from '@/golf/ronda-libre/equipos-de-club'
+import { leerConColumnaOpcional } from '@/lib/data/pg-errors'
 
 /**
  * Equipos de rondas libres (ronda_equipos + sus jugadores en orden). Fuente
@@ -348,11 +349,12 @@ export async function cargarRondaLibreEnVivo(
   leerIndices: LeerIndicesDePerfil | null,
 ): Promise<LoadRondaResult> {
   try {
-    const { data, error } = await supabase
-      .from('rondas_libres')
-      .select(COLUMNAS_RONDA_EN_VIVO)
-      .eq('codigo', codigo)
-      .single()
+    // Con la tabla de puntos de la tarjeta (`tablaStablefordDeLaRonda`); sin la columna en la base, la oficial.
+    const { data, error } = await leerConColumnaOpcional(
+      (cols) => supabase.from('rondas_libres').select(cols).eq('codigo', codigo).single(),
+      COLUMNAS_RONDA_EN_VIVO,
+      'stableford_points',
+    )
 
     if (!data) {
       // 404 real → not_found. El resto (transitorio según `esCodigoTransitorio`, red sin `code`, o un código

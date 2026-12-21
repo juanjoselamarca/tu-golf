@@ -56,6 +56,16 @@ export interface RoundPlayConfig {
 /** Hoyos por defecto cuando ni el torneo ni la ronda lo dicen. */
 const HOLE_COUNT_FALLBACK = 18
 
+/**
+ * La cancha de la ronda 1 (la del torneo mismo). FUENTE ÚNICA de «¿contra qué cancha se valida y resuelve el tee de un
+ * inscrito?»: la usan el gate de inicio (`leerParaIniciar`, `motivoSinTee`), el inicio que arma las tarjetas, el PATCH
+ * de tee del panel, «Confirmar los N sugeridos», las altas con tee, el cambio de categoría y la colocación en juego.
+ * `players.tee_id` es uno solo por inscrito: es un tee de esta cancha (o de su carta hermana de género, LB-24).
+ */
+export function canchaDeLosTeesDelTorneo(tournament: Pick<TournamentRoundBase, 'course_id'>): string | null {
+  return tournament.course_id
+}
+
 export function resolveRoundPlayConfig(
   tournament: TournamentRoundBase,
   rows: readonly TournamentRoundRow[],
@@ -66,7 +76,7 @@ export function resolveRoundPlayConfig(
   if (roundNumber <= 1) {
     return {
       roundNumber: 1,
-      courseId: tournament.course_id,
+      courseId: canchaDeLosTeesDelTorneo(tournament),
       holeCount: baseHoleCount,
       date: tournament.date_start,
       source: 'tournament',

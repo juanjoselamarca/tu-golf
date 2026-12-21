@@ -16,7 +16,7 @@ export interface DraftPreviewModalProps {
   onClose: () => void
   /**
    * % de handicap efectivo del borrador (`hcpPctEfectivo`, lo calcula el
-   * editor). Si no es 100 se avisa "Se jugará con handicap al N %": los datos
+   * editor). Si no es 100 se avisa "Se jugará con hándicap al N %": los datos
    * simulados no lo aplican, es para que el organizador vea la regla que
    * eligió antes de publicar.
    */

@@ -59,6 +59,7 @@ export default function NuevaRondaLibrePage() {
     tees: setup.tees,
     recorridos: setup.recorridosElegidos,
     teeGlobal: form.tees,
+    generoDelCreador: creador.genero,
     onTeeGlobal: form.setTees,
     rivales: form.rivalesEnJuego,
     onTeeDeRival: (idx, tee) => form.actualizarRival(idx, 'tees', tee),
@@ -131,7 +132,7 @@ export default function NuevaRondaLibrePage() {
     holes: forma.holes,
     hoyoInicio: forma.hoyoInicio,
     recorridos: setup.recorridosElegidos,
-    teesEnJuego: jugadores.map(j => j.tees),
+    teesEnJuego: jugadores.flatMap(j => (j.tees ? [j.tees] : [])),
   })
 
   // Timba libre: el juego se valida con la MISMA función que la API. En Jugadores todavía no frenan las parejas

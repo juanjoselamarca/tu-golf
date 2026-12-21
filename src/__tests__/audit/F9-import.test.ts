@@ -61,6 +61,13 @@ describe('[peso:3] Data Completeness — CSV import', () => {
     validation: { valid: boolean; holesPlayed: number; issues: unknown[] }
   }
 
+  /** Encabezados date, course, total + hoyos 1-9 (columnas 3 a 11). */
+  const filaConNueveHoyos = (): Record<string, number> => {
+    const headerMap: Record<string, number> = { date: 0, course: 1, total: 2 }
+    for (let h = 1; h <= 9; h++) headerMap[`hole_${h}`] = h + 2
+    return headerMap
+  }
+
   // La lógica real (antes se replicaba acá y el test no protegía a la ruta).
   const simulateCSVBuildRound = (row: string[], headerMap: Record<string, number>): CSVRound =>
     buildRound(row, headerMap) as CSVRound
@@ -112,22 +119,25 @@ describe('[peso:3] Data Completeness — CSV import', () => {
   })
 
   it('CSV: date parsed correctly from ISO format', () => {
-    const headerMap: Record<string, number> = { date: 0, course: 1, total: 2 }
-    const row = ['2024-11-30T08:00:00Z', 'Test Course', '85']
+    // Importar exige el score de cada hoyo: una fila con solo el total se rechaza.
+    const headerMap = filaConNueveHoyos()
+    const row = ['2024-11-30T08:00:00Z', 'Test Course', '85', ...Array(9).fill('5')]
     const round = simulateCSVBuildRound(row, headerMap)
     expect(round.played_at).toBe('2024-11-30')
   })
 
   it('CSV: date parsed correctly from MM/DD/YYYY format', () => {
-    const headerMap: Record<string, number> = { date: 0, course: 1, total: 2 }
-    const row = ['03/15/2024', 'Test Course', '85']
+    // Importar exige el score de cada hoyo: una fila con solo el total se rechaza.
+    const headerMap = filaConNueveHoyos()
+    const row = ['03/15/2024', 'Test Course', '85', ...Array(9).fill('5')]
     const round = simulateCSVBuildRound(row, headerMap)
     expect(round.played_at).toBe('2024-03-15')
   })
 
   it('CSV: course_name defaults to "Cancha desconocida" when empty', () => {
-    const headerMap: Record<string, number> = { date: 0, course: 1, total: 2 }
-    const row = ['2024-03-15', '', '85']
+    // Importar exige el score de cada hoyo: una fila con solo el total se rechaza.
+    const headerMap = filaConNueveHoyos()
+    const row = ['2024-03-15', '', '85', ...Array(9).fill('5')]
     const round = simulateCSVBuildRound(row, headerMap)
     expect(round.course_name).toBe('Cancha desconocida')
   })

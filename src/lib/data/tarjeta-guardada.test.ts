@@ -28,7 +28,7 @@ function cliente({ usuario, ronda, catalogoFalla }: Escenario) {
     b.single = () => (ronda instanceof Error ? Promise.reject(ronda) : Promise.resolve(ronda))
     // RLS real: `profiles` sólo responde con sesión ("Profiles solo autenticados").
     b.maybeSingle = () => Promise.resolve(
-      tabla === 'profiles' ? { data: usuario ? { name: 'Juanjo' } : null } : { data: { notes: 'privadas' } },
+      tabla === 'profiles' ? { data: usuario ? { name: 'Juanjo' } : null } : { data: { notes: 'privadas', metadata: { stableford_points: { par: 3 } } } },
     )
     return b
   }
@@ -72,6 +72,39 @@ describe('cargarTarjetaGuardada', () => {
     expect(r).toMatchObject({
       estado: 'ok', esDueño: true, nombreDelJugador: 'Juanjo',
       ronda: { notes: 'privadas' }, hoyosDelCatalogo: [{ numero: 1, par: 4 }],
+    })
+  })
+
+  it('el dueño recibe la metadata (la tabla Stableford propia de la tarjeta); un tercero no', async () => {
+    const r = await cargarTarjetaGuardada(cliente({ usuario: 'dueño', ronda: { data: RONDA, error: null } }), 'r1')
+    expect(r.estado === 'ok' && r.ronda.metadata).toEqual({ stableford_points: { par: 3 } })
+    const t = await cargarTarjetaGuardada(cliente({ usuario: 'otro', ronda: { data: RONDA, error: null } }), 'r1')
+    expect(t.estado === 'ok' && (t.ronda.metadata ?? null)).toBeNull()
+  })
+
+  describe('la tabla Stableford propia de un tercero (anon no lee `metadata`): por la puerta pública', () => {
+    const STABLEFORD = { ...RONDA, formato_juego: 'stableford' }
+    const PROPIA = { albatross_or_better: 9, eagle: 7, birdie: 5, par: 2, bogey: 0, double_or_worse: -1 }
+
+    it('Stableford visto por un tercero (con o sin sesión): la tabla sale de tablaPublica, no de la oficial', async () => {
+      for (const usuario of [null, 'otro']) {
+        const tablaPublica = vi.fn(async () => ({ tabla: PROPIA }))
+        const r = await cargarTarjetaGuardada(cliente({ usuario, ronda: { data: STABLEFORD, error: null } }), 'r1', undefined, tablaPublica)
+        expect(tablaPublica).toHaveBeenCalledWith('r1')
+        expect(r.estado === 'ok' && r.ronda.metadata).toEqual({ stableford_points: PROPIA })
+      }
+    })
+
+    it('si la puerta pública falla → error reintentable, nunca puntos con la oficial', async () => {
+      const r = await cargarTarjetaGuardada(cliente({ usuario: null, ronda: { data: STABLEFORD, error: null } }), 'r1', undefined, async () => null)
+      expect(r.estado).toBe('error')
+    })
+
+    it('el dueño la lee de su metadata y un formato que no es Stableford no la pide', async () => {
+      const tablaPublica = vi.fn(async () => ({ tabla: PROPIA }))
+      await cargarTarjetaGuardada(cliente({ usuario: 'dueño', ronda: { data: STABLEFORD, error: null } }), 'r1', undefined, tablaPublica)
+      await cargarTarjetaGuardada(cliente({ usuario: null, ronda: { data: RONDA, error: null } }), 'r1', undefined, tablaPublica)
+      expect(tablaPublica).not.toHaveBeenCalled()
     })
   })
 

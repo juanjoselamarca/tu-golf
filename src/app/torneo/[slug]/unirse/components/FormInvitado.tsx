@@ -5,9 +5,10 @@ import { useAvisoDeCampo } from '@/hooks/useAvisoDeCampo'
 import { MENSAJE_NOMBRE_INVITADO_CORTO, NOMBRE_INVITADO_MAX, nombreDeInvitadoValido } from '@/lib/inscripcion/nombre-invitado'
 import { AvisoCampo } from '@/components/ui/AvisoCampo'
 import { loginUrl } from '@/lib/auth/login-url'
-import { SelectorTeeInvitado, useTeeAlEnviar, type TeeDelInvitado } from '@/components/torneo/SelectorTeeInvitado'
+import { SelectorTeeInvitado, teesConRating, useTeeAlEnviar, type TeeDelInvitado } from '@/components/torneo/SelectorTeeInvitado'
 import { Input } from '@/components/ui/Input'
 import { Button } from '@/components/ui/Button'
+import { AvisoDeError } from './AvisoDeError'
 
 /**
  * Visitante sin sesión: scorear como invitado o iniciar sesión y volver a este link.
@@ -22,6 +23,7 @@ export function FormInvitado({
   onGuestHandicap,
   teeDelInvitado,
   guestJoining,
+  error = null,
   onJoin,
 }: {
   slug: string
@@ -31,6 +33,8 @@ export function FormInvitado({
   onGuestHandicap: (v: string) => void
   teeDelInvitado: TeeDelInvitado
   guestJoining: boolean
+  /** El error de la inscripción: va sobre el botón, a la vista tras tocarlo (arriba del formulario quedaba fuera). */
+  error?: string | null
   onJoin: () => void
 }) {
   // El botón solo se apaga mientras se inscribe. Un nombre de 1 letra o un hándicap a medio escribir ("+")
@@ -101,12 +105,13 @@ export function FormInvitado({
           {campoHcp.aviso != null && <AvisoCampo id={campoHcp.idAviso}>{campoHcp.aviso}</AvisoCampo>}
         </div>
 
-        {teeDelInvitado.courseTees.length > 0 && (
+        {teesConRating(teeDelInvitado.courseTees).length > 0 && (
           <div style={{ marginBottom: '20px' }}>
             <SelectorTeeInvitado {...teeDelInvitado} campo={campoTee} deshabilitado={guestJoining} />
           </div>
         )}
 
+        {error && <AvisoDeError>{error}</AvisoDeError>}
         <Button type="button" variant="commit" size="lg" fullWidth onClick={enviar} disabled={guestJoining}>
           {guestJoining ? 'Inscribiendo...' : 'Inscribirme como invitado'}
         </Button>

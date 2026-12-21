@@ -7,6 +7,7 @@ import type { LeaderboardShareData } from '@/lib/share-card'
 import { rankTeams } from '@/lib/ronda/team-ranking'
 import { buildMatchResult } from '@/lib/ronda/match'
 import { puntosStablefordHoyo } from '@/golf/core/scoring'
+import { tablaStablefordDeLaRonda } from '@/golf/formats/tabla-stableford'
 import { handicapQueJuega } from '@/golf/core/rules'
 import { normalizeStrokeIndexMap } from '@/golf/core/stroke-index'
 import { isTeamFormat } from '@/golf/formats'
@@ -110,6 +111,7 @@ export function buildShareText(
   }
 
   const isStab = ronda.formato_juego === 'stableford'
+  const tabla = tablaStablefordDeLaRonda(ronda)
   // SI normalizado (permutación 1..N) para alocar golpes de stableford: Σ == course
   // handicap aunque el SI de catálogo sea 18h-impar en 9h. Idempotente. No cambia el SI mostrado.
   const hoyos = hoyosDeLaRonda(ronda.hoyo_inicio, ronda.holes)
@@ -122,7 +124,7 @@ export function buildShareText(
         const s = j.scores?.[String(h)] ?? j.scores?.[h]
         if (s != null) {
           gross += s; parTotal += parMap[h] ?? 4; holesPlayed++
-          if (isStab) stabPts += puntosStablefordHoyo(s, parMap[h] ?? 4, ch, siMapNorm[h] ?? siMap[h] ?? h, ronda.holes)
+          if (isStab) stabPts += puntosStablefordHoyo(s, parMap[h] ?? 4, ch, siMapNorm[h] ?? siMap[h] ?? h, ronda.holes, tabla)
         }
       }
       const vsPar = gross - parTotal

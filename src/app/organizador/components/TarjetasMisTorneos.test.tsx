@@ -12,6 +12,15 @@ const ryder = base
 const ph: TorneoDelOrganizador = { ...base, id: 'p', name: 'LB Open 2026 Padre-Hijo', slug: 'lb-ph', format: 'scramble', player_count: 1 }
 const evento = { id: 'e1', slug: 'lb-open-abc', nombre: 'LB Open 2026', torneo_primero: 'r', torneo_segundo: 'p' }
 
+describe('TournamentCard (Mis Torneos)', () => {
+  it('lleva al panel y ofrece repetirlo, sin un link dentro del otro', () => {
+    const { container } = render(<TournamentCard tournament={ph} />)
+    expect(container.querySelectorAll('a a')).toHaveLength(0)
+    expect(container.querySelectorAll('a')[0].getAttribute('href')).toContain('lb-ph')
+    expect(screen.getByRole('link', { name: 'Repetir LB Open 2026 Padre-Hijo' }).getAttribute('href')).toBe('/organizador/nuevo?repetir=p')
+  })
+})
+
 describe('EventoCard (Mis Torneos)', () => {
   it('es UNA tarjeta que lleva al panel del evento, con sus dos torneos en el orden recibido y sin repetir el nombre del evento', () => {
     render(<EventoCard evento={evento} torneos={[ryder, ph]} />)

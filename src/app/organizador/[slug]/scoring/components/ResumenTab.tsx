@@ -4,6 +4,7 @@
 // `hasPlayData`, los mismos porteros del podio.
 
 import { isFinishedCard, hasPlayData } from '@/golf/leaderboard'
+import { formatPuntosStableford } from '@/golf/leaderboard/formato-score'
 import { presentacionHandicapInscrito } from '@/golf/handicap-index-range'
 import type { ResumenLider } from '@/golf/leaderboard/resumen-cards'
 import type { Player } from '@/lib/golf-data'
@@ -30,10 +31,11 @@ function liderLabel(base: string, l: ResumenLider | null): string {
   return l?.enCurso ? `${base} · en curso` : base
 }
 
-/** Golpes. Con el torneo a medias va el thru al lado: sin él el número miente. */
+/** Golpes (o puntos en un Stableford). Con el torneo a medias va el thru al lado: sin él el número miente. */
 function liderValue(l: ResumenLider | null): string {
   if (!l) return '--'
-  return l.enCurso ? `${l.score} (${l.thru})` : String(l.score)
+  const valor = l.esPuntos ? formatPuntosStableford(l.score, { conUnidad: true }) : String(l.score)
+  return l.enCurso ? `${valor} (${l.thru})` : valor
 }
 
 function liderSub(l: ResumenLider | null): string {

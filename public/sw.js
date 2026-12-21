@@ -40,7 +40,9 @@ const TAG_SPECTATOR_PREFIX = 'golfers-spectator-'
 const TAG_TOURNAMENT_PREFIX = 'golfers-torneo-'
 const TAG_FOLLOW_PREFIXES = [TAG_TOURNAMENT_PREFIX, 'golfers-jugador-', 'golfers-equipo-']
 const TAG_DEFAULT = 'golfers-default'
-const DEFAULT_ICON = '/icon.svg'
+// Iguales a ICONO_AVISO y BADGE_AVISO de src/lib/constants.ts (el test lo exige).
+const DEFAULT_ICON = '/icons/icon-192.png'
+const DEFAULT_BADGE = '/icons/badge-96.png'
 
 // Tags cuyo "Resultado final" ya se mostró: un push de avance que llegue
 // después (carrera con un envío lento o retenido por el servicio de push) no
@@ -88,7 +90,7 @@ function buildOptions(p) {
   const options = {
     body: p.body || '',
     icon: p.icon || DEFAULT_ICON,
-    badge: p.badge || DEFAULT_ICON,
+    badge: p.badge || DEFAULT_BADGE,
     tag: tag,
     // Persistent notifications: silent update, no re-alert.
     // Event notifications (birdie, eagle): vibrate + renotify.
@@ -123,10 +125,23 @@ function buildOptions(p) {
     ]
   } else if (isPlayer) {
     options.actions = [{ action: 'open', title: 'Volver al scorer' }]
+  } else {
+    // Otros avisos pueden traer su botón (ej. «Ver tu regalo»): todos abren data.url, igual que tocar el aviso.
+    const own = openActionsOf(p)
+    if (own.length) options.actions = own
   }
 
   if (p.image) options.image = p.image
   return options
+}
+
+/** Botones que trae el payload: solo de abrir (nunca «unfollow»), con título, máximo 2 (lo que muestra Android). */
+function openActionsOf(p) {
+  if (!Array.isArray(p.actions)) return []
+  return p.actions
+    .filter((a) => a && typeof a.title === 'string' && a.title.trim())
+    .slice(0, 2)
+    .map((a) => ({ action: 'open', title: a.title.trim() }))
 }
 
 function versionOf(p) {

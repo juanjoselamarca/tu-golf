@@ -6,8 +6,8 @@ const mockCapture = vi.fn()
 vi.mock('@/lib/error-tracking', () => ({ captureError: (...a: unknown[]) => mockCapture(...a) }))
 
 import {
-  canchaDelTorneoBloqueada, estructuraDelTorneoBloqueada, filaDeLaEdicion, filaDeLosHoyos,
-  guardarHoyosDelTorneo, leerTorneoParaEditar, type CandadosDeLaEdicion, type EdicionDelTorneo,
+  canchaDelTorneoBloqueada, estadosQuePermitenLaEdicion, estructuraDelTorneoBloqueada, filaDeLaEdicion, filaDeLosHoyos,
+  inscritosParaLaHojaDeCambios, guardarHoyosDelTorneo, leerTorneoParaEditar, type CandadosDeLaEdicion, type EdicionDelTorneo,
 } from './editar-torneo'
 
 const base: EdicionDelTorneo = {
@@ -89,19 +89,30 @@ describe('leerTorneoParaEditar', () => {
 })
 
 describe('estructuraDelTorneoBloqueada', () => {
+  const sin: Array<{ ronda_libre_id: string | null }> = []
+  const armada = [{ ronda_libre_id: 'r1' }]
   it('solo el borrador sin golpes deja cambiar formato y hoyos', () => {
-    expect(estructuraDelTorneoBloqueada('draft')).toBe(false)
-    expect(estructuraDelTorneoBloqueada('draft', true)).toBe(true)
-    expect(estructuraDelTorneoBloqueada('open')).toBe(true)
-    expect(estructuraDelTorneoBloqueada('in_progress')).toBe(true)
-    expect(estructuraDelTorneoBloqueada(null)).toBe(false)
+    expect(estructuraDelTorneoBloqueada('draft', false, sin)).toBe(false)
+    expect(estructuraDelTorneoBloqueada('draft', true, sin)).toBe(true)
+    expect(estructuraDelTorneoBloqueada('open', false, sin)).toBe(true)
+    expect(estructuraDelTorneoBloqueada('in_progress', false, sin)).toBe(true)
+    expect(estructuraDelTorneoBloqueada(null, false, sin)).toBe(false)
   })
   it('la cancha se fija recién al empezar', () => {
-    expect(canchaDelTorneoBloqueada('draft')).toBe(false)
-    expect(canchaDelTorneoBloqueada('open')).toBe(false)
-    expect(canchaDelTorneoBloqueada('open', true)).toBe(true)
-    expect(canchaDelTorneoBloqueada('in_progress')).toBe(true)
-    expect(canchaDelTorneoBloqueada('closed')).toBe(true)
+    expect(canchaDelTorneoBloqueada('draft', false, sin)).toBe(false)
+    expect(canchaDelTorneoBloqueada('open', false, sin)).toBe(false)
+    expect(canchaDelTorneoBloqueada('open', true, sin)).toBe(true)
+    expect(canchaDelTorneoBloqueada('in_progress', false, sin)).toBe(true)
+    expect(canchaDelTorneoBloqueada('closed', false, sin)).toBe(true)
+  })
+  it('tarjetas armadas por un inicio que falló (también vuelto a borrador): estructura y cancha fijas', () => {
+    expect(estructuraDelTorneoBloqueada('draft', false, armada)).toBe(true)
+    expect(canchaDelTorneoBloqueada('draft', false, armada)).toBe(true)
+    expect(canchaDelTorneoBloqueada('open', false, armada)).toBe(true)
+  })
+  it('sin poder leer los grupos: fijas (no se arriesga mezclar tarjetas)', () => {
+    expect(estructuraDelTorneoBloqueada('draft', false, null)).toBe(true)
+    expect(canchaDelTorneoBloqueada('draft', false, null)).toBe(true)
   })
 })
 
@@ -114,14 +125,31 @@ describe('filaDeLosHoyos', () => {
 })
 
 describe('guardarHoyosDelTorneo', () => {
-  const cliente = (resp: { data: unknown; error: unknown }, golpes: { count: number | null; error: unknown } = { count: 0, error: null }) => {
+  const cliente = (
+    resp: { data: unknown; error: unknown },
+    golpes: { count: number | null; error: unknown } = { count: 0, error: null },
+    grupos: { data: unknown; error: unknown } = { data: [{ ronda_libre_id: null }], error: null },
+  ) => {
     const llamadas: unknown[][] = []
     const q: Record<string, unknown> = {}
     for (const m of ['update', 'eq', 'select']) q[m] = (...a: unknown[]) => { llamadas.push([m, ...a]); return m === 'select' ? Promise.resolve(resp) : q }
-    // El conteo de golpes: select(..., head) → eq → la respuesta.
+    // El conteo de golpes: select(..., head) → eq → la respuesta. Las tarjetas: select → eq → la respuesta.
     const conteo = { select: () => ({ eq: () => Promise.resolve(golpes) }) }
-    return { sb: { from: (tabla: string) => (tabla === 'hole_scores' ? conteo : q) } as never, llamadas }
+    const tarjetas = { select: () => ({ eq: () => Promise.resolve(grupos) }) }
+    return { sb: { from: (tabla: string) => (tabla === 'hole_scores' ? conteo : tabla === 'tournament_groups' ? tarjetas : q) } as never, llamadas }
   }
+
+  it('18→9 con una tarjeta colgada de un inicio que falló: con-tarjetas sin escribir', async () => {
+    const { sb, llamadas } = cliente({ data: [{ id: 't' }], error: null }, undefined, { data: [{ ronda_libre_id: null }, { ronda_libre_id: 'r1' }], error: null })
+    expect(await guardarHoyosDelTorneo(sb, 't', { holeCount: 9, hoyoInicio: 1, format: 'stroke_play' })).toBe('con-tarjetas')
+    expect(llamadas.some((l) => l[0] === 'update')).toBe(false)
+  })
+
+  it('sin poder leer las tarjetas: rechazado sin escribir (reintentable)', async () => {
+    const { sb, llamadas } = cliente({ data: [{ id: 't' }], error: null }, undefined, { data: null, error: { message: 'x' } })
+    expect(await guardarHoyosDelTorneo(sb, 't', { holeCount: 9, hoyoInicio: 1, format: 'stroke_play' })).toBe('rechazado')
+    expect(llamadas.some((l) => l[0] === 'update')).toBe(false)
+  })
 
   it('un borrador con golpes anotados no cambia sus hoyos: con-golpes sin escribir', async () => {
     const { sb, llamadas } = cliente({ data: [{ id: 't' }], error: null }, { count: 3, error: null })
@@ -152,5 +180,67 @@ describe('guardarHoyosDelTorneo', () => {
     const { sb } = cliente({ data: null, error: { message: 'x' } })
     expect(await guardarHoyosDelTorneo(sb, 't', { holeCount: 18, hoyoInicio: 1, format: 'match_play' })).toBe('rechazado')
     expect(mockCapture).toHaveBeenCalled()
+  })
+})
+
+describe('filaDeLaEdicion — hándicap de juego (PR 2b)', () => {
+  it('viaja solo si el organizador lo cambió; si no, lo guardado no se toca', () => {
+    expect(filaDeLaEdicion({ ...base, format: 'stroke_play', hcpPct: 85 }, abierto)).toMatchObject({ hcp_pct: 85 })
+    expect(filaDeLaEdicion({ ...base, format: 'stroke_play', hcpPct: 85 }, enJuego)).toMatchObject({ hcp_pct: 85 })
+    expect(filaDeLaEdicion({ ...base, format: 'stroke_play' }, libre)).not.toHaveProperty('hcp_pct')
+  })
+})
+
+describe('filaDeLaEdicion — primera salida (PR 11b)', () => {
+  it('viaja solo si la pantalla la ofrece; null = la de la app', () => {
+    expect(filaDeLaEdicion({ ...base, firstTeeTime: '09:30' }, enJuego)).toMatchObject({ first_tee_time: '09:30' })
+    expect(filaDeLaEdicion({ ...base, firstTeeTime: null }, enJuego)).toMatchObject({ first_tee_time: null })
+    expect(filaDeLaEdicion(base, libre)).not.toHaveProperty('first_tee_time')
+  })
+})
+
+describe('estadosQuePermitenLaEdicion — el más estricto de lo que viaja', () => {
+  it('estructura → borrador; cancha → sin empezar; solo el % → sin empezar; nada fijo → sin guard', () => {
+    expect(estadosQuePermitenLaEdicion(libre, true)).toEqual(['draft'])
+    expect(estadosQuePermitenLaEdicion(abierto, true)).toEqual(['draft', 'open'])
+    expect(estadosQuePermitenLaEdicion(enJuego, true)).toEqual(['draft', 'open'])
+    expect(estadosQuePermitenLaEdicion(enJuego)).toBeNull()
+  })
+})
+
+describe('inscritosParaLaHojaDeCambios', () => {
+  const clienteDeCuenta = (r: { count: number | null; error: unknown }) => {
+    const filtros: Array<[string, unknown]> = []
+    const q = { select: () => q, eq: (c: string, v: unknown) => { filtros.push([c, v]); return q }, then: (ok: (x: unknown) => unknown) => ok(r) }
+    return { cliente: { from: () => q } as never, filtros }
+  }
+  it('cuenta solo los aprobados del torneo', async () => {
+    const { cliente, filtros } = clienteDeCuenta({ count: 12, error: null })
+    expect(await inscritosParaLaHojaDeCambios(cliente, 't1')).toBe(12)
+    expect(filtros).toEqual([['tournament_id', 't1'], ['status', 'approved']])
+  })
+  it('sin número (count null) no es 0: null', async () => {
+    const { cliente } = clienteDeCuenta({ count: null, error: null })
+    expect(await inscritosParaLaHojaDeCambios(cliente, 't1')).toBeNull()
+  })
+  it('si la cuenta falla: null y queda registrado (la hoja se abre igual)', async () => {
+    const { cliente } = clienteDeCuenta({ count: null, error: { message: 'x' } })
+    expect(await inscritosParaLaHojaDeCambios(cliente, 't1')).toBeNull()
+    expect(mockCapture).toHaveBeenCalled()
+  })
+})
+
+describe('filaDeLaEdicion — puntos Stableford', () => {
+  const PROPIA = { albatross_or_better: 10, eagle: 8, birdie: 6, par: 2, bogey: 0, double_or_worse: -1 }
+  const st = { ...base, format: 'stableford', hoyoInicio: 1 }
+
+  it('con la estructura abierta y la tabla viajando: se escribe (también null = volver a la oficial)', () => {
+    expect(filaDeLaEdicion({ ...st, stablefordPoints: PROPIA }, libre)).toMatchObject({ stableford_points: PROPIA })
+    expect(filaDeLaEdicion({ ...st, stablefordPoints: null }, libre)).toMatchObject({ stableford_points: null })
+  })
+
+  it('sin viajar (base sin la columna) o con la estructura fija: no se nombra', () => {
+    expect(filaDeLaEdicion(st, libre)).not.toHaveProperty('stableford_points')
+    expect(filaDeLaEdicion({ ...st, stablefordPoints: PROPIA }, enJuego)).not.toHaveProperty('stableford_points')
   })
 })

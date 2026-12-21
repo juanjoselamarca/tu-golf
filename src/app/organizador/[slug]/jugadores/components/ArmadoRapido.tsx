@@ -13,17 +13,23 @@ interface Props {
   /** Parejas (equipo de 2): los aprobados sin pareja; null = el formato no arma parejas. */
   parejas: { sinPareja: SinPareja[]; onArmar: (a: string, b: string) => Promise<boolean> } | null
   ocupado: null | 'armar' | 'pareja' | 'salidas' | 'cambio'
+  /** Hay otra acción primaria en pantalla («Confirmar los N sugeridos»): el atajo pasa a secundario (un solo dorado). */
+  secundario?: boolean
 }
 
-const botonPrincipal = (ocupado: boolean) => ({
-  width: '100%', minHeight: 52, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
-  borderRadius: 12, border: 'none', background: 'var(--brand)', color: 'var(--brand-dark)', fontSize: 16, fontWeight: 600,
+/** El botón del armado: dorado si es LA acción de la pantalla; contorno si hay otra primaria. */
+export const botonPrincipal = (ocupado: boolean, secundario = false) => ({
+  width: '100%', minHeight: 52, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 12,
+  ...(secundario
+    ? { border: '1.5px solid var(--brand-on-bg)', background: 'transparent', color: 'var(--brand-on-bg)' }
+    : { border: 'none', background: 'var(--brand)', color: 'var(--brand-dark)' }),
+  fontSize: 16, fontWeight: 600,
   cursor: ocupado ? 'wait' : 'pointer', opacity: ocupado ? 0.6 : 1, touchAction: 'manipulation' as const,
 })
 const nota = { margin: '8px 0 0', fontSize: 13, lineHeight: 1.45, color: 'var(--text-2)' }
 
 /** Los atajos del paso Grupos: «Armar matches» (copa) y parejas de a dos toques. Horarios y anotadores: el bloque de horarios. */
-export function ArmadoRapido({ copa, parejas, ocupado }: Props) {
+export function ArmadoRapido({ copa, parejas, ocupado, secundario = false }: Props) {
   const [marcado, setMarcado] = useState<string | null>(null)
   const nombreMarcado = parejas?.sinPareja.find((p) => p.id === marcado)?.nombre ?? null
   const tocar = async (id: string) => {
@@ -40,7 +46,7 @@ export function ArmadoRapido({ copa, parejas, ocupado }: Props) {
     <section aria-label="Armado rápido" style={{ margin: '0 0 20px', display: 'grid', gap: 16 }}>
       {copa && copa.libres > 0 && (
         <div>
-          <button type="button" onClick={copa.onArmar} disabled={ocupado != null} aria-busy={ocupado === 'armar'} style={botonPrincipal(ocupado != null)}>
+          <button type="button" onClick={copa.onArmar} disabled={ocupado != null} aria-busy={ocupado === 'armar'} style={botonPrincipal(ocupado != null, secundario)}>
             <Shuffle size={20} aria-hidden="true" />
             {ocupado === 'armar' ? 'Armando…' : `Armar matches (${copa.libres} ${copa.libres === 1 ? 'jugador' : 'jugadores'})`}
           </button>

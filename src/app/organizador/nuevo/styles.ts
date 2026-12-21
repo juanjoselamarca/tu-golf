@@ -77,26 +77,30 @@ export const emptyStyle: React.CSSProperties = {
   color: 'var(--text-secondary, #4b5563)',
 }
 
+// «+ Agregar …»: link fantasma de oro legible (--brand-on-bg, 4,8:1), sin el borde punteado: es una acción
+// secundaria dentro de la sección, no un campo vacío. Fuente única para todas las secciones.
 export const addBtnStyle: React.CSSProperties = {
   alignSelf: 'flex-start',
-  padding: '8px 14px',
-  borderRadius: 8,
-  border: '1px dashed var(--brand-gold, #c4992a)',
+  minHeight: 44,
+  padding: '0 2px',
+  border: 'none',
   background: 'transparent',
-  color: 'var(--brand-gold, #c4992a)',
-  fontSize: 13,
-  fontWeight: 500,
+  color: 'var(--brand-on-bg)',
+  fontFamily: '"DM Sans", sans-serif',
+  fontSize: 14,
+  fontWeight: 600,
   cursor: 'pointer',
 }
 
+// «Eliminar»: acción fantasma en gris, sin caja (no compite con el contenido); 44 px de toque.
 export const removeBtnStyle: React.CSSProperties = {
   alignSelf: 'flex-end',
-  padding: '6px 12px',
-  borderRadius: 8,
-  border: '1px solid var(--border, #e5e7eb)',
+  minHeight: 44,
+  padding: '0 4px',
+  border: 'none',
   background: 'transparent',
-  color: 'var(--text-secondary, #4b5563)',
-  fontSize: 12,
+  color: 'var(--text-2)',
+  fontSize: 14,
   cursor: 'pointer',
 }
 
@@ -106,14 +110,16 @@ export const listStyle: React.CSSProperties = {
   gap: 12,
 }
 
+// Un ítem de una lista (categoría, premio): un marco de línea fina sin relleno, no una tarjeta
+// dentro de otra tarjeta (las secciones ya son planas, «Programa del club»).
 export const rowStyle: React.CSSProperties = {
   display: 'flex',
   flexDirection: 'column',
   gap: 10,
   padding: 12,
-  borderRadius: 10,
-  border: '1px solid var(--border, #e5e7eb)',
-  background: 'var(--input-bg, #ffffff)',
+  borderRadius: 12,
+  border: '1px solid var(--border-md)',
+  background: 'transparent',
 }
 
 export const rowGridStyle: React.CSSProperties = {

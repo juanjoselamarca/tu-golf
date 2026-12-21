@@ -21,6 +21,7 @@
 import { netoSeAplicaAlTotal } from '@/golf/formats'
 import { useMemo } from 'react'
 import { strokesRecibidosEnHoyo, puntosStablefordHoyo } from '@/golf/core/scoring'
+import { tablaStablefordDeLaRonda } from '@/golf/formats/tabla-stableford'
 import { handicapQueJuega } from '@/golf/core/rules'
 import { normalizedStrokeIndexByHole } from '@/golf/core/stroke-index'
 import type { Jugador, RondaLibre, HoleData } from '@/types/ronda'
@@ -34,7 +35,7 @@ export type ModoJuego = 'gross' | 'neto'
 export type FormatoJuego = 'stroke_play' | 'stableford' | 'match_play'
 
 export interface ScoreboardCalcInput {
-  ronda: Pick<RondaLibre, 'holes' | 'modo_juego' | 'formato_juego' | 'hoyo_inicio' | 'hcp_pct'> & {
+  ronda: Pick<RondaLibre, 'holes' | 'modo_juego' | 'formato_juego' | 'hoyo_inicio' | 'hcp_pct' | 'stableford_points'> & {
     ronda_libre_jugadores?: Jugador[]
   }
   activeJugadorId: string
@@ -212,7 +213,9 @@ export function useScoreboardCalc(input: ScoreboardCalcInput): ScoreboardCalc {
     const currentNetDiff = currentNetScore != null ? currentNetScore - par : null
     // Puntos: en gross el handicap no entra en juego (`handicapQueJuega`).
     const hcpPuntos = handicapQueJuega(modoJuego, hcpForPlayer)
-    const currentStablefordPts = score != null ? puntosStablefordHoyo(score, par, hcpPuntos, siCurrent, totalHoles) : null
+    // La tabla de la tarjeta (la propia del torneo, copiada al iniciar; la oficial en una ronda libre suelta).
+    const tabla = tablaStablefordDeLaRonda(ronda)
+    const currentStablefordPts = score != null ? puntosStablefordHoyo(score, par, hcpPuntos, siCurrent, totalHoles, tabla) : null
 
     let totalNet = 0, totalNetPar = 0, totalStableford = 0
     let missingStrokeIndex = false
@@ -227,7 +230,7 @@ export function useScoreboardCalc(input: ScoreboardCalcInput): ScoreboardCalc {
         const strk = esMatchPlay ? golpesEnHoyo(h) : strokesRecibidosEnHoyo(hcpForPlayer, si, totalHoles)
         totalNet += s - strk
         totalNetPar += parMap[h] ?? 4
-        totalStableford += puntosStablefordHoyo(s, parMap[h] ?? 4, hcpPuntos, si, totalHoles)
+        totalStableford += puntosStablefordHoyo(s, parMap[h] ?? 4, hcpPuntos, si, totalHoles, tabla)
       }
     }
     const totalNetOverUnder = totalNet - totalNetPar
@@ -264,6 +267,7 @@ export function useScoreboardCalc(input: ScoreboardCalcInput): ScoreboardCalc {
     ronda.modo_juego,
     ronda.formato_juego,
     ronda.hcp_pct,
+    ronda.stableford_points,
     rondaJugadores,
     activeJugadorId,
     jugadores,

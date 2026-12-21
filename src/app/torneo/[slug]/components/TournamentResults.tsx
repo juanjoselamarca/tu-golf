@@ -5,6 +5,7 @@
 // Tokens CSS para theme-awareness (dark mode).
 
 import { lugarConOrdinal } from '@/golf/core/posiciones'
+import { formatPuntosStableford } from '@/golf/leaderboard/formato-score'
 import type { TournamentResultados, TeamPodiumEntry } from '../types'
 
 export interface TournamentResultsProps {
@@ -34,6 +35,8 @@ function TeamPodium({ podium }: { podium: TeamPodiumEntry[] }) {
 }
 
 export function TournamentResults({ resultados }: TournamentResultsProps) {
+  // Stableford: cada lugar vale PUNTOS («36 pts»); si no, golpes.
+  const scoreDelLugar = (score: number) => (resultados.porPuntos ? formatPuntosStableford(score, { conUnidad: true }) : String(score))
   if (resultados.teamPodium && resultados.teamPodium.length > 0) {
     return <TeamPodium podium={resultados.teamPodium} />
   }
@@ -46,14 +49,14 @@ export function TournamentResults({ resultados }: TournamentResultsProps) {
           <div style={{ background: 'var(--bg-surface)', border: '1px solid rgba(196,153,42,0.25)', borderRadius: '10px', padding: '14px 16px' }}>
             <div style={{ fontFamily: '"DM Mono", monospace', fontSize: '10px', color: 'var(--text-3)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: '6px' }}>{lugarConOrdinal(resultados.grossWinner.etiqueta)} Gross</div>
             <div style={{ fontFamily: '"DM Sans", system-ui, sans-serif', fontSize: '15px', color: 'var(--text)', fontWeight: 700 }}>{resultados.grossWinner.name}</div>
-            <div style={{ fontFamily: '"DM Mono", monospace', fontSize: '20px', color: 'var(--brand-on-bg)', fontWeight: 700, marginTop: '2px', fontVariantNumeric: 'tabular-nums' }}>{resultados.grossWinner.score}</div>
+            <div style={{ fontFamily: '"DM Mono", monospace', fontSize: '20px', color: 'var(--brand-on-bg)', fontWeight: 700, marginTop: '2px', fontVariantNumeric: 'tabular-nums' }}>{scoreDelLugar(resultados.grossWinner.score)}</div>
           </div>
         )}
         {resultados.netoWinner && (
           <div style={{ background: 'var(--bg-surface)', border: '1px solid rgba(196,153,42,0.25)', borderRadius: '10px', padding: '14px 16px' }}>
             <div style={{ fontFamily: '"DM Mono", monospace', fontSize: '10px', color: 'var(--text-3)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: '6px' }}>{lugarConOrdinal(resultados.netoWinner.etiqueta)} Neto</div>
             <div style={{ fontFamily: '"DM Sans", system-ui, sans-serif', fontSize: '15px', color: 'var(--text)', fontWeight: 700 }}>{resultados.netoWinner.name}</div>
-            <div style={{ fontFamily: '"DM Mono", monospace', fontSize: '20px', color: 'var(--brand-on-bg)', fontWeight: 700, marginTop: '2px', fontVariantNumeric: 'tabular-nums' }}>{resultados.netoWinner.score}</div>
+            <div style={{ fontFamily: '"DM Mono", monospace', fontSize: '20px', color: 'var(--brand-on-bg)', fontWeight: 700, marginTop: '2px', fontVariantNumeric: 'tabular-nums' }}>{scoreDelLugar(resultados.netoWinner.score)}</div>
           </div>
         )}
       </div>
@@ -63,13 +66,13 @@ export function TournamentResults({ resultados }: TournamentResultsProps) {
           {resultados.grossSecond && (
             <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border)', borderRadius: '10px', padding: '12px 16px' }}>
               <div style={{ fontFamily: '"DM Mono", monospace', fontSize: '10px', color: 'var(--text-3)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: '4px' }}>{lugarConOrdinal(resultados.grossSecond.etiqueta)} Gross</div>
-              <div style={{ fontFamily: '"DM Sans", system-ui, sans-serif', fontSize: '14px', color: 'var(--text)', fontWeight: 600 }}>{resultados.grossSecond.name} <span style={{ color: 'var(--text-2)' }}>({resultados.grossSecond.score})</span></div>
+              <div style={{ fontFamily: '"DM Sans", system-ui, sans-serif', fontSize: '14px', color: 'var(--text)', fontWeight: 600 }}>{resultados.grossSecond.name} <span style={{ color: 'var(--text-2)' }}>({scoreDelLugar(resultados.grossSecond.score)})</span></div>
             </div>
           )}
           {resultados.netoSecond && (
             <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border)', borderRadius: '10px', padding: '12px 16px' }}>
               <div style={{ fontFamily: '"DM Mono", monospace', fontSize: '10px', color: 'var(--text-3)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: '4px' }}>{lugarConOrdinal(resultados.netoSecond.etiqueta)} Neto</div>
-              <div style={{ fontFamily: '"DM Sans", system-ui, sans-serif', fontSize: '14px', color: 'var(--text)', fontWeight: 600 }}>{resultados.netoSecond.name} <span style={{ color: 'var(--text-2)' }}>({resultados.netoSecond.score})</span></div>
+              <div style={{ fontFamily: '"DM Sans", system-ui, sans-serif', fontSize: '14px', color: 'var(--text)', fontWeight: 600 }}>{resultados.netoSecond.name} <span style={{ color: 'var(--text-2)' }}>({scoreDelLugar(resultados.netoSecond.score)})</span></div>
             </div>
           )}
         </div>

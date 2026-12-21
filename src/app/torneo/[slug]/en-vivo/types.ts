@@ -102,6 +102,11 @@ export interface LiveTournament {
    * Uno olvidado en in_progress NO está en vivo. Decide navy vs claro.
    */
   live: boolean
+  /**
+   * Stableford con tabla propia (`juegaConPuntosPropios`): la cabecera suma «· puntos propios». Ausente en una
+   * respuesta armada antes de que existiera (= no).
+   */
+  puntosPropios?: boolean
 }
 
 // Forma generica de un score "crudo" tal como viene de la tabla hole_scores en Supabase.

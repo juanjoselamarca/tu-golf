@@ -1,6 +1,6 @@
 /**
  * El handicap de juego del torneo (`tournaments.hcp_pct`) se avisa UNA vez en la
- * cabecera del board ("Handicap al 85 %"), no por jugador. Al 100 % no hay aviso.
+ * cabecera del board ("Hándicap al 85 %"), no por jugador. Al 100 % no hay aviso.
  */
 import { describe, it, expect, afterEach } from 'vitest'
 import { cleanup, render, screen } from '@testing-library/react'
@@ -33,8 +33,8 @@ afterEach(cleanup)
 
 describe('TournamentTabs — handicap de juego del torneo', () => {
   it('85 %: la cabecera lo avisa una sola vez', () => {
-    pintar('Handicap al 85 %')
-    expect(screen.getAllByText('Handicap al 85 %')).toHaveLength(1)
+    pintar('Hándicap al 85 %')
+    expect(screen.getAllByText('Hándicap al 85 %')).toHaveLength(1)
   })
 
   it('100 % (null): sin aviso', () => {

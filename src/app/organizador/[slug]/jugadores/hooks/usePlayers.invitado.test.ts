@@ -66,3 +66,13 @@ describe('usePlayers.inscribirPlayer · tee', () => {
     expect(toast.showSuccess).not.toHaveBeenCalled()
   })
 })
+
+describe('usePlayers.inscribirBatch · equipo', () => {
+  it('cada línea va a su equipo; la que no lo trae, al elegido', async () => {
+    fetchMock.mockResolvedValue({ ok: true, json: async () => ({ ok: true }) })
+    const { result } = renderHook(() => usePlayers({ tournament: { id: 'T', slug: 's' } as never, categories: [], initialPlayers: [] }))
+    await act(async () => { await result.current.inscribirBatch([{ name: 'Ana', hcp: 1, categoriaId: 'sr' }, { name: 'Luis', hcp: 2 }], 'jr') })
+    const altas = fetchMock.mock.calls.map(([, o]) => JSON.parse(o.body))
+    expect(altas.map((a) => [a.guestName, a.categoryId])).toEqual([['Ana', 'sr'], ['Luis', 'jr']])
+  })
+})

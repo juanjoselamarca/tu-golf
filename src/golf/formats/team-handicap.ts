@@ -3,7 +3,11 @@
 // Fuente única del handicap de equipo en bola compartida (Rules of
 // Handicapping, Apéndice C; decisión de producto 23-oct-2026):
 //   - Scramble: un % por posición, del jugador con menor handicap de cancha al
-//     de mayor. 2 jugadores 35/15 · 3 jugadores 30/20/10 · 4 jugadores 25/20/15/10.
+//     de mayor. 2 jugadores 35/15 y 4 jugadores 25/20/15/10: los de la tabla del
+//     Apéndice C, que son asignaciones RECOMENDADAS (el comité fija la suya en las
+//     condiciones de la competencia). 3 jugadores 30/20/10: NO está en esa tabla;
+//     es la práctica habitual de clubes (la escalera entre la de 2 y la de 4) y el
+//     producto la adopta como «oficial» (regla de Juanjo 18-dic-2026, trío).
 //   - Foursome: 50 % de la suma de los dos handicaps de cancha.
 // Se aplica sobre el handicap de cancha de cada jugador, SIN redondear, con un
 // solo redondeo final (WHS 6.2a: redondear antes cambia el resultado). Aquí vive
@@ -51,6 +55,14 @@ export const SCRAMBLE_ASIGNACION_OFICIAL: Readonly<Record<TamanoEquipo, readonly
   2: [35, 15],
   3: [30, 20, 10],
   4: [25, 20, 15, 10],
+}
+
+/**
+ * ¿La asignación de scramble de este tamaño la publica el WHS (Reglas de Hándicap, Apéndice C)? Solo la de 2 (35/15)
+ * y la de 4 (25/20/15/10). La de 3 (30/20/10) es la práctica habitual de clubes: la UI no puede llamarla «oficial».
+ */
+export function asignacionScramblePublicadaPorWhs(n: TamanoEquipo): boolean {
+  return n === 2 || n === 4
 }
 
 export const FOURSOME_PCT_SUMA_OFICIAL = 50

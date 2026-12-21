@@ -18,10 +18,10 @@ const SIN_LADO: Player = { id: 'p1', handicap_at_registration: 10, status: 'appr
 
 const BETO: Player = { ...SIN_LADO, id: 'p2', player_name: 'Beto' }
 
-function montar(tournamentStatus = 'open', onGuardada = vi.fn()) {
+function montar(tournamentStatus = 'open') {
   return renderHook(() => {
     const [players, setPlayers] = useState<Player[]>([SIN_LADO, BETO])
-    return { players, ...useCategoriaDeInscrito({ slug: 'lb-open', categories: CATS, setPlayers, tournamentStatus, onGuardada }) }
+    return { players, ...useCategoriaDeInscrito({ slug: 'lb-open', categories: CATS, setPlayers, tournamentStatus }) }
   })
 }
 
@@ -36,6 +36,22 @@ describe('useCategoriaDeInscrito', () => {
     expect(fetchMock).toHaveBeenCalledWith('/api/torneos/lb-open/players/p1/categoria', expect.objectContaining({ method: 'PUT', body: '{"category_id":"cs"}' }))
     expect(result.current.guardandoIds.size).toBe(0)
     expect(showError).not.toHaveBeenCalled()
+  })
+
+  it('su tee confirmado era el del equipo anterior: queda sin tee propio (vuelve a sugerido); el otro no se toca', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{"ok":true,"teeVuelveASugerido":true}', { status: 200 }))
+    const { result } = montar()
+    await act(async () => { await result.current.cambiarCategoria({ ...result.current.players[0], tee_id: 'azul' }, 'cs') })
+    expect(result.current.players[0].tee_id).toBeNull()
+    expect(result.current.players[1]).toEqual(BETO)
+  })
+
+  it('en juego el servidor le fijó el tee que jugaba: queda confirmado con ese tee; el otro no se toca', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{"ok":true,"teeFijado":"azul-m"}', { status: 200 }))
+    const { result } = montar()
+    await act(async () => { await result.current.cambiarCategoria(result.current.players[0], 'cs') })
+    expect(result.current.players[0].tee_id).toBe('azul-m')
+    expect(result.current.players[1]).toEqual(BETO)
   })
 
   it('el servidor no la guarda: vuelve a la de antes y avisa con su mensaje', async () => {
@@ -117,11 +133,4 @@ describe('useCategoriaDeInscrito', () => {
     expect(result.current.players[0].category_id).toBeNull()
   })
 
-  it('guardada: avisa al panel para recargar los tees', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{"ok":true}', { status: 200 }))
-    const onGuardada = vi.fn()
-    const { result } = montar('open', onGuardada)
-    await act(async () => { await result.current.cambiarCategoria(result.current.players[0], 'cs') })
-    expect(onGuardada).toHaveBeenCalledTimes(1)
-  })
 })

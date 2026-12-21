@@ -61,7 +61,7 @@ beforeEach(() => {
   vi.spyOn(Date, 'now').mockImplementation(() => clock)
   getUserMock.mockResolvedValue({ data: { user: null } })
   vi.mocked(resolveTournamentFollow).mockResolvedValue(FOLLOW)
-  vi.mocked(upsertPushSubscription).mockResolvedValue({ id: 'sub-1' })
+  vi.mocked(upsertPushSubscription).mockResolvedValue({ id: 'sub-1', existed: true })
   vi.mocked(addTournamentWatcher).mockResolvedValue(undefined)
   vi.mocked(removeTournamentFollow).mockResolvedValue(undefined)
 })

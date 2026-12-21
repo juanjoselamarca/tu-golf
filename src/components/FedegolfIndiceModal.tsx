@@ -13,6 +13,7 @@
 
 import { useEffect, useState } from 'react'
 import { Portal } from '@/components/ui/Portal'
+import { MESES_SHORT } from '@/lib/format'
 import { X, Trophy } from '@/components/icons'
 import type { FedegolfTarjeta } from '@/lib/fedegolf/types'
 import { formulaEsExplicable, filasDelCalculo } from '@/lib/fedegolf/tarjetas'
@@ -43,11 +44,10 @@ interface FedegolfIndiceModalProps {
   indiceOficial: number | null
 }
 
-const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic']
-function fechaCorta(iso: string): string {
+function fechaConAnio(iso: string): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso)
   if (!m) return iso
-  return `${Number(m[3])} ${MESES[Number(m[2]) - 1] ?? ''} ${m[1]}`
+  return `${Number(m[3])} ${MESES_SHORT[Number(m[2]) - 1] ?? ''} ${m[1]}`
 }
 
 /** "C.G. Los Leones / Los Leones (VARONES)" → "C.G. Los Leones". */
@@ -56,7 +56,7 @@ function nombreCancha(clubCancha: string): string {
 }
 
 function metaLinea(t: FedegolfTarjeta): string {
-  const partes: string[] = [fechaCorta(t.fechaJuego)]
+  const partes: string[] = [fechaConAnio(t.fechaJuego)]
   if (t.tee) partes.push(t.tee)
   if (Number.isFinite(t.courseRating) && Number.isFinite(t.slope)) partes.push(`${t.courseRating}/${t.slope}`)
   if (Number.isFinite(t.scoreGross)) partes.push(String(t.scoreGross))

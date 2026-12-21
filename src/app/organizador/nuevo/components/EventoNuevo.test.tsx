@@ -5,7 +5,7 @@ import { StartModal } from './StartModal'
 import { AvisoDelEvento, PantallaDelProblema } from './EventoNuevo'
 import type { EventoNuevo } from '../evento-nuevo'
 
-const PRIMERO = { id: 't-ryder', slug: 'lb-ryder', name: 'Ryder', course_id: 'c1', date_start: '2026-12-10', hole_count: 9 as const, hoyo_inicio: 1, formato_juego: 'match_play' }
+const PRIMERO = { id: 't-ryder', slug: 'lb-ryder', name: 'Ryder', course_id: 'c1', date_start: '2026-12-10', hole_count: 9 as const, hoyo_inicio: 1, formato_juego: 'match_play', format: null }
 
 function renderModal(props: Partial<React.ComponentProps<typeof StartModal>> = {}) {
   const handlers = {

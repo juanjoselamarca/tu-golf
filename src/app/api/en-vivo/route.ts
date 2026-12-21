@@ -15,6 +15,8 @@ import { captureError } from '@/lib/error-tracking'
 import type { FormatoJuego, Jugador, RondaLibre } from '@/types/ronda'
 import { SITE_URL } from '@/lib/site-url'
 import { rondasDeTorneosEnJuego, TOPE_RONDAS_DE_TORNEOS_EN_JUEGO, torneosDeLasRondas, type TorneoDeLaRonda } from '@/lib/data/en-vivo/torneos-de-las-rondas'
+import { esColumnaAusente } from '@/lib/data/pg-errors'
+import { tablaStablefordDeLaRonda } from '@/golf/formats/tabla-stableford'
 
 // force-dynamic necesario porque createClient() usa cookies().
 // El cache se maneja vía Cache-Control headers (s-maxage=10) que Vercel CDN respeta.
@@ -34,6 +36,8 @@ type RondaRow = {
   formato_juego: string | null
   modo_juego: string | null
   recorridos: string[] | null
+  /** `rondas_libres.stableford_points` (`tablaStablefordDeLaRonda`). Ausente si la base no tiene la columna. */
+  stableford_points?: unknown
   ronda_libre_jugadores: Array<{
     id: string
     nombre: string | null
@@ -168,6 +172,7 @@ function puntosStablefordGross(ronda: RondaRow, rondaScorer: RondaLibre, hoyos: 
     courseHcpMap: {},
     modoJuego: 'gross',
     formatoJuego: 'stableford' as FormatoJuego,
+    tablaStableford: tablaStablefordDeLaRonda(ronda),
   })
   return Object.fromEntries(entries.map(e => [e.id, e.stablefordPts]))
 }
@@ -274,13 +279,13 @@ export async function GET(request: Request) {
     }
     const idsDeTorneos = deTorneos.slice(0, TOPE_RONDAS_DE_TORNEOS_EN_JUEGO)
 
-    const consultarRondas = (conTorneos: boolean) => {
+    const consultarRondasCon = (conTorneos: boolean, conTabla: boolean) => {
       const filtroDeTorneos = conTorneos && idsDeTorneos.length > 0 ? `,id.in.(${idsDeTorneos.join(',')})` : ''
       let query = supabase
         .from('rondas_libres')
         .select(`
           id, codigo, course_name, course_id, tees, holes,
-          fecha, created_at, creador_id, estado, hoyo_inicio, formato_juego, modo_juego, recorridos,
+          fecha, created_at, creador_id, estado, hoyo_inicio, formato_juego, modo_juego, recorridos,${conTabla ? ' stableford_points,' : ''}
           ronda_libre_jugadores ( id, nombre, user_id, scores, handicap, tees )
         `)
         .eq('estado', 'en_curso')
@@ -294,6 +299,11 @@ export async function GET(request: Request) {
         query = query.ilike('course_name', `%${cancha.trim()}%`)
       }
       return query
+    }
+    // Con la tabla de puntos de cada ronda; una base sin `rondas_libres.stableford_points` relee sin ella (la oficial).
+    const consultarRondas = async (conTorneos: boolean) => {
+      const con = await consultarRondasCon(conTorneos, true)
+      return esColumnaAusente(con.error, 'stableford_points') ? consultarRondasCon(conTorneos, false) : con
     }
 
     let { data, error } = await consultarRondas(true)

@@ -33,6 +33,7 @@ import { entregaDeLaTarjeta } from '../hooks/useAnotadorVigente'
 import { TarjetaEnOtroTelefono } from './TarjetaEnOtroTelefono'
 import { HandicapDeEquipoSheet } from './HandicapDeEquipoSheet'
 import { teeDelJugador } from '@/golf/ronda-libre/tee-del-jugador'
+import { tablaStablefordDeLaRonda } from '@/golf/formats/tabla-stableford'
 import { llevaHandicapDeClub } from '@/golf/ronda-libre/equipos-de-club'
 import { FUERA_DEL_HOYO } from '@/golf/formats/skins/motor'
 import { EditarSkinsDelScorer } from './EditarSkinsDelScorer'
@@ -314,6 +315,7 @@ export function VistaDelScorerDeGrupo({ motor }: { motor: MotorDeTarjeta }) {
               totalHoles={totalHoles}
               modoJuego={modoJuego}
               formatoJuego={formatoJuego}
+              tablaStableford={tablaStablefordDeLaRonda(ronda)}
               showNetStableford={showNetStableford}
               muestraGolpes={muestraGolpesPorHoyo}
               onChange={(delta) => anotar(j.id, delta)}

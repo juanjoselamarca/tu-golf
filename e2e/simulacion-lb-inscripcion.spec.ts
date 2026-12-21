@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { llenarTorneoPorElEditor, type HoyosDelEditor } from './helpers/organizador-editor'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { adminDePruebas, simulacionHabilitada, Bitacora, foto, login, nuevoContexto, CLAVE } from './helpers/simulacion-lb/base'
 import { email, jugador, limpiar, ORGANIZADOR, PAREJAS, JUNIORS, SENIORS, TODOS, LEONES_DAMAS } from './helpers/simulacion-lb/datos'
@@ -118,26 +119,10 @@ async function asegurarCuentas(admin: SupabaseClient, b: Bitacora) {
 
 async function crearTorneo(p: Page, b: Bitacora, nombre: string, formato: 'Match Play' | 'Scramble', hoyos: string, cats: string[]): Promise<string> {
   await p.goto('/organizador/nuevo')
-  await p.getByRole('button', { name: /Empezar desde cero/i }).click()
-  await p.getByRole('heading', { name: /^Qué torneo$/i }).waitFor({ timeout: 20_000 })
-  const main = p.getByRole('main')
-  await main.getByRole('textbox', { name: 'Nombre' }).first().fill(nombre)
-  await main.getByRole('textbox', { name: 'Fecha de inicio' }).fill('2026-12-10')
-  await main.getByRole('button', { name: formato, exact: true }).click()
-  await main.getByRole('button', { name: 'Neto', exact: true }).click()
-  if (cats.length === 2) {
-    await main.getByRole('combobox', { name: '¿Cómo se juega?' }).selectOption({ label: 'Por equipos (copa)' })
-    for (const [k, n] of cats.entries()) await main.getByRole('textbox', { name: `Equipo ${k + 1}`, exact: true }).fill(n)
-  } else {
-    await main.getByRole('textbox', { name: 'Nombre', exact: true }).nth(1).fill(cats[0])
-  }
-  await main.getByRole('textbox', { name: 'Fecha', exact: true }).fill('2026-12-10')
-  await main.getByRole('textbox', { name: 'Buscar cancha' }).fill('Leones')
-  await main.getByText(/Los Leones/).first().waitFor({ timeout: 10_000 })
-  await main.locator('div[style*="cursor: pointer"]', { hasText: 'Los Leones' }).first().click()
-  await main.getByRole('combobox', { name: 'Hoyos' }).selectOption({ label: hoyos })
-  await p.waitForTimeout(1500)
-  if (await main.locator('input[name="tee-mode"][value="manual"]').count()) await main.getByText('Tú eliges, jugador por jugador').click()
+  await llenarTorneoPorElEditor(p, {
+    nombre, fecha: '2026-12-10', formato, modo: 'Neto', hoyos: hoyos as HoyosDelEditor, teeManual: true,
+    ...(cats.length === 2 ? { equipos: [cats[0], cats[1]] as const } : { categorias: cats }),
+  })
   await p.getByRole('button', { name: /Crear torneo/i }).click()
   const tCrear = Date.now()
   await p.waitForURL((u) => /\/organizador\/[^/]+/.test(u.pathname) && !u.pathname.startsWith('/organizador/nuevo'), { timeout: 45_000 })

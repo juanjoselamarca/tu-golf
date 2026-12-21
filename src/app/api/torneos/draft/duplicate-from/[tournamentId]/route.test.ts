@@ -5,7 +5,7 @@ import type { NextRequest } from 'next/server'
 
 const ORIGEN = {
   id: 't1', name: 'Padre-Hijo', format: 'scramble', modo_juego: 'neto', hcp_pct: 35, team_config: null, description: null,
-  hole_count: 9, hoyo_inicio: 10, tees: 'blanco', use_handicap: true, course_id: 'c1', organizer_id: 'u1', total_rounds: 1,
+  hole_count: 9, hoyo_inicio: 10, first_tee_time: '08:30', tees: 'blanco', use_handicap: true, course_id: 'c1', organizer_id: 'u1', total_rounds: 1,
   date_start: '2026-12-10',
 }
 const chain = (resultado: unknown): Record<string, unknown> => {
@@ -30,15 +30,19 @@ vi.mock('@/lib/rate-limit', () => ({ checkRateLimit: () => ({ allowed: true }), 
 vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn() }))
 vi.mock('@/lib/data/tournaments/rounds', () => ({ fetchAllRoundPlayConfigs: async () => [] }))
 const mockConfig = vi.fn((..._a: unknown[]) => ({}))
-vi.mock('@/lib/draft/duplicate-config', () => ({ configFromTournament: (...a: unknown[]) => mockConfig(...a) }))
+// `sourceDeLaFila` (fila → origen) va real: es justo lo que se prueba que no pierda campos.
+vi.mock('@/lib/draft/duplicate-config', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/draft/duplicate-config')>()),
+  configFromTournament: (...a: unknown[]) => mockConfig(...a),
+}))
 
 import { POST } from './route'
 
 describe('POST duplicate-from', () => {
-  it('pasa la salida por el 10 del origen al borrador', async () => {
+  it('pasa la salida por el 10 y la primera salida del origen al borrador', async () => {
     const res = await POST({} as NextRequest, { params: Promise.resolve({ tournamentId: 't1' }) })
     expect(res.status).toBe(200)
-    expect(mockConfig).toHaveBeenCalledWith(expect.objectContaining({ hoyo_inicio: 10, hcp_pct: 35 }), [], [])
+    expect(mockConfig).toHaveBeenCalledWith(expect.objectContaining({ hoyo_inicio: 10, hcp_pct: 35, first_tee_time: '08:30' }), [], [])
   })
 
   it('un admin del origen lo duplica; el de otro torneo → 403; acceso ilegible → 503', async () => {

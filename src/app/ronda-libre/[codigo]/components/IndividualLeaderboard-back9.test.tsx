@@ -6,6 +6,7 @@ import { IndividualLeaderboard } from './IndividualLeaderboard'
 import { buildLeaderboard } from '@/lib/ronda/leaderboard'
 import type { RondaLibre } from '@/types/ronda'
 import { crearHcpAMostrar } from '@/lib/data/ronda-libre-live-api'
+import { TABLA_STABLEFORD_OFICIAL } from '@/golf/core/stableford-score'
 
 const back = (v: number) => Object.fromEntries(Array.from({ length: 9 }, (_, i) => [i + 10, v]))
 const parMap = back(4)
@@ -16,7 +17,7 @@ const ronda = {
   fecha: '2026-10-19', estado: 'en_curso', modo_juego: 'gross', formato_juego: 'stroke_play', ronda_libre_jugadores: jugadores,
 } as unknown as RondaLibre
 const courseHcpMap = { j1: 5 }
-const leaderboard = buildLeaderboard({
+const leaderboard = buildLeaderboard({ tablaStableford: TABLA_STABLEFORD_OFICIAL,
   jugadores: jugadores as never, holes: 9, hoyoInicio: 10, parMap, siMap, courseHcpMap, modoJuego: 'gross', formatoJuego: 'stroke_play',
 })
 
