@@ -96,6 +96,30 @@ BEGIN
   RAISE NOTICE 'OK el creador agrega un jugador sin golpes';
 END $$;
 
+-- Choques (rescate 20-dic): la guardia no toca los caminos legítimos del usuario con sesión.
+-- 1) La RPC canónica, llamada con el JWT del usuario: corre como su dueño (SECURITY DEFINER) y la guardia la deja pasar.
+DO $$
+DECLARE s jsonb;
+BEGIN
+  s := public.upsert_ronda_libre_scores('e2140000-0000-4000-8000-000000000001', 'TABLA1', '{"3": 4}'::jsonb);
+  IF NOT (s @> '{"3": 4}'::jsonb) THEN RAISE EXCEPTION 'FALLA: la RPC no anotó el hoyo 3 (%)', s; END IF;
+  RAISE NOTICE 'OK la RPC upsert_ronda_libre_scores con sesión de usuario pasa la guardia';
+END $$;
+
+-- 2) Editar otra columna (nombre) de una tarjeta de ronda finalizada: el trigger es UPDATE OF scores y no se dispara.
+-- 3) Reescribir los mismos golpes (un UPDATE que lista scores sin cambiarlo) en ronda finalizada: no es un cambio.
+DO $$
+DECLARE n integer;
+BEGIN
+  UPDATE public.ronda_libre_jugadores SET nombre = 'Cerrada 2' WHERE id = 'e2140000-0000-4000-8000-000000000002';
+  GET DIAGNOSTICS n = ROW_COUNT;
+  IF n <> 1 THEN RAISE EXCEPTION 'FALLA: el creador no editó el nombre en ronda finalizada (% filas)', n; END IF;
+  UPDATE public.ronda_libre_jugadores SET nombre = 'Cerrada 3', scores = scores WHERE id = 'e2140000-0000-4000-8000-000000000002';
+  GET DIAGNOSTICS n = ROW_COUNT;
+  IF n <> 1 THEN RAISE EXCEPTION 'FALLA: el UPDATE con los mismos golpes se rechazó (% filas)', n; END IF;
+  RAISE NOTICE 'OK en ronda finalizada se editan otras columnas y los mismos golpes no cuentan como cambio';
+END $$;
+
 -- ── service_role (endpoints del servidor, E2E) no pasa por la guardia ────────────────────────────────────────
 RESET ROLE;
 SET LOCAL ROLE service_role;
