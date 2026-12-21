@@ -10,10 +10,13 @@
 //  1. Cada cruce por jugarse con grupo y su tarjeta CERRADA: el ganador lo dice el motor (`buildMatchResult` →
 //     `ganadorDelMatchJugado`, la cadena de la copa). Con ganador, `avanzar_llave` (decisión 'jugado', el texto del
 //     resultado: «4&3», «1 UP»). AS al último hoyo o cerrada sin terminar: queda para el comité (D1), nunca aquí.
+//     Con `auditar`, también relee los cruces ya avanzados de esas tarjetas y deshace lo que la tarjeta ya no respalda.
+// 1b. Cada cruce listo con UN jugador retirado (WD/DQ): `adjudicar_por_retiro` (walkover si su tarjeta no tiene
+//     juego, retiro si lo tiene). Los dos retirados: el comité. El retiro adjudica en el acto, también desde /api/game.
 //  2. Cada cruce listo para jugarse sin grupo: `crear_grupo_del_cruce` (bajo `bloquear_llave`, idempotente).
 //  3. Cada grupo de un cruce listo sin tarjeta: `materializarGrupoDelTorneo` (la misma tarjeta del inicio: tee por
-//     jugador, `hcp_pct`, hándicap de la inscripción, D3) y la tabla de SI del match (LB-22). Si algo falla, la tarjeta
-//     se deshace y la próxima pasada la arma.
+//     jugador, `hcp_pct`, hándicap de la inscripción, D3) y la tabla de SI del match (LB-22). Si la SI falla, la
+//     tarjeta se suelta por `soltar_tarjeta_del_cruce` (solo sin juego) y la próxima pasada la arma.
 // Todo UPDATE de cruces va por RPC (las que toman `bloquear_llave`); un deadlock (40P01) se reintenta.
 // Duración: corre en `after()` de rutas sin `maxDuration` propio (Fluid Compute: 300 s). Un cuadro de 64 en el peor
 // caso (32 tarjetas cerradas a la vez por el cierre del torneo, o 16 grupos y tarjetas por armar) son unas pocas
@@ -38,7 +41,7 @@ import { leerIndicesDelCliente } from '@/lib/data/indices-de-perfil-lectura'
 import { leerCrucesDeLaLlave, MENSAJE_TORNEO_SIN_LLAVE, type CruceGuardado } from './llave'
 import { leerTorneoParaMaterializar } from './leer-para-iniciar'
 import { leerContextoDeMaterializar, materializarGrupoDelTorneo, type ContextoDeMaterializar } from './materializar-grupo'
-import { deshacerGrupo, fetchStartGroups, gruposSinTarjeta, START_PLAYER_SELECT, type StartGroup, type StartPlayer } from './startTournament'
+import { fetchStartGroups, gruposSinTarjeta, START_PLAYER_SELECT, type StartGroup, type StartPlayer } from './startTournament'
 import { grupoEnlazadoIncompleto } from './motivo-para-no-iniciar'
 import { fijarTablasDeSiDeLosMatches } from './tabla-si-del-match'
 
@@ -66,7 +69,8 @@ export type ResultadoDeReconciliar =
     }
   | { ok: false; status: 404 | 409 | 500; error: string }
 
-interface TarjetaDelGrupo {
+export interface TarjetaDelGrupo {
+  rondaId: string
   codigo: string
   estado: string | null
   /** jugador_ronda_id → player_id (el enlace del inicio). */
@@ -74,7 +78,7 @@ interface TarjetaDelGrupo {
 }
 
 /** La tarjeta de cada grupo pedido (los sin tarjeta no aparecen). Lanza si una lectura falla. */
-async function leerTarjetasDeLosGrupos(svc: SupabaseClient, groupIds: readonly string[]): Promise<Map<string, TarjetaDelGrupo>> {
+export async function leerTarjetasDeLosGrupos(svc: SupabaseClient, groupIds: readonly string[]): Promise<Map<string, TarjetaDelGrupo>> {
   const { data: grupos, error } = await svc
     .from('tournament_groups')
     .select('id, ronda_libre_id, tournament_group_players(player_id, jugador_ronda_id)')
@@ -93,7 +97,7 @@ async function leerTarjetasDeLosGrupos(svc: SupabaseClient, groupIds: readonly s
     const r = g.ronda_libre_id ? rondaPorId.get(g.ronda_libre_id) : undefined
     if (!r) continue
     const playerDeFila = new Map((g.tournament_group_players ?? []).flatMap((p) => (p.jugador_ronda_id ? [[p.jugador_ronda_id, p.player_id] as const] : [])))
-    tarjetas.set(g.id, { codigo: r.codigo, estado: r.estado, playerDeFila })
+    tarjetas.set(g.id, { rondaId: r.id, codigo: r.codigo, estado: r.estado, playerDeFila })
   }
   return tarjetas
 }
@@ -118,7 +122,7 @@ export function jugadoresEnOrdenDeLaTarjeta(
 }
 
 /** Resultado del match de un cruce leído de su tarjeta, con el texto del motor («4&3»). Lanza si no se pudo leer. */
-async function resultadoDeLaTarjeta(
+export async function resultadoDeLaTarjeta(
   svc: SupabaseClient,
   cruce: CruceGuardado,
   tarjeta: TarjetaDelGrupo,
@@ -143,14 +147,25 @@ export const ENLACE_INCOMPLETO_VENCIDO_MS = 2 * 60 * 1000
  * Pone al día la llave del torneo (ver la cabecera). Sin llave: 409. Sin empezar: nada. Con el torneo cerrado solo
  * avanza (paso 1): el cierre finaliza las tarjetas y un match terminado avanza igual; no se crean grupos ni tarjetas.
  * Lo que no pudo hacer queda en Sentry y la respuesta es 500: reintentar es seguro.
+ * `auditar`: tarjetas recién cerradas de cruces que YA tienen ganador 'jugado' (la reabrieron por fuera de «Reabrir
+ * tarjeta», p. ej. el admin, y la corrigieron). Si el motor da otro resultado, la decisión se deshace y se rehace; si
+ * el cruce siguiente ya se jugó, no se reescribe nada: aviso al comité.
  */
-export async function reconciliarLaLlave(svc: SupabaseClient, torneoId: string): Promise<ResultadoDeReconciliar> {
+export async function reconciliarLaLlave(
+  svc: SupabaseClient,
+  torneoId: string,
+  opciones: { auditar?: ReadonlySet<string> } = {},
+): Promise<ResultadoDeReconciliar> {
   const meta = { tournamentId: torneoId }
   const r = { avanzados: 0, gruposCreados: 0, tarjetasCreadas: 0, paraElComite: 0 }
   let fallas = 0
   const fallo = (context: string, err: unknown, extra: Record<string, unknown> = {}) => {
     fallas++
     void captureError(err, { context: `llave.reconciliar.${context}`, level: 'error', meta: { ...meta, ...extra } })
+  }
+  const alComite = (context: string, mensaje: string, extra: Record<string, unknown>) => {
+    r.paraElComite++
+    void captureError(new Error(mensaje), { context: `llave.reconciliar.${context}`, level: 'warning', meta: { ...meta, ...extra } })
   }
   try {
     const torneo = await leerTorneoParaMaterializar(svc, torneoId)
@@ -159,17 +174,29 @@ export async function reconciliarLaLlave(svc: SupabaseClient, torneoId: string):
     const enJuego = torneoAceptaScores(torneo.status)
     if (!enJuego && !FINALIZADO_STATUSES.has(torneo.status ?? '')) return { ok: true, ...r }
 
-    // 1. Avanzar los cruces cuya tarjeta cerró con ganador.
+    // 1. Avanzar los cruces cuya tarjeta cerró con ganador (y auditar los ya avanzados cuya tarjeta se volvió a cerrar).
     let cruces = await leerCrucesDeLaLlave(svc, torneoId)
     if (cruces.length === 0) return { ok: true, ...r }
     const llave = llaveDesdeFilas(cruces)
-    const conTarjeta = cruces.filter((c) => c.groupId && cruceListoParaJugar(c))
+    const auditar = opciones.auditar ?? new Set<string>()
+    const conTarjeta = cruces.filter((c) => c.groupId && (cruceListoParaJugar(c) || (c.decision === 'jugado' && auditar.size > 0)))
     const tarjetas = conTarjeta.length > 0 ? await leerTarjetasDeLosGrupos(svc, conTarjeta.map((c) => c.groupId as string)) : new Map<string, TarjetaDelGrupo>()
     for (const c of conTarjeta) {
       const tarjeta = tarjetas.get(c.groupId as string)
       if (!tarjeta || !esRondaCerrada(tarjeta.estado)) continue
+      if (c.ganador && !auditar.has(tarjeta.rondaId)) continue
+      const donde = { ronda: c.ronda, posicion: c.posicion }
+      // Un jugador sin su fila (armado cortado y después jugado: no se pudo soltar) no da un match: el comité.
+      if (tarjeta.playerDeFila.size !== 2) {
+        alComite('tarjeta-cerrada-incompleta', 'la tarjeta cerrada del cruce no tiene la fila de los dos jugadores', donde)
+        continue
+      }
       try {
         const { resultado, texto } = await resultadoDeLaTarjeta(svc, c, tarjeta)
+        if (c.ganador) {
+          if (resultado?.estado === 'ganado' && resultado.ganador === c.ganador) continue
+          if (!(await deshacerDecision(svc, c, fallo, alComite))) continue
+        }
         if (resultado?.estado !== 'ganado') {
           if (resultado) r.paraElComite++
           continue
@@ -177,18 +204,45 @@ export async function reconciliarLaLlave(svc: SupabaseClient, torneoId: string):
         const { error } = await rpcDeLaLlave(() => svc.rpc('avanzar_llave', {
           p_match_id: c.id, p_ganador: resultado.ganador, p_decision: 'jugado', p_resultado: texto, p_por: null,
         }))
-        if (error) fallo('avanzar', error, { ronda: c.ronda, posicion: c.posicion })
+        if (error) fallo('avanzar', error, donde)
         else r.avanzados++
       } catch (err) {
-        fallo('leer-tarjeta', err, { ronda: c.ronda, posicion: c.posicion })
+        fallo('leer-tarjeta', err, donde)
       }
     }
+
+    // 1b. El retiro adjudica: el rival de un retirado (WD/DQ) pasa (`adjudicar_por_retiro`: walkover o retiro). Cada
+    // adjudicación puede llevar al rival a otro cruce con un retirado: se repite hasta que no cambie nada (una vuelta
+    // por ronda como mucho). Los dos retirados: el comité (dos adjudicaciones).
+    const inscritos = await leerInscritos(svc, torneoId)
+    const aprobado = new Set(inscritos.filter((p) => inscritoAprobado(p.status)).map((p) => p.id))
+    const desiertos = new Set<string>()
+    for (let vuelta = 0, cambio = r.avanzados > 0; vuelta <= llave.rondas; vuelta++) {
+      if (cambio) cruces = await leerCrucesDeLaLlave(svc, torneoId)
+      cambio = false
+      for (const c of cruces.filter((x) => cruceListoParaJugar(x))) {
+        const retirados = [c.a, c.b].filter((id): id is string => !!id && !aprobado.has(id))
+        if (retirados.length === 0) continue
+        if (retirados.length === 2) {
+          desiertos.add(c.id)
+          continue
+        }
+        const { data, error } = await rpcDeLaLlave(() => svc.rpc('adjudicar_por_retiro', { p_match_id: c.id, p_retirado: retirados[0] }))
+        if (error) fallo('adjudicar-retiro', error, { ronda: c.ronda, posicion: c.posicion })
+        else if ((data as { adjudicado?: boolean } | null)?.adjudicado) {
+          r.avanzados++
+          cambio = true
+        }
+      }
+      if (!cambio) break
+    }
+    r.paraElComite += desiertos.size
     // Cerrado, la llave no sigue armándose: lo que falte lo decide el comité.
     if (!enJuego) return cerrar()
 
-    // 2. Un grupo por cada cruce listo para jugarse que todavía no lo tiene. Se relee: el paso 1 completó cruces.
+    // 2. Un grupo por cada cruce listo para jugarse (con sus dos jugadores compitiendo) que todavía no lo tiene.
     if (r.avanzados > 0) cruces = await leerCrucesDeLaLlave(svc, torneoId)
-    const listos = cruces.filter((c) => cruceListoParaJugar(c))
+    const listos = cruces.filter((c) => cruceListoParaJugar(c) && aprobado.has(c.a as string) && aprobado.has(c.b as string))
     for (const c of listos.filter((x) => !x.groupId)) {
       const { data, error } = await rpcDeLaLlave(() => svc.rpc('crear_grupo_del_cruce', {
         p_match_id: c.id, p_nombre: nombreDelGrupoDelCruce(c, llave.rondas), p_sort_order: ordenDelGrupoDelCruce(c, llave.tamano),
@@ -212,10 +266,7 @@ export async function reconciliarLaLlave(svc: SupabaseClient, torneoId: string):
     const porArmar = await soltarEnlacesVencidos(svc, pendientes, fallo, () => { r.paraElComite++ })
     if (porArmar.length === 0) return cerrar()
 
-    const { data: inscritos, error: pErr } = await svc.from('players').select(START_PLAYER_SELECT).eq('tournament_id', torneoId)
-    if (pErr) throw new Error(pErr.message)
-    const aprobados = ((inscritos ?? []) as unknown as StartPlayer[]).filter((p) => inscritoAprobado(p.status))
-    const aprobado = new Set(aprobados.map((p) => p.id))
+    const aprobados = inscritos.filter((p) => aprobado.has(p.id))
     // El cruce de una ronda siguiente se juega otro día: su tarjeta lleva la fecha en que nace.
     const contexto: ContextoDeMaterializar = await leerContextoDeMaterializar(svc, torneo, fechaHoyChile(new Date()))
     const deMatch = isMatchPlayFormat(resolveFormatoJuego(torneo))
@@ -235,10 +286,16 @@ export async function reconciliarLaLlave(svc: SupabaseClient, torneoId: string):
       // Match play neto: la tabla de SI del match es la carta del que recibe golpes (LB-22), como en el inicio. Se fija
       // después de enlazar porque `fijarTablaDeSiDelMatch` lee el tee de cada jugador por el enlace del grupo. Ventana:
       // entre el enlace y esta escritura (milisegundos) quien abra la tarjeta la ve con la SI de la ronda; si no se
-      // fija, la tarjeta se deshace y la próxima pasada la arma de nuevo.
+      // fija, la tarjeta se suelta (`soltar_tarjeta_del_cruce`: solo si nadie jugó con ella, bajo candado) y la próxima
+      // pasada la arma de nuevo; si alguien ya anotó, se queda con la SI de la ronda y lo ve el comité.
       if (deMatch && !(await fijarTablasDeSiDeLosMatches(svc, [res.rondaId], contexto.teesDelTorneo))) {
-        await deshacerGrupo(svc, res.groupId, res.rondaId, res.jugadorRondaIds)
         fallo('tabla-si', new Error('no se pudo fijar la tabla de SI del match'), { grupo: grupo.name })
+        const { data: suelta, error: sErr } = await rpcDeLaLlave(() => svc.rpc('soltar_tarjeta_del_cruce', {
+          p_group_id: res.groupId, p_ronda_id: res.rondaId, p_solo_incompleta: false,
+        }))
+        const { deshecho, motivo } = (suelta ?? {}) as { deshecho?: boolean; motivo?: string | null }
+        if (sErr) fallo('tabla-si-soltar', sErr, { grupo: grupo.name })
+        else if (!deshecho) alComite('tabla-si-no-soltable', `la tarjeta sin tabla de SI no se puede soltar: ${motivo ?? 'sin respuesta'}`, { grupo: grupo.name })
         continue
       }
       r.tarjetasCreadas++
@@ -252,6 +309,42 @@ export async function reconciliarLaLlave(svc: SupabaseClient, torneoId: string):
   function cerrar(): ResultadoDeReconciliar {
     return fallas > 0 ? { ok: false, status: 500, error: MENSAJE_RECONCILIAR_ERROR } : { ok: true, ...r }
   }
+}
+
+/** Los inscritos del torneo, todos y con su estado (el retiro adjudica). Lanza si la lectura falla. */
+async function leerInscritos(svc: SupabaseClient, torneoId: string): Promise<StartPlayer[]> {
+  const { data, error } = await svc.from('players').select(START_PLAYER_SELECT).eq('tournament_id', torneoId)
+  if (error) throw new Error(error.message)
+  return (data ?? []) as unknown as StartPlayer[]
+}
+
+/**
+ * Deshace la decisión de un cruce que su tarjeta ya no respalda (`deshacer_decision_del_cruce`: saca al ganador del
+ * cruce siguiente y descarta el grupo y la tarjeta sin juego de ese cruce). Si el siguiente ya se jugó o está decidido
+ * (P0003) o algo apunta a su tarjeta, no toca nada: la llave nunca se reescribe sola sobre un match jugado, lo ve el
+ * comité. true = deshecha.
+ */
+async function deshacerDecision(
+  svc: SupabaseClient,
+  cruce: CruceGuardado,
+  fallo: (context: string, err: unknown, extra?: Record<string, unknown>) => void,
+  alComite: (context: string, mensaje: string, extra: Record<string, unknown>) => void,
+): Promise<boolean> {
+  const donde = { ronda: cruce.ronda, posicion: cruce.posicion, ganador: cruce.ganador }
+  const { data, error } = await rpcDeLaLlave(() => svc.rpc('deshacer_decision_del_cruce', { p_match_id: cruce.id }))
+  if (error?.code === 'P0003') {
+    alComite('ganador-contradice-tarjeta', 'la tarjeta corregida da otro resultado y el cruce siguiente ya se jugó', donde)
+    return false
+  }
+  if (error) {
+    fallo('deshacer-decision', error, donde)
+    return false
+  }
+  if ((data as { motivo?: string | null } | null)?.motivo === 'con-datos') {
+    alComite('ganador-contradice-tarjeta', 'la tarjeta corregida da otro resultado y la del cruce siguiente tiene datos asociados', donde)
+    return false
+  }
+  return true
 }
 
 /**
@@ -318,7 +411,9 @@ const unaFila = <T>(x: T | T[] | null | undefined): T | null => (Array.isArray(x
 
 /**
  * Después de cerrarse tarjetas (el anotador por /api/push/round-update, el cierre del torneo, el admin): si alguna es
- * de un cruce de una llave que todavía no tiene ganador, pone al día su llave (una vez por torneo). Sin tarjetas de
+ * de un cruce de una llave que todavía no tiene ganador, pone al día su llave (una vez por torneo). Si el cruce ya
+ * avanzó como 'jugado' (la tarjeta se reabrió por fuera de «Reabrir tarjeta» y se volvió a cerrar), la reconciliación
+ * la audita: la llave nunca queda con un ganador que contradice su tarjeta sin que nadie lo sepa. Sin tarjetas de
  * match play cerradas, ni una consulta; con ellas, una por cada `LOTE_DE_IDS` tarjetas (grupo → modo de llave del
  * torneo y ganador del cruce). Nunca lanza: el cierre ya está confirmado y lo que falle aquí lo recupera la reconciliación del panel.
  */
@@ -333,7 +428,7 @@ export async function avanzarLlaveTrasCerrarTarjetas(
     for (let i = 0; i < rondaIds.length; i += LOTE_DE_IDS) {
       const { data, error } = await svc
         .from('tournament_groups')
-        .select('tournament_id, tournaments(bracket_mode), tournament_bracket_matches(ganador_player_id)')
+        .select('tournament_id, ronda_libre_id, tournaments(bracket_mode), tournament_bracket_matches(ganador_player_id, decision)')
         .in('ronda_libre_id', rondaIds.slice(i, i + LOTE_DE_IDS))
       if (error) {
         if (esBaseSinLlave(error, { rondas: rondaIds.length })) return
@@ -341,17 +436,23 @@ export async function avanzarLlaveTrasCerrarTarjetas(
       }
       filas.push(...(data ?? []))
     }
-    const torneos = new Set<string>()
+    type CruceEmbebido = { ganador_player_id: string | null; decision?: string | null }
+    const torneos = new Map<string, Set<string>>()
     for (const g of filas as Array<{
       tournament_id: string
+      ronda_libre_id: string | null
       tournaments: { bracket_mode?: string | null } | Array<{ bracket_mode?: string | null }> | null
-      tournament_bracket_matches: { ganador_player_id: string | null } | Array<{ ganador_player_id: string | null }> | null
+      tournament_bracket_matches: CruceEmbebido | CruceEmbebido[] | null
     }>) {
       const cruce = unaFila(g.tournament_bracket_matches)
-      // El cruce ya tiene ganador (un reintento del aviso, otra pasada): nada que avanzar.
-      if (juegaConLlave(unaFila(g.tournaments)?.bracket_mode) && cruce && !cruce.ganador_player_id) torneos.add(g.tournament_id)
+      if (!juegaConLlave(unaFila(g.tournaments)?.bracket_mode) || !cruce) continue
+      // Con ganador del comité (walkover, desempate…) la adjudicación manda: nada que avanzar ni auditar.
+      if (cruce.ganador_player_id && cruce.decision !== 'jugado') continue
+      const auditar = torneos.get(g.tournament_id) ?? new Set<string>()
+      if (cruce.ganador_player_id && g.ronda_libre_id) auditar.add(g.ronda_libre_id)
+      torneos.set(g.tournament_id, auditar)
     }
-    for (const torneoId of torneos) await reconciliarLaLlave(svc, torneoId)
+    for (const [torneoId, auditar] of torneos) await reconciliarLaLlave(svc, torneoId, { auditar })
   } catch (err) {
     void captureError(err, { context: 'llave.tras-cerrar-tarjeta', level: 'error', meta: { rondaIds } })
   }
