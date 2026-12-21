@@ -116,15 +116,14 @@ const MENSAJE_DESHACER: Record<string, string> = {
   torneo_cerrado: TORNEO_CERRADO,
   estado_cambio: ESTADO_CAMBIO_RECIEN,
   sin_tarjeta: 'Ya no tiene tarjeta en juego, así que no se puede reincorporar.',
-  tarjeta_cerrada: 'Su tarjeta ya se cerró sin todos los hoyos, así que no se puede reincorporar.',
   equipo_lleno: mensajeDeMotivo('equipo-lleno'),
 }
 
 /**
  * WD → approved por la RPC `deshacer_retiro` (20261221130000), antes y después del inicio: un solo camino. Con el
  * torneo en juego el trigger `aprobar_en_juego` corta el UPDATE directo de service_role (era un 500 y el anotador
- * reintentaba sin fin); la RPC queda exenta, y en juego exige su tarjeta vigente (cerrada solo si la terminó) y lugar
- * en el equipo (el mismo predicado que colocar). El cupo del torneo no se mira: ya ocupaba su lugar. Todo o nada: si
+ * reintentaba sin fin); la RPC queda exenta, y en juego exige que haya tenido tarjeta (cerrada o no: no la escribe; si
+ * lo retiraron entre rondas, la RPC le crea la de la ronda en juego) y lugar en el equipo (el mismo predicado que colocar). El cupo del torneo no se mira: ya ocupaba su lugar. Todo o nada: si
  * algo no se cumple, no escribe y responde P0003 → 409 con el motivo.
  *
  * Orden de despliegue: el código llega a prod antes que la migración (`migraciones-prod` se aprueba después de
