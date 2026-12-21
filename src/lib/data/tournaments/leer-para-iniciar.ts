@@ -79,6 +79,20 @@ export type LecturaParaIniciar =
     }
   | { ok: false; status: number; error: string }
 
+/**
+ * El torneo por id con las columnas del inicio (lo que necesita una tarjeta de grupo, `materializarGrupoDelTorneo`), más
+ * `stableford_points` y `bracket_mode` si la base los tiene. null = no existe. Lanza si la lectura falla.
+ */
+export async function leerTorneoParaMaterializar(svc: SupabaseClient, torneoId: string): Promise<TorneoParaIniciar | null> {
+  const { data, error } = await leerConColumnaOpcional(
+    (cols) => leerConColumnaOpcional((c) => svc.from('tournaments').select(c).eq('id', torneoId).maybeSingle(), cols, 'bracket_mode'),
+    COLUMNAS_TORNEO_PARA_INICIAR,
+    'stableford_points',
+  )
+  if (error) throw new Error((error as { message?: string }).message ?? 'no se pudo leer el torneo')
+  return (data as unknown as TorneoParaIniciar | null) ?? null
+}
+
 export async function leerParaIniciar(
   svc: SupabaseClient,
   slug: string,

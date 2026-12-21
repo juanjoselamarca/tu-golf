@@ -22,7 +22,6 @@ import { createClient as createServerClient } from '@/utils/supabase/server'
 import { createAdminClient } from '@/lib/supabaseAdmin'
 import { captureError } from '@/lib/error-tracking'
 import { checkRateLimit, rateLimitHeaders } from '@/lib/rate-limit'
-import { fetchRoundPlayConfig } from '@/lib/data/tournaments/rounds'
 import {
   deshacerGrupo,
   ensureRound1Cards,
@@ -38,10 +37,8 @@ import {
   gruposDelComiteCambiaron,
   handicapsCambiaronAlIniciar,
   rondaDeSalidaCambioAlIniciar,
-  fetchContextoHcpDeEquipos,
   fetchStartGroups,
   gruposSinTarjeta,
-  materializeGroupScorecard,
   type GrupoArmado,
   ponerEnJuego,
   moverFechasDeRondas,
@@ -49,7 +46,13 @@ import {
   completarIndicesInscritos,
 } from '@/lib/data/tournaments/startTournament'
 import { leerParaIniciar } from '@/lib/data/tournaments/leer-para-iniciar'
-import { contextoTeesDelTorneo, fijarTablasDeSiDeLosMatches } from '@/lib/data/tournaments/tabla-si-del-match'
+import { fijarTablasDeSiDeLosMatches } from '@/lib/data/tournaments/tabla-si-del-match'
+import {
+  ErrorTeesDelTorneo,
+  leerContextoDeMaterializar,
+  materializarGrupoDelTorneo,
+  type ContextoDeMaterializar,
+} from '@/lib/data/tournaments/materializar-grupo'
 import { isMatchPlayFormat, resolveFormatoJuego } from '@/golf/formats'
 import { fechasAlIniciar } from '@/golf/tournament-live-status'
 import {
@@ -178,21 +181,21 @@ export async function POST(
     // duración. Se calcula UNA vez: la tarjeta de cada grupo (ronda1.date) y el update del torneo
     // (`ponerEnJuego`) usan la misma fecha.
     const fechas = fechasAlIniciar(t, new Date())
-    const ronda1 = await fetchRoundPlayConfig(svc, { ...t, date_start: fechas?.date_start ?? t.date_start }, 1)
-    // Scramble/foursome: ratings, tees y par de la ronda para el handicap de
-    // equipo, una sola vez para todos los grupos (null en otros formatos).
-    const hcpEquipos = await fetchContextoHcpDeEquipos(svc, t, ronda1)
-    // Tees de la cancha y de su variante de género: cada fila de la tarjeta nace con el tee del inscrito (LB-24).
-    let teesDelTorneo
+    // Ronda 1 (cancha, hoyos y fecha de la fuente única `@/golf/tournament-rounds`, que para la ronda 1 es el torneo
+    // mismo), el contexto del handicap de equipo (scramble/foursome; null en otros formatos) y los tees de la cancha
+    // con su variante de género (cada fila nace con el tee del inscrito, LB-24): una sola vez para todos los grupos.
+    let contexto: ContextoDeMaterializar
     try {
-      teesDelTorneo = await contextoTeesDelTorneo(svc, ronda1.courseId, t.tees)
+      contexto = await leerContextoDeMaterializar(svc, t, fechas?.date_start ?? t.date_start)
     } catch (err) {
-      void captureError(err, { context: 'start-tournament.tees', level: 'error', meta: { slug } })
+      if (!(err instanceof ErrorTeesDelTorneo)) throw err
+      void captureError(err.causa, { context: 'start-tournament.tees', level: 'error', meta: { slug } })
       return NextResponse.json({ error: 'No se pudieron leer los tees de la cancha. Intenta de nuevo.' }, { status: 500 })
     }
+    const { ronda1, teesDelTorneo } = contexto
 
     for (const group of groups.filter((g) => !g.ronda_libre_id && g.players.length > 0)) {
-      const res = await materializeGroupScorecard(svc, { tournament: t, group, players: approvedPlayers, ronda1, creatorId: t.organizer_id, hcpEquipos, teesDelTorneo })
+      const res = await materializarGrupoDelTorneo(svc, { torneo: t, grupo: group, inscritos: approvedPlayers, contexto })
       // Otro inicio ganó este grupo: lo ya armado aquí está completo y es
       // válido (el otro lo saltó al leer) → NO se deshace; el otro termina.
       if (!res.ok && res.conflicto) return NextResponse.json({ error: res.error }, { status: 409 })

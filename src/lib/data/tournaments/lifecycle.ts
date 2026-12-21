@@ -5,6 +5,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { after } from 'next/server'
+import { avanzarLlaveTrasCerrarTarjetas } from './llave-reconciliar'
 import { start } from 'workflow/api'
 import { captureError } from '@/lib/error-tracking'
 import { pushRoundUpdate } from '@/lib/push/round-update'
@@ -90,13 +91,16 @@ export async function closeTournament(
   const rondaIds = (groups ?? [])
     .map((g) => (g as { ronda_libre_id: string | null }).ronda_libre_id)
     .filter((rid): rid is string => rid != null)
+  let tarjetasCerradas: Array<{ rondaId: string; formato: string | null; estado: string }> = []
   if (rondaIds.length > 0) {
     const { data: finalizadas, error: rlErr } = await supabase
       .from('rondas_libres')
       .update({ estado: RONDA_FINALIZADA })
       .in('id', rondaIds)
-      .select('codigo')
+      .select('id, codigo, formato_juego')
     if (rlErr) throw new Error(rlErr.message)
+    tarjetasCerradas = ((finalizadas ?? []) as Array<{ id: string; formato_juego: string | null }>)
+      .map((r) => ({ rondaId: r.id, formato: r.formato_juego, estado: RONDA_FINALIZADA }))
     // Cerrar el torneo es el "Resultado final" de sus rondas para quienes las siguen.
     // Best-effort: un push que falla NUNCA bloquea el cierre del torneo. Usa el
     // mismo service client que recibe closeTournament (api/game/actions.ts pasa svc).
@@ -130,6 +134,11 @@ export async function closeTournament(
   after(() => pushTournamentFinal(supabase, id).catch((err: unknown) => {
     void captureError(err, { context: 'push.tournament-final', meta: { tournamentId: id } })
   }))
+
+  // 3d. Llave de match play: los cruces cuyas tarjetas cerró el cierre y terminaron con ganador avanzan (el campeón
+  // queda en la llave). Después de responder y en su propia transacción: nunca frena ni rompe el cierre. Sin tarjetas
+  // de match play, ni una consulta (`avanzarLlaveTrasCerrarTarjetas`).
+  if (tarjetasCerradas.length > 0) after(() => avanzarLlaveTrasCerrarTarjetas(supabase, tarjetasCerradas))
 
   // 4. Historial: después del cierre, para que nunca lo bloquee.
   const ids = ((cerradas ?? []) as Array<{ id: string }>).map(r => r.id)

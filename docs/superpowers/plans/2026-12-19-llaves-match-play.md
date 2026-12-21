@@ -126,3 +126,76 @@ Decididas por Juanjo (20-dic):
 - PR 4: el finalizador avanza la llave en una transacción aparte, después del commit del cierre de la tarjeta. Si algún
   día va en una sola RPC, toma `bloquear_llave` antes de bloquear la ronda (`rondas_libres`), el mismo orden que
   `deshacer_avance_llave` (torneo → cruces → tarjeta).
+
+## Anotado en la revisión del PR 4a (verificado 20-dic, para 4b o el PR que se indica)
+
+1. **P1 abierto, bloquea el PR 7 (prender el flag): el cierre desde el scorer de grupo rellena con par los hoyos sin
+   jugar de un match NO terminado.** `useFinalizeGrupo` → `hoyosQueNoSeRellenan` solo excluye los hoyos posteriores a
+   un match YA decidido (`hoyosSinTerminarDeJugador`); en uno abandonado rellena con par a los dos y la tarjeta cerrada
+   puede dar un ganador (con golpes de ventaja, los hoyos rellenados los gana el que recibe). La reconciliación lo
+   avanzaría solo. El servidor no puede distinguir un par rellenado de uno jugado: el arreglo va en el scorer (un cruce
+   de llave sin terminar no se rellena y queda `sin_terminar` → comité), con la decisión de producto del aviso
+   «se marcan como par» en ese caso. Necesita saber en el scorer que la tarjeta es de un cruce (`tournament_bracket_matches`
+   por `group_id` tiene lectura pública; en una base sin la tabla, fallar a «no es llave»). PR propio, zona crítica
+   (scorer), con Fable. El cierre del torneo, el forzado y el del admin NO rellenan: ahí un match sin terminar va al comité.
+   **Bloqueo con test:** `src/__tests__/bloqueos-de-la-llave.test.ts` se salta con `LLAVES_DE_MATCH_PLAY_VISIBLES`
+   apagado; el PR que lo encienda lo corre y falla (comprobado: `expected [] to deeply equal [11..18]`) hasta que el
+   scorer no rellene un cruce sin terminar. Ese mismo PR propio cubre el reintento del aviso de /api/push/round-update.
+2. **Golpes tardíos o corrección de una tarjeta cerrada después del avance** (`/api/admin/rondas-libres/[id]/scores`,
+   golpes tardíos con sello): la reconciliación solo mira cruces SIN ganador, así que una corrección que cambia el
+   ganador no se refleja ni falla: la llave queda con el ganador viejo en silencio. 4b: al corregir/aceptar golpes de
+   una tarjeta de cruce con ganador, si el motor da otro ganador y el cruce siguiente no tiene golpes, `deshacer_avance_llave`
+   y reconciliar; si ya tiene golpes, avisar al comité (nunca reescribir solo).
+3. **`colocar_inscrito_en_grupo` no conoce la llave** (verificado en la 2ª revisión: hoy sus tres caminos pasan por
+   `colocarInscrito`, que ya rechaza con `grupos-de-la-llave` si `juegaConLlave` + llave armada; y
+   `assignPlayerToGroup` es del cliente, que los triggers `grupos_fijos_*` cortan con el torneo empezado. Lo de abajo
+   queda para quien llame a la RPC sin pasar por `colocarInscrito`). Toma `grupos:<torneo>` → `tournaments FOR UPDATE`, sin
+   `bloquear_llave`. No hay inversión con las RPC de la llave (todas: `bloquear_llave` → `grupos:` → fila), pero en un
+   torneo con llave (a) un jugador que avanzó está en dos grupos y colocarlo falla con «el inscrito está en más de un
+   grupo», y (b) podría mover a alguien dentro o fuera del grupo de un cruce y descuadrar cruce y tarjeta. 4b (o el PR
+   del panel): rechazar `colocar` en torneos con llave (o sobre grupos con cruce) con un mensaje para el organizador; si
+   se permitiera, tomar `bloquear_llave` antes de `grupos:`.
+4. **Cierre automático por fecha (§7):** hoy no tiene ejecutor (solo `decisionDeCierre` en `tournament-live-status.ts`).
+   Cuando se cablee debe cerrar con `closeTournament`, que ya agenda el avance de la llave de las tarjetas que cierra
+   (PR 4a). Un match que el cierre deja sin terminar queda para el comité; con la llave sin campeón, el cierre
+   automático de un torneo con llave debería esperar o avisar al comité (decisión de producto pendiente).
+5. **Tabla de SI del cruce (P2-5):** se fija después de enlazar la tarjeta porque `fijarTablaDeSiDelMatch` lee el tee
+   de cada jugador por el enlace del grupo. Ventana de milisegundos con la SI de la ronda; si falla, la tarjeta se
+   deshace. Cerrarla del todo exige que `fijarTablaDeSiDelMatch` reciba los jugadores en vez de leerlos.
+6. **El cierre forzado del admin (`/api/admin/actions/force-close`) finaliza toda tarjeta `en_curso` creada hace más de
+   24 h.** Un cruce de ronda 1 nace con el inicio del torneo: si se juega días después y el admin fuerza el cierre
+   antes, su tarjeta queda cerrada sin terminar y el cruce va al comité (no avanza solo, pero tampoco se juega). PR 7 /
+   panel: excluir las tarjetas de cruces de llave del forzado, o contar el plazo desde el primer golpe.
+7. **Tarjeta a medio armar (2ª revisión, cerrado en 4a):** la reconciliación ya no la borra por edad; la suelta la RPC
+   `deshacer_tarjeta_del_cruce` solo si sigue en curso, sin un golpe y con el grupo de 2 (bajo `bloquear_llave`, en la
+   misma transacción del borrado). Si no, el cruce va al comité.
+8. **Duración de `after()`:** las rutas que agendan el avance (round-update, force-close, admin de rondas, cierre del
+   torneo en /api/game) no fijan `maxDuration`: con Fluid Compute el tope es 300 s y un cuadro de 64 en el peor caso
+   son decenas de segundos. Si se corta, la próxima pasada sigue (idempotente).
+9. **Doble embed verificado contra la base de pruebas (20-dic):** `tournament_groups → tournaments(bracket_mode),
+   tournament_bracket_matches(ganador_player_id)` resuelve; el grupo con cruce trae el objeto y el sin cruce, `null`.
+10. **(4b) `deshacerGrupo` tras fallar la tabla de SI** (`llave-reconciliar.ts`, paso 3) borra la tarjeta recién armada
+    sin mirar golpes, tardíos ni FK. La ventana es de milisegundos, pero debe pasar por una RPC equivalente a
+    `deshacer_tarjeta_del_cruce` (que hoy exige el grupo incompleto: hará falta una variante para la tarjeta completa).
+11. **(4b) Tarjeta incompleta con golpes que se cierra:** `deshacer_tarjeta_del_cruce` ya no la borra (va al comité),
+    pero si se cierra, el paso 1 lanza «la tarjeta del cruce no calza» (falta la fila de un jugador) en cada pasada.
+    Lo correcto es completar el enlace (crear la fila del jugador faltante y enlazarla), nunca borrar.
+12. **(PR 7) El test de bloqueo del scorer** (`src/__tests__/bloqueos-de-la-llave.test.ts`) se salta según
+    `LLAVES_DE_MATCH_PLAY_VISIBLES`. Hoy ese flag solo lo leen `variantes.ts` (paso 3 de crear torneo) y los tests;
+    si el PR 7 enciende las llaves por otro mecanismo (`MODOS_DE_MATCH_PLAY_VISIBLES` por modo, §6), el test debe
+    atarse a ese mecanismo real en el mismo PR. Además, hoy ningún código le pasa `esCruceDeLlave` al scorer
+    (`useFinalizeGrupo` → `hoyosQueNoSeRellenan`): el arreglo tiene que leerlo de `tournament_bracket_matches` por
+    `group_id` y el test debe ejercer ese camino, no solo la función pura.
+13. **(4b) Agrupar el aviso «incompleto-no-soltable» por cruce.** La revisión pidió un fingerprint por `groupId` para
+    el warning `llave.reconciliar.incompleto-no-soltable` (`llave-reconciliar.ts`, `soltarEnlacesVencidos`), pero
+    `captureError` (`src/lib/error-tracking.ts`) no admite fingerprint: ya no hay Sentry (PostHog en cliente +
+    `error_logs`), y `error_logs` agrupa por `source` (= `context`) y `message`. Hoy `groupId` va en `meta`. Si en el 4b
+    hace falta agrupar por cruce, agregar `fingerprint?: string[]` a `CaptureErrorOptions` (a `meta`/columna propia
+    de `error_logs` y a `ph.captureException` con `$exception_fingerprint`) para todos los llamadores, no un parche local.
+14. **Hecho en el 4a (revisión final):** «la tarjeta se jugó» es UNA función SQL, `public.tarjeta_jugada(uuid)`
+    (migración 20261220140000), que usan `deshacer_tarjeta_del_cruce` y `deshacer_avance_llave`. Toda RPC futura que
+    suelte, borre o rehaga una tarjeta de cruce (el `deshacerGrupo` del punto 10, reabrir del 4b) debe usarla.
+- 4b (revisión final del 4a, P2): `tarjeta_jugada` repite parte de predicados que ya existen (`ronda_libre_tarjeta_tiene_golpes`,
+  `ronda_libre_tiene_golpes`, `skins_ronda_empezada`). En la migración del 4b, reescribirla como
+  `skins_ronda_empezada(r) OR EXISTS(ronda_equipos …) OR EXISTS(golpes_tardios …) OR EXISTS(juego_orden …)`, para que una forma
+  nueva de registrar juego en Skins/timbas cuente sola. Verificado 21-dic: prod tiene todas las tablas que lee `tarjeta_jugada`.
