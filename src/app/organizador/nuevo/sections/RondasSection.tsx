@@ -23,6 +23,8 @@ import { opcionDeHoyosActual, opcionDeHoyosPorValor, opcionesDeHoyosDelTorneo } 
 import type { CourseOption } from '../types'
 import { InlineFieldError, useFieldErrors } from '../components/InlineFieldError'
 import { FechaEnPalabras } from '../components/FechaEnPalabras'
+import { AvisosDeLaCancha } from '../components/AvisosDeLaCancha'
+import { addBtnStyle, removeBtnStyle } from '../styles'
 
 export type { CourseOption }
 
@@ -91,20 +93,13 @@ export function RondasSection({ config, applyChange, courses }: RondasSectionPro
       <div style={listStyle}>
         {rounds.map((round, idx) => {
           const selectedCourse = round.course_id ? courseMap.get(round.course_id) : null
-          // Guardarrail de rating: el veredicto depende de los hoyos elegidos,
-          // así que se relee en cada render del selector de hoyos. Una cancha
-          // creada durante la sesión no está en `courses` (viene del SSR): ahí
-          // no hay aviso y manda el gate del servidor.
-          const veredictoCancha = selectedCourse?.aptitud?.[round.hole_count]
-          const avisoBloqueante = veredictoCancha && !veredictoCancha.apta ? veredictoCancha.mensaje : null
-          const avisoLeve = veredictoCancha?.apta ? veredictoCancha.advertencia : null
           return (
             <div key={`r-${round.round_number}-${idx}`} style={rowStyle}>
               <div style={rowHeaderStyle}>
                 <span style={roundBadgeStyle}>Ronda {round.round_number}</span>
                 <button
                   type="button"
-                  style={removeBtnStyle}
+                  style={{ ...removeBtnStyle, alignSelf: 'auto' }}
                   onClick={() => removeAt(idx)}
                 >
                   Eliminar
@@ -130,7 +125,8 @@ export function RondasSection({ config, applyChange, courses }: RondasSectionPro
                   <InlineFieldError state={fieldError(`rounds.${idx}.date`)} />
                 </div>
 
-                <div style={fieldStyle}>
+                {/* La cancha ocupa la fila entera: en media columna el nombre oficial del club se cortaba. */}
+                <div style={{ ...fieldStyle, gridColumn: '1 / -1' }} id={`r-course-${idx}`}>
                   <label style={labelStyle}>Cancha</label>
                   <CourseSelector
                     conGenero={false}
@@ -165,23 +161,7 @@ export function RondasSection({ config, applyChange, courses }: RondasSectionPro
                 </div>
               </div>
 
-              {avisoBloqueante && (
-                <div style={avisoCanchaStyle} role="alert">
-                  <span style={avisoIconStyle} aria-hidden="true">!</span>
-                  {/* El mensaje del dominio es el único texto: ya dice qué pasa
-                      y qué hacer. Prefijarlo repetía la mitad de la frase. */}
-                  <span>
-                    <strong>{selectedCourse?.nombre}</strong> — {avisoBloqueante}
-                  </span>
-                </div>
-              )}
-
-              {avisoLeve && (
-                <div style={avisoCanchaStyle}>
-                  <span style={avisoIconStyle} aria-hidden="true">!</span>
-                  <span>{avisoLeve}</span>
-                </div>
-              )}
+              <AvisosDeLaCancha cancha={selectedCourse} hoyos={round.hole_count} />
             </div>
           )
         })}
@@ -233,9 +213,9 @@ const rowStyle: React.CSSProperties = {
   flexDirection: 'column',
   gap: 10,
   padding: 12,
-  borderRadius: 10,
-  border: '1px solid var(--border)',
-  background: 'var(--input-bg)',
+  borderRadius: 12,
+  border: '1px solid var(--border-md)',
+  background: 'transparent',
 }
 
 const rowHeaderStyle: React.CSSProperties = {
@@ -244,18 +224,16 @@ const rowHeaderStyle: React.CSSProperties = {
   alignItems: 'center',
 }
 
+// Rótulo de texto, no pastilla de oro: el oro enmarca, no rellena (DESIGN.md P7).
 const roundBadgeStyle: React.CSSProperties = {
-  padding: '2px 10px',
-  borderRadius: 999,
-  background: 'var(--brand-gold)',
-  color: '#070d18',
-  fontSize: 12,
+  fontSize: 14,
   fontWeight: 600,
+  color: 'var(--text)',
 }
 
 const rowGridStyle: React.CSSProperties = {
   display: 'grid',
-  gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
+  gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
   gap: 10,
 }
 
@@ -285,55 +263,3 @@ const inputStyle: React.CSSProperties = {
   outline: 'none',
 }
 
-const removeBtnStyle: React.CSSProperties = {
-  padding: '6px 12px',
-  borderRadius: 8,
-  border: '1px solid var(--border)',
-  background: 'transparent',
-  color: 'var(--text-secondary)',
-  fontFamily: '"DM Sans", sans-serif',
-  fontSize: 12,
-  cursor: 'pointer',
-}
-
-// Aviso de cancha no apta. Ámbar y no rojo: no es un error del organizador,
-// es un dato que le falta al club. Mismo lenguaje visual que el panel de
-// blockers del footer, que muestra este mismo motivo.
-const avisoCanchaStyle: React.CSSProperties = {
-  display: 'flex',
-  alignItems: 'flex-start',
-  gap: 8,
-  padding: '10px 12px',
-  borderRadius: 8,
-  background: 'rgba(217, 119, 6, 0.10)',
-  border: '1px solid rgba(217, 119, 6, 0.35)',
-  color: 'var(--text-primary)',
-  fontSize: 12,
-  lineHeight: 1.4,
-}
-
-const avisoIconStyle: React.CSSProperties = {
-  flexShrink: 0,
-  width: 16,
-  height: 16,
-  borderRadius: 999,
-  background: '#d97706',
-  color: '#fff',
-  fontWeight: 700,
-  fontSize: 11,
-  lineHeight: '16px',
-  textAlign: 'center',
-}
-
-const addBtnStyle: React.CSSProperties = {
-  alignSelf: 'flex-start',
-  padding: '8px 14px',
-  borderRadius: 8,
-  border: '1px dashed var(--brand-gold)',
-  background: 'transparent',
-  color: 'var(--brand-gold)',
-  fontFamily: '"DM Sans", sans-serif',
-  fontSize: 13,
-  fontWeight: 500,
-  cursor: 'pointer',
-}

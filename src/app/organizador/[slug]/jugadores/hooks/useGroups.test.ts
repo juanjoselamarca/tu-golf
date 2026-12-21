@@ -11,13 +11,14 @@ vi.mock('@/hooks/useToast', () => ({
 vi.mock('@/lib/supabase', () => ({ createClient: () => ({}) }))
 vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn() }))
 
-type Fila = { id: string; name: string; tee_time: string | null; sort_order: number; ronda_libre_id: string | null; tournament_group_players: Array<{ id: string; player_id: string; jugador_ronda_id: string | null }> }
+type Fila = { id: string; name: string; tee_time: string | null; sort_order: number; ronda_libre_id: string | null; handicap_comite?: number | null; tournament_group_players: Array<{ id: string; player_id: string; jugador_ronda_id: string | null }> }
 let filas: Fila[] = []
 const assignPlayerToGroup = vi.fn(async () => {})
 const deleteGroup = vi.fn(async () => {})
 const createGroup = vi.fn(async () => {})
 const setGroupTeeTime = vi.fn(async () => {})
 const setGroupName = vi.fn(async () => {})
+const limpiarHandicapDelComite = vi.fn(async () => {})
 vi.mock('@/lib/data/tournaments/groups', async () => ({
   diaDeLasSalidas: (await vi.importActual<typeof import('@/lib/data/tournaments/groups')>('@/lib/data/tournaments/groups')).diaDeLasSalidas,
   quedaronHorasAMedias: (await vi.importActual<typeof import('@/lib/data/tournaments/groups')>('@/lib/data/tournaments/groups')).quedaronHorasAMedias,
@@ -27,6 +28,7 @@ vi.mock('@/lib/data/tournaments/groups', async () => ({
   setGroupTeeTime: (...a: unknown[]) => setGroupTeeTime(...(a as [])),
   setGroupName: (...a: unknown[]) => setGroupName(...(a as [])),
   assignPlayerToGroup: (...a: unknown[]) => assignPlayerToGroup(...(a as [])),
+  limpiarHandicapDelComite: (...a: unknown[]) => limpiarHandicapDelComite(...(a as [])),
   teeTimeDesdeHoraLocal: (dia: string, hhmm: string) => `${dia}|${hhmm}`,
   escribirHorasDeSalida: async (s: unknown, ids: string[], fecha: string | string[], horas: string[]) => {
     const { ErrorAlEscribirHoras } = await vi.importActual<typeof import('@/lib/data/tournaments/groups')>('@/lib/data/tournaments/groups')
@@ -407,5 +409,145 @@ describe('el nombre de un grupo, a mano', () => {
     await act(async () => { ok = await h.result.current.handleRenameGroup('Equipo 1', 'Lamarca') })
     expect(ok).toBe(false)
     expect(showError).toHaveBeenCalledWith('No se guardó el nombre', 'Revisa tu conexión y reintenta.')
+  })
+})
+
+describe('useGroups · el selector que deja a una pareja de 3 (trío de un scramble de parejas)', () => {
+  const siete = ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((id) => ({ id, status: 'approved' }))
+  const scramble = (handicap: unknown) => ({ id: 't1', slug: 's', format: 'scramble', formato_juego: 'scramble', team_config: { size: 2, handicap } }) as never
+  async function montarScramble(handicap: unknown, comite: number | null) {
+    filas = [grupo('g1', null, ['a', 'b']), grupo('g2', null, ['c', 'd']), { ...grupo('g3', null, ['e', 'f']), handicap_comite: comite }]
+    const h = renderHook(() => useGroups({ tournament: scramble(handicap), players: siete as never, tournamentStatus: 'open' }))
+    await act(async () => { await h.result.current.fetchGroups() })
+    return h
+  }
+  beforeEach(() => { limpiarHandicapDelComite.mockClear(); showError.mockClear() })
+
+  it('a una pareja con HCP del comité: entra, el HCP queda en null y se relee la caja', async () => {
+    const h = await montarScramble({ modo: 'oficial' }, 9)
+    const releer = vi.fn()
+    await act(async () => { await h.result.current.handleAssignPlayer('g', 'g3', releer) })
+    expect(assignPlayerToGroup).toHaveBeenCalledWith({}, 'g', 'g3')
+    expect(limpiarHandicapDelComite).toHaveBeenCalledWith({}, ['g3'])
+    expect(releer).toHaveBeenCalled()
+    expect(showWarning).toHaveBeenCalledWith('Revisa el HCP del equipo', expect.stringContaining('g3 ahora es de 3'))
+  })
+
+  it('personalizado de parejas: avisa que falta su HCP a mano', async () => {
+    const h = await montarScramble({ modo: 'personalizado', porcentajes: [40, 10] }, null)
+    await act(async () => { await h.result.current.handleAssignPlayer('g', 'g3') })
+    expect(limpiarHandicapDelComite).not.toHaveBeenCalled()
+    expect(showWarning).toHaveBeenCalledWith('Falta el HCP del equipo', 'g3 ahora es de 3: fija su HCP a mano; sin él no se puede iniciar.')
+  })
+
+  it('a un grupo que no queda de 3: asignación normal, sin tocar el HCP', async () => {
+    const h = await montarScramble({ modo: 'oficial' }, 9)
+    filas = [...filas, grupo('g4', null, [])]
+    await act(async () => { await h.result.current.fetchGroups() })
+    await act(async () => { await h.result.current.handleAssignPlayer('g', 'g4') })
+    expect(limpiarHandicapDelComite).not.toHaveBeenCalled()
+    expect(showWarning).not.toHaveBeenCalledWith('Revisa el HCP del equipo', expect.anything())
+  })
+
+  // Ronda 2 de Fable (P1-B): el HCP que fijó el comité era de quienes integraban el equipo. Si sale el tercero, la
+  // pareja que queda no puede seguir jugando con el número del trío.
+  async function montarConTrio(comite: number | null) {
+    filas = [grupo('g1', null, ['a', 'b']), grupo('g2', null, ['c', 'd']), { ...grupo('g3', null, ['e', 'f', 'g']), handicap_comite: comite }]
+    const h = renderHook(() => useGroups({ tournament: scramble({ modo: 'oficial' }), players: siete as never, tournamentStatus: 'open' }))
+    await act(async () => { await h.result.current.fetchGroups() })
+    return h
+  }
+
+  it('el tercero sale a «Sin grupo»: el trío pierde su HCP del comité y se avisa', async () => {
+    const h = await montarConTrio(4)
+    const releer = vi.fn()
+    await act(async () => { await h.result.current.handleAssignPlayer('g', '', releer) })
+    expect(assignPlayerToGroup).toHaveBeenCalledWith({}, 'g', null)
+    expect(limpiarHandicapDelComite).toHaveBeenCalledWith({}, ['g3'])
+    expect(releer).toHaveBeenCalled()
+    expect(showWarning).toHaveBeenCalledWith('Revisa el HCP del equipo', 'Revisa el HCP de g3: cambió quién lo integra.')
+  })
+
+  it('el tercero pasa a otro grupo: el origen pierde su HCP del comité', async () => {
+    const h = await montarConTrio(4)
+    filas = [...filas, grupo('g4', null, [])]
+    await act(async () => { await h.result.current.fetchGroups() })
+    await act(async () => { await h.result.current.handleAssignPlayer('g', 'g4') })
+    expect(limpiarHandicapDelComite).toHaveBeenCalledWith({}, ['g3'])
+  })
+
+  it('P2-2: ubicarJugador lee el grupo real de la base (la pantalla puede estar vieja)', async () => {
+    const h = await montarConTrio(4)
+    // Otro teléfono movió a g de g3 a g2.
+    filas = [grupo('g1', null, ['a', 'b']), { ...grupo('g2', null, ['c', 'd', 'g']), handicap_comite: 6 }, { ...grupo('g3', null, ['e', 'f']), handicap_comite: 4 }]
+    let real: string | null | undefined
+    await act(async () => { real = await h.result.current.ubicarJugador('g') })
+    expect(real).toBe('g2')
+    let nadie: string | null | undefined
+    await act(async () => { nadie = await h.result.current.ubicarJugador('zz') })
+    expect(nadie).toBeNull()
+  })
+
+  it('P2-2: desinscribir usa el grupo real leído antes de borrar la inscripción (el CASCADE ya sacó su fila)', async () => {
+    const h = await montarConTrio(4)
+    // La pantalla dice g3, pero estaba en g2; tras borrar la inscripción (ON DELETE CASCADE) ya no aparece en ninguno.
+    filas = [grupo('g1', null, ['a', 'b']), { ...grupo('g2', null, ['c', 'd']), handicap_comite: 6 }, { ...grupo('g3', null, ['e', 'f']), handicap_comite: 4 }]
+    await act(async () => { await h.result.current.removePlayerAndRebalance('g', { grupoId: 'g2' }) })
+    expect(limpiarHandicapDelComite).toHaveBeenCalledWith({}, ['g2'])
+  })
+
+  it('desinscribir al tercero (removePlayerAndRebalance): el trío pierde su HCP del comité', async () => {
+    const h = await montarConTrio(4)
+    const releer = vi.fn()
+    filas = [grupo('g1', null, ['a', 'b']), grupo('g2', null, ['c', 'd']), { ...grupo('g3', null, ['e', 'f']), handicap_comite: 4 }]
+    await act(async () => { await h.result.current.removePlayerAndRebalance('g', { onHandicapBorrado: releer }) })
+    expect(limpiarHandicapDelComite).toHaveBeenCalledWith({}, ['g3'])
+    expect(releer).toHaveBeenCalled()
+  })
+
+  it('el tercero sale de un trío sin HCP del comité: no escribe nada', async () => {
+    const h = await montarConTrio(null)
+    await act(async () => { await h.result.current.handleAssignPlayer('g', '') })
+    expect(limpiarHandicapDelComite).not.toHaveBeenCalled()
+  })
+
+  it('P2-C: un inscrito pendiente no cuenta para el trío (no dispara el camino del trío ni borra el HCP)', async () => {
+    const conPendiente = [...siete.slice(0, 6), { id: 'g', status: 'pending' }]
+    filas = [grupo('g1', null, ['a', 'b']), grupo('g2', null, ['c', 'd']), { ...grupo('g3', null, ['e', 'f']), handicap_comite: 9 }]
+    const h = renderHook(() => useGroups({ tournament: scramble({ modo: 'oficial' }), players: conPendiente as never, tournamentStatus: 'open' }))
+    await act(async () => { await h.result.current.fetchGroups() })
+    await act(async () => { await h.result.current.handleAssignPlayer('g', 'g3') })
+    expect(showWarning).not.toHaveBeenCalledWith('Revisa el HCP del equipo', expect.stringContaining('ahora es de 3'))
+  })
+
+  it('P2-1: otro teléfono ya armó el trío: no se escribe, avisa «Ya hay un equipo de 3» y relee', async () => {
+    const nueve = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i'].map((id) => ({ id, status: 'approved' }))
+    // En la pantalla: tres parejas y g, h, i sin grupo. En la base: otro teléfono ya sumó h a g1 (el trío).
+    filas = [grupo('g1', null, ['a', 'b']), grupo('g2', null, ['c', 'd']), grupo('g3', null, ['e', 'f'])]
+    const h = renderHook(() => useGroups({ tournament: scramble({ modo: 'oficial' }), players: nueve as never, tournamentStatus: 'open' }))
+    await act(async () => { await h.result.current.fetchGroups() })
+    filas = [grupo('g1', null, ['a', 'b', 'h']), grupo('g2', null, ['c', 'd']), grupo('g3', null, ['e', 'f'])]
+    const lecturas = vi.mocked((await import('@/lib/data/tournaments/groups')).listGroups).mock.calls.length
+    await act(async () => { await h.result.current.handleAssignPlayer('g', 'g3') })
+    expect(assignPlayerToGroup).not.toHaveBeenCalled()
+    expect(showWarning).toHaveBeenCalledWith('Ya hay un equipo de 3', expect.any(String))
+    expect(vi.mocked((await import('@/lib/data/tournaments/groups')).listGroups).mock.calls.length).toBeGreaterThan(lecturas + 1)
+  })
+
+  it('P2-1: el que sale del trío hacia otra pareja no cuenta como «otro trío» (su origen deja de serlo)', async () => {
+    const nueve = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i'].map((id) => ({ id, status: 'approved' }))
+    filas = [grupo('g1', null, ['a', 'b', 'g']), grupo('g2', null, ['c', 'd']), grupo('g3', null, ['e', 'f']), grupo('g4', null, ['h', 'i'])]
+    const h = renderHook(() => useGroups({ tournament: scramble({ modo: 'oficial' }), players: nueve as never, tournamentStatus: 'open' }))
+    await act(async () => { await h.result.current.fetchGroups() })
+    await act(async () => { await h.result.current.handleAssignPlayer('g', 'g3') })
+    expect(assignPlayerToGroup).toHaveBeenCalledWith({}, 'g', 'g3')
+  })
+
+  it('P2-E: decide con el destino recién leído, no con la pantalla (otro teléfono fijó el HCP)', async () => {
+    const h = await montarScramble({ modo: 'oficial' }, null)
+    // En la pantalla g3 no tiene HCP; en la base, otro teléfono ya le puso 9.
+    filas = [grupo('g1', null, ['a', 'b']), grupo('g2', null, ['c', 'd']), { ...grupo('g3', null, ['e', 'f']), handicap_comite: 9 }]
+    await act(async () => { await h.result.current.handleAssignPlayer('g', 'g3') })
+    expect(limpiarHandicapDelComite).toHaveBeenCalledWith({}, ['g3'])
   })
 })

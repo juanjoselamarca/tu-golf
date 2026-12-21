@@ -3,6 +3,7 @@ import {
   flechasDelGwi, gwiDelPadreHijoEnVivo, huellaDelPadreHijo, netoParaElGwi, todasTerminadas, transicionDelPadreHijo,
 } from './transiciones-del-padre-hijo'
 import type { LiveTeam } from '../types'
+import { posicionesDeEquipos } from '../posiciones-en-vivo'
 import { scrambleResultsToLiveTeams } from '../scrambleTeamsToLive'
 import { computeScrambleStandings } from '@/golf/leaderboard/team-standings'
 import { BASE_PH, CASOS_PH, HOYOS_PH, TERMINADAS_PH, pareja } from './__fixtures__/padre-hijo'
@@ -169,5 +170,81 @@ describe('Padre-Hijo: cuándo desaparece la columna GWI', () => {
   })
   it('todas terminadas (WD/DQ no llegan: van al pie) → sin GWI', () => {
     expect(gwiDelPadreHijoEnVivo(TERMINADAS_PH, HOYOS_PH)).toBeNull()
+  })
+})
+
+// Bug del en vivo del Padre-Hijo (16-dic): Team R. y Team C. terminadas en −4, la tabla 1º R y 2º C por el desempate
+// del torneo, y el GWI 50 % / 50 % con ▼ al 1º y ▲ al 2º. El GWI tiene que decir lo mismo que la tabla.
+describe('Padre-Hijo: GWI con dos terminadas empatadas que la tabla ya desempató', () => {
+  const HOYOS = [5, 1, 7, 3, 9, 2, 8, 4, 6].map((si, i) => ({ numero: 10 + i, par: 4, stroke_index: si * 2 }))
+  const numeros = HOYOS.map((h) => h.numero)
+  const equipo = (id: string, gross: number[], hcpJuego: number) => ({
+    id, nombre: id, scores: Object.fromEntries(gross.map((g, i) => [String(10 + i), g])), teamHandicap: hcpJuego * 2, teamHandicapJuego: hcpJuego,
+  })
+  const tabla = (...equipos: ReturnType<typeof equipo>[]) =>
+    scrambleResultsToLiveTeams(computeScrambleStandings(equipos, HOYOS, 36, 'scramble', 'neto', numeros, true), {}, 'neto')
+
+  // R y C: 33 brutos (−3) con 1 golpe → −4 neto. R hace los birdies al final (gana los últimos 6/3/1); C al principio.
+  const R = equipo('r', [4, 4, 4, 4, 4, 4, 3, 3, 3], 1)
+  const C = equipo('c', [3, 3, 3, 4, 4, 4, 4, 4, 4], 1)
+  const V = equipo('v', [5, 4, 4, 4, 5, 4, 4, 4], 0) // +2 con 8: lo mejor posible (eagle) es 0, no alcanza −4
+  const D = equipo('d', [5, 5, 5, 5, 5, 5, 5, 5], 0)
+
+  it('la tabla: R 1º y C 2º por el desempate, y el neto del GWI de las terminadas es el de la tabla', () => {
+    const t = tabla(C, V, R, D)
+    expect(t.map((x) => x.id).slice(0, 2)).toEqual(['r', 'c'])
+    expect(posicionesDeEquipos(t).get('r')).toBe('1')
+    expect(posicionesDeEquipos(t).get('c')).toBe('2')
+    for (const x of t.filter((x) => x.thru >= 9)) expect(netoParaElGwi(x)).toBe(x.vs_par)
+  })
+
+  it('GWI: R se queda con el 1º (99), C 0; nunca 50 / 50', () => {
+    const g = gwiDelPadreHijoEnVivo(tabla(C, V, R, D), 9)!
+    expect(g).toEqual({ r: 99, c: 0, v: 0, d: 0 })
+  })
+
+  it('terminadas desempatadas y una en juego que alcanza el −4 por SI: la del desempate reparte con ella, C 0', () => {
+    // V: −3 bruto con 8 hoyos y HCP 0 (ningún golpe pendiente) → −3 en vivo y −3 por SI. La tabla: R 1, C 2, V 3 (sin T1).
+    // Último hoyo de V: eagle (4 %) gana, birdie (36 %) empata en −4 con R y C → C ya perdió con R (desempate), R y V se
+    // reparten ese 36 %; par o bogey (60 %) → R. r = 0,60 + 0,18 = 0,78; v = 0,04 + 0,18 = 0,22; c = 0.
+    const V3 = equipo('v', [3, 3, 3, 4, 4, 4, 4, 4], 0)
+    const t = tabla(C, V3, R)
+    expect(t.map((x) => [x.id, posicionesDeEquipos(t).get(x.id)])).toEqual([['r', '1'], ['c', '2'], ['v', '3']])
+    expect(t.find((x) => x.id === 'v')!.vs_par).toBe(-3)
+    expect(netoParaElGwi(t.find((x) => x.id === 'v')!)).toBe(-3)
+    expect(gwiDelPadreHijoEnVivo(t, 9)).toEqual({ r: 78, c: 0, v: 22 })
+  })
+
+  // Límite aceptado (decisión CTO, revisión de #1148): si una pareja en juego comparte el vs_par en vivo de las
+  // terminadas, el motor no corre el countback del grupo (empate provisorio) y la tabla muestra T1 a las tres. El GWI
+  // sigue a la tabla: reparto igual entre las T1, aunque R ya le gane a C por countback.
+  it('límite: R y C terminadas en −4 y V en juego con −4 en vivo → la tabla T1/T1/T1 y el GWI no deja a C en 0', () => {
+    // V: −3 bruto con 8 hoyos y HCP 1 (golpe en el SI 2, ya jugado) → −4 en vivo y −4 por SI.
+    const V4 = equipo('v', [3, 3, 3, 4, 4, 4, 4, 4], 1)
+    const t = tabla(C, V4, R)
+    for (const id of ['r', 'c', 'v']) expect(posicionesDeEquipos(t).get(id)).toBe('T1')
+    // V: −6 (4 %) y −5 (36 %) gana; −4 (48 %) empate de tres, 16 % a cada una; −3 (12 %) R y C, 6 % a cada una.
+    // r = c = 0,16 + 0,06 = 0,22; v = 0,40 + 0,16 = 0,56.
+    expect(gwiDelPadreHijoEnVivo(t, 9)).toEqual({ r: 22, c: 22, v: 56 })
+  })
+
+  it('pareja de hándicap plus terminada: el neto del GWI es el vs_par de la tabla', () => {
+    // HCP de juego −1: devuelve un golpe. 35 brutos (−1) → +0 neto.
+    const plus = equipo('p', [3, 4, 4, 4, 4, 4, 4, 4, 4], -1)
+    const t = tabla(plus, R, V)
+    const p = t.find((x) => x.id === 'p')!
+    expect(p.thru).toBe(9)
+    expect(p.vs_par).toBe(0)
+    expect(netoParaElGwi(p)).toBe(p.vs_par)
+  })
+
+  it('respuesta vieja sin clave de empate y mismo neto: partes iguales, como antes', () => {
+    const viejas = [{ ...pareja('lam', -4, 9), clave_empate: undefined }, { ...pareja('ros', -4, 9), clave_empate: undefined }, pareja('cha', 1, 8)]
+    expect(gwiDelPadreHijoEnVivo(viejas, HOYOS_PH)).toEqual({ lam: 50, ros: 50, cha: 0 })
+  })
+
+  it('con clave de empate null en las terminadas (sin posición del motor): partes iguales', () => {
+    const sinClave = [{ ...pareja('lam', -4, 9), clave_empate: null }, { ...pareja('ros', -4, 9), clave_empate: null }, { ...pareja('cha', 1, 8), clave_empate: null }]
+    expect(gwiDelPadreHijoEnVivo(sinClave, HOYOS_PH)).toEqual({ lam: 50, ros: 50, cha: 0 })
   })
 })

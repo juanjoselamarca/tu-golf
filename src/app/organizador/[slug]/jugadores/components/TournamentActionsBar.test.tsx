@@ -62,6 +62,13 @@ describe('TournamentActionsBar · barra a 390 px (LB-32)', () => {
     expect(boton.style.background).toBe('transparent')
   })
 
+  it('con «Confirmar los N sugeridos» en pantalla pasa a secundario: un solo dorado (pantalla 6)', () => {
+    render(<TournamentActionsBar {...props} playersCount={6} iniciarSecundario />)
+    const boton = screen.getByRole('button', { name: 'Revisar e iniciar' })
+    expect(boton.style.background).toBe('transparent')
+    expect(boton.dataset.sinJugadores).toBeUndefined()
+  })
+
   it('en borrador con dos dígitos el botón de iniciar no se parte: no se achica y la secundaria cede el ancho', () => {
     render(<TournamentActionsBar {...props} tournamentStatus="draft" playersCount={48} />)
     const iniciar = screen.getByRole('button', { name: 'Revisar e iniciar' })

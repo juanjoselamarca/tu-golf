@@ -68,7 +68,7 @@ export default async function OrganizadorPage() {
         {sinNada ? (
           <EmptyState />
         ) : (
-          <div className="flex flex-col gap-3">
+          <div className="flex flex-col border-t" style={{ borderColor: 'var(--border-md)' }}>
             {items.map((i) =>
               i.tipo === 'evento' ? (
                 <EventoCard key={i.evento.id} evento={i.evento} torneos={i.torneos} />
@@ -77,9 +77,9 @@ export default async function OrganizadorPage() {
               ),
             )}
 
-            {drafts.length > 0 && tournaments.length > 0 && (
+            {drafts.length > 0 && (
               <p
-                className="mt-3 mb-1 text-[13px] font-semibold"
+                className={`${items.length > 0 ? 'mt-6' : 'mt-4'} mb-0 pb-2 text-[13px] font-semibold`}
                 style={{ color: 'var(--text-2)' }}
               >
                 Borradores sin publicar

@@ -160,3 +160,23 @@ describe('podioIndividual — lugar de la tabla y corte por lugar', () => {
     expect(podioIndividual(players, 3, false).map((p) => p.name)).toEqual(['A'])
   })
 })
+
+describe('computeTournamentResults — Stableford: el podio Gross y Neto es por PUNTOS', () => {
+  // Las vistas de un Stableford llegan ordenadas por puntos (`rankingsDeLasVistas`) y `total` son esos puntos.
+  it('el score de cada lugar son los puntos de su vista, no los golpes', () => {
+    const gross = [mk('A', 8, 14), mk('B', 4, 13)]
+    const neto = [mk('C', 9, 14), mk('A', 8, 14)]
+    const r = computeTournamentResults(gross, neto, 12, null, { porPuntos: true })!
+    expect(r.porPuntos).toBe(true)
+    expect(r.grossWinner).toEqual({ name: 'A', score: 8, etiqueta: '1' })
+    expect(r.grossSecond).toEqual({ name: 'B', score: 4, etiqueta: '2' })
+    expect(r.netoWinner).toEqual({ name: 'C', score: 9, etiqueta: '1' })
+    expect(r.netoSecond).toEqual({ name: 'A', score: 8, etiqueta: '2' })
+    // El promedio del campo sigue en golpes brutos.
+    expect(r.avgField).toBe(13.5)
+  })
+
+  it('por golpes (sin la opción) no dice porPuntos', () => {
+    expect(computeTournamentResults([mk('A', 0, 72)], [mk('A', 0, 72)], 72, null)!.porPuntos).toBeFalsy()
+  })
+})

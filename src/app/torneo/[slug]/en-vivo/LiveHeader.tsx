@@ -133,6 +133,8 @@ export default function LiveHeader({ tournament, lastUpdate, audiencia = 'player
         torneo={{ status: tournament.status, date_start: tournament.date_start, date_end: tournament.date_end }}
         courseName={tournament.course_name}
         holeCount={tournament.hole_count}
+        // Sólo si la vista muestra el Stableford (un neto sin sesión se ve en golpes): nunca «puntos propios» sobre golpes.
+        puntosPropios={!!tournament.puntosPropios && tournament.format === 'stableford'}
         audience={audiencia}
         vista="ficha"
         note={formatLastUpdate(lastUpdate)}

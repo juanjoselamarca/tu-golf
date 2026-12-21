@@ -4,10 +4,13 @@ import { useToast } from '@/hooks/useToast'
 import { useConfirmModal } from '@/hooks/useConfirmModal'
 import { captureError } from '@/lib/error-tracking'
 import { deletePlayer, listInscritosDelPanel } from '@/lib/data/tournaments/players'
+import { ErrorJugadorEnLaLlave } from '@/lib/data/tournaments/llave-errores'
 import { esErrorGruposFijos } from '@/lib/data/tournaments/groups'
 import { nombreDelInscrito } from '@/lib/data/tournaments/motivo-para-no-iniciar'
+import { jugadorFueraDelTorneo } from '@/golf/tournament-status'
 import type { Category, Player, Tournament } from '../types'
 import type { Profile } from './useProfileSearch'
+import { useContextoDelPanel } from './contextoDelPanel'
 import type { LineaDeLaLista, LineaFallida, ResultadoDeInscribir } from './listaPegada'
 
 interface UsePlayersArgs {
@@ -28,6 +31,10 @@ export function usePlayers({ tournament, categories, initialPlayers }: UsePlayer
   const { confirm, modalProps } = useConfirmModal()
   const [players, setPlayers] = useState<Player[]>(initialPlayers)
   const [loading, setLoading] = useState(false)
+
+  const panel = useContextoDelPanel()
+  const publicarInscritos = panel?.setInscritos
+  useEffect(() => { publicarInscritos?.(players.filter((p) => !jugadorFueraDelTorneo(p.status)).map((p) => nombreDelInscrito(p, '')).filter(Boolean)) }, [players, publicarInscritos])
 
   // Solo cuenta la última lectura pedida: la del montaje no puede pisar una posterior (alta, cambio de tee).
   const lecturaVigente = useRef(0)
@@ -196,6 +203,11 @@ export function usePlayers({ tournament, categories, initialPlayers }: UsePlayer
           showError('El torneo ya empezó', 'Recarga la página y retira al jugador con WD.')
           return false
         }
+        // Está en la llave: para borrarlo hay que desarmarla desde la pestaña Llave (lo dice el mensaje). No es una falla: no va a Sentry.
+        if (err instanceof ErrorJugadorEnLaLlave) {
+          showError('No se puede eliminar', err.message)
+          return false
+        }
         void captureError(err, { context: 'organizador-jugadores.eliminar', level: 'error', meta: { playerId } })
         showError('Error', 'No se pudo eliminar la inscripción. Intenta de nuevo.')
         return false
@@ -245,26 +257,38 @@ export function usePlayers({ tournament, categories, initialPlayers }: UsePlayer
     const catId = selectedCat || categories[0]?.id || null
     let agregados = 0
     const fallidas: LineaFallida[] = []
+    const sinSuTee: string[] = []
 
     try {
       for (let k = 0; k < entries.length; k++) {
         const entry = entries[k]
         const name = entry.name.trim()
         if (!name) continue
+        panel?.setProgresoDelLote({ van: k + 1, total: entries.length })
 
         try {
           const res = await fetch(`/api/torneos/${tournament.slug}/players`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ mode: 'guest', guestName: name, handicapIndex: entry.hcp, categoryId: catId }),
+            body: JSON.stringify({
+              ...(entry.userId ? { mode: 'registered', userId: entry.userId } : { mode: 'guest', guestName: name, handicapIndex: entry.hcp }),
+              categoryId: entry.categoriaId ?? catId, teeId: entry.teeId,
+            }),
           })
           if (res.ok) {
             agregados++
+            const data = await res.json().catch(() => ({}))
+            if (data?.teeSinGuardar) sinSuTee.push(name)
           } else {
             const data = await res.json().catch(() => ({}))
             if (data?.error === 'tournament_full') {
               // Lleno: los que quedan tampoco entran, y quedan todos escritos.
               for (const resto of entries.slice(k)) fallidas.push({ ...resto, motivo: 'cupo lleno' })
+              break
+            }
+            if (data?.error === 'rate_limited') {
+              // El tope por hora corta a todos los que siguen: insistir solo gasta más intentos.
+              for (const resto of entries.slice(k)) fallidas.push({ ...resto, motivo: 'muchas altas seguidas; espera un rato y toca Agregar' })
               break
             }
             fallidas.push({ ...entry, motivo: data?.message || 'no se pudo inscribir' })
@@ -278,14 +302,22 @@ export function usePlayers({ tournament, categories, initialPlayers }: UsePlayer
 
       await fetchPlayers()
 
+      if (sinSuTee.length > 0) {
+        showWarning('Inscritos sin su tee', `Elige el tee de ${sinSuTee.join(', ')} en la lista.`, { duration: 12_000 })
+      }
       if (agregados === 0 && fallidas.length > 0) {
         showError('No se agregó ninguno', `${fallidas[0].name}: ${fallidas[0].motivo}`)
       }
     } finally {
+      panel?.setProgresoDelLote(null)
       setLoading(false)
     }
     return { agregados, fallidas }
   }
+
+  // Traer de otro torneo y la lista con los equipos escritos inscriben sin pasar por el equipo elegido en el formulario.
+  const altaDeLote = panel?.altaDeLote
+  useEffect(() => { if (altaDeLote) altaDeLote.current = inscribirBatch })
 
   return {
     players, setPlayers, loading,

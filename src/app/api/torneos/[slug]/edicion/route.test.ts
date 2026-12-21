@@ -11,6 +11,9 @@ const gate: unknown[][] = []
 let resultado: unknown
 const guardados: unknown[][] = []
 let torneo: Record<string, unknown>
+/** Prod antes de la migración de la llave: pedir `bracket_mode` da 42703 (y se relee sin ella). */
+let sinColumnaBracketMode: boolean
+const selects: string[] = []
 
 vi.mock('@/utils/supabase/server', () => ({
   createClient: async () => ({ auth: { getUser: async () => ({ data: { user: authUser } }) } }),
@@ -18,7 +21,15 @@ vi.mock('@/utils/supabase/server', () => ({
 vi.mock('@/lib/rate-limit', () => ({ checkRateLimit: () => ({ allowed: true }), rateLimitHeaders: () => ({}) }))
 vi.mock('@/lib/supabaseAdmin', () => ({
   createAdminClient: () => ({
-    from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: torneo, error: null }) }) }) }),
+    from: () => ({
+      select: (cols: string) => {
+        selects.push(cols)
+        const resp = sinColumnaBracketMode && cols.includes('bracket_mode')
+          ? { data: null, error: { code: '42703', message: 'column tournaments.bracket_mode does not exist' } }
+          : { data: torneo, error: null }
+        return { eq: () => ({ maybeSingle: async () => resp }) }
+      },
+    }),
   }),
 }))
 vi.mock('@/lib/api/tournament-access', () => ({
@@ -47,8 +58,9 @@ const patch = (body: unknown) => PATCH(
 
 beforeEach(() => {
   authUser = { id: OWNER }; puede = true; rechazoPlan = null; gate.length = 0; guardados.length = 0
+  sinColumnaBracketMode = false; selects.length = 0
   resultado = { estado: 'ok', teesSinEquivalente: 0 }
-  torneo = { id: 't1', organizer_id: OWNER, format: 'match_play', formato_juego: 'match_play', modo_juego: 'gross', course_id: 'c1', total_rounds: 1, date_end: '2026-12-12' }
+  torneo = { id: 't1', organizer_id: OWNER, status: 'open', format: 'match_play', formato_juego: 'match_play', modo_juego: 'gross', course_id: 'c1', total_rounds: 1, date_end: '2026-12-12' }
 })
 
 describe('PATCH edicion', () => {
@@ -111,6 +123,75 @@ describe('PATCH edicion', () => {
   it('rechazo sin remapeo: sin teesSinEquivalente', async () => {
     resultado = { estado: 'rechazado' }
     expect(await (await patch(cuerpo())).json()).not.toHaveProperty('teesSinEquivalente')
+  })
+
+  it('hándicap de juego: viaja al guardado con el estado y la modalidad de la base (el servidor decide si se puede)', async () => {
+    torneo.modo_juego = 'neto'
+    expect((await patch(cuerpo({ hcpPct: 85 }))).status).toBe(200)
+    expect(guardados[0][1]).toMatchObject({ hcpPct: 85 })
+    expect(guardados[0][3]).toMatchObject({ status: 'open', modo_juego: 'neto' })
+  })
+
+  it('bracket_mode de la fila viaja al guardado; si la fila no lo trae (undefined), viaja null', async () => {
+    torneo = { ...torneo, bracket_mode: 'single_elimination' }
+    await patch(cuerpo())
+    expect(guardados[0][3]).toMatchObject({ bracket_mode: 'single_elimination' })
+    torneo = { ...torneo, bracket_mode: undefined }
+    await patch(cuerpo())
+    expect(guardados[1][3]).toMatchObject({ bracket_mode: null })
+  })
+
+  it('prod sin la columna bracket_mode (42703): relee sin ella, guarda con bracket_mode null y responde 200', async () => {
+    sinColumnaBracketMode = true
+    const res = await patch(cuerpo())
+    expect(res.status).toBe(200)
+    expect(selects).toHaveLength(2)
+    expect(selects[1]).not.toContain('bracket_mode')
+    expect((guardados[0][3] as { bracket_mode: unknown }).bracket_mode).toBeNull()
+  })
+
+  it('sin hcpPct en el cuerpo: no viaja (lo guardado no se toca)', async () => {
+    await patch(cuerpo())
+    expect(guardados[0][1]).not.toHaveProperty('hcpPct')
+  })
+
+  it('torneo empezado: 409 «el hándicap de juego queda fijo»', async () => {
+    resultado = { estado: 'hcp-pct-fijo' }
+    const res = await patch(cuerpo({ hcpPct: 85 }))
+    expect(res.status).toBe(409)
+    expect((await res.json()).message).toBe('El torneo ya empezó: el hándicap de juego queda fijo. Recarga la página.')
+  })
+
+  it('tarjetas armadas por un inicio que falló: 409 con el motivo real (no «el torneo ya empezó»)', async () => {
+    resultado = { estado: 'con-tarjetas' }
+    const res = await patch(cuerpo({ holeCount: 9 }))
+    expect(res.status).toBe(409)
+    expect((await res.json()).message).toBe('Formato, modalidad, hoyos, cancha y hándicap de juego quedaron fijos: las tarjetas se armaron al intentar iniciar. Inicia el torneo. Recarga la página.')
+  })
+
+  it('no se pudieron leer las tarjetas: 500 reintentable', async () => {
+    resultado = { estado: 'tarjetas-sin-leer' }
+    const res = await patch(cuerpo({ hcpPct: 85 }))
+    expect(res.status).toBe(500)
+    expect((await res.json()).message).toMatch(/Intenta de nuevo\.$/)
+  })
+
+  it('hcpPct no entero: 400 sin guardar', async () => {
+    expect((await patch(cuerpo({ hcpPct: 85.5 }))).status).toBe(400)
+    expect((await patch(cuerpo({ hcpPct: '85' }))).status).toBe(400)
+    expect(guardados).toHaveLength(0)
+  })
+
+  it('primera salida: «HH:MM» o null viajan al guardado; otra forma, 400 sin guardar (PR 11b)', async () => {
+    await patch(cuerpo({ firstTeeTime: '09:30' }))
+    expect(guardados[0][1]).toMatchObject({ firstTeeTime: '09:30' })
+    await patch(cuerpo({ firstTeeTime: null }))
+    expect(guardados[1][1]).toMatchObject({ firstTeeTime: null })
+    await patch(cuerpo())
+    expect(guardados[2][1]).not.toHaveProperty('firstTeeTime')
+    expect((await patch(cuerpo({ firstTeeTime: '9:30' }))).status).toBe(400)
+    expect((await patch(cuerpo({ firstTeeTime: '24:00' }))).status).toBe(400)
+    expect(guardados).toHaveLength(3)
   })
 
   it('cuerpo inválido: 400', async () => {

@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/Button'
 import { buttonClassName } from '@/components/ui/button-classes'
 import type { CapacityInfo } from '@/lib/data/tournaments/enrollPlayer'
 import type { MotivoNoInscribible } from '@/golf/tournament-status'
+import { TEXTO_ABRIR_INSCRIPCIONES } from '@/golf/torneo/entrada-del-evento'
 
 /** Link de texto con área táctil de 44px (DESIGN §1) aunque el texto sea de 13px. */
 export const LINK_SECUNDARIO_44: CSSProperties = {
@@ -128,7 +129,7 @@ export function AvisoInscripcionesCerradas({
     <AvisoInscripcion titulo={titulo} detalle={detalle}>
       {organizadorEnBorrador ? (
         <Link href={`/organizador/${slug}/jugadores`} className={buttonClassName({ variant: 'commit', size: 'lg', fullWidth: true })}>
-          Abrir inscripciones
+          {TEXTO_ABRIR_INSCRIPCIONES}
         </Link>
       ) : motivo === 'borrador' ? (
         /* commit (texto oscuro sobre oro): `nav` daba 4.43:1 sobre --surface-soft en claro (Fable E v1). */

@@ -16,6 +16,14 @@ import { buildSpectatorNotification, spectatorTag, spectatorTeamTag } from '@/go
 import { followTag, playerTag, teamTag, tournamentPartTag, tournamentTag } from '@/golf/notifications/tournament-follow'
 import { STOPPED_FOLLOWS_CACHE, unfollowedFromNotification } from '@/lib/tournament-notifications'
 import { STOPPED_ROUNDS_CACHE, UNFOLLOW_RETRY_DELAYS_MS } from '@/lib/round-notifications'
+import { BADGE_AVISO, ICONO_AVISO } from '@/lib/constants'
+
+/** Ancho y alto de un PNG de /public leyendo su cabecera IHDR (falla si no existe o no es PNG). */
+function pngSize(publicPath: string): { w: number; h: number } {
+  const buf = readFileSync(path.resolve(process.cwd(), 'public', publicPath.replace(/^\//, '')))
+  expect(buf.subarray(1, 4).toString('ascii')).toBe('PNG')
+  return { w: buf.readUInt32BE(16), h: buf.readUInt32BE(20) }
+}
 
 type Listener = (event: unknown) => void
 
@@ -145,11 +153,26 @@ describe('public/sw.js — la notificación del espectador se reemplaza por tag'
     expect(strip(fromClient)).toEqual(strip(fromPush))
   })
 
-  it('el ícono por defecto existe en /public (no /icons/icon-192x192.png)', async () => {
+  it('ícono y badge por defecto: los PNG canónicos de constants.ts, que existen en /public', async () => {
     await dispatch(sw.listeners, 'push', { data: { json: () => serverPayload } })
     const [, options] = lastCall()
-    expect(options.icon).toBe('/icon.svg')
-    expect(() => readFileSync(path.resolve(process.cwd(), 'public', String(options.icon).slice(1)))).not.toThrow()
+    expect(options.icon).toBe(ICONO_AVISO)
+    expect(options.badge).toBe(BADGE_AVISO)
+    expect(pngSize(String(options.icon))).toEqual({ w: 192, h: 192 })
+    expect(pngSize(String(options.badge))).toEqual({ w: 96, h: 96 })
+  })
+
+  it('manifest: PNG 192 y 512 "any" + 512 "maskable" (Android no usa el SVG para el splash ni la WebAPK)', () => {
+    const manifest = JSON.parse(readFileSync(path.resolve(process.cwd(), 'public', 'manifest.json'), 'utf8')) as {
+      icons: { src: string; sizes: string; type: string; purpose: string }[]
+    }
+    const decl = manifest.icons.map((i) => `${i.sizes} ${i.type} ${i.purpose}`)
+    expect(decl).toEqual(expect.arrayContaining(['192x192 image/png any', '512x512 image/png any', '512x512 image/png maskable']))
+    expect(manifest.icons.some((i) => i.type === 'image/svg+xml')).toBe(false)
+    for (const icon of manifest.icons) {
+      const [w, h] = icon.sizes.split('x').map(Number)
+      expect(pngSize(icon.src)).toEqual({ w, h })
+    }
   })
 
   it('resultado final: acción "Ver resultado" y ya no exige interacción', async () => {
@@ -1078,5 +1101,32 @@ describe('public/sw.js — "Dejar de seguir" a followed tournament, player or te
       action: 'unfollow', notification: { close: vi.fn(), data: { rondaCodigo: '4YDC3G' } },
     })
     expect(sw.pending.size).toBe(0)
+  })
+})
+
+describe('public/sw.js — un aviso suelto con su propio botón (ej. «Ver tu regalo»)', () => {
+  const regalo = { title: '¡Buena, Cris!', body: 'Te dejamos un regalo.', tag: 'regalo-cristobal', data: { url: '/regalo/cristobal' } }
+
+  it('muestra el botón del payload, como acción de abrir', async () => {
+    await dispatch(sw.listeners, 'push', { data: { json: () => ({ ...regalo, actions: [{ action: 'unfollow', title: ' Ver tu regalo ' }] }) } })
+    const [, options] = lastCall()
+    expect(options.actions).toEqual([{ action: 'open', title: 'Ver tu regalo' }])
+    expect((options.data as Record<string, unknown>).url).toBe('/regalo/cristobal')
+  })
+
+  it('descarta botones sin título y deja máximo 2', async () => {
+    const actions = [{ title: '' }, null, { title: 'Uno' }, { title: 'Dos' }, { title: 'Tres' }]
+    await dispatch(sw.listeners, 'push', { data: { json: () => ({ ...regalo, actions }) } })
+    expect(lastCall()[1].actions).toEqual([{ action: 'open', title: 'Uno' }, { action: 'open', title: 'Dos' }])
+  })
+
+  it('sin botones en el payload, el aviso no trae ninguno', async () => {
+    await dispatch(sw.listeners, 'push', { data: { json: () => regalo } })
+    expect(lastCall()[1].actions).toBeUndefined()
+  })
+
+  it('un aviso de espectador ignora botones del payload (mantiene los suyos)', async () => {
+    await dispatch(sw.listeners, 'push', { data: { json: () => ({ ...serverPayload, actions: [{ title: 'Otro' }] }) } })
+    expect(lastCall()[1].actions).toEqual([{ action: 'open', title: 'Ver ronda' }, { action: 'unfollow', title: 'Dejar de seguir' }])
   })
 })

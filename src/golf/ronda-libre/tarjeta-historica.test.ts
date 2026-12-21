@@ -1,3 +1,5 @@
+import { tablaStablefordDeLaFilaHistorica } from '@/golf/formats/tabla-stableford'
+import { TABLA_STABLEFORD_OFICIAL } from '@/golf/core/stableford-score'
 import { describe, it, expect } from 'vitest'
 import { hoyosDeLaRonda, mitadJugada } from '@/golf/core/hoyos-jugados'
 import {
@@ -248,5 +250,34 @@ describe('CONCEDE nunca llega crudo al historial (ítem 3, 03-oct-2026)', () => 
     expect(filaHistorialRondaLibre(comun).metadata).not.toHaveProperty('estimados')
     expect(filaHistorialRondaLibre({ ...comun, estimados: [{ hoyo: 1, motivo: 'concedido' }] }).metadata)
       .toMatchObject({ estimados: [{ hoyo: 1, motivo: 'concedido' }] })
+  })
+})
+
+// Stableford con puntos propios: la tarjeta guardada en el historial lleva la tabla con que se jugó (en `metadata`), y las
+// vistas del historial (`tablaStablefordDeLaFilaHistorica`) cuentan con ella: el total de la tarjeta guardada es el
+// mismo que el jugador vio en el torneo, nunca otro con la oficial.
+describe('filaHistorialRondaLibre — la tabla Stableford de la tarjeta', () => {
+  const PROPIA = { albatross_or_better: 9, eagle: 7, birdie: 5, par: 2, bogey: 0, double_or_worse: -1 }
+  const ronda = { course_name: 'Los Leones', course_id: 'c1', fecha: '2026-09-30', formato_juego: 'stableford', modo_juego: 'gross' }
+  const tarjeta = armarTarjetaHistorica({ scores: { 1: 4 }, hoyos: hoyosDeLaRonda(1, 9), roundHoles: 9, parMap: PAR })
+  const fila = (r: Record<string, unknown>) => filaHistorialRondaLibre({
+    ronda: { ...ronda, ...r } as typeof ronda, userId: 'u1', jugadorId: 'p1', tarjeta, tee: 'azul',
+    ratings: { slope: 128, cr: 71.3, nineHole: null }, diferencial: null,
+  })
+
+  it('con tabla propia la guarda en metadata y la vista del historial la usa', () => {
+    const f = fila({ stableford_points: PROPIA })
+    expect(f.metadata).toMatchObject({ stableford_points: PROPIA })
+    expect(tablaStablefordDeLaFilaHistorica(f)).toEqual(PROPIA)
+  })
+
+  it('con la oficial (o sin tabla) no agrega nada y la vista usa la oficial', () => {
+    expect(fila({}).metadata).not.toHaveProperty('stableford_points')
+    expect(fila({ stableford_points: TABLA_STABLEFORD_OFICIAL }).metadata).not.toHaveProperty('stableford_points')
+    expect(tablaStablefordDeLaFilaHistorica(fila({}))).toEqual(TABLA_STABLEFORD_OFICIAL)
+  })
+
+  it('una tabla en metadata de una ronda que no es Stableford no se usa', () => {
+    expect(tablaStablefordDeLaFilaHistorica({ formato_juego: 'stroke_play', metadata: { stableford_points: PROPIA } })).toEqual(TABLA_STABLEFORD_OFICIAL)
   })
 })

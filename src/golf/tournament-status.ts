@@ -177,9 +177,12 @@ export function torneoAdmiteCambiosDeInscritos(status: string | null | undefined
   return torneoSinEmpezar(status) || torneoAceptaScores(status)
 }
 
-/** ¿El torneo sigue en borrador (el organizador todavía no lo abre)? Status escrito `draft`. */
+/** El status del torneo en borrador (el organizador todavía no lo abre). */
+export const TORNEO_BORRADOR_STATUS = 'draft'
+
+/** ¿El torneo sigue en borrador (el organizador todavía no lo abre)? */
 export function torneoEnBorrador(status: string | null | undefined): boolean {
-  return status === 'draft'
+  return status === TORNEO_BORRADOR_STATUS
 }
 
 /**

@@ -18,6 +18,8 @@
 // - Es idempotente: aplicar dos veces produce el mismo resultado.
 // - No muta el input.
 
+import { modoDeMatchPlayEfectivo, type ModoDeMatchPlay } from './modos-de-match-play'
+
 type Json = unknown
 
 const MODO_SYNONYMS: Record<string, 'gross' | 'neto'> = {
@@ -194,7 +196,11 @@ export function normalizeAiConfigPartial(raw: Json): Json {
 
   if (isPlainObject(out.match_play_config)) {
     const mpc = { ...out.match_play_config }
-    if ('bracket_mode' in mpc) mpc.bracket_mode = coerceEnum(mpc.bracket_mode, BRACKET_MODE_SYNONYMS)
+    // Con las llaves apagadas el asistente no puede dejar una (`modos-de-match-play.ts`): se lleva a uno contra uno.
+    if ('bracket_mode' in mpc) {
+      const modo = coerceEnum(mpc.bracket_mode, BRACKET_MODE_SYNONYMS)
+      mpc.bracket_mode = typeof modo === 'string' ? modoDeMatchPlayEfectivo(modo as ModoDeMatchPlay) : modo
+    }
     // Retirado: Match Play reparte siempre el 100 % de la diferencia. Si la IA lo
     // manda igual (prompts o borradores viejos), se descarta en vez de guardarse.
     delete mpc.handicap_diff

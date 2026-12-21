@@ -16,6 +16,7 @@ import { TORNEO_PARA_EDITAR_SELECT, type TorneoParaEditar } from '@/lib/data/tou
 import type { ResultadoColocar } from '@/lib/data/tournaments/colocarInscrito'
 import type { TournamentPermission } from '@/golf/torneo/permissions'
 import { denyWithoutPermission } from '@/lib/api/tournament-access'
+import { leerConColumnaOpcional } from '@/lib/data/pg-errors'
 
 export type TorneoDelOrganizador =
   | { ok: true; svc: SupabaseClient; torneo: TorneoParaEditar; userId: string }
@@ -63,12 +64,20 @@ export async function torneoDelOrganizador(
 
 /** El torneo con lo que necesita `colocarInscrito` (formato, estado, rondas, equipo). */
 export async function leerTorneoParaColocar(svc: SupabaseClient, slug: string): Promise<TorneoParaEditar | null | 'error'> {
-  const { data, error } = await svc.from('tournaments').select(TORNEO_PARA_EDITAR_SELECT).eq('slug', slug).maybeSingle()
+  // Con `bracket_mode` si la base la tiene (`colocarInscrito` decide la llave con él); sin la columna, ningún torneo
+  // tiene llave: queda null, no undefined (así no se vuelve a leer).
+  const { data, error } = await leerConColumnaOpcional(
+    (cols) => svc.from('tournaments').select(cols).eq('slug', slug).maybeSingle(),
+    TORNEO_PARA_EDITAR_SELECT,
+    'bracket_mode',
+  )
   if (error) {
     void captureError(error, { context: 'gestion-en-juego.leer-torneo', level: 'error', meta: { slug } })
     return 'error'
   }
-  return (data as unknown as TorneoParaEditar | null) ?? null
+  if (!data) return null
+  const torneo = data as unknown as TorneoParaEditar
+  return { ...torneo, bracket_mode: torneo.bracket_mode ?? null }
 }
 
 /** HTTP de un `ResultadoColocar` fallido: 404 si no existe, 500 si falló, 409 para todo lo demás (regla o carrera). */

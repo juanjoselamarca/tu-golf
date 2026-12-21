@@ -109,7 +109,7 @@ mkdirSync(LOGS_DIR, { recursive: true });
 
 if (args.includes('--night')) {
   // Que el PC no se vuelva a dormir mientras corre la noche (la solicitud muere con este proceso).
-  keepAwake({ until: Date.now() + 10 * 3600_000, parentPid: process.pid });
+  keepAwake({ until: Date.now() + 12 * 3600_000, parentPid: process.pid });
   await runner.runNight();
   await safeExit(0);
 }

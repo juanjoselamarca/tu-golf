@@ -12,6 +12,8 @@
 // `ronda-libre-cierre.ts`: son los únicos caminos que empujan el push.
 
 import type { PostgrestError, SupabaseClient } from '@supabase/supabase-js'
+import { teeDeLaFichaPorNombre } from '@/lib/data/course-tees'
+import { lanzarSiLecturaFallo } from '@/lib/red/lectura-fallida'
 import { captureError } from '@/lib/error-tracking'
 import type { IndicesDelJugador } from '@/lib/ronda/aviso-indices-ronda'
 import { calcularNivel, diferencialDeTarjeta } from '@/lib/indice-golfers'
@@ -91,6 +93,10 @@ export async function fetchRondaParaCierre(
  * si no publica rating/slope, los de la cancha. El rating de 9 es el de la
  * MITAD jugada (back 9 → back_*); un shotgun que cruza no tiene rating de 9.
  * Sin `courseId` o sin tee no hay nada que buscar.
+ *
+ * LANZA si una lectura falla (red, base): «no pude leer» no es «no hay rating». Guardar la tarjeta con el rating de
+ * la cancha por un corte de señal la dejaría mal medida para siempre; así `guardarTarjetaEnHistorial` la devuelve
+ * como `error` y el jugador reintenta.
  */
 export async function fetchRatingsDelTee(
   supabase: Client,
@@ -104,19 +110,16 @@ export async function fetchRatingsDelTee(
   if (!courseId) return { slope, cr, nineHole }
 
   if (tee) {
-    const { data: teeData } = await supabase
-      .from('course_tees')
-      .select('rating, slope, front_course_rating, front_slope_rating, back_course_rating, back_slope_rating')
-      .eq('course_id', courseId)
-      .ilike('nombre', `${tee}%`)
-      .limit(1)
-      .single()
+    // Misma búsqueda que el board y la tarjeta en vivo (`teeDeLaFichaPorNombre`, con la regla del rojo de damas).
+    const { data: teeData, error: errorTee } = await teeDeLaFichaPorNombre(supabase, courseId, tee)
+    lanzarSiLecturaFallo(errorTee, 'el rating del tee')
     if (teeData?.rating && teeData?.slope) { cr = teeData.rating; slope = teeData.slope }
     const mitad = mitadJugada(hoyos)
-    if (mitad) nineHole = ratingsPublicadosDe9(teeData, mitad)
+    if (mitad) nineHole = ratingsPublicadosDe9(teeData as Parameters<typeof ratingsPublicadosDe9>[0], mitad)
   }
   if (!slope || !cr) {
-    const { data: cd } = await supabase.from('courses').select('slope_rating, course_rating').eq('id', courseId).single()
+    const { data: cd, error: errorCancha } = await supabase.from('courses').select('slope_rating, course_rating').eq('id', courseId).maybeSingle()
+    lanzarSiLecturaFallo(errorCancha, 'el rating de la cancha')
     slope = slope ?? cd?.slope_rating ?? null
     cr = cr ?? cd?.course_rating ?? null
   }

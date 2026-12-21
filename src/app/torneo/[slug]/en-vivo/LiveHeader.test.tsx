@@ -29,3 +29,21 @@ describe('LiveHeader — «Seguir»', () => {
     expect(screen.queryByRole('button', { name: 'Seguir' })).toBeNull()
   })
 })
+
+describe('LiveHeader — Stableford con puntos propios', () => {
+  const stableford = (puntosPropios?: boolean) => ({
+    id: 't', slug: 'copa', name: 'Copa', format: 'stableford', modo: 'gross', hole_count: 18, total_rounds: 1, par_total: 72,
+    status: 'in_progress', date_start: '2026-11-30', date_end: '2026-11-30', live: true, puntosPropios,
+  }) as never
+  it('la modalidad dice «puntos propios» cuando el torneo los usa', () => {
+    render(<LiveHeader tournament={stableford(true)} lastUpdate={Date.now()} />)
+    expect(screen.getByText(/puntos propios/)).toBeTruthy()
+  })
+  it('con la tabla oficial (o un payload viejo sin el dato) no lo dice', () => {
+    const { unmount } = render(<LiveHeader tournament={stableford(false)} lastUpdate={Date.now()} />)
+    expect(screen.queryByText(/puntos propios/)).toBeNull()
+    unmount()
+    render(<LiveHeader tournament={stableford(undefined)} lastUpdate={Date.now()} />)
+    expect(screen.queryByText(/puntos propios/)).toBeNull()
+  })
+})

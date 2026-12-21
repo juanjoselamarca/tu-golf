@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { esperarEditorDeBorrador } from './helpers/organizador-editor'
+import { abrirOtrasFormas, entrarAlEditorDesdeCero, esperarEditorDeBorrador } from './helpers/organizador-editor'
 
 /**
  * E2E — Mejora A: modal "¿Por dónde empezamos?" muestra torneos previos
@@ -28,9 +28,8 @@ test.beforeEach(async () => {
 
 test.describe('Organizar Campeonato — modal duplicar torneo previo', () => {
   test('lista torneos previos y duplicar dispara el endpoint correcto', async ({ page }) => {
-    await page.goto('/organizador/nuevo', { waitUntil: 'domcontentloaded' })
-    await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => {})
-    expect(page.url()).not.toContain('/login')
+    await entrarAlEditorDesdeCero(page)
+    await abrirOtrasFormas(page)
 
     // Esperar a que el modal renderice
     await expect(page.getByRole('heading', { name: /Nuevo torneo/i })).toBeVisible({

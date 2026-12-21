@@ -29,7 +29,7 @@ Al iniciar cada sesión, agente principal revisa este archivo. Si hay items >60 
 | 6 | `src/components/import/ImportGuide.tsx` | 1077 | — | ⏳ Pendiente | — | — |
 | 7 | `src/app/admin/golf-ops/page.tsx` | 1033 | — | ⏳ Pendiente | — | — |
 | 8 | `src/app/ronda-libre/[codigo]/score/page.tsx` | 1951 | 1025 → 1157 → 474 | ✅ Hecho (segunda pasada 1-oct) — hooks nuevos `useHoleScoreInput` / `useMatchPlayState` / `useMiniRanking` / `useGwiLeaderboard` / `useOfflineResync` / `useScoreCelebrations`, componentes `ScorerHeader` / `HoleInfoRow` / `ScoreDisplay` / `MatchPlayHoleCard` / `LeaderboardView` / `ScorerNavBar` / `DiscardRoundButton` / `SaveStatusBadge` / `ScorerCelebrations` / `ScorerViewTabs`; `useRondaScoreData` y `useFinalizeRonda` pasaron a la capa de datos (0 `supabase.from` en `score/`). Ver sección "Scorers de ronda libre (1-oct-2026)" | `e98e3e3` + `feat/refactor-scorers-juanjo-claude` | 14-15 may / 1 oct |
-| 9 | `src/components/CourseSelector.tsx` | 1018 | — | ⏳ Pendiente | — | — |
+| 9 | `src/components/CourseSelector.tsx` | 1018 (971 al 18-dic) | 224 | ✅ Hecho — hook `course-selector/useCourseSelector`, catálogo puro `course-selector/catalogo` (con tests), lecturas `lib/data/catalogo-de-canchas.ts`, vista `CanchaElegida` / `ItemDeCancha` / `ItemDeClub` / `piezas`. Sin cambio de comportamiento. `cleanCourseName`/`isDamas` siguen en `course-selector/nombre-cancha.ts` (migrar a `gender-variant.ts` queda pendiente) | `feat/varios-recorridos-claude` | 18 dic |
 
 ### Archivos >600 LOC refactorizados "al pasar" (no estaban en el snapshot)
 

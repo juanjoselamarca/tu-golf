@@ -39,14 +39,15 @@ vi.mock('@/lib/data/course-holes', () => ({ fetchHoyosDeLaRondaLibre: async () =
 vi.mock('@/lib/data/ronda-libre', () => ({
   courseHandicapsDeRonda: async () => ({ courseHcpMap: { A: 23, D: 0 }, indexByJugador: { A: 18, D: 0 } }),
 }))
-const llamadas: Array<{ courseHcp: number }> = []
+const llamadas: Array<{ courseHcp: number; totalStableford?: number }> = []
 vi.mock('@/golf/stats/gwi', async (orig) => {
   const real = await orig<typeof import('@/golf/stats/gwi')>()
   return {
     ...real,
     marcadorEnCursoGWI: (input: Parameters<typeof real.marcadorEnCursoGWI>[0]) => {
-      llamadas.push({ courseHcp: input.courseHcp })
-      return real.marcadorEnCursoGWI(input)
+      const out = real.marcadorEnCursoGWI(input)
+      llamadas.push({ courseHcp: input.courseHcp, totalStableford: out.totalStableford })
+      return out
     },
   }
 })
@@ -60,6 +61,22 @@ describe('GET /api/gwi/ronda-libre — Stableford gross', () => {
     await GET(new Request('http://x/api/gwi/ronda-libre/QA'), { params: Promise.resolve({ codigo: 'QA' }) })
     expect(llamadas.length).toBe(2)
     expect(llamadas.map(l => l.courseHcp)).toEqual([0, 0])
+  })
+
+  // La tarjeta de un torneo con puntos propios trae su tabla (`rondas_libres.stableford_points`): el GWI de esa ronda
+  // cuenta con ella, como su tabla. Una tabla que da 10 más que la oficial en cada resultado suma 180 más en 18 hoyos.
+  it('con la tabla de la tarjeta, el marcador del GWI cuenta con ella', async () => {
+    await GET(new Request('http://x/api/gwi/ronda-libre/QA'), { params: Promise.resolve({ codigo: 'QA' }) })
+    const oficial = llamadas.map(l => l.totalStableford ?? 0)
+    llamadas.length = 0
+    const r = ronda as typeof ronda & { stableford_points?: unknown }
+    r.stableford_points = { albatross_or_better: 15, eagle: 14, birdie: 13, par: 12, bogey: 11, double_or_worse: 10 }
+    try {
+      await GET(new Request('http://x/api/gwi/ronda-libre/QA'), { params: Promise.resolve({ codigo: 'QA' }) })
+      expect(llamadas.map(l => l.totalStableford)).toEqual(oficial.map(p => p + 180))
+    } finally {
+      delete r.stableford_points
+    }
   })
 
   it('en neto el motor sigue recibiendo el course handicap (visor con sesión: sin sesión, la regla canónica no publica el GWI neto)', async () => {

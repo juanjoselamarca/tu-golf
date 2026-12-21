@@ -4,11 +4,12 @@ import { hoyEnChile } from '@/lib/fecha-chile'
 import { useToast } from '@/hooks/useToast'
 import { captureError } from '@/lib/error-tracking'
 import {
-  addPlayersToGroups, createGroups, deleteGroup, escribirHorasDeSalida, limpiarHandicapDelComite, listGroups, reemplazarJugadoresEnGrupos,
+  addPlayersToGroups, assignPlayerToGroup, createGroups, deleteGroup, escribirHorasDeSalida, listGroups, reemplazarJugadoresEnGrupos,
   setGroupsAnotador, teeTimeDesdeHoraLocal, diaDeLasSalidas, quedaronHorasAMedias, ErrorAlEscribirHoras,
 } from '@/lib/data/tournaments/groups'
 import { ladoDeLaCategoria, type LadoDeLaCopa } from '@/lib/data/tournaments/copa'
 import { nombreDelInscrito } from '@/lib/data/tournaments/motivo-para-no-iniciar'
+import { listInscritosDelPanel } from '@/lib/data/tournaments/players'
 import { cuentasDeLosAprobados } from '@/lib/data/tournaments/anotador-antes-de-iniciar'
 import { nombreDeLaPareja } from '@/lib/ronda/nombres-de-la-pareja'
 import { inscritoAprobado } from '@/golf/tournament-status'
@@ -16,17 +17,37 @@ import type { LadoDeCopa } from '@/golf/formats/copa-match-play'
 import { horaDeInicio, horaDelGrupoNuevo, horasDeSalida, horasParaLosSinHora, mismaSalida, ordenDelSiguienteGrupo } from '@/golf/torneo/salidas'
 import { datoDeHandicapDelInscrito } from '@/golf/core/hcp-visible-del-inscrito'
 import { presentacionHandicapInscrito } from '@/golf/handicap-index-range'
-import { horaDeSalidaEnChile } from '@/lib/fecha-chile'
 import { unirNombres } from '@/golf/ronda-libre/juego-en-vivo'
-import { anotadoresPorSalida, planDeMatches, type JugadorParaArmar } from '@/golf/torneo/armado-de-matches'
+import { anotadoresPorSalida, huellaDeLaPropuesta, planDeMatches } from '@/golf/torneo/armado-de-matches'
+import { entradaDelCruce, horaVisibleDelGrupo, propuestaDelCruce } from './entradaDelCruce'
 import { grupoDelPanel } from './useGroups'
 import { planDelCambio } from './cambioDeJugadores'
+import { planDeGrupos, type OrdenDelArmado } from './armadoDeGrupos'
+import { avisoDelHcpDelTrio, cambioQuienIntegraElEquipo, fallaEnElGrupo, sumarTerceroAPareja, trioConAsignacionOficial } from './terceroEnLaPareja'
+import { huellaDeLosEquipos, propuestaDeEquipos, type EleccionDelTrio, type PropuestaDeEquipos } from './propuestaDeEquipos'
+import { textoDeLosEquiposArmados } from './equiposPropuestos'
+import { esParejaCompleta, hayOtroTrio, parejaParaElTrio, puedeRecibirAlTercero } from '@/golf/torneo/trio-de-parejas'
+import { tamanoDeEquipoConfigurado } from '@/golf/torneo/gestion-en-juego'
+import { resolveFormatoJuego } from '@/golf/formats'
 import type { Player, Tournament, TournamentGroup } from '../types'
+
+/** Lo que creó un «Armar grupos», para deshacerlo entero. */
+export interface ArmadoHecho {
+  grupos: number
+  jugadores: number
+  /** Los que quedaron sin equipo por no alcanzar a completar uno. */
+  fuera: number
+  creados: string[]
+  /** Quién entró a qué grupo: deshacer solo toca lo que sigue como quedó. */
+  asignados: Array<{ grupo: string; jugador: string }>
+  /** Quedaron armados, pero falló poner alguna hora o quién anota: la pantalla no puede decir «con hora de salida». */
+  incompleto: boolean
+}
 
 type Lados = Record<LadoDeCopa, LadoDeLaCopa> | null
 
 interface Args {
-  tournament: Pick<Tournament, 'id' | 'date_start' | 'organizer_id' | 'hcp_calc_mode'>
+  tournament: Pick<Tournament, 'id' | 'date_start' | 'organizer_id' | 'hcp_calc_mode' | 'team_config' | 'format' | 'formato_juego'>
   players: Player[]
   /** Copa por equipos (Ryder): sus dos lados. null = no es copa. */
   lados: Lados
@@ -35,6 +56,8 @@ interface Args {
   /** Con los grupos fijos (torneo iniciado) no se arma nada. */
   gruposFijos: boolean
   fetchGroups: () => Promise<void>
+  /** Relee los inscritos del panel: «Usar estos equipos» encontró la lista cambiada en la base (otro teléfono). */
+  fetchPlayers?: () => Promise<void>
   /** Se borró el HCP de pareja de algún grupo: quien lo muestra lo relee (`useHandicapDeParejas.releer`). */
   onHandicapBorrado?: () => void
 }
@@ -65,7 +88,7 @@ export function inscritosSinPareja(libres: readonly Player[], hcpCalcMode: strin
  * anotador por salida, e intercambiar dos jugadores. Cada escritura relee los grupos antes (planifica sobre lo que hay
  * en la base) y después (la pantalla muestra lo que quedó, aunque se corte a medio camino).
  */
-export function useArmadoRapido({ tournament, players, lados, horario, gruposFijos, fetchGroups, onHandicapBorrado }: Args) {
+export function useArmadoRapido({ tournament, players, lados, horario, gruposFijos, fetchGroups, fetchPlayers, onHandicapBorrado }: Args) {
   const { showError, showWarning, showSuccess } = useToast()
   const [ocupado, setOcupado] = useState<null | 'armar' | 'pareja' | 'salidas' | 'cambio'>(null)
   const supabase = () => createClient()
@@ -73,7 +96,7 @@ export function useArmadoRapido({ tournament, players, lados, horario, gruposFij
   const porId = new Map(players.map((p) => [p.id, p]))
   const leer = async (): Promise<TournamentGroup[]> => (await listGroups(supabase(), tournament.id)).map((g) => grupoDelPanel(g, players))
   const ladoDe = (id: string) => ladoDeLaCategoria(porId.get(id)?.category_id, lados)
-  const horaVisible = (t: string) => (t.includes('T') ? horaDeSalidaEnChile(t) : t.slice(0, 5))
+  const horaVisible = horaVisibleDelGrupo
 
   /** Horas con el recuadro (todas, en orden) y un anotador por salida. Devuelve las salidas que quedan sin anotador. */
   const ponerHorasYAnotadores = async (soloSalidasCon?: readonly string[]): Promise<string[][]> => {
@@ -111,26 +134,39 @@ export function useArmadoRapido({ tournament, players, lados, horario, gruposFij
     showWarning('Falta quién anota', `Nadie tiene cuenta en ${sin.map((n) => unirNombres(n)).join(', ')}. Elige quién anota (puedes ser tú).`)
   }
 
-  /** Copa: cruza a los libres por índice, llena matches vacíos o crea los que falten, pone horas y anotadores. */
-  const armarMatches = async () => {
-    if (gruposFijos || ocupado || !lados) return
+  /**
+   * Solo los grupos sin hora reciben una, después de la última salida: los que ya tenían la conservan (llegan dos tarde
+   * y se arma de nuevo: nadie más cambia de salida). Rehacer todas las horas es «Poner horarios» / «Generar horarios».
+   */
+  const ponerHoraALosQueNoTienen = async () => {
+    const ahora = await leer()
+    const nuevas = horasParaLosSinHora(
+      ahora.map((g) => (g.tee_time ? horaVisible(g.tee_time) : null)), horario.inicio, horario.intervalo, horario.porSalida)
+    const conHoraNueva = ahora.flatMap((g, i) => (nuevas[i] ? [{ id: g.id, hora: nuevas[i] as string }] : []))
+    // Cada hora en el día de la salida que ya sale a esa hora (`diaDeLasSalidas`): con otro día serían otra salida.
+    const dias = conHoraNueva.map((g) => diaDeLasSalidas(ahora, tournament.date_start, g.id, g.hora))
+    await escribirHorasDeSalida(supabase(), conHoraNueva.map((g) => g.id), dias, conHoraNueva.map((g) => g.hora))
+  }
+
+  /**
+   * Copa: cruza a los libres por índice, llena matches vacíos o crea los que falten, pone horas y anotadores. true =
+   * los matches quedaron armados (aunque falte un rival o un anotador, que se avisan); false = no se armó nada.
+   * `huellaVista` (pantalla 7, `huellaDeLaPropuesta`): lo que el comité vio. Si la lista recién leída propone otra cosa
+   * (otro teléfono armó o movió algo), no escribe nada: avisa y la vista se refresca con lo nuevo.
+   */
+  const armarMatches = async (huellaVista?: string): Promise<boolean> => {
+    if (gruposFijos || ocupado || !lados) return false
     setOcupado('armar')
+    let armados = false
     try {
       const grupos = await leer()
-      const enGrupo = new Set(grupos.flatMap((g) => g.players.map((gp) => gp.player_id)))
-      const libres: JugadorParaArmar[] = players.flatMap((p) => {
-        const lado = ladoDe(p.id)
-        if (!aprobado.has(p.id) || enGrupo.has(p.id) || !lado) return []
-        return [{ id: p.id, nombre: nombreDelInscrito(p), lado, indice: indiceParaElCruce(p, tournament.hcp_calc_mode), userId: p.user_id ?? null }]
-      })
-      const plan = planDeMatches(libres, grupos.map((g) => ({
-        id: g.id, nombre: g.name, orden: g.sort_order,
-        jugadores: g.players.map((gp) => ({
-          id: gp.player_id, nombre: gp.playerName, lado: ladoDe(gp.player_id), userId: porId.get(gp.player_id)?.user_id ?? null,
-          aprobado: aprobado.has(gp.player_id), indice: porId.get(gp.player_id) ? indiceParaElCruce(porId.get(gp.player_id) as Player, tournament.hcp_calc_mode) : null,
-        })),
-      })))
-      if (plan.matches.length === 0) { showWarning('Nada que armar', 'Todos los inscritos con equipo ya tienen match.'); return }
+      if (huellaVista != null && huellaDeLaPropuesta(propuestaDelCruce(players, grupos, ladoDe, tournament, horario)) !== huellaVista) {
+        showWarning('La lista cambió', 'Revísala antes de usar los matches.')
+        return false
+      }
+      const { libres, existentes } = entradaDelCruce(players, grupos, ladoDe, tournament.hcp_calc_mode)
+      const plan = planDeMatches(libres, existentes)
+      if (plan.matches.length === 0) { showWarning('Nada que armar', 'Todos los inscritos con equipo ya tienen match.'); return false }
       const nuevos = plan.matches.filter((m) => m.destino.tipo === 'nuevo')
       const ids = await createGroups(supabase(), nuevos.map((m) => ({
         tournamentId: tournament.id, name: m.nombre, teeTime: null, sortOrder: m.destino.tipo === 'nuevo' ? m.destino.orden : 0,
@@ -144,16 +180,9 @@ export function useArmadoRapido({ tournament, players, lados, horario, gruposFij
         for (const id of ids) await deleteGroup(supabase(), id).catch(() => {})
         throw e
       }
-      // Solo los matches sin hora reciben una, después de la última salida: los que ya tenían hora la conservan (llegan
-      // dos tarde y se toca «Armar»: nadie más cambia de salida). Rehacer todas las horas es «Poner horarios y anotadores».
+      armados = true
       const tocados = [...plan.matches.filter((m) => m.destino.tipo === 'existente').map((m) => (m.destino as { id: string }).id), ...ids]
-      const ahora = await leer()
-      const nuevas = horasParaLosSinHora(
-        ahora.map((g) => (g.tee_time ? horaVisible(g.tee_time) : null)), horario.inicio, horario.intervalo, horario.porSalida)
-      const conHoraNueva = ahora.flatMap((g, i) => (nuevas[i] ? [{ id: g.id, hora: nuevas[i] as string }] : []))
-      // Cada hora en el día de la salida que ya sale a esa hora (`diaDeLasSalidas`): con otro día serían otra salida.
-      const dias = conHoraNueva.map((g) => diaDeLasSalidas(ahora, tournament.date_start, g.id, g.hora))
-      await escribirHorasDeSalida(supabase(), conHoraNueva.map((g) => g.id), dias, conHoraNueva.map((g) => g.hora))
+      await ponerHoraALosQueNoTienen()
       const sinAnotador = await ponerHorasYAnotadores(tocados)
       showSuccess('Matches armados', `${plan.matches.length} ${plan.matches.length === 1 ? 'match' : 'matches'} con su hora de salida.`)
       if (plan.sinRival.length > 0) {
@@ -166,6 +195,150 @@ export function useArmadoRapido({ tournament, players, lados, horario, gruposFij
       // diría «Nada que armar»). Lo que falta es la hora, y la pone «Poner horarios y anotadores».
       if (e instanceof ErrorAlEscribirHoras) showError('Matches armados sin hora', 'Toca «Poner horarios y anotadores».')
       else showError('No se armaron los matches', 'Revisa tu conexión y reintenta. La lista muestra lo que quedó guardado.')
+    } finally {
+      await fetchGroups()
+      setOcupado(null)
+    }
+    return armados
+  }
+
+  /**
+   * Individual y equipos: arma de una vez a todos los que no tienen grupo (`planDeGrupos`), con sus horas. Los equipos
+   * quedan además con un anotador por salida; en individual cada grupo elige el suyo en su tarjeta. null = no se armó.
+   * `propuesta` (pantalla 12, «Usar estos equipos»): lo que el comité vio (`huellaDeLosEquipos`) y qué eligió para el que
+   * quedó sin pareja. Se recalcula con la lista recién leída (`propuestaDeEquipos`, la misma cuenta de la pantalla) y
+   * se escribe ese plan, con el trío si lo eligió; si no calza (otro teléfono armó o movió algo), no escribe nada.
+   */
+  const armarGrupos = async (
+    { tamano, orden, unidad, equipos, propuesta }: {
+      tamano: number; orden: OrdenDelArmado; unidad: { uno: string; varios: string }; equipos: boolean
+      propuesta?: { huella: string; eleccion: EleccionDelTrio }
+    },
+  ): Promise<ArmadoHecho | null> => {
+    if (gruposFijos || ocupado) return null
+    setOcupado('armar')
+    try {
+      const grupos = await leer()
+      const enGrupo = new Set(grupos.flatMap((g) => g.players.map((gp) => gp.player_id)))
+      const libres = players.filter((p) => aprobado.has(p.id) && !enGrupo.has(p.id))
+        .map((p) => ({ id: p.id, nombre: nombreDelInscrito(p), indice: indiceParaElCruce(p, tournament.hcp_calc_mode) }))
+      let trio: { id: string | null; nombre: string } | null = null
+      let vista: PropuestaDeEquipos | null = null
+      let plan
+      if (propuesta) {
+        // Los inscritos también se releen: uno pudo retirarse (o sumarse) en otro teléfono y la lista del panel no lo
+        // sabe todavía. Lo que se escribe sale de la base, no de la memoria.
+        const inscritos = await listInscritosDelPanel<Player>(supabase(), tournament.id)
+        vista = propuestaDeEquipos(inscritos, grupos, tournament, { tamano, unidad: unidad.uno, horario, eleccion: propuesta.eleccion })
+        if (vista.faltaElegir || huellaDeLosEquipos(vista) !== propuesta.huella) {
+          showWarning('La lista cambió', 'Revísala antes de usar los equipos.')
+          void fetchPlayers?.()
+          return null
+        }
+        plan = { grupos: vista.plan, fuera: vista.sinEquipo.map((j) => j.id) }
+        const delTrio = vista.equipos.find((e) => e.trio)
+        trio = delTrio ? { id: grupos.some((g) => g.id === delTrio.id) ? delTrio.id : null, nombre: delTrio.nombre } : null
+      } else {
+        plan = planDeGrupos(libres, grupos.map((g) => ({ id: g.id, nombre: g.name, orden: g.sort_order, jugadores: g.players.length })), { tamano, orden, unidad: unidad.uno, equipos })
+      }
+      if (plan.grupos.length === 0) { showWarning('Nada que armar', `Faltan jugadores para completar ${equipos && tamano === 2 ? 'una pareja' : `un ${unidad.uno}`}.`); return null }
+      const nuevos = plan.grupos.filter((g) => g.id == null)
+      // Los nuevos nacen con su hora, en la misma escritura: con 100 jugadores son 25 grupos y una escritura por hora
+      // tardaría más que armarlos. Los que ya existían sin hora entran al mismo reparto: el Grupo 1 sale antes que el 6.
+      const enOrden = [
+        ...grupos.map((g) => ({ id: g.id as string | null, orden: g.sort_order, hora: g.tee_time ? horaVisible(g.tee_time) : null })),
+        ...nuevos.map((g) => ({ id: null, orden: g.orden, hora: null })),
+      ].sort((a, b) => a.orden - b.orden)
+      const repartidas = horasParaLosSinHora(enOrden.map((g) => g.hora), horario.inicio, horario.intervalo, horario.porSalida)
+      const horas = enOrden.flatMap((g, i) => (g.id == null ? [repartidas[i] as string] : []))
+      const sinHora = enOrden.flatMap((g, i) => (g.id != null && repartidas[i] ? [{ id: g.id, hora: repartidas[i] as string }] : []))
+      const ids = await createGroups(supabase(), nuevos.map((g, n) => ({
+        tournamentId: tournament.id, name: g.nombre, sortOrder: g.orden,
+        teeTime: teeTimeDesdeHoraLocal(diaDeLasSalidas(grupos, tournament.date_start, undefined, horas[n]), horas[n]),
+      })))
+      const idDe = new Map(nuevos.map((g, n) => [g, ids[n]]))
+      const destinos = plan.grupos.map((g) => g.id ?? (idDe.get(g) as string))
+      const asignados = plan.grupos.flatMap((g, n) => g.agregar.map((jugador) => ({ grupo: destinos[n], jugador })))
+      try {
+        await addPlayersToGroups(supabase(), asignados.map((a) => ({ groupId: a.grupo, playerId: a.jugador })))
+      } catch (e) {
+        // Una sola escritura: nadie entró. Los grupos recién creados quedarían vacíos.
+        for (const id of ids) await deleteGroup(supabase(), id).catch(() => {})
+        throw e
+      }
+      // Cambió quién integra los grupos que ya existían (un grupo vacío reutilizado, una pareja que recibe al tercero):
+      // el HCP que el comité les fijó ya no vale (`cambioQuienIntegraElEquipo`, la regla de todo movimiento). Va apenas
+      // entran los jugadores, antes de horas y anotadores: si eso falla, el HCP viejo no puede quedar puesto.
+      const limpieza = await cambioQuienIntegraElEquipo({
+        supabase: supabase(), grupos, tocados: plan.grupos.map((g) => g.id), avisos: { showWarning, showError },
+        tournamentId: tournament.id, onHandicapBorrado, excepto: trio?.id ?? undefined,
+      })
+      let incompleto = false
+      // Desde acá los grupos YA están armados: si falla lo que sigue se avisa qué falta, y se puede deshacer igual.
+      try {
+        if (sinHora.length > 0) {
+          await escribirHorasDeSalida(supabase(), sinHora.map((g) => g.id),
+            sinHora.map((g) => diaDeLasSalidas(grupos, tournament.date_start, g.id, g.hora)), sinHora.map((g) => g.hora))
+        }
+        if (equipos) avisarSinAnotador(await ponerHorasYAnotadores(destinos))
+      } catch (e) {
+        incompleto = true
+        captureError(e, { context: 'organizador.jugadores.armar-grupos.salidas', meta: { tournamentId: tournament.id } })
+      }
+      const hecho = { grupos: plan.grupos.length, jugadores: asignados.length, fuera: plan.fuera.length, creados: ids, asignados, incompleto }
+      // Desde la pantalla «Equipos» no hay frase debajo del botón (la de «Armar parejas»): lo hecho se dice en un aviso,
+      // con las palabras de la pantalla (`textoDeLosEquiposArmados`, la misma fuente que su nota).
+      if (vista) {
+        const texto = textoDeLosEquiposArmados(vista, unidad, incompleto)
+        if (incompleto) showWarning(`${unidad.varios[0].toUpperCase()}${unidad.varios.slice(1)} sin salida completa`, texto)
+        else showSuccess('Equipos armados', texto)
+      }
+      // El trío con un % personalizado de parejas no tiene con qué jugar hasta que se fije su HCP a mano (trio-de-parejas.ts).
+      // Si quedó puesto el HCP viejo del trío (falló su borrado), el error ya pidió corregirlo a mano: un aviso del trío lo
+      // contradiría (igual que `sumarTerceroAPareja`). Si falló el de otro grupo, el del trío sí va.
+      const aviso = trio && !fallaEnElGrupo(limpieza, trio.id)
+        ? avisoDelHcpDelTrio(trio.nombre, trioConAsignacionOficial(tournament.team_config), trio.id != null && limpieza.borrados.includes(trio.id))
+        : null
+      if (aviso) showWarning(aviso.titulo, aviso.detalle)
+      return hecho
+    } catch (e) {
+      captureError(e, { context: 'organizador.jugadores.armar-grupos', meta: { tournamentId: tournament.id } })
+      showError(`No se armaron ${unidad.uno === 'pareja' ? 'las' : 'los'} ${unidad.varios}`, 'Revisa tu conexión y reintenta. La lista muestra lo que quedó guardado.')
+      return null
+    } finally {
+      await fetchGroups()
+      setOcupado(null)
+    }
+  }
+
+  /**
+   * Deshace un «Armar grupos»: borra lo que creó y saca a los que sumó a un grupo que ya existía (ese grupo conserva la
+   * hora que recibió). Relee antes: si otro organizador metió a alguien en un grupo creado, borrarlo lo dejaría sin
+   * grupo sin que nadie lo note; ahí no se toca nada. false = se puede reintentar.
+   * Solo lo ofrece «Armar parejas/grupos» (ArmarGrupos); la pantalla «Equipos» no tiene deshacer. Ahí el armado solo
+   * borra el HCP del comité de un grupo vacío reutilizado (sin equipo al que pertenecía), y deshacer no lo restaura.
+   */
+  const deshacerArmado = async (hecho: ArmadoHecho): Promise<boolean> => {
+    if (gruposFijos || ocupado) return false
+    setOcupado('armar')
+    try {
+      const creados = new Set(hecho.creados)
+      const puestos = new Set(hecho.asignados.map((a) => `${a.grupo}:${a.jugador}`))
+      const ahora = await leer()
+      if (ahora.some((g) => creados.has(g.id) && g.players.some((gp) => !puestos.has(`${g.id}:${gp.player_id}`)))) {
+        showWarning('Los grupos cambiaron', 'Alguien los editó después de armarlos. Ajústalos en la pestaña Grupos.')
+        return true
+      }
+      for (const g of ahora) if (creados.has(g.id)) await deleteGroup(supabase(), g.id)
+      for (const g of ahora) {
+        if (creados.has(g.id)) continue
+        for (const gp of g.players) if (puestos.has(`${g.id}:${gp.player_id}`)) await assignPlayerToGroup(supabase(), gp.player_id, null)
+      }
+      return true
+    } catch (e) {
+      captureError(e, { context: 'organizador.jugadores.deshacer-grupos', meta: { tournamentId: tournament.id } })
+      showError('No se deshizo completo', 'Revisa tu conexión y toca «Deshacer» de nuevo.')
+      return false
     } finally {
       await fetchGroups()
       setOcupado(null)
@@ -206,6 +379,59 @@ export function useArmadoRapido({ tournament, players, lados, horario, gruposFij
     return ok
   }
 
+  /**
+   * Scramble de parejas con un número impar de inscritos: suma al que quedó sin pareja a la pareja de números más altos
+   * (`parejaParaElTrio`) y juegan de a 3 (trio-de-parejas.ts). Devuelve el nombre del equipo, o null si no se sumó.
+   * Revalida los grupos recién leídos (`puedeRecibirAlTercero`): otro teléfono pudo armar otro trío o poner al jugador.
+   * La paridad sale de los inscritos de la pantalla: un inscrito nuevo en otro teléfono no se ve acá hasta releer; si
+   * deja un número par con un trío, sobra uno y `motivoTamanoDeEquipo` no deja iniciar (la red de seguridad).
+   * El HCP del equipo lo resuelve `sumarTerceroAPareja` (el mismo camino que el selector de grupo).
+   */
+  const sumarAlTrio = async (jugador: string): Promise<string | null> => {
+    if (gruposFijos || ocupado) return null
+    setOcupado('pareja')
+    let equipo: string | null = null
+    try {
+      const grupos = await leer()
+      if (grupos.some((g) => g.players.some((gp) => gp.player_id === jugador))) {
+        showWarning('Ya tiene equipo', 'Alguien ya lo puso en un equipo. Actualizamos la lista.')
+        return null
+      }
+      const deLaPareja = (g: TournamentGroup) => g.players.filter((gp) => aprobado.has(gp.player_id))
+      const tamano = tamanoDeEquipoConfigurado(tournament.team_config)
+      const otroTrio = hayOtroTrio(grupos.map((g) => deLaPareja(g).length))
+      if (!puedeRecibirAlTercero(resolveFormatoJuego(tournament), tamano, { aprobados: aprobado.size, hayOtroTrio: otroTrio })) {
+        showWarning('Ya no hace falta', otroTrio ? 'Ya hay un equipo de 3. Actualizamos la lista.' : 'Los inscritos ya forman parejas. Actualizamos la lista.')
+        return null
+      }
+      const parejas = grupos.filter((g) => esParejaCompleta(g.players.length, deLaPareja(g).length))
+      const id = parejaParaElTrio(parejas.map((g) => ({
+        id: g.id,
+        orden: g.sort_order ?? 0,
+        indices: deLaPareja(g).map((gp) => { const p = porId.get(gp.player_id); return p ? indiceParaElCruce(p, tournament.hcp_calc_mode) : null }),
+      })))
+      const destino = grupos.find((g) => g.id === id)
+      if (!destino) {
+        showWarning('No hay pareja completa', 'Arma las parejas primero y vuelve a intentarlo.')
+        return null
+      }
+      await sumarTerceroAPareja({
+        supabase: supabase(), playerId: jugador, grupo: destino,
+        conOficial: trioConAsignacionOficial(tournament.team_config),
+        avisos: { showWarning, showError }, tournamentId: tournament.id, onHandicapBorrado,
+      })
+      equipo = destino.name
+      showSuccess('Equipo de 3', `${nombreDelInscrito(porId.get(jugador))} quedó en ${destino.name}.`)
+    } catch (e) {
+      captureError(e, { context: 'organizador.jugadores.sumar-al-trio', meta: { tournamentId: tournament.id } })
+      showError('No se sumó al equipo', 'Revisa tu conexión y reintenta.')
+    } finally {
+      await fetchGroups()
+      setOcupado(null)
+    }
+    return equipo
+  }
+
   /** El atajo explícito: horas con el recuadro y un anotador por salida (los que ya tienen uno válido se respetan). */
   const completarSalidas = async () => {
     if (gruposFijos || ocupado) return
@@ -235,7 +461,6 @@ export function useArmadoRapido({ tournament, players, lados, horario, gruposFij
     // sola escritura sin RPC): primero el cambio, después el HCP, después el anotador.
     let etapa: 'cambio' | 'hcp' | 'anotador' = 'cambio' // la etapa `hcp` maneja su propia falla (no corta el anotador)
     let ok = false
-    let conComite: string[] = []
     try {
       const leidos = await leer()
       const plan = planDelCambio(leidos, a, b, bGrupoId)
@@ -245,23 +470,13 @@ export function useArmadoRapido({ tournament, players, lados, horario, gruposFij
       }
       await reemplazarJugadoresEnGrupos(supabase(), plan.filas)
       ok = true
-      // El hándicap que escribió el comité era de la pareja de antes: cambió quién la integra, se borra y se avisa.
-      const tocadosConComite = leidos.filter((g) => plan.grupos.includes(g.id) && g.handicap_comite != null)
-      conComite = tocadosConComite.map((g) => g.name)
-      if (tocadosConComite.length > 0) {
-        etapa = 'hcp'
-        try {
-          await limpiarHandicapDelComite(supabase(), tocadosConComite.map((g) => g.id))
-          showWarning('Revisa el HCP de pareja', `Revisa el HCP de pareja de ${unirNombres(conComite)}: cambió quién la integra.`)
-        } catch (e) {
-          // Falla propia: se avisa y se sigue con el anotador (el cambio ya quedó y la salida igual necesita quién anote).
-          captureError(e, { context: 'organizador.jugadores.cambiar-jugadores', meta: { tournamentId: tournament.id, a, b, bGrupoId, etapa } })
-          showError('Falta borrar el HCP de pareja', `El cambio quedó, pero no se borró el HCP de pareja de ${unirNombres(conComite)}. Corrígelo en su campo "HCP de pareja".`)
-        } finally {
-          // Haya entrado o no, quien muestra el HCP relee lo que quedó en la base.
-          onHandicapBorrado?.()
-        }
-      }
+      // Cambió quién integra cada equipo tocado: el HCP que fijó el comité era de los de antes (la regla única de
+      // `cambioQuienIntegraElEquipo`; su falla la avisa ella y no corta el anotador: la salida igual necesita quién anote).
+      etapa = 'hcp'
+      await cambioQuienIntegraElEquipo({
+        supabase: supabase(), grupos: leidos, tocados: plan.grupos,
+        avisos: { showWarning, showError }, tournamentId: tournament.id, onHandicapBorrado,
+      })
       // Solo las salidas que ya tenían anotador: si el comité eligió «sin anotador», no se le pone uno.
       etapa = 'anotador'
       const antes = await leer()
@@ -279,5 +494,5 @@ export function useArmadoRapido({ tournament, players, lados, horario, gruposFij
     return ok
   }
 
-  return { armarMatches, armarPareja, completarSalidas, cambiar, ocupado }
+  return { armarMatches, armarGrupos, deshacerArmado, armarPareja, sumarAlTrio, completarSalidas, cambiar, ocupado }
 }

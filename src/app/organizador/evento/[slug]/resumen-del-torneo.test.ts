@@ -3,7 +3,7 @@ import { conInscripcionesAbiertas, filasDeLaPreparacion, loQueFalta, nombreDeLos
 import type { TorneoDelPanelDelEvento } from '@/lib/data/panel-del-evento'
 
 const RYDER: TorneoDelPanelDelEvento = {
-  id: 't1', slug: 'lb-ryder', name: 'LB Open 2026 Ryder Junior vs Senior', status: 'open', formato_juego: 'match_play',
+  id: 't1', slug: 'lb-ryder', name: 'LB Open 2026 Ryder Junior vs Senior', status: 'open', formato_juego: 'match_play', format: null,
   modo_juego: 'neto', hole_count: 9, hoyo_inicio: 1, total_rounds: 1, date_start: '2026-12-12', organizer_id: 'u1',
   cancha: 'C.G. Los Leones', preparacion: { inscritos: 16, grupos: 6, incompletos: 0, conAnotador: 4, sinGrupo: 4 },
 }
@@ -22,6 +22,12 @@ describe('resumenDelTorneoEnElEvento', () => {
     expect(r.iniciar).toBe('/organizador/lb-ryder/jugadores?paso=preparar&iniciar=1')
     expect(r.abrirInscripciones).toBe(false)
     expect(r.verEnVivo).toBeNull()
+  })
+
+  it('scramble de 9 por el 10 con formato_juego null (solo `format`): la bajada dice «Hoyos 10-18»', () => {
+    const r = resumenDelTorneoEnElEvento({ ...PH, formato_juego: null, format: 'scramble' }, 'LB Open 2026')
+    expect(r.bajada).toContain('Hoyos 10-18')
+    expect(r.bajada).not.toContain('Hoyos 1-9')
   })
 
   it('borrador: también se puede preparar e iniciar; ofrece abrir inscripciones', () => {
@@ -126,6 +132,11 @@ describe('un solo botón: Preparar mientras falte algo, Iniciar con todo listo (
   it('un borrador vacío también pide abrir el evento primero, no lo que falta adentro', () => {
     const r = resumenDelTorneoEnElEvento({ ...RYDER, status: 'draft', preparacion: { inscritos: 0, grupos: 0, incompletos: 0, conAnotador: 0, sinGrupo: 0 } }, 'LB Open 2026')
     expect(r.falta).toBe('abrir el evento')
+  })
+
+  it('sin nadie inscrito, Preparar abre en la lista', () => {
+    const r = resumenDelTorneoEnElEvento({ ...RYDER, preparacion: { inscritos: 0, grupos: 0, incompletos: 0, conAnotador: 0, sinGrupo: 0 } }, 'LB Open 2026')
+    expect(r.accion.href).toBe('/organizador/lb-ryder/jugadores?paso=inscritos')
   })
 
   it('falta algo: la acción es Preparar y dice qué falta', () => {

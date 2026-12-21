@@ -96,9 +96,9 @@ describe('listaDeChequeoDeInicio', () => {
     expect(l.motivo).toBeNull()
   })
 
-  it('sin tee avisa y no bloquea', () => {
+  it('sin tee sin modo de juego (cuenta como gross): no falta ni bloquea, solo lo nombra', () => {
     const l = listaDeChequeoDeInicio({ ...ryder(), sinTeeIds: ['c'] })
-    expect(item(l, 'indice_y_tee')).toMatchObject({ ok: false, bloquea: false })
+    expect(item(l, 'indice_y_tee')).toMatchObject({ ok: true, bloquea: false })
     expect(item(l, 'indice_y_tee')?.detalle).toContain('J c')
   })
 
@@ -152,6 +152,33 @@ describe('listaDeChequeoDeInicio', () => {
     expect(item(l, 'otro')).toMatchObject({ bloquea: true, detalle: l.motivo, pestana: null })
   })
 
+  it('la tarjeta incompleta se arregla en «Grupos»: «otro» lleva ahí', () => {
+    const r = ryder()
+    r.groups = [grupo('Match 1', ['a', 'b'], { ronda_libre_id: 'r1' }), grupo('Match 2', ['c', 'd'])]
+    const l = listaDeChequeoDeInicio(r)
+    expect(item(l, 'otro')).toMatchObject({ bloquea: true, detalle: l.motivo, pestana: 'grupos' })
+  })
+
+  it('sin tee en WHS neto: «Índice y tee» bloquea con el texto del motivo, sin un «otro» repetido', () => {
+    const l = listaDeChequeoDeInicio({ ...ryder(), hcpCalcMode: 'whs', sinTeeIds: ['d'], torneo: { hcpCalcMode: 'whs', modoJuego: 'neto' } })
+    expect(l.motivo).toBe('Falta el tee de J d · Sin tee no hay HCP para su match')
+    expect(item(l, 'indice_y_tee')).toMatchObject({ bloquea: true, detalle: l.motivo, pestana: 'inscritos' })
+    expect(l.motivoSinTee).toBe(l.motivo)
+    expect(item(l, 'otro')).toBeUndefined()
+  })
+
+  it('sin tee en gross: el ítem queda ok, no bloquea, dice «Índice de todos» y lo nombra en gris (decisión 18-dic)', () => {
+    const l = listaDeChequeoDeInicio({ ...ryder(), hcpCalcMode: 'whs', sinTeeIds: ['d'], torneo: { hcpCalcMode: 'whs', modoJuego: 'gross' } })
+    expect(l.motivo).toBeNull()
+    expect(item(l, 'indice_y_tee')).toMatchObject({ ok: true, bloquea: false, titulo: 'Índice de todos', detalle: 'Sin tee: J d · juega con la tarjeta del torneo' })
+  })
+
+  it('sin tee en neto con HCP crudo: avisa como antes (no ok, «Sin tee: X.»), sin bloquear', () => {
+    const l = listaDeChequeoDeInicio({ ...ryder(), hcpCalcMode: 'raw', sinTeeIds: ['d'], torneo: { hcpCalcMode: 'raw', modoJuego: 'neto' } })
+    expect(l.motivo).toBeNull()
+    expect(item(l, 'indice_y_tee')).toMatchObject({ ok: false, bloquea: false, titulo: 'Falta índice o tee', detalle: 'Sin tee: J d.' })
+  })
+
   it('sin aprobados: un solo ítem que manda a inscribir, sin ticks verdes sobre nada (07-dic)', () => {
     const l = listaDeChequeoDeInicio({ format: 'match_play', players: [jugador('a', { status: 'pending' })], groups: [grupo('Match 1', [])] })
     expect(l.items).toEqual([expect.objectContaining({ clave: 'inscritos', ok: false, bloquea: true, titulo: 'Sin jugadores aprobados', pestana: 'inscritos' })])
@@ -183,7 +210,11 @@ describe('invariante: motivoParaNoIniciar === null ⇔ ningún ítem bloquea', (
     (g) => g.map((x) => ({ ...x, anotador_user_id: 'u-a' })),
     (g) => g.map((x) => ({ ...x, anotador_user_id: 'u-ajeno' })),
   ]
-  const torneos = [{}, { totalRounds: 2 }, { hoyoInicio: 10, holeCount: 18 }, { organizerId: 'u-ajeno' }]
+  const torneos = [
+    {}, { totalRounds: 2 }, { hoyoInicio: 10, holeCount: 18 }, { organizerId: 'u-ajeno' },
+    // Sin tee en WHS neto bloquea (diseño v4); en gross no.
+    { hcpCalcMode: 'whs', modoJuego: 'neto', sinTeeIds: ['a'] }, { hcpCalcMode: 'whs', modoJuego: 'gross', sinTeeIds: ['a'] },
+  ]
 
   for (const format of [...KNOWN_FORMAT_KEYS, null]) {
     for (const a of armados) {

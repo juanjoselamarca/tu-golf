@@ -41,6 +41,8 @@ export interface DBPlayer {
 
 export interface DBTournament {
   id: string
+  /** `tournaments.stableford_points` (con `*`; ausente sin la columna). Se lee con `tablaStablefordDelTorneo`. */
+  stableford_points?: unknown
   name: string
   slug: string
   format: string
@@ -186,6 +188,8 @@ export interface TournamentResultados {
   netoWinner:  ResultadoIndividual | null
   grossSecond: ResultadoIndividual | null
   netoSecond:  ResultadoIndividual | null
+  /** Stableford: el `score` de cada lugar son PUNTOS (de su vista), no golpes. `avgField` sigue en golpes brutos. */
+  porPuntos?: boolean
   avgField: number
   totalEagles: number
   totalBirdies: number

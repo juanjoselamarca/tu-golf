@@ -13,6 +13,7 @@
 //  - torneos LEGACY: `buildLeaderboardFromLegacy`, completos para cualquier visor
 //    (decisión de producto 2 de #509: quedan como están).
 
+import { juegaConPuntosPropios, tablaStablefordDelTorneo } from '@/golf/formats/tabla-stableford'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { LivePlayer, LiveTournament, LiveFormat, LiveMode, LiveTeam } from '@/app/torneo/[slug]/en-vivo/types'
 import type { Player } from '@/lib/golf-data'
@@ -48,6 +49,8 @@ function normalizeModo(raw: unknown): LiveMode {
 /** Fila del torneo que necesita la vista en vivo (un solo round-trip con cancha, categorías y grupos). */
 export interface TorneoEnVivoRow {
   id: string
+  /** `tournaments.stableford_points` (con `*`; ausente sin la columna). Se lee con `tablaStablefordDelTorneo`. */
+  stableford_points?: unknown
   slug: string
   name: string
   format: string | null
@@ -71,8 +74,10 @@ export interface TorneoEnVivoRow {
   tournament_groups: Array<{ id: string; name: string; sort_order?: number | null; tee_time?: string | null; ronda_libre_id: string | null; tournament_group_players: Array<{ player_id: string; jugador_ronda_id?: string | null }> | null }> | null
 }
 
+// `*` y no la lista de columnas: `stableford_points` (20261219120000) puede no estar todavía en la base y nombrarla
+// rompería el en vivo. Con `*` la tabla propia llega cuando la columna existe; si no, se puntúa con la oficial.
 const TORNEO_EN_VIVO_SELECT =
-  'id, slug, name, format, formato_juego, modo_juego, hole_count, hoyo_inicio, total_rounds, status, date_start, date_end, organizer_id, course_id, tees, hcp_calc_mode, hcp_pct, ' +
+  '*, ' +
   'courses(nombre, par_total), categories(id, name), tournament_groups(id, name, sort_order, tee_time, ronda_libre_id, tournament_group_players(player_id, jugador_ronda_id))'
 
 /**
@@ -198,6 +203,8 @@ export async function armarTorneoEnVivo(
     modoJuego: modoReal as ModoJuego,
     formatoJuego: formatoReal as FormatoJuego,
     courseHoles: boardHoles,
+    // La tabla del torneo, la misma que usa /torneo en las dos ramas.
+    tablaStableford: tablaStablefordDelTorneo(row),
   }
 
   let players: JugadorEnVivo[]
@@ -261,6 +268,7 @@ export async function armarTorneoEnVivo(
     date_end: row.date_end ?? null,
     // Fuente única de liveness (misma que /torneo): date-aware, no solo status.
     live: torneoEnVivo(row.status, row.date_start, row.date_end, new Date()),
+    puntosPropios: juegaConPuntosPropios(row),
   }
 
   // Equipos: scramble/foursome = score COMPARTIDO por hoyo; best_ball = mejor bola.

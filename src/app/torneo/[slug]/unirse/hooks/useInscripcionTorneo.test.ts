@@ -125,13 +125,14 @@ describe('useInscripcionTorneo · inscripción con cuenta', () => {
     expect(result.current.inscribing).toBe(false)
   })
 
-  it('already_registered → estado ya inscrito, no éxito', async () => {
+  it('already_registered → estado ya inscrito, no éxito y sin error (el aviso «Ya estás inscrito» ya lo dice)', async () => {
     const { result } = await montar()
     red.fetchJsonConPlazo.mockResolvedValueOnce(respuesta(409, { error: 'already_registered', message: 'Ya estás inscrito en este torneo.' }))
     await act(() => result.current.handleInscribirse())
     expect(result.current.alreadyRegistered).toBe(true)
     expect(result.current.success).toBe(false)
-    expect(result.current.error).toBe('Ya estás inscrito en este torneo.')
+    expect(result.current.error).toBeNull()
+    expect(result.current.inscribing).toBe(false)
   })
 
   it('sin red → mensaje para reintentar y el botón se libera', async () => {

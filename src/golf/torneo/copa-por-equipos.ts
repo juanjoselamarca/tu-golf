@@ -3,12 +3,12 @@
 // Copa por equipos (tipo Ryder) en el editor de torneos. FUENTE ÚNICA de la regla del editor, que es la MISMA del
 // motor (`ladosDeLaCopa`, src/lib/data/tournaments/copa.ts): un torneo de match play con EXACTAMENTE dos categorías es
 // una copa, y esas dos categorías son sus equipos. `esCopaPorEquipos` es el predicado de todos: editor, inicio y hoja. El editor las muestra como «Equipos» para que el organizador no
-// tenga que saber ese detalle: elige «Por equipos (copa)» y escribe los dos nombres.
+// tenga que saber ese detalle: elige «Dos equipos» y escribe los dos nombres.
 
 import { isMatchPlayFormat } from '@/golf/formats'
 
 export const EQUIPOS_DE_UNA_COPA = 2
-export const COPY_POR_EQUIPOS = 'Por equipos (copa)'
+export const COPY_POR_EQUIPOS = 'Dos equipos'
 
 /** Lo mínimo que este módulo necesita de una categoría del borrador. */
 export type CategoriaDelBorrador = { id: string; name: string }
@@ -33,7 +33,7 @@ export function agregarCategoriaLoHariaCopa(formato: string | null | undefined, 
 }
 
 /**
- * Las categorías al elegir «Por equipos (copa)»: quedan exactamente dos. Conserva las dos primeras que ya existan
+ * Las categorías al elegir «Dos equipos»: quedan exactamente dos. Conserva las dos primeras que ya existan
  * (con sus nombres) y crea las que falten como «Equipo 1» / «Equipo 2».
  */
 export function categoriasDeUnaCopa<C extends CategoriaDelBorrador>(categorias: readonly C[], nueva: (nombre: string) => C): C[] {

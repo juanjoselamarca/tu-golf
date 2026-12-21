@@ -16,6 +16,7 @@
 //
 // Si el seed se pasa, todos los simuladores son determinísticos (útil para
 // tests). Sin seed, usan Math.random.
+import { modoDeMatchPlayEfectivo } from '../modos-de-match-play'
 import type { TournamentConfig } from '../types'
 import { simulateIndividualStroke } from './individual-stroke'
 import { simulateIndividualStableford } from './individual-stableford'
@@ -50,7 +51,8 @@ export function simulate(config: TournamentConfig, seed?: number): AnySimulation
     case 'foursome':
       return simulateTeamFoursome(config, seed)
     case 'match_play': {
-      const bracketMode = config.match_play_config?.bracket_mode ?? 'single_elimination'
+      // Con las llaves apagadas, todo Match Play (copa incluida) se simula como uno contra uno: lo que el torneo juega.
+      const bracketMode = modoDeMatchPlayEfectivo(config.match_play_config?.bracket_mode)
       if (bracketMode === 'one_vs_one') {
         return simulateMatchPlay1v1(config, seed)
       }

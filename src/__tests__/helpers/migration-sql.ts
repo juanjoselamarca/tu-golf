@@ -67,6 +67,8 @@ export const ANON_COLUMNS: Readonly<Record<string, readonly string[]>> = {
     'drives_minimo',
     // si_course_id: 20261202120000_rondas_libres_tabla_si_del_match (la lee el scorer anónimo, LB-22).
     'si_course_id',
+    // stableford_points: 20261219130000_rondas_libres_stableford_points (el en vivo y el scorer anónimos puntúan con ella).
+    'stableford_points',
   ],
   // handicap_de_inscripcion: 20261116120000_handicap_de_inscripcion (la vista pública separa fuente y privacidad).
   // fuera_del_hoyo: 20261125100000_skins_ronda_libre (la X del skins; la vista en vivo la muestra).

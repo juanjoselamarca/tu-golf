@@ -2,7 +2,7 @@
 // estado vacío. Vista pura: la página trae los datos y agrupa con `agruparEnEventos`.
 
 import Link from 'next/link'
-import { Trophy, Plus, Calendar, Users, Flag, ChevronRight } from 'lucide-react'
+import { Trophy, Plus, Calendar, Users, Flag, ChevronRight, Repeat } from 'lucide-react'
 import { FORMATS } from '@/golf/formats'
 import { badgeDelTorneo } from '@/golf/tournament-status'
 import { nombreEnElEvento } from '@/golf/torneo/dos-formatos'
@@ -10,21 +10,23 @@ import { rutaPanelDelEvento, rutaPanelDelTorneo } from '@/golf/torneo/entrada-de
 import type { EventoDeLaLista } from '@/golf/torneo/eventos-en-lista'
 import type { TorneoDelOrganizador } from '@/lib/data/tournaments/lista-organizador'
 import { formatDate } from '@/lib/format'
+import { rutaRepetirTorneo } from '@/app/organizador/nuevo/arranque'
 import { rutaDelBorrador } from '@/app/organizador/nuevo/evento-del-borrador'
 
 // Fecha corta canónica (DESIGN.md §8): "1 sep 2026", igual que el resto de la app.
-function fechaCorta(iso: string | null): string {
+function fechaConAnio(iso: string | null): string {
   return iso ? formatDate(iso, 'short') || 'Sin fecha' : 'Sin fecha'
 }
 
-const tarjeta = { background: 'var(--bg-surface)', borderColor: 'var(--border)' }
+// Filas con divisor, no tarjetas (dirección «Programa del club», 17-dic-2026): la lista se lee como un programa.
+const fila = { borderColor: 'var(--border-md)' }
 
 /**
  * Nombre, estado y datos de un torneo: lo mismo suelto que dentro de su evento. Dentro de un evento inscribe el comité
  * (`inscribeElComite`): el chip dice «Armando lista», igual que el panel del evento y el del torneo.
  */
 function ResumenDelTorneo({ t, nombre, inscribeElComite = false }: { t: TorneoDelOrganizador; nombre: string; inscribeElComite?: boolean }) {
-  const { label, bg, fg } = badgeDelTorneo(t, new Date(), 'organizer', 'lista', { inscribeElComite })
+  const { label, fg } = badgeDelTorneo(t, new Date(), 'organizer', 'lista', { inscribeElComite })
   const formatName = FORMATS[t.format]?.name ?? t.format
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-2.5">
@@ -32,14 +34,16 @@ function ResumenDelTorneo({ t, nombre, inscribeElComite = false }: { t: TorneoDe
         <span className="min-w-0 text-base font-semibold leading-snug" style={{ color: 'var(--text)', overflowWrap: 'anywhere' }}>
           {nombre}
         </span>
-        <span className="shrink-0 rounded-lg px-2.5 py-0.5 text-[13px] font-semibold" style={{ background: bg, color: fg }}>
+        {/* El estado como texto: el color vive en el punto. */}
+        <span className="inline-flex shrink-0 items-center gap-1.5 text-[13px]" style={{ color: 'var(--text-2)' }}>
+          <span aria-hidden="true" className="inline-block h-[7px] w-[7px] rounded-full" style={{ background: fg }} />
           {label}
         </span>
       </div>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px]" style={{ color: 'var(--text-2)' }}>
         <span className="inline-flex items-center gap-1">
           <Calendar size={13} />
-          {fechaCorta(t.date_start)}
+          {fechaConAnio(t.date_start)}
         </span>
         <span className="inline-flex items-center gap-1">
           <Flag size={13} />
@@ -54,11 +58,26 @@ function ResumenDelTorneo({ t, nombre, inscribeElComite = false }: { t: TorneoDe
   )
 }
 
+/** Dos destinos: el panel (la tarjeta) y repetirlo con otra fecha, con sus mismas reglas y cancha. */
 export function TournamentCard({ tournament: t }: { tournament: TorneoDelOrganizador }) {
   return (
-    <Link href={rutaPanelDelTorneo(t.slug)} className="block rounded-2xl border p-4" style={tarjeta}>
-      <ResumenDelTorneo t={t} nombre={t.name} />
-    </Link>
+    <div className="border-b" style={fila}>
+      <Link href={rutaPanelDelTorneo(t.slug)} className="block pt-4 pb-1">
+        <ResumenDelTorneo t={t} nombre={t.name} />
+      </Link>
+      {/* Sube sobre el borde de la tarjeta: solo «Repetir» recibe el toque, el resto sigue abriendo el panel. */}
+      <div className="pointer-events-none -mt-3 flex justify-end pb-1">
+        <Link
+          href={rutaRepetirTorneo(t.id)}
+          className="pointer-events-auto inline-flex min-h-[44px] items-center gap-1.5 px-2 text-sm font-semibold"
+          style={{ color: 'var(--brand-on-bg)' }}
+          aria-label={`Repetir ${t.name}`}
+        >
+          <Repeat size={15} aria-hidden="true" />
+          Repetir
+        </Link>
+      </div>
+    </div>
   )
 }
 
@@ -71,12 +90,12 @@ export function EventoCard({ evento, torneos }: { evento: EventoDeLaLista; torne
   return (
     <Link
       href={rutaPanelDelEvento(evento.slug)}
-      className="block rounded-2xl border"
-      style={tarjeta}
+      className="block border-b"
+      style={fila}
       aria-label={`Evento ${evento.nombre}: abrir el panel del evento`}
       data-testid="mis-torneos-evento"
     >
-      <div className="flex items-start gap-2 px-4 pt-4 pb-1">
+      <div className="flex items-start gap-2 pt-4 pb-1">
         <div className="min-w-0 flex-1">
           <p className="text-[13px] font-semibold" style={{ color: 'var(--text-2)' }}>
             Evento · {torneos.length === 1 ? '1 torneo' : `${torneos.length} torneos`}
@@ -87,9 +106,11 @@ export function EventoCard({ evento, torneos }: { evento: EventoDeLaLista; torne
         </div>
         <ChevronRight size={20} aria-hidden="true" style={{ color: 'var(--text-2)', flexShrink: 0, marginTop: 14 }} />
       </div>
-      <ul>
+      {/* Los torneos del evento van sangrados con un filete a la izquierda: se leen como parte del evento, no como
+          filas sueltas de la lista. */}
+      <ul className="mb-3 ml-1 border-l pl-4" style={{ borderColor: 'var(--border-md)' }}>
         {torneos.map((t, i) => (
-          <li key={t.id} className={`px-4 py-3.5${i > 0 ? ' border-t' : ''}`} style={{ borderColor: 'var(--border)' }}>
+          <li key={t.id} className={`py-3${i > 0 ? ' border-t' : ''}`} style={{ borderColor: 'var(--border)' }}>
             <ResumenDelTorneo t={t} nombre={nombreEnElEvento(t.name, evento.nombre)} inscribeElComite />
           </li>
         ))}
@@ -102,14 +123,14 @@ export function DraftCard({ id, name, updatedAt }: { id: string; name: string | 
   return (
     <Link
       href={rutaDelBorrador(id, null)}
-      className="flex items-center justify-between gap-3 rounded-2xl border border-dashed p-4"
-      style={tarjeta}
+      className="flex min-h-[56px] items-center justify-between gap-3 border-b py-4"
+      style={fila}
     >
       <span className="min-w-0 flex-1 truncate text-base font-medium" style={{ color: 'var(--text)' }}>
         {name || 'Borrador sin nombre'}
       </span>
       <span className="num shrink-0 text-[13px]" style={{ color: 'var(--text-2)' }}>
-        {fechaCorta(updatedAt)}
+        {fechaConAnio(updatedAt)}
       </span>
     </Link>
   )

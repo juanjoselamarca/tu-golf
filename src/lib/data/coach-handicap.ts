@@ -106,7 +106,8 @@ export async function computePlayingHandicapForCoach(
     }
   }
 
-  const { data: courseRow } = await supabase.from('courses').select('par_total').eq('id', match.id).maybeSingle()
+  // El par de la carta de la que salió el rating: con el rojo de la carta de DAMAS hermana, el de esa carta.
+  const { data: courseRow } = await supabase.from('courses').select('par_total').eq('id', ratings.fichaDeLosHoyos ?? match.id).maybeSingle()
   const parTotal = typeof courseRow?.par_total === 'number' ? courseRow.par_total : 72
 
   let handicapDeJuego: number

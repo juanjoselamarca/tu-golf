@@ -5,6 +5,7 @@ import { SCORER_THEME } from '@/components/ronda/scorer-theme'
 import type { HoleData, Jugador } from '@/types/ronda'
 // `FormatoJuego` no incluye 'skins' (ni 'personalizado'): la ronda los trae igual desde la base.
 import type { FormatoJuego } from '@/types/ronda'
+import { TABLA_STABLEFORD_OFICIAL, type TablaStableford } from '@/golf/core/stableford-score'
 
 const HOYO: HoleData = { numero: 12, par: 4, stroke_index: 13, yardaje: null }
 
@@ -20,10 +21,10 @@ const JUGADOR: Jugador = {
  * Una tarjeta en neto, un solo hoyo jugado, hándicap 18 (un golpe en cada hoyo).
  * El `golpes` del hoyo decide el neto: 5 golpes − 1 recibido = 4 = par.
  */
-function renderTarjeta(golpes: number, formatoJuego: 'stroke_play' | 'stableford' = 'stroke_play') {
+function renderTarjeta(golpes: number, formatoJuego: 'stroke_play' | 'stableford' = 'stroke_play', tabla: TablaStableford = TABLA_STABLEFORD_OFICIAL) {
   const neto = golpes - 1
   render(
-    <PlayerScoreCard
+    <PlayerScoreCard tablaStableford={tabla}
       jugador={JUGADOR}
       playerScores={{ 12: golpes }}
       currentHole={12}
@@ -93,6 +94,12 @@ describe('PlayerScoreCard · cómo se escribe el neto', () => {
   // En stableford la tarjeta cuenta PUNTOS, no golpes contra el par: un "E" ahí
   // sería un vs-par colado en una pantalla que no habla de vs-par. Las dos
   // escrituras bifurcan antes de llegar al formateador y esto lo fija.
+  it('con la tabla propia de la tarjeta, el hoyo y el total cuentan esos puntos (par neto = 3, no 2)', () => {
+    renderTarjeta(5, 'stableford', { albatross_or_better: 10, eagle: 7, birdie: 5, par: 3, bogey: 1, double_or_worse: 0 })
+    expect(screen.getAllByText('3 pts').length).toBe(2)
+    expect(screen.queryByText('2 pts')).toBeNull()
+  })
+
   it('en stableford escribe puntos y ningún vs-par', () => {
     renderTarjeta(5, 'stableford')
     expect(screen.queryByText(/neto/i)).toBeNull()
@@ -113,7 +120,7 @@ describe('PlayerScoreCard · tecla X del skins', () => {
     const golpes = p.golpes ?? {}
     const gross = Object.values(golpes).reduce((a, b) => a + b, 0)
     return render(
-      <PlayerScoreCard
+      <PlayerScoreCard tablaStableford={TABLA_STABLEFORD_OFICIAL}
         jugador={JUGADOR} playerScores={golpes} currentHole={12} par={4} holeData={HOYO}
         totals={{ gross, vsPar: gross ? gross - 4 : 0, out: 0, inn: gross, holesPlayed: Object.keys(golpes).length, parJugado: gross ? 4 : 0 }}
         played={Object.keys(golpes).length + Object.keys(p.fuera ?? {}).length}
@@ -199,7 +206,7 @@ describe('PlayerScoreCard · match play: el golpe y el neto son los del MOTOR (P
   // Hándicap 18 daría 1 golpe en el hoyo; en el match el motor dice que NO recibe (el rival tiene más CH).
   it('sin golpe del match → neto = gross (Net: +1 con 5 golpes en par 4), aunque el CH completo daría 1', () => {
     render(
-      <PlayerScoreCard
+      <PlayerScoreCard tablaStableford={TABLA_STABLEFORD_OFICIAL}
         jugador={JUGADOR}
         playerScores={{ 12: 5 }}
         currentHole={12}

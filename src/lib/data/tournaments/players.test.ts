@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import {
   listPlayers, setPlayerTeeId,
-  withdrawPlayer, disqualifyPlayer, destinoDelScorer, inscritoSinGrupo, fetchScorerDeTarjetaDeGrupo,
+  withdrawPlayer, disqualifyPlayer, destinoDelScorer, inscritoSinGrupo, fetchScorerDeTarjetaDeGrupo, deletePlayer,
 } from './players'
+import { ErrorJugadorEnLaLlave, MENSAJE_JUGADOR_EN_LA_LLAVE } from './llave-errores'
 
 const mockFrom = vi.fn()
 const mockSupabase = { from: mockFrom } as unknown as Parameters<typeof listPlayers>[0]
@@ -72,6 +73,32 @@ describe('disqualifyPlayer', () => {
     mockFrom.mockReturnValue({ update, eq })
     await disqualifyPlayer(mockSupabase, 'p1')
     expect(update).toHaveBeenCalledWith({ status: 'disqualified' })
+  })
+})
+
+describe('deletePlayer', () => {
+  const conError = (error: unknown) => {
+    const eq = vi.fn().mockResolvedValue({ error })
+    mockFrom.mockReturnValue({ delete: () => ({ eq }) })
+    return eq
+  }
+  it('borra por id', async () => {
+    const eq = conError(null)
+    await deletePlayer(mockSupabase, 'p1')
+    expect(mockFrom).toHaveBeenCalledWith('players')
+    expect(eq).toHaveBeenCalledWith('id', 'p1')
+  })
+  it('en la llave (23503 de los cruces): ErrorJugadorEnLaLlave con el texto para el organizador', async () => {
+    conError({ code: '23503', message: 'update or delete on table "players" violates foreign key constraint "tournament_bracket_matches_player_b_id_fkey" on table "tournament_bracket_matches"' })
+    const err = await deletePlayer(mockSupabase, 'p1').catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(ErrorJugadorEnLaLlave)
+    expect((err as Error).message).toBe(MENSAJE_JUGADOR_EN_LA_LLAVE)
+  })
+  it('otro 23503 u otro error: lo propaga tal cual', async () => {
+    conError({ code: '23503', message: 'violates foreign key constraint on table "scores"' })
+    const err = await deletePlayer(mockSupabase, 'p1').catch((e: unknown) => e)
+    expect(err).not.toBeInstanceOf(ErrorJugadorEnLaLlave)
+    expect((err as Error).message).toMatch(/scores/)
   })
 })
 

@@ -3,6 +3,8 @@
 // GWI — incluidos los privados (historial, patrones) cuando quien pregunta
 // participa — calcula el GWI aquí y devuelve SOLO la respuesta pública.
 
+import { leerConColumnaOpcional } from '@/lib/data/pg-errors'
+import { tablaStablefordDelTorneo } from '@/golf/formats/tabla-stableford'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { TournamentAccess } from '@/lib/data/tournaments/access'
 import { normalizedStrokeIndexByHole } from '@/golf/core/stroke-index'
@@ -33,6 +35,7 @@ interface DBTorneo {
   id: string; name: string; hole_count: number; total_rounds: number | null; date_start: string | null
   course_id: string | null; tees: string | null; hcp_calc_mode: string | null; modo_juego: string | null
   formato_juego: string | null; format: string | null; hcp_pct: number | null
+  stableford_points?: unknown
   courses: { id: string; par_total: number } | null
 }
 
@@ -63,11 +66,12 @@ export async function gwiDeTorneo(
   viewerUserId: string | null,
   leerAcceso: (tournament: { id: string }, userId: string) => Promise<TournamentAccess>,
 ): Promise<GWIResponse | null> {
-  const { data: rawT } = await supabase
-    .from('tournaments')
-    .select('id, name, hole_count, total_rounds, date_start, course_id, tees, hcp_calc_mode, hcp_pct, modo_juego, formato_juego, format, courses(id, par_total)')
-    .eq('slug', slug)
-    .single()
+  // `stableford_points` es de una migración que la base puede no tener aún: se lee tolerante (ausente = la oficial).
+  const { data: rawT } = await leerConColumnaOpcional(
+    (columnas) => supabase.from('tournaments').select(columnas).eq('slug', slug).single(),
+    'id, name, hole_count, total_rounds, date_start, course_id, tees, hcp_calc_mode, hcp_pct, modo_juego, formato_juego, format, courses(id, par_total)',
+    'stableford_points',
+  )
 
   if (!rawT) return null
   const t = rawT as unknown as DBTorneo
@@ -76,6 +80,8 @@ export async function gwiDeTorneo(
   // Predicado canónico del formato — el mismo que usan el scorer y el board.
   // El GWI decide con esto qué carrera modela (`currentScore` abajo).
   const formato = resolveFormatoJuego(t) as FormatoJuego
+  // El GWI es la probabilidad de ganar ESTE torneo: cuenta con la tabla del torneo, la misma de su leaderboard.
+  const tabla = tablaStablefordDelTorneo(t)
   const totalHoyos = t.hole_count ?? 18
   const meta = { totalHoyos, modoJuego: modo, formatoJuego: formato }
 
@@ -166,6 +172,7 @@ export async function gwiDeTorneo(
       siAlloc,
       courseHcp: handicapQueJuega(modo, courseHcp),
       totalHoyos: hoyosDeLaRonda,
+      tabla,
     })
 
     const currentScore = formato === 'stableford' ? totalStableford

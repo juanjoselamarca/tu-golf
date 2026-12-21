@@ -6,7 +6,7 @@
 // `@/golf/formats/team-handicap`) o Personalizado (un % por posición, del
 // jugador con menor handicap al de mayor).
 
-import { asignacionOficialScramble, avisoSumaScramble } from '@/golf/formats/team-handicap'
+import { asignacionOficialScramble, asignacionScramblePublicadaPorWhs, avisoSumaScramble } from '@/golf/formats/team-handicap'
 import type { ModoHandicapEquipo, TamanoEquipo } from '../hooks/useTeamConfig'
 import { fieldStyle, helperStyle, labelStyle } from '../styles'
 import { NOTA_WHS, OpcionHandicap, PorcentajeInput } from './HandicapEquipoCampos'
@@ -51,7 +51,8 @@ export function HandicapEquipoScramble({
           nombreGrupo="team-handicap-modo"
           modo="oficial"
           seleccionado={modo === 'oficial'}
-          titulo="Oficial"
+          // La de 3 no la publica el WHS: es la habitual de los clubes, no la «oficial».
+          titulo={asignacionScramblePublicadaPorWhs(size) ? 'Oficial' : 'Habitual'}
           descripcion={describirAsignacionScramble(size)}
           onElegir={onModo}
         />

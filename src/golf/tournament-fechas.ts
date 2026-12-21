@@ -152,6 +152,8 @@ export function validarFechasDeTorneo(
     }
   }
 
+  // El `field` usa la POSICIÓN de la ronda en `config.rounds` (la que usa el editor para sus ids,
+  // `r-date-<i>`), no `round_number`, que cuenta desde 1. El mensaje sí nombra la ronda por su número.
   const ordenadas = [...config.rounds].sort((a, b) => a.round_number - b.round_number)
   // Una fecha inválida (formato o fuera de margen) ya tiene su error: no se
   // la compara además contra las otras rondas, para no apilar un segundo
@@ -164,7 +166,7 @@ export function validarFechasDeTorneo(
     if (motivo) {
       errors.push({
         code: `round_date_${motivo}`,
-        field: `rounds[${r.round_number}].date`,
+        field: `rounds[${config.rounds.indexOf(r)}].date`,
         message: `Ronda ${r.round_number}: ${mensajeFechaInvalida(motivo, hoy)}`,
       })
     }
@@ -195,7 +197,7 @@ export function validarFechasDeTorneo(
     if (tCur.getTime() < tPrev.getTime()) {
       errors.push({
         code: 'rounds_not_chronological',
-        field: `rounds[${cur.round_number}].date`,
+        field: `rounds[${config.rounds.indexOf(cur)}].date`,
         message: `La ronda ${cur.round_number} (${formatearFecha(cur.date!)}) no puede ser antes que la ronda ${prev.round_number} (${formatearFecha(prev.date!)})`,
       })
     }

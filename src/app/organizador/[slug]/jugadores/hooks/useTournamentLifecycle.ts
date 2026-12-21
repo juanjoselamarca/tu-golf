@@ -1,4 +1,6 @@
 import { useRef, useState } from 'react'
+import type { CourseTeeRow } from '@/golf/courses/resolve-player-tee'
+import { idsSinTee } from '@/golf/courses/jugadores-sin-tee'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase'
 import { useToast } from '@/hooks/useToast'
@@ -72,6 +74,9 @@ interface UseTournamentLifecycleArgs {
   groups: TournamentGroup[]
   /** false hasta la primera lectura buena de grupos (ver `useGroups`). */
   gruposCargados: boolean
+  /** Tees de la cancha (`useTees`) y si ya se leyeron: sin leerlos, el motivo no afirma nada sobre los tees. */
+  courseTees?: CourseTeeRow[]
+  teesCargados?: boolean
   /** Las categorías del torneo: en una copa, sus dos equipos (el motivo del panel dice lo mismo que la ruta). */
   categorias: ReadonlyArray<{ id: string; name: string }>
   setTournamentStatus: (status: string) => void
@@ -105,6 +110,8 @@ export function useTournamentLifecycle({
   players,
   groups,
   gruposCargados,
+  courseTees = [],
+  teesCargados = false,
   categorias,
   setTournamentStatus,
   inscribeElComite = false,
@@ -150,6 +157,9 @@ export function useTournamentLifecycle({
         hoyoInicio: tournament.hoyo_inicio,
         totalRounds: tournament.total_rounds,
         hcpCalcMode: tournament.hcp_calc_mode,
+        modoJuego: tournament.modo_juego,
+        // Los mismos sin tee que la hoja y la ruta (`idsSinTee`); sin los tees leídos, undefined: no frena por eso.
+        sinTeeIds: teesCargados ? idsSinTee(players, courseTees, tournament.tees ?? null) : undefined,
         categorias,
       })
     : null

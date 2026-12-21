@@ -123,9 +123,9 @@ const warnStyle: React.CSSProperties = {
   margin: 0,
   padding: '8px 10px',
   borderRadius: 8,
-  background: 'rgba(196, 153, 42, 0.14)',
-  border: '1px solid rgba(196, 153, 42, 0.4)',
-  fontSize: 12,
+  background: 'var(--gold-soft)',
+  border: '1px solid var(--brand-on-bg)',
+  fontSize: 13,
   color: 'var(--text-primary)',
 }
 
@@ -141,11 +141,11 @@ function radioRowStyle(active: boolean): React.CSSProperties {
     alignItems: 'flex-start',
     gap: 10,
     padding: 12,
-    borderRadius: 10,
-    border: active
-      ? '1px solid var(--brand-gold)'
-      : '1px solid var(--border)',
-    background: active ? 'rgba(196, 153, 42, 0.08)' : 'var(--input-bg)',
+    borderRadius: 12,
+    // Elegida: filete de oro legible sobre el velo canónico (como los chips de «Cómo juegan»);
+    // el oro enmarca, no rellena (DESIGN.md P7).
+    border: active ? '1.5px solid var(--brand-on-bg)' : '1px solid var(--border-md)',
+    background: active ? 'var(--gold-soft)' : 'transparent',
     cursor: 'pointer',
   }
 }
@@ -163,6 +163,6 @@ const radioTitleStyle: React.CSSProperties = {
 }
 
 const radioDescStyle: React.CSSProperties = {
-  fontSize: 12,
+  fontSize: 13,
   color: 'var(--text-secondary)',
 }

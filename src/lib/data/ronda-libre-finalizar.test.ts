@@ -160,6 +160,17 @@ describe('guardarTarjetaEnHistorial', () => {
     }
   })
 
+  it.each([
+    ['el tee', { course_tees: { error: { message: 'Failed to fetch', code: '' } } }],
+    ['la cancha', { course_tees: { data: null }, courses: { error: { message: 'canceling statement due to statement timeout', code: '57014' } } }],
+  ])('si falla la lectura del rating (%s) vuelve como error reintentable y no inserta nada', async (_q, tablas) => {
+    const sb = fakeSupabase(tablas)
+    const r = await guardarTarjetaEnHistorial(sb as never, base())
+    expect(r.status).toBe('error')
+    expect(r.tarjeta.totalGross).toBeGreaterThan(0)
+    expect(sb.llamadas.some(l => l.tabla === 'historical_rounds' && l.cadena[0]?.[0] === 'guardar')).toBe(false)
+  })
+
   it('sin hoyos jugados no inserta', async () => {
     const sb = fakeSupabase({})
     const r = await guardarTarjetaEnHistorial(sb as never, { ...base(), scores: {} })

@@ -1,3 +1,4 @@
+import { abrirMasOpciones, esperarEditorDeBorrador, llenarTorneoPorElEditor } from './helpers/organizador-editor'
 import { test, type BrowserContext, type Page } from '@playwright/test'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { adminDePruebas, simulacionHabilitada, Bitacora, foto, login, nuevoContexto, type Evento } from './helpers/simulacion-lb/base'
@@ -60,40 +61,18 @@ test('LB Open: creación oficial (Evento de dos formatos) como no experto', asyn
       { nombre: 'SIM LB PRUEBA Padre-Hijo', formato: 'Scramble', copa: false, hoyos: 'Hoyos 10-18', f: 'c2' },
     ] as const) {
       const ok = await paso(b, p, rol, `${t.f}-crear-${t.formato}`, async () => {
-        // El segundo arranca con «Misma cancha y fecha que el primero» (lo primero que ve un novato); el primero, desde cero.
-        const junto = p.getByTestId('nuevo-evento-copiar-primero')
-        const desdeCero = p.getByRole('button', { name: /Empezar desde cero/i })
-        if (await junto.isVisible().catch(() => false)) { await foto(p, `${t.f}0-arranque`); await junto.click() }
-        else if (await desdeCero.isVisible().catch(() => false)) { await foto(p, `${t.f}0-arranque`); await desdeCero.click() }
-        await p.getByRole('heading', { name: /^Qué torneo$/i }).waitFor({ timeout: 20_000 })
+        // Los dos abren el editor al tiro; el segundo, con la cancha y la fecha del primero.
+        await esperarEditorDeBorrador(p)
         await foto(p, `${t.f}1-editor-recien-abierto`)
-        const main = p.getByRole('main')
         const pre = await textoDe(p)
-        b.log(`${t.f}: editor abierto; ¿trae Los Leones? ${/Los Leones/.test(pre)} · ¿aviso de paso? ${(pre.match(/Torneo \d de 2[^.]*/) ?? ['no'])[0]}`)
-        await main.getByRole('textbox', { name: 'Nombre' }).first().fill(t.nombre)
-        const fi = main.getByRole('textbox', { name: 'Fecha de inicio' })
-        if (!(await fi.inputValue().catch(() => ''))) await fi.fill('2026-12-10')
-        await main.getByRole('button', { name: t.formato, exact: true }).click()
-        await main.getByRole('button', { name: 'Neto', exact: true }).click()
-        if (t.copa) {
-          await main.getByRole('combobox', { name: '¿Cómo se juega?' }).selectOption({ label: 'Por equipos (copa)' })
-          await main.getByRole('textbox', { name: 'Equipo 1', exact: true }).fill('Junior')
-          await main.getByRole('textbox', { name: 'Equipo 2', exact: true }).fill('Senior')
-        }
-        const fr = main.getByRole('textbox', { name: 'Fecha', exact: true })
-        if (await fr.count() && !(await fr.inputValue().catch(() => ''))) await fr.fill('2026-12-10')
-        // «Los Leones» aparece también en «Canchas populares»: la cancha está puesta solo si ya no se ofrece el buscador.
-        const yaCancha = !(await main.getByRole('textbox', { name: 'Buscar cancha' }).isVisible().catch(() => false))
-        if (!yaCancha || !(await main.getByRole('combobox', { name: 'Hoyos' }).count())) {
-          await main.getByRole('textbox', { name: 'Buscar cancha' }).fill('Leones')
-          await main.getByText(/Los Leones/).first().waitFor({ timeout: 10_000 })
-          await foto(p, `${t.f}2-buscar-cancha`)
-          await main.locator('div[style*="cursor: pointer"]', { hasText: 'Los Leones' }).first().click()
-        } else b.log(`${t.f}: la cancha venía puesta del primer torneo`)
-        await main.getByRole('combobox', { name: 'Hoyos' }).selectOption({ label: t.hoyos })
-        await p.waitForTimeout(1500)
+        b.log(`${t.f}: editor abierto; ¿aviso de paso? ${(pre.match(/Torneo \d de 2[^.]*/) ?? ['no'])[0]}`)
+        await llenarTorneoPorElEditor(p, {
+          nombre: t.nombre, fecha: '2026-12-10', formato: t.formato, modo: 'Neto', hoyos: t.hoyos,
+          ...(t.copa ? { equipos: ['Junior', 'Senior'] as const } : {}),
+        })
         // El novato NO toca el modo de tee (la guía no lo pide): se registra cuál quedó.
-        const teeModo = await main.locator('input[name="tee-mode"]:checked').getAttribute('value').catch(() => null)
+        const mas = await abrirMasOpciones(p)
+        const teeModo = await mas.locator('input[name="tee-mode"]:checked').getAttribute('value').catch(() => null)
         b.log(`${t.f}: modo de tee por defecto = ${teeModo}`)
         await foto(p, `${t.f}3-editor-lleno`)
         const admins = p.getByRole('heading', { name: 'Admins' })

@@ -9,13 +9,14 @@ import { describe, it, expect } from 'vitest'
 import { buildLeaderboard } from './leaderboard'
 import type { Jugador } from '@/types/ronda'
 import { PAR_LEONES, SI_LEONES_BD, TARJETAS_LEONES, PUNTOS_ESPERADOS_LEONES } from '@/golf/core/__fixtures__/los-leones'
+import { TABLA_STABLEFORD_OFICIAL } from '@/golf/core/stableford-score'
 
 function jugador(id: string, scores: Record<string, number>, handicap: number): Jugador {
   return { id, nombre: `QA_LEONES_${id}`, user_id: null, handicap_de_inscripcion: false, scores, handicap }
 }
 
 function leaderboard(jugadores: Jugador[], courseHcpMap: Record<string, number>, modoJuego: 'gross' | 'neto' = 'gross') {
-  return buildLeaderboard({
+  return buildLeaderboard({ tablaStableford: TABLA_STABLEFORD_OFICIAL,
     jugadores, holes: 18, hoyoInicio: 1, parMap: PAR_LEONES, siMap: SI_LEONES_BD,
     courseHcpMap, modoJuego, formatoJuego: 'stableford',
   })

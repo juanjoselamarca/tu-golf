@@ -96,24 +96,20 @@ test('PR-3 #7+#8: wizard muestra admin nombre + panel blockers visible', async (
 
   await page.screenshot({ path: path.join(OUT, 'pr3-wizard-initial.png'), fullPage: true })
 
-  // Modal de inicio "Empezar desde cero" — buscar y cerrar si aparece
-  const startBtn = page.getByRole('button', { name: /empezar desde cero|cero/i }).first()
-  if (await startBtn.count() > 0) {
-    await startBtn.click().catch(() => {})
-    await page.waitForTimeout(800)
-  }
-
   // Sección Admins — el owner debe mostrar nombre real, NO "(sin nombre)"
   const sinNombre = page.getByText('(sin nombre)')
   const adminCount = await sinNombre.count()
   console.log('Cantidad de "(sin nombre)" en página:', adminCount)
   expect(adminCount).toBe(0)
 
-  // Panel "Falta para poder crear el torneo" debe estar visible (sin hover)
-  const blockersPanel = page.getByText('Falta para poder crear el torneo:')
+  // La línea «Falta: …» del pie debe estar visible (sin hover)
+  const blockersPanel = page.getByRole('button', { name: /^Falta:/ })
   if (await blockersPanel.count() > 0) {
     await expect(blockersPanel.first()).toBeVisible()
     console.log('✓ Panel blockers persistente visible (fix #8)')
+    // Tocarla lleva al primer dato que falta: en un borrador recién abierto, el nombre.
+    await blockersPanel.first().click()
+    await expect(page.locator('#t-name')).toBeFocused()
   } else {
     console.log('⚠ Panel blockers no visible — quizás draft válido por defecto')
   }

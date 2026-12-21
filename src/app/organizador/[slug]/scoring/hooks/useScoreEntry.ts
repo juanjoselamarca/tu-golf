@@ -10,6 +10,7 @@ import { resolveLegacyPlayerName } from '@/golf/leaderboard/board-rules'
 import { strokesRecibidosEnHoyo } from '@/golf/core/scoring'
 import { puntajeDeHoyo, courseHandicapDeScoring } from '@/golf/core/hole-scoring'
 import { hcpPctDelTorneo } from '@/golf/core/playing-handicap'
+import { tablaStablefordDelTorneo } from '@/golf/formats/tabla-stableford'
 import { normalizedStrokeIndexByHole } from '@/golf/core/stroke-index'
 import type { CourseHole } from '@/golf/leaderboard/types'
 import type { CourseTeeRow } from '@/golf/courses/resolve-player-tee'
@@ -177,16 +178,18 @@ export function useScoreEntry({
   // Los puntos que se MUESTRAN salen de la misma fuente que los que el servidor persiste (`puntajeDeHoyo`):
   // en Stableford Gross, contra el par sin golpes.
   const modoJuego = tournament?.modo_juego
+  // La tabla del torneo (propia u oficial): la misma con que `/api/game` firma `hole_scores.points`.
+  const tablaStableford = useMemo(() => tablaStablefordDelTorneo(tournament), [tournament])
   const stablefordPtsAt = useCallback(
     (holeNumber: number, gross: number) => {
       const hole = holeByNumero.get(holeNumber)
       const si = siAllocByHole[holeNumber] ?? hole?.stroke_index ?? holeNumber
       return puntajeDeHoyo({
         gross, par: hole?.par ?? 4, courseHandicap: selectedCourseHcp, strokeIndex: si, holeCount,
-        formato: 'stableford', modo: modoJuego,
+        formato: 'stableford', modo: modoJuego, tablaStableford,
       }).puntos
     },
-    [holeByNumero, siAllocByHole, selectedCourseHcp, holeCount, modoJuego],
+    [holeByNumero, siAllocByHole, selectedCourseHcp, holeCount, modoJuego, tablaStableford],
   )
 
   /** Tarjeta abierta en la que se puede escribir ahora: torneo resuelto, tarjeta cargada, ronda no cerrada (en la

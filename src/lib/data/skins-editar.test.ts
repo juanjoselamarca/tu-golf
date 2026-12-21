@@ -4,15 +4,21 @@
  */
 import { describe, it, expect, vi } from 'vitest'
 
-vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn() }))
-vi.mock('./perfiles-existentes', () => ({ perfilesQueExisten: async (ids: readonly string[]) => new Set(ids.filter(id => id !== FANTASMA)) }))
-import { clienteFalso, ok } from '@/__tests__/helpers/postgrest-falso'
+const captureError = vi.fn()
+vi.mock('@/lib/error-tracking', () => ({ captureError: (...a: unknown[]) => captureError(...a) }))
+vi.mock('./perfiles-existentes', () => ({
+  perfilesQueExisten: async (ids: readonly string[]) => new Set(ids.filter(id => id !== FANTASMA)),
+  // Todos varones: el rojo de la ronda no se hereda.
+  generosDePerfiles: async (ids: readonly string[]) => new Map(ids.map(id => [id, 'M'])),
+}))
+import { clienteFalso, ok, SIN_PERMISO } from '@/__tests__/helpers/postgrest-falso'
 import { CONFIG_SKINS_POR_DEFECTO } from '@/golf/formats/skins'
 import { contextoDelSkinsGuardado } from '@/golf/ronda-libre/skins-congelado'
 import { MENSAJE_HANDICAP_UN_DECIMAL } from '@/golf/handicap-index-range'
 import { skinsParaCrearRonda } from './skins-ronda-nueva'
 import {
   MENSAJE_EDITAR_JUGADOR_QUE_NO_ESTA, MENSAJE_EDITAR_QUITAR_CON_CUENTA, MENSAJE_EDITAR_SIN_CREADOR, prepararEdicionDelSkins,
+  leerPerfilesSugeridosDelSkins, leerSkinsAEditar,
   type JugadorEditado, type RondaDelSkinsAEditar,
 } from './skins-editar'
 
@@ -88,14 +94,14 @@ describe('prepararEdicionDelSkins', () => {
 
   it('sumar y sacar: el nuevo recibe un id propio, el que sale no queda en las reglas', async () => {
     const { ronda, ids } = await rondaCreada()
-    const pedido = [pedidoBase(ids)[0], pedidoBase(ids)[2], { nombre: ' Dani ', user_id: null, perfil_sugerido_id: PERFIL, handicap: 7, tees: 'rojo' }]
+    const pedido = [pedidoBase(ids)[0], pedidoBase(ids)[2], { nombre: ' Dani ', user_id: null, perfil_sugerido_id: PERFIL, handicap: 7, tees: 'negras' }]
     const r = await editar(ronda, ids, pedido)
     if (!r.ok) throw new Error(r.error)
     expect(r.reglas.jugadorIds.slice(0, 2)).toEqual([ids[0], ids[2]])
     expect(r.reglas.jugadorIds[2]).toMatch(/^[0-9a-f-]{36}$/)
     expect(ids).not.toContain(r.reglas.jugadorIds[2])
     expect(Object.keys(r.reglas.congelado!.golpes)).toEqual(r.reglas.jugadorIds)
-    expect(r.filas[2]).toMatchObject({ nombre: 'Dani', user_id: null, perfil_sugerido_id: PERFIL, tees: 'rojo', scores: {} })
+    expect(r.filas[2]).toMatchObject({ nombre: 'Dani', user_id: null, perfil_sugerido_id: PERFIL, tees: 'negras', scores: {} })
     expect(r.filas[0].user_id).toBe(CREADOR)
     expect((await origenTrasEditar(ronda, r.filas, r.reglas, r.reglas.jugadorIds)).origen).toBe('congelado')
   })
@@ -165,5 +171,104 @@ describe('prepararEdicionDelSkins', () => {
     const sinIndice = await editar(ronda, ids, [p[0], { ...p[1], handicap: null }])
     expect(sinIndice).toMatchObject({ ok: false, status: 400 })
     expect(await editar(ronda, ids, [p[0]])).toMatchObject({ ok: false, status: 400 })
+  })
+})
+
+describe('prepararEdicionDelSkins: el rojo es solo de damas también al editar', () => {
+  const enRojo = async () => { const { ronda, ids } = await rondaCreada(); return { ronda: { ...ronda, tees: 'rojo' }, ids } }
+  const pedido = (ids: string[]): JugadorEditado[] => pedidoBase(ids).map((j, i) => (i === 0 ? { ...j, tees: 'azul' } : j))
+
+  it('un varón que ya estaba con su cuenta (user_id de su fila) y hereda el rojo: 400, aunque el pedido no traiga la cuenta', async () => {
+    const { ronda, ids } = await enRojo()
+    const r = await prepararEdicionDelSkins(clienteFalso(cancha()), {
+      ronda, creadorId: CREADOR, pedido: pedido(ids),
+      jugadoresActuales: ids.map((id, i) => ({ id, user_id: i === 0 ? CREADOR : i === 1 ? 'u-beto' : null })),
+    })
+    expect(r).toMatchObject({ ok: false, status: 400, error: 'Elige el tee de Beto: el rojo es solo de damas.' })
+  })
+
+  it('lo mismo con un rival con cuenta que aún no se une (perfil_sugerido_id que la ruta lee con el cliente admin)', async () => {
+    const { ronda, ids } = await enRojo()
+    const r = await prepararEdicionDelSkins(clienteFalso(cancha()), {
+      ronda, creadorId: CREADOR, pedido: pedido(ids),
+      jugadoresActuales: ids.map((id, i) => ({ id, user_id: i === 0 ? CREADOR : null })),
+      perfilesSugeridos: new Map([[ids[1], PERFIL]]),
+    })
+    expect(r).toMatchObject({ ok: false, status: 400, error: 'Elige el tee de Beto: el rojo es solo de damas.' })
+  })
+
+  it('un invitado sin cuenta hereda el rojo como siempre (no se adivina su género)', async () => {
+    const { ronda, ids } = await enRojo()
+    const r = await editar(ronda, ids, pedido(ids))
+    // Pasa la regla del rojo (lo que venga después, el rating del tee, no es de este test).
+    expect(r.ok ? '' : r.error).not.toMatch(/rojo es solo de damas/)
+  })
+  it('la sugerida guardada solo vale si el pedido no la toca: con `null` (la quitó) el rival hereda como sin cuenta', async () => {
+    const { ronda, ids } = await enRojo()
+    const r = await prepararEdicionDelSkins(clienteFalso(cancha()), {
+      ronda, creadorId: CREADOR, pedido: pedido(ids).map((j, i) => (i === 1 ? { ...j, perfil_sugerido_id: null } : j)),
+      jugadoresActuales: ids.map((id, i) => ({ id, user_id: i === 0 ? CREADOR : null })),
+      perfilesSugeridos: new Map([[ids[1], PERFIL]]),
+    })
+    expect(r.ok ? '' : r.error).not.toMatch(/rojo es solo de damas/)
+  })
+})
+
+/** Cliente que anota qué columnas pide cada tabla y responde por tabla. */
+function clienteQueAnota(respuestas: Record<string, { data: unknown; error: unknown }>) {
+  const pedidas: Array<{ tabla: string; columnas: string }> = []
+  const cliente = {
+    from(tabla: string) {
+      const r = respuestas[tabla] ?? { data: null, error: null }
+      const q: Record<string, unknown> = {
+        select: (columnas: string) => { pedidas.push({ tabla, columnas }); return q },
+        eq: () => q,
+        maybeSingle: () => Promise.resolve(r),
+        then: (f: (v: unknown) => unknown, rej?: (e: unknown) => unknown) => Promise.resolve(r).then(f, rej),
+      }
+      return q
+    },
+  }
+  return { cliente: cliente as never, pedidas }
+}
+
+describe('leerPerfilesSugeridosDelSkins (cliente admin)', () => {
+  it('devuelve id de la fila → perfil, sin los nulos', async () => {
+    const { cliente, pedidas } = clienteQueAnota({
+      ronda_libre_jugadores: { data: [{ id: 'a', perfil_sugerido_id: PERFIL }, { id: 'b', perfil_sugerido_id: null }], error: null },
+    })
+    const m = await leerPerfilesSugeridosDelSkins(cliente, 'R1', CREADOR)
+    expect([...m]).toEqual([['a', PERFIL]])
+    expect(pedidas).toEqual([{ tabla: 'ronda_libre_jugadores', columnas: 'id, perfil_sugerido_id' }])
+  })
+
+  it('si la lectura falla: Map vacío (nadie se frena) y captureError como warning', async () => {
+    captureError.mockClear()
+    const m = await leerPerfilesSugeridosDelSkins(clienteFalso({ ronda_libre_jugadores: [SIN_PERMISO] }), 'R1', CREADOR)
+    expect(m.size).toBe(0)
+    expect(captureError).toHaveBeenCalledWith(SIN_PERMISO.error, expect.objectContaining({ level: 'warning', userId: CREADOR }))
+  })
+})
+
+describe('leerSkinsAEditar (cliente de sesión)', () => {
+  const RONDA = { id: 'R1', creador_id: CREADOR, formato_juego: 'skins', estado: 'en_curso', tees: 'blanco' }
+
+  it('lee los jugadores solo con columnas que authenticated puede leer (nunca perfil_sugerido_id)', async () => {
+    const { cliente, pedidas } = clienteQueAnota({
+      rondas_libres: { data: RONDA, error: null },
+      ronda_libre_jugadores: { data: [{ id: 'a', user_id: CREADOR }], error: null },
+    })
+    const r = await leerSkinsAEditar(cliente, 'ABC123')
+    expect(r).toMatchObject({ status: 'ok', jugadores: [{ id: 'a', user_id: CREADOR }] })
+    expect(pedidas.find(p => p.tabla === 'ronda_libre_jugadores')?.columnas).toBe('id, user_id')
+  })
+
+  it('no es un Skins o no existe → not_found; la base falla → error', async () => {
+    expect((await leerSkinsAEditar(clienteQueAnota({ rondas_libres: { data: { ...RONDA, formato_juego: 'stroke_play' }, error: null } }).cliente, 'X')).status).toBe('not_found')
+    expect((await leerSkinsAEditar(clienteQueAnota({ rondas_libres: { data: null, error: null } }).cliente, 'X')).status).toBe('not_found')
+    expect((await leerSkinsAEditar(clienteQueAnota({ rondas_libres: { data: null, error: { message: 'x' } } }).cliente, 'X')).status).toBe('error')
+    expect((await leerSkinsAEditar(clienteQueAnota({
+      rondas_libres: { data: RONDA, error: null }, ronda_libre_jugadores: { data: null, error: { message: 'x' } },
+    }).cliente, 'X')).status).toBe('error')
   })
 })

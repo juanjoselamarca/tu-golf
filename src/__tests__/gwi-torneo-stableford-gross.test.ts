@@ -73,4 +73,17 @@ describe('GET /api/gwi/torneo — Stableford', () => {
       torneo.modo_juego = 'gross'
     }
   })
+
+  // El GWI es la probabilidad de ganar ESTE torneo: su marcador cuenta con la tabla del torneo, igual que la tabla.
+  it('con puntos propios (par = 3) el marcador del GWI cuenta 54, no los 36 de la oficial', async () => {
+    const t = torneo as typeof torneo & { stableford_points?: unknown }
+    t.stableford_points = { albatross_or_better: 8, eagle: 6, birdie: 4, par: 3, bogey: 1, double_or_worse: -1 }
+    try {
+      cliente = fakeSupabase(TABLAS, null)
+      await pedir()
+      expect(llamadas).toEqual([{ courseHcp: 0, totalStableford: 54 }])
+    } finally {
+      delete t.stableford_points
+    }
+  })
 })

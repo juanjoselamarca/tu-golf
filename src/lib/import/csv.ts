@@ -182,6 +182,12 @@ export function avisoDeOrdenSupuesto(valores: Array<string | undefined>, orden: 
 
 // ── Fila → ronda ──────────────────────────────────────────────
 
+/**
+ * Motivo de una fila que trae solo el total. Importar una ronda exige el score de cada
+ * hoyo (`validarRonda`); el archivo puede traer columnas de hoyos vacías o no traerlas.
+ */
+export const ERROR_FILA_SIN_HOYOS = 'trae solo el total, sin el score de cada hoyo'
+
 /** Construye la ronda de una fila. Lanza si la fila no se puede importar (el mensaje llega al jugador). */
 export function buildRound(
   row: string[],
@@ -219,6 +225,10 @@ export function buildRound(
           : `fecha "${f}" no reconocida`,
     )
   }
+
+  // Sin ningún hoyo la tarjeta no se puede guardar (validarRonda la rechaza y el confirm
+  // responde 400): antes salía «Aceptada» en la revisión y el jugador quedaba atascado.
+  if (holesCount === 0) throw new Error(ERROR_FILA_SIN_HOYOS)
 
   const courseRating = headerMap.course_rating !== undefined
     ? parseFloat(row[headerMap.course_rating]) || null
@@ -271,7 +281,10 @@ export interface ErrorFilaCsv {
 export function avisoDeFilasNoLeidas(errores: ErrorFilaCsv[], hayRondas: boolean): string | null {
   if (errores.length === 0) return null
   const ejemplo = `fila ${errores[0].row}: ${errores[0].error}`
-  const formato = 'Usa fechas como 2025-10-25.'
+  // La pista va según el motivo del ejemplo: a una fila sin hoyos no se le pide cambiar la fecha.
+  const formato = errores[0].error === ERROR_FILA_SIN_HOYOS
+    ? 'Para importar una ronda necesitamos el score de cada hoyo.'
+    : 'Usa fechas como 2025-10-25.'
   if (!hayRondas) {
     return `No pudimos leer ninguna ronda del archivo (${ejemplo}). ${formato}`
   }

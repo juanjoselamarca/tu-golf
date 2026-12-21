@@ -373,3 +373,21 @@ describe('useSkinsDeLaRonda', () => {
     expect(result.current.problemaEnJugadores).toBeNull()
   })
 })
+
+describe('useSkinsDeLaRonda — falta un tee', () => {
+  afterEach(() => { lectura.impl.mockReset() })
+  it('sin el tee de un jugador (null) o de la ronda (vacío) no lee la cancha: el CH no sale de un tee que no eligió', async () => {
+    lectura.impl.mockImplementation(contextoCon([12, 20]))
+    const sinTeeDelRival = { ...RONDA, jugadores: [{ nombre: 'Juanjo', indice: 12 }, { nombre: 'Nico', indice: 10, tees: null }] }
+    const a = renderHook(() => useSkinsDeLaRonda(true, sinTeeDelRival, SIN_ESPERA))
+    act(() => a.result.current.elegir())
+    const b = renderHook(() => useSkinsDeLaRonda(true, { ...RONDA, tees: '' }, SIN_ESPERA))
+    act(() => b.result.current.elegir())
+    // Testigo: con los tees completos sí lee (la lectura es asíncrona: se espera a que llegue).
+    const c = renderHook(() => useSkinsDeLaRonda(true, RONDA, SIN_ESPERA))
+    act(() => c.result.current.elegir())
+    await waitFor(() => expect(lectura.impl).toHaveBeenCalledTimes(1))
+    await new Promise(r => setTimeout(r, 20))
+    expect(lectura.impl).toHaveBeenCalledTimes(1)
+  })
+})
