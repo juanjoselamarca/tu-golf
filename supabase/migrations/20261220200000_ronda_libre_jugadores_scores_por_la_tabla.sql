@@ -35,6 +35,12 @@
 --     esta escritura confirme, y una escritura que llega después ve el estado ya cerrado. Para quien pasa
 --     «gestionar_jugadores» la fila es bloqueable: «actualizar_ronda» usa el mismo is_ronda_manager. Una ronda demo
 --     no es bloqueable (policy restrictiva) y queda como no `en_curso`: igual que la RPC, que rechaza demo.
+--     Orden de bloqueo: por la tabla se toma primero la fila del jugador (el UPDATE) y después la ronda, al revés que
+--     las RPC que bloquean ronda → jugador: colocar_inscrito_en_grupo, deshacer_tarjeta_del_cruce,
+--     resolver_golpes_tardios, editar_jugadores_skins, eliminar_cuenta y el borrado de la ronda con CASCADE. Un PATCH
+--     directo concurrente con una de ellas puede cerrar un ciclo y Postgres aborta uno (deadlock 40P01; un reintento lo
+--     resuelve). finalizar_ronda_libre no forma ciclo: bloquea solo la ronda. Solo lo dispara un PATCH manual de quien
+--     gestiona la ronda; los caminos de la app (todos por RPC o service_role) no se cruzan así entre sí.
 --
 -- Datos en prod al 20-dic: 386 filas con scores, 0 no-objeto, 0 claves no canónicas, 0 valores fuera de 1..20/-1.
 -- El código de la app no escribe `scores` ni `ronda_id` por la tabla con la sesión del usuario (solo service_role y

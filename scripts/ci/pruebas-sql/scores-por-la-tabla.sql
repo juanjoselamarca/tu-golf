@@ -26,15 +26,26 @@ INSERT INTO public.rondas_libres (id, codigo, course_name, fecha, creador_id, fo
   ('d2140000-0000-4000-8000-000000000002', 'TABLA2', 'Cancha', current_date,
    'a2140000-0000-4000-8000-000000000001', 'stroke_play', 18, 'finalizada'),
   ('d2140000-0000-4000-8000-000000000003', 'TABLA3', 'Cancha', current_date,
+   'a2140000-0000-4000-8000-000000000001', 'stroke_play', 18, 'en_curso'),
+  ('d2140000-0000-4000-8000-000000000004', 'TABLA4', 'Cancha', current_date,
    'a2140000-0000-4000-8000-000000000001', 'stroke_play', 18, 'en_curso');
 
 INSERT INTO public.ronda_libre_jugadores (id, ronda_id, nombre, scores) VALUES
   ('e2140000-0000-4000-8000-000000000001', 'd2140000-0000-4000-8000-000000000001', 'En curso', '{"1": 5}'::jsonb),
   ('e2140000-0000-4000-8000-000000000002', 'd2140000-0000-4000-8000-000000000002', 'Cerrada', '{"1": 5}'::jsonb),
   -- Dato viejo inválido (solo postgres lo deja): un arreglo en el hoyo 2, para el diff por igualdad (P2-3).
-  ('e2140000-0000-4000-8000-000000000003', 'd2140000-0000-4000-8000-000000000001', 'Viejo', '{"1": 5, "2": [4, 5]}'::jsonb),
-  -- Tarjeta de una ronda que nadie más toca en la prueba: para ver que la guardia bloquea la ronda (P2-2).
-  ('e2140000-0000-4000-8000-000000000004', 'd2140000-0000-4000-8000-000000000003', 'Bloqueo', '{}'::jsonb);
+  ('e2140000-0000-4000-8000-000000000003', 'd2140000-0000-4000-8000-000000000001', 'Viejo', '{"1": 5, "2": [4, 5]}'::jsonb);
+
+-- Tarjetas para el bloqueo FOR SHARE (P2-2), insertadas en una SUBTRANSACCIÓN: el chequeo de la FK deja la ronda con
+-- FOR KEY SHARE a nombre del subxid. Así un FOR SHARE posterior del xid de la transacción principal cambia xmax
+-- (otro xid: multixact), y si nadie bloquea, xmax no cambia. Insertadas en la transacción principal, el FOR SHARE solo
+-- subiría el modo del mismo xid sin cambiar xmax y la prueba no distinguiría. TABLA3 = guardia real, TABLA4 = control
+-- negativo con la guardia sin FOR SHARE (al final).
+SAVEPOINT tarjetas_bloqueo;
+INSERT INTO public.ronda_libre_jugadores (id, ronda_id, nombre, scores) VALUES
+  ('e2140000-0000-4000-8000-000000000004', 'd2140000-0000-4000-8000-000000000003', 'Bloqueo', '{}'::jsonb),
+  ('e2140000-0000-4000-8000-000000000005', 'd2140000-0000-4000-8000-000000000004', 'Control', '{}'::jsonb);
+RELEASE SAVEPOINT tarjetas_bloqueo;
 
 -- ── El creador de las dos rondas ─────────────────────────────────────────────────────────────────────────────
 SET LOCAL ROLE authenticated;
@@ -185,8 +196,20 @@ BEGIN
 EXCEPTION WHEN SQLSTATE 'P0004' THEN RAISE NOTICE 'OK diff por igualdad: {"2": [4]} sobre [4, 5] se valida -> P0004';
 END $$;
 
--- P2-2 (1/2): golpe válido en la ronda TABLA3, sin bloque EXCEPTION (sin subtransacción); el bloqueo se mira abajo.
-UPDATE public.ronda_libre_jugadores SET scores = '{"1": 4}'::jsonb WHERE id = 'e2140000-0000-4000-8000-000000000004';
+-- P2-2: la guardia lee la ronda FOR SHARE, como la RPC (un cierre concurrente espera a esta escritura). DO sin bloque
+-- EXCEPTION: corre en la transacción principal. xmax de la ronda debe cambiar con el UPDATE. El control negativo del
+-- final prueba que, sin el FOR SHARE, este mismo paso deja xmax igual (la prueba discrimina).
+DO $$
+DECLARE antes text; despues text;
+BEGIN
+  SELECT rl.xmax::text INTO antes FROM public.rondas_libres rl WHERE rl.id = 'd2140000-0000-4000-8000-000000000003';
+  UPDATE public.ronda_libre_jugadores SET scores = '{"1": 4}'::jsonb WHERE id = 'e2140000-0000-4000-8000-000000000004';
+  SELECT rl.xmax::text INTO despues FROM public.rondas_libres rl WHERE rl.id = 'd2140000-0000-4000-8000-000000000003';
+  IF despues IS NOT DISTINCT FROM antes THEN
+    RAISE EXCEPTION 'FALLA: la guardia no bloqueó la ronda (xmax % antes y después)', antes;
+  END IF;
+  RAISE NOTICE 'OK la guardia lee la ronda FOR SHARE (xmax % -> %)', antes, despues;
+END $$;
 
 -- ── service_role (endpoints del servidor, E2E) no pasa por la guardia ────────────────────────────────────────
 RESET ROLE;
@@ -202,15 +225,30 @@ BEGIN
   RAISE NOTICE 'OK service_role escribe por la tabla sin la guardia';
 END $$;
 
--- P2-2 (2/2): la guardia leyó la ronda FOR SHARE, como la RPC: la fila de TABLA3 (que nadie más escribió ni bloqueó en
--- esta transacción) quedó con xmax de un bloqueo. Sin el FOR SHARE, xmax seguiría en 0 y un cierre concurrente no
--- esperaría a esta escritura.
+-- Control negativo de P2-2: la misma guardia SIN el FOR SHARE (solo dentro de esta transacción, que hace ROLLBACK) no
+-- cambia xmax en el mismo paso. Si esto fallara, la prueba de arriba no estaría midiendo el FOR SHARE.
+RESET ROLE;
 DO $$
-DECLARE x text;
+DECLARE def text; sin text;
 BEGIN
-  SELECT rl.xmax::text INTO x FROM public.rondas_libres rl WHERE rl.id = 'd2140000-0000-4000-8000-000000000003';
-  IF x = '0' THEN RAISE EXCEPTION 'FALLA: la guardia no bloqueó la ronda (xmax 0)'; END IF;
-  RAISE NOTICE 'OK la guardia lee la ronda FOR SHARE (xmax %)', x;
+  def := pg_get_functiondef('public.ronda_libre_jugadores_scores_por_la_tabla()'::regprocedure);
+  sin := replace(def, ' FOR SHARE;', ';');
+  IF sin = def THEN RAISE EXCEPTION 'FALLA: la guardia ya no tiene FOR SHARE que quitar en el control negativo'; END IF;
+  EXECUTE sin;
+END $$;
+
+SET LOCAL ROLE authenticated;
+SET LOCAL request.jwt.claims = '{"sub":"a2140000-0000-4000-8000-000000000001","role":"authenticated"}';
+DO $$
+DECLARE antes text; despues text;
+BEGIN
+  SELECT rl.xmax::text INTO antes FROM public.rondas_libres rl WHERE rl.id = 'd2140000-0000-4000-8000-000000000004';
+  UPDATE public.ronda_libre_jugadores SET scores = '{"1": 4}'::jsonb WHERE id = 'e2140000-0000-4000-8000-000000000005';
+  SELECT rl.xmax::text INTO despues FROM public.rondas_libres rl WHERE rl.id = 'd2140000-0000-4000-8000-000000000004';
+  IF despues IS DISTINCT FROM antes THEN
+    RAISE EXCEPTION 'FALLA: sin FOR SHARE xmax igual cambió (% -> %): la prueba de bloqueo no discrimina', antes, despues;
+  END IF;
+  RAISE NOTICE 'OK control negativo: sin FOR SHARE xmax no cambia (%)', antes;
 END $$;
 
 ROLLBACK;
