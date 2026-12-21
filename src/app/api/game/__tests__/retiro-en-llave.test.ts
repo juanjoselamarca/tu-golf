@@ -5,7 +5,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('@/lib/data/tournaments/anotador-del-inscrito', () => ({ anotaLasTarjetasDeLosInscritos: vi.fn(async () => true) }))
 vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn() }))
 const mockReconciliar = vi.fn()
-vi.mock('@/lib/data/tournaments/llave-reconciliar', () => ({ reconciliarLaLlave: (...a: unknown[]) => mockReconciliar(...a) }))
+vi.mock('@/lib/data/tournaments/llave-reconciliar', async (importOriginal) => ({
+  rpcDeLaLlave: (await importOriginal<typeof import('@/lib/data/tournaments/llave-reconciliar')>()).rpcDeLaLlave,
+  reconciliarLaLlave: (...a: unknown[]) => mockReconciliar(...a),
+}))
 const mockDeshacerPorRetiro = vi.fn()
 vi.mock('@/lib/data/tournaments/llave-decidir', () => ({
   AVISO_RETIRO_EN_LA_LLAVE: 'aviso-llave',

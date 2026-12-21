@@ -54,7 +54,9 @@ export const MENSAJE_RECONCILIAR_ERROR = 'No se pudo poner al día la llave. Int
 export const REINTENTOS_RPC_LLAVE = 3
 
 /** Llama a una RPC de la llave y la reintenta si choca en deadlock (40P01). */
-export async function rpcDeLaLlave<T>(llamar: () => PromiseLike<{ data: T | null; error: ErrorPg }>): Promise<{ data: T | null; error: ErrorPg }> {
+export async function rpcDeLaLlave<T, E extends ErrorPg = ErrorPg>(
+  llamar: () => PromiseLike<{ data: T | null; error: E }>,
+): Promise<{ data: T | null; error: E }> {
   let res = await llamar()
   for (let intento = 2; intento <= REINTENTOS_RPC_LLAVE && res.error?.code === '40P01'; intento++) res = await llamar()
   return res

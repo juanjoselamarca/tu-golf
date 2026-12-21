@@ -14,7 +14,7 @@ import { esFuncionInexistente } from '@/lib/data/funcion-inexistente'
 import { mensajeDeMotivo } from '@/golf/torneo/gestion-en-juego'
 import { esColumnaAusente } from '@/lib/data/pg-errors'
 import { juegaConLlave } from '@/lib/draft/modos-de-match-play'
-import { reconciliarLaLlave } from '@/lib/data/tournaments/llave-reconciliar'
+import { reconciliarLaLlave, rpcDeLaLlave } from '@/lib/data/tournaments/llave-reconciliar'
 import { AVISO_RETIRO_EN_LA_LLAVE, deshacerAdjudicacionesPorRetiro } from '@/lib/data/tournaments/llave-decidir'
 
 // ═══════════════════════════════════════════════════════════
@@ -176,7 +176,10 @@ async function deshacerRetiro(svc: Svc, tournamentId: string, ids: string[]): Pr
     void captureError(e, { context: 'game-engine.deshacer-retiro-tope', level: 'error', meta: { tournamentId } })
     return NextResponse.json({ error: 'No pudimos verificar el equipo. Intenta de nuevo.' }, { status: 503 })
   }
-  const { error } = await svc.rpc('deshacer_retiro', { p_tournament_id: tournamentId, p_player_ids: ids, p_tope_equipo: tope })
+  // Reintento ante deadlock (40P01): `deshacer_retiro` toma la tarjeta del grupo y después a los jugadores;
+  // `adjudicar_por_retiro` (la llave) los toma al revés. Abortada, la transacción no dejó nada: reintentar es seguro.
+  const { error } = await rpcDeLaLlave(() =>
+    svc.rpc('deshacer_retiro', { p_tournament_id: tournamentId, p_player_ids: ids, p_tope_equipo: tope }))
   if (esFuncionInexistente(error)) {
     void captureError(error, { context: 'game-engine.deshacer-retiro-sin-rpc', level: 'warning', meta: { tournamentId } })
     return deshacerSinRpc(svc, tournamentId, ids)

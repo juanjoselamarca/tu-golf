@@ -9,6 +9,7 @@ vi.mock('@/lib/data/tournaments/tope-del-equipo-al-volver', () => ({ leerTopeDel
 
 import { disqualifyPlayer, reinstatePlayer, withdrawPlayer } from '../player-status-actions'
 import type { TournamentAccess } from '@/lib/data/tournaments/access'
+import { REINTENTOS_RPC_LLAVE } from '@/lib/data/tournaments/llave-reconciliar'
 
 type Fila = { id: string; user_id: string | null; status: string | null }
 let filas: Fila[]
@@ -19,6 +20,8 @@ let rpcs: Array<{ fn: string; args: Record<string, unknown> }>
 let errorDeLaRpc: { code: string; hint?: string; message: string } | null
 /** El trigger aprobar_en_juego está activo (torneo en juego): corta el UPDATE directo a 'approved'. */
 let triggerEnJuego: boolean
+/** Llamadas a la RPC que chocan en deadlock (40P01) antes de que una pase. */
+let deadlocks: number
 
 /**
  * La RPC `deshacer_retiro` falsa, con la regla de la real: todo o nada sobre quien está en WD
@@ -26,6 +29,10 @@ let triggerEnJuego: boolean
  */
 function rpcFalsa(fn: string, args: Record<string, unknown>) {
   rpcs.push({ fn, args })
+  if (deadlocks > 0) {
+    deadlocks--
+    return Promise.resolve({ data: null, error: { code: '40P01', message: 'deadlock detected' } })
+  }
   if (errorDeLaRpc) return Promise.resolve({ data: null, error: errorDeLaRpc })
   const ids = args.p_player_ids as string[]
   const enWd = filas.filter(f => ids.includes(f.id) && (estadoEnLaEscritura[f.id] ?? f.status) === 'withdrawn')
@@ -78,6 +85,7 @@ beforeEach(() => {
   rpcs = []
   errorDeLaRpc = null
   triggerEnJuego = true
+  deadlocks = 0
   tope.mockReset()
   tope.mockResolvedValue(null)
   filas =[{ id: 'p1', user_id: 'u1', status: 'approved' }, { id: 'p2', user_id: null, status: 'approved' }]
@@ -144,6 +152,20 @@ describe('retiro (WD) desde el scorer de torneo', () => {
     expect(await res.json()).toEqual({ success: true, status: 'approved' })
     expect(rpcs).toEqual([{ fn: 'deshacer_retiro', args: { p_tournament_id: 'T1', p_player_ids: ['p1', 'p2'], p_tope_equipo: null } }])
     expect(updates).toHaveLength(0)
+  })
+  it('deshacer choca en deadlock con adjudicar_por_retiro (orden de candados inverso): reintenta y vuelve', async () => {
+    filas = [{ id: 'p1', user_id: 'u1', status: 'withdrawn' }]
+    deadlocks = 2
+    const res = await reinstatePlayer(svcFalso(), ORG, 'T1', accessOf(ORG), 'in_progress', { player_id: 'p1' })
+    expect(res.status).toBe(200)
+    expect(rpcs.map(r => r.fn)).toEqual(['deshacer_retiro', 'deshacer_retiro', 'deshacer_retiro'])
+  })
+  it('deadlock en todos los intentos: 500 sin más llamadas que el tope de reintentos', async () => {
+    filas = [{ id: 'p1', user_id: 'u1', status: 'withdrawn' }]
+    deadlocks = 99
+    const res = await reinstatePlayer(svcFalso(), ORG, 'T1', accessOf(ORG), 'in_progress', { player_id: 'p1' })
+    expect(res.status).toBe(500)
+    expect(rpcs).toHaveLength(REINTENTOS_RPC_LLAVE)
   })
   it('deshacer antes del inicio también va por la RPC: un solo camino', async () => {
     filas = [{ id: 'p1', user_id: 'u1', status: 'withdrawn' }]
