@@ -5,7 +5,7 @@ import { describe, it, expect } from 'vitest'
 import { calcularMatchPlay, type MatchResult } from '@/golf/formats/match-play'
 import {
   armarLlave, campeonDeLaLlave, ganadorDelMatchJugado, JUGADORES_MAX_DE_LA_LLAVE, motivoLlave, nombreDeLaRonda, ordenDeSiembra,
-  cruceListoParaJugar, llaveDesdeFilas, sembrarPorIndice, siguienteCruce, tamanoDeLaLlave, type FilaDelCruce, type Llave,
+  cruceListoParaJugar, llaveDesdeFilas, nombreDelGrupoDelCruce, ordenDelGrupoDelCruce, sembrarPorIndice, siguienteCruce, tamanoDeLaLlave, type FilaDelCruce, type Llave,
 } from './llave'
 
 const ids = (n: number) => Array.from({ length: n }, (_, i) => `j${i + 1}`)
@@ -338,5 +338,22 @@ describe('llaveDesdeFilas', () => {
     expect(() => llaveDesdeFilas(con(1, { ganador: 'j4', decision: 'bye' }))).toThrow(/bye/) // ronda 1 con los dos lados
     expect(() => llaveDesdeFilas(con(4, { ganador: 'j1', decision: 'bye' }))).toThrow(/bye/) // ronda 2
     expect(base[0].decision).toBe('bye') // el bye legítimo pasa (ida y vuelta)
+  })
+})
+
+describe('nombre y orden del grupo de un cruce', () => {
+  it('Final sin número; las otras rondas con su lugar en el cuadro', () => {
+    expect(nombreDelGrupoDelCruce({ ronda: 3, posicion: 0 }, 3)).toBe('Final')
+    expect(nombreDelGrupoDelCruce({ ronda: 2, posicion: 1 }, 3)).toBe(`${nombreDeLaRonda(2, 3)} 2`)
+    expect(nombreDelGrupoDelCruce({ ronda: 2, posicion: 0 }, 4)).toBe(`${nombreDeLaRonda(2, 4)} 1`)
+  })
+
+  it('orden: todos los de una ronda antes que los de la siguiente, sin chocar con los de ronda 1 (0..n/2−1)', () => {
+    // Cuadro de 8: ronda 1 usa 0..3, ronda 2 → 4 y 5, final → 6.
+    expect(ordenDelGrupoDelCruce({ ronda: 1, posicion: 3 }, 8)).toBe(3)
+    expect([0, 1].map((posicion) => ordenDelGrupoDelCruce({ ronda: 2, posicion }, 8))).toEqual([4, 5])
+    expect(ordenDelGrupoDelCruce({ ronda: 3, posicion: 0 }, 8)).toBe(6)
+    // Cuadro de 64: la final es el cruce 63 (índice 62).
+    expect(ordenDelGrupoDelCruce({ ronda: 6, posicion: 0 }, 64)).toBe(62)
   })
 })
