@@ -116,7 +116,7 @@ const MENSAJE_DESHACER: Record<string, string> = {
   torneo_cerrado: TORNEO_CERRADO,
   estado_cambio: ESTADO_CAMBIO_RECIEN,
   sin_tarjeta: 'Ya no tiene tarjeta en juego, así que no se puede reincorporar.',
-  tarjeta_cerrada: mensajeDeMotivo('tarjeta-cerrada'),
+  tarjeta_cerrada: 'Su tarjeta ya se cerró sin todos los hoyos, así que no se puede reincorporar.',
   equipo_lleno: mensajeDeMotivo('equipo-lleno'),
 }
 
