@@ -16,16 +16,15 @@
 -- saltándose colocar_inscrito_en_grupo (D12: grupo, hándicap de equipo). Solo vuelve quien jugó en su tarjeta:
 --   · Tarjeta vigente. Ronda vigente = la mayor con tarjetas en `rounds` (startNextRound, asegurar_tarjeta_vigente;
 --     round_number null = 1, como `tarjetaDeLaRonda`). En un torneo que se anota por grupos, en la ronda 1 es su fila
---     de la tarjeta del grupo: el inicio arma las tarjetas de grupo SOLO para la ronda 1 y start_next_round crea solo
---     `rounds`, así que `tournament_groups.ronda_libre_id` sigue apuntando a la de la ronda 1 durante la 2
---     (REORDENAMIENTO_TRACKING, «equipos multi-ronda»). Desde la ronda 2, y en un torneo que NO se anota por grupos
---     (legado: `rechazoSiJuegaPorGrupos` lo deja anotar en hole_scores), es su fila de `rounds` de la ronda vigente.
+--     de la tarjeta del grupo. Un torneo por grupos es siempre de UNA ronda (MOTIVO_VARIAS_RONDAS en el inicio,
+--     `torneo-varias-rondas` en colocar). En un torneo que NO se anota por grupos (legado: `rechazoSiJuegaPorGrupos`
+--     lo deja anotar en hole_scores) es su fila de `rounds` de la ronda vigente.
 --   · sin_tarjeta: no tiene esa tarjeta. Por grupos: ningún grupo de este torneo le da una fila válida
 --     (tournament_group_players con jugador_ronda_id que esté en la tarjeta de ESE grupo). Basta con una: el jugador
 --     de la llave que está en dos grupos (un cruce cerrado y otro abierto) vuelve. Cubre al pendiente o rechazado que
 --     el organizador marcó WD, al WD de antes del inicio (el inicio no le materializa fila) y al WD que D13 soltó del
 --     grupo en foursome. En `rounds`: sin tarjeta en NINGUNA ronda de este torneo hasta la vigente (nunca jugó).
---     Torneo por grupos desde la ronda 2: ANTES de mirar `rounds` exige que siga en un grupo del torneo con su fila
+--     Solo defensa ante datos legados (hoy inalcanzable, ver arriba). Torneo por grupos desde la ronda 2: ANTES de mirar `rounds` exige que siga en un grupo del torneo con su fila
 --     (tournament_group_players.jugador_ronda_id no nulo); si no, sin_tarjeta. Sin esto el WD que D13 soltó del grupo
 --     volvía por su `rounds` de la ronda 1 y asegurar_tarjeta_vigente le daba la vigente sin pasar por colocar.
 --     Si tiene una de una ronda anterior pero no de la vigente (lo retiraron entre rondas y start_next_round abrió
