@@ -2,6 +2,7 @@
 // LB-13: con el torneo en borrador, /unirse dice «El organizador todavía no abre el torneo»; nunca «no existe»,
 // una pantalla vacía ni el «← Volver al torneo» (la ficha de un borrador no es pública).
 import { describe, it, expect, vi } from 'vitest'
+import { fechaHoyChile } from '@/golf/tournament-live-status'
 import { render, screen, fireEvent, within } from '@testing-library/react'
 import { RUTA_EDITAR_INDICE } from '@/lib/rutas'
 
@@ -116,6 +117,55 @@ describe('/torneo/[slug]/unirse · torneo de un evento (inscribe el comité)', (
     render(<UnirsePage />)
     expect(screen.getByText('Ya estás inscrito en este torneo')).toBeTruthy()
     expect(screen.queryByText('Te inscribe el comité')).toBeNull()
+  })
+
+  // 13-dic: el día después del LB Open, el link de /unirse del Ryder (cerrado) seguía diciendo «Si juegas, ya estás
+  // en la lista del comité», como si el torneo estuviera por jugarse. Cerrado manda sobre el aviso del comité.
+  it.each([false, true])('torneo de evento ya cerrado: «inscripciones cerradas», nunca «Te inscribe el comité» (sesión=%s)', (sesion) => {
+    estado.actual = {
+      ...BASE, tournament: { ...ABIERTO, status: 'closed' }, authenticated: sesion,
+      profile: sesion ? { name: 'Ana', indice: 12.3 } : null, comite: { portada: '/evento/lb-open' },
+    }
+    render(<UnirsePage />)
+    expect(screen.queryByText('Te inscribe el comité')).toBeNull()
+    expect(screen.getByText('Las inscripciones de este torneo están cerradas')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Inscribirme' })).toBeNull()
+    expect(screen.queryByRole('textbox')).toBeNull()
+  })
+
+  // Revisión Fable: en juego (in_progress) el jugador del evento sigue viendo el aviso del comité, no «cerradas».
+  it('torneo de evento en juego hoy: sigue «Te inscribe el comité»', () => {
+    const hoy = fechaHoyChile(new Date())
+    estado.actual = { ...BASE, tournament: { ...ABIERTO, status: 'in_progress', date_start: hoy, date_end: null }, comite: { portada: '/evento/lb-open' } }
+    render(<UnirsePage />)
+    expect(screen.getByText('Te inscribe el comité')).toBeTruthy()
+    expect(screen.queryByText('Las inscripciones de este torneo están cerradas')).toBeNull()
+  })
+
+  it.each([false, true])('torneo de evento open con la fecha ya pasada: «La fecha de este torneo ya pasó» (sesión=%s)', (sesion) => {
+    estado.actual = {
+      ...BASE, tournament: { ...ABIERTO, status: 'open', date_start: '2020-01-04', date_end: null }, authenticated: sesion,
+      profile: sesion ? { name: 'Ana', indice: 12.3 } : null, comite: { portada: '/evento/lb-open' },
+    }
+    render(<UnirsePage />)
+    expect(screen.queryByText('Te inscribe el comité')).toBeNull()
+    expect(screen.getByText('La fecha de este torneo ya pasó')).toBeTruthy()
+    expect(screen.queryByRole('textbox')).toBeNull()
+  })
+
+  it('torneo de evento en juego y sin lectura del comité: no ofrece «Reintentar» inútil, manda «cerradas»', () => {
+    const hoy = fechaHoyChile(new Date())
+    estado.actual = { ...BASE, tournament: { ...ABIERTO, status: 'in_progress', date_start: hoy, date_end: null }, comite: { portada: null, sinLectura: true } }
+    render(<UnirsePage />)
+    expect(screen.queryByText('No pudimos cargar la inscripción')).toBeNull()
+    expect(screen.getByText('Las inscripciones de este torneo están cerradas')).toBeTruthy()
+  })
+
+  it('torneo de evento cerrado y sin lectura del comité: manda «cerradas», no el error de carga', () => {
+    estado.actual = { ...BASE, tournament: { ...ABIERTO, status: 'closed' }, comite: { portada: null, sinLectura: true } }
+    render(<UnirsePage />)
+    expect(screen.getByText('Las inscripciones de este torneo están cerradas')).toBeTruthy()
+    expect(screen.queryByText('No pudimos cargar la inscripción')).toBeNull()
   })
 
   it('torneo suelto (comite null): el formulario de siempre', () => {
