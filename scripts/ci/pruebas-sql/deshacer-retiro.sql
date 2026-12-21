@@ -8,11 +8,13 @@
 --     su fila en la tarjeta de su grupo y sigue en él; la pareja es todo o nada; quien no está en WD (DQ, aprobado,
 --     pending, waitlist) no cambia; un torneo finalizado no se toca;
 --   · en juego no es un atajo para aprobar: sin su tarjeta (pendiente marcado WD, WD de antes del inicio sin fila,
---     WD que D13 soltó del grupo, WD sin tarjeta de la ronda 2, jugador_ronda_id que apunta a la fila de otra
---     tarjeta) → sin_tarjeta; tarjeta cerrada SIN TERMINAR → tarjeta_cerrada; su lugar en el equipo ocupado mientras
---     estaba retirado → equipo_lleno;
---   · con la tarjeta cerrada y COMPLETA (golpes o X; en bola compartida, la del equipo) deshace: retirarse entre rondas
---     es legítimo. Varias rondas por grupos: entre la 1 y la 2 manda la tarjeta del grupo; desde la 2, su `rounds`;
+--     WD que D13 soltó del grupo, WD que nunca tuvo tarjeta en un torneo de varias rondas, jugador_ronda_id que apunta
+--     a la fila de otra tarjeta) → sin_tarjeta; su lugar en el equipo ocupado mientras estaba retirado → equipo_lleno;
+--   · la tarjeta cerrada NO frena, completa o no (decisión de CTO, 21-dic): por grupos, en rounds y en bola compartida;
+--   · el jugador que está en dos grupos (llave: un cruce cerrado y otro abierto) vuelve;
+--   · retirado entre rondas y ya abierta la siguiente: vuelve con su tarjeta de la ronda vigente creada en la misma
+--     transacción (asegurar_tarjeta_vigente); con la vigente terminada y otra por abrir, vuelve sin crearle nada.
+--     Varias rondas por grupos: en la 1 manda la tarjeta del grupo; desde la 2, su `rounds`;
 --   · el cupo del torneo (max_players) NO frena: ya ocupaba su lugar;
 --   · antes del inicio (torneo open) deshace como siempre;
 --   · los predicados de cupo no son ejecutables por anon, authenticated ni service_role, y colocar los usa.
@@ -21,7 +23,8 @@
 -- Torneos: a1 en juego por grupos (stroke play) · a2 cerrado · a3 tarjeta finalizada · a4 foursome (D13) ·
 -- a5 scramble de parejas (tope de equipo) · a6 max_players · a7 open (antes del inicio) · a8 dos rondas sin tarjetas
 -- de grupo (legado: se anota en rounds) · a9 foursome con la tarjeta finalizada · aa dos rondas por grupos, entre la 1
--- y la 2 · ab dos rondas por grupos, ronda 2 abierta.
+-- y la 2 · ab dos rondas por grupos, ronda 2 abierta · ac tres rondas
+-- (legado), la 2 terminada y la 3 sin abrir.
 
 BEGIN;
 
@@ -40,7 +43,8 @@ INSERT INTO public.tournaments (id, name, slug, organizer_id, date_start, status
   ('b1221000-0000-4000-8000-0000000000a8', 'Dos rondas', 'dr-dos-rondas', 'a1221000-0000-4000-8000-0000000000a0', current_date, 'in_progress', NULL, 2),
   ('b1221000-0000-4000-8000-0000000000a9', 'Foursome cerrado', 'dr-foursome-cerrado', 'a1221000-0000-4000-8000-0000000000a0', current_date, 'in_progress', NULL, 1),
   ('b1221000-0000-4000-8000-0000000000aa', 'Grupos entre rondas', 'dr-grupos-entre', 'a1221000-0000-4000-8000-0000000000a0', current_date, 'in_progress', NULL, 2),
-  ('b1221000-0000-4000-8000-0000000000ab', 'Grupos ronda 2', 'dr-grupos-r2', 'a1221000-0000-4000-8000-0000000000a0', current_date, 'in_progress', NULL, 2);
+  ('b1221000-0000-4000-8000-0000000000ab', 'Grupos ronda 2', 'dr-grupos-r2', 'a1221000-0000-4000-8000-0000000000a0', current_date, 'in_progress', NULL, 2),
+  ('b1221000-0000-4000-8000-0000000000ac', 'Tres rondas', 'dr-tres-rondas', 'a1221000-0000-4000-8000-0000000000a0', current_date, 'in_progress', NULL, 3);
 
 -- Prefijo del id = torneo: c1 → a1, c2 → a2, … c8 → a8.
 INSERT INTO public.players (id, tournament_id, player_name, handicap_at_registration, status, status_reason, pending_user_id) VALUES
@@ -59,6 +63,8 @@ INSERT INTO public.players (id, tournament_id, player_name, handicap_at_registra
   ('c1000000-0000-4000-8000-0000000000bb', 'b1221000-0000-4000-8000-0000000000a1', 'En espera', 20, 'waitlist', NULL, gen_random_uuid()),
   -- bc: retirado en G1 cuyo jugador_ronda_id apunta a una fila de OTRA tarjeta (la de G6).
   ('c1000000-0000-4000-8000-0000000000bc', 'b1221000-0000-4000-8000-0000000000a1', 'Fila ajena', 21, 'withdrawn', NULL, gen_random_uuid()),
+  -- bd: jugador de la llave en DOS grupos con su fila en cada tarjeta: G1 (abierta) y G1b (cruce cerrado).
+  ('c1000000-0000-4000-8000-0000000000bd', 'b1221000-0000-4000-8000-0000000000a1', 'Dos grupos', 22, 'withdrawn', NULL, gen_random_uuid()),
   ('c2000000-0000-4000-8000-0000000000b1', 'b1221000-0000-4000-8000-0000000000a2', 'Retirado cerrado', 10, 'withdrawn', NULL, gen_random_uuid()),
   -- a3 tarjeta finalizada: b1 se retiró en el hoyo 5 (incompleta); b2 la terminó (17 golpes + una X) y se retiró
   --    después (entre rondas / un toque errado).
@@ -86,6 +92,8 @@ INSERT INTO public.players (id, tournament_id, player_name, handicap_at_registra
   ('c8000000-0000-4000-8000-0000000000b3', 'b1221000-0000-4000-8000-0000000000a8', 'Retirado en la 2', 12, 'withdrawn', NULL, gen_random_uuid()),
   ('c8000000-0000-4000-8000-0000000000b4', 'b1221000-0000-4000-8000-0000000000a8', 'Retirado 2 cerrada', 13, 'withdrawn', NULL, gen_random_uuid()),
   ('c8000000-0000-4000-8000-0000000000b5', 'b1221000-0000-4000-8000-0000000000a8', 'Retirado 2 completa', 14, 'withdrawn', NULL, gen_random_uuid()),
+  -- b6: WD antes del inicio (nunca tuvo tarjeta en ninguna ronda).
+  ('c8000000-0000-4000-8000-0000000000b6', 'b1221000-0000-4000-8000-0000000000a8', 'Nunca jugó', 15, 'withdrawn', NULL, gen_random_uuid()),
   -- a9 foursome, tarjeta finalizada: b1+b2 pareja retirada con la tarjeta del EQUIPO completa (sus filas sin golpes:
   --    en bola compartida el score vive en ronda_equipos); b3+b4 pareja retirada con la del equipo a medias.
   ('c9000000-0000-4000-8000-0000000000b1', 'b1221000-0000-4000-8000-0000000000a9', 'Foursome 1A', 10, 'withdrawn', NULL, gen_random_uuid()),
@@ -98,10 +106,15 @@ INSERT INTO public.players (id, tournament_id, player_name, handicap_at_registra
   ('ca000000-0000-4000-8000-0000000000b2', 'b1221000-0000-4000-8000-0000000000aa', 'A mitad de la 1', 11, 'withdrawn', NULL, gen_random_uuid()),
   -- ab dos rondas por grupos, ronda 2 abierta: b1 tiene su tarjeta de la 2 abierta (su fila de la 1, en la tarjeta
   --    del grupo ya finalizada, quedó a medias: no es la vigente).
-  ('cb000000-0000-4000-8000-0000000000b1', 'b1221000-0000-4000-8000-0000000000ab', 'Ronda 2 abierta', 10, 'withdrawn', NULL, gen_random_uuid());
+  ('cb000000-0000-4000-8000-0000000000b1', 'b1221000-0000-4000-8000-0000000000ab', 'Ronda 2 abierta', 10, 'withdrawn', NULL, gen_random_uuid()),
+  -- ac tres rondas, la 2 terminada (todos cerrados) y la 3 sin abrir: b1 jugó la 1 y la 2; b2 se retiró al final de
+  --    la 1 (startNextRound no le creó la 2).
+  ('cc000000-0000-4000-8000-0000000000b1', 'b1221000-0000-4000-8000-0000000000ac', 'Tres rondas A', 10, 'approved', NULL, gen_random_uuid()),
+  ('cc000000-0000-4000-8000-0000000000b2', 'b1221000-0000-4000-8000-0000000000ac', 'Retirado tras la 1', 11, 'withdrawn', NULL, gen_random_uuid());
 
 INSERT INTO public.rondas_libres (id, codigo, course_name, fecha, creador_id, formato_juego, holes, estado) VALUES
   ('d1000000-0000-4000-8000-0000000000a1', 'DR1221', 'Cancha', current_date, 'a1221000-0000-4000-8000-0000000000a0', 'stroke_play', 18, 'en_curso'),
+  ('d1000000-0000-4000-8000-0000000000a2', 'DR1222', 'Cancha', current_date, 'a1221000-0000-4000-8000-0000000000a0', 'stroke_play', 18, 'finalizada'),
   ('d3000000-0000-4000-8000-0000000000a1', 'DR3221', 'Cancha', current_date, 'a1221000-0000-4000-8000-0000000000a0', 'stroke_play', 18, 'finalizada'),
   ('d4000000-0000-4000-8000-0000000000a1', 'DR4221', 'Cancha', current_date, 'a1221000-0000-4000-8000-0000000000a0', 'foursome', 18, 'en_curso'),
   ('d5000000-0000-4000-8000-0000000000a1', 'DR5221', 'Cancha', current_date, 'a1221000-0000-4000-8000-0000000000a0', 'scramble', 18, 'en_curso'),
@@ -136,7 +149,9 @@ INSERT INTO public.ronda_libre_jugadores (id, ronda_id, nombre, handicap) VALUES
   ('f9000000-0000-4000-8000-0000000000b4', 'd9000000-0000-4000-8000-0000000000a1', 'Foursome 2B', 13),
   ('fa000000-0000-4000-8000-0000000000b1', 'da000000-0000-4000-8000-0000000000a1', 'Entre rondas', 10),
   ('fa000000-0000-4000-8000-0000000000b2', 'da000000-0000-4000-8000-0000000000a1', 'A mitad de la 1', 11),
-  ('fb000000-0000-4000-8000-0000000000b1', 'db000000-0000-4000-8000-0000000000a1', 'Ronda 2 abierta', 10);
+  ('fb000000-0000-4000-8000-0000000000b1', 'db000000-0000-4000-8000-0000000000a1', 'Ronda 2 abierta', 10),
+  ('f1000000-0000-4000-8000-0000000000bd', 'd1000000-0000-4000-8000-0000000000a1', 'Dos grupos', 22),
+  ('f1000000-0000-4000-8000-0000000000be', 'd1000000-0000-4000-8000-0000000000a2', 'Dos grupos', 22);
 
 -- Golpes de las tarjetas finalizadas (como las deja el scorer: claves = número de hoyo).
 UPDATE public.ronda_libre_jugadores SET scores = (SELECT jsonb_object_agg(h::text, 5) FROM generate_series(1, 5) h)
@@ -159,6 +174,7 @@ INSERT INTO public.ronda_equipo_jugadores (equipo_id, jugador_id, orden) VALUES
 
 INSERT INTO public.tournament_groups (id, tournament_id, name, ronda_libre_id) VALUES
   ('e1000000-0000-4000-8000-0000000000a1', 'b1221000-0000-4000-8000-0000000000a1', 'G1', 'd1000000-0000-4000-8000-0000000000a1'),
+  ('e1000000-0000-4000-8000-0000000000a2', 'b1221000-0000-4000-8000-0000000000a1', 'G1b', 'd1000000-0000-4000-8000-0000000000a2'),
   ('e3000000-0000-4000-8000-0000000000a1', 'b1221000-0000-4000-8000-0000000000a3', 'G3', 'd3000000-0000-4000-8000-0000000000a1'),
   ('e4000000-0000-4000-8000-0000000000a1', 'b1221000-0000-4000-8000-0000000000a4', 'G4', 'd4000000-0000-4000-8000-0000000000a1'),
   ('e5000000-0000-4000-8000-0000000000a1', 'b1221000-0000-4000-8000-0000000000a5', 'G5', 'd5000000-0000-4000-8000-0000000000a1'),
@@ -195,13 +211,16 @@ INSERT INTO public.tournament_group_players (group_id, player_id, jugador_ronda_
   ('e9000000-0000-4000-8000-0000000000a1', 'c9000000-0000-4000-8000-0000000000b4', 'f9000000-0000-4000-8000-0000000000b4'),
   ('ea000000-0000-4000-8000-0000000000a1', 'ca000000-0000-4000-8000-0000000000b1', 'fa000000-0000-4000-8000-0000000000b1'),
   ('ea000000-0000-4000-8000-0000000000a1', 'ca000000-0000-4000-8000-0000000000b2', 'fa000000-0000-4000-8000-0000000000b2'),
-  ('eb000000-0000-4000-8000-0000000000a1', 'cb000000-0000-4000-8000-0000000000b1', 'fb000000-0000-4000-8000-0000000000b1');
+  ('eb000000-0000-4000-8000-0000000000a1', 'cb000000-0000-4000-8000-0000000000b1', 'fb000000-0000-4000-8000-0000000000b1'),
+  ('e1000000-0000-4000-8000-0000000000a1', 'c1000000-0000-4000-8000-0000000000bd', 'f1000000-0000-4000-8000-0000000000bd'),
+  ('e1000000-0000-4000-8000-0000000000a2', 'c1000000-0000-4000-8000-0000000000bd', 'f1000000-0000-4000-8000-0000000000be');
 
 -- a8: tarjetas individuales (rounds). Ronda 1 cerrada para todos; la 2 la abrió startNextRound solo para quienes
--- estaban aprobados (b1, b3, b4); b3 y b4 se retiraron después, b4 con su tarjeta de la 2 ya cerrada.
+-- estaban aprobados (b1, b3, b4); b2 se retiró al terminar la 1; b3 y b4 se retiraron después, b4 con su tarjeta de
+-- la 2 ya cerrada.
 INSERT INTO public.rounds (tournament_id, player_id, round_number, status) VALUES
   ('b1221000-0000-4000-8000-0000000000a8', 'c8000000-0000-4000-8000-0000000000b1', 1, 'closed'),
-  ('b1221000-0000-4000-8000-0000000000a8', 'c8000000-0000-4000-8000-0000000000b2', 1, 'in_progress'),
+  ('b1221000-0000-4000-8000-0000000000a8', 'c8000000-0000-4000-8000-0000000000b2', 1, 'closed'),
   ('b1221000-0000-4000-8000-0000000000a8', 'c8000000-0000-4000-8000-0000000000b3', 1, 'closed'),
   ('b1221000-0000-4000-8000-0000000000a8', 'c8000000-0000-4000-8000-0000000000b4', 1, 'closed'),
   ('b1221000-0000-4000-8000-0000000000a8', 'c8000000-0000-4000-8000-0000000000b1', 2, 'in_progress'),
@@ -213,7 +232,11 @@ INSERT INTO public.rounds (tournament_id, player_id, round_number, status) VALUE
   ('b1221000-0000-4000-8000-0000000000aa', 'ca000000-0000-4000-8000-0000000000b1', 1, 'closed'),
   ('b1221000-0000-4000-8000-0000000000aa', 'ca000000-0000-4000-8000-0000000000b2', 1, 'closed'),
   ('b1221000-0000-4000-8000-0000000000ab', 'cb000000-0000-4000-8000-0000000000b1', 1, 'closed'),
-  ('b1221000-0000-4000-8000-0000000000ab', 'cb000000-0000-4000-8000-0000000000b1', 2, 'in_progress');
+  ('b1221000-0000-4000-8000-0000000000ab', 'cb000000-0000-4000-8000-0000000000b1', 2, 'in_progress'),
+  -- ac: la 1 y la 2 cerradas; b2 solo tiene la 1.
+  ('b1221000-0000-4000-8000-0000000000ac', 'cc000000-0000-4000-8000-0000000000b1', 1, 'closed'),
+  ('b1221000-0000-4000-8000-0000000000ac', 'cc000000-0000-4000-8000-0000000000b1', 2, 'closed'),
+  ('b1221000-0000-4000-8000-0000000000ac', 'cc000000-0000-4000-8000-0000000000b2', 1, 'closed');
 -- a8 b5: su tarjeta de la 2 cerrada con los 18 hoyos (b4 la tiene cerrada sin golpes).
 INSERT INTO public.hole_scores (round_id, hole_number, par, gross_score)
 SELECT r.id, h, 4, 5 FROM public.rounds r, generate_series(1, 18) h
@@ -321,25 +344,14 @@ SELECT pg_temp.espera_hint('b1221000-0000-4000-8000-0000000000a1', ARRAY['c10000
   'sin_tarjeta', 'WD de antes del inicio: en el grupo pero sin jugador_ronda_id');
 SELECT pg_temp.espera_hint('b1221000-0000-4000-8000-0000000000a4', ARRAY['c4000000-0000-4000-8000-0000000000b3']::uuid[], NULL,
   'sin_tarjeta', 'foursome: WD que D13 soltó del grupo y de la tarjeta');
-SELECT pg_temp.espera_hint('b1221000-0000-4000-8000-0000000000a8', ARRAY['c8000000-0000-4000-8000-0000000000b2']::uuid[], NULL,
-  'sin_tarjeta', 'dos rondas: retirado en la 1, sin tarjeta de la ronda 2 (startNextRound)');
+SELECT pg_temp.espera_hint('b1221000-0000-4000-8000-0000000000a8', ARRAY['c8000000-0000-4000-8000-0000000000b6']::uuid[], NULL,
+  'sin_tarjeta', 'dos rondas: WD de antes del inicio, nunca tuvo tarjeta');
 -- La pareja con uno sin tarjeta tampoco vuelve a medias.
 SELECT pg_temp.espera_hint('b1221000-0000-4000-8000-0000000000a1',
   ARRAY['c1000000-0000-4000-8000-0000000000b1', 'c1000000-0000-4000-8000-0000000000b9']::uuid[], NULL,
   'sin_tarjeta', 'pareja con uno sin fila: nadie cambia');
 SELECT pg_temp.espera_hint('b1221000-0000-4000-8000-0000000000a1', ARRAY['c1000000-0000-4000-8000-0000000000bc']::uuid[], NULL,
   'sin_tarjeta', 'jugador_ronda_id apunta a una fila de otra tarjeta');
-
--- ── Tarjeta cerrada SIN TERMINAR: se retiró de verdad a mitad de ronda ─────────────────────────────────────
-SELECT pg_temp.espera_hint('b1221000-0000-4000-8000-0000000000a3', ARRAY['c3000000-0000-4000-8000-0000000000b1']::uuid[], NULL,
-  'tarjeta_cerrada', 'tarjeta del grupo finalizada con 5 de 18 hoyos');
-SELECT pg_temp.espera_hint('b1221000-0000-4000-8000-0000000000a8', ARRAY['c8000000-0000-4000-8000-0000000000b4']::uuid[], NULL,
-  'tarjeta_cerrada', 'dos rondas: su tarjeta de la ronda 2 cerrada sin golpes');
-SELECT pg_temp.espera_hint('b1221000-0000-4000-8000-0000000000a9',
-  ARRAY['c9000000-0000-4000-8000-0000000000b3', 'c9000000-0000-4000-8000-0000000000b4']::uuid[], NULL,
-  'tarjeta_cerrada', 'foursome: la tarjeta del equipo cerrada con 9 de 18');
-SELECT pg_temp.espera_hint('b1221000-0000-4000-8000-0000000000aa', ARRAY['ca000000-0000-4000-8000-0000000000b2']::uuid[], NULL,
-  'tarjeta_cerrada', 'dos rondas por grupos: se retiró a mitad de la 1');
 
 -- ── Su lugar ocupado mientras estaba retirado (P2) ─────────────────────────────────────────────────────────
 SELECT pg_temp.espera_hint('b1221000-0000-4000-8000-0000000000a5', ARRAY['c5000000-0000-4000-8000-0000000000b2']::uuid[], 2,
@@ -473,6 +485,61 @@ BEGIN
     RAISE EXCEPTION 'FALLA: con su tarjeta de rounds cerrada y completa no volvió';
   END IF;
   RAISE NOTICE 'OK dos rondas: tarjeta de rounds cerrada y completa, vuelve';
+END $$;
+
+-- Tarjeta cerrada SIN TERMINAR: no frena (decisión de CTO, 21-dic; el organizador deshace a propósito). Por grupos,
+-- en rounds, en bola compartida y por grupos en varias rondas.
+DO $$
+BEGIN
+  PERFORM public.deshacer_retiro('b1221000-0000-4000-8000-0000000000a3', ARRAY['c3000000-0000-4000-8000-0000000000b1']::uuid[]);
+  PERFORM public.deshacer_retiro('b1221000-0000-4000-8000-0000000000a8', ARRAY['c8000000-0000-4000-8000-0000000000b4']::uuid[]);
+  PERFORM public.deshacer_retiro('b1221000-0000-4000-8000-0000000000a9', ARRAY['c9000000-0000-4000-8000-0000000000b3', 'c9000000-0000-4000-8000-0000000000b4']::uuid[]);
+  PERFORM public.deshacer_retiro('b1221000-0000-4000-8000-0000000000aa', ARRAY['ca000000-0000-4000-8000-0000000000b2']::uuid[]);
+  IF (SELECT count(*) FROM public.players WHERE status = 'approved' AND id IN (
+        'c3000000-0000-4000-8000-0000000000b1', 'c8000000-0000-4000-8000-0000000000b4', 'c9000000-0000-4000-8000-0000000000b3',
+        'c9000000-0000-4000-8000-0000000000b4', 'ca000000-0000-4000-8000-0000000000b2')) <> 5 THEN
+    RAISE EXCEPTION 'FALLA: con la tarjeta cerrada a medias no volvieron todos';
+  END IF;
+  RAISE NOTICE 'OK tarjeta cerrada sin terminar: vuelve (grupo, rounds, foursome, grupos en varias rondas)';
+END $$;
+
+-- Jugador de la llave en dos grupos (un cruce cerrado y otro abierto), con su fila en cada tarjeta: vuelve.
+DO $$
+BEGIN
+  PERFORM public.deshacer_retiro('b1221000-0000-4000-8000-0000000000a1', ARRAY['c1000000-0000-4000-8000-0000000000bd']::uuid[]);
+  IF NOT EXISTS (SELECT 1 FROM public.players WHERE id = 'c1000000-0000-4000-8000-0000000000bd' AND status = 'approved') THEN
+    RAISE EXCEPTION 'FALLA: el jugador en dos grupos no volvió';
+  END IF;
+  RAISE NOTICE 'OK jugador en dos grupos (cruce cerrado y abierto): vuelve';
+END $$;
+
+-- 36 hoyos: WD al terminar la 1, se abre la 2 sin él, deshacer → vuelve con su tarjeta de la 2 abierta.
+DO $$
+DECLARE v_estado text;
+BEGIN
+  PERFORM public.deshacer_retiro('b1221000-0000-4000-8000-0000000000a8', ARRAY['c8000000-0000-4000-8000-0000000000b2']::uuid[]);
+  IF NOT EXISTS (SELECT 1 FROM public.players WHERE id = 'c8000000-0000-4000-8000-0000000000b2' AND status = 'approved') THEN
+    RAISE EXCEPTION 'FALLA: el retirado entre rondas no volvió';
+  END IF;
+  SELECT r.status INTO v_estado FROM public.rounds r
+   WHERE r.tournament_id = 'b1221000-0000-4000-8000-0000000000a8' AND r.player_id = 'c8000000-0000-4000-8000-0000000000b2' AND r.round_number = 2;
+  IF v_estado IS DISTINCT FROM 'in_progress' THEN
+    RAISE EXCEPTION 'FALLA: volvió sin su tarjeta de la ronda 2 abierta (%)', COALESCE(v_estado, 'sin tarjeta');
+  END IF;
+  RAISE NOTICE 'OK 36 hoyos: retirado entre rondas vuelve con su tarjeta de la ronda 2';
+END $$;
+
+-- Tres rondas, la 2 terminada y la 3 sin abrir: vuelve sin tarjeta nueva (startNextRound le dará la 3).
+DO $$
+BEGIN
+  PERFORM public.deshacer_retiro('b1221000-0000-4000-8000-0000000000ac', ARRAY['cc000000-0000-4000-8000-0000000000b2']::uuid[]);
+  IF NOT EXISTS (SELECT 1 FROM public.players WHERE id = 'cc000000-0000-4000-8000-0000000000b2' AND status = 'approved') THEN
+    RAISE EXCEPTION 'FALLA: con la ronda vigente terminada no volvió';
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.rounds WHERE player_id = 'cc000000-0000-4000-8000-0000000000b2' AND round_number > 1) THEN
+    RAISE EXCEPTION 'FALLA: le creó una tarjeta en una ronda que ya terminó';
+  END IF;
+  RAISE NOTICE 'OK entre rondas, con la vigente terminada: vuelve sin tarjeta nueva';
 END $$;
 
 -- El cupo del torneo no frena: con max_players 2 y 2 aprobados (colocar aprobó a otro mientras estaba retirado), el
