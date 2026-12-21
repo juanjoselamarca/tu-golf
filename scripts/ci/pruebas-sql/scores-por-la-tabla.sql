@@ -1,4 +1,4 @@
--- Pruebas SQL de 20261220140000_ronda_libre_jugadores_scores_por_la_tabla con ROLES REALES (authenticated + su JWT),
+-- Pruebas SQL de 20261220200000_ronda_libre_jugadores_scores_por_la_tabla con ROLES REALES (authenticated + su JWT),
 -- contra el Postgres desechable del check `esquema` (scripts/ci/esquema.mjs), con todas las migraciones aplicadas.
 --
 -- Qué exige: el creador de una ronda (quien pasa «gestionar_jugadores») que escribe `scores` POR LA TABLA cumple lo
