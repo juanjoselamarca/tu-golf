@@ -16,16 +16,16 @@
 
 import { memo, useState, useEffect } from 'react'
 import ScoreSymbol from './ScoreSymbol'
-import { scoreFgVar } from '@/lib/score-tokens'
 import { strokesRecibidosEnHoyo, puntosStablefordHoyo } from '@/golf/core/scoring'
 import { handicapQueJuega } from '@/golf/core/rules'
+import type { TablaStableford } from '@/golf/core/stableford-score'
 import { normalizedStrokeIndexByHole } from '@/golf/core/stroke-index'
 import { etiquetaDeMitad } from '@/golf/core/hoyos-jugados'
 import type { HcpMostrado } from '@/lib/data/ronda-libre-live-api'
 import { formatearHandicap } from '@/golf/handicap-index-range'
+import { K, MONO, SANS } from './scorecard/tokens'
+import ScorecardStats from './scorecard/ScorecardStats'
 
-const MONO = '"DM Mono", ui-monospace, SFMono-Regular, monospace'
-const SANS = '"DM Sans", system-ui, -apple-system, sans-serif'
 
 // ═══════════════════════════════════════════════════════════
 // TYPES
@@ -58,6 +58,14 @@ export interface ScorecardProps {
   courseName?: string
   date?: string
   formatLabel?: string
+  /**
+   * Dentro de otra tarjeta que ya muestra el club, el score y el conteo (la última ronda de
+   * Mi Golf): sin encabezado ni conteo propio, y en móvil la letra de la tabla a 13 px
+   * (DESIGN.md §4). Las demás pantallas siguen igual.
+   */
+  incrustada?: boolean
+  /** Los puntos Stableford del torneo o la ronda (`tablaStablefordDelTorneo` / de la ronda). Ausente = la oficial. */
+  tablaStableford?: TablaStableford
 }
 
 // ═══════════════════════════════════════════════════════════
@@ -88,7 +96,7 @@ interface HS {
   neto: number | null; stabPts: number | null; diff: number
 }
 
-function buildStats(h: ScorecardHole[], sc: Record<string, number>, ch: number, tH: number, fmt: string): HS[] {
+function buildStats(h: ScorecardHole[], sc: Record<string, number>, ch: number, tH: number, fmt: string, tabla?: TablaStableford): HS[] {
   // SI normalizado a permutación 1..N sólo para ALOCAR golpes (Σ == course
   // handicap aunque el SI sea 18h-impar en 9h). El SI que se MUESTRA usa
   // hole.stroke_index crudo (data de catálogo). No-op si el SI ya es válido.
@@ -102,7 +110,7 @@ function buildStats(h: ScorecardHole[], sc: Record<string, number>, ch: number, 
     const strokes = strokesRecibidosEnHoyo(ch, siA, tH)
     const neto = score != null ? score - strokes : null
     const stabPts = score != null && fmt === 'stableford' && hole.par != null
-      ? puntosStablefordHoyo(score, hole.par, ch, siA, tH) : null
+      ? puntosStablefordHoyo(score, hole.par, ch, siA, tH, tabla) : null
     return { hole, score, strokes, neto, stabPts, diff: score != null && hole.par != null ? score - hole.par : 0 }
   })
 }
@@ -119,43 +127,7 @@ function sumT(st: HS[]): Tot {
   }), { g: 0, n: 0, p: 0, pp: 0, s: 0, hasUnknownPar })
 }
 
-function countRes(st: HS[]) {
-  let e = 0, b = 0, p = 0, bo = 0, d = 0
-  for (const s of st) {
-    if (!s.score || s.hole.par == null) continue
-    if (s.diff <= -2) e++; else if (s.diff === -1) b++
-    else if (s.diff === 0) p++; else if (s.diff === 1) bo++; else d++
-  }
-  return { e, b, p, bo, d }
-}
 
-// ═══════════════════════════════════════════════════════════
-// TOKENS
-// ═══════════════════════════════════════════════════════════
-
-// Paleta por TOKENS de tema — la tarjeta sigue el modo claro/oscuro (antes era
-// una paleta light fija + fondo blanco forzado con .scorecard-paper). Decisión
-// PM 2026-07-09 (reporte inbox 8c1d7780): pasar el scorecard a dark real en dark
-// mode en vez de mantener la metáfora "papel sobre mesa". Los recuadros de score
-// (birdie/bogey) siguen usando GARMIN_COLORS (semántico, sirve en ambos modos);
-// el NÚMERO dentro va con ScoreSymbol theme="auto" (--text): con theme="light" era
-// #1a1a2e fijo y en oscuro el gross quedaba invisible (1.0:1) sobre la tarjeta navy.
-const K = {
-  line: 'var(--border)',
-  lineBold: 'var(--border-md)',
-  bgH: 'var(--surface-soft)',   // fila header/total: overlay sutil sobre el surface
-  bgS: 'var(--bg-surface)',
-  bgTot: 'var(--surface-soft)', // columna total (se distingue por su borderLeft)
-  tp: 'var(--text)',
-  ts: 'var(--text-2)',
-  tm: 'var(--text-3)',
-  gold: 'var(--brand-on-bg)',   // oro como TEXTO (puntos Stableford, formato): #c4992a sobre claro = 2.5:1
-  dotColor: 'var(--text-2)',
-  dotSize: 4,
-  // Hover de columna muy sutil: overlay adaptativo (guía visual al leer una
-  // columna sin parecer botón; visible en ambos temas).
-  hoverBg: 'var(--surface-soft)',
-} as const
 
 // ═══════════════════════════════════════════════════════════
 // SHARED COMPONENTS
@@ -180,12 +152,12 @@ function Cell({ children, style }: { children: React.ReactNode; style?: React.CS
   return <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minWidth: 0, height: '100%', fontFamily: MONO, ...style }}>{children}</div>
 }
 
-function TotCellVsPar({ gross, par, parPlayed, hasUnknownPar = false, bg = K.bgH }: { gross: number; par: number; parPlayed?: number; hasUnknownPar?: boolean; bg?: string }) {
+function TotCellVsPar({ gross, par, parPlayed, hasUnknownPar = false, bg = K.bgH, leg = false }: { gross: number; par: number; parPlayed?: number; hasUnknownPar?: boolean; bg?: string; leg?: boolean }) {
   const ou = gross - (parPlayed ?? par)
   return (
     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', fontFamily: MONO, height: '100%', borderLeft: `1px solid ${K.line}`, background: bg }}>
-      <span style={{ fontSize: 14, fontWeight: 700, color: K.tp }}>{gross > 0 ? gross : ''}</span>
-      {gross > 0 && !hasUnknownPar && <span style={{ fontSize: 9, color: K.ts, marginTop: -1 }}>{fmtOu(ou)}</span>}
+      <span style={{ fontSize: leg ? 16 : 14, fontWeight: 700, color: K.tp }}>{gross > 0 ? gross : ''}</span>
+      {gross > 0 && !hasUnknownPar && <span style={{ fontSize: leg ? 13 : 9, color: K.ts, marginTop: -1 }}>{fmtOu(ou)}</span>}
     </div>
   )
 }
@@ -217,25 +189,29 @@ function GR({ cols, children, h, bg, bb = true, bt = false, bbColor = K.line, bb
 // MOBILE HALF
 // ═══════════════════════════════════════════════════════════
 
-const MobileHalf = memo(function MobileHalf({ label, st, tot, modo, fmt, ext }: {
+const MobileHalf = memo(function MobileHalf({ label, st, tot, modo, fmt, ext, leg = false }: {
   label: string; st: HS[]; tot: Tot; modo: string; fmt: string; ext: boolean
+  /** Legible (`incrustada`): hoyo, par y vs par a 13 px y el símbolo a 13 px en caja de 24. */
+  leg?: boolean
 }) {
   const isN = modo === 'neto'
   const isSt = fmt === 'stableford'
   const cols = `repeat(9, 1fr) 46px`
+  const szCab = leg ? 13 : 10
+  const hCab = leg ? 32 : 22
 
   return (
     <>
       {/* HOLE — mejora #7: 10px */}
-      <GR cols={cols} h={22} bg={K.bgH}>
-        {st.map(s => <Cell key={s.hole.numero}><TX t={String(s.hole.numero)} sz={10} c={K.tm} w={600} /></Cell>)}
-        <TotCell><TX t={label} sz={10} c={K.ts} w={700} /></TotCell>
+      <GR cols={cols} h={hCab} bg={K.bgH}>
+        {st.map(s => <Cell key={s.hole.numero}><TX t={String(s.hole.numero)} sz={szCab} c={K.tm} w={600} /></Cell>)}
+        <TotCell><TX t={label} sz={szCab} c={K.ts} w={700} /></TotCell>
       </GR>
 
       {/* PAR — separador grueso debajo */}
-      <GR cols={cols} h={22} bg={K.bgH} bbColor={K.lineBold} bbW={2}>
-        {st.map(s => <Cell key={s.hole.numero}><TX t={s.hole.par != null ? String(s.hole.par) : '—'} sz={10} c={K.tm} w={500} /></Cell>)}
-        <TotCell><TX t={tot.hasUnknownPar ? '—' : String(tot.p)} sz={10} c={K.tm} w={600} /></TotCell>
+      <GR cols={cols} h={hCab} bg={K.bgH} bbColor={K.lineBold} bbW={2}>
+        {st.map(s => <Cell key={s.hole.numero}><TX t={s.hole.par != null ? String(s.hole.par) : '—'} sz={szCab} c={K.tm} w={500} /></Cell>)}
+        <TotCell><TX t={tot.hasUnknownPar ? '—' : String(tot.p)} sz={szCab} c={K.tm} w={600} /></TotCell>
       </GR>
 
       {/* Extended: yardaje con total */}
@@ -258,9 +234,9 @@ const MobileHalf = memo(function MobileHalf({ label, st, tot, modo, fmt, ext }: 
       )}
 
       {/* SCORE — sin border bottom (el separador front/back o stats lo marca) */}
-      <GR cols={cols} h={38} bg={K.bgS} bb={false}>
-        {st.map(s => <Cell key={s.hole.numero}><ScoreSymbol score={s.score} par={s.hole.par} size="sm" theme="auto" /></Cell>)}
-        <TotCellVsPar gross={tot.g} par={tot.p} parPlayed={tot.pp} hasUnknownPar={tot.hasUnknownPar} />
+      <GR cols={cols} h={leg ? 48 : 38} bg={K.bgS} bb={false}>
+        {st.map(s => <Cell key={s.hole.numero}><ScoreSymbol score={s.score} par={s.hole.par} size={leg ? 'incrustada' : 'sm'} theme="auto" /></Cell>)}
+        <TotCellVsPar gross={tot.g} par={tot.p} parPlayed={tot.pp} hasUnknownPar={tot.hasUnknownPar} leg={leg} />
       </GR>
 
       {/* DOTS */}
@@ -435,63 +411,13 @@ const DesktopTable = memo(function DesktopTable({ f, b, ft, bt, gt, modo, fmt, e
 })
 
 // ═══════════════════════════════════════════════════════════
-// STATS — mejora #2 y #6: front/back comparison + expandido desktop
-// ═══════════════════════════════════════════════════════════
-
-function Stats({ st, wide }: { st: HS[]; wide: boolean }) {
-  const c = countRes(st)
-  const hasUnknownPar = st.some(s => s.hole.par == null)
-
-  // H09: mostrar SIEMPRE Eagles + Birdies aunque sean 0, como referencia de
-  // la ronda. Antes solo se mostraban los "malos" (bogeys, dobles) cuando
-  // había 0 birdies/eagles → el scorecard se veía sesgado a negativo.
-  // Eagles queda oculto solo si el jugador es 18+ handicap (eagles raros en
-  // amateur) — pero mantenerlo visible es más honesto: 0 también es info.
-  // Cuando hay pares desconocidos, las stats son parciales → asterisco.
-  const asterisk = hasUnknownPar ? '*' : ''
-  const items: { l: string; n: number; c: string }[] = [
-    // Texto → scoreFgVar (por tema): los hex Garmin como texto daban 2.7:1 (eagle) y
-    // 3.5:1 (doble) sobre la tarjeta oscura, y el celeste 2.4:1 sobre la clara.
-    { l: `Eagles${asterisk}`, n: c.e, c: c.e > 0 ? scoreFgVar(-2) : K.tm },
-    { l: `Birdies${asterisk}`, n: c.b, c: c.b > 0 ? scoreFgVar(-1) : K.tm },
-    { l: `Pares${asterisk}`, n: c.p, c: K.ts },
-    { l: `Bogeys${asterisk}`, n: c.bo, c: c.bo > 0 ? scoreFgVar(1) : K.tm },
-    { l: `Doble+${asterisk}`, n: c.d, c: c.d > 0 ? scoreFgVar(2) : K.tm },
-  ]
-
-  return (
-    <div style={{ borderTop: `1px solid ${K.line}`, background: K.bgH, padding: wide ? '10px 20px' : '8px 14px' }}>
-      {/* Score counts */}
-      <div style={{ display: 'flex', justifyContent: 'center', gap: wide ? 16 : 12, flexWrap: 'wrap' }}>
-        {items.map(i => (
-          <div key={i.l} style={{ display: 'flex', alignItems: 'center', gap: 3 }}>
-            <span style={{ fontSize: wide ? 13 : 12, fontWeight: 700, color: i.c, fontFamily: MONO }}>{i.n}</span>
-            <span style={{ fontSize: wide ? 11 : 10, color: K.ts }}>{i.l}</span>
-          </div>
-        ))}
-      </div>
-
-      {/* Nota honestidad: pares no confirmados */}
-      {hasUnknownPar && (
-        <div style={{
-          marginTop: 6, paddingTop: 6, borderTop: `1px solid ${K.line}`,
-          fontSize: wide ? 10 : 9, color: K.tm, textAlign: 'center', fontFamily: SANS,
-        }}>
-          * Pares por hoyo no confirmados. Edita la cancha para completar el análisis.
-        </div>
-      )}
-    </div>
-  )
-}
-
-// ═══════════════════════════════════════════════════════════
 // MAIN
 // ═══════════════════════════════════════════════════════════
 
 export default function Scorecard({
   holes, scores, courseHandicap, displayHandicap, modo, formato,
   playerName, avatarUrl, sinInicial = false, showExtendedInfo = false,
-  courseName, date, formatLabel,
+  courseName, date, formatLabel, incrustada = false, tablaStableford,
 }: ScorecardProps) {
   const wide = useIsWide(768)
   const tH = holes.length
@@ -499,7 +425,7 @@ export default function Scorecard({
   const isSt = formato === 'stableford'
 
   // Golpes que reparte la modalidad: en gross ninguno (`handicapQueJuega`). El header sigue mostrando el HCP real.
-  const all = buildStats(holes, scores, handicapQueJuega(modo, courseHandicap), tH, formato)
+  const all = buildStats(holes, scores, handicapQueJuega(modo, courseHandicap), tH, formato, tablaStableford)
   // Mitades por NÚMERO de hoyo, no por orden de juego: un 18h que sale del 10 muestra
   // 1-9 en OUT y 10-18 en IN; un 9h que se juega en la vuelta de atrás se rotula IN.
   const porNumero = [...all].sort((a, b) => a.hole.numero - b.hole.numero)
@@ -511,12 +437,13 @@ export default function Scorecard({
 
   return (
     <div className="scorecard-paper" style={{
-      background: 'var(--bg-surface)', borderRadius: 8,
-      boxShadow: '0 1px 3px rgba(0,0,0,0.06), 0 0 0 1px var(--border)',
+      background: 'var(--bg-surface)', borderRadius: incrustada ? 0 : 8,
+      // Incrustada vive dentro de otra tarjeta: sin su propio borde (DESIGN.md §13, borde o sombra, uno).
+      boxShadow: incrustada ? 'none' : '0 1px 3px rgba(0,0,0,0.06), 0 0 0 1px var(--border)',
       overflow: 'hidden', fontFamily: SANS, maxWidth: wide ? 960 : '100%',
     }}>
       {/* HEADER — mejora #1: contexto de ronda */}
-      {(playerName || played > 0 || courseName) && (
+      {!incrustada && (playerName || played > 0 || courseName) && (
         <div style={{ padding: '14px 16px', borderBottom: `1px solid ${K.line}` }}>
           {/* Contexto: club, fecha, formato */}
           {(courseName || date || formatLabel) && (
@@ -580,18 +507,18 @@ export default function Scorecard({
           <DesktopTable f={f9} b={b9} ft={ft} bt={bt} gt={gt} modo={modo} fmt={formato} ext={showExtendedInfo} />
         ) : (
           <>
-            <MobileHalf label={etiquetaF9} st={f9} tot={ft} modo={modo} fmt={formato} ext={showExtendedInfo} />
+            <MobileHalf label={etiquetaF9} st={f9} tot={ft} modo={modo} fmt={formato} ext={showExtendedInfo} leg={incrustada} />
             {hasB && bt && <>
               {/* Separador Front/Back — solo espacio, sin líneas extra */}
               <div style={{ height: 6, background: K.bgH }} />
-              <MobileHalf label="IN" st={b9} tot={bt} modo={modo} fmt={formato} ext={showExtendedInfo} />
+              <MobileHalf label="IN" st={b9} tot={bt} modo={modo} fmt={formato} ext={showExtendedInfo} leg={incrustada} />
             </>}
           </>
         )}
       </div>
 
       {/* STATS — conteos de la ronda (eagles/birdies/pares/bogeys/doble+) */}
-      {played > 0 && <Stats st={all} wide={wide} />}
+      {!incrustada && played > 0 && <ScorecardStats hoyos={all.map(x => ({ score: x.score, par: x.hole.par }))} wide={wide} />}
     </div>
   )
 }

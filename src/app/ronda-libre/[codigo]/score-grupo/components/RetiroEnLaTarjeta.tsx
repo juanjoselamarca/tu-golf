@@ -1,23 +1,29 @@
 'use client'
 
+import { MoreHorizontal } from 'lucide-react'
+
 /** Detalle de la hoja de retiro en una tarjeta de torneo (el WD de la inscripción, frente D2 del LB Open). */
 export const DETALLE_RETIRO_TORNEO = 'Queda retirado (WD) al fondo del en vivo con los golpes que ya tiene. Si fue un error, se puede deshacer.'
 
 /**
- * El área táctil de «Se retiró»: 44 × 44 px que se ve como texto discreto. El margen negativo hace que no empuje la
- * fila; `position` + `zIndex` lo ponen ENCIMA de lo que solapa (la línea de nombres de la pareja, que va después en el
- * DOM): sin eso, el toque en la franja solapada caía en esa línea y el área real era solo la del texto (~14 px).
+ * El área táctil del «⋯» de la tarjeta: 44 × 44 px. El margen negativo hace que no empuje la fila; `position` +
+ * `zIndex` lo ponen ENCIMA de lo que solapa (la línea de nombres de la pareja, que va después en el DOM): sin eso, el
+ * toque en la franja solapada caía en esa línea.
  */
 export const ESTILO_AREA_SE_RETIRO = {
-  position: 'relative', zIndex: 1, minHeight: '44px', minWidth: '44px', margin: '-14px 0', padding: '0 8px',
+  position: 'relative', zIndex: 1, minHeight: '44px', minWidth: '44px', margin: '-12px 0', padding: '0 4px',
 } as const
 
+/** Nombre accesible del «⋯» de una tarjeta (jugador o pareja). */
+export const etiquetaDeOpciones = (nombre: string) => `Más opciones de ${nombre}`
+
 /**
- * «Retirar» (Timba) / «Se retiró» (torneo) junto al nombre de la tarjeta. Texto subrayado discreto: abre una hoja de
- * confirmación (nunca retira al primer toque). Área táctil de 44 px (`ESTILO_AREA_SE_RETIRO`).
+ * El «⋯» de la tarjeta de un jugador o pareja: abre la hoja de retiro («¿P1 Lamarca se retira desde el hoyo 10?»,
+ * Retirar / Cancelar), nunca retira al primer toque; se deshace desde la fila del retirado. Antes era un «Se retiró»
+ * subrayado pegado al nombre en cada hoyo: se leía como si ya se hubiera retirado y se tocaba sin querer con guante
+ * (simulación LB 9-dic). Área táctil de 44 px (`ESTILO_AREA_SE_RETIRO`).
  */
-export function BotonSeRetiro({ etiqueta, nombre, disabled, onClick }: {
-  etiqueta: string
+export function BotonSeRetiro({ nombre, disabled, onClick }: {
   nombre: string
   disabled: boolean
   onClick: () => void
@@ -27,10 +33,11 @@ export function BotonSeRetiro({ etiqueta, nombre, disabled, onClick }: {
       type="button"
       onClick={onClick}
       disabled={disabled}
-      aria-label={`${etiqueta}: ${nombre}`}
-      style={{ ...ESTILO_AREA_SE_RETIRO, display: 'inline-flex', alignItems: 'center', flexShrink: 0, border: 'none', background: 'transparent', color: 'var(--text-2)', fontFamily: 'inherit', fontSize: '13px', textDecoration: 'underline', textUnderlineOffset: '3px', cursor: 'pointer', touchAction: 'manipulation' }}
+      aria-label={etiquetaDeOpciones(nombre)}
+      aria-haspopup="dialog"
+      style={{ ...ESTILO_AREA_SE_RETIRO, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, border: 'none', background: 'transparent', color: 'var(--text-2)', fontFamily: 'inherit', cursor: 'pointer', touchAction: 'manipulation', opacity: disabled ? 0.4 : 1 }}
     >
-      {etiqueta}
+      <MoreHorizontal size={22} aria-hidden="true" />
     </button>
   )
 }

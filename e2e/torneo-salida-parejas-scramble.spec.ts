@@ -5,6 +5,7 @@ import {
   anotar, erroresDePagina, estadoDeLaRonda, iniciarDesdeElPanel, limpiarTorneos, sembrarTorneoAbierto, tarjetasDelTorneo,
   type Sembrado,
 } from './helpers/torneo-por-grupos'
+import { tapNav } from './helpers/tap-nav'
 
 /**
  * La salida compartida del Padre-Hijo del LB Open (jue 10-dic-2026): scramble neto de parejas a 9 hoyos saliendo por
@@ -87,7 +88,7 @@ test('Padre-Hijo: dos parejas en una salida por el 10 — cada golpe a su pareja
     await expect(page.getByRole('group', { name: 'Drive de' })).toHaveCount(0)
     await anotar(cardA, GOLPES_A[h], VUELTA[h])
     await anotar(cardB, GOLPES_B[h], VUELTA[h])
-    if (h < 8) await page.getByRole('button', { name: /^Siguiente/ }).click()
+    if (h < 8) await tapNav(page.getByRole('button', { name: /^Siguiente/ }))
   }
 
   // Cada golpe quedó en su pareja, en las claves 10 a 18 (nada en la ida).

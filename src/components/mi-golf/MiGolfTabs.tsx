@@ -1,102 +1,55 @@
 'use client'
 
-import { useState, type ReactNode } from 'react'
+// Barra de pestañas de Mi Golf: Resumen · Rondas · Torneos. Cada pestaña es una sección server
+// que streamea en su <Suspense>; aquí solo se elige cuál se ve (y queda en `?tab=`).
+import type { ReactNode } from 'react'
+import { usePestanaMiGolf } from '@/hooks/usePestanaMiGolf'
+import { PESTANAS_MI_GOLF, type PestanaMiGolf } from '@/lib/mi-golf/pestanas'
 
-type TabKey = 'competencia' | 'identidad'
+const NOMBRES: Record<PestanaMiGolf, string> = { resumen: 'Resumen', rondas: 'Rondas', torneos: 'Torneos' }
 
-type Props = {
-  competencia: ReactNode
-  identidad: ReactNode
-  hasIdentidadBadge?: boolean
-}
+type Props = Record<PestanaMiGolf, ReactNode> & { inicial?: PestanaMiGolf }
 
-export function MiGolfTabs({ competencia, identidad, hasIdentidadBadge = false }: Props) {
-  const [active, setActive] = useState<TabKey>('competencia')
-
+export function MiGolfTabs({ inicial = 'resumen', ...paneles }: Props) {
+  const { activa, cambiar } = usePestanaMiGolf(inicial)
   return (
     <>
       <div
         role="tablist"
+        aria-label="Mi Golf"
         style={{
-          display: 'flex',
-          gap: '24px',
-          borderBottom: '1px solid var(--border)',
-          position: 'sticky',
-          top: 'var(--navbar-height)',
-          background: 'var(--bg-surface)',
-          zIndex: 10,
-          padding: '12px 16px 0',
-          maxWidth: '640px',
-          margin: '0 auto',
+          display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', borderBottom: '1px solid var(--border)',
+          position: 'sticky', top: 'var(--navbar-height)', background: 'var(--bg)', zIndex: 10,
+          padding: '0 16px', maxWidth: 640, margin: '0 auto',
         }}
       >
-        <TabButton
-          label="Competencia"
-          isActive={active === 'competencia'}
-          onClick={() => setActive('competencia')}
-        />
-        <TabButton
-          label="Identidad"
-          isActive={active === 'identidad'}
-          onClick={() => setActive('identidad')}
-          badge={hasIdentidadBadge}
-        />
+        {PESTANAS_MI_GOLF.map((p) => {
+          const activo = activa === p
+          return (
+            <button
+              key={p}
+              id={`mg-tab-${p}`}
+              type="button"
+              role="tab"
+              aria-selected={activo}
+              aria-controls={`mg-panel-${p}`}
+              onClick={() => cambiar(p)}
+              style={{
+                minHeight: 48, background: 'transparent', border: 'none', cursor: 'pointer', fontFamily: 'inherit',
+                fontSize: 16, fontWeight: activo ? 600 : 500, color: activo ? 'var(--text)' : 'var(--text-2)',
+                borderBottom: activo ? '2px solid var(--brand-on-bg)' : '2px solid transparent',
+              }}
+            >
+              {NOMBRES[p]}
+            </button>
+          )
+        })}
       </div>
-
-      <div role="tabpanel" aria-hidden={active !== 'competencia'} style={{ display: active === 'competencia' ? 'block' : 'none' }}>
-        {competencia}
-      </div>
-      <div role="tabpanel" aria-hidden={active !== 'identidad'} style={{ display: active === 'identidad' ? 'block' : 'none' }}>
-        {identidad}
-      </div>
+      {PESTANAS_MI_GOLF.map((p) => (
+        <div key={p} id={`mg-panel-${p}`} role="tabpanel" aria-labelledby={`mg-tab-${p}`} hidden={activa !== p}>
+          {paneles[p]}
+        </div>
+      ))}
     </>
-  )
-}
-
-function TabButton({
-  label,
-  isActive,
-  onClick,
-  badge,
-}: {
-  label: string
-  isActive: boolean
-  onClick: () => void
-  badge?: boolean
-}) {
-  return (
-    <button
-      role="tab"
-      aria-selected={isActive}
-      onClick={onClick}
-      style={{
-        position: 'relative',
-        background: 'transparent',
-        border: 'none',
-        padding: '8px 0 10px',
-        fontSize: '15px',
-        fontWeight: isActive ? 700 : 500,
-        color: isActive ? 'var(--text)' : 'var(--text-2)',
-        cursor: 'pointer',
-        borderBottom: isActive ? '2px solid var(--brand-on-bg)' : '2px solid transparent',
-        transition: 'color 120ms ease, border-color 120ms ease',
-      }}
-    >
-      {label}
-      {badge && (
-        <span
-          data-testid="identidad-badge"
-          style={{
-            position: 'absolute',
-            top: '6px',
-            right: '-10px',
-            width: '6px',
-            height: '6px',
-            borderRadius: '50%',
-            background: 'var(--brand)',
-          }}
-        />
-      )}
-    </button>
   )
 }

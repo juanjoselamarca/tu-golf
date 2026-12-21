@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { SCORER_THEME } from '@/components/ronda/scorer-theme'
+import { DENSIDAD_SCORER } from '@/components/ronda/scorer-densidad'
 import { ControlesDeGolpes } from './ControlesDeGolpes'
 import { ChipGanaElHoyo } from './ChipGanaElHoyo'
 import { EQUIPO_DE_COPA, TEXTO_SOBRE_LADO } from '@/lib/torneo/colores-de-copa'
@@ -10,7 +11,7 @@ afterEach(cleanup)
 function controles(golpes: number | undefined, sinGolpesQueAnotar = false) {
   const onChange = vi.fn()
   render(
-    <ControlesDeGolpes golpes={golpes} sinGolpesQueAnotar={sinGolpesQueAnotar} resaltado={false} pending={false} onChange={onChange} theme={SCORER_THEME}
+    <ControlesDeGolpes golpes={golpes} sinGolpesQueAnotar={sinGolpesQueAnotar} resaltado={false} onChange={onChange} theme={SCORER_THEME}
       despues={<button type="button">X</button>}>
       <span>centro</span>
     </ControlesDeGolpes>,
@@ -34,11 +35,11 @@ describe('ControlesDeGolpes', () => {
     expect((mas as HTMLButtonElement).disabled).toBe(true)
   })
 
-  it('las teclas miden 52 px (≥ 44 px, con guante)', () => {
+  it('las teclas miden 52 px de ancho y el alto de la densidad del scorer (52 px; 48 en pantallas bajas)', () => {
     const { menos, mas } = controles(4)
     for (const b of [menos, mas]) {
       expect(b.style.width).toBe('52px')
-      expect(b.style.height).toBe('52px')
+      expect(b.style.height).toBe(DENSIDAD_SCORER.altoBoton)
     }
   })
 })
@@ -46,13 +47,13 @@ describe('ControlesDeGolpes', () => {
 describe('ChipGanaElHoyo', () => {
   it('ganado sin equipo: lleno con el color del texto (como siempre)', () => {
     render(<ChipGanaElHoyo gano porConfirmar={false} onTocar={() => {}} theme={SCORER_THEME} />)
-    const pildora = screen.getByText('✓ Ganó el hoyo')
+    const pildora = screen.getByText('✓ Ganó')
     expect(pildora.style.background).toBe(SCORER_THEME.text)
   })
 
   it('ganado en la copa: el relleno del equipo con el texto de la copa encima', () => {
     render(<ChipGanaElHoyo gano porConfirmar={false} onTocar={() => {}} theme={SCORER_THEME} colorEquipo={EQUIPO_DE_COPA.A.relleno} />)
-    const pildora = screen.getByText('✓ Ganó el hoyo')
+    const pildora = screen.getByText('✓ Ganó')
     expect(pildora.style.background).toBe(EQUIPO_DE_COPA.A.relleno)
     expect(pildora.style.color).toBe(TEXTO_SOBRE_LADO)
   })

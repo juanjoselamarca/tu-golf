@@ -7,6 +7,7 @@ import { useShare } from '@/components/share/useShare'
 import { buildLiveShare, buildRoundInviteShare, buildFollowTournamentShare, buildTeamScorerShare, urlDelScorerDeGrupo } from '@/golf/share/payload'
 import type { SharePayload } from '@/golf/share/types'
 import { SITE_URL } from '@/lib/site-url'
+import { rutaDeLaFichaDelTorneo } from '@/golf/torneo/entrada-del-evento'
 
 /**
  * Qué se comparte: el mensaje completo (texto + link) de cada invitación, armado con los builders de
@@ -41,7 +42,7 @@ export function enlacesDeRondaLibre(
  * público (sin sesión arma la vista del anónimo); la ficha sigue siendo la entrada del link.
  */
 export function enlacesDeTorneo(slug: string, nombre: string): EnlacesDeLaRonda {
-  return { seguir: buildFollowTournamentShare({ tournamentName: nombre, url: `${SITE_URL}/torneo/${slug}` }) }
+  return { seguir: buildFollowTournamentShare({ tournamentName: nombre, url: `${SITE_URL}${rutaDeLaFichaDelTorneo(slug)}` }) }
 }
 
 type Destino = 'anotar' | 'jugar' | 'seguir'

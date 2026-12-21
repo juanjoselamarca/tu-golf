@@ -18,9 +18,11 @@
 
 import { findBestCourseMatch, type CourseCandidate, type CourseMatchOptions } from '@/golf/courses/matching'
 import { buildCourseParMap } from '@/golf/courses/course-par-map'
-import { resolveRoundParsArray } from '@/golf/coach/hole-pars'
+import { parsPorPosicion } from '@/golf/coach/hole-pars'
 import { isMatchPlayFormat, isSharedBallFormat } from '@/golf/formats'
 import { isImpossibleScore } from '@/golf/core/index-window'
+import { esParDeHoyo } from '@/golf/core/holes'
+import { contarResultadosDeTarjeta, conteoVacio, type ConteoDeTarjeta } from './conteo-de-tarjeta'
 
 // ─── Tipos ────────────────────────────────────────────────────────────────────
 
@@ -94,13 +96,8 @@ export interface RondaNormalizada extends StatsHistorialRound {
   cuentaHoyoAHoyo: boolean
 }
 
-export interface ConteoHoyoAHoyo {
-  eagles: number
-  birdies: number
-  pars: number
-  bogeys: number
-  doubles: number
-}
+/** El conteo de una o varias tarjetas: la forma canónica de conteo-de-tarjeta.ts. */
+export type ConteoHoyoAHoyo = ConteoDeTarjeta
 
 export interface AgregadosDeRondas {
   totalRounds: number
@@ -121,18 +118,16 @@ export interface AgregadosDeRondas {
 // ─── Normalización ────────────────────────────────────────────────────────────
 
 /**
- * Par de cada POSICIÓN de la tarjeta (índice = scores[i]); null donde no se sabe.
- * Fuente única de la prioridad: resolveRoundParsArray (la tarjeta jugada pisa al
- * catálogo, que está sucio — inbox 4b73b0b6: La Planicie con pares de otra cancha
- * daba eagles falsos). El catálogo está indexado por número de hoyo, así que se
- * traduce con metadata.hoyos (una de 9 desde el 10 lee los pares del 10..18).
+ * Par de cada POSICIÓN de la tarjeta (índice = scores[i]); null donde no se sabe. La
+ * prioridad (la tarjeta jugada pisa al catálogo, que está sucio — inbox 4b73b0b6: La
+ * Planicie con pares de otra cancha daba eagles falsos) y la traducción posición → número
+ * real con metadata.hoyos viven en `parsPorPosicion` (fuente única, coach/hole-pars).
  */
-function parsPorPosicion(raw: RawStatsRound, catalogPars: number[] | null, n: number): (number | null)[] {
-  const hoyos = raw.metadata?.hoyos
-  const catalogoPorPosicion = catalogPars
-    ? Array.from({ length: n }, (_, i) => catalogPars[(hoyos?.[i] ?? i + 1) - 1] ?? null)
+function paresDeLaTarjeta(raw: RawStatsRound, catalogPars: number[] | null, n: number): (number | null)[] {
+  const catalogoPorNumero = catalogPars
+    ? Object.fromEntries(catalogPars.map((p, i) => [i + 1, p] as const))
     : null
-  return resolveRoundParsArray(raw.par_per_hole, catalogoPorPosicion, n)
+  return parsPorPosicion(raw.par_per_hole, catalogoPorNumero, raw.metadata?.hoyos, n)
 }
 
 /** Bola compartida > score imposible > match play > parcial: el primero que aplica. */
@@ -195,7 +190,7 @@ export function normalizarRondas(
     // Array.from y no slice: el mapa del catálogo es DISPERSO (indexado por `numero`) y
     // every/reduce se saltan los huecos; una cancha sin el hoyo 7 sumaba par 68.
     const pares18 = Array.from({ length: 18 }, (_, i) => catalogo?.[i])
-    const parCatalogo = bucket === 18 && pares18.every(p => typeof p === 'number' && p >= 3 && p <= 6)
+    const parCatalogo = bucket === 18 && pares18.every(esParDeHoyo)
       ? (pares18 as number[]).reduce((a, b) => a + b, 0)
       : null
     const totalPar = bucket == null ? null : parCatalogo ?? (bucket === 18 ? 72 : 36)
@@ -240,7 +235,7 @@ export function normalizarRondas(
 
     const courseId = findCourseId(raw.course_name, raw.course_id)
     const catalogPars = courseId ? courseParMap.get(courseId) ?? null : null
-    const pares = parsPorPosicion(raw, catalogPars, tarjeta.length)
+    const pares = paresDeLaTarjeta(raw, catalogPars, tarjeta.length)
 
     const hoyos = raw.metadata?.hoyos
     const estimados = new Set((raw.metadata?.estimados ?? []).map(e => e.hoyo))
@@ -302,21 +297,10 @@ export function aRondaDeHistorial(r: RondaNormalizada): StatsHistorialRound {
 
 /** Eagle o mejor (el albatros es eagle) / birdie / par / bogey / doble o peor, solo con par real. */
 export function contarHoyoAHoyo(rondas: RondaNormalizada[]): ConteoHoyoAHoyo {
-  const c: ConteoHoyoAHoyo = { eagles: 0, birdies: 0, pars: 0, bogeys: 0, doubles: 0 }
+  const c = conteoVacio()
   for (const r of rondas) {
     if (!r.cuentaHoyoAHoyo) continue
-    const estimados = new Set(r.hoyosEstimados)
-    for (let i = 0; i < r.tarjeta.length; i++) {
-      const s = r.tarjeta[i]
-      const par = r.pares[i]
-      if (typeof s !== 'number' || par == null || estimados.has(i)) continue
-      const diff = s - par
-      if (diff <= -2) c.eagles++
-      else if (diff === -1) c.birdies++
-      else if (diff === 0) c.pars++
-      else if (diff === 1) c.bogeys++
-      else c.doubles++
-    }
+    contarResultadosDeTarjeta(r.tarjeta, r.pares, { estimados: r.hoyosEstimados, acumularEn: c })
   }
   return c
 }

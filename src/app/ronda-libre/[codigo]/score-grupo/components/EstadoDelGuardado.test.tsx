@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { EstadoDelGuardado, detalleDelGuardado, envioDeTarjeta, vistaDeUnaTarjeta, vistaDelGuardado, type EnvioDeTarjeta, type MotorConEnvio } from './EstadoDelGuardado'
+import { ANCHO_DEL_ESTADO, EstadoDelGuardado, detalleDelGuardado, envioDeTarjeta, vistaDeUnaTarjeta, vistaDelGuardado, type EnvioDeTarjeta, type MotorConEnvio } from './EstadoDelGuardado'
 
 afterEach(cleanup)
 
@@ -67,8 +67,8 @@ describe('vistaDelGuardado (varias tarjetas: la salida)', () => {
     const m4 = tarjeta({ id: 'M4', nombre: 'Match 4' })
     expect(vistaDelGuardado([m3, m4], new Set(), true)).toBe('en_el_telefono')
     expect(detalleDelGuardado('en_el_telefono', [m3, m4], new Set(), true)).toBe('Match 3: tus golpes quedan en este teléfono.')
-    // Con golpes por subir en el Match 4, «Sin señal» sí manda (esos se envían solos y es lo urgente).
-    expect(vistaDelGuardado([m3, tarjeta({ id: 'M4', sinEnviar: true })], new Set(), true)).toBe('sin_senal')
+    // Aunque el Match 4 tenga golpes por subir: esos se envían solos; el rojo del Match 3 no (revisión Fable 09-dic).
+    expect(vistaDelGuardado([m3, tarjeta({ id: 'M4', sinEnviar: true })], new Set(), true)).toBe('en_el_telefono')
     // Una ronda cerrada de otra tarjeta tampoco se tapa.
     expect(vistaDelGuardado([tarjeta({ id: 'M3', rondaCerrada: true, sinEnviar: true }), m4], new Set(), true)).toBe('ronda_cerrada')
   })
@@ -99,7 +99,7 @@ describe('detalleDelGuardado (la salida nombra la tarjeta del problema)', () => 
   it('en pantalla: el ícono de la salida dice qué match', () => {
     render(<EstadoDelGuardado tarjetas={[m3, m4]} />)
     expect(screen.getByTestId('estado-del-guardado').getAttribute('aria-label'))
-      .toBe('Sin enviar. Match 3: la ronda ya está cerrada. Tus golpes quedan en este teléfono.')
+      .toBe('No enviado. Match 3: la ronda ya está cerrada. Tus golpes quedan en este teléfono.')
   })
 })
 
@@ -120,10 +120,11 @@ describe('envioDeTarjeta: la traducción del motor', () => {
 })
 
 describe('EstadoDelGuardado', () => {
-  it('el hueco de 44 px está siempre, aunque no haya ícono (el encabezado no se corre)', () => {
+  it('el hueco está siempre, aunque no haya rótulo (el encabezado no se corre)', () => {
     const { container } = render(<EstadoDelGuardado tarjetas={[tarjeta()]} />)
     const hueco = container.firstElementChild as HTMLElement
-    expect(hueco.style.width).toBe('44px')
+    expect(hueco.style.width).toBe(ANCHO_DEL_ESTADO)
+    expect(hueco.style.height).toBe('44px')
     expect(screen.queryByTestId('estado-del-guardado')).toBeNull()
   })
 
@@ -133,6 +134,9 @@ describe('EstadoDelGuardado', () => {
     const b = screen.getByTestId('estado-del-guardado')
     expect(b.dataset.vista).toBe('guardado')
     expect(b.getAttribute('aria-label')).toBe('Guardado. Tus golpes ya están en el servidor.')
+    // En palabras a la vista, no un ícono de nube (simulación LB 9-dic).
+    expect(b.textContent).toBe('Guardado')
+    expect(b.querySelectorAll('svg')).toHaveLength(1)
     expect(parseInt(b.style.width, 10)).toBeGreaterThanOrEqual(44)
     expect(parseInt(b.style.height, 10)).toBeGreaterThanOrEqual(44)
   })
@@ -156,7 +160,8 @@ describe('EstadoDelGuardado', () => {
     expect(screen.getByRole('note').textContent).toBe(SENAL)
     expect(screen.getByTestId('estado-del-guardado').dataset.vista).toBe('sin_senal')
     // Círculo dorado sólido con la nube blanca (v26).
-    expect(screen.getByTestId('estado-del-guardado-circulo').style.background).toBe('var(--aviso-solido)')
+    expect(screen.getByTestId('estado-del-guardado').textContent).toBe('Sin señal')
+    expect(screen.getByTestId('estado-del-guardado-rotulo').style.border).toContain('var(--status-warn-fg)')
     fireEvent.click(screen.getByTestId('estado-del-guardado'))
     expect(screen.queryByRole('note')).toBeNull()
     // Sigue sin señal en el render siguiente: no se vuelve a abrir solo (no persigue al anotador hoyo a hoyo).
@@ -181,7 +186,7 @@ describe('EstadoDelGuardado', () => {
     fireEvent.click(screen.getByTestId('estado-del-guardado'))
     expect(screen.queryByRole('note')).toBeNull()
     rerender(<EstadoDelGuardado tarjetas={[tarjeta({ rechazada: true, conexion: 'sin_conexion' })]} />)
-    expect(screen.getByRole('note').textContent).toBe('Sin enviar. Tus golpes quedan en este teléfono.')
+    expect(screen.getByRole('note').textContent).toBe('No enviado. Tus golpes quedan en este teléfono.')
     fireEvent.click(screen.getByTestId('estado-del-guardado'))
     rerender(<EstadoDelGuardado tarjetas={[tarjeta({ conexion: 'sin_conexion' })]} />)
     expect(screen.getByRole('note').textContent).toBe(SENAL)
@@ -195,9 +200,9 @@ describe('EstadoDelGuardado', () => {
 
   it('sin sesión, ronda cerrada y rechazo firme: el detalle no promete la señal', () => {
     const casos: [Partial<EnvioDeTarjeta>, string][] = [
-      [{ sinSesion: true, sinEnviar: true }, 'Sin enviar. Tus golpes quedan en este teléfono. Inicia sesión para enviarlos.'],
-      [{ rondaCerrada: true, sinEnviar: true, estado: 'error' }, 'Sin enviar. La ronda ya está cerrada. Tus golpes quedan en este teléfono.'],
-      [{ estado: 'error' }, 'Sin enviar. Tus golpes quedan en este teléfono.'],
+      [{ sinSesion: true, sinEnviar: true }, 'No enviado. Tus golpes quedan en este teléfono. Inicia sesión para enviarlos.'],
+      [{ rondaCerrada: true, sinEnviar: true, estado: 'error' }, 'No enviado. La ronda ya está cerrada. Tus golpes quedan en este teléfono.'],
+      [{ estado: 'error' }, 'No enviado. Tus golpes quedan en este teléfono.'],
     ]
     for (const [c, texto] of casos) {
       render(<EstadoDelGuardado tarjetas={[tarjeta(c)]} />)
@@ -210,6 +215,7 @@ describe('EstadoDelGuardado', () => {
   it('«Enviando…» no lleva un punto de más', () => {
     render(<EstadoDelGuardado tarjetas={[tarjeta({ porEnviar: true })]} />)
     expect(screen.getByTestId('estado-del-guardado').getAttribute('aria-label')).toBe('Enviando… Tus golpes se están enviando.')
+    expect(screen.getByTestId('estado-del-guardado').textContent).toBe('Enviando…')
   })
 
   it('la explicación no atrapa toques y se cierra al tocar fuera', () => {

@@ -10,6 +10,7 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { TeeUpsert } from '@/golf/courses/course-dedup'
+import { esRojoDeVarones } from '@/golf/courses/tee-solo-damas'
 
 /**
  * Busca el id del tee manual por identidad real (course_id + nombre
@@ -45,6 +46,8 @@ export async function applyTeeCorrections(
 ): Promise<{ updated: number; inserted: number }> {
   let updated = 0, inserted = 0
   for (const u of ups) {
+    // Rojo es solo de damas (`tee-solo-damas.ts`): un rojo/M de la ficha oficial no se escribe.
+    if (esRojoDeVarones(u)) continue
     const fields = {
       rating: u.rating, slope: u.slope,
       front_course_rating: u.front_course_rating, front_slope_rating: u.front_slope_rating,

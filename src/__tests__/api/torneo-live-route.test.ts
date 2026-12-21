@@ -163,6 +163,54 @@ describe('GET /api/torneo/[slug]/live', () => {
     }])
   })
 
+  describe('what the board lets follow', () => {
+    const grupo = { id: 'g1', name: 'Grupo 1', ronda_libre_id: 'rl1', tournament_group_players: [
+      { player_id: 'p-ana', jugador_ronda_id: 'j-ana' }, { player_id: 'p-inv', jugador_ronda_id: 'j-inv' },
+    ] }
+    const equipo = (id: string, jugadores: string[]) => ({
+      id, nombre: id, handicap_equipo: null, scores: { 1: 4 }, ronda_id: 'rl1',
+      ronda_equipo_jugadores: jugadores.map((jugador_id, orden) => ({ jugador_id, orden })),
+    })
+    const conGrupo = (formato: string, ronda_equipos: unknown[] = []) => {
+      tablas = {
+        ...tablas,
+        tournaments: { ...RL, modo_juego: 'gross', format: formato, formato_juego: formato, tournament_groups: [grupo] },
+        players: [],
+        ronda_libre_jugadores: JUGADORES,
+        rondas_libres: [{ id: 'rl1', course_id: 'cancha-1', holes: 9, recorridos: null, tees: 'azul' }],
+        tournament_groups: [grupo],
+        ronda_equipos,
+      }
+    }
+
+    it('individual on group cards: the tournament and each player, by the tournament player behind the card', async () => {
+      conGrupo('stroke_play')
+      const json = await (await pedir()).json()
+      expect(json.tournament.follow).toEqual(['tournament', 'player'])
+      expect(json.players.map((p: { id: string; follow_player_id?: string }) => [p.id, p.follow_player_id]))
+        .toEqual([['j-inv', 'p-inv'], ['j-ana', 'p-ana']])
+    })
+
+    it('a team whose card is the team alone, by its group; a card with two teams, none', async () => {
+      conGrupo('scramble', [equipo('e1', ['j-ana', 'j-inv'])])
+      let json = await (await pedir()).json()
+      expect(json.tournament.follow).toEqual(['tournament', 'team'])
+      expect(json.teams.map((t: { follow_group_id?: string }) => t.follow_group_id)).toEqual(['g1'])
+      expect(json.teams[0].players.every((p: { follow_player_id?: string }) => p.follow_player_id === undefined)).toBe(true)
+
+      conGrupo('scramble', [equipo('e1', ['j-ana']), equipo('e2', ['j-inv'])])
+      json = await (await pedir()).json()
+      expect(json.teams).toHaveLength(2)
+      expect(json.teams.map((t: { follow_group_id?: string }) => t.follow_group_id)).toEqual([undefined, undefined])
+    })
+
+    it('a legacy tournament is never told: nothing to follow', async () => {
+      const json = await (await pedir()).json()
+      expect(json.tournament.follow).toEqual([])
+      expect(json.players[0].follow_player_id).toBeUndefined()
+    })
+  })
+
   describe('#813 equipos con un WD/DQ (decisiones de Juanjo, 17-nov)', () => {
     const conEstado = (formato: string, estado: 'withdrawn' | 'disqualified', quien: 'ana' | 'inv') => {
       const grupo = { id: 'g1', name: 'Grupo 1', ronda_libre_id: 'rl1', tournament_group_players: [
@@ -273,6 +321,15 @@ describe('GET /api/torneo/[slug]/live', () => {
     expect(json.fuera[0].score.valor).toBeGreaterThan(0)
   })
 
+  it('Stableford con puntos propios: el payload lo dice (puntosPropios) para que la cabecera en vivo lo muestre', async () => {
+    const PROPIA = { albatross_or_better: 9, eagle: 7, birdie: 5, par: 2, bogey: 0, double_or_worse: -1 }
+    const base = { ...RL, modo_juego: 'gross', format: 'stableford', formato_juego: 'stableford' }
+    tablas = { ...tablas, tournaments: { ...base, stableford_points: PROPIA }, ronda_libre_jugadores: JUGADORES, rondas_libres: [{ id: 'rl1', course_id: 'cancha-1', holes: 9, recorridos: null, tees: 'azul' }] }
+    expect((await (await pedir()).json()).tournament.puntosPropios).toBe(true)
+    tablas = { ...tablas, tournaments: { ...base, stableford_points: null } }
+    expect((await (await pedir()).json()).tournament.puntosPropios).toBe(false)
+  })
+
   it('scramble NETO (ronda libre), sin sesión: equipos en BRUTO, sin handicap; el índice de perfil sólo por la canónica', async () => {
     tablas = {
       ...tablas,
@@ -290,6 +347,41 @@ describe('GET /api/torneo/[slug]/live', () => {
     expect(json.teams[0].players.map((p: { name: string }) => p.name)).toEqual(['Ana', 'Invitada'])
     expect(texto).not.toMatch(/handicap_index|handicap_equipo|handicap_equipo_juego|teamHandicap|teamHandicapJuego/)
     expect(consultasAnon).not.toContain('profiles')
+  })
+
+  // Fable #1088 (3ª vuelta): el sábado la vista decide «Padre-Hijo» con `tournament.format`; si llegara crudo
+  // (o como otra cosa) no habría GWI. Punta a punta: ruta → armarTorneoEnVivo → predicado y GWI de la vista.
+  it.each([
+    ['las dos columnas, como lo escribe el flujo de creación', { format: 'scramble', formato_juego: 'scramble' }],
+    ['solo la columna vieja (formato_juego null)', { format: 'scramble', formato_juego: null }],
+    ['formato_juego manda sobre una columna vieja distinta', { format: 'stroke_play', formato_juego: 'scramble' }],
+  ])('Padre-Hijo (scramble neto 9 hoyos, de un evento), sin sesión: llega normalizado y con GWI — %s', async (_c, columnas) => {
+    tablas = {
+      ...tablas,
+      tournaments: { ...RL, ...columnas },
+      ronda_libre_jugadores: JUGADORES,
+      rondas_libres: [{ id: 'rl1', course_id: 'cancha-1', holes: 9, recorridos: null, tees: 'azul' }],
+      tournament_groups: [{ id: 'g1', name: 'Grupo 1', ronda_libre_id: 'rl1' }],
+      ronda_equipos: [
+        { id: 'e1', nombre: 'Lamarca', handicap_equipo: 6, scores: { 1: 4, 2: 3, 3: 4 }, ronda_id: 'rl1', ronda_equipo_jugadores: [{ jugador_id: 'j-ana', orden: 0 }] },
+        { id: 'e2', nombre: 'Ross', handicap_equipo: 4, scores: { 1: 4 }, ronda_id: 'rl1', ronda_equipo_jugadores: [{ jugador_id: 'j-inv', orden: 0 }] },
+      ],
+    }
+    const json = await (await pedir()).json()
+    expect(json.tournament.format).toBe('scramble')
+    expect(json.tournament.hole_count).toBe(9)
+    expect(json.teams).toHaveLength(2)
+    for (const t of json.teams) {
+      expect(t.modo).toBe('neto')
+      expect(typeof t.gross_vs_par).toBe('number')
+      expect(typeof t.golpes_jugados).toBe('number')
+    }
+    const { esPadreHijoEnVivo } = await import('@/app/torneo/[slug]/en-vivo/formats/PadreHijoEnVivo')
+    const { gwiDelPadreHijoEnVivo } = await import('@/app/torneo/[slug]/en-vivo/formats/transiciones-del-padre-hijo')
+    expect(esPadreHijoEnVivo({ teams: json.teams, delEvento: true, formato: json.tournament.format, holeCount: json.tournament.hole_count })).toBe(true)
+    const gwi = gwiDelPadreHijoEnVivo(json.teams, json.tournament.hole_count)
+    expect(gwi).not.toBeNull()
+    expect(Object.keys(gwi!).sort()).toEqual(['e1', 'e2'])
   })
 
   it('si la lectura de índices de los equipos falla: 200 con equiposNoDisponibles (nunca un 0 silencioso ni la página caída)', async () => {

@@ -74,7 +74,7 @@ async function anotarHoyoDelMatch(p: Page, b: Bitacora, rol: string, k: number, 
     await p.waitForTimeout(300)
     const confirmar = tarjetaDe(p, ganador, zona).getByRole('button', { name: /toca otra vez/i })
     if (await confirmar.count()) await tocar(confirmar, cont)
-    if (!(await zona.getByText('Ganó el hoyo').count())) {
+    if (!(await zona.getByText('✓ Ganó', { exact: true }).count())) {
       b.hallazgo({ sev: 'P1', rol, que: `${m.id} hoyo ${h + 1}: tras «Gana el hoyo» la fila no dice «Ganó el hoyo»`, evidencia: `${fotoBase}-h${h + 1}-gana.png` })
     }
     await foto(p, `${fotoBase}-h${h + 1}-gana`)
@@ -132,7 +132,7 @@ export async function jugarSalidaRyder(browser: Browser, b: Bitacora, ev: Evento
     await pc.getByText(/^Cargando/).first().waitFor({ state: 'hidden', timeout: 20_000 }).catch(() => {})
     await pc.waitForTimeout(1500)
     const regiones = await pc.getByRole('region', { name: /^Match \d+:/ }).count()
-    const controles = await pc.getByRole('button', { name: /^Anotar par \d|^\+$/ }).count()
+    const controles = await pc.getByRole('button', { name: '+', exact: true }).count()
     await foto(pc, `${fotoBase}-clasico`)
     if (regiones > 0 || controles === 0) b.hallazgo({ sev: 'P1', rol, que: `?clasico=1 no muestra el scorer clásico (tarjetas de match ${regiones}, controles ${controles})`, evidencia: `${fotoBase}-clasico.png` })
     else paso('?clasico=1 muestra el scorer clásico')

@@ -6,16 +6,25 @@ import { start } from 'workflow/api'
 import { guardarRondasDelCierre, historialDelCierre } from './historial-del-cierre'
 import { captureError } from '@/lib/error-tracking'
 import { pushRoundUpdate } from '@/lib/push/round-update'
+import { pushTournamentFinal } from '@/lib/push/tournament-update'
+import { avanzarLlaveTrasCerrarTarjetas } from './llave-reconciliar'
 
 vi.mock('workflow/api', () => ({ start: vi.fn() }))
 vi.mock('next/server', () => ({ after: vi.fn() }))
 vi.mock('./historial-del-cierre', () => ({ historialDelCierre: vi.fn(), guardarRondasDelCierre: vi.fn(async () => undefined) }))
 vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn(async () => undefined) }))
 vi.mock('@/lib/push/round-update', () => ({ pushRoundUpdate: vi.fn(async () => undefined) }))
+vi.mock('@/lib/push/tournament-update', () => ({ pushTournamentFinal: vi.fn(async () => undefined) }))
+vi.mock('./llave-reconciliar', () => ({ avanzarLlaveTrasCerrarTarjetas: vi.fn(async () => undefined) }))
 vi.mock('./recalculate-indices', () => ({ recalculateIndicesWorkflow: vi.fn(), recalculateIndices: vi.fn(async () => undefined) }))
 
 const mockFrom = vi.fn()
 const mockSupabase = { from: mockFrom } as unknown as Parameters<typeof closeTournament>[0]
+/** Runs what `closeTournament` left for after the response. */
+async function runAfterResponse() {
+  for (const [task] of vi.mocked(after).mock.calls) await (task as () => Promise<void>)()
+}
+
 beforeEach(() => {
   mockFrom.mockReset()
   vi.mocked(start).mockReset().mockResolvedValue({ runId: 'wrun_1' } as Awaited<ReturnType<typeof start>>)
@@ -23,6 +32,8 @@ beforeEach(() => {
   vi.mocked(captureError).mockClear()
   vi.mocked(after).mockClear()
   vi.mocked(pushRoundUpdate).mockClear()
+  vi.mocked(avanzarLlaveTrasCerrarTarjetas).mockClear()
+  vi.mocked(pushTournamentFinal).mockReset().mockResolvedValue({ status: 'skipped', reason: 'no_watchers' })
 })
 
 // Builder chainable + thenable: cada método devuelve el builder; `await` resuelve
@@ -131,6 +142,8 @@ describe('closeTournament', () => {
       conEquipos()
       await closeTournament(mockSupabase, 't1')
       expect(vi.mocked(pushRoundUpdate).mock.calls.map(c => c[1])).toEqual(['AAA', 'BBB'])
+      // One final for the tournament's followers, not one board per closed card.
+      expect(vi.mocked(pushRoundUpdate).mock.calls.every(c => c[4]?.skipTournamentFanOut === true)).toBe(true)
     })
 
     it('con avisarSeguidores: false no avisa, pero congela y cierra igual (cierre automático)', async () => {
@@ -140,6 +153,39 @@ describe('closeTournament', () => {
       expect(rondas_libres.update).toHaveBeenCalledWith({ estado: 'finalizada' })
       expect(tournaments.update).toHaveBeenCalledWith({ status: 'closed' })
       expect(start).toHaveBeenCalled()
+    })
+
+    it('the final to whoever follows the tournament goes out anyway, after the response: never before the close nor its history', async () => {
+      const { tournaments } = conEquipos()
+      await closeTournament(mockSupabase, 't1', { avisarSeguidores: false })
+      expect(pushTournamentFinal).not.toHaveBeenCalled()
+      expect(start).toHaveBeenCalledTimes(1)
+      expect(tournaments.update).toHaveBeenCalledWith({ status: 'closed' })
+      await runAfterResponse()
+      expect(pushTournamentFinal).toHaveBeenCalledWith(mockSupabase, 't1')
+    })
+
+    it('llave: las tarjetas que cerró el cierre van a avanzar la llave después de responder, sin frenar el cierre', async () => {
+      const { tournaments, rondas_libres } = conEquipos()
+      rondas_libres.select = vi.fn(() => Promise.resolve({
+        data: [{ id: 'r1', codigo: 'AAA', formato_juego: 'match_play' }, { id: 'r2', codigo: 'BBB', formato_juego: 'stroke_play' }], error: null,
+      })) as never
+      await closeTournament(mockSupabase, 't1')
+      expect(tournaments.update).toHaveBeenCalledWith({ status: 'closed' })
+      expect(avanzarLlaveTrasCerrarTarjetas).not.toHaveBeenCalled()
+      await runAfterResponse()
+      expect(avanzarLlaveTrasCerrarTarjetas).toHaveBeenCalledWith(mockSupabase, [
+        { rondaId: 'r1', formato: 'match_play', estado: 'finalizada' },
+        { rondaId: 'r2', formato: 'stroke_play', estado: 'finalizada' },
+      ])
+    })
+
+    it('a failed tournament final is reported after the response', async () => {
+      conEquipos()
+      vi.mocked(pushTournamentFinal).mockRejectedValue(new Error('push down'))
+      await closeTournament(mockSupabase, 't1')
+      await runAfterResponse()
+      expect(captureError).toHaveBeenCalledWith(expect.any(Error), expect.objectContaining({ context: 'push.tournament-final' }))
     })
   })
 
@@ -168,7 +214,7 @@ describe('closeTournament', () => {
       await expect(closeTournament(mockSupabase, 't1')).resolves.toBeUndefined()
       expect(captureError).toHaveBeenCalledWith(expect.any(Error), expect.objectContaining({ context: 'torneo.historial-cierre', meta: { tournamentId: 't1' } }))
       expect(guardarRondasDelCierre).not.toHaveBeenCalled()
-      await (vi.mocked(after).mock.calls[0][0] as () => Promise<void>)()
+      await runAfterResponse()
       expect(guardarRondasDelCierre).toHaveBeenCalledWith('t1', ['a'])
     })
   })

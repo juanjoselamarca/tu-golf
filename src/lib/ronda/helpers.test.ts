@@ -61,10 +61,11 @@ describe('getTeeYardageColumn', () => {
     expect(getTeeYardageColumn('BLUE')).toBe('yardaje_azul')
     expect(getTeeYardageColumn('Blanco')).toBe('yardaje_blanco')
   })
-  it('default → yardaje_azul para tees desconocidos', () => {
-    expect(getTeeYardageColumn('amarillo')).toBe('yardaje_azul')
-    expect(getTeeYardageColumn('gold')).toBe('yardaje_azul')
-    expect(getTeeYardageColumn('')).toBe('yardaje_azul')
+  it('tee sin columna de yardas (dorado, amarillo) → null, nunca las de otro tee', () => {
+    expect(getTeeYardageColumn('dorado')).toBeNull()
+    expect(getTeeYardageColumn('amarillo')).toBeNull()
+    expect(getTeeYardageColumn('gold')).toBeNull()
+    expect(getTeeYardageColumn('')).toBeNull()
   })
 })
 

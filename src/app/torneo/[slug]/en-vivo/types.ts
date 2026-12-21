@@ -29,6 +29,8 @@ export interface LivePlayer {
   /** Con quién empata (`Player.claveEmpate` del motor): misma clave = "T". `null` = sin posición.
    *  `undefined` = respuesta cacheada de antes de la clave: la tabla cae a comparar el score. */
   clave_empate?: string | null
+  /** The tournament player (`players.id`) to follow from this row: only where the board lets follow a player. */
+  follow_player_id?: string
 }
 
 export interface LiveTeam {
@@ -39,6 +41,10 @@ export interface LiveTeam {
   team_total: number
   vs_par: number
   thru: number
+  /** Hora de salida del equipo (ISO, `tournament_groups.tee_time`): va en Thru mientras no juega ningún hoyo. */
+  salida?: string | null
+  /** The group to follow this team by (`followableGroupByTeam`): absent when its card is not the team alone. */
+  follow_group_id?: string
   /** Clave de empate del motor (`rankTeamsWithCountback`): misma clave = "T"; null = no salió;
    *  undefined = respuesta cacheada sin clave (se cae a comparar vs_par). */
   clave_empate?: string | null
@@ -52,6 +58,12 @@ export interface LiveTeam {
    * equipo no tiene número guardado: se muestra «HCP —», nunca «HCP 0».
    */
   hcp_equipo?: number | null
+  /**
+   * Golpes que la pareja recibió en los hoyos ya jugados (`golpesJugados`, reparto por SI del motor). SOLO en modo
+   * neto, como `hcp_equipo`. `gross_vs_par − golpes_jugados` es el neto por SI de lo jugado: con eso el GWI del
+   * Padre-Hijo proyecta los hoyos que faltan en neto sin contar dos veces sus golpes (el neto en vivo ya los restó).
+   */
+  golpes_jugados?: number
   /** Hoyo a hoyo del equipo para su tarjeta: número, par y golpes brutos (null = sin jugar). */
   hoyos?: Array<{ numero: number; par: number; gross: number | null }>
 }
@@ -90,6 +102,11 @@ export interface LiveTournament {
    * Uno olvidado en in_progress NO está en vivo. Decide navy vs claro.
    */
   live: boolean
+  /**
+   * Stableford con tabla propia (`juegaConPuntosPropios`): la cabecera suma «· puntos propios». Ausente en una
+   * respuesta armada antes de que existiera (= no).
+   */
+  puntosPropios?: boolean
 }
 
 // Forma generica de un score "crudo" tal como viene de la tabla hole_scores en Supabase.

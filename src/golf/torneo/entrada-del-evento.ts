@@ -8,6 +8,7 @@
 //  - Organizador: además «Panel de <torneo>».
 // Reglas puras; los datos los arma `src/app/evento/[slug]/page.tsx`.
 
+import { EVENT_ROUTE_PREFIX } from '@/lib/rutas'
 import { botonAbierto } from './dos-formatos'
 import { tarjetaQueLeToca, tarjetasAnotablesDelEvento } from './tarjetas-anotables-del-evento'
 import { estadoDelTorneo, torneoAceptaScores, torneoEnVivo, FINALIZADO_STATUSES, type EstadoDelTorneo } from '../tournament-live-status'
@@ -55,6 +56,9 @@ export interface EntradaDelTorneo {
 
 export const ETIQUETA_VER_EN_VIVO = 'Ver en vivo'
 export const ETIQUETA_VER_RESULTADO = 'Ver resultado'
+
+/** Rótulo de la tarjeta (y su plegable) que une un torneo suelto con otro en un evento. Lo cita el aviso de separar. */
+export const TITULO_UNIR_EN_EVENTO = 'Unir a otro torneo en un evento'
 /** «Panel de Padre-Hijo»: el nombre dice de qué torneo es (el link va bajo la tarjeta, no dentro). */
 export function etiquetaPanel(nombreDelTorneo: string): string {
   return `Panel de ${nombreDelTorneo.trim()}`
@@ -96,6 +100,11 @@ export function rutaEnVivoDelTorneo(slug: string): string {
   return `/torneo/${encodeURIComponent(slug)}/en-vivo`
 }
 
+/** La ficha del torneo: antes del juego, inscribirse y ver las salidas. */
+export function rutaDeLaFichaDelTorneo(slug: string): string {
+  return `/torneo/${encodeURIComponent(slug)}`
+}
+
 /** El parámetro de la URL del panel del organizador que guarda la pestaña (`?paso=preparar`, …). */
 export const PARAMETRO_PESTANA_DEL_PANEL = 'paso'
 
@@ -105,6 +114,21 @@ export const PARAMETRO_PESTANA_DEL_PANEL = 'paso'
  * siempre ahí, nunca al dashboard personal ni a un «Volver» sin destino (revisión de navegación LB Open, 7-dic).
  */
 export const TEXTO_VOLVER_AL_PANEL = '← Panel del torneo'
+
+/** El nombre de la acción que pasa un borrador a abierto: el botón de la barra, la tarjeta del panel, la ficha y los avisos que la nombran. */
+export const TEXTO_ABRIR_INSCRIPCIONES = 'Abrir inscripciones'
+
+/** El aviso de un borrador que remite al botón de la barra del panel. */
+export const TOCA_ABRIR_INSCRIPCIONES = `Toca «${TEXTO_ABRIR_INSCRIPCIONES}» abajo.`
+
+/** El `id` del hándicap de juego en «Editar torneo»: la fila del panel lleva directo ahí. */
+export const ANCLA_HCP_DE_JUEGO = 'editar-hcp-pct'
+
+/** «Editar torneo» (`/organizador/[slug]/editar`), opcionalmente en una sección (`#ancla`). */
+export function rutaEditarTorneo(slug: string, ancla?: string): string {
+  const base = `/organizador/${encodeURIComponent(slug)}/editar`
+  return ancla ? `${base}#${ancla}` : base
+}
 
 export function rutaPanelDelTorneo(slug: string, pestana?: string): string {
   const base = `/organizador/${encodeURIComponent(slug)}/jugadores`
@@ -138,7 +162,7 @@ export function entradaDelTorneo(
   return {
     estado,
     iniciado: publico && torneoAceptaScores(torneo.status),
-    ficha: publico && !enJuego && !terminado ? `/torneo/${torneo.slug}` : null,
+    ficha: publico && !enJuego && !terminado ? rutaDeLaFichaDelTorneo(torneo.slug) : null,
     anotar,
     verEnVivo: enJuego ? { href: rutaEnVivoDelTorneo(torneo.slug), etiqueta: ETIQUETA_VER_EN_VIVO } : null,
     resultado: terminado ? { href: rutaEnVivoDelTorneo(torneo.slug), etiqueta: ETIQUETA_VER_RESULTADO } : null,
@@ -148,15 +172,6 @@ export function entradaDelTorneo(
 
 /** `?portada=1`: ver la portada aunque se anote (el organizador que la revisa); sin él, el anotador va directo. */
 export const PARAMETRO_VER_PORTADA = 'portada'
-
-/**
- * Lo que se comparte del evento por WhatsApp (portada e invitación del panel): en un evento inscribe el comité, así que
- * el link es para seguirlo en vivo; el anotador que lo abre cae directo en su tarjeta. Sin el link: lo agrega quien
- * comparte (wa.me junta texto y link).
- */
-export function textoParaSeguirElEvento(nombre: string): string {
-  return `Sigue el ${nombre} en vivo en Golfers+.`
-}
 
 /**
  * Adónde va DIRECTO el anotador que abre el link del evento: a su única pantalla del scorer en curso, sin tocar nada
@@ -177,7 +192,7 @@ export function destinoDirectoDelAnotador(
 }
 
 /**
- * ¿Se le ofrece «Soy anotador» (entrar) a quien no tiene sesión? Con algún torneo en juego o ya iniciado (el
+ * ¿Se le ofrece «¿Anotas? Ingresa» (entrar) a quien no tiene sesión? Con algún torneo en juego o ya iniciado (el
  * organizador puede iniciarlo la víspera: las tarjetas ya existen aunque la fecha diga «Por jugar»). Antes de iniciar
  * no hay tarjeta que anotar (la arma el inicio) y entrar no le mostraría nada nuevo.
  */
@@ -188,12 +203,50 @@ export function ofrecerEntrarParaAnotar(
   return !userId && entradas.some(e => e.verEnVivo != null || e.iniciado)
 }
 
-/** `?anotar=1`: quien abre la portada viene de «Soy anotador» (entró para anotar). */
+/** `?anotar=1`: quien abre la portada viene de «¿Anotas? Ingresa» (entró para anotar). */
 export const PARAMETRO_VINO_A_ANOTAR = 'anotar'
 
 /** La portada del evento: el link que se comparte. Fuente única de la ruta. */
 export function rutaDelEvento(slugDelEvento: string): string {
-  return `/evento/${slugDelEvento}`
+  return `${EVENT_ROUTE_PREFIX}${slugDelEvento}`
+}
+
+/**
+ * El panel del evento para el organizador (`/organizador/evento/<slug>`): los dos torneos juntos, cada uno con su estado y
+ * su próximo paso (Juanjo 9-dic: «nunca he podido ver el panel del evento»). Fuente única de la ruta.
+ */
+export function rutaPanelDelEvento(slugDelEvento: string): string {
+  return `/organizador/evento/${encodeURIComponent(slugDelEvento)}`
+}
+
+/** Donde el organizador cambia la foto del evento (galería o la suya). */
+export function rutaDeLaFotoDelEvento(slugDelEvento: string): string {
+  return `${rutaPanelDelEvento(slugDelEvento)}/foto`
+}
+
+/** El «volver» del panel de un torneo que es parte de un evento: al panel del evento, no a Mis torneos. */
+export const TEXTO_VOLVER_AL_PANEL_DEL_EVENTO = 'Panel del evento'
+
+/** Un «volver» de arriba de un panel: adónde y qué dice. */
+export interface VolverDelPanel {
+  href: string
+  texto: string
+}
+
+/** «← Mis torneos»: el volver del panel del evento y del panel de un torneo suelto. Fuente única de ruta y texto. */
+export const VOLVER_A_MIS_TORNEOS: VolverDelPanel = { href: '/organizador', texto: 'Mis torneos' }
+
+/** El volver del panel de un torneo: al panel de su evento si es parte de uno (`slugDelEvento`), si no a Mis torneos. */
+export function volverDelPanelDelTorneo(slugDelEvento: string | null | undefined): VolverDelPanel {
+  return slugDelEvento ? { href: rutaPanelDelEvento(slugDelEvento), texto: TEXTO_VOLVER_AL_PANEL_DEL_EVENTO } : VOLVER_A_MIS_TORNEOS
+}
+
+/** `?iniciar=1`: el panel del torneo se abre con la hoja «Revisar e iniciar» a la vista (viene de «Iniciar» del evento). */
+export const PARAMETRO_ABRIR_INICIO = 'iniciar'
+
+/** El panel del torneo con la hoja de inicio abierta: el mismo flujo de siempre, sin un segundo camino para iniciar. */
+export function rutaParaIniciarElTorneo(slug: string): string {
+  return `${rutaPanelDelTorneo(slug, 'preparar')}&${PARAMETRO_ABRIR_INICIO}=1`
 }
 
 /** La portada para quien la organiza (Mis Torneos, Mi Golf, el panel): la ve aunque también anote una tarjeta. */
@@ -201,14 +254,14 @@ export function rutaDeLaPortadaParaRevisar(slugDelEvento: string): string {
   return `${rutaDelEvento(slugDelEvento)}?${PARAMETRO_VER_PORTADA}=1`
 }
 
-/** Adónde vuelve quien toca «Soy anotador» después de entrar: la portada, que sabe que vino a anotar. */
+/** Adónde vuelve quien toca «¿Anotas? Ingresa» después de entrar: la portada, que sabe que vino a anotar. */
 export function rutaParaEntrarAAnotar(slugDelEvento: string): string {
   return `${rutaDelEvento(slugDelEvento)}?${PARAMETRO_VINO_A_ANOTAR}=1`
 }
 
 /**
- * Qué se le dice a quien tocó «Soy anotador», entró y su cuenta no anota ninguna tarjeta en curso del evento. Sin
- * aviso la portada vuelve igual que antes de entrar, sin «Soy anotador» y sin «Anotar»: un callejón sin salida en el
+ * Qué se le dice a quien tocó «¿Anotas? Ingresa», entró y su cuenta no anota ninguna tarjeta en curso del evento. Sin
+ * aviso la portada vuelve igual que antes de entrar, sin «¿Anotas? Ingresa» y sin «Anotar»: un callejón sin salida en el
  * tee del 1 (LB-29).
  *  - `todavia`: algún torneo del evento aún no se inicia (el Padre-Hijo mientras se juega el Ryder). Su tarjeta nace
  *    al iniciarlo: decirle «no anotas» sería falso y mandaría a todos los anotadores donde el organizador.

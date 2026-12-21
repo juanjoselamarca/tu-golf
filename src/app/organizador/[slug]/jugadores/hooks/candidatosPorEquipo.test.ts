@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { candidatosDelGrupo, candidatosPorEquipo, motivoGrupoNoDisponible } from './candidatosPorEquipo'
+import { candidatosDelGrupo, candidatosPorEquipo, capacidadDeLosGrupos, motivoGrupoNoDisponible, trioDeLosGrupos } from './candidatosPorEquipo'
 import { ladosOcupadosDelMatch } from '@/lib/data/tournaments/copa'
 
 const p = (id: string, nombre: string, equipo: string | null, status = 'approved') => ({
@@ -88,3 +88,76 @@ describe('candidatosPorEquipo', () => {
   })
 })
 
+
+describe('capacidadDeLosGrupos (trío en scramble de parejas, Juanjo 18-dic)', () => {
+  const grupo = (id: string, ids: string[], handicap_comite: number | null = null) => ({ id, players: ids.map((player_id) => ({ player_id })), handicap_comite })
+  const todos = () => true
+  const parejas = [grupo('e1', ['1', '2']), grupo('e2', ['3', '4']), grupo('e3', ['5', '6'])]
+
+  it('7 inscritos y sin trío: cada pareja puede recibir al séptimo', () => {
+    const cap = capacidadDeLosGrupos('scramble', { size: 2 }, parejas, todos, 7)
+    expect(parejas.map(cap)).toEqual([3, 3, 3])
+  })
+
+  it('con el trío armado, solo el trío llega a 3; el resto vuelve a 2', () => {
+    const grupos = [grupo('e1', ['1', '2']), grupo('e2', ['3', '4']), grupo('e3', ['5', '6', '7'])]
+    const cap = capacidadDeLosGrupos('scramble', { size: 2 }, grupos, todos, 7)
+    expect(grupos.map(cap)).toEqual([2, 2, 3])
+  })
+
+  it('número par de inscritos: nunca un trío', () => {
+    expect(parejas.map(capacidadDeLosGrupos('scramble', { size: 2 }, parejas, todos, 8))).toEqual([2, 2, 2])
+  })
+
+  it('% personalizados de pareja y sin HCP del comité: toda pareja puede recibir al tercero (su HCP va después, a mano)', () => {
+    const conComite = [grupo('e1', ['1', '2']), grupo('e2', ['3', '4'], 5)]
+    const config = { size: 2, handicap: { modo: 'personalizado', porcentajes: [40, 10] } }
+    expect(conComite.map(capacidadDeLosGrupos('scramble', config, conComite, todos, 5))).toEqual([3, 3])
+  })
+
+  it('un pendiente no cuenta: el grupo con un tercero sin aprobar no es el trío', () => {
+    const grupos = [grupo('e1', ['1', '2', 'pend']), grupo('e2', ['3', '4'])]
+    const cap = capacidadDeLosGrupos('scramble', { size: 2 }, grupos, (id) => id !== 'pend', 5)
+    expect(grupos.map(cap)).toEqual([3, 3])
+  })
+
+  it('foursome, mejor bola y stroke play: igual que antes', () => {
+    expect(capacidadDeLosGrupos('foursome', { size: 2 }, parejas, todos, 7)(parejas[0])).toBe(2)
+    expect(capacidadDeLosGrupos('best_ball', { size: 2 }, parejas, todos, 7)(parejas[0])).toBe(2)
+    expect(capacidadDeLosGrupos('stroke_play', null, parejas, todos, 7)(parejas[0])).toBeNull()
+  })
+})
+
+describe('trioDeLosGrupos (la tarjeta del trío)', () => {
+  const grupo = (id: string, ids: string[], handicap_comite: number | null = null) => ({ id, players: ids.map((player_id) => ({ player_id })), handicap_comite })
+  const todos = () => true
+  const grupos = (comite: number | null = null) => [grupo('e1', ['1', '2']), grupo('e2', ['3', '4']), grupo('e3', ['5', '6', '7'], comite)]
+  const personalizado = { size: 2, handicap: { modo: 'personalizado', porcentajes: [40, 10] } }
+
+  it('oficial: el de 3 es el trío con HCP; las parejas no son trío', () => {
+    const g = grupos()
+    expect(g.map(trioDeLosGrupos('scramble', { size: 2 }, g, todos, 7))).toEqual([null, null, 'con_hcp'])
+  })
+
+  it('personalizado sin HCP a mano: el de 3 es un trío sin HCP (su tarjeta lo dice)', () => {
+    const g = grupos()
+    expect(g.map(trioDeLosGrupos('scramble', personalizado, g, todos, 7))).toEqual([null, null, 'sin_hcp'])
+  })
+
+  it('personalizado con HCP a mano: trío con HCP', () => {
+    const g = grupos(8)
+    expect(trioDeLosGrupos('scramble', personalizado, g, todos, 7)(g[2])).toBe('con_hcp')
+  })
+
+  it('8 aprobados o dos grupos de 3: ninguno es el trío (la tarjeta dice cuántos sobran)', () => {
+    const g = grupos()
+    expect(trioDeLosGrupos('scramble', { size: 2 }, g, todos, 8)(g[2])).toBeNull()
+    const dos = [grupo('e1', ['1', '2', '8']), grupo('e2', ['3', '4', '9'])]
+    expect(dos.map(trioDeLosGrupos('scramble', { size: 2 }, dos, todos, 7))).toEqual([null, null])
+  })
+
+  it('fuera del scramble de parejas, nunca', () => {
+    const g = grupos()
+    expect(trioDeLosGrupos('foursome', { size: 2 }, g, todos, 7)(g[2])).toBeNull()
+  })
+})

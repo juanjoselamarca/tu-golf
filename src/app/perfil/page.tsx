@@ -5,7 +5,7 @@ import { getPageUser } from '@/lib/auth/getPageUser'
 import { fetchProfile, countTournaments, fetchCpi, fetchFedegolfStatus } from '@/lib/data/perfil'
 import { PerfilView } from './components/PerfilView'
 import { loginUrl } from '@/lib/auth/login-url'
-import { PARAM_EDITAR_INDICE, RUTA_EDITAR_INDICE } from '@/lib/rutas'
+import { PARAM_EDITAR_INDICE, RUTA_EDITAR_INDICE, PARAM_VINCULAR_FEDEGOLF, RUTA_VINCULAR_FEDEGOLF } from '@/lib/rutas'
 
 export const metadata: Metadata = { title: 'Perfil — Golfers+' }
 export const dynamic = 'force-dynamic'
@@ -26,8 +26,11 @@ export default async function PerfilPage({
   const supabase = await createClient()
   const user = await getPageUser(supabase)
   // Llegada desde el CTA "Agrega tu índice": abre la edición en el campo del índice.
-  const editarIndice = (await searchParams)[PARAM_EDITAR_INDICE.clave] === PARAM_EDITAR_INDICE.valor
-  if (!user) redirect(loginUrl(editarIndice ? RUTA_EDITAR_INDICE : '/perfil'))
+  const params = await searchParams
+  const editarIndice = params[PARAM_EDITAR_INDICE.clave] === PARAM_EDITAR_INDICE.valor
+  // Llegada desde «Vincular FedeGolf» / «Reconectar» de Mi Golf: abre el formulario de vínculo.
+  const vincularFedegolf = params[PARAM_VINCULAR_FEDEGOLF.clave] === PARAM_VINCULAR_FEDEGOLF.valor
+  if (!user) redirect(loginUrl(editarIndice ? RUTA_EDITAR_INDICE : vincularFedegolf ? RUTA_VINCULAR_FEDEGOLF : '/perfil'))
 
   const [profile, tourneysPlayed, cpiData, fedegolfStatus] = await Promise.all([
     fetchProfile(supabase, user.id),
@@ -51,6 +54,7 @@ export default async function PerfilPage({
       cpiData={cpiData}
       initialFedegolfStatus={fedegolfStatus}
       abrirEdicionIndice={editarIndice}
+      abrirVincularFedegolf={vincularFedegolf}
     />
   )
 }

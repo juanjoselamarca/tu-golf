@@ -62,6 +62,13 @@ describe('TournamentActionsBar · barra a 390 px (LB-32)', () => {
     expect(boton.style.background).toBe('transparent')
   })
 
+  it('con «Confirmar los N sugeridos» en pantalla pasa a secundario: un solo dorado (pantalla 6)', () => {
+    render(<TournamentActionsBar {...props} playersCount={6} iniciarSecundario />)
+    const boton = screen.getByRole('button', { name: 'Revisar e iniciar' })
+    expect(boton.style.background).toBe('transparent')
+    expect(boton.dataset.sinJugadores).toBeUndefined()
+  })
+
   it('en borrador con dos dígitos el botón de iniciar no se parte: no se achica y la secundaria cede el ancho', () => {
     render(<TournamentActionsBar {...props} tournamentStatus="draft" playersCount={48} />)
     const iniciar = screen.getByRole('button', { name: 'Revisar e iniciar' })
@@ -113,5 +120,21 @@ describe('TournamentActionsBar · Cerrar y Reabrir legibles en los dos temas', (
       expect(estilo).toContain('var(--error-bg)')
       expect(estilo).not.toMatch(/fca5a5|rgba\(220/)
     }
+  })
+})
+
+describe('TournamentActionsBar · torneo de un evento', () => {
+  it('con inscripciones abiertas, la acción es «Agregar jugador» (inscribe el comité), no «Compartir link»', () => {
+    const onAgregarJugador = vi.fn()
+    render(<TournamentActionsBar {...props} onAgregarJugador={onAgregarJugador} />)
+    expect(screen.queryByRole('button', { name: 'Compartir link' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar jugador' }))
+    expect(onAgregarJugador).toHaveBeenCalled()
+  })
+
+  it('en borrador sigue «Abrir inscripciones»', () => {
+    render(<TournamentActionsBar {...props} tournamentStatus="draft" onAgregarJugador={vi.fn()} />)
+    expect(screen.getByRole('button', { name: 'Abrir inscripciones' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Agregar jugador' })).toBeNull()
   })
 })

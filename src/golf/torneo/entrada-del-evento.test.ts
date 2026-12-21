@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   entradaDelTorneo, etiquetaAnotar, ofrecerEntrarParaAnotar, type TorneoDeLaEntrada, destinoDirectoDelAnotador,
-  avisoAlQueVinoAAnotar, rutaDelEvento, rutaParaEntrarAAnotar,
+  avisoAlQueVinoAAnotar, rutaDelEvento, rutaParaEntrarAAnotar, volverDelPanelDelTorneo, VOLVER_A_MIS_TORNEOS, TEXTO_ABRIR_INSCRIPCIONES, TOCA_ABRIR_INSCRIPCIONES,
 } from './entrada-del-evento'
 
 // 10-dic-2026 al mediodía en Chile (UTC-3).
@@ -192,7 +192,7 @@ describe('destinoDirectoDelAnotador', () => {
   })
 })
 
-describe('avisoAlQueVinoAAnotar («Soy anotador» → entró → su cuenta no anota nada)', () => {
+describe('avisoAlQueVinoAAnotar («¿Anotas? Ingresa» → entró → su cuenta no anota nada)', () => {
   const iniciado = { nombre: 'Ryder', slug: 'lb-ryder', status: 'in_progress', entrada: { estado: 'en_curso' as const, iniciado: true, panel: null } }
   const porIniciar = { nombre: 'Padre-Hijo', slug: 'lb-padre-hijo', status: 'open', entrada: { estado: 'por_jugar' as const, iniciado: false, panel: null } }
   const cerrado = { nombre: 'Padre-Hijo', slug: 'lb-padre-hijo', status: 'closed', entrada: { estado: 'finalizado' as const, iniciado: false, panel: null } }
@@ -221,7 +221,7 @@ describe('avisoAlQueVinoAAnotar («Soy anotador» → entró → su cuenta no an
   it('los dos por iniciar (link guardado): «todavía» sin nombrar uno solo', () => {
     expect(avisoAlQueVinoAAnotar(true, 'u1', [], [{ ...porIniciar, nombre: 'Ryder' }, porIniciar])).toEqual({ tipo: 'todavia', torneo: null, enJuego: null })
   })
-  it('el organizador (tiene panel) que entra por «Soy anotador»: nada', () => {
+  it('el organizador (tiene panel) que entra por «¿Anotas? Ingresa»: nada', () => {
     expect(avisoAlQueVinoAAnotar(true, 'u1', [], [{ ...iniciado, entrada: { ...iniciado.entrada, panel } }, porIniciar])).toBeNull()
   })
   it('el evento ya terminó (nada por jugar): nada', () => {
@@ -233,10 +233,10 @@ describe('avisoAlQueVinoAAnotar («Soy anotador» → entró → su cuenta no an
   it('vino a anotar y anota alguna tarjeta: nada (ve su «Anotar»)', () => {
     expect(avisoAlQueVinoAAnotar(true, 'u1', [TARJETA, OTRA], [iniciado])).toBeNull()
   })
-  it('sin sesión (abrió un link con ?anotar=1 reenviado): nada, sigue viendo «Soy anotador»', () => {
+  it('sin sesión (abrió un link con ?anotar=1 reenviado): nada, sigue viendo «¿Anotas? Ingresa»', () => {
     expect(avisoAlQueVinoAAnotar(true, null, [], [iniciado])).toBeNull()
   })
-  it('rutas: la portada y la vuelta de «Soy anotador» con el parámetro', () => {
+  it('rutas: la portada y la vuelta de «¿Anotas? Ingresa» con el parámetro', () => {
     expect(rutaDelEvento('lb-open-x')).toBe('/evento/lb-open-x')
     expect(rutaParaEntrarAAnotar('lb-open-x')).toBe('/evento/lb-open-x?anotar=1')
   })
@@ -252,5 +252,53 @@ describe('verEnVivoDeLaFicha: «Ver en vivo» en la ficha pública (UX LB P1)', 
   it('borrador, inscripciones abiertas o sin status: nada', async () => {
     const { verEnVivoDeLaFicha } = await import('./entrada-del-evento')
     for (const status of ['draft', 'open', null]) expect(verEnVivoDeLaFicha({ slug: 'lb-ryder', status })).toBeNull()
+  })
+})
+
+describe('panel del evento y su atajo para iniciar', () => {
+  it('rutaPanelDelEvento: /organizador/evento/<slug>, escapado', async () => {
+    const { rutaPanelDelEvento } = await import('./entrada-del-evento')
+    expect(rutaPanelDelEvento('lb-open-2026-mxdp3lq0')).toBe('/organizador/evento/lb-open-2026-mxdp3lq0')
+    expect(rutaPanelDelEvento('a b')).toBe('/organizador/evento/a%20b')
+  })
+
+  it('rutaParaIniciarElTorneo: el panel del torneo en Preparar con la hoja de inicio pedida', async () => {
+    const { rutaParaIniciarElTorneo, PARAMETRO_ABRIR_INICIO } = await import('./entrada-del-evento')
+    const url = new URL(rutaParaIniciarElTorneo('lb-ryder'), 'https://x.cl')
+    expect(url.pathname).toBe('/organizador/lb-ryder/jugadores')
+    expect(url.searchParams.get('paso')).toBe('preparar')
+    expect(url.searchParams.get(PARAMETRO_ABRIR_INICIO)).toBe('1')
+  })
+})
+
+describe('volverDelPanelDelTorneo', () => {
+  it('en un evento vuelve a su panel; suelto (o sin saberlo), a Mis torneos', () => {
+    expect(volverDelPanelDelTorneo('lb-open-2026')).toEqual({ href: '/organizador/evento/lb-open-2026', texto: 'Panel del evento' })
+    expect(volverDelPanelDelTorneo(null)).toBe(VOLVER_A_MIS_TORNEOS)
+    expect(VOLVER_A_MIS_TORNEOS).toEqual({ href: '/organizador', texto: 'Mis torneos' })
+  })
+})
+
+describe('«Abrir inscripciones»: un solo texto', () => {
+  // Estaba escrito a mano en la barra, el encabezado, la invitación y la ficha: cambiarlo en uno dejaba a los otros
+  // nombrando un botón que ya no existe.
+  it('ningún componente lo vuelve a escribir: todos importan TEXTO_ABRIR_INSCRIPCIONES', async () => {
+    const { readdirSync, readFileSync } = await import('node:fs')
+    const { join } = await import('node:path')
+    const conElTexto: string[] = []
+    const recorrer = (dir: string) => {
+      for (const e of readdirSync(dir, { withFileTypes: true })) {
+        const ruta = join(dir, e.name)
+        if (e.isDirectory()) recorrer(ruta)
+        else if (/\.tsx?$/.test(e.name) && !/\.test\.tsx?$/.test(e.name) && !ruta.endsWith('entrada-del-evento.ts')) {
+          const codigo = readFileSync(ruta, 'utf8').split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n')
+          if (/['">«]\s*Abrir inscripciones/.test(codigo)) conElTexto.push(ruta)
+        }
+      }
+    }
+    recorrer(join(process.cwd(), 'src'))
+    expect(conElTexto).toEqual([])
+    expect(TEXTO_ABRIR_INSCRIPCIONES).toBe('Abrir inscripciones')
+    expect(TOCA_ABRIR_INSCRIPCIONES).toBe('Toca «Abrir inscripciones» abajo.')
   })
 })

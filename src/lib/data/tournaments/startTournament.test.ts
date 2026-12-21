@@ -6,6 +6,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { TEAM_CONFIG_VIEJO_PAREJA_OFICIAL } from '@/lib/draft/team-config-legacy.fixtures'
+import { filaDeLaTarjetaDelInscrito, rondaDeLaTarjetaDelGrupo } from '@/golf/torneo/tarjeta-del-grupo'
 
 vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn(async () => {}) }))
 
@@ -119,8 +120,8 @@ const group = (playerIds: string[], name = 'Grupo 1'): StartGroup => ({
   ronda_libre_id: null,
   players: playerIds.map((pid, i) => ({ id: `gp${i}`, player_id: pid })),
 })
-const tournament = (format: string | null = 'stroke_play', extra: { formato_juego?: string | null; modo_juego?: string | null; hcp_pct?: number | null; team_config?: unknown; hcp_calc_mode?: string | null } = {}) =>
-  ({ format, tees: 'azul', course_name: 'Los Leones', courses: null, hoyo_inicio: 1, ...extra })
+const tournament = (format: string | null = 'stroke_play', extra: { formato_juego?: string | null; modo_juego?: string | null; hcp_pct?: number | null; team_config?: unknown; hcp_calc_mode?: string | null; stableford_points?: unknown } = {}) =>
+  ({ format, tees: 'azul', course_name: 'Los Leones', courses: null, hoyo_inicio: 1, modo_juego: null, hcp_pct: null, ...extra })
 const ronda1 = { courseId: 'c1', holeCount: 18, date: '2026-10-30' }
 
 /**
@@ -159,6 +160,43 @@ describe('materializeGroupScorecard', () => {
       tournament: tournament('stroke_play', { formato_juego, modo_juego }), group: group(['p1', 'p2']), players, ronda1, creatorId: 'org',
     })
     expect(rondaInsertada(db)).toMatchObject({ formato_juego: esperado, modo_juego })
+  })
+
+  it('Stableford con puntos propios: la tarjeta nace con la tabla del torneo; con la oficial no nombra la columna', async () => {
+    const propia = { albatross_or_better: 10, eagle: 7, birdie: 5, par: 3, bogey: 1, double_or_worse: 0 }
+    const players = [player('p1'), player('p2')]
+    const conPropia = fakeDb()
+    await materializeGroupScorecard(conPropia.svc, {
+      tournament: tournament('stableford', { formato_juego: 'stableford', modo_juego: 'neto', stableford_points: { ...propia, extra: 1 } }),
+      group: group(['p1', 'p2']), players, ronda1, creatorId: 'org',
+    })
+    expect(rondaInsertada(conPropia).stableford_points).toEqual(propia)
+    // Oficial (null) o columna ausente en el torneo: la tarjeta NO nombra la columna (una base sin la migración inicia igual).
+    for (const extra of [{ stableford_points: null }, {}]) {
+      const db = fakeDb()
+      await materializeGroupScorecard(db.svc, {
+        tournament: tournament('stableford', { formato_juego: 'stableford', modo_juego: 'neto', ...extra }),
+        group: group(['p1', 'p2']), players, ronda1, creatorId: 'org',
+      })
+      expect(rondaInsertada(db)).not.toHaveProperty('stableford_points')
+    }
+  })
+
+  it('la tarjeta nace con las mismas columnas de hándicap que evalúa el panel (Grupos muestra lo que se juega)', async () => {
+    const db = fakeDb()
+    const t = tournament('match_play', { formato_juego: 'match_play', modo_juego: 'neto', hcp_pct: 85, hcp_calc_mode: 'whs' })
+    const teesDelTorneo = {
+      teesDelTorneo: 'azul',
+      courseTees: [{ id: 'rojo', nombre: 'Rojo', rating: 74.8, slope: 131, yardaje_total: 5400, genero: 'F' }],
+      cartaPorTee: new Map([['rojo', 'c1']]),
+    }
+    const jugadores = [player('p1', { tee_id: 'rojo', genero: 'F' }), player('p2', { handicap_at_registration: null })]
+    await materializeGroupScorecard(db.svc, { tournament: t, group: group(['p1', 'p2']), players: jugadores, ronda1, creatorId: 'org', teesDelTorneo })
+    expect(rondaInsertada(db)).toMatchObject(rondaDeLaTarjetaDelGrupo(t, ronda1))
+    expect(rondaInsertada(db)).toMatchObject({ hcp_pct: 85, holes: 18, hoyo_inicio: 1, course_id: 'c1', tees: 'azul' })
+    const filas = db.ops.filter((o) => o.kind === 'insert' && o.table === 'ronda_libre_jugadores').map((o) => o.payload)
+    expect(filas).toEqual(jugadores.map((p) => expect.objectContaining(filaDeLaTarjetaDelInscrito(p, 'whs', false, teesDelTorneo))))
+    expect(filas[0]).toMatchObject({ tees: 'rojo' })
   })
 
   it('match play: un par juega match; un grupo de 4 anota en tarjeta stroke play plana', async () => {

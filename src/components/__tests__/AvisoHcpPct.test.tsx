@@ -9,8 +9,8 @@ afterEach(cleanup)
 
 describe('AvisoHcpPct', () => {
   it('pinta la etiqueta con el token de texto secundario (contraste AA medido)', () => {
-    render(<AvisoHcpPct etiqueta="Handicap al 85 %" />)
-    const aviso = screen.getByText('Handicap al 85 %')
+    render(<AvisoHcpPct etiqueta="Hándicap al 85 %" />)
+    const aviso = screen.getByText('Hándicap al 85 %')
     expect(aviso.style.color).toBe('var(--text-2)')
   })
 

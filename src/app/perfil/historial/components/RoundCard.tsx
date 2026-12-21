@@ -10,18 +10,20 @@
  */
 'use client'
 
+import { tablaStablefordDeLaFilaHistorica } from '@/golf/formats/tabla-stableford'
 import { useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { formatLabel } from '@/golf/core/rules'
+import { formatoQueSeNombra } from '@/golf/core/rules'
 import { cuentaParaIndice } from '@/golf/formats'
-import { parPerHoleArray } from '@/golf/core/compare'
-import Scorecard, { type ScorecardHole, type ScorecardProps } from '@/components/Scorecard'
+import { vsPar } from '@/golf/core/compare'
+import { parPerHoleArray } from '@/golf/core/holes'
+import Scorecard, { type ScorecardProps } from '@/components/Scorecard'
 import HoleBar from '@/components/HoleBar'
 import { ChevronDown, MoreVertical } from '@/components/icons'
 import { RoundMenu, ConfirmDeleteSheet } from './RoundMenu'
 import { InlineEditScores } from './InlineEditScores'
 import { swatchDeTee } from '@/golf/courses/tee-colors'
-import { computeStats, formatDateShort, formatOv, llevaChipNeto, scoreColor } from '../lib/helpers'
+import { computeStats, formatDateShort, formatOv, llevaChipNeto, scoreColor, tarjetaDelHistorial } from '../lib/helpers'
 import type { HistoricalRound } from '../lib/types'
 
 interface Props {
@@ -60,18 +62,29 @@ export function RoundCard({
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
   const kebabRef = useRef<HTMLButtonElement>(null)
 
-  const holePars = parPerHoleArray(r.par_per_hole, r.scores?.length ?? 0)
-  const stats    = computeStats(r.scores, holePars)
+  // Pares reales de la ronda (validados, sin rellenar hoyos que falten con par 4).
+  const holePars = parPerHoleArray(r.par_per_hole)
+  // Tarjeta hoyo a hoyo (barra y detalle): par por posición de la fuente única, null si no se sabe.
+  const tarjeta = tarjetaDelHistorial(r, cp)
   const dateStr  = formatDateShort(r.played_at)
   const holes    = r.holes_played ?? r.scores?.filter(Boolean).length ?? 18
-  const par      = stats?.holePars ? stats.holePars.reduce((a: number, b: number) => a + b, 0) : (holes <= 9 ? 36 : 72)
 
   // Match Play no se mide por strokes vs par
   const isMatchPlay = r.formato_juego === 'match_play'
+  // El formato que se nombra (stroke play no se dice): `formatoQueSeNombra`, el mismo de la lista de Mi Golf.
+  const formatoNombrado = formatoQueSeNombra(r.formato_juego, r.modo_juego)
   // vsPar solo es válido sobre rondas COMPLETAS
   const playedScores = r.scores?.filter((s: number | null) => s != null).length ?? 0
   const isComplete   = playedScores >= holes && playedScores > 0
-  const ov           = (r.total_gross != null && !isMatchPlay && isComplete) ? r.total_gross - par : null
+  // La fuente del gross es total_gross. Con pares: menos el par de los hoyos jugados. Si no hay
+  // pares, o no cubren todos los hoyos jugados (huecos, pares de 9 en ronda de 18): el par
+  // estándar del recorrido (36 / 72) vía `vsPar`, la fuente del motor. Nunca un par 4 inventado.
+  const parJugado    = (holePars && isComplete) ? computeStats(r.scores, holePars)?.parJugado ?? null : null
+  const ov           = (r.total_gross != null && !isMatchPlay && isComplete)
+    ? (parJugado != null
+        ? r.total_gross - parJugado
+        : vsPar({ total_gross: r.total_gross, holes_played: holes }))
+    : null
   // Color del tee: la tabla única del motor (`swatchDeTee`); gris si no es un color conocido.
   const teeSwatch    = r.tee_color ? swatchDeTee(r.tee_color) ?? { swatch: '#9ca3af' } : null
 
@@ -117,7 +130,7 @@ export function RoundCard({
             <span style={{ fontSize: '14px', fontWeight: 600, color: 'var(--text)', flex: '1 1 auto', minWidth: 0, lineHeight: 1.25, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
               {r.course_name}
             </span>
-            {r.formato_juego && r.formato_juego !== 'stroke_play' && (
+            {formatoNombrado && (
               <span style={{
                 display: 'inline-block',
                 padding: '2px 8px',
@@ -131,7 +144,7 @@ export function RoundCard({
                 marginLeft: '6px',
                 flexShrink: 0,
               }}>
-                {formatLabel(r.formato_juego, r.modo_juego)}
+                {formatoNombrado}
               </span>
             )}
             {llevaChipNeto(r.formato_juego, r.modo_juego) && (
@@ -233,7 +246,7 @@ export function RoundCard({
         <div style={{ padding: '0 16px 8px' }}>
           <HoleBar
             scores={r.scores ?? []}
-            pars={r.par_per_hole ?? (r.course_id && cp ? cp : undefined) ?? {}}
+            pars={tarjeta.paresPorPosicion}
             totalHoles={r.holes_played ?? 18}
             height={5}
             gap={1.5}
@@ -272,33 +285,15 @@ export function RoundCard({
 
       {/* Expanded scorecard */}
       {isOpen && (() => {
-        const parPerHoleRaw = r.par_per_hole ?? {}
-        const coursePars: Record<number, number> = cp ?? {}
-        const getParFor = (n: number): number => {
-          const fromRound = parPerHoleRaw[String(n)] ?? (parPerHoleRaw as Record<number, number>)[n]
-          if (typeof fromRound === 'number') return fromRound
-          return coursePars[n] ?? 4
-        }
-        const totalHoles = r.holes_played ?? 18
-        const scorecardHoles: ScorecardHole[] = Array.from({ length: totalHoles }, (_, i) => ({
-          numero: i + 1,
-          par: getParFor(i + 1),
-          stroke_index: i + 1,
-        }))
-        const scorecardScores: Record<string, number> = Object.fromEntries(
-          (r.scores ?? [])
-            .map((s: number | null, i: number) => [String(i + 1), s] as [string, number | null])
-            .filter((pair): pair is [string, number] => pair[1] != null)
-        )
-
         return (
           <div style={{ padding: '0 0 14px' }} onClick={(e) => e.stopPropagation()}>
             <Scorecard
-              holes={scorecardHoles}
-              scores={scorecardScores}
+              holes={tarjeta.hoyos}
+              scores={tarjeta.golpes}
               courseHandicap={0}
               modo="gross"
               formato={(r.formato_juego as ScorecardProps['formato']) ?? 'stroke_play'}
+              tablaStableford={tablaStablefordDeLaFilaHistorica(r)}
               playerName={undefined}
               courseName={r.course_name}
               date={dateStr}

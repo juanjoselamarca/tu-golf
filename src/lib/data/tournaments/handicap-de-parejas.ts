@@ -28,6 +28,8 @@ export interface HandicapDePareja {
   calculado: number | null
   comite: number | null
   hoyos: 9 | 18
+  /** Hoyo de salida del nueve que se juega (1 o 10) en la escala de 9; null a 18. Nombra el nueve: «Front 9». */
+  hoyoInicio: 1 | 10 | null
 }
 
 /**
@@ -40,6 +42,33 @@ function comoAlIniciar(p: StartPlayer, hcpCalcMode: string | null | undefined): 
 }
 
 /**
+ * La cuenta del motor para un torneo: dado quiénes integran un equipo, el HCP con que jugaría (`completo` de
+ * `handicapsDeEquipoDelGrupo`, con `fetchContextoHcpDeEquipos`: las MISMAS funciones que el inicio). null = no se puede
+ * (falta el contexto de la cancha o un integrante no es un aprobado). Vacía si el formato no tiene HCP de equipo.
+ */
+async function calculoDelTorneo(svc: SupabaseClient, lectura: Extract<LecturaParaIniciar, { ok: true }>) {
+  const { torneo, aprobados } = lectura
+  const formato = resolveFormatoJuego(torneo)
+  if (!isSharedBallFormat(formato)) return null
+  const ronda1 = await fetchRoundPlayConfig(svc, torneo, 1)
+  const contexto = await fetchContextoHcpDeEquipos(svc, torneo, ronda1)
+  const porId = new Map(aprobados.map((p) => [p.id, comoAlIniciar(p, torneo.hcp_calc_mode)]))
+  const handicap = leerHandicapDeEquipo(torneo.team_config)
+  const escala = escalaDelHcpVisible(torneo)
+  return {
+    hoyos: escala.hoyos,
+    hoyoInicio: escala.hoyos === 9 ? escala.hoyoInicio : null,
+    calcular: (ids: readonly string[]): number | null => {
+      const members = ids.map((id) => porId.get(id)).filter((p): p is StartPlayer => p != null)
+      // `completo` es el que se muestra: en una copa de 9 hoyos ya es el de esos 9 (`handicapsDeEquipoDelGrupo`).
+      return contexto && ids.length > 0 && members.length === ids.length
+        ? handicapsDeEquipoDelGrupo({ formato, members, handicap, contexto }).completo
+        : null
+    },
+  }
+}
+
+/**
  * Hándicap calculado y del comité de cada pareja con jugadores, con las MISMAS funciones que el inicio
  * (`fetchContextoHcpDeEquipos` + `handicapsDeEquipoDelGrupo`): lo que ve el comité es lo que jugaría la pareja.
  * Vacío si el formato no tiene hándicap de equipo (best ball, individuales, match play).
@@ -48,25 +77,34 @@ export async function handicapsDeLasParejas(
   svc: SupabaseClient,
   lectura: Extract<LecturaParaIniciar, { ok: true }>,
 ): Promise<HandicapDePareja[]> {
-  const { torneo, aprobados, grupos } = lectura
-  const formato = resolveFormatoJuego(torneo)
-  if (!isSharedBallFormat(formato)) return []
-  const ronda1 = await fetchRoundPlayConfig(svc, torneo, 1)
-  const contexto = await fetchContextoHcpDeEquipos(svc, torneo, ronda1)
-  const porId = new Map(aprobados.map((p) => [p.id, comoAlIniciar(p, torneo.hcp_calc_mode)]))
-  const handicap = leerHandicapDeEquipo(torneo.team_config)
-  const { hoyos } = escalaDelHcpVisible(torneo)
-  return grupos
+  const calculo = await calculoDelTorneo(svc, lectura)
+  if (!calculo) return []
+  const { hoyos, hoyoInicio } = calculo
+  return lectura.grupos
     .filter((g) => g.players.length > 0)
-    .map((g) => {
-      const members = g.players.map((gp) => porId.get(gp.player_id)).filter((p): p is StartPlayer => p != null)
-      const calculado =
-        contexto && members.length === g.players.length
-          ? handicapsDeEquipoDelGrupo({ formato, members, handicap, contexto }).completo
-          : null
-      // `completo` es el que se muestra: en una copa de 9 hoyos ya es el de esos 9 (`handicapsDeEquipoDelGrupo`).
-      return { grupoId: g.id, calculado, comite: g.handicap_comite ?? null, hoyos }
-    })
+    .map((g) => ({ grupoId: g.id, calculado: calculo.calcular(g.players.map((gp) => gp.player_id)), comite: g.handicap_comite ?? null, hoyos, hoyoInicio }))
+}
+
+/** El HCP de un equipo propuesto (pantalla 12): todavía no existe, así que no tiene HCP del comité. */
+export interface HandicapDeEquipoPropuesto {
+  calculado: number | null
+  hoyos: 9 | 18
+  hoyoInicio: 1 | 10 | null
+}
+
+/**
+ * El HCP de los equipos que la app propone antes de crearlos (pantalla 12, «Equipos»): cada equipo es la lista de sus
+ * inscritos. La misma cuenta que `handicapsDeLasParejas` (y que el inicio), en el mismo orden que llegaron. null si el
+ * formato no tiene HCP de equipo (mejor bola: cada uno juega con el suyo).
+ */
+export async function handicapsDeEquiposPropuestos(
+  svc: SupabaseClient,
+  lectura: Extract<LecturaParaIniciar, { ok: true }>,
+  equipos: ReadonlyArray<readonly string[]>,
+): Promise<HandicapDeEquipoPropuesto[] | null> {
+  const calculo = await calculoDelTorneo(svc, lectura)
+  if (!calculo) return null
+  return equipos.map((ids) => ({ calculado: calculo.calcular(ids), hoyos: calculo.hoyos, hoyoInicio: calculo.hoyoInicio }))
 }
 
 export type ResultadoGuardarComite =

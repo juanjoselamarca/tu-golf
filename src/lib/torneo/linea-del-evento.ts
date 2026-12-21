@@ -1,12 +1,11 @@
-// «Los Leones · jueves 10 dic»: la línea bajo el nombre del evento. Fuente única de la portada (/evento/[slug]) y de su
-// imagen para WhatsApp (opengraph-image), para que la vista previa diga lo mismo que la página.
+// «Jueves 10 dic · C.G. Los Leones»: la línea bajo el nombre del evento. Fuente única de la portada (/evento/[slug]), del
+// panel del organizador, de la cabecera del en vivo y de la imagen para WhatsApp (opengraph-image): todos dicen lo mismo.
 import { formatDate } from '@/lib/format'
-import { cleanCourseName } from '@/components/course-selector/nombre-cancha'
 import { mismaFechaDeInicio } from '@/golf/torneo/dos-formatos'
-import { canchaDelTorneo, type EventoDosFormatos } from '@/lib/data/torneos-dos-formatos'
+import { clubDelTorneo, type EventoDosFormatos } from '@/lib/data/torneos-dos-formatos'
 
 export interface LineaDelEvento {
-  /** «Los Leones» (la limpieza del selector de canchas), o null. */
+  /** «C.G. Los Leones»: el club como lo publica FedeGolf, entero; sin club, la cancha limpia. O null. */
   cancha: string | null
   /** «jueves 10 dic» si los dos torneos empiezan el mismo día; con fechas distintas, null (cada torneo lleva la suya). */
   fecha: string | null
@@ -17,11 +16,17 @@ export interface LineaDelEvento {
 export function lineaDelEvento(evento: Pick<EventoDosFormatos, 'primero' | 'segundo'>): LineaDelEvento {
   const mismaFecha = mismaFechaDeInicio(evento.primero.date_start, evento.segundo.date_start)
   const fecha = mismaFecha && evento.primero.date_start ? formatDate(evento.primero.date_start, 'dia-semana') : null
-  const nombreCancha = canchaDelTorneo(evento.primero)
-  return { cancha: nombreCancha ? cleanCourseName(nombreCancha).displayName : null, fecha, mismaFecha }
+  return { cancha: clubDelTorneo(evento.primero), fecha, mismaFecha }
 }
 
-/** «cancha · fecha», sin las partes que no hay. */
+/** «Jueves 10 dic · C.G. Los Leones · …»: día primero, después el club y lo que siga; sin las partes que no hay, con
+ *  mayúscula inicial. */
+export function unirLineaDelEvento(partes: ReadonlyArray<string | null | undefined>): string {
+  const texto = partes.filter(Boolean).join(' · ')
+  return texto ? texto.charAt(0).toLocaleUpperCase('es-CL') + texto.slice(1) : ''
+}
+
+/** La línea de la portada: «día · club». */
 export function textoDeLaLinea(linea: LineaDelEvento): string {
-  return [linea.cancha, linea.fecha].filter(Boolean).join(' · ')
+  return unirLineaDelEvento([linea.fecha, linea.cancha])
 }

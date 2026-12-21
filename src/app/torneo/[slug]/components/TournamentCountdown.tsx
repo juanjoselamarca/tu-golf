@@ -8,6 +8,7 @@
 
 import { diasHastaFecha } from '@/golf/tournament-live-status'
 import { torneoInscribible } from '@/golf/tournament-status'
+import { etiquetaDeDias } from '@/golf/torneo/etiqueta-de-dias'
 
 export interface TournamentCountdownProps {
   dateStart: string | null
@@ -19,11 +20,7 @@ export interface TournamentCountdownProps {
 export function textoCountdown(p: TournamentCountdownProps, ahora: Date): string | null {
   // Mismo predicado que el CTA de inscripción: el countdown acompaña a un torneo inscribible.
   if (!torneoInscribible({ status: p.status, date_start: p.dateStart, date_end: p.dateEnd }, ahora)) return null
-  const dias = diasHastaFecha(p.dateStart, ahora)
-  if (dias == null || dias < 0) return null
-  if (dias === 0) return 'Hoy'
-  if (dias === 1) return 'Mañana'
-  return `Faltan ${dias} días`
+  return etiquetaDeDias(diasHastaFecha(p.dateStart, ahora), 'faltan')
 }
 
 export function TournamentCountdown(props: TournamentCountdownProps) {

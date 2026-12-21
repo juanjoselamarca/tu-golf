@@ -20,6 +20,7 @@
 import { FORMAT_META, type FormatoJuego } from '@/golf/core/rules'
 import { isMatchPlayFormat, isSharedBallFormat, isTeamFormat, KNOWN_FORMAT_KEYS } from '@/golf/formats'
 import { handicapDeEquipo, type TeamHandicapConfig } from '@/golf/formats/team-handicap'
+import { esScrambleDeParejas, indiceDelTrioAceptado, JUGADORES_DEL_TRIO, puedeRecibirAlTercero, type PosibleTrio } from './trio-de-parejas'
 import { JUGADORES_POR_MATCH } from '@/golf/ronda-libre/formato-tarjeta-de-grupo'
 import { jugadoresPorEquipo } from '@/golf/ronda-libre/plantilla-de-jugadores'
 import { hoyosAnotados } from '@/golf/ronda-libre/progreso-de-ronda'
@@ -58,6 +59,21 @@ function rango(format: string | null | undefined): { min: number; max: number } 
 }
 
 /**
+ * Lo que decide el tope de un equipo del torneo además del formato: el tamaño que fijó el organizador
+ * (`tamanoDeEquipoConfigurado`) y, en un scramble de parejas, si el destino puede ser el trío. Con esto, en juego se
+ * exige el mismo máximo que antes de iniciar (`maxJugadoresDelGrupo`); sin él, el del formato.
+ */
+export interface TamanoDeEquipoEnJuego {
+  tamano: number | null
+  trio: PosibleTrio | null
+}
+
+/** El máximo de jugadores del grupo destino: `maxJugadoresDelGrupo` con el tamaño del torneo, o el del formato. */
+function maxDelDestino(format: string, r: { max: number }, t: TamanoDeEquipoEnJuego | null): number {
+  return (t ? maxJugadoresDelGrupo(format, t.tamano, t.trio) : null) ?? r.max
+}
+
+/**
  * Cuántos jugadores caben como máximo en un grupo del torneo: un match es de `JUGADORES_POR_MATCH` (D10) y un equipo,
  * el máximo de su formato (el mismo rango que exige `motivoTamanoDeEquipo` al iniciar). null = sin tope (stroke play).
  * Lo usa el «Agregar jugador» de cada card del panel para no ofrecer a nadie en un grupo lleno.
@@ -65,19 +81,36 @@ function rango(format: string | null | undefined): { min: number; max: number } 
  * `tamanoDelEquipo` (`tournaments.team_config.size`): en un formato de equipos manda el tamaño que eligió el
  * organizador si cae dentro del rango del formato (un scramble de parejas: 2, no el 4 del formato; prueba real 08-dic:
  * la pareja «2/2» seguía ofreciendo un tercero). Sin dato o fuera de rango, el máximo del formato.
+ * `trio` (`PosibleTrio`, trio-de-parejas.ts): en un scramble de parejas con número impar de inscritos, un grupo puede
+ * recibir a un tercero si todavía no hay trío (`puedeRecibirAlTercero`, Juanjo 18-dic). El hándicap no frena el tope:
+ * con % personalizados el HCP del trío se fija a mano después (sumarlo borra el que tuviera la pareja); lo exigen el
+ * inicio (`indiceDelTrioAceptado`) y la tarjeta («falta HCP»).
  */
-export function maxJugadoresDelGrupo(format: string | null | undefined, tamanoDelEquipo?: number | null): number | null {
+export function maxJugadoresDelGrupo(
+  format: string | null | undefined,
+  tamanoDelEquipo?: number | null,
+  trio?: PosibleTrio | null,
+): number | null {
   if (isMatchPlayFormat(format)) return JUGADORES_POR_MATCH
   const r = rango(format)
   if (!r) return null
   const t = tamanoDelEquipo
+  if (trio && puedeRecibirAlTercero(format, t, trio)) return JUGADORES_DEL_TRIO
   return typeof t === 'number' && Number.isInteger(t) && t >= r.min && t <= r.max ? t : r.max
 }
 
 /** Lista de hasta 5 elementos para un mensaje ("A, B, C, D, E y 3 más"). */
 export function listaCorta(items: string[]): string {
-  const extra = items.length > 5 ? ` y ${items.length - 5} más` : ''
-  return items.slice(0, 5).join(', ') + extra
+  const extra = items.length > NOMBRES_EN_LISTA_CORTA ? ` y ${items.length - NOMBRES_EN_LISTA_CORTA} más` : ''
+  return nombradosEnListaCorta(items).join(', ') + extra
+}
+
+/** Cuántos nombres dice `listaCorta`; el resto va como «y N más». */
+export const NOMBRES_EN_LISTA_CORTA = 5
+
+/** Los elementos que `listaCorta` nombra de verdad (en el mismo orden): sirve para saber qué vio el usuario. */
+export function nombradosEnListaCorta<T>(items: readonly T[]): T[] {
+  return items.slice(0, NOMBRES_EN_LISTA_CORTA)
 }
 
 /**
@@ -94,19 +127,30 @@ export function tamanoDeEquipoConfigurado(teamConfig: unknown): number | null {
  * vacío no cuenta. `groups` trae solo a los que compiten (`soloAprobados`). La usa el inicio
  * (`motivoParaNoIniciar`): al iniciar, todos los equipos tienen que estar completos.
  * `tamano` (`tamanoDeEquipoConfigurado`): además, ningún equipo puede pasarse del tamaño que fijó el organizador
- * (3 en un scramble de parejas pasaba porque el formato admite hasta 4; simulación LB Open 08-dic).
+ * (3 en un scramble de parejas pasaba porque el formato admite hasta 4; simulación LB Open 08-dic). Excepción: el trío
+ * de un scramble de parejas (`indiceDelTrioAceptado`, con `handicap` = `leerHandicapDeEquipo(team_config)`).
  */
 export function motivoTamanoDeEquipo(
   format: string | null | undefined,
-  groups: ReadonlyArray<{ name: string; players: ReadonlyArray<unknown> }>,
-  tamano: number | null = null,
+  groups: ReadonlyArray<{ name: string; players: ReadonlyArray<unknown>; handicap_comite?: number | null }>,
+  tamano: number | null,
+  handicap: TeamHandicapConfig | null,
 ): string | null {
   const r = rango(format)
   if (!r) return null
   if (tamano != null && tamano >= r.min && tamano <= r.max) {
-    const pasados = groups.filter((g) => g.players.length > tamano)
+    const todos = groups.filter((g) => g.players.length > tamano)
+    // Scramble de parejas: UN equipo de 3 vale si su hándicap sale del oficial de 3 o del comité (trio-de-parejas.ts).
+    const trio = indiceDelTrioAceptado(format, tamano, handicap, todos)
+    const pasados = todos.filter((_, i) => i !== trio)
     if (pasados.length > 0) {
-      return `${listaCorta(pasados.map((g) => `«${g.name}» tiene ${g.players.length} jugadores`))}; cada equipo es de ${tamano}.`
+      const nombres = listaCorta(pasados.map((g) => `«${g.name}» tiene ${g.players.length} jugadores`))
+      const soloTrios = esScrambleDeParejas(format, tamano) && pasados.every((g) => g.players.length === JUGADORES_DEL_TRIO)
+      if (soloTrios && trio >= 0) return `${nombres}; cada equipo es de ${tamano} y solo uno puede ser de ${JUGADORES_DEL_TRIO}.`
+      if (soloTrios) {
+        return `${nombres} y los % de hándicap del torneo son para parejas: fija su HCP a mano para que juegue de a ${JUGADORES_DEL_TRIO}.`
+      }
+      return `${nombres}; cada equipo es de ${tamano}.`
     }
   }
   const fueraDeRango = groups.filter((g) => g.players.length > 0 && (g.players.length < r.min || g.players.length > r.max))
@@ -403,12 +447,16 @@ const motivo = (codigo: CodigoMotivoColocar, detalle: DetalleDeMotivo = {}): Mot
  * Al colocar, el hándicap de equipo se calcula con los que COMPITEN (`miembros`, sin WD/DQ): esta función, la RPC
  * (`p_equipos`) y `colocarInscrito` (`miembrosQueCompiten`, #814 PR3). `editarHandicapInscrito` conserva la
  * composición del inicio (plan, (f) descartado).
+ *
+ * `tamano`: el tope del destino es `maxJugadoresDelGrupo` (el tamaño del torneo, o el trío de un scramble de parejas),
+ * el mismo que exige el inicio; sin él, el máximo del formato (#1171 P2: en juego topaba en 4 en un scramble de parejas).
  */
 export function motivoParaNoColocar(
   format: string | null,
   op: OperacionEnJuego,
   inscrito: InscritoAColocar,
   handicap: TeamHandicapConfig | null = null,
+  tamano: TamanoDeEquipoEnJuego | null = null,
 ): MotivoNoColocar | null {
   if (!format || !KNOWN_FORMAT_KEYS.includes(format)) {
     return motivo('formato-desconocido')
@@ -481,8 +529,9 @@ export function motivoParaNoColocar(
   if (destino) {
     // Al destino solo llega quien compite o un sin aprobar que se aprueba al colocarlo (D11 ya sacó al WD/DQ).
     const quedan = destino.miembros + 1
-    if (quedan > r.max) {
-      return motivo('equipo-lleno', { actuales: destino.miembros, maximo: r.max })
+    const max = maxDelDestino(format, r, tamano)
+    if (quedan > max) {
+      return motivo('equipo-lleno', { actuales: destino.miembros, maximo: max })
     }
     // Un equipo con golpes que ya está al pie no vuelve al ranking con un jugador nuevo: sus golpes de WD/DQ
     // seguirían contando. D13: un foursome SIN golpes con un WD/DQ sí se completa; la RPC (PR2) saca la fila del
@@ -543,16 +592,21 @@ export interface PoliticaDeColocar {
  * formato RESUELTO del torneo leído de la base (`resolveFormatoJuego`), nunca algo que mande el cliente. null si el
  * formato no se reconoce (la ruta ya lo frenó con `formato-desconocido`).
  */
-export function politicaDeColocar(format: string | null | undefined): PoliticaDeColocar | null {
+export function politicaDeColocar(
+  format: string | null | undefined,
+  tamano: TamanoDeEquipoEnJuego | null = null,
+): PoliticaDeColocar | null {
   if (!format || !KNOWN_FORMAT_KEYS.includes(format)) return null
   const equipo = isTeamFormat(format)
+  const r = equipo ? rango(format) : null
   return {
     formato: format,
     equipo,
     bola_compartida: isSharedBallFormat(format),
     match_play: isMatchPlayFormat(format),
     al_pie_con_retirado: alPieConRetirado(format),
-    jugadores_por_equipo: equipo ? rango(format) : null,
+    // El máximo es el del destino (la RPC lo usa solo para «equipo-lleno»): el mismo que exige `motivoParaNoColocar`.
+    jugadores_por_equipo: r ? { min: r.min, max: maxDelDestino(format, r, tamano) } : null,
     jugadores_por_match: JUGADORES_POR_MATCH,
   }
 }

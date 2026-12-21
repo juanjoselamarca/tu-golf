@@ -3,7 +3,7 @@
 // El pie de la tabla: retirados (WD) y descalificados (DQ), que no compiten por
 // posición (#813). La regla vive en `src/golf/leaderboard/fuera-del-ranking.ts`;
 // acá se lee y se proyecta. Lo usan /torneo/[slug], /en-vivo (y sus rutas
-// cacheables) y /tv: un solo lugar decide qué tarjeta entra al ranking.
+// cacheables): un solo lugar decide qué tarjeta entra al ranking.
 
 import type { DBRondaLibreJugador, WithdrawnEntry } from '@/app/torneo/[slug]/types'
 import type { TournamentLeaderboardContext } from '@/golf/leaderboard/types'
@@ -31,7 +31,7 @@ interface InscritoFueraConNombre {
 }
 
 /**
- * Pie de la tabla del camino LEGACY (y de /tv): el nombre sale de la inscripción
+ * Pie de la tabla del camino LEGACY: el nombre sale de la inscripción
  * (no hay tarjeta) y el pie va sin score. Si la lectura falla se reporta y el pie
  * queda vacío: el board legacy ya excluye a los WD/DQ por su cuenta
  * (`fetchLegacyPlayers`), así que no se rankea a nadie de más.

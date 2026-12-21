@@ -36,7 +36,7 @@ function motor(extra: Partial<Record<string, unknown>> = {}): MotorDeTarjeta {
     jugadores: [{ id: 'a', nombre: 'Agustín Pérez' }, { id: 'b', nombre: 'Cristián Ross' }],
     isMatchPlay: true, matchResult: null, strokesEnHoyo: () => 0, hoyoDadoDe: () => undefined, paso: {}, freno: {}, handicap: {},
     drivesDe: () => null, getPlayerTotal: () => 0, holesWithScores: () => 0, getDotHcp: () => 0, siAllocByHole: {},
-    pendingScoreConfirm: null, hoyosSinAnotar: [], hoyosPorMarcar: [], canFinalize: false, confirmFinalize: false,
+    hoyosSinAnotar: [], hoyosPorMarcar: [], canFinalize: false, confirmFinalize: false,
     showDiscardConfirm: false, confirmarTerminar: false,
     ...extra,
   } as unknown as MotorDeTarjeta
@@ -63,5 +63,17 @@ describe('VistaDelScorerDeGrupo — leyenda del punto dorado (UX LB P1-2)', () =
     expect(screen.getAllByTestId('leyenda-de-golpes')).toHaveLength(1)
     rerender(<VistaDelScorerDeGrupo motor={motor()} />)
     expect(screen.queryByTestId('leyenda-de-golpes')).toBeNull()
+  })
+})
+
+describe('VistaDelScorerDeGrupo — la línea extra se esconde solo con 4 filas (Fable 10-dic P2)', () => {
+  const PASO = { faltaGolpe: () => false, noSeJuega: () => false }
+  const muchas = (c: HTMLElement) => c.querySelector('[data-muchas-filas]')
+  it('con 3 jugadores la lista no lleva data-muchas-filas; con 4 sí', () => {
+    const tres = [{ id: 'a', nombre: 'A' }, { id: 'b', nombre: 'B' }, { id: 'c', nombre: 'C' }]
+    const { container, rerender } = render(<VistaDelScorerDeGrupo motor={motor({ jugadores: tres, paso: PASO })} />)
+    expect(muchas(container)).toBeNull()
+    rerender(<VistaDelScorerDeGrupo motor={motor({ jugadores: [...tres, { id: 'd', nombre: 'D' }], paso: PASO })} />)
+    expect(muchas(container)).not.toBeNull()
   })
 })

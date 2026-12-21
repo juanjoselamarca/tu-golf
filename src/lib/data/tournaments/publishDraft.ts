@@ -26,16 +26,17 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { TournamentConfig } from '@/lib/draft/types'
 import { captureError } from '@/lib/error-tracking'
-import { esTablaAusente, isDataRejection } from '@/lib/data/pg-errors'
+import { esColumnaAusente, esTablaAusente, isDataRejection } from '@/lib/data/pg-errors'
 import { TOURNAMENT_ADMIN_ROLE } from '@/golf/torneo/permissions'
+import { MENSAJE_LLAVE_NO_DISPONIBLE_AL_PUBLICAR, MENSAJE_PUNTOS_PROPIOS_NO_DISPONIBLES } from '@/golf/tournament-config-validator'
 import { fichaVigenteParaGuardar } from '@/lib/data/courses'
 import { mapCategoryForInsert } from './categories'
 import {
   genTournamentCode,
-  genTournamentSlug,
   mapTournamentForInsert,
   type TournamentInsertRow,
 } from './createTournament'
+import { insertarConSlugLimpio } from './slug-torneo'
 import { mapPrizeForInsert } from './prizes'
 import { mapTournamentRoundsForInsert } from './rounds'
 
@@ -75,6 +76,20 @@ export interface PublishDraftMeta {
 }
 
 /**
+ * Inserta la fila del torneo. Si la base todavía no tiene `first_tee_time` (migración 20261218120000 esperando
+ * aprobación), reintenta sin esa columna: el torneo se crea igual y el panel parte de la hora por defecto. Cualquier
+ * otro error se devuelve tal cual (el slug repetido lo maneja `insertarConSlugLimpio`). `stableford_points` NO se
+ * tolera: solo viaja con una tabla propia, y quitarla haría puntuar el torneo con la oficial sin que nadie lo sepa.
+ */
+export async function insertarTorneoTolerante(service: WriterClient, fila: TournamentInsertRow & { id?: string }) {
+  const intento = await service.from('tournaments').insert(fila).select('id, slug').single()
+  if (!esColumnaAusente(intento.error, 'first_tee_time')) return intento
+  void captureError(intento.error, { context: 'publishDraft.first_tee_time_ausente', level: 'warning' })
+  const { first_tee_time: _sinColumna, ...sinPrimeraSalida } = fila
+  return service.from('tournaments').insert(sinPrimeraSalida).select('id, slug').single()
+}
+
+/**
  * Inserta el torneo y sus hijos. Lanza `PublishError` con el paso que falló
  * (`categories: ...`, `tournament_rounds: ...`) después de compensar.
  */
@@ -86,21 +101,27 @@ export async function publishTournamentFromConfig(
   // Un borrador armado antes de «FedeGolf manda» puede traer la ficha manual archivada: cada ronda se publica sobre
   // la ficha vigente (LB-21). Si la lectura falla, queda la que traía.
   config = await conCanchasVigentes(service, config)
-  const slug = meta.slug ?? genTournamentSlug(config.name)
   const code = meta.code ?? genTournamentCode()
 
-  const fila: TournamentInsertRow & { id?: string } = mapTournamentForInsert(config, {
-    organizerId: meta.organizerId,
-    slug,
-    code,
-  })
-  if (meta.tournamentId) fila.id = meta.tournamentId
-  const { data: tour, error: tErr } = await service
-    .from('tournaments')
-    .insert(fila)
-    .select('id, slug')
-    .single()
+  // El slug sale limpio del nombre si está libre; si no, con sufijo (`insertarConSlugLimpio`). Uno inyectado (tests) va tal cual.
+  const insertarCon = (slug: string) => {
+    const fila: TournamentInsertRow & { id?: string } = mapTournamentForInsert(config, {
+      organizerId: meta.organizerId,
+      slug,
+      code,
+    })
+    if (meta.tournamentId) fila.id = meta.tournamentId
+    return insertarTorneoTolerante(service, fila)
+  }
+  const { data: tour, error: tErr } = meta.slug
+    ? await insertarCon(meta.slug)
+    : (await insertarConSlugLimpio(config.name, insertarCon)).resultado
 
+  // Tabla propia sin la columna en la base: `insertarTorneoTolerante` no la quita (puntuaría con la oficial); el
+  // organizador lee por qué en vez del error de PostgREST.
+  if (esColumnaAusente(tErr, 'stableford_points')) throw new PublishError(MENSAJE_PUNTOS_PROPIOS_NO_DISPONIBLES, tErr?.code ?? null)
+  // Lo mismo con la llave: sin la columna, el torneo se jugaría uno contra uno.
+  if (esColumnaAusente(tErr, 'bracket_mode')) throw new PublishError(MENSAJE_LLAVE_NO_DISPONIBLE_AL_PUBLICAR, tErr?.code ?? null)
   if (tErr || !tour) throw new PublishError(tErr?.message || 'Error creando tournament', tErr?.code ?? null)
   const tournamentId = (tour as { id: string; slug: string }).id
   const tournamentSlug = (tour as { id: string; slug: string }).slug

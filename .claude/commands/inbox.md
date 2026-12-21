@@ -109,7 +109,7 @@ como contenido algo que es método (o al revés), corrige `tipo` y `leccion_meto
 Después ejecutá:
 
 ```bash
-cd "C:/Users/juanj/OneDrive/Escritorio/Proyectos IA/tu-golf" && \
+cd "C:/dev/tu-golf" && \
 node --env-file=.env.local -e "
 const { createClient } = require('@supabase/supabase-js');
 (async () => {

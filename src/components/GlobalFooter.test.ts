@@ -1,5 +1,9 @@
-import { describe, expect, it } from 'vitest'
-import { footerVisible } from './GlobalFooter'
+import { createElement } from 'react'
+import { render } from '@testing-library/react'
+import { describe, expect, it, vi } from 'vitest'
+import GlobalFooter, { footerVisible } from './GlobalFooter'
+
+vi.mock('next/navigation', () => ({ usePathname: () => '/' }))
 
 describe('footerVisible', () => {
   it('shows on the public entry and legal pages', () => {
@@ -16,5 +20,12 @@ describe('footerVisible', () => {
     ]) {
       expect(footerVisible(path), path).toBe(false)
     }
+  })
+})
+
+describe('GlobalFooter', () => {
+  it('does not reserve the bottom nav again: body already does (globals.css)', () => {
+    const { container } = render(createElement(GlobalFooter))
+    expect(container.querySelector('footer')?.style.paddingBottom).toBe('')
   })
 })

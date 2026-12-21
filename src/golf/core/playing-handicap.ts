@@ -21,6 +21,15 @@ export type HcpPct = (typeof HCP_PCT_OPCIONES)[number]
 /** Sin elección (y todos los torneos anteriores a la columna): handicap completo. */
 export const HCP_PCT_DEFAULT: HcpPct = 100
 
+/**
+ * El % que la app sugiere para el formato: el que se marca «sugerido» al elegirlo y en el panel. Hoy es 100 en todos
+ * (decisión de producto 23-oct-2026: el default del torneo es el hándicap completo, aunque el Apéndice C de WHS
+ * recomiende 85 % en four-ball stroke play). Recibe el formato para que esa decisión cambie en UN lugar.
+ */
+export function hcpPctSugerido(_formato: FormatoParaHcpPct): HcpPct {
+  return HCP_PCT_DEFAULT
+}
+
 /** ¿Es uno de los porcentajes ofrecidos? Rechaza strings, null y valores intermedios. */
 export function esHcpPctValido(valor: unknown): valor is HcpPct {
   return typeof valor === 'number' && (HCP_PCT_OPCIONES as readonly number[]).includes(valor)
@@ -142,10 +151,10 @@ export function resolverHandicapDeJuego(
   return handicapDeJuego(resolverCourseHandicapSinRedondear(handicapIndex, courseData, roundHoles), hcpPct)
 }
 
-/** Texto visible del porcentaje ("Handicap al 85 %"); null al 100 % (no hay nada que avisar). */
+/** Texto visible del porcentaje ("Hándicap al 85 %"); null al 100 % (no hay nada que avisar). */
 export function etiquetaHcpPct(hcpPct: number | null | undefined): string | null {
   if (hcpPct == null || hcpPct === HCP_PCT_DEFAULT) return null
-  return `Handicap al ${hcpPct} %`
+  return `Hándicap al ${hcpPct} %`
 }
 
 /**
@@ -155,5 +164,5 @@ export function etiquetaHcpPct(hcpPct: number | null | undefined): string | null
  */
 export function avisoHcpPctPorJugar(hcpPct: number | null | undefined): string | null {
   const etiqueta = etiquetaHcpPct(hcpPct)
-  return etiqueta == null ? null : `Se jugará con handicap al ${hcpPct} %`
+  return etiqueta == null ? null : `Se jugará con hándicap al ${hcpPct} %`
 }

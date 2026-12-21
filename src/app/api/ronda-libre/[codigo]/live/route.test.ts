@@ -82,3 +82,27 @@ describe('GET /api/ronda-libre/[codigo]/live — copa en bruto por falla permane
     expect((await res.json()).vista.soloBruto).toBe(false)
   })
 })
+
+// Stableford con puntos propios: la tabla vive en la tarjeta (`rondas_libres.stableford_points`, copiada del torneo al
+// iniciar) y el visor la lee del `ronda` de esta respuesta (`tablaStablefordDeLaRonda`). Si la respuesta la perdiera,
+// el en vivo puntuaría con la oficial mientras el scorer y el board del torneo usan la propia.
+describe('GET /api/ronda-libre/[codigo]/live — Stableford con puntos propios', () => {
+  const PROPIA = { albatross_or_better: 10, eagle: 7, birdie: 5, par: 3, bogey: 1, double_or_worse: 0 }
+  const ronda = (modo: string, stableford_points: unknown) => ({
+    formato_juego: 'stableford', modo_juego: modo, stableford_points,
+    ronda_libre_jugadores: [
+      { id: 'j-juan', user_id: null, handicap: 12, handicap_de_inscripcion: true, scores: { 1: 4 } },
+      { id: 'j-pedro', user_id: null, handicap: 18, handicap_de_inscripcion: true, scores: { 1: 5 } },
+    ],
+  })
+  it.each(['gross', 'neto'])('%s: la tabla de la tarjeta viaja intacta', async (modo) => {
+    extra = { ronda: ronda(modo, PROPIA) }
+    const cuerpo = await (await llamar()).json()
+    expect(cuerpo.ronda.stableford_points).toEqual(PROPIA)
+  })
+  it('la oficial (null) viaja como null: el visor puntúa con la oficial', async () => {
+    extra = { ronda: ronda('neto', null) }
+    const cuerpo = await (await llamar()).json()
+    expect(cuerpo.ronda.stableford_points).toBeNull()
+  })
+})

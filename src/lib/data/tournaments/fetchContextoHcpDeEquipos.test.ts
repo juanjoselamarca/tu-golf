@@ -18,7 +18,7 @@ vi.mock('./leaderboard', () => ({
 
 import { fetchContextoHcpDeEquipos } from './startTournament'
 
-const torneo = { id: 't1', format: null, formato_juego: 'scramble', tees: 'azul', course_name: null, courses: null, hoyo_inicio: 1 }
+const torneo = { id: 't1', format: null, formato_juego: 'scramble', tees: 'azul', course_name: null, courses: null, hoyo_inicio: 1, modo_juego: null, hcp_pct: null }
 const svc = {} as SupabaseClient
 // Cancha de 9 hoyos par 35: 4,4,3,5,4,4,3,4,4.
 const nueveHoyosPar35 = [4, 4, 3, 5, 4, 4, 3, 4, 4].map((par, i) => ({ numero: i + 1, par }))

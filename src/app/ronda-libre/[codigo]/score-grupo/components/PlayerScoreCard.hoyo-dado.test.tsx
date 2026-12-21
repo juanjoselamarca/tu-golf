@@ -5,6 +5,7 @@ import { SCORER_THEME } from '@/components/ronda/scorer-theme'
 import { CONCEDE } from '@/golf/formats/match-play'
 import type { HoleData, Jugador } from '@/types/ronda'
 import type { EstadoHoyoDado } from '@/golf/ronda-libre/hoyo-dado'
+import { TABLA_STABLEFORD_OFICIAL } from '@/golf/core/stableford-score'
 
 afterEach(cleanup)
 
@@ -15,11 +16,11 @@ function tarjeta(estado: EstadoHoyoDado, golpes?: number, extra: { porConfirmar?
   const onTocar = vi.fn()
   const onChange = vi.fn()
   render(
-    <PlayerScoreCard
+    <PlayerScoreCard tablaStableford={TABLA_STABLEFORD_OFICIAL}
       jugador={JUGADOR} playerScores={golpes == null ? {} : { 7: golpes }} currentHole={7} par={4} holeData={HOYO}
       totals={{ gross: 0, vsPar: 0, out: 0, inn: 0, holesPlayed: 0, parJugado: 0 }} played={0} hcp={10} displayHcp={10} dotHcp={0}
       siAllocByHole={{ 7: 1 }} ordenHoyos={[7]} holeDataMap={{ 7: HOYO }} totalHoles={9} modoJuego="neto" formatoJuego="match_play"
-      showNetStableford={false} muestraGolpes={false} pending={false} onChange={onChange} theme={SCORER_THEME} sinValorPorDefecto
+      showNetStableford={false} muestraGolpes={false} onChange={onChange} theme={SCORER_THEME}
       noSeJuega={extra.noSeJuega}
       hoyoDado={extra.sinHoyoDado ? undefined : { estado, onTocar, porConfirmar: extra.porConfirmar, golpesPorReemplazar: extra.golpesPorReemplazar }}
     />,
@@ -36,9 +37,9 @@ describe('PlayerScoreCard — «Gana el hoyo» (hoyo dado, Regla 3.2b)', () => {
     fireEvent.click(chip)
     expect(onTocar).toHaveBeenCalledTimes(1)
   })
-  it('ganó: «✓ Ganó el hoyo» presionado; tocarlo de nuevo deshace', () => {
+  it('ganó: «✓ Ganó» presionado; tocarlo de nuevo deshace', () => {
     const { onTocar } = tarjeta('gano')
-    const chip = screen.getByRole('button', { name: /Ganó el hoyo/ })
+    const chip = screen.getByRole('button', { name: /Ganó/ })
     expect(chip.getAttribute('aria-pressed')).toBe('true')
     fireEvent.click(chip)
     expect(onTocar).toHaveBeenCalledTimes(1)
@@ -67,8 +68,9 @@ describe('PlayerScoreCard — «Gana el hoyo» (hoyo dado, Regla 3.2b)', () => {
     tarjeta('gano', 4)
     expect((screen.getByRole('button', { name: '+' }) as HTMLButtonElement).disabled).toBe(false)
   })
-  it('«No se juega» (match decidido): − y + deshabilitados', () => {
+  it('«No se juega» (match decidido): lo dice bajo el nombre; − y + deshabilitados', () => {
     const { onChange } = tarjeta('libre', undefined, { noSeJuega: true, sinHoyoDado: true })
+    expect(screen.getByText('No se juega')).toBeTruthy()
     const mas = screen.getByRole('button', { name: '+' }) as HTMLButtonElement
     expect(mas.disabled).toBe(true)
     expect((screen.getByRole('button', { name: '−' }) as HTMLButtonElement).disabled).toBe(true)
@@ -81,10 +83,10 @@ describe('PlayerScoreCard — «Gana el hoyo» (hoyo dado, Regla 3.2b)', () => {
     expect(chip.textContent).toBe('Toca otra vez')
     expect(parseInt(chip.style.minHeight, 10)).toBeGreaterThanOrEqual(44)
   })
-  it('golpes del rival por reemplazar (su chip espera el 2º toque): el número se resalta en dorado, sin el aviso de cambiar score', () => {
+  it('golpes del rival por reemplazar (su chip espera el 2º toque): el número se resalta en dorado', () => {
     tarjeta('libre', 5, { golpesPorReemplazar: true })
-    const numero = screen.getByText('5', { selector: 'div' })
-    expect(numero.parentElement?.parentElement?.style.border).toContain('2px solid')
-    expect(screen.queryByText(/Toca otra vez para cambiar el score/)).toBeNull()
+    const numero = screen.getByTestId('numero-de-la-fila')
+    expect(numero.textContent).toBe('5')
+    expect(numero.style.border).toContain('2px solid')
   })
 })

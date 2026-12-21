@@ -40,6 +40,44 @@ export function saveToStorage<T>(key: string, value: T): void {
   }
 }
 
+/** Las canchas recientes del selector (localStorage). */
+export const RECENTS_KEY = 'golfers_recent_courses'
+const MAX_RECENTS = 3
+
+/** La lista de recientes con `entrada` primera (sin repetir club + recorrido) y recortada. */
+export function conReciente(lista: readonly CanchaGuardada[], entrada: CanchaGuardada): CanchaGuardada[] {
+  const otras = lista.filter(r => r.displayName !== entrada.displayName || r.clubId !== entrada.clubId)
+  return [entrada, ...otras].slice(0, MAX_RECENTS)
+}
+
+/**
+ * Guarda como reciente la ficha `id` del catálogo con su hermana de género, como la arma el selector (mismo club y
+ * recorrido).
+ */
+export function recordarCanchaReciente(
+  catalogo: readonly { id: string; nombre: string; fuente?: string | null; fedegolfClubId?: number | null; parTotal?: number | null }[],
+  id: string,
+): void {
+  const ficha = catalogo.find(c => c.id === id)
+  if (!ficha) return
+  const { displayName, clubName } = cleanCourseName(ficha.nombre)
+  const clubId = ficha.fedegolfClubId ?? null
+  const hermanas = catalogo.filter(c => (c.fedegolfClubId ?? null) === clubId && cleanCourseName(c.nombre).displayName === displayName)
+  const varones = hermanas.find(c => !isDamas(c.nombre)) ?? null
+  const damas = hermanas.find(c => isDamas(c.nombre)) ?? null
+  const entrada: CanchaGuardada = {
+    displayName,
+    clubName,
+    clubId,
+    varonesId: varones?.id ?? null,
+    damasId: damas?.id ?? null,
+    varonesParTotal: varones?.parTotal ?? null,
+    damasParTotal: damas?.parTotal ?? null,
+    fuente: ficha.fuente ?? null,
+  }
+  saveToStorage(RECENTS_KEY, conReciente(loadFromStorage<CanchaGuardada[]>(RECENTS_KEY, []), entrada))
+}
+
 const idsDe = (g: CanchaGuardada) => [g.varonesId, g.damasId].filter((id): id is string => !!id)
 
 /** La entrada que arma el selector para la ficha vigente y su hermana de género (misma clave club + recorrido). */

@@ -12,6 +12,7 @@ import { formatLabel } from '@/golf/core/rules'
 import { puntajeDeHoyo, courseHandicapDeScoring } from '@/golf/core/hole-scoring'
 import { HCP_PCT_DEFAULT, hcpPctDelTorneo } from '@/golf/core/playing-handicap'
 import { isStablefordFormat, resolveFormatoJuego } from '@/golf/formats'
+import { tablaStablefordDelTorneo } from '@/golf/formats/tabla-stableford'
 import { normalizedStrokeIndexByHole } from '@/golf/core/stroke-index'
 import { esTarjetaCerrada } from '@/golf/tournament-rounds'
 import { motivoSinScores } from '@/golf/tournament-status'
@@ -484,6 +485,7 @@ export default function PlayerScoringPage() {
                   stablefordPoints = puntajeDeHoyo({
                     gross, par, courseHandicap: courseHcpDe(selectedPlayer), strokeIndex: si,
                     holeCount, formato: tournament, modo: tournament.modo_juego,
+                    tablaStableford: tablaStablefordDelTorneo(tournament),
                   }).puntos
                 }
 

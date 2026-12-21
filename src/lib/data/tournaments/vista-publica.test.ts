@@ -278,7 +278,7 @@ describe('etiquetaDeLaTarjeta (#1037: nunca «bruta» sobre un neto)', () => {
     const conSesion = vistaPublica({ visorConSesion: true, caminoRondaLibre: true, modoJuego: 'neto', formatoJuego: 'match_play' })
     expect(etiquetaDeLaTarjeta(conSesion, 'match_play', 'neto')).toBe('Match Play Neto')
     const suelta = vistaPublica({ visorConSesion: false, caminoRondaLibre: true, modoJuego: 'neto', formatoJuego: 'match_play' })
-    expect(etiquetaDeLaTarjeta(suelta, 'match_play', 'neto')).toBe('Match Play · Clasificación bruta')
+    expect(etiquetaDeLaTarjeta(suelta, 'match_play', 'neto')).toBe('Match Play · Clasificación gross')
     const ph = vistaPublica({ visorConSesion: false, caminoRondaLibre: true, modoJuego: 'neto', formatoJuego: 'scramble', publicaNetoCompleto: true })
     expect(etiquetaDeLaTarjeta(ph, 'scramble', 'neto')).toBe('Scramble Neto')
   })
@@ -287,22 +287,22 @@ describe('etiquetaDeLaTarjeta (#1037: nunca «bruta» sobre un neto)', () => {
 describe('etiquetaDelFormato', () => {
   const sinNeto = vistaPublica({ visorConSesion: false, caminoRondaLibre: true, modoJuego: 'neto', formatoJuego: 'stroke_play' })
   it('sin el neto, una ronda neto dice "<Formato> · Clasificación bruta"', () => {
-    expect(etiquetaDelFormato(sinNeto, 'stroke_play', 'neto')).toBe('Stroke Play · Clasificación bruta')
+    expect(etiquetaDelFormato(sinNeto, 'stroke_play', 'neto')).toBe('Stroke Play · Clasificación gross')
   })
   // P2 Fable B v3 (#954): el match play sin sesión publica el neto del match, pero sus filas individuales van en bruto.
   it('match play neto, con y sin sesión: las filas en bruto no dicen «Match Play Neto»', () => {
     const mp = vistaPublica({ visorConSesion: false, caminoRondaLibre: true, modoJuego: 'neto', formatoJuego: 'match_play', publicaNetoCompleto: true })
     expect(mp.soloBruto).toBe(false)
-    expect(etiquetaDelFormato(mp, 'match_play', 'neto')).toBe('Match Play · Clasificación bruta')
+    expect(etiquetaDelFormato(mp, 'match_play', 'neto')).toBe('Match Play · Clasificación gross')
     const conSesion = vistaPublica({ visorConSesion: true, caminoRondaLibre: true, modoJuego: 'neto', formatoJuego: 'match_play', publicaNetoCompleto: true })
-    expect(etiquetaDelFormato(conSesion, 'match_play', 'neto')).toBe('Match Play · Clasificación bruta')
+    expect(etiquetaDelFormato(conSesion, 'match_play', 'neto')).toBe('Match Play · Clasificación gross')
   })
   // Copa Padre-Hijo sin sesión: la tabla de parejas es neta; el header no puede decir «Clasificación bruta».
   it('bola compartida: el label sigue a la tabla del equipo (neta si se publica, bruta si no)', () => {
     const copa = vistaPublica({ visorConSesion: false, caminoRondaLibre: true, modoJuego: 'neto', formatoJuego: 'scramble', publicaNetoCompleto: true })
     expect(etiquetaDelFormato(copa, 'scramble', 'neto')).toBe('Scramble Neto')
     const suelta = vistaPublica({ visorConSesion: false, caminoRondaLibre: true, modoJuego: 'neto', formatoJuego: 'scramble' })
-    expect(etiquetaDelFormato(suelta, 'scramble', 'neto')).toBe('Scramble · Clasificación bruta')
+    expect(etiquetaDelFormato(suelta, 'scramble', 'neto')).toBe('Scramble · Clasificación gross')
   })
   // QA 18-nov: la Timba no tiene tabla bruta; sus puntos sin sesión ya vienen en la modalidad real.
   it('la Timba dice su modalidad real aunque el visor no tenga el neto', () => {

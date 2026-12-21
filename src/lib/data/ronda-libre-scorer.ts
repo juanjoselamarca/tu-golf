@@ -40,6 +40,7 @@ import type { HoleData, RondaLibre } from '@/types/ronda'
 import { conJugadoresOrdenados } from '@/lib/ronda/orden-jugadores'
 import { fetchHoyosDelHcpVisiblePorTarjeta, hoyosDelHcpVisibleDe, type HoyosDelHcpVisible } from '@/lib/data/tournaments/hcp-visible-de-las-tarjetas'
 import type { Equipo } from '@/app/ronda-libre/[codigo]/types'
+import { leerConColumnaOpcional } from '@/lib/data/pg-errors'
 
 type Client = Pick<SupabaseClient, 'from'>
 
@@ -126,7 +127,7 @@ export async function fetchRondaLibreParaScorer(
 ): Promise<CargaRondaScorer> {
   try {
     // Al vencer el plazo la lectura se cancela de verdad (no queda ocupando la conexión ni contesta tarde).
-    const leer = (columnas: string) => conPlazoCancelable(
+    const leerSolo = (columnas: string) => conPlazoCancelable(
       s => supabase
         .from('rondas_libres')
         .select(columnas)
@@ -136,6 +137,9 @@ export async function fetchRondaLibreParaScorer(
       PLAZO_CARGA_SCORER_MS,
       { signal },
     )
+    // Siempre con la tabla de puntos de la tarjeta (`rondas_libres.stableford_points`, `tablaStablefordDeLaRonda`); una
+    // base sin esa columna relee sin ella y la tarjeta puntúa con la oficial.
+    const leer = (columnas: string) => leerConColumnaOpcional(leerSolo, columnas, 'stableford_points')
     let { data, error } = await leer(conReglasDelJuego ? COLUMNAS_RONDA_SCORER_CON_REGLAS : COLUMNAS_RONDA_SCORER)
     // La base todavía sin la migración del anotador (columna o relación inexistente): se relee sin esas columnas y el
     // scorer sigue como siempre (ronda libre, Timba, skins y torneos sin un anotador). Se reporta: la función queda
@@ -221,7 +225,7 @@ export async function cargarHoyosDelScorer(
     numero: h.numero,
     par: h.par,
     stroke_index: h.stroke_index as number,
-    yardaje: (h as Record<string, unknown>).yardaje_verificado_at
+    yardaje: (h as Record<string, unknown>).yardaje_verificado_at && teeCol
       ? ((h as Record<string, unknown>)[teeCol] as number | null) ?? null
       : null,
     yardajes: (h as Record<string, unknown>).yardaje_verificado_at ? {

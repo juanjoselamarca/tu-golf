@@ -80,7 +80,7 @@ async function elegirAnotadorAntesDeIniciar(p: Page, b: Bitacora) {
   if (heredados < compartidas) b.hallazgo({ sev: 'P1', rol: 'organizador', que: `Un match de la misma salida no tomó solo el anotador ya elegido (${heredados} de ${compartidas})`, evidencia: '35b-ryder-anotador-antes-de-iniciar.png' })
 }
 
-/** Ryder: 6 matches de 2, lado Junior/Senior en el panel (#962), Capitanes vale 2, iniciar. */
+/** Ryder: 6 matches de 2, lado Junior/Senior en el panel (#962), Capitanes vale 2, un capitán por equipo, iniciar. */
 export async function armarRyder(p: Page, b: Bitacora, ev: Evento) {
   await p.goto(ev.ryder)
   await irAPaso(p, 'Grupos')
@@ -104,8 +104,13 @@ export async function armarRyder(p: Page, b: Bitacora, ev: Evento) {
   await p.getByRole('switch', { name: 'Puntaje personalizado' }).click()
   await p.waitForTimeout(1500)
   await p.getByRole('button', { name: 'Capitanes vale 2 puntos' }).click()
-  await p.getByRole('button', { name: 'Capitanes: match de capitanes' }).click()
   await p.waitForTimeout(1500)
+  // Un capitán por equipo (inbox 10-dic): los dos del match de capitanes. La C va solo junto a ellos en el tablero.
+  for (const [lado, clave] of [['Junior', MATCHES[0].junior], ['Senior', MATCHES[0].senior]] as const) {
+    const capitan = p.getByRole('combobox', { name: lado, exact: true })
+    if (await capitan.count()) { await capitan.selectOption({ label: jugador(clave).nombre }); await p.waitForTimeout(800) }
+    else b.hallazgo({ sev: 'P1', rol: 'organizador', que: `No aparece el selector de capitán del equipo ${lado}` })
+  }
   await foto(p, '35-ryder-capitanes-vale-2')
   await elegirAnotadorAntesDeIniciar(p, b)
   await iniciar(p, b, 'ryder')
@@ -123,11 +128,11 @@ export async function jugarMatch(browser: Browser, b: Bitacora, ev: Evento, k: n
   const ctx = await nuevoContexto(browser, b, `anotador-${m.anotador}-ryder`)
   const fotoBase = `5${k}-ryder-${m.id}`
   try {
-    // El primer anotador llega SIN sesión (link → «Soy anotador» → entra → tarjeta); el resto, con la sesión abierta.
+    // El primer anotador llega SIN sesión (link → «¿Anotas? Ingresa» → entra → tarjeta); el resto, con la sesión abierta.
     const sinSesion = k === 0
     if (!sinSesion) { const pag = await ctx.newPage(); await login(pag, email(m.anotador)); await pag.close() }
     const { p, n } = await entrarATarjeta(ctx, b, ev, rol, nombreMatch(k), fotoBase, sinSesion ? { email: email(m.anotador), clave: CLAVE } : undefined)
-    toques.push({ rol, tarea: sinSesion ? 'link → «Soy anotador» → entrar → tarjeta (sin sesión)' : 'link → tarjeta (con sesión)', n })
+    toques.push({ rol, tarea: sinSesion ? 'link → «¿Anotas? Ingresa» → entrar → tarjeta (sin sesión)' : 'link → tarjeta (con sesión)', n })
     const t = TARJETAS_RYDER[m.id]
     const fin = esperado().matches[k].r.hoyosJugados
     const nJ = primerNombre(m.junior), nS = primerNombre(m.senior)

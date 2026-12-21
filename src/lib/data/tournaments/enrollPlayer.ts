@@ -18,10 +18,11 @@
  * que ya autenticó al usuario. NUNCA llamar desde el cliente con la anon key.
  */
 
+import { consultarInscritosAprobados } from './inscritos-aprobados'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { captureError } from '@/lib/error-tracking'
 import { normalizeGender } from '@/golf/courses/gender-variant'
-import { INSCRITO_APROBADO_STATUS, motivoNoInscribible, type MotivoNoInscribible } from '@/golf/tournament-status'
+import { motivoNoInscribible, type MotivoNoInscribible } from '@/golf/tournament-status'
 import type { TorneoConFechas } from '@/golf/tournament-live-status'
 import { inscribeElComite } from '@/golf/torneo/dos-formatos'
 import { esParteDeUnEvento } from '@/lib/data/torneos-dos-formatos'
@@ -123,11 +124,7 @@ export async function tournamentCapacity(
   // Contamos SIEMPRE los inscritos activos, aunque no haya tope: `updateMaxPlayers`
   // usa `approved` para impedir fijar el cupo por debajo de los ya inscritos, y ese
   // caso ocurre justamente cuando el torneo hoy no tiene tope (max_players null).
-  const { count, error: errorCuenta } = await admin
-    .from('players')
-    .select('id', { count: 'exact', head: true })
-    .eq('tournament_id', tournamentId)
-    .eq('status', INSCRITO_APROBADO_STATUS)
+  const { count, error: errorCuenta } = await consultarInscritosAprobados(admin, tournamentId)
   if (errorCuenta) throw errorCuenta
   const approved = count ?? 0
   const full = maxPlayers != null && maxPlayers > 0 && approved >= maxPlayers

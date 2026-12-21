@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { torneoEnVivo, estadoDelTorneo, fechaHoyChile, GRACE_DIAS_TORNEO, fechasAlIniciar, sumarDias, diaDeCierreDelTorneo, fechaDeJuegoDeLaRonda } from './tournament-live-status'
+import { torneoEnVivo, estadoDelTorneo, fechaHoyChile, GRACE_DIAS_TORNEO, fechasAlIniciar, sumarDias, diaDeCierreDelTorneo, fechaDeJuegoDeLaRonda, torneoSeJuegaHoy } from './tournament-live-status'
 
 const HOY = new Date('2026-06-11T15:00:00') // hora local del test
 
@@ -262,5 +262,32 @@ describe('fechaDeJuegoDeLaRonda (played_at del historial)', () => {
   it('sin fechas legibles → hoy en Chile', () => {
     expect(fechaDeJuegoDeLaRonda({ closedAt: null, fechaRonda: null, numeroDeRonda: 1, torneo: { date_start: null } }, new Date('2026-11-18T01:00:00Z'))).toBe('2026-11-17')
     expect(fechaDeJuegoDeLaRonda({ closedAt: 'basura', fechaRonda: null, numeroDeRonda: 1, torneo: { date_start: null } }, martes)).toBe('2026-11-17')
+  })
+})
+
+describe('torneoSeJuegaHoy (feed público: tarjetas del torneo sin el corte de 6 h)', () => {
+  const SABADO = new Date('2026-12-12T13:00:00Z') // 10:00 en Chile
+  const t = (date_start: string | null, date_end: string | null = null, status = 'in_progress') => ({ status, date_start, date_end })
+
+  it('hoy dentro de las fechas y estado que acepta golpes', () => {
+    expect(torneoSeJuegaHoy(t('2026-12-12'), SABADO)).toBe(true)
+    expect(torneoSeJuegaHoy(t('2026-12-12', null, 'active'), SABADO)).toBe(true)
+    expect(torneoSeJuegaHoy(t('2026-12-11', '2026-12-13'), SABADO)).toBe(true)
+  })
+
+  it('otro día, sin fecha o cerrado: no', () => {
+    expect(torneoSeJuegaHoy(t('2026-12-10'), SABADO)).toBe(false)
+    expect(torneoSeJuegaHoy(t('2026-12-13'), SABADO)).toBe(false)
+    expect(torneoSeJuegaHoy(t(null), SABADO)).toBe(false)
+    expect(torneoSeJuegaHoy(t('2026-12-12', null, 'completed'), SABADO)).toBe(false)
+    expect(torneoSeJuegaHoy(t('2026-12-12', null, 'draft'), SABADO)).toBe(false)
+  })
+
+  it('fechas invertidas: el fin es el inicio (como rangoDelTorneo)', () => {
+    expect(torneoSeJuegaHoy(t('2026-12-12', '2026-12-01'), SABADO)).toBe(true)
+  })
+
+  it('a las 23:30 de Chile sigue siendo el día del torneo', () => {
+    expect(torneoSeJuegaHoy(t('2026-12-12'), new Date('2026-12-13T02:30:00Z'))).toBe(true)
   })
 })

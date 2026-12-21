@@ -9,7 +9,7 @@ import { BotonSeRetiro, FilaDelRetirado } from '../RetiroEnLaTarjeta'
 
 /**
  * Las parejas de UNA tarjeta en la pantalla de la salida (diseño v26, ScorerPH): la tarjeta de bola compartida de
- * siempre (`SharedBallTeamCard`, cabecera `salida`), con sus golpes, drives, HCP y retiro, todo al `motor` de su
+ * siempre (`SharedBallTeamCard`), con sus golpes, drives, HCP y retiro, todo al `motor` de su
  * tarjeta. `pie`: «Finalizar …» de esta tarjeta. `detalle`: par / SI propios si difieren en la salida.
  */
 export function ParejasEnJuego({ motor: m, detalle, pie, alTocar, theme }: {
@@ -36,7 +36,6 @@ export function ParejasEnJuego({ motor: m, detalle, pie, alTocar, theme }: {
         return (
           <SharedBallTeamCard
             key={equipo.id}
-            cabecera="salida"
             equipo={equipo}
             formatoJuego={m.formatoJuego}
             modoJuego={m.modoJuego}
@@ -49,13 +48,12 @@ export function ParejasEnJuego({ motor: m, detalle, pie, alTocar, theme }: {
             drives={drives}
             drivesDeshabilitados={m.congelada}
             faltaDrive={m.freno.faltaDriveEnHoyo === hoyo && drives?.driveDelHoyo == null}
-            sinValorPorDefecto={m.paso.sinValorPorDefecto}
             faltaGolpe={m.paso.faltaGolpe(equipo.id)}
             theme={theme}
             onHandicap={llevaHandicapDeClub(equipo, m.modoJuego) && !m.congelada && m.handicap.puedeEscribir(equipo)
               ? () => { alTocar(); m.handicap.abrir(equipo) } : undefined}
             accion={!m.cerrando && !m.congelada && m.retiro.ofrece(equipo.id)
-              ? <BotonSeRetiro etiqueta="Se retiró" nombre={equipo.nombre} disabled={m.retiro.enCurso} onClick={() => { alTocar(); m.retiro.pedir(equipo.id) }} />
+              ? <BotonSeRetiro nombre={equipo.nombre} disabled={m.retiro.enCurso} onClick={() => { alTocar(); m.retiro.pedir(equipo.id) }} />
               : undefined}
           />
         )

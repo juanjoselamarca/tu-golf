@@ -41,7 +41,7 @@ export default function UnirmePage() {
   return (
     <main
       style={{
-        minHeight: '100dvh',
+        flex: '1 0 auto',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',

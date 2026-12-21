@@ -1,7 +1,8 @@
 // Strip compacto hoyo-a-hoyo del match play (estilo Ryder Cup). La vista de espectador de match play es la
 // referencia de Juanjo para vistas de juego: la copa Ryder del torneo la reutiliza con los colores de sus equipos.
-import type { MatchHoleDetail } from '@/golf/formats/match-play'
+import { golpesDeVentajaEnHoyo, type MatchHoleDetail } from '@/golf/formats/match-play'
 import { CasillaDeHoyo, type ColoresDelDuelo } from '../CasillaDeHoyo'
+import { LEYENDA_DEL_PUNTO_DE_GOLPE, PuntoDeGolpe } from '../PuntoDeGolpe'
 
 /** Lo que la vista hoyo a hoyo necesita de cada hoyo del match (el motor da más). */
 export type HoyoDelDuelo = Pick<MatchHoleDetail,
@@ -9,7 +10,8 @@ export type HoyoDelDuelo = Pick<MatchHoleDetail,
 
 /**
  * Match de una copa por equipos: casillas con el color y la letra de cada equipo, los hoyos que faltan vacíos
- * (se ve cuánto queda), un punto dorado bajo los hoyos con golpe y sin encabezado (la fila del match ya lo da).
+ * (se ve cuánto queda), un punto dorado bajo los hoyos con golpe (y, si hay alguno, su leyenda: sin ella el anotador
+ * veía puntos sin explicar al llegar desde Finalizar, simulación LB 9-dic) y sin encabezado (la fila del match ya lo da).
  */
 export interface DueloDeEquipos {
   colores: ColoresDelDuelo
@@ -25,6 +27,16 @@ export function ganadorDelHoyo(h: Pick<HoyoDelDuelo, 'result'>): 'a' | 'b' | nul
   if (h.result === 'won_a' || h.result === 'conceded_b') return 'a'
   if (h.result === 'won_b' || h.result === 'conceded_a') return 'b'
   return null
+}
+
+/**
+ * El lado que recibe los golpes del hoyo, o null. Supone match play INDIVIDUAL (el motor da la diferencia de course
+ * handicaps a uno solo: el otro queda en 0). En un four-ball recibirían los dos lados en el mismo hoyo: si ese formato
+ * llega a esta tira, esto tiene que cambiar (hoy pintaría todo del color de A).
+ */
+function ladoQueRecibe(h: { strokesA: number; strokesB: number }): 'a' | 'b' | null {
+  if (golpesDeVentajaEnHoyo(h) === 0) return null
+  return h.strokesA >= h.strokesB ? 'a' : 'b'
 }
 
 export function MatchStrip({ mr, nombreA, nombreB, equipos }: {
@@ -43,7 +55,10 @@ export function MatchStrip({ mr, nombreA, nombreB, equipos }: {
     const label = ganador === 'a'
       ? equipos?.etiquetas.a ?? firstName[0]?.toUpperCase() ?? 'A'
       : ganador === 'b' ? equipos?.etiquetas.b ?? secondName[0]?.toUpperCase() ?? 'B' : '='
-    const conGolpe = h.strokesA + h.strokesB > 0
+    const ventaja = golpesDeVentajaEnHoyo(h)
+    // En match play solo recibe uno (a la diferencia de course handicaps): el que tiene más golpes en el hoyo.
+    const recibe = ladoQueRecibe(h)
+    const conGolpes = ventaja === 0 ? '' : `${ventaja === 1 ? ' · con golpe' : ` · con ${ventaja} golpes`}${equipos && recibe ? ` para ${equipos.nombres[recibe]}` : ''}`
     const que = !jugado
       ? (h.afterMatchEnd ? 'No se jugó' : 'Por jugar')
       : ganador === 'a' ? `${firstName} gana` : ganador === 'b' ? `${secondName} gana` : 'Empate'
@@ -55,8 +70,9 @@ export function MatchStrip({ mr, nombreA, nombreB, equipos }: {
           etiqueta={label}
           tamano={equipos ? 30 : 28}
           colores={equipos?.colores}
-          golpe={equipos ? conGolpe : undefined}
-          descripcion={`Hoyo ${h.numero} · Par ${h.par} · ${que}${equipos && conGolpe ? ' · con golpe' : ''}`}
+          golpes={equipos ? ventaja : undefined}
+          colorDelGolpe={equipos ? (recibe ? equipos.texto[recibe] : '') : undefined}
+          descripcion={`Hoyo ${h.numero} · Par ${h.par} · ${que}${equipos ? conGolpes : ''}`}
         />
       </div>
     )
@@ -69,6 +85,13 @@ export function MatchStrip({ mr, nombreA, nombreB, equipos }: {
       <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
         {filas.map((fila, i) => (
           <div key={i} style={{ display: 'flex', justifyContent: 'space-between' }}>{fila.map(renderCell)}</div>
+        ))}
+        {(['a', 'b'] as const).filter(l => mr.holes.some(h => ladoQueRecibe(h) === l)).map(l => (
+          // Una línea por lado que recibe: el punto lleva su color, así se sabe de quién es el golpe.
+          <p key={l} data-testid="leyenda-punto-de-golpe" style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', lineHeight: 1.35, color: 'var(--text-2)' }}>
+            <PuntoDeGolpe color={equipos.texto[l]} />
+            {LEYENDA_DEL_PUNTO_DE_GOLPE}: {equipos.nombres[l]}
+          </p>
         ))}
       </div>
     )

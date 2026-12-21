@@ -4,7 +4,6 @@
  * LB-14 (LB Open, 1-dic-2026): ruta PÚBLICA de solo lectura. Sin sesión se pinta la
  * vista del anónimo (`visorConSesion: false`), sin redirigir al login. Un slug
  * inexistente es 404.
- * El Modo TV (/tv) sigue siendo PRO: no es este archivo.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen } from '@testing-library/react'
@@ -14,6 +13,8 @@ const estado = vi.hoisted(() => ({
   row: null as Record<string, unknown> | null,
   evento: null as Record<string, unknown> | null,
   pantallas: [] as unknown[] | Error,
+  /** ¿La tarjeta de `?tarjeta=` es de este torneo y la anota quien mira? (`fetchAnotaLaTarjetaDelTorneo`) */
+  anotaLaFinalizada: true as boolean | Error,
 }))
 
 class Redireccion extends Error {
@@ -48,16 +49,20 @@ vi.mock('./EnVivoDesdeLive', () => ({
   default: ({ slug, matchAbierto }: { slug: string; matchAbierto?: string | null }) => <p>DESDE LIVE {slug}{matchAbierto ? ` match=${matchAbierto}` : ''}</p>,
 }))
 vi.mock('./LiveView', () => ({
-  default: ({ audiencia, conSesion, matchAbierto, siguientePaso }: { audiencia: string; conSesion: boolean; matchAbierto?: string | null; siguientePaso?: { tipo: string; href: string } | null }) => (
+  default: ({ audiencia, conSesion, matchAbierto, siguientePaso, tarjetaRegistrada }: { audiencia: string; conSesion: boolean; matchAbierto?: string | null; siguientePaso?: import('@/lib/torneo/siguiente-del-anotador').SiguientePasoDelAnotador | null; tarjetaRegistrada?: boolean }) => (
     <>
+      {tarjetaRegistrada && <p>REGISTRADA</p>}
       <p>LIVEVIEW {audiencia} {conSesion ? 'con-sesion' : 'anonimo'}{matchAbierto ? ` match=${matchAbierto}` : ''}</p>
-      {siguientePaso && <p>PASO {siguientePaso.tipo} {siguientePaso.href}</p>}
+      {siguientePaso && <p>PASO {siguientePaso.tipo} {siguientePaso.tipo === 'anotar' ? siguientePaso.href : siguientePaso.opciones.map(o => o.href).join(' ')}</p>}
     </>
   ),
 }))
 vi.mock('@/lib/data/torneos-dos-formatos', () => ({ fetchEventoDelEnVivo: vi.fn(async () => estado.evento) }))
 vi.mock('@/lib/data/tournaments/pantallas-del-anotador', () => ({
   fetchPantallasQueAnotaEnElEvento: vi.fn(async () => { if (estado.pantallas instanceof Error) throw estado.pantallas; return estado.pantallas }),
+}))
+vi.mock('@/lib/data/tournaments/tarjetas-que-anoto', () => ({
+  fetchAnotaLaTarjetaDelTorneo: vi.fn(async () => { if (estado.anotaLaFinalizada instanceof Error) throw estado.anotaLaFinalizada; return estado.anotaLaFinalizada }),
 }))
 
 import { armarTorneoEnVivo, fetchTorneoEnVivoRow } from '@/lib/data/tournaments/en-vivo'
@@ -75,6 +80,7 @@ beforeEach(() => {
   estado.row = { id: 't1', slug: 'copa-verano', organizer_id: 'org-1' }
   estado.evento = null
   estado.pantallas = []
+  estado.anotaLaFinalizada = true
   accessDb = { owners: { t1: 'org-1' }, members: [{ tournament_id: 't1', user_id: 'u-admin', role: 'admin' }] }
   vi.mocked(fetchTorneoEnVivoRow).mockClear()
 })
@@ -178,14 +184,61 @@ describe('/torneo/[slug]/en-vivo — el anotador de un evento (simulación LB Op
     estado.pantallas = [PH]
     await pintar('copa-verano', { tarjeta: 'ABC123' })
     expect(screen.getByText('PASO anotar /ronda-libre/PH3/score-grupo')).toBeTruthy()
+    expect(screen.getByText('REGISTRADA')).toBeTruthy()
   })
 
-  it('tras finalizar la última: «Volver al evento», aunque sus tarjetas no se puedan leer', async () => {
+  it('anota solo el Padre-Hijo y mira el Ryder: sin «Anotar» (Juanjo 11-dic), tampoco con un ?tarjeta= ajeno a este torneo', async () => {
+    estado.user = { id: 'u-anotador' }
+    estado.evento = EVENTO
+    estado.pantallas = [PH]
+    await pintar('copa-verano', {})
+    expect(screen.queryByText(/^PASO/)).toBeNull()
+    document.body.innerHTML = ''
+    estado.anotaLaFinalizada = false
+    await pintar('copa-verano', { tarjeta: 'PH0003' })
+    expect(screen.queryByText(/^PASO/)).toBeNull()
+  })
+
+  it('si falla solo la verificación de ?tarjeta=, sigue su «Anotar» de este torneo (y se reporta)', async () => {
+    estado.user = { id: 'u-anotador' }
+    estado.evento = EVENTO
+    estado.pantallas = [PH]
+    estado.anotaLaFinalizada = new Error('timeout')
+    estado.row = { id: 't2', slug: 'lb-ph', organizer_id: 'org-1' }
+    await pintar('lb-ph', { tarjeta: 'PH0002' })
+    expect(screen.getByText('PASO anotar /ronda-libre/PH3/score-grupo')).toBeTruthy()
+    expect(captureError).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ context: 'torneo.en-vivo.acaba-de-finalizar' }))
+  })
+
+  it('anota en el torneo que mira: su tarjeta, sin venir de finalizar', async () => {
+    estado.user = { id: 'u-anotador' }
+    estado.evento = EVENTO
+    estado.pantallas = [PH]
+    estado.row = { id: 't2', slug: 'lb-ph', organizer_id: 'org-1' }
+    await pintar('lb-ph', {})
+    expect(screen.getByText('PASO anotar /ronda-libre/PH3/score-grupo')).toBeTruthy()
+  })
+
+  it('«quedó registrada» solo para quien llega de finalizar con sesión (también sin evento); nunca al anónimo ni sin ?tarjeta', async () => {
+    estado.user = { id: 'u-anotador' }
+    estado.evento = null
+    await pintar('copa-verano', { tarjeta: 'ABC123' })
+    expect(screen.getByText('REGISTRADA')).toBeTruthy()
+    document.body.innerHTML = ''
+    await pintar('copa-verano', {})
+    expect(screen.queryByText('REGISTRADA')).toBeNull()
+    document.body.innerHTML = ''
+    estado.user = null
+    await pintar('copa-verano', { tarjeta: 'ABC123' })
+    expect(screen.queryByText('REGISTRADA')).toBeNull()
+  })
+
+  it('tras finalizar la última (o sin poder leer sus tarjetas): sin paso; la vuelta al evento es la de la cabecera', async () => {
     estado.user = { id: 'u-anotador' }
     estado.evento = EVENTO
     estado.pantallas = new Error('base caída')
     await pintar('copa-verano', { tarjeta: 'ABC123' })
-    expect(screen.getByText('PASO volver /evento/lb-open')).toBeTruthy()
+    expect(screen.queryByText(/^PASO/)).toBeNull()
     expect(captureError).toHaveBeenCalled()
   })
 

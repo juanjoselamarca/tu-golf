@@ -31,7 +31,7 @@ export default defineConfig({
     // Proyecto anónimo — NO carga storageState. Tests smoke públicos.
     {
       name: 'mobile-chromium',
-      testMatch: ['smoke.spec.ts', 'smoke-public-pages.spec.ts', 'rondas-existentes.spec.ts', 'guest-flow-wednesday.spec.ts', 'leaderboard-envivo.spec.ts', 'paywall-planes.spec.ts', 'torneo-pagina-publica.spec.ts', 'torneo-tv-paywall.spec.ts', 'envivo-api-data.spec.ts', 'torneo-equipos-leaderboard.spec.ts', 'tarjeta-publica-anonimo.spec.ts'],
+      testMatch: ['smoke.spec.ts', 'smoke-public-pages.spec.ts', 'rondas-existentes.spec.ts', 'guest-flow-wednesday.spec.ts', 'leaderboard-envivo.spec.ts', 'paywall-planes.spec.ts', 'torneo-pagina-publica.spec.ts', 'torneo-en-vivo-anonimo-y-link-tv.spec.ts', 'envivo-api-data.spec.ts', 'torneo-equipos-leaderboard.spec.ts', 'tarjeta-publica-anonimo.spec.ts'],
       use: {
         ...devices['Pixel 5'],
       },
@@ -40,11 +40,23 @@ export default defineConfig({
     {
       name: 'mobile-chromium-auth',
       testMatch: [
+        'captura-portada-evento-b.spec.ts',
+        'captura-revisar.spec.ts',
+        'captura-panel-v4.spec.ts',
+        'captura-tee-sugerido.spec.ts',
+        'captura-invitacion-v4.spec.ts',
+        'captura-crear-v4.spec.ts',
+        'captura-ver-ejemplo.spec.ts',
+        'en-vivo-thru-cabe.spec.ts',
+        'captura-traer-inscritos.spec.ts',
+        'torneo-matches-propuestos.spec.ts',
         'authenticated-flow.spec.ts',
         'ronda-flow.spec.ts',
         'ronda-scoring.spec.ts',
         'score-grupo-finalize-missing.spec.ts',
         'scorer-smoke.spec.ts',
+        'crear-torneo-toques.spec.ts',
+        'capturas-tema-oscuro.spec.ts',
         'organizar-campeonato-flow.spec.ts',
         'organizar-campeonato-asistente.spec.ts',
         'organizar-campeonato-formato-cambia.spec.ts',
@@ -73,12 +85,17 @@ export default defineConfig({
         'torneo-anotar-mi-score.spec.ts',
         'torneo-iniciar-match-play-scramble.spec.ts',
         'panel-hcp-pareja.spec.ts',
+        'torneo-trio-scramble-parejas.spec.ts',
+        'torneo-equipos-propuestos.spec.ts',
         'torneo-cerrar-match-play-scramble.spec.ts',
+        'torneo-ficha-cerrada-copa-y-scramble.spec.ts',
+        'torneo-ficha-cerrada-copa-empatada.spec.ts',
         'torneo-en-vivo-copa-y-scramble.spec.ts',
         'torneo-anotar-desde-la-tarjeta.spec.ts',
         'torneo-salida-copa-dos-matches.spec.ts',
         'torneo-salida-parejas-scramble.spec.ts',
         'torneo-copa-hoyo-dado.spec.ts',
+        'evento-portada-dos-formatos.spec.ts',
         'import-fotos-lotes.spec.ts',
         'envivo-feed-render.spec.ts',
         'torneo-empates-t10.spec.ts',
@@ -88,7 +105,7 @@ export default defineConfig({
         'import-garmin-zip-flow.spec.ts',
         'torneo-score-sin-empezar.spec.ts',
         'organizador-scoring-estado.spec.ts',
-        'dashboard-rondas-recientes.spec.ts',
+        'mi-golf-pestanas.spec.ts',
         'torneo-live-api.spec.ts',
         'ronda-libre-equipos-leaderboard.spec.ts',
         'scorer-match-play.spec.ts',
@@ -96,13 +113,26 @@ export default defineConfig({
         'torneo-invitado-join-claim.spec.ts',
         'organizador-hoja-salida.spec.ts',
         'ronda-libre-neto-leaderboard.spec.ts',
+        'ronda-libre-skins-resultado.spec.ts',
         'ronda-libre-best-ball-neto.spec.ts',
         'ronda-libre-foursome-neto.spec.ts',
         'scramble-un-celular-por-equipo.spec.ts',
         'scramble-equipo-liberado-sin-senal.spec.ts',
         'scramble-drive-obligatorio.spec.ts',
         'torneo-invitado-recuperar-tarjeta.spec.ts',
+        'torneo-stableford-puntos-propios.spec.ts',
       ],
+      use: {
+        ...devices['Pixel 5'],
+        storageState: 'e2e/.auth/user.json',
+      },
+    },
+    // Crear torneo de punta a punta (16-dic-2026): solo corre si se lo nombra (`--project=crear-torneo-punta`), en su
+    // propio proceso de `e2e-local.mjs`. Crea hasta 3 torneos con el usuario e2e y el límite de crear torneo (5 por hora,
+    // en memoria del servidor) ya lo gasta entero `crear-torneo-toques` en `mobile-chromium-auth`.
+    {
+      name: 'crear-torneo-punta',
+      testMatch: ['crear-torneo-de-punta-a-punta.spec.ts'],
       use: {
         ...devices['Pixel 5'],
         storageState: 'e2e/.auth/user.json',
@@ -112,7 +142,7 @@ export default defineConfig({
     // Crea sus propias cuentas y contextos (organizador, anotadores, espectadores), sin el storageState del e2e.
     {
       name: 'simulacion-lb',
-      testMatch: ['simulacion-lb-open.spec.ts', 'simulacion-lb-dia-dificil.spec.ts', 'simulacion-lb-inscripcion.spec.ts', 'simulacion-lb-tanda1-panel.spec.ts'],
+      testMatch: ['simulacion-lb-open.spec.ts', 'simulacion-lb-dia-dificil.spec.ts', 'simulacion-lb-inscripcion.spec.ts', 'simulacion-lb-tanda1-panel.spec.ts', 'simulacion-lb-perfiles.spec.ts'],
       timeout: 60 * 60_000,
       use: {
         ...devices['Pixel 5'],

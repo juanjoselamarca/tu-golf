@@ -6,8 +6,10 @@
  * - `fetchTorneoDeLaTarjeta`: ¿esta ronda es la tarjeta de un grupo de torneo? El scorer lo necesita para dos cosas:
  *   el paso de hoyo sin valor por defecto (`usePasoDeHoyo`, LB-16) y la pestaña Leaderboard con TODAS las parejas del
  *   torneo, leída de `/live` igual que el espectador (LB-15).
- * - `fetchTarjetasQueAnoto`: «Tus tarjetas» de Mi Golf, las rondas en curso donde `admin_user_id` = yo (el anotador
- *   único de #941). Cruza torneos: el 10-dic el anotador del Ryder (1-9) pasa al Padre-Hijo (10-18) desde la misma lista.
+ * - `fetchTarjetasQueAnoto`: las rondas en curso donde `admin_user_id` = yo (el anotador único de #941). La leen la
+ *   portada y el en vivo del evento (`fetchPantallasQueAnotaEnElEvento`): cruza torneos, el 10-dic el anotador del Ryder
+ *   (1-9) pasa al Padre-Hijo (10-18). Mi Golf decide su franja con sus propias rondas en juego y la misma regla
+ *   (`tarjetaQueLeToca`).
  *
  * El vínculo ronda ↔ torneo es `tournament_groups.ronda_libre_id` (lo escribe `materializeGroupScorecard`).
  */
@@ -253,14 +255,16 @@ type FilaDeLaSalida = {
   tournament_id: string
   rondas_libres: FilaRondaDeLaSalida | FilaRondaDeLaSalida[] | null
 }
-type FilaRondaDeLaSalida = { id: string; codigo: string; estado: string | null; hoyo_inicio: number | null; holes: number | null }
+type FilaRondaDeLaSalida = { id: string; codigo: string; estado: string | null; hoyo_inicio: number | null; holes: number | null; formato_juego: string | null }
 
-const COLUMNAS_DE_LA_SALIDA = 'id, name, tee_time, tournament_id, rondas_libres!inner(id, codigo, estado, hoyo_inicio, holes)'
+const COLUMNAS_DE_LA_SALIDA = 'id, name, tee_time, tournament_id, rondas_libres!inner(id, codigo, estado, hoyo_inicio, holes, formato_juego)'
 
 /**
  * Las tarjetas que `userId` anota (`filtroQuienAnota`, en cualquier estado) en la salida de la tarjeta `rondaId`: la suya
  * y las de los grupos que salen con ella y juegan los mismos hoyos (`seAnotanJuntas`), en el orden de salida
- * (`sort_order`). Sin hora de salida, solo la propia. Vacío si `rondaId` no es una tarjeta de grupo que anota
+ * (`sort_order`). Solo las del mismo formato de juego que la propia: en una copa, el grupo que no es un par (jugador
+ * suelto, tarjeta stroke play) se anota en el scorer de siempre, no en la pantalla de los matches (que muestra dos
+ * jugadores por tarjeta y no ofrece retiro). Sin hora de salida, solo la propia. Vacío si `rondaId` no es una tarjeta de grupo que anota
  * `userId`. Un error de la base se propaga (quien la usa cae a la tarjeta sola).
  */
 export async function fetchTarjetasDeMiSalida(supabase: Lector, userId: string, rondaId: string): Promise<TarjetaDeMiSalida[]> {
@@ -295,13 +299,34 @@ export async function fetchTarjetasDeMiSalida(supabase: Lector, userId: string, 
     return r ? { teeTime: f.tee_time, hoyoInicio: r.hoyo_inicio, holes: r.holes } : null
   }
   const delAncla = deLaSalida(ancla)
+  const formatoDelAncla = rondaDe(ancla)?.formato_juego ?? null
   const filas = ((salida ?? []) as unknown as FilaDeLaSalida[]).filter((f) => {
+    if (f.id === ancla.id) return true
     const d = deLaSalida(f)
-    return f.id === ancla.id || (d != null && delAncla != null && seAnotanJuntas(delAncla, d))
+    return d != null && delAncla != null && seAnotanJuntas(delAncla, d) && (rondaDe(f)?.formato_juego ?? null) === formatoDelAncla
   })
   const tarjetas = filas.map(comoTarjeta).filter((t): t is TarjetaDeMiSalida => t != null)
   // La propia siempre está (la segunda lectura podría no traerla si cambió entre medio).
   return tarjetas.some((t) => t.rondaId === rondaId) ? tarjetas : unaSola
+}
+
+/**
+ * ¿`codigo` es una tarjeta de grupo del torneo `torneoId` que anota `userId` (`filtroQuienAnota`, en cualquier estado)?
+ * El en vivo lo pregunta al volver de finalizar (`?tarjeta=<código>` en la URL): solo entonces le ofrece al anotador su
+ * siguiente tarjeta de OTRO torneo del evento (`siguientePasoDelAnotador`). La URL sola no basta: un enlace copiado con
+ * el código haría aparecer «Anotar» a un anotador que en este torneo no anota. Un error de la base se propaga.
+ */
+export async function fetchAnotaLaTarjetaDelTorneo(supabase: Lector, userId: string, codigo: string, torneoId: string): Promise<boolean> {
+  const quienAnota = Object.fromEntries(Object.entries(filtroQuienAnota(userId)).map(([c, v]) => [`rondas_libres.${c}`, v]))
+  const { data, error } = await supabase
+    .from('tournament_groups')
+    .select('id, rondas_libres!inner(id)')
+    .eq('tournament_id', torneoId)
+    .eq('rondas_libres.codigo', codigo)
+    .match(quienAnota)
+    .limit(1)
+  if (error) throw error
+  return (data ?? []).length > 0
 }
 
 /** Tope de tarjetas que se listan: un anotador del LB Open tiene 2; más que esto es basura vieja. */

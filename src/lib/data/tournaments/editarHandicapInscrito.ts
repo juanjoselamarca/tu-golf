@@ -54,6 +54,11 @@ export interface TorneoParaEditar extends StartTournamentInfo {
   hole_count: number | null
   date_start: string | null
   total_rounds: number | null
+  /**
+   * `tournaments.bracket_mode` (`juegaConLlave`), si quien leyó el torneo lo pidió (`leerTorneoParaColocar`): null =
+   * sin llave o la base sin la columna; undefined = no se leyó.
+   */
+  bracket_mode?: string | null
   courses: {
     nombre?: string
     slope_rating: number | null

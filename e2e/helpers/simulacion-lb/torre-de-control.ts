@@ -6,7 +6,8 @@ import { irAPaso } from './comun'
 import { RONDA_EN_CURSO } from '@/golf/ronda-libre/estado-ronda'
 
 /** Lo que puede decir el estado de una salida en la torre de control (`textoDelEstadoDeLaSalida`). */
-const ESTADO_VALIDO = /^(Terminada|Sin partir|tras \d+|(Sin anotar|Sin partir) · \d+ (min|h)( \d+ min)?)$/
+// «Falta finalizar»: jugada entera sin cerrar (`estadoDeLaSalida`, 08-dic): el comité la finaliza desde la torre.
+const ESTADO_VALIDO = /^(Terminada|Falta finalizar|Sin partir|tras \d+|(Sin anotar|Sin partir) · \d+ (min|h)( \d+ min)?)$/
 /** Minutos que se simulan sin anotar en la tarjeta elegida (el juego simulado dura pocos minutos: no llega a 20). */
 const MINUTOS_SIMULADOS = 25
 /**
@@ -118,7 +119,8 @@ async function revisar(p: Page, b: Bitacora, k: 'ryder' | 'ph', modo: string) {
   await p.waitForTimeout(500)
   await foto(p, nombre)
   const estados = (await p.getByTestId('torre-estado').allInnerTexts()).map((e) => e.trim())
-  const bajadas = await p.getByTestId('torre-bajada').allInnerTexts()
+  // Desde c58eab17d cada salida dice quién juega cada match (`torre-jugador`), no una «bajada» de texto.
+  const bajadas = await salidas.evaluateAll((lis) => lis.map((li) => [...li.querySelectorAll('[data-testid="torre-jugador"]')].map((j) => (j.textContent ?? '').trim()).join(' · ')))
   b.log(`torre ${k} ${modo}: ${estados.length} salidas → ${JSON.stringify(estados)} · bajadas ${JSON.stringify(bajadas)}`)
   const invalidos = estados.filter((e) => !ESTADO_VALIDO.test(e))
   if (invalidos.length) b.hallazgo({ sev: 'P1', rol: 'organizador', que: `torre ${k}: estados de salida inesperados ${JSON.stringify(invalidos)}`, evidencia: `${nombre}.png` })

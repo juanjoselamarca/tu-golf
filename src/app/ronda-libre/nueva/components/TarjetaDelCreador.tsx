@@ -61,7 +61,7 @@ export function TarjetaDelCreador(props: Props) {
         />
         <SelectorDeTeeDelJugador
           tees={props.tees}
-          valor={props.teeGlobal}
+          valor={props.teeGlobal || null}
           onElegir={props.onTeeGlobal}
           etiquetaAccesible="Tu tee de salida"
         />

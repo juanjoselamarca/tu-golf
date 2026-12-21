@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
+  NOMBRE_DEL_NUEVE,
+  NUEVES,
   mismaFechaDeInicio,
   bajadaDelTorneo,
   botonAbierto,
@@ -18,15 +20,27 @@ import {
 
 const base: TorneoDeLaPortada = {
   id: 't1', slug: 'ryder', name: 'Ryder', status: 'open',
-  formato_juego: 'match_play', modo_juego: 'neto', hole_count: 9, hoyo_inicio: 1,
+  formato_juego: 'match_play', format: null, modo_juego: 'neto', hole_count: 9, hoyo_inicio: 1,
 }
 
 describe('etiquetaDeLosHoyos', () => {
   it('9 por el 1 = Hoyos 1-9; 9 por el 10 en scramble = Hoyos 10-18; 18 = 18 hoyos', () => {
     expect(etiquetaDeLosHoyos(base)).toBe('Hoyos 1-9')
-    expect(etiquetaDeLosHoyos({ hole_count: 9, hoyo_inicio: 10, formato_juego: 'scramble' })).toBe('Hoyos 10-18')
-    expect(etiquetaDeLosHoyos({ hole_count: 18, hoyo_inicio: 10, formato_juego: 'scramble' })).toBe('18 hoyos')
-    expect(etiquetaDeLosHoyos({ hole_count: null, hoyo_inicio: null, formato_juego: null })).toBe('18 hoyos')
+    expect(etiquetaDeLosHoyos({ hole_count: 9, hoyo_inicio: 10, formato_juego: 'scramble' , format: null })).toBe('Hoyos 10-18')
+    expect(etiquetaDeLosHoyos({ hole_count: 18, hoyo_inicio: 10, formato_juego: 'scramble' , format: null })).toBe('18 hoyos')
+    expect(etiquetaDeLosHoyos({ hole_count: null, hoyo_inicio: null, formato_juego: null , format: null })).toBe('18 hoyos')
+    // Formato resuelto: scramble guardado solo en `format` (formato_juego null) sale por el 10; stroke play no puede.
+    expect(etiquetaDeLosHoyos({ hole_count: 9, hoyo_inicio: 10, formato_juego: null, format: 'scramble' })).toBe('Hoyos 10-18')
+    expect(etiquetaDeLosHoyos({ hole_count: 9, hoyo_inicio: 10, formato_juego: null, format: 'stroke_play' })).toBe('Hoyos 1-9')
+  })
+  it('con la jerga de la cancha: Front 9 · Out / Back 9 · In, y un 10 que no se puede jugar dice el Front', () => {
+    expect(etiquetaDeLosHoyos(base, 'jerga')).toBe('Front 9 · Out')
+    expect(etiquetaDeLosHoyos({ hole_count: 9, hoyo_inicio: 10, formato_juego: 'scramble', format: null }, 'jerga')).toBe('Back 9 · In')
+    expect(etiquetaDeLosHoyos({ hole_count: 9, hoyo_inicio: 10, formato_juego: 'match_play', format: null }, 'jerga')).toBe('Front 9 · Out')
+    expect(etiquetaDeLosHoyos({ hole_count: 18, hoyo_inicio: 1, formato_juego: null, format: null }, 'jerga')).toBe('18 hoyos')
+  })
+  it('el nombre de cada nueve sale de la misma tabla que el rótulo', () => {
+    expect(NOMBRE_DEL_NUEVE).toEqual({ 1: NUEVES[1].jerga, 10: NUEVES[10].jerga })
   })
 })
 

@@ -5,7 +5,7 @@
  * Cobertura previa: 0%.
  */
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest'
-import { formatDate, parseInputDate, formatRelativeTime, fechaDeCalendario, haceCuanto } from './format'
+import { formatDate, parseInputDate, formatRelativeTime, fechaDeCalendario, haceCuanto, frescuraVisible } from './format'
 
 describe('formatDate', () => {
   // Fecha fija para tests: 15 de marzo de 2026
@@ -14,6 +14,12 @@ describe('formatDate', () => {
   it('dia-mes y dia-semana: sin año, para la cabecera de un evento', () => {
     expect(formatDate('2026-12-10', 'dia-mes')).toBe('10 dic')
     expect(formatDate('2026-12-10', 'dia-semana')).toBe('jueves 10 dic')
+  })
+
+  it('semana-dia, mes y mes-anio: filas y cabeceras de la lista de rondas', () => {
+    expect(formatDate('2026-12-06', 'semana-dia')).toBe('domingo 6')
+    expect(formatDate('2026-12-06', 'mes')).toBe('diciembre')
+    expect(formatDate('2025-01-31', 'mes-anio')).toBe('enero 2025')
   })
 
   it('formato short: "15 mar 2026"', () => {
@@ -171,5 +177,18 @@ describe('haceCuanto', () => {
   })
   it('un instante futuro no da negativo', () => {
     expect(haceCuanto(T + 5_000, T)).toBe('hace 0 s')
+  })
+})
+
+describe('frescuraVisible', () => {
+  const T = new Date(2026, 11, 10, 10, 42, 0).getTime()
+  it('menos de un minuto: nada (no un «hace 0 s» que cambia cada segundo)', () => {
+    expect(frescuraVisible(T, T)).toBeNull()
+    expect(frescuraVisible(T, T + 59_999)).toBeNull()
+    expect(frescuraVisible(T + 5_000, T)).toBeNull()
+  })
+  it('desde el minuto: la antigüedad de siempre', () => {
+    expect(frescuraVisible(T, T + 60_000)).toBe('hace 1 min')
+    expect(frescuraVisible(T, T + 2 * 3_600_000)).toBe('a las 10:42')
   })
 })

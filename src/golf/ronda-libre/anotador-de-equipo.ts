@@ -13,9 +13,8 @@
  * —par al pasar de hoyo, pendientes, hoyo inicial, copia local— parte de esa lista).
  */
 
-import { isSharedBallFormat } from '@/golf/formats'
 import { esEquipoDeClub, type HandicapOrigen } from './equipos-de-club'
-import { anotaLaRonda, isRondaManager, soloLaAnotaSuAnotador } from './permisos'
+import { anotaLaRonda, isRondaManager, soloLaAnotaSuAnotador, unCelularPorEquipo } from './permisos'
 
 /** Lo que estas reglas leen de la ronda. */
 export interface RondaDeEquipos {
@@ -45,16 +44,8 @@ export interface EquipoConAnotador {
   terminado_at?: string | null
 }
 
-/**
- * ¿Cada equipo se anota en su celular? Bola compartida, sin `admin_mode` (SQL: `admin_mode IS NOT TRUE`) y algún
- * equipo de club. Toda ronda de equipos de antes tiene `admin_mode` TRUE: ninguna cae acá.
- */
-export function unCelularPorEquipo(
-  ronda: Pick<RondaDeEquipos, 'formato_juego' | 'admin_mode'>,
-  equipos: ReadonlyArray<Pick<EquipoConAnotador, 'handicap_origen'>>,
-): boolean {
-  return isSharedBallFormat(ronda.formato_juego) && ronda.admin_mode !== true && equipos.some(esEquipoDeClub)
-}
+/** Vive en `./permisos` (la usa también `anotaSuFilaDesdeScore`); se re-exporta para sus importadores de siempre. */
+export { unCelularPorEquipo }
 
 /**
  * Equipos sin reclamar que el creador tomó a mano en ESTE celular («Anotarlo yo» o «Liberar» en la franja). Los

@@ -4,7 +4,7 @@ import { useState, type ComponentProps } from 'react'
 import { Clock, Plus, Repeat } from '@/components/icons'
 import { AvisoDeAnotadores } from './AvisoDeAnotadores'
 import { salidasSinAnotador } from '../hooks/salidasSinAnotador'
-import type { CandidatosDelGrupo, CandidatosDeUnEquipo } from '../hooks/candidatosPorEquipo'
+import type { CandidatosDelGrupo, CandidatosDeUnEquipo, TrioDelGrupo } from '../hooks/candidatosPorEquipo'
 import { inputStyle } from '../styles'
 import type { TournamentGroup } from '../types'
 import type { GuardarHandicap, HandicapDePareja } from '../hooks/useHandicapDeParejas'
@@ -14,6 +14,7 @@ import { ArmadoRapido } from './ArmadoRapido'
 import { CambiarJugadorSheet } from './CambiarJugadorSheet'
 import type { CandidatoAlCambio } from '../hooks/cambioDeJugadores'
 import { HORA_DE_INICIO_POR_DEFECTO, MAX_GRUPOS_POR_SALIDA, unidadDelGrupo } from '@/golf/torneo/salidas'
+import type { HcpDeJuegoDelMatch } from '../hooks/useHcpDeJuegoDelMatch'
 
 interface Props {
   tournamentStatus: string
@@ -47,10 +48,14 @@ interface Props {
    *  equipo: la sección se re-etiqueta y valida el tamaño esperado. */
   isTeam: boolean
   teamSize: number
-  /** Máximo de jugadores por grupo (`maxJugadoresDelGrupo`); null = sin tope. */
-  capacidadDelGrupo?: number | null
+  /** Máximo de jugadores de cada grupo (`capacidadDeLosGrupos`); null = sin tope. */
+  capacidadDelGrupo?: (g: TournamentGroup) => number | null
+  /** El trío de un scramble de parejas (`trioDeLosGrupos`): «una puede ser de 3» y su tarjeta. */
+  trioDelGrupo?: (g: TournamentGroup) => TrioDelGrupo
   /** Copa por equipos: cada tarjeta muestra el equipo de cada jugador. null = no es copa. */
   copa?: CopaDeLaTarjeta | null
+  /** Match play neto: el HCP con que cada inscrito juega el match (`useHcpDeJuegoDelMatch`); null = no se muestra. */
+  hcpDeJuego?: HcpDeJuegoDelMatch | null
   /** Scramble/foursome: el hándicap de cada pareja (calculado y del comité). null = el formato no tiene uno. */
   handicapDeParejas: {
     parejas: ReadonlyMap<string, HandicapDePareja>
@@ -91,7 +96,7 @@ export function GroupsSection({
   teeStartTime, setTeeStartTime, teeInterval, setTeeInterval,
   generatingTees, onGenerateTeeTimes, gruposPorSalida, setGruposPorSalida, onSetTeeTime, onRenameGroup, anotador, aprobados, esMatchPlay,
   onDeleteGroup, notaGruposFijos,
-  isTeam, teamSize, capacidadDelGrupo = null, copa = null, handicapDeParejas, asignacion = null, armado = null, cambio = null,
+  isTeam, teamSize, capacidadDelGrupo = () => null, trioDelGrupo = () => null, copa = null, hcpDeJuego = null, handicapDeParejas, asignacion = null, armado = null, cambio = null,
   organizerId = null, ponerHorarios = null,
 }: Props) {
   // El jugador tocado en su tarjeta: abre «Cambiar a X por…».
@@ -108,6 +113,8 @@ export function GroupsSection({
   // Una sola palabra para la sección entera: en match play cada grupo es un match; en equipos, un equipo.
   const { uno: noun, varios: nouns } = unidadDelGrupo(esMatchPlay, isTeam, teamSize)
   const Nouns = nouns[0].toUpperCase() + nouns.slice(1)
+  // Scramble de parejas con un equipo de 3 (trio-de-parejas.ts): el encabezado no dice solo «de 2».
+  const hayTrio = groups.some((g) => trioDelGrupo(g) != null)
   // Anotador: todo o nada (`motivoAnotadores`). Con algunos elegidos y otros no, se dice acá cuántos faltan.
   // Cuenta como el inicio: solo los grupos con algún inscrito aprobado.
   const conJugadores = groups.filter((g) => g.players.some((p) => !aprobados || aprobados.has(p.player_id)))
@@ -133,7 +140,7 @@ export function GroupsSection({
       </h2>
       {isTeam && (
         <div style={{ fontSize: '13px', color: 'var(--text-2)', margin: '0 0 20px' }}>
-          Cada {noun} es de {teamSize} jugador{teamSize !== 1 ? 'es' : ''}.
+          Cada {noun} es de {teamSize} jugador{teamSize !== 1 ? 'es' : ''}{hayTrio ? '; una puede ser de 3' : ''}.
         </div>
       )}
 
@@ -207,7 +214,7 @@ export function GroupsSection({
             <p style={{ flexBasis: '100%', margin: 0, fontSize: '13px', lineHeight: 1.45, color: 'var(--text-2)' }}>
               {gruposPorSalida === 1
                 ? `Cada ${noun} sale a su hora y lo anota un jugador con cuenta de ese ${noun}.`
-                : `Cada salida lleva ${gruposPorSalida} ${nouns} a la misma hora y la anota un solo jugador con cuenta de esa salida. Se respeta el anotador que ya elegiste.`}
+                : `Cada salida lleva ${gruposPorSalida} ${nouns} a la misma hora y la anota un jugador de esa salida u otro usuario de Golfers+ que no juegue. Se respeta el anotador que ya elegiste.`}
             </p>
           )}
         </div>
@@ -273,8 +280,10 @@ export function GroupsSection({
               noun={noun}
               isTeam={isTeam}
               teamSize={teamSize}
-              capacidad={capacidadDelGrupo}
+              capacidad={capacidadDelGrupo(g)}
+              trio={trioDelGrupo(g)}
               copa={copa}
+              hcpDeJuego={hcpDeJuego}
               aprobados={aprobados}
               hayAprobados={hayAprobados}
               tournamentStatus={tournamentStatus}

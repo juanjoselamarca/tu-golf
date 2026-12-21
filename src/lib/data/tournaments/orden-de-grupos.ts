@@ -15,3 +15,38 @@ export function compararComoElPanel(x: ConOrdenDeGrupo, y: ConOrdenDeGrupo): num
   if (ox !== oy) return ox < oy ? -1 : 1
   return x.id < y.id ? -1 : x.id > y.id ? 1 : 0
 }
+
+/** Un grupo con su ronda (la tarjeta donde viven sus equipos). */
+export interface GrupoConRonda extends ConOrdenDeGrupo {
+  ronda_libre_id?: string | null
+}
+
+/** Un equipo de una ronda (`ronda_equipos`): su ronda y cuándo se creó. */
+export interface EquipoDeRonda {
+  id: string
+  ronda_id: string
+  created_at?: string | null
+}
+
+/**
+ * Los equipos en el orden de salida: el de su grupo (`compararComoElPanel`) y, dentro del grupo, el de creación (el id
+ * desempata). La tabla de equipos deja al final, en este orden, a los que aún no salen (el motor los conserva en el
+ * orden de llegada): sin él salían P5, P6, P7, P8, P3, P4 (el orden en que la base los devolvía). A los que juegan los
+ * ordena su score; este orden solo decide entre empatados que el countback no separa. No muta la entrada.
+ */
+export function equiposEnOrdenDeSalida<E extends EquipoDeRonda>(equipos: readonly E[], grupos: readonly GrupoConRonda[]): E[] {
+  const lugarDeLaRonda = new Map<string, number>()
+  ;[...grupos].sort(compararComoElPanel).forEach((g, i) => {
+    if (g.ronda_libre_id && !lugarDeLaRonda.has(g.ronda_libre_id)) lugarDeLaRonda.set(g.ronda_libre_id, i)
+  })
+  const lugar = (e: E) => lugarDeLaRonda.get(e.ronda_id) ?? Number.POSITIVE_INFINITY
+  return [...equipos].sort((x, y) => {
+    const lx = lugar(x)
+    const ly = lugar(y)
+    if (lx !== ly) return lx < ly ? -1 : 1
+    const cx = x.created_at ?? ''
+    const cy = y.created_at ?? ''
+    if (cx !== cy) return cx < cy ? -1 : 1
+    return x.id < y.id ? -1 : x.id > y.id ? 1 : 0
+  })
+}

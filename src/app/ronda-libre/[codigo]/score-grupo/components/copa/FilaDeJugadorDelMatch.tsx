@@ -1,19 +1,16 @@
 'use client'
 
-import type { ReactNode } from 'react'
 import type { LadoDeCopa } from '@/golf/formats/copa-match-play'
 import type { ScorerTheme } from '@/components/ronda/scorer-theme'
 import { EQUIPO_DE_COPA } from '@/lib/torneo/colores-de-copa'
-import { AvisoSegundoToque, ControlesDeGolpes } from '../ControlesDeGolpes'
+import { ANCHO_BOTON_FILA as ANCHO_BOTON, DENSIDAD_SCORER } from '@/components/ronda/scorer-densidad'
+import { ControlesDeGolpes } from '../ControlesDeGolpes'
 import { ChipGanaElHoyo } from '../ChipGanaElHoyo'
-import { AvisoFaltanGolpes, HoyoQueNoSeJuega, NumeroVacioDelHoyo } from '../NumeroVacioDelHoyo'
+import { ANCHO_NUMERO_COMPACTO, AvisoFaltanGolpes, HoyoQueNoSeJuega, ParSinAnotar } from '../MarcasDelNumeroDelHoyo'
 import { anclaDeTarjetaDelHoyo } from '../../hooks/usePasoDeHoyo'
 import type { HoyoDadoDeJugador } from '../../hooks/useHoyoDado'
 import { AvatarDeEquipo } from './AvatarDeEquipo'
-
-const MONO = 'var(--font-dm-mono), "DM Mono", ui-monospace, monospace'
-/** − y + de la fila: 52 px desde 390 px de ancho, 48 px en 360 (nunca bajo 44: uso con guante). */
-const ANCHO_BOTON = 'clamp(44px, 13.4vw, 52px)'
+import { LEYENDA_DEL_PUNTO_DE_GOLPE } from '../../../components/PuntoDeGolpe'
 
 /** Un golpe de ventaja en el hoyo: el punto dorado junto al nombre (y en su leyenda, el mismo). */
 function PuntoDeGolpe() {
@@ -29,7 +26,7 @@ export function LeyendaDeGolpes({ theme }: { theme: ScorerTheme }) {
   return (
     <p data-testid="leyenda-de-golpes" style={{ margin: '4px 4px 0', display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', lineHeight: 1.35, color: theme.textMuted }}>
       <span aria-hidden="true" style={{ display: 'inline-flex' }}><PuntoDeGolpe /></span>
-      Golpe de ventaja en este hoyo
+      {LEYENDA_DEL_PUNTO_DE_GOLPE}
     </p>
   )
 }
@@ -39,12 +36,12 @@ export function LeyendaDeGolpes({ theme }: { theme: ScorerTheme }) {
  * golpe que recibe en el hoyo, «Gana el hoyo» y − [golpes] +. Sin totales, sin HCP y sin chip de neto: en un match lo
  * único que importa es el hoyo y cómo va el match (lo dice la cabecera de su tarjeta).
  *
- * Mismos estados que la tarjeta de cada jugador (`PlayerScoreCard`): sin anotar = «—» que anota par al tocarlo
- * (tarjeta de torneo, LB-16); hoyo que el match ya no juega; ganó el hoyo dado (sin golpes); dio el hoyo (la fila se
- * apaga y no lleva − / +); segundo toque pendiente; faltan sus golpes para avanzar.
+ * Mismos estados que la tarjeta de cada jugador (`PlayerScoreCard`): sin anotar = el par en gris, que «Siguiente»
+ * confirma; hoyo que el match ya no juega; ganó el hoyo dado (sin golpes); dio el hoyo (la fila se
+ * apaga y no lleva − / +); faltan sus golpes (cierre frenado).
  */
 export function FilaDeJugadorDelMatch({
-  jugador, golpes, par, golpesQueRecibe, sinValorPorDefecto, noSeJuega, faltaGolpe, pending, hoyoDado, onChange, theme, accion, bloqueada = false,
+  jugador, golpes, par, golpesQueRecibe, noSeJuega, faltaGolpe, hoyoDado, ganoConGolpes = false, onChange, theme, bloqueada = false,
 }: {
   jugador: { id: string; nombre: string; lado: LadoDeCopa | null }
   /** Golpes anotados en el hoyo (undefined = sin anotar). */
@@ -52,15 +49,13 @@ export function FilaDeJugadorDelMatch({
   par: number
   /** Golpes de ventaja en el hoyo según el motor del match (`strokesEnHoyo`): un punto por golpe. */
   golpesQueRecibe: number
-  sinValorPorDefecto?: boolean
   noSeJuega?: boolean
   faltaGolpe?: boolean
-  pending: boolean
   hoyoDado?: Pick<HoyoDadoDeJugador, 'estado' | 'onTocar'> & { porConfirmar?: boolean; golpesPorReemplazar?: boolean }
+  /** Ganó el hoyo en pantalla con sus golpes (`ganadorDelHoyoConGolpes`): su píldora dice «✓ Ganó». */
+  ganoConGolpes?: boolean
   onChange: (delta: number) => void
   theme: ScorerTheme
-  /** Acción junto al nombre (tarjeta de torneo: «Se retiró»). */
-  accion?: ReactNode
   /**
    * Tarjeta congelada (`congelada`: repintando desde el servidor, finalizando, cambiando quién anota): el motor descarta
    * los toques, así que − / +, el «—» y «Gana el hoyo» se ven y quedan deshabilitados (no parecen botones muertos).
@@ -80,8 +75,7 @@ export function FilaDeJugadorDelMatch({
   )
 
   return (
-    <div id={anclaDeTarjetaDelHoyo(jugador.id)} style={{ scrollMarginTop: '96px', padding: '12px 0' }}>
-      {pending && <AvisoSegundoToque />}
+    <div id={anclaDeTarjetaDelHoyo(jugador.id)} style={{ scrollMarginTop: '96px', padding: `${DENSIDAD_SCORER.filaPy} 0` }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: '8px', opacity: dio ? 0.55 : 1 }}>
         <AvatarDeEquipo nombre={jugador.nombre} lado={jugador.lado} theme={theme} />
         <div style={{ flex: 1, minWidth: 0 }}>
@@ -90,39 +84,37 @@ export function FilaDeJugadorDelMatch({
             <span style={{ fontSize: '16px', fontWeight: 600, color: theme.text, lineHeight: 1.2, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{jugador.nombre}</span>
             {puntos}
           </div>
-          {(hoyoDado || accion) && (
+          {hoyoDado && (
             <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: '6px' }}>
               {/* Quien dio el hoyo no la ve, pero guarda su alto: la tarjeta no salta bajo el dedo (Fable #1000 P2-2). */}
               {hoyoDado && (
                 <ChipGanaElHoyo
-                  gano={gano} porConfirmar={Boolean(hoyoDado.porConfirmar)} onTocar={hoyoDado.onTocar} theme={theme} disabled={bloqueada} oculto={dio}
+                  gano={gano} ganoConGolpes={ganoConGolpes} porConfirmar={Boolean(hoyoDado.porConfirmar)} onTocar={hoyoDado.onTocar} theme={theme} disabled={bloqueada} oculto={dio}
                   colorEquipo={jugador.lado ? EQUIPO_DE_COPA[jugador.lado].relleno : undefined}
+                  colorTexto={jugador.lado ? EQUIPO_DE_COPA[jugador.lado].texto : undefined}
                 />
               )}
-              {accion}
             </div>
           )}
         </div>
         {dio ? (
-          <div role="img" aria-label="Dio el hoyo" style={{ minWidth: '44px', minHeight: '52px', marginRight: `calc(${ANCHO_BOTON} + 4px)`, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <span aria-hidden="true" style={{ fontFamily: MONO, fontSize: '36px', fontWeight: 700, lineHeight: 1, color: theme.scoreDimmed }}>—</span>
+          <div role="img" aria-label="Dio el hoyo" style={{ minWidth: ANCHO_NUMERO_COMPACTO, minHeight: DENSIDAD_SCORER.altoBoton, marginRight: `calc(${ANCHO_BOTON} + 4px)`, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <span aria-hidden="true" className="num" style={{ fontSize: '36px', fontWeight: 700, lineHeight: 1, color: theme.scoreDimmed }}>—</span>
           </div>
         ) : (
           <ControlesDeGolpes
-            golpes={golpes} sinGolpesQueAnotar={sinGolpesQueAnotar} resaltado={pending || porReemplazar} pending={pending}
+            golpes={golpes} sinGolpesQueAnotar={sinGolpesQueAnotar} resaltado={porReemplazar}
             onChange={onChange} theme={theme} estilo={{ gap: '4px', flex: '0 0 auto' }} anchoBoton={ANCHO_BOTON} bloqueada={bloqueada}
           >
             {golpes == null && (gano || noSeJuega) ? (
               <HoyoQueNoSeJuega theme={theme} sinTexto compacto />
-            ) : sinValorPorDefecto && golpes == null ? (
-              <NumeroVacioDelHoyo par={par} onTocar={() => onChange(0)} theme={theme} compacto disabled={bloqueada} />
             ) : (
-              <span style={{
-                minWidth: '44px', textAlign: 'center', fontFamily: MONO, fontSize: '42px', fontWeight: 700, lineHeight: 1,
-                fontVariantNumeric: 'tabular-nums', color: golpes != null ? theme.scoreText : theme.scoreDimmed,
+              <span className="num" style={{
+                minWidth: ANCHO_NUMERO_COMPACTO, textAlign: 'center', fontSize: '40px', fontWeight: 700, lineHeight: 1,
+                color: golpes != null ? theme.scoreText : theme.scoreDimmed,
                 ...(porReemplazar ? { background: 'rgba(196,153,42,0.2)', border: '2px solid var(--brand)', borderRadius: '12px', padding: '4px 2px' } : {}),
               }}>
-                {golpes ?? par}
+                {golpes ?? <ParSinAnotar par={par} />}
               </span>
             )}
           </ControlesDeGolpes>

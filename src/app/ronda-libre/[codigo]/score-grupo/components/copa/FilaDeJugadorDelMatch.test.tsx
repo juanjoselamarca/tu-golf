@@ -9,14 +9,14 @@ afterEach(cleanup)
 
 const PEREZ = { id: 'a', nombre: 'Agustín Pérez', lado: 'A' as const }
 
-function fila(p: { golpes?: number; recibe?: number; estado?: EstadoHoyoDado; sinValorPorDefecto?: boolean; noSeJuega?: boolean; pending?: boolean } = {}) {
+function fila(p: { golpes?: number; recibe?: number; estado?: EstadoHoyoDado; noSeJuega?: boolean; ganoConGolpes?: boolean } = {}) {
   const onChange = vi.fn()
   const onTocar = vi.fn()
   render(
     <FilaDeJugadorDelMatch
       jugador={PEREZ} golpes={p.golpes} par={4} golpesQueRecibe={p.recibe ?? 0}
-      sinValorPorDefecto={p.sinValorPorDefecto} noSeJuega={p.noSeJuega} pending={p.pending ?? false}
-      hoyoDado={p.estado ? { estado: p.estado, onTocar } : undefined} onChange={onChange} theme={SCORER_THEME}
+      noSeJuega={p.noSeJuega}
+      hoyoDado={p.estado ? { estado: p.estado, onTocar } : undefined} ganoConGolpes={p.ganoConGolpes} onChange={onChange} theme={SCORER_THEME}
     />,
   )
   return { onChange, onTocar }
@@ -45,15 +45,33 @@ describe('FilaDeJugadorDelMatch', () => {
     expect(screen.queryByLabelText(/Recibe/)).toBeNull()
   })
 
-  it('tarjeta de torneo sin anotar: «—» que anota par al tocarlo', () => {
-    const { onChange } = fila({ sinValorPorDefecto: true })
-    fireEvent.click(screen.getByRole('button', { name: 'Anotar par 4' }))
-    expect(onChange).toHaveBeenCalledWith(0)
+  it('sin anotar parte en el par, como en el resto de la app (inbox 08-dic): el par en gris, sin «—»; − y + parten de él', () => {
+    const { onChange } = fila()
+    expect(screen.getByText('4')).toBeTruthy()
+    expect(screen.getByText('Par 4, sin anotar')).toBeTruthy()
+    expect(screen.queryByText('—')).toBeNull()
+    expect(screen.queryByRole('button', { name: /Anotar par/ })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '−' }))
+    expect(onChange).toHaveBeenCalledWith(-1)
+  })
+
+  it('ganó el hoyo con sus golpes: «✓ Ganó» con el borde de su equipo, sin botón que tocar', () => {
+    fila({ golpes: 3, estado: 'libre', ganoConGolpes: true })
+    const marca = screen.getByTestId('gano-el-hoyo-con-golpes')
+    expect(marca.textContent).toBe('✓ Ganó')
+    expect(marca.closest('button')).toBeNull()
+    expect(marca.style.border).toContain(EQUIPO_DE_COPA.A.relleno)
+    expect(screen.queryByRole('button', { name: /Gana el hoyo/ })).toBeNull()
+    cleanup()
+    // El que no ganó sigue con «Gana el hoyo» (dar el hoyo pide su segundo toque si hay golpes).
+    fila({ golpes: 5, estado: 'libre' })
+    expect(screen.getByRole('button', { name: 'Gana el hoyo' })).toBeTruthy()
+    expect(screen.queryByTestId('gano-el-hoyo-con-golpes')).toBeNull()
   })
 
   it('«Gana el hoyo» con el color del equipo al ganarlo; sin golpes: − y + apagados', () => {
     const { onTocar } = fila({ estado: 'gano' })
-    const pildora = screen.getByText('✓ Ganó el hoyo')
+    const pildora = screen.getByText('✓ Ganó')
     expect(pildora.style.background).toBe(EQUIPO_DE_COPA.A.relleno)
     expect((screen.getByRole('button', { name: '+' }) as HTMLButtonElement).disabled).toBe(true)
     fireEvent.click(pildora)
@@ -74,10 +92,5 @@ describe('FilaDeJugadorDelMatch', () => {
     expect(lugar.disabled).toBe(true)
     fireEvent.click(lugar)
     expect(onTocar).not.toHaveBeenCalled()
-  })
-
-  it('segundo toque pendiente: el aviso aparece', () => {
-    fila({ golpes: 4, pending: true })
-    expect(screen.getByText('Toca otra vez para cambiar el score')).toBeTruthy()
   })
 })

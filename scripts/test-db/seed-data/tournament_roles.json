@@ -1,0 +1,4 @@
+[
+{"role":"admin","permissions":["tournament.view","tournament.edit","tournament.delete","players.manage","groups.manage","play.run","members.manage"]},
+{"role":"owner","permissions":["tournament.view","tournament.edit","tournament.delete","players.manage","groups.manage","play.run","members.manage"]}
+]

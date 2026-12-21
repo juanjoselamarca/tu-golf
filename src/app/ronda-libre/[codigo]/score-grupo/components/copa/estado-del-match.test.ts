@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { MatchResult } from '@/golf/formats/match-play'
-import { enOrdenDelTablero, estadoDelMatchEnElScorer, type JugadorDelMatchEnElScorer } from './estado-del-match'
+import { calcularMatchPlay, CONCEDE, type MatchResult } from '@/golf/formats/match-play'
+import { enOrdenDelTablero, estadoDelMatchEnElScorer, ganadorDelHoyoConGolpes, type JugadorDelMatchEnElScorer } from './estado-del-match'
 
 const LADOS = { A: { nombre: 'Junior' }, B: { nombre: 'Senior' } }
 const PEREZ: JugadorDelMatchEnElScorer = { nombre: 'Agustín Pérez', lado: 'A' }
@@ -22,14 +22,14 @@ describe('estadoDelMatchEnElScorer (cabecera de cada match en el anotador de la 
   })
 
   it('iguales, y sin empezar también, sin color', () => {
-    expect(estadoDelMatchEnElScorer(enJuego(0), LADOS, [PEREZ, ROSS])).toEqual({ texto: 'Iguales', lado: null })
-    expect(estadoDelMatchEnElScorer(enJuego(0, 0), LADOS, [PEREZ, ROSS])).toEqual({ texto: 'Iguales', lado: null })
-    expect(estadoDelMatchEnElScorer(null, LADOS, [PEREZ, ROSS])).toEqual({ texto: 'Iguales', lado: null })
+    expect(estadoDelMatchEnElScorer(enJuego(0), LADOS, [PEREZ, ROSS])).toEqual({ texto: 'AS', lado: null })
+    expect(estadoDelMatchEnElScorer(enJuego(0, 0), LADOS, [PEREZ, ROSS])).toEqual({ texto: 'AS', lado: null })
+    expect(estadoDelMatchEnElScorer(null, LADOS, [PEREZ, ROSS])).toEqual({ texto: 'AS', lado: null })
   })
 
   it('hoyo dado: primero quién lo ganó (apellido) y después cómo va el match', () => {
     expect(estadoDelMatchEnElScorer(enJuego(2), LADOS, [PEREZ, ROSS], 'a')).toEqual({ texto: 'Pérez gana el hoyo · 2 UP', lado: 'A' })
-    expect(estadoDelMatchEnElScorer(enJuego(0), LADOS, [PEREZ, ROSS], 'b')).toEqual({ texto: 'Ross gana el hoyo · iguales', lado: null })
+    expect(estadoDelMatchEnElScorer(enJuego(0), LADOS, [PEREZ, ROSS], 'b')).toEqual({ texto: 'Ross gana el hoyo · AS', lado: null })
     expect(estadoDelMatchEnElScorer(terminado('a', '4&3'), LADOS, [PEREZ, ROSS], 'a')).toEqual({ texto: 'Pérez gana el hoyo · ganó 4&3', lado: 'A' })
   })
 
@@ -74,5 +74,35 @@ describe('enOrdenDelTablero: el equipo 1 (Junior, lado A) siempre arriba (UX LB 
     const delMotor = [ROSS, PEREZ]
     enOrdenDelTablero(delMotor)
     expect(delMotor).toEqual([ROSS, PEREZ])
+  })
+})
+
+describe('ganadorDelHoyoConGolpes: el ganador del hoyo anotado sale del motor (simulación LB 9-dic)', () => {
+  const HOYOS = Array.from({ length: 9 }, (_, i) => ({ numero: i + 1, par: 4, stroke_index: i + 1 }))
+  // B recibe 1 golpe en el hoyo 1 (SI 1): 5 de B empata neto con 4 de A; en el 2 (sin golpe) 4 gana a 5.
+  const match = (a: Record<string, number>, b: Record<string, number>) =>
+    calcularMatchPlay(a, b, HOYOS, { courseHandicapA: 0, courseHandicapB: 1, totalHoles: 9 })
+
+  it('gana con menos golpes netos: el lado del motor; empate neto (con golpe de ventaja): nadie', () => {
+    const m = match({ '1': 4, '2': 4, '3': 6 }, { '1': 5, '2': 5, '3': 4 })
+    expect(ganadorDelHoyoConGolpes(m, 1)).toBeNull()
+    expect(ganadorDelHoyoConGolpes(m, 2)).toBe('a')
+    expect(ganadorDelHoyoConGolpes(m, 3)).toBe('b')
+  })
+
+  it('falta el score de uno, hoyo dado o sin match: nadie (el dado ya se marca en su píldora)', () => {
+    const m = match({ '1': 4, '2': 4 }, { '1': CONCEDE })
+    expect(ganadorDelHoyoConGolpes(m, 2)).toBeNull()
+    expect(ganadorDelHoyoConGolpes(m, 1)).toBeNull()
+    expect(ganadorDelHoyoConGolpes(null, 1)).toBeNull()
+  })
+
+  it('hoyo jugado después de que el match terminó: nadie', () => {
+    const a: Record<string, number> = {}
+    const b: Record<string, number> = {}
+    for (let h = 1; h <= 9; h++) { a[String(h)] = 3; b[String(h)] = 6 }
+    const m = match(a, b)
+    expect(ganadorDelHoyoConGolpes(m, 5)).toBe('a')
+    expect(ganadorDelHoyoConGolpes(m, 9)).toBeNull()
   })
 })

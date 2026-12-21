@@ -1,17 +1,17 @@
 import { describe, it, expect } from 'vitest'
-import { equiposSinGolpesEnElHoyo, pasoDeHoyoSinValorPorDefecto, primerHoyoQueElCierreRellenaria, tarjetasQueFaltanEnElHoyo } from './paso-de-hoyo'
+import { elCierreFrenaHoyosSinGolpes, equiposSinGolpesEnElHoyo, primerHoyoQueElCierreRellenaria, tarjetasQueFaltanEnElHoyo } from './paso-de-hoyo'
 import type { MatchResult } from '@/golf/formats/match-play'
 
-describe('pasoDeHoyoSinValorPorDefecto (LB-16)', () => {
+describe('elCierreFrenaHoyosSinGolpes', () => {
   it('solo en la tarjeta de un torneo', () => {
-    expect(pasoDeHoyoSinValorPorDefecto({ esTarjetaDeTorneo: false, formato: 'scramble' })).toBe(false)
-    expect(pasoDeHoyoSinValorPorDefecto({ esTarjetaDeTorneo: true, formato: 'scramble' })).toBe(true)
+    expect(elCierreFrenaHoyosSinGolpes({ esTarjetaDeTorneo: false, formato: 'scramble' })).toBe(false)
+    expect(elCierreFrenaHoyosSinGolpes({ esTarjetaDeTorneo: true, formato: 'scramble' })).toBe(true)
   })
-  it('en torneo: bola compartida e individuales sí; mejor bola todavía no (su tarjeta muestra el par gris)', () => {
-    expect(pasoDeHoyoSinValorPorDefecto({ esTarjetaDeTorneo: true, formato: 'foursome' })).toBe(true)
-    expect(pasoDeHoyoSinValorPorDefecto({ esTarjetaDeTorneo: true, formato: 'match_play' })).toBe(true)
-    expect(pasoDeHoyoSinValorPorDefecto({ esTarjetaDeTorneo: true, formato: 'stroke_play' })).toBe(true)
-    expect(pasoDeHoyoSinValorPorDefecto({ esTarjetaDeTorneo: true, formato: 'best_ball' })).toBe(false)
+  it('en torneo: bola compartida e individuales sí; mejor bola todavía no (su cierre completa con par)', () => {
+    expect(elCierreFrenaHoyosSinGolpes({ esTarjetaDeTorneo: true, formato: 'foursome' })).toBe(true)
+    expect(elCierreFrenaHoyosSinGolpes({ esTarjetaDeTorneo: true, formato: 'match_play' })).toBe(true)
+    expect(elCierreFrenaHoyosSinGolpes({ esTarjetaDeTorneo: true, formato: 'stroke_play' })).toBe(true)
+    expect(elCierreFrenaHoyosSinGolpes({ esTarjetaDeTorneo: true, formato: 'best_ball' })).toBe(false)
   })
 })
 
@@ -36,6 +36,19 @@ describe('primerHoyoQueElCierreRellenaria: el cierre de un torneo no inventa gol
   it('pareja del Padre-Hijo con el 12 vacío: frena en el 12 (el primero, en orden de juego)', () => {
     const scores = Object.fromEntries(ORDEN.filter(h => h !== 12 && h !== 15).map(h => [String(h), 4]))
     expect(primerHoyoQueElCierreRellenaria({ ...base, formato: 'scramble', equipos: [{ id: 'A', scores }] }))
+      .toEqual({ hoyo: 12, faltan: ['A'] })
+  })
+
+  it('el hoyo en pantalla no frena: el cierre lo confirma con el par gris, igual que «Siguiente» (inbox 08-dic)', () => {
+    const hasta17 = Object.fromEntries(ORDEN.filter(h => h !== 18).map(h => [String(h), 4]))
+    expect(primerHoyoQueElCierreRellenaria({ ...base, formato: 'scramble', equipos: [{ id: 'A', scores: hasta17 }] })).toBeNull()
+    expect(primerHoyoQueElCierreRellenaria({
+      ...base, formato: 'match_play', ordenHoyos: [1, 2, 3], hoyoEnPantalla: 3,
+      jugadores: [{ id: 'j1' }, { id: 'j2' }], scores: { j1: { 1: 4, 2: 4 }, j2: { 1: 5, 2: 4 } },
+    })).toBeNull()
+    // Otro hoyo saltado sí frena aunque el de pantalla también esté vacío.
+    const sin12ni18 = Object.fromEntries(ORDEN.filter(h => h !== 12 && h !== 18).map(h => [String(h), 4]))
+    expect(primerHoyoQueElCierreRellenaria({ ...base, formato: 'scramble', equipos: [{ id: 'A', scores: sin12ni18 }] }))
       .toEqual({ hoyo: 12, faltan: ['A'] })
   })
 

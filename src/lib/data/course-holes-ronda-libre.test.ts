@@ -79,10 +79,11 @@ const LECTURA_DIRECTA_PERMITIDA: Record<string, string> = {
   'lib/data/tournaments/leaderboard.ts': 'leaderboard del torneo (stroke play por jugador; la copa es el frente B)',
   'lib/data/tournaments/leer-para-iniciar.ts': 'validar hoyos al iniciar el torneo',
   'lib/data/tournaments/scoring.ts': 'puntaje del torneo por jugador (stroke play/stableford)',
-  'lib/data/tournaments/tvBoard.ts': 'pantalla TV del torneo (stroke play)',
   'lib/save-course-snapshot.ts': 'congelar el catálogo de la cancha',
   'lib/data/course-aptitud.ts': 'aptitud de la cancha al elegirla (aún no hay ronda)',
   'lib/data/skins-ronda-nueva.ts': 'Skins al CREAR la ronda (aún no hay match)',
+  'lib/data/course-tees.ts': 'recálculo con el rojo de la carta hermana: solo cuenta si esa carta tiene hoyos',
+  'lib/data/ficha-de-la-tarjeta.ts': 'tarjeta del historial con la ficha del género del jugador (#1055); el match sigue con la tabla de la ronda',
 }
 const LECTURA_DIRECTA = /from\(\s*['"]course_holes['"]\s*\)|\bresolverHoyosDeLaRonda\(/
 

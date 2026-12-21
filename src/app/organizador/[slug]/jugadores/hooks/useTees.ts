@@ -11,6 +11,7 @@ import { getTeesElegiblesDelTorneo } from '@/lib/data/course-tees'
 import { fetchCourseHolesOLanza, type Client } from '@/lib/data/tournaments/leaderboard'
 import type { CatalogoDeHoyos } from '@/golf/core/hcp-visible-del-inscrito'
 import { captureError } from '@/lib/error-tracking'
+import { useContextoDelPanel } from './contextoDelPanel'
 
 export function useTees({
   slug,
@@ -60,6 +61,10 @@ export function useTees({
       cancelled = true
     }
   }, [courseId, intento])
+
+  // Con error no se espera: el panel ofrece reintentar y agregar la lista no puede quedar trabado.
+  const publicarLectura = useContextoDelPanel()?.setLeyendoTees
+  useEffect(() => { publicarLectura?.(!cargados && !errorAlCargar) }, [publicarLectura, cargados, errorAlCargar])
 
   const assignTee = useCallback(
     async (playerId: string, teeId: string | null) => {

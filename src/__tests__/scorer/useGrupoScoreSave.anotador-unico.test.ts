@@ -47,7 +47,7 @@ function montar(estadoInicial: EstadoDelAnotador = 'anota', alCambiarElAnotador 
   const r = renderHook(({ estado }: { estado: EstadoDelAnotador }) => {
     const [, setScores, scoresRef] = useEstadoConRef<Record<string, Record<number, number>>>({ p1: {}, p2: {} })
     return useGrupoScoreSave({
-      ronda, codigo: COD, currentHole: 1, setScores, scoresRef, parMap: { 1: 4 },
+      ronda, codigo: COD, setScores, scoresRef, parMap: { 1: 4 },
       anotador: { estado, alCambiarElAnotador },
     })
   }, { initialProps: { estado: estadoInicial } })
@@ -215,7 +215,7 @@ describe('useGrupoScoreSave — reenvío de confirmación con la tarjeta que cam
     return renderHook(({ turno }: { turno: number }) => {
       const [, setScores, scoresRef] = useEstadoConRef<Record<string, Record<number, number>>>({ p1: {}, p2: {} })
       return useGrupoScoreSave({
-        ronda, codigo: COD, currentHole: 1, setScores, scoresRef, parMap: { 1: 4 },
+        ronda, codigo: COD, setScores, scoresRef, parMap: { 1: 4 },
         anotador: { estado: 'anota', alCambiarElAnotador: vi.fn(), turno },
       })
     }, { initialProps: { turno: 0 } })

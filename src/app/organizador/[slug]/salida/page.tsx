@@ -78,7 +78,7 @@ export default function HojaSalidaPage() {
   const handlePrint = () => window.print()
 
   return (
-    <div style={{ maxWidth: '600px', margin: '0 auto', padding: '24px 16px 100px' }}>
+    <div style={{ maxWidth: '600px', margin: '0 auto', padding: '24px 16px 44px' }}>
       {/* Print stylesheet */}
       <style>{`
         @media print {

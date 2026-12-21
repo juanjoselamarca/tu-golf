@@ -28,7 +28,7 @@ const ARCHIVOS = [
   'src/app/organizador/nuevo/DraftPreviewModal.tsx',
   'src/components/DefaultTeeBanner.tsx',
   'src/app/organizador/[slug]/jugadores/components/InscribirPlayerForm.tsx',
-  'src/app/recuperar/page.tsx',
+  'src/app/recuperar/RecuperarForm.tsx',
 ]
 
 /** Literales rojos escritos a mano que estos archivos usaban antes del arreglo. */

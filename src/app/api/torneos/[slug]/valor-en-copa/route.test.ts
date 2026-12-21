@@ -31,7 +31,7 @@ vi.mock('@/lib/data/tournaments/valor-en-copa', async (orig) => ({
   ...(await orig<typeof import('@/lib/data/tournaments/valor-en-copa')>()),
   copaValoresBloqueados: async () => bloqueado,
   escribirValorEnCopa: async (_c: unknown, torneoId: string, cambio: unknown) => { escrituras.push({ torneoId, cambio }); return escrito },
-  leerMatchesConValor: async () => ({ matches: [{ id: 'g1', nombre: 'Match 1', valor: 2, capitanes: true }], disponible: true }),
+  leerMatchesConValor: async () => ({ matches: [{ id: 'g1', nombre: 'Match 1', valor: 2 }], disponible: true }),
 }))
 
 import { GET, PATCH } from './route'
@@ -56,7 +56,7 @@ describe('GET valor-en-copa', () => {
     bloqueado = true
     const res = await GET(new NextRequest('http://x/api'), params)
     expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ matches: [{ id: 'g1', nombre: 'Match 1', valor: 2, capitanes: true }], disponible: true, bloqueado: true })
+    expect(await res.json()).toEqual({ matches: [{ id: 'g1', nombre: 'Match 1', valor: 2 }], disponible: true, bloqueado: true })
   })
   it('sin la función de bloqueo (migración sin aplicar) → no disponible', async () => {
     bloqueado = null
@@ -74,34 +74,34 @@ describe('GET valor-en-copa', () => {
 
 describe('PATCH valor-en-copa', () => {
   it('cambia un match y restablece todo', async () => {
-    expect((await patch({ grupoId: GRUPO, valor: 2, capitanes: true })).status).toBe(200)
+    expect((await patch({ grupoId: GRUPO, valor: 2 })).status).toBe(200)
     expect((await patch({ restablecer: true })).status).toBe(200)
     expect(escrituras).toEqual([
-      { torneoId: 't1', cambio: { tipo: 'match', grupoId: GRUPO, valor: 2, capitanes: true } },
+      { torneoId: 't1', cambio: { tipo: 'match', grupoId: GRUPO, valor: 2 } },
       { torneoId: 't1', cambio: { tipo: 'restablecer' } },
     ])
   })
   it('valores fuera de 1, 2 o 3, medios puntos o cuerpo raro → 400 sin escribir', async () => {
-    for (const body of [{ grupoId: GRUPO, valor: 4, capitanes: false }, { grupoId: GRUPO, valor: 1.5, capitanes: false },
-      { grupoId: GRUPO, valor: 0, capitanes: false }, { grupoId: 'x', valor: 2, capitanes: false }, { restablecer: false }, {}]) {
+    for (const body of [{ grupoId: GRUPO, valor: 4 }, { grupoId: GRUPO, valor: 1.5 },
+      { grupoId: GRUPO, valor: 0 }, { grupoId: 'x', valor: 2 }, { restablecer: false }, {}]) {
       expect((await patch(body)).status).toBe(400)
     }
     expect(escrituras).toEqual([])
   })
   it('la copa ya empezó → 409 con mensaje claro, sin escribir', async () => {
     bloqueado = true
-    const res = await patch({ grupoId: GRUPO, valor: 2, capitanes: false })
+    const res = await patch({ grupoId: GRUPO, valor: 2 })
     expect(res.status).toBe(409)
     expect((await res.json()).error).toBe('La copa ya empezó: el puntaje quedó fijo.')
     expect(escrituras).toEqual([])
   })
   it('el trigger la bloquea en la carrera → 409; sin columnas → 503; grupo ajeno → 404', async () => {
     escrito = { ok: false, motivo: 'bloqueado' }
-    expect((await patch({ grupoId: GRUPO, valor: 2, capitanes: false })).status).toBe(409)
+    expect((await patch({ grupoId: GRUPO, valor: 2 })).status).toBe(409)
     escrito = { ok: false, motivo: 'no_encontrado' }
-    expect((await patch({ grupoId: GRUPO, valor: 2, capitanes: false })).status).toBe(404)
+    expect((await patch({ grupoId: GRUPO, valor: 2 })).status).toBe(404)
     bloqueado = null
-    expect((await patch({ grupoId: GRUPO, valor: 2, capitanes: false })).status).toBe(503)
+    expect((await patch({ grupoId: GRUPO, valor: 2 })).status).toBe(503)
   })
   it('otro usuario → 403 sin escribir', async () => {
     authUser = { id: 'otro' }

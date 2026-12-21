@@ -1,7 +1,10 @@
 import { expect, test, type Page } from '@playwright/test'
+import { llenarTorneoPorElEditor, type HoyosDelEditor } from './helpers/organizador-editor'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { adminDePruebas, simulacionHabilitada, Bitacora, foto, login, nuevoContexto, CLAVE } from './helpers/simulacion-lb/base'
-import { email, jugador, limpiar, ORGANIZADOR, PAREJAS, JUNIORS, SENIORS, TODOS, LEONES_DAMAS, type Jugador } from './helpers/simulacion-lb/datos'
+import { email, jugador, limpiar, ORGANIZADOR, PAREJAS, JUNIORS, SENIORS, TODOS, LEONES_DAMAS } from './helpers/simulacion-lb/datos'
+import { alta, irAInscritos, type Medida } from './helpers/simulacion-lb/inscripcion'
+import { unirEnEvento } from './helpers/simulacion-lb/comun'
 
 /**
  * Simulación SOLO de la inscripción del LB Open con el modelo decidido el 4-dic: el COMITÉ inscribe a todos desde el
@@ -12,8 +15,6 @@ import { email, jugador, limpiar, ORGANIZADOR, PAREJAS, JUNIORS, SENIORS, TODOS,
 
 /** Los anotadores de la prueba en la mesa: van con su cuenta. El resto, sin cuenta. */
 const CON_CUENTA = new Set(['j1', 's2', 'j3', 'j5', 's6', 's1', 'j7'])
-
-type Medida = { torneo: string; clave: string; modo: string; toques: number; ms: number; ok: boolean; nota?: string }
 
 test('LB Open: inscripción por el comité', async ({ browser }) => {
   test.skip(!simulacionHabilitada(), 'solo local contra la base de pruebas')
@@ -31,26 +32,21 @@ test('LB Open: inscripción por el comité', async ({ browser }) => {
   await login(p, ORGANIZADOR.email)
   const ryder = await crearTorneo(p, b, 'SIM LB Ryder Junior vs Senior', 'Match Play', 'Hoyos 1-9', ['Junior', 'Senior'])
   const ph = await crearTorneo(p, b, 'SIM LB Padre-Hijo', 'Scramble', 'Hoyos 10-18', ['General'])
-  // Vincular (dos formatos) desde el PH, como la simulación grande.
-  await p.goto(ph)
-  await p.getByRole('combobox', { name: 'Se juega junto a' }).selectOption({ index: 1 })
-  await p.getByRole('textbox', { name: 'Nombre del evento' }).fill('SIM LB Open 2026')
-  await p.getByRole('radio', { name: 'SIM LB Ryder Junior vs Senior' }).check()
-  await p.getByRole('button', { name: 'Vincular torneos' }).click()
-  await p.waitForTimeout(2500)
+  // Un evento con los dos, como la simulación grande.
+  await unirEnEvento(p, ph, 'SIM LB Ryder Junior vs Senior', 'SIM LB Open 2026')
 
   // ── Ryder: 12 jugadores con lado ──
   const ryderJug = [...JUNIORS, ...SENIORS].map((j) => ({ j, lado: j.clave.startsWith('j') ? 'Junior' : 'Senior' }))
   await irAInscritos(p, ryder)
   await foto(p, 'i01-ryder-inscritos-vacio')
-  for (const [k, { j, lado }] of ryderJug.entries()) medidas.push(await alta(p, b, 'ryder', j, lado, k === 0 || k === 2))
+  for (const [k, { j, lado }] of ryderJug.entries()) medidas.push(await alta(p, b, 'ryder', j, lado, k === 0 || k === 2, CON_CUENTA.has(j.clave)))
   await foto(p, 'i02-ryder-inscritos-lleno')
 
   // ── Padre-Hijo: 16 jugadores (los 12 del Ryder otra vez + 4 solo PH) ──
   const phJug = PAREJAS.flatMap((pa) => [pa.hijo, pa.padre]).map((c) => jugador(c))
   await irAInscritos(p, ph)
   await foto(p, 'i03-ph-inscritos-vacio')
-  for (const [k, j] of phJug.entries()) medidas.push(await alta(p, b, 'ph', j, null, k === 0))
+  for (const [k, j] of phJug.entries()) medidas.push(await alta(p, b, 'ph', j, null, k === 0, CON_CUENTA.has(j.clave)))
   await foto(p, 'i04-ph-inscritos-lleno')
 
   // ── Modo «Varios» (lista pegada): ¿sirve para el LB? Solo se mira, no se usa. ──
@@ -123,26 +119,10 @@ async function asegurarCuentas(admin: SupabaseClient, b: Bitacora) {
 
 async function crearTorneo(p: Page, b: Bitacora, nombre: string, formato: 'Match Play' | 'Scramble', hoyos: string, cats: string[]): Promise<string> {
   await p.goto('/organizador/nuevo')
-  await p.getByRole('button', { name: /Empezar desde cero/i }).click()
-  await p.getByRole('heading', { name: /^Qué torneo$/i }).waitFor({ timeout: 20_000 })
-  const main = p.getByRole('main')
-  await main.getByRole('textbox', { name: 'Nombre' }).first().fill(nombre)
-  await main.getByRole('textbox', { name: 'Fecha de inicio' }).fill('2026-12-10')
-  await main.getByRole('button', { name: formato, exact: true }).click()
-  await main.getByRole('button', { name: 'Neto', exact: true }).click()
-  if (cats.length === 2) {
-    await main.getByRole('combobox', { name: '¿Cómo se juega?' }).selectOption({ label: 'Por equipos (copa)' })
-    for (const [k, n] of cats.entries()) await main.getByRole('textbox', { name: `Equipo ${k + 1}`, exact: true }).fill(n)
-  } else {
-    await main.getByRole('textbox', { name: 'Nombre', exact: true }).nth(1).fill(cats[0])
-  }
-  await main.getByRole('textbox', { name: 'Fecha', exact: true }).fill('2026-12-10')
-  await main.getByRole('textbox', { name: 'Buscar cancha' }).fill('Leones')
-  await main.getByText(/Los Leones/).first().waitFor({ timeout: 10_000 })
-  await main.locator('div[style*="cursor: pointer"]', { hasText: 'Los Leones' }).first().click()
-  await main.getByRole('combobox', { name: 'Hoyos' }).selectOption({ label: hoyos })
-  await p.waitForTimeout(1500)
-  if (await main.locator('input[name="tee-mode"][value="manual"]').count()) await main.getByText('Tú eliges, jugador por jugador').click()
+  await llenarTorneoPorElEditor(p, {
+    nombre, fecha: '2026-12-10', formato, modo: 'Neto', hoyos: hoyos as HoyosDelEditor, teeManual: true,
+    ...(cats.length === 2 ? { equipos: [cats[0], cats[1]] as const } : { categorias: cats }),
+  })
   await p.getByRole('button', { name: /Crear torneo/i }).click()
   const tCrear = Date.now()
   await p.waitForURL((u) => /\/organizador\/[^/]+/.test(u.pathname) && !u.pathname.startsWith('/organizador/nuevo'), { timeout: 45_000 })
@@ -151,62 +131,4 @@ async function crearTorneo(p: Page, b: Bitacora, nombre: string, formato: 'Match
   await p.waitForTimeout(2500)
   b.log(`creado ${nombre} → ${p.url()}`)
   return p.url().split('?')[0]
-}
-
-async function irAInscritos(p: Page, url: string) {
-  await p.goto(url)
-  await p.getByRole('button', { name: 'Agregar jugador' }).waitFor({ timeout: 20_000 }).catch(async () => {
-    await p.getByRole('tab', { name: /Inscritos/ }).click().catch(() => {})
-  })
-}
-
-/** Un alta desde la hoja «Agregar jugador». Cuenta toques (clics y campos) y el tiempo de punta a punta. */
-async function alta(p: Page, b: Bitacora, torneo: string, j: Jugador, lado: string | null, conFoto: boolean): Promise<Medida> {
-  const t0 = Date.now()
-  let toques = 0
-  const conCuenta = CON_CUENTA.has(j.clave) && j.cuenta
-  const modo = conCuenta ? 'con-cuenta' : 'sin-cuenta'
-  const toca = async (f: () => Promise<unknown>) => { await f(); toques++ }
-  try {
-    await toca(() => p.getByRole('button', { name: 'Agregar jugador' }).click())
-    const hoja = p.getByRole('dialog').last()
-    if (conCuenta) {
-      await toca(() => hoja.getByRole('button', { name: 'Buscar' }).click())
-      await toca(() => hoja.locator('#alta-perfil').fill(j.nombre.split(' ')[0] + ' Sim'))
-      const op = hoja.getByRole('button', { name: new RegExp(j.nombre) }).first()
-      await op.waitFor({ timeout: 10_000 })
-      await toca(() => op.click())
-    } else {
-      await toca(() => hoja.getByRole('button', { name: 'A mano' }).click())
-      await toca(() => hoja.locator('#guest-name').fill(j.nombre))
-      const idx = j.indice ?? 22
-      await toca(() => hoja.locator('#guest-hcp').fill(String(idx).replace('.', ',')))
-    }
-    {
-      // Con o sin cuenta, el comité elige el tee en la misma hoja.
-      const teeRe = new RegExp(`^${j.tee === 'negras' ? 'negr' : j.tee}${j.genero === 'F' ? '.*damas' : '(?!.*damas)'}`, 'i')
-      const tee = hoja.getByRole('radio', { name: teeRe }).first()
-      if (await tee.count()) await toca(() => tee.click())
-      else b.hallazgo({ sev: 'P1', rol: 'comité', que: `${torneo}: no aparece el tee «${j.tee}${j.genero === 'F' ? ' damas' : ''}» para ${j.nombre}` })
-    }
-    if (lado) {
-      const r = hoja.getByRole('radio', { name: lado, exact: true })
-      if (await r.count()) { if ((await r.getAttribute('aria-checked')) !== 'true') await toca(() => r.click()) }
-      else b.hallazgo({ sev: 'P1', rol: 'comité', que: `${torneo}: la hoja no ofrece el lado ${lado}` })
-    }
-    if (conFoto) await foto(p, `i10-${torneo}-alta-${j.clave}-${modo}`)
-    await toca(() => hoja.getByRole('button', { name: 'Agregar', exact: true }).click())
-    await p.waitForTimeout(1500)
-    const aviso = await hoja.locator('[role="alert"], [role="note"]').allInnerTexts().catch(() => [])
-    // La hoja ¿se cierra sola tras agregar? (si queda abierta, el siguiente alta ahorra un toque)
-    const sigueAbierta = await hoja.isVisible().catch(() => false)
-    if (sigueAbierta) await p.getByRole('button', { name: 'Cerrar' }).last().click().catch(() => {})
-    await p.getByText(j.nombre).first().waitFor({ timeout: 10_000 })
-    return { torneo, clave: j.clave, modo, toques, ms: Date.now() - t0, ok: true, nota: `${sigueAbierta ? 'hoja-abierta' : 'hoja-cerrada'} ${aviso.join(' | ').slice(0, 120)}` }
-  } catch (e) {
-    await foto(p, `i99-error-${torneo}-${j.clave}`)
-    b.hallazgo({ sev: 'P1', rol: 'comité', que: `${torneo}: no se pudo agregar a ${j.nombre} (${modo}): ${String(e).slice(0, 200)}` })
-    await p.keyboard.press('Escape').catch(() => {})
-    return { torneo, clave: j.clave, modo, toques, ms: Date.now() - t0, ok: false }
-  }
 }

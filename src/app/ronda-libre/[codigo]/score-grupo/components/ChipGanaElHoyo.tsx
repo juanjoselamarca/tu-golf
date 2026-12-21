@@ -16,13 +16,20 @@ export const ALTO_CHIP_GANA_EL_HOYO = '44px'
  * `oculto` (la fila del que dio el hoyo): no se ve, no se toca ni se lee, pero guarda su alto — sin él la tarjeta se
  * encogía ~13 px al dar el hoyo y la píldora recién tocada subía bajo el dedo (Fable #1000 P2-2).
  */
-export function ChipGanaElHoyo({ gano, porConfirmar, onTocar, theme, colorEquipo, disabled = false, oculto = false }: {
+export function ChipGanaElHoyo({ gano, ganoConGolpes = false, porConfirmar, onTocar, theme, colorEquipo, colorTexto, disabled = false, oculto = false }: {
   gano: boolean
+  /**
+   * Ganó el hoyo con sus golpes (neto, `ganadorDelHoyoConGolpes`): no hay nada que tocar, así que no es botón; se ve
+   * «✓ Ganó» con el borde de su equipo (sin relleno: el relleno es el hoyo dado, que se deshace tocándolo).
+   */
+  ganoConGolpes?: boolean
   porConfirmar: boolean
   onTocar: () => void
   theme: ScorerTheme
   /** Relleno del equipo (`var(--copa-a)` / `var(--copa-b)`); sin él, el color del texto. */
   colorEquipo?: string
+  /** Texto del equipo sobre la tarjeta (`EQUIPO_DE_COPA[lado].texto`) para «✓ Ganó» con golpes. */
+  colorTexto?: string
   /** Tarjeta congelada (repintando, finalizando): no responde y se ve apagado. */
   disabled?: boolean
   /** Guarda el lugar sin verse (`visibility: hidden`: fuera del toque, del foco y del lector). */
@@ -31,6 +38,20 @@ export function ChipGanaElHoyo({ gano, porConfirmar, onTocar, theme, colorEquipo
   const lleno = colorEquipo
     ? { background: colorEquipo, color: TEXTO_SOBRE_LADO, border: `1px solid ${colorEquipo}` }
     : { background: theme.text, color: theme.card, border: `1px solid ${theme.text}` }
+  if (ganoConGolpes && !gano && !porConfirmar && !oculto) {
+    return (
+      <span
+        data-testid="gano-el-hoyo-con-golpes"
+        style={{
+          display: 'inline-flex', alignItems: 'center', gap: '4px', height: ALTO_CHIP_GANA_EL_HOYO, margin: '2px 0 0', padding: '0 10px',
+          borderRadius: '999px', whiteSpace: 'nowrap', fontSize: '13px', fontWeight: 700, background: 'transparent',
+          color: colorTexto ?? theme.text, border: `2px solid ${colorEquipo ?? theme.text}`, opacity: disabled ? 0.4 : 1,
+        }}
+      >
+        ✓ Ganó
+      </span>
+    )
+  }
   return (
     <button
       type="button"
@@ -47,7 +68,7 @@ export function ChipGanaElHoyo({ gano, porConfirmar, onTocar, theme, colorEquipo
       }}
     >
       <span style={{
-        display: 'inline-flex', alignItems: 'center', gap: '4px', height: ALTO_CHIP_GANA_EL_HOYO, padding: '0 14px', borderRadius: '999px', whiteSpace: 'nowrap',
+        display: 'inline-flex', alignItems: 'center', gap: '4px', height: ALTO_CHIP_GANA_EL_HOYO, padding: '0 10px', borderRadius: '999px', whiteSpace: 'nowrap',
         fontSize: '13px', fontWeight: 700,
         ...(gano
           ? lleno
@@ -55,7 +76,7 @@ export function ChipGanaElHoyo({ gano, porConfirmar, onTocar, theme, colorEquipo
             ? { background: 'rgba(196,153,42,0.16)', color: 'var(--brand-on-bg)', border: '2px solid var(--brand)' }
             : { background: 'transparent', color: theme.text, border: `1px solid ${theme.buttonBorder}` }),
       }}>
-        {gano ? '✓ Ganó el hoyo' : porConfirmar ? 'Toca otra vez' : 'Gana el hoyo'}
+        {gano ? '✓ Ganó' : porConfirmar ? 'Toca otra vez' : 'Gana el hoyo'}
       </span>
     </button>
   )

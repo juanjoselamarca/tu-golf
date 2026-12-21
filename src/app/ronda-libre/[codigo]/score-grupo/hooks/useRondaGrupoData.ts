@@ -8,7 +8,7 @@ import { captureError } from '@/lib/error-tracking'
 import { isSharedBallFormat } from '@/golf/formats'
 import { MENSAJE_YA_NO_ANOTAS } from '@/lib/data/ronda-libre-anotador'
 import { addToast } from '@/hooks/useToast'
-import { grupoAlDiaEnHoyo } from '@/golf/ronda-libre/hoyos-sin-rellenar'
+import { hoyoCerradoPorElGrupo } from '@/golf/ronda-libre/hoyos-cerrados-del-grupo'
 import { hoyoParaRetomar, hoyosDeLaRonda } from '@/golf/core/hoyos-jugados'
 import { capaDbSinConcesionesDeshechas, capaDeTarjeta, combinarCapasDeTarjeta, soloGolpes, type FueraPorJugador } from '@/golf/formats/skins/fuera-del-hoyo'
 import {
@@ -117,18 +117,15 @@ export interface RondaGrupoData {
 export function hoyoInicial(
   r: RondaLibre,
   scores: Record<string, Record<number, number>>,
-  equipos: ReadonlyArray<{ scores: Record<string, number> }> = [],
+  equipos: ReadonlyArray<{ id: string; scores: Record<string, number> }> = [],
   retiros?: Readonly<Record<string, number>>,
   fuera?: FueraPorJugador,
 ): number {
   const orden = hoyosDeLaRonda(r.hoyo_inicio ?? 1, r.holes)
-  if (isSharedBallFormat(r.formato_juego)) {
-    if (equipos.length === 0) return orden[0] ?? 1
-    return hoyoParaRetomar(orden, h => equipos.every(e => e.scores[String(h)] != null))
-  }
-  const jugadores = r.ronda_libre_jugadores
-  if (jugadores.length === 0) return orden[0] ?? 1
-  return hoyoParaRetomar(orden, h => grupoAlDiaEnHoyo({ jugadores, scores, hoyo: h, retiros, ordenHoyos: orden, fuera }))
+  const tarjetas = isSharedBallFormat(r.formato_juego) ? equipos : r.ronda_libre_jugadores
+  if (tarjetas.length === 0) return orden[0] ?? 1
+  const grupo = { formato: r.formato_juego, ordenHoyos: orden, jugadores: r.ronda_libre_jugadores, scores, equipos, retiros, fuera }
+  return hoyoParaRetomar(orden, h => hoyoCerradoPorElGrupo(grupo, h))
 }
 
 

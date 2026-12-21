@@ -1,14 +1,17 @@
 'use client'
 
 // Hoja «¿Quién anota?» de la tarjeta de un grupo: el organizador la toma (anota y corrige él) o se la pasa a un
-// jugador con cuenta de la salida. Los avisos van dentro de la hoja, nunca en una franja.
+// jugador con cuenta de la salida u otra cuenta de Golfers+ que no juegue (buscador: si al anotador se le acabó la
+// batería). Los avisos van dentro de la hoja, nunca en una franja.
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { BottomSheet } from '@/components/ui/BottomSheet'
 import { Button } from '@/components/ui/Button'
 import { buttonClassName } from '@/components/ui/button-classes'
 import { admiteCambioDeAnotador } from '@/lib/data/tournaments/tarjetas-de-grupo'
 import { textoDeQuienAnota } from '@/golf/torneo/quien-anota'
+import { COPY_OTRO_USUARIO } from '@/lib/data/tournaments/anotador-antes-de-iniciar'
+import { BuscadorDeAnotador } from '../../jugadores/components/BuscadorDeAnotador'
 import {
   advertenciaDelCambio, opcionesDeAnotador, textoListoAhoraAnota, textoMandarLinkA, whatsappDelAnotadorVigente, type UseCambiarAnotadorReturn,
 } from '../hooks/useCambiarAnotador'
@@ -46,6 +49,10 @@ export function CambiarAnotadorSheet({ cambio, userId }: { cambio: UseCambiarAno
   const hecho = tarjeta !== null && envio.estado === 'hecho'
   const hechoDesde = useRef<number | null>(null)
   const tituloHecho = useRef<HTMLHeadingElement>(null)
+  // El grupo cuya hoja tiene abierto el buscador «Otro usuario de Golfers+…»: abrir la hoja de otro grupo no lo hereda.
+  const [buscandoEn, setBuscandoEn] = useState<string | null>(null)
+  const buscando = tarjeta !== null && buscandoEn === tarjeta.grupoId
+  const setBuscando = (abrir: boolean) => setBuscandoEn(abrir && tarjeta ? tarjeta.grupoId : null)
   useEffect(() => {
     hechoDesde.current = hecho ? Date.now() : null
     // El foco va al título: el lector de pantalla anuncia «Listo: ahora anota …» (el botón que se tocó ya no existe).
@@ -56,10 +63,12 @@ export function CambiarAnotadorSheet({ cambio, userId }: { cambio: UseCambiarAno
     cambio.cerrar()
   }
 
+  // Al cerrar la hoja se cierra también el buscador: reabrirla no lo trae abierto con el teclado encima.
+  if (!tarjeta && buscandoEn !== null) setBuscandoEn(null)
   if (!tarjeta) return null
   const enviando = envio.estado === 'enviando'
   const abierta = admiteCambioDeAnotador(tarjeta)
-  const opciones = abierta ? opcionesDeAnotador(tarjeta, userId) : []
+  const opciones = abierta ? opcionesDeAnotador(tarjeta, userId, cambio.otro) : []
   const elegida = opciones.find((o) => o.userId === elegido) ?? null
   const etiqueta = `Quién anota ${tarjeta.nombre}`
   const advertencia = advertenciaDelCambio(tarjeta)
@@ -157,6 +166,19 @@ export function CambiarAnotadorSheet({ cambio, userId }: { cambio: UseCambiarAno
           </div>
           {opciones.length === 1 && (
             <p style={{ ...textoChico, marginTop: '8px' }}>Nadie más de la salida tiene cuenta en Golfers+.</p>
+          )}
+          {/* Fuera del grupo de opciones: abre el buscador, no elige a nadie. */}
+          {buscando ? (
+            <BuscadorDeAnotador
+              grupo={tarjeta.nombre}
+              motivoParaNoElegir={cambio.motivoParaNoElegir}
+              onElegir={(perfil) => { setBuscando(false); cambio.elegirOtro(perfil) }}
+              onCancelar={() => setBuscando(false)}
+            />
+          ) : (
+            <Button type="button" variant="nav" size="lg" fullWidth disabled={enviando} onClick={() => setBuscando(true)} style={{ marginTop: '8px' }}>
+              {COPY_OTRO_USUARIO}
+            </Button>
           )}
 
           <div style={{ marginTop: '16px' }}>

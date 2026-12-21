@@ -59,10 +59,13 @@ describe('motivoParaNoIniciar — hándicap del comité por pareja (a 18, o a lo
     expect(motivoParaNoIniciar('scramble', cuatro, parejas(7, null), null, { holeCount: 9 })).toBeNull()
   })
 
-  it('con número del comité la configuración de equipo igual tiene que servir (con ella se lleva a los hoyos de la ronda)', () => {
+  it('el número del comité se juega tal cual: no necesita que los % calcen; la pareja sin número, sí', () => {
+    // `handicapsDeEquipoDelComite` no usa la configuración (18 hoyos o copa de 9: el número tal cual). Lo necesita el
+    // trío de un scramble de parejas con % personalizados de pareja (trio-de-parejas.ts, Juanjo 18-dic).
     const incalculable = { size: 2, formation_mode: 'manual', handicap: { modo: 'personalizado', porcentajes: [1, 2, 3] } }
-    expect(motivoParaNoIniciar('scramble', cuatro, parejas(7, 4), incalculable, { holeCount: 9 })).toMatch(
-      /hándicap personalizado está definido para 3/,
+    expect(motivoParaNoIniciar('scramble', cuatro, parejas(7, 4), incalculable, { holeCount: 9 })).toBeNull()
+    expect(motivoParaNoIniciar('scramble', cuatro, parejas(7, null), incalculable, { holeCount: 9 })).toBe(
+      'El equipo "Pareja 2" tiene 2 jugadores y el hándicap personalizado está definido para 3. Ajusta los porcentajes o el equipo antes de iniciar.',
     )
   })
 
@@ -155,18 +158,21 @@ describe('motivoAnotadores — todo o nada; organizador o aprobado con cuenta', 
   })
 
   it('el anotador de una salida anota los dos matches: el mismo usuario en dos grupos es válido', () => {
-    const grupos = [grupo('M1', ['a', 'b'], { anotador_user_id: 'u-a' }), grupo('M2', ['c', 'invitado'], { anotador_user_id: 'u-a' })]
+    const T = '2026-12-12T11:00:00.000Z'
+    const grupos = [grupo('M1', ['a', 'b'], { anotador_user_id: 'u-a', tee_time: T }), grupo('M2', ['c', 'invitado'], { anotador_user_id: 'u-a', tee_time: T })]
     expect(motivoAnotadores(aprobados, grupos, 'org')).toBeNull()
+    // Sin hora cada grupo es su propia salida: el jugador de M1 no anota M2.
+    const sinHora = grupos.map(({ tee_time: _t, ...g }) => g)
+    expect(motivoAnotadores(aprobados, sinHora, 'org')).toBe('El anotador de "M2" no sale con ese grupo. Elige a alguien de su salida.')
   })
 
   it('el organizador puede anotar', () => {
     expect(motivoAnotadores(aprobados, [grupo('M1', ['a', 'b'], { anotador_user_id: 'org' })], 'org')).toBeNull()
   })
 
-  it('un anotador que no está inscrito (o ya no está aprobado): no inicia', () => {
-    expect(motivoAnotadores(aprobados, [grupo('M1', ['a', 'b'], { anotador_user_id: 'u-otro' })], 'org')).toBe(
-      'El anotador de "M1" no está inscrito en el torneo. Elige a otro antes de iniciar.',
-    )
+  it('un anotador que no juega el torneo (un padre, un caddie, el jugador inscrito sin su cuenta) anota cualquier grupo', () => {
+    // Inbox Juanjo 09-dic: «se tiene que poder asignar a un usuario con cuenta». La FK a profiles garantiza que existe.
+    expect(motivoAnotadores(aprobados, [grupo('M1', ['a', 'b'], { anotador_user_id: 'u-otro' })], 'org')).toBeNull()
   })
 })
 
@@ -251,7 +257,7 @@ describe('materializeGroupScorecard — LB Open', () => {
   it('Padre-Hijo: sale por el 10, la anota el anotador; la pareja muestra y juega el número del comité, el de sus 9 hoyos', async () => {
     const db = fakeDb()
     const res = await materializeGroupScorecard(db.svc, {
-      tournament: { format: 'scramble', formato_juego: 'scramble', modo_juego: 'neto', tees: 'azul', course_name: 'Los Leones', courses: null, hcp_calc_mode: 'whs', hoyo_inicio: 10 },
+      tournament: { format: 'scramble', formato_juego: 'scramble', modo_juego: 'neto', tees: 'azul', course_name: 'Los Leones', courses: null, hcp_calc_mode: 'whs', hcp_pct: null, hoyo_inicio: 10 },
       group: startGroup(['p', 'h'], { handicap_comite: 7, anotador_user_id: 'u-otro-padre' }),
       players: [player('p'), player('h')],
       ronda1: ronda9,
@@ -267,7 +273,7 @@ describe('materializeGroupScorecard — LB Open', () => {
   it('sin hándicap del comité: el equipo se calcula como siempre (origen calculado)', async () => {
     const db = fakeDb()
     await materializeGroupScorecard(db.svc, {
-      tournament: { format: 'scramble', formato_juego: 'scramble', modo_juego: 'neto', tees: 'azul', course_name: 'Los Leones', courses: null, hcp_calc_mode: 'whs', hoyo_inicio: 1 },
+      tournament: { format: 'scramble', formato_juego: 'scramble', modo_juego: 'neto', tees: 'azul', course_name: 'Los Leones', courses: null, hcp_calc_mode: 'whs', hcp_pct: null, hoyo_inicio: 1 },
       group: startGroup(['p', 'h']),
       players: [player('p'), player('h')],
       ronda1: ronda9,
@@ -283,7 +289,7 @@ describe('materializeGroupScorecard — LB Open', () => {
   it('hándicap del comité fuera de rango (más de 36): no arma el equipo y deshace la ronda', async () => {
     const db = fakeDb()
     const res = await materializeGroupScorecard(db.svc, {
-      tournament: { format: 'scramble', formato_juego: 'scramble', modo_juego: 'neto', tees: 'azul', course_name: 'Los Leones', courses: null, hcp_calc_mode: 'whs', hoyo_inicio: 1 },
+      tournament: { format: 'scramble', formato_juego: 'scramble', modo_juego: 'neto', tees: 'azul', course_name: 'Los Leones', courses: null, hcp_calc_mode: 'whs', hcp_pct: null, hoyo_inicio: 1 },
       group: startGroup(['p', 'h'], { handicap_comite: 37 }),
       players: [player('p'), player('h')],
       ronda1: ronda9,
@@ -298,7 +304,7 @@ describe('materializeGroupScorecard — LB Open', () => {
   it('Ryder: match de 2 por el 1 con el anotador de la salida', async () => {
     const db = fakeDb()
     await materializeGroupScorecard(db.svc, {
-      tournament: { format: 'match_play', formato_juego: 'match_play', modo_juego: 'neto', tees: 'azul', course_name: 'Los Leones', courses: null, hcp_calc_mode: 'whs', hoyo_inicio: 1 },
+      tournament: { format: 'match_play', formato_juego: 'match_play', modo_juego: 'neto', tees: 'azul', course_name: 'Los Leones', courses: null, hcp_calc_mode: 'whs', hcp_pct: null, hoyo_inicio: 1 },
       group: startGroup(['j', 's'], { anotador_user_id: 'u-j' }),
       players: [player('j'), player('s')],
       ronda1: ronda9,
@@ -356,12 +362,12 @@ describe('inicio: el comité cambia un grupo o el hoyo de salida mientras se arm
     ({ from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => resp }) }) }) }) as unknown as SupabaseClient
 
   // Lo que se usó para armar las tarjetas: Padre-Hijo scramble de 9 por el 10.
-  const scramble9 = { hoyo_inicio: 10, format: 'scramble', formato_juego: 'scramble' }
+  const scramble9 = { hoyo_inicio: 10, format: 'scramble', formato_juego: 'scramble', hcp_pct: 100, modo_juego: 'neto' }
   const releido = (cambios: Record<string, unknown>) =>
     svcCon({ data: { ...scramble9, hole_count: 9, course_id: 'c', date_start: '2026-12-10', ...cambios }, error: null })
 
   it('hoyo de salida releído: igual, distinto o error de lectura', async () => {
-    const porEl1 = { hoyo_inicio: 1, format: 'stroke_play', formato_juego: null, course_id: 'c' }
+    const porEl1 = { hoyo_inicio: 1, format: 'stroke_play', formato_juego: null, course_id: 'c', hcp_pct: 100, modo_juego: 'neto' }
     expect(await rondaDeSalidaCambioAlIniciar(svcCon({ data: { ...porEl1, hole_count: 18 }, error: null }), 't', porEl1, { holeCount: 18, courseId: 'c' })).toBe(false)
     expect(await rondaDeSalidaCambioAlIniciar(svcCon({ data: { ...porEl1, hoyo_inicio: null, hole_count: 18 }, error: null }), 't', porEl1, { holeCount: 18, courseId: 'c' })).toBe(false)
     expect(await rondaDeSalidaCambioAlIniciar(releido({}), 't', scramble9, { holeCount: 9, courseId: 'c' })).toBe(false)
@@ -377,7 +383,7 @@ describe('inicio: el comité cambia un grupo o el hoyo de salida mientras se arm
   })
 
   it('mismo hoyo de salida pero cambiaron los hoyos o el formato: cambió (relectura completa)', async () => {
-    const usado18 = { hoyo_inicio: 1, format: 'stroke_play', formato_juego: 'stroke_play' }
+    const usado18 = { hoyo_inicio: 1, format: 'stroke_play', formato_juego: 'stroke_play', hcp_pct: 100, modo_juego: 'neto' }
     // 18 → 9 en stroke play: sale por el 1 antes y después, pero las tarjetas quedarían a 18.
     expect(await rondaDeSalidaCambioAlIniciar(releido({ ...usado18, hole_count: 9 }), 't', usado18, { holeCount: 18, courseId: 'c' })).toBe(true)
     // Stroke play → stableford a 18: mismo hoyo, mismos hoyos, otro formato.
@@ -389,12 +395,46 @@ describe('inicio: el comité cambia un grupo o el hoyo de salida mientras se arm
   })
 
   it('formato_juego null contra el mismo formato escrito: no cambió (se compara el resuelto, no la columna)', async () => {
-    const usadoNull = { hoyo_inicio: 10, format: 'scramble', formato_juego: null }
+    const usadoNull = { hoyo_inicio: 10, format: 'scramble', formato_juego: null, hcp_pct: 100, modo_juego: 'neto' }
     expect(await rondaDeSalidaCambioAlIniciar(releido({}), 't', usadoNull, { holeCount: 9, courseId: 'c' })).toBe(false)
   })
 
   it('un 10 crudo que no cambia el efectivo (18 hoyos sale por el 1) no frena el inicio', async () => {
-    const usado18 = { hoyo_inicio: 1, format: 'stroke_play', formato_juego: 'stroke_play' }
+    const usado18 = { hoyo_inicio: 1, format: 'stroke_play', formato_juego: 'stroke_play', hcp_pct: 100, modo_juego: 'neto' }
     expect(await rondaDeSalidaCambioAlIniciar(releido({ ...usado18, hoyo_inicio: 10, hole_count: 18 }), 't', usado18, { holeCount: 18, courseId: 'c' })).toBe(false)
+  })
+
+  it('el hándicap de juego cambió mientras se armaban las tarjetas («Editar torneo» antes de iniciar): cambió', async () => {
+    const usado = { hoyo_inicio: 1, format: 'stroke_play', formato_juego: 'stroke_play', hcp_pct: 100, modo_juego: 'neto' }
+    const ronda = { holeCount: 18, courseId: 'c' }
+    expect(await rondaDeSalidaCambioAlIniciar(releido({ ...usado, hole_count: 18, hcp_pct: 85 }), 't', usado, ronda)).toBe(true)
+    // Solo cuenta el EFECTIVO: en gross el % guardado no juega, cambiarlo no frena el inicio.
+    const gross = { ...usado, modo_juego: 'gross' }
+    expect(await rondaDeSalidaCambioAlIniciar(releido({ ...gross, hole_count: 18, hcp_pct: 85 }), 't', gross, ronda)).toBe(false)
+    // Neto → gross con el % en 85: la tarjeta armada al 85 quedaría mal.
+    const neto85 = { ...usado, hcp_pct: 85 }
+    expect(await rondaDeSalidaCambioAlIniciar(releido({ ...neto85, hole_count: 18, modo_juego: 'gross' }), 't', neto85, ronda)).toBe(true)
+    expect(await rondaDeSalidaCambioAlIniciar(releido({ ...usado, hole_count: 18 }), 't', usado, ronda)).toBe(false)
+  })
+
+  // Revisión Fable PR 2b, P1-a: cada tarjeta enlazada (también las de un inicio anterior abortado) contra el % releído.
+  it('una tarjeta enlazada con otro % que el torneo releído: tarjeta-vieja (no «cambió»: reintentar no la arregla); sin poder leerlas: error', async () => {
+    const usado = { hoyo_inicio: 1, format: 'stroke_play', formato_juego: 'stroke_play', hcp_pct: 85, modo_juego: 'neto' }
+    const ronda = { holeCount: 18, courseId: 'c' }
+    const svc = (tarjetas: { data: unknown; error: unknown }) => ({
+      from: (t: string) => t === 'rondas_libres'
+        ? { select: () => ({ in: async () => tarjetas }) }
+        : { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { ...usado, hole_count: 18, course_id: 'c', date_start: '2026-12-10' }, error: null }) }) }) },
+    }) as unknown as SupabaseClient
+    const ok = { data: [{ id: 'r1', hcp_pct: 85 }, { id: 'r2', hcp_pct: 85 }], error: null }
+    expect(await rondaDeSalidaCambioAlIniciar(svc(ok), 't', usado, ronda, ['r1', 'r2'])).toBe(false)
+    expect(await rondaDeSalidaCambioAlIniciar(svc({ data: [{ id: 'r1', hcp_pct: 85 }, { id: 'r2', hcp_pct: 100 }], error: null }), 't', usado, ronda, ['r1', 'r2'])).toBe('tarjeta-vieja')
+    // null en la tarjeta se lee como 100 (`hcpPctDeRonda`, el mismo lector del leaderboard).
+    expect(await rondaDeSalidaCambioAlIniciar(svc({ data: [{ id: 'r1', hcp_pct: null }], error: null }), 't', usado, ronda, ['r1'])).toBe('tarjeta-vieja')
+    expect(await rondaDeSalidaCambioAlIniciar(svc({ data: null, error: new Error('x') }), 't', usado, ronda, ['r1'])).toBe('error')
+    // Una tarjeta que no vuelve en la lectura tampoco se da por buena.
+    expect(await rondaDeSalidaCambioAlIniciar(svc({ data: [{ id: 'r1', hcp_pct: 85 }], error: null }), 't', usado, ronda, ['r1', 'r2'])).toBe('error')
+    // Sin tarjetas enlazadas no se lee nada.
+    expect(await rondaDeSalidaCambioAlIniciar(svc({ data: null, error: new Error('no debió leerse') }), 't', usado, ronda, [])).toBe(false)
   })
 })

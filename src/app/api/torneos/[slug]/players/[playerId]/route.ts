@@ -16,7 +16,10 @@ import { denyWithoutPermission } from '@/lib/api/tournament-access'
 import { checkRateLimit, rateLimitHeaders } from '@/lib/rate-limit'
 import { colocarInscrito } from '@/lib/data/tournaments/colocarInscrito'
 import { alinearTeeYRefijarDelInscrito, avisoDeTablaDeSi } from '@/lib/data/tournaments/tabla-si-del-match'
-import { validarTeeDelTorneo, type ValidacionDeTee } from '@/lib/data/tournaments/tee-del-inscrito'
+import {
+  MENSAJE_QUITAR_TEE_SIN_HCP, MENSAJE_TEE_SIN_RATING, quitarElTeeLoDejaSinHcp, validarTeeDelTorneo, type TorneoDelTee, type ValidacionDeTee,
+} from '@/lib/data/tournaments/tee-del-inscrito'
+import type { InscritoConTee } from '@/golf/courses/jugadores-sin-tee'
 import {
   respuestaDeColocar, torneoDelOrganizador, CAMBIOS_POR_VENTANA, VENTANA_MS, MENSAJE_DEMASIADOS_CAMBIOS,
 } from '@/lib/api/gestion-en-juego'
@@ -91,7 +94,7 @@ export async function PATCH(
   // Auth: players.manage in the tournament
   const { data: t, error: errT } = await supabase
     .from('tournaments')
-    .select('id, course_id, organizer_id')
+    .select('id, course_id, organizer_id, status, tees, modo_juego, hcp_calc_mode')
     .eq('slug', params.slug)
     .single()
   if (errT || !t) {
@@ -109,7 +112,7 @@ export async function PATCH(
   // Verify player belongs to this tournament
   const { data: player, error: errP } = await supabase
     .from('players')
-    .select('id')
+    .select('id, tee_id, genero, categories(default_tee_color, gender)')
     .eq('id', params.playerId)
     .eq('tournament_id', (t as { id: string }).id)
     .single()
@@ -117,17 +120,30 @@ export async function PATCH(
     return NextResponse.json({ error: 'player_not_in_tournament' }, { status: 404 })
   }
 
+  // Quitar el tee con el torneo en juego no puede dejarlo sin HCP (el inicio ya no lo revisa).
+  if (tee_id === null) {
+    let sinHcp: boolean
+    try {
+      sinHcp = await quitarElTeeLoDejaSinHcp(supabase, t as unknown as TorneoDelTee, player as unknown as InscritoConTee)
+    } catch (err) {
+      void captureError(err, { context: 'api.players.patch_tee.quitar', meta: { playerId: params.playerId } })
+      return NextResponse.json({ error: 'update_failed' }, { status: 500 })
+    }
+    if (sinHcp) return NextResponse.json({ error: MENSAJE_QUITAR_TEE_SIN_HCP, code: 'tee-sin-hcp' }, { status: 409 })
+  }
+
   // Si tee_id NO es null, validar que sea de la cancha del torneo o de su variante de género (LB-24).
   if (tee_id !== null) {
     let validacion: ValidacionDeTee
     try {
-      validacion = await validarTeeDelTorneo(supabase, (t as { course_id: string | null }).course_id, tee_id)
+      validacion = await validarTeeDelTorneo(supabase, t as { course_id: string | null }, tee_id)
     } catch (err) {
       void captureError(err, { context: 'api.players.patch_tee.validar', meta: { playerId: params.playerId, tee_id } })
       return NextResponse.json({ error: 'update_failed' }, { status: 500 })
     }
     if (validacion === 'no_existe') return NextResponse.json({ error: 'tee_not_found' }, { status: 404 })
     if (validacion === 'otra_cancha') return NextResponse.json({ error: 'tee_belongs_to_other_course' }, { status: 409 })
+    if (validacion === 'sin_rating') return NextResponse.json({ error: MENSAJE_TEE_SIN_RATING, code: 'tee-sin-rating' }, { status: 409 })
   }
 
   const { error: errU } = await supabase

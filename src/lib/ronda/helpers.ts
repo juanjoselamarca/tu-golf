@@ -21,7 +21,12 @@ import type { Jugador, TimelineEvent } from '@/types/ronda'
 
 /* ── score/page.tsx helpers ──────────────────────────────────────────── */
 
-export function getTeeYardageColumn(tee: string): string {
+/**
+ * Columna de yardas del tee, o null si la cancha no publica yardas para ese tee (dorado, amarillo…). Sin
+ * respaldo a otro tee: mostrar las yardas de azul a quien juega desde dorado es información errónea (misma
+ * regla que `getYardajeForTee`).
+ */
+export function getTeeYardageColumn(tee: string): string | null {
   const t = tee.toLowerCase()
   // Aliases defensivos: 'campeonato', 'black', 'negro' siguen aceptados para
   // datos externos (mScorecard, golfcourseapi, snapshots viejos no migrados).
@@ -29,7 +34,7 @@ export function getTeeYardageColumn(tee: string): string {
   if (t === 'blue' || t === 'azul') return 'yardaje_azul'
   if (t === 'white' || t === 'blanco') return 'yardaje_blanco'
   if (t === 'red' || t === 'rojo') return 'yardaje_rojo'
-  return 'yardaje_azul' // default
+  return null
 }
 
 /**

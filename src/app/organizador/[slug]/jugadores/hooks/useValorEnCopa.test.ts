@@ -6,12 +6,12 @@ vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn() }))
 
 import { useValorEnCopa } from './useValorEnCopa'
 
-type Match = { id: string; nombre: string; valor: number; capitanes: boolean }
+type Match = { id: string; nombre: string; valor: number }
 let servidor: { matches: Match[]; disponible: boolean; bloqueado: boolean }
 let respuestaPatch: { status: number; body: unknown }
 const patches: unknown[] = []
 
-const seis = (): Match[] => Array.from({ length: 6 }, (_, i) => ({ id: `g${i + 1}`, nombre: `Match ${i + 1}`, valor: 1, capitanes: false }))
+const seis = (): Match[] => Array.from({ length: 6 }, (_, i) => ({ id: `g${i + 1}`, nombre: `Match ${i + 1}`, valor: 1 }))
 
 beforeEach(() => {
   servidor = { matches: seis(), disponible: true, bloqueado: false }
@@ -23,8 +23,8 @@ beforeEach(() => {
       patches.push(cuerpo)
       if (respuestaPatch.status === 200) {
         servidor.matches = cuerpo.restablecer
-          ? servidor.matches.map((m) => ({ ...m, valor: 1, capitanes: false }))
-          : servidor.matches.map((m) => (m.id === cuerpo.grupoId ? { ...m, valor: cuerpo.valor, capitanes: cuerpo.capitanes } : m))
+          ? servidor.matches.map((m) => ({ ...m, valor: 1 }))
+          : servidor.matches.map((m) => (m.id === cuerpo.grupoId ? { ...m, valor: cuerpo.valor } : m))
       }
       return { ok: respuestaPatch.status === 200, status: respuestaPatch.status, json: async () => respuestaPatch.body } as Response
     }
@@ -53,20 +53,19 @@ describe('useValorEnCopa', () => {
     expect(result.current.puntosEnJuego).toBe(7)
   })
 
-  it('prender, poner el de capitanes a 2 con la marca: dos PATCH de ese match', async () => {
+  it('prender y poner un match a 2: un PATCH de ese match, solo con el valor', async () => {
     const { result } = await montar()
     act(() => result.current.alternar())
     expect(result.current.encendido).toBe(true)
     await act(async () => { result.current.cambiarValor('g6', 2) })
     await waitFor(() => expect(result.current.guardando).toBe(false))
-    await act(async () => { result.current.alternarCapitanes('g6') })
-    await waitFor(() => expect(result.current.matches[5]).toMatchObject({ valor: 2, capitanes: true }))
-    expect(patches).toEqual([{ grupoId: 'g6', valor: 2, capitanes: false }, { grupoId: 'g6', valor: 2, capitanes: true }])
+    expect(result.current.matches[5]).toMatchObject({ valor: 2 })
+    expect(patches).toEqual([{ grupoId: 'g6', valor: 2 }])
     expect(result.current.puntosEnJuego).toBe(7)
   })
 
   it('apagar con algo cambiado pide confirmar; al confirmar, UN restablecer', async () => {
-    servidor.matches[0] = { ...servidor.matches[0], valor: 2, capitanes: true }
+    servidor.matches[0] = { ...servidor.matches[0], valor: 2 }
     const { result } = await montar()
     act(() => result.current.alternar())
     expect(result.current.confirmModalProps.isOpen).toBe(true)

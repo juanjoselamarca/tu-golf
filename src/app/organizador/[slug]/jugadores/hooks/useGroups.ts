@@ -1,6 +1,6 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase'
-import { hoyEnChile } from '@/lib/fecha-chile'
+import { hoyEnChile, horaDeSalidaEnChile } from '@/lib/fecha-chile'
 import { useToast } from '@/hooks/useToast'
 import {
   listGroups,
@@ -10,15 +10,21 @@ import {
   setGroupName,
   assignPlayerToGroup,
   teeTimeDesdeHoraLocal,
+  diaDeLasSalidas,
+  quedaronHorasAMedias,
   esErrorGruposFijos,
   escribirHorasDeSalida,
   type GroupRow,
 } from '@/lib/data/tournaments/groups'
 import { isMatchPlayFormat, isTeamFormat, resolveFormatoJuego } from '@/golf/formats'
-import { gruposPorSalidaPorDefecto, horaDeInicio, horasDeSalida, intervaloDeSalida, nombreDelSiguienteGrupo, ordenDelSiguienteGrupo, unidadDelGrupo } from '@/golf/torneo/salidas'
-import { gruposFijos as calcularGruposFijos, torneoSinEmpezar } from '@/golf/tournament-status'
+import { primeraSalidaDelTorneo, gruposPorSalidaPorDefecto, horaDeInicio, horaDelGrupoNuevo, horasDeSalida, intervaloDeSalida, nombreDelSiguienteGrupo, ordenDelSiguienteGrupo, unidadDelGrupo } from '@/golf/torneo/salidas'
+import { gruposFijos as calcularGruposFijos, inscritoAprobado, torneoSinEmpezar } from '@/golf/tournament-status'
+import { tamanoDeEquipoConfigurado } from '@/golf/torneo/gestion-en-juego'
+import { esScrambleDeParejas, hayOtroTrio, JUGADORES_DEL_TRIO, puedeRecibirAlTercero } from '@/golf/torneo/trio-de-parejas'
 import { captureError } from '@/lib/error-tracking'
 import { nombreDelInscrito } from '@/lib/data/tournaments/motivo-para-no-iniciar'
+import { useContextoDelPanel } from './contextoDelPanel'
+import { cambioQuienIntegraElEquipo, sumarTerceroAPareja, trioConAsignacionOficial } from './terceroEnLaPareja'
 import type { Player, Tournament, TournamentGroup } from '../types'
 
 /**
@@ -65,6 +71,7 @@ interface UseGroupsArgs {
  */
 export function useGroups({ tournament, players, tournamentStatus }: UseGroupsArgs) {
   const { showError, showWarning, showSuccess } = useToast()
+  const delPanel = useContextoDelPanel()
 
   // Se guardan las filas crudas y los nombres se derivan de los inscritos VIGENTES: si se mapearan dentro de
   // `fetchGroups`, una lectura hecha con la lista vieja (vuelta «atrás», revisión #1010) dejaría «Jugador» en las cards.
@@ -81,7 +88,7 @@ export function useGroups({ tournament, players, tournamentStatus }: UseGroupsAr
   /** La última lectura pedida falló: la hoja de inicio ofrece «Reintentar» en vez de quedarse en «Revisando…». */
   const [errorAlCargarGrupos, setErrorAlCargarGrupos] = useState(false)
   const [creatingGroup, setCreatingGroup] = useState(false)
-  const [teeStartTime, setTeeStartTime] = useState('08:00')
+  const [teeStartTime, setTeeStartTime] = useState(() => primeraSalidaDelTorneo(tournament.first_tee_time))
   const [teeInterval, setTeeInterval] = useState(10)
   const [generatingTees, setGeneratingTees] = useState(false)
   // Cuántos grupos comparten hora al generar: los que la comparten se anotan juntos (`mismaSalida`).
@@ -106,6 +113,7 @@ export function useGroups({ tournament, players, tournamentStatus }: UseGroupsAr
       if (lectura <= lecturaAplicada.current) return
       lecturaAplicada.current = lectura
       setFilas(rows)
+      delPanel?.marcarGruposLeidos()
       // Una lectura intermedia se muestra, pero solo la última pedida da la lista por buena para el motivo pre-clic:
       // si la última falló, una vieja que llega después no refleja el último cambio.
       if (lectura === lecturaPedida.current) { setGruposCargados(true); setErrorAlCargarGrupos(false) }
@@ -123,34 +131,44 @@ export function useGroups({ tournament, players, tournamentStatus }: UseGroupsAr
     }
   }
 
-  /**
-   * El día de una hora escrita a mano: el mismo de las salidas que ya tienen hora. Dos grupos «a las 8:20» son una
-   * salida solo si es el mismo instante (`mismaSalida`), y la fecha del torneo pudo cambiar después de generarlas.
-   */
-  const diaDeLasSalidas = (salvo?: string): string => {
-    const otra = groups.find((g) => g.id !== salvo && g.tee_time?.includes('T'))?.tee_time
-    return otra ? hoyEnChile(new Date(otra)) : tournament.date_start || hoyEnChile()
-  }
+  // «Armar grupos» se toca en Inscritos y escribe por su cuenta: avisa acá y se relee la misma lista que usa el panel.
+  const versionDeGrupos = delPanel?.versionDeGrupos ?? 0
+  useEffect(() => {
+    if (versionDeGrupos > 0) void fetchGroups()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [versionDeGrupos])
+
+  /** El día de la hora `hhmm`: el de la salida que ya sale a esa hora, o el de las existentes (`diaDeLasSalidas`). */
+  const diaDeLaHoraNueva = (hhmm: string, salvo?: string): string => diaDeLasSalidas(groups, tournament.date_start, salvo, hhmm)
+  /** Candado de «+ Agregar»: un doble toque leería el mismo `groups` y crearía dos «Match 2» a la misma hora. */
+  const creandoGrupo = useRef(false)
 
   const handleCreateGroup = async () => {
     // Con los grupos fijos nadie puede poblar un grupo nuevo (#810).
     if (gruposFijos) { avisarGruposFijos(); return }
     // Sin la lista leída el nombre y el orden saldrían de una lista vacía o vieja (otro «Match 1» con orden 0).
     if (!gruposCargados) { showError('Aún no se leen los grupos', 'Revisa tu conexión y reintenta.'); void fetchGroups(); return }
-    // Un toque: nombre y orden los pone la app; la hora la ponen «Generar horarios» o el campo de la card.
-    const nombre = nombreDelSiguienteGrupo(groups.map((g) => g.name), unidad.uno)
+    // Un toque: nombre, orden y hora los pone la app. La hora completa la última salida (`horaDelGrupoNuevo`): el
+    // «Match 2» sale con el «Match 1», como con «Armar matches»; sin hora su jugador no podía anotar los dos (inbox 09-dic).
+    // «Generar horarios» o el campo de la card la cambian.
+    if (creandoGrupo.current) return
+    creandoGrupo.current = true
     setCreatingGroup(true)
     try {
+      // Dentro del try: si algo de esto lanza, el `finally` suelta el candado y «+ Agregar» sigue vivo.
+      const nombre = nombreDelSiguienteGrupo(groups.map((g) => g.name), unidad.uno)
+      const hora = horaDelGrupoNuevo(groups.map((g) => horaDeSalidaEnChile(g.tee_time)), teeStartTime, teeInterval, gruposPorSalida)
       await createGroup(createClient(), {
         tournamentId: tournament.id,
         name: nombre,
-        teeTime: null,
+        teeTime: teeTimeDesdeHoraLocal(diaDeLaHoraNueva(hora), hora),
         sortOrder: ordenDelSiguienteGrupo(groups.map((g) => g.sort_order)),
       })
       await fetchGroups()
     } catch (e) {
       showError(`Error al crear ${unidad.uno}`, e instanceof Error ? e.message : `No se pudo crear el ${unidad.uno}.`)
     } finally {
+      creandoGrupo.current = false
       setCreatingGroup(false)
     }
   }
@@ -191,7 +209,7 @@ export function useGroups({ tournament, players, tournamentStatus }: UseGroupsAr
     if (gruposFijos) { avisarGruposFijos(); return false }
     let guardada = true
     try {
-      await setGroupTeeTime(createClient(), groupId, teeTimeDesdeHoraLocal(diaDeLasSalidas(groupId), hhmm))
+      await setGroupTeeTime(createClient(), groupId, teeTimeDesdeHoraLocal(diaDeLaHoraNueva(hhmm, groupId), hhmm))
     } catch (e) {
       guardada = false
       captureError(e, { context: 'organizador.jugadores.hora-de-grupo', meta: { groupId } })
@@ -209,11 +227,17 @@ export function useGroups({ tournament, players, tournamentStatus }: UseGroupsAr
     const supabase = createClient()
     const dateBase = tournament.date_start || hoyEnChile()
     try {
-      const horas = horasDeSalida(groups.length, teeStartTime, teeInterval, gruposPorSalida)
-      await escribirHorasDeSalida(supabase, groups.map((g) => g.id), dateBase, horas)
-      showSuccess('Horarios generados', `${groups.length} ${groups.length !== 1 ? unidad.varios : unidad.uno} con horarios desde las ${horaDeInicio(teeStartTime)} cada ${intervaloDeSalida(teeInterval)} min.`)
+      // Se relee la base, como `ponerHorasYAnotadores`: un grupo creado en otro teléfono también recibe su hora (si no,
+      // quedaría en el día viejo y no sería de ninguna salida).
+      const enLaBase = await listGroups(supabase, tournament.id)
+      // Otro teléfono pudo borrarlos todos: sin grupos no hay «0 matches con horarios».
+      if (enLaBase.length === 0) { showWarning(`Sin ${unidad.varios}`, `Crea ${unidad.varios} antes de generar horarios.`); return }
+      const horas = horasDeSalida(enLaBase.length, teeStartTime, teeInterval, gruposPorSalida)
+      await escribirHorasDeSalida(supabase, enLaBase.map((g) => g.id), dateBase, horas)
+      showSuccess('Horarios generados', `${enLaBase.length} ${enLaBase.length !== 1 ? unidad.varios : unidad.uno} con horarios desde las ${horaDeInicio(teeStartTime)} cada ${intervaloDeSalida(teeInterval)} min.`)
     } catch (e) {
-      showError('Error', e instanceof Error ? e.message : 'No se pudieron generar los horarios.')
+      if (quedaronHorasAMedias(e)) showError('Quedaron horarios a medias', 'Vuelve a generarlos.')
+      else showError('Error', e instanceof Error ? e.message : 'No se pudieron generar los horarios.')
     } finally {
       // Siempre se relee: si se cortó a medio camino, la pantalla muestra las horas que sí quedaron en la base.
       await fetchGroups()
@@ -221,11 +245,50 @@ export function useGroups({ tournament, players, tournamentStatus }: UseGroupsAr
     }
   }
 
-  const handleAssignPlayer = async (playerId: string, groupId: string) => {
+  /**
+   * Pone al jugador en un grupo ('' = lo saca). Decide con los grupos recién leídos de la base, no con la pantalla
+   * (otro teléfono pudo mover a alguien o fijar un HCP). Si con él una pareja de un scramble de parejas queda de 3 (el
+   * trío, trio-de-parejas.ts), va por `sumarTerceroAPareja`, el mismo camino que «Sumarlo a un equipo de 3». En todo
+   * otro movimiento, `cambioQuienIntegraElEquipo`: el origen y el destino pierden el HCP que fijó el comité (era de los
+   * que integraban el equipo; p. ej. el tercero que sale de un trío). `onHandicapBorrado` relee la caja «HCP».
+   */
+  const handleAssignPlayer = async (playerId: string, groupId: string, onHandicapBorrado?: () => void) => {
     if (gruposFijos) { avisarGruposFijos(); return }
     try {
-      // groupId vacío ('') = quitar del grupo → null.
-      await assignPlayerToGroup(createClient(), playerId, groupId || null)
+      const supabase = createClient()
+      const leidos = (await listGroups(supabase, tournament.id)).map((g) => grupoDelPanel(g, players))
+      const origen = leidos.find((g) => g.players.some((gp) => gp.player_id === playerId)) ?? null
+      const destino = groupId ? leidos.find((g) => g.id === groupId) ?? null : null
+      if (origen && destino && origen.id === destino.id) { await fetchGroups(); return } // ya está ahí: nada cambió
+      const formato = resolveFormatoJuego(tournament)
+      const aprobados = new Set(players.filter((p) => inscritoAprobado(p.status)).map((p) => p.id))
+      const tamano = tamanoDeEquipoConfigurado(tournament.team_config)
+      // Los aprobados de cada grupo sin contar al que se mueve: su origen deja de tenerlo.
+      const otrosAprobados = (g: TournamentGroup) => g.players.filter((gp) => gp.player_id !== playerId && aprobados.has(gp.player_id)).length
+      const quedaDeTres = destino != null
+        && aprobados.has(playerId)
+        && esScrambleDeParejas(formato, tamano)
+        && otrosAprobados(destino) + 1 === JUGADORES_DEL_TRIO
+      if (destino && quedaDeTres) {
+        // Revalida con lo leído (otro teléfono pudo armar el trío): solo uno puede ser de 3 y con impares.
+        const otroTrio = hayOtroTrio(leidos.filter((g) => g.id !== destino.id).map(otrosAprobados))
+        if (!puedeRecibirAlTercero(formato, tamano, { aprobados: aprobados.size, hayOtroTrio: otroTrio })) {
+          showWarning('Ya hay un equipo de 3', otroTrio ? 'Solo un equipo puede ser de 3. Actualizamos la lista.' : 'Los inscritos ya forman parejas. Actualizamos la lista.')
+          await fetchGroups()
+          return
+        }
+        await sumarTerceroAPareja({
+          supabase, playerId, grupo: destino, origen, conOficial: trioConAsignacionOficial(tournament.team_config),
+          avisos: { showWarning, showError }, tournamentId: tournament.id, onHandicapBorrado,
+        })
+      } else {
+        // groupId vacío ('') = quitar del grupo → null.
+        await assignPlayerToGroup(supabase, playerId, groupId || null)
+        await cambioQuienIntegraElEquipo({
+          supabase, grupos: leidos, tocados: [origen?.id, destino?.id], movido: { jugador: playerId, hacia: destino?.id ?? null },
+          avisos: { showWarning, showError }, tournamentId: tournament.id, onHandicapBorrado,
+        })
+      }
     } catch (e) {
       // Pestaña abierta antes del inicio: la base ya no deja mover (#810). No es una falla.
       if (esErrorGruposFijos(e)) {
@@ -256,6 +319,20 @@ export function useGroups({ tournament, players, tournamentStatus }: UseGroupsAr
     await fetchGroups()
   }
 
+  /**
+   * El grupo del jugador según la base (null = ninguno), o undefined si no se pudo leer (quien llama usa la pantalla).
+   * `desinscribir` lo lee antes de borrar la inscripción: después, el ON DELETE CASCADE ya sacó su fila.
+   */
+  const ubicarJugador = async (playerId: string): Promise<string | null | undefined> => {
+    try {
+      const filas = await listGroups(createClient(), tournament.id)
+      return filas.find((g) => (g.tournament_group_players ?? []).some((gp) => gp.player_id === playerId))?.id ?? null
+    } catch (e) {
+      void captureError(e, { context: 'useGroups.ubicarJugador', meta: { playerId, tournamentId: tournament.id } })
+      return undefined
+    }
+  }
+
   const getPlayerGroupId = (playerId: string): string => {
     for (const g of groups) {
       if (g.players.some((gp) => gp.player_id === playerId)) return g.id
@@ -277,11 +354,17 @@ export function useGroups({ tournament, players, tournamentStatus }: UseGroupsAr
    *
    * Retorna true si hubo rebalanceo, false si solo se quitó.
    */
-  const removePlayerAndRebalance = async (playerId: string): Promise<boolean> => {
+  const removePlayerAndRebalance = async (
+    playerId: string,
+    opciones: { grupoId?: string | null; onHandicapBorrado?: () => void } = {},
+  ): Promise<boolean> => {
     // Defensa: el WD en juego no pasa por acá (`desinscribir`), pero nunca se rearma un torneo iniciado.
     if (gruposFijos) return false
+    const { onHandicapBorrado } = opciones
     const supabase = createClient()
-    const groupId = getPlayerGroupId(playerId)
+    // `grupoId` leído de la base ANTES de borrar la inscripción (`ubicarJugador`): el ON DELETE CASCADE de
+    // `tournament_group_players.player_id` ya sacó su fila, y la pantalla puede estar vieja. Sin él, la pantalla.
+    const groupId = opciones.grupoId !== undefined ? opciones.grupoId ?? '' : getPlayerGroupId(playerId)
     if (!groupId) return false // jugador no estaba en ningún grupo
 
     // 1. Quitar del grupo
@@ -290,6 +373,11 @@ export function useGroups({ tournament, players, tournamentStatus }: UseGroupsAr
     // 2. Re-leer grupos frescos
     const freshRows = await listGroups(supabase, tournament.id)
     const fresh = freshRows.map((g) => grupoDelPanel(g, players))
+    // El equipo que pierde a alguien pierde el HCP que fijó el comité (era de los que lo integraban).
+    await cambioQuienIntegraElEquipo({
+      supabase, grupos: fresh, tocados: [groupId],
+      avisos: { showWarning, showError }, tournamentId: tournament.id, onHandicapBorrado,
+    })
 
     // 3. Borrar grupos vacíos
     const emptyGroups = fresh.filter((g) => g.players.length === 0)
@@ -344,7 +432,7 @@ export function useGroups({ tournament, players, tournamentStatus }: UseGroupsAr
     generatingTees,
     fetchGroups, handleCreateGroup, handleDeleteGroup,
     handleGenerateTeeTimes, handleSetTeeTime, handleRenameGroup, gruposPorSalida, setGruposPorSalida, handleAssignPlayer, getPlayerGroupId,
-    removePlayerAndRebalance,
+    removePlayerAndRebalance, ubicarJugador,
   }
 }
 

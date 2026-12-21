@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavegarDelMotor, type OpcionesDelMotor } from './navegar-del-motor'
 import { useRefreshOnResume } from '@/hooks/ronda/useRefreshOnResume'
 import { useHoleNavigation } from '@/hooks/ronda/useHoleNavigation'
+import { useResumenAlDejarElHoyo } from '@/hooks/ronda/useResumenAlDejarElHoyo'
 import { useBeforeUnloadWarning } from '@/hooks/ronda/useBeforeUnloadWarning'
 import { type Jugador } from '@/types/ronda'
 import { isSharedBallFormat } from '@/golf/formats'
@@ -100,8 +101,8 @@ export function useMotorDeTarjeta(codigo: string, opciones: OpcionesDelMotor = {
     estado: tarjeta.estado, turno: tarjeta.turno, turnoPintado, repintando, hayPendientes: hayPendientes(codigo), repintar: repintarDesdeElServidor,
     sello: tarjeta.selloTardios, selloPintado,
   })
-  const { saveStatus, guardados, hasUnsaved, setHasUnsaved, pendingScoreConfirm, handleScoreChange, saveAllScores, programarEnvio, enviarYa, pendienteDeEnvio, rondaCerrada, rondaNoExiste, sesionPerdida, rechazoFirmeVigente } =
-    useGrupoScoreSave({ ronda, codigo, currentHole, setScores, scoresRef, parMap, teamEquipos, unCelularPorEquipo: porCelular, fueraDelHoyo, alFaltarUnJugador: recargar, anotador: anotadorDeLaTarjeta })
+  const { saveStatus, guardados, hasUnsaved, setHasUnsaved, handleScoreChange, saveAllScores, programarEnvio, enviarYa, pendienteDeEnvio, rondaCerrada, rondaNoExiste, sesionPerdida, rechazoFirmeVigente } =
+    useGrupoScoreSave({ ronda, codigo, setScores, scoresRef, parMap, teamEquipos, unCelularPorEquipo: porCelular, fueraDelHoyo, alFaltarUnJugador: recargar, anotador: anotadorDeLaTarjeta })
   // La ronda se borró mientras se anotaba: el guardado ya avisó y limpió la copia local.
   useEffect(() => {
     if (rondaNoExiste) navegar('/dashboard', { motivo: 'borrada' })
@@ -111,6 +112,8 @@ export function useMotorDeTarjeta(codigo: string, opciones: OpcionesDelMotor = {
   // Match play: mismo cálculo que el scorer individual y el historial (`matchDeLaRonda`).
   const { isMatchPlay, matchResult } = useMatchPlayState({ ronda, scores, holeDataMap, playerHcp })
   const jugadores = ronda?.ronda_libre_jugadores ?? SIN_JUGADORES
+  // Un resumen por hoyo para quienes siguen la ronda (no uno por guardado): al dejar el hoyo, con lo pendiente enviado.
+  useResumenAlDejarElHoyo({ codigo, activo: !loading && !rondaCerrada, currentHoleIdx, enviarPendiente: enviarYa, jugadorId: jugadores[0]?.id, sinEnviar: pendienteDeEnvio })
   // Timba libre: puntos, marcas y retiros (todo de GET /juego). En un skins, solo sus puntos especiales. Fuera de
   // los dos no pide nada.
   const esTimba = esFormatoPersonalizado(ronda?.formato_juego)
@@ -228,12 +231,12 @@ export function useMotorDeTarjeta(codigo: string, opciones: OpcionesDelMotor = {
   const freno = useFrenoPorDrive({
     equipos: teamEquipos, noConfirmanElHoyo, drivesDe, activo: !congelada && !rondaCerrada, currentHole, setCurrentHole, ordenHoyos,
   })
-  // Tarjeta de torneo (LB-16): frena sin golpes. Torneo undefined (sin red ni copia) = torneo: conservador, aceptado.
+  // Tarjeta de torneo: el cierre frena en los hoyos que nadie confirmó. Torneo undefined (sin red ni copia) = torneo: conservador, aceptado.
   const paso = usePasoDeHoyo({ esTarjetaDeTorneo: torneo !== null, activo: !congelada && !rondaCerrada, currentHole, setCurrentHole, formato: formatoJuego, equipos: teamEquipos,
     noConfirmanElHoyo, sinParAutomatico, jugadores, scores, retiros: retiro.retiros, ordenHoyos, fuera: fueraSkins, matchResult })
   const hoyoDadoDe = useHoyoDado( // match de 2: «Gana el hoyo» (Regla 3.2b)
     { codigo, matchResult, currentHole, jugadores, scoresRef, setScores, setHasUnsaved, enviar: saveAllScores, congelada, marcarInteraccion })
-  const siguienteConDrive = () => { if (!paso.frenaEnPantalla() && !freno.frenaEnPantalla()) void goToNextHole() }
+  const siguienteConDrive = () => freno.frenaEnPantalla() ? undefined : goToNextHole()
   const cerrarSiNoFrena = (cerrar: () => Promise<unknown>, alFrenar?: () => void) => cerrarSinFrenos([paso.frenaAlCerrar, freno.frenaAlCerrar], () => { void cerrar() }, alFrenar)
 
   return {
@@ -246,7 +249,7 @@ export function useMotorDeTarjeta(codigo: string, opciones: OpcionesDelMotor = {
     valorSkins, authUserId, scores, fueraSkins, recargar, saveAllScores, bestBall, jugadores, modoJuego, formatoJuego,
     anotar, anotarEquipo, totalesDeEquipo, foursomeInvertido, toggleFoursomeInvertido, drivesDe, freno, paso, handicap,
     getPlayerTotal, holesWithScores, getDotHcp, isMatchPlay, matchResult, strokesEnHoyo, siAllocByHole, showNetStableford,
-    pendingScoreConfirm, hoyoDadoDe, hoyosSinAnotar, hoyosSinJugarTimba, hoyosNadieJugoTimba, parEnPantallaTimba,
+    hoyoDadoDe, hoyosSinAnotar, hoyosSinJugarTimba, hoyosNadieJugoTimba, parEnPantallaTimba,
     hoyosPorMarcar, canFinalize, siguienteConDrive, cerrarSiNoFrena, confirmarHoyoEnPantalla,
     terminar, finalizeRound, confirmFinalize, setConfirmFinalize, confirmarTerminar, setConfirmarTerminar,
     descarteCerrado, showDiscardConfirm, setShowDiscardConfirm, discarding, discardRound,

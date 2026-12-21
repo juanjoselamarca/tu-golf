@@ -14,6 +14,8 @@
 
 export type Tee = { rating: number; slope: number; cr9?: { front?: [number, number]; back?: [number, number] } }
 export const PAR_LEONES = [4, 4, 3, 5, 4, 3, 4, 4, 5, 4, 3, 4, 4, 3, 4, 4, 5, 5]
+/** Par de la ida de Los Leones por hoyo ({1: 4, …, 9: 5}): la tarjeta «todo par» de los matches a 9 hoyos. */
+export const PAR_LEONES_IDA = Object.fromEntries(PAR_LEONES.slice(0, 9).map((p, i) => [i + 1, p])) as Record<number, number>
 export const SI_VARONES = [13, 7, 15, 1, 11, 17, 3, 9, 5, 12, 16, 6, 2, 18, 10, 4, 8, 14]
 export const SI_DAMAS = [11, 7, 15, 1, 13, 17, 3, 9, 5, 14, 18, 6, 2, 16, 4, 8, 10, 12]
 

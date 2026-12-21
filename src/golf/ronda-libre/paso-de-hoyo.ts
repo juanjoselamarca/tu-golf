@@ -2,13 +2,14 @@
 //
 // Cómo pasa de hoyo el scorer de grupo. FUENTE ÚNICA de las dos reglas:
 //
-// - Ronda libre (la de siempre): el número del hoyo sin anotar se ve en gris con el PAR, y «Siguiente» lo confirma
-//   (guarda el par en quien no lo tocó). Un toque por hoyo para el que hizo par.
-// - Tarjeta de torneo (LB-16, QA 29-nov; misión LB Open §P3b «sin valor por defecto»): el número arranca VACÍO y
-//   «Siguiente» no inventa nada. Probado en el scorer de la pareja: 3 toques de «Siguiente» guardaron 3 pares que nadie
-//   eligió, y en un torneo esos golpes van al leaderboard y a la tarjeta firmada. El anotador elige el valor (− = par−1,
-//   tocar el número vacío = par, + = par+1: un toque, el mismo `(golpes ?? par) + delta` de siempre) y confirma (otro
-//   toque): dos toques, el máximo de la misión (§3.6).
+// - El hoyo en pantalla, en TODAS las tarjetas (ronda libre, torneo, copa): el número sin anotar se ve en gris con el
+//   PAR y «Siguiente» lo confirma (guarda el par en quien no lo tocó; − y + parten del par). Un toque por hoyo para el
+//   que hizo par. Inbox de Juanjo 08-dic (LB Open): la tarjeta de torneo partía vacía («—», LB-16) y no se parecía al
+//   resto de la app; ahora es la misma en todos los modos de anotar.
+// - El cierre de una tarjeta de torneo (Finalizar / «Terminar mi equipo», `elCierreFrenaHoyosSinGolpes`): confirma el
+//   hoyo en pantalla igual que «Siguiente», pero NO rellena con par los hoyos que nadie confirmó (saltados con la fila
+//   de hoyos o el swipe): frena y lleva al primero (`primerHoyoQueElCierreRellenaria`). En un torneo esos golpes van al
+//   leaderboard y a la tarjeta firmada. En ronda libre el cierre completa con par, como siempre.
 
 import { isSharedBallFormat, isTeamFormat } from '@/golf/formats'
 import type { MatchResult } from '@/golf/formats/match-play'
@@ -18,18 +19,18 @@ import { hoyosQueNoSeRellenan, jugadoresQueSiguienteRellena } from './hoyos-sin-
 import type { ScoresDeTarjeta } from './tarjeta-historica'
 
 /**
- * ¿El hoyo sin anotar arranca vacío y «Siguiente» frena en vez de guardar el par? Solo en la tarjeta de un torneo, y en
- * las tarjetas que tienen el número vacío: bola compartida (la pareja del Padre-Hijo) e individuales (el match del
- * Ryder). Mejor bola todavía no (su tarjeta muestra el par en gris): sigue como en ronda libre.
+ * ¿El cierre frena en vez de rellenar con par los hoyos que nadie confirmó? Solo en la tarjeta de un torneo, en bola
+ * compartida (la pareja del Padre-Hijo) e individuales (el match del Ryder). Mejor bola todavía no: su cierre completa
+ * con par como en ronda libre.
  */
-export function pasoDeHoyoSinValorPorDefecto(input: { esTarjetaDeTorneo: boolean; formato: string | null | undefined }): boolean {
+export function elCierreFrenaHoyosSinGolpes(input: { esTarjetaDeTorneo: boolean; formato: string | null | undefined }): boolean {
   if (!input.esTarjetaDeTorneo) return false
   return isSharedBallFormat(input.formato) || !isTeamFormat(input.formato)
 }
 
 /**
  * Equipos de bola compartida que confirman el hoyo y todavía no tienen golpes en él: los que «Siguiente» rellena con
- * el par en ronda libre y los que frena en un torneo. `noConfirman`: los de otro celular / sin reclamar (un celular
+ * el par (también en un torneo) y los que el cierre de un torneo mira en los hoyos de atrás. `noConfirman`: los de otro celular / sin reclamar (un celular
  * por equipo), que nunca se tocan desde aquí.
  */
 export function equiposSinGolpesEnElHoyo<T extends { id: string; scores: Record<string, number | null | undefined> }>(
@@ -70,8 +71,8 @@ export function hoyoSinJugarDelJugador(t: TarjetaDelPaso, jugadorId: string, hoy
 
 /**
  * Tarjetas (equipos o jugadores) a las que les faltan los golpes de `hoyo` en una tarjeta de torneo: exactamente las que
- * el par automático rellenaría. FUENTE ÚNICA de «Siguiente» frenado, la marca roja y el cierre frenado (vuelta 2 Fable:
- * «Siguiente» miraba `jugadoresQueSiguienteRellena` sin el match y frenaba en el 9 de un match cerrado 3&2).
+ * el par automático rellenaría. FUENTE ÚNICA del cierre frenado y su marca roja (vuelta 2 Fable: el freno miraba
+ * `jugadoresQueSiguienteRellena` sin el match y frenaba en el 9 de un match cerrado 3&2).
  * - bola compartida: los equipos que este celular confirma sin golpes (`equiposSinGolpesEnElHoyo`);
  * - individuales: sin score (ni X, ni retiro en un juego con plata: `jugadoresQueSiguienteRellena`) y en un hoyo que
  *   sí espera golpes (`hoyoSinJugarDelJugador`).
@@ -85,15 +86,17 @@ export function tarjetasQueFaltanEnElHoyo(t: TarjetaDelPaso & { hoyo: number }):
 
 /**
  * Cierre de una tarjeta de torneo (Finalizar / «Terminar mi equipo»): el PRIMER hoyo, en orden de juego, con alguna
- * tarjeta que el cierre rellenaría con par, y cuáles son. `null` = se puede cerrar sin inventar golpes.
+ * tarjeta que el cierre rellenaría con par sin que nadie lo confirmara, y cuáles son. `null` = se puede cerrar.
  *
- * En ronda libre el cierre completa con par todo hoyo sin anotar (`completarHoyosSinMarcarConPar`,
- * `completarEquiposConPar`); en un torneo eso inventaría golpes en un resultado oficial, así que el scorer frena y
- * lleva al hoyo que falta. Misma regla que «Siguiente» (`tarjetasQueFaltanEnElHoyo`) con `noConfirman` =
- * `sinParAutomatico` (los equipos que el cierre no rellena).
+ * El hoyo en pantalla no cuenta: el cierre lo confirma igual que «Siguiente» (el par gris que el anotador está viendo).
+ * Los demás hoyos sin golpes son hoyos que nadie confirmó; en ronda libre el cierre los completa con par
+ * (`completarHoyosSinMarcarConPar`, `completarEquiposConPar`), en un torneo eso inventaría golpes en un resultado
+ * oficial, así que el scorer frena y lleva al hoyo que falta. Misma regla de «qué falta» que la marca
+ * (`tarjetasQueFaltanEnElHoyo`) con `noConfirman` = `sinParAutomatico` (los equipos que el cierre no rellena).
  */
 export function primerHoyoQueElCierreRellenaria(t: TarjetaDelPaso): { hoyo: number; faltan: string[] } | null {
   for (const hoyo of t.ordenHoyos) {
+    if (hoyo === t.hoyoEnPantalla) continue
     const faltan = tarjetasQueFaltanEnElHoyo({ ...t, hoyo })
     if (faltan.length > 0) return { hoyo, faltan }
   }

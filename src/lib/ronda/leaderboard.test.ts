@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { buildLeaderboard, mostrarCopiarLink, mostrarVerMisEstadisticas, posicionesDelLeaderboard, rondaTieneDatos } from './leaderboard'
 import type { Jugador } from '@/types/ronda'
+import { TABLA_STABLEFORD_OFICIAL } from '@/golf/core/stableford-score'
 
 const parMap = { 1: 4, 2: 4 }
 const siMap = { 1: 1, 2: 2 }
@@ -11,7 +12,7 @@ function jugador(id: string, nombre: string, scores: Record<string, number>, han
 
 describe('buildLeaderboard', () => {
   it('ordena por vsPar ascendente en stroke play gross (menos golpes primero)', () => {
-    const lb = buildLeaderboard({
+    const lb = buildLeaderboard({ tablaStableford: TABLA_STABLEFORD_OFICIAL,
       jugadores: [
         jugador('b', 'Bogey', { '1': 5, '2': 5 }), // +2
         jugador('a', 'Par', { '1': 4, '2': 4 }), //  0
@@ -29,7 +30,7 @@ describe('buildLeaderboard', () => {
   })
 
   it('ordena por puntos Stableford descendente (más puntos primero)', () => {
-    const lb = buildLeaderboard({
+    const lb = buildLeaderboard({ tablaStableford: TABLA_STABLEFORD_OFICIAL,
       jugadores: [
         jugador('a', 'Pares', { '1': 4, '2': 4 }), // 2 + 2 = 4 pts
         jugador('b', 'Birdie', { '1': 3, '2': 4 }), // 3 + 2 = 5 pts
@@ -46,7 +47,7 @@ describe('buildLeaderboard', () => {
   })
 
   it('manda al final a los jugadores sin hoyos jugados', () => {
-    const lb = buildLeaderboard({
+    const lb = buildLeaderboard({ tablaStableford: TABLA_STABLEFORD_OFICIAL,
       jugadores: [
         jugador('vacio', 'SinJugar', {}),
         jugador('jugo', 'Jugo', { '1': 5, '2': 5 }),
@@ -64,7 +65,7 @@ describe('buildLeaderboard', () => {
   })
 
   it('en modo neto, vsPar usa el valor neto (aplica strokes del course handicap)', () => {
-    const lb = buildLeaderboard({
+    const lb = buildLeaderboard({ tablaStableford: TABLA_STABLEFORD_OFICIAL,
       jugadores: [jugador('a', 'A', { '1': 5, '2': 5 })],
       holes: 2,
       parMap,
@@ -78,7 +79,7 @@ describe('buildLeaderboard', () => {
   })
 
   it('preserva ambos vsPar (gross y neto) en cada entrada', () => {
-    const lb = buildLeaderboard({
+    const lb = buildLeaderboard({ tablaStableford: TABLA_STABLEFORD_OFICIAL,
       jugadores: [jugador('a', 'A', { '1': 4, '2': 4 })],
       holes: 2,
       parMap,
@@ -133,7 +134,7 @@ describe('buildLeaderboard — ronda de 9 desde el 10', () => {
   const back = { '10': 4, '11': 4, '12': 4, '13': 5, '14': 3, '15': 4, '16': 5, '17': 4, '18': 6 }
 
   it('cuenta los hoyos 10..18 (antes: 0 hoyos jugados, fuera del leaderboard)', () => {
-    const [j] = buildLeaderboard({
+    const [j] = buildLeaderboard({ tablaStableford: TABLA_STABLEFORD_OFICIAL,
       jugadores: [jugador('a', 'Juanjo', back)],
       holes: 9, hoyoInicio: 10, parMap: PAR_18, siMap: SI_18, courseHcpMap: {},
       modoJuego: 'gross', formatoJuego: 'stroke_play',
@@ -144,7 +145,7 @@ describe('buildLeaderboard — ronda de 9 desde el 10', () => {
 
   it('neto: reparte el course handicap entero sobre los hoyos jugados', () => {
     // CH 9h = 5 → 5 golpes en los 5 hoyos de SI más bajo del back 9 (10,11,12,13,14).
-    const [j] = buildLeaderboard({
+    const [j] = buildLeaderboard({ tablaStableford: TABLA_STABLEFORD_OFICIAL,
       jugadores: [jugador('a', 'Juanjo', back, 10)],
       holes: 9, hoyoInicio: 10, parMap: PAR_18, siMap: SI_18, courseHcpMap: { a: 5 },
       modoJuego: 'neto', formatoJuego: 'stroke_play',
@@ -153,7 +154,7 @@ describe('buildLeaderboard — ronda de 9 desde el 10', () => {
   })
 
   it('sin hoyoInicio sigue mirando 1..N (compatibilidad)', () => {
-    const [j] = buildLeaderboard({
+    const [j] = buildLeaderboard({ tablaStableford: TABLA_STABLEFORD_OFICIAL,
       jugadores: [jugador('a', 'Juanjo', back)],
       holes: 9, parMap: PAR_18, siMap: SI_18, courseHcpMap: {},
       modoJuego: 'gross', formatoJuego: 'stroke_play',
@@ -178,7 +179,7 @@ describe('posicionesDelLeaderboard — empates estilo golf', () => {
   const base = { holes: 2, parMap, siMap, courseHcpMap: {}, modoJuego: 'gross' as const }
 
   it('stroke play: mismo vs par = T2 y T2 aunque el orden los separe por nombre; sin hoyos = null', () => {
-    const lb = buildLeaderboard({
+    const lb = buildLeaderboard({ tablaStableford: TABLA_STABLEFORD_OFICIAL,
       ...base,
       formatoJuego: 'stroke_play',
       jugadores: [
@@ -194,7 +195,7 @@ describe('posicionesDelLeaderboard — empates estilo golf', () => {
   })
 
   it('stableford: el empate es por puntos, no por vs par', () => {
-    const lb = buildLeaderboard({
+    const lb = buildLeaderboard({ tablaStableford: TABLA_STABLEFORD_OFICIAL,
       ...base,
       courseHcpMap: { a: 0, b: 0, c: 0 },
       formatoJuego: 'stableford',

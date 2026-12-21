@@ -68,10 +68,10 @@ export function useIndiceOHcpDelAlta({ whs, inscrito, torneoHcp, courseTees, cat
     campoHcp: activo ? {
       texto: hcpTexto,
       /**
-       * «9 hoyos» en una copa de 9, null a 18: va junto al rótulo de la casilla, como en la lista. La casilla solo existe
+       * «Front 9» / «Back 9» en una copa de 9, null a 18: va junto al rótulo de la casilla, como en la lista. La casilla solo existe
        * en WHS (`activo`), el mismo corte de `aclaracionDelHcpDelJugador`.
        */
-      escala: aclaracionDeLaEscala(torneoHcp.escala.hoyos),
+      escala: aclaracionDeLaEscala(torneoHcp.escala),
       onTexto: (v: string) => { setOrigen('hcp'); setHcpEscrito(v); setAvisoDelEnvio(null) },
       aviso: aviso ?? (incompleto ? avisoDelEnvio : null),
       derivado,

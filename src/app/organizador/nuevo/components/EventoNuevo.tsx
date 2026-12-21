@@ -13,16 +13,37 @@ import Link from 'next/link'
 import { Button } from '@/components/ui/Button'
 import { buttonClassName } from '@/components/ui/button-classes'
 import { NOMBRE_EVENTO_MAX } from '@/golf/torneo/dos-formatos'
-import { rutaDeLaPortadaParaRevisar, rutaPanelDelTorneo } from '@/golf/torneo/entrada-del-evento'
+import { rutaDeLaPortadaParaRevisar, rutaPanelDelEvento, rutaPanelDelTorneo } from '@/golf/torneo/entrada-del-evento'
 import { inputStyle, labelStyle, pageStyle } from '../styles'
 import { olvidarEventoDelBorrador, rutaDelBorrador } from '../evento-del-borrador'
 import { nombreDelEvento, pasoDelEvento, textoDelAviso, textosDelProblema, type EventoNuevo, type ProblemaDelEvento } from '../evento-nuevo'
+import type { TournamentSummary } from '../types'
 
-export function OpcionEventoDeDosFormatos({ onEmpezar, disabled }: { onEmpezar: (nombre: string) => void; disabled?: boolean }) {
-  const [abierta, setAbierta] = useState(false)
+export function OpcionEventoDeDosFormatos({
+  onEmpezar,
+  disabled,
+  entrando = false,
+  torneosPropios = [],
+  abiertaDeEntrada = false,
+  onCancelar,
+}: {
+  onEmpezar: (nombre: string, slugDelPrimero?: string) => void
+  disabled?: boolean
+  /** Ya tocó «Crear el torneo 1» y la página del evento viene en camino. */
+  entrando?: boolean
+  /** Sus torneos sin empezar y fuera de otro evento: se ofrecen como torneo 1 («Ya lo creé»). */
+  torneosPropios?: readonly TournamentSummary[]
+  /** Desde el editor: el toque que la muestra ya la abre. */
+  abiertaDeEntrada?: boolean
+  onCancelar?: () => void
+}) {
+  const [abierta, setAbierta] = useState(abiertaDeEntrada)
   const [nombre, setNombre] = useState('')
+  const [slugDelPrimero, setSlugDelPrimero] = useState('')
   const idNombre = useId()
+  const idPrimero = useId()
   const valido = nombreDelEvento(nombre)
+  const elegibles = torneosPropios
 
   if (!abierta) {
     return (
@@ -34,8 +55,9 @@ export function OpcionEventoDeDosFormatos({ onEmpezar, disabled }: { onEmpezar: 
         disabled={disabled}
         data-testid="nuevo-evento-dos-formatos"
       >
-        <span style={opcionTituloStyle}>Evento de dos formatos</span>
-        <span style={opcionTextoStyle}>Dos torneos el mismo día con una sola portada. Ej.: Ryder y Padre-Hijo.</span>
+        {/* Con borde dorado (variante nav) y no como una plantilla más: Juanjo no la veía y creaba el Ryder suelto (9-dic). */}
+        <span style={opcionTituloStyle}>Evento de dos torneos</span>
+        <span style={opcionTextoStyle}>Dos torneos el mismo día, con un panel para prepararlos y una sola portada. Ej.: Ryder y Padre e Hijo.</span>
       </button>
     )
   }
@@ -45,7 +67,7 @@ export function OpcionEventoDeDosFormatos({ onEmpezar, disabled }: { onEmpezar: 
       style={formStyle}
       onSubmit={(e) => {
         e.preventDefault()
-        if (valido) onEmpezar(valido)
+        if (valido) onEmpezar(valido, slugDelPrimero || undefined)
       }}
     >
       <label htmlFor={idNombre} style={labelStyle}>Nombre del evento</label>
@@ -60,12 +82,33 @@ export function OpcionEventoDeDosFormatos({ onEmpezar, disabled }: { onEmpezar: 
         autoComplete="off"
         data-testid="nuevo-evento-nombre"
       />
-      <p style={ayudaStyle}>Después creas los dos torneos, uno tras otro. Quedan unidos solos.</p>
+      {elegibles.length > 0 && (
+        <>
+          <label htmlFor={idPrimero} style={{ ...labelStyle, marginTop: 16 }}>Torneo 1</label>
+          <select
+            id={idPrimero}
+            style={inputStyle}
+            value={slugDelPrimero}
+            onChange={(e) => setSlugDelPrimero(e.target.value)}
+            data-testid="nuevo-evento-primero-existente"
+          >
+            <option value="">Crear uno nuevo</option>
+            {elegibles.map((t) => (
+              <option key={t.slug} value={t.slug}>Usar «{t.name}» (ya creado)</option>
+            ))}
+          </select>
+        </>
+      )}
+      <p style={ayudaStyle}>
+        {slugDelPrimero
+          ? 'Sigues con el torneo 2. Al crearlo, el evento queda armado con los dos.'
+          : 'Creas el torneo 1 y después el 2. Al crear el 2, el evento queda armado con los dos.'}
+      </p>
       <div style={accionesStyle}>
-        <Button type="submit" variant="commit" fullWidth disabled={!valido || disabled} data-testid="nuevo-evento-empezar">
-          Crear el primer torneo
+        <Button type="submit" variant="commit" fullWidth loading={entrando} disabled={!valido || disabled} data-testid="nuevo-evento-empezar">
+          {slugDelPrimero ? 'Seguir con el torneo 2' : 'Crear el torneo 1'}
         </Button>
-        <Button type="button" variant="ghost" fullWidth onClick={() => setAbierta(false)}>Cancelar</Button>
+        <Button type="button" variant="ghost" fullWidth disabled={disabled} onClick={onCancelar ?? (() => setAbierta(false))}>Cancelar</Button>
       </div>
     </form>
   )
@@ -83,7 +126,7 @@ export function AvisoDelEvento({ evento, onSalir, conBorrador = false }: { event
       <span style={avisoTextoStyle}>{textoDelAviso(evento)}</span>
       {onSalir && (
         <button type="button" style={salirStyle} onClick={onSalir}>
-          {conBorrador ? 'Crear este torneo suelto' : evento.paso === 'primero' ? 'Crear un torneo suelto' : 'No crear el segundo ahora'}
+          {conBorrador ? 'Crear este torneo suelto' : 'Crear un torneo suelto'}
         </button>
       )}
     </div>
@@ -129,11 +172,12 @@ export function PantallaDelProblema({ problema, reintentar, draftId }: { problem
           )}
           {problema.tipo === 'ya_armado' && (
             <>
-              <Link href={rutaDeLaPortadaParaRevisar(problema.portadaSlug)} className={buttonClassName({ variant: 'commit', fullWidth: true })}>
-                Ver la portada
+              {/* Ya armado, lo que sigue es prepararlo: el panel del evento tiene los dos torneos (Juanjo 9-dic). */}
+              <Link href={rutaPanelDelEvento(problema.portadaSlug)} className={buttonClassName({ variant: 'commit', fullWidth: true })}>
+                Ir al panel del evento
               </Link>
-              <Link href={rutaPanelDelTorneo(problema.segundoSlug, 'preparar')} className={buttonClassName({ variant: 'nav', fullWidth: true })}>
-                Ir al segundo torneo
+              <Link href={rutaDeLaPortadaParaRevisar(problema.portadaSlug)} className={buttonClassName({ variant: 'nav', fullWidth: true })}>
+                Ver la portada
               </Link>
             </>
           )}
@@ -143,7 +187,7 @@ export function PantallaDelProblema({ problema, reintentar, draftId }: { problem
               Ir al panel del primero
             </Link>
           )}
-          {problema.tipo === 'no_encontrado' && (
+          {(problema.tipo === 'no_encontrado' || problema.tipo === 'ya_empezo') && (
             <Link href="/organizador" className={buttonClassName({ variant: 'ghost', fullWidth: true })}>Mis torneos</Link>
           )}
         </div>
@@ -162,18 +206,18 @@ const opcionStyle: React.CSSProperties = {
   gap: 4,
   width: '100%',
   minHeight: 44,
-  padding: '12px 14px',
-  borderRadius: 10,
-  border: '1px solid var(--border)',
-  background: 'var(--bg-surface)',
+  padding: '14px 16px',
+  borderRadius: 12,
+  border: '1px solid var(--brand-on-bg)',
+  background: 'transparent',
   color: 'var(--text-primary)',
   textAlign: 'left',
   cursor: 'pointer',
 }
 
-const opcionTituloStyle: React.CSSProperties = { fontWeight: 600, fontSize: 15 }
+const opcionTituloStyle: React.CSSProperties = { fontWeight: 600, fontSize: 16, color: 'var(--brand-on-bg)' }
 
-const opcionTextoStyle: React.CSSProperties = { fontSize: 13, color: 'var(--text-secondary)' }
+const opcionTextoStyle: React.CSSProperties = { fontSize: 14, lineHeight: 1.4, color: 'var(--text-secondary)' }
 
 const formStyle: React.CSSProperties = {
   display: 'flex',

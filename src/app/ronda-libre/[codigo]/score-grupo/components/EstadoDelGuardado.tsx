@@ -6,7 +6,7 @@ import type { ConexionScorer } from '../hooks/useRondaGrupoData'
 import type { EstadoDelAnotador } from '@/golf/ronda-libre/permisos'
 import { avisoSinSesionGrupo } from './ConexionScorerBanner'
 import { faltaSenal, useSinRed } from './sin-senal'
-import { CloudAlert, CloudCheck, CloudOff, CloudUpload } from 'lucide-react'
+import { Check } from 'lucide-react'
 
 export type VistaDelGuardado = 'guardado' | 'enviando' | 'sin_senal' | 'sin_enviar' | 'sin_sesion' | 'ronda_cerrada' | 'en_el_telefono'
 
@@ -83,25 +83,20 @@ export function vistaDeUnaTarjeta(t: EnvioDeTarjeta, huboGuardado: boolean, sinR
   return null
 }
 
-/** De la más urgente a la más tranquila: con varias tarjetas (la salida), el ícono dice la peor. */
-const PRIORIDAD: readonly VistaDelGuardado[] = ['sin_sesion', 'sin_senal', 'sin_enviar', 'ronda_cerrada', 'en_el_telefono', 'enviando', 'guardado']
-
 /**
- * Las vistas sin promesa («quedan en el teléfono»): con varias tarjetas, una de estas en una tarjeta le gana a un
- * «Sin señal» de otra que no tiene golpes por subir (Fable #1026 P2-1: el rechazo firme del Match 3 no se tapa porque
- * el Match 4, limpio, esté sin red).
+ * De la más urgente a la más tranquila: con varias tarjetas (la salida), el ícono dice la peor. Primero lo que NO se
+ * envía solo («No enviado»: sin sesión, ronda cerrada, rechazo firme), después lo que sí («Sin señal», «Sin enviar»):
+ * el ámbar de un match se arregla solo; el rojo del otro, no, y no puede quedar tapado (revisión Fable 09-dic P2-E;
+ * antes ya ganaba a un «Sin señal» sin golpes, Fable #1026 P2-1).
  */
+const PRIORIDAD: readonly VistaDelGuardado[] = ['sin_sesion', 'ronda_cerrada', 'en_el_telefono', 'sin_senal', 'sin_enviar', 'enviando', 'guardado']
+
+/** Las vistas sin promesa («quedan en el teléfono»): no se envían solas. */
 const SIN_PROMESA: ReadonlySet<VistaDelGuardado> = new Set(['sin_sesion', 'ronda_cerrada', 'en_el_telefono'])
 
 export function vistaDelGuardado(tarjetas: readonly EnvioDeTarjeta[], huboGuardado: ReadonlySet<string>, sinRed = false): VistaDelGuardado | null {
   const vistas = tarjetas.map(t => vistaDeUnaTarjeta(t, huboGuardado.has(t.id), sinRed))
-  const conGolpes = tarjetas.some((t, i) => vistas[i] === 'sin_senal' && (t.sinEnviar || t.porEnviar))
-  const peor = PRIORIDAD.find(v => vistas.includes(v)) ?? null
-  if (peor === 'sin_senal' && !conGolpes) {
-    const sinPromesa = PRIORIDAD.find(v => SIN_PROMESA.has(v) && vistas.includes(v))
-    if (sinPromesa) return sinPromesa
-  }
-  return peor
+  return PRIORIDAD.find(v => vistas.includes(v)) ?? null
 }
 
 /**
@@ -141,10 +136,15 @@ const TEXTO: Record<VistaDelGuardado, { titulo: string; detalle: string; color: 
   enviando: { titulo: 'Enviando…', detalle: 'Tus golpes se están enviando.', color: 'var(--text-2)' },
   sin_senal: { titulo: 'Sin señal', detalle: 'Tus golpes quedan en este teléfono y se envían solos cuando vuelva la señal.', color: 'var(--status-warn-fg)' },
   sin_enviar: { titulo: 'Sin enviar', detalle: 'Tus golpes quedan en este teléfono y se envían solos.', color: 'var(--status-warn-fg)' },
-  sin_sesion: { titulo: 'Sin enviar', detalle: `${QUEDAN} Inicia sesión para enviarlos.`, color: 'var(--status-warn-fg)' },
-  ronda_cerrada: { titulo: 'Sin enviar', detalle: `La ronda ya está cerrada. ${QUEDAN}`, color: 'var(--status-warn-fg)' },
-  en_el_telefono: { titulo: 'Sin enviar', detalle: QUEDAN, color: 'var(--status-warn-fg)' },
+  // Los que NO se enviarán solos (sin sesión, ronda cerrada, rechazo firme) dicen otra cosa y en rojo: «Sin enviar» promete
+  // que se van solos y estos no (revisión Fable 09-dic, P2-2).
+  sin_sesion: { titulo: 'No enviado', detalle: `${QUEDAN} Inicia sesión para enviarlos.`, color: 'var(--error-fg)' },
+  ronda_cerrada: { titulo: 'No enviado', detalle: `La ronda ya está cerrada. ${QUEDAN}`, color: 'var(--error-fg)' },
+  en_el_telefono: { titulo: 'No enviado', detalle: QUEDAN, color: 'var(--error-fg)' },
 }
+
+/** El hueco del estado: cabe «Sin enviar» / «Enviando…» en 12 px; fijo, para que el encabezado no se corra al cambiar. */
+export const ANCHO_DEL_ESTADO = '84px'
 
 /** Tiempo que queda abierta la explicación tras tocar el ícono. */
 const DETALLE_ABIERTO_MS = 4000
@@ -153,14 +153,12 @@ const DETALLE_ABIERTO_MS = 4000
 const AVISOS: ReadonlySet<VistaDelGuardado> = new Set(['sin_sesion', 'sin_senal', 'sin_enviar', 'ronda_cerrada', 'en_el_telefono'])
 
 /**
- * Ícono de guardado en el encabezado del scorer de grupo / de la salida (revisión UX LB Open A1). Antes la única señal
- * era una línea de 3 px arriba, dorada o verde: invisible al sol y solo por color. Ahora cada estado tiene su FORMA, de
- * la familia nube (nube con ✓ guardado; con flecha enviando o sin enviar; tachada sin señal; con alerta solo en las vistas sin promesa: sin sesión, ronda cerrada, en el teléfono; la flecha sola se confundía con compartir) y su nombre
- * para el lector; al tocarlo dice en palabras qué pasa (aviso = ícono que se abre, nunca franja: memoria
- * `feedback_avisos_como_icono`, diseño v26 SinSenal). Al pasar a un aviso (sin señal) el globo se abre solo una vez:
- * reemplaza a la franja que lo decía sin que nadie lo tocara. El hueco de 44 px está siempre, con o sin ícono: el
- * encabezado no se corre al aparecer. La explicación no atrapa toques (`pointer-events: none`): tocar la tira o las
- * pestañas que quedan debajo funciona y la cierra.
+ * Estado del guardado en el encabezado del scorer de grupo / de la salida, EN PALABRAS: «✓ Guardado», «Enviando…»,
+ * «Sin señal», «Sin enviar» (simulación LB 9-dic: la nube con flecha de antes no se entendía, y antes de eso era una
+ * línea de 3 px solo de color). Al tocarlo explica qué pasa con los golpes (aviso = algo que se abre, nunca franja:
+ * memoria `feedback_avisos_como_icono`). Al pasar a un aviso (sin señal) la explicación se abre sola una vez. El hueco
+ * (`ANCHO_DEL_ESTADO`) está siempre, con o sin rótulo: el encabezado no se corre. La explicación no atrapa toques
+ * (`pointer-events: none`): tocar la tira o las pestañas que quedan debajo funciona y la cierra.
  */
 export function EstadoDelGuardado({ tarjetas }: { tarjetas: readonly EnvioDeTarjeta[] }) {
   // Un envío aceptado ya pasó: tras «saved» el hook vuelve a «idle» en 1,5 s y el ícono sigue diciendo «Guardado».
@@ -197,7 +195,7 @@ export function EstadoDelGuardado({ tarjetas }: { tarjetas: readonly EnvioDeTarj
   // «Enviando…» ya termina en puntos suspensivos: no se le suma otro punto («Enviando….»).
   const rotulo = t ? (t.titulo.endsWith('…') ? t.titulo : `${t.titulo}.`) : ''
   return (
-    <div ref={caja} style={{ position: 'relative', width: '44px', height: '44px', flexShrink: 0 }}>
+    <div ref={caja} style={{ position: 'relative', width: ANCHO_DEL_ESTADO, height: '44px', flexShrink: 0 }}>
       {/* Lo que el lector anuncia al cambiar (sin repetir el detalle). */}
       <span aria-live="polite" className="sr-only">{t?.titulo ?? ''}</span>
       {t && vista && (
@@ -209,17 +207,20 @@ export function EstadoDelGuardado({ tarjetas }: { tarjetas: readonly EnvioDeTarj
           aria-expanded={abierto}
           onClick={() => setAbierto(a => !a)}
           style={{
-            width: '44px', height: '44px', padding: 0, border: 'none', background: 'none', cursor: 'pointer',
+            width: '100%', height: '44px', padding: 0, border: 'none', background: 'none', cursor: 'pointer', fontFamily: 'inherit',
             display: 'flex', alignItems: 'center', justifyContent: 'center', color: t.color, touchAction: 'manipulation',
           }}
         >
-          {/* En aviso (v26 SinSenal): nube blanca sobre círculo dorado SÓLIDO, se ve al sol. --aviso-solido / --on-aviso-solido:
-              3,76:1 el ícono sobre el círculo; el círculo sobre --bg-surface, 3,77:1 en claro y ~4,5:1 en oscuro (WCAG 1.4.11). */}
-          <span data-testid="estado-del-guardado-circulo" style={{
-            width: '36px', height: '36px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center',
-            ...(AVISOS.has(vista) ? { background: 'var(--aviso-solido)', color: 'var(--on-aviso-solido)' } : {}),
+          {/* Rótulo en palabras («Guardado», «Enviando…», «Sin señal»): la nube con flecha no se entendía (simulación LB
+              9-dic). En aviso, borde y texto del aviso (--status-warn-fg, AA sobre la superficie en los dos temas); sin
+              relleno sólido: el blanco sobre el dorado no llega a 4,5:1 en 12 px. */}
+          <span data-testid="estado-del-guardado-rotulo" style={{
+            display: 'inline-flex', alignItems: 'center', gap: '3px', whiteSpace: 'nowrap', fontSize: '12px', fontWeight: 700,
+            lineHeight: 1, padding: '6px 8px', borderRadius: '999px',
+            border: AVISOS.has(vista) ? `2px solid ${t.color}` : '2px solid transparent',
           }}>
-            <IconoDelGuardado vista={vista} />
+            {vista === 'guardado' && <Check size={14} strokeWidth={3} aria-hidden="true" />}
+            {t.titulo}
           </span>
         </button>
       )}
@@ -237,13 +238,4 @@ export function EstadoDelGuardado({ tarjetas }: { tarjetas: readonly EnvioDeTarj
       )}
     </div>
   )
-}
-
-function IconoDelGuardado({ vista }: { vista: VistaDelGuardado }) {
-  const comun = { size: 22, strokeWidth: 2, 'aria-hidden': true } as const
-  if (vista === 'guardado') return <CloudCheck {...comun} />
-  if (vista === 'enviando' || vista === 'sin_enviar') return <CloudUpload {...comun} />
-  if (vista === 'sin_senal') return <CloudOff {...comun} />
-  // Solo las vistas sin promesa (`SIN_PROMESA`): sin sesión, ronda cerrada, en el teléfono.
-  return <CloudAlert {...comun} />
 }

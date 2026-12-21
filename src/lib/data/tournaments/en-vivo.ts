@@ -13,6 +13,7 @@
 //  - torneos LEGACY: `buildLeaderboardFromLegacy`, completos para cualquier visor
 //    (decisión de producto 2 de #509: quedan como están).
 
+import { juegaConPuntosPropios, tablaStablefordDelTorneo } from '@/golf/formats/tabla-stableford'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { LivePlayer, LiveTournament, LiveFormat, LiveMode, LiveTeam } from '@/app/torneo/[slug]/en-vivo/types'
 import type { Player } from '@/lib/golf-data'
@@ -35,7 +36,9 @@ import { captureError } from '@/lib/error-tracking'
 import type { WithdrawnEntry } from '@/app/torneo/[slug]/types'
 import { fetchWithdrawnPlayers, pieDeTarjetas, separarTarjetasFueraDelRanking } from './fuera-del-ranking'
 import { armarCopaDelTorneo, type CopaEnVivo } from './copa'
-import { formatoRealDelTorneo, seJuegaComoCopa } from '@/golf/formats'
+import { copaPorIniciar, formatoRealDelTorneo, seJuegaComoCopa } from '@/golf/formats'
+import { torneoSinEmpezar } from '@/golf/tournament-status'
+import { tournamentFollowScopes, type FollowScope } from '@/golf/notifications/tournament-follow'
 
 
 function normalizeModo(raw: unknown): LiveMode {
@@ -46,6 +49,8 @@ function normalizeModo(raw: unknown): LiveMode {
 /** Fila del torneo que necesita la vista en vivo (un solo round-trip con cancha, categorías y grupos). */
 export interface TorneoEnVivoRow {
   id: string
+  /** `tournaments.stableford_points` (con `*`; ausente sin la columna). Se lee con `tablaStablefordDelTorneo`. */
+  stableford_points?: unknown
   slug: string
   name: string
   format: string | null
@@ -66,12 +71,14 @@ export interface TorneoEnVivoRow {
   hcp_pct: number | null
   courses: { nombre: string | null; par_total: number | null } | null
   categories: Array<{ id: string; name: string }> | null
-  tournament_groups: Array<{ id: string; name: string; sort_order?: number | null; ronda_libre_id: string | null; tournament_group_players: Array<{ player_id: string; jugador_ronda_id?: string | null }> | null }> | null
+  tournament_groups: Array<{ id: string; name: string; sort_order?: number | null; tee_time?: string | null; ronda_libre_id: string | null; tournament_group_players: Array<{ player_id: string; jugador_ronda_id?: string | null }> | null }> | null
 }
 
+// `*` y no la lista de columnas: `stableford_points` (20261219120000) puede no estar todavía en la base y nombrarla
+// rompería el en vivo. Con `*` la tabla propia llega cuando la columna existe; si no, se puntúa con la oficial.
 const TORNEO_EN_VIVO_SELECT =
-  'id, slug, name, format, formato_juego, modo_juego, hole_count, hoyo_inicio, total_rounds, status, date_start, date_end, organizer_id, course_id, tees, hcp_calc_mode, hcp_pct, ' +
-  'courses(nombre, par_total), categories(id, name), tournament_groups(id, name, sort_order, ronda_libre_id, tournament_group_players(player_id, jugador_ronda_id))'
+  '*, ' +
+  'courses(nombre, par_total), categories(id, name), tournament_groups(id, name, sort_order, tee_time, ronda_libre_id, tournament_group_players(player_id, jugador_ronda_id))'
 
 /**
  * El torneo por slug. `null` = no existe (o, con el cliente anónimo, no es
@@ -101,6 +108,8 @@ export interface TorneoEnVivo {
      * nadie necesita `/neto`. Las filas individuales van en bruto al anónimo (`vista.filasSoloBruto`).
      */
     publicaNetoCompleto: boolean
+    /** What can be followed (`tournamentFollowScopes`); absent in a response built before it. */
+    follow?: readonly FollowScope[]
   }
   players: JugadorEnVivo[]
   teams: LiveTeam[]
@@ -125,7 +134,7 @@ export interface TorneoEnVivo {
  * (sin centinelas): `hcp`/`hcpDisplay` null → sin `handicap_index`; sin `netTotal`
  * o `stablefordTotal` → sin `net_total`/`points_total`.
  */
-function filaEnVivo(p: Player, meta: { categoryId?: string | null; categoryName?: string; groupId?: string | null }): JugadorEnVivo {
+function filaEnVivo(p: Player, meta: { categoryId?: string | null; categoryName?: string; groupId?: string | null; followPlayerId?: string }): JugadorEnVivo {
   const hcp = p.hcpDisplay ?? p.hcp
   return {
     id: p.id ?? '',
@@ -142,6 +151,7 @@ function filaEnVivo(p: Player, meta: { categoryId?: string | null; categoryName?
     clave_empate: p.claveEmpate,
     group_id: meta.groupId ?? null,
     category_id: meta.categoryId ?? null,
+    ...(meta.followPlayerId ? { follow_player_id: meta.followPlayerId } : {}),
   }
 }
 
@@ -169,6 +179,7 @@ export async function armarTorneoEnVivo(
   const formatoReal = formatoRealDelTorneo(row) as LiveFormat
   const grupos = row.tournament_groups ?? []
   const caminoRondaLibre = juegaConTarjetasDeGrupo(grupos)
+  const follow = tournamentFollowScopes(formatoReal, caminoRondaLibre)
   const rondaIdsDeGrupos = grupos.map((g) => g.ronda_libre_id).filter(Boolean) as string[]
   // LB-5 (D1): match play y bola compartida se publican completos.
   const publicaNetoCompleto = caminoRondaLibre && torneoPublicaNetoCompleto({ formatoJuego: formatoReal })
@@ -192,6 +203,8 @@ export async function armarTorneoEnVivo(
     modoJuego: modoReal as ModoJuego,
     formatoJuego: formatoReal as FormatoJuego,
     courseHoles: boardHoles,
+    // La tabla del torneo, la misma que usa /torneo en las dos ramas.
+    tablaStableford: tablaStablefordDelTorneo(row),
   }
 
   let players: JugadorEnVivo[]
@@ -208,9 +221,14 @@ export async function armarTorneoEnVivo(
     porTarjeta = separadas.porTarjeta
     fuera = pieDeTarjetas(separadas.fuera, ctx, vista, (t) => grupoPorRonda.get(t.ronda_id) ?? null)
     const rondaDeJugador = new Map(tarjetas.map((j) => [j.id, j.ronda_id]))
+    // The board row is the card (`ronda_libre_jugadores.id`); a follow names the tournament player behind it.
+    const playerOfCard = new Map<string, string>()
+    if (follow.includes('player')) {
+      for (const g of grupos) for (const gp of g.tournament_group_players ?? []) if (gp.jugador_ronda_id) playerOfCard.set(gp.jugador_ronda_id, gp.player_id)
+    }
     const out = boardPublicoRondaLibre(separadas.enRanking, ctx, vista)
     players = out.players.map((p) =>
-      filaEnVivo(p, { groupId: (p.id && grupoPorRonda.get(rondaDeJugador.get(p.id) ?? '')) || null }))
+      filaEnVivo(p, { groupId: (p.id && grupoPorRonda.get(rondaDeJugador.get(p.id) ?? '')) || null, followPlayerId: p.id ? playerOfCard.get(p.id) : undefined }))
   } else {
     // Legacy: MISMA query y MISMO motor que el board de /torneo.
     const [hcp, rounds, dbPlayers, retirados] = await Promise.all([
@@ -240,6 +258,7 @@ export async function armarTorneoEnVivo(
     vista,
     caminoRondaLibre,
     publicaNetoCompleto,
+    follow,
     hole_count: holeCount,
     total_rounds: row.total_rounds ?? 1,
     par_total: parTotal,
@@ -249,6 +268,7 @@ export async function armarTorneoEnVivo(
     date_end: row.date_end ?? null,
     // Fuente única de liveness (misma que /torneo): date-aware, no solo status.
     live: torneoEnVivo(row.status, row.date_start, row.date_end, new Date()),
+    puntosPropios: juegaConPuntosPropios(row),
   }
 
   // Equipos: scramble/foursome = score COMPARTIDO por hoyo; best_ball = mejor bola.
@@ -286,7 +306,9 @@ export async function armarTorneoEnVivo(
 
   // Copa (LB-4): cada grupo es un match. Un error LANZA (la ruta responde 503 y el navegador
   // conserva lo último bueno): un marcador con un match de menos sería un resultado incorrecto.
+  // Antes de «Iniciar torneo» (sin tarjetas): el 0 a 0 y lo que hay en juego (`armarCopaPorIniciar`).
   const copa = seJuegaComoCopa({ formato: formatoReal, caminoRondaLibre, netoVisible: !vista.sinNeto })
+    || copaPorIniciar({ formato: formatoReal, sinEmpezar: torneoSinEmpezar(row.status), caminoRondaLibre, grupos: grupos.length })
     ? await armarCopaDelTorneo(supabase as unknown as SupabaseClient, row, opciones.leerIndices)
     : undefined
 

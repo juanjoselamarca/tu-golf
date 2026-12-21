@@ -29,8 +29,8 @@ export interface GrupoHojaSalida {
   players: Array<{ name: string; handicap: number | null }>
 }
 
-/** Traduce el valor crudo de tournaments.tees a etiqueta legible. */
-function displayTees(tees: string): string {
+/** Traduce el valor crudo de tournaments.tees a etiqueta legible. Fuente única: hoja de salida y «Editar torneo». */
+export function displayTees(tees: string): string {
   const LABELS: Record<string, string> = {
     per_player: 'por jugador',
     per_category: 'por categoría',

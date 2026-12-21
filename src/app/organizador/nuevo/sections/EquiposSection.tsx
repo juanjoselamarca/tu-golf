@@ -78,7 +78,7 @@ export function EquiposSection({ config, applyChange }: EquiposSectionProps) {
       )}
       {config.format === 'best_ball' && config.modo === 'neto' && (
         <p style={{ margin: 0, fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.4 }}>
-          En best ball cada jugador juega con su propio handicap. El porcentaje se elige en Cómo juegan, en Handicap de juego.
+          En best ball cada jugador juega con su propio handicap. El porcentaje se elige en Cómo juegan, en Hándicap de juego.
         </p>
       )}
 

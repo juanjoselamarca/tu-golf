@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { adminClient, DEFAULT_COURSE_ID, sinError, sufijo } from './ronda-fixture'
 
 export interface IndividualPlayerSpec {
@@ -77,4 +78,58 @@ export async function createIndividualTournamentFixture(opts: CreateIndividualTo
 /** Tarjeta de `hoyos` hoyos con `golpes` en cada uno, y `extra` golpes de más repartidos desde el hoyo 1. */
 export function tarjeta(hoyos: number, golpes: number, extra = 0): Record<string, number> {
   return Object.fromEntries(Array.from({ length: hoyos }, (_, i) => [String(i + 1), golpes + (i < extra ? 1 : 0)]))
+}
+
+export interface LegacyPlayerSpec {
+  nombre: string
+  indice: number
+  /** Nombre de una de `categorias`; sin esto, sin categoría. */
+  categoria?: string
+  /** Golpes por hoyo, ej {"1":4,"2":5}. Vacío = no empezó. */
+  scores: Record<string, number>
+}
+
+/**
+ * Torneo individual en el camino legacy (players → rounds → hole_scores), el que trae categorías al board en vivo:
+ * stroke play o Stableford, en juego, en Los Leones. Devuelve el slug. Cuelga del organizador:
+ * `deleteEphemeralUser(organizerUserId)` lo borra.
+ */
+export async function createLegacyTournamentFixture(opts: {
+  organizerUserId: string
+  name: string
+  format: 'stroke_play' | 'stableford'
+  modo?: 'gross' | 'neto'
+  categorias?: string[]
+  players: LegacyPlayerSpec[]
+}): Promise<string> {
+  const sb = adminClient()
+  const slug = `e2e-torneo-${sufijo()}`
+  const fecha = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Santiago' })
+  const t = await sinError('insert tournaments', sb.from('tournaments').insert({
+    name: opts.name, slug, organizer_id: opts.organizerUserId, course_id: DEFAULT_COURSE_ID, course_name: 'Los Leones',
+    tees: 'blanco', date_start: fecha, format: opts.format, formato_juego: opts.format, modo_juego: opts.modo ?? 'neto',
+    hcp_calc_mode: 'whs', hcp_pct: 100, hole_count: 18, status: 'in_progress', total_rounds: 1,
+  }).select('id').single()) as { id: string }
+  const categoria = new Map<string, string>()
+  for (const nombre of opts.categorias ?? []) {
+    const c = await sinError('insert categories', sb.from('categories').insert({ tournament_id: t.id, name: nombre }).select('id').single()) as { id: string }
+    categoria.set(nombre, c.id)
+  }
+  for (const j of opts.players) {
+    const p = await sinError('insert players', sb.from('players').insert({
+      tournament_id: t.id, user_id: null, pending_user_id: randomUUID(), player_name: j.nombre,
+      handicap_at_registration: j.indice, status: 'approved', tees: 'blanco', genero: 'M',
+      ...(j.categoria ? { category_id: categoria.get(j.categoria) } : {}),
+    }).select('id').single()) as { id: string }
+    const r = await sinError('insert rounds', sb.from('rounds').insert({
+      tournament_id: t.id, player_id: p.id, round_number: 1, status: 'in_progress',
+    }).select('id').single()) as { id: string }
+    const hoyos = Object.entries(j.scores)
+    if (hoyos.length) {
+      await sinError('insert hole_scores', sb.from('hole_scores').insert(
+        hoyos.map(([h, g]) => ({ round_id: r.id, hole_number: Number(h), par: 4, gross_score: g })),
+      ).select('id'))
+    }
+  }
+  return slug
 }

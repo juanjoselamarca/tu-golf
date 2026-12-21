@@ -106,7 +106,7 @@ describe('useDraftActions', () => {
 
     expect(calls).toEqual(['flush', 'create'])
     expect(data.createTournamentFromDraft).toHaveBeenCalledWith('d1')
-    expect(router.push).toHaveBeenCalledWith('/organizador/copa-club/jugadores')
+    expect(router.push).toHaveBeenCalledWith('/organizador/copa-club/jugadores?paso=inscritos')
   })
 
   it('createTournament: un borrador de un evento abierto sin él no se crea suelto, vuelve al evento', async () => {
@@ -162,7 +162,7 @@ describe('useDraftActions', () => {
 
     expect(data.saveDraftPartial).not.toHaveBeenCalled()
     expect(useDraftStore.getState().lastError).toBeNull()
-    expect(router.push).toHaveBeenCalledWith('/organizador/copa/jugadores')
+    expect(router.push).toHaveBeenCalledWith('/organizador/copa/jugadores?paso=inscritos')
   })
 
   it('LB-19: la respuesta tardía de crear no cierra otro borrador que se abrió mientras tanto', async () => {
@@ -282,7 +282,7 @@ describe('useDraftActions', () => {
 })
 
 describe('useDraftActions en un «Evento de dos formatos»', () => {
-  const PRIMERO = { id: 't-ryder', slug: 'lb-ryder', name: 'Ryder', course_id: 'c1', date_start: '2026-12-10', hole_count: 9 as const, hoyo_inicio: 1, formato_juego: 'match_play' }
+  const PRIMERO = { id: 't-ryder', slug: 'lb-ryder', name: 'Ryder', course_id: 'c1', date_start: '2026-12-10', hole_count: 9 as const, hoyo_inicio: 1, formato_juego: 'match_play', format: null }
   let fetchSpy: ReturnType<typeof vi.spyOn>
 
   beforeEach(() => {
@@ -303,7 +303,7 @@ describe('useDraftActions en un «Evento de dos formatos»', () => {
     expect(url.searchParams.get('eventoCon')).toBe('lb-ryder')
   })
 
-  it('crear el segundo lo vincula al primero (el primero arriba) y va a Preparar de su panel', async () => {
+  it('crear el segundo lo vincula al primero (el primero arriba); sin el slug del evento en la respuesta, va a Preparar de su panel', async () => {
     initStore('d2')
     data.createTournamentFromDraft.mockResolvedValue({ tournament_id: 't-ph', slug: 'lb-padre-hijo' })
     fetchSpy.mockResolvedValue(new Response(JSON.stringify({ vinculo: {}, candidatos: [] }), { status: 200 }))
@@ -315,6 +315,15 @@ describe('useDraftActions en un «Evento de dos formatos»', () => {
     expect(init.method).toBe('POST')
     expect(JSON.parse(init.body as string)).toEqual({ otroTorneoId: 't-ryder', nombre: 'LB Open 2026', esteArriba: false })
     expect(router.push).toHaveBeenCalledWith('/organizador/lb-padre-hijo/jugadores?paso=preparar')
+  })
+
+  it('unidos y con el evento en la respuesta: cae en el panel del evento, con los dos torneos juntos', async () => {
+    initStore('d2')
+    data.createTournamentFromDraft.mockResolvedValue({ tournament_id: 't-ph', slug: 'lb-padre-hijo' })
+    fetchSpy.mockResolvedValue(new Response(JSON.stringify({ vinculo: { slug: 'lb-open-2026' }, candidatos: [] }), { status: 200 }))
+    const { result } = renderHook(() => useDraftActions({ paso: 'segundo', nombre: 'LB Open 2026', primero: PRIMERO }))
+    await act(async () => { await result.current.createTournament() })
+    expect(router.push).toHaveBeenCalledWith('/organizador/evento/lb-open-2026')
   })
 
   it('si el vínculo falla, el torneo ya existe: va a su panel con la unión pendiente marcada', async () => {

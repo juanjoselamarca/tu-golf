@@ -95,6 +95,7 @@ function LoginContent() {
     <div
       style={{
         minHeight:          '100vh',
+        padding:            '12px 0',
         display:            'flex',
         alignItems:         'center',
         justifyContent:     'center',

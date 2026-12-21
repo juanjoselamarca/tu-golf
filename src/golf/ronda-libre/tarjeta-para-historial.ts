@@ -6,7 +6,11 @@
  * (concedidos, ganados sin terminar, no jugados tras decidirse el match). La usan
  * el guardado (`contextoDeTarjeta`, que carga hoyos y course handicaps de la base)
  * y "Resumen de tu ronda" (vista previa con los mismos datos que ya tiene la
- * pantalla), así lo que el jugador ve antes de guardar es lo que se guarda.
+ * pantalla). Excepción (#1055): si el jugador juega una ficha de otro género que
+ * la de la ronda, el guardado usa el par, el SI y el course handicap de SU ficha
+ * en los estimados (`hoyosDelJugador`, `courseHcpPorJugador`) y la vista previa
+ * todavía no (usa los de la ronda): sus estimados pueden diferir en un golpe.
+ * Seguimiento pendiente en el PR #1062 (toca la UI del scorer, después del LB Open).
  */
 
 import { ajustarTarjetaParaHistorial, type HoyoEstimado } from '@/golf/core/ajuste-whs'
@@ -41,6 +45,11 @@ export function tarjetaParaHistorial(input: {
   /** Par y SI de cada hoyo de la ronda (los del scorer / `loadRondaLibre`). */
   hoyosConSi: readonly HoyoDelMatch[]
   /**
+   * Par y SI de la ficha del jugador cuando no es la de la ronda (#1055: un varón en una ronda sobre la ficha DAMAS).
+   * Solo para SUS estimados WHS (par neto con su SI); el match se sigue decidiendo con `hoyosConSi`, la tabla del match.
+   */
+  hoyosDelJugador?: readonly HoyoDelMatch[]
+  /**
    * Handicap que PUNTÚA por jugador (`courseHandicapsDeRonda().courseHcpMap`, con el
    * % de la ronda): decide el match.
    */
@@ -73,10 +82,15 @@ export function tarjetaParaHistorial(input: {
     scores: input.scores,
     hoyos,
     parMap,
-    siPorHoyo: normalizedStrokeIndexByHole([...hoyosConSi], ronda.holes ?? 18, hoyos),
+    siPorHoyo: normalizedStrokeIndexByHole([...(input.hoyosDelJugador ?? hoyosConSi)], ronda.holes ?? 18, hoyos),
     courseHcp: sinIndice.has(jugadorId) ? null : (courseHcpPorJugador[jugadorId] ?? 0),
     totalHoyos: ronda.holes ?? 18,
-    rival: rival ? { scores: scoresPorJugador[rival.id] ?? {}, courseHcp: courseHcpPorJugador[rival.id] ?? 0 } : null,
+    rival: rival ? {
+      scores: scoresPorJugador[rival.id] ?? {},
+      courseHcp: courseHcpPorJugador[rival.id] ?? 0,
+      // Con ficha propia del dueño (#1055), el rival sigue en la de la ronda: sus golpes, con el SI de la ronda.
+      ...(input.hoyosDelJugador ? { siPorHoyo: normalizedStrokeIndexByHole([...hoyosConSi], ronda.holes ?? 18, hoyos) } : {}),
+    } : null,
     hoyosNoJugados: match ? hoyosNoJugadosDelMatch(match) : [],
   })
   // Una corrección es el score real del jugador en ese hoyo: reemplaza la estimación

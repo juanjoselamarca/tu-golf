@@ -12,6 +12,7 @@ import type { TournamentPerson } from '@/lib/data/tournaments/members'
 import { PROFILE_SEARCH_MIN_CHARS } from '@/lib/profile-search'
 import { inputStyle } from '../styles'
 import { useProfileSearch, type Profile } from '../hooks/useProfileSearch'
+import { EstadoBusquedaPerfil } from './EstadoBusquedaPerfil'
 import { ADMIN_CAP_MESSAGE, type useTournamentMembers } from '../hooks/useTournamentMembers'
 
 interface Props {
@@ -23,7 +24,6 @@ const card: CSSProperties = {
   border: '1px solid var(--border-md)',
   borderRadius: '16px',
   padding: '16px',
-  marginBottom: '24px',
 }
 const title: CSSProperties = { margin: 0, fontSize: '18px', fontWeight: 600, color: 'var(--text)' }
 const text: CSSProperties = { margin: '4px 0 0', fontSize: '14px', color: 'var(--text-2)', lineHeight: 1.45 }
@@ -132,13 +132,7 @@ export function TournamentMembersCard({ members: m }: Props) {
             style={{ ...inputStyle, width: '100%' }}
           />
           <p style={text}>Solo personas con cuenta en Golfers+.</p>
-          {searching && <p style={text} aria-live="polite">Buscando…</p>}
-          {showResults && failed && (
-            <p style={text} aria-live="polite">No se pudo buscar. Inténtalo de nuevo en un momento.</p>
-          )}
-          {showResults && !failed && results.length === 0 && (
-            <p style={text} aria-live="polite">Sin resultados para «{search.trim()}».</p>
-          )}
+          <EstadoBusquedaPerfil search={search} searching={searching} failed={failed} abierto={resultsOpen} cantidad={results.length} />
           {showResults && results.length > 0 && (
             <ul style={list} aria-label="Resultados">
               {results.map((profile) => {

@@ -3,6 +3,8 @@
 // NOTE: course_holes uses "numero" (not hole_number).
 // NOTE: courses uses "nombre", "ciudad", "pais" (not name/city/country).
 
+import type { ModoDeMatchPlayGuardado } from '@/lib/draft/modos-de-match-play'
+
 /** Modo de scoring: si el handicap entra en juego o no */
 export type ModoJuego = 'gross' | 'neto'
 
@@ -48,6 +50,8 @@ export interface Tournament {
   total_rounds?:         number
   /** Hoyo de salida del torneo: 1 o 10 (CHECK en la base). El Padre-Hijo del LB Open sale por el 10. */
   hoyo_inicio?:          1 | 10
+  /** Match play: NULL = uno contra uno sin llave; 'single_elimination' = llave (tournament_bracket_matches). */
+  bracket_mode?:         ModoDeMatchPlayGuardado | null
   created_at:            string
 }
 

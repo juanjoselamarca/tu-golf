@@ -52,3 +52,8 @@ export const CODIGO_FILA_INEXISTENTE = 'PGRST116'
 export function esFilaInexistente(codigo: string | null | undefined): boolean {
   return codigo === CODIGO_FILA_INEXISTENTE
 }
+
+/** Columna que la base no tiene (`42703`) o que no está en la caché del esquema (`PGRST204`): falta su migración. */
+export function esColumnaInexistente(codigo: string | null | undefined): boolean {
+  return codigo === '42703' || codigo === 'PGRST204'
+}

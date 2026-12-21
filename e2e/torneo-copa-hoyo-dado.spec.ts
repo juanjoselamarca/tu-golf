@@ -5,6 +5,7 @@ import {
   anotar, erroresDePagina, estadoDeLaRonda, golpesGuardados, iniciarDesdeElPanel, limpiarTorneos, sembrarTorneoAbierto,
   tarjetaDeJugadorDelMatch, tarjetasDelTorneo, type CopaApi, type HoyoDeMatchApi, type Sembrado,
 } from './helpers/torneo-por-grupos'
+import { tapNav } from './helpers/tap-nav'
 
 /**
  * «Gana el hoyo» (hoyo dado, Regla 3.2b) en un match de la copa del LB Open (Ryder Junior vs Senior, jue 10-dic-2026),
@@ -19,6 +20,8 @@ import {
  *     contara como no jugado, o el deshacer dejara el CONCEDE, el resultado sería 2 UP: el caso lo discrimina.
  *  5. El espectador sin cuenta (`/api/torneo/[slug]/live`) ve el hoyo 2 concedido por el Junior, sin golpes, el 3
  *     empatado con sus golpes, el match cerrado 1 UP y la copa 1–0.
+ *  6. Y en su pantalla (`/torneo/[slug]/en-vivo`, tabla hoyo a hoyo de la copa a 390 px): el 2 como «dio el hoyo» /
+ *     «le dieron el hoyo» (no como un hoyo sin anotar) y el 3 con los golpes de los dos.
  * Mismo índice: nadie recibe golpes. El anotador asignado es el organizador (usuario de prueba). Todo se borra en afterAll.
  */
 
@@ -47,7 +50,7 @@ const regionDelMatch = (page: Page) => page.getByRole('region', { name: /^Match/
 const tarjetaDe = (page: Page, nombre: string): Locator => tarjetaDeJugadorDelMatch(page, regionDelMatch(page), nombre)
 
 /** La píldora «Gana el hoyo» de un jugador (en cualquiera de sus tres estados: libre, por confirmar, ganado). */
-const chipDe = (page: Page, nombre: string) => tarjetaDe(page, nombre).getByRole('button', { name: /Gana el hoyo|Ganó el hoyo/ })
+const chipDe = (page: Page, nombre: string) => tarjetaDe(page, nombre).getByRole('button', { name: /Gana el hoyo|Ganó/ })
 
 const comoTexto = (g: Record<number, number>) => Object.fromEntries(Object.entries(g).map(([h, x]) => [String(h), x]))
 
@@ -78,17 +81,17 @@ test('Ryder: «Gana el hoyo» en la tarjeta del match — un toque, dos sobre go
   await anotar(tarjetaDe(page, JR), GOLPES_JR[1], PAR_LEONES[0])
   await anotar(tarjetaDe(page, SR), GOLPES_SR[1], PAR_LEONES[0])
   await expect(match).toHaveAccessibleName(/^Match.*: Junior 1 UP$/)
-  await siguiente.click()
+  await tapNav(siguiente)
 
   // Hoyo 2, vacío: un solo toque. El Senior gana el hoyo y el match vuelve a iguales.
   await chipDe(page, SR).click()
   await expect(chipDe(page, SR), 'un toque basta si no reemplaza golpes').toHaveAttribute('aria-pressed', 'true')
-  await expect(chipDe(page, SR)).toHaveText(/Ganó el hoyo/)
-  await expect(match).toHaveAccessibleName(/Valdés gana el hoyo · iguales$/)
+  await expect(chipDe(page, SR)).toHaveText(/Ganó/)
+  await expect(match).toHaveAccessibleName(/Valdés gana el hoyo · AS$/)
   await expect.poll(async () => (await golpesGuardados(t.rondaId))[JR]?.['2'], { timeout: 20_000, message: 'el Junior queda con CONCEDE en el 2' })
     .toBe(CONCEDE)
   expect((await golpesGuardados(t.rondaId))[SR]?.['2'], 'el que gana el hoyo dado no inventa golpes').toBeUndefined()
-  await siguiente.click()
+  await tapNav(siguiente)
 
   // Hoyo 3: los dos par. «Gana el hoyo» del Junior reemplazaría los golpes del Senior: pide un 2º toque.
   await anotar(tarjetaDe(page, JR), GOLPES_JR[3], PAR_LEONES[2])
@@ -108,7 +111,7 @@ test('Ryder: «Gana el hoyo» en la tarjeta del match — un toque, dos sobre go
   // Deshacer: tocar de nuevo el «✓ Ganó el hoyo» devuelve los golpes que el CONCEDE había reemplazado.
   await chipDe(page, JR).click()
   await expect(chipDe(page, JR)).toHaveAttribute('aria-pressed', 'false')
-  await expect(match).toHaveAccessibleName(/: Iguales$/)
+  await expect(match).toHaveAccessibleName(/: AS$/)
   await expect.poll(async () => (await golpesGuardados(t.rondaId))[SR]?.['3'], { timeout: 20_000, message: 'deshacer devuelve el par del Senior' })
     .toBe(GOLPES_SR[3])
   expect((await golpesGuardados(t.rondaId))[JR]?.['3']).toBe(GOLPES_JR[3])
@@ -117,21 +120,21 @@ test('Ryder: «Gana el hoyo» en la tarjeta del match — un toque, dos sobre go
   await page.reload({ waitUntil: 'domcontentloaded' })
   await expect(match).toBeVisible({ timeout: 30_000 })
   await expect(page.getByText('HOYO 4', { exact: true }), 'tras recargar abre en el primer hoyo sin anotar').toBeVisible()
-  await expect(match, 'tras recargar el match sigue iguales').toHaveAccessibleName(/: Iguales$/)
+  await expect(match, 'tras recargar el match sigue iguales').toHaveAccessibleName(/: AS$/)
   const anterior = page.getByRole('button', { name: '← Anterior', exact: true })
-  await anterior.click()
-  await anterior.click()
+  await tapNav(anterior)
+  await tapNav(anterior)
   await expect(page.getByText('HOYO 2', { exact: true })).toBeVisible()
   await expect(chipDe(page, SR), 'el hoyo dado sobrevive a la recarga').toHaveAttribute('aria-pressed', 'true')
-  await expect(match).toHaveAccessibleName(/Valdés gana el hoyo · iguales$/)
-  await siguiente.click()
-  await siguiente.click()
+  await expect(match).toHaveAccessibleName(/Valdés gana el hoyo · AS$/)
+  await tapNav(siguiente)
+  await tapNav(siguiente)
 
   // Hoyos 4 a 9.
   for (let h = 4; h <= 9; h++) {
     await anotar(tarjetaDe(page, JR), GOLPES_JR[h], PAR_LEONES[h - 1])
     await anotar(tarjetaDe(page, SR), GOLPES_SR[h], PAR_LEONES[h - 1])
-    if (h < 9) await siguiente.click()
+    if (h < 9) await tapNav(siguiente)
   }
 
   // Lo guardado: el 2 es CONCEDE del Junior y no existe para el Senior; el 3, los golpes de los dos.
@@ -172,6 +175,34 @@ test('Ryder: «Gana el hoyo» en la tarjeta del match — un toque, dos sobre go
       const ladoSr = ladoJr === 'A' ? 'B' : 'A'
       expect([copa.marcador.oficial[ladoJr], copa.marcador.oficial[ladoSr], copa.marcador.cerrados, copa.marcador.enJuego]).toEqual([1, 0, 1, 0])
     }).toPass({ timeout: ESPERA_DEL_ARMADO_MS })
+
+    // 6. Lo mismo, en la pantalla del espectador (CopaRyder → tabla hoyo a hoyo de la copa, a 390 px). La API ya está
+    //    bien: esto protege que el hoyo dado se PINTE como dado («—» para el que lo dio, ✓ para el que lo gana) y no
+    //    como un hoyo sin anotar, y que el 3 (dado y deshecho) muestre los golpes de los dos.
+    const visor = await ctx.newPage()
+    const erroresDelVisor = erroresDePagina(visor)
+    await visor.setViewportSize({ width: 390, height: 844 })
+    await visor.goto(`/torneo/${s.slug}/en-vivo`)
+    expect(visor.url(), 'ruta pública: sin sesión no manda al login').toContain(`/torneo/${s.slug}/en-vivo`)
+    const fila = visor.getByRole('list', { name: 'Matches' }).getByRole('listitem').getByRole('button', { name: /Ortúzar contra .*Valdés|Valdés contra .*Ortúzar/ })
+    await expect(fila, 'la fila del match dice quién ganó y por cuánto').toHaveAccessibleName(/Ortúzar gana 1 UP/i, { timeout: 30_000 })
+    if ((await fila.getAttribute('aria-expanded')) !== 'true') await fila.click()
+    await expect(fila).toHaveAttribute('aria-expanded', 'true')
+    const verHoyos = visor.getByRole('button', { name: 'Ver hoyo a hoyo' })
+    await expect(verHoyos, '«Ver hoyo a hoyo» se puede tocar con guante').toBeVisible()
+    expect((await verHoyos.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44)
+    await verHoyos.click()
+
+    const hoyo = (n: number) => visor.getByRole('row').filter({ has: visor.getByRole('rowheader', { name: new RegExp(`^${n}\\s*Par`) }) })
+    await expect(hoyo(1).getByRole('img', { name: `Ortúzar: ${GOLPES_JR[1]}, ganó el hoyo` }), 'hoyo 1: el Junior gana con par').toBeVisible()
+    await expect(hoyo(1).getByRole('img', { name: `Valdés: ${GOLPES_SR[1]}` })).toBeVisible()
+    await expect(hoyo(2).getByRole('img', { name: 'Ortúzar: dio el hoyo' }), 'hoyo 2: el Junior lo dio').toBeVisible()
+    await expect(hoyo(2).getByRole('img', { name: 'Valdés: le dieron el hoyo' }), 'hoyo 2: el Senior lo gana sin golpes').toBeVisible()
+    await expect(hoyo(2)).toContainText('AS')
+    await expect(hoyo(3).getByRole('img', { name: `Ortúzar: ${GOLPES_JR[3]}` }), 'hoyo 3: el dado deshecho vuelve a sus golpes').toBeVisible()
+    await expect(hoyo(3).getByRole('img', { name: `Valdés: ${GOLPES_SR[3]}` })).toBeVisible()
+    await expect(hoyo(9)).toContainText('1UP')
+    expect(erroresDelVisor).toEqual([])
   } finally {
     await ctx.close()
   }

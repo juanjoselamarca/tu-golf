@@ -4,7 +4,8 @@
 //
 // Error de UN campo, junto al input (WCAG 3.3.1: identificar el error en el
 // ítem). Las secciones leen el motivo con `useFieldErrors()(path)` y pasan
-// `inputProps` + `borderStyle` al input.
+// `inputProps` + `borderStyle` al input. Se anuncia (role="alert") y va a 14 px,
+// en crear y en «Editar torneo» (revisión Fable 11b).
 
 import { createContext, useContext } from 'react'
 
@@ -18,7 +19,8 @@ export interface FieldErrorState {
   borderStyle: React.CSSProperties
 }
 
-function fieldErrorState(byPath: Record<string, string>, dotPath: string): FieldErrorState {
+/** El estado de error de un campo (también para quien tiene los errores a mano, fuera del contexto). */
+export function fieldErrorState(byPath: Record<string, string>, dotPath: string): FieldErrorState {
   const message = byPath[dotPath] ?? null
   const id = `field-error-${dotPath.replace(/\./g, '-')}`
   return {
@@ -41,15 +43,15 @@ export function useFieldErrors(): (dotPath: string) => FieldErrorState {
 export function InlineFieldError({ state }: { state: FieldErrorState }) {
   if (!state.message) return null
   return (
-    <span id={state.id} style={messageStyle}>
+    <span id={state.id} role="alert" style={messageStyle}>
       {state.message}
     </span>
   )
 }
 
 const messageStyle: React.CSSProperties = {
-  fontSize: 12,
-  lineHeight: 1.35,
+  fontSize: 14,
+  lineHeight: 1.4,
   color: 'var(--error-fg)',
   marginTop: 2,
 }

@@ -162,7 +162,19 @@ export async function fetchRondasNormalizadas(
  * el route original): el matching simplemente no encuentra candidatos.
  */
 export async function leerCatalogoDeCanchas(supabase: SupabaseClient): Promise<CourseCandidate[]> {
-  const { data } = await supabase.from('courses').select('id, nombre, fuente, canonical_course_id, fedegolf_club_id')
+  return leerCatalogoDeCanchasOFallar(supabase).catch(() => [])
+}
+
+const COLUMNAS_CATALOGO_DE_CANCHAS = 'id, nombre, fuente, canonical_course_id, fedegolf_club_id'
+
+/**
+ * El mismo catálogo, pero un error se propaga (como `leerVinculoFedegolf`): para quien
+ * debe distinguir "no se pudo leer" de "no hay canchas" (Mi Golf: error ≠ vacío; sin
+ * catálogo, el par y el club oficial de cada ronda saldrían mal en silencio).
+ */
+export async function leerCatalogoDeCanchasOFallar(supabase: SupabaseClient): Promise<CourseCandidate[]> {
+  const { data, error } = await supabase.from('courses').select(COLUMNAS_CATALOGO_DE_CANCHAS)
+  if (error) throw error
   return (data ?? []) as CourseCandidate[]
 }
 

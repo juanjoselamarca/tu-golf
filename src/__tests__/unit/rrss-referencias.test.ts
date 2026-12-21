@@ -3,10 +3,14 @@
 // real termina como ficha y nadie lo arregla; para el otro, las referencias
 // vuelven a quedarse en el inbox y /rrss no las ve (lo que pasaba hasta el
 // 19-nov: 14 analizadas, 0 en la bandeja).
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   avisoMetodo,
+  binarioYtDlp,
+  raicesDondeBuscar,
   conservarDeLaPrevia,
   esDeMetodo,
   marcarAplicada,
@@ -290,5 +294,38 @@ describe('fichaCumple (cuándo se cierra un reporte)', () => {
       'hagamos este primero',
     )
     expect(notaEsperada({ texto: 'esto pero más pro', caption: null })).toBe('esto pero más pro')
+  })
+})
+
+describe('binarioYtDlp', () => {
+  it('encuentra el yt-dlp del checkout principal cuando se corre desde un worktree', () => {
+    const principal = mkdtempSync(path.join(tmpdir(), 'ytdlp-principal-'))
+    const worktree = mkdtempSync(path.join(tmpdir(), 'ytdlp-worktree-'))
+    try {
+      const bin = path.join(principal, 'out', 'rrss', 'bin')
+      mkdirSync(bin, { recursive: true })
+      writeFileSync(path.join(bin, 'yt-dlp.exe'), '')
+      expect(binarioYtDlp({}, [worktree, principal])).toBe(path.join(bin, 'yt-dlp.exe'))
+    } finally {
+      rmSync(principal, { recursive: true, force: true })
+      rmSync(worktree, { recursive: true, force: true })
+    }
+  })
+
+  it('RRSS_YTDLP_PATH manda sobre lo que haya en out/', () => {
+    const otro = mkdtempSync(path.join(tmpdir(), 'ytdlp-env-'))
+    try {
+      const exe = path.join(otro, 'yt-dlp.exe')
+      writeFileSync(exe, '')
+      expect(binarioYtDlp({ RRSS_YTDLP_PATH: exe }, [])).toBe(exe)
+    } finally {
+      rmSync(otro, { recursive: true, force: true })
+    }
+  })
+
+  it('desde un worktree, las raíces incluyen el checkout principal', () => {
+    const raices = raicesDondeBuscar()
+    expect(raices.length).toBeGreaterThanOrEqual(1)
+    expect(raices.every((r) => existsSync(path.join(r, 'package.json')))).toBe(true)
   })
 })

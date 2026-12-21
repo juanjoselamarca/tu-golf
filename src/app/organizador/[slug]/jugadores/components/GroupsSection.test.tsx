@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { cleanup, render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { GroupsSection } from './GroupsSection'
 import { salidaDelAnotador } from '@/lib/data/tournaments/anotador-antes-de-iniciar'
 
@@ -9,7 +9,7 @@ const grupo = (id: string, anotador: string | null, ids = ['a', 'b']) => ({
   id, name: `Match ${id}`, tee_time: '2026-12-10T11:00:00.000Z', sort_order: 0, ronda_libre_id: null, anotador_user_id: anotador,
   players: ids.map((p) => ({ id: `gp-${id}-${p}`, player_id: `${id}-${p}`, playerName: `J ${p}` })),
 })
-const anotador = { candidatos: new Map(), nombres: new Map(), elegir: vi.fn(async () => {}), guardando: null, salidaDe: new Map(), emparejarSalidas: vi.fn(async () => {}), elegirSalida: vi.fn(async () => {}), sinCuentas: () => false }
+const anotador = { candidatos: new Map(), nombres: new Map(), elegir: vi.fn(async () => {}), guardando: null, salidaDe: new Map(), emparejarSalidas: vi.fn(async () => {}), elegirSalida: vi.fn(async () => {}), sinCuentas: () => false, noJuega: () => false, elegirOtro: vi.fn(async () => {}), motivoParaNoElegir: () => null }
 const props = (over: Partial<Props> = {}): Props => ({
   tournamentStatus: 'open', groups: [grupo('1', 'u-a'), grupo('2', null), grupo('3', null), grupo('4', null, [])],
   creatingGroup: false, onCreateGroup: vi.fn(),
@@ -62,6 +62,14 @@ describe('GroupsSection', () => {
     expect(screen.getByTestId('anotador-de-2').textContent).toBe('Lo anota J a, igual que Match 1 (misma salida).')
     fireEvent.change(screen.getByRole('combobox', { name: 'Quién anota Match 1' }), { target: { value: '' } })
     expect(elegir).toHaveBeenCalledWith('1', null)
+  })
+
+  it('un match de la salida sin el anotador del primero lleva su propio selector, no «igual que Match 1» (LB Ryder, 11-dic)', () => {
+    const gs = [grupo('1', 'u-a'), grupo('2', null)]
+    const cand = [{ userId: 'u-a', nombre: 'J a', grupo: null }]
+    render(<GroupsSection {...props({ groups: gs, anotador: { ...anotador, salidaDe: salidaDelAnotador(gs), nombres: new Map([['u-a', 'J a']]), candidatos: new Map([['1', cand], ['2', cand]]) } })} />)
+    expect(screen.queryByText(/igual que Match 1/)).toBeNull()
+    expect(screen.getByRole('combobox', { name: 'Quién anota Match 2' })).toBeTruthy()
   })
 
   it('copa/parejas: un solo camino de horarios, «Poner horarios y anotadores», con los parámetros a la vista', () => {
@@ -155,20 +163,20 @@ describe('GroupsSection', () => {
 
   it('un match lleno (2) no ofrece a nadie más; uno con un jugador sí', () => {
     const asignacion = { sinGrupo: [{ equipo: null, jugadores: [{ id: 'x', nombre: 'X' }] }], onAsignar: vi.fn(async () => {}) }
-    render(<GroupsSection {...props({ groups: [grupo('1', null), grupo('2', null, ['a'])], capacidadDelGrupo: 2, asignacion })} />)
+    render(<GroupsSection {...props({ groups: [grupo('1', null), grupo('2', null, ['a'])], capacidadDelGrupo: () => 2, asignacion })} />)
     expect(screen.queryByLabelText('Agregar jugador a Match 1')).toBeNull()
     expect(screen.getByLabelText('Agregar jugador a Match 2')).toBeTruthy()
   })
 
   it('un pendiente no llena el match: cuenta solo los aprobados, como el inicio', () => {
     const asignacion = { sinGrupo: [{ equipo: null, jugadores: [{ id: 'x', nombre: 'X' }] }], onAsignar: vi.fn(async () => {}) }
-    render(<GroupsSection {...props({ groups: [grupo('1', null)], aprobados: new Set(['1-a', 'x']), capacidadDelGrupo: 2, asignacion })} />)
+    render(<GroupsSection {...props({ groups: [grupo('1', null)], aprobados: new Set(['1-a', 'x']), capacidadDelGrupo: () => 2, asignacion })} />)
     expect(screen.getByLabelText('Agregar jugador a Match 1')).toBeTruthy()
   })
 
   it('el tope es el del formato (scramble hasta 4), no el tamaño configurado del equipo', () => {
     const asignacion = { sinGrupo: [{ equipo: null, jugadores: [{ id: 'x', nombre: 'X' }] }], onAsignar: vi.fn(async () => {}) }
-    render(<GroupsSection {...props({ esMatchPlay: false, isTeam: true, teamSize: 2, capacidadDelGrupo: 4, groups: [grupo('1', null)], asignacion })} />)
+    render(<GroupsSection {...props({ esMatchPlay: false, isTeam: true, teamSize: 2, capacidadDelGrupo: () => 4, groups: [grupo('1', null)], asignacion })} />)
     expect(screen.getByLabelText(/^Agregar jugador a /)).toBeTruthy()
   })
 
@@ -186,7 +194,7 @@ describe('GroupsSection', () => {
     ]
     const delGrupo = (g: { id: string }) => ({ candidatos: g.id === '2' ? [sinGrupo[1]] : sinGrupo, sinEquipo: 0 })
     const asignacion = { sinGrupo, delGrupo, onAsignar: vi.fn(async () => {}) } as unknown as Props['asignacion']
-    render(<GroupsSection {...props({ groups: [grupo('2', null, ['a']), grupo('4', null, [])], capacidadDelGrupo: 2, asignacion })} />)
+    render(<GroupsSection {...props({ groups: [grupo('2', null, ['a']), grupo('4', null, [])], capacidadDelGrupo: () => 2, asignacion })} />)
     const del2 = screen.getByLabelText('Agregar jugador a Match 2') as HTMLSelectElement
     expect([...del2.querySelectorAll('optgroup')].map((o) => o.label)).toEqual(['Team Senior'])
     const del4 = screen.getByLabelText('Agregar jugador a Match 4') as HTMLSelectElement
@@ -196,7 +204,7 @@ describe('GroupsSection', () => {
   it('copa: si solo quedan del mismo equipo, lo dice en vez de ofrecerlos', () => {
     const sinGrupo = [{ equipo: 'Team Junior', jugadores: [{ id: 'j1', nombre: 'Toño' }] }]
     const asignacion = { sinGrupo, delGrupo: () => ({ candidatos: [], sinEquipo: 0 }), onAsignar: vi.fn(async () => {}) }
-    render(<GroupsSection {...props({ groups: [grupo('2', null, ['a'])], capacidadDelGrupo: 2, asignacion })} />)
+    render(<GroupsSection {...props({ groups: [grupo('2', null, ['a'])], capacidadDelGrupo: () => 2, asignacion })} />)
     expect(screen.queryByLabelText('Agregar jugador a Match 2')).toBeNull()
     expect(screen.getByText('No quedan jugadores del otro equipo sin match.')).toBeTruthy()
   })
@@ -205,37 +213,81 @@ describe('GroupsSection', () => {
   it('copa: si los que quedan no tienen equipo, dice cuántos y que se elige en Inscritos', () => {
     const sinGrupo = [{ equipo: null, jugadores: [{ id: 'x1', nombre: 'Sin A' }, { id: 'x2', nombre: 'Sin B' }] }]
     const asignacion = { sinGrupo, delGrupo: () => ({ candidatos: [], sinEquipo: 2 }), onAsignar: vi.fn(async () => {}) }
-    const { unmount } = render(<GroupsSection {...props({ groups: [grupo('2', null, ['a']), grupo('4', null, [])], capacidadDelGrupo: 2, asignacion })} />)
+    const { unmount } = render(<GroupsSection {...props({ groups: [grupo('2', null, ['a']), grupo('4', null, [])], capacidadDelGrupo: () => 2, asignacion })} />)
     expect(screen.getAllByText('Hay 2 inscritos sin equipo: elige su equipo en Inscritos.')).toHaveLength(2)
     expect(screen.queryByText(/otro equipo/)).toBeNull()
     unmount()
     const uno = { sinGrupo: [{ equipo: null, jugadores: [{ id: 'x1', nombre: 'Sin A' }] }], delGrupo: () => ({ candidatos: [], sinEquipo: 1 }), onAsignar: vi.fn(async () => {}) }
-    render(<GroupsSection {...props({ groups: [grupo('4', null, [])], capacidadDelGrupo: 2, asignacion: uno })} />)
+    render(<GroupsSection {...props({ groups: [grupo('4', null, [])], capacidadDelGrupo: () => 2, asignacion: uno })} />)
     expect(screen.getByText('Hay 1 inscrito sin equipo: elige su equipo en Inscritos.')).toBeTruthy()
   })
 
-  it('copa: cada jugador del match lleva el chip de su equipo; un nombre largo se corta y la × sigue', () => {
+  // Inbox Juanjo 10-dic (e9ac46ab): el chip «Team Junior…» se comía el nombre y el orden de los equipos variaba.
+  it('copa: nombre completo (sin «…»), el equipo 1 arriba aunque se haya agregado segundo, barra + nombre del equipo', () => {
     const lados = { A: { id: 'j', nombre: 'Team Junior' }, B: { id: 's', nombre: 'Team Senior' } }
-    const ladoDe = (id: string) => (id === '2-a' ? 'A' as const : id === '2-b' ? 'B' as const : null)
+    const ladoDe = (id: string) => (id === '2-a' ? 'B' as const : id === '2-b' ? 'A' as const : null)
     const asignacion = { sinGrupo: [], onAsignar: vi.fn(async () => {}) }
     const largo = { ...grupo('2', null, ['a', 'b']) }
     largo.players[0].playerName = 'Bartolomé Fernández-Valdivieso de la Fuente'
-    render(<GroupsSection {...props({ groups: [largo], capacidadDelGrupo: 2, copa: { lados, ladoDe }, asignacion })} />)
-    const chips = screen.getAllByTestId('chip-equipo')
-    expect(chips.map((c) => c.textContent)).toEqual(['Team Junior', 'Team Senior'])
-    expect(chips[0].style.color).toBe('var(--copa-a-texto)')
-    // Compacto en la tarjeta (360 px), sin bajar del piso de 13 px.
-    expect(chips[0].style.fontSize).toBe('13px')
+    render(<GroupsSection {...props({ groups: [largo], capacidadDelGrupo: () => 2, copa: { lados, ladoDe }, asignacion })} />)
+    expect(screen.queryByTestId('chip-equipo')).toBeNull()
+    const detalles = screen.getAllByTestId('detalle-jugador')
+    // El de Team Junior (lado A) primero, aunque en el grupo esté segundo.
+    expect(detalles.map((d) => d.textContent)).toEqual(['Team Junior', 'Team Senior'])
+    expect((detalles[0].firstChild?.firstChild as HTMLElement).style.color).toBe('var(--copa-a-texto)')
+    expect(screen.getAllByTestId('barra-equipo').map((b) => b.style.background)).toEqual(['var(--copa-a)', 'var(--copa-b)'])
     const nombre = screen.getByText('Bartolomé Fernández-Valdivieso de la Fuente')
-    expect([nombre.style.overflow, nombre.style.textOverflow, nombre.style.whiteSpace]).toEqual(['hidden', 'ellipsis', 'nowrap'])
-    expect(chips[0].parentElement?.style.flexShrink).toBe('0')
+    expect(nombre.style.whiteSpace).not.toBe('nowrap')
+    expect(nombre.style.textOverflow).not.toBe('ellipsis')
     const sacar = screen.getByRole('button', { name: 'Sacar a Bartolomé Fernández-Valdivieso de la Fuente de Match 2' })
     expect([sacar.style.minWidth, sacar.style.minHeight, sacar.style.flexShrink]).toEqual(['44px', '44px', '0'])
+    const sacarOtro = screen.getByRole('button', { name: 'Sacar a J b de Match 2' })
+    expect(sacarOtro.compareDocumentPosition(sacar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
-  it('fuera de una copa la tarjeta no muestra chip de equipo', () => {
+  it('match play neto: HCP de juego de cada uno y quién da / recibe golpes, cada dato en su línea; con el mismo HCP, sin golpes', () => {
+    const juega = (hcp: number, sinIndice = false) => ({ hcp, sinIndice })
+    const hcp = new Map([['2-a', juega(12)], ['2-b', juega(9)]])
+    const textos = (id: string) => screen.queryAllByTestId(id).map((d) => d.textContent)
+    render(<GroupsSection {...props({ groups: [grupo('2', null, ['a', 'b'])], capacidadDelGrupo: () => 2, hcpDeJuego: (id) => hcp.get(id) ?? null })} />)
+    expect(textos('hcp-del-match')).toEqual(['HCP 12', 'HCP 9'])
+    // La ventaja en su propia línea, sin «· » colgando al saltar de línea (Fable #1084).
+    expect(textos('ventaja-del-match')).toEqual(['Recibe 3 golpes', 'Da 3 golpes'])
+    // Lo que el comité busca se lee: 15 px en el color de texto principal.
+    for (const el of [...screen.getAllByTestId('hcp-del-match'), ...screen.getAllByTestId('ventaja-del-match')]) {
+      expect([el.style.fontSize, el.style.color]).toEqual(['15px', 'var(--text)'])
+    }
+    cleanup()
+    render(<GroupsSection {...props({ groups: [grupo('2', null, ['a', 'b'])], capacidadDelGrupo: () => 2, hcpDeJuego: () => juega(7) })} />)
+    expect(textos('hcp-del-match')).toEqual(['HCP 7', 'HCP 7'])
+    expect(textos('ventaja-del-match')).toEqual([])
+    expect(screen.getByText('Mismo HCP: juegan sin golpes.')).toBeTruthy()
+    cleanup()
+    // Sin índice: la tarjeta lo hace jugar con 0; se muestra ese HCP (acá +1), el aviso y la ventaja real.
+    const sinIndice = new Map([['2-a', juega(5)], ['2-b', juega(-1, true)]])
+    render(<GroupsSection {...props({ groups: [grupo('2', null, ['a', 'b'])], capacidadDelGrupo: () => 2, hcpDeJuego: (id) => sinIndice.get(id) ?? null })} />)
+    expect(textos('hcp-del-match')).toEqual(['HCP 5', 'HCP +1Sin índice: juega con 0'])
+    expect(textos('ventaja-del-match')).toEqual(['Recibe 6 golpes', 'Da 6 golpes'])
+    cleanup()
+    // Aún sin leer (o la lectura falló): no se muestra nada, ni «Sin HCP» ni golpes.
+    render(<GroupsSection {...props({ groups: [grupo('2', null, ['a', 'b'])], capacidadDelGrupo: () => 2, hcpDeJuego: () => null })} />)
+    expect(screen.queryByTestId('detalle-jugador')).toBeNull()
+    expect(screen.queryByText(/golpes|Sin HCP/)).toBeNull()
+  })
+
+  it('un pendiente en el match no entra en la ventaja: la tarjeta se arma solo con los aprobados', () => {
+    const hcpDeJuego = (id: string) => ({ '1-a': { hcp: 10, sinIndice: false }, '1-b': { hcp: 2, sinIndice: false } })[id] ?? null
+    render(<GroupsSection {...props({ groups: [grupo('1', null)], aprobados: new Set(['1-a']), capacidadDelGrupo: () => 2, hcpDeJuego })} />)
+    expect(screen.getAllByTestId('hcp-del-match').map((d) => d.textContent)).toEqual(['HCP 10'])
+    expect(screen.queryByText(/golpes/)).toBeNull()
+    expect(screen.getAllByText('Pendiente')).toHaveLength(1)
+  })
+
+  it('fuera de una copa y sin match play neto la fila es solo el nombre', () => {
     render(<GroupsSection {...props({ groups: [grupo('2', null, ['a'])] })} />)
     expect(screen.queryByTestId('chip-equipo')).toBeNull()
+    expect(screen.queryByTestId('detalle-jugador')).toBeNull()
+    expect(screen.queryByTestId('barra-equipo')).toBeNull()
   })
 
   it('un pendiente en el match se marca «Pendiente»', () => {
@@ -272,7 +324,7 @@ describe('GroupsSection', () => {
     let soltar: () => void = () => {}
     const onAsignar = vi.fn(() => new Promise<void>((r) => { soltar = r }))
     const asignacion = { sinGrupo: [{ equipo: null, jugadores: [{ id: 'x', nombre: 'X' }] }], onAsignar }
-    render(<GroupsSection {...props({ groups: [grupo('1', null, ['a']), grupo('2', null, ['a'])], capacidadDelGrupo: 2, asignacion })} />)
+    render(<GroupsSection {...props({ groups: [grupo('1', null, ['a']), grupo('2', null, ['a'])], capacidadDelGrupo: () => 2, asignacion })} />)
     fireEvent.click(screen.getByRole('button', { name: 'Más opciones de Match 2' }))
     fireEvent.change(screen.getByLabelText('Agregar jugador a Match 1'), { target: { value: 'x' } })
     await waitFor(() => expect((screen.getByLabelText('Agregar jugador a Match 2') as HTMLSelectElement).disabled).toBe(true))
@@ -308,5 +360,28 @@ describe('GroupsSection', () => {
     fireEvent.click(screen.getAllByRole('button', { name: /^Eliminar match / })[0])
     fireEvent.click(screen.getByRole('button', { name: 'Eliminar' }))
     expect(onDeleteGroup).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('GroupsSection · trío de un scramble de parejas', () => {
+  const equipos = () => [grupo('1', null), grupo('2', null, ['a', 'b', 'c'])]
+  const aprobados = new Set(['1-a', '1-b', '2-a', '2-b', '2-c'])
+
+  it('con el trío, el encabezado dice que una pareja puede ser de 3 y su tarjeta va 3/3', () => {
+    render(<GroupsSection {...props({ esMatchPlay: false, isTeam: true, teamSize: 2, groups: equipos(), aprobados, capacidadDelGrupo: (g) => (g.id === '2' ? 3 : 2), trioDelGrupo: (g) => (g.id === '2' ? 'con_hcp' : null) })} />)
+    expect(screen.getByText('Cada pareja es de 2 jugadores; una puede ser de 3.')).toBeTruthy()
+    expect(screen.getByText('3/3')).toBeTruthy()
+  })
+
+  it('trío sin HCP (personalizado): su tarjeta dice que falta el HCP, no «debería tener 2»', () => {
+    render(<GroupsSection {...props({ esMatchPlay: false, isTeam: true, teamSize: 2, groups: equipos(), aprobados, capacidadDelGrupo: () => 2, trioDelGrupo: (g) => (g.id === '2' ? 'sin_hcp' : null) })} />)
+    const marca = screen.getByText('3/3 · falta HCP')
+    expect(marca.getAttribute('title')).toBe('Falta el HCP del equipo: fíjalo a mano')
+    expect(screen.queryByTitle('Debería tener 2 jugadores')).toBeNull()
+  })
+
+  it('sin trío, el encabezado de siempre', () => {
+    render(<GroupsSection {...props({ esMatchPlay: false, isTeam: true, teamSize: 2, groups: [grupo('1', null)], aprobados: new Set(['1-a', '1-b']), capacidadDelGrupo: () => 2 })} />)
+    expect(screen.getByText('Cada pareja es de 2 jugadores.')).toBeTruthy()
   })
 })

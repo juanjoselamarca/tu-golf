@@ -34,7 +34,7 @@ export function tamanoDeLetra(texto: string, tamano: number): { fluido: string; 
   return { fluido: `clamp(9px, 46cqi, ${tope}px)`, respaldo: '11px' }
 }
 
-export function CasillaDeHoyo({ numero, lado, etiqueta, tamano, descripcion, colores = COLORES_DEL_DUELO, golpe }: {
+export function CasillaDeHoyo({ numero, lado, etiqueta, tamano, descripcion, colores = COLORES_DEL_DUELO, golpes, colorDelGolpe }: {
   numero: number
   lado: LadoDeLaCasilla
   /** Lo que va dentro si alguien ganó ("PT", "J"); con empate va "=", y nada si falta jugarlo. */
@@ -44,8 +44,16 @@ export function CasillaDeHoyo({ numero, lado, etiqueta, tamano, descripcion, col
   /** Para lectores de pantalla: "Hoyo 7, ganan Pancho y Tomás". */
   descripcion: string
   colores?: ColoresDelDuelo
-  /** Pelota dorada bajo la casilla (`PuntoDeGolpe`): alguien recibe golpe en el hoyo. undefined = sin la fila. */
-  golpe?: boolean
+  /**
+   * Pelotas bajo la casilla (`PuntoDeGolpe`): cuántos golpes de ventaja se juegan en el hoyo
+   * (`golpesDeVentajaEnHoyo`), una por golpe. undefined = sin la fila.
+   */
+  golpes?: number
+  /**
+   * Color del lado que recibe esos golpes (así se sabe de quién son). '' = fila con color pero sin golpe en este hoyo
+   * (mismo alto que las que tienen: los números quedan alineados). undefined = pelotas doradas.
+   */
+  colorDelGolpe?: string
 }) {
   const relleno = lado === 'pendiente' || lado === 'sin_jugar' ? null : lado === 'empate' ? EMPATE : colores[lado]
   const texto = lado === 'empate' ? '=' : lado === 'sin_jugar' ? '—' : relleno ? etiqueta : ''
@@ -69,7 +77,7 @@ export function CasillaDeHoyo({ numero, lado, etiqueta, tamano, descripcion, col
       >
         <span style={{ fontSize: letra.fluido }}>{texto}</span>
       </span>
-      {golpe !== undefined && <FilaDePuntosDeGolpe golpes={golpe ? 1 : 0} />}
+      {golpes !== undefined && <FilaDePuntosDeGolpe golpes={golpes} colores={colorDelGolpe !== undefined ? Array.from({ length: golpes }, () => colorDelGolpe) : undefined} />}
     </div>
   )
 }

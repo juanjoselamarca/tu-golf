@@ -4,8 +4,12 @@
 // tabla de matches con el estado y lo que queda al centro; el lado que va ganando, tintado. Tocar un match lo abre
 // en su lugar con la vista de espectador de match play (titular, tira de hoyos y, abajo, el hoyo a hoyo). La ven
 // igual el espectador, el jugador y el anotador. Todo el cálculo viene del servidor (`armarCopaDelTorneo`).
+//
+// En el en vivo (`enVivo`, diseño cerrado 10-dic): GWI cara a cara bajo el marcador, destello de la fila que tuvo una
+// jugada, tira con cada punto y la copa decidida celebrada una vez (después, la franja fija en lugar del GWI). Todo
+// eso es presentación (`SoloPresentacion`): si falla, la tabla y el marcador siguen iguales.
 
-import { useEffect, useRef, useState, type Ref } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { CopaEnVivo, MatchEnVivo } from '@/lib/data/tournaments/copa'
 import type { LadoDeCopa } from '@/golf/formats/copa-match-play'
 import type { StatusAudience } from '@/golf/tournament-status'
@@ -15,9 +19,15 @@ import { COLORES_DEL_DUELO_DE_COPA, EQUIPO_DE_COPA } from '@/lib/torneo/colores-
 import type { ColoresDelDuelo } from '@/app/ronda-libre/[codigo]/components/CasillaDeHoyo'
 import { MatchStrip, type DueloDeEquipos } from '@/app/ronda-libre/[codigo]/components/matchplay/MatchStrip'
 import { MatchDetailTable } from '@/app/ronda-libre/[codigo]/components/matchplay/MatchDetailTable'
+import { useTransicionesDeLaCopa } from '@/hooks/en-vivo/useTransicionesDeLaCopa'
+import { SoloPresentacion } from '@/components/en-vivo/SoloPresentacion'
+import { TiraDeLaJugada } from '@/components/en-vivo/TiraDeLaJugada'
+import { FilaDelMatch } from './FilaDelMatchDeLaCopa'
+import { GwiCaraACara } from './GwiCaraACara'
+import { CelebracionDeLaCopa, FranjaDeLaCopa } from './CelebracionDeLaCopa'
 import {
-  avisoDeLaCopaAlOrganizador, columnaDelMatch, etiquetaDelMatch, hoyosDelDuelo, apellidosDelMatch, lineaDePuntosDeLaCopa, orientarMatch,
-  puntosDeCopa, titularDeLaCopa, titularDelMatch, valorDelMatchEnFila,
+  avisoDeLaCopaAlOrganizador, hoyosDelDuelo, apellidosDelMatch, inicialesDelMatch, ladoDelJugador, orientarMatch,
+  puntosDeCopa, ROTULO_CIERRE_PROYECTADO, titularDeLaCopa, titularDelMarcadorDeLaCopa, titularDelMatch,
 } from './copa-texto'
 
 const SANS = "var(--font-dm-sans, 'DM Sans', sans-serif)"
@@ -29,8 +39,6 @@ const SERIF = "var(--font-playfair, 'Playfair Display', serif)"
 /** Tokens de cada equipo (fuente única: `colores-de-copa`). */
 const EQUIPO = EQUIPO_DE_COPA
 const COLORES: ColoresDelDuelo = COLORES_DEL_DUELO_DE_COPA
-/** El jugador de la izquierda va con el primer equipo; si el match no tiene equipos, por su posición. */
-const equipoDe = (m: MatchEnVivo, lado: 'a' | 'b'): LadoDeCopa => m[lado].lado ?? (lado === 'a' ? 'A' : 'B')
 
 /**
  * `cerrada`: la copa de un torneo cerrado (ficha `/torneo/[slug]`); cambia el aviso al organizador, que con
@@ -39,8 +47,13 @@ const equipoDe = (m: MatchEnVivo, lado: 'a' | 'b'): LadoDeCopa => m[lado].lado ?
  * `matchInicial` (`?match=` de la URL, LB-I): quien acaba de finalizar la tarjeta de un match llega con ese match
  * abierto, a la vista y con el foco en su fila. Una sola vez: después cada toque manda. Un id que no está se ignora.
  */
-export default function CopaRyder({ copa, audiencia = 'player', cerrada = false, panelHref, matchInicial, tarjetaDelMatch, llevarAlMatch = true }: {
+/** La copa por iniciar en el en vivo: los matches se ven cuando el organizador inicia el torneo. */
+export const COPY_MATCHES_AL_INICIAR = 'Los matches aparecen al iniciar el torneo.'
+
+export default function CopaRyder({ copa: recibida, audiencia = 'player', cerrada = false, panelHref, matchInicial, tarjetaDelMatch, llevarAlMatch = true, enVivo = false }: {
   copa: CopaEnVivo; audiencia?: StatusAudience; cerrada?: boolean; panelHref?: string; matchInicial?: string | null
+  /** La pantalla en vivo (polling): GWI, transiciones y la copa celebrada. La portada y la copa cerrada, quietas. */
+  enVivo?: boolean
   /**
    * Desplazar la página hasta el match pedido. Con un «Anotar …» arriba (el anotador que sigue con otra tarjeta del
    * evento) va en false: el match se abre igual, pero la página no se lleva la acción principal fuera de la vista
@@ -50,6 +63,8 @@ export default function CopaRyder({ copa, audiencia = 'player', cerrada = false,
   /** Código de la tarjeta del match pedido (`?tarjeta=`): «Ver la tarjeta» en ESE match, salida a la ronda. */
   tarjetaDelMatch?: string | null
 }) {
+  const vivo = useTransicionesDeLaCopa(recibida, enVivo)
+  const copa = vivo.copa
   const pedido = matchPedidoEnLaCopa(matchInicial, copa.matches)
   const [abierto, setAbierto] = useState<string | null>(pedido)
   const filaPedida = useRef<HTMLButtonElement | null>(null)
@@ -72,7 +87,16 @@ export default function CopaRyder({ copa, audiencia = 'player', cerrada = false,
     return () => cancelAnimationFrame(raf)
   }, [pedido, llevarAlMatch])
   if (copa.matches.length === 0) {
-    return <p style={{ padding: '32px 16px', textAlign: 'center', color: 'var(--text-2)', fontFamily: SANS, fontSize: '15px', margin: 0 }}>Aún no hay matches armados.</p>
+    const frase = <p data-testid="copa-sin-matches" style={{ padding: '32px 16px', textAlign: 'center', color: 'var(--text-2)', fontFamily: SANS, fontSize: '15px', margin: 0 }}>{copa.marcador ? COPY_MATCHES_AL_INICIAR : 'Aún no hay matches armados.'}</p>
+    // Con marcador es la copa por iniciar (`armarCopaPorIniciar`): el 0 a 0 y lo que hay en juego; los matches (sus tarjetas)
+    // nacen al iniciar.
+    if (!copa.marcador) return frase
+    return (
+      <section style={{ display: 'flex', flexDirection: 'column', gap: '10px', fontFamily: SANS, color: 'var(--text)' }}>
+        <MarcadorDeLaCopa copa={copa} enVivo={enVivo} />
+        {frase}
+      </section>
+    )
   }
   const lados = copa.lados
   const aviso = audiencia === 'organizer' ? avisoDeLaCopaAlOrganizador(copa, cerrada) : null
@@ -81,7 +105,30 @@ export default function CopaRyder({ copa, audiencia = 'player', cerrada = false,
     : null
   return (
     <section style={{ display: 'flex', flexDirection: 'column', gap: '10px', fontFamily: SANS, color: 'var(--text)' }}>
-      <MarcadorDeLaCopa copa={copa} />
+      <MarcadorDeLaCopa copa={copa} enVivo={enVivo} />
+      {enVivo && lados && (
+        <SoloPresentacion nombre="gwi-de-la-copa">
+          {vivo.decidida
+            ? <FranjaDeLaCopa resultado={vivo.decidida} lados={lados} textoVirtual={copa.marcador?.decidida ? null : titularDeLaCopa(copa)} />
+            : vivo.gwi && <GwiCaraACara gwi={vivo.gwi} anterior={vivo.gwiAnterior} lados={lados} version={vivo.version} corre={vivo.transicion.gwiCorre} />}
+        </SoloPresentacion>
+      )}
+      {enVivo && (
+        <SoloPresentacion nombre="tira-de-la-copa">
+          <TiraDeLaJugada jugadas={vivo.transicion.tiras} version={vivo.version} />
+        </SoloPresentacion>
+      )}
+      {enVivo && lados && copa.marcador && vivo.celebracion && (
+        <SoloPresentacion nombre="celebracion-de-la-copa">
+          <CelebracionDeLaCopa
+            key={vivo.celebracion.version}
+            resultado={vivo.celebracion.resultado}
+            lados={lados}
+            marcador={marcadorDeLaCelebracion(copa, vivo.celebracion.resultado)}
+            onFin={vivo.terminarCelebracion}
+          />
+        </SoloPresentacion>
+      )}
       {aviso && (
         // Solo el organizador: lo que tiene que corregir (el espectador ve los matches tal cual).
         <div role="status" style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-md)', borderRadius: '14px', padding: '12px 14px', display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '4px' }}>
@@ -111,6 +158,7 @@ export default function CopaRyder({ copa, audiencia = 'player', cerrada = false,
               <li key={m.id} style={{ borderBottom: ultimo ? undefined : '1px solid var(--border-md)' }}>
                 <FilaDelMatch
                   match={m}
+                  destello={vivo.transicion.destellos[m.id] ? { clase: vivo.transicion.destellos[m.id], version: vivo.version } : null}
                   abierto={abierto === m.id}
                   onToggle={() => setAbierto(abierto === m.id ? null : m.id)}
                   filaRef={m.id === pedido ? filaPedida : undefined}
@@ -122,7 +170,7 @@ export default function CopaRyder({ copa, audiencia = 'player', cerrada = false,
                     equipos={{
                       colores: COLORES,
                       texto: { a: EQUIPO.A.texto, b: EQUIPO.B.texto },
-                      etiquetas: etiquetas ?? { a: (apellidosDelMatch(m.a.nombre, m.b.nombre).a[0] ?? 'A').toUpperCase(), b: (apellidosDelMatch(m.a.nombre, m.b.nombre).b[0] ?? 'B').toUpperCase() },
+                      etiquetas: etiquetas ?? inicialesDelMatch(m.a.nombre, m.b.nombre),
                       nombres: lados ? { a: lados.A.nombre, b: lados.B.nombre } : apellidosDelMatch(m.a.nombre, m.b.nombre),
                     }}
                   />
@@ -136,34 +184,58 @@ export default function CopaRyder({ copa, audiencia = 'player', cerrada = false,
   )
 }
 
+/** «4 a 3» del ganador primero; «3½ a 3½» si quedó empatada. Con la copa virtual, el cierre proyectado. */
+function marcadorDeLaCelebracion(copa: CopaEnVivo, resultado: LadoDeCopa | 'empate'): string {
+  const m = copa.marcador
+  if (!m) return ''
+  const p = m.decidida ? m.oficial : m.proyectado
+  const [primero, segundo]: LadoDeCopa[] = resultado === 'B' ? ['B', 'A'] : ['A', 'B']
+  return `${puntosDeCopa(p[primero])} a ${puntosDeCopa(p[segundo])}`
+}
+
 /** Alto de la tira de cada equipo (8 + 36 + 8). */
 export const ALTO_TIRA_DE_LA_COPA_PX = 52
 /** Separación entre las tiras y cada línea de la leyenda. */
 const GAP_DEL_MARCADOR_PX = 6
-/** Alto de cada línea de la leyenda (titular, puntos, «Si terminara ahora»): fijo, para poder reservarlo. */
+/** Alto de cada línea de la leyenda (titular, «Cierre proyectado»): fijo, para poder reservarlo. */
 const LINEA_DEL_MARCADOR_PX = 20
 /**
- * La leyenda tiene como mucho dos líneas y las reserva siempre: titular + «Si terminara ahora» en juego; titular + lo
- * que vale la copa (puntaje personalizado) decidida, virtual o con matches por resolver. La proyección no va con la
- * copa virtual (el titular ya dice quién gana) ni junto a la línea de puntos (sería la tercera).
+ * La leyenda tiene como mucho dos líneas. El titular, solo cuando dice algo propio (copa decidida, virtual o por
+ * resolver; en el en vivo `titularDelMarcadorDeLaCopa`, fuera de él `titularDeLaCopa`). Debajo, fuera del en vivo
+ * (portada, Torre de Control, Leaderboard del anotador), «Cierre proyectado» mientras se juega, como en prod. En el en
+ * vivo no hay proyección (Juanjo 10-dic: el GWI ya dice cómo viene la copa) y la leyenda es una línea, solo con titular.
+ * Fuera del en vivo se reservan las dos para que nada salte al cerrarse un match.
  */
 const ALTO_LEYENDA_DEL_MARCADOR_PX = LINEA_DEL_MARCADOR_PX * 2 + GAP_DEL_MARCADOR_PX
-/** Alto completo del marcador (tiras + leyenda): la portada lo reserva mientras el marcador carga (sin salto). */
-export const ALTO_DEL_MARCADOR_DE_LA_COPA_PX = ALTO_TIRA_DE_LA_COPA_PX + GAP_DEL_MARCADOR_PX + ALTO_LEYENDA_DEL_MARCADOR_PX
+/**
+ * Rótulo de las tiras: lo grande son los puntos YA ganados (matches cerrados). Sin él, la familia leía dos marcadores
+ * que no calzan (las tiras y la proyección que había debajo).
+ */
+export const ROTULO_PUNTOS_GANADOS = 'Puntos ganados'
+/** Alto del rótulo sobre las tiras (su línea + la separación): el hueco de carga deja las tiras donde van a quedar. */
+export const ALTO_ROTULO_DEL_MARCADOR_PX = LINEA_DEL_MARCADOR_PX + GAP_DEL_MARCADOR_PX
+/** Alto completo del marcador (rótulo + tiras + leyenda): la portada lo reserva mientras el marcador carga (sin salto). */
+export const ALTO_DEL_MARCADOR_DE_LA_COPA_PX =
+  ALTO_ROTULO_DEL_MARCADOR_PX + ALTO_TIRA_DE_LA_COPA_PX + GAP_DEL_MARCADOR_PX + ALTO_LEYENDA_DEL_MARCADOR_PX
 
 /** Marcador de la copa (tiras de los dos equipos + titular + leyenda): también lo usa la portada del evento. */
-export function MarcadorDeLaCopa({ copa }: { copa: CopaEnVivo }) {
+export function MarcadorDeLaCopa({ copa, enVivo = false }: { copa: CopaEnVivo; enVivo?: boolean }) {
   const { lados, marcador } = copa
   if (!lados || !marcador) return null
-  const titular = titularDeLaCopa(copa)
-  // Con puntaje personalizado: cuánto vale la copa, si el titular no lo dice ya (copa decidida o virtual).
-  const puntos = lineaDePuntosDeLaCopa(copa)
-  const caption = puntos !== titular ? puntos : null
-  // «Si terminara ahora» solo mientras se juega: ni decidida ni virtual (el titular ya dice quién gana), y sin la línea
-  // de puntos al lado (el tope de la leyenda es de dos líneas).
-  const hayProyeccion = marcador.enJuego + marcador.porCerrar > 0 && !marcador.decidida && !marcador.virtual && !caption
+  // El titular solo existe con algo propio que decir (copa decidida, virtual o por resolver): mientras se juega, las
+  // tiras ya dicen cómo va (Juanjo 10-dic). Fuera del en vivo, «Cierre proyectado» debajo.
+  const titular = enVivo ? titularDelMarcadorDeLaCopa(copa) : titularDeLaCopa(copa)
+  // «Cierre proyectado» solo fuera del en vivo y mientras se juega: ni decidida ni virtual (el titular ya dice quién
+  // gana).
+  const hayProyeccion = !enVivo && marcador.enJuego + marcador.porCerrar > 0 && !marcador.decidida && !marcador.virtual
+  // En el en vivo sin titular no hay leyenda (ni hueco). Fuera del en vivo se reservan las dos líneas (la portada
+  // guarda ese alto mientras carga).
+  const hayLeyenda = !enVivo || titular != null
+  const altoDeLaLeyenda = enVivo ? LINEA_DEL_MARCADOR_PX : ALTO_LEYENDA_DEL_MARCADOR_PX
+  // role="img": el nombre accesible de la tira se lee (un aria-label en un div sin rol no lo anuncia el lector).
   const tira = (lado: LadoDeCopa) => (
     <div
+      role="img"
       aria-label={`${lados[lado].nombre}: ${puntosDeCopa(marcador.oficial[lado])} puntos`}
       style={{
         flex: 1, minWidth: 0, minHeight: `${ALTO_TIRA_DE_LA_COPA_PX}px`, background: EQUIPO[lado].relleno, color: 'var(--copa-sobre-lado)', borderRadius: '14px', padding: '8px 14px',
@@ -177,22 +249,27 @@ export function MarcadorDeLaCopa({ copa }: { copa: CopaEnVivo }) {
   )
   return (
     <div role="group" aria-label="Marcador de la copa" style={{ display: 'flex', flexDirection: 'column', gap: `${GAP_DEL_MARCADOR_PX}px` }}>
+      <p data-testid="rotulo-puntos-ganados" style={{ margin: 0, textAlign: 'center', fontSize: '13px', fontWeight: 600, lineHeight: `${LINEA_DEL_MARCADOR_PX}px`, color: 'var(--text-2)' }}>
+        {ROTULO_PUNTOS_GANADOS}
+      </p>
       <div style={{ display: 'flex', gap: '8px' }}>
         {tira('A')}
         {tira('B')}
       </div>
-      <div data-testid="leyenda-del-marcador" style={{ display: 'flex', flexDirection: 'column', gap: `${GAP_DEL_MARCADOR_PX}px`, minHeight: `${ALTO_LEYENDA_DEL_MARCADOR_PX}px` }}>
+      {hayLeyenda && <div data-testid="leyenda-del-marcador" style={{ display: 'flex', flexDirection: 'column', gap: `${GAP_DEL_MARCADOR_PX}px`, minHeight: `${altoDeLaLeyenda}px` }}>
       {titular && <p style={{ margin: 0, textAlign: 'center', fontSize: '15px', fontWeight: 600, lineHeight: `${LINEA_DEL_MARCADOR_PX}px` }}>{titular}</p>}
-      {caption && <p className="num" style={{ margin: 0, textAlign: 'center', fontSize: '13px', lineHeight: `${LINEA_DEL_MARCADOR_PX}px`, color: 'var(--text-2)' }}>{caption}</p>}
       {hayProyeccion && (
+        // role="img": el aria-label de un párrafo no se anuncia (el lector leía un párrafo vacío).
         <p
-          aria-label={`Si terminara ahora: ${lados.A.nombre} ${puntosDeCopa(marcador.proyectado.A)}, ${lados.B.nombre} ${puntosDeCopa(marcador.proyectado.B)}`}
+          role="img"
+          aria-label={`${ROTULO_CIERRE_PROYECTADO}: ${lados.A.nombre} ${puntosDeCopa(marcador.proyectado.A)}, ${lados.B.nombre} ${puntosDeCopa(marcador.proyectado.B)}`}
           // Una línea siempre (alto reservado): a 360 px con nombres largos se corta en «…» y el aria-label lo dice entero.
           data-testid="proyeccion-de-la-copa"
           style={{ margin: 0, display: 'flex', justifyContent: 'center', alignItems: 'baseline', gap: '8px', fontSize: '13px', lineHeight: `${LINEA_DEL_MARCADOR_PX}px`, whiteSpace: 'nowrap', minWidth: 0 }}
         >
-          <span aria-hidden style={{ flexShrink: 0, fontSize: '11px', fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--text-2)' }}>
-            Si terminara ahora
+          {/* 13 px y color secundario de texto (AA): a 11 px en versalitas grises no se leía al sol. */}
+          <span aria-hidden style={{ flexShrink: 0, color: 'var(--text-2)' }}>
+            {ROTULO_CIERRE_PROYECTADO}:
           </span>
           {/* Se cortan los nombres, nunca los números: cada equipo es nombre (cede) + puntos (fijo). */}
           <span aria-hidden className="num" style={{ display: 'flex', alignItems: 'baseline', minWidth: 0, fontVariantNumeric: 'tabular-nums', color: 'var(--text-2)' }}>
@@ -206,68 +283,8 @@ export function MarcadorDeLaCopa({ copa }: { copa: CopaEnVivo }) {
           </span>
         </p>
       )}
-      </div>
+      </div>}
     </div>
-  )
-}
-
-function FilaDelMatch({ match: m, abierto, onToggle, filaRef }: {
-  match: MatchEnVivo; abierto: boolean; onToggle: () => void; filaRef?: Ref<HTMLButtonElement>
-}) {
-  const { principal, secundaria } = columnaDelMatch(m)
-  // Un match sin terminar no tiene ganador: sin color ni tinte del que iba arriba.
-  const lider = m.estado === 'sin_terminar' ? null : m.lider
-  const colorLider = lider ? EQUIPO[equipoDe(m, lider)].texto : 'var(--text-2)'
-  const nombre = (lado: 'a' | 'b') => {
-    const gana = lider === lado
-    return (
-      <span style={{
-        flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', padding: '8px 10px',
-        justifyContent: lado === 'a' ? 'flex-start' : 'flex-end', textAlign: lado === 'a' ? 'left' : 'right',
-        background: gana ? EQUIPO[equipoDe(m, lado)].tinte : undefined,
-      }}>
-        <span style={{ fontSize: '15px', fontWeight: gana ? 700 : 500, color: m[lado].lado ? EQUIPO[m[lado].lado].texto : 'var(--text)', overflowWrap: 'anywhere' }}>
-          {m[lado].nombre}
-        </span>
-      </span>
-    )
-  }
-  // Solo un match que vale ≠ 1 o lleva «Capitanes» suma esta línea: con todo a 1 la fila es la de siempre.
-  const valor = valorDelMatchEnFila(m)
-  const fila = (
-    <>
-      {nombre('a')}
-      <span aria-hidden style={{ width: '92px', flex: 'none', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '2px', textAlign: 'center', padding: '6px 0' }}>
-        <span className="num" style={{ fontSize: '17px', fontWeight: 700, lineHeight: 1.2, color: colorLider }}>{principal}</span>
-        {secundaria && <span className="num" style={{ fontSize: '12px', lineHeight: 1.25, color: 'var(--text-2)' }}>{secundaria}</span>}
-      </span>
-      {nombre('b')}
-    </>
-  )
-  const boton = { ...BOTON_LIMPIO, boxSizing: 'border-box', width: '100%', minHeight: '72px', cursor: 'pointer', display: 'flex', fontFamily: SANS } as const
-  return (
-    <button
-      ref={filaRef}
-      type="button"
-      onClick={onToggle}
-      aria-expanded={abierto}
-      aria-label={etiquetaDelMatch(m)}
-      className={FOCO}
-      style={valor ? { ...boton, flexDirection: 'column', alignItems: 'stretch' } : { ...boton, alignItems: 'stretch' }}
-    >
-      {valor ? (
-        <>
-          <span
-            aria-hidden
-            className="num"
-            style={{ display: 'block', paddingTop: '8px', textAlign: 'center', fontSize: '11px', fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--brand-on-bg)' }}
-          >
-            {valor}
-          </span>
-          <span style={{ display: 'flex', alignItems: 'stretch', flex: 1 }}>{fila}</span>
-        </>
-      ) : fila}
-    </button>
   )
 }
 
@@ -277,11 +294,15 @@ function MatchAbierto({ match: m, equipos, tarjeta }: { match: MatchEnVivo; equi
   const { titular, detalle } = titularDelMatch(m)
   const cortos = apellidosDelMatch(m.a.nombre, m.b.nombre)
   const holes = hoyosDelDuelo(m.hoyos)
-  const lider = m.lider && m.estado !== 'sin_terminar' ? EQUIPO[equipoDe(m, m.lider)] : null
+  const lider = m.lider && m.estado !== 'sin_terminar' ? EQUIPO[ladoDelJugador(m, m.lider)] : null
   return (
     <div style={{ padding: '12px', display: 'flex', flexDirection: 'column', gap: '10px', borderTop: '1px solid var(--border-md)', boxShadow: 'inset 3px 0 0 var(--brand)' }}>
       <div aria-live="polite" style={{ borderRadius: '14px', background: lider?.tinte ?? 'var(--surface-soft)', padding: '10px', textAlign: 'center', display: 'flex', flexDirection: 'column', gap: '2px' }}>
-        <span style={{ fontFamily: SERIF, fontSize: '24px', fontWeight: 700, lineHeight: 1.15, fontVariantNumeric: 'lining-nums', color: lider?.texto ?? 'var(--text)' }}>{titular}</span>
+        {/* «Por salir» no es un resultado: va en texto normal; el titular grande es solo para el estado del match
+            (la fila ya lo dice en grande; revisión del espectador, LB Open 10-dic). */}
+        {m.estado === 'sin_empezar'
+          ? <span style={{ fontFamily: SANS, fontSize: '15px', fontWeight: 600, color: 'var(--text-2)' }}>{titular}</span>
+          : <span style={{ fontFamily: SERIF, fontSize: '24px', fontWeight: 700, lineHeight: 1.15, fontVariantNumeric: 'lining-nums', color: lider?.texto ?? 'var(--text)' }}>{titular}</span>}
         {detalle && <span style={{ fontSize: '14px', color: 'var(--text-2)' }}>{detalle}</span>}
       </div>
       {holes.length > 0 && <MatchStrip mr={{ holes }} nombreA={m.a.nombre} nombreB={m.b.nombre} equipos={equipos} />}

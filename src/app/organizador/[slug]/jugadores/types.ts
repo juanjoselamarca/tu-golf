@@ -26,10 +26,12 @@ export interface Tournament {
   course_id: string
   status: string
   format?: string
+  /** Foto del torneo (lo trae el `*` del panel): la lámina del encabezado. */
+  cover_image_url?: string | null
   /** Formato real de juego si difiere de `format` (lo resuelve `resolveFormatoJuego`). */
   formato_juego?: string | null
   /** 'neto' | 'gross' (lo trae el `*` del panel; `modoDeJuego` lo resuelve). */
-  modo_juego?: string | null
+  modo_juego: string | null
   /** Cupo máximo de inscritos. null = sin tope. Editable por el organizador. */
   max_players?: number | null
   team_config?: TeamConfig | null
@@ -42,10 +44,20 @@ export interface Tournament {
   rounds?: Array<{ tee_assignment_mode?: string }>
   /** 'whs': lo inscrito es el índice; 'raw' (torneos viejos): un hándicap ya convertido. */
   hcp_calc_mode?: string | null
+  /**
+   * Porcentaje del hándicap de juego (lo trae el `*` del panel; `hcpPctDelTorneo` lo resuelve). Obligatorio: el HCP
+   * de juego del match (`useHcpDeJuegoDelMatch`) no puede caer al 100 % porque un caller no lo pasó.
+   */
+  hcp_pct: number | null
   /** El organizador (lo trae el `*` del panel): puede ser el anotador de un grupo. */
   organizer_id?: string
   /** Hoyo de salida, 1 o 10 (lo trae el `*` del panel): por ahora solo se inicia por el 1. */
-  hoyo_inicio?: number | null
+  hoyo_inicio: number | null
+  /**
+   * «Primera salida» elegida al crear («HH:MM»; lo trae el `*` del panel). Ausente si la base todavía no tiene la columna
+   * (migración 20261218120000): el panel parte de `HORA_DE_INICIO_POR_DEFECTO`.
+   */
+  first_tee_time?: string | null
 }
 
 /**

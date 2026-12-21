@@ -1,6 +1,7 @@
 import { expect, type BrowserContext, type Locator, type Page } from '@playwright/test'
 import { Bitacora, foto, type Evento } from './base'
 import { jugador, MATCHES, PAREJAS } from './datos'
+import { TAP_COOLDOWN_MS } from '../../../src/hooks/useTapGuard'
 
 /** Piezas que comparten las etapas del LB Open: nombres, toques contados y los gestos del organizador y del anotador. */
 
@@ -23,6 +24,26 @@ export const nombrePareja = (id: string) => {
 export const primerNombre = (clave: string) => jugador(clave).nombre.split(' ')[0]
 export const slugDe = (u: string) => u.split('/organizador/')[1].split('/')[0]
 
+/**
+ * Une dos torneos ya creados en un evento (el Padre-Hijo junto al Ryder, el Ryder arriba) por la misma API que usa la
+ * app, con la sesión del organizador. Desde el 9-dic la UI ya no tiene «Vincular» (el evento nace desde Nuevo torneo →
+ * «Evento de dos torneos»): estas simulaciones crean los torneos sueltos para medir el día de juego, no la creación,
+ * que la mide `simulacion-lb-perfiles`. Devuelve el link limpio de la portada.
+ */
+export async function unirEnEvento(p: Page, urlDelSegundo: string, nombreDelPrimero: string, nombreDelEvento: string): Promise<string> {
+  const slug = slugDe(urlDelSegundo)
+  const leido = await p.request.get(`/api/torneos/${slug}/dos-formatos`)
+  expect(leido.ok(), `leer candidatos de ${slug}`).toBe(true)
+  const { candidatos } = (await leido.json()) as { candidatos: Array<{ id: string; name: string }> }
+  const primero = candidatos.find((c) => c.name === nombreDelPrimero)
+  expect(primero, `«${nombreDelPrimero}» entre los torneos libres`).toBeTruthy()
+  const r = await p.request.post(`/api/torneos/${slug}/dos-formatos`, { data: { otroTorneoId: primero!.id, nombre: nombreDelEvento, esteArriba: false } })
+  expect(r.ok(), `unir en evento: ${r.status()}`).toBe(true)
+  const { vinculo } = (await r.json()) as { vinculo: { slug: string } | null }
+  expect(vinculo?.slug).toBeTruthy()
+  return `/evento/${vinculo!.slug}`
+}
+
 /** Toques contados por tarea (cada click de un dedo). */
 export const toques: Array<{ rol: string; tarea: string; n: number }> = []
 export async function tocar(l: Locator, cont: { n: number }) {
@@ -30,10 +51,19 @@ export async function tocar(l: Locator, cont: { n: number }) {
   cont.n++
 }
 
+const CLAVE_DEL_PASO = { Preparar: 'preparar', Inscritos: 'inscritos', Grupos: 'grupos', 'En juego': 'en_juego', Cierre: 'cierre' } as const
+
 /** El panel del organizador va por pestañas (`?paso=`, diseño v26): cada sección vive en la suya. */
 export async function irAPaso(p: Page, etiqueta: 'Preparar' | 'Inscritos' | 'Grupos' | 'En juego' | 'Cierre') {
   const tab = p.getByRole('tab', { name: etiqueta, exact: true })
-  await tab.click()
+  // Antes de iniciar, Preparar es el panel v4 (sin pestañas a la vista): se entra a la pestaña por la URL.
+  if (!(await tab.count())) {
+    const url = new URL(p.url())
+    url.searchParams.set('paso', CLAVE_DEL_PASO[etiqueta])
+    await p.goto(url.toString())
+  } else {
+    await tab.click()
+  }
   // Esperar ESA pestaña (no cualquier `paso=`: la URL ya traía el de la anterior y el conteo de filas corría antes
   // del render, sin esperar). Después, su panel visible.
   await expect(tab).toHaveAttribute('aria-selected', 'true', { timeout: 10_000 })
@@ -53,7 +83,7 @@ export async function crearGrupos(p: Page, b: Bitacora, nombres: string[], horas
   const nombresEnCards = p.getByRole('button', { name: /^Cambiar el nombre de / })
   for (const [k, n] of nombres.entries()) {
     const antes = await nombresEnCards.count()
-    await p.getByRole('button', { name: /^Agregar (grupo|equipo|match)$/ }).click()
+    await p.getByRole('button', { name: /^Agregar (grupo|equipo|pareja|match)$/ }).click()
     await expect(nombresEnCards).toHaveCount(antes + 1, { timeout: 10_000 }).catch(() => b.log(`grupo ${n}: no apareció la card`))
     await nombresEnCards.last().click()
     const campo = p.getByRole('textbox', { name: /^Nombre de / })
@@ -102,8 +132,8 @@ export async function asignarTees(p: Page, b: Bitacora, claves: string[], torneo
 export async function iniciar(p: Page, b: Bitacora, nombre: string): Promise<string> {
   // «Revisar e iniciar» abre la hoja que revisa qué falta (v26); su botón «Iniciar torneo» es la confirmación.
   await p.getByRole('button', { name: 'Revisar e iniciar' }).click()
-  const hoja = p.getByRole('dialog', { name: 'Iniciar torneo' })
-  await hoja.getByText(/jugador/).first().waitFor({ timeout: 20_000 }).catch(() => {})
+  const hoja = p.getByRole('dialog', { name: 'Revisar' })
+  await hoja.getByRole('heading', { name: 'Listo' }).waitFor({ timeout: 20_000 }).catch(() => {})
   const confirmar = hoja.getByRole('button', { name: 'Iniciar torneo', exact: true })
   const habilitado = await confirmar.isEnabled()
   const motivo = habilitado ? '' : (await hoja.innerText()).replace(/\s+/g, ' ')
@@ -114,8 +144,9 @@ export async function iniciar(p: Page, b: Bitacora, nombre: string): Promise<str
     await p.getByRole('button', { name: 'Iniciar torneo', exact: true }).click({ timeout: 3000 }).catch(() => {})
     // Esperar a que el inicio TERMINE (la pestaña «En juego» existe siempre: no sirve de señal). Irse antes corta
     // el inicio a medio camino y el torneo queda sin partir.
-    await p.getByText('Inscripciones abiertas', { exact: true }).first().waitFor({ state: 'hidden', timeout: 90_000 })
-      .catch(() => b.log(`${nombre}: a los 90 s sigue con «Inscripciones abiertas»`))
+    // En un torneo del evento el chip dice «Armando lista»; suelto, «Inscripciones abiertas».
+    await p.getByText(/^(Inscripciones abiertas|Armando lista)$/).first().waitFor({ state: 'hidden', timeout: 90_000 })
+      .catch(() => b.log(`${nombre}: a los 90 s sigue sin iniciar (chip de inscripción a la vista)`))
     await p.waitForTimeout(2000)
   } else {
     await hoja.getByRole('button', { name: 'Cerrar', exact: true }).click()
@@ -142,9 +173,9 @@ export async function entrarATarjeta(ctx: BrowserContext, b: Bitacora, ev: Event
   await p.goto(ev.portada)
   const enTarjeta = /\/ronda-libre\//
   if (sinSesion) {
-    // El anotador que llega sin sesión: un botón («Soy anotador») → entra → cae en su tarjeta, sin volver a buscar el link.
+    // El anotador que llega sin sesión: un botón («¿Anotas? Ingresa») → entra → cae en su tarjeta, sin volver a buscar el link.
     if (fotoNombre) await foto(p, `${fotoNombre}-sin-sesion`)
-    await tocar(p.getByRole('link', { name: 'Soy anotador', exact: true }), cont)
+    await tocar(p.getByRole('link', { name: '¿Anotas? Ingresa', exact: true }), cont)
     await p.locator('input[type="email"]').first().fill(sinSesion.email)
     await p.locator('input[placeholder="Tu contraseña"]').first().fill(sinSesion.clave)
     await tocar(p.locator('button[type="submit"]').first(), cont)
@@ -177,7 +208,7 @@ export async function entrarATarjeta(ctx: BrowserContext, b: Bitacora, ev: Event
 
 /** Tarjeta de un jugador (o la del equipo) dentro de la pantalla de anotar; `dentro`: solo en esa tarjeta de match. */
 export function tarjetaDe(p: Page, nombre: string | null, dentro?: Locator): Locator {
-  const conControles = p.getByRole('button', { name: /^Anotar par \d|^\+$/ })
+  const conControles = p.getByRole('button', { name: '+', exact: true })
   if (!nombre) return dentro ?? p.locator('main')
   return (dentro ?? p).locator('div').filter({ has: p.getByText(new RegExp(`\\b${nombre}\\b`)) }).filter({ has: conControles }).last()
 }
@@ -200,16 +231,23 @@ export async function pasarTarjeta(p: Page, grupo: string, anotador: string, con
   await hoja.waitFor({ state: 'hidden', timeout: 10_000 })
 }
 
-/** Lleva el número de la tarjeta a `gross`: «Anotar par N» y después +/−. `desde`: lo que ya tenía (corrección). */
+/**
+ * Lleva el número de la tarjeta a `gross`. Sin anotar parte en el par gris («Par N, sin anotar» para el lector) y +/−
+ * parten de él. El par se guarda explícito con «+» y «−», sin depender de que
+ * «Siguiente» lo confirme: el último hoyo de un match decidido no tiene «Siguiente». `desde`: lo que ya tenía.
+ */
 export async function anotarGolpes(card: Locator, gross: number, par: number, cont: { n: number }, desde?: number) {
   let actual = desde
   if (actual == null) {
-    await tocar(card.getByRole('button', { name: `Anotar par ${par}` }), cont)
+    await card.getByText(`Par ${par}, sin anotar`, { exact: true }).waitFor({ state: 'attached', timeout: 20_000 })
+    if (gross === par) {
+      await tocar(card.getByRole('button', { name: '+', exact: true }), cont)
+      await tocar(card.getByRole('button', { name: '−', exact: true }), cont)
+      return
+    }
     actual = par
   }
   const dif = gross - actual
-  // Cambiar un número ya anotado pide 2 toques (anti-toque A1, useAntiToque.ts): el 1º solo arma «toca otra vez».
-  if (desde != null && dif !== 0) await tocar(card.getByRole('button', { name: dif > 0 ? '+' : '−', exact: true }), cont)
   for (let k = 0; k < Math.abs(dif); k++) await tocar(card.getByRole('button', { name: dif > 0 ? '+' : '−', exact: true }), cont)
 }
 
@@ -229,7 +267,7 @@ export async function finalizar(p: Page, b: Bitacora, rol: string, cont: { n: nu
       const sig = p.getByRole('button', { name: /^Siguiente/ })
       if (!(await sig.isVisible().catch(() => false))) break
       await tocar(sig, cont); saltos++
-      await p.waitForTimeout(400)
+      await p.waitForTimeout(TAP_COOLDOWN_MS)
     }
     const aparece = await fin.isVisible().catch(() => false)
     b.hallazgo({ sev: 'P1', rol, que: `Match decidido antes del 9 y el anotador no ve «Finalizar ronda» ni el resultado del match en la tarjeta; ${aparece ? `aparece recién tras ${saltos} «Siguiente» por hoyos que no se juegan` : 'tampoco avanzando hasta el último hoyo'}. Mientras no finaliza, la copa lo deja «por cerrar» y el marcador oficial no lo suma.`, evidencia: `${fotoNombre}-sin-finalizar.png` })

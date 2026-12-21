@@ -76,7 +76,7 @@ export default async function EventoPage(props: {
   const pideLaPortada = parametros?.[PARAMETRO_VER_PORTADA] != null
   const destino = destinoDirectoDelAnotador(quien.tarjetas, pideLaPortada, [evento.primero, evento.segundo])
   if (destino) redirect(destino)
-  // Viene de «Soy anotador» y su cuenta no anota nada: la portada se lo dice (si no, vuelve igual que antes de entrar).
+  // Viene de «¿Anotas? Ingresa» y su cuenta no anota nada: la portada se lo dice (si no, vuelve igual que antes de entrar).
   const vinoAAnotar = parametros?.[PARAMETRO_VINO_A_ANOTAR] != null
   return <PortadaDosFormatos evento={evento} ahora={new Date()} quien={{ ...quien, vinoAAnotar }} salidas={Object.fromEntries(salidas)} />
 }

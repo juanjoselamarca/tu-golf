@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { captureError } from '@/lib/error-tracking'
+import { PROFILE_SEARCH_MIN_CHARS } from '@/lib/profile-search'
 
 export interface Profile {
   id: string
@@ -22,28 +23,34 @@ export function useProfileSearch() {
   const [showResults, setShowResults] = useState(false)
   const [selectedProfile, setSelectedProfile] = useState<Profile | null>(null)
 
-  // Debounced search
+  // Debounced search. Bajo el mínimo no se llama a la API: el servidor descuenta cada pedido de su límite de 30 por
+  // minuto, y con 28 altas seguidas las letras sueltas lo agotaban (revisión 09-dic). `vigente` descarta la respuesta
+  // de una búsqueda ya reemplazada: con 4G lento, la vieja llegaba tarde y mostraba «Nadie con cuenta se llama…» del
+  // texto anterior, y el comité podía agregar a mano a alguien que sí tiene cuenta.
   useEffect(() => {
-    if (!search.trim()) { setResults([]); setSearching(false); setFailed(false); return }
+    const consulta = search.trim()
+    if (consulta.length < PROFILE_SEARCH_MIN_CHARS) { setResults([]); setSearching(false); setFailed(false); return }
+    let vigente = true
     setSearching(true)
     const timer = setTimeout(async () => {
       // La búsqueda por email vive en el servidor (API autenticada): el email de
       // profiles ya no es legible por el cliente público (RLS column-level).
       try {
-        const res = await fetch(`/api/profiles/search?q=${encodeURIComponent(search)}`)
+        const res = await fetch(`/api/profiles/search?q=${encodeURIComponent(consulta)}`)
         const json = res.ok ? await res.json() : { results: [] }
+        if (!vigente) return
         setResults((json.results as Profile[]) || [])
         setFailed(!res.ok)
       } catch (err) {
-        captureError(err, { context: 'useProfileSearch.search', meta: { query: search } })
+        if (!vigente) return
+        captureError(err, { context: 'useProfileSearch.search', meta: { query: consulta } })
         setResults([])
         setFailed(true)
-      } finally {
-        setSearching(false)
       }
+      setSearching(false)
       setShowResults(true)
     }, 300)
-    return () => clearTimeout(timer)
+    return () => { vigente = false; clearTimeout(timer) }
   }, [search])
 
   // Close dropdown on outside click

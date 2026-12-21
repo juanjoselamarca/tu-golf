@@ -5,7 +5,8 @@
  * Usar `21 abr 2026` (short) o `21 de abril de 2026` (long).
  */
 
-const MESES_SHORT = [
+/** Los meses en tres letras («sep», no «sept»): FUENTE ÚNICA. */
+export const MESES_SHORT = [
   'ene', 'feb', 'mar', 'abr', 'may', 'jun',
   'jul', 'ago', 'sep', 'oct', 'nov', 'dic',
 ] as const
@@ -17,8 +18,11 @@ const MESES_LONG = [
 
 const DIAS_LONG = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'] as const
 
-/** `dia-mes`: «10 dic» · `dia-semana`: «jueves 10 dic» (cabeceras de un evento, donde el año sobra). */
-export type DateFormat = 'short' | 'long' | 'input' | 'dia-mes' | 'dia-semana'
+/**
+ * `dia-mes`: «10 dic» · `dia-semana`: «jueves 10 dic» (cabeceras de un evento, donde el año sobra) ·
+ * `semana-dia`: «domingo 6» (una fila bajo la cabecera de su mes) · `mes`: «diciembre» · `mes-anio`: «diciembre 2025».
+ */
+export type DateFormat = 'short' | 'long' | 'input' | 'dia-mes' | 'dia-semana' | 'semana-dia' | 'mes' | 'mes-anio'
 
 const SOLO_FECHA = /^\d{4}-\d{2}-\d{2}$/
 
@@ -56,6 +60,12 @@ export function formatDate(d: Date | string | number, format: DateFormat = 'shor
       return `${day} ${MESES_SHORT[month]}`
     case 'dia-semana':
       return `${DIAS_LONG[date.getDay()]} ${day} ${MESES_SHORT[month]}`
+    case 'semana-dia':
+      return `${DIAS_LONG[date.getDay()]} ${day}`
+    case 'mes':
+      return MESES_LONG[month]
+    case 'mes-anio':
+      return `${MESES_LONG[month]} ${year}`
     default:
       return `${day} ${MESES_SHORT[month]} ${year}`
   }
@@ -116,4 +126,16 @@ export function haceCuanto(desdeMs: number, ahoraMs: number): string {
   if (min < 60) return `hace ${min} min`
   const d = new Date(desdeMs)
   return `a las ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+}
+
+/** Desde cuántos segundos de antigüedad la cabecera del en vivo dice «hace …»: antes, el dato es fresco y no se dice. */
+export const SEGUNDOS_PARA_MOSTRAR_LA_FRESCURA = 60
+
+/**
+ * La frescura que se muestra en la cabecera del en vivo: nada mientras el dato tenga menos de un minuto (un «hace 0 s»
+ * que cambia cada segundo distrae y no informa: el polling lo renueva solo); pasado el minuto, `haceCuanto`.
+ */
+export function frescuraVisible(desdeMs: number, ahoraMs: number): string | null {
+  if (ahoraMs - desdeMs < SEGUNDOS_PARA_MOSTRAR_LA_FRESCURA * 1000) return null
+  return haceCuanto(desdeMs, ahoraMs)
 }

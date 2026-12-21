@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Portal, Z_OVERLAY } from '@/components/ui/Portal'
+import { TAP_COOLDOWN_MS } from '@/hooks/useTapGuard'
 
 interface HojaDelScorerProps {
   /** La pregunta o el título de la hoja. */
@@ -21,7 +22,7 @@ interface HojaDelScorerProps {
 }
 
 /** Más que el intervalo de un doble toque y menos de lo que tarda alguien en leer la pregunta. */
-export const MS_ANTES_DE_ARMAR = 400
+export const MS_ANTES_DE_ARMAR = TAP_COOLDOWN_MS
 
 /**
  * Hoja de los scorers: aparece abajo, al alcance del pulgar, sin animación de entrada (en cancha la hoja que

@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { ExperiencePanel } from '@/components/ExperienceSetup'
 import { LevelsBar } from '@/components/perfil/LevelsBar'
-import { nivelDelIndice } from '@/lib/mi-golf/niveles'
+import { nivelDelIndice } from '@/golf/stats/categoria'
 import { indiceVisible } from '@/golf/core/indice-visible'
 import IndiceBreakdownModal from '@/components/IndiceBreakdownModal'
 import FedegolfIndiceModal from '@/components/FedegolfIndiceModal'
@@ -12,8 +12,8 @@ import LegalLinks from '@/components/LegalLinks'
 import { FEDEGOLF_SIN_VINCULO, estadoTrasVincular, type Profile, type ResultadoCPI, type FedegolfStatus } from '@/lib/data/perfil'
 import { useProfileEdit } from '../hooks/useProfileEdit'
 import { useFedegolfRefresh } from '../hooks/useFedegolfRefresh'
-import { useFedegolfVincular } from '../hooks/useFedegolfVincular'
-import { FedegolfVincularModal } from './FedegolfVincularModal'
+import { useFedegolfVincular } from '@/hooks/useFedegolfVincular'
+import { FedegolfVincularModal } from '@/components/fedegolf/FedegolfVincularModal'
 import { ProfileHeaderCard } from './ProfileHeaderCard'
 import { DefaultTeeBanner } from '@/components/DefaultTeeBanner'
 import { DualIndexCards } from './DualIndexCards'
@@ -37,14 +37,16 @@ interface Props {
   initialFedegolfStatus: FedegolfStatus
   /** Llegó desde el CTA "Agrega tu índice" (`RUTA_EDITAR_INDICE`): abre la edición en el campo del índice. */
   abrirEdicionIndice?: boolean
+  /** Abre el formulario de vínculo FedeGolf al llegar (`RUTA_VINCULAR_FEDEGOLF`). */
+  abrirVincularFedegolf?: boolean
 }
 
-export function PerfilView({ initialProfile, userEmail, tourneysPlayed, cpiData, initialFedegolfStatus, abrirEdicionIndice = false }: Props) {
+export function PerfilView({ initialProfile, userEmail, tourneysPlayed, cpiData, initialFedegolfStatus, abrirEdicionIndice = false, abrirVincularFedegolf = false }: Props) {
   const [profile, setProfile] = useState<Profile>(initialProfile)
   const [breakdownOpen, setBreakdownOpen] = useState(false)
   const [oficialOpen, setOficialOpen] = useState(false)
   const [fedegolfStatus, setFedegolfStatus] = useState<FedegolfStatus>(initialFedegolfStatus)
-  const [vincularOpen, setVincularOpen] = useState(false)
+  const [vincularOpen, setVincularOpen] = useState(abrirVincularFedegolf)
   const edit = useProfileEdit(profile, setProfile)
   const fedegolf = useFedegolfRefresh(profile, setProfile, (sinIndice) =>
     setFedegolfStatus((s) => ({
@@ -101,15 +103,11 @@ export function PerfilView({ initialProfile, userEmail, tourneysPlayed, cpiData,
   return (
     <div style={{
       background: 'var(--bg-surface)',
-      minHeight: '100vh',
-      // padding-bottom: el bottom-nav fijo mide 52px + safe-area-inset-bottom (15-20px en
-      // iOS). 80px previos no alcanzaba en dispositivos con notch → la card "Tu experiencia"
-      // se cortaba al fondo (inbox 164b8c80). 100px + safe-area da gap consistente con
-      // /perfil/historial.
+      flex: '1 0 auto',
       paddingTop: '16px',
       paddingLeft: '16px',
       paddingRight: '16px',
-      paddingBottom: 'calc(100px + env(safe-area-inset-bottom, 0px))',
+      paddingBottom: '44px',
     }}>
       <div style={{ maxWidth: '640px', margin: '0 auto' }}>
         <Link href="/dashboard" style={{ color: 'var(--text-2)', fontSize: '13px', textDecoration: 'none', display: 'inline-block', marginBottom: '16px' }}>
@@ -212,6 +210,7 @@ export function PerfilView({ initialProfile, userEmail, tourneysPlayed, cpiData,
         vincular={fedegolfVincular.vincular}
         desvincular={fedegolfVincular.desvincular}
         submitting={fedegolfVincular.submitting}
+        trayendoTarjetas={fedegolfVincular.trayendoTarjetas}
         unlinking={fedegolfVincular.unlinking}
         error={fedegolfVincular.error}
         clearError={fedegolfVincular.clearError}

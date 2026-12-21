@@ -1,6 +1,6 @@
 /**
- * Capa de datos de ronda libre — cada escritura avisa a los seguidores, y el
- * aviso lleva el jugadorId: un INVITADO sin cuenta que termina la ronda tiene
+ * Capa de datos de ronda libre: el cierre avisa a los seguidores (los guardados no: el resumen del hoyo lo pide el
+ * scorer), y el aviso lleva el jugadorId: un INVITADO sin cuenta que termina la ronda tiene
  * que poder mandar el "Resultado final" (review C-1: antes finalizarRondaLibre
  * no pasaba el jugadorId → 401 en el servidor → el resultado nunca salía).
  */
@@ -80,22 +80,22 @@ describe('finalizarRondaLibre — invitado sin cuenta termina la ronda', () => {
 })
 
 describe('guardados', () => {
-  it('individual: RPC con claves string + aviso con jugadorId', async () => {
+  it('individual: RPC con claves string y sin aviso (el resumen lo pide el scorer al dejar el hoyo)', async () => {
     await saveRondaLibreScores(supabase, { codigo: 'S1', jugadorId: 'j-1', delta: { 3: 4 } })
     await vi.advanceTimersByTimeAsync(0)
     expect(rpc).toHaveBeenCalledWith('upsert_ronda_libre_scores', {
       p_jugador_id: 'j-1', p_codigo: 'S1', p_delta: { '3': 4 }, p_seq: expect.any(Number), p_dispositivo: expect.any(String),
     })
-    expect(bodies()).toEqual([{ codigo: 'S1', jugadorId: 'j-1' }])
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
-  it('equipos (scramble/foursome): RPC de equipos + aviso con el jugador del equipo', async () => {
-    await saveRondaEquiposScores(supabase, { codigo: 'S2', equipoId: 'e-1', delta: { '5': 4 }, jugadorId: 'j-9' })
+  it('equipos (scramble/foursome): RPC de equipos y sin aviso', async () => {
+    await saveRondaEquiposScores(supabase, { codigo: 'S2', equipoId: 'e-1', delta: { '5': 4 } })
     await vi.advanceTimersByTimeAsync(0)
     expect(rpc).toHaveBeenCalledWith('upsert_ronda_equipos_scores', {
       p_equipo_id: 'e-1', p_codigo: 'S2', p_delta: { '5': 4 }, p_seq: expect.any(Number), p_dispositivo: expect.any(String),
     })
-    expect(bodies()).toEqual([{ codigo: 'S2', jugadorId: 'j-9' }])
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('error de la RPC (P0002 ronda finalizada) se devuelve tal cual y no avisa', async () => {

@@ -7,7 +7,7 @@
 // calculado al lado para volver a él. En una ronda de 9 la pareja juega el de la dificultad de esos hoyos: eso lo
 // resuelve el inicio, aquí no se muestra otro número.
 
-import { aclaracionDeLaEscala } from '@/golf/torneo/hcp-visible-del-torneo'
+import { aclaracionDeLosHoyos } from '@/golf/torneo/hcp-visible-del-torneo'
 import { useState } from 'react'
 import { Pencil } from '@/components/icons'
 import {
@@ -26,14 +26,18 @@ interface Props {
   /** Torneo sin empezar y pareja sin tarjeta: se puede fijar. Si no, solo se muestra. */
   editable: boolean
   guardar: GuardarHandicap
+  /** Integrantes del grupo: el trío de un scramble de parejas (trio-de-parejas.ts) dice «HCP equipo», no «pareja». */
+  jugadores?: number
 }
 
 const textoDe = (v: number | null | undefined) => (v == null ? '' : String(v))
 
-export function HandicapDeParejaCampo({ grupoId, nombre, pareja, editable, guardar }: Props) {
+export function HandicapDeParejaCampo({ grupoId, nombre, pareja, editable, guardar, jugadores = 2 }: Props) {
   const calculado = pareja?.calculado ?? null
   const comite = pareja?.comite ?? null
   const hoyos = pareja?.hoyos ?? 18
+  // El nueve que se juega (1 o 10); sin la salida no se nombra un nueve que podría ser el otro, pero sí la escala de 9.
+  const escala = aclaracionDeLosHoyos(hoyos, pareja?.hoyoInicio ?? null)
   const vigente = comite ?? calculado
   // Lo escrito y aún sin confirmar. Sin borrador el campo muestra lo que dice el servidor: una relectura (p. ej. tras
   // asignar tees) no borra lo que el comité está escribiendo, y tras cualquier guardado se ve el número vigente.
@@ -89,7 +93,7 @@ export function HandicapDeParejaCampo({ grupoId, nombre, pareja, editable, guard
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
         <div style={{ minWidth: 0 }}>
           <div style={{ fontSize: '13px', fontWeight: 500, color: 'var(--text-2)' }}>
-            HCP pareja{aclaracionDeLaEscala(hoyos) ? ` · ${aclaracionDeLaEscala(hoyos)}` : ''}
+            HCP {jugadores > 2 ? 'equipo' : 'pareja'}{escala ? ` · ${escala}` : ''}
           </div>
           {delComite && (
             <div style={{ fontSize: '13px', color: 'var(--text-2)', marginTop: '2px', whiteSpace: 'nowrap' }}>

@@ -51,6 +51,7 @@ const torneoDe = (formato_juego: string, hcp_calc_mode: string | null = 'whs'): 
   format: null,
   formato_juego,
   modo_juego: null,
+  hcp_pct: null,
   tees: 'Blancas',
   course_name: null,
   course_id: null,

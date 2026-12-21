@@ -17,7 +17,7 @@ const tarjeta = (grupoId: string, extra: Partial<TarjetaDeGrupo> = {}): TarjetaD
   cuentas: [], cuentasDeLaSalida: [], formatoJuego: 'match_play', adminMode: true, anotador: { userId: 'diego', nombre: 'Diego' }, ...extra,
 })
 const salida = (tarjetas: TarjetaDeGrupo[], estados: Record<string, EstadoDeLaSalida>): SalidaDeLaTorre => ({
-  clave: tarjetas[0].grupoId, numero: 1, hora: null, tarjetas, estado: { tipo: 'terminada' }, estadoDeTarjeta: estados, bajada: [], tardios: { hoyos: 0, envio: null },
+  clave: tarjetas[0].grupoId, numero: 1, hora: null, tarjetas, estado: { tipo: 'terminada' }, estadoDeTarjeta: estados, detalle: {}, tardios: { hoyos: 0, envio: null },
 })
 const lista = (salidas: SalidaDeLaTorre[], extra: { desactualizado?: boolean; horaDeLosDatos?: string } = {}): LecturaDeLaTorre =>
   ({ estado: 'listo', salidas, copa: null, desactualizado: false, soloFaltanResultados: false, horaDeLosDatos: null, ...extra })

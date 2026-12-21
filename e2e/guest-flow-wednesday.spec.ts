@@ -4,6 +4,7 @@ import {
   cleanupRondaFixture,
   getTestUserId,
 } from './helpers/ronda-fixture'
+import { tapNav } from './helpers/tap-nav'
 
 /**
  * E2E del flujo INVITADO (Wednesday QA).
@@ -205,7 +206,7 @@ test('invitado: scorer carga y permite scorear sin auth', async ({ page }) => {
   // Navegar al siguiente hoyo para triggear save
   const btnSiguiente = page.getByRole('button', { name: 'Siguiente hoyo' })
   await expect(btnSiguiente).toBeVisible()
-  await btnSiguiente.click()
+  await tapNav(btnSiguiente)
   await page.waitForTimeout(2500)
 
   // Verificar que el score se persistió en BD

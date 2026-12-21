@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from 'react'
 import { usePathname } from 'next/navigation'
-import { esRutaDeScoring } from '@/lib/rutas'
+import { esRutaDeScoring, isEventRoute } from '@/lib/rutas'
+import { LOGO_GOLFERS } from '@/lib/constants'
 import { esIOS } from '@/lib/platform'
 import { BOTTOM_ANCHOR_ATTR } from '@/hooks/useBottomAnchors'
 
@@ -18,9 +19,15 @@ interface BeforeInstallPromptEvent extends Event {
  */
 export const PWA_INSTALL_REQUEST_EVENT = 'golfers:pwa-install'
 
-export function requestPwaInstall(reason: string): void {
+/** What that line of context says: the title names what is followed, the reason why the app is needed. */
+export interface PwaInstallRequest {
+  title: string
+  reason: string
+}
+
+export function requestPwaInstall(request: PwaInstallRequest): void {
   if (typeof window === 'undefined') return
-  window.dispatchEvent(new CustomEvent(PWA_INSTALL_REQUEST_EVENT, { detail: { reason } }))
+  window.dispatchEvent(new CustomEvent(PWA_INSTALL_REQUEST_EVENT, { detail: request }))
 }
 
 function detectStandalone(): boolean {
@@ -31,6 +38,18 @@ function detectStandalone(): boolean {
 
 const detectIOS = esIOS
 
+const CAME_FOR_AN_EVENT_KEY = 'pwa-banner-event-visit'
+
+// Someone who opens an event link came to watch it: no automatic install sheet in that tab, reloads included.
+function cameForAnEvent(): boolean {
+  try {
+    if (isEventRoute(window.location.pathname)) sessionStorage.setItem(CAME_FOR_AN_EVENT_KEY, '1')
+    return sessionStorage.getItem(CAME_FOR_AN_EVENT_KEY) === '1'
+  } catch {
+    return isEventRoute(window.location.pathname)
+  }
+}
+
 export function PWAInstallBanner() {
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null)
   const [showBanner, setShowBanner] = useState(false)
@@ -38,7 +57,7 @@ export function PWAInstallBanner() {
   // sin desajuste de hidratación ni setState dentro del efecto.
   const [isIOS] = useState(detectIOS)
   const [isStandalone] = useState(detectStandalone)
-  const [reason, setReason] = useState<string | null>(null)
+  const [request, setRequest] = useState<PwaInstallRequest | null>(null)
   const pathname = usePathname()
 
   useEffect(() => {
@@ -55,7 +74,7 @@ export function PWAInstallBanner() {
     // Pedido explícito de otra pantalla: se muestra aunque se haya descartado antes.
     const onRequest = (e: Event) => {
       if (standalone) return
-      setReason((e as CustomEvent<{ reason?: string }>).detail?.reason ?? null)
+      setRequest((e as CustomEvent<PwaInstallRequest | undefined>).detail ?? null)
       setShowBanner(true)
     }
     window.addEventListener(PWA_INSTALL_REQUEST_EVENT, onRequest)
@@ -65,18 +84,19 @@ export function PWAInstallBanner() {
     // Check if dismissed recently
     const dismissed = localStorage.getItem('pwa-banner-dismissed')
     const recentlyDismissed = dismissed != null && Date.now() - parseInt(dismissed) < 7 * 24 * 60 * 60 * 1000 // 7 days
+    const autoShow = !recentlyDismissed && !cameForAnEvent()
 
     // Android/Chrome install prompt
     const handler = (e: Event) => {
       e.preventDefault()
       setDeferredPrompt(e as BeforeInstallPromptEvent)
-      if (!recentlyDismissed) setShowBanner(true)
+      if (autoShow) setShowBanner(true)
     }
     window.addEventListener('beforeinstallprompt', handler)
 
     // Show banner for iOS after 3 seconds (no native prompt)
     let timer: ReturnType<typeof setTimeout> | null = null
-    if (ios && !recentlyDismissed) {
+    if (ios && autoShow) {
       timer = setTimeout(() => setShowBanner(true), 3000)
     }
 
@@ -100,19 +120,21 @@ export function PWAInstallBanner() {
 
   const handleDismiss = () => {
     setShowBanner(false)
-    setReason(null)
+    setRequest(null)
     localStorage.setItem('pwa-banner-dismissed', String(Date.now()))
   }
 
   if (!showBanner || isStandalone) return null
   // En el scorer el banner AUTOMÁTICO tapaba "Siguiente →" del marcador (prueba de fuego
-  // Los Leones, 04-oct). Sólo un pedido explícito (`reason`) se muestra ahí.
-  if (!reason && esRutaDeScoring(pathname)) return null
+  // Los Leones, 04-oct). Sólo un pedido explícito (`request`) se muestra ahí.
+  if (!request && esRutaDeScoring(pathname)) return null
+  if (!request && isEventRoute(pathname)) return null
 
   return (
     <div {...{ [BOTTOM_ANCHOR_ATTR]: 'pwa-install' }} style={{
       // Ancla del borde inferior: los avisos (useBottomAnchors) se apoyan sobre él.
-      position: 'fixed', bottom: 'calc(70px + env(safe-area-inset-bottom, 0px))', left: '12px', right: '12px', zIndex: 200,
+      // Sobre la barra inferior, si la hay (sin barra: sobre el safe-area).
+      position: 'fixed', bottom: 'calc(17px + max(var(--bottom-nav-height), env(safe-area-inset-bottom, 0px)))', left: '12px', right: '12px', zIndex: 200,
       maxHeight: 'calc(100dvh - 90px - env(safe-area-inset-bottom, 0px))', overflowY: 'auto', boxSizing: 'border-box',
       background: 'var(--bg-surface)', borderRadius: '16px',
       border: '1px solid var(--border)',
@@ -121,21 +143,16 @@ export function PWAInstallBanner() {
       animation: 'slideUpBanner 0.4s cubic-bezier(0.32, 0.72, 0, 1)',
     }}>
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: '14px' }}>
-        {/* Icon */}
-        <div style={{
-          width: '48px', height: '48px', borderRadius: '12px', flexShrink: 0,
-          background: 'var(--bg)', display: 'flex', alignItems: 'center', justifyContent: 'center',
-        }}>
-          <span style={{ color: 'var(--brand-on-bg)', fontSize: '20px', fontWeight: 700, fontFamily: 'Georgia, serif' }}>G+</span>
-        </div>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={LOGO_GOLFERS} alt="" width={48} height={48} style={{ display: 'block', borderRadius: '12px', flexShrink: 0 }} />
 
         {/* Content */}
         <div style={{ flex: 1 }}>
           <div style={{ fontSize: '15px', fontWeight: 700, color: 'var(--text)', marginBottom: '4px' }}>
-            {reason ? 'Instala Golfers+ para seguir la ronda' : 'Golfers+ funciona mejor como app'}
+            {request?.title ?? 'Golfers+ funciona mejor como app'}
           </div>
           <div style={{ fontSize: '13px', color: 'var(--text-2)', lineHeight: 1.4, marginBottom: '14px' }}>
-            {reason ?? 'Acceso directo, pantalla completa y notificaciones en vivo.'}
+            {request?.reason ?? 'Acceso directo, pantalla completa y notificaciones en vivo.'}
           </div>
 
           {isIOS ? (
@@ -147,7 +164,7 @@ export function PWAInstallBanner() {
               <div style={{ fontWeight: 600, color: 'var(--text)', marginBottom: '4px' }}>Para instalar:</div>
               <div>1. Toca <span style={{ fontWeight: 600 }}>Compartir</span> (ícono ↑) en Safari</div>
               <div>2. Selecciona <span style={{ fontWeight: 600 }}>Agregar a pantalla de inicio</span></div>
-              {reason && <div>3. Ábrela desde el ícono y toca <span style={{ fontWeight: 600 }}>Seguir</span></div>}
+              {request && <div>3. Ábrela desde el ícono y toca <span style={{ fontWeight: 600 }}>Seguir</span></div>}
             </div>
           ) : (
             <div style={{ display: 'flex', gap: '8px' }}>

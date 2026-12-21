@@ -11,7 +11,7 @@ import { formatPuntosStableford } from '../src/golf/leaderboard/formato-score'
  * ejercita siempre:
  *   - orden: menor vs par primero, Stableford por puntos, sin hoyos jugados al final
  *   - Stableford neto llega "solo bruto" (decisión 08-oct): nunca se muestran puntos
- *   - ronda NETO (`clasificacion_bruta`): chip "· bruto" y "Gross" delante de cada vs par
+ *   - ronda NETO (`clasificacion_bruta`): chip "Stroke Play Neto · en gross" y "Gross" delante de cada vs par
  *   - chip de hoyos (9 vs 18), Thru, formato, "+N más", agrupado por cancha
  *   - anónimo: sin scores, "Ver →" y CTA de registro
  *   - búsqueda (3+ rondas) manda ?cancha=, error con Reintentar, estado vacío
@@ -162,7 +162,7 @@ test.describe('/en-vivo con sesión — orden y scores del feed', () => {
 
     // Ronda neto publicada en bruto: el chip lo dice y cada score lleva "Gross" delante
     // (4 filas visibles con hoyos jugados). Sin eso, "+3 en 9 hoyos" se lee como el neto.
-    await expect(card.getByText('Stroke Play · bruto')).toBeVisible()
+    await expect(card.getByText('Stroke Play Neto · en gross')).toBeVisible()
     await expect(card.getByText('Gross', { exact: true })).toHaveCount(4)
 
     // Cabecera de la tarjeta.
@@ -194,7 +194,7 @@ test.describe('/en-vivo con sesión — orden y scores del feed', () => {
     // la tarjeta dice "Ver →" y un conteo de "Gross" daría 0 sin probar nada).
     await expect(card.getByText(formatVsPar(2), { exact: true })).toBeVisible({ timeout: 15_000 })
     await expect(card.getByText('Stroke Play', { exact: true })).toBeVisible()
-    await expect(card.getByText('Stroke Play · bruto')).toHaveCount(0)
+    await expect(card.getByText('Stroke Play Neto · en gross')).toHaveCount(0)
     await expect(card.getByText('Gross', { exact: true })).toHaveCount(0)
     expect(await ordenVisible(page, 'E2ESG4')).toEqual(['Gabi Núñez', 'Hugo Vera'])
   })
@@ -226,13 +226,13 @@ test.describe('/en-vivo con sesión — orden y scores del feed', () => {
     await expect(card.getByText('Gross', { exact: true })).toHaveCount(0)
   })
 
-  test('Stableford neto: "solo bruto" — sin puntos, chip "· bruto" y orden por vs par', async ({ page }) => {
+  test('Stableford neto: "solo bruto" — sin puntos, chip "· en gross" y orden por vs par', async ({ page }) => {
     await mockFeed(page, () => ({ status: 200, rondas: feed() }))
     await abrir(page)
 
     const card = tarjeta(page, 'E2ESN3')
     await expect(card.getByText(formatVsPar(2), { exact: true })).toBeVisible({ timeout: 15_000 })
-    await expect(card.getByText('Stableford · bruto')).toBeVisible()
+    await expect(card.getByText('Stableford · en gross')).toBeVisible()
     await expect(card.getByText('Gross', { exact: true })).toHaveCount(2)
     expect(await ordenVisible(page, 'E2ESN3')).toEqual(['Juana Ríos', 'Iván Lagos'])
     await expect(card.getByText(/\bpts\b/)).toHaveCount(0)

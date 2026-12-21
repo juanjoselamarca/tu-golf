@@ -139,10 +139,11 @@ const codeRowStyle: React.CSSProperties = {
 const copyBtnStyle: React.CSSProperties = {
   padding: '10px 14px',
   borderRadius: 10,
-  border: '1px solid var(--brand-gold)',
+  minHeight: 44,
+  border: '1px solid var(--brand-on-bg)',
   background: 'transparent',
-  color: 'var(--brand-gold)',
-  fontSize: 13,
+  color: 'var(--brand-on-bg)',
+  fontSize: 14,
   fontWeight: 500,
   cursor: 'pointer',
 }

@@ -48,7 +48,7 @@ export async function matchFinalizadoEnJuego(org: Page, b: Bitacora, ev: Evento,
     await ver.click()
     await org.waitForURL(/\/ronda-libre\//, { timeout: 30_000 })
     await foto(org, 'dd-31-ver-tarjeta-finalizada')
-    const editables = await org.getByRole('button', { name: /^Anotar par \d|^\+$/ }).count()
+    const editables = await org.getByRole('button', { name: '+', exact: true }).count()
     b.log(`organizador: «Ver tarjeta» de ${grupo} → ${org.url()} con ${editables} controles de golpe`)
   }
 }
@@ -65,7 +65,7 @@ export async function copaEmpatada(browser: Browser, b: Bitacora, ev: Evento, et
     const textos: Record<string, string> = {}
     for (const [k, url] of [['en-vivo', `/torneo/${ev.slugRyder}/en-vivo`], ['ficha', `/torneo/${ev.slugRyder}`]] as const) {
       await p.goto(url)
-      const titular = debeSer === 'empate' ? p.getByText('Copa empatada', { exact: true }) : p.getByText(/Junior gana la copa/)
+      const titular = debeSer === 'empate' ? p.getByText(/^Copa empatada( \d|$)/) : p.getByText(/Junior gana la copa/)
       const visto = await titular.first().waitFor({ timeout: 20_000 }).then(() => true, () => false)
       await foto(p, `dd-40-copa-${etiqueta}-${k}`)
       const body = (await p.locator('body').innerText()).replace(/\s+/g, ' ')

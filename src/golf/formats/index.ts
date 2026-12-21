@@ -22,8 +22,8 @@ export { calcularMatchPlay, calcularNassau, calcularDiferenciaHandicap, displayD
 export type { MatchResult, MatchHoleDetail, MatchPlayConfig, MatchPlayNames, HoleResult, NassauResult } from './match-play'
 
 // Copa por equipos (Ryder): suma matches de match play; no es un formato del registry.
-export { calcularCopaMatchPlay, puntosDeMatchDeCopa } from './copa-match-play'
-export type { MatchDeCopa, MarcadorDeCopa, LadoDeCopa, EstadoMatchDeCopa, PuntosDeMatchDeCopa } from './copa-match-play'
+export { calcularCopaMatchPlay, estadoDelMatch, puntosDeMatchDeCopa } from './copa-match-play'
+export type { MatchDeCopa, MarcadorDeCopa, LadoDeCopa, EstadoMatchDeCopa, EstadoDelMatch, PuntosDeMatchDeCopa } from './copa-match-play'
 
 export { calcularBestBall, scorePrimarioBestBall, ordenarEquiposBestBall } from './best-ball'
 export type { BestBallTeam, BestBallPlayer, BestBallTeamResult, BestBallHoleDetail } from './best-ball'
@@ -185,6 +185,22 @@ export function seJuegaComoCopa(args: {
   netoVisible: boolean
 }): boolean {
   return args.caminoRondaLibre && args.netoVisible && isMatchPlayFormat(args.formato)
+}
+
+/**
+ * La copa de un torneo por grupos que todavía no empieza: ningún grupo tiene tarjeta (las arma «Iniciar torneo»), así
+ * que `seJuegaComoCopa` aún no aplica, pero la portada y el en vivo ya muestran el 0 a 0 y lo que hay en juego.
+ */
+export function copaPorIniciar(args: {
+  formato: string | null | undefined
+  /** El torneo no empezó (`torneoSinEmpezar`). */
+  sinEmpezar: boolean
+  /** El torneo juega con tarjetas de grupo (`juegaConTarjetasDeGrupo`): si ya las tiene, es `seJuegaComoCopa`. */
+  caminoRondaLibre: boolean
+  /** Cuántos grupos (matches) armó el organizador. */
+  grupos: number
+}): boolean {
+  return args.sinEmpezar && !args.caminoRondaLibre && args.grupos > 0 && isMatchPlayFormat(args.formato)
 }
 
 /**

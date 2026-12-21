@@ -3,6 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Bitacora, evidenciaDir, foto, login, nuevoContexto, type Evento } from './base'
 import { email } from './datos'
+import { COPY_CLASIFICACION_BRUTA } from '@/lib/vista-publica-copy'
 import { tocar, toques } from './comun'
 
 /**
@@ -16,7 +17,7 @@ async function fichaDeLaCopa(ctx: BrowserContext, b: Bitacora, ev: Evento, visor
     await p.goto(`/torneo/${ev.slugRyder}`)
     await p.getByRole('heading', { level: 1 }).first().waitFor({ timeout: 15_000 })
     await p.waitForTimeout(1500)
-    if (await p.getByText('Clasificación bruta', { exact: true }).count()) falla('La ficha de la copa muestra una tabla individual por golpes («Clasificación bruta»)')
+    if (await p.getByText(COPY_CLASIFICACION_BRUTA, { exact: true }).count()) falla('La ficha de la copa muestra una tabla individual por golpes («' + COPY_CLASIFICACION_BRUTA + '»)')
     if (await p.getByText('Inicia sesión para ver el neto').count()) falla('La ficha de la copa promete el neto al iniciar sesión')
     await foto(p, `72-ryder-ficha-${visor}`)
   } catch (e) {

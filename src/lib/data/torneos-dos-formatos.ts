@@ -6,19 +6,21 @@
 // La tabla puede no existir todavía en prod (la migración se aplica al aprobar `migraciones-prod`, después de que
 // Vercel publica el código): toda lectura la trata como «sin vínculo» para que el panel y la ficha sigan iguales.
 
+import { clubSinRecorrido } from '@/golf/courses/club-oficial'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { inscribeElComite, mismaFechaDeInicio, pestanasDelEvento, portadaCompartible, type EnEvento, type EventoDelEnVivo, type TorneoDeLaPortada } from '@/golf/torneo/dos-formatos'
 import { captureError } from '@/lib/error-tracking'
-import { isMatchPlayFormat } from '@/golf/formats'
+import { isMatchPlayFormat, resolveFormatoJuego } from '@/golf/formats'
 import { ladosDeLaCopa } from '@/lib/data/tournaments/copa'
-import { genTournamentSlug } from '@/lib/data/tournaments/createTournament'
+import { insertarConSlugLimpio } from '@/lib/data/tournaments/slug-torneo'
 import type { EventoDeLaLista } from '@/golf/torneo/eventos-en-lista'
 import { esTablaAusente } from '@/lib/data/pg-errors'
 import { rutaDelEvento } from '@/golf/torneo/entrada-del-evento'
 import { ownedOrMemberFilter } from '@/lib/data/tournaments/access'
+import { TORNEO_SIN_EMPEZAR_STATUSES, torneoSinEmpezar } from '@/golf/tournament-status'
 
 export const TORNEO_DE_LA_PORTADA_SELECT =
-  'id, slug, name, status, formato_juego, modo_juego, hole_count, hoyo_inicio, total_rounds, date_start, date_end, course_name, organizer_id, courses(nombre)'
+  'id, slug, name, status, formato_juego, format, modo_juego, hole_count, hoyo_inicio, total_rounds, date_start, date_end, course_name, organizer_id, cover_image_url, courses(nombre, fedegolf_club_id)'
 
 const EVENTO_SELECT = 'id, slug, nombre, organizer_id, torneo_primero, torneo_segundo'
 
@@ -27,7 +29,9 @@ export interface TorneoDelEvento extends TorneoDeLaPortada {
   date_end: string | null
   course_name: string | null
   organizer_id: string
-  courses?: { nombre: string | null } | null
+  courses?: { nombre: string | null; fedegolf_club_id?: number | null } | null
+  /** La foto que sube el organizador al armar el torneo (`tournaments.cover_image_url`). */
+  cover_image_url?: string | null
 }
 
 export interface EventoDosFormatos {
@@ -48,9 +52,20 @@ interface FilaEvento {
   torneo_segundo: string
 }
 
+// `fotoDelEvento` vive en un módulo puro (lo usan componentes de cliente, como el panel del evento).
+import { fotoDelEvento } from '@/lib/eventos/galeria-de-portada'
+export { fotoDelEvento }
+
 /** Nombre de la cancha para mostrar: la del catálogo y, si no hay, el texto libre del torneo. */
 export function canchaDelTorneo(t: Pick<TorneoDelEvento, 'courses' | 'course_name'>): string | null {
   return t.courses?.nombre?.trim() || t.course_name?.trim() || null
+}
+
+/** El club del torneo como lo publica FedeGolf, entero («C.G. Los Leones»), sin el recorrido (`clubSinRecorrido`, la
+ *  fuente única); con el id FedeGolf de la cancha cuando lo hay. null sin cancha. */
+export function clubDelTorneo(t: Pick<TorneoDelEvento, 'courses' | 'course_name'>): string | null {
+  const nombre = canchaDelTorneo(t)
+  return nombre ? clubSinRecorrido(nombre, { clubIdFedegolf: t.courses?.fedegolf_club_id ?? null }) || null : null
 }
 
 async function armarEvento(supabase: SupabaseClient, fila: FilaEvento): Promise<EventoDosFormatos | null> {
@@ -79,7 +94,7 @@ async function armarEvento(supabase: SupabaseClient, fila: FilaEvento): Promise<
  */
 async function ladosDeLasCopas(supabase: SupabaseClient, torneos: TorneoDelEvento[]): Promise<Map<string, readonly [string, string]>> {
   const lados = new Map<string, readonly [string, string]>()
-  const copas = torneos.filter(t => isMatchPlayFormat(t.formato_juego)).map(t => t.id)
+  const copas = torneos.filter(t => isMatchPlayFormat(resolveFormatoJuego(t))).map(t => t.id)
   if (copas.length === 0) return lados
   try {
     const { data, error } = await supabase.from('categories').select('id, name, tournament_id').in('tournament_id', copas)
@@ -135,17 +150,51 @@ export async function fetchSlugDelEventoDelTorneo(supabase: Pick<SupabaseClient,
   return (data as { slug?: string | null } | null)?.slug ?? null
 }
 
+/** El id del otro torneo del evento en que está este, o `null` si no es parte de uno. Un error de la base se propaga. */
+export async function fetchOtroTorneoDelEvento(supabase: Pick<SupabaseClient, 'from'>, torneoId: string): Promise<string | null> {
+  const { data, error } = await supabase
+    .from('torneos_dos_formatos')
+    .select('torneo_primero, torneo_segundo')
+    .or(`torneo_primero.eq.${torneoId},torneo_segundo.eq.${torneoId}`)
+    .maybeSingle()
+  if (esTablaAusente(error)) return null
+  if (error) throw new Error(error.message)
+  const par = data as { torneo_primero: string; torneo_segundo: string } | null
+  if (!par) return null
+  return par.torneo_primero === torneoId ? par.torneo_segundo : par.torneo_primero
+}
+
 /**
  * ¿El torneo es parte de un evento de dos formatos? `null` si no se puede saber (se reporta): la capa de datos no decide
  * hacia dónde caer. Unirse trata `null` como evento (`seUnePorSuCuenta`); la vista, como torneo suelto (`seVeComoEvento`).
  */
 export async function esParteDeUnEvento(supabase: SupabaseClient, torneoId: string): Promise<EnEvento> {
+  return (await eventoDeLaFicha(supabase, torneoId)).enEvento
+}
+
+/** Lo que la ficha de un torneo (`/torneo/[slug]`) necesita del evento en que está. */
+export interface EventoDeLaFicha {
+  /** `esParteDeUnEvento`: `null` = no se pudo leer. */
+  enEvento: EnEvento
+  /**
+   * La portada del evento, si se puede compartir (`portadaCompartible`): quien abre el link suelto de un torneo del
+   * evento ve un acceso a la portada (simulación 09-dic: la ficha no tenía camino a ella). `null` si no la hay.
+   */
+  portada: { href: string; nombre: string } | null
+}
+
+/** Una sola lectura para la ficha: si el torneo es de un evento y, si su portada es pública, adónde lleva. */
+export async function eventoDeLaFicha(supabase: SupabaseClient, torneoId: string): Promise<EventoDeLaFicha> {
+  let evento: EventoDosFormatos | null
   try {
-    return (await fetchEventoDelTorneo(supabase, torneoId)) !== null
+    evento = await fetchEventoDelTorneo(supabase, torneoId)
   } catch (err) {
     void captureError(err, { context: 'torneo.ficha.evento-del-torneo', level: 'warning', meta: { torneo: torneoId } })
-    return null
+    return { enEvento: null, portada: null }
   }
+  if (!evento) return { enEvento: false, portada: null }
+  const compartible = portadaCompartible(evento.primero, evento.segundo)
+  return { enEvento: true, portada: compartible ? { href: rutaDelEvento(evento.slug), nombre: evento.nombre } : null }
 }
 
 /** Un torneo del evento tal como lo necesita quien decide la siguiente tarjeta del anotador. */
@@ -201,7 +250,8 @@ export async function fetchEventoDelEnVivo(supabase: SupabaseClient, torneoId: s
       torneos: [evento.primero, evento.segundo].map(t => ({ id: t.id, slug: t.slug, status: t.status })),
       nombre: evento.nombre,
       portadaPublica: portadaCompartible(evento.primero, evento.segundo),
-      cancha: canchaDelTorneo(torneo),
+      cancha: clubDelTorneo(torneo),
+      foto: fotoDelEvento(evento),
       fecha: torneo.date_start?.slice(0, 10) ?? null,
       pestanas: pestanasDelEvento(evento, torneoId),
     }
@@ -231,6 +281,27 @@ export async function fetchEventosDelOrganizador(supabase: SupabaseClient, userI
   }
 }
 
+/**
+ * Los eventos en que están estos torneos (arriba o abajo), visibles para quien lee (RLS). Para el «Hoy juegas» del
+ * Inicio y la franja «en juego» de Mi Golf (quien anota en dos torneos). Si la lectura falla, lista vacía y se reporta: cada torneo se muestra suelto (su ficha o su en vivo).
+ */
+export async function fetchEventosDeLosTorneos(supabase: Pick<SupabaseClient, 'from'>, torneoIds: readonly string[]): Promise<EventoDeLaLista[]> {
+  if (torneoIds.length === 0) return []
+  try {
+    const ids = torneoIds.join(',')
+    const { data, error } = await supabase
+      .from('torneos_dos_formatos')
+      .select('id, slug, nombre, torneo_primero, torneo_segundo')
+      .or(`torneo_primero.in.(${ids}),torneo_segundo.in.(${ids})`)
+    if (esTablaAusente(error)) return []
+    if (error) throw new Error(error.message)
+    return (data ?? []) as EventoDeLaLista[]
+  } catch (err) {
+    void captureError(err, { context: 'inicio.eventos_de_los_torneos', level: 'warning' })
+    return []
+  }
+}
+
 export interface TorneoVinculable {
   id: string
   slug: string
@@ -239,6 +310,15 @@ export interface TorneoVinculable {
   date_start: string | null
   /** Misma fecha que el torneo del panel: se ofrecen primero. */
   mismaFecha: boolean
+}
+
+/** Una fila de `torneos_dos_formatos` reducida a sus dos torneos. */
+export type EventoDelOrganizador = { torneo_primero: string; torneo_segundo: string }
+
+/** Los torneos que no están en ninguno de estos eventos (un torneo va en un solo evento; lo exige la base). */
+export function fueraDeEventos<T extends { id: string }>(torneos: readonly T[], eventos: readonly EventoDelOrganizador[]): T[] {
+  const enEvento = new Set(eventos.flatMap((e) => [e.torneo_primero, e.torneo_segundo]))
+  return torneos.filter((t) => !enEvento.has(t.id))
 }
 
 /**
@@ -258,6 +338,9 @@ export async function listarTorneosVinculables(
     .select('id, slug, name, status, date_start')
     .eq('organizer_id', organizerId)
     .eq('es_demo', false)
+    // Solo sin empezar: un evento no se separa con un torneo empezado, así que unir uno empezado o cerrado dejaría
+    // al torneo nuevo atrapado para siempre (Fable 10-dic).
+    .in('status', [...TORNEO_SIN_EMPEZAR_STATUSES])
     .neq('id', torneo.id)
   const [{ data: torneos, error }, { data: eventos, error: errEventos }] = await Promise.all([
     (soloIds ? delDueno.in('id', [...soloIds]) : delDueno)
@@ -268,16 +351,20 @@ export async function listarTorneosVinculables(
   ])
   if (error) throw new Error(error.message)
   if (errEventos && !esTablaAusente(errEventos)) throw new Error(errEventos.message)
-  const ocupados = new Set<string>()
-  for (const e of (eventos ?? []) as Array<{ torneo_primero: string; torneo_segundo: string }>) {
-    ocupados.add(e.torneo_primero)
-    ocupados.add(e.torneo_segundo)
-  }
-  const lista = ((torneos ?? []) as Array<Omit<TorneoVinculable, 'mismaFecha'>>)
-    .filter(t => !ocupados.has(t.id))
+  const lista = fueraDeEventos((torneos ?? []) as Array<Omit<TorneoVinculable, 'mismaFecha'>>, (eventos ?? []) as EventoDelOrganizador[])
     .map(t => ({ ...t, mismaFecha: mismaFechaDeInicio(t.date_start, torneo.date_start) }))
   // sort estable: dentro de cada grupo se conserva el orden de la consulta.
   return lista.sort((a, b) => Number(b.mismaFecha) - Number(a.mismaFecha)).slice(0, 50)
+}
+
+/** Si los dos torneos siguen sin empezar: false si alguno visible empezó; null si no se ven los dos (lo decide `crearVinculo`). */
+export async function ambosSinEmpezar(supabase: SupabaseClient, ids: readonly [string, string]): Promise<boolean | null> {
+  const { data, error } = await supabase.from('tournaments').select('id, status').in('id', [...ids])
+  if (error) throw new Error(error.message)
+  const filas = (data ?? []) as Array<{ id: string; status: string | null }>
+  if (filas.some((t) => !torneoSinEmpezar(t.status))) return false
+  if (filas.length < 2) return null
+  return true
 }
 
 export type ErrorDelVinculo = 'ya_vinculado' | 'torneo_ajeno' | 'tope_admins' | 'no_disponible' | 'error'
@@ -295,19 +382,27 @@ function errorDelVinculo(error: { code?: string | null; message?: string; hint?:
 
 export type ResultadoDelVinculo = { ok: true; slug: string } | { ok: false; motivo: ErrorDelVinculo; detalle?: string }
 
-/** Crea el evento. `primeroId` va arriba en la portada. El slug sale del nombre (estable aunque cambie el orden). */
+/**
+ * Crea el evento. `primeroId` va arriba en la portada. El slug sale del nombre (estable aunque cambie el orden): limpio si
+ * está libre, con sufijo si ya existe (`insertarConSlugLimpio`).
+ */
 export async function crearVinculo(
   supabase: SupabaseClient,
   args: { organizerId: string; nombre: string; primeroId: string; segundoId: string; ahora?: number },
 ): Promise<ResultadoDelVinculo> {
-  const slug = genTournamentSlug(args.nombre, args.ahora)
-  const { error } = await supabase.from('torneos_dos_formatos').insert({
-    slug,
-    nombre: args.nombre.trim(),
-    organizer_id: args.organizerId,
-    torneo_primero: args.primeroId,
-    torneo_segundo: args.segundoId,
-  })
+  const { slug, resultado } = await insertarConSlugLimpio(
+    args.nombre,
+    (candidato) =>
+      supabase.from('torneos_dos_formatos').insert({
+        slug: candidato,
+        nombre: args.nombre.trim(),
+        organizer_id: args.organizerId,
+        torneo_primero: args.primeroId,
+        torneo_segundo: args.segundoId,
+      }),
+    args.ahora,
+  )
+  const { error } = resultado
   if (error) return { ok: false, motivo: errorDelVinculo(error), detalle: error.message }
   return { ok: true, slug }
 }
@@ -336,7 +431,7 @@ export async function borrarVinculo(supabase: SupabaseClient, id: string): Promi
 }
 
 /** Un torneo del vínculo tal como lo ve el panel. */
-export interface TorneoDelVinculo extends Pick<TorneoDeLaPortada, 'formato_juego' | 'hole_count' | 'hoyo_inicio'> {
+export interface TorneoDelVinculo extends Pick<TorneoDeLaPortada, 'formato_juego' | 'format' | 'hole_count' | 'hoyo_inicio'> {
   id: string
   slug: string
   name: string
@@ -364,7 +459,7 @@ export function vinculoParaElPanel(e: EventoDosFormatos): VinculoDelPanel {
   const corto = (t: TorneoDelEvento): TorneoDelVinculo => ({
     id: t.id, slug: t.slug, name: t.name, status: t.status,
     // Los hoyos de cada uno: la tarjeta «Después del Ryder · Padre-Hijo · Hoyos 10-18» de Preparar (v26).
-    formato_juego: t.formato_juego, hole_count: t.hole_count, hoyo_inicio: t.hoyo_inicio,
+    formato_juego: t.formato_juego, format: t.format, hole_count: t.hole_count, hoyo_inicio: t.hoyo_inicio,
   })
   return {
     id: e.id,

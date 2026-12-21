@@ -3,7 +3,7 @@
  */
 
 import { type ModoJuego, type FormatoJuego, labelResultado } from './rules'
-import { strokesRecibidosEnHoyo } from './stableford-score'
+import { strokesRecibidosEnHoyo, puntosDeLaTabla, type TablaStableford } from './stableford-score'
 import { normalizedStrokeIndexByHole } from './stroke-index'
 export { strokesRecibidosEnHoyo } from './stableford-score'
 
@@ -18,21 +18,17 @@ export function scoreNetoHoyo(
 }
 
 // ─── Puntos Stableford (siempre en neto) ───
+/** Desde el BRUTO. `tabla`: la del torneo (`tablaStablefordDelTorneo`); sin ella, la oficial R&A. */
 export function puntosStablefordHoyo(
   grossScore: number,
   par: number,
   handicapIndex: number,
   strokeIndex: number,
-  holeCount: number = 18
+  holeCount: number = 18,
+  tabla?: TablaStableford,
 ): number {
   const neto = scoreNetoHoyo(grossScore, handicapIndex, strokeIndex, holeCount)
-  const diff = neto - par
-  if (diff <= -3) return 5  // Albatross o mejor
-  if (diff === -2) return 4 // Eagle
-  if (diff === -1) return 3 // Birdie
-  if (diff === 0)  return 2 // Par
-  if (diff === 1)  return 1 // Bogey
-  return 0                  // Doble bogey+
+  return puntosDeLaTabla(neto - par, tabla)
 }
 
 // ─── Interfaces ───
@@ -87,7 +83,9 @@ export function calcularResumenRonda(
   holes: Array<{ numero: number; par: number; stroke_index: number }>,
   handicapIndex: number,
   _parTotal: number,
-  holeCount?: number
+  holeCount?: number,
+  /** La tabla del torneo (`tablaStablefordDelTorneo`). Default la oficial. */
+  tablaStableford?: TablaStableford,
 ): ResumenRonda {
   void _parTotal
   const totalHoles = holeCount ?? holes.length
@@ -109,7 +107,7 @@ export function calcularResumenRonda(
       const neto       = gross - strokes
       const ouGross    = gross - h.par
       const ouNeto     = neto - h.par
-      const stableford = puntosStablefordHoyo(gross, h.par, handicapIndex, siHoyo, totalHoles)
+      const stableford = puntosStablefordHoyo(gross, h.par, handicapIndex, siHoyo, totalHoles, tablaStableford)
 
       totalGross      += gross
       totalNeto       += neto

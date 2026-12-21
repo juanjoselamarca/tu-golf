@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { esMiTarjeta, handicapOcultoSinSesion, indiceVieneDelPerfil, puedeDescartarRonda, anotaLaRonda, elScorerDelGrupoDejaAnotar } from './permisos'
+import { esMiTarjeta, handicapOcultoSinSesion, indiceVieneDelPerfil, puedeDescartarRonda, anotaLaRonda, elScorerDelGrupoDejaAnotar, anotaSuFilaDesdeScore } from './permisos'
 
 describe('puedeDescartarRonda — espejo de descartar_ronda_libre (P0003)', () => {
   const ronda = { creador_id: 'u1', es_demo: false }
@@ -105,5 +105,23 @@ describe('filtroQuienAnota: la regla de anotaLaRonda como filtro de consulta', (
     const { anotaLaRonda, filtroQuienAnota } = await import('./permisos')
     expect(anotaLaRonda(filtroQuienAnota('u1'), 'u1')).toBe(true)
     expect(anotaLaRonda(filtroQuienAnota('u1'), 'u2')).toBe(false)
+  })
+})
+
+describe('anotaSuFilaDesdeScore — «Continuar marcando» de la ronda en vivo (PlayerScoringBar)', () => {
+  const jugadores = [{ user_id: 'u1' }, { user_id: null }]
+  it('ronda individual sin admin_mode: el jugador con cuenta anota su fila desde /score', () => {
+    expect(anotaSuFilaDesdeScore({ formato_juego: 'stroke_play', admin_mode: false, ronda_libre_jugadores: jugadores }, 'u1', [])).toBe(true)
+    expect(anotaSuFilaDesdeScore({ formato_juego: 'stroke_play', admin_mode: null, ronda_libre_jugadores: jugadores }, 'u1', [])).toBe(true)
+  })
+  it('quien no juega, sin sesión o con admin_mode: no', () => {
+    expect(anotaSuFilaDesdeScore({ formato_juego: 'stroke_play', admin_mode: false, ronda_libre_jugadores: jugadores }, 'u2', [])).toBe(false)
+    expect(anotaSuFilaDesdeScore({ formato_juego: 'stroke_play', admin_mode: false, ronda_libre_jugadores: jugadores }, null, [])).toBe(false)
+    expect(anotaSuFilaDesdeScore({ formato_juego: 'stroke_play', admin_mode: true, ronda_libre_jugadores: jugadores }, 'u1', [])).toBe(false)
+  })
+  it('un celular por equipo (bola compartida con equipo de club): se anota el equipo, no la fila', () => {
+    const r = { formato_juego: 'scramble', admin_mode: false, ronda_libre_jugadores: jugadores }
+    expect(anotaSuFilaDesdeScore(r, 'u1', [{ handicap_origen: 'club' }])).toBe(false)
+    expect(anotaSuFilaDesdeScore(r, 'u1', [{ handicap_origen: null }])).toBe(true)
   })
 })

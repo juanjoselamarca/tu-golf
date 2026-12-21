@@ -167,7 +167,7 @@ describe('useTorneoDosFormatos', () => {
 describe('mensajeDelError', () => {
   it('sin voseo y con fallback', () => {
     expect(mensajeDelError(undefined)).toMatch(/inténtalo/)
-    expect(mensajeDelError('torneo_ajeno')).toBe('Solo puedes vincular torneos que organizas.')
+    expect(mensajeDelError('torneo_ajeno')).toBe('Solo puedes unir torneos que organizas.')
     expect(mensajeDelError('tope_admins')).toBe('Juntos, los dos torneos tendrían más de 4 administradores contando al dueño.')
   })
 })

@@ -62,6 +62,18 @@ export function configJuntoAlPrimero(primero: PrimerTorneoDelEvento, config: Tou
   return partial
 }
 
+/**
+ * El aviso tras crear un torneo (simulación LB Open 09-dic: el organizador no supo si había quedado creado; volvía al
+ * arranque o caía en un panel que dice «Borrador»). `unidos`: el segundo quedó vinculado al primero.
+ */
+export function avisoTrasCrear(evento: EventoNuevo | null, unidos = false): { titulo: string; texto?: string } {
+  if (evento?.paso === 'primero') return { titulo: 'Torneo 1 de 2 creado', texto: 'Sigue con el segundo torneo del evento.' }
+  if (evento?.paso === 'segundo' && unidos) {
+    return { titulo: `«${evento.nombre}» quedó armado`, texto: 'Sus dos torneos quedaron unidos. Prepara cada uno desde acá e inícialo cuando esté listo.' }
+  }
+  return { titulo: 'Torneo creado' }
+}
+
 /** «Torneo 1 de 2» / «Torneo 2 de 2»: el aviso arriba del editor y del arranque. */
 export function pasoDelEvento(evento: EventoNuevo): string {
   return evento.paso === 'primero' ? 'Torneo 1 de 2' : 'Torneo 2 de 2'
@@ -72,14 +84,15 @@ export function pasoDelEvento(evento: EventoNuevo): string {
  * que el organizador ve de un vistazo si le toca la otra vuelta).
  */
 export function textoDelAviso(evento: EventoNuevo): string {
-  if (evento.paso === 'primero') return 'Crea el primer torneo. Después sigues con el segundo.'
-  return `Se juega junto a «${evento.primero.name}» (${etiquetaDeLosHoyos(evento.primero)}). Al crearlo, quedan unidos en la portada del evento.`
+  if (evento.paso === 'primero') return 'Crea el torneo 1. Después sigues con el 2.'
+  return `Se juega junto a «${evento.primero.name}» (${etiquetaDeLosHoyos(evento.primero)}). Al crearlo, el evento queda armado.`
 }
 
 /** El segundo torneo no puede seguir unido al primero: la pantalla lo dice en vez de caer callada a un torneo suelto. */
 export type ProblemaDelEvento =
   | { tipo: 'no_se_pudo_leer'; nombre: string }
   | { tipo: 'no_encontrado'; nombre: string }
+  | { tipo: 'ya_empezo'; nombre: string; primero: PrimerTorneoDelEvento }
   /** `otroEvento`: el evento real donde está el primero (puede ser este, renombrado). */
   | { tipo: 'ya_en_otro_evento'; nombre: string; primero: PrimerTorneoDelEvento; otroEvento: { slug: string; nombre: string } }
   /** Volvió atrás tras crear el segundo: el evento ya está armado. */
@@ -91,6 +104,8 @@ export function textosDelProblema(p: ProblemaDelEvento): { titulo: string; texto
       return { titulo: 'No pudimos cargar el primer torneo', texto: `Revisa la señal y vuelve a intentar para seguir con el segundo torneo de «${p.nombre}».` }
     case 'no_encontrado':
       return { titulo: 'No encontramos el primer torneo', texto: `El primer torneo de «${p.nombre}» no está entre los que organizas. Puedes crear este suelto y unirlo después desde su panel.` }
+    case 'ya_empezo':
+      return { titulo: `«${p.primero.name}» ya empezó`, texto: `Solo se unen en un evento torneos que aún no empiezan. Puedes crear este torneo suelto.` }
     case 'ya_en_otro_evento':
       return {
         titulo: `«${p.primero.name}» ya está en «${p.otroEvento.nombre}»`,

@@ -20,16 +20,20 @@ import {
   calcularCopaMatchPlay, marcadorDelMatch, puntosDeMatchDeCopa, VALOR_DE_MATCH_POR_DEFECTO,
   type EstadoMatchDeCopa, type LadoDeCopa, type MarcadorDeCopa, type MatchDeCopa,
 } from '@/golf/formats/copa-match-play'
-import type { HoleResult } from '@/golf/formats/match-play'
+import type { HoleResult, MatchHoleDetail } from '@/golf/formats/match-play'
 import { parDelMatch } from '@/golf/ronda-libre/formato-tarjeta-de-grupo'
 import { buildMatchResult } from '@/lib/ronda/match'
 import { cargarRondaLibreEnVivo } from '@/lib/data/ronda-libre'
 import type { LeerIndicesDePerfil } from '@/lib/data/indices-de-perfil-lectura'
 import { leerValoresDeLaCopa } from '@/lib/data/tournaments/valor-en-copa'
+import { esCapitanDeSuEquipo, leerCapitanesDeLaCopa } from '@/lib/data/tournaments/capitanes-de-copa'
 import { compararComoElPanel } from '@/lib/data/tournaments/orden-de-grupos'
+import { conJugadores, jugadoresSinGrupo, matchCompleto, soloAprobados } from '@/lib/data/tournaments/integrantes-de-los-grupos'
 import { EQUIPOS_DE_UNA_COPA } from '@/golf/torneo/copa-por-equipos'
 import { RONDA_FINALIZADA } from '@/golf/ronda-libre/estado-ronda'
 import { inscritoAprobado } from '@/golf/tournament-status'
+import { captureError } from '@/lib/error-tracking'
+import { torneoPorJugarOEnJuego } from '@/golf/tournament-live-status'
 
 /** Estado de la tarjeta que cierra el match (la ronda libre se finalizó). */
 export const ESTADO_TARJETA_CERRADA = RONDA_FINALIZADA
@@ -52,7 +56,27 @@ export interface HoyoDelMatchEnVivo {
   trasElCierre: boolean
 }
 
-export interface JugadorDelMatch { nombre: string; lado: LadoDeCopa | null }
+/** Los hoyos del motor (`calcularMatchPlay`) en la forma del en vivo: los golpes recibidos van tal cual (pueden ser 2). */
+export function hoyosDelMatchEnVivo(holes: readonly MatchHoleDetail[]): HoyoDelMatchEnVivo[] {
+  return holes.map((h) => ({
+    numero: h.numero,
+    par: h.par,
+    golpesA: h.grossA,
+    golpesB: h.grossB,
+    recibeA: h.strokesA,
+    recibeB: h.strokesB,
+    resultado: h.result,
+    estado: h.matchState,
+    trasElCierre: h.afterMatchEnd,
+  }))
+}
+
+export interface JugadorDelMatch {
+  nombre: string
+  lado: LadoDeCopa | null
+  /** Es el capitán de su equipo (`categories.capitan_player_id`, uno por equipo). Ausente = no. */
+  capitan?: boolean
+}
 
 export interface MatchEnVivo {
   /** Id del grupo del torneo. */
@@ -69,8 +93,8 @@ export interface MatchEnVivo {
   hoyos: HoyoDelMatchEnVivo[]
   /** Puntos que vale el match en la copa: 1, 2 o 3 (`tournament_groups.valor_en_copa`). */
   valor: number
-  /** Marca «Capitanes» del match (`tournament_groups.es_capitanes`). */
-  capitanes: boolean
+  /** Hora de salida del match (`tournament_groups.tee_time`, ISO); null si el organizador no la cargó. */
+  salida?: string | null
 }
 
 /**
@@ -138,6 +162,8 @@ interface GrupoDelTorneo {
   name: string
   /** Orden del panel (Match 1, 2, …): la copa lista los matches en ese orden, no en el que devuelve la base. */
   sort_order?: number | null
+  /** Hora de salida (ISO). Opcional: un lector que no la pide deja el match sin hora, nunca falla. */
+  tee_time?: string | null
   ronda_libre_id: string | null
   tournament_group_players: Array<{ player_id: string; jugador_ronda_id?: string | null }> | null
 }
@@ -206,27 +232,32 @@ export { marcadorDelMatch }
  */
 export async function armarCopaDelTorneo(
   supabase: SupabaseClient,
-  torneo: { id: string; categories: ReadonlyArray<{ id: string; name: string }> | null; tournament_groups: readonly GrupoDelTorneo[] | null },
+  torneo: {
+    id: string; categories: ReadonlyArray<{ id: string; name: string }> | null; tournament_groups: readonly GrupoDelTorneo[] | null
+    /** Status del torneo: la hora de salida viaja solo mientras se juega (`torneoPorJugarOEnJuego`); sin él, sin hora. */
+    status?: string | null
+  },
   leerIndices: LeerIndicesDePerfil | null,
 ): Promise<CopaEnVivo> {
   const grupos = ordenDelPanel((torneo.tournament_groups ?? []).filter((g) => g.ronda_libre_id))
   const rondaIds = grupos.map((g) => g.ronda_libre_id as string)
-  if (rondaIds.length === 0) {
-    const sinGrupos = ladosDeLaCopa(torneo.categories ?? [])
-    return { lados: sinGrupos, marcador: null, sinMarcador: motivosSinMarcador(sinGrupos, torneo.categories?.length ?? 0, []), matches: [] }
-  }
+  if (rondaIds.length === 0) return armarCopaPorIniciar(supabase, torneo)
 
-  const [{ data: rondas, error: rErr }, { data: inscritos, error: pErr }, valores] = await Promise.all([
+  const [{ data: rondas, error: rErr }, { data: inscritos, error: pErr }, valores, capitanes] = await Promise.all([
     supabase.from('rondas_libres').select('id, codigo').in('id', rondaIds),
-    supabase.from('players').select('id, category_id').eq('tournament_id', torneo.id),
+    supabase.from('players').select('id, category_id, status').eq('tournament_id', torneo.id),
     // Aparte de los SELECT de los consumidores: sin la migración del valor, todo vale 1 (el en vivo no se rompe).
     leerValoresDeLaCopa(supabase, torneo.id),
+    // El capitán de cada equipo (uno por equipo); sin la migración, sin C.
+    leerCapitanesDeLaCopa(supabase, torneo.id),
   ])
   if (rErr) throw rErr
   if (pErr) throw pErr
   const codigoDe = new Map(((rondas ?? []) as Array<{ id: string; codigo: string }>).map((r) => [r.id, r.codigo]))
   const categoriaDe = new Map(((inscritos ?? []) as Array<{ id: string; category_id: string | null }>).map((p) => [p.id, p.category_id]))
+  const aprobadosDelTorneo = ((inscritos ?? []) as Array<{ id: string; status?: string | null }>).filter((p) => inscritoAprobado(p.status))
   const lados = ladosDeLaCopa(torneo.categories ?? [])
+  const conHora = torneoPorJugarOEnJuego(torneo.status)
   const ladoDeCategoria = (cat: string | null | undefined): LadoDeCopa | null =>
     !lados || !cat ? null : cat === lados.A.id ? 'A' : cat === lados.B.id ? 'B' : null
 
@@ -247,15 +278,24 @@ export async function armarCopaDelTorneo(
     const par = parDelMatch(ronda.ronda_libre_jugadores)
     const filas = ronda.ronda_libre_jugadores
     const playerDe = new Map((g.tournament_group_players ?? []).flatMap((p) => (p.jugador_ronda_id ? [[p.jugador_ronda_id, p.player_id] as const] : [])))
-    const ladoDe = (jugadorId: string | undefined) => ladoDeCategoria(categoriaDe.get(playerDe.get(jugadorId ?? '') ?? ''))
-    const a: JugadorDelMatch = { nombre: (par?.[0] ?? filas[0])?.nombre || SIN_RIVAL, lado: ladoDe(par?.[0].id) }
-    const b: JugadorDelMatch = { nombre: (par?.[1] ?? filas[1])?.nombre || SIN_RIVAL, lado: ladoDe(par?.[1].id) }
+    // Lado y capitán solo de un match de 2 (`par`): sin par, el nombre de la fila y sin lado, como siempre.
+    const jugador = (i: 0 | 1): JugadorDelMatch => {
+      const playerId = playerDe.get(par?.[i].id ?? '')
+      const categoria = categoriaDe.get(playerId ?? '')
+      return {
+        nombre: (par?.[i] ?? filas[i])?.nombre || SIN_RIVAL,
+        lado: ladoDeCategoria(categoria),
+        ...(esCapitanDeSuEquipo(capitanes, playerId, categoria) ? { capitan: true } : {}),
+      }
+    }
+    const a = jugador(0)
+    const b = jugador(1)
     armados.push({
       grupo: g.name, a, b,
       jugadoresEnTarjeta: filas.length,
       sinEnlace: filas.filter((f) => !playerDe.has(f.id)).map((f) => f.nombre || SIN_RIVAL),
     })
-    const { valor, capitanes } = valores.get(g.id) ?? { valor: VALOR_DE_MATCH_POR_DEFECTO, capitanes: false }
+    const valor = valores.get(g.id)?.valor ?? VALOR_DE_MATCH_POR_DEFECTO
     const match: MatchDeCopa = {
       id: g.id,
       valor,
@@ -273,26 +313,70 @@ export async function armarCopaDelTorneo(
       ...marcadorDelMatch(resultado),
       jugados: resultado?.holesPlayed ?? 0,
       valor,
-      capitanes,
-      hoyos: (resultado?.holes ?? []).map((h) => ({
-        numero: h.numero,
-        par: h.par,
-        golpesA: h.grossA,
-        golpesB: h.grossB,
-        recibeA: h.strokesA,
-        recibeB: h.strokesB,
-        resultado: h.result,
-        estado: h.matchState,
-        trasElCierre: h.afterMatchEnd,
-      })),
+      salida: conHora ? g.tee_time ?? null : null,
+      hoyos: hoyosDelMatchEnVivo(resultado?.holes ?? []),
     }
   })
 
   // Marcador solo si TODOS los matches son uno de cada lado: con uno mal armado la copa mentiría.
-  const gruposSinTarjeta = (torneo.tournament_groups ?? []).filter((g) => !g.ronda_libre_id).map((g) => g.name)
+  // Un grupo vacío o con solo pendientes no recibe tarjeta al iniciar (`conJugadores`, como la hoja de inicio): no cuenta
+  // como match sin tarjeta, o la copa que antes de iniciar mostraba 0 a 0 quedaría sin marcador toda la ronda.
+  const gruposSinTarjeta = conJugadores(soloAprobados((torneo.tournament_groups ?? []).filter((g) => !g.ronda_libre_id)
+    .map((g) => ({ name: g.name, players: g.tournament_group_players ?? [] })), aprobadosDelTorneo)).map((g) => g.name)
   const sinMarcador = motivosSinMarcador(lados, torneo.categories?.length ?? 0, armados, gruposSinTarjeta)
   const marcador = sinMarcador.length === 0 && deCopa.length === matches.length ? calcularCopaMatchPlay(deCopa) : null
   return { lados, marcador, sinMarcador, matches }
+}
+
+/**
+ * La copa por iniciar (`copaPorIniciar`: ningún grupo tiene tarjeta todavía): los lados y, si cada match ya tiene a los dos equipos,
+ * el marcador 0 a 0 con los puntos en juego del motor (`calcularCopaMatchPlay` con todos los matches sin empezar: el
+ * valor de cada uno, Capitanes ×2 incluido). Si un aprobado no está en un match, o un grupo no tiene a los dos lados
+ * (contando solo aprobados), sin marcador: no se
+ * afirma una copa que todavía no está armada. Leer los inscritos o los valores puede fallar: ahí la copa queda sin
+ * marcador (lo de antes), nunca un error en la portada de un torneo que no ha empezado.
+ */
+async function armarCopaPorIniciar(
+  supabase: SupabaseClient,
+  torneo: { id: string; categories: ReadonlyArray<{ id: string; name: string }> | null; tournament_groups: readonly GrupoDelTorneo[] | null },
+): Promise<CopaEnVivo> {
+  const lados = ladosDeLaCopa(torneo.categories ?? [])
+  const sinMarcador = motivosSinMarcador(lados, torneo.categories?.length ?? 0, [])
+  const sinCopa: CopaEnVivo = { lados, marcador: null, sinMarcador, matches: [] }
+  const grupos = ordenDelPanel(torneo.tournament_groups ?? [])
+  if (!lados || grupos.length === 0) return sinCopa
+  try {
+    const [{ data: inscritos, error }, valores] = await Promise.all([
+      supabase.from('players').select('id, category_id, status').eq('tournament_id', torneo.id),
+      leerValoresDeLaCopa(supabase, torneo.id),
+    ])
+    if (error) throw error
+    // Solo los aprobados (como «Iniciar torneo»): un pendiente en un grupo no arma su match.
+    const aprobados = ((inscritos ?? []) as Array<{ id: string; category_id: string | null; status: string | null }>).filter((p) => inscritoAprobado(p.status))
+    const enMatches = soloAprobados(grupos.map((g) => ({ id: g.id, name: g.name, ronda_libre_id: g.ronda_libre_id ?? null, players: g.tournament_group_players ?? [] })), aprobados)
+    // Con un aprobado sin match la copa está a medio armar: no se afirma cuántos puntos hay en juego.
+    if (jugadoresSinGrupo(aprobados, enMatches).length > 0) return sinCopa
+    const categoriaDe = new Map(aprobados.map((p) => [p.id, p.category_id]))
+    const ladoDe = (playerId: string): LadoDeCopa | null => {
+      const cat = categoriaDe.get(playerId)
+      return cat === lados.A.id ? 'A' : cat === lados.B.id ? 'B' : null
+    }
+    const deCopa: MatchDeCopa[] = []
+    // Un grupo vacío (o con solo pendientes) no recibe tarjeta al iniciar: no cuenta, igual que en el panel y en la hoja.
+    for (const g of conJugadores(enMatches)) {
+      // Un grupo de 3 o 4 no es un match: la copa está a medio armar.
+      if (!matchCompleto(g)) return sinCopa
+      const ladosDelGrupo = g.players.map((p) => ladoDe(p.player_id))
+      if (ladosDelGrupo.some((l) => l === null)) return sinCopa
+      if (!ladosDelGrupo.includes('A') || !ladosDelGrupo.includes('B')) return sinCopa
+      deCopa.push({ id: g.id, valor: valores.get(g.id)?.valor ?? VALOR_DE_MATCH_POR_DEFECTO, ladoDeA: 'A', resultado: null })
+    }
+    if (deCopa.length === 0) return sinCopa
+    return { lados, marcador: calcularCopaMatchPlay(deCopa), sinMarcador, matches: [] }
+  } catch (e) {
+    void captureError(e, { context: 'copa.por_iniciar', level: 'warning', meta: { torneoId: torneo.id } })
+    return sinCopa
+  }
 }
 
 /**

@@ -5,8 +5,9 @@
  * (`pantallasDeLasTarjetas`: las tarjetas de una salida que se anotan juntas van en una, «Anotar Match 3 y 4»). Quién
  * anota lo decide la tarjeta (`fetchTarjetasQueAnoto`, la regla `anotaLaRonda`); acá nunca se vuelve a decidir.
  *
- * La usan la portada del evento (un botón por pantalla) y el en vivo del evento (la siguiente tarjeta del anotador que
- * acaba de finalizar). Un error de la base se propaga: cada quien decide cómo caer.
+ * La usan la portada del evento (un botón por pantalla) y el en vivo de cada torneo (`siguientePasoDelAnotador`: sus
+ * tarjetas de ese torneo, o la siguiente del evento si recién finalizó una ahí). Un error de la base se propaga: cada
+ * quien decide cómo caer.
  */
 
 import type { SupabaseClient } from '@supabase/supabase-js'

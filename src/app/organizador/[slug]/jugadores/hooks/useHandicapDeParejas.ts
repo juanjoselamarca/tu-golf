@@ -14,6 +14,8 @@ export interface HandicapDePareja {
   comite: number | null
   /** Escala de los dos números: 18, o 9 en una copa de 9 hoyos del LB Open (los 9 que se juegan). */
   hoyos: 9 | 18
+  /** Salida del nueve que se juega (1 o 10) en la escala de 9; null a 18. */
+  hoyoInicio: 1 | 10 | null
 }
 
 const SIN_PAREJAS: ReadonlyMap<string, HandicapDePareja> = new Map()
@@ -37,7 +39,7 @@ async function leerParejasSinContar(slug: string): Promise<Map<string, HandicapD
   const { res, json } = await fetchJsonConPlazo(urlDe(slug), { cache: 'no-store' }, PLAZO_HANDICAP_PAREJAS_MS)
   if (!res.ok) throw new Error(`GET parejas/handicap ${res.status}`)
   const body = (json ?? {}) as { parejas?: Array<HandicapDePareja & { grupoId: string }> }
-  return new Map((body.parejas ?? []).map((p) => [p.grupoId, { calculado: p.calculado, comite: p.comite, hoyos: p.hoyos === 9 ? 9 : 18 }]))
+  return new Map((body.parejas ?? []).map((p) => [p.grupoId, { calculado: p.calculado, comite: p.comite, hoyos: p.hoyos === 9 ? 9 : 18, hoyoInicio: p.hoyoInicio === 10 ? 10 : p.hoyoInicio === 1 ? 1 : null }]))
 }
 
 export type GuardarHandicap = (grupoId: string, valor: number | null) => Promise<string | null>
@@ -175,7 +177,7 @@ export function useHandicapDeParejas({
           setVersion((v) => v + 1)
         }
         // El calculado, del mapa actual: una relectura que llegó durante el guardado ya pudo traer uno nuevo.
-        setParejas((prev) => new Map(prev).set(grupoId, { calculado: prev.get(grupoId)?.calculado ?? null, comite: body.comite ?? null, hoyos: prev.get(grupoId)?.hoyos ?? 18 }))
+        setParejas((prev) => new Map(prev).set(grupoId, { calculado: prev.get(grupoId)?.calculado ?? null, comite: body.comite ?? null, hoyos: prev.get(grupoId)?.hoyos ?? 18, hoyoInicio: prev.get(grupoId)?.hoyoInicio ?? null }))
         onGuardado()
         return null
       } catch (err) {

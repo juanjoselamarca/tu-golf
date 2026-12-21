@@ -33,6 +33,21 @@ vi.mock('@/lib/rate-limit', async (importOriginal) => ({
   checkRateLimit: (...a: unknown[]) => checkRateLimit(...a),
 }))
 
+const avanzarLlaveTrasCerrarTarjeta = vi.fn()
+vi.mock('@/lib/data/tournaments/llave-reconciliar', () => ({
+  avanzarLlaveTrasCerrarTarjeta: (...a: unknown[]) => avanzarLlaveTrasCerrarTarjeta(...a),
+}))
+
+const afterTasks: Array<() => unknown> = []
+vi.mock('next/server', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('next/server')>()),
+  after: (task: () => unknown) => { afterTasks.push(task) },
+}))
+/** Corre lo que la ruta dejó para después de responder. */
+async function correrAfter() {
+  for (const task of afterTasks.splice(0)) await task()
+}
+
 import { POST } from './route'
 
 const CODIGO = 'ABC123'
@@ -64,6 +79,55 @@ beforeEach(() => {
   loadRoundForPush.mockResolvedValue(SNAPSHOT)
   rpc.mockResolvedValue({ data: false, error: null, status: 200 })
   pushRoundUpdate.mockResolvedValue({ status: 'sent', sent: 1, failed: 0, transientFailed: 0, cleaned: 0, finished: false })
+  avanzarLlaveTrasCerrarTarjeta.mockReset().mockResolvedValue(undefined)
+  afterTasks.length = 0
+})
+
+describe('llave de match play al cerrar la tarjeta', () => {
+  const cerrada = () => {
+    getUser.mockResolvedValue({ data: { user: { id: SCORER } } })
+    loadRoundAccess.mockResolvedValue({ ...ACCESS, estado: 'finalizada' })
+    loadRoundForPush.mockResolvedValue({ ...SNAPSHOT, formato: 'match_play' })
+  }
+
+  it('primero el aviso y la respuesta; la llave avanza después de responder (after), con la tarjeta', async () => {
+    cerrada()
+    const orden: string[] = []
+    pushRoundUpdate.mockImplementation(async () => { orden.push('aviso'); return { status: 'sent', sent: 1, failed: 0, transientFailed: 0, cleaned: 0, finished: true } })
+    avanzarLlaveTrasCerrarTarjeta.mockImplementation(async () => { orden.push('llave') })
+    const res = await post({ codigo: CODIGO })
+    orden.push('respuesta')
+    expect(res.status).toBe(200)
+    expect(avanzarLlaveTrasCerrarTarjeta).not.toHaveBeenCalled()
+    await correrAfter()
+    expect(orden).toEqual(['aviso', 'respuesta', 'llave'])
+    expect(avanzarLlaveTrasCerrarTarjeta).toHaveBeenCalledWith({}, { rondaId: 'r1', formato: 'match_play', estado: 'finalizada' })
+  })
+
+  it('una llave que tarda o falla no frena ni cambia el aviso', async () => {
+    cerrada()
+    avanzarLlaveTrasCerrarTarjeta.mockImplementation(() => new Promise(() => {}))
+    const res = await post({ codigo: CODIGO })
+    expect(res.status).toBe(200)
+    expect(pushRoundUpdate).toHaveBeenCalled()
+    avanzarLlaveTrasCerrarTarjeta.mockRejectedValue(new Error('red'))
+    expect((await post({ codigo: CODIGO })).status).toBe(200)
+  })
+
+  it('un aviso que falla no salta la llave', async () => {
+    cerrada()
+    pushRoundUpdate.mockRejectedValue(new Error('push'))
+    expect((await post({ codigo: CODIGO })).status).toBe(500)
+    await correrAfter()
+    expect(avanzarLlaveTrasCerrarTarjeta).toHaveBeenCalledTimes(1)
+  })
+
+  it('quien no participa no la dispara', async () => {
+    getUser.mockResolvedValue({ data: { user: { id: STRANGER } } })
+    await post({ codigo: CODIGO })
+    await correrAfter()
+    expect(avanzarLlaveTrasCerrarTarjeta).not.toHaveBeenCalled()
+  })
 })
 
 describe('presupuesto por ronda — sólo lo gasta quien participa (M2)', () => {

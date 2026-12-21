@@ -93,7 +93,7 @@ describe('canario — <main> sin transform (containing block de fixed)', () => {
 
   it('el <main> del layout no suma clases de Tailwind que creen containing block', () => {
     const layout = readFileSync(join(ROOT, 'src/app/layout.tsx'), 'utf-8')
-    const mains = [...layout.matchAll(/<main\b[^>]*className="([^"]*)"/g)].map((m) => m[1])
+    const mains = [...layout.matchAll(/<main\b([^>]*)>/g)].map((m) => m[1].match(/className="([^"]*)"/)?.[1] ?? '')
     expect(mains.length).toBeGreaterThan(0)
     for (const cls of mains) {
       expect(cls).not.toMatch(/(^|\s)(transform|translate-|-translate-|rotate-|scale-|filter|blur|backdrop-|will-change|contain-)/)
@@ -137,11 +137,11 @@ describe('canario — overlays de uso en cancha montan vía Portal', () => {
     'src/components/QRModal.tsx',
     'src/components/ronda/AuthModal.tsx',
     'src/components/ronda/HojaDelScorer.tsx', // finalizar, retiro de la Timba y compartir en juego
-    'src/components/ronda/FollowRoundButton.tsx',
+    'src/components/ui/BottomNotice.tsx', // the follow buttons' notice (FollowButton)
     'src/app/ronda-libre/[codigo]/score-grupo/components/DiscardRoundModal.tsx',
     'src/app/ronda-libre/[codigo]/score/components/SaveStatusBadge.tsx',
     'src/app/perfil/historial/components/RoundMenu.tsx', // menú + ConfirmDeleteSheet
-    'src/app/perfil/components/FedegolfVincularModal.tsx',
+    'src/components/fedegolf/FedegolfVincularModal.tsx',
     'src/components/IndiceBreakdownModal.tsx',
     'src/components/FedegolfIndiceModal.tsx',
   ]

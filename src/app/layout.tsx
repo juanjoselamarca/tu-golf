@@ -13,6 +13,7 @@ import { ThemeProvider } from '@/contexts/ThemeContext'
 import { AuthProvider } from '@/contexts/AuthContext'
 import { ThemeMetaColor } from '@/components/ThemeMetaColor'
 import FedegolfSync from '@/components/FedegolfSync'
+import PushSync from '@/components/PushSync'
 import { Analytics } from '@vercel/analytics/next'
 import { SpeedInsights } from '@vercel/speed-insights/next'
 
@@ -71,7 +72,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <meta name="apple-mobile-web-app-status-bar-style" content="default" />
         <meta name="theme-color" content="#fafaf7" />
         <link rel="manifest" href="/manifest.json" />
-        <link rel="apple-touch-icon" href="/icon-192.svg" />
       </head>
       <body>
         <ThemeProvider>
@@ -89,7 +89,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                   cuando no hay ronda activa no quede una franja vacía bajo la navbar. */}
               <LiveBadge />
               <FedegolfSync />
-              <main className="min-h-screen">{children}</main>
+              <PushSync />
+              <main>{children}</main>
               <GlobalFooter />
             </PostHogProvider>
           </AuthProvider>

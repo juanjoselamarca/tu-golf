@@ -14,6 +14,7 @@
  */
 import { test, expect } from '@playwright/test'
 import { adminClient, getTestUserId, cleanupRondaFixture } from './helpers/ronda-fixture'
+import { tapNav } from './helpers/tap-nav'
 
 const DEFAULT_COURSE_ID = 'b1b6ba60-18f0-48a8-97c2-ef10e25fbe26'
 const DEFAULT_COURSE_NAME = 'Los Leones'
@@ -212,7 +213,7 @@ test.describe('Score Grupo — /ronda-libre/[codigo]/score-grupo', () => {
     // Click "Siguiente" button
     const siguienteBtn = page.getByRole('button', { name: /siguiente/i })
     await expect(siguienteBtn).toBeVisible()
-    await siguienteBtn.click()
+    await tapNav(siguienteBtn)
     await page.waitForTimeout(300)
 
     // The hole number should now show 2 somewhere in the header
@@ -236,13 +237,13 @@ test.describe('Score Grupo — /ronda-libre/[codigo]/score-grupo', () => {
 
     // Go to hole 2
     const siguienteBtn = page.getByRole('button', { name: /siguiente/i })
-    await siguienteBtn.click()
+    await tapNav(siguienteBtn)
     await page.waitForTimeout(300)
 
     // Go back to hole 1
     const anteriorBtn = page.getByRole('button', { name: /anterior/i })
     await expect(anteriorBtn).toBeVisible()
-    await anteriorBtn.click()
+    await tapNav(anteriorBtn)
     await page.waitForTimeout(300)
 
     // Should still work — no errors
@@ -269,12 +270,12 @@ test.describe('Score Grupo — /ronda-libre/[codigo]/score-grupo', () => {
 
     // Navigate to hole 2
     const siguienteBtn = page.getByRole('button', { name: /siguiente/i })
-    await siguienteBtn.click()
+    await tapNav(siguienteBtn)
     await page.waitForTimeout(500)
 
     // Navigate back to hole 1
     const anteriorBtn = page.getByRole('button', { name: /anterior/i })
-    await anteriorBtn.click()
+    await tapNav(anteriorBtn)
     await page.waitForTimeout(500)
 
     // The score should still show the double bogey chip ("+2" or "Doble")
@@ -297,9 +298,7 @@ test.describe('Score Grupo — /ronda-libre/[codigo]/score-grupo', () => {
 
     // Navigate to last hole (hole 9) — Finalizar only shows on last hole or after 9 holes scored
     for (let i = 0; i < 8; i++) {
-      const nextBtn = page.getByRole('button', { name: /siguiente/i })
-      await nextBtn.click()
-      await page.waitForTimeout(200)
+      await tapNav(page.getByRole('button', { name: /siguiente/i }))
     }
 
     // Finalizar button should be visible on last hole (text includes checkmark ✓)
@@ -307,7 +306,7 @@ test.describe('Score Grupo — /ronda-libre/[codigo]/score-grupo', () => {
     await expect(finalizarBtn).toBeVisible({ timeout: 10_000 })
 
     // First click activates confirmation mode
-    await finalizarBtn.click()
+    await tapNav(finalizarBtn)
     await page.waitForTimeout(300)
 
     // Second state: "Marcar N hoyos como par y finalizar?" should appear

@@ -1,8 +1,7 @@
 // src/lib/data/tournaments/scoring.ts
 //
 // Capa de datos del scorer del organizador (`/organizador/[slug]/scoring`).
-// La pantalla es un client component → cliente de NAVEGADOR (mismo patrón que
-// `tvBoard.ts`). Reglas:
+// La pantalla es un client component → cliente de NAVEGADOR. Reglas:
 //  - SOLO acceso a datos. La lógica de golf vive en `src/golf/`.
 //  - Los errores se PROPAGAN: "no hay jugadores" y "no pude preguntar" no son
 //    lo mismo (misma política que `fetchTournamentBySlug`). Antes la página
@@ -97,6 +96,8 @@ export interface ScoringTournament {
   es_demo: boolean | null
   /** `tournaments.status`: el scorer del jugador sólo deja anotar en curso (`motivoSinScores`). */
   status: string | null
+  /** `tournaments.stableford_points`: se lee SIEMPRE con `tablaStablefordDelTorneo`. Ausente sin la columna. */
+  stableford_points?: unknown
   courses: ScoringCourse | null
 }
 
@@ -112,9 +113,9 @@ export interface HoleScoreRow {
  *  rondas 2..N (`fetchScoringCourse`) tienen que traer lo mismo. */
 const SCORING_COURSE_COLUMNS = 'id, nombre, par_total, slope_rating, course_rating'
 
-const SCORING_TOURNAMENT_SELECT =
-  'id, name, slug, status, format, modo_juego, formato_juego, hole_count, total_rounds, ' +
-  `course_id, date_start, tees, hcp_calc_mode, hcp_pct, es_demo, courses(${SCORING_COURSE_COLUMNS})`
+// `*` y no la lista: `stableford_points` (20261219120000) puede no estar todavía en la base y nombrarla rompería la
+// carga del scorer. Con `*` la tabla propia llega cuando la columna existe; si no, se puntúa con la oficial.
+const SCORING_TOURNAMENT_SELECT = `*, courses(${SCORING_COURSE_COLUMNS})`
 
 // Sin `pending_user_id`: es la credencial del invitado y la sesión ya no la lee
 // (migración 20261102230000_players_ocultar_pending_user_id). El invitado ubica su fila con
@@ -385,12 +386,12 @@ export async function updatePlayerHandicap(
  * Inputs del board del Resumen — los MISMOS que consume la vista pública.
  *
  * `LEGACY_PLAYER_SELECT` (incluye `hole_scores`) + el filtro de status del board
- * + `fetchLegacyHcpContext`: idéntico a lo que arman `/torneo`, `/tv` y
+ * + `fetchLegacyHcpContext`: idéntico a lo que arman `/torneo` y
  * `/en-vivo` antes de llamar a `buildLeaderboardFromLegacy`. Si el Resumen
  * armara su propia query, volveríamos al bug que este módulo cierra: el
  * organizador viendo números distintos a los del board público del MISMO torneo.
  *
- * El cast a `Client` es sólo de tipos (mismo patrón que `tvBoard.ts`):
+ * El cast a `Client` es sólo de tipos:
  * `fetchLegacyHcpContext` está tipado contra el cliente de servidor, pero la
  * query es idéntica desde el navegador.
  */

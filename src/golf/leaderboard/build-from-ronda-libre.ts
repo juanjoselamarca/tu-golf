@@ -15,7 +15,7 @@ import type {
   LeaderboardEntry,
   TournamentLeaderboardContext,
 } from './types'
-import { rankEntries, type RankingMode } from './rank-entries'
+import { rankEntries, rankingsDeLasVistas, puntosDeLasVistas, type RankingMode } from './rank-entries'
 import { parOfPlayedHoles } from './board-rules'
 
 export interface RondaLibreLeaderboardOutput {
@@ -35,6 +35,8 @@ export function buildLeaderboardFromRondaLibre(
   ctx: TournamentLeaderboardContext,
 ): RondaLibreLeaderboardOutput {
   const { parTotal, totalHoyos, modoJuego, formatoJuego, courseHoles } = ctx
+  // Los puntos del torneo (tabla propia o la oficial). Ausente = la oficial.
+  const tabla = ctx.tablaStableford
   const holeMap = new Map(courseHoles.map((h) => [h.numero, h]))
   // Normaliza el stroke_index a permutación 1..N para ALOCAR golpes: garantiza
   // que Σ golpes == course handicap de la ronda aunque el SI de catálogo sea
@@ -62,7 +64,7 @@ export function buildLeaderboardFromRondaLibre(
         const hole = holeMap.get(h)
         const strokes = hole ? strokesRecibidosEnHoyo(hcp, (siAlloc[hole.numero] ?? hole.stroke_index), totalHoyos) : 0
         netTotal += gross - strokes
-        if (hole) stablefordTotal += puntosStablefordHoyo(gross, hole.par, hcpPuntos, (siAlloc[hole.numero] ?? hole.stroke_index), totalHoyos)
+        if (hole) stablefordTotal += puntosStablefordHoyo(gross, hole.par, hcpPuntos, (siAlloc[hole.numero] ?? hole.stroke_index), totalHoyos, tabla)
         holesPlayed++
       }
     }
@@ -75,16 +77,18 @@ export function buildLeaderboardFromRondaLibre(
       scoreArr.map((s, i) => (s != null ? i + 1 : 0)).filter((n) => n > 0),
     )
 
-    const stablefordScores: number[] = formatoJuego === 'stableford'
-      ? Array.from({ length: totalHoyos }, (_, i) => {
-          const h = i + 1
-          const gross = scoreArr[i] ?? 0
-          if (gross === 0) return 0
-          const hole = holeMap.get(h)
-          if (!hole) return 0
-          return puntosStablefordHoyo(gross, hole.par, hcpPuntos, (siAlloc[hole.numero] ?? hole.stroke_index), totalHoyos)
-        })
-      : []
+    // Puntos por hoyo repartiendo `hcpDeLosPuntos` golpes (0 = la vista Gross, el course handicap = la Neto).
+    const puntosPorHoyo = (hcpDeLosPuntos: number): number[] => Array.from({ length: totalHoyos }, (_, i) => {
+      const h = i + 1
+      const gross = scoreArr[i] ?? 0
+      if (gross === 0) return 0
+      const hole = holeMap.get(h)
+      if (!hole) return 0
+      return puntosStablefordHoyo(gross, hole.par, hcpDeLosPuntos, (siAlloc[hole.numero] ?? hole.stroke_index), totalHoyos, tabla)
+    })
+    const esStableford = formatoJuego === 'stableford'
+    const stablefordScores: number[] = esStableford ? puntosPorHoyo(hcpPuntos) : []
+    const stablefordPorVista = esStableford ? puntosDeLasVistas(puntosPorHoyo(0), puntosPorHoyo(hcp)) : undefined
 
     return {
       id: j.id,
@@ -95,6 +99,7 @@ export function buildLeaderboardFromRondaLibre(
       netTotal,
       stablefordTotal,
       stablefordScores,
+      ...(stablefordPorVista ? { stablefordPorVista } : {}),
       vsPar: holesPlayed > 0 ? grossTotal - parPlayed : 0,
       parPlayed,
       holesPlayed,
@@ -108,8 +113,10 @@ export function buildLeaderboardFromRondaLibre(
   const rankOpts = { parTotal, formatoJuego }
 
   const players = rankEntries(entries, primaryMode, rankOpts).players
-  const playersByGross = rankEntries(entries, 'gross', rankOpts).players
-  const playersByNeto = rankEntries(entries, 'neto', rankOpts).players
+  // Las vistas Gross/Neto: en un Stableford, por puntos (sin y con hándicap); si no, por golpes.
+  const vistas = rankingsDeLasVistas(entries, rankOpts)
+  const playersByGross = vistas.gross.players
+  const playersByNeto = vistas.neto.players
 
   // ── GWI inputs (independientes del orden — mismo behavior que antes). ──
   const gwiInputs: JugadorGWIInput[] = jugadores.map((j) => {
@@ -129,7 +136,7 @@ export function buildLeaderboardFromRondaLibre(
       hoyosComp++
       overUnderGross += gross - hole.par
       overUnderNeto += (gross - strokesRecibidosEnHoyo(hcp, (siAlloc[hole.numero] ?? hole.stroke_index), totalHoyos)) - hole.par
-      totalSF += puntosStablefordHoyo(gross, hole.par, handicapQueJuega(modoJuego, hcp), (siAlloc[hole.numero] ?? hole.stroke_index), totalHoyos)
+      totalSF += puntosStablefordHoyo(gross, hole.par, handicapQueJuega(modoJuego, hcp), (siAlloc[hole.numero] ?? hole.stroke_index), totalHoyos, tabla)
     }
 
     const currentScore = formatoJuego === 'stableford'

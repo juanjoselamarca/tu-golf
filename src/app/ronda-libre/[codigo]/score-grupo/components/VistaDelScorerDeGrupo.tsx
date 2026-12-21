@@ -17,13 +17,14 @@ import { GrupoScorerHeader } from './GrupoScorerHeader'
 import { HoleProgressRow } from './HoleProgressRow'
 import { GrupoHoleInfoRow } from './GrupoHoleInfoRow'
 import { CompartirEnJuego } from '@/components/ronda/CompartirEnJuego'
-import { enlacesDeRondaLibre } from '@/components/ronda/OpcionesParaCompartir'
+import { DENSIDAD_SCORER, FILAS_QUE_ESCONDEN_LINEA_EXTRA } from '@/components/ronda/scorer-densidad'
 import { SharedBallTeamCard } from './SharedBallTeamCard'
 import { PlayerScoreCard } from './PlayerScoreCard'
 import { PieDelScorerGrupo } from './PieDelScorerGrupo'
 import { DiscardRoundModal } from './DiscardRoundModal'
 import { ConexionScorerBanner } from './ConexionScorerBanner'
 import { useSalirDelScorer } from '../hooks/useSalirDelScorer'
+import { useCompartirDelScorer } from '../hooks/useCompartirDelScorer'
 import { EstadoDelGuardado, envioDeTarjeta } from './EstadoDelGuardado'
 import { ElegirEquipo } from './ElegirEquipo'
 import { EquiposDeOtroCelular } from './EquiposDeOtroCelular'
@@ -32,6 +33,7 @@ import { entregaDeLaTarjeta } from '../hooks/useAnotadorVigente'
 import { TarjetaEnOtroTelefono } from './TarjetaEnOtroTelefono'
 import { HandicapDeEquipoSheet } from './HandicapDeEquipoSheet'
 import { teeDelJugador } from '@/golf/ronda-libre/tee-del-jugador'
+import { tablaStablefordDeLaRonda } from '@/golf/formats/tabla-stableford'
 import { llevaHandicapDeClub } from '@/golf/ronda-libre/equipos-de-club'
 import { FUERA_DEL_HOYO } from '@/golf/formats/skins/motor'
 import { EditarSkinsDelScorer } from './EditarSkinsDelScorer'
@@ -45,7 +47,7 @@ import { BotonSeRetiro, DETALLE_RETIRO_TORNEO, FilaDelRetirado } from './RetiroE
 import { AvisoMarcasRechazadas } from '../../components/timba/AvisoMarcasRechazadas'
 import { resultadoDelMatchDecidido } from '@/golf/ronda-libre/match-de-la-ronda'
 import type { MotorDeTarjeta } from '../hooks/useMotorDeTarjeta'
-import { TarjetaDelMatchEnJuego, algunoRecibeGolpeEnElHoyo } from './copa/MatchDeLaSalida'
+import { AyudaGanaElHoyo, TarjetaDelMatchEnJuego, algunoRecibeGolpeEnElHoyo, necesitaAyudaGanaElHoyo } from './copa/MatchDeLaSalida'
 import { LeyendaDeGolpes } from './copa/FilaDeJugadorDelMatch'
 
 /** Padding superior del panel Juego: el encabezado fijo de la tabla sube lo mismo para pegarse al borde. */
@@ -63,7 +65,7 @@ export function VistaDelScorerDeGrupo({ motor }: { motor: MotorDeTarjeta }) {
     valorSkins, authUserId, scores, fueraSkins, recargar, saveAllScores, bestBall, jugadores, modoJuego, formatoJuego,
     anotar, anotarEquipo, totalesDeEquipo, foursomeInvertido, toggleFoursomeInvertido, drivesDe, freno, paso, handicap,
     getPlayerTotal, holesWithScores, getDotHcp, isMatchPlay, matchResult, strokesEnHoyo, siAllocByHole, showNetStableford,
-    pendingScoreConfirm, hoyoDadoDe, hoyosSinAnotar, hoyosSinJugarTimba, hoyosNadieJugoTimba, parEnPantallaTimba,
+    hoyoDadoDe, hoyosSinAnotar, hoyosSinJugarTimba, hoyosNadieJugoTimba, parEnPantallaTimba,
     hoyosPorMarcar, canFinalize, siguienteConDrive, cerrarSiNoFrena,
     terminar, finalizeRound, confirmFinalize, setConfirmFinalize, confirmarTerminar, setConfirmarTerminar,
     descarteCerrado, showDiscardConfirm, setShowDiscardConfirm, discarding, discardRound,
@@ -71,6 +73,8 @@ export function VistaDelScorerDeGrupo({ motor }: { motor: MotorDeTarjeta }) {
   // La flecha de salir lleva a la portada del evento (LB Open); si no es de uno, a la ronda.
   const router = useRouter()
   const salirA = useSalirDelScorer(codigo, torneo?.torneoId)
+  // Compartir: en un torneo, el evento (o el torneo); en una ronda libre, la ronda.
+  const compartir = useCompartirDelScorer(codigo, torneo, { unCelularPorEquipo })
 
   // Match play de dos (ronda libre, o una tarjeta de copa con ?clasico=1): la tarjeta del match (pantalla 9), sin totales.
   const tarjetaDeMatch = isMatchPlay && jugadores.length === 2 && !isTeamFormat(formatoJuego)
@@ -115,7 +119,6 @@ export function VistaDelScorerDeGrupo({ motor }: { motor: MotorDeTarjeta }) {
       <GrupoScorerHeader
         currentHole={currentHole}
         modoLabel={modoLabel}
-        courseName={ronda.course_name}
         anotadorNombre={anotadorNombre}
         maxThru={maxThru}
         totalHoles={totalHoles}
@@ -126,7 +129,7 @@ export function VistaDelScorerDeGrupo({ motor }: { motor: MotorDeTarjeta }) {
 
       {conPuntosEspeciales && <AvisoMarcasRechazadas lineas={timba.lineasRechazadas} onEntendido={timba.marcas.descartarRechazadas} />}
       {conPestanas && (
-        <div style={{ padding: '8px 8px 0' }}>
+        <div style={{ padding: `${DENSIDAD_SCORER.franjaPy} 8px 0` }}>
           <PestanasDeLaTimba activa={pestana} onCambiar={setPestana} etiquetas={esTimba ? undefined : ETIQUETAS_DE_EQUIPOS} />
         </div>
       )}
@@ -181,7 +184,7 @@ export function VistaDelScorerDeGrupo({ motor }: { motor: MotorDeTarjeta }) {
         showNetStableford={muestraGolpesPorHoyo && !tarjetaDeMatch}
         maxStrokes={maxStrokesOnHole}
         // Un celular: anota por todo el grupo, solo se invita a seguir. Un celular por equipo: también a anotar el suyo.
-        accion={<CompartirEnJuego de="ronda" enlaces={enlacesDeRondaLibre(codigo, { conJugar: false, unCelularPorEquipo })} color={theme.textFaint} />}
+        accion={<CompartirEnJuego de={compartir.de} enlaces={compartir.enlaces} color={theme.textFaint} />}
         theme={theme}
         skins={esSkins ? valorSkins : undefined}
       />
@@ -190,10 +193,11 @@ export function VistaDelScorerDeGrupo({ motor }: { motor: MotorDeTarjeta }) {
       <div
         id={conPestanas ? PANEL_DE_PESTANA('tarjeta') : undefined}
         role={conPestanas ? 'tabpanel' : undefined}
-        style={{ flex: 1, overflowY: 'auto', padding: '12px 8px', minHeight: 0 }}
+        style={{ flex: 1, overflowY: 'auto', padding: `${DENSIDAD_SCORER.panelPy} 8px`, minHeight: 0 }}
         {...nav.swipeHandlers}
       >
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+        {/* Con 4 filas o más, en pantalla baja se esconde la línea extra de cada tarjeta (`DENSIDAD_SCORER.lineaExtra`). */}
+        <div data-muchas-filas={jugadores.length >= FILAS_QUE_ESCONDEN_LINEA_EXTRA || undefined} style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
           {esSkins && (
             <EditarSkinsDelScorer
               ronda={ronda} vista={timba.vistaSkins} userId={authUserId} enElHoyoDeSalida={currentHole === ordenHoyos[0]}
@@ -229,7 +233,7 @@ export function VistaDelScorerDeGrupo({ motor }: { motor: MotorDeTarjeta }) {
             <FilaDelRetirado key={equipo.id} nombre={equipo.nombre} desde={retiro.retiradoEn(equipo.id, currentHole) as number} deTorneo descalificado={retiro.descalificado(equipo.id)} onDeshacer={() => retiro.deshacer(equipo.id)} ocupado={retiro.enCurso || cerrando} />
           ) : (
             <SharedBallTeamCard
-              accion={!cerrando && !congelada && retiro.ofrece(equipo.id) ? <BotonSeRetiro etiqueta="Se retiró" nombre={equipo.nombre} disabled={retiro.enCurso} onClick={() => retiro.pedir(equipo.id)} /> : undefined}
+              accion={!cerrando && !congelada && retiro.ofrece(equipo.id) ? <BotonSeRetiro nombre={equipo.nombre} disabled={retiro.enCurso} onClick={() => retiro.pedir(equipo.id)} /> : undefined}
               key={equipo.id}
               equipo={equipo}
               formatoJuego={formatoJuego}
@@ -243,7 +247,7 @@ export function VistaDelScorerDeGrupo({ motor }: { motor: MotorDeTarjeta }) {
               drives={drivesDe(equipo)}
               drivesDeshabilitados={congelada}
               faltaDrive={freno.faltaDriveEnHoyo === currentHole && drivesDe(equipo)?.driveDelHoyo == null}
-              sinValorPorDefecto={paso.sinValorPorDefecto} faltaGolpe={paso.faltaGolpe(equipo.id)}
+              faltaGolpe={paso.faltaGolpe(equipo.id)}
               theme={theme}
               // Equipo de club en neto que este celular escribe: el chip abre la hoja del hándicap.
               onHandicap={llevaHandicapDeClub(equipo, modoJuego) && !congelada && handicap.puedeEscribir(equipo)
@@ -287,6 +291,7 @@ export function VistaDelScorerDeGrupo({ motor }: { motor: MotorDeTarjeta }) {
           {/* Individual scoring (hidden for team scoring formats: scramble, foursome, best_ball) */}
           {tarjetaDeMatch && <TarjetaDelMatchEnJuego motor={motor} alTocar={marcarInteraccion} theme={theme} />}
           {tarjetaDeMatch && algunoRecibeGolpeEnElHoyo(motor) && <LeyendaDeGolpes theme={theme} />}
+          {tarjetaDeMatch && necesitaAyudaGanaElHoyo(motor) && <AyudaGanaElHoyo theme={theme} />}
           {!isTeamFormat(formatoJuego) && !tarjetaDeMatch && jugadores.map(j => (esTimba || retiro.deTorneo) && retiro.retiradoEn(j.id, currentHole) != null ? (
             <FilaDelRetirado key={j.id} nombre={j.nombre} desde={retiro.retiradoEn(j.id, currentHole) as number} deTorneo={retiro.deTorneo} descalificado={retiro.descalificado(j.id)}
               onDeshacer={retiro.deTorneo ? () => retiro.deshacer(j.id) : undefined} ocupado={retiro.enCurso || cerrando} />
@@ -310,16 +315,16 @@ export function VistaDelScorerDeGrupo({ motor }: { motor: MotorDeTarjeta }) {
               totalHoles={totalHoles}
               modoJuego={modoJuego}
               formatoJuego={formatoJuego}
+              tablaStableford={tablaStablefordDeLaRonda(ronda)}
               showNetStableford={showNetStableford}
               muestraGolpes={muestraGolpesPorHoyo}
-              pending={pendingScoreConfirm?.jugadorId === j.id && pendingScoreConfirm?.hole === currentHole}
               onChange={(delta) => anotar(j.id, delta)}
               fuera={fueraSkins?.[j.id]}
               onFueraDelHoyo={esSkins ? () => anotar(j.id, FUERA_DEL_HOYO) : undefined}
-              sinValorPorDefecto={paso.sinValorPorDefecto} faltaGolpe={paso.faltaGolpe(j.id)} noSeJuega={paso.noSeJuega(j.id)} hoyoDado={hoyoDadoDe(j.id)}
+              faltaGolpe={paso.faltaGolpe(j.id)} noSeJuega={paso.noSeJuega(j.id)} hoyoDado={hoyoDadoDe(j.id)}
               theme={theme}
               accion={(esTimba || retiro.deTorneo) && !cerrando && !congelada && retiro.ofrece(j.id) ? (
-                <BotonSeRetiro etiqueta={retiro.deTorneo ? 'Se retiró' : 'Retirar'} nombre={j.nombre} disabled={timba.marcas.retirando || retiro.enCurso}
+                <BotonSeRetiro nombre={j.nombre} disabled={timba.marcas.retirando || retiro.enCurso}
                   onClick={() => { marcarInteraccion(); retiro.pedir(j.id) }} />
               ) : undefined}
             />

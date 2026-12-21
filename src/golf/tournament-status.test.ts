@@ -31,8 +31,11 @@ describe('badgeDelTorneo · label (torneo de hoy)', () => {
     expect(badgeDelTorneo(torneo, AHORA, 'player', 'lista', { inscribeElComite: true }).label).toBe('Por jugar')
     expect(badgeDelTorneo(torneo, AHORA, 'player', 'ficha', { inscribeElComite: true }).label).toBe('Por jugar')
     expect(badgeDelTorneo(torneo, AHORA, 'player', 'lista', { inscribeElComite: false }).label).toBe('Inscripciones abiertas')
-    // El organizador sigue leyendo su estado real; los demás estados no cambian.
-    expect(badgeDelTorneo(torneo, AHORA, 'organizer', 'lista', { inscribeElComite: true }).label).toBe('Inscripciones abiertas')
+    // Al organizador: «Armando lista» (es el comité el que inscribe); sin evento, su estado de siempre.
+    expect(badgeDelTorneo(torneo, AHORA, 'organizer', 'lista', { inscribeElComite: true }).label).toBe('Armando lista')
+    expect(badgeDelTorneo(torneo, AHORA, 'organizer', 'lista').label).toBe('Inscripciones abiertas')
+    expect(badgeDelStatusEscrito('open', 'organizer', { inscribeElComite: true }).label).toBe('Armando lista')
+    expect(badgeDelStatusEscrito('open', 'organizer').label).toBe('Inscripciones abiertas')
     expect(badgeDelTorneo({ status: 'in_progress', date_start: HOY, date_end: null }, AHORA, 'player', 'lista', { inscribeElComite: true }).label).toBe('En vivo')
   })
 

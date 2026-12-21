@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest'
 
 const captureError = vi.hoisted(() => vi.fn())
 vi.mock('@/lib/error-tracking', () => ({ captureError }))
-import { fetchTarjetasDeMiSalida, fetchTarjetasQueAnoto, fetchTorneoParaNetoDeLaRonda, fetchTorneoDeLaTarjeta, ladoDelInscrito, rutaDeLaTarjeta } from './tarjetas-que-anoto'
+import { fetchAnotaLaTarjetaDelTorneo, fetchTarjetasDeMiSalida, fetchTarjetasQueAnoto, fetchTorneoParaNetoDeLaRonda, fetchTorneoDeLaTarjeta, ladoDelInscrito, rutaDeLaTarjeta } from './tarjetas-que-anoto'
 
 type Llamada = { tabla: string; columnas?: string; filtros: Array<[string, string, unknown]> }
 type Respuesta = { data: unknown; error: unknown }
@@ -219,11 +219,30 @@ describe('tarjetas que anoto (frente D, LB Open)', () => {
     expect(ladoDelInscrito(undefined, 'j1')).toBeNull()
   })
 
+  describe('fetchAnotaLaTarjetaDelTorneo', () => {
+    it('la tarjeta es de este torneo y la anota él: true, con el filtro de quién anota', async () => {
+      const c = clienteFalso({ tournament_groups: { data: [{ id: 'g1', rondas_libres: { id: 'r1' } }], error: null } })
+      expect(await fetchAnotaLaTarjetaDelTorneo(c.supabase, 'u1', 'RY4', 'T1')).toBe(true)
+      expect(c.llamadas[0].filtros).toEqual(expect.arrayContaining([
+        ['eq', 'tournament_id', 'T1'], ['eq', 'rondas_libres.codigo', 'RY4'],
+        ['eq', 'rondas_libres.admin_user_id', 'u1'], ['eq', 'rondas_libres.admin_mode', true],
+      ]))
+    })
+    it('de otro torneo o la anota otro: false (un enlace copiado no hace aparecer «Anotar»)', async () => {
+      const c = clienteFalso({ tournament_groups: { data: [], error: null } })
+      expect(await fetchAnotaLaTarjetaDelTorneo(c.supabase, 'u1', 'PH3', 'T1')).toBe(false)
+    })
+    it('un error de la base se propaga (no es «no anota»)', async () => {
+      const c = clienteFalso({ tournament_groups: { data: null, error: { message: 'caída' } } })
+      await expect(fetchAnotaLaTarjetaDelTorneo(c.supabase, 'u1', 'RY4', 'T1')).rejects.toEqual({ message: 'caída' })
+    })
+  })
+
   describe('fetchTarjetasDeMiSalida', () => {
     const T = '2026-12-10T12:00:00+00:00'
     const grupo = (id: string, ronda: string, extra: Record<string, unknown> = {}, rondaExtra: Record<string, unknown> = {}) => ({
       id, name: `Match ${id}`, tee_time: T, tournament_id: 'T1',
-      rondas_libres: { id: ronda, codigo: `C${ronda}`, estado: 'en_curso', hoyo_inicio: 1, holes: 9, ...rondaExtra }, ...extra,
+      rondas_libres: { id: ronda, codigo: `C${ronda}`, estado: 'en_curso', hoyo_inicio: 1, holes: 9, formato_juego: 'match_play', ...rondaExtra }, ...extra,
     })
 
     it('las tarjetas que anoto en mi salida, en orden de salida, filtradas por quién anota', async () => {
@@ -243,6 +262,22 @@ describe('tarjetas que anoto (frente D, LB Open)', () => {
         { data: [grupo('3', 'r3'), grupo('4', 'r4', {}, { hoyo_inicio: 10 }), grupo('5', 'r5', {}, { holes: 18 })], error: null },
       ] })
       expect((await fetchTarjetasDeMiSalida(c.supabase, 'u1', 'r3')).map(x => x.rondaId)).toEqual(['r3'])
+    })
+
+    it('copa con un grupo que no es par (tarjeta stroke play) en la misma salida: no entra a la pantalla de los matches', async () => {
+      const c = clienteFalso({ tournament_groups: [
+        { data: [grupo('3', 'r3')], error: null },
+        { data: [grupo('3', 'r3'), grupo('4', 'r4'), grupo('5', 'r5', {}, { formato_juego: 'stroke_play' })], error: null },
+      ] })
+      expect((await fetchTarjetasDeMiSalida(c.supabase, 'u1', 'r3')).map(x => x.rondaId)).toEqual(['r3', 'r4'])
+    })
+
+    it('abierta desde la tarjeta stroke play: queda sola (los matches no se suman a su scorer)', async () => {
+      const c = clienteFalso({ tournament_groups: [
+        { data: [grupo('5', 'r5', {}, { formato_juego: 'stroke_play' })], error: null },
+        { data: [grupo('3', 'r3'), grupo('5', 'r5', {}, { formato_juego: 'stroke_play' })], error: null },
+      ] })
+      expect((await fetchTarjetasDeMiSalida(c.supabase, 'u1', 'r5')).map(x => x.rondaId)).toEqual(['r5'])
     })
 
     it('sin hora de salida: solo la propia, sin buscar otras', async () => {
