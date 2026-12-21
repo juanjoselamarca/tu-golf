@@ -186,16 +186,19 @@ BEGIN
   h := public.huella_de_la_tarjeta('d4b10000-0000-4000-8000-000000000011');
   IF h = h0 THEN RAISE EXCEPTION 'FALLA: cerrar la tarjeta no cambió su huella'; END IF;
   -- Lo que se anota de paso no lo lee el motor: aceptar la tarjeta, el turno del anotador, los avisos push, los
-  -- tardíos usados y el updated_at de las filas no cambian la huella (si no, un decidir chocaría sin motivo).
-  UPDATE public.ronda_libre_jugadores SET tarjeta_aceptada = true, updated_at = now() + interval '1 minute'
+  -- tardíos usados, el updated_at de las filas y la X de Skins (`fuera_del_hoyo`) no cambian la huella (si no, un
+  -- decidir chocaría sin motivo).
+  UPDATE public.ronda_libre_jugadores SET tarjeta_aceptada = true, updated_at = now() + interval '1 minute',
+                                          fuera_del_hoyo = '{"3":true}'
    WHERE ronda_id = 'd4b10000-0000-4000-8000-000000000011';
   UPDATE public.rondas_libres
      SET anotador_turno = anotador_turno + 1, push_hoyos_avisados = push_hoyos_avisados + 3, tardios_usados_at = now()
    WHERE id = 'd4b10000-0000-4000-8000-000000000011';
   IF public.huella_de_la_tarjeta('d4b10000-0000-4000-8000-000000000011') IS DISTINCT FROM h THEN
-    RAISE EXCEPTION 'FALLA: aceptar la tarjeta, el turno, los avisos o los tardíos cambiaron la huella';
+    RAISE EXCEPTION 'FALLA: aceptar la tarjeta, el turno, los avisos, los tardíos o la X de Skins cambiaron la huella';
   END IF;
-  RAISE NOTICE 'OK huella: tarjeta_aceptada, anotador_turno, push_hoyos_avisados, tardios_usados_at y updated_at no la cambian';
+  UPDATE public.ronda_libre_jugadores SET fuera_del_hoyo = '{}' WHERE ronda_id = 'd4b10000-0000-4000-8000-000000000011';
+  RAISE NOTICE 'OK huella: tarjeta_aceptada, anotador_turno, push_hoyos_avisados, tardios_usados_at, updated_at y fuera_del_hoyo no la cambian';
   -- Lo que sí lee el motor la cambia: un golpe, el hándicap del jugador, el tee o el % de hándicap (y se vuelve atrás).
   UPDATE public.ronda_libre_jugadores SET scores = '{"2":5}' WHERE id = 'f4b10000-0000-4000-8000-000000000112';
   IF public.huella_de_la_tarjeta('d4b10000-0000-4000-8000-000000000011') = h THEN RAISE EXCEPTION 'FALLA: un golpe no cambió la huella'; END IF;
@@ -586,6 +589,95 @@ BEGIN
     RAISE EXCEPTION 'FALLA: no completó por descarte con la única fila suelta sin usuario (%)', v;
   END IF;
   RAISE NOTICE 'OK completar: fila de otro usuario -> ambiguo; tres filas -> no-calza; única suelta sin usuario -> completa';
+END $$;
+
+-- ── Deshacer «Se retiró» de quien no tiene grupo por la llave (torneo 4, como postgres para armar los casos) ───
+-- R1 pos 0 = J41 con bye (espera rival en la R2 pos 0, sin grupo); R1 pos 1 = J42 v J43 (grupo con tarjeta: el torneo
+-- se anota por grupos); R1 pos 2 = J44 v J45 sin grupo, ganado por J45 por walkover; J46 inscrito fuera de la llave.
+RESET ROLE;
+INSERT INTO auth.users (id, email, raw_user_meta_data)
+SELECT ('a4b00000-0000-4000-8000-00000000014' || n)::uuid, 'j4' || n || '-llave-decidir@prueba.test', jsonb_build_object('name', 'Jugador 4' || n)
+FROM generate_series(1, 6) n;
+INSERT INTO public.tournaments (id, name, slug, organizer_id, date_start, status, bracket_mode) VALUES
+  ('d4b00000-0000-4000-8000-000000000004', 'Llave bye', 'llave-decidir-4', 'a4b00000-0000-4000-8000-000000000001', current_date, 'in_progress', 'single_elimination');
+INSERT INTO public.players (id, tournament_id, player_name, handicap_at_registration, status, user_id)
+SELECT ('c4b00000-0000-4000-8000-00000000004' || n)::uuid, 'd4b00000-0000-4000-8000-000000000004', 'Jugador 4' || n, n, 'approved',
+       ('a4b00000-0000-4000-8000-00000000014' || n)::uuid
+FROM generate_series(1, 6) n;
+INSERT INTO public.rondas_libres (id, codigo, course_name, fecha, formato_juego, holes, estado) VALUES
+  ('d4b10000-0000-4000-8000-000000000042', 'LD42', 'Cancha', current_date, 'match_play', 18, 'en_curso');
+INSERT INTO public.ronda_libre_jugadores (id, ronda_id, nombre, handicap, scores) VALUES
+  ('f4b10000-0000-4000-8000-000000000421', 'd4b10000-0000-4000-8000-000000000042', 'J', 0, '{}'),
+  ('f4b10000-0000-4000-8000-000000000422', 'd4b10000-0000-4000-8000-000000000042', 'J', 0, '{}');
+INSERT INTO public.tournament_groups (id, tournament_id, name, ronda_libre_id) VALUES
+  ('e4b00000-0000-4000-8000-000000000042', 'd4b00000-0000-4000-8000-000000000004', 'G2', 'd4b10000-0000-4000-8000-000000000042');
+INSERT INTO public.tournament_group_players (group_id, player_id, jugador_ronda_id) VALUES
+  ('e4b00000-0000-4000-8000-000000000042', 'c4b00000-0000-4000-8000-000000000042', 'f4b10000-0000-4000-8000-000000000421'),
+  ('e4b00000-0000-4000-8000-000000000042', 'c4b00000-0000-4000-8000-000000000043', 'f4b10000-0000-4000-8000-000000000422');
+INSERT INTO public.tournament_bracket_matches (id, tournament_id, ronda, posicion, player_a_id, siembra_a, player_b_id, siembra_b,
+                                               group_id, ganador_player_id, decision, decidido_por) VALUES
+  ('f4b00000-0000-4000-8000-000000000040', 'd4b00000-0000-4000-8000-000000000004', 1, 0,
+   'c4b00000-0000-4000-8000-000000000041', 1, NULL, NULL, NULL, 'c4b00000-0000-4000-8000-000000000041', 'bye', NULL),
+  ('f4b00000-0000-4000-8000-000000000041', 'd4b00000-0000-4000-8000-000000000004', 1, 1,
+   'c4b00000-0000-4000-8000-000000000042', 4, 'c4b00000-0000-4000-8000-000000000043', 5, 'e4b00000-0000-4000-8000-000000000042', NULL, NULL, NULL),
+  ('f4b00000-0000-4000-8000-000000000042', 'd4b00000-0000-4000-8000-000000000004', 1, 2,
+   'c4b00000-0000-4000-8000-000000000044', 2, 'c4b00000-0000-4000-8000-000000000045', 3, NULL,
+   'c4b00000-0000-4000-8000-000000000045', 'walkover', 'a4b00000-0000-4000-8000-000000000001'),
+  ('f4b00000-0000-4000-8000-000000000049', 'd4b00000-0000-4000-8000-000000000004', 2, 0,
+   'c4b00000-0000-4000-8000-000000000041', 1, NULL, NULL, NULL, NULL, NULL, NULL);
+UPDATE public.players SET status = 'withdrawn'
+ WHERE id IN ('c4b00000-0000-4000-8000-000000000041', 'c4b00000-0000-4000-8000-000000000044', 'c4b00000-0000-4000-8000-000000000046');
+
+SET LOCAL ROLE service_role;
+DO $$
+DECLARE v jsonb; n integer;
+  t4  constant uuid := 'd4b00000-0000-4000-8000-000000000004';
+  j41 constant uuid := 'c4b00000-0000-4000-8000-000000000041';
+  j44 constant uuid := 'c4b00000-0000-4000-8000-000000000044';
+  j46 constant uuid := 'c4b00000-0000-4000-8000-000000000046';
+BEGIN
+  -- El WD de quien espera rival no se adjudica (D4): sigue en la R2 sin ganador.
+  v := public.adjudicar_por_retiro('f4b00000-0000-4000-8000-000000000049', j41);
+  IF (v->>'adjudicado')::boolean OR v->>'motivo' IS DISTINCT FROM 'espera-rival' THEN
+    RAISE EXCEPTION 'FALLA: adjudicó el cruce de quien espera rival (%)', v;
+  END IF;
+  -- Vuelve a competir aunque nunca tuvo grupo: su cruce de la llave sigue sin ganador.
+  n := public.deshacer_retiro(t4, ARRAY[j41]::uuid[], NULL);
+  IF n <> 1 OR (SELECT status FROM public.players WHERE id = j41) IS DISTINCT FROM 'approved' THEN
+    RAISE EXCEPTION 'FALLA: no devolvió a competir al del bye que espera rival';
+  END IF;
+  RAISE NOTICE 'OK deshacer_retiro del bye que espera rival (sin grupo) -> aprobado';
+
+  -- Inscrito fuera de la llave y sin grupo: sigue sin tarjeta.
+  BEGIN
+    PERFORM public.deshacer_retiro(t4, ARRAY[j46]::uuid[], NULL);
+    RAISE EXCEPTION 'FALLA: devolvió a competir a quien no tiene grupo ni cruce';
+  EXCEPTION WHEN SQLSTATE 'P0003' THEN
+    IF SQLERRM NOT LIKE '%tarjeta de un grupo%' THEN RAISE; END IF;
+    RAISE NOTICE 'OK deshacer_retiro sin grupo ni cruce -> sin_tarjeta';
+  END;
+
+  -- Perdió su cruce por un walkover del COMITÉ (decidido_por): no vuelve por la llave.
+  BEGIN
+    PERFORM public.deshacer_retiro(t4, ARRAY[j44]::uuid[], NULL);
+    RAISE EXCEPTION 'FALLA: devolvió a competir a quien perdió por decisión del comité';
+  EXCEPTION WHEN SQLSTATE 'P0003' THEN
+    IF SQLERRM NOT LIKE '%tarjeta de un grupo%' THEN RAISE; END IF;
+    RAISE NOTICE 'OK deshacer_retiro de quien perdió por el comité -> sin_tarjeta';
+  END;
+END $$;
+-- El mismo walkover, pero AUTOMÁTICO (sin decidido_por): vuelve (después la ruta deshace la adjudicación).
+RESET ROLE;
+UPDATE public.tournament_bracket_matches SET decidido_por = NULL WHERE id = 'f4b00000-0000-4000-8000-000000000042';
+SET LOCAL ROLE service_role;
+DO $$
+DECLARE n integer;
+BEGIN
+  n := public.deshacer_retiro('d4b00000-0000-4000-8000-000000000004', ARRAY['c4b00000-0000-4000-8000-000000000044']::uuid[], NULL);
+  IF n <> 1 OR (SELECT status FROM public.players WHERE id = 'c4b00000-0000-4000-8000-000000000044') IS DISTINCT FROM 'approved' THEN
+    RAISE EXCEPTION 'FALLA: no devolvió a competir a quien perdió por un walkover automático';
+  END IF;
+  RAISE NOTICE 'OK deshacer_retiro de quien perdió por walkover automático (sin grupo) -> aprobado';
 END $$;
 
 RESET ROLE;

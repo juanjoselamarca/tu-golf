@@ -2997,12 +2997,26 @@ BEGIN
   IF v_en_juego THEN
     -- ── Su tarjeta vigente ──────────────────────────────────────────────────────────────────────────────────
     IF v_en_grupo THEN
-      -- Al menos una fila válida por jugador (puede estar en dos grupos: la llave).
-      IF (SELECT count(DISTINCT gp.player_id)
-            FROM public.tournament_group_players gp
-            JOIN public.tournament_groups g ON g.id = gp.group_id AND g.tournament_id = p_tournament_id
-            JOIN public.ronda_libre_jugadores j ON j.id = gp.jugador_ronda_id AND j.ronda_id = g.ronda_libre_id
-           WHERE gp.player_id = ANY (p_player_ids)) <> v_n THEN
+      -- Al menos una fila válida por jugador (puede estar en dos grupos: la llave). En la llave, también vale un cruce
+      -- suyo sin ganador (el bye que espera rival nunca tuvo grupo: su tarjeta nace cuando el rival exista) o uno que
+      -- perdió por la adjudicación automática de su retiro (walkover/retiro sin decidido_por: la ruta la deshace
+      -- después). Sin candado de la llave: tomarlo aquí invertiría su orden (llave → grupos).
+      IF (SELECT count(DISTINCT x.player_id) FROM (
+            SELECT gp.player_id
+              FROM public.tournament_group_players gp
+              JOIN public.tournament_groups g ON g.id = gp.group_id AND g.tournament_id = p_tournament_id
+              JOIN public.ronda_libre_jugadores j ON j.id = gp.jugador_ronda_id AND j.ronda_id = g.ronda_libre_id
+             WHERE gp.player_id = ANY (p_player_ids)
+            UNION ALL
+            SELECT m.player_id
+              FROM unnest(p_player_ids) AS m(player_id)
+             WHERE EXISTS (SELECT 1 FROM public.tournament_bracket_matches b
+                            WHERE b.tournament_id = p_tournament_id
+                              AND m.player_id IN (b.player_a_id, b.player_b_id)
+                              AND (b.ganador_player_id IS NULL
+                                   OR (b.ganador_player_id <> m.player_id AND b.decision IN ('walkover', 'retiro')
+                                       AND b.decidido_por IS NULL)))
+          ) x) <> v_n THEN
         RAISE EXCEPTION 'deshacer_retiro: alguno no tiene su fila en la tarjeta de un grupo'
           USING ERRCODE = 'P0003', HINT = 'sin_tarjeta';
       END IF;
@@ -4141,8 +4155,8 @@ AS $function$
                                               r.hcp_pct, r.formato_juego, r.modo_juego, r.estado)::text
                        FROM public.rondas_libres r WHERE r.id = p_ronda_id), '')
            || '|' ||
-           COALESCE((SELECT jsonb_agg(jsonb_build_array(j.id, j.user_id, j.handicap, j.handicap_de_inscripcion, j.tees, j.scores,
-                                                        j.fuera_del_hoyo) ORDER BY j.id)::text
+           COALESCE((SELECT jsonb_agg(jsonb_build_array(j.id, j.user_id, j.handicap, j.handicap_de_inscripcion, j.tees, j.scores)
+                                       ORDER BY j.id)::text
                        FROM public.ronda_libre_jugadores j WHERE j.ronda_id = p_ronda_id), ''));
 $function$;
 CREATE OR REPLACE FUNCTION public.is_draft_collaborator(p_draft_id uuid, p_user_id uuid)

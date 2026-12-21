@@ -26,6 +26,9 @@
 --   7. `deshacer_adjudicacion_por_retiro(cruce, jugador)`: deshacer «Se retiró» deshace la adjudicación AUTOMÁTICA que
 --      ese retiro produjo (walkover o retiro sin `decidido_por`), solo si el jugador volvió a competir. Lo del comité
 --      no se toca.
+--   8. `deshacer_retiro` (20261221130000) acepta, con la tarjeta vigente en un grupo, a quien no tiene fila de grupo
+--      pero sigue vivo en la llave (cruce sin ganador: el bye que espera rival) o perdió por la adjudicación automática
+--      de su retiro. El resto, idéntico.
 --
 -- Candados en el orden de la llave: `bloquear_llave` → grupos del torneo → filas. SECURITY DEFINER (los guardas
 -- `grupos_fijos_*` miran current_user), search_path vacío, EXECUTE solo service_role.
@@ -188,8 +191,9 @@ GRANT EXECUTE ON FUNCTION public.deshacer_decision_del_cruce(uuid) TO service_ro
 -- anotadores_previos, push_hoyos_avisados, tardios_usados_at, updated_at…) no la cambia, o un decidir chocaría sin
 -- motivo. De la tarjeta: cancha y carta de SI del match (course_id, si_course_id, recorridos), tee, hoyos (holes,
 -- hoyo_inicio), % de hándicap, formato, modo (gross/neto) y estado. De cada jugador: quién es (id, user_id: sin hándicap
--- fijo, el índice sale de su perfil), hándicap (handicap, handicap_de_inscripcion), tee, golpes y la X del hoyo. Una
--- tarjeta reabierta y corregida cambia de huella. Los datos de la cancha no entran: corregir no los toca.
+-- fijo, el índice sale de su perfil), hándicap (handicap, handicap_de_inscripcion), tee y golpes. La X del hoyo
+-- (`fuera_del_hoyo`) no entra: es de Skins y el motor del match no la lee (`cargarRondaLibreEnVivo` la trae solo en un
+-- Skins). Una tarjeta reabierta y corregida cambia de huella. Los datos de la cancha no entran: corregir no los toca.
 -- Columna nueva que lea el motor → va aquí también.
 CREATE OR REPLACE FUNCTION public.huella_de_la_tarjeta(p_ronda_id uuid)
 RETURNS text
@@ -202,8 +206,8 @@ AS $$
                                               r.hcp_pct, r.formato_juego, r.modo_juego, r.estado)::text
                        FROM public.rondas_libres r WHERE r.id = p_ronda_id), '')
            || '|' ||
-           COALESCE((SELECT jsonb_agg(jsonb_build_array(j.id, j.user_id, j.handicap, j.handicap_de_inscripcion, j.tees, j.scores,
-                                                        j.fuera_del_hoyo) ORDER BY j.id)::text
+           COALESCE((SELECT jsonb_agg(jsonb_build_array(j.id, j.user_id, j.handicap, j.handicap_de_inscripcion, j.tees, j.scores)
+                                       ORDER BY j.id)::text
                        FROM public.ronda_libre_jugadores j WHERE j.ronda_id = p_ronda_id), ''));
 $$;
 REVOKE ALL ON FUNCTION public.huella_de_la_tarjeta(uuid) FROM PUBLIC, anon, authenticated;
@@ -476,5 +480,168 @@ END;
 $$;
 REVOKE ALL ON FUNCTION public.deshacer_adjudicacion_por_retiro(uuid, uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.deshacer_adjudicacion_por_retiro(uuid, uuid) TO service_role;
+
+-- ── 8. Deshacer «Se retiró» en la llave ────────────────────────────────────────────────────────────────────────
+-- `deshacer_retiro` (20261221130000), idéntica salvo un bloque: con la tarjeta vigente en un grupo, quien no tiene
+-- fila de grupo vuelve igual si un cruce suyo de la llave sigue sin ganador (el bye que espera rival) o lo perdió por
+-- la adjudicación automática de su retiro. Sin esto, el bye que se retiró no podía volver (409 sin_tarjeta) y el
+-- walkover automático que viene después quedaba sin salida. El rollback deja la de 20261221130000.
+CREATE OR REPLACE FUNCTION public.deshacer_retiro(p_tournament_id uuid, p_player_ids uuid[], p_tope_equipo integer DEFAULT NULL)
+RETURNS integer
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_n          integer := cardinality(p_player_ids);
+  v_tstatus    text;
+  v_en_juego   boolean;
+  v_por_grupos boolean := false;
+  v_en_grupo   boolean := false;   -- la tarjeta vigente es la del grupo (ronda 1 de un torneo por grupos)
+  v_cards      uuid[] := '{}';
+  v_vigente    integer;
+  v_sin_vig    uuid[] := '{}';   -- ids sin tarjeta de la ronda vigente (pero con una anterior): se les crea
+  v_r          jsonb;
+  v_id         uuid;
+  v_grupo      record;
+BEGIN
+  IF p_tournament_id IS NULL OR p_player_ids IS NULL OR cardinality(p_player_ids) = 0
+     OR array_position(p_player_ids, NULL) IS NOT NULL OR (p_tope_equipo IS NOT NULL AND p_tope_equipo < 1) THEN
+    RAISE EXCEPTION 'deshacer_retiro: p_tournament_id y p_player_ids son obligatorios' USING ERRCODE = '22023';
+  END IF;
+  IF (SELECT count(DISTINCT x) FROM unnest(p_player_ids) AS x) <> v_n THEN
+    RAISE EXCEPTION 'deshacer_retiro: p_player_ids repetidos' USING ERRCODE = '22023';
+  END IF;
+
+  -- ── Locks 1-2: torneo ─────────────────────────────────────────────────────────────────────────────────────
+  PERFORM pg_advisory_xact_lock(hashtextextended('grupos:' || p_tournament_id::text, 0));
+  SELECT t.status INTO v_tstatus FROM public.tournaments t WHERE t.id = p_tournament_id FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'deshacer_retiro: el torneo no existe' USING ERRCODE = 'P0002';
+  END IF;
+  IF v_tstatus IN ('closed', 'published', 'finished') THEN
+    RAISE EXCEPTION 'deshacer_retiro: el torneo está cerrado' USING ERRCODE = 'P0003', HINT = 'torneo_cerrado';
+  END IF;
+  v_en_juego := COALESCE(public.torneo_con_grupos_fijos(p_tournament_id), false);
+
+  -- ── Lock 3: las tarjetas de grupo de los ids (en juego, ronda 1 de un torneo que se anota por grupos) ─────
+  -- tournament_group_players no cambia en juego fuera de colocar (triggers grupos_fijos_*), que espera el advisory.
+  IF v_en_juego THEN
+    v_por_grupos := EXISTS (SELECT 1 FROM public.tournament_groups g
+                             WHERE g.tournament_id = p_tournament_id AND g.ronda_libre_id IS NOT NULL);
+    -- Ronda vigente = la mayor con tarjetas (startNextRound); sin tarjetas, la 1. round_number null = 1.
+    SELECT COALESCE(max(COALESCE(r.round_number, 1)), 1) INTO v_vigente
+      FROM public.rounds r WHERE r.tournament_id = p_tournament_id;
+    -- Las tarjetas de grupo son de la ronda 1: desde la 2 la vigente es su fila de `rounds`.
+    v_en_grupo := v_por_grupos AND v_vigente = 1;
+    IF v_en_grupo THEN
+      v_cards := ARRAY(SELECT DISTINCT g.ronda_libre_id
+                         FROM public.tournament_group_players gp
+                         JOIN public.tournament_groups g ON g.id = gp.group_id AND g.tournament_id = p_tournament_id
+                        WHERE gp.player_id = ANY (p_player_ids) AND g.ronda_libre_id IS NOT NULL);
+      PERFORM 1 FROM public.rondas_libres rl WHERE rl.id = ANY (v_cards) ORDER BY rl.id FOR NO KEY UPDATE;
+    END IF;
+  END IF;
+
+  -- ── Lock 4: players ───────────────────────────────────────────────────────────────────────────────────────
+  PERFORM 1 FROM public.players p
+   WHERE p.tournament_id = p_tournament_id AND p.id = ANY (p_player_ids)
+   ORDER BY p.id FOR NO KEY UPDATE;
+  IF (SELECT count(*) FROM public.players p
+       WHERE p.tournament_id = p_tournament_id AND p.id = ANY (p_player_ids) AND p.status = 'withdrawn') <> v_n THEN
+    RAISE EXCEPTION 'deshacer_retiro: no todos están retirados' USING ERRCODE = 'P0003', HINT = 'estado_cambio';
+  END IF;
+
+  IF v_en_juego THEN
+    -- ── Su tarjeta vigente ──────────────────────────────────────────────────────────────────────────────────
+    IF v_en_grupo THEN
+      -- Al menos una fila válida por jugador (puede estar en dos grupos: la llave). En la llave, también vale un cruce
+      -- suyo sin ganador (el bye que espera rival nunca tuvo grupo: su tarjeta nace cuando el rival exista) o uno que
+      -- perdió por la adjudicación automática de su retiro (walkover/retiro sin decidido_por: la ruta la deshace
+      -- después). Sin candado de la llave: tomarlo aquí invertiría su orden (llave → grupos).
+      IF (SELECT count(DISTINCT x.player_id) FROM (
+            SELECT gp.player_id
+              FROM public.tournament_group_players gp
+              JOIN public.tournament_groups g ON g.id = gp.group_id AND g.tournament_id = p_tournament_id
+              JOIN public.ronda_libre_jugadores j ON j.id = gp.jugador_ronda_id AND j.ronda_id = g.ronda_libre_id
+             WHERE gp.player_id = ANY (p_player_ids)
+            UNION ALL
+            SELECT m.player_id
+              FROM unnest(p_player_ids) AS m(player_id)
+             WHERE EXISTS (SELECT 1 FROM public.tournament_bracket_matches b
+                            WHERE b.tournament_id = p_tournament_id
+                              AND m.player_id IN (b.player_a_id, b.player_b_id)
+                              AND (b.ganador_player_id IS NULL
+                                   OR (b.ganador_player_id <> m.player_id AND b.decision IN ('walkover', 'retiro')
+                                       AND b.decidido_por IS NULL)))
+          ) x) <> v_n THEN
+        RAISE EXCEPTION 'deshacer_retiro: alguno no tiene su fila en la tarjeta de un grupo'
+          USING ERRCODE = 'P0003', HINT = 'sin_tarjeta';
+      END IF;
+    ELSE
+      -- Torneo por grupos desde la ronda 2: antes que su `rounds`, que siga en un grupo del torneo con su fila. El WD
+      -- que D13 soltó del grupo (foursome) conserva su `rounds` de la 1, y asegurar_tarjeta_vigente le daría la
+      -- vigente sin pasar por colocar.
+      IF v_por_grupos AND (SELECT count(DISTINCT gp.player_id)
+                             FROM public.tournament_group_players gp
+                             JOIN public.tournament_groups g ON g.id = gp.group_id AND g.tournament_id = p_tournament_id
+                            WHERE gp.player_id = ANY (p_player_ids) AND gp.jugador_ronda_id IS NOT NULL) <> v_n THEN
+        RAISE EXCEPTION 'deshacer_retiro: alguno ya no está en un grupo del torneo'
+          USING ERRCODE = 'P0003', HINT = 'sin_tarjeta';
+      END IF;
+      PERFORM 1 FROM public.rounds r
+       WHERE r.tournament_id = p_tournament_id AND r.player_id = ANY (p_player_ids)
+         AND COALESCE(r.round_number, 1) = v_vigente
+       ORDER BY r.id FOR UPDATE;
+      -- Una tarjeta en alguna ronda hasta la vigente: quien nunca tuvo tarjeta no vuelve.
+      IF (SELECT count(DISTINCT r.player_id) FROM public.rounds r
+           WHERE r.tournament_id = p_tournament_id AND r.player_id = ANY (p_player_ids)
+             AND COALESCE(r.round_number, 1) <= v_vigente) <> v_n THEN
+        RAISE EXCEPTION 'deshacer_retiro: alguno nunca tuvo tarjeta en este torneo'
+          USING ERRCODE = 'P0003', HINT = 'sin_tarjeta';
+      END IF;
+      -- Los que no tienen la de la vigente (retirados entre rondas): se les crea después del UPDATE.
+      v_sin_vig := ARRAY(SELECT x FROM unnest(p_player_ids) AS x
+                          WHERE NOT EXISTS (SELECT 1 FROM public.rounds r
+                                             WHERE r.tournament_id = p_tournament_id AND r.player_id = x
+                                               AND COALESCE(r.round_number, 1) = v_vigente)
+                          ORDER BY x);
+    END IF;
+
+    -- ── Tope del equipo: el mismo predicado que colocar (el cupo del torneo no se mira; ver arriba) ─────────
+    IF v_por_grupos AND p_tope_equipo IS NOT NULL THEN
+      FOR v_grupo IN
+        SELECT gp.group_id, count(*)::integer AS entran
+          FROM public.tournament_group_players gp
+          JOIN public.tournament_groups g ON g.id = gp.group_id AND g.tournament_id = p_tournament_id
+         WHERE gp.player_id = ANY (p_player_ids) GROUP BY gp.group_id
+      LOOP
+        IF public.equipo_excede_su_tope(v_grupo.group_id, v_grupo.entran, p_tope_equipo) THEN
+          RAISE EXCEPTION 'deshacer_retiro: el equipo ya está completo' USING ERRCODE = 'P0003', HINT = 'equipo_lleno';
+        END IF;
+      END LOOP;
+    END IF;
+  END IF;
+
+  UPDATE public.players
+     SET status = 'approved', status_reason = NULL, status_changed_at = now()
+   WHERE tournament_id = p_tournament_id AND id = ANY (p_player_ids) AND status = 'withdrawn';
+
+  -- Tarjeta de la ronda vigente para quien volvió sin ella (misma transacción: todo o nada).
+  FOREACH v_id IN ARRAY v_sin_vig LOOP
+    v_r := public.asegurar_tarjeta_vigente(p_tournament_id, v_id);
+    IF (v_r->>'ok')::boolean IS DISTINCT FROM true AND v_r->>'reason' IS DISTINCT FROM 'round_not_in_play' THEN
+      -- Inalcanzable con los locks de arriba (aprobado recién, torneo abierto); si pasa, no vuelve sin tarjeta. Solo el
+      -- motivo (un código fijo) va al detalle, nunca el jsonb.
+      RAISE EXCEPTION 'deshacer_retiro: no se pudo dar la tarjeta de la ronda vigente'
+        USING ERRCODE = 'P0003', HINT = 'sin_tarjeta', DETAIL = COALESCE(v_r->>'reason', 'sin motivo');
+    END IF;
+  END LOOP;
+  RETURN v_n;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.deshacer_retiro(uuid, uuid[], integer) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.deshacer_retiro(uuid, uuid[], integer) TO service_role;
 
 NOTIFY pgrst, 'reload schema';
