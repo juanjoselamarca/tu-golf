@@ -195,3 +195,7 @@ Decididas por Juanjo (20-dic):
 14. **Hecho en el 4a (revisión final):** «la tarjeta se jugó» es UNA función SQL, `public.tarjeta_jugada(uuid)`
     (migración 20261220140000), que usan `deshacer_tarjeta_del_cruce` y `deshacer_avance_llave`. Toda RPC futura que
     suelte, borre o rehaga una tarjeta de cruce (el `deshacerGrupo` del punto 10, reabrir del 4b) debe usarla.
+- 4b (revisión final del 4a, P2): `tarjeta_jugada` repite parte de predicados que ya existen (`ronda_libre_tarjeta_tiene_golpes`,
+  `ronda_libre_tiene_golpes`, `skins_ronda_empezada`). En la migración del 4b, reescribirla como
+  `skins_ronda_empezada(r) OR EXISTS(ronda_equipos …) OR EXISTS(golpes_tardios …) OR EXISTS(juego_orden …)`, para que una forma
+  nueva de registrar juego en Skins/timbas cuente sola. Verificado 21-dic: prod tiene todas las tablas que lee `tarjeta_jugada`.
