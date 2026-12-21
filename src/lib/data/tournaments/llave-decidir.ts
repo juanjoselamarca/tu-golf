@@ -13,6 +13,7 @@
 // reabrió y corrigió entretanto, P0003 y se vuelve a leer todo una vez (después, 409 «la llave cambió»).
 
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { captureError } from '@/lib/error-tracking'
 import { esRondaCerrada } from '@/golf/ronda-libre/estado-ronda'
 import { FINALIZADO_STATUSES, torneoAceptaScores } from '@/golf/tournament-live-status'
 import { inscritoAprobado } from '@/golf/tournament-status'
@@ -173,4 +174,56 @@ export async function deshacerLaDecisionAlReabrir(
   if (error) throw new Error(error.message ?? 'deshacer_decision_del_cruce falló')
   // La tarjeta del siguiente tiene datos asociados: tampoco se puede soltar, igual que si se hubiera jugado.
   return (data as { motivo?: string | null } | null)?.motivo === 'con-datos' ? 'siguiente-jugado' : 'deshecha'
+}
+
+/** Lo que ve quien deshace «Se retiró» cuando el match que ese retiro adjudicó ya no se puede deshacer solo. */
+export const AVISO_RETIRO_EN_LA_LLAVE = 'Su match en la llave ya siguió: lo corrige el organizador.'
+
+/**
+ * Deshacer «Se retiró» en un torneo con llave (P1 de la revisión del 4b): el retiro había adjudicado el match al rival
+ * (`adjudicar_por_retiro`: walkover o retiro, sin quién decidió). Si el retiro fue un error, esa adjudicación
+ * automática se deshace (`deshacer_adjudicacion_por_retiro`, bajo candado: solo si sigue siendo automática y el jugador
+ * ya compite) y el match sigue en su tarjeta. Lo que decidió el comité no se toca. Si el cruce siguiente ya se jugó o
+ * está decidido (P0003) o su tarjeta tiene datos asociados, nada cambia: queda para el comité (aviso en Sentry y
+ * `alComite`). Nunca lanza: el WD ya se deshizo.
+ */
+export async function deshacerAdjudicacionesPorRetiro(
+  svc: SupabaseClient,
+  torneoId: string,
+  playerIds: readonly string[],
+): Promise<{ deshechas: number; alComite: number }> {
+  const r = { deshechas: 0, alComite: 0 }
+  for (const jugador of playerIds) {
+    const meta = { tournamentId: torneoId, jugador }
+    try {
+      // Su último cruce: el que perdió por el retiro (después de perderlo no aparece en otro).
+      const { data, error } = await svc
+        .from('tournament_bracket_matches')
+        .select('id, ganador_player_id, decision, decidido_por')
+        .eq('tournament_id', torneoId)
+        .or(`player_a_id.eq.${jugador},player_b_id.eq.${jugador}`)
+        .order('ronda', { ascending: false })
+        .limit(1)
+        .maybeSingle()
+      if (error) throw new Error(error.message)
+      const cruce = data as { id: string; ganador_player_id: string | null; decision: string | null; decidido_por: string | null } | null
+      if (!cruce?.ganador_player_id || cruce.ganador_player_id === jugador || !decisionPorRetiro(cruce.decision) || cruce.decidido_por) continue
+      const { data: res, error: dErr } = await rpcDeLaLlave(() => svc.rpc('deshacer_adjudicacion_por_retiro', { p_match_id: cruce.id, p_jugador: jugador }))
+      const { cambio, motivo } = (res ?? {}) as { cambio?: boolean; motivo?: string | null }
+      if (dErr?.code === 'P0003' || motivo === 'con-datos') {
+        r.alComite++
+        void captureError(new Error('deshacer el retiro: el match que adjudicó ya siguió en la llave'), {
+          context: 'llave.deshacer-retiro.al-comite', level: 'warning', meta: { ...meta, cruce: cruce.id, motivo: motivo ?? dErr?.code },
+        })
+      } else if (dErr) {
+        throw new Error(dErr.message ?? 'deshacer_adjudicacion_por_retiro falló')
+      } else if (cambio) {
+        r.deshechas++
+      }
+    } catch (err) {
+      r.alComite++
+      void captureError(err, { context: 'llave.deshacer-retiro', level: 'error', meta })
+    }
+  }
+  return r
 }

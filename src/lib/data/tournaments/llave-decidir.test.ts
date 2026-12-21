@@ -5,6 +5,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 
 type Cruce = { id: string; ronda: number; posicion: number; a: string | null; b: string | null; ganador: string | null; decision: string | null; groupId: string | null }
 let cruces: Cruce[] = []
+vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn() }))
 vi.mock('./llave', () => ({
   leerCrucesDeLaLlave: vi.fn(async () => cruces),
   MENSAJE_TORNEO_SIN_LLAVE: 'Este torneo no se juega con llave.',
@@ -20,7 +21,8 @@ vi.mock('./llave-reconciliar', () => ({
   rpcDeLaLlave: (llamar: () => unknown) => llamar(),
 }))
 
-import { decidirCruce, deshacerLaDecisionAlReabrir, MENSAJES_DECIDIR } from './llave-decidir'
+import { decidirCruce, deshacerAdjudicacionesPorRetiro, deshacerLaDecisionAlReabrir, MENSAJES_DECIDIR } from './llave-decidir'
+import { captureError } from '@/lib/error-tracking'
 import { resultadoDeLaTarjeta } from './llave-reconciliar'
 import { leerCrucesDeLaLlave } from './llave'
 
@@ -30,10 +32,18 @@ let huella: { data: unknown; error: unknown }
 const rpc = vi.fn((n: string, a: unknown) => (n === 'huella_de_la_tarjeta' ? Promise.resolve(huella) : rpcLlave(n, a)))
 let estadoDelPerdedor: string | null
 const idLeido = vi.fn()
-const from = vi.fn(() => ({ select: () => ({ eq: (_c: string, id: string) => {
-  idLeido(id)
-  return { maybeSingle: async () => ({ data: { status: estadoDelPerdedor }, error: null }) }
-} }) }))
+/** El último cruce de un jugador (`deshacerAdjudicacionesPorRetiro`) y el filtro con que se pidió. */
+let ultimoCruce: { data: unknown; error: unknown }
+const filtroDelCruce = vi.fn()
+const from = vi.fn((tabla: string) => (tabla === 'tournament_bracket_matches'
+  ? { select: () => ({ eq: () => ({ or: (f: string) => {
+      filtroDelCruce(f)
+      return { order: () => ({ limit: () => ({ maybeSingle: async () => ultimoCruce }) }) }
+    } }) }) }
+  : { select: () => ({ eq: (_c: string, id: string) => {
+      idLeido(id)
+      return { maybeSingle: async () => ({ data: { status: estadoDelPerdedor }, error: null }) }
+    } }) }))
 const svc = { rpc, from } as unknown as SupabaseClient
 const torneo = { id: 't1', status: 'in_progress', bracket_mode: 'single_elimination' }
 const A = 'pa'
@@ -294,5 +304,66 @@ describe('deshacerLaDecisionAlReabrir', () => {
     expect(await deshacerLaDecisionAlReabrir(svc, jugado)).toBe('siguiente-jugado')
     rpcLlave.mockResolvedValueOnce({ data: null, error: { code: 'XX000', message: 'caída' } })
     await expect(deshacerLaDecisionAlReabrir(svc, jugado)).rejects.toThrow('caída')
+  })
+})
+
+describe('deshacerAdjudicacionesPorRetiro (deshacer «Se retiró»)', () => {
+  const automatico = { id: 'm0', ganador_player_id: B, decision: 'walkover', decidido_por: null }
+  beforeEach(() => {
+    ultimoCruce = { data: automatico, error: null }
+    rpcLlave.mockResolvedValue({ data: { cambio: true, grupo_descartado: null, motivo: null }, error: null })
+    filtroDelCruce.mockClear()
+    vi.mocked(captureError).mockClear()
+  })
+
+  it('walkover automático de su último cruce → deshacer_adjudicacion_por_retiro con el jugador', async () => {
+    expect(await deshacerAdjudicacionesPorRetiro(svc, 't1', [A])).toEqual({ deshechas: 1, alComite: 0 })
+    expect(rpcLlave).toHaveBeenCalledWith('deshacer_adjudicacion_por_retiro', { p_match_id: 'm0', p_jugador: A })
+    expect(filtroDelCruce).toHaveBeenCalledWith(`player_a_id.eq.${A},player_b_id.eq.${A}`)
+  })
+
+  it('retiro automático también', async () => {
+    ultimoCruce = { data: { ...automatico, decision: 'retiro' }, error: null }
+    expect(await deshacerAdjudicacionesPorRetiro(svc, 't1', [A])).toEqual({ deshechas: 1, alComite: 0 })
+  })
+
+  it('del comité (decidido_por), jugado, desempate, sin ganador, ganado por él o sin cruce → ni la RPC', async () => {
+    for (const data of [
+      { ...automatico, decidido_por: 'org' }, { ...automatico, decision: 'jugado' }, { ...automatico, decision: 'desempate' },
+      { ...automatico, ganador_player_id: null, decision: null }, { ...automatico, ganador_player_id: A }, null,
+    ]) {
+      ultimoCruce = { data, error: null }
+      expect(await deshacerAdjudicacionesPorRetiro(svc, 't1', [A])).toEqual({ deshechas: 0, alComite: 0 })
+    }
+    expect(rpcLlave).not.toHaveBeenCalled()
+  })
+
+  it('el siguiente ya se jugó (P0003) o con datos asociados → al comité con aviso en Sentry, sin lanzar', async () => {
+    rpcLlave.mockResolvedValueOnce({ data: null, error: { code: 'P0003', message: 'x' } })
+    expect(await deshacerAdjudicacionesPorRetiro(svc, 't1', [A])).toEqual({ deshechas: 0, alComite: 1 })
+    rpcLlave.mockResolvedValueOnce({ data: { cambio: false, grupo_descartado: null, motivo: 'con-datos' }, error: null })
+    expect(await deshacerAdjudicacionesPorRetiro(svc, 't1', [A])).toEqual({ deshechas: 0, alComite: 1 })
+    expect(captureError).toHaveBeenCalledWith(expect.any(Error), expect.objectContaining({ context: 'llave.deshacer-retiro.al-comite', level: 'warning' }))
+  })
+
+  it('bajo candado ya no era automática o sigue retirado (motivo) → nada, sin aviso', async () => {
+    for (const motivo of ['comite', 'retirado', 'sin-adjudicacion']) {
+      rpcLlave.mockResolvedValueOnce({ data: { cambio: false, grupo_descartado: null, motivo }, error: null })
+      expect(await deshacerAdjudicacionesPorRetiro(svc, 't1', [A])).toEqual({ deshechas: 0, alComite: 0 })
+    }
+    expect(captureError).not.toHaveBeenCalled()
+  })
+
+  it('la lectura o la RPC fallan → al comité (aviso al anotador) con el error en Sentry, nunca lanza', async () => {
+    ultimoCruce = { data: null, error: { message: 'caída' } }
+    expect(await deshacerAdjudicacionesPorRetiro(svc, 't1', [A])).toEqual({ deshechas: 0, alComite: 1 })
+    ultimoCruce = { data: automatico, error: null }
+    rpcLlave.mockResolvedValueOnce({ data: null, error: { code: 'XX000', message: 'caída' } })
+    expect(await deshacerAdjudicacionesPorRetiro(svc, 't1', [A])).toEqual({ deshechas: 0, alComite: 1 })
+    expect(captureError).toHaveBeenCalledWith(expect.any(Error), expect.objectContaining({ context: 'llave.deshacer-retiro', level: 'error' }))
+  })
+
+  it('la pareja: cada uno por separado', async () => {
+    expect(await deshacerAdjudicacionesPorRetiro(svc, 't1', [A, B])).toEqual({ deshechas: 1, alComite: 0 })
   })
 })

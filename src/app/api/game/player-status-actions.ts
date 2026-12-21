@@ -15,6 +15,7 @@ import { mensajeDeMotivo } from '@/golf/torneo/gestion-en-juego'
 import { esColumnaAusente } from '@/lib/data/pg-errors'
 import { juegaConLlave } from '@/lib/draft/modos-de-match-play'
 import { reconciliarLaLlave } from '@/lib/data/tournaments/llave-reconciliar'
+import { AVISO_RETIRO_EN_LA_LLAVE, deshacerAdjudicacionesPorRetiro } from '@/lib/data/tournaments/llave-decidir'
 
 // ═══════════════════════════════════════════════════════════
 // WITHDRAW / DISQUALIFY / REINSTATE PLAYER
@@ -102,7 +103,12 @@ async function setPlayerStatus(
     return NextResponse.json({ error: 'Este jugador ya no está compitiendo' }, { status: 409 })
   }
 
-  if (cambio === 'reinstate') return deshacerRetiro(svc, tournamentId, ids)
+  if (cambio === 'reinstate') {
+    const res = await deshacerRetiro(svc, tournamentId, ids)
+    return res.ok && torneoAceptaScores(tournamentStatus) && juegaConLlave(jugadores[0]?.tournaments?.bracket_mode)
+      ? deshacerConLlave(svc, tournamentId, ids)
+      : res
+  }
 
   const cambios = { status: cambio, status_reason: typeof reason === 'string' ? reason : null, status_changed_at: new Date().toISOString() }
   let update = svc.from('players').update(cambios).in('id', ids).eq('tournament_id', tournamentId)
@@ -120,13 +126,27 @@ async function setPlayerStatus(
 
   // Llave de match play: el retiro adjudica el match en la misma acción (`reconciliarLaLlave` → `adjudicar_por_retiro`:
   // walkover o retiro; quien espera rival, recién cuando lo tenga). El WD ya quedó: si la llave no se pudo poner al
-  // día, queda en Sentry y la próxima pasada lo hace. Deshacer el WD NO deshace una adjudicación: eso lo decide el
-  // comité (POST …/llave/decidir, deshacer).
+  // día, queda en Sentry y la próxima pasada lo hace. Deshacer el WD deshace la adjudicación AUTOMÁTICA de ese retiro
+  // (`deshacerConLlave`, más abajo); la del comité no.
   if (torneoAceptaScores(tournamentStatus) && juegaConLlave(jugadores[0]?.tournaments?.bracket_mode)) {
     await reconciliarLaLlave(svc, tournamentId)
   }
 
   return NextResponse.json({ success: true, status: cambio })
+}
+
+/**
+ * Llave de match play, DESPUÉS de que `deshacer_retiro` respondió OK (el WD ya se deshizo): deshace la adjudicación
+ * AUTOMÁTICA de ese retiro (un «Se retiró» por error; la del comité no se toca) y reconcilia. Si el match ya siguió en
+ * la llave o su tarjeta tiene datos, `aviso` le dice a quien anota que lo resuelve el comité. Nunca falla: lo que no
+ * se pudo poner al día queda en Sentry y la próxima pasada lo hace. Torneos sin llave no pasan por aquí.
+ */
+async function deshacerConLlave(svc: Svc, tournamentId: string, ids: string[]): Promise<NextResponse> {
+  const { deshechas, alComite } = await deshacerAdjudicacionesPorRetiro(svc, tournamentId, ids)
+  if (deshechas > 0) await reconciliarLaLlave(svc, tournamentId)
+  return NextResponse.json({
+    success: true, status: INSCRITO_APROBADO_STATUS, ...(alComite > 0 ? { aviso: AVISO_RETIRO_EN_LA_LLAVE } : {}),
+  })
 }
 
 /** Hint de P0003 de `deshacer_retiro` → mensaje del 409. Uno desconocido (RPC más nueva) → «cambió recién». */
