@@ -859,4 +859,10 @@ BEGIN
 END;
 $function$;
 
+-- Privada para el cliente (igual que 20261202120100; CREATE OR REPLACE ya los conserva, se declaran por el canario).
+REVOKE ALL ON FUNCTION public.colocar_inscrito_en_grupo(uuid, uuid, uuid, jsonb, jsonb, jsonb, jsonb, boolean)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.colocar_inscrito_en_grupo(uuid, uuid, uuid, jsonb, jsonb, jsonb, jsonb, boolean)
+  TO service_role;
+
 NOTIFY pgrst, 'reload schema';
