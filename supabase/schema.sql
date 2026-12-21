@@ -2694,6 +2694,49 @@ BEGIN
   RETURN jsonb_build_object('grupo_liberado', v_grupo, 'cambio', true);
 END;
 $function$;
+CREATE OR REPLACE FUNCTION public.deshacer_retiro(p_tournament_id uuid, p_player_ids uuid[])
+ RETURNS integer
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+DECLARE
+  v_tstatus text;
+  v_unicos integer;
+  v_n integer;
+BEGIN
+  IF p_tournament_id IS NULL OR p_player_ids IS NULL OR cardinality(p_player_ids) = 0
+     OR array_position(p_player_ids, NULL) IS NOT NULL THEN
+    RAISE EXCEPTION 'deshacer_retiro: p_tournament_id y p_player_ids son obligatorios' USING ERRCODE = '22023';
+  END IF;
+  SELECT count(DISTINCT x) INTO v_unicos FROM unnest(p_player_ids) AS x;
+  IF v_unicos <> cardinality(p_player_ids) THEN
+    RAISE EXCEPTION 'deshacer_retiro: p_player_ids repetidos' USING ERRCODE = '22023';
+  END IF;
+
+  PERFORM pg_advisory_xact_lock(hashtextextended('grupos:' || p_tournament_id::text, 0));
+  SELECT t.status INTO v_tstatus FROM public.tournaments t WHERE t.id = p_tournament_id FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'deshacer_retiro: el torneo no existe' USING ERRCODE = 'P0002';
+  END IF;
+  IF v_tstatus IN ('closed', 'published', 'finished') THEN
+    RAISE EXCEPTION 'deshacer_retiro: el torneo está cerrado' USING ERRCODE = 'P0003', HINT = 'torneo_cerrado';
+  END IF;
+  PERFORM 1 FROM public.players p
+   WHERE p.tournament_id = p_tournament_id AND p.id = ANY (p_player_ids)
+   ORDER BY p.id FOR NO KEY UPDATE;
+
+  UPDATE public.players
+     SET status = 'approved', status_reason = NULL, status_changed_at = now()
+   WHERE tournament_id = p_tournament_id AND id = ANY (p_player_ids) AND status = 'withdrawn';
+  GET DIAGNOSTICS v_n = ROW_COUNT;
+  -- La pareja nunca queda a medias: si alguno no estaba en WD, el RAISE deshace también los que sí cambiaron.
+  IF v_n <> cardinality(p_player_ids) THEN
+    RAISE EXCEPTION 'deshacer_retiro: no todos están retirados' USING ERRCODE = 'P0003', HINT = 'estado_cambio';
+  END IF;
+  RETURN v_n;
+END;
+$function$;
 CREATE OR REPLACE FUNCTION public.deshacer_tarjeta_del_cruce(p_group_id uuid, p_ronda_id uuid)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -6889,6 +6932,7 @@ revoke all on function public.crear_grupo_del_cruce(uuid,text,integer) from publ
 revoke all on function public.delete_tournament(uuid) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.descartar_ronda_libre(text) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.deshacer_avance_llave(uuid) from public, anon, authenticated, service_role, postgres;
+revoke all on function public.deshacer_retiro(uuid,uuid[]) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.deshacer_tarjeta_del_cruce(uuid,uuid) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.editar_handicap_inscrito(uuid,numeric,numeric,boolean,numeric,jsonb,jsonb) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.editar_jugadores_skins(uuid,jsonb,jsonb) from public, anon, authenticated, service_role, postgres;
@@ -7311,6 +7355,8 @@ grant EXECUTE on function public.descartar_ronda_libre(text) to postgres;
 grant EXECUTE on function public.descartar_ronda_libre(text) to service_role;
 grant EXECUTE on function public.deshacer_avance_llave(uuid) to postgres;
 grant EXECUTE on function public.deshacer_avance_llave(uuid) to service_role;
+grant EXECUTE on function public.deshacer_retiro(uuid,uuid[]) to postgres;
+grant EXECUTE on function public.deshacer_retiro(uuid,uuid[]) to service_role;
 grant EXECUTE on function public.deshacer_tarjeta_del_cruce(uuid,uuid) to postgres;
 grant EXECUTE on function public.deshacer_tarjeta_del_cruce(uuid,uuid) to service_role;
 grant EXECUTE on function public.editar_handicap_inscrito(uuid,numeric,numeric,boolean,numeric,jsonb,jsonb) to postgres;
