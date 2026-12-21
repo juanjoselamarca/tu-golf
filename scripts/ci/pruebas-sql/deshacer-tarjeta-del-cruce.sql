@@ -108,7 +108,11 @@ BEGIN
      OR NOT EXISTS (SELECT 1 FROM pg_proc WHERE oid = 'public.deshacer_tarjeta_del_cruce(uuid,uuid)'::regprocedure AND 'search_path=""' = ANY (proconfig)) THEN
     RAISE EXCEPTION 'FALLA: deshacer_tarjeta_del_cruce no es SECURITY DEFINER con search_path fijo';
   END IF;
-  SELECT prosrc INTO v_src FROM pg_proc WHERE oid = 'public.deshacer_tarjeta_del_cruce(uuid,uuid)'::regprocedure;
+  -- Desde 20261221100000 es un envoltorio de soltar_tarjeta_del_cruce (el núcleo): el orden de candados se mira ahí.
+  IF (SELECT prosrc FROM pg_proc WHERE oid = 'public.deshacer_tarjeta_del_cruce(uuid,uuid)'::regprocedure) NOT LIKE '%soltar_tarjeta_del_cruce(p_group_id, p_ronda_id, true)%' THEN
+    RAISE EXCEPTION 'FALLA: deshacer_tarjeta_del_cruce no llama al núcleo con solo_incompleta';
+  END IF;
+  SELECT prosrc INTO v_src FROM pg_proc WHERE oid = 'public.soltar_tarjeta_del_cruce(uuid,uuid,boolean)'::regprocedure;
   IF NOT (strpos(v_src, 'PERFORM public.bloquear_llave(v_t)') > 0
           AND strpos(v_src, 'PERFORM public.bloquear_llave(v_t)') < strpos(v_src, '''grupos:''')
           AND strpos(v_src, 'PERFORM public.bloquear_llave(v_t)') < strpos(v_src, 'FOR UPDATE')) THEN

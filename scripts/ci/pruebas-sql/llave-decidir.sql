@@ -1,0 +1,305 @@
+-- Pruebas SQL de 20261221100000_llave_decidir (llaves de match play, PR 4b), con ROLES REALES, contra el Postgres
+-- desechable del check `esquema`.
+--
+-- Qué exige:
+--   · permisos: las cuatro funciones nuevas solo de service_role, SECURITY DEFINER con search_path fijo y
+--     `bloquear_llave` antes de todo FOR UPDATE; authenticated no las ejecuta (42501);
+--   · `tarjeta_jugada` (sobre `skins_ronda_empezada`): limpia = no; golpes, X, retiro, golpes tardíos, golpes de equipo
+--     o secuencia de juego = sí;
+--   · `adjudicar_desempate`: con la tarjeta en curso o con otra tarjeta, P0003 sin tocar nada; cerrada, fija el
+--     ganador con decisión 'desempate' y lo pone en el cruce siguiente;
+--   · `deshacer_decision_del_cruce`: con el cruce siguiente sin juego, saca al ganador y descarta el grupo y la
+--     tarjeta del siguiente; con juego en esa tarjeta, P0003 y nada cambia;
+--   · `adjudicar_por_retiro`: espera rival («espera-rival»), inscrito que compite («compite»), los dos retirados
+--     («los-dos»); 'walkover' sin juego en la tarjeta y 'retiro' con juego; el rival pasa al cruce siguiente;
+--   · `soltar_tarjeta_del_cruce` sin `solo_incompleta`: suelta una tarjeta completa y limpia; con golpes, «con-golpes»;
+--     `deshacer_tarjeta_del_cruce` (el envoltorio) sobre una completa: «resuelto».
+-- Todo corre en una transacción que termina en ROLLBACK.
+
+BEGIN;
+
+-- ── Datos (como postgres) ────────────────────────────────────────────────────────────────────────────────────
+-- Llave de 4: R1 pos 0 = J1 v J4 (grupo 1, tarjeta 1), R1 pos 1 = J2 v J3 (grupo 2, tarjeta 2), final vacía.
+-- Una segunda llave de 4 (torneo 2) para el retiro.
+INSERT INTO auth.users (id, email, raw_user_meta_data) VALUES
+  ('a4b00000-0000-4000-8000-000000000001', 'org-llave-decidir@prueba.test', '{"name":"Organizador"}');
+INSERT INTO auth.users (id, email, raw_user_meta_data)
+SELECT ('a4b00000-0000-4000-8000-0000000001' || t || n)::uuid, 'j' || t || n || '-llave-decidir@prueba.test', jsonb_build_object('name', 'Jugador ' || t || n)
+FROM generate_series(1, 2) t, generate_series(1, 4) n;
+
+INSERT INTO public.tournaments (id, name, slug, organizer_id, date_start, status, bracket_mode) VALUES
+  ('d4b00000-0000-4000-8000-000000000001', 'Llave decidir', 'llave-decidir-1', 'a4b00000-0000-4000-8000-000000000001', current_date, 'in_progress', 'single_elimination'),
+  ('d4b00000-0000-4000-8000-000000000002', 'Llave retiro', 'llave-decidir-2', 'a4b00000-0000-4000-8000-000000000001', current_date, 'in_progress', 'single_elimination');
+
+INSERT INTO public.players (id, tournament_id, player_name, handicap_at_registration, status, user_id)
+SELECT ('c4b00000-0000-4000-8000-0000000000' || t || n)::uuid, ('d4b00000-0000-4000-8000-00000000000' || t)::uuid,
+       'Jugador ' || t || n, n, 'approved', ('a4b00000-0000-4000-8000-0000000001' || t || n)::uuid
+FROM generate_series(1, 2) t, generate_series(1, 4) n;
+
+INSERT INTO public.rondas_libres (id, codigo, course_name, fecha, formato_juego, holes, estado)
+SELECT ('d4b10000-0000-4000-8000-0000000000' || t || n)::uuid, 'LD' || t || n, 'Cancha', current_date, 'match_play', 18, 'en_curso'
+FROM generate_series(1, 2) t, generate_series(1, 2) n;
+
+INSERT INTO public.ronda_libre_jugadores (id, ronda_id, nombre, handicap, scores)
+SELECT ('f4b10000-0000-4000-8000-000000000' || t || n || j)::uuid, ('d4b10000-0000-4000-8000-0000000000' || t || n)::uuid, 'J', 0, '{}'
+FROM generate_series(1, 2) t, generate_series(1, 2) n, generate_series(1, 2) j;
+
+INSERT INTO public.tournament_groups (id, tournament_id, name, ronda_libre_id)
+SELECT ('e4b00000-0000-4000-8000-0000000000' || t || n)::uuid, ('d4b00000-0000-4000-8000-00000000000' || t)::uuid, 'G' || n,
+       ('d4b10000-0000-4000-8000-0000000000' || t || n)::uuid
+FROM generate_series(1, 2) t, generate_series(1, 2) n;
+
+-- Grupo n de cada torneo: J(n) y J(5-n), cada uno enlazado a su fila.
+INSERT INTO public.tournament_group_players (group_id, player_id, jugador_ronda_id)
+SELECT ('e4b00000-0000-4000-8000-0000000000' || t || n)::uuid,
+       ('c4b00000-0000-4000-8000-0000000000' || t || CASE j WHEN 1 THEN n ELSE 5 - n END)::uuid,
+       ('f4b10000-0000-4000-8000-000000000' || t || n || j)::uuid
+FROM generate_series(1, 2) t, generate_series(1, 2) n, generate_series(1, 2) j;
+
+INSERT INTO public.tournament_bracket_matches (id, tournament_id, ronda, posicion, player_a_id, siembra_a, player_b_id, siembra_b, group_id)
+SELECT ('f4b00000-0000-4000-8000-0000000000' || t || p)::uuid, ('d4b00000-0000-4000-8000-00000000000' || t)::uuid, 1, p,
+       ('c4b00000-0000-4000-8000-0000000000' || t || (p + 1))::uuid, p + 1,
+       ('c4b00000-0000-4000-8000-0000000000' || t || (4 - p))::uuid, 4 - p,
+       ('e4b00000-0000-4000-8000-0000000000' || t || (p + 1))::uuid
+FROM generate_series(1, 2) t, generate_series(0, 1) p;
+INSERT INTO public.tournament_bracket_matches (id, tournament_id, ronda, posicion)
+SELECT ('f4b00000-0000-4000-8000-0000000000' || t || '9')::uuid, ('d4b00000-0000-4000-8000-00000000000' || t)::uuid, 2, 0
+FROM generate_series(1, 2) t;
+
+-- ── Permisos y forma ─────────────────────────────────────────────────────────────────────────────────────────
+DO $$
+DECLARE f text; v_src text;
+BEGIN
+  FOREACH f IN ARRAY ARRAY['public.soltar_tarjeta_del_cruce(uuid,uuid,boolean)', 'public.deshacer_decision_del_cruce(uuid)',
+                           'public.adjudicar_desempate(uuid,uuid,uuid,uuid)', 'public.adjudicar_por_retiro(uuid,uuid)'] LOOP
+    IF has_function_privilege('authenticated', f, 'EXECUTE') OR has_function_privilege('anon', f, 'EXECUTE')
+       OR NOT has_function_privilege('service_role', f, 'EXECUTE') THEN
+      RAISE EXCEPTION 'FALLA: % no es solo de service_role', f;
+    END IF;
+    IF NOT (SELECT prosecdef FROM pg_proc WHERE oid = f::regprocedure)
+       OR NOT EXISTS (SELECT 1 FROM pg_proc WHERE oid = f::regprocedure AND 'search_path=""' = ANY (proconfig)) THEN
+      RAISE EXCEPTION 'FALLA: % no es SECURITY DEFINER con search_path fijo', f;
+    END IF;
+    SELECT prosrc INTO v_src FROM pg_proc WHERE oid = f::regprocedure;
+    IF NOT (strpos(v_src, 'PERFORM public.bloquear_llave(v_t)') > 0
+            AND strpos(v_src, 'PERFORM public.bloquear_llave(v_t)') < COALESCE(NULLIF(strpos(v_src, 'FOR '), 0), 2147483647)
+            AND strpos(v_src, 'PERFORM public.bloquear_llave(v_t)') < COALESCE(NULLIF(strpos(v_src, '''grupos:'''), 0), 2147483647)) THEN
+      RAISE EXCEPTION 'FALLA: % no toma bloquear_llave antes que los otros candados', f;
+    END IF;
+  END LOOP;
+  RAISE NOTICE 'OK permisos: 4 funciones solo service_role, DEFINER, search_path fijo, bloquear_llave primero';
+END $$;
+
+SET LOCAL ROLE authenticated;
+SET LOCAL request.jwt.claims = '{"sub":"a4b00000-0000-4000-8000-000000000001","role":"authenticated"}';
+DO $$ BEGIN
+  PERFORM public.adjudicar_desempate('f4b00000-0000-4000-8000-000000000010', 'c4b00000-0000-4000-8000-000000000011',
+                                     'd4b10000-0000-4000-8000-000000000011', NULL);
+  RAISE EXCEPTION 'FALLA: authenticated adjudicó un desempate';
+EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'OK authenticated: adjudicar_desempate -> 42501';
+END $$;
+DO $$ BEGIN
+  PERFORM public.adjudicar_por_retiro('f4b00000-0000-4000-8000-000000000010', 'c4b00000-0000-4000-8000-000000000014');
+  RAISE EXCEPTION 'FALLA: authenticated adjudicó un retiro';
+EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'OK authenticated: adjudicar_por_retiro -> 42501';
+END $$;
+DO $$ BEGIN
+  PERFORM public.deshacer_decision_del_cruce('f4b00000-0000-4000-8000-000000000010');
+  RAISE EXCEPTION 'FALLA: authenticated deshizo una decisión';
+EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'OK authenticated: deshacer_decision_del_cruce -> 42501';
+END $$;
+RESET ROLE;
+
+-- ── tarjeta_jugada ───────────────────────────────────────────────────────────────────────────────────────────
+DO $$
+DECLARE caso text[];
+BEGIN
+  IF public.tarjeta_jugada('d4b10000-0000-4000-8000-000000000011') THEN
+    RAISE EXCEPTION 'FALLA: una tarjeta limpia figura jugada';
+  END IF;
+  FOREACH caso SLICE 1 IN ARRAY ARRAY[
+    ['un golpe', $q$UPDATE public.ronda_libre_jugadores SET scores = '{"1":4}' WHERE id = 'f4b10000-0000-4000-8000-000000000111'$q$],
+    ['una X', $q$UPDATE public.ronda_libre_jugadores SET fuera_del_hoyo = '{"1":true}' WHERE id = 'f4b10000-0000-4000-8000-000000000111'$q$],
+    ['un retiro', $q$INSERT INTO public.ronda_libre_retiros (ronda_id, jugador_id, desde_hoyo) VALUES ('d4b10000-0000-4000-8000-000000000011', 'f4b10000-0000-4000-8000-000000000111', 5)$q$],
+    ['un golpe tardío', $q$INSERT INTO public.ronda_libre_golpes_tardios (ronda_id, jugador_id, hoyo, golpes, de_user_id) VALUES ('d4b10000-0000-4000-8000-000000000011', 'f4b10000-0000-4000-8000-000000000111', 1, 4, 'a4b00000-0000-4000-8000-000000000001')$q$],
+    ['golpes de equipo', $q$INSERT INTO public.ronda_equipos (ronda_id, nombre, scores) VALUES ('d4b10000-0000-4000-8000-000000000011', 'Equipo', '{"1":4}')$q$],
+    ['la marca del primer golpe', $q$INSERT INTO public.ronda_libre_primer_golpe (ronda_id) VALUES ('d4b10000-0000-4000-8000-000000000011')$q$]
+  ] LOOP
+    BEGIN
+      EXECUTE caso[2];
+      IF NOT public.tarjeta_jugada('d4b10000-0000-4000-8000-000000000011') THEN
+        RAISE EXCEPTION 'FALLA: con % la tarjeta no figura jugada', caso[1];
+      END IF;
+      RAISE EXCEPTION 'deshacer el caso' USING ERRCODE = 'P0001';
+    EXCEPTION WHEN SQLSTATE 'P0001' THEN
+      IF SQLERRM <> 'deshacer el caso' THEN RAISE; END IF;
+      RAISE NOTICE 'OK tarjeta_jugada con %', caso[1];
+    END;
+  END LOOP;
+END $$;
+
+-- ── Como service_role ────────────────────────────────────────────────────────────────────────────────────────
+SET LOCAL ROLE service_role;
+
+-- Desempate (D1).
+DO $$
+DECLARE v jsonb;
+BEGIN
+  BEGIN
+    PERFORM public.adjudicar_desempate('f4b00000-0000-4000-8000-000000000010', 'c4b00000-0000-4000-8000-000000000011',
+                                       'd4b10000-0000-4000-8000-000000000011', NULL);
+    RAISE EXCEPTION 'FALLA: desempate con la tarjeta en curso';
+  EXCEPTION WHEN SQLSTATE 'P0003' THEN RAISE NOTICE 'OK desempate con la tarjeta en curso -> P0003';
+  END;
+  UPDATE public.rondas_libres SET estado = 'finalizada' WHERE id = 'd4b10000-0000-4000-8000-000000000011';
+  BEGIN
+    PERFORM public.adjudicar_desempate('f4b00000-0000-4000-8000-000000000010', 'c4b00000-0000-4000-8000-000000000011',
+                                       'd4b10000-0000-4000-8000-000000000012', NULL);
+    RAISE EXCEPTION 'FALLA: desempate con la tarjeta de otro cruce';
+  EXCEPTION WHEN SQLSTATE 'P0003' THEN RAISE NOTICE 'OK desempate con otra tarjeta -> P0003';
+  END;
+  IF EXISTS (SELECT 1 FROM public.tournament_bracket_matches WHERE id = 'f4b00000-0000-4000-8000-000000000010' AND ganador_player_id IS NOT NULL) THEN
+    RAISE EXCEPTION 'FALLA: un desempate rechazado dejó ganador';
+  END IF;
+  v := public.adjudicar_desempate('f4b00000-0000-4000-8000-000000000010', 'c4b00000-0000-4000-8000-000000000011',
+                                  'd4b10000-0000-4000-8000-000000000011', 'a4b00000-0000-4000-8000-000000000001');
+  IF NOT EXISTS (SELECT 1 FROM public.tournament_bracket_matches WHERE id = 'f4b00000-0000-4000-8000-000000000010'
+                  AND ganador_player_id = 'c4b00000-0000-4000-8000-000000000011' AND decision = 'desempate'
+                  AND decidido_por = 'a4b00000-0000-4000-8000-000000000001')
+     OR NOT EXISTS (SELECT 1 FROM public.tournament_bracket_matches WHERE id = 'f4b00000-0000-4000-8000-000000000019'
+                     AND player_a_id = 'c4b00000-0000-4000-8000-000000000011' AND siembra_a = 1) THEN
+    RAISE EXCEPTION 'FALLA: el desempate no fijó el ganador ni lo puso en la final (%)', v;
+  END IF;
+  RAISE NOTICE 'OK desempate con la tarjeta cerrada: ganador, decisión y final';
+END $$;
+
+-- Deshacer la decisión: el otro cruce avanza, la final se completa y recibe grupo y tarjeta (limpia).
+DO $$
+DECLARE v jsonb; g uuid;
+BEGIN
+  PERFORM public.avanzar_llave('f4b00000-0000-4000-8000-000000000011', 'c4b00000-0000-4000-8000-000000000012', 'jugado', '2&1', NULL);
+  v := public.crear_grupo_del_cruce('f4b00000-0000-4000-8000-000000000019', 'Final', 9);
+  g := (v->>'group_id')::uuid;
+  INSERT INTO public.rondas_libres (id, codigo, course_name, fecha, formato_juego, holes, estado)
+  VALUES ('d4b10000-0000-4000-8000-000000000019', 'LD19', 'Cancha', current_date, 'match_play', 18, 'en_curso');
+  INSERT INTO public.ronda_libre_jugadores (id, ronda_id, nombre, handicap, scores)
+  VALUES ('f4b10000-0000-4000-8000-000000000191', 'd4b10000-0000-4000-8000-000000000019', 'J', 0, '{}');
+  UPDATE public.tournament_groups SET ronda_libre_id = 'd4b10000-0000-4000-8000-000000000019' WHERE id = g;
+
+  -- Con un golpe en la tarjeta de la final: P0003 y nada cambia.
+  UPDATE public.ronda_libre_jugadores SET scores = '{"1":5}' WHERE id = 'f4b10000-0000-4000-8000-000000000191';
+  BEGIN
+    PERFORM public.deshacer_decision_del_cruce('f4b00000-0000-4000-8000-000000000010');
+    RAISE EXCEPTION 'FALLA: deshizo con la final ya jugada';
+  EXCEPTION WHEN SQLSTATE 'P0003' THEN RAISE NOTICE 'OK deshacer con la final jugada -> P0003';
+  END;
+  IF NOT EXISTS (SELECT 1 FROM public.tournament_bracket_matches WHERE id = 'f4b00000-0000-4000-8000-000000000019' AND group_id = g)
+     OR NOT EXISTS (SELECT 1 FROM public.rondas_libres WHERE id = 'd4b10000-0000-4000-8000-000000000019') THEN
+    RAISE EXCEPTION 'FALLA: un deshacer rechazado tocó la final';
+  END IF;
+
+  -- Sin juego: saca al ganador y descarta grupo y tarjeta de la final.
+  UPDATE public.ronda_libre_jugadores SET scores = '{}' WHERE id = 'f4b10000-0000-4000-8000-000000000191';
+  v := public.deshacer_decision_del_cruce('f4b00000-0000-4000-8000-000000000010');
+  IF NOT (v->>'cambio')::boolean OR (v->>'grupo_descartado')::uuid IS DISTINCT FROM g THEN
+    RAISE EXCEPTION 'FALLA: deshacer no informó el grupo descartado (%)', v;
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.tournament_groups WHERE id = g)
+     OR EXISTS (SELECT 1 FROM public.rondas_libres WHERE id = 'd4b10000-0000-4000-8000-000000000019')
+     OR NOT EXISTS (SELECT 1 FROM public.tournament_bracket_matches WHERE id = 'f4b00000-0000-4000-8000-000000000019'
+                     AND player_a_id IS NULL AND siembra_a IS NULL AND group_id IS NULL AND player_b_id = 'c4b00000-0000-4000-8000-000000000012')
+     OR NOT EXISTS (SELECT 1 FROM public.tournament_bracket_matches WHERE id = 'f4b00000-0000-4000-8000-000000000010'
+                     AND ganador_player_id IS NULL AND decision IS NULL) THEN
+    RAISE EXCEPTION 'FALLA: deshacer no dejó la llave como antes de la decisión';
+  END IF;
+  RAISE NOTICE 'OK deshacer la decisión: descarta grupo y tarjeta de la final y vacía su lado';
+  v := public.deshacer_decision_del_cruce('f4b00000-0000-4000-8000-000000000010');
+  IF (v->>'cambio')::boolean THEN RAISE EXCEPTION 'FALLA: deshacer dos veces cambió algo'; END IF;
+  RAISE NOTICE 'OK deshacer sin decisión -> sin cambio';
+END $$;
+
+-- Retiro (torneo 2): J1 v J4 (tarjeta 21 limpia), J2 v J3 (tarjeta 22 con un golpe).
+DO $$
+DECLARE v jsonb;
+BEGIN
+  v := public.adjudicar_por_retiro('f4b00000-0000-4000-8000-000000000020', 'c4b00000-0000-4000-8000-000000000024');
+  IF (v->>'adjudicado')::boolean OR v->>'motivo' IS DISTINCT FROM 'compite' THEN
+    RAISE EXCEPTION 'FALLA: adjudicó el cruce de alguien que compite (%)', v;
+  END IF;
+  RAISE NOTICE 'OK retiro de quien compite -> compite';
+
+  UPDATE public.players SET status = 'withdrawn' WHERE id = 'c4b00000-0000-4000-8000-000000000024';
+  v := public.adjudicar_por_retiro('f4b00000-0000-4000-8000-000000000020', 'c4b00000-0000-4000-8000-000000000024');
+  IF NOT (v->>'adjudicado')::boolean OR v->>'decision' IS DISTINCT FROM 'walkover'
+     OR NOT EXISTS (SELECT 1 FROM public.tournament_bracket_matches WHERE id = 'f4b00000-0000-4000-8000-000000000020'
+                     AND ganador_player_id = 'c4b00000-0000-4000-8000-000000000021' AND decision = 'walkover')
+     OR NOT EXISTS (SELECT 1 FROM public.tournament_bracket_matches WHERE id = 'f4b00000-0000-4000-8000-000000000029'
+                     AND player_a_id = 'c4b00000-0000-4000-8000-000000000021') THEN
+    RAISE EXCEPTION 'FALLA: WD sin juego no dio walkover al rival (%)', v;
+  END IF;
+  RAISE NOTICE 'OK WD sin juego -> walkover y el rival pasa';
+
+  -- J1 se retira esperando rival en la final: no se adjudica.
+  UPDATE public.players SET status = 'withdrawn' WHERE id = 'c4b00000-0000-4000-8000-000000000021';
+  v := public.adjudicar_por_retiro('f4b00000-0000-4000-8000-000000000029', 'c4b00000-0000-4000-8000-000000000021');
+  IF (v->>'adjudicado')::boolean OR v->>'motivo' IS DISTINCT FROM 'espera-rival'
+     OR EXISTS (SELECT 1 FROM public.tournament_bracket_matches WHERE id = 'f4b00000-0000-4000-8000-000000000029' AND ganador_player_id IS NOT NULL) THEN
+    RAISE EXCEPTION 'FALLA: adjudicó el WD de quien espera rival (%)', v;
+  END IF;
+  RAISE NOTICE 'OK WD esperando rival -> espera-rival';
+
+  -- J3 se retira con un golpe ya anotado: retiro, J2 pasa a la final.
+  UPDATE public.ronda_libre_jugadores SET scores = '{"1":4}' WHERE id = 'f4b10000-0000-4000-8000-000000000221';
+  UPDATE public.players SET status = 'disqualified' WHERE id = 'c4b00000-0000-4000-8000-000000000023';
+  v := public.adjudicar_por_retiro('f4b00000-0000-4000-8000-000000000021', 'c4b00000-0000-4000-8000-000000000023');
+  IF NOT (v->>'adjudicado')::boolean OR v->>'decision' IS DISTINCT FROM 'retiro'
+     OR NOT EXISTS (SELECT 1 FROM public.tournament_bracket_matches WHERE id = 'f4b00000-0000-4000-8000-000000000029'
+                     AND player_a_id = 'c4b00000-0000-4000-8000-000000000021' AND player_b_id = 'c4b00000-0000-4000-8000-000000000022') THEN
+    RAISE EXCEPTION 'FALLA: retiro con juego no dio retiro al rival (%)', v;
+  END IF;
+  RAISE NOTICE 'OK retiro con juego -> retiro y el rival pasa';
+  v := public.adjudicar_por_retiro('f4b00000-0000-4000-8000-000000000021', 'c4b00000-0000-4000-8000-000000000023');
+  IF (v->>'adjudicado')::boolean OR v->>'motivo' IS DISTINCT FROM 'decidido' THEN
+    RAISE EXCEPTION 'FALLA: el segundo retiro no fue no-op (%)', v;
+  END IF;
+  RAISE NOTICE 'OK retiro repetido -> decidido';
+
+  -- Final: J1 retirado (esperaba) y ahora J2 también: los dos, lo decide el comité.
+  UPDATE public.players SET status = 'withdrawn' WHERE id = 'c4b00000-0000-4000-8000-000000000022';
+  v := public.adjudicar_por_retiro('f4b00000-0000-4000-8000-000000000029', 'c4b00000-0000-4000-8000-000000000021');
+  IF (v->>'adjudicado')::boolean OR v->>'motivo' IS DISTINCT FROM 'los-dos' THEN
+    RAISE EXCEPTION 'FALLA: adjudicó un cruce con los dos retirados (%)', v;
+  END IF;
+  RAISE NOTICE 'OK cruce desierto -> los-dos (comité)';
+END $$;
+
+-- Soltar una tarjeta completa (la tabla de SI falló tras armarla).
+DO $$
+DECLARE v jsonb;
+BEGIN
+  v := public.deshacer_tarjeta_del_cruce('e4b00000-0000-4000-8000-000000000012', 'd4b10000-0000-4000-8000-000000000012');
+  IF (v->>'deshecho')::boolean OR v->>'motivo' IS DISTINCT FROM 'resuelto' THEN
+    RAISE EXCEPTION 'FALLA: el envoltorio soltó una tarjeta completa (%)', v;
+  END IF;
+  RAISE NOTICE 'OK deshacer_tarjeta_del_cruce sobre una completa -> resuelto';
+  -- El cruce 11 ya tiene ganador: se suelta la del grupo 2 del torneo 1 reabriendo su cruce primero no hace falta, la
+  -- función mira la tarjeta y el grupo, no el cruce.
+  UPDATE public.ronda_libre_jugadores SET scores = '{"1":4}' WHERE id = 'f4b10000-0000-4000-8000-000000000121';
+  v := public.soltar_tarjeta_del_cruce('e4b00000-0000-4000-8000-000000000012', 'd4b10000-0000-4000-8000-000000000012', false);
+  IF (v->>'deshecho')::boolean OR v->>'motivo' IS DISTINCT FROM 'con-golpes' THEN
+    RAISE EXCEPTION 'FALLA: soltó una tarjeta completa con golpes (%)', v;
+  END IF;
+  RAISE NOTICE 'OK soltar completa con golpes -> con-golpes';
+  UPDATE public.ronda_libre_jugadores SET scores = '{}' WHERE id = 'f4b10000-0000-4000-8000-000000000121';
+  v := public.soltar_tarjeta_del_cruce('e4b00000-0000-4000-8000-000000000012', 'd4b10000-0000-4000-8000-000000000012', false);
+  IF NOT (v->>'deshecho')::boolean
+     OR EXISTS (SELECT 1 FROM public.rondas_libres WHERE id = 'd4b10000-0000-4000-8000-000000000012')
+     OR EXISTS (SELECT 1 FROM public.tournament_group_players WHERE group_id = 'e4b00000-0000-4000-8000-000000000012' AND jugador_ronda_id IS NOT NULL)
+     OR EXISTS (SELECT 1 FROM public.tournament_groups WHERE id = 'e4b00000-0000-4000-8000-000000000012' AND ronda_libre_id IS NOT NULL) THEN
+    RAISE EXCEPTION 'FALLA: no soltó la tarjeta completa y limpia (%)', v;
+  END IF;
+  RAISE NOTICE 'OK soltar completa y limpia -> deshecho, grupo sin enlaces';
+END $$;
+
+RESET ROLE;
+ROLLBACK;
