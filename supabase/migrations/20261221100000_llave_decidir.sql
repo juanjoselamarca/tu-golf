@@ -183,9 +183,10 @@ REVOKE ALL ON FUNCTION public.deshacer_decision_del_cruce(uuid) FROM PUBLIC, ano
 GRANT EXECUTE ON FUNCTION public.deshacer_decision_del_cruce(uuid) TO service_role;
 
 -- ── 4. Decidir sobre la tarjeta cerrada: desempate (D1) y confirmar ───────────────────────────────────────────
--- La huella de lo que el motor lee de una tarjeta: la fila de la tarjeta (tees, hcp_pct, tabla de SI, estado…) y las
--- de sus jugadores (golpes, hándicap, tee; `updated_at` cambia con cada escritura). Una tarjeta reabierta, corregida y
--- vuelta a cerrar cambia de huella. Los datos de la cancha no entran: corregir una tarjeta no los toca.
+-- La huella de lo que el motor lee de una tarjeta: la fila de la tarjeta (tees, hcp_pct, tabla de SI, estado…) y, de
+-- sus jugadores, las columnas que el motor usa (golpes, hándicap, tee, quién es) más `updated_at` (cambia con cada
+-- escritura). Por columna, nunca la fila entera: la de ronda_libre_jugadores lleva perfil_sugerido_id. Una tarjeta
+-- reabierta, corregida y vuelta a cerrar cambia de huella. Los datos de la cancha no entran: corregir no los toca.
 CREATE OR REPLACE FUNCTION public.huella_de_la_tarjeta(p_ronda_id uuid)
 RETURNS text
 LANGUAGE sql
@@ -195,7 +196,7 @@ AS $$
   SELECT pg_catalog.md5(
            COALESCE((SELECT to_jsonb(r)::text FROM public.rondas_libres r WHERE r.id = p_ronda_id), '')
            || '|' ||
-           COALESCE((SELECT jsonb_agg(to_jsonb(j) ORDER BY j.id)::text FROM public.ronda_libre_jugadores j WHERE j.ronda_id = p_ronda_id), ''));
+           COALESCE((SELECT jsonb_agg(jsonb_build_array(j.id, j.user_id, j.pending_user_id, j.handicap, j.handicap_de_inscripcion, j.tees, j.scores, j.fuera_del_hoyo, j.updated_at) ORDER BY j.id)::text FROM public.ronda_libre_jugadores j WHERE j.ronda_id = p_ronda_id), ''));
 $$;
 REVOKE ALL ON FUNCTION public.huella_de_la_tarjeta(uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.huella_de_la_tarjeta(uuid) TO service_role;
