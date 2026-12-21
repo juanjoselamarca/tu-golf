@@ -13,6 +13,10 @@
 --   · `cruce_siguiente_en_juego`: true con la tarjeta del siguiente jugada, false sin juego y en la final;
 --   · `deshacer_decision_del_cruce`: con el cruce siguiente sin juego, saca al ganador y descarta el grupo y la
 --     tarjeta del siguiente; con juego en esa tarjeta, P0003 y nada cambia (y lo comprueba junto al borrado);
+--   · `adjudicacion_automatica_en_contra` (la regla de 7 y 8): IMMUTABLE, search_path fijo, sin EXECUTE para ningún
+--     rol del cliente (ni service_role); verdadera solo con walkover/retiro sin `decidido_por` ganado por otro;
+--   · `deshacer_retiro` en la llave sin grupo: vuelve quien espera rival o perdió por walkover/retiro automático; no
+--     vuelve quien perdió por el comité, quien ganó por walkover automático ni quien no está en la llave;
 --   · `deshacer_adjudicacion_por_retiro`: deshace el walkover automático de quien volvió a competir; con el jugador
 --     todavía retirado («retirado»), una adjudicación del comité («comite») o el siguiente decidido (P0003), nada cambia;
 --   · `adjudicar_por_retiro`: espera rival («espera-rival»), inscrito que compite («compite»), los dos retirados
@@ -111,6 +115,40 @@ BEGIN
     RAISE EXCEPTION 'FALLA: deshacer_decision_del_cruce no bloquea y mira el juego de la tarjeta antes de borrarla';
   END IF;
   RAISE NOTICE 'OK lectores solo service_role; deshacer_decision_del_cruce mira el juego antes de borrar';
+END $$;
+
+-- La regla compartida por deshacer_adjudicacion_por_retiro y deshacer_retiro (como postgres: ningún rol del cliente la
+-- ejecuta; la llaman funciones SECURITY DEFINER).
+DO $$
+DECLARE
+  f   constant text := 'public.adjudicacion_automatica_en_contra(text,uuid,uuid,uuid)';
+  yo  constant uuid := 'c4b00000-0000-4000-8000-0000000000a1';
+  otro constant uuid := 'c4b00000-0000-4000-8000-0000000000a2';
+  org constant uuid := 'a4b00000-0000-4000-8000-000000000001';
+  caso record;
+BEGIN
+  IF has_function_privilege('authenticated', f, 'EXECUTE') OR has_function_privilege('anon', f, 'EXECUTE')
+     OR has_function_privilege('service_role', f, 'EXECUTE')
+     OR (SELECT provolatile FROM pg_proc WHERE oid = f::regprocedure) <> 'i'
+     OR NOT EXISTS (SELECT 1 FROM pg_proc WHERE oid = f::regprocedure AND 'search_path=""' = ANY (proconfig)) THEN
+    RAISE EXCEPTION 'FALLA: % no es IMMUTABLE, privada y con search_path fijo', f;
+  END IF;
+  FOR caso IN SELECT * FROM (VALUES
+      ('walkover'::text, NULL::uuid, otro, true,  'walkover automático ganado por otro'),
+      ('retiro',         NULL,       otro, true,  'retiro automático ganado por otro'),
+      ('walkover',       org,        otro, false, 'walkover del comité'),
+      ('retiro',         org,        otro, false, 'retiro del comité'),
+      ('walkover',       NULL,       yo,   false, 'walkover automático ganado por él'),
+      ('jugado',         NULL,       otro, false, 'jugado'),
+      ('desempate',      NULL,       otro, false, 'desempate'),
+      ('bye',            NULL,       otro, false, 'bye'),
+      (NULL,             NULL,       NULL, false, 'sin decidir'),
+      ('walkover',       NULL,       NULL, false, 'walkover sin ganador')) AS x(decision, por, ganador, esperado, nombre) LOOP
+    IF public.adjudicacion_automatica_en_contra(caso.decision, caso.por, caso.ganador, yo) IS DISTINCT FROM caso.esperado THEN
+      RAISE EXCEPTION 'FALLA: adjudicacion_automatica_en_contra con % no dio %', caso.nombre, caso.esperado;
+    END IF;
+  END LOOP;
+  RAISE NOTICE 'OK adjudicacion_automatica_en_contra: privada, IMMUTABLE; solo walkover/retiro automático ganado por otro';
 END $$;
 
 SET LOCAL ROLE authenticated;
@@ -678,6 +716,32 @@ BEGIN
     RAISE EXCEPTION 'FALLA: no devolvió a competir a quien perdió por un walkover automático';
   END IF;
   RAISE NOTICE 'OK deshacer_retiro de quien perdió por walkover automático (sin grupo) -> aprobado';
+END $$;
+-- El GANADOR del walkover automático (J45: sin otro cruce ni grupo), retirado después, no vuelve por la llave: la
+-- adjudicación no fue en su contra.
+RESET ROLE;
+UPDATE public.players SET status = 'withdrawn' WHERE id = 'c4b00000-0000-4000-8000-000000000045';
+SET LOCAL ROLE service_role;
+DO $$ BEGIN
+  PERFORM public.deshacer_retiro('d4b00000-0000-4000-8000-000000000004', ARRAY['c4b00000-0000-4000-8000-000000000045']::uuid[], NULL);
+  RAISE EXCEPTION 'FALLA: devolvió a competir al ganador del walkover automático sin grupo ni otro cruce';
+EXCEPTION WHEN SQLSTATE 'P0003' THEN
+  IF SQLERRM NOT LIKE '%tarjeta de un grupo%' THEN RAISE; END IF;
+  RAISE NOTICE 'OK deshacer_retiro del ganador del walkover automático (sin grupo ni otro cruce) -> sin_tarjeta';
+END $$;
+-- Lo mismo que J44 con un retiro AUTOMÁTICO (decision 'retiro': se jugó con la tarjeta): vuelve.
+RESET ROLE;
+UPDATE public.tournament_bracket_matches SET decision = 'retiro' WHERE id = 'f4b00000-0000-4000-8000-000000000042';
+UPDATE public.players SET status = 'withdrawn' WHERE id = 'c4b00000-0000-4000-8000-000000000044';
+SET LOCAL ROLE service_role;
+DO $$
+DECLARE n integer;
+BEGIN
+  n := public.deshacer_retiro('d4b00000-0000-4000-8000-000000000004', ARRAY['c4b00000-0000-4000-8000-000000000044']::uuid[], NULL);
+  IF n <> 1 OR (SELECT status FROM public.players WHERE id = 'c4b00000-0000-4000-8000-000000000044') IS DISTINCT FROM 'approved' THEN
+    RAISE EXCEPTION 'FALLA: no devolvió a competir a quien perdió por un retiro automático';
+  END IF;
+  RAISE NOTICE 'OK deshacer_retiro de quien perdió por retiro automático (sin grupo) -> aprobado';
 END $$;
 
 RESET ROLE;

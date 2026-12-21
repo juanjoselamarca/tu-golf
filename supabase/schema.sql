@@ -1227,6 +1227,15 @@ BEGIN
                               CASE WHEN p_decision = 'jugado' THEN p_resultado END, p_por);
 END;
 $function$;
+CREATE OR REPLACE FUNCTION public.adjudicacion_automatica_en_contra(p_decision text, p_decidido_por uuid, p_ganador uuid, p_jugador uuid)
+ RETURNS boolean
+ LANGUAGE sql
+ IMMUTABLE
+ SET search_path TO ''
+AS $function$
+  SELECT COALESCE(p_decision IN ('walkover', 'retiro') AND p_decidido_por IS NULL
+                  AND p_ganador IS NOT NULL AND p_ganador <> p_jugador, false);
+$function$;
 CREATE OR REPLACE FUNCTION public.aprobar_en_juego_guard()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -2843,12 +2852,10 @@ BEGIN
   IF p_jugador IS DISTINCT FROM v_m.player_a_id AND p_jugador IS DISTINCT FROM v_m.player_b_id THEN
     RAISE EXCEPTION 'deshacer_adjudicacion_por_retiro: el jugador no juega este cruce' USING ERRCODE = '22023';
   END IF;
-  IF v_m.ganador_player_id IS NULL OR v_m.ganador_player_id = p_jugador
-     OR v_m.decision IS NULL OR v_m.decision NOT IN ('walkover', 'retiro') THEN
-    RETURN jsonb_build_object('cambio', false, 'grupo_descartado', NULL, 'motivo', 'sin-adjudicacion');
-  END IF;
-  IF v_m.decidido_por IS NOT NULL THEN
-    RETURN jsonb_build_object('cambio', false, 'grupo_descartado', NULL, 'motivo', 'comite');
+  IF NOT public.adjudicacion_automatica_en_contra(v_m.decision, v_m.decidido_por, v_m.ganador_player_id, p_jugador) THEN
+    -- Lo decidió el comité («comite»: no se toca) o no lo perdió por un retiro automático («sin-adjudicacion»).
+    RETURN jsonb_build_object('cambio', false, 'grupo_descartado', NULL,
+                              'motivo', CASE WHEN v_m.decidido_por IS NOT NULL THEN 'comite' ELSE 'sin-adjudicacion' END);
   END IF;
   SELECT status INTO v_status FROM public.players WHERE id = p_jugador FOR SHARE;
   IF v_status IS DISTINCT FROM 'approved' THEN
@@ -2999,7 +3006,7 @@ BEGIN
     IF v_en_grupo THEN
       -- Al menos una fila válida por jugador (puede estar en dos grupos: la llave). En la llave, también vale un cruce
       -- suyo sin ganador (el bye que espera rival nunca tuvo grupo: su tarjeta nace cuando el rival exista) o uno que
-      -- perdió por la adjudicación automática de su retiro (walkover/retiro sin decidido_por: la ruta la deshace
+      -- perdió por la adjudicación automática de su retiro (`adjudicacion_automatica_en_contra`: la ruta la deshace
       -- después). Sin candado de la llave: tomarlo aquí invertiría su orden (llave → grupos).
       IF (SELECT count(DISTINCT x.player_id) FROM (
             SELECT gp.player_id
@@ -3014,8 +3021,8 @@ BEGIN
                             WHERE b.tournament_id = p_tournament_id
                               AND m.player_id IN (b.player_a_id, b.player_b_id)
                               AND (b.ganador_player_id IS NULL
-                                   OR (b.ganador_player_id <> m.player_id AND b.decision IN ('walkover', 'retiro')
-                                       AND b.decidido_por IS NULL)))
+                                   OR public.adjudicacion_automatica_en_contra(
+                                        b.decision, b.decidido_por, b.ganador_player_id, m.player_id)))
           ) x) <> v_n THEN
         RAISE EXCEPTION 'deshacer_retiro: alguno no tiene su fila en la tarjeta de un grupo'
           USING ERRCODE = 'P0003', HINT = 'sin_tarjeta';
@@ -7331,6 +7338,7 @@ revoke all on sequence public."external_priors_course_norms_id_seq" from public,
 revoke all on sequence public."external_priors_handicap_dist_id_seq" from public, anon, authenticated, service_role, postgres;
 revoke all on sequence public."pattern_observations_id_seq" from public, anon, authenticated, service_role, postgres;
 revoke all on function public.add_tournament_member(uuid,uuid,text) from public, anon, authenticated, service_role, postgres;
+revoke all on function public.adjudicacion_automatica_en_contra(text,uuid,uuid,uuid) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.adjudicar_con_la_tarjeta(uuid,uuid,text,text,uuid,text,uuid) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.adjudicar_por_retiro(uuid,uuid) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.aprobar_en_juego_guard() from public, anon, authenticated, service_role, postgres;
@@ -7733,6 +7741,7 @@ grant SELECT ("es_capitanes", "id", "name", "ronda_libre_id", "sort_order", "tee
 grant EXECUTE on function public.add_tournament_member(uuid,uuid,text) to authenticated;
 grant EXECUTE on function public.add_tournament_member(uuid,uuid,text) to postgres;
 grant EXECUTE on function public.add_tournament_member(uuid,uuid,text) to service_role;
+grant EXECUTE on function public.adjudicacion_automatica_en_contra(text,uuid,uuid,uuid) to postgres;
 grant EXECUTE on function public.adjudicar_con_la_tarjeta(uuid,uuid,text,text,uuid,text,uuid) to postgres;
 grant EXECUTE on function public.adjudicar_con_la_tarjeta(uuid,uuid,text,text,uuid,text,uuid) to service_role;
 grant EXECUTE on function public.adjudicar_por_retiro(uuid,uuid) to postgres;

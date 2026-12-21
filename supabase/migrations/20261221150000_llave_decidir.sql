@@ -23,9 +23,10 @@
 --      tarjeta (`tarjeta_jugada`), 'walkover' si no. Quien espera rival no se adjudica (`espera-rival`).
 --   6. `completar_enlace_del_cruce(grupo, tarjeta)`: una tarjeta de cruce que se cerró con un jugador sin enlace (armado
 --      cortado y después jugado) se completa, nunca se borra; solo si la fila de cada uno no es ambigua.
---   7. `deshacer_adjudicacion_por_retiro(cruce, jugador)`: deshacer «Se retiró» deshace la adjudicación AUTOMÁTICA que
---      ese retiro produjo (walkover o retiro sin `decidido_por`), solo si el jugador volvió a competir. Lo del comité
---      no se toca.
+--   7. `adjudicacion_automatica_en_contra(decision, decidido_por, ganador, jugador)`: LA regla de «perdió el cruce por
+--      la adjudicación automática de su retiro» (walkover o retiro sin `decidido_por`, ganado por otro). La usan 7 y 8.
+--      `deshacer_adjudicacion_por_retiro(cruce, jugador)`: deshacer «Se retiró» deshace esa adjudicación AUTOMÁTICA,
+--      solo si el jugador volvió a competir. Lo del comité no se toca.
 --   8. `deshacer_retiro` (20261221130000) acepta, con la tarjeta vigente en un grupo, a quien no tiene fila de grupo
 --      pero sigue vivo en la llave (cruce sin ganador: el bye que espera rival) o perdió por la adjudicación automática
 --      de su retiro. El resto, idéntico.
@@ -438,6 +439,24 @@ GRANT EXECUTE ON FUNCTION public.completar_enlace_del_cruce(uuid, uuid) TO servi
 -- (`adjudicar_por_retiro`: walkover o retiro, sin `decidido_por`) y ya está aprobado, bajo candado, se deshace
 -- (`deshacer_decision_del_cruce`: P0003 si el cruce siguiente ya se jugó o está decidido). Lo que decidió el comité
 -- (`decidido_por`) no se toca: «comite». Devuelve lo de `deshacer_decision_del_cruce` o {cambio: false, motivo}.
+--
+-- ¿`p_jugador` perdió este cruce por la adjudicación AUTOMÁTICA de su retiro? Walkover o retiro que dio
+-- `adjudicar_por_retiro` (sin `decidido_por`) y lo ganó otro. FUENTE ÚNICA en SQL: la usan
+-- `deshacer_adjudicacion_por_retiro` y `deshacer_retiro` (§8). Su espejo en TS es `adjudicacionAutomaticaEnContra`
+-- (src/golf/torneo/llave.ts): la misma regla; si cambia una, cambia la otra. Solo la llaman funciones SECURITY DEFINER
+-- (corren como su dueño): ningún rol del cliente la ejecuta.
+CREATE OR REPLACE FUNCTION public.adjudicacion_automatica_en_contra(
+  p_decision text, p_decidido_por uuid, p_ganador uuid, p_jugador uuid)
+RETURNS boolean
+LANGUAGE sql
+IMMUTABLE
+SET search_path = ''
+AS $$
+  SELECT COALESCE(p_decision IN ('walkover', 'retiro') AND p_decidido_por IS NULL
+                  AND p_ganador IS NOT NULL AND p_ganador <> p_jugador, false);
+$$;
+REVOKE ALL ON FUNCTION public.adjudicacion_automatica_en_contra(text, uuid, uuid, uuid) FROM PUBLIC, anon, authenticated, service_role;
+
 CREATE OR REPLACE FUNCTION public.deshacer_adjudicacion_por_retiro(p_match_id uuid, p_jugador uuid)
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -464,12 +483,10 @@ BEGIN
   IF p_jugador IS DISTINCT FROM v_m.player_a_id AND p_jugador IS DISTINCT FROM v_m.player_b_id THEN
     RAISE EXCEPTION 'deshacer_adjudicacion_por_retiro: el jugador no juega este cruce' USING ERRCODE = '22023';
   END IF;
-  IF v_m.ganador_player_id IS NULL OR v_m.ganador_player_id = p_jugador
-     OR v_m.decision IS NULL OR v_m.decision NOT IN ('walkover', 'retiro') THEN
-    RETURN jsonb_build_object('cambio', false, 'grupo_descartado', NULL, 'motivo', 'sin-adjudicacion');
-  END IF;
-  IF v_m.decidido_por IS NOT NULL THEN
-    RETURN jsonb_build_object('cambio', false, 'grupo_descartado', NULL, 'motivo', 'comite');
+  IF NOT public.adjudicacion_automatica_en_contra(v_m.decision, v_m.decidido_por, v_m.ganador_player_id, p_jugador) THEN
+    -- Lo decidió el comité («comite»: no se toca) o no lo perdió por un retiro automático («sin-adjudicacion»).
+    RETURN jsonb_build_object('cambio', false, 'grupo_descartado', NULL,
+                              'motivo', CASE WHEN v_m.decidido_por IS NOT NULL THEN 'comite' ELSE 'sin-adjudicacion' END);
   END IF;
   SELECT status INTO v_status FROM public.players WHERE id = p_jugador FOR SHARE;
   IF v_status IS DISTINCT FROM 'approved' THEN
@@ -557,7 +574,7 @@ BEGIN
     IF v_en_grupo THEN
       -- Al menos una fila válida por jugador (puede estar en dos grupos: la llave). En la llave, también vale un cruce
       -- suyo sin ganador (el bye que espera rival nunca tuvo grupo: su tarjeta nace cuando el rival exista) o uno que
-      -- perdió por la adjudicación automática de su retiro (walkover/retiro sin decidido_por: la ruta la deshace
+      -- perdió por la adjudicación automática de su retiro (`adjudicacion_automatica_en_contra`: la ruta la deshace
       -- después). Sin candado de la llave: tomarlo aquí invertiría su orden (llave → grupos).
       IF (SELECT count(DISTINCT x.player_id) FROM (
             SELECT gp.player_id
@@ -572,8 +589,8 @@ BEGIN
                             WHERE b.tournament_id = p_tournament_id
                               AND m.player_id IN (b.player_a_id, b.player_b_id)
                               AND (b.ganador_player_id IS NULL
-                                   OR (b.ganador_player_id <> m.player_id AND b.decision IN ('walkover', 'retiro')
-                                       AND b.decidido_por IS NULL)))
+                                   OR public.adjudicacion_automatica_en_contra(
+                                        b.decision, b.decidido_por, b.ganador_player_id, m.player_id)))
           ) x) <> v_n THEN
         RAISE EXCEPTION 'deshacer_retiro: alguno no tiene su fila en la tarjeta de un grupo'
           USING ERRCODE = 'P0003', HINT = 'sin_tarjeta';
