@@ -21,7 +21,7 @@ vi.mock('./llave-reconciliar', () => ({
   rpcDeLaLlave: (llamar: () => unknown) => llamar(),
 }))
 
-import { decidirCruce, deshacerAdjudicacionesPorRetiro, deshacerLaDecisionAlReabrir, MENSAJES_DECIDIR } from './llave-decidir'
+import { decidirCruce, deshacerAdjudicacionesPorRetiro, siguienteEnJuegoAntesDeReabrir, deshacerLaDecisionAlReabrir, MENSAJES_DECIDIR } from './llave-decidir'
 import { captureError } from '@/lib/error-tracking'
 import { resultadoDeLaTarjeta } from './llave-reconciliar'
 import { leerCrucesDeLaLlave } from './llave'
@@ -365,5 +365,30 @@ describe('deshacerAdjudicacionesPorRetiro (deshacer «Se retiró»)', () => {
 
   it('la pareja: cada uno por separado', async () => {
     expect(await deshacerAdjudicacionesPorRetiro(svc, 't1', [A, B])).toEqual({ deshechas: 1, alComite: 0 })
+  })
+})
+
+describe('siguienteEnJuegoAntesDeReabrir (pre-chequeo de «Reabrir tarjeta»)', () => {
+  it('jugado o desempate con ganador → pregunta a cruce_siguiente_en_juego', async () => {
+    for (const decision of ['jugado', 'desempate']) {
+      rpcLlave.mockReset().mockResolvedValueOnce({ data: true, error: null })
+      expect(await siguienteEnJuegoAntesDeReabrir(svc, { id: 'm0', ganador_player_id: A, decision })).toBe(true)
+      expect(rpcLlave).toHaveBeenCalledWith('cruce_siguiente_en_juego', { p_match_id: 'm0' })
+    }
+    rpcLlave.mockReset().mockResolvedValueOnce({ data: false, error: null })
+    expect(await siguienteEnJuegoAntesDeReabrir(svc, { id: 'm0', ganador_player_id: A, decision: 'jugado' })).toBe(false)
+  })
+
+  it('sin cruce, sin ganador, walkover o retiro → false sin consultar', async () => {
+    rpcLlave.mockReset()
+    for (const c of [null, { id: 'm0', ganador_player_id: null, decision: null }, { id: 'm0', ganador_player_id: A, decision: 'walkover' }, { id: 'm0', ganador_player_id: A, decision: 'retiro' }]) {
+      expect(await siguienteEnJuegoAntesDeReabrir(svc, c)).toBe(false)
+    }
+    expect(rpcLlave).not.toHaveBeenCalled()
+  })
+
+  it('la base falla → lanza', async () => {
+    rpcLlave.mockReset().mockResolvedValueOnce({ data: null, error: { message: 'caída' } })
+    await expect(siguienteEnJuegoAntesDeReabrir(svc, { id: 'm0', ganador_player_id: A, decision: 'jugado' })).rejects.toThrow('caída')
   })
 })

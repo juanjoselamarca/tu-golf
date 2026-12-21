@@ -164,6 +164,18 @@ export const CRUCE_DEL_GRUPO_EMBED = 'tournament_bracket_matches(id, ganador_pla
  * el resultado corregido. Quien llama ya reabrió la tarjeta (así ninguna reconciliación la ve cerrada sin ganador y la
  * vuelve a avanzar con el resultado viejo) y la vuelve a cerrar si esto responde 'siguiente-jugado'. Lanza si la base falla.
  */
+/**
+ * Antes de reabrir la tarjeta de un cruce ya decidido por ella: ¿el match siguiente ya está decidido o tiene una
+ * tarjeta jugada (`cruce_siguiente_en_juego`)? Entonces la tarjeta no se toca: la corrección la decide el comité. Es el
+ * pre-chequeo; `deshacer_decision_del_cruce` lo vuelve a mirar bajo candado (la carrera). Lanza si la base falla.
+ */
+export async function siguienteEnJuegoAntesDeReabrir(svc: SupabaseClient, cruce: CruceDelGrupo | null): Promise<boolean> {
+  if (!cruce?.ganador_player_id || !decisionAtadaALaTarjeta(cruce.decision)) return false
+  const { data, error } = await rpcDeLaLlave(() => svc.rpc('cruce_siguiente_en_juego', { p_match_id: cruce.id }))
+  if (error) throw new Error(error.message ?? 'cruce_siguiente_en_juego falló')
+  return data === true
+}
+
 export async function deshacerLaDecisionAlReabrir(
   svc: SupabaseClient,
   cruce: CruceDelGrupo | null,

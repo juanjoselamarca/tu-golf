@@ -6,8 +6,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { after } from 'next/server'
 import { avanzarLlaveTrasCerrarTarjetas } from './llave-reconciliar'
-import { CRUCE_DEL_GRUPO_EMBED, deshacerLaDecisionAlReabrir, type CruceDelGrupo } from './llave-decidir'
-import { esTablaAusente } from '@/lib/data/pg-errors'
+import { CRUCE_DEL_GRUPO_EMBED, deshacerLaDecisionAlReabrir, siguienteEnJuegoAntesDeReabrir, type CruceDelGrupo } from './llave-decidir'
+import { esBaseSinLlave } from './llave-reconciliar'
 import { start } from 'workflow/api'
 import { captureError } from '@/lib/error-tracking'
 import { pushRoundUpdate } from '@/lib/push/round-update'
@@ -221,8 +221,14 @@ async function leerGrupoParaReabrir(supabase: SupabaseClient, tournamentId: stri
     .eq('tournament_id', tournamentId)
     .maybeSingle()
   const con = await leer(`ronda_libre_id, ${CRUCE_DEL_GRUPO_EMBED}`)
-  const sinLlave = con.error && (con.error.code === 'PGRST200' || esTablaAusente(con.error))
+  const sinLlave = con.error && esBaseSinLlave(con.error, { grupoId })
   return sinLlave ? leer('ronda_libre_id') : con
+}
+
+type GrupoParaReabrir = { ronda_libre_id: string | null; tournament_bracket_matches?: CruceDelGrupo | CruceDelGrupo[] | null } | null
+const cruceDelGrupo = (fila: GrupoParaReabrir): CruceDelGrupo | null => {
+  const cruces = fila?.tournament_bracket_matches
+  return (Array.isArray(cruces) ? cruces[0] : cruces) ?? null
 }
 
 /**
@@ -237,11 +243,11 @@ export async function reabrirTarjetaDelGrupo(
 ): Promise<ResultadoReabrirTarjeta> {
   const { data: grupo, error: gErr } = await leerGrupoParaReabrir(supabase, tournamentId, grupoId)
   if (gErr) throw new Error(gErr.message)
-  const fila = grupo as unknown as { ronda_libre_id: string | null; tournament_bracket_matches?: CruceDelGrupo | CruceDelGrupo[] | null } | null
+  const fila = grupo as unknown as GrupoParaReabrir
   const rondaId = fila?.ronda_libre_id ?? null
   if (!rondaId) return 'sin_tarjeta'
-  const cruces = fila?.tournament_bracket_matches
-  const cruce = (Array.isArray(cruces) ? cruces[0] : cruces) ?? null
+  // Llave: si el resultado de esta tarjeta ya llevó a un match que se decidió o se empezó a jugar, ni se reabre.
+  if (await siguienteEnJuegoAntesDeReabrir(supabase, cruceDelGrupo(fila))) return 'siguiente_jugado'
   const volverACerrar = async () => {
     const { error: vErr } = await supabase
       .from('rondas_libres')
@@ -266,9 +272,17 @@ export async function reabrirTarjetaDelGrupo(
       await volverACerrar()
       return 'torneo_cerrado'
     }
-    // Llave de match play: el resultado que esta tarjeta decidió se deshace (si el siguiente no se jugó todavía).
+    // Llave de match play: el resultado que esta tarjeta decidió se deshace (si el siguiente no se jugó todavía). El
+    // cruce se relee DESPUÉS de reabrir: lo leído antes pudo cambiar (una reconciliación que avanzó en el medio). Solo
+    // si el grupo tiene cruce: un torneo sin llave no hace ni una consulta más.
     let decision: Awaited<ReturnType<typeof deshacerLaDecisionAlReabrir>>
     try {
+      let cruce = cruceDelGrupo(fila)
+      if (cruce) {
+        const { data: releido, error: lErr } = await leerGrupoParaReabrir(supabase, tournamentId, grupoId)
+        if (lErr) throw new Error(lErr.message)
+        cruce = cruceDelGrupo(releido as unknown as GrupoParaReabrir)
+      }
       decision = await deshacerLaDecisionAlReabrir(supabase, cruce)
     } catch (e) {
       await volverACerrar()
