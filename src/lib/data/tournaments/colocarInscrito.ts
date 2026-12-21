@@ -29,9 +29,7 @@ import {
   miembrosQueCompiten,
   motivoParaNoColocar,
   politicaDeColocar,
-  tamanoDeEquipoConfigurado,
   tarjetaTieneAnotaciones,
-  type TamanoDeEquipoEnJuego,
   type CodigoMotivoColocar,
   type GrupoEnJuego,
   type OperacionEnJuego,
@@ -47,7 +45,7 @@ import { handicapsDeEquipoDelGrupo, isProducerTeamFormat } from './teamRounds'
 import type { TorneoParaEditar } from './editarHandicapInscrito'
 import { teeDeLaTarjetaDeTorneo, type ContextoTeesDelTorneo } from '@/golf/ronda-libre/tee-de-la-tarjeta-de-torneo'
 import { contextoTeesDelTorneo } from './tabla-si-del-match'
-import { trioDelDestino, type ConteoDelTrio } from './trio-en-juego'
+import { tamanoDelEquipoEnJuego, trioDelDestino, type ConteoDelTrio } from './trio-en-juego'
 import { leerModoDeLlave, tieneLlaveArmada } from './llave'
 import { esJugadorEnLaLlave, MENSAJE_GRUPOS_DE_LA_LLAVE, MENSAJE_JUGADOR_EN_LA_LLAVE_EN_JUEGO } from './llave-errores'
 
@@ -144,10 +142,7 @@ export function planDeColocar(args: {
   const formato = resolveFormatoJuego(torneo)
   const handicap = leerHandicapDeEquipo(torneo.team_config)
   // El tope del destino es el del panel y el del inicio (`maxJugadoresDelGrupo`): el tamaño del torneo o el trío.
-  const tamano: TamanoDeEquipoEnJuego = {
-    tamano: tamanoDeEquipoConfigurado(torneo.team_config),
-    trio: args.trio && lectura.destino ? { handicap, handicapComite: lectura.destino.handicapComite ?? null, ...args.trio } : null,
-  }
+  const tamano = tamanoDelEquipoEnJuego(torneo.team_config, lectura.destino, args.trio ?? null)
   const politica = politicaDeColocar(formato, tamano)
   if (!politica) return rechazo('formato-desconocido')
   // Respuesta rápida de lo que la RPC exige bajo lock.

@@ -9,10 +9,16 @@ import { captureError } from '@/lib/error-tracking'
 import { INSCRITO_APROBADO_STATUS } from '@/golf/tournament-status'
 import { FINALIZADO_STATUSES } from '@/golf/tournament-live-status'
 import { anotaLasTarjetasDeLosInscritos } from '@/lib/data/tournaments/anotador-del-inscrito'
+import { leerTopeDelEquipoAlVolver } from '@/lib/data/tournaments/tope-del-equipo-al-volver'
+import { esFuncionInexistente } from '@/lib/data/funcion-inexistente'
+import { mensajeDeMotivo } from '@/golf/torneo/gestion-en-juego'
 
 // ═══════════════════════════════════════════════════════════
 // WITHDRAW / DISQUALIFY / REINSTATE PLAYER
 // ═══════════════════════════════════════════════════════════
+
+const ESTADO_CAMBIO_RECIEN = 'El estado de un jugador cambió recién. Recarga la tarjeta y revisa.'
+const TORNEO_CERRADO = 'No se puede modificar jugadores de un torneo cerrado'
 
 type CambioDeEstado = 'withdrawn' | 'disqualified' | 'reinstate'
 
@@ -36,7 +42,7 @@ function idsDelCuerpo(body: Record<string, unknown>): string[] | null {
  *   compitiendo (`approved`): un DQ no se convierte en WD ni se re-escribe el WD que puso el organizador (409).
  * - DQ (disqualified): solo organizador.
  * - Deshacer el WD (reinstate): el organizador o el anotador de la tarjeta, NUNCA el propio jugador por ser él (si no,
- *   revertiría el WD del organizador o volvería sin pasar por el cupo). Exige que todos estén en WD (409 si no).
+ *   revertiría el WD del organizador o volvería sin pasar por el tope del equipo). Exige que todos estén en WD (409 si no).
  */
 async function setPlayerStatus(
   svc: Svc, userId: string, tournamentId: string,
@@ -77,7 +83,7 @@ async function setPlayerStatus(
 
   // Torneo terminado (cerrado, publicado o finalizado): el resultado es definitivo; nadie cambia un estado.
   if (FINALIZADO_STATUSES.has(tournamentStatus)) {
-    return NextResponse.json({ error: 'No se puede modificar jugadores de un torneo cerrado' }, { status: 409 })
+    return NextResponse.json({ error: TORNEO_CERRADO }, { status: 409 })
   }
   if (cambio === 'reinstate' && !jugadores.every(j => j.status === 'withdrawn')) {
     return NextResponse.json({ error: 'Solo se puede deshacer el retiro de quien está retirado' }, { status: 409 })
@@ -86,27 +92,76 @@ async function setPlayerStatus(
     return NextResponse.json({ error: 'Este jugador ya no está compitiendo' }, { status: 409 })
   }
 
-  const cambios = cambio === 'reinstate'
-    ? { status: INSCRITO_APROBADO_STATUS, status_reason: null, status_changed_at: new Date().toISOString() }
-    : { status: cambio, status_reason: typeof reason === 'string' ? reason : null, status_changed_at: new Date().toISOString() }
+  if (cambio === 'reinstate') return deshacerRetiro(svc, tournamentId, ids)
+
+  const cambios = { status: cambio, status_reason: typeof reason === 'string' ? reason : null, status_changed_at: new Date().toISOString() }
   let update = svc.from('players').update(cambios).in('id', ids).eq('tournament_id', tournamentId)
   // Guard en la escritura, no solo en la lectura (Fable D2 v2): si el organizador cambia el estado entre ambas
-  // (p. ej. un DQ), el UPDATE no lo pisa. Deshacer solo saca del WD; el anotador solo retira a quien compite.
-  const estadoEsperado = cambio === 'reinstate' ? 'withdrawn'
-    : cambio === 'withdrawn' && !isOrganizer ? INSCRITO_APROBADO_STATUS
-    : null
+  // (p. ej. un DQ), el UPDATE no lo pisa. El anotador solo retira a quien compite.
+  const estadoEsperado = cambio === 'withdrawn' && !isOrganizer ? INSCRITO_APROBADO_STATUS : null
   if (estadoEsperado) update = update.eq('status', estadoEsperado)
   const { data: cambiadas, error } = await update.select('id')
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   // Pareja a medias: si alguien cambió de estado en el intertanto, no se responde éxito por un cambio parcial.
   if (estadoEsperado && (cambiadas?.length ?? 0) < ids.length) {
-    return NextResponse.json(
-      { error: 'El estado de un jugador cambió recién. Recarga la tarjeta y revisa.' }, { status: 409 },
-    )
+    return NextResponse.json({ error: ESTADO_CAMBIO_RECIEN }, { status: 409 })
   }
 
-  return NextResponse.json({ success: true, status: cambio === 'reinstate' ? INSCRITO_APROBADO_STATUS : cambio })
+  return NextResponse.json({ success: true, status: cambio })
+}
+
+/** Hint de P0003 de `deshacer_retiro` → mensaje del 409. Uno desconocido (RPC más nueva) → «cambió recién». */
+const MENSAJE_DESHACER: Record<string, string> = {
+  torneo_cerrado: TORNEO_CERRADO,
+  estado_cambio: ESTADO_CAMBIO_RECIEN,
+  sin_tarjeta: 'Ya no tiene tarjeta en juego, así que no se puede reincorporar.',
+  equipo_lleno: mensajeDeMotivo('equipo-lleno'),
+}
+
+/**
+ * WD → approved por la RPC `deshacer_retiro` (20261221130000), antes y después del inicio: un solo camino. Con el
+ * torneo en juego el trigger `aprobar_en_juego` corta el UPDATE directo de service_role (era un 500 y el anotador
+ * reintentaba sin fin); la RPC queda exenta, y en juego exige que haya tenido tarjeta (cerrada o no: no la escribe; si
+ * lo retiraron entre rondas, la RPC le crea la de la ronda en juego) y lugar en el equipo (el mismo predicado que colocar). El cupo del torneo no se mira: ya ocupaba su lugar. Todo o nada: si
+ * algo no se cumple, no escribe y responde P0003 → 409 con el motivo.
+ *
+ * Orden de despliegue: el código llega a prod antes que la migración (`migraciones-prod` se aprueba después de
+ * promover). Sin la RPC (`esFuncionInexistente`) se usa el UPDATE directo de antes: igual que hoy antes del inicio,
+ * y en juego el trigger lo sigue cortando (el 500 que ya existía).
+ */
+async function deshacerRetiro(svc: Svc, tournamentId: string, ids: string[]): Promise<NextResponse> {
+  let tope: number | null
+  try {
+    tope = await leerTopeDelEquipoAlVolver(svc, tournamentId, ids)
+  } catch (e) {
+    void captureError(e, { context: 'game-engine.deshacer-retiro-tope', level: 'error', meta: { tournamentId } })
+    return NextResponse.json({ error: 'No pudimos verificar el equipo. Intenta de nuevo.' }, { status: 503 })
+  }
+  const { error } = await svc.rpc('deshacer_retiro', { p_tournament_id: tournamentId, p_player_ids: ids, p_tope_equipo: tope })
+  if (esFuncionInexistente(error)) {
+    void captureError(error, { context: 'game-engine.deshacer-retiro-sin-rpc', level: 'warning', meta: { tournamentId } })
+    return deshacerSinRpc(svc, tournamentId, ids)
+  }
+  if (error) {
+    if (error.code === 'P0003') {
+      return NextResponse.json({ error: MENSAJE_DESHACER[error.hint ?? ''] ?? ESTADO_CAMBIO_RECIEN }, { status: 409 })
+    }
+    void captureError(error, { context: 'game-engine.deshacer-retiro', level: 'error', meta: { tournamentId } })
+    return NextResponse.json({ error: error.message }, { status: 500 })
+  }
+  return NextResponse.json({ success: true, status: INSCRITO_APROBADO_STATUS })
+}
+
+/** El camino de antes de la RPC (solo mientras la migración no esté aplicada): UPDATE con guard en la escritura. */
+async function deshacerSinRpc(svc: Svc, tournamentId: string, ids: string[]): Promise<NextResponse> {
+  const { data: cambiadas, error } = await svc.from('players')
+    .update({ status: INSCRITO_APROBADO_STATUS, status_reason: null, status_changed_at: new Date().toISOString() })
+    .in('id', ids).eq('tournament_id', tournamentId).eq('status', 'withdrawn')
+    .select('id')
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if ((cambiadas?.length ?? 0) < ids.length) return NextResponse.json({ error: ESTADO_CAMBIO_RECIEN }, { status: 409 })
+  return NextResponse.json({ success: true, status: INSCRITO_APROBADO_STATUS })
 }
 
 export async function withdrawPlayer(

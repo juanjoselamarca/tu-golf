@@ -2058,7 +2058,7 @@ BEGIN
       v_sale_f := CASE WHEN v_jrid IS NULL THEN 0 ELSE 1 END;  -- sin aprobar, o WD/DQ sin fila
       IF p_grupo_destino IS NOT NULL THEN
         v_quedan := v_d_miembros + 1;
-        IF v_quedan > v_max THEN
+        IF public.equipo_excede_su_tope(p_grupo_destino, 1, v_max) THEN
           RETURN jsonb_build_object('ok', false, 'motivo', 'equipo-lleno', 'ofrece_retirar', false);
         END IF;
         -- `equipoAlPie` por conteos y, en mejor bola, `estadoDelEquipoMejorBola` sobre la tarjeta real: un hoyo con
@@ -2102,8 +2102,7 @@ BEGIN
   -- D12: colocar a un sin aprobar lo aprueba. Ocupa cupo como un alta (`enroll_player`, "bloquear + ampliar"):
   -- sobre el cupo no entra; el organizador amplía max_players. Falla cerrado.
   IF v_op <> 'borrar' AND v_estado = 'sin-aprobar' THEN
-    IF v_max_players IS NOT NULL AND v_max_players > 0
-       AND (SELECT count(*) FROM public.players p WHERE p.tournament_id = p_tournament_id AND p.status = 'approved') >= v_max_players THEN
+    IF public.cupo_del_torneo_excedido(p_tournament_id, 1) THEN
       RETURN jsonb_build_object('ok', false, 'motivo', 'cupo-lleno', 'ofrece_retirar', false);
     END IF;
   END IF;
@@ -2496,6 +2495,18 @@ BEGIN
   RETURN jsonb_build_object('group_id', v_id, 'creado', true);
 END;
 $function$;
+CREATE OR REPLACE FUNCTION public.cupo_del_torneo_excedido(p_tournament_id uuid, p_entran integer)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE
+ SET search_path TO ''
+AS $function$
+  SELECT COALESCE((
+    SELECT t.max_players IS NOT NULL AND t.max_players > 0
+           AND (SELECT count(*) FROM public.players p WHERE p.tournament_id = t.id AND p.status = 'approved')
+               + p_entran > t.max_players
+      FROM public.tournaments t WHERE t.id = p_tournament_id), false);
+$function$;
 CREATE OR REPLACE FUNCTION public.delete_tournament(p_tournament_id uuid)
  RETURNS uuid[]
  LANGUAGE plpgsql
@@ -2692,6 +2703,146 @@ BEGIN
      SET ganador_player_id = NULL, decision = NULL, resultado = NULL, decidido_at = NULL, decidido_por = NULL
    WHERE id = p_match_id;
   RETURN jsonb_build_object('grupo_liberado', v_grupo, 'cambio', true);
+END;
+$function$;
+CREATE OR REPLACE FUNCTION public.deshacer_retiro(p_tournament_id uuid, p_player_ids uuid[], p_tope_equipo integer DEFAULT NULL::integer)
+ RETURNS integer
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+DECLARE
+  v_n          integer := cardinality(p_player_ids);
+  v_tstatus    text;
+  v_en_juego   boolean;
+  v_por_grupos boolean := false;
+  v_en_grupo   boolean := false;   -- la tarjeta vigente es la del grupo (ronda 1 de un torneo por grupos)
+  v_cards      uuid[] := '{}';
+  v_vigente    integer;
+  v_sin_vig    uuid[] := '{}';   -- ids sin tarjeta de la ronda vigente (pero con una anterior): se les crea
+  v_r          jsonb;
+  v_id         uuid;
+  v_grupo      record;
+BEGIN
+  IF p_tournament_id IS NULL OR p_player_ids IS NULL OR cardinality(p_player_ids) = 0
+     OR array_position(p_player_ids, NULL) IS NOT NULL OR (p_tope_equipo IS NOT NULL AND p_tope_equipo < 1) THEN
+    RAISE EXCEPTION 'deshacer_retiro: p_tournament_id y p_player_ids son obligatorios' USING ERRCODE = '22023';
+  END IF;
+  IF (SELECT count(DISTINCT x) FROM unnest(p_player_ids) AS x) <> v_n THEN
+    RAISE EXCEPTION 'deshacer_retiro: p_player_ids repetidos' USING ERRCODE = '22023';
+  END IF;
+
+  -- ── Locks 1-2: torneo ─────────────────────────────────────────────────────────────────────────────────────
+  PERFORM pg_advisory_xact_lock(hashtextextended('grupos:' || p_tournament_id::text, 0));
+  SELECT t.status INTO v_tstatus FROM public.tournaments t WHERE t.id = p_tournament_id FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'deshacer_retiro: el torneo no existe' USING ERRCODE = 'P0002';
+  END IF;
+  IF v_tstatus IN ('closed', 'published', 'finished') THEN
+    RAISE EXCEPTION 'deshacer_retiro: el torneo está cerrado' USING ERRCODE = 'P0003', HINT = 'torneo_cerrado';
+  END IF;
+  v_en_juego := COALESCE(public.torneo_con_grupos_fijos(p_tournament_id), false);
+
+  -- ── Lock 3: las tarjetas de grupo de los ids (en juego, ronda 1 de un torneo que se anota por grupos) ─────
+  -- tournament_group_players no cambia en juego fuera de colocar (triggers grupos_fijos_*), que espera el advisory.
+  IF v_en_juego THEN
+    v_por_grupos := EXISTS (SELECT 1 FROM public.tournament_groups g
+                             WHERE g.tournament_id = p_tournament_id AND g.ronda_libre_id IS NOT NULL);
+    -- Ronda vigente = la mayor con tarjetas (startNextRound); sin tarjetas, la 1. round_number null = 1.
+    SELECT COALESCE(max(COALESCE(r.round_number, 1)), 1) INTO v_vigente
+      FROM public.rounds r WHERE r.tournament_id = p_tournament_id;
+    -- Las tarjetas de grupo son de la ronda 1: desde la 2 la vigente es su fila de `rounds`.
+    v_en_grupo := v_por_grupos AND v_vigente = 1;
+    IF v_en_grupo THEN
+      v_cards := ARRAY(SELECT DISTINCT g.ronda_libre_id
+                         FROM public.tournament_group_players gp
+                         JOIN public.tournament_groups g ON g.id = gp.group_id AND g.tournament_id = p_tournament_id
+                        WHERE gp.player_id = ANY (p_player_ids) AND g.ronda_libre_id IS NOT NULL);
+      PERFORM 1 FROM public.rondas_libres rl WHERE rl.id = ANY (v_cards) ORDER BY rl.id FOR NO KEY UPDATE;
+    END IF;
+  END IF;
+
+  -- ── Lock 4: players ───────────────────────────────────────────────────────────────────────────────────────
+  PERFORM 1 FROM public.players p
+   WHERE p.tournament_id = p_tournament_id AND p.id = ANY (p_player_ids)
+   ORDER BY p.id FOR NO KEY UPDATE;
+  IF (SELECT count(*) FROM public.players p
+       WHERE p.tournament_id = p_tournament_id AND p.id = ANY (p_player_ids) AND p.status = 'withdrawn') <> v_n THEN
+    RAISE EXCEPTION 'deshacer_retiro: no todos están retirados' USING ERRCODE = 'P0003', HINT = 'estado_cambio';
+  END IF;
+
+  IF v_en_juego THEN
+    -- ── Su tarjeta vigente ──────────────────────────────────────────────────────────────────────────────────
+    IF v_en_grupo THEN
+      -- Al menos una fila válida por jugador (puede estar en dos grupos: la llave).
+      IF (SELECT count(DISTINCT gp.player_id)
+            FROM public.tournament_group_players gp
+            JOIN public.tournament_groups g ON g.id = gp.group_id AND g.tournament_id = p_tournament_id
+            JOIN public.ronda_libre_jugadores j ON j.id = gp.jugador_ronda_id AND j.ronda_id = g.ronda_libre_id
+           WHERE gp.player_id = ANY (p_player_ids)) <> v_n THEN
+        RAISE EXCEPTION 'deshacer_retiro: alguno no tiene su fila en la tarjeta de un grupo'
+          USING ERRCODE = 'P0003', HINT = 'sin_tarjeta';
+      END IF;
+    ELSE
+      -- Torneo por grupos desde la ronda 2: antes que su `rounds`, que siga en un grupo del torneo con su fila. El WD
+      -- que D13 soltó del grupo (foursome) conserva su `rounds` de la 1, y asegurar_tarjeta_vigente le daría la
+      -- vigente sin pasar por colocar.
+      IF v_por_grupos AND (SELECT count(DISTINCT gp.player_id)
+                             FROM public.tournament_group_players gp
+                             JOIN public.tournament_groups g ON g.id = gp.group_id AND g.tournament_id = p_tournament_id
+                            WHERE gp.player_id = ANY (p_player_ids) AND gp.jugador_ronda_id IS NOT NULL) <> v_n THEN
+        RAISE EXCEPTION 'deshacer_retiro: alguno ya no está en un grupo del torneo'
+          USING ERRCODE = 'P0003', HINT = 'sin_tarjeta';
+      END IF;
+      PERFORM 1 FROM public.rounds r
+       WHERE r.tournament_id = p_tournament_id AND r.player_id = ANY (p_player_ids)
+         AND COALESCE(r.round_number, 1) = v_vigente
+       ORDER BY r.id FOR UPDATE;
+      -- Una tarjeta en alguna ronda hasta la vigente: quien nunca tuvo tarjeta no vuelve.
+      IF (SELECT count(DISTINCT r.player_id) FROM public.rounds r
+           WHERE r.tournament_id = p_tournament_id AND r.player_id = ANY (p_player_ids)
+             AND COALESCE(r.round_number, 1) <= v_vigente) <> v_n THEN
+        RAISE EXCEPTION 'deshacer_retiro: alguno nunca tuvo tarjeta en este torneo'
+          USING ERRCODE = 'P0003', HINT = 'sin_tarjeta';
+      END IF;
+      -- Los que no tienen la de la vigente (retirados entre rondas): se les crea después del UPDATE.
+      v_sin_vig := ARRAY(SELECT x FROM unnest(p_player_ids) AS x
+                          WHERE NOT EXISTS (SELECT 1 FROM public.rounds r
+                                             WHERE r.tournament_id = p_tournament_id AND r.player_id = x
+                                               AND COALESCE(r.round_number, 1) = v_vigente)
+                          ORDER BY x);
+    END IF;
+
+    -- ── Tope del equipo: el mismo predicado que colocar (el cupo del torneo no se mira; ver arriba) ─────────
+    IF v_por_grupos AND p_tope_equipo IS NOT NULL THEN
+      FOR v_grupo IN
+        SELECT gp.group_id, count(*)::integer AS entran
+          FROM public.tournament_group_players gp
+          JOIN public.tournament_groups g ON g.id = gp.group_id AND g.tournament_id = p_tournament_id
+         WHERE gp.player_id = ANY (p_player_ids) GROUP BY gp.group_id
+      LOOP
+        IF public.equipo_excede_su_tope(v_grupo.group_id, v_grupo.entran, p_tope_equipo) THEN
+          RAISE EXCEPTION 'deshacer_retiro: el equipo ya está completo' USING ERRCODE = 'P0003', HINT = 'equipo_lleno';
+        END IF;
+      END LOOP;
+    END IF;
+  END IF;
+
+  UPDATE public.players
+     SET status = 'approved', status_reason = NULL, status_changed_at = now()
+   WHERE tournament_id = p_tournament_id AND id = ANY (p_player_ids) AND status = 'withdrawn';
+
+  -- Tarjeta de la ronda vigente para quien volvió sin ella (misma transacción: todo o nada).
+  FOREACH v_id IN ARRAY v_sin_vig LOOP
+    v_r := public.asegurar_tarjeta_vigente(p_tournament_id, v_id);
+    IF (v_r->>'ok')::boolean IS DISTINCT FROM true AND v_r->>'reason' IS DISTINCT FROM 'round_not_in_play' THEN
+      -- Inalcanzable con los locks de arriba (aprobado recién, torneo abierto); si pasa, no vuelve sin tarjeta. Solo el
+      -- motivo (un código fijo) va al detalle, nunca el jsonb.
+      RAISE EXCEPTION 'deshacer_retiro: no se pudo dar la tarjeta de la ronda vigente'
+        USING ERRCODE = 'P0003', HINT = 'sin_tarjeta', DETAIL = COALESCE(v_r->>'reason', 'sin motivo');
+    END IF;
+  END LOOP;
+  RETURN v_n;
 END;
 $function$;
 CREATE OR REPLACE FUNCTION public.deshacer_tarjeta_del_cruce(p_group_id uuid, p_ronda_id uuid)
@@ -3141,6 +3292,15 @@ BEGIN
 
   RETURN jsonb_build_object('ok', true, 'player_id', v_player_id);
 END;
+$function$;
+CREATE OR REPLACE FUNCTION public.equipo_excede_su_tope(p_group_id uuid, p_entran integer, p_max integer)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE
+ SET search_path TO ''
+AS $function$
+  SELECT (SELECT count(*) FROM public.tournament_group_players gp JOIN public.players p ON p.id = gp.player_id
+           WHERE gp.group_id = p_group_id AND p.status = 'approved') + p_entran > p_max;
 $function$;
 CREATE OR REPLACE FUNCTION public.es_tabla_stableford_valida(t jsonb)
  RETURNS boolean
@@ -6886,14 +7046,17 @@ revoke all on function public.course_name_canonical_ordered(text) from public, a
 revoke all on function public.course_name_canonical(text) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.course_name_tokens(text) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.crear_grupo_del_cruce(uuid,text,integer) from public, anon, authenticated, service_role, postgres;
+revoke all on function public.cupo_del_torneo_excedido(uuid,integer) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.delete_tournament(uuid) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.descartar_ronda_libre(text) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.deshacer_avance_llave(uuid) from public, anon, authenticated, service_role, postgres;
+revoke all on function public.deshacer_retiro(uuid,uuid[],integer) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.deshacer_tarjeta_del_cruce(uuid,uuid) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.editar_handicap_inscrito(uuid,numeric,numeric,boolean,numeric,jsonb,jsonb) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.editar_jugadores_skins(uuid,jsonb,jsonb) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.eliminar_cuenta(uuid) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.enroll_player(uuid,text,uuid,text,numeric,uuid,text) from public, anon, authenticated, service_role, postgres;
+revoke all on function public.equipo_excede_su_tope(uuid,integer,integer) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.es_tabla_stableford_valida(jsonb) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.escribir_handicap_de_equipo_de_club(text,uuid,integer) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.escritura_de_tarjeta_de_torneo(uuid,integer) from public, anon, authenticated, service_role, postgres;
@@ -7304,6 +7467,7 @@ grant EXECUTE on function public.course_name_tokens(text) to public;
 grant EXECUTE on function public.course_name_tokens(text) to service_role;
 grant EXECUTE on function public.crear_grupo_del_cruce(uuid,text,integer) to postgres;
 grant EXECUTE on function public.crear_grupo_del_cruce(uuid,text,integer) to service_role;
+grant EXECUTE on function public.cupo_del_torneo_excedido(uuid,integer) to postgres;
 grant EXECUTE on function public.delete_tournament(uuid) to postgres;
 grant EXECUTE on function public.delete_tournament(uuid) to service_role;
 grant EXECUTE on function public.descartar_ronda_libre(text) to authenticated;
@@ -7311,6 +7475,8 @@ grant EXECUTE on function public.descartar_ronda_libre(text) to postgres;
 grant EXECUTE on function public.descartar_ronda_libre(text) to service_role;
 grant EXECUTE on function public.deshacer_avance_llave(uuid) to postgres;
 grant EXECUTE on function public.deshacer_avance_llave(uuid) to service_role;
+grant EXECUTE on function public.deshacer_retiro(uuid,uuid[],integer) to postgres;
+grant EXECUTE on function public.deshacer_retiro(uuid,uuid[],integer) to service_role;
 grant EXECUTE on function public.deshacer_tarjeta_del_cruce(uuid,uuid) to postgres;
 grant EXECUTE on function public.deshacer_tarjeta_del_cruce(uuid,uuid) to service_role;
 grant EXECUTE on function public.editar_handicap_inscrito(uuid,numeric,numeric,boolean,numeric,jsonb,jsonb) to postgres;
@@ -7321,6 +7487,7 @@ grant EXECUTE on function public.eliminar_cuenta(uuid) to postgres;
 grant EXECUTE on function public.eliminar_cuenta(uuid) to service_role;
 grant EXECUTE on function public.enroll_player(uuid,text,uuid,text,numeric,uuid,text) to postgres;
 grant EXECUTE on function public.enroll_player(uuid,text,uuid,text,numeric,uuid,text) to service_role;
+grant EXECUTE on function public.equipo_excede_su_tope(uuid,integer,integer) to postgres;
 grant EXECUTE on function public.es_tabla_stableford_valida(jsonb) to anon;
 grant EXECUTE on function public.es_tabla_stableford_valida(jsonb) to authenticated;
 grant EXECUTE on function public.es_tabla_stableford_valida(jsonb) to postgres;
