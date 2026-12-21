@@ -119,6 +119,12 @@ Decididas por Juanjo (20-dic):
   historial una ronda sin golpes. Pero esa tarjeta vacía puede aparecer como «sin empezar» o pendiente en el en vivo, en la
   vista del jugador y en cualquier «faltan por terminar». Decidir en el PR 4/5 si el inicio la omite para los byes
   (`jugadoresConBye`) o si las vistas de llave la ignoran.
+  **Decidido en el 4b: el inicio NO la omite.** `rounds` es la tarjeta individual de la RONDA DEL TORNEO, no del cruce: el
+  que pasa con bye sigue compitiendo en esa misma ronda (la ronda 2 de la llave también es `round_number` 1), el scorer
+  la crea igual si falta (`asegurar_tarjeta_vigente`, y reporta como error a un aprobado en juego sin ella) y en un torneo
+  de tarjetas de grupo queda vacía para TODOS (el eliminado y el que espera rival también). Omitirla no quitaría nada de
+  las vistas y rompería esa invariante. Las vistas de un torneo con llave (PR 5/6) leen la llave, no `rounds`, para
+  «sin empezar» o «faltan por terminar». Test: `start/route.test.ts` (con llave, el del bye recibe su tarjeta).
 - Candado de la llave (revisión 2 y 3 del PR 2): todo UPDATE o DELETE de `tournament_bracket_matches` va por una RPC que llame a
   `bloquear_llave` antes de tocar filas; nunca un `.update()` directo (en un UPDATE la fila se bloquea antes del trigger
   BEFORE y el orden «torneo, después filas» se invierte). Borrar el grupo de un cruce vivo también va por RPC con el
@@ -177,7 +183,7 @@ Decididas por Juanjo (20-dic):
 10. **(4b) `deshacerGrupo` tras fallar la tabla de SI** (`llave-reconciliar.ts`, paso 3) borra la tarjeta recién armada
     sin mirar golpes, tardíos ni FK. La ventana es de milisegundos, pero debe pasar por una RPC equivalente a
     `deshacer_tarjeta_del_cruce` (que hoy exige el grupo incompleto: hará falta una variante para la tarjeta completa).
-11. **(4b) Tarjeta incompleta con golpes que se cierra:** `deshacer_tarjeta_del_cruce` ya no la borra (va al comité),
+11. **(Hecho en el 4b: `completar_enlace_del_cruce` + `tablaDeSiDelMatchAlDia`) Tarjeta incompleta con golpes que se cierra:** `deshacer_tarjeta_del_cruce` ya no la borra (va al comité),
     pero si se cierra, el paso 1 lanza «la tarjeta del cruce no calza» (falta la fila de un jugador) en cada pasada.
     Lo correcto es completar el enlace (crear la fila del jugador faltante y enlazarla), nunca borrar.
 12. **(PR 7) El test de bloqueo del scorer** (`src/__tests__/bloqueos-de-la-llave.test.ts`) se salta según
