@@ -33,13 +33,13 @@ const rpc = vi.fn((n: string, a: unknown) => (n === 'huella_de_la_tarjeta' ? Pro
 let estadoDelPerdedor: string | null
 let estadoDelGanador: string | null
 const idLeido = vi.fn()
-/** El último cruce de un jugador (`deshacerAdjudicacionesPorRetiro`) y el filtro con que se pidió. */
-let ultimoCruce: { data: unknown; error: unknown }
+/** Los cruces de un jugador, del más avanzado al primero (`deshacerAdjudicacionesPorRetiro`), y el filtro con que se pidieron. */
+let crucesDelJugador: { data: unknown; error: unknown }
 const filtroDelCruce = vi.fn()
 const from = vi.fn((tabla: string) => (tabla === 'tournament_bracket_matches'
   ? { select: () => ({ eq: () => ({ or: (f: string) => {
       filtroDelCruce(f)
-      return { order: () => ({ limit: () => ({ maybeSingle: async () => ultimoCruce }) }) }
+      return { order: async () => crucesDelJugador }
     } }) }) }
   : { select: () => ({ in: async (_c: string, ids: string[]) => {
       idLeido(ids)
@@ -328,20 +328,39 @@ describe('deshacerLaDecisionAlReabrir', () => {
 describe('deshacerAdjudicacionesPorRetiro (deshacer «Se retiró»)', () => {
   const automatico = { id: 'm0', ganador_player_id: B, decision: 'walkover', decidido_por: null }
   beforeEach(() => {
-    ultimoCruce = { data: automatico, error: null }
+    crucesDelJugador = { data: [automatico], error: null }
     rpcLlave.mockResolvedValue({ data: { cambio: true, grupo_descartado: null, motivo: null }, error: null })
     filtroDelCruce.mockClear()
     vi.mocked(captureError).mockClear()
   })
 
-  it('walkover automático de su último cruce → deshacer_adjudicacion_por_retiro con el jugador', async () => {
+  it('walkover automático de su cruce → deshacer_adjudicacion_por_retiro con el jugador', async () => {
     expect(await deshacerAdjudicacionesPorRetiro(svc, 't1', [A])).toEqual({ deshechas: 1, alComite: 0 })
     expect(rpcLlave).toHaveBeenCalledWith('deshacer_adjudicacion_por_retiro', { p_match_id: 'm0', p_jugador: A })
     expect(filtroDelCruce).toHaveBeenCalledWith(`player_a_id.eq.${A},player_b_id.eq.${A}`)
   })
 
+  it('recorre todos sus cruces, no solo el último: el walkover automático de una ronda anterior también se deshace', async () => {
+    crucesDelJugador = { data: [
+      { id: 'm2', ronda: 2, ganador_player_id: null, decision: null, decidido_por: null },
+      { id: 'm1', ronda: 1, ganador_player_id: B, decision: 'walkover', decidido_por: null },
+    ], error: null }
+    expect(await deshacerAdjudicacionesPorRetiro(svc, 't1', [A])).toEqual({ deshechas: 1, alComite: 0 })
+    expect(rpcLlave.mock.calls).toEqual([['deshacer_adjudicacion_por_retiro', { p_match_id: 'm1', p_jugador: A }]])
+  })
+
+  it('dos perdidos así: los deshace en el orden de la lectura (del más avanzado al primero)', async () => {
+    crucesDelJugador = { data: [
+      { id: 'm3', ronda: 3, ganador_player_id: B, decision: 'retiro', decidido_por: null },
+      { id: 'm2', ronda: 2, ganador_player_id: A, decision: 'jugado', decidido_por: null },
+      { id: 'm1', ronda: 1, ganador_player_id: B, decision: 'walkover', decidido_por: null },
+    ], error: null }
+    expect(await deshacerAdjudicacionesPorRetiro(svc, 't1', [A])).toEqual({ deshechas: 2, alComite: 0 })
+    expect(rpcLlave.mock.calls.map(([, a]) => (a as { p_match_id: string }).p_match_id)).toEqual(['m3', 'm1'])
+  })
+
   it('retiro automático también', async () => {
-    ultimoCruce = { data: { ...automatico, decision: 'retiro' }, error: null }
+    crucesDelJugador = { data: [{ ...automatico, decision: 'retiro' }], error: null }
     expect(await deshacerAdjudicacionesPorRetiro(svc, 't1', [A])).toEqual({ deshechas: 1, alComite: 0 })
   })
 
@@ -350,7 +369,7 @@ describe('deshacerAdjudicacionesPorRetiro (deshacer «Se retiró»)', () => {
       { ...automatico, decidido_por: 'org' }, { ...automatico, decision: 'jugado' }, { ...automatico, decision: 'desempate' },
       { ...automatico, ganador_player_id: null, decision: null }, { ...automatico, ganador_player_id: A }, null,
     ]) {
-      ultimoCruce = { data, error: null }
+      crucesDelJugador = { data: data ? [data] : [], error: null }
       expect(await deshacerAdjudicacionesPorRetiro(svc, 't1', [A])).toEqual({ deshechas: 0, alComite: 0 })
     }
     expect(rpcLlave).not.toHaveBeenCalled()
@@ -373,9 +392,9 @@ describe('deshacerAdjudicacionesPorRetiro (deshacer «Se retiró»)', () => {
   })
 
   it('la lectura o la RPC fallan → al comité (aviso al anotador) con el error en Sentry, nunca lanza', async () => {
-    ultimoCruce = { data: null, error: { message: 'caída' } }
+    crucesDelJugador = { data: null, error: { message: 'caída' } }
     expect(await deshacerAdjudicacionesPorRetiro(svc, 't1', [A])).toEqual({ deshechas: 0, alComite: 1 })
-    ultimoCruce = { data: automatico, error: null }
+    crucesDelJugador = { data: [automatico], error: null }
     rpcLlave.mockResolvedValueOnce({ data: null, error: { code: 'XX000', message: 'caída' } })
     expect(await deshacerAdjudicacionesPorRetiro(svc, 't1', [A])).toEqual({ deshechas: 0, alComite: 1 })
     expect(captureError).toHaveBeenCalledWith(expect.any(Error), expect.objectContaining({ context: 'llave.deshacer-retiro', level: 'error' }))

@@ -17,7 +17,7 @@ import { captureError } from '@/lib/error-tracking'
 import { esRondaCerrada } from '@/golf/ronda-libre/estado-ronda'
 import { FINALIZADO_STATUSES, torneoAceptaScores } from '@/golf/tournament-live-status'
 import { inscritoAprobado } from '@/golf/tournament-status'
-import { decisionAtadaALaTarjeta, decisionPorRetiro, type DecisionDelComite } from '@/golf/torneo/llave'
+import { adjudicacionAutomaticaEnContra, decisionAtadaALaTarjeta, decisionPorRetiro, type AdjudicacionDelCruce, type DecisionDelComite } from '@/golf/torneo/llave'
 import { juegaConLlave } from '@/lib/draft/modos-de-match-play'
 import { leerCrucesDeLaLlave, MENSAJE_TORNEO_SIN_LLAVE, type CruceGuardado } from './llave'
 import { leerTarjetasDeLosGrupos, reconciliarLaLlave, resultadoDeLaTarjeta, rpcDeLaLlave } from './llave-reconciliar'
@@ -205,6 +205,10 @@ export const AVISO_RETIRO_EN_LA_LLAVE = 'Su match en la llave ya siguió: lo cor
  * ya compite) y el match sigue en su tarjeta. Lo que decidió el comité no se toca. Si el cruce siguiente ya se jugó o
  * está decidido (P0003) o su tarjeta tiene datos asociados, nada cambia: queda para el comité (aviso en Sentry y
  * `alComite`). Nunca lanza: el WD ya se deshizo.
+ *
+ * Recorre TODOS los cruces del jugador que perdió así (`adjudicacionAutomaticaEnContra`, la regla de la base), no solo
+ * el último: en eliminación simple hoy es uno solo, pero no depende de la forma del cuadro. Del más avanzado al primero
+ * (deshacer uno exige que el siguiente no esté decidido).
  */
 export async function deshacerAdjudicacionesPorRetiro(
   svc: SupabaseClient,
@@ -215,29 +219,28 @@ export async function deshacerAdjudicacionesPorRetiro(
   for (const jugador of playerIds) {
     const meta = { tournamentId: torneoId, jugador }
     try {
-      // Su último cruce: el que perdió por el retiro (después de perderlo no aparece en otro).
       const { data, error } = await svc
         .from('tournament_bracket_matches')
-        .select('id, ganador_player_id, decision, decidido_por')
+        .select('id, ronda, ganador_player_id, decision, decidido_por')
         .eq('tournament_id', torneoId)
         .or(`player_a_id.eq.${jugador},player_b_id.eq.${jugador}`)
         .order('ronda', { ascending: false })
-        .limit(1)
-        .maybeSingle()
       if (error) throw new Error(error.message)
-      const cruce = data as { id: string; ganador_player_id: string | null; decision: string | null; decidido_por: string | null } | null
-      if (!cruce?.ganador_player_id || cruce.ganador_player_id === jugador || !decisionPorRetiro(cruce.decision) || cruce.decidido_por) continue
-      const { data: res, error: dErr } = await rpcDeLaLlave(() => svc.rpc('deshacer_adjudicacion_por_retiro', { p_match_id: cruce.id, p_jugador: jugador }))
-      const { cambio, motivo } = (res ?? {}) as { cambio?: boolean; motivo?: string | null }
-      if (dErr?.code === 'P0003' || motivo === 'con-datos') {
-        r.alComite++
-        void captureError(new Error('deshacer el retiro: el match que adjudicó ya siguió en la llave'), {
-          context: 'llave.deshacer-retiro.al-comite', level: 'warning', meta: { ...meta, cruce: cruce.id, motivo: motivo ?? dErr?.code },
-        })
-      } else if (dErr) {
-        throw new Error(dErr.message ?? 'deshacer_adjudicacion_por_retiro falló')
-      } else if (cambio) {
-        r.deshechas++
+      const perdidos = ((data ?? []) as Array<AdjudicacionDelCruce & { id: string }>)
+        .filter((cruce) => adjudicacionAutomaticaEnContra(cruce, jugador))
+      for (const cruce of perdidos) {
+        const { data: res, error: dErr } = await rpcDeLaLlave(() => svc.rpc('deshacer_adjudicacion_por_retiro', { p_match_id: cruce.id, p_jugador: jugador }))
+        const { cambio, motivo } = (res ?? {}) as { cambio?: boolean; motivo?: string | null }
+        if (dErr?.code === 'P0003' || motivo === 'con-datos') {
+          r.alComite++
+          void captureError(new Error('deshacer el retiro: el match que adjudicó ya siguió en la llave'), {
+            context: 'llave.deshacer-retiro.al-comite', level: 'warning', meta: { ...meta, cruce: cruce.id, motivo: motivo ?? dErr?.code },
+          })
+        } else if (dErr) {
+          throw new Error(dErr.message ?? 'deshacer_adjudicacion_por_retiro falló')
+        } else if (cambio) {
+          r.deshechas++
+        }
       }
     } catch (err) {
       r.alComite++

@@ -52,6 +52,25 @@ export function decisionPorRetiro(decision: string | null | undefined): boolean 
   return decision === 'walkover' || decision === 'retiro'
 }
 
+/** Lo que mira `adjudicacionAutomaticaEnContra` de un cruce guardado (columnas de `tournament_bracket_matches`). */
+export interface AdjudicacionDelCruce {
+  decision: string | null
+  decidido_por: string | null
+  ganador_player_id: string | null
+}
+
+/**
+ * ¿`jugadorId` perdió este cruce por la adjudicación AUTOMÁTICA de su retiro? Walkover o retiro que dio
+ * `adjudicar_por_retiro` (sin `decidido_por`: el comité no decidió) y lo ganó otro. Es la MISMA regla que la función SQL
+ * `adjudicacion_automatica_en_contra` (migración 20261221150000, la usan `deshacer_adjudicacion_por_retiro` y
+ * `deshacer_retiro`): si cambia una, cambia la otra. Aquí solo filtra qué cruces pedirle a la base; la base la repite
+ * bajo candado y es la que manda.
+ */
+export function adjudicacionAutomaticaEnContra(cruce: AdjudicacionDelCruce, jugadorId: string): boolean {
+  return decisionPorRetiro(cruce.decision) && cruce.decidido_por == null
+    && cruce.ganador_player_id != null && cruce.ganador_player_id !== jugadorId
+}
+
 export type LadoDelCruce = 'a' | 'b'
 
 export interface JugadorDelCruce {
