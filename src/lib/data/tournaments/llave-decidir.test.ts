@@ -31,6 +31,7 @@ const rpcLlave = vi.fn()
 let huella: { data: unknown; error: unknown }
 const rpc = vi.fn((n: string, a: unknown) => (n === 'huella_de_la_tarjeta' ? Promise.resolve(huella) : rpcLlave(n, a)))
 let estadoDelPerdedor: string | null
+let estadoDelGanador: string | null
 const idLeido = vi.fn()
 /** El último cruce de un jugador (`deshacerAdjudicacionesPorRetiro`) y el filtro con que se pidió. */
 let ultimoCruce: { data: unknown; error: unknown }
@@ -40,9 +41,10 @@ const from = vi.fn((tabla: string) => (tabla === 'tournament_bracket_matches'
       filtroDelCruce(f)
       return { order: () => ({ limit: () => ({ maybeSingle: async () => ultimoCruce }) }) }
     } }) }) }
-  : { select: () => ({ eq: (_c: string, id: string) => {
-      idLeido(id)
-      return { maybeSingle: async () => ({ data: { status: estadoDelPerdedor }, error: null }) }
+  : { select: () => ({ in: async (_c: string, ids: string[]) => {
+      idLeido(ids)
+      // A gana en los tests: B es el perdedor.
+      return { data: ids.map((id) => ({ id, status: id === B ? estadoDelPerdedor : estadoDelGanador })), error: null }
     } }) }))
 const svc = { rpc, from } as unknown as SupabaseClient
 const torneo = { id: 't1', status: 'in_progress', bracket_mode: 'single_elimination' }
@@ -62,6 +64,7 @@ beforeEach(() => {
   rpc.mockClear()
   huella = { data: 'h0', error: null }
   estadoDelPerdedor = 'approved'
+  estadoDelGanador = 'approved'
   idLeido.mockClear()
   mockReconciliar.mockReset().mockResolvedValue({ ok: true })
 })
@@ -237,16 +240,31 @@ describe('decidirCruce: deshacer', () => {
     expect(mockReconciliar).toHaveBeenCalledTimes(1)
   })
 
-  it('walkover o retiro de quien sigue retirado → 409 «reincorpóralo primero», sin deshacer', async () => {
-    for (const [decision, estado] of [['walkover', 'withdrawn'], ['retiro', 'disqualified']] as const) {
+  it('perdedor fuera y ganador compitiendo → 409 sin deshacer (WD: «reincorpóralo»; DQ: no se puede deshacer)', async () => {
+    for (const [decision, estado, error] of [
+      ['walkover', 'withdrawn', MENSAJES_DECIDIR.sigueRetirado],
+      ['retiro', 'disqualified', MENSAJES_DECIDIR.sigueDescalificado],
+    ] as const) {
       cruces = [cruce({ ganador: A, decision })]
       estadoDelPerdedor = estado
-      expect(await decidirCruce(svc, torneo, deshacer, 'org')).toEqual({ ok: false, status: 409, error: MENSAJES_DECIDIR.sigueRetirado })
+      expect(await decidirCruce(svc, torneo, deshacer, 'org')).toEqual({ ok: false, status: 409, error })
     }
     expect(rpcLlave).not.toHaveBeenCalled()
-    // Lee al perdedor (B), no al ganador.
+    // Lee a los dos del match, en una consulta.
     expect(from).toHaveBeenCalledWith('players')
-    expect(idLeido.mock.calls.map(([id]) => id)).toEqual([B, B])
+    expect(idLeido.mock.calls.map(([ids]) => ids)).toEqual([[A, B], [A, B]])
+    expect(MENSAJES_DECIDIR.sigueDescalificado).not.toMatch(/reincorp/i)
+  })
+
+  it('cruce desierto (los dos fuera) o ganador fuera → el comité puede deshacer', async () => {
+    for (const [perdedor, ganador] of [['withdrawn', 'withdrawn'], ['disqualified', 'withdrawn'], ['approved', 'disqualified']] as const) {
+      rpcLlave.mockClear()
+      cruces = [cruce({ ganador: A, decision: 'walkover' })]
+      estadoDelPerdedor = perdedor
+      estadoDelGanador = ganador
+      expect(await decidirCruce(svc, torneo, deshacer, 'org')).toEqual({ ok: true, cambio: true, llaveAlDia: true })
+      expect(rpcLlave).toHaveBeenCalledWith('deshacer_decision_del_cruce', { p_match_id: 'm0' })
+    }
   })
 
   it('desempate: no mira al perdedor (no es un retiro)', async () => {

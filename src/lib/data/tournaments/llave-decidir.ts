@@ -46,6 +46,7 @@ export const MENSAJES_DECIDIR = {
   deshacerJugado: 'Este resultado salió de la tarjeta: se corrige reabriendo su tarjeta.',
   deshacerBye: 'Un bye no se deshace: es parte del cuadro.',
   sigueRetirado: 'Sigue retirado: reincorpóralo primero.',
+  sigueDescalificado: 'Está descalificado: este match no se puede deshacer.',
   siguienteJugado: 'El match siguiente ya se empezó a jugar o está decidido: deshaz primero ese.',
   conDatos: 'La tarjeta del match siguiente tiene datos asociados y no se puede descartar.',
   llaveCambio: 'La llave cambió mientras decidías. Recarga e intenta de nuevo.',
@@ -90,12 +91,18 @@ async function deshacer(svc: SupabaseClient, cruce: CruceGuardado): Promise<Resu
   if (!cruce.ganador) return { ok: true, cambio: false, llaveAlDia: true }
   if (cruce.decision === 'jugado') return no(409, MENSAJES_DECIDIR.deshacerJugado)
   if (cruce.decision === 'bye') return no(409, MENSAJES_DECIDIR.deshacerBye)
-  // Walkover o retiro de alguien que sigue retirado: deshacerlo solo haría que la llave lo volviera a adjudicar.
+  // Walkover o retiro con el perdedor todavía fuera y el ganador compitiendo: es el único caso que `adjudicar_por_retiro`
+  // rehace solo, así que deshacerlo no serviría. Con los dos fuera (cruce desierto: «los-dos», lo decide el comité) o
+  // con el ganador fuera, sí se deshace. Un DQ no tiene deshacer: su copy no pide reincorporarlo.
   if (decisionPorRetiro(cruce.decision)) {
-    const perdedor = cruce.ganador === cruce.a ? cruce.b : cruce.a
-    const { data, error } = await svc.from('players').select('status').eq('id', perdedor as string).maybeSingle()
-    if (error) throw new Error(error.message ?? 'no se pudo leer al jugador del match')
-    if (!inscritoAprobado((data as { status: string | null } | null)?.status)) return no(409, MENSAJES_DECIDIR.sigueRetirado)
+    const perdedor = (cruce.ganador === cruce.a ? cruce.b : cruce.a) as string
+    const { data, error } = await svc.from('players').select('id, status').in('id', [cruce.ganador, perdedor])
+    if (error) throw new Error(error.message ?? 'no se pudo leer a los jugadores del match')
+    const estado = new Map(((data ?? []) as Array<{ id: string; status: string | null }>).map((p) => [p.id, p.status]))
+    const delPerdedor = estado.get(perdedor)
+    if (!inscritoAprobado(delPerdedor) && inscritoAprobado(estado.get(cruce.ganador))) {
+      return no(409, delPerdedor === 'disqualified' ? MENSAJES_DECIDIR.sigueDescalificado : MENSAJES_DECIDIR.sigueRetirado)
+    }
   }
   const { data, error } = await rpcDeLaLlave(() => svc.rpc('deshacer_decision_del_cruce', { p_match_id: cruce.id }))
   if (error?.code === 'P0003') return no(409, MENSAJES_DECIDIR.siguienteJugado)
