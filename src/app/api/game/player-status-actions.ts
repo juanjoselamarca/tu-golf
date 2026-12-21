@@ -23,6 +23,7 @@ import { AVISO_RETIRO_EN_LA_LLAVE, deshacerAdjudicacionesPorRetiro } from '@/lib
 
 const ESTADO_CAMBIO_RECIEN = 'El estado de un jugador cambió recién. Recarga la tarjeta y revisa.'
 const TORNEO_CERRADO = 'No se puede modificar jugadores de un torneo cerrado'
+const CHOQUE_AL_GUARDAR = 'Hubo un choque al guardar. Intenta de nuevo.'
 
 type CambioDeEstado = 'withdrawn' | 'disqualified' | 'reinstate'
 type JugadorDelCambio = { id: string; user_id: string | null; status: string | null; tournaments?: { bracket_mode?: string | null } | null }
@@ -189,6 +190,8 @@ async function deshacerRetiro(svc: Svc, tournamentId: string, ids: string[]): Pr
       return NextResponse.json({ error: MENSAJE_DESHACER[error.hint ?? ''] ?? ESTADO_CAMBIO_RECIEN }, { status: 409 })
     }
     void captureError(error, { context: 'game-engine.deshacer-retiro', level: 'error', meta: { tournamentId } })
+    // Reintentos agotados por el choque de candados: transitorio (503, el anotador reintenta) y sin el texto crudo.
+    if (error.code === '40P01') return NextResponse.json({ error: CHOQUE_AL_GUARDAR }, { status: 503 })
     return NextResponse.json({ error: error.message }, { status: 500 })
   }
   return NextResponse.json({ success: true, status: INSCRITO_APROBADO_STATUS })

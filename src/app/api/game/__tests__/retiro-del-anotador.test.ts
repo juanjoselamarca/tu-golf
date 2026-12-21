@@ -160,12 +160,20 @@ describe('retiro (WD) desde el scorer de torneo', () => {
     expect(res.status).toBe(200)
     expect(rpcs.map(r => r.fn)).toEqual(['deshacer_retiro', 'deshacer_retiro', 'deshacer_retiro'])
   })
-  it('deadlock en todos los intentos: 500 sin más llamadas que el tope de reintentos', async () => {
+  it('deadlock en todos los intentos: 503 con mensaje propio (sin el texto crudo) y no más llamadas que el tope', async () => {
     filas = [{ id: 'p1', user_id: 'u1', status: 'withdrawn' }]
     deadlocks = 99
     const res = await reinstatePlayer(svcFalso(), ORG, 'T1', accessOf(ORG), 'in_progress', { player_id: 'p1' })
-    expect(res.status).toBe(500)
+    expect(res.status).toBe(503)
+    expect(await res.json()).toEqual({ error: 'Hubo un choque al guardar. Intenta de nuevo.' })
     expect(rpcs).toHaveLength(REINTENTOS_RPC_LLAVE)
+  })
+  it('otro error de la base (no deadlock) sigue en 500 sin reintentar', async () => {
+    filas = [{ id: 'p1', user_id: 'u1', status: 'withdrawn' }]
+    errorDeLaRpc = { code: 'XX000', message: 'internal' }
+    const res = await reinstatePlayer(svcFalso(), ORG, 'T1', accessOf(ORG), 'in_progress', { player_id: 'p1' })
+    expect(res.status).toBe(500)
+    expect(rpcs).toHaveLength(1)
   })
   it('deshacer antes del inicio también va por la RPC: un solo camino', async () => {
     filas = [{ id: 'p1', user_id: 'u1', status: 'withdrawn' }]
