@@ -10,7 +10,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { inscritoAprobado } from '@/golf/tournament-status'
 import { resolveFormatoJuego } from '@/golf/formats'
-import { estadoDelInscrito, tamanoDeEquipoConfigurado } from '@/golf/torneo/gestion-en-juego'
+import { estadoDelInscrito, tamanoDeEquipoConfigurado, type TamanoDeEquipoEnJuego } from '@/golf/torneo/gestion-en-juego'
+import { leerHandicapDeEquipo } from '@/lib/draft/team-config-legacy'
 import { esScrambleDeParejas, type PosibleTrio } from '@/golf/torneo/trio-de-parejas'
 
 export type ConteoDelTrio = Pick<PosibleTrio, 'aprobados' | 'hayOtroTrio'>
@@ -58,4 +59,22 @@ export async function trioDelDestino(
   const tamano = tamanoDeEquipoConfigurado(torneo.team_config)
   if (!destinoId || tamano == null || !esScrambleDeParejas(resolveFormatoJuego(torneo), tamano)) return null
   return leerTrioDelDestino(svc, torneo.id, destinoId, inscritoId, tamano)
+}
+
+/**
+ * El tope del equipo del grupo destino con el torneo en juego (`politicaDeColocar`): el tamaño que fijó el organizador
+ * y, si el destino puede ser el trío de un scramble de parejas, su conteo (`trioDelDestino`). Una sola fuente para
+ * colocar y para deshacer el retiro (`leerTopeDelEquipoAlVolver`).
+ */
+export function tamanoDelEquipoEnJuego(
+  teamConfig: unknown,
+  destino: { handicapComite?: number | null } | null,
+  trio: ConteoDelTrio | null,
+): TamanoDeEquipoEnJuego {
+  return {
+    tamano: tamanoDeEquipoConfigurado(teamConfig),
+    trio: trio && destino
+      ? { handicap: leerHandicapDeEquipo(teamConfig), handicapComite: destino.handicapComite ?? null, ...trio }
+      : null,
+  }
 }

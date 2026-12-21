@@ -3,6 +3,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const anota = vi.fn()
 vi.mock('@/lib/data/tournaments/anotador-del-inscrito', () => ({ anotaLasTarjetasDeLosInscritos: (...a: unknown[]) => anota(...a) }))
 vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn() }))
+/** El tope del equipo que la ruta le pasa a la RPC (lo calcula `leerTopeDelEquipoAlVolver`, probado aparte). */
+const tope = vi.fn()
+vi.mock('@/lib/data/tournaments/tope-del-equipo-al-volver', () => ({ leerTopeDelEquipoAlVolver: (...a: unknown[]) => tope(...a) }))
 
 import { disqualifyPlayer, reinstatePlayer, withdrawPlayer } from '../player-status-actions'
 import type { TournamentAccess } from '@/lib/data/tournaments/access'
@@ -14,6 +17,8 @@ let estadoEnLaEscritura: Record<string, string>
 let rpcs: Array<{ fn: string; args: Record<string, unknown> }>
 /** Error que devuelve la RPC sin mirar las filas (torneo cerrado en el intertanto, caída de la base). */
 let errorDeLaRpc: { code: string; hint?: string; message: string } | null
+/** El trigger aprobar_en_juego está activo (torneo en juego): corta el UPDATE directo a 'approved'. */
+let triggerEnJuego: boolean
 
 /**
  * La RPC `deshacer_retiro` falsa, con la regla de la real: todo o nada sobre quien está en WD
@@ -45,7 +50,7 @@ function svcFalso() {
             : c === 'status' ? (estadoEnLaEscritura[f.id] ?? f.status) === v
             : true))
         // El trigger aprobar_en_juego: con el torneo en juego, service_role no pone 'approved' con un UPDATE directo.
-        const errorDelTrigger = cambios.status === 'approved'
+        const errorDelTrigger = cambios.status === 'approved' && triggerEnJuego
           ? { code: 'P0001', hint: 'grupos_fijos', message: 'El torneo ya empezó: asigna al jugador a un grupo para sumarlo' }
           : null
         const q = {
@@ -72,6 +77,9 @@ beforeEach(() => {
   estadoEnLaEscritura = {}
   rpcs = []
   errorDeLaRpc = null
+  triggerEnJuego = true
+  tope.mockReset()
+  tope.mockResolvedValue(null)
   filas =[{ id: 'p1', user_id: 'u1', status: 'approved' }, { id: 'p2', user_id: null, status: 'approved' }]
 })
 
@@ -134,7 +142,7 @@ describe('retiro (WD) desde el scorer de torneo', () => {
     const res = await reinstatePlayer(svcFalso(), 'anotador', 'T1', accessOf('anotador'), 'in_progress', { player_ids: ['p1', 'p2'] })
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ success: true, status: 'approved' })
-    expect(rpcs).toEqual([{ fn: 'deshacer_retiro', args: { p_tournament_id: 'T1', p_player_ids: ['p1', 'p2'] } }])
+    expect(rpcs).toEqual([{ fn: 'deshacer_retiro', args: { p_tournament_id: 'T1', p_player_ids: ['p1', 'p2'], p_tope_equipo: null } }])
     expect(updates).toHaveLength(0)
   })
   it('deshacer antes del inicio también va por la RPC: un solo camino', async () => {
@@ -150,6 +158,60 @@ describe('retiro (WD) desde el scorer de torneo', () => {
     const res = await reinstatePlayer(svcFalso(), ORG, 'T1', accessOf(ORG), 'in_progress', { player_id: 'p1' })
     expect(res.status).toBe(409)
     expect((await res.json()).error).toBe('No se puede modificar jugadores de un torneo cerrado')
+  })
+  it('en juego le pasa a la RPC el tope del equipo de su grupo (lo que exige colocar)', async () => {
+    filas = [{ id: 'p1', user_id: 'u1', status: 'withdrawn' }]
+    tope.mockResolvedValue(2)
+    expect((await reinstatePlayer(svcFalso(), ORG, 'T1', accessOf(ORG), 'in_progress', { player_id: 'p1' })).status).toBe(200)
+    expect(tope).toHaveBeenCalledWith(expect.anything(), 'T1', ['p1'])
+    expect(rpcs[0].args.p_tope_equipo).toBe(2)
+  })
+  it('no se pudo leer el tope del equipo: 503 (reintentable) y no llama a la RPC', async () => {
+    filas = [{ id: 'p1', user_id: 'u1', status: 'withdrawn' }]
+    tope.mockRejectedValue(new Error('timeout'))
+    expect((await reinstatePlayer(svcFalso(), ORG, 'T1', accessOf(ORG), 'in_progress', { player_id: 'p1' })).status).toBe(503)
+    expect(rpcs).toHaveLength(0)
+    expect(updates).toHaveLength(0)
+  })
+  it.each([
+    ['sin_tarjeta', 'Asígnalo a un grupo desde el torneo para sumarlo.'],
+    ['tarjeta_cerrada', 'La tarjeta de ese grupo ya está cerrada.'],
+    ['cupo_lleno', 'El torneo está lleno. Amplía el cupo para sumarlo.'],
+    ['equipo_lleno', 'Ese equipo ya está completo.'],
+    ['estado_cambio', 'El estado de un jugador cambió recién. Recarga la tarjeta y revisa.'],
+    ['un_hint_nuevo', 'El estado de un jugador cambió recién. Recarga la tarjeta y revisa.'],
+  ])('en juego la RPC rechaza con %s: 409 con su mensaje y nada se escribe', async (hint, mensaje) => {
+    filas = [{ id: 'p1', user_id: 'u1', status: 'withdrawn' }]
+    errorDeLaRpc = { code: 'P0003', hint, message: 'deshacer_retiro: ' + hint }
+    const res = await reinstatePlayer(svcFalso(), ORG, 'T1', accessOf(ORG), 'in_progress', { player_id: 'p1' })
+    expect(res.status).toBe(409)
+    expect((await res.json()).error).toBe(mensaje)
+    expect(updates).toHaveLength(0)
+  })
+  it.each(['PGRST202', '42883'])('sin la migración (%s) antes del inicio: cae al UPDATE directo de antes y deshace', async (code) => {
+    filas = [{ id: 'p1', user_id: 'u1', status: 'withdrawn' }]
+    errorDeLaRpc = { code, message: 'Could not find the function public.deshacer_retiro' }
+    triggerEnJuego = false
+    const res = await reinstatePlayer(svcFalso(), ORG, 'T1', accessOf(ORG), 'open', { player_id: 'p1' })
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ success: true, status: 'approved' })
+    expect(updates).toHaveLength(1)
+    expect(updates[0].cambios).toMatchObject({ status: 'approved', status_reason: null })
+    expect(updates[0].filtros).toContainEqual(['status', 'withdrawn'])
+    expect(updates[0].filtros).toContainEqual(['tournament_id', 'T1'])
+  })
+  it('sin la migración, en juego: el UPDATE directo lo corta el trigger (el 500 de antes, no peor)', async () => {
+    filas = [{ id: 'p1', user_id: 'u1', status: 'withdrawn' }]
+    errorDeLaRpc = { code: 'PGRST202', message: 'Could not find the function public.deshacer_retiro' }
+    expect((await reinstatePlayer(svcFalso(), ORG, 'T1', accessOf(ORG), 'in_progress', { player_id: 'p1' })).status).toBe(500)
+    expect(updates).toHaveLength(1)
+  })
+  it('sin la migración, la pareja a medias en la escritura: 409, no un éxito parcial', async () => {
+    filas = [{ id: 'p1', user_id: 'u1', status: 'withdrawn' }, { id: 'p2', user_id: null, status: 'withdrawn' }]
+    estadoEnLaEscritura = { p2: 'disqualified' }
+    errorDeLaRpc = { code: 'PGRST202', message: 'Could not find the function public.deshacer_retiro' }
+    triggerEnJuego = false
+    expect((await reinstatePlayer(svcFalso(), ORG, 'T1', accessOf(ORG), 'open', { player_ids: ['p1', 'p2'] })).status).toBe(409)
   })
   it('la base cae en la RPC: 500 (reintentable), no un 409 que corte el reintento', async () => {
     filas = [{ id: 'p1', user_id: 'u1', status: 'withdrawn' }]

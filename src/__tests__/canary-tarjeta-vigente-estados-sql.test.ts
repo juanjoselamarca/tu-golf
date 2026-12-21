@@ -6,7 +6,8 @@
  *   - "en juego" = tarjeta abierta de un jugador INSCRITO_APROBADO_STATUS (= contarTarjetasEnJuego de
  *     src/lib/data/tournaments/siguiente-ronda.ts): la tarjeta abierta de un WD/DQ no deja la ronda en juego.
  * Revisión del PR #828: la primera versión cortaba solo con 'closed' y dejaba crear tarjetas en un torneo 'published'.
- * `deshacer_retiro` (20261221130000) repite la de torneo finalizado: con el torneo cerrado no se deshace un WD.
+ * `deshacer_retiro` (20261221130000) repite la de torneo finalizado (con el torneo cerrado no se deshace un WD) y la de
+ * tarjeta cerrada (en juego, sin tarjetas de grupo, su fila de rounds cerrada frena el deshacer).
  * Mira la ÚLTIMA migración que define la función y la copia de `supabase/schema.sql` (las dos tienen que decir lo mismo).
  */
 import { readFileSync } from 'node:fs'
@@ -65,5 +66,10 @@ describe('canario: deshacer_retiro corta con el torneo finalizado = FINALIZADO_S
     const m = /v_tstatus\s+IN\s*\(([^)]*)\)/i.exec(sql)
     expect(m, sql).not.toBeNull()
     expect(lista(m![1])).toEqual([...FINALIZADO_STATUSES].sort())
+  })
+  it.each(fuentesDeshacer)('%s: tarjeta de rounds cerrada = CLOSED_ROUND_STATUSES', (_, sql) => {
+    const m = /r\.status\s+IN\s*\(([^)]*)\)/i.exec(sql)
+    expect(m, sql).not.toBeNull()
+    expect(lista(m![1])).toEqual([...CLOSED_ROUND_STATUSES].sort())
   })
 })

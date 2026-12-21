@@ -9,6 +9,9 @@ import { captureError } from '@/lib/error-tracking'
 import { INSCRITO_APROBADO_STATUS } from '@/golf/tournament-status'
 import { FINALIZADO_STATUSES } from '@/golf/tournament-live-status'
 import { anotaLasTarjetasDeLosInscritos } from '@/lib/data/tournaments/anotador-del-inscrito'
+import { leerTopeDelEquipoAlVolver } from '@/lib/data/tournaments/tope-del-equipo-al-volver'
+import { esFuncionInexistente } from '@/lib/data/funcion-inexistente'
+import { mensajeDeMotivo } from '@/golf/torneo/gestion-en-juego'
 
 // ═══════════════════════════════════════════════════════════
 // WITHDRAW / DISQUALIFY / REINSTATE PLAYER
@@ -108,21 +111,58 @@ async function setPlayerStatus(
   return NextResponse.json({ success: true, status: cambio })
 }
 
+/** Hint de P0003 de `deshacer_retiro` → mensaje del 409. Uno desconocido (RPC más nueva) → «cambió recién». */
+const MENSAJE_DESHACER: Record<string, string> = {
+  torneo_cerrado: TORNEO_CERRADO,
+  estado_cambio: ESTADO_CAMBIO_RECIEN,
+  sin_tarjeta: 'Asígnalo a un grupo desde el torneo para sumarlo.',
+  tarjeta_cerrada: mensajeDeMotivo('tarjeta-cerrada'),
+  cupo_lleno: mensajeDeMotivo('cupo-lleno'),
+  equipo_lleno: mensajeDeMotivo('equipo-lleno'),
+}
+
 /**
  * WD → approved por la RPC `deshacer_retiro` (20261221130000), antes y después del inicio: un solo camino. Con el
  * torneo en juego el trigger `aprobar_en_juego` corta el UPDATE directo de service_role (era un 500 y el anotador
- * reintentaba sin fin); la RPC queda exenta. Es todo o nada: si alguno ya no está en WD, o el torneo se cerró en el
- * intertanto, no escribe y responde P0003 → 409, igual que el guard en la escritura de antes.
+ * reintentaba sin fin); la RPC queda exenta, y en juego exige lo que exigiría colocar: su fila en la tarjeta, la
+ * tarjeta abierta y lugar en el equipo y en el torneo. Todo o nada: si algo no se cumple, no escribe y responde
+ * P0003 → 409 con el motivo.
+ *
+ * Orden de despliegue: el código llega a prod antes que la migración (`migraciones-prod` se aprueba después de
+ * promover). Sin la RPC (`esFuncionInexistente`) se usa el UPDATE directo de antes: igual que hoy antes del inicio,
+ * y en juego el trigger lo sigue cortando (el 500 que ya existía).
  */
 async function deshacerRetiro(svc: Svc, tournamentId: string, ids: string[]): Promise<NextResponse> {
-  const { error } = await svc.rpc('deshacer_retiro', { p_tournament_id: tournamentId, p_player_ids: ids })
+  let tope: number | null
+  try {
+    tope = await leerTopeDelEquipoAlVolver(svc, tournamentId, ids)
+  } catch (e) {
+    void captureError(e, { context: 'game-engine.deshacer-retiro-tope', level: 'error', meta: { tournamentId } })
+    return NextResponse.json({ error: 'No pudimos verificar el equipo. Intenta de nuevo.' }, { status: 503 })
+  }
+  const { error } = await svc.rpc('deshacer_retiro', { p_tournament_id: tournamentId, p_player_ids: ids, p_tope_equipo: tope })
+  if (esFuncionInexistente(error)) {
+    void captureError(error, { context: 'game-engine.deshacer-retiro-sin-rpc', level: 'warning', meta: { tournamentId } })
+    return deshacerSinRpc(svc, tournamentId, ids)
+  }
   if (error) {
     if (error.code === 'P0003') {
-      return NextResponse.json({ error: error.hint === 'torneo_cerrado' ? TORNEO_CERRADO : ESTADO_CAMBIO_RECIEN }, { status: 409 })
+      return NextResponse.json({ error: MENSAJE_DESHACER[error.hint ?? ''] ?? ESTADO_CAMBIO_RECIEN }, { status: 409 })
     }
     void captureError(error, { context: 'game-engine.deshacer-retiro', level: 'error', meta: { tournamentId } })
     return NextResponse.json({ error: error.message }, { status: 500 })
   }
+  return NextResponse.json({ success: true, status: INSCRITO_APROBADO_STATUS })
+}
+
+/** El camino de antes de la RPC (solo mientras la migración no esté aplicada): UPDATE con guard en la escritura. */
+async function deshacerSinRpc(svc: Svc, tournamentId: string, ids: string[]): Promise<NextResponse> {
+  const { data: cambiadas, error } = await svc.from('players')
+    .update({ status: INSCRITO_APROBADO_STATUS, status_reason: null, status_changed_at: new Date().toISOString() })
+    .in('id', ids).eq('tournament_id', tournamentId).eq('status', 'withdrawn')
+    .select('id')
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if ((cambiadas?.length ?? 0) < ids.length) return NextResponse.json({ error: ESTADO_CAMBIO_RECIEN }, { status: 409 })
   return NextResponse.json({ success: true, status: INSCRITO_APROBADO_STATUS })
 }
 

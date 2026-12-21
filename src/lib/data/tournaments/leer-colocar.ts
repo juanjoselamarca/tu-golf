@@ -49,7 +49,7 @@ export interface LecturaDeColocar {
 export type LecturaFallida = 'no-existe' | 'grupo-no-existe' | 'inconsistente'
 
 /** `numeric` llega como number; por si acaso, string → number. */
-function numeroONull(v: unknown): number | null {
+export function numeroONull(v: unknown): number | null {
   if (v == null) return null
   const n = typeof v === 'number' ? v : Number(v)
   return Number.isFinite(n) ? n : null
