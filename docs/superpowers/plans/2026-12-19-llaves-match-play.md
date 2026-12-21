@@ -205,3 +205,17 @@ Decididas por Juanjo (20-dic):
   `ronda_libre_tiene_golpes`, `skins_ronda_empezada`). En la migración del 4b, reescribirla como
   `skins_ronda_empezada(r) OR EXISTS(ronda_equipos …) OR EXISTS(golpes_tardios …) OR EXISTS(juego_orden …)`, para que una forma
   nueva de registrar juego en Skins/timbas cuente sola. Verificado 21-dic: prod tiene todas las tablas que lee `tarjeta_jugada`.
+
+## Anotado en la revisión del PR 4b (21-dic, para el PR que se indica)
+
+- **PR 6 (panel «Llave»): mostrar el `aviso` de «Deshacer Se retiró».** `reinstate_player` en un torneo con llave
+  responde 200 con `aviso` (`AVISO_RETIRO_EN_LA_LLAVE`) cuando el match adjudicado por ese retiro ya siguió en la llave
+  o su tarjeta tiene datos: lo resuelve el comité. Hoy NINGÚN cliente lo lee y no se cableó en el 4b porque no hay
+  camino que lo dispare: el único llamador, `useRetirosDelScorer`, no ofrece «Se retiró» ni «Deshacer» en match play
+  (`retirosDelScorer` → `esMatchPlay`, test «torneo de match play (Ryder): no se ofrece»), y todas las tarjetas de una
+  llave son de match play. Quien deshaga un retiro en una llave (el organizador, desde el panel del PR 6) tiene que
+  ver ese aviso: toast `warning` con el patrón de `addToast` del scorer (ícono + texto mínimo, copy en tú). Si un PR
+  prende el retiro en el scorer de match play, el aviso se cablea en `cambiarEnTorneo` en ese mismo PR.
+- **DQ no tiene deshacer.** «Deshacer» de un walkover/retiro con el perdedor en DQ y el ganador compitiendo responde
+  409 «Está descalificado: este match no se puede deshacer.» (`MENSAJES_DECIDIR.sigueDescalificado`); con WD, «Sigue
+  retirado: reincorpóralo primero.». Con los dos fuera (cruce desierto) o el ganador fuera, el comité sí lo deshace.
