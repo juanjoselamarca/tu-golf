@@ -1,4 +1,4 @@
--- Pruebas SQL de 20261221100000_llave_decidir (llaves de match play, PR 4b), con ROLES REALES, contra el Postgres
+-- Pruebas SQL de 20261221150000_llave_decidir (llaves de match play, PR 4b), con ROLES REALES, contra el Postgres
 -- desechable del check `esquema`.
 --
 -- Qué exige:

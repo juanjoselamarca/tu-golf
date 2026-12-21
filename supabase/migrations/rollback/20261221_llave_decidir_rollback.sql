@@ -1,4 +1,4 @@
--- Rollback de 20261221100000_llave_decidir.sql (llaves de match play, PR 4b). Deja `tarjeta_jugada` y
+-- Rollback de 20261221150000_llave_decidir.sql (llaves de match play, PR 4b). Deja `tarjeta_jugada` y
 -- `deshacer_tarjeta_del_cruce` como las dejó 20261220140000_grupo_del_cruce.sql (cuerpo copiado tal cual) y borra las
 -- funciones nuevas. Sin datos que deshacer: la migración no escribe filas.
 BEGIN;

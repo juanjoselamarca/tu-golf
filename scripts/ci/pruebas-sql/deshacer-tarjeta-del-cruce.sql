@@ -108,7 +108,7 @@ BEGIN
      OR NOT EXISTS (SELECT 1 FROM pg_proc WHERE oid = 'public.deshacer_tarjeta_del_cruce(uuid,uuid)'::regprocedure AND 'search_path=""' = ANY (proconfig)) THEN
     RAISE EXCEPTION 'FALLA: deshacer_tarjeta_del_cruce no es SECURITY DEFINER con search_path fijo';
   END IF;
-  -- Desde 20261221100000 es un envoltorio de soltar_tarjeta_del_cruce (el núcleo): el orden de candados se mira ahí.
+  -- Desde 20261221150000 es un envoltorio de soltar_tarjeta_del_cruce (el núcleo): el orden de candados se mira ahí.
   IF (SELECT prosrc FROM pg_proc WHERE oid = 'public.deshacer_tarjeta_del_cruce(uuid,uuid)'::regprocedure) NOT LIKE '%soltar_tarjeta_del_cruce(p_group_id, p_ronda_id, true)%' THEN
     RAISE EXCEPTION 'FALLA: deshacer_tarjeta_del_cruce no llama al núcleo con solo_incompleta';
   END IF;
