@@ -13,7 +13,7 @@
 
 import { siguienteCruce, type DecisionDelCruce } from '@/golf/torneo/llave'
 import { nombreConInicial, nombresConInicialDelPar } from '@/lib/iniciales'
-import type { CruceEnVivo, EstadoDelCruceEnVivo, LlaveEnVivo, RondaDeLaLlaveEnVivo } from '@/lib/data/tournaments/llave-en-vivo'
+import type { CruceEnVivo, LlaveEnVivo, RondaDeLaLlaveEnVivo } from '@/lib/data/tournaments/llave-en-vivo'
 import type { HoyoDelMatchEnVivo } from '@/lib/data/tournaments/match-en-vivo'
 import { matchDeCopaTerminado } from '@/golf/formats/copa-match-play'
 import { hoyosEnEspejo } from '../copa-texto'
@@ -51,12 +51,13 @@ export interface FilaDeLaLlave {
   etiqueta: string
 }
 
-/** Hay que mirarla: se juega o espera al comité (abre la pestaña y va arriba en la ronda). */
-const ACTIVOS: readonly EstadoDelCruceEnVivo[] = ['en_juego', 'por_cerrar', 'sin_terminar']
 
-/** Se está jugando: solo 'en_juego' (un 'por_cerrar' con ganador ya terminó; en AS, espera al comité). */
-export function cruceEnJuego(c: Pick<CruceEnVivo, 'estado'>): boolean {
-  return c.estado === 'en_juego'
+/**
+ * Se está jugando: 'en_juego', y un 'por_cerrar' cuya tarjeta no se pudo leer (`match` null: el centro dice «En juego»
+ * y no se sabe si hay ganador). Un 'por_cerrar' con ganador ya terminó; en AS, espera al comité.
+ */
+export function cruceEnJuego(c: Pick<CruceEnVivo, 'estado' | 'match'>): boolean {
+  return c.estado === 'en_juego' || (c.estado === 'por_cerrar' && c.match == null)
 }
 
 /**
@@ -66,6 +67,8 @@ export function cruceEnJuego(c: Pick<CruceEnVivo, 'estado'>): boolean {
 export function cruceTerminado(c: Pick<CruceEnVivo, 'estado' | 'match'>): boolean {
   if (c.estado === 'decidido') return true
   if (c.estado === 'bye' || c.estado === 'por_definir' || c.estado === 'sin_empezar' || c.estado === 'sin_terminar') return false
+  // Sin la tarjeta no se sabe quién ganó: no se cuenta como terminado (lo dice `cruceEnJuego`).
+  if (c.match == null && c.estado === 'por_cerrar') return false
   return matchDeCopaTerminado(c.estado) && !esperaAlComite(c)
 }
 
@@ -195,8 +198,8 @@ export function filaDelCruce(llave: LlaveEnVivo, c: CruceEnVivo): FilaDeLaLlave 
 
 /** Orden dentro de la pestaña: lo que se juega arriba, después lo definido, lo que falta y al final los bye. */
 function grupoDelOrden(c: CruceEnVivo): number {
-  if (ACTIVOS.includes(c.estado)) return 0
-  if (c.estado === 'decidido' || c.estado === 'cerrado') return 1
+  if (cruceEnJuego(c) || esperaAlComite(c)) return 0
+  if (cruceTerminado(c)) return 1
   if (c.estado === 'bye') return 3
   return 2
 }
@@ -205,6 +208,23 @@ export function filasDeLaRonda(llave: LlaveEnVivo, ronda: RondaDeLaLlaveEnVivo):
   return [...ronda.cruces]
     .sort((x, y) => grupoDelOrden(x) - grupoDelOrden(y) || x.posicion - y.posicion)
     .map((c) => filaDelCruce(llave, c))
+}
+
+/**
+ * Los bye de la ronda van juntos en una fila que se despliega cuando son más que los matches (una llave de 64 con 40
+ * inscritos: 24 bye y 8 matches; la lista de bye taparía los matches). Pocos (los 4 de una llave de 12), a la vista.
+ * `byes` null = no se colapsan (van en `filas`, al final).
+ */
+export function byesDeLaRonda(filas: readonly FilaDeLaLlave[]): { filas: FilaDeLaLlave[]; byes: FilaDeLaLlave[] | null } {
+  const byes = filas.filter((f) => f.cruce.estado === 'bye')
+  const matches = filas.filter((f) => f.cruce.estado !== 'bye')
+  if (byes.length <= matches.length) return { filas: [...filas], byes: null }
+  return { filas: matches, byes }
+}
+
+/** «24 pasan con bye» / «1 pasa con bye». */
+export function textoDeLosByes(n: number): string {
+  return `${n} ${n === 1 ? 'pasa' : 'pasan'} con bye`
 }
 
 /** La ronda tiene matches en juego (el punto verde de su pestaña). */
@@ -217,7 +237,7 @@ export function rondaEnJuego(ronda: RondaDeLaLlaveEnVivo): boolean {
  * falta definir; con todo definido, la final.
  */
 export function rondaInicial(llave: LlaveEnVivo): number {
-  const enJuego = llave.rondas.find((r) => r.cruces.some((c) => ACTIVOS.includes(c.estado)))
+  const enJuego = llave.rondas.find((r) => r.cruces.some((c) => cruceEnJuego(c) || esperaAlComite(c)))
   if (enJuego) return enJuego.ronda
   const pendiente = llave.rondas.find((r) => r.cruces.some((c) => c.estado !== 'bye' && c.estado !== 'decidido'))
   return (pendiente ?? llave.rondas[llave.rondas.length - 1]).ronda

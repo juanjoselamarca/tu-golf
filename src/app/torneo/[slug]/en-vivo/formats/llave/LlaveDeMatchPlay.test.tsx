@@ -4,6 +4,8 @@ import { describe, it, expect } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
 import type { CruceEnVivo, LlaveEnVivo } from '@/lib/data/tournaments/llave-en-vivo'
 import { llaveDeEjemplo } from '@/lib/torneo/datos-de-ejemplo'
+import { armarLlave, filasDeLaLlave } from '@/golf/torneo/llave'
+import { llaveEnVivoDesdeLosCruces } from '@/lib/data/tournaments/llave-en-vivo'
 import LlaveDeMatchPlay, { COPY_LLAVE_SIN_ARMAR, LlaveSinArmar } from './LlaveDeMatchPlay'
 
 const ANA = { id: 'p1', nombre: 'Ana Rojas', siembra: 1 }
@@ -87,6 +89,39 @@ describe('LlaveDeMatchPlay', () => {
     const bye = screen.getAllByTestId('fila-del-cruce').find((f) => f.dataset.estado === 'bye')!
     expect(bye.querySelector('[data-testid^="cruce-lado-"]')).toBeNull()
     expect(bye.textContent).toMatch(/bye$/)
+  })
+  it('?match= que llega tarde no pisa lo que quien mira ya eligió', () => {
+    const sinPedido: LlaveEnVivo = { ...EN_JUEGO, rondas: [{ ...EN_JUEGO.rondas[0], cruces: EN_JUEGO.rondas[0].cruces.map((c) => ({ ...c, groupId: c.groupId === 'g1' ? 'gx' : c.groupId })) }, EN_JUEGO.rondas[1]] }
+    const { rerender } = render(<LlaveDeMatchPlay llave={sinPedido} matchInicial="g1" />)
+    fireEvent.click(screen.getByTestId('llave-pestana-2'))
+    rerender(<LlaveDeMatchPlay llave={EN_JUEGO} matchInicial="g1" tarjetaDelMatch="T1" />)
+    expect(screen.getByTestId('llave-pestana-2').getAttribute('aria-selected')).toBe('true')
+    expect(screen.queryByTestId('tira-del-cruce')).toBeNull()
+    fireEvent.click(screen.getByTestId('llave-pestana-1'))
+    fireEvent.click(screen.getAllByTestId('fila-del-cruce').find((f) => f.getAttribute('aria-expanded') != null)!)
+    expect(screen.queryByTestId('cruce-ver-tarjeta')).toBeNull()
+  })
+  it('?match= que llega tarde sin que se haya tocado nada: abre el cruce', () => {
+    const sinPedido: LlaveEnVivo = { ...EN_JUEGO, rondas: [{ ...EN_JUEGO.rondas[0], cruces: EN_JUEGO.rondas[0].cruces.map((c) => ({ ...c, groupId: c.groupId === 'g1' ? 'gx' : c.groupId })) }, EN_JUEGO.rondas[1]] }
+    const { rerender } = render(<LlaveDeMatchPlay llave={sinPedido} matchInicial="g1" />)
+    rerender(<LlaveDeMatchPlay llave={EN_JUEGO} matchInicial="g1" />)
+    expect(screen.getByTestId('tira-del-cruce')).toBeTruthy()
+  })
+  it('llave de 64 con 40 inscritos: los 24 bye en una fila que se despliega', () => {
+    const ids = Array.from({ length: 40 }, (_, i) => `j${i + 1}`)
+    const cruces = filasDeLaLlave(armarLlave(ids)).map((f) => ({ ...f, id: `c-${f.ronda}-${f.posicion}`, resultado: null, groupId: null }))
+    const l = llaveEnVivoDesdeLosCruces({ cruces, nombres: new Map(ids.map((id, i) => [id, `Jugador ${i + 1}`])), matches: new Map(), conDetalle: true })
+    render(<LlaveDeMatchPlay llave={l} />)
+    const boton = screen.getByTestId('llave-byes')
+    expect(boton.textContent).toBe('24 pasan con bye')
+    expect(screen.getAllByTestId('fila-del-cruce')).toHaveLength(8)
+    fireEvent.click(boton)
+    expect(boton.getAttribute('aria-expanded')).toBe('true')
+    expect(screen.getAllByTestId('fila-del-cruce')).toHaveLength(32)
+  })
+  it('llave de 12: los 4 bye a la vista, sin fila colapsada', () => {
+    render(<LlaveDeMatchPlay llave={llaveDeEjemplo()} />)
+    expect(screen.queryByTestId('llave-byes')).toBeNull()
   })
   it('llave sin armar: el estado vacío', () => {
     render(<LlaveSinArmar />)

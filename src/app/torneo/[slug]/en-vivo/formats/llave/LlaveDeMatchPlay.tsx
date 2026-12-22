@@ -6,7 +6,7 @@
 // ganador (un botón que lleva a esa ronda). Tocar un cruce con hoyos abre su tira hoyo a hoyo (la de la vista de
 // espectador de match play, `MatchStrip`). Todo sale de `TorneoEnVivo.llave`; nada se recalcula acá.
 
-import { ChevronRight, Trophy } from 'lucide-react'
+import { ChevronDown, ChevronRight, FileText, Trophy } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { navbarHeight } from '@/lib/navbar-height'
 import type { LlaveEnVivo } from '@/lib/data/tournaments/llave-en-vivo'
@@ -16,7 +16,7 @@ import { PestanasSubrayadas } from '@/components/ui/PestanasSubrayadas'
 import { useLlaveDeMatchPlay } from '@/hooks/en-vivo/useLlaveDeMatchPlay'
 import { apellidosDelMatch, hoyosDelDuelo, inicialesDelMatch } from '../copa-texto'
 import { FilaDelCruce, FOCO } from './FilaDelCruce'
-import type { FilaDeLaLlave } from './llave-texto'
+import { textoDeLosByes, type FilaDeLaLlave } from './llave-texto'
 
 const SANS = "var(--font-dm-sans, 'DM Sans', sans-serif)"
 const BOTON_LIMPIO = { appearance: 'none', background: 'transparent', border: 0, padding: 0, margin: 0, color: 'inherit', textAlign: 'inherit' } as const
@@ -89,6 +89,30 @@ export default function LlaveDeMatchPlay({ llave, matchInicial, tarjetaDelMatch,
                 {fila.siguiente && <BotonSiguiente siguiente={fila.siguiente} onIr={vista.irARonda} />}
               </li>
             ))}
+            {vista.byes && (
+              <li style={{ borderTop: vista.filas.length > 0 ? '1px solid var(--border-md)' : undefined }}>
+                <button
+                  type="button"
+                  onClick={vista.alternarByes}
+                  aria-expanded={vista.byesAbiertos}
+                  data-testid="llave-byes"
+                  className={FOCO}
+                  style={{ ...BOTON_LIMPIO, boxSizing: 'border-box', width: '100%', minHeight: '48px', display: 'flex', alignItems: 'center', gap: '8px', padding: '0 12px', cursor: 'pointer', fontFamily: SANS, fontSize: '14px', color: 'var(--text-2)' }}
+                >
+                  <span style={{ flex: 1 }}>{textoDeLosByes(vista.byes.length)}</span>
+                  <ChevronDown aria-hidden size={20} strokeWidth={1.75} color="var(--text-2)" style={{ flex: 'none', transform: vista.byesAbiertos ? 'rotate(180deg)' : undefined, transition: 'transform 150ms ease-out' }} />
+                </button>
+                {vista.byesAbiertos && (
+                  <ul aria-label="Pasan con bye" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
+                    {vista.byes.map((fila) => (
+                      <li key={fila.clave} style={{ borderTop: '1px solid var(--border)' }}>
+                        <FilaDelCruce fila={fila} abierto={false} onToggle={() => {}} />
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </li>
+            )}
           </ul>
         </div>
       </div>
@@ -118,8 +142,13 @@ function TiraDelCruce({ fila, tarjeta }: { fila: FilaDeLaLlave; tarjeta?: string
           href={`/ronda-libre/${encodeURIComponent(tarjeta)}`}
           data-testid="cruce-ver-tarjeta"
           className={FOCO}
-          style={{ alignSelf: 'center', display: 'inline-flex', alignItems: 'center', minHeight: '44px', padding: '0 12px', fontFamily: SANS, fontSize: '14px', fontWeight: 600, color: 'var(--text-2)', textDecoration: 'underline', textUnderlineOffset: '3px' }}
+          style={{
+            alignSelf: 'center', boxSizing: 'border-box', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '8px',
+            minHeight: '44px', padding: '0 16px', borderRadius: '12px', border: '1px solid var(--border-md)', background: 'var(--bg-surface)',
+            fontFamily: SANS, fontSize: '14px', fontWeight: 600, color: 'var(--text)', textDecoration: 'none',
+          }}
         >
+          <FileText aria-hidden size={18} strokeWidth={1.75} color="var(--brand-on-bg)" />
           Ver la tarjeta
         </a>
       )}

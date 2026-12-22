@@ -12,7 +12,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { LlaveEnVivo } from '@/lib/data/tournaments/llave-en-vivo'
 import {
-  campeonDeLaLlaveEnVivo, filasDeLaRonda, resumenDeLaRonda, rondaEnJuego, rondaInicial,
+  byesDeLaRonda, campeonDeLaLlaveEnVivo, filasDeLaRonda, resumenDeLaRonda, rondaEnJuego, rondaInicial,
 } from '@/app/torneo/[slug]/en-vivo/formats/llave/llave-texto'
 
 /** El cruce que juega el grupo pedido, con su ronda y la clave de su fila; null si no está. */
@@ -30,16 +30,23 @@ export function useLlaveDeMatchPlay(llave: LlaveEnVivo, matchInicial?: string | 
   const [elegida, setElegida] = useState<number | null>(pedido?.ronda ?? null)
   const [abierto, setAbierto] = useState<string | null>(pedido?.clave ?? null)
   const llevado = useRef(pedido != null)
+  // El pedido se aplicó (abrió su ronda y su cruce): solo entonces la vista lo lleva a la pantalla.
+  const [aplicado, setAplicado] = useState(pedido != null)
   useEffect(() => {
     if (!pedido || llevado.current) return
     llevado.current = true
+    // Llega tarde (con el polling): solo si quien mira todavía no tocó nada; si ya eligió, manda lo suyo.
+    if (elegida != null || abierto != null) return
     setElegida(pedido.ronda)
     setAbierto(pedido.clave)
-  }, [pedido])
+    setAplicado(true)
+  }, [pedido, elegida, abierto])
+  const [byesAbiertos, setByesAbiertos] = useState(false)
 
   const numero = elegida ?? rondaInicial(llave)
   const ronda = llave.rondas.find((r) => r.ronda === numero) ?? llave.rondas[0]
-  const filas = useMemo(() => (ronda ? filasDeLaRonda(llave, ronda) : []), [llave, ronda])
+  const todas = useMemo(() => (ronda ? filasDeLaRonda(llave, ronda) : []), [llave, ronda])
+  const { filas, byes } = useMemo(() => byesDeLaRonda(todas), [todas])
   const pestanas = useMemo(
     () => llave.rondas.map((r) => ({ ronda: r.ronda, nombre: r.nombre, enJuego: rondaEnJuego(r) })),
     [llave],
@@ -48,6 +55,7 @@ export function useLlaveDeMatchPlay(llave: LlaveEnVivo, matchInicial?: string | 
   const irARonda = useCallback((r: number) => {
     setElegida(r)
     setAbierto(null)
+    setByesAbiertos(false)
   }, [])
   const alternar = useCallback((clave: string) => {
     setElegida(numero)
@@ -58,11 +66,18 @@ export function useLlaveDeMatchPlay(llave: LlaveEnVivo, matchInicial?: string | 
     ronda: ronda?.ronda ?? 1,
     pestanas,
     filas,
+    /** Los bye colapsados en una fila (null = van en `filas`); `byesAbiertos` = desplegados. */
+    byes,
+    byesAbiertos,
+    alternarByes: () => setByesAbiertos((v) => !v),
     resumen: ronda ? resumenDeLaRonda(ronda) : null,
     campeon: campeonDeLaLlaveEnVivo(llave),
     abierto,
-    /** Clave de la fila del cruce pedido por `?match=` (para llevarla a la vista y darle el foco); null sin pedido. */
-    pedido: pedido?.clave ?? null,
+    /**
+     * Clave de la fila del cruce pedido por `?match=` (para llevarla a la vista y darle el foco); null sin pedido o si
+     * llegó tarde y quien mira ya había elegido otra cosa (no se lo mueve).
+     */
+    pedido: aplicado ? (pedido?.clave ?? null) : null,
     irARonda,
     alternar,
   }
