@@ -210,16 +210,20 @@ export function filasDeLaRonda(llave: LlaveEnVivo, ronda: RondaDeLaLlaveEnVivo):
     .map((c) => filaDelCruce(llave, c))
 }
 
+/** Hasta cuántos bye se muestran siempre uno por uno (los 4 de una llave de 12 o los 3 de una de 5). */
+export const BYES_SIEMPRE_A_LA_VISTA = 4
+
 /**
- * Los bye de la ronda van juntos en una fila que se despliega cuando son más que los matches (una llave de 64 con 40
- * inscritos: 24 bye y 8 matches; la lista de bye taparía los matches). Pocos (los 4 de una llave de 12), a la vista.
- * `byes` null = no se colapsan (van en `filas`, al final).
+ * Los bye de la ronda van juntos en una fila que se despliega cuando son más que los matches y más que
+ * `BYES_SIEMPRE_A_LA_VISTA` (una llave de 64 con 40 inscritos: 24 bye y 8 matches; la lista de bye taparía los
+ * matches). Juntos van por siembra. `byes` null = no se colapsan (van en `filas`, al final).
  */
 export function byesDeLaRonda(filas: readonly FilaDeLaLlave[]): { filas: FilaDeLaLlave[]; byes: FilaDeLaLlave[] | null } {
   const byes = filas.filter((f) => f.cruce.estado === 'bye')
   const matches = filas.filter((f) => f.cruce.estado !== 'bye')
-  if (byes.length <= matches.length) return { filas: [...filas], byes: null }
-  return { filas: matches, byes }
+  if (byes.length <= matches.length || byes.length <= BYES_SIEMPRE_A_LA_VISTA) return { filas: [...filas], byes: null }
+  const siembra = (f: FilaDeLaLlave) => f.cruce.a?.siembra ?? f.cruce.b?.siembra ?? Number.MAX_SAFE_INTEGER
+  return { filas: matches, byes: [...byes].sort((x, y) => siembra(x) - siembra(y)) }
 }
 
 /** «24 pasan con bye» / «1 pasa con bye». */

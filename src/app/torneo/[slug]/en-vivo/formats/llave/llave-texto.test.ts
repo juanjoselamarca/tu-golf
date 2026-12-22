@@ -2,6 +2,8 @@
 // cómo se muestran: uno por estado, el AS con y sin comité (D1: nunca «ganó»), el bye, la llave antes de iniciar y la
 // pestaña con que abre.
 import { describe, it, expect } from 'vitest'
+import { llaveEnVivoDesdeLosCruces } from '@/lib/data/tournaments/llave-en-vivo'
+import { armarLlave, filasDeLaLlave } from '@/golf/torneo/llave'
 import type { CruceEnVivo, JugadorDeLaLlaveEnVivo, LlaveEnVivo, MatchDelCruceEnVivo } from '@/lib/data/tournaments/llave-en-vivo'
 import type { HoyoDelMatchEnVivo } from '@/lib/data/tournaments/match-en-vivo'
 import { llaveDeEjemplo } from '@/lib/torneo/datos-de-ejemplo'
@@ -274,6 +276,25 @@ describe('la ronda y la llave', () => {
     // Llave de 12: 4 bye y 4 matches, a la vista.
     const pocos = [...Array.from({ length: 4 }, (_, i) => fila('sin_empezar', i)), ...Array.from({ length: 4 }, (_, i) => fila('bye', 4 + i))]
     expect(byesDeLaRonda(pocos)).toEqual({ filas: pocos, byes: null })
+  })
+  it('llave de 5: los 3 bye quedan a la vista aunque sean más que el único match', () => {
+    const ids = ['j1', 'j2', 'j3', 'j4', 'j5']
+    const cruces = filasDeLaLlave(armarLlave(ids)).map((f) => ({ ...f, id: `c-${f.ronda}-${f.posicion}`, resultado: null, groupId: null }))
+    const l = llaveEnVivoDesdeLosCruces({ cruces, nombres: new Map(ids.map((id) => [id, id])), matches: new Map(), conDetalle: true })
+    const filas = filasDeLaRonda(l, l.rondas[0])
+    expect(filas.filter((f) => f.cruce.estado === 'bye')).toHaveLength(3)
+    expect(byesDeLaRonda(filas).byes).toBeNull()
+  })
+  it('bye colapsados van por siembra', () => {
+    const ids = Array.from({ length: 40 }, (_, i) => `j${i + 1}`)
+    const cruces = filasDeLaLlave(armarLlave(ids)).map((f) => ({ ...f, id: `c-${f.ronda}-${f.posicion}`, resultado: null, groupId: null }))
+    const l = llaveEnVivoDesdeLosCruces({ cruces, nombres: new Map(ids.map((id) => [id, id])), matches: new Map(), conDetalle: true })
+    const byes = byesDeLaRonda(filasDeLaRonda(l, l.rondas[0])).byes!
+    expect(byes.map((f) => f.cruce.a?.siembra ?? f.cruce.b?.siembra)).toEqual(Array.from({ length: 24 }, (_, i) => i + 1))
+    // Cada jugador sale con su propio nombre (40 distintos en 40 ids).
+    const todos = l.rondas[0].cruces.flatMap((c) => [c.a, c.b]).filter((j) => j != null)
+    expect(todos.every((j) => j.nombre === j.id)).toBe(true)
+    expect(new Set(todos.map((j) => j.nombre)).size).toBe(40)
   })
   it('llave empezada aunque la tarjeta no se lea (en juego o por cerrar sin match)', () => {
     expect(llaveEmpezada(llave([cruce({ estado: 'en_juego' }), OTRA_SEMI]))).toBe(true)

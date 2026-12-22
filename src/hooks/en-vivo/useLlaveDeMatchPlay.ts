@@ -78,6 +78,8 @@ export function useLlaveDeMatchPlay(llave: LlaveEnVivo, matchInicial?: string | 
      * llegó tarde y quien mira ya había elegido otra cosa (no se lo mueve).
      */
     pedido: aplicado ? (pedido?.clave ?? null) : null,
+    /** Clave del cruce pedido por `?match=` aunque haya llegado tarde: su tira muestra «Ver la tarjeta». */
+    crucePedido: pedido?.clave ?? null,
     irARonda,
     alternar,
   }

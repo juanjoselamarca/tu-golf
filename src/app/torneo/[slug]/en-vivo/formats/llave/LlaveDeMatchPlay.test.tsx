@@ -99,7 +99,8 @@ describe('LlaveDeMatchPlay', () => {
     expect(screen.queryByTestId('tira-del-cruce')).toBeNull()
     fireEvent.click(screen.getByTestId('llave-pestana-1'))
     fireEvent.click(screen.getAllByTestId('fila-del-cruce').find((f) => f.getAttribute('aria-expanded') != null)!)
-    expect(screen.queryByTestId('cruce-ver-tarjeta')).toBeNull()
+    // Si lo abre a mano, el botón de la tarjeta del cruce pedido sí está.
+    expect(screen.getByTestId('cruce-ver-tarjeta')).toBeTruthy()
   })
   it('?match= que llega tarde sin que se haya tocado nada: abre el cruce', () => {
     const sinPedido: LlaveEnVivo = { ...EN_JUEGO, rondas: [{ ...EN_JUEGO.rondas[0], cruces: EN_JUEGO.rondas[0].cruces.map((c) => ({ ...c, groupId: c.groupId === 'g1' ? 'gx' : c.groupId })) }, EN_JUEGO.rondas[1]] }

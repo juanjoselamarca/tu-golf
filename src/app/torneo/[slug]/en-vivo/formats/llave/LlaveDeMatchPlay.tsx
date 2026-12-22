@@ -85,7 +85,7 @@ export default function LlaveDeMatchPlay({ llave, matchInicial, tarjetaDelMatch,
                 <div ref={fila.clave === vista.pedido ? filaPedida : undefined}>
                   <FilaDelCruce fila={fila} abierto={vista.abierto === fila.clave} onToggle={() => vista.alternar(fila.clave)} />
                 </div>
-                {vista.abierto === fila.clave && <TiraDelCruce fila={fila} tarjeta={fila.clave === vista.pedido ? tarjetaDelMatch : null} />}
+                {vista.abierto === fila.clave && <TiraDelCruce fila={fila} tarjeta={fila.clave === vista.crucePedido ? tarjetaDelMatch : null} />}
                 {fila.siguiente && <BotonSiguiente siguiente={fila.siguiente} onIr={vista.irARonda} />}
               </li>
             ))}
@@ -97,7 +97,7 @@ export default function LlaveDeMatchPlay({ llave, matchInicial, tarjetaDelMatch,
                   aria-expanded={vista.byesAbiertos}
                   data-testid="llave-byes"
                   className={FOCO}
-                  style={{ ...BOTON_LIMPIO, boxSizing: 'border-box', width: '100%', minHeight: '48px', display: 'flex', alignItems: 'center', gap: '8px', padding: '0 12px', cursor: 'pointer', fontFamily: SANS, fontSize: '14px', color: 'var(--text-2)' }}
+                  style={{ ...BOTON_LIMPIO, boxSizing: 'border-box', width: '100%', minHeight: '48px', display: 'flex', alignItems: 'center', gap: '8px', padding: '0 8px 0 12px', cursor: 'pointer', fontFamily: SANS, fontSize: '14px', color: 'var(--text-2)' }}
                 >
                   <span style={{ flex: 1 }}>{textoDeLosByes(vista.byes.length)}</span>
                   <ChevronDown aria-hidden size={20} strokeWidth={1.75} color="var(--text-2)" style={{ flex: 'none', transform: vista.byesAbiertos ? 'rotate(180deg)' : undefined, transition: 'transform 150ms ease-out' }} />
