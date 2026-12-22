@@ -55,7 +55,7 @@ export function RondasRecientes({ rondas, onRepetir }: Props) {
                   `formatLabel` es la fuente canónica. El mapa a mano que
                   había acá sólo conocía tres formatos, así que una ronda de
                   Best Ball reaparecía etiquetada "Stroke". */}
-              {r.cancha.recorrido ? `${r.cancha.recorrido} · ` : ''}{fechaCorta(r.fecha)} · {formatLabel(r.formato_juego ?? 'stroke_play', r.modo_juego)} · {r.holes}H · {r.jugadores.length} {r.jugadores.length === 1 ? 'jugador' : 'jugadores'}
+              {r.cancha.recorrido ? `${r.cancha.recorrido} · ` : ''}{fechaCorta(r.fecha)} · {formatLabel(r.formato_juego ?? 'stroke_play', r.modo_juego)} · {r.holes}H · {r.jugadores.length}{'\u00a0'}{r.jugadores.length === 1 ? 'jugador' : 'jugadores'}
             </div>
           </div>
           {/* H18: el card entero ya es el target. Un chevron comunica la

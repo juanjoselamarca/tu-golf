@@ -31,6 +31,12 @@ describe('RondasRecientes', () => {
     expect(screen.getByText(/^Norte - Este · 27 nov/)).toBeTruthy()
   })
 
+  it('«1 jugador» no se parte entre líneas (espacio duro)', () => {
+    const { container } = render(<RondasRecientes rondas={[ronda('Los Leones')]} onRepetir={vi.fn()} />)
+    expect(container.textContent).toContain('0\u00a0jugadores')
+    expect(container.textContent).not.toContain('0 jugadores')
+  })
+
   it('la línea de detalle respeta el piso de 13 px (DESIGN.md)', () => {
     render(<RondasRecientes rondas={[ronda('Los Leones')]} onRepetir={vi.fn()} />)
     const detalle = screen.getByText(/9H · 0 jugadores/)
