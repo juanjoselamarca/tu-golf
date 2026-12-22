@@ -53,7 +53,7 @@ en grande pero lo que amplía alcance o gasto espera su OK; a él le llega corto
   y primer contacto. Con APROBADO, el hilo principal pone el label `fable-reviewed` citando el expediente.
 - **De noche** no se usa Fable; la zona crítica queda en PR abierto y el label lo pone solo Juanjo.
 - **Consumo:** el cupo lo agotan los contextos gigantes. Trabajo delegado largo = agente `ingeniero`, máximo 1 en
-  segundo plano; salidas largas a archivo + `tail`; una sesión por frente. Medir: `node scripts/uso-modelos.mjs`.
+  segundo plano; salidas largas a archivo + `tail`; una sesión por frente. Medir cada semana: `node scripts/uso-modelos.mjs`.
 
 ## REGLAS VIVAS — menos reglas, y que se comprueben solas
 

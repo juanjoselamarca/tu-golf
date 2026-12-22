@@ -101,11 +101,11 @@ Restringir `tools:` saca del arranque las definiciones de MCP/skills que el agen
 | Cambio | Revisión |
 |---|---|
 | Zona crítica (abajo), cualquier tamaño | `revisor-fable` obligatorio |
-| PR >100 LOC fuera de zona crítica | `revisor-fable` con `model: "opus"` (expediente, esfuerzo máximo) — desde 09-oct |
+| PR >100 LOC (inserciones + eliminaciones de `git diff --shortstat <base>...HEAD`) fuera de zona crítica | `revisor-fable` con `model: "opus"` (expediente, esfuerzo máximo) — desde 09-oct |
 | Pantalla nueva / rediseño / pantalla de cancha modificada | `revisor-fable` con screenshots (junto con el código si hay) |
 | Tweak visual (color, espaciado, texto) | Opus: screenshot antes/después 390px claro/oscuro + contraste medido |
 | PR solo docs, CI/config, `.gitignore`, solo tests nuevos | Sin revisión |
-| Torneo inminente / P0 en cancha | Velocidad: Opus. Si Opus falla 2 veces, `debug-profundo` |
+| Torneo inminente / P0 en cancha | Velocidad: Opus. No se espera a Fable: la revisión es `revisor-fable` con `model: "opus"`, y en zona crítica no se omite. Si Opus falla 2 veces, `debug-profundo` |
 
 **Zona crítica:** `src/golf/core/`, `src/golf/formats/`, handicap/índice/net, scoring y leaderboard,
 paywall/pagos, auth (`src/proxy.ts`), archivos protegidos, migraciones SQL, `DELETE`/`UPDATE` masivo de datos
@@ -119,6 +119,9 @@ contacto (home, onboarding, /planes). Rutas: `.github/critical-zone-paths.txt`.
 | Tweak | Screenshot antes/después 390px claro y oscuro; contraste WCAG AA medido |
 | Componente o pantalla modificada | Lo anterior + `revisor-fable` con los screenshots |
 | Pantalla nueva o rediseño | `design-shotgun` (3-4 variantes) → Fable elige dirección → Opus implementa con `frontend-design` → `revisor-fable` → decision log en `docs/design-decisions/` |
+
+Checklist de código (el completo lo imprime `scripts/expediente-review.mjs`): bugs y casos borde, seguridad/RLS, golf
+contra reglas reales, duplicación de concepto, predicado inconsistente, hardcode que ya existe canónico.
 
 Checklist visual de Fable: uso real en cancha (una mano, guante, sol, ≥44px, pulgar), heurísticas de
 Nielsen, WCAG 2.2 AA (contraste compositado, foco, etiquetas, no solo color), leyes de UX (Hick, Fitts,
@@ -150,7 +153,7 @@ frente; al cambiar de frente, `/clear` (la memoria y los docs guardan lo importa
 ## Medición y criterio de éxito
 
 `node scripts/uso-modelos.mjs [--desde AAAA-MM-DD] [--hasta AAAA-MM-DD]` — gasto por día/modelo/origen y
-métricas de las revisiones Fable. Línea base 25-sep → 1-oct: total ~USD 185/día, Fable ~70/día (38 %),
+métricas de las revisiones Fable. Línea base 25-sep → 1-oct (reemplazada, ver el final de este archivo): total ~USD 185/día, Fable ~70/día (38 %),
 revisión mediana USD 4,7 / 20 turnos / arranque 68k, 15 revisores reanudados, 5/20 revisiones con CAMBIOS,
 ~6 referencias archivo:línea por revisión.
 
@@ -176,5 +179,5 @@ Los agentes nombran la familia (`model: opus`), así que un modelo nuevo se adop
 
 **Las cifras en USD anteriores al 22-dic-2026 no son comparables:** cobraban toda relectura a 0,1× y sumaban otros
 proyectos de este computador. Tampoco se pueden recalcular: esas conversaciones ya no están en disco. **Línea base nueva
-(15 al 22-dic-2026):** USD 152/día, Fable 25 % (la meta de 15 % no se cumple), revisión Fable mediana USD 1,5 y 7 turnos,
+(15 al 22-dic-2026, el 22 a media mañana):** USD 152/día, Fable 25 % (la meta de 15 % no se cumple), revisión Fable mediana USD 1,5 y 7 turnos,
 75 de 112 revisiones con CAMBIOS. El mayor gasto son los subagentes Opus (USD 516 de 1.217), no Fable.

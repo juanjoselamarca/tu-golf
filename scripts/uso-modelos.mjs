@@ -12,7 +12,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { costoDe, contexto, familia } from './precios-modelos.mjs'
+import { costoDe, contexto, familia, precioConocido } from './precios-modelos.mjs'
 
 const argv = process.argv.slice(2)
 const arg = (k, d) => { const i = argv.indexOf(`--${k}`); return i >= 0 && argv[i + 1] ? argv[i + 1] : d }
@@ -33,13 +33,13 @@ function archivos(dir, out = []) {
 
 let otros = 0 // gasto de otros proyectos de este computador: usa el mismo cupo, pero no lo gobiernan estas reglas
 const porDia = {}, porOrigen = {}, agentes = []
-const vistos = new Set()
+const vistos = new Set(), sinPrecio = new Set()
 if (!fs.existsSync(ROOT)) { console.error(`No existe ${ROOT}: no hay transcripts de Claude Code en esta máquina.`); process.exit(1) }
 for (const f of archivos(ROOT)) {
   const proyecto = path.relative(ROOT, f).split(path.sep)[0]
   const esSub = f.includes(`${path.sep}subagents${path.sep}`)
-  const propio = /tu-golf|ceo-worktrees|rrss/i.test(proyecto)
-  const origen = !propio && !/observer|claude-mem/i.test(proyecto) ? 'otros proyectos' : /ceo/i.test(proyecto) ? 'nocturno' : /observer|claude-mem/i.test(proyecto) ? 'claude-mem' : esSub ? 'subagente' : 'hilo principal'
+  const propio = /tu-golf|ceo-worktrees|rrss|observer|claude-mem/i.test(proyecto)
+  const origen = !propio ? 'otros proyectos' : /ceo/i.test(proyecto) ? 'nocturno' : /observer|claude-mem/i.test(proyecto) ? 'claude-mem' : esSub ? 'subagente' : 'hilo principal'
   const ag = { f, usd: 0, turnos: 0, arranque: null, fm: null, cierres: 0, texto: '', tools: 0 }
   for (const l of fs.readFileSync(f, 'utf8').split('\n')) {
     if (!l) continue
@@ -53,6 +53,7 @@ for (const f of archivos(ROOT)) {
     const clave = `${m.id}:${o.requestId ?? ''}`
     if (!vistos.has(clave)) {
       vistos.add(clave)
+      if (!precioConocido(m.model)) sinPrecio.add(m.model)
       const usd = costoDe(m.model, m.usage)
       const dia = ts.toISOString().slice(0, 10)
       if (!propio) { otros += usd; porOrigen[`${origen} · ${fm}`] = (porOrigen[`${origen} · ${fm}`] ?? 0) + usd; continue }
@@ -96,6 +97,7 @@ for (const d of dias) {
   const r = porDia[d], t = totalDe(d)
   console.log(`${d} ${f0(t)} ${f0(r.fable ?? 0)} ${f0(r.opus ?? 0)} ${f0(r.sonnet ?? 0)} ${f0(r.haiku ?? 0)}   ${(((r.fable ?? 0) / t) * 100).toFixed(0)}%`)
 }
+if (sinPrecio.size) console.log(`\n⚠ Modelos sin precio revisado (se cobró el genérico): ${[...sinPrecio].join(', ')} → scripts/precios-modelos.mjs`)
 console.log(`\nOtros proyectos (mismo cupo, fuera de las metas): USD ${otros.toFixed(0)}`)
 console.log('\nPor origen:')
 for (const [k, v] of Object.entries(porOrigen).sort((a, b) => b[1] - a[1])) console.log(`${f0(v)}  ${k}`)
@@ -114,7 +116,7 @@ console.log(`\nSubagentes Fable: ${fables.length} · revisiones con veredicto: $
 console.log(`  costo mediano: USD ${mediana(fables.map(a => a.usd)).toFixed(1)} · turnos medianos: ${mediana(fables.map(a => a.turnos))} · arranque mediano: ${Math.round(mediana(fables.map(a => a.arranque)) / 1000)}k tokens`)
 console.log(`  revisiones con CAMBIOS: ${conCambios.length}/${revisiones.length} · referencias archivo:línea por revisión (mediana): ${mediana(hallazgos)} · agentes reanudados: ${reanudados}`)
 
-// Criterios de la v2 (costo). La calidad se compara contra la línea base (25-sep → 1-oct):
+// Criterios de la v2 (costo). La calidad se compara contra la línea base (15 → 22-dic):
 // revisiones con CAMBIOS y hallazgos por revisión NO deben caer; ningún P0 escapado de un PR revisado.
 const ok = (c, txt) => console.log(`${c ? '  ✔' : '  ✘'} ${txt}`)
 console.log('\nCriterios v2 (costo):')
@@ -124,5 +126,5 @@ ok(total / nDias <= 145, `Total ≤ USD 145/día (hoy ${(total / nDias).toFixed(
 ok(mediana(revisiones.map(a => a.usd)) <= 4, `Revisión Fable mediana ≤ USD 4 (hoy ${mediana(revisiones.map(a => a.usd)).toFixed(1)})`)
 ok(mediana(revisiones.map(a => a.turnos)) <= 20, `Revisión Fable ≤ 20 turnos (hoy ${mediana(revisiones.map(a => a.turnos))})`)
 ok(reanudados === 0, `0 revisores reanudados (hoy ${reanudados})`)
-console.log('\nCalidad (comparar con la línea base: node scripts/uso-modelos.mjs --desde 2026-12-15 --hasta 2026-12-22):')
+console.log('\nCalidad (comparar con la línea base: node scripts/uso-modelos.mjs --desde 2026-12-15 --hasta 2026-12-23):')
 console.log('  revisiones con CAMBIOS y hallazgos por revisión no deben caer; 0 P0 escapados de PR revisado.')

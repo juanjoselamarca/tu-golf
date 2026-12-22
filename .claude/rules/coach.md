@@ -2,6 +2,9 @@
 paths:
   - "src/golf/coach/**"
   - "src/lib/cerebro/**"
+  - "src/app/coach/**"
+  - "src/app/api/coach/**"
+  - "src/app/api/taiger/**"
 ---
 
 # Zona del coach tAIger+ / Cerebro V3

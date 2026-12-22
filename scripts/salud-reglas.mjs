@@ -19,13 +19,15 @@ export const TOPE_PENDIENTES = 30
 export const DIAS_ENTRE_REVISIONES = 35
 const DOC_REGLAS = 'docs/claude/reglas-vivas.md'
 
-/** Rutas del repo citadas entre comillas invertidas. Se saltan patrones, plantillas y lo marcado «(ya no existe)». */
+/** Rutas del repo citadas entre comillas invertidas, también dentro de un comando (`node scripts/x.mjs`). Se saltan patrones, plantillas y lo marcado «(ya no existe)». */
 export function rutasCitadas(texto) {
   const out = new Set()
   for (const linea of texto.split(/\r?\n/)) {
     if (/ya no existe/i.test(linea)) continue
-    for (const [, ruta] of linea.matchAll(/`((?:src|docs|scripts|config|\.github)\/[^`\s:]+)`/g)) {
-      if (!/[<>*{}…$]|\.\.\./.test(ruta)) out.add(ruta)
+    for (const [, tramo] of linea.matchAll(/`([^`]+)`/g)) {
+      for (const [, ruta] of tramo.matchAll(/(?:^|[\s"'(])((?:src|docs|scripts|config|\.github|\.claude\/(?:agents|rules|commands))\/[^\s"',:;)]*)/g)) {
+        if (!/[<>*{}[\]…$]|\.\.\./.test(ruta)) out.add(ruta)
+      }
     }
   }
   return [...out]

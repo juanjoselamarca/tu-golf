@@ -11,6 +11,9 @@ describe('reglas del repo', () => {
   it('reconoce rutas y salta patrones y lo marcado como inexistente', () => {
     expect(rutasCitadas('ver `src/a.ts` y `docs/<x>.md` y `src/**`\n`src/b.ts` (ya no existe)')).toEqual(['src/a.ts'])
   })
+  it('ve la ruta dentro de un comando', () => {
+    expect(rutasCitadas('correr `node --env-file=.env.local scripts/no-existe.mjs <archivo>`')).toEqual(['scripts/no-existe.mjs'])
+  })
   it('detecta versiones escritas a mano', () => {
     expect(versionesDeModelo('Corre en Fable 5.1, no en Opus')).toEqual(['Fable 5.1'])
   })

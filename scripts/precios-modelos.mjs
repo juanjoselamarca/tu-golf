@@ -20,6 +20,10 @@ const TABLA = [
   [/haiku/, { entrada: 1, salida: 5, relectura: 0.1 }],
 ]
 
+/** Versiones revisadas a mano. Una nueva se cobra con el precio genérico de su familia: el medidor lo avisa. */
+const REVISADOS = /(fable|mythos)-5(-[12])?(-\d{8})?$|opus-(5(-[56])?|4-[5-8])(-\d{8})?$|sonnet-(5(-[56])?|4-[56])(-\d{8})?$|haiku-(5-5|4-5)(-\d{8})?$/
+export const precioConocido = modelo => REVISADOS.test(String(modelo).toLowerCase().replace(/\[.*$/, ''))
+
 export const familia = m => (/fable|mythos/i.test(m) ? 'fable' : /opus/i.test(m) ? 'opus' : /sonnet/i.test(m) ? 'sonnet' : /haiku/i.test(m) ? 'haiku' : null)
 
 export const contexto = u => (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0)
