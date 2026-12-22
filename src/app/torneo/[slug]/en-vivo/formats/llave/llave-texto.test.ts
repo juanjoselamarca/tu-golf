@@ -136,8 +136,11 @@ describe('fila del cruce', () => {
   it('por definir: «X o Y» con los dos del cruce anterior', () => {
     const l = llave([cruce({}), OTRA_SEMI])
     const f = filaDelCruce(l, l.rondas[1].cruces[0])
-    expect(f.a).toEqual({ tipo: 'por_definir', texto: 'A. Rojas o B. Soto' })
-    expect(f.b).toEqual({ tipo: 'por_definir', texto: 'C. Díaz o D. Paz' })
+    const nb = (t: string) => t.replace(/\u00A0/g, ' ')
+    expect(f.a.tipo === 'por_definir' && nb(f.a.texto)).toBe('A. Rojas o B. Soto')
+    expect(f.b.tipo === 'por_definir' && nb(f.b.texto)).toBe('C. Díaz o D. Paz')
+    // Cada nombre va entero: el corte de línea solo puede caer junto a la «o».
+    expect(f.a.tipo === 'por_definir' && f.a.texto).toBe('A.\u00A0Rojas o B.\u00A0Soto')
   })
   it('adónde va el ganador: la ronda siguiente y el rival que lo espera', () => {
     const l = llave([cruce({}), OTRA_SEMI], { a: null, b: DANI })

@@ -113,7 +113,9 @@ function crucesQueAlimentan(llave: LlaveEnVivo, c: Pick<CruceEnVivo, 'ronda' | '
 
 /** Quién puede llegar a un lado vacío: «X o Y» si el cruce anterior ya tiene sus dos jugadores; si no, «Por definir». */
 function textoPorDefinir(origen: CruceEnVivo | null): string {
-  if (origen?.a && origen.b) return `${nombreConInicial(origen.a.nombre)} o ${nombreConInicial(origen.b.nombre)}`
+  // Cada nombre va entero en su línea («A. Morales o / F. Contreras», nunca «F.» suelto al final).
+  const entero = (nombre: string) => nombreConInicial(nombre).replace(/ /g, '\u00A0')
+  if (origen?.a && origen.b) return `${entero(origen.a.nombre)} o ${entero(origen.b.nombre)}`
   return 'Por definir'
 }
 
