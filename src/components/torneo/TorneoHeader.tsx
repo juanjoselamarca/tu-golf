@@ -95,6 +95,9 @@ export function StatusChip({ label, bg, fg, tone, onDark }: { label: string; bg:
         padding: '5px 11px', borderRadius: '999px',
         fontSize: '13px', fontWeight: 700,
         fontFamily: "var(--font-dm-sans, 'DM Sans', sans-serif)",
+        // «● EN VIVO» en mayúsculas es el diseño aprobado (v26 · 1); a 13 px con el tracking máximo de §4.
+        letterSpacing: tone === 'live' ? '0.04em' : undefined,
+        textTransform: tone === 'live' ? 'uppercase' : undefined,
         background: liveDark ? 'rgba(74,222,128,0.14)' : bg,
         color: liveDark ? '#4ade80' : fg,
       }}

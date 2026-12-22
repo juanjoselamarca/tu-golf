@@ -27,6 +27,12 @@ const ARCHIVOS = [
   join(SRC, 'components', 'torneo', 'GruposDelTorneo.tsx'),
   join(SRC, 'components', 'GWILeaderboard.tsx'),
   join(SRC, 'components', 'torneo', 'TorneoHeader.tsx'),
+  // El resto de lo que la página importa y pinta.
+  join(SRC, 'components', 'TournamentBottomSheet.tsx'),
+  join(SRC, 'components', 'ShareResultsButton.tsx'),
+  join(SRC, 'components', 'AvisoHcpPct.tsx'),
+  join(SRC, 'components', 'billing', 'ProGate.tsx'),
+  join(SRC, 'components', 'torneo', 'tablero-torneo.ts'),
 ]
 
 /**
@@ -48,15 +54,15 @@ const BAJO_EL_PISO = new RegExp(
     String.raw`fontSize:\s*['"\x60]?(?:[0-9]|1[0-2])(?:\.\d+)?(?:px)?['"\x60]?[,}\s]`,
     String.raw`text-\[(?:[0-9]|1[0-2])(?:\.\d+)?px\]`,
     String.raw`\btext-xs\b`,
-    String.raw`(?:fontSize:\s*['"\x60]|text-\[)0?\.(?:[0-7]\d*|80\d*|81(?:[01]\d*|2)?)r?em\b`,
+    String.raw`(?:fontSize:\s*['"\x60]|text-\[)0?\.(?:[0-7]\d*|8(?:0\d*|1(?:[01]\d*|2)?)?)r?em\b`,
   ].join('|'),
   'g',
 )
 
 describe('ficha del torneo: nada bajo 13 px en lo que cubre este piso (ver FUERA_DE_ALCANCE)', () => {
   it('la regla caza tamaños chicos en todas sus notaciones y deja pasar 13 px', () => {
-    const malos = ["fontSize: 12,", "fontSize: '11.5px' ", "fontSize: '0.75rem'}", 'text-[11.5px]', 'text-[0.7rem]', "fontSize: '0.812rem'", 'text-xs', 'fontSize: `10px`,']
-    const buenos = ["fontSize: '13px',", "fontSize: '0.8125rem'}", "fontSize: '1.4rem'}", 'text-[13px]', 'text-sm']
+    const malos = ["fontSize: 12,", "fontSize: '11.5px' ", "fontSize: '0.75rem'}", 'text-[11.5px]', 'text-[0.7rem]', "fontSize: '0.8rem'}", "fontSize: '.8em'}", "fontSize: '0.812rem'", 'text-xs', 'fontSize: `10px`,']
+    const buenos = ["fontSize: '13px',", "fontSize: '0.8125rem'}", "fontSize: '1.4rem'}", "fontSize: '0.85rem'}", 'text-[13px]', 'text-sm']
     for (const m of malos) expect(m.match(BAJO_EL_PISO), m).not.toBeNull()
     for (const b of buenos) expect(b.match(new RegExp(BAJO_EL_PISO.source)), b).toBeNull()
   })
