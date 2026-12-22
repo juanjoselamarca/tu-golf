@@ -38,6 +38,16 @@ describe('MatchStrip (copa): el punto de golpe se explica', () => {
   })
 })
 
+describe('MatchStrip: los 18 hoyos a la vista', () => {
+  it('match de 18: nueve por fila y sin deslizar (los hoyos 10-18 quedaban escondidos)', () => {
+    const { container } = render(<MatchStrip mr={{ holes: Array.from({ length: 18 }, (_, i) => hoyo(i + 1)) }} nombreA="Tomás" nombreB="Juan" />)
+    const tira = screen.getByRole('img', { name: /^Hoyo 18 ·/ }).parentElement!
+    expect(tira.childElementCount).toBe(18)
+    expect(tira.style.gridTemplateColumns).toBe('repeat(9, minmax(0, 1fr))')
+    expect([...container.querySelectorAll<HTMLElement>('*')].some(e => e.style.overflowX === 'auto')).toBe(false)
+  })
+})
+
 describe('MatchStrip (copa): tantas pelotas como golpes recibe (inbox 10-dic: con 2 palos se veía 1)', () => {
   /** Pelotas bajo la casilla del hoyo: los hijos de la fila de puntos (último hijo de la casilla). */
   const pelotasDelHoyo = (numero: number) => {

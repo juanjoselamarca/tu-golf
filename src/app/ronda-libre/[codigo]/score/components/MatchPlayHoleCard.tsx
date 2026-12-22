@@ -18,7 +18,7 @@ interface MatchPlayHoleCardProps {
 }
 
 /**
- * Match play: tarjeta head-to-head del hoyo actual, badge DORMIE y botón de
+ * Match play: tarjeta head-to-head del hoyo actual, badge «Dormie» y botón de
  * conceder el hoyo. Sólo con exactamente 2 jugadores.
  */
 export function MatchPlayHoleCard({ matchResult, jugadores, currentHole, activeScoreOnHole, onConcede, mostrarNeto, theme }: MatchPlayHoleCardProps) {
@@ -130,13 +130,12 @@ export function MatchPlayHoleCard({ matchResult, jugadores, currentHole, activeS
           display: 'flex', justifyContent: 'center', marginTop: '8px',
         }}>
           <span style={{
-            fontSize: '11px', fontWeight: 700, letterSpacing: '0.1em',
+            fontSize: '13px', fontWeight: 600,
             color: 'var(--brand-on-bg)', background: 'rgba(196,153,42,0.1)',
             border: '1px solid rgba(196,153,42,0.3)',
-            padding: '4px 14px', borderRadius: '20px',
-            textTransform: 'uppercase',
+            padding: '3px 12px', borderRadius: '16px',
           }}>
-            DORMIE
+            Dormie
           </span>
         </div>
       )}

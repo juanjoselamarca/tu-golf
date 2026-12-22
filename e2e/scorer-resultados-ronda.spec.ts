@@ -2,7 +2,7 @@
  * Scorer Resultados Ronda — /ronda-libre/[codigo]
  *
  * Verifica la página de resultados/leaderboard de una ronda libre:
- * 1. Header muestra estado correcto (EN VIVO vs FINALIZADA)
+ * 1. Header muestra estado correcto (En vivo vs Finalizada)
  * 2. IndividualLeaderboard muestra jugador con score y hoyos correctos
  * 3. WinnerCelebration aparece en rondas finalizadas
  * 4. Formatos distintos muestran etiquetas correctas (Stroke Play Gross, Stableford)
@@ -165,7 +165,7 @@ test.describe('Scorer Resultados Ronda — /ronda-libre/[codigo]', () => {
     }
   })
 
-  test('ronda finalizada muestra "Resultado final" y badge FINALIZADA', async ({ page }) => {
+  test('ronda finalizada muestra "Resultado final" y badge Finalizada', async ({ page }) => {
     const pageErrors: string[] = []
     page.on('pageerror', err => pageErrors.push(err.message))
 
@@ -179,8 +179,8 @@ test.describe('Scorer Resultados Ronda — /ronda-libre/[codigo]', () => {
     const h1 = page.locator('h1')
     await expect(h1).toContainText('Resultado final')
 
-    // Badge FINALIZADA visible
-    const badge = page.getByText('FINALIZADA')
+    // Badge Finalizada visible
+    const badge = page.getByText('Finalizada', { exact: true })
     await expect(badge).toBeVisible()
 
     // Course name visible (exact match — avoids title tag and composite text)
@@ -346,7 +346,7 @@ test.describe('Scorer Resultados Ronda — /ronda-libre/[codigo]', () => {
     expect(pageErrors).toEqual([])
   })
 
-  test('ronda en curso muestra "Marcador en vivo" y badge EN VIVO', async ({ page }) => {
+  test('ronda en curso muestra "Marcador en vivo" y badge En vivo', async ({ page }) => {
     const pageErrors: string[] = []
     page.on('pageerror', err => pageErrors.push(err.message))
 
