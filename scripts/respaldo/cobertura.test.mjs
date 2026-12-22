@@ -71,6 +71,14 @@ describe('avisosDeCobertura', () => {
     expect(avisosDeCobertura({ schemasExistentes: ['public'], tablas: PUBLIC_Y_AUTH, previo: null })).toEqual([])
   })
 
+  it('eliminar la última copia: con su schema avisa un solo día; si el schema queda vacío, siempre', () => {
+    const conCopia = { dia: '2026-12-22', tablas: { ...AYER('x').tablas, 'respaldos.copia': {} } }
+    const dia = (schemasExistentes, previo) => avisosDeCobertura({ schemasExistentes, tablas: PUBLIC_Y_AUTH, previo })
+    expect(dia(['public'], conCopia)).toHaveLength(1)
+    expect(dia(['public'], AYER('2026-12-23'))).toEqual([])
+    expect(dia(['public', 'respaldos'], AYER('2026-12-23'))).toHaveLength(1)
+  })
+
   it('el aviso dice la fecha del respaldo con que se comparó', () => {
     const [aviso] = avisosDeCobertura({
       schemasExistentes: ['public'],

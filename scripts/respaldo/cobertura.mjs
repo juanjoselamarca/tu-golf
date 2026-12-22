@@ -67,8 +67,9 @@ function mejorManifiesto(manifiestos, tabla) {
  * Copias de `respaldos` que hoy tienen menos filas que en algún respaldo guardado. Si una copia encoge, alguien la vació,
  * y es el único lugar donde vive ese dato. Se compara con todos los respaldos y no solo con el de ayer: así avisa todos
  * los días hasta que se restaure, y como ese respaldo queda incompleto, la retención no borra el que la trae entera.
- * Una copia que se elimina con DROP no entra acá (la avisa `avisosDeCobertura`, un solo día): esa es la salida si ya no
- * hace falta. Recortarla a propósito deja el aviso encendido y la retención detenida.
+ * Una copia que se elimina con DROP no entra acá (la avisa `avisosDeCobertura`, un solo día; si era la última, hay que
+ * eliminar también el schema, que vacío avisa siempre): esa es la salida si ya no hace falta. Recortarla a propósito deja
+ * el aviso encendido y la retención detenida.
  *
  * @param {object} p
  * @param {Record<string, { filas: number }>} p.tablas  las exportadas hoy, como quedan en el manifiesto.
@@ -89,7 +90,7 @@ export function avisosDeCopiasEncogidas({ tablas = {}, manifiestos = [] }) {
  * el mismo día sobrescribe los archivos: si la copia nació hoy y se vació entre medio, el de la mañana es el único entero.
  *
  * @param {string} tabla
- * @param {number} filas  las que trae esta corrida.
+ * @param {number} filas  las que trae esta corrida; 0 si su consulta falló.
  * @param {{ tablas?: Record<string, { filas?: number }> } | null} deHoy  el manifiesto de la corrida anterior de hoy.
  */
 export function conservarElDeHoy(tabla, filas, deHoy) {

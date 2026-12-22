@@ -70,12 +70,18 @@ export function teesParaGuardar<T extends { tee_name: string }>(
 }
 
 /**
- * Qué tee llena cada columna de yardas. Dos tees de nombre distinto pueden compartirla («Black» y «Tiger»): se queda el
- * primero y se avisa del otro.
+ * Qué tee llena cada columna de yardas. Dos tees de nombre distinto pueden compartirla («Black» y «Tiger»): gana el que se
+ * guarda con el nombre de la columna, venga antes o después, porque es el que lee el marcador; si no hay, el primero. Se
+ * avisa del otro. Un tee sin hoyos no ocupa la columna: dejaría fuera al que sí trae yardas.
  */
-export function teePorColumna<T extends { tee_name: string }>(tees: readonly T[], avisar: Avisar): Map<ColumnaDeYardaje, T> {
+export function teePorColumna<T extends { tee_name: string; holes?: readonly unknown[] | null }>(
+  tees: readonly T[],
+  avisar: Avisar,
+): Map<ColumnaDeYardaje, T> {
+  const conHoyos = tees.filter((t) => t.holes?.length)
+  const esElDeLaColumna = (t: T) => `yardaje_${nombreCanonico(t.tee_name)}` === columnaDeYardajeDelTee(t.tee_name)
   const porColumna = new Map<ColumnaDeYardaje, T>()
-  for (const tee of tees) {
+  for (const tee of [...conHoyos.filter(esElDeLaColumna), ...conHoyos.filter((t) => !esElDeLaColumna(t))]) {
     const columna = columnaDeYardajeDelTee(tee.tee_name)
     if (columna === null) continue
     const anterior = porColumna.get(columna)
@@ -113,4 +119,27 @@ export function emparejarTee(teesBd: readonly { id: string; nombre: string }[], 
   // Sin columna no hay color que comparar: null === null emparejaría un dorado con cualquier tee desconocido.
   if (columna === null) return null
   return teesBd.find((t) => columnaDeYardajeDelTee(t.nombre) === columna)?.id ?? null
+}
+
+/**
+ * Empareja la lista de la API con la de la base, un tee con uno. Primero los de nombre exacto: con «negras» en la base y
+ * «Tiger» antes que «Black» en la API, Tiger calza por columna y dejaría a Black sin su fila.
+ */
+export function emparejarTees<B extends { id: string; nombre: string }, A extends { tee_name: string }>(
+  teesBd: readonly B[],
+  teesApi: readonly A[],
+): { bd: B; api: A }[] {
+  const libres = new Map(teesBd.map((t) => [t.id, t]))
+  const pares: { bd: B; api: A }[] = []
+  const tomar = (api: A, id: string | null) => {
+    const bd = id === null ? undefined : libres.get(id)
+    if (!bd) return false
+    libres.delete(bd.id)
+    pares.push({ bd, api })
+    return true
+  }
+  const sinExacto = teesApi.filter((api) =>
+    !tomar(api, teesBd.find((t) => nombreCanonico(t.nombre) === nombreCanonico(api.tee_name))?.id ?? null))
+  for (const api of sinExacto) tomar(api, emparejarTee(teesBd, api))
+  return pares
 }

@@ -105,6 +105,8 @@ async function respaldar() {
       }
     } catch (e) {
       manifiesto.errores.push(`${t}: ${e.message}`)
+      // El archivo de la corrida anterior de hoy sigue ahí: si sale del manifiesto, la próxima corrida lo sobrescribe.
+      if (conservarElDeHoy(t, 0, deHoy)) manifiesto.tablas[t] = deHoy.tablas[t]
     }
     await new Promise(r => setTimeout(r, PAUSA_MS))
   }

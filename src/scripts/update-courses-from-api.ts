@@ -1,5 +1,6 @@
 /**
  * Script: Actualización masiva de canchas desde golfcourseapi.com
+ * BLOQUEADO (issue #1237): no guarda los hoyos y marca la cancha como verificada.
  * Ejecutar: npx tsx src/scripts/update-courses-from-api.ts
  *
  * - Actualiza par, yardaje por hoyo y tee
@@ -420,6 +421,9 @@ async function updateMultiRecorridoCourse(mapping: CourseMapping) {
 // ─── MAIN ───────────────────────────────────────────────────────────────
 
 async function main() {
+  // Los guardados no calzan con las restricciones de la base: cada hoyo falla (42P10) y la cancha queda marcada como verificada.
+  throw new Error('Bloqueado: ver https://github.com/juanjoselamarca/tu-golf/issues/1237. Para una cancha, usar sync-courses-unified.ts --course')
+
   console.log('═══ Actualización masiva de canchas desde golfcourseapi.com ═══')
   console.log(`Canchas a actualizar: ${COURSE_MAPPINGS.length}`)
   console.log('')
@@ -453,4 +457,4 @@ async function main() {
   console.log(`Total: ${COURSE_MAPPINGS.length}`)
 }
 
-main().catch(console.error)
+main().catch((e) => { console.error(e.message); process.exitCode = 1 })

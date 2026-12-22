@@ -1,5 +1,6 @@
 /**
  * Actualización masiva de canchas — usa fetch directo (no SDK)
+ * BLOQUEADO (issue #1237): duplicaría los hoyos de cada cancha.
  * Ejecutar: npx tsx --env-file=.env.local src/scripts/update-courses-runner.mjs
  *
  * Requiere en .env.local:
@@ -233,6 +234,9 @@ async function processMulti(cfg) {
 }
 
 async function main() {
+  // Los guardados no calzan con las restricciones de la base: duplicaría 18 hoyos por cancha y no actualizaría sus tees.
+  throw new Error('Bloqueado: ver https://github.com/juanjoselamarca/tu-golf/issues/1237. Para una cancha, usar sync-courses-unified.ts --course')
+
   console.log('═══ Actualización masiva de canchas ═══')
   let ok = 0, fail = 0
 
@@ -256,4 +260,4 @@ async function main() {
   console.log(`═══ RESUMEN: ${ok} OK / ${fail} fail / ${STANDARD.length + MULTI.length} total ═══`)
 }
 
-main().catch(console.error)
+main().catch((e) => { console.error(e.message); process.exitCode = 1 })

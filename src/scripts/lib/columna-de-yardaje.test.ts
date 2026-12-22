@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { columnaDeYardajeDelTee, emparejarTee, teePorColumna, teesParaGuardar, yardasDelHoyo } from './columna-de-yardaje'
+import { columnaDeYardajeDelTee, emparejarTee, emparejarTees, teePorColumna, teesParaGuardar, yardasDelHoyo } from './columna-de-yardaje'
 
 describe('columnaDeYardajeDelTee', () => {
   it('dorado y amarillo no tienen columna: nunca pisan al blanco', () => {
@@ -39,13 +39,22 @@ describe('tees combinados y repetidos', () => {
     expect(guardar({ female: [t('White')] }).guardados).toEqual([['White', 'blanco', 'F']])
     expect(guardar({}).guardados).toEqual([])
   })
-  it('dos tees con la misma columna: valen las yardas del primero', () => {
-    const avisos: string[] = []
-    const porColumna = teePorColumna([t('Black', 410), t('Tiger', 440), t('White', 380), t('Gold', 350)], (a) => avisos.push(a))
-    expect(yardasDelHoyo(porColumna, 0)).toEqual({ yardaje_negras: 410, yardaje_blanco: 380 })
-    expect(yardasDelHoyo(porColumna, 1)).toEqual({})
-    expect(avisos).toHaveLength(1)
-    expect(avisos[0]).toContain('«Tiger»')
+  it('dos tees con la misma columna: valen las yardas del que se llama como ella, en cualquier orden', () => {
+    const [black, tiger, resto] = [t('Black', 410), t('Tiger', 440), [t('White', 380), t('Gold', 350)]]
+    for (const tees of [[black, tiger, ...resto], [tiger, black, ...resto]]) {
+      const avisos: string[] = []
+      const porColumna = teePorColumna(tees, (a) => avisos.push(a))
+      expect(yardasDelHoyo(porColumna, 0)).toEqual({ yardaje_negras: 410, yardaje_blanco: 380 })
+      expect(yardasDelHoyo(porColumna, 1)).toEqual({})
+      expect(avisos).toHaveLength(1)
+      expect(avisos[0]).toContain('yardas de «Tiger» sin guardar')
+    }
+  })
+  it('si ninguno se llama como la columna vale el primero, y uno sin hoyos no la ocupa', () => {
+    const yardas = (...tees: { tee_name: string; holes: { yardage: number }[] | null }[]) =>
+      yardasDelHoyo(teePorColumna(tees, () => {}), 0)
+    expect(yardas(t('Tiger', 440), t('Champions', 430))).toEqual({ yardaje_negras: 440 })
+    expect(yardas({ tee_name: 'Black', holes: [] }, { tee_name: 'Championship', holes: null }, t('Tiger', 440))).toEqual({ yardaje_negras: 440 })
   })
 })
 
@@ -71,5 +80,19 @@ describe('emparejarTee', () => {
   })
   it('por color cuando el nombre no calza', () => {
     expect(emparejarTee([blanco, { id: 'n', nombre: 'negras' }], { tee_name: 'Tiger' })).toBe('n')
+  })
+})
+
+describe('emparejarTees', () => {
+  const pares = (bd: string[], api: string[]) =>
+    emparejarTees(bd.map((nombre) => ({ id: nombre, nombre })), api.map((tee_name) => ({ tee_name })))
+      .map((p) => [p.api.tee_name, p.bd.nombre])
+  it('el de nombre exacto se queda con su fila aunque otro del mismo color venga antes', () => {
+    expect(pares(['negras'], ['Tiger', 'Black'])).toEqual([['Black', 'negras']])
+    expect(pares(['negras'], ['Black', 'Tiger'])).toEqual([['Black', 'negras']])
+  })
+  it('sin exacto empareja por color, y ninguna fila se usa dos veces', () => {
+    expect(pares(['negras', 'blanco'], ['Tiger', 'Champions', 'White'])).toEqual([['White', 'blanco'], ['Tiger', 'negras']])
+    expect(pares(['blanco'], ['Gold'])).toEqual([])
   })
 })

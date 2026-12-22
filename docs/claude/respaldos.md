@@ -74,7 +74,8 @@ en la TABLA DE RESPALDO; el dato vuelve a su lugar con una migración por PR, la
 prod. Sin `--fecha` usa el último respaldo que trae la copia entera (el de más filas).
 
 **Si una copia pierde filas,** el respaldo avisa todos los días y no borra los viejos hasta que se restaure. Si ya no
-hace falta, se elimina con `DROP TABLE` por migración (avisa un solo día); recortarla deja el aviso encendido.
+hace falta, se elimina con `DROP TABLE` por migración (avisa un solo día); recortarla deja el aviso encendido. Si era la
+última copia, la misma migración elimina también el schema (`DROP SCHEMA respaldos`): vacío, avisa todos los días.
 
 - Paso 0, solo si la copia ya no existe (el script sale con `no existe en la base`: no crea tablas). Por migración:
 

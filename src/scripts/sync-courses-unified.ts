@@ -16,7 +16,8 @@
 import { createClient } from '@supabase/supabase-js'
 import { config } from 'dotenv'
 import { resolve } from 'path'
-import { emparejarTee, teePorColumna, yardasDelHoyo } from './lib/columna-de-yardaje'
+import { emparejarTees, nombreCanonico, teePorColumna, yardasDelHoyo } from './lib/columna-de-yardaje'
+import { teeNoExisteParaElGenero } from '../golf/courses/tee-solo-damas'
 
 config({ path: resolve(process.cwd(), '.env.local') })
 
@@ -272,7 +273,8 @@ async function processCourse(bd: BdCourse): Promise<'skipped' | 'no-match' | 'lo
   if (!api) { stats.errors++; return 'error' }
 
   // Elegir tees: prefer male (más completo), fallback female
-  const apiTees = (api.tees.male && api.tees.male.length > 0) ? api.tees.male : (api.tees.female || [])
+  const generoApi = api.tees.male && api.tees.male.length > 0 ? 'M' : 'F'
+  const apiTees = (generoApi === 'M' ? api.tees.male : api.tees.female) || []
   if (apiTees.length === 0) { stats.errors++; return 'error' }
 
   // ─── MERGE COURSES (nivel cancha) ────────────────────────────────────
@@ -299,12 +301,9 @@ async function processCourse(bd: BdCourse): Promise<'skipped' | 'no-match' | 'lo
   }
 
   // ─── MERGE TEES ──────────────────────────────────────────────────────
-  const usedTeeIds = new Set<string>()
-  for (const apiTee of apiTees) {
-    const matchedTeeId = emparejarTee(tees, apiTee)
-    if (!matchedTeeId || usedTeeIds.has(matchedTeeId)) continue
-    usedTeeIds.add(matchedTeeId)
-    const existing = tees.find(t => t.id === matchedTeeId)!
+  // El rojo es solo de damas: el «Red» de la lista de varones le llenaría rating y slope con valores que no son suyos.
+  const conRating = apiTees.filter(t => !teeNoExisteParaElGenero(nombreCanonico(t.tee_name), generoApi))
+  for (const { bd: existing, api: apiTee } of emparejarTees(tees, conRating)) {
     const incoming = {
       rating: apiTee.course_rating,
       slope: apiTee.slope_rating,
@@ -322,7 +321,7 @@ async function processCourse(bd: BdCourse): Promise<'skipped' | 'no-match' | 'lo
     }
     const patch = mergeNullOnly(existing as Record<string, unknown>, incoming)
     if (patch.changed.length > 0) {
-      if (!DRY_RUN) await supabase.from('course_tees').update(patch.patch).eq('id', matchedTeeId)
+      if (!DRY_RUN) await supabase.from('course_tees').update(patch.patch).eq('id', existing.id)
       console.log(`    tee "${existing.nombre}": ${patch.changed.join(', ')}`)
       for (const f of patch.changed) {
         if (f === 'rating') stats.fieldsUpdated.tee_rating++
