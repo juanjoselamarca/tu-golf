@@ -175,7 +175,7 @@ test.describe('Match play ronda libre — scorer', () => {
     await page.goto(`/ronda-libre/${codigo}`)
     await expect(page.getByText('3 UP Anita con 3 por jugar')).toBeVisible({ timeout: 20_000 })
     await expect(page.getByText('15 de 18 hoyos jugados')).toBeVisible()
-    await expect(page.getByText('DORMIE', { exact: true })).toBeVisible()
+    await expect(page.getByText('Dormie', { exact: true })).toBeVisible()
     await expect(page.getByText('Marcador en vivo')).toBeVisible()
 
     expect(errores).toEqual([])
@@ -202,7 +202,7 @@ test.describe('Match play ronda libre — resultado final', () => {
     await expect(page.getByText('4&3', { exact: true }).first()).toBeVisible()
     await expect(page.getByText('1 UP', { exact: true })).toHaveCount(0)
     await expect(page.getByText(`${ANA} gana`)).toBeVisible()
-    await expect(page.getByText('DORMIE', { exact: true })).toHaveCount(0)
+    await expect(page.getByText(/^dormie$/i)).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Compartir resultado' })).toBeVisible()
 
     // Conteo: 4 ganados por Anita, 11 empates, 0 de Bruno; los hoyos 16-18 no entran. Las columnas siguen el

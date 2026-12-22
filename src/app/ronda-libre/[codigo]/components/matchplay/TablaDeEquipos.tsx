@@ -53,7 +53,7 @@ export function TablaDeEquipos({ holes, nombreA, nombreB, equipos }: {
   nombreB: string
   equipos: DueloDeEquipos
 }) {
-  const th = { fontSize: '12px', fontWeight: 600, color: 'var(--text-2)', padding: '6px 0', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } as const
+  const th = { fontSize: '13px', fontWeight: 600, color: 'var(--text-2)', padding: '6px 0', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } as const
   return (
     <div style={{ display: 'flex', flexDirection: 'column' }}>
       <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}>
@@ -80,12 +80,12 @@ export function TablaDeEquipos({ holes, nombreA, nombreB, equipos }: {
               <tr key={h.numero} style={{ borderTop: '1px solid var(--border)', height: '48px' }}>
                 <th scope="row" className="num" style={{ textAlign: 'left', paddingLeft: '6px', fontWeight: 400 }}>
                   <span style={{ display: 'block', fontSize: '15px', fontWeight: 700, color: 'var(--text)' }}>{h.numero}</span>
-                  <span style={{ display: 'block', fontSize: '12px', color: 'var(--text-2)' }}>Par {h.par}</span>
+                  <span style={{ display: 'block', fontSize: '13px', color: 'var(--text-2)' }}>Par {h.par}</span>
                 </th>
                 <Golpes h={h} lado="a" equipos={equipos} nombre={nombreA} />
                 <td style={{ textAlign: 'center' }}>
                   {jugado && (
-                    <span className="num" style={{ display: 'inline-flex', alignItems: 'center', height: '22px', padding: '0 8px', borderRadius: '999px', background: chip.bg, color: chip.fg, fontSize: '12px', fontWeight: 700 }}>
+                    <span className="num" style={{ display: 'inline-flex', alignItems: 'center', height: '22px', padding: '0 8px', borderRadius: '999px', background: chip.bg, color: chip.fg, fontSize: '13px', fontWeight: 700 }}>
                       {h.matchState === 0 ? 'AS' : `${Math.abs(h.matchState)}UP`}
                     </span>
                   )}

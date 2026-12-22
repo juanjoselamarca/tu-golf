@@ -69,7 +69,7 @@ export function RondaHeader({
                     width: '6px', height: '6px', borderRadius: '50%',
                     background: LIVE_ON_DEEP, display: 'inline-block', flexShrink: 0,
                   }} />
-                  EN VIVO
+                  En vivo
                 </span>
               ) : (
                 <span style={{
@@ -80,7 +80,7 @@ export function RondaHeader({
                   padding: '3px 10px', borderRadius: '20px', fontSize: '13px', fontWeight: 600,
                   letterSpacing: '0.04em', flexShrink: 0,
                 }}>
-                  FINALIZADA
+                  Finalizada
                 </span>
               )}
             </div>

@@ -86,8 +86,8 @@ export default function TeamLeaderboard({ teams, modoJuego, formatoJuego = 'stro
   const isStableford = formatoJuego === 'stableford'
   const conGross = modoJuego === 'neto' && !isStableford
   // POS · EQUIPO · NETO · GROSS · HOYO (neto) o POS · EQUIPO · score · HOYO.
-  const columnas = conGross ? '32px minmax(0, 1fr) 52px 52px 44px' : '36px 1fr 72px 60px'
-  const cabecera = { fontSize: '11px', color: 'var(--text-3)', textTransform: 'uppercase', letterSpacing: '0.04em' } as const
+  const columnas = conGross ? '38px minmax(0, 1fr) 48px 50px 42px' : '36px 1fr 72px 60px'
+  const cabecera = { fontSize: '13px', color: 'var(--text-3)', textTransform: 'uppercase', letterSpacing: '0.04em' } as const
   // El orden lo decide el motor (`ordenarEquipos*` → countback, sin hoyos al final).
   // Re-ordenar acá por score perdía el countback y subía al equipo que no ha salido.
   const sorted = teams
@@ -112,7 +112,7 @@ export default function TeamLeaderboard({ teams, modoJuego, formatoJuego = 'stro
             {FORMATO_LABEL[formato]}
           </span>
           <span style={{
-            fontSize: '10px', fontWeight: 600, color: 'var(--brand-on-bg)',
+            fontSize: '13px', fontWeight: 600, color: 'var(--brand-on-bg)',
             background: 'rgba(196,153,42,0.08)', padding: '2px 8px', borderRadius: '10px',
           }}>
             {isStableford ? 'Stableford' : nombreDelModo(modoJuego)}
@@ -164,7 +164,7 @@ export default function TeamLeaderboard({ teams, modoJuego, formatoJuego = 'stro
           }}>
             {/* Position */}
             <span style={{
-              fontSize: '14px', fontWeight: 700, fontFamily: '"DM Mono", monospace', whiteSpace: 'nowrap',
+              fontSize: '14px', fontWeight: 600, fontVariantNumeric: 'tabular-nums lining-nums', whiteSpace: 'nowrap',
               color: lider ? 'var(--brand-on-bg)' : 'var(--text-2)',
             }}>
               {posicion ?? '—'}
@@ -172,7 +172,7 @@ export default function TeamLeaderboard({ teams, modoJuego, formatoJuego = 'stro
 
             {/* Team info */}
             <div style={{ minWidth: 0 }}>
-              <div style={{ fontSize: '14px', fontWeight: 600, color: 'var(--text)', overflowWrap: 'anywhere' }}>
+              <div style={{ fontSize: '16px', fontWeight: 600, color: 'var(--text)', overflowWrap: 'anywhere' }}>
                 {team.teamNombre}
                 {onToggleTeam && (
                   <span aria-hidden="true" style={{ fontSize: '11px', color: 'var(--text-3)', fontWeight: 400, marginLeft: '6px' }}>
@@ -183,14 +183,14 @@ export default function TeamLeaderboard({ teams, modoJuego, formatoJuego = 'stro
               {/* Un equipo sin integrantes a la vista (equipo de club) muestra solo su HCP, sin el hueco de la
                   lista vacía; sin integrantes ni HCP, la línea no existe. */}
               {(team.jugadores.length > 0 || team.teamHandicap != null || team.sinHandicap) && (
-                <div style={{ fontSize: '11px', color: 'var(--text-3)', marginTop: '2px' }}>
+                <div style={{ fontSize: '13px', color: 'var(--text-3)', marginTop: '2px' }}>
                   {team.jugadores.join(' · ')}
                   {team.sinHandicap ? (
-                    <span style={{ marginLeft: team.jugadores.length > 0 ? '6px' : 0, color: 'var(--brand-on-bg)' }}>
+                    <span style={{ marginLeft: team.jugadores.length > 0 ? '6px' : 0, color: 'var(--brand-on-bg)', whiteSpace: 'nowrap' }}>
                       Sin HCP · gross
                     </span>
                   ) : team.teamHandicap != null && (
-                    <span style={{ marginLeft: team.jugadores.length > 0 ? '6px' : 0, color: 'var(--brand-on-bg)' }}>
+                    <span style={{ marginLeft: team.jugadores.length > 0 ? '6px' : 0, color: 'var(--brand-on-bg)', whiteSpace: 'nowrap' }}>
                       HCP {formatearHandicap(team.teamHandicap)}
                     </span>
                   )}
@@ -201,7 +201,7 @@ export default function TeamLeaderboard({ teams, modoJuego, formatoJuego = 'stro
             {/* Score */}
             <div style={{ textAlign: 'center' }}>
               <span style={{
-                fontSize: '16px', fontWeight: 700, fontFamily: '"DM Mono", monospace',
+                fontSize: '18px', fontWeight: 700, fontVariantNumeric: 'tabular-nums lining-nums',
                 // Stableford: pts altos = bueno → mapear a birdie color; stroke: score IS el diff.
                 // Tokens con tema (no hex fijo): #0B6BA6 daba ~3:1 sobre el fondo oscuro.
                 color: isStableford
@@ -213,7 +213,7 @@ export default function TeamLeaderboard({ teams, modoJuego, formatoJuego = 'stro
             </div>
 
             {gross != null && (
-              <span style={{ fontSize: '14px', fontWeight: 600, color: 'var(--text-2)', textAlign: 'center', fontFamily: '"DM Mono", monospace' }}>
+              <span style={{ fontSize: '14px', fontWeight: 600, color: 'var(--text-2)', textAlign: 'center', fontVariantNumeric: 'tabular-nums lining-nums' }}>
                 {gross}
               </span>
             )}
@@ -221,7 +221,7 @@ export default function TeamLeaderboard({ teams, modoJuego, formatoJuego = 'stro
             {/* Holes */}
             <span style={{
               fontSize: '13px', color: 'var(--text-2)', textAlign: 'right',
-              fontFamily: '"DM Mono", monospace',
+              fontVariantNumeric: 'tabular-nums lining-nums',
             }}>
               {formatThru(team.holesPlayed, totalHoles)}
             </span>

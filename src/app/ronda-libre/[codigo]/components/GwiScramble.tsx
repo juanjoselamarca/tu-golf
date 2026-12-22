@@ -22,8 +22,8 @@ export function GwiScramble({ equipos, totalHoyos }: { equipos: readonly EquipoD
   const lado = (nombre: string, p: number, alinear: 'left' | 'right', lidera: boolean) => (
     <div style={{ minWidth: 0, textAlign: alinear }}>
       <div style={{
-        fontFamily: '"DM Mono", monospace', fontSize: '30px', fontWeight: 700, lineHeight: 1,
-        color: lidera ? 'var(--brand-on-bg)' : 'var(--text-2)', fontVariantNumeric: 'tabular-nums',
+        fontSize: '30px', fontWeight: 700, lineHeight: 1,
+        color: lidera ? 'var(--brand-on-bg)' : 'var(--text-2)', fontVariantNumeric: 'tabular-nums lining-nums',
       }}>
         {p}<span style={{ fontSize: '16px', marginLeft: '1px' }}>%</span>
       </div>
@@ -41,8 +41,8 @@ export function GwiScramble({ equipos, totalHoyos }: { equipos: readonly EquipoD
       }}
     >
       <div aria-hidden style={{ display: 'flex', alignItems: 'baseline', gap: '8px', marginBottom: '12px' }}>
-        <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--brand-on-bg)', fontFamily: '"DM Mono", monospace', letterSpacing: '0.08em' }}>GWI&trade;</span>
-        <span style={{ fontSize: '11px', color: 'var(--text-3)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Probabilidad de ganar</span>
+        <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--brand-on-bg)' }}>GWI&trade;</span>
+        <span style={{ fontSize: '13px', color: 'var(--text-3)' }}>Probabilidad de ganar</span>
       </div>
       <div aria-hidden style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', alignItems: 'end' }}>
         {lado(a.nombre, pa, 'left', pa >= pb)}

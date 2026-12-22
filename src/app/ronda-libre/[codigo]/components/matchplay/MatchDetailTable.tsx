@@ -52,7 +52,7 @@ export function MatchDetailTable({ mr, nombreA, nombreB, equipos }: {
                   fontVariantNumeric: 'tabular-nums lining-nums',
                 }}>
                   {h.grossA ?? '—'}
-                  {h.strokesA > 0 && <span style={{ color: 'var(--brand-on-bg)', marginLeft: '2px', fontSize: '9px' }}>{'●'.repeat(h.strokesA)}</span>}
+                  {h.strokesA > 0 && <span style={{ color: 'var(--brand-on-bg)', marginLeft: '2px', fontSize: '13px', lineHeight: 1 }}>{'●'.repeat(h.strokesA)}</span>}
                   {h.netoA != null && h.netoA !== h.grossA && (
                     <span style={{ fontSize: '13px', fontWeight: 500, color: 'var(--text-2)', marginLeft: '2px' }}>({h.netoA})</span>
                   )}
@@ -74,7 +74,7 @@ export function MatchDetailTable({ mr, nombreA, nombreB, equipos }: {
                   fontVariantNumeric: 'tabular-nums lining-nums',
                 }}>
                   {h.grossB ?? '—'}
-                  {h.strokesB > 0 && <span style={{ color: 'var(--brand-on-bg)', marginLeft: '2px', fontSize: '9px' }}>{'●'.repeat(h.strokesB)}</span>}
+                  {h.strokesB > 0 && <span style={{ color: 'var(--brand-on-bg)', marginLeft: '2px', fontSize: '13px', lineHeight: 1 }}>{'●'.repeat(h.strokesB)}</span>}
                   {h.netoB != null && h.netoB !== h.grossB && (
                     <span style={{ fontSize: '13px', fontWeight: 500, color: 'var(--text-2)', marginLeft: '2px' }}>({h.netoB})</span>
                   )}

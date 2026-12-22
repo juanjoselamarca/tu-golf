@@ -41,8 +41,8 @@ export function RefreshStatus({ countdown, maxCountdown = 15, onRefresh, aviso, 
             onClick={onRefresh}
             style={{
               background: 'none', border: 'none', cursor: 'pointer',
-              color: 'var(--brand-on-bg)', fontSize: '11px', fontWeight: 500,
-              padding: '2px 6px', borderRadius: '4px',
+              color: 'var(--brand-on-bg)', fontSize: '13px', fontWeight: 600,
+              minHeight: '44px', margin: '-12px 0', padding: '0 8px', borderRadius: '4px',
               transition: 'background 0.15s',
             }}
             onMouseEnter={e => (e.currentTarget.style.background = 'var(--surface-2, rgba(0,0,0,0.05))')}
@@ -51,7 +51,7 @@ export function RefreshStatus({ countdown, maxCountdown = 15, onRefresh, aviso, 
             ↻ Actualizar
           </button>
         ) : (
-          <span style={{ color: 'var(--brand-on-bg)', fontSize: '11px' }}>
+          <span style={{ color: 'var(--brand-on-bg)', fontSize: '13px' }}>
             Auto-refresh
           </span>
         )}

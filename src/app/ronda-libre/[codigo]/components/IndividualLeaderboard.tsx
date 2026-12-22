@@ -70,7 +70,7 @@ export function IndividualLeaderboard({
       <div style={{
         display: 'grid',
         gridTemplateColumns: showSecondary
-          ? '32px 1fr 40px 64px 52px'
+          ? '32px 1fr 36px 72px 44px'
           : '36px 1fr 72px 60px',
         padding: '10px 16px', background: 'var(--bg)', borderBottom: '1px solid var(--border)', gap: '4px',
       }}>
@@ -113,12 +113,12 @@ export function IndividualLeaderboard({
                 width: '100%', background: 'var(--bg-surface)', border: 'none', cursor: 'pointer',
                 display: 'grid',
                 gridTemplateColumns: showSecondary
-                  ? '32px 1fr 40px 64px 52px'
+                  ? '32px 1fr 36px 72px 44px'
                   : '36px 1fr 72px 60px',
                 padding: '13px 16px', alignItems: 'center', textAlign: 'left', gap: '4px',
               }}
             >
-              <span style={{ fontSize: '14px', color: 'var(--text-3)', fontWeight: 600, fontVariantNumeric: 'tabular-nums lining-nums', whiteSpace: 'nowrap' }} data-testid="posicion">{posiciones[idx] ?? '—'}</span>
+              <span style={{ fontSize: '14px', color: 'var(--text-3)', fontVariantNumeric: 'tabular-nums lining-nums', whiteSpace: 'nowrap' }} data-testid="posicion">{posiciones[idx] ?? '—'}</span>
               {/* El chevron es HERMANO del nombre, no hijo: dentro del span con ellipsis, un nombre largo
                   ("Alberto Chadwick") lo truncaba y no se veía qué fila estaba expandida (inbox 16-oct). */}
               <span style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 }}>
@@ -144,7 +144,7 @@ export function IndividualLeaderboard({
                   {vsParStr}
                 </span>
                 {showSecondary && j.holesPlayed > 0 && j.vsParGross !== j.vsParNeto && (
-                  <div style={{ fontSize: '13px', color: 'var(--text-3)', fontVariantNumeric: 'tabular-nums lining-nums' }}>
+                  <div style={{ fontSize: '13px', color: 'var(--text-3)', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums lining-nums' }}>
                     {secondaryLabel} {formatOverUnder(isNetoMode ? j.vsParGross : j.vsParNeto)}
                   </div>
                 )}

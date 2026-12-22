@@ -46,7 +46,7 @@ export function MatchPlayCard({ ronda, mr, courseHcpMap, hcpAMostrar }: MatchPla
         background: 'var(--bg)', borderRadius: '10px', marginBottom: '12px',
       }}>
         <div style={{
-          fontSize: '28px', fontWeight: 700, fontVariantNumeric: 'tabular-nums lining-nums',
+          fontSize: '24px', fontWeight: 600, fontVariantNumeric: 'tabular-nums lining-nums',
           color: mr.state === 0 ? 'var(--text-3)' : 'var(--brand-on-bg)',
         }}>
           {mr.holesPlayed > 0 ? mr.display : 'All Square'}
@@ -64,13 +64,12 @@ export function MatchPlayCard({ ronda, mr, courseHcpMap, hcpAMostrar }: MatchPla
         {mr.dormie && !mr.isFinished && (
           <div style={{
             display: 'inline-block', marginTop: '6px',
-            fontSize: '13px', fontWeight: 700, letterSpacing: '0.04em',
+            fontSize: '13px', fontWeight: 600,
             color: 'var(--brand-on-bg)', background: 'rgba(196,153,42,0.1)',
             border: '1px solid rgba(196,153,42,0.3)',
             padding: '3px 12px', borderRadius: '16px',
-            textTransform: 'uppercase',
           }}>
-            DORMIE
+            Dormie
           </div>
         )}
       </div>

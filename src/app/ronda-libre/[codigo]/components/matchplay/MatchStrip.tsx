@@ -100,12 +100,12 @@ export function MatchStrip({ mr, nombreA, nombreB, equipos }: {
   return (
     <div style={{ marginTop: '16px', borderTop: '1px solid var(--border)', paddingTop: '12px' }}>
       <div style={{
-        display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px',
+        display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '4px 10px', marginBottom: '8px',
       }}>
-        <div style={{ fontSize: '11px', color: 'var(--text-3)', textTransform: 'uppercase', fontWeight: 600 }}>
+        <div style={{ fontSize: '13px', color: 'var(--text-3)', fontWeight: 600 }}>
           Hoyo a hoyo
         </div>
-        <div style={{ display: 'flex', gap: '10px', fontSize: '9px', color: 'var(--text-2)', fontWeight: 600 }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 10px', fontSize: '13px', color: 'var(--text-2)', fontWeight: 600 }}>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
             <span style={{ width: '10px', height: '10px', borderRadius: '3px', background: 'var(--status-live-fg)' }} />
             {firstName}
@@ -121,7 +121,7 @@ export function MatchStrip({ mr, nombreA, nombreB, equipos }: {
         </div>
       </div>
       <div style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch', paddingBottom: '4px' }}>
-        <div style={{ display: 'flex', gap: '6px', minWidth: 'min-content' }}>
+        <div style={{ display: 'flex', gap: '5px', minWidth: 'min-content' }}>
           {playedHoles.slice(0, 9).map(renderCell)}
           {playedHoles.length > 9 && (
             <div style={{ width: '1px', background: 'var(--border)', margin: '8px 2px' }} />
