@@ -121,6 +121,15 @@ Jakob, una acción principal), estados completos (cargando, vacío, error, sin r
 4 jugadores, 27 hoyos), consistencia con `DESIGN.md`, benchmark The Grint / V-Par / Garmin Golf.
 Veredicto APROBADO / CAMBIOS; con CAMBIOS no se mergea.
 
+## Memoria del PC — un trabajo pesado a la vez (22-dic-2026)
+
+El PC tiene 16 GB (15,3 visibles; la Radeon 780M integrada reserva 0,7). Un verify usa 3-4 GB: dos sesiones haciéndolo
+a la vez dejan a Windows sin memoria y Claude Code mata procesos a la mitad. `npm run verify`, el hook pre-push,
+`npm run build`, `npm test` y `npm run typecheck` toman solos el candado `scripts/lib/candado-pesado.mjs` (un
+directorio en el git común, compartido por todos los worktrees): el segundo espera su turno. Otro comando pesado se
+envuelve con `node scripts/con-candado.mjs <etiqueta> -- <comando>`. `npx tsc` o `npx vitest` sueltos NO lo toman:
+usar `npm run typecheck` / `npm test -- <archivos>`. En CI y Vercel no aplica.
+
 ## Consumo — por qué se acaba el cupo y los frenos (09-oct-2026)
 
 **Medido 02→09 oct:** ~73 % del gasto lo hicieron 6 sesiones/agentes Opus de >150 pasos que releían en cada

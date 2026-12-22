@@ -1,0 +1,62 @@
+import { describe, it, expect } from 'vitest'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { estaAbandonado, noHaceFalta, tomarCandado, VARIABLE } from './candado-pesado.mjs'
+
+const nuevoDir = () => path.join(mkdtempSync(path.join(tmpdir(), 'candado-')), 'candado-pesado')
+
+describe('candado del trabajo pesado', () => {
+  it('no aplica en CI, en Vercel ni si el padre ya lo tiene', () => {
+    expect(noHaceFalta({ CI: 'true' })).toBe(true)
+    expect(noHaceFalta({ VERCEL: '1' })).toBe(true)
+    expect(noHaceFalta({ [VARIABLE]: 'x' })).toBe(true)
+    expect(noHaceFalta({})).toBe(false)
+  })
+
+  it('abandonado: dueño muerto, datos ilegibles o más viejo que el tope; vigente si vive y es reciente', () => {
+    const ahora = 1_000_000_000
+    expect(estaAbandonado(null, ahora)).toBe(true)
+    expect(estaAbandonado({ pid: 'x', desde: ahora }, ahora)).toBe(true)
+    expect(estaAbandonado({ pid: 1, desde: ahora }, ahora, () => false)).toBe(true)
+    expect(estaAbandonado({ pid: 1, desde: ahora - 46 * 60_000 }, ahora, () => true)).toBe(true)
+    expect(estaAbandonado({ pid: 1, desde: ahora - 5 * 60_000 }, ahora, () => true)).toBe(false)
+  })
+
+  it('lo toma, marca al dueño, exporta la variable y al soltarlo desaparece', () => {
+    const dir = nuevoDir()
+    const env = {}
+    const soltar = tomarCandado('prueba', { dir, env, log: () => {} })
+    const quien = JSON.parse(readFileSync(path.join(dir, 'quien.json'), 'utf8'))
+    expect(quien).toMatchObject({ etiqueta: 'prueba', pid: process.pid })
+    expect(env[VARIABLE]).toBe(quien.token)
+    soltar()
+    expect(existsSync(dir)).toBe(false)
+  })
+
+  it('reentrante: con la variable puesta no lo pide ni lo toca', () => {
+    const dir = nuevoDir()
+    tomarCandado('hijo', { dir, env: { [VARIABLE]: 'del-padre' }, log: () => {} })()
+    expect(existsSync(dir)).toBe(false)
+  })
+
+  it('libera el de un dueño que ya no corre y lo toma', () => {
+    const dir = nuevoDir()
+    mkdirSync(dir)
+    writeFileSync(path.join(dir, 'quien.json'), JSON.stringify({ etiqueta: 'muerto', pid: 2 ** 22 + 12345, desde: Date.now(), token: 'viejo' }))
+    const avisos = []
+    const soltar = tomarCandado('nuevo', { dir, env: {}, log: m => avisos.push(m) })
+    expect(JSON.parse(readFileSync(path.join(dir, 'quien.json'), 'utf8')).etiqueta).toBe('nuevo')
+    expect(avisos.join(' ')).toContain('muerto')
+    soltar()
+  })
+
+  it('no suelta un candado que ya es de otro', () => {
+    const dir = nuevoDir()
+    const soltar = tomarCandado('mio', { dir, env: {}, log: () => {} })
+    writeFileSync(path.join(dir, 'quien.json'), JSON.stringify({ etiqueta: 'otro', pid: process.pid, desde: Date.now(), token: 'ajeno' }))
+    soltar()
+    expect(existsSync(dir)).toBe(true)
+    rmSync(dir, { recursive: true, force: true })
+  })
+})
