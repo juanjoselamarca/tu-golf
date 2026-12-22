@@ -11,7 +11,7 @@ import { tapNav } from './helpers/tap-nav'
  *   como perdido en las dos vistas. El 01-oct-2026 un validador aplicado a prod rechazó el -1 y el botón dejó de
  *   funcionar sin que ningún test lo viera; antes de `scoresParaMatch` la vista en vivo mostraba "Pendiente".
  * - El estado del match hoyo a hoyo (quién gana, empate, "N UP") en la tarjeta del scorer.
- * - DORMIE y "N UP X con M por jugar" en el scorer y en la vista en vivo.
+ * - «Dormie» y "N UP X con M por jugar" en el scorer y en la vista en vivo.
  * - Un match decidido 4&3 sigue diciendo 4&3 aunque se anoten los hoyos que ya no se jugaban (si el motor los
  *   contara, mostraría "1 UP" y el ganador podría cambiar).
  *
@@ -163,14 +163,14 @@ test.describe('Match play ronda libre — scorer', () => {
     expect(errores).toEqual([])
   })
 
-  test('DORMIE: 3 arriba con 3 por jugar, en el scorer y en la vista en vivo', async ({ page }) => {
+  test('Dormie: 3 arriba con 3 por jugar, en el scorer y en la vista en vivo', async ({ page }) => {
     const errores = erroresDePagina(page)
     // Anita gana del 1 al 3 y empatan del 4 al 15.
     const { codigo } = await crearMatch({ ana: hoyos(1, 15, 4), bruno: { ...hoyos(1, 3, 5), ...hoyos(4, 15, 4) } })
 
     await abrirScorer(page, codigo, 16)
     await expect(page.getByText(`${ANA} 3 UP`)).toBeVisible()
-    await expect(page.getByText('DORMIE', { exact: true })).toBeVisible()
+    await expect(page.getByText('Dormie', { exact: true })).toBeVisible()
 
     await page.goto(`/ronda-libre/${codigo}`)
     await expect(page.getByText('3 UP Anita con 3 por jugar')).toBeVisible({ timeout: 20_000 })

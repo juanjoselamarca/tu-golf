@@ -43,6 +43,7 @@ export function RefreshStatus({ countdown, maxCountdown = 15, onRefresh, aviso, 
               background: 'none', border: 'none', cursor: 'pointer',
               color: 'var(--brand-on-bg)', fontSize: '13px', fontWeight: 600,
               minHeight: '44px', margin: '-12px 0', padding: '0 8px', borderRadius: '4px',
+              whiteSpace: 'nowrap', flexShrink: 0,
               transition: 'background 0.15s',
             }}
             onMouseEnter={e => (e.currentTarget.style.background = 'var(--surface-2, rgba(0,0,0,0.05))')}

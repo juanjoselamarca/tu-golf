@@ -164,8 +164,7 @@ export default function TeamLeaderboard({ teams, modoJuego, formatoJuego = 'stro
           }}>
             {/* Position */}
             <span style={{
-              fontSize: '14px', fontWeight: 600, fontVariantNumeric: 'tabular-nums lining-nums', whiteSpace: 'nowrap',
-              color: lider ? 'var(--brand-on-bg)' : 'var(--text-2)',
+              fontSize: '14px', color: 'var(--text-3)', fontVariantNumeric: 'tabular-nums lining-nums', whiteSpace: 'nowrap',
             }}>
               {posicion ?? '—'}
             </span>
