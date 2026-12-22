@@ -33,13 +33,14 @@ describe('DefaultTeeBanner — red de seguridad del tee', () => {
     expect(container.querySelector('[role="region"]')).toBeNull()
   })
 
-  it('renderiza el prompt con las 4 opciones cuando show=true', async () => {
+  it('renderiza el prompt con todos los colores cuando show=true', async () => {
     mockFetch({ show: true, recoverableRounds: 125 })
     render(<DefaultTeeBanner />)
     expect(await screen.findByText('Calcula tu índice')).toBeTruthy()
     expect(screen.getByText('Azul')).toBeTruthy()
     expect(screen.getByText('Blanco')).toBeTruthy()
     expect(screen.getByText('Negro')).toBeTruthy()
+    expect(screen.getByText('Dorado')).toBeTruthy()
     expect(screen.getByText('Rojo')).toBeTruthy()
   })
 

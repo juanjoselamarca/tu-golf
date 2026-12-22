@@ -1,0 +1,32 @@
+import { describe, it, expect } from 'vitest'
+import { columnaDeYardajeDelTee, emparejarTee } from './columna-de-yardaje'
+
+describe('columnaDeYardajeDelTee', () => {
+  it('dorado y amarillo no tienen columna: nunca pisan al blanco', () => {
+    for (const n of ['Gold', 'Dorado', 'Dorado Damas', 'dorada', 'Yellow', 'Amarillo', 'Gold Championship']) {
+      expect(columnaDeYardajeDelTee(n)).toBeNull()
+    }
+  })
+  it('los cuatro colores con columna, en inglés y español', () => {
+    expect(['White', 'Blanco', 'Blancas'].map(columnaDeYardajeDelTee)).toEqual(Array(3).fill('yardaje_blanco'))
+    expect(['Black', 'Negras', 'Championship'].map(columnaDeYardajeDelTee)).toEqual(Array(3).fill('yardaje_negras'))
+    expect(['Blue', 'Azul'].map(columnaDeYardajeDelTee)).toEqual(Array(2).fill('yardaje_azul'))
+    expect(['Red', 'Rojo', 'Rojas', 'Ladies'].map(columnaDeYardajeDelTee)).toEqual(Array(4).fill('yardaje_rojo'))
+  })
+  it('un color desconocido no tiene columna', () => {
+    expect(columnaDeYardajeDelTee('Verde')).toBeNull()
+  })
+})
+
+describe('emparejarTee', () => {
+  const blanco = { id: 'b', nombre: 'blanco' }
+  it('el dorado de la API va con el dorado de la base', () => {
+    expect(emparejarTee([blanco, { id: 'd', nombre: 'dorado' }], { tee_name: 'Gold' })).toBe('d')
+  })
+  it('sin dorado en la base, no cae en el blanco ni en otro tee sin columna', () => {
+    expect(emparejarTee([blanco, { id: 'v', nombre: 'verde' }], { tee_name: 'Gold' })).toBeNull()
+  })
+  it('por color cuando el nombre no calza', () => {
+    expect(emparejarTee([blanco, { id: 'n', nombre: 'negras' }], { tee_name: 'Tiger' })).toBe('n')
+  })
+})

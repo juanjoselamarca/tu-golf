@@ -93,7 +93,7 @@ describe('selectores: rojo no se ofrece a varones', () => {
   })
 
   it('perfil: a un varón no se le ofrece Rojo', () => {
-    expect(opcionesDeTeeParaElGenero('M').map((o) => o.color)).toEqual(['negro', 'azul', 'blanco'])
-    expect(opcionesDeTeeParaElGenero('F').map((o) => o.color)).toEqual(['negro', 'azul', 'blanco', 'rojo'])
+    expect(opcionesDeTeeParaElGenero('M').map((o) => o.color)).toEqual(['negro', 'azul', 'blanco', 'dorado'])
+    expect(opcionesDeTeeParaElGenero('F').map((o) => o.color)).toEqual(['negro', 'azul', 'blanco', 'dorado', 'rojo'])
   })
 })

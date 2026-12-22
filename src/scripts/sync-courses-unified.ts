@@ -16,6 +16,7 @@
 import { createClient } from '@supabase/supabase-js'
 import { config } from 'dotenv'
 import { resolve } from 'path'
+import { columnaDeYardajeDelTee, emparejarTee } from './lib/columna-de-yardaje'
 
 config({ path: resolve(process.cwd(), '.env.local') })
 
@@ -137,47 +138,6 @@ function similarity(a: string, b: string): number {
   let inter = 0
   tokA.forEach(t => { if (tokB.has(t)) inter++ })
   return inter / Math.max(tokA.size, tokB.size)
-}
-
-// ─── Tee name mapping: API → BD column ──────────────────────────────────
-// La BD solo tiene: yardaje_negras, yardaje_azul, yardaje_blanco, yardaje_rojo
-function mapTeeToBdColumn(apiTeeName: string): 'yardaje_negras' | 'yardaje_azul' | 'yardaje_blanco' | 'yardaje_rojo' | null {
-  const n = apiTeeName.toLowerCase()
-  if (n.includes('champ') || n.includes('tiger') || n.includes('black') || n.includes('negr') || n.includes('campe')) return 'yardaje_negras'
-  if (n.includes('blue') || n.includes('azul')) return 'yardaje_azul'
-  if (n.includes('white') || n.includes('blanco') || n.includes('yellow') || n.includes('amarillo') || n.includes('gold') || n.includes('dorado')) return 'yardaje_blanco'
-  if (n.includes('red') || n.includes('rojo') || n.includes('ladies')) return 'yardaje_rojo'
-  return null
-}
-
-// ─── Match tee BD by nombre against API tee_name ────────────────────────
-// Mapea cualquier alias al nombre canónico Chilean Spanish que se persiste en
-// course_tees.nombre tras la migración 030. Si el caller ya normalizó (tras
-// migración 030 el BD tiene 'negras'/'azul'/'blanco'/'rojo'/'dorado'), esta
-// función es idempotente. Para nombres compuestos (multi-loop manual) o
-// desconocidos devuelve el lowercase tal cual para que el match por substring
-// siga funcionando.
-function normTeeName(s: string): string {
-  const lower = s.toLowerCase().trim()
-  if (['negras','negro','negra','black','championship','campeonato'].includes(lower)) return 'negras'
-  if (['azul','azules','blue'].includes(lower)) return 'azul'
-  if (['blanco','blanca','blancas','white'].includes(lower)) return 'blanco'
-  if (['rojo','roja','rojas','red','ladies'].includes(lower)) return 'rojo'
-  if (['dorado','dorada','gold','yellow','amarillo'].includes(lower)) return 'dorado'
-  return lower
-}
-function matchTees(bdTees: { id: string; nombre: string }[], apiTee: ApiTee): string | null {
-  const apiN = normTeeName(apiTee.tee_name)
-  for (const bt of bdTees) {
-    const bdN = normTeeName(bt.nombre)
-    if (apiN === bdN || apiN.includes(bdN) || bdN.includes(apiN)) return bt.id
-  }
-  // Fallback: color match
-  const apiColor = mapTeeToBdColumn(apiTee.tee_name)
-  for (const bt of bdTees) {
-    if (apiColor === mapTeeToBdColumn(bt.nombre)) return bt.id
-  }
-  return null
 }
 
 // ─── API calls ─────────────────────────────────────────────────────────
@@ -341,7 +301,7 @@ async function processCourse(bd: BdCourse): Promise<'skipped' | 'no-match' | 'lo
   // ─── MERGE TEES ──────────────────────────────────────────────────────
   const usedTeeIds = new Set<string>()
   for (const apiTee of apiTees) {
-    const matchedTeeId = matchTees(tees, apiTee)
+    const matchedTeeId = emparejarTee(tees, apiTee)
     if (!matchedTeeId || usedTeeIds.has(matchedTeeId)) continue
     usedTeeIds.add(matchedTeeId)
     const existing = tees.find(t => t.id === matchedTeeId)!
@@ -386,7 +346,7 @@ async function processCourse(bd: BdCourse): Promise<'skipped' | 'no-match' | 'lo
       // Construir yardajes por tee para este hoyo
       const yardajes: Record<string, number> = {}
       for (const tee of apiTees) {
-        const col = mapTeeToBdColumn(tee.tee_name)
+        const col = columnaDeYardajeDelTee(tee.tee_name)
         if (col && tee.holes && tee.holes[i]) {
           yardajes[col] = tee.holes[i].yardage
         }

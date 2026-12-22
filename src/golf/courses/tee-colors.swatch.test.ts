@@ -13,6 +13,9 @@ describe('swatchDeTee', () => {
     expect(swatchDeTee('Rojo Damas')?.swatch).toBe(de('rojo'))
     expect(swatchDeTee('Azules Campeonato')?.swatch).toBe(de('azul'))
   })
+  it('dorado se pinta igual en el perfil y en el historial', () => {
+    for (const n of ['Dorado', 'Doradas']) expect(swatchDeTee(n)?.swatch).toBe(de('dorado'))
+  })
   it('naranja (del historial) también es un color conocido', () => {
     expect(swatchDeTee('Naranja')?.swatch).toBe('#f97316')
   })

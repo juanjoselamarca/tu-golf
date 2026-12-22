@@ -1,5 +1,14 @@
 # Catálogo de canchas — pendientes (no 100% cerrados)
 
+## 22-dic-2026 — 10 canchas sin yardas del blanco (tenían las del dorado)
+
+`20261222180000_yardaje_blanco_del_dorado.sql` las deja en null: la ingesta mandaba el dorado a la columna del blanco
+(corregido en `src/scripts/lib/columna-de-yardaje.ts`). Copia en `respaldos.yardaje_blanco_dorado_20261222`.
+
+**Falta:** re-ingestar Cachagua, las seis combinaciones de Las Brisas de Santo Domingo, Hacienda Chicureo y Marbella
+Pacífico Sur - Andes Pro (DAMAS y VARONES) para recuperar las yardas reales del blanco. Nada se rompe mientras tanto: el
+scorer solo muestra yardajes auditados y en estas canchas no hay ninguno.
+
 ## 30-oct-2026 — The Lakes Barceló (Punta Cana) + un hueco en el canario de rating
 
 **Cargada:** `20261030120000_cancha_the_lakes_barcelo.sql`. Primera cancha del
