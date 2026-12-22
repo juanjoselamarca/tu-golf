@@ -357,6 +357,9 @@ No se usa el punteado como decoración ni para «opcional».
 
 ### 14.5 Pestañas del editor (`BarraDePasos`, modo `pestanas`)
 
+Componente único: `src/components/ui/PestanasSubrayadas.tsx` (lo usan `BarraDePasos` y la llave de match play del en
+vivo, con el punto en `--status-live-fg` en la ronda con matches en juego). Si no caben, se desplazan.
+
 `src/app/organizador/nuevo/pasos/BarraDePasos.tsx`. Crear usa la barra de 3 segmentos («Paso N de 3 · **Título**» en
 15 px `--text-2`; segmentos de 5 px, radio 3, `gap` 8: actual `--brand-gold`, hecho `--text`, viene `--border-md`; cada
 segmento dentro de un botón de 44 px). **Editar** usa los mismos pasos como pestañas, porque editar es acceso libre:

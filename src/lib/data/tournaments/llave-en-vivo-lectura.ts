@@ -4,19 +4,26 @@
 // inscritos y la tarjeta de cada match por jugarse. Lo arma `llaveEnVivoDesdeLosCruces` (`llave-en-vivo.ts`, puro).
 
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { isMatchPlayFormat } from '@/golf/formats'
-import { juegaConLlave, modoDeMatchPlayGuardado } from '@/lib/draft/modos-de-match-play'
+import { torneoConLlave } from '@/lib/torneo/componente-del-leaderboard'
 import type { LeerIndicesDePerfil } from '@/lib/data/indices-de-perfil-lectura'
 import type { LeerNombresDePerfil } from '@/lib/data/nombres-de-perfil-lectura'
 import { estadoSinTarjeta, llaveEnVivoDesdeLosCruces, type LeerCrucesDeLaLlave, type LlaveEnVivo } from './llave-en-vivo'
-import { leerMatchDelGrupo, leerTarjetasDeLosGrupos, type MatchDelGrupo, type TarjetaDelGrupo } from './match-del-grupo'
+import { leerMatchDelGrupo, tarjetasDeLosGrupos, type GrupoConTarjeta, type MatchDelGrupo, type TarjetaDelGrupo } from './match-del-grupo'
 import { nombresFaltantes } from './leaderboard'
 import { nombreDelInscrito } from './motivo-para-no-iniciar'
 
 /** Lo que lee la llave del en vivo de la fila del torneo (`TorneoEnVivoRow`). */
 interface TorneoDeLaLlave {
   id: string
+  /**
+   * Los grupos con sus enlaces, como vienen en la fila del en vivo (`TorneoEnVivoRow.tournament_groups`): la llave
+   * abre la tarjeta de cada cruce desde acá y no relee `tournament_groups` (una ida menos por armado: live, neto, push).
+   */
+  tournament_groups: readonly GrupoConTarjeta[] | null
 }
+
+/** ¿El torneo se juega con llave? La fuente única es la del leaderboard (cliente y servidor deciden igual). */
+export { torneoConLlave }
 
 /**
  * Arma la llave del en vivo de un torneo con llave. null = la llave todavía no está armada. Un error al leer los
@@ -32,10 +39,14 @@ export async function armarLlaveEnVivo(
   if (cruces.length === 0) return null
 
   // Solo los cruces por jugarse con su grupo: los decididos (bye, jugado, comité) no se leen de su tarjeta.
-  const porJugarse = cruces.filter((c) => estadoSinTarjeta(c) == null && c.groupId)
+  const porJugarse = new Set(cruces.filter((c) => estadoSinTarjeta(c) == null && c.groupId).map((c) => c.groupId as string))
+  const grupos = (torneo.tournament_groups ?? []).filter((g) => porJugarse.has(g.id))
+  // Un cruce enlazado a un grupo que la fila no trae: la base está inconsistente. Lanza (nunca «sin empezar» en silencio).
+  const faltante = [...porJugarse].find((id) => !grupos.some((g) => g.id === id))
+  if (faltante) throw new Error(`llave: el grupo ${faltante} del cruce no está en el torneo`)
   const [inscritos, tarjetas] = await Promise.all([
     leerNombresDeLosInscritos(supabase, torneo.id, opciones.leerNombres),
-    porJugarse.length > 0 ? leerTarjetasDeLosGrupos(supabase, porJugarse.map((c) => c.groupId as string)) : new Map<string, TarjetaDelGrupo>(),
+    grupos.length > 0 ? tarjetasDeLosGrupos(supabase, grupos) : new Map<string, TarjetaDelGrupo>(),
   ])
 
   const matches = new Map<string, MatchDelGrupo>()
@@ -58,7 +69,7 @@ export async function llaveDelTorneoEnVivo(
   formato: string | null | undefined,
   opciones: OpcionesDeLaLlave,
 ): Promise<LlaveEnVivo | null> {
-  if (!isMatchPlayFormat(formato) || !juegaConLlave(modoDeMatchPlayGuardado(torneo.bracket_mode))) return null
+  if (!torneoConLlave(formato, torneo.bracket_mode)) return null
   return armarLlaveEnVivo(supabase, torneo, opciones)
 }
 

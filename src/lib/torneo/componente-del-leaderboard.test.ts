@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { componenteDelLeaderboard, varianteDelBorrador } from './componente-del-leaderboard'
+import { componenteDelLeaderboard, torneoConLlave, varianteDelBorrador } from './componente-del-leaderboard'
 import { isTeamFormat } from '@/golf/formats'
 
 describe('componenteDelLeaderboard', () => {
@@ -31,5 +31,20 @@ describe('componenteDelLeaderboard', () => {
   })
   it('con las llaves apagadas, un borrador con llave también se ve como copa (modo efectivo)', () => {
     expect(varianteDelBorrador({ format: 'match_play', match_play_config: { bracket_mode: 'single_elimination' } as never })).toEqual({ copa: true })
+  })
+})
+
+describe('torneoConLlave: un solo predicado para el servidor (arma la llave) y el cliente (la pinta)', () => {
+  it('match play con bracket_mode de llave, y nada más', () => {
+    expect(torneoConLlave('match_play', 'single_elimination')).toBe(true)
+    expect(torneoConLlave('match_play', 'one_vs_one')).toBe(false)
+    expect(torneoConLlave('match_play', null)).toBe(false)
+    expect(torneoConLlave('stroke_play', 'single_elimination')).toBe(false)
+    expect(torneoConLlave(null, 'single_elimination')).toBe(false)
+  })
+  it('el componente del leaderboard decide con el mismo predicado', () => {
+    for (const [f, m] of [['match_play', 'single_elimination'], ['match_play', 'one_vs_one'], ['stroke_play', 'single_elimination']] as const) {
+      expect(componenteDelLeaderboard(f, { bracketMode: m }) === 'llave').toBe(torneoConLlave(f, m))
+    }
   })
 })

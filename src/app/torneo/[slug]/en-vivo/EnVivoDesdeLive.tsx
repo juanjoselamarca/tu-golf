@@ -79,6 +79,7 @@ function EnVivoDeUnTorneo({ slug, matchAbierto, tarjetaDelMatch }: { slug: strin
         players={data.players}
         teams={data.teams}
         copa={data.copa}
+        llave={data.llave}
         categories={data.categories}
         groups={data.groups}
         audiencia="player"

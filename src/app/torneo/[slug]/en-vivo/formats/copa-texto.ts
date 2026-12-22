@@ -139,6 +139,15 @@ const ESPEJO: Record<HoleResult, HoleResult> = {
   won_a: 'won_b', won_b: 'won_a', conceded_a: 'conceded_b', conceded_b: 'conceded_a', halved: 'halved', not_played: 'not_played',
 }
 
+/** Los hoyos del match vistos desde el otro lado (b pasa a ser a): golpes, ventaja, resultado y signo del estado. */
+export function hoyosEnEspejo(hoyos: readonly HoyoDelMatchEnVivo[]): HoyoDelMatchEnVivo[] {
+  return hoyos.map((h) => ({
+    ...h,
+    golpesA: h.golpesB, golpesB: h.golpesA, recibeA: h.recibeB, recibeB: h.recibeA,
+    resultado: ESPEJO[h.resultado], estado: h.estado === 0 ? 0 : -h.estado,
+  }))
+}
+
 /** El lado de la copa de cada jugador del match; sin equipos, por su posición (a = primer equipo). */
 export function ladoDelJugador(m: Pick<MatchEnVivo, 'a' | 'b'>, jugador: 'a' | 'b'): LadoDeCopa {
   return m[jugador].lado ?? (jugador === 'a' ? 'A' : 'B')
@@ -156,11 +165,7 @@ export function orientarMatch(m: MatchEnVivo): MatchEnVivo {
     a: m.b,
     b: m.a,
     lider: m.lider === 'a' ? 'b' : m.lider === 'b' ? 'a' : null,
-    hoyos: m.hoyos.map((h) => ({
-      ...h,
-      golpesA: h.golpesB, golpesB: h.golpesA, recibeA: h.recibeB, recibeB: h.recibeA,
-      resultado: ESPEJO[h.resultado], estado: h.estado === 0 ? 0 : -h.estado,
-    })),
+    hoyos: hoyosEnEspejo(m.hoyos),
   }
 }
 

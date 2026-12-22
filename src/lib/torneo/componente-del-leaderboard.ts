@@ -9,9 +9,9 @@
 // pinten el mismo componente para la misma clave lo fija `pasos/HojaVerEjemplo.igualdad.test.tsx`, y la clave que
 // LiveView usa para cada torneo, `en-vivo/LiveView-componente.test.tsx`.
 
-import { isTeamFormat } from '@/golf/formats'
+import { isMatchPlayFormat, isTeamFormat } from '@/golf/formats'
 import type { TournamentConfig } from '@/lib/draft/types'
-import { juegaConLlave, modoDeMatchPlayEfectivo, MODO_LLAVE, type ModoDeMatchPlayGuardado } from '@/lib/draft/modos-de-match-play'
+import { juegaConLlave, modoDeMatchPlayEfectivo, modoDeMatchPlayGuardado, MODO_LLAVE, type ModoDeMatchPlayGuardado } from '@/lib/draft/modos-de-match-play'
 
 export type ComponenteDelLeaderboard =
   /** `IndividualLeaderboard`: stroke play, stableford y torneos viejos sin formato. */
@@ -23,8 +23,8 @@ export type ComponenteDelLeaderboard =
   /** `MatchPlayHeadToHead`: match play legacy sin copa, uno contra uno. */
   | 'uno_contra_uno'
   /**
-   * Match play con llave de eliminación directa (`juegaConLlave`): la vista lee `TorneoEnVivo.llave`. Hasta el PR 5b
-   * (la vista de la llave) se pinta con `CopaRyder`, lo mismo que antes de esta clave.
+   * Match play con llave de eliminación directa (`juegaConLlave`): la vista lee `TorneoEnVivo.llave`
+   * (`LlaveDeMatchPlay`; sin llave armada, su estado vacío).
    */
   | 'llave'
 
@@ -35,6 +35,14 @@ export interface VarianteDelLeaderboard {
   bracketMode?: ModoDeMatchPlayGuardado | null
 }
 
+/**
+ * ¿El torneo se juega con llave? Match play (`isMatchPlayFormat`) con el `bracket_mode` de llave guardado. FUENTE
+ * ÚNICA para el servidor (el en vivo deja de armar la copa y arma la llave) y el cliente (qué componente se pinta).
+ */
+export function torneoConLlave(formato: string | null | undefined, bracketMode: unknown): boolean {
+  return isMatchPlayFormat(formato) && juegaConLlave(modoDeMatchPlayGuardado(bracketMode))
+}
+
 export function componenteDelLeaderboard(
   format: string | null | undefined,
   variante: VarianteDelLeaderboard = {},
@@ -42,8 +50,8 @@ export function componenteDelLeaderboard(
   const f = format || 'stroke_play'
   if (f === 'stroke_play' || f === 'stableford') return 'individual'
   if (isTeamFormat(f)) return 'equipos'
-  if (f === 'match_play') {
-    if (juegaConLlave(variante.bracketMode)) return 'llave'
+  if (isMatchPlayFormat(f)) {
+    if (torneoConLlave(f, variante.bracketMode)) return 'llave'
     return variante.copa ? 'copa' : 'uno_contra_uno'
   }
   // Fallback defensivo: un formato desconocido se muestra como stroke play.
