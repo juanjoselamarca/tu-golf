@@ -243,7 +243,7 @@ export async function teeDeLaFichaPorNombre(
   courseId: string,
   tee: string,
 ): Promise<{ data: CourseTeeRow | null; error: { message?: string; code?: string | null } | null }> {
-  const teeNorm = tee.toLowerCase()
+  const teeNorm = tee.trim().toLowerCase()
   const consulta = supabase.from('course_tees').select(COURSE_TEE_COLUMNS).eq('course_id', courseId).ilike('nombre', `${teeNorm}%`)
   const { data, error } = await consulta
   if (error) return { data: null, error }

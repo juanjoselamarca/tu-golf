@@ -80,12 +80,12 @@ export function tieneRojoPropio(tees: readonly TeeConNombre[]): boolean {
 export function elegirTeePorNombre<T extends TeeConNombre>(tees: readonly T[], buscado: string): T | null {
   const norm = (n: string) => n.trim().toLowerCase()
   const b = norm(buscado)
-  const candidatos = tees.filter((t) => norm(t.nombre).startsWith(b))
-  return (
-    candidatos.find((t) => norm(t.nombre) === b) ??
-    [...candidatos].sort((x, y) => norm(x.nombre).localeCompare(norm(y.nombre)))[0] ??
-    null
-  )
+  // Ordenados antes de buscar el exacto: «Green» y «green» (o «green ») pueden convivir en una ficha y el orden de la
+  // base no decide cuál sale.
+  const candidatos = tees
+    .filter((t) => norm(t.nombre).startsWith(b))
+    .sort((x, y) => norm(x.nombre).localeCompare(norm(y.nombre)) || (x.nombre < y.nombre ? -1 : x.nombre > y.nombre ? 1 : 0))
+  return candidatos.find((t) => norm(t.nombre) === b) ?? candidatos[0] ?? null
 }
 
 /**

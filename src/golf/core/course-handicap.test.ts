@@ -349,6 +349,28 @@ describe('resolverCourseData — multi-recorrido: el rating de cada loop se norm
     expect(resolverCourseHandicap(12, cd)).toBe(12)
   })
 
+  // Rescate #918: el prefijo trae «green» y «green-damas»; cada loop usa SU tee exacto, y uno sin tee no lo tapan dos
+  // filas del otro.
+  const sinRatingGreen = [
+    { id: 'a', loop_nombre: 'Azul', course_rating: null, slope_rating: 120, par_total: 36 },
+    { id: 'b', loop_nombre: 'Blanca', course_rating: null, slope_rating: 120, par_total: 36 },
+  ]
+  const fila = (course_id: string, nombre: string, slope: number) =>
+    ({ course_id, nombre, rating: null, slope, front_course_rating: 35, front_slope_rating: null })
+
+  it('cada loop con «green» y «green-damas»: el slope de «green» en los dos, no el de damas', async () => {
+    const tees = [fila('a', 'green-damas', 140), fila('a', 'green', 120), fila('b', 'green-damas', 140), fila('b', 'green', 124)]
+    const cd = await resolverCourseData(mockSupabaseLoops(sinRatingGreen, tees), 'rocas-padre', 'green', 18, 72, ['Azul', 'Blanca'])
+    expect(cd?.slope).toBe(122)
+    expect(cd?.courseRating).toBeCloseTo(70, 5)
+  })
+
+  it('un loop con las dos filas y el otro sin ninguna: no suma dos tees del mismo loop (cae a la ficha)', async () => {
+    const tees = [fila('a', 'green-damas', 140), fila('a', 'green', 120)]
+    const cd = await resolverCourseData(mockSupabaseLoops(sinRatingGreen, tees), 'rocas-padre', 'green', 18, 72, ['Azul', 'Blanca'])
+    expect(cd?.slope).not.toBe(130)
+  })
+
   it('UN loop con parTotal de 18 lo baja a escala de 9 (no se lo come el CR)', async () => {
     // Mientras el CR tampoco se normalizaba, un parTotal de 72 se cancelaba
     // solo contra un CR de 72 y el resultado salía bien por accidente. Al
