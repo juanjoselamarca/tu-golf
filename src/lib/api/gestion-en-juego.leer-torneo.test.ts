@@ -14,7 +14,7 @@ import { leerTorneoParaColocar } from './gestion-en-juego'
 import { TORNEO_PARA_EDITAR_SELECT } from '@/lib/data/tournaments/editarHandicapInscrito'
 
 type Resp = { data: unknown; error: unknown }
-/** Responde según las columnas pedidas: `conColumna` si piden bracket_mode, `sinColumna` si no. */
+/** Responde según las columnas pedidas: `conColumna` si piden bracket_mode, `sinColumna` si no (con stableford_points siempre). */
 function cliente(conColumna: Resp, sinColumna: Resp = { data: { id: 'T' }, error: null }) {
   const selects: string[] = []
   const svc = {
@@ -44,8 +44,26 @@ describe('leerTorneoParaColocar — bracket_mode opcional', () => {
   it('prod sin la columna (42703 de bracket_mode): relee sin ella y bracket_mode queda null', async () => {
     const { svc, selects } = cliente({ data: null, error: { code: '42703', message: 'column tournaments.bracket_mode does not exist' } })
     const t = await leerTorneoParaColocar(svc, 's')
-    expect(t).toStrictEqual({ id: 'T', bracket_mode: null })
-    expect(selects).toEqual([`${TORNEO_PARA_EDITAR_SELECT}, bracket_mode`, TORNEO_PARA_EDITAR_SELECT])
+    expect(t).toStrictEqual({ id: 'T', bracket_mode: null, stableford_points: null })
+    expect(selects).toEqual([`${TORNEO_PARA_EDITAR_SELECT}, bracket_mode, stableford_points`, `${TORNEO_PARA_EDITAR_SELECT}, stableford_points`])
+    expect(mockCapture).not.toHaveBeenCalled()
+  })
+
+  it('base sin la columna de puntos propios: relee sin ella y stableford_points queda null', async () => {
+    const selects: string[] = []
+    const svc = {
+      from: () => ({
+        select: (cols: string) => {
+          selects.push(cols)
+          const resp = cols.includes('stableford_points')
+            ? { data: null, error: { code: '42703', message: 'column tournaments.stableford_points does not exist' } }
+            : { data: { id: 'T', bracket_mode: 'single_elimination' }, error: null }
+          return { eq: () => ({ maybeSingle: async () => resp }) }
+        },
+      }),
+    } as unknown as SupabaseClient
+    expect(await leerTorneoParaColocar(svc, 's')).toStrictEqual({ id: 'T', bracket_mode: 'single_elimination', stableford_points: null })
+    expect(selects).toHaveLength(2)
     expect(mockCapture).not.toHaveBeenCalled()
   })
 

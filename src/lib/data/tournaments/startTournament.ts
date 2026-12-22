@@ -29,7 +29,12 @@ import { leerHandicapDeEquipo } from '@/lib/draft/team-config-legacy'
 import { formatoDeLaTarjetaDelGrupo } from '@/golf/ronda-libre/formato-tarjeta-de-grupo'
 import { esHandicapDelComiteValido } from '@/golf/ronda-libre/equipos-de-club'
 import { escalaDelHcpVisible } from '@/golf/torneo/hcp-visible-del-torneo'
-import { anotacionDeLaTarjeta, filaDeLaTarjetaDelInscrito, rondaDeLaTarjetaDelGrupo } from '@/golf/torneo/tarjeta-del-grupo'
+import {
+  anotacionDeLaTarjeta,
+  filaDeLaTarjetaDelInscrito,
+  rondaDeLaTarjetaDelGrupo,
+  type TorneoDeLaTarjeta,
+} from '@/golf/torneo/tarjeta-del-grupo'
 import type { ContextoTeesDelTorneo } from '@/golf/ronda-libre/tee-de-la-tarjeta-de-torneo'
 import { TORNEO_SIN_EMPEZAR_STATUSES, torneoAceptaScores, torneoSinEmpezar } from '@/golf/tournament-status'
 import {
@@ -130,7 +135,7 @@ const UNIQUE_VIOLATION = '23505'
 /** Copy cuando otro inicio del mismo torneo corre en paralelo (doble toque, reintento con mala señal). */
 export const ERROR_OTRO_INICIO = 'El torneo se está iniciando en otra sesión. Espera unos segundos y recarga.'
 /** Reintentos si el código aleatorio de la ronda ya existe (`rondas_libres_codigo_key`). */
-const CODIGO_INTENTOS = 3
+export const CODIGO_INTENTOS = 3
 
 /** Grupos con jugadores que todavía no tienen su tarjeta completa (sin ronda o con alguien fuera). */
 export function gruposSinTarjeta(groups: StartGroup[]): StartGroup[] {
@@ -188,8 +193,33 @@ export async function ensureRound1Cards(
   return true
 }
 
-function nuevoCodigo(): string {
+/** Código aleatorio de la tarjeta de un grupo de torneo (UNIQUE: si choca, se pide otro). */
+export function nuevoCodigo(): string {
   return 'T' + Math.random().toString(36).substring(2, 8).toUpperCase()
+}
+
+/**
+ * La tarjeta de un grupo de `jugadoresDelGrupo` jugadores, tal como la arma el inicio (`rondas_libres`, sin código,
+ * creador, anotador ni estado). Fuente única: la usan `materializeGroupScorecard` y el grupo nuevo con el torneo en
+ * juego (#814 · PR4, `crearGrupoEnJuego`), para que un grupo creado después juegue lo mismo que los del inicio.
+ */
+export function tarjetaDeGrupoDeTorneo(
+  t: StartTournamentInfo & Pick<TorneoDeLaTarjeta, 'stableford_points'>,
+  ronda1: StartRoundConfig,
+  jugadoresDelGrupo: number,
+  ahora: Date = new Date(),
+) {
+  return {
+    // Cancha, tee, hoyos, salida, % y puntos propios (fuente única con el panel: el HCP de juego que muestra Grupos).
+    ...rondaDeLaTarjetaDelGrupo(t, ronda1),
+    course_name: t.courses?.nombre || t.course_name || 'Cancha',
+    // Sin fecha: el día de Chile (no el UTC, que de noche ya es mañana).
+    fecha: ronda1.date || fechaHoyChile(ahora),
+    // La tarjeta del grupo juega lo mismo que el torneo: formato (fuente única, no la columna vieja `format`)
+    // y modo. Antes no copiaba el modo y el scorer del grupo mostraba gross en un torneo neto (#510).
+    formato_juego: formatoDeLaTarjetaDelGrupo(resolveFormatoJuego(t), jugadoresDelGrupo),
+    modo_juego: modoDeJuego(t.modo_juego),
+  }
 }
 
 /**
@@ -361,8 +391,6 @@ export async function materializeGroupScorecard(
   },
 ): Promise<GroupResult> {
   const { tournament: t, group, players, ronda1, creatorId, hcpEquipos, teesDelTorneo } = args
-  // La tarjeta del grupo juega lo mismo que el torneo: formato (fuente única, no la columna vieja `format`)
-  // y modo. Antes no copiaba el modo y el scorer del grupo mostraba gross en un torneo neto (#510).
   const formato = resolveFormatoJuego(t)
   const teamFormat = isProducerTeamFormat(formato)
   const fallo = (context: string, err: unknown, deshecho = true): GroupResult => {
@@ -384,15 +412,9 @@ export async function materializeGroupScorecard(
       .insert({
         codigo: nuevoCodigo(),
         creador_id: creatorId,
-        // Cancha, tee, hoyos, salida y % (fuente única con el panel: el HCP de juego que muestra Grupos).
-        ...rondaDeLaTarjetaDelGrupo(t, ronda1),
-        course_name: t.courses?.nombre || t.course_name || 'Cancha',
+        ...tarjetaDeGrupoDeTorneo(t, ronda1, group.players.length),
         ...anotacionDeLaTarjeta(group.anotador_user_id),
-        // Sin fecha: el día de Chile (no el UTC, que de noche ya es mañana).
-        fecha: ronda1.date || fechaHoyChile(new Date()),
         estado: 'en_curso',
-        formato_juego: formatoDeLaTarjetaDelGrupo(formato, group.players.length),
-        modo_juego: modoDeJuego(t.modo_juego),
       })
       .select('id')
       .single()

@@ -4,6 +4,8 @@
 //   PUT    /api/torneos/[slug]/players/[playerId]/grupo
 //   DELETE /api/torneos/[slug]/players/[playerId]
 //   POST   /api/torneos/[slug]/players  (con `groupId`)
+//   POST   /api/torneos/[slug]/grupos            (#814 · PR4)
+//   DELETE /api/torneos/[slug]/grupos/[groupId]  (#814 · PR4)
 // Auth: sesión + el permiso del torneo que pide cada ruta (dueño o miembro con ese permiso). Escribe con service role
 // vía `colocarInscrito`.
 
@@ -14,6 +16,7 @@ import { captureError } from '@/lib/error-tracking'
 import { checkRateLimit, rateLimitHeaders } from '@/lib/rate-limit'
 import { TORNEO_PARA_EDITAR_SELECT, type TorneoParaEditar } from '@/lib/data/tournaments/editarHandicapInscrito'
 import type { ResultadoColocar } from '@/lib/data/tournaments/colocarInscrito'
+import type { ResultadoGrupoEnJuego } from '@/lib/data/tournaments/grupoEnJuego'
 import type { TournamentPermission } from '@/golf/torneo/permissions'
 import { denyWithoutPermission } from '@/lib/api/tournament-access'
 import { leerConColumnaOpcional } from '@/lib/data/pg-errors'
@@ -56,7 +59,7 @@ export async function torneoDelOrganizador(
   if (!torneo) return { ok: false, respuesta: NextResponse.json({ error: 'Torneo no encontrado' }, { status: 404 }) }
   const denied = await denyWithoutPermission(svc, torneo, user.id, permission, {
     context: 'api.gestion-en-juego.acceso',
-    forbiddenBody: { error: 'Solo el organizador puede cambiar los inscritos' },
+    forbiddenBody: { error: 'No tienes permiso para hacer este cambio en el torneo' },
   })
   if (denied) return { ok: false, respuesta: denied }
   return { ok: true, svc, torneo, userId: user.id }
@@ -64,10 +67,12 @@ export async function torneoDelOrganizador(
 
 /** El torneo con lo que necesita `colocarInscrito` (formato, estado, rondas, equipo). */
 export async function leerTorneoParaColocar(svc: SupabaseClient, slug: string): Promise<TorneoParaEditar | null | 'error'> {
-  // Con `bracket_mode` si la base la tiene (`colocarInscrito` decide la llave con él); sin la columna, ningún torneo
-  // tiene llave: queda null, no undefined (así no se vuelve a leer).
+  // Con `bracket_mode` si la base la tiene (`colocarInscrito` decide la llave con él) y `stableford_points` (la tarjeta
+  // de un grupo nuevo copia los puntos propios del torneo). Sin la columna, ningún torneo tiene llave ni puntos
+  // propios: quedan null, no undefined (así no se vuelven a leer).
+  const leer = (cols: string) => svc.from('tournaments').select(cols).eq('slug', slug).maybeSingle()
   const { data, error } = await leerConColumnaOpcional(
-    (cols) => svc.from('tournaments').select(cols).eq('slug', slug).maybeSingle(),
+    (cols) => leerConColumnaOpcional(leer, cols, 'stableford_points'),
     TORNEO_PARA_EDITAR_SELECT,
     'bracket_mode',
   )
@@ -77,7 +82,7 @@ export async function leerTorneoParaColocar(svc: SupabaseClient, slug: string): 
   }
   if (!data) return null
   const torneo = data as unknown as TorneoParaEditar
-  return { ...torneo, bracket_mode: torneo.bracket_mode ?? null }
+  return { ...torneo, bracket_mode: torneo.bracket_mode ?? null, stableford_points: torneo.stableford_points ?? null }
 }
 
 /** HTTP de un `ResultadoColocar` fallido: 404 si no existe, 500 si falló, 409 para todo lo demás (regla o carrera). */
@@ -103,4 +108,11 @@ export function cuerpoDeColocarFallido(res: Exclude<ResultadoColocar, { ok: true
 export function respuestaDeColocar(res: ResultadoColocar): NextResponse {
   if (res.ok) return NextResponse.json(res)
   return NextResponse.json(cuerpoDeColocarFallido(res), { status: estadoHttpDeColocar(res) })
+}
+
+/** La respuesta de un `ResultadoGrupoEnJuego`: `exito` si salió (201 al crear), 404/500/409 como `estadoHttpDeColocar`. */
+export function respuestaDeGrupo(res: ResultadoGrupoEnJuego, exito: 200 | 201): NextResponse {
+  if (res.ok) return NextResponse.json(res, { status: exito })
+  const status = res.motivo === 'grupo-no-existe' ? 404 : res.motivo === 'error' ? 500 : 409
+  return NextResponse.json({ error: res.mensaje, codigo: res.motivo }, { status })
 }

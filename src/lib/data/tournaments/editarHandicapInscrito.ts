@@ -59,6 +59,8 @@ export interface TorneoParaEditar extends StartTournamentInfo {
    * sin llave o la base sin la columna; undefined = no se leyó.
    */
   bracket_mode?: string | null
+  /** `tournaments.stableford_points` (puntos propios), si quien leyó el torneo lo pidió (`leerTorneoParaColocar`). */
+  stableford_points?: unknown
   courses: {
     nombre?: string
     slope_rating: number | null
