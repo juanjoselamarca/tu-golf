@@ -25,3 +25,11 @@ describe('elegirTeePorNombre', () => {
     expect(elegirTeePorNombre([t('azul', 'x')], 'dorado')).toBeNull()
   })
 })
+
+describe('elegirTeePorNombre — sin nombre', () => {
+  it('un tee vacío o de solo espacios no elige ninguno (el prefijo vacío calzaría con todos)', () => {
+    const tees = [{ nombre: 'amarillo' }, { nombre: 'azul' }]
+    expect(elegirTeePorNombre(tees, '')).toBeNull()
+    expect(elegirTeePorNombre(tees, '   ')).toBeNull()
+  })
+})

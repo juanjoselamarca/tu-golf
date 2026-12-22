@@ -664,12 +664,15 @@ export async function resolverCourseData(
       // UN tee por loop, elegido como en una ficha (`elegirTeePorNombre`: el exacto, no el primero que empieza igual;
       // «green» no es «green-damas»), sin la fila rojo/M (no existe, `tee-solo-damas.ts`). Un loop sin su tee deja la
       // cuenta corta y se cae al flujo de una ficha; antes, dos filas de un loop podían tapar al otro que no tenía.
-      const teeRows = teeRowsCrudas
-        ? children
-            .map((c) => elegirTeePorNombre(sinRojoDeVarones(teeRowsCrudas.filter((t) => t.course_id === c.id)), teeNorm2))
-            .filter((t): t is NonNullable<typeof t> => t != null)
-        : teeRowsCrudas
-      if (teeRows && teeRows.length === children.length) {
+      // Tampoco se mezcla un loop con su tee exacto y otro con uno que solo empieza igual («azul» + «azul-damas»):
+      // serían dos tees distintos sumados como uno; se cae a la ficha.
+      const elegidos = teeRowsCrudas
+        ? children.map((c) => elegirTeePorNombre(sinRojoDeVarones(teeRowsCrudas.filter((t) => t.course_id === c.id)), teeNorm2))
+        : []
+      const exactos = elegidos.filter((t) => t != null && t.nombre.trim().toLowerCase() === teeNorm2).length
+      const mezclaExactoYPrefijo = exactos > 0 && exactos < elegidos.length
+      const teeRows = mezclaExactoYPrefijo ? [] : elegidos.filter((t): t is NonNullable<typeof t> => t != null)
+      if (teeRows.length > 0 && teeRows.length === children.length) {
         // Mismo criterio que `crSum`: `front_course_rating` ya es un CR de 9
         // hoyos MEDIDO y se usa tal cual; el `rating` genérico del tee hay que
         // normalizarlo contra el par de SU loop antes de sumarlo.

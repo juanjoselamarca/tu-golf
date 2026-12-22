@@ -365,10 +365,31 @@ describe('resolverCourseData — multi-recorrido: el rating de cada loop se norm
     expect(cd?.courseRating).toBeCloseTo(70, 5)
   })
 
-  it('un loop con las dos filas y el otro sin ninguna: no suma dos tees del mismo loop (cae a la ficha)', async () => {
+  /** Los tees de los loops (consulta con `.in`) y los de la ficha padre (con `.eq`) por separado: así se ve si cayó a la ficha. */
+  function mockLoopsYFicha(teesLoops: unknown[], teeFicha: unknown): SupabaseClient {
+    return {
+      from(table: string) {
+        if (table === 'courses') return makeQuery({ data: { slope_rating: 113, course_rating: 72, par_total: 72 } }, { data: sinRatingGreen })
+        if (table !== 'course_tees') return makeQuery({ data: null })
+        let deLosLoops = false
+        const q = makeQuery({ data: null }, { data: teeFicha ? [teeFicha] : [] })
+        const qLoops = makeQuery({ data: null }, { data: teesLoops })
+        return { ...q, select: () => ({ ...q, in: () => { deLosLoops = true; return qLoops }, eq: () => (deLosLoops ? qLoops : q) }) }
+      },
+    } as unknown as SupabaseClient
+  }
+  const FICHA_GREEN = { nombre: 'green', rating: 70.2, slope: 117, front_course_rating: null, front_slope_rating: null, back_course_rating: null, back_slope_rating: null }
+
+  it('un loop con las dos filas y el otro sin ninguna: no suma dos tees del mismo loop, cae a la ficha', async () => {
     const tees = [fila('a', 'green-damas', 140), fila('a', 'green', 120)]
-    const cd = await resolverCourseData(mockSupabaseLoops(sinRatingGreen, tees), 'rocas-padre', 'green', 18, 72, ['Azul', 'Blanca'])
-    expect(cd?.slope).not.toBe(130)
+    const cd = await resolverCourseData(mockLoopsYFicha(tees, FICHA_GREEN), 'rocas-padre', 'green', 18, 72, ['Azul', 'Blanca'])
+    expect(cd).toMatchObject({ slope: 117, courseRating: 70.2 })
+  })
+
+  it('un loop con su «azul» exacto y otro solo con «azul-damas»: no se suman dos tees distintos, cae a la ficha', async () => {
+    const tees = [fila('a', 'azul', 120), fila('b', 'azul-damas', 140)]
+    const cd = await resolverCourseData(mockLoopsYFicha(tees, { ...FICHA_GREEN, nombre: 'azul' }), 'rocas-padre', 'azul', 18, 72, ['Azul', 'Blanca'])
+    expect(cd).toMatchObject({ slope: 117, courseRating: 70.2 })
   })
 
   it('UN loop con parTotal de 18 lo baja a escala de 9 (no se lo come el CR)', async () => {
