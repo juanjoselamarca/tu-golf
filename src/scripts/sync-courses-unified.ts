@@ -276,7 +276,7 @@ async function processCourse(bd: BdCourse): Promise<'skipped' | 'no-match' | 'lo
   // La lista de tees es la del género de la ficha («(DAMAS)», «(VARONES)»); sin género en el nombre, varones si la hay.
   const generoApi = courseGenderOf(bd.nombre) ?? (api.tees.male && api.tees.male.length > 0 ? 'M' : 'F')
   const apiTees = (generoApi === 'M' ? api.tees.male : api.tees.female) || []
-  if (apiTees.length === 0) { stats.errors++; return 'error' }
+  if (apiTees.length === 0) { stats.errors++; console.log(`  ✗ la API no trae tees ${generoApi} para ${bd.nombre}`); return 'error' }
 
   // ─── MERGE COURSES (nivel cancha) ────────────────────────────────────
   // API no da un course_rating/slope global único — usar el tee más exigente (mayor slope)
