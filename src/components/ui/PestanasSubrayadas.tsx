@@ -10,7 +10,7 @@
 //
 // La usan «Editar torneo» (`BarraDePasos`, modo `pestanas`) y la llave de match play del en vivo.
 
-import { useEffect, type CSSProperties, type KeyboardEvent } from 'react'
+import { useEffect, useRef, type CSSProperties, type KeyboardEvent } from 'react'
 
 export interface PestanaSubrayada<K extends string> {
   clave: K
@@ -31,8 +31,17 @@ export function PestanasSubrayadas<K extends string>({ pestanas, actual, onIr, e
   etiqueta: string
 }) {
   const idActual = pestanas.find((p) => p.clave === actual)?.idPestana
+  const lista = useRef<HTMLDivElement | null>(null)
   useEffect(() => {
-    if (idActual) document.getElementById(idActual)?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+    // La pestaña activa a la vista dentro de la fila: se desplaza SOLO la fila (`scrollLeft`), nunca la página
+    // (`scrollIntoView` también movía la página hasta las pestañas al cambiar de ronda o de paso).
+    const fila = lista.current
+    const tab = idActual ? document.getElementById(idActual) : null
+    if (!fila || !tab || !fila.contains(tab)) return
+    const izq = tab.offsetLeft // la fila es su offsetParent (position: relative)
+    const der = izq + tab.offsetWidth
+    if (izq < fila.scrollLeft) fila.scrollLeft = izq
+    else if (der > fila.scrollLeft + fila.clientWidth) fila.scrollLeft = der - fila.clientWidth
   }, [idActual])
 
   const alTeclado = (ev: KeyboardEvent<HTMLButtonElement>, i: number) => {
@@ -51,7 +60,7 @@ export function PestanasSubrayadas<K extends string>({ pestanas, actual, onIr, e
   }
 
   return (
-    <div role="tablist" aria-label={etiqueta} style={pestanasStyle}>
+    <div ref={lista} role="tablist" aria-label={etiqueta} style={pestanasStyle}>
       {pestanas.map((p, i) => {
         const activa = p.clave === actual
         return (
@@ -86,7 +95,7 @@ export function PestanasSubrayadas<K extends string>({ pestanas, actual, onIr, e
 // La línea fina va como sombra interior (no como borde): la activa la tapa con su subrayado de 2 px aunque la fila se
 // desplace (un borde con margen −1 quedaba recortado por el desplazamiento).
 const pestanasStyle: CSSProperties = {
-  display: 'flex', gap: 4, boxShadow: 'inset 0 -1px 0 var(--border)', overflowX: 'auto', scrollbarWidth: 'none',
+  position: 'relative', display: 'flex', gap: 4, boxShadow: 'inset 0 -1px 0 var(--border)', overflowX: 'auto', scrollbarWidth: 'none',
 }
 
 // 14 px fijo (Secundario, DESIGN.md §4): la escala no tiene 15 px, y a 14 «Lo básico · Cancha · Cómo se juega» cabe
