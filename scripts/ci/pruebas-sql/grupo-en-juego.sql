@@ -6,9 +6,12 @@
 --   · crear: grupo nuevo con su tarjeta en curso, vacía y sin equipo, al final del orden; un grupo vacío sin tarjeta
 --     recibe la suya; nombre repetido, tarjeta distinta, código repetido, grupo con tarjeta, grupo con inscritos,
 --     torneo no en juego, de varias rondas o con llave: no escriben; hoyo de salida y puntos propios se copian;
+--   · la tarjeta de un grupo con anotador nace con él;
+--   · un torneo sin tarjetas de grupo (se anota por jugador) no recibe la primera, con golpes o sin ellos;
 --   · el grupo nuevo queda listo para `colocar_inscrito_en_grupo` (individual, y scramble: crea el equipo);
 --   · borrar: vacío (con y sin tarjeta) borra grupo y tarjeta; con jugadores, con un WD sin fila, con golpes de
---     equipo o drives, tarjeta cerrada, grupo de otro torneo, torneo no en juego o con llave: no escriben;
+--     equipo o drives, tarjeta cerrada, sesión o resultado de plan del coach en la tarjeta, la única tarjeta del
+--     torneo, grupo de otro torneo, torneo no en juego o con llave: no escriben;
 --   · los triggers grupos_fijos_* siguen activos para el cliente.
 -- La concurrencia no se prueba aquí: una sola sesión no la ejercita. Cada caso es un DO que lanza una excepción si
 -- el resultado no es el esperado. Todo termina en ROLLBACK.
@@ -296,13 +299,23 @@ BEGIN
   RAISE NOTICE 'OK match play: tarjeta vacía en stroke play';
 END $$;
 
--- Salida por el 10 y puntos propios: sin tarjetas previas en el torneo, se guardan tal cual.
+-- Salida por el 10 y puntos propios: calzan con la tarjeta del inicio y se guardan tal cual.
 INSERT INTO public.tournaments (id, name, slug, organizer_id, date_start, status) VALUES
   ('b8144000-0000-4000-8000-000000000006', 'Puntos', 'ge-puntos', 'a8144000-0000-4000-8000-000000000000', current_date, 'in_progress');
+INSERT INTO public.rondas_libres (id, codigo, course_name, fecha, creador_id, formato_juego, holes, hoyo_inicio, stableford_points, estado) VALUES
+  ('d8144000-0000-4000-8000-000000000061', 'GE8191', 'Cancha', current_date, 'a8144000-0000-4000-8000-000000000000', 'stableford', 9, 10, pg_temp.puntos(), 'en_curso');
+INSERT INTO public.tournament_groups (id, tournament_id, name, sort_order, ronda_libre_id) VALUES
+  ('e8144000-0000-4000-8000-000000000061', 'b8144000-0000-4000-8000-000000000006', 'Grupo 1', 0, 'd8144000-0000-4000-8000-000000000061');
+DO $$
+DECLARE antes jsonb := pg_temp.foto();
+BEGIN
+  PERFORM pg_temp.debe_negar(public.borrar_grupo_en_juego('b8144000-0000-4000-8000-000000000006', 'e8144000-0000-4000-8000-000000000061'),
+                             'unica-tarjeta', antes, 'borrar la única tarjeta del torneo');
+END $$;
 DO $$
 DECLARE r jsonb;
 BEGIN
-  r := public.crear_grupo_en_juego('b8144000-0000-4000-8000-000000000006', NULL, 'Grupo 1',
+  r := public.crear_grupo_en_juego('b8144000-0000-4000-8000-000000000006', NULL, 'Grupo 2',
          pg_temp.tarjeta('GEN006', 'stableford', 9) || jsonb_build_object('hoyo_inicio', 10, 'stableford_points', pg_temp.puntos()));
   IF (r->>'ok')::boolean IS DISTINCT FROM true
      OR NOT EXISTS (SELECT 1 FROM public.rondas_libres rl WHERE rl.id = (r->>'ronda_libre_id')::uuid
@@ -322,10 +335,12 @@ INSERT INTO public.players (id, tournament_id, player_name, handicap_at_registra
   ('c8144000-0000-4000-8000-000000000701', 'b8144000-0000-4000-8000-000000000007', 'L1', 10, 'approved', gen_random_uuid());
 INSERT INTO public.rounds (id, tournament_id, player_id) VALUES
   ('21440000-0000-4000-8000-000000000001', 'b8144000-0000-4000-8000-000000000007', 'c8144000-0000-4000-8000-000000000701');
-INSERT INTO public.hole_scores (round_id, hole_number, par, gross_score) VALUES ('21440000-0000-4000-8000-000000000001', 1, 4, 5);
 DO $$
 DECLARE antes jsonb := pg_temp.foto();
 BEGIN
+  PERFORM pg_temp.debe_negar(public.crear_grupo_en_juego('b8144000-0000-4000-8000-000000000007', NULL, 'Grupo 1',
+                               pg_temp.tarjeta('GEN008')), 'torneo-sin-tarjetas', antes, 'crear sin tarjetas de grupo, antes del primer golpe');
+  INSERT INTO public.hole_scores (round_id, hole_number, par, gross_score) VALUES ('21440000-0000-4000-8000-000000000001', 1, 4, 5);
   PERFORM pg_temp.debe_negar(public.crear_grupo_en_juego('b8144000-0000-4000-8000-000000000007', NULL, 'Grupo 1',
                                pg_temp.tarjeta('GEN008')), 'torneo-sin-tarjetas', antes, 'crear en un torneo que se anota por jugador');
 END $$;

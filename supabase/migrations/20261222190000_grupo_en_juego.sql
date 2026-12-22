@@ -38,12 +38,12 @@
 --   {"codigo": <text>, "course_id": <uuid|null>, "course_name": <text>, "tees": <text>,
 --    "holes": <int>, "hoyo_inicio": <int>, "fecha": <date>, "formato_juego": <text>, "modo_juego": <text>,
 --    "hcp_pct": <int>, "stableford_points": <tabla propia | null>}   -- los puntos propios son opcionales (null = oficial)
---   Si el torneo ya tiene tarjetas de grupo, la nueva tiene que calzar con alguna en cancha, hoyos, hoyo de salida,
+--   La nueva tiene que calzar con alguna de las tarjetas de grupo del torneo en cancha, hoyos, hoyo de salida,
 --   tees, fecha, modo, % de hándicap y puntos propios, y en formato (el mismo, o stroke play si esa es de match play): si no → `tarjeta-distinta`.
 --
 -- Devuelve {"ok": true, "group_id", "ronda_libre_id", "nombre"} o {"ok": false, "motivo"} sin escribir nada.
--- Motivos: torneo-no-en-juego, torneo-varias-rondas, grupos-de-la-llave, torneo-sin-tarjetas (ya anota por jugador en
--- `hole_scores`: una tarjeta de grupo lo cambiaría de camino), grupo-no-existe, grupo-con-tarjeta, grupo-con-jugadores,
+-- Motivos: torneo-no-en-juego, torneo-varias-rondas, grupos-de-la-llave, torneo-sin-tarjetas (ningún grupo tiene
+-- tarjeta: se anota por jugador en `hole_scores` y una tarjeta de grupo lo cambiaría de camino), grupo-no-existe, grupo-con-tarjeta, grupo-con-jugadores,
 -- nombre-repetido, tarjeta-distinta, codigo-repetido (la app reintenta con otro código).
 CREATE OR REPLACE FUNCTION public.crear_grupo_en_juego(
   p_tournament_id uuid,
@@ -116,11 +116,10 @@ BEGIN
     RETURN jsonb_build_object('ok', false, 'motivo', 'grupos-de-la-llave');
   END IF;
 
-  -- Sin ninguna tarjeta de grupo y con golpes en `hole_scores`, el torneo se anota por jugador. La primera tarjeta de
-  -- grupo lo pasaría al otro camino (`juegaConTarjetasDeGrupo`) y esos golpes dejarían de contar.
-  IF NOT EXISTS (SELECT 1 FROM public.tournament_groups g WHERE g.tournament_id = p_tournament_id AND g.ronda_libre_id IS NOT NULL)
-     AND EXISTS (SELECT 1 FROM public.rounds r JOIN public.hole_scores h ON h.round_id = r.id
-                  WHERE r.tournament_id = p_tournament_id) THEN
+  -- Sin ninguna tarjeta de grupo el torneo se anota por jugador en `hole_scores` (la misma regla que
+  -- `juegaConTarjetasDeGrupo`, src/golf/torneo/tarjeta-del-grupo.ts). La primera lo pasaría al otro camino con gente
+  -- anotando. No se mira si ya hay golpes: uno puede venir en vuelo, y este camino no toma locks de `rounds`.
+  IF NOT EXISTS (SELECT 1 FROM public.tournament_groups g WHERE g.tournament_id = p_tournament_id AND g.ronda_libre_id IS NOT NULL) THEN
     RETURN jsonb_build_object('ok', false, 'motivo', 'torneo-sin-tarjetas');
   END IF;
 
@@ -147,10 +146,9 @@ BEGIN
     END IF;
   END IF;
 
-  -- La tarjeta juega lo mismo que las del inicio (`tarjetaDeGrupoDeTorneo`). Si ya hay tarjetas de grupo, la nueva
-  -- calza con alguna; si no, algo cambió en el torneo desde el inicio y no se adivina cuál vale.
-  IF EXISTS (SELECT 1 FROM public.tournament_groups g WHERE g.tournament_id = p_tournament_id AND g.ronda_libre_id IS NOT NULL)
-     AND NOT EXISTS (
+  -- La tarjeta juega lo mismo que las del inicio (`tarjetaDeGrupoDeTorneo`): calza con alguna. Si no, algo
+  -- cambió en el torneo desde el inicio y no se adivina cuál vale.
+  IF NOT EXISTS (
        SELECT 1 FROM public.tournament_groups g JOIN public.rondas_libres rl ON rl.id = g.ronda_libre_id
         WHERE g.tournament_id = p_tournament_id
           AND rl.course_id IS NOT DISTINCT FROM (p_tarjeta->>'course_id')::uuid
@@ -216,7 +214,8 @@ $$;
 -- Con el grupo se van, por cascada, los avisos de quienes lo seguían (`tournament_watchers`): ya no hay qué seguir.
 -- Devuelve {"ok": true, "ronda_libre_id": <uuid|null>} o {"ok": false, "motivo"} sin escribir nada.
 -- Motivos: torneo-no-en-juego, torneo-varias-rondas, grupos-de-la-llave, grupo-no-existe, grupo-con-jugadores,
--- tarjeta-cerrada, tarjeta-con-timba, grupo-con-golpes, grupo-con-datos (otra tabla apunta a la tarjeta).
+-- tarjeta-cerrada, tarjeta-con-timba, grupo-con-golpes, grupo-con-datos (otra tabla apunta a la tarjeta),
+-- unica-tarjeta (sin ella el torneo pasaría a anotarse por jugador y ya no se podría crear otro grupo).
 CREATE OR REPLACE FUNCTION public.borrar_grupo_en_juego(
   p_tournament_id uuid,
   p_group_id uuid
@@ -293,6 +292,10 @@ BEGIN
     IF EXISTS (SELECT 1 FROM public.match_pairings x WHERE x.ronda_id = v_card)
        OR EXISTS (SELECT 1 FROM public.plan_outcomes x WHERE x.ronda_libre_id = v_card) THEN
       RETURN jsonb_build_object('ok', false, 'motivo', 'grupo-con-datos');
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM public.tournament_groups g
+                    WHERE g.tournament_id = p_tournament_id AND g.id <> p_group_id AND g.ronda_libre_id IS NOT NULL) THEN
+      RETURN jsonb_build_object('ok', false, 'motivo', 'unica-tarjeta');
     END IF;
     -- Una tarjeta compartida por dos grupos sería una corrupción: borrarla dejaría al otro sin tarjeta.
     IF (SELECT count(*) FROM public.tournament_groups g WHERE g.ronda_libre_id = v_card) <> 1 THEN

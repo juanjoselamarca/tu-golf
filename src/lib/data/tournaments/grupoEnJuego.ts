@@ -35,6 +35,7 @@ export type MotivoGrupoEnJuego =
   | 'grupo-con-jugadores'
   | 'grupo-con-golpes'
   | 'grupo-con-datos'
+  | 'unica-tarjeta'
   | 'grupos-de-la-llave'
   | 'nombre-repetido'
   | 'tarjeta-distinta'
@@ -61,6 +62,7 @@ const MENSAJES: Record<MotivoGrupoEnJuego, (s: string) => string> = {
   'grupo-con-jugadores': (s) => `Ese ${s} tiene jugadores. Cámbialos de ${s} o retíralos primero.`,
   'grupo-con-golpes': (s) => `Ese ${s} ya tiene golpes anotados.`,
   'grupo-con-datos': (s) => `La tarjeta de ese ${s} tiene datos asociados y no se puede borrar. Escríbenos a soporte.`,
+  'unica-tarjeta': (s) => `Es el único ${s} con tarjeta del torneo y no se puede borrar.`,
   'grupos-de-la-llave': () => MENSAJE_CREAR_O_BORRAR_GRUPO_DE_LA_LLAVE,
   'nombre-repetido': (s) => `Ya hay un ${s} con ese nombre.`,
   'tarjeta-distinta': (s) => `No se pudo armar la tarjeta del ${s}: no calza con las de los demás. Escríbenos a soporte.`,
