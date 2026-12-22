@@ -23,8 +23,8 @@ export type ComponenteDelLeaderboard =
   /** `MatchPlayHeadToHead`: match play legacy sin copa, uno contra uno. */
   | 'uno_contra_uno'
   /**
-   * Match play con llave de eliminación directa (`juegaConLlave`): la vista lee `TorneoEnVivo.llave`. Hasta el PR 5b
-   * (la vista de la llave) se pinta con `CopaRyder`, lo mismo que antes de esta clave.
+   * Match play con llave de eliminación directa (`juegaConLlave`): la vista lee `TorneoEnVivo.llave`
+   * (`LlaveDeMatchPlay`; sin llave armada, su estado vacío).
    */
   | 'llave'
 

@@ -43,6 +43,8 @@ import {
 } from './filtros-en-vivo'
 import MatchPlayHeadToHead from './formats/MatchPlayHeadToHead'
 import CopaRyder from './formats/CopaRyder'
+import LlaveDeMatchPlay, { LlaveSinArmar } from './formats/llave/LlaveDeMatchPlay'
+import { llaveEmpezada } from './formats/llave/llave-texto'
 
 export interface LiveViewProps {
   tournament: TorneoEnVivo['tournament']
@@ -51,6 +53,8 @@ export interface LiveViewProps {
   matches?: ExtendedMatch[]
   /** Match play por grupos (LB-4): matches y marcador de la copa; después los trae el polling. */
   copa?: TorneoEnVivo['copa']
+  /** Torneo con llave (PR 5b): sus cruces por ronda; después los trae el polling. */
+  llave?: TorneoEnVivo['llave']
   /** Quien mira tiene sesión. Sin sesión (LB-14) se pollea la ruta pública `/live`. */
   conSesion?: boolean
   categories: Array<{ id: string; name: string }>
@@ -82,6 +86,7 @@ export default function LiveView({
   teams: teamsInicial = [],
   matches = [],
   copa: copaInicial,
+  llave: llaveInicial,
   conSesion = true,
   categories: categoriesInicial,
   groups: groupsInicial,
@@ -112,6 +117,7 @@ export default function LiveView({
       tournament: tournamentInicial, players: playersInicial, teams: teamsInicial, categories: categoriesInicial, groups: groupsInicial,
       ...(fueraInicial?.length ? { fuera: fueraInicial } : {}),
       ...(copaInicial ? { copa: copaInicial } : {}),
+      ...(llaveInicial ? { llave: llaveInicial } : {}),
     },
     isLive,
     // Camino de ronda libre: la ruta pública oculta lo neto (regla canónica), así que un visor con
@@ -137,13 +143,20 @@ export default function LiveView({
 
   // Progreso: cuántos terminaron (THRU = total hoyos = "F"); en equipos cuenta equipos (LB-17).
   // Copa: un match decidido antes del último hoyo (4&3) también terminó.
+  // Qué componente pinta el leaderboard: fuente única, la misma de la hoja «Ver ejemplo» de crear torneo.
+  const componente = componenteDelLeaderboard(tournament.format || 'stroke_play', { copa: !!data.copa, bracketMode: tournament.bracket_mode })
+  const conLlave = componente === 'llave'
   const progreso = useMemo(() => {
     const terminados = new Set((data.copa?.matches ?? []).filter((m) => matchDeCopaTerminado(m.estado)).map((m) => m.id))
     return progresoDelEnVivo(tournament.format, tournament.hole_count, players, teams, terminados, data.copa?.matches.length)
   }, [tournament.format, tournament.hole_count, players, teams, data.copa])
+  // Con llave, el avance lo dice la ronda de la llave («2 de 4 terminados»), no las tarjetas por jugador (las del bye
+  // son tarjetas vacías que no son un match pendiente).
   const empezado = useMemo(
-    () => yaSeJuegaAlgunHoyo(players, teams, { matchesDeLaCopa: data.copa?.matches, tablaDeEquiposCaida: equiposFallaDesde !== undefined }),
-    [players, teams, data.copa?.matches, equiposFallaDesde],
+    () => conLlave
+      ? llaveEmpezada(data.llave)
+      : yaSeJuegaAlgunHoyo(players, teams, { matchesDeLaCopa: data.copa?.matches, tablaDeEquiposCaida: equiposFallaDesde !== undefined }),
+    [conLlave, data.llave, players, teams, data.copa?.matches, equiposFallaDesde],
   )
 
   const canEnableMyView = useMemo(() => {
@@ -181,8 +194,7 @@ export default function LiveView({
 
   const body = useMemo(() => {
     const format = tournament.format || 'stroke_play'
-    // Qué componente pinta el leaderboard: fuente única, la misma de la hoja «Ver ejemplo» de crear torneo.
-    switch (componenteDelLeaderboard(format, { copa: !!data.copa, bracketMode: tournament.bracket_mode })) {
+    switch (componente) {
       case 'equipos':
         // Sin ninguna tabla buena todavía y el servidor no pudo armarla: sólo el aviso
         // de arriba (nada de "Aún no hay equipos", que contradiría el aviso).
@@ -195,8 +207,8 @@ export default function LiveView({
       case 'uno_contra_uno':
         return <MatchPlayHeadToHead matches={filteredMatches} />
       case 'llave':
-        // Torneo con llave: la vista de la llave (`data.llave`) llega en el PR 5b; hasta entonces, la copa de siempre.
-        return data.copa ? <CopaRyder copa={data.copa} enVivo audiencia={audiencia} matchInicial={matchAbierto} tarjetaDelMatch={tarjetaDelMatch} llevarAlMatch={!siguientePaso} /> : null
+        // Torneo con llave: los cruces por ronda (`data.llave`); sin llave armada todavía, el estado vacío.
+        return data.llave ? <LlaveDeMatchPlay llave={data.llave} /> : <LlaveSinArmar />
       case 'individual':
         if (format === 'stroke_play' || format === 'stableford') {
           return (
@@ -214,7 +226,7 @@ export default function LiveView({
         // Fallback defensivo: torneos viejos sin formato definido se renderizan como stroke_play gross.
         return <IndividualLeaderboard players={filteredPlayers} format="stroke_play" modo="gross" holeCount={tournament.hole_count} posiciones={posicionesJugadores} />
     }
-  }, [tournament, filteredPlayers, filteredTeams, filteredMatches, equiposFallaDesde, data.copa, audiencia, matchAbierto, tarjetaDelMatch, siguientePaso, data.tournament.vista, posicionesJugadores, posicionesEquipos, equiposDeLaCompetencia, evento])
+  }, [componente, tournament, filteredPlayers, filteredTeams, filteredMatches, equiposFallaDesde, data.copa, data.llave, audiencia, matchAbierto, tarjetaDelMatch, siguientePaso, data.tournament.vista, posicionesJugadores, posicionesEquipos, equiposDeLaCompetencia, evento])
 
   // Aviso de tabla de equipos no disponible / desactualizada (sin tabla previa, o con la última buena y su hora).
   const avisoEquipos = equiposFallaDesde !== undefined ? (
@@ -263,7 +275,7 @@ export default function LiveView({
             tournament={tournament}
             lastUpdate={lastUpdate}
             audiencia={audiencia}
-            progreso={progreso}
+            progreso={conLlave ? undefined : progreso}
             empezado={empezado}
             followable={canFollowNow(tournament, 'tournament')}
           />
@@ -286,8 +298,8 @@ export default function LiveView({
         selected={selectedRound}
         onChange={setSelectedRound}
       />
-      {/* Copa por iniciar (sin matches): no hay nada que filtrar. */}
-      {!(data.copa && data.copa.matches.length === 0) && <LiveFilterBar
+      {/* Copa por iniciar (sin matches) o llave (sus pestañas son el filtro): no hay nada que filtrar. */}
+      {!(data.copa && data.copa.matches.length === 0) && !conLlave && <LiveFilterBar
         categories={categories}
         // Copa o torneo de un evento (diseño v26): sin el filtro por grupo; la tabla del evento va completa.
         groups={data.copa || evento ? [] : groups}
@@ -309,7 +321,7 @@ export default function LiveView({
       {/* Hint sutil cuando hay pocos jugadores en curso y de verdad queda alguien jugando (LB-33) */}
       {(filteredPlayers.length + filteredTeams.length) > 0
         && (filteredPlayers.length + filteredTeams.length) < 10
-        && tournament.live && !evento && quedaAlguienEnCancha(progreso) && (
+        && tournament.live && !evento && !conLlave && quedaAlguienEnCancha(progreso) && (
         <p style={{
           color: 'var(--text-3)',
           textAlign: 'center',

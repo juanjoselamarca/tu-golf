@@ -11,12 +11,13 @@ import { botonDeOroStyle } from './estilos'
 import { BottomSheet } from '@/components/ui/BottomSheet'
 import type { TournamentConfig } from '@/lib/draft/types'
 import { componenteDelLeaderboard, varianteDelBorrador } from '@/lib/torneo/componente-del-leaderboard'
-import { copaDeEjemplo, equiposDeEjemplo, HOYOS_DEL_EJEMPLO, jugadoresDeEjemplo, matchesDeEjemplo } from '@/lib/torneo/datos-de-ejemplo'
+import { copaDeEjemplo, equiposDeEjemplo, HOYOS_DEL_EJEMPLO, jugadoresDeEjemplo, llaveDeEjemplo, matchesDeEjemplo } from '@/lib/torneo/datos-de-ejemplo'
 import { esCopaPorEquipos } from '@/golf/torneo/copa-por-equipos'
 import IndividualLeaderboard from '@/app/torneo/[slug]/en-vivo/formats/IndividualLeaderboard'
 import PadreHijoEnVivo from '@/app/torneo/[slug]/en-vivo/formats/PadreHijoEnVivo'
 import CopaRyder from '@/app/torneo/[slug]/en-vivo/formats/CopaRyder'
 import MatchPlayHeadToHead from '@/app/torneo/[slug]/en-vivo/formats/MatchPlayHeadToHead'
+import LlaveDeMatchPlay from '@/app/torneo/[slug]/en-vivo/formats/llave/LlaveDeMatchPlay'
 import { lineaDeLoElegido } from './variantes'
 import { tablaPropiaDelBorrador } from '@/golf/formats/tabla-stableford'
 
@@ -89,11 +90,11 @@ export function LeaderboardDeEjemplo({ config }: { config: ConfigDelEjemplo }) {
     case 'uno_contra_uno':
       return <MatchPlayHeadToHead matches={matchesDeEjemplo(modo)} />
     case 'llave':
-      // Como el en vivo (`LiveView`): hasta la vista de la llave (PR 5b), la copa de siempre. El 5b pinta acá
-      // `llaveDeEjemplo()` (`datos-de-ejemplo.ts`, armada con `armarLlave`). Con las llaves apagadas no se llega acá.
+      // Como el en vivo (`LiveView`): la llave como queda al iniciar (`llaveDeEjemplo`, armada con `armarLlave`). Con las
+      // llaves apagadas no se llega acá.
       return (
         <div style={{ padding: 12 }}>
-          <CopaRyder copa={copaDeEjemplo(modo, null)} audiencia="player" cerrada={false} />
+          <LlaveDeMatchPlay llave={llaveDeEjemplo()} />
         </div>
       )
   }
