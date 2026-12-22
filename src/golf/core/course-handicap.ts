@@ -13,7 +13,7 @@ import { lanzarSiLecturaFallo, type ErrorDePostgrest } from '@/lib/red/lectura-f
 import { captureError } from '@/lib/error-tracking'
 import { ratingEsCreible } from '@/golf/courses/rating-coherente'
 import { teeDeLaFichaPorNombre } from '@/lib/data/course-tees'
-import { sinRojoDeVarones } from '@/golf/courses/tee-solo-damas'
+import { elegirTeePorNombre, sinRojoDeVarones } from '@/golf/courses/tee-solo-damas'
 import { mitadQueSeJuega, primerHoyoDeLaMitad, type MitadDeLaCancha } from '@/golf/core/hoyos-jugados'
 import { courseHandicap9hSinRedondear, courseHandicap18hSinRedondear, redondearHandicapWHS } from '@/golf/core/stroke-index'
 import {
@@ -653,7 +653,7 @@ export async function resolverCourseData(
         if (cd) return cd
       }
       // Fallback a tee-specific lookup sobre children individualmente.
-      const teeNorm2 = tees.toLowerCase()
+      const teeNorm2 = tees.trim().toLowerCase()
       const childIds = children.map(c => c.id)
       const { data: teeRowsCrudas, error: errorTeesHijos } = await supabase
         .from('course_tees')
@@ -661,9 +661,18 @@ export async function resolverCourseData(
         .in('course_id', childIds)
         .ilike('nombre', `${teeNorm2}%`)
       siFalla(errorTeesHijos, 'los tees de los recorridos')
-      // Sin la fila rojo/M (no existe, `tee-solo-damas.ts`): con un loop sin su tee se cae al flujo de una ficha.
-      const teeRows = teeRowsCrudas ? sinRojoDeVarones(teeRowsCrudas) : teeRowsCrudas
-      if (teeRows && teeRows.length === children.length) {
+      // UN tee por loop, elegido como en una ficha (`elegirTeePorNombre`: el exacto, no el primero que empieza igual;
+      // «green» no es «green-damas»), sin la fila rojo/M (no existe, `tee-solo-damas.ts`). Un loop sin su tee deja la
+      // cuenta corta y se cae al flujo de una ficha; antes, dos filas de un loop podían tapar al otro que no tenía.
+      // Tampoco se mezcla un loop con su tee exacto y otro con uno que solo empieza igual («azul» + «azul-damas»):
+      // serían dos tees distintos sumados como uno; se cae a la ficha.
+      const elegidos = teeRowsCrudas
+        ? children.map((c) => elegirTeePorNombre(sinRojoDeVarones(teeRowsCrudas.filter((t) => t.course_id === c.id)), teeNorm2))
+        : []
+      const exactos = elegidos.filter((t) => t != null && t.nombre.trim().toLowerCase() === teeNorm2).length
+      const mezclaExactoYPrefijo = exactos > 0 && exactos < elegidos.length
+      const teeRows = mezclaExactoYPrefijo ? [] : elegidos.filter((t): t is NonNullable<typeof t> => t != null)
+      if (teeRows.length > 0 && teeRows.length === children.length) {
         // Mismo criterio que `crSum`: `front_course_rating` ya es un CR de 9
         // hoyos MEDIDO y se usa tal cual; el `rating` genérico del tee hay que
         // normalizarlo contra el par de SU loop antes de sumarlo.

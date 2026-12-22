@@ -10,14 +10,16 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 const captureError = vi.hoisted(() => vi.fn(async () => undefined))
 vi.mock('@/lib/error-tracking', () => ({ captureError }))
 
+import { teesComoLosDevuelveLaBase } from '@/test/tees-por-prefijo'
 import { resolverCourseData, resolverCourseHandicap } from './course-handicap'
 
 function makeQuery(result: { data: unknown }) {
+  let patron: string | undefined
   const q: Record<string, unknown> = {
-    select: () => q, eq: () => q, ilike: () => q, in: () => q, order: () => q, limit: () => q,
+    select: () => q, eq: () => q, ilike: (_c: string, p: string) => { patron = p; return q }, in: () => q, order: () => q, limit: () => q,
     maybeSingle: () => Promise.resolve(result),
     single: () => Promise.resolve(result),
-    then: (onF: (v: { data: unknown }) => unknown, onR?: (e: unknown) => unknown) => Promise.resolve(result).then(onF, onR),
+    then: (onF: (v: { data: unknown }) => unknown, onR?: (e: unknown) => unknown) => Promise.resolve(patron === undefined ? result : { ...(result as object), data: teesComoLosDevuelveLaBase(result.data, patron) }).then(onF, onR),
   }
   return q
 }

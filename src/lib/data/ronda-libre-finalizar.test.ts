@@ -15,6 +15,7 @@ import {
 } from './ronda-libre-finalizar'
 import { actualizarScoresDeRonda } from './historial-edicion'
 import { grossAjustadoDeFila } from './ajuste-whs-fila'
+import { teesComoLosDevuelveLaBase } from '@/test/tees-por-prefijo'
 
 const captureError = vi.fn()
 vi.mock('@/lib/error-tracking', () => ({ captureError: (...a: unknown[]) => captureError(...a) }))
@@ -35,7 +36,11 @@ function fakeSupabase(
   const resolverTabla = (tabla: string, cadena: Cadena) => {
     const r = porTabla[tabla]
     const base = typeof r === 'function' ? r(cadena) : (r ?? {})
-    return { data: null, error: null, ...base }
+    const res = { data: null, error: null, ...base } as Respuesta & { data: unknown }
+    // La búsqueda del tee por nombre recibe una lista con nombres, como de la base (`teesComoLosDevuelveLaBase`).
+    const ilike = cadena.find(([m]) => m === 'ilike')
+    if (tabla === 'course_tees' && ilike && !res.error) res.data = teesComoLosDevuelveLaBase(res.data, ilike[1][1] as string)
+    return res
   }
   // El guardado del historial va por RPC (`guardar_tarjeta_ronda_libre`): se registra como una llamada a
   // `historical_rounds` con la cadena [['guardar', [fila]]] y contesta lo que diga `porTabla.historical_rounds`.
