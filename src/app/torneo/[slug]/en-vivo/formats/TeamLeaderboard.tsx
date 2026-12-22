@@ -51,7 +51,6 @@ export interface TeamLeaderboardProps {
 
 const EMPTY = '—'
 const SANS = "var(--font-dm-sans, 'DM Sans', sans-serif)"
-const MONO = "var(--font-dm-mono, 'DM Mono', monospace)"
 
 /**
  * Hay en la tabla dos equipos con el mismo score a la vista y posiciones distintas (los separó el countback del
@@ -129,8 +128,9 @@ export default function TeamLeaderboard({ teams, holeCount, posiciones, formato,
   // chevron se va, para que el nombre de la pareja no se parta letra a letra ni la tabla se salga de la tarjeta.
   // Sin `.tabla-gwi` las variables valen lo de siempre.
   const th: React.CSSProperties = {
-    padding: '10px var(--tl-x, 4px)', fontFamily: MONO, fontSize: '13px', fontWeight: 500, letterSpacing: '0.02em',
-    textTransform: 'uppercase', color: 'var(--text-2)', whiteSpace: 'nowrap',
+    // DM Sans 13/500 en tipo oración (DESIGN.md §4): a 13 px es más angosta que la mono de 12 en mayúsculas que había,
+    // así que la columna de la pareja no pierde ancho y ningún nombre se parte a 320 px (medido en el rescate de #1103).
+    padding: '10px var(--tl-x, 4px)', fontSize: '13px', fontWeight: 500, color: 'var(--text-2)', whiteSpace: 'nowrap',
   }
   const td: React.CSSProperties = { padding: '0 var(--tl-x, 4px)', height: '56px', borderBottom: '1px solid var(--border-md)' }
   const num: React.CSSProperties = { ...td, textAlign: 'center', fontVariantNumeric: 'tabular-nums' }
