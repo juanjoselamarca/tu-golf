@@ -77,18 +77,28 @@ function edadMs(dir, ahora = Date.now()) {
  * Saca un candado abandonado sin pisar a otro que lo libere al mismo tiempo: primero se renombra (atómico; si falla,
  * otro ganó) y se confirma que lo renombrado es el mismo que se juzgó abandonado; si no, se devuelve.
  */
-function sacarAbandonado(dir, tokenJuzgado) {
+function identidad(dir) {
+  try {
+    return statSync(dir, { bigint: true }).ino
+  } catch {
+    return null
+  }
+}
+
+function sacarAbandonado(dir, tokenJuzgado, inoJuzgado) {
   const aparte = `${dir}.muerto-${process.pid}-${Date.now()}`
   try {
     renameSync(dir, aparte)
   } catch {
     return
   }
-  if (leerQuien(aparte)?.token !== tokenJuzgado) {
+  // Mismo directorio (el file ID de NTFS sobrevive al rename) y mismo dueño: si no, alguien lo recreó entretanto.
+  if (inoJuzgado === null || identidad(aparte) !== inoJuzgado || leerQuien(aparte)?.token !== tokenJuzgado) {
     try {
       renameSync(aparte, dir)
     } catch {
-      // Otro ya tomó un candado nuevo en `dir`: el renombrado era el de alguien que lo soltó; se descarta.
+      // Otro tomó `dir` entre ambos renames: hay dos candados vivos y uno de ellos queda sin directorio (carrera de
+      // milisegundos, inherente a un candado de directorios). Se borra el apartado para no dejar basura.
       borrar(aparte)
     }
     return
@@ -119,10 +129,12 @@ export function tomarCandado(etiqueta, { dir, log = console.error, env = process
       break
     } catch (e) {
       if (e.code !== 'EEXIST') throw e
+      const ino = identidad(dir)
       const quien = leerQuien(dir)
+      if (ino === null) continue // lo soltaron recién: reintentar el mkdir
       if (quien ? estaAbandonado(quien) : edadMs(dir) > GRACIA_SIN_DUENO_MS) {
         log(`[candado] liberando el de «${quien?.etiqueta ?? 'sin dueño'}» (pid ${quien?.pid ?? '?'}): ya no está corriendo`)
-        sacarAbandonado(dir, quien?.token)
+        sacarAbandonado(dir, quien?.token, ino)
         continue
       }
       if (avisos++ % 20 === 0) {
