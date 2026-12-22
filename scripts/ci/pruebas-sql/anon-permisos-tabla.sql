@@ -63,11 +63,11 @@ DO $$ BEGIN
   RAISE NOTICE 'OK anon y authenticated: sin EXECUTE de restamp_round_metrics_target';
 END $$;
 
--- Una policy SIN FILTRO (USING true o WITH CHECK true) que alcanza a anon (TO anon o TO public) solo puede estar en
--- el catálogo o en una tabla que anon lee por columnas (las vistas públicas). En cualquier otra, la policy abre lo que
--- el GRANT cierra: basta un GRANT futuro para exponer la tabla entera. Es la regla del canario de prod
--- rls-public-read, que antes solo se veía después de migrar a prod (20261222120000, tournament_bracket_matches).
--- La lista del catálogo es la CATALOG_TABLES de src/__tests__/prod/rls-public-read.test.ts; un test la mantiene igual.
+-- Una policy permisiva SIN FILTRO (USING true o WITH CHECK true) que alcanza a anon (TO anon o TO public) solo
+-- puede ser de SELECT y estar en el catálogo o en una vista pública. Es la regla del canario de prod rls-public-read,
+-- que antes solo se veía después de migrar a prod (20261222120000: tournament_bracket_matches). Las dos listas son
+-- CATALOG_TABLES de ese canario y las claves de ANON_COLUMNS (src/__tests__/helpers/migration-sql.ts); el test
+-- canary-catalogo-anon-sincronizado las mantiene iguales.
 RESET ROLE;
 DO $$
 DECLARE
@@ -75,10 +75,12 @@ DECLARE
     'categories', 'cerebro_weights', 'course_holes', 'course_tees', 'courses', 'flights', 'golf_rules',
     'external_priors_amateur_benchmarks', 'external_priors_course_norms', 'external_priors_handicap_dist'
   ];
+  vistas text[] := ARRAY[
+    'hole_scores', 'players', 'rounds', 'tournament_groups', 'tournament_group_players', 'rondas_libres',
+    'ronda_libre_jugadores', 'ronda_equipos', 'ronda_equipo_jugadores'
+  ];
   v text;
 BEGIN
-  -- Por oid y no por nombre: has_table_privilege(text) puede evaluarse antes que el filtro de esquema y fallar con
-  -- una relación de otro esquema.
   SELECT string_agg(format('%s.%s (%s)', c.relname, p.polname, p.polcmd), ', ' ORDER BY c.relname, p.polname)
     INTO v
     FROM pg_policy p
@@ -87,12 +89,11 @@ BEGIN
      AND p.polpermissive
      AND (p.polroles @> ARRAY[0::oid] OR p.polroles @> ARRAY['anon'::regrole::oid])
      AND (pg_get_expr(p.polqual, p.polrelid) = 'true' OR pg_get_expr(p.polwithcheck, p.polrelid) = 'true')
-     AND NOT (c.relname = ANY (catalogo))
-     AND NOT has_any_column_privilege('anon', c.oid, 'SELECT');
+     AND (p.polcmd <> 'r' OR NOT (c.relname = ANY (catalogo || vistas)));
   IF v IS NOT NULL THEN
-    RAISE EXCEPTION 'FALLA: policies sin filtro que alcanzan a anon fuera del catálogo y de las vistas públicas: %', v;
+    RAISE EXCEPTION 'FALLA: policies sin filtro que alcanzan a anon que no son de SELECT o están fuera del catálogo y de las vistas públicas: %', v;
   END IF;
-  RAISE NOTICE 'OK las policies sin filtro que alcanzan a anon están solo en el catálogo y las vistas públicas';
+  RAISE NOTICE 'OK las policies sin filtro que alcanzan a anon son de SELECT y solo en el catálogo y las vistas públicas';
 END $$;
 
 ROLLBACK;
