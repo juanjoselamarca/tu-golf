@@ -386,7 +386,7 @@ export default function TournamentDraftEditor({
                     <FieldErrors keys={SECTION_KEYS.premios} sectionMessages={sectionMessages} />
                   </div>
                   <div id="mas-portada" style={cajaDeSeccionStyle}>
-                    <DescripcionYPortadaSection config={config} applyChange={applyChangeManual} draftId={draftId} />
+                    <DescripcionYPortadaSection config={config} applyChange={applyChangeManual} draftId={draftId} courses={courses} />
                     <FieldErrors keys={SECTION_KEYS.portada} sectionMessages={sectionMessages} />
                   </div>
                   <div id="mas-admins" style={cajaDeSeccionStyle}>

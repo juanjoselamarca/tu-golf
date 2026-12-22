@@ -176,6 +176,11 @@ describe('PATCH edicion', () => {
     expect((await res.json()).message).toMatch(/Intenta de nuevo\.$/)
   })
 
+  it('portada que la ficha no pintaría (sin https://): 400 sin guardar', async () => {
+    expect((await patch(cuerpo({ coverImageUrl: 'www.club.cl/afiche.jpg' }))).status).toBe(400)
+    expect(guardados).toHaveLength(0)
+  })
+
   it('hcpPct no entero: 400 sin guardar', async () => {
     expect((await patch(cuerpo({ hcpPct: 85.5 }))).status).toBe(400)
     expect((await patch(cuerpo({ hcpPct: '85' }))).status).toBe(400)

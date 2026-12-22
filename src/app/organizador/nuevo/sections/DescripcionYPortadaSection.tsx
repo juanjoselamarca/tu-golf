@@ -7,6 +7,8 @@
 
 import type { TournamentConfig } from '@/lib/draft/types'
 import { CoverUploader } from '@/components/tournament-draft/CoverUploader'
+import { canchaDeLaOpcion } from '@/components/tournament-draft/VistaPreviaDeLaPortada'
+import type { CourseOption } from '../types'
 import { cardStyle, titleStyle, fieldStyle, labelStyle, inputStyle } from '../styles'
 import { InlineFieldError, useFieldErrors } from '../components/InlineFieldError'
 import { DESCRIPCION_MAX } from '@/lib/draft/schema'
@@ -15,9 +17,11 @@ export interface DescripcionYPortadaSectionProps {
   config: TournamentConfig
   applyChange: (partial: Partial<TournamentConfig>) => void
   draftId: string
+  /** Catálogo de canchas: la vista previa de la portada pinta la cancha como la ficha. */
+  courses: readonly CourseOption[]
 }
 
-export function DescripcionYPortadaSection({ config, applyChange, draftId }: DescripcionYPortadaSectionProps) {
+export function DescripcionYPortadaSection({ config, applyChange, draftId, courses }: DescripcionYPortadaSectionProps) {
   const fieldError = useFieldErrors()
   const descError = fieldError('description')
 
@@ -49,6 +53,8 @@ export function DescripcionYPortadaSection({ config, applyChange, draftId }: Des
           draftId={draftId}
           value={config.cover_image_url}
           onChange={(url) => applyChange({ cover_image_url: url })}
+          nombreDelTorneo={config.name}
+          canchaDelTorneo={canchaDeLaOpcion(courses, config.rounds?.[0]?.course_id)}
         />
       </div>
     </section>

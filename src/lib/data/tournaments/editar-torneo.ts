@@ -37,7 +37,7 @@ export interface TorneoDelFormularioDeEdicion {
   fecha_ronda_2: string | null
   /** Cómo se asignan los tees (`tournaments.tees`), en palabras (`displayTees`). null si no hay. */
   tees_etiqueta: string | null
-  cover_image_url: string | null; courses: { id: string; nombre: string } | null
+  cover_image_url: string | null; courses: { id: string; nombre: string; fedegolf_club_id?: number | null } | null
   organizer_id: string
   status?: string
   /** Hay golpes en `hole_scores` (tarjetas individuales). */
@@ -64,7 +64,7 @@ export interface TorneoDelFormularioDeEdicion {
 }
 
 // `*` y no la lista: `stableford_points` (20261219120000) puede no estar todavía en la base.
-const SELECT_TORNEO = '*, courses(id, nombre)'
+const SELECT_TORNEO = '*, courses(id, nombre, fedegolf_club_id)'
 
 /** El torneo del formulario, o null si no existe. El dueño lo valida la página. */
 export async function leerTorneoParaEditar(supabase: Cliente, slug: string): Promise<TorneoDelFormularioDeEdicion | null> {

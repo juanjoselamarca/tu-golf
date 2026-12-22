@@ -41,6 +41,15 @@ export function esFotoDeLaGaleria(url: string | null | undefined): boolean {
   return !!url && GALERIA_DE_PORTADA.some((f) => f.src === url)
 }
 
+/**
+ * ¿Este `cover_image_url` se pinta como portada? Una URL http(s) (lo que se sube a Storage o se pega en editar) o una
+ * foto de la galería (ruta relativa). FUENTE ÚNICA: la ficha y la vista previa del organizador muestran la portada con
+ * el mismo predicado; el campo de editar es texto libre y cualquier otra cosa no es una foto.
+ */
+export function esPortadaMostrable(url: string | null | undefined): url is string {
+  return !!url && (/^https?:\/\/\S+$/i.test(url.trim()) || esFotoDeLaGaleria(url.trim()))
+}
+
 /** Tope del archivo guardado en Storage (el bucket `tournament-covers` tiene el mismo). FUENTE ÚNICA. */
 export const MAX_BYTES_FOTO_DE_PORTADA = 5 * 1024 * 1024
 
