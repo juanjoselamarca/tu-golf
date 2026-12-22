@@ -5,6 +5,7 @@
 
 import { NextResponse } from 'next/server'
 import { guardarRondaDeTorneoEnHistorial } from '@/lib/data/tournaments/historial-torneo'
+import { recalcularTotalesDeRonda } from '@/lib/data/tournaments/totales-ronda'
 import { esTarjetaCerrada } from '@/golf/tournament-rounds'
 import { abrirSiguienteRonda, contarTarjetasEnJuego } from '@/lib/data/tournaments/siguiente-ronda'
 import { captureGameError, type Svc } from './game-errors'
@@ -31,6 +32,15 @@ export async function finalizeRound(
     .eq('id', round_id)
 
   if (error) return NextResponse.json({ error: 'No se pudo finalizar la ronda. Intenta de nuevo.' }, { status: 500 })
+
+  // Los totales se recalculan de los hoyos antes del historial, que lee `total_gross`: si la relectura tras el último
+  // golpe falló (503) y el jugador no alcanzó a reenviar, la tarjeta tenía los totales de un hoyo antes, y su reenvío
+  // posterior ya choca con «ronda cerrada» y no los corrige. No bloquea el cierre: si falla, se reporta.
+  try {
+    await recalcularTotalesDeRonda(svc, round_id as string)
+  } catch (err) {
+    captureGameError('finalizeRound.totales', err, { round_id })
+  }
 
   // La tarjeta al historial del jugador (índice + nivel). No bloquea la
   // finalización: si falla, se reporta y la ronda queda cerrada igual.
