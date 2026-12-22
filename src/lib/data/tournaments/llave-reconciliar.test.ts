@@ -105,14 +105,21 @@ const cerrar = (codigo: string, match: Partial<MatchResult> | null) => {
 const llamadas = (nombre: string) => rpc.mock.calls.filter(([n]) => n === nombre).map(([, args]) => args)
 
 describe('jugadoresEnOrdenDeLaTarjeta', () => {
-  const fila = new Map([['f4', P.cuatro], ['f1', P.uno]])
+  /** El match del grupo (`leerMatchDelGrupo`) con sus filas en el orden de la tarjeta. */
+  const match = (...filas: Array<[string, string | null]>) => ({
+    esMatch: filas.length === 2,
+    a: filas[0] ? { filaId: filas[0][0], playerId: filas[0][1], nombre: '' } : null,
+    b: filas[1] ? { filaId: filas[1][0], playerId: filas[1][1], nombre: '' } : null,
+  })
   it('sigue el orden de la tarjeta, no el del cruce (la fila 1 es el lado B del cruce)', () => {
-    expect(jugadoresEnOrdenDeLaTarjeta([{ id: 'f4' }, { id: 'f1' }], fila, { a: P.uno, b: P.cuatro })).toEqual({ a: P.cuatro, b: P.uno })
+    expect(jugadoresEnOrdenDeLaTarjeta(match(['f4', P.cuatro], ['f1', P.uno]), { a: P.uno, b: P.cuatro })).toEqual({ a: P.cuatro, b: P.uno })
   })
   it('lanza si la tarjeta no es de los dos jugadores del cruce o no es un par enlazado', () => {
-    expect(() => jugadoresEnOrdenDeLaTarjeta([{ id: 'f4' }, { id: 'f1' }], fila, { a: P.uno, b: P.dos })).toThrow()
-    expect(() => jugadoresEnOrdenDeLaTarjeta([{ id: 'f4' }], fila, { a: P.uno, b: P.cuatro })).toThrow()
-    expect(() => jugadoresEnOrdenDeLaTarjeta([{ id: 'f4' }, { id: 'zz' }], fila, { a: P.uno, b: P.cuatro })).toThrow()
+    expect(() => jugadoresEnOrdenDeLaTarjeta(match(['f4', P.cuatro], ['f1', P.uno]), { a: P.uno, b: P.dos })).toThrow()
+    expect(() => jugadoresEnOrdenDeLaTarjeta(match(['f4', P.cuatro]), { a: P.uno, b: P.cuatro })).toThrow()
+    expect(() => jugadoresEnOrdenDeLaTarjeta(match(['f4', P.cuatro], ['zz', null]), { a: P.uno, b: P.cuatro })).toThrow()
+    // Tres filas: no es un match aunque las dos primeras calcen.
+    expect(() => jugadoresEnOrdenDeLaTarjeta({ ...match(['f4', P.cuatro], ['f1', P.uno]), esMatch: false }, { a: P.uno, b: P.cuatro })).toThrow()
   })
 })
 

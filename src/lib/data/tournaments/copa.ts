@@ -2,8 +2,8 @@
 //
 // Copa estilo Ryder de un torneo de match play por grupos (LB Open: Junior vs Senior, LB-4/LB-9).
 // Cada grupo del torneo es UN match: una tarjeta de ronda libre de exactamente 2 jugadores
-// (`motivoGruposDeMatchPlay`). Cada match se calcula con la MISMA cadena que la vista en vivo de
-// su ronda (`cargarRondaLibreEnVivo` → `buildMatchResult` → `matchDeLaRonda`): hoyos con la tabla
+// (`motivoGruposDeMatchPlay`). Cada match se lee con `leerMatchDelGrupo` (fuente única de copa y llave),
+// la MISMA cadena que la vista en vivo de su ronda (`cargarRondaLibreEnVivo` → `buildMatchResult` → `matchDeLaRonda`): hoyos con la tabla
 // de SI del match (A2, `fetchHoyosDeLaRondaLibre`) y el course handicap que puntúa
 // (`courseHandicapsDeRonda`). El marcador lo suma el motor puro `calcularCopaMatchPlay`.
 //
@@ -11,7 +11,7 @@
 // (Junior = A, Senior = B). Con otra cantidad de categorías, o un match cuyos jugadores no son
 // uno de cada lado, se muestran los matches sin marcador de copa (`marcador: null`).
 //
-// Oficial = match terminado con la tarjeta cerrada (`rondas_libres.estado = 'finalizada'`);
+// Oficial = match terminado con la tarjeta cerrada (`esRondaCerrada`: `rondas_libres.estado = 'finalizada'`);
 // terminado con la tarjeta abierta = "por cerrar" (virtual). Sin adjudicación de WD: el anotador
 // concede los hoyos que faltan y el match se cierra solo (decisión LB-9).
 
@@ -21,22 +21,16 @@ import {
   type EstadoMatchDeCopa, type LadoDeCopa, type MarcadorDeCopa, type MatchDeCopa,
 } from '@/golf/formats/copa-match-play'
 import type { HoleResult, MatchHoleDetail } from '@/golf/formats/match-play'
-import { parDelMatch } from '@/golf/ronda-libre/formato-tarjeta-de-grupo'
-import { buildMatchResult } from '@/lib/ronda/match'
-import { cargarRondaLibreEnVivo } from '@/lib/data/ronda-libre'
+import { leerMatchDelGrupo, type JugadorDelMatchDelGrupo } from '@/lib/data/tournaments/match-del-grupo'
 import type { LeerIndicesDePerfil } from '@/lib/data/indices-de-perfil-lectura'
 import { leerValoresDeLaCopa } from '@/lib/data/tournaments/valor-en-copa'
 import { esCapitanDeSuEquipo, leerCapitanesDeLaCopa } from '@/lib/data/tournaments/capitanes-de-copa'
 import { compararComoElPanel } from '@/lib/data/tournaments/orden-de-grupos'
 import { conJugadores, jugadoresSinGrupo, matchCompleto, soloAprobados } from '@/lib/data/tournaments/integrantes-de-los-grupos'
 import { EQUIPOS_DE_UNA_COPA } from '@/golf/torneo/copa-por-equipos'
-import { RONDA_FINALIZADA } from '@/golf/ronda-libre/estado-ronda'
 import { inscritoAprobado } from '@/golf/tournament-status'
 import { captureError } from '@/lib/error-tracking'
 import { torneoPorJugarOEnJuego } from '@/golf/tournament-live-status'
-
-/** Estado de la tarjeta que cierra el match (la ronda libre se finalizó). */
-export const ESTADO_TARJETA_CERRADA = RONDA_FINALIZADA
 
 export interface LadoDeLaCopa { id: string; nombre: string }
 
@@ -261,55 +255,54 @@ export async function armarCopaDelTorneo(
   const ladoDeCategoria = (cat: string | null | undefined): LadoDeCopa | null =>
     !lados || !cat ? null : cat === lados.A.id ? 'A' : cat === lados.B.id ? 'B' : null
 
+  // Cada match con la fuente única de copa y llave (`leerMatchDelGrupo`). La copa no es una llave: sin cruce.
   const cargados = await Promise.all(grupos.map(async (g) => {
     // El código abre la tarjeta: se usa para leerla y NO viaja en la copa (la ve también el visor sin sesión).
     const codigo = codigoDe.get(g.ronda_libre_id as string) ?? null
     if (!codigo) throw new Error(`copa: la tarjeta del grupo ${g.id} no tiene código`)
-    const res = await cargarRondaLibreEnVivo(supabase, codigo, leerIndices)
-    if (res.status !== 'ok') throw new Error(`copa: la tarjeta ${codigo} respondió ${res.status}`)
-    return { g, res }
+    const playerDeFila = new Map((g.tournament_group_players ?? []).flatMap((p) => (p.jugador_ronda_id ? [[p.jugador_ronda_id, p.player_id] as const] : [])))
+    const match = await leerMatchDelGrupo(supabase, { codigo, playerDeFila }, leerIndices).catch((e: unknown) => {
+      throw new Error(`copa: ${e instanceof Error ? e.message : String(e)}`)
+    })
+    return { g, match }
   }))
 
   const deCopa: MatchDeCopa[] = []
   const armados: ArmadoDelMatch[] = []
-  const matches: MatchEnVivo[] = cargados.map(({ g, res }) => {
-    const { ronda, parMap, siMap, courseHcpMap } = res
-    const resultado = buildMatchResult(ronda, parMap, siMap, courseHcpMap)
-    const par = parDelMatch(ronda.ronda_libre_jugadores)
-    const filas = ronda.ronda_libre_jugadores
-    const playerDe = new Map((g.tournament_group_players ?? []).flatMap((p) => (p.jugador_ronda_id ? [[p.jugador_ronda_id, p.player_id] as const] : [])))
-    // Lado y capitán solo de un match de 2 (`par`): sin par, el nombre de la fila y sin lado, como siempre.
-    const jugador = (i: 0 | 1): JugadorDelMatch => {
-      const playerId = playerDe.get(par?.[i].id ?? '')
+  const matches: MatchEnVivo[] = cargados.map(({ g, match: m }) => {
+    const { resultado } = m
+    // Lado y capitán solo de un match de 2 (`esMatch`): sin par, el nombre de la fila y sin lado, como siempre.
+    const jugador = (j: JugadorDelMatchDelGrupo | null): JugadorDelMatch => {
+      const playerId = m.esMatch ? j?.playerId ?? undefined : undefined
       const categoria = categoriaDe.get(playerId ?? '')
       return {
-        nombre: (par?.[i] ?? filas[i])?.nombre || SIN_RIVAL,
+        nombre: j?.nombre || SIN_RIVAL,
         lado: ladoDeCategoria(categoria),
         ...(esCapitanDeSuEquipo(capitanes, playerId, categoria) ? { capitan: true } : {}),
       }
     }
-    const a = jugador(0)
-    const b = jugador(1)
+    const a = jugador(m.a)
+    const b = jugador(m.b)
     armados.push({
       grupo: g.name, a, b,
-      jugadoresEnTarjeta: filas.length,
-      sinEnlace: filas.filter((f) => !playerDe.has(f.id)).map((f) => f.nombre || SIN_RIVAL),
+      jugadoresEnTarjeta: m.filas,
+      sinEnlace: m.sinEnlace.map((f) => f.nombre || SIN_RIVAL),
     })
     const valor = valores.get(g.id)?.valor ?? VALOR_DE_MATCH_POR_DEFECTO
-    const match: MatchDeCopa = {
+    const deLaCopa: MatchDeCopa = {
       id: g.id,
       valor,
       ladoDeA: a.lado ?? 'A',
       resultado,
-      tarjetaCerrada: ronda.estado === ESTADO_TARJETA_CERRADA,
+      tarjetaCerrada: m.tarjetaCerrada,
     }
-    if (a.lado && b.lado && a.lado !== b.lado) deCopa.push(match)
+    if (a.lado && b.lado && a.lado !== b.lado) deCopa.push(deLaCopa)
     return {
       id: g.id,
       grupo: g.name,
       a,
       b,
-      estado: puntosDeMatchDeCopa(match).estado,
+      estado: puntosDeMatchDeCopa(deLaCopa).estado,
       ...marcadorDelMatch(resultado),
       jugados: resultado?.holesPlayed ?? 0,
       valor,

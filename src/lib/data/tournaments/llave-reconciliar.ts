@@ -32,14 +32,12 @@ import { juegaConLlave } from '@/lib/draft/modos-de-match-play'
 import { inscritoAprobado } from '@/golf/tournament-status'
 import { FINALIZADO_STATUSES, fechaHoyChile, torneoAceptaScores } from '@/golf/tournament-live-status'
 import { esRondaCerrada } from '@/golf/ronda-libre/estado-ronda'
-import { parDelMatch } from '@/golf/ronda-libre/formato-tarjeta-de-grupo'
 import { isMatchPlayFormat, resolveFormatoJuego } from '@/golf/formats'
 import {
   cruceListoParaJugar, decisionAtadaALaTarjeta, ganadorDelMatchJugado, llaveDesdeFilas, nombreDelGrupoDelCruce,
   ordenDelGrupoDelCruce, type ResultadoDelMatchJugado,
 } from '@/golf/torneo/llave'
-import { buildMatchResult } from '@/lib/ronda/match'
-import { cargarRondaLibreEnVivo } from '@/lib/data/ronda-libre'
+import { leerMatchDelGrupo, type MatchDelGrupo } from './match-del-grupo'
 import { leerIndicesDelCliente } from '@/lib/data/indices-de-perfil-lectura'
 import { leerCrucesDeLaLlave, MENSAJE_TORNEO_SIN_LLAVE, type CruceGuardado } from './llave'
 import { leerTorneoParaMaterializar } from './leer-para-iniciar'
@@ -113,31 +111,29 @@ export async function leerTarjetasDeLosGrupos(svc: SupabaseClient, groupIds: rea
  * con una tarjeta que no calza.
  */
 export function jugadoresEnOrdenDeLaTarjeta(
-  filas: ReadonlyArray<{ id: string }>,
-  playerDeFila: ReadonlyMap<string, string>,
+  match: Pick<MatchDelGrupo, 'esMatch' | 'a' | 'b'>,
   cruce: Pick<CruceGuardado, 'a' | 'b'>,
 ): { a: string; b: string } {
-  const par = parDelMatch(filas)
-  const a = par ? playerDeFila.get(par[0].id) : undefined
-  const b = par ? playerDeFila.get(par[1].id) : undefined
+  const a = match.esMatch ? match.a?.playerId : undefined
+  const b = match.esMatch ? match.b?.playerId : undefined
   if (!a || !b || a === b || ![a, b].includes(cruce.a ?? '') || ![a, b].includes(cruce.b ?? '')) {
     throw new Error('la tarjeta del cruce no calza con sus dos jugadores')
   }
   return { a, b }
 }
 
-/** Resultado del match de un cruce leído de su tarjeta, con el texto del motor («4&3»). Lanza si no se pudo leer. */
+/**
+ * Resultado del match de un cruce leído de su tarjeta, con el texto del motor («4&3»). Lanza si no se pudo leer. Lee
+ * `leerMatchDelGrupo` SIN el cruce: la reconciliación audita lo que dicen los golpes, no la adjudicación guardada.
+ */
 export async function resultadoDeLaTarjeta(
   svc: SupabaseClient,
   cruce: CruceGuardado,
   tarjeta: TarjetaDelGrupo,
 ): Promise<{ resultado: ResultadoDelMatchJugado; texto: string | null }> {
-  const res = await cargarRondaLibreEnVivo(svc, tarjeta.codigo, leerIndicesDelCliente(svc))
-  if (res.status !== 'ok') throw new Error(`la tarjeta ${tarjeta.codigo} respondió ${res.status}`)
-  const { ronda, parMap, siMap, courseHcpMap } = res
-  const match = buildMatchResult(ronda, parMap, siMap, courseHcpMap)
-  const jugadores = jugadoresEnOrdenDeLaTarjeta(ronda.ronda_libre_jugadores, tarjeta.playerDeFila, cruce)
-  return { resultado: ganadorDelMatchJugado(match, esRondaCerrada(ronda.estado), jugadores), texto: match?.display ?? null }
+  const match = await leerMatchDelGrupo(svc, tarjeta, leerIndicesDelCliente(svc))
+  const jugadores = jugadoresEnOrdenDeLaTarjeta(match, cruce)
+  return { resultado: ganadorDelMatchJugado(match.resultado, match.tarjetaCerrada, jugadores), texto: match.resultado?.display ?? null }
 }
 
 /**
