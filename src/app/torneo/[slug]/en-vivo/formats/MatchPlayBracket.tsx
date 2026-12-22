@@ -249,8 +249,6 @@ function RoundRobinTable({ matches }: { matches: LiveMatch[] }) {
     fontSize: '13px',
     fontWeight: 600,
     color: 'var(--text-secondary)',
-    textTransform: 'uppercase',
-    letterSpacing: '0.04em',
     textAlign: 'left',
     borderBottom: '1px solid var(--border)',
     background: 'var(--card-bg)',

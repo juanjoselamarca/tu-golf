@@ -56,7 +56,7 @@ function StatusPill({ tone, label }: { tone: 'live' | 'done' | 'pending'; label:
   let fg = 'var(--text-secondary)'
   if (tone === 'live') {
     bg = 'rgba(196, 153, 42, 0.16)'
-    fg = 'var(--brand-gold)'
+    fg = 'var(--brand-on-bg)'
   } else if (tone === 'done') {
     bg = 'rgba(34, 197, 94, 0.14)'
     fg = 'var(--status-live-fg)'
