@@ -18,6 +18,7 @@ import { normalizedStrokeIndexByHole } from '@/golf/core/stroke-index'
 import { generarOrdenHoyos } from '@/lib/ronda/helpers'
 import type { CourseTeeRow } from '@/golf/courses/resolve-player-tee'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { teesComoLosDevuelveLaBase } from '@/test/tees-por-prefijo'
 
 // ─── Una cancha de 9 hoyos SANA ─────────────────────────────────────────────
 // Par 35, con el rating oficial de 9 hoyos cargado. Es como va a quedar
@@ -282,16 +283,18 @@ describe('el scorer y el board contestan lo MISMO sobre la misma ronda', () => {
 // ─── El otro motor: `resolverCourseData`, que lee de la BD ───────────────────
 
 function makeQuery(result: { data: unknown }) {
+  // La búsqueda de un tee por nombre (`ilike`, sin `maybeSingle`) devuelve una lista con nombres.
+  let patron: string | undefined
   const q: Record<string, unknown> = {
     select: () => q,
     eq: () => q,
     in: () => q,
-    ilike: () => q,
+    ilike: (_col: string, p: string) => { patron = p; return q },
     order: () => q,
     limit: () => q,
     maybeSingle: () => Promise.resolve(result),
     then: (onF: (v: { data: unknown }) => unknown, onR?: (e: unknown) => unknown) =>
-      Promise.resolve(result).then(onF, onR),
+      Promise.resolve(patron === undefined ? result : { ...result, data: teesComoLosDevuelveLaBase(result.data, patron) }).then(onF, onR),
   }
   return q
 }

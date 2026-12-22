@@ -160,6 +160,23 @@ describe('lo que no es rojo de varones no cambia', () => {
   })
 })
 
+// Rescate #918 (dead-end hunter 29-nov): fuera del rojo la búsqueda por prefijo tomaba la primera fila que devolviera
+// la base. Caso real en prod: una ficha con «green» (M, slope 128) y «green-damas» (F, 130); «green» podía medirse con
+// el slope de damas. Se elige igual que el rojo: el nombre exacto y, si no hay, el primero por nombre.
+describe('un tee que no es rojo: el nombre exacto, no el primero que empieza igual', () => {
+  it('green con green-damas antes en la tabla: green', async () => {
+    tablas.course_tees.unshift(tee('v-green-damas', 'v', 'green-damas', 'F', 73.1, 130, 5600), tee('v-green', 'v', 'green', 'M', 70.4, 128, 5900))
+    expect((await teeDeLaFichaPorNombre(fakeSupabase(), 'v', 'green')).data).toMatchObject({ id: 'v-green', slope: 128 })
+    expect((await teeDeLaFichaPorNombre(fakeSupabase(), 'v', 'Green-Damas')).data).toMatchObject({ id: 'v-green-damas' })
+    expect(await resolverCourseData(fakeSupabase(), 'v', 'green', 18, 72, null)).toMatchObject({ courseRating: 70.4, slope: 128 })
+  })
+  it('sin el nombre exacto, el primero por nombre (determinista) y sin ninguno, null', async () => {
+    tablas.course_tees.unshift(tee('v-ng2', 'v', 'negro - b', 'M', 74, 135, 6600), tee('v-ng1', 'v', 'negro - a', 'M', 73, 134, 6500))
+    expect((await teeDeLaFichaPorNombre(fakeSupabase(), 'v', 'negro')).data).toMatchObject({ id: 'v-ng1' })
+    expect((await teeDeLaFichaPorNombre(fakeSupabase(), 'v', 'dorado')).data).toBeNull()
+  })
+})
+
 describe('teesConRojoDeDamas (pura)', () => {
   const t = (nombre: string, genero: string | null, yardaje_total: number | null) => ({ nombre, genero, yardaje_total })
   it('inserta el rojo de damas por yardaje y conserva el orden propio', () => {

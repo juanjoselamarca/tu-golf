@@ -9,6 +9,7 @@ import {
   tengoTarjetaPorGuardar,
   type RatingsPorTee,
 } from './ronda-libre-finalizar'
+import { teesComoLosDevuelveLaBase } from '@/test/tees-por-prefijo'
 
 const captureError = vi.fn()
 vi.mock('@/lib/error-tracking', () => ({ captureError: (...a: unknown[]) => captureError(...a) }))
@@ -23,9 +24,17 @@ function fakeSupabase(porTabla: Record<string, Respuesta>) {
     tablas, rpc,
     from(tabla: string) {
       tablas.push(tabla)
+      let patron: string | undefined
+      const resolver = () => {
+        const res = { data: null, error: null, ...(porTabla[tabla] ?? {}) } as Respuesta
+        // La búsqueda del tee por nombre recibe una lista con nombres, como de la base (`teesComoLosDevuelveLaBase`).
+        if (tabla === 'course_tees' && patron !== undefined && !res.error) res.data = teesComoLosDevuelveLaBase(res.data, patron)
+        return res
+      }
       const proxy: Record<string, unknown> = new Proxy({}, {
         get(_t, prop) {
-          if (prop === 'then') return (res: (v: unknown) => unknown) => Promise.resolve({ data: null, error: null, ...(porTabla[tabla] ?? {}) }).then(res)
+          if (prop === 'then') return (res: (v: unknown) => unknown) => Promise.resolve(resolver()).then(res)
+          if (prop === 'ilike') return (_col: string, p: string) => { patron = p; return proxy }
           return () => proxy
         },
       })
