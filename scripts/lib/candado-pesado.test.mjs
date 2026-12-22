@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync, utimesSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { estaAbandonado, noHaceFalta, tomarCandado, VARIABLE } from './candado-pesado.mjs'
@@ -19,7 +19,8 @@ describe('candado del trabajo pesado', () => {
     expect(estaAbandonado(null, ahora)).toBe(true)
     expect(estaAbandonado({ pid: 'x', desde: ahora }, ahora)).toBe(true)
     expect(estaAbandonado({ pid: 1, desde: ahora }, ahora, () => false)).toBe(true)
-    expect(estaAbandonado({ pid: 1, desde: ahora - 46 * 60_000 }, ahora, () => true)).toBe(true)
+    expect(estaAbandonado({ pid: 1, desde: ahora - 121 * 60_000 }, ahora, () => true)).toBe(true)
+    expect(estaAbandonado({ pid: 1, desde: ahora - 90 * 60_000 }, ahora, () => true)).toBe(false)
     expect(estaAbandonado({ pid: 1, desde: ahora - 5 * 60_000 }, ahora, () => true)).toBe(false)
   })
 
@@ -58,5 +59,18 @@ describe('candado del trabajo pesado', () => {
     soltar()
     expect(existsSync(dir)).toBe(true)
     rmSync(dir, { recursive: true, force: true })
+  })
+
+  it('un directorio sin quien.json más viejo que la gracia se libera (no espera para siempre)', () => {
+    const dir = nuevoDir()
+    mkdirSync(dir)
+    const viejo = new Date(Date.now() - 5 * 60_000)
+    utimesSync(dir, viejo, viejo)
+    const avisos = []
+    const soltar = tomarCandado('tras-huerfano', { dir, env: {}, log: m => avisos.push(m) })
+    expect(JSON.parse(readFileSync(path.join(dir, 'quien.json'), 'utf8')).etiqueta).toBe('tras-huerfano')
+    expect(avisos.join(' ')).toContain('sin dueño')
+    soltar()
+    expect(existsSync(dir)).toBe(false)
   })
 })

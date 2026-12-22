@@ -23,6 +23,7 @@ import { parseEnv } from 'node:util'
 import { pathToFileURL } from 'node:url'
 import { MAPEO, entornoDePruebas } from './con-base-de-pruebas.mjs'
 import { projectRefDe } from '../lib/supabase-ref.mjs'
+import { tomarCandado } from '../lib/candado-pesado.mjs'
 
 // E2E_PUERTO: otro puerto cuando el 3000 lo ocupa otro agente que corre su propia simulación.
 const PUERTO = Number(process.env.E2E_PUERTO) || 3000
@@ -105,6 +106,8 @@ async function esperarApp() {
 }
 
 async function main() {
+  // build + servidor + Playwright: trabajo pesado, uno a la vez en el PC (scripts/lib/candado-pesado.mjs).
+  tomarCandado('e2e-local')
   const i = process.argv.indexOf('--')
   const flags = i >= 0 ? process.argv.slice(2, i) : process.argv.slice(2)
   const args = i >= 0 ? process.argv.slice(i + 1) : []

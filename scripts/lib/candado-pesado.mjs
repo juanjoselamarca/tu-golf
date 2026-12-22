@@ -12,12 +12,17 @@
  * En CI y en Vercel no aplica (cada máquina es una sola tarea).
  */
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 
 export const VARIABLE = 'CANDADO_PESADO'
-const TOPE_MS = 45 * 60 * 1000
+// Tope por si Windows reutilizó el pid del dueño (un pid reciclado retendría el candado para siempre). Holgado: un
+// falso «abandonado» hace correr dos trabajos pesados juntos, que es justo lo que se quiere evitar.
+const TOPE_MS = 120 * 60 * 1000
 const ESPERA_MS = 15 * 1000
+// Un candado sin quien.json legible: recién creado (el dueño aún no lo escribe) o huérfano (murió entre el mkdir y la
+// escritura, o Windows no dejó borrar el directorio). Pasada esta gracia se trata como abandonado.
+const GRACIA_SIN_DUENO_MS = 60 * 1000
 
 export function directorioDelCandado(cwd = process.cwd()) {
   const comun = execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd, encoding: 'utf8' }).trim()
@@ -53,6 +58,44 @@ function leerQuien(dir) {
   }
 }
 
+/** Borrado que no revienta en Windows (Defender o el indexador pueden tener el archivo abierto un instante). */
+function borrar(dir) {
+  try {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
+  } catch {}
+}
+
+function edadMs(dir, ahora = Date.now()) {
+  try {
+    return ahora - statSync(dir).mtimeMs
+  } catch {
+    return 0
+  }
+}
+
+/**
+ * Saca un candado abandonado sin pisar a otro que lo libere al mismo tiempo: primero se renombra (atómico; si falla,
+ * otro ganó) y se confirma que lo renombrado es el mismo que se juzgó abandonado; si no, se devuelve.
+ */
+function sacarAbandonado(dir, tokenJuzgado) {
+  const aparte = `${dir}.muerto-${process.pid}-${Date.now()}`
+  try {
+    renameSync(dir, aparte)
+  } catch {
+    return
+  }
+  if (leerQuien(aparte)?.token !== tokenJuzgado) {
+    try {
+      renameSync(aparte, dir)
+    } catch {
+      // Otro ya tomó un candado nuevo en `dir`: el renombrado era el de alguien que lo soltó; se descarta.
+      borrar(aparte)
+    }
+    return
+  }
+  borrar(aparte)
+}
+
 const dormir = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
 
 /**
@@ -76,11 +119,10 @@ export function tomarCandado(etiqueta, { dir, log = console.error, env = process
       break
     } catch (e) {
       if (e.code !== 'EEXIST') throw e
-      // Recién creado por otro: puede no tener quien.json todavía. Se le da una vuelta de gracia.
       const quien = leerQuien(dir)
-      if (quien && estaAbandonado(quien)) {
-        log(`[candado] liberando el de «${quien.etiqueta}» (pid ${quien.pid}): ya no está corriendo`)
-        rmSync(dir, { recursive: true, force: true })
+      if (quien ? estaAbandonado(quien) : edadMs(dir) > GRACIA_SIN_DUENO_MS) {
+        log(`[candado] liberando el de «${quien?.etiqueta ?? 'sin dueño'}» (pid ${quien?.pid ?? '?'}): ya no está corriendo`)
+        sacarAbandonado(dir, quien?.token)
         continue
       }
       if (avisos++ % 20 === 0) {
@@ -95,7 +137,7 @@ export function tomarCandado(etiqueta, { dir, log = console.error, env = process
   const soltar = () => {
     if (suelto) return
     suelto = true
-    if (leerQuien(dir)?.token === token) rmSync(dir, { recursive: true, force: true })
+    if (leerQuien(dir)?.token === token) borrar(dir)
   }
   process.on('exit', soltar)
   for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.once(s, () => { soltar(); process.exit(130) })

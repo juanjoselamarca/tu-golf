@@ -125,10 +125,11 @@ Veredicto APROBADO / CAMBIOS; con CAMBIOS no se mergea.
 
 El PC tiene 16 GB (15,3 visibles; la Radeon 780M integrada reserva 0,7). Un verify usa 3-4 GB: dos sesiones haciéndolo
 a la vez dejan a Windows sin memoria y Claude Code mata procesos a la mitad. `npm run verify`, el hook pre-push,
-`npm run build`, `npm test` y `npm run typecheck` toman solos el candado `scripts/lib/candado-pesado.mjs` (un
+`npm run build`, `npm test`, `npm run typecheck` y el e2e local toman solos el candado `scripts/lib/candado-pesado.mjs` (un
 directorio en el git común, compartido por todos los worktrees): el segundo espera su turno. Otro comando pesado se
-envuelve con `node scripts/con-candado.mjs <etiqueta> -- <comando>`. `npx tsc` o `npx vitest` sueltos NO lo toman:
-usar `npm run typecheck` / `npm test -- <archivos>`. En CI y Vercel no aplica.
+envuelve con `node scripts/con-candado.mjs <etiqueta> -- <comando>`. `npx tsc` o `npx vitest` de la suite entera NO lo
+toman: usar `npm run typecheck` / `npm test`. Un `npx vitest run <archivo>` suelto es liviano y no necesita turno. En CI y
+Vercel no aplica.
 
 ## Consumo — por qué se acaba el cupo y los frenos (09-oct-2026)
 

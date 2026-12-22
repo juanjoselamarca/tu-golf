@@ -13,7 +13,12 @@ if (!etiqueta || corte !== 3 || comando.length === 0) {
   process.exit(2)
 }
 tomarCandado(etiqueta)
-// Con shell (next/vitest son .cmd en Windows): los argumentos con espacios o comillas van citados.
-const citar = a => (/[\s"]/.test(a) ? `"${a.replace(/"/g, '\\"')}"` : a)
-const { status, signal } = spawnSync(comando.map(citar).join(' '), { shell: true, stdio: 'inherit', env: process.env })
-process.exit(status ?? (signal ? 1 : 0))
+// `node <script>` va sin shell (process.execPath y los argumentos tal cual: nada que citar ni que cmd reinterprete,
+// como `|` en `npm test -- -t "a|b"`). Otro comando va por la shell sin tocar.
+const [cmd, ...resto] = comando
+const r = cmd === 'node'
+  ? spawnSync(process.execPath, resto, { stdio: 'inherit', env: process.env })
+  : spawnSync(comando.join(' '), { shell: true, stdio: 'inherit', env: process.env })
+if (r.error) console.error(`con-candado: no se pudo lanzar «${cmd}»: ${r.error.message}`)
+// Sin status (no arrancó o lo mató una señal) es falla: nunca un verde falso.
+process.exit(r.status ?? 1)
