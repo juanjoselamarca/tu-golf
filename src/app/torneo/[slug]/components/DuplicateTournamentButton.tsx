@@ -79,7 +79,7 @@ export function DuplicateTournamentButton({ tournamentId }: Props) {
         {loading ? 'Creando...' : 'Crear otro igual'}
       </button>
       {error && (
-        <span style={{ fontSize: '12px', color: 'var(--double)' }}>{error}</span>
+        <span style={{ fontSize: '13px', color: 'var(--double)' }}>{error}</span>
       )}
     </div>
   )

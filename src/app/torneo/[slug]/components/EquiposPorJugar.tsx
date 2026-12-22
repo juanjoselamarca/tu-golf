@@ -70,8 +70,8 @@ export function EquiposPorJugar({ groups, players, playerIdToIndex }: {
   return (
     <section aria-labelledby={tituloId} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
       <h2 id={tituloId} style={{
-        margin: 0, paddingLeft: '4px', fontFamily: '"DM Mono", monospace', fontSize: '11px', fontWeight: 600,
-        color: T.muted, textTransform: 'uppercase', letterSpacing: '0.08em',
+        margin: 0, paddingLeft: '4px', fontFamily: '"DM Sans", system-ui, sans-serif', fontSize: '13px', fontWeight: 500,
+        color: T.muted,
       }}>
         Equipos
       </h2>
@@ -103,8 +103,8 @@ export function EquiposPorJugar({ groups, players, playerIdToIndex }: {
       {sinEquipo.length > 0 && (
         <div style={{ marginTop: '4px' }}>
           <h3 style={{
-            margin: '0 0 8px', paddingLeft: '4px', fontFamily: '"DM Mono", monospace', fontSize: '11px', fontWeight: 400,
-            color: T.muted, textTransform: 'uppercase', letterSpacing: '0.08em',
+            margin: '0 0 8px', paddingLeft: '4px', fontFamily: '"DM Sans", system-ui, sans-serif', fontSize: '13px', fontWeight: 500,
+            color: T.muted,
           }}>
             Sin equipo asignado
           </h3>

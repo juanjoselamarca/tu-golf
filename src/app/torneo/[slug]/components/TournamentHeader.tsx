@@ -137,7 +137,7 @@ export function TournamentHeader(props: TournamentHeaderProps) {
           <span
             style={{
               fontFamily: "var(--font-dm-sans, 'DM Sans', system-ui, sans-serif)",
-              fontSize: '12px',
+              fontSize: '13px',
               color: 'var(--text-2)',
             }}
           >
