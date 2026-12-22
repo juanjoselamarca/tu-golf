@@ -33,6 +33,10 @@ const ARCHIVOS = [
   join(SRC, 'components', 'AvisoHcpPct.tsx'),
   join(SRC, 'components', 'billing', 'ProGate.tsx'),
   join(SRC, 'components', 'torneo', 'tablero-torneo.ts'),
+  // La copa y la tabla por equipos que la ficha monta desde el en vivo (las cubre también en-vivo-piso-13px.test.ts).
+  join(FICHA, 'en-vivo', 'formats', 'TeamLeaderboard.tsx'),
+  join(FICHA, 'en-vivo', 'formats', 'CopaRyder.tsx'),
+  join(FICHA, 'en-vivo', 'formats', 'FilaDelMatchDeLaCopa.tsx'),
 ]
 
 /**
