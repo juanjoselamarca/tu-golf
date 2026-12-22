@@ -182,6 +182,6 @@ proyectos de este computador. Tampoco se pueden recalcular: esas conversaciones 
 
 **Línea base vigente** (15 al 21-dic-2026, días completos; se compara contra estas cifras, no recalculando, porque los
 transcripts se borran del disco): total USD 160/día · Fable USD 40/día, 25 % (la meta de 15 % no se cumple) · 92
-revisiones Fable, 67 con CAMBIOS · 9 referencias archivo:línea por revisión (mediana) · USD 1,6 y 7 turnos por revisión
+revisiones Fable, 67 con CAMBIOS · 9 referencias archivo:línea por revisión (mediana) · USD 1,6 y 7 turnos por revisión con veredicto
 (medianas) · arranque mediano 21k tokens · 0 agentes reanudados. El mayor gasto son los subagentes Opus (USD 514 de
 1.119), no Fable.
