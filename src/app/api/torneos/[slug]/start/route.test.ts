@@ -14,29 +14,67 @@ const tables: Record<string, { data: unknown; error: unknown }> = {}
 let updateResult: { data: unknown; error: unknown }
 /** Estado del torneo al releerlo antes de deshacer (por defecto: sigue sin iniciar). */
 let statusAlReleer: { data: unknown; error: unknown }
+/** Filtros del update a in_progress (`ponerEnJuego`): el compare-and-set del hándicap de juego (revisión PR 2b, P1-b). */
+const filtrosDelUpdate: unknown[][] = []
+/** `rondas_libres.hcp_pct` de cada tarjeta enlazada al releer (por defecto 100: el del torneo del fixture). */
+const hcpPctDeTarjeta = new Map<string, number | null>()
+let errorAlLeerTarjetas: unknown = null
 function builder(table: string) {
   const result = () => tables[table] ?? { data: [], error: null }
   const obj: Record<string, unknown> = {}
-  for (const m of ['select', 'eq', 'order', 'in']) obj[m] = () => obj
+  let ids: string[] = []
+  for (const m of ['select', 'eq', 'order']) obj[m] = () => obj
+  obj.in = (_c: string, v: unknown) => { if (Array.isArray(v)) ids = v as string[]; return obj }
   obj.single = () => Promise.resolve(result())
   obj.maybeSingle = () => Promise.resolve(statusAlReleer)
   obj.update = (patch: unknown) => {
     statusUpdates.push({ table, patch })
     const chain: Record<string, unknown> = {}
-    for (const m of ['eq', 'in']) chain[m] = () => chain
+    for (const m of ['eq', 'in', 'is']) chain[m] = (...a: unknown[]) => { filtrosDelUpdate.push([m, ...a]); return chain }
     chain.select = () => Promise.resolve(updateResult)
     return chain
   }
-  obj.then = (resolve: (v: unknown) => unknown) => Promise.resolve(result()).then(resolve)
+  const tarjetas = () => errorAlLeerTarjetas
+    ? { data: null, error: errorAlLeerTarjetas }
+    : { data: ids.map((id) => ({ id, hcp_pct: hcpPctDeTarjeta.has(id) ? hcpPctDeTarjeta.get(id) : 100 })), error: null }
+  obj.then = (resolve: (v: unknown) => unknown) => Promise.resolve(table === 'rondas_libres' ? tarjetas() : result()).then(resolve)
   return obj
 }
+let accessError: Error | null = null
+vi.mock('@/lib/data/tournaments/access', async (orig) => {
+  const f = await import('@/lib/data/tournaments/__fixtures__/tournament-access')
+  return {
+    ...(await orig<object>()),
+    getTournamentAccess: async (svc: unknown, t: { id: string; organizer_id?: string | null }, userId: string) => {
+      if (accessError) throw accessError
+      return userId === 'adm' ? f.accessByTournament({ t1: { adm: 'admin' } })(svc, t, userId) : f.ownerOnlyAccess(svc, t, userId)
+    },
+  }
+})
+let crucesDeLaLlave: unknown[] = []
+vi.mock('@/lib/data/tournaments/llave', async (orig) => ({
+  ...(await orig<typeof import('@/lib/data/tournaments/llave')>()),
+  leerCrucesDeLaLlave: vi.fn(async () => crucesDeLaLlave),
+}))
 vi.mock('@/lib/supabaseAdmin', () => ({ createAdminClient: () => ({ from: builder }) }))
 vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn(async () => {}) }))
 const mockRateLimit = vi.fn()
 vi.mock('@/lib/rate-limit', () => ({ checkRateLimit: (...a: unknown[]) => mockRateLimit(...a), rateLimitHeaders: () => ({}) }))
+/** Hoyos de la ronda 1 que arma el inicio (por defecto 18). */
+let holeCountRonda1 = 18
 vi.mock('@/lib/data/tournaments/rounds', () => ({
   // Ronda 1 = el torneo mismo: la fecha sale del `date_start` que le pasa la ruta (corrido o no).
-  fetchRoundPlayConfig: async (_svc: unknown, t: { date_start: string | null }) => ({ courseId: 'c1', holeCount: 18, date: t.date_start ?? '2026-10-30' }),
+  fetchRoundPlayConfig: async (_svc: unknown, t: { date_start: string | null }) => ({ courseId: 'c1', holeCount: holeCountRonda1, date: t.date_start ?? '2026-10-30' }),
+}))
+
+/** Tabla de SI del match (LB-22) y tees del torneo (LB-24): se prueban en su módulo; acá, el cableado. */
+const mockFijarSi = vi.fn()
+const mockTeesDelTorneo = vi.fn()
+vi.mock('@/lib/data/tournaments/tabla-si-del-match', () => ({
+  contextoTeesDelTorneo: (...a: unknown[]) => mockTeesDelTorneo(...a),
+  // Cada tarjeta pasa por mockFijarSi con los tees YA leídos (P2-c); el límite de paralelismo se prueba en su módulo.
+  fijarTablasDeSiDeLosMatches: async (svc: unknown, ids: string[], tees: unknown) =>
+    (await Promise.all(ids.map((id) => mockFijarSi(svc, id, tees)))).every((r) => r !== 'error'),
 }))
 
 const mockEnsure = vi.fn()
@@ -61,11 +99,14 @@ vi.mock('@/lib/data/tournaments/startTournament', async (orig) => {
 import { GET, POST } from './route'
 import {
   ERROR_CAMBIO_DE_ESTADO,
+  ERROR_COMITE_CAMBIO_AL_INICIAR,
   ERROR_ESTADO_DESCONOCIDO,
   ERROR_HANDICAP_CAMBIO_AL_INICIAR,
   ERROR_OTRO_INICIO,
+  ERROR_TARJETA_CON_OTRO_HCP_PCT,
   ERROR_SIN_DESHACER,
 } from '@/lib/data/tournaments/startTournament'
+import { captureError as mockCaptureError } from '@/lib/error-tracking'
 import type { NextRequest } from 'next/server'
 
 const call = () => POST({} as NextRequest, { params: Promise.resolve({ slug: 'mi-torneo' }) })
@@ -73,11 +114,19 @@ const armado = (groupId: string) => ({ ok: true, groupId, rondaId: `rl-${groupId
 const statusPuesto = () => statusUpdates.some((u) => (u as { table: string }).table === 'tournaments')
 
 beforeEach(() => {
+  holeCountRonda1 = 18
+  delete tables.course_holes
   statusUpdates.length = 0
+  filtrosDelUpdate.length = 0
+  hcpPctDeTarjeta.clear()
+  errorAlLeerTarjetas = null
   updateResult = { data: [{ id: 't1' }], error: null }
-  statusAlReleer = { data: { status: 'open' }, error: null }
+  statusAlReleer = { data: { status: 'open', course_id: 'c1' }, error: null }
   mockRateLimit.mockReset().mockReturnValue({ allowed: true })
   mockGetUser.mockResolvedValue({ data: { user: { id: 'org' } } })
+  accessError = null
+  mockFijarSi.mockReset().mockResolvedValue('ok')
+  mockTeesDelTorneo.mockReset().mockResolvedValue({ teesDelTorneo: null, courseTees: [], cartaPorTee: new Map() })
   mockEnsure.mockReset().mockResolvedValue(true)
   mockMaterialize.mockReset().mockImplementation(async (_svc: unknown, a: { group: { id: string } }) => armado(a.group.id))
   mockDeshacer.mockReset().mockResolvedValue(true)
@@ -86,7 +135,7 @@ beforeEach(() => {
     error: null,
   })
   tables.tournaments = {
-    data: { id: 't1', slug: 'mi-torneo', organizer_id: 'org', status: 'open', format: 'stroke_play', total_rounds: 1, courses: null, hcp_calc_mode: 'whs' },
+    data: { id: 't1', slug: 'mi-torneo', organizer_id: 'org', status: 'open', format: 'stroke_play', total_rounds: 1, course_id: 'c1', courses: null, hcp_calc_mode: 'whs' },
     error: null,
   }
   tables.players = {
@@ -106,6 +155,43 @@ beforeEach(() => {
 })
 
 describe('POST /api/torneos/[slug]/start', () => {
+  it('LB-22: en match play fija la tabla de SI de cada tarjeta ANTES de poner el torneo en juego', async () => {
+    tables.tournaments = { data: { ...(tables.tournaments as { data: object }).data, format: 'match_play', formato_juego: 'match_play' }, error: null }
+    tables.tournament_groups = { data: [{ id: 'g1', name: 'Match 1', ronda_libre_id: null, tournament_group_players: [{ id: 'a', player_id: 'p1' }, { id: 'b', player_id: 'p2' }] }], error: null }
+    statusAlReleer = { data: { status: 'open', course_id: 'c1', format: 'match_play', formato_juego: 'match_play' }, error: null }
+    mockRelectura.mockResolvedValue({ groups: [{ id: 'g1', name: 'Match 1', ronda_libre_id: 'rl-g1', players: [{ id: 'a', player_id: 'p1', jugador_ronda_id: 'j1' }, { id: 'b', player_id: 'p2', jugador_ronda_id: 'j2' }] }], error: null })
+    const res = await call()
+    expect(res.status).toBe(200)
+    expect(mockFijarSi.mock.calls.map((c) => c[1])).toEqual(['rl-g1'])
+    expect(statusPuesto()).toBe(true)
+  })
+
+  it('LB-22: si no se puede fijar la tabla de SI → 500, deshace y el torneo NO se inicia', async () => {
+    tables.tournaments = { data: { ...(tables.tournaments as { data: object }).data, format: 'match_play', formato_juego: 'match_play' }, error: null }
+    tables.tournament_groups = { data: [{ id: 'g1', name: 'Match 1', ronda_libre_id: null, tournament_group_players: [{ id: 'a', player_id: 'p1' }, { id: 'b', player_id: 'p2' }] }], error: null }
+    statusAlReleer = { data: { status: 'open', course_id: 'c1', format: 'match_play', formato_juego: 'match_play' }, error: null }
+    mockRelectura.mockResolvedValue({ groups: [{ id: 'g1', name: 'Match 1', ronda_libre_id: 'rl-g1', players: [{ id: 'a', player_id: 'p1', jugador_ronda_id: 'j1' }, { id: 'b', player_id: 'p2', jugador_ronda_id: 'j2' }] }], error: null })
+    mockFijarSi.mockResolvedValue('error')
+    const res = await call()
+    expect(res.status).toBe(500)
+    expect(statusPuesto()).toBe(false)
+    expect(mockDeshacer).toHaveBeenCalled()
+  })
+
+  it('fuera de match play no toca la tabla de SI; las tarjetas nacen con los tees del torneo (LB-24)', async () => {
+    await call()
+    expect(mockFijarSi).not.toHaveBeenCalled()
+    expect(mockTeesDelTorneo).toHaveBeenCalledWith(expect.anything(), 'c1', undefined)
+    expect((mockMaterialize.mock.calls[0][1] as { teesDelTorneo: unknown }).teesDelTorneo).toEqual({ teesDelTorneo: null, courseTees: [], cartaPorTee: new Map() })
+  })
+
+  it('LB-24: sin poder leer los tees de la cancha → 500 sin armar nada', async () => {
+    mockTeesDelTorneo.mockRejectedValue(new Error('timeout'))
+    const res = await call()
+    expect(res.status).toBe(500)
+    expect(mockMaterialize).not.toHaveBeenCalled()
+  })
+
   it('todas las tarjetas armadas → in_progress', async () => {
     const res = await call()
     expect(res.status).toBe(200)
@@ -166,6 +252,134 @@ describe('POST /api/torneos/[slug]/start', () => {
     expect(statusPuesto()).toBe(false)
   })
 
+  // Una llamada por caso: el mock de fetchStartGroups cuenta lecturas por test (la 1ª es la real).
+  it.each([
+    ['el hándicap', { handicap_comite: 9 }],
+    ['el anotador', { anotador_user_id: 'u2' }],
+  ])('el comité cambia %s de un grupo mientras se arman las tarjetas → 409, deshace y NO inicia', async (_q, cambio) => {
+    {
+      mockRelectura.mockResolvedValue({
+        groups: [
+          { id: 'g1', name: 'Grupo 1', ronda_libre_id: 'rl-g1', players: [{ id: 'a', player_id: 'p1', jugador_ronda_id: 'j' }], ...cambio },
+          { id: 'g2', name: 'Grupo 2', ronda_libre_id: 'rl-g2', players: [{ id: 'b', player_id: 'p2', jugador_ronda_id: 'j2' }] },
+        ],
+        error: null,
+      })
+      const res = await call()
+      expect(res.status).toBe(409)
+      expect((await res.json()).error).toBe(ERROR_COMITE_CAMBIO_AL_INICIAR)
+      expect(mockDeshacer).toHaveBeenCalledTimes(2)
+      expect(statusPuesto()).toBe(false)
+    }
+  })
+
+  it('el hoyo de salida cambió mientras se arman las tarjetas → 409, deshace y NO inicia', async () => {
+    // La relectura (maybeSingle) trae un scramble de 9 por el 10; el torneo se leyó como stroke play que sale por el 1.
+    statusAlReleer = {
+      data: { status: 'open', hoyo_inicio: 10, hole_count: 9, format: 'scramble', formato_juego: 'scramble' },
+      error: null,
+    }
+    const res = await call()
+    expect(res.status).toBe(409)
+    expect((await res.json()).error).toBe(ERROR_COMITE_CAMBIO_AL_INICIAR)
+    expect(mockDeshacer).toHaveBeenCalledTimes(2)
+    expect(statusPuesto()).toBe(false)
+  })
+
+  // Revisión Fable (PR #934, P2-2): se compara el hoyo de salida EFECTIVO. Un 10 guardado en un torneo de 18 sale por
+  // el 1 igual que antes: las tarjetas armadas siguen bien y el inicio no se frena.
+  it('el hoyo_inicio crudo pasa a 10 pero el efectivo sigue en 1 (18 hoyos) → inicia', async () => {
+    statusAlReleer = { data: { status: 'open', hoyo_inicio: 10, hole_count: 18, course_id: 'c1' }, error: null }
+    const res = await call()
+    expect(res.status).toBe(200)
+    expect(statusPuesto()).toBe(true)
+  })
+
+  it('stroke play que sale por el 10 → 400 con el motivo, sin armar nada (por el 10 solo scramble/foursome de 9)', async () => {
+    tables.tournaments = { data: { ...(tables.tournaments.data as object), hoyo_inicio: 10 }, error: null }
+    const res = await call()
+    expect(res.status).toBe(400)
+    expect((await res.json()).error).toMatch(/solo un torneo de 9 hoyos en scramble o foursome puede salir por el hoyo 10/)
+    expect(mockMaterialize).not.toHaveBeenCalled()
+  })
+
+  // Revisión Fable (PR #934, P1): por el 10, la cancha tiene que tener la vuelta cargada; si no, el par, el SI y la
+  // tarjeta caerían a los de la ida sin aviso.
+  describe('Padre-Hijo por el 10: la cancha tiene que tener los hoyos 10-18', () => {
+    const padreHijo = () => {
+      holeCountRonda1 = 9
+      tables.tournaments = {
+        data: { ...(tables.tournaments.data as object), format: 'scramble', formato_juego: 'scramble', hole_count: 9, hoyo_inicio: 10 },
+        error: null,
+      }
+    }
+    const hoyos = (desde: number, hasta: number) => ({
+      data: Array.from({ length: hasta - desde + 1 }, (_, i) => ({ numero: desde + i, par: 4, stroke_index: desde + i })) as Array<{
+        numero: number; par: number | null; stroke_index: number | null
+      }>,
+      error: null,
+    })
+
+    it('cancha con solo la ida → 400 con los hoyos que faltan, sin armar nada', async () => {
+      padreHijo()
+      tables.course_holes = hoyos(1, 9)
+      const res = await call()
+      expect(res.status).toBe(400)
+      expect((await res.json()).error).toBe(
+        'El torneo sale por el hoyo 10 y juega del 10 al 18, pero la cancha no tiene ninguno con par y stroke index. Elige una cancha que tenga esos hoyos completos.',
+      )
+      expect(mockMaterialize).not.toHaveBeenCalled()
+    })
+
+    it('cancha a la que le falta un hoyo de la vuelta → 400 y dice cuál', async () => {
+      padreHijo()
+      tables.course_holes = { data: hoyos(1, 18).data.filter((h) => h.numero !== 14), error: null }
+      const res = await call()
+      expect(res.status).toBe(400)
+      expect((await res.json()).error).toMatch(/en: 14\./)
+    })
+
+    // Revisión Fable (PR #934, P2-3): el número solo no basta; un hoyo sin par o sin SI cuenta como faltante.
+    it('hoyo de la vuelta con la fila pero sin par o sin SI → 400 y lo nombra como faltante', async () => {
+      padreHijo()
+      tables.course_holes = {
+        data: hoyos(1, 18).data.map((h) =>
+          h.numero === 12 ? { ...h, par: null } : h.numero === 15 ? { ...h, stroke_index: null } : h),
+        error: null,
+      }
+      const res = await call()
+      expect(res.status).toBe(400)
+      expect((await res.json()).error).toMatch(/en: 12, 15\./)
+      expect(mockMaterialize).not.toHaveBeenCalled()
+    })
+
+    it('cancha con la vuelta completa: ese motivo no aparece (el GET muestra el siguiente, el tamaño de equipo)', async () => {
+      padreHijo()
+      tables.course_holes = hoyos(1, 18)
+      const res = await GET({} as NextRequest, { params: Promise.resolve({ slug: 'mi-torneo' }) })
+      expect((await res.json()).motivo).not.toMatch(/la cancha/)
+    })
+
+    it('no se pudo leer la cancha → 500, no se inicia a ciegas', async () => {
+      padreHijo()
+      tables.course_holes = { data: null, error: { message: 'timeout' } }
+      const res = await call()
+      expect(res.status).toBe(500)
+      expect(mockMaterialize).not.toHaveBeenCalled()
+    })
+
+    // P2: el gate mira los hoyos de la ronda 1 que arma el inicio, no `tournaments.hole_count` crudo.
+    it('el gate usa los hoyos de la ronda 1: si el inicio armaría 18, por el 10 frena aunque hole_count diga 9', async () => {
+      padreHijo()
+      holeCountRonda1 = 18
+      tables.course_holes = hoyos(1, 18)
+      const res = await call()
+      expect(res.status).toBe(400)
+      expect((await res.json()).error).toMatch(/solo un torneo de 9 hoyos en scramble o foursome puede salir por el hoyo 10/)
+      expect(mockMaterialize).not.toHaveBeenCalled()
+    })
+  })
+
   it('excepción a mitad → deshace los grupos armados', async () => {
     mockMaterialize.mockResolvedValueOnce(armado('g1')).mockRejectedValueOnce(new Error('timeout'))
     expect((await call()).status).toBe(500)
@@ -208,6 +422,17 @@ describe('POST /api/torneos/[slug]/start', () => {
     expect((await call()).status).toBe(403)
   })
 
+  it('un admin del torneo inicia y las tarjetas quedan a nombre del dueño; el acceso caído es 503', async () => {
+    mockGetUser.mockResolvedValue({ data: { user: { id: 'adm' } } })
+    expect((await call()).status).toBe(200)
+    expect(mockMaterialize).toHaveBeenCalled()
+    for (const [, a] of mockMaterialize.mock.calls) expect((a as { creatorId: string }).creatorId).toBe('org')
+    mockMaterialize.mockClear()
+    accessError = new Error('down')
+    expect((await call()).status).toBe(503)
+    expect(mockMaterialize).not.toHaveBeenCalled()
+  })
+
   // ── Carrera entre dos inicios (Fable sobre #587) ──────────────────────────
 
   it('otro inicio puso el torneo en juego mientras esta llamada armaba → falla un grupo y NO deshace (409)', async () => {
@@ -237,7 +462,7 @@ describe('POST /api/torneos/[slug]/start', () => {
 
   it('el torneo se canceló mientras se iniciaba → 409 "cambió de estado", sin deshacer', async () => {
     mockMaterialize.mockResolvedValueOnce(armado('g1')).mockResolvedValueOnce({ ok: false, error: 'x' })
-    statusAlReleer = { data: { status: 'cancelled' }, error: null }
+    statusAlReleer = { data: { status: 'cancelled', course_id: 'c1' }, error: null }
     const res = await call()
     expect(res.status).toBe(409)
     expect((await res.json()).error).toBe(ERROR_CAMBIO_DE_ESTADO)
@@ -246,19 +471,112 @@ describe('POST /api/torneos/[slug]/start', () => {
 
   it('el update a in_progress no toca filas (otro inicio ganó) → 409 SIN deshacer', async () => {
     updateResult = { data: [], error: null }
+    // Al releer, el otro inicio ya lo puso en juego (con el torneo sin iniciar, el 0 es el % cambiado: ver P1-b abajo).
+    statusAlReleer = { data: { status: 'in_progress', course_id: 'c1' }, error: null }
     const res = await call()
     expect(res.status).toBe(409)
     expect((await res.json()).error).toBe(ERROR_OTRO_INICIO)
     expect(mockDeshacer).not.toHaveBeenCalled()
   })
 
+  // Revisión Fable PR 2b, P1-b: entre la relectura y el update, «Editar torneo» cambia el % (el torneo sigue sin
+  // iniciar). El update lleva el % y la modalidad con que se armaron las tarjetas: 0 filas → 409, se deshace, no inicia.
+  describe('hándicap de juego en el compare-and-set de ponerEnJuego', () => {
+    const neto85 = () => {
+      tables.tournaments = { ...tables.tournaments, data: { ...(tables.tournaments.data as object), hcp_pct: 85, modo_juego: 'neto' } }
+      statusAlReleer = { data: { status: 'open', course_id: 'c1', hcp_pct: 85, modo_juego: 'neto' }, error: null }
+      hcpPctDeTarjeta.set('rl-g1', 85)
+    }
+
+    it('el update filtra por el % y la modalidad leídos (eq) y el torneo queda en juego', async () => {
+      neto85()
+      const res = await call()
+      expect(res.status).toBe(200)
+      expect(filtrosDelUpdate).toContainEqual(['eq', 'hcp_pct', 85])
+      expect(filtrosDelUpdate).toContainEqual(['eq', 'modo_juego', 'neto'])
+    })
+
+    it('sin % ni modalidad guardados: filtra con .is null (eq null no matchea nada)', async () => {
+      const res = await call()
+      expect(res.status).toBe(200)
+      expect(filtrosDelUpdate).toContainEqual(['is', 'hcp_pct', null])
+      expect(filtrosDelUpdate).toContainEqual(['is', 'modo_juego', null])
+    })
+
+    it('0 filas con el torneo aún sin iniciar (le cambiaron el % tras la relectura) → 409 del comité, deshace y no inicia', async () => {
+      neto85()
+      updateResult = { data: [], error: null }
+      const res = await call()
+      expect(res.status).toBe(409)
+      expect((await res.json()).error).toBe(ERROR_COMITE_CAMBIO_AL_INICIAR)
+      expect(mockDeshacer).toHaveBeenCalledTimes(2)
+    })
+  })
+
+  // Revisión Fable PR 2b, P1-a: un inicio anterior falló a medias y dejó el grupo 1 con su tarjeta armada al 100 %; el
+  // torneo siguió en borrador y el % pasó a 85. Al reintentar, el grupo 1 se salta (ya enlazado): sin comparar su
+  // tarjeta, el torneo quedaba con dos netos (leaderboard con el % de la tarjeta; scorer y GWI con el del torneo).
+  describe('tarjetas de un inicio abortado con otro % (P1-a)', () => {
+    const escenario = () => {
+      tables.tournaments = { ...tables.tournaments, data: { ...(tables.tournaments.data as object), status: 'draft', hcp_pct: 85, modo_juego: 'neto' } }
+      statusAlReleer = { data: { status: 'draft', course_id: 'c1', hcp_pct: 85, modo_juego: 'neto' }, error: null }
+      tables.tournament_groups = {
+        data: [
+          { id: 'g1', name: 'Grupo 1', ronda_libre_id: 'rl-viejo', tournament_group_players: [{ id: 'a', player_id: 'p1', jugador_ronda_id: 'j' }] },
+          { id: 'g2', name: 'Grupo 2', ronda_libre_id: null, tournament_group_players: [{ id: 'b', player_id: 'p2' }] },
+        ],
+        error: null,
+      }
+      mockRelectura.mockResolvedValue({
+        groups: [
+          { id: 'g1', name: 'Grupo 1', ronda_libre_id: 'rl-viejo', players: [{ id: 'a', player_id: 'p1', jugador_ronda_id: 'j' }] },
+          { id: 'g2', name: 'Grupo 2', ronda_libre_id: 'rl-g2', players: [{ id: 'b', player_id: 'p2', jugador_ronda_id: 'j2' }] },
+        ],
+        error: null,
+      })
+      hcpPctDeTarjeta.set('rl-g2', 85)
+    }
+
+    it('la tarjeta saltada quedó al 100 y el torneo rige 85 → 409 a soporte (sin «reintenta»), reportado, deshace lo de ESTA llamada y no inicia', async () => {
+      escenario()
+      hcpPctDeTarjeta.set('rl-viejo', 100)
+      const res = await call()
+      expect(res.status).toBe(409)
+      const { error } = await res.json()
+      expect(error).toBe(ERROR_TARJETA_CON_OTRO_HCP_PCT)
+      expect(error).not.toMatch(/[Ii]ntenta/)
+      expect(mockCaptureError).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ context: 'start-tournament.tarjeta-con-otro-hcp-pct' }))
+      expect(mockMaterialize).toHaveBeenCalledTimes(1)
+      expect(mockDeshacer).toHaveBeenCalledTimes(1)
+      expect(statusPuesto()).toBe(false)
+    })
+
+    it('la tarjeta saltada tiene el mismo % → inicia normal', async () => {
+      escenario()
+      hcpPctDeTarjeta.set('rl-viejo', 85)
+      const res = await call()
+      expect(res.status).toBe(200)
+      expect(statusPuesto()).toBe(true)
+    })
+
+    it('no se pueden leer las tarjetas → 500, deshace y no inicia (nunca a ciegas)', async () => {
+      escenario()
+      errorAlLeerTarjetas = { message: 'x' }
+      const res = await call()
+      expect(res.status).toBe(500)
+      expect(statusPuesto()).toBe(false)
+      expect(mockDeshacer).toHaveBeenCalledTimes(1)
+    })
+  })
+
   it('el update a in_progress no toca filas porque el torneo se canceló → 409 "cambió de estado", sin deshacer', async () => {
     updateResult = { data: [], error: null }
-    statusAlReleer = { data: { status: 'cancelled' }, error: null }
+    statusAlReleer = { data: { status: 'cancelled', course_id: 'c1' }, error: null }
     const res = await call()
     expect(res.status).toBe(409)
     expect((await res.json()).error).toBe(ERROR_CAMBIO_DE_ESTADO)
     expect(mockDeshacer).not.toHaveBeenCalled()
+    expect(statusPuesto()).toBe(true)
   })
 
   it('el update a in_progress falla y el torneo sigue sin iniciar → deshace lo armado (todo o nada)', async () => {
@@ -462,5 +780,27 @@ describe('POST /api/torneos/[slug]/start — confirmación de sin índice', () =
     betoSinIndice()
     tables.tournament_groups = { data: [], error: null }
     expect((await call()).status).toBe(400)
+  })
+
+  // Byes (plan de llaves, PR 4b): quien pasa la ronda 1 con bye no tiene grupo, pero SÍ su tarjeta individual (rounds)
+  // de la ronda 1 del torneo: sigue compitiendo en esa misma ronda del torneo (la ronda 2 de la llave es round_number
+  // 1), el scorer la pide igual (`asegurar_tarjeta_vigente`) y en un torneo de tarjetas de grupo queda vacía para todos.
+  it('con llave: el que pasa con bye no sale en un grupo, pero su tarjeta de la ronda 1 se asegura como la de todos', async () => {
+    const { armarLlave, filasDeLaLlave } = await import('@/golf/torneo/llave')
+    crucesDeLaLlave = filasDeLaLlave(armarLlave(['p1', 'p2', 'p3'])).map((c, i) => ({
+      ...c, id: 'm' + i, groupId: c.ronda === 1 && c.a && c.b ? 'g1' : null,
+    }))
+    tables.tournaments = { data: { ...(tables.tournaments as { data: object }).data, format: 'match_play', formato_juego: 'match_play', bracket_mode: 'single_elimination' }, error: null }
+    tables.players = { data: [...(tables.players as { data: object[] }).data, { id: 'p3', user_id: 'u3', player_name: null, handicap_at_registration: 20, status: 'approved', profiles: { name: 'Caro', indice: 20 } }], error: null }
+    tables.tournament_groups = { data: [{ id: 'g1', name: 'Match 1', ronda_libre_id: null, tournament_group_players: [{ id: 'a', player_id: 'p2' }, { id: 'b', player_id: 'p3' }] }], error: null }
+    statusAlReleer = { data: { status: 'open', course_id: 'c1', format: 'match_play', formato_juego: 'match_play' }, error: null }
+    mockRelectura.mockResolvedValue({ groups: [{ id: 'g1', name: 'Match 1', ronda_libre_id: 'rl-g1', players: [{ id: 'a', player_id: 'p2', jugador_ronda_id: 'j2' }, { id: 'b', player_id: 'p3', jugador_ronda_id: 'j3' }] }], error: null })
+    const res = await call()
+    expect(res.status).toBe(200)
+    expect(mockMaterialize).toHaveBeenCalledTimes(1)
+    const { leerCrucesDeLaLlave } = await import('@/lib/data/tournaments/llave')
+    expect(leerCrucesDeLaLlave).toHaveBeenCalled()
+    expect((mockEnsure.mock.calls[0][2] as Array<{ id: string }>).map((p) => p.id).sort()).toEqual(['p1', 'p2', 'p3'])
+    crucesDeLaLlave = []
   })
 })

@@ -23,6 +23,8 @@ const n = (v: unknown) => (v == null ? '—' : String(v))
 
 async function main() {
   const before = await sb.from('profiles').select('genero, indice, indice_golfers').eq('id', USER_ID).single()
+  // Sin perfil leído el género sería null y se aplicarían diferenciales con el rating de la tee equivocada.
+  if (before.error) throw new Error(`No se pudo leer el perfil, no se aplicó nada: ${before.error.message}`)
   const genero = GENERO ?? before.data?.genero ?? null
   console.log(`indice_golfers ANTES: ${n(before.data?.indice_golfers)}`)
 
@@ -50,7 +52,9 @@ async function main() {
 
   // 4. Verificación.
   const after = await sb.from('profiles').select('indice_golfers').eq('id', USER_ID).single()
-  console.log(`indice_golfers DESPUÉS: ${n(after.data?.indice_golfers)}`)
+  // Ya se aplicó: sin exit(1), que invitaría a correrlo de nuevo.
+  if (after.error) console.error(`Aplicado, pero no se pudo releer el índice: ${after.error.message}`)
+  else console.log(`indice_golfers DESPUÉS: ${n(after.data?.indice_golfers)}`)
 
   const { data: l38 } = await sb
     .from('historical_rounds')

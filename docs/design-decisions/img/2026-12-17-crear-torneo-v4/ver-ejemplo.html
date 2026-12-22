@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=Playfair+Display:wght@600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#fafaf7;--surface:#fff;--text:#1a1d24;--text2:#5a6573;--text3:#6B7280;
+  --brand:#C4992A;--brand-on:#8A6A16;--brand-light:#FDF6E3;--border:rgba(26,29,36,.12);--line:rgba(26,29,36,.08);
+  --ok:#1F7A4D;
+  --tee-negras:#1a1d24;--tee-azul:#1D4E89;--tee-blanco:#ffffff;--tee-rojo:#B3261E;--tee-dorado:#C4992A;
+  --pub:url('file:///C:/dev/tu-golf/public');
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#d9d6cf;font-family:'DM Sans',sans-serif;color:var(--text);padding:24px;display:flex;flex-direction:column;gap:32px}
+.board{display:flex;gap:24px;align-items:flex-start;background:#d9d6cf;padding:8px}
+.phone{width:390px;min-height:844px;background:var(--bg);position:relative;overflow:hidden;display:flex;flex-direction:column;border-radius:0}
+.num{font-variant-numeric:tabular-nums lining-nums}
+svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
+svg.i24{width:24px;height:24px}
+.top{height:56px;display:flex;align-items:center;justify-content:space-between;padding:0 16px;border-bottom:1px solid var(--line);background:var(--bg)}
+.wm{font-weight:700;font-size:18px}.wm b{color:var(--brand)}
+.av{width:36px;height:36px;border-radius:50%;background:var(--brand);color:#fff;font-weight:600;font-size:13px;display:grid;place-items:center}
+.h1{font-family:'Playfair Display',serif;font-weight:600;font-size:28px;line-height:1.15}
+.h2{font-size:18px;font-weight:600}
+.b16{font-size:16px}.s14{font-size:14px;color:var(--text2)}.c13{font-size:13px;font-weight:500}
+.pad{padding:0 16px}
+.foot{margin-top:auto;border-top:1px solid var(--line);background:var(--surface);padding:12px 16px 20px;display:flex;flex-direction:column;gap:10px;box-shadow:0 -6px 16px rgba(26,29,36,.06)}
+.btn{height:48px;border-radius:12px;font:600 16px 'DM Sans';display:flex;align-items:center;justify-content:center;gap:8px;border:none}
+.btn.pri{background:var(--brand);color:#1a1d24}
+.btn.sec{background:transparent;border:1px solid var(--border);color:var(--text)}
+.btn.dis{background:#e7e5df;color:#5a6573}
+.row{display:flex;align-items:center;gap:12px;min-height:56px;padding:8px 0;border-bottom:1px solid var(--line)}
+.row:last-child{border-bottom:none}
+.grow{flex:1;min-width:0}
+.chev{color:var(--text3)}
+.logo{width:40px;height:40px;border-radius:8px;background:#fff;border:1px solid var(--line);object-fit:contain;padding:3px;flex:none}
+.tee{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 10px;border-radius:8px;border:1px solid var(--border);font-size:13px;font-weight:500;background:var(--surface)}
+.dot{width:14px;height:14px;border-radius:50%;border:1px solid rgba(26,29,36,.35)}
+.done{color:var(--ok)}
+/* ===== A: barra segmentada nombrada ===== */
+.segbar{display:grid;grid-template-columns:repeat(5,1fr);gap:4px}
+.seg{display:flex;flex-direction:column;gap:6px}
+.seg i{height:6px;border-radius:3px;background:#e3e1da;display:block}
+.seg.ok i{background:var(--text)}
+.seg.cur i{background:var(--brand)}
+.seg span{font-size:13px;font-weight:500;color:var(--text3);display:flex;align-items:center;gap:3px}
+.seg.ok span{color:var(--text)}.seg.cur span{color:var(--brand-on);font-weight:600}
+.seg svg.i{width:14px;height:14px;stroke-width:2.25}
+.hero{height:168px;background:center/cover;position:relative}
+.hero .lg{position:absolute;left:16px;bottom:-24px;width:56px;height:56px;border-radius:12px;background:#fff;padding:5px;box-shadow:0 4px 12px rgba(0,0,0,.18)}
+.summ{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.ck{width:24px;height:24px;border-radius:50%;background:var(--text);color:#fff;display:grid;place-items:center;flex:none}
+.ck svg.i{width:14px;height:14px;stroke-width:2.5}
+.fmt{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.opt{border:1px solid var(--border);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px;background:var(--surface);min-height:112px}
+.opt.sel{border:2px solid var(--brand);padding:11px}
+.opt .pic{height:32px;color:var(--text)}
+.seg2{display:flex;border:1px solid var(--border);border-radius:12px;overflow:hidden;height:48px}
+.seg2 div{flex:1;display:grid;place-items:center;font-weight:600;font-size:16px;color:var(--text2)}
+.seg2 div+div{border-left:1px solid var(--border)}
+/* ===== B: checklist ===== */
+.prog{height:8px;border-radius:4px;background:#e3e1da;overflow:hidden}.prog i{display:block;height:100%;background:var(--text);border-radius:4px}
+.task{display:flex;gap:12px;align-items:flex-start;padding:14px 0;border-bottom:1px solid var(--line)}
+.st{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;flex:none;margin-top:1px}
+.st.ok{background:var(--text);color:#fff}.st.ok svg.i{width:16px;height:16px;stroke-width:2.5}
+.st.now{border:2px solid var(--brand);color:var(--brand-on);font-weight:700;font-size:13px}
+.st.todo{border:1.5px solid var(--border);color:var(--text3);font-size:13px;font-weight:600}
+.task.next{background:var(--brand-light);margin:0 -16px;padding:14px 16px;border-bottom:none;border-radius:0}
+.mini{height:36px;padding:0 14px;border-radius:12px;font:600 14px 'DM Sans';display:inline-flex;align-items:center;gap:6px;border:1px solid var(--border);background:var(--surface);color:var(--text)}
+.mini.pri{background:var(--brand);border-color:var(--brand)}
+.field{display:flex;flex-direction:column;gap:6px}
+.field label{font-size:14px;color:var(--text2)}
+.inp{height:52px;border:1px solid rgba(26,29,36,.35);border-radius:12px;background:var(--surface);display:flex;align-items:center;padding:0 14px;gap:10px;font-size:16px}
+.inp.focus{border:2px solid var(--brand);padding:0 13px}
+.inp .ph{color:var(--text3)}
+.cover{height:120px;background:center/cover;border-radius:16px;position:relative;overflow:hidden}
+/* ===== C: wizard ===== */
+.steps{display:flex;gap:6px;align-items:center}
+.steps i{flex:1;height:4px;border-radius:2px;background:#e3e1da}
+.steps i.ok{background:var(--text)}.steps i.cur{background:var(--brand)}
+.club{display:flex;align-items:center;gap:12px;padding:12px;border:1px solid var(--border);border-radius:16px;background:var(--surface)}
+.club.sel{border:2px solid var(--brand);padding:11px}
+.teesel{display:flex;flex-direction:column}
+.teerow{display:flex;align-items:center;gap:12px;min-height:56px;border-bottom:1px solid var(--line)}
+.teerow .dot{width:20px;height:20px}
+.big{border:1px solid var(--border);border-radius:16px;padding:14px;display:flex;gap:14px;align-items:flex-start;background:var(--surface)}
+.big.sel{border:2px solid var(--brand);padding:13px}
+.big .pic{width:56px;height:56px;border-radius:12px;background:var(--bg);display:grid;place-items:center;flex:none;color:var(--text)}
+.tag{font-size:13px;font-weight:500;color:var(--text2)}
+.cap{font:600 22px 'DM Sans';margin:0 0 8px 0}
+.lbl{font:600 22px 'DM Sans'}
+.boardtitle{font:700 20px 'DM Sans';color:#1a1d24;margin:0 0 4px 8px}
+.boardsub{font:400 15px 'DM Sans';color:#3d434d;margin:0 0 8px 8px;max-width:800px}
+
+.wiz{padding:16px 16px 0;display:flex;flex-direction:column;gap:8px}
+.wiz .lab{display:flex;justify-content:space-between;font-size:14px;color:var(--text2)}.wiz .lab b{color:var(--text);font-weight:600}
+.oblig{display:inline-flex;align-items:center;height:24px;padding:0 8px;border-radius:999px;font-size:13px;font-weight:600;background:var(--text);color:#fff}
+.opc{display:inline-flex;align-items:center;height:24px;padding:0 8px;border-radius:999px;font-size:13px;font-weight:600;border:1px solid var(--border);color:var(--text2)}
+.sect{display:flex;align-items:center;justify-content:space-between;margin-top:24px;margin-bottom:4px}
+.chipt{display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 14px;border-radius:12px;border:1px solid var(--border);background:var(--surface);font:600 14px 'DM Sans';color:var(--text)}
+.chipt.add{border-style:dashed;border-color:var(--brand-on);color:var(--brand-on)}
+.sw{width:48px;height:28px;border-radius:14px;background:#d4d2cc;position:relative;flex:none}.sw::after{content:'';position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff}
+.sw.on{background:var(--text)}.sw.on::after{left:23px}
+.ic{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;flex:none;color:var(--text);border:1px solid var(--line);background:var(--bg)}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:var(--surface);border-radius:16px 16px 0 0;box-shadow:0 -8px 24px rgba(0,0,0,.18);padding:8px 16px 24px}
+.grab{width:40px;height:4px;border-radius:2px;background:#d4d2cc;margin:4px auto 12px}
+.scrim{position:absolute;inset:0;background:rgba(7,13,24,.45)}
+.pill{display:inline-flex;align-items:center;height:24px;padding:0 8px;border-radius:999px;font-size:13px;font-weight:500}
+.pill.debe{background:#FBEAE8;color:#8C1D18}.pill.ok{background:#E6F2EC;color:#1F5C3E}
+.flow{display:grid;grid-template-columns:repeat(4,390px);gap:28px 24px;padding:8px}
+.cell{display:flex;flex-direction:column;gap:10px}
+.cap2{font:600 16px 'DM Sans';color:#1a1d24;display:flex;gap:8px;align-items:baseline}
+.cap2 span{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:#1a1d24;color:#fff;font-size:13px;flex:none}
+.capd{font:400 14px 'DM Sans';color:#3d434d;min-height:40px}
+.nuevo{font:600 13px 'DM Sans';color:#8A6A16}
+.phone{min-height:780px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:16px}
+:root{--copa-a:#1D4E89;--copa-b:#A1450F;--warn:#8C1D18;--warn-bg:#FBEAE8}
+.flow{grid-template-columns:repeat(4,390px)!important}
+.hd{display:flex;align-items:center;gap:12px;padding:16px 16px 0}
+.sec{display:flex;align-items:center;justify-content:space-between;margin:24px 0 4px}
+.sec .t{font-size:16px;font-weight:600;display:flex;align-items:center;gap:8px}
+.sec .k{font-size:14px;color:var(--text2)}
+.r{display:grid;grid-template-columns:28px 1fr 20px;column-gap:12px;align-items:center;min-height:64px;border-bottom:1px solid var(--line);padding:8px 0;box-sizing:border-box}
+.r.noS{grid-template-columns:1fr 20px}
+.r .t{font-size:16px;font-weight:500}.r .d{font-size:14px;color:var(--text2);margin-top:2px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.r .e{color:var(--text3);display:grid;place-items:center}
+.r.hot{background:var(--brand-light);margin:0 -16px;padding:8px 16px;border-bottom:none}
+.r.bad .d{color:var(--warn);font-weight:600}
+.s{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;box-sizing:border-box;font-size:13px;font-weight:700}
+.s.ok{background:var(--text);color:#fff}.s.wait{border:2px dashed #b9b6ae}.s.now{border:2px solid var(--brand);color:var(--brand-on)}.s.bad{background:var(--warn-bg);color:var(--warn)}
+.tag{font-size:12px;font-weight:600;color:var(--text2);border:1px solid var(--border);border-radius:6px;padding:0 6px;line-height:18px}
+.sq{width:12px;height:12px;border-radius:3px;display:inline-block;flex:none}
+.cardI{margin:16px 16px 0;padding:14px 16px;border:1px solid var(--border);border-radius:16px;background:var(--surface)}
+.bar{height:6px;border-radius:3px;background:#e7e5df;overflow:hidden;margin-top:10px}.bar i{display:block;height:100%;background:var(--brand)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.two .mini{justify-content:center;height:44px}
+.q{font-size:16px;font-weight:600;margin:24px 0 8px}
+.chips{display:grid;gap:8px}.chips.c2{grid-template-columns:1fr 1fr}.chips.c3{grid-template-columns:1fr 1fr 1fr}
+.ch{height:48px;border:1px solid var(--border);border-radius:12px;background:var(--surface);display:flex;align-items:center;justify-content:center;gap:6px;font-size:16px;box-sizing:border-box}
+.ch.sel{border:2px solid var(--brand);font-weight:600}.ch.off{color:#a3a09a;background:transparent;border-style:dashed}
+.seg2>div{flex:1;display:flex;align-items:center;justify-content:center;font-size:16px}.seg2>div.on{background:var(--text);color:#fff;font-weight:600}
+.help{font-size:14px;color:var(--text2);margin-top:8px}
+.fr{display:grid;grid-template-columns:22px 1fr;column-gap:12px;align-items:center;min-height:60px;border-bottom:1px solid var(--line)}
+.rad{width:22px;height:22px;border-radius:50%;border:2px solid #b9b6ae;box-sizing:border-box}.rad.on{border:7px solid var(--brand)}
+.fr .t{font-size:16px;font-weight:500}.fr .d{font-size:14px;color:var(--text2);margin-top:1px}
+.team{display:flex;align-items:center;gap:8px;font-weight:600;font-size:16px;margin-top:20px;padding-bottom:8px;border-bottom:2px solid}
+.pl{display:grid;grid-template-columns:1fr 104px 52px 40px;align-items:center;min-height:52px;border-bottom:1px solid var(--line);font-size:16px}
+.pl .n{text-align:right;font-variant-numeric:tabular-nums}
+.pl.h{min-height:28px;font-size:13px;color:var(--text2);border:none;margin-top:8px}
+.tee{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px;border-radius:15px;border:1px solid var(--border);font-size:14px;box-sizing:border-box;width:max-content}
+.tee.sug{border:1px dashed #8d8a83;color:var(--text2)}.tee.bad{border-color:var(--warn);color:var(--warn);font-weight:600}
+.dot{width:12px;height:12px;border-radius:50%;border:1px solid rgba(0,0,0,.3);display:inline-block;flex:none;box-sizing:border-box}
+.note{display:flex;gap:10px;align-items:flex-start;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:12px 14px;font-size:14px;color:var(--text2)}
+.note b{color:var(--text);font-weight:600}
+.note.bad{background:#FDF4F3;border-color:#F0C9C4}
+.m{display:grid;grid-template-columns:56px 1fr 36px;column-gap:8px;padding:12px 0;border-bottom:1px solid var(--line)}
+.m .h{font-weight:700;font-size:16px;font-variant-numeric:tabular-nums}
+.m .p{display:flex;align-items:center;gap:8px;font-size:16px;min-height:24px}
+.m .hc{text-align:right;font-weight:700;font-variant-numeric:tabular-nums;font-size:16px;line-height:24px}
+.m .x{grid-column:2/4;font-size:14px;color:var(--text2);margin-top:6px;display:flex;justify-content:space-between}
+.m .x b{color:var(--brand-on);font-weight:600}.m .x .w{color:var(--warn);font-weight:600}
+.kv{display:grid;grid-template-columns:104px 1fr;align-items:center;min-height:48px;border-bottom:1px solid var(--line);font-size:16px}
+.kv span:first-child{color:var(--text2);font-size:14px}.kv b{font-weight:600;display:flex;align-items:center;gap:6px}
+.sw{width:48px;height:28px;border-radius:14px;background:var(--brand);position:relative;flex:none}.sw:after{content:'';position:absolute;right:3px;top:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25)}
+.when{font-size:14px;color:var(--text2);text-align:center;display:flex;align-items:center;justify-content:center;gap:6px}
+.wl{font-size:14px;color:var(--text2)}.wl b{color:var(--text);font-weight:600}
+.btn.sec{background:var(--surface);border:1px solid rgba(26,29,36,.35);color:var(--text);justify-content:center;margin:0!important;height:48px!important;box-sizing:border-box}
+.flow{grid-template-columns:repeat(4,390px)!important}
+.selF{display:flex;align-items:center;justify-content:space-between;min-height:56px;border:2px solid var(--brand);border-radius:12px;padding:0 14px;background:var(--surface);margin-top:8px}
+.selF .t{font-size:16px;font-weight:600}.selF a{font-size:14px;color:var(--brand-on);font-weight:600}
+.prev{margin-top:20px;border:1px solid var(--border);border-radius:16px;background:var(--surface);overflow:hidden}
+.prev .ph{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line);font-size:14px;font-weight:600}
+.prev .ph .tag{font-weight:600}
+.prev .pb{padding:12px 14px;font-size:14px}
+.lr{display:grid;grid-template-columns:22px 1fr auto;align-items:center;min-height:32px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+.lr:last-child{border:none}.lr .p{color:var(--text2)}.lr .v{font-weight:700}
+.score{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px}
+.score .n{font-size:28px;font-weight:700;font-variant-numeric:tabular-nums}
+.sbar{display:flex;height:8px;border-radius:4px;overflow:hidden;margin:8px 0 10px}
+.mrow{display:grid;grid-template-columns:1fr 56px 1fr;align-items:center;min-height:30px;border-top:1px solid var(--line);font-size:13px}
+.mrow .c{text-align:center;font-weight:700;border-radius:6px;color:#fff;line-height:22px}
+.br{display:grid;grid-template-columns:1fr 18px 1fr 18px 1fr;align-items:center;font-size:13px}
+.bx{border:1px solid var(--border);border-radius:8px;padding:4px 6px;line-height:18px;background:var(--bg)}
+.bx div{display:flex;justify-content:space-between}.bx .w{font-weight:700}.bx .l{color:var(--text3)}
+.ln{height:1px;background:var(--border)}
+
+.qx{display:flex;align-items:center;justify-content:space-between;margin:24px 0 8px}
+.qx .q{margin:0}
+.vex{display:inline-flex;align-items:center;gap:6px;height:44px;padding:0 14px;border-radius:22px;border:1px solid var(--border);background:var(--surface);font:600 14px 'DM Sans';color:var(--brand-on);box-shadow:0 1px 2px rgba(26,29,36,.06)}
+.sheet .pb{padding:0}
+.sheet .big .n{font-size:40px}
+</style></head><body>
+<div class="boardtitle">Cómo se juega · «Ver ejemplo»</div>
+<div class="boardsub">La miniatura deja de ocupar espacio: un botón «Ver ejemplo» junto a la pregunta abre una hoja con el leaderboard de ejemplo de lo que elegiste. Se cierra con «Listo».</div>
+<div class="flow">
+<div class="cell"><div class="cap2"><span>1</span>Match Play</div><div class="capd">El botón queda junto a la pregunta, a la vista y sin estorbar.</div><div id="w1"><div class="phone"><div class="top"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7M19 12H5"/></svg><div class="b16" style="font-weight:600">Nuevo torneo</div><div style="width:24px"></div></div><div class="wiz"><div class="wl">Paso 3 de 3 · <b>Cómo se juega</b></div><div class="steps"><i class="ok"></i><i class="ok"></i><i class="cur"></i></div></div>
+<div class="pad" style="padding-top:8px"><div class="q" style="margin-top:16px">Formato</div><div class="selF"><span class="t">Match Play</span><a>Cambiar</a></div><div class="qx"><div class="q">¿Cómo se juega?</div><span class="vex"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>Ver ejemplo</span></div><div class="fr"><div class="rad on"></div><div><div class="t" style="font-weight:600">Dos equipos</div><div class="d">Tipo Ryder. Cada match suma un punto a su equipo</div></div></div>
+<div class="fr"><div class="rad"></div><div><div class="t">Llaves</div><div class="d">Eliminación directa: el que gana pasa</div></div></div>
+<div class="fr"><div class="rad"></div><div><div class="t">Todos contra todos</div><div class="d">Gana el que suma más matches</div></div></div>
+<div class="fr"><div class="rad"></div><div><div class="t">Uno contra uno</div><div class="d">Un solo match</div></div></div>
+<div class="chips c2" style="margin-top:12px"><div class="inp" style="height:48px"><span class="sq" style="background:var(--copa-a)"></span>Team Jr.</div><div class="inp" style="height:48px"><span class="sq" style="background:var(--copa-b)"></span>Team Sr.</div></div>
+<div class="q">Hándicap</div><div class="seg2"><div class="">Gross</div><div class="on">Neto</div></div></div>
+<div class="foot" style="margin-top:24px"><div class="btn pri">Crear torneo</div></div></div></div></div>
+<div class="cell"><div class="cap2"><span>2</span>Ver ejemplo · copa</div><div class="capd">Hoja con el marcador de la copa y los matches.</div><div id="w2"><div class="phone"><div class="top"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7M19 12H5"/></svg><div class="b16" style="font-weight:600">Nuevo torneo</div><div style="width:24px"></div></div><div class="wiz"><div class="wl">Paso 3 de 3 · <b>Cómo se juega</b></div><div class="steps"><i class="ok"></i><i class="ok"></i><i class="cur"></i></div></div>
+<div class="pad" style="padding-top:8px"><div class="q" style="margin-top:16px">Formato</div><div class="selF"><span class="t">Match Play</span><a>Cambiar</a></div><div class="qx"><div class="q">¿Cómo se juega?</div><span class="vex"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>Ver ejemplo</span></div><div class="fr"><div class="rad on"></div><div><div class="t" style="font-weight:600">Dos equipos</div><div class="d">Tipo Ryder. Cada match suma un punto a su equipo</div></div></div>
+<div class="fr"><div class="rad"></div><div><div class="t">Llaves</div><div class="d">Eliminación directa: el que gana pasa</div></div></div>
+<div class="fr"><div class="rad"></div><div><div class="t">Todos contra todos</div><div class="d">Gana el que suma más matches</div></div></div>
+<div class="fr"><div class="rad"></div><div><div class="t">Uno contra uno</div><div class="d">Un solo match</div></div></div>
+<div class="chips c2" style="margin-top:12px"><div class="inp" style="height:48px"><span class="sq" style="background:var(--copa-a)"></span>Team Jr.</div><div class="inp" style="height:48px"><span class="sq" style="background:var(--copa-b)"></span>Team Sr.</div></div>
+<div class="q">Hándicap</div><div class="seg2"><div class="">Gross</div><div class="on">Neto</div></div></div>
+<div class="foot" style="margin-top:24px"><div class="btn pri">Crear torneo</div></div><div class="scrim"></div><div class="sheet"><div class="grab"></div>
+<div style="display:flex;justify-content:space-between;align-items:flex-start"><div><div class="b16" style="font-size:20px;font-weight:600">Así lo verán los jugadores</div><div class="s14" style="margin-top:2px">Match Play · Dos equipos</div></div><span class="tag">ejemplo</span></div>
+<div style="margin-top:16px;border:1px solid var(--line);border-radius:12px;padding:14px;background:var(--bg)"><div class="score"><span style="display:flex;align-items:center;gap:6px;font-weight:600"><span class="sq" style="background:var(--copa-a)"></span>Team Jr.</span><span></span><span style="display:flex;align-items:center;gap:6px;justify-content:flex-end;font-weight:600">Team Sr.<span class="sq" style="background:var(--copa-b)"></span></span></div>
+<div class="score"><span class="n"  style="color:var(--copa-a)">3½</span><span class="s14">de 6</span><span class="n"  style="color:var(--copa-b);text-align:right">2½</span></div>
+<div class="sbar"><i style="width:58%;background:var(--copa-a)"></i><i style="width:42%;background:var(--copa-b)"></i></div>
+<div class="mrow"><span>Jugador 1</span><span class="c" style="background:var(--copa-a)">2&amp;1</span><span style="text-align:right">Jugador 2</span></div><div class="mrow"><span>Jugador 3</span><span class="c" style="background:#8d8a83">AS</span><span style="text-align:right">Jugador 4</span></div><div class="mrow"><span>Jugador 5</span><span class="c" style="background:var(--copa-b)">3&amp;2</span><span style="text-align:right">Jugador 6</span></div><div class="mrow"><span>Jugador 7</span><span class="c" style="background:var(--copa-a)">1 UP</span><span style="text-align:right">Jugador 8</span></div><div class="mrow"><span>Jugador 9</span><span class="c" style="background:var(--copa-b)">2&amp;1</span><span style="text-align:right">Jugador 10</span></div><div class="mrow"><span>Jugador 11</span><span class="c" style="background:var(--copa-a)">2&amp;1</span><span style="text-align:right">Jugador 12</span></div></div>
+<div class="btn pri" style="margin-top:16px">Listo</div></div></div></div></div>
+<div class="cell"><div class="cap2"><span>3</span>Stableford</div><div class="capd">Mismo botón, mismo lugar, en cada formato.</div><div id="w3"><div class="phone"><div class="top"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7M19 12H5"/></svg><div class="b16" style="font-weight:600">Nuevo torneo</div><div style="width:24px"></div></div><div class="wiz"><div class="wl">Paso 3 de 3 · <b>Cómo se juega</b></div><div class="steps"><i class="ok"></i><i class="ok"></i><i class="cur"></i></div></div>
+<div class="pad" style="padding-top:8px"><div class="q" style="margin-top:16px">Formato</div><div class="selF"><span class="t">Stableford</span><a>Cambiar</a></div><div class="qx"><div class="q">Puntos por hoyo</div><span class="vex"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>Ver ejemplo</span></div>
+<div class="fr"><div class="rad on"></div><div><div class="t" style="font-weight:600">Oficiales</div><div class="d">Bogey 1 · Par 2 · Birdie 3 · Eagle 4</div></div></div>
+<div class="fr"><div class="rad"></div><div><div class="t">Propios</div><div class="d">Defines cuánto vale cada resultado</div></div></div>
+<div class="q">Juegan</div><div class="seg2"><div class="on">Individual</div><div class="">Por categorías</div></div>
+<div class="q">Hándicap</div><div class="seg2"><div class="">Gross</div><div class="on">Neto</div></div></div>
+<div class="foot" style="margin-top:24px"><div class="btn pri">Crear torneo</div></div></div></div></div>
+<div class="cell"><div class="cap2"><span>4</span>Ver ejemplo · Stableford</div><div class="capd">Hoja con el ranking por puntos.</div><div id="w4"><div class="phone"><div class="top"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7M19 12H5"/></svg><div class="b16" style="font-weight:600">Nuevo torneo</div><div style="width:24px"></div></div><div class="wiz"><div class="wl">Paso 3 de 3 · <b>Cómo se juega</b></div><div class="steps"><i class="ok"></i><i class="ok"></i><i class="cur"></i></div></div>
+<div class="pad" style="padding-top:8px"><div class="q" style="margin-top:16px">Formato</div><div class="selF"><span class="t">Stableford</span><a>Cambiar</a></div><div class="qx"><div class="q">Puntos por hoyo</div><span class="vex"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>Ver ejemplo</span></div>
+<div class="fr"><div class="rad on"></div><div><div class="t" style="font-weight:600">Oficiales</div><div class="d">Bogey 1 · Par 2 · Birdie 3 · Eagle 4</div></div></div>
+<div class="fr"><div class="rad"></div><div><div class="t">Propios</div><div class="d">Defines cuánto vale cada resultado</div></div></div>
+<div class="q">Juegan</div><div class="seg2"><div class="on">Individual</div><div class="">Por categorías</div></div>
+<div class="q">Hándicap</div><div class="seg2"><div class="">Gross</div><div class="on">Neto</div></div></div>
+<div class="foot" style="margin-top:24px"><div class="btn pri">Crear torneo</div></div><div class="scrim"></div><div class="sheet"><div class="grab"></div>
+<div style="display:flex;justify-content:space-between;align-items:flex-start"><div><div class="b16" style="font-size:20px;font-weight:600">Así lo verán los jugadores</div><div class="s14" style="margin-top:2px">Stableford · Neto · puntos oficiales</div></div><span class="tag">ejemplo</span></div>
+<div style="margin-top:16px;border:1px solid var(--line);border-radius:12px;padding:14px;background:var(--bg)"><div class="lr"><span class="p">1</span><span>Jugador 4</span><span class="v">21 pts</span></div><div class="lr"><span class="p">2</span><span>Jugador 7</span><span class="v">19 pts</span></div><div class="lr"><span class="p">3</span><span>Jugador 2</span><span class="v">18 pts</span></div><div class="lr"><span class="p">4</span><span>Jugador 11</span><span class="v">18 pts</span></div><div class="lr"><span class="p">5</span><span>Jugador 9</span><span class="v">16 pts</span></div><div class="lr"><span class="p">6</span><span>Jugador 3</span><span class="v">15 pts</span></div>
+<div class="s14" style="margin-top:8px;font-size:13px">Gana el que suma más puntos. Empate: últimos 9, 6, 3 y 1.</div></div>
+<div class="btn pri" style="margin-top:16px">Listo</div></div></div></div></div>
+</div></body></html>

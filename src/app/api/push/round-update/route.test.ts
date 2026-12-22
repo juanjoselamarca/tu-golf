@@ -6,8 +6,10 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { NextRequest } from 'next/server'
 
 const getUser = vi.fn()
+/** `is_ronda_manager` asked with the caller's client. */
+const rpc = vi.fn()
 vi.mock('@/utils/supabase/server', () => ({
-  createClient: vi.fn(async () => ({ auth: { getUser } })),
+  createClient: vi.fn(async () => ({ auth: { getUser }, rpc })),
 }))
 vi.mock('@/lib/supabaseAdmin', () => ({ createAdminClient: () => ({}) }))
 
@@ -31,6 +33,21 @@ vi.mock('@/lib/rate-limit', async (importOriginal) => ({
   checkRateLimit: (...a: unknown[]) => checkRateLimit(...a),
 }))
 
+const avanzarLlaveTrasCerrarTarjeta = vi.fn()
+vi.mock('@/lib/data/tournaments/llave-reconciliar', () => ({
+  avanzarLlaveTrasCerrarTarjeta: (...a: unknown[]) => avanzarLlaveTrasCerrarTarjeta(...a),
+}))
+
+const afterTasks: Array<() => unknown> = []
+vi.mock('next/server', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('next/server')>()),
+  after: (task: () => unknown) => { afterTasks.push(task) },
+}))
+/** Corre lo que la ruta dejó para después de responder. */
+async function correrAfter() {
+  for (const task of afterTasks.splice(0)) await task()
+}
+
 import { POST } from './route'
 
 const CODIGO = 'ABC123'
@@ -39,8 +56,9 @@ const STRANGER = '22222222-2222-4222-8222-222222222222'
 const JUGADOR_ID = '33333333-3333-4333-8333-333333333333'
 
 const ACCESS = {
+  rondaId: 'r1',
   estado: 'en_curso',
-  participants: { creadorId: SCORER, adminUserId: null, playerUserIds: [], playerIds: [JUGADOR_ID] },
+  participants: { creadorId: SCORER, adminUserId: null, playerUserIds: [], playerIds: [JUGADOR_ID], teamScorerUserIds: [] },
 }
 const SNAPSHOT = { ...ACCESS, codigo: CODIGO, courseName: 'Los Leones', holes: 18, players: [] }
 
@@ -59,7 +77,57 @@ beforeEach(() => {
   checkRateLimit.mockReturnValue({ allowed: true, remaining: 10, resetAt: Date.now() + 60_000 })
   loadRoundAccess.mockResolvedValue(ACCESS)
   loadRoundForPush.mockResolvedValue(SNAPSHOT)
+  rpc.mockResolvedValue({ data: false, error: null, status: 200 })
   pushRoundUpdate.mockResolvedValue({ status: 'sent', sent: 1, failed: 0, transientFailed: 0, cleaned: 0, finished: false })
+  avanzarLlaveTrasCerrarTarjeta.mockReset().mockResolvedValue(undefined)
+  afterTasks.length = 0
+})
+
+describe('llave de match play al cerrar la tarjeta', () => {
+  const cerrada = () => {
+    getUser.mockResolvedValue({ data: { user: { id: SCORER } } })
+    loadRoundAccess.mockResolvedValue({ ...ACCESS, estado: 'finalizada' })
+    loadRoundForPush.mockResolvedValue({ ...SNAPSHOT, formato: 'match_play' })
+  }
+
+  it('primero el aviso y la respuesta; la llave avanza después de responder (after), con la tarjeta', async () => {
+    cerrada()
+    const orden: string[] = []
+    pushRoundUpdate.mockImplementation(async () => { orden.push('aviso'); return { status: 'sent', sent: 1, failed: 0, transientFailed: 0, cleaned: 0, finished: true } })
+    avanzarLlaveTrasCerrarTarjeta.mockImplementation(async () => { orden.push('llave') })
+    const res = await post({ codigo: CODIGO })
+    orden.push('respuesta')
+    expect(res.status).toBe(200)
+    expect(avanzarLlaveTrasCerrarTarjeta).not.toHaveBeenCalled()
+    await correrAfter()
+    expect(orden).toEqual(['aviso', 'respuesta', 'llave'])
+    expect(avanzarLlaveTrasCerrarTarjeta).toHaveBeenCalledWith({}, { rondaId: 'r1', formato: 'match_play', estado: 'finalizada' })
+  })
+
+  it('una llave que tarda o falla no frena ni cambia el aviso', async () => {
+    cerrada()
+    avanzarLlaveTrasCerrarTarjeta.mockImplementation(() => new Promise(() => {}))
+    const res = await post({ codigo: CODIGO })
+    expect(res.status).toBe(200)
+    expect(pushRoundUpdate).toHaveBeenCalled()
+    avanzarLlaveTrasCerrarTarjeta.mockRejectedValue(new Error('red'))
+    expect((await post({ codigo: CODIGO })).status).toBe(200)
+  })
+
+  it('un aviso que falla no salta la llave', async () => {
+    cerrada()
+    pushRoundUpdate.mockRejectedValue(new Error('push'))
+    expect((await post({ codigo: CODIGO })).status).toBe(500)
+    await correrAfter()
+    expect(avanzarLlaveTrasCerrarTarjeta).toHaveBeenCalledTimes(1)
+  })
+
+  it('quien no participa no la dispara', async () => {
+    getUser.mockResolvedValue({ data: { user: { id: STRANGER } } })
+    await post({ codigo: CODIGO })
+    await correrAfter()
+    expect(avanzarLlaveTrasCerrarTarjeta).not.toHaveBeenCalled()
+  })
 })
 
 describe('presupuesto por ronda — sólo lo gasta quien participa (M2)', () => {
@@ -160,6 +228,14 @@ describe('entradas', () => {
     expect(res.status).toBe(404)
     expect(roundBucketCalls()).toHaveLength(0)
   })
+
+  it('la lectura de la ronda falla → 500 reportado, no un 404 silencioso', async () => {
+    getUser.mockResolvedValue({ data: { user: { id: SCORER } } })
+    loadRoundAccess.mockRejectedValue(new Error('loadRoundAccess: 42703 column does not exist'))
+    const res = await post({ codigo: CODIGO })
+    expect(res.status).toBe(500)
+    expect(roundBucketCalls()).toHaveLength(0)
+  })
 })
 
 describe('ronda en curso sin puntajes (primer aviso con el primer puntaje, 23-oct-2026)', () => {
@@ -169,5 +245,62 @@ describe('ronda en curso sin puntajes (primer aviso con el primer puntaje, 23-oc
     const res = await post({ codigo: CODIGO })
     expect(res.status).toBe(200)
     await expect(res.json()).resolves.toMatchObject({ skipped: 'sin_puntajes', sent: 0, finished: false })
+  })
+})
+
+describe('un celular por equipo: el anotador de un equipo no es jugador de la ronda', () => {
+  const ANOTADOR = '44444444-4444-4444-8444-444444444444'
+  const CON_ANOTADOR = { ...ACCESS, participants: { ...ACCESS.participants, teamScorerUserIds: [ANOTADOR] } }
+
+  it('quien anota un equipo puede avisar a los seguidores', async () => {
+    loadRoundAccess.mockResolvedValue(CON_ANOTADOR)
+    getUser.mockResolvedValue({ data: { user: { id: ANOTADOR } } })
+    const res = await post({ codigo: CODIGO })
+    expect(res.status).toBe(200)
+    expect(pushRoundUpdate).toHaveBeenCalledTimes(1)
+  })
+
+  it('una cuenta que no anota nada sigue recibiendo 403', async () => {
+    loadRoundAccess.mockResolvedValue(CON_ANOTADOR)
+    getUser.mockResolvedValue({ data: { user: { id: STRANGER } } })
+    const res = await post({ codigo: CODIGO })
+    expect(res.status).toBe(403)
+    expect(pushRoundUpdate).not.toHaveBeenCalled()
+  })
+})
+
+describe('a tournament admin with play.run (is_ronda_manager)', () => {
+  it('may notify the followers of a card it scores without being a participant', async () => {
+    getUser.mockResolvedValue({ data: { user: { id: STRANGER } } })
+    rpc.mockResolvedValue({ data: true, error: null, status: 200 })
+    const res = await post({ codigo: CODIGO })
+    expect(res.status).toBe(200)
+    expect(rpc).toHaveBeenCalledWith('is_ronda_manager', { p_ronda_id: 'r1' })
+    expect(pushRoundUpdate).toHaveBeenCalledTimes(1)
+  })
+
+  it('a base without the migration keeps the 403', async () => {
+    getUser.mockResolvedValue({ data: { user: { id: STRANGER } } })
+    rpc.mockResolvedValue({ data: null, error: { code: 'PGRST202' }, status: 404 })
+    const res = await post({ codigo: CODIGO })
+    expect(res.status).toBe(403)
+    expect(pushRoundUpdate).not.toHaveBeenCalled()
+  })
+
+  it('unable to ask the base (network, expired session) → 500, never a silent 403 or a push', async () => {
+    getUser.mockResolvedValue({ data: { user: { id: STRANGER } } })
+    for (const answer of [{ error: { code: '' }, status: 0 }, { error: { code: 'PGRST301' }, status: 401 }]) {
+      rpc.mockResolvedValue({ data: null, ...answer })
+      expect((await post({ codigo: CODIGO })).status).toBe(500)
+    }
+    expect(pushRoundUpdate).not.toHaveBeenCalled()
+  })
+
+  it('a participant or a guest never asks', async () => {
+    getUser.mockResolvedValue({ data: { user: { id: SCORER } } })
+    expect((await post({ codigo: CODIGO })).status).toBe(200)
+    getUser.mockResolvedValue({ data: { user: null } })
+    expect((await post({ codigo: CODIGO, jugadorId: JUGADOR_ID })).status).toBe(200)
+    expect(rpc).not.toHaveBeenCalled()
   })
 })

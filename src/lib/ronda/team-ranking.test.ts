@@ -192,6 +192,8 @@ describe('rankTeams', () => {
       equipos: [{ ...baseEquipos[1], handicap_equipo: 6 }],
     })
     expect(rows[0].score).toBe(45 - 3)
+    // En neto, el gross viaja aparte para rotularlo bajo el neto (cuadro ganador).
+    expect(rows[0].diffGross).toBe(rows[0].diff + 3)
   })
 
   // Un 9h que parte en el 10 juega los hoyos 10-18: antes el ranking miraba 1-9 y daba 0 jugados.
@@ -204,5 +206,38 @@ describe('rankTeams', () => {
     })
     expect(rows[0].score).toBe(45)
     expect(rows[0].diff).toBe(9)
+  })
+})
+
+describe('rankTeams — equipos de club (scramble rápido)', () => {
+  it('no nombra integrantes de un equipo de club (el creador va en el primero solo por la tarjeta)', () => {
+    const equipos: Equipo[] = [
+      { ...baseEquipos[0], nombre: 'Los Tigres', handicap_equipo: 8, handicap_equipo_juego: 8, handicap_origen: 'club', jugadorIds: ['j1'] },
+      { ...baseEquipos[1], nombre: 'Los Pumas', handicap_equipo: 12, handicap_equipo_juego: 12, handicap_origen: 'club', jugadorIds: [] },
+    ]
+    const rows = rankTeams({ ...baseInput, formato: 'scramble', modo: 'neto', equipos })
+    expect(rows.map(r => [r.nombre, r.jugadores])).toEqual([['Los Tigres', []], ['Los Pumas', []]])
+  })
+
+  it('un equipo con jugadores sigue nombrando a los suyos', () => {
+    const rows = rankTeams({ ...baseInput, formato: 'scramble', modo: 'gross' })
+    expect(rows.find(r => r.nombre === 'Team A')?.jugadores).toEqual(['Ana', 'Diego'])
+  })
+})
+
+// Plan 2026-11-28-hcp-equipo-de-club-despues: el equipo de club sin su hándicap en neto viaja marcado a la imagen
+// y al cuadro ganador, que lo rotulan «Sin HCP · gross» / «gross» (el motor juega el hándicap ausente como 0).
+describe('rankTeams — equipo de club sin hándicap', () => {
+  const club = (id: string, nombre: string, handicap: number | null, golpes: number) => ({
+    id, nombre, jugadorIds: [], handicap_equipo: handicap, handicap_equipo_juego: handicap, handicap_origen: 'club' as const,
+    scores: Object.fromEntries(Array.from({ length: 9 }, (_, i) => [i + 1, golpes])),
+  })
+  it('neto: marca solo al que le falta', () => {
+    const rows = rankTeams({ ...baseInput, formato: 'scramble', modo: 'neto', equipos: [club('a', 'Ross', null, 4), club('b', 'Lamarca', 6, 4)] })
+    expect(Object.fromEntries(rows.map(r => [r.nombre, r.sinHandicap]))).toEqual({ Ross: true, Lamarca: false })
+  })
+  it('gross: nadie va marcado (no hay neto que rotular)', () => {
+    const rows = rankTeams({ ...baseInput, formato: 'scramble', modo: 'gross', equipos: [club('a', 'Ross', null, 4), club('b', 'Lamarca', 6, 4)] })
+    expect(rows.every(r => r.sinHandicap === false)).toBe(true)
   })
 })

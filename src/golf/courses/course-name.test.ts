@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { normalizeCourseName, canonicalOrdered, courseGenderMarker } from './course-name'
+import { normalizeCourseName, canonicalOrdered, courseGenderMarker, formaDelClub, SEPARADOR_DE_RECORRIDO_RE } from './course-name'
 
 describe('normalizeCourseName — canónica para matching', () => {
   it('quita acentos y baja a minúsculas', () => {
@@ -80,5 +80,21 @@ describe('courseGenderMarker — extrae género de un nombre de catálogo', () =
   })
   it('sin marcador → null', () => {
     expect(courseGenderMarker('Club de Golf Chicureo')).toBeNull()
+  })
+})
+
+describe('formaDelClub y separador de recorrido', () => {
+  it('quita tipo de club al inicio y al final, conserva artículos y números', () => {
+    expect(formaDelClub('C.G. 7 Rios')).toBe('7 rios')
+    expect(formaDelClub('Los Ríos')).toBe('los rios')
+    expect(formaDelClub('Club de Golf Los Leones (VARONES)')).toBe('los leones')
+    expect(formaDelClub('Iquique C.C.')).toBe('iquique')
+    expect(formaDelClub('C.G.P. El Principal')).toBe('el principal')
+  })
+
+  it('el separador de recorrido corta en " - ", " – ", " — ", " ~ " y " / ", nunca dentro de una palabra', () => {
+    expect('a — b'.split(SEPARADOR_DE_RECORRIDO_RE)).toEqual(['a', 'b'])
+    expect('a / b'.split(SEPARADOR_DE_RECORRIDO_RE)).toEqual(['a', 'b'])
+    expect('Sur-Este'.split(SEPARADOR_DE_RECORRIDO_RE)).toEqual(['Sur-Este'])
   })
 })

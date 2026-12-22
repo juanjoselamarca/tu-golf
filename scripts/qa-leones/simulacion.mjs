@@ -97,7 +97,7 @@ async function login(page) {
   await page.waitForURL(u => !u.pathname.startsWith('/login'), { timeout: 45_000 })
 }
 
-/** Lleva al jugador al delta pedido tocando +/- (con la doble confirmación anti-toque si aparece). */
+/** Lleva al jugador al delta pedido tocando +/-. */
 async function anotar(page, nombre, delta) {
   if (delta === 0) return
   const card = page.locator('div', { has: page.getByText(nombre, { exact: true }) }).filter({ has: page.locator('button') }).last()
@@ -106,10 +106,6 @@ async function anotar(page, nombre, delta) {
   for (let i = 0; i < Math.abs(delta); i++) {
     await boton2.click()
     await page.waitForTimeout(120)
-    if (await card.getByText('Toca otra vez para cambiar el score').count()) {
-      await boton2.click()
-      await page.waitForTimeout(120)
-    }
   }
 }
 
@@ -164,7 +160,7 @@ async function main() {
     // Estrés: corrección de un score ya ingresado (B en el 5: +1 de más y lo vuelve).
     if (h === 5) {
       await anotar(marcador, 'QA_LEONES_B', 1)
-      await marcador.waitForTimeout(3500) // sale de la ventana de edición libre → exige reconfirmar
+      await marcador.waitForTimeout(3500) // el +1 alcanza a guardarse antes de corregirlo
       await anotar(marcador, 'QA_LEONES_B', -1)
     }
     const tGuardado = Date.now()

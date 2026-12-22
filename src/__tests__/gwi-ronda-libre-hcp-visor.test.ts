@@ -33,7 +33,7 @@ vi.mock('@/utils/supabase/server', () => ({
     auth: { getUser: async () => ({ data: { user: visor }, error: null }) },
   }),
 }))
-vi.mock('@/lib/data/course-holes', () => ({ fetchHoyosDeLaRonda: async () => HOYOS_LEONES }))
+vi.mock('@/lib/data/course-holes', () => ({ fetchHoyosDeLaRondaLibre: async () => HOYOS_LEONES }))
 vi.mock('@/lib/data/ronda-libre', () => ({
   courseHandicapsDeRonda: async () => ({ courseHcpMap: { A: 21, B: 8 }, indexByJugador: { A: 18, B: 7 } }),
 }))

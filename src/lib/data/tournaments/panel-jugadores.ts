@@ -9,10 +9,21 @@ import { listInscritosDelPanel } from './players'
 
 const TORNEO_DEL_PANEL_SELECT = '*, courses(id, nombre, ciudad, slope_rating, course_rating, par_total)'
 
-/** Torneo por slug con su cancha, o null si no existe. */
+/**
+ * Torneo por slug con su cancha, o null si no existe. Una lectura fallida LANZA: con `.single()` y el error descartado,
+ * un timeout devolvía null y la página echaba al dueño a /dashboard como si el torneo no existiera.
+ */
 export async function fetchTorneoDelPanel<T>(supabase: SupabaseClient, slug: string): Promise<T | null> {
-  const { data } = await supabase.from('tournaments').select(TORNEO_DEL_PANEL_SELECT).eq('slug', slug).single()
+  const { data, error } = await supabase.from('tournaments').select(TORNEO_DEL_PANEL_SELECT).eq('slug', slug).maybeSingle()
+  if (error) throw new Error(error.message)
   return (data as T | null) ?? null
+}
+
+/** Solo el id del torneo del slug (la puerta del scoring no necesita más). null si no existe; LANZA si la lectura falla. */
+export async function fetchIdDelTorneoDelPanel(supabase: SupabaseClient, slug: string): Promise<string | null> {
+  const { data, error } = await supabase.from('tournaments').select('id').eq('slug', slug).maybeSingle()
+  if (error) throw new Error(error.message)
+  return (data as { id: string } | null)?.id ?? null
 }
 
 /** Inscritos y categorías del torneo. Lanza si alguna consulta falla (no se muestra un panel vacío falso). */
@@ -22,7 +33,7 @@ export async function fetchInscritosYCategorias<P, C>(
 ): Promise<{ players: P[]; categories: C[] }> {
   const [players, { data: categories, error }] = await Promise.all([
     listInscritosDelPanel<P>(supabase, tournamentId),
-    supabase.from('categories').select('id, name, handicap_min, handicap_max').eq('tournament_id', tournamentId),
+    supabase.from('categories').select('id, name, handicap_min, handicap_max, default_tee_color, gender').eq('tournament_id', tournamentId),
   ])
   if (error) throw new Error(error.message)
   return { players, categories: (categories ?? []) as unknown as C[] }

@@ -1,5 +1,6 @@
 'use client'
 
+import { tablaStablefordDeLaFilaHistorica } from '@/golf/formats/tabla-stableford'
 import { useState } from 'react'
 import { useParams } from 'next/navigation'
 import Link from 'next/link'
@@ -99,7 +100,7 @@ export default function HistorialDetallePage() {
   /* ─── Render ────────────────────────────────────────── */
   return (
     <div style={{
-      minHeight: '100vh', background: 'var(--bg)',
+      flex: '1 0 auto', background: 'var(--bg)',
       padding: '0 0 40px',
     }}>
       {/* Header */}
@@ -166,6 +167,7 @@ export default function HistorialDetallePage() {
             courseHandicap={0}
             modo="gross"
             formato={(round.formato_juego as ScorecardProps['formato']) ?? 'stroke_play'}
+            tablaStableford={tablaStablefordDeLaFilaHistorica(round)}
             playerName={playerName || undefined}
             courseName={round.course_name}
             date={dateStr}

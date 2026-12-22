@@ -25,6 +25,11 @@ import { isImpossibleScore, INDEX_WINDOW_COLUMNS, type IndexWindowRound } from '
 import { diferencialRecalculado } from '@/lib/data/recompute-tee-rounds'
 import { correctedTees } from './dedup-canchas-helpers'
 
+// DEROGADO (1-dic-2026, «FedeGolf manda»): este script redirige fichas fedegolf a la manual, al revés de la regla
+// vigente y de la migración 20261202100000_fedegolf_manda_canonicidad (la base lo rechaza con el CHECK
+// courses_fedegolf_no_se_redirige). Se aborta antes de leer o escribir nada.
+if (process.argv.length > 0) throw new Error('dedup-canchas: derogado por «FedeGolf manda» (migración 20261202100000). Ver src/golf/courses/course-dedup.ts.')
+
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL
 const key = process.env.SUPABASE_SERVICE_ROLE_KEY
 if (!url || !key) { console.error('Faltan NEXT_PUBLIC_SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY'); process.exit(1) }

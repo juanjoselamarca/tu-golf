@@ -24,16 +24,21 @@ import { captureError } from '@/lib/error-tracking'
 import { fechaHoyChile, sumarDias } from '@/golf/tournament-live-status'
 import { modoDeJuego } from '@/golf/core/rules'
 import { isSharedBallFormat, resolveFormatoJuego } from '@/golf/formats'
-import { hcpPctDelTorneo } from '@/golf/core/playing-handicap'
-import { parDeLaRondaDelTorneo } from '@/golf/core/course-handicap'
-import { esModoHcpWhs, type PlayerForCourseHcp } from '@/golf/core/compute-player-course-hcp'
-import type { LegacyHcpContext } from '@/golf/leaderboard/types'
+import type { PlayerForCourseHcp } from '@/golf/core/compute-player-course-hcp'
 import { leerHandicapDeEquipo } from '@/lib/draft/team-config-legacy'
 import { formatoDeLaTarjetaDelGrupo } from '@/golf/ronda-libre/formato-tarjeta-de-grupo'
-import { filaDeHandicapDeTorneo } from '@/golf/ronda-libre/handicap-tarjeta-de-torneo'
-import { TORNEO_SIN_EMPEZAR_STATUSES, torneoAceptaScores, torneoSinEmpezar } from '@/golf/tournament-status'
-import { fetchCourseHoles, fetchLegacyHcpContext, type Client } from './leaderboard'
+import { esHandicapDelComiteValido } from '@/golf/ronda-libre/equipos-de-club'
+import { escalaDelHcpVisible } from '@/golf/torneo/hcp-visible-del-torneo'
 import {
+  anotacionDeLaTarjeta,
+  filaDeLaTarjetaDelInscrito,
+  rondaDeLaTarjetaDelGrupo,
+  type TorneoDeLaTarjeta,
+} from '@/golf/torneo/tarjeta-del-grupo'
+import type { ContextoTeesDelTorneo } from '@/golf/ronda-libre/tee-de-la-tarjeta-de-torneo'
+import { TORNEO_SIN_EMPEZAR_STATUSES, torneoAceptaScores, torneoSinEmpezar } from '@/golf/tournament-status'
+import {
+  handicapsDeEquipoDelComite,
   handicapsDeEquipoDelGrupo,
   isProducerTeamFormat,
 } from './teamRounds'
@@ -57,6 +62,8 @@ export interface StartPlayer extends PlayerForCourseHcp {
   user_id: string | null
   player_name: string | null
   status: string
+  /** En una copa por equipos, su equipo (`motivoEquiposDeLaCopa`). */
+  category_id?: string | null
   profiles: { name: string; indice: number | null } | null
 }
 
@@ -64,44 +71,24 @@ export interface StartPlayer extends PlayerForCourseHcp {
 // (`filaDeHandicapDeTorneo`). Se re-exporta `handicapDeLaTarjeta` para no romper los imports existentes.
 export { handicapDeLaTarjeta } from '@/golf/ronda-libre/handicap-tarjeta-de-torneo'
 
-/**
- * WHS: el aprobado inscrito sin índice (no lo tenía al inscribirse) y que HOY sí lo
- * tiene en su perfil queda con ese índice en `players.handicap_at_registration` (lo
- * que la inscripción habría guardado), para que tarjeta, equipo y leaderboard
- * puntúen con el mismo número. Sin esto la tarjeta y el equipo jugarían con 0.
- * Muta `players` en memoria con lo que quedó en la base. Devuelve false si una escritura
- * falla o si otro (el organizador desde otra pestaña) ya lo llenó entre la lectura y acá:
- * el reintento lee el valor nuevo, en vez de armar la tarjeta con uno que la base no tiene.
- */
-export async function completarIndicesInscritos(
-  svc: SupabaseClient,
-  hcpCalcMode: string | null | undefined,
-  players: StartPlayer[],
-): Promise<boolean> {
-  if (!esModoHcpWhs(hcpCalcMode)) return true
-  for (const p of players) {
-    const indice = p.profiles?.indice
-    if (p.handicap_at_registration != null || indice == null) continue
-    const { data, error } = await svc
-      .from('players')
-      .update({ handicap_at_registration: indice })
-      .eq('id', p.id)
-      .is('handicap_at_registration', null)
-      .select('handicap_at_registration')
-    if (error) {
-      void captureError(error, { context: 'start-tournament.completar-indice', level: 'error', meta: { playerId: p.id } })
-      return false
-    }
-    const guardado = (data as Array<{ handicap_at_registration: number | null }> | null)?.[0]?.handicap_at_registration
-    if (guardado == null) return false
-    p.handicap_at_registration = guardado
-  }
-  return true
-}
+// Hándicaps al iniciar (índice que faltaba, contexto del equipo, relectura): viven en hcp-al-iniciar.ts.
+export {
+  completarIndicesInscritos,
+  ERROR_COMITE_CAMBIO_AL_INICIAR,
+  ERROR_HANDICAP_CAMBIO_AL_INICIAR,
+  ERROR_TARJETA_CON_OTRO_HCP_PCT,
+  ERROR_RELEER_RONDA_AL_INICIAR,
+  gruposDelComiteCambiaron,
+  rondaDeSalidaCambioAlIniciar,
+  fetchContextoHcpDeEquipos,
+  handicapsCambiaronAlIniciar,
+  type ContextoHcpDeEquipos,
+} from './hcp-al-iniciar'
+import type { ContextoHcpDeEquipos } from './hcp-al-iniciar'
 
 /** Columnas de `players` que lee el inicio del torneo. */
 export const START_PLAYER_SELECT =
-  'id, user_id, player_name, handicap_at_registration, status, tee_id, genero, ' +
+  'id, user_id, player_name, handicap_at_registration, status, tee_id, genero, category_id, ' +
   'profiles(name, indice), categories(default_tee_color, gender)'
 
 export interface StartGroup {
@@ -110,6 +97,12 @@ export interface StartGroup {
   ronda_libre_id: string | null
   /** `jugador_ronda_id`: su fila en la tarjeta del grupo, si el grupo ya se armó. */
   players: Array<{ id: string; player_id: string; jugador_ronda_id?: string | null }>
+  /** Hándicap del equipo escrito por el comité (scramble/foursome), o null: se calcula. */
+  handicap_comite?: number | null
+  /** Quién anota la tarjeta del grupo, o null: cada jugador anota su fila. */
+  anotador_user_id?: string | null
+  /** Su hora de salida: el anotador sale con el grupo (`motivoAnotadores`). */
+  tee_time?: string | null
 }
 
 /** Lo que la ronda 1 necesita de la tarjeta compartida (sale de `fetchRoundPlayConfig`). */
@@ -122,9 +115,10 @@ export interface StartRoundConfig {
 export interface StartTournamentInfo {
   format: string | null
   formato_juego?: string | null
-  modo_juego?: string | null
-  /** `tournaments.hcp_pct`: la tarjeta del grupo hereda el % EFECTIVO (`hcpPctDelTorneo`). */
-  hcp_pct?: number | null
+  /** Obligatorio (`TorneoDeLaTarjeta`): sin él la tarjeta de un torneo gross puntuaría con el % del neto. */
+  modo_juego: string | null
+  /** `tournaments.hcp_pct`: la tarjeta del grupo hereda el % EFECTIVO (`hcpPctDelTorneo`). Obligatorio: sin él, 100 % en silencio. */
+  hcp_pct: number | null
   tees: string | null
   course_name: string | null
   courses: { nombre?: string } | null
@@ -132,19 +126,8 @@ export interface StartTournamentInfo {
   team_config?: unknown
   /** `tournaments.hcp_calc_mode`: decide qué número lleva la fila de la tarjeta (`filaDeHandicapDeTorneo`). */
   hcp_calc_mode?: string | null
-}
-
-/**
- * Lo que el handicap de equipo necesita de la ronda 1, leído UNA vez por inicio
- * (`fetchContextoHcpDeEquipos`): el contexto del gate WHS (modo, tees, ratings)
- * y el par de la ronda. Es el mismo que usa el board para el handicap
- * individual: el equipo y sus jugadores se miden contra la misma cancha.
- */
-export interface ContextoHcpDeEquipos {
-  ctx: LegacyHcpContext
-  parTotal: number
-  /** Par de una ronda de 18 en la misma cancha: mide el handicap completo. */
-  parDe18Hoyos: number
+  /** `tournaments.hoyo_inicio` (1 o 10). Obligatorio: un SELECT que lo omita mediría un 9 por el 10 como por el 1. */
+  hoyo_inicio: number | null
 }
 
 const UNIQUE_VIOLATION = '23505'
@@ -153,32 +136,6 @@ const UNIQUE_VIOLATION = '23505'
 export const ERROR_OTRO_INICIO = 'El torneo se está iniciando en otra sesión. Espera unos segundos y recarga.'
 /** Reintentos si el código aleatorio de la ronda ya existe (`rondas_libres_codigo_key`). */
 export const CODIGO_INTENTOS = 3
-
-/**
- * Contexto del handicap de equipo para la ronda 1, o null si el formato no
- * tiene handicap de equipo (best ball y formatos individuales). Lanza si la
- * base falla (`fetchLegacyHcpContext`): sin ratings el handicap del equipo
- * saldría del índice crudo; la ruta responde error y reintentar es seguro.
- */
-export async function fetchContextoHcpDeEquipos(
-  svc: SupabaseClient,
-  tournament: StartTournamentInfo & { id: string },
-  ronda1: StartRoundConfig,
-): Promise<ContextoHcpDeEquipos | null> {
-  if (!isSharedBallFormat(resolveFormatoJuego(tournament))) return null
-  // El cast es sólo de tipos (mismo patrón que tvBoard): los helpers del board
-  // están tipados contra el cliente de servidor; la query es la misma.
-  const client = svc as unknown as Client
-  const [ctx, hoyos] = await Promise.all([
-    fetchLegacyHcpContext(client, tournament.id),
-    ronda1.courseId ? fetchCourseHoles(client, ronda1.courseId) : Promise.resolve([]),
-  ])
-  return {
-    ctx,
-    parTotal: parDeLaRondaDelTorneo(hoyos, ronda1.holeCount, ctx.course?.par_total),
-    parDe18Hoyos: parDeLaRondaDelTorneo(hoyos, 18, ctx.course?.par_total),
-  }
-}
 
 /** Grupos con jugadores que todavía no tienen su tarjeta completa (sin ronda o con alguien fuera). */
 export function gruposSinTarjeta(groups: StartGroup[]): StartGroup[] {
@@ -192,13 +149,18 @@ export async function fetchStartGroups(
 ): Promise<{ groups: StartGroup[]; error: unknown }> {
   const { data, error } = await svc
     .from('tournament_groups')
-    .select('id, name, ronda_libre_id, tournament_group_players(id, player_id, jugador_ronda_id)')
+    .select('id, name, tee_time, ronda_libre_id, handicap_comite, anotador_user_id, tournament_group_players(id, player_id, jugador_ronda_id)')
     .eq('tournament_id', tournamentId)
+    // El orden del panel (orden-de-grupos.ts): `sort_order` puede repetirse, el id desempata.
     .order('sort_order', { ascending: true })
+    .order('id', { ascending: true })
   const groups: StartGroup[] = ((data ?? []) as Array<Record<string, unknown>>).map((g) => ({
     id: g.id as string,
     name: g.name as string,
     ronda_libre_id: g.ronda_libre_id as string | null,
+    handicap_comite: (g.handicap_comite as number | null) ?? null,
+    anotador_user_id: (g.anotador_user_id as string | null) ?? null,
+    tee_time: (g.tee_time as string | null) ?? null,
     players: (g.tournament_group_players as StartGroup['players']) || [],
   }))
   return { groups, error }
@@ -236,42 +198,27 @@ export function nuevoCodigo(): string {
   return 'T' + Math.random().toString(36).substring(2, 8).toUpperCase()
 }
 
-/** Lo que la tarjeta compartida de un grupo hereda del torneo (`rondas_libres`, sin código ni creador). */
-export interface TarjetaDeGrupo {
-  course_id: string | null
-  course_name: string
-  tees: string
-  holes: number
-  fecha: string
-  formato_juego: string
-  modo_juego: string
-  hcp_pct: number
-}
-
 /**
- * La tarjeta de un grupo de `jugadoresDelGrupo` jugadores, tal como la arma el inicio. Fuente única: la usan
- * `materializeGroupScorecard` y el grupo nuevo con el torneo en juego (#814 · PR4, `crearGrupoEnJuego`), para
- * que un grupo creado después juegue exactamente lo mismo que los del inicio.
+ * La tarjeta de un grupo de `jugadoresDelGrupo` jugadores, tal como la arma el inicio (`rondas_libres`, sin código,
+ * creador, anotador ni estado). Fuente única: la usan `materializeGroupScorecard` y el grupo nuevo con el torneo en
+ * juego (#814 · PR4, `crearGrupoEnJuego`), para que un grupo creado después juegue lo mismo que los del inicio.
  */
 export function tarjetaDeGrupoDeTorneo(
-  t: StartTournamentInfo,
+  t: StartTournamentInfo & Pick<TorneoDeLaTarjeta, 'stableford_points'>,
   ronda1: StartRoundConfig,
   jugadoresDelGrupo: number,
   ahora: Date = new Date(),
-): TarjetaDeGrupo {
+) {
   return {
-    course_id: ronda1.courseId,
+    // Cancha, tee, hoyos, salida, % y puntos propios (fuente única con el panel: el HCP de juego que muestra Grupos).
+    ...rondaDeLaTarjetaDelGrupo(t, ronda1),
     course_name: t.courses?.nombre || t.course_name || 'Cancha',
-    tees: t.tees || 'blanco',
-    holes: ronda1.holeCount,
     // Sin fecha: el día de Chile (no el UTC, que de noche ya es mañana).
     fecha: ronda1.date || fechaHoyChile(ahora),
     // La tarjeta del grupo juega lo mismo que el torneo: formato (fuente única, no la columna vieja `format`)
     // y modo. Antes no copiaba el modo y el scorer del grupo mostraba gross en un torneo neto (#510).
     formato_juego: formatoDeLaTarjetaDelGrupo(resolveFormatoJuego(t), jugadoresDelGrupo),
     modo_juego: modoDeJuego(t.modo_juego),
-    // Handicap de juego: el % con que puntúa la tarjeta (scramble/foursome y gross → 100).
-    hcp_pct: hcpPctDelTorneo(t),
   }
 }
 
@@ -336,46 +283,11 @@ export async function estadoAntesDeDeshacer(
   return torneoAceptaScores(status) ? 'en-juego' : 'otro-estado'
 }
 
-/** Copy cuando el organizador corrigió un hándicap mientras el torneo se iniciaba. */
-export const ERROR_HANDICAP_CAMBIO_AL_INICIAR =
-  'Un hándicap cambió mientras se iniciaba el torneo. Intenta iniciar de nuevo.'
-
 /**
- * Antes de poner el torneo en juego: ¿algún aprobado tiene hoy otro `handicap_at_registration`
- * que el que se usó para armar tarjetas y equipos? Si la corrección del hándicap
- * (`editarHandicapInscrito`) escribió entre la lectura del inicio y acá, sin tarjeta enlazada
- * todavía, la tarjeta y el equipo quedaron con el número viejo: el inicio falla y se reintenta.
- * 'error' si la relectura falla (tampoco se inicia a ciegas).
- */
-export async function handicapsCambiaronAlIniciar(
-  svc: SupabaseClient,
-  aprobados: StartPlayer[],
-): Promise<boolean | 'error'> {
-  if (aprobados.length === 0) return false
-  const { data, error } = await svc
-    .from('players')
-    .select('id, handicap_at_registration')
-    .in('id', aprobados.map((p) => p.id))
-  if (error || !data) {
-    void captureError(error ?? new Error('sin datos'), { context: 'start-tournament.releer-handicaps', level: 'error' })
-    return 'error'
-  }
-  const ahora = new Map(
-    (data as Array<{ id: string; handicap_at_registration: number | string | null }>).map((p) => [
-      p.id,
-      p.handicap_at_registration == null ? null : Number(p.handicap_at_registration),
-    ]),
-  )
-  return aprobados.some((p) => {
-    const antes = p.handicap_at_registration == null ? null : Number(p.handicap_at_registration)
-    return !ahora.has(p.id) || ahora.get(p.id) !== antes
-  })
-}
-
-/**
- * Pone el torneo en juego solo si sigue sin iniciar (compare-and-set, igual que
- * `publishDraft`). 'otro-gano' = otro inicio lo puso en juego primero (o cambió de
- * estado entretanto): lo armado aquí no se deshace.
+ * Pone el torneo en juego solo si sigue sin iniciar y con el mismo hándicap de juego (`usado`: % y modalidad con
+ * que se armaron las tarjetas) — compare-and-set, igual que `publishDraft`. 'otro-gano' = 0 filas: otro inicio lo
+ * puso en juego primero, cambió de estado, o (sigue sin iniciar) le cambiaron el % entretanto; quien llama lo distingue
+ * releyendo el estado.
  *
  * `fechas` (de `fechasAlIniciar`): si la fecha programada ya pasó, el torneo se corre
  * a hoy en el MISMO update que lo pone en juego (nunca queda in_progress con la fecha
@@ -384,14 +296,20 @@ export async function handicapsCambiaronAlIniciar(
 export async function ponerEnJuego(
   svc: SupabaseClient,
   tournamentId: string,
-  fechas: { date_start: string; date_end: string | null } | null = null,
+  fechas: { date_start: string; date_end: string | null } | null,
+  usado: { hcp_pct: number | null; modo_juego: string | null },
 ): Promise<'ok' | 'otro-gano' | 'error'> {
-  const { data, error } = await svc
+  // El hándicap de juego con el que se armaron las tarjetas va en el mismo compare-and-set: un «Editar torneo» que
+  // cambie el % o la modalidad DESPUÉS de la relectura (`rondaDeSalidaCambioAlIniciar`) y antes de este update deja 0
+  // filas, y el inicio no pone en juego un torneo cuyas tarjetas puntúan con otro %. `.is` para null (`.eq` no matchea).
+  let q = svc
     .from('tournaments')
     .update(fechas ? { status: 'in_progress', date_start: fechas.date_start, date_end: fechas.date_end } : { status: 'in_progress' })
     .eq('id', tournamentId)
     .in('status', [...TORNEO_SIN_EMPEZAR_STATUSES])
-    .select('id')
+  q = usado.hcp_pct == null ? q.is('hcp_pct', null) : q.eq('hcp_pct', usado.hcp_pct)
+  q = usado.modo_juego == null ? q.is('modo_juego', null) : q.eq('modo_juego', usado.modo_juego)
+  const { data, error } = await q.select('id')
   if (error) {
     void captureError(error, { context: 'start-tournament.set-status', level: 'error' })
     return 'error'
@@ -465,9 +383,14 @@ export async function materializeGroupScorecard(
     creatorId: string
     /** Obligatorio en scramble/foursome (`fetchContextoHcpDeEquipos`); sin él, el grupo no se arma. */
     hcpEquipos?: ContextoHcpDeEquipos | null
+    /**
+     * Tees de la cancha con su variante de género (`contextoTeesDelTorneo`): cada fila nace con el tee resuelto
+     * del inscrito (LB-24). Sin él la fila hereda el tee de la ronda (conducta previa).
+     */
+    teesDelTorneo?: ContextoTeesDelTorneo | null
   },
 ): Promise<GroupResult> {
-  const { tournament: t, group, players, ronda1, creatorId, hcpEquipos } = args
+  const { tournament: t, group, players, ronda1, creatorId, hcpEquipos, teesDelTorneo } = args
   const formato = resolveFormatoJuego(t)
   const teamFormat = isProducerTeamFormat(formato)
   const fallo = (context: string, err: unknown, deshecho = true): GroupResult => {
@@ -490,6 +413,7 @@ export async function materializeGroupScorecard(
         codigo: nuevoCodigo(),
         creador_id: creatorId,
         ...tarjetaDeGrupoDeTorneo(t, ronda1, group.players.length),
+        ...anotacionDeLaTarjeta(group.anotador_user_id),
         estado: 'en_curso',
       })
       .select('id')
@@ -519,7 +443,9 @@ export async function materializeGroupScorecard(
           ronda_id: rondaId,
           nombre: playerName(player),
           user_id: player.user_id || null,
-          ...filaDeHandicapDeTorneo(player, t.hcp_calc_mode, teamFormat),
+          // El tee del inscrito (asignado, de su categoría o el global, con su género: el mismo que usa el board) y su
+          // hándicap; fuente única con el panel.
+          ...filaDeLaTarjetaDelInscrito(player, t.hcp_calc_mode, teamFormat, teesDelTorneo),
           scores: {},
         })
         .select('id')
@@ -535,16 +461,33 @@ export async function materializeGroupScorecard(
       // Scramble/foursome: handicap completo (18 hoyos, el que se muestra) y de
       // juego (hoyos de la ronda, el que reparte golpes). Best ball: ambos null.
       let hcp: { completo: number | null; juego: number | null } = { completo: null, juego: null }
-      if (isSharedBallFormat(formato)) {
+      // Hándicap del comité, en la escala del HCP visible del torneo: el de 18 hoyos, convertido a los hoyos de la
+      // ronda con la dificultad de esa vuelta (`handicapsDeEquipoDelComite`, nunca la mitad); en una copa de 9 hoyos
+      // del LB Open, el de esos 9 tal cual. `motivoParaNoIniciar` ya lo validó; si igual llega fuera de rango, no se arma.
+      const delComite = isSharedBallFormat(formato) && group.handicap_comite != null
+      if (delComite) {
+        const { hoyos } = escalaDelHcpVisible({ hole_count: ronda1.holeCount, formato_juego: formato })
+        if (!esHandicapDelComiteValido(group.handicap_comite, hoyos)) {
+          return abortar('hcp-comite-invalido', new Error(`hándicap del comité fuera de rango en "${group.name}"`))
+        }
+        if (!hcpEquipos) return abortar('sin-contexto-hcp-equipo', new Error('falta el contexto del handicap de equipo'))
+        hcp = handicapsDeEquipoDelComite({
+          comite: group.handicap_comite as number,
+          formato,
+          members: members.map((m) => m.player),
+          handicap: leerHandicapDeEquipo(t.team_config),
+          contexto: hcpEquipos,
+        })
+        if (hcp.completo === null) {
+          return abortar('hcp-equipo-incalculable', new Error(`sin handicap de equipo para "${group.name}"`))
+        }
+      } else if (isSharedBallFormat(formato)) {
         if (!hcpEquipos) return abortar('sin-contexto-hcp-equipo', new Error('falta el contexto del handicap de equipo'))
         hcp = handicapsDeEquipoDelGrupo({
           formato,
           members: members.map((m) => m.player),
           handicap: leerHandicapDeEquipo(t.team_config),
-          ctx: hcpEquipos.ctx,
-          parTotal: hcpEquipos.parTotal,
-          holeCount: ronda1.holeCount,
-          parDe18Hoyos: hcpEquipos.parDe18Hoyos,
+          contexto: hcpEquipos,
         })
         // `motivoParaNoIniciar` ya bloquea las configuraciones sin handicap: si
         // igual llega acá, no se arma un equipo que puntuaría con 0 golpes.
@@ -560,6 +503,9 @@ export async function materializeGroupScorecard(
           // Ya redondeados (WHS, `handicapDeEquipo`): las dos columnas son smallint.
           handicap_equipo: hcp.completo,
           handicap_equipo_juego: hcp.juego,
+          // 'comite': lo escribió el comité (`handicapDeEquipoFijado`). Corregir un índice o mover a un inscrito no lo recalcula;
+          // la pareja sigue siendo de jugadores reales (no es de club): se ven, anotan y guardan historial.
+          handicap_origen: delComite ? 'comite' : 'calculado',
           scores: {},
         })
         .select('id')

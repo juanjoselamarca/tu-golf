@@ -11,6 +11,7 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { tomarCandado } from './lib/candado-pesado.mjs'
 import { esBorrado, lineasDelPrePush, mensajePushNoHead, pushesQueNoSonHead } from './lib/push-solo-head.mjs'
 
 const git = (args, opts = {}) => execFileSync('git', args, { encoding: 'utf8', ...opts }).trim()
@@ -60,6 +61,8 @@ if (process.argv.includes('--pre-push')) {
   }
 }
 
+// Un solo trabajo pesado a la vez en el PC: otra sesión haciendo lo mismo deja a Windows sin memoria.
+tomarCandado(process.argv.includes('--pre-push') ? 'pre-push' : 'verify')
 const tree = workingTree()
 run('tsc', 'npx tsc --noEmit')
 run('tests', 'npm run test')

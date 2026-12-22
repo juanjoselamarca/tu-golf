@@ -46,6 +46,10 @@ export default function Navbar() {
   if (pathname.startsWith('/coach/sesion/')) return null
   // /planes es surface dark de marketing (DESIGN.md §2). Navbar light = dos modos en mismo scroll.
   if (pathname === '/planes') return null
+  // Pantallas de un torneo o evento en juego (portada del evento, en vivo y modo TV, panel del organizador): la barra inferior
+  // y su JUGAR tapaban el pie de la pantalla y competían con sus propios botones (simulación LB Open, 09-dic).
+  // Solo se esconde la de abajo; la de arriba se queda para volver.
+  const sinBarraInferior = pathname.startsWith('/evento/') || pathname.startsWith('/organizador/') || /^\/torneo\/[^/]+\/(en-vivo|tv)/.test(pathname)
 
   const userName = user?.user_metadata?.name || user?.email?.split('@')[0] || ''
   const userInitials = userName.split(' ').map((n: string) => n[0]).join('').toUpperCase().slice(0, 2) || '?'
@@ -87,12 +91,12 @@ export default function Navbar() {
   return (
     <>
       {/* ── Header bar — always visible ─────────────────── */}
-      <nav style={{
+      <nav data-navbar="top" style={{
         position: 'sticky', top: 0, zIndex: 50,
         background: t.navBg,
-        backdropFilter: 'blur(12px)', WebkitBackdropFilter: 'blur(12px)',
         borderBottom: `1px solid ${t.navBorder}`,
-        height: '56px',
+        height: 'calc(56px + env(safe-area-inset-top, 0px))',
+        paddingTop: 'env(safe-area-inset-top, 0px)',
       }}>
         <div style={{
           maxWidth: '1280px', margin: '0 auto', padding: '0 16px',
@@ -216,7 +220,8 @@ export default function Navbar() {
       />
 
       {/* ── Sidebar ─────────────────────────────────────── */}
-      <div style={{
+      {/* Cerrado queda fuera de la pantalla pero seguía en el orden del teclado y del lector: inert lo saca. */}
+      <div inert={!sidebarOpen} style={{
         position: 'fixed', top: 0, left: 0, bottom: 0,
         width: '280px', zIndex: 199,
         background: t.sidebarBg,
@@ -224,6 +229,7 @@ export default function Navbar() {
         transform: sidebarOpen ? 'translateX(0)' : 'translateX(-100%)',
         transition: 'transform 300ms cubic-bezier(0.32, 0.72, 0, 1)',
         display: 'flex', flexDirection: 'column',
+        paddingTop: 'env(safe-area-inset-top, 0px)',
         paddingBottom: 'env(safe-area-inset-bottom, 0px)',
       }}>
         {/* Sidebar header */}
@@ -426,16 +432,19 @@ export default function Navbar() {
       </div>
 
       {/* ── Bottom Nav Bar (mobile only, logged in) ────── */}
-      {user && (
+      {user && !sinBarraInferior && (
         <>
-          <nav style={{
-            position: 'fixed',
-            bottom: 0, left: 0, right: 0,
+          {/* The nav's place at the end of the body column (globals.css), after main and the footer. */}
+          <div aria-hidden style={{ order: 1, flexShrink: 0, height: 'calc(53px + env(safe-area-inset-bottom, 0px))' }} />
+          <nav data-navbar="bottom" style={{
+            // Fixed, not sticky: iOS drags a sticky bar along with the page when it bounces at the end of the scroll.
+            // `order` breaks z-index ties in its favor: 99 keeps it under the full-screen sheets, which use 100.
+            position: 'fixed', bottom: 0, left: 0, right: 0, order: 1,
             paddingBottom: 'env(safe-area-inset-bottom, 0px)',
             background: t.bottomNavBg,
             backdropFilter: 'blur(20px)', WebkitBackdropFilter: 'blur(20px)',
             borderTop: `1px solid ${t.bottomNavBorder}`,
-            zIndex: 100,
+            zIndex: 99,
           }}>
             {/* Top border handled by borderTop on nav */}
 

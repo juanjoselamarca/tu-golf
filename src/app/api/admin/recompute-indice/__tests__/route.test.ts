@@ -10,7 +10,13 @@ vi.mock('@/lib/admin', () => ({ isAdmin: (...a: unknown[]) => isAdmin(...a) }))
 
 const single = vi.fn()
 const adminRpc = vi.fn()
-const adminFrom = vi.fn(() => ({ select: () => ({ eq: () => ({ single }) }) }))
+// Como PostgREST: `.single()` sin filas es un ERROR (PGRST116); `.maybeSingle()` es null sin error.
+const singleReal = async () => {
+  const r = await single()
+  return r.data === null && !r.error ? { data: null, error: { code: 'PGRST116', message: '0 rows' } } : r
+}
+const adminFrom = vi.fn(() => ({ select: () => ({ eq: () => ({ single: singleReal, maybeSingle: single }) }) }))
+vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn().mockResolvedValue(undefined) }))
 vi.mock('@/lib/supabaseAdmin', () => ({
   createAdminClient: () => ({ from: adminFrom, rpc: adminRpc }),
 }))
@@ -38,6 +44,8 @@ beforeEach(() => {
   getUser.mockResolvedValue({ data: { user: { id: 'admin-1' } } })
   isAdmin.mockResolvedValue(true)
   recompute.mockResolvedValue(EMPTY_RESULT)
+  single.mockReset()
+  single.mockResolvedValue({ data: { genero: 'M' }, error: null })
 })
 
 describe('POST /api/admin/recompute-indice', () => {
@@ -93,5 +101,36 @@ describe('POST /api/admin/recompute-indice', () => {
     expect(res.status).toBe(500)
     const json = await res.json()
     expect(json.detalle).toBe('boom')
+  })
+
+  it('userId que no es UUID → 400 sin recalcular', async () => {
+    const res = await POST(jsonReq({ userId: 'no-es-uuid', genero: 'M' }))
+    expect(res.status).toBe(400)
+    expect(recompute).not.toHaveBeenCalled()
+  })
+
+  // Con la base fallando, el género no es «null»: recalcular sin él aplicaría el rating de la tee equivocada.
+  it('si la lectura del perfil falla → 503 y NO recalcula ni aplica', async () => {
+    single.mockResolvedValue({ data: null, error: { code: '57014', message: 'statement timeout' } })
+    const res = await POST(jsonReq({ userId: UID, dryRun: false }))
+    expect(res.status).toBe(503)
+    expect(recompute).not.toHaveBeenCalled()
+    expect(adminRpc).not.toHaveBeenCalled()
+  })
+
+  it('si falla la relectura del índice tras aplicar → 200 con indiceNoLeido, no «sin índice»', async () => {
+    single.mockResolvedValueOnce({ data: { genero: 'M' }, error: null }).mockResolvedValueOnce({ data: null, error: { code: '57014', message: 'statement timeout' } })
+    adminRpc.mockResolvedValue({ error: null })
+    const res = await POST(jsonReq({ userId: UID, dryRun: false, genero: 'M' }))
+    expect(res.status).toBe(200)
+    expect(await res.json()).toMatchObject({ ok: true, indiceGolfers: null, indiceNoLeido: true })
+  })
+
+  it('si el perfil no existe → 404 sin recalcular', async () => {
+    single.mockResolvedValue({ data: null, error: null })
+    expect((await POST(jsonReq({ userId: UID, dryRun: true }))).status).toBe(404)
+    // Con género explícito también: un UUID con typo no puede responder «ok».
+    expect((await POST(jsonReq({ userId: UID, dryRun: false, genero: 'M' }))).status).toBe(404)
+    expect(recompute).not.toHaveBeenCalled()
   })
 })

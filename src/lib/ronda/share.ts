@@ -7,6 +7,7 @@ import type { LeaderboardShareData } from '@/lib/share-card'
 import { rankTeams } from '@/lib/ronda/team-ranking'
 import { buildMatchResult } from '@/lib/ronda/match'
 import { puntosStablefordHoyo } from '@/golf/core/scoring'
+import { tablaStablefordDeLaRonda } from '@/golf/formats/tabla-stableford'
 import { handicapQueJuega } from '@/golf/core/rules'
 import { normalizeStrokeIndexMap } from '@/golf/core/stroke-index'
 import { isTeamFormat } from '@/golf/formats'
@@ -17,6 +18,8 @@ import { hoyosDeLaRonda } from '@/golf/core/hoyos-jugados'
 import { formatOverUnder } from '@/constants/golf'
 import { etiquetaDeModalidad } from '@/golf/ronda-libre/etiqueta-modalidad'
 import { NOMBRE_FORMATO_PERSONALIZADO, esFormatoPersonalizado } from '@/golf/formats/personalizado'
+import { NOMBRE_FORMATO_SKINS, esFormatoSkins } from '@/golf/formats/skins/clave'
+import { esJuegoConPlata } from '@/golf/formats/juegos-con-plata'
 
 export interface BuildShareDataArgs {
   ronda: RondaLibre
@@ -28,19 +31,21 @@ export interface BuildShareDataArgs {
   fechaDisplay: string
   codigo: string
   isFinished: boolean
+  /** Copa de 9 en juego (`netoEnVivoDeLaTarjeta`): el ranking de equipos usa el neto en vivo de la tabla. */
+  netoEnVivoConHcpCompleto?: boolean
 }
 
 /** Construye el payload para `compartirLeaderboard`, incluyendo match result y ranking de equipos. */
 export function buildLeaderboardShareData({
-  ronda, leaderboard, equipos, parMap, siMap, courseHcpMap, fechaDisplay, codigo, isFinished,
+  ronda, leaderboard, equipos, parMap, siMap, courseHcpMap, fechaDisplay, codigo, isFinished, netoEnVivoConHcpCompleto,
 }: BuildShareDataArgs): LeaderboardShareData {
   const isStableford = ronda.formato_juego === 'stableford'
   // El lugar de cada jugador es el de la tabla: una sola cuenta para pantalla e imagen.
   const posiciones = posicionesDelLeaderboard(leaderboard, ronda.formato_juego)
-  // Timba libre: la imagen no ordena jugadores por golpes ni por neto (sus puntos viven en `GET /juego`).
-  const esTimba = esFormatoPersonalizado(ronda.formato_juego)
+  // Timba libre y Skins: la imagen no ordena jugadores por golpes ni por neto (su resultado vive en `GET /juego`).
+  const juegoPropio = esJuegoConPlata(ronda.formato_juego)
   const shareData: LeaderboardShareData = {
-    players: esTimba ? [] : leaderboard.flatMap((j, i) => j.holesPlayed > 0 ? [{
+    players: juegoPropio ? [] : leaderboard.flatMap((j, i) => j.holesPlayed > 0 ? [{
       nombre: j.nombre,
       vsPar: isStableford ? j.stablefordPts : j.vsPar,
       holesPlayed: j.holesPlayed,
@@ -74,6 +79,7 @@ export function buildLeaderboardShareData({
       hoyoInicio: ronda.hoyo_inicio,
       formato: ronda.formato_juego,
       modo: ronda.modo_juego,
+      netoEnVivoConHcpCompleto,
     })
   }
 
@@ -90,8 +96,9 @@ export function buildShareText(
   if (!ronda) return 'Sigue la ronda en vivo en Golfers+'
   const jugadores = ronda.ronda_libre_jugadores
   if (jugadores.length === 0) return `Ronda en ${ronda.course_name} — Golfers+`
-  // Timba libre: sin líder por golpes ni por neto (sin el hándicap de los otros, el neto sería falso).
+  // Timba libre y Skins: sin líder por golpes ni por neto (sin el hándicap de los otros, el neto sería falso).
   if (esFormatoPersonalizado(ronda.formato_juego)) return `${NOMBRE_FORMATO_PERSONALIZADO} en ${ronda.course_name} — Síguela en vivo`
+  if (esFormatoSkins(ronda.formato_juego)) return `${NOMBRE_FORMATO_SKINS} en ${ronda.course_name} — Síguelo en vivo`
 
   // Match Play
   const mr = buildMatchResult(ronda, parMap, siMap, courseHcpMap)
@@ -104,6 +111,7 @@ export function buildShareText(
   }
 
   const isStab = ronda.formato_juego === 'stableford'
+  const tabla = tablaStablefordDeLaRonda(ronda)
   // SI normalizado (permutación 1..N) para alocar golpes de stableford: Σ == course
   // handicap aunque el SI de catálogo sea 18h-impar en 9h. Idempotente. No cambia el SI mostrado.
   const hoyos = hoyosDeLaRonda(ronda.hoyo_inicio, ronda.holes)
@@ -116,7 +124,7 @@ export function buildShareText(
         const s = j.scores?.[String(h)] ?? j.scores?.[h]
         if (s != null) {
           gross += s; parTotal += parMap[h] ?? 4; holesPlayed++
-          if (isStab) stabPts += puntosStablefordHoyo(s, parMap[h] ?? 4, ch, siMapNorm[h] ?? siMap[h] ?? h, ronda.holes)
+          if (isStab) stabPts += puntosStablefordHoyo(s, parMap[h] ?? 4, ch, siMapNorm[h] ?? siMap[h] ?? h, ronda.holes, tabla)
         }
       }
       const vsPar = gross - parTotal

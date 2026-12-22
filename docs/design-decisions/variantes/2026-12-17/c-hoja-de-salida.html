@@ -1,0 +1,36 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<link rel="stylesheet" href="base.css">
+<script>document.documentElement.dataset.theme=new URLSearchParams(location.search).get('t')||'light'</script>
+<style>
+/* C · HOJA DE SALIDA: sin foto ni tarjetas. Todo el torneo es una tabla de filas «dato — valor», como la hoja
+   que se pega en el starter; cada fila se toca y se edita en su lugar. Lo que falta se marca en la fila misma. */
+h1 { font-family:'Playfair Display',serif; font-weight:600; font-size:28px; margin:16px 16px 4px; }
+.sub { margin:0 16px 12px; font-size:13px; color:var(--text-2); }
+.nombre { margin:0 16px 8px; }
+.grupo { margin:16px 0 0; }
+.grupo h2 { margin:0 16px 4px; font-size:13px; font-weight:500; color:var(--text-2); }
+.filas { border-top:1px solid var(--border-md); }
+.fila { display:flex; align-items:center; min-height:52px; padding:0 16px; border-bottom:1px solid var(--border-md); gap:12px; }
+.fila .d { width:96px; font-size:14px; color:var(--text-2); flex:none; }
+.fila .v { flex:1; font-size:16px; }
+.fila .v.falta { color:var(--brand-on-bg); font-weight:600; }
+.fila svg { color:var(--text-3); }
+.pie { position:fixed; left:0; right:0; bottom:0; background:var(--bg-surface); border-top:1px solid var(--border-md); padding:12px 16px 16px; display:flex; justify-content:space-between; align-items:center; gap:12px; }
+.pie p { margin:0; font-size:13px; color:var(--text-2); }
+</style></head><body>
+<div class="topbar"><div class="burger"></div><b>Golfers<i>+</i></b><div class="avatar">JP</div></div>
+<h1>Nuevo torneo</h1>
+<p class="sub">Se guarda solo. <a class="btn-ghost" style="font-size:13px">Repetir uno anterior</a></p>
+<div class="nombre"><div class="input ph focus">Nombre del torneo</div></div>
+<div class="grupo"><h2>Cuándo y dónde</h2><div class="filas">
+  <div class="fila"><span class="d">Fecha</span><span class="v falta">Elegir</span><svg class="ico" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></div>
+  <div class="fila"><span class="d">Cancha</span><span class="v falta">Elegir</span><svg class="ico" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></div>
+</div></div>
+<div class="grupo"><h2>Cómo se juega</h2><div class="filas">
+  <div class="fila"><span class="d">Formato</span><span class="v">Stroke Play</span><svg class="ico" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></div>
+  <div class="fila"><span class="d">Modo</span><span class="v falta">Gross o Neto</span><svg class="ico" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></div>
+  <div class="fila"><span class="d">Hoyos</span><span class="v num">18</span><svg class="ico" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></div>
+  <div class="fila"><span class="d">Categorías</span><span class="v">General</span><svg class="ico" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></div>
+</div></div>
+<div class="pie"><p>Faltan 4 datos</p><button class="btn-commit" disabled>Crear torneo</button></div>
+</body></html>

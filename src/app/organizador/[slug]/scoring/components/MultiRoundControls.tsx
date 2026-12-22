@@ -2,6 +2,7 @@
 
 import type { ScoringPlayer } from '@/lib/data/tournaments/scoring'
 import { tarjetaDeLaRonda } from '@/golf/tournament-rounds'
+import { useTapGuard } from '@/hooks/useTapGuard'
 
 interface MultiRoundControlsProps {
   totalRounds: number
@@ -10,7 +11,8 @@ interface MultiRoundControlsProps {
   canStartNextRound: boolean
   startingNextRound: boolean
   onSelectRound: (rn: number) => void
-  onStartNextRound: () => void
+  /** Return the promise of the request: a double tap opens the round once (`useTapGuard`). */
+  onStartNextRound: () => unknown
 }
 
 export function MultiRoundControls({
@@ -22,6 +24,8 @@ export function MultiRoundControls({
   onSelectRound,
   onStartNextRound,
 }: MultiRoundControlsProps) {
+  // `startingNextRound` is state: a second tap before it renders would open the round again.
+  const tapGuard = useTapGuard()
   return (
     <div style={{ display: 'flex', gap: '8px', marginBottom: '16px', alignItems: 'center', flexWrap: 'wrap' }}>
       {Array.from({ length: totalRounds }, (_, i) => i + 1).map((rn) => {
@@ -48,7 +52,7 @@ export function MultiRoundControls({
       })}
       {canStartNextRound && (
         <button
-          onClick={onStartNextRound}
+          onClick={() => { void tapGuard(onStartNextRound) }}
           disabled={startingNextRound}
           style={{
             padding: '10px 20px',

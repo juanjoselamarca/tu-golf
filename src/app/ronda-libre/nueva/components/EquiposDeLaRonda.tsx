@@ -10,7 +10,7 @@ import {
 import type { CourseTee } from '@/lib/data/ronda-libre-nueva'
 import { destinoParaMover } from '../hooks/equipos-del-formulario'
 import { NOMBRE_EQUIPO_MAX, nombreVisibleDeEquipo } from '@/golf/ronda-libre/nombre-de-equipo'
-import { ID_DEL_CREADOR, type EquipoDeLaRonda, type RivalDelCreador } from '../hooks/useFormularioDeRonda'
+import { ID_DEL_CREADOR, teeDelRival, type EquipoDeLaRonda, type RivalDelCreador } from '../hooks/useFormularioDeRonda'
 import { colores, input } from './estilos'
 import { TarjetaDelCreador } from './TarjetaDelCreador'
 import { TarjetaDeRival } from './TarjetaDeRival'
@@ -134,7 +134,7 @@ export function EquiposDeLaRonda(props: Props) {
                   numeroEnPantalla={props.numeroDe(id)}
                   tees={props.tees}
                   teeGlobal={props.teeGlobal}
-                  hcp={props.hcpVisibleDe(rival.handicap, rival.tees ?? props.teeGlobal)}
+                  hcp={props.hcpVisibleDe(rival.handicap, teeDelRival(rival, props.teeGlobal))}
                   onCampo={(campo, valor) => props.onCampoRival(idx, campo, valor)}
                   onQuitar={() => props.onQuitarRival(idx)}
                   onBloqueo={props.onBloqueoDe(id)}

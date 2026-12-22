@@ -1,7 +1,7 @@
 // src/app/organizador/nuevo/components/SimulationView.tsx
 //
 // Leaderboard simulado de la vista previa del borrador (DraftPreviewModal):
-// individual, Stableford, equipos, bracket y match play 1v1. Extraído del modal
+// individual, Stableford, equipos y match play 1v1. Extraído del modal
 // al pasar las 600 líneas (regla "el que toca, ordena").
 
 import type { AnySimulationResult } from '@/lib/draft/simulators'
@@ -16,9 +16,6 @@ export function SimulationView({ result }: { result: AnySimulationResult }) {
   }
   if (result.kind === 'team') {
     return <TeamLeaderboard result={result} />
-  }
-  if (result.kind === 'match_play_bracket') {
-    return <BracketView result={result} />
   }
   if (result.kind === 'match_play_1v1') {
     return <MatchPlay1v1View result={result} />
@@ -147,65 +144,6 @@ function TeamLeaderboard({
   )
 }
 
-function BracketView({
-  result,
-}: {
-  result: Extract<AnySimulationResult, { kind: 'match_play_bracket' }>
-}) {
-  // Agrupamos por round_label
-  const groups = new Map<string, typeof result.matches>()
-  for (const m of result.matches) {
-    const arr = groups.get(m.round_label) ?? []
-    arr.push(m)
-    groups.set(m.round_label, arr)
-  }
-  return (
-    <>
-      <p style={subtitleStyle}>
-        Bracket simulado · {result.bracket_mode === 'round_robin' ? 'Round robin' : 'Eliminación directa'} ·{' '}
-        {result.hole_count} hoyos
-      </p>
-      <div style={bracketStyle}>
-        {Array.from(groups.entries()).map(([label, matches]) => (
-          <section key={label} style={bracketGroupStyle}>
-            <h3 style={bracketGroupTitleStyle}>{label}</h3>
-            <ul style={matchesListStyle}>
-              {matches.map((m) => (
-                <li key={m.match_id} style={matchItemStyle}>
-                  <span
-                    style={{
-                      fontWeight: m.winner === 'a' ? 700 : 400,
-                      color:
-                        m.winner === 'a'
-                          ? 'var(--text-primary)'
-                          : 'var(--text-secondary)',
-                    }}
-                  >
-                    {m.player_a.name}
-                  </span>
-                  <span style={vsStyle}>vs</span>
-                  <span
-                    style={{
-                      fontWeight: m.winner === 'b' ? 700 : 400,
-                      color:
-                        m.winner === 'b'
-                          ? 'var(--text-primary)'
-                          : 'var(--text-secondary)',
-                    }}
-                  >
-                    {m.player_b.name}
-                  </span>
-                  <span style={resultStyle}>{m.result}</span>
-                </li>
-              ))}
-            </ul>
-          </section>
-        ))}
-      </div>
-    </>
-  )
-}
-
 function MatchPlay1v1View({
   result,
 }: {
@@ -303,28 +241,6 @@ const tdStyleRight: React.CSSProperties = { ...tdStyle, textAlign: 'right' }
 
 const trAltStyle: React.CSSProperties = {
   background: 'rgba(0,0,0,0.02)',
-}
-
-const bracketStyle: React.CSSProperties = {
-  display: 'flex',
-  flexDirection: 'column',
-  gap: 16,
-}
-
-const bracketGroupStyle: React.CSSProperties = {
-  border: '1px solid var(--border)',
-  borderRadius: 10,
-  padding: 12,
-  background: 'var(--card-bg)',
-}
-
-const bracketGroupTitleStyle: React.CSSProperties = {
-  margin: '0 0 8px 0',
-  fontSize: 14,
-  fontWeight: 700,
-  color: 'var(--text-primary)',
-  textTransform: 'uppercase',
-  letterSpacing: 0.5,
 }
 
 const matchesListStyle: React.CSSProperties = {

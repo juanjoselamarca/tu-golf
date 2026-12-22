@@ -4,6 +4,7 @@ import { loadRondaLibre } from '@/lib/data/ronda-libre-live-api'
 import { useLivePoll } from '@/hooks/ronda/useLivePoll'
 import { segundosDesdeElDato, textoActualizadoHace } from '@/lib/ronda/actualizado-hace'
 import { strokesRecibidosEnHoyo, puntosStablefordHoyo } from '@/golf/core/scoring'
+import type { TablaStableford } from '@/golf/core/stableford-score'
 import { handicapQueJuega } from '@/golf/core/rules'
 import { normalizeStrokeIndexMap } from '@/golf/core/stroke-index'
 import { esPrimerLugar, etiquetasDePosicion } from '@/golf/core/posiciones'
@@ -28,6 +29,8 @@ interface Props {
   totalHoles: number
   modoJuego?: ModoJuego
   formatoJuego?: FormatoJuego
+  /** La tabla de puntos de la tarjeta (`tablaStablefordDeLaRonda`): la propia del torneo o la oficial. */
+  tablaStableford: TablaStableford
   hcpMap?: Record<string, number>
   siMap?: Record<number, number>
   /** Hoyos jugados (`hoyosDeLaRonda`): el SI se rankea sólo sobre ellos. */
@@ -57,7 +60,7 @@ export function aplicarScoresLocales<J extends { id: string; scores: Record<stri
   return servidor.map(j => (locales[j.id] ? { ...j, scores: { ...j.scores, ...(locales[j.id] as Record<string, number>) } } : j))
 }
 
-export default function MiniLeaderboard({ codigoRonda, parMap, currentUserId, totalHoles, modoJuego = 'gross', formatoJuego = 'stroke_play', hcpMap = {}, siMap = {}, hoyos, scoresLocales = {} }: Props) {
+export default function MiniLeaderboard({ codigoRonda, parMap, currentUserId, totalHoles, modoJuego = 'gross', formatoJuego = 'stroke_play', tablaStableford, hcpMap = {}, siMap = {}, hoyos, scoresLocales = {} }: Props) {
   const [jugadoresServidor, setJugadoresServidor] = useState<JugadorServidor[] | null>(null)
   const [llegada, setLlegada] = useState<{ ms: number; edadS: number } | null>(null)
   const [ahora, setAhora] = useState(0)
@@ -110,7 +113,7 @@ export default function MiniLeaderboard({ codigoRonda, parMap, currentUserId, to
           const si = siAllocMap[hNum] ?? siMap[hNum] ?? hNum
           const strokes = strokesRecibidosEnHoyo(hcp, si, totalHoles)
           netSum += (Number(s) - strokes)
-          totalStableford += puntosStablefordHoyo(Number(s), par, hcp, si, totalHoles)
+          totalStableford += puntosStablefordHoyo(Number(s), par, hcp, si, totalHoles, tablaStableford)
         }
         totalNetVsPar = netSum - parForPlayedHoles
       }

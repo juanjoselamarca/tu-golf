@@ -10,6 +10,7 @@ import {
   avisoHcpPctPorJugar,
   hcpPctDelTorneo,
   hcpPctDeRonda,
+  hcpPctSugerido,
   resolverHandicapDeJuego,
 } from './playing-handicap'
 import { resolverCourseHandicap, resolverCourseHandicapSinRedondear, type CourseData } from './course-handicap'
@@ -97,6 +98,15 @@ describe('hcpPctEfectivo — fuente única de "¿aplica el %?"', () => {
   })
 })
 
+describe('hcpPctSugerido — lo que la app propone (decisión 23-oct: 100 en todos)', () => {
+  it('100 en individuales, best ball, match play y bola compartida; siempre una opción válida', () => {
+    for (const f of ['stroke_play', 'stableford', 'match_play', 'best_ball', 'scramble', 'foursome', null]) {
+      expect(hcpPctSugerido(f)).toBe(100)
+      expect(esHcpPctValido(hcpPctSugerido(f))).toBe(true)
+    }
+  })
+})
+
 describe('hcpPctDelTorneo — lectura de la fila de tournaments', () => {
   it('stroke play neto al 85 % → 85', () => {
     expect(hcpPctDelTorneo({ hcp_pct: 85, modo_juego: 'neto', formato_juego: 'stroke_play', format: 'stroke_play' })).toBe(85)
@@ -116,7 +126,7 @@ describe('etiquetaHcpPct', () => {
     expect(etiquetaHcpPct(null)).toBeNull()
   })
   it('texto con el porcentaje', () => {
-    expect(etiquetaHcpPct(85)).toBe('Handicap al 85 %')
+    expect(etiquetaHcpPct(85)).toBe('Hándicap al 85 %')
   })
 })
 
@@ -127,7 +137,7 @@ describe('avisoHcpPctPorJugar — vista previa del borrador', () => {
     expect(avisoHcpPctPorJugar(undefined)).toBeNull()
   })
   it('aviso en futuro con el porcentaje', () => {
-    expect(avisoHcpPctPorJugar(85)).toBe('Se jugará con handicap al 85 %')
+    expect(avisoHcpPctPorJugar(85)).toBe('Se jugará con hándicap al 85 %')
   })
 })
 

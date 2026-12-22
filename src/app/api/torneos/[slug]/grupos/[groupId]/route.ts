@@ -1,6 +1,6 @@
 // src/app/api/torneos/[slug]/grupos/[groupId]/route.ts
 //
-// DELETE — Con el torneo EN JUEGO, el organizador borra un grupo vacío: sin inscritos (tampoco WD/DQ ni sin
+// DELETE — Con el torneo EN JUEGO, quien maneja los grupos (`groups.manage`) borra un grupo vacío: sin inscritos (tampoco WD/DQ ni sin
 // aprobar), sin filas en su tarjeta y sin golpes. Se van el grupo y su tarjeta (#814 · PR4). La regla la aplica la
 // RPC `borrar_grupo_en_juego` bajo lock.
 
@@ -23,7 +23,7 @@ export async function DELETE(
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Debes iniciar sesión' }, { status: 401 })
 
-  const acceso = await torneoDelOrganizador(slug, user)
+  const acceso = await torneoDelOrganizador(slug, user, 'groups.manage')
   if (!acceso.ok) return acceso.respuesta
 
   return respuestaDeGrupo(await borrarGrupoEnJuego(acceso.svc, acceso.torneo, groupId), 200)

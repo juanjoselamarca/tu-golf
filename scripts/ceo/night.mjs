@@ -10,12 +10,14 @@
  *   - Error real o timeout → nunca se reintenta.
  *   - Presupuesto (Fase 1, 15-oct): pozo fijo por noche repartido entre los agentes que faltan,
  *     medidor en vivo + aviso al agente + detector de bucles (budget.mjs, loops.mjs). Sin 2ª ronda.
+ *   - Noche de misión (config/foco-nocturno.json → noches): cola, pozo y hora tope propios, solo esa fecha.
  *   - No se empieza trabajo nuevo fuera de 20:00–07:30 (NIGHT_END). El briefing no sale antes de las 07:30.
  *
  * Plan: docs/superpowers/plans/2026-10-01-scheduler-nocturno-v4.md
  */
 
 import { existsSync, readFileSync, writeFileSync, appendFileSync, mkdirSync } from 'node:fs';
+import { leerFoco, bloqueFoco, misionDe } from './foco-temporal.mjs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync, spawn } from 'node:child_process';
@@ -32,7 +34,7 @@ import {
   scheduleResume, clearResume, resumeScheduledAt, listClaudeCli, killTree,
   acquirePidLock, releasePidLock, lockHolder,
 } from './windows.mjs';
-import { ensureWorktree, headFingerprint, removeWorktree, rescueBranch, envParaClaude } from './worktree.mjs';
+import { ensureWorktree, headFingerprint, removeWorktree, rescueBranch, perderiaCommits, envParaClaude } from './worktree.mjs';
 import { runClaude, claudeBin, claudeVersion, versionLt } from './runner.mjs';
 import { sendNew, editIfChanged, flushNotifications } from './telegram.mjs';
 import { createCoverage } from './coverage.mjs';
@@ -50,6 +52,12 @@ const MIN_CLI = '2.1.286';
 const MAX_ATTEMPTS_PER_JOB = 8;
 const OWNER_CMD = 'ceo-autonomo';              // identifica al proceso dueño del candado (PID reciclado)
 const RESUME_OVERDUE_MS = 10 * 60 * 1000;      // retoma que no disparó → la noche está muerta
+// El CLI no responde al partir (20 y 22-nov-2026: el PC sale de la espera moderna a las 00:00 y auth,
+// versión y cupo agotan su tiempo). Antes se rendía al primer intento y la noche entera se perdía.
+// Ahora reintenta dentro del proceso y, si sigue mudo, se reprograma en vez de abandonar.
+const CLI_RETRY_DELAYS_MS = [30_000, 90_000, 180_000];
+const CLI_RESCHEDULE_MS = 30 * 60 * 1000;
+const MAX_CLI_RESCHEDULES = 4;
 const START_MS = Date.now();
 
 export function makeClock() {
@@ -75,6 +83,38 @@ export function inNightWindow(ms) {
   return d.getHours() >= 20 || d.getHours() < NIGHT_END.h || (d.getHours() === NIGHT_END.h && d.getMinutes() < NIGHT_END.m);
 }
 
+// Al final de una misión se guarda este tiempo para su última etapa (verificar y entregar), y una etapa
+// intermedia no parte si le queda menos que MISION_MINIMO_MS.
+const MISION_RESERVA_MS = 90 * 60 * 1000;
+const MISION_MINIMO_MS = 15 * 60 * 1000;
+
+/** Instante tope de una noche de misión: su finHora del día del nightId. null = noche normal. */
+export function topeDeMision(night) {
+  if (!night?.mision) return null;
+  const [h, m] = night.mision.finHora.split(':').map(Number);
+  const [y, mes, d] = night.nightId.split('-').map(Number);
+  return new Date(y, mes - 1, d, h, m).getTime();
+}
+
+/** ¿Se puede empezar trabajo a esa hora? Una misión termina en su tope y no revive esa tarde. */
+export function enHorario(night, ms) {
+  const tope = topeDeMision(night);
+  return tope == null ? inNightWindow(ms) : ms < tope;
+}
+
+/** Tiempo que queda para un agente de la misión (las etapas previas dejan la reserva de la última). Infinity = sin tope. */
+export function restanteDeMision(night, cfg, ms) {
+  const tope = topeDeMision(night);
+  if (tope == null || !cfg.prefix) return Infinity; // el resumen corre después de la hora tope
+  const esLaUltima = night.mision.agentes.at(-1).name === cfg.name;
+  return tope - (esLaUltima ? 0 : MISION_RESERVA_MS) - ms;
+}
+
+/** Plazo de un intento: el del agente, sin pasar de lo que queda de la misión (mínimo 5 min para commitear). */
+export function plazoDelIntento(night, cfg, ms) {
+  return Math.min(cfg.timeout * 60 * 1000, Math.max(5 * 60 * 1000, restanteDeMision(night, cfg, ms)));
+}
+
 /** Próximo instante con quietPassed (para programar el briefing). */
 export function nextQuietEnd(ms) {
   if (quietPassed(ms)) return ms;
@@ -84,8 +124,10 @@ export function nextQuietEnd(ms) {
 }
 
 export function createNightRunner(ctx) {
-  const { repoRoot, logsDir, locksDir, promptsDir, scriptPath, agents, refreshAuth } = ctx;
+  const { repoRoot, logsDir, locksDir, promptsDir, scriptPath, agents, refreshAuth, focoPath } = ctx;
   const now = ctx.now || makeClock();
+  const cliRetryDelays = ctx.cliRetryDelaysMs ?? CLI_RETRY_DELAYS_MS;
+  const sleep = ctx.sleep || (ms => new Promise(r => setTimeout(r, ms)));
   const nightsDir = resolve(logsDir, 'nights');
   const activeFile = resolve(locksDir, 'active-night.json');
   const nightLock = resolve(locksDir, 'night.lock');
@@ -104,6 +146,10 @@ export function createNightRunner(ctx) {
     appendFileSync(resolve(logsDir, `${localDate(now())}-scheduler.log`), line + '\n');
   }
 
+  const rutaFoco = focoPath ?? resolve(repoRoot, 'config/foco-nocturno.json');
+  /** Configuración de un agente: la de la misión de esa noche o la de siempre. */
+  const cfgDe = (night, nombre) => night.mision?.agentes.find(a => a.name === nombre) ?? agents.find(a => a.name === nombre);
+
   const save = night => saveJson(nightFile(night.nightId), night);
 
   function recordQuota(q, source) {
@@ -120,21 +166,41 @@ export function createNightRunner(ctx) {
 
   // ─── Apertura de la noche ──────────────────────────────────────────────────
 
+  /** Cierra un trabajo que no se va a retomar: sube sus commits y borra el worktree solo si nada se pierde. */
+  function soltarTrabajo(night, j) {
+    if (j.wtPath && existsSync(j.wtPath)) {
+      const wt = { repoRoot, wtPath: j.wtPath, branch: j.branch };
+      const rama = rescueBranch(wt);
+      if (perderiaCommits(wt)) {
+        notify(night, `⚠️ ${j.agent} terminó en "${j.status}" y no pude subir sus commits. No borré nada: siguen en ${j.wtPath}.`, { now: now(), kind: 'p0' });
+        return;
+      }
+      if (rama) notify(night, `💾 ${j.agent} terminó en "${j.status}" con commits sin subir; los guardé en la rama ${rama}.`, { now: now() });
+      removeWorktree(wt);
+    }
+    if (!TERMINAL.has(j.status)) j.status = 'expired';
+  }
+
   function openNight() {
     const active = loadJson(activeFile);
     const prev = active ? loadJson(nightFile(active.nightId)) : null;
-    if (prev && prev.status !== 'done' && now() - Date.parse(prev.startedAt) < NIGHT_MAX_AGE_MS) {
+    // Una misión solo se retoma el mismo día: después parte una noche normal.
+    const misionVencida = prev?.mision && localDate(now()) !== prev.nightId;
+    if (prev && !misionVencida && prev.status !== 'done' && now() - Date.parse(prev.startedAt) < NIGHT_MAX_AGE_MS) {
       prev.status = 'running';
       log(`Retomando la noche ${prev.nightId}.`);
       return prev;
     }
 
     let carried = [];
-    if (prev && !prev.carriedInto) {
+    if (prev?.mision && !prev.carriedInto) {
+      // La misión es de una sola noche: lo que quedó a medias no se arrastra; sus commits quedan en la rama.
+      for (const j of prev.jobs) soltarTrabajo(prev, j);
+    } else if (prev && !prev.carriedInto) {
       const co = carryOver(prev);
       carried = co.carried;
       for (const j of co.expired) {
-        removeWorktree({ repoRoot, wtPath: j.wtPath, branch: j.branch });
+        soltarTrabajo(prev, j);
         log(`Trabajo ${j.key} descartado: ${j.carriedNights} noches en pausa.`);
       }
       if (co.expired.length) notify(prev, `Se descartaron ${co.expired.length} trabajo(s) pausados por más de 3 noches: ${co.expired.map(j => j.agent).join(', ')}.`, { now: now() });
@@ -147,9 +213,14 @@ export function createNightRunner(ctx) {
       prev.status = 'done';
       save(prev);
     }
-    const night = createNight({ nightId, agents: workAgents.map(a => a.name), now: now(), carried });
+    const mision = misionDe(leerFoco(rutaFoco, log), nightId, log);
+    const night = createNight({ nightId, agents: (mision?.agentes ?? workAgents).map(a => a.name), now: now(), carried });
+    if (mision) {
+      night.mision = mision; // queda en el estado: una retoma sigue la misma misión aunque el archivo cambie
+      log(`Noche de misión: ${mision.agentes.map(a => a.name).join(' → ')} · pozo ${pct(mision.pozoSemanal)} del semanal · hasta las ${mision.finHora}.`);
+    }
     const cal = readCalibration(calibrationFile);
-    night.budget = { poolUsd: nightPoolUsd(cal.usdPerPct), spentUsd: 0, usdPerPct: cal.usdPerPct, correction: cal.correction, sevenStart: null };
+    night.budget = { poolUsd: nightPoolUsd(cal.usdPerPct, mision?.pozoSemanal), spentUsd: 0, usdPerPct: cal.usdPerPct, correction: cal.correction, sevenStart: null };
     // Avisos de la noche anterior que no alcanzaron a salir
     if (prev) night.notifications.push(...prev.notifications.filter(n => !n.sent));
     save(night);
@@ -188,8 +259,12 @@ export function createNightRunner(ctx) {
 
   // ─── Un intento de un trabajo ──────────────────────────────────────────────
 
-  function buildPrompt(job, wt, night, budgetUsd) {
+  function buildPrompt(job, wt, night, budgetUsd, horaLimite) {
     let prompt = readFileSync(resolve(promptsDir, `${job.agent}.md`), 'utf8');
+    // Foco temporal (config/foco-nocturno.json): solo rige entre sus fechas; el resumen no lo lleva.
+    if (job.agent !== 'resumen-ceo') {
+      prompt = bloqueFoco(leerFoco(rutaFoco, log), night.nightId) + prompt;
+    }
     const dow = new Date(now()).toLocaleDateString('en-US', { weekday: 'long' }).toLowerCase();
     prompt = prompt
       .replace(/\{\{DATE\}\}/g, night.nightId)
@@ -197,7 +272,8 @@ export function createNightRunner(ctx) {
       .replace(/\{\{REPO_ROOT\}\}/g, wt.wtPath)
       .replace(/\{\{WORKTREE_PATH\}\}/g, wt.wtPath)
       .replace(/\{\{BRANCH\}\}/g, wt.branch)
-      .replace(/\{\{LOGS_DIR\}\}/g, logsDir);
+      .replace(/\{\{LOGS_DIR\}\}/g, logsDir)
+      .replace(/\{\{HORA_LIMITE\}\}/g, horaLimite);
     const cov = coverage.promptBlock({ agent: job.agent, round: job.round, nightId: night.nightId });
     prompt = prompt.includes('{{COVERAGE_BLOCK}}') ? prompt.replace(/\{\{COVERAGE_BLOCK\}\}/g, cov) : `${prompt}\n${cov}`;
     prompt += `\n${readFileSync(resolve(promptsDir, 'merge-rule.md'), 'utf8')}`;
@@ -226,11 +302,26 @@ export function createNightRunner(ctx) {
     const env = envParaClaude();
     env.CEO_LOGS = logsDir;
     env.CEO_NIGHT = '1';
+    // Que ningún agente reemplace claude.exe a mitad de la noche mientras otros lo usan
+    // (la versión cambió dos noches seguidas). Se actualiza con las sesiones de día.
+    env.DISABLE_AUTOUPDATER = '1';
     return env;
   }
 
+  /** Lee el cupo; si el CLI no responde, reintenta con espera creciente. */
+  async function probeWithRetry() {
+    let probe;
+    for (let i = 0; ; i++) {
+      probe = probeQuota({ bin: claudeBin(), env: childEnv(), cwd: repoRoot });
+      if (probe.seen || probe.exitCode === 0) return probe;
+      if (i >= cliRetryDelays.length) return probe;
+      log(`El CLI no respondió al leer el cupo (exit ${probe.exitCode}, intento ${i + 1}). Reintento en ${Math.round(cliRetryDelays[i] / 1000)} s.`);
+      await sleep(cliRetryDelays[i]);
+    }
+  }
+
   async function runJob(night, job) {
-    const cfg = agents.find(a => a.name === job.agent);
+    const cfg = cfgDe(night, job.agent);
     if (!cfg || !existsSync(resolve(promptsDir, `${job.agent}.md`))) {
       job.status = 'failed_real';
       notify(night, `Trabajo ${job.key}: no hay configuración o prompt para ${job.agent}.`, { now: now() });
@@ -282,9 +373,11 @@ export function createNightRunner(ctx) {
       env.CEO_BUDGET_FILE = budget.statusFile;
       log(`${job.agent}: presupuesto US$${budgetUsd.toFixed(1)} (pozo US$${(night.budget.poolUsd - night.budget.spentUsd).toFixed(1)}).`);
     }
+    const timeoutMs = plazoDelIntento(night, cfg, now());
+    const horaLimite = new Date(now() + timeoutMs).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', hour12: false });
     const res = await runClaude({
-      prompt: buildPrompt(job, wt, night, budgetUsd), cwd: wt.wtPath, env,
-      maxTurns: cfg.maxTurns, timeoutMs: cfg.timeout * 60 * 1000, logFile, repoRoot, log, budget,
+      prompt: buildPrompt(job, wt, night, budgetUsd, horaLimite), cwd: wt.wtPath, env,
+      maxTurns: cfg.maxTurns, timeoutMs, logFile, repoRoot, log, budget,
     });
     if (res.meter) {
       night.budget.spentUsd += res.meter.usd;
@@ -315,18 +408,32 @@ export function createNightRunner(ctx) {
     if (status === 'stuck') notify(night, `🪨 ${job.agent} (r${job.round}) se pausó 2 veces sin avanzar; se deja. Log: ${logFile}`, { now: now() });
     if (TERMINAL.has(status)) {
       // También con "ok": un agente que decidió no abrir PR puede dejar commits valiosos.
-      const rescued = rescueBranch({ repoRoot, wtPath: wt.wtPath, branch: wt.branch });
-      if (rescued) notify(night, `💾 ${job.agent} terminó en "${status}" con commits sin subir; los guardé en la rama ${rescued}.`, { now: now() });
-      removeWorktree({ repoRoot, wtPath: wt.wtPath, branch: wt.branch });
+      soltarTrabajo(night, job);
     }
     save(night);
 
     if (status === 'paused_limit') return { pauseUntil: resumeTimeFor(cls.resetsAt, now()) };
-    if (status === 'paused_weekly') return { frozen: true };
+    if (status === 'paused_weekly') {
+      const retoma = retomaSemanalDeMision(night, cls.resetsAt);
+      if (!retoma) return { frozen: true };
+      job.status = 'paused_limit'; // la misión sigue el mismo día: el trabajo queda listo para retomarse
+      save(night);
+      return { pauseUntil: retoma, reason: `cupo semanal agotado durante ${job.agent}` };
+    }
     return {};
   }
 
   // ─── Pausa, cierre y briefing ──────────────────────────────────────────────
+
+  /**
+   * Una misión no se congela por el semanal si este se renueva antes de su hora tope: espera la renovación y sigue
+   * (16-dic-2026: la misión de diseño parte de madrugada y el semanal se renueva a las 11:00). null = congelar.
+   */
+  function retomaSemanalDeMision(night, resetsAt) {
+    if (!night.mision || !resetsAt) return null;
+    const retoma = resumeTimeFor(resetsAt, now());
+    return enHorario(night, retoma) ? retoma : null;
+  }
 
   async function pause(night, until, reason) {
     night.waits = (night.waits || 0) + 1;
@@ -334,7 +441,7 @@ export function createNightRunner(ctx) {
       notify(night, `La noche ${night.nightId} ya esperó ${MAX_WAITS_PER_NIGHT} renovaciones de cupo; se cierra para no quedar en bucle.`, { now: now() });
       return finish(night);
     }
-    if (!inNightWindow(until)) {
+    if (!enHorario(night, until)) {
       log(`El cupo se renueva ${new Date(until).toLocaleString('es-CL')}, fuera de la noche: cierro y lo pausado sigue la próxima.`);
       return finish(night);
     }
@@ -455,14 +562,28 @@ export function createNightRunner(ctx) {
         notify(night, `Había ${interactive.length} sesión(es) interactiva(s) de Claude Code abiertas al partir la noche (consumen el mismo cupo). No las toqué.`, { now: now() });
       }
 
-      const probe = probeQuota({ bin: claudeBin(), env: childEnv(), cwd: repoRoot });
+      const probe = await probeWithRetry();
       recordQuota(probe, 'probe');
       if (!probe.seen && probe.exitCode !== 0) {
-        // El CLI no responde (instalación rota, sin red): no se lanza nada a ciegas.
-        notify(night, `🚨 CEO Autónomo: el CLI de Claude no respondió al leer el cupo (exit ${probe.exitCode}). La noche no corre. ${probe.raw.slice(-200)}`, { now: now(), kind: 'p0' });
+        // El CLI no responde (recién salido de la suspensión, sin red, instalación rota):
+        // no se lanza nada a ciegas, pero tampoco se pierde la noche: se reprograma.
+        night.cliReschedules = (night.cliReschedules || 0) + 1;
+        const retryAt = now() + CLI_RESCHEDULE_MS;
+        if (night.cliReschedules <= MAX_CLI_RESCHEDULES && enHorario(night, retryAt)) {
+          night.status = 'waiting';
+          night.resumeAt = new Date(retryAt).toISOString();
+          scheduleResume({ at: retryAt, scriptPath, repoRoot });
+          log(`El CLI sigue sin responder (exit ${probe.exitCode}). Reintento la noche ${new Date(retryAt).toLocaleTimeString('es-CL')} (${night.cliReschedules}/${MAX_CLI_RESCHEDULES}).`);
+          save(night);
+          await updateStatus(night);
+          return;
+        }
+        log(`El CLI no respondió en toda la noche (exit ${probe.exitCode}): la noche no corre; lo pendiente sigue la próxima.`);
+        notify(night, `🚨 CEO Autónomo: el CLI de Claude no respondió al leer el cupo (exit ${probe.exitCode}) en ${night.cliReschedules} intentos a lo largo de la noche. La noche no corre; lo pendiente sigue la próxima. ${probe.raw.slice(-200)}`, { now: now(), kind: 'p0' });
         save(night);
         return;
       }
+      night.cliReschedules = 0;
       night.lastQuota = mergeQuota(night.lastQuota, probe);
       if (night.budget && night.budget.sevenStart == null) night.budget.sevenStart = probe.seven.utilization ?? null;
       log(`Cupo: 5 h ${pct(probe.five.utilization)} (${probe.five.status ?? '?'}), semanal ${pct(probe.seven.utilization)}${probe.estimated ? ' (estimado)' : ''}.`);
@@ -477,8 +598,10 @@ export function createNightRunner(ctx) {
 
       for (;;) {
         if (existsSync(pauseFile)) { log('PAUSE apareció: detengo la cola.'); break; }
-        const d = decideStart(night.lastQuota, { now: now(), dailyUse: dailyUse() });
+        const d = decideStart(night.lastQuota, { now: now(), dailyUse: dailyUse(), esperarReset: !night.mision });
         if (d.action === 'skip_weekly') {
+          const retoma = retomaSemanalDeMision(night, d.resetsAt);
+          if (retoma) { await pause(night, retoma, `${d.reason}; la misión espera la renovación`); return; }
           freezeWeekly(night);
           const when = d.resetsAt ? new Date(d.resetsAt).toLocaleString('es-CL') : '?';
           notify(night, `🧊 Esta noche los agentes se detienen: ${d.reason}. El semanal se renueva ${when}. Lo pausado se retoma la próxima noche.`, { now: now() });
@@ -488,11 +611,20 @@ export function createNightRunner(ctx) {
 
         const job = nextJob(night);
         if (!job) break;
-        if (!inNightWindow(now())) { log('Son más de las 07:30: no empiezo trabajo nuevo; lo pendiente sigue la próxima noche.'); break; }
+        if (!enHorario(night, now())) { log(`Pasó la hora tope (${night.mision?.finHora ?? '07:30'}): no empiezo trabajo nuevo; lo pendiente sigue la próxima noche.`); break; }
+
+        const cfg = cfgDe(night, job.agent);
+        if (cfg && restanteDeMision(night, cfg, now()) < MISION_MINIMO_MS && night.mision.agentes.at(-1).name !== cfg.name) {
+          log(`${job.agent}: no alcanza el tiempo; se lo dejo a la última etapa.`);
+          job.status = 'expired';
+          soltarTrabajo(night, job);
+          save(night);
+          continue;
+        }
 
         const r = await runJob(night, job);
         if (r.poolEmpty) { log(`Pozo de la noche agotado (US$${night.budget.spentUsd.toFixed(1)} de US$${night.budget.poolUsd.toFixed(1)}).`); break; }
-        if (r.pauseUntil) { await pause(night, r.pauseUntil, `cupo de 5 h agotado durante ${job.agent}`); return; }
+        if (r.pauseUntil) { await pause(night, r.pauseUntil, r.reason ?? `cupo de 5 h agotado durante ${job.agent}`); return; }
         if (r.frozen) {
           freezeWeekly(night);
           notify(night, `🧊 Se acabó el cupo semanal durante ${job.agent}. Lo pausado se retoma la próxima noche.`, { now: now() });

@@ -111,7 +111,6 @@ export function useTeamConfig(
     },
     setPorcentaje: (posicion: number, valor: number) => guardar(conPorcentaje(tc, posicion, valor)),
     setPorcentajeSuma: (valor: number) => guardar(conPorcentajeSuma(tc, valor)),
-    setFormationMode: (formation_mode: TeamConfig['formation_mode']) => guardar({ ...tc, formation_mode }),
     setMinDrives: (min: number) => guardar({ ...tc, min_drives_per_player: min }),
   }
 }

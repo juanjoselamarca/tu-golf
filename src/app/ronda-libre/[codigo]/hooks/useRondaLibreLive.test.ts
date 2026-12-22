@@ -16,6 +16,7 @@ vi.mock('@/lib/push-notifications', () => ({
 
 import { useRondaLibreLive, INTERVALO_EN_VIVO_S } from './useRondaLibreLive'
 import { vistaPublica } from '@/lib/data/tournaments/vista-publica'
+import { netoEnVivoDeLaTarjeta } from '@/golf/leaderboard/neto-en-vivo'
 
 /** Lo que la ruta pública declara para una ronda neto (regla canónica). */
 const VISTA_NETO = vistaPublica({ visorConSesion: false, caminoRondaLibre: true, modoJuego: 'neto', formatoJuego: 'stroke_play' })
@@ -64,6 +65,25 @@ describe('useRondaLibreLive (polling, sin Realtime)', () => {
     expect(result.current.ronda?.ronda_libre_jugadores[0].scores).toEqual({ 1: 4, 2: 3 })
     expect(onRefresh).toHaveBeenCalledTimes(1)
     expect(notifyScoreEvent).toHaveBeenCalledWith('Ana', 'birdie', 'Birdie en hoyo 2', '/ronda-libre/ABC')
+  })
+
+  it('torneo de la copa: una respuesta sin la clave (no se pudo leer) conserva el último bueno; el neto en vivo no salta', async () => {
+    const COPA = { formato: 'scramble', estado: 'in_progress', hoyos: 9 }
+    loadRondaLibre.mockResolvedValue({ ...ok({ 1: 4 }), torneo: COPA } as LoadRondaResult)
+    const { result } = renderHook(() => useRondaLibreLive('ABC'))
+    await avanzar(0)
+    expect(result.current.torneo).toEqual(COPA)
+    // La lectura del torneo falla: la ruta omite la clave.
+    loadRondaLibre.mockResolvedValue(ok({ 1: 4, 2: 4 }))
+    await avanzar(INTERVALO_EN_VIVO_S * 1000)
+    expect(result.current.ronda?.ronda_libre_jugadores[0].scores).toEqual({ 1: 4, 2: 4 })
+    expect(result.current.torneo).toEqual(COPA)
+    // La página decide con este torneo: sigue el neto en vivo de la copa (−4 en la tabla, no el −2 por SI).
+    expect(netoEnVivoDeLaTarjeta(result.current.torneo, 'neto')).toBe(true)
+    // Un null explícito (la ronda dejó de ser tarjeta de copa) sí se aplica.
+    loadRondaLibre.mockResolvedValue({ ...ok({ 1: 4, 2: 4 }), torneo: null } as LoadRondaResult)
+    await avanzar(INTERVALO_EN_VIVO_S * 1000)
+    expect(result.current.torneo).toBeNull()
   })
 
   it('la primera carga no notifica lo que ya pasó', async () => {
@@ -175,6 +195,31 @@ describe('useRondaLibreLive (polling, sin Realtime)', () => {
     await avanzar(10_000)
     expect(loadHcpConSesion).toHaveBeenCalledTimes(3)
     expect(result.current.vistaVisor).toBeNull()
+  })
+
+  // Fable #1031 (3ª vuelta): la privada responde bien pero con la escala del HCP visible sin leer (columna HCP a 18).
+  // El neto se aplica YA (no se bloquea) y se relee con el mismo backoff hasta que la escala venga bien.
+  it('con sesión y la escala del HCP sin leer: aplica el neto al tiro y relee con backoff (10 s, 20 s…) hasta que llega', async () => {
+    const r0 = ok({ 1: 4 }) as Extract<LoadRondaResult, { status: 'ok' }>
+    loadRondaLibre.mockResolvedValue({ ...r0, ronda: { ...r0.ronda, modo_juego: 'neto' } as never, vista: VISTA_NETO, displayHcpMap: {} })
+    // (La respuesta pública de una ronda neto no trae la columna HCP de nadie: la llena /hcp, aunque venga a 18.)
+    loadHcpConSesion.mockResolvedValue({ status: 'ok', data: { courseHcpMap: { j1: 7 }, courseHcpCompletoMap: { j1: 7 }, displayHcpMap: { j1: 14 }, sinIndice: [], escalaDelHcpSinLeer: true } })
+    const { result } = renderHook(() => useRondaLibreLive('ABC'))
+    await avanzar(0)
+    expect(result.current.vistaVisor).toBeNull() // con sesión: neto completo, sin esperar la escala
+    expect(result.current.courseHcpMap.j1).toBe(7)
+    expect(result.current.displayHcpMap.j1).toBe(14)
+    expect(loadHcpConSesion).toHaveBeenCalledTimes(1)
+    await avanzar(10_000)
+    expect(loadHcpConSesion).toHaveBeenCalledTimes(2) // 1ª relectura a los 10 s
+    await avanzar(10_000)
+    expect(loadHcpConSesion).toHaveBeenCalledTimes(2) // la 2ª espera 20 s
+    loadHcpConSesion.mockResolvedValue({ status: 'ok', data: { courseHcpMap: { j1: 7 }, courseHcpCompletoMap: { j1: 7 }, displayHcpMap: { j1: 7 }, sinIndice: [], escalaDelHcpSinLeer: false } })
+    await avanzar(10_000)
+    expect(loadHcpConSesion).toHaveBeenCalledTimes(3)
+    expect(result.current.displayHcpMap.j1).toBe(7) // la escala de la copa, leída
+    await avanzar(240_000)
+    expect(loadHcpConSesion).toHaveBeenCalledTimes(3) // con la escala bien no relee más
   })
 
   it('ronda NETO sin jugadores: no se queda cargando para siempre', async () => {

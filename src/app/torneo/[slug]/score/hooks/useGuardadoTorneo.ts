@@ -7,10 +7,11 @@ import { useScoreSync } from '@/hooks/useScoreSync'
 import { leerRespaldoPendiente } from '@/lib/ronda/respaldo-local'
 import { grossPorHoyo, puntajeDeHoyo } from '@/golf/core/hole-scoring'
 import { normalizedStrokeIndexByHole } from '@/golf/core/stroke-index'
+import { tablaStablefordDelTorneo } from '@/golf/formats/tabla-stableford'
 import type { CourseHole } from '@/golf/leaderboard/types'
 import { fetchRoundHoleScores, type ScoringPlayer, type ScoringTournament } from '@/lib/data/tournaments/scoring'
 import {
-  avisoSinAcceso, clasificarRespuestaScore, esSinAcceso, STATUS_CON_CODE,
+  avisoSinAcceso, avisoTorneoSinScores, clasificarRespuestaScore, esSinAcceso, STATUS_CON_CODE,
   type AvisoSinAcceso, type LecturaRespuestaScore, type MotivoSinAcceso, type ResultadoGuardadoTorneo,
 } from './acceso-guardado'
 import { DISPOSITIVO_GUARDADO, nuevaSecuencia } from '@/lib/red/orden-guardado'
@@ -51,8 +52,11 @@ export interface UseGuardadoTorneoArgs {
   guestToken: string | null
   /** La ronda se cerró mientras se anotaba: recargar el roster (puede venir la siguiente). */
   onRondaCerrada: () => void
-  /** El invitado guardó todos los hoyos (modal de registro). */
-  onInvitadoCompleto: () => void
+  /**
+   * El torneo se anota en la tarjeta de cada grupo (409 `torneo_por_grupos`, LB-11): la pantalla venía abierta desde
+   * antes del inicio. La página lleva al torneo, igual que al cargar; no se queda con un «torneo cerrado» que es falso.
+   */
+  onTorneoPorGrupos: () => void
 }
 
 /**
@@ -72,7 +76,7 @@ export interface UseGuardadoTorneoArgs {
  * se marca enviada cuando todo el respaldo coincide con lo confirmado.
  */
 export function useGuardadoTorneo(args: UseGuardadoTorneoArgs) {
-  const { slug, tournament, player, roundId, contextoListo, hoyosRonda, holeCount, courseHcpDe, bloqueado, guestId, guestToken, onRondaCerrada, onInvitadoCompleto } = args
+  const { slug, tournament, player, roundId, contextoListo, hoyosRonda, holeCount, courseHcpDe, bloqueado, guestId, guestToken, onRondaCerrada, onTorneoPorGrupos } = args
   const scoreSync = useScoreSync(slug, roundId)
 
   const [currentScores, setCurrentScores] = useState<Golpes>({})
@@ -169,7 +173,7 @@ export function useGuardadoTorneo(args: UseGuardadoTorneoArgs) {
     const si = normalizedStrokeIndexByHole(hoyosRonda, holeCount)[holeNumber] ?? holeNumber
     const { neto, puntos } = puntajeDeHoyo({
       gross, par, courseHandicap: courseHcpDe(jugador), strokeIndex: si, holeCount,
-      formato: tournament, modo: tournament.modo_juego,
+      formato: tournament, modo: tournament.modo_juego, tablaStableford: tablaStablefordDelTorneo(tournament),
     })
     return { par, neto, puntos }
   }, [tournament, hoyosRonda, holeCount, courseHcpDe])
@@ -309,11 +313,12 @@ export function useGuardadoTorneo(args: UseGuardadoTorneoArgs) {
           onRondaCerrada()
           return true
         }
-        if (resultado === 'inactive') {
+        if (resultado === 'inactive' || resultado === 'por_grupos') {
           scoreSync.marcarSincronizado()
           setTorneoInactivo(true)
           if (!vigente()) return true
-          addToast({ type: 'error', title: 'Torneo cerrado', message: 'El torneo ya no acepta scores. Los scores pendientes no se guardaron.', duration: 6000 })
+          addToast(avisoTorneoSinScores(resultado, 'Los scores pendientes no se guardaron.'))
+          if (resultado === 'por_grupos') onTorneoPorGrupos()
           return true
         }
         if (esSinAcceso(resultado)) {
@@ -345,7 +350,7 @@ export function useGuardadoTorneo(args: UseGuardadoTorneoArgs) {
     }
     if (otraVuelta) await reenviarPendientes({ avisar })
     return true
-  }, [tournament, roundId, player, contextoListo, scoreSync, porEnviar, puntajeDe, enviarHoyo, onRondaCerrada, marcarSinAcceso, cerrarSiTodoConfirmado])
+  }, [tournament, roundId, player, contextoListo, scoreSync, porEnviar, puntajeDe, enviarHoyo, onRondaCerrada, onTorneoPorGrupos, marcarSinAcceso, cerrarSiTodoConfirmado])
 
   /** Guarda el hoyo anotado (onBlur del input). */
   const guardarHoyo = useCallback(async (holeNumber: number, value: string) => {
@@ -383,12 +388,13 @@ export function useGuardadoTorneo(args: UseGuardadoTorneoArgs) {
       onRondaCerrada()
       return
     }
-    if (resultado === 'inactive') {
+    if (resultado === 'inactive' || resultado === 'por_grupos') {
       scoreSync.marcarSincronizado()
       setSaveStatus('idle')
       if (!torneoInactivo) {
         setTorneoInactivo(true)
-        addToast({ type: 'error', title: 'Torneo cerrado', message: 'El torneo ya no acepta scores. El score no se guardó.', duration: 6000 })
+        addToast(avisoTorneoSinScores(resultado, 'El score no se guardó.'))
+        if (resultado === 'por_grupos') onTorneoPorGrupos()
       }
       return
     }
@@ -409,13 +415,12 @@ export function useGuardadoTorneo(args: UseGuardadoTorneoArgs) {
       if (tarjetaCargada === roundId && !cerrarSiTodoConfirmado(local) && Object.keys(porEnviar(local ?? {})).length > 0) {
         void reenviarPendientes({ avisar: false })
       }
-      if (anotaComoInvitado() && Object.keys(nextScores).length >= holeCount) onInvitadoCompleto()
       return
     }
     setSaveStatus('error')
     addToast({ type: 'error', title: `Error hoyo ${holeNumber}`, message: 'Score guardado localmente. Se sincronizará al recuperar la conexión.', duration: 6000 })
     setSaveError(`Error guardando hoyo ${holeNumber}. Reintentando al reconectar.`)
-  }, [tournament, player, roundId, bloqueado, torneoInactivo, contextoListo, puntajeDe, scoreSync, currentScores, isOnline, enviarHoyo, onRondaCerrada, marcarSinAcceso, cerrarSiTodoConfirmado, porEnviar, reenviarPendientes, holeCount, onInvitadoCompleto, anotaComoInvitado, tarjetaCargada, slug])
+  }, [tournament, player, roundId, bloqueado, torneoInactivo, contextoListo, puntajeDe, scoreSync, currentScores, isOnline, enviarHoyo, onRondaCerrada, onTorneoPorGrupos, marcarSinAcceso, cerrarSiTodoConfirmado, porEnviar, reenviarPendientes, tarjetaCargada, slug])
 
   /* ── Online/offline: los listeners se registran UNA vez y llaman a la versión vigente ── */
   const reenviarRef = useRef(reenviarPendientes)

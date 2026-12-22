@@ -28,6 +28,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { captureError } from '@/lib/error-tracking'
 import { isSharedBallFormat, resolveFormatoJuego } from '@/golf/formats'
 import { filaDeHandicapDeTorneo } from '@/golf/ronda-libre/handicap-tarjeta-de-torneo'
+import { handicapDeEquipoFijado, leerHandicapOrigen } from '@/golf/ronda-libre/equipos-de-club'
 import { leerHandicapDeEquipo } from '@/lib/draft/team-config-legacy'
 import { fetchRoundPlayConfig } from './rounds'
 import {
@@ -42,7 +43,7 @@ import { handicapsDeEquipoDelGrupo, isProducerTeamFormat } from './teamRounds'
 /** Columnas de `tournaments` que necesita la edición (auth, rango, formato y contexto del equipo). */
 export const TORNEO_PARA_EDITAR_SELECT =
   'id, organizer_id, status, format, formato_juego, modo_juego, hcp_pct, course_id, course_name, tees, ' +
-  'hole_count, date_start, total_rounds, team_config, hcp_calc_mode, ' +
+  'hole_count, hoyo_inicio, date_start, total_rounds, team_config, hcp_calc_mode, ' +
   'courses(nombre, slope_rating, course_rating, par_total)'
 
 export interface TorneoParaEditar extends StartTournamentInfo {
@@ -53,6 +54,13 @@ export interface TorneoParaEditar extends StartTournamentInfo {
   hole_count: number | null
   date_start: string | null
   total_rounds: number | null
+  /**
+   * `tournaments.bracket_mode` (`juegaConLlave`), si quien leyó el torneo lo pidió (`leerTorneoParaColocar`): null =
+   * sin llave o la base sin la columna; undefined = no se leyó.
+   */
+  bracket_mode?: string | null
+  /** `tournaments.stableford_points` (puntos propios), si quien leyó el torneo lo pidió (`leerTorneoParaColocar`). */
+  stableford_points?: unknown
   courses: {
     nombre?: string
     slope_rating: number | null
@@ -66,8 +74,11 @@ export interface LecturaDeEdicion {
   editado: StartPlayer
   /** Su fila en la tarjeta del grupo (`tournament_group_players.jugador_ronda_id`), si el grupo ya se armó. */
   jugadorRondaId: string | null
-  /** Su equipo materializado (scramble/foursome), con los miembros en el orden del inicio. */
-  equipo: { id: string; miembros: StartPlayer[] } | null
+  /**
+   * Su equipo materializado (scramble/foursome), con los miembros en el orden del inicio. `handicapFijado`: el
+   * hándicap lo escribió el comité (`handicapDeEquipoFijado`); corregir el índice de un miembro no lo recalcula.
+   */
+  equipo: { id: string; miembros: StartPlayer[]; handicapFijado?: boolean } | null
 }
 
 /** Los argumentos de la RPC `editar_handicap_inscrito` (formato exacto: ver su migración). */
@@ -98,7 +109,7 @@ export function planDeEdicion(args: {
   lectura: LecturaDeEdicion
   esperado: number | null
   valor: number
-  contexto: { hcp: ContextoHcpDeEquipos; holeCount: number } | null
+  contexto: ContextoHcpDeEquipos | null
 }): PlanDeEdicion | { error: 'equipo-sin-contexto' | 'equipo-incalculable' } {
   const { torneo, lectura, esperado, valor, contexto } = args
   const formato = resolveFormatoJuego(torneo)
@@ -119,17 +130,15 @@ export function planDeEdicion(args: {
     p_equipos: [],
   }
 
-  if (lectura.equipo && isSharedBallFormat(formato)) {
+  // Equipo con hándicap del comité: es el número que decidió el comité, no sale de los índices (LB Open).
+  if (lectura.equipo && isSharedBallFormat(formato) && !lectura.equipo.handicapFijado) {
     if (!contexto) return { error: 'equipo-sin-contexto' }
     const miembros = lectura.equipo.miembros.map((m) => (m.id === corregido.id ? corregido : m))
     const hcp = handicapsDeEquipoDelGrupo({
       formato,
       members: miembros,
       handicap: leerHandicapDeEquipo(torneo.team_config),
-      ctx: contexto.hcp.ctx,
-      parTotal: contexto.hcp.parTotal,
-      holeCount: contexto.holeCount,
-      parDe18Hoyos: contexto.hcp.parDe18Hoyos,
+      contexto,
     })
     if (hcp.completo === null) return { error: 'equipo-incalculable' }
     plan.p_base = lectura.equipo.miembros
@@ -195,12 +204,14 @@ export async function leerEdicion(
 
   const { data: suEquipo, error: sErr } = await svc
     .from('ronda_equipo_jugadores')
-    .select('equipo_id')
+    .select('equipo_id, ronda_equipos(handicap_origen)')
     .eq('jugador_id', jugadorRondaId)
     .maybeSingle()
   if (sErr) throw sErr
-  const equipoId = (suEquipo as { equipo_id: string } | null)?.equipo_id ?? null
+  const fila = suEquipo as { equipo_id: string; ronda_equipos?: unknown } | null
+  const equipoId = fila?.equipo_id ?? null
   if (!equipoId) return { editado, jugadorRondaId, equipo: null }
+  const handicapFijado = handicapDeEquipoFijado({ handicap_origen: origenDelEmbed(fila?.ronda_equipos) })
 
   const { data: filas, error: fErr } = await svc
     .from('ronda_equipo_jugadores')
@@ -229,7 +240,17 @@ export async function leerEdicion(
   const porId = new Map(((miembrosRaw ?? []) as unknown as StartPlayer[]).map((m) => [m.id, normalizar(m)]))
   const miembros = (playerIds as string[]).map((id) => porId.get(id))
   if (miembros.some((m) => !m)) return 'inconsistente'
-  return { editado, jugadorRondaId, equipo: { id: equipoId, miembros: miembros as StartPlayer[] } }
+  return { editado, jugadorRondaId, equipo: { id: equipoId, miembros: miembros as StartPlayer[], handicapFijado } }
+}
+
+/**
+ * `handicap_origen` del embed `ronda_equipos(handicap_origen)` de una fila de `ronda_equipo_jugadores`. Por la FK
+ * (muchos a uno) PostgREST lo entrega como objeto, pero si la relación se lee como lista llega como arreglo: se
+ * aceptan las dos formas. Sin embed (o vacío) es 'calculado' y el hándicap se recalcula, como siempre.
+ */
+export function origenDelEmbed(embed: unknown) {
+  const fila = Array.isArray(embed) ? embed[0] : embed
+  return leerHandicapOrigen((fila as { handicap_origen?: unknown } | null | undefined)?.handicap_origen)
 }
 
 export type ResultadoEdicion =
@@ -264,12 +285,10 @@ export async function editarHandicapInscrito(
   // panel recargue y muestre lo que quedó, en vez de un "no se pudo guardar" que no es cierto.
   const falla = (): ResultadoEdicion => ({ ok: false, motivo: escrita !== null ? 'conflicto' : 'error' })
   try {
-    let contexto: { hcp: ContextoHcpDeEquipos; holeCount: number } | null | undefined
+    let contexto: ContextoHcpDeEquipos | null | undefined
     const leerContexto = async () => {
       if (contexto !== undefined) return contexto
-      const ronda1 = await fetchRoundPlayConfig(svc, torneo, 1)
-      const hcp = await fetchContextoHcpDeEquipos(svc, torneo, ronda1)
-      contexto = hcp ? { hcp, holeCount: ronda1.holeCount } : null
+      contexto = await fetchContextoHcpDeEquipos(svc, torneo, await fetchRoundPlayConfig(svc, torneo, 1))
       return contexto
     }
 

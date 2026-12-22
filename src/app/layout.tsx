@@ -1,4 +1,4 @@
-import type { Metadata } from 'next'
+import type { Metadata, Viewport } from 'next'
 import './fonts'
 import './globals.css'
 import Navbar from '@/components/Navbar'
@@ -13,6 +13,7 @@ import { ThemeProvider } from '@/contexts/ThemeContext'
 import { AuthProvider } from '@/contexts/AuthContext'
 import { ThemeMetaColor } from '@/components/ThemeMetaColor'
 import FedegolfSync from '@/components/FedegolfSync'
+import PushSync from '@/components/PushSync'
 import { Analytics } from '@vercel/analytics/next'
 import { SpeedInsights } from '@vercel/speed-insights/next'
 
@@ -37,10 +38,21 @@ export const metadata: Metadata = {
   applicationName: 'Golfers+',
   appleWebApp: {
     capable:         true,
-    statusBarStyle:  'black-translucent',
+    // Not black-translucent: Apple deprecated it and Home Screen web apps do not support content under the status bar;
+    // since iOS 27 the system blurs that band and it reaches the top of the Navbar (WebKit bugs 317153 and 325807).
+    statusBarStyle:  'default',
     title:           'Golfers+',
   },
   formatDetection: { telephone: false },
+}
+
+// viewport-fit=cover: without it iOS reports every env(safe-area-inset-*) as 0 and the bars sit under the notch and
+// the home indicator. Declared here and not as a <meta> so Next does not render a second, default viewport tag.
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  maximumScale: 5,
+  viewportFit: 'cover',
 }
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -57,11 +69,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         />
         <meta name="mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
-        <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+        <meta name="apple-mobile-web-app-status-bar-style" content="default" />
         <meta name="theme-color" content="#fafaf7" />
-        <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5" />
         <link rel="manifest" href="/manifest.json" />
-        <link rel="apple-touch-icon" href="/icon-192.svg" />
       </head>
       <body>
         <ThemeProvider>
@@ -79,7 +89,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                   cuando no hay ronda activa no quede una franja vacía bajo la navbar. */}
               <LiveBadge />
               <FedegolfSync />
-              <main className="min-h-screen">{children}</main>
+              <PushSync />
+              <main>{children}</main>
               <GlobalFooter />
             </PostHogProvider>
           </AuthProvider>

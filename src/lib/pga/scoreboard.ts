@@ -4,6 +4,8 @@
 // handler de la API queda delgado — solo fetch + corte proyectado async + responder
 // — y TODA la lógica de negocio vive acá, pura y testeable sin red).
 
+import { COUNTRY_ISO } from './paises'
+
 export interface PgaPlayer {
   position: string
   name: string
@@ -58,25 +60,6 @@ const PGA_2026 = [
   { name: 'the Memorial Tournament',        start: '2026-06-04', end: '2026-06-07', venue: 'Muirfield Village GC' },
   { name: 'U.S. Open',                      start: '2026-06-18', end: '2026-06-21', venue: 'Shinnecock Hills GC' },
 ]
-
-/* ── Country → ISO 3166-1 alpha-2 (for flagcdn.com images) ── */
-const COUNTRY_ISO: Record<string, string> = {
-  'United States': 'us', 'USA': 'us', 'South Korea': 'kr', 'Canada': 'ca',
-  'England': 'gb-eng', 'Australia': 'au', 'Spain': 'es',
-  'Norway': 'no', 'Sweden': 'se', 'Japan': 'jp',
-  'Ireland': 'ie', 'Scotland': 'gb-sct', 'Germany': 'de',
-  'France': 'fr', 'Italy': 'it', 'Argentina': 'ar',
-  'Chile': 'cl', 'Colombia': 'co', 'Mexico': 'mx',
-  'South Africa': 'za', 'Denmark': 'dk', 'Belgium': 'be',
-  'Netherlands': 'nl', 'New Zealand': 'nz', 'China': 'cn',
-  'Thailand': 'th', 'Brazil': 'br', 'Northern Ireland': 'gb-nir',
-  'Wales': 'gb-wls', 'Fiji': 'fj', 'Venezuela': 've',
-  'Czech Republic': 'cz', 'Austria': 'at', 'Portugal': 'pt',
-  'Philippines': 'ph', 'Singapore': 'sg', 'Taiwan': 'tw',
-  'India': 'in', 'Poland': 'pl', 'Switzerland': 'ch',
-  'Finland': 'fi', 'Zimbabwe': 'zw', 'Paraguay': 'py',
-  'Puerto Rico': 'pr', 'Bermuda': 'bm',
-}
 
 export function traducirRonda(detail: string): string {
   return detail

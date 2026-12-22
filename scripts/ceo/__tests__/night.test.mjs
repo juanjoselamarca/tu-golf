@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { resolve, dirname, delimiter } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
-import { createNightRunner } from '../night.mjs';
+import { createNightRunner, plazoDelIntento, enHorario } from '../night.mjs';
 import { RESUME_TASK } from '../windows.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -74,6 +74,7 @@ function setup(scenario) {
     locksDir: resolve(T, 'locks'),
     promptsDir: prompts,
     scriptPath: stubScript,
+    focoPath: resolve(T, 'foco.json'),
     agents: [
       { name: 'a1', prefix: 'fix', timeout: 1, maxTurns: 10 },
       { name: 'a2', prefix: 'feat', timeout: 1, maxTurns: 10 },
@@ -81,6 +82,8 @@ function setup(scenario) {
     ],
     refreshAuth: async () => true,
     now: () => clock,
+    cliRetryDelaysMs: [1, 1],
+    sleep: async () => {},
   });
   return { runner, repo, scenarioFile };
 }
@@ -473,5 +476,206 @@ describe('scheduler v4 — noches simuladas', { timeout: 120000 }, () => {
     expect(calls().map(x => x.agent)).toEqual(['a1', 'resumen-ceo']);
     expect(job('r1:a1').status).toBe('paused_limit'); // se retoma la noche siguiente
     expect(night().status).toBe('done');
+  });
+
+  it('w) el CLI no responde un par de veces al partir → reintenta en el mismo proceso y la noche corre', async () => {
+    const { runner } = setup({ probe: probe(), probeFails: 2, agents: { a1: [{ kind: 'ok' }], a2: [{ kind: 'ok' }], 'resumen-ceo': [{ kind: 'ok' }] } });
+    clock = at(2, 0, 2);
+    await runner.runNight();
+    expect(calls().map(x => x.agent)).toEqual(['a1', 'a2']);
+    expect(telegram().some(m => /no respondió/.test(JSON.stringify(m)))).toBe(false);
+  });
+
+  it('x) noche del 22-nov: el CLI sigue mudo tras los reintentos → se reprograma en 30 min, no se pierde la noche', async () => {
+    // 3 lecturas por proceso (1 + 2 reintentos): la 1ª corrida falla entera, la retoma ya responde.
+    const { runner } = setup({ probe: probe(), probeFails: 3, agents: { a1: [{ kind: 'ok' }], a2: [{ kind: 'ok' }], 'resumen-ceo': [{ kind: 'ok' }] } });
+    clock = at(2, 0, 2);
+    await runner.runNight();
+    expect(calls()).toEqual([]);
+    expect(night()).toMatchObject({ status: 'waiting', cliReschedules: 1 });
+    expect(windows().tasks[RESUME_TASK].at).toBe(new Date(at(2, 0, 32)).toISOString());
+    expect(telegram().some(m => /no respondió/.test(JSON.stringify(m)))).toBe(false);
+
+    clock = at(2, 0, 32);
+    await runner.runNight();
+    expect(calls().map(x => x.agent)).toEqual(['a1', 'a2']);
+    expect(night().cliReschedules).toBe(0);
+  });
+
+  it('y) el CLI no responde en toda la noche → tras los reintentos avisa P0 una vez y no programa más', async () => {
+    const { runner } = setup({ probe: probe(), probeFails: 999, agents: { a1: [{ kind: 'ok' }], 'resumen-ceo': [{ kind: 'ok' }] } });
+    clock = at(2, 0, 2);
+    for (let i = 0; i < 5; i++) {
+      await runner.runNight();
+      clock += 30 * 60 * 1000;
+    }
+    expect(calls()).toEqual([]);
+    expect(night().cliReschedules).toBe(5);
+    const p0 = night().notifications.filter(n => n.kind === 'p0');
+    expect(p0).toHaveLength(1);
+    expect(p0[0].text).toContain('en 5 intentos a lo largo de la noche');
+  });
+
+  // ─── Noche de misión (config/foco-nocturno.json → noches) ───
+  const conMision = (extra = {}) => {
+    writeFileSync(resolve(T, 'prompts', 'm1.md'), 'AGENT=m1\nTermina antes de las {{HORA_LIMITE}}\n');
+    writeFileSync(resolve(T, 'foco.json'), JSON.stringify({
+      desde: '2026-10-02', hasta: '2026-10-02', titulo: 'Misión', instrucciones: ['x'],
+      noches: { '2026-10-02': { pozoSemanal: 0.3, finHora: '10:30', agentes: [{ name: 'm1', prefix: 'feat', timeout: 1, maxTurns: 10 }], ...extra } },
+    }));
+  };
+
+  it('z) misión: reemplaza la cola y el pozo solo esa noche; la siguiente vuelve a lo normal', async () => {
+    const { runner } = setup({ probe: probe({ fiveReset: at(2, 13) }), agents: { m1: [{ kind: 'ok' }], a1: [{ kind: 'ok' }], a2: [{ kind: 'ok' }], 'resumen-ceo': [{ kind: 'ok' }, { kind: 'ok' }] } });
+    conMision();
+    clock = at(2, 9); // 09:00: una noche normal ya no empezaría trabajo
+    await runner.runNight();
+    expect(calls().map(x => x.agent)).toEqual(['m1', 'resumen-ceo']);
+    const pozoMision = night().budget.poolUsd;
+    expect(night().status).toBe('done');
+    clock = at(3, 0, 30);
+    await runner.runNight();
+    expect(night().nightId).toBe('2026-10-03');
+    expect(night().mision).toBeUndefined();
+    expect(night().jobs.map(j => j.agent)).toEqual(['a1', 'a2']);
+    expect(night().budget.poolUsd / night().budget.usdPerPct).toBeCloseTo(5);
+    expect(pozoMision / night().budget.usdPerPct).toBeCloseTo(30);
+  });
+
+  it('z2) misión: después de su hora tope no empieza trabajo', async () => {
+    const { runner } = setup({ probe: probe({ fiveReset: at(2, 13) }), agents: { m1: [{ kind: 'ok' }], 'resumen-ceo': [{ kind: 'ok' }] } });
+    conMision();
+    clock = at(2, 10, 31);
+    await runner.runNight();
+    expect(calls().map(x => x.agent)).toEqual(['resumen-ceo']);
+  });
+
+  it('z3) misión a medias → no se arrastra a la noche siguiente y su avance queda en origin', async () => {
+    const reset = at(2, 12);
+    const { runner, repo } = setup({ probe: probe({ fiveReset: reset }), agents: { m1: [{ kind: 'limit_five', turns: 10, commit: true, resetAt: reset }], a1: [{ kind: 'ok' }], a2: [{ kind: 'ok' }], 'resumen-ceo': [{ kind: 'ok' }, { kind: 'ok' }] } });
+    conMision();
+    clock = at(2, 8);
+    await runner.runNight();
+    const branch = job('r1:m1').branch;
+    expect(job('r1:m1').status).toBe('paused_limit');
+    clock = at(3, 0, 30);
+    await runner.runNight();
+    expect(night().jobs.map(j => j.agent)).toEqual(['a1', 'a2']);
+    expect(git(['ls-remote', '--heads', 'origin', branch], repo)).toContain(branch);
+  });
+
+  it('z4) plazos: las etapas previas reservan 90 min para la última, nadie pasa del tope y la misión no revive de tarde', () => {
+    const etapa = { name: 'm1', prefix: 'feat', timeout: 180 };
+    const ultima = { name: 'm2', prefix: 'fix', timeout: 180 };
+    const n = { nightId: '2026-10-02', mision: { finHora: '10:30', agentes: [etapa, ultima] } };
+    expect(plazoDelIntento(n, etapa, at(2, 8))).toBe(H);
+    expect(plazoDelIntento(n, ultima, at(2, 9, 30))).toBe(H);
+    expect(plazoDelIntento(n, etapa, at(2, 0, 30))).toBe(3 * H);
+    expect(plazoDelIntento(n, { prefix: null, timeout: 30 }, at(2, 10, 45))).toBe(H / 2);
+    expect(plazoDelIntento({ nightId: '2026-10-02' }, etapa, at(2, 9, 30))).toBe(3 * H);
+    expect([at(2, 10, 29), at(2, 10, 31), at(2, 21)].map(ms => enHorario(n, ms))).toEqual([true, false, false]);
+    expect([at(2, 7, 29), at(2, 8), at(2, 21)].map(ms => enHorario({ nightId: '2026-10-02' }, ms))).toEqual([true, false, true]);
+  });
+
+  it('z5) sin red al cambiar de noche: los commits de la misión no se borran y se avisa', async () => {
+    const reset = at(2, 12);
+    const { runner, repo } = setup({ probe: probe({ fiveReset: reset }), agents: { m1: [{ kind: 'limit_five', turns: 10, commit: true, resetAt: reset }], 'resumen-ceo': [{ kind: 'ok' }, { kind: 'ok' }] } });
+    conMision();
+    clock = at(2, 8);
+    await runner.runNight();
+    const { wtPath } = job('r1:m1');
+    git(['remote', 'set-url', 'origin', resolve(T, 'no-existe.git')], repo);
+    clock = at(3, 0, 30);
+    await runner.runNight();
+    expect(git(['log', '-1', '--format=%s'], wtPath)).toContain('avance');
+    expect(night().nightId).toBe('2026-10-03');
+    expect(night().notifications.some(x => x.kind === 'p0' && x.text.includes(wtPath))).toBe(true);
+  });
+
+  it('z6) el agente termina y el push de rescate falla → el worktree con sus commits no se borra', async () => {
+    const { runner, repo } = setup({ probe: probe({ fiveReset: at(2, 5) }), agents: { a1: [{ kind: 'ok', commit: true }], a2: [{ kind: 'ok' }] } });
+    git(['remote', 'set-url', '--push', 'origin', resolve(T, 'no-existe.git')], repo);
+    clock = at(2, 0, 30);
+    await runner.runNight();
+    expect(git(['log', '-1', '--format=%s'], job('r1:a1').wtPath)).toContain('avance');
+    expect(night().notifications.some(x => x.kind === 'p0' && /no pude subir/.test(x.text))).toBe(true);
+    expect(calls().map(x => x.agent)).toEqual(['a1', 'a2']);
+  });
+
+  it('z7) el agente subió sus cambios en otra rama → se limpia sin avisos', async () => {
+    const { runner } = setup({ probe: probe({ fiveReset: at(2, 5) }), agents: { a1: [{ kind: 'ok', commit: true, otraRama: 'subida' }], a2: [{ kind: 'ok' }] } });
+    clock = at(2, 0, 30);
+    await runner.runNight();
+    expect(job('r1:a1').status).toBe('ok');
+    expect(existsSync(job('r1:a1').wtPath)).toBe(false);
+    expect(night().notifications.filter(x => /commits/.test(x.text))).toEqual([]);
+  });
+
+  it('z8) quedó en otra rama sin subir y la suya ya avanzó → se rescata en una rama aparte', async () => {
+    const { runner, repo } = setup({ probe: probe({ fiveReset: at(2, 5) }), agents: { a1: [{ kind: 'ok', commit: true, otraRama: 'local' }], a2: [{ kind: 'ok' }] } });
+    clock = at(2, 0, 30);
+    await runner.runNight();
+    const rescate = git(['ls-remote', '--heads', 'origin'], repo).split('\n').find(l => l.includes('-rescate-'));
+    expect(rescate).toBeTruthy();
+    expect(git(['log', '-1', '--format=%s', rescate.split('\t')[0]], repo)).toBe('segundo cambio');
+    expect(existsSync(job('r1:a1').wtPath)).toBe(false);
+    expect(night().notifications.some(x => x.kind === 'p0')).toBe(false);
+  });
+
+  it('z9) dejó su rama con commits sin subir y terminó en otra ya subida → la rama local se conserva', async () => {
+    const { runner, repo } = setup({ probe: probe({ fiveReset: at(2, 5) }), agents: { a1: [{ kind: 'ok', commit: true, otraRama: 'abandona' }], a2: [{ kind: 'ok' }] } });
+    clock = at(2, 0, 30);
+    await runner.runNight();
+    expect(git(['log', '-1', '--format=%s', job('r1:a1').branch], repo)).toContain('avance');
+  });
+
+  it('z10) misión: semanal sobre el techo al partir y se renueva antes de la hora tope → espera y corre', async () => {
+    const renueva = at(2, 9);
+    const { runner } = setup({ probe: probe({ seven: 0.99, sevenReset: renueva, fiveReset: at(2, 13) }), agents: { m1: [{ kind: 'ok' }], 'resumen-ceo': [{ kind: 'ok' }] } });
+    conMision();
+    clock = at(2, 0, 30);
+    await runner.runNight();
+    expect(calls()).toHaveLength(0);
+    expect(night().status).toBe('waiting');
+    expect(night().frozen).toBeUndefined();
+    expect(windows().tasks[RESUME_TASK].at).toBe(new Date(renueva + 3 * 60 * 1000).toISOString());
+
+    clock = renueva + 5 * 60 * 1000;
+    await runner.runNight();
+    expect(calls().map(x => x.agent)).toEqual(['m1', 'resumen-ceo']);
+    expect(job('r1:m1').status).toBe('ok');
+  });
+
+  it('z11) misión: semanal agotado a mitad y se renueva antes de la hora tope → retoma el MISMO trabajo', async () => {
+    const renueva = at(2, 9);
+    const { runner } = setup({
+      probe: probe({ sevenReset: renueva, fiveReset: at(2, 13) }),
+      agents: { m1: [{ kind: 'limit_seven', commit: true }, { kind: 'ok' }], 'resumen-ceo': [{ kind: 'ok' }] },
+    });
+    conMision();
+    clock = at(2, 0, 30);
+    await runner.runNight();
+    expect(job('r1:m1').status).toBe('paused_limit');
+    expect(night().status).toBe('waiting');
+    expect(windows().tasks[RESUME_TASK].at).toBe(new Date(renueva + 3 * 60 * 1000).toISOString());
+
+    clock = renueva + 5 * 60 * 1000;
+    await runner.runNight();
+    const c = calls();
+    expect(c.map(x => x.agent)).toEqual(['m1', 'm1', 'resumen-ceo']);
+    expect(c[1]).toMatchObject({ retoma: true, cwd: expect.stringContaining('r1-m1') });
+    expect(job('r1:m1').status).toBe('ok');
+  });
+
+  it('z12) misión: el semanal se renueva después de la hora tope → se congela como una noche normal', async () => {
+    const { runner } = setup({ probe: probe({ seven: 0.99, sevenReset: at(2, 12), fiveReset: at(2, 13) }), agents: { m1: [{ kind: 'ok' }] } });
+    conMision();
+    clock = at(2, 0, 30);
+    await runner.runNight();
+    expect(calls()).toHaveLength(0);
+    expect(night().frozen).toBe(true);
+    // Solo queda programado el briefing de las 07:30, no una retoma a la renovación del semanal.
+    expect(windows().tasks[RESUME_TASK]?.at).not.toBe(new Date(at(2, 12, 3)).toISOString());
+    expect(job('r1:m1').status).toBe('pending');
   });
 });

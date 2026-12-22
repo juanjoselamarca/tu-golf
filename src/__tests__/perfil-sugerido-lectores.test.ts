@@ -19,6 +19,9 @@ const PERMITIDOS = [
   'app/ronda-libre/nueva/hooks/useCrearRonda.ts',
   'golf/ronda-libre/validar-nueva-ronda.ts', // valida que no se repita ni sea el creador
   'lib/data/perfiles-existentes.ts', // valida que la cuenta exista
+  'lib/data/ronda-libre-jugadores-filas.ts', // arma las filas que se graban (crear la ronda y editar el Skins)
+  'lib/data/skins-editar.ts', // la lee con service role solo para el género al heredar el tee; no da poderes
+  'app/ronda-libre/[codigo]/hooks/useEditarSkins.ts', // Editar el Skins: la manda solo para un jugador NUEVO (igual que el asistente); a los que ya estaban no
 ]
 
 /** Lectores que dan poderes sobre la ronda: tienen que seguir mirando `user_id`. */

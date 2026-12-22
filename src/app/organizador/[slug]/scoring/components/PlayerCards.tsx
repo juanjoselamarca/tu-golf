@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ScoringPlayer, ScoringRound } from '@/lib/data/tournaments/scoring'
 import { isClosedRoundStatus } from '../hooks/useScoringData'
 import { resolveLegacyPlayerName } from '@/golf/leaderboard/board-rules'
+import { inicialesDelNombre } from '@/lib/iniciales'
 import { casoSinTarjeta, type CasoSinTarjeta } from './AvisoJugadorSinTarjeta'
 
 const SIN_TARJETA: Record<CasoSinTarjeta, string> = { crear: 'Sin tarjeta', no_juega: 'No juega', no_jugo: 'No jugó' }
@@ -33,10 +34,6 @@ export function scrollHorizontalParaVer(scrollLeft: number, visible: number, x: 
   if (x - margen < scrollLeft) return Math.max(0, x - margen)
   if (x + ancho + margen > scrollLeft + visible) return x + ancho + margen - visible
   return null
-}
-
-function getInitials(name: string) {
-  return name.split(' ').slice(0, 2).map((w) => w[0]).join('').toUpperCase()
 }
 
 interface PlayerCardsProps {
@@ -151,7 +148,7 @@ export function PlayerCards({
               }}
             >
               <div style={{ width: '36px', height: '36px', borderRadius: '50%', background: isSelected ? 'var(--brand-on-bg)' : 'var(--surface-border-strong)', color: isSelected ? 'var(--brand-dark)' : 'var(--text)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: '13px', margin: '0 auto 8px' }}>
-                {getInitials(resolveLegacyPlayerName(p))}
+                {inicialesDelNombre(resolveLegacyPlayerName(p))}
               </div>
               <div style={{ color: 'var(--text)', fontSize: '12px', fontWeight: 500, lineHeight: 1.2, marginBottom: '4px' }}>
                 {resolveLegacyPlayerName(p).split(' ')[0]}

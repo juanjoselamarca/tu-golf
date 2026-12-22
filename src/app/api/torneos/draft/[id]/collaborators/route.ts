@@ -3,6 +3,7 @@ import { createClient } from '@/utils/supabase/server'
 import { checkRateLimit, rateLimitHeaders } from '@/lib/rate-limit'
 import { checkFeatureAccess, rechazoDeFeature } from '@/golf/billing/require-feature'
 import { isUuid } from '@/lib/uuid'
+import { MAX_TOURNAMENT_ADMINS } from '@/golf/torneo/permissions'
 
 export const dynamic = 'force-dynamic'
 
@@ -33,12 +34,11 @@ export async function POST(req: NextRequest, props: { params: Promise<{ id: stri
   if (dErr || !d) return NextResponse.json({ error: 'Draft no encontrado' }, { status: 404 })
   if (d.owner_id !== user.id) return NextResponse.json({ error: 'Solo owner puede invitar' }, { status: 403 })
 
-  // Limit: max 4 collaborators (incluyendo owner)
   const { count } = await supabase
     .from('tournament_draft_collaborators')
     .select('user_id', { count: 'exact', head: true })
     .eq('draft_id', params.id)
-  if ((count || 0) >= 4) return NextResponse.json({ error: 'Máximo 4 admins por draft' }, { status: 409 })
+  if ((count || 0) >= MAX_TOURNAMENT_ADMINS) return NextResponse.json({ error: `Máximo ${MAX_TOURNAMENT_ADMINS} admins por draft` }, { status: 409 })
 
   const { error: insErr } = await supabase
     .from('tournament_draft_collaborators')

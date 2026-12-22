@@ -1,0 +1,71 @@
+import { renderHook, act } from '@testing-library/react'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { useScoreSave } from '@/app/ronda-libre/[codigo]/score/hooks/useScoreSave'
+import { addToast } from '@/hooks/useToast'
+import { TARJETA_DE_OTRO_ANOTADOR_DETAIL } from '@/lib/data/ronda-libre-cierre'
+
+/**
+ * El scorer individual (`/score`) ante una tarjeta de torneo con un anotador (migración 20261201100000). La página no
+ * abre una ronda `admin_mode`, pero un guardado en vuelo o del desmontaje puede toparse con el cambio:
+ *  - centinela `{"anotador_desactivado": true}`: los golpes quedaron como tardíos en el servidor → sincronizados, sin
+ *    reintento ni "No puedes anotar";
+ *  - P0003 `tarjeta_de_otro_anotador` sin sesión (auth.uid() NULL): es la sesión, no la tarjeta → aviso de iniciar sesión.
+ */
+
+const mockRpc = vi.fn()
+const mockGetSession = vi.fn()
+vi.mock('@/lib/supabase', () => ({
+  createClient: () => ({ auth: { getSession: mockGetSession }, rpc: mockRpc }),
+}))
+vi.mock('@/hooks/useToast', () => ({ addToast: vi.fn() }))
+
+const CENTINELA = { data: { anotador_desactivado: true }, error: null }
+const AJENA = { data: null, error: { code: 'P0003', message: 'RONDA_FORBIDDEN', details: TARJETA_DE_OTRO_ANOTADOR_DETAIL } }
+const SIN_SESION = { data: { session: null }, error: null }
+
+function montar() {
+  const scoreSync = {
+    guardarLocal: vi.fn(),
+    marcarSincronizado: vi.fn(),
+    tienePendientes: vi.fn(() => false),
+    obtenerLocal: vi.fn(),
+    obtenerTimestamp: vi.fn(() => 0),
+    syncInProgressRef: { current: false },
+  }
+  const r = renderHook(() => useScoreSave({ codigo: 'ABC123', isOnline: true, scoreSync, authUserId: 'u1' }))
+  return { ...r, scoreSync }
+}
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  mockRpc.mockReset()
+  mockGetSession.mockReset()
+  mockGetSession.mockResolvedValue({ data: { session: { user: { id: 'u1' } } }, error: null })
+  vi.mocked(addToast).mockClear()
+  localStorage.clear()
+})
+afterEach(() => { vi.useRealTimers() })
+
+describe('useScoreSave — tarjeta de torneo con un anotador', () => {
+  it('centinela: se da por entregado (sincronizado), sin reintentos ni "No puedes anotar"', async () => {
+    mockRpc.mockResolvedValue(CENTINELA)
+    const { result, scoreSync } = montar()
+    let r: unknown
+    await act(async () => { r = await result.current.guardarAhora('p1', { 1: 4 }) })
+    expect(r).toBe('sin_permiso')
+    expect(mockRpc).toHaveBeenCalledTimes(1)
+    expect(scoreSync.marcarSincronizado).toHaveBeenCalledWith({ 1: 4 })
+    expect(vi.mocked(addToast).mock.calls.map(([t]) => t.title)).toEqual(['Esta tarjeta la anota otro teléfono'])
+    expect(result.current.sesionCerrada).toBeNull()
+  })
+
+  it('tarjeta ajena sin sesión: aviso de iniciar sesión, no "No puedes anotar"', async () => {
+    mockRpc.mockResolvedValue(AJENA)
+    mockGetSession.mockResolvedValue(SIN_SESION)
+    const { result, scoreSync } = montar()
+    await act(async () => { await result.current.guardarAhora('p1', { 1: 4 }) })
+    expect(result.current.sesionCerrada?.cta).toBe('Iniciar sesión')
+    expect(scoreSync.marcarSincronizado).not.toHaveBeenCalled()
+    expect(vi.mocked(addToast).mock.calls.filter(([t]) => t.title === 'No puedes anotar esta tarjeta')).toHaveLength(0)
+  })
+})

@@ -236,7 +236,7 @@ La RPC `colocar_inscrito_en_grupo` (migración 20261122100000) quedó con firma 
   hándicap de equipo).
 
 ## Pendientes que deja el PR4 para el PR5
-Migración 20261123100000: `crear_grupo_en_juego(p_tournament_id, p_group_id, p_nombre, p_tarjeta)` y
+Migración 20261222190000: `crear_grupo_en_juego(p_tournament_id, p_group_id, p_nombre, p_tarjeta)` y
 `borrar_grupo_en_juego(p_tournament_id, p_group_id)`; rutas `POST /api/torneos/[slug]/grupos` y
 `DELETE /api/torneos/[slug]/grupos/[groupId]` (capa `src/lib/data/tournaments/grupoEnJuego.ts`).
 - **Tarjeta del grupo nuevo:** nace vacía y sin `ronda_equipos`, con `tarjetaDeGrupoDeTorneo(t, ronda1, 0)` (la misma

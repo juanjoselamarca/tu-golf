@@ -21,6 +21,10 @@ import { isIndexEligible, isImpossibleScore } from '../core/index-window'
 export { calcularMatchPlay, calcularNassau, calcularDiferenciaHandicap, displayDesdeJugador, colorResultadoHoyo, labelResultadoHoyo, CONCEDE, scoresParaMatch, hoyosNoJugadosDelMatch, hoyosSinTerminarDelMatch, resultadoDesdePerspectiva } from './match-play'
 export type { MatchResult, MatchHoleDetail, MatchPlayConfig, MatchPlayNames, HoleResult, NassauResult } from './match-play'
 
+// Copa por equipos (Ryder): suma matches de match play; no es un formato del registry.
+export { calcularCopaMatchPlay, estadoDelMatch, puntosDeMatchDeCopa } from './copa-match-play'
+export type { MatchDeCopa, MarcadorDeCopa, LadoDeCopa, EstadoMatchDeCopa, EstadoDelMatch, PuntosDeMatchDeCopa } from './copa-match-play'
+
 export { calcularBestBall, scorePrimarioBestBall, ordenarEquiposBestBall } from './best-ball'
 export type { BestBallTeam, BestBallPlayer, BestBallTeamResult, BestBallHoleDetail } from './best-ball'
 
@@ -69,7 +73,7 @@ const stableford: GolfFormat = {
  */
 const matchPlay: GolfFormat = {
   name: 'Match Play',
-  description: 'Hoyo a hoyo — gana quien gane más hoyos',
+  description: 'Gana quien gane más hoyos',
   category: 'head_to_head',
   calcularResumen: calcularResumenRonda,
   scorePrimario,
@@ -122,6 +126,19 @@ export const KNOWN_FORMAT_KEYS = Object.keys(FORMATS) as ReadonlyArray<string>
  */
 export const TEAM_FORMAT_KEYS = KNOWN_FORMAT_KEYS.filter(k => FORMATS[k].category === 'team')
 
+/**
+ * ¿El hándicap se descuenta del TOTAL de la vuelta y no hoyo a hoyo? Stroke play neto y bola compartida neta
+ * (scramble, foursome): neto = gross − hándicap, y los golpes por hoyo no deciden nada. Ahí la pantalla no marca
+ * golpes por hoyo (punto dorado, «GOLPES»): Juanjo, 26-nov, en el scramble neto los puntos de la fila de hoyos eran
+ * un error de lógica, y con dos equipos de distinto hándicap ni siquiera se sabía de quién eran. Stableford, match
+ * play, best ball y skins se juegan hoyo a hoyo: ahí sí se marcan. Sin formato = stroke play (default de la ronda).
+ */
+export function netoSeAplicaAlTotal(formato: string | null | undefined, modo: string | null | undefined): boolean {
+  if (modo !== 'neto') return false
+  const f = formato || 'stroke_play'
+  return f === 'stroke_play' || isSharedBallFormat(f)
+}
+
 /** True si el formato es por equipos (best_ball / scramble / foursome). */
 export function isTeamFormat(key: string | null | undefined): boolean {
   return !!key && FORMATS[key]?.category === 'team'
@@ -155,6 +172,38 @@ export function isMatchPlayFormat(key: string | null | undefined): boolean {
 }
 
 /**
+ * True si el torneo se juega y se muestra como COPA (Ryder del LB Open, LB-4): match play por grupos, donde cada
+ * grupo juega en una tarjeta de ronda libre (un match), con el neto a la vista de este visor (un match neto visto
+ * sin neto no tiene ganador que mostrar). Fuente única del en vivo (`/live`, `/en-vivo`) y de la ficha del torneo
+ * cerrado (`/torneo/[slug]`): copa en vez del podio individual.
+ */
+export function seJuegaComoCopa(args: {
+  formato: string | null | undefined
+  /** El torneo juega con tarjetas de grupo de ronda libre (`juegaConTarjetasDeGrupo`). */
+  caminoRondaLibre: boolean
+  /** Este visor ve el neto (`!vistaPublica(...).sinNeto`). */
+  netoVisible: boolean
+}): boolean {
+  return args.caminoRondaLibre && args.netoVisible && isMatchPlayFormat(args.formato)
+}
+
+/**
+ * La copa de un torneo por grupos que todavía no empieza: ningún grupo tiene tarjeta (las arma «Iniciar torneo»), así
+ * que `seJuegaComoCopa` aún no aplica, pero la portada y el en vivo ya muestran el 0 a 0 y lo que hay en juego.
+ */
+export function copaPorIniciar(args: {
+  formato: string | null | undefined
+  /** El torneo no empezó (`torneoSinEmpezar`). */
+  sinEmpezar: boolean
+  /** El torneo juega con tarjetas de grupo (`juegaConTarjetasDeGrupo`): si ya las tiene, es `seJuegaComoCopa`. */
+  caminoRondaLibre: boolean
+  /** Cuántos grupos (matches) armó el organizador. */
+  grupos: number
+}): boolean {
+  return args.sinEmpezar && !args.caminoRondaLibre && args.grupos > 0 && isMatchPlayFormat(args.formato)
+}
+
+/**
  * True si el formato puntúa por puntos Stableford (neto por hoyo → puntos).
  *
  * Fuente canónica del predicado "¿es stableford?" (tracking 30-jul-2026): estaba
@@ -185,6 +234,20 @@ export function resolveFormatoJuego(t: {
   format?: string | null
 }): string {
   return t.formato_juego ?? t.format ?? 'stroke_play'
+}
+
+/**
+ * FUENTE ÚNICA del formato REAL de un torneo: `resolveFormatoJuego` (qué columna manda) + solo claves que el motor
+ * conoce (`KNOWN_FORMAT_KEYS`); una desconocida se juega como stroke play. La usan el en vivo (`armarTorneoEnVivo`,
+ * qué tabla o copa se muestra) y el scorer (`fetchTorneoDeLaTarjeta`, si la tarjeta termina en la copa): los dos
+ * deciden «copa» con el mismo formato, nunca uno con el valor crudo y otro normalizado.
+ */
+export function formatoRealDelTorneo(t: {
+  formato_juego?: string | null
+  format?: string | null
+}): string {
+  const f = resolveFormatoJuego(t)
+  return KNOWN_FORMAT_KEYS.includes(f) ? f : 'stroke_play'
 }
 
 /**

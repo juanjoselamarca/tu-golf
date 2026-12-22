@@ -38,6 +38,13 @@ function setNavigator(nav: Partial<Navigator>) {
 }
 
 describe('ShareSheet', () => {
+  it('sigue el tema de la app: no fuerza el oscuro ni usa colores fijos de un solo tema (Juanjo 10-dic)', () => {
+    render(<ShareSheet open onClose={() => {}} payload={payload} />)
+    const hoja = screen.getByRole('dialog', { name: 'Compartir' })
+    expect(hoja.closest('[data-theme]')).toBeNull()
+    expect(screen.getByRole('heading', { name: 'Compartir' }).style.color).toBe('var(--text)')
+  })
+
   it('no renderiza nada cuando open=false', () => {
     const { container } = render(<ShareSheet open={false} onClose={() => {}} payload={payload} />)
     expect(container.firstChild).toBeNull()

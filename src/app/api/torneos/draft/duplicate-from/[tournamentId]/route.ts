@@ -2,9 +2,11 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/utils/supabase/server'
 import { checkRateLimit, rateLimitHeaders } from '@/lib/rate-limit'
-import { configFromTournament, type SourceCategory } from '@/lib/draft/duplicate-config'
+import { configFromTournament, sourceDeLaFila, type SourceCategory } from '@/lib/draft/duplicate-config'
 import { fetchAllRoundPlayConfigs } from '@/lib/data/tournaments/rounds'
 import { captureError } from '@/lib/error-tracking'
+import { createAdminClient } from '@/lib/supabaseAdmin'
+import { denyWithoutPermission } from '@/lib/api/tournament-access'
 
 export const dynamic = 'force-dynamic'
 
@@ -19,12 +21,18 @@ export async function POST(_req: NextRequest, props: { params: Promise<{ tournam
 
   const { data: src, error: sErr } = await supabase
     .from('tournaments')
-    .select('id, name, format, modo_juego, hcp_pct, team_config, description, hole_count, tees, use_handicap, course_id, organizer_id, total_rounds, date_start')
+    // `*` y no la lista de columnas: `first_tee_time` (20261218120000) puede no estar todavía en la base y nombrarla
+    // rompía la lectura entera. Sin ella, el repetido parte sin primera salida elegida.
+    .select('*')
     .eq('id', params.tournamentId)
     .single()
 
   if (sErr || !src) return NextResponse.json({ error: 'Torneo origen no encontrado' }, { status: 404 })
-  if (src.organizer_id !== user.id) return NextResponse.json({ error: 'Solo el organizador puede duplicar' }, { status: 403 })
+  const denied = await denyWithoutPermission(createAdminClient(), src, user.id, 'tournament.view', {
+    context: 'api.draft.duplicate-from.access',
+    forbiddenBody: { error: 'Solo el organizador puede duplicar' },
+  })
+  if (denied) return denied
 
   // Categorías (con género y tee por defecto) + las rondas del torneo origen
   // resueltas por la MISMA fuente que usa el motor (`resolveRoundPlayConfig`).
@@ -40,15 +48,7 @@ export async function POST(_req: NextRequest, props: { params: Promise<{ tournam
   // (un valor legacy no puede crear un borrador con base inválida); handicap de
   // juego, descripción, rondas, género y tee por categoría se copian del origen. Lógica en duplicate-config.ts.
   const config = configFromTournament(
-    {
-      format: (src.format as string | null) ?? null,
-      modo_juego: (src.modo_juego as string | null) ?? null,
-      use_handicap: (src.use_handicap as boolean | null) ?? null,
-      // Antes se leía hcp_pct pero no se pasaba: el duplicado volvía al 100 %.
-      hcp_pct: (src.hcp_pct as number | null) ?? null,
-      team_config: src.team_config,
-      description: (src.description as string | null) ?? null,
-    },
+    sourceDeLaFila(src),
     (srcCats ?? []) as SourceCategory[],
     rondas,
   )

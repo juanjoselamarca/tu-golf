@@ -10,18 +10,25 @@ import type { RoundPushSnapshot } from '@/lib/push/round-snapshot'
 
 const getUserMock = vi.fn()
 vi.mock('@/utils/supabase/server', () => ({
-  createClient: vi.fn(async () => ({ auth: { getUser: getUserMock } })),
+  createClient: vi.fn(async () => ({ auth: { getUser: getUserMock }, rpc: vi.fn(async () => ({ data: false, error: null, status: 200 })) })),
 }))
 const snapshot = { value: null as RoundPushSnapshot | null }
-vi.mock('@/lib/supabaseAdmin', () => ({ createAdminClient: vi.fn(() => ({})) }))
+// El candado del hoyo (rondas_libres.push_hoyos_avisados) siempre se gana: acá se prueba la ruta, no el candado.
+vi.mock('@/lib/supabaseAdmin', async () => {
+  const { createFakeAdmin } = await import('@/lib/push/__tests__/fake-admin')
+  const ganaElCandado = createFakeAdmin(op => (op.table === 'rondas_libres' && op.verb === 'update' ? { data: [{ id: 'r1' }] } : undefined))
+  return { createAdminClient: vi.fn(() => ganaElCandado.admin) }
+})
 vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn(async () => {}) }))
+// The tournament fan-out runs after the response (`after`): outside a Next request it is only recorded.
+vi.mock('next/server', async (importOriginal) => ({ ...(await importOriginal<typeof import('next/server')>()), after: vi.fn() }))
 
 vi.mock('@/lib/push/round-snapshot', async (importOriginal) => {
   const real = await importOriginal<typeof import('@/lib/push/round-snapshot')>()
   return {
     ...real,
     // Lectura barata (estado + participantes) antes del límite por ronda y del snapshot.
-    loadRoundAccess: vi.fn(async () => snapshot.value ? { estado: snapshot.value.estado, participants: snapshot.value.participants } : null),
+    loadRoundAccess: vi.fn(async () => snapshot.value ? { rondaId: snapshot.value.rondaId, estado: snapshot.value.estado, participants: snapshot.value.participants } : null),
     loadRoundForPush: vi.fn(async () => snapshot.value),
   }
 })
@@ -48,13 +55,15 @@ const GUEST_ID = '11111111-1111-4111-8111-111111111111'
 const OTHER_ID = '22222222-2222-4222-8222-222222222222'
 
 const BASE: RoundPushSnapshot = {
-  codigo: '4YDC3G', courseName: 'Club de Golf Los Leones', holes: 9, estado: 'en_curso',
+  rondaId: 'r1', codigo: '4YDC3G', courseName: 'Club de Golf Los Leones', holes: 9, estado: 'en_curso', formato: 'stroke_play',
   players: [{ nombre: 'Juan José Lamarca', vsPar: 4, holesCompleted: 3, totalHoles: 9 }],
-  participants: { creadorId: 'u-creador', adminUserId: 'u-admin', playerUserIds: ['u-jugador'], playerIds: [GUEST_ID] },
+  teams: null,
+  hoyosCerrados: 3,
+  participants: { creadorId: 'u-creador', adminUserId: 'u-admin', playerUserIds: ['u-jugador'], playerIds: [GUEST_ID], teamScorerUserIds: [] },
 }
 const SUBS = [
-  { id: 'sub-a', user_id: null, endpoint: 'https://fcm.googleapis.com/fcm/send/a', p256dh: 'k', auth: 'a' },
-  { id: 'sub-dead', user_id: null, endpoint: 'https://fcm.googleapis.com/fcm/send/dead', p256dh: 'k', auth: 'a' },
+  { id: 'sub-a', user_id: null, audience: 'device' as const, endpoint: 'https://fcm.googleapis.com/fcm/send/a', p256dh: 'k', auth: 'a' },
+  { id: 'sub-dead', user_id: null, audience: 'device' as const, endpoint: 'https://fcm.googleapis.com/fcm/send/dead', p256dh: 'k', auth: 'a' },
 ]
 const NADIE = { subscriptionIds: [], userIds: [] }
 

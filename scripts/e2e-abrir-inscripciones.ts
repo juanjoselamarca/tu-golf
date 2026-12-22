@@ -17,6 +17,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { randomBytes } from 'node:crypto'
 import {
   fetchJoinInfo,
+  FICHA_EN_BORRADOR,
   registerPlayerAndRound,
 } from '../src/lib/data/tournaments/joinFlow'
 import { torneoInscribible } from '../src/golf/tournament-status'
@@ -117,9 +118,9 @@ async function main() {
     assert(torneoInscribible({ status: 'draft', date_start: null }, new Date()) === false, 'torneoInscribible(draft) === false')
     assert(torneoInscribible({ status: 'open', date_start: null }, new Date()) === true, 'torneoInscribible(open) === true')
     const visDraftJoiner = await fetchJoinInfo(admin, created.slug!, created.joinerId!)
-    assert(visDraftJoiner === null, 'draft OCULTO al no-organizador (fetchJoinInfo null)')
+    assert(visDraftJoiner === FICHA_EN_BORRADOR, 'draft OCULTO al no-organizador (solo «borrador», sin datos)')
     const visDraftOrg = await fetchJoinInfo(admin, created.slug!, created.orgId!)
-    assert(visDraftOrg?.tournament.status === 'draft', 'organizador SÍ ve su draft')
+    assert(visDraftOrg !== FICHA_EN_BORRADOR && visDraftOrg?.tournament.status === 'draft', 'organizador SÍ ve su draft')
     const regDraft = await registerPlayerAndRound(admin, {
       tournamentId: tid, torneo: { status: 'draft', date_start: null }, userId: created.joinerId!, courseHandicap: 18,
     })
@@ -145,7 +146,8 @@ async function main() {
 
     // ── T4: auto-inscripción del joiner (replica EXACTA de /inscribirse) ──
     console.log('\n=== T4: el joiner se auto-inscribe ===')
-    const infoOpen = await fetchJoinInfo(admin, created.slug!, created.joinerId!)
+    const infoOpenRaw = await fetchJoinInfo(admin, created.slug!, created.joinerId!)
+    const infoOpen = infoOpenRaw === FICHA_EN_BORRADOR ? null : infoOpenRaw
     assert(infoOpen?.tournament.status === 'open' && infoOpen?.alreadyRegistered === false,
       'joiner ve el torneo open y NO está inscrito aún')
     const reg = await registerPlayerAndRound(admin, {
@@ -163,7 +165,7 @@ async function main() {
     })
     assert(!reg2.ok && (reg2 as { reason: string }).reason === 'already_registered', 'segundo registro → already_registered')
     const infoAgain = await fetchJoinInfo(admin, created.slug!, created.joinerId!)
-    assert(infoAgain?.alreadyRegistered === true, 'fetchJoinInfo marca alreadyRegistered')
+    assert(infoAgain !== FICHA_EN_BORRADOR && infoAgain?.alreadyRegistered === true, 'fetchJoinInfo marca alreadyRegistered')
 
     // ── T6: volver a borrador conserva jugadores ──
     console.log('\n=== T6: volver a borrador (open→draft) conserva inscritos ===')

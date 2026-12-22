@@ -118,7 +118,7 @@ export function weeklyBlock(q, { now, dailyUse }) {
  * Decisión de arranque/continuación.
  * → { action: 'run' } | { action: 'wait', until, reason } | { action: 'skip_weekly', reason, resetsAt }
  */
-export function decideStart(q, { now, dailyUse = DEFAULT_DAILY_USE } = {}) {
+export function decideStart(q, { now, dailyUse = DEFAULT_DAILY_USE, esperarReset = true } = {}) {
   const wk = weeklyBlock(q, { now, dailyUse });
   if (wk) return { action: 'skip_weekly', reason: wk.reason, resetsAt: wk.resetsAt };
 
@@ -133,7 +133,8 @@ export function decideStart(q, { now, dailyUse = DEFAULT_DAILY_USE } = {}) {
     // Legacy: solo hay número desde 0,90 → casi agotado.
     if (waitUntil) return { action: 'wait', until: waitUntil, reason: 'cupo de 5 h ≥ 90 % (aviso del CLI)' };
   }
-  if (five.utilization != null && five.utilization >= FIVE_WAIT_UTIL && resetMs && resetMs - now <= FIVE_WAIT_WINDOW_MS) {
+  // esperarReset = false (noche de misión, con hora de entrega): se usa lo que queda de la ventana en vez de parar.
+  if (esperarReset && five.utilization != null && five.utilization >= FIVE_WAIT_UTIL && resetMs && resetMs - now <= FIVE_WAIT_WINDOW_MS) {
     return { action: 'wait', until: waitUntil, reason: `cupo de 5 h al ${pct(five.utilization)} y se renueva en ${Math.round((resetMs - now) / 60000)} min` };
   }
   return { action: 'run' };
@@ -151,18 +152,26 @@ export function mergeQuota(prev, next) {
   return { five: pick(prev.five, next.five), seven: pick(prev.seven, next.seven), seen: true, estimated: next.estimated };
 }
 
+// Lecturas de cupo del propio scheduler; cualquier otra fuente es un agente que estaba trabajando.
+const FUENTES_PROPIAS = ['probe', 'watchdog'];
+
 /**
  * Uso diurno medido de Juanjo, desde el historial de lecturas:
  * subida del semanal entre las 08:00 y las 23:59 en días sin agentes de día.
  * Devuelve null si hay <5 días con datos.
  */
 export function measuredDailyUse(history) {
+  // Un agente que trabajó de mañana (noche de misión) infla el día completo: ese día no mide a Juanjo.
+  const diasConAgentes = new Set(history
+    .filter(h => h?.at && h.source && !FUENTES_PROPIAS.includes(h.source) && new Date(h.at).getHours() >= 8)
+    .map(h => new Date(h.at).toDateString()));
   const byDay = new Map();
   for (const h of history) {
     if (h?.seven?.utilization == null || !h.at) continue;
     const d = new Date(h.at);
     const hour = d.getHours();
     if (hour < 8) continue; // de noche consumen los agentes
+    if (diasConAgentes.has(d.toDateString())) continue;
     const key = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}|${h.seven.resetsAt}`;
     const cur = byDay.get(key) || { min: Infinity, max: -Infinity };
     cur.min = Math.min(cur.min, h.seven.utilization);

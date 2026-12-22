@@ -41,10 +41,14 @@ export interface DBPlayer {
 
 export interface DBTournament {
   id: string
+  /** `tournaments.stableford_points` (con `*`; ausente sin la columna). Se lee con `tablaStablefordDelTorneo`. */
+  stableford_points?: unknown
   name: string
   slug: string
   format: string
   hole_count: number
+  /** 1 o 10 (#932): un torneo de 9 por el 10 juega 10-18. */
+  hoyo_inicio?: number | null
   total_rounds: number
   modo_juego: ModoJuego | null
   formato_juego: FormatoJuego | null
@@ -71,6 +75,8 @@ export interface DBTournament {
     par_total: number
     slope_rating: number
     course_rating: number
+    /** Club FedeGolf de la cancha: con él `clubOficial` no depende de cómo venga escrito el nombre. */
+    fedegolf_club_id: number | null
   } | null
 }
 
@@ -184,6 +190,8 @@ export interface TournamentResultados {
   netoWinner:  ResultadoIndividual | null
   grossSecond: ResultadoIndividual | null
   netoSecond:  ResultadoIndividual | null
+  /** Stableford: el `score` de cada lugar son PUNTOS (de su vista), no golpes. `avgField` sigue en golpes brutos. */
+  porPuntos?: boolean
   avgField: number
   totalEagles: number
   totalBirdies: number

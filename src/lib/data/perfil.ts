@@ -51,6 +51,29 @@ export const FEDEGOLF_SIN_VINCULO: FedegolfStatus = {
   vinculado: false, requiereReconexion: false, ultimoIndice: null, ultimoSync: null, sinIndiceDesde: null,
 }
 
+/** El vínculo FedeGolf y cuándo se trajeron sus tarjetas por última vez. */
+export interface VinculoFedegolf {
+  status: FedegolfStatus
+  /** `fedegolf_credentials.ultimo_sync_tarjetas`: la frescura de «Tus tarjetas oficiales». */
+  ultimoSyncTarjetas: string | null
+}
+
+/**
+ * Lee el vínculo FedeGolf del usuario. Un error de la base se PROPAGA (error ≠ "no
+ * vinculado"): Mi Golf lo muestra como error del bloque. `fetchFedegolfStatus` es la
+ * versión que degrada a "no vinculado" para /perfil.
+ */
+export async function leerVinculoFedegolf(supabase: SupabaseClient, userId: string): Promise<VinculoFedegolf> {
+  const { data, error } = await supabase
+    .from('fedegolf_credentials')
+    .select('ultimo_indice, ultimo_sync, activo, sin_indice_desde, ultimo_sync_tarjetas')
+    .eq('user_id', userId)
+    .maybeSingle()
+  if (error) throw error
+  if (!data) return { status: FEDEGOLF_SIN_VINCULO, ultimoSyncTarjetas: null }
+  return { status: statusDeLaFila(data), ultimoSyncTarjetas: data.ultimo_sync_tarjetas ?? null }
+}
+
 export async function fetchFedegolfStatus(supabase: SupabaseClient, userId: string): Promise<FedegolfStatus> {
   const { data, error } = await supabase
     .from('fedegolf_credentials')
@@ -65,6 +88,18 @@ export async function fetchFedegolfStatus(supabase: SupabaseClient, userId: stri
     return FEDEGOLF_SIN_VINCULO
   }
   if (!data) return FEDEGOLF_SIN_VINCULO
+  return statusDeLaFila(data)
+}
+
+type FilaFedegolf = {
+  ultimo_indice: number | null
+  ultimo_sync: string | null
+  activo: boolean | null
+  sin_indice_desde: string | null
+}
+
+/** Fila de fedegolf_credentials → FedegolfStatus: la única traducción de sus columnas. */
+function statusDeLaFila(data: FilaFedegolf): FedegolfStatus {
   // Clave rechazada: la fila conserva lo último sabido (al reconectar, la UI parte
   // de los mismos valores que la base, ver estadoTrasVincular).
   const activo = data.activo !== false
@@ -154,4 +189,22 @@ export async function fetchRondasCPI(supabase: SupabaseClient, userId: string): 
 export async function fetchCpi(supabase: SupabaseClient, userId: string): Promise<ResultadoCPI | null> {
   const rondas = await fetchRondasCPI(supabase, userId)
   return rondas ? calcularCPI(rondas) : null
+}
+
+/**
+ * Género del perfil ('M'/'F' o lo que haya), para elegir entre las fichas VARONES/DAMAS de una cancha. No es fatal:
+ * si la lectura falla se reporta y devuelve null, y el matcher cae a VARONES (misma regla que sin género).
+ */
+export async function leerGeneroDelPerfil(
+  supabase: SupabaseClient,
+  userId: string,
+  /** La del plazo del que llama: una lectura que falla porque se abortó no se reporta (ya lo reporta él). */
+  { senal }: { senal?: AbortSignal } = {},
+): Promise<string | null> {
+  const { data, error } = await supabase.from('profiles').select('genero').eq('id', userId).maybeSingle()
+  if (error) {
+    if (!senal?.aborted) await captureError(error, { context: 'leerGeneroDelPerfil', level: 'warning', userId })
+    return null
+  }
+  return (data as { genero?: string | null } | null)?.genero ?? null
 }

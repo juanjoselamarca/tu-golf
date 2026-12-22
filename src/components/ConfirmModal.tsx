@@ -1,7 +1,8 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Portal } from '@/components/ui/Portal'
+import { Input } from '@/components/ui/Input'
 
 export interface ConfirmModalProps {
   isOpen: boolean
@@ -12,6 +13,18 @@ export interface ConfirmModalProps {
   confirmText?: string
   cancelText?: string
   variant?: 'danger' | 'warning'
+  /** Confirm stays disabled until the user types it (case, accents and extra spaces aside). */
+  confirmPhrase?: string
+}
+
+// iOS smart punctuation (curly quotes, -- to a dash, ... to an ellipsis); a name saved without it must still match.
+const normalizePhrase = (s: string) =>
+  s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[\u2018\u2019\u00b4`]/g, "'").replace(/[\u201c\u201d]/g, '"')
+    .replace(/\u2014/g, '--').replace(/\u2026/g, '...').replace(/\s+/g, ' ').trim().toLowerCase()
+
+export function confirmPhraseMatches(typed: string, phrase: string): boolean {
+  const target = normalizePhrase(phrase)
+  return target !== '' && normalizePhrase(typed) === target
 }
 
 /**
@@ -25,8 +38,12 @@ export interface ConfirmModalProps {
  * Usa design tokens del proyecto (--brand, --bg-surface, --text, --border, etc.)
  * para funcionar correctamente en light y dark mode.
  */
-export function ConfirmModal({
-  isOpen,
+export function ConfirmModal(props: ConfirmModalProps) {
+  return props.isOpen ? <OpenConfirmModal {...props} /> : null
+}
+
+// Mounted only while open, so the typed phrase starts empty every time.
+function OpenConfirmModal({
   onConfirm,
   onCancel,
   title,
@@ -34,25 +51,26 @@ export function ConfirmModal({
   confirmText = 'Confirmar',
   cancelText = 'Cancelar',
   variant = 'danger',
+  confirmPhrase,
 }: ConfirmModalProps) {
   const confirmRef = useRef<HTMLButtonElement>(null)
+  const phraseRef = useRef<HTMLInputElement>(null)
+  const [typed, setTyped] = useState('')
+  const canConfirm = confirmPhrase === undefined || confirmPhraseMatches(typed, confirmPhrase)
 
-  // Focus trap: al abrir, foco en el botón de confirmar
+  // On open, focus the phrase if there is one, otherwise the confirm button
   useEffect(() => {
-    if (isOpen) confirmRef.current?.focus()
-  }, [isOpen])
+    ;(phraseRef.current ?? confirmRef.current)?.focus()
+  }, [])
 
   // Cerrar con Escape
   useEffect(() => {
-    if (!isOpen) return
     const handler = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onCancel()
     }
     document.addEventListener('keydown', handler)
     return () => document.removeEventListener('keydown', handler)
-  }, [isOpen, onCancel])
-
-  if (!isOpen) return null
+  }, [onCancel])
 
   const isDanger = variant === 'danger'
 
@@ -156,6 +174,27 @@ export function ConfirmModal({
             {description}
           </p>
 
+          {confirmPhrase !== undefined && (
+            <label style={{ display: 'block', margin: '-8px 0 20px', fontSize: '14px', color: 'var(--text-2)' }}>
+              <span style={{ display: 'block', marginBottom: '8px' }}>
+                Escribe <strong style={{ color: 'var(--text)' }}>{confirmPhrase}</strong> para confirmar
+              </span>
+              <Input
+                ref={phraseRef}
+                value={typed}
+                onChange={(e) => setTyped(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && canConfirm) onConfirm()
+                }}
+                enterKeyHint="done"
+                autoComplete="off"
+                autoCapitalize="off"
+                autoCorrect="off"
+                spellCheck={false}
+              />
+            </label>
+          )}
+
           {/* Actions */}
           <div style={{ display: 'flex', gap: '12px' }}>
             <button
@@ -178,6 +217,7 @@ export function ConfirmModal({
             <button
               ref={confirmRef}
               onClick={onConfirm}
+              disabled={!canConfirm}
               style={{
                 flex: 1,
                 padding: '12px',
@@ -187,7 +227,8 @@ export function ConfirmModal({
                 color: isDanger ? '#ffffff' : 'var(--brand-dark)',
                 fontSize: '14px',
                 fontWeight: 600,
-                cursor: 'pointer',
+                cursor: canConfirm ? 'pointer' : 'not-allowed',
+                opacity: canConfirm ? 1 : 0.5,
                 transition: 'filter 150ms',
               }}
               onMouseEnter={(e) => {

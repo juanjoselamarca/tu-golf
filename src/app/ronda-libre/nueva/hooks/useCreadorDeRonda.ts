@@ -23,6 +23,8 @@ export interface CreadorDeRonda {
   userId: string | null
   nombre: string
   indice: number | null
+  /** `profiles.genero` del creador (null mientras carga o si no lo dice). */
+  genero: string | null
   setIndice: (indice: number | null) => void
   rondasRecientes: RondaReciente[]
   /** Cancha de la ronda anterior, si el navegador la recuerda. */
@@ -66,6 +68,7 @@ export function useCreadorDeRonda(): CreadorDeRonda {
   const [userId, setUserId] = useState<string | null>(null)
   const [nombre, setNombre] = useState('')
   const [indice, setIndice] = useState<number | null>(null)
+  const [genero, setGenero] = useState<string | null>(null)
   const [rondasRecientes, setRondasRecientes] = useState<RondaReciente[]>([])
   const [ultimaCancha, setUltimaCancha] = useState<UltimaCancha | null>(null)
 
@@ -109,11 +112,14 @@ export function useCreadorDeRonda(): CreadorDeRonda {
       if (cancelado) return
       setUserId(user.id)
 
+      // TODO(nombre-sin-correo): no usar la parte local del correo como nombre del creador en la ronda (Fable PR A
+      // scramble 25-nov: reaparece en el encabezado del scorer). Cambio de copy/producto: va en su propio PR.
       const fallback = user.user_metadata?.name || user.email?.split('@')[0] || 'Jugador'
       const perfil = await fetchPerfilCreador(user.id, fallback)
       if (cancelado) return
       setNombre(perfil.nombre)
       setIndice(perfil.indice)
+      setGenero(perfil.genero)
       setUltimaCancha(leerUltimaCancha())
 
       // Las rondas recientes son un atajo, no un requisito: si fallan, la
@@ -133,5 +139,5 @@ export function useCreadorDeRonda(): CreadorDeRonda {
     return () => { cancelado = true }
   }, [router])
 
-  return { userId, nombre, indice, setIndice, rondasRecientes, ultimaCancha }
+  return { userId, nombre, indice, genero, setIndice, rondasRecientes, ultimaCancha }
 }

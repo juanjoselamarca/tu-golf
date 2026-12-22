@@ -7,7 +7,6 @@ import {
   getVsParNeto,
   getHolesPlayed,
   buildTimelineEvents,
-  tarjetaCompleta,
 } from './helpers'
 import type { Jugador } from '@/types/ronda'
 
@@ -62,10 +61,11 @@ describe('getTeeYardageColumn', () => {
     expect(getTeeYardageColumn('BLUE')).toBe('yardaje_azul')
     expect(getTeeYardageColumn('Blanco')).toBe('yardaje_blanco')
   })
-  it('default → yardaje_azul para tees desconocidos', () => {
-    expect(getTeeYardageColumn('amarillo')).toBe('yardaje_azul')
-    expect(getTeeYardageColumn('gold')).toBe('yardaje_azul')
-    expect(getTeeYardageColumn('')).toBe('yardaje_azul')
+  it('tee sin columna de yardas (dorado, amarillo) → null, nunca las de otro tee', () => {
+    expect(getTeeYardageColumn('dorado')).toBeNull()
+    expect(getTeeYardageColumn('amarillo')).toBeNull()
+    expect(getTeeYardageColumn('gold')).toBeNull()
+    expect(getTeeYardageColumn('')).toBeNull()
   })
 })
 
@@ -173,22 +173,4 @@ describe('buildTimelineEvents', () => {
   })
 })
 
-describe('tarjetaCompleta (espejo de finalizar_ronda_libre en SQL)', () => {
-  const back9 = Object.fromEntries(Array.from({ length: 9 }, (_, i) => [String(10 + i), 4]))
-  it('ronda de 9 que parte en el 10 (claves 10..18) está completa', () => {
-    expect(tarjetaCompleta(back9, 9)).toBe(true)
-  })
-  it('faltando un hoyo no está completa', () => {
-    const { '18': _omit, ...ocho } = back9
-    expect(tarjetaCompleta(ocho, 9)).toBe(false)
-  })
-  it('18 hoyos 1..18 completa; claves no numéricas o 0 no cuentan', () => {
-    const full = Object.fromEntries(Array.from({ length: 18 }, (_, i) => [String(i + 1), 5]))
-    expect(tarjetaCompleta(full, 18)).toBe(true)
-    expect(tarjetaCompleta({ ...Object.fromEntries(Object.entries(full).slice(0, 17)), '0': 4, x: 4 }, 18)).toBe(false)
-  })
-  it('null/undefined = incompleta', () => {
-    expect(tarjetaCompleta(null, 9)).toBe(false)
-    expect(tarjetaCompleta(undefined, 18)).toBe(false)
-  })
-})
+

@@ -1,8 +1,10 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import type { CourseTeeRow } from '@/golf/courses/resolve-player-tee'
+import { idsSinTee } from '@/golf/courses/jugadores-sin-tee'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase'
 import { useToast } from '@/hooks/useToast'
-import { useConfirmModal } from '@/hooks/useConfirmModal'
+import { useConfirmModal, type ConfirmOptions } from '@/hooks/useConfirmModal'
 import type { Player, Tournament, TournamentGroup } from '../types'
 import { resolveFormatoJuego } from '@/golf/formats'
 import { ultimaRondaCerrada } from '@/lib/data/tournaments/ultima-ronda-cerrada'
@@ -10,9 +12,16 @@ import {
   avisoSinIndice,
   CODIGO_CONFIRMAR_SIN_INDICE,
   motivoParaNoIniciarDesdeInscritos,
+  sinIndiceNoVistos,
   type JugadorSinIndice,
 } from '@/lib/data/tournaments/motivo-para-no-iniciar'
 import { inscritoAprobado } from '@/golf/tournament-status'
+import { rutaPanelDelTorneo } from '@/golf/torneo/entrada-del-evento'
+import { abrirInscripcionesDelTorneo } from '@/lib/data/tournaments/abrir-inscripciones'
+import type { PestanaDelPanel } from './usePestanaDelPanel'
+
+/** Donde aterriza el organizador tras iniciar el torneo. */
+export const PESTANA_AL_INICIAR: PestanaDelPanel = 'en_juego'
 
 /** Tope de vueltas confirmar → 409: la lista de sin índice no puede cambiar sin fin. */
 const MAX_CONFIRMACIONES_DE_INICIO = 3
@@ -45,13 +54,46 @@ export function descripcionDeInicio(
   return aviso ? `${aviso} ${pregunta}` : pregunta
 }
 
+/** Deleting a started tournament: what is lost, and the name has to be typed to confirm. */
+export function startedTournamentDeleteConfirm(name: string, registered: number): ConfirmOptions {
+  const inscritos = `${registered} inscrito${registered !== 1 ? 's' : ''}`
+  return {
+    title: 'Eliminar torneo en curso',
+    description: `Se borran ${inscritos}, todos los golpes anotados y las tarjetas que ya pasaron al historial de cada jugador. El Índice Golfers+ de cada uno se recalcula. Esto no se puede deshacer.`,
+    confirmText: 'Eliminar',
+    variant: 'danger',
+    confirmPhrase: name.trim() ? name : 'eliminar',
+  }
+}
+
 interface UseTournamentLifecycleArgs {
   tournament: Tournament & { codigo?: string | null }
+  /** Live status (the panel's, not `tournament.status`): it changes when starting or closing without reloading. */
+  tournamentStatus: string
   players: Player[]
   groups: TournamentGroup[]
   /** false hasta la primera lectura buena de grupos (ver `useGroups`). */
   gruposCargados: boolean
+  /** Tees de la cancha (`useTees`) y si ya se leyeron: sin leerlos, el motivo no afirma nada sobre los tees. */
+  courseTees?: CourseTeeRow[]
+  teesCargados?: boolean
+  /** Las categorías del torneo: en una copa, sus dos equipos (el motivo del panel dice lo mismo que la ruta). */
+  categorias: ReadonlyArray<{ id: string; name: string }>
   setTournamentStatus: (status: string) => void
+  /** Torneo de un evento de dos formatos: inscribe el comité, nadie se inscribe con el link. */
+  inscribeElComite?: boolean
+}
+
+/** Lo que dice el aviso al abrir inscripciones: en un evento de dos formatos el comité agrega a los jugadores. */
+/** Título del aviso al abrir: en un evento, el mismo concepto que el chip («Armando lista»), no «Inscripciones abiertas». */
+export function tituloAlAbrirInscripciones(inscribeElComite: boolean): string {
+  return inscribeElComite ? 'Ya puedes armar la lista' : 'Inscripciones abiertas'
+}
+
+export function avisoAlAbrirInscripciones(inscribeElComite: boolean): string {
+  return inscribeElComite
+    ? 'Agrega a los jugadores con «Agregar jugador». Puedes iniciar el torneo cuando quieras.'
+    : 'Comparte el link para que se inscriban. Puedes iniciar el torneo cuando quieras.'
 }
 
 /**
@@ -64,10 +106,15 @@ interface UseTournamentLifecycleArgs {
  */
 export function useTournamentLifecycle({
   tournament,
+  tournamentStatus,
   players,
   groups,
   gruposCargados,
+  courseTees = [],
+  teesCargados = false,
+  categorias,
   setTournamentStatus,
+  inscribeElComite = false,
 }: UseTournamentLifecycleArgs) {
   const router = useRouter()
   const { showError, showSuccess } = useToast()
@@ -78,21 +125,43 @@ export function useTournamentLifecycle({
   // "Iniciando..." porque todavía no se inició nada.
   const [preparandoInicio, setPreparandoInicio] = useState(false)
   const [closing, setClosing] = useState(false)
+  const [deleting, setDeleting] = useState(false)
   const [opening, setOpening] = useState(false)
   const [allRoundsClosed, setAllRoundsClosed] = useState(false)
+  // Candado síncrono del inicio: dos toques en el mismo cuadro ven `preparandoInicio` todavía en false (el estado
+  // llega con el siguiente render) y lanzaban dos inicios contra un servidor que tarda ~5 s (simulación 08-dic).
+  const iniciandoRef = useRef(false)
+  // A delete that got no useful answer may have landed: only then does a later 404 mean it is gone.
+  const deleteMayHaveLandedRef = useRef(false)
 
-  // ¿Están cerradas todas las tarjetas de la última ronda? Habilita "Cerrar torneo".
+  // ¿Están cerradas todas las tarjetas de la última ronda? Habilita "Cerrar torneo". Se revisa también en juego cada
+  // 30 s (`useRefrescoDelCierre`): una lectura fallida (null) no toca lo que se muestra, y una respuesta vieja que
+  // llega después de una nueva se descarta.
+  const revisionDelCierre = useRef(0)
   const checkAllRoundsClosed = async () => {
-    setAllRoundsClosed(await ultimaRondaCerrada(createClient(), tournament.id))
+    const esta = ++revisionDelCierre.current
+    const cerrada = await ultimaRondaCerrada(createClient(), tournament.id)
+    if (cerrada !== null && esta === revisionDelCierre.current) setAllRoundsClosed(cerrada)
   }
 
   // Por qué todavía no se puede iniciar: el MISMO cálculo que la ruta de inicio
   // (fuente única), sobre los inscritos y grupos que el panel ya tiene. El
   // organizador lo ve junto al botón antes de apretarlo, no como un 400.
-  // Sin grupos cargados no se adivina: el botón queda habilitado y la ruta,
-  // que lee los grupos en el servidor, sigue siendo la que decide.
+  // Sin grupos cargados no se adivina: no hay motivo pre-clic y la ruta, que lee los grupos en el servidor, decide.
+  // (La hoja de inicio, en cambio, espera la lista: si la lectura falló ofrece «Reintentar».)
   const motivoNoIniciar = gruposCargados
-    ? motivoParaNoIniciarDesdeInscritos(resolveFormatoJuego(tournament), players, groups, tournament.team_config)
+    ? motivoParaNoIniciarDesdeInscritos(resolveFormatoJuego(tournament), players, groups, tournament.team_config, {
+        // Los grupos del panel traen hándicap del comité y anotador (`grupoDelPanel`): el panel y la ruta dicen lo mismo.
+        holeCount: tournament.hole_count,
+        organizerId: tournament.organizer_id,
+        hoyoInicio: tournament.hoyo_inicio,
+        totalRounds: tournament.total_rounds,
+        hcpCalcMode: tournament.hcp_calc_mode,
+        modoJuego: tournament.modo_juego,
+        // Los mismos sin tee que la hoja y la ruta (`idsSinTee`); sin los tees leídos, undefined: no frena por eso.
+        sinTeeIds: teesCargados ? idsSinTee(players, courseTees, tournament.tees ?? null) : undefined,
+        categorias,
+      })
     : null
   const aprobadosCount = players.filter((p) => inscritoAprobado(p.status)).length
 
@@ -106,53 +175,51 @@ export function useTournamentLifecycle({
     const msg = n > 0
       ? `Este torneo tiene ${n} jugador${n !== 1 ? 'es' : ''} inscrito${n !== 1 ? 's' : ''}. Eliminarlo borra sus inscripciones de forma PERMANENTE (esto no se puede deshacer). Si solo quieres cerrar inscripciones, usa "Volver a borrador". ¿Eliminar igual?`
       : 'Eliminar este torneo? Esta acción no se puede deshacer.'
-    const ok = await confirm({
+    const ok = await confirm(tournamentStatus === 'in_progress' ? startedTournamentDeleteConfirm(tournament.name, n) : {
       title: n > 0 ? 'Eliminar torneo con jugadores' : 'Eliminar torneo',
       description: msg,
       confirmText: 'Eliminar',
       variant: 'danger',
     })
     if (!ok) return
-    const res = await fetch('/api/game', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'cancel_tournament', tournament_id: tournament.id }),
-    })
-    if (!res.ok) {
-      const data = await res.json()
-      showError('Error', data.error || 'No se pudo cancelar el torneo.')
+    setDeleting(true)
+    try {
+      const res = await fetch('/api/game', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'cancel_tournament', tournament_id: tournament.id }),
+      })
+      const alreadyDeleted = res.status === 404 && deleteMayHaveLandedRef.current
+      if (!res.ok && !alreadyDeleted) {
+        if (res.status >= 500) deleteMayHaveLandedRef.current = true
+        const data = await res.json().catch(() => ({}))
+        showError('Error', data.error || 'No se pudo eliminar el torneo.')
+        setDeleting(false)
+        return
+      }
+    } catch {
+      deleteMayHaveLandedRef.current = true
+      showError('Sin conexión', 'No se pudo eliminar el torneo. Revisa tu conexión e intenta de nuevo.')
+      setDeleting(false)
       return
     }
     showSuccess('Torneo eliminado', 'El torneo fue eliminado.')
     router.push('/dashboard')
   }
 
-  // Abre las inscripciones (draft → open) vía el orquestador /api/game, que
-  // valida organizador server-side y delega en lifecycle.openTournament. No
-  // hacemos el update directo acá (a diferencia de start/close) porque abrir
-  // inscripciones expone el torneo públicamente: la validación server-side es
-  // la barrera correcta.
+  // Abre las inscripciones (draft → open): el pedido es el de `abrirInscripcionesDelTorneo` (fuente única, también la
+  // usa el panel del evento). No lanza, así el flag nunca queda pegado en «Abriendo...» (wifi de cancha entre hoyos).
   const handleOpenInscriptions = async () => {
     if (opening) return
     setOpening(true)
-    // try/finally: si fetch tira (offline, DNS, abort) el flag NO debe quedar
-    // pegado dejando el botón en "Abriendo..." para siempre (CERO FALLOS — wifi
-    // de cancha entre hoyos).
     try {
-      const res = await fetch('/api/game', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'open_inscriptions', tournament_id: tournament.id }),
-      })
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}))
-        showError('Error', data.error || 'No se pudieron abrir las inscripciones.')
+      const r = await abrirInscripcionesDelTorneo(tournament.id)
+      if (!r.ok) {
+        showError(r.titulo, r.texto)
         return
       }
       setTournamentStatus('open')
-      showSuccess('Inscripciones abiertas', 'Comparte el link para que se inscriban. Puedes iniciar el torneo cuando quieras.')
-    } catch {
-      showError('Sin conexión', 'No se pudieron abrir las inscripciones. Revisa tu conexión e intenta de nuevo.')
+      showSuccess(tituloAlAbrirInscripciones(inscribeElComite), avisoAlAbrirInscripciones(inscribeElComite))
     } finally {
       setOpening(false)
     }
@@ -194,11 +261,20 @@ export function useTournamentLifecycle({
   // los que el organizador vio. Si entre el GET y el POST alguien quedó sin
   // índice, el servidor responde 409 con la lista nueva y se vuelve a confirmar
   // (un modal por intento, nunca dos seguidos). Sin índice nunca bloquea.
-  const handleStartTournament = async () => {
+  //
+  // `vistosEnLaHoja`: los sin índice que el organizador ya vio nombrados en la hoja «Iniciar torneo» (su botón es
+  // la confirmación). Si el servidor no ve a nadie más, no se pide una segunda; si ve a alguien nuevo, sí.
+  // `alPedirConfirmacion`: la hoja queda abierta mostrando «Iniciando…» (y su botón bloqueado ante un doble toque) y
+  // se cierra solo si hay que mostrar el modal de confirmación encima; al iniciar se cierra sola (deja de estar sin empezar).
+  const handleStartTournament = async (vistosEnLaHoja?: readonly string[], alPedirConfirmacion?: () => void) => {
+    // Un `onClick` le pasa el evento: solo cuenta una lista de ids.
+    const vistosAntes = Array.isArray(vistosEnLaHoja) ? vistosEnLaHoja : null
     if (motivoNoIniciar) {
       showError('Aún no se puede iniciar', motivoNoIniciar)
       return
     }
+    if (iniciandoRef.current) return
+    iniciandoRef.current = true
     const url = `/api/torneos/${tournament.slug}/start`
 
     setPreparandoInicio(true)
@@ -219,7 +295,9 @@ export function useTournamentLifecycle({
       for (let intento = 0; intento < MAX_CONFIRMACIONES_DE_INICIO; intento++) {
         setPreparandoInicio(false)
         setStarting(false)
-        const ok = await confirm({
+        const yaVisto = intento === 0 && vistosAntes != null && sinIndiceNoVistos(sinIndice, vistosAntes).length === 0
+        if (!yaVisto) alPedirConfirmacion?.()
+        const ok = yaVisto || await confirm({
           title: 'Iniciar torneo',
           description: descripcionDeInicio(aprobadosCount, sinIndice, tournament.hcp_calc_mode),
           confirmText: 'Iniciar torneo',
@@ -248,13 +326,16 @@ export function useTournamentLifecycle({
         // Se inició después de su última fecha: el servidor la corrió a hoy.
         const movida = typeof data.fechaMovidaA === 'string' ? ' Movimos la fecha del torneo a hoy.' : ''
         showSuccess('Torneo iniciado', `Las rondas fueron creadas. Los jugadores ya pueden cargar scores.${movida}`)
-        router.push(`/organizador/${tournament.slug}/scoring`)
+        // Al panel, en «En juego» (la torre de control), no al scoring: es donde el organizador sigue el torneo.
+        // `replace`: «atrás» no vuelve al panel antes de iniciar.
+        router.replace(rutaPanelDelTorneo(tournament.slug, PESTANA_AL_INICIAR))
         return
       }
       showError('No se pudo iniciar', 'La lista de jugadores cambió mientras confirmabas. Recarga la página e intenta de nuevo.')
     } catch {
       showError('Sin conexión', 'No se pudo iniciar el torneo. Revisa tu conexión e intenta de nuevo.')
     } finally {
+      iniciandoRef.current = false
       setPreparandoInicio(false)
       setStarting(false)
     }
@@ -323,7 +404,7 @@ export function useTournamentLifecycle({
   }
 
   return {
-    starting, preparandoInicio, closing, opening, allRoundsClosed,
+    starting, preparandoInicio, closing, deleting, opening, allRoundsClosed,
     checkAllRoundsClosed, handleStartTournament,
     motivoNoIniciar, aprobadosCount,
     handleOpenInscriptions, handleRevertToDraft,

@@ -1,6 +1,6 @@
 // src/app/api/torneos/[slug]/grupos/route.ts
 //
-// POST — Con el torneo EN JUEGO, el organizador crea un grupo con su tarjeta, vacío, para colocar jugadores ahí
+// POST — Con el torneo EN JUEGO, quien maneja los grupos (`groups.manage`) crea un grupo con su tarjeta, vacío, para colocar jugadores ahí
 // (#814 · PR4, D5). Body (todo opcional, no ambos):
 //   · `nombre`   el del grupo nuevo; sin él, el que sigue ("Grupo N" / "Equipo N");
 //   · `groupId`  un grupo vacío que el inicio no armó (sin tarjeta): recibe la suya y conserva su nombre.
@@ -39,13 +39,12 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Debes iniciar sesión' }, { status: 401 })
 
-  const acceso = await torneoDelOrganizador(slug, user)
+  const acceso = await torneoDelOrganizador(slug, user, 'groups.manage')
   if (!acceso.ok) return acceso.respuesta
 
   const res = await crearGrupoEnJuego(acceso.svc, acceso.torneo, {
     nombre: body.data.nombre ?? null,
     groupId: body.data.groupId ?? null,
-    creatorId: acceso.userId,
   })
   return respuestaDeGrupo(res, 201)
 }

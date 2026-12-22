@@ -5,21 +5,16 @@
 // Sección "Stableford" — visible solo si format === 'stableford'.
 // Edita la tabla de puntos en config.stableford_config.points_table.
 
+import { useEffect, useState } from 'react'
 import type { TournamentConfig, StablefordConfig } from '@/lib/draft/types'
+import { PUNTOS_STABLEFORD_MAX, PUNTOS_STABLEFORD_MIN, TABLA_STABLEFORD_OFICIAL } from '@/golf/core/stableford-score'
 
 export interface StablefordSectionProps {
   config: TournamentConfig
   applyChange: (partial: Partial<TournamentConfig>) => void
 }
 
-const DEFAULT_TABLE: StablefordConfig['points_table'] = {
-  albatross_or_better: 5,
-  eagle: 4,
-  birdie: 3,
-  par: 2,
-  bogey: 1,
-  double_or_worse: 0,
-}
+const DEFAULT_TABLE: StablefordConfig['points_table'] = TABLA_STABLEFORD_OFICIAL
 
 type Row = { key: keyof StablefordConfig['points_table']; label: string }
 
@@ -51,9 +46,7 @@ export function StablefordSection({ config, applyChange }: StablefordSectionProp
   return (
     <section style={cardStyle}>
       <h2 style={titleStyle}>Tabla de puntos Stableford</h2>
-      <p style={helperStyle}>
-        Defaults USGA: 5/4/3/2/1/0. Ajusta si tu torneo usa una tabla custom.
-      </p>
+      <p style={helperStyle}>Oficiales: 5 · 4 · 3 · 2 · 1 · 0 (Regla 21.1).</p>
 
       <div style={tableStyle}>
         {ROWS.map((row) => (
@@ -61,22 +54,60 @@ export function StablefordSection({ config, applyChange }: StablefordSectionProp
             <label htmlFor={`sb-${row.key}`} style={labelStyle}>
               {row.label}
             </label>
-            <input
-              id={`sb-${row.key}`}
-              type="number"
-              step={1}
-              min={0}
-              style={numInputStyle}
-              value={sb.points_table[row.key]}
-              onChange={(e) =>
-                // Entero ≥ 0, como pide el schema: el input no puede producir 1.5.
-                update(row.key, Math.max(0, Math.round(Number.isFinite(Number(e.target.value)) ? Number(e.target.value) : 0)))
-              }
-            />
+            <CampoDePuntos id={`sb-${row.key}`} valor={sb.points_table[row.key]} onValor={(n) => update(row.key, n)} />
           </div>
         ))}
       </div>
     </section>
+  )
+}
+
+/** Lo que se puede estar escribiendo: un entero de hasta dos cifras con signo, o el «-» a medio escribir. */
+const ESCRIBIENDO = /^-?\d{0,2}$/
+
+/** El entero de lo escrito, acotado al rango de `esTablaStablefordValida`; null si todavía no es un número. */
+function enteroDe(texto: string): number | null {
+  if (!/^-?\d+$/.test(texto)) return null
+  return Math.min(PUNTOS_STABLEFORD_MAX, Math.max(PUNTOS_STABLEFORD_MIN, Number(texto)))
+}
+
+/**
+ * Un puntaje de la tabla. Es TEXTO, no `type="number"`: admite negativos (Stableford modificado) y el «-» suelto
+ * mientras se escribe (un campo numérico lo da por inválido y salta a 0), y su teclado tiene «-» también en iOS, cuyo
+ * teclado numérico no lo trae. Cada entero escrito se aplica al tiro; al salir del campo se normaliza (un «-» suelto
+ * o un campo vacío vuelven al valor vigente).
+ */
+function CampoDePuntos({ id, valor, onValor }: { id: string; valor: number; onValor: (n: number) => void }) {
+  const [texto, setTexto] = useState(String(valor))
+  const [editando, setEditando] = useState(false)
+  // Lo que cambia por fuera (otra tabla, deshacer) se refleja mientras no se está escribiendo.
+  useEffect(() => { if (!editando) setTexto(String(valor)) }, [valor, editando])
+  return (
+    <input
+      id={id}
+      type="text"
+      inputMode="text"
+      pattern="-?[0-9]*"
+      autoComplete="off"
+      enterKeyHint="done"
+      style={numInputStyle}
+      value={texto}
+      onFocus={() => setEditando(true)}
+      onChange={(e) => {
+        const t = e.target.value.trim()
+        if (!ESCRIBIENDO.test(t)) return
+        setTexto(t)
+        const n = enteroDe(t)
+        if (n != null && n !== valor) onValor(n)
+      }}
+      onBlur={() => {
+        setEditando(false)
+        const n = enteroDe(texto)
+        if (n == null) { setTexto(String(valor)); return }
+        if (n !== valor) onValor(n)
+        setTexto(String(n))
+      }}
+    />
   )
 }
 
@@ -123,6 +154,8 @@ const labelStyle: React.CSSProperties = {
 }
 
 const numInputStyle: React.CSSProperties = {
+  minHeight: 44,
+  boxSizing: 'border-box',
   padding: '8px 10px',
   borderRadius: 8,
   border: '1px solid var(--border)',

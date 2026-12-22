@@ -12,6 +12,19 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { createClient } from '@/lib/supabase'
 import type { User } from '@supabase/supabase-js'
 import { clearAllScorerGrupoSnapshots } from '@/lib/ronda/score-storage'
+import { esFalloTransitorioDeAuth } from '@/lib/auth/fallo-transitorio-auth'
+import { captureError } from '@/lib/error-tracking'
+import { outlastsSignOutBudget, pushResumeFor, releasePushOnSignOut, resumePushOnSignIn, settlePushResume } from '@/lib/push-notifications'
+import { forgetFollowedRounds, forgetRoundsKeptByServiceWorker, getFollowedRounds } from '@/lib/round-notifications'
+import { forgetFollowedTournaments, forgetFollowsKeptByServiceWorker, getFollowedTournaments } from '@/lib/tournament-notifications'
+import { followAgain, type FollowedHere } from '@/lib/follow-again'
+
+/** Following again after sign-in: `pending` is what is still to follow, `stopped` is set by sign-out. */
+interface Resume {
+  stopped: boolean
+  pending: Required<FollowedHere> | null
+  done: Promise<void>
+}
 
 interface AuthState {
   user: User | null
@@ -32,6 +45,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isAdmin, setIsAdmin] = useState(false)
   const [loading, setLoading] = useState(true)
   const initializedRef = useRef(false)
+  const resumeRef = useRef<Resume | null>(null)
 
   useEffect(() => {
     // Guard: only initialize once. React 18 StrictMode double-mounts in dev,
@@ -53,11 +67,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           .then(({ data: profile }) => setIsAdmin(profile?.role === 'admin'))
       }
       // Background validation — refreshes token if needed
-      supabase.auth.getUser().then(({ data }) => {
+      supabase.auth.getUser().then(({ data, error }) => {
         if (data.user) {
           setUser(data.user)
-        } else if (session?.user) {
-          // Session existed locally but server says invalid — force logout
+        } else if (session?.user && !esFalloTransitorioDeAuth(error)) {
+          // Session existed locally but server says invalid — force logout. Sin señal (o Auth caído) NO es eso:
+          // getUser() devuelve user null con un error de red, y bajar al usuario acá dejaba «Entrar» en el menú hasta
+          // recargar, con la sesión intacta (simulación LB Open 8-dic: el anotador abrió el scorer sin señal).
           setUser(null)
           setIsAdmin(false)
         }
@@ -80,13 +96,52 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => listener.subscription.unsubscribe()
   }, [])
 
+  const userId = user?.id
+  useEffect(() => {
+    if (!userId) return
+    const resume: Resume = { stopped: false, pending: null, done: Promise.resolve() }
+    resumeRef.current = resume
+    resume.done = resumePushOnSignIn<FollowedHere>(userId, () => resume.stopped)
+      .then(async (followed) => {
+        if (!followed) return
+        const pending = { rounds: followed.rounds ?? [], tournaments: followed.tournaments ?? [] }
+        resume.pending = pending
+        await followAgain(pending, () => resume.stopped)
+        if (resume.stopped) return
+        resume.pending = null
+        const left = pending.rounds.length + pending.tournaments.length
+        const kept = settlePushResume(userId, left > 0 ? pending : undefined)
+        if (left > 0) void captureError(new Error(kept ? 'push resume: follows left to try again' : 'push resume: gave up on follows'), { context: 'push.resume', level: 'warning', meta: { left } })
+      })
+      .catch((err) => void captureError(err, { context: 'push.resume', level: 'warning' }))
+    return () => { resume.stopped = true }
+  }, [userId])
+
   const signOut = async () => {
     const supabase = createClient()
     // La copia local del scorer (abrir sin servidor) es de ESTE usuario: no queda para el siguiente.
     clearAllScorerGrupoSnapshots()
+    // A follow that lands after the lists are forgotten would save itself and, with the session still alive, subscribe
+    // this device again: following again stops here, and what it had not done goes with the rest.
+    const resume = resumeRef.current
+    if (resume) resume.stopped = true
+    // Stopped from its notification with the app closed, and no page opened since: off the list before it is kept to
+    // follow again at the next sign-in. Within the same wait as following again, which a failed read does not cut short.
+    await outlastsSignOutBudget(Promise.allSettled([resume?.done, forgetRoundsKeptByServiceWorker(), forgetFollowsKeptByServiceWorker()]))
+    const left: FollowedHere = resume?.pending ?? (user ? pushResumeFor<FollowedHere>(user.id) : null) ?? {}
+    const followed: FollowedHere = {
+      rounds: [...getFollowedRounds(), ...(left.rounds ?? [])],
+      tournaments: [...getFollowedTournaments(), ...(left.tournaments ?? [])],
+    }
+    forgetFollowedRounds()
+    forgetFollowedTournaments()
+    await releasePushOnSignOut(user?.id ?? null, followed)
     await supabase.auth.signOut()
     setUser(null)
     setIsAdmin(false)
+    // A follow still under way past the budget saves itself when it lands: not for whoever signs in next.
+    forgetFollowedRounds()
+    forgetFollowedTournaments()
     window.location.href = '/'
   }
 

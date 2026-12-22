@@ -4,12 +4,14 @@
 // `hasPlayData`, los mismos porteros del podio.
 
 import { isFinishedCard, hasPlayData } from '@/golf/leaderboard'
+import { formatPuntosStableford } from '@/golf/leaderboard/formato-score'
 import { presentacionHandicapInscrito } from '@/golf/handicap-index-range'
 import type { ResumenLider } from '@/golf/leaderboard/resumen-cards'
 import type { Player } from '@/lib/golf-data'
 import type { ScoringPlayer } from '@/lib/data/tournaments/scoring'
 import type { UseResumenBoardReturn } from '../hooks/useResumenBoard'
 import type { UseHcpEditorReturn } from '../hooks/useHcpEditor'
+import { CeldaHandicapInscrito } from '../../components/CeldaHandicapInscrito'
 
 interface ResumenTabProps {
   board: UseResumenBoardReturn
@@ -17,6 +19,11 @@ interface ResumenTabProps {
   hcpEditor: UseHcpEditorReturn
   /** `tournaments.hcp_calc_mode`: rótulo y formato del hándicap inscrito. */
   hcpCalcMode: string | null | undefined
+  /**
+   * Torneo por grupos: los golpes viven en la tarjeta de cada grupo y este board (desde `hole_scores`) quedaría en
+   * cero. Se muestran solo los jugadores con su hándicap editable y el resultado se mira en el leaderboard (LB-12).
+   */
+  porGrupos?: { slug: string } | null
 }
 
 /** "Mejor Gross" cuando terminó · "Mejor Gross · en curso" mientras se juega. */
@@ -24,10 +31,11 @@ function liderLabel(base: string, l: ResumenLider | null): string {
   return l?.enCurso ? `${base} · en curso` : base
 }
 
-/** Golpes. Con el torneo a medias va el thru al lado: sin él el número miente. */
+/** Golpes (o puntos en un Stableford). Con el torneo a medias va el thru al lado: sin él el número miente. */
 function liderValue(l: ResumenLider | null): string {
   if (!l) return '--'
-  return l.enCurso ? `${l.score} (${l.thru})` : String(l.score)
+  const valor = l.esPuntos ? formatPuntosStableford(l.score, { conUnidad: true }) : String(l.score)
+  return l.enCurso ? `${valor} (${l.thru})` : valor
 }
 
 function liderSub(l: ResumenLider | null): string {
@@ -48,7 +56,7 @@ function estadoDe(row: Player): { label: string; done: boolean } {
   return { label: 'Sin iniciar', done: false }
 }
 
-export function ResumenTab({ board, roster, hcpEditor, hcpCalcMode }: ResumenTabProps) {
+export function ResumenTab({ board, roster, hcpEditor, hcpCalcMode, porGrupos = null }: ResumenTabProps) {
   const presentacionHcp = presentacionHandicapInscrito(hcpCalcMode)
   const { cards, rows, loading, error, reload } = board
 
@@ -70,7 +78,7 @@ export function ResumenTab({ board, roster, hcpEditor, hcpCalcMode }: ResumenTab
     return <div style={{ ...CARD_STYLE, padding: '32px', color: 'var(--text-2)' }}>Cargando resumen...</div>
   }
 
-  const statCards = cards
+  const statCards = cards && !porGrupos
     ? [
         // Con el torneo a medias se muestra el líder PARCIAL, rotulado y con su
         // thru: sin el "en curso" un 68 thru 12 se lee como un resultado, y sin
@@ -83,6 +91,12 @@ export function ResumenTab({ board, roster, hcpEditor, hcpCalcMode }: ResumenTab
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+      {porGrupos && (
+        <div style={{ ...CARD_STYLE, textAlign: 'left', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+          {/* Sin link propio: el acceso al leaderboard es uno, «Leaderboard ↗» de la cabecera (LB-31). */}
+          <span style={{ fontSize: '14px', color: 'var(--text-2)' }}>Los resultados se ven en el leaderboard del torneo.</span>
+        </div>
+      )}
       {/* Stats cards — números del MISMO motor que el board público */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '12px' }}>
         {statCards.map((c) => (
@@ -104,7 +118,7 @@ export function ResumenTab({ board, roster, hcpEditor, hcpCalcMode }: ResumenTab
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
             <thead>
               <tr style={{ borderBottom: '1px solid var(--surface-border)' }}>
-                {['Jugador', presentacionHcp.rotulo, 'Gross', 'Neto', 'Pts', 'Estado'].map((h) => (
+                {(porGrupos ? ['Jugador', presentacionHcp.rotulo] : ['Jugador', presentacionHcp.rotulo, 'Gross', 'Neto', 'Pts', 'Estado']).map((h) => (
                   <th key={h} style={{ color: 'var(--text-2)', fontWeight: 600, fontSize: '12px', letterSpacing: '0.05em', padding: '10px 12px', textAlign: h === 'Jugador' ? 'left' : 'center' }}>{h}</th>
                 ))}
               </tr>
@@ -114,44 +128,22 @@ export function ResumenTab({ board, roster, hcpEditor, hcpCalcMode }: ResumenTab
                 const rosterPlayer = roster.find((p) => p.id === row.id)
                 const played = hasPlayData({ holesPlayed: row.holes })
                 const estado = estadoDe(row)
-                const isEditingThis = hcpEditor.editingId === row.id
-                const guardandoEsta = row.id != null && hcpEditor.guardando.has(row.id)
                 return (
                   <tr key={row.id ?? row.name} style={{ borderBottom: '1px solid var(--surface-soft)' }}>
                     <td style={{ padding: '10px 12px', color: 'var(--text)', fontWeight: 500 }}>{row.name}</td>
                     <td style={{ padding: '10px 12px', textAlign: 'center' }}>
-                      {isEditingThis && row.id ? (
-                        <>
-                          {/* ≥44 px de alto y 16 px de fuente: tocable con guante y sin el zoom de iOS al enfocar. */}
-                          <input
-                            type="text"
-                            aria-label={`${presentacionHcp.rotulo} de inscripción`}
-                            aria-busy={guardandoEsta}
-                            autoFocus
-                            disabled={guardandoEsta}
-                            value={hcpEditor.editValue}
-                            onChange={(e) => hcpEditor.setEditValue(e.target.value)}
-                            onBlur={() => hcpEditor.save(row.id!)}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter') hcpEditor.save(row.id!)
-                              if (e.key === 'Escape') hcpEditor.cancel()
-                            }}
-                            style={{ width: '72px', minHeight: '44px', background: 'var(--bg)', border: '1px solid var(--brand-on-bg)', borderRadius: '8px', color: 'var(--text)', textAlign: 'center', fontSize: '16px', padding: '8px', outline: 'none', opacity: guardandoEsta ? 0.6 : 1 }}
-                          />
-                          {guardandoEsta && (
-                            <div role="status" style={{ color: 'var(--text-2)', fontSize: '12px', marginTop: '4px' }}>Guardando…</div>
-                          )}
-                        </>
-                      ) : (
-                        <button
-                          onClick={() => row.id && hcpEditor.startEdit(row.id, rosterPlayer?.handicap_at_registration ?? null)}
-                          style={{ background: 'transparent', border: '1px solid transparent', borderRadius: '8px', color: 'var(--brand-on-bg)', cursor: 'pointer', minHeight: '44px', minWidth: '44px', padding: '8px 12px', fontSize: '16px', fontWeight: 600 }}
-                          title={`Editar ${presentacionHcp.enFrase}`}
-                        >
-                          {(() => { const v = rosterPlayer?.handicap_at_registration ?? row.hcpDisplay; return v != null ? presentacionHcp.formatear(v) : '--' })()}
-                        </button>
-                      )}
+                      {row.id ? (
+                        <CeldaHandicapInscrito
+                          playerId={row.id}
+                          nombre={row.name}
+                          inscrito={rosterPlayer?.handicap_at_registration ?? null}
+                          respaldo={row.hcpDisplay != null ? presentacionHcp.formatear(row.hcpDisplay) : '--'}
+                          editor={hcpEditor}
+                          hcpCalcMode={hcpCalcMode}
+                        />
+                      ) : row.hcpDisplay != null ? presentacionHcp.formatear(row.hcpDisplay) : '--'}
                     </td>
+                    {!porGrupos && (<>
                     <td style={{ padding: '10px 12px', textAlign: 'center', color: 'var(--text)', fontWeight: 600 }}>
                       {played ? row.grossTotal ?? '--' : '--'}
                     </td>
@@ -173,6 +165,7 @@ export function ResumenTab({ board, roster, hcpEditor, hcpCalcMode }: ResumenTab
                         {estado.label}
                       </span>
                     </td>
+                    </>)}
                   </tr>
                 )
               })}

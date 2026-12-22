@@ -74,6 +74,11 @@ export interface RoundConfig {
   date: string | null              // ISO date
   course_id: string | null
   hole_count: 9 | 18
+  /**
+   * Hoyo de salida (`tournaments.hoyo_inicio`): 10 = un 9 que juega la vuelta (10-18). Sin el campo, por el 1. Al
+   * publicar pasa por `hoyoDeSalidaEfectivo`; el selector lo arma `opcionesDeHoyosDelTorneo`.
+   */
+  hoyo_inicio?: 1 | 10
   tee_assignment_mode: 'per_player' | 'per_category' | 'manual'
   custom_si?: Record<string, number>
   notes?: string
@@ -124,6 +129,11 @@ export interface TournamentConfig {
    * formatos individuales; al insertar pasa por `hcpPctEfectivo`.
    */
   hcp_pct?: number
+  /**
+   * «Primera salida» (pantalla 1 del diseño v4): «HH:MM», hora de Chile. Ausente o null = sin elegir; el panel parte de
+   * `HORA_DE_INICIO_POR_DEFECTO`. Se publica en `tournaments.first_tee_time`.
+   */
+  first_tee_time?: string | null
   team_config?: TeamConfig
   match_play_config?: MatchPlayConfig
   stableford_config?: StablefordConfig

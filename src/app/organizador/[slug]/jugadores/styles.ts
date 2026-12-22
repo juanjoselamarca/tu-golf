@@ -14,4 +14,6 @@ export const inputStyle: CSSProperties = {
   outline: 'none',
   transition: 'border-color 200ms',
   boxSizing: 'border-box',
+  // El reloj del input time y otros controles nativos siguen el tema (oscuro: ícono claro).
+  colorScheme: 'var(--color-scheme)',
 }

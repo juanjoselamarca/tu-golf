@@ -23,7 +23,7 @@ type Props = {
 // ────────────────────────── Styles ──────────────────────────
 
 const CONTAINER: React.CSSProperties = {
-  minHeight: '100dvh',
+  flex: '1 0 auto',
   background: 'var(--bg)',
   display: 'flex',
   flexDirection: 'column',

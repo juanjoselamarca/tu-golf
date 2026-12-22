@@ -61,11 +61,10 @@ export function TournamentPodium({ entries }: TournamentPodiumProps) {
     >
       <div
         style={{
-          fontFamily: '"DM Mono", monospace',
-          fontSize: '10px',
+          fontFamily: '"DM Sans", system-ui, sans-serif',
+          fontSize: '13px',
+          fontWeight: 500,
           color: 'var(--text-3)',
-          textTransform: 'uppercase',
-          letterSpacing: '0.08em',
           marginBottom: '12px',
           paddingLeft: '4px',
         }}

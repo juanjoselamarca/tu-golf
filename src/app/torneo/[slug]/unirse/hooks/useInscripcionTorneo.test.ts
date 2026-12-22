@@ -18,6 +18,9 @@ const guest = vi.hoisted(() => ({
 }))
 vi.mock('@/lib/guest-session', () => guest)
 
+const toast = vi.hoisted(() => ({ showWarning: vi.fn() }))
+vi.mock('@/hooks/useToast', () => ({ useToast: () => toast }))
+
 import { useInscripcionTorneo } from './useInscripcionTorneo'
 
 const respuesta = (status: number, json: unknown) => ({ res: { status, ok: status >= 200 && status < 300 } as Response, json })
@@ -42,15 +45,10 @@ beforeEach(() => {
 })
 
 describe('useInscripcionTorneo · carga', () => {
-  it('sin sesión expone el gate de invitados que adelanta join-info (y "permitido" si no viene)', async () => {
-    const sinInvitados = { permitido: false, motivo: 'pro_required' }
-    const { result } = await montar({ ...JOIN_INFO, profile: null, authenticated: false, capacity: { full: false, maxPlayers: null, approved: 3 }, invitados: sinInvitados })
+  it('sin sesión expone el cupo que adelanta join-info', async () => {
+    const { result } = await montar({ ...JOIN_INFO, profile: null, authenticated: false, capacity: { full: false, maxPlayers: null, approved: 3 } })
     expect(result.current.authenticated).toBe(false)
-    expect(result.current.invitados).toEqual(sinInvitados)
     expect(result.current.capacity?.approved).toBe(3)
-
-    const viejo = await montar({ ...JOIN_INFO, profile: null, authenticated: false })
-    expect(viejo.result.current.invitados).toEqual({ permitido: true })
   })
 
   it('con join-info OK expone torneo, perfil y sesión', async () => {
@@ -68,6 +66,38 @@ describe('useInscripcionTorneo · carga', () => {
     expect(result.current.error).toBe('Este torneo no existe o el link es incorrecto.')
     expect(result.current.loadFailed).toBe(true)
     expect(result.current.tournament).toBeNull()
+  })
+
+  it('torneo en borrador (LB-13) → enBorrador, sin error ni «no existe»; al abrir, revisar de nuevo lo muestra', async () => {
+    const { result } = await montar({ estado: 'borrador' })
+    expect(result.current.enBorrador).toBe(true)
+    expect(result.current.error).toBeNull()
+    expect(result.current.loadFailed).toBe(false)
+    expect(result.current.tournament).toBeNull()
+
+    red.fetchJsonConPlazo.mockResolvedValueOnce(respuesta(200, JOIN_INFO))
+    act(() => result.current.reintentarCarga())
+    await waitFor(() => expect(result.current.tournament?.name).toBe('Copa'))
+    expect(result.current.enBorrador).toBe(false)
+  })
+
+  it.each([
+    ['sin red', () => red.fetchJsonConPlazo.mockRejectedValueOnce(new Error('timeout'))],
+    ['404 (el organizador borró el borrador)', () => red.fetchJsonConPlazo.mockResolvedValueOnce(respuesta(404, { error: 'not_found' }))],
+    ['500', () => red.fetchJsonConPlazo.mockResolvedValueOnce(respuesta(500, { error: 'lookup_failed' }))],
+  ])('borrador → «Volver a revisar» falla (%s): un solo estado, el error; nunca junto al aviso', async (_n, falla) => {
+    const { result } = await montar({ estado: 'borrador' })
+    expect(result.current.enBorrador).toBe(true)
+    falla()
+    act(() => result.current.reintentarCarga())
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    expect(result.current.loadFailed).toBe(true)
+    expect(result.current.enBorrador).toBe(false)
+  })
+
+  it('esOrganizador viaja desde join-info (el dueño del borrador recibe la salida al panel)', async () => {
+    const { result } = await montar({ ...JOIN_INFO, tournament: { ...JOIN_INFO.tournament, status: 'draft' }, esOrganizador: true })
+    expect(result.current.esOrganizador).toBe(true)
   })
 
   it('sin red no se queda en "Cargando..." y el reintento recarga', async () => {
@@ -95,13 +125,14 @@ describe('useInscripcionTorneo · inscripción con cuenta', () => {
     expect(result.current.inscribing).toBe(false)
   })
 
-  it('already_registered → estado ya inscrito, no éxito', async () => {
+  it('already_registered → estado ya inscrito, no éxito y sin error (el aviso «Ya estás inscrito» ya lo dice)', async () => {
     const { result } = await montar()
     red.fetchJsonConPlazo.mockResolvedValueOnce(respuesta(409, { error: 'already_registered', message: 'Ya estás inscrito en este torneo.' }))
     await act(() => result.current.handleInscribirse())
     expect(result.current.alreadyRegistered).toBe(true)
     expect(result.current.success).toBe(false)
-    expect(result.current.error).toBe('Ya estás inscrito en este torneo.')
+    expect(result.current.error).toBeNull()
+    expect(result.current.inscribing).toBe(false)
   })
 
   it('sin red → mensaje para reintentar y el botón se libera', async () => {
@@ -258,5 +289,67 @@ describe('useInscripcionTorneo · hándicap del invitado', () => {
     await act(() => result.current.handleGuestJoin())
     expect(red.fetchJsonConPlazo).toHaveBeenCalledTimes(1)
     expect(result.current.error).toBe('Escribe un número (12.4, o +2 si es plus) o déjalo vacío.')
+  })
+})
+
+describe('useInscripcionTorneo · tee de salida del invitado', () => {
+  const TEES = [
+    { id: 't-azul', nombre: 'azul', rating: 70, slope: 129, yardaje_total: 6500 },
+    { id: 't-blanco', nombre: 'blanco', rating: 68, slope: 120, yardaje_total: 6000 },
+  ]
+  const info = (tees: string | null) => ({
+    ...JOIN_INFO, tournament: { ...JOIN_INFO.tournament, tees }, profile: null, authenticated: false, courseTees: TEES,
+  })
+  const inscribir = async (hook: Awaited<ReturnType<typeof montar>>) => {
+    act(() => hook.result.current.setGuestName('Ana Soto'))
+    red.fetchJsonConPlazo.mockResolvedValueOnce(respuesta(200, { ok: true, guestToken: 'tok' }))
+    await act(() => hook.result.current.handleGuestJoin())
+    return JSON.parse(red.fetchJsonConPlazo.mock.calls.at(-1)![1].body)
+  }
+
+  it('preselecciona el del torneo y, sin tocarlo, no lo manda (lo hereda)', async () => {
+    const hook = await montar(info('Blanco'))
+    expect(hook.result.current.teeDelInvitado.teeId).toBe('t-blanco')
+    expect(await inscribir(hook)).not.toHaveProperty('teeId')
+  })
+
+  it('el que toca queda marcado y se manda', async () => {
+    const hook = await montar(info('Blanco'))
+    act(() => hook.result.current.teeDelInvitado.onTee('t-azul'))
+    expect(hook.result.current.teeDelInvitado.teeId).toBe('t-azul')
+    expect((await inscribir(hook)).teeId).toBe('t-azul')
+  })
+
+  it.each([[true, 1], [undefined, 0]])('teeSinGuardar=%s: %s aviso, y entra al scorer igual', async (teeSinGuardar, avisos) => {
+    toast.showWarning.mockClear()
+    router.push.mockClear()
+    const hook = await montar(info('Blanco'))
+    act(() => hook.result.current.setGuestName('Ana Soto'))
+    red.fetchJsonConPlazo.mockResolvedValueOnce(respuesta(200, { ok: true, guestToken: 'tok', teeSinGuardar }))
+    await act(() => hook.result.current.handleGuestJoin())
+    expect(toast.showWarning).toHaveBeenCalledTimes(avisos)
+    expect(router.push).toHaveBeenCalledTimes(1)
+  })
+
+  it('sin heredado ni elegido no llama al servidor y dice por qué', async () => {
+    const hook = await montar(info('manual'))
+    act(() => hook.result.current.setGuestName('Ana Soto'))
+    const antes = red.fetchJsonConPlazo.mock.calls.length
+    await act(() => hook.result.current.handleGuestJoin())
+    expect(red.fetchJsonConPlazo.mock.calls.length).toBe(antes)
+    expect(hook.result.current.error).toBe('Elige el tee de salida.')
+  })
+
+  it('los tees no se pudieron leer: entra y se le avisa', async () => {
+    toast.showWarning.mockClear()
+    const hook = await montar({ ...info('manual'), courseTees: [], teesNoLeidos: true })
+    await inscribir(hook)
+    expect(toast.showWarning).toHaveBeenCalledTimes(1)
+    expect(toast.showWarning).toHaveBeenCalledWith('No pudimos mostrarte los tees', expect.any(String), { duration: 12_000 })
+  })
+
+  it('el tee del torneo no calza con ninguno → nada marcado; join-info viejo sin tees → lista vacía', async () => {
+    expect((await montar(info('manual'))).result.current.teeDelInvitado.teeId).toBeNull()
+    expect((await montar()).result.current.teeDelInvitado.courseTees).toEqual([])
   })
 })

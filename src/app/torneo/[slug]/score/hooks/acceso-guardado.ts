@@ -96,3 +96,16 @@ export function avisoSinAcceso(args: {
     }
   }
 }
+
+/**
+ * Toast cuando el servidor ya no acepta golpes en esta pantalla: el torneo se cerró (`inactive`) o se anota en la
+ * tarjeta de cada grupo (`por_grupos`, LB-11; un teléfono que tenía esta pantalla abierta desde antes).
+ */
+export function avisoTorneoSinScores(
+  resultado: 'inactive' | 'por_grupos',
+  queNoSeGuardo: string,
+): { type: 'error'; title: string; message: string; duration: number } {
+  return resultado === 'por_grupos'
+    ? { type: 'error', title: 'Se anota en tu grupo', message: `Este torneo se anota en la tarjeta de cada grupo. ${queNoSeGuardo}`, duration: 6000 }
+    : { type: 'error', title: 'Torneo cerrado', message: `El torneo ya no acepta scores. ${queNoSeGuardo}`, duration: 6000 }
+}

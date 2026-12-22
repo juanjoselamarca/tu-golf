@@ -25,10 +25,12 @@ import { enrollPlayer } from '@/lib/data/tournaments/enrollPlayer'
 import { resolverCourseHandicap } from '@/golf/core/course-handicap'
 import { esModoHcpWhs } from '@/golf/core/compute-player-course-hcp'
 import { captureError } from '@/lib/error-tracking'
-import { checkFeatureAccess, rechazoDeFeature } from '@/golf/billing/require-feature'
+import { denyWithoutPermission } from '@/lib/api/tournament-access'
 import { checkRateLimit, rateLimitHeaders } from '@/lib/rate-limit'
 import { courseDataDeInscripcion, esIndiceDeHandicapValido, MENSAJE_INDICE_FUERA_DE_RANGO } from '@/golf/handicap-index-range'
 import { colocarInscrito, prechequearAltaConGrupo } from '@/lib/data/tournaments/colocarInscrito'
+import { avisoDeTablaDeSi, alinearTeeYRefijarDelInscrito } from '@/lib/data/tournaments/tabla-si-del-match'
+import { mensajeDeTeeInvalido, validarTeeDelTorneo, type ValidacionDeTee } from '@/lib/data/tournaments/tee-del-inscrito'
 import { cuerpoDeColocarFallido, leerTorneoParaColocar, respuestaDeColocar } from '@/lib/api/gestion-en-juego'
 
 export const dynamic = 'force-dynamic'
@@ -37,6 +39,8 @@ const bodySchema = z.discriminatedUnion('mode', [
   z.object({
     mode: z.literal('registered'),
     userId: z.string().uuid(),
+    /** Tee de salida elegido (LB Open: el comité lo elige también para el que tiene cuenta). Opcional, como el del invitado. */
+    teeId: z.string().nullable().optional(),
     categoryId: z.string().uuid().nullable().optional(),
     groupId: z.string().uuid().optional(),
     confirmado: z.boolean().optional(),
@@ -45,6 +49,8 @@ const bodySchema = z.discriminatedUnion('mode', [
     mode: z.literal('guest'),
     guestName: z.string().trim().min(1).max(120),
     handicapIndex: z.number().finite().nullable(),
+    /** Tee de salida elegido. Opcional: sin él hereda el de su categoría o el del torneo. */
+    teeId: z.string().nullable().optional(),
     categoryId: z.string().uuid().nullable().optional(),
     groupId: z.string().uuid().optional(),
     confirmado: z.boolean().optional(),
@@ -111,11 +117,11 @@ export async function POST(req: NextRequest, props: { params: Promise<{ slug: st
 
   const admin = createAdminClient()
 
-  // Cargar torneo + cancha y verificar que el usuario es el ORGANIZADOR.
+  // Cargar torneo + cancha y verificar que el usuario tiene players.manage.
   const { data: t, error: errT } = await admin
     .from('tournaments')
     .select(
-      'id, status, date_start, date_end, organizer_id, hcp_calc_mode, courses(slope_rating, course_rating, par_total)'
+      'id, status, date_start, date_end, organizer_id, course_id, hcp_calc_mode, courses(slope_rating, course_rating, par_total)'
     )
     .eq('slug', params.slug)
     .single()
@@ -128,18 +134,24 @@ export async function POST(req: NextRequest, props: { params: Promise<{ slug: st
     date_start: string | null
     date_end: string | null
     organizer_id: string
+    course_id: string | null
     hcp_calc_mode: string | null
     courses: { slope_rating: number | null; course_rating: number | null; par_total: number | null } | null
   }
-  if (tournament.organizer_id !== user.id) {
-    return NextResponse.json({ error: 'forbidden' }, { status: 403 })
-  }
+  const denied = await denyWithoutPermission(admin, tournament, user.id, 'players.manage', { context: 'api.players.post.access' })
+  if (denied) return denied
 
-  // Gate Pro: inscribir invitados requiere plan Pro del organizador
-  if (body.mode === 'guest') {
-    const access = await checkFeatureAccess(supabase, user.id, 'guest-tournament')
-    const rechazo = rechazoDeFeature(access, 'guest-tournament')
-    if (rechazo) return NextResponse.json(rechazo.body, { status: rechazo.status })
+  // El tee se valida ANTES de inscribir: uno ajeno a la cancha no deja un inscrito a medias.
+  const teeId = body.teeId ?? null
+  if (teeId !== null) {
+    let validacion: ValidacionDeTee
+    try {
+      validacion = await validarTeeDelTorneo(admin, tournament, teeId)
+    } catch (err) {
+      void captureError(err, { context: 'api.organizador.players.validar_tee', meta: { slug: params.slug, teeId } })
+      return NextResponse.json({ error: 'lookup_failed', message: 'No se pudo revisar el tee. Intenta de nuevo.' }, { status: 500 })
+    }
+    if (validacion !== 'ok') return NextResponse.json({ error: 'invalid_tee', message: mensajeDeTeeInvalido(validacion) }, { status: 400 })
   }
 
   // Con grupo: ANTES de inscribir se valida todo lo que se sabe sin el jugador (torneo en juego de una ronda, grupo
@@ -220,15 +232,33 @@ export async function POST(req: NextRequest, props: { params: Promise<{ slug: st
     )
   }
 
+  // Antes de colocarlo en su grupo: la fila de su tarjeta nace con el tee resuelto. Si la escritura falla, el jugador
+  // YA está inscrito: se responde ok con `teeSinGuardar` (el panel avisa), nunca un error que invite a repetir el alta.
+  let avisoDeTee: { teeSinGuardar?: true } = {}
+  if (teeId !== null) {
+    const { error: teeError } = await admin
+      .from('players')
+      .update({ tee_id: teeId })
+      .eq('id', result.playerId)
+      .eq('tournament_id', tournament.id)
+    if (teeError) {
+      void captureError(teeError, { context: 'api.organizador.players.tee', level: 'error', meta: { playerId: result.playerId, teeId } })
+      avisoDeTee = { teeSinGuardar: true }
+    }
+  }
+
   if (!body.groupId || !torneoParaColocar || torneoParaColocar === 'error') {
-    return NextResponse.json({ ok: true, playerId: result.playerId })
+    return NextResponse.json({ ok: true, playerId: result.playerId, ...avisoDeTee })
   }
 
   const colocado = await colocarInscrito(admin, torneoParaColocar, result.playerId, body.groupId, {
     desde: null,
     confirmado: body.confirmado === true,
   })
-  if (colocado.ok) return NextResponse.json({ ok: true, playerId: result.playerId, colocado })
+  if (colocado.ok) {
+    const tabla = await alinearTeeYRefijarDelInscrito(admin, result.playerId)
+    return NextResponse.json({ ok: true, playerId: result.playerId, colocado, ...avisoDeTablaDeSi(tabla), ...avisoDeTee })
+  }
   // Inscrito, pero sin grupo: 207 con el motivo (la UI ofrece asignarlo a otro grupo).
-  return NextResponse.json({ ok: true, playerId: result.playerId, colocado: false, ...cuerpoDeColocarFallido(colocado) }, { status: 207 })
+  return NextResponse.json({ ok: true, playerId: result.playerId, colocado: false, ...cuerpoDeColocarFallido(colocado), ...avisoDeTee }, { status: 207 })
 }

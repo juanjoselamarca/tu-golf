@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import type { TournamentConfig } from '@/lib/draft/types'
 
 const acceso = vi.hoisted(() => ({ loading: false, pro: false }))
@@ -33,7 +33,7 @@ describe('ComoJueganSection — modo según plan', () => {
   it('free: pasar de Stroke Play Neto a Match Play baja el modo a gross en el mismo cambio', () => {
     const applyChange = vi.fn()
     render(<ComoJueganSection config={cfg('stroke_play', 'neto')} applyChange={applyChange} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Match Play' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Match Play' }))
     expect(applyChange).toHaveBeenCalledWith({ format: 'match_play', modo: 'gross' })
   })
 
@@ -63,7 +63,7 @@ describe('ComoJueganSection — modo según plan', () => {
 describe('ComoJueganSection — handicap de juego (hcp_pct)', () => {
   const conPct = (format: string, modo: 'gross' | 'neto', hcp_pct?: number) =>
     ({ ...cfg(format, modo), hcp_pct } as unknown as TournamentConfig)
-  const grupo = () => screen.queryByRole('group', { name: 'Handicap de juego' })
+  const grupo = () => screen.queryByRole('group', { name: 'Hándicap de juego' })
 
   it('neto individual: muestra los 6 porcentajes, marca el elegido y cambia con un toque', () => {
     acceso.pro = true
@@ -77,7 +77,15 @@ describe('ComoJueganSection — handicap de juego (hcp_pct)', () => {
     }
     fireEvent.click(screen.getByRole('button', { name: '85 %' }))
     expect(applyChange).toHaveBeenCalledWith({ hcp_pct: 85 })
-    expect(screen.getByText(/100 % de la diferencia entre handicaps de juego/)).toBeTruthy()
+    // Stroke Play: la nota de Match Play no aplica y no se muestra.
+    expect(screen.getByText('Cada jugador juega con este porcentaje de su hándicap de cancha.')).toBeTruthy()
+    expect(screen.queryByText(/En Match Play/)).toBeNull()
+  })
+
+  it('match play neto: la nota de los golpes al 100 % de la diferencia sí se muestra', () => {
+    acceso.pro = true
+    render(<ComoJueganSection config={conPct('match_play', 'neto', 100)} applyChange={vi.fn()} />)
+    expect(screen.getByText(/100 % de la diferencia entre hándicaps de juego/)).toBeTruthy()
   })
 
   it('sin hcp_pct en el borrador marca 100 %', () => {
@@ -95,7 +103,7 @@ describe('ComoJueganSection — handicap de juego (hcp_pct)', () => {
     cleanup()
     const applyChange = vi.fn()
     render(<ComoJueganSection config={conPct('stroke_play', 'neto', 85)} applyChange={applyChange} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Best Ball' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Best Ball' }))
     expect(applyChange).toHaveBeenCalledWith({ format: 'best_ball' })
   })
 
@@ -123,7 +131,7 @@ describe('ComoJueganSection — handicap de juego (hcp_pct)', () => {
     acceso.pro = true
     const applyChange = vi.fn()
     render(<ComoJueganSection config={conPct('stroke_play', 'neto', 85)} applyChange={applyChange} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Scramble' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Scramble' }))
     expect(applyChange).toHaveBeenCalledWith({ format: 'scramble', hcp_pct: 100 })
   })
 
@@ -131,7 +139,7 @@ describe('ComoJueganSection — handicap de juego (hcp_pct)', () => {
     acceso.pro = true
     const applyChange = vi.fn()
     render(<ComoJueganSection config={conPct('stroke_play', 'neto', 85)} applyChange={applyChange} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Match Play' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Match Play' }))
     expect(applyChange).toHaveBeenCalledWith({ format: 'match_play' })
   })
 
@@ -139,5 +147,64 @@ describe('ComoJueganSection — handicap de juego (hcp_pct)', () => {
     const applyChange = vi.fn()
     render(<ComoJueganSection config={conPct('match_play', 'neto', 85)} applyChange={applyChange} />)
     expect(applyChange).toHaveBeenCalledWith({ modo: 'gross', hcp_pct: 100 })
+  })
+})
+
+describe('ComoJueganSection — un 9 por el Back 9 y un formato que no sale por el 10', () => {
+  const back9 = (format: string) => ({
+    format, modo: 'gross', prizes: [],
+    rounds: [{ round_number: 1, date: null, course_id: 'c1', hole_count: 9, hoyo_inicio: 10, tee_assignment_mode: 'per_player' }],
+  } as unknown as TournamentConfig)
+
+  it('Scramble → Match Play: vuelve a salir por el 1 en el mismo cambio y lo dice', () => {
+    const applyChange = vi.fn()
+    render(<ComoJueganSection config={back9('scramble')} applyChange={applyChange} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Cambiar formato' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Match Play' }))
+    expect(applyChange.mock.calls[0][0]).toMatchObject({ format: 'match_play', rounds: [{ hole_count: 9, hoyo_inicio: 1 }] })
+    expect(screen.getByRole('status').textContent).toBe('Match Play no se juega por el Back 9: el torneo sale por el Front 9 · Out.')
+  })
+
+  it('Scramble → Foursome: el Back 9 se mantiene y no avisa nada', () => {
+    const applyChange = vi.fn()
+    render(<ComoJueganSection config={back9('scramble')} applyChange={applyChange} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Cambiar formato' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Foursome' }))
+    expect(applyChange.mock.calls[0][0].rounds).toBeUndefined()
+    expect(screen.queryByRole('status')).toBeNull()
+  })
+})
+
+describe('ComoJueganSection — formato elegido: tarjeta «<Formato> · Cambiar» (mockup ver-ejemplo)', () => {
+  it('un borrador nuevo muestra la lista; al elegir queda la tarjeta, que sigue siendo el radio marcado', () => {
+    const applyChange = vi.fn()
+    render(<ComoJueganSection config={cfg('stroke_play', 'gross')} applyChange={applyChange} />)
+    const grupo = screen.getByRole('radiogroup', { name: 'Formato' })
+    expect(within(grupo).getAllByRole('radio').length).toBeGreaterThan(1)
+    fireEvent.click(screen.getByRole('radio', { name: 'Stableford' }))
+    expect(applyChange.mock.calls[0][0].format).toBe('stableford')
+    const radios = within(screen.getByRole('radiogroup', { name: 'Formato' })).getAllByRole('radio')
+    expect(radios).toHaveLength(1)
+    expect(radios[0].getAttribute('aria-checked')).toBe('true')
+    expect(screen.getByRole('button', { name: 'Cambiar formato' })).toBeTruthy()
+  })
+  it('elegir el mismo formato solo pliega la lista, sin escribir nada', () => {
+    const applyChange = vi.fn()
+    render(<ComoJueganSection config={cfg('stroke_play', 'gross')} applyChange={applyChange} />)
+    fireEvent.click(screen.getByRole('radio', { name: 'Stroke Play' }))
+    expect(applyChange).not.toHaveBeenCalledWith(expect.objectContaining({ format: 'stroke_play' }))
+    expect(screen.getByRole('button', { name: 'Cambiar formato' })).toBeTruthy()
+  })
+  it('un borrador que vuelve con otro formato parte en la tarjeta; «Cambiar» abre la lista', () => {
+    render(<ComoJueganSection config={cfg('match_play', 'gross')} applyChange={vi.fn()} />)
+    expect(screen.getByRole('radio', { name: 'Match Play' }).getAttribute('aria-checked')).toBe('true')
+    fireEvent.click(screen.getByRole('button', { name: 'Cambiar formato' }))
+    expect(screen.getByRole('radio', { name: 'Scramble' })).toBeTruthy()
+  })
+  it('«Ver ejemplo» junto a «Hándicap» cuando se pide (formatos de equipo)', () => {
+    const onVer = vi.fn()
+    render(<ComoJueganSection config={cfg('scramble', 'gross')} applyChange={vi.fn()} onVerEjemploEnHandicap={onVer} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Ver ejemplo' }))
+    expect(onVer).toHaveBeenCalled()
   })
 })

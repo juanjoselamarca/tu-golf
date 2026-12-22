@@ -6,8 +6,8 @@
 //   POST   /api/torneos/[slug]/players  (con `groupId`)
 //   POST   /api/torneos/[slug]/grupos            (#814 · PR4)
 //   DELETE /api/torneos/[slug]/grupos/[groupId]  (#814 · PR4)
-// Auth: sesión + `organizer_id` del torneo, igual que /start y /players/[playerId]/handicap (no existe otro rol con
-// permiso sobre el torneo). Escribe con service role vía `colocarInscrito`.
+// Auth: sesión + el permiso del torneo que pide cada ruta (dueño o miembro con ese permiso). Escribe con service role
+// vía `colocarInscrito`.
 
 import { NextResponse } from 'next/server'
 import type { SupabaseClient } from '@supabase/supabase-js'
@@ -17,24 +17,37 @@ import { checkRateLimit, rateLimitHeaders } from '@/lib/rate-limit'
 import { TORNEO_PARA_EDITAR_SELECT, type TorneoParaEditar } from '@/lib/data/tournaments/editarHandicapInscrito'
 import type { ResultadoColocar } from '@/lib/data/tournaments/colocarInscrito'
 import type { ResultadoGrupoEnJuego } from '@/lib/data/tournaments/grupoEnJuego'
+import type { TournamentPermission } from '@/golf/torneo/permissions'
+import { denyWithoutPermission } from '@/lib/api/tournament-access'
+import { leerConColumnaOpcional } from '@/lib/data/pg-errors'
 
 export type TorneoDelOrganizador =
   | { ok: true; svc: SupabaseClient; torneo: TorneoParaEditar; userId: string }
   | { ok: false; respuesta: NextResponse }
 
-/** Cambios de grupo por organizador cada 10 minutos: holgado para reordenar un torneo, frena un bucle. */
-const CAMBIOS_POR_VENTANA = 120
-const VENTANA_MS = 10 * 60 * 1000
+/**
+ * Tope de cambios del organizador sobre sus inscritos (grupo, tee, hándicap), por tipo de cambio, cada 10 minutos:
+ * holgado para armar o corregir un torneo entero (un cambio por inscrito), frena un bucle. Fuente única de las rutas
+ * del panel: con un tope propio de 30 por hora, el tee del inscrito 31 respondía 429 al armar dos torneos seguidos.
+ */
+export const CAMBIOS_POR_VENTANA = 120
+export const VENTANA_MS = 10 * 60 * 1000
+/** Lo que el panel le muestra al organizador cuando se pasa del tope. */
+export const MENSAJE_DEMASIADOS_CAMBIOS = 'Demasiados cambios seguidos. Espera unos minutos y vuelve a intentar.'
 
-/** Tope de cambios y torneo del organizador (por slug). La ruta ya validó la sesión con `auth.getUser()`. */
-export async function torneoDelOrganizador(slug: string, user: { id: string }): Promise<TorneoDelOrganizador> {
+/** Tope de cambios y torneo (por slug) si el usuario tiene `permission`. La ruta ya validó la sesión con `auth.getUser()`. */
+export async function torneoDelOrganizador(
+  slug: string,
+  user: { id: string },
+  permission: TournamentPermission,
+): Promise<TorneoDelOrganizador> {
 
   const rl = checkRateLimit(`gestion-en-juego:${user.id}`, CAMBIOS_POR_VENTANA, VENTANA_MS)
   if (!rl.allowed) {
     return {
       ok: false,
       respuesta: NextResponse.json(
-        { error: 'Demasiados cambios seguidos. Espera unos minutos y vuelve a intentar.' },
+        { error: MENSAJE_DEMASIADOS_CAMBIOS },
         { status: 429, headers: rateLimitHeaders(rl) },
       ),
     }
@@ -44,20 +57,32 @@ export async function torneoDelOrganizador(slug: string, user: { id: string }): 
   const torneo = await leerTorneoParaColocar(svc, slug)
   if (torneo === 'error') return { ok: false, respuesta: NextResponse.json({ error: 'No se pudo leer el torneo. Intenta de nuevo.' }, { status: 500 }) }
   if (!torneo) return { ok: false, respuesta: NextResponse.json({ error: 'Torneo no encontrado' }, { status: 404 }) }
-  if (torneo.organizer_id !== user.id) {
-    return { ok: false, respuesta: NextResponse.json({ error: 'Solo el organizador puede cambiar los grupos' }, { status: 403 }) }
-  }
+  const denied = await denyWithoutPermission(svc, torneo, user.id, permission, {
+    context: 'api.gestion-en-juego.acceso',
+    forbiddenBody: { error: 'Solo el organizador puede cambiar los inscritos' },
+  })
+  if (denied) return { ok: false, respuesta: denied }
   return { ok: true, svc, torneo, userId: user.id }
 }
 
 /** El torneo con lo que necesita `colocarInscrito` (formato, estado, rondas, equipo). */
 export async function leerTorneoParaColocar(svc: SupabaseClient, slug: string): Promise<TorneoParaEditar | null | 'error'> {
-  const { data, error } = await svc.from('tournaments').select(TORNEO_PARA_EDITAR_SELECT).eq('slug', slug).maybeSingle()
+  // Con `bracket_mode` si la base la tiene (`colocarInscrito` decide la llave con él) y `stableford_points` (la tarjeta
+  // de un grupo nuevo copia los puntos propios del torneo). Sin la columna, ningún torneo tiene llave ni puntos
+  // propios: quedan null, no undefined (así no se vuelven a leer).
+  const leer = (cols: string) => svc.from('tournaments').select(cols).eq('slug', slug).maybeSingle()
+  const { data, error } = await leerConColumnaOpcional(
+    (cols) => leerConColumnaOpcional(leer, cols, 'stableford_points'),
+    TORNEO_PARA_EDITAR_SELECT,
+    'bracket_mode',
+  )
   if (error) {
     void captureError(error, { context: 'gestion-en-juego.leer-torneo', level: 'error', meta: { slug } })
     return 'error'
   }
-  return (data as unknown as TorneoParaEditar | null) ?? null
+  if (!data) return null
+  const torneo = data as unknown as TorneoParaEditar
+  return { ...torneo, bracket_mode: torneo.bracket_mode ?? null, stableford_points: torneo.stableford_points ?? null }
 }
 
 /** HTTP de un `ResultadoColocar` fallido: 404 si no existe, 500 si falló, 409 para todo lo demás (regla o carrera). */

@@ -1,9 +1,12 @@
-// Rutas de grupo con el torneo en juego (#814 · PR4): auth (sesión + organizador), forma del body y mapeo de
+// Rutas de grupo con el torneo en juego (#814 · PR4): auth (sesión + permiso `groups.manage`), forma del body y mapeo de
 // `ResultadoGrupoEnJuego` a HTTP. La regla se prueba en grupoEnJuego.test.ts y en la prueba SQL.
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { NextRequest } from 'next/server'
 
 const mockGetUser = vi.fn()
+const access = vi.hoisted(() => ({ admins: {} as Record<string, Record<string, string>>, error: null as Error | null }))
+vi.mock('@/lib/data/tournaments/access', async (orig) =>
+  (await import('@/lib/data/tournaments/__fixtures__/tournament-access')).withTestAccess(await orig(), access))
 vi.mock('@/utils/supabase/server', () => ({
   createClient: async () => ({ auth: { getUser: mockGetUser } }),
 }))
@@ -33,12 +36,14 @@ import { POST } from './route'
 import { DELETE } from './[groupId]/route'
 
 const G = '22222222-2222-4222-8222-222222222222'
-const torneo = { id: 'T', organizer_id: 'org', status: 'in_progress', total_rounds: 1, formato_juego: 'stroke_play' }
+const torneo = { id: 'T', organizer_id: 'org', status: 'in_progress', total_rounds: 1, formato_juego: 'stroke_play', bracket_mode: null, stableford_points: null }
 const ctx = { params: Promise.resolve({ slug: 's' }) }
 const ctxG = (groupId = G) => ({ params: Promise.resolve({ slug: 's', groupId }) })
 const req = (body?: unknown) => ({ text: async () => (body === undefined ? '' : JSON.stringify(body)) }) as unknown as NextRequest
 
 beforeEach(() => {
+  access.admins = {}
+  access.error = null
   mockGetUser.mockResolvedValue({ data: { user: { id: 'org' } } })
   torneoLeido = { data: torneo, error: null }
   mockCrear.mockReset().mockResolvedValue({ ok: true, groupId: G, rondaLibreId: 'R', nombre: 'Grupo 3' })
@@ -56,18 +61,29 @@ describe('POST /api/torneos/[slug]/grupos', () => {
     expect(mockCrear).not.toHaveBeenCalled()
   })
 
+  it('coadministrador con permiso → 201; acceso ilegible → 503 y no escribe', async () => {
+    access.admins = { T: { coadmin: 'admin' } }
+    mockGetUser.mockResolvedValue({ data: { user: { id: 'coadmin' } } })
+    expect((await POST(req({}), ctx)).status).toBe(201)
+    expect((await DELETE(req(), ctxG())).status).toBe(200)
+    mockCrear.mockClear()
+    access.error = new Error('timeout')
+    expect((await POST(req({}), ctx)).status).toBe(503)
+    expect(mockCrear).not.toHaveBeenCalled()
+  })
+
   it('sin body o vacío → 201 con el nombre por defecto (lo decide la capa de datos)', async () => {
     const res = await POST(req(), ctx)
     expect(res.status).toBe(201)
     expect(await res.json()).toEqual({ ok: true, groupId: G, rondaLibreId: 'R', nombre: 'Grupo 3' })
-    expect(mockCrear).toHaveBeenCalledWith(expect.anything(), torneo, { nombre: null, groupId: null, creatorId: 'org' })
+    expect(mockCrear).toHaveBeenCalledWith(expect.anything(), torneo, { nombre: null, groupId: null })
   })
 
   it('pasa nombre recortado o groupId', async () => {
     await POST(req({ nombre: '  Los de atrás ' }), ctx)
-    expect(mockCrear.mock.calls[0][2]).toEqual({ nombre: 'Los de atrás', groupId: null, creatorId: 'org' })
+    expect(mockCrear.mock.calls[0][2]).toEqual({ nombre: 'Los de atrás', groupId: null })
     await POST(req({ groupId: G }), ctx)
-    expect(mockCrear.mock.calls[1][2]).toEqual({ nombre: null, groupId: G, creatorId: 'org' })
+    expect(mockCrear.mock.calls[1][2]).toEqual({ nombre: null, groupId: G })
   })
 
   it('body inválido → 400: ambos, nombre vacío o largo, groupId no uuid, campos extra, JSON roto', async () => {

@@ -5,11 +5,11 @@
 //   crear:  nombre (`nombreDeGrupoNuevo`) + tarjeta del inicio (`tarjetaDeGrupoDeTorneo`) → RPC `crear_grupo_en_juego`
 //   borrar: RPC `borrar_grupo_en_juego`
 //
-// Las RPC son la autoridad (torneo in_progress de una ronda, grupo del torneo, vacío; todo bajo el lock de la gestión
-// de grupos). Esta capa arma lo que la RPC no puede saber sola: la tarjeta con la MISMA función del inicio, para que
+// Las RPC son la autoridad (torneo in_progress de una ronda y sin llave armada, grupo del torneo, vacío; todo bajo
+// los locks de la llave y de la gestión de grupos). Esta capa arma lo que la RPC no puede saber sola: la tarjeta con la MISMA función del inicio, para que
 // el grupo nuevo juegue lo mismo que los demás, y el nombre por defecto. La tarjeta nace vacía y sin equipo: el
 // primero que llegue entra por `colocarInscrito`, que crea el equipo y fija el formato de match play.
-// Migración: supabase/migrations/20261123100000_grupo_en_juego.sql.
+// Migración: supabase/migrations/20261222190000_grupo_en_juego.sql.
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { captureError } from '@/lib/error-tracking'
@@ -18,6 +18,7 @@ import { mensajeDeMotivo } from '@/golf/torneo/gestion-en-juego'
 import { fetchRoundPlayConfig } from './rounds'
 import { CODIGO_INTENTOS, nuevoCodigo, tarjetaDeGrupoDeTorneo } from './startTournament'
 import type { TorneoParaEditar } from './editarHandicapInscrito'
+import { MENSAJE_CREAR_O_BORRAR_GRUPO_DE_LA_LLAVE } from './llave-errores'
 
 /** Largo máximo del nombre de un grupo (lo mismo exige la RPC). */
 export const LARGO_MAX_NOMBRE_GRUPO = 60
@@ -32,6 +33,8 @@ export type MotivoGrupoEnJuego =
   | 'grupo-con-tarjeta'
   | 'grupo-con-jugadores'
   | 'grupo-con-golpes'
+  | 'grupo-con-datos'
+  | 'grupos-de-la-llave'
   | 'nombre-repetido'
   | 'tarjeta-distinta'
   | 'error'
@@ -55,6 +58,8 @@ const MENSAJES: Record<MotivoGrupoEnJuego, (s: string) => string> = {
   'grupo-con-tarjeta': (s) => `Ese ${s} ya tiene tarjeta.`,
   'grupo-con-jugadores': (s) => `Ese ${s} tiene jugadores. Cámbialos de ${s} o retíralos primero.`,
   'grupo-con-golpes': (s) => `Ese ${s} ya tiene golpes anotados.`,
+  'grupo-con-datos': (s) => `La tarjeta de ese ${s} tiene datos asociados y no se puede borrar. Escríbenos a soporte.`,
+  'grupos-de-la-llave': () => MENSAJE_CREAR_O_BORRAR_GRUPO_DE_LA_LLAVE,
   'nombre-repetido': (s) => `Ya hay un ${s} con ese nombre.`,
   'tarjeta-distinta': (s) => `No se pudo armar la tarjeta del ${s}: no calza con las de los demás. Escríbenos a soporte.`,
   error: () => 'No se pudo hacer el cambio. Intenta de nuevo.',
@@ -101,12 +106,13 @@ interface RespuestaRpc {
 
 /**
  * Crea un grupo con su tarjeta (vacía) con el torneo en juego. `groupId` = darle tarjeta a un grupo vacío que el
- * inicio no armó (conserva su nombre); sin `groupId`, grupo nuevo con `nombre` o el de `nombreDeGrupoNuevo`.
+ * inicio no armó (conserva su nombre); sin `groupId`, grupo nuevo con `nombre` o el de `nombreDeGrupoNuevo`. La tarjeta
+ * va a nombre del organizador del torneo, como las del inicio (`materializarGrupoDelTorneo`), la cree quien la cree.
  */
 export async function crearGrupoEnJuego(
   svc: SupabaseClient,
   torneo: TorneoParaEditar,
-  opciones: { nombre?: string | null; groupId?: string | null; creatorId: string },
+  opciones: { nombre?: string | null; groupId?: string | null } = {},
 ): Promise<ResultadoGrupoEnJuego> {
   const groupId = opciones.groupId ?? null
   const elegido = opciones.nombre?.trim() || null
@@ -134,7 +140,7 @@ export async function crearGrupoEnJuego(
         p_tournament_id: torneo.id,
         p_group_id: groupId,
         p_nombre: groupId ? null : nombre,
-        p_tarjeta: { codigo: nuevoCodigo(), creador_id: opciones.creatorId, ...tarjeta },
+        p_tarjeta: { codigo: nuevoCodigo(), creador_id: torneo.organizer_id, ...tarjeta },
       })
       if (error) {
         void captureError(error, { context: 'grupo-en-juego.crear-rpc', level: 'error', meta })
