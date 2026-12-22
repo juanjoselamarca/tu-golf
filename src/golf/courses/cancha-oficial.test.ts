@@ -13,9 +13,10 @@ describe('canchaOficial', () => {
     expect(canchaOficial('C.G. Las Brisas De Santo Domingo - Norte - Sur (VARONES)', { clubIdFedegolf: 16 }))
       .toBe('C.G. Las Brisas De Santo Domingo (Norte - Sur)')
   })
-  it('nunca muestra el género ni recorta el nombre oficial', () => {
-    for (const n of ['C.G. Los Leones - Los Leones (VARONES)', 'C.G. Las Brisas De Santo Domingo - Sur - Norte (DAMAS)']) {
-      const r = canchaOficial(n)
+  it('nunca muestra el género ni recorta el nombre oficial, con id o sin él', () => {
+    for (const [n, id] of [['C.G. Los Leones - Los Leones (VARONES)', 5], ['C.G. Las Brisas De Santo Domingo - Sur - Norte (DAMAS)', 16],
+      ['C.G. Los Leones - Los Leones (VARONES)', null], ['C.G. Las Brisas De Santo Domingo - Sur - Norte (DAMAS)', null]] as const) {
+      const r = canchaOficial(n, { clubIdFedegolf: id })
       expect(r).not.toMatch(/VARONES|DAMAS/)
       expect(r.startsWith('C.G. ')).toBe(true)
     }

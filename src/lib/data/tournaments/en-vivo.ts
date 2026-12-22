@@ -30,6 +30,7 @@ import {
 } from './leaderboard'
 import type { FormatoJuego, ModoJuego } from '@/golf/core/rules'
 import { hoyosDeLaVuelta } from '@/golf/courses/vueltas'
+import { canchaOficial } from '@/golf/courses/club-oficial'
 import { parDeLaRondaDelTorneo } from '@/golf/core/course-handicap'
 import { hoyoDeSalidaEfectivo, juegaConTarjetasDeGrupo } from '@/golf/torneo/tarjeta-del-grupo'
 import { captureError } from '@/lib/error-tracking'
@@ -69,7 +70,7 @@ export interface TorneoEnVivoRow {
   tees: string | null
   hcp_calc_mode: string | null
   hcp_pct: number | null
-  courses: { nombre: string | null; par_total: number | null } | null
+  courses: { nombre: string | null; par_total: number | null; fedegolf_club_id: number | null } | null
   categories: Array<{ id: string; name: string }> | null
   tournament_groups: Array<{ id: string; name: string; sort_order?: number | null; tee_time?: string | null; ronda_libre_id: string | null; tournament_group_players: Array<{ player_id: string; jugador_ronda_id?: string | null }> | null }> | null
 }
@@ -78,7 +79,7 @@ export interface TorneoEnVivoRow {
 // rompería el en vivo. Con `*` la tabla propia llega cuando la columna existe; si no, se puntúa con la oficial.
 const TORNEO_EN_VIVO_SELECT =
   '*, ' +
-  'courses(nombre, par_total), categories(id, name), tournament_groups(id, name, sort_order, tee_time, ronda_libre_id, tournament_group_players(player_id, jugador_ronda_id))'
+  'courses(nombre, par_total, fedegolf_club_id), categories(id, name), tournament_groups(id, name, sort_order, tee_time, ronda_libre_id, tournament_group_players(player_id, jugador_ronda_id))'
 
 /**
  * El torneo por slug. `null` = no existe (o, con el cliente anónimo, no es
@@ -262,7 +263,10 @@ export async function armarTorneoEnVivo(
     hole_count: holeCount,
     total_rounds: row.total_rounds ?? 1,
     par_total: parTotal,
-    course_name: row.courses?.nombre ?? undefined,
+    // Para mostrar: el club oficial con su recorrido, sin el género (igual que la ficha).
+    course_name: row.courses?.nombre
+      ? canchaOficial(row.courses.nombre, { clubIdFedegolf: row.courses.fedegolf_club_id })
+      : undefined,
     status: row.status,
     date_start: row.date_start ?? null,
     date_end: row.date_end ?? null,

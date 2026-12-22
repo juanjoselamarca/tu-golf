@@ -60,6 +60,14 @@ describe('fichaDeLaInvitacion', () => {
     expect(f.club?.nombre).toBe('C.G. La Dehesa')
   })
 
+  it('el club se resuelve por el id de FedeGolf aunque el nombre no calce con el catálogo', () => {
+    const f = fichaDeLaInvitacion(
+      torneo({ courses: { nombre: 'Leones cancha principal', ciudad: 'Santiago', slope_rating: null, course_rating: null, par_total: null, fedegolf_club_id: 5 } }),
+      null, SIN,
+    )
+    expect(f.club?.nombre).toBe('C.G. Los Leones')
+  })
+
   it('sin cancha, sin fecha, sin cupo: solo Formato', () => {
     const f = fichaDeLaInvitacion(torneo({ course_name: null, date_start: null }), { full: false, maxPlayers: null, approved: 3 }, SIN)
     expect(f.filas.map((x) => x.clave)).toEqual(['Formato'])
@@ -110,5 +118,8 @@ describe('piezas', () => {
     expect(dondeDelTorneo(club, 'Front 9')).toBe('C.G. Los Leones · Front 9')
     expect(dondeDelTorneo(club)).toBe('C.G. Los Leones')
     expect(dondeDelTorneo(null, 'Front 9')).toBeNull()
+    // El recorrido entre paréntesis, como la ficha del torneo (`nombreConRecorrido`).
+    const brisas = { nombre: 'C.G. Las Brisas De Santo Domingo', recorrido: 'Sur - Norte', esFederado: true, monograma: 'LB', logo: null }
+    expect(dondeDelTorneo(brisas, 'Front 9')).toBe('C.G. Las Brisas De Santo Domingo (Sur - Norte) · Front 9')
   })
 })

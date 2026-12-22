@@ -6,6 +6,7 @@
  *  - Organiza: el nombre del organizador no se muestra en ninguna otra página pública; la invitación tampoco lo abre.
  */
 import { clubVM, type ClubVM } from '@/lib/mi-golf/vm-comun'
+import { nombreConRecorrido } from '@/golf/courses/club-oficial'
 import { fechaCorta } from '@/lib/fecha-chile'
 import { FORMAT_META, formatLabel, sufijoDeModalidad, type FormatoJuego } from '@/golf/core/rules'
 import { resolveFormatoJuego } from '@/golf/formats'
@@ -35,12 +36,13 @@ export function cuandoDelTorneo(inicio: string | null, fin: string | null): stri
 }
 
 /**
- * «C.G. Los Leones · Front 9»: el nombre oficial del club (FedeGolf, sin recortar), el recorrido si el club tiene más
- * de uno y, con 9 hoyos, el nueve que se juega (`rotuloDelNueve`, la fuente del motor).
+ * «C.G. Las Brisas De Santo Domingo (Sur - Norte) · Front 9»: la cancha como la nombra la ficha (`nombreConRecorrido`:
+ * club oficial FedeGolf sin recortar y el recorrido si el club tiene más de uno) y, con 9 hoyos, el nueve que se juega
+ * (`rotuloDelNueve`, la fuente del motor).
  */
 export function dondeDelTorneo(club: ClubVM | null, nueve: string | null = null): string | null {
   if (!club?.nombre) return null
-  return [club.nombre, club.recorrido, nueve].filter(Boolean).join(' · ')
+  return [nombreConRecorrido(club.nombre, club.recorrido), nueve].filter(Boolean).join(' · ')
 }
 
 /** «Match Play · Neto»: el formato y, si se nombra, el modo (`sufijoDeModalidad`, la misma regla de la cabecera). */
