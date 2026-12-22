@@ -126,8 +126,7 @@ function RegisterContent() {
         data: {
           name,
           // "+2" es un plus (−2) y "18,5" lleva coma: parseFloat("+2") daba 2.
-          // OJO: hoy este metadato NO llega a profiles.indice: el trigger handle_new_user no lo copia (#777).
-          // Se manda igual para que, al corregir el trigger, los registros nuevos ya lo traigan.
+          // handle_new_user lo copia a profiles.indice con public.indice_de_metadata (#777).
           indice: leerCampoHandicap(indice).valor,
         },
       },

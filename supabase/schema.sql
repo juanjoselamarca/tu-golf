@@ -4133,12 +4133,13 @@ CREATE OR REPLACE FUNCTION public.handle_new_user()
  SET search_path TO 'public'
 AS $function$
 BEGIN
-  INSERT INTO public.profiles (id, email, name, role)
+  INSERT INTO public.profiles (id, email, name, role, indice)
   VALUES (
     NEW.id,
     NEW.email,
     COALESCE(NEW.raw_user_meta_data->>'name', split_part(NEW.email, '@', 1)),
-    'player'
+    'player',
+    public.indice_de_metadata(NEW.raw_user_meta_data)
   );
   RETURN NEW;
 END;
@@ -4167,6 +4168,18 @@ AS $function$
            COALESCE((SELECT jsonb_agg(jsonb_build_array(j.id, j.user_id, j.handicap, j.handicap_de_inscripcion, j.tees, j.scores)
                                        ORDER BY j.id)::text
                        FROM public.ronda_libre_jugadores j WHERE j.ronda_id = p_ronda_id), ''));
+$function$;
+CREATE OR REPLACE FUNCTION public.indice_de_metadata(meta jsonb)
+ RETURNS numeric
+ LANGUAGE sql
+ IMMUTABLE
+ SET search_path TO ''
+AS $function$
+  SELECT CASE
+    WHEN (meta ->> 'indice') ~ '^-?[0-9]{1,3}(\.[0-9]+)?$' THEN
+      CASE WHEN (meta ->> 'indice')::numeric BETWEEN -10 AND 54
+           THEN pg_catalog.round((meta ->> 'indice')::numeric, 1) END
+  END;
 $function$;
 CREATE OR REPLACE FUNCTION public.is_draft_collaborator(p_draft_id uuid, p_user_id uuid)
  RETURNS boolean
@@ -7441,6 +7454,7 @@ revoke all on function public.guardar_tarjeta_ronda_libre(jsonb) from public, an
 revoke all on function public.handle_new_user() from public, anon, authenticated, service_role, postgres;
 revoke all on function public.has_tournament_permission(uuid,public.tournament_permission) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.huella_de_la_tarjeta(uuid) from public, anon, authenticated, service_role, postgres;
+revoke all on function public.indice_de_metadata(jsonb) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.is_draft_collaborator(uuid,uuid) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.is_ronda_manager(uuid) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.liberar_equipo_de_ronda(text,uuid) from public, anon, authenticated, service_role, postgres;
@@ -7911,6 +7925,8 @@ grant EXECUTE on function public.has_tournament_permission(uuid,public.tournamen
 grant EXECUTE on function public.has_tournament_permission(uuid,public.tournament_permission) to service_role;
 grant EXECUTE on function public.huella_de_la_tarjeta(uuid) to postgres;
 grant EXECUTE on function public.huella_de_la_tarjeta(uuid) to service_role;
+grant EXECUTE on function public.indice_de_metadata(jsonb) to postgres;
+grant EXECUTE on function public.indice_de_metadata(jsonb) to service_role;
 grant EXECUTE on function public.is_draft_collaborator(uuid,uuid) to anon;
 grant EXECUTE on function public.is_draft_collaborator(uuid,uuid) to authenticated;
 grant EXECUTE on function public.is_draft_collaborator(uuid,uuid) to postgres;
