@@ -51,7 +51,6 @@ export interface TeamLeaderboardProps {
 
 const EMPTY = '—'
 const SANS = "var(--font-dm-sans, 'DM Sans', sans-serif)"
-const MONO = "var(--font-dm-mono, 'DM Mono', monospace)"
 
 /**
  * Hay en la tabla dos equipos con el mismo score a la vista y posiciones distintas (los separó el countback del
@@ -129,8 +128,10 @@ export default function TeamLeaderboard({ teams, holeCount, posiciones, formato,
   // chevron se va, para que el nombre de la pareja no se parta letra a letra ni la tabla se salga de la tarjeta.
   // Sin `.tabla-gwi` las variables valen lo de siempre.
   const th: React.CSSProperties = {
-    padding: '10px var(--tl-x, 4px)', fontFamily: MONO, fontSize: '12px', fontWeight: 500, letterSpacing: '0.02em',
-    textTransform: 'uppercase', color: 'var(--text-2)', whiteSpace: 'nowrap',
+    // DM Sans 13/500 en tipo oración (DESIGN.md §4): a 13 px es más angosta que la mono de 12 en mayúsculas que había,
+    // así que la columna de la pareja no pierde ancho. Medido en el rescate de #1103 en la tabla sin GWI: ningún nombre se
+    // parte a 320 px. Con GWI (seis columnas) una palabra larga todavía se parte a 320 px, como ya pasaba (ver `.tabla-gwi`).
+    padding: '10px var(--tl-x, 4px)', fontSize: '13px', fontWeight: 500, color: 'var(--text-2)', whiteSpace: 'nowrap',
   }
   const td: React.CSSProperties = { padding: '0 var(--tl-x, 4px)', height: '56px', borderBottom: '1px solid var(--border-md)' }
   const num: React.CSSProperties = { ...td, textAlign: 'center', fontVariantNumeric: 'tabular-nums' }
@@ -141,7 +142,7 @@ export default function TeamLeaderboard({ teams, holeCount, posiciones, formato,
         <thead style={{ borderBottom: '1px solid var(--border-md)' }}>
           <tr>
             <th style={{ ...th, textAlign: 'left', paddingLeft: 'var(--tl-borde, 12px)', width: '38px' }}>Pos</th>
-            {/* El ancho de Pos/Neto/Gross/Thru/GWI lo fija su encabezado mono (nowrap): por eso el rótulo va con poco tracking y 4 px de padding, para dejarle el máximo al nombre del equipo, que baja de línea si no cabe (nunca se recorta). */}
+            {/* El ancho de Pos/Neto/Gross/Thru/GWI lo fija su encabezado (nowrap): por eso va en tipo oración y con 4 px de padding, para dejarle el máximo al nombre del equipo, que baja de línea si no cabe (nunca se recorta). */}
             <th style={{ ...th, textAlign: 'left', width: '100%' }}>{rotuloDelEquipo(sorted)}</th>
             {grossPrimero && <th style={{ ...th, textAlign: 'center', width: '44px' }}>Gross</th>}
             <th style={{ ...th, textAlign: 'center', width: '48px' }}>{principal}</th>
