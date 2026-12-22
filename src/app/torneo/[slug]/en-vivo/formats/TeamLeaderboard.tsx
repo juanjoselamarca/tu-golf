@@ -129,7 +129,7 @@ export default function TeamLeaderboard({ teams, holeCount, posiciones, formato,
   // chevron se va, para que el nombre de la pareja no se parta letra a letra ni la tabla se salga de la tarjeta.
   // Sin `.tabla-gwi` las variables valen lo de siempre.
   const th: React.CSSProperties = {
-    padding: '10px var(--tl-x, 4px)', fontFamily: MONO, fontSize: '12px', fontWeight: 500, letterSpacing: '0.02em',
+    padding: '10px var(--tl-x, 4px)', fontFamily: MONO, fontSize: '13px', fontWeight: 500, letterSpacing: '0.02em',
     textTransform: 'uppercase', color: 'var(--text-2)', whiteSpace: 'nowrap',
   }
   const td: React.CSSProperties = { padding: '0 var(--tl-x, 4px)', height: '56px', borderBottom: '1px solid var(--border-md)' }
