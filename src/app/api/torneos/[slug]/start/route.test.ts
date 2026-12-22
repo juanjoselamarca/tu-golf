@@ -51,6 +51,11 @@ vi.mock('@/lib/data/tournaments/access', async (orig) => {
     },
   }
 })
+let crucesDeLaLlave: unknown[] = []
+vi.mock('@/lib/data/tournaments/llave', async (orig) => ({
+  ...(await orig<typeof import('@/lib/data/tournaments/llave')>()),
+  leerCrucesDeLaLlave: vi.fn(async () => crucesDeLaLlave),
+}))
 vi.mock('@/lib/supabaseAdmin', () => ({ createAdminClient: () => ({ from: builder }) }))
 vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn(async () => {}) }))
 const mockRateLimit = vi.fn()
@@ -775,5 +780,27 @@ describe('POST /api/torneos/[slug]/start — confirmación de sin índice', () =
     betoSinIndice()
     tables.tournament_groups = { data: [], error: null }
     expect((await call()).status).toBe(400)
+  })
+
+  // Byes (plan de llaves, PR 4b): quien pasa la ronda 1 con bye no tiene grupo, pero SÍ su tarjeta individual (rounds)
+  // de la ronda 1 del torneo: sigue compitiendo en esa misma ronda del torneo (la ronda 2 de la llave es round_number
+  // 1), el scorer la pide igual (`asegurar_tarjeta_vigente`) y en un torneo de tarjetas de grupo queda vacía para todos.
+  it('con llave: el que pasa con bye no sale en un grupo, pero su tarjeta de la ronda 1 se asegura como la de todos', async () => {
+    const { armarLlave, filasDeLaLlave } = await import('@/golf/torneo/llave')
+    crucesDeLaLlave = filasDeLaLlave(armarLlave(['p1', 'p2', 'p3'])).map((c, i) => ({
+      ...c, id: 'm' + i, groupId: c.ronda === 1 && c.a && c.b ? 'g1' : null,
+    }))
+    tables.tournaments = { data: { ...(tables.tournaments as { data: object }).data, format: 'match_play', formato_juego: 'match_play', bracket_mode: 'single_elimination' }, error: null }
+    tables.players = { data: [...(tables.players as { data: object[] }).data, { id: 'p3', user_id: 'u3', player_name: null, handicap_at_registration: 20, status: 'approved', profiles: { name: 'Caro', indice: 20 } }], error: null }
+    tables.tournament_groups = { data: [{ id: 'g1', name: 'Match 1', ronda_libre_id: null, tournament_group_players: [{ id: 'a', player_id: 'p2' }, { id: 'b', player_id: 'p3' }] }], error: null }
+    statusAlReleer = { data: { status: 'open', course_id: 'c1', format: 'match_play', formato_juego: 'match_play' }, error: null }
+    mockRelectura.mockResolvedValue({ groups: [{ id: 'g1', name: 'Match 1', ronda_libre_id: 'rl-g1', players: [{ id: 'a', player_id: 'p2', jugador_ronda_id: 'j2' }, { id: 'b', player_id: 'p3', jugador_ronda_id: 'j3' }] }], error: null })
+    const res = await call()
+    expect(res.status).toBe(200)
+    expect(mockMaterialize).toHaveBeenCalledTimes(1)
+    const { leerCrucesDeLaLlave } = await import('@/lib/data/tournaments/llave')
+    expect(leerCrucesDeLaLlave).toHaveBeenCalled()
+    expect((mockEnsure.mock.calls[0][2] as Array<{ id: string }>).map((p) => p.id).sort()).toEqual(['p1', 'p2', 'p3'])
+    crucesDeLaLlave = []
   })
 })

@@ -76,6 +76,13 @@ describe('reopenTarjetaAction', () => {
     expect(r.body.code).toBe('tarjeta_en_curso')
   })
 
+  it('409 si el match siguiente de la llave ya empezó (la tarjeta volvió a finalizada)', async () => {
+    vi.mocked(reabrirTarjetaDelGrupo).mockResolvedValue('siguiente_jugado')
+    const r = await llamar()
+    expect(r.status).toBe(409)
+    expect(r.body.error).toBe('El match siguiente ya empezó: esta tarjeta ya no se puede reabrir.')
+  })
+
   it('409 «Reabre el torneo primero» si el torneo se cerró mientras se reabría (la tarjeta volvió a finalizada)', async () => {
     vi.mocked(reabrirTarjetaDelGrupo).mockResolvedValue('torneo_cerrado')
     const r = await llamar()

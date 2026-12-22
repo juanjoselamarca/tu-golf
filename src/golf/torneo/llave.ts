@@ -33,6 +33,44 @@ export const JUGADORES_MIN_DE_LA_LLAVE = 2
 export const DECISIONES_DEL_CRUCE = ['jugado', 'bye', 'walkover', 'retiro', 'desempate'] as const
 export type DecisionDelCruce = (typeof DECISIONES_DEL_CRUCE)[number]
 
+/** Las que no salen solas del cuadro ni de la tarjeta: las adjudica el comité a mano (ni 'jugado' ni 'bye'). */
+export type DecisionDelComite = Exclude<DecisionDelCruce, 'jugado' | 'bye'>
+const esDelComite = (d: DecisionDelCruce): d is DecisionDelComite => d !== 'jugado' && d !== 'bye'
+export const DECISIONES_DEL_COMITE = DECISIONES_DEL_CRUCE.filter(esDelComite) as unknown as readonly [DecisionDelComite, ...DecisionDelComite[]]
+
+/**
+ * Las decisiones atadas a la tarjeta del cruce: 'jugado' (lo dio el motor) y 'desempate' (D1: el comité decide un AS
+ * que el motor leyó de la tarjeta). Corregir esa tarjeta puede cambiarlas: reabrirla las deshace y la auditoría las
+ * relee. Walkover y retiro no: la adjudicación manda sobre los golpes.
+ */
+export function decisionAtadaALaTarjeta(decision: string | null | undefined): boolean {
+  return decision === 'jugado' || decision === 'desempate'
+}
+
+/** Decisiones que adjudica un retiro (WD/DQ): sola (`adjudicar_por_retiro`, sin quién decidió) o el comité. */
+export function decisionPorRetiro(decision: string | null | undefined): boolean {
+  return decision === 'walkover' || decision === 'retiro'
+}
+
+/** Lo que mira `adjudicacionAutomaticaEnContra` de un cruce guardado (columnas de `tournament_bracket_matches`). */
+export interface AdjudicacionDelCruce {
+  decision: string | null
+  decidido_por: string | null
+  ganador_player_id: string | null
+}
+
+/**
+ * ¿`jugadorId` perdió este cruce por la adjudicación AUTOMÁTICA de su retiro? Walkover o retiro que dio
+ * `adjudicar_por_retiro` (sin `decidido_por`: el comité no decidió) y lo ganó otro. Es la MISMA regla que la función SQL
+ * `adjudicacion_automatica_en_contra` (migración 20261221150000, la usan `deshacer_adjudicacion_por_retiro` y
+ * `deshacer_retiro`): si cambia una, cambia la otra. Aquí solo filtra qué cruces pedirle a la base; la base la repite
+ * bajo candado y es la que manda.
+ */
+export function adjudicacionAutomaticaEnContra(cruce: AdjudicacionDelCruce, jugadorId: string): boolean {
+  return decisionPorRetiro(cruce.decision) && cruce.decidido_por == null
+    && cruce.ganador_player_id != null && cruce.ganador_player_id !== jugadorId
+}
+
 export type LadoDelCruce = 'a' | 'b'
 
 export interface JugadorDelCruce {

@@ -7,11 +7,15 @@ import type { Svc } from './game-errors'
 import type { TournamentAccess } from '@/lib/data/tournaments/access'
 import { captureError } from '@/lib/error-tracking'
 import { INSCRITO_APROBADO_STATUS } from '@/golf/tournament-status'
-import { FINALIZADO_STATUSES } from '@/golf/tournament-live-status'
+import { FINALIZADO_STATUSES, torneoAceptaScores } from '@/golf/tournament-live-status'
 import { anotaLasTarjetasDeLosInscritos } from '@/lib/data/tournaments/anotador-del-inscrito'
 import { leerTopeDelEquipoAlVolver } from '@/lib/data/tournaments/tope-del-equipo-al-volver'
 import { esFuncionInexistente } from '@/lib/data/funcion-inexistente'
 import { mensajeDeMotivo } from '@/golf/torneo/gestion-en-juego'
+import { esColumnaAusente } from '@/lib/data/pg-errors'
+import { juegaConLlave } from '@/lib/draft/modos-de-match-play'
+import { reconciliarLaLlave, rpcDeLaLlave } from '@/lib/data/tournaments/llave-reconciliar'
+import { AVISO_RETIRO_EN_LA_LLAVE, deshacerAdjudicacionesPorRetiro } from '@/lib/data/tournaments/llave-decidir'
 
 // ═══════════════════════════════════════════════════════════
 // WITHDRAW / DISQUALIFY / REINSTATE PLAYER
@@ -19,8 +23,20 @@ import { mensajeDeMotivo } from '@/golf/torneo/gestion-en-juego'
 
 const ESTADO_CAMBIO_RECIEN = 'El estado de un jugador cambió recién. Recarga la tarjeta y revisa.'
 const TORNEO_CERRADO = 'No se puede modificar jugadores de un torneo cerrado'
+const CHOQUE_AL_GUARDAR = 'Hubo un choque al guardar. Intenta de nuevo.'
 
 type CambioDeEstado = 'withdrawn' | 'disqualified' | 'reinstate'
+type JugadorDelCambio = { id: string; user_id: string | null; status: string | null; tournaments?: { bracket_mode?: string | null } | null }
+
+/**
+ * Los jugadores a cambiar, con el modo de llave de su torneo en la MISMA consulta (sin consultas nuevas para los
+ * torneos sin llave). Base sin `bracket_mode` (migración de la llave sin aplicar): se relee sin él = sin llave.
+ */
+async function leerJugadoresDelCambio(svc: Svc, ids: string[], tournamentId: string) {
+  const leer = (columnas: string) => svc.from('players').select(columnas).in('id', ids).eq('tournament_id', tournamentId)
+  const con = await leer('id, user_id, status, tournaments(bracket_mode)')
+  return esColumnaAusente(con.error, 'bracket_mode') ? leer('id, user_id, status') : con
+}
 
 /** `player_ids` (la pareja que se retira en un solo UPDATE) o `player_id`. */
 function idsDelCuerpo(body: Record<string, unknown>): string[] | null {
@@ -53,13 +69,9 @@ async function setPlayerStatus(
   if (!ids) return NextResponse.json({ error: 'player_id requerido' }, { status: 400 })
   const { reason } = body
 
-  const { data: filas, error: lecturaError } = await svc
-    .from('players')
-    .select('id, user_id, status')
-    .in('id', ids)
-    .eq('tournament_id', tournamentId)
+  const { data: filas, error: lecturaError } = await leerJugadoresDelCambio(svc, ids, tournamentId)
   if (lecturaError) return NextResponse.json({ error: 'No pudimos verificar el jugador. Intenta de nuevo.' }, { status: 503 })
-  const jugadores = (filas ?? []) as Array<{ id: string; user_id: string | null; status: string | null }>
+  const jugadores = (filas ?? []) as unknown as JugadorDelCambio[]
   if (jugadores.length !== ids.length) return NextResponse.json({ error: 'Jugador no encontrado en este torneo' }, { status: 404 })
 
   const isOrganizer = access.can('players.manage')
@@ -92,7 +104,12 @@ async function setPlayerStatus(
     return NextResponse.json({ error: 'Este jugador ya no está compitiendo' }, { status: 409 })
   }
 
-  if (cambio === 'reinstate') return deshacerRetiro(svc, tournamentId, ids)
+  if (cambio === 'reinstate') {
+    const res = await deshacerRetiro(svc, tournamentId, ids)
+    return res.ok && torneoAceptaScores(tournamentStatus) && juegaConLlave(jugadores[0]?.tournaments?.bracket_mode)
+      ? deshacerConLlave(svc, tournamentId, ids)
+      : res
+  }
 
   const cambios = { status: cambio, status_reason: typeof reason === 'string' ? reason : null, status_changed_at: new Date().toISOString() }
   let update = svc.from('players').update(cambios).in('id', ids).eq('tournament_id', tournamentId)
@@ -108,7 +125,29 @@ async function setPlayerStatus(
     return NextResponse.json({ error: ESTADO_CAMBIO_RECIEN }, { status: 409 })
   }
 
+  // Llave de match play: el retiro adjudica el match en la misma acción (`reconciliarLaLlave` → `adjudicar_por_retiro`:
+  // walkover o retiro; quien espera rival, recién cuando lo tenga). El WD ya quedó: si la llave no se pudo poner al
+  // día, queda en Sentry y la próxima pasada lo hace. Deshacer el WD deshace la adjudicación AUTOMÁTICA de ese retiro
+  // (`deshacerConLlave`, más abajo); la del comité no.
+  if (torneoAceptaScores(tournamentStatus) && juegaConLlave(jugadores[0]?.tournaments?.bracket_mode)) {
+    await reconciliarLaLlave(svc, tournamentId)
+  }
+
   return NextResponse.json({ success: true, status: cambio })
+}
+
+/**
+ * Llave de match play, DESPUÉS de que `deshacer_retiro` respondió OK (el WD ya se deshizo): deshace la adjudicación
+ * AUTOMÁTICA de ese retiro (un «Se retiró» por error; la del comité no se toca) y reconcilia. Si el match ya siguió en
+ * la llave o su tarjeta tiene datos, `aviso` le dice a quien anota que lo resuelve el comité. Nunca falla: lo que no
+ * se pudo poner al día queda en Sentry y la próxima pasada lo hace. Torneos sin llave no pasan por aquí.
+ */
+async function deshacerConLlave(svc: Svc, tournamentId: string, ids: string[]): Promise<NextResponse> {
+  const { deshechas, alComite } = await deshacerAdjudicacionesPorRetiro(svc, tournamentId, ids)
+  if (deshechas > 0) await reconciliarLaLlave(svc, tournamentId)
+  return NextResponse.json({
+    success: true, status: INSCRITO_APROBADO_STATUS, ...(alComite > 0 ? { aviso: AVISO_RETIRO_EN_LA_LLAVE } : {}),
+  })
 }
 
 /** Hint de P0003 de `deshacer_retiro` → mensaje del 409. Uno desconocido (RPC más nueva) → «cambió recién». */
@@ -138,7 +177,10 @@ async function deshacerRetiro(svc: Svc, tournamentId: string, ids: string[]): Pr
     void captureError(e, { context: 'game-engine.deshacer-retiro-tope', level: 'error', meta: { tournamentId } })
     return NextResponse.json({ error: 'No pudimos verificar el equipo. Intenta de nuevo.' }, { status: 503 })
   }
-  const { error } = await svc.rpc('deshacer_retiro', { p_tournament_id: tournamentId, p_player_ids: ids, p_tope_equipo: tope })
+  // Reintento ante deadlock (40P01): `deshacer_retiro` toma la tarjeta del grupo y después a los jugadores;
+  // `adjudicar_por_retiro` (la llave) los toma al revés. Abortada, la transacción no dejó nada: reintentar es seguro.
+  const { error } = await rpcDeLaLlave(() =>
+    svc.rpc('deshacer_retiro', { p_tournament_id: tournamentId, p_player_ids: ids, p_tope_equipo: tope }))
   if (esFuncionInexistente(error)) {
     void captureError(error, { context: 'game-engine.deshacer-retiro-sin-rpc', level: 'warning', meta: { tournamentId } })
     return deshacerSinRpc(svc, tournamentId, ids)
@@ -148,6 +190,8 @@ async function deshacerRetiro(svc: Svc, tournamentId: string, ids: string[]): Pr
       return NextResponse.json({ error: MENSAJE_DESHACER[error.hint ?? ''] ?? ESTADO_CAMBIO_RECIEN }, { status: 409 })
     }
     void captureError(error, { context: 'game-engine.deshacer-retiro', level: 'error', meta: { tournamentId } })
+    // Reintentos agotados por el choque de candados: transitorio (503, el anotador reintenta) y sin el texto crudo.
+    if (error.code === '40P01') return NextResponse.json({ error: CHOQUE_AL_GUARDAR }, { status: 503 })
     return NextResponse.json({ error: error.message }, { status: 500 })
   }
   return NextResponse.json({ success: true, status: INSCRITO_APROBADO_STATUS })

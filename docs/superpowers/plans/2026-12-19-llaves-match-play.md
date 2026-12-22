@@ -71,8 +71,8 @@ Módulo nuevo `src/golf/torneo/llave.ts` (puro, zona crítica): `tamanoDeLaLlave
 | 3 | `src/lib/data/tournaments/llave.ts`, ruta `llave`, publicador con `bracket_mode`, `motivoLlave` en el inicio. | sí |
 | 4 | `materializarGrupoDelTorneo`, reconciliar, decidir, WD, reabrir, bloqueo de «colocar». Ordenar `/start` si >600 LOC. | sí |
 | 5 | `leerMatchDelGrupo` (una fuente copa+llave), campo `llave` en el en vivo, `LlaveDeMatchPlay`, `componenteDelLeaderboard`, HojaVerEjemplo con `armarLlave`; borrar SingleEliminationBracket y el simulador. | sí |
-| 6 | Panel «Llave» (`useLlave`) y destino al finalizar. | visual |
-| 7 | Encender por modo (`MODOS_DE_MATCH_PLAY_VISIBLES`), variantes, prompt, normalize-ai-partial. e2e 5 jugadores (3 byes) hasta campeón con 4&3, AS+desempate y walkover; `/pre-torneo`. | sí |
+| 6 | Panel «Llave» (`useLlave`) y destino al finalizar. Requisitos del 4b (abajo, «Anotado en la revisión del PR 4b»): reincorporar a un jugador de la llave y el toast de WD/DQ que dice que adjudicó el match. | visual |
+| 7 | **Bloqueado hasta que el PR 6 cumpla sus dos requisitos del 4b.** Encender por modo (`MODOS_DE_MATCH_PLAY_VISIBLES`), variantes, prompt, normalize-ai-partial. e2e 5 jugadores (3 byes) hasta campeón con 4&3, AS+desempate y walkover; `/pre-torneo`. | sí |
 
 ## 7. Riesgos
 Cierre automático por fecha (`tournament-auto-close.ts`, `tournament-live-status.ts`: predicado `campeonDeLaLlave != null`);
@@ -119,6 +119,12 @@ Decididas por Juanjo (20-dic):
   historial una ronda sin golpes. Pero esa tarjeta vacía puede aparecer como «sin empezar» o pendiente en el en vivo, en la
   vista del jugador y en cualquier «faltan por terminar». Decidir en el PR 4/5 si el inicio la omite para los byes
   (`jugadoresConBye`) o si las vistas de llave la ignoran.
+  **Decidido en el 4b: el inicio NO la omite.** `rounds` es la tarjeta individual de la RONDA DEL TORNEO, no del cruce: el
+  que pasa con bye sigue compitiendo en esa misma ronda (la ronda 2 de la llave también es `round_number` 1), el scorer
+  la crea igual si falta (`asegurar_tarjeta_vigente`, y reporta como error a un aprobado en juego sin ella) y en un torneo
+  de tarjetas de grupo queda vacía para TODOS (el eliminado y el que espera rival también). Omitirla no quitaría nada de
+  las vistas y rompería esa invariante. Las vistas de un torneo con llave (PR 5/6) leen la llave, no `rounds`, para
+  «sin empezar» o «faltan por terminar». Test: `start/route.test.ts` (con llave, el del bye recibe su tarjeta).
 - Candado de la llave (revisión 2 y 3 del PR 2): todo UPDATE o DELETE de `tournament_bracket_matches` va por una RPC que llame a
   `bloquear_llave` antes de tocar filas; nunca un `.update()` directo (en un UPDATE la fila se bloquea antes del trigger
   BEFORE y el orden «torneo, después filas» se invierte). Borrar el grupo de un cruce vivo también va por RPC con el
@@ -177,7 +183,7 @@ Decididas por Juanjo (20-dic):
 10. **(4b) `deshacerGrupo` tras fallar la tabla de SI** (`llave-reconciliar.ts`, paso 3) borra la tarjeta recién armada
     sin mirar golpes, tardíos ni FK. La ventana es de milisegundos, pero debe pasar por una RPC equivalente a
     `deshacer_tarjeta_del_cruce` (que hoy exige el grupo incompleto: hará falta una variante para la tarjeta completa).
-11. **(4b) Tarjeta incompleta con golpes que se cierra:** `deshacer_tarjeta_del_cruce` ya no la borra (va al comité),
+11. **(Hecho en el 4b: `completar_enlace_del_cruce` + `tablaDeSiDelMatchAlDia`) Tarjeta incompleta con golpes que se cierra:** `deshacer_tarjeta_del_cruce` ya no la borra (va al comité),
     pero si se cierra, el paso 1 lanza «la tarjeta del cruce no calza» (falta la fila de un jugador) en cada pasada.
     Lo correcto es completar el enlace (crear la fila del jugador faltante y enlazarla), nunca borrar.
 12. **(PR 7) El test de bloqueo del scorer** (`src/__tests__/bloqueos-de-la-llave.test.ts`) se salta según
@@ -199,3 +205,36 @@ Decididas por Juanjo (20-dic):
   `ronda_libre_tiene_golpes`, `skins_ronda_empezada`). En la migración del 4b, reescribirla como
   `skins_ronda_empezada(r) OR EXISTS(ronda_equipos …) OR EXISTS(golpes_tardios …) OR EXISTS(juego_orden …)`, para que una forma
   nueva de registrar juego en Skins/timbas cuente sola. Verificado 21-dic: prod tiene todas las tablas que lee `tarjeta_jugada`.
+
+## Anotado en la revisión del PR 4b (21-dic, para el PR que se indica)
+
+- **PR 6, requisito (bloquea el PR 7): el panel ofrece reincorporar a un jugador de la llave.** «Deshacer Se retiró»
+  (`reinstate_player` → RPC `deshacer_retiro`) es la única salida de un WD en la llave: devuelve al jugador y deshace el
+  walkover/retiro automático que ese WD produjo. Hoy el scorer no lo ofrece en match play, así que sin el panel no hay
+  camino. Incluye al que tiene bye y espera rival (no tiene grupo: `deshacer_retiro` lo acepta por su cruce sin ganador,
+  20261221150000 §8). Sin esto, un WD por error deja el walkover sin salida.
+- **PR 6, requisito (bloquea el PR 7): el toast de WD/DQ del panel dice que adjudicó el match.** Hoy
+  `usePlayers.ts` (`showSuccess` de «Jugador retirado (WD)» y «Jugador descalificado (DQ)», líneas 195 y 240) solo dice
+  que se marcó al jugador; en una llave ese WD/DQ además le da el match al rival (`adjudicar_por_retiro`: walkover o
+  retiro) y lo pone en el cruce siguiente. El toast tiene que decirlo (o que espera rival / queda al comité, según lo que
+  respondió la reconciliación), con el copy que se decida en el PR 6.
+- **PR 6 (panel «Llave»): mostrar el `aviso` de «Deshacer Se retiró».** `reinstate_player` en un torneo con llave
+  responde 200 con `aviso` (`AVISO_RETIRO_EN_LA_LLAVE`) cuando el match adjudicado por ese retiro ya siguió en la llave
+  o su tarjeta tiene datos: lo resuelve el comité. Hoy NINGÚN cliente lo lee y no se cableó en el 4b porque no hay
+  camino que lo dispare: el único llamador, `useRetirosDelScorer`, no ofrece «Se retiró» ni «Deshacer» en match play
+  (`retirosDelScorer` → `esMatchPlay`, test «torneo de match play (Ryder): no se ofrece»), y todas las tarjetas de una
+  llave son de match play. Quien deshaga un retiro en una llave (el organizador, desde el panel del PR 6) tiene que
+  ver ese aviso: toast `warning` con el patrón de `addToast` del scorer (ícono + texto mínimo, copy en tú). Si un PR
+  prende el retiro en el scorer de match play, el aviso se cablea en `cambiarEnTorneo` en ese mismo PR.
+- **DQ no tiene deshacer.** «Deshacer» de un walkover/retiro con el perdedor en DQ y el ganador compitiendo responde
+  409 «Está descalificado: este match no se puede deshacer.» (`MENSAJES_DECIDIR.sigueDescalificado`); con WD, «Sigue
+  retirado: reincorpóralo primero.». Con los dos fuera (cruce desierto) o el ganador fuera, el comité sí lo deshace.
+- **Hándicap fijo en las tarjetas de cruce (verificado 21-dic).** La tarjeta de un cruce se arma con la del inicio
+  (`materializarGrupoDelTorneo` → `materializeGroupScorecard` → `filaDeHandicapDeTorneo`): en modo WHS cada fila nace con
+  `handicap` = lo inscrito y `handicap_de_inscripcion = true`, así que `indiceVieneDelPerfil` es falso y un sync de
+  FedeGolf no mueve el neto del match. Solo en modo `raw` (torneos viejos) un individual con cuenta toma el índice del
+  perfil. `raw` no se puede crear hoy (default `whs`, ninguna ruta lo escribe) y prod tiene 0 torneos `raw` (consulta
+  del 21-dic): no se agrega un freno. **PR 7 (encender):** volver a consultarlo; si apareciera un `raw`, la llave tiene
+  que exigir WHS al armarse (`motivoDeLaLlaveParaIniciar`), porque la huella no ve el índice del perfil.
+- **Huella de la tarjeta = columnas del motor.** `huella_de_la_tarjeta` lista las columnas que lee el motor del match
+  (ver su cabecera); una columna nueva que lea el motor va también ahí.

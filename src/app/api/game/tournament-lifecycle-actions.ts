@@ -153,6 +153,9 @@ export async function reopenTarjetaAction(
   if (resultado === 'sin_tarjeta') {
     return NextResponse.json({ error: 'Esa tarjeta no es de este torneo.', code: CODIGO_TARJETA_NO_ENCONTRADA }, { status: 404 })
   }
+  if (resultado === 'siguiente_jugado') {
+    return NextResponse.json({ error: 'El match siguiente ya empezó: esta tarjeta ya no se puede reabrir.' }, { status: 409 })
+  }
   if (resultado === 'ya_en_curso') {
     return NextResponse.json({ error: 'La tarjeta ya está abierta.', code: CODIGO_TARJETA_EN_CURSO }, { status: 409 })
   }

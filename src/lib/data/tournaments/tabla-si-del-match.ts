@@ -50,33 +50,10 @@ export async function fijarTablaDeSiDelMatch(
   teesDelTorneo?: ContextoTeesDelTorneo,
 ): Promise<ResultadoTablaDeSi> {
   try {
-    const { data: ronda, error: rErr } = await svc
-      .from('rondas_libres')
-      .select('id, course_id, tees, holes, hoyo_inicio, recorridos, hcp_pct, formato_juego, modo_juego, ronda_libre_jugadores(id, user_id, handicap, handicap_de_inscripcion, tees)')
-      .eq('id', rondaId)
-      .maybeSingle()
-    if (rErr || !ronda) throw rErr ?? new Error('ronda no encontrada')
-    const r = ronda as unknown as RondaLibre
-
-    const { data: actual, error: aErr } = await svc.from('rondas_libres').select('si_course_id').eq('id', rondaId).maybeSingle()
-    if (aErr) {
-      if (esSinColumnaDeTablaDeSi(aErr)) return 'sin-columna'
-      throw aErr
-    }
-    const vigente = (actual as { si_course_id: string | null } | null)?.si_course_id ?? null
-
-    const { data: grupo, error: gErr } = await svc
-      .from('tournament_groups')
-      .select('tournaments(tees), tournament_group_players(jugador_ronda_id, players(tee_id, genero, categories(default_tee_color, gender)))')
-      .eq('ronda_libre_id', rondaId)
-      .maybeSingle()
-    if (gErr) throw gErr
-    if (!grupo) return 'no-aplica'
-    const g = grupo as unknown as { tournaments: { tees: string | null } | null; tournament_group_players: InscritoDeLaTarjeta[] }
-
-    const objetivo = await cartaObjetivo(svc, r, g, teesDelTorneo)
-    if (objetivo !== vigente) {
-      const { error: uErr } = await svc.from('rondas_libres').update({ si_course_id: objetivo }).eq('id', rondaId)
+    const cartas = await cartasDeLaTablaDeSi(svc, rondaId, teesDelTorneo)
+    if (typeof cartas === 'string') return cartas
+    if (cartas.objetivo !== cartas.vigente) {
+      const { error: uErr } = await svc.from('rondas_libres').update({ si_course_id: cartas.objetivo }).eq('id', rondaId)
       if (uErr) throw uErr
     }
     return 'ok'
@@ -84,6 +61,49 @@ export async function fijarTablaDeSiDelMatch(
     void captureError(err, { context: 'tabla-si-del-match.fijar', level: 'error', meta: { rondaId } })
     return 'error'
   }
+}
+
+/**
+ * ¿La tarjeta `rondaId` tiene la tabla de SI que le corresponde al match? Solo lee: para una tarjeta ya jugada, que no
+ * se re-fija (cambiarle la SI después de jugar reescribe el resultado). `true` también si no aplica (no es de grupo, o
+ * la base no tiene la columna: rige la carta de la ronda). Lanza si no se pudo leer.
+ */
+export async function tablaDeSiDelMatchAlDia(svc: SupabaseClient, rondaId: string): Promise<boolean> {
+  const cartas = await cartasDeLaTablaDeSi(svc, rondaId)
+  return typeof cartas === 'string' || cartas.objetivo === cartas.vigente
+}
+
+/** La carta vigente de la tarjeta y la que le corresponde al match (null = la de la ronda). Lanza si una lectura falla. */
+async function cartasDeLaTablaDeSi(
+  svc: SupabaseClient,
+  rondaId: string,
+  teesDelTorneo?: ContextoTeesDelTorneo,
+): Promise<{ vigente: string | null; objetivo: string | null } | 'sin-columna' | 'no-aplica'> {
+  const { data: ronda, error: rErr } = await svc
+    .from('rondas_libres')
+    .select('id, course_id, tees, holes, hoyo_inicio, recorridos, hcp_pct, formato_juego, modo_juego, ronda_libre_jugadores(id, user_id, handicap, handicap_de_inscripcion, tees)')
+    .eq('id', rondaId)
+    .maybeSingle()
+  if (rErr || !ronda) throw rErr ?? new Error('ronda no encontrada')
+  const r = ronda as unknown as RondaLibre
+
+  const { data: actual, error: aErr } = await svc.from('rondas_libres').select('si_course_id').eq('id', rondaId).maybeSingle()
+  if (aErr) {
+    if (esSinColumnaDeTablaDeSi(aErr)) return 'sin-columna'
+    throw aErr
+  }
+  const vigente = (actual as { si_course_id: string | null } | null)?.si_course_id ?? null
+
+  const { data: grupo, error: gErr } = await svc
+    .from('tournament_groups')
+    .select('tournaments(tees), tournament_group_players(jugador_ronda_id, players(tee_id, genero, categories(default_tee_color, gender)))')
+    .eq('ronda_libre_id', rondaId)
+    .maybeSingle()
+  if (gErr) throw gErr
+  if (!grupo) return 'no-aplica'
+  const g = grupo as unknown as { tournaments: { tees: string | null } | null; tournament_group_players: InscritoDeLaTarjeta[] }
+
+  return { vigente, objetivo: await cartaObjetivo(svc, r, g, teesDelTorneo) }
 }
 
 /** Matches que se fijan a la vez al iniciar: acota las conexiones contra PostgREST en un torneo grande. */

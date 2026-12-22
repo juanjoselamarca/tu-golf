@@ -4,7 +4,7 @@
 import { describe, it, expect } from 'vitest'
 import { calcularMatchPlay, type MatchResult } from '@/golf/formats/match-play'
 import {
-  armarLlave, campeonDeLaLlave, ganadorDelMatchJugado, JUGADORES_MAX_DE_LA_LLAVE, motivoLlave, nombreDeLaRonda, ordenDeSiembra,
+  adjudicacionAutomaticaEnContra, armarLlave, campeonDeLaLlave, ganadorDelMatchJugado, JUGADORES_MAX_DE_LA_LLAVE, motivoLlave, nombreDeLaRonda, ordenDeSiembra,
   cruceListoParaJugar, llaveDesdeFilas, nombreDelGrupoDelCruce, ordenDelGrupoDelCruce, sembrarPorIndice, siguienteCruce, tamanoDeLaLlave, type FilaDelCruce, type Llave,
 } from './llave'
 
@@ -355,5 +355,24 @@ describe('nombre y orden del grupo de un cruce', () => {
     expect(ordenDelGrupoDelCruce({ ronda: 3, posicion: 0 }, 8)).toBe(6)
     // Cuadro de 64: la final es el cruce 63 (índice 62).
     expect(ordenDelGrupoDelCruce({ ronda: 6, posicion: 0 }, 64)).toBe(62)
+  })
+})
+
+describe('adjudicacionAutomaticaEnContra (espejo de la función SQL adjudicacion_automatica_en_contra)', () => {
+  // Los mismos casos que la tabla de scripts/ci/pruebas-sql/llave-decidir.sql: las dos tienen que dar lo mismo.
+  const casos: Array<[string, string | null, string | null, string | null, boolean]> = [
+    ['walkover automático ganado por otro', 'walkover', null, 'otro', true],
+    ['retiro automático ganado por otro', 'retiro', null, 'otro', true],
+    ['walkover del comité', 'walkover', 'org', 'otro', false],
+    ['retiro del comité', 'retiro', 'org', 'otro', false],
+    ['walkover automático ganado por él', 'walkover', null, 'yo', false],
+    ['jugado', 'jugado', null, 'otro', false],
+    ['desempate', 'desempate', null, 'otro', false],
+    ['bye', 'bye', null, 'otro', false],
+    ['sin decidir', null, null, null, false],
+    ['walkover sin ganador', 'walkover', null, null, false],
+  ]
+  it.each(casos)('%s', (_n, decision, decidido_por, ganador_player_id, esperado) => {
+    expect(adjudicacionAutomaticaEnContra({ decision, decidido_por, ganador_player_id }, 'yo')).toBe(esperado)
   })
 })

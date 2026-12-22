@@ -1129,6 +1129,113 @@ BEGIN
     WHERE public.tournament_members.role IS DISTINCT FROM EXCLUDED.role;
 END;
 $function$;
+CREATE OR REPLACE FUNCTION public.adjudicacion_automatica_en_contra(p_decision text, p_decidido_por uuid, p_ganador uuid, p_jugador uuid)
+ RETURNS boolean
+ LANGUAGE sql
+ IMMUTABLE
+ SET search_path TO ''
+AS $function$
+  SELECT COALESCE(p_decision IN ('walkover', 'retiro') AND p_decidido_por IS NULL
+                  AND p_ganador IS NOT NULL AND p_ganador <> p_jugador, false);
+$function$;
+CREATE OR REPLACE FUNCTION public.adjudicar_con_la_tarjeta(p_match_id uuid, p_ganador uuid, p_decision text, p_resultado text, p_ronda_id uuid, p_huella text, p_por uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+DECLARE
+  v_t      uuid;
+  v_m      public.tournament_bracket_matches%ROWTYPE;
+  v_card   uuid;
+  v_estado text;
+BEGIN
+  IF p_ronda_id IS NULL OR p_ganador IS NULL OR p_huella IS NULL OR p_por IS NULL THEN
+    RAISE EXCEPTION 'adjudicar_con_la_tarjeta: falta la tarjeta, la huella, el ganador o quién decide' USING ERRCODE = '22023';
+  END IF;
+  IF p_decision IS NULL OR p_decision NOT IN ('desempate', 'jugado') THEN
+    RAISE EXCEPTION 'adjudicar_con_la_tarjeta: decisión inválida (%)', COALESCE(p_decision, 'null') USING ERRCODE = '22023';
+  END IF;
+  SELECT tournament_id INTO v_t FROM public.tournament_bracket_matches WHERE id = p_match_id;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'adjudicar_con_la_tarjeta: el cruce no existe' USING ERRCODE = 'P0002';
+  END IF;
+  PERFORM public.bloquear_llave(v_t);
+  SELECT * INTO v_m FROM public.tournament_bracket_matches WHERE id = p_match_id FOR UPDATE;
+  IF v_m.group_id IS NULL THEN
+    RAISE EXCEPTION 'adjudicar_con_la_tarjeta: el cruce no tiene tarjeta' USING ERRCODE = 'P0003';
+  END IF;
+  SELECT g.ronda_libre_id INTO v_card FROM public.tournament_groups g WHERE g.id = v_m.group_id;
+  IF v_card IS DISTINCT FROM p_ronda_id THEN
+    RAISE EXCEPTION 'adjudicar_con_la_tarjeta: la tarjeta no es la del cruce' USING ERRCODE = 'P0003';
+  END IF;
+  SELECT estado INTO v_estado FROM public.rondas_libres WHERE id = v_card FOR SHARE;
+  IF v_estado IS NULL OR v_estado = 'en_curso' THEN
+    RAISE EXCEPTION 'adjudicar_con_la_tarjeta: la tarjeta del cruce no está cerrada' USING ERRCODE = 'P0003';
+  END IF;
+  IF public.huella_de_la_tarjeta(v_card) IS DISTINCT FROM p_huella THEN
+    RAISE EXCEPTION 'adjudicar_con_la_tarjeta: la tarjeta cambió desde que se leyó' USING ERRCODE = 'P0003', DETAIL = 'huella';
+  END IF;
+  RETURN public.avanzar_llave(p_match_id, p_ganador, p_decision,
+                              CASE WHEN p_decision = 'jugado' THEN p_resultado END, p_por);
+END;
+$function$;
+CREATE OR REPLACE FUNCTION public.adjudicar_por_retiro(p_match_id uuid, p_retirado uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+DECLARE
+  v_t        uuid;
+  v_m        public.tournament_bracket_matches%ROWTYPE;
+  v_rival    uuid;
+  v_st_ret   text;
+  v_st_rival text;
+  v_card     uuid;
+  v_decision text;
+  v_res      jsonb;
+BEGIN
+  IF p_retirado IS NULL THEN
+    RAISE EXCEPTION 'adjudicar_por_retiro: falta el retirado' USING ERRCODE = '22023';
+  END IF;
+  SELECT tournament_id INTO v_t FROM public.tournament_bracket_matches WHERE id = p_match_id;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'adjudicar_por_retiro: el cruce no existe' USING ERRCODE = 'P0002';
+  END IF;
+  PERFORM public.bloquear_llave(v_t);
+  SELECT * INTO v_m FROM public.tournament_bracket_matches WHERE id = p_match_id FOR UPDATE;
+  IF p_retirado IS DISTINCT FROM v_m.player_a_id AND p_retirado IS DISTINCT FROM v_m.player_b_id THEN
+    RAISE EXCEPTION 'adjudicar_por_retiro: el retirado no juega este cruce' USING ERRCODE = '22023';
+  END IF;
+  IF v_m.ganador_player_id IS NOT NULL THEN
+    RETURN jsonb_build_object('adjudicado', false, 'decision', v_m.decision, 'motivo', 'decidido');
+  END IF;
+  v_rival := CASE WHEN p_retirado = v_m.player_a_id THEN v_m.player_b_id ELSE v_m.player_a_id END;
+  IF v_rival IS NULL THEN
+    RETURN jsonb_build_object('adjudicado', false, 'decision', NULL, 'motivo', 'espera-rival');
+  END IF;
+
+  SELECT status INTO v_st_ret FROM public.players WHERE id = p_retirado FOR SHARE;
+  SELECT status INTO v_st_rival FROM public.players WHERE id = v_rival FOR SHARE;
+  IF v_st_ret IS NOT DISTINCT FROM 'approved' THEN
+    RETURN jsonb_build_object('adjudicado', false, 'decision', NULL, 'motivo', 'compite');
+  END IF;
+  IF v_st_rival IS DISTINCT FROM 'approved' THEN
+    RETURN jsonb_build_object('adjudicado', false, 'decision', NULL, 'motivo', 'los-dos');
+  END IF;
+
+  IF v_m.group_id IS NOT NULL THEN
+    SELECT g.ronda_libre_id INTO v_card FROM public.tournament_groups g WHERE g.id = v_m.group_id;
+  END IF;
+  IF v_card IS NOT NULL THEN
+    PERFORM 1 FROM public.rondas_libres WHERE id = v_card FOR UPDATE;
+  END IF;
+  v_decision := CASE WHEN v_card IS NOT NULL AND public.tarjeta_jugada(v_card) THEN 'retiro' ELSE 'walkover' END;
+  v_res := public.avanzar_llave(p_match_id, v_rival, v_decision, NULL, NULL);
+  RETURN v_res || jsonb_build_object('adjudicado', true, 'decision', v_decision, 'motivo', NULL);
+END;
+$function$;
 CREATE OR REPLACE FUNCTION public.aprobar_en_juego_guard()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -2347,6 +2454,76 @@ BEGIN
                             'equipo_creado', v_eq_creado, 'equipo_borrado', v_eq_borrado);
 END;
 $function$;
+CREATE OR REPLACE FUNCTION public.completar_enlace_del_cruce(p_group_id uuid, p_ronda_id uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+DECLARE
+  v_t      uuid;
+  v_ronda  uuid;
+  v_sin    integer;
+  v_n      integer;
+  v_gp     record;
+  v_fila   uuid;
+BEGIN
+  SELECT tournament_id INTO v_t FROM public.tournament_groups WHERE id = p_group_id;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'completar_enlace_del_cruce: el grupo no existe' USING ERRCODE = 'P0002';
+  END IF;
+  PERFORM public.bloquear_llave(v_t);
+  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('grupos:' || v_t::text, 0));
+
+  IF NOT EXISTS (SELECT 1 FROM public.tournament_bracket_matches m WHERE m.group_id = p_group_id) THEN
+    RAISE EXCEPTION 'completar_enlace_del_cruce: el grupo no es de un cruce' USING ERRCODE = 'P0003';
+  END IF;
+  SELECT ronda_libre_id INTO v_ronda FROM public.tournament_groups WHERE id = p_group_id FOR UPDATE;
+  PERFORM 1 FROM public.tournament_group_players gp WHERE gp.group_id = p_group_id ORDER BY gp.player_id FOR UPDATE;
+  IF v_ronda IS DISTINCT FROM p_ronda_id THEN
+    RETURN jsonb_build_object('completado', false, 'motivo', 'resuelto');
+  END IF;
+  PERFORM 1 FROM public.rondas_libres WHERE id = p_ronda_id FOR UPDATE;
+  PERFORM 1 FROM public.ronda_libre_jugadores j WHERE j.ronda_id = p_ronda_id ORDER BY j.id FOR UPDATE;
+
+  SELECT count(*) INTO v_n FROM public.tournament_group_players gp WHERE gp.group_id = p_group_id;
+  IF v_n <> 2 THEN
+    RETURN jsonb_build_object('completado', false, 'motivo', 'jugadores');
+  END IF;
+  SELECT count(*) INTO v_n FROM public.ronda_libre_jugadores j WHERE j.ronda_id = p_ronda_id;
+  IF v_n <> 2 OR EXISTS (
+       SELECT 1 FROM public.tournament_group_players gp
+        WHERE gp.group_id = p_group_id AND gp.jugador_ronda_id IS NOT NULL
+          AND NOT EXISTS (SELECT 1 FROM public.ronda_libre_jugadores j WHERE j.id = gp.jugador_ronda_id AND j.ronda_id = p_ronda_id)) THEN
+    RETURN jsonb_build_object('completado', false, 'motivo', 'no-calza');
+  END IF;
+  SELECT count(*) INTO v_sin FROM public.tournament_group_players gp WHERE gp.group_id = p_group_id AND gp.jugador_ronda_id IS NULL;
+  IF v_sin = 0 THEN
+    RETURN jsonb_build_object('completado', true, 'motivo', null);
+  END IF;
+
+  -- Todo o nada: si un jugador no tiene su fila sin ambigüedad, se deshacen los enlaces que esta llamada ya puso.
+  BEGIN
+    FOR v_gp IN
+      SELECT gp.id, p.user_id FROM public.tournament_group_players gp JOIN public.players p ON p.id = gp.player_id
+       WHERE gp.group_id = p_group_id AND gp.jugador_ronda_id IS NULL ORDER BY gp.player_id
+    LOOP
+      SELECT count(*), min(j.id::text)::uuid INTO v_n, v_fila
+        FROM public.ronda_libre_jugadores j
+       WHERE j.ronda_id = p_ronda_id
+         AND NOT EXISTS (SELECT 1 FROM public.tournament_group_players o WHERE o.group_id = p_group_id AND o.jugador_ronda_id = j.id)
+         AND ((v_gp.user_id IS NOT NULL AND j.user_id = v_gp.user_id) OR (j.user_id IS NULL AND v_sin = 1));
+      IF v_n <> 1 THEN
+        RAISE EXCEPTION 'ambiguo' USING ERRCODE = 'P0004';
+      END IF;
+      UPDATE public.tournament_group_players SET jugador_ronda_id = v_fila WHERE id = v_gp.id;
+    END LOOP;
+  EXCEPTION WHEN SQLSTATE 'P0004' THEN
+    RETURN jsonb_build_object('completado', false, 'motivo', 'ambiguo');
+  END;
+  RETURN jsonb_build_object('completado', true, 'motivo', null);
+END;
+$function$;
 CREATE OR REPLACE FUNCTION public.copa_valores_bloqueados(p_tournament_id uuid)
  RETURNS boolean
  LANGUAGE sql
@@ -2495,6 +2672,21 @@ BEGIN
   RETURN jsonb_build_object('group_id', v_id, 'creado', true);
 END;
 $function$;
+CREATE OR REPLACE FUNCTION public.cruce_siguiente_en_juego(p_match_id uuid)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  SELECT EXISTS (
+    SELECT 1
+      FROM public.tournament_bracket_matches m
+      JOIN public.tournament_bracket_matches s
+        ON s.tournament_id = m.tournament_id AND s.ronda = m.ronda + 1 AND s.posicion = m.posicion / 2
+      LEFT JOIN public.tournament_groups g ON g.id = s.group_id
+     WHERE m.id = p_match_id
+       AND (s.ganador_player_id IS NOT NULL OR (g.ronda_libre_id IS NOT NULL AND public.tarjeta_jugada(g.ronda_libre_id))));
+$function$;
 CREATE OR REPLACE FUNCTION public.cupo_del_torneo_excedido(p_tournament_id uuid, p_entran integer)
  RETURNS boolean
  LANGUAGE sql
@@ -2634,6 +2826,46 @@ BEGIN
   END;
 END;
 $function$;
+CREATE OR REPLACE FUNCTION public.deshacer_adjudicacion_por_retiro(p_match_id uuid, p_jugador uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+DECLARE
+  v_t      uuid;
+  v_m      public.tournament_bracket_matches%ROWTYPE;
+  v_status text;
+BEGIN
+  IF p_jugador IS NULL THEN
+    RAISE EXCEPTION 'deshacer_adjudicacion_por_retiro: falta el jugador' USING ERRCODE = '22023';
+  END IF;
+  SELECT tournament_id INTO v_t FROM public.tournament_bracket_matches WHERE id = p_match_id;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'deshacer_adjudicacion_por_retiro: el cruce no existe' USING ERRCODE = 'P0002';
+  END IF;
+  -- Los dos candados del orden de la llave ANTES de cualquier fila: `deshacer_decision_del_cruce` los vuelve a pedir
+  -- (son reentrantes) y una fila tomada antes del de grupos invertiría el orden.
+  PERFORM public.bloquear_llave(v_t);
+  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('grupos:' || v_t::text, 0));
+  SELECT * INTO v_m FROM public.tournament_bracket_matches WHERE id = p_match_id FOR UPDATE;
+  IF p_jugador IS DISTINCT FROM v_m.player_a_id AND p_jugador IS DISTINCT FROM v_m.player_b_id THEN
+    RAISE EXCEPTION 'deshacer_adjudicacion_por_retiro: el jugador no juega este cruce' USING ERRCODE = '22023';
+  END IF;
+  IF NOT public.adjudicacion_automatica_en_contra(v_m.decision, v_m.decidido_por, v_m.ganador_player_id, p_jugador) THEN
+    -- «comite»: un walkover/retiro en su contra que adjudicó el comité (no se toca). «sin-adjudicacion»: cualquier otro.
+    RETURN jsonb_build_object('cambio', false, 'grupo_descartado', NULL,
+                              'motivo', CASE WHEN v_m.decidido_por IS NOT NULL AND v_m.decision IN ('walkover', 'retiro')
+                                                 AND v_m.ganador_player_id IS DISTINCT FROM p_jugador
+                                            THEN 'comite' ELSE 'sin-adjudicacion' END);
+  END IF;
+  SELECT status INTO v_status FROM public.players WHERE id = p_jugador FOR SHARE;
+  IF v_status IS DISTINCT FROM 'approved' THEN
+    RETURN jsonb_build_object('cambio', false, 'grupo_descartado', NULL, 'motivo', 'retirado');
+  END IF;
+  RETURN public.deshacer_decision_del_cruce(p_match_id);
+END;
+$function$;
 CREATE OR REPLACE FUNCTION public.deshacer_avance_llave(p_match_id uuid)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -2705,6 +2937,52 @@ BEGIN
   RETURN jsonb_build_object('grupo_liberado', v_grupo, 'cambio', true);
 END;
 $function$;
+CREATE OR REPLACE FUNCTION public.deshacer_decision_del_cruce(p_match_id uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+DECLARE
+  v_t     uuid;
+  v_res   jsonb;
+  v_grupo uuid;
+  v_card  uuid;
+BEGIN
+  SELECT tournament_id INTO v_t FROM public.tournament_bracket_matches WHERE id = p_match_id;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'deshacer_decision_del_cruce: el cruce no existe' USING ERRCODE = 'P0002';
+  END IF;
+  PERFORM public.bloquear_llave(v_t);
+  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('grupos:' || v_t::text, 0));
+
+  BEGIN
+    v_res := public.deshacer_avance_llave(p_match_id);
+    v_grupo := NULLIF(v_res->>'grupo_liberado', '')::uuid;
+    IF v_grupo IS NOT NULL THEN
+      SELECT ronda_libre_id INTO v_card FROM public.tournament_groups WHERE id = v_grupo FOR UPDATE;
+      -- `deshacer_avance_llave` ya lo comprobó bajo este mismo candado; se repite junto al borrado para que esta
+      -- función no dependa de cómo lo haga la otra: una tarjeta con juego nunca se borra.
+      IF v_card IS NOT NULL THEN
+        PERFORM 1 FROM public.rondas_libres WHERE id = v_card FOR UPDATE;
+        IF public.tarjeta_jugada(v_card) THEN
+          RAISE EXCEPTION 'deshacer_decision_del_cruce: la tarjeta del cruce siguiente tiene juego' USING ERRCODE = 'P0003';
+        END IF;
+      END IF;
+      UPDATE public.tournament_group_players SET jugador_ronda_id = NULL WHERE group_id = v_grupo;
+      UPDATE public.tournament_groups SET ronda_libre_id = NULL WHERE id = v_grupo;
+      IF v_card IS NOT NULL THEN
+        DELETE FROM public.rondas_libres WHERE id = v_card;
+      END IF;
+      DELETE FROM public.tournament_group_players WHERE group_id = v_grupo;
+      DELETE FROM public.tournament_groups WHERE id = v_grupo;
+    END IF;
+  EXCEPTION WHEN foreign_key_violation THEN
+    RETURN jsonb_build_object('cambio', false, 'grupo_descartado', NULL, 'motivo', 'con-datos');
+  END;
+  RETURN jsonb_build_object('cambio', COALESCE((v_res->>'cambio')::boolean, false), 'grupo_descartado', v_grupo, 'motivo', NULL);
+END;
+$function$;
 CREATE OR REPLACE FUNCTION public.deshacer_retiro(p_tournament_id uuid, p_player_ids uuid[], p_tope_equipo integer DEFAULT NULL::integer)
  RETURNS integer
  LANGUAGE plpgsql
@@ -2774,12 +3052,26 @@ BEGIN
   IF v_en_juego THEN
     -- ── Su tarjeta vigente ──────────────────────────────────────────────────────────────────────────────────
     IF v_en_grupo THEN
-      -- Al menos una fila válida por jugador (puede estar en dos grupos: la llave).
-      IF (SELECT count(DISTINCT gp.player_id)
-            FROM public.tournament_group_players gp
-            JOIN public.tournament_groups g ON g.id = gp.group_id AND g.tournament_id = p_tournament_id
-            JOIN public.ronda_libre_jugadores j ON j.id = gp.jugador_ronda_id AND j.ronda_id = g.ronda_libre_id
-           WHERE gp.player_id = ANY (p_player_ids)) <> v_n THEN
+      -- Al menos una fila válida por jugador (puede estar en dos grupos: la llave). En la llave, también vale un cruce
+      -- suyo sin ganador (el bye que espera rival nunca tuvo grupo: su tarjeta nace cuando el rival exista) o uno que
+      -- perdió por la adjudicación automática de su retiro (`adjudicacion_automatica_en_contra`: la ruta la deshace
+      -- después). Sin candado de la llave: tomarlo aquí invertiría su orden (llave → grupos).
+      IF (SELECT count(DISTINCT x.player_id) FROM (
+            SELECT gp.player_id
+              FROM public.tournament_group_players gp
+              JOIN public.tournament_groups g ON g.id = gp.group_id AND g.tournament_id = p_tournament_id
+              JOIN public.ronda_libre_jugadores j ON j.id = gp.jugador_ronda_id AND j.ronda_id = g.ronda_libre_id
+             WHERE gp.player_id = ANY (p_player_ids)
+            UNION ALL
+            SELECT m.player_id
+              FROM unnest(p_player_ids) AS m(player_id)
+             WHERE EXISTS (SELECT 1 FROM public.tournament_bracket_matches b
+                            WHERE b.tournament_id = p_tournament_id
+                              AND m.player_id IN (b.player_a_id, b.player_b_id)
+                              AND (b.ganador_player_id IS NULL
+                                   OR public.adjudicacion_automatica_en_contra(
+                                        b.decision, b.decidido_por, b.ganador_player_id, m.player_id)))
+          ) x) <> v_n THEN
         RAISE EXCEPTION 'deshacer_retiro: alguno no tiene su fila en la tarjeta de un grupo'
           USING ERRCODE = 'P0003', HINT = 'sin_tarjeta';
       END IF;
@@ -2847,58 +3139,11 @@ END;
 $function$;
 CREATE OR REPLACE FUNCTION public.deshacer_tarjeta_del_cruce(p_group_id uuid, p_ronda_id uuid)
  RETURNS jsonb
- LANGUAGE plpgsql
+ LANGUAGE sql
  SECURITY DEFINER
  SET search_path TO ''
 AS $function$
-DECLARE
-  v_t       uuid;
-  v_ronda   uuid;
-  v_estado  text;
-  v_n       integer;
-BEGIN
-  SELECT tournament_id INTO v_t FROM public.tournament_groups WHERE id = p_group_id;
-  IF NOT FOUND THEN
-    RAISE EXCEPTION 'deshacer_tarjeta_del_cruce: el grupo no existe' USING ERRCODE = 'P0002';
-  END IF;
-  PERFORM public.bloquear_llave(v_t);
-  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('grupos:' || v_t::text, 0));
-
-  IF NOT EXISTS (SELECT 1 FROM public.tournament_bracket_matches m WHERE m.group_id = p_group_id) THEN
-    RAISE EXCEPTION 'deshacer_tarjeta_del_cruce: el grupo no es de un cruce' USING ERRCODE = 'P0003';
-  END IF;
-  SELECT ronda_libre_id INTO v_ronda FROM public.tournament_groups WHERE id = p_group_id FOR UPDATE;
-  PERFORM 1 FROM public.tournament_group_players gp WHERE gp.group_id = p_group_id ORDER BY gp.player_id FOR UPDATE;
-  IF v_ronda IS DISTINCT FROM p_ronda_id
-     OR NOT EXISTS (SELECT 1 FROM public.tournament_group_players gp WHERE gp.group_id = p_group_id AND gp.jugador_ronda_id IS NULL) THEN
-    RETURN jsonb_build_object('deshecho', false, 'motivo', 'resuelto');
-  END IF;
-
-  SELECT estado INTO v_estado FROM public.rondas_libres WHERE id = p_ronda_id FOR UPDATE;
-  PERFORM 1 FROM public.ronda_libre_jugadores j WHERE j.ronda_id = p_ronda_id ORDER BY j.id FOR UPDATE;
-  IF v_estado IS DISTINCT FROM 'en_curso' THEN
-    RETURN jsonb_build_object('deshecho', false, 'motivo', 'cerrada');
-  END IF;
-  -- Cualquier rastro de juego (`tarjeta_jugada`, la única definición) la deja para el comité.
-  IF public.tarjeta_jugada(p_ronda_id) THEN
-    RETURN jsonb_build_object('deshecho', false, 'motivo', 'con-golpes');
-  END IF;
-  SELECT count(*) INTO v_n FROM public.tournament_group_players gp WHERE gp.group_id = p_group_id;
-  IF v_n <> 2 THEN
-    RETURN jsonb_build_object('deshecho', false, 'motivo', 'jugadores');
-  END IF;
-
-  -- Otra tabla que apunta a la tarjeta sin cascada (p. ej. una sesión del coach): no se borra y lo ve el comité. El
-  -- bloque deshace también los dos UPDATE (como descartar_ronda_libre).
-  BEGIN
-    UPDATE public.tournament_group_players SET jugador_ronda_id = NULL WHERE group_id = p_group_id;
-    UPDATE public.tournament_groups SET ronda_libre_id = NULL WHERE id = p_group_id;
-    DELETE FROM public.rondas_libres WHERE id = p_ronda_id;
-  EXCEPTION WHEN foreign_key_violation THEN
-    RETURN jsonb_build_object('deshecho', false, 'motivo', 'con-datos');
-  END;
-  RETURN jsonb_build_object('deshecho', true, 'motivo', null);
-END;
+  SELECT public.soltar_tarjeta_del_cruce(p_group_id, p_ronda_id, true);
 $function$;
 CREATE OR REPLACE FUNCTION public.editar_handicap_inscrito(p_player_id uuid, p_esperado numeric, p_valor numeric, p_tocar_tarjeta boolean, p_handicap_tarjeta numeric, p_base jsonb, p_equipos jsonb)
  RETURNS jsonb
@@ -3907,6 +4152,21 @@ AS $function$
   SELECT auth.uid() IS NOT NULL AND EXISTS (
     SELECT 1 FROM public.tournament_access_of(p_tournament_id, auth.uid()) a WHERE p_permission = ANY (a.permissions)
   );
+$function$;
+CREATE OR REPLACE FUNCTION public.huella_de_la_tarjeta(p_ronda_id uuid)
+ RETURNS text
+ LANGUAGE sql
+ STABLE
+ SET search_path TO ''
+AS $function$
+  SELECT pg_catalog.md5(
+           COALESCE((SELECT jsonb_build_array(r.id, r.course_id, r.si_course_id, r.recorridos, r.tees, r.holes, r.hoyo_inicio,
+                                              r.hcp_pct, r.formato_juego, r.modo_juego, r.estado)::text
+                       FROM public.rondas_libres r WHERE r.id = p_ronda_id), '')
+           || '|' ||
+           COALESCE((SELECT jsonb_agg(jsonb_build_array(j.id, j.user_id, j.handicap, j.handicap_de_inscripcion, j.tees, j.scores)
+                                       ORDER BY j.id)::text
+                       FROM public.ronda_libre_jugadores j WHERE j.ronda_id = p_ronda_id), ''));
 $function$;
 CREATE OR REPLACE FUNCTION public.is_draft_collaborator(p_draft_id uuid, p_user_id uuid)
  RETURNS boolean
@@ -5300,22 +5560,73 @@ AS $function$
     OR EXISTS (SELECT 1 FROM public.ronda_libre_puntitos p WHERE p.ronda_id = p_ronda_id)
     OR EXISTS (SELECT 1 FROM public.ronda_libre_retiros r WHERE r.ronda_id = p_ronda_id);
 $function$;
+CREATE OR REPLACE FUNCTION public.soltar_tarjeta_del_cruce(p_group_id uuid, p_ronda_id uuid, p_solo_incompleta boolean)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+DECLARE
+  v_t       uuid;
+  v_ronda   uuid;
+  v_estado  text;
+  v_n       integer;
+BEGIN
+  IF p_solo_incompleta IS NULL THEN
+    RAISE EXCEPTION 'soltar_tarjeta_del_cruce: falta solo_incompleta' USING ERRCODE = '22023';
+  END IF;
+  SELECT tournament_id INTO v_t FROM public.tournament_groups WHERE id = p_group_id;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'soltar_tarjeta_del_cruce: el grupo no existe' USING ERRCODE = 'P0002';
+  END IF;
+  PERFORM public.bloquear_llave(v_t);
+  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('grupos:' || v_t::text, 0));
+
+  IF NOT EXISTS (SELECT 1 FROM public.tournament_bracket_matches m WHERE m.group_id = p_group_id) THEN
+    RAISE EXCEPTION 'soltar_tarjeta_del_cruce: el grupo no es de un cruce' USING ERRCODE = 'P0003';
+  END IF;
+  SELECT ronda_libre_id INTO v_ronda FROM public.tournament_groups WHERE id = p_group_id FOR UPDATE;
+  PERFORM 1 FROM public.tournament_group_players gp WHERE gp.group_id = p_group_id ORDER BY gp.player_id FOR UPDATE;
+  IF v_ronda IS DISTINCT FROM p_ronda_id
+     OR (p_solo_incompleta AND NOT EXISTS (
+           SELECT 1 FROM public.tournament_group_players gp WHERE gp.group_id = p_group_id AND gp.jugador_ronda_id IS NULL)) THEN
+    RETURN jsonb_build_object('deshecho', false, 'motivo', 'resuelto');
+  END IF;
+
+  SELECT estado INTO v_estado FROM public.rondas_libres WHERE id = p_ronda_id FOR UPDATE;
+  PERFORM 1 FROM public.ronda_libre_jugadores j WHERE j.ronda_id = p_ronda_id ORDER BY j.id FOR UPDATE;
+  IF v_estado IS DISTINCT FROM 'en_curso' THEN
+    RETURN jsonb_build_object('deshecho', false, 'motivo', 'cerrada');
+  END IF;
+  IF public.tarjeta_jugada(p_ronda_id) THEN
+    RETURN jsonb_build_object('deshecho', false, 'motivo', 'con-golpes');
+  END IF;
+  SELECT count(*) INTO v_n FROM public.tournament_group_players gp WHERE gp.group_id = p_group_id;
+  IF v_n <> 2 THEN
+    RETURN jsonb_build_object('deshecho', false, 'motivo', 'jugadores');
+  END IF;
+
+  BEGIN
+    UPDATE public.tournament_group_players SET jugador_ronda_id = NULL WHERE group_id = p_group_id;
+    UPDATE public.tournament_groups SET ronda_libre_id = NULL WHERE id = p_group_id;
+    DELETE FROM public.rondas_libres WHERE id = p_ronda_id;
+  EXCEPTION WHEN foreign_key_violation THEN
+    RETURN jsonb_build_object('deshecho', false, 'motivo', 'con-datos');
+  END;
+  RETURN jsonb_build_object('deshecho', true, 'motivo', null);
+END;
+$function$;
 CREATE OR REPLACE FUNCTION public.tarjeta_jugada(p_ronda_id uuid)
  RETURNS boolean
  LANGUAGE sql
  STABLE
  SET search_path TO ''
 AS $function$
-  SELECT EXISTS (SELECT 1 FROM public.ronda_libre_jugadores j
-                  WHERE j.ronda_id = p_ronda_id
-                    AND (public.tarjeta_tiene_anotaciones(j.scores) OR COALESCE(j.fuera_del_hoyo, '{}'::jsonb) <> '{}'::jsonb))
+  SELECT public.skins_ronda_empezada(p_ronda_id)
       OR EXISTS (SELECT 1 FROM public.ronda_equipos re
                   WHERE re.ronda_id = p_ronda_id
                     AND (public.tarjeta_tiene_anotaciones(re.scores) OR COALESCE(re.drives, '{}'::jsonb) <> '{}'::jsonb))
       OR EXISTS (SELECT 1 FROM public.ronda_libre_golpes_tardios t WHERE t.ronda_id = p_ronda_id)
-      OR EXISTS (SELECT 1 FROM public.ronda_libre_retiros r WHERE r.ronda_id = p_ronda_id)
-      OR EXISTS (SELECT 1 FROM public.ronda_libre_primer_golpe m WHERE m.ronda_id = p_ronda_id)
-      OR EXISTS (SELECT 1 FROM public.ronda_libre_puntitos x WHERE x.ronda_id = p_ronda_id)
       OR EXISTS (SELECT 1 FROM public.ronda_libre_juego_orden o WHERE o.ronda_id = p_ronda_id);
 $function$;
 CREATE OR REPLACE FUNCTION public.tarjeta_tiene_anotaciones(p_scores jsonb)
@@ -7080,6 +7391,9 @@ revoke all on sequence public."external_priors_course_norms_id_seq" from public,
 revoke all on sequence public."external_priors_handicap_dist_id_seq" from public, anon, authenticated, service_role, postgres;
 revoke all on sequence public."pattern_observations_id_seq" from public, anon, authenticated, service_role, postgres;
 revoke all on function public.add_tournament_member(uuid,uuid,text) from public, anon, authenticated, service_role, postgres;
+revoke all on function public.adjudicacion_automatica_en_contra(text,uuid,uuid,uuid) from public, anon, authenticated, service_role, postgres;
+revoke all on function public.adjudicar_con_la_tarjeta(uuid,uuid,text,text,uuid,text,uuid) from public, anon, authenticated, service_role, postgres;
+revoke all on function public.adjudicar_por_retiro(uuid,uuid) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.aprobar_en_juego_guard() from public, anon, authenticated, service_role, postgres;
 revoke all on function public.armar_llave(uuid,jsonb,jsonb) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.asegurar_tarjeta_vigente(uuid,uuid) from public, anon, authenticated, service_role, postgres;
@@ -7091,16 +7405,20 @@ revoke all on function public.cambiar_anotador_de_grupo(uuid,uuid,uuid) from pub
 revoke all on function public.capitan_de_equipo_guard() from public, anon, authenticated, service_role, postgres;
 revoke all on function public.cleanup_old_e2e_runs() from public, anon, authenticated, service_role, postgres;
 revoke all on function public.colocar_inscrito_en_grupo(uuid,uuid,uuid,jsonb,jsonb,jsonb,jsonb,boolean) from public, anon, authenticated, service_role, postgres;
+revoke all on function public.completar_enlace_del_cruce(uuid,uuid) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.copa_valores_bloqueados(uuid) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.copa_valores_guard() from public, anon, authenticated, service_role, postgres;
 revoke all on function public.course_name_canonical_ordered(text) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.course_name_canonical(text) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.course_name_tokens(text) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.crear_grupo_del_cruce(uuid,text,integer) from public, anon, authenticated, service_role, postgres;
+revoke all on function public.cruce_siguiente_en_juego(uuid) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.cupo_del_torneo_excedido(uuid,integer) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.delete_tournament(uuid) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.descartar_ronda_libre(text) from public, anon, authenticated, service_role, postgres;
+revoke all on function public.deshacer_adjudicacion_por_retiro(uuid,uuid) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.deshacer_avance_llave(uuid) from public, anon, authenticated, service_role, postgres;
+revoke all on function public.deshacer_decision_del_cruce(uuid) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.deshacer_retiro(uuid,uuid[],integer) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.deshacer_tarjeta_del_cruce(uuid,uuid) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.editar_handicap_inscrito(uuid,numeric,numeric,boolean,numeric,jsonb,jsonb) from public, anon, authenticated, service_role, postgres;
@@ -7122,6 +7440,7 @@ revoke all on function public.guardar_hole_score(jsonb,bigint,uuid) from public,
 revoke all on function public.guardar_tarjeta_ronda_libre(jsonb) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.handle_new_user() from public, anon, authenticated, service_role, postgres;
 revoke all on function public.has_tournament_permission(uuid,public.tournament_permission) from public, anon, authenticated, service_role, postgres;
+revoke all on function public.huella_de_la_tarjeta(uuid) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.is_draft_collaborator(uuid,uuid) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.is_ronda_manager(uuid) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.liberar_equipo_de_ronda(text,uuid) from public, anon, authenticated, service_role, postgres;
@@ -7162,6 +7481,7 @@ revoke all on function public.search_chunks_hybrid(public.vector,text,numeric,in
 revoke all on function public.skins_congelado_jugador() from public, anon, authenticated, service_role, postgres;
 revoke all on function public.skins_congelado_ronda() from public, anon, authenticated, service_role, postgres;
 revoke all on function public.skins_ronda_empezada(uuid) from public, anon, authenticated, service_role, postgres;
+revoke all on function public.soltar_tarjeta_del_cruce(uuid,uuid,boolean) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.tarjeta_jugada(uuid) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.tarjeta_tiene_anotaciones(jsonb) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.terminar_equipo_de_ronda(text,uuid) from public, anon, authenticated, service_role, postgres;
@@ -7475,6 +7795,11 @@ grant SELECT ("es_capitanes", "id", "name", "ronda_libre_id", "sort_order", "tee
 grant EXECUTE on function public.add_tournament_member(uuid,uuid,text) to authenticated;
 grant EXECUTE on function public.add_tournament_member(uuid,uuid,text) to postgres;
 grant EXECUTE on function public.add_tournament_member(uuid,uuid,text) to service_role;
+grant EXECUTE on function public.adjudicacion_automatica_en_contra(text,uuid,uuid,uuid) to postgres;
+grant EXECUTE on function public.adjudicar_con_la_tarjeta(uuid,uuid,text,text,uuid,text,uuid) to postgres;
+grant EXECUTE on function public.adjudicar_con_la_tarjeta(uuid,uuid,text,text,uuid,text,uuid) to service_role;
+grant EXECUTE on function public.adjudicar_por_retiro(uuid,uuid) to postgres;
+grant EXECUTE on function public.adjudicar_por_retiro(uuid,uuid) to service_role;
 grant EXECUTE on function public.aprobar_en_juego_guard() to postgres;
 grant EXECUTE on function public.armar_llave(uuid,jsonb,jsonb) to postgres;
 grant EXECUTE on function public.armar_llave(uuid,jsonb,jsonb) to service_role;
@@ -7497,6 +7822,8 @@ grant EXECUTE on function public.cleanup_old_e2e_runs() to postgres;
 grant EXECUTE on function public.cleanup_old_e2e_runs() to service_role;
 grant EXECUTE on function public.colocar_inscrito_en_grupo(uuid,uuid,uuid,jsonb,jsonb,jsonb,jsonb,boolean) to postgres;
 grant EXECUTE on function public.colocar_inscrito_en_grupo(uuid,uuid,uuid,jsonb,jsonb,jsonb,jsonb,boolean) to service_role;
+grant EXECUTE on function public.completar_enlace_del_cruce(uuid,uuid) to postgres;
+grant EXECUTE on function public.completar_enlace_del_cruce(uuid,uuid) to service_role;
 grant EXECUTE on function public.copa_valores_bloqueados(uuid) to authenticated;
 grant EXECUTE on function public.copa_valores_bloqueados(uuid) to postgres;
 grant EXECUTE on function public.copa_valores_bloqueados(uuid) to service_role;
@@ -7519,14 +7846,20 @@ grant EXECUTE on function public.course_name_tokens(text) to public;
 grant EXECUTE on function public.course_name_tokens(text) to service_role;
 grant EXECUTE on function public.crear_grupo_del_cruce(uuid,text,integer) to postgres;
 grant EXECUTE on function public.crear_grupo_del_cruce(uuid,text,integer) to service_role;
+grant EXECUTE on function public.cruce_siguiente_en_juego(uuid) to postgres;
+grant EXECUTE on function public.cruce_siguiente_en_juego(uuid) to service_role;
 grant EXECUTE on function public.cupo_del_torneo_excedido(uuid,integer) to postgres;
 grant EXECUTE on function public.delete_tournament(uuid) to postgres;
 grant EXECUTE on function public.delete_tournament(uuid) to service_role;
 grant EXECUTE on function public.descartar_ronda_libre(text) to authenticated;
 grant EXECUTE on function public.descartar_ronda_libre(text) to postgres;
 grant EXECUTE on function public.descartar_ronda_libre(text) to service_role;
+grant EXECUTE on function public.deshacer_adjudicacion_por_retiro(uuid,uuid) to postgres;
+grant EXECUTE on function public.deshacer_adjudicacion_por_retiro(uuid,uuid) to service_role;
 grant EXECUTE on function public.deshacer_avance_llave(uuid) to postgres;
 grant EXECUTE on function public.deshacer_avance_llave(uuid) to service_role;
+grant EXECUTE on function public.deshacer_decision_del_cruce(uuid) to postgres;
+grant EXECUTE on function public.deshacer_decision_del_cruce(uuid) to service_role;
 grant EXECUTE on function public.deshacer_retiro(uuid,uuid[],integer) to postgres;
 grant EXECUTE on function public.deshacer_retiro(uuid,uuid[],integer) to service_role;
 grant EXECUTE on function public.deshacer_tarjeta_del_cruce(uuid,uuid) to postgres;
@@ -7576,6 +7909,8 @@ grant EXECUTE on function public.has_tournament_permission(uuid,public.tournamen
 grant EXECUTE on function public.has_tournament_permission(uuid,public.tournament_permission) to authenticated;
 grant EXECUTE on function public.has_tournament_permission(uuid,public.tournament_permission) to postgres;
 grant EXECUTE on function public.has_tournament_permission(uuid,public.tournament_permission) to service_role;
+grant EXECUTE on function public.huella_de_la_tarjeta(uuid) to postgres;
+grant EXECUTE on function public.huella_de_la_tarjeta(uuid) to service_role;
 grant EXECUTE on function public.is_draft_collaborator(uuid,uuid) to anon;
 grant EXECUTE on function public.is_draft_collaborator(uuid,uuid) to authenticated;
 grant EXECUTE on function public.is_draft_collaborator(uuid,uuid) to postgres;
@@ -7667,6 +8002,8 @@ grant EXECUTE on function public.skins_congelado_ronda() to postgres;
 grant EXECUTE on function public.skins_congelado_ronda() to service_role;
 grant EXECUTE on function public.skins_ronda_empezada(uuid) to postgres;
 grant EXECUTE on function public.skins_ronda_empezada(uuid) to service_role;
+grant EXECUTE on function public.soltar_tarjeta_del_cruce(uuid,uuid,boolean) to postgres;
+grant EXECUTE on function public.soltar_tarjeta_del_cruce(uuid,uuid,boolean) to service_role;
 grant EXECUTE on function public.tarjeta_jugada(uuid) to postgres;
 grant EXECUTE on function public.tarjeta_jugada(uuid) to service_role;
 grant EXECUTE on function public.tarjeta_tiene_anotaciones(jsonb) to postgres;
