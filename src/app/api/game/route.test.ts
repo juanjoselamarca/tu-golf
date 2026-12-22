@@ -33,7 +33,11 @@ function chain(result: (sel: string) => { data: unknown; error: unknown }) {
   let sel = ''
   for (const m of ['eq', 'not', 'in', 'update', 'insert', 'limit']) obj[m] = vi.fn().mockReturnValue(obj)
   obj.select = vi.fn((s?: string) => { sel = s ?? ''; return obj })
-  obj.single = vi.fn(async () => result(sel))
+  // Como PostgREST: `.single()` sin filas es un ERROR (PGRST116); `.maybeSingle()` es null sin error.
+  obj.single = vi.fn(async () => {
+    const r = result(sel)
+    return r.data === null && !r.error ? { data: null, error: { code: 'PGRST116', message: '0 rows' } } : r
+  })
   obj.maybeSingle = vi.fn(async () => result(sel))
   obj.then = (resolve: (v: unknown) => void) => Promise.resolve(result(sel)).then(resolve)
   return obj
@@ -389,6 +393,7 @@ describe('/api/game — lectura del torneo fallida', () => {
     torneoLookupError = caida
     const res = await POST(req({ ...score, tournament_id: TORNEO_A }))
     expect(res.status).toBe(503)
+    expect((await res.json()).error).toBe('No pudimos leer el torneo. Intenta de nuevo.')
     expect(upsertScore).not.toHaveBeenCalled()
   })
 

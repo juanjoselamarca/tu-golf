@@ -10,7 +10,12 @@ vi.mock('@/lib/admin', () => ({ isAdmin: (...a: unknown[]) => isAdmin(...a) }))
 
 const single = vi.fn()
 const adminRpc = vi.fn()
-const adminFrom = vi.fn(() => ({ select: () => ({ eq: () => ({ single, maybeSingle: single }) }) }))
+// Como PostgREST: `.single()` sin filas es un ERROR (PGRST116); `.maybeSingle()` es null sin error.
+const singleReal = async () => {
+  const r = await single()
+  return r.data === null && !r.error ? { data: null, error: { code: 'PGRST116', message: '0 rows' } } : r
+}
+const adminFrom = vi.fn(() => ({ select: () => ({ eq: () => ({ single: singleReal, maybeSingle: single }) }) }))
 vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn().mockResolvedValue(undefined) }))
 vi.mock('@/lib/supabaseAdmin', () => ({
   createAdminClient: () => ({ from: adminFrom, rpc: adminRpc }),
@@ -109,6 +114,14 @@ describe('POST /api/admin/recompute-indice', () => {
     expect(res.status).toBe(503)
     expect(recompute).not.toHaveBeenCalled()
     expect(adminRpc).not.toHaveBeenCalled()
+  })
+
+  it('si falla la relectura del índice tras aplicar → 200 con indiceNoLeido, no «sin índice»', async () => {
+    single.mockResolvedValue({ data: null, error: { code: '57014', message: 'statement timeout' } })
+    adminRpc.mockResolvedValue({ error: null })
+    const res = await POST(jsonReq({ userId: UID, dryRun: false, genero: 'M' }))
+    expect(res.status).toBe(200)
+    expect(await res.json()).toMatchObject({ ok: true, indiceGolfers: null, indiceNoLeido: true })
   })
 
   it('si el perfil no existe → 404 sin recalcular', async () => {

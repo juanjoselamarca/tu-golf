@@ -22,6 +22,8 @@ export const dynamic = 'force-dynamic'
 
 /** 503: falla pasajera al leer la tarjeta; el scorer reintenta solo. */
 const NO_PUDIMOS_VERIFICAR = 'No pudimos verificar la tarjeta. Intenta de nuevo.'
+/** 503 al leer el torneo: corre para todas las acciones (cerrar, abrir inscripciones…), no solo las de tarjeta. */
+const NO_PUDIMOS_LEER_EL_TORNEO = 'No pudimos leer el torneo. Intenta de nuevo.'
 
 // Acciones que escriben sobre UNA tarjeta (`round_id`). El permiso se decide
 // con el torneo del body, así que la tarjeta tiene que ser de ese torneo: si
@@ -152,7 +154,7 @@ async function verifyGuestOwnership(
  */
 function torneoIlegible(error: unknown, context: string, tournamentId: string): NextResponse {
   void captureError(error, { context, level: 'error', meta: { tournamentId } })
-  return NextResponse.json({ error: NO_PUDIMOS_VERIFICAR }, { status: 503 })
+  return NextResponse.json({ error: NO_PUDIMOS_LEER_EL_TORNEO }, { status: 503 })
 }
 
 export async function POST(request: NextRequest) {

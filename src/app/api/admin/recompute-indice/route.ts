@@ -69,6 +69,7 @@ export async function POST(request: Request) {
 
   // Al aplicar, el índice oficial lo recalcula el RPC desde la columna diferencial.
   let indiceGolfers: number | null = null
+  let indiceNoLeido = false
   if (!dryRun) {
     const { error: rpcErr } = await admin.rpc('calcular_indice_golfers', { p_user_id: userId })
     if (rpcErr) {
@@ -77,9 +78,14 @@ export async function POST(request: Request) {
         { status: 500 },
       )
     }
-    const { data: prof } = await admin.from('profiles').select('indice_golfers').eq('id', userId).single()
+    // Ya se aplicó: una relectura fallida no es un 5xx, pero tampoco «quedó sin índice».
+    const { data: prof, error: indiceError } = await admin.from('profiles').select('indice_golfers').eq('id', userId).maybeSingle()
+    if (indiceError) {
+      void captureError(indiceError, { context: 'admin.recompute-indice.relectura', level: 'error', meta: { userId } })
+      indiceNoLeido = true
+    }
     indiceGolfers = prof?.indice_golfers ?? null
   }
 
-  return NextResponse.json({ ok: true, userId, dryRun, genero, indiceGolfers, result })
+  return NextResponse.json({ ok: true, userId, dryRun, genero, indiceGolfers, ...(indiceNoLeido && { indiceNoLeido }), result })
 }
