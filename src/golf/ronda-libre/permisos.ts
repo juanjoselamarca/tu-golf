@@ -7,9 +7,9 @@
  * ESPEJO PARCIAL de `descartar_ronda_libre` (migración 20260929b), que rechaza
  * con P0003 si la ronda es demo, si no hay sesión o si quien llama no es
  * `creador_id` (esas tres reglas se replican acá; si cambian allá, cambian acá).
- * El RPC además rechaza rondas ligadas a un torneo (P0003 'ronda de torneo'): eso se replica con `tarjeta`, que los
- * dos scorers ya leen al cargar (`fetchTorneoDeLaTarjeta`). Las rondas con datos asociados no (otra tabla): al
- * creador se le puede ofrecer "Descartar" y el servidor responder con un mensaje claro.
+ * El RPC además rechaza rondas ligadas a un torneo (P0003 'ronda de torneo'): eso se replica con `origen`
+ * (`OrigenDeLaTarjeta`, LB-38). Las rondas con datos asociados no (otra tabla): al creador se le puede ofrecer
+ * "Descartar" y el servidor responder con un mensaje claro.
  * Desde 20261124120000 rechaza también una ronda que no está 'en_curso' (P0002) y una en curso
  * con alguna tarjeta ya guardada en un historial (P0003 'ronda con tarjetas guardadas'). Tampoco
  * se replica acá (otra tabla). El individual cierra el descarte en memoria al guardar la tarjeta
@@ -21,26 +21,40 @@ import { isMatchPlayFormat, isSharedBallFormat, isTeamFormat } from '../formats'
 import { esEquipoDeClub, type HandicapOrigen } from './equipos-de-club'
 
 /**
- * Si la tarjeta es de un torneo. Las tarjetas de un torneo las crea el organizador: sin esto, si abre una, ve
- * «Descartar ronda» y el RPC la rechaza siempre ('ronda de torneo'; LB-38). Mientras no se sabe (lectura en vuelo o
- * fallida) no se ofrece: descartar nunca apura, y en una tarjeta de torneo es un botón destructivo de más.
+ * Si la tarjeta es de un torneo. Las tarjetas de un torneo las crea el organizador: sin esto, si anota una en el
+ * scorer de grupo, ve «Descartar ronda» y el RPC la rechaza siempre ('ronda de torneo'; LB-38). Mientras no se sabe,
+ * no se ofrece: descartar nunca apura, y en una tarjeta de torneo es un botón destructivo de más.
  */
-export type TarjetaDeTorneo = 'de_torneo' | 'suelta' | 'no_se_sabe'
+export type OrigenDeLaTarjeta = 'de_torneo' | 'suelta' | 'no_se_sabe'
 
-/** El torneo de la tarjeta como lo guarda el scorer de grupo: `null` = ronda suelta; `undefined` = no se sabe todavía. */
-export function tarjetaSegunSuTorneo(torneo: object | null | undefined): TarjetaDeTorneo {
+/**
+ * El torneo de la tarjeta como lo carga el scorer de grupo (`fetchTorneoDeLaTarjeta`, mismo predicado que el RPC):
+ * `null` = ronda suelta; `undefined` = no se sabe todavía. Se usa ese y no el embebido `grupos_de_torneo`
+ * (`esTarjetaDeTorneo`) porque es el que el scorer de grupo ya usa para frenar el cierre (`useMotorDeTarjeta`) y viaja
+ * en la copia local.
+ */
+export function origenSegunSuTorneo(torneo: object | null | undefined): OrigenDeLaTarjeta {
   if (torneo === undefined) return 'no_se_sabe'
   return torneo === null ? 'suelta' : 'de_torneo'
+}
+
+/**
+ * En `/score`, que no lee el torneo para esto: la marca de inscripción que la ronda ya trae. Las tarjetas de torneo de
+ * hoy tienen `admin_mode` y `/score` las saca antes de pintar; esto es el respaldo para una sin él. Sin la marca, la
+ * regla de antes: se ofrece y el servidor responde (`cerrada` lo oculta).
+ */
+export function origenSegunLaMarca(jugadores: readonly Pick<FilaIndice, 'handicap_de_inscripcion'>[]): OrigenDeLaTarjeta {
+  return esTarjetaDeInscripcionDeTorneo(jugadores) ? 'de_torneo' : 'suelta'
 }
 
 export function puedeDescartarRonda(
   ronda: { creador_id?: string | null; es_demo?: boolean | null } | null | undefined,
   userId: string | null | undefined,
-  tarjeta: TarjetaDeTorneo,
+  origen: OrigenDeLaTarjeta,
 ): boolean {
   if (!ronda || !userId) return false
   if (ronda.es_demo) return false
-  if (tarjeta !== 'suelta') return false
+  if (origen !== 'suelta') return false
   return ronda.creador_id === userId
 }
 

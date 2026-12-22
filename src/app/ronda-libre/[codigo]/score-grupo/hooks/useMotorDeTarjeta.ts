@@ -42,6 +42,7 @@ import { useRetirosDelScorer } from './useRetirosDelScorer'
 import { useRetomarConLosRetiros } from './useRetomarConLosRetiros'
 import { useReleerSiCambianLosJugadoresDelSkins } from './useReleerSiCambianLosJugadoresDelSkins'
 import { golpesAlConfirmarElHoyo } from './relleno-del-hoyo'
+import { origenSegunSuTorneo } from '@/golf/ronda-libre/permisos'
 
 const SIN_JUGADORES: Jugador[] = []
 
@@ -231,8 +232,8 @@ export function useMotorDeTarjeta(codigo: string, opciones: OpcionesDelMotor = {
   const freno = useFrenoPorDrive({
     equipos: teamEquipos, noConfirmanElHoyo, drivesDe, activo: !congelada && !rondaCerrada, currentHole, setCurrentHole, ordenHoyos,
   })
-  // Tarjeta de torneo: el cierre frena en los hoyos que nadie confirmó. Torneo undefined (sin red ni copia) = torneo: conservador, aceptado.
-  const paso = usePasoDeHoyo({ esTarjetaDeTorneo: torneo !== null, activo: !congelada && !rondaCerrada, currentHole, setCurrentHole, formato: formatoJuego, equipos: teamEquipos,
+  // Tarjeta de torneo: el cierre frena en los hoyos que nadie confirmó. Sin saber (sin red ni copia) = torneo: conservador, aceptado.
+  const paso = usePasoDeHoyo({ esTarjetaDeTorneo: origenSegunSuTorneo(torneo) !== 'suelta', activo: !congelada && !rondaCerrada, currentHole, setCurrentHole, formato: formatoJuego, equipos: teamEquipos,
     noConfirmanElHoyo, sinParAutomatico, jugadores, scores, retiros: retiro.retiros, ordenHoyos, fuera: fueraSkins, matchResult })
   const hoyoDadoDe = useHoyoDado( // match de 2: «Gana el hoyo» (Regla 3.2b)
     { codigo, matchResult, currentHole, jugadores, scoresRef, setScores, setHasUnsaved, enviar: saveAllScores, congelada, marcarInteraccion })

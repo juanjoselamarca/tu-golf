@@ -9,7 +9,7 @@ import { hojaFinalizarGrupo, hojaTerminarEquipo, TEXTO_TARJETA_COMPLETA_EQUIPO }
 import { SCORER_THEME as theme } from '@/components/ronda/scorer-theme'
 import { getYardajeForTee } from '@/types/ronda'
 import { isTeamFormat, isSharedBallFormat } from '@/golf/formats'
-import { puedeDescartarRonda, tarjetaSegunSuTorneo } from '@/golf/ronda-libre/permisos'
+import { puedeDescartarRonda, origenSegunSuTorneo } from '@/golf/ronda-libre/permisos'
 import { nombreDelCreador } from '@/golf/ronda-libre/anotador-de-equipo'
 import { hayPendientes } from '@/lib/ronda/score-storage'
 import { BestBallTeamCard } from './BestBallTeamCard'
@@ -395,7 +395,7 @@ export function VistaDelScorerDeGrupo({ motor }: { motor: MotorDeTarjeta }) {
           en una tarjeta de torneo (la crea el organizador; el RPC nunca la descarta) ni cuando el servidor ya dijo que
           esta ronda no se descarta (`descarteCerrado`). En «Leaderboard» no va: quedaba
           solo bajo la tabla y se leía como el botón principal (usuario sintético 27-nov). */}
-      {puedeDescartarRonda(ronda, authUserId, tarjetaSegunSuTorneo(torneo)) && !descarteCerrado && !enTablaEnVivo && (
+      {puedeDescartarRonda(ronda, authUserId, origenSegunSuTorneo(torneo)) && !descarteCerrado && !enTablaEnVivo && (
         <DiscardRoundModal
           showConfirm={showDiscardConfirm}
           setShowConfirm={setShowDiscardConfirm}

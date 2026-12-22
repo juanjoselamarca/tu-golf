@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { esMiTarjeta, handicapOcultoSinSesion, indiceVieneDelPerfil, puedeDescartarRonda, tarjetaSegunSuTorneo, anotaLaRonda, elScorerDelGrupoDejaAnotar, anotaSuFilaDesdeScore } from './permisos'
+import { esMiTarjeta, handicapOcultoSinSesion, indiceVieneDelPerfil, puedeDescartarRonda, origenSegunSuTorneo, origenSegunLaMarca, anotaLaRonda, elScorerDelGrupoDejaAnotar, anotaSuFilaDesdeScore } from './permisos'
 
 describe('puedeDescartarRonda — espejo de descartar_ronda_libre (P0003)', () => {
   const ronda = { creador_id: 'u1', es_demo: false }
@@ -22,10 +22,16 @@ describe('puedeDescartarRonda — espejo de descartar_ronda_libre (P0003)', () =
     expect(puedeDescartarRonda(ronda, 'u1', 'no_se_sabe')).toBe(false)
     expect(puedeDescartarRonda(ronda, 'u1', 'suelta')).toBe(true)
   })
-  it('tarjetaSegunSuTorneo: undefined = no se sabe, null = suelta, un torneo = de torneo', () => {
-    expect(tarjetaSegunSuTorneo(undefined)).toBe('no_se_sabe')
-    expect(tarjetaSegunSuTorneo(null)).toBe('suelta')
-    expect(tarjetaSegunSuTorneo({ torneoId: 't1' })).toBe('de_torneo')
+  it('origenSegunSuTorneo: undefined = no se sabe, null = suelta, un torneo = de torneo', () => {
+    expect(origenSegunSuTorneo(undefined)).toBe('no_se_sabe')
+    expect(origenSegunSuTorneo(null)).toBe('suelta')
+    expect(origenSegunSuTorneo({ torneoId: 't1' })).toBe('de_torneo')
+  })
+  // /score no lee el torneo para esto: la marca de inscripción. Sin ella, la regla de antes (el servidor responde).
+  it('origenSegunLaMarca: con handicap_de_inscripcion en alguna fila es de torneo; sin ella, suelta', () => {
+    expect(origenSegunLaMarca([{ handicap_de_inscripcion: null }, { handicap_de_inscripcion: true }])).toBe('de_torneo')
+    expect(origenSegunLaMarca([{ handicap_de_inscripcion: null }])).toBe('suelta')
+    expect(puedeDescartarRonda({ creador_id: 'u1' }, 'u1', origenSegunLaMarca([{ handicap_de_inscripcion: null }]))).toBe(true)
   })
 })
 
