@@ -141,7 +141,7 @@ function MatchCard({
           <span>{match.player_b.name}</span>
           <span
             style={{
-              color: 'var(--brand-gold)',
+              color: 'var(--brand-on-bg)',
               fontSize: '13px',
               fontWeight: 600,
             }}
@@ -204,8 +204,6 @@ function SingleEliminationBracket({ matches }: { matches: LiveMatch[] }) {
           <div
             style={{
               fontSize: '13px',
-              textTransform: 'uppercase',
-              letterSpacing: '0.06em',
               fontWeight: 600,
               color: 'var(--text-secondary)',
               paddingBottom: '6px',
@@ -319,7 +317,7 @@ function RoundRobinTable({ matches }: { matches: LiveMatch[] }) {
                         ...tdStyle,
                         cursor: 'pointer',
                         fontWeight: 500,
-                        color: m.status === 'completed' ? 'var(--brand-gold)' : 'var(--text-primary)',
+                        color: m.status === 'completed' ? 'var(--brand-on-bg)' : 'var(--text-primary)',
                       }}
                       onClick={() => setExpandedMatchId((prev) => (prev === m.id ? null : m.id))}
                     >

@@ -10,6 +10,7 @@
 import { CifraQueCorre } from '@/components/en-vivo/CifraQueCorre'
 import { flechaDelGwi, type Sentido } from '@/lib/en-vivo/transiciones'
 
+// Caja de 13 px + 1 px de separación = los mismos 14 px que antes (10 + 4): la columna GWI no le quita ancho al nombre.
 const ANCHO_FLECHA = '13px'
 const CAJA_FLECHA: React.CSSProperties = { display: 'inline-block', width: ANCHO_FLECHA, textAlign: 'center', fontSize: '13px', lineHeight: 1 }
 
@@ -22,7 +23,7 @@ export function GwiDeLaPareja({ valor, desde, sentido, animar, version }: {
 }) {
   const flecha = flechaDelGwi(sentido)
   return (
-    <span data-testid="gwi-de-la-pareja" style={{ display: 'inline-flex', justifyContent: 'flex-end', alignItems: 'baseline', gap: '4px', whiteSpace: 'nowrap' }}>
+    <span data-testid="gwi-de-la-pareja" style={{ display: 'inline-flex', justifyContent: 'flex-end', alignItems: 'baseline', gap: '1px', whiteSpace: 'nowrap' }}>
       {flecha ? (
         <>
           <span aria-hidden data-flecha={sentido > 0 ? 'sube' : 'baja'} style={{ ...CAJA_FLECHA, color: flecha.color }}>{flecha.simbolo}</span>
