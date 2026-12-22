@@ -40,6 +40,7 @@ import { RONDA_EN_CURSO } from '@/golf/ronda-libre/estado-ronda'
 import { anotaLaRonda, anotaSuFilaDesdeScore, filtroQuienAnota } from '@/golf/ronda-libre/permisos'
 import type { HandicapOrigen } from '@/golf/ronda-libre/equipos-de-club'
 import { INSCRITO_APROBADO_STATUS, jugadorFueraDelTorneo } from '@/golf/tournament-status'
+import { unoODeLista } from '@/lib/data/postgrest-embebido'
 
 // ─── Bloques fail-soft ────────────────────────────────────────────────────────
 
@@ -194,8 +195,6 @@ type FilaRondaLibre = {
 
 type TorneoEmbebido = { id: string | null; slug: string | null; name: string | null; status: string | null }
 
-const unoODeLista = <T,>(v: T | T[] | null | undefined): T | null => (Array.isArray(v) ? v[0] ?? null : v ?? null)
-
 /** El torneo de la tarjeta de grupo, si lo es (el primer grupo que la apunta; hay uno por tarjeta). */
 function torneoDeLaFila(r: FilaRondaLibre): RondaEnJuegoFila['torneo'] {
   const t = unoODeLista(r.tournament_groups?.[0]?.tournaments)
@@ -312,7 +311,7 @@ async function leerTorneosQueJuego(supabase: SupabaseClient, userId: string): Pr
   const porTorneo = new Map<string, TorneoQueJuego>()
   for (const fila of f ?? []) {
     // RLS: el torneo embebido llega null si el usuario no puede verlo (borrador ajeno, etc.).
-    const t = (Array.isArray(fila.tournaments) ? fila.tournaments[0] : fila.tournaments) ?? null
+    const t = unoODeLista(fila.tournaments)
     if (!t || jugadorFueraDelTorneo(fila.status)) continue
     const previo = porTorneo.get(t.id)
     if (previo && previo.miInscripcion === INSCRITO_APROBADO_STATUS) continue

@@ -17,6 +17,8 @@ import { ordenarPorColor } from '@/golf/courses/opciones-de-tee'
 import { esEquipoDeClub, type HandicapOrigen } from '@/golf/ronda-libre/equipos-de-club'
 import { esFormatoSkins, type ConfigSkins } from '@/golf/formats/skins'
 import { leerReglasSkins } from '@/golf/ronda-libre/skins-del-scorer'
+import { clubOficial } from '@/golf/courses/club-oficial'
+import { unoODeLista } from '@/lib/data/postgrest-embebido'
 
 export interface PerfilCreador {
   nombre: string
@@ -27,6 +29,11 @@ export interface PerfilCreador {
 
 export interface RondaReciente {
   course_name: string
+  /**
+   * Cómo se nombra la cancha en la lista: el club oficial FedeGolf (nunca recortado) y su recorrido, sacados de la
+   * ficha (`courses.nombre`), no de `course_name`: hay rondas guardadas solo con el recorrido («Sur - Norte»).
+   */
+  cancha: CanchaDeLaRonda
   course_id: string | null
   tees: string
   holes: number
@@ -45,6 +52,28 @@ export interface RondaReciente {
    * jugadores no se repiten: la ronda nueva los asigna al crear.
    */
   skins: ConfigSkins | null
+}
+
+/** La ficha de la cancha de una ronda (`courses`), embebida en la lectura. */
+export interface FichaDeLaRonda {
+  nombre: string | null
+  fedegolf_club_id: number | null
+}
+
+/** «C.G. Las Brisas De Santo Domingo» + «Sur - Norte»; `recorrido` null si el club tiene uno solo. */
+export interface CanchaDeLaRonda {
+  club: string
+  recorrido: string | null
+}
+
+/**
+ * La cancha de una ronda guardada, con el nombre de su ficha si la tiene (`clubOficial` con el id FedeGolf). Una ficha
+ * que no es de un club federado cede al `course_name` guardado, que es lo que el jugador escribió.
+ */
+export function canchaDeLaRonda(courseName: string, ficha: FichaDeLaRonda | null): CanchaDeLaRonda {
+  const deLaFicha = ficha?.nombre ? clubOficial(ficha.nombre, { clubIdFedegolf: ficha.fedegolf_club_id }) : null
+  const club = deLaFicha?.esFederado ? deLaFicha : clubOficial(courseName)
+  return { club: club.nombre, recorrido: club.recorrido }
 }
 
 /** Un jugador de una ronda anterior, con lo que hace falta para volver a sumarlo sin retipear. */
@@ -157,7 +186,7 @@ export async function fetchRondasRecientes(
   const supabase = createClient()
   const { data, error } = await supabase
     .from('rondas_libres')
-    .select('course_name, course_id, tees, holes, formato_juego, modo_juego, reglas_juego, fecha, ronda_libre_jugadores(nombre, user_id, handicap, tees), ronda_equipos(nombre, handicap_origen)')
+    .select('course_name, course_id, ficha:courses!rondas_libres_course_id_fkey(nombre, fedegolf_club_id), tees, holes, formato_juego, modo_juego, reglas_juego, fecha, ronda_libre_jugadores(nombre, user_id, handicap, tees), ronda_equipos(nombre, handicap_origen)')
     .eq('creador_id', userId)
     .eq('estado', 'finalizada')
     .order('fecha', { ascending: false })
@@ -187,6 +216,7 @@ export async function fetchRondasRecientes(
   const sinRojoHeredado = (tee: string | null) => (teeNoExisteParaElGenero(tee, genero) ? null : tee)
   return data.map(r => ({
     course_name: r.course_name,
+    cancha: canchaDeLaRonda(r.course_name, unoODeLista(r.ficha as FichaDeLaRonda | FichaDeLaRonda[] | null)),
     course_id: courseIdParaRepetir(r.course_id, vigentes, normalizeGender(genero)),
     tees: sinRojoHeredado(r.tees) ?? TEE_SUGERIDO_POR_DEFECTO,
     holes: r.holes,
