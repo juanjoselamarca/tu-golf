@@ -3,13 +3,17 @@ import { createClient } from '@/utils/supabase/server'
 import { applyDefaultTeeToRounds } from '@/lib/data/recompute-tee-rounds'
 import { extractTeeColor } from '@/golf/courses/tee-resolver'
 import { teeNoExisteParaElGenero } from '@/golf/courses/tee-solo-damas'
+import { opcionesDeTeeParaElGenero } from '@/golf/courses/tee-colors'
 import { captureError } from '@/lib/error-tracking'
 import { checkRateLimit, rateLimitHeaders } from '@/lib/rate-limit'
 
 export const dynamic = 'force-dynamic'
 
-// Las 4 opciones que ofrece la pregunta de 1 vez (decisión de producto).
-const VALID_COLORS = new Set(['negro', 'azul', 'blanco', 'rojo'])
+/** «negro, azul, blanco o rojo»: los colores que la pantalla le ofrece a ese género. */
+function coloresEnPalabras(genero: string | null): string {
+  const colores = opcionesDeTeeParaElGenero(genero).map((o) => o.color)
+  return `${colores.slice(0, -1).join(', ')} o ${colores.at(-1)}`
+}
 
 /**
  * Guarda el color de tee por defecto del usuario (preguntado una sola vez) y
@@ -39,10 +43,10 @@ export async function POST(req: NextRequest) {
   }
   const body = raw as { color?: unknown; genero?: unknown }
 
-  // Normaliza (blue→azul, Blanca→blanco…) y valida contra las 4 opciones.
+  // Normaliza (blue→azul, Blanca→blanco…) y valida contra las opciones de la pantalla.
   const color = extractTeeColor(typeof body.color === 'string' ? body.color : null)
-  if (!color || !VALID_COLORS.has(color)) {
-    return NextResponse.json({ error: 'Elige un color: negro, azul, blanco o rojo.' }, { status: 400 })
+  if (!color || !opcionesDeTeeParaElGenero(null).some((o) => o.color === color)) {
+    return NextResponse.json({ error: `Elige un color: ${coloresEnPalabras(null)}.` }, { status: 400 })
   }
 
   // Género opcional ('M'=varones / 'F'=damas) para desambiguar tees del mismo
@@ -51,7 +55,7 @@ export async function POST(req: NextRequest) {
   const genero = generoRaw === 'M' || generoRaw === 'F' ? generoRaw : null
   // Rojo es solo de damas (`tee-solo-damas.ts`): un varón no puede dejarlo como su tee habitual.
   if (teeNoExisteParaElGenero(color, genero)) {
-    return NextResponse.json({ error: 'El rojo es tee de damas. Elige negro, azul o blanco.' }, { status: 400 })
+    return NextResponse.json({ error: `El rojo es tee de damas. Elige ${coloresEnPalabras(genero)}.` }, { status: 400 })
   }
 
   // 1. Guardar la preferencia.

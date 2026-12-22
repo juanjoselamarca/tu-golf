@@ -5,7 +5,7 @@
 // `resolvePlayerTee` matchea `categories.default_tee_color` contra
 // `course_tees.nombre` (case-insensitive) en la cancha de cada ronda. Por eso
 // las opciones válidas son los NOMBRES reales de tee de las canchas del torneo,
-// no un texto libre ni los 4 colores genéricos del perfil (`tee-colors.ts`).
+// no un texto libre ni los colores genéricos del perfil (`tee-colors.ts`).
 // Un nombre que no existe en una cancha hace caer al jugador al siguiente
 // eslabón del fallback chain en esa ronda — el selector lo informa.
 

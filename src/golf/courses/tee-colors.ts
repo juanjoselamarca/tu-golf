@@ -2,10 +2,10 @@ import { colorDeTee } from './tees-de-recorridos'
 import { teeNoExisteParaElGenero } from './tee-solo-damas'
 
 /**
- * Opciones de color de tee que se le ofrecen al jugador (las 4 del catálogo
- * chileno estándar). Fuente única para el prompt de la celebración de import
- * y el banner persistente de /coach · /perfil. Mantener alineado con
- * `VALID_COLORS` del endpoint `/api/perfil/default-tee`.
+ * Opciones de color de tee que se le ofrecen al jugador en orden de
+ * largo, del más largo al más corto. Fuente única para el prompt de la celebración
+ * de import, el banner persistente de /coach · /perfil y el endpoint
+ * `/api/perfil/default-tee`. El dorado está en 48 canchas activas (22-dic-2026).
  */
 export interface TeeColorOption {
   /** Valor canónico que se guarda en `profiles.default_tee_color`. */
@@ -23,20 +23,20 @@ export const TEE_COLOR_OPTIONS: TeeColorOption[] = [
   { color: 'negro', label: 'Negro', swatch: '#1f2937', border: '#9ca3af' },
   { color: 'azul', label: 'Azul', swatch: '#2563eb' },
   { color: 'blanco', label: 'Blanco', swatch: '#f8fafc', border: '#cbd5e1' },
+  { color: 'dorado', label: 'Dorado', swatch: '#c4992a' },
   { color: 'rojo', label: 'Rojo', swatch: '#dc2626' },
 ]
 
 /**
  * Las opciones del perfil que existen para ese género: a un varón no se le ofrece Rojo (es solo de damas,
- * `tee-solo-damas.ts`). Sin género, las 4 (los dos clientes piden el género antes de habilitar los colores).
+ * `tee-solo-damas.ts`). Sin género, todas (los dos clientes piden el género antes de habilitar los colores).
  */
 export function opcionesDeTeeParaElGenero(genero: string | null | undefined): TeeColorOption[] {
   return TEE_COLOR_OPTIONS.filter((o) => !teeNoExisteParaElGenero(o.color, genero))
 }
 
-/** Colores de tee fuera de las 4 opciones del perfil que igual aparecen en canchas chilenas (y en el historial). */
+/** Colores de tee fuera de las opciones del perfil que igual aparecen en canchas chilenas (y en el historial). */
 const OTROS_SWATCHES: Record<string, Omit<TeeColorOption, 'color' | 'label'>> = {
-  dorado: { swatch: '#c4992a' },
   amarillo: { swatch: '#eab308' },
   verde: { swatch: '#16a34a' },
   naranja: { swatch: '#f97316' },

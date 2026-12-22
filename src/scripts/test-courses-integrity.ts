@@ -6,6 +6,7 @@
 import { createClient } from '@supabase/supabase-js'
 import { config } from 'dotenv'
 import { resolve } from 'path'
+import { columnaDeYardajeDelTee } from './lib/columna-de-yardaje'
 
 config({ path: resolve(process.cwd(), '.env.local') })
 
@@ -48,15 +49,6 @@ async function main() {
     holesByCourse.get(h.course_id)!.push(h)
   }
 
-  const teeColumnMap: Record<string, keyof typeof holes[0]> = {
-    'azul': 'yardaje_azul',
-    'blanco': 'yardaje_blanco',
-    'rojo': 'yardaje_rojo',
-    'campeonato': 'yardaje_negras',
-    'negro': 'yardaje_negras',
-    'dorado': 'yardaje_blanco',
-  }
-
   const issues: IntegrityIssue[] = []
   let okCount = 0
   let checkedCount = 0
@@ -66,15 +58,11 @@ async function main() {
     const courseHoles = holesByCourse.get(tee.course_id) || []
     if (courseHoles.length === 0) continue
 
-    // Determinar qué columna de yardaje consultar
-    const teeNameLower = tee.nombre.toLowerCase()
-    let col: string | null = null
-    for (const [key, column] of Object.entries(teeColumnMap)) {
-      if (teeNameLower.includes(key)) { col = column; break }
-    }
+    // Un tee sin columna propia (dorado, amarillo) no se compara: sus yardas por hoyo no se guardan.
+    const col = columnaDeYardajeDelTee(tee.nombre)
     if (!col) continue
 
-    const yardages = courseHoles.map(h => (h as unknown as Record<string, number | null>)[col!]).filter(v => v != null) as number[]
+    const yardages = courseHoles.map(h => h[col]).filter(v => v != null) as number[]
     if (yardages.length === 0) continue
 
     checkedCount++

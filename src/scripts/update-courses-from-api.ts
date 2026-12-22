@@ -1,5 +1,6 @@
 /**
  * Script: Actualización masiva de canchas desde golfcourseapi.com
+ * BLOQUEADO (issue #1237): no guarda los hoyos y marca la cancha como verificada.
  * Ejecutar: npx tsx src/scripts/update-courses-from-api.ts
  *
  * - Actualiza par, yardaje por hoyo y tee
@@ -8,8 +9,8 @@
  * - Estima stroke index basado en yardaje
  */
 
+import { teePorColumna, teesParaGuardar, yardasDelHoyo } from './lib/columna-de-yardaje'
 import { createClient } from '@supabase/supabase-js'
-import { teeNoExisteParaElGenero } from '../golf/courses/tee-solo-damas'
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -163,27 +164,6 @@ function estimateStrokeIndex(holes: { par: number; yardage: number }[]): number[
   return si
 }
 
-// ─── TEE NAME MAPPING ───────────────────────────────────────────────────
-function mapTeeName(apiName: string): string {
-  const lower = apiName.toLowerCase()
-  if (lower === 'negras' || lower === 'negro' || lower === 'negra' || lower === 'black' || lower === 'championship' || lower === 'campeonato') return 'negras'
-  if (lower === 'azul' || lower === 'blue') return 'azul'
-  if (lower === 'blanco' || lower === 'blanca' || lower === 'white') return 'blanco'
-  if (lower === 'rojo' || lower === 'roja' || lower === 'red') return 'rojo'
-  if (lower === 'dorado' || lower === 'dorada' || lower === 'gold') return 'dorado'
-  return lower
-}
-
-// Map API tee to our yardage column name
-function teeToYardageCol(teeName: string): string | null {
-  const mapped = mapTeeName(teeName)
-  if (mapped === 'negras') return 'yardaje_negras'
-  if (mapped === 'azul') return 'yardaje_azul'
-  if (mapped === 'blanco') return 'yardaje_blanco'
-  if (mapped === 'rojo') return 'yardaje_rojo'
-  return null
-}
-
 // ─── MAIN UPDATE LOGIC ──────────────────────────────────────────────────
 
 async function updateStandardCourse(mapping: CourseMapping) {
@@ -206,7 +186,8 @@ async function updateStandardCourse(mapping: CourseMapping) {
   }
 
   const courseId = dbCourse.id
-  const allTees = [...(apiCourse.tees.male || []), ...(apiCourse.tees.female || [])]
+  const aGuardar = teesParaGuardar(apiCourse.tees, console.log)
+  const porColumna = teePorColumna(aGuardar.map((t) => t.tee), console.log)
   const primaryTee = apiCourse.tees.male?.[0]
 
   if (!primaryTee || !primaryTee.holes || primaryTee.holes.length < 9) {
@@ -223,15 +204,6 @@ async function updateStandardCourse(mapping: CourseMapping) {
     const par = primaryTee.holes[i].par
     const si = estimatedSI[i]
 
-    // Build yardage object from all tees
-    const yardages: Record<string, number> = {}
-    for (const tee of allTees) {
-      const col = teeToYardageCol(tee.tee_name)
-      if (col && tee.holes[i]) {
-        yardages[col] = tee.holes[i].yardage
-      }
-    }
-
     const { error } = await supabase
       .from('course_holes')
       .upsert({
@@ -239,19 +211,14 @@ async function updateStandardCourse(mapping: CourseMapping) {
         numero: holeNum,
         par,
         stroke_index: si,
-        ...yardages,
+        ...yardasDelHoyo(porColumna, i),
       }, { onConflict: 'course_id,numero' })
 
     if (error) console.log(`  ⚠️ Error hoyo ${holeNum}: ${error.message}`)
   }
 
   // Update course_tees for each tee
-  for (const tee of allTees) {
-    const genero = apiCourse.tees.female?.includes(tee) ? 'F' : 'M'
-    const nombre = mapTeeName(tee.tee_name)
-    // Rojo es solo de damas (`tee-solo-damas.ts`): el rojo de la lista de varones no se guarda.
-    if (teeNoExisteParaElGenero(nombre, genero)) continue
-
+  for (const { tee, nombre, genero } of aGuardar) {
     const { error } = await supabase
       .from('course_tees')
       .upsert({
@@ -287,7 +254,7 @@ async function updateStandardCourse(mapping: CourseMapping) {
     })
     .eq('id', courseId)
 
-  console.log(`  ✅ ${mapping.dbName}: ${primaryTee.holes.length} hoyos, ${allTees.length} tees`)
+  console.log(`  ✅ ${mapping.dbName}: ${primaryTee.holes.length} hoyos, ${aGuardar.length} tees`)
 }
 
 async function updateMultiRecorridoCourse(mapping: CourseMapping) {
@@ -422,11 +389,8 @@ async function updateMultiRecorridoCourse(mapping: CourseMapping) {
 
   // Store tee data for each combination
   for (const { combo, course } of combos) {
-    const allTees = [...(course.tees.male || []), ...(course.tees.female || [])]
-    for (const tee of allTees) {
-      const genero = course.tees.female?.includes(tee) ? 'F' : 'M'
-      const nombre = `${mapTeeName(tee.tee_name)}_${combo.loop1}_${combo.loop2}`
-      if (teeNoExisteParaElGenero(nombre, genero)) continue
+    for (const { tee, nombre: color, genero } of teesParaGuardar(course.tees, console.log)) {
+      const nombre = `${color}_${combo.loop1}_${combo.loop2}`
 
       await supabase
         .from('course_tees')
@@ -457,6 +421,9 @@ async function updateMultiRecorridoCourse(mapping: CourseMapping) {
 // ─── MAIN ───────────────────────────────────────────────────────────────
 
 async function main() {
+  // Los guardados no calzan con las restricciones de la base: cada hoyo falla (42P10) y la cancha queda marcada como verificada.
+  throw new Error('Bloqueado: ver https://github.com/juanjoselamarca/tu-golf/issues/1237. Para una cancha, usar sync-courses-unified.ts --course')
+
   console.log('═══ Actualización masiva de canchas desde golfcourseapi.com ═══')
   console.log(`Canchas a actualizar: ${COURSE_MAPPINGS.length}`)
   console.log('')
@@ -490,4 +457,4 @@ async function main() {
   console.log(`Total: ${COURSE_MAPPINGS.length}`)
 }
 
-main().catch(console.error)
+main().catch((e) => { console.error(e.message); process.exitCode = 1 })

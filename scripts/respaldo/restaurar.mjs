@@ -21,12 +21,14 @@
  *   node --env-file=.env.local scripts/respaldo/restaurar.mjs --tabla public.courses [--fecha AAAA-MM-DD]
  *        [--modo faltantes|actualizar] [--ids id1,id2] [--aplicar] [--mostrar-sql] [--origen <carpeta>]
  */
-import { readFileSync, readdirSync, existsSync } from 'node:fs'
+import { readFileSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { homedir } from 'node:os'
 import { gunzipSync } from 'node:zlib'
 import { projectRefDe } from '../lib/supabase-ref.mjs'
-import { AUTH_TABLAS, NO_RESTAURABLES } from './tablas-auth.mjs'
+import { ultimaFechaConTabla } from './cobertura.mjs'
+import { diasConRespaldo, leerManifiestos } from './manifiestos.mjs'
+import { AUTH_TABLAS, NO_RESTAURABLES, SCHEMAS_RESTAURABLES, esTablaRestaurable } from './tablas-auth.mjs'
 
 const argv = process.argv.slice(2)
 const arg = k => { const i = argv.indexOf(`--${k}`); return i >= 0 ? argv[i + 1] : undefined }
@@ -38,14 +40,21 @@ const ids = arg('ids') ? arg('ids').split(',').map(s => s.trim()).filter(Boolean
 const ORIGEN = arg('origen') ?? join(homedir(), 'OneDrive', 'GolfersPlus-Respaldos')
 const REF = projectRefDe(process.env.NEXT_PUBLIC_SUPABASE_URL)
 const TOKEN = process.env.SUPABASE_ACCESS_TOKEN
-if (!tabla || !/^(public|auth)\.[a-z_][a-z0-9_]*$/.test(tabla)) salir('Falta --tabla esquema.tabla (public.* o auth.*).')
+// El guard de `--tabla` y la lista de schemas viven en `tablas-auth.mjs`, con test propio: antes la
+// lista estaba escrita de nuevo acá como regex y eso dejó `respaldos` respaldado pero NO restaurable
+// (el patrón solo pasaba `public.*` y `auth.*`, así que el único respaldo de ese dato era
+// irrecuperable por esta vía). El resto del script ya funciona con cualquier schema: `ident()` cita
+// schema y nombre, y la llave primaria la busca por `pg_index`.
+if (!esTablaRestaurable(tabla)) salir(`Falta --tabla esquema.tabla (${SCHEMAS_RESTAURABLES.map(s => `${s}.*`).join(', ')}).`)
 if (NO_RESTAURABLES.includes(tabla)) salir(`${tabla} no se respalda ni se restaura (ver scripts/respaldo/tablas-auth.mjs).`)
 if (!['faltantes', 'actualizar'].includes(modo)) salir('--modo debe ser faltantes o actualizar.')
 if (modo === 'actualizar' && !ids) salir('--modo actualizar exige --ids: pisar toda la tabla la devolvería entera al día del respaldo.')
 if (!REF || !TOKEN) salir('Faltan NEXT_PUBLIC_SUPABASE_URL (.env.local) o SUPABASE_ACCESS_TOKEN (token a demanda, ver docs/claude/respaldos.md).')
 
-const fechas = existsSync(ORIGEN) ? readdirSync(ORIGEN).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d) && existsSync(join(ORIGEN, d, '_manifiesto.json'))).sort() : []
-const fecha = arg('fecha') ?? fechas.at(-1)
+const fechas = diasConRespaldo(ORIGEN)
+// Sin --fecha: el último día que trae la tabla entera, no el último a secas (puede ser un respaldo fallido).
+const fecha = arg('fecha') ?? ultimaFechaConTabla(leerManifiestos(ORIGEN), tabla)
+if (!fecha && fechas.length) salir(`Ningún respaldo de ${ORIGEN} trae filas de ${tabla} (${fechas[0]} a ${fechas.at(-1)}).`)
 if (!fecha || !fechas.includes(fecha)) salir(`No hay respaldo para ${fecha ?? '(ninguna fecha)'} en ${ORIGEN}. Disponibles: ${fechas.join(', ') || 'ninguno'}`)
 const archivo = join(ORIGEN, fecha, `${tabla}.json.gz`)
 if (!existsSync(archivo)) salir(`El respaldo ${fecha} no tiene ${tabla}.`)

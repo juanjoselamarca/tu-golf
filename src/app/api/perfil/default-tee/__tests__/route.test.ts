@@ -75,6 +75,17 @@ describe('POST /api/perfil/default-tee', () => {
   // el recálculo corría sin género aunque el usuario lo acababa de mandar: las tarjetas de canchas con el mismo color
   // para damas y varones quedaban sin rating (el resolver no adivina) y, como la pregunta del tee se hace una sola vez,
   // no se recuperaban nunca.
+  it('dorado se guarda; un color sin opción en la pantalla se rechaza nombrando las que hay', async () => {
+    expect((await POST(req(JSON.stringify({ color: 'Gold', genero: 'M' })))).status).toBe(200)
+    expect(applyDefaultTeeToRounds).toHaveBeenCalledWith(expect.anything(), 'u-1', 'dorado', 'M')
+    const verde = await POST(req(JSON.stringify({ color: 'verde', genero: 'M' })))
+    expect(verde.status).toBe(400)
+    expect((await verde.json()).error).toBe('Elige un color: negro, azul, blanco, dorado o rojo.')
+    const rojo = await POST(req(JSON.stringify({ color: 'rojo', genero: 'M' })))
+    expect(rojo.status).toBe(400)
+    expect((await rojo.json()).error).toBe('El rojo es tee de damas. Elige negro, azul, blanco o dorado.')
+  })
+
   it('el género recién enviado manda en el recálculo aunque la relectura del perfil falle', async () => {
     leerPerfil.mockResolvedValue({ data: null, error: { code: '57014', message: 'timeout' } })
     const res = await POST(req(JSON.stringify({ color: 'rojo', genero: 'F' })))

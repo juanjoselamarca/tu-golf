@@ -16,6 +16,9 @@
 import { createClient } from '@supabase/supabase-js'
 import { config } from 'dotenv'
 import { resolve } from 'path'
+import { emparejarTees, nombreCanonico, teePorColumna, yardasDelHoyo } from './lib/columna-de-yardaje'
+import { courseGenderOf, normalizeGender } from '../golf/courses/gender-variant'
+import { teeNoExisteParaElGenero } from '../golf/courses/tee-solo-damas'
 
 config({ path: resolve(process.cwd(), '.env.local') })
 
@@ -137,47 +140,6 @@ function similarity(a: string, b: string): number {
   let inter = 0
   tokA.forEach(t => { if (tokB.has(t)) inter++ })
   return inter / Math.max(tokA.size, tokB.size)
-}
-
-// ─── Tee name mapping: API → BD column ──────────────────────────────────
-// La BD solo tiene: yardaje_negras, yardaje_azul, yardaje_blanco, yardaje_rojo
-function mapTeeToBdColumn(apiTeeName: string): 'yardaje_negras' | 'yardaje_azul' | 'yardaje_blanco' | 'yardaje_rojo' | null {
-  const n = apiTeeName.toLowerCase()
-  if (n.includes('champ') || n.includes('tiger') || n.includes('black') || n.includes('negr') || n.includes('campe')) return 'yardaje_negras'
-  if (n.includes('blue') || n.includes('azul')) return 'yardaje_azul'
-  if (n.includes('white') || n.includes('blanco') || n.includes('yellow') || n.includes('amarillo') || n.includes('gold') || n.includes('dorado')) return 'yardaje_blanco'
-  if (n.includes('red') || n.includes('rojo') || n.includes('ladies')) return 'yardaje_rojo'
-  return null
-}
-
-// ─── Match tee BD by nombre against API tee_name ────────────────────────
-// Mapea cualquier alias al nombre canónico Chilean Spanish que se persiste en
-// course_tees.nombre tras la migración 030. Si el caller ya normalizó (tras
-// migración 030 el BD tiene 'negras'/'azul'/'blanco'/'rojo'/'dorado'), esta
-// función es idempotente. Para nombres compuestos (multi-loop manual) o
-// desconocidos devuelve el lowercase tal cual para que el match por substring
-// siga funcionando.
-function normTeeName(s: string): string {
-  const lower = s.toLowerCase().trim()
-  if (['negras','negro','negra','black','championship','campeonato'].includes(lower)) return 'negras'
-  if (['azul','azules','blue'].includes(lower)) return 'azul'
-  if (['blanco','blanca','blancas','white'].includes(lower)) return 'blanco'
-  if (['rojo','roja','rojas','red','ladies'].includes(lower)) return 'rojo'
-  if (['dorado','dorada','gold','yellow','amarillo'].includes(lower)) return 'dorado'
-  return lower
-}
-function matchTees(bdTees: { id: string; nombre: string }[], apiTee: ApiTee): string | null {
-  const apiN = normTeeName(apiTee.tee_name)
-  for (const bt of bdTees) {
-    const bdN = normTeeName(bt.nombre)
-    if (apiN === bdN || apiN.includes(bdN) || bdN.includes(apiN)) return bt.id
-  }
-  // Fallback: color match
-  const apiColor = mapTeeToBdColumn(apiTee.tee_name)
-  for (const bt of bdTees) {
-    if (apiColor === mapTeeToBdColumn(bt.nombre)) return bt.id
-  }
-  return null
 }
 
 // ─── API calls ─────────────────────────────────────────────────────────
@@ -311,17 +273,20 @@ async function processCourse(bd: BdCourse): Promise<'skipped' | 'no-match' | 'lo
   const api = await apiFetchCourse(best.id)
   if (!api) { stats.errors++; return 'error' }
 
-  // Elegir tees: prefer male (más completo), fallback female
-  const apiTees = (api.tees.male && api.tees.male.length > 0) ? api.tees.male : (api.tees.female || [])
-  if (apiTees.length === 0) { stats.errors++; return 'error' }
+  // La lista de tees es la del género de la ficha («(DAMAS)», «(VARONES)»); sin género en el nombre, varones si la hay.
+  const generoApi = courseGenderOf(bd.nombre) ?? (api.tees.male && api.tees.male.length > 0 ? 'M' : 'F')
+  const apiTees = (generoApi === 'M' ? api.tees.male : api.tees.female) || []
+  if (apiTees.length === 0) { stats.errors++; console.log(`  ✗ la API no trae tees ${generoApi} para ${bd.nombre}`); return 'error' }
 
   // ─── MERGE COURSES (nivel cancha) ────────────────────────────────────
   // API no da un course_rating/slope global único — usar el tee más exigente (mayor slope)
-  const hardestTee = apiTees.reduce((p, c) => c.slope_rating > p.slope_rating ? c : p, apiTees[0])
+  // El rojo es solo de damas: el «Red» de la lista de varones no aporta rating ni slope, a la cancha ni a sus tees.
+  const conRating = apiTees.filter(t => !teeNoExisteParaElGenero(nombreCanonico(t.tee_name), generoApi))
+  const hardestTee = conRating.length > 0 ? conRating.reduce((p, c) => c.slope_rating > p.slope_rating ? c : p) : null
   const coursePatch = mergeNullOnly(bd as unknown as Record<string, unknown>, {
-    course_rating: hardestTee.course_rating,
-    slope_rating: hardestTee.slope_rating,
-    par_total: hardestTee.par_total,
+    course_rating: hardestTee?.course_rating ?? null,
+    slope_rating: hardestTee?.slope_rating ?? null,
+    par_total: (hardestTee ?? apiTees[0]).par_total,
   })
   if (coursePatch.changed.length > 0 && !DRY_RUN) {
     await supabase.from('courses').update(coursePatch.patch).eq('id', bd.id)
@@ -339,12 +304,9 @@ async function processCourse(bd: BdCourse): Promise<'skipped' | 'no-match' | 'lo
   }
 
   // ─── MERGE TEES ──────────────────────────────────────────────────────
-  const usedTeeIds = new Set<string>()
-  for (const apiTee of apiTees) {
-    const matchedTeeId = matchTees(tees, apiTee)
-    if (!matchedTeeId || usedTeeIds.has(matchedTeeId)) continue
-    usedTeeIds.add(matchedTeeId)
-    const existing = tees.find(t => t.id === matchedTeeId)!
+  // Una fila del otro género no se llena: su rating es otro.
+  const delGenero = tees.filter(t => (normalizeGender(t.genero) ?? generoApi) === generoApi)
+  for (const { bd: existing, api: apiTee } of emparejarTees(delGenero, conRating)) {
     const incoming = {
       rating: apiTee.course_rating,
       slope: apiTee.slope_rating,
@@ -362,7 +324,7 @@ async function processCourse(bd: BdCourse): Promise<'skipped' | 'no-match' | 'lo
     }
     const patch = mergeNullOnly(existing as Record<string, unknown>, incoming)
     if (patch.changed.length > 0) {
-      if (!DRY_RUN) await supabase.from('course_tees').update(patch.patch).eq('id', matchedTeeId)
+      if (!DRY_RUN) await supabase.from('course_tees').update(patch.patch).eq('id', existing.id)
       console.log(`    tee "${existing.nombre}": ${patch.changed.join(', ')}`)
       for (const f of patch.changed) {
         if (f === 'rating') stats.fieldsUpdated.tee_rating++
@@ -378,19 +340,14 @@ async function processCourse(bd: BdCourse): Promise<'skipped' | 'no-match' | 'lo
   // Usar el primer tee con 18 hoyos como referencia para par
   const referenceTee = apiTees.find(t => t.holes && t.holes.length >= 9) || apiTees[0]
   if (referenceTee && referenceTee.holes) {
+    const porColumna = teePorColumna(apiTees, console.log)
     for (let i = 0; i < referenceTee.holes.length; i++) {
       const holeNum = i + 1
       const apiHole = referenceTee.holes[i]
       const existing = holes.find(h => h.numero === holeNum)
 
       // Construir yardajes por tee para este hoyo
-      const yardajes: Record<string, number> = {}
-      for (const tee of apiTees) {
-        const col = mapTeeToBdColumn(tee.tee_name)
-        if (col && tee.holes && tee.holes[i]) {
-          yardajes[col] = tee.holes[i].yardage
-        }
-      }
+      const yardajes = yardasDelHoyo(porColumna, i)
 
       if (!existing) {
         // INSERT nuevo hoyo
