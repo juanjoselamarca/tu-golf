@@ -394,3 +394,21 @@ describe('copa antes de iniciar (ningún grupo con tarjeta): portada B, estado �
     expect(copa.lados).not.toBeNull()
   })
 })
+
+// PR 5a de las llaves: la copa lee cada match con `leerMatchDelGrupo` (una fuente para copa y llave). Esta foto se
+// tomó ANTES de ese cambio: la copa entera (matches, hoyos, estados, motivos y marcador) tiene que salir idéntica.
+describe('copa idéntica a la de antes de leerMatchDelGrupo (fixtures)', () => {
+  const ESCENARIOS: Array<[string, MatchDePrueba[], Array<{ id: string; name: string; capitan_player_id?: string | null }>?]> = [
+    ['5&4 cerrado, AS y capitán', [JUNIOR_5_Y_4, { ...EMPATE_AS, n: 2 }], [{ ...JUNIOR, capitan_player_id: null }, { ...SENIOR, capitan_player_id: 'p1b' }]],
+    ['por cerrar y cerrado', [{ ...JUNIOR_5_Y_4, estado: 'en_curso' }, { ...EMPATE_AS, estado: 'finalizada' }]],
+    ['concesión 4&2', [{ n: 3, a: PAR.slice(0, 7), b: [...PAR.slice(0, 3), CONCEDE, CONCEDE, CONCEDE, CONCEDE], estado: 'en_curso' }]],
+    ['mixto con tabla damas', [{ n: 4, a: PAR, b: PAR, ch: [6, 0], si: SI_DAMAS }]],
+    ['sin terminar y sin empezar', [{ n: 6, a: PAR.slice(0, 4), b: conDelta({ 1: 1 }).slice(0, 4), estado: 'finalizada' }, { n: 5, a: [], b: [], estado: 'en_curso' }]],
+    ['al revés en juego', [{ n: 1, a: PAR, b: PAR, estado: 'en_curso', ch: [1, 0], si: { ...SI_VARONES, 1: 1, 4: 13 }, alReves: true }]],
+    ['mismo lado y sin categoría', [JUNIOR_5_Y_4, { ...EMPATE_AS, catB: JUNIOR.id }, { ...EMPATE_AS, n: 3, catB: null }]],
+    ['incompleto y sin enlace, una categoría', [{ ...JUNIOR_5_Y_4, soloA: true }, { ...EMPATE_AS, sinEnlaceB: true }], [JUNIOR]],
+  ]
+  it.each(ESCENARIOS)('%s', async (_n, matches, categorias) => {
+    expect(await copaDe(matches, categorias)).toMatchSnapshot()
+  })
+})

@@ -13,6 +13,9 @@ import { calcularStableford, strokesRecibidosEnHoyo, type TablaStableford } from
 import { calcularDiferenciaHandicap, calcularMatchPlay, strokesMatchPlayEnHoyo, type MatchResult } from '@/golf/formats/match-play'
 import { calcularCopaMatchPlay, marcadorDelMatch, puntosDeMatchDeCopa, type LadoDeCopa, type MatchDeCopa } from '@/golf/formats/copa-match-play'
 import { handicapEquipoFoursome, handicapEquipoScramble } from '@/golf/formats/team-handicap'
+import { armarLlave, filasDeLaLlave } from '@/golf/torneo/llave'
+import { llaveEnVivoDesdeLosCruces, type LlaveEnVivo } from '@/lib/data/tournaments/llave-en-vivo'
+import { hoyosDelMatchEnVivo } from '@/lib/data/tournaments/match-en-vivo'
 
 export const HOYOS_DEL_EJEMPLO = 18
 
@@ -205,10 +208,7 @@ export function copaDeEjemplo(modo: ScoringMode, equipos: readonly [string, stri
     estado: puntosDeMatchDeCopa(deCopa[m]).estado,
     ...marcadorDelMatch(r),
     jugados: r.holesPlayed,
-    hoyos: r.holes.map((h) => ({
-      numero: h.numero, par: h.par, golpesA: h.grossA, golpesB: h.grossB, recibeA: h.strokesA, recibeB: h.strokesB,
-      resultado: h.result, estado: h.matchState, trasElCierre: h.afterMatchEnd,
-    })),
+    hoyos: hoyosDelMatchEnVivo(r.holes),
     valor: 1,
   }))
   if (!equipos) return { lados: null, marcador: null, sinMarcador: [], matches }
@@ -219,7 +219,20 @@ export function copaDeEjemplo(modo: ScoringMode, equipos: readonly [string, stri
   return { lados, marcador: calcularCopaMatchPlay(deCopa), sinMarcador: [], matches }
 }
 
-/** Los mismos matches en la forma del match play legacy (`MatchPlayHeadToHead`, `MatchPlayBracket`). */
+/**
+ * La llave de ejemplo: los 12 «Jugador N» sembrados por índice (el 1 es el de menor índice) en el cuadro de 16 que
+ * arma `armarLlave` (los 4 mejores pasan con bye), como queda al iniciar el torneo: ningún match jugado todavía.
+ * Sin resultados inventados: lo único decidido son los byes. La misma forma que lee la vista del en vivo
+ * (`TorneoEnVivo.llave`, armada por `llaveEnVivoDesdeLosCruces`).
+ */
+export function llaveDeEjemplo(): LlaveEnVivo {
+  const ids = INDICES.map((_, i) => `ejemplo-${i + 1}`)
+  const cruces = filasDeLaLlave(armarLlave(ids)).map((f) => ({ ...f, id: `ejemplo-cruce-${f.ronda}-${f.posicion}`, resultado: null, groupId: null }))
+  const nombres = new Map(ids.map((id, i) => [id, nombreDeEjemplo(i)]))
+  return llaveEnVivoDesdeLosCruces({ cruces, nombres, matches: new Map(), conDetalle: true })
+}
+
+/** Los mismos matches en la forma del match play legacy (`MatchPlayHeadToHead`). */
 export function matchesDeEjemplo(modo: ScoringMode): LiveMatch[] {
   const individual = jugadoresDeEjemplo('stroke_play', modo)
   const jugador = (i: number) => individual.find((p) => p.id === `ejemplo-${i + 1}`)!

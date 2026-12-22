@@ -2,7 +2,8 @@
 import type { HoleResult } from '@/golf/formats/match-play'
 import { partesDelNombre } from '@/lib/iniciales'
 import { horaDeSalidaEnChile } from '@/lib/fecha-chile'
-import type { CopaEnVivo, HoyoDelMatchEnVivo, LadoDeLaCopa, MatchEnVivo, MotivoSinMarcador } from '@/lib/data/tournaments/copa'
+import type { CopaEnVivo, LadoDeLaCopa, MatchEnVivo, MotivoSinMarcador } from '@/lib/data/tournaments/copa'
+import type { HoyoDelMatchEnVivo } from '@/lib/data/tournaments/match-en-vivo'
 import {
   copaConPuntajePersonalizado, MATCH_IGUALADO, matchDeCopaTerminado, puntosParaGanarLaCopa, puntosPorEmpate, VALOR_DE_MATCH_POR_DEFECTO, valorDeMatch, type LadoDeCopa,
 } from '@/golf/formats/copa-match-play'

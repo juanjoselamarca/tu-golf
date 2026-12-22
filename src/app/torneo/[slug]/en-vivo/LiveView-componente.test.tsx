@@ -11,7 +11,6 @@ vi.mock('./formats/IndividualLeaderboard', () => stub('IndividualLeaderboard'))
 vi.mock('./formats/PadreHijoEnVivo', () => stub('PadreHijoEnVivo'))
 vi.mock('./formats/CopaRyder', () => stub('CopaRyder'))
 vi.mock('./formats/MatchPlayHeadToHead', () => stub('MatchPlayHeadToHead'))
-vi.mock('./formats/MatchPlayBracket', () => stub('MatchPlayBracket'))
 
 import LiveView, { type LiveViewProps } from './LiveView'
 import type { CopaEnVivo } from '@/lib/data/tournaments/copa'
@@ -27,8 +26,8 @@ function pinta(format: string | null, extra: { bracket_mode?: string; copa?: Cop
   const { unmount } = render(
     <LiveView tournament={tournament} players={[]} teams={[EQUIPO]} categories={[]} groups={[]} copa={extra.copa} />,
   )
-  const el = screen.getByTestId('componente')
-  const out = { nombre: el.dataset.nombre ?? '', bracket: el.dataset.bracket ?? '' }
+  const el = screen.queryByTestId('componente')
+  const out = { nombre: el?.dataset.nombre ?? '', bracket: el?.dataset.bracket ?? '' }
   unmount()
   return out
 }
@@ -48,10 +47,11 @@ describe('LiveView — el componente del leaderboard por formato (comportamiento
     expect(pinta('match_play', { copa: COPA }).nombre).toBe('CopaRyder')
     expect(pinta('match_play', { copa: COPA, bracket_mode: 'single_elimination' }).nombre).toBe('CopaRyder')
   })
-  it('match play sin copa: uno contra uno por defecto; llaves con su modo', () => {
+  it('match play sin copa: uno contra uno por defecto', () => {
     expect(pinta('match_play').nombre).toBe('MatchPlayHeadToHead')
     expect(pinta('match_play', { bracket_mode: 'one_vs_one' }).nombre).toBe('MatchPlayHeadToHead')
-    expect(pinta('match_play', { bracket_mode: 'single_elimination' })).toEqual({ nombre: 'MatchPlayBracket', bracket: 'single_elimination' })
-    expect(pinta('match_play', { bracket_mode: 'round_robin' })).toEqual({ nombre: 'MatchPlayBracket', bracket: 'round_robin' })
+  })
+  it('match play con llave sin copa todavía: nada inventado (antes, una llave armada con los matches 1v1)', () => {
+    expect(pinta('match_play', { bracket_mode: 'single_elimination' }).nombre).toBe('')
   })
 })

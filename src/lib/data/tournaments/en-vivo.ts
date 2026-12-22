@@ -37,6 +37,9 @@ import { captureError } from '@/lib/error-tracking'
 import type { WithdrawnEntry } from '@/app/torneo/[slug]/types'
 import { fetchWithdrawnPlayers, pieDeTarjetas, separarTarjetasFueraDelRanking } from './fuera-del-ranking'
 import { armarCopaDelTorneo, type CopaEnVivo } from './copa'
+import type { LeerCrucesDeLaLlave, LlaveEnVivo } from './llave-en-vivo'
+import { llaveDelTorneoEnVivo } from './llave-en-vivo-lectura'
+import { modoDeMatchPlayGuardado, type ModoDeMatchPlayGuardado } from '@/lib/draft/modos-de-match-play'
 import { copaPorIniciar, formatoRealDelTorneo, seJuegaComoCopa } from '@/golf/formats'
 import { torneoSinEmpezar } from '@/golf/tournament-status'
 import { tournamentFollowScopes, type FollowScope } from '@/golf/notifications/tournament-follow'
@@ -70,6 +73,8 @@ export interface TorneoEnVivoRow {
   tees: string | null
   hcp_calc_mode: string | null
   hcp_pct: number | null
+  /** `tournaments.bracket_mode` (con `*`; ausente sin la columna). Se lee con `modoDeMatchPlayGuardado`. */
+  bracket_mode?: unknown
   courses: { nombre: string | null; par_total: number | null; fedegolf_club_id: number | null } | null
   categories: Array<{ id: string; name: string }> | null
   tournament_groups: Array<{ id: string; name: string; sort_order?: number | null; tee_time?: string | null; ronda_libre_id: string | null; tournament_group_players: Array<{ player_id: string; jugador_ronda_id?: string | null }> | null }> | null
@@ -111,6 +116,8 @@ export interface TorneoEnVivo {
     publicaNetoCompleto: boolean
     /** What can be followed (`tournamentFollowScopes`); absent in a response built before it. */
     follow?: readonly FollowScope[]
+    /** `tournaments.bracket_mode`; null = uno contra uno de siempre. Ausente en una respuesta armada antes del PR 5a. */
+    bracket_mode?: ModoDeMatchPlayGuardado | null
   }
   players: JugadorEnVivo[]
   teams: LiveTeam[]
@@ -122,6 +129,8 @@ export interface TorneoEnVivo {
   groups: Array<{ id: string; name: string }>
   /** Match play por grupos: los matches y el marcador de la copa (LB-4). */
   copa?: CopaEnVivo
+  /** Torneo con llave (`juegaConLlave`) y la llave ya armada: sus cruces por ronda (`armarLlaveEnVivo`). */
+  llave?: LlaveEnVivo
   /**
    * Cuándo empezó a leerse este armado (ms, reloj del servidor). El navegador descarta una respuesta más vieja que la
    * que ya muestra (`esArmadoMasViejo`): el CDN puede servir un armado anterior después de uno nuevo.
@@ -170,7 +179,7 @@ function filaEnVivo(p: Player, meta: { categoryId?: string | null; categoryName?
 export async function armarTorneoEnVivo(
   supabase: Client,
   row: TorneoEnVivoRow,
-  opciones: { visorConSesion: boolean; leerIndices: LeerIndicesDePerfil; leerNombres: LeerNombresDePerfil },
+  opciones: { visorConSesion: boolean; leerIndices: LeerIndicesDePerfil; leerNombres: LeerNombresDePerfil; leerCruces: LeerCrucesDeLaLlave },
 ): Promise<TorneoEnVivo> {
   // Antes de leer nada más: todo lo que este armado lee es posterior a este instante.
   const armadoEn = Date.now()
@@ -271,6 +280,8 @@ export async function armarTorneoEnVivo(
     // Fuente única de liveness (misma que /torneo): date-aware, no solo status.
     live: torneoEnVivo(row.status, row.date_start, row.date_end, new Date()),
     puntosPropios: juegaConPuntosPropios(row),
+    // Solo si el torneo lo guardó: un torneo sin modo (todos los de antes) sale idéntico.
+    ...(modoDeMatchPlayGuardado(row.bracket_mode) ? { bracket_mode: modoDeMatchPlayGuardado(row.bracket_mode) } : {}),
   }
 
   // Equipos: scramble/foursome = score COMPARTIDO por hoyo; best_ball = mejor bola.
@@ -314,11 +325,17 @@ export async function armarTorneoEnVivo(
     ? await armarCopaDelTorneo(supabase as unknown as SupabaseClient, row, opciones.leerIndices)
     : undefined
 
+  // Llave (PR 5a): los cruces por ronda. Un error LANZA, como la copa (una llave con un match de menos mentiría).
+  const llave = await llaveDelTorneoEnVivo(supabase as unknown as SupabaseClient, row, formatoReal, {
+    leerCruces: opciones.leerCruces, leerNombres: opciones.leerNombres, leerIndices: opciones.leerIndices, conDetalle: !vista.sinNeto,
+  })
+
   return {
     tournament,
     players,
     teams,
     ...(copa ? { copa } : {}),
+    ...(llave ? { llave } : {}),
     ...(equiposNoDisponibles ? { equiposNoDisponibles } : {}),
     ...(fuera.length > 0 ? { fuera } : {}),
     categories: row.categories ?? [],

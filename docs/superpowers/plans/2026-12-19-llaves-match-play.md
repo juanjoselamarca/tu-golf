@@ -238,3 +238,11 @@ Decididas por Juanjo (20-dic):
   que exigir WHS al armarse (`motivoDeLaLlaveParaIniciar`), porque la huella no ve el índice del perfil.
 - **Huella de la tarjeta = columnas del motor.** `huella_de_la_tarjeta` lista las columnas que lee el motor del match
   (ver su cabecera); una columna nueva que lea el motor va también ahí.
+
+## Anotado en la revisión del PR 5a (22-dic, para el 5b o el PR que se indica)
+- **5b, condición para el PR 7:** con llave, el en vivo deja de armar la copa (hoy se lee cada tarjeta dos veces: copa + llave).
+- **5b, condición para el PR 7:** estado vacío para una llave sin copa (antes de iniciar no hay grupos y `LiveView.tsx` deja el cuerpo en `null`; lo fija `LiveView-componente.test.tsx`).
+- **5b:** `llave-en-vivo-lectura.ts` relee `tournament_groups` aunque `row.tournament_groups` (`en-vivo.ts`) ya trae los enlaces: pasarlos y ahorrar una ida por armado (live, neto, push).
+- **5b:** AS al último hoyo con tarjeta abierta = `por_cerrar` con `lider: null`; no pintarlo como «ganó, falta cerrar». Con tarjeta cerrada y sin decisión del comité = `sin_terminar` (D1).
+- **PR 7:** la vista previa del editor muestra matches 1v1 cuando el torneo es con llave.
+- La lectura de la llave en el en vivo va con el cliente de servicio, solo después de que `fetchTorneoEnVivoRow` (cliente del visitante, RLS «Torneos publicos») devolvió el torneo; no viaja `decidido_por` ni el id del cruce. Previo: la policy deja a cualquier `authenticated` leer la llave de cualquier torneo, borradores incluidos (evaluar restringirla).

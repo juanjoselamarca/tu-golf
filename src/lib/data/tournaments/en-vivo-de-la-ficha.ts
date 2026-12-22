@@ -6,6 +6,7 @@ import 'server-only'
 import { captureError } from '@/lib/error-tracking'
 import { indicesDePerfil } from '@/lib/data/indices-de-perfil'
 import { nombresDePerfil } from '@/lib/data/nombres-de-perfil'
+import { crucesDeLaLlaveDelTorneo } from '@/lib/data/tournaments/cruces-de-la-llave-servidor'
 import { armarTorneoEnVivo, fetchTorneoEnVivoRow, type TorneoEnVivo } from './en-vivo'
 import type { Client } from './leaderboard'
 
@@ -14,7 +15,7 @@ export async function torneoEnVivoDeLaFicha(supabase: Client, slug: string, viso
   try {
     const row = await fetchTorneoEnVivoRow(supabase, slug)
     if (!row) return null
-    return await armarTorneoEnVivo(supabase, row, { visorConSesion, leerIndices: indicesDePerfil, leerNombres: nombresDePerfil })
+    return await armarTorneoEnVivo(supabase, row, { visorConSesion, leerIndices: indicesDePerfil, leerNombres: nombresDePerfil, leerCruces: crucesDeLaLlaveDelTorneo })
   } catch (err) {
     void captureError(err, { context: 'torneo.ficha.copa-en-juego', meta: { slug } })
     return null

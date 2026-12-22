@@ -54,9 +54,9 @@ describe('simulate (factory)', () => {
     expect(r.format).toBe('foursome')
   })
 
-  // Con las llaves apagadas (`LLAVES_DE_MATCH_PLAY_VISIBLES`, 18-dic) todo Match Play se simula uno contra uno: es lo que
-  // el torneo juega. Cuando se enciendan, estos dos vuelven a esperar `match_play_bracket`.
-  it('match_play + single_elimination (llaves apagadas) → kind=match_play_1v1', () => {
+  // Todo Match Play se simula uno contra uno: el simulador de llaves (resultados al azar) se borró en el PR 5a de las
+  // llaves. La vista previa de una llave la trae el PR 7 con `llaveDeEjemplo` (armada con `armarLlave`).
+  it('match_play + single_elimination → kind=match_play_1v1', () => {
     const r = simulate(
       makeBaseConfig({
         format: 'match_play',
@@ -71,7 +71,7 @@ describe('simulate (factory)', () => {
     expect(r.kind).toBe('match_play_1v1')
   })
 
-  it('match_play + round_robin (llaves apagadas) → kind=match_play_1v1', () => {
+  it('match_play + round_robin → kind=match_play_1v1', () => {
     const r = simulate(
       makeBaseConfig({
         format: 'match_play',

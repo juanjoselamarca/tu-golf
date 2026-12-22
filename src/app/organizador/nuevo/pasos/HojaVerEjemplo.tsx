@@ -17,7 +17,6 @@ import IndividualLeaderboard from '@/app/torneo/[slug]/en-vivo/formats/Individua
 import PadreHijoEnVivo from '@/app/torneo/[slug]/en-vivo/formats/PadreHijoEnVivo'
 import CopaRyder from '@/app/torneo/[slug]/en-vivo/formats/CopaRyder'
 import MatchPlayHeadToHead from '@/app/torneo/[slug]/en-vivo/formats/MatchPlayHeadToHead'
-import MatchPlayBracket from '@/app/torneo/[slug]/en-vivo/formats/MatchPlayBracket'
 import { lineaDeLoElegido } from './variantes'
 import { tablaPropiaDelBorrador } from '@/golf/formats/tabla-stableford'
 
@@ -89,8 +88,14 @@ export function LeaderboardDeEjemplo({ config }: { config: ConfigDelEjemplo }) {
     }
     case 'uno_contra_uno':
       return <MatchPlayHeadToHead matches={matchesDeEjemplo(modo)} />
-    case 'llaves':
-      return <MatchPlayBracket matches={matchesDeEjemplo(modo)} bracketMode="single_elimination" />
+    case 'llave':
+      // Como el en vivo (`LiveView`): hasta la vista de la llave (PR 5b), la copa de siempre. El 5b pinta acá
+      // `llaveDeEjemplo()` (`datos-de-ejemplo.ts`, armada con `armarLlave`). Con las llaves apagadas no se llega acá.
+      return (
+        <div style={{ padding: 12 }}>
+          <CopaRyder copa={copaDeEjemplo(modo, null)} audiencia="player" cerrada={false} />
+        </div>
+      )
   }
 }
 

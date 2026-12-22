@@ -41,6 +41,7 @@ vi.mock('@/lib/data/tournaments/en-vivo', () => ({
 }))
 vi.mock('@/lib/data/indices-de-perfil', () => ({ indicesDePerfil: vi.fn() }))
 vi.mock('@/lib/data/nombres-de-perfil', () => ({ nombresDePerfil: vi.fn() }))
+vi.mock('@/lib/data/tournaments/cruces-de-la-llave-servidor', () => ({ crucesDeLaLlaveDelTorneo: vi.fn() }))
 vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn() }))
 // The service-role client only answers `tournament_access_of` (owner org-1, admin u-admin).
 let accessDb: FakeAccessDb = {}
@@ -67,6 +68,7 @@ vi.mock('@/lib/data/tournaments/tarjetas-que-anoto', () => ({
 
 import { armarTorneoEnVivo, fetchTorneoEnVivoRow } from '@/lib/data/tournaments/en-vivo'
 import { captureError } from '@/lib/error-tracking'
+import { crucesDeLaLlaveDelTorneo } from '@/lib/data/tournaments/cruces-de-la-llave-servidor'
 import LivePage from './page'
 import { fakeAccessDb, type FakeAccessDb } from '@/lib/data/tournaments/__fixtures__/tournament-access'
 
@@ -89,7 +91,7 @@ describe('/torneo/[slug]/en-vivo — sin sesión (LB-14)', () => {
   it('pinta el en vivo del anónimo, sin redirigir al login', async () => {
     await pintar()
     expect(screen.getByText('LIVEVIEW player anonimo')).toBeTruthy()
-    expect(vi.mocked(armarTorneoEnVivo).mock.calls.at(-1)?.[2]).toMatchObject({ visorConSesion: false })
+    expect(vi.mocked(armarTorneoEnVivo).mock.calls.at(-1)?.[2]).toMatchObject({ visorConSesion: false, leerCruces: crucesDeLaLlaveDelTorneo })
   })
 })
 

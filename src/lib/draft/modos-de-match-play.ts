@@ -18,6 +18,11 @@ export type ModoDeMatchPlay = MatchPlayConfig['bracket_mode']
 export const MODOS_DE_MATCH_PLAY_GUARDADOS = ['one_vs_one', 'single_elimination'] as const satisfies readonly ModoDeMatchPlay[]
 export type ModoDeMatchPlayGuardado = (typeof MODOS_DE_MATCH_PLAY_GUARDADOS)[number]
 
+/** `tournaments.bracket_mode` leído de la base: uno de los guardados, o null (NULL, columna ausente o un valor ajeno). */
+export function modoDeMatchPlayGuardado(valor: unknown): ModoDeMatchPlayGuardado | null {
+  return (MODOS_DE_MATCH_PLAY_GUARDADOS as readonly unknown[]).includes(valor) ? (valor as ModoDeMatchPlayGuardado) : null
+}
+
 /** Se enciende en el PR que construye las llaves (se guardan en el torneo y el en vivo las juega). */
 export const LLAVES_DE_MATCH_PLAY_VISIBLES = false
 

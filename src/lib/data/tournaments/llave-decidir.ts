@@ -20,7 +20,8 @@ import { inscritoAprobado } from '@/golf/tournament-status'
 import { adjudicacionAutomaticaEnContra, decisionAtadaALaTarjeta, decisionPorRetiro, type AdjudicacionDelCruce, type DecisionDelComite } from '@/golf/torneo/llave'
 import { juegaConLlave } from '@/lib/draft/modos-de-match-play'
 import { leerCrucesDeLaLlave, MENSAJE_TORNEO_SIN_LLAVE, type CruceGuardado } from './llave'
-import { leerTarjetasDeLosGrupos, reconciliarLaLlave, resultadoDeLaTarjeta, rpcDeLaLlave } from './llave-reconciliar'
+import { reconciliarLaLlave, resultadoDeLaTarjeta, rpcDeLaLlave } from './llave-reconciliar'
+import { leerTarjetasDeLosGrupos } from './match-del-grupo'
 
 export type PedidoDeDecidir =
   | { accion: 'adjudicar'; cruceId: string; decision: DecisionDelComite; ganador: string }

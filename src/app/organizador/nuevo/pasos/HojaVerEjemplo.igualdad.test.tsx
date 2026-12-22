@@ -11,7 +11,6 @@ vi.mock('@/app/torneo/[slug]/en-vivo/formats/IndividualLeaderboard', () => stub(
 vi.mock('@/app/torneo/[slug]/en-vivo/formats/PadreHijoEnVivo', () => stub('PadreHijoEnVivo'))
 vi.mock('@/app/torneo/[slug]/en-vivo/formats/CopaRyder', () => stub('CopaRyder'))
 vi.mock('@/app/torneo/[slug]/en-vivo/formats/MatchPlayHeadToHead', () => stub('MatchPlayHeadToHead'))
-vi.mock('@/app/torneo/[slug]/en-vivo/formats/MatchPlayBracket', () => stub('MatchPlayBracket'))
 
 import LiveView, { type LiveViewProps } from '@/app/torneo/[slug]/en-vivo/LiveView'
 import { LeaderboardDeEjemplo } from './HojaVerEjemplo'

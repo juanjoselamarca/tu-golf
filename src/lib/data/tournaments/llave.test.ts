@@ -193,8 +193,10 @@ describe('lectura y errores', () => {
 
   it('mapea las filas a cruces con su grupo', async () => {
     const fila = { ronda: 1, posicion: 0, player_a_id: 'a', player_b_id: 'b', siembra_a: 1, siembra_b: 2, ganador_player_id: null, decision: null, group_id: 'g' }
-    expect(await leerCrucesDeLaLlave(svcDeCruces({ data: [fila], error: null }), 't')).toEqual([
-      { ronda: 1, posicion: 0, a: 'a', b: 'b', siembraA: 1, siembraB: 2, ganador: null, decision: null, groupId: 'g' },
+    const decidida = { ...fila, posicion: 1, ganador_player_id: 'b', decision: 'jugado', resultado: '4&3' }
+    expect(await leerCrucesDeLaLlave(svcDeCruces({ data: [fila, decidida], error: null }), 't')).toEqual([
+      { ronda: 1, posicion: 0, a: 'a', b: 'b', siembraA: 1, siembraB: 2, ganador: null, decision: null, resultado: null, groupId: 'g' },
+      { ronda: 1, posicion: 1, a: 'a', b: 'b', siembraA: 1, siembraB: 2, ganador: 'b', decision: 'jugado', resultado: '4&3', groupId: 'g' },
     ])
   })
 
