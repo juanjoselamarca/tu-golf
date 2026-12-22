@@ -15,7 +15,7 @@ export function CopaCerrada({ copa, audiencia, slug }: { copa: CopaEnVivo | null
     <section aria-labelledby="copa-cerrada-titulo" className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8" style={{ paddingTop: '16px', paddingBottom: '24px', fontFamily: SANS }}>
       <h2
         id="copa-cerrada-titulo"
-        style={{ margin: '0 0 10px', fontSize: '13px', fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--text-2)' }}
+        style={{ margin: '0 0 10px', fontSize: '13px', fontWeight: 600, color: 'var(--text-2)' }}
       >
         {/* «Resultado final» solo con la copa definida: con matches sin terminar o sin marcador, no lo es. */}
         {copa && !copaDefinida(copa) ? 'Copa sin definir' : 'Resultado final'}

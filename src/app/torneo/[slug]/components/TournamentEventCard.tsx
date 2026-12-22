@@ -139,10 +139,8 @@ function InfoItem({ icon, label, value }: { icon: React.ReactNode; label: string
       <div>
         <div
           style={{
-            fontSize: '11px',
-            fontWeight: 600,
-            textTransform: 'uppercase',
-            letterSpacing: '0.06em',
+            fontSize: '13px',
+            fontWeight: 500,
             color: 'var(--text-3)',
             marginBottom: '2px',
           }}

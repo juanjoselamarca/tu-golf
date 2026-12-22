@@ -93,8 +93,10 @@ export function StatusChip({ label, bg, fg, tone, onDark }: { label: string; bg:
       style={{
         display: 'inline-flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap',
         padding: '5px 11px', borderRadius: '999px',
-        fontSize: '12px', fontWeight: 700, letterSpacing: '0.06em',
+        fontSize: '13px', fontWeight: 700,
         fontFamily: "var(--font-dm-sans, 'DM Sans', sans-serif)",
+        // «● EN VIVO» en mayúsculas es el diseño aprobado (v26 · 1); a 13 px con el tracking máximo de §4.
+        letterSpacing: tone === 'live' ? '0.04em' : undefined,
         textTransform: tone === 'live' ? 'uppercase' : undefined,
         background: liveDark ? 'rgba(74,222,128,0.14)' : bg,
         color: liveDark ? '#4ade80' : fg,
@@ -136,7 +138,7 @@ export function TorneoHeader(props: TorneoHeaderProps) {
         <span style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: '4px', background: 'var(--brand-gold)' }} />
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px' }}>
           <div style={{ minWidth: 0 }}>
-            <div style={{ fontSize: '11px', letterSpacing: '0.16em', textTransform: 'uppercase', color: 'var(--brand-gold)', fontWeight: 700, marginBottom: '8px' }}>
+            <div style={{ fontSize: '13px', color: 'var(--brand-gold)', fontWeight: 600, marginBottom: '8px' }}>
               Torneo en vivo
             </div>
             <h1 style={{ margin: 0, fontFamily: serif, fontSize: '25px', lineHeight: 1.14, fontWeight: 700, letterSpacing: '-0.01em', color: '#ffffff' }}>
@@ -146,7 +148,7 @@ export function TorneoHeader(props: TorneoHeaderProps) {
           {right ?? <StatusChip label={badge.label} bg={badge.bg} fg={badge.fg} tone={tone} onDark />}
         </div>
         {meta && <div style={{ marginTop: '12px', fontSize: '13px', color: 'rgba(255,255,255,0.66)' }}>{meta}</div>}
-        {note && <div style={{ marginTop: '6px', fontSize: '12px', color: 'rgba(255,255,255,0.56)' }}>{note}</div>}
+        {note && <div style={{ marginTop: '6px', fontSize: '13px', color: 'rgba(255,255,255,0.56)' }}>{note}</div>}
         {footer && <div className="flex empty:hidden" style={{ marginTop: '14px' }}>{footer(true)}</div>}
       </section>
     )
@@ -170,8 +172,8 @@ export function TorneoHeader(props: TorneoHeaderProps) {
         {right ?? <StatusChip label={badge.label} bg={badge.bg} fg={badge.fg} tone={tone} />}
       </div>
       <div style={{ height: '2px', width: '40px', background: 'var(--brand-gold)', borderRadius: '2px', margin: '14px 0 0' }} />
-      {meta && <div style={{ marginTop: '12px', fontSize: '13.5px', color: 'var(--text-2)' }}>{meta}</div>}
-      {note && <div style={{ marginTop: '6px', fontSize: '12px', color: 'var(--text-3)' }}>{note}</div>}
+      {meta && <div style={{ marginTop: '12px', fontSize: '14px', color: 'var(--text-2)' }}>{meta}</div>}
+      {note && <div style={{ marginTop: '6px', fontSize: '13px', color: 'var(--text-3)' }}>{note}</div>}
       {footer && <div className="flex empty:hidden" style={{ marginTop: '14px' }}>{footer(false)}</div>}
     </section>
   )
