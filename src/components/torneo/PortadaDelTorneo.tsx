@@ -28,6 +28,16 @@ export function PortadaDelTorneo({ url, nombre, cancha, onNoCarga }: PortadaDelT
   const [rota, setRota] = useState<string | null>(null)
   // Estable: `useDialogFocus` re-suscribe el teclado si cambia. El foco vuelve solo a la portada al cerrar.
   const cerrar = useCallback(() => setAbierta(false), [])
+  const foto = useRef<HTMLImageElement>(null)
+  const noCargo = useCallback(() => { setRota(url); setAbierta(false); onNoCarga?.() }, [url, onNoCarga])
+
+  // La ficha llega del servidor: si la imagen falló antes de hidratar, `onError` ya pasó y no se repite.
+  useEffect(() => {
+    const img = foto.current
+    if (img && img.complete && img.naturalWidth === 0) noCargo()
+    // Solo al montar o cambiar la URL: `noCargo` cambia con `onNoCarga` y no debe re-chequear.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [url])
 
   // Sin foto quedaría una caja vacía con el nombre encima y un diálogo con un ícono roto: mejor sin portada.
   if (rota === url) return null
@@ -47,7 +57,8 @@ export function PortadaDelTorneo({ url, nombre, cancha, onNoCarga }: PortadaDelT
           width={1600}
           height={900}
           loading="eager"
-          onError={() => { setRota(url); setAbierta(false); onNoCarga?.() }}
+          ref={foto}
+          onError={noCargo}
           style={fotoStyle}
         />
         <div style={degradadoStyle}>

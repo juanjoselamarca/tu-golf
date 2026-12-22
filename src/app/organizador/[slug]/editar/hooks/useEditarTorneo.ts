@@ -93,7 +93,7 @@ export function mensajeDelRechazo(status: number, message: string | undefined): 
 export const CAMPO = { nombre: 'name', fecha: 'date_start', cancha: 'rounds.0.course_id', equipos: 'equipos', puntos: 'stableford_config', foto: 'cover_image_url' } as const
 
 /** Un enlace que la ficha no pintaría (`esPortadaMostrable`) no se guarda: quedaría en la base sin verse nunca. */
-export const ERROR_ENLACE_DE_PORTADA = 'Pega un enlace que empiece con https://'
+export const ERROR_ENLACE_DE_PORTADA = 'Pega el enlace completo de la foto, sin espacios (https://…)'
 
 export function useEditarTorneo(tournament: TorneoParaEditar, courses: readonly CourseOption[]) {
   const router = useRouter()

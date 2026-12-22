@@ -24,14 +24,14 @@ export function canchaDeLaOpcion(
   return curso ? canchaDeLaFila({ nombre: curso.nombre, fedegolf_club_id: curso.fedegolfClubId ?? null }) : null
 }
 
-export const AVISO_FOTO_NO_CARGA = 'No se pudo abrir esa foto. Revisa que el enlace sea de una imagen.'
+export const AVISO_FOTO_NO_CARGA = 'No se pudo cargar la foto. Revisa el enlace o tu conexión.'
 
 export function VistaPreviaDeLaPortada({ url, nombreDelTorneo, cancha }: { url: string; nombreDelTorneo: string; cancha?: string | null }) {
   const limpia = url.trim()
   const [rota, setRota] = useState<string | null>(null)
   // La ficha tampoco la pintaría (`PortadaDelTorneo` se oculta): el organizador lo sabe ahora y no el día del torneo.
   if (rota === limpia) {
-    return <p role="alert" style={{ margin: 0, fontSize: 13, color: 'var(--error-fg)' }}>{AVISO_FOTO_NO_CARGA}</p>
+    return <p role="status" style={{ margin: 0, fontSize: 13, color: 'var(--error-fg)' }}>{AVISO_FOTO_NO_CARGA}</p>
   }
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>

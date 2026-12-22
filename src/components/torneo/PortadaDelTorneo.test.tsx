@@ -81,7 +81,21 @@ describe('VistaPreviaDeLaPortada', () => {
     expect(container.innerHTML).toBe('')
     render(<VistaPreviaDeLaPortada url="https://drive.google.com/file/d/x/view" nombreDelTorneo="Copa" />)
     fireEvent.error(document.querySelector('img[src^="https://drive"]')!)
-    expect(screen.getByRole('alert').textContent).toBe(AVISO_FOTO_NO_CARGA)
+    expect(screen.getByRole('status').textContent).toBe(AVISO_FOTO_NO_CARGA)
+  })
+
+  it('si la foto ya había fallado antes de hidratar (ficha del servidor), igual se oculta', () => {
+    const complete = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'complete')
+    const ancho = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'naturalWidth')
+    Object.defineProperty(HTMLImageElement.prototype, 'complete', { configurable: true, get: () => true })
+    Object.defineProperty(HTMLImageElement.prototype, 'naturalWidth', { configurable: true, get: () => 0 })
+    try {
+      const { container } = render(<PortadaDelTorneo url={URL_FOTO} nombre="Copa" />)
+      expect(container.innerHTML).toBe('')
+    } finally {
+      if (complete) Object.defineProperty(HTMLImageElement.prototype, 'complete', complete)
+      if (ancho) Object.defineProperty(HTMLImageElement.prototype, 'naturalWidth', ancho)
+    }
   })
 
   it('se pinta una URL http(s) o una foto de la galería, nada más', () => {
