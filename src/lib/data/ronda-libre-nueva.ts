@@ -18,6 +18,7 @@ import { esEquipoDeClub, type HandicapOrigen } from '@/golf/ronda-libre/equipos-
 import { esFormatoSkins, type ConfigSkins } from '@/golf/formats/skins'
 import { leerReglasSkins } from '@/golf/ronda-libre/skins-del-scorer'
 import { clubOficial } from '@/golf/courses/club-oficial'
+import { unoODeLista } from '@/lib/data/postgrest-embebido'
 
 export interface PerfilCreador {
   nombre: string
@@ -53,6 +54,12 @@ export interface RondaReciente {
   skins: ConfigSkins | null
 }
 
+/** La ficha de la cancha de una ronda (`courses`), embebida en la lectura. */
+export interface FichaDeLaRonda {
+  nombre: string | null
+  fedegolf_club_id: number | null
+}
+
 /** «C.G. Las Brisas De Santo Domingo» + «Sur - Norte»; `recorrido` null si el club tiene uno solo. */
 export interface CanchaDeLaRonda {
   club: string
@@ -63,7 +70,7 @@ export interface CanchaDeLaRonda {
  * La cancha de una ronda guardada, con el nombre de su ficha si la tiene (`clubOficial` con el id FedeGolf). Una ficha
  * que no es de un club federado cede al `course_name` guardado, que es lo que el jugador escribió.
  */
-export function canchaDeLaRonda(courseName: string, ficha: { nombre: string | null; fedegolf_club_id: number | null } | null): CanchaDeLaRonda {
+export function canchaDeLaRonda(courseName: string, ficha: FichaDeLaRonda | null): CanchaDeLaRonda {
   const deLaFicha = ficha?.nombre ? clubOficial(ficha.nombre, { clubIdFedegolf: ficha.fedegolf_club_id }) : null
   const club = deLaFicha?.esFederado ? deLaFicha : clubOficial(courseName)
   return { club: club.nombre, recorrido: club.recorrido }
@@ -209,7 +216,7 @@ export async function fetchRondasRecientes(
   const sinRojoHeredado = (tee: string | null) => (teeNoExisteParaElGenero(tee, genero) ? null : tee)
   return data.map(r => ({
     course_name: r.course_name,
-    cancha: canchaDeLaRonda(r.course_name, (r.ficha as unknown as { nombre: string | null; fedegolf_club_id: number | null } | null) ?? null),
+    cancha: canchaDeLaRonda(r.course_name, unoODeLista(r.ficha as FichaDeLaRonda | FichaDeLaRonda[] | null)),
     course_id: courseIdParaRepetir(r.course_id, vigentes, normalizeGender(genero)),
     tees: sinRojoHeredado(r.tees) ?? TEE_SUGERIDO_POR_DEFECTO,
     holes: r.holes,

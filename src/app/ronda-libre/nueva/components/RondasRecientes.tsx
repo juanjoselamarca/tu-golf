@@ -18,6 +18,20 @@ function fechaCorta(fecha: string): string {
  * gente) y saltar directo a revisar a los jugadores. No se muestra si el
  * usuario todavía no tiene rondas.
  */
+/**
+ * «Sur - Norte · 27 nov · Scramble Gross · 9H · 1 jugador». Cada «·» va pegado (espacio duro) al dato que sigue, y el
+ * conteo a su palabra: si la línea se parte, el corte cae antes de un «·» y nunca deja uno colgando ni «1» solo.
+ */
+function detalleDeLaRonda(r: RondaReciente): string {
+  return [
+    r.cancha.recorrido,
+    fechaCorta(r.fecha),
+    formatLabel(r.formato_juego ?? 'stroke_play', r.modo_juego),
+    `${r.holes}H`,
+    `${r.jugadores.length}\u00a0${r.jugadores.length === 1 ? 'jugador' : 'jugadores'}`,
+  ].filter(Boolean).join(' ·\u00a0')
+}
+
 export function RondasRecientes({ rondas, onRepetir }: Props) {
   if (rondas.length === 0) return null
   return (
@@ -55,7 +69,7 @@ export function RondasRecientes({ rondas, onRepetir }: Props) {
                   `formatLabel` es la fuente canónica. El mapa a mano que
                   había acá sólo conocía tres formatos, así que una ronda de
                   Best Ball reaparecía etiquetada "Stroke". */}
-              {r.cancha.recorrido ? `${r.cancha.recorrido} · ` : ''}{fechaCorta(r.fecha)} · {formatLabel(r.formato_juego ?? 'stroke_play', r.modo_juego)} · {r.holes}H · {r.jugadores.length}{'\u00a0'}{r.jugadores.length === 1 ? 'jugador' : 'jugadores'}
+              {detalleDeLaRonda(r)}
             </div>
           </div>
           {/* H18: el card entero ya es el target. Un chevron comunica la

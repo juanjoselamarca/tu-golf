@@ -7,12 +7,14 @@ vi.mock('@/lib/error-tracking', () => ({ captureError }))
 // La revalidación de la cancha (LB-21) tiene sus propias pruebas (ronda-libre-nueva.repetir-cancha.test.ts):
 // acá la base de canchas "falla" y el id queda como estaba.
 vi.mock('@/lib/data/courses', () => ({ canchaCanonica: async () => null }))
+const columnasPedidas = vi.hoisted(() => ({ actual: '' }))
 const generoDelCreador = vi.hoisted(() => ({ actual: null as string | null }))
 vi.mock('@/lib/data/perfil', () => ({ leerGeneroDelPerfil: async () => generoDelCreador.actual }))
 vi.mock('@/lib/supabase', () => {
   // Cadena de PostgREST: cada paso devuelve la misma consulta; el await entrega la respuesta.
   const consulta: Record<string, unknown> = {}
-  for (const m of ['from', 'select', 'eq', 'order', 'limit']) consulta[m] = () => consulta
+  for (const m of ['from', 'eq', 'order', 'limit']) consulta[m] = () => consulta
+  consulta.select = (columnas: string) => { columnasPedidas.actual = columnas; return consulta }
   consulta.then = (ok: (r: unknown) => unknown) => Promise.resolve(respuesta.actual).then(ok)
   return { createClient: () => consulta }
 })
@@ -106,5 +108,35 @@ describe('fetchRondasRecientes — repetir no hereda el rojo a un varón (el roj
       expect(r.jugadores[0].tees).toBe('rojo')
     }
     generoDelCreador.actual = null
+  })
+})
+
+// Rondas reales de prod guardadas solo con el recorrido: el club sale de la ficha de la cancha.
+describe('fetchRondasRecientes — el club sale de la ficha, no del nombre guardado', () => {
+  const ficha = { nombre: 'C.G. Las Brisas De Santo Domingo - Sur - Norte (DAMAS)', fedegolf_club_id: 16 }
+  const fila = (f: unknown) => ({
+    course_name: 'Sur - Norte', course_id: 'c1', ficha: f, tees: 'blanco', holes: 18, modo_juego: 'gross', fecha: '2026-11-20',
+    formato_juego: 'stroke_play', ronda_libre_jugadores: [], ronda_equipos: [],
+  })
+  const LAS_BRISAS = { club: 'C.G. Las Brisas De Santo Domingo', recorrido: 'Sur - Norte' }
+
+  it('pide la ficha embebida por la relación de course_id', async () => {
+    respuesta.actual = { data: [], error: null }
+    await fetchRondasRecientes('u1')
+    expect(columnasPedidas.actual).toContain('ficha:courses!rondas_libres_course_id_fkey(nombre, fedegolf_club_id)')
+  })
+
+  it('la ficha como objeto o como lista de uno da el mismo club', async () => {
+    for (const f of [ficha, [ficha]]) {
+      respuesta.actual = { data: [fila(f)], error: null }
+      expect((await fetchRondasRecientes('u1'))[0].cancha).toEqual(LAS_BRISAS)
+    }
+  })
+
+  it('sin ficha (cancha borrada o sin permiso): el nombre guardado', async () => {
+    for (const f of [null, []]) {
+      respuesta.actual = { data: [fila(f)], error: null }
+      expect((await fetchRondasRecientes('u1'))[0].cancha).toEqual({ club: 'Sur - Norte', recorrido: null })
+    }
   })
 })
