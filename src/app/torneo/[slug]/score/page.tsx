@@ -27,7 +27,7 @@ import { useBuscarTarjeta } from './hooks/useBuscarTarjeta'
 import { AvisoSinTarjeta } from './components/AvisoSinTarjeta'
 import { EsperandoInicio } from './components/EsperandoInicio'
 import { BotonCambiarJugador } from './components/BotonCambiarJugador'
-import { CTA_RELLENO } from '@/components/torneo/cta-aviso'
+import { CTA_RELLENO, CTA_SECUNDARIO } from '@/components/torneo/cta-aviso'
 import { AvisoSinAccesoBanner } from './components/AvisoSinAccesoBanner'
 import { useRecuperarAccesoInvitado } from './hooks/useRecuperarAccesoInvitado'
 import { useSondeoRoster, rondaSiguienteYaAbierta } from './hooks/useSondeoRoster'
@@ -383,8 +383,20 @@ export default function PlayerScoringPage() {
       </div>
 
       <div style={{ padding: '24px 16px', maxWidth: '500px', margin: '0 auto' }}>
+        {/* Sin inscritos no hay a quién elegir: un «¿Quién eres?» vacío era un callejón sin salida.
+            `!selectedPlayer` (no `!selectedId`): si el organizador sacó al jugador elegido, el roster recargado ya no lo
+            trae y sin esto no se dibujaba ningún bloque. «Actualizar» relee el roster: sin jugador elegido nada lo sondea. */}
+        {!selectedPlayer && players.length === 0 && (
+          <div role="status" style={{ padding: '20px 18px', borderRadius: '14px', background: 'rgba(196,153,42,0.10)', border: '1px solid rgba(196,153,42,0.35)', color: 'var(--text)', fontSize: '15px', lineHeight: 1.45 }}>
+            Este torneo todavía no tiene jugadores inscritos.
+            <div style={{ marginTop: '10px' }}>
+              <Link href={`/torneo/${tournament.slug}`} style={CTA_SECUNDARIO}>Ver el torneo</Link>
+              <button type="button" onClick={() => setLoadNonce(n => n + 1)} style={{ ...CTA_SECUNDARIO, marginLeft: '20px', cursor: 'pointer' }}>Actualizar</button>
+            </div>
+          </div>
+        )}
         {/* Player select */}
-        {!selectedId && (
+        {!selectedPlayer && players.length > 0 && (
           <div data-theme="dark" style={{ background: 'rgba(14,28,47,0.92)', border: '1px solid rgba(196,153,42,0.2)', borderRadius: '14px', padding: '24px', marginBottom: '24px' }}>
             <h2 style={{ fontFamily: '"Playfair Display", serif', fontSize: '18px', color: 'var(--text)', margin: '0 0 16px' }}>¿Quién eres?</h2>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
