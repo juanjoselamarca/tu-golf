@@ -198,7 +198,7 @@ describe('Padre-Hijo en vivo: correcciones de la revisión (#1088)', () => {
       expect(gwi.querySelector('[data-flecha]')).toBeNull()
       const hueco = gwi.querySelector<HTMLElement>('[data-hueco-flecha]')!
       expect(hueco.textContent).toBe('')
-      expect(hueco.style.width).toBe('10px')
+      expect(hueco.style.width).toBe('13px')
       expect(hueco.style.display).toBe('inline-block')
       expect(hueco.getAttribute('aria-hidden')).toBe('true')
     }
