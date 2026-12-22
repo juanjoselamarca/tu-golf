@@ -246,7 +246,8 @@ export function mensajeErrorDescartar(error: Pick<PostgrestError, 'code' | 'deta
  *
  * `cerrada`: el servidor dijo que esta ronda ya no se descarta, nunca más (migración 20261124120000): P0002
  * (ya no está en curso) o P0003 con `RONDA_CON_TARJETAS_GUARDADAS_DETAIL` (alguien guardó su tarjeta en su
- * historial). Los dos scorers dejan de ofrecer «Descartar ronda».
+ * historial) o `RONDA_DE_TORNEO_DETAIL` (tarjeta de un torneo, LB-38). Los dos scorers dejan de ofrecer «Descartar
+ * ronda».
  */
 export async function descartarRondaLibre(
   supabase: RpcClient,
@@ -267,6 +268,7 @@ export async function descartarRondaLibre(
     error: mensajeErrorDescartar(error),
     noExiste: error.code === RONDA_ERRCODE.NOT_FOUND,
     cerrada: error.code === RONDA_ERRCODE.FINALIZED
-      || (error.code === RONDA_ERRCODE.FORBIDDEN && error.details === RONDA_CON_TARJETAS_GUARDADAS_DETAIL),
+      || (error.code === RONDA_ERRCODE.FORBIDDEN
+        && (error.details === RONDA_CON_TARJETAS_GUARDADAS_DETAIL || error.details === RONDA_DE_TORNEO_DETAIL)),
   }
 }

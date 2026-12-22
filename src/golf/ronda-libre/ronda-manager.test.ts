@@ -72,7 +72,7 @@ describe('free round without a tournament', () => {
 
 describe('rules the base kept for the creator alone', () => {
   it('discarding the round and writing a club handicap ignore the confirmation', () => {
-    expect(puedeDescartarRonda(confirmed(), ADMIN)).toBe(false)
+    expect(puedeDescartarRonda(confirmed(), ADMIN, 'suelta')).toBe(false)
     expect(puedeEscribirHandicapDeClub(confirmed(), { anotador_user_id: null }, ADMIN)).toBe(false)
   })
 })
