@@ -19,7 +19,7 @@ BEGIN;
 -- La tarjeta que arma la app (`tarjetaDeGrupoDeTorneo`), con los valores de las tarjetas de prueba.
 CREATE FUNCTION pg_temp.tarjeta(codigo text, formato text DEFAULT 'stroke_play', holes integer DEFAULT 18) RETURNS jsonb
 LANGUAGE sql AS $$
-  SELECT jsonb_build_object('codigo', codigo, 'creador_id', 'a8144000-0000-4000-8000-000000000000', 'course_id', NULL,
+  SELECT jsonb_build_object('codigo', codigo, 'course_id', NULL,
                             'course_name', 'Cancha', 'tees', 'blanco', 'holes', holes, 'hoyo_inicio', 1,
                             'fecha', current_date, 'formato_juego', formato, 'modo_juego', 'gross', 'hcp_pct', 100,
                             'stableford_points', NULL);
@@ -177,7 +177,9 @@ BEGIN
                   WHERE g.id = (r->>'group_id')::uuid AND g.tournament_id = 'b8144000-0000-4000-8000-000000000001'
                     AND g.name = 'Grupo 7' AND g.sort_order = 8 AND rl.id = (r->>'ronda_libre_id')::uuid
                     AND rl.codigo = 'GEN001' AND rl.estado = 'en_curso' AND rl.formato_juego = 'stroke_play'
-                    AND rl.holes = 18 AND rl.modo_juego = 'gross' AND rl.hcp_pct = 100) THEN
+                    AND rl.holes = 18 AND rl.modo_juego = 'gross' AND rl.hcp_pct = 100
+                    AND rl.creador_id = 'a8144000-0000-4000-8000-000000000000'
+                    AND rl.admin_mode IS FALSE AND rl.admin_user_id IS NULL) THEN
     RAISE EXCEPTION 'FALLA: el grupo nuevo no quedó con su tarjeta en curso, al final del orden';
   END IF;
   IF EXISTS (SELECT 1 FROM public.ronda_libre_jugadores j WHERE j.ronda_id = (r->>'ronda_libre_id')::uuid)
@@ -230,10 +232,12 @@ BEGIN
   END;
 END $$;
 
--- Un grupo vacío que el inicio no armó recibe su tarjeta (conserva nombre y orden).
+-- Un grupo vacío que el inicio no armó recibe su tarjeta (conserva nombre, orden y anotador).
 DO $$
 DECLARE r jsonb;
 BEGIN
+  UPDATE public.tournament_groups SET anotador_user_id = 'a8144000-0000-4000-8000-000000000000'
+   WHERE id = 'e8144000-0000-4000-8000-000000000002';
   r := public.crear_grupo_en_juego('b8144000-0000-4000-8000-000000000001', 'e8144000-0000-4000-8000-000000000002', NULL,
                                    pg_temp.tarjeta('GEN003'));
   IF (r->>'ok')::boolean IS DISTINCT FROM true OR (r->>'group_id')::uuid <> 'e8144000-0000-4000-8000-000000000002'
@@ -241,6 +245,10 @@ BEGIN
      OR NOT EXISTS (SELECT 1 FROM public.tournament_groups g WHERE g.id = 'e8144000-0000-4000-8000-000000000002'
                      AND g.sort_order = 1 AND g.ronda_libre_id = (r->>'ronda_libre_id')::uuid) THEN
     RAISE EXCEPTION 'FALLA armar tarjeta de un grupo vacío: %', r;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.rondas_libres rl WHERE rl.id = (r->>'ronda_libre_id')::uuid
+                  AND rl.admin_mode IS TRUE AND rl.admin_user_id = 'a8144000-0000-4000-8000-000000000000') THEN
+    RAISE EXCEPTION 'FALLA: la tarjeta no nació con el anotador del grupo';
   END IF;
   RAISE NOTICE 'OK un grupo vacío sin tarjeta recibe la suya';
 END $$;
@@ -307,6 +315,21 @@ BEGIN
   RAISE NOTICE 'OK la tarjeta nueva copia el hoyo de salida y los puntos propios';
 END $$;
 
+-- Un torneo que se anota por jugador (`hole_scores`, sin tarjetas de grupo) no recibe una tarjeta de grupo.
+INSERT INTO public.tournaments (id, name, slug, organizer_id, date_start, status) VALUES
+  ('b8144000-0000-4000-8000-000000000007', 'Legacy', 'ge-legacy', 'a8144000-0000-4000-8000-000000000000', current_date, 'in_progress');
+INSERT INTO public.players (id, tournament_id, player_name, handicap_at_registration, status, pending_user_id) VALUES
+  ('c8144000-0000-4000-8000-000000000701', 'b8144000-0000-4000-8000-000000000007', 'L1', 10, 'approved', gen_random_uuid());
+INSERT INTO public.rounds (id, tournament_id, player_id) VALUES
+  ('21440000-0000-4000-8000-000000000001', 'b8144000-0000-4000-8000-000000000007', 'c8144000-0000-4000-8000-000000000701');
+INSERT INTO public.hole_scores (round_id, hole_number, par, gross_score) VALUES ('21440000-0000-4000-8000-000000000001', 1, 4, 5);
+DO $$
+DECLARE antes jsonb := pg_temp.foto();
+BEGIN
+  PERFORM pg_temp.debe_negar(public.crear_grupo_en_juego('b8144000-0000-4000-8000-000000000007', NULL, 'Grupo 1',
+                               pg_temp.tarjeta('GEN008')), 'torneo-sin-tarjetas', antes, 'crear en un torneo que se anota por jugador');
+END $$;
+
 -- Con llave armada, ni crear ni borrar.
 INSERT INTO public.tournament_bracket_matches (tournament_id, ronda, posicion) VALUES ('b8144000-0000-4000-8000-000000000005', 1, 0);
 DO $$
@@ -348,8 +371,8 @@ BEGIN
 END $$;
 
 -- Otra tabla apunta a la tarjeta sin cascada (una sesión del coach): no se borra ni el grupo ni la tarjeta.
-INSERT INTO public.taiger_sessions (id, user_id, ronda_libre_id) VALUES
-  ('71440000-0000-4000-8000-000000000001', 'a8144000-0000-4000-8000-000000000000', 'd8144000-0000-4000-8000-000000000004');
+INSERT INTO public.taiger_sessions (id, user_id, session_type, ronda_libre_id) VALUES
+  ('71440000-0000-4000-8000-000000000001', 'a8144000-0000-4000-8000-000000000000', 'post_round', 'd8144000-0000-4000-8000-000000000004');
 DO $$
 DECLARE antes jsonb := pg_temp.foto();
 BEGIN
@@ -357,6 +380,19 @@ BEGIN
                              'grupo-con-datos', antes, 'borrar con otra tabla apuntando a la tarjeta');
 END $$;
 DELETE FROM public.taiger_sessions WHERE id = '71440000-0000-4000-8000-000000000001';
+
+-- Un resultado de plan del coach apunta a la tarjeta (SET NULL chocaría con su CHECK): tampoco se borra.
+INSERT INTO public.coach_plans (id, user_id, pattern_id, hypothesis, rule, metric, target_value, observation_data) VALUES
+  ('71440000-0000-4000-8000-000000000002', 'a8144000-0000-4000-8000-000000000000', 'p', 'h', 'r', 'm', 1, '{}');
+INSERT INTO public.plan_outcomes (plan_id, user_id, played_at, metric_value, target_reached, compliance, ronda_libre_id) VALUES
+  ('71440000-0000-4000-8000-000000000002', 'a8144000-0000-4000-8000-000000000000', now(), 1, true, 'full', 'd8144000-0000-4000-8000-000000000004');
+DO $$
+DECLARE antes jsonb := pg_temp.foto();
+BEGIN
+  PERFORM pg_temp.debe_negar(public.borrar_grupo_en_juego('b8144000-0000-4000-8000-000000000001', 'e8144000-0000-4000-8000-000000000004'),
+                             'grupo-con-datos', antes, 'borrar con un resultado de plan en la tarjeta');
+END $$;
+DELETE FROM public.coach_plans WHERE id = '71440000-0000-4000-8000-000000000002';
 
 -- Vacío con tarjeta (como service_role): se van el grupo y la tarjeta. Scramble: también su equipo vacío.
 SET LOCAL ROLE service_role;

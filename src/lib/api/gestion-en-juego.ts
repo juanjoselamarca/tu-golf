@@ -59,7 +59,7 @@ export async function torneoDelOrganizador(
   if (!torneo) return { ok: false, respuesta: NextResponse.json({ error: 'Torneo no encontrado' }, { status: 404 }) }
   const denied = await denyWithoutPermission(svc, torneo, user.id, permission, {
     context: 'api.gestion-en-juego.acceso',
-    forbiddenBody: { error: 'Solo el organizador puede cambiar los inscritos' },
+    forbiddenBody: { error: 'No tienes permiso para hacer este cambio en el torneo' },
   })
   if (denied) return { ok: false, respuesta: denied }
   return { ok: true, svc, torneo, userId: user.id }

@@ -27,6 +27,7 @@ export const LARGO_MAX_NOMBRE_GRUPO = 60
 export type MotivoGrupoEnJuego =
   | 'torneo-no-en-juego'
   | 'torneo-varias-rondas'
+  | 'torneo-sin-tarjetas'
   | 'tarjeta-cerrada'
   | 'tarjeta-con-timba'
   | 'grupo-no-existe'
@@ -54,6 +55,7 @@ const MENSAJES: Record<MotivoGrupoEnJuego, (s: string) => string> = {
   'torneo-varias-rondas': () => mensajeDeMotivo('torneo-varias-rondas'),
   'tarjeta-cerrada': () => mensajeDeMotivo('tarjeta-cerrada'),
   'tarjeta-con-timba': () => mensajeDeMotivo('tarjeta-con-timba'),
+  'torneo-sin-tarjetas': (s) => `Este torneo se anota por jugador, sin tarjetas de ${s}. No se puede crear uno nuevo con el juego empezado.`,
   'grupo-no-existe': (s) => `Ese ${s} no es de este torneo.`,
   'grupo-con-tarjeta': (s) => `Ese ${s} ya tiene tarjeta.`,
   'grupo-con-jugadores': (s) => `Ese ${s} tiene jugadores. Cámbialos de ${s} o retíralos primero.`,
@@ -107,7 +109,8 @@ interface RespuestaRpc {
 /**
  * Crea un grupo con su tarjeta (vacía) con el torneo en juego. `groupId` = darle tarjeta a un grupo vacío que el
  * inicio no armó (conserva su nombre); sin `groupId`, grupo nuevo con `nombre` o el de `nombreDeGrupoNuevo`. La tarjeta
- * va a nombre del organizador del torneo, como las del inicio (`materializarGrupoDelTorneo`), la cree quien la cree.
+ * va a nombre del organizador del torneo (lo lee la RPC), como las del inicio (`materializarGrupoDelTorneo`), la cree
+ * quien la cree.
  */
 export async function crearGrupoEnJuego(
   svc: SupabaseClient,
@@ -140,7 +143,7 @@ export async function crearGrupoEnJuego(
         p_tournament_id: torneo.id,
         p_group_id: groupId,
         p_nombre: groupId ? null : nombre,
-        p_tarjeta: { codigo: nuevoCodigo(), creador_id: torneo.organizer_id, ...tarjeta },
+        p_tarjeta: { codigo: nuevoCodigo(), ...tarjeta },
       })
       if (error) {
         void captureError(error, { context: 'grupo-en-juego.crear-rpc', level: 'error', meta })

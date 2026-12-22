@@ -105,9 +105,8 @@ describe('crearGrupoEnJuego', () => {
     const [nombreRpc, args] = rpc.mock.calls[0]
     expect(nombreRpc).toBe('crear_grupo_en_juego')
     expect(args).toMatchObject({ p_tournament_id: 'T', p_group_id: null, p_nombre: 'Grupo 3' })
-    const { codigo, creador_id, ...resto } = args.p_tarjeta
+    const { codigo, ...resto } = args.p_tarjeta
     expect(codigo).toMatch(/^T[0-9A-Z]+$/)
-    expect(creador_id).toBe('org')
     expect(resto).toEqual(tarjetaDeGrupoDeTorneo(torneo(), { courseId: 'C', holeCount: 18, date: '2026-11-19' }, 0))
   })
 

@@ -31,16 +31,19 @@
 -- ── 1. Crear ─────────────────────────────────────────────────────────────────────────────────────────────────
 -- p_group_id null    → grupo nuevo llamado p_nombre (al final del orden de salida);
 -- p_group_id no null → un grupo del torneo SIN tarjeta y SIN inscritos (uno vacío que el inicio no armó) recibe su
---                      tarjeta; p_nombre tiene que ser null (conserva el suyo).
--- p_tarjeta (formato EXACTO; mal formado → RAISE), `tarjetaDeGrupoDeTorneo` más código y creador:
---   {"codigo": <text>, "creador_id": <uuid>, "course_id": <uuid|null>, "course_name": <text>, "tees": <text>,
+--                      tarjeta; p_nombre tiene que ser null (conserva el suyo). Si el grupo ya tiene anotador, la
+--                      tarjeta nace con él (`anotacionDeLaTarjeta`, src/golf/torneo/tarjeta-del-grupo.ts), como en el inicio.
+-- p_tarjeta (formato EXACTO; mal formado → RAISE), `tarjetaDeGrupoDeTorneo` más el código (el creador es el
+-- organizador del torneo, leído bajo lock: no viaja):
+--   {"codigo": <text>, "course_id": <uuid|null>, "course_name": <text>, "tees": <text>,
 --    "holes": <int>, "hoyo_inicio": <int>, "fecha": <date>, "formato_juego": <text>, "modo_juego": <text>,
 --    "hcp_pct": <int>, "stableford_points": <tabla propia | null>}   -- los puntos propios son opcionales (null = oficial)
 --   Si el torneo ya tiene tarjetas de grupo, la nueva tiene que calzar con alguna en cancha, hoyos, hoyo de salida,
 --   tees, fecha, modo, % de hándicap y puntos propios, y en formato (el mismo, o stroke play si esa es de match play): si no → `tarjeta-distinta`.
 --
 -- Devuelve {"ok": true, "group_id", "ronda_libre_id", "nombre"} o {"ok": false, "motivo"} sin escribir nada.
--- Motivos: torneo-no-en-juego, torneo-varias-rondas, grupos-de-la-llave, grupo-no-existe, grupo-con-tarjeta, grupo-con-jugadores,
+-- Motivos: torneo-no-en-juego, torneo-varias-rondas, grupos-de-la-llave, torneo-sin-tarjetas (ya anota por jugador en
+-- `hole_scores`: una tarjeta de grupo lo cambiaría de camino), grupo-no-existe, grupo-con-tarjeta, grupo-con-jugadores,
 -- nombre-repetido, tarjeta-distinta, codigo-repetido (la app reintenta con otro código).
 CREATE OR REPLACE FUNCTION public.crear_grupo_en_juego(
   p_tournament_id uuid,
@@ -56,6 +59,8 @@ AS $$
 DECLARE
   v_tstatus  text;
   v_rondas   integer;
+  v_creador  uuid;
+  v_anotador uuid;   -- el del grupo que ya existe; un grupo nuevo nace sin anotador
   v_card     uuid;
   v_grupo    uuid;
   v_nombre   text;
@@ -76,10 +81,9 @@ BEGIN
   END IF;
   IF jsonb_typeof(p_tarjeta) IS DISTINCT FROM 'object'
      OR EXISTS (SELECT 1 FROM jsonb_object_keys(p_tarjeta) k
-                 WHERE k NOT IN ('codigo', 'creador_id', 'course_id', 'course_name', 'tees', 'holes', 'hoyo_inicio',
+                 WHERE k NOT IN ('codigo', 'course_id', 'course_name', 'tees', 'holes', 'hoyo_inicio',
                                  'fecha', 'formato_juego', 'modo_juego', 'hcp_pct', 'stableford_points'))
      OR jsonb_typeof(p_tarjeta->'codigo') IS DISTINCT FROM 'string' OR btrim(p_tarjeta->>'codigo') = ''
-     OR jsonb_typeof(p_tarjeta->'creador_id') IS DISTINCT FROM 'string'
      OR jsonb_typeof(p_tarjeta->'course_id') NOT IN ('string', 'null') OR NOT (p_tarjeta ? 'course_id')
      OR jsonb_typeof(p_tarjeta->'course_name') IS DISTINCT FROM 'string'
      OR jsonb_typeof(p_tarjeta->'tees') IS DISTINCT FROM 'string'
@@ -96,7 +100,7 @@ BEGIN
   -- ── Locks 0-2: llave y torneo ─────────────────────────────────────────────────────────────────────────────
   PERFORM public.bloquear_llave(p_tournament_id);
   PERFORM pg_advisory_xact_lock(hashtextextended('grupos:' || p_tournament_id::text, 0));
-  SELECT t.status, COALESCE(t.total_rounds, 1) INTO v_tstatus, v_rondas
+  SELECT t.status, COALESCE(t.total_rounds, 1), t.organizer_id INTO v_tstatus, v_rondas, v_creador
     FROM public.tournaments t WHERE t.id = p_tournament_id FOR UPDATE;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'crear_grupo_en_juego: el torneo % no existe', p_tournament_id;
@@ -112,9 +116,17 @@ BEGIN
     RETURN jsonb_build_object('ok', false, 'motivo', 'grupos-de-la-llave');
   END IF;
 
+  -- Sin ninguna tarjeta de grupo y con golpes en `hole_scores`, el torneo se anota por jugador. La primera tarjeta de
+  -- grupo lo pasaría al otro camino (`juegaConTarjetasDeGrupo`) y esos golpes dejarían de contar.
+  IF NOT EXISTS (SELECT 1 FROM public.tournament_groups g WHERE g.tournament_id = p_tournament_id AND g.ronda_libre_id IS NOT NULL)
+     AND EXISTS (SELECT 1 FROM public.rounds r JOIN public.hole_scores h ON h.round_id = r.id
+                  WHERE r.tournament_id = p_tournament_id) THEN
+    RETURN jsonb_build_object('ok', false, 'motivo', 'torneo-sin-tarjetas');
+  END IF;
+
   -- ── El grupo ──────────────────────────────────────────────────────────────────────────────────────────────
   IF p_group_id IS NOT NULL THEN
-    SELECT g.name, g.ronda_libre_id INTO v_nombre, v_previa
+    SELECT g.name, g.ronda_libre_id, g.anotador_user_id INTO v_nombre, v_previa, v_anotador
       FROM public.tournament_groups g WHERE g.id = p_group_id AND g.tournament_id = p_tournament_id FOR UPDATE;
     IF NOT FOUND THEN
       RETURN jsonb_build_object('ok', false, 'motivo', 'grupo-no-existe');
@@ -157,11 +169,13 @@ BEGIN
   -- ── Escrituras ────────────────────────────────────────────────────────────────────────────────────────────
   BEGIN
     INSERT INTO public.rondas_libres (codigo, creador_id, course_id, course_name, tees, holes, hoyo_inicio,
-                                      fecha, estado, formato_juego, modo_juego, hcp_pct, stableford_points)
-    VALUES (btrim(p_tarjeta->>'codigo'), (p_tarjeta->>'creador_id')::uuid, (p_tarjeta->>'course_id')::uuid,
+                                      fecha, estado, formato_juego, modo_juego, hcp_pct, stableford_points,
+                                      admin_mode, admin_user_id)
+    VALUES (btrim(p_tarjeta->>'codigo'), v_creador, (p_tarjeta->>'course_id')::uuid,
             p_tarjeta->>'course_name', p_tarjeta->>'tees', (p_tarjeta->>'holes')::integer,
             (p_tarjeta->>'hoyo_inicio')::smallint, (p_tarjeta->>'fecha')::date, 'en_curso', p_tarjeta->>'formato_juego',
-            p_tarjeta->>'modo_juego', (p_tarjeta->>'hcp_pct')::smallint, v_puntos)
+            p_tarjeta->>'modo_juego', (p_tarjeta->>'hcp_pct')::smallint, v_puntos,
+            v_anotador IS NOT NULL, v_anotador)
     RETURNING id INTO v_card;
   EXCEPTION WHEN unique_violation THEN
     -- rondas_libres_codigo_key: el código aleatorio ya existe. Nada quedó escrito; la app pide otro.
@@ -199,6 +213,7 @@ $$;
 -- ── 2. Borrar ────────────────────────────────────────────────────────────────────────────────────────────────
 -- Borra un grupo del torneo en juego y su tarjeta, solo si está vacío: sin inscritos (de ningún estado, también
 -- WD/DQ y sin aprobar), sin filas en su tarjeta y sin nada jugado en ella (`tarjeta_jugada`). Un grupo sin tarjeta se borra igual.
+-- Con el grupo se van, por cascada, los avisos de quienes lo seguían (`tournament_watchers`): ya no hay qué seguir.
 -- Devuelve {"ok": true, "ronda_libre_id": <uuid|null>} o {"ok": false, "motivo"} sin escribir nada.
 -- Motivos: torneo-no-en-juego, torneo-varias-rondas, grupos-de-la-llave, grupo-no-existe, grupo-con-jugadores,
 -- tarjeta-cerrada, tarjeta-con-timba, grupo-con-golpes, grupo-con-datos (otra tabla apunta a la tarjeta).
@@ -274,7 +289,9 @@ BEGIN
     IF public.tarjeta_jugada(v_card) THEN
       RETURN jsonb_build_object('ok', false, 'motivo', 'grupo-con-golpes');
     END IF;
-    IF EXISTS (SELECT 1 FROM public.match_pairings x WHERE x.ronda_id = v_card) THEN
+    -- `plan_outcomes` suelta la tarjeta con SET NULL, que choca con su CHECK (o borra el rastro): se niega antes.
+    IF EXISTS (SELECT 1 FROM public.match_pairings x WHERE x.ronda_id = v_card)
+       OR EXISTS (SELECT 1 FROM public.plan_outcomes x WHERE x.ronda_libre_id = v_card) THEN
       RETURN jsonb_build_object('ok', false, 'motivo', 'grupo-con-datos');
     END IF;
     -- Una tarjeta compartida por dos grupos sería una corrupción: borrarla dejaría al otro sin tarjeta.
