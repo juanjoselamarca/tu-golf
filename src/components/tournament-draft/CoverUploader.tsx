@@ -12,6 +12,8 @@ export interface CoverUploaderProps {
   onChange: (url: string | null) => void
   /** Nombre del torneo: la vista previa lo pinta encima de la foto, como lo verá el jugador. */
   nombreDelTorneo: string
+  /** Cancha con el nombre de la ficha (`canchaDeLaOpcion`): sin ella la vista previa encuadra distinto. */
+  canchaDelTorneo?: string | null
 }
 
 type State =
@@ -26,7 +28,7 @@ type State =
  * Vista previa WYSIWYG: el mismo componente que la ficha (`PortadaDelTorneo`, vía `VistaPreviaDeLaPortada`),
  * con el nombre encima y el recorte 16:9, así el organizador ve exactamente lo que verá el jugador.
  */
-export function CoverUploader({ draftId, value, onChange, nombreDelTorneo }: CoverUploaderProps) {
+export function CoverUploader({ draftId, value, onChange, nombreDelTorneo, canchaDelTorneo }: CoverUploaderProps) {
   const inputRef = useRef<HTMLInputElement>(null)
   const [state, setState] = useState<State>({ kind: 'idle' })
 
@@ -81,18 +83,16 @@ export function CoverUploader({ draftId, value, onChange, nombreDelTorneo }: Cov
 
       {hasImage ? (
         <>
-          <div style={{ position: 'relative' }}>
-            <VistaPreviaDeLaPortada url={value!} nombreDelTorneo={nombreDelTorneo} />
-            {isBusy && <div style={overlayStyle}>Subiendo…</div>}
-          </div>
+          <VistaPreviaDeLaPortada url={value!} nombreDelTorneo={nombreDelTorneo} cancha={canchaDelTorneo} />
           <button
             type="button"
             onClick={() => inputRef.current?.click()}
             disabled={isBusy}
             style={changeBtnStyle}
-            aria-label="Cambiar foto de portada"
+            aria-label={isBusy ? 'Subiendo la foto de portada' : 'Cambiar foto de portada'}
           >
-            Cambiar foto
+            {/* El estado vive en el botón: un velo sobre la vista previa tapaba el nombre y el texto de ayuda. */}
+            {isBusy ? 'Subiendo…' : 'Cambiar foto'}
           </button>
         </>
       ) : (
@@ -124,19 +124,6 @@ const wrapperStyle: React.CSSProperties = {
   display: 'flex',
   flexDirection: 'column',
   gap: 8,
-}
-
-const overlayStyle: React.CSSProperties = {
-  position: 'absolute',
-  inset: 0,
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-  borderRadius: 16,
-  background: 'rgba(0,0,0,0.45)',
-  color: '#fff',
-  fontSize: 14,
-  fontWeight: 600,
 }
 
 const changeBtnStyle: React.CSSProperties = {

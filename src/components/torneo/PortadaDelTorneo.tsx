@@ -11,7 +11,8 @@
 // completo sin que el recorte de la ficha cambie (decisión de Juanjo, 22-dic: «dejarlo como hoy» + ver entera).
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { Portal, Z_OVERLAY } from '@/components/ui/Portal'
+import { useDialogFocus } from '@/hooks/useDialogFocus'
 
 export interface PortadaDelTorneoProps {
   url: string
@@ -21,17 +22,12 @@ export interface PortadaDelTorneoProps {
 
 export function PortadaDelTorneo({ url, nombre, cancha }: PortadaDelTorneoProps) {
   const [abierta, setAbierta] = useState(false)
-  const disparador = useRef<HTMLButtonElement>(null)
-  const cerrar = useCallback(() => {
-    setAbierta(false)
-    // El foco vuelve a la portada, donde estaba el jugador (WCAG 2.4.3).
-    disparador.current?.focus()
-  }, [])
+  // Estable: `useDialogFocus` re-suscribe el teclado si cambia. El foco vuelve solo a la portada al cerrar.
+  const cerrar = useCallback(() => setAbierta(false), [])
 
   return (
     <>
       <button
-        ref={disparador}
         type="button"
         onClick={() => setAbierta(true)}
         aria-label={`Ver la portada de ${nombre} completa`}
@@ -58,47 +54,46 @@ export function PortadaDelTorneo({ url, nombre, cancha }: PortadaDelTorneoProps)
           </svg>
         </span>
       </button>
-      {abierta && <PortadaCompleta url={url} nombre={nombre} onCerrar={cerrar} />}
+      <PortadaCompleta abierta={abierta} url={url} nombre={nombre} onCerrar={cerrar} />
     </>
   )
 }
 
-function PortadaCompleta({ url, nombre, onCerrar }: { url: string; nombre: string; onCerrar: () => void }) {
-  const botonCerrar = useRef<HTMLButtonElement>(null)
+function PortadaCompleta({ abierta, url, nombre, onCerrar }: { abierta: boolean; url: string; nombre: string; onCerrar: () => void }) {
+  const dialogo = useRef<HTMLDivElement>(null)
+
+  // Foco (fuente única `useDialogFocus`): entra al diálogo, Tab no se escapa, Escape cierra y al cerrar vuelve a la
+  // portada que lo abrió.
+  useDialogFocus(dialogo, abierta, onCerrar)
 
   useEffect(() => {
-    botonCerrar.current?.focus()
-    const alTeclado = (ev: KeyboardEvent) => {
-      if (ev.key === 'Escape') onCerrar()
-      // Un solo control enfocable: el foco no sale del diálogo.
-      if (ev.key === 'Tab') { ev.preventDefault(); botonCerrar.current?.focus() }
-    }
-    document.addEventListener('keydown', alTeclado)
-    const overflowAntes = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    return () => {
-      document.removeEventListener('keydown', alTeclado)
-      document.body.style.overflow = overflowAntes
-    }
-  }, [onCerrar])
+    if (!abierta) return
+    // En <html>, no en body: `hidden` en body lo vuelve contenedor de scroll y sueltan las barras sticky (BottomSheet).
+    const pagina = document.documentElement
+    const overflow = pagina.style.overflow
+    pagina.style.overflow = 'hidden'
+    return () => { pagina.style.overflow = overflow }
+  }, [abierta])
 
-  // Portal al body: un ancestro con transform dejaría el `position: fixed` atrapado en su caja.
-  return createPortal(
-    <div role="dialog" aria-modal="true" aria-label={`Portada de ${nombre}`} onClick={onCerrar} style={fondoStyle}>
-      <img src={url} alt={`Portada de ${nombre}`} style={fotoCompletaStyle} />
-      <button
-        ref={botonCerrar}
-        type="button"
-        onClick={(ev) => { ev.stopPropagation(); onCerrar() }}
-        aria-label="Cerrar"
-        style={cerrarStyle}
-      >
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" aria-hidden="true" style={{ display: 'block' }}>
-          <path d="M6 6l12 12M18 6L6 18" />
-        </svg>
-      </button>
-    </div>,
-    document.body,
+  if (!abierta) return null
+
+  // `Portal` canónico: un ancestro con transform dejaría el `position: fixed` atrapado en su caja.
+  return (
+    <Portal>
+      <div ref={dialogo} tabIndex={-1} role="dialog" aria-modal="true" aria-label={`Portada de ${nombre}`} onClick={onCerrar} style={fondoStyle}>
+        <img src={url} alt={`Portada de ${nombre}`} style={fotoCompletaStyle} />
+        <button
+          type="button"
+          onClick={(ev) => { ev.stopPropagation(); onCerrar() }}
+          aria-label="Cerrar"
+          style={cerrarStyle}
+        >
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" aria-hidden="true" style={{ display: 'block' }}>
+            <path d="M6 6l12 12M18 6L6 18" />
+          </svg>
+        </button>
+      </div>
+    </Portal>
   )
 }
 
@@ -170,12 +165,14 @@ const iconoAmpliarStyle: React.CSSProperties = {
 const fondoStyle: React.CSSProperties = {
   position: 'fixed',
   inset: 0,
-  zIndex: 1000,
+  zIndex: Z_OVERLAY,
   background: 'rgba(0,0,0,0.92)',
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'center',
-  padding: '56px 12px 12px',
+  // El área segura: en la app instalada con notch la X no queda bajo la barra de estado.
+  padding: 'calc(56px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom))',
+  outline: 'none',
   cursor: 'zoom-out',
 }
 
@@ -188,7 +185,7 @@ const fotoCompletaStyle: React.CSSProperties = {
 
 const cerrarStyle: React.CSSProperties = {
   position: 'absolute',
-  top: '8px',
+  top: 'calc(8px + env(safe-area-inset-top))',
   right: '8px',
   width: '44px',
   height: '44px',

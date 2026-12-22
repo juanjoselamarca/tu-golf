@@ -9,6 +9,7 @@ import { badgeDelTorneo } from '@/golf/tournament-status'
 import type { TorneoConFechas } from '@/golf/tournament-live-status'
 import { TournamentShareButton } from './TournamentShareButton'
 import { PortadaDelTorneo } from '@/components/torneo/PortadaDelTorneo'
+import { esPortadaMostrable } from '@/lib/eventos/galeria-de-portada'
 
 export interface TournamentHeaderProps {
   tournamentName: string
@@ -38,7 +39,7 @@ export function TournamentHeader(props: TournamentHeaderProps) {
     <div style={{ maxWidth: '1080px', margin: '0 auto', padding: '16px 16px 0' }}>
       {/* Portada: foto 16:9 con el nombre encima; al tocarla se ve entera (`PortadaDelTorneo`, fuente única
           compartida con la vista previa del organizador). */}
-      {coverImageUrl && <PortadaDelTorneo url={coverImageUrl} nombre={tournamentName} cancha={courseName} />}
+      {esPortadaMostrable(coverImageUrl) && <PortadaDelTorneo url={coverImageUrl} nombre={tournamentName} cancha={courseName} />}
 
       <TorneoHeader
         name={tournamentName}

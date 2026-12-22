@@ -3,11 +3,12 @@ import { render, screen, fireEvent, cleanup } from '@testing-library/react'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PortadaDelTorneo } from './PortadaDelTorneo'
-import { VistaPreviaDeLaPortada, esUrlDeFoto, NOMBRE_DE_EJEMPLO } from '../tournament-draft/VistaPreviaDeLaPortada'
+import { VistaPreviaDeLaPortada, NOMBRE_DE_EJEMPLO, canchaDeLaOpcion } from '../tournament-draft/VistaPreviaDeLaPortada'
+import { esPortadaMostrable, GALERIA_DE_PORTADA } from '@/lib/eventos/galeria-de-portada'
 
 const URL_FOTO = 'https://ejemplo.cl/afiche.jpg'
 
-afterEach(() => { cleanup(); document.body.style.overflow = '' })
+afterEach(() => { cleanup(); document.documentElement.style.overflow = '' })
 
 describe('PortadaDelTorneo', () => {
   it('se ve como hoy: foto recortada a 16:9 con el nombre y la cancha encima', () => {
@@ -23,17 +24,21 @@ describe('PortadaDelTorneo', () => {
   it('al tocarla se abre entera, sin recorte, y se cierra con la X devolviendo el foco', () => {
     render(<PortadaDelTorneo url={URL_FOTO} nombre="LB Ryder Cup 2026" />)
     const portada = screen.getByRole('button', { name: 'Ver la portada de LB Ryder Cup 2026 completa' })
+    portada.focus()
     fireEvent.click(portada)
     const dialogo = screen.getByRole('dialog', { name: 'Portada de LB Ryder Cup 2026' })
     const entera = dialogo.querySelector('img')!
     expect(entera.getAttribute('src')).toBe(URL_FOTO)
     expect(entera.style.objectFit).toBe('contain')
-    expect(document.body.style.overflow).toBe('hidden')
-    const cerrar = screen.getByRole('button', { name: 'Cerrar' })
-    expect(document.activeElement).toBe(cerrar)
-    fireEvent.click(cerrar)
-    expect(screen.queryByRole('dialog')).toBeNull()
+    // Bloqueo en <html> (como BottomSheet): en body soltaría las barras sticky.
+    expect(document.documentElement.style.overflow).toBe('hidden')
     expect(document.body.style.overflow).toBe('')
+    expect(document.activeElement).toBe(dialogo)
+    // Escala canónica de overlays: bajo los toasts, sobre la barra inferior.
+    expect(dialogo.style.zIndex).toBe('250')
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(document.documentElement.style.overflow).toBe('')
     expect(document.activeElement).toBe(portada)
   })
 
@@ -55,22 +60,35 @@ describe('VistaPreviaDeLaPortada', () => {
     expect(screen.getByRole('button', { name: /Ver la portada de Abierto Marchant/ })).toBeTruthy()
     rerender(<VistaPreviaDeLaPortada url={URL_FOTO} nombreDelTorneo="  " />)
     expect(container.textContent).toContain(NOMBRE_DE_EJEMPLO)
+    rerender(<VistaPreviaDeLaPortada url={URL_FOTO} nombreDelTorneo="Copa" cancha="C.G. Los Leones" />)
+    expect(container.textContent).toContain('C.G. Los Leones')
   })
 
-  it('solo una URL http(s) es una foto', () => {
-    expect(esUrlDeFoto(URL_FOTO)).toBe(true)
-    expect(esUrlDeFoto(' http://x.cl/a.png ')).toBe(true)
-    expect(esUrlDeFoto('javascript:alert(1)')).toBe(false)
-    expect(esUrlDeFoto('foto.jpg')).toBe(false)
-    expect(esUrlDeFoto('')).toBe(false)
-    expect(esUrlDeFoto(null)).toBe(false)
+  it('la cancha de la vista previa sale con el nombre de la ficha (club oficial, sin género)', () => {
+    const cursos = [{ id: 'c1', nombre: 'C.G. Los Leones - Los Leones (VARONES)' }]
+    expect(canchaDeLaOpcion(cursos, 'c1')).toBe('C.G. Los Leones')
+    expect(canchaDeLaOpcion(cursos, 'otra')).toBeNull()
+    expect(canchaDeLaOpcion(cursos, null)).toBeNull()
+  })
+
+  it('se pinta una URL http(s) o una foto de la galería, nada más', () => {
+    expect(esPortadaMostrable(URL_FOTO)).toBe(true)
+    expect(esPortadaMostrable(' http://x.cl/a.png ')).toBe(true)
+    expect(esPortadaMostrable(GALERIA_DE_PORTADA[0].src)).toBe(true)
+    expect(esPortadaMostrable('javascript:alert(1)')).toBe(false)
+    expect(esPortadaMostrable('foto.jpg')).toBe(false)
+    expect(esPortadaMostrable('')).toBe(false)
+    expect(esPortadaMostrable(null)).toBe(false)
   })
 
   // Un solo dibujo de la portada: la ficha y la vista previa usan PortadaDelTorneo, nadie la vuelve a dibujar.
-  it('la ficha y la vista previa usan PortadaDelTorneo', () => {
+  it('la ficha y la vista previa usan PortadaDelTorneo y el mismo predicado', () => {
     const src = join(__dirname, '..', '..')
     for (const archivo of ['app/torneo/[slug]/components/TournamentHeader.tsx', 'components/tournament-draft/VistaPreviaDeLaPortada.tsx']) {
       expect(readFileSync(join(src, archivo), 'utf8')).toContain('<PortadaDelTorneo')
+    }
+    for (const archivo of ['app/torneo/[slug]/components/TournamentHeader.tsx', 'app/organizador/[slug]/editar/EditTorneoForm.tsx']) {
+      expect(readFileSync(join(src, archivo), 'utf8')).toContain('esPortadaMostrable(')
     }
     const uploader = readFileSync(join(src, 'components/tournament-draft/CoverUploader.tsx'), 'utf8')
     expect(uploader).toContain('<VistaPreviaDeLaPortada')

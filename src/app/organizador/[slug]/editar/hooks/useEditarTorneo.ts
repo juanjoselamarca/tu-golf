@@ -299,7 +299,7 @@ export function useEditarTorneo(tournament: TorneoParaEditar, courses: readonly 
   return {
     config, applyChange, errores, pasosConError, paso, setPaso, format, formatos, modo, conservaNeto,
     motivoModalidadFija, motivoEquiposFijos, equipos, renombrarEquipo, equiposEditables,
-    opcionHoyos, avisoDeTeesConError, loading, guardar, canchaNombre,
+    opcionHoyos, avisoDeTeesConError, loading, guardar, canchaNombre, canchaId,
     estructuraBloqueada, motivoFormatoFijo, canchaBloqueada, motivoCanchaFija, motivoHoyosFijos, motivoTarjetas, hasScores, errorGeneral, avisoTrasGuardar,
     puntosPropios, setPuntosPropios, tablaGuardada: tablaStablefordDelTorneo(tournament),
     primeraSalidaFija, motivoPrimeraSalidaFija, muestraHcpPct, hcpPctFijo, hcpPct: ed.hcpPct, hcpPctDelFormato, hoja, confirmarHoja, cerrarHoja, avisoPorWhatsApp, guardado, sinEdicionesTrasGuardar,
