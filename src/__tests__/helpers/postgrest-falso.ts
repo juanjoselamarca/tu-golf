@@ -3,6 +3,7 @@
  * respuestas `{ data, error }` como las devuelve `postgrest-js` (la última se repite). Cuenta lecturas por tabla.
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { teesComoLosDevuelveLaBase } from '@/test/tees-por-prefijo'
 
 export type RespuestaFalsa = { data: unknown; error: { message: string; code: string } | null }
 
@@ -17,11 +18,16 @@ export const SIN_PERMISO: RespuestaFalsa = {
   data: null, error: { message: 'permission denied for table courses', code: '42501' },
 }
 
-function consulta(r: RespuestaFalsa) {
+function consulta(tabla: string, r: RespuestaFalsa) {
+  // La búsqueda de un tee por nombre (`course_tees … ilike`, sin `maybeSingle`) devuelve una lista con nombres.
+  let patron: string | undefined
+  const lista = (): RespuestaFalsa =>
+    tabla === 'course_tees' && patron !== undefined && !r.error ? { ...r, data: teesComoLosDevuelveLaBase(r.data, patron) } : r
   const q: Record<string, unknown> = {
-    select: () => q, eq: () => q, in: () => q, ilike: () => q, order: () => q, limit: () => q,
+    select: () => q, eq: () => q, in: () => q, order: () => q, limit: () => q,
+    ilike: (_col: string, p: string) => { patron = p; return q },
     maybeSingle: () => Promise.resolve(r),
-    then: (f: (v: RespuestaFalsa) => unknown, rej?: (e: unknown) => unknown) => Promise.resolve(r).then(f, rej),
+    then: (f: (v: RespuestaFalsa) => unknown, rej?: (e: unknown) => unknown) => Promise.resolve(lista()).then(f, rej),
   }
   return q
 }
@@ -36,7 +42,7 @@ export function clienteFalso(tablas: Record<string, RespuestaFalsa[]>): ClienteF
       const cola = tablas[tabla] ?? [ok(null)]
       const n = lecturas[tabla] ?? 0
       lecturas[tabla] = n + 1
-      return consulta(cola[Math.min(n, cola.length - 1)])
+      return consulta(tabla, cola[Math.min(n, cola.length - 1)])
     },
   } as unknown as ClienteFalso
 }

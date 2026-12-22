@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { grossAjustadoDeFila, grossAjustadoAlGuardar, fetchIndiceParaTope, indicesDelDia, ratingsGuardadosDeLaFila, type FilaParaAjuste } from './ajuste-whs-fila'
 import { captureError } from '@/lib/error-tracking'
+import { teesComoLosDevuelveLaBase } from '@/test/tees-por-prefijo'
 
 vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn(async () => undefined) }))
 
@@ -13,10 +14,17 @@ function fake(porTabla: Record<string, Respuesta>) {
     tablas,
     from(tabla: string) {
       tablas.push(tabla)
+      // La búsqueda de un tee por nombre (`ilike`, sin `maybeSingle`) devuelve una lista con nombres.
+      let patron: string | undefined
+      const respuesta = () => {
+        const r = { data: null as unknown, error: null, ...(porTabla[tabla] ?? {}) }
+        return patron === undefined ? r : { ...r, data: teesComoLosDevuelveLaBase(r.data, patron) }
+      }
       const proxy: Record<string, unknown> = new Proxy({}, {
         get(_t, prop) {
           if (prop === 'then') return (ok: (v: unknown) => unknown, ko?: (e: unknown) => unknown) =>
-            Promise.resolve({ data: null, error: null, ...(porTabla[tabla] ?? {}) }).then(ok, ko)
+            Promise.resolve(respuesta()).then(ok, ko)
+          if (prop === 'ilike') return (_col: string, p: string) => { patron = p; return proxy }
           return () => proxy
         },
       })
