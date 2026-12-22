@@ -386,6 +386,13 @@ describe('resolverCourseData — multi-recorrido: el rating de cada loop se norm
     expect(cd).toMatchObject({ slope: 117, courseRating: 70.2 })
   })
 
+  it('ningún loop con el nombre exacto y todos por prefijo («green - varones»): se combinan igual que antes', async () => {
+    const tees = [fila('a', 'green - varones', 120), fila('b', 'green - varones', 124)]
+    const cd = await resolverCourseData(mockLoopsYFicha(tees, FICHA_GREEN), 'rocas-padre', 'green', 18, 72, ['Azul', 'Blanca'])
+    expect(cd?.slope).toBe(122)
+    expect(cd?.courseRating).toBeCloseTo(70, 5)
+  })
+
   it('un loop con su «azul» exacto y otro solo con «azul-damas»: no se suman dos tees distintos, cae a la ficha', async () => {
     const tees = [fila('a', 'azul', 120), fila('b', 'azul-damas', 140)]
     const cd = await resolverCourseData(mockLoopsYFicha(tees, { ...FICHA_GREEN, nombre: 'azul' }), 'rocas-padre', 'azul', 18, 72, ['Azul', 'Blanca'])
