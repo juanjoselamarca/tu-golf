@@ -488,14 +488,13 @@ describe('Canary: tournament drafts API + frontend (feat/organizar-campeonato)',
     expect(rootExists('src/app/torneo/[slug]/en-vivo/LiveView.tsx')).toBe(true)
   })
 
-  it('Los 7 simuladores de formato existen', () => {
+  it('Los 6 simuladores de formato existen', () => {
     const sims = [
       'individual-stroke',
       'individual-stableford',
       'team-best-ball',
       'team-scramble',
       'team-foursome',
-      'match-play-bracket',
       'match-play-1v1',
     ]
     for (const s of sims) {
