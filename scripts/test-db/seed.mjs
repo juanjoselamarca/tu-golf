@@ -151,7 +151,8 @@ export function normalizarCuerpo(texto) {
  * seed aborta en vez de sembrar perfiles distintos a los que crea la app.
  *
  * Conviven dos mientras la migración 20261222150000_indice_del_registro (#777) va de main a prod: la base de pruebas
- * copia prod cada noche y puede tener cualquiera de las dos. Cuando prod tenga la nueva, se borra la vieja.
+ * copia prod cada noche y puede tener cualquiera de las dos. La vieja se conserva mientras el rollback de esa
+ * migración sea viable: el rollback restaura exactamente ese cuerpo.
  */
 export const VERSIONES_HANDLE_NEW_USER = [
   {
