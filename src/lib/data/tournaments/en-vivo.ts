@@ -30,7 +30,7 @@ import {
 } from './leaderboard'
 import type { FormatoJuego, ModoJuego } from '@/golf/core/rules'
 import { hoyosDeLaVuelta } from '@/golf/courses/vueltas'
-import { canchaOficial } from '@/golf/courses/club-oficial'
+import { canchaDeLaFila } from '@/golf/courses/club-oficial'
 import { parDeLaRondaDelTorneo } from '@/golf/core/course-handicap'
 import { hoyoDeSalidaEfectivo, juegaConTarjetasDeGrupo } from '@/golf/torneo/tarjeta-del-grupo'
 import { captureError } from '@/lib/error-tracking'
@@ -264,9 +264,7 @@ export async function armarTorneoEnVivo(
     total_rounds: row.total_rounds ?? 1,
     par_total: parTotal,
     // Para mostrar: el club oficial con su recorrido, sin el género (igual que la ficha).
-    course_name: row.courses?.nombre
-      ? canchaOficial(row.courses.nombre, { clubIdFedegolf: row.courses.fedegolf_club_id })
-      : undefined,
+    course_name: canchaDeLaFila(row.courses) ?? undefined,
     status: row.status,
     date_start: row.date_start ?? null,
     date_end: row.date_end ?? null,

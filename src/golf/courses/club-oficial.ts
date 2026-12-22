@@ -98,6 +98,16 @@ export function canchaOficial(courseName: string | null | undefined, opciones: O
 }
 
 /**
+ * `canchaOficial` desde la fila `courses` de un torneo (`nombre` + `fedegolf_club_id`), o `null` sin cancha. La usan la
+ * ficha, la vista previa del link y el en vivo: el mismo nombre en las tres.
+ */
+export function canchaDeLaFila(
+  courses: { nombre: string | null; fedegolf_club_id?: number | null } | null | undefined,
+): string | null {
+  return courses?.nombre ? canchaOficial(courses.nombre, { clubIdFedegolf: courses.fedegolf_club_id }) : null
+}
+
+/**
  * El club de la cancha sin el recorrido, para una cabecera angosta (el anotador de ronda libre
  * a 390 px). REGLA DE PRODUCTO (Juanjo): el nombre oficial FedeGolf, completo y nunca recortado
  * ("Club de Golf La Dehesa — Norte" → "C.G. La Dehesa"; jamás "La Dehesa"). Si el club no se

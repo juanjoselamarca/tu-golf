@@ -91,7 +91,7 @@ import { TournamentVisorCtas } from './components/TournamentVisorCtas'
 import { fetchInscripcionDelVisor, destinoDelScorer, fetchCodigoSiSeAnota, inscritoSinGrupo } from '@/lib/data/tournaments/players'
 import { inscritoAprobado, visorPuedeAnotar, torneoInscribible } from '@/golf/tournament-status'
 import { horaDeSalidaEnChile } from '@/lib/fecha-chile'
-import { canchaOficial } from '@/golf/courses/club-oficial'
+import { canchaDeLaFila } from '@/golf/courses/club-oficial'
 
 export default async function TorneoPage(props: { params: Promise<{ slug: string }> }) {
   const params = await props.params
@@ -371,9 +371,7 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
   })
   const codigoParaUnirse = admiteUnirse ? tournament.codigo ?? null : null
   // La cancha con el nombre oficial FedeGolf («C.G. Los Leones», no «Club de Golf Los Leones - Los Leones (VARONES)»).
-  const cancha = tournament.courses?.nombre
-    ? canchaOficial(tournament.courses.nombre, { clubIdFedegolf: tournament.courses.fedegolf_club_id })
-    : null
+  const cancha = canchaDeLaFila(tournament.courses)
   const showEventCard = muestraTarjetaDelEvento(piezas, isOpen, isClosed, estado, players, hayEquipos)
   const quedanEnCancha = quedaAlguienEnCancha(progresoDelEnVivo(hayEquipos ? formatoJuego : 'stroke_play', totalHoyos, players.map((p) => ({ thru: p.holes })), teamStandings))
 
