@@ -21,6 +21,9 @@ let estadoLookupError: unknown = null
 let estadoJugador = 'active'
 let tokenValido = true
 let pendienteDe = GUEST
+// Lectura del torneo: falla de la base o torneo que no existe.
+let torneoLookupError: unknown = null
+let torneoNoExiste = false
 // Grupos del torneo con tarjeta de grupo (camino ronda libre) y falla de esa lectura.
 let gruposConTarjeta: Array<{ ronda_libre_id: string }> = []
 let gruposLookupError: unknown = null
@@ -30,14 +33,23 @@ function chain(result: (sel: string) => { data: unknown; error: unknown }) {
   let sel = ''
   for (const m of ['eq', 'not', 'in', 'update', 'insert', 'limit']) obj[m] = vi.fn().mockReturnValue(obj)
   obj.select = vi.fn((s?: string) => { sel = s ?? ''; return obj })
-  obj.single = vi.fn(async () => result(sel))
+  // Como PostgREST: `.single()` sin filas es un ERROR (PGRST116); `.maybeSingle()` es null sin error.
+  obj.single = vi.fn(async () => {
+    const r = result(sel)
+    return r.data === null && !r.error ? { data: null, error: { code: 'PGRST116', message: '0 rows' } } : r
+  })
   obj.maybeSingle = vi.fn(async () => result(sel))
   obj.then = (resolve: (v: unknown) => void) => Promise.resolve(result(sel)).then(resolve)
   return obj
 }
 
 const tablas: Record<string, (sel: string) => { data: unknown; error: unknown }> = {
-  tournaments: () => ({ data: { organizer_id: ORG_A, status: 'in_progress' }, error: null }),
+  tournaments: () =>
+    torneoLookupError
+      ? { data: null, error: torneoLookupError }
+      : torneoNoExiste
+      ? { data: null, error: null }
+      : { data: { organizer_id: ORG_A, status: 'in_progress' }, error: null },
   rounds: (sel) =>
     estadoLookupError && sel.includes('players(status)')
       ? { data: null, error: estadoLookupError }
@@ -125,6 +137,8 @@ beforeEach(() => {
   estadoJugador = 'active'
   tokenValido = true
   pendienteDe = GUEST
+  torneoLookupError = null
+  torneoNoExiste = false
   gruposConTarjeta = []
   gruposLookupError = null
   accessError = null
@@ -367,6 +381,35 @@ describe('/api/game — códigos de los 403 y round_id malformado (PR #754 vuelt
     expect((await POST(req(malo))).status).toBe(400)
     expect((await POST(req(malo, invitado))).status).toBe(400)
     expect(upsertScore).not.toHaveBeenCalled()
+  })
+})
+
+// «No pude leer el torneo» no es «el torneo no existe». Con un 404 el scorer del organizador marca el hoyo
+// como rechazo de datos (esRechazoDeDatos) y ofrece descartar el golpe; con un 503 lo reintenta.
+describe('/api/game — lectura del torneo fallida', () => {
+  const caida = { code: '57014', message: 'canceling statement due to statement timeout' }
+
+  it('organizador: base caída al leer el torneo → 503 reintentable, no 404', async () => {
+    torneoLookupError = caida
+    const res = await POST(req({ ...score, tournament_id: TORNEO_A }))
+    expect(res.status).toBe(503)
+    expect((await res.json()).error).toBe('No pudimos leer el torneo. Intenta de nuevo.')
+    expect(upsertScore).not.toHaveBeenCalled()
+  })
+
+  it('invitado: base caída al leer el torneo → 503 reintentable, no 404', async () => {
+    torneoLookupError = caida
+    const res = await POST(req({ ...score, tournament_id: TORNEO_A }, { 'x-guest-id': GUEST, 'x-guest-token': 'tok' }))
+    expect(res.status).toBe(503)
+    expect(upsertScore).not.toHaveBeenCalled()
+  })
+
+  it('torneo que de verdad no existe → sigue siendo 404', async () => {
+    torneoNoExiste = true
+    const res = await POST(req({ ...score, tournament_id: TORNEO_A }))
+    expect(res.status).toBe(404)
+    const resInv = await POST(req({ ...score, tournament_id: TORNEO_A }, { 'x-guest-id': GUEST, 'x-guest-token': 'tok' }))
+    expect(resInv.status).toBe(404)
   })
 })
 
