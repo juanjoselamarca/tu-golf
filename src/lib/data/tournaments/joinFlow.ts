@@ -37,6 +37,8 @@ export interface JoinInfoCourse {
   slope_rating: number | null
   course_rating: number | null
   par_total: number | null
+  /** Club FedeGolf de la cancha (opcional: lo leen solo las pantallas que nombran el club). */
+  fedegolf_club_id?: number | null
 }
 
 export interface JoinInfoTournament {
@@ -122,7 +124,7 @@ export async function buscarSlugPorCodigo(supabase: SupabaseClient, codigo: stri
 
 /** Columnas de la ficha del torneo que ve quien se inscribe, con o sin sesión (una sola lista: antes eran dos y divergieron). */
 const COLUMNAS_FICHA =
-  'id, name, slug, format, formato_juego, modo_juego, hole_count, hoyo_inicio, status, organizer_id, hcp_calc_mode, date_start, date_end, codigo, course_name, course_id, tees, courses(nombre, ciudad, slope_rating, course_rating, par_total)'
+  'id, name, slug, format, formato_juego, modo_juego, hole_count, hoyo_inicio, status, organizer_id, hcp_calc_mode, date_start, date_end, codigo, course_name, course_id, tees, courses(nombre, ciudad, slope_rating, course_rating, par_total, fedegolf_club_id)'
 
 /**
  * La fila de la ficha con `stableford_points` (20261219120000, «puntos propios» en la fila Formato). Si la base todavía

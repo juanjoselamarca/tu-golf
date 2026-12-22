@@ -4,6 +4,7 @@ import { badgeDelTorneo, contarInscritos } from '@/golf/tournament-status'
 import { fetchTorneoParaMetadata } from '@/lib/data/tournaments/metadata'
 import { esParteDeUnEvento } from '@/lib/data/torneos-dos-formatos'
 import { inscribeElComite } from '@/golf/torneo/dos-formatos'
+import { canchaDeLaFila } from '@/golf/courses/club-oficial'
 
 export async function generateMetadata(props: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const params = await props.params
@@ -18,7 +19,8 @@ export async function generateMetadata(props: { params: Promise<{ slug: string }
   }
 
   const nJugadores = contarInscritos(torneo.players)
-  const courseName = torneo.courses?.nombre ?? ''
+  // La vista previa del link nombra la cancha igual que la ficha (club oficial, sin el género).
+  const courseName = canchaDeLaFila(torneo.courses) ?? ''
   const fecha = torneo.date_start
     ? new Date(torneo.date_start + 'T12:00:00').toLocaleDateString('es-CL', { day: 'numeric', month: 'long', year: 'numeric' })
     : ''
