@@ -1129,6 +1129,57 @@ BEGIN
     WHERE public.tournament_members.role IS DISTINCT FROM EXCLUDED.role;
 END;
 $function$;
+CREATE OR REPLACE FUNCTION public.adjudicacion_automatica_en_contra(p_decision text, p_decidido_por uuid, p_ganador uuid, p_jugador uuid)
+ RETURNS boolean
+ LANGUAGE sql
+ IMMUTABLE
+ SET search_path TO ''
+AS $function$
+  SELECT COALESCE(p_decision IN ('walkover', 'retiro') AND p_decidido_por IS NULL
+                  AND p_ganador IS NOT NULL AND p_ganador <> p_jugador, false);
+$function$;
+CREATE OR REPLACE FUNCTION public.adjudicar_con_la_tarjeta(p_match_id uuid, p_ganador uuid, p_decision text, p_resultado text, p_ronda_id uuid, p_huella text, p_por uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+DECLARE
+  v_t      uuid;
+  v_m      public.tournament_bracket_matches%ROWTYPE;
+  v_card   uuid;
+  v_estado text;
+BEGIN
+  IF p_ronda_id IS NULL OR p_ganador IS NULL OR p_huella IS NULL OR p_por IS NULL THEN
+    RAISE EXCEPTION 'adjudicar_con_la_tarjeta: falta la tarjeta, la huella, el ganador o quién decide' USING ERRCODE = '22023';
+  END IF;
+  IF p_decision IS NULL OR p_decision NOT IN ('desempate', 'jugado') THEN
+    RAISE EXCEPTION 'adjudicar_con_la_tarjeta: decisión inválida (%)', COALESCE(p_decision, 'null') USING ERRCODE = '22023';
+  END IF;
+  SELECT tournament_id INTO v_t FROM public.tournament_bracket_matches WHERE id = p_match_id;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'adjudicar_con_la_tarjeta: el cruce no existe' USING ERRCODE = 'P0002';
+  END IF;
+  PERFORM public.bloquear_llave(v_t);
+  SELECT * INTO v_m FROM public.tournament_bracket_matches WHERE id = p_match_id FOR UPDATE;
+  IF v_m.group_id IS NULL THEN
+    RAISE EXCEPTION 'adjudicar_con_la_tarjeta: el cruce no tiene tarjeta' USING ERRCODE = 'P0003';
+  END IF;
+  SELECT g.ronda_libre_id INTO v_card FROM public.tournament_groups g WHERE g.id = v_m.group_id;
+  IF v_card IS DISTINCT FROM p_ronda_id THEN
+    RAISE EXCEPTION 'adjudicar_con_la_tarjeta: la tarjeta no es la del cruce' USING ERRCODE = 'P0003';
+  END IF;
+  SELECT estado INTO v_estado FROM public.rondas_libres WHERE id = v_card FOR SHARE;
+  IF v_estado IS NULL OR v_estado = 'en_curso' THEN
+    RAISE EXCEPTION 'adjudicar_con_la_tarjeta: la tarjeta del cruce no está cerrada' USING ERRCODE = 'P0003';
+  END IF;
+  IF public.huella_de_la_tarjeta(v_card) IS DISTINCT FROM p_huella THEN
+    RAISE EXCEPTION 'adjudicar_con_la_tarjeta: la tarjeta cambió desde que se leyó' USING ERRCODE = 'P0003', DETAIL = 'huella';
+  END IF;
+  RETURN public.avanzar_llave(p_match_id, p_ganador, p_decision,
+                              CASE WHEN p_decision = 'jugado' THEN p_resultado END, p_por);
+END;
+$function$;
 CREATE OR REPLACE FUNCTION public.adjudicar_por_retiro(p_match_id uuid, p_retirado uuid)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -1184,57 +1235,6 @@ BEGIN
   v_res := public.avanzar_llave(p_match_id, v_rival, v_decision, NULL, NULL);
   RETURN v_res || jsonb_build_object('adjudicado', true, 'decision', v_decision, 'motivo', NULL);
 END;
-$function$;
-CREATE OR REPLACE FUNCTION public.adjudicar_con_la_tarjeta(p_match_id uuid, p_ganador uuid, p_decision text, p_resultado text, p_ronda_id uuid, p_huella text, p_por uuid)
- RETURNS jsonb
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO ''
-AS $function$
-DECLARE
-  v_t      uuid;
-  v_m      public.tournament_bracket_matches%ROWTYPE;
-  v_card   uuid;
-  v_estado text;
-BEGIN
-  IF p_ronda_id IS NULL OR p_ganador IS NULL OR p_huella IS NULL OR p_por IS NULL THEN
-    RAISE EXCEPTION 'adjudicar_con_la_tarjeta: falta la tarjeta, la huella, el ganador o quién decide' USING ERRCODE = '22023';
-  END IF;
-  IF p_decision IS NULL OR p_decision NOT IN ('desempate', 'jugado') THEN
-    RAISE EXCEPTION 'adjudicar_con_la_tarjeta: decisión inválida (%)', COALESCE(p_decision, 'null') USING ERRCODE = '22023';
-  END IF;
-  SELECT tournament_id INTO v_t FROM public.tournament_bracket_matches WHERE id = p_match_id;
-  IF NOT FOUND THEN
-    RAISE EXCEPTION 'adjudicar_con_la_tarjeta: el cruce no existe' USING ERRCODE = 'P0002';
-  END IF;
-  PERFORM public.bloquear_llave(v_t);
-  SELECT * INTO v_m FROM public.tournament_bracket_matches WHERE id = p_match_id FOR UPDATE;
-  IF v_m.group_id IS NULL THEN
-    RAISE EXCEPTION 'adjudicar_con_la_tarjeta: el cruce no tiene tarjeta' USING ERRCODE = 'P0003';
-  END IF;
-  SELECT g.ronda_libre_id INTO v_card FROM public.tournament_groups g WHERE g.id = v_m.group_id;
-  IF v_card IS DISTINCT FROM p_ronda_id THEN
-    RAISE EXCEPTION 'adjudicar_con_la_tarjeta: la tarjeta no es la del cruce' USING ERRCODE = 'P0003';
-  END IF;
-  SELECT estado INTO v_estado FROM public.rondas_libres WHERE id = v_card FOR SHARE;
-  IF v_estado IS NULL OR v_estado = 'en_curso' THEN
-    RAISE EXCEPTION 'adjudicar_con_la_tarjeta: la tarjeta del cruce no está cerrada' USING ERRCODE = 'P0003';
-  END IF;
-  IF public.huella_de_la_tarjeta(v_card) IS DISTINCT FROM p_huella THEN
-    RAISE EXCEPTION 'adjudicar_con_la_tarjeta: la tarjeta cambió desde que se leyó' USING ERRCODE = 'P0003', DETAIL = 'huella';
-  END IF;
-  RETURN public.avanzar_llave(p_match_id, p_ganador, p_decision,
-                              CASE WHEN p_decision = 'jugado' THEN p_resultado END, p_por);
-END;
-$function$;
-CREATE OR REPLACE FUNCTION public.adjudicacion_automatica_en_contra(p_decision text, p_decidido_por uuid, p_ganador uuid, p_jugador uuid)
- RETURNS boolean
- LANGUAGE sql
- IMMUTABLE
- SET search_path TO ''
-AS $function$
-  SELECT COALESCE(p_decision IN ('walkover', 'retiro') AND p_decidido_por IS NULL
-                  AND p_ganador IS NOT NULL AND p_ganador <> p_jugador, false);
 $function$;
 CREATE OR REPLACE FUNCTION public.aprobar_en_juego_guard()
  RETURNS trigger
@@ -2853,7 +2853,7 @@ BEGIN
     RAISE EXCEPTION 'deshacer_adjudicacion_por_retiro: el jugador no juega este cruce' USING ERRCODE = '22023';
   END IF;
   IF NOT public.adjudicacion_automatica_en_contra(v_m.decision, v_m.decidido_por, v_m.ganador_player_id, p_jugador) THEN
-    -- Lo decidió el comité («comite»: no se toca) o no lo perdió por un retiro automático («sin-adjudicacion»).
+    -- «comite»: un walkover/retiro en su contra que adjudicó el comité (no se toca). «sin-adjudicacion»: cualquier otro.
     RETURN jsonb_build_object('cambio', false, 'grupo_descartado', NULL,
                               'motivo', CASE WHEN v_m.decidido_por IS NOT NULL AND v_m.decision IN ('walkover', 'retiro')
                                                  AND v_m.ganador_player_id IS DISTINCT FROM p_jugador
@@ -2935,6 +2935,52 @@ BEGIN
      SET ganador_player_id = NULL, decision = NULL, resultado = NULL, decidido_at = NULL, decidido_por = NULL
    WHERE id = p_match_id;
   RETURN jsonb_build_object('grupo_liberado', v_grupo, 'cambio', true);
+END;
+$function$;
+CREATE OR REPLACE FUNCTION public.deshacer_decision_del_cruce(p_match_id uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+DECLARE
+  v_t     uuid;
+  v_res   jsonb;
+  v_grupo uuid;
+  v_card  uuid;
+BEGIN
+  SELECT tournament_id INTO v_t FROM public.tournament_bracket_matches WHERE id = p_match_id;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'deshacer_decision_del_cruce: el cruce no existe' USING ERRCODE = 'P0002';
+  END IF;
+  PERFORM public.bloquear_llave(v_t);
+  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('grupos:' || v_t::text, 0));
+
+  BEGIN
+    v_res := public.deshacer_avance_llave(p_match_id);
+    v_grupo := NULLIF(v_res->>'grupo_liberado', '')::uuid;
+    IF v_grupo IS NOT NULL THEN
+      SELECT ronda_libre_id INTO v_card FROM public.tournament_groups WHERE id = v_grupo FOR UPDATE;
+      -- `deshacer_avance_llave` ya lo comprobó bajo este mismo candado; se repite junto al borrado para que esta
+      -- función no dependa de cómo lo haga la otra: una tarjeta con juego nunca se borra.
+      IF v_card IS NOT NULL THEN
+        PERFORM 1 FROM public.rondas_libres WHERE id = v_card FOR UPDATE;
+        IF public.tarjeta_jugada(v_card) THEN
+          RAISE EXCEPTION 'deshacer_decision_del_cruce: la tarjeta del cruce siguiente tiene juego' USING ERRCODE = 'P0003';
+        END IF;
+      END IF;
+      UPDATE public.tournament_group_players SET jugador_ronda_id = NULL WHERE group_id = v_grupo;
+      UPDATE public.tournament_groups SET ronda_libre_id = NULL WHERE id = v_grupo;
+      IF v_card IS NOT NULL THEN
+        DELETE FROM public.rondas_libres WHERE id = v_card;
+      END IF;
+      DELETE FROM public.tournament_group_players WHERE group_id = v_grupo;
+      DELETE FROM public.tournament_groups WHERE id = v_grupo;
+    END IF;
+  EXCEPTION WHEN foreign_key_violation THEN
+    RETURN jsonb_build_object('cambio', false, 'grupo_descartado', NULL, 'motivo', 'con-datos');
+  END;
+  RETURN jsonb_build_object('cambio', COALESCE((v_res->>'cambio')::boolean, false), 'grupo_descartado', v_grupo, 'motivo', NULL);
 END;
 $function$;
 CREATE OR REPLACE FUNCTION public.deshacer_retiro(p_tournament_id uuid, p_player_ids uuid[], p_tope_equipo integer DEFAULT NULL::integer)
@@ -3098,52 +3144,6 @@ CREATE OR REPLACE FUNCTION public.deshacer_tarjeta_del_cruce(p_group_id uuid, p_
  SET search_path TO ''
 AS $function$
   SELECT public.soltar_tarjeta_del_cruce(p_group_id, p_ronda_id, true);
-$function$;
-CREATE OR REPLACE FUNCTION public.deshacer_decision_del_cruce(p_match_id uuid)
- RETURNS jsonb
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO ''
-AS $function$
-DECLARE
-  v_t     uuid;
-  v_res   jsonb;
-  v_grupo uuid;
-  v_card  uuid;
-BEGIN
-  SELECT tournament_id INTO v_t FROM public.tournament_bracket_matches WHERE id = p_match_id;
-  IF NOT FOUND THEN
-    RAISE EXCEPTION 'deshacer_decision_del_cruce: el cruce no existe' USING ERRCODE = 'P0002';
-  END IF;
-  PERFORM public.bloquear_llave(v_t);
-  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('grupos:' || v_t::text, 0));
-
-  BEGIN
-    v_res := public.deshacer_avance_llave(p_match_id);
-    v_grupo := NULLIF(v_res->>'grupo_liberado', '')::uuid;
-    IF v_grupo IS NOT NULL THEN
-      SELECT ronda_libre_id INTO v_card FROM public.tournament_groups WHERE id = v_grupo FOR UPDATE;
-      -- `deshacer_avance_llave` ya lo comprobó bajo este mismo candado; se repite junto al borrado para que esta
-      -- función no dependa de cómo lo haga la otra: una tarjeta con juego nunca se borra.
-      IF v_card IS NOT NULL THEN
-        PERFORM 1 FROM public.rondas_libres WHERE id = v_card FOR UPDATE;
-        IF public.tarjeta_jugada(v_card) THEN
-          RAISE EXCEPTION 'deshacer_decision_del_cruce: la tarjeta del cruce siguiente tiene juego' USING ERRCODE = 'P0003';
-        END IF;
-      END IF;
-      UPDATE public.tournament_group_players SET jugador_ronda_id = NULL WHERE group_id = v_grupo;
-      UPDATE public.tournament_groups SET ronda_libre_id = NULL WHERE id = v_grupo;
-      IF v_card IS NOT NULL THEN
-        DELETE FROM public.rondas_libres WHERE id = v_card;
-      END IF;
-      DELETE FROM public.tournament_group_players WHERE group_id = v_grupo;
-      DELETE FROM public.tournament_groups WHERE id = v_grupo;
-    END IF;
-  EXCEPTION WHEN foreign_key_violation THEN
-    RETURN jsonb_build_object('cambio', false, 'grupo_descartado', NULL, 'motivo', 'con-datos');
-  END;
-  RETURN jsonb_build_object('cambio', COALESCE((v_res->>'cambio')::boolean, false), 'grupo_descartado', v_grupo, 'motivo', NULL);
-END;
 $function$;
 CREATE OR REPLACE FUNCTION public.editar_handicap_inscrito(p_player_id uuid, p_esperado numeric, p_valor numeric, p_tocar_tarjeta boolean, p_handicap_tarjeta numeric, p_base jsonb, p_equipos jsonb)
  RETURNS jsonb
@@ -5229,6 +5229,56 @@ AS $function$
       AND public.ronda_libre_equipo_falta_handicap(rl.modo_juego, re.handicap_origen, re.handicap_equipo)
   );
 $function$;
+CREATE OR REPLACE FUNCTION public.ronda_libre_jugadores_scores_por_la_tabla()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
+DECLARE
+  v_cambios jsonb;
+  v_estado text;
+BEGIN
+  IF current_user NOT IN ('anon', 'authenticated') THEN
+    RETURN NEW;
+  END IF;
+
+  -- Mover una tarjeta de ronda solo lo hace colocar_inscrito_en_grupo (SECURITY DEFINER), nunca la tabla.
+  IF TG_OP = 'UPDATE' AND NEW.ronda_id IS DISTINCT FROM OLD.ronda_id THEN
+    RAISE EXCEPTION 'RONDA_FORBIDDEN' USING ERRCODE = 'P0003', DETAIL = 'ronda_id no cambia por la tabla';
+  END IF;
+
+  IF NEW.scores IS NOT NULL AND jsonb_typeof(NEW.scores) <> 'object' THEN
+    RAISE EXCEPTION 'INVALID_DELTA' USING ERRCODE = 'P0004';
+  END IF;
+
+  IF TG_OP = 'INSERT' THEN
+    PERFORM public.validate_score_delta(NEW.scores);
+    IF COALESCE(NEW.scores, '{}'::jsonb) = '{}'::jsonb THEN
+      RETURN NEW;
+    END IF;
+  ELSIF NEW.scores IS NOT DISTINCT FROM OLD.scores THEN
+    RETURN NEW;
+  END IF;
+
+  -- Mismo predicado y mismo bloqueo que upsert_ronda_libre_scores: con estado NULL tampoco se escribe.
+  SELECT rl.estado INTO v_estado FROM public.rondas_libres rl WHERE rl.id = NEW.ronda_id FOR SHARE;
+  IF v_estado IS DISTINCT FROM 'en_curso' THEN
+    RAISE EXCEPTION 'RONDA_FINALIZED' USING ERRCODE = 'P0002';
+  END IF;
+
+  IF TG_OP = 'INSERT' THEN
+    RETURN NEW;
+  END IF;
+
+  SELECT COALESCE(jsonb_object_agg(n.key, n.value), '{}'::jsonb)
+    INTO v_cambios
+    FROM jsonb_each(COALESCE(NEW.scores, '{}'::jsonb)) n
+   WHERE (COALESCE(OLD.scores, '{}'::jsonb) -> n.key) IS DISTINCT FROM n.value;
+  PERFORM public.validate_score_delta(v_cambios);
+
+  RETURN NEW;
+END;
+$function$;
 CREATE OR REPLACE FUNCTION public.ronda_libre_tarjeta_completa(p_scores jsonb, p_holes integer)
  RETURNS boolean
  LANGUAGE sql
@@ -5510,19 +5560,6 @@ AS $function$
     OR EXISTS (SELECT 1 FROM public.ronda_libre_puntitos p WHERE p.ronda_id = p_ronda_id)
     OR EXISTS (SELECT 1 FROM public.ronda_libre_retiros r WHERE r.ronda_id = p_ronda_id);
 $function$;
-CREATE OR REPLACE FUNCTION public.tarjeta_jugada(p_ronda_id uuid)
- RETURNS boolean
- LANGUAGE sql
- STABLE
- SET search_path TO ''
-AS $function$
-  SELECT public.skins_ronda_empezada(p_ronda_id)
-      OR EXISTS (SELECT 1 FROM public.ronda_equipos re
-                  WHERE re.ronda_id = p_ronda_id
-                    AND (public.tarjeta_tiene_anotaciones(re.scores) OR COALESCE(re.drives, '{}'::jsonb) <> '{}'::jsonb))
-      OR EXISTS (SELECT 1 FROM public.ronda_libre_golpes_tardios t WHERE t.ronda_id = p_ronda_id)
-      OR EXISTS (SELECT 1 FROM public.ronda_libre_juego_orden o WHERE o.ronda_id = p_ronda_id);
-$function$;
 CREATE OR REPLACE FUNCTION public.soltar_tarjeta_del_cruce(p_group_id uuid, p_ronda_id uuid, p_solo_incompleta boolean)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -5578,6 +5615,19 @@ BEGIN
   END;
   RETURN jsonb_build_object('deshecho', true, 'motivo', null);
 END;
+$function$;
+CREATE OR REPLACE FUNCTION public.tarjeta_jugada(p_ronda_id uuid)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE
+ SET search_path TO ''
+AS $function$
+  SELECT public.skins_ronda_empezada(p_ronda_id)
+      OR EXISTS (SELECT 1 FROM public.ronda_equipos re
+                  WHERE re.ronda_id = p_ronda_id
+                    AND (public.tarjeta_tiene_anotaciones(re.scores) OR COALESCE(re.drives, '{}'::jsonb) <> '{}'::jsonb))
+      OR EXISTS (SELECT 1 FROM public.ronda_libre_golpes_tardios t WHERE t.ronda_id = p_ronda_id)
+      OR EXISTS (SELECT 1 FROM public.ronda_libre_juego_orden o WHERE o.ronda_id = p_ronda_id);
 $function$;
 CREATE OR REPLACE FUNCTION public.tarjeta_tiene_anotaciones(p_scores jsonb)
  RETURNS boolean
@@ -6918,6 +6968,7 @@ CREATE TRIGGER ronda_equipos_handicap_de_club_solo_por_rpc BEFORE UPDATE OF hand
 CREATE TRIGGER ronda_equipos_scores_de_su_anotador BEFORE UPDATE OF scores ON public.ronda_equipos FOR EACH ROW EXECUTE FUNCTION public.ronda_equipos_scores_de_su_anotador();
 CREATE TRIGGER ronda_equipos_terminado_guard BEFORE INSERT OR UPDATE OF terminado_at, scores ON public.ronda_equipos FOR EACH ROW EXECUTE FUNCTION public.ronda_equipos_terminado_guard();
 CREATE TRIGGER update_ronda_equipos_updated_at BEFORE UPDATE ON public.ronda_equipos FOR EACH ROW EXECUTE FUNCTION public.update_updated_at();
+CREATE TRIGGER ronda_libre_jugadores_scores_por_la_tabla BEFORE INSERT OR UPDATE OF scores, ronda_id ON public.ronda_libre_jugadores FOR EACH ROW EXECUTE FUNCTION public.ronda_libre_jugadores_scores_por_la_tabla();
 CREATE TRIGGER skins_congelado_tras_el_primer_golpe BEFORE INSERT OR DELETE OR UPDATE OF id, handicap, tees, ronda_id, scores, fuera_del_hoyo ON public.ronda_libre_jugadores FOR EACH ROW EXECUTE FUNCTION public.skins_congelado_jugador();
 CREATE TRIGGER update_ronda_libre_jugadores_updated_at BEFORE UPDATE ON public.ronda_libre_jugadores FOR EACH ROW EXECUTE FUNCTION public.update_updated_at();
 CREATE TRIGGER rondas_libres_anotador_solo_por_rpc BEFORE UPDATE OF admin_mode, admin_user_id, anotador_turno, anotadores_previos ON public.rondas_libres FOR EACH ROW EXECUTE FUNCTION public.rondas_libres_anotador_solo_por_rpc();
@@ -7417,6 +7468,7 @@ revoke all on function public.ronda_equipos_scores_de_su_anotador() from public,
 revoke all on function public.ronda_equipos_terminado_guard() from public, anon, authenticated, service_role, postgres;
 revoke all on function public.ronda_libre_equipo_falta_handicap(text,text,numeric) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.ronda_libre_falta_handicap_de_club(uuid) from public, anon, authenticated, service_role, postgres;
+revoke all on function public.ronda_libre_jugadores_scores_por_la_tabla() from public, anon, authenticated, service_role, postgres;
 revoke all on function public.ronda_libre_tarjeta_completa(jsonb,integer) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.ronda_libre_tarjeta_tiene_golpes(jsonb,jsonb) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.ronda_libre_tiene_golpes(uuid) from public, anon, authenticated, service_role, postgres;
@@ -7927,6 +7979,7 @@ grant EXECUTE on function public.ronda_libre_equipo_falta_handicap(text,text,num
 grant EXECUTE on function public.ronda_libre_equipo_falta_handicap(text,text,numeric) to service_role;
 grant EXECUTE on function public.ronda_libre_falta_handicap_de_club(uuid) to postgres;
 grant EXECUTE on function public.ronda_libre_falta_handicap_de_club(uuid) to service_role;
+grant EXECUTE on function public.ronda_libre_jugadores_scores_por_la_tabla() to postgres;
 grant EXECUTE on function public.ronda_libre_tarjeta_completa(jsonb,integer) to postgres;
 grant EXECUTE on function public.ronda_libre_tarjeta_completa(jsonb,integer) to service_role;
 grant EXECUTE on function public.ronda_libre_tarjeta_tiene_golpes(jsonb,jsonb) to postgres;
