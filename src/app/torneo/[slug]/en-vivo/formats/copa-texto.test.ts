@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import type { CopaEnVivo, HoyoDelMatchEnVivo, MatchEnVivo } from '@/lib/data/tournaments/copa'
+import type { CopaEnVivo, MatchEnVivo } from '@/lib/data/tournaments/copa'
+import type { HoyoDelMatchEnVivo } from '@/lib/data/tournaments/match-en-vivo'
 import {
   avisoDelMatch, columnaDelMatch, etiquetaDelMatch, hoyosDelDuelo, textoSinMarcador, textosSinMarcador, lineasDeLaCopaParaCompartir, marcadorDeLaCopaConNombres, marcadorConNombre, apellidosDelMatch, inicialesDelMatch, orientarMatch, puntosDeCopa,
   titularDeLaCopa, titularDelMarcadorDeLaCopa, titularDelMatch, copaDefinida, avisoDeLaCopaAlOrganizador, textoDePuntosDeLaCopa, valorDelMatchEnFila, multiplicadorDelMatch, quienVaArribaEnLaFila,

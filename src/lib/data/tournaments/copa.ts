@@ -20,8 +20,8 @@ import {
   calcularCopaMatchPlay, marcadorDelMatch, puntosDeMatchDeCopa, VALOR_DE_MATCH_POR_DEFECTO,
   type EstadoMatchDeCopa, type LadoDeCopa, type MarcadorDeCopa, type MatchDeCopa,
 } from '@/golf/formats/copa-match-play'
-import type { HoleResult, MatchHoleDetail } from '@/golf/formats/match-play'
-import { leerMatchDelGrupo, type JugadorDelMatchDelGrupo } from '@/lib/data/tournaments/match-del-grupo'
+import { leerMatchDelGrupo, playerDeFilaDelGrupo, type JugadorDelMatchDelGrupo } from '@/lib/data/tournaments/match-del-grupo'
+import { hoyosDelMatchEnVivo, type HoyoDelMatchEnVivo } from '@/lib/data/tournaments/match-en-vivo'
 import type { LeerIndicesDePerfil } from '@/lib/data/indices-de-perfil-lectura'
 import { leerValoresDeLaCopa } from '@/lib/data/tournaments/valor-en-copa'
 import { esCapitanDeSuEquipo, leerCapitanesDeLaCopa } from '@/lib/data/tournaments/capitanes-de-copa'
@@ -33,37 +33,6 @@ import { captureError } from '@/lib/error-tracking'
 import { torneoPorJugarOEnJuego } from '@/golf/tournament-live-status'
 
 export interface LadoDeLaCopa { id: string; nombre: string }
-
-export interface HoyoDelMatchEnVivo {
-  numero: number
-  par: number
-  /** Golpes brutos; null = sin anotar o concedido (lo dice `resultado`). */
-  golpesA: number | null
-  golpesB: number | null
-  /** Golpes de ventaja que recibe cada uno en el hoyo (los del motor, LB-2). */
-  recibeA: number
-  recibeB: number
-  resultado: HoleResult
-  /** Estado del match tras el hoyo: + = A arriba, − = B arriba. */
-  estado: number
-  /** El match ya estaba decidido antes de este hoyo (no se jugó). */
-  trasElCierre: boolean
-}
-
-/** Los hoyos del motor (`calcularMatchPlay`) en la forma del en vivo: los golpes recibidos van tal cual (pueden ser 2). */
-export function hoyosDelMatchEnVivo(holes: readonly MatchHoleDetail[]): HoyoDelMatchEnVivo[] {
-  return holes.map((h) => ({
-    numero: h.numero,
-    par: h.par,
-    golpesA: h.grossA,
-    golpesB: h.grossB,
-    recibeA: h.strokesA,
-    recibeB: h.strokesB,
-    resultado: h.result,
-    estado: h.matchState,
-    trasElCierre: h.afterMatchEnd,
-  }))
-}
 
 export interface JugadorDelMatch {
   nombre: string
@@ -255,13 +224,12 @@ export async function armarCopaDelTorneo(
   const ladoDeCategoria = (cat: string | null | undefined): LadoDeCopa | null =>
     !lados || !cat ? null : cat === lados.A.id ? 'A' : cat === lados.B.id ? 'B' : null
 
-  // Cada match con la fuente única de copa y llave (`leerMatchDelGrupo`). La copa no es una llave: sin cruce.
+  // Cada match con la fuente única de copa y llave (`leerMatchDelGrupo`).
   const cargados = await Promise.all(grupos.map(async (g) => {
     // El código abre la tarjeta: se usa para leerla y NO viaja en la copa (la ve también el visor sin sesión).
     const codigo = codigoDe.get(g.ronda_libre_id as string) ?? null
     if (!codigo) throw new Error(`copa: la tarjeta del grupo ${g.id} no tiene código`)
-    const playerDeFila = new Map((g.tournament_group_players ?? []).flatMap((p) => (p.jugador_ronda_id ? [[p.jugador_ronda_id, p.player_id] as const] : [])))
-    const match = await leerMatchDelGrupo(supabase, { codigo, playerDeFila }, leerIndices).catch((e: unknown) => {
+    const match = await leerMatchDelGrupo(supabase, { codigo, playerDeFila: playerDeFilaDelGrupo(g) }, leerIndices).catch((e: unknown) => {
       throw new Error(`copa: ${e instanceof Error ? e.message : String(e)}`)
     })
     return { g, match }

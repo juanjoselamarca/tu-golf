@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CopaEnVivo } from '@/lib/data/tournaments/copa'
-import { hoyosDelMatchEnVivo } from '@/lib/data/tournaments/copa'
+import { hoyosDelMatchEnVivo } from '@/lib/data/tournaments/match-en-vivo'
 import { matchDeLaRonda } from '@/golf/ronda-libre/match-de-la-ronda'
 import { BASE, conValor, copaCon, LADOS, match, r1, r1f, r2, r2b, r3, r4, r4f, r5, r6, r7 } from './__fixtures__/copa-del-mockup'
 import {

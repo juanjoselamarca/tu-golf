@@ -7,16 +7,14 @@
 //    (`tournament_group_players.jugador_ronda_id`) si la fila está enlazada;
 //  - el resultado con la cadena de la copa: `cargarRondaLibreEnVivo` → `buildMatchResult` (`calcularMatchPlay` con la
 //    tabla de SI del match y el course handicap que puntúa);
-//  - si la tarjeta está cerrada (`esRondaCerrada`);
-//  - si el grupo es un cruce de la llave decidido por el comité (walkover, retiro o desempate), esa adjudicación, que
-//    MANDA sobre los golpes (como `adjudicado` en `copa-match-play.ts`): el match queda 'cerrado' con ese ganador.
+//  - si la tarjeta está cerrada (`esRondaCerrada`).
+// Lo que dicen los GOLPES: un cruce de la llave ya decidido (también por el comité) no se lee de su tarjeta.
 //
 // No calcula golf: lee el motor y lo ordena. Un error al leer la tarjeta LANZA (nunca un match inventado).
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { MatchResult } from '@/golf/formats/match-play'
 import { estadoDelMatch, type EstadoMatchDeCopa } from '@/golf/formats/copa-match-play'
-import { DECISIONES_DEL_COMITE, type DecisionDelComite } from '@/golf/torneo/llave'
 import { parDelMatch } from '@/golf/ronda-libre/formato-tarjeta-de-grupo'
 import { esRondaCerrada } from '@/golf/ronda-libre/estado-ronda'
 import { buildMatchResult } from '@/lib/ronda/match'
@@ -26,12 +24,6 @@ import type { LoadRondaResult } from '@/app/ronda-libre/[codigo]/types'
 
 /** La tarjeta del grupo ya leída (`cargarRondaLibreEnVivo` con status 'ok'). */
 export type TarjetaLeida = Extract<LoadRondaResult, { status: 'ok' }>
-
-/** Lo que mira el match de su cruce de la llave (columnas de `tournament_bracket_matches`). */
-export interface CruceDelMatch {
-  ganador: string | null
-  decision: string | null
-}
 
 export interface JugadorDelMatchDelGrupo {
   /** `ronda_libre_jugadores.id`. */
@@ -57,27 +49,17 @@ export interface MatchDelGrupo {
   /** `calcularMatchPlay` del match; null = sin hoyos o la tarjeta no es un match. */
   resultado: MatchResult | null
   tarjetaCerrada: boolean
-  /** Lado que ganó por decisión del comité (orden de la tarjeta); null = lo dicen los golpes. */
-  adjudicado: 'a' | 'b' | null
-  /** La decisión del comité detrás de `adjudicado`. */
-  decision: DecisionDelComite | null
-  /** Estado del match: 'cerrado' si el comité lo adjudicó; si no, el del motor (`estadoDelMatch`). */
+  /** Estado del match según el motor (`estadoDelMatch`). */
   estado: EstadoMatchDeCopa
-}
-
-function esDecisionDelComite(decision: string | null | undefined): decision is DecisionDelComite {
-  return (DECISIONES_DEL_COMITE as readonly string[]).includes(decision ?? '')
 }
 
 /**
  * El match del grupo desde su tarjeta ya leída. Puro. `playerDeFila`: jugador_ronda_id → player_id (el enlace del
- * inicio). `cruce`: el cruce de la llave que juega este grupo, si lo es. Lanza si el comité adjudicó el cruce a
- * alguien que no está en la tarjeta: la llave y la tarjeta no calzan, y eso no se muestra ni se avanza en silencio.
+ * inicio, `playerDeFilaDelGrupo`).
  */
 export function matchDelGrupoDesdeLaTarjeta(
   tarjeta: Pick<TarjetaLeida, 'ronda' | 'parMap' | 'siMap' | 'courseHcpMap'>,
   playerDeFila: ReadonlyMap<string, string>,
-  cruce?: CruceDelMatch | null,
 ): MatchDelGrupo {
   const { ronda, parMap, siMap, courseHcpMap } = tarjeta
   const filas = ronda.ronda_libre_jugadores
@@ -89,14 +71,6 @@ export function matchDelGrupoDesdeLaTarjeta(
   const resultado = buildMatchResult(ronda, parMap, siMap, courseHcpMap)
   const tarjetaCerrada = esRondaCerrada(ronda.estado)
 
-  let adjudicado: MatchDelGrupo['adjudicado'] = null
-  let decision: DecisionDelComite | null = null
-  if (cruce?.ganador != null && esDecisionDelComite(cruce.decision)) {
-    adjudicado = par && cruce.ganador === a?.playerId ? 'a' : par && cruce.ganador === b?.playerId ? 'b' : null
-    if (adjudicado == null) throw new Error('el ganador que fijó el comité no está en la tarjeta del cruce')
-    decision = cruce.decision
-  }
-
   return {
     filas: filas.length,
     esMatch: par != null,
@@ -105,27 +79,8 @@ export function matchDelGrupoDesdeLaTarjeta(
     b,
     resultado,
     tarjetaCerrada,
-    adjudicado,
-    decision,
-    estado: adjudicado != null ? 'cerrado' : estadoDelMatch(resultado, tarjetaCerrada).estado,
+    estado: estadoDelMatch(resultado, tarjetaCerrada).estado,
   }
-}
-
-/**
- * Los jugadores del match EN EL ORDEN DE LA TARJETA (`a` = primera fila del `MatchResult`, que no tiene por qué ser
- * el lado A del cruce). Lanza si la tarjeta no es un par enlazado a los dos jugadores del cruce: una llave no avanza
- * con una tarjeta que no calza.
- */
-export function jugadoresEnOrdenDeLaTarjeta(
-  match: Pick<MatchDelGrupo, 'esMatch' | 'a' | 'b'>,
-  cruce: { a: string | null; b: string | null },
-): { a: string; b: string } {
-  const a = match.esMatch ? match.a?.playerId : undefined
-  const b = match.esMatch ? match.b?.playerId : undefined
-  if (!a || !b || a === b || ![a, b].includes(cruce.a ?? '') || ![a, b].includes(cruce.b ?? '')) {
-    throw new Error('la tarjeta del cruce no calza con sus dos jugadores')
-  }
-  return { a, b }
 }
 
 /**
@@ -136,9 +91,47 @@ export async function leerMatchDelGrupo(
   supabase: SupabaseClient,
   grupo: { codigo: string; playerDeFila: ReadonlyMap<string, string> },
   leerIndices: LeerIndicesDePerfil | null,
-  cruce?: CruceDelMatch | null,
 ): Promise<MatchDelGrupo> {
   const res = await cargarRondaLibreEnVivo(supabase, grupo.codigo, leerIndices)
   if (res.status !== 'ok') throw new Error(`la tarjeta ${grupo.codigo} respondió ${res.status}`)
-  return matchDelGrupoDesdeLaTarjeta(res, grupo.playerDeFila, cruce)
+  return matchDelGrupoDesdeLaTarjeta(res, grupo.playerDeFila)
+}
+
+/** El enlace del inicio de un grupo: `jugador_ronda_id` → `player_id` (los integrantes sin fila no entran). */
+export function playerDeFilaDelGrupo(grupo: {
+  tournament_group_players: ReadonlyArray<{ player_id: string; jugador_ronda_id?: string | null }> | null
+}): Map<string, string> {
+  return new Map((grupo.tournament_group_players ?? []).flatMap((p) => (p.jugador_ronda_id ? [[p.jugador_ronda_id, p.player_id] as const] : [])))
+}
+
+export interface TarjetaDelGrupo {
+  rondaId: string
+  codigo: string
+  estado: string | null
+  /** jugador_ronda_id → player_id (el enlace del inicio). */
+  playerDeFila: Map<string, string>
+}
+
+/** La tarjeta de cada grupo pedido (los sin tarjeta no aparecen). Lanza si una lectura falla. */
+export async function leerTarjetasDeLosGrupos(svc: SupabaseClient, groupIds: readonly string[]): Promise<Map<string, TarjetaDelGrupo>> {
+  const { data: grupos, error } = await svc
+    .from('tournament_groups')
+    .select('id, ronda_libre_id, tournament_group_players(player_id, jugador_ronda_id)')
+    .in('id', [...groupIds])
+  if (error) throw new Error(error.message)
+  const filas = (grupos ?? []) as unknown as Array<{
+    id: string; ronda_libre_id: string | null; tournament_group_players: Array<{ player_id: string; jugador_ronda_id: string | null }> | null
+  }>
+  const rondaIds = filas.map((g) => g.ronda_libre_id).filter((id): id is string => !!id)
+  if (rondaIds.length === 0) return new Map()
+  const { data: rondas, error: rErr } = await svc.from('rondas_libres').select('id, codigo, estado').in('id', rondaIds)
+  if (rErr) throw new Error(rErr.message)
+  const rondaPorId = new Map(((rondas ?? []) as Array<{ id: string; codigo: string; estado: string | null }>).map((r) => [r.id, r]))
+  const tarjetas = new Map<string, TarjetaDelGrupo>()
+  for (const g of filas) {
+    const r = g.ronda_libre_id ? rondaPorId.get(g.ronda_libre_id) : undefined
+    if (!r) continue
+    tarjetas.set(g.id, { rondaId: r.id, codigo: r.codigo, estado: r.estado, playerDeFila: playerDeFilaDelGrupo(g) })
+  }
+  return tarjetas
 }

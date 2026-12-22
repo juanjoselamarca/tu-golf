@@ -14,8 +14,10 @@ let tarjeta: { rondaId: string; codigo: string; estado: string; playerDeFila: Ma
 let resultado: unknown
 let texto: string | null = 'AS'
 const mockReconciliar = vi.fn()
-vi.mock('./llave-reconciliar', () => ({
+vi.mock('./match-del-grupo', () => ({
   leerTarjetasDeLosGrupos: vi.fn(async (_s: unknown, ids: string[]) => new Map(tarjeta ? [[ids[0], tarjeta]] : [])),
+}))
+vi.mock('./llave-reconciliar', () => ({
   resultadoDeLaTarjeta: vi.fn(async () => ({ resultado, texto })),
   reconciliarLaLlave: (...a: unknown[]) => mockReconciliar(...a),
   rpcDeLaLlave: (llamar: () => unknown) => llamar(),

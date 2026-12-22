@@ -10,7 +10,7 @@ vi.mock('@/lib/data/ronda-libre', () => ({
   cargarRondaLibreEnVivo: vi.fn(async (_sb: unknown, codigo: string) => tarjetas.get(codigo) ?? { status: 'not_found' }),
 }))
 
-import { leerMatchDelGrupo, matchDelGrupoDesdeLaTarjeta, type TarjetaLeida } from './match-del-grupo'
+import { leerMatchDelGrupo, leerTarjetasDeLosGrupos, matchDelGrupoDesdeLaTarjeta, playerDeFilaDelGrupo, type TarjetaLeida } from './match-del-grupo'
 
 const PAR = LEONES_1_9.map((h) => h.par)
 const parMap = Object.fromEntries(LEONES_1_9.map((h) => [h.numero, h.par]))
@@ -35,10 +35,10 @@ const AS = () => tarjeta([{ id: 'fA', nombre: 'Ana', g: conDelta({ 3: 1, 6: -1 }
 const BEA_5_Y_4 = () => tarjeta([{ id: 'fA', nombre: 'Ana', g: conDelta({ 1: 1, 2: 1, 3: 1, 4: 1, 5: 1 }).slice(0, 5) }, { id: 'fB', nombre: 'Bea', g: PAR.slice(0, 5) }])
 
 describe('matchDelGrupoDesdeLaTarjeta', () => {
-  it('sin cruce: los dos jugadores en el orden de la tarjeta y el resultado del motor', () => {
+  it('los dos jugadores en el orden de la tarjeta y el resultado del motor', () => {
     const m = matchDelGrupoDesdeLaTarjeta(BEA_5_Y_4(), ENLACE)
     expect(m).toMatchObject({
-      filas: 2, esMatch: true, sinEnlace: [], tarjetaCerrada: true, adjudicado: null, decision: null, estado: 'cerrado',
+      filas: 2, esMatch: true, sinEnlace: [], tarjetaCerrada: true, estado: 'cerrado',
       a: { filaId: 'fA', playerId: 'pAna', nombre: 'Ana' }, b: { filaId: 'fB', playerId: 'pBea', nombre: 'Bea' },
     })
     expect(m.resultado).toMatchObject({ isFinished: true, winner: 'b', display: '5&4' })
@@ -50,31 +50,20 @@ describe('matchDelGrupoDesdeLaTarjeta', () => {
     expect(matchDelGrupoDesdeLaTarjeta(t, ENLACE)).toMatchObject({ tarjetaCerrada: false, estado: 'por_cerrar' })
   })
 
-  it('AS al último hoyo decidido por desempate (D1): la adjudicación manda, el resultado del motor sigue siendo AS', () => {
-    const m = matchDelGrupoDesdeLaTarjeta(AS(), ENLACE, { ganador: 'pBea', decision: 'desempate' })
-    expect(m).toMatchObject({ adjudicado: 'b', decision: 'desempate', estado: 'cerrado' })
+  it('AS al último hoyo con la tarjeta cerrada: lo que dicen los golpes (el desempate de una llave no se lee acá)', () => {
+    const m = matchDelGrupoDesdeLaTarjeta(AS(), ENLACE)
+    expect(m).toMatchObject({ estado: 'cerrado', tarjetaCerrada: true })
     expect(m.resultado).toMatchObject({ isFinished: true, winner: null })
   })
 
-  it('walkover con la tarjeta sin golpes: el match queda cerrado a favor de quien fijó el comité', () => {
+  it('tarjeta sin golpes: sin empezar', () => {
     const vacia = tarjeta([{ id: 'fA', nombre: 'Ana', g: [] }, { id: 'fB', nombre: 'Bea', g: [] }], 'en_curso')
-    expect(matchDelGrupoDesdeLaTarjeta(vacia, ENLACE)).toMatchObject({ adjudicado: null, estado: 'sin_empezar' })
-    expect(matchDelGrupoDesdeLaTarjeta(vacia, ENLACE, { ganador: 'pAna', decision: 'walkover' })).toMatchObject({ adjudicado: 'a', decision: 'walkover', estado: 'cerrado' })
+    expect(matchDelGrupoDesdeLaTarjeta(vacia, ENLACE)).toMatchObject({ estado: 'sin_empezar' })
   })
 
-  it('retiro a mitad del match: manda sobre los golpes aunque el que se retiró iba arriba', () => {
+  it('a mitad del match: en juego', () => {
     const t = tarjeta([{ id: 'fA', nombre: 'Ana', g: PAR.slice(0, 3) }, { id: 'fB', nombre: 'Bea', g: conDelta({ 1: 1 }).slice(0, 3) }], 'en_curso')
     expect(matchDelGrupoDesdeLaTarjeta(t, ENLACE)).toMatchObject({ estado: 'en_juego' })
-    expect(matchDelGrupoDesdeLaTarjeta(t, ENLACE, { ganador: 'pBea', decision: 'retiro' })).toMatchObject({ adjudicado: 'b', estado: 'cerrado' })
-  })
-
-  it("un cruce 'jugado' (lo dio el motor) o sin decidir no es adjudicación: mandan los golpes", () => {
-    expect(matchDelGrupoDesdeLaTarjeta(BEA_5_Y_4(), ENLACE, { ganador: 'pBea', decision: 'jugado' })).toMatchObject({ adjudicado: null, decision: null })
-    expect(matchDelGrupoDesdeLaTarjeta(AS(), ENLACE, { ganador: null, decision: null })).toMatchObject({ adjudicado: null, estado: 'cerrado' })
-  })
-
-  it('el comité adjudicó a alguien que no está en la tarjeta: LANZA (la llave y la tarjeta no calzan)', () => {
-    expect(() => matchDelGrupoDesdeLaTarjeta(AS(), ENLACE, { ganador: 'pOtro', decision: 'walkover' })).toThrow(/no está en la tarjeta/)
   })
 
   it('una tarjeta de 1 fila o sin enlace: no es match; dice qué filas no tienen inscrito', () => {
@@ -93,5 +82,30 @@ describe('leerMatchDelGrupo', () => {
   })
   it('una tarjeta que no se pudo leer LANZA (nunca un match inventado)', async () => {
     await expect(leerMatchDelGrupo({} as never, { codigo: 'NO', playerDeFila: ENLACE }, null)).rejects.toThrow(/la tarjeta NO respondió not_found/)
+  })
+})
+
+describe('playerDeFilaDelGrupo', () => {
+  it('el enlace del inicio: solo los integrantes con fila', () => {
+    expect(playerDeFilaDelGrupo({ tournament_group_players: [{ player_id: 'pAna', jugador_ronda_id: 'fA' }, { player_id: 'pBea', jugador_ronda_id: null }, { player_id: 'pCaro' }] }))
+      .toEqual(new Map([['fA', 'pAna']]))
+    expect(playerDeFilaDelGrupo({ tournament_group_players: null })).toEqual(new Map())
+  })
+})
+
+describe('leerTarjetasDeLosGrupos', () => {
+  function db(grupos: unknown[], rondas: unknown[], error: { message: string } | null = null) {
+    return { from: (tabla: string) => ({ select: () => ({ in: async () => ({ data: tabla === 'tournament_groups' ? grupos : rondas, error }) }) }) } as never
+  }
+  it('la tarjeta de cada grupo con su enlace; los grupos sin tarjeta no aparecen', async () => {
+    const t = await leerTarjetasDeLosGrupos(db(
+      [{ id: 'g1', ronda_libre_id: 'r1', tournament_group_players: [{ player_id: 'pAna', jugador_ronda_id: 'fA' }] }, { id: 'g2', ronda_libre_id: null, tournament_group_players: [] }],
+      [{ id: 'r1', codigo: 'C1', estado: 'en_curso' }],
+    ), ['g1', 'g2'])
+    expect([...t.keys()]).toEqual(['g1'])
+    expect(t.get('g1')).toEqual({ rondaId: 'r1', codigo: 'C1', estado: 'en_curso', playerDeFila: new Map([['fA', 'pAna']]) })
+  })
+  it('una lectura que falla LANZA', async () => {
+    await expect(leerTarjetasDeLosGrupos(db([], [], { message: 'caída' }), ['g1'])).rejects.toThrow('caída')
   })
 })

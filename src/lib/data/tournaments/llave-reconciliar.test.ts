@@ -45,7 +45,7 @@ vi.mock('@/lib/data/ronda-libre', () => ({
 vi.mock('@/lib/ronda/match', () => ({ buildMatchResult: (ronda: { codigo: string }) => tarjetas[ronda.codigo].match }))
 
 import { avanzarLlaveTrasCerrarTarjeta, avanzarLlaveTrasCerrarTarjetas, reconciliarLaLlave } from './llave-reconciliar'
-import { jugadoresEnOrdenDeLaTarjeta } from './match-del-grupo'
+import { jugadoresEnOrdenDeLaTarjeta } from './match-en-vivo'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 // ─── svc falso ───────────────────────────────────────────────────────────────────────────────────────────────

@@ -10,6 +10,7 @@ vi.mock('@/lib/data/ronda-libre', () => ({
   cargarRondaLibreEnVivo: vi.fn(async (_sb: unknown, codigo: string) => tarjetas.get(codigo) ?? { status: 'not_found' }),
 }))
 
+import { cargarRondaLibreEnVivo } from '@/lib/data/ronda-libre'
 import { llaveEnVivoDesdeLosCruces } from './llave-en-vivo'
 import { armarLlaveEnVivo, llaveDelTorneoEnVivo } from './llave-en-vivo-lectura'
 import { matchDelGrupoDesdeLaTarjeta, type MatchDelGrupo, type TarjetaLeida } from './match-del-grupo'
@@ -47,8 +48,8 @@ const FINAL_EN_JUEGO = () => tarjeta([
   { id: 'fA', nombre: 'Ana', g: PAR.slice(0, 4) },
 ])
 const ENLACE_FINAL = new Map([['fC', 'pCaro'], ['fA', 'pAna']])
-const matchDeLaFinal = (t = FINAL_EN_JUEGO(), cruce?: Parameters<typeof matchDelGrupoDesdeLaTarjeta>[2]): Map<string, MatchDelGrupo> =>
-  new Map([['gF', matchDelGrupoDesdeLaTarjeta(t, ENLACE_FINAL, cruce)]])
+const matchDeLaFinal = (t = FINAL_EN_JUEGO()): Map<string, MatchDelGrupo> =>
+  new Map([['gF', matchDelGrupoDesdeLaTarjeta(t, ENLACE_FINAL)]])
 
 describe('llaveEnVivoDesdeLosCruces', () => {
   it('rondas con su nombre, bye, walkover y la final en juego en el orden de la tarjeta', () => {
@@ -130,22 +131,28 @@ describe('llaveEnVivoDesdeLosCruces', () => {
   })
 })
 
-function supabaseFalso(opciones: { players?: unknown[]; rondas?: unknown[] } = {}) {
+const GRUPOS = [
+  { id: 'gR1', ronda_libre_id: 'rR1', tournament_group_players: [] },
+  { id: 'gF', ronda_libre_id: 'rF', tournament_group_players: [{ player_id: 'pCaro', jugador_ronda_id: 'fC' }, { player_id: 'pAna', jugador_ronda_id: 'fA' }] },
+]
+const RONDAS = [{ id: 'rR1', codigo: 'CR1', estado: 'finalizada' }, { id: 'rF', codigo: 'CF', estado: 'en_curso' }]
+
+/** Cliente falso: inscritos, grupos y tarjetas. `consultas` = las tablas pedidas (para ver qué NO se leyó). */
+function supabaseFalso(opciones: { players?: unknown[] } = {}) {
+  const consultas: string[] = []
   const from = vi.fn((tabla: string) => {
-    const data = tabla === 'players' ? opciones.players ?? [] : opciones.rondas ?? []
-    const q = { select: () => q, eq: () => Promise.resolve({ data, error: null }), in: () => Promise.resolve({ data, error: null }) }
+    consultas.push(tabla)
+    const filas: Record<string, unknown[]> = { players: opciones.players ?? [], tournament_groups: GRUPOS, rondas_libres: RONDAS }
+    const respuesta = (ids?: readonly string[]) => Promise.resolve({
+      data: ids ? (filas[tabla] as Array<{ id: string }>).filter((f) => ids.includes(f.id)) : filas[tabla], error: null,
+    })
+    const q = { select: () => q, eq: () => respuesta(), in: (_c: string, ids: readonly string[]) => respuesta(ids) }
     return q
   })
-  return { from } as never
+  return { cliente: { from } as never, consultas, from }
 }
 
-const TORNEO = {
-  id: 't1',
-  tournament_groups: [
-    { id: 'gR1', ronda_libre_id: 'rR1', tournament_group_players: [] },
-    { id: 'gF', ronda_libre_id: 'rF', tournament_group_players: [{ player_id: 'pCaro', jugador_ronda_id: 'fC' }, { player_id: 'pAna', jugador_ronda_id: 'fA' }] },
-  ],
-}
+const TORNEO = { id: 't1' }
 const PLAYERS = [
   { id: 'pAna', user_id: 'uAna', player_name: null, profiles: null },
   { id: 'pCaro', user_id: null, player_name: 'Caro', profiles: null },
@@ -155,26 +162,31 @@ const PLAYERS = [
 describe('armarLlaveEnVivo', () => {
   it('lee los cruces por el lector inyectado, los nombres (con los de cuenta) y solo la tarjeta por jugarse', async () => {
     tarjetas.set('CF', { ...FINAL_EN_JUEGO(), status: 'ok' })
+    vi.mocked(cargarRondaLibreEnVivo).mockClear()
     const leerCruces = vi.fn(async () => cruces())
     const leerNombres = vi.fn(async () => new Map([['uAna', 'Ana Cuenta']]))
-    const sb = supabaseFalso({ players: PLAYERS, rondas: [{ id: 'rF', codigo: 'CF' }] })
-    const llave = await armarLlaveEnVivo(sb, TORNEO, { leerCruces, leerNombres, leerIndices: null, conDetalle: true })
+    const sb = supabaseFalso({ players: PLAYERS })
+    const llave = await armarLlaveEnVivo(sb.cliente, TORNEO, { leerCruces, leerNombres, leerIndices: null, conDetalle: true })
     expect(leerCruces).toHaveBeenCalledWith('t1')
     expect(leerNombres).toHaveBeenCalledWith(['uAna'])
     expect(llave?.rondas[0].cruces[0].a?.nombre).toBe('Ana Cuenta')
     expect(llave?.rondas[0].cruces[1].b?.nombre).toBe('Daniela')
     expect(llave?.rondas[1].cruces[0]).toMatchObject({ estado: 'en_juego', match: { a: 'pCaro', marcador: '2 UP' } })
+    // El walkover de la semifinal (grupo gR1) no se lee de su tarjeta: solo la final por jugarse.
+    expect(vi.mocked(cargarRondaLibreEnVivo).mock.calls.map((c) => c[1])).toEqual(['CF'])
   })
 
   it('sin cruces (la llave sin armar): null', async () => {
-    const llave = await armarLlaveEnVivo(supabaseFalso(), TORNEO, { leerCruces: async () => [], leerNombres: async () => new Map(), leerIndices: null, conDetalle: true })
+    const sb = supabaseFalso()
+    const llave = await armarLlaveEnVivo(sb.cliente, TORNEO, { leerCruces: async () => [], leerNombres: async () => new Map(), leerIndices: null, conDetalle: true })
     expect(llave).toBeNull()
+    expect(sb.consultas).toEqual([])
   })
 
   it('lanza si la tarjeta del match no se puede leer (nada de un match inventado)', async () => {
     tarjetas.delete('CF')
-    const sb = supabaseFalso({ players: PLAYERS, rondas: [{ id: 'rF', codigo: 'CF' }] })
-    await expect(armarLlaveEnVivo(sb, TORNEO, { leerCruces: async () => cruces(), leerNombres: async () => new Map(), leerIndices: null, conDetalle: true })).rejects.toThrow()
+    const sb = supabaseFalso({ players: PLAYERS })
+    await expect(armarLlaveEnVivo(sb.cliente, TORNEO, { leerCruces: async () => cruces(), leerNombres: async () => new Map(), leerIndices: null, conDetalle: true })).rejects.toThrow()
   })
 })
 
@@ -184,21 +196,23 @@ describe('llaveDelTorneoEnVivo: solo el match play con llave', () => {
   it('torneo sin llave (NULL, uno contra uno, columna ausente o valor ajeno): null sin leer nada', async () => {
     for (const bracket_mode of [null, undefined, 'one_vs_one', 'round_robin']) {
       const o = opciones()
-      expect(await llaveDelTorneoEnVivo(supabaseFalso(), { ...TORNEO, bracket_mode }, 'match_play', o)).toBeNull()
+      const sb = supabaseFalso()
+      expect(await llaveDelTorneoEnVivo(sb.cliente, { ...TORNEO, bracket_mode }, 'match_play', o)).toBeNull()
       expect(o.leerCruces).not.toHaveBeenCalled()
+      expect(sb.consultas).toEqual([])
     }
   })
 
   it('una llave guardada en un torneo que no es de match play no se arma', async () => {
     const o = opciones()
-    expect(await llaveDelTorneoEnVivo(supabaseFalso(), { ...TORNEO, bracket_mode: 'single_elimination' }, 'stableford', o)).toBeNull()
+    expect(await llaveDelTorneoEnVivo(supabaseFalso().cliente, { ...TORNEO, bracket_mode: 'single_elimination' }, 'stableford', o)).toBeNull()
     expect(o.leerCruces).not.toHaveBeenCalled()
   })
 
   it('match play con llave: la arma', async () => {
     tarjetas.set('CF', { ...FINAL_EN_JUEGO(), status: 'ok' })
-    const sb = supabaseFalso({ players: PLAYERS, rondas: [{ id: 'rF', codigo: 'CF' }] })
-    const llave = await llaveDelTorneoEnVivo(sb, { ...TORNEO, bracket_mode: 'single_elimination' }, 'match_play', opciones())
+    const sb = supabaseFalso({ players: PLAYERS })
+    const llave = await llaveDelTorneoEnVivo(sb.cliente, { ...TORNEO, bracket_mode: 'single_elimination' }, 'match_play', opciones())
     expect(llave?.rondas).toHaveLength(2)
   })
 })

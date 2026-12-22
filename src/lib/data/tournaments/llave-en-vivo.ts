@@ -23,9 +23,9 @@ import {
   campeonDeLaLlave, DECISIONES_DEL_CRUCE, llaveDesdeFilas, nombreDeLaRonda, type DecisionDelCruce,
 } from '@/golf/torneo/llave'
 import { marcadorDelMatch, type EstadoMatchDeCopa } from '@/golf/formats/copa-match-play'
-import { hoyosDelMatchEnVivo, type HoyoDelMatchEnVivo } from './copa'
 import type { CruceGuardado } from './llave'
-import { jugadoresEnOrdenDeLaTarjeta, type MatchDelGrupo } from './match-del-grupo'
+import type { MatchDelGrupo } from './match-del-grupo'
+import { hoyosDelMatchEnVivo, jugadoresEnOrdenDeLaTarjeta, type HoyoDelMatchEnVivo } from './match-en-vivo'
 
 /** Lee los cruces de la llave de un torneo (`leerCrucesDeLaLlave` con un cliente que pueda leer la tabla). */
 export type LeerCrucesDeLaLlave = (torneoId: string) => Promise<CruceGuardado[]>
@@ -141,6 +141,8 @@ export function llaveEnVivoDesdeLosCruces(args: {
       : null
     // En una llave no hay empate: el AS con la tarjeta cerrada no es un match «cerrado» (en la copa, medio punto a cada
     // lado) sino uno sin terminar que decide el comité (desempate).
+    // OJO (5b): el AS al último hoyo con la tarjeta ABIERTA sale 'por_cerrar' con `lider: null` y marcador «AS». No es
+    // «ganó, falta cerrar»: la vista lo pinta como empatado a la espera del desempate (solo con `lider` hay ganador).
     const estado = m.estado === 'cerrado' && m.resultado?.winner == null ? 'sin_terminar' : m.estado
     return { ...base, estado, match }
   })
