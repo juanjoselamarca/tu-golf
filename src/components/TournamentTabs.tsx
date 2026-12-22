@@ -221,9 +221,9 @@ export default function TournamentTabs({ players, playersByGross, playersByNeto,
             }}>
               {['POS', 'JUGADOR', ...(mostrarHcp ? ['HCP'] : []), 'THRU', scoreHeader].map(h => (
                 <span key={h} style={{
-                  fontFamily: '"DM Mono", monospace',
+                  fontFamily: '"DM Sans", system-ui, sans-serif',
                   fontSize: '13px',
-                  fontWeight: 600,
+                  fontWeight: 500,
                   color: T.faint,
                   textTransform: 'uppercase',
                   letterSpacing: '0.04em',

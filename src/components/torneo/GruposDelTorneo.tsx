@@ -10,10 +10,11 @@ import { T, hcpAMostrar, scoreColor, thruLabel } from './tablero-torneo'
 import { formatearHandicap } from '@/golf/handicap-index-range'
 
 /* ── Estado del grupo ─────────────────────────────────────── */
-// Un punto dibujado (no emoji: a 10 px no se distinguía y cada sistema lo pinta distinto) más su texto para el lector
-// de pantalla, porque el color solo no dice nada.
-function estadoDelGrupo(groupPlayers: Player[]): { color: string; texto: string } {
-  if (groupPlayers.length === 0) return { color: T.faint, texto: 'Sin jugadores' }
+// Un punto dibujado (no emoji: a 10 px no se distinguía y cada sistema lo pinta distinto) y el estado escrito al lado:
+// el color solo no dice nada al sol ni a quien no distingue verde de oro (WCAG 1.4.1). Un grupo vacío no lleva estado:
+// su cuerpo ya dice «Sin jugadores».
+function estadoDelGrupo(groupPlayers: Player[]): { color: string; texto: string } | null {
+  if (groupPlayers.length === 0) return null
   if (groupPlayers.every(p => p.status === 'F')) return { color: T.green, texto: 'Terminó' }
   if (groupPlayers.some(p => hasPlayData({ holesPlayed: p.holes }))) return { color: T.gold, texto: 'En juego' }
   return { color: T.faint, texto: 'Sin empezar' }
@@ -90,8 +91,12 @@ export function GruposDelTorneo({ groups, players, playerIdToIndex, totalHoyos, 
               }}>
                 {group.name}
               </span>
-              <span aria-hidden style={{ width: '10px', height: '10px', borderRadius: '50%', background: status.color, flexShrink: 0 }} />
-              <span className="sr-only">{status.texto}</span>
+              {status && (
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '13px', color: T.muted, whiteSpace: 'nowrap' }}>
+                  <span aria-hidden style={{ width: '8px', height: '8px', borderRadius: '50%', background: status.color }} />
+                  {status.texto}
+                </span>
+              )}
             </div>
 
             {/* Player rows — compact, no column headers */}
@@ -139,7 +144,7 @@ export function GruposDelTorneo({ groups, players, playerIdToIndex, totalHoyos, 
                       <span style={{
                         fontFamily: '"DM Mono", monospace',
                         fontSize: '13px',
-                        color: p.status === 'F' ? T.green : T.faint,
+                        color: p.status === 'F' ? T.green : T.muted,
                         fontWeight: p.status === 'F' ? 600 : 400,
                         minWidth: '16px',
                         textAlign: 'right',

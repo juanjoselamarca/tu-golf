@@ -21,14 +21,51 @@ const SRC = join(FICHA, '..', '..', '..')
 const ARCHIVOS = [
   join(FICHA, 'page.tsx'),
   ...componentes(join(FICHA, 'components')),
-  // La tabla y la pestaña de grupos viven fuera de la ruta, pero solo los usa la ficha.
+  // Fuera de la ruta pero pintados por la ficha: la tabla, la pestaña de grupos, la de probabilidades (GWI) y la
+  // cabecera (también la del en vivo y la portada de dos formatos, que así quedan cubiertas).
   join(SRC, 'components', 'TournamentTabs.tsx'),
   join(SRC, 'components', 'torneo', 'GruposDelTorneo.tsx'),
+  join(SRC, 'components', 'GWILeaderboard.tsx'),
+  join(SRC, 'components', 'torneo', 'TorneoHeader.tsx'),
 ]
 
-const BAJO_EL_PISO = /fontSize:\s*['"]?(?:[0-9]|1[0-2])(?:\.\d+)?(?:px)?['"]?[,}\s]|text-\[(?:[0-9]|1[0-2])px\]|\btext-xs\b/g
+/**
+ * Lo que la ficha pinta y este piso todavía NO cubre, con su motivo. Agregar aquí exige motivo; sacarlo de aquí y
+ * sumarlo a `ARCHIVOS` es la forma de cerrarlo.
+ */
+export const FUERA_DE_ALCANCE: Record<string, string> = {
+  'components/Scorecard.tsx':
+    'La tarjeta hoyo a hoyo de la fila expandida (7–10 px en la grilla de 18 columnas). La comparten el historial, ' +
+    'la tarjeta pública, la ronda libre y Mi Golf: subirla a 13 px rearma la grilla en siete pantallas y va en su propio PR.',
+}
 
-describe('ficha del torneo: nada bajo 13 px', () => {
+/**
+ * Bajo 13 px en cualquier notación: número o 'Npx' en `fontSize` (con decimales), `text-[N(.N)px]`, `text-xs` y rem/em
+ * bajo 0,8125 (= 13 px), tanto en `fontSize` como en `text-[…]`.
+ */
+const BAJO_EL_PISO = new RegExp(
+  [
+    String.raw`fontSize:\s*['"\x60]?(?:[0-9]|1[0-2])(?:\.\d+)?(?:px)?['"\x60]?[,}\s]`,
+    String.raw`text-\[(?:[0-9]|1[0-2])(?:\.\d+)?px\]`,
+    String.raw`\btext-xs\b`,
+    String.raw`(?:fontSize:\s*['"\x60]|text-\[)0?\.(?:[0-7]\d*|80\d*|81(?:[01]\d*|2)?)r?em\b`,
+  ].join('|'),
+  'g',
+)
+
+describe('ficha del torneo: nada bajo 13 px en lo que cubre este piso (ver FUERA_DE_ALCANCE)', () => {
+  it('la regla caza tamaños chicos en todas sus notaciones y deja pasar 13 px', () => {
+    const malos = ["fontSize: 12,", "fontSize: '11.5px' ", "fontSize: '0.75rem'}", 'text-[11.5px]', 'text-[0.7rem]', "fontSize: '0.812rem'", 'text-xs', 'fontSize: `10px`,']
+    const buenos = ["fontSize: '13px',", "fontSize: '0.8125rem'}", "fontSize: '1.4rem'}", 'text-[13px]', 'text-sm']
+    for (const m of malos) expect(m.match(BAJO_EL_PISO), m).not.toBeNull()
+    for (const b of buenos) expect(b.match(new RegExp(BAJO_EL_PISO.source)), b).toBeNull()
+  })
+  it('FUERA_DE_ALCANCE no se cuela en ARCHIVOS y cada entrada tiene motivo', () => {
+    for (const [ruta, motivo] of Object.entries(FUERA_DE_ALCANCE)) {
+      expect(ARCHIVOS.map((a) => relative(SRC, a).replace(/\\/g, '/'))).not.toContain(ruta)
+      expect(motivo.length).toBeGreaterThan(40)
+    }
+  })
   it('encuentra los componentes de la ficha', () => {
     expect(ARCHIVOS.length).toBeGreaterThan(15)
   })
