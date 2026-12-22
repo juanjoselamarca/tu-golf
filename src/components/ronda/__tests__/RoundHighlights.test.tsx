@@ -36,9 +36,23 @@ describe('RoundHighlights — colores de resultado', () => {
     const { container } = render(<RoundHighlights data={computeHighlights(scores, par, 2)} scores={scores} parMap={par} totalHoles={2} />)
     const segmentos = container.querySelectorAll('[style*="flex: 1"][style*="border-radius: 1px"]')
     expect((segmentos[0] as HTMLElement).style.background).toBe('rgb(180, 188, 199)') // COLOR_PAR del HoleBar
-    const tag = (t: string) => screen.getAllByText(t).find(el => el.style.fontStyle === 'italic') as HTMLElement
+    const tag = (t: string) => screen.getAllByText(t).find(el => el.dataset.resultado !== undefined) as HTMLElement
     expect(tag('Par').style.color).toBe('var(--text-3)')
     expect(tag('Bogey').style.color).toBe('var(--score-bogey-fg)')
+  })
+})
+
+describe('RoundHighlights — escala tipográfica (DESIGN.md §4)', () => {
+  it('nada bajo 13 px, sin mayúsculas forzadas y sin mono ni Playfair en números o etiquetas', () => {
+    const par = { 1: 4, 2: 4, 3: 3 }
+    const scores = { 1: 3, 2: 6, 3: 3 }
+    const { container } = render(<RoundHighlights data={computeHighlights(scores, par, 3)} scores={scores} parMap={par} totalHoles={3} />)
+    const conEstilo = [container.firstElementChild as HTMLElement, ...container.querySelectorAll<HTMLElement>('[style]')]
+    for (const el of conEstilo) {
+      if (el.style.fontSize) expect(parseFloat(el.style.fontSize), `${el.textContent} a ${el.style.fontSize}`).toBeGreaterThanOrEqual(13)
+      expect(el.style.textTransform, `${el.textContent} en mayúsculas`).not.toBe('uppercase')
+      expect(el.style.fontFamily, `${el.textContent} con ${el.style.fontFamily}`).not.toMatch(/mono|playfair/)
+    }
   })
 })
 
