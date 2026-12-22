@@ -23,6 +23,22 @@ describe('RondasRecientes', () => {
     expect(screen.getByText('Pebble Beach Golf Links')).toBeTruthy()
   })
 
+  // Nombres tal como están guardados en prod (rondas_libres.course_name, dic-2026).
+  it('la ficha FedeGolf con género y recorrido que repite el club: solo el club', () => {
+    render(<RondasRecientes rondas={[ronda('C.G. Los Leones - Los Leones (VARONES)')]} onRepetir={vi.fn()} />)
+    expect(screen.getByText('C.G. Los Leones')).toBeTruthy()
+  })
+
+  it('una ronda guardada solo con el recorrido no se recorta: «Sur - Norte», nunca «Sur»', () => {
+    render(<RondasRecientes rondas={[ronda('Sur - Norte')]} onRepetir={vi.fn()} />)
+    expect(screen.getByText('Sur - Norte')).toBeTruthy()
+  })
+
+  it('un club con recorrido lo muestra: se distinguen dos rondas del mismo club', () => {
+    render(<RondasRecientes rondas={[ronda('Club de Golf La Dehesa - Norte')]} onRepetir={vi.fn()} />)
+    expect(screen.getByText('C.G. La Dehesa · Norte')).toBeTruthy()
+  })
+
   it('la línea de detalle respeta el piso de 13 px (DESIGN.md)', () => {
     render(<RondasRecientes rondas={[ronda('Los Leones')]} onRepetir={vi.fn()} />)
     const detalle = screen.getByText(/9H · 0 jugadores/)

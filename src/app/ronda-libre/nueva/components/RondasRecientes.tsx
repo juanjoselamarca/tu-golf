@@ -1,6 +1,6 @@
 'use client'
 
-import { clubSinRecorrido } from '@/golf/courses/club-oficial'
+import { clubOficial } from '@/golf/courses/club-oficial'
 import { formatLabel } from '@/golf/core/rules'
 import type { RondaReciente } from '@/lib/data/ronda-libre-nueva'
 import { colores } from './estilos'
@@ -19,6 +19,12 @@ function fechaCorta(fecha: string): string {
  * gente) y saltar directo a revisar a los jugadores. No se muestra si el
  * usuario todavía no tiene rondas.
  */
+/** «C.G. La Dehesa · Norte»: el club oficial y su recorrido; el nombre guardado tal cual si el club no se reconoce. */
+function canchaDeLaRonda(courseName: string): string {
+  const club = clubOficial(courseName)
+  return [club.nombre, club.recorrido].filter(Boolean).join(' · ')
+}
+
 export function RondasRecientes({ rondas, onRepetir }: Props) {
   if (rondas.length === 0) return null
   return (
@@ -46,9 +52,10 @@ export function RondasRecientes({ rondas, onRepetir }: Props) {
               fontSize: '14px', fontWeight: 600, color: colores.texto,
               overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
             }}>
-              {/* Nombre oficial FedeGolf, nunca recortado ("Los Leones" → "C.G. Los Leones"), igual
-                  que la cabecera del anotador. */}
-              {clubSinRecorrido(r.course_name)}
+              {/* Nombre oficial FedeGolf, nunca recortado («Los Leones» → «C.G. Los Leones»), con el recorrido si el
+                  club tiene más de uno: se elige qué ronda repetir y «Sur - Norte» no es «Norte - Oeste». Una cancha
+                  que no se reconoce (hay rondas guardadas solo con el recorrido, «Sur - Norte») va tal cual. */}
+              {canchaDeLaRonda(r.course_name)}
             </div>
             {/* DESIGN.md §tipografía: piso absoluto 13 px. */}
             <div style={{ fontSize: '13px', color: colores.texto2, marginTop: '2px' }}>
