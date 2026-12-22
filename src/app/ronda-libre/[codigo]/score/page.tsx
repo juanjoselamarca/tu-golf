@@ -510,7 +510,7 @@ function ScorePageContent() {
 
       {/* Sólo el creador puede descartar (el RPC rechaza al resto con P0003): a los demás no se les ofrece. Con la
           tarjeta ya en el historial tampoco: «Seguir anotando» lo volvía a mostrar sobre una ronda terminada. Ni en una tarjeta
-          de torneo con la marca de inscripción (respaldo: hoy esas llevan admin_mode y no llegan acá; LB-38). */}
+          de torneo sin anotador (llega acá; las con anotador no) que lleve la marca de inscripción (LB-38). */}
       {puedeDescartarRonda(ronda, authUserId, ronda ? origenSegunLaMarca(ronda.ronda_libre_jugadores) : 'no_se_sabe') && !descarteCerrado && (
         <DiscardRoundButton confirmDiscard={confirmDiscard} discarding={discarding} bloqueado={finalizando} onClick={discardRound} />
       )}

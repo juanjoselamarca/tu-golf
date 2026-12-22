@@ -39,9 +39,10 @@ export function origenSegunSuTorneo(torneo: object | null | undefined): OrigenDe
 }
 
 /**
- * En `/score`, que no lee el torneo para esto: la marca de inscripción que la ronda ya trae. Las tarjetas de torneo de
- * hoy tienen `admin_mode` y `/score` las saca antes de pintar; esto es el respaldo para una sin él. Sin la marca, la
- * regla de antes: se ofrece y el servidor responde (`cerrada` lo oculta).
+ * En `/score`, que no lee el torneo para esto: la marca de inscripción que la ronda ya trae. Una tarjeta de torneo con
+ * anotador lleva `admin_mode` y `/score` la saca antes de pintar; una SIN anotador (individual,
+ * `anotacionDeLaTarjeta`) sí llega acá: en WHS todas sus filas llevan la marca; en raw con todos con cuenta no la hay,
+ * se ofrece y el servidor responde (`cerrada` lo oculta).
  */
 export function origenSegunLaMarca(jugadores: readonly Pick<FilaIndice, 'handicap_de_inscripcion'>[]): OrigenDeLaTarjeta {
   return esTarjetaDeInscripcionDeTorneo(jugadores) ? 'de_torneo' : 'suelta'
