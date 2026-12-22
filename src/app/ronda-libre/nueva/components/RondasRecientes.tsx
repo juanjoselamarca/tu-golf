@@ -1,6 +1,5 @@
 'use client'
 
-import { clubOficial } from '@/golf/courses/club-oficial'
 import { formatLabel } from '@/golf/core/rules'
 import type { RondaReciente } from '@/lib/data/ronda-libre-nueva'
 import { colores } from './estilos'
@@ -19,12 +18,6 @@ function fechaCorta(fecha: string): string {
  * gente) y saltar directo a revisar a los jugadores. No se muestra si el
  * usuario todavía no tiene rondas.
  */
-/** «C.G. La Dehesa · Norte»: el club oficial y su recorrido; el nombre guardado tal cual si el club no se reconoce. */
-function canchaDeLaRonda(courseName: string): string {
-  const club = clubOficial(courseName)
-  return [club.nombre, club.recorrido].filter(Boolean).join(' · ')
-}
-
 export function RondasRecientes({ rondas, onRepetir }: Props) {
   if (rondas.length === 0) return null
   return (
@@ -52,17 +45,17 @@ export function RondasRecientes({ rondas, onRepetir }: Props) {
               fontSize: '14px', fontWeight: 600, color: colores.texto,
               overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
             }}>
-              {/* Nombre oficial FedeGolf, nunca recortado («Los Leones» → «C.G. Los Leones»), con el recorrido si el
-                  club tiene más de uno: se elige qué ronda repetir y «Sur - Norte» no es «Norte - Oeste». Una cancha
-                  que no se reconoce (hay rondas guardadas solo con el recorrido, «Sur - Norte») va tal cual. */}
-              {canchaDeLaRonda(r.course_name)}
+              {/* Nombre oficial FedeGolf, nunca recortado («Los Leones» → «C.G. Los Leones»), de la ficha
+                  (`canchaDeLaRonda`). Si no cabe, «…»: el recorrido va en la línea de abajo, que sí se parte. */}
+              {r.cancha.club}
             </div>
             {/* DESIGN.md §tipografía: piso absoluto 13 px. */}
             <div style={{ fontSize: '13px', color: colores.texto2, marginTop: '2px' }}>
-              {/* `formatLabel` es la fuente canónica. El mapa a mano que
+              {/* El recorrido primero: es lo que distingue dos rondas del mismo club («Sur - Norte» / «Norte - Este»).
+                  `formatLabel` es la fuente canónica. El mapa a mano que
                   había acá sólo conocía tres formatos, así que una ronda de
                   Best Ball reaparecía etiquetada "Stroke". */}
-              {fechaCorta(r.fecha)} · {formatLabel(r.formato_juego ?? 'stroke_play', r.modo_juego)} · {r.holes}H · {r.jugadores.length} {r.jugadores.length === 1 ? 'jugador' : 'jugadores'}
+              {r.cancha.recorrido ? `${r.cancha.recorrido} · ` : ''}{fechaCorta(r.fecha)} · {formatLabel(r.formato_juego ?? 'stroke_play', r.modo_juego)} · {r.holes}H · {r.jugadores.length} {r.jugadores.length === 1 ? 'jugador' : 'jugadores'}
             </div>
           </div>
           {/* H18: el card entero ya es el target. Un chevron comunica la
