@@ -71,7 +71,7 @@ script: por eso agregar un schema lo deja respaldado y restaurable de una).
 
 **Devolver a producción un dato que guardó una migración.** `restaurar.mjs --tabla respaldos.<copia>` solo repone filas
 en la TABLA DE RESPALDO; el dato vuelve a su lugar con una migración por PR, la única vía por la que Claude escribe en
-prod. Sin `--fecha` usa el último respaldo que trae esa tabla con filas.
+prod. Sin `--fecha` usa el último respaldo que trae la copia entera (el de más filas).
 
 - Paso 0, solo si la copia ya no existe (el script sale con `no existe en la base`: no crea tablas). Por migración:
 

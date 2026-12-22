@@ -7,7 +7,7 @@
  *   SUPABASE_SERVICE_ROLE_KEY
  *   GOLFCOURSEAPI_KEY  (api key de golfcourseapi.com)
  */
-import { columnaDeYardajeDelTee, nombreCanonico } from './lib/columna-de-yardaje.ts'
+import { columnaDeYardajeDelTee, nombreCanonico, sinNombreRepetido } from './lib/columna-de-yardaje.ts'
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY
@@ -108,7 +108,7 @@ async function processStandard(name, apiId) {
   const courseId = await getCourseId(name)
   if (!courseId) { console.log('  ❌ Not in DB'); return false }
 
-  const allTees = [...(api.tees.male || []), ...(api.tees.female || [])]
+  const allTees = [...sinNombreRepetido(api.tees.male || [], console.log), ...sinNombreRepetido(api.tees.female || [], console.log)]
   const primary = api.tees.male?.[0]
   if (!primary?.holes?.length) { console.log('  ❌ No holes'); return false }
 
@@ -230,7 +230,7 @@ async function processMulti(cfg) {
 
   // Store tees per combo
   for (const { combo, api } of comboData) {
-    const allTees = [...(api.tees.male || []), ...(api.tees.female || [])]
+    const allTees = [...sinNombreRepetido(api.tees.male || [], console.log), ...sinNombreRepetido(api.tees.female || [], console.log)]
     for (const t of allTees) {
       const g = api.tees.female?.includes(t) ? 'F' : 'M'
       const nombre = `${nombreCanonico(t.tee_name)}_${combo.l1}_${combo.l2}`

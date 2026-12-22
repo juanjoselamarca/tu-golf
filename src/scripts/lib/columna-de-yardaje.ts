@@ -8,15 +8,22 @@ export type ColumnaDeYardaje = 'yardaje_negras' | 'yardaje_azul' | 'yardaje_blan
 
 const contiene = (nombre: string, claves: readonly string[]) => claves.some((c) => nombre.includes(c))
 
+const COLORES: readonly (readonly [ColumnaDeYardaje, readonly string[]])[] = [
+  ['yardaje_negras', ['champ', 'tiger', 'black', 'negr', 'campe']],
+  ['yardaje_azul', ['blue', 'azul']],
+  ['yardaje_blanco', ['white', 'blanc']],
+  ['yardaje_rojo', ['red', 'roj']],
+]
+
 export function columnaDeYardajeDelTee(nombreDelTee: string): ColumnaDeYardaje | null {
   const n = nombreDelTee.toLowerCase()
   // Primero los que no tienen columna: «Gold Championship» es el dorado, no el negro.
   if (contiene(n, ['gold', 'dorad', 'yellow', 'amarill'])) return null
-  if (contiene(n, ['champ', 'tiger', 'black', 'negr', 'campe'])) return 'yardaje_negras'
-  if (contiene(n, ['blue', 'azul'])) return 'yardaje_azul'
-  if (contiene(n, ['white', 'blanc'])) return 'yardaje_blanco'
-  if (contiene(n, ['red', 'roj', 'ladies'])) return 'yardaje_rojo'
-  return null
+  const colores = COLORES.filter(([, claves]) => contiene(n, claves)).map(([columna]) => columna)
+  // Un tee combinado («Blue/White») no es de ninguno de los dos: sus yardas pisarían las del tee de un solo color.
+  if (colores.length > 1) return null
+  // «Ladies» dice quién lo juega, no el color: vale rojo solo si el nombre no trae otro.
+  return colores[0] ?? (n.includes('ladies') ? 'yardaje_rojo' : null)
 }
 
 /**
@@ -33,6 +40,21 @@ export function nombreCanonico(s: string): string {
   if (['dorado', 'dorada', 'gold'].includes(lower)) return 'dorado'
   if (['amarillo', 'amarilla', 'amarillas', 'yellow'].includes(lower)) return 'amarillo'
   return lower
+}
+
+/**
+ * Los tees de UN género sin los que repiten nombre canónico («Red» y «Ladies» son `rojo`): `course_tees` se escribe por
+ * (`course_id`, `nombre`) y el segundo pisaría rating y slope del primero. Se queda el primero y avisa del otro.
+ */
+export function sinNombreRepetido<T extends { tee_name: string }>(tees: readonly T[], avisar: (mensaje: string) => void): T[] {
+  const vistos = new Map<string, string>()
+  return tees.filter((t) => {
+    const nombre = nombreCanonico(t.tee_name)
+    const anterior = vistos.get(nombre)
+    if (anterior === undefined) { vistos.set(nombre, t.tee_name); return true }
+    avisar(`  ⚠️ «${t.tee_name}» se salta: ya se guarda «${anterior}» como ${nombre}`)
+    return false
+  })
 }
 
 /** Id del tee de la base que corresponde al de la API: por nombre exacto, por nombre contenido o por columna. */

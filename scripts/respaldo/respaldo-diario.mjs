@@ -22,7 +22,7 @@
  *
  * Uso:  node --env-file=.env.local scripts/respaldo/respaldo-diario.mjs [--destino <carpeta>]
  */
-import { mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync, existsSync } from 'node:fs'
+import { mkdirSync, writeFileSync, rmSync, existsSync } from 'node:fs'
 import { join, resolve, dirname } from 'node:path'
 import { homedir } from 'node:os'
 import { gzipSync } from 'node:zlib'
@@ -31,6 +31,7 @@ import { execSql as sql } from '../lib/exec-sql.mjs'
 import { sendNew } from '../ceo/telegram.mjs'
 import { AUTH_TABLAS, SCHEMAS_RESPALDADOS } from './tablas-auth.mjs'
 import { avisosDeCobertura, avisosDeCopiasEncogidas } from './cobertura.mjs'
+import { diasConRespaldo, leerManifiestos } from './manifiestos.mjs'
 
 const RETENCION_DIAS = 30
 const PAUSA_MS = 2_000
@@ -53,32 +54,15 @@ const lit = s => `'${String(s).replace(/'/g, "''")}'`
 const DIA = new Date().toISOString().slice(0, 10)
 const CARPETA = join(RAIZ, DIA)
 
-/**
- * El manifiesto del respaldo más reciente ANTES de hoy, o null si no hay ninguno. Es la única
- * referencia de qué se respaldaba ayer: sirve para notar que una tabla dejó de aparecer.
- */
-function manifiestoPrevio() {
-  if (!existsSync(RAIZ)) return null
-  const dias = readdirSync(RAIZ)
-    .filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d) && d < DIA && existsSync(join(RAIZ, d, '_manifiesto.json')))
-    .sort()
-    .reverse()
-  for (const d of dias) {
-    try {
-      const m = JSON.parse(readFileSync(join(RAIZ, d, '_manifiesto.json'), 'utf8'))
-      if (m && m.tablas && Object.keys(m.tablas).length) return { dia: d, ...m }
-    } catch { /* un manifiesto ilegible no es motivo para no respaldar hoy */ }
-  }
-  return null
-}
-
 async function respaldar() {
   if (!REF || !process.env.SUPABASE_SERVICE_ROLE_KEY) throw new Error('faltan NEXT_PUBLIC_SUPABASE_URL o SUPABASE_SERVICE_ROLE_KEY (.env.local)')
   const repo = dentroDeUnRepo(RAIZ)
   if (repo) throw new Error(`el destino ${RAIZ} está dentro del repo ${repo}: un respaldo ahí puede terminar commiteado`)
   const dia = DIA
   const carpeta = CARPETA
-  const previo = manifiestoPrevio()
+  // Los respaldos anteriores a hoy: la única referencia de qué se respaldaba. `previo` es el último que exportó algo.
+  const manifiestos = leerManifiestos(RAIZ).filter(m => m.dia < DIA)
+  const previo = manifiestos.findLast(m => Object.keys(m.tablas ?? {}).length) ?? null
   mkdirSync(carpeta, { recursive: true })
 
   // Los schemas salen de `SCHEMAS_RESPALDADOS` (tablas-auth.mjs), la misma lista contra la que
@@ -117,16 +101,15 @@ async function respaldar() {
     }
     await new Promise(r => setTimeout(r, PAUSA_MS))
   }
-  manifiesto.errores.push(...avisosDeCopiasEncogidas({ tablas: manifiesto.tablas, previo }))
+  manifiesto.errores.push(...avisosDeCopiasEncogidas({ tablas: manifiesto.tablas, manifiestos }))
   manifiesto.completo = manifiesto.errores.length === 0
   writeFileSync(join(carpeta, '_manifiesto.json'), JSON.stringify(manifiesto, null, 2))
 
   // Retención: solo con un respaldo completo hoy, y solo carpetas que son respaldos (tienen _manifiesto.json).
   if (manifiesto.completo) {
     const limite = Date.now() - RETENCION_DIAS * 864e5
-    for (const d of readdirSync(RAIZ)) {
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || d === dia) continue
-      if (Date.parse(`${d}T00:00:00Z`) < limite && existsSync(join(RAIZ, d, '_manifiesto.json'))) rmSync(join(RAIZ, d), { recursive: true, force: true })
+    for (const d of diasConRespaldo(RAIZ)) {
+      if (d !== dia && Date.parse(`${d}T00:00:00Z`) < limite) rmSync(join(RAIZ, d), { recursive: true, force: true })
     }
   }
 

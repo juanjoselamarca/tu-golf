@@ -86,22 +86,29 @@ describe('avisosDeCobertura', () => {
 })
 
 describe('avisosDeCopiasEncogidas', () => {
-  const previo = { dia: '2026-12-22', tablas: { 'respaldos.copia': { filas: 324 }, 'public.courses': { filas: 10 } } }
+  const dia = (d, filas) => ({ dia: d, tablas: { 'respaldos.copia': { filas }, 'public.courses': { filas: 10 } } })
+  const manifiestos = [dia('2026-12-22', 324)]
+  const hoy = filas => ({ 'respaldos.copia': { filas } })
 
   it('una copia vaciada o recortada se avisa con las dos cantidades y la fecha buena', () => {
-    const [aviso, ...resto] = avisosDeCopiasEncogidas({ tablas: { 'respaldos.copia': { filas: 0 } }, previo })
+    const [aviso, ...resto] = avisosDeCopiasEncogidas({ tablas: hoy(0), manifiestos })
     expect(resto).toEqual([])
     expect(aviso).toContain('respaldos.copia tiene 0 filas')
     expect(aviso).toContain('324')
     expect(aviso).toContain('--fecha 2026-12-22')
-    expect(avisosDeCopiasEncogidas({ tablas: { 'respaldos.copia': { filas: 323 } }, previo })).toHaveLength(1)
+    expect(avisosDeCopiasEncogidas({ tablas: hoy(323), manifiestos })).toHaveLength(1)
   })
 
-  it('igual, más filas, copia nueva, tabla de public o sin previo: nada', () => {
-    expect(avisosDeCopiasEncogidas({ tablas: { 'respaldos.copia': { filas: 324 } }, previo })).toEqual([])
-    expect(avisosDeCopiasEncogidas({ tablas: { 'respaldos.copia': { filas: 400 }, 'respaldos.nueva': { filas: 0 }, 'public.courses': { filas: 1 } }, previo })).toEqual([])
-    expect(avisosDeCopiasEncogidas({ tablas: { 'respaldos.copia': { filas: 0 } }, previo: null })).toEqual([])
-    expect(avisosDeCopiasEncogidas({ tablas: { 'respaldos.copia': { filas: 0 } }, previo: { dia: '2026-12-22' } })).toEqual([])
+  it('sigue avisando los días siguientes, también si un día la tabla no se exportó', () => {
+    const [aviso] = avisosDeCopiasEncogidas({ tablas: hoy(0), manifiestos: [...manifiestos, dia('2026-12-23', 0), { dia: '2026-12-24', tablas: {} }] })
+    expect(aviso).toContain('--fecha 2026-12-22')
+  })
+
+  it('igual, más filas, copia nueva, tabla de public o sin respaldos previos: nada', () => {
+    expect(avisosDeCopiasEncogidas({ tablas: hoy(324), manifiestos })).toEqual([])
+    expect(avisosDeCopiasEncogidas({ tablas: { ...hoy(400), 'respaldos.nueva': { filas: 0 }, 'public.courses': { filas: 1 } }, manifiestos })).toEqual([])
+    expect(avisosDeCopiasEncogidas({ tablas: hoy(0), manifiestos: [] })).toEqual([])
+    expect(avisosDeCopiasEncogidas({ tablas: hoy(0), manifiestos: [{ dia: '2026-12-22' }] })).toEqual([])
   })
 })
 
@@ -116,6 +123,10 @@ describe('ultimaFechaConTabla', () => {
       m('2026-12-24', {}),
       { dia: '2026-12-25' },
     ], 't.a')).toBe('2026-12-21')
+  })
+  it('de una copia de respaldos, el último con más filas: no uno recortado', () => {
+    const copia = filas => ({ 'respaldos.c': { filas } })
+    expect(ultimaFechaConTabla([m('2026-12-20', copia(324)), m('2026-12-21', copia(324)), m('2026-12-22', copia(100))], 'respaldos.c')).toBe('2026-12-21')
   })
   it('null si ninguna la trae', () => {
     expect(ultimaFechaConTabla([m('2026-12-20', {})], 't.a')).toBeNull()

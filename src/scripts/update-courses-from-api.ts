@@ -8,7 +8,7 @@
  * - Estima stroke index basado en yardaje
  */
 
-import { columnaDeYardajeDelTee, nombreCanonico } from './lib/columna-de-yardaje'
+import { columnaDeYardajeDelTee, nombreCanonico, sinNombreRepetido } from './lib/columna-de-yardaje'
 import { createClient } from '@supabase/supabase-js'
 import { teeNoExisteParaElGenero } from '../golf/courses/tee-solo-damas'
 
@@ -186,7 +186,7 @@ async function updateStandardCourse(mapping: CourseMapping) {
   }
 
   const courseId = dbCourse.id
-  const allTees = [...(apiCourse.tees.male || []), ...(apiCourse.tees.female || [])]
+  const allTees = [...sinNombreRepetido(apiCourse.tees.male || [], console.log), ...sinNombreRepetido(apiCourse.tees.female || [], console.log)]
   const primaryTee = apiCourse.tees.male?.[0]
 
   if (!primaryTee || !primaryTee.holes || primaryTee.holes.length < 9) {
@@ -402,7 +402,7 @@ async function updateMultiRecorridoCourse(mapping: CourseMapping) {
 
   // Store tee data for each combination
   for (const { combo, course } of combos) {
-    const allTees = [...(course.tees.male || []), ...(course.tees.female || [])]
+    const allTees = [...sinNombreRepetido(course.tees.male || [], console.log), ...sinNombreRepetido(course.tees.female || [], console.log)]
     for (const tee of allTees) {
       const genero = course.tees.female?.includes(tee) ? 'F' : 'M'
       const nombre = `${nombreCanonico(tee.tee_name)}_${combo.loop1}_${combo.loop2}`

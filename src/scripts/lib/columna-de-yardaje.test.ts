@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { columnaDeYardajeDelTee, emparejarTee } from './columna-de-yardaje'
+import { columnaDeYardajeDelTee, emparejarTee, sinNombreRepetido } from './columna-de-yardaje'
 
 describe('columnaDeYardajeDelTee', () => {
   it('dorado y amarillo no tienen columna: nunca pisan al blanco', () => {
@@ -15,6 +15,20 @@ describe('columnaDeYardajeDelTee', () => {
   })
   it('un color desconocido no tiene columna', () => {
     expect(columnaDeYardajeDelTee('Verde')).toBeNull()
+  })
+})
+
+describe('tees combinados y repetidos', () => {
+  it('un tee de dos colores no tiene columna: pisaría las yardas del de un color', () => {
+    for (const n of ['Blue/White', 'Red/White', 'Blanco-Rojo', 'Blue Championship']) expect(columnaDeYardajeDelTee(n)).toBeNull()
+    expect(columnaDeYardajeDelTee('White Ladies')).toBe('yardaje_blanco')
+  })
+  it('dos nombres del mismo tee: se guarda el primero y se avisa del otro', () => {
+    const avisos: string[] = []
+    const tees = [{ tee_name: 'Red' }, { tee_name: 'Blue' }, { tee_name: 'Ladies' }]
+    expect(sinNombreRepetido(tees, (a) => avisos.push(a))).toEqual(tees.slice(0, 2))
+    expect(avisos).toHaveLength(1)
+    expect(avisos[0]).toContain('«Ladies»')
   })
 })
 
