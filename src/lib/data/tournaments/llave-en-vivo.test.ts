@@ -10,7 +10,8 @@ vi.mock('@/lib/data/ronda-libre', () => ({
   cargarRondaLibreEnVivo: vi.fn(async (_sb: unknown, codigo: string) => tarjetas.get(codigo) ?? { status: 'not_found' }),
 }))
 
-import { armarLlaveEnVivo, llaveDelTorneoEnVivo, llaveEnVivoDesdeLosCruces } from './llave-en-vivo'
+import { llaveEnVivoDesdeLosCruces } from './llave-en-vivo'
+import { armarLlaveEnVivo, llaveDelTorneoEnVivo } from './llave-en-vivo-lectura'
 import { matchDelGrupoDesdeLaTarjeta, type MatchDelGrupo, type TarjetaLeida } from './match-del-grupo'
 import type { CruceGuardado } from './llave'
 
