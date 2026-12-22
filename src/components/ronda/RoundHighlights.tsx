@@ -39,10 +39,10 @@ interface Props {
  *   - hero: etiqueta "Resumen de tu ronda" + score total (número héroe, DM Sans tabular) con vs par
  *   - strip Ida/Vuelta: barras de color por hoyo + subtotal alineado a la derecha
  *   - Mejor · Peor: renglones tipográficos limpios con el resultado en su color
+ *   - desglose: fila inline de 5 (Eagle Birdie Par Bogey Doble+), sin bordes de tabla
  *
  * Tipografía (DESIGN.md §4, 14-dic): todo DM Sans (números con `.num`), piso de 13 px, sin
  * mayúsculas forzadas. Antes: etiquetas mono de 10 px en mayúsculas y Playfair en el total.
- *   - desglose: fila inline de 5 (Eagle Birdie Par Bogey Doble+), sin bordes de tabla
  *
  * El curso/fecha NO se repiten acá: ya viven en el header de la página de resultados.
  */

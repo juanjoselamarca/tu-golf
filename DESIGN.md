@@ -448,7 +448,7 @@ Origen: `2026-06-17-resumen-ronda-editorial.md`
 
 **Señal del rechazo:** la variante scorecard-premium ganaba visualmente y cayó igual, porque duplicaba el `Scorecard` que ya vive en esa página. "Un concepto, una fuente" también aplica a lo visual. Segundo rechazo: los chips con borde siguen leyendo como cajas — en bloques resumen/stat, fila inline con divisor de 2px por sobre grilla con bordes.
 
-**Ancla editorial:** un único número narrativo en Playfair arriba, el resto en DM Mono (§4). Y no se repite en el bloque lo que ya da el header de la página (curso/fecha): el contexto lo aporta el contenedor.
+**Ancla editorial:** un único número héroe arriba (40 / 700, DM Sans `.num`), el resto como números secundarios; ni Playfair ni mono en números (§4). Y no se repite en el bloque lo que ya da el header de la página (curso/fecha): el contexto lo aporta el contenedor.
 
 ### P7 · El artefacto es el héroe; el dorado enmarca, no rellena
 Origen: `2026-06-28-sharesheet-vitrina.md`
