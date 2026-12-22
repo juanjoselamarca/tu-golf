@@ -48,7 +48,7 @@ function PanelDelGwi({ lado, gwi, anterior, lados, version, corre }: PropsDelGwi
       {mostrado} %
     </span>
   )
-  const marca = flecha && <span style={{ fontSize: '12px', lineHeight: 1, color: flecha.color }}>{flecha.simbolo}</span>
+  const marca = flecha && <span style={{ fontSize: '13px', lineHeight: 1, color: flecha.color }}>{flecha.simbolo}</span>
   return (
     <div
       role="img"
@@ -83,7 +83,7 @@ export function GwiCaraACara({ gwi, anterior, lados, version, corre }: PropsDelG
       <div style={{ display: 'flex', alignItems: 'stretch', gap: '6px' }}>
         <PanelDelGwi lado="A" gwi={gwi} anterior={anterior} lados={lados} version={version} corre={corre} />
         <div role="img" aria-label={`Empate: ${gwi.empate} %`} style={{ flex: 'none', width: '58px', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '2px' }}>
-          <span aria-hidden style={{ fontSize: '12px', color: 'var(--text-2)' }}>Empate</span>
+          <span aria-hidden style={{ fontSize: '13px', color: 'var(--text-2)' }}>Empate</span>
           <CifraQueCorre valor={gwi.empate} desde={anterior?.empate ?? null} animar={corre} version={version} sufijo=" %" style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-2)' }} />
         </div>
         <PanelDelGwi lado="B" gwi={gwi} anterior={anterior} lados={lados} version={version} corre={corre} />

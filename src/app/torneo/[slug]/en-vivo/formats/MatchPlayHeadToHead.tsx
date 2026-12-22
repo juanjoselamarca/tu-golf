@@ -56,7 +56,7 @@ function StatusPill({ tone, label }: { tone: 'live' | 'done' | 'pending'; label:
   let fg = 'var(--text-secondary)'
   if (tone === 'live') {
     bg = 'rgba(196, 153, 42, 0.16)'
-    fg = 'var(--brand-gold)'
+    fg = 'var(--brand-on-bg)'
   } else if (tone === 'done') {
     bg = 'rgba(34, 197, 94, 0.14)'
     fg = 'var(--status-live-fg)'
@@ -68,7 +68,7 @@ function StatusPill({ tone, label }: { tone: 'live' | 'done' | 'pending'; label:
         alignItems: 'center',
         padding: '4px 10px',
         borderRadius: '999px',
-        fontSize: '12px',
+        fontSize: '13px',
         fontWeight: 600,
         background: bg,
         color: fg,
@@ -106,7 +106,7 @@ export default function MatchPlayHeadToHead({ matches }: MatchPlayHeadToHeadProp
                 {m.player_b.name}
               </div>
               {typeof m.current_hole === 'number' && m.status === 'in_progress' && (
-                <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
+                <div style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
                   Hoyo {m.current_hole}
                 </div>
               )}

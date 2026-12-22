@@ -107,7 +107,7 @@ export default function AssistantMessages({ messages, loading }: AssistantMessag
                 padding: '8px 10px',
                 background: 'rgba(196,153,42,0.08)',
                 borderRadius: '8px',
-                fontSize: '12px',
+                fontSize: '13px',
                 color: 'var(--text-secondary)',
                 fontFamily: '"DM Sans", sans-serif',
               }}
