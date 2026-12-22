@@ -42,7 +42,8 @@ interface Props {
  *   - desglose: fila inline de 5 (Eagle Birdie Par Bogey Doble+), sin bordes de tabla
  *
  * Tipografía (DESIGN.md §4, 14-dic): todo DM Sans (números con `.num`), piso de 13 px, sin
- * mayúsculas forzadas. Antes: etiquetas mono de 10 px en mayúsculas y Playfair en el total.
+ * mayúsculas forzadas, solo tamaños y pesos de la tabla de §4 (la etiqueta de resultado va a
+ * 14/600: su color ya es el dato y el peso la separa del número de golpes). Antes: etiquetas mono de 10 px en mayúsculas y Playfair en el total.
  *
  * El curso/fecha NO se repiten acá: ya viven en el header de la página de resultados.
  */
@@ -113,7 +114,7 @@ export function RoundHighlights({ data, scores, parMap, totalHoles, hoyos, hoyos
               className="num"
               style={{
                 fontSize: '16px',
-                fontWeight: 500,
+                fontWeight: 400,
                 color: TEXT_2,
               }}
             >
@@ -242,7 +243,7 @@ function BarRow({
         className="num"
         style={{
           fontSize: '14px',
-          fontWeight: 500,
+          fontWeight: 400,
           color: TEXT,
           width: '64px',
           textAlign: 'right',

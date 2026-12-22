@@ -43,13 +43,18 @@ describe('RoundHighlights — colores de resultado', () => {
 })
 
 describe('RoundHighlights — escala tipográfica (DESIGN.md §4)', () => {
-  it('nada bajo 13 px, sin mayúsculas forzadas y sin mono ni Playfair en números o etiquetas', () => {
-    const par = { 1: 4, 2: 4, 3: 3 }
-    const scores = { 1: 3, 2: 6, 3: 3 }
-    const { container } = render(<RoundHighlights data={computeHighlights(scores, par, 3)} scores={scores} parMap={par} totalHoles={3} />)
+  it('solo tamaños de la escala (piso 13 px), sin mayúsculas forzadas y sin mono ni Playfair', () => {
+    // 18 hoyos con uno estimado: rinde también la fila «Vuelta» y la leyenda de hoyos estimados.
+    const par: Record<number, number> = {}
+    const scores: Record<number, number> = {}
+    for (let h = 1; h <= 18; h++) { par[h] = 4; scores[h] = h === 2 ? 3 : h === 7 ? 6 : 4 }
+    const { container } = render(<RoundHighlights data={computeHighlights(scores, par, 18)} scores={scores} parMap={par} totalHoles={18} hoyosEstimados={[2]} />)
+    expect(container.textContent).toContain('Vuelta')
+    expect(container.textContent).toMatch(/estimado/)
     const conEstilo = [container.firstElementChild as HTMLElement, ...container.querySelectorAll<HTMLElement>('[style]')]
     for (const el of conEstilo) {
       if (el.style.fontSize) expect(parseFloat(el.style.fontSize), `${el.textContent} a ${el.style.fontSize}`).toBeGreaterThanOrEqual(13)
+      if (el.style.fontSize) expect([13, 14, 16, 18, 24, 28, 40], `${el.textContent} a ${el.style.fontSize}`).toContain(parseFloat(el.style.fontSize))
       expect(el.style.textTransform, `${el.textContent} en mayúsculas`).not.toBe('uppercase')
       expect(el.style.fontFamily, `${el.textContent} con ${el.style.fontFamily}`).not.toMatch(/mono|playfair/)
     }
