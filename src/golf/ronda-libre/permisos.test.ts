@@ -1,19 +1,37 @@
 import { describe, it, expect } from 'vitest'
-import { esMiTarjeta, handicapOcultoSinSesion, indiceVieneDelPerfil, puedeDescartarRonda, anotaLaRonda, elScorerDelGrupoDejaAnotar, anotaSuFilaDesdeScore } from './permisos'
+import { esMiTarjeta, handicapOcultoSinSesion, indiceVieneDelPerfil, puedeDescartarRonda, origenSegunSuTorneo, origenSegunLaMarca, anotaLaRonda, elScorerDelGrupoDejaAnotar, anotaSuFilaDesdeScore } from './permisos'
 
 describe('puedeDescartarRonda — espejo de descartar_ronda_libre (P0003)', () => {
   const ronda = { creador_id: 'u1', es_demo: false }
   it('sólo el creador con sesión', () => {
-    expect(puedeDescartarRonda(ronda, 'u1')).toBe(true)
-    expect(puedeDescartarRonda(ronda, 'u2')).toBe(false)
-    expect(puedeDescartarRonda(ronda, null)).toBe(false)
-    expect(puedeDescartarRonda(ronda, undefined)).toBe(false)
+    expect(puedeDescartarRonda(ronda, 'u1', 'suelta')).toBe(true)
+    expect(puedeDescartarRonda(ronda, 'u2', 'suelta')).toBe(false)
+    expect(puedeDescartarRonda(ronda, null, 'suelta')).toBe(false)
+    expect(puedeDescartarRonda(ronda, undefined, 'suelta')).toBe(false)
   })
   it('nunca una demo, nunca sin ronda o sin creador', () => {
-    expect(puedeDescartarRonda({ ...ronda, es_demo: true }, 'u1')).toBe(false)
-    expect(puedeDescartarRonda(null, 'u1')).toBe(false)
-    expect(puedeDescartarRonda({ creador_id: null }, 'u1')).toBe(false)
-    expect(puedeDescartarRonda({}, 'u1')).toBe(false)
+    expect(puedeDescartarRonda({ ...ronda, es_demo: true }, 'u1', 'suelta')).toBe(false)
+    expect(puedeDescartarRonda(null, 'u1', 'suelta')).toBe(false)
+    expect(puedeDescartarRonda({ creador_id: null }, 'u1', 'suelta')).toBe(false)
+    expect(puedeDescartarRonda({}, 'u1', 'suelta')).toBe(false)
+  })
+  // Dead-end hunter 6-dic (LB Open): las tarjetas de grupo de un torneo las crea el organizador; si anota, veía
+  // «Descartar ronda» y el servidor la rechaza siempre (P0003 'ronda de torneo').
+  it('nunca una tarjeta de torneo, ni mientras no se sabe si es de torneo', () => {
+    expect(puedeDescartarRonda(ronda, 'u1', 'de_torneo')).toBe(false)
+    expect(puedeDescartarRonda(ronda, 'u1', 'no_se_sabe')).toBe(false)
+    expect(puedeDescartarRonda(ronda, 'u1', 'suelta')).toBe(true)
+  })
+  it('origenSegunSuTorneo: undefined = no se sabe, null = suelta, un torneo = de torneo', () => {
+    expect(origenSegunSuTorneo(undefined)).toBe('no_se_sabe')
+    expect(origenSegunSuTorneo(null)).toBe('suelta')
+    expect(origenSegunSuTorneo({ torneoId: 't1' })).toBe('de_torneo')
+  })
+  // /score no lee el torneo para esto: la marca de inscripción. Sin ella, la regla de antes (el servidor responde).
+  it('origenSegunLaMarca: con handicap_de_inscripcion en alguna fila es de torneo; sin ella, suelta', () => {
+    expect(origenSegunLaMarca([{ handicap_de_inscripcion: null }, { handicap_de_inscripcion: true }])).toBe('de_torneo')
+    expect(origenSegunLaMarca([{ handicap_de_inscripcion: null }])).toBe('suelta')
+    expect(puedeDescartarRonda({ creador_id: 'u1' }, 'u1', origenSegunLaMarca([{ handicap_de_inscripcion: null }]))).toBe(true)
   })
 })
 

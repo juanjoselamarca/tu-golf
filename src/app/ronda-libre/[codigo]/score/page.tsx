@@ -14,7 +14,7 @@ import { getYardajeForTee } from '@/types/ronda'
 import { usePlayerNotification } from '@/hooks/ronda/usePlayerNotification'
 import { formatVsPar } from '@/golf/share/vs-par'
 import { rachaParOMejor } from '@/golf/ronda-libre/progreso-de-ronda'
-import { puedeDescartarRonda } from '@/golf/ronda-libre/permisos'
+import { origenSegunLaMarca, puedeDescartarRonda } from '@/golf/ronda-libre/permisos'
 import { PushPermissionPrompt } from '@/components/ronda/PushPermissionPrompt'
 import { NotifConfirmationToast } from '@/components/ronda/NotifConfirmationToast'
 import { CompartirEnJuego } from '@/components/ronda/CompartirEnJuego'
@@ -509,8 +509,9 @@ function ScorePageContent() {
       )}
 
       {/* Sólo el creador puede descartar (el RPC rechaza al resto con P0003): a los demás no se les ofrece. Con la
-          tarjeta ya en el historial tampoco: «Seguir anotando» lo volvía a mostrar sobre una ronda terminada. */}
-      {puedeDescartarRonda(ronda, authUserId) && !descarteCerrado && (
+          tarjeta ya en el historial tampoco: «Seguir anotando» lo volvía a mostrar sobre una ronda terminada. Ni en una tarjeta
+          de torneo sin anotador (llega acá; las con anotador no) que lleve la marca de inscripción (LB-38). */}
+      {puedeDescartarRonda(ronda, authUserId, ronda ? origenSegunLaMarca(ronda.ronda_libre_jugadores) : 'no_se_sabe') && !descarteCerrado && (
         <DiscardRoundButton confirmDiscard={confirmDiscard} discarding={discarding} bloqueado={finalizando} onClick={discardRound} />
       )}
 
