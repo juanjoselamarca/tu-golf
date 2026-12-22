@@ -185,7 +185,8 @@ export default function TournamentTabs({ players, playersByGross, playersByNeto,
                     key={mode}
                     onClick={() => setViewMode(mode)}
                     style={{
-                      padding: '6px 16px',
+                      minHeight: '44px',
+                      padding: '0 18px',
                       borderRadius: 999,
                       border: active
                         ? `1px solid ${T.gold}`
@@ -193,7 +194,7 @@ export default function TournamentTabs({ players, playersByGross, playersByNeto,
                       background: active ? T.gold : 'transparent',
                       color: active ? 'var(--bg)' : T.muted,
                       fontFamily: '"DM Sans", system-ui, sans-serif',
-                      fontSize: '12px',
+                      fontSize: '13px',
                       fontWeight: 600,
                       letterSpacing: '0.04em',
                       cursor: 'pointer',
@@ -221,11 +222,11 @@ export default function TournamentTabs({ players, playersByGross, playersByNeto,
               {['POS', 'JUGADOR', ...(mostrarHcp ? ['HCP'] : []), 'THRU', scoreHeader].map(h => (
                 <span key={h} style={{
                   fontFamily: '"DM Mono", monospace',
-                  fontSize: '10px',
+                  fontSize: '13px',
                   fontWeight: 600,
                   color: T.faint,
                   textTransform: 'uppercase',
-                  letterSpacing: '0.1em',
+                  letterSpacing: '0.04em',
                   textAlign: h === 'JUGADOR' ? 'left' : 'center',
                 }}>
                   {h}
@@ -266,7 +267,7 @@ export default function TournamentTabs({ players, playersByGross, playersByNeto,
                     {/* POS */}
                     <span style={{
                       fontFamily: '"DM Mono", monospace',
-                      fontSize: '12px',
+                      fontSize: '13px',
                       fontWeight: 600,
                       color: isLeader ? T.gold : idx < 3 ? T.ivory : T.muted,
                       textAlign: 'center',
@@ -295,7 +296,7 @@ export default function TournamentTabs({ players, playersByGross, playersByNeto,
                     {mostrarHcp && (
                       <span data-testid="celda-hcp" style={{
                         fontFamily: '"DM Mono", monospace',
-                        fontSize: '12px',
+                        fontSize: '13px',
                         color: T.muted,
                         textAlign: 'center',
                       }}>
@@ -306,7 +307,7 @@ export default function TournamentTabs({ players, playersByGross, playersByNeto,
                     {/* THRU */}
                     <span style={{
                       fontFamily: '"DM Mono", monospace',
-                      fontSize: '12px',
+                      fontSize: '13px',
                       color: p.status === 'F' ? T.green : T.muted,
                       textAlign: 'center',
                       fontWeight: p.status === 'F' ? 700 : 400,
