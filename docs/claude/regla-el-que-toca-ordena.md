@@ -19,7 +19,7 @@ Cualquier archivo productivo (no test) que cumpla **cualquiera** de estas condic
 1. **>600 LOC** (objetivo post-refactor: <500 LOC, idealmente <300).
 2. **Hace `supabase.from(...)` directamente** desde `src/app/` fuera de `api/` (debe ir vía `src/lib/data/` o un hook).
 3. **API route con lógica de negocio embebida** (handler debe ser delgado, lógica en `src/golf/` o `src/lib/<dominio>/`).
-4. **Módulo de dominio que vive en `src/lib/`** y debería estar en `src/golf/` (ej: `src/lib/ronda/`, `src/lib/mi-golf/`, `src/lib/cpi.ts`, `src/lib/share-card.ts`, `src/lib/gwi.ts`, `src/lib/course-matching.ts`, `src/lib/courses.ts`, `src/lib/score-colors.ts`, `src/lib/garmin-colors.ts`, `src/lib/indice-golfers.ts`).
+4. **Módulo de dominio que vive en `src/lib/`** y debería estar en `src/golf/` (ej: `src/lib/ronda/`, `src/lib/mi-golf/`, `src/lib/cpi.ts`, `src/lib/share-card.ts`, `src/lib/course-matching.ts`, `src/lib/courses.ts`, `src/lib/score-colors.ts`, `src/lib/garmin-colors.ts`, `src/lib/indice-golfers.ts`).
 5. **Usa `console.log/error/warn/info/debug`** en producción (debe usar `captureError()` de `src/lib/error-tracking.ts` o el `logger` correspondiente).
 
 Lista canónica de los 9 archivos >1000 LOC hoy (mayo 2026):

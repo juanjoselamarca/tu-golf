@@ -36,43 +36,31 @@ lo suyo lo mejor posible. El criterio se acumula en la memoria `criterio-aprendi
 anotar cada decisión y su resultado. Límites: no aplica a pedidos puntuales; se piensa
 en grande pero lo que amplía alcance o gasto espera su OK; a él le llega corto.
 
-## MODELOS — "cada modelo en lo suyo" (v2, vigente desde 02-oct-2026)
+## MODELOS — "cada modelo en lo suyo"
 
-Detalle, datos y criterios de éxito: **`docs/claude/modelos.md`** (leerlo antes de lanzar un subagente o una revisión).
+**Leer `docs/claude/modelos.md` antes de lanzar un subagente o una revisión** (reglas completas, checklists, topes).
 
-- **Fable juzga** (revisa, critica, diagnostica, diseña planes) · **Opus escribe y decide** (hilo principal) ·
-  **Sonnet** tareas mecánicas verificables · **Haiku** búsquedas multi-archivo con salida literal ·
-  **comandos/scripts** para esperar CI, tsc/tests/build, screenshots y smoke (no se gasta un modelo en eso).
-- Agentes con herramientas mínimas: `revisor-fable`, `refactor-arquitecto` (solo diseña), `debug-profundo`
-  (Fable de punta a punta), `tarea-mecanica` (Sonnet), `explorador-haiku`.
-- **Revisión:** expediente mecánico con `node scripts/expediente-review.mjs --intencion "…"` → `revisor-fable`
-  (≤20 turnos, responde "qué me faltó ver"). 2ª vuelta = revisor NUEVO con `--desde <sha>`; nunca reanudar uno.
-  PR >60k tokens de expediente → partir con `--solo`. Una revisión Fable por PR (código + visual juntos;
-  única excepción: variantes de diseño en `/inbox`).
-- **Obligatoria con `revisor-fable`:** zona crítica (cualquier tamaño), pantalla nueva o de cancha. PR >100 LOC
-  fuera de zona crítica: `revisor-fable` con `model: "opus"`. **Máximo 3 vueltas Fable por PR**; desde la 4ª, Opus.
-  Sin revisión: solo docs, CI/config, `.gitignore`, solo tests nuevos (salvo en zona crítica: el CI exige el
-  label). Torneo inminente: velocidad en Opus.
-  Con APROBADO en zona crítica, el hilo principal agrega `gh pr edit <N> --add-label fable-reviewed` citando la
-  ruta del expediente (lo exige el check del CI). De noche el label lo pone solo Juanjo.
-  **De noche** (agentes nocturnos) no se usa Fable: la revisión es `revisor-fable` con `model: "opus"` y la zona
-  crítica queda en PR abierto para la mañana (`scripts/ceo-prompts/night-rules.md`).
-- **Zona crítica:** `src/golf/core/`, `src/golf/formats/`, handicap/índice/net, scoring/leaderboard,
-  paywall/pagos, auth, archivos protegidos, migraciones SQL, DELETE/UPDATE masivo, RLS; en diseño, pantallas
-  de cancha y primer contacto. Rutas: `.github/critical-zone-paths.txt`.
-- **Checklist del revisor** (además de bugs, seguridad y golf contra reglas reales): duplicación de concepto,
-  predicado inconsistente, hardcode que ya existe canónico. **Checklist visual:** uso en cancha (≥44px, una
-  mano, sol), Nielsen, WCAG 2.2 AA con contraste compositado, leyes de UX, estados completos, `DESIGN.md`,
-  benchmark The Grint/V-Par/Garmin. Con CAMBIOS no se mergea.
-- Merge solo por exit code / estado de checks, nunca por un resumen. El autor nunca se revisa a sí mismo.
-  Sonnet y Haiku nunca escriben golf, zona crítica, UI, copy ni SQL de prod. Escalar, nunca bajar, tras un error.
-  Revisor de algo escrito por Fable (`debug-profundo`) o con el cupo de Fable agotado: `revisor-fable` con
-  `model: "opus"` (el override pisa el frontmatter), agente nuevo, esfuerzo máximo; si es por cupo, avisar en una línea.
-- **Consumo (09-oct):** el cupo lo agotan los contextos gigantes, no Fable. Trabajo delegado largo = agente
-  `ingeniero` (tope 120 pasos, archivo de estado), máx. 1 en segundo plano; salidas largas (build/tests/logs) a
-  archivo + `tail`; una sesión por frente y `/clear` al cambiar. Resumen automático a 250k en `.claude/settings.json`.
-  Detalle y cómo apagar cada freno: `docs/claude/modelos.md` → Consumo.
-- Medición semanal: `node scripts/uso-modelos.mjs`.
+- **Fable juzga** (revisa, diagnostica, diseña planes) · **Opus escribe y decide** (hilo principal) · **Sonnet**
+  tareas mecánicas verificables · **Haiku** búsquedas multi-archivo literales · **comandos/scripts** para esperar CI,
+  tests, build y screenshots. Sonnet y Haiku nunca escriben golf, zona crítica, UI, copy ni SQL de prod.
+- **Revisión:** `node scripts/expediente-review.mjs --intencion "…"` → agente `revisor-fable` NUEVO (nunca reanudar;
+  2ª vuelta con `--desde <sha>`; máximo 3 vueltas Fable por PR, después `model: "opus"`). El autor nunca se revisa a
+  sí mismo. Con CAMBIOS no se mergea.
+- **Obligatoria:** zona crítica de cualquier tamaño, pantalla nueva o de cancha. PR >100 LOC fuera de zona crítica:
+  `revisor-fable` con `model: "opus"`. Sin revisión: solo docs, CI/config o tests nuevos fuera de zona crítica.
+- **Zona crítica** (rutas: `.github/critical-zone-paths.txt`): motor y formatos de golf, handicap/índice/net,
+  scoring/leaderboard, pagos, auth, archivos protegidos, migraciones, DELETE/UPDATE masivo, RLS, pantallas de cancha
+  y primer contacto. Con APROBADO, el hilo principal pone el label `fable-reviewed` citando el expediente.
+- **De noche** no se usa Fable; la zona crítica queda en PR abierto y el label lo pone solo Juanjo.
+- **Consumo:** el cupo lo agotan los contextos gigantes. Trabajo delegado largo = agente `ingeniero`, máximo 1 en
+  segundo plano; salidas largas a archivo + `tail`; una sesión por frente. Medir: `node scripts/uso-modelos.mjs`.
+
+## REGLAS VIVAS — menos reglas, y que se comprueben solas
+
+Detalle: `docs/claude/reglas-vivas.md`. Antes de agregar una regla: editar la que ya existe; si una máquina puede
+comprobarla, es test, hook o CI y no texto; si nace de un evento, lleva fecha de vencimiento. **Si Juanjo corrige lo
+mismo dos veces, se automatiza.** Lo caro de producir (pantalla, reel, documento) parte por un boceto barato. Chequeo:
+`node scripts/salud-reglas.mjs`; revisión mensual que incluye tecnología nueva.
 
 ## ORDEN DEL CÓDIGO
 
@@ -131,11 +119,10 @@ Next.js 16 + TypeScript + Tailwind · Supabase `https://hoswfwhvcgqlqdmzpnce.sup
 
 ## PROTECCIÓN ANTI-CAÍDA — archivos protegidos
 
-Tras el incidente del 25-mar-2026 (refactor del Navbar tumbó prod): `src/components/Navbar.tsx`,
-`src/app/layout.tsx`, `src/proxy.ts`, `src/lib/supabase.ts`. Protocolo: explicar a Juanjo qué y por qué → cambio
-MÍNIMO, sin refactor → `npm run test` y `npm run build` antes del commit → commit individual → push, merge, Max o
-Juanjo promueven y esperar que Juanjo confirme prod. **Prohibido en Navbar:** `onAuthStateChange(async ...)`, `async function` dentro de un
-`useEffect` de auth, cualquier `await` que bloquee el render inicial. Detalle: `docs/claude/proteccion-anti-caida.md`.
+`src/components/Navbar.tsx`, `src/app/layout.tsx`, `src/proxy.ts`, `src/lib/supabase.ts` (un refactor del Navbar tumbó
+prod el 25-mar-2026). Leer `docs/claude/proteccion-anti-caida.md` ANTES de tocarlos, también si es con un comando:
+explicar a Juanjo → cambio MÍNIMO, sin refactor → tests y build → commit individual. **En Navbar, nada `async` ni
+`await` en los `useEffect` de auth ni en `onAuthStateChange`.**
 
 ## SKILLS (detalle y routing por frase: `docs/claude/skill-routing.md`)
 

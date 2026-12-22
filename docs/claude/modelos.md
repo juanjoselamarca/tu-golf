@@ -1,6 +1,6 @@
 # MODELOS v2 — "cada modelo en lo suyo" (vigente desde 02-oct-2026)
 
-> Reemplaza la versión del 25-sep (`docs/claude/modelos-v1-25sep-reemplazada.md`). Decidida por Juanjo el
+> Decidida por Juanjo el
 > 02-oct-2026 tras medir que Fable consumía ~38 % del cupo y el total pasó de ~USD 40 a ~USD 185/día.
 > Propuesta escrita por Opus, revisada y corregida por Fable. Resumen operativo en `CLAUDE.md` → MODELOS.
 
@@ -21,12 +21,14 @@ turno siguiente (~14× su precio en una sesión larga). Lanzar un subagente mín
 
 ## En qué es bueno cada modelo
 
-| Modelo | Fortaleza | Peso de cupo | Rol v2 |
+Precios verificados el 22-dic-2026; la tabla que usa el medidor es `scripts/precios-modelos.mjs`.
+
+| Modelo | Fortaleza | Precio (nuevo / relectura) | Rol v2 |
 |---|---|---|---|
-| **Fable 5.1** | Juicio: ve el bug que nadie vio, el caso borde de golf, el riesgo de seguridad, el detalle de diseño | 2,5× Opus | **Juzga**: revisa, critica, diagnostica, diseña planes. No carga ni ejecuta trabajo mecánico |
-| **Opus 5.5** | Trabajador completo y rápido; criterio de UI/copy | 1× | **Escribe y decide**: hilo principal, implementa, arma el contexto para Fable |
-| **Sonnet 5** | Acotado y verificable | 0,5× | Tareas mecánicas con respuesta objetiva (`tarea-mecanica`) |
-| **Haiku 4.5** | Leer/buscar volumen | 0,25× | Búsquedas multi-archivo con salida literal (`explorador-haiku`); triage del inbox |
+| **Fable** | Juicio: ve el bug que nadie vio, el caso borde de golf, el riesgo de seguridad, el detalle de diseño | 2× / 1× Opus | **Juzga**: revisa, critica, diagnostica, diseña planes. No carga ni ejecuta trabajo mecánico |
+| **Opus** | Trabajador completo y rápido; criterio de UI/copy | 1× / 1× | **Escribe y decide**: hilo principal, implementa, arma el contexto para Fable |
+| **Sonnet** | Acotado y verificable | 0,5× / 0,5× | Tareas mecánicas con respuesta objetiva (`tarea-mecanica`) |
+| **Haiku** | Leer/buscar volumen | 0,025× / 0,05×; 5 veces más sobre 100k tokens de contexto: partir la búsqueda | Búsquedas multi-archivo con salida literal (`explorador-haiku`); triage del inbox |
 | **Scripts / comandos** | Gratis | 0 | Esperar CI, tsc/tests/build, screenshots estandarizados, smoke |
 
 ## Agentes (`.claude/agents/`) — todos con herramientas mínimas
@@ -42,6 +44,9 @@ turno siguiente (~14× su precio en una sesión larga). Lanzar un subagente mín
 | `usuario-primera-vez` | Opus | Read | `/consejo` modo pantalla: socio que nunca usó la app mira las capturas en orden y dice qué tocaría. Se compara contra el camino real (primer clic) |
 | `presidente-consejo` | Fable | Read, Grep, Glob | Juzga las opiniones del `/consejo` y da un veredicto con un paso (en modo pantalla: mantener / sacar / cambiar). Solo decisiones grandes |
 | `explorador-haiku` | Haiku | Read, Grep, Glob | "Lee estos N archivos y ubica dónde se decide X". Salida literal + conteo |
+
+`explorador-haiku` y `usuario-primera-vez` llevan `omitClaudeMd: true`: arrancan sin `CLAUDE.md`. El primero no lo
+necesita; al segundo le contamina la prueba (un usuario nuevo no conoce nuestras reglas).
 
 Restringir `tools:` saca del arranque las definiciones de MCP/skills que el agente no usa. Meta: arranque
 ≤25k tokens (se mide con `scripts/uso-modelos.mjs`).
@@ -166,5 +171,10 @@ abierto para que la revise Fable de día (`scripts/ceo-prompts/night-rules.md` r
 
 ## Mantenimiento
 
-Cuando salga un modelo nuevo, Claude actualiza esta tabla y los `model:` de `.claude/agents/*.md` en la
-misma sesión en que lo detecta.
+Los agentes nombran la familia (`model: opus`), así que un modelo nuevo se adopta solo. Lo que se actualiza a mano es
+`scripts/precios-modelos.mjs`, y con él la tabla de arriba. Lo revisa la rutina mensual de `docs/claude/reglas-vivas.md`.
+
+**Las cifras en USD anteriores al 22-dic-2026 no son comparables:** cobraban toda relectura a 0,1× y sumaban otros
+proyectos de este computador. Tampoco se pueden recalcular: esas conversaciones ya no están en disco. **Línea base nueva
+(15 al 22-dic-2026):** USD 152/día, Fable 25 % (la meta de 15 % no se cumple), revisión Fable mediana USD 1,5 y 7 turnos,
+75 de 112 revisiones con CAMBIOS. El mayor gasto son los subagentes Opus (USD 516 de 1.217), no Fable.

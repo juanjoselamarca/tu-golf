@@ -8,7 +8,7 @@ Después del incidente del 25-mar-2026 (refactor del Navbar tumbó la app entera
 
 - `src/components/Navbar.tsx` — global en TODAS las páginas
 - `src/app/layout.tsx` — layout raíz
-- `src/proxy.ts` — proxy de auth (antes `src/middleware.ts`)
+- `src/proxy.ts` — proxy de auth (antes se llamaba `middleware.ts`)
 - `src/lib/supabase.ts` — cliente Supabase
 
 ### Protocolo para tocar archivos protegidos
