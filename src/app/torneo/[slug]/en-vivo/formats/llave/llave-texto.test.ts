@@ -6,7 +6,7 @@ import type { CruceEnVivo, JugadorDeLaLlaveEnVivo, LlaveEnVivo, MatchDelCruceEnV
 import type { HoyoDelMatchEnVivo } from '@/lib/data/tournaments/match-en-vivo'
 import { llaveDeEjemplo } from '@/lib/torneo/datos-de-ejemplo'
 import {
-  campeonDeLaLlaveEnVivo, centroDelCruce, esperaAlComite, filaDelCruce, filasDeLaRonda, llaveEmpezada,
+  campeonDeLaLlaveEnVivo, centroDelCruce, cruceEnJuego, cruceTerminado, esperaAlComite, filaDelCruce, filasDeLaRonda, llaveEmpezada,
   resumenDeLaRonda, rondaEnJuego, rondaInicial,
 } from './llave-texto'
 
@@ -59,6 +59,9 @@ describe('centro de la fila, por estado del cruce', () => {
     expect(centroDelCruce(cruce({ estado: 'decidido', ganador: 'p1', decision: 'walkover' })).principal).toBe('walkover')
     expect(centroDelCruce(cruce({ estado: 'decidido', ganador: 'p1', decision: 'retiro' })).principal).toBe('retiro')
     expect(centroDelCruce(cruce({ estado: 'decidido', ganador: 'p1', decision: 'desempate' }))).toMatchObject({ principal: 'AS', detalle: 'desempate' })
+  })
+  it('sin terminar sin la tarjeta: «Sin terminar», sin inventar un AS', () => {
+    expect(centroDelCruce(cruce({ estado: 'sin_terminar' }))).toEqual({ principal: 'Sin terminar', principalChico: true, detalle: 'Decide el comité', tono: 'aviso' })
   })
   it('bye, sin empezar y por definir', () => {
     expect(centroDelCruce(cruce({ estado: 'bye', b: null })).principal).toBe('bye')
@@ -148,6 +151,25 @@ describe('fila del cruce', () => {
     expect(f.siguiente).toEqual({ ronda: 2, nombreDeLaRonda: 'Final', rival: 'D. Paz' })
     expect(filaDelCruce(l, l.rondas[1].cruces[0]).siguiente).toBeNull()
   })
+  it('sin rival conocido en la ronda siguiente no hay botón (uno que solo dijera «Final» no aporta)', () => {
+    const l: LlaveEnVivo = {
+      tamano: 8, campeon: null,
+      rondas: [
+        { ronda: 1, nombre: 'Cuartos', cruces: [cruce({}), cruce({ posicion: 1, a: CATA, b: DANI }), cruce({ posicion: 2 }), cruce({ posicion: 3 })] },
+        { ronda: 2, nombre: 'Semifinal', cruces: [0, 1].map((p) => cruce({ ronda: 2, posicion: p, a: null, b: null, estado: 'por_definir' })) },
+        { ronda: 3, nombre: 'Final', cruces: [cruce({ ronda: 3, a: null, b: null, estado: 'por_definir' })] },
+      ],
+    }
+    // La Final espera al ganador de una semifinal sin jugadores todavía: sin rival, sin botón. En cuartos sí se sabe.
+    expect(filaDelCruce(l, l.rondas[1].cruces[0]).siguiente).toBeNull()
+    expect(filaDelCruce(l, l.rondas[0].cruces[0]).siguiente?.rival.replace(/\u00A0/g, ' ')).toBe('C. Díaz o D. Paz')
+  })
+  it('en juego con líder: el de arriba destacado y el otro atenuado (mismo trato que un terminado); en AS, iguales', () => {
+    const l = llave([cruce({ estado: 'en_juego', match: match() }), OTRA_SEMI])
+    expect(filaDelCruce(l, l.rondas[0].cruces[0]).destacado).toBe('a')
+    const as = cruce({ estado: 'en_juego', match: match({ marcador: 'AS', lider: null }) })
+    expect(filaDelCruce(llave([as, OTRA_SEMI]), as).destacado).toBeNull()
+  })
 })
 
 describe('la ronda y la llave', () => {
@@ -206,6 +228,27 @@ describe('la ronda y la llave', () => {
     const filas = filasDeLaRonda(l, l.rondas[0])
     expect(filas[filas.length - 1].cruce.estado).toBe('bye')
     expect(filas.every((f) => f.centro.principal === 'vs' || f.centro.principal === 'bye')).toBe(true)
+  })
+  it('terminado y en juego: un por cerrar con ganador terminó; en AS espera al comité (ni uno ni otro)', () => {
+    expect(cruceTerminado(cruce({ estado: 'por_cerrar', match: match({ marcador: '3&2' }) }))).toBe(true)
+    expect(cruceEnJuego(cruce({ estado: 'por_cerrar', match: match({ marcador: '3&2' }) }))).toBe(false)
+    const as = cruce({ estado: 'por_cerrar', match: match({ marcador: 'AS', lider: null }) })
+    expect(cruceTerminado(as) || cruceEnJuego(as)).toBe(false)
+    expect(cruceTerminado(cruce({ estado: 'sin_terminar', match: match() }))).toBe(false)
+    expect(cruceTerminado(cruce({ estado: 'cerrado', match: match() }))).toBe(true)
+    expect(rondaEnJuego({ ronda: 1, nombre: 'Final', cruces: [cruce({ estado: 'por_cerrar', match: match() })] })).toBe(false)
+  })
+  it('resumen: null con todos terminados; un por cerrar con ganador cuenta como terminado', () => {
+    const r = { ronda: 1, nombre: 'Semifinal', cruces: [
+      cruce({ estado: 'decidido', ganador: 'p1', decision: 'jugado' }), cruce({ posicion: 1, estado: 'por_cerrar', match: match({ marcador: '2&1' }) }),
+    ] }
+    expect(resumenDeLaRonda(r)).toBeNull()
+    r.cruces[0] = cruce({ estado: 'en_juego', match: match() })
+    expect(resumenDeLaRonda(r)).toBe('1 de 2 terminados · 1 en juego')
+  })
+  it('llave empezada aunque la tarjeta no se lea (en juego o por cerrar sin match)', () => {
+    expect(llaveEmpezada(llave([cruce({ estado: 'en_juego' }), OTRA_SEMI]))).toBe(true)
+    expect(llaveEmpezada(llave([cruce({ estado: 'por_cerrar' }), OTRA_SEMI]))).toBe(true)
   })
   it('llave sin payload (sin armar): no empezada', () => {
     expect(llaveEmpezada(null)).toBe(false)

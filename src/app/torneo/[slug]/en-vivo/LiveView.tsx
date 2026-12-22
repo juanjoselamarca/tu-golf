@@ -208,7 +208,7 @@ export default function LiveView({
         return <MatchPlayHeadToHead matches={filteredMatches} />
       case 'llave':
         // Torneo con llave: los cruces por ronda (`data.llave`); sin llave armada todavía, el estado vacío.
-        return data.llave ? <LlaveDeMatchPlay llave={data.llave} /> : <LlaveSinArmar />
+        return data.llave ? <LlaveDeMatchPlay llave={data.llave} matchInicial={matchAbierto} tarjetaDelMatch={tarjetaDelMatch} llevarAlMatch={!siguientePaso} /> : <LlaveSinArmar />
       case 'individual':
         if (format === 'stroke_play' || format === 'stableford') {
           return (

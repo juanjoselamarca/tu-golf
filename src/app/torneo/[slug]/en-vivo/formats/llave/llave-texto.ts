@@ -15,6 +15,7 @@ import { siguienteCruce, type DecisionDelCruce } from '@/golf/torneo/llave'
 import { nombreConInicial, nombresConInicialDelPar } from '@/lib/iniciales'
 import type { CruceEnVivo, EstadoDelCruceEnVivo, LlaveEnVivo, RondaDeLaLlaveEnVivo } from '@/lib/data/tournaments/llave-en-vivo'
 import type { HoyoDelMatchEnVivo } from '@/lib/data/tournaments/match-en-vivo'
+import { matchDeCopaTerminado } from '@/golf/formats/copa-match-play'
 import { hoyosEnEspejo } from '../copa-texto'
 
 /** Un lado de la fila: un jugador, el que sale de los cruces anteriores, o nada (el lado vacío de un bye). */
@@ -25,7 +26,9 @@ export type LadoDeLaFila =
 
 /** El centro de la fila: lo grande y, si hace falta, una línea debajo. `tono`: aviso = espera al comité. */
 export interface CentroDeLaFila {
+  /** Lo grande; con `principalChico`, una palabra en tamaño de texto (no es un marcador). */
   principal: string
+  principalChico?: true
   detalle: string | null
   tono: 'normal' | 'tenue' | 'aviso'
 }
@@ -42,14 +45,29 @@ export interface FilaDeLaLlave {
   definido: boolean
   /** Los hoyos del match en el orden del CRUCE (a = el de la izquierda); null = no hay tira que mostrar. */
   hoyos: HoyoDelMatchEnVivo[] | null
-  /** Adónde va el ganador (ronda y rival); null en la final y en un bye. */
-  siguiente: { ronda: number; nombreDeLaRonda: string; rival: string | null } | null
+  /** Adónde va el ganador y quién lo espera; null en la final, en un bye y mientras el rival no se sabe. */
+  siguiente: { ronda: number; nombreDeLaRonda: string; rival: string } | null
   /** Nombre accesible de la fila. */
   etiqueta: string
 }
 
-const EN_JUEGO: readonly EstadoDelCruceEnVivo[] = ['en_juego', 'por_cerrar']
-const DEFINIDOS: readonly EstadoDelCruceEnVivo[] = ['decidido', 'cerrado']
+/** Hay que mirarla: se juega o espera al comité (abre la pestaña y va arriba en la ronda). */
+const ACTIVOS: readonly EstadoDelCruceEnVivo[] = ['en_juego', 'por_cerrar', 'sin_terminar']
+
+/** Se está jugando: solo 'en_juego' (un 'por_cerrar' con ganador ya terminó; en AS, espera al comité). */
+export function cruceEnJuego(c: Pick<CruceEnVivo, 'estado'>): boolean {
+  return c.estado === 'en_juego'
+}
+
+/**
+ * El cruce ya tiene resultado: decidido, o el match terminado según la fuente de la copa (`matchDeCopaTerminado`:
+ * cerrado o por cerrar) salvo que esté en AS esperando al comité (D1).
+ */
+export function cruceTerminado(c: Pick<CruceEnVivo, 'estado' | 'match'>): boolean {
+  if (c.estado === 'decidido') return true
+  if (c.estado === 'bye' || c.estado === 'por_definir' || c.estado === 'sin_empezar' || c.estado === 'sin_terminar') return false
+  return matchDeCopaTerminado(c.estado) && !esperaAlComite(c)
+}
 
 /** Esperando al comité: AS sin ganador con la tarjeta abierta, o la tarjeta cerrada sin decisión (D1). */
 export function esperaAlComite(c: Pick<CruceEnVivo, 'estado' | 'match'>): boolean {
@@ -88,7 +106,9 @@ export function centroDelCruce(c: CruceEnVivo): CentroDeLaFila {
       if (c.decision === 'desempate') return { principal: 'AS', detalle: 'desempate', tono: 'normal' }
       return { principal: PALABRA_DE_LA_DECISION[c.decision as keyof typeof PALABRA_DE_LA_DECISION] ?? c.decision, detalle: null, tono: 'normal' }
     case 'sin_terminar':
-      return { principal: m?.marcador || 'AS', detalle: 'Decide el comité', tono: 'aviso' }
+      // Sin la tarjeta no se sabe cómo quedó: no se inventa un AS.
+      if (!m) return { principal: 'Sin terminar', principalChico: true, detalle: 'Decide el comité', tono: 'aviso' }
+      return { principal: m.marcador || 'AS', detalle: 'Decide el comité', tono: 'aviso' }
     case 'por_cerrar':
       if (esperaAlComite(c)) return { principal: m?.marcador || 'AS', detalle: 'Decide el comité', tono: 'aviso' }
       return m ? { principal: m.marcador, detalle: null, tono: 'normal' } : { principal: 'En juego', detalle: null, tono: 'tenue' }
@@ -126,7 +146,8 @@ function ladoDeLaFila(llave: LlaveEnVivo, c: CruceEnVivo, lado: 'a' | 'b', corto
   return { tipo: 'por_definir', texto: textoPorDefinir(crucesQueAlimentan(llave, c)[lado]) }
 }
 
-/** El rival que espera al ganador en la ronda siguiente (nombre corto, «X o Y»), o null si todavía no se sabe. */
+/** El rival que espera al ganador en la ronda siguiente (nombre corto, «X o Y»); null si todavía no se sabe (un botón
+ *  que solo dijera «Semifinal» no aporta: la pestaña ya está arriba). */
 function rivalSiguiente(llave: LlaveEnVivo, c: CruceEnVivo): FilaDeLaLlave['siguiente'] {
   const s = siguienteCruce(c, llave.rondas.length)
   if (!s) return null
@@ -135,12 +156,8 @@ function rivalSiguiente(llave: LlaveEnVivo, c: CruceEnVivo): FilaDeLaLlave['sigu
   if (!ronda || !destino) return null
   const otro = s.lado === 'a' ? 'b' : 'a'
   const j = destino[otro]
-  let rival: string | null = null
-  if (j) rival = nombreConInicial(j.nombre)
-  else {
-    const texto = textoPorDefinir(crucesQueAlimentan(llave, destino)[otro])
-    rival = texto === 'Por definir' ? null : texto
-  }
+  const rival = j ? nombreConInicial(j.nombre) : textoPorDefinir(crucesQueAlimentan(llave, destino)[otro])
+  if (rival === 'Por definir') return null
   return { ronda: s.ronda, nombreDeLaRonda: ronda.nombre, rival }
 }
 
@@ -157,7 +174,7 @@ export function filaDelCruce(llave: LlaveEnVivo, c: CruceEnVivo): FilaDeLaLlave 
   const a = ladoDeLaFila(llave, c, 'a', cortos)
   const b = ladoDeLaFila(llave, c, 'b', cortos)
   const centro = centroDelCruce(c)
-  const definido = DEFINIDOS.includes(c.estado) || (c.estado === 'por_cerrar' && !esperaAlComite(c))
+  const definido = cruceTerminado(c)
   const destacado = c.estado === 'decidido' ? ladoDelGanador(c) : esperaAlComite(c) ? null : liderEnElCruce(c)
   const m = c.match
   const conHoyos = m != null && c.estado !== 'sin_empezar' && m.hoyos.some((h) => h.resultado !== 'not_played')
@@ -178,8 +195,8 @@ export function filaDelCruce(llave: LlaveEnVivo, c: CruceEnVivo): FilaDeLaLlave 
 
 /** Orden dentro de la pestaña: lo que se juega arriba, después lo definido, lo que falta y al final los bye. */
 function grupoDelOrden(c: CruceEnVivo): number {
-  if (EN_JUEGO.includes(c.estado) || c.estado === 'sin_terminar') return 0
-  if (DEFINIDOS.includes(c.estado)) return 1
+  if (ACTIVOS.includes(c.estado)) return 0
+  if (c.estado === 'decidido' || c.estado === 'cerrado') return 1
   if (c.estado === 'bye') return 3
   return 2
 }
@@ -192,7 +209,7 @@ export function filasDeLaRonda(llave: LlaveEnVivo, ronda: RondaDeLaLlaveEnVivo):
 
 /** La ronda tiene matches en juego (el punto verde de su pestaña). */
 export function rondaEnJuego(ronda: RondaDeLaLlaveEnVivo): boolean {
-  return ronda.cruces.some((c) => EN_JUEGO.includes(c.estado))
+  return ronda.cruces.some(cruceEnJuego)
 }
 
 /**
@@ -200,7 +217,7 @@ export function rondaEnJuego(ronda: RondaDeLaLlaveEnVivo): boolean {
  * falta definir; con todo definido, la final.
  */
 export function rondaInicial(llave: LlaveEnVivo): number {
-  const enJuego = llave.rondas.find((r) => r.cruces.some((c) => EN_JUEGO.includes(c.estado) || c.estado === 'sin_terminar'))
+  const enJuego = llave.rondas.find((r) => r.cruces.some((c) => ACTIVOS.includes(c.estado)))
   if (enJuego) return enJuego.ronda
   const pendiente = llave.rondas.find((r) => r.cruces.some((c) => c.estado !== 'bye' && c.estado !== 'decidido'))
   return (pendiente ?? llave.rondas[llave.rondas.length - 1]).ronda
@@ -212,9 +229,10 @@ export function rondaInicial(llave: LlaveEnVivo): number {
  */
 export function resumenDeLaRonda(ronda: RondaDeLaLlaveEnVivo): string | null {
   const matches = ronda.cruces.filter((c) => c.estado !== 'bye')
-  const terminados = matches.filter((c) => DEFINIDOS.includes(c.estado)).length
-  const enJuego = matches.filter((c) => EN_JUEGO.includes(c.estado)).length
-  if (matches.length === 0 || terminados + enJuego === 0) return null
+  const terminados = matches.filter(cruceTerminado).length
+  const enJuego = matches.filter(cruceEnJuego).length
+  // Antes del primer match un «0 de 4» no dice nada; con todos terminados, los resultados ya lo dicen.
+  if (matches.length === 0 || terminados + enJuego === 0 || terminados === matches.length) return null
   return `${terminados} de ${matches.length} ${matches.length === 1 ? 'terminado' : 'terminados'}${enJuego > 0 ? ` · ${enJuego} en juego` : ''}`
 }
 
@@ -237,5 +255,6 @@ export function campeonDeLaLlaveEnVivo(llave: LlaveEnVivo): { nombre: string; de
 /** La llave ya se está jugando: algún match con hoyos o algún cruce decidido que no es bye («En vivo» vs «Por comenzar»). */
 export function llaveEmpezada(llave: LlaveEnVivo | null | undefined): boolean {
   return (llave?.rondas ?? []).some((r) => r.cruces.some((c) =>
-    (c.estado === 'decidido' && c.decision !== 'bye') || (c.match?.jugados ?? 0) > 0 || c.estado === 'sin_terminar' || c.estado === 'cerrado'))
+    (c.estado === 'decidido' && c.decision !== 'bye') || (c.match?.jugados ?? 0) > 0
+    || c.estado === 'en_juego' || c.estado === 'por_cerrar' || c.estado === 'sin_terminar' || c.estado === 'cerrado'))
 }

@@ -8,13 +8,13 @@ import LlaveDeMatchPlay, { COPY_LLAVE_SIN_ARMAR, LlaveSinArmar } from './LlaveDe
 
 const ANA = { id: 'p1', nombre: 'Ana Rojas', siembra: 1 }
 const BEA = { id: 'p2', nombre: 'Bea Soto', siembra: 2 }
-const base = (c: Partial<CruceEnVivo>): CruceEnVivo => ({ ronda: 1, posicion: 0, a: ANA, b: BEA, ganador: null, decision: null, resultado: null, groupId: 'g', estado: 'sin_empezar', match: null, ...c })
+const base = (c: Partial<CruceEnVivo>): CruceEnVivo => ({ ronda: 1, posicion: 0, a: ANA, b: BEA, ganador: null, decision: null, resultado: null, groupId: `g${c.posicion ?? 0}`, estado: 'sin_empezar', match: null, ...c })
 
 const EN_JUEGO: LlaveEnVivo = {
   tamano: 4, campeon: null,
   rondas: [
     { ronda: 1, nombre: 'Semifinal', cruces: [
-      base({ estado: 'en_juego', match: { a: 'p1', b: 'p2', marcador: '1 UP', lider: 'a', jugados: 1, hoyos: [
+      base({ groupId: 'g1', estado: 'en_juego', match: { a: 'p1', b: 'p2', marcador: '1 UP', lider: 'a', jugados: 1, hoyos: [
         { numero: 1, par: 4, golpesA: 4, golpesB: 5, recibeA: 0, recibeB: 0, resultado: 'won_a', estado: 1, trasElCierre: false },
         { numero: 2, par: 4, golpesA: null, golpesB: null, recibeA: 0, recibeB: 0, resultado: 'not_played', estado: 1, trasElCierre: false },
       ] } }),
@@ -51,6 +51,42 @@ describe('LlaveDeMatchPlay', () => {
     expect(screen.queryByTestId('llave-campeon')).toBeNull()
     expect(screen.queryByTestId('llave-resumen')).toBeNull()
     expect(screen.getAllByTestId('fila-del-cruce').every((f) => f.tagName !== 'BUTTON')).toBe(true)
+  })
+  it('?match=: llega a la ronda del cruce con el cruce abierto y «Ver la tarjeta»', () => {
+    render(<LlaveDeMatchPlay llave={EN_JUEGO} matchInicial="g1" tarjetaDelMatch="ABCD12" />)
+    expect(screen.getByTestId('llave-pestana-1').getAttribute('aria-selected')).toBe('true')
+    expect(screen.getByTestId('tira-del-cruce')).toBeTruthy()
+    expect(screen.getByTestId('cruce-ver-tarjeta').getAttribute('href')).toBe('/ronda-libre/ABCD12')
+  })
+  it('?match= de un grupo que no está en la llave: se ignora', () => {
+    render(<LlaveDeMatchPlay llave={EN_JUEGO} matchInicial="otro" tarjetaDelMatch="ABCD12" />)
+    expect(screen.queryByTestId('tira-del-cruce')).toBeNull()
+  })
+  it('con una tira abierta la vista no salta de ronda cuando el polling mueve la ronda en juego', () => {
+    const { rerender } = render(<LlaveDeMatchPlay llave={EN_JUEGO} />)
+    fireEvent.click(screen.getAllByTestId('fila-del-cruce')[0])
+    const avanzada: LlaveEnVivo = {
+      ...EN_JUEGO,
+      rondas: [
+        { ...EN_JUEGO.rondas[0], cruces: EN_JUEGO.rondas[0].cruces.map((c) => (c.posicion === 0 ? c : { ...c, estado: 'decidido', ganador: 'p3', decision: 'jugado' })) },
+        { ...EN_JUEGO.rondas[1], cruces: [{ ...EN_JUEGO.rondas[1].cruces[0], a: { id: 'p5', nombre: 'Eva Luna', siembra: 5 }, b: { id: 'p3', nombre: 'Cata Díaz', siembra: 3 }, estado: 'en_juego' }] },
+      ],
+    }
+    rerender(<LlaveDeMatchPlay llave={avanzada} />)
+    expect(screen.getByTestId('llave-pestana-1').getAttribute('aria-selected')).toBe('true')
+    expect(screen.getByTestId('tira-del-cruce')).toBeTruthy()
+  })
+  it('una sola ronda (la Final): sin pestañas', () => {
+    const final: LlaveEnVivo = { tamano: 2, campeon: null, rondas: [{ ronda: 1, nombre: 'Final', cruces: [base({})] }] }
+    render(<LlaveDeMatchPlay llave={final} />)
+    expect(screen.queryByRole('tablist')).toBeNull()
+    expect(screen.getByRole('region', { name: 'Final' })).toBeTruthy()
+  })
+  it('el bye es una línea: nombre a la izquierda, «bye» a la derecha, sin lado vacío', () => {
+    render(<LlaveDeMatchPlay llave={llaveDeEjemplo()} />)
+    const bye = screen.getAllByTestId('fila-del-cruce').find((f) => f.dataset.estado === 'bye')!
+    expect(bye.querySelector('[data-testid^="cruce-lado-"]')).toBeNull()
+    expect(bye.textContent).toMatch(/bye$/)
   })
   it('llave sin armar: el estado vacío', () => {
     render(<LlaveSinArmar />)

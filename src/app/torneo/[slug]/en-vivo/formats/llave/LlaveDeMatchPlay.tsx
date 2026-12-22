@@ -7,6 +7,8 @@
 // espectador de match play, `MatchStrip`). Todo sale de `TorneoEnVivo.llave`; nada se recalcula acá.
 
 import { ChevronRight, Trophy } from 'lucide-react'
+import { useEffect, useRef } from 'react'
+import { navbarHeight } from '@/lib/navbar-height'
 import type { LlaveEnVivo } from '@/lib/data/tournaments/llave-en-vivo'
 import { COLOR_DEL_LADO, COLORES_DEL_DUELO } from '@/app/ronda-libre/[codigo]/components/CasillaDeHoyo'
 import { MatchStrip } from '@/app/ronda-libre/[codigo]/components/matchplay/MatchStrip'
@@ -29,8 +31,33 @@ export function LlaveSinArmar() {
 const idDePestana = (ronda: number) => `llave-pestana-${ronda}`
 const idDelPanel = (ronda: number) => `llave-panel-${ronda}`
 
-export default function LlaveDeMatchPlay({ llave }: { llave: LlaveEnVivo }) {
-  const vista = useLlaveDeMatchPlay(llave)
+/**
+ * `matchInicial` (`?match=<grupo>`, LB-I): quien acaba de finalizar la tarjeta de su cruce llega a esa ronda con el
+ * cruce abierto, a la vista y con el foco; `tarjetaDelMatch` (`?tarjeta=`) agrega «Ver la tarjeta» en ese cruce.
+ * `llevarAlMatch` = false cuando el aviso del anotador ya ocupa la vista (como en la copa).
+ */
+export default function LlaveDeMatchPlay({ llave, matchInicial, tarjetaDelMatch, llevarAlMatch = true }: {
+  llave: LlaveEnVivo
+  matchInicial?: string | null
+  tarjetaDelMatch?: string | null
+  llevarAlMatch?: boolean
+}) {
+  const vista = useLlaveDeMatchPlay(llave, matchInicial)
+  const filaPedida = useRef<HTMLDivElement | null>(null)
+  const llevado = useRef(false)
+  useEffect(() => {
+    if (!vista.pedido || llevado.current || !llevarAlMatch) return
+    const raf = requestAnimationFrame(() => {
+      const fila = filaPedida.current?.querySelector<HTMLElement>('[data-testid="fila-del-cruce"]')
+      if (!fila) return
+      llevado.current = true
+      fila.focus({ preventScroll: true })
+      const quieto = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+      window.scrollTo({ top: Math.max(0, fila.getBoundingClientRect().top + window.scrollY - navbarHeight() - 8), behavior: quieto ? 'auto' : 'smooth' })
+    })
+    return () => cancelAnimationFrame(raf)
+  }, [vista.pedido, llevarAlMatch])
+  const conPestanas = vista.pestanas.length > 1
   const pestanas = vista.pestanas.map((p) => ({
     clave: String(p.ronda),
     titulo: p.nombre,
@@ -42,15 +69,23 @@ export default function LlaveDeMatchPlay({ llave }: { llave: LlaveEnVivo }) {
   return (
     <section aria-label="Llave de match play" data-testid="llave-de-match-play" style={{ display: 'flex', flexDirection: 'column', gap: '12px', fontFamily: SANS }}>
       {vista.campeon && <Campeon nombre={vista.campeon.nombre} detalle={vista.campeon.detalle} />}
-      <PestanasSubrayadas pestanas={pestanas} actual={String(vista.ronda)} onIr={(r) => vista.irARonda(Number(r))} etiqueta="Rondas de la llave" />
-      <div role="tabpanel" id={idDelPanel(vista.ronda)} aria-labelledby={idDePestana(vista.ronda)} style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+      {/* Una sola ronda (llave de 2, la Final): una pestaña sola no elige nada. */}
+      {conPestanas && <PestanasSubrayadas pestanas={pestanas} actual={String(vista.ronda)} onIr={(r) => vista.irARonda(Number(r))} etiqueta="Rondas de la llave" />}
+      <div
+        {...(conPestanas
+          ? { role: 'tabpanel', id: idDelPanel(vista.ronda), 'aria-labelledby': idDePestana(vista.ronda) }
+          : { role: 'region', 'aria-label': vista.pestanas[0]?.nombre ?? 'Llave' })}
+        style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}
+      >
         {vista.resumen && <p data-testid="llave-resumen" style={{ margin: 0, fontSize: '14px', color: 'var(--text-2)' }}>{vista.resumen}</p>}
         <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-md)', borderRadius: '16px', overflow: 'hidden' }}>
           <ul aria-label="Cruces" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
             {vista.filas.map((fila, i) => (
               <li key={fila.clave} style={{ borderBottom: i === vista.filas.length - 1 ? undefined : '1px solid var(--border-md)' }}>
-                <FilaDelCruce fila={fila} abierto={vista.abierto === fila.clave} onToggle={() => vista.alternar(fila.clave)} />
-                {vista.abierto === fila.clave && <TiraDelCruce fila={fila} />}
+                <div ref={fila.clave === vista.pedido ? filaPedida : undefined}>
+                  <FilaDelCruce fila={fila} abierto={vista.abierto === fila.clave} onToggle={() => vista.alternar(fila.clave)} />
+                </div>
+                {vista.abierto === fila.clave && <TiraDelCruce fila={fila} tarjeta={fila.clave === vista.pedido ? tarjetaDelMatch : null} />}
                 {fila.siguiente && <BotonSiguiente siguiente={fila.siguiente} onIr={vista.irARonda} />}
               </li>
             ))}
@@ -62,11 +97,11 @@ export default function LlaveDeMatchPlay({ llave }: { llave: LlaveEnVivo }) {
 }
 
 /** La tira hoyo a hoyo del cruce (la de la vista de espectador de match play), en el orden del cruce. */
-function TiraDelCruce({ fila }: { fila: FilaDeLaLlave }) {
+function TiraDelCruce({ fila, tarjeta }: { fila: FilaDeLaLlave; tarjeta?: string | null }) {
   const { a, b } = fila
   if (!fila.hoyos || a.tipo !== 'jugador' || b.tipo !== 'jugador') return null
   return (
-    <div data-testid="tira-del-cruce" style={{ padding: '12px', borderTop: '1px solid var(--border-md)', background: 'var(--surface-soft)' }}>
+    <div data-testid="tira-del-cruce" style={{ padding: '12px', borderTop: '1px solid var(--border-md)', background: 'var(--surface-soft)', display: 'flex', flexDirection: 'column', gap: '8px' }}>
       <MatchStrip
         mr={{ holes: hoyosDelDuelo(fila.hoyos) }}
         nombreA={a.nombre}
@@ -78,6 +113,16 @@ function TiraDelCruce({ fila }: { fila: FilaDeLaLlave }) {
           nombres: apellidosDelMatch(a.nombre, b.nombre),
         }}
       />
+      {tarjeta && (
+        <a
+          href={`/ronda-libre/${encodeURIComponent(tarjeta)}`}
+          data-testid="cruce-ver-tarjeta"
+          className={FOCO}
+          style={{ alignSelf: 'center', display: 'inline-flex', alignItems: 'center', minHeight: '44px', padding: '0 12px', fontFamily: SANS, fontSize: '14px', fontWeight: 600, color: 'var(--text-2)', textDecoration: 'underline', textUnderlineOffset: '3px' }}
+        >
+          Ver la tarjeta
+        </a>
+      )}
     </div>
   )
 }
@@ -88,7 +133,7 @@ function BotonSiguiente({ siguiente, onIr }: { siguiente: NonNullable<FilaDeLaLl
     <button
       type="button"
       onClick={() => onIr(siguiente.ronda)}
-      aria-label={`Ir a ${siguiente.nombreDeLaRonda}${siguiente.rival ? `, contra ${siguiente.rival}` : ''}`}
+      aria-label={`Ir a ${siguiente.nombreDeLaRonda}, contra ${siguiente.rival}`}
       data-testid="cruce-siguiente"
       className={FOCO}
       style={{
@@ -97,8 +142,7 @@ function BotonSiguiente({ siguiente, onIr }: { siguiente: NonNullable<FilaDeLaLl
       }}
     >
       <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-        {siguiente.nombreDeLaRonda}
-        {siguiente.rival && <> · vs <b style={{ fontWeight: 600, color: 'var(--text)' }}>{siguiente.rival}</b></>}
+        {siguiente.nombreDeLaRonda} · vs <b style={{ fontWeight: 600, color: 'var(--text)' }}>{siguiente.rival}</b>
       </span>
       <ChevronRight aria-hidden size={20} strokeWidth={1.75} color="var(--brand-on-bg)" style={{ flex: 'none' }} />
     </button>

@@ -35,8 +35,9 @@ function Mitad({ fila, lado }: { fila: FilaDeLaLlave; lado: 'a' | 'b' }) {
       </span>
     )
   }
+  // Simetría: el que va arriba (o ganó) en negrita y el otro atenuado, en juego igual que terminado; en AS, iguales.
   const gana = fila.destacado === lado
-  const pierde = fila.definido && !gana
+  const pierde = fila.destacado != null && !gana
   return (
     <span data-testid={`cruce-lado-${lado}`} data-destacado={gana || undefined} style={base}>
       <span className="num" style={{ flex: 'none', minWidth: '16px', fontSize: '13px', fontWeight: 500, color: 'var(--text-2)', textAlign: 'center' }}>
@@ -52,10 +53,27 @@ function Mitad({ fila, lado }: { fila: FilaDeLaLlave; lado: 'a' | 'b' }) {
   )
 }
 
+/** El bye no es un match: una línea de ancho completo, la siembra y el nombre a la izquierda y «bye» a la derecha. */
+function FilaDelBye({ fila }: { fila: FilaDeLaLlave }) {
+  const l = fila.a.tipo === 'jugador' ? fila.a : fila.b.tipo === 'jugador' ? fila.b : null
+  return (
+    <div role="group" aria-label={fila.etiqueta} data-testid="fila-del-cruce" data-estado="bye"
+      style={{ boxSizing: 'border-box', width: '100%', minHeight: '48px', display: 'flex', alignItems: 'center', gap: '8px', padding: '0 12px 0 8px', fontFamily: SANS }}>
+      <span className="num" style={{ flex: 'none', minWidth: '16px', fontSize: '13px', fontWeight: 500, color: 'var(--text-2)', textAlign: 'center' }}>
+        {l && l.siembra > 0 ? l.siembra : ''}
+      </span>
+      <span style={{ flex: 1, minWidth: 0, fontSize: '16px', fontWeight: 500, color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+        {l?.nombre}
+      </span>
+      <span data-testid="cruce-principal" style={{ flex: 'none', fontSize: '14px', fontWeight: 500, color: 'var(--text-2)' }}>bye</span>
+    </div>
+  )
+}
+
 export function FilaDelCruce({ fila, abierto, onToggle }: { fila: FilaDeLaLlave; abierto: boolean; onToggle: () => void }) {
   const { centro } = fila
   const seAbre = fila.hoyos != null
-  const bye = fila.cruce.estado === 'bye'
+  if (fila.cruce.estado === 'bye') return <FilaDelBye fila={fila} />
   const contenido = (
     <>
       <Mitad fila={fila} lado="a" />
@@ -63,7 +81,7 @@ export function FilaDelCruce({ fila, abierto, onToggle }: { fila: FilaDeLaLlave;
         <span
           data-testid="cruce-principal"
           className="num"
-          style={centro.tono === 'tenue'
+          style={centro.tono === 'tenue' || centro.principalChico
             ? { fontSize: '14px', fontWeight: 500, lineHeight: 1.25, color: 'var(--text-2)' }
             : { fontSize: '18px', fontWeight: 700, lineHeight: 1.2, color: 'var(--text)' }}
         >
@@ -84,7 +102,7 @@ export function FilaDelCruce({ fila, abierto, onToggle }: { fila: FilaDeLaLlave;
       <Mitad fila={fila} lado="b" />
     </>
   )
-  const estilo: CSSProperties = { boxSizing: 'border-box', width: '100%', minHeight: bye ? '56px' : '72px', display: 'flex', alignItems: 'stretch', fontFamily: SANS }
+  const estilo: CSSProperties = { boxSizing: 'border-box', width: '100%', minHeight: '72px', display: 'flex', alignItems: 'stretch', fontFamily: SANS }
   if (!seAbre) {
     return <div role="group" aria-label={fila.etiqueta} data-testid="fila-del-cruce" data-estado={fila.cruce.estado} style={estilo}>{contenido}</div>
   }
