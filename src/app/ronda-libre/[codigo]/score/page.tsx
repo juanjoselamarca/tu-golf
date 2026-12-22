@@ -509,8 +509,9 @@ function ScorePageContent() {
       )}
 
       {/* Sólo el creador puede descartar (el RPC rechaza al resto con P0003): a los demás no se les ofrece. Con la
-          tarjeta ya en el historial tampoco: «Seguir anotando» lo volvía a mostrar sobre una ronda terminada. */}
-      {puedeDescartarRonda(ronda, authUserId) && !descarteCerrado && (
+          tarjeta ya en el historial tampoco: «Seguir anotando» lo volvía a mostrar sobre una ronda terminada. Ni en una
+          tarjeta de torneo: la crea el organizador y el RPC nunca la descarta (LB-38). */}
+      {puedeDescartarRonda(ronda, authUserId, alTerminar.tarjeta) && !descarteCerrado && (
         <DiscardRoundButton confirmDiscard={confirmDiscard} discarding={discarding} bloqueado={finalizando} onClick={discardRound} />
       )}
 

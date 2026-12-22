@@ -7,9 +7,9 @@
  * ESPEJO PARCIAL de `descartar_ronda_libre` (migración 20260929b), que rechaza
  * con P0003 si la ronda es demo, si no hay sesión o si quien llama no es
  * `creador_id` (esas tres reglas se replican acá; si cambian allá, cambian acá).
- * El RPC además rechaza rondas ligadas a un torneo y rondas con datos asociados:
- * eso NO se replica (requiere consultar otras tablas), así que al creador se le
- * puede ofrecer "Descartar" y el servidor responder con un mensaje claro.
+ * El RPC además rechaza rondas ligadas a un torneo (P0003 'ronda de torneo'): eso se replica con `tarjeta`, que los
+ * dos scorers ya leen al cargar (`fetchTorneoDeLaTarjeta`). Las rondas con datos asociados no (otra tabla): al
+ * creador se le puede ofrecer "Descartar" y el servidor responder con un mensaje claro.
  * Desde 20261124120000 rechaza también una ronda que no está 'en_curso' (P0002) y una en curso
  * con alguna tarjeta ya guardada en un historial (P0003 'ronda con tarjetas guardadas'). Tampoco
  * se replica acá (otra tabla). El individual cierra el descarte en memoria al guardar la tarjeta
@@ -20,12 +20,27 @@
 import { isMatchPlayFormat, isSharedBallFormat, isTeamFormat } from '../formats'
 import { esEquipoDeClub, type HandicapOrigen } from './equipos-de-club'
 
+/**
+ * Si la tarjeta es de un torneo. Las tarjetas de un torneo las crea el organizador: sin esto, si abre una, ve
+ * «Descartar ronda» y el RPC la rechaza siempre ('ronda de torneo'; LB-38). Mientras no se sabe (lectura en vuelo o
+ * fallida) no se ofrece: descartar nunca apura, y en una tarjeta de torneo es un botón destructivo de más.
+ */
+export type TarjetaDeTorneo = 'de_torneo' | 'suelta' | 'no_se_sabe'
+
+/** El torneo de la tarjeta como lo guarda el scorer de grupo: `null` = ronda suelta; `undefined` = no se sabe todavía. */
+export function tarjetaSegunSuTorneo(torneo: object | null | undefined): TarjetaDeTorneo {
+  if (torneo === undefined) return 'no_se_sabe'
+  return torneo === null ? 'suelta' : 'de_torneo'
+}
+
 export function puedeDescartarRonda(
   ronda: { creador_id?: string | null; es_demo?: boolean | null } | null | undefined,
   userId: string | null | undefined,
+  tarjeta: TarjetaDeTorneo,
 ): boolean {
   if (!ronda || !userId) return false
   if (ronda.es_demo) return false
+  if (tarjeta !== 'suelta') return false
   return ronda.creador_id === userId
 }
 

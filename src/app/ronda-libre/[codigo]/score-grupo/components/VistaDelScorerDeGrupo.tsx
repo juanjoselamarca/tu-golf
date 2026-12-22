@@ -9,7 +9,7 @@ import { hojaFinalizarGrupo, hojaTerminarEquipo, TEXTO_TARJETA_COMPLETA_EQUIPO }
 import { SCORER_THEME as theme } from '@/components/ronda/scorer-theme'
 import { getYardajeForTee } from '@/types/ronda'
 import { isTeamFormat, isSharedBallFormat } from '@/golf/formats'
-import { puedeDescartarRonda } from '@/golf/ronda-libre/permisos'
+import { puedeDescartarRonda, tarjetaSegunSuTorneo } from '@/golf/ronda-libre/permisos'
 import { nombreDelCreador } from '@/golf/ronda-libre/anotador-de-equipo'
 import { hayPendientes } from '@/lib/ronda/score-storage'
 import { BestBallTeamCard } from './BestBallTeamCard'
@@ -392,9 +392,10 @@ export function VistaDelScorerDeGrupo({ motor }: { motor: MotorDeTarjeta }) {
       )}
 
       {/* Sólo el creador puede descartar (el RPC rechaza al resto con P0003): a los demás no se les ofrece. Tampoco
-          cuando el servidor ya dijo que esta ronda no se descarta (`descarteCerrado`). En «Leaderboard» no va: quedaba
+          en una tarjeta de torneo (la crea el organizador; el RPC nunca la descarta) ni cuando el servidor ya dijo que
+          esta ronda no se descarta (`descarteCerrado`). En «Leaderboard» no va: quedaba
           solo bajo la tabla y se leía como el botón principal (usuario sintético 27-nov). */}
-      {puedeDescartarRonda(ronda, authUserId) && !descarteCerrado && !enTablaEnVivo && (
+      {puedeDescartarRonda(ronda, authUserId, tarjetaSegunSuTorneo(torneo)) && !descarteCerrado && !enTablaEnVivo && (
         <DiscardRoundModal
           showConfirm={showDiscardConfirm}
           setShowConfirm={setShowDiscardConfirm}

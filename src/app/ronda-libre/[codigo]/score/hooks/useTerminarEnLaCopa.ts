@@ -21,11 +21,15 @@ import { tengoTarjetaPorGuardar } from '@/lib/data/ronda-libre-finalizar'
 import { PLAZO_CARGA_SCORER_MS } from '@/lib/data/ronda-libre-scorer'
 import { conTimeout } from '@/lib/red/con-timeout'
 import { destinoDeLaTarjetaEnLaCopa } from '@/lib/torneo/match-en-la-copa'
+import type { TarjetaDeTorneo } from '@/golf/ronda-libre/permisos'
 
-/** Lo que el scorer sabe de la copa de su tarjeta. `destino` null = no es de una copa. */
+/**
+ * Lo que el scorer sabe de la copa de su tarjeta. `destino` null = no es de una copa; `deTorneo` = la tarjeta es de un
+ * torneo, copa o no (entonces «Descartar ronda» no se ofrece: LB-38).
+ */
 export type CopaDeLaTarjeta =
   | { estado: 'leyendo' }
-  | { estado: 'listo'; destino: string | null }
+  | { estado: 'listo'; destino: string | null; deTorneo: boolean }
   | { estado: 'no_se_sabe' }
 
 /**
@@ -37,6 +41,12 @@ export function pantallaAlTerminar(terminada: boolean, copa: CopaDeLaTarjeta): {
   if (copa.estado === 'leyendo') return { tipo: 'esperar' }
   if (copa.estado === 'listo' && copa.destino) return { tipo: 'copa', a: copa.destino }
   return { tipo: 'resumen' }
+}
+
+/** `CopaDeLaTarjeta` como la pide `puedeDescartarRonda`. */
+export function tarjetaDeLaCopa(copa: CopaDeLaTarjeta): TarjetaDeTorneo {
+  if (copa.estado !== 'listo') return 'no_se_sabe'
+  return copa.deTorneo ? 'de_torneo' : 'suelta'
 }
 
 /** Si la navegación a la copa no sacó al scorer de acá en este plazo, se muestra «Ronda terminada» (Fable P2-2). */
@@ -63,7 +73,7 @@ export async function destinoDeLaRondaCerrada(
 async function leerDestino(rondaId: string, codigo: string): Promise<CopaDeLaTarjeta> {
   try {
     const torneo = await conTimeout(fetchTorneoDeLaTarjeta(createClient(), rondaId), PLAZO_CARGA_SCORER_MS)
-    return { estado: 'listo', destino: destinoDeLaTarjetaEnLaCopa(torneo, codigo) }
+    return { estado: 'listo', destino: destinoDeLaTarjetaEnLaCopa(torneo, codigo), deTorneo: torneo !== null }
   } catch {
     return { estado: 'no_se_sabe' }
   }
@@ -104,5 +114,10 @@ export function useTerminarEnLaCopa({ rondaId, codigo, terminada }: { rondaId: s
     pantalla: pantalla.tipo,
     /** Su match en la copa, si ya se sabe (la ronda cerrada por otro mientras se anotaba también va ahí). */
     destinoEnLaCopa: copa.estado === 'listo' ? copa.destino : null,
+    /**
+     * Si la tarjeta es de un torneo, para `puedeDescartarRonda`. En vuelo o con la lectura fallida no se sabe y
+     * «Descartar ronda» no se ofrece; sin señal el descarte tampoco llegaría, y al recargar se lee de nuevo.
+     */
+    tarjeta: tarjetaDeLaCopa(copa),
   }
 }

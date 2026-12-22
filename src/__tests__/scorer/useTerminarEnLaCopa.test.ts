@@ -38,12 +38,12 @@ beforeEach(() => {
 
 describe('pantallaAlTerminar (LB-I)', () => {
   it('sin terminar: nada cambia, aunque sea copa', () => {
-    expect(pantallaAlTerminar(false, { estado: 'listo', destino: MATCH })).toEqual({ tipo: 'resumen' })
+    expect(pantallaAlTerminar(false, { estado: 'listo', destino: MATCH, deTorneo: true })).toEqual({ tipo: 'resumen' })
   })
   it('terminada: copa → su match; leyendo → espera (con plazo); no es copa o no se sabe → «Ronda terminada»', () => {
-    expect(pantallaAlTerminar(true, { estado: 'listo', destino: MATCH })).toEqual({ tipo: 'copa', a: MATCH })
+    expect(pantallaAlTerminar(true, { estado: 'listo', destino: MATCH, deTorneo: true })).toEqual({ tipo: 'copa', a: MATCH })
     expect(pantallaAlTerminar(true, { estado: 'leyendo' })).toEqual({ tipo: 'esperar' })
-    expect(pantallaAlTerminar(true, { estado: 'listo', destino: null })).toEqual({ tipo: 'resumen' })
+    expect(pantallaAlTerminar(true, { estado: 'listo', destino: null, deTorneo: false })).toEqual({ tipo: 'resumen' })
     expect(pantallaAlTerminar(true, { estado: 'no_se_sabe' })).toEqual({ tipo: 'resumen' })
   })
 })
@@ -90,6 +90,20 @@ describe('useTerminarEnLaCopa (LB-I)', () => {
     await act(async () => {})
     expect(respuestas.pedidos).toBe(2)
     expect(replace).not.toHaveBeenCalled()
+  })
+
+  // LB-38: el organizador crea las tarjetas del torneo y, si abre una en /score, veía «Descartar ronda» (el RPC la rechaza).
+  it('dice si la tarjeta es de torneo (copa o no) para «Descartar ronda»; mientras lee o si falló, no se sabe', async () => {
+    for (const [torneo, esperado] of [[COPA, 'de_torneo'], [{ ...COPA, formato: 'stroke_play' }, 'de_torneo'], [null, 'suelta'], ['lanza', 'no_se_sabe']] as const) {
+      respuestas.cola = [torneo]
+      const { result, unmount } = renderHook(() => useTerminarEnLaCopa({ rondaId: 'r1', codigo: 'ABC', terminada: false }))
+      expect(result.current.tarjeta).toBe('no_se_sabe')
+      await waitFor(() => expect(respuestas.pedidos).toBeGreaterThan(0))
+      await act(async () => {})
+      expect(result.current.tarjeta).toBe(esperado)
+      unmount()
+      respuestas.pedidos = 0
+    }
   })
 
   it('sin ronda cargada no lee nada', async () => {

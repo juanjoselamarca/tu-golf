@@ -1,19 +1,31 @@
 import { describe, it, expect } from 'vitest'
-import { esMiTarjeta, handicapOcultoSinSesion, indiceVieneDelPerfil, puedeDescartarRonda, anotaLaRonda, elScorerDelGrupoDejaAnotar, anotaSuFilaDesdeScore } from './permisos'
+import { esMiTarjeta, handicapOcultoSinSesion, indiceVieneDelPerfil, puedeDescartarRonda, tarjetaSegunSuTorneo, anotaLaRonda, elScorerDelGrupoDejaAnotar, anotaSuFilaDesdeScore } from './permisos'
 
 describe('puedeDescartarRonda — espejo de descartar_ronda_libre (P0003)', () => {
   const ronda = { creador_id: 'u1', es_demo: false }
   it('sólo el creador con sesión', () => {
-    expect(puedeDescartarRonda(ronda, 'u1')).toBe(true)
-    expect(puedeDescartarRonda(ronda, 'u2')).toBe(false)
-    expect(puedeDescartarRonda(ronda, null)).toBe(false)
-    expect(puedeDescartarRonda(ronda, undefined)).toBe(false)
+    expect(puedeDescartarRonda(ronda, 'u1', 'suelta')).toBe(true)
+    expect(puedeDescartarRonda(ronda, 'u2', 'suelta')).toBe(false)
+    expect(puedeDescartarRonda(ronda, null, 'suelta')).toBe(false)
+    expect(puedeDescartarRonda(ronda, undefined, 'suelta')).toBe(false)
   })
   it('nunca una demo, nunca sin ronda o sin creador', () => {
-    expect(puedeDescartarRonda({ ...ronda, es_demo: true }, 'u1')).toBe(false)
-    expect(puedeDescartarRonda(null, 'u1')).toBe(false)
-    expect(puedeDescartarRonda({ creador_id: null }, 'u1')).toBe(false)
-    expect(puedeDescartarRonda({}, 'u1')).toBe(false)
+    expect(puedeDescartarRonda({ ...ronda, es_demo: true }, 'u1', 'suelta')).toBe(false)
+    expect(puedeDescartarRonda(null, 'u1', 'suelta')).toBe(false)
+    expect(puedeDescartarRonda({ creador_id: null }, 'u1', 'suelta')).toBe(false)
+    expect(puedeDescartarRonda({}, 'u1', 'suelta')).toBe(false)
+  })
+  // Dead-end hunter 6-dic (LB Open): las tarjetas de grupo de un torneo las crea el organizador; si anota, veía
+  // «Descartar ronda» y el servidor la rechaza siempre (P0003 'ronda de torneo').
+  it('nunca una tarjeta de torneo, ni mientras no se sabe si es de torneo', () => {
+    expect(puedeDescartarRonda(ronda, 'u1', 'de_torneo')).toBe(false)
+    expect(puedeDescartarRonda(ronda, 'u1', 'no_se_sabe')).toBe(false)
+    expect(puedeDescartarRonda(ronda, 'u1', 'suelta')).toBe(true)
+  })
+  it('tarjetaSegunSuTorneo: undefined = no se sabe, null = suelta, un torneo = de torneo', () => {
+    expect(tarjetaSegunSuTorneo(undefined)).toBe('no_se_sabe')
+    expect(tarjetaSegunSuTorneo(null)).toBe('suelta')
+    expect(tarjetaSegunSuTorneo({ torneoId: 't1' })).toBe('de_torneo')
   })
 })
 
