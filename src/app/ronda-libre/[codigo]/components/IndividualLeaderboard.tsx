@@ -74,15 +74,15 @@ export function IndividualLeaderboard({
           : '36px 1fr 72px 60px',
         padding: '10px 16px', background: 'var(--bg)', borderBottom: '1px solid var(--border)', gap: '4px',
       }}>
-        <span style={{ fontSize: '11px', color: 'var(--text-3)', textTransform: 'uppercase' }}>#</span>
-        <span style={{ fontSize: '11px', color: 'var(--text-3)', textTransform: 'uppercase' }}>Jugador</span>
+        <span style={{ fontSize: '13px', color: 'var(--text-3)', textTransform: 'uppercase' }}>#</span>
+        <span style={{ fontSize: '13px', color: 'var(--text-3)', textTransform: 'uppercase' }}>Jugador</span>
         {showSecondary && (
-          <span style={{ fontSize: '11px', color: 'var(--text-3)', textTransform: 'uppercase', textAlign: 'center' }}>HCP</span>
+          <span style={{ fontSize: '13px', color: 'var(--text-3)', textTransform: 'uppercase', textAlign: 'center' }}>HCP</span>
         )}
-        <span style={{ fontSize: '11px', color: 'var(--text-3)', textTransform: 'uppercase', textAlign: 'center' }}>
+        <span style={{ fontSize: '13px', color: 'var(--text-3)', textTransform: 'uppercase', textAlign: 'center' }}>
           {ronda.formato_juego === 'stableford' ? 'PTS' : hasCourse ? (isNetoMode ? 'Neto' : 'Gross') : 'Score'}
         </span>
-        <span style={{ fontSize: '11px', color: 'var(--text-3)', textTransform: 'uppercase', textAlign: 'right' }}>{THRU_LABEL}</span>
+        <span style={{ fontSize: '13px', color: 'var(--text-3)', textTransform: 'uppercase', textAlign: 'right' }}>{THRU_LABEL}</span>
       </div>
 
       {leaderboard.length === 0 && (
@@ -122,7 +122,7 @@ export function IndividualLeaderboard({
               {/* El chevron es HERMANO del nombre, no hijo: dentro del span con ellipsis, un nombre largo
                   ("Alberto Chadwick") lo truncaba y no se veía qué fila estaba expandida (inbox 16-oct). */}
               <span style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 }}>
-                <span style={{ fontSize: '15px', color: 'var(--text)', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                <span style={{ fontSize: '16px', color: 'var(--text)', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                   {j.nombre}
                 </span>
                 {j.holesPlayed > 0 && (

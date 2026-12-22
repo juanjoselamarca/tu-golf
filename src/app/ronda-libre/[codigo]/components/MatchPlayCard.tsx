@@ -31,12 +31,12 @@ export function MatchPlayCard({ ronda, mr, courseHcpMap, hcpAMostrar }: MatchPla
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
         <div style={{ textAlign: 'left' }}>
           <div style={{ fontSize: '16px', fontWeight: 700, color: 'var(--text)' }}>{jug[0].nombre}</div>
-          {ronda.modo_juego === 'neto' && hcpAMostrar(jug[0].id) != null && <div style={{ fontSize: '11px', color: 'var(--text-3)' }}>HCP <HcpCelda hcp={hcpAMostrar(jug[0].id)} /></div>}
+          {ronda.modo_juego === 'neto' && hcpAMostrar(jug[0].id) != null && <div style={{ fontSize: '13px', color: 'var(--text-3)' }}>HCP <HcpCelda hcp={hcpAMostrar(jug[0].id)} /></div>}
         </div>
-        <div style={{ fontSize: '11px', color: 'var(--text-3)', fontWeight: 600 }}>VS</div>
+        <div style={{ fontSize: '13px', color: 'var(--text-3)', fontWeight: 600 }}>VS</div>
         <div style={{ textAlign: 'right' }}>
           <div style={{ fontSize: '16px', fontWeight: 700, color: 'var(--text)' }}>{jug[1].nombre}</div>
-          {ronda.modo_juego === 'neto' && hcpAMostrar(jug[1].id) != null && <div style={{ fontSize: '11px', color: 'var(--text-3)' }}>HCP <HcpCelda hcp={hcpAMostrar(jug[1].id)} /></div>}
+          {ronda.modo_juego === 'neto' && hcpAMostrar(jug[1].id) != null && <div style={{ fontSize: '13px', color: 'var(--text-3)' }}>HCP <HcpCelda hcp={hcpAMostrar(jug[1].id)} /></div>}
         </div>
       </div>
 
@@ -57,14 +57,14 @@ export function MatchPlayCard({ ronda, mr, courseHcpMap, hcpAMostrar }: MatchPla
           </div>
         )}
         {!mr.isFinished && mr.holesPlayed > 0 && (
-          <div style={{ fontSize: '12px', color: 'var(--text-3)', marginTop: '4px' }}>
+          <div style={{ fontSize: '13px', color: 'var(--text-3)', marginTop: '4px' }}>
             {mr.holesPlayed} de {ronda.holes} hoyos jugados
           </div>
         )}
         {mr.dormie && !mr.isFinished && (
           <div style={{
             display: 'inline-block', marginTop: '6px',
-            fontSize: '11px', fontWeight: 700, letterSpacing: '0.1em',
+            fontSize: '13px', fontWeight: 700, letterSpacing: '0.04em',
             color: 'var(--brand-on-bg)', background: 'rgba(196,153,42,0.1)',
             border: '1px solid rgba(196,153,42,0.3)',
             padding: '3px 12px', borderRadius: '16px',
@@ -81,17 +81,17 @@ export function MatchPlayCard({ ronda, mr, courseHcpMap, hcpAMostrar }: MatchPla
           <div style={{ fontSize: '20px', fontWeight: 700, color: mr.holesWonA > mr.holesWonB ? 'var(--status-live-fg)' : 'var(--text-2)' }}>
             {mr.holesWonA}
           </div>
-          <div style={{ fontSize: '10px', color: 'var(--text-3)', textTransform: 'uppercase' }}>Ganados</div>
+          <div style={{ fontSize: '13px', color: 'var(--text-3)' }}>Ganados</div>
         </div>
         <div>
           <div style={{ fontSize: '20px', fontWeight: 700, color: 'var(--text-2)' }}>{mr.holesHalved}</div>
-          <div style={{ fontSize: '10px', color: 'var(--text-3)', textTransform: 'uppercase' }}>Empates</div>
+          <div style={{ fontSize: '13px', color: 'var(--text-3)' }}>Empates</div>
         </div>
         <div>
           <div style={{ fontSize: '20px', fontWeight: 700, color: mr.holesWonB > mr.holesWonA ? 'var(--status-live-fg)' : 'var(--text-2)' }}>
             {mr.holesWonB}
           </div>
-          <div style={{ fontSize: '10px', color: 'var(--text-3)', textTransform: 'uppercase' }}>Ganados</div>
+          <div style={{ fontSize: '13px', color: 'var(--text-3)' }}>Ganados</div>
         </div>
       </div>
 

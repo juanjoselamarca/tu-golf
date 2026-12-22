@@ -35,7 +35,7 @@ function PiezaDeMetadatos({ children }: { children: ReactNode }) {
   return (
     <span style={{ position: 'relative', paddingLeft: '14px', whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center' }}>
       <span aria-hidden="true" style={{
-        position: 'absolute', left: '4px', top: 0, bottom: 0, display: 'flex', alignItems: 'center', opacity: 0.4,
+        position: 'absolute', left: 0, width: '14px', top: 0, bottom: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', opacity: 0.4,
       }}>·</span>
       {children}
     </span>

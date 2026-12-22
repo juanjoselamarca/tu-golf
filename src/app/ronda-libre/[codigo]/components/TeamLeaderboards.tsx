@@ -261,7 +261,7 @@ export function TeamLeaderboards({ ronda, equipos, parMap, siMap, courseHcpMap, 
       return (
         <div style={{ background: 'var(--bg)', padding: '8px 12px 12px' }}>
           {/* Mini grid showing score + who teed off */}
-          <div style={{ display: 'grid', gridTemplateColumns: `repeat(${Math.min(ronda.holes, 9)}, 1fr)`, gap: '2px', fontSize: '10px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: `repeat(${Math.min(ronda.holes, 9)}, 1fr)`, gap: '2px', fontSize: '13px' }}>
             {/* Hole numbers */}
             {res.holes.slice(0, Math.min(ronda.holes, 9)).map(h => (
               <div key={`h-${h.numero}`} style={{ textAlign: 'center', color: 'var(--text-3)', fontWeight: 600 }}>{h.numero}</div>
@@ -275,7 +275,7 @@ export function TeamLeaderboards({ ronda, equipos, parMap, siMap, courseHcpMap, 
             {/* A/B indicator */}
             {res.holes.slice(0, Math.min(ronda.holes, 9)).map(h => (
               <div key={`t-${h.numero}`} style={{
-                textAlign: 'center', fontWeight: 600, fontSize: '9px',
+                textAlign: 'center', fontWeight: 600, fontSize: '13px',
                 color: h.teePlayer === res.nombreA ? 'var(--brand-on-bg)' : 'var(--text-3)',
               }}>
                 {h.teePlayer === res.nombreA ? 'A' : 'B'}
@@ -284,7 +284,7 @@ export function TeamLeaderboards({ ronda, equipos, parMap, siMap, courseHcpMap, 
           </div>
           {/* Back 9 if 18 holes */}
           {ronda.holes > 9 && (
-            <div style={{ display: 'grid', gridTemplateColumns: `repeat(9, 1fr)`, gap: '2px', fontSize: '10px', marginTop: '6px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: `repeat(9, 1fr)`, gap: '2px', fontSize: '13px', marginTop: '6px' }}>
               {res.holes.slice(9, 18).map(h => (
                 <div key={`h2-${h.numero}`} style={{ textAlign: 'center', color: 'var(--text-3)', fontWeight: 600 }}>{h.numero}</div>
               ))}
@@ -295,7 +295,7 @@ export function TeamLeaderboards({ ronda, equipos, parMap, siMap, courseHcpMap, 
               ))}
               {res.holes.slice(9, 18).map(h => (
                 <div key={`t2-${h.numero}`} style={{
-                  textAlign: 'center', fontWeight: 600, fontSize: '9px',
+                  textAlign: 'center', fontWeight: 600, fontSize: '13px',
                   color: h.teePlayer === res.nombreA ? 'var(--brand-on-bg)' : 'var(--text-3)',
                 }}>
                   {h.teePlayer === res.nombreA ? 'A' : 'B'}
@@ -304,7 +304,7 @@ export function TeamLeaderboards({ ronda, equipos, parMap, siMap, courseHcpMap, 
             </div>
           )}
           {/* Legend */}
-          <div style={{ display: 'flex', gap: '12px', justifyContent: 'center', marginTop: '6px', fontSize: '9px', color: 'var(--text-3)' }}>
+          <div style={{ display: 'flex', gap: '12px', justifyContent: 'center', marginTop: '6px', fontSize: '13px', color: 'var(--text-3)' }}>
             <span><span style={{ color: 'var(--brand-on-bg)', fontWeight: 700 }}>A</span> {res.nombreA}</span>
             <span><span style={{ color: 'var(--text-3)', fontWeight: 700 }}>B</span> {res.nombreB}</span>
           </div>
