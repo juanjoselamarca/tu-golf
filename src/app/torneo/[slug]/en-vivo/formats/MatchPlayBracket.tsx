@@ -88,10 +88,10 @@ function MatchDetailPanel({ match }: { match: LiveMatch }) {
     >
       <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
         <span style={{ color: 'var(--text-2)', fontWeight: 500 }}>{match.player_a.name}</span>
-        <span style={{ color: 'var(--text-3)', fontSize: '11px' }}>vs</span>
+        <span style={{ color: 'var(--text-3)', fontSize: '13px' }}>vs</span>
         <span style={{ color: 'var(--text-2)', fontWeight: 500 }}>{match.player_b.name}</span>
       </div>
-      <div style={{ color: 'var(--text-3)', fontSize: '12px', textAlign: 'center' }}>{statusText}</div>
+      <div style={{ color: 'var(--text-3)', fontSize: '13px', textAlign: 'center' }}>{statusText}</div>
     </div>
   )
 }
@@ -125,7 +125,7 @@ function MatchCard({
           }}
         >
           <span>{match.player_a.name}</span>
-          <span style={{ color: 'var(--text-secondary)', fontSize: '11px' }}>vs</span>
+          <span style={{ color: 'var(--text-secondary)', fontSize: '13px' }}>vs</span>
         </div>
         <div
           style={{
@@ -142,7 +142,7 @@ function MatchCard({
           <span
             style={{
               color: 'var(--brand-gold)',
-              fontSize: '12px',
+              fontSize: '13px',
               fontWeight: 600,
             }}
           >
@@ -203,7 +203,7 @@ function SingleEliminationBracket({ matches }: { matches: LiveMatch[] }) {
         >
           <div
             style={{
-              fontSize: '12px',
+              fontSize: '13px',
               textTransform: 'uppercase',
               letterSpacing: '0.06em',
               fontWeight: 600,
@@ -248,7 +248,7 @@ function RoundRobinTable({ matches }: { matches: LiveMatch[] }) {
 
   const thStyle: React.CSSProperties = {
     padding: '10px 8px',
-    fontSize: '12px',
+    fontSize: '13px',
     fontWeight: 600,
     color: 'var(--text-secondary)',
     textTransform: 'uppercase',

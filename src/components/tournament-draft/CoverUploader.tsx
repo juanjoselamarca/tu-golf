@@ -161,9 +161,10 @@ const changeBtnStyle: React.CSSProperties = {
   right: 10,
   appearance: 'none',
   fontFamily: 'inherit',
-  fontSize: 12,
+  fontSize: 13,
   fontWeight: 600,
-  padding: '8px 12px',
+  minHeight: 44,
+  padding: '8px 14px',
   borderRadius: 8,
   border: '1px solid rgba(255,255,255,0.4)',
   background: 'rgba(10, 20, 25, 0.65)',
@@ -200,15 +201,15 @@ const dropzoneMainStyle: React.CSSProperties = {
 }
 
 const dropzoneHintStyle: React.CSSProperties = {
-  fontSize: 12,
+  fontSize: 13,
   color: 'var(--text-secondary)',
 }
 
 const errorStyle: React.CSSProperties = {
-  fontSize: 12,
-  color: '#b91c1c',
-  background: 'rgba(220,38,38,0.08)',
-  border: '1px solid rgba(220,38,38,0.25)',
+  fontSize: 13,
+  color: 'var(--error-fg)',
+  background: 'var(--error-bg)',
+  border: '1px solid var(--error-border)',
   borderRadius: 8,
   padding: '8px 10px',
 }
