@@ -184,6 +184,19 @@ Instagram web. Formato: estilo verde animado (Remotion), voz sintética, dato de
   distingue a la p1: un mito conocido que se discute («drive para el show…») y que se comparte (0,64 %).
   Dos piezas, un mismo día: no pasa el umbral; se anota y se espera.
 
+### Lectura del 21-dic-2026 y pieza del LB Open («Ver estadísticas» de Instagram web)
+
+| | Publicada | Visualizaciones | Espectadores | Me gusta | Coment. | Guardados | Compartidos | Seguidores |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| P1 «El drive es para el show» | 16-nov | 10.169 | 8.464 | 173 | 3 | 39 | 59 | 108 |
+| P2 v13 «Green isla» | 22-nov | 1.225 | 1.078 | 13 | 0 | 1 | 0 | 1 |
+| P3 v7 «Dónde se te van los golpes» | 22-nov | 709 | 621 | 14 | 0 | 1 | 0 | 0 |
+| LB Open, Copa Padre e Hijo (`DhE2K7RstaN`) | 18-dic 01:01 | 55 (a ~3 días) | 49 | 2 | 0 | 0 | 0 | 0 |
+
+- Cuenta: 121 seguidores. Últimos 30 días: 32 visitas al perfil y 1 toque en el enlace.
+- Lectura (no decisión): el alcance baja pieza a pieza y solo la P1 se compartió. Confusores de la del LB Open:
+  hora de publicación (01:01), tema de nicho y etiqueta «Contenido de IA».
+
 ### Pieza 1 contra referencias externas (19-nov-2026)
 
 Fuentes:

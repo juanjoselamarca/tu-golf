@@ -1,0 +1,28 @@
+{
+  "formato": "Video explainer de UI/UX con animación motion design",
+  "gancho": "Texto impactante 'El movimiento hace que una interfaz se sienta premium' con voz en off que interpela directamente sobre interfaces caras vs. baratas.",
+  "por_que_funciona": "Transforma un concepto técnico o abstracto en ejemplos visuales inmediatos e interactivos (gráficos, animaciones UI), manteniendo al espectador atento por curiosidad pedagógica y ritmo dinámico.",
+  "ritmo": "Voz en off constante, 4 bloques de demostración de ~6-8 segundos cada uno con animaciones UI de alta fluidez y transiciones continuas.",
+  "estructura": [
+    "Gancho: Afirmación sobre la percepción de calidad (premium vs. barata) según el movimiento de la UI",
+    "Índice visual: Presentación de los 4 efectos de movimiento a revisar",
+    "Demostración 1: Crossfade (suavidad al cambiar de pestañas vs. corte brusco)",
+    "Demostración 2: Shared Element (continuidad del título para no perder el foco)",
+    "Demostración 3: Magnification (respuesta táctil/cursor en menús sin recargar pantalla)",
+    "Demostración 4: Blur (desenfoque del entorno para resaltar datos clave)",
+    "Cierre y Call to Action: 'No tienes que diseñar, tienes que saber nombrar lo que quieres' + llamado a comentar/escribir por DM"
+  ],
+  "adaptacion_golfers": "Explicar 4 detalles de animación UI que hacen que Golfers+ se sienta como una app de golf de estándar mundial: 1) Actualización en vivo del Leaderboard en tiempo real, 2) Shared Element al tocar una tarjeta de jugador y desplegar su Scorecard completo, 3) Magnification al seleccionar golpes o palos, 4) Blur en el fondo al registrar un Birdie o Eagle para enfocar la celebración. Se puede producir animando pantallas reales o prototipos de Figma de Golfers+ sin necesidad de filmar en cancha.",
+  "no_copiar": "El personaje mascosta de Danstelt, el estilo de fondo estrellado genérico de tech y la oferta directa de servicios de desarrollo web ('comenta WEB').",
+  "es_de_golf": false,
+  "resumen": "Un video educativo de motion design que enseña 4 principios de animación de interfaces para enganchar al espectador y posicionar el producto como algo de nivel premium.",
+  "tipo": "contenido",
+  "leccion_metodo": "",
+  "id": "reel-DhLt78chP0-",
+  "url": "https://www.instagram.com/reel/DhLt78chP0-/?fqnt=MWxheXBlMzBqZDZrNg==",
+  "recibida": "2026-12-22T10:44:37.127Z",
+  "caption": "Cómo se mueve una interfaz define si se siente cara o barata. ⚡\n\nRevisamos 4 movimientos clave:\n01 · Crossfade\n02 · Shared Element\n03 · Magnification\n04 · Blur\n\nNo tienes que saber diseñar ni programar desde cero: tienes que saber nombrar lo que quieres.\n\nSi quieres una web con este nivel, comenta “WEB” o mándame un DM con la palabra “WEB”.\n\n#DANSTELTSTUDIOS #UIUX #MotionDesign #DisenoWeb #Interfaces HUD",
+  "nota_juanjo": "",
+  "origen": "inbox:a754e817-bbb0-40a8-aa13-ebc16b34adb9",
+  "usada_en": []
+}
