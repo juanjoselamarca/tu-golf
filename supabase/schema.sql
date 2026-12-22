@@ -4969,6 +4969,56 @@ AS $function$
       AND public.ronda_libre_equipo_falta_handicap(rl.modo_juego, re.handicap_origen, re.handicap_equipo)
   );
 $function$;
+CREATE OR REPLACE FUNCTION public.ronda_libre_jugadores_scores_por_la_tabla()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
+DECLARE
+  v_cambios jsonb;
+  v_estado text;
+BEGIN
+  IF current_user NOT IN ('anon', 'authenticated') THEN
+    RETURN NEW;
+  END IF;
+
+  -- Mover una tarjeta de ronda solo lo hace colocar_inscrito_en_grupo (SECURITY DEFINER), nunca la tabla.
+  IF TG_OP = 'UPDATE' AND NEW.ronda_id IS DISTINCT FROM OLD.ronda_id THEN
+    RAISE EXCEPTION 'RONDA_FORBIDDEN' USING ERRCODE = 'P0003', DETAIL = 'ronda_id no cambia por la tabla';
+  END IF;
+
+  IF NEW.scores IS NOT NULL AND jsonb_typeof(NEW.scores) <> 'object' THEN
+    RAISE EXCEPTION 'INVALID_DELTA' USING ERRCODE = 'P0004';
+  END IF;
+
+  IF TG_OP = 'INSERT' THEN
+    PERFORM public.validate_score_delta(NEW.scores);
+    IF COALESCE(NEW.scores, '{}'::jsonb) = '{}'::jsonb THEN
+      RETURN NEW;
+    END IF;
+  ELSIF NEW.scores IS NOT DISTINCT FROM OLD.scores THEN
+    RETURN NEW;
+  END IF;
+
+  -- Mismo predicado y mismo bloqueo que upsert_ronda_libre_scores: con estado NULL tampoco se escribe.
+  SELECT rl.estado INTO v_estado FROM public.rondas_libres rl WHERE rl.id = NEW.ronda_id FOR SHARE;
+  IF v_estado IS DISTINCT FROM 'en_curso' THEN
+    RAISE EXCEPTION 'RONDA_FINALIZED' USING ERRCODE = 'P0002';
+  END IF;
+
+  IF TG_OP = 'INSERT' THEN
+    RETURN NEW;
+  END IF;
+
+  SELECT COALESCE(jsonb_object_agg(n.key, n.value), '{}'::jsonb)
+    INTO v_cambios
+    FROM jsonb_each(COALESCE(NEW.scores, '{}'::jsonb)) n
+   WHERE (COALESCE(OLD.scores, '{}'::jsonb) -> n.key) IS DISTINCT FROM n.value;
+  PERFORM public.validate_score_delta(v_cambios);
+
+  RETURN NEW;
+END;
+$function$;
 CREATE OR REPLACE FUNCTION public.ronda_libre_tarjeta_completa(p_scores jsonb, p_holes integer)
  RETURNS boolean
  LANGUAGE sql
@@ -6607,6 +6657,7 @@ CREATE TRIGGER ronda_equipos_handicap_de_club_solo_por_rpc BEFORE UPDATE OF hand
 CREATE TRIGGER ronda_equipos_scores_de_su_anotador BEFORE UPDATE OF scores ON public.ronda_equipos FOR EACH ROW EXECUTE FUNCTION public.ronda_equipos_scores_de_su_anotador();
 CREATE TRIGGER ronda_equipos_terminado_guard BEFORE INSERT OR UPDATE OF terminado_at, scores ON public.ronda_equipos FOR EACH ROW EXECUTE FUNCTION public.ronda_equipos_terminado_guard();
 CREATE TRIGGER update_ronda_equipos_updated_at BEFORE UPDATE ON public.ronda_equipos FOR EACH ROW EXECUTE FUNCTION public.update_updated_at();
+CREATE TRIGGER ronda_libre_jugadores_scores_por_la_tabla BEFORE INSERT OR UPDATE OF scores, ronda_id ON public.ronda_libre_jugadores FOR EACH ROW EXECUTE FUNCTION public.ronda_libre_jugadores_scores_por_la_tabla();
 CREATE TRIGGER skins_congelado_tras_el_primer_golpe BEFORE INSERT OR DELETE OR UPDATE OF id, handicap, tees, ronda_id, scores, fuera_del_hoyo ON public.ronda_libre_jugadores FOR EACH ROW EXECUTE FUNCTION public.skins_congelado_jugador();
 CREATE TRIGGER update_ronda_libre_jugadores_updated_at BEFORE UPDATE ON public.ronda_libre_jugadores FOR EACH ROW EXECUTE FUNCTION public.update_updated_at();
 CREATE TRIGGER rondas_libres_anotador_solo_por_rpc BEFORE UPDATE OF admin_mode, admin_user_id, anotador_turno, anotadores_previos ON public.rondas_libres FOR EACH ROW EXECUTE FUNCTION public.rondas_libres_anotador_solo_por_rpc();
@@ -7098,6 +7149,7 @@ revoke all on function public.ronda_equipos_scores_de_su_anotador() from public,
 revoke all on function public.ronda_equipos_terminado_guard() from public, anon, authenticated, service_role, postgres;
 revoke all on function public.ronda_libre_equipo_falta_handicap(text,text,numeric) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.ronda_libre_falta_handicap_de_club(uuid) from public, anon, authenticated, service_role, postgres;
+revoke all on function public.ronda_libre_jugadores_scores_por_la_tabla() from public, anon, authenticated, service_role, postgres;
 revoke all on function public.ronda_libre_tarjeta_completa(jsonb,integer) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.ronda_libre_tarjeta_tiene_golpes(jsonb,jsonb) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.ronda_libre_tiene_golpes(uuid) from public, anon, authenticated, service_role, postgres;
@@ -7592,6 +7644,7 @@ grant EXECUTE on function public.ronda_libre_equipo_falta_handicap(text,text,num
 grant EXECUTE on function public.ronda_libre_equipo_falta_handicap(text,text,numeric) to service_role;
 grant EXECUTE on function public.ronda_libre_falta_handicap_de_club(uuid) to postgres;
 grant EXECUTE on function public.ronda_libre_falta_handicap_de_club(uuid) to service_role;
+grant EXECUTE on function public.ronda_libre_jugadores_scores_por_la_tabla() to postgres;
 grant EXECUTE on function public.ronda_libre_tarjeta_completa(jsonb,integer) to postgres;
 grant EXECUTE on function public.ronda_libre_tarjeta_completa(jsonb,integer) to service_role;
 grant EXECUTE on function public.ronda_libre_tarjeta_tiene_golpes(jsonb,jsonb) to postgres;
