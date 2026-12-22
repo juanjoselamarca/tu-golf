@@ -233,9 +233,8 @@ describe('JuegoDeLaTimba — otros estados', () => {
 
 describe('tamanoDeLetra (la etiqueta cabe en la casilla)', () => {
   it('la letra sigue al ancho de la casilla (cqi) con tope; 4 caracteres nunca pasan de 11 px ni bajan de 8', () => {
-    expect(tamanoDeLetra('PaPe', 40)).toEqual({ fluido: 'clamp(8px, 34cqi, 11px)', respaldo: '8px' })
-    expect(tamanoDeLetra('PT', 40)).toEqual({ fluido: 'clamp(9px, 46cqi, 13px)', respaldo: '11px' })
-    expect(tamanoDeLetra('PT', 28).fluido).toBe('clamp(9px, 46cqi, 11px)')
+    expect(tamanoDeLetra('PaPe')).toEqual({ fluido: 'clamp(8px, 34cqi, 11px)', respaldo: '8px' })
+    expect(tamanoDeLetra('PT')).toEqual({ fluido: 'clamp(9px, 46cqi, 13px)', respaldo: '11px' })
   })
 })
 

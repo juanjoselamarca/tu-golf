@@ -26,9 +26,9 @@ export function RecentTimeline({ ronda, timelineEvents, parMap, siMap, courseHcp
   return (
     <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border)', borderRadius: '12px', padding: '14px 16px', marginBottom: '12px' }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', marginBottom: '10px' }}>
-        <span style={{ fontSize: '11px', color: 'var(--text-3)', textTransform: 'uppercase', letterSpacing: '0.1em', fontWeight: 700 }}>Momentos recientes</span>
+        <span style={{ fontSize: '13px', color: 'var(--text-3)', fontWeight: 600 }}>Momentos recientes</span>
         {!isFinished && timeSinceUpdate && (
-          <span style={{ fontSize: '11px', color: 'var(--text-3)' }}>{timeSinceUpdate}</span>
+          <span style={{ fontSize: '13px', color: 'var(--text-3)' }}>{timeSinceUpdate}</span>
         )}
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
@@ -64,12 +64,12 @@ export function RecentTimeline({ ronda, timelineEvents, parMap, siMap, courseHcp
               <Avatar name={event.jugador} size="md" />
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontSize: '14px', color: 'var(--text)', fontWeight: 700 }}>{event.jugador}</div>
-                <div style={{ fontSize: '12px', color: 'var(--text-3)' }}>
+                <div style={{ fontSize: '13px', color: 'var(--text-3)' }}>
                   Hoyo {event.hole} · {event.score} golpes
                 </div>
                 {/* Match play context line */}
                 {matchContext && (
-                  <div style={{ fontSize: '11px', color: 'var(--brand-on-bg)', fontWeight: 600, marginTop: '2px' }}>
+                  <div style={{ fontSize: '13px', color: 'var(--brand-on-bg)', fontWeight: 600, marginTop: '2px' }}>
                     {matchContext}
                   </div>
                 )}

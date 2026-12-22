@@ -35,7 +35,7 @@ function PiezaDeMetadatos({ children }: { children: ReactNode }) {
   return (
     <span style={{ position: 'relative', paddingLeft: '14px', whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center' }}>
       <span aria-hidden="true" style={{
-        position: 'absolute', left: '4px', top: 0, bottom: 0, display: 'flex', alignItems: 'center', opacity: 0.4,
+        position: 'absolute', left: 0, width: '14px', top: 0, bottom: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', opacity: 0.4,
       }}>·</span>
       {children}
     </span>
@@ -62,14 +62,14 @@ export function RondaHeader({
                   background: 'rgba(34,197,94,0.15)',
                   color: LIVE_ON_DEEP,
                   border: '1px solid rgba(34,197,94,0.4)',
-                  padding: '3px 10px', borderRadius: '20px', fontSize: '10px', fontWeight: 700,
-                  letterSpacing: '0.05em', flexShrink: 0,
+                  padding: '3px 10px', borderRadius: '20px', fontSize: '13px', fontWeight: 600,
+                  letterSpacing: '0.04em', flexShrink: 0,
                 }}>
                   <span className="live-dot" style={{
                     width: '6px', height: '6px', borderRadius: '50%',
                     background: LIVE_ON_DEEP, display: 'inline-block', flexShrink: 0,
                   }} />
-                  EN VIVO
+                  En vivo
                 </span>
               ) : (
                 <span style={{
@@ -77,10 +77,10 @@ export function RondaHeader({
                   background: 'rgba(196,153,42,0.12)',
                   color: 'var(--gold)', // sobre --bg-deep: dorado claro (ver etiqueta de hoyos)
                   border: '1px solid rgba(196,153,42,0.35)',
-                  padding: '3px 10px', borderRadius: '20px', fontSize: '10px', fontWeight: 700,
-                  letterSpacing: '0.05em', flexShrink: 0,
+                  padding: '3px 10px', borderRadius: '20px', fontSize: '13px', fontWeight: 600,
+                  letterSpacing: '0.04em', flexShrink: 0,
                 }}>
-                  FINALIZADA
+                  Finalizada
                 </span>
               )}
             </div>
@@ -96,9 +96,9 @@ export function RondaHeader({
                 abre cada línea pierde su punto y su texto queda alineado con el título. Ninguna línea empieza ni termina
                 en «·» (Fable #1037 v2-v3, a 390px). */}
             <div style={{ overflow: 'hidden' }}>
-              <div style={{
+              <div className="num" style={{
                 display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '2px 0', marginLeft: '-14px',
-                fontSize: '12px', color: 'var(--ivory-muted)', fontFamily: '"DM Mono", monospace',
+                fontSize: '13px', color: 'var(--ivory-muted)',
               }}>
                 <PiezaDeMetadatos>{fechaDisplay}</PiezaDeMetadatos>
                 <PiezaDeMetadatos>{formatoDisplay}</PiezaDeMetadatos>
@@ -113,9 +113,9 @@ export function RondaHeader({
                     color: 'var(--gold)',
                     border: holes <= 9 ? '1px solid rgba(196,153,42,0.6)' : '1px solid rgba(196,153,42,0.3)',
                     borderRadius: '999px',
-                    fontSize: '10px',
-                    fontWeight: 700,
-                    letterSpacing: '0.06em',
+                    fontSize: '13px',
+                    fontWeight: 600,
+                    letterSpacing: '0.04em',
                     textTransform: 'uppercase',
                   }}>{holes}H</span>
                 </PiezaDeMetadatos>
@@ -123,7 +123,7 @@ export function RondaHeader({
             </div>
 
             {!isFinished && timeSinceUpdate && (
-              <div style={{ fontSize: '11px', color: 'var(--ivory-muted)', marginTop: '4px' }}>
+              <div style={{ fontSize: '13px', color: 'var(--ivory-muted)', marginTop: '4px' }}>
                 {timeSinceUpdate}
               </div>
             )}

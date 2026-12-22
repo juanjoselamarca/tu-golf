@@ -63,29 +63,28 @@ export function MatchStrip({ mr, nombreA, nombreB, equipos }: {
       ? (h.afterMatchEnd ? 'No se jugó' : 'Por jugar')
       : ganador === 'a' ? `${firstName} gana` : ganador === 'b' ? `${secondName} gana` : 'Empate'
     return (
-      <div key={h.numero} style={{ flex: '0 0 auto', width: '30px' }}>
-        <CasillaDeHoyo
-          numero={h.numero}
-          lado={!jugado ? (h.afterMatchEnd ? 'sin_jugar' : 'pendiente') : ganador ?? 'empate'}
-          etiqueta={label}
-          tamano={equipos ? 30 : 28}
-          colores={equipos?.colores}
-          golpes={equipos ? ventaja : undefined}
-          colorDelGolpe={equipos ? (recibe ? equipos.texto[recibe] : '') : undefined}
-          descripcion={`Hoyo ${h.numero} · Par ${h.par} · ${que}${equipos ? conGolpes : ''}`}
-        />
-      </div>
+      <CasillaDeHoyo
+        key={h.numero}
+        numero={h.numero}
+        lado={!jugado ? (h.afterMatchEnd ? 'sin_jugar' : 'pendiente') : ganador ?? 'empate'}
+        etiqueta={label}
+        tamano={30}
+        colores={equipos?.colores}
+        golpes={equipos ? ventaja : undefined}
+        colorDelGolpe={equipos ? (recibe ? equipos.texto[recibe] : '') : undefined}
+        descripcion={`Hoyo ${h.numero} · Par ${h.par} · ${que}${equipos ? conGolpes : ''}`}
+      />
     )
   }
+  // 9 por fila, sin deslizar: con scroll, los hoyos 10-18 quedaban escondidos sin ninguna señal.
+  const renderFilas = (hoyos: readonly HoyoDelDuelo[]) => (
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(9, minmax(0, 1fr))', gap: '8px 4px' }}>{hoyos.map(renderCell)}</div>
+  )
 
   if (equipos) {
-    const filas: HoyoDelDuelo[][] = []
-    for (let i = 0; i < mr.holes.length; i += 9) filas.push(mr.holes.slice(i, i + 9))
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-        {filas.map((fila, i) => (
-          <div key={i} style={{ display: 'flex', justifyContent: 'space-between' }}>{fila.map(renderCell)}</div>
-        ))}
+        {renderFilas(mr.holes)}
         {(['a', 'b'] as const).filter(l => mr.holes.some(h => ladoQueRecibe(h) === l)).map(l => (
           // Una línea por lado que recibe: el punto lleva su color, así se sabe de quién es el golpe.
           <p key={l} data-testid="leyenda-punto-de-golpe" style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', lineHeight: 1.35, color: 'var(--text-2)' }}>
@@ -100,12 +99,12 @@ export function MatchStrip({ mr, nombreA, nombreB, equipos }: {
   return (
     <div style={{ marginTop: '16px', borderTop: '1px solid var(--border)', paddingTop: '12px' }}>
       <div style={{
-        display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px',
+        display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '4px 10px', marginBottom: '8px',
       }}>
-        <div style={{ fontSize: '11px', color: 'var(--text-3)', textTransform: 'uppercase', fontWeight: 600 }}>
+        <div style={{ fontSize: '13px', color: 'var(--text-3)', fontWeight: 600 }}>
           Hoyo a hoyo
         </div>
-        <div style={{ display: 'flex', gap: '10px', fontSize: '9px', color: 'var(--text-2)', fontWeight: 600 }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 10px', fontSize: '13px', color: 'var(--text-2)', fontWeight: 600 }}>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
             <span style={{ width: '10px', height: '10px', borderRadius: '3px', background: 'var(--status-live-fg)' }} />
             {firstName}
@@ -120,15 +119,7 @@ export function MatchStrip({ mr, nombreA, nombreB, equipos }: {
           </span>
         </div>
       </div>
-      <div style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch', paddingBottom: '4px' }}>
-        <div style={{ display: 'flex', gap: '6px', minWidth: 'min-content' }}>
-          {playedHoles.slice(0, 9).map(renderCell)}
-          {playedHoles.length > 9 && (
-            <div style={{ width: '1px', background: 'var(--border)', margin: '8px 2px' }} />
-          )}
-          {playedHoles.slice(9).map(renderCell)}
-        </div>
-      </div>
+      {renderFilas(playedHoles)}
     </div>
   )
 }

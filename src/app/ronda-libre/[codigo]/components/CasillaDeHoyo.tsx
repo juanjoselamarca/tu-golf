@@ -27,11 +27,10 @@ const EMPATE = { bg: 'var(--text-3)', fg: 'var(--bg-surface)' }
  * 390 px. `respaldo` es para navegadores sin container queries (iOS < 16): el tamaño que cabe en la casilla más
  * angosta. El color manda; la etiqueta confirma.
  */
-export function tamanoDeLetra(texto: string, tamano: number): { fluido: string; respaldo: string } {
+export function tamanoDeLetra(texto: string): { fluido: string; respaldo: string } {
   if (texto.length >= 4) return { fluido: 'clamp(8px, 34cqi, 11px)', respaldo: '8px' }
   if (texto.length === 3) return { fluido: 'clamp(8px, 40cqi, 11px)', respaldo: '9px' }
-  const tope = tamano >= 32 ? 13 : 11
-  return { fluido: `clamp(9px, 46cqi, ${tope}px)`, respaldo: '11px' }
+  return { fluido: 'clamp(9px, 46cqi, 13px)', respaldo: '11px' }
 }
 
 export function CasillaDeHoyo({ numero, lado, etiqueta, tamano, descripcion, colores = COLORES_DEL_DUELO, golpes, colorDelGolpe }: {
@@ -57,10 +56,10 @@ export function CasillaDeHoyo({ numero, lado, etiqueta, tamano, descripcion, col
 }) {
   const relleno = lado === 'pendiente' || lado === 'sin_jugar' ? null : lado === 'empate' ? EMPATE : colores[lado]
   const texto = lado === 'empate' ? '=' : lado === 'sin_jugar' ? '—' : relleno ? etiqueta : ''
-  const letra = tamanoDeLetra(texto, tamano)
+  const letra = tamanoDeLetra(texto)
   return (
     <div role="img" aria-label={descripcion} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', minWidth: 0 }}>
-      <span aria-hidden className="num" style={{ fontSize: tamano >= 32 ? '13px' : '11px', fontWeight: 500, lineHeight: 1, color: 'var(--text-2)' }}>
+      <span aria-hidden className="num" style={{ fontSize: '13px', fontWeight: 500, lineHeight: 1, color: 'var(--text-2)' }}>
         {numero}
       </span>
       <span
