@@ -10,6 +10,7 @@
 // como pestañas tocables (tablist): la activa en oro con subrayado de 2 px, las otras en secundario, y un punto de error
 // en la del paso que tiene uno. Crear no pasa el modo y queda idéntico.
 
+import { PestanasSubrayadas, type PestanaSubrayada } from '@/components/ui/PestanasSubrayadas'
 import { PASOS, pasoPorClave, type ClaveDePaso } from './pasos'
 
 export function BarraDePasos({ actual, onIr, etiqueta = 'Pasos para crear el torneo', modo = 'pasos', pasosConError = [] }: {
@@ -91,69 +92,16 @@ function Pestanas({ actual, onIr, etiqueta, pasosConError }: {
   etiqueta: string
   pasosConError: readonly ClaveDePaso[]
 }) {
-  // Flechas izquierda/derecha: la pestaña vecina, con activación automática (patrón de pestañas WAI-ARIA).
-  const mover = (ev: React.KeyboardEvent<HTMLButtonElement>, i: number) => {
-    const d = ev.key === 'ArrowRight' ? 1 : ev.key === 'ArrowLeft' ? -1 : 0
-    if (!d) return
-    ev.preventDefault()
-    const destino = PASOS[(i + d + PASOS.length) % PASOS.length].clave
-    onIr(destino)
-    ev.currentTarget.parentElement?.querySelector<HTMLButtonElement>(`[data-testid="paso-${destino}"]`)?.focus()
-  }
-  return (
-    <div role="tablist" aria-label={etiqueta} style={pestanasStyle}>
-      {PASOS.map((p, i) => {
-        const activa = p.clave === actual
-        const conError = pasosConError.includes(p.clave)
-        return (
-          <button
-            key={p.clave}
-            type="button"
-            role="tab"
-            id={idDePestana(p.clave)}
-            aria-controls={idDelPanel(p.clave)}
-            aria-selected={activa}
-            tabIndex={activa ? 0 : -1}
-            aria-label={conError ? `${p.titulo}, con un error` : undefined}
-            data-testid={`paso-${p.clave}`}
-            onClick={() => onIr(p.clave)}
-            onKeyDown={(ev) => mover(ev, i)}
-            style={{
-              ...pestanaStyle,
-              color: activa ? 'var(--brand-on-bg)' : 'var(--text-2)',
-              fontWeight: activa ? 700 : 500,
-              borderBottom: `2px solid ${activa ? 'var(--brand-on-bg)' : 'transparent'}`,
-            }}
-          >
-            {p.titulo}
-            {conError && <span aria-hidden="true" data-testid={`paso-${p.clave}-error`} style={puntoDeErrorStyle} />}
-          </button>
-        )
-      })}
-    </div>
-  )
+  // Las pestañas del sistema (DESIGN §14.5): el punto de error va en `--error-fg` y se dice en el nombre accesible.
+  const pestanas: PestanaSubrayada<ClaveDePaso>[] = PASOS.map((p) => ({
+    clave: p.clave,
+    titulo: p.titulo,
+    idPestana: idDePestana(p.clave),
+    idPanel: idDelPanel(p.clave),
+    testId: `paso-${p.clave}`,
+    ...(pasosConError.includes(p.clave)
+      ? { punto: { color: 'var(--error-fg)', nombreAccesible: `${p.titulo}, con un error`, testId: `paso-${p.clave}-error` } }
+      : {}),
+  }))
+  return <PestanasSubrayadas pestanas={pestanas} actual={actual} onIr={onIr} etiqueta={etiqueta} />
 }
-
-// Una línea fina bajo las tres pestañas; la activa la tapa con su subrayado de 2 px.
-const pestanasStyle: React.CSSProperties = { display: 'flex', gap: 4, borderBottom: '1px solid var(--border)' }
-
-// 14 px fijo (Secundario, DESIGN.md §4): la escala no tiene 15 px, y a 14 «Lo básico · Cancha · Cómo se juega» cabe
-// entero en 320 (medido en la captura del e2e de punta a punta).
-const pestanaStyle: React.CSSProperties = {
-  appearance: 'none',
-  flex: '1 1 auto',
-  display: 'inline-flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-  gap: 6,
-  minHeight: 44,
-  margin: '0 0 -1px',
-  padding: '0 4px',
-  border: 'none',
-  background: 'transparent',
-  fontSize: 14,
-  whiteSpace: 'nowrap',
-  cursor: 'pointer',
-}
-
-const puntoDeErrorStyle: React.CSSProperties = { width: 8, height: 8, borderRadius: '50%', background: 'var(--error-fg)', flexShrink: 0 }
