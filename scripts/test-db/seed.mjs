@@ -130,8 +130,8 @@ async function asegurarCuenta(admin, existentes, email, nombre, password) {
 
 /**
  * sync-schema vacía `profiles`, pero las cuentas de auth sobreviven: se repone la fila que habría creado el trigger
- * on_auth_user_created (public.handle_new_user: id, email, name = metadata.name o parte local del email,
- * role 'player'). Si handle_new_user cambia en prod, actualizar esto (el sync deja la función a la vista).
+ * on_auth_user_created (public.handle_new_user). Si handle_new_user cambia en prod, agregar su versión acá (el sync
+ * deja la función a la vista).
  */
 /**
  * Normaliza un cuerpo plpgsql para comparar: minúsculas, sin calificar `public.` y espacios colapsados, pero SÓLO
@@ -146,11 +146,33 @@ export function normalizarCuerpo(texto) {
 }
 
 /**
- * Cuerpo (BEGIN … END;) de public.handle_new_user tal como está en PROD (pg_get_functiondef, 08-oct-2026).
- * reponerPerfiles replica exactamente esto; si prod lo cambia (otra columna, otro INSERT, un ON CONFLICT…), el seed
- * aborta en vez de sembrar perfiles distintos a los que crea la app.
+ * Versiones conocidas del cuerpo (BEGIN … END;) de public.handle_new_user, cada una con las columnas y expresiones
+ * que reponerPerfiles inserta para replicarla exactamente. Si prod trae otra (otra columna, un ON CONFLICT…), el
+ * seed aborta en vez de sembrar perfiles distintos a los que crea la app.
+ *
+ * Conviven dos mientras la migración 20261222150000_indice_del_registro (#777) va de main a prod: la base de pruebas
+ * copia prod cada noche y puede tener cualquiera de las dos. Cuando prod tenga la nueva, se borra la vieja.
  */
-export const CUERPO_HANDLE_NEW_USER = `BEGIN
+export const VERSIONES_HANDLE_NEW_USER = [
+  {
+    nombre: 'con-indice (#777, 22-dic-2026)',
+    cuerpo: `BEGIN
+  INSERT INTO public.profiles (id, email, name, role, indice)
+  VALUES (
+    NEW.id,
+    NEW.email,
+    COALESCE(NEW.raw_user_meta_data->>'name', split_part(NEW.email, '@', 1)),
+    'player',
+    public.indice_de_metadata(NEW.raw_user_meta_data)
+  );
+  RETURN NEW;
+END;`,
+    columnas: 'id, email, name, role, indice',
+    valores: "u.id, u.email, coalesce(u.raw_user_meta_data->>'name', split_part(u.email, '@', 1)), 'player', public.indice_de_metadata(u.raw_user_meta_data)",
+  },
+  {
+    nombre: 'sin-indice (08-oct-2026)',
+    cuerpo: `BEGIN
   INSERT INTO public.profiles (id, email, name, role)
   VALUES (
     NEW.id,
@@ -159,30 +181,44 @@ export const CUERPO_HANDLE_NEW_USER = `BEGIN
     'player'
   );
   RETURN NEW;
-END;`
+END;`,
+    columnas: 'id, email, name, role',
+    valores: "u.id, u.email, coalesce(u.raw_user_meta_data->>'name', split_part(u.email, '@', 1)), 'player'",
+  },
+]
 
-/** Puro: null si el cuerpo de la definición calza con CUERPO_HANDLE_NEW_USER; si no, { esperado, actual } normalizados. */
-export function derivaHandleNewUser(def) {
+function cuerpoDe(def) {
   const norm = normalizarCuerpo(def)
   const ini = norm.indexOf('begin ')
   const fin = norm.lastIndexOf('end;')
-  const actual = ini >= 0 && fin > ini ? norm.slice(ini, fin + 'end;'.length) : norm
-  const esperado = normalizarCuerpo(CUERPO_HANDLE_NEW_USER)
-  return actual === esperado ? null : { esperado, actual }
+  return ini >= 0 && fin > ini ? norm.slice(ini, fin + 'end;'.length) : norm
+}
+
+/** Puro: la versión de VERSIONES_HANDLE_NEW_USER con que calza la definición, o null. */
+export function versionDeHandleNewUser(def) {
+  const actual = cuerpoDe(def)
+  return VERSIONES_HANDLE_NEW_USER.find(v => normalizarCuerpo(v.cuerpo) === actual) ?? null
+}
+
+/** Puro: null si la definición calza con alguna versión conocida; si no, { esperado, actual } normalizados. */
+export function derivaHandleNewUser(def) {
+  if (versionDeHandleNewUser(def)) return null
+  return { esperado: VERSIONES_HANDLE_NEW_USER.map(v => normalizarCuerpo(v.cuerpo)).join('\n  o:        '), actual: cuerpoDe(def) }
 }
 
 async function reponerPerfiles(pruebas) {
   // La función viene de prod (sync-schema). Si cambió, esto ya no replica el trigger: mejor romper el seed que
   // sembrar perfiles distintos a los que crea la app.
   const [{ def }] = await sqlEn(pruebas, "select pg_get_functiondef('public.handle_new_user'::regproc) def")
-  const deriva = derivaHandleNewUser(def)
-  if (deriva) {
-    throw new Error(`public.handle_new_user cambió y reponerPerfiles ya no la replica. Actualizar CUERPO_HANDLE_NEW_USER y el insert de seed.mjs.
+  const version = versionDeHandleNewUser(def)
+  if (!version) {
+    const deriva = derivaHandleNewUser(def)
+    throw new Error(`public.handle_new_user cambió y reponerPerfiles ya no la replica. Agregar la versión a VERSIONES_HANDLE_NEW_USER en seed.mjs.
   esperado: ${deriva.esperado}
   actual:   ${deriva.actual}`)
   }
-  const [{ n }] = await sqlEn(pruebas, `with i as (insert into public.profiles (id, email, name, role)
-    select u.id, u.email, coalesce(u.raw_user_meta_data->>'name', split_part(u.email, '@', 1)), 'player' from auth.users u
+  const [{ n }] = await sqlEn(pruebas, `with i as (insert into public.profiles (${version.columnas})
+    select ${version.valores} from auth.users u
     on conflict (id) do nothing returning 1) select count(*)::int n from i`)
   return n
 }

@@ -300,3 +300,12 @@ describe('sinMarcaDeVacio (solo la entrada; leer sigue siendo parsearHandicap)',
     expect(parsearParaMarca(sinMarcaDeVacio(texto))).toBeNaN()
   })
 })
+
+describe('el rango del índice en SQL es el mismo que en TypeScript (#777)', () => {
+  it('indice_de_metadata usa HANDICAP_INDEX_MIN..HANDICAP_INDEX_MAX', async () => {
+    const { readFileSync } = await import('node:fs')
+    const sql = readFileSync('supabase/migrations/20261222150000_indice_del_registro.sql', 'utf8')
+    const m = sql.match(/BETWEEN\s+(-?\d+)\s+AND\s+(-?\d+)/)
+    expect(m && [Number(m[1]), Number(m[2])]).toEqual([HANDICAP_INDEX_MIN, HANDICAP_INDEX_MAX])
+  })
+})

@@ -18,7 +18,7 @@ CREATE OR REPLACE FUNCTION public.indice_de_metadata(meta jsonb)
  SET search_path TO ''
 AS $function$
   SELECT CASE
-    WHEN (meta ->> 'indice') ~ '^-?[0-9]{1,3}(\.[0-9]{1,6})?$' THEN
+    WHEN (meta ->> 'indice') ~ '^-?[0-9]{1,3}(\.[0-9]+)?$' THEN
       CASE WHEN (meta ->> 'indice')::numeric BETWEEN -10 AND 54
            THEN pg_catalog.round((meta ->> 'indice')::numeric, 1) END
   END;
@@ -27,6 +27,8 @@ $function$;
 REVOKE ALL ON FUNCTION public.indice_de_metadata(jsonb) FROM PUBLIC, anon, authenticated;
 -- service_role: la usa el test de integración para saber si la base de pruebas ya tiene esta migración.
 GRANT EXECUTE ON FUNCTION public.indice_de_metadata(jsonb) TO service_role;
+-- postgres es el dueño de handle_new_user (SECURITY DEFINER) en prod; se explicita como en el baseline.
+GRANT EXECUTE ON FUNCTION public.indice_de_metadata(jsonb) TO postgres;
 
 CREATE OR REPLACE FUNCTION public.handle_new_user()
  RETURNS trigger
