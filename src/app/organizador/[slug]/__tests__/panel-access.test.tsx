@@ -8,8 +8,10 @@ vi.mock('@/utils/supabase/server', () => ({ createClient: async () => ({}) }))
 let user: { id: string } | null = null
 vi.mock('@/lib/auth/getPageUser', () => ({ getPageUser: async () => user }))
 const TOURNAMENT = { id: 't1', slug: 'copa', organizer_id: 'owner', status: 'draft' }
+let leerTorneo: () => Promise<unknown> = async () => TOURNAMENT
 vi.mock('@/lib/data/tournaments/panel-jugadores', () => ({
-  fetchTorneoDelPanel: async () => TOURNAMENT,
+  fetchTorneoDelPanel: () => leerTorneo(),
+  fetchIdDelTorneoDelPanel: async () => ((await leerTorneo()) as { id: string } | null)?.id ?? null,
   fetchInscritosYCategorias: async () => ({ players: [], categories: [] }),
 }))
 vi.mock('@/lib/data/tournaments/editar-torneo', () => ({
@@ -29,17 +31,19 @@ vi.mock('@/lib/supabaseAdmin', () => ({ createAdminClient: () => fakeAccessDb(ac
 import JugadoresPage from '../jugadores/page'
 import EditarTorneoPage from '../editar/page'
 import ScoringLayout from '../scoring/layout'
+import { loginUrl } from '@/lib/auth/login-url'
 
 const PAGES = [
   ['jugadores (tournament.view)', JugadoresPage],
   ['editar (tournament.edit)', EditarTorneoPage],
   // Antes era cliente y abría para cualquiera con sesión: «Reabrir» y la grilla de anotar quedaban sin salida.
-  ['scoring (tournament.view)', (p: { params: Promise<{ slug: string }> }) => ScoringLayout({ ...p, children: null })],
+  ['scoring (play.run)', (p: { params: Promise<{ slug: string }> }) => ScoringLayout({ ...p, children: null })],
 ] as const
 const params = Promise.resolve({ slug: 'copa' })
 const searchParams = Promise.resolve({})
 
 beforeEach(() => {
+  leerTorneo = async () => TOURNAMENT
   slugDelEvento = async () => null
   torneosParaTraer = async () => []
   accessDb = { owners: { t1: 'owner' }, members: [{ tournament_id: 't1', user_id: 'admin', role: 'admin' }] }
@@ -70,6 +74,45 @@ describe.each(PAGES)('/organizador/[slug]/%s', (_name, Page) => {
     const err = await Page({ params, searchParams }).catch((e: unknown) => e)
     expect(err).not.toBeInstanceOf(Redirect)
     expect((err as Error).name).toBe('TournamentAccessReadError')
+  })
+})
+
+describe('/organizador/[slug]/scoring y jugadores: la lectura del torneo', () => {
+  const scoring = () => ScoringLayout({ params, children: null })
+
+  it('si falla, sube al error (Reintentar) en vez de mandar al dueño a /dashboard', async () => {
+    user = { id: 'owner' }
+    leerTorneo = async () => { throw new Error('timeout') }
+    for (const pagina of [scoring, () => JugadoresPage({ params, searchParams })]) {
+      const err = await pagina().catch((e: unknown) => e)
+      expect(err).not.toBeInstanceOf(Redirect)
+      expect((err as Error).message).toBe('timeout')
+    }
+  })
+
+  it('un slug que no existe va a /dashboard', async () => {
+    user = { id: 'owner' }
+    leerTorneo = async () => null
+    await expect(scoring()).rejects.toThrow(new Redirect('/dashboard'))
+  })
+})
+
+describe('/organizador/[slug]/scoring: la puerta', () => {
+  const scoring = () => ScoringLayout({ params, children: null })
+
+  it('sin sesión va al login y vuelve al scoring', async () => {
+    user = null
+    const err = await scoring().catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(Redirect)
+    expect((err as Error).message).toBe(loginUrl('/organizador/copa/scoring'))
+  })
+
+  it('pide play.run: un rol que solo ve el torneo no entra a anotar', async () => {
+    accessDb = { ...accessDb, roles: { owner: ['tournament.view', 'play.run'], admin: ['tournament.view'] } }
+    user = { id: 'admin' }
+    await expect(scoring()).rejects.toThrow(new Redirect('/dashboard'))
+    user = { id: 'owner' }
+    await expect(scoring()).resolves.toBeTruthy()
   })
 })
 
