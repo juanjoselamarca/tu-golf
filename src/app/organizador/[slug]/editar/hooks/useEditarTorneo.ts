@@ -26,6 +26,7 @@ import type { TournamentConfig, TournamentConfigPartial } from '@/lib/draft/type
 import {
   canchaDelTorneoBloqueada, estructuraDelTorneoBloqueada, type TorneoDelFormularioDeEdicion,
 } from '@/lib/data/tournaments/editar-torneo'
+import { esPortadaMostrable } from '@/lib/eventos/galeria-de-portada'
 import { pasoDelCampo, type ClaveDePaso } from '@/app/organizador/nuevo/pasos/pasos'
 import type { CourseOption } from '@/app/organizador/nuevo/types'
 import { esTablaStablefordValida, sonPuntosOficiales } from '@/golf/core/stableford-score'
@@ -89,7 +90,10 @@ export function mensajeDelRechazo(status: number, message: string | undefined): 
 }
 
 /** Los errores de validación, por la ruta del config que leen los pasos (`DraftFieldErrorsContext`). */
-export const CAMPO = { nombre: 'name', fecha: 'date_start', cancha: 'rounds.0.course_id', equipos: 'equipos', puntos: 'stableford_config' } as const
+export const CAMPO = { nombre: 'name', fecha: 'date_start', cancha: 'rounds.0.course_id', equipos: 'equipos', puntos: 'stableford_config', foto: 'cover_image_url' } as const
+
+/** Un enlace que la ficha no pintaría (`esPortadaMostrable`) no se guarda: quedaría en la base sin verse nunca. */
+export const ERROR_ENLACE_DE_PORTADA = 'Pega un enlace que empiece con https://'
 
 export function useEditarTorneo(tournament: TorneoParaEditar, courses: readonly CourseOption[]) {
   const router = useRouter()
@@ -127,6 +131,7 @@ export function useEditarTorneo(tournament: TorneoParaEditar, courses: readonly 
     if ('name' in partial) tocados.push(CAMPO.nombre)
     if ('date_start' in partial) tocados.push(CAMPO.fecha)
     if ('rounds' in partial) tocados.push(CAMPO.cancha)
+    if ('cover_image_url' in partial) tocados.push(CAMPO.foto)
     if (tocados.length > 0) {
       setErrores((e) => (tocados.some((k) => k in e) ? Object.fromEntries(Object.entries(e).filter(([k]) => !tocados.includes(k))) : e))
     }
@@ -204,6 +209,7 @@ export function useEditarTorneo(tournament: TorneoParaEditar, courses: readonly 
     const nuevos: Record<string, string> = {}
     if (!ed.name.trim()) nuevos[CAMPO.nombre] = 'El nombre es obligatorio.'
     if (!canchaId) nuevos[CAMPO.cancha] = 'Elige una cancha de la lista.'
+    if (ed.coverUrl.trim() && !esPortadaMostrable(ed.coverUrl)) nuevos[CAMPO.foto] = ERROR_ENLACE_DE_PORTADA
     if (!ed.dateStart) nuevos[CAMPO.fecha] = 'La fecha es obligatoria.'
     else {
       const errFecha = errorDeFecha(ed.dateStart, tournament)

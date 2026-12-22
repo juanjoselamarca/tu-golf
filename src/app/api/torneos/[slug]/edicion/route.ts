@@ -19,6 +19,7 @@ import { PRIMERA_SALIDA_RE } from '@/golf/torneo/salidas'
 import { MENSAJE_CAMBIO_DE_ESTADO } from '@/lib/data/tournaments/editar-torneo'
 import { guardarEdicionDelTorneo, type ResultadoDeGuardarEdicion } from '@/lib/data/tournaments/guardar-edicion-del-torneo'
 import { leerConColumnaOpcional } from '@/lib/data/pg-errors'
+import { esPortadaMostrable } from '@/lib/eventos/galeria-de-portada'
 
 export const dynamic = 'force-dynamic'
 
@@ -30,7 +31,8 @@ const bodySchema = z.object({
   modo: z.enum(['gross', 'neto']),
   holeCount: z.number().int().min(1).max(36),
   hoyoInicio: z.number().int().nullable(),
-  coverImageUrl: z.string().max(2000).nullable(),
+  // El mismo predicado que la ficha: un enlace que no se pintaría no se guarda.
+  coverImageUrl: z.string().max(2000).nullable().refine((v) => v === null || esPortadaMostrable(v)),
   dateStart: fecha,
   equipos: z.array(z.object({ id: z.string().uuid(), name: z.string().trim().min(1).max(60) })).max(8).optional(),
   /** Viaja siempre que el control se ve (el cliente lo manda idempotente); la opción válida y el estado los revisa `guardarEdicionDelTorneo`. */

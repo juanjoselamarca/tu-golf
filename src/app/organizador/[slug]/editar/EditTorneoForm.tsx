@@ -110,12 +110,13 @@ export default function EditTorneoForm({ tournament, courses }: Props) {
   const formatos = FORMATOS_DEL_TORNEO.filter((f) => e.formatos.some((x) => x.value === f.value))
   const errorEquipos = e.errores[CAMPO.equipos] ?? null
   const estadoErrorEquipos = fieldErrorState(e.errores, CAMPO.equipos)
+  const estadoErrorFoto = fieldErrorState(e.errores, CAMPO.foto)
   // La cancha guardada puede no estar en el catálogo de crear (una ficha dada de baja después): se suma con su nombre
   // para que la tarjeta del paso la muestre, nunca en blanco.
   const guardada = tournament.courses
   const opcionesDeCancha = !guardada || courses.some((c) => c.id === guardada.id)
     ? courses
-    : [...courses, { id: guardada.id, nombre: guardada.nombre, activa: false }]
+    : [...courses, { id: guardada.id, nombre: guardada.nombre, fedegolfClubId: guardada.fedegolf_club_id ?? null, activa: false }]
 
   const filaTee = (
     <FilaFija titulo="Tee">
@@ -255,7 +256,9 @@ export default function EditTorneoForm({ tournament, courses }: Props) {
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                   <label htmlFor="editar-foto" style={etiquetaPasoStyle}>Portada: enlace a la foto (opcional)</label>
                   <input id="editar-foto" type="url" inputMode="url" placeholder="https://…" value={e.config.cover_image_url ?? ''}
-                    onChange={(ev) => e.applyChange({ cover_image_url: ev.target.value })} style={campoGrandeStyle} />
+                    onChange={(ev) => e.applyChange({ cover_image_url: ev.target.value })}
+                    {...estadoErrorFoto.inputProps} style={{ ...campoGrandeStyle, ...estadoErrorFoto.borderStyle }} />
+                  <InlineFieldError state={estadoErrorFoto} />
                   {esPortadaMostrable(e.config.cover_image_url) && (
                     <VistaPreviaDeLaPortada url={e.config.cover_image_url} nombreDelTorneo={e.config.name}
                       cancha={canchaDeLaOpcion(opcionesDeCancha, e.canchaId)} />

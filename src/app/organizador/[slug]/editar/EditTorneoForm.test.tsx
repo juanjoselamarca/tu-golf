@@ -24,6 +24,7 @@ vi.mock('@/components/CourseSelector', () => ({
 
 import EditTorneoForm from './EditTorneoForm'
 import type { TorneoParaEditar } from './hooks/useEditarTorneo'
+import { ERROR_ENLACE_DE_PORTADA } from './hooks/useEditarTorneo'
 import { MOTIVO_FIJO_POR_TARJETAS, MOTIVO_PRIMERA_SALIDA_FIJA } from '@/golf/torneo/edicion-del-torneo'
 import { ANCLA_HCP_DE_JUEGO } from '@/golf/torneo/entrada-del-evento'
 
@@ -165,6 +166,20 @@ describe('EditTorneoForm — los tres pasos de crear', () => {
     enviar()
     await waitFor(() => expect(fetchMock).toHaveBeenCalled())
     expect(enviado()).toMatchObject({ coverImageUrl: 'https://x.cl/foto.jpg' })
+  })
+
+  it('un enlace que la ficha no pintaría no se guarda: avisa bajo el campo', async () => {
+    render(<EditTorneoForm tournament={torneo('draft')} courses={[]} />)
+    irA('como')
+    const campo = screen.getByLabelText(/Portada/)
+    fireEvent.change(campo, { target: { value: 'www.club.cl/afiche.jpg' } })
+    enviar()
+    expect(await screen.findByText(ERROR_ENLACE_DE_PORTADA)).toBeTruthy()
+    expect(campo.getAttribute('aria-invalid')).toBe('true')
+    expect(fetchMock).not.toHaveBeenCalled()
+    // Corregirlo borra el aviso.
+    fireEvent.change(campo, { target: { value: 'https://club.cl/afiche.jpg' } })
+    expect(screen.queryByText(ERROR_ENLACE_DE_PORTADA)).toBeNull()
   })
 })
 

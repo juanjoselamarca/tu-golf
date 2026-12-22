@@ -5,6 +5,7 @@
 // Vista previa de la portada para el organizador (crear y editar torneo): el mismo `PortadaDelTorneo` que ve el
 // jugador en la ficha, con el nombre encima y el recorte 16:9, más una línea que dice que es una vista previa.
 
+import { useState } from 'react'
 import { PortadaDelTorneo } from '@/components/torneo/PortadaDelTorneo'
 import { canchaDeLaFila } from '@/golf/courses/club-oficial'
 
@@ -23,10 +24,18 @@ export function canchaDeLaOpcion(
   return curso ? canchaDeLaFila({ nombre: curso.nombre, fedegolf_club_id: curso.fedegolfClubId ?? null }) : null
 }
 
+export const AVISO_FOTO_NO_CARGA = 'No se pudo abrir esa foto. Revisa que el enlace sea de una imagen.'
+
 export function VistaPreviaDeLaPortada({ url, nombreDelTorneo, cancha }: { url: string; nombreDelTorneo: string; cancha?: string | null }) {
+  const limpia = url.trim()
+  const [rota, setRota] = useState<string | null>(null)
+  // La ficha tampoco la pintaría (`PortadaDelTorneo` se oculta): el organizador lo sabe ahora y no el día del torneo.
+  if (rota === limpia) {
+    return <p role="alert" style={{ margin: 0, fontSize: 13, color: 'var(--error-fg)' }}>{AVISO_FOTO_NO_CARGA}</p>
+  }
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-      <PortadaDelTorneo url={url.trim()} nombre={nombreDelTorneo.trim() || NOMBRE_DE_EJEMPLO} cancha={cancha} />
+      <PortadaDelTorneo url={limpia} nombre={nombreDelTorneo.trim() || NOMBRE_DE_EJEMPLO} cancha={cancha} onNoCarga={() => setRota(limpia)} />
       <p style={{ margin: '-10px 0 0', fontSize: 13, color: 'var(--text-secondary)' }}>
         Así la verán los jugadores. Tócala para verla entera.
       </p>

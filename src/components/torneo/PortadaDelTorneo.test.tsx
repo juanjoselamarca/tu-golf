@@ -3,8 +3,9 @@ import { render, screen, fireEvent, cleanup } from '@testing-library/react'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PortadaDelTorneo } from './PortadaDelTorneo'
-import { VistaPreviaDeLaPortada, NOMBRE_DE_EJEMPLO, canchaDeLaOpcion } from '../tournament-draft/VistaPreviaDeLaPortada'
+import { VistaPreviaDeLaPortada, NOMBRE_DE_EJEMPLO, canchaDeLaOpcion, AVISO_FOTO_NO_CARGA } from '../tournament-draft/VistaPreviaDeLaPortada'
 import { esPortadaMostrable, GALERIA_DE_PORTADA } from '@/lib/eventos/galeria-de-portada'
+import { canchaDeLaFila } from '@/golf/courses/club-oficial'
 
 const URL_FOTO = 'https://ejemplo.cl/afiche.jpg'
 
@@ -69,6 +70,18 @@ describe('VistaPreviaDeLaPortada', () => {
     expect(canchaDeLaOpcion(cursos, 'c1')).toBe('C.G. Los Leones')
     expect(canchaDeLaOpcion(cursos, 'otra')).toBeNull()
     expect(canchaDeLaOpcion(cursos, null)).toBeNull()
+    // El catálogo real trae el club FedeGolf: manda sobre el nombre literal, como en la ficha (`canchaDeLaFila`).
+    const conClub = [{ id: 'c2', nombre: 'Leones 9 hoyos', fedegolfClubId: 7 }]
+    expect(canchaDeLaOpcion(conClub, 'c2')).toBe(canchaDeLaFila({ nombre: 'Leones 9 hoyos', fedegolf_club_id: 7 }))
+  })
+
+  it('una foto que no carga: la ficha no pinta la portada y el organizador ve el aviso', () => {
+    const { container } = render(<PortadaDelTorneo url={URL_FOTO} nombre="Copa" />)
+    fireEvent.error(container.querySelector('img')!)
+    expect(container.innerHTML).toBe('')
+    render(<VistaPreviaDeLaPortada url="https://drive.google.com/file/d/x/view" nombreDelTorneo="Copa" />)
+    fireEvent.error(document.querySelector('img[src^="https://drive"]')!)
+    expect(screen.getByRole('alert').textContent).toBe(AVISO_FOTO_NO_CARGA)
   })
 
   it('se pinta una URL http(s) o una foto de la galería, nada más', () => {

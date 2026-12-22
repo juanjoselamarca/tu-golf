@@ -18,12 +18,19 @@ export interface PortadaDelTorneoProps {
   url: string
   nombre: string
   cancha?: string | null
+  /** El enlace no es una imagen (Drive, Instagram) o no carga: la portada no se pinta y avisa a quien la muestra. */
+  onNoCarga?: () => void
 }
 
-export function PortadaDelTorneo({ url, nombre, cancha }: PortadaDelTorneoProps) {
+export function PortadaDelTorneo({ url, nombre, cancha, onNoCarga }: PortadaDelTorneoProps) {
   const [abierta, setAbierta] = useState(false)
+  // La URL que falló: otra URL vuelve a intentarlo sin un efecto que resetee.
+  const [rota, setRota] = useState<string | null>(null)
   // Estable: `useDialogFocus` re-suscribe el teclado si cambia. El foco vuelve solo a la portada al cerrar.
   const cerrar = useCallback(() => setAbierta(false), [])
+
+  // Sin foto quedaría una caja vacía con el nombre encima y un diálogo con un ícono roto: mejor sin portada.
+  if (rota === url) return null
 
   return (
     <>
@@ -40,6 +47,7 @@ export function PortadaDelTorneo({ url, nombre, cancha }: PortadaDelTorneoProps)
           width={1600}
           height={900}
           loading="eager"
+          onError={() => { setRota(url); setAbierta(false); onNoCarga?.() }}
           style={fotoStyle}
         />
         <div style={degradadoStyle}>
