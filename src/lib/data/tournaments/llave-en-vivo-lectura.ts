@@ -4,8 +4,7 @@
 // inscritos y la tarjeta de cada match por jugarse. Lo arma `llaveEnVivoDesdeLosCruces` (`llave-en-vivo.ts`, puro).
 
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { isMatchPlayFormat } from '@/golf/formats'
-import { juegaConLlave, modoDeMatchPlayGuardado } from '@/lib/draft/modos-de-match-play'
+import { torneoConLlave } from '@/lib/torneo/componente-del-leaderboard'
 import type { LeerIndicesDePerfil } from '@/lib/data/indices-de-perfil-lectura'
 import type { LeerNombresDePerfil } from '@/lib/data/nombres-de-perfil-lectura'
 import { estadoSinTarjeta, llaveEnVivoDesdeLosCruces, type LeerCrucesDeLaLlave, type LlaveEnVivo } from './llave-en-vivo'
@@ -23,10 +22,8 @@ interface TorneoDeLaLlave {
   tournament_groups: readonly GrupoConTarjeta[] | null
 }
 
-/** ¿El torneo se juega con llave? Match play con `bracket_mode` de llave. FUENTE ÚNICA del en vivo (llave y copa). */
-export function torneoConLlave(formato: string | null | undefined, bracketMode: unknown): boolean {
-  return isMatchPlayFormat(formato) && juegaConLlave(modoDeMatchPlayGuardado(bracketMode))
-}
+/** ¿El torneo se juega con llave? La fuente única es la del leaderboard (cliente y servidor deciden igual). */
+export { torneoConLlave }
 
 /**
  * Arma la llave del en vivo de un torneo con llave. null = la llave todavía no está armada. Un error al leer los
