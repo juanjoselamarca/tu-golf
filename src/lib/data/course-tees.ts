@@ -232,9 +232,11 @@ export async function teesDeLaCartaHermana(supabase: MinimalClient, courseId: st
  * El tee de una ficha por nombre (búsqueda por prefijo, como siempre: «rojo» encuentra «rojo - damas»), para sacar
  * su rating y slope en la ronda libre y en el board. Fuente única de esa búsqueda.
  *
- * Cualquier tee que no es rojo: la misma consulta de siempre. El rojo nunca es la fila rojo/M (no existe,
- * `tee-solo-damas.ts`): si la ficha no tiene un rojo propio de damas (la ficha VARONES de FedeGolf), es el rojo de la
- * carta de DAMAS hermana, con su rating real. Devuelve el error de lectura para que quien llama decida.
+ * Entre las filas que empiezan igual, siempre `elegirTeePorNombre`: el nombre exacto y, si no hay, el primero por
+ * nombre («green» no es «green-damas», que tiene otro slope: caso real en prod; antes era la primera fila que devolviera
+ * la base). El rojo nunca es la fila rojo/M (no existe, `tee-solo-damas.ts`): si la ficha no tiene un rojo propio de
+ * damas (la ficha VARONES de FedeGolf), es el rojo de la carta de DAMAS hermana, con su rating real. Devuelve el error
+ * de lectura para que quien llama decida.
  */
 export async function teeDeLaFichaPorNombre(
   supabase: MinimalClient,
@@ -243,13 +245,10 @@ export async function teeDeLaFichaPorNombre(
 ): Promise<{ data: CourseTeeRow | null; error: { message?: string; code?: string | null } | null }> {
   const teeNorm = tee.toLowerCase()
   const consulta = supabase.from('course_tees').select(COURSE_TEE_COLUMNS).eq('course_id', courseId).ilike('nombre', `${teeNorm}%`)
-  if (!esTeeRojo(teeNorm)) {
-    const { data, error } = await consulta.limit(1).maybeSingle()
-    return { data: (data as CourseTeeRow | null) ?? null, error }
-  }
   const { data, error } = await consulta
   if (error) return { data: null, error }
   const propios = (data ?? []) as unknown as CourseTeeRow[]
+  if (!esTeeRojo(teeNorm)) return { data: elegirTeePorNombre(propios, teeNorm), error: null }
   const propio = elegirTeePorNombre(sinRojoDeVarones(propios), teeNorm)
   if (propio) return { data: propio, error: null }
   try {

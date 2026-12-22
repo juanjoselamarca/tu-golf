@@ -15,6 +15,7 @@
 import { describe, it, expect } from 'vitest'
 import { resolverCourseHandicap, resolverCourseHandicapDisplay, courseHandicapParaHoyos, resolverCourseData, parDeLosHoyosJugados, indiceDe9Hoyos, esEscalaDe18Hoyos, parEnEscalaDe9, courseRatingEnEscalaDe9, type CourseData } from './course-handicap'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { teesComoLosDevuelveLaBase } from '@/test/tees-por-prefijo'
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
@@ -211,21 +212,22 @@ describe('resolverCourseHandicap — regresiones', () => {
 /**
  * Mock mínimo de Supabase: un query-builder encadenable y awaitable que resuelve
  * con el `result` configurado por tabla. Cubre el chain real de resolverCourseData:
- *   course_tees: .select().eq().ilike().limit().maybeSingle()
+ *   course_tees: .select().eq().ilike()  (awaited: la lista con nombres, `teesComoLosDevuelveLaBase`)
  *   course_holes: .select().eq().order().limit()  (awaited, sin maybeSingle)
  *   courses:     .select().eq().maybeSingle()
  */
 function makeQuery(result: { data: unknown }, awaited: { data: unknown } = result) {
+  let patron: string | undefined
   const q: Record<string, unknown> = {
     select: () => q,
     eq: () => q,
     in: () => q,
-    ilike: () => q,
+    ilike: (_c: string, p: string) => { patron = p; return q },
     order: () => q,
     limit: () => q,
     maybeSingle: () => Promise.resolve(result),
     then: (onF: (v: { data: unknown }) => unknown, onR?: (e: unknown) => unknown) =>
-      Promise.resolve(awaited).then(onF, onR),
+      Promise.resolve(patron === undefined ? awaited : { ...(awaited as object), data: teesComoLosDevuelveLaBase(awaited.data, patron) }).then(onF, onR),
   }
   return q
 }
