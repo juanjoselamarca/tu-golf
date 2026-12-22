@@ -18,7 +18,7 @@ export function RefreshStatus({ countdown, maxCountdown = 15, onRefresh, aviso, 
           <button
             type="button"
             onClick={onRefresh}
-            style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--brand-on-bg)', fontSize: '13px', fontWeight: 600, minHeight: '44px', padding: '0 8px' }}
+            style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--brand-on-bg)', fontSize: '13px', fontWeight: 600, minHeight: '44px', padding: '0 8px', whiteSpace: 'nowrap', flexShrink: 0 }}
           >
             Actualizar ahora
           </button>

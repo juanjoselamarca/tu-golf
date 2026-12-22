@@ -86,7 +86,9 @@ export default function TeamLeaderboard({ teams, modoJuego, formatoJuego = 'stro
   const isStableford = formatoJuego === 'stableford'
   const conGross = modoJuego === 'neto' && !isStableford
   // POS · EQUIPO · NETO · GROSS · HOYO (neto) o POS · EQUIPO · score · HOYO.
-  const columnas = conGross ? '38px minmax(0, 1fr) 48px 50px 42px' : '36px 1fr 72px 60px'
+  // A 320 px se angostan la posición, los bordes y el nombre: un apellido largo no se parte a media palabra.
+  const columnas = conGross ? 'clamp(32px, 10vw, 38px) minmax(0, 1fr) 48px 50px 42px' : '36px 1fr 72px 60px'
+  const bordeLateral = 'clamp(10px, 4vw, 16px)'
   const cabecera = { fontSize: '13px', color: 'var(--text-3)', textTransform: 'uppercase', letterSpacing: '0.04em' } as const
   // El orden lo decide el motor (`ordenarEquipos*` → countback, sin hoyos al final).
   // Re-ordenar acá por score perdía el countback y subía al equipo que no ha salido.
@@ -123,7 +125,7 @@ export default function TeamLeaderboard({ teams, modoJuego, formatoJuego = 'stro
       {/* Table header */}
       <div style={{
         display: 'grid', gridTemplateColumns: columnas, alignItems: 'center',
-        padding: '10px 16px', borderBottom: '1px solid var(--border)',
+        padding: `10px ${bordeLateral}`, borderBottom: '1px solid var(--border)',
       }}>
         <span style={cabecera}>Pos</span>
         <span style={cabecera}>Equipo</span>
@@ -158,7 +160,7 @@ export default function TeamLeaderboard({ teams, modoJuego, formatoJuego = 'stro
             onKeyDown={onToggleTeam ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onToggleTeam(team.teamId) } } : undefined}
             style={{
             display: 'grid', gridTemplateColumns: columnas, alignItems: 'center',
-            padding: '12px 16px', minHeight: '48px',
+            padding: `12px ${bordeLateral}`, minHeight: '48px',
             background: lider ? 'rgba(196,153,42,0.03)' : 'transparent',
             cursor: onToggleTeam ? 'pointer' : 'default',
           }}>
@@ -171,7 +173,7 @@ export default function TeamLeaderboard({ teams, modoJuego, formatoJuego = 'stro
 
             {/* Team info */}
             <div style={{ minWidth: 0 }}>
-              <div style={{ fontSize: '16px', fontWeight: 600, color: 'var(--text)', overflowWrap: 'anywhere' }}>
+              <div style={{ fontSize: 'clamp(14px, 4.4vw, 16px)', fontWeight: 600, color: 'var(--text)', overflowWrap: 'anywhere' }}>
                 {team.teamNombre}
                 {onToggleTeam && (
                   <span aria-hidden="true" style={{ fontSize: '11px', color: 'var(--text-3)', fontWeight: 400, marginLeft: '6px' }}>
