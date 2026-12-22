@@ -11,7 +11,7 @@
 
 import { isTeamFormat } from '@/golf/formats'
 import type { TournamentConfig } from '@/lib/draft/types'
-import type { ModoDeMatchPlay } from '@/lib/draft/modos-de-match-play'
+import { juegaConLlave, modoDeMatchPlayEfectivo, MODO_LLAVE, type ModoDeMatchPlayGuardado } from '@/lib/draft/modos-de-match-play'
 
 export type ComponenteDelLeaderboard =
   /** `IndividualLeaderboard`: stroke play, stableford y torneos viejos sin formato. */
@@ -22,16 +22,17 @@ export type ComponenteDelLeaderboard =
   | 'copa'
   /** `MatchPlayHeadToHead`: match play legacy sin copa, uno contra uno. */
   | 'uno_contra_uno'
-  /** `MatchPlayBracket`: match play legacy sin copa, llaves o todos contra todos. */
-  | 'llaves'
-
-export type BracketMode = ModoDeMatchPlay
+  /**
+   * Match play con llave de eliminación directa (`juegaConLlave`): la vista lee `TorneoEnVivo.llave`. Hasta el PR 5b
+   * (la vista de la llave) se pinta con `CopaRyder`, lo mismo que antes de esta clave.
+   */
+  | 'llave'
 
 export interface VarianteDelLeaderboard {
   /** El match play se juega como copa (`data.copa` del en vivo: tarjetas de grupo o copa por iniciar). */
   copa?: boolean
-  /** Llave del match play sin copa. Sin el dato, uno contra uno (lo de siempre). */
-  bracketMode?: BracketMode | null
+  /** `tournaments.bracket_mode`. Con llave manda sobre la copa; sin el dato, lo de siempre. */
+  bracketMode?: ModoDeMatchPlayGuardado | null
 }
 
 export function componenteDelLeaderboard(
@@ -42,8 +43,8 @@ export function componenteDelLeaderboard(
   if (f === 'stroke_play' || f === 'stableford') return 'individual'
   if (isTeamFormat(f)) return 'equipos'
   if (f === 'match_play') {
-    if (variante.copa) return 'copa'
-    return (variante.bracketMode || 'one_vs_one') === 'one_vs_one' ? 'uno_contra_uno' : 'llaves'
+    if (juegaConLlave(variante.bracketMode)) return 'llave'
+    return variante.copa ? 'copa' : 'uno_contra_uno'
   }
   // Fallback defensivo: un formato desconocido se muestra como stroke play.
   return 'individual'
@@ -51,9 +52,13 @@ export function componenteDelLeaderboard(
 
 /**
  * La variante con que el torneo que sale de este borrador va a leer su leaderboard. Un torneo nuevo se juega con
- * tarjetas de grupo («Iniciar torneo» las arma), así que todo match play llega al en vivo como copa (`seJuegaComoCopa`):
- * con dos equipos, con marcador; sin ellos, los matches sueltos. `bracket_mode` no se guarda en el torneo.
+ * tarjetas de grupo («Iniciar torneo» las arma), así que el match play llega al en vivo como copa (`seJuegaComoCopa`):
+ * con dos equipos, con marcador; sin ellos, los matches sueltos. Con llave (el modo EFECTIVO: con las llaves apagadas
+ * no hay), la llave.
  */
-export function varianteDelBorrador(config: Pick<TournamentConfig, 'format'>): VarianteDelLeaderboard {
-  return config.format === 'match_play' ? { copa: true } : {}
+export function varianteDelBorrador(config: Pick<TournamentConfig, 'format' | 'match_play_config'>): VarianteDelLeaderboard {
+  if (config.format !== 'match_play') return {}
+  return juegaConLlave(modoDeMatchPlayEfectivo(config.match_play_config?.bracket_mode))
+    ? { bracketMode: MODO_LLAVE }
+    : { copa: true }
 }

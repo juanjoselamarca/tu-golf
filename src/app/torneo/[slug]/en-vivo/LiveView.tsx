@@ -42,15 +42,10 @@ import {
   type ExtendedPlayer, type ExtendedTeam, type ExtendedMatch,
 } from './filtros-en-vivo'
 import MatchPlayHeadToHead from './formats/MatchPlayHeadToHead'
-import MatchPlayBracket from './formats/MatchPlayBracket'
 import CopaRyder from './formats/CopaRyder'
 
-// Tipo extendido local para campos opcionales que viven en BD pero no en types.ts (no podemos tocarlo en este wave).
-type ExtendedTournament = TorneoEnVivo['tournament'] & {
-  bracket_mode?: 'single_elimination' | 'round_robin' | 'one_vs_one' | null
-}
 export interface LiveViewProps {
-  tournament: ExtendedTournament
+  tournament: TorneoEnVivo['tournament']
   players: ExtendedPlayer[]
   teams?: ExtendedTeam[]
   matches?: ExtendedMatch[]
@@ -124,7 +119,7 @@ export default function LiveView({
     // sesión (LB-14), la pública basta: es la misma respuesta, cacheada en el CDN.
     conSesion && tournamentInicial.caminoRondaLibre && !tournamentInicial.publicaNetoCompleto,
   )
-  const tournament: ExtendedTournament = useMemo(() => ({ ...tournamentInicial, ...data.tournament }), [tournamentInicial, data.tournament])
+  const tournament: TorneoEnVivo['tournament'] = useMemo(() => ({ ...tournamentInicial, ...data.tournament }), [tournamentInicial, data.tournament])
   const { players, teams, groups } = data
   useEffect(() => dropFollowsStoppedFromNotifications(), [])
   // Sin ningún jugador/equipo con categoría (p. ej. el camino de ronda libre), el
@@ -199,8 +194,9 @@ export default function LiveView({
         return data.copa ? <CopaRyder copa={data.copa} enVivo audiencia={audiencia} matchInicial={matchAbierto} tarjetaDelMatch={tarjetaDelMatch} llevarAlMatch={!siguientePaso} /> : null
       case 'uno_contra_uno':
         return <MatchPlayHeadToHead matches={filteredMatches} />
-      case 'llaves':
-        return <MatchPlayBracket matches={filteredMatches} bracketMode={tournament.bracket_mode === 'round_robin' ? 'round_robin' : 'single_elimination'} />
+      case 'llave':
+        // Torneo con llave: la vista de la llave (`data.llave`) llega en el PR 5b; hasta entonces, la copa de siempre.
+        return data.copa ? <CopaRyder copa={data.copa} enVivo audiencia={audiencia} matchInicial={matchAbierto} tarjetaDelMatch={tarjetaDelMatch} llevarAlMatch={!siguientePaso} /> : null
       case 'individual':
         if (format === 'stroke_play' || format === 'stableford') {
           return (

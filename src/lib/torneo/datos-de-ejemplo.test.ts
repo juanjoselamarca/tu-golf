@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { copaDeEjemplo, equiposDeEjemplo, jugadoresDeEjemplo, matchesDeEjemplo, HOYOS_DEL_EJEMPLO } from './datos-de-ejemplo'
+import { copaDeEjemplo, equiposDeEjemplo, jugadoresDeEjemplo, llaveDeEjemplo, matchesDeEjemplo, HOYOS_DEL_EJEMPLO } from './datos-de-ejemplo'
 
 const PAR = 72
 
@@ -80,5 +80,30 @@ describe('datos de ejemplo — 12 «Jugador N», números que cuadran', () => {
   it('stableford neto: la punta sin empate', () => {
     const j = jugadoresDeEjemplo('stableford', 'neto')
     expect(j[0].points_total!).toBeGreaterThan(j[1].points_total!)
+  })
+})
+
+describe('llave de ejemplo (armarLlave, sin resultados inventados)', () => {
+  it('12 jugadores en un cuadro de 16: 4 rondas con su nombre, 4 byes a los mejores, el resto sin empezar', () => {
+    const llave = llaveDeEjemplo()
+    expect(llave.tamano).toBe(16)
+    expect(llave.campeon).toBeNull()
+    expect(llave.rondas.map((r) => r.nombre)).toEqual(['Octavos', 'Cuartos', 'Semifinal', 'Final'])
+    const primera = llave.rondas[0].cruces
+    expect(primera).toHaveLength(8)
+    const byes = primera.filter((c) => c.estado === 'bye')
+    expect(byes.map((c) => c.ganador).sort()).toEqual(['ejemplo-1', 'ejemplo-2', 'ejemplo-3', 'ejemplo-4'])
+    expect(primera.filter((c) => c.estado === 'sin_empezar')).toHaveLength(4)
+    // Nada decidido fuera de los byes: ni un resultado ni un match inventado.
+    for (const r of llave.rondas) for (const c of r.cruces) {
+      expect(c.resultado).toBeNull()
+      expect(c.match).toBeNull()
+      if (c.decision !== 'bye') expect(c.ganador).toBeNull()
+    }
+    expect(primera.flatMap((c) => [c.a, c.b]).filter(Boolean).every((j) => /^Jugador \d+$/.test(j!.nombre))).toBe(true)
+  })
+
+  it('determinista: dos llamadas, la misma llave', () => {
+    expect(llaveDeEjemplo()).toEqual(llaveDeEjemplo())
   })
 })
