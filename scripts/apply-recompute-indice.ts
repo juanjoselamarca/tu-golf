@@ -52,7 +52,9 @@ async function main() {
 
   // 4. Verificación.
   const after = await sb.from('profiles').select('indice_golfers').eq('id', USER_ID).single()
-  console.log(`indice_golfers DESPUÉS: ${n(after.data?.indice_golfers)}`)
+  // Ya se aplicó: sin exit(1), que invitaría a correrlo de nuevo.
+  if (after.error) console.error(`Aplicado, pero no se pudo releer el índice: ${after.error.message}`)
+  else console.log(`indice_golfers DESPUÉS: ${n(after.data?.indice_golfers)}`)
 
   const { data: l38 } = await sb
     .from('historical_rounds')

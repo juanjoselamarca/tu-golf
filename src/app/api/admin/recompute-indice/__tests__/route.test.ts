@@ -44,6 +44,8 @@ beforeEach(() => {
   getUser.mockResolvedValue({ data: { user: { id: 'admin-1' } } })
   isAdmin.mockResolvedValue(true)
   recompute.mockResolvedValue(EMPTY_RESULT)
+  single.mockReset()
+  single.mockResolvedValue({ data: { genero: 'M' }, error: null })
 })
 
 describe('POST /api/admin/recompute-indice', () => {
@@ -117,7 +119,7 @@ describe('POST /api/admin/recompute-indice', () => {
   })
 
   it('si falla la relectura del índice tras aplicar → 200 con indiceNoLeido, no «sin índice»', async () => {
-    single.mockResolvedValue({ data: null, error: { code: '57014', message: 'statement timeout' } })
+    single.mockResolvedValueOnce({ data: { genero: 'M' }, error: null }).mockResolvedValueOnce({ data: null, error: { code: '57014', message: 'statement timeout' } })
     adminRpc.mockResolvedValue({ error: null })
     const res = await POST(jsonReq({ userId: UID, dryRun: false, genero: 'M' }))
     expect(res.status).toBe(200)
@@ -126,8 +128,9 @@ describe('POST /api/admin/recompute-indice', () => {
 
   it('si el perfil no existe → 404 sin recalcular', async () => {
     single.mockResolvedValue({ data: null, error: null })
-    const res = await POST(jsonReq({ userId: UID, dryRun: true }))
-    expect(res.status).toBe(404)
+    expect((await POST(jsonReq({ userId: UID, dryRun: true }))).status).toBe(404)
+    // Con género explícito también: un UUID con typo no puede responder «ok».
+    expect((await POST(jsonReq({ userId: UID, dryRun: false, genero: 'M' }))).status).toBe(404)
     expect(recompute).not.toHaveBeenCalled()
   })
 })

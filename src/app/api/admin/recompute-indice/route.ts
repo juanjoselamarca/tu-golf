@@ -52,18 +52,16 @@ export async function POST(request: Request) {
 
   // Género: el del body si viene; si no, el del perfil (el resolver lo necesita
   // para desambiguar tees mismo-color M/F con ratings distintos).
-  let genero = body.genero ?? null
-  if (genero == null) {
-    // «No pude leer el perfil» no es «no tiene género»: con género null el resolver no desambigua tees
-    // mismo-color M/F y, con dryRun:false, aplicaría diferenciales con el rating equivocado al índice.
-    const { data: prof, error: profError } = await admin.from('profiles').select('genero').eq('id', userId).maybeSingle()
-    if (profError) {
-      void captureError(profError, { context: 'admin.recompute-indice.genero', level: 'error', meta: { userId } })
-      return NextResponse.json({ error: 'No pudimos leer el perfil. Intenta de nuevo; no se recalculó nada.' }, { status: 503 })
-    }
-    if (!prof) return NextResponse.json({ error: 'Usuario no encontrado' }, { status: 404 })
-    genero = prof.genero ?? null
+  // El perfil se lee SIEMPRE, también con género en el body: un userId con typo recalcularía «ok» sobre nadie.
+  // «No pude leer el perfil» no es «no tiene género»: con género null el resolver no desambigua tees
+  // mismo-color M/F y, con dryRun:false, aplicaría diferenciales con el rating equivocado al índice.
+  const { data: perfil, error: perfilError } = await admin.from('profiles').select('genero').eq('id', userId).maybeSingle()
+  if (perfilError) {
+    void captureError(perfilError, { context: 'admin.recompute-indice.genero', level: 'error', meta: { userId } })
+    return NextResponse.json({ error: 'No pudimos leer el perfil. Intenta de nuevo; no se recalculó nada.' }, { status: 503 })
   }
+  if (!perfil) return NextResponse.json({ error: 'Usuario no encontrado' }, { status: 404 })
+  const genero = body.genero ?? perfil.genero ?? null
 
   const result = await recomputeRoundsFromCatalog(admin, userId, { dryRun, genero })
 
@@ -80,8 +78,8 @@ export async function POST(request: Request) {
     }
     // Ya se aplicó: una relectura fallida no es un 5xx, pero tampoco «quedó sin índice».
     const { data: prof, error: indiceError } = await admin.from('profiles').select('indice_golfers').eq('id', userId).maybeSingle()
-    if (indiceError) {
-      void captureError(indiceError, { context: 'admin.recompute-indice.relectura', level: 'error', meta: { userId } })
+    if (indiceError || !prof) {
+      void captureError(indiceError ?? new Error('perfil sin fila al releer el índice'), { context: 'admin.recompute-indice.relectura', level: 'error', meta: { userId } })
       indiceNoLeido = true
     }
     indiceGolfers = prof?.indice_golfers ?? null
