@@ -252,4 +252,6 @@ Migración 20261222190000: `crear_grupo_en_juego(p_tournament_id, p_group_id, p_
   alguien decida qué hacer con ese caso.
 - **Nombre repetido:** en juego la RPC rechaza un nombre que ya existe (sin mayúsculas ni espacios). Antes de iniciar,
   `createGroup` (cliente) los deja repetir: inconsistencia preexistente, sin tocar.
+- **Qué no ofrecer en pantalla:** «Grupo nuevo» si ningún grupo tiene tarjeta (`torneo-sin-tarjetas`: ahí cada jugador
+  anota lo suyo) ni «Borrar» en el único grupo con tarjeta (`unica-tarjeta`).
 - **Hora de salida del grupo nuevo:** la ruta no la recibe (queda null).
