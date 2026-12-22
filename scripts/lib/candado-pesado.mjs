@@ -73,10 +73,7 @@ function edadMs(dir, ahora = Date.now()) {
   }
 }
 
-/**
- * Saca un candado abandonado sin pisar a otro que lo libere al mismo tiempo: primero se renombra (atómico; si falla,
- * otro ganó) y se confirma que lo renombrado es el mismo que se juzgó abandonado; si no, se devuelve.
- */
+/** File ID del directorio (NTFS lo conserva al renombrar y no lo repite al recrear); null si no se pudo leer. */
 function identidad(dir) {
   try {
     return statSync(dir, { bigint: true }).ino
@@ -85,7 +82,11 @@ function identidad(dir) {
   }
 }
 
-function sacarAbandonado(dir, tokenJuzgado, inoJuzgado) {
+/**
+ * Saca un candado abandonado sin pisar a otro que lo libere al mismo tiempo: primero se renombra (atómico; si falla,
+ * otro ganó) y se confirma que lo renombrado es el mismo que se juzgó abandonado; si no, se devuelve.
+ */
+export function sacarAbandonado(dir, tokenJuzgado, inoJuzgado) {
   const aparte = `${dir}.muerto-${process.pid}-${Date.now()}`
   try {
     renameSync(dir, aparte)
@@ -131,7 +132,10 @@ export function tomarCandado(etiqueta, { dir, log = console.error, env = process
       if (e.code !== 'EEXIST') throw e
       const ino = identidad(dir)
       const quien = leerQuien(dir)
-      if (ino === null) continue // lo soltaron recién: reintentar el mkdir
+      if (ino === null) {
+        dormir(50) // lo soltaron recién: reintentar el mkdir (sin girar en vacío si el stat sigue fallando)
+        continue
+      }
       if (quien ? estaAbandonado(quien) : edadMs(dir) > GRACIA_SIN_DUENO_MS) {
         log(`[candado] liberando el de «${quien?.etiqueta ?? 'sin dueño'}» (pid ${quien?.pid ?? '?'}): ya no está corriendo`)
         sacarAbandonado(dir, quien?.token, ino)

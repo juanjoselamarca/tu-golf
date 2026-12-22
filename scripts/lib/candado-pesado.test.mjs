@@ -2,7 +2,8 @@ import { describe, it, expect } from 'vitest'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync, utimesSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { estaAbandonado, noHaceFalta, tomarCandado, VARIABLE } from './candado-pesado.mjs'
+import { estaAbandonado, noHaceFalta, sacarAbandonado, tomarCandado, VARIABLE } from './candado-pesado.mjs'
+import { statSync } from 'node:fs'
 
 const nuevoDir = () => path.join(mkdtempSync(path.join(tmpdir(), 'candado-')), 'candado-pesado')
 
@@ -71,6 +72,18 @@ describe('candado del trabajo pesado', () => {
     expect(JSON.parse(readFileSync(path.join(dir, 'quien.json'), 'utf8')).etiqueta).toBe('tras-huerfano')
     expect(avisos.join(' ')).toContain('sin dueño')
     soltar()
+    expect(existsSync(dir)).toBe(false)
+  })
+
+  it('no saca un candado recreado entre el juicio y el rename aunque el token coincida (otra identidad)', () => {
+    const dir = nuevoDir()
+    mkdirSync(dir)
+    const inoViejo = statSync(dir, { bigint: true }).ino
+    rmSync(dir, { recursive: true })
+    mkdirSync(dir) // otro proceso lo recreó: mismo nombre, otro directorio, aún sin quien.json (token undefined)
+    sacarAbandonado(dir, undefined, inoViejo)
+    expect(existsSync(dir)).toBe(true)
+    sacarAbandonado(dir, undefined, statSync(dir, { bigint: true }).ino)
     expect(existsSync(dir)).toBe(false)
   })
 })
