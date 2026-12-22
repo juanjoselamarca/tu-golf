@@ -39,15 +39,16 @@ describe('EquiposSection — handicap del equipo', () => {
 })
 
 describe('EquiposSection — scramble', () => {
-  it('Oficial describe la asignación según el tamaño', () => {
-    for (const [size, texto] of [
-      [2, '2 jugadores: 35 % del de menor handicap + 15 % del de mayor'],
-      [3, '3 jugadores: 30 % + 20 % + 10 %, del menor al mayor handicap'],
-      [4, '4 jugadores: 25 % + 20 % + 15 % + 10 %, del menor al mayor handicap'],
+  it('la asignación por defecto se describe según el tamaño; la de 3 no la publica el WHS: «Habitual», nunca «Oficial»', () => {
+    for (const [size, texto, titulo] of [
+      [2, '2 jugadores: 35 % del de menor handicap + 15 % del de mayor', 'Oficial'],
+      [3, '3 jugadores: 30 % + 20 % + 10 %, del menor al mayor handicap', 'Habitual'],
+      [4, '4 jugadores: 25 % + 20 % + 15 % + 10 %, del menor al mayor handicap', 'Oficial'],
     ] as const) {
       render(<EquiposSection config={cfg('scramble', 'neto', { size, formation_mode: 'manual' })} applyChange={vi.fn()} />)
       expect(screen.getByText(texto)).toBeTruthy()
-      expect((screen.getByRole('radio', { name: /Oficial/ }) as HTMLInputElement).checked).toBe(true)
+      expect((screen.getByRole('radio', { name: new RegExp(titulo) }) as HTMLInputElement).checked).toBe(true)
+      if (size === 3) expect(screen.queryByText('Oficial')).toBeNull()
       cleanup()
     }
   })

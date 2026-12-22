@@ -7,6 +7,7 @@ import { RetryableError } from 'workflow'
 import { createAdminClient } from '@/lib/supabaseAdmin'
 import { captureError } from '@/lib/error-tracking'
 import { guardarRondaDeTorneoEnHistorial, recalcularIndiceYNivel } from './historial-torneo'
+import { recalcularTotalesDeRonda } from './totales-ronda'
 
 /** Las rondas que cerró el cierre más las cerradas sin finalizar que dejó un cierre que falló a mitad. */
 export async function rondasPorGuardar(tournamentId: string, cerradas: string[]): Promise<string[]> {
@@ -28,7 +29,11 @@ export async function rondasPorGuardar(tournamentId: string, cerradas: string[])
 export async function guardarRonda(roundId: string): Promise<string[]> {
   'use step'
   try {
-    return await guardarRondaDeTorneoEnHistorial(createAdminClient(), roundId, { recalcularElIndice: false })
+    const svc = createAdminClient()
+    // Totales de los hoyos antes del historial (que lee `total_gross`), como al finalizar una tarjeta: el cierre
+    // cierra también las que nadie finalizó, y su último golpe pudo quedar sin sumar.
+    await recalcularTotalesDeRonda(svc, roundId)
+    return await guardarRondaDeTorneoEnHistorial(svc, roundId, { recalcularElIndice: false })
   } catch (e) {
     throw reintentarEnUnMinuto(e)
   }
@@ -59,7 +64,9 @@ function mensajeDelError(e: unknown): string {
 }
 
 /** Recibe el mensaje y no el error: un workflow sólo pasa a sus pasos valores serializables. */
-export async function reportarFallaDelHistorial(mensaje: string, meta: Record<string, string>): Promise<void> {
+export async function reportarFallaDelHistorial(
+  mensaje: string, meta: Record<string, string>, context = 'torneo.historial-cierre',
+): Promise<void> {
   'use step'
-  await captureError(new Error(mensaje), { context: 'torneo.historial-cierre', meta })
+  await captureError(new Error(mensaje), { context, meta })
 }

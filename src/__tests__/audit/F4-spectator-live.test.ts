@@ -338,15 +338,24 @@ describe('Match Play: calcularMatchPlay', () => {
   })
 
   it('Match Play Neto: HCP diferencia aplica strokes correctamente', () => {
-    // A HCP 10, B HCP 0 → A recibe 10 strokes (diferencia completa)
+    // A 9, B 0 en 9 hoyos → A recibe 9 golpes: uno por hoyo.
     // En SI 1, A recibe 1 stroke → si A hace 5, neto = 4 = par = empate
-    const cfgNeto = { courseHandicapA: 10, courseHandicapB: 0, totalHoles: 9, modo: 'neto' as const }
+    const cfgNeto = { courseHandicapA: 9, courseHandicapB: 0, totalHoles: 9, modo: 'neto' as const }
     const scA = { '1': 5 } // gross 5, SI 1 → recibe stroke → neto 4
     const scB = { '1': 4 } // gross 4, sin stroke → neto 4
     const mr = calcularMatchPlay(scA, scB, holes, cfgNeto)
     // Empate en hoyo 1 por neto
     expect(mr.holesHalved).toBe(1)
     expect(mr.state).toBe(0)
+  })
+
+  it('Match Play Neto 9 hoyos: diferencia 10 da un segundo golpe en el SI 1', () => {
+    // Antes la diferencia se repartía sobre 18 y el décimo golpe se perdía.
+    const cfgNeto = { courseHandicapA: 10, courseHandicapB: 0, totalHoles: 9, modo: 'neto' as const }
+    const mr = calcularMatchPlay({ '1': 5 }, { '1': 4 }, holes, cfgNeto)
+    expect(mr.holes[0].strokesA).toBe(2)
+    expect(mr.holesWonA).toBe(1) // neto 3 contra 4
+    expect(mr.state).toBe(1)
   })
 
   it('Match Play estado "AS" cuando state=0, "NUP" cuando N>0', () => {

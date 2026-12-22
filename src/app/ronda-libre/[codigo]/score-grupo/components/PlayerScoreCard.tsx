@@ -1,17 +1,22 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { esFormatoPersonalizado } from '@/golf/formats/personalizado'
-import { scoreChipStyle, scoreFgVar } from '@/lib/score-tokens'
+import { esJuegoConPlata } from '@/golf/formats/juegos-con-plata'
+import { estaFueraDelHoyo, hoyosConX, type HoyosFuera } from '@/golf/formats/skins/fuera-del-hoyo'
 import { formatearHandicap } from '@/golf/handicap-index-range'
 import { strokesRecibidosEnHoyo, puntosStablefordHoyo } from '@/golf/core/scoring'
+import type { TablaStableford } from '@/golf/core/stableford-score'
 import { handicapQueJuega } from '@/golf/core/rules'
 import { formatVsPar } from '@/golf/share/vs-par'
 import type { TotalesDeTarjeta } from '@/golf/ronda-libre/progreso-de-ronda'
 import type { FormatoJuego, HoleData, Jugador, ModoJuego } from '@/types/ronda'
 import type { ScorerTheme } from '@/components/ronda/scorer-theme'
-import { chipLabelCorto } from './chip-label'
-import { puedeSumarGolpe, puedeRestarGolpe } from '@/golf/ronda-libre/golpes-por-hoyo'
+import { ANCHO_BOTON_FILA, ANCHO_BOTON_FILA_CON_TECLA_EXTRA, DENSIDAD_SCORER } from '@/components/ronda/scorer-densidad'
+import { AvisoFaltanGolpes, BORDE_FALTAN_GOLPES, HoyoQueNoSeJuega, ParSinAnotar } from './MarcasDelNumeroDelHoyo'
+import { anclaDeTarjetaDelHoyo } from '../hooks/usePasoDeHoyo'
+import type { HoyoDadoDeJugador } from '../hooks/useHoyoDado'
+import { ChipGanaElHoyo } from './ChipGanaElHoyo'
+import { FilaDeAnotacion, NumeroDeLaFila, RotuloAbreviable, unirDetalle } from './FilaDeAnotacion'
 
 interface PlayerScoreCardProps {
   jugador: Jugador
@@ -25,46 +30,78 @@ interface PlayerScoreCardProps {
   hcp: number
   displayHcp: number | undefined
   dotHcp: number
+  /**
+   * Golpes que recibe en un hoyo según el scoreboard (`strokesEnHoyo`). En match play son los del MOTOR (diferencia
+   * al 100 % con la tabla de SI del match), y con ellos se arman el neto del hoyo y el NETO total: en un match el
+   * neto que importa es el del match, no el del CH completo (decisión P2 de A1).
+   */
+  golpesEnHoyo?: (hoyo: number) => number
   siAllocByHole: Record<number, number>
   ordenHoyos: readonly number[]
   holeDataMap: Record<number, HoleData>
   totalHoles: number
   modoJuego: ModoJuego
   formatoJuego: FormatoJuego
+  /** La tabla de puntos de la tarjeta (`tablaStablefordDeLaRonda`): la propia del torneo o la oficial. */
+  tablaStableford: TablaStableford
   showNetStableford: boolean
   /** Puntos de golpes recibidos en el hoyo: no con el neto al total (`netoSeAplicaAlTotal`). */
   muestraGolpes: boolean
-  /** A1 anti-toque: hay un cambio esperando el segundo tap en este jugador/hoyo. */
-  pending: boolean
   onChange: (delta: number) => void
   theme: ScorerTheme
-  /** Acción junto al nombre (Timba libre: "Retirar"). */
+  /** Acción de la tarjeta (el «⋯» del retiro): va en la esquina, lejos del nombre. */
   accion?: ReactNode
+  /** Skins: hoyos con X de este jugador. */
+  fuera?: HoyosFuera
+  /** Skins: la tecla X («Fuera del hoyo»). Sin ella (cualquier otro formato) la tecla no aparece. */
+  onFueraDelHoyo?: () => void
+  /** Un cierre frenado llevó a este hoyo y al jugador le faltan los golpes (`usePasoDeHoyo.faltaGolpe`). */
+  faltaGolpe?: boolean
+  /** El match ya se decidió (o el formato lo dice) y este hoyo no se juega (`usePasoDeHoyo.noSeJuega`). */
+  noSeJuega?: boolean
+  /**
+   * Match de 2 (Regla 3.2b, `useHoyoDado`): el chip «Gana el hoyo» bajo el nombre. `gano`: «✓ Ganó» (tocar
+   * deshace); `perdio`: dio el hoyo, sin golpes ni − / +; `porConfirmar`: el toque reemplazaría golpes del rival y
+   * falta el 2º. Sin esto (otros formatos, match decidido) no hay chip.
+   */
+  hoyoDado?: Pick<HoyoDadoDeJugador, 'estado' | 'onTocar'> & { porConfirmar?: boolean; golpesPorReemplazar?: boolean }
 }
 
-/** Tarjeta de UN jugador en el scorer de grupo (stroke play / stableford / match play). */
+/**
+ * Tarjeta de UN jugador en el scorer de grupo (stroke play / stableford / skins / match play): una fila compacta
+ * (`FilaDeAnotacion`) para que cuatro jugadores quepan sobre la barra sin scroll (inbox 10-dic).
+ * Izquierda: nombre y sus puntos de golpe; debajo, HCP y cómo va (neto, puntos o gross, y las X del skins). Derecha:
+ * − [golpes] + con el neto o los puntos del hoyo bajo el número (y la X del skins).
+ */
 export function PlayerScoreCard({
-  jugador: j, playerScores, currentHole, par, holeData, totals, played, hcp, displayHcp, dotHcp,
-  siAllocByHole, ordenHoyos, holeDataMap, totalHoles, modoJuego, formatoJuego, showNetStableford, muestraGolpes, pending, onChange, theme, accion,
+  jugador: j, playerScores, currentHole, par, holeData, totals, played, hcp, displayHcp, dotHcp, golpesEnHoyo,
+  siAllocByHole, ordenHoyos, holeDataMap, totalHoles, modoJuego, formatoJuego, tablaStableford, showNetStableford, muestraGolpes, onChange, theme, accion,
+  fuera, onFueraDelHoyo, faltaGolpe, noSeJuega, hoyoDado,
 }: PlayerScoreCardProps) {
   const playerScore = playerScores?.[currentHole]
-  const displayScore = playerScore ?? par
-  const diff = playerScore != null ? playerScore - par : 0
-  const { gross, vsPar, out, inn } = totals
-  const chipStyle = playerScore != null ? scoreChipStyle(playerScore, par) : null
+  // Sin golpes que anotar en este hoyo: ganado por concesión («—») o el match ya se decidió («No se juega»). − / + no
+  // hacen nada útil ahí (un toque daría golpes a un hoyo que no los lleva): deshabilitados.
+  const sinGolpesQueAnotar = playerScore == null && !estaFueraDelHoyo(fuera, currentHole)
+    && (hoyoDado?.estado === 'gano' || Boolean(noSeJuega))
+  // Skins: X en este hoyo. No es un número: se muestra la X y no hay chip, neto ni puntos.
+  const conX = estaFueraDelHoyo(fuera, currentHole)
+  const cuantasX = hoyosConX(fuera, ordenHoyos).length
+  const { gross, vsPar } = totals
+  // El rival tocó «Gana el hoyo» y falta su 2º toque: estos golpes son los que se reemplazarían (Fable v3, #953).
+  const porReemplazar = Boolean(hoyoDado?.golpesPorReemplazar) && playerScore != null
   const siAllocThisHole = siAllocByHole[currentHole] ?? holeData.stroke_index
-  // Timba libre: ni HCP, ni neto, ni golpes recibidos genéricos. Su neto es otro (diferencia del más bajo) y lo
-  // calcula `GET /juego`; acá solo se anotan golpes (spec, "Para el PR C").
-  const esTimba = esFormatoPersonalizado(formatoJuego)
+  // Timba libre y Skins (`esJuegoConPlata`): ni HCP, ni neto, ni golpes recibidos genéricos. Su neto es otro
+  // (diferencia del más bajo) y lo calcula el motor de cada juego; acá solo se anotan golpes (spec, "Para el PR C").
+  const esTimba = esJuegoConPlata(formatoJuego)
   const muestraNeto = showNetStableford && !esTimba
-  const strokesThisHole = esTimba ? 0 : strokesRecibidosEnHoyo(dotHcp, siAllocThisHole, totalHoles)
+  const strokesThisHole = esTimba ? 0 : golpesEnHoyo ? golpesEnHoyo(currentHole) : strokesRecibidosEnHoyo(dotHcp, siAllocThisHole, totalHoles)
   const netScoreThisHole = playerScore != null ? playerScore - strokesThisHole : null
   // Stableford muestra puntos en gross Y en neto; en gross el handicap no entra en juego
   // (`handicapQueJuega`). `showNetStableford` sigue gobernando lo NETO (HCP, net, golpes).
   const isStableford = formatoJuego === 'stableford'
   const muestraTotales = muestraNeto || isStableford
   const hcpJuego = handicapQueJuega(modoJuego, hcp)
-  const stablefordPts = playerScore != null ? puntosStablefordHoyo(playerScore, par, hcpJuego, siAllocThisHole, totalHoles) : null
+  const stablefordPts = playerScore != null ? puntosStablefordHoyo(playerScore, par, hcpJuego, siAllocThisHole, totalHoles, tablaStableford) : null
 
   // Running net/stableford totals
   let runningStableford = 0
@@ -76,166 +113,109 @@ export function PlayerScoreCard({
         const hd = holeDataMap[h]
         if (hd) {
           const si = siAllocByHole[h] ?? hd.stroke_index
-          runningStableford += puntosStablefordHoyo(s, hd.par, hcpJuego, si, totalHoles)
-          runningNetVsPar += (s - strokesRecibidosEnHoyo(hcpJuego, si, totalHoles)) - hd.par
+          runningStableford += puntosStablefordHoyo(s, hd.par, hcpJuego, si, totalHoles, tablaStableford)
+          runningNetVsPar += (s - (golpesEnHoyo ? golpesEnHoyo(h) : strokesRecibidosEnHoyo(hcpJuego, si, totalHoles))) - hd.par
         }
       }
     }
   }
 
+  const golpesQueRecibe = modoJuego !== 'gross' && muestraGolpes ? strokesThisHole : 0
+  const noSeJuegaElHoyo = playerScore == null && !conX && (hoyoDado?.estado === 'gano' || Boolean(noSeJuega))
+
+  // Lo del hoyo, bajo el número: su neto (los golpes menos los recibidos) o sus puntos stableford. Sin chip
+  // «Par / Birdie»: repetía lo que ya dicen el número y el PAR de arriba (DESIGN P6) y no cabía con cuatro jugadores.
+  const bajoElNumero = playerScore == null || !muestraTotales ? null : isStableford ? (
+    <span style={{ fontWeight: 700, color: 'var(--brand-on-bg)' }}>{stablefordPts} pts</span>
+  ) : (
+    <span>neto {netScoreThisHole}</span>
+  )
+
+  // Bajo el nombre: HCP (si hay neto) y la cifra de la vuelta (puntos, neto o gross), más las X del skins. Siempre con
+  // rótulo: «+1» solo no dice si es gross o neto (Fable 10-dic P2), tampoco en un juego con plata (Timba, Skins).
+  const partes: ReactNode[] = []
+  if (muestraNeto) partes.push(<span key="hcp">HCP {formatearHandicap(displayHcp ?? hcp)}</span>)
+  if (played > 0) {
+    const total = { fontWeight: 700, color: theme.text } as const
+    if (isStableford) {
+      partes.push(<span key="tot" style={total}>{runningStableford} pts</span>)
+    } else if (muestraNeto) {
+      // `formatVsPar`, el mismo de toda la app: el par se escribe «E», nunca «+0».
+      partes.push(<span key="tot" style={total}>Neto {formatVsPar(runningNetVsPar)}</span>)
+    } else if (gross > 0) {
+      // Solo con la tecla X (skins) la columna se angosta y puede faltar ancho para «Gross +12 · 1 fuera»: ahí, en
+      // columna angosta, va la cifra sola («+12 · 1 fuera»; el vs par sin rótulo es la convención y en un juego gross no
+      // hay neto con que confundirlo; nunca una sigla inventada como «G», Fable 10-dic). Depende de la tecla y no de si
+      // el jugador ya tiene una X: así todas las filas del grupo se ven iguales. Sin tecla X dice siempre «Gross +1».
+      partes.push(
+        <span key="tot" data-testid="cifra-de-la-vuelta" style={total}>
+          {onFueraDelHoyo ? <RotuloAbreviable largo="Gross" /> : 'Gross '}{formatVsPar(vsPar)}
+        </span>,
+      )
+    }
+  }
+  // Hoyos con X: no suman golpes (ni par al vs par); se cuentan aparte, en palabras («1 fuera», no «1X», que se lee
+  // como multiplicador).
+  if (cuantasX > 0) partes.push(<span key="x" style={{ fontWeight: 600 }}>{cuantasX} fuera</span>)
+  if (noSeJuegaElHoyo && hoyoDado?.estado !== 'gano') partes.push(<span key="nsj" style={{ fontWeight: 600 }}>No se juega</span>)
+  // Stroke play neto: el gross de la vuelta también (Fable 10-dic), en su propia línea: en la de «HCP · Neto» no cabe a
+  // 360 px de ancho. Manda el neto (negrita, es lo que puntúa); el gross va atenuado y es un extra: con 4 jugadores en
+  // pantalla baja (`lineaExtra`) se esconde para que el cuarto jugador no quede bajo la barra. Ni match play (se juega por hoyos) ni
+  // stableford (sus puntos ya resumen la vuelta).
+  const grossDelNeto = muestraNeto && formatoJuego === 'stroke_play' && played > 0 && gross > 0
+    ? <span key="gross" data-testid="gross-de-la-vuelta" style={{ flexBasis: '100%', display: DENSIDAD_SCORER.lineaExtra }}>Gross {formatVsPar(vsPar)}</span>
+    : null
+  const detalle = <>{unirDetalle(partes)}{grossDelNeto}</>
+
+  const conTeclaX = Boolean(onFueraDelHoyo)
+
   return (
-    <div style={{
+    <div id={anclaDeTarjetaDelHoyo(j.id)} style={{
       background: theme.card,
       borderRadius: '14px',
-      border: `1px solid ${theme.border}`,
-      padding: '12px 14px',
+      scrollMarginTop: '96px',
+      border: faltaGolpe ? BORDE_FALTAN_GOLPES : `1px solid ${theme.border}`,
+      padding: `calc(${DENSIDAD_SCORER.filaPy} + 4px) 12px`,
     }}>
-      {/* Player name + running total */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px' }}>
-        <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-            <div style={{ fontSize: '14px', fontWeight: 600, color: theme.text }}>{j.nombre}</div>
-            {accion}
-          </div>
-          {muestraNeto && played > 0 && (
-            <div style={{ fontSize: '10px', color: theme.textFaint, marginTop: '1px' }}>
-              HCP {formatearHandicap(displayHcp ?? hcp)}
-            </div>
-          )}
-        </div>
-        <div style={{ display: 'flex', alignItems: 'flex-end', flexDirection: 'column', gap: '2px' }}>
-          {played > 0 && (
-            <>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <span style={{ fontSize: '10px', color: theme.textFaint, fontFamily: '"DM Mono", monospace' }}>
-                  {out > 0 ? `${out}` : ''}{out > 0 && inn > 0 ? '+' : ''}{inn > 0 ? `${inn}` : ''}={gross}
-                </span>
-                <span style={{ fontSize: '13px', fontWeight: 700, color: scoreFgVar(vsPar) }}>
-                  {formatVsPar(vsPar)}
-                </span>
-              </div>
-              {muestraTotales && (
-                <span style={{ fontSize: '10px', color: formatoJuego === 'stableford' ? 'var(--brand-on-bg)' : '#60A5FA' }}>
-                  {/*
-                    El neto se escribe con el MISMO formateador que el bruto de dos
-                    líneas más arriba (`formatVsPar`). El signo a mano de antes daba
-                    "Net: +0" en par, y en golf el par se escribe "E": el marcador en
-                    vivo de la misma ronda ya lo escribe así, así que la app se
-                    contradecía a sí misma entre dos pantallas de la misma vuelta.
-                  */}
-                  {formatoJuego === 'stableford' ? `${runningStableford} pts` : `Net: ${formatVsPar(runningNetVsPar)}`}
-                </span>
-              )}
-            </>
-          )}
-        </div>
-      </div>
-
-      {/* A1 anti-toque: aviso cuando hay pending confirm para este jugador/hoyo */}
-      {pending && (
-        <div style={{
-          textAlign: 'center', marginBottom: '8px',
-          fontSize: '11px', fontWeight: 600, color: 'var(--brand-on-bg)',
-          background: 'rgba(196,153,42,0.12)',
-          border: '1px solid rgba(196,153,42,0.35)',
-          borderRadius: '8px', padding: '6px 10px',
-          animation: 'livePulse 1.2s ease-in-out infinite',
-        }}>
-          Toca otra vez para cambiar el score
-        </div>
-      )}
-
-      {/* Score + controls */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '16px' }}>
-        {/* Minus button */}
-        <button
-          onClick={() => onChange(-1)}
-          disabled={!puedeRestarGolpe(playerScore)}
-          style={{
-            width: '52px', height: '52px', borderRadius: '14px',
-            fontSize: '24px', fontWeight: 300,
-            background: pending ? 'rgba(196,153,42,0.2)' : 'var(--bg)',
-            color: theme.text,
-            border: pending ? '1px solid rgba(196,153,42,0.55)' : `1px solid ${theme.buttonBorder}`,
-            cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
-            touchAction: 'manipulation', userSelect: 'none',
-            opacity: puedeRestarGolpe(playerScore) ? 1 : 0.3,
-            transition: 'background 0.2s, border 0.2s',
-          }}
-        >
-          {'−'}
-        </button>
-
-        {/* Score display */}
-        <div style={{ textAlign: 'center', minWidth: '80px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}>
-            <div style={{
-              fontFamily: 'var(--font-dm-mono), "DM Mono", ui-monospace, monospace',
-              fontSize: '42px', fontWeight: 700, lineHeight: 1,
-              color: playerScore != null ? theme.scoreText : theme.scoreDimmed,
-              fontVariantNumeric: 'tabular-nums',
-            }}>
-              {displayScore}
-            </div>
-            {modoJuego !== 'gross' && muestraGolpes && strokesThisHole > 0 && (
-              <span data-testid="golpes-recibidos-genericos" style={{
-                display: 'inline-flex', alignItems: 'center', gap: '3px',
-                alignSelf: 'flex-start', marginTop: '6px',
-              }}>
-                {Array.from({ length: strokesThisHole }, (_, i) => (
-                  <span key={i} style={{ width: '6px', height: '6px', borderRadius: '50%', background: '#c4992a' }} />
-                ))}
-              </span>
-            )}
-          </div>
-          {/* Chip */}
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', marginTop: '4px', flexWrap: 'wrap' }}>
-            {playerScore != null && chipStyle && (
-              <div style={{
-                padding: '2px 10px', borderRadius: '12px',
-                fontSize: '10px', fontWeight: 500,
-                ...chipStyle,
-                display: 'inline-block',
-              }}>
-                {chipLabelCorto(diff)}
-              </div>
-            )}
-            {muestraTotales && playerScore != null && (
-              <div style={{
-                padding: '2px 8px', borderRadius: '10px',
-                fontSize: '9px', fontWeight: 600,
-                background: formatoJuego === 'stableford' ? 'rgba(196,153,42,0.15)' : 'rgba(96,165,250,0.15)',
-                color: formatoJuego === 'stableford' ? 'var(--brand-on-bg)' : '#60A5FA',
-                border: `1px solid ${formatoJuego === 'stableford' ? 'rgba(196,153,42,0.3)' : 'rgba(96,165,250,0.3)'}`,
-                display: 'inline-block',
-              }}>
-                {formatoJuego === 'stableford'
-                  ? `${stablefordPts} pts`
-                  : `Net: ${netScoreThisHole != null ? formatVsPar(netScoreThisHole - par) : '—'}`}
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Plus button */}
-        <button
-          onClick={() => onChange(1)}
-          disabled={!puedeSumarGolpe(playerScore)}
-          style={{
-            width: '52px', height: '52px', borderRadius: '14px',
-            fontSize: '24px', fontWeight: 600,
-            background: pending ? '#d4a843' : theme.gold,
-            color: 'var(--brand-dark)',
-            border: pending ? '2px solid rgba(255,255,255,0.6)' : 'none',
-            cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
-            touchAction: 'manipulation', userSelect: 'none',
-            opacity: puedeSumarGolpe(playerScore) ? 1 : 0.3,
-            transition: 'background 0.2s, border 0.2s',
-          }}
-        >
-          +
-        </button>
-      </div>
+      <FilaDeAnotacion
+        nombre={j.nombre} golpesQueRecibe={golpesQueRecibe} detalle={detalle}
+        // Quien dio el hoyo no la ve, pero guarda su alto: la tarjeta no salta bajo el dedo (Fable #1000 P2-2).
+        debajo={hoyoDado && <ChipGanaElHoyo gano={hoyoDado.estado === 'gano'} porConfirmar={Boolean(hoyoDado.porConfirmar)} onTocar={hoyoDado.onTocar} theme={theme} oculto={hoyoDado.estado === 'perdio'} />}
+        golpes={playerScore} sinGolpesQueAnotar={sinGolpesQueAnotar} resaltado={porReemplazar} onChange={onChange}
+        dio={hoyoDado?.estado === 'perdio'} accion={accion} theme={theme}
+        anchoBoton={conTeclaX ? ANCHO_BOTON_FILA_CON_TECLA_EXTRA : ANCHO_BOTON_FILA}
+        // Skins: tecla X («Fuera del hoyo»). Marca el hoyo sin golpes.
+        despues={onFueraDelHoyo && (
+          <button
+            type="button"
+            onClick={onFueraDelHoyo}
+            aria-label="Fuera del hoyo"
+            aria-pressed={conX}
+            style={{
+              // 8 px más de aire que entre − y +: la X no es un golpe más, y un dedo apurado no la toca por el +.
+              marginLeft: '8px',
+              width: '44px', height: DENSIDAD_SCORER.altoBoton, borderRadius: '14px',
+              fontSize: '20px', fontWeight: 700,
+              background: conX ? theme.text : 'var(--bg)',
+              color: conX ? 'var(--bg)' : theme.text,
+              border: porReemplazar ? '1px solid rgba(196,153,42,0.55)' : `1px solid ${conX ? theme.text : theme.buttonBorder}`,
+              cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
+              touchAction: 'manipulation', userSelect: 'none',
+              transition: 'background 0.2s, border 0.2s',
+            }}
+          >
+            X
+          </button>
+        )}
+        numero={noSeJuegaElHoyo ? (
+          <HoyoQueNoSeJuega theme={theme} sinTexto compacto />
+        ) : (
+          <NumeroDeLaFila anotado={playerScore != null || conX} reemplazable={porReemplazar} bajo={bajoElNumero} reservaBajo={muestraTotales} theme={theme}>
+            {conX ? 'X' : playerScore ?? <ParSinAnotar par={par} />}
+          </NumeroDeLaFila>
+        )}
+      />
+      {faltaGolpe && <AvisoFaltanGolpes />}
     </div>
   )
 }

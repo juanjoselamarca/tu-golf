@@ -19,10 +19,13 @@ import {
   type Client as LeaderboardClient,
 } from '@/lib/data/tournaments/leaderboard'
 import { fetchRoundPlayConfig } from '@/lib/data/tournaments/rounds'
+import { hoyoDeSalidaEfectivo, hoyosDeLaRondaDelTorneo } from '@/golf/torneo/tarjeta-del-grupo'
+import { resolveFormatoJuego } from '@/golf/formats'
 import { esTarjetaCerrada } from '@/golf/tournament-rounds'
 import { captureGameError, type Svc } from './game-errors'
 import { guardarHoleScore, ordenDelBody } from '@/lib/data/tournaments/guardar-hole-score'
 import { CAMPO_STATS_NULL_BORRA } from '@/lib/api/codigos-game'
+import { recalcularTotalesDeRonda } from '@/lib/data/tournaments/totales-ronda'
 
 // ═══════════════════════════════════════════════════════════
 // UPSERT SCORE
@@ -157,13 +160,14 @@ export async function upsertScore(
         // un formato y una cantidad de hoyos inventados.
         const { data: chData, error: chErr } = await svc
           .from('tournaments')
-          .select('id, hole_count, formato_juego, format, modo_juego, course_id, date_start, total_rounds')
+          .select('id, hole_count, hoyo_inicio, formato_juego, format, modo_juego, course_id, date_start, total_rounds')
           .eq('id', tournId)
           .single()
         if (chErr) throw chErr
         const tournInfo = chData as unknown as {
           id: string
           hole_count: number | null
+          hoyo_inicio: number | null
           formato_juego: string | null
           format: string | null
           modo_juego: string | null
@@ -174,11 +178,17 @@ export async function upsertScore(
         const ronda = tournInfo ? await fetchRoundPlayConfig(svc, tournInfo, roundNumber) : null
         const courseId = ronda?.courseId ?? undefined
         const roundHoles = ronda?.holeCount ?? 18
+        // Los hoyos de la vuelta (fuente única con el board): un 9 por el 10 juega 10..18.
+        // Efectivo: un 10 en un torneo que no puede salir por el 10 sale por el 1 (mismo predicado que el inicio).
+        const formatoDelTorneo = tournInfo ? resolveFormatoJuego(tournInfo) : null
+        const hoyoInicio = hoyoDeSalidaEfectivo(tournInfo?.hoyo_inicio, roundHoles, formatoDelTorneo)
+        const hoyos = hoyosDeLaRondaDelTorneo(tournInfo?.hoyo_inicio, roundHoles, formatoDelTorneo)
+        const ultimoHoyo = Math.max(...hoyos)
         // Ahora que el servidor firma el puntaje, un hoyo 14 en una vuelta de 9
         // se firmaría con SI 14 y par 4: no es un hoyo de esta vuelta. Antes de
         // leer el handicap, para que una falla de esa lectura no lo deje pasar.
-        if ((hole_number as number) > roundHoles) {
-          return NextResponse.json({ error: `hole_number debe ser entero entre 1 y ${roundHoles}` }, { status: 400 })
+        if (!hoyos.includes(hole_number as number)) {
+          return NextResponse.json({ error: `hole_number debe ser entero entre ${Math.min(...hoyos)} y ${ultimoHoyo}` }, { status: 400 })
         }
         const hcpCtx = await fetchLegacyHcpContext(svc as unknown as LeaderboardClient, tournId, ronda)
 
@@ -194,12 +204,12 @@ export async function upsertScore(
             .from('course_holes')
             .select('numero, par, stroke_index')
             .eq('course_id', courseId)
-            .lte('numero', roundHoles)
+            .lte('numero', ultimoHoyo)
           if (holesErr) throw holesErr
           const rows =
             (holeRows as Array<{ numero: number; par: number; stroke_index: number }> | null) ?? []
           if (rows.length > 0) {
-            courseHoles = hoyosDeLaVuelta(rows, roundHoles)
+            courseHoles = hoyosDeLaVuelta(rows, ultimoHoyo)
             // Sobre los hoyos de la VUELTA (ya expandidos), no sobre `rows`: una
             // cancha de 9 jugada a 18 (o un loop de 27) trae 9 filas, así que el
             // SI de los hoyos 10..18 no existía y caía a `hole_number`. Los dos
@@ -207,7 +217,8 @@ export async function upsertScore(
             // los puntos por hoyo salían distintos a los suyos.
             const siAlloc = normalizedStrokeIndexByHole(
               courseHoles.map((h) => ({ numero: h.numero, stroke_index: h.stroke_index })),
-              roundHoles
+              roundHoles,
+              hoyos,
             )
             strokeIndex = siAlloc[hole_number as number] ?? strokeIndex
             parDelCatalogo = courseHoles.find((h) => h.numero === hole_number)?.par ?? undefined
@@ -231,6 +242,7 @@ export async function upsertScore(
           courseHoles,
           holeCount: roundHoles,
           hcpPct: hcpCtx.hcpPct,
+          hoyoInicio,
         })
 
         const puntaje = puntajeDeHoyo({
@@ -242,6 +254,8 @@ export async function upsertScore(
           formato: { formato_juego: tournInfo?.formato_juego, format: tournInfo?.format },
           // Stableford Gross: los puntos se cuentan contra el par, sin golpes.
           modo: tournInfo?.modo_juego,
+          // Los puntos propios del torneo (o la oficial): el servidor firma con la tabla del torneo.
+          tablaStableford: hcpCtx.tablaStableford,
         })
 
         net_score = puntaje.neto
@@ -292,15 +306,21 @@ export async function upsertScore(
     captureGameError('upsert_score', guardado.error, { round_id, hole_number })
     return NextResponse.json({ error: 'No se pudo guardar el score. Intenta de nuevo.' }, { status: 500 })
   }
-  // Descartado: este dispositivo ya guardó algo más nuevo en el hoyo. No hay nada que auditar ni totales que
-  // cambien; `descartado` le dice al scorer que el valor de ESTE envío no es el que quedó en el servidor.
-  if (!guardado.aplicado) return NextResponse.json({ success: true, descartado: true })
+  // Descartado: este dispositivo ya guardó algo más nuevo en el hoyo (o es el reenvío del mismo `seq` tras un 503
+  // de totales, abajo). No hay nada que auditar; `descartado` le dice al scorer que el valor de ESTE envío no es el
+  // que quedó en el servidor. Los totales sí se recalculan: si el guardado que ganó no pudo escribirlos, este
+  // reintento los deja bien (recalcular es idempotente).
+  if (!guardado.aplicado) {
+    const fallo = await totalesOFallo(svc, round_id as string, hole_number)
+    return fallo ?? NextResponse.json({ success: true, descartado: true })
+  }
 
   // Auditoría de cada golpe que carga el organizador. hole_score_id es el uuid de la fila de hole_scores
   // (antes se armaba `round_id_hoyo`, que no es uuid: el insert fallaba siempre y nadie se enteraba).
   // previous_value no se escribe: la historia de un hoyo se lee en el orden de sus entradas. Sin userId
   // (invitado: changed_by exige un perfil) no se audita. Si falla, el score ya quedó guardado: se
-  // reporta y no se bloquea.
+  // reporta y no se bloquea. Un reenvío tras un 503 de totales (abajo) puede volver a aplicar el mismo valor y dejar
+  // una segunda fila igual: los golpes no se duplican (upsert por round_id + hole_number) y la historia converge.
   if (gross_score != null && userId && guardado.id) {
     try {
       const { error: auditError } = await svc.from('score_audit_log').insert({
@@ -315,22 +335,33 @@ export async function upsertScore(
     }
   }
 
-  const { data: allScores } = await svc
-    .from('hole_scores')
-    .select('gross_score, net_score, points')
-    .eq('round_id', round_id)
-    .not('gross_score', 'is', null)
+  let totales
+  try {
+    totales = await recalcularTotalesDeRonda(svc, round_id as string)
+  } catch (err) {
+    return respuestaTotalesNoActualizados(err, round_id, hole_number)
+  }
+  return NextResponse.json({ success: true, ...totales })
+}
 
-  const totalGross = allScores?.reduce((s, h) => s + (h.gross_score ?? 0), 0) ?? 0
-  // Un hoyo insertado con la derivación caída queda con neto NULL: se suma su
-  // bruto en vez de 0, que regalaba todo el hoyo.
-  const totalNet = allScores?.reduce((s, h) => s + (h.net_score ?? h.gross_score ?? 0), 0) ?? 0
-  const totalPoints = allScores?.reduce((s, h) => s + (h.points ?? 0), 0) ?? 0
+/**
+ * Con los hoyos ilegibles o el UPDATE rechazado NO se escriben totales (antes la lectura fallida sumaba 0 y la
+ * tarjeta quedaba con 0 golpes: el historial la saca al cerrar). El golpe ya quedó guardado; el 503 hace que el
+ * scorer reenvíe y el reenvío recalcula (aplicado o descartado, ver arriba).
+ */
+function respuestaTotalesNoActualizados(err: unknown, roundId: unknown, holeNumber: unknown): NextResponse {
+  captureGameError('upsert_score.totales', err, { round_id: roundId, hole_number: holeNumber })
+  return NextResponse.json(
+    { error: 'El golpe quedó guardado, pero no pudimos actualizar el total. Intenta de nuevo.' },
+    { status: 503 },
+  )
+}
 
-  await svc
-    .from('rounds')
-    .update({ total_gross: totalGross, total_net: totalNet, total_points: totalPoints })
-    .eq('id', round_id)
-
-  return NextResponse.json({ success: true, totalGross, totalNet, totalPoints })
+async function totalesOFallo(svc: Svc, roundId: string, holeNumber: unknown): Promise<NextResponse | null> {
+  try {
+    await recalcularTotalesDeRonda(svc, roundId)
+    return null
+  } catch (err) {
+    return respuestaTotalesNoActualizados(err, roundId, holeNumber)
+  }
 }

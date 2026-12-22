@@ -385,9 +385,16 @@ describe('equipos de club (scramble rápido)', () => {
     expect(detalle(club({}, { quienAnota: null }))).toBe('Elige quién anota.')
   })
 
-  it('sin hándicap en neto nombra al equipo (el vacío con su nombre por defecto)', () => {
-    expect(detalle(club({}, { equipos: [{ nombre: 'Los Tigres', handicap: 8 }, { nombre: '  ', handicap: null }] })))
-      .toBe('Escribe el hándicap de Equipo 2.')
+  it('neto sin hándicap se crea igual: se escribe en la ronda (bug 28-nov, el del club no se sabe al salir)', () => {
+    expect(validarNuevaRonda(club({}, { equipos: [{ nombre: 'Los Tigres', handicap: 8 }, { nombre: '  ', handicap: null }] }))).toBeNull()
+    expect(validarNuevaRonda(club({}, { equipos: [{ nombre: 'A', handicap: null }, { nombre: 'B', handicap: null }] }))).toBeNull()
+  })
+
+  it('neto: el que viene escrito igual se valida (null no tapa un 37 o un 8,5 del otro equipo)', () => {
+    expect(detalle(club({}, { equipos: [{ nombre: 'A', handicap: null }, { nombre: 'Los Tigres', handicap: 37 }] })))
+      .toBe('El hándicap de Los Tigres va de 0 a 36, sin decimales.')
+    expect(detalle(club({}, { equipos: [{ nombre: 'A', handicap: null }, { nombre: 'Los Tigres', handicap: 8.5 }] })))
+      .toBe('El hándicap de Los Tigres va de 0 a 36, sin decimales.')
   })
 
   it('hándicap decimal, negativo o sobre el tope: el rango depende de los hoyos', () => {

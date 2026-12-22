@@ -14,11 +14,13 @@ import {
   type DatosDeRival,
   type EquipoDeLaRonda,
   type RivalDelCreador,
+  teeDelRival,
 } from '../hooks/useFormularioDeRonda'
 import type { ProblemaDeLaRonda } from '@/golf/ronda-libre/validar-nueva-ronda'
 import { DiferenciaDeHandicap } from './DiferenciaDeHandicap'
 import { EquiposDeLaRonda } from './EquiposDeLaRonda'
 import { SelectorQuienAnota } from './SelectorQuienAnota'
+import { nombreVisibleDeEquipo } from '@/golf/ronda-libre/nombre-de-equipo'
 import { BotonReintentar } from './BotonReintentar'
 import { EquiposDeClub, SelectorQuienAnotaEquipos, SelectorSoloEquipos } from './EquiposDeClub'
 import type { EquiposDeClubDelFormulario } from '../hooks/useEquiposDeClub'
@@ -127,6 +129,16 @@ export function PasoJugadores(props: Props) {
   const frecuentes = [...porNombre.values()].slice(0, 4)
 
   const esMatchPlay = isMatchPlayFormat(props.formato)
+  // Sin tee (tiene que elegirlo, `teeDelRival`) no hay HCP de cancha que mostrar: la tarjeta lo omite y la diferencia
+  // de golpes espera.
+  const hcpDeRival = (r: RivalDelCreador) => {
+    const tee = teeDelRival(r, props.teeGlobal)
+    return tee ? props.hcpVisibleDe(r.handicap, tee) : null
+  }
+  const golpesDeRival = (r: RivalDelCreador) => {
+    const tee = teeDelRival(r, props.teeGlobal)
+    return tee ? props.golpesDe(r.handicap, tee) : null
+  }
 
   const tarjetaDelCreador = (
     <TarjetaDelCreador
@@ -165,7 +177,7 @@ export function PasoJugadores(props: Props) {
             onJugador={props.club.escribirJugador}
           />
           {props.club.seEligeQuienAnota && (
-            <SelectorQuienAnotaEquipos quienAnota={props.club.quienAnota} onElegir={props.club.elegirQuienAnota} />
+            <SelectorQuienAnotaEquipos quienAnota={props.club.quienAnota} equipoDelCreador={nombreVisibleDeEquipo(props.club.equipos[0]?.nombre ?? '', 0)} onElegir={props.club.elegirQuienAnota} />
           )}
           </>
         ) : (
@@ -214,7 +226,7 @@ export function PasoJugadores(props: Props) {
                     numeroEnPantalla={numeroDe(rival.id)}
                     tees={props.tees}
                     teeGlobal={props.teeGlobal}
-                    hcp={props.hcpVisibleDe(rival.handicap, rival.tees ?? props.teeGlobal)}
+                    hcp={hcpDeRival(rival)}
                     onCampo={(campo, valor) => props.onCampoRival(idx, campo, valor)}
                     onQuitar={() => props.onQuitarRival(idx)}
                     onBloqueo={onBloqueoDe(rival.id)}
@@ -277,8 +289,8 @@ export function PasoJugadores(props: Props) {
                 }}
                 jugadorB={{
                   nombre: nombreOJugadorN(props.rivales[0].nombre, numeroDe(props.rivales[0].id)),
-                  golpes: props.golpesDe(props.rivales[0].handicap, props.rivales[0].tees ?? props.teeGlobal),
-                  hcp: props.hcpVisibleDe(props.rivales[0].handicap, props.rivales[0].tees ?? props.teeGlobal),
+                  golpes: golpesDeRival(props.rivales[0]),
+                  hcp: hcpDeRival(props.rivales[0]),
                 }}
               />
             )}
@@ -308,7 +320,7 @@ export function PasoJugadores(props: Props) {
             onClick={props.onSiguiente}
             style={{ ...primario(noAvanza), width: '100%' }}
           >
-            Revisar →
+            Siguiente →
           </button>
           {/* Siempre montado: un role="status" que aparece junto con su texto no siempre se anuncia. */}
           <div

@@ -14,7 +14,7 @@ import {
  *
  * Antes, en un torneo con inscripciones abiertas el scorer dejaba escribir, `/api/game` respondía 409 y el aviso decía
  * "Torneo cerrado — ya no acepta scores" sobre un torneo que faltaban dos meses para jugar. Ahora:
- *  - borrador / inscripciones abiertas → "El torneo todavía no empieza." y la tarjeta deshabilitada desde la carga;
+ *  - borrador / inscripciones abiertas → "El torneo todavía no empieza." sin tarjeta que escribir, solo la espera (LB Open 02-dic);
  *  - cuando el organizador lo inicia, el scorer se habilita SOLO (consulta cada 30 s y al volver a la pestaña) y
  *    vuelve a resolver la cancha: si el organizador la corrigió antes de iniciar, se puntúa con la nueva;
  *  - cerrado / publicado → "Torneo cerrado." y la tarjeta en sólo lectura con lo ya anotado;
@@ -167,7 +167,7 @@ test.describe('Torneo: el scorer del jugador según el estado del torneo (#588)'
     if (errs.length) console.warn(`[torneo-score-sin-empezar] cleanup parcial:\n  ${errs.join('\n  ')}`)
   })
 
-  test('inscripciones abiertas: avisa que todavía no empieza (no "cerrado") y la tarjeta no se puede escribir', async ({ page }) => {
+  test('inscripciones abiertas: avisa que todavía no empieza (no "cerrado") y no muestra una tarjeta que escribir', async ({ page }) => {
     await prepararTorneo('open', canchaA)
     // Con tarjeta (como en el repro del hunter): sin ella `handleScoreChange` sale antes por "sin ronda" y el intento
     // de abajo no probaría el guard de estado.
@@ -179,20 +179,12 @@ test.describe('Torneo: el scorer del jugador según el estado del torneo (#588)'
     await expect(page.getByRole('status').filter({ hasText: AVISO_NO_EMPIEZA })).toBeVisible()
     await expect(page.getByText(/Podrás anotar tu score cuando el organizador lo inicie/)).toBeVisible()
     await expect(page.getByText(AVISO_CERRADO)).toHaveCount(0)
-    // La tarjeta muestra la cancha del torneo, pero bloqueada desde la carga (no después de un 409).
-    await expect(filaHoyo(page, 1).getByText(textoHoyo1(canchaA))).toBeVisible()
-    await esperarTarjetaBloqueada(page)
-
-    // Aunque el input quedara habilitado (un render a destiempo), `handleScoreChange` tampoco manda el golpe: se fuerza
-    // un intento real por el onBlur y no debe salir ningún POST (antes de #588 salía y volvía 409).
-    await filaHoyo(page, 1).locator('input[type="number"]').evaluate((el: HTMLInputElement) => {
-      el.removeAttribute('disabled')
-      el.focus()
-      el.value = '5'
-      el.blur()
-    })
+    // Antes del inicio no se dibuja la tarjeta (podría mostrar hoyos, SI o formato que el inicio todavía no armó):
+    // ningún hoyo que escribir, y la salida a la ficha del torneo (LB Open 02-dic).
+    await expect(inputsDeHoyos(page)).toHaveCount(0)
+    await expect(page.getByRole('link', { name: 'Ver el torneo' })).toHaveAttribute('href', `/torneo/${slug}`)
     await page.waitForTimeout(1_500)
-    expect(posts, 'el guard de handleScoreChange no deja salir el golpe').toEqual([])
+    expect(posts, 'sin tarjeta a la vista no sale ningún golpe').toEqual([])
   })
 
   test('borrador: el jugador no lo ve (es privado del organizador) y nunca lee "Torneo cerrado" ni una tarjeta escribible', async ({ page }) => {
@@ -213,7 +205,7 @@ test.describe('Torneo: el scorer del jugador según el estado del torneo (#588)'
     await abrirScorer(page)
     await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1_000))
     await expect(page.getByRole('status').filter({ hasText: AVISO_NO_EMPIEZA })).toBeVisible()
-    await expect(filaHoyo(page, 1).getByText(textoHoyo1(canchaA))).toBeVisible()
+    await expect(inputsDeHoyos(page)).toHaveCount(0)
 
     // Mientras el jugador espera en el tee, el organizador cambia la cancha y arranca el torneo.
     const roundId = await iniciarTorneo(canchaB)

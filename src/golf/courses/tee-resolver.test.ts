@@ -85,12 +85,14 @@ describe('tee-resolver — resolveRatings', () => {
 
   it('SIN género + mismo color con CR/slope distintos (M vs F) → null (no adivina)', () => {
     const mixed: TeeRow[] = [
-      { nombre: 'rojo - caballeros', genero: 'M', rating: 70, slope: 120, front_course_rating: null, front_slope_rating: null, back_course_rating: null, back_slope_rating: null },
-      { nombre: 'rojo - damas', genero: 'F', rating: 74, slope: 128, front_course_rating: null, front_slope_rating: null, back_course_rating: null, back_slope_rating: null },
+      // Blanco y no rojo: el rojo es solo de damas (tee-solo-damas.ts) y su fila M se descarta antes de este guard.
+      { nombre: 'blanco - caballeros', genero: 'M', rating: 70, slope: 120, front_course_rating: null, front_slope_rating: null, back_course_rating: null, back_slope_rating: null },
+      { nombre: 'blanco - damas', genero: 'F', rating: 74, slope: 128, front_course_rating: null, front_slope_rating: null, back_course_rating: null, back_slope_rating: null },
     ]
-    expect(resolveRatings(mixed, 'rojo', 18)).toBeNull()
+    expect(resolveRatings(mixed, 'blanco', 18)).toBeNull()
     // con género sí resuelve el correcto
-    expect(resolveRatings(mixed, 'rojo', 18, 'F')?.cr).toBe(74)
+    expect(resolveRatings(mixed, 'blanco', 18, 'F')?.cr).toBe(74)
+    expect(resolveRatings(mixed, 'blanco', 18, 'M')?.cr).toBe(70)
   })
 
   it('SIN género + mismo color con CR/slope IGUALES → resuelve (no es ambiguo)', () => {

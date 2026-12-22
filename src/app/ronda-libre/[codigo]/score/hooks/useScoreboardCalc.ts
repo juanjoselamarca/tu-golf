@@ -12,7 +12,8 @@
  * Cleanup 17-may-2026 (nits del code review Task 3 / Task 5):
  *  - Output agrupado en namespaces (mode / current / totals / nines / neto / flags / display)
  *  - `currentHoleIdx` ahora required — sin él isLastHole y canFinalize quedan mal
- *  - `strokeAdvantageOn(si)` expuesto desde el hook (elimina helper duplicado en page.tsx)
+ *  - `strokeAdvantageOn(h)` (por número de hoyo) expuesto desde el hook (elimina helper duplicado en page.tsx)
+ *  - Dic-2026 (P2 de A1): en match play el NETO total resta los golpes del MOTOR, no el CH completo
  *  - Cálculo envuelto en useMemo para evitar recomputar los 4 for-loops por render
  *  - `modoJuego` / `formatoJuego` consistentes (eliminado uso de `ronda.modo_juego` post-resolución)
  */
@@ -20,11 +21,12 @@
 import { netoSeAplicaAlTotal } from '@/golf/formats'
 import { useMemo } from 'react'
 import { strokesRecibidosEnHoyo, puntosStablefordHoyo } from '@/golf/core/scoring'
+import { tablaStablefordDeLaRonda } from '@/golf/formats/tabla-stableford'
 import { handicapQueJuega } from '@/golf/core/rules'
 import { normalizedStrokeIndexByHole } from '@/golf/core/stroke-index'
 import type { Jugador, RondaLibre, HoleData } from '@/types/ronda'
 import { hoyosPorMarcarAlFinalizar } from '@/golf/ronda-libre/tarjeta-historica'
-import { hoyosSinTerminarDeJugador } from '@/golf/ronda-libre/match-de-la-ronda'
+import { golpesDelMatchEnHoyo, hoyosSinTerminarDeJugador, matchDecidido } from '@/golf/ronda-libre/match-de-la-ronda'
 import type { MatchResult } from '@/golf/formats/match-play'
 import { puedeFinalizar } from '@/golf/ronda-libre/progreso-de-ronda'
 import { etiquetaDeModalidad } from '@/golf/ronda-libre/etiqueta-modalidad'
@@ -33,7 +35,7 @@ export type ModoJuego = 'gross' | 'neto'
 export type FormatoJuego = 'stroke_play' | 'stableford' | 'match_play'
 
 export interface ScoreboardCalcInput {
-  ronda: Pick<RondaLibre, 'holes' | 'modo_juego' | 'formato_juego' | 'hoyo_inicio' | 'hcp_pct'> & {
+  ronda: Pick<RondaLibre, 'holes' | 'modo_juego' | 'formato_juego' | 'hoyo_inicio' | 'hcp_pct' | 'stableford_points'> & {
     ronda_libre_jugadores?: Jugador[]
   }
   activeJugadorId: string
@@ -108,8 +110,11 @@ export interface ScoreboardCalc {
     displayOverUnder: number
     displayTotal: number
   }
-  /** Ventaja de strokes vs rival en un hoyo arbitrario. Reutilizado por MiniScorecardGrid. */
-  strokeAdvantageOn: (si: number) => boolean
+  /**
+   * Punto de golpe en un HOYO (número de hoyo). En match play sale del motor. Reutilizado por
+   * MiniScorecardGrid.
+   */
+  strokeAdvantageOn: (hoyo: number) => boolean
 }
 
 export function useScoreboardCalc(input: ScoreboardCalcInput): ScoreboardCalc {
@@ -152,7 +157,8 @@ export function useScoreboardCalc(input: ScoreboardCalcInput): ScoreboardCalc {
     }
     const totalOverUnder = totalGross - totalParPlayed
     const holesPlayed = Object.keys(playerScores ?? {}).length
-    const canFinalize = puedeFinalizar(holesPlayed, isLastHole)
+    // Match play decidido (4&3): se cierra sin pasar por los hoyos que no se juegan.
+    const canFinalize = puedeFinalizar(holesPlayed, isLastHole, matchDecidido(matchResult))
 
     const hoyosPorMarcar = activeJugadorId
       ? hoyosPorMarcarAlFinalizar([{
@@ -177,25 +183,39 @@ export function useScoreboardCalc(input: ScoreboardCalcInput): ScoreboardCalc {
     // válido. El SI que se muestra (columna del scorecard) no cambia.
     const siAlloc = normalizedStrokeIndexByHole(Object.values(holeDataMap), totalHoles, hoyos)
     const siCurrent = siAlloc[currentHole] ?? holeData.stroke_index
-    const strokesOnHole = strokesRecibidosEnHoyo(hcpForPlayer, siCurrent, totalHoles)
+    const siDelHoyo = (h: number): number => siAlloc[h] ?? holeDataMap[h]?.stroke_index ?? h
 
     const jug = rondaJugadores ?? jugadores
     const rivalId = jug.length === 2 ? jug.find(j => j.id !== activeJugadorId)?.id : null
     const rivalHcp = rivalId ? (playerHcp[rivalId] ?? 0) : 0
+    const esMatchPlay = formatoJuego === 'match_play'
 
-    const strokeAdvantageOn = (si: number): boolean => {
+    // Golpes del hoyo que se DIBUJAN (puntos y columna GOLPES). En match play son los del motor
+    // (diferencia de CH al 100 %, `golpesDelMatchEnHoyo`), nunca el CH completo de cada uno (LB-2).
+    const golpesEnHoyo = (h: number): number => esMatchPlay
+      ? (golpesDelMatchEnHoyo(matchResult, jug, activeJugadorId, h) ?? 0)
+      : strokesRecibidosEnHoyo(hcpForPlayer, siDelHoyo(h), totalHoles)
+    const strokesOnHole = golpesEnHoyo(currentHole)
+
+    // Punto de golpe de ventaja en un HOYO (número de hoyo, no SI: el SI que reparte golpes es
+    // `siAlloc`, no el crudo de catálogo). Match play: del motor. Fuera de match play, sin cambios.
+    const strokeAdvantageOn = (h: number): boolean => {
+      if (esMatchPlay) return golpesEnHoyo(h) > 0
+      const si = siDelHoyo(h)
       if (modoJuego === 'gross' || jug.length !== 2) return strokesRecibidosEnHoyo(hcpForPlayer, si, totalHoles) > 0
       const myStrokes = strokesRecibidosEnHoyo(hcpForPlayer, si, totalHoles)
       const theirStrokes = strokesRecibidosEnHoyo(rivalHcp, si, totalHoles)
       return myStrokes > theirStrokes
     }
-    const strokeAdvantageOnHole = strokeAdvantageOn(siCurrent)
+    const strokeAdvantageOnHole = strokeAdvantageOn(currentHole)
 
     const currentNetScore = score != null ? score - strokesOnHole : null
     const currentNetDiff = currentNetScore != null ? currentNetScore - par : null
     // Puntos: en gross el handicap no entra en juego (`handicapQueJuega`).
     const hcpPuntos = handicapQueJuega(modoJuego, hcpForPlayer)
-    const currentStablefordPts = score != null ? puntosStablefordHoyo(score, par, hcpPuntos, siCurrent, totalHoles) : null
+    // La tabla de la tarjeta (la propia del torneo, copiada al iniciar; la oficial en una ronda libre suelta).
+    const tabla = tablaStablefordDeLaRonda(ronda)
+    const currentStablefordPts = score != null ? puntosStablefordHoyo(score, par, hcpPuntos, siCurrent, totalHoles, tabla) : null
 
     let totalNet = 0, totalNetPar = 0, totalStableford = 0
     let missingStrokeIndex = false
@@ -205,10 +225,12 @@ export function useScoreboardCalc(input: ScoreboardCalcInput): ScoreboardCalc {
         const hd = holeDataMap[h]
         if (!hd?.stroke_index && (modoJuego === 'neto' || formatoJuego === 'stableford')) missingStrokeIndex = true
         const si = siAlloc[h] ?? hd?.stroke_index ?? h
-        const strk = strokesRecibidosEnHoyo(hcpForPlayer, si, totalHoles)
+        // Match play: el NETO es el del match (los mismos golpes que los puntos y la columna GOLPES, con la
+        // tabla de SI del match); restar el CH completo mostraría un neto que el match no usa.
+        const strk = esMatchPlay ? golpesEnHoyo(h) : strokesRecibidosEnHoyo(hcpForPlayer, si, totalHoles)
         totalNet += s - strk
         totalNetPar += parMap[h] ?? 4
-        totalStableford += puntosStablefordHoyo(s, parMap[h] ?? 4, hcpPuntos, si, totalHoles)
+        totalStableford += puntosStablefordHoyo(s, parMap[h] ?? 4, hcpPuntos, si, totalHoles, tabla)
       }
     }
     const totalNetOverUnder = totalNet - totalNetPar
@@ -245,6 +267,7 @@ export function useScoreboardCalc(input: ScoreboardCalcInput): ScoreboardCalc {
     ronda.modo_juego,
     ronda.formato_juego,
     ronda.hcp_pct,
+    ronda.stableford_points,
     rondaJugadores,
     activeJugadorId,
     jugadores,

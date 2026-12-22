@@ -3,6 +3,7 @@ import {
   equiposEnElPrimerLugar,
   etiquetaDelResultadoDeEquipos,
   hayEmpateDeEquipos,
+  sinGanadorNeto,
   juegaContraElPar,
   nombrarEquipos,
   posicionesDeEquiposRondaLibre,
@@ -76,5 +77,24 @@ describe('posicionesDeEquiposRondaLibre — una sola cuenta para tabla, imagen y
     expect(posicionesDeEquiposRondaLibre(empatados).slice(0, 2)).toEqual(['T1', 'T1'])
     expect(equiposEnElPrimerLugar(empatados)).toHaveLength(2)
     expect(equiposEnElPrimerLugar(ranking)).toHaveLength(1)
+  })
+})
+
+describe('sinGanadorNeto — equipo de club sin hándicap (Fable P2-1)', () => {
+  const fila = (diff: number, holesPlayed: number, sinHandicap?: boolean) => ({ diff, holesPlayed, sinHandicap })
+  it('dos equipos y a uno que anotó le falta el hándicap: no hay ganador neto', () => {
+    expect(sinGanadorNeto([fila(-8, 18), fila(1, 18, true)])).toBe(true)
+    expect(etiquetaDelResultadoDeEquipos(2, false, true)).toBe('Sin ganador neto')
+  })
+  it('el que falta no anotó nada: no cuenta', () => {
+    expect(sinGanadorNeto([fila(-8, 18), fila(0, 0, true)])).toBe(false)
+  })
+  it('un equipo solo sigue siendo «Contra el par»', () => {
+    expect(sinGanadorNeto([fila(1, 18, true)])).toBe(false)
+    expect(etiquetaDelResultadoDeEquipos(1, false, true)).toBe('Contra el par')
+  })
+  it('todos con hándicap: lo de siempre', () => {
+    expect(sinGanadorNeto([fila(-8, 18, false), fila(1, 18)])).toBe(false)
+    expect(etiquetaDelResultadoDeEquipos(2, false)).toBe('Equipo ganador')
   })
 })

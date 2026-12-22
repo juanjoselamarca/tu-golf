@@ -11,7 +11,7 @@ interface Props {
 export function ConversarStickyCTA({ href, label }: Props) {
   const containerStyle: CSSProperties = {
     position: 'sticky',
-    bottom: 0,
+    bottom: 'var(--bottom-nav-height)',
     padding: '16px 20px 24px',
     background: 'linear-gradient(to top, var(--bg) 60%, transparent)',
     zIndex: 10,

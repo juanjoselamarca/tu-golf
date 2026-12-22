@@ -7,13 +7,13 @@
  * ~1 h). El cliente lee el 401 como "tu sesión se cerró" y deja de reintentar; con un 503 sigue
  * reintentando solo.
  *
- * - Pasajero: `AuthRetryableFetchError` (red, timeout, 502/503/504 del gateway), cualquier 5xx y
- *   status 0 (la respuesta nunca llegó).
+ * - Pasajero: `AuthRetryableFetchError` (red, timeout, 502/503/504 del gateway), cualquier 5xx, 429 (rate limit de
+ *   Auth: la sesión sigue válida, solo hay que esperar) y status 0 (la respuesta nunca llegó).
  * - No pasajero: sin cookie (`AuthSessionMissingError`, 400), JWT vencido o inválido (401/403).
  */
 export function esFalloTransitorioDeAuth(error: unknown): boolean {
   if (!error || typeof error !== 'object') return false
   const e = error as { name?: unknown; status?: unknown }
   if (e.name === 'AuthRetryableFetchError') return true
-  return typeof e.status === 'number' && (e.status === 0 || e.status >= 500)
+  return typeof e.status === 'number' && (e.status === 0 || e.status === 429 || e.status >= 500)
 }

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { readdirSync } from 'node:fs'
-import { verificarSinDatosPersonales, esEmailDePruebas, derivaHandleNewUser, leerSeedData, columnasASembrar, verificarMismasColumnas, manifiesto, DIR_SEED_DATA } from './seed.mjs'
+import { readdirSync, readFileSync } from 'node:fs'
+import { verificarSinDatosPersonales, esEmailDePruebas, derivaHandleNewUser, versionDeHandleNewUser, leerSeedData, columnasASembrar, verificarMismasColumnas, manifiesto, DIR_SEED_DATA } from './seed.mjs'
 
 describe('seed: ningún dato personal de usuarios reales llega a la base de pruebas', () => {
   const usuarios = { organizer_id: 'dueno', user_id: 'null' }
@@ -89,8 +89,23 @@ BEGIN
 END;
 $function$
 `
+  const DEF_CON_INDICE = DEF_PROD
+    .replace('(id, email, name, role)', '(id, email, name, role, indice)')
+    .replace("    'player'\n  );", "    'player',\n    public.indice_de_metadata(NEW.raw_user_meta_data)\n  );")
   it('la definición actual de prod calza', () => {
     expect(derivaHandleNewUser(DEF_PROD)).toBeNull()
+    expect(versionDeHandleNewUser(DEF_PROD)?.columnas).toBe('id, email, name, role')
+  })
+  it('la versión con índice (#777) también calza y repone el índice', () => {
+    expect(derivaHandleNewUser(DEF_CON_INDICE)).toBeNull()
+    const v = versionDeHandleNewUser(DEF_CON_INDICE)
+    expect(v?.columnas).toBe('id, email, name, role, indice')
+    expect(v?.valores).toContain('indice_de_metadata(u.raw_user_meta_data)')
+  })
+  it('la versión con índice copiada de la migración calza', () => {
+    const sql = readFileSync('supabase/migrations/20261222150000_indice_del_registro.sql', 'utf8')
+    const def = sql.slice(sql.indexOf('CREATE OR REPLACE FUNCTION public.handle_new_user'))
+    expect(versionDeHandleNewUser(def.slice(0, def.indexOf('$function$;') + 11))?.columnas).toBe('id, email, name, role, indice')
   })
   it('no depende de que el esquema venga calificado', () => {
     expect(derivaHandleNewUser(DEF_PROD.replace('INSERT INTO public.profiles', 'INSERT INTO profiles'))).toBeNull()

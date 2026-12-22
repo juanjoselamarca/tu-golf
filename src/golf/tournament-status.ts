@@ -17,6 +17,7 @@
  * Ver [[feedback_un_concepto_una_fuente]].
  */
 
+import { juegaConTarjetasDeGrupo } from './torneo/tarjeta-del-grupo'
 import { estadoDelTorneo, torneoAceptaScores, type EstadoDelTorneo, type TorneoConFechas } from './tournament-live-status'
 
 /** Audiencia del label: el jugador y el organizador no leen lo mismo. */
@@ -54,18 +55,31 @@ const TONO_DEL_ESTADO: Record<EstadoDelTorneo, StatusTone> = {
 export type VistaDelBadge = 'lista' | 'ficha'
 
 /**
+ * Opciones del label. `inscribeElComite`: el torneo es de un evento de dos formatos (LB Open), donde inscribe el comité
+ * (`inscribeElComite` de `src/golf/torneo/dos-formatos.ts`): al jugador un torneo por jugar le dice «Por jugar», nunca
+ * «Inscripciones abiertas» (no lo invita a inscribirse donde no puede); al organizador, «Armando lista».
+ */
+export interface OpcionesDelBadge {
+  inscribeElComite?: boolean
+}
+
+/**
  * Label del estado.
  * - Fecha pasada sin cierre escrito (in_progress): jugador "Finalizado" (lista) o
  *   "Resultados provisorios" (ficha); organizador "Por cerrar" — solo ahí, porque
  *   `closeTournamentAction` solo cierra un torneo in_progress.
  * - `open` vencido (nunca se inició): jugador "Sin iniciar", organizador "Fecha vencida".
  */
-function labelDelEstado(estado: EstadoDelTorneo, status: string, audience: StatusAudience, vista: VistaDelBadge): string {
+function labelDelEstado(
+  estado: EstadoDelTorneo, status: string, audience: StatusAudience, vista: VistaDelBadge, opciones: OpcionesDelBadge,
+): string {
   const escritoCerrado = status === 'closed' || status === 'published' || status === 'finished'
   if (audience === 'organizer') {
     switch (estado) {
       case 'borrador': return 'Borrador'
-      case 'por_jugar': return status === 'open' ? 'Inscripciones abiertas' : 'Por jugar'
+      // En un evento inscribe el comité: «Inscripciones abiertas» le hacía pensar que tenía que compartir un link de
+      // inscripción (simulación LB Open 09-dic). Lo que está haciendo es armar la lista.
+      case 'por_jugar': return status === 'open' ? (opciones.inscribeElComite ? 'Armando lista' : 'Inscripciones abiertas') : 'Por jugar'
       case 'en_curso': return 'En curso'
       case 'finalizado': return status === 'published' ? 'Publicado' : escritoCerrado ? 'Cerrado' : 'Por cerrar'
       case 'vencido': return 'Fecha vencida'
@@ -73,7 +87,7 @@ function labelDelEstado(estado: EstadoDelTorneo, status: string, audience: Statu
   }
   switch (estado) {
     case 'borrador': return status === 'draft' ? 'Inscripciones aún no abiertas' : 'Torneo'
-    case 'por_jugar': return status === 'open' ? 'Inscripciones abiertas' : 'Por jugar'
+    case 'por_jugar': return status === 'open' && !opciones.inscribeElComite ? 'Inscripciones abiertas' : 'Por jugar'
     case 'en_curso': return 'En vivo'
     case 'finalizado': return escritoCerrado || vista === 'lista' ? 'Finalizado' : 'Resultados provisorios'
     case 'vencido': return 'Sin iniciar'
@@ -90,10 +104,23 @@ export function badgeDelTorneo(
   ahora: Date,
   audience: StatusAudience = 'player',
   vista: VistaDelBadge = 'lista',
+  opciones: OpcionesDelBadge = {},
 ): { label: string; bg: string; fg: string; tone: StatusTone; estado: EstadoDelTorneo } {
   const estado = estadoDelTorneo(torneo, ahora)
   const tone = TONO_DEL_ESTADO[estado]
-  return { label: labelDelEstado(estado, torneo.status ?? '', audience, vista), ...TONE_VARS[tone], tone, estado }
+  return { label: labelDelEstado(estado, torneo.status ?? '', audience, vista, opciones), ...TONE_VARS[tone], tone, estado }
+}
+
+/**
+ * Badge de un torneo en juego (`en_curso`: «En vivo» al jugador, «En curso» al organizador), para la pantalla que ya
+ * sabe que está en juego por su status (`torneoEnVivo`: iniciado aunque la fecha diga mañana, la víspera del evento)
+ * y no debe pintar «Por jugar» por la fecha. El mismo label y tono que `badgeDelTorneo` con estado `en_curso`.
+ */
+export function badgeEnJuego(
+  audience: StatusAudience = 'player',
+): { label: string; bg: string; fg: string; tone: StatusTone; estado: EstadoDelTorneo } {
+  const tone = TONO_DEL_ESTADO.en_curso
+  return { label: labelDelEstado('en_curso', 'in_progress', audience, 'lista', {}), ...TONE_VARS[tone], tone, estado: 'en_curso' }
 }
 
 /**
@@ -105,8 +132,9 @@ export function badgeDelTorneo(
 export function badgeDelStatusEscrito(
   status: string | null | undefined,
   audience: StatusAudience = 'player',
+  opciones: OpcionesDelBadge = {},
 ): { label: string; bg: string; fg: string; tone: StatusTone } {
-  return badgeDelTorneo({ status, date_start: null }, new Date(0), audience)
+  return badgeDelTorneo({ status, date_start: null }, new Date(0), audience, 'lista', opciones)
 }
 
 // Estados en que se anotan golpes: la fuente vive en tournament-live-status.ts (estadoDelTorneo la usa y este
@@ -129,6 +157,42 @@ export function torneoSinEmpezar(status: string | null | undefined): boolean {
   return !!status && (TORNEO_SIN_EMPEZAR_STATUSES as readonly string[]).includes(status)
 }
 
+/**
+ * Estados en que un visitante cualquiera (sin ser el organizador) ve el torneo: la ficha, `/unirse`, el código.
+ * En borrador `/unirse` dice «el organizador todavía no abre el torneo» y la ficha no es pública: por eso el
+ * panel no comparte el link hasta abrir inscripciones (LB-13). Fuente única para el servidor (`joinFlow`,
+ * `/api/torneos/[slug]/nombres`) y el panel.
+ */
+export const TORNEO_VISIBLE_PUBLICO_STATUSES = ['open', 'in_progress', 'closed', 'published'] as const
+
+export function torneoVisiblePublicamente(status: string | null | undefined): boolean {
+  return !!status && (TORNEO_VISIBLE_PUBLICO_STATUSES as readonly string[]).includes(status)
+}
+
+/**
+ * ¿El organizador todavía puede cambiar a un inscrito (categoría/lado)? Antes de empezar y en juego, sí. Cerrado o
+ * publicado, no: el resultado de una copa se lee en vivo de `players.category_id`, y cambiarlo moviría puntos ya jugados.
+ */
+export function torneoAdmiteCambiosDeInscritos(status: string | null | undefined): boolean {
+  return torneoSinEmpezar(status) || torneoAceptaScores(status)
+}
+
+/** El status del torneo en borrador (el organizador todavía no lo abre). */
+export const TORNEO_BORRADOR_STATUS = 'draft'
+
+/** ¿El torneo sigue en borrador (el organizador todavía no lo abre)? */
+export function torneoEnBorrador(status: string | null | undefined): boolean {
+  return status === TORNEO_BORRADOR_STATUS
+}
+
+/**
+ * Contrato de `/api/torneos/[slug]/join-info` con `/unirse`: el torneo existe pero sigue en borrador y quien abre el
+ * link no es el organizador. El servidor lo responde como `{ estado: FICHA_EN_BORRADOR }` sin ningún dato del torneo
+ * (LB-13) y la pantalla dice «el organizador todavía no abre el torneo» en vez de «no existe».
+ */
+export const FICHA_EN_BORRADOR = 'borrador' as const
+export type FichaEnBorrador = typeof FICHA_EN_BORRADOR
+
 export function motivoSinScores(status: string | null | undefined): MotivoSinScores | null {
   if (torneoAceptaScores(status)) return null
   return torneoSinEmpezar(status) ? 'no_empezo' : 'cerrado'
@@ -142,7 +206,7 @@ export function jugadorFueraDelTorneo(status: string | null | undefined): boolea
 }
 
 /**
- * `players.status` de los inscritos que aparecen en la tabla (leaderboard, Resumen del organizador, TV): todos los
+ * `players.status` de los inscritos que aparecen en la tabla (leaderboard, Resumen del organizador): todos los
  * que no están fuera (`JUGADOR_FUERA_STATUSES` va al pie como WD/DQ). Es más amplio que "quién recibe tarjeta"
  * (`INSCRITO_APROBADO_STATUS`): un pendiente o en lista de espera sale en la tabla sin score, pero no juega. Hoy
  * no hay camino que deje a un pendiente con tarjeta: `enroll_player` inscribe directo como aprobado y
@@ -200,7 +264,7 @@ export function gruposFijos(
   status: string | null | undefined,
   grupos: ReadonlyArray<{ ronda_libre_id?: string | null }>,
 ): boolean {
-  return !torneoSinEmpezar(status) || grupos.some((g) => g.ronda_libre_id != null)
+  return !torneoSinEmpezar(status) || juegaConTarjetasDeGrupo(grupos)
 }
 
 /** Status escritos que aceptan auto-inscripción (self-service). Solo se usan dentro de `motivoNoInscribible`. */
@@ -217,7 +281,7 @@ export type MotivoNoInscribible = 'borrador' | 'fecha_vencida' | 'cerrado'
  */
 export function motivoNoInscribible(t: TorneoConFechas, ahora: Date): MotivoNoInscribible | null {
   const status = t.status ?? ''
-  if (!INSCRIBIBLE_STATUSES.includes(status)) return status === 'draft' ? 'borrador' : 'cerrado'
+  if (!INSCRIBIBLE_STATUSES.includes(status)) return torneoEnBorrador(status) ? 'borrador' : 'cerrado'
   return estadoDelTorneo(t, ahora) === 'por_jugar' ? null : 'fecha_vencida'
 }
 

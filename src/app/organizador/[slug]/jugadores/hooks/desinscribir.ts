@@ -7,8 +7,13 @@ interface DesinscribirArgs {
   grupos: ReadonlyArray<{ ronda_libre_id?: string | null }>
   /** Retira (WD) o elimina la inscripción. `false` = el organizador canceló o falló: no se sigue. */
   retirar: (playerId: string) => Promise<boolean>
-  /** Saca al jugador de su grupo y reacomoda los grupos que quedaron chicos. */
-  rebalancear: (playerId: string) => Promise<unknown>
+  /**
+   * Saca al jugador de su grupo y reacomoda los grupos que quedaron chicos. `grupoId`: el que leyó `ubicar` (undefined =
+   * no se pudo leer; quien rebalancea usa la pantalla).
+   */
+  rebalancear: (playerId: string, grupoId: string | null | undefined) => Promise<unknown>
+  /** Lee de la base el grupo del jugador ANTES de borrar la inscripción: el ON DELETE CASCADE saca su fila del grupo. */
+  ubicar: (playerId: string) => Promise<string | null | undefined>
 }
 
 /**
@@ -20,9 +25,10 @@ interface DesinscribirArgs {
  *   grupo saca del board todos sus golpes.
  * - Si el retiro se canceló o falló, no se toca nada.
  */
-export async function desinscribir({ playerId, status, grupos, retirar, rebalancear }: DesinscribirArgs): Promise<void> {
+export async function desinscribir({ playerId, status, grupos, retirar, rebalancear, ubicar }: DesinscribirArgs): Promise<void> {
+  const rearmar = grupos.length > 0 && !gruposFijos(status, grupos)
+  const grupoId = rearmar ? await ubicar(playerId) : undefined
   const retirado = await retirar(playerId)
-  if (!retirado) return
-  if (grupos.length === 0 || gruposFijos(status, grupos)) return
-  await rebalancear(playerId)
+  if (!retirado || !rearmar) return
+  await rebalancear(playerId, grupoId)
 }

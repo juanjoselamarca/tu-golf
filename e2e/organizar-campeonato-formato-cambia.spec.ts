@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { entrarAlEditorDesdeCero as entrarAlEditor, proBloqueadoEsperado } from './helpers/organizador-editor'
+import { abrirMasOpciones as abrirMasOpcionesDelEditor, entrarAlEditorDesdeCero, irAlPaso, proBloqueadoEsperado } from './helpers/organizador-editor'
 
 /**
  * E2E — Organizar Campeonato: cambiar formato cambia las secciones visibles.
@@ -7,7 +7,7 @@ import { entrarAlEditorDesdeCero as entrarAlEditor, proBloqueadoEsperado } from 
  * Reglas que cubre (de ComoJueganSection.tsx + TournamentDraftEditor.tsx):
  *   - format='scramble'   → EquiposSection visible (team-based)
  *   - format='match_play' → MatchPlaySection visible; Gross habilitado para todos
- *   - format='stableford' → StablefordSection visible; Gross habilitado
+ *   - format='stableford' → sin tabla de puntos propia (apagada); Gross habilitado
  *
  * El "modo gross/neto" se renderiza como chips. Gross nunca se bloquea. El
  * Neto de Match Play / Best Ball / Stableford es del plan Pro: con el paywall
@@ -32,13 +32,26 @@ test.beforeEach(async () => {
   }
 })
 
-/** Click sobre un chip de formato (un <button> dentro del row de chips). */
+/** El formato y el Gross/Neto viven en el paso 3, «Cómo se juega». */
+async function entrarAlEditor(page: Page): Promise<void> {
+  await entrarAlEditorDesdeCero(page)
+  await irAlPaso(page, 'como')
+}
+
+/** El formato es una lista de opción única (role="radio") en el paso 3. */
 async function elegirFormato(page: Page, label: RegExp): Promise<void> {
-  // El chip está dentro de la sección "Cómo juegan" — usamos getByRole('button') con name.
-  // El primer match es el chip (los headings no son botones).
-  const chip = page.getByRole('button', { name: label }).first()
-  await expect(chip).toBeVisible()
-  await chip.click()
+  const opcion = page.getByRole('radiogroup', { name: 'Formato' }).getByRole('radio', { name: label })
+  await expect(opcion).toBeVisible()
+  await opcion.click()
+  await expect(opcion).toHaveAttribute('aria-checked', 'true')
+}
+
+/**
+ * Equipos, desempate de Match Play y tabla Stableford van plegadas en «Más opciones». Puede venir ya abierto (se abre
+ * solo si algo de adentro bloquea, p. ej. los equipos de un scramble): un clic a ciegas lo cerraba.
+ */
+async function abrirMasOpciones(page: Page): Promise<void> {
+  await abrirMasOpcionesDelEditor(page)
 }
 
 test.describe('Organizar Campeonato — formato dispara secciones', () => {
@@ -47,6 +60,7 @@ test.describe('Organizar Campeonato — formato dispara secciones', () => {
 
     // Cambiar formato → Scramble
     await elegirFormato(page, /^Scramble$/)
+    await abrirMasOpciones(page)
 
     // EquiposSection (h2 = "Equipos") debe aparecer
     await expect(page.getByRole('heading', { name: /^Equipos$/i })).toBeVisible({
@@ -58,6 +72,9 @@ test.describe('Organizar Campeonato — formato dispara secciones', () => {
     await entrarAlEditor(page)
 
     await elegirFormato(page, /^Match Play$/)
+    // En el paso, «¿Cómo se juega?» Dos equipos / Uno contra uno; el desempate, en «Más opciones»
+    await expect(page.getByRole('radio', { name: 'Dos equipos', exact: true })).toBeVisible()
+    await abrirMasOpciones(page)
 
     // MatchPlaySection (h2 = "Match Play")
     await expect(page.getByRole('heading', { name: /^Match Play$/i })).toBeVisible({
@@ -78,13 +95,14 @@ test.describe('Organizar Campeonato — formato dispara secciones', () => {
 
     await entrarAlEditor(page)
     await elegirFormato(page, /^Match Play$/)
-    await expect(page.getByRole('heading', { name: /^Match Play$/i })).toBeVisible({ timeout: 5_000 })
+    await expect(page.getByRole('radio', { name: 'Dos equipos', exact: true })).toBeVisible({ timeout: 5_000 })
 
     const grossChip = page.getByRole('button', { name: /^Gross$/i }).first()
     const netoChip = page.getByRole('button', { name: /^Neto/i }).first()
     await expect(netoChip).toBeVisible()
     if (esperado.bloqueado) {
       // free con paywall: "Neto, requiere plan Pro" + aria-disabled; sigue en Gross.
+      await grossChip.click()
       await expect(netoChip).toHaveAccessibleName(/requiere plan Pro/i)
       await expect(netoChip).toHaveAttribute('aria-disabled', 'true')
       await netoChip.click({ force: true })
@@ -110,11 +128,11 @@ test.describe('Organizar Campeonato — formato dispara secciones', () => {
     await entrarAlEditor(page)
 
     await elegirFormato(page, /^Stableford$/)
+    await abrirMasOpciones(page)
 
-    // StablefordSection (h2 = "Tabla de puntos Stableford")
-    await expect(page.getByRole('heading', { name: /Tabla de puntos Stableford/i })).toBeVisible({
-      timeout: 5_000,
-    })
+    // Con «Puntos por hoyo» apagado (PUNTOS_STABLEFORD_VISIBLES = false) la tabla no se ofrece: el motor siempre cuenta
+    // con la oficial, y el paso 3 lo dice («puntos oficiales»).
+    await expect(page.getByRole('heading', { name: /Tabla de puntos Stableford/i })).toHaveCount(0)
 
     // "Scratch Stableford" (gross, hcp=0) es válido USGA/R&A: el chip "Gross"
     // queda habilitado. Ningún formato fuerza neto (modoPermitidoPorPlan).

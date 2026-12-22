@@ -29,10 +29,8 @@ export type Feature =
   // Display premium
   | 'share-cards-premium'
   // Organizador premium
-  | 'tournament-tv'
   | 'tournament-ai-assistant'
   | 'tournament-collab'
-  | 'guest-tournament'
   | 'tournament-quota'
   // Pro+ (no construido todavía)
   | 'season-projection'
@@ -56,10 +54,8 @@ export const FEATURE_MIN_TIER: Record<Feature, Tier> = {
   'history-full': 'pro',
   'countback': 'pro',
   'share-cards-premium': 'pro',
-  'tournament-tv': 'pro',
   'tournament-ai-assistant': 'pro',
   'tournament-collab': 'pro',
-  'guest-tournament': 'pro',
   'tournament-quota': 'pro',
   // Pro+ tier
   'season-projection': 'pro_plus',

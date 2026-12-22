@@ -15,6 +15,7 @@ import {
 } from '@/golf/formats/drives-scramble'
 import {
   drivesPendientes,
+  colaDeDrivesDeOtroTurno,
   marcarDriveConRespaldo,
   reenviarDrivesPendientes,
   type ResultadoDrives,
@@ -39,6 +40,8 @@ export interface DrivesDeUnEquipo {
 
 function cambiosDeLaCola(codigo: string): CambiosPorEquipo {
   const out: CambiosPorEquipo = {}
+  // De un turno anterior (A→B→A): el servidor ya no los toma; pintarlos taparía los drives que marcó el otro.
+  if (colaDeDrivesDeOtroTurno(codigo)) return out
   for (const d of drivesPendientes(codigo)) (out[d.equipoId] ??= {})[String(d.hoyo)] = d.valor
   return out
 }
@@ -61,12 +64,17 @@ export function useDrivesDelScorer(input: {
   currentHole: number
   conexion: string
   deshabilitado: boolean
+  /** Turno de la tarjeta de torneo pintada (`useRondaGrupoData.turnoPintado`): al repintar, lo confirmado antes ya no va encima. */
+  turnoPintado?: number | null
 }): (equipo: EquipoDelScorer) => DrivesDeUnEquipo | null {
-  const { codigo, drivesMinimo, teamEquipos, setTeamEquipos, ordenHoyos, currentHole, conexion, deshabilitado } = input
+  const { codigo, drivesMinimo, teamEquipos, setTeamEquipos, ordenHoyos, currentHole, conexion, deshabilitado, turnoPintado = null } = input
   const algunoAnota = teamEquipos.some(e => !!e.drive_jugadores)
   const [enCola, setEnCola] = useState<CambiosPorEquipo>({})
   const [confirmados, setConfirmados] = useState<CambiosPorEquipo>({})
   const leerCola = useCallback(() => setEnCola(cambiosDeLaCola(codigo)), [codigo])
+  // Repintada (la tarjeta volvió a este teléfono, A→B→A): lo que se confirmó en el turno anterior ya está en lo leído
+  // del servidor, o el otro anotador lo cambió. Quedaba encima toda la sesión y tapaba lo que marcó el otro.
+  useEffect(() => { setConfirmados({}) }, [turnoPintado])
 
   const alResultado = useCallback((r: ResultadoDrives) => {
     if (r.confirmados.length > 0) {
@@ -81,8 +89,11 @@ export function useDrivesDelScorer(input: {
         return { ...e, drives: leerDrives(ultimos.get(e.id), e.drive_jugadores.length) }
       }))
     }
-    if (r.rechazados.length > 0) {
-      const hoyos = [...new Set(r.rechazados.map(x => x.drive.hoyo))].sort((a, b) => a - b)
+    // Los de otro turno (la tarjeta de torneo cambió de manos) no se avisan con «ya no acepta cambios»: no es cierto
+    // para el anotador vigente. La pantalla se repinta con lo del servidor y el freno pide el drive que falte.
+    const rechazados = r.rechazados.filter(x => !x.deOtroAnotador)
+    if (rechazados.length > 0) {
+      const hoyos = [...new Set(rechazados.map(x => x.drive.hoyo))].sort((a, b) => a - b)
       addToast({
         type: 'error',
         title: hoyos.length === 1 ? `No se guardó el drive del hoyo ${hoyos[0]}` : `No se guardaron los drives de los hoyos ${hoyos.join(', ')}`,

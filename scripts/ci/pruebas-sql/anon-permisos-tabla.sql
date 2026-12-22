@@ -63,4 +63,37 @@ DO $$ BEGIN
   RAISE NOTICE 'OK anon y authenticated: sin EXECUTE de restamp_round_metrics_target';
 END $$;
 
+-- Una policy permisiva SIN FILTRO (USING true o WITH CHECK true) que alcanza a anon (TO anon o TO public) solo
+-- puede ser de SELECT y estar en el catálogo o en una vista pública. Es la regla del canario de prod rls-public-read,
+-- que antes solo se veía después de migrar a prod (20261222120000: tournament_bracket_matches). Las dos listas son
+-- CATALOG_TABLES de ese canario y las claves de ANON_COLUMNS (src/__tests__/helpers/migration-sql.ts); el test
+-- canary-catalogo-anon-sincronizado las mantiene iguales.
+RESET ROLE;
+DO $$
+DECLARE
+  catalogo text[] := ARRAY[
+    'categories', 'cerebro_weights', 'course_holes', 'course_tees', 'courses', 'flights', 'golf_rules',
+    'external_priors_amateur_benchmarks', 'external_priors_course_norms', 'external_priors_handicap_dist'
+  ];
+  vistas text[] := ARRAY[
+    'hole_scores', 'players', 'rounds', 'tournament_groups', 'tournament_group_players', 'rondas_libres',
+    'ronda_libre_jugadores', 'ronda_equipos', 'ronda_equipo_jugadores'
+  ];
+  v text;
+BEGIN
+  SELECT string_agg(format('%s.%s (%s)', c.relname, p.polname, p.polcmd), ', ' ORDER BY c.relname, p.polname)
+    INTO v
+    FROM pg_policy p
+    JOIN pg_class c ON c.oid = p.polrelid
+   WHERE c.relnamespace = 'public'::regnamespace
+     AND p.polpermissive
+     AND (p.polroles @> ARRAY[0::oid] OR p.polroles @> ARRAY['anon'::regrole::oid])
+     AND (pg_get_expr(p.polqual, p.polrelid) = 'true' OR pg_get_expr(p.polwithcheck, p.polrelid) = 'true')
+     AND (p.polcmd <> 'r' OR NOT (c.relname = ANY (catalogo || vistas)));
+  IF v IS NOT NULL THEN
+    RAISE EXCEPTION 'FALLA: policies sin filtro que alcanzan a anon que no son de SELECT o están fuera del catálogo y de las vistas públicas: %', v;
+  END IF;
+  RAISE NOTICE 'OK las policies sin filtro que alcanzan a anon son de SELECT y solo en el catálogo y las vistas públicas';
+END $$;
+
 ROLLBACK;

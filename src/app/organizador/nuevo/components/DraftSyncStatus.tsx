@@ -14,26 +14,29 @@
 import { useState } from 'react'
 import type { SyncStatus } from '@/lib/draft/store'
 import { loginUrl } from '@/lib/auth/login-url'
+import type { EventoNuevo } from '../evento-nuevo'
+import { rutaDelBorrador } from '../evento-del-borrador'
 
 export function SyncChip({ status, pendingCount }: { status: SyncStatus; pendingCount: number }) {
+  // Texto en la línea de estado del encabezado, no una pastilla: el punto lleva el tono y la
+  // palabra queda en --text-2 (13 px), como el resto de la línea.
   const { label, tone } = chipFor(status, pendingCount)
-  const colors = TONES[tone]
   return (
-    <div style={{ ...chipStyle, background: colors.bg, color: colors.fg }} aria-live="polite">
-      <span style={{ ...chipDotStyle, background: colors.fg }} aria-hidden="true" />
+    <span style={chipStyle} aria-live="polite">
+      <span style={{ ...chipDotStyle, background: TONES[tone] }} aria-hidden="true" />
       {label}
-    </div>
+    </span>
   )
 }
 
 type Tone = 'ok' | 'wait' | 'neutral'
 
-const TONES: Record<Tone, { bg: string; fg: string }> = {
-  ok: { bg: 'var(--status-live-bg)', fg: 'var(--status-live-fg)' },
+const TONES: Record<Tone, string> = {
+  ok: 'var(--status-live-fg)',
   // Esperando algo (red, sesión, guardado en curso): ámbar, no es un error.
-  wait: { bg: 'var(--status-open-bg)', fg: 'var(--status-open-fg)' },
+  wait: 'var(--status-open-fg)',
   // Hay algo por corregir: el detalle rojo vive en la fila de abajo, no acá.
-  neutral: { bg: 'var(--bg)', fg: 'var(--text-secondary)' },
+  neutral: 'var(--text-3)',
 }
 
 function chipFor(status: SyncStatus, pendingCount: number): { label: string; tone: Tone } {
@@ -115,8 +118,9 @@ export function SyncProblemRow({ message, unsavedCount, onDiscard }: SyncProblem
   )
 }
 
-export function SessionExpiredRow({ draftId }: { draftId: string }) {
-  const next = `/organizador/nuevo?draft=${encodeURIComponent(draftId)}`
+export function SessionExpiredRow({ draftId, evento = null }: { draftId: string; evento?: EventoNuevo | null }) {
+  // Vuelve al mismo lugar, dentro del evento si estaba en uno.
+  const next = rutaDelBorrador(draftId, evento)
   return (
     <div style={{ ...rowStyle, background: 'var(--status-open-bg)', color: 'var(--status-open-fg)' }} role="alert">
       <span style={rowTextStyle}>
@@ -133,16 +137,15 @@ const chipStyle: React.CSSProperties = {
   display: 'inline-flex',
   alignItems: 'center',
   gap: 6,
-  padding: '4px 10px',
-  borderRadius: 999,
-  fontSize: 12,
-  fontWeight: 600,
+  fontSize: 13,
+  color: 'var(--text-2)',
 }
 
 const chipDotStyle: React.CSSProperties = {
-  width: 8,
-  height: 8,
-  borderRadius: 999,
+  width: 7,
+  height: 7,
+  borderRadius: '50%',
+  flexShrink: 0,
 }
 
 const rowStyle: React.CSSProperties = {

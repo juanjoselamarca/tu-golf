@@ -1,5 +1,6 @@
 // Solo `config` (que no importa nada del motor): sin ciclo core ↔ formats.
 import { NOMBRE_FORMATO_PERSONALIZADO, esFormatoPersonalizado } from '../formats/personalizado/config'
+import { NOMBRE_FORMATO_SKINS, esFormatoSkins } from '../formats/skins/clave'
 
 /**
  * Reglas universales de golf — types y utilidades base.
@@ -82,7 +83,7 @@ export const FORMAT_META: Record<FormatoJuego, {
   match_play: {
     category: 'head_to_head',
     label: 'Match Play',
-    description: 'Hoyo a hoyo — gana quien gane más hoyos',
+    description: 'Gana quien gane más hoyos',
     requiereEquipos: false,
     jugadoresPorEquipo: null,
     // Match Play se juega gross y neto. Neto es más común en Chile pero
@@ -121,6 +122,19 @@ export function nombreDelModo(modo: ModoJuego): string {
 }
 
 /**
+ * El modo que se nombra junto a un formato de torneo (cabecera del torneo, tarjeta del evento y `formatLabel`), o
+ * null si no se dice. Match Play se juega gross (libre) o neto (Pro): el neto se dice, el gross queda como «Match
+ * Play», igual que `etiquetaDeModalidad`. Antes ambos decían «Match Play» y el Ryder neto del LB Open no se
+ * distinguía (02-dic). Stableford SÍ lleva el modo acá: en la cabecera, «Stableford Gross» y «Stableford Neto» no
+ * pueden verse iguales (incidente Los Leones, 04-oct); el que lo omite es `formatLabel`, por su cuenta. Timba y
+ * Skins tampoco pasan por acá en `formatLabel` (su gross no se dice); en la cabecera siguen diciendo «Gross».
+ */
+export function sufijoDeModalidad(formato: string, modo?: ModoJuego | string | null): string | null {
+  if (formato === 'match_play') return modo === 'neto' ? nombreDelModo('neto') : null
+  return modo === 'neto' || modo === 'gross' ? nombreDelModo(modo) : null
+}
+
+/**
  * Display label de un formato de juego (con modo opcional).
  * Ej: formatLabel('stroke_play', 'neto') → 'Stroke Play Neto'
  * Usado en share cards, en-vivo y headers de torneo para que el espectador
@@ -129,13 +143,22 @@ export function nombreDelModo(modo: ModoJuego): string {
 export function formatLabel(formato: FormatoJuego | string, modo?: ModoJuego | string | null): string {
   // Timba libre no es un formato de FORMAT_META: sin esto caía en "Stroke Play" en encabezados y tarjetas.
   if (esFormatoPersonalizado(formato)) return modo === 'neto' ? `${NOMBRE_FORMATO_PERSONALIZADO} ${nombreDelModo(modo)}` : NOMBRE_FORMATO_PERSONALIZADO
+  // Skins tampoco: el scorer y la ronda decían «Stroke Play» (capturas del PR #888).
+  if (esFormatoSkins(formato)) return modo === 'neto' ? `${NOMBRE_FORMATO_SKINS} ${nombreDelModo(modo)}` : NOMBRE_FORMATO_SKINS
   const meta = FORMAT_META[formato as FormatoJuego]
   const base = meta?.label ?? 'Stroke Play'
-  // Stableford + Match Play son SIEMPRE neto en Golfers+ (cultura Chile / R&A)
-  // → no tiene sentido mostrar el sufijo "Neto" porque es redundante
-  if (formato === 'stableford' || formato === 'match_play') return base
-  if (modo === 'neto' || modo === 'gross') return `${base} ${nombreDelModo(modo)}`
-  return base
+  // Stableford no lleva sufijo en esta etiqueta, ni en gross ni en neto (pendiente: igualarlo a match play).
+  if (formato === 'stableford') return base
+  const sufijo = sufijoDeModalidad(formato, modo)
+  return sufijo ? `${base} ${sufijo}` : base
+}
+
+/**
+ * El formato que se nombra junto a una ronda del historial (el chip de la tarjeta, la nota bajo el gross en la lista de Mi Golf):
+ * `formatLabel`, salvo stroke play o sin formato, que es lo de siempre y no se dice (null).
+ */
+export function formatoQueSeNombra(formato: string | null | undefined, modo?: string | null): string | null {
+  return formato && formato !== 'stroke_play' ? formatLabel(formato, modo) : null
 }
 
 /** Label textual de un resultado vs par */

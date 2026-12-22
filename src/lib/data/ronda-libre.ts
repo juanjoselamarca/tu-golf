@@ -10,47 +10,41 @@
 import { handicapOcultoSinSesion, indiceVieneDelPerfil, type FilaIndice } from '@/golf/ronda-libre/permisos'
 import { parTotalEstandar } from '@/golf/core/round-score'
 import { resolverCourseHandicap, resolverHandicapDisplayDeRonda, resolverCourseData, type CourseData } from '@/golf/core/course-handicap'
+import { fetchHoyosDelHcpVisiblePorTarjeta, hoyosDelHcpVisibleDe } from '@/lib/data/tournaments/hcp-visible-de-las-tarjetas'
 import { hcpPctDeRonda, resolverHandicapDeJuego } from '@/golf/core/playing-handicap'
 import { normalizeStrokeIndexMap } from '@/golf/core/stroke-index'
 import { hoyosDeLaVuelta } from '@/golf/courses/vueltas'
 import { hoyosJugadosDeLaRonda } from '@/golf/core/hoyos-jugados'
-import { fetchHoyosDeLaRonda } from './course-holes'
+import { fetchHoyosDeLaRondaLibre } from './course-holes'
 import type { CourseHole, RondaLibre } from '@/types/ronda'
 import { conJugadoresOrdenados } from '@/lib/ronda/orden-jugadores'
 import type { Equipo, LoadRondaResult } from '@/app/ronda-libre/[codigo]/types'
 import { isTeamFormat } from '@/golf/formats'
+import { rondaConFormaDeCopa } from '@/golf/leaderboard/neto-en-vivo'
+import { tarjetaPublicaNetoCompleto } from '@/golf/ronda-libre/permisos'
+import { fetchTorneoParaNetoDeLaRonda } from './tournaments/tarjetas-que-anoto'
+import { esFormatoSkins } from '@/golf/formats/skins/clave'
 import { jugadoresDeDrive, leerDrives } from '@/golf/formats/drives-scramble'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { captureError } from '@/lib/error-tracking'
+import { LecturaFallidaError } from '@/lib/red/lectura-fallida'
+import type { HoyosDelHcpVisible } from '@/lib/data/tournaments/hcp-visible-de-las-tarjetas'
+import { esFilaInexistente } from '@/lib/red/codigos-postgrest'
 import { teeDelJugador } from '@/golf/ronda-libre/tee-del-jugador'
 import type { LeerIndicesDePerfil } from './indices-de-perfil-lectura'
+import { leerHandicapOrigen } from '@/golf/ronda-libre/equipos-de-club'
+import { leerConColumnaOpcional } from '@/lib/data/pg-errors'
 
 /**
- * Equipos de una ronda libre (ronda_equipos + sus jugadores en orden). Fuente
+ * Equipos de rondas libres (ronda_equipos + sus jugadores en orden). Fuente
  * única: la vista en vivo, el push a seguidores y cualquier board de equipos
  * leen de acá — nunca una segunda query a ronda_equipos.
- */
-export async function fetchRondaEquipos(
-  supabase: Pick<SupabaseClient, 'from'>,
-  rondaId: string,
-): Promise<Equipo[]> {
-  // Para quien no puede frenar por esto (push, lectura de la ronda): un error de lectura
-  // equivale a "sin equipos" (el scorer y el feed /en-vivo lo propagan: ver fetchEquiposDeRondas).
-  // Ahora al menos queda registrado.
-  try {
-    return (await fetchEquiposDeRondas(supabase, [rondaId])).get(rondaId) ?? []
-  } catch (err) {
-    void captureError(err, { context: 'data.fetchRondaEquipos', level: 'warning', meta: { rondaId } })
-    return []
-  }
-}
-
-/**
- * Equipos de VARIAS rondas en una sola query (el feed /en-vivo lista hasta 50 y
- * en un día de torneo varias son scramble: sin esto, N+1 en un endpoint público).
+ * Varias rondas van en una sola query (el feed /en-vivo lista hasta 50 y en un
+ * día de torneo varias son scramble: sin esto, N+1 en un endpoint público).
  * Devuelve ronda_id → equipos en orden de creación; una ronda sin equipos no
  * aparece en el mapa. Un error de PostgREST se LANZA: un mapa vacío por error
- * publicaría todos los scramble del feed como "Thru 0" sin que nadie se entere.
+ * publicaría todos los scramble del feed como "Thru 0", y un resultado final
+ * sin puntajes a los seguidores, sin que nadie se entere.
  */
 export async function fetchEquiposDeRondas(
   supabase: Pick<SupabaseClient, 'from'>,
@@ -60,7 +54,7 @@ export async function fetchEquiposDeRondas(
 }
 
 /** Equipo leído con quién lo anota (null = nadie lo reclamó). */
-export type EquipoConAnotadorLeido = Equipo & { anotador_user_id: string | null; anotador_nombre: string | null }
+export type EquipoConAnotadorLeido = Equipo & { anotador_user_id: string | null; anotador_nombre: string | null; terminado_at: string | null }
 
 /**
  * Los equipos de UNA ronda con quién anota cada uno (`anotador_user_id`, `anotador_nombre`): el scorer de grupo
@@ -86,7 +80,7 @@ async function leerEquiposDeRondas(
   // `id` desempata equipos insertados en el mismo instante (un solo INSERT comparte
   // now()): sin eso el "1." de dos equipos en cero podía alternar entre requests.
   // `string` y no el literal: con la plantilla, supabase-js no logra tipar la fila; la forma la fija el mapeo de abajo.
-  const columnas: string = conAnotador ? `${COLUMNAS_EQUIPO}, anotador_user_id, anotador_nombre` : COLUMNAS_EQUIPO
+  const columnas: string = conAnotador ? `${COLUMNAS_EQUIPO}, anotador_user_id, anotador_nombre, terminado_at` : COLUMNAS_EQUIPO
   const { data: eqData, error } = await supabase
     .from('ronda_equipos')
     .select(columnas)
@@ -105,7 +99,7 @@ async function leerEquiposDeRondas(
       nombre: e.nombre as string,
       handicap_equipo: e.handicap_equipo as number | null,
       handicap_equipo_juego: (e.handicap_equipo_juego as number | null) ?? null,
-      handicap_origen: e.handicap_origen === 'club' ? 'club' : 'calculado',
+      handicap_origen: leerHandicapOrigen(e.handicap_origen),
       scores: (e.scores as Record<string, number>) || {},
       jugadorIds: ((e.ronda_equipo_jugadores || []) as Array<{ jugador_id: string; orden: number }>)
         .sort((a, b) => (a.orden ?? 0) - (b.orden ?? 0))
@@ -114,6 +108,7 @@ async function leerEquiposDeRondas(
       ...(conAnotador ? {
         anotador_user_id: (e.anotador_user_id as string | null | undefined) ?? null,
         anotador_nombre: (e.anotador_nombre as string | null | undefined) ?? null,
+        terminado_at: (e.terminado_at as string | null | undefined) ?? null,
       } : {}),
     })
     porRonda.set(rondaId, lista)
@@ -121,7 +116,9 @@ async function leerEquiposDeRondas(
   return porRonda
 }
 
-type RondaParaHandicap = Pick<RondaLibre, 'course_id' | 'tees' | 'holes' | 'recorridos' | 'hcp_pct'> & {
+/** `hoyo_inicio` va en el Pick a propósito: una ronda de 9 por el 10 se mide con los ratings y el par de la
+ *  vuelta, así que todo select que alimente esto tiene que traerlo. */
+type RondaParaHandicap = Pick<RondaLibre, 'course_id' | 'tees' | 'holes' | 'recorridos' | 'hcp_pct' | 'hoyo_inicio'> & {
   ronda_libre_jugadores: Array<FilaIndice & { id: string; tees?: string | null }>
 }
 
@@ -156,12 +153,17 @@ type RondaParaHandicap = Pick<RondaLibre, 'course_id' | 'tees' | 'holes' | 'reco
  *    torneo con cuenta). Su número está en la fila, pero su course handicap no puede viajar en
  *    la respuesta pública: de él se deduce el índice.
  * Un jugador cuyo índice no se pudo leer NUNCA sale con índice silencioso: queda en `sinIndice`.
+ *
+ * `indiceDeInscripcionPublico` (solo con `leerIndices = null`): la tarjeta de una copa publica su neto completo
+ * (`tarjetaPublicaNetoCompleto`). Ahí el inscrito juega con el índice de su inscripción, que está en la fila: se usa
+ * para lo que PUNTÚA. El índice no sale de acá; `datosRondaLibrePublicos` decide qué viaja (lo que puntúa, no el índice).
  */
 export async function courseHandicapsDeRonda(
   supabase: SupabaseClient,
   ronda: RondaParaHandicap,
   parDeLaCancha: number,
   leerIndices: LeerIndicesDePerfil | null,
+  { indiceDeInscripcionPublico = false, lanzarSiFalla = false }: { indiceDeInscripcionPublico?: boolean; lanzarSiFalla?: boolean } = {},
 ): Promise<{
   /** Handicap que PUNTÚA (con el % de la ronda). */
   courseHcpMap: Record<string, number>
@@ -184,7 +186,12 @@ export async function courseHandicapsDeRonda(
   // queries; en serie alargaban la carga en frío del scorer).
   const tees = Array.from(new Set(ronda.ronda_libre_jugadores.map(j => teeDelJugador(j, ronda))))
   const datos = await Promise.all(tees.map(tee => ronda.course_id
-    ? resolverCourseData(supabase, ronda.course_id, tee, ronda.holes, parDeLaCancha, (ronda.recorridos as string[] | null) ?? null)
+    ? resolverCourseData(supabase, ronda.course_id, tee, ronda.holes, parDeLaCancha, (ronda.recorridos as string[] | null) ?? null, {
+      hoyoInicio: ronda.hoyo_inicio,
+      // Respuesta pública de una copa (CDN): sin los ratings el HCP caería a índice/2 y ese neto quedaría cacheado.
+      // Ahí falla cerrado (503 no-store; el visor conserva lo último bueno). El scorer sigue degradando.
+      lanzarSiFalla,
+    })
     : Promise.resolve(null)))
   const courseDataByTee: Record<string, CourseData | null> = Object.fromEntries(tees.map((t, i) => [t, datos[i]]))
 
@@ -194,7 +201,8 @@ export async function courseHandicapsDeRonda(
   const indexByJugador: Record<string, number> = {}
   const sinIndice = new Set<string>()
   for (const j of ronda.ronda_libre_jugadores) {
-    const declarado = leerIndices === null && handicapOcultoSinSesion(j)
+    const ocultoSinSesion = handicapOcultoSinSesion(j) && !(indiceDeInscripcionPublico && j.handicap_de_inscripcion)
+    const declarado = leerIndices === null && ocultoSinSesion
       ? undefined
       : indiceVieneDelPerfil(j) ? indexByUserId.get(j.user_id as string) : (j.handicap ?? undefined)
     if (declarado == null) sinIndice.add(j.id)
@@ -207,7 +215,7 @@ export async function courseHandicapsDeRonda(
   return { courseHcpMap, courseHcpCompletoMap, indexByJugador, sinIndice, courseDataByTee }
 }
 
-/** Hoyo de catálogo tal como lo devuelve `fetchHoyosDeLaRonda` (lo que usa la vista en vivo). */
+/** Hoyo de catálogo tal como lo devuelve `fetchHoyosDeLaRondaLibre` (lo que usa la vista en vivo). */
 export interface HoyoDeCatalogoEnVivo {
   numero: number
   par: number
@@ -258,7 +266,40 @@ export function parYSiDeLaRonda(
   return { parMap, siMap, parTotal }
 }
 
-/** Columnas de la ronda que viajan a la vista en vivo (las mismas que leía el navegador). */
+/**
+ * Tarjetas cuyo torneo no se pudo leer para el neto en vivo y ya se avisaron (`cargarRondaLibreEnVivo`). Una lectura
+ * buena saca la tarjeta, así que si el permiso vuelve a caer se avisa de nuevo.
+ */
+const torneosParaNetoSinLeerAvisados = new Set<string>()
+
+/**
+ * Tarjetas cuya escala del HCP visible falló de forma permanente y ya se avisaron (`cargarRondaLibreEnVivo`). Igual que
+ * el torneo para el neto: una lectura buena saca la tarjeta y, si vuelve a caer, se avisa de nuevo.
+ */
+const escalasSinLeerAvisadas = new Set<string>()
+
+/**
+ * Copas cuyo neto público no se pudo armar por una falla permanente (cancha sin hoyos, permiso caído en hoyos o
+ * ratings) y que ya se avisaron (`cargarRondaLibreEnVivo`). Una lectura buena saca la tarjeta.
+ */
+const netosPublicosSinLeerAvisados = new Set<string>()
+
+/**
+ * Rondas cuya carga en vivo falló y ya se avisó. Cada visor relee cada 10 s: una caída avisa una vez por ronda e
+ * instancia, no en cada poll. Una carga buena la saca.
+ */
+const cargasEnVivoFallidasAvisadas = new Set<string>()
+
+/** ¿Una lectura que falló por la consulta o los permisos (no por la red)? Reintentar no la arregla. */
+function esFallaPermanente(e: unknown): e is LecturaFallidaError {
+  return e instanceof LecturaFallidaError && !e.deSenal
+}
+
+/**
+ * Columnas de la ronda que viajan a la vista en vivo (las mismas que leía el navegador). Las usan TODOS los formatos:
+ * una columna propia de un juego (la X del Skins, `fuera_del_hoyo`) no entra acá, se lee aparte solo en ese juego
+ * (`conLaXDelSkins`). Si llegara a prod sin la columna o sin su grant, `/live` caería en todas las rondas.
+ */
 export const COLUMNAS_RONDA_EN_VIVO =
   'id, codigo, course_name, course_id, tees, holes, hoyo_inicio, fecha, estado, modo_juego, formato_juego, admin_mode, admin_user_id, creador_id, recorridos, hcp_pct, drives_minimo, ronda_libre_jugadores(id, nombre, user_id, scores, handicap, handicap_de_inscripcion, tees)'
 
@@ -277,49 +318,139 @@ export const COLUMNAS_RONDA_EN_VIVO =
  * Devuelve un discriminated union que distingue 404 real de error transitorio,
  * para que la UI conserve la data previa ante caídas (CERO FALLOS).
  */
+/**
+ * Skins: la X de cada tarjeta (`fuera_del_hoyo`), leída aparte de `COLUMNAS_RONDA_EN_VIVO` y solo en un Skins. Solo
+ * alimenta la firma de refresco de la tabla (`useTimbaDeLaRonda`): si la lectura falla, la ronda sigue sin la X (la
+ * tabla la trae igual en su próximo refresco) y se reporta; un dato propio del Skins no tumba la vista en vivo.
+ * Nunca rechaza: tanto el `error` de PostgREST como una promesa rechazada (red cortada, fetch abortado) caen aquí.
+ */
+async function conLaXDelSkins(supabase: SupabaseClient, ronda: RondaLibre): Promise<RondaLibre> {
+  if (!esFormatoSkins(ronda.formato_juego)) return ronda
+  const reportar = (e: unknown) => {
+    void captureError(e, { context: 'data.cargarRondaLibreEnVivo.fueraDelHoyo', level: 'warning', meta: { codigo: ronda.codigo } })
+  }
+  let data: unknown
+  try {
+    const r = await supabase.from('ronda_libre_jugadores').select('id, fuera_del_hoyo').eq('ronda_id', ronda.id)
+    if (r.error) { reportar(r.error); return ronda }
+    data = r.data
+  } catch (e) {
+    reportar(e)
+    return ronda
+  }
+  if (!Array.isArray(data)) { reportar(new Error('sin filas')); return ronda }
+  const fuera = new Map((data as { id: string; fuera_del_hoyo: unknown }[]).map(j => [j.id, j.fuera_del_hoyo]))
+  return { ...ronda, ronda_libre_jugadores: ronda.ronda_libre_jugadores.map(j => ({ ...j, fuera_del_hoyo: fuera.get(j.id) ?? null })) }
+}
+
 export async function cargarRondaLibreEnVivo(
   supabase: SupabaseClient,
   codigo: string,
   leerIndices: LeerIndicesDePerfil | null,
 ): Promise<LoadRondaResult> {
   try {
-    const { data, error } = await supabase
-      .from('rondas_libres')
-      .select(COLUMNAS_RONDA_EN_VIVO)
-      .eq('codigo', codigo)
-      .single()
+    // Con la tabla de puntos de la tarjeta (`tablaStablefordDeLaRonda`); sin la columna en la base, la oficial.
+    const { data, error } = await leerConColumnaOpcional(
+      (cols) => supabase.from('rondas_libres').select(cols).eq('codigo', codigo).single(),
+      COLUMNAS_RONDA_EN_VIVO,
+      'stableford_points',
+    )
 
     if (!data) {
-      // 404 real → not_found. Errores transitorios (red/statement timeout) → reintentar.
-      if (error?.code === 'PGRST116' || (!error && !data)) {
+      // 404 real → not_found. El resto (transitorio según `esCodigoTransitorio`, red sin `code`, o un código
+      // permanente) → reintentar: la vista en vivo nunca dice «no existe» si PostgREST no lo confirmó.
+      if (esFilaInexistente(error?.code) || (!error && !data)) {
         return { status: 'not_found' }
       }
       return { status: 'transient' }
     }
 
     // Orden estable de los jugadores: el embebido llega en orden físico, que cambia con cada guardado.
-    const ronda = conJugadoresOrdenados(data as unknown as RondaLibre)
+    const base = conJugadoresOrdenados(data as unknown as RondaLibre)
+    // Respuesta pública de la tarjeta de una copa: publica su neto completo y queda en el CDN, así que cada lectura que
+    // lo arma falla CERRADO (hoyos, ratings): un dato degradado daría otro neto cacheado ~40 s (Fable #1037 P1-2).
+    let netoPublico = leerIndices === null && tarjetaPublicaNetoCompleto(base)
+    // Si lo que arma ese neto falla de forma PERMANENTE (cancha sin hoyos, permiso caído), un 503 dejaría la vista
+    // muerta en cada poll: se publica como cualquier ronda neto sin sesión (solo bruto), fuera del CDN, y se avisa una
+    // vez por tarjeta (Fable #1037 v2, el mismo patrón que la escala). Solo un error de señal da 503.
+    let netoPublicoSinLeer = false
+    const publicarBruto = (motivo: unknown) => {
+      netoPublico = false
+      netoPublicoSinLeer = true
+      if (!netosPublicosSinLeerAvisados.has(base.id)) {
+        netosPublicosSinLeerAvisados.add(base.id)
+        void captureError(motivo, { context: 'data.cargarRondaLibreEnVivo.netoPublico', level: 'error', meta: { codigo } })
+      }
+    }
 
     // Par / stroke-index por hoyo (solo si la ronda está ligada a una cancha).
     // Fuente única de hoyos: ya viene ordenada por la selección de recorridos y
     // renumerada (en los complejos de 27 hoyos el par cuelga de los recorridos hijos).
-    const catalogo = ronda.course_id
-      ? ((await fetchHoyosDeLaRonda(
-          supabase,
-          ronda.course_id,
-          ronda.recorridos as string[] | null,
-          'numero, par, stroke_index, recorrido',
-        )) as unknown as CourseHole[])
-      : []
+    // La X del Skins no depende de los hoyos: se lee en paralelo (y nunca rechaza, ver `conLaXDelSkins`).
+    const [ronda, catalogo] = await Promise.all([
+      conLaXDelSkins(supabase, base),
+      fetchHoyosDeLaRondaLibre(
+        supabase,
+        {
+          id: base.id,
+          course_id: base.course_id,
+          recorridos: base.recorridos as string[] | null,
+          formato_juego: base.formato_juego,
+          modo_juego: base.modo_juego,
+        },
+        'numero, par, stroke_index, recorrido',
+        { lanzarSiFalla: netoPublico },
+      ).catch((e: unknown) => {
+        if (!netoPublico || !esFallaPermanente(e)) throw e
+        publicarBruto(e)
+        return []
+      }) as unknown as Promise<CourseHole[]>,
+    ])
+    // Sin hoyos con cancha no hay SI: el match se repartiría los golpes al azar. En la copa pública, solo bruto.
+    if (netoPublico && base.course_id && catalogo.length === 0) {
+      publicarBruto(new Error('copa pública sin los hoyos de su cancha'))
+    }
     const { parMap, siMap, parTotal: finalParTotal } = parYSiDeLaRonda(catalogo, ronda.holes, ronda.hoyo_inicio)
 
     // Course handicap de SCORING por jugador: fuente única `courseHandicapsDeRonda`
     // (la usa también el GWI server-side, con el lector de servicio).
-    const { courseHcpMap, courseHcpCompletoMap, indexByJugador, sinIndice, courseDataByTee } =
-      await courseHandicapsDeRonda(supabase, ronda, finalParTotal, leerIndices)
+    // En paralelo, la escala del HCP visible (copa de 9 hoyos: el de los 9 que se juegan; si no, 18). Mismo predicado
+    // que el scorer y el board (`fetchHoyosDelHcpVisiblePorTarjeta`, Fable #1031 3ª vuelta): consulta solo las rondas
+    // de 9 hoyos, sin filtrar por la marca de inscripción (una tarjeta sin `handicap_de_inscripcion` igual es del torneo).
+    // Si la lectura falla por señal, lanza → 503 no-store y el visor conserva lo último bueno (Fable #1031 P1-B). Si
+    // falla de forma permanente (permisos), un 503 dejaría la vista muerta en cada poll: sigue con la de 18, avisa una
+    // vez por tarjeta y la respuesta no queda en el CDN (`escalaDelHcpSinLeer`), igual que el torneo para el neto.
+    let escalaDelHcpSinLeer = false
+    // Respuesta pública de la tarjeta de una copa: su neto se publica completo (`tarjetaPublicaNetoCompleto`).
+    const leerCourseHandicaps = () => courseHandicapsDeRonda(supabase, ronda, finalParTotal, leerIndices, {
+      indiceDeInscripcionPublico: netoPublico,
+      lanzarSiFalla: netoPublico,
+    })
+    const [{ courseHcpMap, courseHcpCompletoMap, indexByJugador, sinIndice, courseDataByTee }, escalas] = await Promise.all([
+      leerCourseHandicaps().catch((e: unknown) => {
+        // Ratings de la copa pública sin leer por una falla permanente: solo bruto, con el criterio de una ronda neto.
+        if (!netoPublico || !esFallaPermanente(e)) throw e
+        publicarBruto(e)
+        return leerCourseHandicaps()
+      }),
+      fetchHoyosDelHcpVisiblePorTarjeta(supabase, [ronda], { lanzarSiFalla: true }).then((m) => {
+        escalasSinLeerAvisadas.delete(ronda.id)
+        return m
+      }).catch((e: unknown) => {
+        if (!(e instanceof LecturaFallidaError) || e.deSenal) throw e
+        escalaDelHcpSinLeer = true
+        if (!escalasSinLeerAvisadas.has(ronda.id)) {
+          escalasSinLeerAvisadas.add(ronda.id)
+          void captureError(e, { context: 'data.cargarRondaLibreEnVivo.escala', level: 'error', meta: { codigo } })
+        }
+        return new Map<string, HoyosDelHcpVisible>()
+      }),
+    ])
+    const hoyosDelHcpVisible = hoyosDelHcpVisibleDe(escalas, ronda.id)
 
     // Display (columna HCP): el COMPLETO de 18h, para que una ronda de 9h no muestre
     // la mitad y pierda significado (un concepto, una fuente — `course-handicap.ts`).
+    // En una copa de 9 hoyos, el de los 9 que se juegan (`hoyosDelHcpVisible`).
     const courseDataFullByTee = new Map<string, CourseData | null>()
     const displayHcpMap: Record<string, number> = {}
     for (const j of ronda.ronda_libre_jugadores) {
@@ -342,6 +473,7 @@ export async function cargarRondaLibreEnVivo(
           tee: playerTee,
           finalParTotal,
           tieneRecorridos: !!(ronda.recorridos as string[] | null)?.length,
+          hoyosDelHcpVisible,
         },
         courseDataFullByTee,
       )
@@ -350,16 +482,44 @@ export async function cargarRondaLibreEnVivo(
     // Equipos (solo modalidades por equipo). La lectura que LANZA: un error no puede pasar por "sin equipos"
     // (con [] una ronda de equipos de club se publicaba solo bruto, 200 cacheable en el CDN; revisión PR B 25-nov).
     // El catch devuelve 'error' → 503 no-store y el cliente conserva lo que tenía.
-    const equipos: Equipo[] = isTeamFormat(ronda.formato_juego)
-      ? (await fetchEquiposDeRondas(supabase, [ronda.id])).get(ronda.id) ?? []
-      : []
+    // Torneo de la tarjeta: con él la tabla de la ronda muestra el neto en vivo de la copa (`netoEnVivoDeLaTarjeta`), el
+    // mismo de la tabla del torneo. Se pregunta a la base en toda ronda con la forma de una copa de 9, lleve o no la
+    // marca de inscripción (`permisos.ts`, «Tarjeta de torneo»: leer el torneo no se prefiltra; el scorer y el board
+    // tampoco lo hacen). Una ronda libre suelta no tiene grupo: `null`. Si la lectura
+    // falla: `undefined` («no se pudo leer», como un `parMap` vacío): la ruta omite la clave y no deja la respuesta en el
+    // CDN, y el visor conserva el último torneo bueno. Nunca un 503 por esto.
+    const formaDeCopa = rondaConFormaDeCopa({ hoyos: ronda.holes, formato: ronda.formato_juego, modo: ronda.modo_juego })
+    const [equiposPorRonda, torneo] = await Promise.all([
+      isTeamFormat(ronda.formato_juego) ? fetchEquiposDeRondas(supabase, [ronda.id]) : null,
+      formaDeCopa
+        ? fetchTorneoParaNetoDeLaRonda(supabase, ronda.id).then((t) => {
+          // Lectura buena: la tarjeta vuelve a quedar armada para avisar si el permiso cae otra vez.
+          torneosParaNetoSinLeerAvisados.delete(ronda.id)
+          return t
+        }).catch((err): undefined => {
+          // Una vez por tarjeta e instancia: cada visor la relee cada 10 s y un permiso caído no debe avisar en cada una.
+          if (!torneosParaNetoSinLeerAvisados.has(ronda.id)) {
+            torneosParaNetoSinLeerAvisados.add(ronda.id)
+            void captureError(err, { context: 'data.cargarRondaLibreEnVivo.torneo', level: 'error', meta: { codigo } })
+          }
+          return undefined
+        })
+        : null,
+    ])
+    const equipos: Equipo[] = equiposPorRonda?.get(ronda.id) ?? []
 
+    // Lectura buena: las tarjetas vuelven a quedar armadas para avisar si algo cae otra vez.
+    if (netoPublico) netosPublicosSinLeerAvisados.delete(base.id)
+    cargasEnVivoFallidasAvisadas.delete(codigo)
     return {
       status: 'ok', ronda, parMap, siMap, courseHcpMap, courseHcpCompletoMap, displayHcpMap,
-      sinIndice: [...sinIndice], equipos,
+      sinIndice: [...sinIndice], equipos, torneo, escalaDelHcpSinLeer, netoPublicoSinLeer,
     }
   } catch (err) {
-    void captureError(err, { context: 'data.cargarRondaLibreEnVivo', level: 'warning', meta: { codigo } })
+    if (!cargasEnVivoFallidasAvisadas.has(codigo)) {
+      cargasEnVivoFallidasAvisadas.add(codigo)
+      void captureError(err, { context: 'data.cargarRondaLibreEnVivo', level: 'warning', meta: { codigo } })
+    }
     return { status: 'error' }
   }
 }

@@ -43,10 +43,10 @@ import { armarTarjetaHistorica, completarHoyosSinMarcarConPar, hoyosSinMarcar } 
 import { hoyosSinTerminarDeJugador, matchDeLaRonda } from '@/golf/ronda-libre/match-de-la-ronda'
 import { saveScores as lsSave, limpiarCopiaLocalDeRonda } from '@/lib/ronda/score-storage'
 import { captureError } from '@/lib/error-tracking'
-import { descartarRondaLibre, esRechazoDelCierre, RONDA_ERRCODE } from '@/lib/data/ronda-libre-cierre'
+import { descartarRondaLibre, esCierreQueNoCerroLaTarjeta, esRechazoDeTarjetaAjena, esRechazoDelCierre, RONDA_ERRCODE } from '@/lib/data/ronda-libre-cierre'
 import { marcarRespaldosDeRondaCerrada } from '@/lib/ronda/respaldo-local'
 import { confirmarRondaBorrada } from '@/lib/data/ronda-libre-estado'
-import { AVISO_FINALIZAR_SIN_SERVIDOR, AVISO_FINALIZAR_MATCH_SIN_SESION, AVISO_RONDA_NO_EXISTE, AVISO_YA_NO_ESTAS_EN_LA_RONDA, AVISO_RONDA_YA_FINALIZADA } from '@/components/ronda/finalizar-copy'
+import { AVISO_FINALIZAR_SIN_SERVIDOR, AVISO_FINALIZAR_MATCH_SIN_SESION, AVISO_RONDA_NO_EXISTE, AVISO_YA_NO_ESTAS_EN_LA_RONDA, AVISO_RONDA_YA_FINALIZADA, AVISO_FINALIZAR_OTRO_ANOTADOR, AVISO_FINALIZAR_SIN_SESION } from '@/components/ronda/finalizar-copy'
 import { MS_ANTES_DE_ARMAR } from '@/components/ronda/HojaDelScorer'
 import type { ResultadoGuardado } from './useScoreSave'
 import type { HoleData, RondaLibre } from '@/types/ronda'
@@ -100,6 +100,11 @@ export interface UseFinalizeRondaResult {
   /** La tarjeta ya está en el historial o la ronda cerró: «Descartar ronda» no se ofrece más. */
   descarteCerrado: boolean
   roundDone: boolean
+  /**
+   * La ronda quedó CERRADA con este Finalizar (la cerró él o ya estaba cerrada). `roundDone` no lo dice: también se
+   * prende sin hoyos jugados o con el rival todavía jugando. Solo con el cierre confirmado se va a la copa (LB-I).
+   */
+  cierreConfirmado: boolean
   setRoundDone: React.Dispatch<React.SetStateAction<boolean>>
   finalScore: { gross: number; totalPar: number }
 }
@@ -112,6 +117,7 @@ export function useFinalizeRonda(opts: UseFinalizeRondaOptions): UseFinalizeRond
   } = opts
 
   const [roundDone, setRoundDone] = useState(false)
+  const [cierreConfirmado, setCierreConfirmado] = useState(false)
   const [finalScore, setFinalScore] = useState({ gross: 0, totalPar: 0 })
   const [confirmFinalize, setConfirmFinalize] = useState(false)
   const [confirmDiscard, setConfirmDiscard] = useState(false)
@@ -358,6 +364,9 @@ export function useFinalizeRonda(opts: UseFinalizeRondaOptions): UseFinalizeRond
         historialFallo = true
         throw new Error('historial-no-guardado')
       }
+      // Tarjeta de un torneo que no afecta estadísticas: no entró al historial, a propósito. La ronda se cierra igual,
+      // sin aviso de índice ni coach (nada cambió); sale del try sin marcar `historialFallo`.
+      if (guardado.status === 'no_cuenta') throw new Error('historial-no-cuenta')
       // Ya estaba guardada (reintento, u otro dispositivo): queda la primera. Se
       // registra para poder auditar si difieren.
       if (guardado.status === 'duplicada') {
@@ -409,6 +418,7 @@ export function useFinalizeRonda(opts: UseFinalizeRondaOptions): UseFinalizeRond
       // Otro jugador ya finalizo — no duplicar
       marcarRespaldosDeRondaCerrada(codigo)
       setDescarteCerrado(true)
+      setCierreConfirmado(true)
       setRoundDone(true)
     } else {
       // Completa = todos los hoyos de la ronda anotados, salvo los que el match no exige.
@@ -424,6 +434,13 @@ export function useFinalizeRonda(opts: UseFinalizeRondaOptions): UseFinalizeRond
         const { error: finErr } = await finalizarRondaLibre(supabase, codigo, { jugadorId: activeJugadorId ?? undefined })
         // Sin una respuesta firme (sin red, plazo vencido, 5xx) no sabemos si cerró: no se
         // pasa a "terminada" en falso. Reintentar es seguro: devuelve P0002 si ya había cerrado.
+        // Tarjeta de torneo que anota otro, o sin sesión: la ronda sigue en curso; no hay modal final ni error reportado.
+        if (esCierreQueNoCerroLaTarjeta(finErr)) {
+          addToast(esRechazoDeTarjetaAjena(finErr)
+            ? { ...AVISO_FINALIZAR_OTRO_ANOTADOR, type: 'info', duration: 7000 }
+            : { ...AVISO_FINALIZAR_SIN_SESION, type: 'error', duration: 8000 })
+          return
+        }
         if (finErr && !esRechazoDelCierre(finErr)) {
           void captureError(finErr, { context: 'finalize-ronda.finalizar_ronda_libre', level: 'warning', meta: { codigo } })
           addToast({ ...AVISO_FINALIZAR_SIN_SERVIDOR, type: 'error', duration: 7000 })
@@ -431,7 +448,7 @@ export function useFinalizeRonda(opts: UseFinalizeRondaOptions): UseFinalizeRond
         }
         if (finErr) void captureError(finErr, { context: 'finalize-ronda.finalizar_ronda_libre', meta: { codigo } })
         // Cerrada (por este cierre o por otro, P0002): lo que no subió sale del banner y se guarda.
-        if (!finErr || finErr.code === RONDA_ERRCODE.FINALIZED) { marcarRespaldosDeRondaCerrada(codigo); setDescarteCerrado(true) }
+        if (!finErr || finErr.code === RONDA_ERRCODE.FINALIZED) { marcarRespaldosDeRondaCerrada(codigo); setDescarteCerrado(true); setCierreConfirmado(true) }
       }
     }
 
@@ -455,6 +472,7 @@ export function useFinalizeRonda(opts: UseFinalizeRondaOptions): UseFinalizeRond
     discarding,
     descarteCerrado,
     roundDone,
+    cierreConfirmado,
     setRoundDone,
     finalScore,
   }

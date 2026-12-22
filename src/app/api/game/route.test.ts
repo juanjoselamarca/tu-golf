@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { NextRequest, NextResponse } from 'next/server'
+import { accessByTournament } from '@/lib/data/tournaments/__fixtures__/tournament-access'
 
 // /api/game autoriza contra el `tournament_id` del body y escribe sobre el
 // `round_id` del body. Estos tests fijan que la tarjeta tiene que ser de ESE
@@ -23,11 +24,14 @@ let pendienteDe = GUEST
 // Lectura del torneo: falla de la base o torneo que no existe.
 let torneoLookupError: unknown = null
 let torneoNoExiste = false
+// Grupos del torneo con tarjeta de grupo (camino ronda libre) y falla de esa lectura.
+let gruposConTarjeta: Array<{ ronda_libre_id: string }> = []
+let gruposLookupError: unknown = null
 
 function chain(result: (sel: string) => { data: unknown; error: unknown }) {
   const obj: Record<string, unknown> = {}
   let sel = ''
-  for (const m of ['eq', 'not', 'in', 'update', 'insert']) obj[m] = vi.fn().mockReturnValue(obj)
+  for (const m of ['eq', 'not', 'in', 'update', 'insert', 'limit']) obj[m] = vi.fn().mockReturnValue(obj)
   obj.select = vi.fn((s?: string) => { sel = s ?? ''; return obj })
   obj.single = vi.fn(async () => result(sel))
   obj.maybeSingle = vi.fn(async () => result(sel))
@@ -58,6 +62,7 @@ const tablas: Record<string, (sel: string) => { data: unknown; error: unknown }>
           error: null,
         },
   hole_scores: () => ({ data: null, error: null }),
+  tournament_groups: () => (gruposLookupError ? { data: null, error: gruposLookupError } : { data: gruposConTarjeta, error: null }),
 }
 const from = (t: string) => chain(tablas[t] ?? (() => ({ data: null, error: null })))
 
@@ -69,6 +74,17 @@ vi.mock('@supabase/supabase-js', () => ({ createClient: () => ({ from }) }))
 vi.mock('next/headers', () => ({ cookies: () => ({ getAll: () => [], set: () => {} }) }))
 vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn().mockResolvedValue(undefined) }))
 vi.mock('@/lib/guest-token', () => ({ verifyGuestToken: () => tokenValido }))
+const ADMIN_A = 'aaaaaaaa-0000-4000-8000-000000000002'
+let accessError: unknown = null
+let accessReads = 0
+vi.mock('@/lib/data/tournaments/access', async (orig) => ({
+  ...(await orig<typeof import('@/lib/data/tournaments/access')>()),
+  getTournamentAccess: async (...a: Parameters<ReturnType<typeof accessByTournament>>) => {
+    accessReads++
+    if (accessError) throw accessError
+    return accessByTournament({ [TORNEO_A]: { [ORG_A]: 'owner', [ADMIN_A]: 'admin' } })(...a)
+  },
+}))
 
 const ok = () => NextResponse.json({ success: true })
 const upsertScore = vi.fn(async () => ok())
@@ -86,10 +102,12 @@ vi.mock('./tournament-lifecycle-actions', () => ({
   revertInscriptions: vi.fn(),
   closeTournamentAction: vi.fn(),
   reopenTournamentAction: vi.fn(),
+  reopenTarjetaAction: vi.fn(),
 }))
 vi.mock('./player-status-actions', () => ({
   withdrawPlayer: vi.fn(),
   disqualifyPlayer: vi.fn(),
+  reinstatePlayer: vi.fn(),
 }))
 
 import { POST } from './route'
@@ -117,6 +135,10 @@ beforeEach(() => {
   pendienteDe = GUEST
   torneoLookupError = null
   torneoNoExiste = false
+  gruposConTarjeta = []
+  gruposLookupError = null
+  accessError = null
+  accessReads = 0
   upsertScore.mockClear()
   finalizeRound.mockClear()
   mockGetUser.mockResolvedValue({ data: { user: { id: ORG_A } } })
@@ -142,6 +164,45 @@ describe('/api/game — la tarjeta tiene que ser del torneo autorizado', () => {
     const res = await POST(req({ action: 'finalize_round', round_id: RONDA, tournament_id: TORNEO_A }))
     expect(res.status).toBe(404)
     expect(finalizeRound).not.toHaveBeenCalled()
+  })
+
+  it('un admin del torneo A carga golpes como el dueño', async () => {
+    mockGetUser.mockResolvedValue({ data: { user: { id: ADMIN_A } } })
+    const res = await POST(req({ ...score, tournament_id: TORNEO_A }))
+    expect(res.status).toBe(200)
+    expect(upsertScore).toHaveBeenCalledTimes(1)
+  })
+
+  it('un admin de A no maneja el juego de B', async () => {
+    mockGetUser.mockResolvedValue({ data: { user: { id: ADMIN_A } } })
+    torneoDeLaRonda = TORNEO_B
+    const res = await POST(req({ action: 'finalize_round', round_id: RONDA, tournament_id: TORNEO_B }))
+    expect(res.status).toBe(403)
+    expect(finalizeRound).not.toHaveBeenCalled()
+  })
+
+  it('la lectura del acceso falla → 503, no 403, y no escribe', async () => {
+    accessError = new Error('down')
+    const res = await POST(req({ action: 'finalize_round', round_id: RONDA, tournament_id: TORNEO_A }))
+    expect(res.status).toBe(503)
+    expect(finalizeRound).not.toHaveBeenCalled()
+  })
+
+  it('el jugador de la tarjeta anota sin leer el acceso: si esa lectura falla, igual anota', async () => {
+    mockGetUser.mockResolvedValue({ data: { user: { id: 'otro-usuario' } } })
+    accessError = new Error('down')
+    const res = await POST(req({ ...score, tournament_id: TORNEO_A }))
+    expect(res.status).toBe(200)
+    expect(upsertScore).toHaveBeenCalledTimes(1)
+    expect(accessReads).toBe(0)
+  })
+
+  it('quien no es el jugador con la lectura del acceso caída → 503, no escribe', async () => {
+    mockGetUser.mockResolvedValue({ data: { user: { id: ADMIN_A } } })
+    accessError = new Error('down')
+    const res = await POST(req({ ...score, tournament_id: TORNEO_A }))
+    expect(res.status).toBe(503)
+    expect(upsertScore).not.toHaveBeenCalled()
   })
 
   it('organizador de A cierra una tarjeta de A → pasa', async () => {
@@ -344,5 +405,45 @@ describe('/api/game — lectura del torneo fallida', () => {
     expect(res.status).toBe(404)
     const resInv = await POST(req({ ...score, tournament_id: TORNEO_A }, { 'x-guest-id': GUEST, 'x-guest-token': 'tok' }))
     expect(resInv.status).toBe(404)
+  })
+})
+
+// LB Open (LB-11/LB-12): un torneo con tarjetas de grupo se anota en la ronda de cada grupo; un golpe en
+// `hole_scores` no lo lee nadie y el jugador creería que quedó guardado.
+describe('/api/game — torneo que juega con tarjetas de grupo', () => {
+  const invitado = { 'x-guest-id': GUEST, 'x-guest-token': 't' }
+  beforeEach(() => { gruposConTarjeta = [{ ronda_libre_id: 'ronda-del-grupo' }] })
+
+  it('el organizador no carga golpes por el camino viejo → 409 torneo_por_grupos', async () => {
+    const res = await POST(req({ ...score, tournament_id: TORNEO_A }))
+    expect(res.status).toBe(409)
+    expect((await res.json()).code).toBe('torneo_por_grupos')
+    expect(upsertScore).not.toHaveBeenCalled()
+  })
+
+  it('el organizador no cierra una tarjeta vieja → 409', async () => {
+    const res = await POST(req({ action: 'finalize_round', round_id: RONDA, tournament_id: TORNEO_A }))
+    expect(res.status).toBe(409)
+    expect(finalizeRound).not.toHaveBeenCalled()
+  })
+
+  it('el invitado tampoco → 409', async () => {
+    const res = await POST(req({ ...score, tournament_id: TORNEO_A }, invitado))
+    expect(res.status).toBe(409)
+    expect((await res.json()).code).toBe('torneo_por_grupos')
+    expect(upsertScore).not.toHaveBeenCalled()
+  })
+
+  it('lectura de los grupos caída → 503 reintentable, no escribe', async () => {
+    gruposLookupError = new Error('timeout')
+    expect((await POST(req({ ...score, tournament_id: TORNEO_A }))).status).toBe(503)
+    expect((await POST(req({ ...score, tournament_id: TORNEO_A }, invitado))).status).toBe(503)
+    expect(upsertScore).not.toHaveBeenCalled()
+  })
+
+  it('sin tarjetas de grupo sigue el camino de siempre', async () => {
+    gruposConTarjeta = []
+    expect((await POST(req({ ...score, tournament_id: TORNEO_A }))).status).toBe(200)
+    expect(upsertScore).toHaveBeenCalledTimes(1)
   })
 })

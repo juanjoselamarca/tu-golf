@@ -8,6 +8,7 @@ import type { EquipoDelScorer } from '@/lib/data/ronda-libre-scorer'
 import { saveGroupTeamScores, marcarPendientes, ID_PENDIENTE_EQUIPO, olvidarRechazado } from '@/lib/ronda/score-storage'
 import { limitarGolpes } from '@/golf/ronda-libre/golpes-por-hoyo'
 import { completarEquiposSinMarcarConPar } from '@/golf/ronda-libre/tarjeta-historica'
+import { equiposSinGolpesEnElHoyo } from '@/golf/ronda-libre/paso-de-hoyo'
 
 export interface TeamScoreSave {
   /** +/- sobre el score COMPARTIDO del equipo (scramble / foursome) en un hoyo. */
@@ -15,7 +16,7 @@ export interface TeamScoreSave {
   /**
    * Confirma el valor que la pantalla muestra en el hoyo: los equipos que este celular confirma
    * (`equiposQueConfirmanElHoyo`) y no tienen score en el hoyo quedan con el par gris. Una sola regla para
-   * «Siguiente» y «Guardar hoyo N». Nunca toca `noConfirmanElHoyo` (un celular por equipo: los de otro celular y
+   * «Siguiente» y «Terminar mi equipo». Nunca toca `noConfirmanElHoyo` (un celular por equipo: los de otro celular y
    * los sin reclamar que nadie anota todavía).
    * `inmediato`: lo envía YA y la promesa espera ese envío (último hoyo); si no, con el debounce y sin esperar.
    */
@@ -24,9 +25,9 @@ export interface TeamScoreSave {
    * Al finalizar (bola compartida): los hoyos DE LA RONDA sin score del equipo → par.
    * Deja los pendientes marcados ANTES de volver (los envía `enviarPendientes`) y
    * devuelve los equipos completos (lo que se guarda en el historial).
-   * `sinPar`: los equipos que no se rellenan, leídos recién del servidor al cerrar; sin él, `sinParAutomatico`.
+   * No rellena los de `sinParAutomatico` (un celular por equipo: los que este celular no reclamó).
    */
-  completarEquiposConPar: (equipos: EquipoDelScorer[], hoyos: readonly number[], sinPar?: ReadonlyArray<{ id: string }>) => EquipoDelScorer[]
+  completarEquiposConPar: (equipos: EquipoDelScorer[], hoyos: readonly number[]) => EquipoDelScorer[]
   /** Foursome: invertir orden de salida por equipo (A→pares, B→impares). */
   foursomeInvertido: Record<string, boolean>
   toggleFoursomeInvertido: (equipoId: string) => void
@@ -100,8 +101,9 @@ export function useTeamScoreSave(input: {
     // flushSync: el par queda en la cola del teléfono ANTES de enviar (el envío inmediato lee la cola al tiro).
     flushSync(() => {
       setTeamEquipos(prev => {
+        const sinGolpes = new Set(equiposSinGolpesEnElHoyo(prev, hole, noConfirmanRef.current).map(eq => eq.id))
         const next = prev.map(eq => {
-          if (eq.scores[key] != null || noConfirmanRef.current.has(eq.id)) return eq
+          if (!sinGolpes.has(eq.id)) return eq
           marcarPendientes(codigo, ID_PENDIENTE_EQUIPO(eq.id), { [key]: par })
           return { ...eq, scores: { ...eq.scores, [key]: par } }
         })
@@ -114,8 +116,8 @@ export function useTeamScoreSave(input: {
     else programarEnvio()
   }, [codigo, setTeamEquipos, setHasUnsaved, programarEnvio, enviarYa])
 
-  const completarEquiposConPar = useCallback((equipos: EquipoDelScorer[], hoyos: readonly number[], sinPar?: ReadonlyArray<{ id: string }>) => {
-    const excluidos = sinPar ? new Set(sinPar.map(e => e.id)) : sinParRef.current
+  const completarEquiposConPar = useCallback((equipos: EquipoDelScorer[], hoyos: readonly number[]) => {
+    const excluidos = sinParRef.current
     const { equipos: propios, rellenados } = completarEquiposSinMarcarConPar(equipos.filter(e => !excluidos.has(e.id)), hoyos, parMap)
     const completados = new Map(propios.map(e => [e.id, e]))
     const next = rellenados.length > 0 ? equipos.map(e => completados.get(e.id) ?? e) : equipos

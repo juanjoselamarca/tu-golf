@@ -125,7 +125,7 @@ describe('drives del scramble con respaldo offline', () => {
       localStorage.clear()
       const { c } = cliente(() => modo)
       const r = await marcarDriveConRespaldo(c, COD, { equipoId: 'e1', hoyo: 1, jugador: 0 })
-      expect(r.rechazados).toEqual([{ drive: { equipoId: 'e1', hoyo: 1, valor: 0 }, code: modo === 'prohibido' ? 'P0003' : 'P0004' }])
+      expect(r.rechazados).toEqual([{ drive: { equipoId: 'e1', hoyo: 1, valor: 0 }, code: modo === 'prohibido' ? 'P0003' : 'P0004', deOtroAnotador: false }])
       expect(hayDrivesPendientes(COD)).toBe(false)
     }
   })

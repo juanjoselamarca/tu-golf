@@ -11,6 +11,9 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient as createServerClient } from '@/utils/supabase/server'
 import { createAdminClient } from '@/lib/supabaseAdmin'
 import { checkRateLimit, rateLimitHeaders } from '@/lib/rate-limit'
+import { CAMBIOS_POR_VENTANA, VENTANA_MS, MENSAJE_DEMASIADOS_CAMBIOS } from '@/lib/api/gestion-en-juego'
+import { isUuid } from '@/lib/uuid'
+import { denyWithoutPermission } from '@/lib/api/tournament-access'
 import {
   courseDataDeInscripcion,
   esHandicapDeInscripcionValido,
@@ -25,6 +28,7 @@ import {
   TORNEO_PARA_EDITAR_SELECT,
   type TorneoParaEditar,
 } from '@/lib/data/tournaments/editarHandicapInscrito'
+import { avisoDeTablaDeSi, refijarTablaDeSiDelInscrito } from '@/lib/data/tournaments/tabla-si-del-match'
 
 export const dynamic = 'force-dynamic'
 
@@ -41,6 +45,8 @@ export async function PUT(
   { params }: { params: Promise<{ slug: string; playerId: string }> },
 ) {
   const { slug, playerId } = await params
+  // Un id que no es UUID no es un jugador: 404 sin leer ni escribir (antes llegaba a Postgres, 22P02 → 500 + captureError).
+  if (!isUuid(playerId)) return NextResponse.json({ error: 'Jugador no encontrado en este torneo' }, { status: 404 })
 
   const supabase = await createServerClient()
   const { data: { user } } = await supabase.auth.getUser()
@@ -62,9 +68,11 @@ export async function PUT(
   if (error) return NextResponse.json({ error: 'No se pudo leer el torneo. Intenta de nuevo.' }, { status: 500 })
   if (!data) return NextResponse.json({ error: 'Torneo no encontrado' }, { status: 404 })
   const torneo = data as unknown as TorneoParaEditar
-  if (torneo.organizer_id !== user.id) {
-    return NextResponse.json({ error: 'Solo el organizador puede corregir el hándicap' }, { status: 403 })
-  }
+  const denied = await denyWithoutPermission(svc, torneo, user.id, 'players.manage', {
+    context: 'api.players.handicap.access',
+    forbiddenBody: { error: 'Solo el organizador puede corregir el hándicap' },
+  })
+  if (denied) return denied
 
   // El mismo rango que el editor del panel (fuente única): índice en WHS, course handicap en raw.
   const rango = rangoDeHandicapDeInscripcion(torneo.hcp_calc_mode, courseDataDeInscripcion(torneo.courses))
@@ -77,16 +85,20 @@ export async function PUT(
   }
 
   // Holgado: corregir una planilla entera son decenas de ediciones; solo frena un bucle.
-  const rl = checkRateLimit(`editar-hcp:${user.id}`, 120, 10 * 60 * 1000)
+  const rl = checkRateLimit(`editar-hcp:${user.id}`, CAMBIOS_POR_VENTANA, VENTANA_MS)
   if (!rl.allowed) {
     return NextResponse.json(
-      { error: 'Demasiados cambios seguidos. Espera unos minutos y vuelve a intentar.' },
+      { error: MENSAJE_DEMASIADOS_CAMBIOS },
       { status: 429, headers: rateLimitHeaders(rl) },
     )
   }
 
   const res = await editarHandicapInscrito(svc, torneo, playerId, esperado, body.value)
-  if (res.ok) return NextResponse.json({ ok: true, value: res.valor })
+  if (res.ok) {
+    // El índice mueve quién recibe golpes en el match: re-fija su tabla de SI (LB-22).
+    const tabla = await refijarTablaDeSiDelInscrito(svc, playerId)
+    return NextResponse.json({ ok: true, value: res.valor, ...avisoDeTablaDeSi(tabla) })
+  }
   if (res.motivo === 'no-existe') return NextResponse.json({ error: 'Jugador no encontrado en este torneo' }, { status: 404 })
   if (res.motivo === 'conflicto') return NextResponse.json({ error: ERROR_OTRO_CAMBIO, codigo: 'conflicto' }, { status: 409 })
   return NextResponse.json({ error: 'No se pudo guardar el hándicap. Intenta de nuevo.' }, { status: 500 })

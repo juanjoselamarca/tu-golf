@@ -15,6 +15,7 @@
 import { describe, it, expect } from 'vitest'
 import { resolverCourseHandicap, resolverCourseHandicapDisplay, courseHandicapParaHoyos, resolverCourseData, parDeLosHoyosJugados, indiceDe9Hoyos, esEscalaDe18Hoyos, parEnEscalaDe9, courseRatingEnEscalaDe9, type CourseData } from './course-handicap'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { teesComoLosDevuelveLaBase } from '@/test/tees-por-prefijo'
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
@@ -211,21 +212,22 @@ describe('resolverCourseHandicap — regresiones', () => {
 /**
  * Mock mínimo de Supabase: un query-builder encadenable y awaitable que resuelve
  * con el `result` configurado por tabla. Cubre el chain real de resolverCourseData:
- *   course_tees: .select().eq().ilike().limit().maybeSingle()
+ *   course_tees: .select().eq().ilike()  (awaited: la lista con nombres, `teesComoLosDevuelveLaBase`)
  *   course_holes: .select().eq().order().limit()  (awaited, sin maybeSingle)
  *   courses:     .select().eq().maybeSingle()
  */
-function makeQuery(result: { data: unknown }) {
+function makeQuery(result: { data: unknown }, awaited: { data: unknown } = result) {
+  let patron: string | undefined
   const q: Record<string, unknown> = {
     select: () => q,
     eq: () => q,
     in: () => q,
-    ilike: () => q,
+    ilike: (_c: string, p: string) => { patron = p; return q },
     order: () => q,
     limit: () => q,
     maybeSingle: () => Promise.resolve(result),
     then: (onF: (v: { data: unknown }) => unknown, onR?: (e: unknown) => unknown) =>
-      Promise.resolve(result).then(onF, onR),
+      Promise.resolve(patron === undefined ? awaited : { ...(awaited as object), data: teesComoLosDevuelveLaBase(awaited.data, patron) }).then(onF, onR),
   }
   return q
 }
@@ -233,7 +235,8 @@ function makeQuery(result: { data: unknown }) {
 function mockSupabase(opts: { tee?: unknown; holes9?: unknown[]; course?: unknown }): SupabaseClient {
   return {
     from(table: string) {
-      if (table === 'course_tees') return makeQuery({ data: opts.tee ?? null })
+      // Una fila con maybeSingle; la lista si se espera sin él (la búsqueda del rojo, `teeDeLaFichaPorNombre`).
+      if (table === 'course_tees') return makeQuery({ data: opts.tee ?? null }, { data: opts.tee ? [opts.tee] : [] })
       if (table === 'course_holes') return makeQuery({ data: opts.holes9 ?? null })
       if (table === 'courses') return makeQuery({ data: opts.course ?? null })
       return makeQuery({ data: null })
@@ -344,6 +347,56 @@ describe('resolverCourseData — multi-recorrido: el rating de cada loop se norm
     expect(cd?.courseRating).toBeCloseTo(71.5, 5)
     expect(cd?.par).toBe(72)
     expect(resolverCourseHandicap(12, cd)).toBe(12)
+  })
+
+  // Rescate #918: el prefijo trae «green» y «green-damas»; cada loop usa SU tee exacto, y uno sin tee no lo tapan dos
+  // filas del otro.
+  const sinRatingGreen = [
+    { id: 'a', loop_nombre: 'Azul', course_rating: null, slope_rating: 120, par_total: 36 },
+    { id: 'b', loop_nombre: 'Blanca', course_rating: null, slope_rating: 120, par_total: 36 },
+  ]
+  const fila = (course_id: string, nombre: string, slope: number) =>
+    ({ course_id, nombre, rating: null, slope, front_course_rating: 35, front_slope_rating: null })
+
+  it('cada loop con «green» y «green-damas»: el slope de «green» en los dos, no el de damas', async () => {
+    const tees = [fila('a', 'green-damas', 140), fila('a', 'green', 120), fila('b', 'green-damas', 140), fila('b', 'green', 124)]
+    const cd = await resolverCourseData(mockSupabaseLoops(sinRatingGreen, tees), 'rocas-padre', 'green', 18, 72, ['Azul', 'Blanca'])
+    expect(cd?.slope).toBe(122)
+    expect(cd?.courseRating).toBeCloseTo(70, 5)
+  })
+
+  /** Los tees de los loops (consulta con `.in`) y los de la ficha padre (con `.eq`) por separado: así se ve si cayó a la ficha. */
+  function mockLoopsYFicha(teesLoops: unknown[], teeFicha: unknown): SupabaseClient {
+    return {
+      from(table: string) {
+        if (table === 'courses') return makeQuery({ data: { slope_rating: 113, course_rating: 72, par_total: 72 } }, { data: sinRatingGreen })
+        if (table !== 'course_tees') return makeQuery({ data: null })
+        let deLosLoops = false
+        const q = makeQuery({ data: null }, { data: teeFicha ? [teeFicha] : [] })
+        const qLoops = makeQuery({ data: null }, { data: teesLoops })
+        return { ...q, select: () => ({ ...q, in: () => { deLosLoops = true; return qLoops }, eq: () => (deLosLoops ? qLoops : q) }) }
+      },
+    } as unknown as SupabaseClient
+  }
+  const FICHA_GREEN = { nombre: 'green', rating: 70.2, slope: 117, front_course_rating: null, front_slope_rating: null, back_course_rating: null, back_slope_rating: null }
+
+  it('un loop con las dos filas y el otro sin ninguna: no suma dos tees del mismo loop, cae a la ficha', async () => {
+    const tees = [fila('a', 'green-damas', 140), fila('a', 'green', 120)]
+    const cd = await resolverCourseData(mockLoopsYFicha(tees, FICHA_GREEN), 'rocas-padre', 'green', 18, 72, ['Azul', 'Blanca'])
+    expect(cd).toMatchObject({ slope: 117, courseRating: 70.2 })
+  })
+
+  it('ningún loop con el nombre exacto y todos por prefijo («green - varones»): se combinan igual que antes', async () => {
+    const tees = [fila('a', 'green - varones', 120), fila('b', 'green - varones', 124)]
+    const cd = await resolverCourseData(mockLoopsYFicha(tees, FICHA_GREEN), 'rocas-padre', 'green', 18, 72, ['Azul', 'Blanca'])
+    expect(cd?.slope).toBe(122)
+    expect(cd?.courseRating).toBeCloseTo(70, 5)
+  })
+
+  it('un loop con su «azul» exacto y otro solo con «azul-damas»: no se suman dos tees distintos, cae a la ficha', async () => {
+    const tees = [fila('a', 'azul', 120), fila('b', 'azul-damas', 140)]
+    const cd = await resolverCourseData(mockLoopsYFicha(tees, { ...FICHA_GREEN, nombre: 'azul' }), 'rocas-padre', 'azul', 18, 72, ['Azul', 'Blanca'])
+    expect(cd).toMatchObject({ slope: 117, courseRating: 70.2 })
   })
 
   it('UN loop con parTotal de 18 lo baja a escala de 9 (no se lo come el CR)', async () => {
@@ -508,6 +561,7 @@ describe('resolverCourseData — par de 9h (regresión neto>gross, 11-jun-2026)'
 // courses (línea ~251): slope18≈slope9, CR9=CR18/2, par del front-9 real.
 describe('resolverCourseData — tee 9h sin front ratings (P0 16-jul)', () => {
   const teeRojoSinFront = {
+    nombre: 'rojo', genero: 'F',
     rating: 72.3, slope: 124,
     front_course_rating: null, front_slope_rating: null,
   }

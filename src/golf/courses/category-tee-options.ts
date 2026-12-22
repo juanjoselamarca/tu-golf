@@ -21,6 +21,7 @@ export interface CourseTees {
 }
 
 import { normalizeGender } from './gender-variant'
+import { esRojoDeVarones, teeNoExisteParaElGenero } from './tee-solo-damas'
 
 export type CategoryGender = 'male' | 'female' | 'mixed' | null
 
@@ -64,6 +65,8 @@ export function categoryTeeOptions(
     for (const tee of course.tees) {
       const nombre = tee.nombre?.trim()
       if (!nombre || !teeMatchesGender(tee, letter)) continue
+      // Rojo es solo de damas (`tee-solo-damas.ts`): ni la fila rojo/M ni un «rojo» sin género para una categoría de varones.
+      if (esRojoDeVarones(tee) || teeNoExisteParaElGenero(nombre, letter)) continue
       if (!byKey.has(key(nombre))) byKey.set(key(nombre), { nombre, label: teeLabel(nombre), missingIn: [] })
     }
   }

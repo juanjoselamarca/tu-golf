@@ -16,6 +16,7 @@ import { gwiDeRondaLibre } from '@/lib/data/gwi-ronda-libre'
 import { useGrupoScoreboard } from './score-grupo/hooks/useGrupoScoreboard'
 import { PlayerSelectorScreen } from './score/components/PlayerSelectorScreen'
 import { PlayerScoreCard } from './score-grupo/components/PlayerScoreCard'
+import { TABLA_STABLEFORD_OFICIAL } from '@/golf/core/stableford-score'
 
 // El tipo de la app aún no incluye `personalizado` (llega de la base como string).
 const TIMBA = 'personalizado' as unknown as FormatoJuego
@@ -37,7 +38,7 @@ const hcpAMostrar = crearHcpAMostrar(jugadores, {}, [], 'todos')
 
 describe('Timba libre — sin ranking ni neto genérico', () => {
   it('buildLeaderboard: no arma tabla', () => {
-    expect(buildLeaderboard({
+    expect(buildLeaderboard({ tablaStableford: TABLA_STABLEFORD_OFICIAL,
       jugadores: jugadores as never, holes: 18, hoyoInicio: 1, parMap, siMap, courseHcpMap: {},
       modoJuego: 'neto', formatoJuego: TIMBA,
     })).toEqual([])
@@ -58,7 +59,7 @@ describe('Timba libre — sin ranking ni neto genérico', () => {
   })
 
   it('buildLeaderboardShareData: la imagen no lleva jugadores ordenados', () => {
-    const lbFalso = buildLeaderboard({
+    const lbFalso = buildLeaderboard({ tablaStableford: TABLA_STABLEFORD_OFICIAL,
       jugadores: jugadores as never, holes: 18, hoyoInicio: 1, parMap, siMap, courseHcpMap: {}, modoJuego: 'gross', formatoJuego: 'stroke_play',
     })
     const data = buildLeaderboardShareData({
@@ -107,12 +108,12 @@ describe('Timba libre — sin ranking ni neto genérico', () => {
   it('PlayerScoreCard: anota golpes igual (score y vs par), sin HCP, sin neto ni golpes recibidos genéricos', () => {
     const HOYO: HoleData = { numero: 1, par: 4, stroke_index: 1, yardaje: null }
     render(
-      <PlayerScoreCard
+      <PlayerScoreCard tablaStableford={TABLA_STABLEFORD_OFICIAL}
         jugador={{ id: 'j1', nombre: 'Juan', user_id: null, handicap_de_inscripcion: false, scores: {}, handicap: 18 }}
         playerScores={{ 1: 5 }} currentHole={1} par={4} holeData={HOYO}
         totals={{ gross: 5, vsPar: 1, out: 5, inn: 0, holesPlayed: 1, parJugado: 4 }} played={1}
         hcp={18} displayHcp={18} dotHcp={18} siAllocByHole={{ 1: 1 }} ordenHoyos={[1]} holeDataMap={{ 1: HOYO }}
-        totalHoles={18} modoJuego="neto" formatoJuego={TIMBA} showNetStableford muestraGolpes pending={false}
+        totalHoles={18} modoJuego="neto" formatoJuego={TIMBA} showNetStableford muestraGolpes
         onChange={() => {}} theme={SCORER_THEME}
       />,
     )
@@ -150,4 +151,54 @@ describe('Timba libre — sin ranking ni neto genérico', () => {
     expect(orden.some(h => b.hoyoConGolpe(h))).toBe(false)
   })
 
+})
+
+// Skins (formato `skins`): mismo criterio que la Timba (`esJuegoConPlata`). Su resultado son skins (GET /juego): un
+// ranking de golpes, un líder o el GWI darían un ganador falso. Spec docs/specs/formato-skins.md.
+describe('Skins — sin ranking ni neto genérico', () => {
+  const SKINS = 'skins' as unknown as FormatoJuego
+  const rondaSkins = { ...ronda, codigo: 'SKINS1', formato_juego: SKINS } as unknown as RondaLibre
+
+  it('buildLeaderboard y rankTeams: no arman tabla', () => {
+    expect(buildLeaderboard({ tablaStableford: TABLA_STABLEFORD_OFICIAL,
+      jugadores: jugadores as never, holes: 18, hoyoInicio: 1, parMap, siMap, courseHcpMap: {}, modoJuego: 'gross', formatoJuego: SKINS,
+    })).toEqual([])
+    expect(rankTeams({
+      equipos: [{ id: 'e1', nombre: 'A', jugadorIds: ['j1', 'j2'], scores: {}, handicap_equipo: null, handicap_equipo_juego: null }] as never,
+      jugadores: jugadores as never, parMap, siMap, courseHcpMap: {}, holes: 18, hoyoInicio: 1, formato: SKINS, modo: 'gross',
+    })).toEqual([])
+  })
+
+  it('compartir: ni líder en el texto ni jugadores ordenados en la imagen', () => {
+    const texto = buildShareText(rondaSkins, parMap, siMap, {})
+    expect(texto).not.toMatch(/Juan|Pedro|Diego/)
+    expect(texto).toContain('Skins en Los Leones')
+    const lbFalso = buildLeaderboard({ tablaStableford: TABLA_STABLEFORD_OFICIAL,
+      jugadores: jugadores as never, holes: 18, hoyoInicio: 1, parMap, siMap, courseHcpMap: {}, modoJuego: 'gross', formatoJuego: 'stroke_play',
+    })
+    const data = buildLeaderboardShareData({
+      ronda: rondaSkins, leaderboard: lbFalso, equipos: [], parMap, siMap, courseHcpMap: {}, fechaDisplay: '28 nov', codigo: 'SKINS1', isFinished: true,
+    })
+    expect(data.players).toEqual([])
+  })
+
+  it('IndividualLeaderboard y TeamLeaderboards no dibujan nada; sin GWI', () => {
+    const { container } = render(
+      <IndividualLeaderboard
+        ronda={rondaSkins} leaderboard={[]} isNetoMode={false} hasCourse parMap={parMap} siMap={siMap} courseHcpMap={{}}
+        hcpAMostrar={hcpAMostrar} fechaDisplay="28 nov" expanded={null} onToggleExpand={() => {}}
+      />,
+    )
+    expect(container.innerHTML).toBe('')
+    const equipos = render(
+      <TeamLeaderboards
+        ronda={rondaSkins}
+        equipos={[{ id: 'e1', nombre: 'Equipo 1', jugadorIds: ['j1', 'j2'], scores: { 1: 4 }, handicap_equipo: null, handicap_equipo_juego: null }] as never}
+        parMap={parMap} siMap={siMap} courseHcpMap={{}} hcpAMostrar={hcpAMostrar} fechaDisplay="28 nov"
+        expandedTeam={null} onToggleTeam={() => {}}
+      />,
+    )
+    expect(equipos.container.innerHTML).toBe('')
+    expect(formatoTieneGWI('skins')).toBe(false)
+  })
 })

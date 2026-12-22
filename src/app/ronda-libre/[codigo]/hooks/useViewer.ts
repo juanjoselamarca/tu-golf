@@ -1,9 +1,9 @@
 'use client'
 
-// ─── Hook de identidad del espectador + banner de registro ──────────────────
+// ─── Hook de identidad del espectador ──────────────────────────────────────
 // Extraído del componente monolítico [codigo]/page.tsx (job "Resultados v2").
-// Maneja: sesión auth (anónimo / userId), banner de registro para anónimos,
-// y el modal de auth contextual (requireAuth).
+// Maneja: sesión auth (anónimo / userId) y el modal de auth que abre el usuario
+// al tocar algo que pide cuenta (requireAuth). Sin banners de registro.
 
 import { useCallback, useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase'
@@ -11,8 +11,6 @@ import { createClient } from '@/lib/supabase'
 export interface UseViewerResult {
   isAnonymous: boolean
   currentUserId: string | null
-  showBanner: boolean
-  dismissBanner: () => void
   showAuthModal: boolean
   authModalAction: string
   /** Abre el modal de auth si el usuario es anónimo. Devuelve true si lo abrió. */
@@ -20,11 +18,9 @@ export interface UseViewerResult {
   closeAuthModal: () => void
 }
 
-export function useViewer(codigo: string): UseViewerResult {
+export function useViewer(): UseViewerResult {
   const [isAnonymous, setIsAnonymous] = useState(true)
   const [currentUserId, setCurrentUserId] = useState<string | null>(null)
-  const [showBanner, setShowBanner] = useState(false)
-  const [bannerDismissed, setBannerDismissed] = useState(false)
   const [showAuthModal, setShowAuthModal] = useState(false)
   const [authModalAction, setAuthModalAction] = useState('')
 
@@ -36,23 +32,6 @@ export function useViewer(codigo: string): UseViewerResult {
       setCurrentUserId(user?.id ?? null)
     })
   }, [])
-
-  // Banner de registro a los 8s o al primer scroll (anónimos).
-  useEffect(() => {
-    if (!isAnonymous || bannerDismissed) return
-    const dismissed = sessionStorage.getItem(`banner-dismissed-${codigo}`)
-    if (dismissed) { setBannerDismissed(true); return }
-    const timer = setTimeout(() => setShowBanner(true), 8000)
-    const handleScroll = () => { setShowBanner(true); window.removeEventListener('scroll', handleScroll) }
-    window.addEventListener('scroll', handleScroll, { passive: true })
-    return () => { clearTimeout(timer); window.removeEventListener('scroll', handleScroll) }
-  }, [isAnonymous, bannerDismissed, codigo])
-
-  const dismissBanner = useCallback(() => {
-    setBannerDismissed(true)
-    setShowBanner(false)
-    sessionStorage.setItem(`banner-dismissed-${codigo}`, '1')
-  }, [codigo])
 
   const requireAuth = useCallback((action: string) => {
     if (isAnonymous) {
@@ -67,7 +46,6 @@ export function useViewer(codigo: string): UseViewerResult {
 
   return {
     isAnonymous, currentUserId,
-    showBanner, dismissBanner,
     showAuthModal, authModalAction, requireAuth, closeAuthModal,
   }
 }

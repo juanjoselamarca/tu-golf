@@ -11,6 +11,7 @@ import { generarShareCard } from '@/lib/share-card'
 import { vsParEnPalabras } from '@/constants/golf'
 import type { ShareCardData } from '@/lib/share-card'
 import type { MatchResult } from '@/golf/formats/match-play'
+import { golpesDelMatchEnHoyo } from '@/golf/ronda-libre/match-de-la-ronda'
 import type { RondaLibre, Jugador, HoleData } from '@/types/ronda'
 import { ShareSheet } from '@/components/share/ShareSheet'
 import { ShareToast } from '@/components/share/ShareToast'
@@ -75,7 +76,14 @@ export function FinishedRoundView(props: FinishedRoundViewProps) {
   Object.entries(playerScores).forEach(([h, s]) => {
     const p = parMap[parseInt(h)] ?? 4
     let scoreForStats = s
-    if (isNeto && shareHcp != null) {
+    if (isMatchPlay) {
+      // Match play: el neto es el del MATCH (diferencia de CH, tabla de SI del match), el mismo que pinta el
+      // scorer (LB-2, Fable #950 P2-g); nunca el CH completo de cada uno. Sin match calculable, bruto.
+      const golpes = matchResult && activeJugadorId
+        ? golpesDelMatchEnHoyo(matchResult, ronda?.ronda_libre_jugadores ?? [], activeJugadorId, parseInt(h)) ?? 0
+        : 0
+      scoreForStats = s - golpes
+    } else if (isNeto && shareHcp != null) {
       const si = siAllocMap[parseInt(h)] ?? holeDataMap[parseInt(h)]?.stroke_index ?? parseInt(h)
       scoreForStats = s - strokesRecibidosEnHoyo(shareHcp, si, ronda?.holes ?? 18)
     }

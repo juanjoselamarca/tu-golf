@@ -27,7 +27,3 @@ export async function leerNombresDePerfilCon(
   }
   return nombres
 }
-
-/** Lector que no consulta nada: para los gemelos de navegador cuyo visor SIEMPRE
- *  tiene sesión (el embed `profiles(name)` ya trae el nombre). */
-export const sinLecturaDeNombres: LeerNombresDePerfil = async () => new Map()

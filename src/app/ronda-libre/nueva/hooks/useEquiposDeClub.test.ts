@@ -3,14 +3,12 @@ import { describe, it, expect, vi } from 'vitest'
 import { useState } from 'react'
 import { act, renderHook } from '@testing-library/react'
 import type { FormatoJuego, ModoJuego } from '@/golf/core/rules'
-import { MAX_EQUIPOS_DE_CLUB } from '@/golf/ronda-libre/equipos-de-club'
+import { MAX_EQUIPOS_DE_CLUB, handicapDeClubDesdeTexto, textoDeHandicapDeClub } from '@/golf/ronda-libre/equipos-de-club'
 import { NOMBRE_EQUIPO_MAX } from '@/golf/ronda-libre/nombre-de-equipo'
 import { validarNuevaRonda } from '@/golf/ronda-libre/validar-nueva-ronda'
 import {
   equiposDeClubParaEnviar,
-  handicapDeClubDesdeTexto,
   drivesMinimoEfectivo,
-  textoDeHandicapDeClub,
   useEquiposDeClub,
 } from './useEquiposDeClub'
 
@@ -76,7 +74,8 @@ describe('equiposDeClubParaEnviar', () => {
       jugadores: [{ nombre: 'Juanjo', indice: null }], equipos: [],
       equiposDeClub: { equipos: paraEnviar, holes: 18, quienAnota: 'uno' },
     })
-    expect(problema(equiposDeClubParaEnviar(equipos, 'neto'))?.detalle).toBe('Escribe el hándicap de Equipo 2.')
+    // Vacío viaja null y se crea igual: el hándicap se escribe en la ronda (bug 28-nov).
+    expect(problema(equiposDeClubParaEnviar(equipos, 'neto'))).toBeNull()
     expect(problema(equiposDeClubParaEnviar([{ id: 'a', nombre: '', handicap: '8,5', jugadores: ['', '', '', ''] }], 'neto'))?.detalle)
       .toBe('El hándicap de Equipo 1 va de 0 a 36, sin decimales.')
     expect(problema(equiposDeClubParaEnviar([{ id: 'a', nombre: '', handicap: '8', jugadores: ['', '', '', ''] }], 'neto'))).toBeNull()
@@ -116,6 +115,25 @@ describe('useEquiposDeClub', () => {
     expect(onModo).toHaveBeenCalledExactlyOnceWith('neto')
     expect(result.current.modo).toBe('neto')
     expect(result.current.paraEnviar).toEqual([{ nombre: 'Equipo 1', handicap: null }])
+  })
+
+  it('Gross elegido a mano en Formato: «Solo equipos» lo respeta (no pasa a Neto sin avisar)', () => {
+    const { result, onModo } = montar({ modo: 'gross' })
+    act(() => result.current.elegirModo('gross'))
+    onModo.mockClear()
+    act(() => result.current.elegirSoloEquipos(true))
+    expect(result.current.soloEquipos).toBe(true)
+    expect(onModo).not.toHaveBeenCalled()
+    expect(result.current.modo).toBe('gross')
+  })
+
+  it('repetir una ronda Gross y pasar a «Solo equipos» también respeta Gross', () => {
+    const { result, onModo } = montar({ modo: 'gross' })
+    act(() => result.current.restaurar(null))
+    onModo.mockClear()
+    act(() => result.current.elegirSoloEquipos(true))
+    expect(onModo).not.toHaveBeenCalled()
+    expect(result.current.modo).toBe('gross')
   })
 
   it('ida y vuelta: Gross → «Solo equipos» (Neto) → «Con jugadores» devuelve Gross', () => {

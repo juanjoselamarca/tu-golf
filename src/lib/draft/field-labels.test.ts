@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { tournamentConfigPartialSchema } from './schema'
+import { CUPO_MAXIMO } from '@/lib/torneo/cupo-maximo'
 import { describeFieldPath, describeIssues, humanizeFieldPath, type FieldIssue } from './field-labels'
 
 describe('humanizeFieldPath', () => {
@@ -44,6 +45,13 @@ describe('describeIssues — issues reales de zod v4', () => {
       'Inscripción · cupo máx.: debe ser mayor que 0',
     )
     expect(describeIssues(issuesOf({ team_config: { size: 5 } }))).toBe('Equipos · tamaño equipo: valor inválido')
+  })
+
+  it('cupo sobre CUPO_MAXIMO → error en el campo (antes pasaba y el publicar reventaba el integer de Postgres)', () => {
+    expect(describeIssues(issuesOf({ registration: { max_players: 3_000_000_000 } }))).toBe(
+      `Inscripción · cupo máx.: máximo ${CUPO_MAXIMO}`,
+    )
+    expect(issuesOf({ registration: { max_players: CUPO_MAXIMO } })).toEqual([])
   })
 
   it('varios issues se unen sin repetir', () => {

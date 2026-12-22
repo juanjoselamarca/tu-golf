@@ -54,6 +54,17 @@ export const FINALIZADO_STATUSES: ReadonlySet<string> = new Set(['closed', 'publ
  */
 export const TORNEO_ACEPTA_SCORES_STATUSES = ['active', 'in_progress'] as const
 
+/** Estados escritos de un torneo que todavía se juega: por empezar (`open`) o en juego. FUENTE ÚNICA (Mi Golf, «Hoy juegas»). */
+export const TORNEO_POR_JUGAR_O_EN_JUEGO_STATUSES = ['open', ...TORNEO_ACEPTA_SCORES_STATUSES] as const
+
+/**
+ * ¿El torneo todavía se juega (por empezar o en juego)? Decide si la hora de salida tiene sentido: con el torneo
+ * cerrado, una pareja o un match que nunca salió no muestra «08:20» como si aún fuera a salir.
+ */
+export function torneoPorJugarOEnJuego(status: string | null | undefined): boolean {
+  return !!status && (TORNEO_POR_JUGAR_O_EN_JUEGO_STATUSES as readonly string[]).includes(status)
+}
+
 export function torneoAceptaScores(status: string | null | undefined): boolean {
   return !!status && (TORNEO_ACEPTA_SCORES_STATUSES as readonly string[]).includes(status)
 }
@@ -86,14 +97,21 @@ export function diaDeCierreDelTorneo(t: TorneoConFechas): string | null {
 
 const diaDeCierreDesdeFin = (fin: string): string => sumarDias(fin, GRACE_DIAS_TORNEO + 1)
 
-/** ¿El torneo está en curso ahora? Atajo de `estadoDelTorneo` (misma regla). */
+/**
+ * ¿Se sigue en vivo? — FUENTE ÚNICA para el espectador (portada del evento, «Ver en vivo», pastilla «EN VIVO» y
+ * tiempo real del en vivo). Iniciado (`torneoAceptaScores`) y todavía no finalizado por fecha: un torneo iniciado la
+ * víspera de su fecha (la prueba en la mesa del 9-dic, o el organizador que inicia temprano) ya tiene tarjetas que se
+ * anotan, así que se sigue en vivo aunque `estadoDelTorneo` diga «por jugar» (el estado de pantalla del listado no
+ * cambia). Un `in_progress` olvidado, pasada la gracia, ya no está en vivo.
+ */
 export function torneoEnVivo(
   status: string | null | undefined,
   dateStart: string | null | undefined,
   dateEnd: string | null | undefined,
   ahora: Date,
 ): boolean {
-  return estadoDelTorneo({ status, date_start: dateStart, date_end: dateEnd }, ahora) === 'en_curso'
+  return torneoAceptaScores(status)
+    && estadoDelTorneo({ status, date_start: dateStart, date_end: dateEnd }, ahora) !== 'finalizado'
 }
 
 /** Día calendario de Chile para un instante, en YYYY-MM-DD. */
@@ -123,6 +141,19 @@ function rangoDelTorneo(t: TorneoConFechas): { inicio: string; fin: string } | n
   const inicio = t.date_start.slice(0, 10)
   const finCrudo = (t.date_end ?? t.date_start).slice(0, 10)
   return { inicio, fin: finCrudo < inicio ? inicio : finCrudo }
+}
+
+/**
+ * ¿El torneo se juega HOY (hora de Chile)? Estado que acepta golpes y hoy dentro de sus fechas (`rangoDelTorneo`).
+ * Lo usa el feed público para no cortar a las 6 h las tarjetas de un torneo en juego (nacen al «Iniciar») sin dejar
+ * entrar una prueba de otro día que nadie cerró.
+ */
+export function torneoSeJuegaHoy(t: TorneoConFechas, ahora: Date): boolean {
+  if (!torneoAceptaScores(t.status)) return false
+  const rango = rangoDelTorneo(t)
+  if (!rango) return false
+  const hoy = fechaHoyChile(ahora)
+  return rango.inicio <= hoy && hoy <= rango.fin
 }
 
 /** Días enteros desde `desde` hasta `hasta` (ambos YYYY-MM-DD). Positivo si hasta > desde. */

@@ -149,3 +149,59 @@ describe('mapTournamentForInsert — handicap de juego (hcp_pct)', () => {
     expect(mapTournamentForInsert(config({ format: 'match_play', hcp_pct: 90 }), META).hcp_pct).toBe(90)
   })
 })
+
+describe('mapTournamentForInsert — hoyo de salida (Padre-Hijo LB Open por el 10)', () => {
+  const ronda = (hole_count: 9 | 18, hoyo_inicio?: 1 | 10) => [
+    { round_number: 1, date: '2026-12-10', course_id: 'course-uuid', hole_count, hoyo_inicio, tee_assignment_mode: 'per_player' as const },
+  ]
+  it('scramble de 9 por el 10 → hoyo_inicio 10', () => {
+    const row = mapTournamentForInsert(config({ format: 'scramble', team_config: TEAM, rounds: ronda(9, 10) }), META)
+    expect(row).toMatchObject({ hole_count: 9, hoyo_inicio: 10 })
+  })
+  it('sin el campo (borradores viejos) → 1', () => {
+    expect(mapTournamentForInsert(config(), META).hoyo_inicio).toBe(1)
+    expect(mapTournamentForInsert(config({ format: 'scramble', team_config: TEAM, rounds: ronda(9) }), META).hoyo_inicio).toBe(1)
+  })
+  it('un 10 que el motor no juega (18 hoyos o match play) se guarda como 1', () => {
+    expect(mapTournamentForInsert(config({ format: 'scramble', team_config: TEAM, rounds: ronda(18, 10) }), META).hoyo_inicio).toBe(1)
+    expect(mapTournamentForInsert(config({ format: 'match_play', rounds: ronda(9, 10) }), META).hoyo_inicio).toBe(1)
+  })
+})
+
+describe('mapTournamentForInsert — puntos Stableford propios', () => {
+  const PROPIA = { albatross_or_better: 10, eagle: 8, birdie: 6, par: 2, bogey: 0, double_or_worse: -1 }
+  const OFICIAL = { albatross_or_better: 5, eagle: 4, birdie: 3, par: 2, bogey: 1, double_or_worse: 0 }
+
+  it('Stableford con tabla propia: la guarda en stableford_points', () => {
+    const fila = mapTournamentForInsert(config({ format: 'stableford', stableford_config: { points_table: PROPIA } }), META)
+    expect(fila.stableford_points).toEqual(PROPIA)
+  })
+
+  it('con la oficial, sin tabla o en otro formato: no nombra la columna (la base puede no tenerla todavía)', () => {
+    for (const c of [
+      config({ format: 'stableford', stableford_config: { points_table: OFICIAL } }),
+      config({ format: 'stableford' }),
+      config({ format: 'stroke_play', stableford_config: { points_table: PROPIA } }),
+    ]) {
+      expect(mapTournamentForInsert(c, META)).not.toHaveProperty('stableford_points')
+    }
+  })
+
+  it('una tabla propia inválida no se guarda como oficial en silencio: lanza', () => {
+    const mala = { ...PROPIA, par: 9 }
+    expect(() => mapTournamentForInsert(config({ format: 'stableford', stableford_config: { points_table: mala } }), META)).toThrow()
+  })
+})
+
+describe('bracket_mode con las llaves apagadas (LLAVES_DE_MATCH_PLAY_VISIBLES = false)', () => {
+  it('ningún borrador nombra la columna: match play con llave, uno contra uno o sin config, y los otros formatos', () => {
+    for (const c of [
+      config({ format: 'match_play', match_play_config: { bracket_mode: 'single_elimination' } as TournamentConfig['match_play_config'] }),
+      config({ format: 'match_play', match_play_config: { bracket_mode: 'one_vs_one' } as TournamentConfig['match_play_config'] }),
+      config({ format: 'match_play' }),
+      config({ format: 'stroke_play' }),
+    ]) {
+      expect(mapTournamentForInsert(c, META)).not.toHaveProperty('bracket_mode')
+    }
+  })
+})

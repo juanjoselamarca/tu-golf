@@ -93,8 +93,8 @@ export function agentBudget({ poolUsd, spentUsd, agentsLeft }) {
   return left / agentsLeft;
 }
 
-export function nightPoolUsd(usdPerPct = DEFAULT_USD_PER_PCT) {
-  return NIGHT_BUDGET_WEEKLY * 100 * usdPerPct;
+export function nightPoolUsd(usdPerPct = DEFAULT_USD_PER_PCT, pozoSemanal = NIGHT_BUDGET_WEEKLY) {
+  return pozoSemanal * 100 * usdPerPct;
 }
 
 const median = xs => {

@@ -4,16 +4,19 @@ import { cookies } from 'next/headers'
 import { NextRequest, NextResponse } from 'next/server'
 import { upsertScore } from './actions'
 import { finalizeRound, startNextRound } from './round-actions'
-import { cancelTournament, openInscriptions, revertInscriptions, closeTournamentAction, reopenTournamentAction } from './tournament-lifecycle-actions'
-import { withdrawPlayer, disqualifyPlayer } from './player-status-actions'
+import { cancelTournament, openInscriptions, revertInscriptions, closeTournamentAction, reopenTournamentAction, reopenTarjetaAction } from './tournament-lifecycle-actions'
+import { withdrawPlayer, disqualifyPlayer, reinstatePlayer } from './player-status-actions'
 import { verifyGuestToken } from '@/lib/guest-token'
 import { checkRateLimit, rateLimitHeaders } from '@/lib/rate-limit'
 import { captureError } from '@/lib/error-tracking'
 import { fetchTorneoDeLaRonda } from '@/lib/data/tournaments/round-scope'
 import { isUuid } from '@/lib/uuid'
 import { esFalloTransitorioDeAuth } from '@/lib/auth/fallo-transitorio-auth'
-import { CODIGO_INVITADO_NO_DUENO, CODIGO_JUGADOR_RETIRADO, CODIGO_TOKEN_INVITADO_INVALIDO } from '@/lib/api/codigos-game'
+import { CODIGO_INVITADO_NO_DUENO, CODIGO_JUGADOR_RETIRADO, CODIGO_TOKEN_INVITADO_INVALIDO, CODIGO_TORNEO_POR_GRUPOS } from '@/lib/api/codigos-game'
+import { fetchJuegaConTarjetasDeGrupo } from '@/lib/data/tournaments/players'
 import { jugadorFueraDelTorneo, torneoAceptaScores } from '@/golf/tournament-status'
+import { getTournamentAccess, type TournamentAccess } from '@/lib/data/tournaments/access'
+import { accessUnavailable } from '@/lib/api/tournament-access'
 
 export const dynamic = 'force-dynamic'
 
@@ -51,6 +54,29 @@ async function rechazoSiRondaAjena(
     )
   }
   return null
+}
+
+/**
+ * Un torneo que juega con tarjetas de grupo se anota SOLO en la ronda de cada grupo (lo que leen el leaderboard, el
+ * en vivo y la copa). Un golpe o un cierre en `hole_scores` no contaría en ninguna parte y el jugador creería que
+ * quedó guardado: 409 con `torneo_por_grupos` (rechazo permanente para los scorers). Lectura fallida → 503.
+ */
+async function rechazoSiJuegaPorGrupos(
+  svc: ReturnType<typeof serviceClient>,
+  tournamentId: string,
+): Promise<NextResponse | null> {
+  let porGrupos: boolean
+  try {
+    porGrupos = await fetchJuegaConTarjetasDeGrupo(svc, tournamentId)
+  } catch (err) {
+    void captureError(err, { context: 'game-engine.torneo-por-grupos', level: 'error', meta: { tournamentId } })
+    return NextResponse.json({ error: NO_PUDIMOS_VERIFICAR }, { status: 503 })
+  }
+  if (!porGrupos) return null
+  return NextResponse.json(
+    { error: 'Este torneo se anota en la tarjeta de cada grupo.', code: CODIGO_TORNEO_POR_GRUPOS },
+    { status: 409 },
+  )
 }
 
 async function getAuthUser() {
@@ -221,6 +247,9 @@ export async function POST(request: NextRequest) {
       )
     }
 
+    const porGrupos = await rechazoSiJuegaPorGrupos(svc, tournament_id)
+    if (porGrupos) return porGrupos
+
     // Sin userId: score_audit_log.changed_by exige un perfil y el invitado no tiene uno
     return upsertScore(svc, null, body)
   }
@@ -246,7 +275,7 @@ export async function POST(request: NextRequest) {
   // Verify tournament exists
   const { data: tournament, error: torneoError } = await supabase
     .from('tournaments')
-    .select('organizer_id, status')
+    .select('status')
     .eq('id', tournament_id)
     .maybeSingle()
   if (torneoError) return torneoIlegible(torneoError, 'game-engine.torneo', tournament_id)
@@ -272,10 +301,15 @@ export async function POST(request: NextRequest) {
     )
   }
 
-  // Auth check: organizer or player of the round
-  const selfAuthActions = ['cancel_tournament', 'withdraw_player']
-  let isAllowed = tournament.organizer_id === user.id
-  if (!isAllowed && action === 'upsert_score') {
+  const svc = serviceClient()
+
+  // Auth check: the round's own player, else play.run in the tournament. The player is checked first so a stroke never
+  // waits on (nor fails with) the access read.
+  // Retirar y deshacer el retiro deciden su permiso adentro (jugador, organizador o anotador de su tarjeta).
+  const selfAuthActions = ['cancel_tournament', 'withdraw_player', 'reinstate_player']
+  let isAllowed = false
+  let isPlayerOut = false
+  if (action === 'upsert_score') {
     const { round_id } = body
     const { data: round, error: roundError } = await supabase
       .from('rounds')
@@ -288,29 +322,41 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: NO_PUDIMOS_VERIFICAR }, { status: 503 })
     }
     const playerInfo = round?.players as unknown as { user_id: string; status: string | null } | null
-    isAllowed = playerInfo?.user_id === user.id
-
-    // Rechazar scores de jugador retirado/descalificado
-    if (isAllowed && jugadorFueraDelTorneo(playerInfo?.status)) {
-      return NextResponse.json(
-        { error: 'Este jugador se ha retirado del torneo.', code: CODIGO_JUGADOR_RETIRADO },
-        { status: 403 },
-      )
+    if (playerInfo?.user_id === user.id) {
+      isPlayerOut = jugadorFueraDelTorneo(playerInfo.status)
+      isAllowed = !isPlayerOut
     }
+  }
+  let access: TournamentAccess = { role: null, can: () => false }
+  if (!isAllowed) {
+    try {
+      access = await getTournamentAccess(svc, { id: tournament_id }, user.id)
+    } catch (err) {
+      return accessUnavailable(err, 'game-engine.tournament-access')
+    }
+    isAllowed = access.can('play.run')
+  }
+  // Rechazar scores de jugador retirado/descalificado (quien maneja el juego sí puede anotarlos)
+  if (isPlayerOut && !isAllowed) {
+    return NextResponse.json(
+      { error: 'Este jugador se ha retirado del torneo.', code: CODIGO_JUGADOR_RETIRADO },
+      { status: 403 },
+    )
   }
   if (!isAllowed && !selfAuthActions.includes(action)) {
     return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
   }
 
   if (ROUND_ACTIONS.includes(action)) {
-    const rondaAjena = await rechazoSiRondaAjena(serviceClient(), body.round_id, tournament_id)
+    const rondaAjena = await rechazoSiRondaAjena(svc, body.round_id, tournament_id)
     if (rondaAjena) return rondaAjena
+    const porGrupos = await rechazoSiJuegaPorGrupos(svc, tournament_id)
+    if (porGrupos) return porGrupos
   }
 
   // Sin atajo de "el hoyo ya tiene ese valor" (antes, con `x-idempotency-key`, que ningún cliente manda): un
   // atajo que responde ok sin pasar por `guardar_hole_score` no registra la secuencia del guardado, y entonces
   // uno más viejo del mismo dispositivo que llega después sí entraría (ver upsertScore en actions.ts).
-  const svc = serviceClient()
 
   // Dispatch to action handlers
   switch (action) {
@@ -319,21 +365,25 @@ export async function POST(request: NextRequest) {
     case 'finalize_round':
       return finalizeRound(svc, tournament_id, body)
     case 'start_next_round':
-      return startNextRound(svc, user.id, tournament_id, tournament.organizer_id)
+      return startNextRound(svc, tournament_id, access)
     case 'open_inscriptions':
-      return openInscriptions(svc, user.id, tournament_id, tournament.organizer_id, tournament.status)
+      return openInscriptions(svc, tournament_id, access, tournament.status)
     case 'revert_to_draft':
-      return revertInscriptions(svc, user.id, tournament_id, tournament.organizer_id, tournament.status)
+      return revertInscriptions(svc, tournament_id, access, tournament.status)
     case 'close_tournament':
-      return closeTournamentAction(svc, user.id, tournament_id, tournament.organizer_id, tournament.status)
+      return closeTournamentAction(svc, tournament_id, access, tournament.status)
     case 'reopen_tournament':
-      return reopenTournamentAction(svc, user.id, tournament_id, tournament.organizer_id, tournament.status)
+      return reopenTournamentAction(svc, tournament_id, access, tournament.status)
+    case 'reopen_tarjeta':
+      return reopenTarjetaAction(svc, tournament_id, access, tournament.status, body)
     case 'cancel_tournament':
-      return cancelTournament(svc, user.id, tournament_id, tournament.organizer_id, tournament.status)
+      return cancelTournament(svc, tournament_id, access, tournament.status)
     case 'withdraw_player':
-      return withdrawPlayer(svc, user.id, tournament_id, tournament.organizer_id, tournament.status, body)
+      return withdrawPlayer(svc, user.id, tournament_id, access, tournament.status, body)
     case 'disqualify_player':
-      return disqualifyPlayer(svc, user.id, tournament_id, tournament.organizer_id, tournament.status, body)
+      return disqualifyPlayer(svc, user.id, tournament_id, access, tournament.status, body)
+    case 'reinstate_player':
+      return reinstatePlayer(svc, user.id, tournament_id, access, tournament.status, body)
     default:
       return NextResponse.json({ error: 'Acción no reconocida' }, { status: 400 })
   }

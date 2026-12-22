@@ -29,7 +29,7 @@ Al iniciar cada sesión, agente principal revisa este archivo. Si hay items >60 
 | 6 | `src/components/import/ImportGuide.tsx` | 1077 | — | ⏳ Pendiente | — | — |
 | 7 | `src/app/admin/golf-ops/page.tsx` | 1033 | — | ⏳ Pendiente | — | — |
 | 8 | `src/app/ronda-libre/[codigo]/score/page.tsx` | 1951 | 1025 → 1157 → 474 | ✅ Hecho (segunda pasada 1-oct) — hooks nuevos `useHoleScoreInput` / `useMatchPlayState` / `useMiniRanking` / `useGwiLeaderboard` / `useOfflineResync` / `useScoreCelebrations`, componentes `ScorerHeader` / `HoleInfoRow` / `ScoreDisplay` / `MatchPlayHoleCard` / `LeaderboardView` / `ScorerNavBar` / `DiscardRoundButton` / `SaveStatusBadge` / `ScorerCelebrations` / `ScorerViewTabs`; `useRondaScoreData` y `useFinalizeRonda` pasaron a la capa de datos (0 `supabase.from` en `score/`). Ver sección "Scorers de ronda libre (1-oct-2026)" | `e98e3e3` + `feat/refactor-scorers-juanjo-claude` | 14-15 may / 1 oct |
-| 9 | `src/components/CourseSelector.tsx` | 1018 | — | ⏳ Pendiente | — | — |
+| 9 | `src/components/CourseSelector.tsx` | 1018 (971 al 18-dic) | 224 | ✅ Hecho — hook `course-selector/useCourseSelector`, catálogo puro `course-selector/catalogo` (con tests), lecturas `lib/data/catalogo-de-canchas.ts`, vista `CanchaElegida` / `ItemDeCancha` / `ItemDeClub` / `piezas`. Sin cambio de comportamiento. `cleanCourseName`/`isDamas` siguen en `course-selector/nombre-cancha.ts` (migrar a `gender-variant.ts` queda pendiente) | `feat/varios-recorridos-claude` | 18 dic |
 
 ### Archivos >600 LOC refactorizados "al pasar" (no estaban en el snapshot)
 
@@ -38,6 +38,7 @@ Al iniciar cada sesión, agente principal revisa este archivo. Si hay items >60 
 | `src/app/organizador/nuevo/TournamentDraftEditor.tsx` | 888 | 183 | `hooks/useDraftSession.ts`, `hooks/useDraftActions.ts`, `components/StartModal.tsx`, `components/AssistantHero.tsx`, `components/DraftEditorStyles.tsx`, `tournament-templates.ts`, capa `lib/data/tournament-drafts.ts` (todo el fetch a `/api/torneos/draft/*`, incluido el PATCH del autosave que antes vivía en `lib/draft/store.ts`). Gatillado por el bug inbox c894c74c (autosave borraba texto): fix en `store.ts` con `reconcileWithServer()` como única puerta de entrada de una config del server + drenaje serializado | PR #419 | 25 sep |
 | `scripts/ceo-autonomo.mjs` (scheduler nocturno) | 1255 | 144 | Lógica a `scripts/ceo/`: `quota` (cupo y techo semanal), `failure` (clasificación + candados), `state` (cola persistente), `night` (orquestación), `runner`, `windows`, `worktree`, `sql-proxy`, `telegram`, `coverage`, `auth`. 89 tests en `scripts/ceo/__tests__/`. Plan: `docs/superpowers/plans/2026-10-01-scheduler-nocturno-v4.md` | (este PR) | 1 oct |
 | `src/app/organizador/nuevo/DraftPreviewModal.tsx` | 602 | 248 | `components/SimulationView.tsx` (leaderboard simulado + estilos) | feat/hcp-pct-torneo-claude (`f7315ee5`) | 19 oct |
+| `src/app/ronda-libre/[codigo]/score-grupo/hooks/useRondaGrupoData.ts` | 606 | 465 | La lectura del servidor (`cargarDelServidor` y el tipo `Carga`) a `score-grupo/hooks/server-load.ts`, sin cambio de comportamiento | feat/paridad-tarjetas-max | 7 dic |
 
 #### Pendiente "al pasar" (anotado 19-oct, revisión Fable del % de handicap)
 
@@ -100,6 +101,7 @@ Meta: <10 archivos. Resto vía funciones tipadas en `src/lib/data/<dominio>.ts`.
 | Archivo de UI con acceso directo | Migrado a `lib/data/` | Fecha |
 |---|---|---|
 | (lista completa se llena cuando arranque la ola 4) | | |
+| Mi Golf (`/dashboard`, rediseño 9-dic PR4): las tres pestañas leen una sola vez `cargarMiGolf` (`src/lib/data/mi-golf.ts`) y la UI consume solo view-models (`src/lib/mi-golf/view-models.ts`). Borrados `CompetenciaTab/Section/Skeleton/Hero`, `UltimaRondaHero`, `TusTarjetas`, `competencia-tokens`, `lib/mi-golf/ultima-ronda.ts`; `lib/data/dashboard.ts` queda solo con `isNewUser`; `dashboard-derive.ts` sin el emparejamiento ronda libre ↔ historial (la lista de Rondas lee el historial directo) | `src/lib/data/mi-golf.ts` | 9 dic |
 
 ---
 
@@ -127,6 +129,12 @@ Meta post-reordenamiento: **8/10** (nivel The Grint / V-Par).
 ## "Un concepto, una fuente" — duplicaciones de concepto (regla 22-jun-2026)
 
 Cada concepto de dominio vive en UN solo lugar canónico. Lista de duplicaciones detectadas y su estado.
+
+### PENDIENTE (22-dic, rescate #1131): fila embebida de PostgREST (objeto o lista) → `unoODeLista()` en `src/lib/data/postgrest-embebido.ts`
+Ya la usan `ronda-libre-nueva.ts` y `mi-golf.ts`. Quedan dos copias privadas (`uno` en `tournaments/anotador-del-inscrito.ts`, `unaFila` en `tournaments/llave-reconciliar.ts`) y versiones inline en `tarjetas-que-anoto.ts`, `ronda-libre-finalizar.ts`, `actividad-de-salidas.ts`, `editarHandicapInscrito.ts`, `hcp-visible-de-las-tarjetas.ts` y `lifecycle.ts`. Zona crítica de torneo: el próximo que toque cada archivo importa el helper.
+
+### PENDIENTE (22-dic, rescate #1131): `clubOficial` deja como recorrido un prefijo del club
+«Club De Polo y Equitacion S.C. - Club de Polo» muestra «Club de Polo» como recorrido (igual «C.G. Rinconada De Chillan - Rinconada»). `recorridoDe` en `src/golf/courses/club-oficial.ts` solo descarta el recorrido idéntico al club; falta descartar el que es prefijo por palabras completas, con test contra todos los nombres del seed. PR propio: `clubOficial` tiene varios consumidores.
 
 ### PENDIENTE (23-nov, scramble rápido PR3): «Neto»/«Gross» escrito a mano → `nombreDelModo()` en `src/golf/core/rules.ts`
 Ya migrados: `formatLabel` (mismo archivo), `TeamLeaderboards.tsx` (ronda libre) y `components/TeamLeaderboard.tsx`.
@@ -440,7 +448,7 @@ invitados de `torneo/[slug]/score/page.tsx` (cambio trivial: import + envolver +
 - [ ] **Escala de z-index de overlays.** Fuente única: `Z_OVERLAY_BACKDROP = 240` / `Z_OVERLAY = 250` en `Portal.tsx` (canario prohíbe
   copiar 240/250 a mano). Quedan escalas paralelas sin unificar: modales de perfil e historial en **999-1001** (RoundMenu backdrop 999 /
   menú 1000 / ConfirmDeleteSheet 1001, FedegolfVincularModal 1000, DeleteAccountModal 1000, IndiceBreakdownModal 1000), admin
-  (AdminConfirmModal/AdminDrawer 999-1000), QRModal 1000, ConfirmModal 9999, TVMode 9999, TournamentBottomSheet 199-200. Todos van montados
+  (AdminConfirmModal/AdminDrawer 999-1000), QRModal 1000, ConfirmModal 9999, TournamentBottomSheet 199-200. Todos van montados
   en body o fuera de cancha, así que no compiten hoy; al tocarlos, mapear a la escala de `Portal.tsx` (sumar `Z_MENU`/`Z_TOAST` si hace falta).
 
 ### Concepto "GWI del torneo" — DOS armadores con números distintos (anotado 4-oct-2026, revisión del PR #501)
@@ -755,7 +763,7 @@ Objetivo: `actions.ts` < 400 LOC, cada acción un orquestador delgado.
 **Thru — copias pendientes de migrar a `formatThru` (`src/golf/leaderboard/thru.ts`, PR #448):**
 - `src/app/ronda-libre/[codigo]/score/page.tsx:641` muestra `THRU {holesPlayed}/{totalHoles}` (fracción con rótulo Thru). Archivo sucio (>1000 LOC): migrar al refactorizarlo.
 - `src/components/MiniLeaderboard.tsx:123-149` muestra `3/9 · H.4` (hoyo en juego, otro concepto, sin rótulo Thru): unificar con un formateador canónico de "hoyo en juego" si se toca.
-- TV multi-ronda (`TVBoard.tsx`): hoy muestra hoyos ACUMULADOS del torneo hasta "F"; el Thru de PGA es por ronda en curso. Requiere hoyos de la ronda activa por jugador. 0 torneos multi-ronda en prod.
+- ~~TV multi-ronda (`TVBoard.tsx`)~~ — obsoleto: el Modo TV se eliminó el 10-dic-2026 (`/torneo/<slug>/tv` redirige al en vivo). Decía: hoy muestra hoyos ACUMULADOS del torneo hasta "F"; el Thru de PGA es por ronda en curso. Requiere hoyos de la ronda activa por jugador. 0 torneos multi-ronda en prod.
 - Otros componentes con `--bg-deep` y colores de texto del tema (posible texto oscuro sobre oscuro en modo claro): `ronda-libre/[codigo]/score/page.tsx`, `components/matchplay/MatchDetailTable.tsx`, `torneo/[slug]/en-vivo/TVMode.tsx`. Auditar contraste.
 
 **PR #449 (notificaciones en vivo) — quinta revisión, queda en tracking (no se ensancha el PR):**
@@ -763,7 +771,7 @@ Objetivo: `actions.ts` < 400 LOC, cada acción un orquestador delgado.
 - M5 — Cierres administrativos (`force-close`, `health-check/fix`, `closeTournament` en `lib/data/tournaments/lifecycle.ts`) llaman `pushRoundUpdate` por ronda en paralelo (`Promise.allSettled`) sin tope de fan-out total: un cierre masivo dispara N×seguidores envíos en una sola función. Encolar o limitar la concurrencia.
 - M6 — `/api/push/send` lee `push_subscriptions` sin paginar (PostgREST corta en 1.000 filas sin avisar, memoria `reference_postgrest_db_max_rows_range_no_alcanza`): paginar por clave única al pasar de ~800 suscripciones.
 - M7 — El canario `src/__tests__/canary-no-client-push-broadcast.test.ts` busca el string literal `'/api/push/send'` y salta las carpetas `api`: una template literal, comillas dobles o una ruta armada por partes lo evaden. Endurecer (regex sobre `push/send` en cualquier forma + no excluir `api` salvo el propio handler).
-- Barra inferior fija de Navbar: su alto vive copiado en `.has-bottom-nav` (56px), `useToast` (70px), `PerfilView` (100px) y `PWAInstallBanner` (`bottom: 70px`, zIndex 200). La fuente canónica nueva es `useBottomAnchors` (`src/hooks/useBottomAnchors.ts`: mide del DOM la barra y todo elemento fijo con `data-bottom-anchor`); migrar esas cuatro copias al tocarlas.
+- Avisos que no se apoyan sobre la barra de abajo de la ronda en vivo (`PieFijo`): `useToast` y `PWAInstallBanner` solo despejan el menú (`--bottom-nav-height`) y `NotifConfirmationToast` usa `bottom: 100px` fijo. La fuente canónica es `useBottomAnchors` (`src/hooks/useBottomAnchors.ts`: mide del DOM la barra y todo elemento fijo con `data-bottom-anchor`); migrarlos al tocarlos.
 - M-c — Watchers de usuarios cuyas suscripciones ya NO existían al empujar (borradas por logout/desactivar o por una limpieza anterior de otra ronda) nunca se retiran: `resolveWatcherSubscriptions` no los ve, así que `watchersToRemove` no los puede listar. Hoy son filas inertes (no reciben nada). Falta un barrido: `round_watchers` por `user_id` sin fila en `push_subscriptions`, y borrar al cerrar la ronda.
 - M-d — La prueba del invitado en `/api/push/round-update` es el `jugadorId` (uuid de `ronda_libre_jugadores`), que viaja en el link/QR de la ronda y es legible por cualquier espectador del marcador: en la práctica es pública. Alcance hoy: disparar un push con el estado REAL de la BD (no puede inventar puntajes) y gastar el bucket por ronda. Mitigación futura: token por jugador emitido al inscribirse (misma pieza que necesita la RPC de guardado).
 
@@ -795,7 +803,7 @@ del mismo flujo; lo común quedó en UNA fuente.
 | golf | `src/golf/ronda-libre/tee-del-jugador.ts` | `teeDelJugador` — `(j.tees || ronda.tees || 'azul').toLowerCase()` estaba en 5 lugares |
 | golf | `src/golf/ronda-libre/etiqueta-modalidad.ts` | `etiquetaDeModalidad` (header de los dos scorers) |
 | lib | `src/lib/indice-golfers.ts` | `diferencialDeTarjeta` — sin ratings / <9 hoyos / bola compartida → null |
-| data | `src/lib/data/ronda-libre-scorer.ts` | SELECT canónico de la ronda, par/SI/yardaje por hoyo DE LA RONDA (`cargarHoyosDelScorer`), course handicaps (`resolverHandicapsDelScorer`), equipos (`fetchEquiposDelScorer` sobre `fetchRondaEquipos`) |
+| data | `src/lib/data/ronda-libre-scorer.ts` | SELECT canónico de la ronda, par/SI/yardaje por hoyo DE LA RONDA (`cargarHoyosDelScorer`), course handicaps (`resolverHandicapsDelScorer`), equipos (`fetchEquiposDelScorer` sobre `fetchEquiposConAnotador`) |
 | data | `src/lib/data/ronda-libre-finalizar.ts` | guard "¿ya finalizada?", ratings del tee (18h + mitad de 9), `guardarTarjetaEnHistorial` (idempotente 23505, `conId` sólo en el individual), recálculo de índice (`recalcularIndiceGolfers`) y nivel |
 | hooks compartidos | `src/hooks/ronda/useHoleNavigation.ts`, `useBeforeUnloadWarning.ts` | lista de hoyos (`hoyosDeLaRonda`) + anterior/siguiente/deslizar/centrar; aviso al cerrar con cambios |
 | UI compartida | `src/components/ronda/scorer-theme.ts`, `ScorerMessageScreen.tsx`, `finalizar-copy.ts` | tokens, pantallas de error, copy de "¿marcar N hoyos como par?" |
@@ -975,3 +983,15 @@ Fuera de alcance (pendiente):
 - **Hallazgo (fuera de alcance):** en un torneo en curso, un jugador del roster SIN fila en `rounds`
   ve la tarjeta habilitada; lo que anota no se guarda ni se avisa (`guardarHoyo` sale sin `roundId`).
   Visto en `copa-cabros-mo7nce53` (4 de 5 jugadores sin ronda).
+
+## Excepción de torneo inminente — un anotador por tarjeta de torneo, PR2 (30-nov-2026, LB Open 10-dic)
+
+El PR2 de "un solo anotador por tarjeta de torneo" tocó dos archivos sucios del scorer de grupo sin refactorizarlos
+primero (excepción de torneo inminente de `CLAUDE.md` → "El que toca, ordena"). La lógica nueva quedó fuera de ellos:
+predicados en `src/golf/ronda-libre/permisos.ts`, sondeo en `score-grupo/hooks/useAnotadorVigente.ts`, lectura en
+`src/lib/data/anotador-de-tarjeta.ts` y la pantalla en `score-grupo/components/TarjetaEnOtroTelefono.tsx`.
+
+| # | Archivo | LOC | Qué se le agregó | Refactor pendiente |
+|---|---|---|---|---|
+| 1 | `src/app/ronda-libre/[codigo]/score-grupo/hooks/useGrupoScoreSave.ts` | 678 | Input `anotador` (corta toques, copia de pantalla y reenvíos; entrega la cola al pasar a 'entregando'), turno de la cola en cada envío y las dos ramas de rechazo por otro anotador. | Partir: cola/envío (`enviarCola`), clasificación de rechazos y efectos de sincronización en módulos propios con tests. Después del 10-dic. |
+| 2 | `src/app/ronda-libre/[codigo]/score-grupo/page.tsx` | 626 | Llamada a `useAnotadorVigente`, relectura al devolverle la tarjeta y el retorno temprano a `TarjetaEnOtroTelefono`. | Sacar a hooks el armado de avisos/hojas de cierre y el render de tarjetas por formato. Después del 10-dic. |

@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import {
   listPlayers, setPlayerTeeId,
-  withdrawPlayer, disqualifyPlayer, destinoDelScorer, inscritoSinGrupo,
+  withdrawPlayer, disqualifyPlayer, destinoDelScorer, inscritoSinGrupo, fetchScorerDeTarjetaDeGrupo, deletePlayer,
 } from './players'
+import { ErrorJugadorEnLaLlave, MENSAJE_JUGADOR_EN_LA_LLAVE } from './llave-errores'
 
 const mockFrom = vi.fn()
 const mockSupabase = { from: mockFrom } as unknown as Parameters<typeof listPlayers>[0]
@@ -75,6 +76,32 @@ describe('disqualifyPlayer', () => {
   })
 })
 
+describe('deletePlayer', () => {
+  const conError = (error: unknown) => {
+    const eq = vi.fn().mockResolvedValue({ error })
+    mockFrom.mockReturnValue({ delete: () => ({ eq }) })
+    return eq
+  }
+  it('borra por id', async () => {
+    const eq = conError(null)
+    await deletePlayer(mockSupabase, 'p1')
+    expect(mockFrom).toHaveBeenCalledWith('players')
+    expect(eq).toHaveBeenCalledWith('id', 'p1')
+  })
+  it('en la llave (23503 de los cruces): ErrorJugadorEnLaLlave con el texto para el organizador', async () => {
+    conError({ code: '23503', message: 'update or delete on table "players" violates foreign key constraint "tournament_bracket_matches_player_b_id_fkey" on table "tournament_bracket_matches"' })
+    const err = await deletePlayer(mockSupabase, 'p1').catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(ErrorJugadorEnLaLlave)
+    expect((err as Error).message).toBe(MENSAJE_JUGADOR_EN_LA_LLAVE)
+  })
+  it('otro 23503 u otro error: lo propaga tal cual', async () => {
+    conError({ code: '23503', message: 'violates foreign key constraint on table "scores"' })
+    const err = await deletePlayer(mockSupabase, 'p1').catch((e: unknown) => e)
+    expect(err).not.toBeInstanceOf(ErrorJugadorEnLaLlave)
+    expect((err as Error).message).toMatch(/scores/)
+  })
+})
+
 describe('destinoDelScorer — el jugador anota donde lee el leaderboard', () => {
   it('torneo sin rondas de grupo → scorer del torneo (legacy)', () => {
     expect(destinoDelScorer('p1', [])).toEqual({ tipo: 'torneo' })
@@ -115,5 +142,56 @@ describe('inscritoSinGrupo — por qué un inscrito no ve "Anotar mi score"', ()
   it('torneo sin rondas de grupo (camino legacy, anota igual) → false', () => {
     expect(inscritoSinGrupo('p9', [])).toBe(false)
     expect(inscritoSinGrupo('p9', [{ ronda_libre_id: null, tournament_group_players: [] }])).toBe(false)
+  })
+})
+
+describe('fetchScorerDeTarjetaDeGrupo (LB Open 02-dic: de la espera directo a la tarjeta del grupo)', () => {
+  const grupos = [
+    { ronda_libre_id: 'r1', tournament_group_players: [{ player_id: 'p1' }] },
+    { ronda_libre_id: 'r2', tournament_group_players: [{ player_id: 'p2' }] },
+  ]
+  function conRonda(ronda: { codigo: string | null; estado: string | null; es_demo: boolean | null } | null) {
+    mockFrom.mockImplementation((tabla: string) => {
+      if (tabla === 'tournament_groups') {
+        return { select: vi.fn().mockReturnThis(), eq: vi.fn().mockResolvedValue({ data: grupos, error: null }) }
+      }
+      const q = { select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), maybeSingle: vi.fn().mockResolvedValue({ data: ronda }) }
+      return q
+    })
+  }
+
+  it('la tarjeta del grupo del jugador', async () => {
+    conRonda({ codigo: 'ABC123', estado: 'en_curso', es_demo: false })
+    expect(await fetchScorerDeTarjetaDeGrupo(mockSupabase, 't1', 'p1')).toBe('/ronda-libre/ABC123/score')
+  })
+
+  it('jugador sin grupo: null (cae a la ficha)', async () => {
+    conRonda({ codigo: 'ABC123', estado: 'en_curso', es_demo: false })
+    expect(await fetchScorerDeTarjetaDeGrupo(mockSupabase, 't1', 'p9')).toBeNull()
+  })
+
+  it('ronda del grupo ya cerrada: null', async () => {
+    conRonda({ codigo: 'ABC123', estado: 'finalizada', es_demo: false })
+    expect(await fetchScorerDeTarjetaDeGrupo(mockSupabase, 't1', 'p1')).toBeNull()
+  })
+
+  it('ronda de demo: null', async () => {
+    conRonda({ codigo: 'ABC123', estado: 'en_curso', es_demo: true })
+    expect(await fetchScorerDeTarjetaDeGrupo(mockSupabase, 't1', 'p1')).toBeNull()
+  })
+
+  it('su grupo aún sin tarjeta (aunque otro grupo sí tenga): null', async () => {
+    grupos[0].ronda_libre_id = null as unknown as string
+    try {
+      conRonda({ codigo: 'ABC123', estado: 'en_curso', es_demo: false })
+      expect(await fetchScorerDeTarjetaDeGrupo(mockSupabase, 't1', 'p1')).toBeNull()
+    } finally {
+      grupos[0].ronda_libre_id = 'r1'
+    }
+  })
+
+  it('propaga el error de lectura de los grupos', async () => {
+    mockFrom.mockReturnValue({ select: vi.fn().mockReturnThis(), eq: vi.fn().mockResolvedValue({ data: null, error: { message: 'rls' } }) })
+    await expect(fetchScorerDeTarjetaDeGrupo(mockSupabase, 't1', 'p1')).rejects.toThrow('rls')
   })
 })

@@ -5,9 +5,10 @@ import { useAvisoDeCampo } from '@/hooks/useAvisoDeCampo'
 import { MENSAJE_NOMBRE_INVITADO_CORTO, NOMBRE_INVITADO_MAX, nombreDeInvitadoValido } from '@/lib/inscripcion/nombre-invitado'
 import { AvisoCampo } from '@/components/ui/AvisoCampo'
 import { loginUrl } from '@/lib/auth/login-url'
+import { SelectorTeeInvitado, teesConRating, useTeeAlEnviar, type TeeDelInvitado } from '@/components/torneo/SelectorTeeInvitado'
 import { Input } from '@/components/ui/Input'
 import { Button } from '@/components/ui/Button'
-import { buttonClassName } from '@/components/ui/button-classes'
+import { AvisoDeError } from './AvisoDeError'
 
 /**
  * Visitante sin sesión: scorear como invitado o iniciar sesión y volver a este link.
@@ -20,7 +21,9 @@ export function FormInvitado({
   onGuestName,
   guestHandicap,
   onGuestHandicap,
+  teeDelInvitado,
   guestJoining,
+  error = null,
   onJoin,
 }: {
   slug: string
@@ -28,19 +31,23 @@ export function FormInvitado({
   onGuestName: (v: string) => void
   guestHandicap: string
   onGuestHandicap: (v: string) => void
+  teeDelInvitado: TeeDelInvitado
   guestJoining: boolean
+  /** El error de la inscripción: va sobre el botón, a la vista tras tocarlo (arriba del formulario quedaba fuera). */
+  error?: string | null
   onJoin: () => void
 }) {
   // El botón solo se apaga mientras se inscribe. Un nombre de 1 letra o un hándicap a medio escribir ("+")
   // se avisan al tocarlo, en el campo, y se le da el foco: un botón apagado no dice qué falta.
   const campoNombre = useAvisoDeCampo(guestName, 'guest-name')
   const campoHcp = useAvisoIndiceAlEnviar(guestHandicap, 'guest-handicap', REGLA_INVITADO)
+  const campoTee = useTeeAlEnviar(teeDelInvitado)
   const enviar = () => {
     if (!nombreDeInvitadoValido(guestName)) {
       campoNombre.avisar(MENSAJE_NOMBRE_INVITADO_CORTO)
       return
     }
-    if (campoHcp.validarAlEnviar()) onJoin()
+    if (campoHcp.validarAlEnviar() && campoTee.validarAlEnviar()) onJoin()
   }
   return (
     <div>
@@ -55,7 +62,7 @@ export function FormInvitado({
         }}
       >
         <div style={{ fontSize: '11px', color: 'var(--text-2)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: '16px' }}>
-          Scorear como invitado
+          Inscripción como invitado
         </div>
 
         <div style={{ marginBottom: '16px' }}>
@@ -98,8 +105,15 @@ export function FormInvitado({
           {campoHcp.aviso != null && <AvisoCampo id={campoHcp.idAviso}>{campoHcp.aviso}</AvisoCampo>}
         </div>
 
+        {teesConRating(teeDelInvitado.courseTees).length > 0 && (
+          <div style={{ marginBottom: '20px' }}>
+            <SelectorTeeInvitado {...teeDelInvitado} campo={campoTee} deshabilitado={guestJoining} />
+          </div>
+        )}
+
+        {error && <AvisoDeError>{error}</AvisoDeError>}
         <Button type="button" variant="commit" size="lg" fullWidth onClick={enviar} disabled={guestJoining}>
-          {guestJoining ? 'Inscribiendo...' : 'Scorear como invitado'}
+          {guestJoining ? 'Inscribiendo...' : 'Inscribirme como invitado'}
         </Button>
       </div>
 
@@ -115,29 +129,13 @@ export function FormInvitado({
   )
 }
 
-/**
- * Iniciar sesión (o crear cuenta) y volver a este link. Lo usa el formulario de invitado
- * y el aviso de "este torneo no acepta invitados", donde es la única salida que sirve:
- * ahí va `destacado`, con peso de Button commit. El contorno secundario no llega a 3:1, y el
- * texto `--brand-on-bg` de nav sobre `--surface-soft` da 4,43:1 en claro.
- */
-export function LinkIniciarSesion({
-  slug,
-  texto = 'Iniciar sesión con mi cuenta',
-  ayuda = 'Si ya tienes cuenta, ingresa para guardar tu historial y estadísticas',
-  destacado = false,
-}: {
-  slug: string
-  texto?: string
-  ayuda?: string
-  destacado?: boolean
-}) {
+/** Iniciar sesión (o crear cuenta) y volver a este link. */
+function LinkIniciarSesion({ slug }: { slug: string }) {
   return (
     <div style={{ textAlign: 'center' }}>
       <Link
         href={loginUrl(`/torneo/${slug}/unirse`)}
-        className={destacado ? buttonClassName({ variant: 'commit', size: 'lg', fullWidth: true }) : undefined}
-        style={destacado ? undefined : {
+        style={{
           display: 'block',
           width: '100%',
           background: 'transparent',
@@ -151,10 +149,10 @@ export function LinkIniciarSesion({
           textAlign: 'center',
         }}
       >
-        {texto}
+        Iniciar sesión con mi cuenta
       </Link>
       <p style={{ fontSize: '12px', color: 'var(--text-2)', marginTop: '8px' }}>
-        {ayuda}
+        Si ya tienes cuenta, ingresa para guardar tu historial y estadísticas
       </p>
     </div>
   )

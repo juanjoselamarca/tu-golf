@@ -19,3 +19,12 @@ export async function perfilesQueExisten(ids: readonly string[]): Promise<Set<st
   if (error) throw error
   return new Set((data ?? []).map(p => p.id as string))
 }
+
+/** El género (`profiles.genero`, tal cual) de cada id que es un perfil. Lanza si la base no responde. */
+export async function generosDePerfiles(ids: readonly string[]): Promise<Map<string, string | null>> {
+  const unicos = [...new Set(ids)]
+  if (unicos.length === 0) return new Map()
+  const { data, error } = await createAdminClient().from('profiles').select('id, genero').in('id', unicos)
+  if (error) throw error
+  return new Map((data ?? []).map(p => [p.id as string, (p.genero as string | null) ?? null]))
+}

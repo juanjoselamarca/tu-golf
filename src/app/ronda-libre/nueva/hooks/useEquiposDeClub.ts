@@ -2,7 +2,14 @@
 
 import { useRef, useState } from 'react'
 import type { FormatoJuego, ModoJuego } from '@/golf/core/rules'
-import { MAX_EQUIPOS_DE_CLUB, adminModeDeEquiposDeClub, admiteEquiposDeClub, type QuienAnota } from '@/golf/ronda-libre/equipos-de-club'
+import {
+  MAX_EQUIPOS_DE_CLUB,
+  adminModeDeEquiposDeClub,
+  admiteEquiposDeClub,
+  handicapDeClubDesdeTexto,
+  textoDeHandicapDeClub,
+  type QuienAnota,
+} from '@/golf/ronda-libre/equipos-de-club'
 import { NOMBRE_EQUIPO_MAX, nombreDeEquipo, nombreVisibleDeEquipo } from '@/golf/ronda-libre/nombre-de-equipo'
 import type { EquipoDeClubAValidar } from '@/golf/ronda-libre/validar-nueva-ronda'
 import {
@@ -33,23 +40,6 @@ export interface EquipoDeClubDelFormulario {
 
 function jugadoresVacios(): string[] {
   return Array.from({ length: JUGADORES_POR_EQUIPO_CON_DRIVES }, () => '')
-}
-
-/**
- * Lo que el campo deja escribir: dígitos y un separador decimal (coma o punto), no más de 4 caracteres. Un
- * decimal se deja escribir a propósito: lo frena el validador con su frase («sin decimales») en vez de que el
- * campo se trague la coma y "8,5" quede como 85.
- */
-export function textoDeHandicapDeClub(crudo: string): string {
-  return crudo.replace(/[^0-9.,]/g, '').slice(0, 4)
-}
-
-/** El número escrito, o `null` si el campo está vacío. "8,5" → 8.5 (lo rechaza el validador: sin decimales). */
-export function handicapDeClubDesdeTexto(texto: string): number | null {
-  const limpio = texto.trim().replace(',', '.')
-  if (!limpio) return null
-  // "8,5,1" o "." no son un número: quedan NaN y el validador los rechaza por rango, igual que un decimal.
-  return Number(limpio)
 }
 
 /**
@@ -122,6 +112,12 @@ export function useEquiposDeClub({ formato, modo, holes, netoBloqueado, onModo }
    * `null` = «Solo equipos» no cambió el modo y no hay nada que devolver.
    */
   const modoAntesDeSoloEquipos = useRef<ModoJuego | null>(null)
+  /**
+   * El usuario tocó un modo (segmento Neto/Gross del paso Formato). Si eligió Gross a mano, «Solo equipos» lo respeta:
+   * antes lo pasaba a Neto sin avisar (matriz de pruebas 27-nov, A3). El paso a Neto queda solo para el Gross de
+   * entrada, el que nadie eligió: con el hándicap del club lo esperable es jugar neto.
+   */
+  const modoTocado = useRef(false)
 
   /**
    * «Con jugadores» | «Solo equipos». Solo la transición cuenta: tocar el segmento que ya está activo no hace
@@ -132,7 +128,7 @@ export function useEquiposDeClub({ formato, modo, holes, netoBloqueado, onModo }
     if (solo === soloEquiposElegido) return
     setSoloEquiposElegido(solo)
     if (solo) {
-      if (modo !== 'neto' && !netoBloqueado) {
+      if (modo !== 'neto' && !netoBloqueado && !modoTocado.current) {
         modoAntesDeSoloEquipos.current = modo
         onModo('neto')
       }
@@ -148,6 +144,7 @@ export function useEquiposDeClub({ formato, modo, holes, netoBloqueado, onModo }
    * suya, aunque vuelva a Neto, reemplaza lo que «Solo equipos» guardó para devolver.
    */
   const elegirModo = (m: ModoJuego) => {
+    modoTocado.current = true
     modoAntesDeSoloEquipos.current = null
     onModo(m)
   }
@@ -185,6 +182,8 @@ export function useEquiposDeClub({ formato, modo, holes, netoBloqueado, onModo }
    */
   const restaurar = (nombres: readonly string[] | null) => {
     modoAntesDeSoloEquipos.current = null
+    // El modo lo trae la ronda repetida: es una elección, y «Solo equipos» no lo cambia sin avisar (A3).
+    modoTocado.current = true
     if (!nombres || nombres.length === 0) {
       setSoloEquiposElegido(false)
       setQuienAnota(null)

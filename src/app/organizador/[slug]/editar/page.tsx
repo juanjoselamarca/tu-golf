@@ -3,15 +3,9 @@ import { getPageUser } from '@/lib/auth/getPageUser'
 import { redirect } from 'next/navigation'
 import EditTorneoForm from './EditTorneoForm'
 import { loginUrl } from '@/lib/auth/login-url'
-
-export interface CourseOption { id: string; nombre: string; ciudad: string | null }
-
-interface TournamentData {
-  id: string; name: string; slug: string; format: string; hole_count: number
-  tees: string; use_handicap: boolean; date_start: string | null
-  cover_image_url: string | null; courses: { id: string; nombre: string } | null
-  has_scores?: boolean; status?: string
-}
+import { leerTorneoParaEditar } from '@/lib/data/tournaments/editar-torneo'
+import { fetchCanchasDelTorneo } from '@/lib/data/nuevo-torneo'
+import { getViewerTournamentAccess } from '@/lib/data/tournaments/viewer-access'
 
 export default async function EditarTorneoPage(props: { params: Promise<{ slug: string }> }) {
   const params = await props.params
@@ -19,28 +13,13 @@ export default async function EditarTorneoPage(props: { params: Promise<{ slug: 
   const user = await getPageUser(supabase)
   if (!user) redirect(loginUrl(`/organizador/${params.slug}/editar`))
 
-  const { data: tournament } = await supabase
-    .from('tournaments')
-    .select('id, name, slug, format, hole_count, tees, use_handicap, date_start, cover_image_url, organizer_id, status, courses(id, nombre)')
-    .eq('slug', params.slug)
-    .single()
+  const tournament = await leerTorneoParaEditar(supabase, params.slug)
+  if (!tournament) redirect('/dashboard')
+  const access = await getViewerTournamentAccess(tournament, user.id)
+  if (!access.can('tournament.edit')) redirect('/dashboard')
 
-  if (!tournament || tournament.organizer_id !== user.id) redirect('/dashboard')
+  // El mismo catálogo que el paso «Cancha» de crear: recorridos del club, escudo y avisos de aptitud.
+  const courses = await fetchCanchasDelTorneo(supabase)
 
-  // Check if any scores exist (hole_scores from any round in this tournament)
-  const { data: scoresData } = await supabase
-    .from('hole_scores')
-    .select('id', { count: 'exact', head: true })
-    .eq('tournament_id', tournament.id)
-
-  const has_scores = (scoresData && scoresData.length > 0) ? true : false
-
-  const { data: coursesRaw } = await supabase
-    .from('courses')
-    .select('id, nombre, ciudad')
-    .order('nombre')
-
-  const courses = (coursesRaw as CourseOption[]) || []
-
-  return <EditTorneoForm tournament={{ ...tournament, has_scores } as unknown as TournamentData} courses={courses} />
+  return <EditTorneoForm tournament={tournament} courses={courses} />
 }

@@ -1,12 +1,12 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import type { CSSProperties } from 'react'
 import { useTecladoAbierto } from '../hooks/useTecladoAbierto'
-
-/** id del texto con el motivo para no iniciar (lo referencia el botón con aria-describedby). */
-const MOTIVO_ID = 'motivo-no-iniciar'
+import { buildInvitacionAlTorneoShare } from '@/golf/share/payload'
+import { useAltoDeLaBarraFija } from '../hooks/useAltoDeLaBarraFija'
+import { TEXTO_ABRIR_INSCRIPCIONES } from '@/golf/torneo/entrada-del-evento'
 
 /** Acción secundaria de la barra (Abrir inscripciones / Compartir link).
  *  Variante nav (DESIGN §5): sin relleno, borde y texto --brand-on-bg (con el
@@ -23,36 +23,89 @@ const estiloSecundario: CSSProperties = {
   border: '1px solid var(--brand-on-bg)',
   cursor: 'pointer',
   transition: 'all 200ms',
-  flex: '1 1 0',
+  // Base = su texto (no 0). Es el único de la fila que se achica: si no cabe (p. ej. con letra grande), el que
+  // se parte en dos líneas es este, nunca el botón de iniciar.
+  flex: '1 1 auto',
+  minWidth: 0,
+  // Con letra grande del sistema o a 320 px, «inscripciones» se corta dentro de su caja en vez de meterse bajo el
+  // botón de iniciar, que ya no cede ancho.
+  overflowWrap: 'anywhere',
+}
+
+/** «Hoja de salida» / «Ver scoring» con el torneo en juego: mismo ancho, ocupan la fila (LB-32). */
+const estiloFilaEnJuego: CSSProperties = {
+  fontWeight: 600,
+  fontSize: '15px',
+  lineHeight: 1.25,
+  padding: '12px 14px',
+  minHeight: '48px',
+  borderRadius: '8px',
+  cursor: 'pointer',
+  transition: 'all 200ms',
+  flex: '1 1 0%',
   minWidth: 0,
 }
+
+/**
+ * «Cerrar torneo» / «Reabrir torneo»: tokens de error (DESIGN), que cambian con el tema. El #fca5a5 fijo de antes
+ * quedaba en 1,44:1 en modo claro. Contraste del texto sobre --error-bg compositado: 5,31:1 claro, 8,77:1 oscuro.
+ */
+const estiloPeligro: CSSProperties = {
+  background: 'var(--error-bg)',
+  color: 'var(--error-fg)',
+  border: '1px solid var(--error-border)',
+  borderRadius: '8px',
+  minHeight: '48px',
+  transition: 'all 200ms',
+  whiteSpace: 'nowrap',
+  flexShrink: 0,
+}
+
+/**
+ * Texto del botón de iniciar. Sin número: «Iniciar torneo · 0» invitaba a partir con nadie y «· 12» no decía qué
+ * contaba (Juanjo 07-dic). Dice lo que hace: abre la hoja que revisa qué falta (`RevisarEIniciarSheet`), con la cuenta de
+ * jugadores y matches; el «Iniciar torneo» que inicia de verdad es el de esa hoja.
+ */
+export const TEXTO_INICIAR_TORNEO = 'Revisar e iniciar'
 
 interface Props {
   tournamentStatus: string
   slug: string
+  tournamentName: string
+  /**
+   * La portada del «Torneo dos formatos» si ya se puede compartir: «Compartir link» copia /evento/<slug>,
+   * el mismo link que manda el WhatsApp de la tarjeta de invitación. Sin portada, el link de inscripción del torneo.
+   */
+  portada?: { slug: string; nombre: string } | null
   /** Jugadores APROBADOS (los que reciben tarjeta al iniciar). */
   playersCount: number
-  /** Por qué todavía no se puede iniciar (`motivoParaNoIniciar`), o null si se puede. */
-  motivoNoIniciar: string | null
   starting: boolean
   preparandoInicio: boolean
   closing: boolean
   opening: boolean
   allRoundsClosed: boolean
+  /** Abre la hoja «Iniciar torneo» (`RevisarEIniciarSheet`): ahí se ve qué falta y se inicia. */
   onStart: () => void
   onOpenInscriptions: () => void
+  /**
+   * Torneo de un evento de dos formatos: inscribe el comité, así que con inscripciones abiertas la acción que sigue es
+   * «Agregar jugador», no «Compartir link» (el link del evento está en el ícono de arriba). Sin esto, «Compartir link».
+   */
+  onAgregarJugador?: () => void
   onClose: () => void
   onReopen: () => void
-  /** Altura real de la barra (cambia con el motivo y el ancho): la página la usa de holgura inferior. */
+  /** Altura real de la barra (cambia con el ancho): la página la usa de holgura inferior. */
   onAltura?: (px: number) => void
+  /** Hay otra acción primaria en pantalla («Confirmar los N sugeridos»): «Revisar e iniciar» pasa a secundario. */
+  iniciarSecundario?: boolean
 }
 
 /** Barra de acciones fija inferior: cambia según estado del torneo
  *  (draft → abrir inscripciones/iniciar; open → compartir link/iniciar;
  *  in_progress → salida/scoring/cerrar; closed → reabrir/leaderboard). */
 export function TournamentActionsBar({
-  tournamentStatus, slug, playersCount, motivoNoIniciar, starting, preparandoInicio, closing, opening, allRoundsClosed,
-  onStart, onOpenInscriptions, onClose, onReopen, onAltura,
+  tournamentStatus, slug, tournamentName, portada = null, playersCount, starting, preparandoInicio, closing, opening, allRoundsClosed,
+  onStart, onOpenInscriptions, onAgregarJugador, onClose, onReopen, onAltura, iniciarSecundario = false,
 }: Props) {
   const router = useRouter()
   const [copied, setCopied] = useState(false)
@@ -61,22 +114,12 @@ export function TournamentActionsBar({
   // está escribiendo: se esconde (y su alto pasa a 0) mientras dure.
   const tecladoAbierto = useTecladoAbierto()
 
-  // La barra es fija y su alto depende del motivo (largo variable) y de cuántas
-  // filas ocupan los botones: se mide en vez de estimarlo, para que nunca tape
-  // la última fila de la tabla.
-  useEffect(() => {
-    const el = barraRef.current
-    if (!el || !onAltura) return
-    const informar = () => onAltura(el.getBoundingClientRect().height)
-    informar()
-    if (typeof ResizeObserver === 'undefined') return
-    const ro = new ResizeObserver(informar)
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [onAltura])
+  // La barra es fija y su alto depende de cuántas filas ocupan los botones: se mide (`useAltoDeLaBarraFija`).
+  useAltoDeLaBarraFija(barraRef, onAltura)
 
   const handleShareLink = async () => {
-    const url = `${window.location.origin}/torneo/${slug}/unirse`
+    // El mismo link que la tarjeta de invitación y el ícono del panel (`buildInvitacionAlTorneoShare`).
+    const url = buildInvitacionAlTorneoShare({ tournamentName, slug, portada }).url
     try {
       await navigator.clipboard.writeText(url)
       setCopied(true)
@@ -84,7 +127,7 @@ export function TournamentActionsBar({
     } catch {
       // Fallback: si clipboard falla (http inseguro / permisos), abrir el link
       // para que el organizador lo copie a mano. Nunca dejamos sin salida.
-      window.prompt('Copia el link de inscripción:', url)
+      window.prompt(portada ? 'Copia el link del evento:' : 'Copia el link de inscripción:', url)
     }
   }
 
@@ -95,28 +138,7 @@ export function TournamentActionsBar({
   const preInicio = tournamentStatus === 'draft' || tournamentStatus === 'open'
 
   return (
-    <div ref={barraRef} className="organizador-barra-acciones" style={{ position: 'fixed', bottom: 0, left: 0, right: 0, background: 'var(--bg)', borderTop: '1px solid var(--border-md)', padding: preInicio ? '10px 16px' : '16px 24px', paddingBottom: `calc(${preInicio ? 22 : 16}px + env(safe-area-inset-bottom, 0px))` /* ≥20: el botón JUGAR del nav sobresale ~15 px hacia arriba */, display: tecladoAbierto ? 'none' : 'flex', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: preInicio ? '8px' : '12px', zIndex: 50 }}>
-      {preInicio && motivoNoIniciar && (
-        // El motivo se ve ANTES de apretar "Iniciar" (antes llegaba como toast
-        // del 400 recién al apretarlo). Una línea de texto, sin caja.
-        <p
-          id={MOTIVO_ID}
-          role="status"
-          style={{
-            flexBasis: '100%',
-            maxWidth: '640px',
-            margin: 0,
-            color: 'var(--text-2)',
-            fontSize: '13px',
-            lineHeight: 1.4,
-            textAlign: 'center',
-          }}
-        >
-          <strong style={{ fontWeight: 600, color: 'var(--text)' }}>Aún no puedes iniciar: </strong>
-          {motivoNoIniciar}
-        </p>
-      )}
-
+    <div ref={barraRef} className="organizador-barra-acciones" style={{ position: 'fixed', bottom: 0, left: 0, right: 0, background: 'var(--bg)', borderTop: '1px solid var(--border-md)', padding: preInicio ? '10px 16px' : '16px 24px', paddingBottom: 'max(16px, env(safe-area-inset-bottom, 0px))', display: tecladoAbierto ? 'none' : 'flex', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: preInicio ? '8px' : '12px', zIndex: 50 }}>
       {preInicio && (
         <div style={{ display: 'flex', gap: '10px', width: '100%', maxWidth: '640px' }}>
           {tournamentStatus === 'draft' ? (
@@ -125,7 +147,11 @@ export function TournamentActionsBar({
               disabled={opening}
               style={{ ...estiloSecundario, cursor: opening ? 'not-allowed' : 'pointer' }}
             >
-              {opening ? 'Abriendo...' : 'Abrir inscripciones'}
+              {opening ? 'Abriendo...' : TEXTO_ABRIR_INSCRIPCIONES}
+            </button>
+          ) : onAgregarJugador ? (
+            <button onClick={onAgregarJugador} style={estiloSecundario}>
+              Agregar jugador
             </button>
           ) : (
             // En 'open' el estado ya lo dice el badge del header ("Inscripciones abiertas").
@@ -133,65 +159,31 @@ export function TournamentActionsBar({
               {copied ? '¡Link copiado!' : 'Compartir link'}
             </button>
           )}
-          <BotonIniciar playersCount={playersCount} motivo={motivoNoIniciar} starting={starting} preparando={preparandoInicio} onStart={onStart} />
+          <BotonIniciar playersCount={playersCount} starting={starting} preparando={preparandoInicio} onStart={onStart} secundario={iniciarSecundario} />
         </div>
       )}
 
       {tournamentStatus === 'in_progress' && (
         <>
-          <button
-            onClick={() => router.push(`/organizador/${slug}/salida`)}
-            style={{
-              background: 'rgba(196,153,42,0.12)',
-              color: 'var(--brand-on-bg)',
-              fontWeight: 600,
-              fontSize: '14px',
-              padding: '14px 20px',
-              borderRadius: '8px',
-              border: '1px solid var(--border-md)',
-              cursor: 'pointer',
-              transition: 'all 200ms',
-              whiteSpace: 'nowrap',
-              flexShrink: 0,
-            }}
-          >
-            Hoja de salida
-          </button>
-          <button
-            onClick={() => router.push(`/organizador/${slug}/scoring`)}
-            style={{
-              background: 'var(--brand)',
-              color: '#1a1a2e',
-              fontWeight: 700,
-              fontSize: '16px',
-              padding: '14px 30px',
-              borderRadius: '8px',
-              border: 'none',
-              cursor: 'pointer',
-              transition: 'all 200ms',
-              whiteSpace: 'nowrap',
-              flexShrink: 0,
-            }}
-          >
-            Ver scoring
-          </button>
+          <div data-fila-en-juego style={{ display: 'flex', gap: '10px', width: '100%', maxWidth: '640px' }}>
+            <button
+              onClick={() => router.push(`/organizador/${slug}/salida`)}
+              style={{ ...estiloFilaEnJuego, background: 'transparent', color: 'var(--brand-on-bg)', border: '1px solid var(--brand-on-bg)' }}
+            >
+              Hoja de salida
+            </button>
+            <button
+              onClick={() => router.push(`/organizador/${slug}/scoring`)}
+              style={{ ...estiloFilaEnJuego, background: 'var(--brand)', color: '#070d18', fontWeight: 700, border: 'none' }}
+            >
+              Ver scoring
+            </button>
+          </div>
           {allRoundsClosed && (
             <button
               onClick={onClose}
               disabled={closing}
-              style={{
-                background: 'rgba(220,38,38,0.15)',
-                color: '#fca5a5',
-                fontWeight: 700,
-                fontSize: '16px',
-                padding: '14px 30px',
-                borderRadius: '8px',
-                border: '1px solid rgba(220,38,38,0.3)',
-                cursor: closing ? 'not-allowed' : 'pointer',
-                transition: 'all 200ms',
-                whiteSpace: 'nowrap',
-                flexShrink: 0,
-              }}
+              style={{ ...estiloPeligro, fontWeight: 700, fontSize: '16px', padding: '14px 30px', cursor: closing ? 'not-allowed' : 'pointer' }}
             >
               {closing ? 'Cerrando...' : 'Cerrar torneo'}
             </button>
@@ -204,19 +196,7 @@ export function TournamentActionsBar({
           <button
             onClick={onReopen}
             disabled={closing}
-            style={{
-              background: 'rgba(220,38,38,0.1)',
-              color: '#fca5a5',
-              fontWeight: 600,
-              fontSize: '14px',
-              padding: '12px 20px',
-              borderRadius: '8px',
-              border: '1px solid rgba(220,38,38,0.25)',
-              cursor: closing ? 'not-allowed' : 'pointer',
-              transition: 'all 200ms',
-              whiteSpace: 'nowrap',
-              flexShrink: 0,
-            }}
+            style={{ ...estiloPeligro, fontWeight: 600, fontSize: '15px', padding: '12px 20px', cursor: closing ? 'not-allowed' : 'pointer' }}
           >
             {closing ? 'Reabriendo...' : 'Reabrir torneo'}
           </button>
@@ -245,41 +225,44 @@ export function TournamentActionsBar({
 
 
 /**
- * "Iniciar torneo": deshabilitado mientras haya un motivo para no iniciar (el
- * mismo que valida la ruta). El conteo es de jugadores aprobados.
+ * "Iniciar torneo": abre la hoja que revisa qué falta (`RevisarEIniciarSheet`), así que solo se apaga mientras
+ * inicia. El conteo es de jugadores aprobados.
  */
-function BotonIniciar({ playersCount, motivo, starting, preparando, onStart }: {
+function BotonIniciar({ playersCount, starting, preparando, onStart, secundario: otraPrimaria = false }: {
+  secundario?: boolean
   playersCount: number
-  motivo: string | null
   starting: boolean
   preparando: boolean
   onStart: () => void
 }) {
-  const habilitado = !motivo && !starting && !preparando
+  const ocupado = starting || preparando
+  // Sin aprobados todavía no es el paso que sigue: se ve como secundario (abre igual la hoja, que dice qué falta).
+  // Con «Confirmar los N sugeridos» en pantalla, también: un solo dorado.
+  const sinJugadores = playersCount === 0
+  const secundario = sinJugadores || otraPrimaria
   return (
     <button
-      onClick={onStart}
-      disabled={!habilitado}
-      aria-describedby={motivo ? MOTIVO_ID : undefined}
+      onClick={() => onStart()}
+      disabled={ocupado}
+      data-sin-jugadores={sinJugadores || undefined}
       style={{
-        background: !motivo ? 'var(--brand)' : 'rgba(122,143,168,0.2)',
-        color: !motivo ? '#070d18' : 'var(--text-2)',
+        background: secundario ? 'transparent' : 'var(--brand)',
+        color: secundario ? 'var(--text-2)' : '#070d18',
         fontWeight: 700,
         fontSize: '15px',
         lineHeight: 1.25,
         padding: '12px 14px',
         minHeight: '48px',
         borderRadius: '8px',
-        border: 'none',
-        cursor: habilitado ? 'pointer' : 'not-allowed',
+        border: secundario ? '1px solid var(--border-md)' : 'none',
+        cursor: ocupado ? 'not-allowed' : 'pointer',
         transition: 'all 200ms',
-        // Comparte la fila con la acción secundaria: en 390 px el texto puede
-        // partirse en dos líneas antes que empujar la barra a dos filas.
-        flex: '1.3 1 0',
-        minWidth: 0,
+        // LB-32: siempre en una línea. No se achica (shrink 0): con dos dígitos la acción secundaria cede el ancho.
+        flex: '1.3 0 auto',
+        whiteSpace: 'nowrap',
       }}
     >
-      {preparando ? 'Preparando...' : starting ? 'Iniciando...' : `Iniciar torneo (${playersCount} jugador${playersCount !== 1 ? 'es' : ''})`}
+      {preparando ? 'Preparando...' : starting ? 'Iniciando...' : TEXTO_INICIAR_TORNEO}
     </button>
   )
 }

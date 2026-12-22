@@ -170,7 +170,6 @@ test.describe('Página /planes — pricing', () => {
       'Coach tAIger+ con IA',
       'Detección de patrones',
       'Golf Win Index',
-      'Modo TV',
     ]
 
     const pro = tarjetaDelPlan(page, 'Pro')

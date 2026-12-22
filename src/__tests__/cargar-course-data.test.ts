@@ -14,6 +14,7 @@
  * Ver docs/audits/2026-04-23-coverage-baseline.md (item P1-débil).
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { teesComoLosDevuelveLaBase } from '@/test/tees-por-prefijo'
 
 // Queue de respuestas mock para cada llamada Supabase en orden.
 // cargarCourseData hace entre 1 y 4 queries según el path.
@@ -31,15 +32,19 @@ const COURSES_18_SIN_RATING = { data: { slope_rating: null, course_rating: null,
 
 function makeChain(finalResult: { data: unknown }) {
   const chain: Record<string, unknown> = {}
-  const methods = ['select', 'eq', 'ilike', 'in', 'limit', 'order']
+  const methods = ['select', 'eq', 'in', 'limit', 'order']
   methods.forEach(m => { chain[m] = vi.fn(() => chain) })
+  // La búsqueda de un tee por nombre (`ilike`, sin `maybeSingle`) devuelve una lista con nombres.
+  let patron: string | undefined
+  chain.ilike = vi.fn((_col: string, p: string) => { patron = p; return chain })
   chain.single = vi.fn(() => Promise.resolve(finalResult))
   // maybeSingle: como single pero sin error si no hay rows. Usado en
   // cargarCourseData para no emitir HTTP 406 cuando la cancha no tiene
   // tee 'blanco' (caso real C1 audit 2026-05-04).
   chain.maybeSingle = vi.fn(() => Promise.resolve(finalResult))
   // Supabase builder es thenable cuando NO se llama .single()/.maybeSingle()
-  chain.then = (resolve: (v: unknown) => void) => resolve(finalResult)
+  chain.then = (resolve: (v: unknown) => void) =>
+    resolve(patron === undefined ? finalResult : { ...finalResult, data: teesComoLosDevuelveLaBase(finalResult.data, patron) })
   return chain
 }
 

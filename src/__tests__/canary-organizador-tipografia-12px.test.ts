@@ -7,7 +7,7 @@ import { join } from 'node:path'
  *  hardcodeados que solo se ven en oscuro (el badge DQ daba 1,5:1 en claro). */
 const BASE = join(process.cwd(), 'src/app/organizador/[slug]')
 const ARCHIVOS = [
-  'jugadores/components/PlayersTable.tsx', 'jugadores/components/GroupsSection.tsx',
+  'jugadores/components/FilaDeInscrito.tsx', 'jugadores/components/ListaDeInscritos.tsx', 'jugadores/components/GroupsSection.tsx',
   'jugadores/components/InscribirPlayerForm.tsx', 'scoring/components/HoleStatsTable.tsx',
   'scoring/components/PlayerCards.tsx', 'scoring/components/ResumenTab.tsx', 'scoring/components/ScorecardPanel.tsx',
 ]

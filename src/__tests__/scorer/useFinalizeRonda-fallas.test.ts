@@ -249,6 +249,19 @@ describe('useFinalizeRonda — fallas al guardar y al cerrar (review Opus, 01-oc
     expect(finalizarRondaLibre).not.toHaveBeenCalled()
   })
 
+  it.each([
+    ['tarjeta_de_otro_anotador', 'No se finalizó'],
+    ['sin sesión', 'Inicia sesión para finalizar'],
+  ])('tarjeta de torneo: el cierre rechazado con "%s" avisa y no muestra el modal final', async (details, titulo) => {
+    guardarTarjetaEnHistorial.mockResolvedValue({ status: 'insertada', id: 'h1', tarjeta: TARJETA })
+    finalizarRondaLibre.mockResolvedValueOnce({ error: { code: 'P0003', details } } as never)
+    const result = await finalizar()
+    expect(finalizarRondaLibre).toHaveBeenCalledTimes(1)
+    expect(result.current.roundDone).toBe(false)
+    const titulos = vi.mocked(addToast).mock.calls.map(c => (c[0] as { title: string }).title)
+    expect(titulos).toContain(titulo)
+  })
+
   it('con todas las tarjetas completas sí cierra', async () => {
     guardarTarjetaEnHistorial.mockResolvedValue({ status: 'insertada', id: 'h1', tarjeta: TARJETA })
     await finalizar()
@@ -273,6 +286,19 @@ describe('useFinalizeRonda — fallas al guardar y al cerrar (review Opus, 01-oc
     ronda.ronda_libre_jugadores[0] = { ...ronda.ronda_libre_jugadores[0], user_id: null }
     await finalizar(opts)
     expect(guardarTarjetaEnHistorial).not.toHaveBeenCalled()
+  })
+
+  it.each([['en_curso'], ['finalizada']])('torneo que no afecta estadísticas (`no_cuenta`, ronda %s): la ronda termina, sin «guardada», sin índice ni coach', async (estado) => {
+    fetchRondaParaCierre.mockResolvedValue({ estado, jugadores: [{ id: 'p1', scores: { 1: 4, 2: 4, 3: 4, 4: 4, 5: 4, 6: 4, 7: 4, 8: 4, 9: 4 } }] })
+    guardarTarjetaEnHistorial.mockResolvedValue({ status: 'no_cuenta', tarjeta: TARJETA })
+    const opts = baseOpts()
+    const result = await finalizar(opts)
+    expect(vi.mocked(addToast)).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'error' }))
+    expect(recalcularIndice).not.toHaveBeenCalled()
+    expect(fetchIndice).not.toHaveBeenCalled()
+    expect(opts.setHistoricalRoundId).not.toHaveBeenCalled()
+    expect(mockFetch).not.toHaveBeenCalledWith('/api/coach/plan-outcome', expect.anything())
+    expect(result.current.roundDone).toBe(true)
   })
 
   it('ronda ya cerrada por el otro (el ganador del match cerró primero): igual guarda MI tarjeta, sin reescribir golpes ni cerrar', async () => {

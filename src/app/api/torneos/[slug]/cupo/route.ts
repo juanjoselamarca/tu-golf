@@ -1,8 +1,8 @@
 // src/app/api/torneos/[slug]/cupo/route.ts
 //
-// PATCH — el ORGANIZADOR amplía (o ajusta) el cupo máximo del torneo
+// PATCH — quien tenga tournament.edit (dueño o admin) amplía (o ajusta) el cupo máximo del torneo
 // (`tournaments.max_players`). Política "bloquear + ampliar": el alta se bloquea
-// al llegar al cupo; para agregar más, el organizador sube el cupo acá.
+// al llegar al cupo; para agregar más, se sube el cupo acá. El plan Pro que se exige es el del dueño.
 // No se puede bajar por debajo de los ya inscritos (validado en `updateMaxPlayers`).
 
 import { NextRequest, NextResponse } from 'next/server'
@@ -13,6 +13,7 @@ import { updateMaxPlayers } from '@/lib/data/tournaments/cupo'
 import { captureError } from '@/lib/error-tracking'
 import { checkFeatureAccess, rechazoDeFeature } from '@/golf/billing/require-feature'
 import { checkRateLimit, rateLimitHeaders } from '@/lib/rate-limit'
+import { denyWithoutPermission } from '@/lib/api/tournament-access'
 
 export const dynamic = 'force-dynamic'
 
@@ -51,8 +52,21 @@ export async function PATCH(req: NextRequest, props: { params: Promise<{ slug: s
     )
   }
 
-  // Gate Pro: gestión de cupo requiere plan Pro
-  const access = await checkFeatureAccess(supabase, user.id, 'tournament-quota')
+  const admin = createAdminClient()
+  const { data: t, error: errT } = await admin
+    .from('tournaments')
+    .select('id, organizer_id')
+    .eq('slug', params.slug)
+    .single()
+  if (errT || !t) {
+    return NextResponse.json({ error: 'tournament_not_found' }, { status: 404 })
+  }
+  const torneo = t as { id: string; organizer_id: string }
+  const denied = await denyWithoutPermission(admin, torneo, user.id, 'tournament.edit', { context: 'api.organizador.cupo.access' })
+  if (denied) return denied
+
+  // Pro gate on the owner's plan: an admin of the tournament spends the owner's plan, not their own.
+  const access = await checkFeatureAccess(admin, torneo.organizer_id, 'tournament-quota')
   const rechazo = rechazoDeFeature(access, 'tournament-quota')
   if (rechazo) return NextResponse.json(rechazo.body, { status: rechazo.status })
 
@@ -70,21 +84,7 @@ export async function PATCH(req: NextRequest, props: { params: Promise<{ slug: s
     )
   }
 
-  const admin = createAdminClient()
-
-  const { data: t, error: errT } = await admin
-    .from('tournaments')
-    .select('id, organizer_id')
-    .eq('slug', params.slug)
-    .single()
-  if (errT || !t) {
-    return NextResponse.json({ error: 'tournament_not_found' }, { status: 404 })
-  }
-  if ((t as { organizer_id: string }).organizer_id !== user.id) {
-    return NextResponse.json({ error: 'forbidden' }, { status: 403 })
-  }
-
-  const result = await updateMaxPlayers(admin, (t as { id: string }).id, parsed.data.maxPlayers)
+  const result = await updateMaxPlayers(admin, torneo.id, parsed.data.maxPlayers)
   if (!result.ok) {
     if (result.reason === 'unknown') {
       void captureError(new Error(result.detalle ?? result.message), {

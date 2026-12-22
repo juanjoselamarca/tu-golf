@@ -1,6 +1,6 @@
 # MODELOS v2 — "cada modelo en lo suyo" (vigente desde 02-oct-2026)
 
-> Reemplaza la versión del 25-sep (`docs/claude/modelos-v1-25sep-reemplazada.md`). Decidida por Juanjo el
+> Decidida por Juanjo el
 > 02-oct-2026 tras medir que Fable consumía ~38 % del cupo y el total pasó de ~USD 40 a ~USD 185/día.
 > Propuesta escrita por Opus, revisada y corregida por Fable. Resumen operativo en `CLAUDE.md` → MODELOS.
 
@@ -21,12 +21,14 @@ turno siguiente (~14× su precio en una sesión larga). Lanzar un subagente mín
 
 ## En qué es bueno cada modelo
 
-| Modelo | Fortaleza | Peso de cupo | Rol v2 |
+Precios verificados el 22-dic-2026; la tabla que usa el medidor es `scripts/precios-modelos.mjs`.
+
+| Modelo | Fortaleza | Precio (nuevo / relectura) | Rol v2 |
 |---|---|---|---|
-| **Fable 5.1** | Juicio: ve el bug que nadie vio, el caso borde de golf, el riesgo de seguridad, el detalle de diseño | 2,5× Opus | **Juzga**: revisa, critica, diagnostica, diseña planes. No carga ni ejecuta trabajo mecánico |
-| **Opus 5.5** | Trabajador completo y rápido; criterio de UI/copy | 1× | **Escribe y decide**: hilo principal, implementa, arma el contexto para Fable |
-| **Sonnet 5** | Acotado y verificable | 0,5× | Tareas mecánicas con respuesta objetiva (`tarea-mecanica`) |
-| **Haiku 4.5** | Leer/buscar volumen | 0,25× | Búsquedas multi-archivo con salida literal (`explorador-haiku`); triage del inbox |
+| **Fable** | Juicio: ve el bug que nadie vio, el caso borde de golf, el riesgo de seguridad, el detalle de diseño | 2× / 1× Opus | **Juzga**: revisa, critica, diagnostica, diseña planes. No carga ni ejecuta trabajo mecánico |
+| **Opus** | Trabajador completo y rápido; criterio de UI/copy | 1× / 1× | **Escribe y decide**: hilo principal, implementa, arma el contexto para Fable |
+| **Sonnet** | Acotado y verificable | 0,5× / 0,5× | Tareas mecánicas con respuesta objetiva (`tarea-mecanica`) |
+| **Haiku** | Leer/buscar volumen | 0,025× / 0,05×; 5 veces más sobre 100k tokens de contexto: partir la búsqueda | Búsquedas multi-archivo con salida literal (`explorador-haiku`); triage del inbox |
 | **Scripts / comandos** | Gratis | 0 | Esperar CI, tsc/tests/build, screenshots estandarizados, smoke |
 
 ## Agentes (`.claude/agents/`) — todos con herramientas mínimas
@@ -42,6 +44,9 @@ turno siguiente (~14× su precio en una sesión larga). Lanzar un subagente mín
 | `usuario-primera-vez` | Opus | Read | `/consejo` modo pantalla: socio que nunca usó la app mira las capturas en orden y dice qué tocaría. Se compara contra el camino real (primer clic) |
 | `presidente-consejo` | Fable | Read, Grep, Glob | Juzga las opiniones del `/consejo` y da un veredicto con un paso (en modo pantalla: mantener / sacar / cambiar). Solo decisiones grandes |
 | `explorador-haiku` | Haiku | Read, Grep, Glob | "Lee estos N archivos y ubica dónde se decide X". Salida literal + conteo |
+
+`explorador-haiku` y `usuario-primera-vez` llevan `omitClaudeMd: true`: arrancan sin `CLAUDE.md`. El primero no lo
+necesita; al segundo le contamina la prueba (un usuario nuevo no conoce nuestras reglas).
 
 Restringir `tools:` saca del arranque las definiciones de MCP/skills que el agente no usa. Meta: arranque
 ≤25k tokens (se mide con `scripts/uso-modelos.mjs`).
@@ -96,11 +101,11 @@ Restringir `tools:` saca del arranque las definiciones de MCP/skills que el agen
 | Cambio | Revisión |
 |---|---|
 | Zona crítica (abajo), cualquier tamaño | `revisor-fable` obligatorio |
-| PR >100 LOC fuera de zona crítica | `revisor-fable` con `model: "opus"` (expediente, esfuerzo máximo) — desde 09-oct |
+| PR >100 LOC (inserciones + eliminaciones de `git diff --shortstat <base>...HEAD`) fuera de zona crítica | `revisor-fable` con `model: "opus"` (expediente, esfuerzo máximo) — desde 09-oct |
 | Pantalla nueva / rediseño / pantalla de cancha modificada | `revisor-fable` con screenshots (junto con el código si hay) |
 | Tweak visual (color, espaciado, texto) | Opus: screenshot antes/después 390px claro/oscuro + contraste medido |
 | PR solo docs, CI/config, `.gitignore`, solo tests nuevos | Sin revisión |
-| Torneo inminente / P0 en cancha | Velocidad: Opus. Si Opus falla 2 veces, `debug-profundo` |
+| Torneo inminente / P0 en cancha | Velocidad: Opus. No se espera a Fable: la revisión es `revisor-fable` con `model: "opus"`, y en zona crítica no se omite: con APROBADO se pone `fable-reviewed` citando el expediente y que revisó Opus por torneo (de noche, solo Juanjo). Si Opus falla 2 veces, `debug-profundo` |
 
 **Zona crítica:** `src/golf/core/`, `src/golf/formats/`, handicap/índice/net, scoring y leaderboard,
 paywall/pagos, auth (`src/proxy.ts`), archivos protegidos, migraciones SQL, `DELETE`/`UPDATE` masivo de datos
@@ -115,11 +120,24 @@ contacto (home, onboarding, /planes). Rutas: `.github/critical-zone-paths.txt`.
 | Componente o pantalla modificada | Lo anterior + `revisor-fable` con los screenshots |
 | Pantalla nueva o rediseño | `design-shotgun` (3-4 variantes) → Fable elige dirección → Opus implementa con `frontend-design` → `revisor-fable` → decision log en `docs/design-decisions/` |
 
+Checklist de código (el completo lo imprime `scripts/expediente-review.mjs`): bugs y casos borde, seguridad/RLS, golf
+contra reglas reales, duplicación de concepto, predicado inconsistente, hardcode que ya existe canónico.
+
 Checklist visual de Fable: uso real en cancha (una mano, guante, sol, ≥44px, pulgar), heurísticas de
 Nielsen, WCAG 2.2 AA (contraste compositado, foco, etiquetas, no solo color), leyes de UX (Hick, Fitts,
 Jakob, una acción principal), estados completos (cargando, vacío, error, sin red, nombres de 30 letras,
 4 jugadores, 27 hoyos), consistencia con `DESIGN.md`, benchmark The Grint / V-Par / Garmin Golf.
 Veredicto APROBADO / CAMBIOS; con CAMBIOS no se mergea.
+
+## Memoria del PC — un trabajo pesado a la vez (22-dic-2026)
+
+El PC tiene 16 GB (15,3 visibles; la Radeon 780M integrada reserva 0,7). Un verify usa 3-4 GB: dos sesiones haciéndolo
+a la vez dejan a Windows sin memoria y Claude Code mata procesos a la mitad. `npm run verify`, el hook pre-push,
+`npm run build`, `npm test`, `npm run typecheck` y el e2e local toman solos el candado `scripts/lib/candado-pesado.mjs` (un
+directorio en el git común, compartido por todos los worktrees): el segundo espera su turno. Otro comando pesado se
+envuelve con `node scripts/con-candado.mjs <etiqueta> -- <comando>`. `npx tsc` o `npx vitest` de la suite entera NO lo
+toman: usar `npm run typecheck` / `npm test`. Un `npx vitest run <archivo>` suelto es liviano y no necesita turno. En CI y
+Vercel no aplica.
 
 ## Consumo — por qué se acaba el cupo y los frenos (09-oct-2026)
 
@@ -145,7 +163,7 @@ frente; al cambiar de frente, `/clear` (la memoria y los docs guardan lo importa
 ## Medición y criterio de éxito
 
 `node scripts/uso-modelos.mjs [--desde AAAA-MM-DD] [--hasta AAAA-MM-DD]` — gasto por día/modelo/origen y
-métricas de las revisiones Fable. Línea base 25-sep → 1-oct: total ~USD 185/día, Fable ~70/día (38 %),
+métricas de las revisiones Fable. Línea base 25-sep → 1-oct (reemplazada, ver el final de este archivo): total ~USD 185/día, Fable ~70/día (38 %),
 revisión mediana USD 4,7 / 20 turnos / arranque 68k, 15 revisores reanudados, 5/20 revisiones con CAMBIOS,
 ~6 referencias archivo:línea por revisión.
 
@@ -166,5 +184,14 @@ abierto para que la revise Fable de día (`scripts/ceo-prompts/night-rules.md` r
 
 ## Mantenimiento
 
-Cuando salga un modelo nuevo, Claude actualiza esta tabla y los `model:` de `.claude/agents/*.md` en la
-misma sesión en que lo detecta.
+Los agentes nombran la familia (`model: opus`), así que un modelo nuevo se adopta solo. Lo que se actualiza a mano es
+`scripts/precios-modelos.mjs`, y con él la tabla de arriba. Lo revisa la rutina mensual de `docs/claude/reglas-vivas.md`.
+
+**Las cifras en USD anteriores al 22-dic-2026 no son comparables:** cobraban toda relectura a 0,1× y sumaban otros
+proyectos de este computador. Tampoco se pueden recalcular: esas conversaciones ya no están en disco.
+
+**Línea base vigente** (15 al 21-dic-2026, días completos; se compara contra estas cifras, no recalculando, porque los
+transcripts se borran del disco): total USD 160/día · Fable USD 40/día, 25 % (la meta de 15 % no se cumple) · 92
+revisiones Fable, 67 con CAMBIOS · 9 referencias archivo:línea por revisión (mediana) · USD 1,6 y 7 turnos por revisión con veredicto
+(medianas) · arranque mediano 21k tokens · 0 agentes reanudados. El mayor gasto son los subagentes Opus (USD 514 de
+1.119), no Fable.

@@ -10,6 +10,7 @@ import { nombreVisibleDeTee } from './SelectorTees'
 import { estiloDeAviso, colores, primario, secundario, tarjeta } from './estilos'
 import { formatearHandicap, formatearIndice } from '@/golf/handicap-index-range'
 import { nombreVisibleDeEquipo } from '@/golf/ronda-libre/nombre-de-equipo'
+import { fechaEnPalabrasEnLaFrase } from '@/lib/fecha-chile'
 
 interface Props {
   cancha: string
@@ -48,12 +49,8 @@ interface Props {
 
 /** «Sábado 28 de noviembre»: el día de la semana ayuda a no equivocarse de fecha. El año solo si no es el actual. */
 export function fechaDelResumen(fecha: string, hoy = new Date()): string {
-  const d = new Date(`${fecha}T12:00:00`)
-  if (Number.isNaN(d.getTime())) return fecha
-  const texto = d.toLocaleDateString('es-CL', {
-    weekday: 'long', day: 'numeric', month: 'long',
-    ...(d.getFullYear() !== hoy.getFullYear() ? { year: 'numeric' as const } : {}),
-  }).replace(',', '')
+  const texto = fechaEnPalabrasEnLaFrase(fecha, Number(fecha.slice(0, 4)) !== hoy.getFullYear())
+  if (!texto) return fecha
   return texto.charAt(0).toLocaleUpperCase('es-CL') + texto.slice(1)
 }
 
@@ -110,8 +107,19 @@ function Fila({ principal, detalle, derecha, primera }: {
   )
 }
 
-/** «HCP 8» y abajo de dónde sale («del club»: no lo calculó Golfers+). */
-function HcpDeEquipo({ handicap }: { handicap: number }) {
+/**
+ * «HCP 8» y abajo de dónde sale («del club»: no lo calculó Golfers+). Sin número (se crea sin él, bug 28-nov):
+ * «Sin HCP» y que se pone después, nunca un «HCP 0» que no es.
+ */
+function HcpDeEquipo({ handicap }: { handicap: number | null }) {
+  if (handicap == null) {
+    return (
+      <>
+        <div style={{ fontSize: '16px', fontWeight: 600, color: colores.texto }}>Sin HCP</div>
+        <div style={{ fontSize: '13px', color: colores.texto2 }}>lo pones después</div>
+      </>
+    )
+  }
   return (
     <>
       <div className="num" style={{ fontSize: '16px', fontWeight: 600, color: colores.texto }}>HCP {formatearHandicap(handicap)}</div>
@@ -218,7 +226,7 @@ export function PasoConfirmar(props: Props) {
                 principal={e.nombre}
                 detalle={e.driveJugadores ? e.driveJugadores.join(' · ') : undefined}
                 // Solo en neto: en gross el hándicap no juega.
-                derecha={props.modo === 'neto' && e.handicap != null ? <HcpDeEquipo handicap={e.handicap} /> : undefined}
+                derecha={props.modo === 'neto' ? <HcpDeEquipo handicap={e.handicap} /> : undefined}
               />
             ))}
           </Seccion>

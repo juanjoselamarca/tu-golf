@@ -11,6 +11,7 @@
  */
 import { createClient } from '@supabase/supabase-js'
 import { config } from 'dotenv'
+import { esRojoDeVarones, esTeeRojo } from '../golf/courses/tee-solo-damas'
 
 config({ path: '.env.local' })
 
@@ -102,8 +103,10 @@ async function upsertTees(courseId: string, tees: Array<{
 }>, hasTees: boolean) {
   if (!hasTees) return // Migration not run yet
   for (const tee of tees) {
+    if (esRojoDeVarones(tee)) continue
     const { error } = await sb.from('course_tees').upsert(
-      { course_id: courseId, genero: 'M', ...tee },
+      // Sin género declarado el tee es de varones, salvo el rojo: es solo de damas (`tee-solo-damas.ts`).
+      { course_id: courseId, genero: esTeeRojo(tee.nombre) ? 'F' : 'M', ...tee },
       { onConflict: 'course_id,nombre' }
     )
     if (error) console.warn(`  ⚠️ tee ${tee.nombre}: ${error.message}`)

@@ -27,7 +27,7 @@ export interface HoleBarProps {
   /** Pares por hoyo. Si para un hoyo dado no hay dato, ese segmento se renderiza
    *  como neutro (gris-par) en vez de asumir par=4 — porque asumir par=4 con un
    *  cache vacío producía colores incoherentes con el detalle de la ronda. */
-  pars: Record<string, number> | number[]
+  pars: Record<string, number> | ReadonlyArray<number | null>
   totalHoles: number
   height?: number
   gap?: number
@@ -60,7 +60,8 @@ function getP(pars: HoleBarProps['pars'], h: number): number | null {
     const v = pars[h - 1]
     return typeof v === 'number' ? v : null
   }
-  const v = pars[String(h)] ?? (pars as Record<number, number>)[h]
+  const porHoyo = pars as Record<string, number>
+  const v = porHoyo[String(h)]
   return typeof v === 'number' ? v : null
 }
 

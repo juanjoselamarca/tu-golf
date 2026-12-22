@@ -6,6 +6,7 @@ vi.mock('@/lib/error-tracking', () => ({
 
 import { captureError } from '@/lib/error-tracking'
 import {
+  copaPorIniciar,
   FORMATS,
   KNOWN_FORMAT_KEYS,
   TEAM_FORMAT_KEYS,
@@ -13,6 +14,7 @@ import {
   isTeamFormat,
   isSharedBallFormat,
   isMatchPlayFormat,
+  seJuegaComoCopa,
   isStablefordFormat,
   resolveFormatoJuego,
   getFormat,
@@ -89,6 +91,16 @@ describe('Helpers de formato por equipo — fuente única de verdad', () => {
     expect(isSharedBallFormat('best_ball')).toBe(false)
     expect(isSharedBallFormat('stroke_play')).toBe(false)
     expect(isSharedBallFormat(null)).toBe(false)
+  })
+
+  it('seJuegaComoCopa(): solo match play por tarjetas de grupo y con el neto a la vista', () => {
+    const copa = { formato: 'match_play', caminoRondaLibre: true, netoVisible: true }
+    expect(seJuegaComoCopa(copa)).toBe(true)
+    expect(seJuegaComoCopa({ ...copa, caminoRondaLibre: false })).toBe(false)
+    expect(seJuegaComoCopa({ ...copa, netoVisible: false })).toBe(false)
+    for (const k of ['stroke_play', 'stableford', 'best_ball', 'scramble', 'foursome', null]) {
+      expect(seJuegaComoCopa({ ...copa, formato: k })).toBe(false)
+    }
   })
 
   it('isMatchPlayFormat() reconoce match_play y rechaza el resto', () => {
@@ -208,5 +220,30 @@ describe('netoSeAplicaAlTotal (sin marcas de golpes por hoyo)', () => {
     expect(netoSeAplicaAlTotal('skins', 'neto')).toBe(false)
     expect(netoSeAplicaAlTotal('scramble', 'gross')).toBe(false)
     expect(netoSeAplicaAlTotal('stroke_play', null)).toBe(false)
+  })
+})
+
+describe('formatoRealDelTorneo (LB-I: en vivo y scorer deciden copa con el mismo formato)', () => {
+  it('formato_juego manda; format de respaldo; clave desconocida o vacía → stroke_play', async () => {
+    const { formatoRealDelTorneo } = await import('./index')
+    expect(formatoRealDelTorneo({ formato_juego: 'match_play', format: 'stroke_play' })).toBe('match_play')
+    expect(formatoRealDelTorneo({ formato_juego: null, format: 'match_play' })).toBe('match_play')
+    expect(formatoRealDelTorneo({ formato_juego: 'Match Play', format: 'match_play' })).toBe('stroke_play')
+    expect(formatoRealDelTorneo({})).toBe('stroke_play')
+  })
+})
+
+describe('copaPorIniciar', () => {
+  const base = { formato: 'match_play', sinEmpezar: true, caminoRondaLibre: false, grupos: 6 }
+  it('match play por grupos que no empieza: se arma la copa (0 a 0)', () => {
+    expect(copaPorIniciar(base)).toBe(true)
+  })
+  it('ya con tarjetas es seJuegaComoCopa, no por iniciar', () => {
+    expect(copaPorIniciar({ ...base, caminoRondaLibre: true })).toBe(false)
+  })
+  it('empezado, sin grupos o de otro formato: no', () => {
+    expect(copaPorIniciar({ ...base, sinEmpezar: false })).toBe(false)
+    expect(copaPorIniciar({ ...base, grupos: 0 })).toBe(false)
+    expect(copaPorIniciar({ ...base, formato: 'scramble' })).toBe(false)
   })
 })

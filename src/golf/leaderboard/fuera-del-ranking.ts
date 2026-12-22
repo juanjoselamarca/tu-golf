@@ -15,7 +15,8 @@
 // Equipos (decisiones de Juanjo, 17-nov):
 //  - Foursome: un miembro WD/DQ deja al EQUIPO al pie (Regla 22: los compañeros
 //    alternan golpes; uno solo no puede seguir). → `estadoDelEquipo`.
-//  - Scramble: el equipo sigue rankeado con quien queda (regla de competencia).
+//  - Scramble: el equipo sigue rankeado con quien queda (regla de competencia);
+//    con todos fuera, al pie. → `estadoDelEquipoScramble`.
 //  - Mejor bola, WD: sin cambios; el compañero termina solo y los hoyos que el
 //    retirado ya jugó valen (Regla 23.4).
 //  - Mejor bola, DQ: los golpes del descalificado no cuentan en NINGÚN hoyo y el
@@ -160,6 +161,20 @@ export function estadoDelEquipoFoursome(
   if (estados.includes('disqualified')) return 'disqualified'
   if (estados.includes('withdrawn')) return 'withdrawn'
   return null
+}
+
+/**
+ * Estado de un equipo de SCRAMBLE según sus miembros: sigue rankeado con quien queda (decisión de Juanjo, 17-nov);
+ * con TODOS fuera, va al pie: DQ si todos son DQ, si no WD (la pareja que se retira a mitad de ronda en el Padre-Hijo,
+ * LB Open). Sin esto quedaba rankeada con los hoyos que alcanzó a jugar.
+ */
+export function estadoDelEquipoScramble(
+  miembros: ReadonlyArray<string>,
+  porTarjeta: ReadonlyMap<string, InscritoFuera>,
+): EstadoFueraDelRanking | null {
+  const estados = miembros.map((id) => porTarjeta.get(id)?.status)
+  if (estados.length === 0 || estados.some((e) => e == null)) return null
+  return estados.every((e) => e === 'disqualified') ? 'disqualified' : 'withdrawn'
 }
 
 /**

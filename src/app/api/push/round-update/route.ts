@@ -27,12 +27,13 @@
  * transitorio: el cliente reintenta (force) y los watchers pendientes lo
  * reciben. Con 200 el reintento no se disparaba nunca (review #449 M1).
  *
- * Una ronda en curso sin ningún hoyo terminado responde 200 con
- * `skipped: 'sin_puntajes'` y no empuja nada: el espectador recibe su primer
- * aviso con el primer puntaje (decisión de producto, 23-oct-2026).
+ * Una ronda en curso responde 200 con `skipped` y no empuja nada si el grupo
+ * (en scramble y foursome, ningún equipo) todavía no cierra un hoyo
+ * (`sin_puntajes`) o si el último hoyo cerrado ya se avisó (`hoyo_ya_avisado`):
+ * un aviso por hoyo (LB Open, 10-dic-2026).
  */
 
-import { NextRequest, NextResponse } from 'next/server'
+import { after, NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { createClient } from '@/utils/supabase/server'
 import { createAdminClient } from '@/lib/supabaseAdmin'
@@ -40,8 +41,10 @@ import { checkRateLimit, clientIpFrom, rateLimitHeaders } from '@/lib/rate-limit
 import { captureError } from '@/lib/error-tracking'
 import { RondaCodigoSchema } from '@/lib/push/schemas'
 import { loadRoundAccess, loadRoundForPush, isRoundParticipant, isRoundPlayer } from '@/lib/push/round-snapshot'
+import { fetchIsRondaManager } from '@/lib/data/ronda-manager'
 import { needsRetry, pushRoundUpdate } from '@/lib/push/round-update'
 import { esRondaCerrada } from '@/golf/ronda-libre/estado-ronda'
+import { avanzarLlaveTrasCerrarTarjeta } from '@/lib/data/tournaments/llave-reconciliar'
 
 export const dynamic = 'force-dynamic'
 
@@ -56,8 +59,9 @@ function tooMany(rl: ReturnType<typeof checkRateLimit>) {
 
 export async function POST(request: NextRequest) {
   let userId: string | null = null
+  let supabaseAuth: Awaited<ReturnType<typeof createClient>> | null = null
   try {
-    const supabaseAuth = await createClient()
+    supabaseAuth = await createClient()
     const { data: { user } } = await supabaseAuth.auth.getUser()
     userId = user?.id ?? null
   } catch { /* sin sesión */ }
@@ -85,6 +89,8 @@ export async function POST(request: NextRequest) {
     }
     const allowed = (userId != null && isRoundParticipant(access, userId))
       || (jugadorId != null && isRoundPlayer(access, jugadorId))
+      // A tournament admin with 'play.run' scores the card too: asked as the caller, only when nothing else allows it.
+      || (userId != null && supabaseAuth != null && await fetchIsRondaManager(supabaseAuth, access.rondaId))
     if (!allowed) {
       return NextResponse.json({ error: 'No participas en esta ronda' }, { status: 403 })
     }
@@ -97,10 +103,16 @@ export async function POST(request: NextRequest) {
     }
 
     // 3. Snapshot completo (par por hoyo, equipos) y envío.
-    const snapshot = await loadRoundForPush(admin, codigo)
+    const snapshot = await loadRoundForPush(admin, codigo, userId)
     if (!snapshot) {
       return NextResponse.json({ error: 'Ronda no encontrada' }, { status: 404 })
     }
+
+    // La tarjeta de un cruce de una llave que se acaba de cerrar: el servidor avanza la llave DESPUÉS de responder
+    // (`after`), en su propia transacción, así el aviso nunca la espera. Se agenda antes del aviso para que un aviso que
+    // falla no la salte. Nunca lanza; sin match play cerrado, ni una consulta.
+    const tarjeta = { rondaId: access.rondaId, formato: snapshot.formato, estado: access.estado }
+    after(() => avanzarLlaveTrasCerrarTarjeta(admin, tarjeta))
 
     const result = await pushRoundUpdate(admin, codigo, undefined, snapshot)
     if (result.status === 'not_found') {

@@ -15,9 +15,11 @@ import {
   drivesMinimoPorJugador,
   nombreDeJugadorDeDrive,
 } from '@/golf/formats/drives-scramble'
-import { generarCodigoDeRonda, nombreDeCanchaDeRonda } from '@/lib/data/ronda-libre-crear'
+import { generarCodigoDeRonda, guardarCongeladoDelSkins, nombreDeCanchaDeRonda, reglasSinCongelado } from '@/lib/data/ronda-libre-crear'
+import { createAdminClient } from '@/lib/supabaseAdmin'
 import { DETALLE_DEMASIADOS_EQUIPOS_DE_CLUB, validarNuevaRonda } from '@/golf/ronda-libre/validar-nueva-ronda'
 import { NOMBRE_EQUIPO_MAX, nombreVisibleDeEquipo } from '@/golf/ronda-libre/nombre-de-equipo'
+import { MENSAJE_SALIDA_DE_MEDIA_RONDA, salidaValidaDeLaRonda } from '@/golf/ronda-libre/forma-de-la-ronda'
 import {
   MAX_EQUIPOS_DE_CLUB,
   OPCIONES_QUIEN_ANOTA,
@@ -29,10 +31,11 @@ import { evaluarRondaLibre } from '@/lib/data/course-aptitud'
 import { bloqueaRondaLibre, seArreglaJugandoGross } from '@/golf/courses/aptitud-torneo'
 import { captureError } from '@/lib/error-tracking'
 import { checkRateLimit, rateLimitHeaders } from '@/lib/rate-limit'
-import { HANDICAP_INDEX_MIN, HANDICAP_INDEX_MAX, MENSAJE_INDICE_FUERA_DE_RANGO } from '@/golf/handicap-index-range'
+import { MENSAJE_HANDICAP_UN_DECIMAL, tieneUnDecimalComoMaximo } from '@/golf/handicap-index-range'
 import { checkModoAccess } from '@/golf/billing/require-feature'
-import { perfilesQueExisten } from '@/lib/data/perfiles-existentes'
+import { filasDeJugadores, jugadorDeRondaSchema, perfilSugerido, verificarPerfilesSugeridos, verificarTeesDeLaRonda } from '@/lib/data/ronda-libre-jugadores-filas'
 import { skinsParaCrearRonda } from '@/lib/data/skins-ronda-nueva'
+import { fichaVigenteParaGuardar } from '@/lib/data/courses'
 
 export const dynamic = 'force-dynamic'
 
@@ -47,20 +50,6 @@ const MODOS = ['gross', 'neto'] as const
  * error en `insert-jugadores`, con `reintentoSinSugerencia` para cruzarlos.
  */
 const CODIGOS_SUGERENCIA_DESCARTABLE = new Set(['PGRST204', '42703', '23503', '42501'])
-
-const playerSchema = z.object({
-  nombre: z.string().min(1).max(100),
-  // Lo ignora el servidor: el creador entra con su sesión y los rivales con null (#581).
-  user_id: z.string().uuid().nullable(),
-  // Cuenta que el creador eligió para un rival. Se graba en `perfil_sugerido_id`,
-  // que no da ningún poder sobre la ronda (ver más abajo).
-  perfil_sugerido_id: z.string().uuid().nullable().optional(),
-  handicap: z.number().min(HANDICAP_INDEX_MIN, MENSAJE_INDICE_FUERA_DE_RANGO).max(HANDICAP_INDEX_MAX, MENSAJE_INDICE_FUERA_DE_RANGO).nullable(),
-  tees: z.string().max(50).nullable(),
-  is_guest: z.boolean().optional(),
-  telefono_invitado: z.string().max(30).optional(),
-  nombre_invitado: z.string().max(100).optional(),
-})
 
 const equipoSchema = z.object({
   // Sin espacios a los lados: un nombre de solo espacios ya no se graba en blanco.
@@ -104,25 +93,16 @@ const createSchema = z.object({
   modo_juego: z.enum(MODOS),
   admin_mode: z.boolean(),
   recorridos: z.array(z.string()).optional(),
-  jugadores: z.array(playerSchema).min(1).max(4),
+  jugadores: z.array(jugadorDeRondaSchema).min(1).max(4),
   equipos: z.array(equipoSchema).optional(),
   /** Excluyente con `equipos`. `admin_mode` lo decide el servidor (`adminModeDeEquiposDeClub`). */
   equipos_de_club: equiposDeClubSchema.optional(),
   /** Timba libre y Skins: config del juego (`validarJuegoPersonalizado` / `validarConfigSkins`). Solo en esos formatos. */
   reglas_juego: z.unknown().optional(),
+}).refine(b => salidaValidaDeLaRonda(b.holes, b.hoyo_inicio, b.recorridos), {
+  message: MENSAJE_SALIDA_DE_MEDIA_RONDA,
+  path: ['hoyo_inicio'],
 })
-
-/**
- * Cuenta elegida para un rival, o null. El creador (posición 0) entra con su
- * sesión y un invitado no tiene cuenta: en esos casos se ignora lo que mande el
- * cliente. Una fila con datos de invitado (teléfono o nombre de invitado, que se
- * graban si son no vacíos) tampoco la lleva aunque `is_guest` venga en false: la
- * sugerencia nunca convive con datos de contacto de un invitado.
- */
-function perfilSugerido(j: z.infer<typeof playerSchema>, i: number): string | null {
-  if (i === 0 || j.is_guest || j.telefono_invitado || j.nombre_invitado) return null
-  return j.perfil_sugerido_id ?? null
-}
 
 export async function POST(req: NextRequest) {
   try {
@@ -148,7 +128,11 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: msg, details: parsed.error.issues }, { status: 400 })
     }
 
-    const body = parsed.data
+    // Un favorito, un reciente o «repetir ronda» de antes de «FedeGolf manda» puede traer la ficha manual archivada.
+    // Se resuelve la vigente ANTES de calcular nada (Skins, hándicap de equipo, aptitud, tees): todo sale de la misma
+    // ficha que se guarda. Los nombres de tee de la manual y de la FedeGolf coinciden en los tres clubes. LB-21.
+    const vigente = await fichaVigenteParaGuardar(supabase, parsed.data.course_id)
+    const body = vigente ? { ...parsed.data, course_id: vigente.id, course_name: vigente.nombre } : parsed.data
     const esTimba = esFormatoPersonalizado(body.formato_juego)
     const esSkins = esFormatoSkins(body.formato_juego)
 
@@ -212,6 +196,13 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: timba.error }, { status: 400 })
     }
 
+    // Skins: el índice se guarda numeric(4,1). Con dos decimales la base guardaría otro número que el que fijó los
+    // golpes congelados (12.35 → 12.4 en la tarjeta, CH de 12.35): se rechaza antes de armar el contexto.
+    const conDosDecimales = esSkins ? body.jugadores.find(j => j.handicap != null && !tieneUnDecimalComoMaximo(j.handicap)) : undefined
+    if (conDosDecimales) {
+      return NextResponse.json({ error: `Índice de ${conDosDecimales.nombre}: ${MENSAJE_HANDICAP_UN_DECIMAL}` }, { status: 400 })
+    }
+
     // Skins: el mismo validador y el mismo contexto (CH en la escala de la ronda, SI de sus hoyos) que la pantalla.
     const skins = esSkins
       ? await skinsParaCrearRonda(supabase, {
@@ -233,25 +224,16 @@ export async function POST(req: NextRequest) {
     /** Timba o Skins: reglas e ids de jugador ya asignados (un solo camino al insertar). */
     const juego = timba?.ok ? timba : skins?.ok ? skins : null
 
-    // La cuenta elegida para un rival tiene que existir: un id inventado rompería
-    // la FK en el INSERT (500 con la ronda a medio crear). Si la base no responde
-    // se graba sin la sugerencia — es una referencia para aprender del uso, no
-    // puede ser el motivo de que el grupo no pueda empezar a jugar.
-    const pedidos = body.jugadores.map(perfilSugerido).filter((id): id is string => !!id)
-    const perfilesValidos = pedidos.length === 0
-      ? new Set<string>()
-      : await perfilesQueExisten(pedidos).catch((err) => {
-          void captureError(err, { context: 'ronda-libre.create.perfil-sugerido', userId: user.id, level: 'warning' })
-          return null
-        })
-    const inexistente = perfilesValidos && body.jugadores.find((j, i) => {
-      const id = perfilSugerido(j, i)
-      return !!id && !perfilesValidos.has(id)
+    const perfiles = await verificarPerfilesSugeridos(body.jugadores, { userId: user.id, context: 'ronda-libre.create.perfil-sugerido' })
+    if (!perfiles.ok) {
+      return NextResponse.json({ error: perfiles.error }, { status: 400 })
+    }
+    const perfilesValidos = perfiles.validos
+    const teesDeLaRonda = await verificarTeesDeLaRonda(body.jugadores, {
+      creadorId: user.id, perfilesValidos, teesDeLaRonda: body.tees, context: 'ronda-libre.create.tee-de-varon',
     })
-    if (inexistente) {
-      return NextResponse.json({
-        error: `No encontramos la cuenta de ${inexistente.nombre.trim()}. Vuelve a buscar su cuenta o elige «Invitado».`,
-      }, { status: 400 })
+    if (!teesDeLaRonda.ok) {
+      return NextResponse.json({ error: teesDeLaRonda.error }, { status: 400 })
     }
 
     // Gate de plan: neto de Match Play / Best Ball / Stableford es Pro. El
@@ -316,7 +298,7 @@ export async function POST(req: NextRequest) {
       : isTeamFormat && body.equipos && body.equipos.length > 0
       ? await handicapsDeEquipoDeRondaNueva(
           supabase,
-          { formato: body.formato_juego, courseId: body.course_id, holes: body.holes, recorridos: body.recorridos ?? null },
+          { formato: body.formato_juego, courseId: body.course_id, holes: body.holes, hoyoInicio: body.hoyo_inicio, recorridos: body.recorridos ?? null },
           body.equipos.map(equipo => equipo.jugadorIndices.map(idx => ({
             indice: body.jugadores[idx]?.handicap ?? null,
             tee: body.jugadores[idx]?.tees || body.tees,
@@ -365,7 +347,7 @@ export async function POST(req: NextRequest) {
     }
 
     if (juego) {
-      rondaData.reglas_juego = juego.reglas
+      rondaData.reglas_juego = reglasSinCongelado(juego.reglas)
     }
 
     // Drives del scramble: solo si se pidieron (sin ellos la fila es la de siempre).
@@ -397,30 +379,14 @@ export async function POST(req: NextRequest) {
     }
 
     // Batch insert all players at once (atomic per Supabase)
-    const playerRows = body.jugadores.map((j, i) => {
-      const perfil = perfilSugerido(j, i)
-      return {
-        // Timba libre y Skins: el id que `reglas_juego.jugadorIds` ya le asignó a esta posición.
-        ...(juego ? { id: juego.jugadorIds[i] } : {}),
-        ronda_id: ronda.id,
-        nombre: j.nombre.trim(),
-        // Sólo el creador entra con cuenta. El creador NO puede escribir el
-        // user_id de un rival: eso le metía la ronda (y sus avisos push, el
-        // permiso de anotar, su historial y su índice) a cualquier usuario sin su
-        // permiso (#581).
-        user_id: i === 0 ? user.id : null,
-        // La cuenta que el creador eligió para el rival va aparte y sin poderes:
-        // ninguna policy, función, push ni historial lee esta columna
-        // (perfil-sugerido-sin-poderes / -lectores en src/__tests__). Sólo se manda
-        // cuando hay una, así una ronda sin rivales con cuenta no la nombra.
-        ...(perfil && perfilesValidos?.has(perfil) ? { perfil_sugerido_id: perfil } : {}),
-        scores: {},
-        handicap: j.handicap,
-        tees: j.tees || body.tees,
-        is_guest: j.is_guest || false,
-        telefono_invitado: j.telefono_invitado || null,
-        nombre_invitado: j.nombre_invitado || null,
-      }
+    const playerRows = filasDeJugadores({
+      jugadores: body.jugadores,
+      rondaId: ronda.id,
+      creadorId: user.id,
+      // Timba libre y Skins: el id que `reglas_juego.jugadorIds` ya le asignó a cada posición.
+      jugadorIds: juego?.jugadorIds,
+      perfilesValidos,
+      teesDeLaRonda: body.tees,
     })
 
     const insertarJugadores = (filas: typeof playerRows) => supabase
@@ -489,6 +455,19 @@ export async function POST(req: NextRequest) {
         void captureError(grabados.error, { context: 'ronda-libre.create.insert-equipos', userId: user.id })
         await deshacerRonda()
         return NextResponse.json({ error: 'Error al armar los equipos. La ronda no fue creada.' }, { status: 500 })
+      }
+    }
+
+    // Skins: los golpes congelados los graba el servidor, no el INSERT del creador (la base lo exige).
+    if (skins?.ok) {
+      // createAdminClient() lanza si falta la service key: también deshace la ronda (nunca un Skins sin congelado).
+      const congelado = await Promise.resolve()
+        .then(() => guardarCongeladoDelSkins(createAdminClient(), ronda.id, skins.reglas as unknown as Record<string, unknown>))
+        .catch((error: unknown) => ({ ok: false as const, error }))
+      if (!congelado.ok) {
+        void captureError(congelado.error, { context: 'ronda-libre.create.skins-congelado', userId: user.id, meta: { rondaId: ronda.id } })
+        await deshacerRonda()
+        return NextResponse.json({ error: 'No pudimos guardar el Skins. Revisa tu señal e intenta de nuevo.' }, { status: 503 })
       }
     }
 

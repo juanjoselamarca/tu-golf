@@ -18,11 +18,14 @@
  * que ya autenticó al usuario. NUNCA llamar desde el cliente con la anon key.
  */
 
+import { consultarInscritosAprobados } from './inscritos-aprobados'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { captureError } from '@/lib/error-tracking'
 import { normalizeGender } from '@/golf/courses/gender-variant'
-import { INSCRITO_APROBADO_STATUS, motivoNoInscribible, type MotivoNoInscribible } from '@/golf/tournament-status'
+import { motivoNoInscribible, type MotivoNoInscribible } from '@/golf/tournament-status'
 import type { TorneoConFechas } from '@/golf/tournament-live-status'
+import { inscribeElComite } from '@/golf/torneo/dos-formatos'
+import { esParteDeUnEvento } from '@/lib/data/torneos-dos-formatos'
 
 /** Mensaje del rechazo por estado (lo ve el jugador que se inscribe). */
 export const MENSAJE_NO_INSCRIBIBLE: Record<MotivoNoInscribible, string> = {
@@ -30,6 +33,9 @@ export const MENSAJE_NO_INSCRIBIBLE: Record<MotivoNoInscribible, string> = {
   fecha_vencida: 'La fecha de este torneo ya pasó. Las inscripciones están cerradas.',
   cerrado: 'Este torneo ya no admite nuevas inscripciones.',
 }
+
+/** Rechazo del self-service en un torneo de evento (LB Open): ahí inscribe el comité, no el jugador. */
+export const MENSAJE_INSCRIBE_EL_COMITE = 'En este torneo te inscribe el comité.'
 
 /** Aviso genérico cuando la inscripción no se pudo completar por una falla (no por una regla del torneo). */
 export const MENSAJE_INSCRIPCION_FALLIDA = 'No se pudo completar la inscripción. Intenta nuevamente.'
@@ -118,11 +124,7 @@ export async function tournamentCapacity(
   // Contamos SIEMPRE los inscritos activos, aunque no haya tope: `updateMaxPlayers`
   // usa `approved` para impedir fijar el cupo por debajo de los ya inscritos, y ese
   // caso ocurre justamente cuando el torneo hoy no tiene tope (max_players null).
-  const { count, error: errorCuenta } = await admin
-    .from('players')
-    .select('id', { count: 'exact', head: true })
-    .eq('tournament_id', tournamentId)
-    .eq('status', INSCRITO_APROBADO_STATUS)
+  const { count, error: errorCuenta } = await consultarInscritosAprobados(admin, tournamentId)
   if (errorCuenta) throw errorCuenta
   const approved = count ?? 0
   const full = maxPlayers != null && maxPlayers > 0 && approved >= maxPlayers
@@ -153,6 +155,15 @@ export async function enrollPlayer(admin: SupabaseClient, args: EnrollArgs): Pro
   const motivo = (args.enforceStatusGate ?? true) ? motivoNoInscribible(args.torneo, args.ahora ?? new Date()) : null
   if (motivo) {
     return { ok: false, reason: 'not_inscribible', message: MENSAJE_NO_INSCRIBIBLE[motivo] }
+  }
+  // (a') Torneo de un evento de dos formatos: inscribe el comité (`inscribeElComite`, la misma regla que la ficha y
+  // /unirse). Sin poder leerlo (`null`) también se rechaza, pero con el aviso de reintentar (no se le dice «te inscribe
+  // el comité» a quien quizá sí puede): inscribirse de más donde inscribe el comité es peor que pedir reintentar.
+  // El alta del organizador (enforceStatusGate false) no pasa por acá.
+  if (args.enforceStatusGate ?? true) {
+    const enEvento = await esParteDeUnEvento(admin, args.tournamentId)
+    if (enEvento === null) return { ok: false, reason: 'unknown', message: MENSAJE_INSCRIPCION_FALLIDA }
+    if (inscribeElComite(enEvento)) return { ok: false, reason: 'not_inscribible', message: MENSAJE_INSCRIBE_EL_COMITE }
   }
 
   // (b) Cupo + INSERT players + INSERT rounds — ATÓMICO en el RPC.

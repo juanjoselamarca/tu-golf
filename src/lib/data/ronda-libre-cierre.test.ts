@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { PLAZO_GUARDADO_MS } from '@/lib/red/plazos'
 import {
+  esRechazoPorFaltaDeHandicap,
   descartarRondaLibre,
   mensajeErrorDescartar,
   RONDA_ERRCODE,
@@ -72,8 +73,18 @@ describe('descartarRondaLibre', () => {
     expect(r).toEqual({ error: 'Ya hay una tarjeta de esta ronda en un historial: no se puede descartar.', noExiste: false, cerrada: true })
   })
 
+  // Dead-end hunter 6-dic (LB Open): el organizador es el creador de las tarjetas de grupo del torneo y veía
+  // «Descartar ronda»; el servidor la rechaza siempre, así que tras la primera respuesta el botón no vuelve.
+  it('P0003 «ronda de torneo»: cerrada, con un mensaje claro', async () => {
+    const r = await descartarRondaLibre(
+      cliente({ error: { code: 'P0003', message: 'RONDA_FORBIDDEN', details: 'ronda de torneo' } }) as never,
+      'ABC123',
+    )
+    expect(r).toEqual({ error: 'Las rondas de un torneo no se pueden descartar.', noExiste: false, cerrada: true })
+  })
+
   it('sin red, sin permiso, otro P0003 o 5xx: NO es cerrada', async () => {
-    for (const [code, details] of [['', ''], ['P0001', ''], ['P0003', ''], ['P0003', 'ronda de torneo'], ['P0003', 'ronda con datos asociados'], ['08006', '']]) {
+    for (const [code, details] of [['', ''], ['P0001', ''], ['P0003', ''], ['P0003', 'ronda con datos asociados'], ['08006', '']]) {
       const r = await descartarRondaLibre(cliente({ error: { code, message: 'x', details } }) as never, 'ABC123')
       expect(r.cerrada).toBe(false)
     }
@@ -145,5 +156,14 @@ describe('esRechazoDelCierre', () => {
   it('sin red, plazo vencido, 5xx y sesión caída no dicen si cerró: se reintenta', () => {
     for (const code of ['', 'SIN_RESPUESTA', '503', '42501', 'PGRST301']) expect(esRechazoDelCierre({ code })).toBe(false)
     expect(esRechazoDelCierre(null)).toBe(false)
+  })
+})
+
+describe('esRechazoPorFaltaDeHandicap', () => {
+  it('solo P0003 con DETAIL falta_handicap_equipo', () => {
+    expect(esRechazoPorFaltaDeHandicap({ code: 'P0003', details: 'falta_handicap_equipo' })).toBe(true)
+    expect(esRechazoPorFaltaDeHandicap({ code: 'P0003', details: null })).toBe(false)
+    expect(esRechazoPorFaltaDeHandicap({ code: 'P0002', details: 'falta_handicap_equipo' })).toBe(false)
+    expect(esRechazoPorFaltaDeHandicap(null)).toBe(false)
   })
 })

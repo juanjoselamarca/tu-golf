@@ -2,7 +2,7 @@
 // (`useGuardadoTorneo`) y el del organizador (`estado-hoyos`): ninguna pantalla vuelve a mirar `res.status`
 // por su cuenta.
 
-import { CODIGO_INVITADO_NO_DUENO, CODIGO_JUGADOR_RETIRADO, CODIGO_TOKEN_INVITADO_INVALIDO } from '@/lib/api/codigos-game'
+import { CODIGO_INVITADO_NO_DUENO, CODIGO_JUGADOR_RETIRADO, CODIGO_TOKEN_INVITADO_INVALIDO, CODIGO_TORNEO_POR_GRUPOS } from '@/lib/api/codigos-game'
 
 /**
  * Lectura de la respuesta de `/api/game` (`upsert_score`) en el scorer del torneo.
@@ -10,6 +10,7 @@ import { CODIGO_INVITADO_NO_DUENO, CODIGO_JUGADOR_RETIRADO, CODIGO_TOKEN_INVITAD
  *
  * - `ok`                  2xx: guardado.
  * - `closed`              409 `round_closed`: la ronda se cerró mientras se anotaba.
+ * - `por_grupos`          409 `torneo_por_grupos`: el torneo se anota en la tarjeta de cada grupo (LB-11).
  * - `inactive`            409 (otro `code`): el torneo ya no acepta scores.
  * - `sin_sesion`          401: el servidor no reconoce a nadie (sesión vencida o nunca iniciada).
  *                         `/api/game` sólo responde 401 sin identidad: Auth caído es 503.
@@ -27,7 +28,7 @@ import { CODIGO_INVITADO_NO_DUENO, CODIGO_JUGADOR_RETIRADO, CODIGO_TOKEN_INVITAD
  * reenvía solo cuando el jugador vuelve a abrir la tarjeta con acceso.
  */
 export type MotivoSinAcceso = 'sin_sesion' | 'sin_permiso' | 'retirado' | 'invitado_sin_acceso'
-export type ResultadoGuardadoTorneo = 'ok' | 'closed' | 'inactive' | MotivoSinAcceso | 'error'
+export type ResultadoGuardadoTorneo = 'ok' | 'closed' | 'inactive' | 'por_grupos' | MotivoSinAcceso | 'error'
 /**
  * `descartado`: el servidor respondió ok pero NO aplicó este envío porque este dispositivo ya guardó algo más nuevo
  * en el hoyo (`guardar_hole_score`). El valor de este envío no es el que quedó: no se marca como confirmado.
@@ -38,7 +39,10 @@ const MOTIVOS_SIN_ACCESO: readonly MotivoSinAcceso[] = ['sin_sesion', 'sin_permi
 
 export function clasificarRespuestaScore(status: number, code?: string | null, descartado = false): LecturaRespuestaScore {
   if (status >= 200 && status < 300) return descartado ? 'descartado' : 'ok'
-  if (status === 409) return code === 'round_closed' ? 'closed' : 'inactive'
+  if (status === 409) {
+    if (code === 'round_closed') return 'closed'
+    return code === CODIGO_TORNEO_POR_GRUPOS ? 'por_grupos' : 'inactive'
+  }
   if (status === 401) return 'sin_sesion'
   if (status === 403) {
     if (code === CODIGO_JUGADOR_RETIRADO) return 'retirado'
@@ -61,7 +65,7 @@ export function esSinAcceso(r: LecturaRespuestaScore): r is MotivoSinAcceso {
  * cerrada, torneo inactivo, jugador retirado o datos que el servidor no acepta (`datos`: 400/404, ver abajo).
  * `sin_sesion` y `sin_permiso` no: su salida es volver a entrar o reintentar, y descartar perdería el golpe.
  */
-const MOTIVOS_PERMANENTES: readonly string[] = ['closed', 'inactive', 'retirado', 'datos']
+const MOTIVOS_PERMANENTES: readonly string[] = ['closed', 'inactive', 'por_grupos', 'retirado', 'datos']
 
 export function esRechazoPermanente(motivo: string | null | undefined): boolean {
   return motivo != null && MOTIVOS_PERMANENTES.includes(motivo)

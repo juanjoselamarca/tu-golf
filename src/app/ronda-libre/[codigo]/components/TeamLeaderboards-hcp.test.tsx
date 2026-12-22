@@ -49,6 +49,48 @@ describe('TeamLeaderboards — HCP del equipo', () => {
   })
 })
 
+const par18 = Object.fromEntries(Array.from({ length: 18 }, (_, i) => [i + 1, 4]))
+const si18 = Object.fromEntries(Array.from({ length: 18 }, (_, i) => [i + 1, i + 1]))
+
+describe('TeamLeaderboards — equipo de club sin hándicap en neto (se pone en la ronda)', () => {
+  function pintarNeto(hcps: [number | null, number | null], estado = 'en_curso') {
+    const r = { ...ronda('scramble'), modo_juego: 'neto', estado } as unknown as RondaLibre
+    const jugados = { 1: 4, 2: 4, 3: 5, 4: 4, 5: 4, 6: 4 }
+    render(
+      <TeamLeaderboards
+        ronda={r}
+        equipos={[
+          { id: 'e1', nombre: 'Los Ross', jugadorIds: ['j1'], scores: jugados, handicap_equipo: hcps[0], handicap_equipo_juego: hcps[0], handicap_origen: 'club' },
+          { id: 'e2', nombre: 'Los Lamarca', jugadorIds: [], scores: { ...jugados, 1: 5 }, handicap_equipo: hcps[1], handicap_equipo_juego: hcps[1], handicap_origen: 'club' },
+        ] as never}
+        parMap={par18} siMap={si18} courseHcpMap={{}} hcpAMostrar={crearHcpAMostrar(r.ronda_libre_jugadores, {}, [], 'todos')}
+        fechaDisplay="28 nov" expandedTeam={null} onToggleTeam={() => {}} enVivo={estado === 'en_curso'}
+      />,
+    )
+  }
+
+  it('el que falta dice «Sin HCP · gross» y el otro su HCP; ningún «HCP 0»', () => {
+    pintarNeto([null, 12])
+    expect(screen.getByText('Sin HCP · gross')).toBeTruthy()
+    expect(screen.getByText('HCP 12')).toBeTruthy()
+    expect(screen.queryByText('HCP 0')).toBeNull()
+  })
+
+  it('el % de ganar se oculta entero mientras falte alguno, y vuelve con los dos', () => {
+    pintarNeto([null, 12])
+    expect(screen.queryByLabelText(/Probabilidad de ganar/)).toBeNull()
+    cleanup()
+    pintarNeto([8, 12])
+    expect(screen.getByLabelText(/Probabilidad de ganar/)).toBeTruthy()
+  })
+
+  it('resultado final sin hándicap (cierre forzado por el servidor): también «Sin HCP · gross»', () => {
+    pintarNeto([null, null], 'finalizada')
+    expect(screen.getAllByText('Sin HCP · gross')).toHaveLength(2)
+    expect(screen.queryByText(/HCP 0/)).toBeNull()
+  })
+})
+
 describe('Encabezado: cuántos juegan', () => {
   const club = [
     { jugadorIds: ['creador'], handicap_origen: 'club' as const },

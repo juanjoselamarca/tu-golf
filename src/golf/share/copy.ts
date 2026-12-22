@@ -49,11 +49,22 @@ export function liveText(): string {
 }
 
 /**
- * Seguir un torneo: el nombre va en el mensaje ("mi ronda" no calza con un torneo). No dice "en vivo": la
- * página pública muestra la tabla al abrirla, no se actualiza sola.
+ * El link de un torneo o evento en juego (ficha `/torneo/<slug>` o portada `/evento/<slug>`): FUENTE ÚNICA del texto.
+ * Sirve a los dos que lo reciben por el mismo link (inbox 160688eb, Juanjo 10-dic: «ambos»): el que mira (en vivo) y
+ * el que anota (el mismo link lo lleva a su tarjeta si está en un grupo). El link va después de los dos puntos.
  */
 export function followTournamentText(tournamentName: string): string {
-  return `Mira cómo va ${tournamentName} en ${BRAND}`
+  return `${tournamentName} en vivo en ${BRAND}. Sigue el torneo o anota tu tarjeta aquí:`
+}
+
+/** Invitar a inscribirse en un torneo (el link de inscripción va después). */
+export function inviteTournamentText(tournamentName: string): string {
+  return `Te invito al torneo ${tournamentName} en ${BRAND}. Inscríbete acá:`
+}
+
+/** El torneo terminó: el link lleva a los resultados finales. */
+export function tournamentResultText(tournamentName: string): string {
+  return `Así terminó ${tournamentName} en ${BRAND}. Mira los resultados:`
 }
 
 /** Invitar a sumarse a anotar en una ronda libre ya creada. */
@@ -64,6 +75,11 @@ export function joinRoundText(): string {
 /** Anotar el score de su equipo (un celular por equipo: al abrir el link elige su equipo). */
 export function teamScorerText(): string {
   return `Anota el score de tu equipo en ${BRAND}`
+}
+
+/** El organizador le pasó la tarjeta de un grupo a un jugador: el mensaje que le manda con el link (sin voseo). */
+export function anotadorDeTarjetaText(nombre: string, grupo: string): string {
+  return `${nombre}, ahora anotas la tarjeta de ${grupo}. Ábrela aquí:`
 }
 
 /** Unirse a jugar (organizador comparte el link de inscripción). */

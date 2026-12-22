@@ -9,10 +9,12 @@ import { FORMATO_PERSONALIZADO } from '@/golf/formats/personalizado'
 import { renderHook, act, waitFor } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { useRondaGrupoData, hoyoInicial } from '@/app/ronda-libre/[codigo]/score-grupo/hooks/useRondaGrupoData'
-import { saveScorerGrupoSnapshot, saveGroupScores, loadScorerGrupoSnapshot, marcarPendientes } from '@/lib/ronda/score-storage'
+import { saveScorerGrupoSnapshot, saveGroupScores, loadScorerGrupoSnapshot, marcarPendientes, confirmarPendientes, loadGroupScores } from '@/lib/ronda/score-storage'
 import { MENSAJE_SCORER_SIN_CONEXION, PLAZO_CARGA_SCORER_MS, REINTENTO_CARGA_MS } from '@/lib/data/ronda-libre-scorer'
 import { useAnotadorDeEquipo } from '@/app/ronda-libre/[codigo]/score-grupo/hooks/useAnotadorDeEquipo'
+import { useTarjetaDeVuelta } from '@/app/ronda-libre/[codigo]/score-grupo/hooks/useTarjetaDeVuelta'
 import { MENSAJE_EQUIPOS_TARDAN } from '@/lib/data/ronda-libre-anotador'
+import { CONCEDE, QUITAR_CONCESION } from '@/golf/formats/match-play'
 import { marcarEquipoTomado } from '@/lib/ronda/equipos-tomados'
 
 const push = vi.fn()
@@ -28,12 +30,34 @@ vi.mock('@/lib/data/ronda-libre-anotador', async (orig) => ({
   reclamarEquipoDeRonda: reclamarEquipo,
 }))
 
+/** El torneo de la tarjeta (`fetchTorneoDeLaTarjeta`): null = ronda libre suelta; 'lanza' = la base falla. */
+const torneoDeLaTarjeta = vi.hoisted(() => ({ valor: null as unknown }))
+/** `tengoTarjetaPorGuardar`: true/false, o 'lanza' (sin señal). */
+const porGuardar = vi.hoisted(() => ({ valor: false as unknown, pedidos: 0 }))
+vi.mock('@/lib/data/ronda-libre-finalizar', async (orig) => ({
+  ...(await orig<typeof import('@/lib/data/ronda-libre-finalizar')>()),
+  tengoTarjetaPorGuardar: async () => {
+    porGuardar.pedidos++
+    if (porGuardar.valor === 'lanza') throw new Error('Failed to fetch')
+    return porGuardar.valor
+  },
+}))
+vi.mock('@/lib/data/tournaments/tarjetas-que-anoto', async (orig) => ({
+  ...(await orig<typeof import('@/lib/data/tournaments/tarjetas-que-anoto')>()),
+  fetchTorneoDeLaTarjeta: async () => {
+    if (torneoDeLaTarjeta.valor === 'lanza') throw new Error('Failed to fetch')
+    return torneoDeLaTarjeta.valor
+  },
+}))
+
 type SesionMock = { session: unknown; error: unknown } | 'lanza'
 const sesion = { valor: { session: { user: { id: 'u1', email: 'juanjo@x.cl' } }, error: null } as SesionMock }
 /** Señales que las lecturas del scorer ataron a sus consultas (`clienteConSenal` → `.abortSignal`). */
 const senalesDeConsulta: AbortSignal[] = []
 /** `profiles.name` por id (la lectura del nombre del anotador); `'lanza'` = la lectura falla. */
 const perfiles = { valor: {} as Record<string, string> | 'lanza', pedidos: 0 }
+/** `is_ronda_manager`: what the base answers and the rounds it was asked about. */
+const gestor = { respuesta: { data: false, error: null, status: 200 } as { data: unknown; error: unknown; status: number }, pedidos: [] as unknown[] }
 vi.mock('@/lib/supabase', () => ({
   createClient: () => ({
     from: () => {
@@ -48,7 +72,11 @@ vi.mock('@/lib/supabase', () => ({
       q.abortSignal = (s: AbortSignal) => { senalesDeConsulta.push(s); return q }
       return q
     },
-    rpc: () => ({}),
+    rpc: (fn: string, args: unknown) => {
+      if (fn !== 'is_ronda_manager') return {}
+      gestor.pedidos.push(args)
+      return Promise.resolve(gestor.respuesta)
+    },
     auth: {
       getSession: async () => {
         if (sesion.valor === 'lanza') throw new TypeError('Failed to fetch')
@@ -130,13 +158,84 @@ beforeEach(() => {
   lecturaDeEquipos.equipos = []
   perfiles.valor = {}
   perfiles.pedidos = 0
+  gestor.respuesta = { data: false, error: null, status: 200 }
+  gestor.pedidos.length = 0
   localStorage.clear()
   push.mockClear()
   replace.mockClear()
   sesion.valor = { session: { user: { id: 'u1', email: 'juanjo@x.cl' } }, error: null }
   carga.valor = { estado: 'ok', ronda: RONDA }
+  torneoDeLaTarjeta.valor = null
 })
 afterEach(() => vi.useRealTimers())
+
+describe('useRondaGrupoData — el torneo de la tarjeta viaja en la misma carga (vuelta 2 Fable, punto 3)', () => {
+  const LB = { slug: 'lb-open', nombre: 'LB Open', grupo: 'Salida 1' }
+  it('tarjeta de torneo: el torneo llega con la carga y queda en la copia local', async () => {
+    torneoDeLaTarjeta.valor = LB
+    const { result } = renderHook(() => useRondaGrupoData('B4F5Y2'))
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    expect(result.current.torneo).toEqual(LB)
+    expect(loadScorerGrupoSnapshot('B4F5Y2', 'u1')?.torneo).toEqual(LB)
+  })
+  it('ronda libre suelta: null (no undefined)', async () => {
+    const { result } = renderHook(() => useRondaGrupoData('B4F5Y2'))
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    expect(result.current.torneo).toBeNull()
+  })
+  it('la base no contesta el torneo: la carga cuenta como sin conexión y el torneo NO se da por «ronda libre»', async () => {
+    torneoDeLaTarjeta.valor = 'lanza'
+    const { result } = renderHook(() => useRondaGrupoData('B4F5Y2'))
+    await waitFor(() => expect(result.current.conexion).toBe('sin_conexion'))
+    expect(result.current.torneo).toBeUndefined()
+  })
+  it('sin servidor, desde la copia local: el torneo sale de la copia', async () => {
+    torneoDeLaTarjeta.valor = LB
+    const primera = renderHook(() => useRondaGrupoData('B4F5Y2'))
+    await waitFor(() => expect(primera.result.current.loading).toBe(false))
+    primera.unmount()
+    carga.valor = { estado: 'sin_conexion' }
+    const { result } = renderHook(() => useRondaGrupoData('B4F5Y2'))
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    expect(result.current.conexion).toBe('sin_conexion')
+    expect(result.current.torneo).toEqual(LB)
+  })
+})
+
+describe('useRondaGrupoData — reabrir el scorer de un match de copa ya cerrado (LB-I)', () => {
+  const COPA = { slug: 'lb-open', nombre: 'LB Open', grupo: 'Match 3', grupoId: 'g-3', formato: 'match_play' }
+  it('va al match en la copa', async () => {
+    porGuardar.valor = false
+    carga.valor = { estado: 'ok', ronda: { ...RONDA, estado: 'finalizada' } }
+    torneoDeLaTarjeta.valor = COPA
+    renderHook(() => useRondaGrupoData('B4F5Y2'))
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/torneo/lb-open/en-vivo?match=g-3&tarjeta=B4F5Y2'))
+  })
+  it('quien abre tiene su tarjeta fuera del historial (o no se pudo saber): a la ronda, donde la guarda (Fable P1-1)', async () => {
+    for (const valor of [true, 'lanza']) {
+      replace.mockClear()
+      porGuardar.valor = valor
+      carga.valor = { estado: 'ok', ronda: { ...RONDA, estado: 'finalizada' } }
+      torneoDeLaTarjeta.valor = COPA
+      const { unmount } = renderHook(() => useRondaGrupoData('B4F5Y2'))
+      await waitFor(() => expect(replace).toHaveBeenCalledWith('/ronda-libre/B4F5Y2'))
+      unmount()
+    }
+    porGuardar.valor = false
+  })
+  it('torneo de otro formato, ronda libre o sin poder leer el torneo: a la ronda, como siempre (sin preguntar el historial)', async () => {
+    porGuardar.pedidos = 0
+    for (const valor of [{ ...COPA, formato: 'stroke_play' }, null, 'lanza']) {
+      replace.mockClear()
+      carga.valor = { estado: 'ok', ronda: { ...RONDA, estado: 'finalizada' } }
+      torneoDeLaTarjeta.valor = valor
+      const { unmount } = renderHook(() => useRondaGrupoData('B4F5Y2'))
+      await waitFor(() => expect(replace).toHaveBeenCalledWith('/ronda-libre/B4F5Y2'))
+      unmount()
+    }
+    expect(porGuardar.pedidos).toBe(0)
+  })
+})
 
 describe('useRondaGrupoData — quién anota la Timba (anotaLaRonda, sin bucle con /score)', () => {
   it('Timba sin modo admin: va a la ronda en vivo, nunca a /score (que la mandaría de vuelta)', async () => {
@@ -414,7 +513,7 @@ describe('hoyoInicial', () => {
   })
   it('scramble (bola compartida): mira la tarjeta del primer EQUIPO, no la del jugador (vacía)', () => {
     const r = { ...base, formato_juego: 'scramble' } as never
-    expect(hoyoInicial(r, { p1: {} }, [{ scores: { '1': 4, '2': 3, '3': 5 } }])).toBe(4)
+    expect(hoyoInicial(r, { p1: {} }, [{ id: 'e1', scores: { '1': 4, '2': 3, '3': 5 } }])).toBe(4)
   })
   it('salida del 10 en 18 hoyos: respeta el orden de juego', () => {
     const r = { ...base, holes: 18, hoyo_inicio: 10, formato_juego: 'stroke_play' } as never
@@ -654,6 +753,20 @@ describe('useRondaGrupoData — un celular por equipo (scramble rápido)', () =>
     // Era suyo en pantalla: se avisa.
     expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Ya no anotas este equipo.' }))
   })
+  it('dos equipos en este celular: el que terminó sale de teamEquipos SIN el aviso «Ya no anotas» (P2-1 Fable 27-nov)', async () => {
+    carga.valor = { estado: 'ok', ronda: SCRAMBLE }
+    marcarEquipoTomado('B4F5Y2', 'e3')
+    lecturaDeEquipos.equipos = [eq('e1', 'u1'), eq('e3', null)]
+    const { result } = renderHook(() => useRondaGrupoData('B4F5Y2'))
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    expect(result.current.teamEquipos.map(e => e.id)).toEqual(['e1', 'e3'])
+    addToast.mockClear()
+    // «Terminar mi equipo»: e1 terminó, e3 dio incompleto y se relee.
+    lecturaDeEquipos.equipos = [{ ...eq('e1', 'u1'), terminado_at: '2026-11-28T15:00:00Z' }, eq('e3', null)]
+    await act(async () => { await result.current.recargar() })
+    expect(result.current.teamEquipos.map(e => e.id)).toEqual(['e3'])
+    expect(addToast).not.toHaveBeenCalledWith(expect.objectContaining({ title: 'Ya no anotas este equipo.' }))
+  })
   it('lo liberaron mientras anotaba (P0003 → recargar): «Ya no anotas este equipo.» y vuelve a elegir equipo', async () => {
     sesion.valor = { session: { user: { id: 'u-pedro' } }, error: null }
     carga.valor = { estado: 'ok', ronda: SCRAMBLE }
@@ -761,5 +874,297 @@ describe('useRondaGrupoData — lecturas vencidas se cancelan y nunca se aplican
     await new Promise(r => setTimeout(r, 20))
     expect(push).not.toHaveBeenCalledWith('/dashboard')
     expect(loadScorerGrupoSnapshot('B4F5Y2', 'u1')).not.toBeNull()
+  })
+})
+
+describe('useRondaGrupoData — la tarjeta de torneo vuelve a este teléfono (A→B→A, revisión Fable PR2 P1-1)', () => {
+  it('repinta desde el servidor: lo de B gana al respaldo de A y «Siguiente» no tiene valores viejos para reenviar', async () => {
+    // A anotó 11-13 y perdió señal; su respaldo local tiene el 12 en 6.
+    carga.valor = { estado: 'ok', ronda: { ...RONDA, anotador_turno: 0, ronda_libre_jugadores: [{ ...RONDA.ronda_libre_jugadores[0], scores: { 11: 4, 12: 6, 13: 5 } }] } }
+    saveGroupScores('B4F5Y2', { j1: { 11: 4, 12: 6, 13: 5 } })
+    const { result } = renderHook(() => useRondaGrupoData('B4F5Y2'))
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    expect(result.current.turnoPintado).toBe(0)
+    // B corrigió el 12 (a 7) y anotó 14-15; la tarjeta volvió a A con el turno 2.
+    const deB = { 11: 4, 12: 7, 13: 5, 14: 4, 15: 3 }
+    carga.valor = { estado: 'ok', ronda: { ...RONDA, anotador_turno: 2, ronda_libre_jugadores: [{ ...RONDA.ronda_libre_jugadores[0], scores: deB }] } }
+    // Una recarga común no toca los golpes en pantalla (lo de A seguiría ahí).
+    await act(async () => { await result.current.recargar() })
+    expect(result.current.scores.j1[12]).toBe(6)
+    await act(async () => { await result.current.repintarDesdeElServidor('vuelta') })
+    expect(result.current.scores.j1).toEqual(deB)
+    expect(result.current.turnoPintado).toBe(2)
+    expect(result.current.repintando).toBe(false)
+    expect(result.current.currentHole).toBe(16)
+  })
+
+  it('sin señal al repintar: queda pendiente (congelada) hasta la próxima lectura buena', async () => {
+    const { result } = renderHook(() => useRondaGrupoData('B4F5Y2'))
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    carga.valor = { estado: 'sin_conexion' }
+    await act(async () => { await result.current.repintarDesdeElServidor('vuelta') })
+    expect(result.current.repintando).toBe(true)
+    carga.valor = { estado: 'ok', ronda: { ...RONDA, anotador_turno: 1 } }
+    await act(async () => { await result.current.recargar() })
+    expect(result.current.repintando).toBe(false)
+    expect(result.current.turnoPintado).toBe(1)
+  })
+
+  it('si la lectura del repintado lanza (un bug): no queda congelada, corre el reintento de 15 s y repinta (Fable PR2 2ª, P2-2)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const { result } = renderHook(() => useRondaGrupoData('B4F5Y2'))
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    carga.valor = { estado: 'ok', ronda: { ...RONDA, es_demo: true } } // redirige…
+    replace.mockImplementationOnce(() => { throw new Error('navegación') }) // …y la navegación revienta
+    await act(async () => { await result.current.repintarDesdeElServidor('vuelta') })
+    expect(result.current.repintando).toBe(true)
+    expect(result.current.conexion).toBe('sin_conexion')
+    carga.valor = { estado: 'ok', ronda: { ...RONDA, anotador_turno: 2 } }
+    await act(async () => { await vi.advanceTimersByTimeAsync(REINTENTO_CARGA_MS + 50) })
+    await waitFor(() => expect(result.current.repintando).toBe(false))
+    expect(result.current.turnoPintado).toBe(2)
+    expect(result.current.conexion).toBe('ok')
+  })
+
+  it('con golpes en la cola no se borra el respaldo: lo pendiente sigue por encima', async () => {
+    const { result } = renderHook(() => useRondaGrupoData('B4F5Y2'))
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    marcarPendientes('B4F5Y2', 'j1', { 13: 5 })
+    carga.valor = { estado: 'ok', ronda: { ...RONDA, anotador_turno: 1 } }
+    await act(async () => { await result.current.repintarDesdeElServidor('vuelta') })
+    expect(result.current.scores.j1[13]).toBe(5)
+  })
+})
+
+// Revisión Fable (tardíos, 1ª vuelta): el organizador usó golpes que llegaron tarde. El anotador vigente (este teléfono)
+// no relee golpes con señal: el sello del sondeo lo hace repintar por el mismo camino A→B→A.
+describe('useRondaGrupoData — el organizador usó tardíos (sello tardios_usados_at)', () => {
+  const SELLO = '2026-12-04T15:00:00+00:00'
+  const conGolpes = (scores: Record<number, number>, sello: string | null) =>
+    ({ estado: 'ok', ronda: { ...RONDA, anotador_turno: 1, tardios_usados_at: sello, ronda_libre_jugadores: [{ ...RONDA.ronda_libre_jugadores[0], scores }] } })
+  function montar() {
+    return renderHook(({ sello }: { sello: string | null }) => {
+      const d = useRondaGrupoData('B4F5Y2')
+      useTarjetaDeVuelta({
+        estado: 'anota', turno: d.turnoPintado, turnoPintado: d.turnoPintado, repintando: d.repintando,
+        hayPendientes: true, repintar: d.repintarDesdeElServidor, sello, selloPintado: d.selloPintado,
+      })
+      return d
+    }, { initialProps: { sello: null as string | null } })
+  }
+
+  it('cambia el sello: repinta desde el servidor (lo usado aparece) y los pendientes del teléfono siguen encima', async () => {
+    carga.valor = conGolpes({ 11: 4, 12: 6 }, null)
+    const { result, rerender } = montar()
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    expect(result.current.selloPintado).toBeNull()
+    // Este teléfono anotó el 14 sin señal (en cola) y el 12 en 5 (también en cola).
+    marcarPendientes('B4F5Y2', 'j1', { 12: 5, 14: 4 })
+    // El organizador usó el 13 (5) que mandó el anotador anterior: el servidor marca el sello.
+    carga.valor = conGolpes({ 11: 4, 12: 6, 13: 5 }, SELLO)
+    // Una recarga común no repinta golpes: el 13 no se ve todavía.
+    await act(async () => { await result.current.recargar() })
+    expect(result.current.scores.j1[13]).toBeUndefined()
+    const lecturas = codigosDeCarga.length
+    // El sondeo trae el sello nuevo: repinta solo.
+    rerender({ sello: SELLO })
+    await waitFor(() => expect(result.current.selloPintado).toBe(SELLO))
+    expect(result.current.scores.j1).toEqual({ 11: 4, 12: 5, 13: 5, 14: 4 })
+    expect(result.current.repintando).toBe(false)
+    expect(codigosDeCarga.length).toBe(lecturas + 1)
+    // Sello igual al pintado: no vuelve a repintar.
+    rerender({ sello: SELLO })
+    await new Promise(r => setTimeout(r, 20))
+    expect(codigosDeCarga.length).toBe(lecturas + 1)
+  })
+
+  it('un golpe sale de la cola mientras vuela la lectura del repintado: relee (no pinta el valor viejo) y el respaldo se queda', async () => {
+    carga.valor = conGolpes({ 11: 4, 12: 6 }, null)
+    const { result, rerender } = montar()
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    // El anotador corrige el 12 a 5: respaldo + cola.
+    saveGroupScores('B4F5Y2', { j1: { 11: 4, 12: 5 } })
+    marcarPendientes('B4F5Y2', 'j1', { 12: 5 })
+    // 1ª lectura: la BD de antes del commit del 12 (sigue en 6) con lo usado (13). 2ª: ya con el 12 en 5.
+    const vieja = conGolpes({ 11: 4, 12: 6, 13: 5 }, SELLO)
+    const nueva = conGolpes({ 11: 4, 12: 5, 13: 5 }, SELLO)
+    let n = 0
+    const original = carga.valor
+    Object.defineProperty(carga, 'valor', { get: () => (n++ === 0 ? vieja : nueva), configurable: true })
+    try {
+      const abrir = compuerta()
+      const lecturas = codigosDeCarga.length
+      rerender({ sello: SELLO })
+      await waitFor(() => expect(codigosDeCarga.length).toBe(lecturas + 1))
+      // Llega la confirmación del 12 con la lectura en vuelo: sale de la cola.
+      confirmarPendientes('B4F5Y2', 'j1', { 12: 5 })
+      abrir()
+      await waitFor(() => expect(result.current.selloPintado).toBe(SELLO))
+      expect(codigosDeCarga.length).toBe(lecturas + 2)
+      expect(result.current.scores.j1).toEqual({ 11: 4, 12: 5, 13: 5 })
+      expect(result.current.repintando).toBe(false)
+      // Por tardíos el respaldo del anotador vigente no se borra.
+      expect(loadGroupScores('B4F5Y2').j1?.[12]).toBe(5)
+    } finally {
+      Object.defineProperty(carga, 'valor', { value: original, writable: true, configurable: true })
+    }
+  })
+
+  it('abierto desde la copia local (sin señal): el sello pintado queda null aunque la copia traiga uno, y repinta al ver el del servidor', async () => {
+    saveScorerGrupoSnapshot('B4F5Y2', {
+      at: Date.now(), authUserId: 'u1', anotadorNombre: 'Juan José Lamarca', ronda: { ...RONDA, anotador_turno: 1, tardios_usados_at: SELLO },
+      parMap: { 11: 3, 12: 4, 13: 4 }, holeDataMap: {}, playerHcp: { j1: 10 }, playerDisplayHcp: { j1: 10 }, teamEquipos: [],
+    })
+    carga.valor = { estado: 'sin_conexion' }
+    const { result, rerender } = montar()
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    expect(result.current.conexion).toBe('sin_conexion')
+    // La copia es de antes: su sello no dice qué hay en pantalla (lo local ganó).
+    expect(result.current.selloPintado).toBeNull()
+    carga.valor = conGolpes({ 11: 4, 13: 5 }, SELLO)
+    rerender({ sello: SELLO })
+    await waitFor(() => expect(result.current.selloPintado).toBe(SELLO))
+    expect(result.current.scores.j1[13]).toBe(5)
+  })
+
+  it('la lectura del repintado vuelve sin señal: suelta «repintando» (nunca congelado), no lo pide otra vez y la próxima lectura buena repinta', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      carga.valor = conGolpes({ 11: 4 }, null)
+      const { result, rerender } = montar()
+      await waitFor(() => expect(result.current.loading).toBe(false))
+      carga.valor = { estado: 'sin_conexion' }
+      const lecturas = codigosDeCarga.length
+      rerender({ sello: SELLO })
+      await waitFor(() => expect(codigosDeCarga.length).toBe(lecturas + 1))
+      await waitFor(() => expect(result.current.repintando).toBe(false))
+      expect(result.current.conexion).toBe('sin_conexion')
+      expect(result.current.selloPintado).toBeNull()
+      // El mismo pedido no se repite (cada uno congelaría la pantalla sin señal).
+      rerender({ sello: SELLO })
+      await act(async () => { await vi.advanceTimersByTimeAsync(50) })
+      expect(codigosDeCarga.length).toBe(lecturas + 1)
+      // Vuelve la señal: el reintento de 15 s repinta lo pendiente.
+      carga.valor = conGolpes({ 11: 4, 13: 5 }, SELLO)
+      await act(async () => { await vi.advanceTimersByTimeAsync(REINTENTO_CARGA_MS + 50) })
+      await waitFor(() => expect(result.current.selloPintado).toBe(SELLO))
+      expect(result.current.scores.j1[13]).toBe(5)
+      expect(result.current.repintando).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
+describe('deshacer «Gana el hoyo» sin red y recargar (vuelta 3 Fable, P0)', () => {
+  it('la BD aún tiene el CONCEDE y la cola el borrado: el hoyo queda vacío; unos golpes en la BD no se borran', async () => {
+    const j1 = { ...RONDA.ronda_libre_jugadores[0], scores: { 11: 4, 12: CONCEDE, 13: 5 } }
+    carga.valor = { estado: 'ok', ronda: { ...RONDA, ronda_libre_jugadores: [j1] } }
+    marcarPendientes('B4F5Y2', 'j1', { 12: QUITAR_CONCESION, 13: QUITAR_CONCESION })
+    const { result } = renderHook(() => useRondaGrupoData('B4F5Y2'))
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    expect(result.current.scores.j1[12]).toBeUndefined()
+    expect(result.current.scores.j1[13]).toBe(5)
+    expect(result.current.scores.j1[11]).toBe(4)
+    expect(result.current.golpesSinSubir).toBe(true) // el borrado sigue por subir
+  })
+})
+
+describe('useRondaGrupoData — a tournament admin manages the group card (is_ronda_manager)', () => {
+  const ADMIN = 'u-admin'
+  const CARD = {
+    ...RONDA, formato_juego: 'scramble', admin_mode: false, admin_user_id: null, creador_id: 'u-owner',
+    grupos_de_torneo: [{ id: 'g1' }],
+  }
+  const eq = (id: string) => ({
+    id, nombre: id, handicap_equipo: 10, handicap_equipo_juego: 3, handicap_origen: 'comite', scores: {}, jugadorIds: ['j1'], jugadorNombres: [],
+    anotador_user_id: null, anotador_nombre: null,
+  })
+  beforeEach(() => {
+    sesion.valor = { session: { user: { id: ADMIN, email: 'admin@x.cl' } }, error: null }
+    lecturaDeEquipos.equipos = [eq('e1'), eq('e2')]
+  })
+
+  it('confirmed by the base: scores every team, and the card carries the confirmation', async () => {
+    carga.valor = { estado: 'ok', ronda: CARD }
+    gestor.respuesta = { data: true, error: null, status: 200 }
+    const { result } = renderHook(() => useRondaGrupoData('B4F5Y2'))
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    expect(gestor.pedidos).toEqual([{ p_ronda_id: 'r1' }])
+    expect(replace).not.toHaveBeenCalled()
+    expect(result.current.teamEquipos.map(e => e.id)).toEqual(['e1', 'e2'])
+    expect(result.current.ronda?.manager_user_ids).toEqual([ADMIN])
+  })
+
+  it('an outsider (the base says no): to the live view, as before', async () => {
+    carga.valor = { estado: 'ok', ronda: CARD }
+    renderHook(() => useRondaGrupoData('B4F5Y2'))
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/ronda-libre/B4F5Y2'))
+    expect(gestor.pedidos).toHaveLength(1)
+  })
+
+  it('a base without the migration degrades to the creator-only rule and reports it', async () => {
+    carga.valor = { estado: 'ok', ronda: CARD }
+    gestor.respuesta = { data: null, error: { code: 'PGRST202' }, status: 404 }
+    renderHook(() => useRondaGrupoData('B4F5Y2'))
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/ronda-libre/B4F5Y2'))
+    expect(captureError).toHaveBeenCalledWith(expect.any(Error), expect.objectContaining({ context: 'ronda_manager.degraded' }))
+  })
+
+  it('unable to ask (network): never sent away, stays without connection and retries', async () => {
+    carga.valor = { estado: 'ok', ronda: CARD }
+    gestor.respuesta = { data: null, error: { code: '' }, status: 0 }
+    const { result } = renderHook(() => useRondaGrupoData('B4F5Y2'))
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    expect(result.current.conexion).toBe('sin_conexion')
+    expect(replace).not.toHaveBeenCalled()
+  })
+
+  it('an expired session or rate limit (4xx) never sends the admin away: retries and enters when the base answers', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    carga.valor = { estado: 'ok', ronda: CARD }
+    gestor.respuesta = { data: null, error: { code: 'PGRST301' }, status: 401 }
+    const { result } = renderHook(() => useRondaGrupoData('B4F5Y2'))
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    expect(result.current.conexion).toBe('sin_conexion')
+    expect(replace).not.toHaveBeenCalled()
+
+    gestor.respuesta = { data: true, error: null, status: 200 }
+    await act(async () => { await vi.advanceTimersByTimeAsync(REINTENTO_CARGA_MS + 50) })
+    await waitFor(() => expect(result.current.conexion).toBe('ok'))
+    expect(replace).not.toHaveBeenCalled()
+    expect(result.current.ronda?.manager_user_ids).toEqual([ADMIN])
+  })
+
+  it('an admin already scoring is never sent away when a reload gets a 4xx from the base', async () => {
+    carga.valor = { estado: 'ok', ronda: CARD }
+    gestor.respuesta = { data: true, error: null, status: 200 }
+    const { result } = renderHook(() => useRondaGrupoData('B4F5Y2'))
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    expect(result.current.teamEquipos.map(e => e.id)).toEqual(['e1', 'e2'])
+
+    gestor.respuesta = { data: null, error: { code: 'PGRST301' }, status: 401 }
+    await act(async () => { await result.current.recargar() })
+    expect(gestor.pedidos).toHaveLength(2)
+    expect(replace).not.toHaveBeenCalled()
+    expect(result.current.conexion).toBe('sin_conexion')
+    expect(result.current.teamEquipos.map(e => e.id)).toEqual(['e1', 'e2'])
+  })
+
+  it('the creator, a player and a free round never ask', async () => {
+    carga.valor = { estado: 'ok', ronda: CARD }
+    sesion.valor = { session: { user: { id: 'u-owner', email: 'owner@x.cl' } }, error: null }
+    const owner = renderHook(() => useRondaGrupoData('B4F5Y2'))
+    await waitFor(() => expect(owner.result.current.loading).toBe(false))
+    owner.unmount()
+    sesion.valor = { session: { user: { id: 'u1', email: 'juanjo@x.cl' } }, error: null }
+    const player = renderHook(() => useRondaGrupoData('B4F5Y2'))
+    await waitFor(() => expect(player.result.current.loading).toBe(false))
+    player.unmount()
+    carga.valor = { estado: 'ok', ronda: { ...CARD, grupos_de_torneo: [] } }
+    sesion.valor = { session: { user: { id: ADMIN, email: 'admin@x.cl' } }, error: null }
+    renderHook(() => useRondaGrupoData('B4F5Y2'))
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/ronda-libre/B4F5Y2'))
+    expect(gestor.pedidos).toEqual([])
   })
 })

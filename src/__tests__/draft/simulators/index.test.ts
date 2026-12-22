@@ -54,7 +54,9 @@ describe('simulate (factory)', () => {
     expect(r.format).toBe('foursome')
   })
 
-  it('match_play + single_elimination → kind=match_play_bracket', () => {
+  // Todo Match Play se simula uno contra uno: el simulador de llaves (resultados al azar) se borró en el PR 5a de las
+  // llaves. La vista previa de una llave la trae el PR 7 con `llaveDeEjemplo` (armada con `armarLlave`).
+  it('match_play + single_elimination → kind=match_play_1v1', () => {
     const r = simulate(
       makeBaseConfig({
         format: 'match_play',
@@ -66,10 +68,10 @@ describe('simulate (factory)', () => {
       }),
       1,
     )
-    expect(r.kind).toBe('match_play_bracket')
+    expect(r.kind).toBe('match_play_1v1')
   })
 
-  it('match_play + round_robin → kind=match_play_bracket', () => {
+  it('match_play + round_robin → kind=match_play_1v1', () => {
     const r = simulate(
       makeBaseConfig({
         format: 'match_play',
@@ -81,7 +83,7 @@ describe('simulate (factory)', () => {
       }),
       1,
     )
-    expect(r.kind).toBe('match_play_bracket')
+    expect(r.kind).toBe('match_play_1v1')
   })
 
   it('match_play + one_vs_one → kind=match_play_1v1', () => {
@@ -99,8 +101,8 @@ describe('simulate (factory)', () => {
     expect(r.kind).toBe('match_play_1v1')
   })
 
-  it('match_play sin match_play_config → default single_elimination', () => {
+  it('match_play sin match_play_config → default uno contra uno', () => {
     const r = simulate(makeBaseConfig({ format: 'match_play' }), 1)
-    expect(r.kind).toBe('match_play_bracket')
+    expect(r.kind).toBe('match_play_1v1')
   })
 })

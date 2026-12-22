@@ -19,7 +19,6 @@ describe('canAccess (flag ON)', () => {
   it('pro accede a features Pro', () => {
     expect(canAccess(active('pro'), 'coach-plan', ON)).toBe(true)
     expect(canAccess(active('pro'), 'gwi', ON)).toBe(true)
-    expect(canAccess(active('pro'), 'tournament-tv', ON)).toBe(true)
   })
 
   it('pro NO accede a features Pro+', () => {

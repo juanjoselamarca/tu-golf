@@ -33,7 +33,7 @@ antes de que se juegue). > **Ojo con cmd:** el `if` va entre paréntesis. Sin el
 corre con la sesión de Juanjo iniciada; un reinicio sin login no respalda ese día. Registrarla (PowerShell):
 
 ```powershell
-$repo = "$env:USERPROFILE\OneDrive\Escritorio\Proyectos IA\tu-golf"
+$repo = "C:\dev\tu-golf"
 $cmd = '/c (if not exist "%USERPROFILE%\OneDrive\GolfersPlus-Respaldos" mkdir "%USERPROFILE%\OneDrive\GolfersPlus-Respaldos") & node --env-file=.env.local scripts\respaldo\respaldo-diario.mjs >> "%USERPROFILE%\OneDrive\GolfersPlus-Respaldos\_log.txt" 2>&1'
 $a = New-ScheduledTaskAction -Execute 'cmd.exe' -Argument $cmd -WorkingDirectory $repo
 $t = New-ScheduledTaskTrigger -Daily -At 06:30

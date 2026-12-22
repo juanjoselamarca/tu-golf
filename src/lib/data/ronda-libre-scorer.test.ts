@@ -2,12 +2,16 @@ import { describe, it, expect, vi } from 'vitest'
 import {
   COLUMNAS_RONDA_SCORER,
   COLUMNAS_RONDA_SCORER_CON_REGLAS,
+  COLUMNAS_RONDA_SCORER_SIN_ANOTADOR,
+  COLUMNAS_RONDA_SCORER_SIN_SELLO,
+  COLUMNAS_DEL_ANOTADOR,
   fetchRondaLibreParaScorer,
   hoyosPorDefecto,
   cargarHoyosDelScorer,
   resolverHandicapsDelScorer,
   fetchEquiposDelScorer,
   tarjetasDesdeLaRonda,
+  esperaParaReleerLaEscala,
 } from './ronda-libre-scorer'
 import { leerIndicesDelCliente } from './indices-de-perfil-lectura'
 import { ANON_COLUMN_SELECT } from '@/__tests__/helpers/migration-sql'
@@ -24,6 +28,9 @@ vi.mock('@/golf/core/course-handicap', async (importOriginal) => {
     resolverHandicapDisplayDeRonda: vi.fn(async (index: number) => Math.round(index) + 100),
   }
 })
+
+const captureError = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/error-tracking', () => ({ captureError }))
 
 type Cadena = Array<[string, unknown[]]>
 
@@ -50,6 +57,9 @@ function fakeSupabase(porTabla: Record<string, { data?: unknown; error?: unknown
 }
 
 /** Cancha de 9 hoyos: par 36, SI 1..9, yardajes verificados. */
+/** Ronda que no es match play: no lee la tabla de SI del match. */
+const SIN_MATCH = { id: 'r1', formato_juego: 'stroke_play', modo_juego: 'neto' } as const
+
 const CATALOGO_9 = Array.from({ length: 9 }, (_, i) => ({
   numero: i + 1, par: i === 2 ? 3 : i === 3 ? 5 : 4, stroke_index: i + 1, recorrido: null,
   yardaje_negras: 400 + i, yardaje_azul: 380 + i, yardaje_blanco: 360 + i, yardaje_rojo: 300 + i, yardaje_verificado_at: '2026-01-01',
@@ -61,11 +71,29 @@ describe('fetchRondaLibreParaScorer', () => {
     const r = await fetchRondaLibreParaScorer(sb as never, 'ABC')
     expect(r.estado).toBe('ok')
     expect(r.estado === 'ok' && r.ronda.id).toBe('r1')
-    expect(sb.llamadas[0].cadena[0]).toEqual(['select', [COLUMNAS_RONDA_SCORER]])
+    // Más la tabla de puntos de la tarjeta (`tablaStablefordDeLaRonda`).
+    expect(sb.llamadas[0].cadena[0]).toEqual(['select', [`${COLUMNAS_RONDA_SCORER}, stableford_points`]])
     expect(COLUMNAS_RONDA_SCORER).toContain('es_demo')
     // `creador_id`: la UI sólo ofrece "Descartar ronda" al creador (puedeDescartarRonda).
     expect(COLUMNAS_RONDA_SCORER).toContain('creador_id')
     expect(COLUMNAS_RONDA_SCORER).toContain('ronda_libre_jugadores(id, nombre, user_id, scores, handicap, handicap_de_inscripcion, tees)')
+  })
+  it('base sin rondas_libres.stableford_points: relee sin ella y la tarjeta abre igual (la oficial)', async () => {
+    let n = 0
+    const sb = fakeSupabase({
+      rondas_libres: () => (++n === 1
+        ? { error: { code: '42703', message: 'column rondas_libres.stableford_points does not exist' } }
+        : { data: { id: 'r1', codigo: 'ABC' } }),
+    })
+    const r = await fetchRondaLibreParaScorer(sb as never, 'ABC')
+    expect(r.estado).toBe('ok')
+    expect(sb.llamadas[1].cadena[0]).toEqual(['select', [COLUMNAS_RONDA_SCORER]])
+  })
+  it('con la tabla en la base, la ronda la trae', async () => {
+    const tabla = { albatross_or_better: 10, eagle: 7, birdie: 5, par: 3, bogey: 1, double_or_worse: 0 }
+    const sb = fakeSupabase({ rondas_libres: { data: { id: 'r1', codigo: 'ABC', stableford_points: tabla } } })
+    const r = await fetchRondaLibreParaScorer(sb as never, 'ABC')
+    expect(r.estado === 'ok' && r.ronda.stableford_points).toEqual(tabla)
   })
   it('no_existe sólo cuando PostgREST dice que no hay fila (PGRST116)', async () => {
     const sb = fakeSupabase({ rondas_libres: { data: null, error: { code: 'PGRST116', message: 'no rows' } } })
@@ -111,7 +139,7 @@ describe('fetchRondaLibreParaScorer', () => {
 describe('cargarHoyosDelScorer', () => {
   it('sin cancha: par 4, SI = número, sin yardaje, par estándar', async () => {
     const sb = fakeSupabase({})
-    const r = await cargarHoyosDelScorer(sb as never, { course_id: null, recorridos: null, holes: 9, tees: 'azul' })
+    const r = await cargarHoyosDelScorer(sb as never, { ...SIN_MATCH, course_id: null, recorridos: null, holes: 9, tees: 'azul' })
     expect(r).toEqual(hoyosPorDefecto(9))
     expect(r.finalParTotal).toBe(36)
     expect(r.holeDataMap[5]).toEqual({ numero: 5, par: 4, stroke_index: 5, yardaje: null })
@@ -120,7 +148,7 @@ describe('cargarHoyosDelScorer', () => {
 
   // Revisión Fable #602: cancha escrita a mano, 9 hoyos en la vuelta → los defaults son 10-18.
   it('sin cancha y 9 hoyos desde el 10: defaults sobre los hoyos 10-18', async () => {
-    const r = await cargarHoyosDelScorer(fakeSupabase({}) as never, { course_id: null, recorridos: null, holes: 9, tees: 'azul', hoyo_inicio: 10 })
+    const r = await cargarHoyosDelScorer(fakeSupabase({}) as never, { ...SIN_MATCH, course_id: null, recorridos: null, holes: 9, tees: 'azul', hoyo_inicio: 10 })
     expect(Object.keys(r.holeDataMap).map(Number)).toEqual([10, 11, 12, 13, 14, 15, 16, 17, 18])
     expect(r.parMap[18]).toBe(4)
     expect(r.parMap[1]).toBeUndefined()
@@ -129,14 +157,14 @@ describe('cargarHoyosDelScorer', () => {
 
   it('cancha sin course_holes: defaults', async () => {
     const sb = fakeSupabase({ course_holes: { data: [] } })
-    const r = await cargarHoyosDelScorer(sb as never, { course_id: 'c1', recorridos: null, holes: 18, tees: 'azul' })
+    const r = await cargarHoyosDelScorer(sb as never, { ...SIN_MATCH, course_id: 'c1', recorridos: null, holes: 18, tees: 'azul' })
     expect(r.finalParTotal).toBe(72)
     expect(Object.keys(r.parMap)).toHaveLength(18)
   })
 
   it('cancha de 9 jugada a 18: los hoyos 10-18 son los 1-9 otra vez, con yardaje del tee de la ronda', async () => {
     const sb = fakeSupabase({ course_holes: { data: CATALOGO_9 } })
-    const r = await cargarHoyosDelScorer(sb as never, { course_id: 'c1', recorridos: null, holes: 18, tees: 'blanco' })
+    const r = await cargarHoyosDelScorer(sb as never, { ...SIN_MATCH, course_id: 'c1', recorridos: null, holes: 18, tees: 'blanco' })
     expect(Object.keys(r.parMap)).toHaveLength(18)
     expect(r.finalParTotal).toBe(72)
     expect(r.parMap[3]).toBe(3)
@@ -151,14 +179,14 @@ describe('cargarHoyosDelScorer', () => {
   it('yardajes sin verificar no se exponen', async () => {
     const sinVerificar = CATALOGO_9.map(h => ({ ...h, yardaje_verificado_at: null }))
     const sb = fakeSupabase({ course_holes: { data: sinVerificar } })
-    const r = await cargarHoyosDelScorer(sb as never, { course_id: 'c1', recorridos: null, holes: 9, tees: 'azul' })
+    const r = await cargarHoyosDelScorer(sb as never, { ...SIN_MATCH, course_id: 'c1', recorridos: null, holes: 9, tees: 'azul' })
     expect(r.holeDataMap[1].yardaje).toBeNull()
     expect(r.holeDataMap[1].yardajes).toBeUndefined()
   })
 })
 
 describe('resolverHandicapsDelScorer', () => {
-  const ronda = { course_id: 'c1', recorridos: null, holes: 18, tees: 'azul' }
+  const ronda = { ...SIN_MATCH, course_id: 'c1', recorridos: null, holes: 18, tees: 'azul' }
   // #511 — sin sesión no se leen perfiles: el jugador con cuenta sin handicap en la
   // tarjeta sale en sinIndice (su 0 de scoring no se muestra ni se usa como neto).
   it('sin lector (scorer sin sesión): no consulta profiles y el jugador con cuenta queda en sinIndice', async () => {
@@ -173,6 +201,23 @@ describe('resolverHandicapsDelScorer', () => {
     expect(sb.llamadas.map(l => l.tabla)).not.toContain('profiles')
     expect([...r.sinIndice]).toEqual(['b'])
     expect(r.hcpMap.a).toBe(11)
+  })
+  // #1037: en la tarjeta de una copa el scorer sin sesión puntúa al inscrito con el índice de su inscripción (está en la
+  // fila), el mismo neto que la vista pública. En stroke play el inscrito con cuenta sigue en sinIndice.
+  it('sin sesión, tarjeta de una copa: el inscrito con cuenta puntúa con el índice de la inscripción', async () => {
+    const inscritos = [
+      { id: 'a', nombre: 'A', user_id: 'u1', handicap_de_inscripcion: true, scores: {}, handicap: 11.1, tees: null },
+      { id: 'b', nombre: 'B', user_id: null, handicap_de_inscripcion: true, scores: {}, handicap: 4.2, tees: null },
+    ]
+    const copa = await resolverHandicapsDelScorer(fakeSupabase({}) as never, { ...ronda, modo_juego: 'neto', formato_juego: 'match_play', ronda_libre_jugadores: inscritos } as never, 72, null)
+    expect([...copa.sinIndice]).toEqual([])
+    expect(copa.hcpMap.a).toBe(11)
+    // Puntuar no es mostrar (Fable #1037 v2): su HCP no se pinta sin sesión; el del invitado sí.
+    expect(copa.hcpAMostrar('a')).toBeNull()
+    expect(copa.hcpAMostrar('b')).not.toBeNull()
+    const medal = await resolverHandicapsDelScorer(fakeSupabase({}) as never, { ...ronda, modo_juego: 'neto', formato_juego: 'stroke_play', ronda_libre_jugadores: inscritos } as never, 72, null)
+    expect([...medal.sinIndice]).toEqual(['a'])
+    expect(medal.hcpAMostrar('a')).toBeNull()
   })
   it('índice de la ronda > perfil > 0 para invitado; tee por jugador en minúsculas', async () => {
     // Fuente única courseHandicapsDeRonda: UNA consulta de perfiles para todos (batch).
@@ -193,6 +238,42 @@ describe('resolverHandicapsDelScorer', () => {
     const tees = (resolverCourseData as unknown as { mock: { calls: unknown[][] } }).mock.calls.map(c => c[2])
     expect(new Set(tees)).toEqual(new Set(['blanco', 'azul']))
   })
+
+  // Fable #1031 P1-B: el scorer de una copa de 9 no se queda sin abrir si no puede leer el torneo de la tarjeta: sigue
+  // con la escala de 18 y lo avisa (`escalaDelHcpLeida: false`) para releerla; con la lectura bien, la de 9.
+  it('copa de 9: escala leída → 9 y escalaDelHcpLeida; lectura caída → 18, escalaDelHcpLeida false y se reporta', async () => {
+    const { resolverHandicapDisplayDeRonda } = await import('@/golf/core/course-handicap')
+    const escalaPedida = () => vi.mocked(resolverHandicapDisplayDeRonda).mock.calls.map(c => c[2].hoyosDelHcpVisible)
+    const nueve = { ...ronda, id: 'r1', holes: 9, ronda_libre_jugadores: [
+      { id: 'a', nombre: 'A', user_id: null, handicap_de_inscripcion: false, scores: {}, handicap: 12.7, tees: null },
+    ] }
+    const RYDER = { hole_count: 9, formato_juego: 'match_play', format: 'match_play', hoyo_inicio: 1 }
+
+    vi.mocked(resolverHandicapDisplayDeRonda).mockClear()
+    const bien = await resolverHandicapsDelScorer(fakeSupabase({ tournament_groups: { data: [{ ronda_libre_id: 'r1', tournaments: RYDER }] } }) as never, nueve as never, 36, null)
+    expect(bien.escalaDelHcpLeida).toBe(true)
+    expect(escalaPedida()).toEqual([9])
+
+    vi.mocked(resolverHandicapDisplayDeRonda).mockClear()
+    captureError.mockClear()
+    const caida = await resolverHandicapsDelScorer(fakeSupabase({ tournament_groups: { data: null, error: { code: '57014', message: 'timeout' } } }) as never, nueve as never, 36, null)
+    expect(caida.escalaDelHcpLeida).toBe(false)
+    expect(caida.escalaReintentable).toBe(true) // timeout de la base: releer puede funcionar
+    expect(escalaPedida()).toEqual([18])
+    expect(caida.hcpMap).toEqual(bien.hcpMap) // lo que puntúa no depende de la escala visible
+    expect(captureError).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ context: 'data.resolverHandicapsDelScorer.escala' }))
+    expect(bien.escalaReintentable).toBe(false)
+
+    // Falla permanente (permisos): releer repite el error, así que el scorer no reintenta.
+    const permanente = await resolverHandicapsDelScorer(fakeSupabase({ tournament_groups: { data: null, error: { code: '42501', message: 'permission denied' } } }) as never, nueve as never, 36, null)
+    expect(permanente.escalaDelHcpLeida).toBe(false)
+    expect(permanente.escalaReintentable).toBe(false)
+  })
+
+  // Fable #1031 vuelta 2, P2-1: la relectura de la escala tiene espera creciente y tope (antes era cada 4 s sin fin).
+  it('esperaParaReleerLaEscala: 15, 30 y 60 s, cinco intentos y para', () => {
+    expect([0, 1, 2, 3, 4, 5].map(esperaParaReleerLaEscala)).toEqual([15_000, 30_000, 60_000, 60_000, 60_000, null])
+  })
 })
 
 describe('fetchEquiposDelScorer', () => {
@@ -210,7 +291,7 @@ describe('fetchEquiposDelScorer', () => {
       ronda_equipos: { data: [{ id: 'e1', ronda_id: 'r1', nombre: 'Cóndores', handicap_equipo: 8, handicap_equipo_juego: 4, scores: { '1': 4 }, ronda_equipo_jugadores: [{ jugador_id: 'p2', orden: 2 }, { jugador_id: 'p1', orden: 1 }, { jugador_id: 'zz', orden: 3 }] }] },
     })
     const eq = await fetchEquiposDelScorer(sb as never, { id: 'r1', formato_juego: 'scramble', ronda_libre_jugadores: jugadores })
-    expect(eq).toEqual([{ id: 'e1', nombre: 'Cóndores', handicap_equipo: 8, handicap_equipo_juego: 4, handicap_origen: 'calculado', scores: { '1': 4 }, jugadorIds: ['p1', 'p2', 'zz'], jugadorNombres: ['Ana', 'Beto', '?'], anotador_user_id: null, anotador_nombre: null }])
+    expect(eq).toEqual([{ id: 'e1', nombre: 'Cóndores', handicap_equipo: 8, handicap_equipo_juego: 4, handicap_origen: 'calculado', scores: { '1': 4 }, jugadorIds: ['p1', 'p2', 'zz'], jugadorNombres: ['Ana', 'Beto', '?'], anotador_user_id: null, anotador_nombre: null, terminado_at: null }])
   })
   it('error de lectura: lanza, para que la carga termine en sin_conexion (con [] el scorer creía que no hay equipos)', async () => {
     const sb = fakeSupabase({ ronda_equipos: { error: { code: '', message: 'Failed to fetch' } } })
@@ -268,7 +349,7 @@ describe('COLUMNAS_RONDA_SCORER — legibles sin sesión', () => {
     expect(columnas(COLUMNAS_RONDA_SCORER_CON_REGLAS).ronda).toContain('reglas_juego')
     const sb = fakeSupabase({ rondas_libres: { data: { id: 'r1', codigo: 'ABC', ronda_libre_jugadores: [] } } })
     await fetchRondaLibreParaScorer(sb as never, 'ABC', { conReglasDelJuego: true })
-    expect(sb.llamadas[0].cadena[0]).toEqual(['select', [COLUMNAS_RONDA_SCORER_CON_REGLAS]])
+    expect(sb.llamadas[0].cadena[0]).toEqual(['select', [`${COLUMNAS_RONDA_SCORER_CON_REGLAS}, stableford_points`]])
   })
 })
 
@@ -279,5 +360,61 @@ describe('scorer individual — nunca pide reglas_juego', () => {
     const fuente = readFileSync(path.resolve(process.cwd(), 'src/app/ronda-libre/[codigo]/score/hooks/useRondaScoreData.ts'), 'utf8')
     expect(fuente).toContain('fetchRondaLibreParaScorer(')
     expect(fuente).not.toMatch(/conReglasDelJuego|COLUMNAS_RONDA_SCORER_CON_REGLAS/)
+  })
+})
+
+// Revisión Fable PR2 (b): la base sin la migración del anotador no puede dejar al scorer de grupo sin cargar.
+describe('fetchRondaLibreParaScorer — base sin la migración del anotador', () => {
+  const pideAnotador = (cadena: Cadena) => String(cadena.find(([op]) => op === 'select')?.[1][0]).includes('anotador_turno')
+  for (const code of ['42703', 'PGRST204', 'PGRST200']) {
+    it(`${code}: relee sin esas columnas, carga y lo reporta`, async () => {
+      captureError.mockClear()
+      const sb = fakeSupabase({
+        rondas_libres: cadena => pideAnotador(cadena)
+          ? { data: null, error: { code, message: 'column rondas_libres.anotador_turno does not exist' } }
+          : { data: { id: 'r1', codigo: 'ABC', ronda_libre_jugadores: [] } },
+      })
+      const r = await fetchRondaLibreParaScorer(sb as never, 'ABC', { conReglasDelJuego: true })
+      expect(r.estado).toBe('ok')
+      // Con el sello (falla), sin el sello (falla: sigue pidiendo el anotador) y sin el anotador.
+      expect(sb.llamadas).toHaveLength(3)
+      expect(sb.llamadas[1].cadena[0]).toEqual(['select', [`${COLUMNAS_RONDA_SCORER_SIN_SELLO}, stableford_points`]])
+      expect(sb.llamadas[2].cadena[0]).toEqual(['select', [`${COLUMNAS_RONDA_SCORER_SIN_ANOTADOR}, stableford_points`]])
+      expect(captureError).toHaveBeenCalledTimes(1)
+      expect(captureError.mock.calls[0][1]).toMatchObject({ level: 'warning' })
+    })
+  }
+
+  it('las columnas de respaldo son las de siempre menos las del anotador', () => {
+    expect(COLUMNAS_RONDA_SCORER_SIN_ANOTADOR).not.toContain('anotador_turno')
+    expect(COLUMNAS_RONDA_SCORER_SIN_ANOTADOR).not.toContain('tournament_groups')
+    expect(COLUMNAS_RONDA_SCORER_SIN_ANOTADOR).toContain('reglas_juego')
+    expect(`${COLUMNAS_RONDA_SCORER_SIN_ANOTADOR}, ${COLUMNAS_DEL_ANOTADOR}`).toBe(COLUMNAS_RONDA_SCORER_SIN_SELLO)
+    expect(`${COLUMNAS_RONDA_SCORER_SIN_SELLO}, tardios_usados_at`).toBe(COLUMNAS_RONDA_SCORER_CON_REGLAS)
+    expect(COLUMNAS_RONDA_SCORER_SIN_SELLO).toContain('anotador_turno')
+  })
+
+  // Migración del anotador aplicada pero no la del sello (20261207100000): el anotador NO se apaga.
+  it('base sin el sello de tardíos: relee sin él, conserva el anotador y lo reporta', async () => {
+    captureError.mockClear()
+    const pideSello = (cadena: Cadena) => String(cadena.find(([op]) => op === 'select')?.[1][0]).includes('tardios_usados_at')
+    const sb = fakeSupabase({
+      rondas_libres: cadena => pideSello(cadena)
+        ? { data: null, error: { code: '42703', message: 'column rondas_libres.tardios_usados_at does not exist' } }
+        : { data: { id: 'r1', codigo: 'ABC', anotador_turno: 2, ronda_libre_jugadores: [] } },
+    })
+    const r = await fetchRondaLibreParaScorer(sb as never, 'ABC', { conReglasDelJuego: true })
+    expect(r.estado).toBe('ok')
+    expect(sb.llamadas).toHaveLength(2)
+    expect(sb.llamadas[1].cadena[0]).toEqual(['select', [`${COLUMNAS_RONDA_SCORER_SIN_SELLO}, stableford_points`]])
+    expect(captureError).toHaveBeenCalledTimes(1)
+    expect(String(captureError.mock.calls[0][0])).toContain('sello')
+  })
+
+  it('otro error (5xx, permiso) no relee: sin conexión como siempre', async () => {
+    const sb = fakeSupabase({ rondas_libres: { data: null, error: { code: '42501' } } })
+    const r = await fetchRondaLibreParaScorer(sb as never, 'ABC', { conReglasDelJuego: true })
+    expect(r.estado).toBe('sin_conexion')
+    expect(sb.llamadas).toHaveLength(1)
   })
 })

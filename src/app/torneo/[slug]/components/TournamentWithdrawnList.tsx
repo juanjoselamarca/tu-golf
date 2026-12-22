@@ -2,8 +2,7 @@
 //
 // Pie de la tabla: retirados (WD) o descalificados (DQ), jugadores o equipos de
 // foursome. No compiten por posición, pero se ven con su score (#813, como The
-// Grint y los boards de federación). Lo usan /torneo/[slug] y /en-vivo (y su
-// modo TV, con `tv`).
+// Grint y los boards de federación). Lo usan /torneo/[slug] y /en-vivo.
 //
 // Contraste: la etiqueta WD/DQ va en `--text` con borde (no texto de color sobre
 // un tinte, que en oscuro no llegaba a AA); el DQ se distingue por el texto y el
@@ -20,8 +19,6 @@ import type { WithdrawnEntry } from '../types'
 
 export interface TournamentWithdrawnListProps {
   withdrawnPlayers: WithdrawnEntry[]
-  /** Modo TV: misma escala que las filas de la tabla, con aire arriba (va después de la tabla). */
-  tv?: boolean
 }
 
 function scoreDelPie(s: NonNullable<WithdrawnEntry['score']>): { valor: string; detalle: string[] } {
@@ -38,13 +35,12 @@ const SR_ONLY = {
   overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap', border: 0,
 } as const
 
-export function TournamentWithdrawnList({ withdrawnPlayers, tv = false }: TournamentWithdrawnListProps) {
+export function TournamentWithdrawnList({ withdrawnPlayers }: TournamentWithdrawnListProps) {
   const tituloId = useId()
   if (withdrawnPlayers.length === 0) return null
 
   return (
-    // TV: misma escala que las filas de la tabla (que no escalan) y separado de ella.
-    <section aria-labelledby={tituloId} style={tv ? { marginTop: '16px' } : undefined}>
+    <section aria-labelledby={tituloId}>
       <div style={{
         background: 'var(--bg-surface)',
         border: '1px solid var(--border)',
@@ -52,11 +48,9 @@ export function TournamentWithdrawnList({ withdrawnPlayers, tv = false }: Tourna
         padding: `14px 16px`,
       }}>
         <h2 id={tituloId} style={{
-          fontSize: '12px',
+          fontSize: '13px',
           color: 'var(--text-2)',
-          letterSpacing: '0.08em',
-          textTransform: 'uppercase' as const,
-          fontWeight: 700,
+          fontWeight: 500,
           margin: `0 0 6px`,
         }}>
           No compiten por posición
@@ -81,9 +75,9 @@ export function TournamentWithdrawnList({ withdrawnPlayers, tv = false }: Tourna
                   style={{
                     color: 'var(--text)',
                     border: `1.5px solid ${dq ? 'var(--double)' : 'var(--text-3)'}`,
-                    fontSize: '11px',
+                    fontSize: '13px',
                     fontWeight: 700,
-                    letterSpacing: '0.06em',
+                    letterSpacing: '0.04em',
                     padding: `2px 0`,
                     borderRadius: '6px',
                     flexShrink: 0,
@@ -118,7 +112,7 @@ export function TournamentWithdrawnList({ withdrawnPlayers, tv = false }: Tourna
                     <span className="num" style={{ display: 'block', color: 'var(--text)', fontWeight: 700, fontSize: '16px', whiteSpace: 'nowrap' }}>
                       {score.valor}
                     </span>
-                    <span className="num" style={{ display: 'block', color: 'var(--text-2)', fontSize: '12px', lineHeight: 1.3 }}>
+                    <span className="num" style={{ display: 'block', color: 'var(--text-2)', fontSize: '13px', lineHeight: 1.3 }}>
                       {score.detalle.map((pieza, j) => (
                         <span key={j}>{j > 0 ? ' ' : ''}<span style={{ whiteSpace: 'nowrap' }}>{pieza}{j < score.detalle.length - 1 ? ' ·' : ''}</span></span>
                       ))}

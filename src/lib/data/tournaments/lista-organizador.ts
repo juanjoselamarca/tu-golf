@@ -1,6 +1,8 @@
 // Datos de "Mis Torneos" (/organizador). Antes vivían inline en la página.
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { contarInscritos } from '@/golf/tournament-status'
+import { borradorSinTocar, nombreDelBorrador } from '@/lib/draft/borrador-sin-tocar'
+import { ownedOrMemberFilter } from './access'
 
 export interface TorneoDelOrganizador {
   id: string
@@ -21,16 +23,17 @@ export interface BorradorDelOrganizador {
   updated_at: string | null
 }
 
+/** Tournaments the user organizes: owned, or where they are a member (admin). */
 export async function fetchTorneosDelOrganizador(
   supabase: SupabaseClient,
-  organizerId: string,
+  userId: string,
 ): Promise<TorneoDelOrganizador[]> {
-  // Los inscritos van EMBEBIDOS por torneo (como `loadCompetenciaData`): una consulta plana a `players` con
+  // Los inscritos van EMBEBIDOS por torneo (como Mi Golf en `cargarMiGolf`): una consulta plana a `players` con
   // `.in(ids)` la corta el tope de filas de PostgREST y el conteo saldría bajo sin aviso.
   const { data: rawTournaments } = await supabase
     .from('tournaments')
     .select('id, name, slug, format, status, date_start, date_end, hole_count, players(status)')
-    .eq('organizer_id', organizerId)
+    .or(await ownedOrMemberFilter(supabase, userId, ['id']))
     .order('date_start', { ascending: false })
 
   const rows = rawTournaments ?? []
@@ -47,16 +50,20 @@ export async function fetchTorneosDelOrganizador(
   }))
 }
 
+/** Sus borradores con algo escrito. Los que abrió y no tocó no se listan (`borradorSinTocar`). */
 export async function fetchBorradoresDelOrganizador(
   supabase: SupabaseClient,
   ownerId: string,
 ): Promise<BorradorDelOrganizador[]> {
   const { data } = await supabase
     .from('tournament_drafts')
-    .select('id, name, updated_at')
+    .select('id, updated_at, config')
     .eq('owner_id', ownerId)
     .eq('status', 'draft')
     .order('updated_at', { ascending: false })
-    .limit(10)
-  return (data ?? []) as BorradorDelOrganizador[]
+    .limit(20)
+  return (data ?? [])
+    .filter((d) => !borradorSinTocar(d.config))
+    .slice(0, 10)
+    .map((d) => ({ id: d.id as string, name: nombreDelBorrador(d.config) || null, updated_at: d.updated_at as string | null }))
 }

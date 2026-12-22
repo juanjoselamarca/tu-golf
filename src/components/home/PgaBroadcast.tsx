@@ -2,6 +2,7 @@
 
 import { Fragment, useEffect, useState } from 'react'
 import { usePathname } from 'next/navigation'
+import { LATAM } from '@/lib/pga/paises'
 
 /**
  * Widget PGA "lower-third de transmisión" del landing — diseño aprobado en el
@@ -17,8 +18,6 @@ import { usePathname } from 'next/navigation'
  * filas MC, así que no se muestran (no se inventan — honestidad de marca). El resto
  * del diseño del prototipo se reproduce fiel.
  */
-
-const LATAM = new Set(['cl', 'ar', 'mx', 'co', 've', 'pe', 'uy', 'ec', 'br', 'py', 'pr', 'bo', 'cr', 'do', 'gt', 'hn', 'ni', 'pa', 'sv', 'cu'])
 
 interface Player {
   position: string; name: string; nameFull: string
@@ -90,10 +89,11 @@ export default function PgaBroadcast() {
   const showBoard = data.active && players.length > 0
   if (!showBoard && !next) return null // nada que mostrar → hero perfecto sin widget
 
-  const state = data.complete ? 'done' : data.active ? 'live' : 'off'
+  // Un solo predicado: sin tabla se muestra la tarjeta del próximo evento → estado 'off'.
+  const state = !showBoard ? 'off' : data.complete ? 'done' : 'live'
   const label = state === 'done' ? 'Final · PGA Tour' : state === 'live' ? 'En vivo · PGA Tour' : 'Próximo · PGA Tour'
   // Nombre del campeonato (lo importante) como chip primario; la ronda, secundaria.
-  const tour = showBoard ? (data.tournament || '') : (next ? next.name : '')
+  const tour = showBoard ? (data.tournament || '') : ''
   const roundLabel = showBoard ? (data.round || '') : ''
   const champ = data.complete ? players[0] : undefined
 
@@ -112,9 +112,10 @@ export default function PgaBroadcast() {
     <div className="pgalive">
       <div className="ph">
         <span className={`live ${state}`}><span className="ld" />{label}</span>
-        {(tour || roundLabel) && (
+        {/* En "próximo evento" la tarjeta ya trae el nombre: no se repite en la cabecera. */}
+        {showBoard && (tour || roundLabel) && (
           <span className="phr">
-            {tour && <span className="tour">{tour}</span>}
+            {tour && <span className="ptour">{tour}</span>}
             {roundLabel && <span className="rd">{roundLabel}</span>}
           </span>
         )}
@@ -123,7 +124,7 @@ export default function PgaBroadcast() {
       {showBoard ? (
         <>
           <div className="pcols"><span /><span /><span /><span /><span>Hoy</span><span>Total</span></div>
-          <div className="pwin">
+          <div className="pwin" tabIndex={0} role="region" aria-label="Leaderboard PGA Tour">
             {players.map((p, i) => {
               const latam = LATAM.has(p.countryCode)
               const isChamp = data.complete && i === 0
@@ -135,8 +136,8 @@ export default function PgaBroadcast() {
                     <span className="pp">{p.position}</span>
                     {!p.isTeam && p.flag
                       ? /* eslint-disable-next-line @next/next/no-img-element */ <img className="fg" src={p.flag} alt="" loading="lazy" decoding="async" />
-                      : <span className="fg" style={{ background: 'rgba(255,255,255,0.08)' }} />}
-                    <span className="pn">{isChamp && <Trophy />}{p.name}</span>
+                      : <span className="fg" />}
+                    <span className="pn">{isChamp && <Trophy />}<span className="pnn">{p.name}</span></span>
                     <span className="pt">{p.thru}</span>
                     <span className={`ptd${todayDash ? ' dash' : todayOver ? ' over' : ''}`}>{todayDash ? '–' : dash(p.today)}</span>
                     <span className={`ps${p.score?.startsWith('-') ? ' u' : ''}`}>{dash(p.score)}</span>

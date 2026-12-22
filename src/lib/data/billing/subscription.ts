@@ -29,7 +29,7 @@ const FREE_FALLBACK: Subscription = {
  * "no hay fila": eso es un usuario free y se resuelve sin error.
  *
  * Cada gate decide qué hacer con la duda. Los de contenido premium (coach,
- * stats, cupos, invitados) siguen cerrados (`checkFeatureAccess` y
+ * stats, cupos) siguen cerrados (`checkFeatureAccess` y
  * `useEntitlement` responden "sin acceso"); el gate del modo neto NO convierte
  * la duda en gross: el cliente no coacciona y el servidor responde 503.
  */

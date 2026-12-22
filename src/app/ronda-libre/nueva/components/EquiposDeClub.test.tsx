@@ -50,7 +50,7 @@ function Paso({ formato = 'scramble', modoInicial = 'gross', netoBloqueado = fal
 
 const soloEquipos = () => screen.getByRole('button', { name: 'Equipos con hándicap del club' })
 const conJugadores = () => screen.getByRole('button', { name: 'Jugadores con su índice' })
-const revisar = () => screen.getByRole('button', { name: /Revisar/ }) as HTMLButtonElement
+const revisar = () => screen.getByRole('button', { name: /Siguiente/ }) as HTMLButtonElement
 const aviso = () => document.getElementById('paso-jugadores-aviso') as HTMLElement
 const handicaps = () => screen.queryAllByLabelText(/^Hándicap del equipo/) as HTMLInputElement[]
 
@@ -86,16 +86,12 @@ describe('PasoJugadores — «Con jugadores» | «Solo equipos»', () => {
     expect((screen.getByLabelText('Equipo 1') as HTMLInputElement).placeholder).toBe('Equipo 1')
   })
 
-  it('el aviso es el del validador compartido y «Revisar» no avanza hasta que esté el hándicap', () => {
+  it('sin hándicap se puede seguir: el label dice que se pone después (bug 28-nov)', () => {
     const onSiguiente = vi.fn()
     render(<Paso onSiguiente={onSiguiente} />)
     fireEvent.click(soloEquipos())
-    expect(revisar().disabled).toBe(true)
-    expect(aviso().textContent).toBe('Escribe el hándicap de Equipo 1.')
-    // Solo falta completar: neutro (--text-2), no rojo de error con el paso recién abierto.
-    expect(aviso().style.color).toBe('var(--text-2)')
-    expect(aviso().style.fontSize).toBe('12px')
-    fireEvent.change(handicaps()[0], { target: { value: '8' } })
+    expect(screen.getByText('(puedes ponerlo después)')).toBeTruthy()
+    expect(handicaps()[0].value).toBe('')
     expect(revisar().disabled).toBe(false)
     fireEvent.click(revisar())
     expect(onSiguiente).toHaveBeenCalledTimes(1)
@@ -119,7 +115,7 @@ describe('PasoJugadores — «Con jugadores» | «Solo equipos»', () => {
     render(<Paso netoBloqueado />)
     fireEvent.click(soloEquipos())
     expect(handicaps()).toHaveLength(0)
-    expect(screen.getByText(/Juegan gross, sin hándicap\./)).toBeTruthy()
+    expect(screen.getByText(/En Gross no se usa hándicap\./)).toBeTruthy() // lo dice la opción elegida, una vez
     expect(revisar().disabled).toBe(false)
   })
 
@@ -157,6 +153,8 @@ describe('PasoJugadores — «Con jugadores» | «Solo equipos»', () => {
     fireEvent.click(cada)
     expect(cada.getAttribute('aria-pressed')).toBe('true')
     expect(aviso().textContent).toBe('')
+    // El creador anota el primer equipo (api/ronda-libre/create): la frase lo nombra.
+    expect(screen.getByText('Tú anotas «Equipo 1» y les mandas el link a los demás. La ronda se cierra sola cuando termina el último equipo.')).toBeTruthy()
     // Vuelve a 1 equipo: la pregunta se va.
     fireEvent.click(screen.getAllByRole('button', { name: /^Quitar/ })[1])
     expect(screen.queryByRole('button', { name: 'Cada equipo en su celular' })).toBeNull()
@@ -186,6 +184,14 @@ describe('PasoConfirmar — equipos de club', () => {
       hayVariosTees={false} problema={null} creando={false} onEditar={vi.fn()} onCrear={vi.fn()}
     />,
   )
+
+  it('neto sin hándicap: «Sin HCP · lo pones después», nunca «HCP 0» (bug 28-nov)', () => {
+    pintar('neto', [{ nombre: 'Los Tigres', handicap: null }, { nombre: 'Los Pumas', handicap: 8 }])
+    expect(screen.getByText('Sin HCP')).toBeTruthy()
+    expect(screen.getByText('lo pones después')).toBeTruthy()
+    expect(screen.getByText('HCP 8')).toBeTruthy()
+    expect(screen.queryByText('HCP 0')).toBeNull()
+  })
 
   it('neto: «Scramble · Neto», «Equipos (3)» y cada equipo con su HCP del club', () => {
     pintar('neto', [{ nombre: 'Los Tigres', handicap: 8 }, { nombre: 'Los Pumas', handicap: 0 }, { nombre: 'Equipo 3', handicap: 12 }])
@@ -264,14 +270,15 @@ describe('PasoJugadores — mínimo de drives por jugador', () => {
     abrirDrives()
     expect(minimo()).toBe('4')
     expect(subir().disabled).toBe(true)
-    expect(screen.getByText('Cada jugador aporta al menos 4 drives. En 18 hoyos, el máximo es 4.')).toBeTruthy()
+    expect(screen.getByText('Mínimo por jugador')).toBeTruthy()
+    expect(screen.queryByText(/Sin mínimo/)).toBeNull() // con mínimo no hay texto que repita el número
   })
 
   it('el − baja hasta 0 (sin mínimo) y ahí se frena', () => {
     abrirDrives(9)
     expect(minimo()).toBe('2')
     fireEvent.click(bajar())
-    expect(screen.getByText('Cada jugador aporta al menos 1 drive. En 9 hoyos, el máximo es 2.')).toBeTruthy()
+    expect(minimo()).toBe('1')
     fireEvent.click(bajar())
     expect(minimo()).toBe('0')
     expect(bajar().disabled).toBe(true)

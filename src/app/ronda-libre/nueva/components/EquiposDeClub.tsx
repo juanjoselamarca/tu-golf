@@ -2,11 +2,11 @@
 
 import { useEffect, useRef } from 'react'
 import type { ModoJuego } from '@/golf/core/rules'
-import { esHandicapDeClubValido, handicapDeClubMaximo, type QuienAnota } from '@/golf/ronda-libre/equipos-de-club'
+import { esHandicapDeClubValido, handicapDeClubDesdeTexto, handicapDeClubMaximo, type QuienAnota } from '@/golf/ronda-libre/equipos-de-club'
 import { NOMBRE_EQUIPO_MAX, nombreDeEquipo, nombreVisibleDeEquipo } from '@/golf/ronda-libre/nombre-de-equipo'
 import { DETALLE_DEMASIADOS_EQUIPOS_DE_CLUB } from '@/golf/ronda-libre/validar-nueva-ronda'
 import { NOMBRE_JUGADOR_DE_DRIVE_MAX } from '@/golf/formats/drives-scramble'
-import { handicapDeClubDesdeTexto, type EquipoDeClubDelFormulario } from '../hooks/useEquiposDeClub'
+import type { EquipoDeClubDelFormulario } from '../hooks/useEquiposDeClub'
 import { colores, etiqueta, input, inputQueBloquea, opcion } from './estilos'
 import { SelectorAnotarDrives } from './SelectorAnotarDrives'
 
@@ -19,13 +19,13 @@ const OPCIONES: ReadonlyArray<{ solo: boolean; titulo: string; neto: string; gro
   {
     solo: false,
     titulo: 'Jugadores con su índice',
-    neto: 'Ingresa a cada jugador. Golfers+ calcula el hándicap del equipo.',
+    neto: 'Golfers+ calcula el hándicap del equipo.',
     gross: 'Ingresa a cada jugador y arma los equipos.',
   },
   {
     solo: true,
     titulo: 'Equipos con hándicap del club',
-    neto: 'Ingresa cada equipo con el hándicap que le dio el club. No se piden índices.',
+    neto: 'Ingresas el hándicap que les dio el club.',
     gross: 'Ingresa solo el nombre de cada equipo. En Gross no se usa hándicap.',
   },
 ]
@@ -103,7 +103,12 @@ const OPCIONES_QUIEN_ANOTA: ReadonlyArray<{ valor: QuienAnota; titulo: string }>
  * Con 2 o más equipos: quién anota, obligatorio y sin nada elegido de antemano (`useEquiposDeClub.quienAnota`).
  * «Cada equipo en su celular»: al crear la ronda se comparte un link y cada equipo elige el suyo.
  */
-export function SelectorQuienAnotaEquipos({ quienAnota, onElegir }: { quienAnota: QuienAnota | null; onElegir: (q: QuienAnota) => void }) {
+export function SelectorQuienAnotaEquipos({ quienAnota, equipoDelCreador, onElegir }: {
+  quienAnota: QuienAnota | null
+  /** Nombre visible del primer equipo: el creador queda como su anotador (`api/ronda-libre/create`). */
+  equipoDelCreador: string
+  onElegir: (q: QuienAnota) => void
+}) {
   return (
     <div style={{ marginTop: '16px' }}>
       <div id="equipos-club-quien-anota" style={{ ...etiqueta, fontSize: '14px', color: colores.texto }}>¿Quién anota?</div>
@@ -127,8 +132,8 @@ export function SelectorQuienAnotaEquipos({ quienAnota, onElegir }: { quienAnota
         })}
       </div>
       {quienAnota === 'cada_equipo' && (
-        <div style={{ fontSize: '13px', color: colores.texto2, marginTop: '8px', lineHeight: 1.4 }}>
-          Al crear la ronda envías un link y cada equipo elige el suyo. Tú anotas el primero y cierras la ronda.
+        <div style={{ fontSize: '13px', color: colores.texto2, marginTop: '8px', lineHeight: 1.4, overflowWrap: 'anywhere' }}>
+          Tú anotas «{equipoDelCreador}» y les mandas el link a los demás. La ronda se cierra sola cuando termina el último equipo.
         </div>
       )}
     </div>
@@ -170,15 +175,16 @@ export function EquiposDeClub(props: Props) {
 
   return (
     <div>
-      <div style={{ fontSize: '13px', color: colores.texto2, marginBottom: '12px', lineHeight: 1.4 }}>
-        {/* Con 2 o más equipos lo dice la elección de quién anota (abajo). */}
-        {props.equipos.length < 2 && <>Anotas el equipo desde tu celular.{' '}</>}
-        {esNeto ? `El hándicap es el que les dio el club, de 0 a ${maximo}.` : 'Juegan gross, sin hándicap.'}
-      </div>
+      {/* De dónde sale el hándicap ya lo dice la opción elegida arriba; el label dice que es opcional (se escribe
+          en la ronda, bug 28-nov), el rango (0–N) va en el placeholder y la validación avisa si se escribe uno fuera. Con 2 o más equipos, quién anota lo dice esa elección (abajo). */}
+      {props.equipos.length < 2 && (
+        <div style={{ fontSize: '13px', color: colores.texto2, marginBottom: '12px', lineHeight: 1.4 }}>
+          Anotas el equipo desde tu celular.
+        </div>
+      )}
 
       <SelectorAnotarDrives
         anotarDrives={props.anotarDrives}
-        holes={props.holes}
         minimo={props.drivesMinimo}
         maximo={props.drivesMinimoMaximo}
         onElegir={props.onAnotarDrives}
@@ -235,7 +241,7 @@ export function EquiposDeClub(props: Props) {
               {esNeto && (
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', marginTop: '12px' }}>
                   <label htmlFor={idHandicap} style={{ ...etiqueta, marginBottom: 0, fontSize: '14px', color: colores.texto }}>
-                    Hándicap del equipo
+                    Hándicap <span style={{ fontWeight: 400, color: colores.texto2 }}>(puedes ponerlo después)</span>
                   </label>
                   <input
                     id={idHandicap}

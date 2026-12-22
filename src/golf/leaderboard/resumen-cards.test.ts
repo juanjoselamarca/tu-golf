@@ -176,3 +176,17 @@ describe('computeResumenCards — porteros canónicos', () => {
     expect(cards.mejorNeto).toMatchObject({ name: podio!.netoWinner!.name, score: podio!.netoWinner!.score, enCurso: false })
   })
 })
+
+describe('computeResumenCards — Stableford: Mejor Gross y Mejor Neto por puntos', () => {
+  it('el campeón y el líder parcial traen sus PUNTOS y lo dicen', () => {
+    const fin = (name: string, total: number, holes = 18) => ({
+      pos: 0, name, country: 'CL', cat: 'General', hcp: 0, today: total, total, holes, grossTotal: 80, netTotal: 70,
+      status: 'F' as const, scores: new Array(holes).fill(4), claveEmpate: null,
+    })
+    const cards = computeResumenCards([fin('A', 36)], [fin('A', 36)], [fin('B', 40)], 72, { porPuntos: true })
+    expect(cards.mejorGross).toMatchObject({ name: 'A', score: 36, esPuntos: true, enCurso: false })
+    expect(cards.mejorNeto).toMatchObject({ name: 'B', score: 40, esPuntos: true })
+    const parcial = computeResumenCards([fin('A', 20, 9)], [{ ...fin('A', 20, 9), status: 'live' as const }], [], 72, { porPuntos: true })
+    expect(parcial.mejorGross).toMatchObject({ score: 20, esPuntos: true, enCurso: true, thru: 9 })
+  })
+})

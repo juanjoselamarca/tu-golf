@@ -4,6 +4,7 @@ import { resolveRoundPars } from '@/golf/coach/hole-pars'
 import { savePlan, PATTERN_IDS, PLAN_METRICS, type SavePlanInput } from './plan-engine'
 import { inferHoles } from '@/golf/core/holes'
 import { matchCourseInDB } from '@/golf/courses/matching'
+import { leerGeneroDelPerfil } from '@/lib/data/perfil'
 import { findRoundsForCoach, type CoachRoundFilters } from '@/lib/data/coach-rounds'
 import { computePlayingHandicapForCoach } from '@/lib/data/coach-handicap'
 import {
@@ -722,7 +723,8 @@ async function getCourseScorecard(ctx: ToolExecutionContext, ref: string): Promi
   if (UUID_RE.test(trimmed)) return await getCourseDetails(ctx, trimmed)
 
   // Camino por nombre: resolver con el matcher canónico.
-  const match = await matchCourseInDB(trimmed, supabase)
+  // Con el género del jugador: en un club FedeGolf con fichas VARONES y DAMAS, los pares y SI de su carta (LB-21).
+  const match = await matchCourseInDB(trimmed, supabase, { genero: await leerGeneroDelPerfil(supabase, ctx.userId) })
   if (!match) {
     return {
       ok: false,

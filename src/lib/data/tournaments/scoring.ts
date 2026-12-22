@@ -1,8 +1,7 @@
 // src/lib/data/tournaments/scoring.ts
 //
 // Capa de datos del scorer del organizador (`/organizador/[slug]/scoring`).
-// La pantalla es un client component → cliente de NAVEGADOR (mismo patrón que
-// `tvBoard.ts`). Reglas:
+// La pantalla es un client component → cliente de NAVEGADOR. Reglas:
 //  - SOLO acceso a datos. La lógica de golf vive en `src/golf/`.
 //  - Los errores se PROPAGAN: "no hay jugadores" y "no pude preguntar" no son
 //    lo mismo (misma política que `fetchTournamentBySlug`). Antes la página
@@ -97,6 +96,8 @@ export interface ScoringTournament {
   es_demo: boolean | null
   /** `tournaments.status`: el scorer del jugador sólo deja anotar en curso (`motivoSinScores`). */
   status: string | null
+  /** `tournaments.stableford_points`: se lee SIEMPRE con `tablaStablefordDelTorneo`. Ausente sin la columna. */
+  stableford_points?: unknown
   courses: ScoringCourse | null
 }
 
@@ -112,9 +113,9 @@ export interface HoleScoreRow {
  *  rondas 2..N (`fetchScoringCourse`) tienen que traer lo mismo. */
 const SCORING_COURSE_COLUMNS = 'id, nombre, par_total, slope_rating, course_rating'
 
-const SCORING_TOURNAMENT_SELECT =
-  'id, name, slug, status, format, modo_juego, formato_juego, hole_count, total_rounds, ' +
-  `course_id, date_start, tees, hcp_calc_mode, hcp_pct, es_demo, courses(${SCORING_COURSE_COLUMNS})`
+// `*` y no la lista: `stableford_points` (20261219120000) puede no estar todavía en la base y nombrarla rompería la
+// carga del scorer. Con `*` la tabla propia llega cuando la columna existe; si no, se puntúa con la oficial.
+const SCORING_TOURNAMENT_SELECT = `*, courses(${SCORING_COURSE_COLUMNS})`
 
 // Sin `pending_user_id`: es la credencial del invitado y la sesión ya no la lee
 // (migración 20261102230000_players_ocultar_pending_user_id). El invitado ubica su fila con
@@ -348,7 +349,8 @@ export class HandicapCambiadoError extends Error {
  * equipo: lo escribe la ruta del servidor (`PUT /api/torneos/[slug]/players/
  * [playerId]/handicap`, `editarHandicapInscrito`), que valida de nuevo y
  * propaga todo en una transacción. `esperado` es el valor que vio el organizador:
- * si ya no es ese, `HandicapCambiadoError` (409). Devuelve el valor que guardó la ruta.
+ * si ya no es ese, `HandicapCambiadoError` (409). Devuelve el valor que guardó la ruta y si quedó
+ * pendiente la tabla de SI de su match (`avisoDeTablaDeSi`): re-guardar el mismo número la re-fija.
  *
  * Se valida también ACÁ, antes de la red: es la puerta por la que entraron a
  * prod los 7 jugadores con handicap entre −59 y −38 del torneo "a"
@@ -362,17 +364,17 @@ export async function updatePlayerHandicap(
   esperado: number | null,
   rango: RangoHandicap,
   fetchImpl: typeof fetch = fetch,
-): Promise<number> {
+): Promise<{ value: number; tarjetaPendiente: boolean }> {
   if (!esHandicapDeInscripcionValido(value, rango)) throw new Error(mensajeHandicapFueraDeRango(rango))
   if (!tieneUnDecimalComoMaximo(value)) throw new Error(MENSAJE_HANDICAP_UN_DECIMAL)
   const res = await fetchImpl(
     `/api/torneos/${encodeURIComponent(slug)}/players/${encodeURIComponent(playerId)}/handicap`,
     { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ value, esperado }) },
   )
-  const body = (await res.json().catch(() => null)) as { error?: string; value?: unknown } | null
+  const body = (await res.json().catch(() => null)) as { error?: string; value?: unknown; tablaDeSi?: string } | null
   if (res.ok) {
     if (typeof body?.value !== 'number') throw new Error('respuesta sin el valor guardado')
-    return body.value
+    return { value: body.value, tarjetaPendiente: body.tablaDeSi === 'pendiente' }
   }
   if (res.status === 409) throw new HandicapCambiadoError(body?.error || 'HTTP 409')
   // 4xx con mensaje de la ruta: es para el organizador. 5xx o sin mensaje: error genérico.
@@ -384,12 +386,12 @@ export async function updatePlayerHandicap(
  * Inputs del board del Resumen — los MISMOS que consume la vista pública.
  *
  * `LEGACY_PLAYER_SELECT` (incluye `hole_scores`) + el filtro de status del board
- * + `fetchLegacyHcpContext`: idéntico a lo que arman `/torneo`, `/tv` y
+ * + `fetchLegacyHcpContext`: idéntico a lo que arman `/torneo` y
  * `/en-vivo` antes de llamar a `buildLeaderboardFromLegacy`. Si el Resumen
  * armara su propia query, volveríamos al bug que este módulo cierra: el
  * organizador viendo números distintos a los del board público del MISMO torneo.
  *
- * El cast a `Client` es sólo de tipos (mismo patrón que `tvBoard.ts`):
+ * El cast a `Client` es sólo de tipos:
  * `fetchLegacyHcpContext` está tipado contra el cliente de servidor, pero la
  * query es idéntica desde el navegador.
  */
