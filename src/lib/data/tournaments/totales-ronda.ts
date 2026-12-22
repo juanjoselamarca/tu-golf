@@ -1,6 +1,7 @@
 // Totales denormalizados de una tarjeta de torneo (`rounds.total_gross/total_net/total_points`).
 //
-// Los escribe SOLO `/api/game` (upsert_score) después de cada golpe, sumando los hoyos guardados. Los leen el
+// Los escribe SOLO `recalcularTotalesDeRonda`, sumando los hoyos guardados: `/api/game` (upsert_score) después de
+// cada golpe, y el cierre de la tarjeta (finalizeRound) y del torneo (historial-del-cierre) antes del historial. Los leen el
 // historial al cerrar (`historial-torneo`: con total_gross 0 la ronda sale del historial), el leaderboard de rondas
 // legadas y el panel del organizador. Por eso una lectura fallida NUNCA se suma como «sin hoyos»: antes el error se
 // ignoraba, la suma daba 0 y la tarjeta quedaba con 0 golpes hasta el próximo guardado (o para siempre, si era el

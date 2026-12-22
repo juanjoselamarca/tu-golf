@@ -319,7 +319,8 @@ export async function upsertScore(
   // (antes se armaba `round_id_hoyo`, que no es uuid: el insert fallaba siempre y nadie se enteraba).
   // previous_value no se escribe: la historia de un hoyo se lee en el orden de sus entradas. Sin userId
   // (invitado: changed_by exige un perfil) no se audita. Si falla, el score ya quedó guardado: se
-  // reporta y no se bloquea.
+  // reporta y no se bloquea. Un reenvío tras un 503 de totales (abajo) puede volver a aplicar el mismo valor y dejar
+  // una segunda fila igual: los golpes no se duplican (upsert por round_id + hole_number) y la historia converge.
   if (gross_score != null && userId && guardado.id) {
     try {
       const { error: auditError } = await svc.from('score_audit_log').insert({
