@@ -21,12 +21,24 @@ export type Category   = 'General' | 'Categoría A' | 'Categoría B'
  *  Lo oculta, si corresponde, la capa que arma la respuesta para el visor. */
 export type PlayerConHandicap = Player & { hcp: number; hcpDisplay?: number }
 
+/** Nombre del jugador sin la marca del countback ("(desempate)"/"(empate)"),
+ *  para la pestaña Grupos y el título de la tarjeta. El podio, el Resumen y las filas del
+ *  en vivo (y sus notificaciones) sí la llevan: ahí dice cómo se definió el lugar. */
+export function nombreDelJugador(p: Pick<Player, 'name' | 'nombreBase'>): string {
+  return p.nombreBase ?? p.name
+}
+
 export interface Player {
   pos:     number
   /** ID del jugador en su tabla de origen. Presente cuando el ranking viene
    *  del motor (`rankEntries`); ausente en los datos mock de abajo. */
   id?:     string
+  /** Nombre para la fila del ranking: si el countback resolvió un empate, lleva
+   *  la marca pegada ("Ana Soto (desempate)"). En Grupos y tarjeta usar
+   *  `nombreDelJugador`, que da el nombre sin esa marca. */
   name:    string
+  /** Nombre sin la marca del countback. Lo emite el motor (`rankEntries`). */
+  nombreBase?: string
   country: string
   cat:     string
   /**
