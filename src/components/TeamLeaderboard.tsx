@@ -86,7 +86,7 @@ export default function TeamLeaderboard({ teams, modoJuego, formatoJuego = 'stro
   const isStableford = formatoJuego === 'stableford'
   const conGross = modoJuego === 'neto' && !isStableford
   // POS · EQUIPO · NETO · GROSS · HOYO (neto) o POS · EQUIPO · score · HOYO.
-  // A 320 px se angostan la posición, los bordes y el nombre: un apellido largo no se parte a media palabra.
+  // A 320 px se angostan la posición, los bordes y el nombre: un apellido de hasta ~11 letras cabe entero.
   const columnas = conGross ? 'clamp(32px, 10vw, 38px) minmax(0, 1fr) 48px 50px 42px' : '36px 1fr 72px 60px'
   const bordeLateral = 'clamp(10px, 4vw, 16px)'
   const cabecera = { fontSize: '13px', color: 'var(--text-3)', textTransform: 'uppercase', letterSpacing: '0.04em' } as const

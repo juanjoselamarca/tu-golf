@@ -13,7 +13,7 @@ export function RefreshStatus({ countdown, maxCountdown = 15, onRefresh, aviso, 
   if (alPie && !aviso) {
     return (
       <div data-testid="refresco-al-pie" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px', marginTop: '16px', fontSize: '13px', color: 'var(--text-3)' }}>
-        <span>Se actualiza solo · en {countdown} s</span>
+        <span>Se actualiza solo · <span style={{ whiteSpace: 'nowrap' }}>en {countdown} s</span></span>
         {onRefresh && (
           <button
             type="button"
