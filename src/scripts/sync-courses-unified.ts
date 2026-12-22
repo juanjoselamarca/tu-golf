@@ -17,6 +17,7 @@ import { createClient } from '@supabase/supabase-js'
 import { config } from 'dotenv'
 import { resolve } from 'path'
 import { emparejarTees, nombreCanonico, teePorColumna, yardasDelHoyo } from './lib/columna-de-yardaje'
+import { courseGenderOf, normalizeGender } from '../golf/courses/gender-variant'
 import { teeNoExisteParaElGenero } from '../golf/courses/tee-solo-damas'
 
 config({ path: resolve(process.cwd(), '.env.local') })
@@ -272,18 +273,20 @@ async function processCourse(bd: BdCourse): Promise<'skipped' | 'no-match' | 'lo
   const api = await apiFetchCourse(best.id)
   if (!api) { stats.errors++; return 'error' }
 
-  // Elegir tees: prefer male (más completo), fallback female
-  const generoApi = api.tees.male && api.tees.male.length > 0 ? 'M' : 'F'
+  // La lista de tees es la del género de la ficha («(DAMAS)», «(VARONES)»); sin género en el nombre, varones si la hay.
+  const generoApi = courseGenderOf(bd.nombre) ?? (api.tees.male && api.tees.male.length > 0 ? 'M' : 'F')
   const apiTees = (generoApi === 'M' ? api.tees.male : api.tees.female) || []
   if (apiTees.length === 0) { stats.errors++; return 'error' }
 
   // ─── MERGE COURSES (nivel cancha) ────────────────────────────────────
   // API no da un course_rating/slope global único — usar el tee más exigente (mayor slope)
-  const hardestTee = apiTees.reduce((p, c) => c.slope_rating > p.slope_rating ? c : p, apiTees[0])
+  // El rojo es solo de damas: el «Red» de la lista de varones no aporta rating ni slope, a la cancha ni a sus tees.
+  const conRating = apiTees.filter(t => !teeNoExisteParaElGenero(nombreCanonico(t.tee_name), generoApi))
+  const hardestTee = conRating.length > 0 ? conRating.reduce((p, c) => c.slope_rating > p.slope_rating ? c : p) : null
   const coursePatch = mergeNullOnly(bd as unknown as Record<string, unknown>, {
-    course_rating: hardestTee.course_rating,
-    slope_rating: hardestTee.slope_rating,
-    par_total: hardestTee.par_total,
+    course_rating: hardestTee?.course_rating ?? null,
+    slope_rating: hardestTee?.slope_rating ?? null,
+    par_total: (hardestTee ?? apiTees[0]).par_total,
   })
   if (coursePatch.changed.length > 0 && !DRY_RUN) {
     await supabase.from('courses').update(coursePatch.patch).eq('id', bd.id)
@@ -301,9 +304,9 @@ async function processCourse(bd: BdCourse): Promise<'skipped' | 'no-match' | 'lo
   }
 
   // ─── MERGE TEES ──────────────────────────────────────────────────────
-  // El rojo es solo de damas: el «Red» de la lista de varones le llenaría rating y slope con valores que no son suyos.
-  const conRating = apiTees.filter(t => !teeNoExisteParaElGenero(nombreCanonico(t.tee_name), generoApi))
-  for (const { bd: existing, api: apiTee } of emparejarTees(tees, conRating)) {
+  // Una fila del otro género no se llena: su rating es otro.
+  const delGenero = tees.filter(t => (normalizeGender(t.genero) ?? generoApi) === generoApi)
+  for (const { bd: existing, api: apiTee } of emparejarTees(delGenero, conRating)) {
     const incoming = {
       rating: apiTee.course_rating,
       slope: apiTee.slope_rating,

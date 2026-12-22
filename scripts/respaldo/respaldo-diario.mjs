@@ -22,7 +22,7 @@
  *
  * Uso:  node --env-file=.env.local scripts/respaldo/respaldo-diario.mjs [--destino <carpeta>]
  */
-import { mkdirSync, writeFileSync, rmSync, existsSync } from 'node:fs'
+import { mkdirSync, writeFileSync, renameSync, rmSync, existsSync } from 'node:fs'
 import { join, resolve, dirname } from 'node:path'
 import { homedir } from 'node:os'
 import { gzipSync } from 'node:zlib'
@@ -99,7 +99,10 @@ async function respaldar() {
         manifiesto.errores.push(`${t} tiene ${n} filas y en la corrida anterior de hoy tenía ${deHoy.tablas[t].filas}: la copia perdió datos. Se conserva el archivo de esa corrida.`)
       } else {
         const gz = gzipSync(JSON.stringify(filas))
-        writeFileSync(join(carpeta, `${t}.json.gz`), gz)
+        // A un temporal y después el nombre: si la escritura se corta, el archivo de la corrida anterior queda entero.
+        const archivo = join(carpeta, `${t}.json.gz`)
+        writeFileSync(`${archivo}.tmp`, gz)
+        renameSync(`${archivo}.tmp`, archivo)
         manifiesto.tablas[t] = { filas: n, bytes: gz.length }
         bytes += gz.length
       }
