@@ -13,12 +13,13 @@
 //  - torneos LEGACY: `buildLeaderboardFromLegacy`, completos para cualquier visor
 //    (decisión de producto 2 de #509: quedan como están).
 
+import { juegaConPuntosPropios, tablaStablefordDelTorneo } from '@/golf/formats/tabla-stableford'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { LivePlayer, LiveTournament, LiveFormat, LiveMode, LiveTeam } from '@/app/torneo/[slug]/en-vivo/types'
 import type { Player } from '@/lib/golf-data'
 import type { LeerIndicesDePerfil } from '@/lib/data/indices-de-perfil-lectura'
 import type { LeerNombresDePerfil } from '@/lib/data/nombres-de-perfil-lectura'
-import { boardPublicoRondaLibre, vistaPublica, type VistaPublica } from './vista-publica'
+import { boardPublicoRondaLibre, torneoPublicaNetoCompleto, vistaPublica, type VistaPublica } from './vista-publica'
 import { torneoEnVivo } from '@/golf/tournament-live-status'
 import type { EstadoPorTarjeta } from './teamLeaderboard'
 import { armarEquiposDelBoard } from './equipos-del-board'
@@ -29,17 +30,20 @@ import {
 } from './leaderboard'
 import type { FormatoJuego, ModoJuego } from '@/golf/core/rules'
 import { hoyosDeLaVuelta } from '@/golf/courses/vueltas'
+import { canchaDeLaFila } from '@/golf/courses/club-oficial'
 import { parDeLaRondaDelTorneo } from '@/golf/core/course-handicap'
+import { hoyoDeSalidaEfectivo, juegaConTarjetasDeGrupo } from '@/golf/torneo/tarjeta-del-grupo'
 import { captureError } from '@/lib/error-tracking'
 import type { WithdrawnEntry } from '@/app/torneo/[slug]/types'
 import { fetchWithdrawnPlayers, pieDeTarjetas, separarTarjetasFueraDelRanking } from './fuera-del-ranking'
+import { armarCopaDelTorneo, type CopaEnVivo } from './copa'
+import type { LeerCrucesDeLaLlave, LlaveEnVivo } from './llave-en-vivo'
+import { llaveDelTorneoEnVivo } from './llave-en-vivo-lectura'
+import { modoDeMatchPlayGuardado, type ModoDeMatchPlayGuardado } from '@/lib/draft/modos-de-match-play'
+import { copaPorIniciar, formatoRealDelTorneo, seJuegaComoCopa } from '@/golf/formats'
+import { torneoSinEmpezar } from '@/golf/tournament-status'
+import { tournamentFollowScopes, type FollowScope } from '@/golf/notifications/tournament-follow'
 
-const VALID_FORMATS: LiveFormat[] = ['stroke_play', 'stableford', 'best_ball', 'scramble', 'match_play', 'foursome']
-
-function normalizeFormat(raw: unknown): LiveFormat {
-  if (typeof raw === 'string' && (VALID_FORMATS as string[]).includes(raw)) return raw as LiveFormat
-  return 'stroke_play'
-}
 
 function normalizeModo(raw: unknown): LiveMode {
   if (raw === 'neto' || raw === 'gross') return raw
@@ -49,12 +53,16 @@ function normalizeModo(raw: unknown): LiveMode {
 /** Fila del torneo que necesita la vista en vivo (un solo round-trip con cancha, categorías y grupos). */
 export interface TorneoEnVivoRow {
   id: string
+  /** `tournaments.stableford_points` (con `*`; ausente sin la columna). Se lee con `tablaStablefordDelTorneo`. */
+  stableford_points?: unknown
   slug: string
   name: string
   format: string | null
   formato_juego: string | null
   modo_juego: string | null
   hole_count: number | null
+  /** 1 o 10 (#932). Un torneo de 9 por el 10 juega 10-18. */
+  hoyo_inicio?: number | null
   total_rounds: number | null
   status: string | null
   date_start: string | null
@@ -65,14 +73,18 @@ export interface TorneoEnVivoRow {
   tees: string | null
   hcp_calc_mode: string | null
   hcp_pct: number | null
-  courses: { nombre: string | null; par_total: number | null } | null
+  /** `tournaments.bracket_mode` (con `*`; ausente sin la columna). Se lee con `modoDeMatchPlayGuardado`. */
+  bracket_mode?: unknown
+  courses: { nombre: string | null; par_total: number | null; fedegolf_club_id: number | null } | null
   categories: Array<{ id: string; name: string }> | null
-  tournament_groups: Array<{ id: string; name: string; ronda_libre_id: string | null; tournament_group_players: Array<{ player_id: string; jugador_ronda_id?: string | null }> | null }> | null
+  tournament_groups: Array<{ id: string; name: string; sort_order?: number | null; tee_time?: string | null; ronda_libre_id: string | null; tournament_group_players: Array<{ player_id: string; jugador_ronda_id?: string | null }> | null }> | null
 }
 
+// `*` y no la lista de columnas: `stableford_points` (20261219120000) puede no estar todavía en la base y nombrarla
+// rompería el en vivo. Con `*` la tabla propia llega cuando la columna existe; si no, se puntúa con la oficial.
 const TORNEO_EN_VIVO_SELECT =
-  'id, slug, name, format, formato_juego, modo_juego, hole_count, total_rounds, status, date_start, date_end, organizer_id, course_id, tees, hcp_calc_mode, hcp_pct, ' +
-  'courses(nombre, par_total), categories(id, name), tournament_groups(id, name, ronda_libre_id, tournament_group_players(player_id, jugador_ronda_id))'
+  '*, ' +
+  'courses(nombre, par_total, fedegolf_club_id), categories(id, name), tournament_groups(id, name, sort_order, tee_time, ronda_libre_id, tournament_group_players(player_id, jugador_ronda_id))'
 
 /**
  * El torneo por slug. `null` = no existe (o, con el cliente anónimo, no es
@@ -95,7 +107,18 @@ export interface TorneoEnVivo {
    * modalidad del torneo. `caminoRondaLibre`: la respuesta pública oculta cosas
    * (sin sesión, nada neto), así que un visor con sesión pide la privada (`/neto`).
    */
-  tournament: LiveTournament & { vista: VistaPublica; modoReal: LiveMode; caminoRondaLibre: boolean }
+  tournament: LiveTournament & {
+    vista: VistaPublica; modoReal: LiveMode; caminoRondaLibre: boolean
+    /**
+     * `torneoPublicaNetoCompleto` (LB-5): la respuesta pública ya trae el neto que se muestra (copa / equipos);
+     * nadie necesita `/neto`. Las filas individuales van en bruto al anónimo (`vista.filasSoloBruto`).
+     */
+    publicaNetoCompleto: boolean
+    /** What can be followed (`tournamentFollowScopes`); absent in a response built before it. */
+    follow?: readonly FollowScope[]
+    /** `tournaments.bracket_mode`; null = uno contra uno de siempre. Ausente en una respuesta armada antes del PR 5a. */
+    bracket_mode?: ModoDeMatchPlayGuardado | null
+  }
   players: JugadorEnVivo[]
   teams: LiveTeam[]
   /** La tabla de equipos no se pudo armar (se reportó): la vista lo dice, nunca un 0 silencioso. */
@@ -104,6 +127,15 @@ export interface TorneoEnVivo {
   fuera?: WithdrawnEntry[]
   categories: Array<{ id: string; name: string }>
   groups: Array<{ id: string; name: string }>
+  /** Match play por grupos: los matches y el marcador de la copa (LB-4). */
+  copa?: CopaEnVivo
+  /** Torneo con llave (`juegaConLlave`) y la llave ya armada: sus cruces por ronda (`armarLlaveEnVivo`). */
+  llave?: LlaveEnVivo
+  /**
+   * Cuándo empezó a leerse este armado (ms, reloj del servidor). El navegador descarta una respuesta más vieja que la
+   * que ya muestra (`esArmadoMasViejo`): el CDN puede servir un armado anterior después de uno nuevo.
+   */
+  armadoEn?: number
 }
 
 /**
@@ -112,7 +144,7 @@ export interface TorneoEnVivo {
  * (sin centinelas): `hcp`/`hcpDisplay` null → sin `handicap_index`; sin `netTotal`
  * o `stablefordTotal` → sin `net_total`/`points_total`.
  */
-function filaEnVivo(p: Player, meta: { categoryId?: string | null; categoryName?: string; groupId?: string | null }): JugadorEnVivo {
+function filaEnVivo(p: Player, meta: { categoryId?: string | null; categoryName?: string; groupId?: string | null; followPlayerId?: string }): JugadorEnVivo {
   const hcp = p.hcpDisplay ?? p.hcp
   return {
     id: p.id ?? '',
@@ -129,6 +161,7 @@ function filaEnVivo(p: Player, meta: { categoryId?: string | null; categoryName?
     clave_empate: p.claveEmpate,
     group_id: meta.groupId ?? null,
     category_id: meta.categoryId ?? null,
+    ...(meta.followPlayerId ? { follow_player_id: meta.followPlayerId } : {}),
   }
 }
 
@@ -146,26 +179,33 @@ function filaEnVivo(p: Player, meta: { categoryId?: string | null; categoryName?
 export async function armarTorneoEnVivo(
   supabase: Client,
   row: TorneoEnVivoRow,
-  opciones: { visorConSesion: boolean; leerIndices: LeerIndicesDePerfil; leerNombres: LeerNombresDePerfil },
+  opciones: { visorConSesion: boolean; leerIndices: LeerIndicesDePerfil; leerNombres: LeerNombresDePerfil; leerCruces: LeerCrucesDeLaLlave },
 ): Promise<TorneoEnVivo> {
+  // Antes de leer nada más: todo lo que este armado lee es posterior a este instante.
+  const armadoEn = Date.now()
   const holeCount = row.hole_count ?? 18
   const modoReal = normalizeModo(row.modo_juego)
-  // Formato canónico: `formato_juego` (nuevo) y si no, `format` legacy.
-  const formatoReal = normalizeFormat(row.formato_juego ?? row.format ?? 'stroke_play')
+  // Formato real (fuente única, la misma con que el scorer decide si la tarjeta termina en la copa).
+  const formatoReal = formatoRealDelTorneo(row) as LiveFormat
   const grupos = row.tournament_groups ?? []
-  const caminoRondaLibre = grupos.some((g) => g.ronda_libre_id != null)
+  const caminoRondaLibre = juegaConTarjetasDeGrupo(grupos)
+  const follow = tournamentFollowScopes(formatoReal, caminoRondaLibre)
+  const rondaIdsDeGrupos = grupos.map((g) => g.ronda_libre_id).filter(Boolean) as string[]
+  // LB-5 (D1): match play y bola compartida se publican completos.
+  const publicaNetoCompleto = caminoRondaLibre && torneoPublicaNetoCompleto({ formatoJuego: formatoReal })
   // Qué puede ver este visor (regla canónica). Legacy: completo (decisión 2 de #509).
   const vista = vistaPublica({
     visorConSesion: opciones.visorConSesion,
     caminoRondaLibre,
     modoJuego: modoReal as ModoJuego,
     formatoJuego: formatoReal as FormatoJuego,
+    publicaNetoCompleto,
   })
 
   // El par de la ronda sale del catálogo y lo necesitan las tres ramas (board
   // individual, equipos y cabecera): una sola respuesta para la misma pregunta.
   const individualHoles = row.course_id ? await fetchCourseHoles(supabase, row.course_id) : []
-  const parTotal = parDeLaRondaDelTorneo(individualHoles, holeCount, row.courses?.par_total)
+  const parTotal = parDeLaRondaDelTorneo(individualHoles, holeCount, row.courses?.par_total, hoyoDeSalidaEfectivo(row.hoyo_inicio, holeCount, formatoReal))
   const boardHoles = hoyosDeLaVuelta(individualHoles, holeCount)
   const ctx: TournamentLeaderboardContext = {
     parTotal,
@@ -173,6 +213,8 @@ export async function armarTorneoEnVivo(
     modoJuego: modoReal as ModoJuego,
     formatoJuego: formatoReal as FormatoJuego,
     courseHoles: boardHoles,
+    // La tabla del torneo, la misma que usa /torneo en las dos ramas.
+    tablaStableford: tablaStablefordDelTorneo(row),
   }
 
   let players: JugadorEnVivo[]
@@ -181,7 +223,7 @@ export async function armarTorneoEnVivo(
   let porTarjeta: EstadoPorTarjeta = new Map()
   if (caminoRondaLibre) {
     // MISMA cadena que /torneo/[slug] (camino de ronda libre).
-    const rondaIds = grupos.map((g) => g.ronda_libre_id).filter(Boolean) as string[]
+    const rondaIds = rondaIdsDeGrupos
     const grupoPorRonda = new Map(grupos.filter((g) => g.ronda_libre_id).map((g) => [g.ronda_libre_id as string, g.id]))
     const tarjetas = await fetchRondaLibreJugadoresConCourseHcp(supabase, rondaIds, parTotal, opciones.leerIndices)
     // El WD/DQ sale del ranking y va al pie con su score (#813): misma fuente que /torneo.
@@ -189,9 +231,14 @@ export async function armarTorneoEnVivo(
     porTarjeta = separadas.porTarjeta
     fuera = pieDeTarjetas(separadas.fuera, ctx, vista, (t) => grupoPorRonda.get(t.ronda_id) ?? null)
     const rondaDeJugador = new Map(tarjetas.map((j) => [j.id, j.ronda_id]))
+    // The board row is the card (`ronda_libre_jugadores.id`); a follow names the tournament player behind it.
+    const playerOfCard = new Map<string, string>()
+    if (follow.includes('player')) {
+      for (const g of grupos) for (const gp of g.tournament_group_players ?? []) if (gp.jugador_ronda_id) playerOfCard.set(gp.jugador_ronda_id, gp.player_id)
+    }
     const out = boardPublicoRondaLibre(separadas.enRanking, ctx, vista)
     players = out.players.map((p) =>
-      filaEnVivo(p, { groupId: (p.id && grupoPorRonda.get(rondaDeJugador.get(p.id) ?? '')) || null }))
+      filaEnVivo(p, { groupId: (p.id && grupoPorRonda.get(rondaDeJugador.get(p.id) ?? '')) || null, followPlayerId: p.id ? playerOfCard.get(p.id) : undefined }))
   } else {
     // Legacy: MISMA query y MISMO motor que el board de /torneo.
     const [hcp, rounds, dbPlayers, retirados] = await Promise.all([
@@ -215,20 +262,26 @@ export async function armarTorneoEnVivo(
     id: row.id,
     slug: row.slug,
     name: row.name,
-    format: normalizeFormat(vista.formato),
+    format: vista.formato as LiveFormat,
     modo: vista.modo as LiveMode,
     modoReal,
     vista,
     caminoRondaLibre,
+    publicaNetoCompleto,
+    follow,
     hole_count: holeCount,
     total_rounds: row.total_rounds ?? 1,
     par_total: parTotal,
-    course_name: row.courses?.nombre ?? undefined,
+    // Para mostrar: el club oficial con su recorrido, sin el género (igual que la ficha).
+    course_name: canchaDeLaFila(row.courses) ?? undefined,
     status: row.status,
     date_start: row.date_start ?? null,
     date_end: row.date_end ?? null,
     // Fuente única de liveness (misma que /torneo): date-aware, no solo status.
     live: torneoEnVivo(row.status, row.date_start, row.date_end, new Date()),
+    puntosPropios: juegaConPuntosPropios(row),
+    // Solo si el torneo lo guardó: un torneo sin modo (todos los de antes) sale idéntico.
+    ...(modoDeMatchPlayGuardado(row.bracket_mode) ? { bracket_mode: modoDeMatchPlayGuardado(row.bracket_mode) } : {}),
   }
 
   // Equipos: scramble/foursome = score COMPARTIDO por hoyo; best_ball = mejor bola.
@@ -248,7 +301,7 @@ export async function armarTorneoEnVivo(
       // van al pie; el WD/DQ de un equipo que sigue va marcado en su fila.
       const equipos = await armarEquiposDelBoard(sb, {
         tournamentId: row.id, formatoReal, formato, modo, courseHoles: boardHoles, parTotal,
-        totalHoyos: holeCount, leerIndices: opciones.leerIndices, porTarjeta,
+        totalHoyos: holeCount, hoyoInicio: row.hoyo_inicio, status: row.status, leerIndices: opciones.leerIndices, porTarjeta,
       })
       if (equipos) {
         teams = equipos.live
@@ -264,13 +317,29 @@ export async function armarTorneoEnVivo(
     equiposNoDisponibles = true
   }
 
+  // Copa (LB-4): cada grupo es un match. Un error LANZA (la ruta responde 503 y el navegador
+  // conserva lo último bueno): un marcador con un match de menos sería un resultado incorrecto.
+  // Antes de «Iniciar torneo» (sin tarjetas): el 0 a 0 y lo que hay en juego (`armarCopaPorIniciar`).
+  const copa = seJuegaComoCopa({ formato: formatoReal, caminoRondaLibre, netoVisible: !vista.sinNeto })
+    || copaPorIniciar({ formato: formatoReal, sinEmpezar: torneoSinEmpezar(row.status), caminoRondaLibre, grupos: grupos.length })
+    ? await armarCopaDelTorneo(supabase as unknown as SupabaseClient, row, opciones.leerIndices)
+    : undefined
+
+  // Llave (PR 5a): los cruces por ronda. Un error LANZA, como la copa (una llave con un match de menos mentiría).
+  const llave = await llaveDelTorneoEnVivo(supabase as unknown as SupabaseClient, row, formatoReal, {
+    leerCruces: opciones.leerCruces, leerNombres: opciones.leerNombres, leerIndices: opciones.leerIndices, conDetalle: !vista.sinNeto,
+  })
+
   return {
     tournament,
     players,
     teams,
+    ...(copa ? { copa } : {}),
+    ...(llave ? { llave } : {}),
     ...(equiposNoDisponibles ? { equiposNoDisponibles } : {}),
     ...(fuera.length > 0 ? { fuera } : {}),
     categories: row.categories ?? [],
     groups: grupos.map((g) => ({ id: g.id, name: g.name })),
+    armadoEn,
   }
 }

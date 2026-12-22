@@ -10,9 +10,12 @@ export const VAPID_CONTACT = process.env.VAPID_CONTACT_EMAIL || 'mailto:juanjose
 /** Correo de soporte que se le muestra al usuario (el mismo de /privacidad y /terminos). */
 export const SOPORTE_EMAIL = 'juanjoselamarca@gmail.com'
 
-/**
- * Alto del Navbar global (sticky, `top: 0`): el `top` de lo que queda fijo bajo él al bajar en una página que hace
- * scroll con la ventana. Espejo de `height: '56px'` en `src/components/Navbar.tsx` (archivo protegido: no importa
- * esta constante; si cambia allá, cambia acá).
- */
-export const ALTO_NAVBAR_PX = 56
+// Marca
+export const LOGO_GOLFERS = '/icon.svg'
+
+// Avisos push (Android no muestra un SVG como ícono ni como badge). Los PNG salen de
+// scripts/generar-iconos-pwa.mjs; public/sw.js repite estos valores (no puede importar) y
+// src/__tests__/sw-notifications.test.ts exige que coincidan.
+export const ICONO_AVISO = '/icons/icon-192.png'
+/** Silueta monocroma de la barra de estado de Android: usa solo el canal alfa. */
+export const BADGE_AVISO = '/icons/badge-96.png'

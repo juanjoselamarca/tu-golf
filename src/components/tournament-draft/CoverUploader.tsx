@@ -2,6 +2,7 @@
 
 import { useRef, useState } from 'react'
 import { resizeImage } from '@/lib/images/resize-image'
+import { VistaPreviaDeLaPortada } from './VistaPreviaDeLaPortada'
 
 export interface CoverUploaderProps {
   draftId: string
@@ -9,6 +10,10 @@ export interface CoverUploaderProps {
   value: string | null
   /** Llamado cuando el upload termina con éxito y hay nueva URL */
   onChange: (url: string | null) => void
+  /** Nombre del torneo: la vista previa lo pinta encima de la foto, como lo verá el jugador. */
+  nombreDelTorneo: string
+  /** Cancha con el nombre de la ficha (`canchaDeLaOpcion`): sin ella la vista previa encuadra distinto. */
+  canchaDelTorneo?: string | null
 }
 
 type State =
@@ -20,10 +25,10 @@ type State =
  * Reemplazo del input URL de portada. File picker nativo → resize client-side
  * → POST a /api/torneos/draft/[id]/cover → callback con la URL pública.
  *
- * Preview WYSIWYG: misma aspect (16:9) y crop (object-fit:cover) que la hero
- * del tournament page, así el organizador ve exactamente lo que verá el jugador.
+ * Vista previa WYSIWYG: el mismo componente que la ficha (`PortadaDelTorneo`, vía `VistaPreviaDeLaPortada`),
+ * con el nombre encima y el recorte 16:9, así el organizador ve exactamente lo que verá el jugador.
  */
-export function CoverUploader({ draftId, value, onChange }: CoverUploaderProps) {
+export function CoverUploader({ draftId, value, onChange, nombreDelTorneo, canchaDelTorneo }: CoverUploaderProps) {
   const inputRef = useRef<HTMLInputElement>(null)
   const [state, setState] = useState<State>({ kind: 'idle' })
 
@@ -77,24 +82,19 @@ export function CoverUploader({ draftId, value, onChange }: CoverUploaderProps) 
       />
 
       {hasImage ? (
-        <div style={previewWrapperStyle}>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={value!}
-            alt="Portada del torneo"
-            style={previewImgStyle}
-          />
-          {isBusy && <div style={overlayStyle}>Subiendo…</div>}
+        <>
+          <VistaPreviaDeLaPortada url={value!} nombreDelTorneo={nombreDelTorneo} cancha={canchaDelTorneo} />
           <button
             type="button"
             onClick={() => inputRef.current?.click()}
             disabled={isBusy}
             style={changeBtnStyle}
-            aria-label="Cambiar foto de portada"
+            aria-label={isBusy ? 'Subiendo la foto de portada' : 'Cambiar foto de portada'}
           >
-            Cambiar foto
+            {/* El estado vive en el botón: un velo sobre la vista previa tapaba el nombre y el texto de ayuda. */}
+            {isBusy ? 'Subiendo…' : 'Cambiar foto'}
           </button>
-        </div>
+        </>
       ) : (
         <button
           type="button"
@@ -126,51 +126,19 @@ const wrapperStyle: React.CSSProperties = {
   gap: 8,
 }
 
-const previewWrapperStyle: React.CSSProperties = {
-  position: 'relative',
-  width: '100%',
-  aspectRatio: '16 / 9',
-  borderRadius: 10,
-  overflow: 'hidden',
-  border: '1px solid var(--border)',
-  background: 'var(--card-bg)',
-}
-
-const previewImgStyle: React.CSSProperties = {
-  width: '100%',
-  height: '100%',
-  objectFit: 'cover',
-  display: 'block',
-}
-
-const overlayStyle: React.CSSProperties = {
-  position: 'absolute',
-  inset: 0,
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-  background: 'rgba(0,0,0,0.45)',
-  color: '#fff',
+const changeBtnStyle: React.CSSProperties = {
+  appearance: 'none',
+  alignSelf: 'flex-start',
+  fontFamily: 'inherit',
   fontSize: 14,
   fontWeight: 600,
-}
-
-const changeBtnStyle: React.CSSProperties = {
-  position: 'absolute',
-  bottom: 10,
-  right: 10,
-  appearance: 'none',
-  fontFamily: 'inherit',
-  fontSize: 12,
-  fontWeight: 600,
-  padding: '8px 12px',
-  borderRadius: 8,
-  border: '1px solid rgba(255,255,255,0.4)',
-  background: 'rgba(10, 20, 25, 0.65)',
-  color: '#fff',
+  minHeight: 44,
+  padding: '8px 16px',
+  borderRadius: 10,
+  border: '1px solid var(--border)',
+  background: 'var(--bg-surface)',
+  color: 'var(--text-primary)',
   cursor: 'pointer',
-  backdropFilter: 'blur(6px)',
-  WebkitBackdropFilter: 'blur(6px)',
 }
 
 function dropzoneStyle(busy: boolean): React.CSSProperties {
@@ -200,15 +168,15 @@ const dropzoneMainStyle: React.CSSProperties = {
 }
 
 const dropzoneHintStyle: React.CSSProperties = {
-  fontSize: 12,
+  fontSize: 13,
   color: 'var(--text-secondary)',
 }
 
 const errorStyle: React.CSSProperties = {
-  fontSize: 12,
-  color: '#b91c1c',
-  background: 'rgba(220,38,38,0.08)',
-  border: '1px solid rgba(220,38,38,0.25)',
+  fontSize: 13,
+  color: 'var(--error-fg)',
+  background: 'var(--error-bg)',
+  border: '1px solid var(--error-border)',
   borderRadius: 8,
   padding: '8px 10px',
 }

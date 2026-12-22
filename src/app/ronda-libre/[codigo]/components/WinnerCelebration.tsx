@@ -8,6 +8,7 @@ import {
   etiquetaDelResultadoDeEquipos,
   hayEmpateDeEquipos,
   juegaContraElPar,
+  sinGanadorNeto,
   nombrarEquipos,
 } from '@/golf/ronda-libre/resultado-de-equipos'
 import { Button } from '@/components/ui/Button'
@@ -45,18 +46,35 @@ function formatoLabel(ronda: RondaLibre): string {
 }
 
 /**
+ * En una ronda NETO de equipos el número grande es el neto: «Neto» va pegado al número y, con un solo ganador,
+ * su gross en una línea aparte (ensayo 24-nov: «EMPATE +1» era el gross y la ronda se jugaba en neto).
+ */
+export function detalleNetoDeEquipos(
+  ronda: Pick<RondaLibre, 'modo_juego' | 'formato_juego'>,
+  ganador: Pick<TeamShareRow, 'diffGross'> & Partial<Pick<TeamShareRow, 'sinHandicap'>>,
+  isTie: boolean,
+): { rotulo: 'Neto' | 'Sin HCP · gross'; gross: string | null } | undefined {
+  if (ronda.modo_juego !== 'neto' || ronda.formato_juego === 'stableford') return undefined
+  // Equipo de club que cerró sin su hándicap (cierre forzado por el servidor): su número es el gross, no un neto.
+  if (ganador.sinHandicap) return { rotulo: 'Sin HCP · gross', gross: null }
+  return { rotulo: 'Neto', gross: isTie ? null : `Gross ${formatOverUnder(ganador.diffGross)}` }
+}
+
+/**
  * Héroe editorial compartido: pill formato + ícono + etiqueta + nombre +
  * (integrantes) + score grande + cancha·fecha + UN botón de compartir.
  * Sin tabla de posiciones embebida (vive una sola vez abajo).
  */
 function HeroCard({
-  ronda, etiqueta, nombre, integrantes, scoreNode, scoreColor, isTie, contraElPar = false, onShare, fechaDisplay, shareVariant,
+  ronda, etiqueta, nombre, integrantes, scoreNode, detalleDelScore, scoreColor, isTie, contraElPar = false, onShare, fechaDisplay, shareVariant,
 }: {
   ronda: RondaLibre
   etiqueta: string
   nombre: string
   integrantes?: string
   scoreNode: ReactNode
+  /** Qué es el número grande en una ronda neto (`detalleNetoDeEquipos`): gross y neto sin confundirse. */
+  detalleDelScore?: { rotulo: string; gross: string | null }
   scoreColor: string
   isTie: boolean
   /** Un solo equipo, sin rival: bandera en vez de trofeo. */
@@ -97,7 +115,17 @@ function HeroCard({
           )}
           <div className="num" data-testid="winner-score" style={{ fontSize: '40px', fontWeight: 700, color: scoreColor, lineHeight: 1.1 }}>
             {scoreNode}
+            {detalleDelScore && (
+              <span style={{ fontSize: '16px', fontWeight: 700, letterSpacing: '0.04em', marginLeft: '8px', color: 'var(--text)' }}>
+                {detalleDelScore.rotulo}
+              </span>
+            )}
           </div>
+          {detalleDelScore?.gross && (
+            <div className="num" style={{ fontSize: '14px', fontWeight: 500, color: 'var(--text-2)', marginTop: '2px' }}>
+              {detalleDelScore.gross}
+            </div>
+          )}
           <div style={{ fontSize: '14px', color: 'var(--text-3)', marginTop: '6px' }}>{ronda.course_name} · {fechaDisplay}</div>
         </div>
         <div style={{ padding: '0 20px 20px' }}>
@@ -120,14 +148,17 @@ export function WinnerCelebration({ ronda, leaderboard, fechaDisplay, onShare, t
     const winners = equiposEnElPrimerLugar(teams)
     // Ningún equipo anotó un hoyo de la ronda: no hay resultado que coronar.
     if (winners.length === 0) return null
+    // A un rival le falta el hándicap (cierre forzado): sin trofeo, «Sin ganador neto»; la tabla dice quién falta.
+    const faltaUnHandicap = sinGanadorNeto(teams)
     return (
       <HeroCard
         ronda={ronda}
-        etiqueta={etiquetaDelResultadoDeEquipos(teams.length, isTie)}
-        contraElPar={juegaContraElPar(teams.length)}
+        etiqueta={etiquetaDelResultadoDeEquipos(teams.length, isTie, faltaUnHandicap)}
+        contraElPar={juegaContraElPar(teams.length) || faltaUnHandicap}
         nombre={nombrarEquipos(winners.map(t => t.nombre))}
         integrantes={!isTie && teams[0].jugadores.length > 0 ? teams[0].jugadores.join(' · ') : undefined}
         scoreNode={formatOverUnder(winnerDiff)}
+        detalleDelScore={detalleNetoDeEquipos(ronda, teams[0], isTie)}
         scoreColor={scoreFgVar(winnerDiff)}
         isTie={isTie}
         onShare={onShare}

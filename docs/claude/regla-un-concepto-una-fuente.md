@@ -21,7 +21,7 @@ Antes de escribir código que necesita un concepto: **grep primero**. Si ya exis
 
 ### Cómo se hace cumplir (portero, no papel)
 
-- **El `superpowers:code-reviewer` (ya obligatorio para PRs >100 LOC) suma esto a su checklist:** debe marcar duplicación de concepto / predicado inconsistente / hardcode que ya existe canónico. Si lo encuentra → no se mergea hasta unificar.
+- **`revisor-fable` lo tiene en su checklist:** debe marcar duplicación de concepto / predicado inconsistente / hardcode que ya existe canónico. Si lo encuentra → no se mergea hasta unificar.
 - **Extensión de "el que toca, ordena":** si tocás un archivo que re-deriva un concepto inline, lo reemplazás por la fuente canónica como parte de tu cambio (mismo espíritu: el que toca, unifica).
 - **Las migraciones grandes se rastrean, no se hacen a la fuerza en cualquier PR.** Si un concepto está duplicado en write-paths críticos (rutas de creación de torneo), se documenta en `docs/REORDENAMIENTO_TRACKING.md` y se migra cuando se toca ese flujo — nunca se ensancha el blast radius de un PR de display hacia el motor de creación.
 

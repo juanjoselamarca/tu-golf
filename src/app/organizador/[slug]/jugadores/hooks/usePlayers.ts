@@ -1,12 +1,17 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase'
 import { useToast } from '@/hooks/useToast'
 import { useConfirmModal } from '@/hooks/useConfirmModal'
 import { captureError } from '@/lib/error-tracking'
 import { deletePlayer, listInscritosDelPanel } from '@/lib/data/tournaments/players'
+import { ErrorJugadorEnLaLlave } from '@/lib/data/tournaments/llave-errores'
 import { esErrorGruposFijos } from '@/lib/data/tournaments/groups'
+import { nombreDelInscrito } from '@/lib/data/tournaments/motivo-para-no-iniciar'
+import { jugadorFueraDelTorneo } from '@/golf/tournament-status'
 import type { Category, Player, Tournament } from '../types'
 import type { Profile } from './useProfileSearch'
+import { useContextoDelPanel } from './contextoDelPanel'
+import type { LineaDeLaLista, LineaFallida, ResultadoDeInscribir } from './listaPegada'
 
 interface UsePlayersArgs {
   tournament: Tournament & { codigo?: string | null }
@@ -27,16 +32,33 @@ export function usePlayers({ tournament, categories, initialPlayers }: UsePlayer
   const [players, setPlayers] = useState<Player[]>(initialPlayers)
   const [loading, setLoading] = useState(false)
 
+  const panel = useContextoDelPanel()
+  const publicarInscritos = panel?.setInscritos
+  useEffect(() => { publicarInscritos?.(players.filter((p) => !jugadorFueraDelTorneo(p.status)).map((p) => nombreDelInscrito(p, '')).filter(Boolean)) }, [players, publicarInscritos])
+
+  // Solo cuenta la última lectura pedida: la del montaje no puede pisar una posterior (alta, cambio de tee).
+  const lecturaVigente = useRef(0)
   const fetchPlayers = async () => {
+    const lectura = ++lecturaVigente.current
     try {
-      setPlayers(await listInscritosDelPanel<Player>(createClient(), tournament.id))
+      const lista = await listInscritosDelPanel<Player>(createClient(), tournament.id)
+      if (lectura === lecturaVigente.current) setPlayers(lista)
     } catch (err) {
+      if (lectura !== lecturaVigente.current) return
       // Antes un error de lectura vaciaba la lista ("0 jugadores"). Se conserva
       // la última lista buena y se avisa.
       void captureError(err, { context: 'organizador-jugadores.listar', level: 'warning', meta: { tournamentId: tournament.id } })
       showError('No se pudo actualizar', 'No pudimos recargar la lista de jugadores. Recarga la página.')
     }
   }
+
+  // Al montar se relee siempre. La lista del servidor puede ser vieja: al volver con «atrás» (p. ej. desde la
+  // Hoja de salida) el navegador restaura la página guardada, con los inscritos de su primera carga. Juanjo,
+  // 07-dic: inscribió 12, fue a la hoja, volvió y el panel mostró «0 inscritos» y no pudo armar los matches.
+  useEffect(() => {
+    void fetchPlayers()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tournament.id])
 
   /**
    * Mapea la respuesta de error del endpoint de inscripción a un toast. El cupo
@@ -57,6 +79,8 @@ export function usePlayers({ tournament, categories, initialPlayers }: UsePlayer
 
   const inscribirPlayer = async (
     selectedProfile: Profile | null,
+    /** Tee de salida tocado por el organizador; null = hereda el de su categoría o el del torneo. */
+    teeId: string | null,
     selectedCat: string,
     onInscribed: () => void,
   ) => {
@@ -70,7 +94,7 @@ export function usePlayers({ tournament, categories, initialPlayers }: UsePlayer
       const res = await fetch(`/api/torneos/${tournament.slug}/players`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mode: 'registered', userId: selectedProfile.id, categoryId: catId }),
+        body: JSON.stringify({ mode: 'registered', userId: selectedProfile.id, categoryId: catId, teeId: teeId ?? undefined }),
       })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) {
@@ -79,7 +103,11 @@ export function usePlayers({ tournament, categories, initialPlayers }: UsePlayer
       }
       onInscribed()
       await fetchPlayers()
-      showSuccess('¡Jugador inscrito!', `${selectedProfile.name} fue agregado al torneo correctamente.`)
+      if (data?.teeSinGuardar) {
+        showWarning('Jugador inscrito sin su tee', `${selectedProfile.name} quedó inscrito, pero no se guardó su tee. Revísalo.`, { duration: 12_000 })
+      } else {
+        showSuccess('¡Jugador inscrito!', `${selectedProfile.name} fue agregado al torneo correctamente.`)
+      }
     } finally {
       setLoading(false)
     }
@@ -95,6 +123,8 @@ export function usePlayers({ tournament, categories, initialPlayers }: UsePlayer
   const inscribirGuest = async (
     nombre: string,
     handicapIndex: number | null,
+    /** Tee de salida tocado por el organizador; null = hereda el de su categoría o el del torneo. */
+    teeId: string | null,
     selectedCat: string,
     onInscribed: () => void,
   ) => {
@@ -108,7 +138,7 @@ export function usePlayers({ tournament, categories, initialPlayers }: UsePlayer
       const res = await fetch(`/api/torneos/${tournament.slug}/players`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mode: 'guest', guestName: name, handicapIndex, categoryId: catId }),
+        body: JSON.stringify({ mode: 'guest', guestName: name, handicapIndex, categoryId: catId, teeId: teeId ?? undefined }),
       })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) {
@@ -117,7 +147,11 @@ export function usePlayers({ tournament, categories, initialPlayers }: UsePlayer
       }
       onInscribed()
       await fetchPlayers()
-      showSuccess('¡Invitado inscrito!', `${name} fue agregado al torneo.`)
+      if (data?.teeSinGuardar) {
+        showWarning('Invitado inscrito sin su tee', `${name} quedó inscrito, pero no se guardó su tee. Revísalo.`, { duration: 12_000 })
+      } else {
+        showSuccess('¡Invitado inscrito!', `${name} fue agregado al torneo.`)
+      }
     } finally {
       setLoading(false)
     }
@@ -130,7 +164,7 @@ export function usePlayers({ tournament, categories, initialPlayers }: UsePlayer
    */
   const withdrawPlayer = async (playerId: string, gruposFijos: boolean): Promise<boolean> => {
     const _pl = players.find(p => p.id === playerId)
-    const playerName = _pl?.profiles?.name ?? _pl?.player_name ?? 'este jugador'
+    const playerName = nombreDelInscrito(_pl, 'este jugador')
 
     if (gruposFijos) {
       const ok = await confirm({
@@ -169,6 +203,11 @@ export function usePlayers({ tournament, categories, initialPlayers }: UsePlayer
           showError('El torneo ya empezó', 'Recarga la página y retira al jugador con WD.')
           return false
         }
+        // Está en la llave: para borrarlo hay que desarmarla desde la pestaña Llave (lo dice el mensaje). No es una falla: no va a Sentry.
+        if (err instanceof ErrorJugadorEnLaLlave) {
+          showError('No se puede eliminar', err.message)
+          return false
+        }
         void captureError(err, { context: 'organizador-jugadores.eliminar', level: 'error', meta: { playerId } })
         showError('Error', 'No se pudo eliminar la inscripción. Intenta de nuevo.')
         return false
@@ -180,7 +219,7 @@ export function usePlayers({ tournament, categories, initialPlayers }: UsePlayer
 
   const disqualifyPlayer = async (playerId: string) => {
     const _pl = players.find(p => p.id === playerId)
-    const playerName = _pl?.profiles?.name ?? _pl?.player_name ?? 'este jugador'
+    const playerName = nombreDelInscrito(_pl, 'este jugador')
     const reason = window.prompt(`Descalificar a ${playerName} (DQ). Motivo (opcional):`)
     if (reason === null) return // canceló el prompt
     const res = await fetch('/api/game', {
@@ -203,62 +242,82 @@ export function usePlayers({ tournament, categories, initialPlayers }: UsePlayer
   }
 
   /**
-   * Inscribe multiples invitados de una sola vez. Itera secuencialmente
-   * para respetar la validacion de cupo del servidor (si el torneo se llena
-   * a mitad de camino, los siguientes fallan con tournament_full y se
-   * reporta cuantos entraron). Retorna la cantidad efectivamente inscrita.
+   * Inscribe varios invitados de una vez («Varios»). Va uno por uno, en orden, para respetar el cupo que valida el
+   * servidor: si el torneo se llena a mitad de camino, el resto no se intenta. Devuelve cuántos entraron y las
+   * líneas que no, cada una con su motivo, para que queden escritas en el campo y no haya que adivinar cuáles
+   * fueron (re-pegar la lista entera duplicaba a los que sí entraron). El éxito lo dice la hoja (`role="status"`);
+   * acá solo se avisa cuando no entró ninguno.
    */
   const inscribirBatch = async (
-    entries: Array<{ name: string; hcp: number | null }>,
+    entries: LineaDeLaLista[],
     selectedCat: string,
-  ): Promise<number> => {
-    if (entries.length === 0) return 0
+  ): Promise<ResultadoDeInscribir> => {
+    if (entries.length === 0) return { agregados: 0, fallidas: [] }
     setLoading(true)
     const catId = selectedCat || categories[0]?.id || null
-    let added = 0
-    const errors: string[] = []
+    let agregados = 0
+    const fallidas: LineaFallida[] = []
+    const sinSuTee: string[] = []
 
     try {
-      for (const entry of entries) {
+      for (let k = 0; k < entries.length; k++) {
+        const entry = entries[k]
         const name = entry.name.trim()
         if (!name) continue
+        panel?.setProgresoDelLote({ van: k + 1, total: entries.length })
 
         try {
           const res = await fetch(`/api/torneos/${tournament.slug}/players`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ mode: 'guest', guestName: name, handicapIndex: entry.hcp, categoryId: catId }),
+            body: JSON.stringify({
+              ...(entry.userId ? { mode: 'registered', userId: entry.userId } : { mode: 'guest', guestName: name, handicapIndex: entry.hcp }),
+              categoryId: entry.categoriaId ?? catId, teeId: entry.teeId,
+            }),
           })
           if (res.ok) {
-            added++
+            agregados++
+            const data = await res.json().catch(() => ({}))
+            if (data?.teeSinGuardar) sinSuTee.push(name)
           } else {
             const data = await res.json().catch(() => ({}))
             if (data?.error === 'tournament_full') {
-              errors.push(`${name}: cupo lleno`)
-              // Stop trying — remaining players won't fit either
+              // Lleno: los que quedan tampoco entran, y quedan todos escritos.
+              for (const resto of entries.slice(k)) fallidas.push({ ...resto, motivo: 'cupo lleno' })
               break
             }
-            errors.push(`${name}: ${data?.message || 'error'}`)
+            if (data?.error === 'rate_limited') {
+              // El tope por hora corta a todos los que siguen: insistir solo gasta más intentos.
+              for (const resto of entries.slice(k)) fallidas.push({ ...resto, motivo: 'muchas altas seguidas; espera un rato y toca Agregar' })
+              break
+            }
+            fallidas.push({ ...entry, motivo: data?.message || 'no se pudo inscribir' })
           }
         } catch {
-          errors.push(`${name}: error de conexion`)
+          // Sin respuesta no se sabe si el servidor lo inscribió (señal mala en cancha): antes de reintentar hay que
+          // mirar la lista, porque el servidor no deduplica invitados por nombre.
+          fallidas.push({ ...entry, motivo: 'sin conexión; revisa si ya aparece inscrito antes de reintentar' })
         }
       }
 
       await fetchPlayers()
 
-      if (added > 0 && errors.length === 0) {
-        showSuccess('Jugadores agregados', `${added} invitado${added !== 1 ? 's' : ''} inscrito${added !== 1 ? 's' : ''} correctamente.`)
-      } else if (added > 0 && errors.length > 0) {
-        showWarning('Inscripcion parcial', `${added} agregado${added !== 1 ? 's' : ''}, ${errors.length} con error: ${errors[0]}`)
-      } else if (errors.length > 0) {
-        showError('Error', errors[0])
+      if (sinSuTee.length > 0) {
+        showWarning('Inscritos sin su tee', `Elige el tee de ${sinSuTee.join(', ')} en la lista.`, { duration: 12_000 })
+      }
+      if (agregados === 0 && fallidas.length > 0) {
+        showError('No se agregó ninguno', `${fallidas[0].name}: ${fallidas[0].motivo}`)
       }
     } finally {
+      panel?.setProgresoDelLote(null)
       setLoading(false)
     }
-    return added
+    return { agregados, fallidas }
   }
+
+  // Traer de otro torneo y la lista con los equipos escritos inscriben sin pasar por el equipo elegido en el formulario.
+  const altaDeLote = panel?.altaDeLote
+  useEffect(() => { if (altaDeLote) altaDeLote.current = inscribirBatch })
 
   return {
     players, setPlayers, loading,

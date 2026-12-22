@@ -14,6 +14,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { OR_EXCLUDE_FEDEGOLF } from '@/lib/data/historical-rounds-filters'
 import { inferHoles } from '@/golf/core/holes'
 import { matchCourseInDB } from '@/golf/courses/matching'
+import { leerGeneroDelPerfil } from '@/lib/data/perfil'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -98,7 +99,8 @@ export async function findRoundsForCoach(
     if (UUID_RE.test(courseRef)) {
       resolvedCourseId = courseRef
     } else {
-      const match = await matchCourseInDB(courseRef, supabase)
+      // Con el género del jugador: en un club FedeGolf con fichas VARONES y DAMAS, la de su género (LB-21).
+      const match = await matchCourseInDB(courseRef, supabase, { genero: await leerGeneroDelPerfil(supabase, userId) })
       if (match) {
         resolvedCourseId = match.id
         resolvedCourse = { nombre: match.nombre, course_id: match.id }

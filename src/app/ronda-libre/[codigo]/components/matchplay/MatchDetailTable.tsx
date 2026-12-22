@@ -1,7 +1,15 @@
-// Tabla detallada hoyo-a-hoyo del match play. Verbatim del monolito.
-import type { MatchResult } from '@/golf/formats/match-play'
+// Tabla detallada hoyo-a-hoyo del match play. Con `equipos` (copa Ryder) va con los colores de cada equipo y a
+// tamaño de cancha: lienzo 10c aprobado por Juanjo.
+import { ganadorDelHoyo, type DueloDeEquipos, type HoyoDelDuelo } from './MatchStrip'
+import { TablaDeEquipos } from './TablaDeEquipos'
 
-export function MatchDetailTable({ mr, nombreA, nombreB }: { mr: MatchResult; nombreA: string; nombreB: string }) {
+export function MatchDetailTable({ mr, nombreA, nombreB, equipos }: {
+  mr: { holes: readonly HoyoDelDuelo[] }
+  nombreA: string
+  nombreB: string
+  equipos?: DueloDeEquipos
+}) {
+  if (equipos) return <TablaDeEquipos holes={mr.holes} nombreA={nombreA} nombreB={nombreB} equipos={equipos} />
   return (
     <div style={{ overflowX: 'auto', marginTop: '12px', paddingTop: '8px' }}>
       <div style={{ fontSize: '10px', color: 'var(--text-3)', textTransform: 'uppercase', marginBottom: '6px', fontWeight: 600 }}>
@@ -25,8 +33,8 @@ export function MatchDetailTable({ mr, nombreA, nombreB }: { mr: MatchResult; no
         </thead>
         <tbody>
           {mr.holes.filter(h => !h.afterMatchEnd && h.result !== 'not_played').map(h => {
-            const winA = h.result === 'won_a' || h.result === 'conceded_b'
-            const winB = h.result === 'won_b' || h.result === 'conceded_a'
+            const winA = ganadorDelHoyo(h) === 'a'
+            const winB = ganadorDelHoyo(h) === 'b'
             const stateColor = h.matchState > 0 ? 'var(--status-live-fg)' : h.matchState < 0 ? 'var(--double)' : 'var(--text-3)'
             const stateLabel = h.matchState === 0 ? 'AS' : `${Math.abs(h.matchState)}UP`
 

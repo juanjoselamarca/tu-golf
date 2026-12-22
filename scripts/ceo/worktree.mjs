@@ -95,23 +95,27 @@ export function headFingerprint(wtPath) {
 }
 
 /**
- * Antes de borrar un worktree terminado (timeout, error, atascado): si la rama tiene
- * commits que no están en origin, se suben a GitHub para no perder el trabajo.
- * → nombre de la rama subida, o null.
+ * ¿El worktree tiene commits que nunca llegaron a GitHub, en NINGUNA rama? (Un agente puede subir cada cambio en su
+ * propia rama, no solo en la que le dio el scheduler.) No usa la red: cada push o fetch exitoso ya deja actualizadas
+ * las refs origin/*. Ante la duda responde que sí: es lo que decide si se puede borrar.
  */
-export function rescueBranch({ repoRoot, wtPath, branch }) {
-  if (!wtPath || !branch || !existsSync(wtPath)) return null;
+export function perderiaCommits({ wtPath, ref = 'HEAD' }) {
   try {
-    const ahead = Number(git(['rev-list', '--count', 'origin/main..HEAD'], wtPath));
-    if (!ahead) return null;
-    let onRemote = false;
-    try { onRemote = git(['ls-remote', '--heads', 'origin', branch], repoRoot).includes(git(['rev-parse', 'HEAD'], wtPath)); } catch { /* sin remoto */ }
-    if (onRemote) return null;
-    // Rama de respaldo (no va a main ni abre PR): sin el pre-push de tsc/tests/build, que tarda
-    // minutos y puede fallar justo por el trabajo a medias que se quiere salvar.
-    git(['push', '--no-verify', 'origin', `HEAD:refs/heads/${branch}`], wtPath);
-    return branch;
-  } catch { return null; }
+    return Number(git(['rev-list', '--count', ref, '--not', '--remotes=origin'], wtPath)) > 0;
+  } catch { return true; }
+}
+
+/**
+ * Antes de borrar un worktree terminado (timeout, error, atascado): sube a GitHub los commits que falten.
+ * → nombre de la rama subida, o null (nada que subir, o falló: lo distingue `perderiaCommits`).
+ */
+export function rescueBranch({ wtPath, branch }) {
+  if (!wtPath || !branch || !existsSync(wtPath) || !perderiaCommits({ wtPath })) return null;
+  // Rama de respaldo (no va a main ni abre PR): sin el pre-push de tsc/tests/build, que tarda
+  // minutos y puede fallar justo por el trabajo a medias que se quiere salvar.
+  const subir = (rama) => { git(['push', '--no-verify', 'origin', `HEAD:refs/heads/${rama}`], wtPath); return rama; };
+  try { return subir(branch); } catch { /* sin red, o esa rama ya avanzó por otro lado */ }
+  try { return subir(`${branch}-rescate-${git(['rev-parse', '--short=7', 'HEAD'], wtPath)}`); } catch { return null; }
 }
 
 function removeDir(dir) {
@@ -130,5 +134,8 @@ export function removeWorktree({ repoRoot, wtPath, branch }) {
     try { rmSync(wtPath, { recursive: true, force: true }); } catch { /* lo intenta la próxima noche */ }
   }
   try { git(['worktree', 'prune'], repoRoot); } catch { /* no crítico */ }
-  if (branch) { try { git(['branch', '-D', branch], repoRoot); } catch { /* ya no existe */ } }
+  // El agente pudo terminar en otra rama y dejar la suya con commits sin subir: esa rama local se conserva.
+  if (branch && !perderiaCommits({ wtPath: repoRoot, ref: `refs/heads/${branch}` })) {
+    try { git(['branch', '-D', branch], repoRoot); } catch { /* ya no existe */ }
+  }
 }

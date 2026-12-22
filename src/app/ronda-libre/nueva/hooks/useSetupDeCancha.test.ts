@@ -37,6 +37,7 @@ function usePagina(inicial: { courseId: string | null; tee: string; rivalTee: st
     tees: setup.tees,
     recorridos: setup.recorridosElegidos,
     teeGlobal: tee,
+    generoDelCreador: null,
     onTeeGlobal,
     rivales,
     onTeeDeRival: (idx, t) => setRivales(rs => rs.map((r, i) => (i === idx ? { ...r, tees: t } : r))),
@@ -90,6 +91,20 @@ describe('useSetupDeCancha', () => {
     const { result } = renderHook(() => useSetupDeCancha({ courseId: null }))
     expect(result.current.cargando).toBe(false)
     expect(result.current.tees).toEqual([])
+  })
+
+  it('si la lectura falla queda en error (no en una cancha sin tees) y «Reintentar» vuelve a leer', async () => {
+    fetchSetupDeCancha.mockRejectedValueOnce(new Error('red'))
+    const { result } = renderHook(() => useSetupDeCancha({ courseId: 'A' }))
+    await waitFor(() => expect(result.current.error).toBe(true))
+    expect(result.current.cargando).toBe(false)
+
+    fetchSetupDeCancha.mockResolvedValueOnce(setupCon(['negras', 'blanco']))
+    act(() => result.current.reintentar())
+    expect(result.current.cargando).toBe(true)
+    await waitFor(() => expect(result.current.tees.map(t => t.nombre)).toEqual(['negras', 'blanco']))
+    expect(result.current.error).toBe(false)
+    expect(fetchSetupDeCancha).toHaveBeenCalledTimes(2)
   })
 })
 

@@ -5,8 +5,9 @@
 
 import type { ModoJuego, FormatoJuego } from '../core/rules'
 import { strokesRecibidosEnHoyo, puntosStablefordHoyo } from '../core/scoring'
+import type { TablaStableford } from '../core/stableford-score'
 import { esMiTarjeta } from '../ronda-libre/permisos'
-import { esFormatoPersonalizado } from '../formats/personalizado/config'
+import { esJuegoConPlata } from '../formats/juegos-con-plata'
 
 // ─── Matemáticas base ───
 function normalCDF(x: number): number {
@@ -117,6 +118,11 @@ export function marcadorEnCursoGWI(input: {
   siAlloc: Record<number, number>
   courseHcp: number
   totalHoyos: number
+  /**
+   * La tabla Stableford del EVENTO (torneo o tarjeta). El GWI es la probabilidad de ganar ese evento: su marcador
+   * cuenta con la misma tabla que su leaderboard. Ausente = la oficial.
+   */
+  tabla?: TablaStableford
 }): { overUnderGross: number; overUnderNeto: number; totalStableford: number; hoyosCompletados: number } {
   let overUnderGross = 0, overUnderNeto = 0, totalStableford = 0, hoyosCompletados = 0
   for (const h of input.hoyos) {
@@ -127,7 +133,7 @@ export function marcadorEnCursoGWI(input: {
     const si = input.siAlloc[h.numero] ?? h.stroke_index
     overUnderGross += gross - h.par
     overUnderNeto += (gross - strokesRecibidosEnHoyo(input.courseHcp, si, input.totalHoyos)) - h.par
-    totalStableford += puntosStablefordHoyo(gross, h.par, input.courseHcp, si, input.totalHoyos)
+    totalStableford += puntosStablefordHoyo(gross, h.par, input.courseHcp, si, input.totalHoyos, input.tabla)
   }
   return { overUnderGross, overUnderNeto, totalStableford, hoyosCompletados }
 }
@@ -448,5 +454,5 @@ export function hayGWIParaMostrar(jugadores: ReadonlyArray<Pick<JugadorGWIPublic
  * Lo usan el servidor (`gwiDeRondaLibre`, no calcula) y la página en vivo (no monta el panel).
  */
 export function formatoTieneGWI(formato: string | null | undefined): boolean {
-  return !esFormatoPersonalizado(formato)
+  return !esJuegoConPlata(formato)
 }

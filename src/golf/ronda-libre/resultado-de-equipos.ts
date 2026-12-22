@@ -1,7 +1,7 @@
 import { esPrimerLugar, etiquetasDePosicion } from '@/golf/core/posiciones'
 import { EQUIPOS_PARA_COMPETIR } from './plantilla-de-jugadores'
 
-export type EtiquetaDelResultadoDeEquipos = 'Contra el par' | 'Empate' | 'Equipo ganador'
+export type EtiquetaDelResultadoDeEquipos = 'Contra el par' | 'Empate' | 'Equipo ganador' | 'Sin ganador neto'
 
 /**
  * FUENTE ÚNICA de cómo se titula el resultado de una ronda por equipos.
@@ -11,10 +11,28 @@ export type EtiquetaDelResultadoDeEquipos = 'Contra el par' | 'Empate' | 'Equipo
  * comparte por WhatsApp decían "Equipo ganador" cada uno por su cuenta; acá se
  * decide una vez para los dos.
  */
-export function etiquetaDelResultadoDeEquipos(cantidadDeEquipos: number, empate: boolean): EtiquetaDelResultadoDeEquipos {
+export function etiquetaDelResultadoDeEquipos(
+  cantidadDeEquipos: number,
+  empate: boolean,
+  /** `sinGanadorNeto(ranking)`: a un equipo que anotó le falta el hándicap del club. */
+  faltaUnHandicap = false,
+): EtiquetaDelResultadoDeEquipos {
   if (cantidadDeEquipos < EQUIPOS_PARA_COMPETIR) return 'Contra el par'
+  if (faltaUnHandicap) return 'Sin ganador neto'
   return empate ? 'Empate' : 'Equipo ganador'
 }
+
+/**
+ * Ronda neta de equipos cerrada con un equipo de club sin su hándicap (solo un cierre forzado de admin la deja así:
+ * finalizar y «Terminar mi equipo» lo exigen). Ese equipo está en gross y su hándicap podía dar vuelta el resultado:
+ * no se corona a nadie (sin trofeo). Revisión Fable 28-nov (P2-1). Un equipo solo sigue siendo «Contra el par».
+ */
+export function sinGanadorNeto(ranking: readonly (FilaDelRankingDeEquipos & { sinHandicap?: boolean })[]): boolean {
+  return ranking.length >= EQUIPOS_PARA_COMPETIR && ranking.some(t => !!t.sinHandicap && t.holesPlayed > 0)
+}
+
+/** Por qué no se corona a nadie (`sinGanadorNeto`), en una línea: el texto que se comparte y el aviso a los seguidores. */
+export const COPY_SIN_GANADOR_NETO = 'Sin ganador neto (falta un hándicap)'
 
 /** Un solo equipo en la ronda: no hay rival a quien ganarle. */
 export function juegaContraElPar(cantidadDeEquipos: number): boolean {

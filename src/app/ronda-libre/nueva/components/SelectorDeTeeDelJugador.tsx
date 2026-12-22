@@ -2,12 +2,14 @@
 
 import { teeLabel } from '@/golf/courses/category-tee-options'
 import { colorDeTee } from '@/golf/courses/tees-de-recorridos'
+import { nombreDeLaCarta, normalizeGender } from '@/golf/courses/gender-variant'
 import type { CourseTee } from '@/lib/data/ronda-libre-nueva'
-import { colores, input } from './estilos'
+import { colores, input, inputQueBloquea } from './estilos'
 
 interface Props {
   tees: CourseTee[]
-  valor: string
+  /** null = el jugador tiene que elegir su tee (no puede heredar el de la ronda): se muestra «Elige tee». */
+  valor: string | null
   onElegir: (tee: string) => void
   etiquetaAccesible: string
 }
@@ -20,7 +22,9 @@ interface Props {
  * de él salen los golpes que ese jugador recibe.
  */
 export function SelectorDeTeeDelJugador({ tees, valor, onElegir, etiquetaAccesible }: Props) {
-  if (tees.length <= 1) return null
+  // Con un solo tee no hay nada que elegir… salvo que el jugador no pueda usar el que hay sin elegirlo él (el rojo para
+  // un varón): ahí el selector se muestra con «Elige tee».
+  if (tees.length === 0 || (tees.length === 1 && valor != null)) return null
 
   // En canchas de 27 hoyos llegan sólo los tees de la combinación elegida
   // ("blanco_roja_azul"): basta el color. Si hay colores repetidos (la
@@ -30,9 +34,10 @@ export function SelectorDeTeeDelJugador({ tees, valor, onElegir, etiquetaAccesib
 
   return (
     <select
-      value={valor}
+      value={valor ?? ''}
       onChange={e => onElegir(e.target.value)}
       aria-label={etiquetaAccesible}
+      aria-invalid={valor == null}
       title="Tee de salida"
       style={{
         ...input,
@@ -41,13 +46,18 @@ export function SelectorDeTeeDelJugador({ tees, valor, onElegir, etiquetaAccesib
         fontSize: '16px',
         cursor: 'pointer',
         color: colores.texto,
+        ...(valor == null ? inputQueBloquea : null),
       }}
     >
+      {valor == null && <option value="" disabled>Elige tee</option>}
       {tees.map(t => {
         const val = t.nombre.toLowerCase()
+        const nombre = teeLabel(bastaElColor ? colorDeTee(val) : val)
+        // El rojo de la carta de DAMAS en una ficha VARONES: «Rojo · Damas», para que se vea de qué carta es.
+        const genero = t.deOtraCarta ? normalizeGender(t.genero) : null
         return (
           <option key={val} value={val}>
-            {teeLabel(bastaElColor ? colorDeTee(val) : val)}
+            {genero ? `${nombre} · ${nombreDeLaCarta(genero)}` : nombre}
           </option>
         )
       })}

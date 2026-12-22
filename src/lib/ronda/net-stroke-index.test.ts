@@ -6,6 +6,7 @@ import {
 } from '@/golf/core/stroke-index'
 import { strokesRecibidosEnHoyo } from '@/golf/core/stableford-score'
 import type { Jugador } from '@/types/ronda'
+import { TABLA_STABLEFORD_OFICIAL } from '@/golf/core/stableford-score'
 
 /**
  * Regresión del bug de campo 24-jun-2026 (inbox e6408e3c): "Error en net +12
@@ -62,7 +63,7 @@ describe('stroke index corrupto → normalización del net (bug Don Jorge)', () 
   })
 
   it('buildLeaderboard: el net de Don Jorge es +10 (82), no +12 (84)', () => {
-    const lb = buildLeaderboard({
+    const lb = buildLeaderboard({ tablaStableford: TABLA_STABLEFORD_OFICIAL,
       jugadores: [jugador('dj', DON_JORGE_SCORES, 25)],
       holes: 18,
       parMap: PAR,
@@ -104,8 +105,8 @@ describe('stroke index corrupto → normalización del net (bug Don Jorge)', () 
       holes: 18, parMap: PAR, courseHcpMap: { dj: 25 },
       modoJuego: 'neto' as const, formatoJuego: 'stroke_play' as const,
     }
-    const conCorrupto = buildLeaderboard({ ...base, siMap: SI_CORRUPTO })
-    const conLimpio = buildLeaderboard({ ...base, siMap: limpio })
+    const conCorrupto = buildLeaderboard({ tablaStableford: TABLA_STABLEFORD_OFICIAL, ...base, siMap: SI_CORRUPTO })
+    const conLimpio = buildLeaderboard({ tablaStableford: TABLA_STABLEFORD_OFICIAL, ...base, siMap: limpio })
     expect(conCorrupto[0].vsParNeto).toBe(conLimpio[0].vsParNeto)
     expect(conCorrupto[0].vsParNeto).toBe(10)
   })

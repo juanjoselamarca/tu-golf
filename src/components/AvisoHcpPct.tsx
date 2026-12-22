@@ -1,5 +1,5 @@
 /**
- * Aviso del handicap de juego del torneo ("Handicap al 85 %") en la cabecera
+ * Aviso del handicap de juego del torneo ("Hándicap al 85 %") en la cabecera
  * del board público. Es una regla del torneo: se avisa una vez, no por jugador.
  * Sin etiqueta (torneo al 100 %) no pinta nada.
  *

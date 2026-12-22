@@ -10,8 +10,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { getCourseDisplayName } from '@/golf/courses/data'
 import { formatearIndice } from '@/golf/handicap-index-range'
+import { fechaEnPalabras } from '@/lib/fecha-chile'
 import { resolveLegacyPlayerName } from '@/golf/leaderboard/board-rules'
 import { INSCRITO_APROBADO_STATUS } from '@/golf/tournament-status'
+import { horaDeSalidaEnChile } from '@/lib/fecha-chile'
 
 export interface TorneoHojaSalida {
   name: string
@@ -27,8 +29,8 @@ export interface GrupoHojaSalida {
   players: Array<{ name: string; handicap: number | null }>
 }
 
-/** Traduce el valor crudo de tournaments.tees a etiqueta legible. */
-function displayTees(tees: string): string {
+/** Traduce el valor crudo de tournaments.tees a etiqueta legible. Fuente única: hoja de salida y «Editar torneo». */
+export function displayTees(tees: string): string {
   const LABELS: Record<string, string> = {
     per_player: 'por jugador',
     per_category: 'por categoría',
@@ -49,9 +51,7 @@ export function lineaCanchaHojaSalida(t: TorneoHojaSalida): string {
 
 /** Fecha del torneo en español de Chile; `conAnio` para la impresión y el texto compartido. */
 export function fechaHojaSalida(dateStart: string, conAnio: boolean): string {
-  return new Date(dateStart + 'T12:00:00').toLocaleDateString('es-CL', {
-    weekday: 'long', day: 'numeric', month: 'long', ...(conAnio ? { year: 'numeric' } : {}),
-  })
+  return fechaEnPalabras(dateStart, conAnio) ?? dateStart
 }
 
 /**
@@ -73,7 +73,7 @@ export function textoHojaSalida(t: TorneoHojaSalida, groups: GrupoHojaSalida[], 
   lines.push('')
 
   for (const g of groups) {
-    const time = g.tee_time ? new Date(g.tee_time).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' }) : ''
+    const time = horaDeSalidaEnChile(g.tee_time) ?? ''
     lines.push(`${time ? time + '  ' : ''}${g.name}`)
     for (const p of g.players) {
       lines.push(`  ${p.name}${p.handicap != null ? ` (${handicapHojaSalida(p.handicap)})` : ''}`)
@@ -141,7 +141,9 @@ export async function cargarHojaSalida(
     .from('tournament_groups')
     .select(`name, tee_time, tournament_group_players(player_id, players(${COLUMNAS_JUGADOR}))`)
     .eq('tournament_id', row.id)
+    // El orden del panel (orden-de-grupos.ts): `sort_order` puede repetirse, el id desempata.
     .order('sort_order')
+    .order('id')
   if (errG) throw errG
 
   if (tGroups && tGroups.length > 0) {

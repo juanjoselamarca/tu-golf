@@ -68,25 +68,6 @@ export interface SimulatedTeamResult {
 
 // ── Match Play ─────────────────────────────────────────────────────────
 
-export interface MatchPlayMatch {
-  match_id: string
-  round_label: string // 'Cuartos', 'Semifinal', 'Final', 'Group A', etc.
-  player_a: { name: string; handicap_index: number }
-  player_b: { name: string; handicap_index: number }
-  // Resultado en notación match-play: "3&2" (ganó por 3 hoyos cuando quedaban 2)
-  // o "AS" (all square) o "1up" (ganó en el 18) etc.
-  result: string
-  winner: 'a' | 'b' | 'tie'
-}
-
-export interface SimulatedMatchPlayBracketResult {
-  kind: 'match_play_bracket'
-  bracket_mode: 'single_elimination' | 'round_robin'
-  matches: MatchPlayMatch[]
-  format: 'match_play'
-  hole_count: number
-}
-
 export interface MatchPlayHoleStatus {
   hole: number
   // 'a_up_1', 'a_up_2', 'all_square', 'b_up_1', etc. + 'dormie' al final si aplica
@@ -114,7 +95,6 @@ export type AnySimulationResult =
   | SimulatedIndividualResult
   | SimulatedStablefordResult
   | SimulatedTeamResult
-  | SimulatedMatchPlayBracketResult
   | SimulatedMatchPlay1v1Result
 
 // ── Helpers ────────────────────────────────────────────────────────────

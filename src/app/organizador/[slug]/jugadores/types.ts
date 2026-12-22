@@ -26,8 +26,12 @@ export interface Tournament {
   course_id: string
   status: string
   format?: string
+  /** Foto del torneo (lo trae el `*` del panel): la lámina del encabezado. */
+  cover_image_url?: string | null
   /** Formato real de juego si difiere de `format` (lo resuelve `resolveFormatoJuego`). */
   formato_juego?: string | null
+  /** 'neto' | 'gross' (lo trae el `*` del panel; `modoDeJuego` lo resuelve). */
+  modo_juego: string | null
   /** Cupo máximo de inscritos. null = sin tope. Editable por el organizador. */
   max_players?: number | null
   team_config?: TeamConfig | null
@@ -40,6 +44,20 @@ export interface Tournament {
   rounds?: Array<{ tee_assignment_mode?: string }>
   /** 'whs': lo inscrito es el índice; 'raw' (torneos viejos): un hándicap ya convertido. */
   hcp_calc_mode?: string | null
+  /**
+   * Porcentaje del hándicap de juego (lo trae el `*` del panel; `hcpPctDelTorneo` lo resuelve). Obligatorio: el HCP
+   * de juego del match (`useHcpDeJuegoDelMatch`) no puede caer al 100 % porque un caller no lo pasó.
+   */
+  hcp_pct: number | null
+  /** El organizador (lo trae el `*` del panel): puede ser el anotador de un grupo. */
+  organizer_id?: string
+  /** Hoyo de salida, 1 o 10 (lo trae el `*` del panel): por ahora solo se inicia por el 1. */
+  hoyo_inicio: number | null
+  /**
+   * «Primera salida» elegida al crear («HH:MM»; lo trae el `*` del panel). Ausente si la base todavía no tiene la columna
+   * (migración 20261218120000): el panel parte de `HORA_DE_INICIO_POR_DEFECTO`.
+   */
+  first_tee_time?: string | null
 }
 
 /**
@@ -53,6 +71,8 @@ export interface Category {
   name: string
   handicap_min: number | null
   handicap_max: number | null
+  default_tee_color?: string | null
+  gender?: string | null
 }
 
 export interface Player {
@@ -62,8 +82,15 @@ export interface Player {
   player_name?: string | null
   handicap_at_registration: number | null
   status: string
+  /** Categoría del inscrito; en una copa es su lado (Junior/Senior). null = sin categoría. */
+  category_id?: string | null
   profiles: { name: string; indice: number | null } | null
-  categories: { name: string } | null
+  /** `default_tee_color` y `gender` resuelven su tee como el motor (`resolvePlayerTee`). */
+  categories: { name: string; default_tee_color?: string | null; gender?: string | null } | null
+  /** Tee elegido a mano (null = hereda el de su categoría o el del torneo). */
+  tee_id?: string | null
+  /** `players.genero` ('M'|'F'), congelado al inscribirse. */
+  genero?: string | null
 }
 
 export interface TournamentGroup {
@@ -72,6 +99,10 @@ export interface TournamentGroup {
   tee_time: string | null
   sort_order: number
   ronda_libre_id: string | null
+  /** Hándicap del grupo escrito por el comité (`tournament_groups.handicap_comite`): el motivo para no iniciar lo valida. */
+  handicap_comite?: number | null
+  /** Quién anota la tarjeta del grupo (`tournament_groups.anotador_user_id`): el motivo para no iniciar lo valida. */
+  anotador_user_id?: string | null
   /** `jugador_ronda_id`: su fila en la tarjeta del grupo, si el grupo ya se armó al iniciar. */
   players: Array<{ id: string; player_id: string; playerName: string; jugador_ronda_id?: string | null }>
 }

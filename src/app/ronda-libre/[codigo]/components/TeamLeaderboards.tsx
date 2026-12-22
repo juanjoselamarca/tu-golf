@@ -2,6 +2,7 @@
 // casi-duplicados del monolito en un componente con switch por formato. Verbatim
 // en la construcción de cada formato.
 import TeamLeaderboard from '@/components/TeamLeaderboard'
+import { GwiScramble } from './GwiScramble'
 import Scorecard from '@/components/Scorecard'
 import {
   calcularBestBall, ordenarEquiposBestBall,
@@ -10,11 +11,14 @@ import {
   teePlayerEnHoyo, hoyosDelMotor,
 } from '@/golf/formats'
 import { hoyosDeLaRonda } from '@/golf/core/hoyos-jugados'
+import { conNetoEnVivo } from '@/golf/leaderboard/neto-en-vivo'
+import { nombreDelModo } from '@/golf/core/rules'
 import type { BestBallPlayer, ScrambleTeam, FoursomeTeam } from '@/golf/formats'
 import type { RondaLibre } from '@/types/ronda'
 import type { Equipo } from '@/app/ronda-libre/[codigo]/types'
 import type { HcpAMostrar } from '@/lib/data/ronda-libre-live-api'
-import { esFormatoPersonalizado } from '@/golf/formats/personalizado'
+import { esJuegoConPlata } from '@/golf/formats/juegos-con-plata'
+import { equiposSinHandicapDeClub, faltaHandicapDeClub, integrantesQueSeMuestran } from '@/golf/ronda-libre/equipos-de-club'
 
 export interface TeamLeaderboardsProps {
   ronda: RondaLibre
@@ -25,15 +29,22 @@ export interface TeamLeaderboardsProps {
   /** HCP a mostrar en el scorecard expandido (`crearHcpAMostrar`): `null` = sin etiqueta (#511). */
   hcpAMostrar: HcpAMostrar
   fechaDisplay: string
-  /** Expand de tarjeta de equipo (fix 126) — solo best_ball. */
+  /** Expand de tarjeta de equipo (fix 126): best ball, scramble y foursome. */
   expandedTeam: string | null
   onToggleTeam: (teamId: string) => void
+  /** Ronda en juego: muestra el % de ganar del scramble (al terminar, el ganador lo dice el cuadro de arriba). */
+  enVivo?: boolean
+  /**
+   * Copa de 9 en juego (`netoEnVivoDeLaTarjeta`): el neto de cada equipo resta su HCP completo desde el primer hoyo
+   * (`conNetoEnVivo`), el mismo de la tabla del torneo. Sin él, el neto de siempre (strokes por SI).
+   */
+  netoEnVivoConHcpCompleto?: boolean
 }
 
-export function TeamLeaderboards({ ronda, equipos, parMap, siMap, courseHcpMap, hcpAMostrar, fechaDisplay, expandedTeam, onToggleTeam }: TeamLeaderboardsProps) {
+export function TeamLeaderboards({ ronda, equipos, parMap, siMap, courseHcpMap, hcpAMostrar, fechaDisplay, expandedTeam, onToggleTeam, enVivo = false, netoEnVivoConHcpCompleto = false }: TeamLeaderboardsProps) {
   // Timba libre: sin ranking genérico (spec, "Para el PR C").
   // Timba libre: la página muestra `TimbaEnVivo` (puntos de GET /juego); esta tabla por golpes daría un ganador falso.
-  if (esFormatoPersonalizado(ronda.formato_juego)) return null
+  if (esJuegoConPlata(ronda.formato_juego)) return null
   if (equipos.length === 0 || Object.keys(parMap).length === 0) return null
 
   // Orden de juego: un 9h que parte en el 10 son los hoyos 10-18 (antes 1-9 → 0 jugados).
@@ -42,7 +53,7 @@ export function TeamLeaderboards({ ronda, equipos, parMap, siMap, courseHcpMap, 
 
   // Fix 126: al expandir un equipo en best ball se muestran las tarjetas
   // (Scorecard estándar) de cada miembro — igual que al tocar un jugador individual.
-  const modoSuffix = ronda.modo_juego === 'neto' ? 'Neto' : 'Gross'
+  const modoSuffix = nombreDelModo(ronda.modo_juego)
   const renderTeamDetail = (teamId: string) => {
     const eq = equipos.find(e => e.id === teamId)
     if (!eq) return null
@@ -70,10 +81,23 @@ export function TeamLeaderboards({ ronda, equipos, parMap, siMap, courseHcpMap, 
     )
   }
 
-  const nombresDe = (teamId: string) =>
-    equipos.find(e => e.id === teamId)?.jugadorIds
-      .map(jid => ronda.ronda_libre_jugadores.find(j => j.id === jid)?.nombre || '')
-      .filter(Boolean) || []
+  // El HCP que se MUESTRA es el guardado del equipo; sin HCP (o sin el dato en esta vista) no hay etiqueta.
+  // El motor juega un HCP ausente como 0 (`calcularScramble`), pero ese 0 no es un HCP (ensayo 24-nov: «HCP 0» falso).
+  const hcpGuardadoDe = (teamId: string): number | undefined => equipos.find(e => e.id === teamId)?.handicap_equipo ?? undefined
+  // Equipo de club en neto sin su hándicap (se pone en la ronda): «Sin HCP · gross» en la fila.
+  const sinHandicapDe = (teamId: string): boolean => {
+    const equipo = equipos.find(e => e.id === teamId)
+    return !!equipo && faltaHandicapDeClub(equipo, ronda.modo_juego)
+  }
+
+  const nombresDe = (teamId: string): string[] => {
+    const equipo = equipos.find(e => e.id === teamId)
+    if (!equipo) return []
+    return integrantesQueSeMuestran(
+      equipo,
+      equipo.jugadorIds.map(jid => ronda.ronda_libre_jugadores.find(j => j.id === jid)?.nombre || '').filter(Boolean),
+    )
+  }
 
   if (ronda.formato_juego === 'best_ball') {
     const teams = equipos.map(eq => ({
@@ -130,9 +154,46 @@ export function TeamLeaderboards({ ronda, equipos, parMap, siMap, courseHcpMap, 
       teamHandicap: eq.handicap_equipo,
       teamHandicapJuego: eq.handicap_equipo_juego,
     }))
-    const results = teams.map(t => calcularScramble(t, holeData, parTotal))
+    // El resultado del motor (neto por SI) queda aparte: el % de ganar suma él mismo los golpes que faltan recibir, y
+    // con el neto en vivo de la copa (que ya los restó todos) los contaría dos veces (revisión Fable #1028).
+    const motor = teams.map(t => calcularScramble(t, holeData, parTotal))
+    const results = motor.map(r => netoEnVivoConHcpCompleto ? conNetoEnVivo(r) : r)
     const sorted = ordenarEquiposScramble(results, ronda.formato_juego, ronda.modo_juego)
+    const motorPorEquipo = new Map(motor.map(r => [r.teamId, r]))
+
+    // Tarjeta del equipo al tocar su fila: hoyo a hoyo con el par, en GROSS (los golpes que anotó el equipo). El neto
+    // del equipo lo da la tabla; la tarjeta no reparte golpes de HCP por hoyo para no mostrar un segundo neto.
+    const renderScrambleDetail = (teamId: string) => {
+      const eq = equipos.find(e => e.id === teamId)
+      if (!eq) return null
+      return (
+        <div style={{ background: 'var(--bg)', padding: '4px 0 8px' }}>
+          <Scorecard
+            holes={holeData}
+            scores={eq.scores}
+            courseHandicap={0}
+            displayHandicap={null}
+            modo="gross"
+            formato="scramble"
+            playerName={eq.nombre}
+            sinInicial
+            courseName={ronda.course_name}
+            date={fechaDisplay}
+            formatLabel="Scramble · golpes del equipo"
+          />
+        </div>
+      )
+    }
+    // % de ganar, debajo de la tabla (2 equipos, en juego, con par de cancha; gross o neto). En neto lleva los golpes de HCP que a cada
+    // equipo le quedan por recibir en los hoyos que no juega: el motor los reparte por índice de dificultad.
+    const neto = ronda.modo_juego === 'neto'
+    // Mientras a un equipo de club le falte el hándicap, el % se oculta entero: con su neto = gross, el número le daría
+    // al otro equipo una ventaja que no existe (docs/claude/gwi-scramble.md).
+    const conGwi = enVivo && sorted.length === 2 && Object.keys(parMap).length > 0
+      && (ronda.modo_juego === 'gross' || neto)
+      && equiposSinHandicapDeClub(equipos, ronda.modo_juego).length === 0
     return (
+      <>
       <TeamLeaderboard
         teams={sorted.map(r => ({
           teamId: r.teamId,
@@ -144,13 +205,35 @@ export function TeamLeaderboards({ ronda, equipos, parMap, siMap, courseHcpMap, 
           overUnderNeto: r.overUnderNeto,
           holesPlayed: r.holesPlayed,
           jugadores: nombresDe(r.teamId),
-          teamHandicap: r.teamHandicap,
+          teamHandicap: hcpGuardadoDe(r.teamId),
+          sinHandicap: sinHandicapDe(r.teamId),
         }))}
         modoJuego={ronda.modo_juego}
         formatoJuego={ronda.formato_juego}
         totalHoles={ronda.holes}
         formato="scramble"
+        expandedTeamId={expandedTeam}
+        onToggleTeam={onToggleTeam}
+        renderTeamDetail={renderScrambleDetail}
       />
+      {conGwi && (
+        <GwiScramble
+          totalHoyos={holeData.length}
+          equipos={sorted.map(enTabla => motorPorEquipo.get(enTabla.teamId) ?? enTabla).map(r => ({
+            nombre: r.teamNombre,
+            diff: neto ? r.overUnderNeto : r.overUnderGross,
+            holesPlayed: r.holesPlayed,
+            // La mezcla de pares de lo jugado y de lo que falta: con salidas separadas, a uno le pueden quedar los par 5.
+            paresJugados: r.holes.filter(h => h.gross != null).map(h => h.par),
+            paresRestantes: r.holes.filter(h => h.gross == null).map(h => h.par),
+            ...(neto ? {
+              golpesHcpTotal: r.holes.reduce((s, h) => s + h.strokesRecibidos, 0),
+              golpesHcpRestantes: r.holes.reduce((s, h) => s + (h.gross == null ? h.strokesRecibidos : 0), 0),
+            } : {}),
+          }))}
+        />
+      )}
+      </>
     )
   }
 
@@ -167,7 +250,7 @@ export function TeamLeaderboards({ ronda, equipos, parMap, siMap, courseHcpMap, 
         teamHandicapJuego: eq.handicap_equipo_juego,
       }
     })
-    const results = teams.map(t => calcularFoursome(t, holeData, parTotal))
+    const results = teams.map(t => calcularFoursome(t, holeData, parTotal)).map(r => netoEnVivoConHcpCompleto ? conNetoEnVivo(r) : r)
     const sorted = ordenarEquiposFoursome(results, ronda.formato_juego, ronda.modo_juego)
 
     // Expandable detail: scorecard with A/B tee-off indicators per hole.
@@ -241,7 +324,7 @@ export function TeamLeaderboards({ ronda, equipos, parMap, siMap, courseHcpMap, 
           overUnderNeto: r.overUnderNeto,
           holesPlayed: r.holesPlayed,
           jugadores: [r.nombreA, r.nombreB],
-          teamHandicap: r.teamHandicap,
+          teamHandicap: hcpGuardadoDe(r.teamId),
         }))}
         modoJuego={ronda.modo_juego}
         formatoJuego={ronda.formato_juego}

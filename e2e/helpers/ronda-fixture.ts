@@ -5,7 +5,7 @@ import { createClient } from '@supabase/supabase-js'
  *
  * - `createRondaFixture()` crea una ronda real en Supabase usando admin client
  *   (bypassa RLS — más rápido que ir vía API route + auth).
- * - `cleanupRondaFixture(id)` borra todo rastro: scores, jugadores, ronda.
+ * - `cleanupRondaFixture(id)` borra la ronda; jugadores y tablas hijas se van en cascada (no borrar jugadores primero: SKINS_CONGELADO).
  * - Cada fixture tiene metadatos `e2e: true` y fecha actual para identificación.
  *
  * Safety:
@@ -51,6 +51,10 @@ export interface CreateRondaOptions {
   creadorName?: string
   /** Tarjeta del creador, ej {"1":4,"2":5}. Default sin hoyos jugados. */
   scores?: Record<string, number>
+  /** Ronda en modo admin (la anota el creador desde `/score-grupo`). Default false. */
+  adminMode?: boolean
+  /** Invitados (sin cuenta) que juegan además del creador. */
+  invitados?: string[]
 }
 
 /** Genera un course_snapshot mínimo viable desde course_holes + course_tees. */
@@ -121,7 +125,8 @@ export async function createRondaFixture(opts: CreateRondaOptions): Promise<Rond
       hoyo_inicio: 1,
       formato_juego,
       modo_juego,
-      admin_mode: false,
+      admin_mode: opts.adminMode ?? false,
+      ...(opts.adminMode ? { admin_user_id: opts.creadorUserId } : {}),
       estado: 'en_curso',
       creador_id: opts.creadorUserId,
       course_snapshot,
@@ -152,17 +157,29 @@ export async function createRondaFixture(opts: CreateRondaOptions): Promise<Rond
     throw new Error(`insert jugador falló: ${jugErr.message}`)
   }
 
+  for (const nombre of opts.invitados ?? []) {
+    const { error } = await admin.from('ronda_libre_jugadores').insert({
+      ronda_id: ronda.id, user_id: null, nombre, handicap: null, tees: 'blanco', scores: {}, is_guest: true,
+    })
+    if (error) {
+      await cleanupRondaFixture(ronda.id)
+      throw new Error(`insert invitado falló: ${error.message}`)
+    }
+  }
+
   return ronda as RondaFixture
 }
 
 export async function cleanupRondaFixture(id: string): Promise<void> {
   const admin = adminClient()
-  // Orden importa — borrar children antes que parent (FK constraints). Un delete que falla en silencio deja la
-  // ronda de prueba en la base, así que cada uno lanza con su error (`sinError`). Los golpes de una ronda libre
-  // viven en `ronda_libre_jugadores.scores` (JSON por hoyo); `hole_scores` es de torneos (clave `round_id`) y el
-  // delete por `ronda_libre_id` que había acá fallaba en silencio desde siempre.
-  await sinError(`cleanup jugadores de ${id}`, admin.from('ronda_libre_jugadores').delete().eq('ronda_id', id))
+  // Se borra la RONDA y los jugadores se van en cascada (FK ronda_libre_jugadores.ronda_id ON DELETE CASCADE).
+  // Borrar primero los jugadores lo rechaza la base en un Skins con golpes (SKINS_CONGELADO: desde el primer golpe no
+  // se saca a un jugador); la cascada sí pasa. Un delete que falla en silencio deja la ronda de prueba en la base,
+  // así que lanza con su error (`sinError`) y se confirma que no quedó ningún jugador. Los golpes de una ronda libre
+  // viven en `ronda_libre_jugadores.scores` (JSON por hoyo); `hole_scores` es de torneos.
   await sinError(`cleanup ronda ${id}`, admin.from('rondas_libres').delete().eq('id', id))
+  const quedan = await sinError(`jugadores de ${id} tras el cleanup`, admin.from('ronda_libre_jugadores').select('id').eq('ronda_id', id))
+  if ((quedan ?? []).length > 0) throw new Error(`cleanup ronda ${id}: quedaron ${quedan?.length} jugadores`)
 }
 
 /**

@@ -6,13 +6,13 @@ import Link from 'next/link'
 // era redundante y bloqueaba el render server-side — se eliminó.
 export function CoachShell({ children }: { children: React.ReactNode }) {
   return (
-    <div style={{ background: 'var(--bg)', minHeight: '100vh' }}>
-      <header data-theme="dark" style={{
-        background: 'rgba(14,28,47,0.97)',
+    <div className="flex flex-col grow shrink-0 [&>*]:w-full" style={{ background: 'var(--bg)' }}>
+      <header style={{
+        background: 'var(--bg)',
         borderBottom: '1px solid rgba(196,153,42,0.15)',
         padding: '14px 20px',
         display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-        position: 'sticky', top: 0, zIndex: 40,
+        position: 'sticky', top: 'var(--navbar-height)', zIndex: 40,
       }}>
         <span style={{ fontFamily: 'var(--font-playfair)', fontSize: '18px', color: 'var(--brand-on-bg)', fontWeight: 700 }}>
           tAIger+

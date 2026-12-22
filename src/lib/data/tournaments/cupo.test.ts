@@ -1,11 +1,14 @@
 import { describe, it, expect, vi } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { updateMaxPlayers } from './cupo'
+import { CUPO_MAXIMO, MENSAJE_CUPO_INVALIDO } from '@/lib/torneo/cupo-maximo'
 
 function makeMock(opts: {
   approvedCount?: number
   currentMax?: number | null
   updateError?: { message: string } | null
+  /** La cuenta de inscritos falla (la base no contestó). */
+  countError?: { message: string } | null
 }): { client: SupabaseClient; updated: (number | null)[] } {
   const updated: (number | null)[] = []
   const client = {
@@ -30,8 +33,9 @@ function makeMock(opts: {
           select: () => ({
             eq: () => ({
               eq: () => {
-                const obj: Record<string, unknown> = { count: cnt, error: null }
-                obj.then = (resolve: (v: unknown) => unknown) => resolve({ count: cnt, error: null })
+                const cuenta = opts.countError ? { count: null, error: opts.countError } : { count: cnt, error: null }
+                const obj: Record<string, unknown> = { ...cuenta }
+                obj.then = (resolve: (v: unknown) => unknown) => resolve(cuenta)
                 return obj
               },
             }),
@@ -96,10 +100,36 @@ describe('updateMaxPlayers — ampliar cupo', () => {
     expect((await updateMaxPlayers(client, 't1', 3.5)).ok).toBe(false)
   })
 
+  it('rechaza un cupo sobre CUPO_MAXIMO sin tocar la base (antes: 500 por overflow del integer)', async () => {
+    const { client, updated } = makeMock({ approvedCount: 0 })
+    const res = await updateMaxPlayers(client, 't1', 3_000_000_000)
+    expect(res).toMatchObject({ ok: false, reason: 'invalid_value', message: MENSAJE_CUPO_INVALIDO })
+    expect((await updateMaxPlayers(client, 't1', CUPO_MAXIMO + 1)).ok).toBe(false)
+    expect(updated).toEqual([])
+    expect((await updateMaxPlayers(client, 't1', CUPO_MAXIMO)).ok).toBe(true)
+  })
+
   it('propaga error de update → unknown', async () => {
     const { client } = makeMock({ approvedCount: 0, updateError: { message: 'rls denied' } })
     const res = await updateMaxPlayers(client, 't1', 40)
     expect(res.ok).toBe(false)
-    if (!res.ok) expect(res.reason).toBe('unknown')
+    if (!res.ok) {
+      expect(res.reason).toBe('unknown')
+      // El texto interno de la base no llega al organizador.
+      expect(res.message).not.toContain('rls denied')
+    }
+  })
+
+  // «No pude contar» no es «0 inscritos»: con la cuenta fallida, la guardia de below_current se apagaba y el
+  // organizador podía dejar el cupo bajo los ya inscritos (torneo sobre-cupo).
+  it('si no puede contar los inscritos, no toca el cupo → unknown', async () => {
+    const { client, updated } = makeMock({ approvedCount: 24, countError: { message: 'statement timeout' } })
+    const res = await updateMaxPlayers(client, 't1', 10)
+    expect(res.ok).toBe(false)
+    if (!res.ok) {
+      expect(res.reason).toBe('unknown')
+      expect(res.message).not.toContain('statement timeout')
+    }
+    expect(updated).toEqual([])
   })
 })

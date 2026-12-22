@@ -32,7 +32,7 @@ export function TeesSection({ config, applyChange }: TeesSectionProps) {
     <section style={cardStyle}>
       <h2 style={titleStyle}>Tees</h2>
       <p style={helperStyle}>
-        Asignación de tee de salida. Aplica a todas las rondas del torneo.
+        Desde qué tee sale cada jugador. Aplica a todas las rondas.
       </p>
 
       {mixed && (
@@ -51,9 +51,9 @@ export function TeesSection({ config, applyChange }: TeesSectionProps) {
             onChange={() => setMode('per_player')}
           />
           <div style={radioTextStyle}>
-            <span style={radioTitleStyle}>Por jugador</span>
+            <span style={radioTitleStyle}>Según cada jugador</span>
             <span style={radioDescStyle}>
-              Cada jugador elige su tee según handicap/género. Más preciso para slope/CR.
+              Sale del tee de su categoría, o del que le asignes al inscribirlo.
             </span>
           </div>
         </label>
@@ -67,9 +67,9 @@ export function TeesSection({ config, applyChange }: TeesSectionProps) {
             onChange={() => setMode('per_category')}
           />
           <div style={radioTextStyle}>
-            <span style={radioTitleStyle}>Por categoría</span>
+            <span style={radioTitleStyle}>Uno por categoría</span>
             <span style={radioDescStyle}>
-              Todos los jugadores de la misma categoría salen del mismo tee.
+              Todos los de una categoría salen del mismo tee.
             </span>
           </div>
         </label>
@@ -83,11 +83,10 @@ export function TeesSection({ config, applyChange }: TeesSectionProps) {
             onChange={() => setMode('manual')}
           />
           <div style={radioTextStyle}>
-            <span style={radioTitleStyle}>El admin asigna jugador por jugador</span>
+            <span style={radioTitleStyle}>Tú eliges, jugador por jugador</span>
             <span style={radioDescStyle}>
-              Para casos especiales (senior que juega tee de varón, junior de tees
-              adelantadas, etc.). Configuras el tee de cada jugador desde el panel
-              de jugadores.
+              Para casos especiales, como un senior en el tee de varones. Se puede
+              cambiar incluso con el torneo en juego.
             </span>
           </div>
         </label>
@@ -124,9 +123,9 @@ const warnStyle: React.CSSProperties = {
   margin: 0,
   padding: '8px 10px',
   borderRadius: 8,
-  background: 'rgba(196, 153, 42, 0.14)',
-  border: '1px solid rgba(196, 153, 42, 0.4)',
-  fontSize: 12,
+  background: 'var(--gold-soft)',
+  border: '1px solid var(--brand-on-bg)',
+  fontSize: 13,
   color: 'var(--text-primary)',
 }
 
@@ -142,11 +141,11 @@ function radioRowStyle(active: boolean): React.CSSProperties {
     alignItems: 'flex-start',
     gap: 10,
     padding: 12,
-    borderRadius: 10,
-    border: active
-      ? '1px solid var(--brand-gold)'
-      : '1px solid var(--border)',
-    background: active ? 'rgba(196, 153, 42, 0.08)' : 'var(--input-bg)',
+    borderRadius: 12,
+    // Elegida: filete de oro legible sobre el velo canónico (como los chips de «Cómo juegan»);
+    // el oro enmarca, no rellena (DESIGN.md P7).
+    border: active ? '1.5px solid var(--brand-on-bg)' : '1px solid var(--border-md)',
+    background: active ? 'var(--gold-soft)' : 'transparent',
     cursor: 'pointer',
   }
 }
@@ -164,6 +163,6 @@ const radioTitleStyle: React.CSSProperties = {
 }
 
 const radioDescStyle: React.CSSProperties = {
-  fontSize: 12,
+  fontSize: 13,
   color: 'var(--text-secondary)',
 }

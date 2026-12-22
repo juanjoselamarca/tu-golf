@@ -16,8 +16,8 @@ import type { HcpConSesion } from '@/lib/data/ronda-libre-live-api'
 // con cuenta (se despeja su índice) se muestra SÓLO a visores con sesión. La ruta
 // pública cacheada (`/live`) no lee perfiles; ésta lo completa con el cliente de la
 // sesión (RLS: `profiles` legible por authenticated). Privada y no-store: nunca al
-// CDN. El cliente la pide UNA vez por carga (y si cambia la lista de jugadores),
-// sólo cuando algún jugador con cuenta no fijó índice en la tarjeta.
+// CDN. El cliente la pide UNA vez por carga (y si cambia la lista de jugadores); la vuelve a pedir con backoff si
+// falla o si viene con `escalaDelHcpSinLeer` (la columna HCP de una copa de 9 quedó a 18).
 
 export const dynamic = 'force-dynamic'
 
@@ -47,6 +47,9 @@ export async function GET(_req: Request, props: { params: Promise<{ codigo: stri
       handicapPorJugador: Object.fromEntries(res.ronda.ronda_libre_jugadores.map(j => [j.id, j.handicap ?? null])),
       handicapPorEquipo: Object.fromEntries(res.equipos.map(e => [e.id, e.handicap_equipo ?? null])),
       handicapJuegoPorEquipo: Object.fromEntries(res.equipos.map(e => [e.id, e.handicap_equipo_juego ?? null])),
+      // La escala del HCP visible no se pudo leer (falla permanente): los datos sirven para el neto, pero el cliente
+      // tiene que saber que la columna HCP quedó a 18 para releer (Fable #1031, 3ª vuelta).
+      escalaDelHcpSinLeer: res.escalaDelHcpSinLeer === true,
     }, res.ronda, sesion.claims.sub)
     return NextResponse.json(visibles, { headers: PRIVADO })
   } catch (err) {

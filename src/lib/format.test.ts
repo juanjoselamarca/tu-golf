@@ -5,11 +5,22 @@
  * Cobertura previa: 0%.
  */
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest'
-import { formatDate, parseInputDate, formatRelativeTime, fechaDeCalendario } from './format'
+import { formatDate, parseInputDate, formatRelativeTime, fechaDeCalendario, haceCuanto, frescuraVisible } from './format'
 
 describe('formatDate', () => {
   // Fecha fija para tests: 15 de marzo de 2026
   const FECHA = new Date(2026, 2, 15)
+
+  it('dia-mes y dia-semana: sin año, para la cabecera de un evento', () => {
+    expect(formatDate('2026-12-10', 'dia-mes')).toBe('10 dic')
+    expect(formatDate('2026-12-10', 'dia-semana')).toBe('jueves 10 dic')
+  })
+
+  it('semana-dia, mes y mes-anio: filas y cabeceras de la lista de rondas', () => {
+    expect(formatDate('2026-12-06', 'semana-dia')).toBe('domingo 6')
+    expect(formatDate('2026-12-06', 'mes')).toBe('diciembre')
+    expect(formatDate('2025-01-31', 'mes-anio')).toBe('enero 2025')
+  })
 
   it('formato short: "15 mar 2026"', () => {
     expect(formatDate(FECHA)).toBe('15 mar 2026')
@@ -154,5 +165,30 @@ describe('formatRelativeTime', () => {
 
   it('fecha inválida → string vacío', () => {
     expect(formatRelativeTime('not-a-date')).toBe('')
+  })
+})
+
+describe('haceCuanto', () => {
+  const T = new Date(2026, 11, 10, 10, 42, 0).getTime()
+  it('segundos, minutos y, pasada la hora, la hora', () => {
+    expect(haceCuanto(T, T + 8_000)).toBe('hace 8 s')
+    expect(haceCuanto(T, T + 3 * 60_000 + 5_000)).toBe('hace 3 min')
+    expect(haceCuanto(T, T + 2 * 3_600_000)).toBe('a las 10:42')
+  })
+  it('un instante futuro no da negativo', () => {
+    expect(haceCuanto(T + 5_000, T)).toBe('hace 0 s')
+  })
+})
+
+describe('frescuraVisible', () => {
+  const T = new Date(2026, 11, 10, 10, 42, 0).getTime()
+  it('menos de un minuto: nada (no un «hace 0 s» que cambia cada segundo)', () => {
+    expect(frescuraVisible(T, T)).toBeNull()
+    expect(frescuraVisible(T, T + 59_999)).toBeNull()
+    expect(frescuraVisible(T + 5_000, T)).toBeNull()
+  })
+  it('desde el minuto: la antigüedad de siempre', () => {
+    expect(frescuraVisible(T, T + 60_000)).toBe('hace 1 min')
+    expect(frescuraVisible(T, T + 2 * 3_600_000)).toBe('a las 10:42')
   })
 })

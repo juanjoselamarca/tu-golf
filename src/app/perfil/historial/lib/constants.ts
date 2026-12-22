@@ -33,11 +33,6 @@ export const MONTHS = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio',
 export const THIS_YEAR = new Date().getFullYear()
 export const YEARS = Array.from({ length: 6 }, (_, i) => THIS_YEAR - i)
 
-export const TEE_COLORS: Record<string, string> = {
-  Blanco: '#ffffff', Amarillo: '#fbbf24', Azul: '#3b82f6', Rojo: '#ef4444',
-  Dorado: '#c4992a', Negro: '#111827', Verde: '#22c55e', Naranja: '#f97316',
-}
-
 export const inputBase: CSSProperties = {
   background:   'var(--input-bg)',
   border:       '1px solid var(--input-border)',

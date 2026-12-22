@@ -65,6 +65,7 @@ const PERMITIDOS: Array<{ archivo: string; fragmento: string; veces: number; por
   { archivo: 'app/organizador/[slug]/jugadores/components/InscribirPlayerForm.tsx', fragmento: 'value={guestHcp}', veces: 1, porque: 'texto tipeado del campo (string), no el número guardado: se precarga con textoCampoHandicap' },
   { archivo: 'app/torneo/[slug]/unirse/components/FormInvitado.tsx', fragmento: 'value={guestHandicap}', veces: 1, porque: 'texto tipeado del campo (string), no el número guardado: se precarga con textoCampoHandicap' },
   { archivo: 'app/perfil/components/AccountSection.tsx', fragmento: 'value={edit.editIndice}', veces: 1, porque: 'texto tipeado del campo (string), no el número guardado: se precarga con textoCampoHandicap' },
+  { archivo: 'app/ronda-libre/nueva/components/EquiposDeClub.tsx', fragmento: 'value={equipo.handicap}', veces: 1, porque: 'texto tipeado del campo (string): hándicap de club entero de 0 a 36, nunca un plus; arranca vacío (repetir no lo precarga)' },
   { archivo: 'app/register/page.tsx', fragmento: 'value={indice}', veces: 1, porque: 'texto tipeado del campo (string), no el número guardado: se precarga con textoCampoHandicap' },
   { archivo: 'app/dashboard/components/OnboardingWizard.tsx', fragmento: "value={noHandicap ? '' : handicap}", veces: 1, porque: 'texto tipeado del campo (string), no el número guardado: se precarga con textoCampoHandicap' },
   { archivo: 'app/organizador/nuevo/sections/CategoriasSection.tsx', fragmento: "value={cat.handicap_min ?? ''}", veces: 1, porque: 'BUG conocido, issue #775 (type=number: un plus se ve "-2")' },
@@ -96,6 +97,7 @@ const PERMITIDOS: Array<{ archivo: string; fragmento: string; veces: number; por
   { archivo: 'lib/data/coach-handicap.ts', fragmento: 'DISTINTO del índice (${indice})', veces: 2, porque: PROMPT },
   { archivo: 'lib/import/confirmar.ts', fragmento: '(índice: ${profile?.indice ?? ', veces: 1, porque: PROMPT },
   { archivo: 'lib/import-round.ts', fragmento: 'Indice de handicap negativo (${profile.indice})', veces: 1, porque: 'aviso interno (no UI) que nombra el valor crudo guardado' },
+  { archivo: 'golf/ronda-libre/validar-nueva-ronda.ts', fragmento: 'va de 0 a ${handicapDeClubMaximo(holes)}, sin decimales.`', veces: 1, porque: 'el tope del rango (entero 18 o 36, equipos-de-club.ts), no un hándicap guardado' },
 ]
 
 /** Reglas 1 y 4: receptor de cada `.toFixed(n)` / `.toString()` de la línea, con su método. */

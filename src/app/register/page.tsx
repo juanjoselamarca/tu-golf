@@ -5,13 +5,13 @@ import { leerCampoHandicap, PLACEHOLDER_CAMPO_HANDICAP } from '@/golf/handicap-i
 import { useAvisoIndiceAlEnviar } from '@/hooks/useAvisoIndiceAlEnviar'
 import { AvisoCampo } from '@/components/ui/AvisoCampo'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
 import { useSearchParams } from 'next/navigation'
 import { createClient } from '@/lib/supabase'
 import { useToast } from '@/hooks/useToast'
 import { useFormErrors } from '@/hooks/useFormErrors'
 import { Zap, Check, Mail, ArrowLeft, Loader2 } from '@/components/icons'
-import { sanitizeNext, DEFAULT_NEXT, loginUrl } from '@/lib/auth/login-url'
+import { sanitizeNext, DEFAULT_NEXT, loginUrl, navegarTrasEntrar } from '@/lib/auth/login-url'
+import { useAlVolverDesdeBfcache } from '@/hooks/useAlVolverDesdeBfcache'
 import { PASSWORD_MIN_LENGTH, PASSWORD_TOO_SHORT, translateRegisterError } from '@/lib/auth/register-errors'
 
 function GoogleIcon() {
@@ -26,7 +26,7 @@ function GoogleIcon() {
 }
 
 const theme = {
-  bg:         'var(--bg-surface)',
+  bg:         'var(--bg)',
   card:       'var(--bg-surface)',
   text:       'var(--text)',
   textMuted:  'var(--text-2)',
@@ -68,7 +68,6 @@ function FieldErr({ msg }: { msg: string | null }) {
 }
 
 function RegisterContent() {
-  const router = useRouter()
   const { showError } = useToast()
   const { fieldError, setFieldError, clearAll } = useFormErrors()
   const searchParams = useSearchParams()
@@ -83,6 +82,8 @@ function RegisterContent() {
   const [indice,   setIndice]   = useState('')
   const [showPwd,  setShowPwd]  = useState(false)
   const [loading,  setLoading]  = useState(false)
+  // Volver atrás tras entrar puede restaurar esta página desde el bfcache con el botón cargando.
+  useAlVolverDesdeBfcache(() => setLoading(false))
   const [pendingConfirmation, setPendingConfirmation] = useState(false)
   const [resending, setResending] = useState(false)
   const [resent, setResent] = useState(false)
@@ -125,8 +126,7 @@ function RegisterContent() {
         data: {
           name,
           // "+2" es un plus (−2) y "18,5" lleva coma: parseFloat("+2") daba 2.
-          // OJO: hoy este metadato NO llega a profiles.indice: el trigger handle_new_user no lo copia (#777).
-          // Se manda igual para que, al corregir el trigger, los registros nuevos ya lo traigan.
+          // handle_new_user lo copia a profiles.indice con public.indice_de_metadata (#777).
           indice: leerCampoHandicap(indice).valor,
         },
       },
@@ -144,7 +144,7 @@ function RegisterContent() {
     } else {
       // Add welcome flag for new users going to dashboard
       const dest = redirectTo === DEFAULT_NEXT ? `${DEFAULT_NEXT}?welcome=true` : redirectTo
-      router.push(dest)
+      navegarTrasEntrar(dest)
     }
   }
 

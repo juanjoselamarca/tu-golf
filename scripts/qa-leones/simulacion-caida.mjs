@@ -79,7 +79,6 @@ async function anotar(page, nombre, delta) {
   for (let i = 0; i < Math.abs(delta); i++) {
     await b.click()
     await page.waitForTimeout(120)
-    if (await card.getByText('Toca otra vez para cambiar el score').count()) { await b.click(); await page.waitForTimeout(120) }
   }
 }
 const hoyoEnPantalla = async page => Number(((await page.locator('body').innerText()).match(/HOYO\s*(\d+)/i) ?? [])[1])

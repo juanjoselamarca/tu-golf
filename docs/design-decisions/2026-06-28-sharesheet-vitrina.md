@@ -51,3 +51,7 @@ el formato `wa.me` (extraerlo a `golf/share`).
 - `ShareSheet.tsx` (esta decisión) + `ShareButton.tsx` (trigger) + `ShareToast.tsx` ("Copiado").
 - Reemplazar `src/components/ui/ShareSheet.tsx` (viejo) en la migración de superficies.
 - `design-review` con before/after tras implementar.
+
+## Reemplazada (10-dic-2026)
+
+La hoja ya no es siempre oscura: usa los tokens del tema (claro/oscuro). En claro salía oscura sobre una página clara y chocaba (Juanjo 10-dic). Se mantiene la jerarquía de botones y la tarjeta como héroe.

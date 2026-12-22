@@ -62,6 +62,10 @@ let rondaRevienta: { code: string; message: string } | null
 let formatoJuego: string | null
 /** `tournaments.modo_juego` del torneo del mock (sólo 'neto' reparte golpes). */
 let modoJuego: string | null
+/** `tournaments.hoyo_inicio` del torneo del mock (1 o 10). */
+let hoyoInicio: number | null
+/** El tope de `numero` con que se leyó `course_holes`. */
+let topeDelCatalogo: number | null
 
 function svc() {
   return {
@@ -108,6 +112,7 @@ function svc() {
                   data: {
                     id: TOURN,
                     hole_count: 18,
+                    hoyo_inicio: hoyoInicio,
                     formato_juego: formatoJuego,
                     format: null,
                     modo_juego: modoJuego,
@@ -126,8 +131,10 @@ function svc() {
         return {
           select: () => ({
             eq: () => ({
-              lte: () =>
-                Promise.resolve(hoyosRevienta ? { data: null, error: hoyosRevienta } : { data: catalogo, error: null }),
+              lte: (_col: string, tope: number) => {
+                topeDelCatalogo = tope
+                return Promise.resolve(hoyosRevienta ? { data: null, error: hoyosRevienta } : { data: catalogo, error: null })
+              },
             }),
           }),
         }
@@ -174,6 +181,8 @@ beforeEach(() => {
   rondaRevienta = null
   formatoJuego = null
   modoJuego = null
+  hoyoInicio = 1
+  topeDelCatalogo = null
   fetchRoundPlayConfig.mockResolvedValue({ roundNumber: 1, courseId: COURSE, holeCount: 18 })
   fetchLegacyHcpContext.mockResolvedValue({
     mode: null, // legacy: el course handicap es handicap_at_registration tal cual
@@ -380,5 +389,58 @@ describe('upsertScore · validación de las estadísticas del hoyo', () => {
     expect(upserted).not.toHaveProperty('putts')
     expect(upserted).not.toHaveProperty('fairway_hit')
     expect(upserted).not.toHaveProperty('gir')
+  })
+})
+
+describe('upsertScore · torneo de 9 hoyos que sale por el 10 (PR3 LB Open)', () => {
+  beforeEach(() => {
+    fetchRoundPlayConfig.mockResolvedValue({ roundNumber: 1, courseId: COURSE, holeCount: 9 })
+    handicapInscrito = 1
+    // Solo la bola compartida puede salir por el 10 (`hoyoDeSalidaEfectivo`): el Padre-Hijo es un scramble.
+    formatoJuego = 'scramble'
+  })
+
+  it('acepta los hoyos 10-18 y reparte el golpe en el SI más difícil de ESOS nueve (el 10)', async () => {
+    hoyoInicio = 10
+    const res10 = await upsertScore(svc() as never, USER, { ...golpeConMentira, hole_number: 10 })
+    expect(res10.status).toBe(200)
+    // hcp 1 a 9 hoyos: el SI del catálogo (10..18) se rankea en 1..9 sobre los hoyos jugados → el 10 es SI 1.
+    expect(upserted).toMatchObject({ gross_score: 5, net_score: 4, par: 4 })
+    // El catálogo se lee hasta el 18, no hasta el 9.
+    expect(topeDelCatalogo).toBe(18)
+    await upsertScore(svc() as never, USER, { ...golpeConMentira, hole_number: 11 })
+    expect(upserted).toMatchObject({ gross_score: 5, net_score: 5 })
+  })
+
+  it('un hoyo de la ida en una vuelta por el 10 → 400, no se firma', async () => {
+    hoyoInicio = 10
+    const res = await upsertScore(svc() as never, USER, { ...golpeConMentira, hole_number: 5 })
+    expect(res.status).toBe(400)
+    expect(await res.json()).toEqual({ error: 'hole_number debe ser entero entre 10 y 18' })
+    expect(upserted).toBeNull()
+  })
+
+  // Revisión Fable (PR #934, P1): un 10 en un torneo que el inicio nunca armaría por el 10 (stroke play) sale por el 1:
+  // `/api/game` no firma la vuelta que la tarjeta no tiene.
+  it('un 10 en un torneo individual sale por el 1: rechaza el hoyo 10 como siempre', async () => {
+    hoyoInicio = 10
+    formatoJuego = 'stroke_play'
+    const res = await upsertScore(svc() as never, USER, { ...golpeConMentira, hole_number: 10 })
+    expect(res.status).toBe(400)
+    expect(await res.json()).toEqual({ error: 'hole_number debe ser entero entre 1 y 9' })
+    expect(upserted).toBeNull()
+  })
+
+  it('regresión: por el 1 sigue igual (lee hasta el 9, rechaza el 10 con el mensaje de siempre)', async () => {
+    hoyoInicio = 1
+    const res1 = await upsertScore(svc() as never, USER, { ...golpeConMentira, hole_number: 1 })
+    expect(res1.status).toBe(200)
+    expect(upserted).toMatchObject({ gross_score: 5, net_score: 4 })
+    expect(topeDelCatalogo).toBe(9)
+    upserted = null
+    const res10 = await upsertScore(svc() as never, USER, { ...golpeConMentira, hole_number: 10 })
+    expect(res10.status).toBe(400)
+    expect(await res10.json()).toEqual({ error: 'hole_number debe ser entero entre 1 y 9' })
+    expect(upserted).toBeNull()
   })
 })

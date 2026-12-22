@@ -1,34 +1,40 @@
 'use client'
 
-import { useState, useCallback, useMemo, Suspense } from 'react'
+import { useState, useCallback, useEffect, useMemo, useRef, Suspense } from 'react'
 import { useParams, useSearchParams, useRouter } from 'next/navigation'
 import { BrandedLoading } from '@/components/ronda/BrandedLoading'
 import { useScorerPageView } from '@/hooks/ronda/useScorerPageView'
+import { useGuardarParaSinSenal } from '@/hooks/useGuardarParaSinSenal'
 import { AvisoTarjetaCompleta } from '@/components/ronda/AvisoTarjetaCompleta'
+import { AvisoFaltaHoyoDelMatch, AvisoMatchDecidido } from '@/components/ronda/AvisoMatchDecidido'
+import { hoyoFueraDelMatch, hoyoPendienteDelMatch, resultadoDelMatchDecidido } from '@/golf/ronda-libre/match-de-la-ronda'
 import { ConfirmarFinalizarHoja } from '@/components/ronda/ConfirmarFinalizarHoja'
 import { textoConfirmarFinalizar } from '@/components/ronda/finalizar-copy'
 import { getYardajeForTee } from '@/types/ronda'
 import { usePlayerNotification } from '@/hooks/ronda/usePlayerNotification'
 import { formatVsPar } from '@/golf/share/vs-par'
 import { rachaParOMejor } from '@/golf/ronda-libre/progreso-de-ronda'
-import { puedeDescartarRonda } from '@/golf/ronda-libre/permisos'
+import { origenSegunLaMarca, puedeDescartarRonda } from '@/golf/ronda-libre/permisos'
 import { PushPermissionPrompt } from '@/components/ronda/PushPermissionPrompt'
-import { AvisoNoMolestar } from '@/components/ronda/AvisoNoMolestar'
-import { claveAvisoRondaLibre } from '@/hooks/ronda/useAvisoNoMolestar'
 import { NotifConfirmationToast } from '@/components/ronda/NotifConfirmationToast'
-import { ShareMenu } from '@/components/ronda/ShareMenu'
+import { CompartirEnJuego } from '@/components/ronda/CompartirEnJuego'
+import { enlacesDeRondaLibre } from '@/components/ronda/OpcionesParaCompartir'
 import { ScorerMessageScreen } from '@/components/ronda/ScorerMessageScreen'
 import { SCORER_THEME as theme } from '@/components/ronda/scorer-theme'
 import { useScoreSync } from '@/hooks/useScoreSync'
 import { useRefreshOnResume } from '@/hooks/ronda/useRefreshOnResume'
 import { useOnlineStatus } from '@/hooks/ronda/useOnlineStatus'
 import { useHoleNavigation } from '@/hooks/ronda/useHoleNavigation'
+import { useResumenAlDejarElHoyo } from '@/hooks/ronda/useResumenAlDejarElHoyo'
 import { useBeforeUnloadWarning } from '@/hooks/ronda/useBeforeUnloadWarning'
 import { haptic } from '@/lib/ronda/helpers'
 import { useScoreboardCalc } from './hooks/useScoreboardCalc'
 import { useRondaScoreData } from './hooks/useRondaScoreData'
 import { useScoreSave } from './hooks/useScoreSave'
 import { useFinalizeRonda } from './hooks/useFinalizeRonda'
+import { destinoDeLaRondaCerrada, useTerminarEnLaCopa } from './hooks/useTerminarEnLaCopa'
+import { rondaConGolpesEnPantalla } from '@/golf/ronda-libre/tarjeta-propia-por-guardar'
+import type { RondaLibre } from '@/types/ronda'
 import { useOfflineResync } from './hooks/useOfflineResync'
 import { useHoleScoreInput } from './hooks/useHoleScoreInput'
 import { useMatchPlayState } from '../hooks/useMatchPlayState'
@@ -55,6 +61,7 @@ import { ScorerViewTabs } from './components/ScorerViewTabs'
 import { teeDelJugador } from '@/golf/ronda-libre/tee-del-jugador'
 import { vistaPublicaDeRondaLibre } from '@/lib/data/tournaments/vista-publica'
 import { AvisoSoloBruto } from '@/app/torneo/[slug]/components/AvisoSoloBruto'
+import { tablaStablefordDeLaRonda } from '@/golf/formats/tabla-stableford'
 
 /* ── Main ────────────────────────────────────────────────────────────── */
 function ScorePageContent() {
@@ -85,7 +92,6 @@ function ScorePageContent() {
   const isOnline = useOnlineStatus()
   const [historicalRoundId, setHistoricalRoundId] = useState<string | null>(null)
   const [saveCheckVisible, setSaveCheckVisible] = useState(false) // FIX #8: save feedback toast
-  const [showShareMenu, setShowShareMenu] = useState(false)
   const [showRanking, setShowRanking] = useState(false)
 
   // Offline score sync — guarda localmente ANTES de enviar al servidor
@@ -102,17 +108,23 @@ function ScorePageContent() {
     // para ver la confirmación de que el score anterior se guardó.
     mostrarCheckGuardado(2500)
     haptic(20)
-    // El push a quienes siguen la ronda lo dispara la capa de datos
-    // (saveRondaLibreScores) junto con cada guardado — en todos los scorers.
   }, [mostrarCheckGuardado])
+  /** El match de la tarjeta en la copa (LB-I), si ya se sabe: la ronda cerrada mientras se anotaba también va ahí. */
+  const destinoEnLaCopa = useRef<string | null>(null)
+  const rondaRef = useRef<RondaLibre | null>(null)
+  const authUserIdRef = useRef<string | null>(null)
+  const scoresRef = useRef<Record<string, Record<number, number>>>({})
   const onRondaFinalized = useCallback(() => {
-    router.replace(`/ronda-libre/${codigo}`)
+    // Con los golpes en pantalla, no los de la carga (Fable LB-I P2-1). Solo pueden sumar «por guardar»: el sesgo va
+    // a la ronda terminada (lado seguro), aunque ahí el botón no aparezca si el servidor no tenía esos golpes.
+    const r = rondaRef.current && rondaConGolpesEnPantalla(rondaRef.current, scoresRef.current)
+    void destinoDeLaRondaCerrada(codigo, destinoEnLaCopa.current, r, authUserIdRef.current).then(a => router.replace(a))
   }, [router, codigo])
   const onDiscardSuccess = useCallback(() => {
     router.push('/dashboard')
   }, [router])
 
-  const { saveScores, saveImmediately, guardarAhora, marcarFinalizando, saveStatus, sesionCerrada, hasUnsaved, setHasUnsaved } = useScoreSave({
+  const { saveScores, saveImmediately, guardarAhora, enviarPendiente, marcarFinalizando, saveStatus, sesionCerrada, hasUnsaved, setHasUnsaved } = useScoreSave({
     codigo,
     isOnline,
     scoreSync,
@@ -129,13 +141,16 @@ function ScorePageContent() {
     finalizeRound, discardRound,
     confirmFinalize, setConfirmFinalize, finalizando,
     confirmDiscard,
-    discarding, roundDone, setRoundDone, finalScore,
+    discarding, descarteCerrado, roundDone, cierreConfirmado, setRoundDone, finalScore,
   } = useFinalizeRonda({
     ronda, activeJugadorId, scores, parMap, holeDataMap, playerHcp, codigo, authUserId, netoNoDisponible,
     guardarAhora, marcarFinalizando, setScores, setHasUnsaved,
     setHistoricalRoundId,
     onDiscardSuccess,
   })
+  // Match de copa (LB-I): terminado, a su match en el en vivo de la copa en vez de «Ronda terminada».
+  const alTerminar = useTerminarEnLaCopa({ rondaId: ronda?.id ?? null, codigo, terminada: roundDone && cierreConfirmado })
+  useEffect(() => { destinoEnLaCopa.current = alTerminar.destinoEnLaCopa; rondaRef.current = ronda; authUserIdRef.current = authUserId; scoresRef.current = scores }, [alTerminar.destinoEnLaCopa, ronda, authUserId, scores])
 
   // Al volver de background (WhatsApp, etc.), flush scores pendientes a BD.
   // Sin esto, el WebSocket muerto + intervalos congelados causan un freeze
@@ -148,6 +163,8 @@ function ScorePageContent() {
   }, [hasUnsaved, finalizando, activeJugadorId, scores, saveScores]))
 
   useScorerPageView('/score', codigo)
+  // Recargado sin señal: abre la pantalla propia de «sin conexión» (reintenta sola), no la del navegador.
+  useGuardarParaSinSenal()
 
   // Con el cierre en pantalla tampoco: la tarjeta ya está en el historial y la ronda puede estar cerrada.
   useOfflineResync({ isOnline, activeJugadorId, finalizando: finalizando || roundDone, scoreSync, saveImmediately })
@@ -164,6 +181,9 @@ function ScorePageContent() {
   const hoyoInicio = ronda?.hoyo_inicio ?? 1
   const nav = useHoleNavigation({ hoyoInicio, totalHoles, currentHole, setCurrentHole })
   const { ordenHoyos, currentHoleIdx } = nav
+  // Match play decidido (4&3): el resultado reemplaza a «Tarjeta completa» y «Finalizar match» pasa a principal.
+  const resultadoMatch = ronda ? resultadoDelMatchDecidido(matchResult, ronda.ronda_libre_jugadores) : null
+  const hoyoFaltante = hoyoPendienteDelMatch(matchResult)
   const celebrations = useScoreCelebrations()
   const ranking = useMiniRanking(ronda, scores, parMap)
 
@@ -172,6 +192,13 @@ function ScorePageContent() {
   // Usar defaults safe cuando ronda aún no cargó; outputs no se usan hasta
   // después de los early returns que filtran loading/null state.
   const jugadores = ronda?.ronda_libre_jugadores ?? []
+  // Un resumen por hoyo para quienes siguen la ronda (no uno por guardado): al dejar el hoyo, con lo pendiente enviado.
+  // Mientras se elige jugador el hoyo se mueve solo: no cuenta como dejar un hoyo.
+  const tarjetaEnJuego = !loading && ronda != null && activeJugadorId != null && !roundDone && (selectedPlayer != null || jugadores.length <= 1)
+  useResumenAlDejarElHoyo({
+    codigo, activo: tarjetaEnJuego, currentHoleIdx, enviarPendiente, jugadorId: activeJugadorId,
+    sinEnviar: saveStatus === 'error' || saveStatus === 'offline',
+  })
 
   const calc = useScoreboardCalc({
     ronda: rondaVista ?? { holes: 18, modo_juego: 'gross', formato_juego: 'stroke_play', hoyo_inicio: 1 },
@@ -222,7 +249,8 @@ function ScorePageContent() {
     //    recién programado por handleScoreChange. Computamos el objeto final acá.
     const currentPlayerScores = scores[activeJugadorId] ?? {}
     let scoresToSave: Record<number, number> = currentPlayerScores
-    if (currentPlayerScores[currentHole] == null) {
+    // Hoyo jugado con el match ya decidido: no se juega, no se le pone par (revisión Fable 02-dic).
+    if (currentPlayerScores[currentHole] == null && !hoyoFueraDelMatch(matchResult, currentHole)) {
       const holePar = parMap[currentHole] ?? 4
       handleScoreChange(currentHole, holePar)  // sync UI
       scoresToSave = { ...currentPlayerScores, [currentHole]: holePar }
@@ -258,6 +286,7 @@ function ScorePageContent() {
     </div>
   )
   if (loading) return <BrandedLoading message="Preparando scorer" variant="dark" />
+  if (alTerminar.pantalla !== 'resumen') return <BrandedLoading message={alTerminar.pantalla === 'copa' ? 'Abriendo tu match en la copa' : 'Cerrando tu tarjeta'} variant="dark" />
   if (loadError) return <ScorerMessageScreen message={loadError} codigo={codigo} reload />
   if (!ronda || !activeJugadorId) return <ScorerMessageScreen message="No hay jugadores en esta ronda" codigo={codigo} />
 
@@ -287,14 +316,10 @@ function ScorePageContent() {
       {/* ── Push permission prompt (one-time) ── */}
       <PushPermissionPrompt />
 
-      {/* ── Aviso "No molestar" (una vez por ronda, al empezar a anotar) ── */}
-      <AvisoNoMolestar claveRonda={roundDone ? null : claveAvisoRondaLibre(codigo)} />
-
       {/* ── Notification confirmation toast (first time per session) ── */}
       {!roundDone && ronda && <NotifConfirmationToast type="player" />}
 
       {/* ── Share menu modal ── */}
-      {showShareMenu && <ShareMenu codigo={codigo} onClose={() => setShowShareMenu(false)} isAdminMode={!!ronda?.admin_mode} />}
 
       {/* ── Offline banner ── */}
       {!isOnline && (
@@ -334,7 +359,6 @@ function ScorePageContent() {
         scores={scores}
         activeJugadorId={activeJugadorId}
         parMap={parMap}
-        holeDataMap={holeDataMap}
         currentHole={currentHole}
         setCurrentHole={setCurrentHole}
         modoJuego={modoJuego}
@@ -353,7 +377,7 @@ function ScorePageContent() {
         yardaje={getYardajeForTee(holeData, teeDelJugador(activePlayer, ronda))}
         showStrokes={(showNet || showStableford) && !isStrokePlayNeto}
         strokesOnHole={strokesOnHole}
-        onShare={() => setShowShareMenu(true)}
+        accion={<CompartirEnJuego de="ronda" enlaces={enlacesDeRondaLibre(codigo, { conJugar: !ronda.admin_mode })} color={theme.textFaint} />}
         theme={theme}
       />
 
@@ -428,6 +452,7 @@ function ScorePageContent() {
           totalHoles={ronda.holes}
           modoJuego={modoJuego}
           formatoJuego={formatoJuego}
+          tablaStableford={tablaStablefordDeLaRonda(ronda)}
           playerHcp={playerHcp}
           holeDataMap={holeDataMap}
           hoyos={ordenHoyos}
@@ -450,30 +475,44 @@ function ScorePageContent() {
         />
       )}
 
-      {canFinalize && <AvisoTarjetaCompleta completa={hoyosPorMarcar === 0 && !finalizando} enUltimoHoyo={isLastHole} />}
+      {resultadoMatch != null
+        ? <AvisoMatchDecidido resultado={resultadoMatch} />
+        : hoyoFaltante != null ? (
+          // Cada uno anota lo suyo: si el hoyo que falta es del rival, ir no sirve; solo se dice de quién es.
+          activeJugadorId && scores[activeJugadorId]?.[hoyoFaltante] != null
+            ? <AvisoFaltaHoyoDelMatch hoyo={hoyoFaltante} deQuien={ronda?.ronda_libre_jugadores.find(j => j.id !== activeJugadorId)?.nombre} />
+            : <AvisoFaltaHoyoDelMatch hoyo={hoyoFaltante} onIr={setCurrentHole} />
+        )
+        : canFinalize && <AvisoTarjetaCompleta completa={hoyosPorMarcar === 0 && !finalizando} enUltimoHoyo={isLastHole} />}
 
       <ScorerNavBar
         currentHoleIdx={currentHoleIdx}
         isLastHole={isLastHole}
         canFinalize={canFinalize}
         finalizando={finalizando}
+        descartando={discarding}
         onPrev={nav.goToPrevHole}
         onNext={goToNextHole}
         onFinalize={finalizeRound}
+        matchDecidido={resultadoMatch != null}
+        siguienteSeJuega={ordenHoyos[currentHoleIdx + 1] != null && !hoyoFueraDelMatch(matchResult, ordenHoyos[currentHoleIdx + 1])}
         theme={theme}
       />
 
       {confirmFinalize && (
         <ConfirmarFinalizarHoja
-          titulo={textoConfirmarFinalizar(hoyosPorMarcar)}
+          titulo={textoConfirmarFinalizar(hoyosPorMarcar, resultadoMatch != null)}
+          detalle={resultadoMatch ?? undefined}
           onConfirmar={finalizeRound}
           onCancelar={() => setConfirmFinalize(false)}
         />
       )}
 
-      {/* Sólo el creador puede descartar (el RPC rechaza al resto con P0003): a los demás no se les ofrece. */}
-      {puedeDescartarRonda(ronda, authUserId) && (
-        <DiscardRoundButton confirmDiscard={confirmDiscard} discarding={discarding} onClick={discardRound} />
+      {/* Sólo el creador puede descartar (el RPC rechaza al resto con P0003): a los demás no se les ofrece. Con la
+          tarjeta ya en el historial tampoco: «Seguir anotando» lo volvía a mostrar sobre una ronda terminada. Ni en una tarjeta
+          de torneo sin anotador (llega acá; las con anotador no) que lleve la marca de inscripción (LB-38). */}
+      {puedeDescartarRonda(ronda, authUserId, ronda ? origenSegunLaMarca(ronda.ronda_libre_jugadores) : 'no_se_sabe') && !descarteCerrado && (
+        <DiscardRoundButton confirmDiscard={confirmDiscard} discarding={discarding} bloqueado={finalizando} onClick={discardRound} />
       )}
 
       {/* ── Post-round celebration modal ── */}

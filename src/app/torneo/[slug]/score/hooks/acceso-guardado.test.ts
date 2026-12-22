@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { avisoSinAcceso, avisoSinTarjeta, clasificarRespuestaScore, esSinAcceso } from './acceso-guardado'
+import { avisoSinAcceso, avisoSinTarjeta, clasificarRespuestaScore, esSinAcceso, avisoTorneoSinScores } from './acceso-guardado'
 import { buscarVoseo } from '../../../../../../scripts/lib/voseo.mjs'
 
 const PROMESA_VACIA = /sincroniz|guardado localmente|reintent|anótalos de nuevo/i
@@ -21,6 +21,8 @@ describe('clasificarRespuestaScore (scorer del torneo)', () => {
     expect(clasificarRespuestaScore(409, 'round_closed')).toBe('closed')
     expect(clasificarRespuestaScore(409, 'tournament_inactive')).toBe('inactive')
     expect(clasificarRespuestaScore(409)).toBe('inactive')
+    // Torneo por grupos (LB-11): no es «torneo cerrado»; el aviso dice dónde se anota.
+    expect(clasificarRespuestaScore(409, 'torneo_por_grupos')).toBe('por_grupos')
   })
 
   it('401 es sin sesión y 403 sin permiso: ninguno se reintenta', () => {
@@ -127,5 +129,12 @@ describe('avisoSinAcceso(retirado) — título neutro (Fable #829 v2)', () => {
     const a = avisoSinAcceso({ slug: 'copa', motivo: 'retirado' })
     expect(a.titulo).toBe('Ya no compites en este torneo')
     expect(a.titulo.toLowerCase()).not.toContain('retirad')
+  })
+})
+
+describe('avisoTorneoSinScores', () => {
+  it('por grupos dice dónde se anota; inactivo, que el torneo se cerró', () => {
+    expect(avisoTorneoSinScores('por_grupos', 'El score no se guardó.').title).toBe('Se anota en tu grupo')
+    expect(avisoTorneoSinScores('inactive', 'El score no se guardó.').title).toBe('Torneo cerrado')
   })
 })

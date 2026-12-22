@@ -11,19 +11,48 @@ import type { TournamentConfig, CategoryConfig } from '@/lib/draft/types'
 import { useCourseTeeNames } from '../hooks/useCourseTeeNames'
 import { CategoryTeeSelect } from '../components/CategoryTeeSelect'
 import { InlineFieldError, useFieldErrors } from '../components/InlineFieldError'
+import { agregarCategoriaLoHariaCopa, COPY_POR_EQUIPOS, esCopaPorEquipos } from '@/golf/torneo/copa-por-equipos'
+import {
+  addBtnStyle,
+  cardStyle,
+  emptyStyle,
+  fieldStyle,
+  inputStyle,
+  labelStyle,
+  listStyle,
+  removeBtnStyle,
+  rowGridStyle,
+  rowStyle,
+  titleStyle,
+} from '../styles'
 
 export interface CategoriasSectionProps {
   config: TournamentConfig
   applyChange: ApplyChangeManual
 }
 
-function newCategory(): CategoryConfig {
+/** Una categoría nueva del borrador (también la de un equipo de la copa: `MatchPlaySection`). */
+/** El nombre con que nace una categoría agregada («+ Agregar categoría», «Juegan: Por categorías»). */
+export const NOMBRE_DE_CATEGORIA_NUEVA = 'Nueva categoría'
+
+/**
+ * Si la categoría tiene algo que el organizador escribió (nombre propio, rango de hándicap, género, edad o salida):
+ * borrarla pierde ese trabajo. Recién agregada y sin tocar, no.
+ */
+export function categoriaConDatos(c: CategoryConfig): boolean {
+  const nombre = c.name?.trim() ?? ''
+  return (nombre !== '' && nombre !== NOMBRE_DE_CATEGORIA_NUEVA)
+    || c.handicap_min != null || c.handicap_max != null || c.gender != null
+    || c.age_min != null || c.age_max != null || !!c.default_tee_color
+}
+
+export function newCategory(name = NOMBRE_DE_CATEGORIA_NUEVA): CategoryConfig {
   return {
     id:
       typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
         ? crypto.randomUUID()
         : `cat-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-    name: 'Nueva categoría',
+    name,
     handicap_min: null,
     handicap_max: null,
     gender: null,
@@ -33,6 +62,8 @@ function newCategory(): CategoryConfig {
 
 export function CategoriasSection({ config, applyChange }: CategoriasSectionProps) {
   const cats = config.categories ?? []
+  // Copa por equipos: sus dos categorías SON los equipos y se editan como «Equipos» en la sección Match Play.
+  const esCopa = esCopaPorEquipos(config.format, cats)
   const teeNames = useCourseTeeNames((config.rounds ?? []).map((r) => r.course_id))
 
   const fieldError = useFieldErrors()
@@ -50,6 +81,8 @@ export function CategoriasSection({ config, applyChange }: CategoriasSectionProp
     applyChange({ categories: [...cats, newCategory()] })
   }
 
+  if (esCopa) return null
+
   return (
     <section style={cardStyle}>
       <h2 style={titleStyle}>Categorías</h2>
@@ -62,7 +95,7 @@ export function CategoriasSection({ config, applyChange }: CategoriasSectionProp
 
       <div style={listStyle}>
         {cats.map((cat, idx) => {
-          const hcpRangeInvalid =
+          const rangoAlReves =
             cat.handicap_min != null &&
             cat.handicap_max != null &&
             cat.handicap_min >= cat.handicap_max
@@ -91,10 +124,11 @@ export function CategoriasSection({ config, applyChange }: CategoriasSectionProp
                   step="0.1"
                   style={{
                     ...inputStyle,
-                    ...(hcpRangeInvalid ? { border: '1px solid var(--error-border)' } : {}),
                     ...fieldError(`categories.${idx}.handicap_min`).borderStyle,
                   }}
                   {...fieldError(`categories.${idx}.handicap_min`).inputProps}
+                  // Rango al revés: aria-invalid lo pinta rojo (DraftEditorStyles) y lo anuncia.
+                  {...(rangoAlReves ? { 'aria-invalid': true } : {})}
                   value={cat.handicap_min ?? ''}
                   onChange={(e) =>
                     updateAt(idx, {
@@ -113,10 +147,11 @@ export function CategoriasSection({ config, applyChange }: CategoriasSectionProp
                   step="0.1"
                   style={{
                     ...inputStyle,
-                    ...(hcpRangeInvalid ? { border: '1px solid var(--error-border)' } : {}),
                     ...fieldError(`categories.${idx}.handicap_max`).borderStyle,
                   }}
                   {...fieldError(`categories.${idx}.handicap_max`).inputProps}
+                  // Rango al revés: aria-invalid lo pinta rojo (DraftEditorStyles) y lo anuncia.
+                  {...(rangoAlReves ? { 'aria-invalid': true } : {})}
                   value={cat.handicap_max ?? ''}
                   onChange={(e) =>
                     updateAt(idx, {
@@ -125,7 +160,7 @@ export function CategoriasSection({ config, applyChange }: CategoriasSectionProp
                   }
                 />
                 <InlineFieldError state={fieldError(`categories.${idx}.handicap_max`)} />
-                {hcpRangeInvalid && (
+                {rangoAlReves && (
                   <span style={{ fontSize: 12, color: 'var(--error-fg)', marginTop: 2 }}>
                     El mínimo debe ser menor al máximo
                   </span>
@@ -176,108 +211,15 @@ export function CategoriasSection({ config, applyChange }: CategoriasSectionProp
         )})}
       </div>
 
-      <button type="button" style={addBtnStyle} onClick={addCategory}>
-        + Agregar categoría
-      </button>
+      {/* Match play con dos categorías ES una copa (regla del motor): eso se elige arriba, no agregando una categoría. */}
+      {agregarCategoriaLoHariaCopa(config.format, cats) ? (
+        <p style={emptyStyle}>Para jugar con dos equipos, elige «{COPY_POR_EQUIPOS}» en «¿Cómo se juega?».</p>
+      ) : (
+        <button type="button" style={addBtnStyle} onClick={addCategory}>
+          + Agregar categoría
+        </button>
+      )}
     </section>
   )
 }
 
-const cardStyle: React.CSSProperties = {
-  borderRadius: 14,
-  border: '1px solid var(--border)',
-  background: 'var(--card-bg)',
-  padding: 20,
-  fontFamily: '"DM Sans", sans-serif',
-  display: 'flex',
-  flexDirection: 'column',
-  gap: 14,
-}
-
-const titleStyle: React.CSSProperties = {
-  margin: 0,
-  fontSize: 18,
-  fontWeight: 600,
-  color: 'var(--text-primary)',
-}
-
-const emptyStyle: React.CSSProperties = {
-  margin: 0,
-  fontSize: 13,
-  fontStyle: 'italic',
-  color: 'var(--text-secondary)',
-}
-
-const listStyle: React.CSSProperties = {
-  display: 'flex',
-  flexDirection: 'column',
-  gap: 12,
-}
-
-const rowStyle: React.CSSProperties = {
-  display: 'flex',
-  flexDirection: 'column',
-  gap: 10,
-  padding: 12,
-  borderRadius: 10,
-  border: '1px solid var(--border)',
-  background: 'var(--input-bg)',
-}
-
-const rowGridStyle: React.CSSProperties = {
-  display: 'grid',
-  gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
-  gap: 10,
-}
-
-const fieldStyle: React.CSSProperties = {
-  display: 'flex',
-  flexDirection: 'column',
-  gap: 4,
-}
-
-const labelStyle: React.CSSProperties = {
-  fontSize: 12,
-  fontWeight: 500,
-  color: 'var(--text-secondary)',
-}
-
-const inputStyle: React.CSSProperties = {
-  minHeight: 44,
-  padding: '8px 10px',
-  borderRadius: 8,
-  border: '1px solid var(--border)',
-  background: 'var(--input-bg)',
-  color: 'var(--text-primary)',
-  fontFamily: '"DM Sans", sans-serif',
-  // 16px: con menos, iOS Safari hace zoom de página al enfocar el campo.
-  fontSize: 16,
-  outline: 'none',
-}
-
-const removeBtnStyle: React.CSSProperties = {
-  alignSelf: 'flex-end',
-  minHeight: 44,
-  padding: '6px 12px',
-  borderRadius: 8,
-  border: '1px solid var(--border)',
-  background: 'transparent',
-  color: 'var(--text-secondary)',
-  fontFamily: '"DM Sans", sans-serif',
-  fontSize: 12,
-  cursor: 'pointer',
-}
-
-const addBtnStyle: React.CSSProperties = {
-  alignSelf: 'flex-start',
-  minHeight: 44,
-  padding: '8px 14px',
-  borderRadius: 8,
-  border: '1px dashed var(--brand-gold)',
-  background: 'transparent',
-  color: 'var(--brand-gold)',
-  fontFamily: '"DM Sans", sans-serif',
-  fontSize: 13,
-  fontWeight: 500,
-  cursor: 'pointer',
-}

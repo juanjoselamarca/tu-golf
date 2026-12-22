@@ -5,7 +5,7 @@ REM Ronda 2: 05:00 (tokens frescos 5h despues)
 REM Briefing: 07:30 (cubre ambas rondas)
 REM Ejecutar UNA VEZ con permisos de administrador.
 
-set REPO_DIR=C:\Users\juanj\OneDrive\Escritorio\Proyectos IA\tu-golf
+set REPO_DIR=C:\dev\tu-golf
 set SCRIPT=%REPO_DIR%\scripts\ceo-autonomo.mjs
 
 echo Registrando tareas del CEO Autonomo v3 (2 rondas nocturnas)...

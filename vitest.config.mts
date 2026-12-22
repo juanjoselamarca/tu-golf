@@ -21,11 +21,12 @@ export default defineConfig({
     globals: true,
     // vmThreads solo es necesario en dev local Windows/OneDrive (paths con
     // espacios). En CI Linux, forks (default vitest 4) es más estable y
-    // rápido. Ver memoria feedback_vitest_onedrive para el motivo histórico.
+    // rápido. El repo ya no está en OneDrive; en Windows se mantiene.
     pool: process.env.CI ? 'forks' : 'vmThreads',
     testTimeout: 30000,
     hookTimeout: 60000,
-    exclude: ['**/node_modules/**', '**/e2e/**', '**/.claude/worktrees/**'],
+    // .claude guarda copias del repo (worktrees, builds de agentes): sus tests no son los de este árbol.
+    exclude: ['**/node_modules/**', '**/e2e/**', '**/.claude/**'],
     projects: [
       {
         extends: true,

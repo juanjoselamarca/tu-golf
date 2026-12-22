@@ -2,12 +2,17 @@ import { renderHook, act } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { useFinalizeRonda } from '@/app/ronda-libre/[codigo]/score/hooks/useFinalizeRonda'
 import { finalizarRondaLibre, ERRCODE_SIN_RESPUESTA } from '@/lib/data/ronda-libre-scores'
-import { fetchRondaParaCierre } from '@/lib/data/ronda-libre-finalizar'
+import { fetchRondaParaCierre, guardarTarjetaEnHistorial } from '@/lib/data/ronda-libre-finalizar'
+import { armarTarjetaHistorica } from '@/golf/ronda-libre/tarjeta-historica'
 import { addToast } from '@/hooks/useToast'
 import { AVISO_FINALIZAR_SIN_SERVIDOR } from '@/components/ronda/finalizar-copy'
 import { limpiarCopiaLocalDeRonda } from '@/lib/ronda/score-storage'
+import { PLAZO_GUARDADO_MS } from '@/lib/red/plazos'
 
-const { rpcMock } = vi.hoisted(() => ({ rpcMock: vi.fn((..._a: unknown[]) => Promise.resolve({})) }))
+const { rpcMock } = vi.hoisted(() => ({ rpcMock: vi.fn((...a: unknown[]): Promise<unknown> => Promise.resolve(
+  // El guardado del historial (RPC) devuelve el id de la fila nueva.
+  a[0] === 'guardar_tarjeta_ronda_libre' ? { data: 'h1', error: null } : {},
+)) }))
 
 // Chainable builder that resolves when awaited (then/catch)
 const makeChainable = (resolved: unknown = { error: null }): unknown => {
@@ -55,6 +60,8 @@ vi.mock('@/hooks/useToast', () => ({ addToast: vi.fn() }))
 // finalizador aborta ("Sin conexión") antes de tocar nada.
 vi.mock('@/lib/data/ronda-libre-finalizar', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/data/ronda-libre-finalizar')>()),
+  // El real, espiable: un test fuerza un resultado que no inserta nada.
+  guardarTarjetaEnHistorial: vi.fn((await importOriginal<typeof import('@/lib/data/ronda-libre-finalizar')>()).guardarTarjetaEnHistorial),
   fetchRondaParaCierre: vi.fn(async () => ({ estado: 'en_curso', jugadores: [{ id: 'p1', scores: { 1: 4, 2: 4, 3: 4, 4: 4, 5: 4, 6: 4, 7: 4, 8: 4, 9: 4 } }] })),
 }))
 vi.mock('@/lib/data/ronda-libre-scores', async (importOriginal) => ({
@@ -172,6 +179,7 @@ describe('useFinalizeRonda', () => {
     // Segundo tap
     await act(async () => { await result.current.finalizeRound() })
     expect(result.current.roundDone).toBe(true)
+    expect(result.current.cierreConfirmado).toBe(true) // la cerró: la copa puede abrirse (LB-I)
     expect(result.current.finalScore.gross).toBeGreaterThan(0)
   })
 
@@ -199,6 +207,7 @@ describe('useFinalizeRonda', () => {
     const { result } = renderHook(() => useFinalizeRonda(baseOpts()))
     await finalizarConDosToques(result)
     expect(result.current.roundDone).toBe(true)
+    expect(result.current.cierreConfirmado).toBe(true)
   })
 
   it('si no se pudo leer la ronda antes de cerrarla avisa y no la da por terminada', async () => {
@@ -238,7 +247,7 @@ describe('useFinalizeRonda', () => {
     const init = planOutcomeCalls[0]?.[1]
     expect(init?.method).toBe('POST')
     const body = JSON.parse(init?.body as string) as { historical_round_id: string }
-    expect(body.historical_round_id).toBe('h1') // mock insert devuelve { id: 'h1' }
+    expect(body.historical_round_id).toBe('h1') // el RPC del guardado devuelve 'h1'
   })
 })
 
@@ -293,5 +302,277 @@ describe('useFinalizeRonda — ronda que ya no existe', () => {
     expect(finalizarRondaLibre).not.toHaveBeenCalled()
     expect(result.current.roundDone).toBe(false)
     expect(localStorage.getItem('golfers_score_ABC123_p1')).toBeNull()
+  })
+})
+
+// P0 24-nov (E2E scramble, mismo patrón en el individual): «Descartar ronda» seguía activo mientras se finalizaba y
+// borraba la ronda en pleno cierre. Finalizar y descartar se excluyen, también en el mismo tick.
+describe('useFinalizeRonda — finalizar y descartar se excluyen', () => {
+  const descartes = () => rpcMock.mock.calls.filter(c => c[0] === 'descartar_ronda_libre').length
+  const conReloj = async (fn: (avanzar: (ms: number) => void) => Promise<void>) => {
+    let t = 1_000_000
+    const ahora = vi.spyOn(Date, 'now').mockImplementation(() => t)
+    try { await fn(ms => { t += ms }) } finally { ahora.mockRestore() }
+  }
+  beforeEach(() => { vi.clearAllMocks(); localStorage.clear() })
+
+  it('descartar (con la confirmación ya armada) mientras se finaliza no borra la ronda y el cierre termina', async () => {
+    let leer: (v: unknown) => void = () => {}
+    vi.mocked(fetchRondaParaCierre).mockImplementationOnce(() => new Promise(r => { leer = r }) as never)
+    const onDiscardSuccess = vi.fn()
+    const { result } = renderHook(() => useFinalizeRonda({ ...baseOpts(), onDiscardSuccess }))
+    await conReloj(async (avanzar) => {
+      await act(async () => { await result.current.discardRound() }) // arma el descarte
+      avanzar(2000)
+      await act(async () => { await result.current.finalizeRound() })
+      let cierre: Promise<void> = Promise.resolve()
+      await act(async () => { cierre = result.current.finalizeRound() })
+      expect(result.current.finalizando).toBe(true)
+      await act(async () => { await result.current.discardRound() }) // «Toca otra vez para borrar todo»
+      expect(descartes()).toBe(0)
+      expect(result.current.discarding).toBe(false)
+      await act(async () => {
+        leer({ estado: 'en_curso', jugadores: [{ id: 'p1', scores: { 1: 4, 2: 4, 3: 4, 4: 4, 5: 4, 6: 4, 7: 4, 8: 4, 9: 4 } }] })
+        await cierre
+      })
+    })
+    expect(finalizarRondaLibre).toHaveBeenCalledTimes(1)
+    expect(onDiscardSuccess).not.toHaveBeenCalled()
+  })
+
+  it('mientras se finaliza, el primer toque de descartar tampoco arma la confirmación', async () => {
+    let leer: (v: unknown) => void = () => {}
+    vi.mocked(fetchRondaParaCierre).mockImplementationOnce(() => new Promise(r => { leer = r }) as never)
+    const { result } = renderHook(() => useFinalizeRonda(baseOpts()))
+    await act(async () => { await result.current.finalizeRound() })
+    let cierre: Promise<void> = Promise.resolve()
+    await act(async () => { cierre = result.current.finalizeRound() })
+    await act(async () => { await result.current.discardRound() })
+    expect(result.current.confirmDiscard).toBe(false)
+    await act(async () => { leer({ estado: 'en_curso', jugadores: [{ id: 'p1', scores: { 1: 4 } }] }); await cierre })
+  })
+
+  it('finalizar mientras se descarta no corre el cierre', async () => {
+    let descartar: (v: unknown) => void = () => {}
+    rpcMock.mockImplementationOnce(() => new Promise<unknown>(r => { descartar = r }) as never)
+    const { result } = renderHook(() => useFinalizeRonda(baseOpts()))
+    await conReloj(async (avanzar) => {
+      await act(async () => { await result.current.discardRound() })
+      avanzar(2000)
+      let descarte: Promise<void> = Promise.resolve()
+      await act(async () => { descarte = result.current.discardRound() })
+      expect(result.current.discarding).toBe(true)
+      await act(async () => { await result.current.finalizeRound() })
+      await act(async () => { await result.current.finalizeRound() })
+      expect(result.current.confirmFinalize).toBe(false)
+      await act(async () => { descartar({ data: null, error: null }); await descarte })
+    })
+    expect(fetchRondaParaCierre).not.toHaveBeenCalled()
+    expect(finalizarRondaLibre).not.toHaveBeenCalled()
+  })
+
+  it('descartar y confirmar el cierre en el mismo tick: el cierre no corre', async () => {
+    const { result } = renderHook(() => useFinalizeRonda(baseOpts()))
+    await conReloj(async (avanzar) => {
+      await act(async () => { await result.current.discardRound() })
+      await act(async () => { await result.current.finalizeRound() })
+      avanzar(2000)
+      await act(async () => {
+        const b = result.current.discardRound()
+        const a = result.current.finalizeRound()
+        await Promise.all([a, b])
+      })
+    })
+    expect(descartes()).toBe(1)
+    expect(fetchRondaParaCierre).not.toHaveBeenCalled()
+    expect(finalizarRondaLibre).not.toHaveBeenCalled()
+  })
+
+  it('descarte sin respuesta del servidor: vence el plazo, se suelta y Finalizar abre la hoja', async () => {
+    rpcMock.mockImplementationOnce(() => new Promise<unknown>(() => {}) as never)
+    vi.useFakeTimers()
+    try {
+      const { result } = renderHook(() => useFinalizeRonda(baseOpts()))
+      await act(async () => { await result.current.discardRound() })
+      await act(async () => { await vi.advanceTimersByTimeAsync(2000) })
+      await act(async () => { void result.current.discardRound() })
+      expect(result.current.discarding).toBe(true)
+      await act(async () => { await vi.advanceTimersByTimeAsync(PLAZO_GUARDADO_MS) })
+      expect(result.current.discarding).toBe(false)
+      expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ type: 'error', title: 'No se pudo descartar la ronda. Intenta de nuevo.' }))
+      await act(async () => { await result.current.finalizeRound() })
+      expect(result.current.confirmFinalize).toBe(true)
+    } finally { vi.useRealTimers() }
+  })
+
+  it('descartar que falla libera: después se puede finalizar', async () => {
+    rpcMock.mockResolvedValueOnce({ data: null, error: { code: '', message: 'Failed to fetch', details: '' } })
+    const { result } = renderHook(() => useFinalizeRonda(baseOpts()))
+    await conReloj(async (avanzar) => {
+      await act(async () => { await result.current.discardRound() })
+      avanzar(2000)
+      await act(async () => { await result.current.discardRound() })
+    })
+    expect(descartes()).toBe(1)
+    expect(result.current.discarding).toBe(false)
+    await act(async () => { await result.current.finalizeRound() })
+    await act(async () => { await result.current.finalizeRound() })
+    expect(finalizarRondaLibre).toHaveBeenCalledTimes(1)
+  })
+
+  it('un cierre que no salió (sin servidor) libera: después se puede descartar', async () => {
+    vi.mocked(fetchRondaParaCierre).mockResolvedValueOnce(null as never)
+    const { result } = renderHook(() => useFinalizeRonda(baseOpts()))
+    await act(async () => { await result.current.finalizeRound() })
+    await act(async () => { await result.current.finalizeRound() })
+    expect(result.current.finalizando).toBe(false)
+    expect(finalizarRondaLibre).not.toHaveBeenCalled()
+    await conReloj(async (avanzar) => {
+      await act(async () => { await result.current.discardRound() })
+      avanzar(2000)
+      await act(async () => { await result.current.discardRound() })
+    })
+    expect(descartes()).toBe(1)
+  })
+})
+
+// Revisión Fable #867: tras «Seguir anotando» en la pantalla final, «Descartar ronda» volvía a estar activo y borraba
+// la ronda con las tarjetas de todos. Con la tarjeta ya en el historial, el descarte queda cerrado.
+describe('useFinalizeRonda — descarte cerrado tras finalizar', () => {
+  const dosToques = async (result: { current: { discardRound: () => Promise<void> } }) => {
+    const ahora = vi.spyOn(Date, 'now').mockReturnValue(1_000_000)
+    try {
+      await act(async () => { await result.current.discardRound() })
+      ahora.mockReturnValue(1_002_000)
+      await act(async () => { await result.current.discardRound() })
+    } finally { ahora.mockRestore() }
+  }
+  const llamadasDeDescarte = () => rpcMock.mock.calls.filter(c => c[0] === 'descartar_ronda_libre')
+  beforeEach(() => { vi.clearAllMocks(); localStorage.clear() })
+
+  it('al empezar se puede descartar', () => {
+    const { result } = renderHook(() => useFinalizeRonda(baseOpts()))
+    expect(result.current.descarteCerrado).toBe(false)
+  })
+
+  it('finalizada la tarjeta, sigue cerrado después de «Seguir anotando» y descartar no llama al servidor', async () => {
+    const onDiscardSuccess = vi.fn()
+    const { result } = renderHook(() => useFinalizeRonda({ ...baseOpts(), onDiscardSuccess }))
+    await act(async () => { await result.current.finalizeRound() })
+    await act(async () => { await result.current.finalizeRound() })
+    expect(result.current.roundDone).toBe(true)
+    expect(result.current.descarteCerrado).toBe(true)
+
+    act(() => { result.current.setRoundDone(false) }) // «Seguir anotando»
+    expect(result.current.descarteCerrado).toBe(true)
+    await dosToques(result)
+    expect(llamadasDeDescarte()).toHaveLength(0)
+    expect(onDiscardSuccess).not.toHaveBeenCalled()
+  })
+
+  it('finalizar sin servidor no cierra el descarte (la tarjeta no llegó al historial)', async () => {
+    const opts = { ...baseOpts(), guardarAhora: vi.fn(async () => 'sin_conexion' as const) }
+    const { result } = renderHook(() => useFinalizeRonda(opts))
+    await act(async () => { await result.current.finalizeRound() })
+    await act(async () => { await result.current.finalizeRound() })
+    expect(result.current.roundDone).toBe(false)
+    expect(result.current.descarteCerrado).toBe(false)
+  })
+
+  // Revisión Fable (1ª vuelta): se cierra al quedar la tarjeta en el historial, no al llegar a la pantalla final.
+  it('tarjeta en el historial pero sin poder leer la ronda para cerrarla: el descarte ya queda cerrado', async () => {
+    const abierta = { estado: 'en_curso', jugadores: [{ id: 'p1', scores: { 1: 4 } }] }
+    vi.mocked(fetchRondaParaCierre)
+      .mockResolvedValueOnce(abierta as never) // la lectura del inicio
+      .mockResolvedValueOnce(null as never)    // la de justo antes de cerrar
+    const { result } = renderHook(() => useFinalizeRonda(baseOpts()))
+    await act(async () => { await result.current.finalizeRound() })
+    await act(async () => { await result.current.finalizeRound() })
+    expect(result.current.roundDone).toBe(false)
+    expect(result.current.descarteCerrado).toBe(true)
+  })
+
+  it('el historial no inserta nada (sin hoyos para el historial) con la ronda en curso: se sigue pudiendo descartar', async () => {
+    vi.mocked(guardarTarjetaEnHistorial).mockResolvedValueOnce({ status: 'sin_hoyos', tarjeta: armarTarjetaHistorica({ scores: {}, hoyos: [1], roundHoles: 9, parMap: { 1: 4 } }) })
+    const otrosJugando = { estado: 'en_curso', jugadores: [{ id: 'p1', scores: { 1: 4 } }, { id: 'p2', scores: { 1: 5 } }] }
+    vi.mocked(fetchRondaParaCierre).mockResolvedValueOnce(otrosJugando as never).mockResolvedValueOnce(otrosJugando as never)
+    const { result } = renderHook(() => useFinalizeRonda(baseOpts()))
+    await act(async () => { await result.current.finalizeRound() })
+    await act(async () => { await result.current.finalizeRound() })
+    expect(guardarTarjetaEnHistorial).toHaveBeenCalled()
+    expect(result.current.descarteCerrado).toBe(false)
+  })
+
+  it('tarjeta en el historial y el cierre sin respuesta firme: el descarte ya queda cerrado', async () => {
+    vi.mocked(finalizarRondaLibre).mockResolvedValueOnce({ finalizada: false, error: { code: '503' } as never })
+    const { result } = renderHook(() => useFinalizeRonda(baseOpts()))
+    await act(async () => { await result.current.finalizeRound() })
+    await act(async () => { await result.current.finalizeRound() })
+    expect(result.current.roundDone).toBe(false)
+    expect(result.current.descarteCerrado).toBe(true)
+  })
+
+  it('tarjeta de otra cuenta (no va a ningún historial) con la ronda aún en curso: se sigue pudiendo descartar', async () => {
+    const otrosJugando = { estado: 'en_curso', jugadores: [{ id: 'p1', scores: { 1: 4, 2: 4, 3: 4, 4: 4, 5: 4, 6: 4, 7: 4, 8: 4, 9: 4 } }, { id: 'p2', scores: { 1: 5 } }] }
+    vi.mocked(fetchRondaParaCierre).mockResolvedValueOnce(otrosJugando as never).mockResolvedValueOnce(otrosJugando as never)
+    const { result } = renderHook(() => useFinalizeRonda({ ...baseOpts(), authUserId: 'u2' }))
+    await act(async () => { await result.current.finalizeRound() })
+    await act(async () => { await result.current.finalizeRound() })
+    expect(result.current.roundDone).toBe(true)
+    expect(finalizarRondaLibre).not.toHaveBeenCalled()
+    expect(result.current.descarteCerrado).toBe(false)
+  })
+
+  it('tarjeta de otra cuenta y la ronda se cierra: el descarte queda cerrado', async () => {
+    const { result } = renderHook(() => useFinalizeRonda({ ...baseOpts(), authUserId: 'u2' }))
+    await act(async () => { await result.current.finalizeRound() })
+    await act(async () => { await result.current.finalizeRound() })
+    expect(finalizarRondaLibre).toHaveBeenCalledTimes(1)
+    expect(result.current.descarteCerrado).toBe(true)
+  })
+
+  it('tarjeta de otra cuenta y otro jugador ya cerró la ronda: el descarte queda cerrado', async () => {
+    const cerrada = { estado: 'finalizada', jugadores: [{ id: 'p1', scores: { 1: 4, 2: 4, 3: 4, 4: 4, 5: 4, 6: 4, 7: 4, 8: 4, 9: 4 } }] }
+    vi.mocked(fetchRondaParaCierre).mockResolvedValueOnce(cerrada as never)
+    const { result } = renderHook(() => useFinalizeRonda({ ...baseOpts(), authUserId: 'u2' }))
+    await act(async () => { await result.current.finalizeRound() })
+    await act(async () => { await result.current.finalizeRound() })
+    expect(result.current.roundDone).toBe(true)
+    expect(finalizarRondaLibre).not.toHaveBeenCalled()
+    expect(result.current.descarteCerrado).toBe(true)
+  })
+
+  it('el servidor responde «ronda con tarjetas guardadas» (tras recargar): avisa y cierra el descarte', async () => {
+    rpcMock.mockResolvedValueOnce({ data: null, error: { code: 'P0003', message: 'RONDA_FORBIDDEN', details: 'ronda con tarjetas guardadas' } })
+    const { result } = renderHook(() => useFinalizeRonda(baseOpts()))
+    await dosToques(result)
+    expect(result.current.descarteCerrado).toBe(true)
+    expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Ya hay una tarjeta de esta ronda en un historial: no se puede descartar.', type: 'error' }))
+  })
+
+  it('el servidor responde P0002 (la ronda ya cerró): avisa, cierra el descarte y no sale de la pantalla', async () => {
+    rpcMock.mockResolvedValueOnce({ data: null, error: { code: 'P0002', message: 'RONDA_FINALIZED', details: '' } })
+    const onDiscardSuccess = vi.fn()
+    const { result } = renderHook(() => useFinalizeRonda({ ...baseOpts(), onDiscardSuccess }))
+    await dosToques(result)
+    expect(llamadasDeDescarte()).toHaveLength(1)
+    expect(result.current.descarteCerrado).toBe(true)
+    expect(result.current.discarding).toBe(false)
+    expect(onDiscardSuccess).not.toHaveBeenCalled()
+    expect(limpiarCopiaLocalDeRonda).not.toHaveBeenCalled()
+    expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Esta ronda ya terminó y no se puede descartar.', type: 'error' }))
+  })
+})
+
+describe('useFinalizeRonda — cierreConfirmado (Fable LB-I P2-1)', () => {
+  it('el rival todavía juega: «Ronda terminada» para mí, pero la ronda sigue abierta (no abre la copa)', async () => {
+    const conRival = { estado: 'en_curso', jugadores: [{ id: 'p1', scores: { 1: 4 } }, { id: 'p2', scores: {} }] }
+    vi.mocked(fetchRondaParaCierre).mockResolvedValue(conRival as never)
+    const { result } = renderHook(() => useFinalizeRonda(baseOpts()))
+    await act(async () => { await result.current.finalizeRound() })
+    await act(async () => { await result.current.finalizeRound() })
+    expect(result.current.roundDone).toBe(true)
+    expect(finalizarRondaLibre).not.toHaveBeenCalled()
+    expect(result.current.cierreConfirmado).toBe(false)
   })
 })

@@ -15,6 +15,7 @@ import { tournamentConfigSchema } from '@/lib/draft/schema'
 import { validateGolfRules } from '@/golf/tournament-config-validator'
 import {
   DRAFT_FOR_PUBLISH_SELECT,
+  conCanchasVigentes,
   creatingIsStale,
   findRecoverableTournament,
   lockAndPublish,
@@ -59,7 +60,12 @@ export async function POST(_req: NextRequest, props: { params: Promise<{ id: str
 
   // Un intento anterior ya pudo haber creado el torneo: se devuelve ese, sin
   // volver a validar ni a publicar (idempotente).
-  const recovered = await findRecoverableTournament(service, draft, new Date())
+  let recovered: Awaited<ReturnType<typeof findRecoverableTournament>>
+  try {
+    recovered = await findRecoverableTournament(service, draft, new Date())
+  } catch (err: unknown) {
+    return publishFailed(err, 'create-tournament.recover', params.id, user.id)
+  }
   if (recovered) return NextResponse.json({ ok: true, tournament_id: recovered.tournamentId, slug: recovered.slug })
 
   if (draft.status === 'creating' && !creatingIsStale(draft, new Date())) {
@@ -69,7 +75,9 @@ export async function POST(_req: NextRequest, props: { params: Promise<{ id: str
     return NextResponse.json({ error: 'Draft no editable' }, { status: 409 })
   }
 
-  const config = upgradeConfig(draft.config as Parameters<typeof upgradeConfig>[0])
+  // Un borrador armado (o duplicado) antes de «FedeGolf manda» puede traer la ficha manual archivada: cada ronda pasa
+  // a la ficha vigente ANTES de validar y del gate de aptitud, para que se juzgue la misma ficha que se publica (LB-21).
+  const config = await conCanchasVigentes(service, upgradeConfig(draft.config as Parameters<typeof upgradeConfig>[0]))
 
   // Validación dura (zod + reglas de golf, fechas incluidas: es la MISMA
   // función que corre en el footer del wizard, así que lo que bloquea acá ya
@@ -111,12 +119,12 @@ export async function POST(_req: NextRequest, props: { params: Promise<{ id: str
         return NextResponse.json({ error: 'Draft no editable' }, { status: 409 })
     }
   } catch (err: unknown) {
-    void captureError(err, {
-      context: 'create-tournament.publish',
-      level: 'error',
-      meta: { draftId: params.id, userId: user.id },
-    })
-    const msg = err instanceof Error ? err.message : 'Error creando torneo'
-    return NextResponse.json({ error: msg }, { status: 500 })
+    return publishFailed(err, 'create-tournament.publish', params.id, user.id)
   }
+}
+
+function publishFailed(err: unknown, context: string, draftId: string, userId: string) {
+  void captureError(err, { context, level: 'error', meta: { draftId, userId } })
+  const msg = err instanceof Error ? err.message : 'Error creando torneo'
+  return NextResponse.json({ error: msg }, { status: 500 })
 }

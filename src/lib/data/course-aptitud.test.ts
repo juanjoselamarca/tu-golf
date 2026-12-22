@@ -10,6 +10,7 @@ import {
   aptitudDeCatalogo,
   COLUMNAS_APTITUD_COURSES,
   canchasNoAptasParaTorneo,
+  mensajeCanchaInactiva,
   evaluarCanchaDeRondaLibre,
   fetchCanchasParaAptitud,
   fetchTeesParaAptitud,
@@ -224,6 +225,32 @@ describe('canchasNoAptasParaTorneo — el gate del servidor', () => {
     ], NETO)
     expect(r).toEqual([])
     expect(consultas).toEqual([])
+  })
+
+  it('LB Open: bloquea un borrador que apunta a una cancha desactivada del catálogo (carta vieja)', async () => {
+    // Caso real (prod, 1-dic): un borrador del Ryder quedó con la carta vieja de Los Leones
+    // (`8f64cd3a`), desactivada esa tarde por la de FedeGolf, con otro SI. Gross o neto, se bloquea.
+    const VIEJA = 'los-leones-vieja'
+    const conVieja = () =>
+      fakeSupabase({
+        courses: [...COURSES, { id: VIEJA, nombre: 'Club de Golf Los Leones', par_total: 72, course_rating: 71.6, activa: false }],
+        course_tees: TEES,
+        course_holes: [...HOYOS, ...Array.from({ length: 18 }, (_, i) => ({ numero: i + 1, par: 4, stroke_index: i + 1, recorrido: null, course_id: VIEJA }))],
+      })
+    for (const torneo of [NETO, { modo: 'gross', use_handicap: false }]) {
+      const r = await canchasNoAptasParaTorneo(conVieja(), [
+        { round_number: 1, course_id: LOS_LEONES, hole_count: 9 },
+        { round_number: 2, course_id: VIEJA, hole_count: 9 },
+      ], torneo)
+      expect(r).toEqual([{
+        round_number: 2,
+        course_id: VIEJA,
+        cancha: 'Club de Golf Los Leones',
+        motivo: 'cancha_inactiva',
+        mensaje: mensajeCanchaInactiva('Club de Golf Los Leones', 2),
+      }])
+    }
+    expect(mensajeCanchaInactiva('Club de Golf Los Leones', 2)).toBe('«Club de Golf Los Leones» ya no está vigente en el catálogo. Elige la cancha de nuevo en la ronda 2.')
   })
 
   it('una cancha que no existe en la BD no bloquea (de eso se ocupa la FK)', async () => {

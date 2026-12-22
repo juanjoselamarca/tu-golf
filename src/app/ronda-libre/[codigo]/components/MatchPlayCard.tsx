@@ -17,6 +17,8 @@ export interface MatchPlayCardProps {
   hcpAMostrar: HcpAMostrar
 }
 
+// Sin HCP a la vista (copa sin sesión: no viaja el de nadie) no se dibuja «HCP —»: el match ya muestra los golpes
+// recibidos en cada hoyo (#1037).
 export function MatchPlayCard({ ronda, mr, courseHcpMap, hcpAMostrar }: MatchPlayCardProps) {
   const jug = ronda.ronda_libre_jugadores
 
@@ -29,12 +31,12 @@ export function MatchPlayCard({ ronda, mr, courseHcpMap, hcpAMostrar }: MatchPla
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
         <div style={{ textAlign: 'left' }}>
           <div style={{ fontSize: '16px', fontWeight: 700, color: 'var(--text)' }}>{jug[0].nombre}</div>
-          {ronda.modo_juego === 'neto' && <div style={{ fontSize: '11px', color: 'var(--text-3)' }}>HCP <HcpCelda hcp={hcpAMostrar(jug[0].id)} /></div>}
+          {ronda.modo_juego === 'neto' && hcpAMostrar(jug[0].id) != null && <div style={{ fontSize: '11px', color: 'var(--text-3)' }}>HCP <HcpCelda hcp={hcpAMostrar(jug[0].id)} /></div>}
         </div>
         <div style={{ fontSize: '11px', color: 'var(--text-3)', fontWeight: 600 }}>VS</div>
         <div style={{ textAlign: 'right' }}>
           <div style={{ fontSize: '16px', fontWeight: 700, color: 'var(--text)' }}>{jug[1].nombre}</div>
-          {ronda.modo_juego === 'neto' && <div style={{ fontSize: '11px', color: 'var(--text-3)' }}>HCP <HcpCelda hcp={hcpAMostrar(jug[1].id)} /></div>}
+          {ronda.modo_juego === 'neto' && hcpAMostrar(jug[1].id) != null && <div style={{ fontSize: '11px', color: 'var(--text-3)' }}>HCP <HcpCelda hcp={hcpAMostrar(jug[1].id)} /></div>}
         </div>
       </div>
 

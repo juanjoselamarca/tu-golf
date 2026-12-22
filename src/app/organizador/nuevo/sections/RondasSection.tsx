@@ -14,11 +14,17 @@ import { useMemo } from 'react'
 import CourseSelector from '@/components/CourseSelector'
 import type { ApplyChangeManual } from '../hooks/useDraftActions'
 import type { TournamentConfig, RoundConfig } from '@/lib/draft/types'
-import { aplicarCambioDeRonda, nuevaRondaDesde, patchAlEliminarRonda } from '@/lib/draft/rounds-defaults'
+import { aplicarCambioDeRonda, nuevaRondaDesde, patchAlEliminarRonda, primeraRonda } from '@/lib/draft/rounds-defaults'
+import { hoyoDeSalidaEfectivo } from '@/golf/torneo/tarjeta-del-grupo'
 import { limitesFechaTorneo } from '@/golf/tournament-fechas'
+import { excedeRondasDeTorneo } from '@/golf/tournament-rounds'
+import { opcionDeHoyosActual, opcionDeHoyosPorValor, opcionesDeHoyosDelTorneo } from '@/golf/torneo/opciones-de-hoyos'
 
 import type { CourseOption } from '../types'
 import { InlineFieldError, useFieldErrors } from '../components/InlineFieldError'
+import { FechaEnPalabras } from '../components/FechaEnPalabras'
+import { AvisosDeLaCancha } from '../components/AvisosDeLaCancha'
+import { addBtnStyle, removeBtnStyle } from '../styles'
 
 export type { CourseOption }
 
@@ -41,6 +47,16 @@ export function RondasSection({ config, applyChange, courses }: RondasSectionPro
   // vez por montaje: el margen es de días, no de segundos.
   const limitesFecha = useMemo(() => limitesFechaTorneo(new Date()), [])
   const fieldError = useFieldErrors()
+  // «18 hoyos», «Hoyos 1-9» y, si el formato puede salir por el 10 (scramble, foursome), «Hoyos 10-18».
+  const opcionesHoyos = useMemo(() => opcionesDeHoyosDelTorneo(config.format), [config.format])
+  // La salida es del torneo y se elige en la ronda 1 (la de menor número, igual que al publicar). Las demás la heredan:
+  // su «9» se rotula con esa salida, que es la que el motor les aplica.
+  const primera = primeraRonda(rounds)
+  const salidaDelTorneo = hoyoDeSalidaEfectivo(primera?.hoyo_inicio, primera?.hole_count ?? 18, config.format)
+  const opcionesHoyosSiguientes = useMemo(
+    () => opcionesDeHoyosDelTorneo(config.format, salidaDelTorneo),
+    [config.format, salidaDelTorneo],
+  )
 
   const updateAt = (idx: number, patch: Partial<RoundConfig>) => {
     const next = aplicarCambioDeRonda(rounds, idx, patch)
@@ -77,20 +93,13 @@ export function RondasSection({ config, applyChange, courses }: RondasSectionPro
       <div style={listStyle}>
         {rounds.map((round, idx) => {
           const selectedCourse = round.course_id ? courseMap.get(round.course_id) : null
-          // Guardarrail de rating: el veredicto depende de los hoyos elegidos,
-          // así que se relee en cada render del selector de hoyos. Una cancha
-          // creada durante la sesión no está en `courses` (viene del SSR): ahí
-          // no hay aviso y manda el gate del servidor.
-          const veredictoCancha = selectedCourse?.aptitud?.[round.hole_count]
-          const avisoBloqueante = veredictoCancha && !veredictoCancha.apta ? veredictoCancha.mensaje : null
-          const avisoLeve = veredictoCancha?.apta ? veredictoCancha.advertencia : null
           return (
             <div key={`r-${round.round_number}-${idx}`} style={rowStyle}>
               <div style={rowHeaderStyle}>
                 <span style={roundBadgeStyle}>Ronda {round.round_number}</span>
                 <button
                   type="button"
-                  style={removeBtnStyle}
+                  style={{ ...removeBtnStyle, alignSelf: 'auto' }}
                   onClick={() => removeAt(idx)}
                 >
                   Eliminar
@@ -112,12 +121,15 @@ export function RondasSection({ config, applyChange, courses }: RondasSectionPro
                       updateAt(idx, { date: e.target.value || null })
                     }
                   />
+                  <FechaEnPalabras fecha={round.date} />
                   <InlineFieldError state={fieldError(`rounds.${idx}.date`)} />
                 </div>
 
-                <div style={fieldStyle}>
+                {/* La cancha ocupa la fila entera: en media columna el nombre oficial del club se cortaba. */}
+                <div style={{ ...fieldStyle, gridColumn: '1 / -1' }} id={`r-course-${idx}`}>
                   <label style={labelStyle}>Cancha</label>
                   <CourseSelector
+                    conGenero={false}
                     initialValue={selectedCourse?.nombre ?? ''}
                     onSelect={(course) => {
                       updateAt(idx, { course_id: course.id })
@@ -130,42 +142,37 @@ export function RondasSection({ config, applyChange, courses }: RondasSectionPro
                   <select
                     id={`r-holes-${idx}`}
                     style={inputStyle}
-                    value={round.hole_count}
-                    onChange={(e) =>
-                      updateAt(idx, { hole_count: Number(e.target.value) as 9 | 18 })
-                    }
+                    value={opcionDeHoyosActual(round.hole_count, round.hoyo_inicio, config.format, round === primera ? undefined : salidaDelTorneo).valor}
+                    onChange={(e) => {
+                      // Cantidad y salida viajan juntas: 18 hoyos o «Hoyos 1-9» dejan la salida en el 1.
+                      if (round !== primera) {
+                        // Las rondas siguientes no eligen salida: solo la cantidad de hoyos.
+                        updateAt(idx, { hole_count: opcionDeHoyosPorValor(e.target.value, config.format, salidaDelTorneo).holeCount })
+                        return
+                      }
+                      const elegida = opcionDeHoyosPorValor(e.target.value, config.format)
+                      updateAt(idx, { hole_count: elegida.holeCount, hoyo_inicio: elegida.hoyoInicio })
+                    }}
                   >
-                    <option value={18}>18</option>
-                    <option value={9}>9</option>
+                    {(round === primera ? opcionesHoyos : opcionesHoyosSiguientes).map((o) => (
+                      <option key={o.valor} value={o.valor}>{o.label}</option>
+                    ))}
                   </select>
                 </div>
               </div>
 
-              {avisoBloqueante && (
-                <div style={avisoCanchaStyle} role="alert">
-                  <span style={avisoIconStyle} aria-hidden="true">!</span>
-                  {/* El mensaje del dominio es el único texto: ya dice qué pasa
-                      y qué hacer. Prefijarlo repetía la mitad de la frase. */}
-                  <span>
-                    <strong>{selectedCourse?.nombre}</strong> — {avisoBloqueante}
-                  </span>
-                </div>
-              )}
-
-              {avisoLeve && (
-                <div style={avisoCanchaStyle}>
-                  <span style={avisoIconStyle} aria-hidden="true">!</span>
-                  <span>{avisoLeve}</span>
-                </div>
-              )}
+              <AvisosDeLaCancha cancha={selectedCourse} hoyos={round.hole_count} />
             </div>
           )
         })}
       </div>
 
-      <button type="button" style={addBtnStyle} onClick={addRound}>
-        + Agregar ronda
-      </button>
+      {/* Tope de rondas (fuente única): con el tope alcanzado no se ofrece agregar otra. */}
+      {!excedeRondasDeTorneo(rounds.length + 1) && (
+        <button type="button" style={addBtnStyle} onClick={addRound}>
+          + Agregar ronda
+        </button>
+      )}
     </section>
   )
 }
@@ -206,9 +213,9 @@ const rowStyle: React.CSSProperties = {
   flexDirection: 'column',
   gap: 10,
   padding: 12,
-  borderRadius: 10,
-  border: '1px solid var(--border)',
-  background: 'var(--input-bg)',
+  borderRadius: 12,
+  border: '1px solid var(--border-md)',
+  background: 'transparent',
 }
 
 const rowHeaderStyle: React.CSSProperties = {
@@ -217,18 +224,16 @@ const rowHeaderStyle: React.CSSProperties = {
   alignItems: 'center',
 }
 
+// Rótulo de texto, no pastilla de oro: el oro enmarca, no rellena (DESIGN.md P7).
 const roundBadgeStyle: React.CSSProperties = {
-  padding: '2px 10px',
-  borderRadius: 999,
-  background: 'var(--brand-gold)',
-  color: '#070d18',
-  fontSize: 12,
+  fontSize: 14,
   fontWeight: 600,
+  color: 'var(--text)',
 }
 
 const rowGridStyle: React.CSSProperties = {
   display: 'grid',
-  gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
+  gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
   gap: 10,
 }
 
@@ -245,6 +250,9 @@ const labelStyle: React.CSSProperties = {
 }
 
 const inputStyle: React.CSSProperties = {
+  // ≥44px de alto: se elige en la cancha o con apuro, con el dedo (checklist de uso en cancha).
+  minHeight: 44,
+  boxSizing: 'border-box',
   padding: '8px 10px',
   borderRadius: 8,
   border: '1px solid var(--border)',
@@ -255,55 +263,3 @@ const inputStyle: React.CSSProperties = {
   outline: 'none',
 }
 
-const removeBtnStyle: React.CSSProperties = {
-  padding: '6px 12px',
-  borderRadius: 8,
-  border: '1px solid var(--border)',
-  background: 'transparent',
-  color: 'var(--text-secondary)',
-  fontFamily: '"DM Sans", sans-serif',
-  fontSize: 12,
-  cursor: 'pointer',
-}
-
-// Aviso de cancha no apta. Ámbar y no rojo: no es un error del organizador,
-// es un dato que le falta al club. Mismo lenguaje visual que el panel de
-// blockers del footer, que muestra este mismo motivo.
-const avisoCanchaStyle: React.CSSProperties = {
-  display: 'flex',
-  alignItems: 'flex-start',
-  gap: 8,
-  padding: '10px 12px',
-  borderRadius: 8,
-  background: 'rgba(217, 119, 6, 0.10)',
-  border: '1px solid rgba(217, 119, 6, 0.35)',
-  color: 'var(--text-primary)',
-  fontSize: 12,
-  lineHeight: 1.4,
-}
-
-const avisoIconStyle: React.CSSProperties = {
-  flexShrink: 0,
-  width: 16,
-  height: 16,
-  borderRadius: 999,
-  background: '#d97706',
-  color: '#fff',
-  fontWeight: 700,
-  fontSize: 11,
-  lineHeight: '16px',
-  textAlign: 'center',
-}
-
-const addBtnStyle: React.CSSProperties = {
-  alignSelf: 'flex-start',
-  padding: '8px 14px',
-  borderRadius: 8,
-  border: '1px dashed var(--brand-gold)',
-  background: 'transparent',
-  color: 'var(--brand-gold)',
-  fontFamily: '"DM Sans", sans-serif',
-  fontSize: 13,
-  fontWeight: 500,
-  cursor: 'pointer',
-}

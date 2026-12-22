@@ -21,6 +21,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { resolveCourse } from '@/lib/resolve-course'
 import { diferencialDeTarjeta } from '@/lib/indice-golfers'
 import { hoyosConGolpes, hoyosDesdeElUno } from '@/golf/core/hoyos-jugados'
+import { esParCompletoDesdeElUno, esParDeHoyo } from '@/golf/core/holes'
 import type { HoyoDeCatalogo } from '@/golf/courses/vueltas'
 import { isSharedBallFormat } from '@/golf/formats'
 import { resolveTeeRatingsForCourse } from './course-tees'
@@ -94,6 +95,32 @@ export function parDelCatalogoPorPosicion(
   return pares.length > 0 ? Object.fromEntries(pares) : null
 }
 
+/** Posiciones 1..n de la tarjeta sin un par válido (`esParDeHoyo`). */
+export function posicionesSinPar(parPerHole: Readonly<Record<string, number>> | null, n: number): number {
+  let faltan = 0
+  for (let i = 1; i <= n; i++) if (!esParDeHoyo(parPerHole?.[String(i)])) faltan++
+  return faltan
+}
+
+/**
+ * Par por posición de la tarjeta completado con el del catálogo (también por posición):
+ * la tarjeta manda en cada hoyo que trae un par válido y el catálogo rellena el resto.
+ * Las claves de la tarjeta más allá de `n` (un par de 18 en una de 9) se conservan.
+ * null si no queda ningún par.
+ */
+export function completarParConCatalogo(
+  propio: Readonly<Record<string, number>> | null,
+  delCatalogo: Readonly<Record<string, number>> | null,
+  n: number,
+): Record<string, number> | null {
+  const out: Record<string, number> = { ...(propio ?? {}) }
+  for (let i = 1; i <= n; i++) {
+    const k = String(i)
+    if (!esParDeHoyo(out[k]) && esParDeHoyo(delCatalogo?.[k])) out[k] = delCatalogo![k]
+  }
+  return Object.keys(out).length > 0 ? out : null
+}
+
 export async function resolverTarjetaImportada(
   supabase: SupabaseClient,
   t: TarjetaAImportar,
@@ -110,12 +137,17 @@ export async function resolverTarjetaImportada(
   // tarjeta que no empieza en el 1 (back 9, `metadata.hoyos`) trae el par por
   // POSICIÓN y escribiría los pares del 10..18 en los hoyos 1..9 del catálogo
   // compartido. Esa tarjeta sólo resuelve por nombre, sin crear ni poblar hoyos.
+  // Sólo puebla un par COMPLETO desde el 1 (`esParCompletoDesdeElUno`): uno parcial (un hoyo
+  // descartado por `paresValidosDelImport`), con huecos o con claves de más dejaría
+  // `course_holes` y `par_total` incompletos para todos los que usan la cancha.
+  const posiciones = hoyos ?? hoyosDesdeElUno(t.scores.length || t.holesPlayed)
+  const parPuebla = !hoyos && esParCompletoDesdeElUno(t.parPerHole, posiciones.length) ? t.parPerHole! : null
   let courseId = t.courseId || null
   if (!courseId && t.courseName) {
     const r = await resolveCourse({
       supabase,
       courseName: t.courseName,
-      parPerHole: hoyos ? null : (t.parPerHole ?? null),
+      parPerHole: parPuebla,
       genero: perfil?.genero ?? null,
     })
     courseId = r.courseId
@@ -126,23 +158,30 @@ export async function resolverTarjetaImportada(
   // POSICIÓN (`parDeLaFila`: posición i = hoyo `metadata.hoyos[i]`), así que el del
   // catálogo (por número de hoyo) se lleva a posiciones: un back 9 guarda en "1".."9"
   // el par de los hoyos 10..18, no el del front.
-  let parPerHole: Record<string, number> | null = t.parPerHole ?? null
-  if (!parPerHole && courseId) {
-    const filas = await fetchHoyosDeLaRonda(supabase, courseId, recorridos)
-    parPerHole = parDelCatalogoPorPosicion(filas, hoyos ?? hoyosDesdeElUno(t.scores.length || t.holesPlayed))
-  }
-
+  // La tarjeta manda; el catálogo rellena SÓLO las posiciones que quedaron sin par (p. ej.
+  // el hoyo cuyo par mal leído descartó `paresValidosDelImport` en el confirm).
   // Tee: el de la tarjeta o, si no trae (foto/manual sin tee), el por defecto del usuario.
   const tee = t.teeColor || perfil?.default_tee_color || null
   const resolved = courseId && tee
     ? await resolveTeeRatingsForCourse(supabase, courseId, tee, t.holesPlayed, perfil?.genero)
     : null
+  // La carta de la que se leen par y SI: la del rating (con el rojo de la carta de DAMAS hermana, esa carta; sus
+  // recorridos son los mismos: ninguna pareja VARONES/DAMAS de FedeGolf tiene loops) o la propia.
+  const fichaDeLosHoyos = resolved?.fichaDeLosHoyos ?? courseId
+
+  let parPerHole: Record<string, number> | null = t.parPerHole ?? null
+  if (fichaDeLosHoyos && posicionesSinPar(parPerHole, posiciones.length) > 0) {
+    const filas = await fetchHoyosDeLaRonda(supabase, fichaDeLosHoyos, recorridos)
+    parPerHole = completarParConCatalogo(parPerHole, parDelCatalogoPorPosicion(filas, posiciones), posiciones.length)
+  }
   const ratings: RatingsResueltos | null = resolved
     ? { cr: resolved.cr, slope: resolved.slope, nineHoleRatings: resolved.nineHoleRatings }
     : null
 
   const ajuste = await grossAjustadoAlGuardar(supabase, {
-    course_id: courseId,
+    // Con el rojo de la carta de DAMAS hermana, el tope de doble bogey usa el SI (y el par de catálogo) de esa carta;
+    // la tarjeta se guarda igual en su ficha (`courseId`).
+    course_id: fichaDeLosHoyos,
     tee_color: tee,
     holes_played: t.holesPlayed,
     scores: t.scores,

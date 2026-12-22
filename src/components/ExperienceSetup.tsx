@@ -6,81 +6,6 @@ import { Flag, Eye } from '@/components/icons'
 import { Toggle } from '@/components/ui/Toggle'
 
 /**
- * Pop-up de primera vez: invita al usuario a personalizar su experiencia.
- * Se muestra una sola vez después del primer login.
- */
-export function ExperiencePopup({ onSetup }: { onSetup: () => void }) {
-  const [show, setShow] = useState(false)
-
-  useEffect(() => {
-    const seen = localStorage.getItem('golfers-experience-seen')
-    if (!seen) {
-      setTimeout(() => setShow(true), 2000) // Show after 2s
-    }
-  }, [])
-
-  const handleSetup = () => {
-    setShow(false)
-    onSetup()
-  }
-
-  const handleDismiss = () => {
-    setShow(false)
-    localStorage.setItem('golfers-experience-seen', '1')
-  }
-
-  if (!show) return null
-
-  return (
-    <>
-      {/* Overlay */}
-      <div onClick={handleDismiss} style={{
-        position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)',
-        zIndex: 300, animation: 'fadeIn 0.3s ease',
-      }} />
-
-      {/* Modal */}
-      <div style={{
-        position: 'fixed', bottom: '0', left: '0', right: '0', zIndex: 301,
-        background: 'var(--bg-surface)', borderRadius: '20px 20px 0 0',
-        padding: '28px 24px', paddingBottom: 'calc(28px + env(safe-area-inset-bottom, 0px))',
-        boxShadow: '0 -8px 32px rgba(0,0,0,0.15)',
-        animation: 'slideUpBanner 0.4s cubic-bezier(0.32, 0.72, 0, 1)',
-      }}>
-        <div style={{ width: '36px', height: '4px', background: 'var(--border)', borderRadius: '2px', margin: '0 auto 20px' }} />
-
-        <div style={{ textAlign: 'center', marginBottom: '20px' }}>
-          <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '12px' }}><Flag size={36} strokeWidth={1.5} /></div>
-          <div style={{ fontFamily: '"Playfair Display", serif', fontSize: '22px', fontWeight: 700, color: 'var(--text)', marginBottom: '8px' }}>
-            Personaliza tu experiencia
-          </div>
-          <div style={{ fontSize: '14px', color: 'var(--text-2)', lineHeight: 1.5 }}>
-            Configura alertas en vivo y optimiza cómo usas Golfers+ en la cancha.
-          </div>
-        </div>
-
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-          <button onClick={handleSetup} style={{
-            width: '100%', padding: '14px', borderRadius: '12px',
-            background: 'var(--brand)', color: 'var(--brand-dark)', border: 'none',
-            fontSize: '16px', fontWeight: 700, cursor: 'pointer',
-          }}>
-            Personalizar ahora
-          </button>
-          <button onClick={handleDismiss} style={{
-            width: '100%', padding: '12px', borderRadius: '12px',
-            background: 'transparent', color: 'var(--text-3)', border: '1px solid var(--border)',
-            fontSize: '14px', cursor: 'pointer',
-          }}>
-            Más tarde
-          </button>
-        </div>
-      </div>
-    </>
-  )
-}
-
-/**
  * Panel de configuración de experiencia.
  * Se puede usar inline en /perfil o como modal.
  */
@@ -107,7 +32,6 @@ export function ExperiencePanel({ onClose }: { onClose?: () => void }) {
     const updated = { ...prefs, [key]: newVal }
     setPrefs(updated)
     setNotifPrefs(updated)
-    localStorage.setItem('golfers-experience-seen', '1')
   }
 
   return (

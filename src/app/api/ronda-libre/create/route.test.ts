@@ -5,8 +5,9 @@ import type { NextRequest } from 'next/server'
 
 const CREADOR_ID = '11111111-1111-4111-8111-111111111111'
 const OTRO_USUARIO_ID = '22222222-2222-4222-8222-222222222222'
+const FICHA_VARONES = '55555555-5555-4555-8555-555555555555'
 
-type Llamada = { tabla: string; op: string; payload?: unknown }
+type Llamada = { tabla: string; op: string; payload?: unknown; admin?: boolean }
 let llamadas: Llamada[] = []
 let fallaEquipos = false
 let borradoVacio = false
@@ -16,13 +17,26 @@ let fallaInsertConSugerencia: string | null = null
 let fallaInsertSinSugerencia: string | null = null
 /** Ids que "devuelve la base" en el INSERT de jugadores (null = los de cada fila). */
 let idsDevueltos: string[] | null = null
+/** Skins: el UPDATE del congelado (service_role) falla. */
+let fallaCongelado = false
+let adminRevienta = false
+/** Tees de la carta hermana (DAMAS) de una ficha VARONES sin tees propios. null = la base no devuelve nada. */
+let teesDeLaHermana: string[] | null = null
 
 /** Builder encadenable y "thenable" como el de PostgREST que registra cada escritura. */
-function builder(tabla: string) {
+function builder(tabla: string, admin = false) {
   let op = 'select'
   let payload: unknown
+  let columnas = ''
   const resultado = () => {
     if (tabla === 'rondas_libres' && op === 'insert') return { data: { id: 'ronda-1' }, error: null }
+    if (teesDeLaHermana && tabla === 'courses' && op === 'select' && columnas.includes('fedegolf_club_id')) {
+      return { data: { id: FICHA_VARONES, nombre: 'C.G. X - X (VARONES)', fedegolf_club_id: 1 }, error: null }
+    }
+    if (teesDeLaHermana && tabla === 'course_tees' && op === 'select' && columnas.includes('courses!inner')) {
+      const ficha = { id: 'ficha-damas', nombre: 'C.G. X - X (DAMAS)', fedegolf_club_id: 1 }
+      return { data: teesDeLaHermana.map(nombre => ({ nombre, genero: 'F', rating: 70, slope: 120, course_id: ficha.id, courses: ficha })), error: null }
+    }
     if (tabla === 'ronda_libre_jugadores' && op === 'insert') {
       const filas = payload as Array<{ nombre: string; id?: string }>
       if (fallaInsertConSugerencia && filas.some(f => 'perfil_sugerido_id' in f)) {
@@ -38,27 +52,37 @@ function builder(tabla: string) {
         ? { data: null, error: { message: 'boom', code: '500' } }
         : { data: { id: `eq-${llamadas.filter(l => l.tabla === 'ronda_equipos').length}` }, error: null }
     }
+    if (tabla === 'rondas_libres' && op === 'update' && admin) {
+      return fallaCongelado ? { data: null, error: { message: 'boom', code: '500' } } : { data: [{ id: 'ronda-1' }], error: null }
+    }
     if (tabla === 'rondas_libres' && op === 'delete') {
       return { data: borradoVacio ? [] : [{ id: 'ronda-1' }], error: null }
     }
     return { data: null, error: null }
   }
   const b: Record<string, unknown> = {}
-  for (const m of ['select', 'eq', 'not', 'limit']) b[m] = vi.fn(() => b)
+  for (const m of ['select', 'eq', 'not', 'limit', 'order', 'in', 'is', 'ilike']) b[m] = vi.fn(() => b)
   for (const m of ['insert', 'delete', 'update']) {
     b[m] = vi.fn((p?: unknown) => {
       op = m
       payload = p
-      llamadas.push({ tabla, op: m, payload: p })
+      llamadas.push({ tabla, op: m, payload: p, ...(admin && { admin: true }) })
       return b
     })
   }
+  b.select = vi.fn((c?: string) => { columnas = c ?? ''; return b })
   b.single = vi.fn(() => Promise.resolve(resultado()))
   b.maybeSingle = vi.fn(() => Promise.resolve(resultado()))
   b.then = (res: (v: unknown) => void, rej?: (e: unknown) => void) => Promise.resolve(resultado()).then(res, rej)
   return b
 }
 
+vi.mock('@/lib/supabaseAdmin', () => ({
+  createAdminClient: () => {
+    if (adminRevienta) throw new Error('Missing SUPABASE_SERVICE_ROLE_KEY')
+    return { from: (tabla: string) => builder(tabla, true) }
+  },
+}))
 vi.mock('@/utils/supabase/server', () => ({
   createClient: async () => ({
     auth: { getUser: async () => ({ data: { user: { id: CREADOR_ID } } }) },
@@ -115,8 +139,12 @@ const perfilesQueExisten = vi.fn(async (ids: readonly string[]) => {
   const base = perfilesEnLaBase
   return new Set(ids.filter(id => base.includes(id)))
 })
+/** Género de cada perfil (`profiles.genero`) para el tee heredado de un varón. */
+let generosEnLaBase: Record<string, string> = {}
+const generosDePerfiles = vi.fn(async (ids: readonly string[]) => new Map(ids.filter(id => id in generosEnLaBase).map(id => [id, generosEnLaBase[id]])))
 vi.mock('@/lib/data/perfiles-existentes', () => ({
   perfilesQueExisten: (ids: readonly string[]) => perfilesQueExisten(ids),
+  generosDePerfiles: (ids: readonly string[]) => generosDePerfiles(ids),
 }))
 
 // Timba libre: solo admins. Se mockea la fuente única (`isAdmin` real necesita el cliente de servicio).
@@ -124,12 +152,45 @@ let esAdminElCreador = false
 vi.mock('@/lib/auth/juego-personalizado', () => ({
   puedeCrearJuegoPersonalizado: vi.fn(async () => esAdminElCreador),
 }))
+// Skins: el interruptor se fuerza por test (cerrado = como hoy en prod; abierto = como lo deja el PR del scorer).
+const interruptorSkins = vi.hoisted(() => ({ abierto: true }))
+vi.mock('@/lib/auth/skins-libre-abierto', () => ({ get SKINS_LIBRE_ABIERTO() { return interruptorSkins.abierto } }))
 // Aptitud de la cancha: sin veredicto (la Timba exige course_id y este gate tiene sus propios tests).
 vi.mock('@/lib/data/course-aptitud', () => ({ evaluarRondaLibre: vi.fn(async () => null) }))
+// «FedeGolf manda» (LB-21): MANUAL_ARCHIVADA es la ficha manual que redirige a la VARONES FedeGolf.
+const MANUAL_ARCHIVADA = '8f64cd3a-0000-4000-8000-000000000001'
+const VARONES = 'b1b6ba60-0000-4000-8000-000000000001'
+vi.mock('@/lib/data/courses', () => ({
+  fichaVigenteParaGuardar: vi.fn(async (_s: unknown, id: string | null) =>
+    id === MANUAL_ARCHIVADA ? { id: VARONES, nombre: 'C.G. Los Leones - Los Leones (VARONES)' } : null),
+}))
+
+// Skins: los hoyos de la cancha y su rating salen de la base. 18 hoyos con SI 1..18; sin rating (null), el CH cae
+// al camino por índice, el mismo de la app. `fallaHoyos` simula la base caída.
+let fallaHoyos = false
+let sinRating = false
+vi.mock('@/lib/data/course-holes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/data/course-holes')>()),
+  resolverHoyosDeLaRonda: vi.fn(async () => {
+    if (fallaHoyos) throw new Error('No se pudo leer course_holes: timeout')
+    return { hoyos: Array.from({ length: 18 }, (_, i) => ({ numero: i + 1, par: 4, stroke_index: i + 1 })), loopsResueltos: 0 }
+  }),
+}))
+vi.mock('@/golf/core/course-handicap', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/golf/core/course-handicap')>()),
+  // Neto exige rating y slope del tee: por defecto la cancha los tiene; `sinRating` simula la lectura vacía.
+  resolverCourseData: vi.fn(async (_s: unknown, _c: unknown, _t: unknown, holes: number) => (
+    sinRating ? null : { courseRating: holes <= 9 ? 36 : 72, slope: 113, par: holes <= 9 ? 36 : 72, is9Hole: holes <= 9 }
+  )),
+}))
 
 import { POST } from './route'
 import { crearConfigDePlantilla } from '@/golf/formats/personalizado'
 import { MENSAJE_TIMBA_UN_CELULAR } from '@/golf/ronda-libre/juego-de-ronda-nueva'
+import { CONFIG_SKINS_POR_DEFECTO, type ConfigSkins } from '@/golf/formats/skins'
+import { contextoDelSkinsGuardado } from '@/golf/ronda-libre/skins-congelado'
+import { evaluarRondaLibre } from '@/lib/data/course-aptitud'
+import { resolverCourseData } from '@/golf/core/course-handicap'
 
 function req(body: unknown) {
   return new Request('http://test/api/ronda-libre/create', {
@@ -167,12 +228,16 @@ const escrituras = (tabla: string, op = 'insert') => llamadas.filter(l => l.tabl
 
 beforeEach(() => {
   llamadas = []
+  teesDeLaHermana = null
+  fallaCongelado = false
+  adminRevienta = false
   fallaEquipos = false
   borradoVacio = false
   fallaInsertConSugerencia = null
   fallaInsertSinSugerencia = null
   idsDevueltos = null
   esAdminElCreador = false
+  fallaHoyos = false; sinRating = false
   handicapsDeEquipo = 'real'
   perfilesEnLaBase = []
   perfilesQueExisten.mockClear()
@@ -267,6 +332,13 @@ describe('POST /api/ronda-libre/create — validación de entrada', () => {
     expect(escrituras('rondas_libres')).toHaveLength(0)
   })
 
+  it('una ronda de 9 sale del 1 o del 10: otra salida (p. ej. el 5) es 400 con un mensaje claro', async () => {
+    const res = await POST(req(payload({ holes: 9, hoyo_inicio: 5 })))
+    expect(res.status).toBe(400)
+    expect((await res.json()).error).toBe('Una ronda de 9 hoyos sale del hoyo 1 (ida) o del 10 (vuelta).')
+    expect(escrituras('rondas_libres')).toHaveLength(0)
+  })
+
   it('las reglas de la UI corren también en el servidor (match play = 2 jugadores)', async () => {
     const res = await POST(req(payload({ formato_juego: 'match_play', equipos: undefined })))
     expect(res.status).toBe(400)
@@ -275,6 +347,26 @@ describe('POST /api/ronda-libre/create — validación de entrada', () => {
 })
 
 describe('POST /api/ronda-libre/create — escritura', () => {
+  it('una ronda pedida sobre la ficha manual archivada se crea sobre la VARONES vigente (LB-21)', async () => {
+    const res = await POST(req(payload({ course_id: MANUAL_ARCHIVADA })))
+    expect(res.status).toBe(200)
+    const fila = escrituras('rondas_libres')[0].payload as Record<string, unknown>
+    expect(fila.course_id).toBe(VARONES)
+    expect(fila.course_name).toBe('C.G. Los Leones - Los Leones (VARONES)')
+  })
+
+  it('los cálculos (aptitud, hándicap de equipo) usan la misma ficha vigente que se guarda, nunca la archivada', async () => {
+    tierDelCreador = 'pro'
+    vi.mocked(evaluarRondaLibre).mockClear()
+    vi.mocked(resolverCourseData).mockClear()
+    const res = await POST(req(payload({ course_id: MANUAL_ARCHIVADA, formato_juego: 'scramble' })))
+    expect(res.status).toBe(200)
+    expect(vi.mocked(evaluarRondaLibre).mock.calls.map(c => c[1])).toEqual([VARONES])
+    const canchasDelHandicap = vi.mocked(resolverCourseData).mock.calls.map(c => c[1])
+    expect(canchasDelHandicap.length).toBeGreaterThan(0)
+    expect(canchasDelHandicap.every(c => c === VARONES)).toBe(true)
+  })
+
   it('crea la ronda por equipos con cada jugador en su equipo', async () => {
     const res = await POST(req(payload()))
     expect(res.status).toBe(200)
@@ -350,6 +442,56 @@ describe('POST /api/ronda-libre/create — cuenta elegida para un rival (perfil_
     expect(res.status).toBe(200)
     expect(filas().map(f => f.user_id)).toEqual([CREADOR_ID, null, null])
     expect(filas().map(f => f.perfil_sugerido_id ?? null)).toEqual([null, NICO_ID, null])
+  })
+
+  describe('el tee de la ronda no se valida contra la ficha (decisión CTO vuelta 4: nunca dejar sin salida en cancha)', () => {
+    it('ficha VARONES sin tees propios y carta DAMAS con «Negro/Blanca»: el tee genérico que ofrece el asistente crea la ronda', async () => {
+      teesDeLaHermana = ['Negro', 'Blanca']
+      const res = await POST(req(payload({ formato_juego: 'stroke_play', equipos: undefined, course_id: FICHA_VARONES, tees: 'blanco',
+        jugadores: [jugador('Juanjo', CREADOR_ID), jugador('Tomás')].map(j => ({ ...j, tees: null })) })))
+      expect(res.status).toBe(200)
+      expect(escrituras('rondas_libres')).toHaveLength(1)
+    })
+  })
+
+  describe('el rojo es solo de damas: un varón conocido sin tee propio no hereda el rojo de la ronda', () => {
+    const rojo = (jugadores: unknown[]) => payload({ formato_juego: 'stroke_play', equipos: undefined, tees: 'rojo', jugadores })
+    const conTee = (j: object, tees: string | null) => ({ ...j, tees })
+    const hereda = (j: object) => conTee(j, null)
+
+    it('rival con cuenta de varón sin tee propio: 400 pidiendo su tee, antes de crear nada', async () => {
+      perfilesEnLaBase = [NICO_ID]
+      generosEnLaBase = { [NICO_ID]: 'M', [CREADOR_ID]: 'F' }
+      const res = await POST(req(rojo([conTee(jugador('Ana', CREADOR_ID), 'rojo'), hereda(conCuenta('Nico', NICO_ID))])))
+      expect(res.status).toBe(400)
+      expect((await res.json()).error).toBe('Elige el tee de Nico: el rojo es solo de damas.')
+      expect(llamadas.filter(l => l.op === 'insert')).toHaveLength(0)
+    })
+
+    it('creador varón sin tee propio: 400; con el rojo elegido por él (explícito) se respeta', async () => {
+      generosEnLaBase = { [CREADOR_ID]: 'M' }
+      const sinTee = await POST(req(rojo([hereda(jugador('Juanjo', CREADOR_ID)), hereda(jugador('Tomás'))])))
+      expect(sinTee.status).toBe(400)
+      expect((await sinTee.json()).error).toBe('Elige el tee de Juanjo: el rojo es solo de damas.')
+      const elegido = await POST(req(rojo([conTee(jugador('Juanjo', CREADOR_ID), 'rojo'), hereda(jugador('Tomás'))])))
+      expect(elegido.status).toBe(200)
+    })
+
+    it('invitado (sin género conocido), dama, o un varón con su propio tee: hereda o juega el suyo como siempre', async () => {
+      perfilesEnLaBase = [NICO_ID, PEDRO_ID]
+      generosEnLaBase = { [CREADOR_ID]: 'F', [NICO_ID]: 'F', [PEDRO_ID]: 'M' }
+      const res = await POST(req(rojo([conTee(jugador('Ana', CREADOR_ID), 'rojo'), hereda(jugador('Tomás')), hereda(conCuenta('Nico', NICO_ID)), conTee(conCuenta('Pedro', PEDRO_ID), 'azul')])))
+      expect(res.status).toBe(200)
+      expect((escrituras('ronda_libre_jugadores')[0].payload as Array<{ tees: string }>).map(f => f.tees)).toEqual(['rojo', 'rojo', 'rojo', 'azul'])
+    })
+
+    it('con un tee de la ronda que no es rojo no se lee ningún género', async () => {
+      generosDePerfiles.mockClear()
+      generosEnLaBase = { [CREADOR_ID]: 'M' }
+      const res = await POST(req(stroke([jugador('Juanjo', CREADOR_ID), jugador('Tomás')])))
+      expect(res.status).toBe(200)
+      expect(generosDePerfiles).not.toHaveBeenCalled()
+    })
   })
 
   it('una cuenta que no existe es 400 con el nombre del rival, antes de crear nada', async () => {
@@ -562,5 +704,442 @@ describe('POST /api/ronda-libre/create — Timba libre (formato personalizado)',
   it('un formato que no existe sigue siendo 400', async () => {
     const res = await POST(req(payload({ formato_juego: 'inventado' })))
     expect(res.status).toBe(400)
+  })
+})
+
+describe('POST /api/ronda-libre/create — equipos con hándicap del club (scramble rápido)', () => {
+  type FilaEquipo = Record<string, unknown>
+  const club = (over: Record<string, unknown> = {}, clubOver: Record<string, unknown> = {}) => payload({
+    formato_juego: 'scramble',
+    modo_juego: 'neto',
+    // El body trae admin_mode, pero en este modo lo decide el servidor.
+    admin_mode: false,
+    jugadores: [{ nombre: 'Juanjo', user_id: CREADOR_ID, handicap: null, tees: 'blanco' }],
+    equipos: undefined,
+    equipos_de_club: {
+      equipos: [{ nombre: 'Los Tigres', handicap: 8 }, { nombre: '', handicap: 36 }, { nombre: 'Halcones', handicap: 0 }],
+      quien_anota: 'uno',
+      ...clubOver,
+    },
+    ...over,
+  })
+  const equiposGrabados = () => escrituras('ronda_equipos').map(l => l.payload as FilaEquipo)
+  const nadaEscrito = () => expect(llamadas.filter(l => l.op === 'insert')).toHaveLength(0)
+
+  beforeEach(() => { tierDelCreador = 'pro' })
+
+  it('neto: el número del club va a las dos columnas, con origen club y el nombre por defecto si viene vacío', async () => {
+    const res = await POST(req(club()))
+    expect(res.status).toBe(200)
+    expect(equiposGrabados().map(e => [e.nombre, e.handicap_equipo, e.handicap_equipo_juego, e.handicap_origen])).toEqual([
+      ['Los Tigres', 8, 8, 'club'], ['Equipo 2', 36, 36, 'club'], ['Halcones', 0, 0, 'club'],
+    ])
+  })
+
+  it('el creador es la única tarjeta y el único miembro del equipo 1; los demás equipos van sin miembros', async () => {
+    await POST(req(club()))
+    expect(escrituras('ronda_libre_jugadores')[0].payload).toHaveLength(1)
+    const miembros = escrituras('ronda_equipo_jugadores')
+    expect(miembros).toHaveLength(1)
+    expect(miembros[0].payload).toEqual([{ equipo_id: 'eq-1', jugador_id: 'jug-0', orden: 0 }])
+  })
+
+  it('un celular para todos: admin_mode lo pone el servidor aunque el body diga false, y nadie queda de anotador', async () => {
+    await POST(req(club()))
+    expect(escrituras('rondas_libres')[0].payload).toMatchObject({ admin_mode: true, admin_user_id: CREADOR_ID })
+    expect(equiposGrabados().every(e => !('anotador_user_id' in e))).toBe(true)
+  })
+
+  it('un solo equipo no pregunta quién anota y es de un celular', async () => {
+    const res = await POST(req(club({}, { equipos: [{ nombre: 'Los Tigres', handicap: 8 }], quien_anota: null })))
+    expect(res.status).toBe(200)
+    expect(escrituras('rondas_libres')[0].payload).toMatchObject({ admin_mode: true })
+  })
+
+  it('un celular por equipo: sin admin_mode aunque el body diga true, y el equipo 1 lo anota el creador', async () => {
+    const res = await POST(req(club({ admin_mode: true }, { quien_anota: 'cada_equipo' })))
+    expect(res.status).toBe(200)
+    expect(escrituras('rondas_libres')[0].payload).not.toHaveProperty('admin_mode')
+    expect(equiposGrabados().map(e => e.anotador_user_id)).toEqual([CREADOR_ID, undefined, undefined])
+  })
+
+  it('gross: sin hándicap en las dos columnas aunque el body lo traiga', async () => {
+    const res = await POST(req(club({ modo_juego: 'gross' }, {
+      equipos: [{ nombre: 'Los Tigres', handicap: 8 }, { nombre: 'Halcones', handicap: null }],
+    })))
+    expect(res.status).toBe(200)
+    expect(equiposGrabados().map(e => [e.handicap_equipo, e.handicap_equipo_juego])).toEqual([[null, null], [null, null]])
+  })
+
+  it('neto sin hándicap se crea y graba null en las dos columnas (se escribe en la ronda, bug 28-nov)', async () => {
+    const res = await POST(req(club({}, {
+      equipos: [{ nombre: 'Los Tigres', handicap: null }, { nombre: 'Halcones', handicap: 12 }],
+    })))
+    expect(res.status).toBe(200)
+    expect(equiposGrabados().map(e => [e.handicap_equipo, e.handicap_equipo_juego])).toEqual([[null, null], [12, 12]])
+    expect(equiposGrabados().every(e => e.handicap_origen === 'club')).toBe(true)
+  })
+
+  it('9 hoyos: el número del club tal cual (no se parte) hasta 18; 19 se rechaza', async () => {
+    const nueve = (handicap: number) => club({ holes: 9 }, { equipos: [{ nombre: 'Los Tigres', handicap }], quien_anota: null })
+    expect((await POST(req(nueve(18)))).status).toBe(200)
+    expect(equiposGrabados()[0]).toMatchObject({ handicap_equipo: 18, handicap_equipo_juego: 18 })
+    llamadas = []
+    const res = await POST(req(nueve(19)))
+    expect(res.status).toBe(400)
+    expect((await res.json()).error).toBe('El hándicap de Los Tigres va de 0 a 18, sin decimales.')
+    nadaEscrito()
+  })
+
+  it('27 hoyos se rechaza antes de crear nada', async () => {
+    const res = await POST(req(club({ holes: 27 })))
+    expect(res.status).toBe(400)
+    expect((await res.json()).error).toBe('Este modo se juega a 9 o 18 hoyos.')
+    nadaEscrito()
+  })
+
+  it('5 equipos se rechaza con la frase del modo', async () => {
+    const cinco = Array.from({ length: 5 }, (_, i) => ({ nombre: `E${i}`, handicap: 10 }))
+    const res = await POST(req(club({}, { equipos: cinco })))
+    expect(res.status).toBe(400)
+    expect((await res.json()).error).toBe('Este modo admite hasta 4 equipos.')
+    nadaEscrito()
+  })
+
+  it('un hándicap con decimales se rechaza', async () => {
+    const res = await POST(req(club({}, { equipos: [{ nombre: 'Los Tigres', handicap: 8.5 }], quien_anota: null })))
+    expect(res.status).toBe(400)
+    expect((await res.json()).error).toBe('El hándicap de Los Tigres va de 0 a 36, sin decimales.')
+    nadaEscrito()
+  })
+
+  it('equipos con jugadores y equipos del club juntos se rechaza', async () => {
+    const res = await POST(req(club({ equipos: [{ nombre: 'Equipo 1', jugadorIndices: [0] }] })))
+    expect(res.status).toBe(400)
+    nadaEscrito()
+  })
+
+  it('equipos: [] cuenta como ausente (el cliente de la ronda con jugadores lo manda vacío en formatos de equipo)', async () => {
+    const res = await POST(req(club({ equipos: [] })))
+    expect(res.status).toBe(200)
+    expect(equiposGrabados()).toHaveLength(3)
+  })
+
+  it('con 2 o más equipos hay que decir quién anota', async () => {
+    const res = await POST(req(club({}, { quien_anota: null })))
+    expect(res.status).toBe(400)
+    expect((await res.json()).error).toBe('Elige quién anota.')
+    nadaEscrito()
+  })
+
+  it('solo en scramble', async () => {
+    const res = await POST(req(club({ formato_juego: 'foursome' })))
+    expect(res.status).toBe(400)
+    nadaEscrito()
+  })
+
+  it('si un equipo no se graba, la ronda se deshace', async () => {
+    fallaEquipos = true
+    const res = await POST(req(club()))
+    expect(res.status).toBe(500)
+    expect(escrituras('rondas_libres', 'delete')).toHaveLength(1)
+  })
+
+  it('la ronda con jugadores no nombra las columnas nuevas (no depende de la migración)', async () => {
+    const res = await POST(req(payload({ formato_juego: 'scramble' })))
+    expect(res.status).toBe(200)
+    for (const e of equiposGrabados()) {
+      expect(e).not.toHaveProperty('handicap_origen')
+      expect(e).not.toHaveProperty('anotador_user_id')
+    }
+  })
+
+  describe('drives (registro opcional)', () => {
+    const CUATRO = ['Pedro', 'Juan', 'Diego', 'Tomás']
+    const conDrives = (equipos: unknown[], over: Record<string, unknown> = {}) =>
+      club(over, { equipos, quien_anota: 'cada_equipo', anotar_drives: true })
+
+    it('sin drives: ni drives_minimo en la ronda ni drive_jugadores en los equipos (la fila de siempre)', async () => {
+      const res = await POST(req(club()))
+      expect(res.status).toBe(200)
+      expect(escrituras('rondas_libres')[0].payload).not.toHaveProperty('drives_minimo')
+      for (const e of equiposGrabados()) expect(e).not.toHaveProperty('drive_jugadores')
+    })
+
+    it('unos driveJugadores sueltos sin anotar_drives no se graban', async () => {
+      const res = await POST(req(club({}, { equipos: [{ nombre: 'Los Tigres', handicap: 8, driveJugadores: CUATRO }], quien_anota: null })))
+      expect(res.status).toBe(200)
+      expect(equiposGrabados()[0]).not.toHaveProperty('drive_jugadores')
+      expect(escrituras('rondas_libres')[0].payload).not.toHaveProperty('drives_minimo')
+    })
+
+    it('con drives a 18: mínimo 4 y los jugadores de cada equipo, sin espacios', async () => {
+      const res = await POST(req(conDrives([
+        { nombre: 'Los Tigres', handicap: 8, driveJugadores: [' Pedro ', 'Juan', 'Diego', 'Tomás'] },
+        { nombre: 'Halcones', handicap: 10, driveJugadores: ['Ana', 'Bea', 'Caro', 'Dani'] },
+      ])))
+      expect(res.status).toBe(200)
+      expect(escrituras('rondas_libres')[0].payload).toMatchObject({ drives_minimo: 4 })
+      expect(equiposGrabados().map(e => e.drive_jugadores)).toEqual([CUATRO, ['Ana', 'Bea', 'Caro', 'Dani']])
+    })
+
+    it('con drives a 9: mínimo 2', async () => {
+      const res = await POST(req(club({ holes: 9 }, {
+        equipos: [{ nombre: 'Los Tigres', handicap: 8, driveJugadores: CUATRO }], quien_anota: null, anotar_drives: true,
+      })))
+      expect(res.status).toBe(200)
+      expect(escrituras('rondas_libres')[0].payload).toMatchObject({ drives_minimo: 2 })
+    })
+
+    it('el mínimo elegido al crear se graba; 0 = sin mínimo → null', async () => {
+      const dos = [{ nombre: 'Los Tigres', handicap: 8, driveJugadores: CUATRO }, { nombre: 'Halcones', handicap: 10, driveJugadores: ['Ana', 'Bea', 'Caro', 'Dani'] }]
+      const tres = await POST(req(club({}, { equipos: dos, quien_anota: 'cada_equipo', anotar_drives: true, drives_minimo: 3 })))
+      expect(tres.status).toBe(200)
+      expect(escrituras('rondas_libres')[0].payload).toMatchObject({ drives_minimo: 3 })
+    })
+
+    it('mínimo 0: se anotan drives sin mínimo (drives_minimo null, los jugadores igual)', async () => {
+      const res = await POST(req(club({}, { equipos: [{ nombre: 'Los Tigres', handicap: 8, driveJugadores: CUATRO }], quien_anota: null, anotar_drives: true, drives_minimo: 0 })))
+      expect(res.status).toBe(200)
+      expect(escrituras('rondas_libres')[0].payload).toMatchObject({ drives_minimo: null })
+      expect(equiposGrabados()[0].drive_jugadores).toEqual(CUATRO)
+    })
+
+    it('un mínimo sobre el tope de los hoyos, con decimales o que no es número no crea nada', async () => {
+      const uno = [{ nombre: 'Los Tigres', handicap: 8, driveJugadores: CUATRO }]
+      const sobre = await POST(req(club({ holes: 9 }, { equipos: uno, quien_anota: null, anotar_drives: true, drives_minimo: 3 })))
+      expect(sobre.status).toBe(400)
+      expect((await sobre.json()).error).toBe('El mínimo de drives por jugador va de 0 a 2 en 9 hoyos.')
+      const decimal = await POST(req(club({}, { equipos: uno, quien_anota: null, anotar_drives: true, drives_minimo: 2.5 })))
+      expect(decimal.status).toBe(400)
+      const texto = await POST(req(club({}, { equipos: uno, quien_anota: null, anotar_drives: true, drives_minimo: '3' })))
+      expect(texto.status).toBe(400)
+      nadaEscrito()
+    })
+
+    it('un equipo sin sus 4 jugadores o con dos iguales no crea nada', async () => {
+      const faltan = await POST(req(conDrives([{ nombre: 'Los Tigres', handicap: 8, driveJugadores: ['Pedro', 'Juan', '', 'Tomás'] }])))
+      expect(faltan.status).toBe(400)
+      expect((await faltan.json()).error).toContain('4 jugadores de Los Tigres')
+      const repetidos = await POST(req(conDrives([{ nombre: 'Los Tigres', handicap: 8, driveJugadores: ['Pedro', 'pedro', 'Diego', 'Tomás'] }])))
+      expect(repetidos.status).toBe(400)
+      nadaEscrito()
+    })
+  })
+})
+
+describe('POST /api/ronda-libre/create — Skins', () => {
+  const CANCHA = '33333333-3333-4333-8333-333333333333'
+  const reglas = (over: Partial<ConfigSkins> = {}): ConfigSkins => ({ ...CONFIG_SKINS_POR_DEFECTO, modo: 'gross', ...over })
+  const skins = (over: Record<string, unknown> = {}) => payload({
+    course_id: CANCHA, formato_juego: 'skins', equipos: undefined,
+    jugadores: [jugador('Juanjo', CREADOR_ID), jugador('Nico'), jugador('Pedro')],
+    reglas_juego: reglas(), ...over,
+  })
+  const rondaInsertada = () => escrituras('rondas_libres')[0]?.payload as Record<string, unknown> | undefined
+  const filasJugadores = () => escrituras('ronda_libre_jugadores')[0]?.payload as Array<{ id?: string; nombre: string }>
+  const nadaInsertado = () => expect(llamadas.filter(l => l.op === 'insert')).toHaveLength(0)
+
+  it('sin permiso recibe 403 y no se crea nada', async () => {
+    const res = await POST(req(skins()))
+    expect(res.status).toBe(403)
+    expect((await res.json()).error).toBe('Skins todavía no está disponible para tu cuenta.')
+    nadaInsertado()
+  })
+
+  it('interruptor cerrado: 403 también para un admin, sin crear nada; abierto, el mismo pedido crea', async () => {
+    esAdminElCreador = true
+    interruptorSkins.abierto = false
+    try {
+      const cerrado = await POST(req(skins()))
+      expect(cerrado.status).toBe(403)
+      expect((await cerrado.json()).error).toBe('Skins todavía no está disponible.')
+      nadaInsertado()
+    } finally {
+      interruptorSkins.abierto = true
+    }
+    expect((await POST(req(skins()))).status).toBe(200)
+  })
+
+  it('sobre la ficha manual archivada, los hoyos y el rating del congelado salen de la VARONES vigente (LB-21)', async () => {
+    esAdminElCreador = true
+    const { resolverHoyosDeLaRonda } = await import('@/lib/data/course-holes')
+    vi.mocked(resolverHoyosDeLaRonda).mockClear(); vi.mocked(resolverCourseData).mockClear()
+    const res = await POST(req(skins({ course_id: MANUAL_ARCHIVADA, modo_juego: 'neto', reglas_juego: reglas({ modo: 'neto' }) })))
+    expect(res.status).toBe(200)
+    expect(rondaInsertada()?.course_id).toBe(VARONES)
+    const hoyos = vi.mocked(resolverHoyosDeLaRonda).mock.calls.map(c => c[1])
+    expect(hoyos.length).toBeGreaterThan(0)
+    expect(hoyos.every(c => c === VARONES)).toBe(true)
+    const rating = vi.mocked(resolverCourseData).mock.calls.map(c => c[1])
+    expect(rating.length).toBeGreaterThan(0)
+    expect(rating.every(c => c === VARONES)).toBe(true)
+  })
+
+  it('neto sin rating y slope del tee (lectura vacía): 503, nunca CH aproximado por índice', async () => {
+    esAdminElCreador = true
+    sinRating = true
+    try {
+      const res = await POST(req(skins({ modo_juego: 'neto', reglas_juego: reglas({ modo: 'neto' }) })))
+      expect(res.status).toBe(503)
+      // El tee como se muestra en la app («blanco» del catálogo → «Blanco»), con `teeLabel`.
+      expect((await res.json()).error).toMatch(/rating y slope del tee [A-ZÁÉÍÓÚÑ]/)
+      nadaInsertado()
+      // En gross no se usa: crea igual.
+      expect((await POST(req(skins()))).status).toBe(200)
+    } finally {
+      sinRating = false
+    }
+  })
+
+  it('con permiso: formato skins, reglas_juego = { config, jugadorIds } y cada fila con el id de su posición', async () => {
+    esAdminElCreador = true
+    const res = await POST(req(skins({ reglas_juego: reglas({ pozoPorJugador: 20000, puntitos: [{ id: 'sandy', tipo: 'sandy' }] }) })))
+    expect(res.status).toBe(200)
+    const ronda = rondaInsertada()
+    const guardadas = ronda?.reglas_juego as { config: ConfigSkins; jugadorIds: string[] }
+    expect(ronda?.formato_juego).toBe('skins')
+    expect(guardadas.config).toMatchObject({ version: 1, modo: 'gross', pozoPorJugador: 20000 })
+    expect(guardadas.config.puntitos).toEqual([{ id: 'sandy', tipo: 'sandy' }])
+    expect(guardadas.jugadorIds).toHaveLength(3)
+    expect(filasJugadores().map(f => f.id)).toEqual(guardadas.jugadorIds)
+  })
+
+  it('golpes congelados: el creador inserta SIN congelado y el servidor (service_role) lo graba con los golpes de cada uno', async () => {
+    esAdminElCreador = true
+    const res = await POST(req(skins({ modo_juego: 'neto', reglas_juego: reglas({ modo: 'neto' }) })))
+    expect(res.status).toBe(200)
+    const insertada = rondaInsertada()?.reglas_juego as Record<string, unknown>
+    expect(insertada).not.toHaveProperty('congelado')
+    const congelar = llamadas.filter(l => l.tabla === 'rondas_libres' && l.op === 'update')
+    expect(congelar).toHaveLength(1)
+    expect(congelar[0].admin).toBe(true)
+    const { congelado, jugadorIds } = (congelar[0].payload as { reglas_juego: { congelado: { golpes: Record<string, unknown>; hoyos: unknown[] }; jugadorIds: string[] } }).reglas_juego
+    expect(Object.keys(congelado.golpes)).toEqual(jugadorIds)
+    expect(congelado.hoyos).toHaveLength(18)
+  })
+
+  it('repetir un Skins: lo que el cliente mande como congelado/jugadorIds se ignora; la ronda se crea y el servidor congela lo suyo', async () => {
+    esAdminElCreador = true
+    const forjado = { version: 1, golpes: { x: { courseHandicap: 99 } }, hoyos: [] }
+    const res = await POST(req(skins({ reglas_juego: { ...reglas(), congelado: forjado, jugadorIds: ['viejo-1', 'viejo-2'] } })))
+    expect(res.status).toBe(200)
+    expect(rondaInsertada()?.reglas_juego as Record<string, unknown>).not.toHaveProperty('congelado')
+    const update = llamadas.find(l => l.tabla === 'rondas_libres' && l.op === 'update')
+    const guardadas = (update?.payload as { reglas_juego: { congelado: { golpes: Record<string, unknown> }; jugadorIds: string[] } }).reglas_juego
+    expect(guardadas.jugadorIds).not.toContain('viejo-1')
+    expect(Object.keys(guardadas.congelado.golpes)).toEqual(guardadas.jugadorIds)
+    expect(guardadas.congelado).not.toEqual(forjado)
+  })
+
+  it('si no se pudo grabar lo congelado: 503 y la ronda se deshace (nunca un skins con golpes que se mueven)', async () => {
+    esAdminElCreador = true
+    fallaCongelado = true
+    const res = await POST(req(skins()))
+    expect(res.status).toBe(503)
+    expect(escrituras('rondas_libres', 'delete')).toHaveLength(1)
+  })
+
+  it('si el cliente admin no se puede crear (falta la service key): 503 y la ronda se deshace, no un 500 a medias', async () => {
+    esAdminElCreador = true
+    adminRevienta = true
+    const res = await POST(req(skins()))
+    expect(res.status).toBe(503)
+    expect(escrituras('rondas_libres', 'delete')).toHaveLength(1)
+  })
+
+  // Si alguna de estas no calzara al crear, TODOS los Skins de esa forma quedarían recalculando (P1): recorridos []
+  // (la ruta no los guarda: la base los lee null), un jugador sin tee propio (usa el de la ronda), salida por el 10.
+  // hoyo_inicio nulo no llega de la ruta: zod lo exige entero 1-18 y la ruta siempre lo inserta.
+  it.each([
+    ['base', {}, {}],
+    ['recorridos [] y un jugador sin tee propio', { recorridos: [] }, { tees: null }],
+    ['salida por el 10 y todos sin tee propio', { hoyo_inicio: 10 }, { tees: null, todos: true }],
+  ] as const)('lo congelado calza con lo que la ruta REALMENTE inserta (%s), leído como lo leen la tabla y el scorer', async (_n, extra, sinTee) => {
+    esAdminElCreador = true
+    const conTee = (j: ReturnType<typeof jugador>, i: number) => ('tees' in sinTee && (i === 1 || 'todos' in sinTee) ? { ...j, tees: null } : j)
+    const res = await POST(req(skins({
+      modo_juego: 'neto', reglas_juego: reglas({ modo: 'neto' }), ...extra,
+      jugadores: [{ ...jugador('Juanjo', CREADOR_ID), handicap: 12.4 }, { ...jugador('Nico'), handicap: -2.5 }, { ...jugador('Ross'), handicap: 0 }].map(conTee),
+    })))
+    expect(res.status).toBe(200)
+    const ronda = rondaInsertada() as Record<string, unknown>
+    const filas = filasJugadores() as unknown as Array<{ id: string; nombre: string; handicap: number | null; tees: string | null }>
+    const update = llamadas.find(l => l.tabla === 'rondas_libres' && l.op === 'update')
+    const reglasJuego = (update?.payload as { reglas_juego: { jugadorIds: string[] } }).reglas_juego
+    const jugadores = reglasJuego.jugadorIds.map(id => filas.find(f => f.id === id)!)
+    const recalcular = vi.fn(async () => { throw new Error('no debió recalcular: lo congelado no calzó') })
+    const { origen } = await contextoDelSkinsGuardado({
+      reglasJuego,
+      ronda: {
+        courseId: ronda.course_id as string, holes: ronda.holes as number, hoyoInicio: (ronda.hoyo_inicio as number | null) ?? null,
+        recorridos: (ronda.recorridos as string[] | null) ?? null, tees: ronda.tees as string,
+        jugadores: jugadores.map(j => ({ indice: j.handicap ?? null, tees: j.tees ?? null })),
+        nombres: jugadores.map(j => j.nombre),
+      },
+      jugadorIds: reglasJuego.jugadorIds,
+      recalcular,
+    })
+    expect(origen).toBe('congelado')
+    expect(recalcular).not.toHaveBeenCalled()
+  })
+
+  it.each([12.35, -2.45, 12.37])('índice %s (dos decimales: la base lo redondea y lo congelado no calzaría) es 400 sin crear nada', async (indice) => {
+    esAdminElCreador = true
+    const res = await POST(req(skins({
+      modo_juego: 'neto', reglas_juego: reglas({ modo: 'neto' }),
+      jugadores: [jugador('Juanjo', CREADOR_ID), { ...jugador('Nico'), handicap: indice }],
+    })))
+    expect(res.status).toBe(400)
+    const { error } = await res.json()
+    expect(error).toContain('Nico')
+    expect(error).toContain('un decimal')
+    nadaInsertado()
+  })
+
+  it('neto con un jugador sin índice es 400 con su nombre, sin crear nada', async () => {
+    esAdminElCreador = true
+    const res = await POST(req(skins({
+      modo_juego: 'neto', reglas_juego: reglas({ modo: 'neto' }),
+      jugadores: [jugador('Juanjo', CREADOR_ID), { ...jugador('Nico'), handicap: null }],
+    })))
+    expect(res.status).toBe(400)
+    expect((await res.json()).error).toContain('Nico')
+    nadaInsertado()
+  })
+
+  it('en 9 hoyos el tope de 3 golpes por hoyo se mide con el CH de 9, no con el de 18', async () => {
+    esAdminElCreador = true
+    // Índices 0 y 54: con el CH de 9 (~27) son 3 golpes por hoyo, justo en el tope → pasa. Con el de 18 (~54)
+    // serían 6 por hoyo y bloquearía de más (spec, final).
+    const nueve = await POST(req(skins({
+      holes: 9, modo_juego: 'neto', reglas_juego: reglas({ modo: 'neto' }),
+      jugadores: [{ ...jugador('Juanjo', CREADOR_ID), handicap: 0 }, { ...jugador('Nico'), handicap: 54 }],
+    })))
+    expect(nueve.status).toBe(200)
+  })
+
+  it('las reglas con otro modo que la ronda, o inválidas, son 400', async () => {
+    esAdminElCreador = true
+    expect((await POST(req(skins({ modo_juego: 'neto' })))).status).toBe(400)
+    expect((await POST(req(skins({ reglas_juego: { ...reglas(), pozoPorJugador: -1 } })))).status).toBe(400)
+    expect((await POST(req(skins({ reglas_juego: undefined })))).status).toBe(400)
+    nadaInsertado()
+  })
+
+  it('sin admin_mode, sin cancha del catálogo o en 27 hoyos es 400', async () => {
+    esAdminElCreador = true
+    expect((await POST(req(skins({ admin_mode: false })))).status).toBe(400)
+    expect((await POST(req(skins({ course_id: null })))).status).toBe(400)
+    expect((await POST(req(skins({ holes: 27 })))).status).toBe(400)
+    nadaInsertado()
+  })
+
+  it('si la base no contesta los hoyos es 503 reintentable, nunca un skins validado a ciegas', async () => {
+    esAdminElCreador = true
+    fallaHoyos = true
+    const res = await POST(req(skins()))
+    expect(res.status).toBe(503)
+    nadaInsertado()
   })
 })

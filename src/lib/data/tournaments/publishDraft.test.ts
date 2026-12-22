@@ -6,17 +6,24 @@
 
 import { describe, it, expect, vi } from 'vitest'
 
-vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn(async () => {}) }))
+const captureError = vi.fn(async (..._a: unknown[]) => {})
+vi.mock('@/lib/error-tracking', () => ({ captureError: (...a: unknown[]) => captureError(...a) }))
+// «FedeGolf manda» (LB-21): 'cancha-manual' es una ficha archivada que redirige a 'cancha-varones'.
+vi.mock('@/lib/data/courses', () => ({
+  fichaVigenteParaGuardar: vi.fn(async (_s: unknown, id: string | null) => (id === 'cancha-manual' ? { id: 'cancha-varones' } : null)),
+}))
 
 import {
   CREATING_STALE_MS,
   creatingIsStale,
   findRecoverableTournament,
   lockAndPublish,
+  PublishError,
   publishTournamentFromConfig,
   type DraftForPublish,
 } from './publishDraft'
 import type { TournamentConfig } from '@/lib/draft/types'
+import { MENSAJE_PUNTOS_PROPIOS_NO_DISPONIBLES, MENSAJE_LLAVE_NO_DISPONIBLE_AL_PUBLICAR } from '@/golf/tournament-config-validator'
 
 interface Insert { table: string; rows: unknown }
 interface Update { table: string; patch: Record<string, unknown>; filters: Array<[string, unknown]> }
@@ -31,11 +38,20 @@ function fakeService(opts: {
   failDelete?: boolean
   /** Código Postgres del fallo del insert de `tournaments`. */
   tournamentsErrorCode?: string
+  /** Mensaje del fallo del insert de `tournaments` (por defecto `boom tournaments`). */
+  tournamentsErrorMessage?: string
   /** Fila que devuelve `tournaments.select().eq('id').maybeSingle()`. */
-  existingTournament?: { id: string; slug: string } | null
+  existingTournament?: { id: string; slug: string; organizer_id?: string } | null
   /** Filas afectadas por el UPDATE del lock (0 = lo ganó otro). */
   lockRows?: number
+  /** Rows of `tournament_draft_collaborators` for the draft. */
+  collaborators?: Array<{ user_id: string; added_by: string | null }>
+  /** Error code of the `tournament_members` upsert. */
+  membersErrorCode?: string
+  /** Error code of the `tournament_members` upsert, per user_id. */
+  memberErrorCodes?: Record<string, string>
 } = {}) {
+  const upserts: Array<{ table: string; rows: unknown; options: unknown }> = []
   const inserts: Insert[] = []
   const updates: Update[] = []
   const deletes: string[] = []
@@ -45,7 +61,7 @@ function fakeService(opts: {
         insert(rows: unknown) {
           inserts.push({ table, rows })
           const result = opts.failOn === table
-            ? { data: null, error: { message: `boom ${table}`, code: table === 'tournaments' ? opts.tournamentsErrorCode ?? null : null } }
+            ? { data: null, error: { message: table === 'tournaments' && opts.tournamentsErrorMessage ? opts.tournamentsErrorMessage : `boom ${table}`, code: table === 'tournaments' ? opts.tournamentsErrorCode ?? null : null } }
             : { data: table === 'tournaments' ? { id: (rows as { id?: string }).id ?? 'tour-1', slug: 'mi-torneo-x' } : null, error: null }
           const p = Promise.resolve(result)
           return Object.assign(p, {
@@ -67,11 +83,20 @@ function fakeService(opts: {
           return chain
         },
         select() {
+          const list = opts.failOn === table
+            ? { data: null, error: { message: `boom ${table}`, code: null } }
+            : { data: table === 'tournament_draft_collaborators' ? opts.collaborators ?? [] : [], error: null }
           return {
             eq: () => ({
               maybeSingle: () => Promise.resolve({ data: opts.existingTournament ?? null, error: null }),
+              then: (resolve: (r: unknown) => unknown) => Promise.resolve(list).then(resolve),
             }),
           }
+        },
+        upsert(rows: unknown, options: unknown) {
+          upserts.push({ table, rows, options })
+          const code = opts.memberErrorCodes?.[(rows as { user_id: string }).user_id] ?? opts.membersErrorCode
+          return Promise.resolve({ error: code ? { message: `boom ${table}`, code } : null })
         },
         delete() {
           return {
@@ -84,7 +109,7 @@ function fakeService(opts: {
       }
     },
   }
-  return { client: client as unknown as Parameters<typeof publishTournamentFromConfig>[0], inserts, updates, deletes }
+  return { client: client as unknown as Parameters<typeof publishTournamentFromConfig>[0], inserts, updates, deletes, upserts }
 }
 
 function config(over: Partial<TournamentConfig> = {}): TournamentConfig {
@@ -112,6 +137,21 @@ function config(over: Partial<TournamentConfig> = {}): TournamentConfig {
 }
 
 const META = { organizerId: 'org-1', slug: 'mi-torneo-x', code: 'ABC234' }
+
+describe('publishTournamentFromConfig — borrador con la ficha manual archivada (LB-21)', () => {
+  it('publica cada ronda sobre la ficha vigente', async () => {
+    const { client, inserts } = fakeService()
+    await publishTournamentFromConfig(client, config({
+      rounds: [
+        { round_number: 1, date: '2026-12-10', course_id: 'cancha-manual', hole_count: 9, tee_assignment_mode: 'per_player' },
+        { round_number: 2, date: '2026-12-10', course_id: 'cancha-manual', hole_count: 9, tee_assignment_mode: 'per_player' },
+      ],
+    }), META)
+    expect((inserts.find((i) => i.table === 'tournaments')!.rows as Record<string, unknown>).course_id).toBe('cancha-varones')
+    const extra = inserts.find((i) => i.table === 'tournament_rounds')!.rows as Array<Record<string, unknown>>
+    expect(extra.map((r) => r.course_id)).toEqual(['cancha-varones'])
+  })
+})
 
 describe('publishTournamentFromConfig — torneo de 2 rondas en canchas distintas', () => {
   it('crea el torneo y persiste la ronda 2 en tournament_rounds con SU cancha (no en rounds)', async () => {
@@ -173,6 +213,26 @@ describe('publishTournamentFromConfig — torneo de 2 rondas en canchas distinta
     const { client: c2, inserts: i2 } = fakeService()
     await publishTournamentFromConfig(c2, config(), META)
     expect((i2[0].rows as Record<string, unknown>).id).toBeUndefined()
+  })
+
+  it('«Propios» con la base sin stableford_points: el organizador lee por qué, no el error crudo de PostgREST', async () => {
+    const { client } = fakeService({
+      failOn: 'tournaments', tournamentsErrorCode: 'PGRST204',
+      tournamentsErrorMessage: "Could not find the 'stableford_points' column of 'tournaments' in the schema cache",
+    })
+    const err = await publishTournamentFromConfig(client, config(), META).catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(PublishError)
+    expect((err as Error).message).toBe(MENSAJE_PUNTOS_PROPIOS_NO_DISPONIBLES)
+  })
+
+  it('llave con la base sin bracket_mode: el organizador lee por qué (no se publica uno contra uno)', async () => {
+    const { client } = fakeService({
+      failOn: 'tournaments', tournamentsErrorCode: 'PGRST204',
+      tournamentsErrorMessage: "Could not find the 'bracket_mode' column of 'tournaments' in the schema cache",
+    })
+    const err = await publishTournamentFromConfig(client, config(), META).catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(PublishError)
+    expect((err as Error).message).toBe(MENSAJE_LLAVE_NO_DISPONIBLE_AL_PUBLICAR)
   })
 
   it('si falla el insert de tournaments no hay nada que compensar', async () => {
@@ -292,5 +352,79 @@ describe('findRecoverableTournament / creatingIsStale', () => {
     expect(creatingIsStale(draft({ status: 'creating', updated_at: new Date(NOW.getTime() - 61_000).toISOString() }), NOW)).toBe(true)
     expect(creatingIsStale(draft({ status: 'creating', updated_at: null }), NOW)).toBe(true)
     expect(creatingIsStale(draft({ status: 'draft' }), NOW)).toBe(false)
+  })
+})
+
+describe('the draft collaborators become tournament admins before the draft is closed', () => {
+  const COLLABORATORS = [{ user_id: 'max', added_by: 'org-1' }, { user_id: 'org-1', added_by: 'org-1' }]
+
+  it('copies every collaborator but the owner as admin, idempotently, then closes', async () => {
+    const { client, upserts, updates } = fakeService({ collaborators: COLLABORATORS })
+    const out = await lockAndPublish(client, draft(), config(), 'org-1', { now: NOW, tournamentId: 'r' })
+    expect(out.kind).toBe('ok')
+    expect(upserts).toEqual([{
+      table: 'tournament_members',
+      rows: { tournament_id: 'r', user_id: 'max', role: 'admin', added_by: 'org-1' },
+      options: { onConflict: 'tournament_id,user_id', ignoreDuplicates: true },
+    }])
+    expect(cierreDe(updates)).toBeTruthy()
+  })
+
+  it('without collaborators nothing is written to tournament_members', async () => {
+    const { client, upserts } = fakeService()
+    await lockAndPublish(client, draft(), config(), 'org-1', { now: NOW })
+    expect(upserts).toEqual([])
+  })
+
+  it('a failed copy leaves the draft creating with its reservation (never reset, never compensated) and propagates', async () => {
+    const { client, updates, deletes } = fakeService({ collaborators: COLLABORATORS, membersErrorCode: '57014' })
+    await expect(lockAndPublish(client, draft(), config(), 'org-1', { now: NOW, tournamentId: 'r' })).rejects.toThrow(/tournament_members/)
+    expect(cierreDe(updates)).toBeUndefined()
+    expect(updates.some((u) => u.patch.status === 'draft')).toBe(false)
+    expect(deletes).toEqual([])
+  })
+
+  it('a row rejected for good (deleted account, 23503) is skipped and reported; the rest are copied and the draft closes', async () => {
+    const collaborators = [{ user_id: 'gone', added_by: 'org-1' }, ...COLLABORATORS]
+    const { client, upserts, updates } = fakeService({ collaborators, memberErrorCodes: { gone: '23503' } })
+    expect((await lockAndPublish(client, draft(), config(), 'org-1', { now: NOW, tournamentId: 'r' })).kind).toBe('ok')
+    expect(upserts.map((u) => (u.rows as { user_id: string }).user_id)).toEqual(['gone', 'max'])
+    expect(cierreDe(updates)).toBeTruthy()
+    expect(captureError).toHaveBeenCalledWith(
+      expect.objectContaining({ code: '23503' }),
+      expect.objectContaining({ context: 'publishDraft.copyCollaborator', meta: expect.objectContaining({ userId: 'gone' }) }),
+    )
+  })
+
+  it('a failed collaborators read behaves the same', async () => {
+    const { client, updates } = fakeService({ collaborators: COLLABORATORS, failOn: 'tournament_draft_collaborators' })
+    await expect(lockAndPublish(client, draft(), config(), 'org-1', { now: NOW, tournamentId: 'r' })).rejects.toThrow(/collaborators/)
+    expect(cierreDe(updates)).toBeUndefined()
+    expect(updates.some((u) => u.patch.status === 'draft')).toBe(false)
+  })
+
+  it('the stale-creating recovery copies them before closing', async () => {
+    const { client, upserts, updates } = fakeService({
+      collaborators: COLLABORATORS, existingTournament: { id: 'r', slug: 's', organizer_id: 'org-1' },
+    })
+    const viejo = draft({ status: 'creating', pending_tournament_id: 'r', updated_at: null })
+    expect(await findRecoverableTournament(client, viejo, NOW)).toEqual({ tournamentId: 'r', slug: 's' })
+    expect(upserts.map((u) => (u.rows as { user_id: string }).user_id)).toEqual(['max'])
+    expect(cierreDe(updates)).toBeTruthy()
+  })
+
+  it('the 23505 recovery copies them too', async () => {
+    const { client, upserts } = fakeService({
+      collaborators: COLLABORATORS, failOn: 'tournaments', tournamentsErrorCode: '23505',
+      existingTournament: { id: 'r', slug: 's', organizer_id: 'org-1' },
+    })
+    expect((await lockAndPublish(client, draft(), config(), 'org-1', { now: NOW, tournamentId: 'r' })).kind).toBe('ok')
+    expect(upserts).toHaveLength(1)
+  })
+
+  it('before the members migration is applied the copy is skipped and the draft still closes', async () => {
+    const { client, updates } = fakeService({ collaborators: COLLABORATORS, membersErrorCode: 'PGRST205' })
+    expect((await lockAndPublish(client, draft(), config(), 'org-1', { now: NOW })).kind).toBe('ok')
+    expect(cierreDe(updates)).toBeTruthy()
   })
 })

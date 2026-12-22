@@ -22,6 +22,7 @@ import {
   getCurrentPushSubscription,
 } from './push-notifications'
 import { captureError } from './error-tracking'
+import { isSharedBallFormat } from '@/golf/formats'
 import {
   buildSpectatorNotification,
   shouldNotifySpectators,
@@ -33,7 +34,7 @@ import {
 export { TAG_PLAYER, TAG_SPECTATOR_PREFIX, spectatorTag } from '@/golf/notifications/spectator'
 export type { SpectatorPlayer } from '@/golf/notifications/spectator'
 
-async function postToServiceWorker(message: unknown): Promise<void> {
+export async function postToServiceWorker(message: unknown): Promise<void> {
   const sw = await navigator.serviceWorker.ready
   sw.active?.postMessage(message)
 }
@@ -110,22 +111,29 @@ export interface SpectatorNotifPayload {
   players: SpectatorPlayer[]
   /** Hoyos de la ronda (9/18). */
   totalHoles: number
+  /** Hoyos que cerró todo el grupo (`hoyosCerradosPorElGrupo`). */
+  hoyosCerrados: number
   finished?: boolean
+  /** Timba y Skins: sin ranking por golpes (`buildSpectatorNotification`). */
+  formato: string | null
 }
 
 /**
  * Muestra o actualiza la notificación del espectador para una ronda (tag por
  * ronda: se pueden seguir varias a la vez). Mismo contenido y misma condición
- * que el push del servidor, por construcción: una ronda en curso sin puntajes
- * no se avisa (shouldNotifySpectators), ni al tocar "Seguir" ni al abrir el
- * marcador. Si había un aviso y el anotador borró el único puntaje, se retira
+ * que el push del servidor, por construcción: una ronda en curso sin hoyos
+ * cerrados no se avisa (shouldNotifySpectators), ni al tocar "Seguir" ni al abrir
+ * el marcador. Si había un aviso y el anotador borró el único hoyo, se retira
  * en vez de dejar un dato que ya no existe (el servidor no puede: el Service
  * Worker no recibe "borrar" por push).
+ *
+ * En bola compartida (scramble, foursome) no muestra nada: cada equipo tiene su aviso y lo manda solo el servidor,
+ * que sabe cuál cerró un hoyo. Tampoco limpia: `hoyosCerrados` es el del equipo más atrasado.
  */
 export async function showSpectatorNotification(payload: SpectatorNotifPayload): Promise<void> {
   if (!isPushSupported() || Notification.permission !== 'granted') return
-  if (!getNotifPrefs().spectator) return
-  if (!shouldNotifySpectators(payload.players, payload.finished === true)) {
+  if (!getNotifPrefs().spectator || isSharedBallFormat(payload.formato)) return
+  if (!shouldNotifySpectators(payload.hoyosCerrados, payload.finished === true)) {
     await clearSpectatorNotification(payload.codigo)
     return
   }
@@ -157,6 +165,7 @@ export async function clearSpectatorNotification(codigo: string): Promise<void> 
 // ── Rondas seguidas (este dispositivo) ──
 
 const FOLLOWED_ROUNDS_KEY = 'golfers-followed-rounds'
+const FOLLOWED_ROUNDS_CHANGED = 'golfers-followed-rounds-changed'
 
 export interface FollowedRound {
   codigo: string
@@ -175,10 +184,89 @@ export function getFollowedRounds(): FollowedRound[] {
 
 function saveFollowedRounds(rounds: FollowedRound[]): void {
   try { localStorage.setItem(FOLLOWED_ROUNDS_KEY, JSON.stringify(rounds)) } catch { /* privado / sin storage */ }
+  window.dispatchEvent(new Event(FOLLOWED_ROUNDS_CHANGED))
+}
+
+/** `onChange` runs whenever this device's list changes. Returns the cleanup. */
+export function subscribeFollowedRounds(onChange: () => void): () => void {
+  window.addEventListener(FOLLOWED_ROUNDS_CHANGED, onChange)
+  return () => window.removeEventListener(FOLLOWED_ROUNDS_CHANGED, onChange)
 }
 
 export function isFollowingRound(codigo: string): boolean {
   return getFollowedRounds().some(r => r.codigo === codigo)
+}
+
+/** On sign-out: this device no longer gets any round (releasePushOnSignOut), so none shows as followed. */
+export function forgetFollowedRounds(): void {
+  try { localStorage.removeItem(FOLLOWED_ROUNDS_KEY) } catch { /* privado / sin storage */ }
+  window.dispatchEvent(new Event(FOLLOWED_ROUNDS_CHANGED))
+}
+
+/** The round the service worker says the server stopped from its notification («Dejar de seguir»), or null. */
+export function roundStoppedFromNotification(data: unknown): string | null {
+  const message = data as { type?: unknown; rondaCodigo?: unknown; ok?: unknown } | null
+  return message?.type === 'UNFOLLOW_ROUND' && typeof message.rondaCodigo === 'string' && message.ok === true
+    ? message.rondaCodigo
+    : null
+}
+
+/** Drops one round from this device's list only: telling the server is the caller's job. */
+export function dropFollowedRoundLocally(codigo: string): void {
+  saveFollowedRounds(getFollowedRounds().filter(r => r.codigo !== codigo))
+}
+
+/** Where public/sw.js (CACHE_STOPPED_ROUNDS) keeps each round stopped from its notification, until a page reads it. */
+export const STOPPED_ROUNDS_CACHE = 'golfers-rondas-detenidas-v1'
+
+interface StoppedRound { rondaCodigo: string; stoppedAt: number }
+
+function stoppedRoundOf(kept: unknown): StoppedRound | null {
+  const stop = kept as Partial<StoppedRound> | null
+  return typeof stop?.rondaCodigo === 'string' && typeof stop.stoppedAt === 'number'
+    ? { rondaCodigo: stop.rondaCodigo, stoppedAt: stop.stoppedAt }
+    : null
+}
+
+/** Applies the stops the service worker kept (dropRoundsStoppedFromNotifications), and forgets them. */
+export async function forgetRoundsKeptByServiceWorker(): Promise<void> {
+  if (typeof caches === 'undefined') return
+  const cache = await caches.open(STOPPED_ROUNDS_CACHE)
+  const kept = await cache.keys()
+  const stops = (await Promise.all(kept.map(async (request) => {
+    try { return stoppedRoundOf(JSON.parse((await (await cache.match(request))?.text()) ?? 'null')) } catch { return null }
+  }))).filter((stop): stop is StoppedRound => stop !== null)
+  const current = getFollowedRounds()
+  // Followed again after its stop: that follow stands.
+  const gone = current.filter(r => stops.some(s => s.rondaCodigo === r.codigo && !(r.followedAt >= s.stoppedAt)))
+  if (gone.length > 0) saveFollowedRounds(current.filter(r => !gone.includes(r)))
+  for (const r of gone) void clearSpectatorNotification(r.codigo)
+  await Promise.all(kept.map((request) => cache.delete(request)))
+}
+
+const KEPT_READ_MAX_MS = 1500
+
+/**
+ * A round stopped from its notification leaves this device's list and its tray: from what the service worker kept,
+ * when the page opens (the app may have been closed when it was tapped), and from its message while the page is open.
+ * Only here: the service worker already told the server. `onKeptRead` runs once what was kept is applied, or after
+ * KEPT_READ_MAX_MS if Cache Storage does not answer. Returns the cleanup.
+ */
+export function dropRoundsStoppedFromNotifications(onKeptRead?: () => void): () => void {
+  const forgetKept = () => forgetRoundsKeptByServiceWorker().catch(() => { /* no Cache Storage: the message still counts */ })
+  const onMessage = (e: MessageEvent) => {
+    const codigo = roundStoppedFromNotification(e.data)
+    if (!codigo) return
+    dropFollowedRoundLocally(codigo)
+    // This page may have shown it again while the server answered.
+    void clearSpectatorNotification(codigo)
+    void forgetKept()
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined
+  void Promise.race([forgetKept(), new Promise<void>((resolve) => { timer = setTimeout(resolve, KEPT_READ_MAX_MS) })])
+    .then(() => { clearTimeout(timer); onKeptRead?.() })
+  navigator.serviceWorker?.addEventListener('message', onMessage)
+  return () => navigator.serviceWorker?.removeEventListener('message', onMessage)
 }
 
 export type FollowOutcome = 'ok' | 'unsupported' | 'permission_denied' | 'round_over' | 'error'
@@ -224,7 +312,8 @@ export async function followRound(codigo: string, courseName: string): Promise<F
   return 'ok'
 }
 
-const UNFOLLOW_RETRY_DELAYS_MS = [0, 500, 1500]
+/** public/sw.js retries a stop from the notification with the same pauses (ROUND_UNFOLLOW_RETRY_DELAYS_MS). */
+export const UNFOLLOW_RETRY_DELAYS_MS = [0, 500, 1500]
 
 /**
  * Avisa al servidor que este dispositivo (y el usuario, si hay sesión) deja de
@@ -260,9 +349,8 @@ async function unfollowOnServer(codigo: string): Promise<boolean> {
  * UI lo diga.
  */
 export async function unfollowRound(codigo: string): Promise<boolean> {
-  const current = getFollowedRounds()
-  const entry = current.find(r => r.codigo === codigo)
-  saveFollowedRounds(current.filter(r => r.codigo !== codigo))
+  const entry = getFollowedRounds().find(r => r.codigo === codigo)
+  dropFollowedRoundLocally(codigo)
   void clearSpectatorNotification(codigo)
 
   const ok = await unfollowOnServer(codigo)
@@ -350,7 +438,7 @@ async function postRoundUpdate(codigo: string, opts: TriggerPushOptions): Promis
  * a quienes la siguen.
  *
  * Throttle con envío final: el primer guardado de la ventana sale al instante;
- * si llegan más dentro de los 15s (4 jugadores en el mismo hoyo), se agenda UN
+ * si llegan más dentro de los 15s (hoyos pasados seguidos), se agenda UN
  * envío al cerrar la ventana — así el último puntaje siempre llega. Antes era
  * sólo "borde de entrada" y el resto de la ventana se perdía.
  *

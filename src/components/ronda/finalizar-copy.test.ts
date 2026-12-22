@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { textoConfirmarFinalizar, avisoTarjetasNoGuardadas, detalleHoyosSinAnotarTimba, hojaFinalizarTimba } from './finalizar-copy'
+import { hojaFinalizarGrupo, textoConfirmarFinalizar, avisoTarjetasNoGuardadas, detalleHoyosSinAnotarTimba, hojaFinalizarTimba, TEXTO_TARJETA_COMPLETA, TEXTO_TARJETA_COMPLETA_EQUIPO, hojaTerminarEquipo, avisoEquipoIncompletoAlTerminar, textoFaltaQueTerminen } from './finalizar-copy'
 
 describe('textoConfirmarFinalizar', () => {
   it('avisa los hoyos que se marcan como par', () => {
@@ -63,5 +63,57 @@ describe('hojaFinalizarTimba (no habla de "marcar como par": en la Timba casi to
   })
   it('par en pantalla sin nombres: sin línea', () => {
     expect(hojaFinalizarTimba({ hoyosSinJugar: [], hoyosQueNadieJugo: [], parEnPantalla: { hoyo: 18, nombres: [] } }).detalle).toBeUndefined()
+  })
+})
+
+describe('tarjeta completa y «Terminar mi equipo»', () => {
+  it('quien cierra: la invitación a finalizar; un celular por equipo: a terminar el equipo', () => {
+    expect(TEXTO_TARJETA_COMPLETA).toBe('Tarjeta completa · Finalizar ronda')
+    expect(TEXTO_TARJETA_COMPLETA_EQUIPO).toBe('Tarjeta completa · Terminar mi equipo')
+  })
+  it('la hoja de terminar (copy de Juanjo 27-nov)', () => {
+    expect(hojaTerminarEquipo(0)).toEqual({
+      titulo: '¿Terminar tu equipo?',
+      detalle: 'Tu tarjeta queda cerrada y pasas al leaderboard. La ronda se cierra sola cuando termine el último equipo.',
+      textoConfirmar: 'Terminar mi equipo',
+    })
+  })
+  it('con hoyos sin anotar, la hoja dice que quedan con par (singular y plural)', () => {
+    expect(hojaTerminarEquipo(1).detalle).toMatch(/^El hoyo sin anotar queda con par\. Tu tarjeta/)
+    expect(hojaTerminarEquipo(3).detalle).toMatch(/^Los 3 hoyos sin anotar quedan con par\. Tu tarjeta/)
+  })
+  it('equipo incompleto: nombra el equipo y el hoyo, y dice qué hacer', () => {
+    expect(avisoEquipoIncompletoAlTerminar('Los Pumas', 7)).toBe('Los Pumas no tiene golpes en el hoyo 7. Anótalo y vuelve a tocar Terminar mi equipo.')
+    expect(avisoEquipoIncompletoAlTerminar('Los Pumas', null)).toBe('A Los Pumas le faltan hoyos. Anótalos y vuelve a tocar Terminar mi equipo.')
+  })
+})
+
+describe('textoFaltaQueTerminen (vista en vivo, un celular por equipo)', () => {
+  it('uno: singular, con el nombre entre comillas', () => {
+    expect(textoFaltaQueTerminen(['Los Tigres'])).toBe('Falta que termine: «Los Tigres»')
+  })
+  it('varios: plural, separados por coma', () => {
+    expect(textoFaltaQueTerminen(['Los Tigres', 'Equipo 3'])).toBe('Falta que terminen: «Los Tigres», «Equipo 3»')
+  })
+  it('ninguno: nada', () => {
+    expect(textoFaltaQueTerminen([])).toBeNull()
+  })
+})
+
+describe('hojaFinalizarGrupo — match play decidido', () => {
+  const base = { esTimba: false, esSkins: false, hoyosSinJugarTimba: [], hoyosNadieJugoTimba: [], parEnPantallaTimba: null, hoyosPorMarcar: 0 }
+  it('con el match decidido la hoja pregunta por el match; sin él, por la ronda', () => {
+    expect(hojaFinalizarGrupo({ ...base, resultadoMatch: 'Anita gana 4&3' })).toEqual({ titulo: '¿Finalizar el match?', detalle: 'Anita gana 4&3' })
+    expect(hojaFinalizarGrupo({ ...base, resultadoMatch: null })).toEqual({ titulo: '¿Finalizar ronda?', detalle: undefined })
+  })
+  it('varias tarjetas en pantalla: pregunta por ESA tarjeta y los hoyos que se marcan como par bajan al detalle', () => {
+    expect(hojaFinalizarGrupo({ ...base, resultadoMatch: null, finalizarCual: 'Finalizar Lamarca' })).toEqual({ titulo: '¿Finalizar Lamarca?', detalle: undefined })
+    expect(hojaFinalizarGrupo({ ...base, hoyosPorMarcar: 1, resultadoMatch: null, finalizarCual: 'Finalizar Lamarca' }))
+      .toEqual({ titulo: '¿Finalizar Lamarca?', detalle: 'Se marcará 1 hoyo como par.' })
+    expect(hojaFinalizarGrupo({ ...base, hoyosPorMarcar: 2, resultadoMatch: 'Anita gana 4&3', finalizarCual: 'Finalizar Match 3' }))
+      .toEqual({ titulo: '¿Finalizar Match 3?', detalle: 'Anita gana 4&3. Se marcarán 2 hoyos como par.' })
+  })
+  it('si quedan hoyos por marcar como par, eso manda (no se esconde)', () => {
+    expect(hojaFinalizarGrupo({ ...base, hoyosPorMarcar: 1, resultadoMatch: 'Anita gana 4&3' }).titulo).toBe('¿Marcar 1 hoyo como par y finalizar?')
   })
 })

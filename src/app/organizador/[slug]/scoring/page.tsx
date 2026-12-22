@@ -24,10 +24,19 @@ import { ResumenTab } from './components/ResumenTab'
 import { PlayerCards } from './components/PlayerCards'
 import { ScorecardPanel } from './components/ScorecardPanel'
 import { AvisoSinScores } from './components/AvisoSinScores'
+import { useTarjetasDeGrupo } from './hooks/useTarjetasDeGrupo'
+import { TarjetasDeGrupo, EsperandoTarjetas } from './components/TarjetasDeGrupo'
+import { useCambiarAnotador } from './hooks/useCambiarAnotador'
+import { CambiarAnotadorSheet } from './components/CambiarAnotadorSheet'
+import { useReabrirTarjeta } from './hooks/useReabrirTarjeta'
+import { ReabrirTarjetaSheet } from './components/ReabrirTarjetaSheet'
+import type { TarjetaDeGrupo } from '@/lib/data/tournaments/tarjetas-de-grupo'
+
+const SIN_TARJETAS: TarjetaDeGrupo[] = []
 
 function CenteredScreen({ children }: { children: React.ReactNode }) {
   return (
-    <div style={{ background: 'var(--bg-surface)', minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+    <div style={{ background: 'var(--bg-surface)', flex: '1 0 auto', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
       {children}
     </div>
   )
@@ -83,6 +92,22 @@ export default function ScoringPage() {
     },
   })
 
+  // Torneo por grupos: se anota en la tarjeta de cada grupo, no por jugador (LB-12).
+  const grupos = useTarjetasDeGrupo(tournament?.id, slug)
+  const porGrupos = grupos.lectura.estado === 'listo' && grupos.lectura.porGrupos
+  const cambioDeAnotador = useCambiarAnotador({
+    tarjetas: grupos.lectura.estado === 'listo' ? grupos.lectura.tarjetas : SIN_TARJETAS,
+    userId: grupos.lectura.estado === 'listo' ? grupos.lectura.userId : null,
+    onCambiado: grupos.aplicarAnotador,
+    onDesactualizado: grupos.refrescar,
+  })
+  const reabrirTarjeta = useReabrirTarjeta({
+    tournamentId: tournament?.id ?? null,
+    tarjetas: grupos.lectura.estado === 'listo' ? grupos.lectura.tarjetas : SIN_TARJETAS,
+    onReabierta: grupos.aplicarReabierta,
+    onDesactualizado: grupos.refrescar,
+  })
+
   if (loading) {
     return <CenteredScreen><div style={{ color: 'var(--text-2)' }}>Cargando torneo...</div></CenteredScreen>
   }
@@ -133,7 +158,7 @@ export default function ScoringPage() {
   }
 
   return (
-    <div style={{ background: 'var(--bg-surface)', minHeight: '100vh' }}>
+    <div style={{ background: 'var(--bg-surface)', flex: '1 0 auto' }}>
       <ScoringHeader
         name={tournament.name}
         slug={tournament.slug}
@@ -174,7 +199,7 @@ export default function ScoringPage() {
                 transition: 'all 180ms',
               }}
             >
-              {tab === 'scoring' ? 'Scoring' : 'Resumen'}
+              {tab === 'scoring' ? (porGrupos ? 'Tarjetas' : 'Scoring') : 'Resumen'}
             </button>
           ))}
         </div>
@@ -197,8 +222,25 @@ export default function ScoringPage() {
           />
         )}
 
-        {activeTab === 'resumen' && (
-          <ResumenTab board={resumen} roster={players} hcpEditor={hcpEditor} hcpCalcMode={tournament.hcp_calc_mode} />
+        {/* Sin saber si el torneo juega por grupos no se muestra ni el Resumen ni el scoring por jugador: con grupos,
+            el board por jugador queda en cero y el scoring por jugador no cuenta (LB-12). */}
+        {grupos.lectura.estado !== 'listo' && (activeTab === 'resumen' || sinScores !== 'no_empezo') && (
+          <EsperandoTarjetas error={grupos.lectura.estado === 'error'} onReintentar={grupos.reintentar} />
+        )}
+
+        {activeTab === 'resumen' && grupos.lectura.estado === 'listo' && (
+          <ResumenTab board={resumen} roster={players} hcpEditor={hcpEditor} hcpCalcMode={tournament.hcp_calc_mode} porGrupos={porGrupos ? { slug: tournament.slug } : null} />
+        )}
+
+        {activeTab === 'scoring' && sinScores !== 'no_empezo' && porGrupos && grupos.lectura.estado === 'listo' && (
+          <>
+            <TarjetasDeGrupo tarjetas={grupos.lectura.tarjetas} userId={grupos.lectura.userId} onCambiarAnotador={cambioDeAnotador.abrir}
+              // Reabrir UNA tarjeta solo con el torneo en juego; cerrado, primero se reabre el torneo (reopenTarjetaAction).
+              onReabrir={tournament.status === 'in_progress' ? reabrirTarjeta.abrir : undefined}
+            />
+            <CambiarAnotadorSheet cambio={cambioDeAnotador} userId={grupos.lectura.userId} />
+            <ReabrirTarjetaSheet reabrir={reabrirTarjeta} />
+          </>
         )}
 
         {/* Sin empezar no hay tarjetas que mostrar; cerrado o publicado, las tarjetas se siguen leyendo (revisarlas
@@ -207,7 +249,7 @@ export default function ScoringPage() {
           <AvisoSinScores motivo={sinScores} status={tournament.status} slug={tournament.slug} />
         )}
 
-        {activeTab === 'scoring' && sinScores !== 'no_empezo' && (
+        {activeTab === 'scoring' && sinScores !== 'no_empezo' && grupos.lectura.estado === 'listo' && !porGrupos && (
           <>
             <PlayerCards
               players={players}

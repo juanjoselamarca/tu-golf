@@ -3,7 +3,7 @@
  *
  * Antes la regex `/iPad|iPhone|iPod/` estaba copiada en `push-notifications`,
  * `InstallAppCard` y `PWAInstallBanner`. Todo lo que necesite saber "¿iPhone o
- * Android?" (instrucciones de instalar la app, avisos push, "No molestar") pasa
+ * Android?" (instrucciones de instalar la app, avisos push) pasa
  * por aquí.
  *
  * La función pura (`sistemaMovilDeUA`) es la que se testea; `detectarSistemaMovil`

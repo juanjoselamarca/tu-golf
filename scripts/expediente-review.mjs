@@ -160,7 +160,7 @@ const md = [
   `\n## Símbolos definidos en el diff → usos fuera del archivo\n${usos.length ? lista(usos, u => `- \`${u.s}\` (${u.f}) — ${u.total} ocurrencias${u.fuera.length ? `\n${lista(u.fuera, h => `  - ${h.trim()}`)}${mas(u.resto)}` : ''}`) : '- (ninguno)'}`,
   `\n## Candidatos de fuente canónica ya existente (exports con palabras del nombre)\n${candidatos.length ? lista(candidatos, c => `- \`${c.s}\`:\n${lista(c.hits, h => `  - ${h.trim()}`)}${mas(c.resto)}`) : '- (ninguno)'}`,
   `\n## Listas literales nuevas → el mismo valor en otros archivos\n${listas.length ? lista(listas, x => `- ${x.f}: \`${x.lista}\`${x.otros.length ? `\n${lista(x.otros, h => `  - ${h.trim()}`)}${mas(x.resto)}` : ' — no aparece en otro lado'}`) : '- (ninguna)'}`,
-  `\n## Checklist fijo (CLAUDE.md)
+  `\n## Checklist fijo (docs/claude/modelos.md)
 - Bugs y casos borde: vacíos, nulos, 9/18/27 hoyos, hoyo_inicio 10, 4 jugadores, nombres largos, sin red.
 - Seguridad: RLS, quién lee/escribe qué, secretos, open redirect, service-role.
 - Golf: contra reglas reales (WHS, course handicap 9h, stroke index, net, tee por jugador, match play).

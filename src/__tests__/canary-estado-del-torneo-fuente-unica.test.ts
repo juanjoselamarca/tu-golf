@@ -90,7 +90,7 @@ describe('canario: estado del torneo con una sola fuente (estadoDelTorneo)', () 
 
   it('el alcance no está vacío (el canario mira algo)', () => {
     expect(rutas.length).toBeGreaterThan(100)
-    expect(rutas.some(({ ruta }) => ruta === 'src/components/mi-golf/CompetenciaTab.tsx')).toBe(true)
+    expect(rutas.some(({ ruta }) => ruta === 'src/components/mi-golf/torneos/TorneosTab.tsx')).toBe(true)
   })
 
   it('"¿se puede inscribir?" tiene una sola fuente (motivoNoInscribible/torneoInscribible), también en el servidor', () => {

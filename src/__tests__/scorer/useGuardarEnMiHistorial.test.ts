@@ -5,13 +5,22 @@ vi.mock('@/lib/supabase', () => ({ createClient: () => ({}) }))
 const addToast = vi.fn()
 vi.mock('@/hooks/useToast', () => ({ addToast: (...a: unknown[]) => addToast(...a) }))
 vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn() }))
+const confirmarRondaBorrada = vi.fn(async (..._a: unknown[]) => 'ronda_borrada' as string)
+vi.mock('@/lib/data/ronda-libre-estado', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/data/ronda-libre-estado')>()),
+  confirmarRondaBorrada: (...a: unknown[]) => confirmarRondaBorrada(...a),
+}))
 const tarjetaYaEnMiHistorial = vi.fn()
+// Por defecto la ronda no es de un torneo de práctica: la tarjeta cuenta.
+const fetchTarjetaCuentaParaEstadisticas = vi.fn(async (..._a: unknown[]) => true as boolean | null)
 const guardarTarjetaEnHistorial = vi.fn()
 const recalcularIndiceGolfers = vi.fn(async () => true)
 const actualizarNivelDelJugador = vi.fn(async () => {})
 const avisarAlCoachRondaNueva = vi.fn()
-vi.mock('@/lib/data/ronda-libre-finalizar', () => ({
+vi.mock('@/lib/data/ronda-libre-finalizar', async () => ({
+  esTarjetaDeRondaDescartada: (await vi.importActual<typeof import('@/lib/data/ronda-libre-finalizar')>('@/lib/data/ronda-libre-finalizar')).esTarjetaDeRondaDescartada,
   tarjetaYaEnMiHistorial: (...a: unknown[]) => tarjetaYaEnMiHistorial(...a),
+  fetchTarjetaCuentaParaEstadisticas: (...a: unknown[]) => fetchTarjetaCuentaParaEstadisticas(...a),
   guardarTarjetaEnHistorial: (...a: unknown[]) => guardarTarjetaEnHistorial(...a),
   recalcularIndiceGolfers: (...a: unknown[]) => recalcularIndiceGolfers(...(a as [])),
   actualizarNivelDelJugador: (...a: unknown[]) => actualizarNivelDelJugador(...(a as [])),
@@ -19,6 +28,7 @@ vi.mock('@/lib/data/ronda-libre-finalizar', () => ({
 }))
 
 import { useGuardarEnMiHistorial } from '@/app/ronda-libre/[codigo]/hooks/useGuardarEnMiHistorial'
+import { captureError } from '@/lib/error-tracking'
 
 const ronda = {
   id: 'r1', codigo: 'ABC', course_name: 'X', course_id: 'c1', tees: 'azul', holes: 9, hoyo_inicio: 10,
@@ -36,7 +46,35 @@ const montar = (over: Partial<{ isFinished: boolean; currentUserId: string | nul
   }))
 
 describe('useGuardarEnMiHistorial', () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => { vi.clearAllMocks(); fetchTarjetaCuentaParaEstadisticas.mockResolvedValue(true) })
+
+  it('tarjeta de grupo de un torneo que no afecta estadísticas → no se ofrece guardar (LB Open: no mueve el índice)', async () => {
+    tarjetaYaEnMiHistorial.mockResolvedValue(false)
+    fetchTarjetaCuentaParaEstadisticas.mockResolvedValue(false)
+    const { result } = montar()
+    await waitFor(() => expect(fetchTarjetaCuentaParaEstadisticas).toHaveBeenCalledWith({}, 'r1'))
+    await new Promise(r => setTimeout(r, 0))
+    expect(result.current.estado).toBe('oculto')
+  })
+
+  it('no se pudo saber si el torneo cuenta (sin señal) → se ofrece: el guardado vuelve a preguntar', async () => {
+    tarjetaYaEnMiHistorial.mockResolvedValue(false)
+    fetchTarjetaCuentaParaEstadisticas.mockResolvedValue(null)
+    const { result } = montar()
+    await waitFor(() => expect(result.current.estado).toBe('disponible'))
+  })
+
+  it('el guardado responde `no_cuenta`: no celebra, no recalcula el índice y el botón se va', async () => {
+    tarjetaYaEnMiHistorial.mockResolvedValue(false)
+    guardarTarjetaEnHistorial.mockResolvedValue({ status: 'no_cuenta', tarjeta: {} })
+    const { result } = montar()
+    await waitFor(() => expect(result.current.estado).toBe('disponible'))
+    await act(async () => { await result.current.guardar() })
+    expect(result.current.estado).toBe('oculto')
+    expect(addToast).not.toHaveBeenCalled()
+    expect(recalcularIndiceGolfers).not.toHaveBeenCalled()
+    expect(avisarAlCoachRondaNueva).not.toHaveBeenCalled()
+  })
 
   it('ronda terminada, mi tarjeta no está en mi historial → se ofrece', async () => {
     tarjetaYaEnMiHistorial.mockResolvedValue(false)
@@ -65,6 +103,34 @@ describe('useGuardarEnMiHistorial', () => {
     expect(tarjetaYaEnMiHistorial).not.toHaveBeenCalled()
   })
 
+  it('scramble de equipos de club: el creador va en el equipo por estructura → no se ofrece ni se guarda', async () => {
+    tarjetaYaEnMiHistorial.mockResolvedValue(false)
+    const { result } = renderHook(() => useGuardarEnMiHistorial({
+      ronda: { ...(ronda as object), formato_juego: 'scramble' } as never, isFinished: true, currentUserId: 'u2',
+      parMap: { 10: 4 }, siMap: { 10: 1 }, courseHcpMap: {}, courseHcpCompletoMap: {}, sinIndice: [],
+      equipos: [{ id: 'e1', nombre: 'Los Tigres', handicap_equipo: 8, handicap_equipo_juego: 8, jugadorIds: ['p2'], scores: { '10': 4 }, handicap_origen: 'club' }],
+    }))
+    await new Promise(r => setTimeout(r, 0))
+    expect(result.current.estado).toBe('oculto')
+    expect(tarjetaYaEnMiHistorial).not.toHaveBeenCalled()
+    await act(async () => { await result.current.guardar() })
+    expect(guardarTarjetaEnHistorial).not.toHaveBeenCalled()
+    expect(avisarAlCoachRondaNueva).not.toHaveBeenCalled()
+  })
+
+  it('skins terminado: su tarjeta no va al historial → no se ofrece, no consulta ni guarda', async () => {
+    tarjetaYaEnMiHistorial.mockResolvedValue(false)
+    const { result } = renderHook(() => useGuardarEnMiHistorial({
+      ronda: { ...(ronda as object), formato_juego: 'skins' } as never, isFinished: true, currentUserId: 'u2',
+      parMap: { 10: 4 }, siMap: { 10: 1 }, courseHcpMap: {}, courseHcpCompletoMap: {}, sinIndice: [], equipos: [],
+    }))
+    await new Promise(r => setTimeout(r, 0))
+    expect(result.current.estado).toBe('oculto')
+    expect(tarjetaYaEnMiHistorial).not.toHaveBeenCalled()
+    await act(async () => { await result.current.guardar() })
+    expect(guardarTarjetaEnHistorial).not.toHaveBeenCalled()
+  })
+
   it('guardar: SU tarjeta con su userId, recalcula índice, avisa al coach y se oculta', async () => {
     tarjetaYaEnMiHistorial.mockResolvedValue(false)
     guardarTarjetaEnHistorial.mockResolvedValue({ status: 'insertada', id: 'h1', tarjeta: {} })
@@ -72,7 +138,7 @@ describe('useGuardarEnMiHistorial', () => {
     await waitFor(() => expect(result.current.estado).toBe('disponible'))
     await act(async () => { await result.current.guardar() })
     const [, input] = guardarTarjetaEnHistorial.mock.calls[0] as [unknown, Record<string, unknown>]
-    expect(input).toMatchObject({ userId: 'u2', conId: true, hoyos: [10, 11, 12, 13, 14, 15, 16, 17, 18] })
+    expect(input).toMatchObject({ userId: 'u2', hoyos: [10, 11, 12, 13, 14, 15, 16, 17, 18] })
     expect((input.jugador as { id: string }).id).toBe('p2')
     expect(avisarAlCoachRondaNueva).toHaveBeenCalledWith('h1')
     expect(recalcularIndiceGolfers).toHaveBeenCalled()
@@ -86,6 +152,43 @@ describe('useGuardarEnMiHistorial', () => {
     await waitFor(() => expect(result.current.estado).toBe('disponible'))
     await act(async () => { await result.current.guardar() })
     expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ title: 'No pudimos guardar la ronda' }))
+    expect(result.current.estado).toBe('disponible')
+  })
+
+  it('la ronda ya no existe (P0001): lo dice y el botón se va (reintentar fallaría igual)', async () => {
+    tarjetaYaEnMiHistorial.mockResolvedValue(false)
+    guardarTarjetaEnHistorial.mockResolvedValue({ status: 'error', error: { code: 'P0001' }, tarjeta: {} })
+    const { result } = montar()
+    await waitFor(() => expect(result.current.estado).toBe('disponible'))
+    await act(async () => { await result.current.guardar() })
+    expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Esta ronda ya no existe' }))
+    expect(addToast).not.toHaveBeenCalledWith(expect.objectContaining({ title: 'No pudimos guardar la ronda' }))
+    expect(result.current.estado).toBe('oculto')
+  })
+
+  it.each([['ronda_viva'], ['ronda_cerrada']])('P0001 con %s: lo sacaron de la ronda; «Ya no estás en esta ronda» y el botón se va (reintentar fallaría siempre)', async (veredicto) => {
+    tarjetaYaEnMiHistorial.mockResolvedValue(false)
+    guardarTarjetaEnHistorial.mockResolvedValue({ status: 'error', error: { code: 'P0001' }, tarjeta: {} })
+    confirmarRondaBorrada.mockResolvedValueOnce(veredicto)
+    const { result } = montar()
+    await waitFor(() => expect(result.current.estado).toBe('disponible'))
+    await act(async () => { await result.current.guardar() })
+    expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Ya no estás en esta ronda', message: 'Habla con quien organiza para recuperar tu tarjeta.' }))
+    expect(addToast).not.toHaveBeenCalledWith(expect.objectContaining({ title: 'No pudimos guardar la ronda' }))
+    expect(addToast).not.toHaveBeenCalledWith(expect.objectContaining({ title: 'Esta ronda ya no existe' }))
+    expect(captureError).toHaveBeenCalledWith(expect.objectContaining({ code: 'P0001' }), expect.objectContaining({ context: 'ronda-terminada.guardar-en-mi-historial' }))
+    expect(result.current.estado).toBe('oculto')
+  })
+
+  it('P0001 sin señal para confirmar: error normal, se puede reintentar y no se reporta (es la red)', async () => {
+    tarjetaYaEnMiHistorial.mockResolvedValue(false)
+    guardarTarjetaEnHistorial.mockResolvedValue({ status: 'error', error: { code: 'P0001' }, tarjeta: {} })
+    confirmarRondaBorrada.mockResolvedValueOnce('sin_senal')
+    const { result } = montar()
+    await waitFor(() => expect(result.current.estado).toBe('disponible'))
+    await act(async () => { await result.current.guardar() })
+    expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ title: 'No pudimos guardar la ronda' }))
+    expect(captureError).not.toHaveBeenCalled()
     expect(result.current.estado).toBe('disponible')
   })
 
@@ -195,7 +298,7 @@ describe('useGuardarEnMiHistorial — vista previa y corrección de hoyos estima
 })
 
 describe('useGuardarEnMiHistorial — Timba libre con retiro', () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => { vi.clearAllMocks(); fetchTarjetaCuentaParaEstadisticas.mockResolvedValue(true) })
 
   const timba = {
     id: 'r2', codigo: 'TIM', course_name: 'X', course_id: 'c1', tees: 'azul', holes: 9, hoyo_inicio: 1,
@@ -232,5 +335,42 @@ describe('useGuardarEnMiHistorial — Timba libre con retiro', () => {
     await new Promise(r => setTimeout(r, 0))
     expect(result.current.estado).toBe('oculto')
     expect(tarjetaYaEnMiHistorial).not.toHaveBeenCalled()
+  })
+})
+
+// Stableford con puntos propios (decisión 18-dic): el historial personal guarda GOLPES, no puntos; sus estadísticas y
+// el índice WHS puntúan siempre con la tabla oficial (el GWI, que es la probabilidad de ganar el evento, usa la del
+// evento). La tabla propia de la tarjeta no cambia nada de lo que se
+// guarda ni de la vista previa.
+describe('useGuardarEnMiHistorial — Stableford con puntos propios', () => {
+  beforeEach(() => { vi.clearAllMocks(); fetchTarjetaCuentaParaEstadisticas.mockResolvedValue(true) })
+  const PROPIA = { albatross_or_better: 10, eagle: 7, birdie: 5, par: 3, bogey: 1, double_or_worse: 0 }
+  const rondaStableford = (stableford_points: unknown) => ({
+    ...(ronda as object), formato_juego: 'stableford', modo_juego: 'neto', stableford_points,
+  }) as never
+  const guardarCon = async (stableford_points: unknown) => {
+    vi.clearAllMocks()
+    fetchTarjetaCuentaParaEstadisticas.mockResolvedValue(true)
+    tarjetaYaEnMiHistorial.mockResolvedValue(false)
+    guardarTarjetaEnHistorial.mockResolvedValue({ status: 'insertada', id: 'h1', tarjeta: {} })
+    const { result } = renderHook(() => useGuardarEnMiHistorial({
+      ronda: rondaStableford(stableford_points), isFinished: true, currentUserId: 'u2',
+      parMap: { 10: 4 }, siMap: { 10: 1 }, courseHcpMap: { p2: 3 }, courseHcpCompletoMap: { p2: 3 }, sinIndice: [], equipos: [],
+    }))
+    await waitFor(() => expect(result.current.estado).toBe('disponible'))
+    const vistaPrevia = result.current.vistaPrevia
+    await act(async () => { await result.current.guardar() })
+    const [, input] = guardarTarjetaEnHistorial.mock.calls[0] as [unknown, Record<string, unknown>]
+    const { ronda: _r, ...resto } = input
+    return { vistaPrevia, resto }
+  }
+
+  it('la misma tarjeta (golpes) con la tabla propia que con la oficial', async () => {
+    const propia = await guardarCon(PROPIA)
+    const oficial = await guardarCon(null)
+    expect(propia.resto).toMatchObject({ scores: { '10': 5 } })
+    expect(propia.resto).toEqual(oficial.resto)
+    expect(propia.vistaPrevia).toEqual(oficial.vistaPrevia)
+    expect(JSON.stringify(propia.resto)).not.toMatch(/stableford|points/i)
   })
 })

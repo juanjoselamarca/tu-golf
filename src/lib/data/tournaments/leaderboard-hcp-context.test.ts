@@ -96,7 +96,19 @@ describe('fetchLegacyHcpContext', () => {
     for (const col of ['id', 'nombre', 'rating', 'slope', 'front_course_rating', 'front_slope_rating']) {
       expect(sel).toContain(col)
     }
-    expect(sel).toContain('hcp_calc_mode')
-    expect(sel).toContain('hcp_pct')
+    // Columnas del torneo con `*`: trae `hcp_calc_mode`, `hcp_pct` y `stableford_points` exista o no esa columna.
+    expect(sel.startsWith('*, ')).toBe(true)
+  })
+
+  it('la tabla de puntos del torneo viaja en el contexto; sin columna, la oficial', async () => {
+    const propia = { albatross_or_better: 9, eagle: 7, birdie: 5, par: 2, bogey: 0, double_or_worse: -1 }
+    const con = await fetchLegacyHcpContext(supabaseMock({
+      data: { tees: null, hcp_calc_mode: null, formato_juego: 'stableford', stableford_points: propia, courses: null },
+    }).client, 't-1')
+    expect(con.tablaStableford).toEqual(propia)
+    const sin = await fetchLegacyHcpContext(supabaseMock({
+      data: { tees: null, hcp_calc_mode: null, formato_juego: 'stableford', courses: null },
+    }).client, 't-1')
+    expect(sin.tablaStableford).toEqual({ albatross_or_better: 5, eagle: 4, birdie: 3, par: 2, bogey: 1, double_or_worse: 0 })
   })
 })

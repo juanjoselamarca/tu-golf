@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
+  asignacionScramblePublicadaPorWhs,
   porcentajesScramble,
   handicapEquipoScramble,
   handicapEquipoFoursome,
@@ -110,5 +111,13 @@ describe('handicapDeEquipo', () => {
     expect(handicapDeEquipo('best_ball', [7, 8], undefined)).toBeNull()
     expect(handicapDeEquipo('stroke_play', [7, 8], undefined)).toBeNull()
     expect(handicapDeEquipo(null, [7, 8], undefined)).toBeNull()
+  })
+})
+
+describe('asignacionScramblePublicadaPorWhs', () => {
+  it('el WHS publica la de 2 y la de 4; la de 3 (30/20/10) es convención de club', () => {
+    expect(asignacionScramblePublicadaPorWhs(2)).toBe(true)
+    expect(asignacionScramblePublicadaPorWhs(4)).toBe(true)
+    expect(asignacionScramblePublicadaPorWhs(3)).toBe(false)
   })
 })

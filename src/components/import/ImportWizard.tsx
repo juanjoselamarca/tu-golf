@@ -330,7 +330,7 @@ export default function ImportWizard() {
   return (
     <div
       style={{
-        minHeight: '100vh',
+        flex: '1 0 auto',
         display: 'flex',
         flexDirection: 'column',
         position: 'relative',
@@ -342,7 +342,7 @@ export default function ImportWizard() {
           height: '3px',
           background: 'rgba(196,153,42,0.15)',
           position: 'sticky',
-          top: 0,
+          top: 'var(--navbar-height)',
           zIndex: 50,
         }}
       >
@@ -385,7 +385,7 @@ export default function ImportWizard() {
       )}
 
       {/* Steps */}
-      <div style={{ flex: 1, padding: '24px 16px', maxWidth: '600px', margin: '0 auto', width: '100%' }}>
+      <div style={{ flex: '1 0 auto', display: 'flex', flexDirection: 'column', padding: '24px 16px', maxWidth: '600px', margin: '0 auto', width: '100%' }}>
         {state.step === 'survey' && (
           <StepSurvey
             onComplete={(rec) => {

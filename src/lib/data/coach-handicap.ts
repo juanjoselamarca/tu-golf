@@ -81,7 +81,8 @@ export async function computePlayingHandicapForCoach(
       match = c ? { id: c.id as string, nombre: c.nombre as string } : null
     }
   } else {
-    match = await matchCourseInDB(courseRef, supabase)
+    // Con el género del jugador: en un club FedeGolf con fichas VARONES y DAMAS, la de su género (LB-21).
+    match = await matchCourseInDB(courseRef, supabase, { genero: profile?.genero ?? null })
   }
   if (!match) {
     return { ok: false, reason: `La cancha "${courseRef}" no está en el catálogo, no puedo calcular el handicap de juego ahí.` }
@@ -105,7 +106,8 @@ export async function computePlayingHandicapForCoach(
     }
   }
 
-  const { data: courseRow } = await supabase.from('courses').select('par_total').eq('id', match.id).maybeSingle()
+  // El par de la carta de la que salió el rating: con el rojo de la carta de DAMAS hermana, el de esa carta.
+  const { data: courseRow } = await supabase.from('courses').select('par_total').eq('id', ratings.fichaDeLosHoyos ?? match.id).maybeSingle()
   const parTotal = typeof courseRow?.par_total === 'number' ? courseRow.par_total : 72
 
   let handicapDeJuego: number

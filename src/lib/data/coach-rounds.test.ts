@@ -21,7 +21,7 @@ const ROUNDS = [
   { id: 'r4', course_id: 'leones-0000-0000-0000-000000000001', course_name: 'Club de Golf Los Leones', played_at: '2025-01-10T12:00:00', total_gross: 90, holes_played: 18, scores: null, import_source: 'garmin' },
 ]
 
-function fakeSupabase(): SupabaseClient {
+function fakeSupabase(genero: string | null = null, courses: typeof COURSES = COURSES): SupabaseClient {
   return {
     from(table: string) {
       if (table === 'historical_rounds') {
@@ -38,10 +38,14 @@ function fakeSupabase(): SupabaseClient {
           select: () => ({
             ilike: (_c: string, pat: string) => {
               const needle = pat.replace(/%/g, '').toLowerCase()
-              return Promise.resolve({ data: COURSES.filter(c => c.nombre.toLowerCase().includes(needle)), error: null })
+              return Promise.resolve({ data: courses.filter(c => c.nombre.toLowerCase().includes(needle)), error: null })
             },
           }),
         }
+      }
+      if (table === 'profiles') {
+        // leerGeneroDelPerfil: el género del jugador para elegir la ficha VARONES/DAMAS (LB-21).
+        return { select: () => ({ eq: () => ({ maybeSingle: () => Promise.resolve({ data: { genero }, error: null }) }) }) }
       }
       throw new Error(`tabla inesperada: ${table}`)
     },
@@ -55,6 +59,15 @@ describe('findRoundsForCoach', () => {
     expect(out.count).toBe(3)
     expect(out.rounds.every(r => r.cancha?.toLowerCase().includes('lomas'))).toBe(true)
     expect(out.resolved_course?.course_id).toBe(LOMAS_ID)
+  })
+
+  it('con fichas VARONES y DAMAS del mismo club, resuelve la del género del jugador (LB-21)', async () => {
+    const V = { id: 'v0000000-0000-4000-8000-000000000001', nombre: 'C.G. Lomas De La Dehesa - Lomas de La Dehesa (VARONES)', fuente: 'fedegolf', canonical_course_id: null }
+    const D = { id: 'd0000000-0000-4000-8000-000000000001', nombre: 'C.G. Lomas De La Dehesa - Lomas de La Dehesa (DAMAS)', fuente: 'fedegolf', canonical_course_id: null }
+    const jugadora = await findRoundsForCoach(fakeSupabase('F', [D, V]), 'u-jugadora', { course: 'Lomas de la Dehesa' })
+    expect(jugadora.resolved_course?.course_id).toBe(D.id)
+    const jugador = await findRoundsForCoach(fakeSupabase('M', [D, V]), 'u-jugador', { course: 'Lomas de la Dehesa' })
+    expect(jugador.resolved_course?.course_id).toBe(V.id)
   })
 
   it('ordena por reciente por defecto', async () => {

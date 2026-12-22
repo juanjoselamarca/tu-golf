@@ -17,11 +17,11 @@ const ronda = {
   fecha: '2026-11-07', estado: 'finalizada', modo_juego: 'gross', formato_juego: 'scramble', ronda_libre_jugadores: [],
 } as unknown as RondaLibre
 
-const equipo = (nombre: string, diff: number, jugadores: string[], holesPlayed = 18): TeamShareRow =>
-  ({ nombre, jugadores, score: holesPlayed === 0 ? 0 : 72 + diff, diff, holesPlayed })
+const equipo = (nombre: string, diff: number, jugadores: string[], holesPlayed = 18, diffGross = diff, sinHandicap = false): TeamShareRow =>
+  ({ nombre, jugadores, score: holesPlayed === 0 ? 0 : 72 + diff, diff, diffGross, holesPlayed, sinHandicap })
 
-function pintar(teams: TeamShareRow[]) {
-  render(<WinnerCelebration ronda={ronda} leaderboard={[]} fechaDisplay="7 nov" onShare={() => {}} teams={teams} />)
+function pintar(teams: TeamShareRow[], r: RondaLibre = ronda) {
+  render(<WinnerCelebration ronda={r} leaderboard={[]} fechaDisplay="7 nov" onShare={() => {}} teams={teams} />)
 }
 
 describe('WinnerCelebration — formatos por equipo', () => {
@@ -106,12 +106,53 @@ describe('WinnerCelebration — individual: el empate es el de la tabla', () => 
   })
 })
 
+// Ensayo 24-nov (scramble neto de club): el cuadro decía «EMPATE +1», que era el gross; en neto ganaba Ross −7.
+describe('WinnerCelebration — ronda NETO: gross y neto sin confundirse', () => {
+  const neto = { ...ronda, modo_juego: 'neto' } as unknown as RondaLibre
+  it('un ganador: «Neto» pegado al número grande y su gross en una línea aparte', () => {
+    pintar([equipo('Los Ross', -7, [], 18, 1), equipo('Los Lamarca', -5, [], 18, 1)], neto)
+    expect(screen.getByText('Los Ross')).toBeTruthy()
+    const rotulo = screen.getByText('Neto')
+    expect(rotulo.parentElement?.textContent).toBe('-7Neto')
+    const gross = screen.getByText('Gross +1')
+    expect(gross.parentElement).not.toBe(rotulo.parentElement)
+  })
+  it('empate en neto: se rotula Neto (sin un gross de un solo equipo)', () => {
+    pintar([equipo('A', -3, [], 18, 0), equipo('B', -3, [], 18, 2)], neto)
+    expect(screen.getByText('Neto').parentElement?.textContent).toBe('-3Neto')
+    expect(screen.queryByText(/Gross/)).toBeNull()
+  })
+  it('cerró sin el hándicap del club (cierre forzado): «Sin HCP · gross», nunca «Neto»', () => {
+    pintar([equipo('Los Ross', 1, [], 18, 1, true), equipo('Los Lamarca', 3, [], 18, 3, true)], neto)
+    expect(screen.getByText('Sin HCP · gross').parentElement?.textContent).toBe('+1Sin HCP · gross')
+    expect(screen.queryByText('Neto')).toBeNull()
+    // A un equipo le falta el hándicap: nadie gana en neto (Fable P2-1).
+    expect(screen.getByText('Sin ganador neto')).toBeTruthy()
+    expect(screen.queryByText('Equipo ganador')).toBeNull()
+  })
+  it('el que falta va segundo: «Sin ganador neto», sin trofeo, aunque el primero sí tenga hándicap', () => {
+    pintar([equipo('Los Lamarca', -8, [], 18, 1), equipo('Los Ross', 1, [], 18, 1, true)], neto)
+    expect(screen.getByText('Sin ganador neto')).toBeTruthy()
+    expect(screen.queryByText('Equipo ganador')).toBeNull()
+    expect(screen.getByText('Neto').parentElement?.textContent).toBe('-8Neto')
+  })
+  it('con todos los hándicaps: «Equipo ganador» de siempre', () => {
+    pintar([equipo('Los Lamarca', -8, [], 18, 1), equipo('Los Ross', -2, [], 18, 6)], neto)
+    expect(screen.getByText('Equipo ganador')).toBeTruthy()
+  })
+  it('ronda gross: sin rótulo extra (el número ya es el gross)', () => {
+    pintar([equipo('A', 1, []), equipo('B', 2, [])])
+    expect(screen.queryByText(/^Neto/)).toBeNull()
+  })
+})
+
 // 23-nov-2026 (QA diseño) — DESIGN.md §4: Playfair solo en el h1 de la página y los números en
 // DM Sans tabular (.num). El cuadro del ganador tenía el nombre en Playfair y el score en DM Mono.
 describe('WinnerCelebration — tipografía (DESIGN.md §4)', () => {
-  it('sin Playfair ni DM Mono; el score va en .num y nada bajo 13 px', () => {
+  // En neto el cuadro suma «Neto» y la línea del gross: la regla vale para las dos modalidades.
+  it.each(['gross', 'neto'])('%s: sin Playfair ni DM Mono; el score va en .num y nada bajo 13 px', (modo) => {
     const { container } = render(
-      <WinnerCelebration ronda={ronda} leaderboard={[]} fechaDisplay="7 nov" onShare={() => {}}
+      <WinnerCelebration ronda={{ ...ronda, modo_juego: modo } as unknown as RondaLibre} leaderboard={[]} fechaDisplay="7 nov" onShare={() => {}}
         teams={[equipo('Los Cóndores', -2, ['A', 'B']), equipo('Las Águilas', 1, ['C', 'D'])]} />,
     )
     const estilos = Array.from(container.querySelectorAll<HTMLElement>('[style]')).map(el => el.getAttribute('style') ?? '')

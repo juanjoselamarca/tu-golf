@@ -22,6 +22,19 @@ export interface WatcherSubscriptionRow extends PushSubscriptionRow {
   user_id: string | null
 }
 
+/** With an account, a follower gets the signed-in view; by device, the anonymous one. */
+export type Audience = 'user' | 'device'
+
+/**
+ * Who reads a subscription, given the accounts that follow: an endpoint that is both a follower's device and a followed
+ * device gets the signed-in view. Not by `user_id` alone: a signed-out device keeps the account it had.
+ */
+export function audienceOf(subscription: Pick<WatcherSubscriptionRow, 'user_id'>, followerUserIds: ReadonlySet<string | null>): Audience {
+  return subscription.user_id != null && followerUserIds.has(subscription.user_id) ? 'user' : 'device'
+}
+
+export interface RoundWatcherRow extends WatcherSubscriptionRow { audience: Audience }
+
 /** Identidades (por columna) de watchers a retirar de una ronda. */
 export interface WatcherRemoval {
   subscriptionIds: string[]
@@ -40,7 +53,7 @@ export class WatcherLimitError extends Error {
 }
 
 /** Columna y valor que identifican al watcher en la tabla. */
-function identityColumn(identity: WatcherIdentity): [column: string, value: string] {
+export function identityColumn(identity: WatcherIdentity): [column: string, value: string] {
   return identity.kind === 'user'
     ? ['user_id', identity.userId]
     : ['push_subscription_id', identity.subscriptionId]
@@ -154,25 +167,45 @@ export async function removeWatchersByIdentity(admin: SupabaseClient, codigo: st
  * esa notificación (es otro tag que la del jugador). Excluir por user_id
  * dejaba sin push al jugador que se sigue a sí mismo (caso f6cca8e3).
  */
-export async function resolveWatcherSubscriptions(admin: SupabaseClient, codigo: string): Promise<WatcherSubscriptionRow[]> {
-  const { data: watchers } = await admin
+export async function resolveWatcherSubscriptions(admin: SupabaseClient, codigo: string): Promise<RoundWatcherRow[]> {
+  const { data } = await admin
     .from('round_watchers')
     .select('user_id, push_subscription_id')
     .eq('ronda_codigo', codigo)
     .limit(MAX_WATCHERS_PER_ROUND)
-  if (!watchers || watchers.length === 0) return []
+  const watchers = (data ?? []) as Array<{ user_id: string | null; push_subscription_id: string | null }>
+  if (watchers.length === 0) return []
+  const userIds = new Set(watchers.map(w => w.user_id))
+  return (await subscriptionsOfIdentities(admin, watchers)).map(row => ({ ...row, audience: audienceOf(row, userIds) }))
+}
 
-  const userIds = Array.from(new Set(watchers.map(w => w.user_id as string | null).filter((id): id is string => !!id)))
-  const subIds = Array.from(new Set(watchers.map(w => w.push_subscription_id as string | null).filter((id): id is string => !!id)))
+/** Ids per `.in()` filter: keeps the request URL short with hundreds of followers. */
+export const IDS_PER_QUERY = 100
 
+export function idBatches(ids: readonly string[]): string[][] {
+  const batches: string[][] = []
+  for (let i = 0; i < ids.length; i += IDS_PER_QUERY) batches.push(ids.slice(i, i + IDS_PER_QUERY))
+  return batches
+}
+
+/**
+ * Subscriptions of a set of followers (round or tournament): every device of each user plus each followed device,
+ * deduplicated by endpoint.
+ */
+export async function subscriptionsOfIdentities(
+  admin: SupabaseClient,
+  identities: ReadonlyArray<{ user_id: string | null; push_subscription_id: string | null }>,
+): Promise<WatcherSubscriptionRow[]> {
+  const unique = (ids: Array<string | null>) => Array.from(new Set(ids.filter((id): id is string => !!id)))
   const rows: WatcherSubscriptionRow[] = []
-  if (userIds.length > 0) {
-    const { data } = await admin.from('push_subscriptions').select('id, user_id, endpoint, p256dh, auth').in('user_id', userIds)
-    rows.push(...((data ?? []) as WatcherSubscriptionRow[]))
-  }
-  if (subIds.length > 0) {
-    const { data } = await admin.from('push_subscriptions').select('id, user_id, endpoint, p256dh, auth').in('id', subIds)
-    rows.push(...((data ?? []) as WatcherSubscriptionRow[]))
+  for (const [column, ids] of [
+    ['user_id', unique(identities.map(w => w.user_id))],
+    ['id', unique(identities.map(w => w.push_subscription_id))],
+  ] as const) {
+    for (const batch of idBatches(ids)) {
+      const { data } = await admin.from('push_subscriptions').select('id, user_id, endpoint, p256dh, auth').in(column, batch)
+      rows.push(...((data ?? []) as WatcherSubscriptionRow[]))
+    }
   }
   return dedupeByEndpoint(rows)
 }

@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient as createServerClient } from '@/utils/supabase/server'
 import { createAdminClient } from '@/lib/supabaseAdmin'
-import { fetchJoinInfo, registerPlayerAndRound } from '@/lib/data/tournaments/joinFlow'
+import { captureError } from '@/lib/error-tracking'
+import { fetchJoinInfo, registerPlayerAndRound, FICHA_EN_BORRADOR } from '@/lib/data/tournaments/joinFlow'
 import { resolverCourseHandicap } from '@/golf/core/course-handicap'
 import { esModoHcpWhs } from '@/golf/core/compute-player-course-hcp'
 import { courseDataDeInscripcion } from '@/golf/handicap-index-range'
@@ -27,8 +28,19 @@ export async function POST(_req: NextRequest, props: { params: Promise<{ slug: s
   }
 
   const admin = createAdminClient()
-  const info = await fetchJoinInfo(admin, params.slug, user.id)
-  if (!info) return NextResponse.json({ error: 'not_found' }, { status: 404 })
+  let info: Awaited<ReturnType<typeof fetchJoinInfo>>
+  try {
+    info = await fetchJoinInfo(admin, params.slug, user.id)
+  } catch (e) {
+    // La base no respondió: no se sabe si tiene índice ni si ya está inscrito. 500 con mensaje (la pantalla lo muestra).
+    void captureError(e, { context: 'inscribirse', level: 'error' })
+    return NextResponse.json(
+      { error: 'lookup_failed', message: 'No se pudo completar la inscripción. Intenta nuevamente.' },
+      { status: 500 },
+    )
+  }
+  // Borrador de otro organizador: no se inscribe ni se confirma nada (mismo 404 de siempre).
+  if (!info || info === FICHA_EN_BORRADOR) return NextResponse.json({ error: 'not_found' }, { status: 404 })
 
   if (info.alreadyRegistered)
     return NextResponse.json(

@@ -7,6 +7,8 @@
 // - Empezar con plantilla
 // - Continuar un borrador reciente
 // - Duplicar desde un torneo previo
+// - Evento de dos formatos (nombre del evento → primer torneo). Dentro de un evento, arriba va en qué paso va; en el
+//   segundo torneo, lo primero que ofrece es empezar con la cancha, la fecha y los hoyos del primero.
 
 import { useEffect, useState } from 'react'
 import { FORMATS } from '@/golf/formats'
@@ -14,6 +16,8 @@ import { Button } from '@/components/ui/Button'
 import { pageStyle } from '../styles'
 import type { DraftSummary, TournamentSummary } from '../types'
 import { TOURNAMENT_TEMPLATES, type TournamentTemplate } from '../tournament-templates'
+import type { EventoNuevo } from '../evento-nuevo'
+import { AvisoDelEvento, OpcionEventoDeDosFormatos } from './EventoNuevo'
 
 export interface StartModalProps {
   recentTournaments: TournamentSummary[]
@@ -24,6 +28,18 @@ export interface StartModalProps {
   onResumeDraft: (id: string) => void
   creating: boolean
   errorMsg: string | null
+  /** Dentro de un «Evento de dos formatos»: en qué paso va. */
+  evento?: EventoNuevo | null
+  /** Fuera de un evento: empezar uno con este nombre. */
+  onEmpezarEvento?: (nombre: string, slugDelPrimero?: string) => void
+  /** Navegando al evento recién empezado: nada más se puede tocar hasta que llegue. */
+  entrandoAlEvento?: boolean
+  /** Torneos suyos que pueden ser el torneo 1 de un evento nuevo. */
+  libresParaEvento?: TournamentSummary[]
+  /** Segundo torneo de un evento: empezar con la cancha, la fecha y los hoyos del primero. */
+  onEmpezarJuntoAlPrimero?: () => void
+  /** Dentro de un evento: dejarlo (torneo suelto o, en el segundo, volver al primero). */
+  onSalirDelEvento?: () => void
 }
 
 export function StartModal({
@@ -33,13 +49,25 @@ export function StartModal({
   onStartFromTemplate,
   onDuplicateFromTournament,
   onResumeDraft,
-  creating,
+  creating: creandoBorrador,
+  entrandoAlEvento = false,
+  libresParaEvento = [],
   errorMsg,
+  evento = null,
+  onEmpezarEvento,
+  onEmpezarJuntoAlPrimero,
+  onSalirDelEvento,
 }: StartModalProps) {
   // `mounted` evita hydration mismatch en `formatRelativeDate` que usa Date.now().
   // Durante SSR renderea formato absoluto (determinístico); tras hydrate cambia a relativo.
   const [mounted, setMounted] = useState(false)
   useEffect(() => setMounted(true), [])
+  // Todo bloqueado mientras se crea el borrador o se entra al evento; «Creando...» solo al crear.
+  const creating = creandoBorrador || entrandoAlEvento
+  // Qué botón de arriba se tocó: «Creando...» va en ese, no en el otro (en el segundo torneo hay dos).
+  const [tocado, setTocado] = useState<'junto' | 'cero' | null>(null)
+  const creandoJunto = creandoBorrador && tocado === 'junto'
+  const creandoDesdeCero = creandoBorrador && (tocado === 'cero' || (tocado === null && evento?.paso !== 'segundo'))
 
   return (
     <div style={pageStyle}>
@@ -53,10 +81,37 @@ export function StartModal({
           </div>
         )}
 
-        <Button type="button" variant="commit" fullWidth onClick={onStartFromScratch} disabled={creating}>
-          {creating ? 'Creando...' : '+ Empezar desde cero'}
+        {evento && <AvisoDelEvento evento={evento} onSalir={onSalirDelEvento} />}
+
+        {evento?.paso === 'segundo' && onEmpezarJuntoAlPrimero && (
+          <Button
+            type="button"
+            variant="commit"
+            fullWidth
+            onClick={() => { setTocado('junto'); onEmpezarJuntoAlPrimero() }}
+            disabled={creating}
+            data-testid="nuevo-evento-copiar-primero"
+          >
+            {/* El nombre del primero ya está en el aviso de arriba: acá no se repite (un nombre largo no cabe). */}
+            {creandoJunto ? 'Creando...' : 'Misma cancha y fecha que el primero'}
+          </Button>
+        )}
+
+        <Button
+          type="button"
+          variant={evento?.paso === 'segundo' ? 'nav' : 'commit'}
+          fullWidth
+          onClick={() => { setTocado('cero'); onStartFromScratch() }}
+          disabled={creating}
+        >
+          {creandoDesdeCero ? 'Creando...' : evento?.paso === 'segundo' ? 'Empezar en blanco' : '+ Empezar desde cero'}
         </Button>
 
+        {!evento && onEmpezarEvento && <OpcionEventoDeDosFormatos onEmpezar={onEmpezarEvento} disabled={creating} entrando={entrandoAlEvento} torneosPropios={libresParaEvento} />}
+
+        {/* Dentro de un evento, las plantillas (18 hoyos, otros formatos) y duplicar torneos viejos solo confunden: el
+            organizador no supo cuál tocar y el segundo torneo partía vacío (simulación LB Open 09-dic). */}
+        {!evento && (<>
         <section style={sectionStyle}>
           <h2 style={sectionTitleStyle}>Empezar con plantilla</h2>
           {/* focus-visible ring para navegación por teclado */}
@@ -68,7 +123,7 @@ export function StartModal({
                 key={t.format + t.holes}
                 className="tmpl-card"
                 style={templateCardStyle}
-                onClick={() => onStartFromTemplate(t)}
+                onClick={() => { setTocado(null); onStartFromTemplate(t) }}
                 disabled={creating}
               >
                 <span style={templateNameStyle}>{t.name}</span>
@@ -77,6 +132,8 @@ export function StartModal({
             ))}
           </div>
         </section>
+
+        </>)}
 
         {existingDrafts.length > 0 && (
           <section style={sectionStyle}>
@@ -87,7 +144,7 @@ export function StartModal({
                   <button
                     type="button"
                     style={listButtonStyle}
-                    onClick={() => onResumeDraft(d.id)}
+                    onClick={() => { setTocado(null); onResumeDraft(d.id) }}
                     disabled={creating}
                   >
                     <span style={{ fontWeight: 600 }}>{d.name?.trim() || 'Sin nombre'}</span>
@@ -101,7 +158,7 @@ export function StartModal({
           </section>
         )}
 
-        {recentTournaments.length > 0 && (
+        {!evento && recentTournaments.length > 0 && (
           <section style={sectionStyle}>
             <h2 style={sectionTitleStyle}>Duplicar desde un torneo previo</h2>
             <ul style={listStyle}>
@@ -110,7 +167,7 @@ export function StartModal({
                   <button
                     type="button"
                     style={listButtonStyle}
-                    onClick={() => onDuplicateFromTournament(t.id)}
+                    onClick={() => { setTocado(null); onDuplicateFromTournament(t.id) }}
                     disabled={creating}
                   >
                     <span style={{ fontWeight: 600 }}>{t.name}</span>

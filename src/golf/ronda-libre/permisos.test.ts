@@ -1,19 +1,37 @@
 import { describe, it, expect } from 'vitest'
-import { esMiTarjeta, handicapOcultoSinSesion, indiceVieneDelPerfil, puedeDescartarRonda, anotaLaRonda } from './permisos'
+import { esMiTarjeta, handicapOcultoSinSesion, indiceVieneDelPerfil, puedeDescartarRonda, origenSegunSuTorneo, origenSegunLaMarca, anotaLaRonda, elScorerDelGrupoDejaAnotar, anotaSuFilaDesdeScore } from './permisos'
 
 describe('puedeDescartarRonda — espejo de descartar_ronda_libre (P0003)', () => {
   const ronda = { creador_id: 'u1', es_demo: false }
   it('sólo el creador con sesión', () => {
-    expect(puedeDescartarRonda(ronda, 'u1')).toBe(true)
-    expect(puedeDescartarRonda(ronda, 'u2')).toBe(false)
-    expect(puedeDescartarRonda(ronda, null)).toBe(false)
-    expect(puedeDescartarRonda(ronda, undefined)).toBe(false)
+    expect(puedeDescartarRonda(ronda, 'u1', 'suelta')).toBe(true)
+    expect(puedeDescartarRonda(ronda, 'u2', 'suelta')).toBe(false)
+    expect(puedeDescartarRonda(ronda, null, 'suelta')).toBe(false)
+    expect(puedeDescartarRonda(ronda, undefined, 'suelta')).toBe(false)
   })
   it('nunca una demo, nunca sin ronda o sin creador', () => {
-    expect(puedeDescartarRonda({ ...ronda, es_demo: true }, 'u1')).toBe(false)
-    expect(puedeDescartarRonda(null, 'u1')).toBe(false)
-    expect(puedeDescartarRonda({ creador_id: null }, 'u1')).toBe(false)
-    expect(puedeDescartarRonda({}, 'u1')).toBe(false)
+    expect(puedeDescartarRonda({ ...ronda, es_demo: true }, 'u1', 'suelta')).toBe(false)
+    expect(puedeDescartarRonda(null, 'u1', 'suelta')).toBe(false)
+    expect(puedeDescartarRonda({ creador_id: null }, 'u1', 'suelta')).toBe(false)
+    expect(puedeDescartarRonda({}, 'u1', 'suelta')).toBe(false)
+  })
+  // Dead-end hunter 6-dic (LB Open): las tarjetas de grupo de un torneo las crea el organizador; si anota, veía
+  // «Descartar ronda» y el servidor la rechaza siempre (P0003 'ronda de torneo').
+  it('nunca una tarjeta de torneo, ni mientras no se sabe si es de torneo', () => {
+    expect(puedeDescartarRonda(ronda, 'u1', 'de_torneo')).toBe(false)
+    expect(puedeDescartarRonda(ronda, 'u1', 'no_se_sabe')).toBe(false)
+    expect(puedeDescartarRonda(ronda, 'u1', 'suelta')).toBe(true)
+  })
+  it('origenSegunSuTorneo: undefined = no se sabe, null = suelta, un torneo = de torneo', () => {
+    expect(origenSegunSuTorneo(undefined)).toBe('no_se_sabe')
+    expect(origenSegunSuTorneo(null)).toBe('suelta')
+    expect(origenSegunSuTorneo({ torneoId: 't1' })).toBe('de_torneo')
+  })
+  // /score no lee el torneo para esto: la marca de inscripción. Sin ella, la regla de antes (el servidor responde).
+  it('origenSegunLaMarca: con handicap_de_inscripcion en alguna fila es de torneo; sin ella, suelta', () => {
+    expect(origenSegunLaMarca([{ handicap_de_inscripcion: null }, { handicap_de_inscripcion: true }])).toBe('de_torneo')
+    expect(origenSegunLaMarca([{ handicap_de_inscripcion: null }])).toBe('suelta')
+    expect(puedeDescartarRonda({ creador_id: 'u1' }, 'u1', origenSegunLaMarca([{ handicap_de_inscripcion: null }]))).toBe(true)
   })
 })
 
@@ -80,5 +98,48 @@ describe('anotaLaRonda (quién lleva el score del grupo: fuente única de las re
   it('sin sesión o sin ronda: no', () => {
     expect(anotaLaRonda({ admin_mode: true, admin_user_id: null }, null)).toBe(false)
     expect(anotaLaRonda(null, 'u1')).toBe(false)
+  })
+})
+
+describe('elScorerDelGrupoDejaAnotar (panel del organizador: no ofrecer un Anotar que rebota)', () => {
+  it('match play con modo admin: solo el anotador', () => {
+    const r = { formato_juego: 'match_play', admin_mode: true, admin_user_id: 'juan' }
+    expect(elScorerDelGrupoDejaAnotar(r, 'juan')).toBe(true)
+    expect(elScorerDelGrupoDejaAnotar(r, 'organizador')).toBe(false)
+  })
+  it('individual sin modo admin: cada jugador anota su fila en /score; el organizador no entra al de grupo', () => {
+    expect(elScorerDelGrupoDejaAnotar({ formato_juego: 'stroke_play', admin_mode: false, admin_user_id: null }, 'organizador')).toBe(false)
+  })
+  it('formato por equipos: entra', () => {
+    expect(elScorerDelGrupoDejaAnotar({ formato_juego: 'scramble', admin_mode: true, admin_user_id: 'juan' }, 'organizador')).toBe(true)
+  })
+  it('sin sesión: no', () => {
+    expect(elScorerDelGrupoDejaAnotar({ formato_juego: 'scramble', admin_mode: false }, null)).toBe(false)
+  })
+})
+
+describe('filtroQuienAnota: la regla de anotaLaRonda como filtro de consulta', () => {
+  it('una ronda que cumple el filtro la anota ese usuario, y solo él', async () => {
+    const { anotaLaRonda, filtroQuienAnota } = await import('./permisos')
+    expect(anotaLaRonda(filtroQuienAnota('u1'), 'u1')).toBe(true)
+    expect(anotaLaRonda(filtroQuienAnota('u1'), 'u2')).toBe(false)
+  })
+})
+
+describe('anotaSuFilaDesdeScore — «Continuar marcando» de la ronda en vivo (PlayerScoringBar)', () => {
+  const jugadores = [{ user_id: 'u1' }, { user_id: null }]
+  it('ronda individual sin admin_mode: el jugador con cuenta anota su fila desde /score', () => {
+    expect(anotaSuFilaDesdeScore({ formato_juego: 'stroke_play', admin_mode: false, ronda_libre_jugadores: jugadores }, 'u1', [])).toBe(true)
+    expect(anotaSuFilaDesdeScore({ formato_juego: 'stroke_play', admin_mode: null, ronda_libre_jugadores: jugadores }, 'u1', [])).toBe(true)
+  })
+  it('quien no juega, sin sesión o con admin_mode: no', () => {
+    expect(anotaSuFilaDesdeScore({ formato_juego: 'stroke_play', admin_mode: false, ronda_libre_jugadores: jugadores }, 'u2', [])).toBe(false)
+    expect(anotaSuFilaDesdeScore({ formato_juego: 'stroke_play', admin_mode: false, ronda_libre_jugadores: jugadores }, null, [])).toBe(false)
+    expect(anotaSuFilaDesdeScore({ formato_juego: 'stroke_play', admin_mode: true, ronda_libre_jugadores: jugadores }, 'u1', [])).toBe(false)
+  })
+  it('un celular por equipo (bola compartida con equipo de club): se anota el equipo, no la fila', () => {
+    const r = { formato_juego: 'scramble', admin_mode: false, ronda_libre_jugadores: jugadores }
+    expect(anotaSuFilaDesdeScore(r, 'u1', [{ handicap_origen: 'club' }])).toBe(false)
+    expect(anotaSuFilaDesdeScore(r, 'u1', [{ handicap_origen: null }])).toBe(true)
   })
 })

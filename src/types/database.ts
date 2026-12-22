@@ -3,6 +3,8 @@
 // NOTE: course_holes uses "numero" (not hole_number).
 // NOTE: courses uses "nombre", "ciudad", "pais" (not name/city/country).
 
+import type { ModoDeMatchPlayGuardado } from '@/lib/draft/modos-de-match-play'
+
 /** Modo de scoring: si el handicap entra en juego o no */
 export type ModoJuego = 'gross' | 'neto'
 
@@ -46,6 +48,10 @@ export interface Tournament {
   afecta_estadisticas?:  boolean
   codigo?:               string | null
   total_rounds?:         number
+  /** Hoyo de salida del torneo: 1 o 10 (CHECK en la base). El Padre-Hijo del LB Open sale por el 10. */
+  hoyo_inicio?:          1 | 10
+  /** Match play: NULL = uno contra uno sin llave; 'single_elimination' = llave (tournament_bracket_matches). */
+  bracket_mode?:         ModoDeMatchPlayGuardado | null
   created_at:            string
 }
 
@@ -57,6 +63,10 @@ export interface TournamentGroup {
   ronda_libre_id:   string | null
   sort_order:       number
   created_at:       string
+  /** Hándicap del grupo (pareja/equipo) escrito por el comité, 0..2*hoyos. NULL = sin escribir. */
+  handicap_comite?: number | null
+  /** Quién anota la tarjeta del grupo (profiles.id). Al iniciar pasa a rondas_libres.admin_user_id. */
+  anotador_user_id?: string | null
 }
 
 export interface TournamentGroupPlayer {

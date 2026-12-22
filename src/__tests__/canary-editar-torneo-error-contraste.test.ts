@@ -1,27 +1,15 @@
-// Canario: los avisos de error de /organizador/[slug]/editar se leen sobre el hero navy.
+// Canario: los avisos de error de /organizador/[slug]/editar se leen sobre la tarjeta del panel.
 //
-// Esa pantalla NO es una card clara: es una foto de cancha + overlay navy + una card
-// `rgba(14,28,47,0.94)` marcada con `data-theme="dark"` a propósito (hero brand-locked,
-// DESIGN.md jurisprudencia P1). Dentro de ese subárbol TODOS los tokens resuelven a la
-// paleta dark, así que un color de texto elegido pensando en fondo claro queda flotando
-// sobre navy.
-//
-// Lo que se midió en producción el 30-oct-2026 a 390 px (Playwright, ambos temas):
-// los cuatro avisos ("No se puede cambiar el formato…", el número de hoyos y el
-// `<FieldError>`) usaban `var(--double)` — que NO es un token de error: es el color del
-// doble bogey del scorecard (DESIGN.md §3, fuente `ScoreSymbol`). Compositado contra el
-// hero daba 3,03:1 en tema claro y 3,57:1 en oscuro, bajo el piso AA de 4,5:1 para texto
-// de 12 px. Es justo el texto que explica por qué un campo está bloqueado.
-//
-// El token canónico de texto de error existe y vive en globals.css (`--error-fg`), y
-// dentro del hero resuelve a su variante dark. Este canario fija las dos mitades:
-//  1. que `--double` efectivamente NO alcanza AA ahí (si algún día alcanzara, el canario
-//     avisa que la premisa cambió en vez de seguir exigiendo un cambio ya innecesario);
-//  2. que `--error-fg` sí alcanza, y que la pantalla no volvió a `var(--double)` para texto.
-//
-// Los BORDES de campo con error siguen en `var(--double)`: dan 3,09:1, por encima del
-// piso 3:1 de UI no textual. Cambiarlos es deuda de "un concepto, una fuente", no un
-// fallo de contraste — queda anotado, no forzado acá.
+// Hasta el 10-dic-2026 la pantalla era un hero navy forzado a `data-theme="dark"`; ahí los avisos
+// usaban `var(--double)` (el rojo del doble bogey, DESIGN.md §3) y daban 3,03:1 / 3,57:1, bajo AA.
+// Desde el 10-dic la pantalla sigue el estándar del panel del organizador: tokens con modo de color
+// tri-state, sin hero. Desde el 19-dic (PR 11b) usa los tres pasos de crear: sin tarjeta, sobre el fondo
+// de la página `var(--bg)`. El error de un campo va pelado sobre `--bg`; el error general va en un aviso
+// teñido `--error-bg` (rgba) compositado sobre `--bg`. El canario fija:
+//  1. que la pantalla ya no fuerza `data-theme="dark"` (si vuelve el hero, el fondo cambia y esto
+//     hay que remedirlo);
+//  2. que `--error-fg` alcanza AA sobre los dos fondos reales en los dos temas (el tinte, compositado);
+//  3. que `var(--double)` no reaparece y que se usan los tokens de error.
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -29,6 +17,8 @@ import { join } from 'node:path'
 const RAIZ = join(__dirname, '..', '..')
 const CSS = readFileSync(join(RAIZ, 'src/app/globals.css'), 'utf8')
 const FORM = readFileSync(join(RAIZ, 'src/app/organizador/[slug]/editar/EditTorneoForm.tsx'), 'utf8')
+// El error de cada campo lo dibuja la pieza de crear (los pasos y el editor la comparten): entra en los guards.
+const INLINE = readFileSync(join(RAIZ, 'src/app/organizador/nuevo/components/InlineFieldError.tsx'), 'utf8')
 
 type RGB = [number, number, number]
 
@@ -55,11 +45,6 @@ function token(nombre: string, tema: 'light' | 'dark'): string {
   return m[1]
 }
 
-function sobre(capa: readonly [number, number, number, number], fondo: RGB): RGB {
-  const [r, g, b, a] = capa
-  return [0, 1, 2].map((i) => a * [r, g, b][i] + (1 - a) * fondo[i]) as RGB
-}
-
 function luminancia([r, g, b]: RGB): number {
   const f = (v: number) => {
     const s = v / 255
@@ -73,30 +58,43 @@ function ratio(a: RGB, b: RGB): number {
   return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)
 }
 
-/**
- * Reconstruye el fondo real del aviso siguiendo la MISMA cadena que monta la pantalla,
- * leyendo las dos capas rgba del propio EditTorneoForm en vez de copiarlas acá: así, si
- * alguien aclara el hero, el canario lo nota.
- */
-function fondoDelHero(tema: 'light' | 'dark'): RGB {
-  const capas = [...FORM.matchAll(/rgba\((\d+),\s*(\d+),\s*(\d+),\s*([\d.]+)\)/g)]
-    .map((m) => [+m[1], +m[2], +m[3], +m[4]] as const)
-    // el overlay navy y la card del hero; el resto de los rgba del archivo son bordes
-    .filter(([r, g, b, a]) => a > 0.5 && r < 40 && g < 40 && b < 60)
-  expect(capas.length, 'overlay + card del hero en EditTorneoForm').toBeGreaterThanOrEqual(2)
-  return capas.reduce<RGB>((fondo, capa) => sobre(capa, fondo), hexARgb(token('bg', tema)))
+/** Fondo de la página: el editor pinta su contenedor con `var(--bg)` (como crear). */
+function fondoDeLaPagina(tema: 'light' | 'dark'): RGB {
+  expect(FORM).toMatch(/background: 'var\(--bg\)'/)
+  return hexARgb(token('bg', tema))
 }
 
-describe('avisos de error de editar torneo sobre el hero navy', () => {
-  for (const tema of ['light', 'dark'] as const) {
-    it(`--double NO alcanza AA ahí (tema ${tema}): es el color del doble bogey, no de error`, () => {
-      const r = ratio(hexARgb(token('double', tema)), fondoDelHero(tema))
-      expect(r).toBeLessThan(4.5)
-    })
+/** Valor rgba() de un token (mismo criterio de cascada que `token`). */
+function tokenRgba(nombre: string, tema: 'light' | 'dark'): [number, number, number, number] {
+  const corte = CSS.indexOf('[data-theme="dark"] {')
+  expect(corte).toBeGreaterThan(0)
+  const re = () => new RegExp(`--${nombre}:[ ]*rgba\\(([\\d.]+),\\s*([\\d.]+),\\s*([\\d.]+),\\s*([\\d.]+)\\)`)
+  const m = (tema === 'dark' ? CSS.slice(corte).match(re()) : null) ?? CSS.slice(0, corte).match(re())
+  if (!m) throw new Error(`token --${nombre} (${tema}) no es rgba() en globals.css`)
+  return [Number(m[1]), Number(m[2]), Number(m[3]), Number(m[4])]
+}
 
-    it(`--error-fg sí alcanza AA ahí (tema ${tema})`, () => {
-      // Dentro del hero, data-theme="dark" fuerza la variante dark de todo token hijo.
-      const r = ratio(hexARgb(token('error-fg', 'dark')), fondoDelHero(tema))
+/** Fondo del aviso de error: el tinte `--error-bg` compositado sobre la página. */
+function fondoDelAvisoDeError(tema: 'light' | 'dark'): RGB {
+  expect(FORM).toMatch(/background: error \? 'var\(--error-bg\)'/)
+  const [r, g, b, a] = tokenRgba('error-bg', tema)
+  const base = fondoDeLaPagina(tema)
+  return [r, g, b].map((c, i) => Math.round(c * a + base[i] * (1 - a))) as RGB
+}
+
+describe('avisos de error de editar torneo sobre sus fondos reales', () => {
+  it('la pantalla no fuerza el tema oscuro: sigue el modo de color del usuario', () => {
+    expect(FORM).not.toMatch(/data-theme/)
+  })
+
+  for (const tema of ['light', 'dark'] as const) {
+    it(`--error-fg alcanza AA bajo un campo, sobre la página (tema ${tema})`, () => {
+      expect(INLINE).toMatch(/color: 'var\(--error-fg\)'/)
+      const r = ratio(hexARgb(token('error-fg', tema)), fondoDeLaPagina(tema))
+      expect(r).toBeGreaterThanOrEqual(4.5)
+    })
+    it(`--error-fg alcanza AA en el aviso de error, sobre el tinte compositado (tema ${tema})`, () => {
+      const r = ratio(hexARgb(token('error-fg', tema)), fondoDelAvisoDeError(tema))
       expect(r).toBeGreaterThanOrEqual(4.5)
     })
   }
@@ -108,12 +106,15 @@ describe('avisos de error de editar torneo sobre el hero navy', () => {
   // y los 3,0:1 de vuelta en cancha. `--double` no tiene ningún uso legítimo en esta
   // pantalla —ni texto ni borde—, así que se prohíbe entero: el texto va a `--error-fg`
   // y el borde a `--error-border`. Hallazgo P1 de la revisión Opus del 30-oct-2026.
-  it('la pantalla no nombra var(--double) en ninguna forma: no es un token de error', () => {
+  it('la pantalla y el error de campo no nombran var(--double) en ninguna forma: no es un token de error', () => {
     expect(FORM).not.toMatch(/var\(--double\)/)
+    expect(INLINE).not.toMatch(/var\(--double\)/)
   })
 
   it('y sí usa los tokens de error: --error-fg el texto, --error-border el borde', () => {
     expect(FORM).toMatch(/var\(--error-fg\)/)
     expect(FORM).toMatch(/var\(--error-border\)/)
+    expect(INLINE).toMatch(/var\(--error-fg\)/)
+    expect(INLINE).toMatch(/var\(--error-border\)/)
   })
 })

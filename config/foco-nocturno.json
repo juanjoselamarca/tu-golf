@@ -1,0 +1,97 @@
+{
+  "desde": "2026-12-18",
+  "hasta": "2026-12-24",
+  "titulo": "Revisión del rediseño crear y preparar torneo v4 (solo revisar)",
+  "instrucciones": [
+    "Orden de Juanjo (17-dic-2026): de día Claude implementa el rediseño v4 de crear y preparar un torneo (docs/superpowers/plans/2026-12-17-crear-torneo-v4.md). De noche los agentes SOLO revisan lo implementado y detectan errores de todo tipo. No escriben código, no abren PRs de código y no mergean: reportan en issues con el label revision-nocturna. Esto manda sobre cualquier otra prioridad de tu prompt, salvo night-rules en lo que prohíbe.",
+    "Los mockups aprobados mandan: docs/design-decisions/2026-12-17-crear-torneo-v4.md y sus imágenes. Toda diferencia visible entre la app y el mockup es un hallazgo.",
+    "Ventana: solo de 00:00 a 07:30. Si el plan todavía no tiene nada mergeado, revisa los PRs abiertos del plan; si tampoco hay, anota en la bitácora que no había qué revisar y termina.",
+    "El PC anda justo de memoria: VITEST_MAX_WORKERS=3, un solo build, suite o navegador a la vez, y cierra los servidores que levantes. Antes del primer build: desde TU worktree, `cmd //c \"rmdir node_modules\"`, comprueba que ya no existe y recién ahí `npm ci --prefer-offline --no-audit --no-fund`. Nunca npm ci con el enlace puesto."
+  ],
+  "noches": {
+    "2026-12-18": {
+      "pozoSemanal": 0.25,
+      "finHora": "07:30",
+      "agentes": [
+        {
+          "name": "revision-crear-torneo",
+          "prefix": "fix",
+          "timeout": 330,
+          "maxTurns": 1000
+        }
+      ]
+    },
+    "2026-12-19": {
+      "pozoSemanal": 0.25,
+      "finHora": "07:30",
+      "agentes": [
+        {
+          "name": "revision-crear-torneo",
+          "prefix": "fix",
+          "timeout": 330,
+          "maxTurns": 1000
+        }
+      ]
+    },
+    "2026-12-20": {
+      "pozoSemanal": 0.25,
+      "finHora": "07:30",
+      "agentes": [
+        {
+          "name": "revision-crear-torneo",
+          "prefix": "fix",
+          "timeout": 330,
+          "maxTurns": 1000
+        }
+      ]
+    },
+    "2026-12-21": {
+      "pozoSemanal": 0.25,
+      "finHora": "07:30",
+      "agentes": [
+        {
+          "name": "revision-crear-torneo",
+          "prefix": "fix",
+          "timeout": 330,
+          "maxTurns": 1000
+        }
+      ]
+    },
+    "2026-12-22": {
+      "pozoSemanal": 0.25,
+      "finHora": "07:30",
+      "agentes": [
+        {
+          "name": "revision-crear-torneo",
+          "prefix": "fix",
+          "timeout": 330,
+          "maxTurns": 1000
+        }
+      ]
+    },
+    "2026-12-23": {
+      "pozoSemanal": 0.25,
+      "finHora": "07:30",
+      "agentes": [
+        {
+          "name": "revision-crear-torneo",
+          "prefix": "fix",
+          "timeout": 330,
+          "maxTurns": 1000
+        }
+      ]
+    },
+    "2026-12-24": {
+      "pozoSemanal": 0.25,
+      "finHora": "07:30",
+      "agentes": [
+        {
+          "name": "revision-crear-torneo",
+          "prefix": "fix",
+          "timeout": 330,
+          "maxTurns": 1000
+        }
+      ]
+    }
+  }
+}

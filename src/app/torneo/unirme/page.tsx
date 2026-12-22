@@ -41,7 +41,7 @@ export default function UnirmePage() {
   return (
     <main
       style={{
-        minHeight: '100dvh',
+        flex: '1 0 auto',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
@@ -124,7 +124,7 @@ export default function UnirmePage() {
               <p
                 role="alert"
                 style={{
-                  fontSize: '0.8rem',
+                  fontSize: '13px',
                   color: 'var(--error-fg)',
                   textAlign: 'center',
                 }}
@@ -149,7 +149,7 @@ export default function UnirmePage() {
         >
           <p
             style={{
-              fontSize: '0.8rem',
+              fontSize: '13px',
               color: 'var(--text-3)',
               lineHeight: 1.5,
             }}
