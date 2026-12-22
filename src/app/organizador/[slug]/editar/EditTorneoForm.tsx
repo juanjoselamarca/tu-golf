@@ -30,6 +30,7 @@ import {
 } from '@/app/organizador/nuevo/pasos/estilos'
 import { CAMPO, rutaDeRegreso, useEditarTorneo, type TorneoParaEditar } from './hooks/useEditarTorneo'
 import { HojaDeCambios } from './HojaDeCambios'
+import { VistaPreviaDeLaPortada, esUrlDeFoto } from '@/components/tournament-draft/VistaPreviaDeLaPortada'
 
 interface Props { tournament: TorneoParaEditar; courses: CourseOption[] }
 
@@ -254,6 +255,9 @@ export default function EditTorneoForm({ tournament, courses }: Props) {
                   <label htmlFor="editar-foto" style={etiquetaPasoStyle}>Portada: enlace a la foto (opcional)</label>
                   <input id="editar-foto" type="url" inputMode="url" placeholder="https://…" value={e.config.cover_image_url ?? ''}
                     onChange={(ev) => e.applyChange({ cover_image_url: ev.target.value })} style={campoGrandeStyle} />
+                  {esUrlDeFoto(e.config.cover_image_url) && (
+                    <VistaPreviaDeLaPortada url={e.config.cover_image_url} nombreDelTorneo={e.config.name} />
+                  )}
                 </div>
               </>
             )}

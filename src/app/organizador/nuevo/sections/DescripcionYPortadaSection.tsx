@@ -49,6 +49,7 @@ export function DescripcionYPortadaSection({ config, applyChange, draftId }: Des
           draftId={draftId}
           value={config.cover_image_url}
           onChange={(url) => applyChange({ cover_image_url: url })}
+          nombreDelTorneo={config.name}
         />
       </div>
     </section>
