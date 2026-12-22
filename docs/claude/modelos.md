@@ -105,7 +105,7 @@ Restringir `tools:` saca del arranque las definiciones de MCP/skills que el agen
 | Pantalla nueva / rediseño / pantalla de cancha modificada | `revisor-fable` con screenshots (junto con el código si hay) |
 | Tweak visual (color, espaciado, texto) | Opus: screenshot antes/después 390px claro/oscuro + contraste medido |
 | PR solo docs, CI/config, `.gitignore`, solo tests nuevos | Sin revisión |
-| Torneo inminente / P0 en cancha | Velocidad: Opus. No se espera a Fable: la revisión es `revisor-fable` con `model: "opus"`, y en zona crítica no se omite. Si Opus falla 2 veces, `debug-profundo` |
+| Torneo inminente / P0 en cancha | Velocidad: Opus. No se espera a Fable: la revisión es `revisor-fable` con `model: "opus"`, y en zona crítica no se omite: con APROBADO se pone `fable-reviewed` citando el expediente y que revisó Opus por torneo (de noche, solo Juanjo). Si Opus falla 2 veces, `debug-profundo` |
 
 **Zona crítica:** `src/golf/core/`, `src/golf/formats/`, handicap/índice/net, scoring y leaderboard,
 paywall/pagos, auth (`src/proxy.ts`), archivos protegidos, migraciones SQL, `DELETE`/`UPDATE` masivo de datos
@@ -178,6 +178,10 @@ Los agentes nombran la familia (`model: opus`), así que un modelo nuevo se adop
 `scripts/precios-modelos.mjs`, y con él la tabla de arriba. Lo revisa la rutina mensual de `docs/claude/reglas-vivas.md`.
 
 **Las cifras en USD anteriores al 22-dic-2026 no son comparables:** cobraban toda relectura a 0,1× y sumaban otros
-proyectos de este computador. Tampoco se pueden recalcular: esas conversaciones ya no están en disco. **Línea base nueva
-(15 al 22-dic-2026, el 22 a media mañana):** USD 152/día, Fable 25 % (la meta de 15 % no se cumple), revisión Fable mediana USD 1,5 y 7 turnos,
-75 de 112 revisiones con CAMBIOS. El mayor gasto son los subagentes Opus (USD 516 de 1.217), no Fable.
+proyectos de este computador. Tampoco se pueden recalcular: esas conversaciones ya no están en disco.
+
+**Línea base vigente** (15 al 21-dic-2026, días completos; se compara contra estas cifras, no recalculando, porque los
+transcripts se borran del disco): total USD 160/día · Fable USD 40/día, 25 % (la meta de 15 % no se cumple) · 92
+revisiones Fable, 67 con CAMBIOS · 9 referencias archivo:línea por revisión (mediana) · USD 1,6 y 7 turnos por revisión
+(medianas) · arranque mediano 21k tokens · 0 agentes reanudados. El mayor gasto son los subagentes Opus (USD 514 de
+1.119), no Fable.

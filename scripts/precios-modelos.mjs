@@ -20,7 +20,8 @@ const TABLA = [
   [/haiku/, { entrada: 1, salida: 5, relectura: 0.1 }],
 ]
 
-/** Versiones revisadas a mano. Una nueva se cobra con el precio genérico de su familia: el medidor lo avisa. */
+/** Versiones revisadas a mano. Una nueva se cobra con el precio genérico de su familia: el medidor lo avisa.
+ * Agregar acá solo después de confirmar su fila en TABLA: si no, el aviso se apaga y el precio queda mal. */
 const REVISADOS = /(fable|mythos)-5(-[12])?(-\d{8})?$|opus-(5(-[56])?|4-[5-8])(-\d{8})?$|sonnet-(5(-[56])?|4-[56])(-\d{8})?$|haiku-(5-5|4-5)(-\d{8})?$/
 export const precioConocido = modelo => REVISADOS.test(String(modelo).toLowerCase().replace(/\[.*$/, ''))
 

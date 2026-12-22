@@ -14,6 +14,9 @@ describe('reglas del repo', () => {
   it('ve la ruta dentro de un comando', () => {
     expect(rutasCitadas('correr `node --env-file=.env.local scripts/no-existe.mjs <archivo>`')).toEqual(['scripts/no-existe.mjs'])
   })
+  it('las rutas dinámicas de Next también se revisan', () => {
+    expect(rutasCitadas('`src/app/x/[id]/page.tsx`')).toEqual(['src/app/x/[id]/page.tsx'])
+  })
   it('detecta versiones escritas a mano', () => {
     expect(versionesDeModelo('Corre en Fable 5.1, no en Opus')).toEqual(['Fable 5.1'])
   })

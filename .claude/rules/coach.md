@@ -5,6 +5,12 @@ paths:
   - "src/app/coach/**"
   - "src/app/api/coach/**"
   - "src/app/api/taiger/**"
+  - "src/app/api/admin/taiger/**"
+  - "src/app/admin/sistema/taiger/**"
+  - "src/lib/taiger-prompt.ts"
+  - "src/lib/coach-event-narrator.ts"
+  - "src/lib/data/taiger.ts"
+  - "src/lib/data/coach-*.ts"
 ---
 
 # Zona del coach tAIger+ / Cerebro V3

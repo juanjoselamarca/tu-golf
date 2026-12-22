@@ -116,7 +116,7 @@ console.log(`\nSubagentes Fable: ${fables.length} · revisiones con veredicto: $
 console.log(`  costo mediano: USD ${mediana(fables.map(a => a.usd)).toFixed(1)} · turnos medianos: ${mediana(fables.map(a => a.turnos))} · arranque mediano: ${Math.round(mediana(fables.map(a => a.arranque)) / 1000)}k tokens`)
 console.log(`  revisiones con CAMBIOS: ${conCambios.length}/${revisiones.length} · referencias archivo:línea por revisión (mediana): ${mediana(hallazgos)} · agentes reanudados: ${reanudados}`)
 
-// Criterios de la v2 (costo). La calidad se compara contra la línea base (15 → 22-dic):
+// Criterios de la v2 (costo). La calidad se compara contra la línea base escrita en docs/claude/modelos.md:
 // revisiones con CAMBIOS y hallazgos por revisión NO deben caer; ningún P0 escapado de un PR revisado.
 const ok = (c, txt) => console.log(`${c ? '  ✔' : '  ✘'} ${txt}`)
 console.log('\nCriterios v2 (costo):')
@@ -126,5 +126,5 @@ ok(total / nDias <= 145, `Total ≤ USD 145/día (hoy ${(total / nDias).toFixed(
 ok(mediana(revisiones.map(a => a.usd)) <= 4, `Revisión Fable mediana ≤ USD 4 (hoy ${mediana(revisiones.map(a => a.usd)).toFixed(1)})`)
 ok(mediana(revisiones.map(a => a.turnos)) <= 20, `Revisión Fable ≤ 20 turnos (hoy ${mediana(revisiones.map(a => a.turnos))})`)
 ok(reanudados === 0, `0 revisores reanudados (hoy ${reanudados})`)
-console.log('\nCalidad (comparar con la línea base: node scripts/uso-modelos.mjs --desde 2026-12-15 --hasta 2026-12-23):')
+console.log('\nCalidad (comparar con la «Línea base vigente» de docs/claude/modelos.md):')
 console.log('  revisiones con CAMBIOS y hallazgos por revisión no deben caer; 0 P0 escapados de PR revisado.')
