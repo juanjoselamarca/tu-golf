@@ -30,6 +30,8 @@ const HISTORIAL_DATA       = path.join(ROOT, 'src/lib/data/historial.ts')
 const HISTORIAL_STATS_GOLF = path.join(ROOT, 'src/golf/stats/historial.ts')
 // Fuente única de agregados de historial y stats (Ola 1, PR1): la lógica se movió acá.
 const RONDAS_NORMALIZADAS  = path.join(ROOT, 'src/golf/stats/rondas-normalizadas.ts')
+// Fuente única del conteo eagles…doble+ (contarHoyoAHoyo la consume).
+const CONTEO_DE_TARJETA    = path.join(ROOT, 'src/golf/stats/conteo-de-tarjeta.ts')
 const SCORE_PAGE           = path.join(ROOT, 'src/app/ronda-libre/[codigo]/score/page.tsx')
 const FINALIZE_RONDA_HOOK  = path.join(ROOT, 'src/app/ronda-libre/[codigo]/score/hooks/useFinalizeRonda.ts')
 // Post-refactor (oct-2026): el INSERT en historical_rounds vive en la capa de
@@ -84,7 +86,7 @@ function readHistorialModule(): string {
 
 /** Read the stats sources: thin route + data layer + golf math (post-RSC split). */
 function readStatsModule(): string {
-  return [HISTORIAL_STATS, HISTORIAL_DATA, HISTORIAL_STATS_GOLF, RONDAS_NORMALIZADAS].map(readSrc).join('\n')
+  return [HISTORIAL_STATS, HISTORIAL_DATA, HISTORIAL_STATS_GOLF, RONDAS_NORMALIZADAS, CONTEO_DE_TARJETA].map(readSrc).join('\n')
 }
 
 // ─── DB snapshots (verified live via Supabase Management API) ─────────────────
@@ -183,13 +185,15 @@ describe('F6 | Display Logic (peso 3)', () => {
     pageSource = readHistorialModule()
   })
 
-  it('[DL-1] cellBg uses diff vs par (score - par), not absolute score', () => {
-    // cellBg delega en la fuente única theme-aware (@/lib/score-tokens), que clasifica con getScoreResult (score - par).
-    expect(pageSource).toMatch(/return scoreCellStyle\(score, par\)/)
-    expect(fs.readFileSync(path.resolve(process.cwd(), 'src/lib/score-tokens.ts'), 'utf-8')).toMatch(/getScoreResult\(score, par\)/)
-    // Sanity: must NOT reference a hardcoded par in the cellBg function itself
-    // (the par is passed as parameter, default 4)
-    expect(pageSource).toMatch(/function cellBg\(score: number \| null, par: number = 4\)/)
+  it('[DL-1] la celda usa golpes − par de la fuente única, sin par 4 supuesto (#1059)', () => {
+    // El formulario usa la fuente única theme-aware (@/lib/score-tokens), que clasifica con getScoreResult (score - par).
+    const tokens = fs.readFileSync(path.resolve(process.cwd(), 'src/lib/score-tokens.ts'), 'utf-8')
+    expect(tokens).toMatch(/getScoreResult\(score, par\)/)
+    expect(tokens).toMatch(/export function scoreCellStyle\(score: number \| null, par: number \| null\)/)
+    // El formulario no conoce los pares de la cancha: pasa par null, y ya no existe el alias con par 4 por defecto.
+    expect(pageSource).toMatch(/scoreCellStyle\(val, null\)/)
+    expect(pageSource).not.toMatch(/function cellBg/)
+    expect(pageSource).not.toMatch(/par 4 asumido/)
   })
 
   it('[DL-2] HoleBar component is imported AND used in JSX', () => {
@@ -200,10 +204,12 @@ describe('F6 | Display Logic (peso 3)', () => {
   })
 
   it('[DL-3] Format badge is shown only when formato_juego !== stroke_play', () => {
-    // Must check that the badge renders conditionally
-    expect(pageSource).toMatch(/r\.formato_juego.*!==.*['"]stroke_play['"]/)
-    // Must use formatLabel() to get the badge text
-    expect(pageSource).toMatch(/formatLabel\(r\.formato_juego/)
+    // El chip sale de la fuente canónica formatoQueSeNombra (la misma de la lista de Mi Golf): solo si nombra algo.
+    expect(pageSource).toMatch(/formatoQueSeNombra\(r\.formato_juego, r\.modo_juego\)/)
+    expect(pageSource).toMatch(/\{formatoNombrado && \(/)
+    // Y la canónica excluye stroke play y usa formatLabel para el texto.
+    const rules = fs.readFileSync(path.resolve(process.cwd(), 'src/golf/core/rules.ts'), 'utf-8')
+    expect(rules).toMatch(/formato && formato !== 'stroke_play' \? formatLabel\(formato, modo\) : null/)
   })
 
   it('[DL-4] Modo badge "NETO" shown when modo === neto AND not stableford/match_play', () => {
@@ -332,7 +338,7 @@ describe('F6 | Stats (peso 2)', () => {
 
   it('[ST-2] Stats route computes birdies per-hole, not per-round', () => {
     // Must iterate holes (posiciones jugadas de la tarjeta) and count diff per hole
-    expect(statsSource).toMatch(/for \(const i of .*jugadas\)|for.*let i.*scores\.length|for \(let i = 0; i < r\.tarjeta\.length/)
+    expect(statsSource).toMatch(/for \(const i of .*jugadas\)|for.*let i.*scores\.length|for \(let i = 0; i < r\.tarjeta\.length|for \(let i = 0; i < tarjeta\.length/)
     expect(statsSource).toMatch(/diff.*<=.*-2.*totalEagles|diff.*-1.*totalBirdies|diff <= -2\) c\.eagles\+\+/)
   })
 
@@ -392,8 +398,9 @@ describe('F6 | Finalization (peso 3)', () => {
     gameActionsSource = readSrc(GAME_ACTIONS)
   })
 
-  it('[FN-1] ronda_libre score page inserts into historical_rounds on finish', () => {
-    expect(scorePageSource).toMatch(/historical_rounds.*\.insert|\.insert.*historical_rounds/)
+  it('[FN-1] ronda_libre score page saves into historical_rounds on finish', () => {
+    // Desde el follow-up de #868 el guardado va por el RPC que toma la ronda (no se cruza con «Descartar ronda»).
+    expect(scorePageSource).toMatch(/\.rpc\('guardar_tarjeta_ronda_libre'/)
   })
 
   it('[FN-2] ronda_libre finalization inserts course_name', () => {

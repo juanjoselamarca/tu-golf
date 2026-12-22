@@ -97,7 +97,11 @@ export function ajustarTarjetaParaHistorial(input: {
   /** Course handicap del jugador; `null` = sin índice (Regla 3.1b). */
   courseHcp: number | null
   totalHoyos: number
-  rival?: { scores: Tarjeta; courseHcp: number } | null
+  /**
+   * `siPorHoyo` del rival si juega otra ficha que el jugador (grupo mixto, #1055): sus golpes recibidos salen de SU
+   * SI. Sin él, el del jugador (misma ficha).
+   */
+  rival?: { scores: Tarjeta; courseHcp: number; siPorHoyo?: Record<number, number> } | null
   /** Hoyos que no se jugaron porque el match ya estaba decidido. */
   hoyosNoJugados?: readonly number[]
 }): { scores: Record<number, number>; estimados: HoyoEstimado[] } {
@@ -123,7 +127,7 @@ export function ajustarTarjetaParaHistorial(input: {
       scores[hoyo] = estimarHoyoConcedido({
         par,
         golpesRecibidos: golpes,
-        rival: rival ? { gross: grossRival, golpesRecibidos: strokesRecibidosEnHoyo(rival.courseHcp, si, totalHoyos) } : null,
+        rival: rival ? { gross: grossRival, golpesRecibidos: strokesRecibidosEnHoyo(rival.courseHcp, rival.siPorHoyo?.[hoyo] ?? si, totalHoyos) } : null,
       })
       estimados.push({ hoyo, motivo: 'concedido' })
     } else if (golpesEn(rival?.scores, hoyo) === CONCEDE) {

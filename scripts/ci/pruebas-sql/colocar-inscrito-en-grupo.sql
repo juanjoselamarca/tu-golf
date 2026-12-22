@@ -403,20 +403,33 @@ BEGIN
     'e8140000-0000-4000-8000-000000000003', 'stroke_play', '{"nombre": "P5"}'), 'agregar-con-tarjeta-individual', '#828 golpes en su tarjeta individual');
 END $$;
 
--- Agregar a un aprobado sin grupo a un grupo vacío con tarjeta.
+-- p_fila.tees (20261202120100, LB-24): solo string o null; otro tipo es «p_fila mal formada» y no escribe.
+DO $$
+BEGIN
+  BEGIN
+    PERFORM pg_temp.colocar('b8140000-0000-4000-8000-000000000001', 'c8140000-0000-4000-8000-000000000104',
+      'e8140000-0000-4000-8000-000000000003', 'stroke_play', '{"nombre": "P4", "tees": 5}');
+    RAISE EXCEPTION 'FALLA: aceptó p_fila.tees numérico';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM NOT LIKE '%p_fila mal formada%' THEN RAISE; END IF;
+  END;
+  RAISE NOTICE 'OK p_fila.tees de otro tipo → mal formada';
+END $$;
+
+-- Agregar a un aprobado sin grupo a un grupo vacío con tarjeta, con su tee resuelto (LB-24: «rojo · Damas» → rojo).
 DO $$
 DECLARE r jsonb;
 BEGIN
   r := pg_temp.colocar('b8140000-0000-4000-8000-000000000001', 'c8140000-0000-4000-8000-000000000104',
-                       'e8140000-0000-4000-8000-000000000003', 'stroke_play', '{"nombre": "P4", "handicap": 16, "handicap_de_inscripcion": true}');
+                       'e8140000-0000-4000-8000-000000000003', 'stroke_play', '{"nombre": "P4", "handicap": 16, "handicap_de_inscripcion": true, "tees": "rojo"}');
   PERFORM pg_temp.debe_pasar(r, 'agregar');
   IF NOT EXISTS (SELECT 1 FROM public.tournament_group_players gp JOIN public.ronda_libre_jugadores j ON j.id = gp.jugador_ronda_id
                   WHERE gp.player_id = 'c8140000-0000-4000-8000-000000000104' AND gp.group_id = 'e8140000-0000-4000-8000-000000000003'
                     AND j.ronda_id = 'd8140000-0000-4000-8000-000000000003' AND j.handicap = 16 AND j.handicap_de_inscripcion
-                    AND j.scores = '{}'::jsonb) THEN
-    RAISE EXCEPTION 'FALLA: agregar no dejó fila y enlace';
+                    AND j.scores = '{}'::jsonb AND j.tees = 'rojo') THEN
+    RAISE EXCEPTION 'FALLA: agregar no dejó fila (con su tee) y enlace';
   END IF;
-  RAISE NOTICE 'OK agregar crea la fila de tarjeta y el enlace';
+  RAISE NOTICE 'OK agregar crea la fila de tarjeta (con su tee) y el enlace';
 END $$;
 
 -- D12: colocar a uno de la lista de espera lo aprueba, respetando el cupo como un alta.

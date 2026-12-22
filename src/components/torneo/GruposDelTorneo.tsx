@@ -9,14 +9,15 @@ import type { GroupData } from '@/components/TournamentTabs'
 import { T, hcpAMostrar, scoreColor, thruLabel } from './tablero-torneo'
 import { formatearHandicap } from '@/golf/handicap-index-range'
 
-/* ── Group status dot ─────────────────────────────────────── */
-function groupStatusDot(groupPlayers: Player[], totalHoyos: number): { dot: string; color: string } {
-  if (groupPlayers.length === 0) return { dot: '\u26AA', color: T.faint }
-  const allFinished = groupPlayers.every(p => p.status === 'F')
-  const anyStarted = groupPlayers.some(p => hasPlayData({ holesPlayed: p.holes }))
-  if (allFinished) return { dot: '\uD83D\uDFE2', color: T.green }
-  if (anyStarted) return { dot: '\uD83D\uDFE1', color: T.gold }
-  return { dot: '\u26AA', color: T.faint }
+/* ── Estado del grupo ─────────────────────────────────────── */
+// Un punto dibujado (no emoji: a 10 px no se distinguía y cada sistema lo pinta distinto) y el estado escrito al lado:
+// el color solo no dice nada al sol ni a quien no distingue verde de oro (WCAG 1.4.1). Un grupo vacío no lleva estado:
+// su cuerpo ya dice «Sin jugadores».
+function estadoDelGrupo(groupPlayers: Player[]): { color: string; texto: string } | null {
+  if (groupPlayers.length === 0) return null
+  if (groupPlayers.every(p => p.status === 'F')) return { color: T.green, texto: 'Terminó' }
+  if (groupPlayers.some(p => hasPlayData({ holesPlayed: p.holes }))) return { color: T.gold, texto: 'En juego' }
+  return { color: T.faint, texto: 'Sin empezar' }
 }
 
 export function GruposDelTorneo({ groups, players, playerIdToIndex, totalHoyos, esPuntos }: {
@@ -51,7 +52,7 @@ export function GruposDelTorneo({ groups, players, playerIdToIndex, totalHoyos, 
         const groupPlayers = group.playerIds
           .map(pid => playerByDbId.get(pid))
           .filter(Boolean) as Player[]
-        const status = groupStatusDot(groupPlayers, totalHoyos)
+        const status = estadoDelGrupo(groupPlayers)
 
         return (
           <div
@@ -90,7 +91,12 @@ export function GruposDelTorneo({ groups, players, playerIdToIndex, totalHoyos, 
               }}>
                 {group.name}
               </span>
-              <span style={{ fontSize: '10px', lineHeight: 1 }}>{status.dot}</span>
+              {status && (
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '13px', color: T.muted, whiteSpace: 'nowrap' }}>
+                  <span aria-hidden style={{ width: '8px', height: '8px', borderRadius: '50%', background: status.color }} />
+                  {status.texto}
+                </span>
+              )}
             </div>
 
             {/* Player rows — compact, no column headers */}
@@ -137,8 +143,8 @@ export function GruposDelTorneo({ groups, players, playerIdToIndex, totalHoyos, 
                       </span>
                       <span style={{
                         fontFamily: '"DM Mono", monospace',
-                        fontSize: '11px',
-                        color: p.status === 'F' ? T.green : T.faint,
+                        fontSize: '13px',
+                        color: p.status === 'F' ? T.green : T.muted,
                         fontWeight: p.status === 'F' ? 600 : 400,
                         minWidth: '16px',
                         textAlign: 'right',
@@ -167,11 +173,10 @@ export function GruposDelTorneo({ groups, players, playerIdToIndex, totalHoyos, 
       {unassignedPlayers.length > 0 && (
         <div style={{ marginTop: '4px' }}>
           <div style={{
-            fontFamily: '"DM Mono", monospace',
-            fontSize: '11px',
+            fontFamily: '"DM Sans", system-ui, sans-serif',
+            fontSize: '13px',
+            fontWeight: 500,
             color: T.faint,
-            textTransform: 'uppercase',
-            letterSpacing: '0.08em',
             marginBottom: '8px',
             paddingLeft: '4px',
           }}>

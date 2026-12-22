@@ -82,6 +82,14 @@ function tablaDeEquipos(page: Page, rotulo: 'Best Ball' | 'Scramble'): Locator {
     .last()
 }
 
+/**
+ * Cabecera de columnas de la tabla (2ª hija: la 1ª es el título con el badge del modo). textContent y no innerText:
+ * la cabecera va en mayúsculas por CSS y innerText devolvería "POS".
+ */
+async function cabecera(tabla: Locator): Promise<string[]> {
+  return (await tabla.locator(':scope > div').nth(1).locator(':scope > span').allTextContents()).map(t => t.trim())
+}
+
 /** Fila (hija directa de la tabla) de un equipo. */
 function filaDe(tabla: Locator, equipo: string): Locator {
   return tabla.locator(':scope > div').filter({ hasText: equipo })
@@ -148,8 +156,9 @@ test.describe('Ronda libre por equipos — clasificación', () => {
 
     const tabla = tablaDeEquipos(page, 'Best Ball')
     await expect(tabla).toBeVisible({ timeout: 20_000 })
-    await expect(tabla.getByText('Gross', { exact: true })).toBeVisible()
-    await expect(tabla.getByText('+/- Par', { exact: true })).toBeVisible()
+    // Desde #894 la columna del score se rotula con el modo («Gross»), además del badge del título.
+    await expect.poll(() => cabecera(tabla)).toEqual(['Pos', 'Equipo', 'Gross', 'Thru'])
+    await expect(tabla.getByText('Gross', { exact: true })).toHaveCount(2)
 
     const aguilas = filaDe(tabla, 'Las Águilas')
     const condores = filaDe(tabla, 'Los Cóndores')
@@ -228,7 +237,8 @@ test.describe('Ronda libre por equipos — clasificación', () => {
 
     const tabla = tablaDeEquipos(page, 'Scramble')
     await expect(tabla).toBeVisible({ timeout: 20_000 })
-    await expect(tabla.getByText('Gross', { exact: true })).toBeVisible()
+    await expect.poll(() => cabecera(tabla)).toEqual(['Pos', 'Equipo', 'Gross', 'Thru'])
+    await expect(tabla.getByText('Gross', { exact: true })).toHaveCount(2)
 
     const [posZ, equipoZ, scoreZ, thruZ] = await celdas(filaDe(tabla, 'Los Zorzales'))
     expect(posZ.trim()).toBe('1')

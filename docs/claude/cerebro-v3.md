@@ -17,7 +17,7 @@ Proyecto activo de rediseño del coach tAIger+ desde el cerebro v2 actual hacia 
 2. **Un solo worktree activo por vez** dentro de cerebro v3. Paralelización solo entre cerebro v3 y trabajo ortogonal (inbox, bugs P0).
 3. **Inbox y bugs P0 siempre ganan.** Se pausa la ola y se atiende. CERO FALLOS manda.
 4. **Cada ola termina con demo en vivo a Juanjo** antes de mergear. Sin OK no merge aunque tests pasen.
-5. **Cada PR >100 LOC pasa por `superpowers:code-reviewer` agent** (regla 25-may). Sin OK del reviewer no merge.
+5. **Cada PR >100 LOC pasa por `revisor-fable`** (`docs/claude/modelos.md`). Con CAMBIOS no se mergea.
 6. **Cada ola pasa `/pre-push` completo** (tsc + tests + build + health + smoke) antes del merge.
 7. **Documentación al cierre** de cada ola: SPRINT_LOG, REORDENAMIENTO_TRACKING, `update-docs.js`, actualizar `docs/cerebro-v3-estado.md`.
 8. **Reporte semanal corto** al inicio de cada lunes.

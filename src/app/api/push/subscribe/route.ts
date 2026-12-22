@@ -23,15 +23,21 @@ const SubscribeSchema = z.object({ subscription: PushSubscriptionJsonSchema })
 const UnsubscribeSchema = z.object({ endpoint: z.string().url().max(2048) })
 
 export async function POST(request: NextRequest) {
-  const rl = checkRateLimit(`push-subscribe:${clientIpFrom(request)}`, 10, 60_000)
-  if (!rl.allowed) {
-    return NextResponse.json({ error: 'Demasiadas solicitudes' }, { status: 429, headers: rateLimitHeaders(rl) })
+  // Por IP, holgado: en el club todos salen por la misma (≈50 teléfonos que abren la app al empezar). El límite fino
+  // es por cuenta, una vez que se sabe cuál es.
+  const ipLimit = checkRateLimit(`push-subscribe-ip:${clientIpFrom(request)}`, 120, 60_000)
+  if (!ipLimit.allowed) {
+    return NextResponse.json({ error: 'Demasiadas solicitudes' }, { status: 429, headers: rateLimitHeaders(ipLimit) })
   }
 
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) {
     return NextResponse.json({ error: 'No autorizado' }, { status: 401 })
+  }
+  const rl = checkRateLimit(`push-subscribe:${user.id}`, 10, 60_000)
+  if (!rl.allowed) {
+    return NextResponse.json({ error: 'Demasiadas solicitudes' }, { status: 429, headers: rateLimitHeaders(rl) })
   }
 
   const parsed = SubscribeSchema.safeParse(await request.json().catch(() => null))
@@ -40,8 +46,10 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    await upsertPushSubscription(createAdminClient(), { subscription: parsed.data.subscription, userId: user.id })
-    return NextResponse.json({ success: true })
+    const { existed } = await upsertPushSubscription(createAdminClient(), { subscription: parsed.data.subscription, userId: user.id })
+    // `nuevo`: el servidor no tenía este endpoint. Si el dispositivo ya lo usaba, se borró por muerto al enviar
+    // y el dispositivo lo cambia por uno nuevo (syncPushOnOpen).
+    return NextResponse.json({ success: true, nuevo: !existed })
   } catch (err) {
     if (err instanceof SubscriptionOwnershipError) {
       return NextResponse.json({ error: 'La suscripción pertenece a otro dispositivo' }, { status: 409 })

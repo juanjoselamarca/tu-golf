@@ -76,15 +76,18 @@ export function courseDataDeInscripcion(
   return { slope: course.slope_rating, courseRating: course.course_rating, par: course.par_total ?? 72 }
 }
 
+/** Lo que se ve donde no hay handicap ni índice («--»). */
+export const MARCA_SIN_HANDICAP = '--'
+
 /**
  * Cómo se MUESTRA un handicap o índice: los plus con signo "+" (−2 → "+2"),
  * nunca en negativo. Un "-2" a la vista invita a "corregirlo" a 2 y mueve el
  * neto 4 golpes. Sin dato → "--". Los decimales se muestran como vienen.
  */
 export function formatearHandicap(v: number | string | null | undefined): string {
-  if (v == null || v === '') return '--'
+  if (v == null || v === '') return MARCA_SIN_HANDICAP
   const n = typeof v === 'number' ? v : Number(v)
-  if (!Number.isFinite(n)) return '--'
+  if (!Number.isFinite(n)) return MARCA_SIN_HANDICAP
   return n < 0 ? `+${String(-n)}` : String(n)
 }
 
@@ -188,6 +191,17 @@ export const PLACEHOLDER_CAMPO_HANDICAP = 'Ej: 18.5 o +2'
  * aviso si se escribe mal.
  */
 export const PLACEHOLDER_CAMPO_HANDICAP_ANGOSTO = 'ej. 18'
+
+/**
+ * Lo tipeado en una casilla de hándicap, con la marca de vacío leída como vacío: si el texto COMPLETO es «--» (o el
+ * «—» en que el iPhone lo convierte) es lo mismo que no haber escrito nada. Nada más se toca: «--2», «—2» o «2 5»
+ * siguen siendo inválidos (quitar la marca o los espacios podía perder un plus o leer 25). Leer el número sigue
+ * siendo `parsearHandicap`.
+ */
+export function sinMarcaDeVacio(texto: string): string {
+  const t = texto.trim()
+  return t === MARCA_SIN_HANDICAP || t === '—' ? '' : texto
+}
 
 /** Texto inicial de un campo de hándicap a partir del valor guardado: un plus (−2) se ve "+2". */
 export function textoCampoHandicap(v: number | null | undefined): string {

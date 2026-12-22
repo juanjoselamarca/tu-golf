@@ -90,6 +90,22 @@ export function mitadJugada(hoyos: readonly number[]): MitadDeLaCancha | null {
 }
 
 /**
+ * FUENTE ÚNICA de «qué mitad de la cancha mide una ronda», dado su hoyo de salida y cuántos hoyos tiene: la vuelta si
+ * es de 9 hoyos y los 9 son del 10 al 18; la ida en cualquier otro caso (18 hoyos, o 9 que cruzan de mitad, p. ej. una
+ * salida en el 5). Ratings de 9 y par de 9 se toman SIEMPRE de esta misma mitad (`primerHoyoDeLaMitad`): si se
+ * eligieran por separado, una salida en el 5 medía con el rating de la ida y el par de los hoyos 5-13.
+ */
+export function mitadQueSeJuega(hoyoInicio: number | null | undefined, holes: number): MitadDeLaCancha {
+  if (holes > 9) return 'front'
+  return mitadJugada(hoyosDeLaRonda(hoyoInicio, 9)) ?? 'front'
+}
+
+/** Primer hoyo de una mitad de la cancha: 1 la ida, 10 la vuelta. */
+export function primerHoyoDeLaMitad(mitad: MitadDeLaCancha): 1 | 10 {
+  return mitad === 'back' ? 10 : 1
+}
+
+/**
  * ¿La tarjeta está completa o es exactamente la ida o la vuelta? Es lo que entra al
  * historial cuando el cierre del torneo cierra una ronda que el jugador no finalizó.
  */
@@ -106,11 +122,23 @@ export function hoyosConGolpes(
   scores: ReadonlyArray<number | null | undefined>,
   hoyos?: readonly number[] | null,
 ): number[] {
-  const numeros = Array.isArray(hoyos) && hoyos.length === scores.length ? hoyos : hoyosDesdeElUno(scores.length)
-  return numeros.filter((_, i) => {
-    const s = scores[i]
-    return typeof s === 'number' && Number.isFinite(s) && s >= 1
-  })
+  return numerosDeLasPosiciones(scores.length, hoyos).filter((_, i) => tieneGolpes(scores[i]))
+}
+
+/**
+ * FUENTE ÚNICA de «¿este hoyo se jugó?» en una tarjeta posicional: golpes ≥ 1. Un 0 o un
+ * null es un hoyo sin jugar (las tarjetas viejas guardan 0), nunca un hole-in-one ni un eagle.
+ */
+export function tieneGolpes(s: number | null | undefined): s is number {
+  return typeof s === 'number' && Number.isFinite(s) && s >= 1
+}
+
+/**
+ * Número real de cada posición de una tarjeta de `n` hoyos: `metadata.hoyos` si calza con
+ * el largo (una de 9 desde el 10 es [10..18]); si no, 1..n.
+ */
+export function numerosDeLasPosiciones(n: number, hoyos?: readonly number[] | null): number[] {
+  return Array.isArray(hoyos) && hoyos.length === n ? [...hoyos] : hoyosDesdeElUno(n)
 }
 
 /**

@@ -55,9 +55,10 @@ describe('fetchScoringTournament', () => {
   it('pide las columnas del board (modo_juego / formato_juego) además de las del scorer', async () => {
     const { client, calls } = supabaseMock({ tournaments: { data: { id: 't1' } } })
     await fetchScoringTournament(client, 'mi-torneo')
-    for (const col of ['modo_juego', 'formato_juego', 'hcp_calc_mode', 'hcp_pct', 'hole_count', 'total_rounds']) {
-      expect(calls.tournaments.select).toContain(col)
-    }
+    // `*`: trae modo_juego, formato_juego, hcp_calc_mode, hcp_pct, hole_count, total_rounds y `stableford_points`
+    // cuando la columna exista (20261219120000); nombrarla rompería la lectura si todavía no está en la base.
+    expect(calls.tournaments.select?.startsWith('*, courses(')).toBe(true)
+    expect(calls.tournaments.select).not.toContain('stableford_points')
   })
 
   it('0 filas (PGRST116) → null; otro error → propaga', async () => {
@@ -95,7 +96,7 @@ describe('fetchResumenBoardInputs', () => {
     expect(rounds.size).toBe(0)
     expect(calls.tournament_rounds).toBeUndefined()
     // La MISMA lista de columnas que alimenta a buildLeaderboardFromLegacy en
-    // /torneo, /tv y /en-vivo (incluye hole_scores para derivar el neto).
+    // /torneo y /en-vivo (incluye hole_scores para derivar el neto).
     expect(calls.players.select).toBe(LEGACY_PLAYER_SELECT)
     expect(calls.players.in).toEqual(['status', ['pending', 'approved', 'waitlist']])
   })
@@ -114,9 +115,8 @@ describe('fetchResumenBoardInputs', () => {
       })
       const { hcp } = await fetchResumenBoardInputs(client, TORNEO_UNA_RONDA)
       expect(hcp.hcpPct).toBe(esperado)
-      for (const col of ['hcp_pct', 'modo_juego', 'formato_juego', 'format']) {
-        expect(calls.tournaments.select).toContain(col)
-      }
+      // `*`: trae `hcp_pct`, `modo_juego`, `formato_juego`, `format` (y `stableford_points` cuando exista).
+      expect(calls.tournaments.select?.startsWith('*, ')).toBe(true)
     }
   })
 
@@ -152,7 +152,12 @@ describe('updatePlayerHandicap', () => {
 
   it('devuelve el valor que guardó la ruta', async () => {
     const { impl } = fetchQueRegistra(200, { ok: true, value: 12.5 })
-    expect(await updatePlayerHandicap('s', 'p1', 12.4, null, RANGO_INDICE, impl)).toBe(12.5)
+    expect(await updatePlayerHandicap('s', 'p1', 12.4, null, RANGO_INDICE, impl)).toEqual({ value: 12.5, tarjetaPendiente: false })
+  })
+
+  it('dice si la tabla de SI del match quedó pendiente', async () => {
+    const { impl } = fetchQueRegistra(200, { ok: true, value: 12.5, tablaDeSi: 'pendiente' })
+    expect(await updatePlayerHandicap('s', 'p1', 12.5, null, RANGO_INDICE, impl)).toEqual({ value: 12.5, tarjetaPendiente: true })
   })
 
   it('más de un decimal: rechaza sin llamar a la ruta', async () => {

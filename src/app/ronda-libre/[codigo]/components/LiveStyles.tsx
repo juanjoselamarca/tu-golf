@@ -1,11 +1,7 @@
-// Keyframes de la vista live (banner slide-up + pulsos del live badge). Verbatim del monolito.
+// Keyframes de la vista live (pulsos del live badge). Verbatim del monolito.
 export function LiveStyles() {
   return (
     <style>{`
-      @keyframes slideUpBanner {
-        from { transform: translateY(100%); opacity: 0; }
-        to { transform: translateY(0); opacity: 1; }
-      }
       @keyframes livePulse {
         0%, 100% { opacity: 1; }
         50% { opacity: 0.4; }

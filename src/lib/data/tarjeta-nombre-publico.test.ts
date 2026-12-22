@@ -4,18 +4,19 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn() }))
 
 import { captureError } from '@/lib/error-tracking'
-import { leerNombreDelDueñoDeTarjetaPublica, nombreDelDueñoDeTarjetaPublica } from './tarjeta-nombre-publico'
+import { leerNombreDelDueñoDeTarjetaPublica, leerTablaStablefordDeTarjetaPublica, nombreDelDueñoDeTarjetaPublica } from './tarjeta-nombre-publico'
 
 type Resp = { data: unknown; error: { code: string } | null }
 
 let filtros: Array<{ tabla: string; col: string; val: unknown }> = []
+let columnas: string[] = []
 
 /** Cliente admin falso: `rondas` responde a historical_rounds, `perfil` a profiles. */
 function admin(rondas: Resp, perfil: Resp = { data: { name: 'Juanjo Lamarca' }, error: null }) {
   return {
     from: (tabla: string) => {
       const b: Record<string, unknown> = {}
-      b.select = () => b
+      b.select = (c: string) => { columnas.push(c); return b }
       b.eq = (col: string, val: unknown) => { filtros.push({ tabla, col, val }); return b }
       b.maybeSingle = () => Promise.resolve(tabla === 'profiles' ? perfil : rondas)
       return b
@@ -23,7 +24,7 @@ function admin(rondas: Resp, perfil: Resp = { data: { name: 'Juanjo Lamarca' }, 
   } as unknown as SupabaseClient
 }
 
-beforeEach(() => { filtros = []; vi.mocked(captureError).mockClear() })
+beforeEach(() => { filtros = []; columnas = []; vi.mocked(captureError).mockClear() })
 
 describe('nombreDelDueñoDeTarjetaPublica', () => {
   it('ronda pública → el nombre del dueño', async () => {
@@ -59,5 +60,35 @@ describe('nombreDelDueñoDeTarjetaPublica', () => {
     expect(await leerNombreDelDueñoDeTarjetaPublica(caida, 'r1')).toEqual({ error: true })
     expect(await nombreDelDueñoDeTarjetaPublica(caida, 'r1')).toBeNull()
     expect(captureError).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('leerTablaStablefordDeTarjetaPublica — la tabla propia de una tarjeta pública, sin abrir `metadata`', () => {
+  const PROPIA = { albatross_or_better: 9, eagle: 7, birdie: 5, par: 2, bogey: 0, double_or_worse: -1 }
+
+  it('ronda pública con tabla propia → la tabla; pide SOLO esa clave de metadata y solo de rondas públicas', async () => {
+    const r = await leerTablaStablefordDeTarjetaPublica(admin({ data: { stableford_points: PROPIA }, error: null }), 'r1')
+    expect(r).toEqual({ tabla: PROPIA })
+    expect(columnas).toEqual(['stableford_points:metadata->stableford_points'])
+    expect(filtros).toContainEqual({ tabla: 'historical_rounds', col: 'privacy', val: 'public' })
+    expect(filtros).toContainEqual({ tabla: 'historical_rounds', col: 'id', val: 'r1' })
+  })
+
+  it('sin tabla, privada, inexistente o id que no es uuid → { tabla: null } (respuesta firme)', async () => {
+    expect(await leerTablaStablefordDeTarjetaPublica(admin({ data: { stableford_points: null }, error: null }), 'r1')).toEqual({ tabla: null })
+    expect(await leerTablaStablefordDeTarjetaPublica(admin({ data: null, error: null }), 'r1')).toEqual({ tabla: null })
+    expect(await leerTablaStablefordDeTarjetaPublica(admin({ data: null, error: { code: '22P02' } }), 'x')).toEqual({ tabla: null })
+    expect(captureError).not.toHaveBeenCalled()
+  })
+
+  it('basura bajo la clave (no es una tabla válida) → null: la puerta pública no devuelve lo que el dueño escriba', async () => {
+    for (const basura of ['hola', { secreto: 'x' }, [1, 2], { ...PROPIA, par: 'dos' }]) {
+      expect(await leerTablaStablefordDeTarjetaPublica(admin({ data: { stableford_points: basura }, error: null }), 'r1')).toEqual({ tabla: null })
+    }
+  })
+
+  it('error de la base → { error: true } y se reporta', async () => {
+    expect(await leerTablaStablefordDeTarjetaPublica(admin({ data: null, error: { code: '57014' } }), 'r1')).toEqual({ error: true })
+    expect(captureError).toHaveBeenCalled()
   })
 })

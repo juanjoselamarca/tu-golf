@@ -77,7 +77,12 @@ const nextConfig = {
     // El landing vivió en /home-v2 durante el preview (Fase 1-5). Tras el swap a
     // `/` (Fase 6) esa ruta ya no existe: redirigimos permanente para que viejos
     // links del preview no caigan en 404 y Google no vea contenido duplicado.
-    return [{ source: '/home-v2', destination: '/', permanent: true }]
+    return [
+      { source: '/home-v2', destination: '/', permanent: true },
+      // El Modo TV se eliminó (Juanjo 10-dic-2026). Un link viejo a /torneo/<slug>/tv cae en el en vivo del torneo,
+      // nunca en un 404. Temporal (307): el navegador no lo guarda para siempre.
+      { source: '/torneo/:slug/tv', destination: '/torneo/:slug/en-vivo', permanent: false },
+    ]
   },
   images: {
     formats: ['image/avif', 'image/webp'],

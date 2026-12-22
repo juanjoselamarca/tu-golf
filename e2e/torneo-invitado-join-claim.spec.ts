@@ -50,8 +50,8 @@ const INDICE_INVITADO = 14.2
 
 /**
  * Torneo del organizador efímero en la cancha de pruebas. `status` decide si se puede entrar ('open') y si se
- * puede anotar ('in_progress', que pone `activarTorneo`). El organizador es Pro: `guest-tournament` es feature Pro y el gate lee
- * `profiles.subscription_tier`, así que el test no depende de si el paywall está prendido.
+ * puede anotar ('in_progress', que pone `activarTorneo`). El organizador es Free: inscribir
+ * invitados no tiene gate de plan.
  */
 async function crearTorneo(opts: { status: string; maxPlayers?: number | null }): Promise<Torneo> {
   const slug = `e2e-inv-${sufijo()}`
@@ -201,10 +201,7 @@ test.describe.configure({ mode: 'serial' })
 test.describe('Torneo: el invitado se inscribe sin cuenta, anota con su token y después reclama al jugador', () => {
   test.beforeAll(async ({ browser }, testInfo) => {
     organizadorId = await createEphemeralUser('e2e-org-invitado')
-    // `guest-tournament` es feature Pro: el organizador tiene que serlo o el join responde 403 pro_required.
-    await sinError('update organizador pro', adminClient().from('profiles')
-      .update({ subscription_tier: 'pro', subscription_status: 'active' })
-      .eq('id', organizadorId).select('id').single())
+    // Organizador Free a propósito: inscribir invitados es gratis para todos.
     socio = await createEphemeralUserConCredenciales('e2e-socio-invitado')
     // El socio hereda el nombre del invitado al reclamar: su perfil parte SIN nombre a propósito.
     // Cadena vacía, no NULL: `profiles.name` es NOT NULL, y el claim pregunta por `!profile.name`, que es
@@ -299,8 +296,10 @@ test.describe('Torneo: el invitado se inscribe sin cuenta, anota con su token y 
     // Otro dispositivo que sólo sabe el guestId (sin token) no obtiene el token: antes el endpoint era un
     // oráculo y con eso se anotaban golpes ajenos y se reclamaba el jugador (P0 #565).
     const sinToken = await guestJoin(torneo, { guestId, name: NOMBRE_INVITADO, handicap: INDICE_INVITADO })
+    // Desde #833 el código distingue ESTE torneo (guest_access_lost: el cliente NO se reinscribe con otro
+    // guestId, sería la misma persona dos veces) de OTRO torneo (guest_token_required, más abajo).
     expect(sinToken.status, 'sin token: no se reemite').toBe(403)
-    expect(sinToken.body.error).toBe('guest_token_required')
+    expect(sinToken.body.error, 'ya inscrito en este torneo: acceso perdido, no token requerido').toBe('guest_access_lost')
     expect(sinToken.body.guestToken, 'ni asoma el token').toBeUndefined()
     expect(await jugadoresEnBase(torneo), 'y no se inscribió una segunda fila').toHaveLength(1)
 

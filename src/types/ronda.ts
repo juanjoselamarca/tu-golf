@@ -27,6 +27,8 @@ export interface Jugador {
    */
   handicap_de_inscripcion: boolean | null
   tees?: string | null
+  /** Skins: la X de la tarjeta (crudo de la base). La vista en vivo la trae para refrescar la tabla al marcar una X. */
+  fuera_del_hoyo?: unknown
 }
 
 /** Hoyo de la cancha (usado en [codigo]/page.tsx). */
@@ -84,14 +86,33 @@ export interface RondaLibre {
   formato_juego:         FormatoJuego
   /** Timba libre: `{ config, jugadorIds }` (lo lee `leerReglasGuardadas`). Solo lo trae el scorer de grupo, con sesión (`COLUMNAS_RONDA_SCORER_CON_REGLAS`; anon no la lee). */
   reglas_juego?:         unknown
+  /** Skins: la X de cada tarjeta (`fuera_del_hoyo`). Solo la trae el scorer de grupo (`COLUMNAS_RONDA_SCORER_CON_REGLAS`); se lee con `fueraDesdeLaRonda`. */
+  jugadores_fuera?:      { id: string; fuera_del_hoyo: unknown }[]
   hoyo_inicio?:          number | null
   admin_mode?:           boolean
   admin_user_id?:        string
+  /** Tarjeta de torneo: sube con cada cambio de anotador (`cambiar_anotador_de_grupo`). Solo con sesión (`COLUMNAS_RONDA_SCORER_CON_REGLAS`). */
+  anotador_turno?:       number
+  /** Tarjeta de torneo: quienes la anotaron antes (sus golpes tardíos los revisa el organizador). Solo con sesión. */
+  anotadores_previos?:   string[]
+  /** Grupos de torneo que apuntan a esta ronda (`soloLaAnotaSuAnotador`). Solo lo trae el scorer de grupo. */
+  grupos_de_torneo?:     { id: string }[]
+  /** Tarjeta de torneo: cuándo el organizador usó golpes que llegaron tarde (`COLUMNA_SELLO_TARDIOS`). Solo el scorer de grupo. */
+  tardios_usados_at?:    string | null
   es_demo?:              boolean
   creador_id?:           string
+  /** Not a column: accounts the base confirmed with `is_ronda_manager` (`isRondaManager`). Only the group scorer sets it. */
+  manager_user_ids?:     string[]
   recorridos?:           string[] | null
   /** Handicap de juego: % del course handicap con que puntúa (`hcpPctDeRonda`). 100 salvo tarjetas de torneo. */
   hcp_pct?:              number | null
+  /**
+   * Puntos Stableford propios de la tarjeta (`rondas_libres.stableford_points`, copiados del torneo al iniciar). Se lee
+   * SIEMPRE con `tablaStablefordDeLaRonda` (null o ausente = la oficial). Ausente si la base no tiene la columna.
+   */
+  stableford_points?:    unknown
+  /** Drives mínimos por jugador del scramble de club (`@/golf/formats/drives-scramble`). `null`/ausente = sin drives. */
+  drives_minimo?:        number | null
   ronda_libre_jugadores: Jugador[]
 }
 

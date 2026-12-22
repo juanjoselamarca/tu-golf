@@ -99,10 +99,17 @@ posterior; si a los 3 días la ficha sigue sin llegar a `main` (PR cerrado, work
 `--foto`/`--nota-de` vuelven al snapshot sin categoría, con la nota "rehacer a mano", y se rehacen ahí. Un comentario
 (`--nota-de` o un link reenviado con texto) solo se cierra cuando ese comentario ya está en `main`. Van al resumen bajo "Referencias a /rrss".
 
+**Links de método.** Gemini marca `tipo: "metodo"` cuando el link enseña una forma de trabajar (un proceso,
+una herramienta, cómo usar IA) en vez de un video para imitar. Esas fichas no van a `/rrss`: quedan como
+lecciones pendientes (`node scripts/rrss/referencias.mjs --metodo`, también avisadas al iniciar sesión).
+En el resumen, bajo "Lecciones de método", cada una con tu propuesta concreta de cómo aplicarla; la
+que sea decisión de producto grande va por `/consejo`. Revisa también la clasificación: si Gemini marcó
+como contenido algo que es método (o al revés), corrige `tipo` y `leccion_metodo` en la ficha.
+
 Después ejecutá:
 
 ```bash
-cd "C:/Users/juanj/OneDrive/Escritorio/Proyectos IA/tu-golf" && \
+cd "C:/dev/tu-golf" && \
 node --env-file=.env.local -e "
 const { createClient } = require('@supabase/supabase-js');
 (async () => {
@@ -209,7 +216,7 @@ Para cada técnico (o cada grupo paralelo), seguí EXACTAMENTE estos 13 pasos:
    - `git commit -m "fix(inbox-<slug>): <descripción>"`
    - `git push -u origin feat/inbox-<slug>-claude`
    - `gh pr create --base main --head feat/inbox-<slug>-claude --title "..." --body "..."`
-9. **Merge con CI verde** (regla única en `scripts/ceo-prompts/merge-rule.md`): `gh pr checks <N> --watch --fail-fast --required` y recién ahí `gh pr merge <N> --squash`. **Nunca `--admin`**: se salta los checks obligatorios y el 25-sep-2026 rompió 4 deploys de prod. Si un check falla, se arregla en la rama; si no se puede, el PR queda abierto y se reporta.
+9. **Merge con CI verde** (regla única en `scripts/ceo-prompts/merge-rule.md`): `gh pr checks <N> --watch --fail-fast --required` y recién ahí `gh pr merge <N> --merge`. **Nunca `--admin`**: se salta los checks obligatorios y el 25-sep-2026 rompió 4 deploys de prod. Si un check falla, se arregla en la rama; si no se puede, el PR queda abierto y se reporta.
 10. **Esperar la promoción y el deploy:** mergear a `main` no publica nada y Claude no promueve: `npm run promover` lo corren solo Max o Juanjo. Deja el reporte esperando (sigue `en_progreso`; el PASO 0 de una corrida posterior a la promoción lo retoma, y `scripts/inbox-bootstrap.mjs` lo avisa al iniciar sesión), pídeles la promoción en el resumen y, en la corrida del merge, salta 11 y 12 y sigue con 13:
     ```sql
     UPDATE inbox_reports
@@ -296,6 +303,9 @@ RESUMEN /inbox
 
 ⏳ Promovidos con smoke pendiente (evento en vivo; los cierra una corrida sin evento): Q
   - PR #Y: <descripción>
+
+🧭 Lecciones de método sin aplicar: L
+  - <id-ficha>: <lección> → <cómo la aplicarías>
 
 📎 Referencias a /rrss: R (PR #F)
   - <id-ficha>: <formato> — <una línea>

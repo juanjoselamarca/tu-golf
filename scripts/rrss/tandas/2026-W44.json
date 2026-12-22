@@ -1,7 +1,7 @@
 {
   "slug": "2026-W44",
   "idea": "El lanzamiento arranca con la promesa: uno anota y los cuatro ven el mismo marcador, con el neto ya calculado",
-  "estado": "en_revision",
+  "estado": "rechazada",
   "piezas": [
     {
       "pieza": "2026-10-27-anota-todos-ven",
@@ -22,6 +22,11 @@
       "estado": "en_revision",
       "cuando": "2026-10-27T23:09:45.051Z",
       "nota": "vista previa enviada por chat"
+    },
+    {
+      "estado": "rechazada",
+      "cuando": "2026-12-15T02:12:16.704Z",
+      "nota": "Cierre administrativo de Claude (14-dic), no veredicto de Juanjo: el reel mudo de la app quedó reemplazado por el formato verde con voz (decisiones 12 y 22-nov)."
     }
   ]
 }

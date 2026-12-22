@@ -73,3 +73,13 @@ export function loginUrl(next?: string | null): string {
 export function registerUrl(next?: string | null): string {
   return conNext('/register', next)
 }
+
+/**
+ * Lleva al usuario a `destino` recién entrado (login o registro con email). Navegación DURA, nunca `router.push`: el
+ * caché del router (`staleTimes.dynamic` en next.config.js) le servía la página tal como la vio sin sesión (la
+ * portada /evento/[slug] mostraba la vista anónima y su «Entrar», que con sesión el proxy manda a /dashboard).
+ * `destino` se sanea de nuevo: nunca sale del sitio.
+ */
+export function navegarTrasEntrar(destino: string, ubicacion: Pick<Location, 'assign'> = window.location): void {
+  ubicacion.assign(sanitizeNext(destino))
+}

@@ -13,7 +13,7 @@ import { applyCountback } from '@/golf/core/countback'
 import type { CountbackMode, CountbackPlayer, CountbackResult } from '@/golf/core/countback'
 import type { FormatoJuego } from '@/golf/core/rules'
 import type { PlayerConHandicap } from '@/lib/golf-data'
-import type { LeaderboardEntry } from './types'
+import type { LeaderboardEntry, PuntosDeLaVista, VistaDelBoard } from './types'
 import { hasPlayData } from './board-rules'
 
 export type RankingMode = 'gross' | 'neto' | 'stableford'
@@ -245,4 +245,33 @@ export function rankEntries(
   })
 
   return { players, order }
+}
+
+/** `stablefordPorVista` desde los puntos por hoyo de cada vista (el total es su suma). */
+export function puntosDeLasVistas(gross: number[], neto: number[]): Record<VistaDelBoard, PuntosDeLaVista> {
+  const suma = (xs: number[]) => xs.reduce((a, b) => a + b, 0)
+  return { gross: { total: suma(gross), porHoyo: gross }, neto: { total: suma(neto), porHoyo: neto } }
+}
+
+/**
+ * Los rankings de las dos vistas del board (Gross y Neto). Fuente única para los dos caminos del torneo
+ * (`build-from-legacy`, `build-from-ronda-libre`): en un Stableford cada vista se clasifica por SUS puntos
+ * (`stablefordPorVista`: sin hándicap y con hándicap), con countback por puntos; en el resto, por golpes contra el par.
+ * Los índices de `order` apuntan a `entries` (se mapea sin reordenar).
+ */
+export function rankingsDeLasVistas(
+  entries: LeaderboardEntry[],
+  opts: RankEntriesOptions,
+): Record<VistaDelBoard, RankedOutput> {
+  if (opts.formatoJuego !== 'stableford') {
+    return { gross: rankEntries(entries, 'gross', opts), neto: rankEntries(entries, 'neto', opts) }
+  }
+  const conPuntosDe = (vista: VistaDelBoard): LeaderboardEntry[] => entries.map((e) => {
+    const puntos = e.stablefordPorVista?.[vista]
+    return puntos ? { ...e, stablefordTotal: puntos.total, stablefordScores: puntos.porHoyo } : e
+  })
+  return {
+    gross: rankEntries(conPuntosDe('gross'), 'stableford', opts),
+    neto: rankEntries(conPuntosDe('neto'), 'stableford', opts),
+  }
 }

@@ -9,13 +9,16 @@ export const dynamic = 'force-dynamic'
 
 // ─── Fix Definitions ────────────────────────────────────────────────────────
 
-/** Cerrar una ronda es su "Resultado final" para quienes la siguen (y limpia sus watchers). */
+/**
+ * Cerrar una ronda es su "Resultado final" para quienes la siguen (y limpia sus watchers).
+ * Without the tournament: an abandoned card does not move its board, and N cards of one tournament would build it N times.
+ */
 async function avisarRondasCerradas(admin: SupabaseClient, rows: unknown): Promise<void> {
   const codigos = Array.isArray(rows)
     ? rows.map(r => (r as { codigo?: string }).codigo).filter((c): c is string => typeof c === 'string')
     : []
   await Promise.allSettled(codigos.map(codigo =>
-    pushRoundUpdate(admin, codigo).catch(err =>
+    pushRoundUpdate(admin, codigo, undefined, undefined, { skipTournamentFanOut: true }).catch(err =>
       captureError(err, { context: 'push.round-update.health-fix', meta: { codigo } }))))
 }
 

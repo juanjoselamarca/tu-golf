@@ -25,16 +25,22 @@ import { isSharedBallFormat } from '@/golf/formats'
 import { hoyosDeLaRonda } from '@/golf/core/hoyos-jugados'
 import type { HoyoEstimado } from '@/golf/core/ajuste-whs'
 import { tarjetaParaHistorial } from '@/golf/ronda-libre/tarjeta-para-historial'
+import { equipoQueJuega } from '@/golf/ronda-libre/equipos-de-club'
+import { tarjetaPropiaParaElHistorial } from '@/golf/ronda-libre/tarjeta-propia-por-guardar'
 import { buildHolesArr } from '@/lib/ronda/match'
 import { limitarGolpes } from '@/golf/ronda-libre/golpes-por-hoyo'
 import { golpesHastaElRetiro } from '@/golf/formats/personalizado/retiro'
 import {
   guardarTarjetaEnHistorial,
+  fetchTarjetaCuentaParaEstadisticas,
   tarjetaYaEnMiHistorial,
   recalcularIndiceGolfers,
   actualizarNivelDelJugador,
   avisarAlCoachRondaNueva,
+  esTarjetaDeRondaDescartada,
 } from '@/lib/data/ronda-libre-finalizar'
+import { AVISO_RONDA_NO_EXISTE, AVISO_YA_NO_ESTAS_EN_LA_RONDA_TERMINADA } from '@/components/ronda/finalizar-copy'
+import { confirmarRondaBorrada } from '@/lib/data/ronda-libre-estado'
 import type { RondaLibre } from '@/types/ronda'
 import type { Equipo } from '../types'
 
@@ -80,8 +86,12 @@ export function useGuardarEnMiHistorial(input: {
   const [correcciones, setCorrecciones] = useState<Record<number, number>>({})
 
   const equipo = ronda && miJugador && isSharedBallFormat(ronda.formato_juego)
-    ? equipos.find(e => e.jugadorIds.includes(miJugador.id))
+    ? equipoQueJuega(equipos, miJugador.id)
     : undefined
+  // Fuente única con el scorer (`tarjetaPropiaParaElHistorial`): no se ofrece la de un equipo de club (va solo por
+  // estructura: no jugó esa tarjeta), skins (el CHECK de historical_rounds la rechaza: «reintentar» para siempre) ni
+  // una tarjeta sin golpes.
+  const noSeOfrece = !ronda || tarjetaPropiaParaElHistorial(ronda, currentUserId, equipos) === null
   const hoyos = useMemo(() => (ronda ? hoyosDeLaRonda(ronda.hoyo_inicio, ronda.holes ?? 18) : []), [ronda])
   const retiradoDesde = (miJugador && retiros?.[miJugador.id]) ?? null
   const misScores = useMemo(
@@ -117,20 +127,25 @@ export function useGuardarEnMiHistorial(input: {
   }, [setCorrecciones])
 
   const miJugadorId = miJugador?.id ?? null
+  const rondaId = ronda?.id ?? null
   const retirosListos = retiros != null
   useEffect(() => {
-    if (!isFinished || !miJugadorId || !retirosListos) { setEstado('oculto'); return }
+    if (!isFinished || !miJugadorId || !rondaId || !retirosListos || noSeOfrece) { setEstado('oculto'); return }
     let vivo = true
-    void tarjetaYaEnMiHistorial(createClient(), miJugadorId).then(ya => {
+    const supabase = createClient()
+    void Promise.all([fetchTarjetaCuentaParaEstadisticas(supabase, rondaId), tarjetaYaEnMiHistorial(supabase, miJugadorId)]).then(([cuenta, ya]) => {
+      if (!vivo) return
+      // Tarjeta de un torneo que no afecta estadísticas: no hay nada que guardar, el botón no aparece.
+      if (cuenta === false) { setEstado('oculto'); return }
       // Lectura fallida (null, p. ej. sin señal): se ofrece igual. El guardado es idempotente
-      // (`duplicada` se maneja), y ocultarlo dejaría la ronda fuera del historial para siempre.
-      if (vivo) setEstado(ya === true ? 'guardado' : 'disponible')
+      // (`duplicada` se maneja) y vuelve a preguntar por el torneo; ocultarlo dejaría la ronda fuera del historial para siempre.
+      setEstado(ya === true ? 'guardado' : 'disponible')
     })
     return () => { vivo = false }
-  }, [isFinished, miJugadorId, retirosListos])
+  }, [isFinished, miJugadorId, rondaId, retirosListos, noSeOfrece])
 
   const guardar = useCallback(async () => {
-    if (!ronda || !miJugador || !currentUserId || estado !== 'disponible') return
+    if (!ronda || !miJugador || !currentUserId || estado !== 'disponible' || noSeOfrece) return
     setEstado('guardando')
     const supabase = createClient()
     // Misma fila que guarda el finalizador: `guardarTarjetaEnHistorial` resuelve match
@@ -146,13 +161,34 @@ export function useGuardarEnMiHistorial(input: {
       hoyos,
       parMap,
       ratingsPorTee: new Map(),
-      conId: true,
       retiradoDesde,
     })
+    // P0001: la ronda o el jugador no están. Borrada: «Esta ronda ya no existe». Viva o cerrada: lo sacaron de la
+    // ronda (borrado del torneo o retiro) y reintentar fallaría siempre. En los dos casos el botón se va. Sin señal
+    // no se sabe: error normal, se puede reintentar.
+    const veredicto = esTarjetaDeRondaDescartada(resultado) ? await confirmarRondaBorrada(supabase, ronda.codigo) : null
+    if (veredicto === 'ronda_borrada') {
+      // La ronda ya no existe (descartada o borrada): no hay dónde guardarla, el botón se va.
+      addToast({ ...AVISO_RONDA_NO_EXISTE, type: 'info' })
+      setEstado('oculto')
+      return
+    }
+    if (veredicto === 'ronda_viva' || veredicto === 'ronda_cerrada') {
+      if (resultado.status === 'error') void captureError(resultado.error, { context: 'ronda-terminada.guardar-en-mi-historial', meta: { codigo: ronda.codigo, veredicto } })
+      addToast({ ...AVISO_YA_NO_ESTAS_EN_LA_RONDA_TERMINADA, type: 'error', duration: 8000 })
+      setEstado('oculto')
+      return
+    }
     if (resultado.status === 'error') {
-      void captureError(resultado.error, { context: 'ronda-terminada.guardar-en-mi-historial', meta: { codigo: ronda.codigo } })
+      // Sin señal para confirmar el P0001 no hay nada que reportar: es la red, no un error del guardado.
+      if (veredicto !== 'sin_senal') void captureError(resultado.error, { context: 'ronda-terminada.guardar-en-mi-historial', meta: { codigo: ronda.codigo } })
       addToast({ title: 'No pudimos guardar la ronda', message: 'Intenta de nuevo en un momento.', type: 'error' })
       setEstado('disponible')
+      return
+    }
+    // Tarjeta de un torneo que no afecta estadísticas (el botón no debía estar): no se guardó, no se celebra, se va.
+    if (resultado.status === 'no_cuenta') {
+      setEstado('oculto')
       return
     }
     // Nada que guardar: no se celebra ni se recalcula el índice sobre un historial que no cambió.
@@ -175,7 +211,7 @@ export function useGuardarEnMiHistorial(input: {
     void actualizarNivelDelJugador(supabase, currentUserId).catch(() => {})
     addToast({ title: 'Ronda guardada en tu historial', type: 'success' })
     setEstado('guardado')
-  }, [ronda, miJugador, currentUserId, estado, misScores, correcciones, hoyos, parMap, retiradoDesde, setEstado])
+  }, [ronda, miJugador, currentUserId, estado, misScores, correcciones, hoyos, parMap, retiradoDesde, noSeOfrece, setEstado])
 
   return { estado, guardar, vistaPrevia, corregir }
 }

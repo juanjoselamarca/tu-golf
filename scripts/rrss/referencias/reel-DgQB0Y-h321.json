@@ -1,0 +1,26 @@
+{
+  "formato": "Video explicativo de estrategia de golf",
+  "gancho": "Se muestran dos golfistas virtuales y se anuncia que simularon 500.000 tiros de PGA Tour para resolver una duda clásica.",
+  "por_que_funciona": "Usa simulación de datos masivos y gráficos limpios para responder una pregunta común de golf (apuntar al palo o al centro), generando curiosidad inmediata sobre el resultado.",
+  "ritmo": "Cortes rápidos cada 2 a 5 segundos con voz en off explicativa y gráficos animados sobre un mapa cenital de cancha.",
+  "estructura": [
+    "Presentación del problema: ¿apuntar a la bandera o asegurar al centro?",
+    "Explicación de la simulación de 10.000 rondas con dos jugadores idénticos.",
+    "Resultados generales: empate en condiciones normales, ventaja de asegurar en días malos o pines difíciles.",
+    "Análisis por distancia de palo y riesgo de quedar corto.",
+    "Conclusión práctica sobre cómo elegir el objetivo según tu tiro típico."
+  ],
+  "adaptacion_golfers": "Usar datos reales de torneos jugados con Golfers+ para mostrar estadísticas de precisión o scores en un hoyo emblemático de un torneo chileno.",
+  "no_copiar": "La simulación 3D compleja de tiros de PGA Tour, ya que requiere herramientas de animación y modelado avanzado fuera del alcance operativo rápido.",
+  "es_de_golf": true,
+  "resumen": "Un video basado en datos que demuestra por qué asegurar al centro de green suele ser mejor que apuntar siempre a la bandera.",
+  "tipo": "contenido",
+  "leccion_metodo": "",
+  "id": "reel-DgQB0Y-h321",
+  "url": "https://www.instagram.com/reel/DgQB0Y-h321/?bqrl=cHRtYTN3a2E1dGdz",
+  "recibida": "2026-12-16T22:07:20.232Z",
+  "caption": "Should you aim at the flag, or hedge to the fat side?\n\nWe built two golfers with the exact same PGA TOUR-level game and simulated 10,000 rounds for each test. Same tee shots, same luck. One aims at every flag, the other hedges.\n\nOn normal pins it was basically a tie. With tucked pins, on off days and with longer clubs, hedging won. On a great striking day, going at flags won.\nBeing short-sided hurts. Mark Broadie's Short-Sided Index puts the cost at about a third of a shot for a tour player, and the pin hunter got short-sided almost twice as often.\n\nYour target should come down to three things: your typical miss, where the pin is, and the club in your hand. Pick a target for your worst shot, not your best.\nSo, where do you aim? \n#golf #golfstrategy #coursemanagement #strokesgained #golftips\n. . .\nSources: PGA TOUR ShotLink (556,612 approaches, via PropGolf) · Broadie & Ko (2009) · Mark Broadie, Every Shot Counts + Short-Sided Index · 2026 U.S. Open, RSM Classic and Korn Ferry Tour payouts · Simulation by TheoryGolf (no wind, slopes or bad lies)",
+  "nota_juanjo": "",
+  "origen": "inbox:d6afd77f-a455-4931-a055-7aceaa46db62",
+  "usada_en": []
+}

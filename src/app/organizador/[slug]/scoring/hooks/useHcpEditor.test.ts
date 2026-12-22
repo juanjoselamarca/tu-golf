@@ -13,7 +13,7 @@ import { renderHook } from '@testing-library/react'
 import { MENSAJE_INDICE_FUERA_DE_RANGO } from '@/golf/handicap-index-range'
 import { HandicapCambiadoError, HandicapNoGuardadoError, type ScoringCourse } from '@/lib/data/tournaments/scoring'
 
-const updatePlayerHandicap = vi.fn(async (...args: unknown[]) => args[2] as number)
+const updatePlayerHandicap = vi.fn(async (...args: unknown[]) => ({ value: args[2] as number, tarjetaPendiente: false }))
 const showWarning = vi.fn()
 const showError = vi.fn()
 const showSuccess = vi.fn()
@@ -58,6 +58,73 @@ beforeEach(() => {
 })
 
 describe('useHcpEditor', () => {
+  it.each([['12.4', 12.4], ['', null]])('salir sin cambiar nada (%j) cierra sin guardar ni avisar', async (texto, actual) => {
+    const { result } = renderHook(() => useHcpEditor({ slug: 's', onSaved: vi.fn(), hcpCalcMode: 'whs', course: null, onConflicto: vi.fn() }))
+    act(() => result.current.startEdit('p1', actual))
+    expect(result.current.editValue).toBe(texto)
+    act(() => result.current.salir('p1'))
+    expect(updatePlayerHandicap).not.toHaveBeenCalled()
+    expect(showWarning).not.toHaveBeenCalled()
+    expect(result.current.editingId).toBeNull()
+  })
+
+  it.each(['--', '—'])('LB-41: casilla que abrió vacía y quedó con la marca %j: salir cierra sin guardar ni avisar', (marca) => {
+    const { result } = renderHook(() => useHcpEditor({ slug: 's', onSaved: vi.fn(), hcpCalcMode: 'whs', course: null, onConflicto: vi.fn() }))
+    act(() => result.current.startEdit('p1', null))
+    act(() => result.current.setEditValue(marca))
+    act(() => result.current.salir('p1'))
+    expect(updatePlayerHandicap).not.toHaveBeenCalled()
+    expect(showWarning).not.toHaveBeenCalled()
+    expect(result.current.editingId).toBeNull()
+  })
+
+  // Copa de 9 (revisión #1024): el HCP de 9 se convierte a índice con la inversa redondeada. Enfocar la casilla del HCP y
+  // salir sin tocar nada NO puede reescribir el índice (14,3 → HCP 8 → índice 14,2 sería un cambio silencioso).
+  it('casilla del HCP: enfocar y salir sin cambiar nada no reescribe el índice inscrito', async () => {
+    const aIndice = vi.fn((h: number) => h * 2 - 1.8)
+    const { result } = renderHook(() => useHcpEditor({ slug: 's', onSaved: vi.fn(), hcpCalcMode: 'whs', course: null, onConflicto: vi.fn() }))
+    act(() => result.current.startEdit('p1', 14.3, { actual: 8, aIndice }))
+    expect(result.current.editValue).toBe('8')
+    await act(async () => { result.current.salir('p1', 'hcp') })
+    expect(updatePlayerHandicap).not.toHaveBeenCalled()
+    expect(aIndice).not.toHaveBeenCalled()
+    expect(result.current.editingId).toBeNull()
+  })
+
+  it('salir con el número cambiado guarda', async () => {
+    const { result } = renderHook(() => useHcpEditor({ slug: 's', onSaved: vi.fn(), hcpCalcMode: 'whs', course: null, onConflicto: vi.fn() }))
+    act(() => result.current.startEdit('p1', 12.4))
+    act(() => result.current.setEditValue('10'))
+    await act(async () => { result.current.salir('p1') })
+    expect(updatePlayerHandicap).toHaveBeenCalledWith('s', 'p1', 10, 12.4, expect.anything())
+  })
+
+  it('confirmar (Enter) el mismo número lo re-guarda: el servidor re-propaga a tarjeta y equipo', async () => {
+    const { onSaved } = await editar('12.4', {}, 12.4)
+    expect(updatePlayerHandicap).toHaveBeenCalledWith('mi-torneo', 'p1', 12.4, 12.4, expect.anything())
+    expect(onSaved).toHaveBeenCalledWith('p1', 12.4)
+  })
+
+  it('tabla de SI pendiente: reintenta una vez con el valor guardado; si sale, avisa éxito', async () => {
+    updatePlayerHandicap.mockResolvedValueOnce({ value: 10, tarjetaPendiente: true })
+    await editar('10', {}, 12.4)
+    expect(updatePlayerHandicap.mock.calls.map((c) => c.slice(2, 4))).toEqual([[10, 12.4], [10, 10]])
+    expect(showSuccess).toHaveBeenCalled()
+    expect(showWarning).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['sigue pendiente', () => updatePlayerHandicap.mockResolvedValueOnce({ value: 10, tarjetaPendiente: true })],
+    ['el reintento falla', () => updatePlayerHandicap.mockRejectedValueOnce(new Error('red'))],
+  ])('tabla de SI pendiente y %s: queda guardado y lo dice', async (_caso, segundo) => {
+    updatePlayerHandicap.mockResolvedValueOnce({ value: 10, tarjetaPendiente: true })
+    segundo()
+    const { onSaved } = await editar('10', {}, 12.4)
+    expect(onSaved).toHaveBeenCalledWith('p1', 10)
+    expect(showWarning).toHaveBeenCalledWith('Índice guardado, falta su tarjeta', expect.any(String))
+    expect(showSuccess).not.toHaveBeenCalled()
+  })
+
   it.each([
     ['-2', -2],
     ['-2.4', -2.4],
@@ -83,15 +150,22 @@ describe('useHcpEditor', () => {
     expect(showWarning).not.toHaveBeenCalled()
   })
 
-  it.each(['55', '54.1', '-10.1', '-59', 'abc', '', '60'])(
+  it.each(['55', '54.1', '-10.1', '-59', '60'])(
     'WHS: rechaza %p sin tocar la base, con el mensaje canónico',
     async (texto) => {
-      const { onSaved } = await editar(texto)
+      const { onSaved } = await editar(texto, {}, 12.4)
       expect(updatePlayerHandicap).not.toHaveBeenCalled()
       expect(onSaved).not.toHaveBeenCalled()
       expect(showWarning).toHaveBeenCalledWith('Índice inválido', MENSAJE_INDICE_FUERA_DE_RANGO)
     },
   )
+
+  it.each(['abc', ''])('WHS: %p no es un número: no toca la base y dice cómo se escribe', async (texto) => {
+    const { onSaved } = await editar(texto, {}, 12.4)
+    expect(updatePlayerHandicap).not.toHaveBeenCalled()
+    expect(onSaved).not.toHaveBeenCalled()
+    expect(showWarning).toHaveBeenCalledWith('Índice inválido', 'Escribe un número (12.4, o +2 si es plus).')
+  })
 
   // Revisión del PR #720 (P2): en raw la columna guarda el COURSE HANDICAP, que
   // con slope 130 y CR−par +1,5 llega a 64 para un índice 54. Rechazarlo con
@@ -170,7 +244,7 @@ describe('useHcpEditor', () => {
   })
 
   it('onSaved recibe el valor que devolvió la ruta, no el tipeado', async () => {
-    updatePlayerHandicap.mockResolvedValueOnce(12.5)
+    updatePlayerHandicap.mockResolvedValueOnce({ value: 12.5, tarjetaPendiente: false })
     const { onSaved } = await editar('12.4')
     expect(onSaved).toHaveBeenCalledWith('p1', 12.5)
   })
@@ -184,8 +258,8 @@ describe('useHcpEditor', () => {
 
   // Revisión Fable P1-1: blur + Enter = un solo PUT.
   it('dos save seguidos mientras el primero está en vuelo: una sola llamada', async () => {
-    let soltar: (v: number) => void = () => {}
-    updatePlayerHandicap.mockImplementationOnce(() => new Promise<number>((r) => { soltar = r }))
+    let soltar: (v: { value: number; tarjetaPendiente: boolean }) => void = () => {}
+    updatePlayerHandicap.mockImplementationOnce(() => new Promise((r) => { soltar = r }))
     const { result } = renderHook(() => useHcpEditor({ slug: 's', onSaved: vi.fn(), hcpCalcMode: 'whs', course: null, onConflicto: vi.fn() }))
     act(() => result.current.startEdit('p1', 10))
     act(() => result.current.setEditValue('12'))
@@ -193,7 +267,7 @@ describe('useHcpEditor', () => {
     act(() => { primero = result.current.save('p1') })
     expect(result.current.guardando.has('p1')).toBe(true)
     await act(async () => { await result.current.save('p1') })
-    await act(async () => { soltar(12); await primero })
+    await act(async () => { soltar({ value: 12, tarjetaPendiente: false }); await primero })
     expect(updatePlayerHandicap).toHaveBeenCalledTimes(1)
     expect(result.current.guardando.size).toBe(0)
   })
@@ -210,5 +284,121 @@ describe('useHcpEditor', () => {
     expect(onConflicto).toHaveBeenCalledTimes(1)
     expect(showWarning).toHaveBeenCalledWith('Otro cambio llegó primero', expect.any(String))
     expect(showError).not.toHaveBeenCalled()
+  })
+
+  it('índice → HCP del mismo jugador con el índice guardándose: el HCP manda como esperado lo recién guardado (sin 409 falso)', async () => {
+    let soltar: (v: { value: number; tarjetaPendiente: boolean }) => void = () => {}
+    updatePlayerHandicap.mockClear()
+    updatePlayerHandicap.mockImplementationOnce(() => new Promise((r) => { soltar = r }))
+    const { result } = renderHook(() => useHcpEditor({ slug: 's', onSaved: vi.fn(), hcpCalcMode: 'whs', course: null, onConflicto: vi.fn() }))
+    act(() => result.current.startEdit('p1', 10))
+    act(() => result.current.setEditValue('12'))
+    act(() => result.current.startEdit('p1', 10, { actual: 14, aIndice: (h) => h + 2 }))
+    expect(result.current.campo).toBe('hcp')
+    await act(async () => { soltar({ value: 12, tarjetaPendiente: false }) })
+    act(() => result.current.setEditValue('15'))
+    await act(async () => { await result.current.save('p1', 'hcp') })
+    expect(updatePlayerHandicap).toHaveBeenLastCalledWith('s', 'p1', 17, 12, expect.anything())
+  })
+
+  it('abrir otra fila sin blur (iPhone) guarda la anterior una sola vez, aunque el blur llegue después', async () => {
+    updatePlayerHandicap.mockClear()
+    updatePlayerHandicap.mockResolvedValueOnce({ value: 12, tarjetaPendiente: false })
+    const { result } = renderHook(() => useHcpEditor({ slug: 's', onSaved: vi.fn(), hcpCalcMode: 'whs', course: null, onConflicto: vi.fn() }))
+    act(() => result.current.startEdit('p1', 10))
+    act(() => result.current.setEditValue('12'))
+    const salirDeP1 = result.current.salir
+    await act(async () => { result.current.startEdit('p2', 20); salirDeP1('p1') })
+    expect(updatePlayerHandicap).toHaveBeenCalledTimes(1)
+    expect(updatePlayerHandicap).toHaveBeenCalledWith('s', 'p1', 12, 10, expect.anything())
+    expect(result.current.editingId).toBe('p2')
+    // Con p1 ya guardado, un blur tardío suyo no puede guardarle el texto de p2.
+    act(() => result.current.setEditValue('25'))
+    await act(async () => { result.current.salir('p1') })
+    expect(updatePlayerHandicap).toHaveBeenCalledTimes(1)
+    expect(result.current.editingId).toBe('p2')
+  })
+
+  it('con la tarjeta pendiente, salir sin cambiar el texto reintenta; resuelta, solo cierra', async () => {
+    updatePlayerHandicap
+      .mockResolvedValueOnce({ value: 12, tarjetaPendiente: true })
+      .mockResolvedValueOnce({ value: 12, tarjetaPendiente: true })
+    const { result } = renderHook(() => useHcpEditor({ slug: 's', onSaved: vi.fn(), hcpCalcMode: 'whs', course: null, onConflicto: vi.fn() }))
+    act(() => result.current.startEdit('p1', 10))
+    act(() => result.current.setEditValue('12'))
+    await act(async () => { await result.current.save('p1') })
+    expect(updatePlayerHandicap).toHaveBeenCalledTimes(2)
+    // El blur de la casilla que se desmonta al guardar no vuelve a guardar.
+    await act(async () => { result.current.salir('p1') })
+    expect(updatePlayerHandicap).toHaveBeenCalledTimes(2)
+    act(() => result.current.startEdit('p1', 12))
+    await act(async () => { result.current.salir('p1') })
+    expect(updatePlayerHandicap).toHaveBeenCalledTimes(3)
+    act(() => result.current.startEdit('p1', 12))
+    await act(async () => { result.current.salir('p1') })
+    expect(updatePlayerHandicap).toHaveBeenCalledTimes(3)
+  })
+})
+
+describe('useHcpEditor — dos casillas por jugador (índice y HCP)', () => {
+  // HCP = índice + 4 (conversión de juguete): lo que importa es QUÉ conversión usa cada guardado.
+  const porHcp = { actual: 14, aIndice: (h: number) => h - 4 }
+  const editor = () => renderHook(() => useHcpEditor({ slug: 's', onSaved: vi.fn(), hcpCalcMode: 'whs', course: null, onConflicto: vi.fn() }))
+  beforeEach(() => { updatePlayerHandicap.mockClear(); showWarning.mockClear() })
+
+  it('escribir el índice y tocar su HCP sin blur (iPhone) guarda el índice escrito, una vez, tal cual', async () => {
+    const { result } = editor()
+    act(() => result.current.startEdit('p1', 10))
+    act(() => result.current.setEditValue('12'))
+    const blurDelIndice = result.current.salir
+    await act(async () => { result.current.startEdit('p1', 10, porHcp) })
+    expect(updatePlayerHandicap).toHaveBeenCalledTimes(1)
+    // 12,0 y no «el índice que da HCP 12» (8): la conversión del HCP no se le aplica al índice.
+    expect(updatePlayerHandicap).toHaveBeenCalledWith('s', 'p1', 12, 10, expect.anything())
+    expect(result.current.campo).toBe('hcp')
+    // El blur tardío de la casilla del índice (al desmontarse) no guarda la del HCP recién abierta.
+    act(() => result.current.setEditValue('20'))
+    await act(async () => { blurDelIndice('p1', 'inscrito') })
+    expect(updatePlayerHandicap).toHaveBeenCalledTimes(1)
+  })
+
+  it('al abrir el HCP del mismo jugador sin haber escrito nada, no guarda nada', async () => {
+    const { result } = editor()
+    act(() => result.current.startEdit('p1', 10))
+    await act(async () => { result.current.startEdit('p1', 10, porHcp) })
+    expect(updatePlayerHandicap).not.toHaveBeenCalled()
+    expect(result.current.editingId).toBe('p1')
+    expect(result.current.campo).toBe('hcp')
+  })
+
+  it('el HCP guarda con SU conversión aunque después se abra la casilla del índice', async () => {
+    const { result } = editor()
+    act(() => result.current.startEdit('p1', 10, porHcp))
+    act(() => result.current.setEditValue('16'))
+    await act(async () => { result.current.startEdit('p1', 10) })
+    expect(updatePlayerHandicap).toHaveBeenCalledWith('s', 'p1', 12, 10, expect.anything())
+    expect(result.current.campo).toBe('inscrito')
+    expect(result.current.editValue).toBe('10.0')
+  })
+})
+
+// Ensayo LB Open (7-dic): editar el índice de alguien con «--» y escribir «12.0» dio «Índice inválido».
+describe('useHcpEditor — índice vacío («--»)', () => {
+  it.each(['12.0', '12,0', ' 12 '])('"%s" guarda 12', async (texto) => {
+    const { onSaved } = await editar(texto)
+    expect(showWarning).not.toHaveBeenCalled()
+    expect(onSaved).toHaveBeenCalledWith('p1', 12)
+  })
+
+  it.each(['--2', '—2', '2 5'])('"%s" no se guarda (no se adivina un plus ni se juntan cifras)', async (texto) => {
+    const { onSaved } = await editar(texto)
+    expect(onSaved).not.toHaveBeenCalled()
+    expect(showWarning).toHaveBeenCalledWith('Índice inválido', 'Escribe un número (12.4, o +2 si es plus).')
+  })
+
+  it('lo que no es número dice cómo se escribe, no un rango', async () => {
+    const { onSaved } = await editar('abc')
+    expect(onSaved).not.toHaveBeenCalled()
+    expect(showWarning).toHaveBeenCalledWith('Índice inválido', 'Escribe un número (12.4, o +2 si es plus).')
   })
 })

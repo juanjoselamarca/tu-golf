@@ -1,6 +1,10 @@
 // src/lib/draft/initial-config.ts
 import type { TournamentConfig } from './types'
 import { CURRENT_SCHEMA_VERSION } from './upgrade-config'
+import { MODO_SIN_ELEGIR } from '@/golf/tournament-modo'
+
+/** El formato con que parte todo borrador. */
+export const FORMATO_POR_DEFECTO = 'stroke_play' as const satisfies TournamentConfig['format']
 
 export function createInitialConfig(): TournamentConfig {
   return {
@@ -8,7 +12,7 @@ export function createInitialConfig(): TournamentConfig {
     name: '',
     date_start: null,
     cover_image_url: null,
-    format: 'stroke_play',
+    format: FORMATO_POR_DEFECTO,
     modo: 'gross',
     use_handicap: false,
     categories: [
@@ -32,6 +36,6 @@ export function createInitialConfig(): TournamentConfig {
     registration: { mode: 'open_with_code' },
     prizes: [],
     is_practice: false,
-    pending_confirmations: [],
+    pending_confirmations: [MODO_SIN_ELEGIR],
   }
 }

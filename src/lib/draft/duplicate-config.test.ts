@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { configFromTournament } from './duplicate-config'
+import { configFromTournament, sourceDeLaFila } from './duplicate-config'
 import { tournamentConfigSchema } from './schema'
 
 const src = { format: 'scramble', modo_juego: 'neto', use_handicap: true }
@@ -8,7 +8,7 @@ const POLO = '6437dc6e-7f65-4e49-9e5b-e60e69f8a796'
 const unaRonda9h = [{ roundNumber: 1, courseId: null, holeCount: 9 }]
 
 describe('configFromTournament', () => {
-  it('copia formato, modo, handicap, hoyos y categorías; deja nombre y fechas vacíos', () => {
+  it('copia formato, modo, handicap, hoyos y categorías; deja las fechas vacías', () => {
     const config = configFromTournament(src, [{ name: 'Damas', handicap_min: 0, handicap_max: 36 }], unaRonda9h, () => 'c1')
     expect(config).toMatchObject({
       format: 'scramble',
@@ -20,6 +20,21 @@ describe('configFromTournament', () => {
     })
     expect(config.rounds[0]).toMatchObject({ hole_count: 9, date: null })
     expect(tournamentConfigSchema.safeParse(config).success).toBe(true)
+  })
+
+  it('hereda el nombre, recortado al tope del editor; sin nombre, vacío', () => {
+    expect(configFromTournament({ ...src, name: ' Torneo de los jueves ' }, [], unaRonda9h).name).toBe('Torneo de los jueves')
+    const largo = configFromTournament({ ...src, name: 'x'.repeat(300) }, [], unaRonda9h)
+    expect(largo.name).toHaveLength(120)
+    expect(tournamentConfigSchema.safeParse(largo).success).toBe(true)
+    expect(configFromTournament({ ...src, name: null }, [], unaRonda9h).name).toBe('')
+  })
+
+  it('un 9 por el 10 se duplica por el 10; sin el dato, por el 1 (campo ausente)', () => {
+    const porEl10 = configFromTournament({ ...src, hoyo_inicio: 10 }, [], unaRonda9h)
+    expect(porEl10.rounds[0]).toMatchObject({ hole_count: 9, hoyo_inicio: 10 })
+    expect(tournamentConfigSchema.safeParse(porEl10).success).toBe(true)
+    expect(configFromTournament(src, [], unaRonda9h).rounds[0].hoyo_inicio).toBeUndefined()
   })
 
   // Un formato legacy o mal escrito en `tournaments` no puede producir un
@@ -113,5 +128,48 @@ describe('configFromTournament — equipos y descripción', () => {
     // Sin partir un emoji en el borde (un surrogate suelto lo rechaza Postgres).
     expect(configFromTournament({ ...src, description: 'x'.repeat(499) + '⛳' + 'y' }, [], unaRonda9h).description).toBe('x'.repeat(499) + '⛳') // una unidad: entra
     expect(configFromTournament({ ...src, description: 'x'.repeat(499) + '🏌' + 'y' }, [], unaRonda9h).description).toBe('x'.repeat(499))
+  })
+})
+
+describe('sourceDeLaFila (fila de tournaments → SourceTournament)', () => {
+  const fila = {
+    id: 't1', name: 'Copa del Club', format: 'scramble', modo_juego: 'neto', use_handicap: true, hcp_pct: 85,
+    hoyo_inicio: 10, team_config: { size: 2 }, description: 'Jugador 1 organiza', first_tee_time: '08:30', status: 'closed',
+  }
+
+  it('lleva la primera salida y el resto de lo que se repite', () => {
+    expect(sourceDeLaFila(fila)).toEqual({
+      name: 'Copa del Club', format: 'scramble', modo_juego: 'neto', use_handicap: true, hcp_pct: 85,
+      hoyo_inicio: 10, team_config: { size: 2 }, description: 'Jugador 1 organiza', first_tee_time: '08:30',
+      stableford_points: null,
+    })
+  })
+
+  it('el repetido sale con la primera salida del origen', () => {
+    const config = configFromTournament(sourceDeLaFila(fila), [], unaRonda9h, () => 'c1')
+    expect(config.first_tee_time).toBe('08:30')
+  })
+
+  it('sin la columna en la base (fila sin first_tee_time) el repetido parte sin primera salida', () => {
+    const { first_tee_time: _sinColumna, ...vieja } = fila
+    expect(sourceDeLaFila(vieja).first_tee_time).toBeNull()
+    expect(configFromTournament(sourceDeLaFila(vieja), [], unaRonda9h, () => 'c1').first_tee_time).toBeUndefined()
+  })
+})
+
+describe('repetir un Stableford con puntos propios', () => {
+  const PROPIA = { albatross_or_better: 10, eagle: 8, birdie: 6, par: 2, bogey: 0, double_or_worse: -1 }
+  const fila = { name: 'Copa', format: 'stableford', modo_juego: 'neto', use_handicap: true }
+
+  it('el repetido sale con la misma tabla', () => {
+    const config = configFromTournament(sourceDeLaFila({ ...fila, stableford_points: PROPIA }), [], unaRonda9h, () => 'c1')
+    expect(config.stableford_config?.points_table).toEqual(PROPIA)
+  })
+
+  it('sin la columna, en null o en otro formato: sin tabla propia (la oficial)', () => {
+    expect(configFromTournament(sourceDeLaFila(fila), [], unaRonda9h, () => 'c1').stableford_config).toBeUndefined()
+    expect(configFromTournament(sourceDeLaFila({ ...fila, stableford_points: null }), [], unaRonda9h, () => 'c1').stableford_config).toBeUndefined()
+    const scramble = { ...fila, format: 'stroke_play', stableford_points: PROPIA }
+    expect(configFromTournament(sourceDeLaFila(scramble), [], unaRonda9h, () => 'c1').stableford_config).toBeUndefined()
   })
 })

@@ -136,14 +136,30 @@ describe('resolvePlayerTee — género del jugador contra las dos filas de la ca
     expect(solo.tee?.id).toBe('v-blanco')
   })
 
-  it('fila DAMAS sucia (rojo/M): una jugadora no se rompe, cae al primero por nombre', () => {
+  it('filas rojo/M (no existen: el rojo es solo de damas) nunca se resuelven, ni aunque vengan primero', () => {
     const sucia = [{ id: 'd-rojo-m', nombre: 'rojo', rating: 73.9, slope: 133, yardaje_total: 5300, genero: 'M' }]
     const r = resolvePlayerTee({
       playerTeeId: null, categoryDefaultTeeColor: 'rojo', tournamentTeesGlobal: null,
+      courseTees: [...sucia, ...AMBAS], playerGender: 'F',
+    })
+    expect(r.tee?.id).toBe('d-rojo')
+    expect(r.source).toBe('category')
+    // Sin ningún rojo/F en la lista, la jugadora queda sin tee (el gate lo pide), no con la fila rojo/M.
+    const soloM = resolvePlayerTee({
+      playerTeeId: null, categoryDefaultTeeColor: 'rojo', tournamentTeesGlobal: null,
       courseTees: [...sucia, ...VARONES], playerGender: 'F',
     })
-    expect(r.tee?.id).toBe('d-rojo-m')
-    expect(r.source).toBe('category')
+    expect(soloM).toEqual({ tee: null, source: 'none' })
+  })
+
+  it('rojo para un varón: elegido a mano se respeta con la carta de damas; heredado (categoría, global) queda sin tee', () => {
+    // Torneo en la carta DAMAS: el organizador le asigna «rojo» a un varón → se mide con rojo/F.
+    const manual = resolvePlayerTee({ playerTeeId: 'd-rojo', categoryDefaultTeeColor: null, tournamentTeesGlobal: 'rojo', courseTees: DAMAS, playerGender: 'M' })
+    expect(manual).toEqual({ tee: expect.objectContaining({ id: 'd-rojo', rating: 73.9 }), source: 'manual' })
+    for (const [categoria, global] of [['rojo', null], [null, 'rojo']] as const) {
+      expect(resolvePlayerTee({ playerTeeId: null, categoryDefaultTeeColor: categoria, tournamentTeesGlobal: global, courseTees: AMBAS, playerGender: 'M' }))
+        .toEqual({ tee: null, source: 'none' })
+    }
   })
 
   it('el tee_id manual elige el NOMBRE; el rating es el del género del jugador', () => {
@@ -167,6 +183,35 @@ describe('resolvePlayerTee — género del jugador contra las dos filas de la ca
       courseTees: AMBAS,
     })
     expect(sin.tee?.id).toBe('v-blanco')
+  })
+
+  it('LB-24: sin género del jugador, el tee manual de la carta DAMAS queda en DAMAS (el género sale del tee)', () => {
+    // Invitada sin género: el admin le asigna "rojo · Damas". Antes el nombre "rojo"
+    // devolvía el primero (rojo/M de VARONES) y jugaba con la carta de varones.
+    const r = resolvePlayerTee({
+      playerTeeId: 'd-rojo', categoryDefaultTeeColor: null, tournamentTeesGlobal: 'blanco',
+      courseTees: AMBAS, playerGender: null,
+    })
+    expect(r.tee?.id).toBe('d-rojo')
+    expect(r.source).toBe('manual')
+  })
+
+  it('P2d (#950): un tee_id de la carta HERMANA manda sobre el género congelado (elección deliberada del organizador)', () => {
+    // Como llegan del servidor: la carta del torneo (VARONES) y la hermana marcada por getSiblingVariantTees.
+    const tees = [...VARONES, ...DAMAS.map((t) => ({ ...t, deOtraCarta: true }))]
+    // Perfil mal cargado (genero M) y el organizador le asignó «rojo · Damas»: se respeta, no se cambia en silencio a rojo/M.
+    const m = resolvePlayerTee({
+      playerTeeId: 'd-rojo', categoryDefaultTeeColor: null, tournamentTeesGlobal: 'blanco',
+      courseTees: tees, playerGender: 'M',
+    })
+    expect(m.tee?.id).toBe('d-rojo')
+    expect(m.source).toBe('manual')
+    // Un tee_id de la carta PROPIA sigue el género (WHS; tees históricos de damas apuntan a la fila VARONES).
+    const f = resolvePlayerTee({
+      playerTeeId: 'v-blanco', categoryDefaultTeeColor: null, tournamentTeesGlobal: null,
+      courseTees: tees, playerGender: 'F',
+    })
+    expect(f.tee?.id).toBe('d-blanco')
   })
 
   it('genero en minúscula o largo ("f", "Femenino") también desambigua', () => {

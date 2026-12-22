@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { useFinalizeGrupo } from '@/app/ronda-libre/[codigo]/score-grupo/hooks/useFinalizeGrupo'
 import { hoyosDeLaRonda } from '@/golf/core/hoyos-jugados'
 import { claveDelRespaldo, contarHoyosPendientes, leerRespaldoPendiente } from '@/lib/ronda/respaldo-local'
+import { PLAZO_GUARDADO_MS } from '@/lib/red/plazos'
 import type { ResultadoEnvio } from '@/app/ronda-libre/[codigo]/score-grupo/hooks/useGrupoScoreSave'
 
 const respaldoSinSubir = () => localStorage.setItem(claveDelRespaldo('ABC', 'p1'), JSON.stringify({ scores: { 18: 4 }, timestamp: Date.now(), sincronizado: false, codigoRonda: 'ABC', jugadorId: 'p1' }))
@@ -22,6 +23,7 @@ const pendientes = { hay: false }
 const limpiarCopiaLocalDeRonda = vi.fn()
 const cerrarCopiaLocalAlFinalizar = vi.fn()
 // Las dos limpiezas son las reales (sobre el localStorage de jsdom), espiadas.
+vi.mock('@/lib/ronda/drives-pendientes', () => ({ PLAZO_DRIVES_AL_FINALIZAR_MS: 6_000, hayDrivesPendientes: () => false, reenviarDrivesPendientes: vi.fn() }))
 vi.mock('@/lib/ronda/score-storage', async (importOriginal) => {
   const real = await importOriginal<typeof import('@/lib/ronda/score-storage')>()
   return {
@@ -37,12 +39,17 @@ vi.mock('@/lib/data/ronda-libre-scores', () => ({
   finalizarRondaLibre: (...a: unknown[]) => finalizarRondaLibre(...(a as [])),
   ERRCODE_SIN_RESPUESTA: 'SIN_RESPUESTA',
 }))
-const descartarRondaLibre = vi.fn(async () => ({ error: null as string | null, noExiste: false }))
+const descartarRondaLibre = vi.fn(async () => ({ error: null as string | null, noExiste: false, cerrada: false }))
 vi.mock('@/lib/data/ronda-libre-cierre', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/data/ronda-libre-cierre')>()),
   descartarRondaLibre: (...a: unknown[]) => descartarRondaLibre(...(a as [])),
 }))
 
+const confirmarRondaBorrada = vi.fn(async (..._a: unknown[]) => 'ronda_borrada' as string)
+vi.mock('@/lib/data/ronda-libre-estado', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/data/ronda-libre-estado')>()),
+  confirmarRondaBorrada: (...a: unknown[]) => confirmarRondaBorrada(...a),
+}))
 const fetchEstadoRondaLibre = vi.fn(async () => 'en_curso' as string | null)
 const guardarTarjetaEnHistorial = vi.fn(async () => ({ status: 'insertada', id: null, tarjeta: {} }) as { status: string; id?: string | null; error?: unknown; tarjeta: unknown })
 const recalcularIndiceGolfers = vi.fn(async () => true)
@@ -50,6 +57,7 @@ const actualizarNivelDelJugador = vi.fn(async () => {})
 const avisarAlCoachRondaNueva = vi.fn()
 vi.mock('@/lib/data/ronda-libre-finalizar', async () => ({
   RONDA_NO_EXISTE: 'no_existe',
+  esTarjetaDeRondaDescartada: (await vi.importActual<typeof import('@/lib/data/ronda-libre-finalizar')>('@/lib/data/ronda-libre-finalizar')).esTarjetaDeRondaDescartada,
   esRondaCerrada: (await import('@/lib/data/ronda-libre-estado')).esRondaCerrada,
   fetchEstadoRondaLibre: (...a: unknown[]) => fetchEstadoRondaLibre(...(a as [])),
   guardarTarjetaEnHistorial: (...a: unknown[]) => guardarTarjetaEnHistorial(...(a as [])),
@@ -76,14 +84,15 @@ const completarEquiposConPar = vi.fn((eqs: EquipoT[], hoyos: readonly number[]) 
   const faltan = hoyos.filter(h => e.scores[String(h)] == null)
   return faltan.length === 0 ? e : { ...e, scores: { ...e.scores, ...Object.fromEntries(faltan.map(h => [String(h), PAR[h]])) } }
 }))
-function montar(opts: { ronda?: typeof rondaBase; scores?: Record<string, Record<number, number>>; teamEquipos?: unknown[]; authUserId?: string | null; timba?: { retiros: Record<string, number>; enviarMarcas: () => Promise<boolean>; hoyoEnPantalla: number } } = {}) {
+function montar(opts: { ronda?: typeof rondaBase; scores?: Record<string, Record<number, number>>; teamEquipos?: unknown[]; authUserId?: string | null; timba?: { retiros: Record<string, number>; enviarMarcas: () => Promise<boolean>; hoyoEnPantalla: number }; fuera?: Record<string, Record<number, true>>; enviarMarcas?: () => Promise<boolean>; handicap?: { pedirSiFalta: (e: unknown[]) => boolean }; recargar?: () => Promise<void>; anotadorDeLaTarjeta?: { turnoPintado: number | null; alCambiarElAnotador: () => void }; torneo?: unknown } = {}) {
   const r = opts.ronda ?? rondaBase
   return renderHook(() => {
     const [scores, setScores] = useState(opts.scores ?? { p1: { 10: 4, 11: 3, 12: 4, 13: 4, 14: 3, 15: 4, 16: 4, 17: 5 }, p2: { 10: 5 } })
     const fin = useFinalizeGrupo({
       ronda: r as never, codigo: 'ABC', hoyos: back9, scores, setScores, parMap: PAR,
       teamEquipos: (opts.teamEquipos ?? []) as never, completarEquiposConPar: completarEquiposConPar as never, matchResult: null,
-      authUserId: opts.authUserId === undefined ? 'u1' : opts.authUserId, enviarPendientes, timba: opts.timba,
+      authUserId: opts.authUserId === undefined ? 'u1' : opts.authUserId, enviarPendientes, timba: opts.timba, fuera: opts.fuera, enviarMarcas: opts.enviarMarcas,
+      handicap: opts.handicap as never, recargar: opts.recargar, anotadorDeLaTarjeta: opts.anotadorDeLaTarjeta, torneo: opts.torneo as never,
     })
     return { scores, fin }
   })
@@ -99,6 +108,51 @@ beforeEach(() => {
 })
 
 describe('useFinalizeGrupo', () => {
+  describe('tarjeta de un match de copa (LB-I): termina en su match en la copa', () => {
+    const COPA = { slug: 'lb-open', nombre: 'LB Open', grupo: 'Match 3', grupoId: 'g-3', formato: 'match_play' }
+    it('cerrada por este Finalizar: al match en la copa, no al resultado de la ronda', async () => {
+      const { result } = montar({ torneo: COPA })
+      await act(async () => { await result.current.fin.finalizeRound() })
+      await act(async () => { await result.current.fin.finalizeRound() })
+      expect(finalizarRondaLibre).toHaveBeenCalled()
+      expect(push).toHaveBeenCalledWith('/torneo/lb-open/en-vivo?match=g-3&tarjeta=ABC')
+      expect(push).not.toHaveBeenCalledWith('/ronda-libre/ABC?finished=true')
+    })
+    it('ya cerrada por el rival (match terminado antes, 4&3): también al match en la copa', async () => {
+      fetchEstadoRondaLibre.mockResolvedValue('finalizada')
+      const { result } = montar({ torneo: COPA })
+      await act(async () => { await result.current.fin.finalizeRound() })
+      await act(async () => { await result.current.fin.finalizeRound() })
+      expect(push).toHaveBeenCalledWith('/torneo/lb-open/en-vivo?match=g-3&tarjeta=ABC')
+    })
+    it('sin servidor: no navega a ningún lado (los golpes quedan en el teléfono y se reintenta)', async () => {
+      pendientes.hay = true
+      const { result } = montar({ torneo: COPA })
+      await act(async () => { await result.current.fin.finalizeRound() })
+      await act(async () => { await result.current.fin.finalizeRound() })
+      expect(push).not.toHaveBeenCalled()
+    })
+    it('torneo de otro formato (Padre-Hijo, stroke play): al en vivo del torneo, que sigue; no al resultado de su sola tarjeta', async () => {
+      for (const formato of ['scramble', 'stroke_play']) {
+        push.mockClear()
+        const { result } = montar({ torneo: { ...COPA, formato } })
+        await act(async () => { await result.current.fin.finalizeRound() })
+        await act(async () => { await result.current.fin.finalizeRound() })
+        expect(push).toHaveBeenCalledWith('/torneo/lb-open/en-vivo?tarjeta=ABC')
+        expect(push).not.toHaveBeenCalledWith('/ronda-libre/ABC?finished=true')
+      }
+    })
+    it('torneo que no se sabe (undefined) o ronda libre suelta (null): el resultado de la ronda, como siempre', async () => {
+      for (const torneo of [undefined, null]) {
+        push.mockClear()
+        const { result } = montar({ torneo })
+        await act(async () => { await result.current.fin.finalizeRound() })
+        await act(async () => { await result.current.fin.finalizeRound() })
+        expect(push).toHaveBeenCalledWith('/ronda-libre/ABC?finished=true')
+      }
+    })
+  })
+
   it('primer tap arma la confirmación sin finalizar', async () => {
     const { result } = montar()
     await act(async () => { await result.current.fin.finalizeRound() })
@@ -156,7 +210,7 @@ describe('useFinalizeGrupo', () => {
     // Historial: sólo p1 (su propia tarjeta; p2 es invitado), con id para avisar al coach.
     expect(guardarTarjetaEnHistorial).toHaveBeenCalledTimes(1)
     const [, input] = guardarTarjetaEnHistorial.mock.calls[0] as unknown as [unknown, Record<string, unknown>]
-    expect(input).toMatchObject({ userId: 'u1', conId: true, hoyos: back9 })
+    expect(input).toMatchObject({ userId: 'u1', hoyos: back9 })
     expect((input.scores as Record<number, number>)[18]).toBe(5)
     // El error del RPC se reporta con contexto propio (antes: `.then(() => {})` lo descartaba).
     expect(recalcularIndiceGolfers).toHaveBeenCalledWith(cliente, 'u1', {
@@ -168,6 +222,62 @@ describe('useFinalizeGrupo', () => {
 
     expect(finalizarRondaLibre).toHaveBeenCalledWith(cliente, 'ABC', { jugadorId: 'p1' })
     expect(push).toHaveBeenCalledWith('/ronda-libre/ABC?finished=true')
+  })
+
+  it('skins: un hoyo con X no se rellena con par, la tarjeta no va al historial y la ronda se cierra', async () => {
+    const { result } = montar({ ronda: { ...rondaBase, formato_juego: 'skins' }, fuera: { p1: { 18: true }, p2: { 11: true } } })
+    await act(async () => { await result.current.fin.finalizeRound() })
+    await act(async () => { await result.current.fin.finalizeRound() })
+    expect(result.current.scores.p1[18]).toBeUndefined() // X: sin golpes, nunca par
+    expect(result.current.scores.p2[11]).toBeUndefined()
+    // Sin X ni score: queda sin anotar (un par inventado decidiría un hoyo con plata; spec «Pozo y liquidación»).
+    expect(result.current.scores.p2[12]).toBeUndefined()
+    expect(guardarTarjetaEnHistorial).not.toHaveBeenCalled()
+    expect(finalizarRondaLibre).toHaveBeenCalledWith(cliente, 'ABC', { jugadorId: 'p1' })
+    expect(push).toHaveBeenCalledWith('/ronda-libre/ABC?finished=true')
+  })
+
+  it('skins: solo el hoyo en pantalla que alguien anotó lleva par; los demás vacíos quedan sin resolver', async () => {
+    const scores = { p1: { 16: 4, 17: 5, 18: 4 }, p2: { 16: 5 } }
+    const { result } = montar({
+      ronda: { ...rondaBase, formato_juego: 'skins' }, scores,
+      timba: { retiros: {}, enviarMarcas: vi.fn(async () => true), hoyoEnPantalla: 18 },
+    })
+    await act(async () => { await result.current.fin.finalizeRound() })
+    await act(async () => { await result.current.fin.finalizeRound() })
+    expect(result.current.scores.p2).toEqual({ 16: 5, 18: 5 }) // par del 18 en la cancha de prueba: 5
+    expect(finalizarRondaLibre).toHaveBeenCalled()
+  })
+
+  it('skins: con solo una X en el hoyo en pantalla, el hoyo se jugó y quien falta lleva par (lo mismo que avisa la hoja)', async () => {
+    // Vuelta 2 Fable (P1): el cierre veía solo la X propia; la de Ana no contaba y el 18 quedaba vacío para Beto.
+    const scores = { p1: { 16: 4, 17: 5 }, p2: { 16: 5, 17: 5 } }
+    const { result } = montar({
+      ronda: { ...rondaBase, formato_juego: 'skins' }, scores, fuera: { p1: { 18: true } },
+      timba: { retiros: {}, enviarMarcas: vi.fn(async () => true), hoyoEnPantalla: 18 },
+    })
+    await act(async () => { await result.current.fin.finalizeRound() })
+    await act(async () => { await result.current.fin.finalizeRound() })
+    expect(result.current.scores.p1[18]).toBeUndefined() // la X de Ana sigue sin golpes
+    expect(result.current.scores.p2[18]).toBe(5) // par del 18
+  })
+
+  it('skins: con puntos especiales sin enviar NO cierra y lo avisa; enviados, cierra', async () => {
+    const skins = { ...rondaBase, formato_juego: 'skins' }
+    const sinEnviar = vi.fn(async () => false)
+    const r1 = montar({ ronda: skins, enviarMarcas: sinEnviar }).result
+    await act(async () => { await r1.current.fin.finalizeRound() })
+    await act(async () => { await r1.current.fin.finalizeRound() })
+    expect(sinEnviar).toHaveBeenCalledTimes(1)
+    expect(finalizarRondaLibre).not.toHaveBeenCalled()
+    expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Hay puntos especiales sin enviar', type: 'error' }))
+
+    const enviadas = vi.fn(async () => true)
+    const r2 = montar({ ronda: skins, enviarMarcas: enviadas }).result
+    await act(async () => { await r2.current.fin.finalizeRound() })
+    await act(async () => { await r2.current.fin.finalizeRound() })
+    expect(enviadas).toHaveBeenCalledTimes(1)
+    expect(finalizarRondaLibre).toHaveBeenCalledWith(cliente, 'ABC', { jugadorId: 'p1' })
   })
 
   it('P0 01-oct: otro jugador CON CUENTA no recibe la tarjeta en su historial y la ronda se cierra igual', async () => {
@@ -182,6 +292,20 @@ describe('useFinalizeGrupo', () => {
     expect(recalcularIndiceGolfers).not.toHaveBeenCalledWith(cliente, 'u3', expect.anything())
     expect(enviarPendientes).toHaveBeenCalledWith(expect.objectContaining({ p3: expect.objectContaining({ 10: 4 }) }), { reintentarRechazados: true }) // sus golpes sí se guardan
     expect(finalizarRondaLibre).toHaveBeenCalled()
+    expect(push).toHaveBeenCalledWith('/ronda-libre/ABC?finished=true')
+  })
+
+  it.each([['en_curso'], ['finalizada']])('torneo que no afecta estadísticas (`no_cuenta`, ronda %s): cierra sin error, sin índice ni coach', async (estado) => {
+    fetchEstadoRondaLibre.mockResolvedValue(estado)
+    guardarTarjetaEnHistorial.mockResolvedValue({ status: 'no_cuenta', tarjeta: {} })
+    const { result } = montar()
+    await act(async () => { await result.current.fin.finalizeRound() })
+    await act(async () => { await result.current.fin.finalizeRound() })
+    expect(guardarTarjetaEnHistorial).toHaveBeenCalledTimes(1)
+    expect(recalcularIndiceGolfers).not.toHaveBeenCalled()
+    expect(actualizarNivelDelJugador).not.toHaveBeenCalled()
+    expect(avisarAlCoachRondaNueva).not.toHaveBeenCalled()
+    expect(addToast).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'error' }))
     expect(push).toHaveBeenCalledWith('/ronda-libre/ABC?finished=true')
   })
 
@@ -308,6 +432,23 @@ describe('useFinalizeGrupo', () => {
     expect(limpiarCopiaLocalDeRonda).not.toHaveBeenCalled()
   })
 
+  it.each([
+    ['tarjeta_de_otro_anotador', 'No se finalizó'],
+    ['sin sesión', 'Inicia sesión para finalizar'],
+  ])('tarjeta de torneo: el cierre rechazado con "%s" no navega a «terminada», avisa y no reporta error', async (details, titulo) => {
+    finalizarRondaLibre.mockResolvedValue({ finalizada: false, error: { code: 'P0003', details } })
+    const alCambiarElAnotador = vi.fn()
+    const { result } = montar({ anotadorDeLaTarjeta: { turnoPintado: null, alCambiarElAnotador } })
+    await act(async () => { await result.current.fin.finalizeRound() })
+    await act(async () => { await result.current.fin.finalizeRound() })
+    expect(push).not.toHaveBeenCalled()
+    expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ title: titulo }))
+    expect(captureError).not.toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ context: 'score_grupo_finalize_update_estado' }))
+    expect(cerrarCopiaLocalAlFinalizar).not.toHaveBeenCalled()
+    // Otro anotador: la pantalla relee quién anota; sin sesión no hay nada que releer.
+    expect(alCambiarElAnotador).toHaveBeenCalledTimes(details === 'tarjeta_de_otro_anotador' ? 1 : 0)
+  })
+
   it('cierre exitoso borra la copia local del scorer de grupo', async () => {
     const { result } = montar()
     await act(async () => { await result.current.fin.finalizeRound() })
@@ -415,6 +556,79 @@ describe('useFinalizeGrupo', () => {
     expect(result.current.fin.finalizing).toBe(false)
     expect(finalizarRondaLibre).not.toHaveBeenCalled()
     expect(push).not.toHaveBeenCalled()
+    // La redirección de ronda cerrada de la página lleva a la ronda terminada, no a la copa (Fable LB-I P1-1).
+    expect(result.current.fin.historialPendiente).toBe(true)
+    // Reintentar con éxito lo apaga.
+    guardarTarjetaEnHistorial.mockResolvedValue({ status: 'insertada', id: 'h1', tarjeta: {} })
+    await act(async () => { await result.current.fin.finalizeRound() })
+    await act(async () => { await result.current.fin.finalizeRound() })
+    expect(result.current.fin.historialPendiente).toBe(false)
+  })
+
+  it('la descartaron mientras se guardaba (P0001): «Esta ronda ya no existe», limpia lo local y va al dashboard sin cerrar', async () => {
+    guardarTarjetaEnHistorial.mockResolvedValue({ status: 'error', error: { code: 'P0001', message: 'RONDA_NOT_FOUND' }, tarjeta: {} })
+    const { result } = montar()
+    await act(async () => { await result.current.fin.finalizeRound() })
+    await act(async () => { await result.current.fin.finalizeRound() })
+    expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Esta ronda ya no existe' }))
+    expect(addToast).not.toHaveBeenCalledWith(expect.objectContaining({ title: 'Error guardando tu tarjeta' }))
+    expect(captureError).not.toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ context: 'score_grupo_finalize_historical' }))
+    expect(finalizarRondaLibre).not.toHaveBeenCalled()
+    expect(push).toHaveBeenCalledWith('/dashboard')
+    expect(limpiarCopiaLocalDeRonda).toHaveBeenCalledWith('ABC')
+    expect(confirmarRondaBorrada).toHaveBeenCalledWith(expect.anything(), 'ABC')
+  })
+
+  // P0001 con la ronda en pie = al marcador lo sacaron de la ronda (borrado del torneo o retiro). Quien sigue a
+  // cargo del scorer (creó o administra la ronda) recarga y cierra; el resto no tiene nada que reintentar.
+  it.each([
+    ['ronda_viva', { admin_user_id: 'u1' }, 'Este grupo cambió', 'Recarga la ronda y vuelve a tocar Finalizar.'],
+    ['ronda_viva', { creador_id: 'u1' }, 'Este grupo cambió', 'Recarga la ronda y vuelve a tocar Finalizar.'],
+    ['ronda_viva', { admin_user_id: 'otro' }, 'Ya no estás en esta ronda', 'Habla con quien organiza. Tus golpes siguen en este teléfono.'],
+    ['ronda_cerrada', { admin_user_id: 'u1' }, 'Ya no estás en esta ronda', 'Habla con quien organiza. Tus golpes siguen en este teléfono.'],
+  ])('P0001 con %s (%o): «%s»; no limpia lo local, no sale ni cierra', async (veredicto, cargo, title, message) => {
+    guardarTarjetaEnHistorial.mockResolvedValue({ status: 'error', error: { code: 'P0001', message: 'RONDA_NOT_FOUND' }, tarjeta: {} })
+    confirmarRondaBorrada.mockResolvedValueOnce(veredicto)
+    const ronda = { ...rondaBase, ...cargo }
+    const { result } = montar({ ronda })
+    await act(async () => { await result.current.fin.finalizeRound() })
+    await act(async () => { await result.current.fin.finalizeRound() })
+    expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ title, message }))
+    expect(addToast).not.toHaveBeenCalledWith(expect.objectContaining({ title: 'Error guardando tu tarjeta' }))
+    expect(addToast).not.toHaveBeenCalledWith(expect.objectContaining({ title: 'Esta ronda ya no existe' }))
+    expect(captureError).toHaveBeenCalledWith(expect.objectContaining({ code: 'P0001' }), expect.objectContaining({ context: 'score_grupo_finalize_historical' }))
+    expect(limpiarCopiaLocalDeRonda).not.toHaveBeenCalled()
+    expect(push).not.toHaveBeenCalled()
+    expect(finalizarRondaLibre).not.toHaveBeenCalled()
+    expect(result.current.fin.finalizing).toBe(false)
+  })
+
+  it('la ronda la cerró otro (P0002 al enviar) y la tarjeta da P0001 con la ronda cerrada: «Ya no estás en esta ronda», sin ir al resultado ni toast genérico', async () => {
+    enviarPendientes.mockResolvedValueOnce({ estado: 'ronda_cerrada', rechazadas: [] })
+    guardarTarjetaEnHistorial.mockResolvedValue({ status: 'error', error: { code: 'P0001', message: 'RONDA_NOT_FOUND' }, tarjeta: {} })
+    confirmarRondaBorrada.mockResolvedValueOnce('ronda_cerrada')
+    const { result } = montar()
+    await act(async () => { await result.current.fin.finalizeRound() })
+    await act(async () => { await result.current.fin.finalizeRound() })
+    expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Ya no estás en esta ronda' }))
+    expect(addToast).not.toHaveBeenCalledWith(expect.objectContaining({ title: 'Error guardando tu tarjeta' }))
+    expect(push).not.toHaveBeenCalled()
+    expect(finalizarRondaLibre).not.toHaveBeenCalled()
+    expect(limpiarCopiaLocalDeRonda).not.toHaveBeenCalled()
+  })
+
+  it('P0001 sin señal para confirmar: aviso sin servidor; no limpia lo local ni sale', async () => {
+    guardarTarjetaEnHistorial.mockResolvedValue({ status: 'error', error: { code: 'P0001', message: 'RONDA_NOT_FOUND' }, tarjeta: {} })
+    confirmarRondaBorrada.mockResolvedValueOnce('sin_senal')
+    const { result } = montar()
+    await act(async () => { await result.current.fin.finalizeRound() })
+    await act(async () => { await result.current.fin.finalizeRound() })
+    expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ title: 'No se pudo finalizar todavía' }))
+    expect(addToast).not.toHaveBeenCalledWith(expect.objectContaining({ title: 'Esta ronda ya no existe' }))
+    expect(limpiarCopiaLocalDeRonda).not.toHaveBeenCalled()
+    expect(push).not.toHaveBeenCalled()
+    expect(finalizarRondaLibre).not.toHaveBeenCalled()
+    expect(result.current.fin.finalizing).toBe(false)
   })
 
   it('scramble: el historial del jugador lleva el score del EQUIPO', async () => {
@@ -427,6 +641,21 @@ describe('useFinalizeGrupo', () => {
     expect(input.scores).toBe(teamScores)
   })
 
+  it('scramble de equipos de club: la tarjeta del equipo no va al historial del anotador, ni índice ni coach, y cierra', async () => {
+    const ronda = { ...rondaBase, formato_juego: 'scramble' }
+    const teamScores = { '10': 4, '11': 3, '12': 4, '13': 4, '14': 3, '15': 4, '16': 4, '17': 5, '18': 4 }
+    const { result } = montar({ ronda, teamEquipos: [
+      { id: 'e1', nombre: 'Los Tigres', handicap_equipo: 8, scores: teamScores, jugadorIds: ['p1'], jugadorNombres: ['Ana'], handicap_origen: 'club' },
+      { id: 'e2', nombre: 'Los Pumas', handicap_equipo: 12, scores: teamScores, jugadorIds: [], jugadorNombres: [], handicap_origen: 'club' },
+    ] })
+    await act(async () => { await result.current.fin.finalizeRound() })
+    await act(async () => { await result.current.fin.finalizeRound() })
+    expect(guardarTarjetaEnHistorial).not.toHaveBeenCalled()
+    expect(recalcularIndiceGolfers).not.toHaveBeenCalled()
+    expect(avisarAlCoachRondaNueva).not.toHaveBeenCalled()
+    expect(finalizarRondaLibre).toHaveBeenCalledTimes(1)
+  })
+
   it('#602 scramble: completa con par los hoyos del EQUIPO y NO inventa tarjetas individuales', async () => {
     const ronda = { ...rondaBase, formato_juego: 'scramble' }
     // El marcador no tocó +/- en el 18: el equipo no tiene score ahí.
@@ -436,6 +665,7 @@ describe('useFinalizeGrupo', () => {
     await act(async () => { await result.current.fin.finalizeRound() })
     await act(async () => { await result.current.fin.finalizeRound() })
 
+    // Un celular («Yo anoto todos»): sin lista de excluidos, se rellenan todos los equipos (sin cambio).
     expect(completarEquiposConPar).toHaveBeenCalledWith([equipo], back9)
     // Las tarjetas individuales siguen vacías: ni se rellenan ni se envían.
     expect(result.current.scores).toEqual({})
@@ -477,7 +707,7 @@ describe('useFinalizeGrupo', () => {
     expect(push).toHaveBeenCalledWith('/dashboard?discarded=1')
 
     push.mockClear()
-    descartarRondaLibre.mockResolvedValueOnce({ error: 'Solo quien creó la ronda puede descartarla.', noExiste: false })
+    descartarRondaLibre.mockResolvedValueOnce({ error: 'Solo quien creó la ronda puede descartarla.', noExiste: false, cerrada: false })
     const { result: r2 } = montar()
     await act(async () => { await r2.current.fin.discardRound() })
     expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ type: 'error', message: 'Solo quien creó la ronda puede descartarla.' }))
@@ -487,7 +717,7 @@ describe('useFinalizeGrupo', () => {
 
   // PR #759: el servidor borró la ronda pero la respuesta se perdió; el reintento recibe P0001.
   it('descartar con la ronda ya borrada (noExiste): limpia y va al dashboard como un descarte exitoso', async () => {
-    descartarRondaLibre.mockResolvedValueOnce({ error: 'Esta ronda ya no existe.', noExiste: true })
+    descartarRondaLibre.mockResolvedValueOnce({ error: 'Esta ronda ya no existe.', noExiste: true, cerrada: false })
     const { result } = montar()
     await act(async () => { await result.current.fin.discardRound() })
     expect(limpiarCopiaLocalDeRonda).toHaveBeenCalledWith('ABC')
@@ -495,8 +725,29 @@ describe('useFinalizeGrupo', () => {
     expect(addToast).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'error' }))
   })
 
+  // 24-nov: el servidor dijo que la ronda ya no se descarta (cerrada, o con una tarjeta en un historial).
+  it('descartar rechazado por cerrada: toast, no sale y no se vuelve a ofrecer ni a llamar al servidor', async () => {
+    descartarRondaLibre.mockResolvedValueOnce({ error: 'Ya hay una tarjeta de esta ronda en un historial: no se puede descartar.', noExiste: false, cerrada: true })
+    const { result } = montar()
+    expect(result.current.fin.descarteCerrado).toBe(false)
+    await act(async () => { await result.current.fin.discardRound() })
+    expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ type: 'error', message: 'Ya hay una tarjeta de esta ronda en un historial: no se puede descartar.' }))
+    expect(result.current.fin.descarteCerrado).toBe(true)
+    expect(limpiarCopiaLocalDeRonda).not.toHaveBeenCalled()
+    expect(push).not.toHaveBeenCalled()
+    await act(async () => { await result.current.fin.discardRound() })
+    expect(descartarRondaLibre).toHaveBeenCalledTimes(1)
+  })
+
+  it('descartar sin red no cierra el descarte: se puede reintentar', async () => {
+    descartarRondaLibre.mockResolvedValueOnce({ error: 'No se pudo descartar la ronda. Intenta de nuevo.', noExiste: false, cerrada: false })
+    const { result } = montar()
+    await act(async () => { await result.current.fin.discardRound() })
+    expect(result.current.fin.descarteCerrado).toBe(false)
+  })
+
   it('inverso: descartar sin red no limpia ni sale', async () => {
-    descartarRondaLibre.mockResolvedValueOnce({ error: 'No se pudo descartar la ronda. Intenta de nuevo.', noExiste: false })
+    descartarRondaLibre.mockResolvedValueOnce({ error: 'No se pudo descartar la ronda. Intenta de nuevo.', noExiste: false, cerrada: false })
     const { result } = montar()
     await act(async () => { await result.current.fin.discardRound() })
     expect(limpiarCopiaLocalDeRonda).not.toHaveBeenCalled()
@@ -546,5 +797,135 @@ describe('useFinalizeGrupo', () => {
       expect(guardarTarjetaEnHistorial).not.toHaveBeenCalled()
       expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Hay puntos especiales sin enviar', type: 'error' }))
     })
+  })
+})
+
+// P0 24-nov (E2E scramble): «Descartar ronda» seguía activo mientras decía «Finalizando…» y borraba la ronda; el cierre
+// caía en RONDA_NOT_FOUND y el marcador en «Ronda no encontrada». Finalizar y descartar se excluyen, también en el mismo tick.
+describe('useFinalizeGrupo — finalizar y descartar se excluyen', () => {
+  it('descartar mientras se finaliza (cierre lento) no borra la ronda y el cierre termina', async () => {
+    let cerrar: (v: { finalizada: boolean; error: unknown }) => void = () => {}
+    finalizarRondaLibre.mockImplementationOnce(() => new Promise(r => { cerrar = r }))
+    const { result } = montar()
+    await act(async () => { await result.current.fin.finalizeRound() })
+    let cierre: Promise<void> = Promise.resolve()
+    await act(async () => { cierre = result.current.fin.finalizeRound() })
+    expect(result.current.fin.finalizing).toBe(true)
+    expect(finalizarRondaLibre).toHaveBeenCalledTimes(1)
+    act(() => { result.current.fin.setShowDiscardConfirm(true) })
+    await act(async () => { await result.current.fin.discardRound() })
+    expect(descartarRondaLibre).not.toHaveBeenCalled()
+    expect(result.current.fin.discarding).toBe(false)
+    await act(async () => { cerrar({ finalizada: true, error: null }); await cierre })
+    expect(push).toHaveBeenCalledWith('/ronda-libre/ABC?finished=true')
+    expect(push).not.toHaveBeenCalledWith('/dashboard?discarded=1')
+  })
+
+  it('finalizar en el mismo tick que se confirma el cierre: descartar no corre', async () => {
+    const { result } = montar()
+    await act(async () => { await result.current.fin.finalizeRound() })
+    await act(async () => {
+      const a = result.current.fin.finalizeRound()
+      const b = result.current.fin.discardRound()
+      await Promise.all([a, b])
+    })
+    expect(descartarRondaLibre).not.toHaveBeenCalled()
+    expect(finalizarRondaLibre).toHaveBeenCalledTimes(1)
+  })
+
+  it('finalizar mientras se descarta no lee, no envía ni cierra (ni abre la hoja)', async () => {
+    let descartar: (v: { error: string | null; noExiste: boolean; cerrada: boolean }) => void = () => {}
+    descartarRondaLibre.mockImplementationOnce(() => new Promise(r => { descartar = r }))
+    const { result } = montar()
+    let descarte: Promise<void> = Promise.resolve()
+    await act(async () => { descarte = result.current.fin.discardRound() })
+    expect(result.current.fin.discarding).toBe(true)
+    await act(async () => { await result.current.fin.finalizeRound() })
+    expect(result.current.fin.confirmFinalize).toBe(false)
+    await act(async () => { descartar({ error: null, noExiste: false, cerrada: false }); await descarte })
+    expect(fetchEstadoRondaLibre).not.toHaveBeenCalled()
+    expect(enviarPendientes).not.toHaveBeenCalled()
+    expect(finalizarRondaLibre).not.toHaveBeenCalled()
+  })
+
+  it('descartar y confirmar el cierre en el mismo tick: el cierre no corre', async () => {
+    const { result } = montar()
+    await act(async () => { await result.current.fin.finalizeRound() })
+    await act(async () => {
+      const b = result.current.fin.discardRound()
+      const a = result.current.fin.finalizeRound()
+      await Promise.all([a, b])
+    })
+    expect(descartarRondaLibre).toHaveBeenCalledTimes(1)
+    expect(fetchEstadoRondaLibre).not.toHaveBeenCalled()
+    expect(finalizarRondaLibre).not.toHaveBeenCalled()
+  })
+
+  it('descartar que falla libera: después se puede finalizar', async () => {
+    descartarRondaLibre.mockResolvedValueOnce({ error: 'No se pudo descartar la ronda. Intenta de nuevo.', noExiste: false, cerrada: false })
+    const { result } = montar()
+    await act(async () => { await result.current.fin.discardRound() })
+    await act(async () => { await result.current.fin.finalizeRound() })
+    await act(async () => { await result.current.fin.finalizeRound() })
+    expect(finalizarRondaLibre).toHaveBeenCalledTimes(1)
+  })
+
+  it('descarte sin respuesta del servidor: vence el plazo, se suelta y Finalizar abre la hoja', async () => {
+    const real = await vi.importActual<typeof import('@/lib/data/ronda-libre-cierre')>('@/lib/data/ronda-libre-cierre')
+    descartarRondaLibre.mockImplementationOnce(((_sb: unknown, codigo: string) =>
+      real.descartarRondaLibre({ rpc: () => new Promise(() => {}) } as never, codigo)) as never)
+    vi.useFakeTimers()
+    try {
+      const { result } = montar()
+      await act(async () => { void result.current.fin.discardRound() })
+      expect(result.current.fin.discarding).toBe(true)
+      await act(async () => { await vi.advanceTimersByTimeAsync(PLAZO_GUARDADO_MS) })
+      expect(result.current.fin.discarding).toBe(false)
+      expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ type: 'error', message: 'No se pudo descartar la ronda. Intenta de nuevo.' }))
+      await act(async () => { await result.current.fin.finalizeRound() })
+      expect(result.current.fin.confirmFinalize).toBe(true)
+    } finally { vi.useRealTimers() }
+  })
+
+  it('un cierre que no salió (sin servidor) libera: después se puede descartar', async () => {
+    fetchEstadoRondaLibre.mockResolvedValueOnce(null)
+    const { result } = montar()
+    await act(async () => { await result.current.fin.finalizeRound() })
+    await act(async () => { await result.current.fin.finalizeRound() })
+    expect(result.current.fin.finalizing).toBe(false)
+    await act(async () => { await result.current.fin.discardRound() })
+    expect(descartarRondaLibre).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('useFinalizeGrupo — hándicap de equipo de club (neto)', () => {
+  const ronda = { ...rondaBase, formato_juego: 'scramble', modo_juego: 'neto' }
+  const teamScores = { '10': 4, '11': 3, '12': 4, '13': 4, '14': 3, '15': 4, '16': 4, '17': 5, '18': 4 }
+  const equipos = [{ id: 'e1', nombre: 'Los Tigres', handicap_equipo: null, scores: teamScores, jugadorIds: ['p1'], jugadorNombres: ['Ana'], handicap_origen: 'club' }]
+
+  it('falta: el primer toque lo pide y no abre la hoja de finalizar ni toca el servidor', async () => {
+    const pedirSiFalta = vi.fn(() => true)
+    const { result } = montar({ ronda, teamEquipos: equipos, handicap: { pedirSiFalta } })
+    await act(async () => { await result.current.fin.finalizeRound() })
+    expect(pedirSiFalta).toHaveBeenCalledWith(equipos)
+    expect(result.current.fin.confirmFinalize).toBe(false)
+    expect(fetchEstadoRondaLibre).not.toHaveBeenCalled()
+  })
+
+  it('el servidor rechaza con falta_handicap_equipo: NO va a «terminada»; lo pide o avisa y se puede reintentar', async () => {
+    finalizarRondaLibre.mockResolvedValue({ finalizada: false, error: { code: 'P0003', details: 'falta_handicap_equipo', message: 'RONDA_FORBIDDEN' } })
+    // La lista local está atrasada (no ve que falta): el pre-chequeo deja pasar y avisa al rebotar.
+    const pedirSiFalta = vi.fn(() => false)
+    const recargar = vi.fn(async () => {})
+    const { result } = montar({ ronda, teamEquipos: equipos.map(e => ({ ...e, handicap_equipo: 8 })), handicap: { pedirSiFalta }, recargar })
+    await act(async () => { await result.current.fin.finalizeRound() })
+    await act(async () => { await result.current.fin.finalizeRound() })
+    expect(finalizarRondaLibre).toHaveBeenCalledTimes(1)
+    expect(push).not.toHaveBeenCalled()
+    expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Falta el hándicap de un equipo', type: 'error' }))
+    expect(pedirSiFalta).toHaveBeenCalledTimes(2)
+    // Lo local estaba atrasado: se relee la ronda para que aparezca «Poner hándicap» en el equipo que falta (Fable P2-3).
+    expect(recargar).toHaveBeenCalledTimes(1)
+    expect(result.current.fin.finalizing).toBe(false)
   })
 })

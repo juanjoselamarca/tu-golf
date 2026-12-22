@@ -12,6 +12,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { costoDe, contexto, familia, precioConocido } from './precios-modelos.mjs'
 
 const argv = process.argv.slice(2)
 const arg = (k, d) => { const i = argv.indexOf(`--${k}`); return i >= 0 && argv[i + 1] ? argv[i + 1] : d }
@@ -19,14 +20,6 @@ const DESDE = new Date(`${arg('desde', new Date(Date.now() - 7 * 864e5).toISOStr
 const HASTA = new Date(`${arg('hasta', new Date(Date.now() + 864e5).toISOString().slice(0, 10))}T00:00:00Z`)
 const ROOT = path.join(os.homedir(), '.claude', 'projects')
 
-// USD por millón de tokens (input, output). Escritura de cache 1,25× input; relectura 0,1×.
-const PRECIO = { fable: [10, 50], opus: [4, 20], sonnet: [2, 10], haiku: [1, 5] }
-const familia = m => (/fable/i.test(m) ? 'fable' : /opus/i.test(m) ? 'opus' : /sonnet/i.test(m) ? 'sonnet' : /haiku/i.test(m) ? 'haiku' : null)
-const costo = (fm, u) => {
-  const [pi, po] = PRECIO[fm]
-  return ((u.input_tokens ?? 0) * pi + (u.cache_creation_input_tokens ?? 0) * pi * 1.25 + (u.cache_read_input_tokens ?? 0) * pi * 0.1 + (u.output_tokens ?? 0) * po) / 1e6
-}
-const contexto = u => (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0)
 const mediana = xs => { if (!xs.length) return 0; const s = [...xs].sort((a, b) => a - b); return s[Math.floor(s.length / 2)] }
 
 function archivos(dir, out = []) {
@@ -38,13 +31,15 @@ function archivos(dir, out = []) {
   return out
 }
 
+let otros = 0 // gasto de otros proyectos de este computador: usa el mismo cupo, pero no lo gobiernan estas reglas
 const porDia = {}, porOrigen = {}, agentes = []
-const vistos = new Set()
+const vistos = new Set(), sinPrecio = new Set()
 if (!fs.existsSync(ROOT)) { console.error(`No existe ${ROOT}: no hay transcripts de Claude Code en esta máquina.`); process.exit(1) }
 for (const f of archivos(ROOT)) {
   const proyecto = path.relative(ROOT, f).split(path.sep)[0]
   const esSub = f.includes(`${path.sep}subagents${path.sep}`)
-  const origen = /ceo/i.test(proyecto) ? 'nocturno' : /observer|claude-mem/i.test(proyecto) ? 'claude-mem' : esSub ? 'subagente' : 'hilo principal'
+  const propio = /tu-golf|ceo-worktrees|rrss|observer|claude-mem/i.test(proyecto)
+  const origen = !propio ? 'otros proyectos' : /ceo/i.test(proyecto) ? 'nocturno' : /observer|claude-mem/i.test(proyecto) ? 'claude-mem' : esSub ? 'subagente' : 'hilo principal'
   const ag = { f, usd: 0, turnos: 0, arranque: null, fm: null, cierres: 0, texto: '', tools: 0 }
   for (const l of fs.readFileSync(f, 'utf8').split('\n')) {
     if (!l) continue
@@ -58,8 +53,10 @@ for (const f of archivos(ROOT)) {
     const clave = `${m.id}:${o.requestId ?? ''}`
     if (!vistos.has(clave)) {
       vistos.add(clave)
-      const usd = costo(fm, m.usage)
+      if (!precioConocido(m.model)) sinPrecio.add(m.model)
+      const usd = costoDe(m.model, m.usage)
       const dia = ts.toISOString().slice(0, 10)
+      if (!propio) { otros += usd; porOrigen[`${origen} · ${fm}`] = (porOrigen[`${origen} · ${fm}`] ?? 0) + usd; continue }
       porDia[dia] ??= {}; porDia[dia][fm] = (porDia[dia][fm] ?? 0) + usd
       porOrigen[`${origen} · ${fm}`] = (porOrigen[`${origen} · ${fm}`] ?? 0) + usd
       if (esSub) {
@@ -100,6 +97,8 @@ for (const d of dias) {
   const r = porDia[d], t = totalDe(d)
   console.log(`${d} ${f0(t)} ${f0(r.fable ?? 0)} ${f0(r.opus ?? 0)} ${f0(r.sonnet ?? 0)} ${f0(r.haiku ?? 0)}   ${(((r.fable ?? 0) / t) * 100).toFixed(0)}%`)
 }
+if (sinPrecio.size) console.log(`\n⚠ Modelos sin precio revisado (se cobró el genérico): ${[...sinPrecio].join(', ')} → scripts/precios-modelos.mjs`)
+console.log(`\nOtros proyectos (mismo cupo, fuera de las metas): USD ${otros.toFixed(0)}`)
 console.log('\nPor origen:')
 for (const [k, v] of Object.entries(porOrigen).sort((a, b) => b[1] - a[1])) console.log(`${f0(v)}  ${k}`)
 
@@ -117,7 +116,7 @@ console.log(`\nSubagentes Fable: ${fables.length} · revisiones con veredicto: $
 console.log(`  costo mediano: USD ${mediana(fables.map(a => a.usd)).toFixed(1)} · turnos medianos: ${mediana(fables.map(a => a.turnos))} · arranque mediano: ${Math.round(mediana(fables.map(a => a.arranque)) / 1000)}k tokens`)
 console.log(`  revisiones con CAMBIOS: ${conCambios.length}/${revisiones.length} · referencias archivo:línea por revisión (mediana): ${mediana(hallazgos)} · agentes reanudados: ${reanudados}`)
 
-// Criterios de la v2 (costo). La calidad se compara contra la línea base (25-sep → 1-oct):
+// Criterios de la v2 (costo). La calidad se compara contra la línea base escrita en docs/claude/modelos.md:
 // revisiones con CAMBIOS y hallazgos por revisión NO deben caer; ningún P0 escapado de un PR revisado.
 const ok = (c, txt) => console.log(`${c ? '  ✔' : '  ✘'} ${txt}`)
 console.log('\nCriterios v2 (costo):')
@@ -127,5 +126,5 @@ ok(total / nDias <= 145, `Total ≤ USD 145/día (hoy ${(total / nDias).toFixed(
 ok(mediana(revisiones.map(a => a.usd)) <= 4, `Revisión Fable mediana ≤ USD 4 (hoy ${mediana(revisiones.map(a => a.usd)).toFixed(1)})`)
 ok(mediana(revisiones.map(a => a.turnos)) <= 20, `Revisión Fable ≤ 20 turnos (hoy ${mediana(revisiones.map(a => a.turnos))})`)
 ok(reanudados === 0, `0 revisores reanudados (hoy ${reanudados})`)
-console.log('\nCalidad (comparar con la línea base: node scripts/uso-modelos.mjs --desde 2026-09-25 --hasta 2026-10-02):')
+console.log('\nCalidad (comparar con la «Línea base vigente» de docs/claude/modelos.md):')
 console.log('  revisiones con CAMBIOS y hallazgos por revisión no deben caer; 0 P0 escapados de PR revisado.')

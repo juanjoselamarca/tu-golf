@@ -280,7 +280,7 @@ RESET ROLE;
 DO $$ BEGIN
   -- Una sola sesión no puede probar la espera: se fija la forma. Golpes: la ronda (FOR SHARE) antes que el jugador
   -- (FOR UPDATE), el orden del cierre y de los borrados (si no, deadlock con descartar_ronda_libre).
-  IF pg_get_functiondef('public.upsert_ronda_libre_scores(uuid, text, jsonb, bigint, uuid)'::regprocedure)
+  IF pg_get_functiondef('public.upsert_ronda_libre_scores(uuid, text, jsonb, bigint, uuid, integer)'::regprocedure)
        !~ 'FROM public\.rondas_libres rl\s+WHERE rl\.codigo = p_codigo\s+FOR SHARE;.*FROM public\.ronda_libre_jugadores rlj.*FOR UPDATE;'
      OR pg_get_functiondef('public.timba_ronda_para_escribir(text, uuid)'::regprocedure) !~ 'FOR SHARE OF rl;' THEN
     RAISE EXCEPTION 'FALLA: una escritura de la ronda no bloquea la ronda (FOR SHARE) antes que el jugador';

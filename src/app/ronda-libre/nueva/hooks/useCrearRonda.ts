@@ -7,12 +7,15 @@ import { captureError } from '@/lib/error-tracking'
 import { useToast } from '@/hooks/useToast'
 import { isTeamFormat } from '@/golf/formats'
 import type { FormatoJuego, ModoJuego } from '@/golf/core/rules'
-import { validarNuevaRonda, type ProblemaDeLaRonda } from '@/golf/ronda-libre/validar-nueva-ronda'
+import { validarNuevaRonda, type EquipoDeClubAValidar, type ProblemaDeLaRonda } from '@/golf/ronda-libre/validar-nueva-ronda'
+import type { QuienAnota } from '@/golf/ronda-libre/equipos-de-club'
 import { FORMATO_PERSONALIZADO, type ConfigJuego } from '@/golf/formats/personalizado'
+import { FORMATO_SKINS } from '@/golf/formats/skins/clave'
+import type { ConfigSkins } from '@/golf/formats/skins'
 import { MENSAJE_NETO_PRO, MENSAJE_PLAN_NO_VERIFICADO } from '@/golf/billing/modo-por-plan'
 import type { FormaDeLaRonda } from '@/golf/ronda-libre/forma-de-la-ronda'
 import { nombreVisibleDeEquipo } from '@/golf/ronda-libre/nombre-de-equipo'
-import { ID_DEL_CREADOR, type EquipoDeLaRonda, type RivalDelCreador } from './useFormularioDeRonda'
+import { ID_DEL_CREADOR, teeDelRival, type EquipoDeLaRonda, type RivalDelCreador } from './useFormularioDeRonda'
 import { loginUrl } from '@/lib/auth/login-url'
 
 /**
@@ -29,7 +32,8 @@ export interface JugadorDeLaRonda {
   id: string
   nombre: string
   indice: number | null
-  tees: string
+  /** null = un rival que no puede heredar el tee de la ronda y todavía no eligió el suyo (`teeDelRival`). */
+  tees: string | null
   esCreador: boolean
   esInvitado: boolean
   telefono: string
@@ -64,7 +68,7 @@ export function jugadoresDeLaRonda(args: {
         id: r.id,
         nombre: r.nombre.trim(),
         indice: r.handicap,
-        tees: r.tees ?? teeGlobal,
+        tees: teeDelRival(r, teeGlobal),
         esCreador: false,
         esInvitado: r.tipo === 'invitado',
         telefono: r.telefono,
@@ -123,7 +127,7 @@ export function jugadoresParaLaApi(jugadores: JugadorDeLaRonda[], userId: string
   }))
 }
 
-interface Args {
+export interface Args {
   userId: string | null
   courseId: string | null
   cancha: string
@@ -142,6 +146,19 @@ interface Args {
    * `problemaParaCrearLaTimba`, la misma función que corre la API. `formato` sigue siendo el individual de base.
    */
   timba?: { reglasJuego: ConfigJuego; problema: ProblemaDeLaRonda | null } | null
+  /** Skins elegido: la ronda viaja como `skins` con su `reglas_juego` (lo arma `useSkinsDeLaRonda`). Excluyente con `timba`. */
+  skins?: { reglasJuego: ConfigSkins; problema: ProblemaDeLaRonda | null } | null
+  /**
+   * Scramble rápido («Solo equipos»): los equipos como viajan (`equiposDeClubParaEnviar`). Presente, la ronda
+   * va con `equipos_de_club` y sin `equipos`; `jugadores` es solo el creador (lo arma la página).
+   */
+  equiposDeClub?: EquipoDeClubAValidar[] | null
+  /** Con equipos de club: quién anota (`useEquiposDeClub.quienAnotaParaEnviar`; `null` con 1 equipo o sin elegir). */
+  quienAnotaEquiposDeClub?: QuienAnota | null
+  /** Con equipos de club: «¿Anotar drives?» Sí (`useEquiposDeClub.anotarDrivesParaEnviar`). */
+  anotarDrivesEquiposDeClub?: boolean
+  /** Con drives: el mínimo por jugador elegido (0 = sin mínimo; `useEquiposDeClub.drivesMinimoParaEnviar`). */
+  drivesMinimoEquiposDeClub?: number
 }
 
 export interface RondaCreada {
@@ -152,9 +169,45 @@ export interface RondaCreada {
  * El formato que viaja a la API, y con el MISMO se valida acá: la API corre `validarNuevaRonda` con
  * `personalizado` en una Timba (el `formato` del formulario es el individual de base).
  */
-export function formatoQueViaja(formatoDelFormulario: FormatoJuego, conTimba: boolean): FormatoJuego {
-  // El tipo de la app aún no incluye `personalizado` (la API lo acepta aparte con `esFormatoPersonalizado`).
-  return conTimba ? (FORMATO_PERSONALIZADO as unknown as FormatoJuego) : formatoDelFormulario
+export function formatoQueViaja(formatoDelFormulario: FormatoJuego, conTimba: boolean, conSkins = false): FormatoJuego {
+  // El tipo de la app aún no incluye `personalizado` ni `skins` (la API los acepta aparte).
+  if (conTimba) return FORMATO_PERSONALIZADO as unknown as FormatoJuego
+  if (conSkins) return FORMATO_SKINS as unknown as FormatoJuego
+  return formatoDelFormulario
+}
+
+/**
+ * El body de `POST /api/ronda-libre/create`. Con equipos de club viaja `equipos_de_club` y NO `equipos` (la
+ * API los rechaza juntos); `admin_mode` lo decide el servidor en ese caso (`adminModeDeEquiposDeClub`).
+ * `equipos` son los MISMOS que se validaron (`equiposConIndices`), no una segunda resolución.
+ */
+export function cuerpoParaCrearRonda(args: Args, equipos: ReturnType<typeof equiposConIndices>) {
+  const formatoAEnviar = formatoQueViaja(args.formato, !!args.timba, !!args.skins)
+  const club = args.equiposDeClub ?? null
+  return {
+    course_id: args.courseId || null,
+    course_name: args.cancha,
+    tees: args.teeGlobal,
+    holes: args.forma.holes,
+    fecha: args.fecha,
+    hoyo_inicio: args.forma.hoyoInicio,
+    formato_juego: formatoAEnviar,
+    modo_juego: args.modo,
+    admin_mode: args.llevaElScoreDelGrupo,
+    recorridos: args.recorridos.length > 0 ? args.recorridos : undefined,
+    jugadores: jugadoresParaLaApi(args.jugadores, args.userId),
+    equipos: isTeamFormat(formatoAEnviar) && !club ? equipos : undefined,
+    equipos_de_club: club
+      ? {
+        equipos: club,
+        quien_anota: args.quienAnotaEquiposDeClub ?? null,
+        // Solo con drives: sin ellos el body es byte a byte el de antes.
+        ...(args.anotarDrivesEquiposDeClub ? { anotar_drives: true } : {}),
+        ...(args.anotarDrivesEquiposDeClub && args.drivesMinimoEquiposDeClub != null ? { drives_minimo: args.drivesMinimoEquiposDeClub } : {}),
+      }
+      : undefined,
+    reglas_juego: args.timba?.reglasJuego ?? args.skins?.reglasJuego,
+  }
 }
 
 export function useCrearRonda(args: Args) {
@@ -167,7 +220,8 @@ export function useCrearRonda(args: Args) {
   // resoluciones distintas podrían aprobar una repartición y mandar otra.
   const equipos = equiposConIndices(args.equipos, args.jugadores)
 
-  const formatoAEnviar = formatoQueViaja(args.formato, !!args.timba)
+  const formatoAEnviar = formatoQueViaja(args.formato, !!args.timba, !!args.skins)
+  const club = args.equiposDeClub ?? null
 
   // Sin el juego: el paso Jugadores lo usa, porque las parejas de la Timba se eligen después, en Confirmar.
   const problemaDeLaRonda = validarNuevaRonda({
@@ -179,10 +233,21 @@ export function useCrearRonda(args: Args) {
       indice: j.handicap,
       perfilId: j.perfil_sugerido_id,
     })),
-    equipos,
+    equipos: club ? [] : equipos,
     creadorId: args.userId,
+    ...(club
+      ? {
+        equiposDeClub: {
+          equipos: club,
+          holes: args.forma.holes,
+          quienAnota: args.quienAnotaEquiposDeClub ?? null,
+          anotarDrives: !!args.anotarDrivesEquiposDeClub,
+          drivesMinimo: args.anotarDrivesEquiposDeClub ? args.drivesMinimoEquiposDeClub : undefined,
+        },
+      }
+      : {}),
   })
-  const problema = problemaDeLaRonda ?? args.timba?.problema ?? null
+  const problema = problemaDeLaRonda ?? args.timba?.problema ?? args.skins?.problema ?? null
 
   const crear = async () => {
     if (creando) return
@@ -221,21 +286,7 @@ export function useCrearRonda(args: Args) {
       const res = await fetch('/api/ronda-libre/create', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          course_id: args.courseId || null,
-          course_name: args.cancha,
-          tees: args.teeGlobal,
-          holes: args.forma.holes,
-          fecha: args.fecha,
-          hoyo_inicio: args.forma.hoyoInicio,
-          formato_juego: formatoAEnviar,
-          modo_juego: args.modo,
-          admin_mode: args.llevaElScoreDelGrupo,
-          recorridos: args.recorridos.length > 0 ? args.recorridos : undefined,
-          jugadores: jugadoresParaLaApi(args.jugadores, args.userId),
-          equipos: isTeamFormat(formatoAEnviar) ? equipos : undefined,
-          reglas_juego: args.timba?.reglasJuego,
-        }),
+        body: JSON.stringify(cuerpoParaCrearRonda(args, equipos)),
       })
 
       const result = await res.json()

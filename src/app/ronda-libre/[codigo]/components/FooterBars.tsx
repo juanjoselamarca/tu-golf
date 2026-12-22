@@ -2,10 +2,10 @@
 // barra admin "volver a scorear", banner de registro. Verbatim del monolito.
 'use client'
 
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import Link from 'next/link'
 import { ClipboardList } from '@/components/icons'
-import { registerUrl } from '@/lib/auth/login-url'
+import { BOTTOM_ANCHOR_ATTR } from '@/hooks/useBottomAnchors'
 
 /** Banner informativo cuando un admin lleva el score del grupo. */
 export function AdminInfoBanner({ adminPlayerName }: { adminPlayerName: string }) {
@@ -55,14 +55,14 @@ export function PostRondaLinks({ isAnonymous, onRequireAuth }: { isAnonymous: bo
 
 /**
  * Pie fijo abajo de la pantalla para las barras de esta vista, que RESERVA su alto al final de la página: sin eso las
- * barras flotaban sobre lo último (el pie del sitio con Términos y Privacidad, "Copiar link") y no se podía ver.
+ * barras flotaban sobre lo último ("Copiar link") y no se podía ver.
  *
- * El alto se mide (cambia con el texto y el ancho) y se suma como `padding-bottom` del `body`, porque el pie del sitio
- * vive en el layout, fuera de esta página. No se usa `position: sticky`: `html, body { overflow-x: hidden }`
- * (globals.css) hace del body un contenedor de scroll y el sticky nunca se pega a la pantalla.
+ * El alto se mide (cambia con el texto y el ancho) y se reserva con un espacio al final de la página, menos el de la
+ * barra de navegación: esa ya ocupa su lugar después de la página, y este pie la cubre. Nunca como `padding` del
+ * `body`: dejaría una franja vacía sobre ella.
  */
 /**
- * Uno más que la barra de navegación de abajo (Navbar, z-index 100, archivo protegido): le gana sin depender del
+ * Por sobre la barra de navegación de abajo (Navbar, z-index 99, archivo protegido): le gana sin depender del
  * orden en el DOM, y "Volver a scorear" / "Continuar marcando" (solo con sesión, donde esa barra siempre está)
  * quedan tocables. Con 50 el nav los tapaba. Los modales (AuthModal, Z_OVERLAY 250) siguen por encima.
  */
@@ -83,102 +83,84 @@ export function PieFijo({ children }: { children: ReactNode }) {
     return () => ro.disconnect()
   }, [])
 
-  useEffect(() => {
-    if (alto <= 0) return
-    const antes = document.body.style.paddingBottom
-    document.body.style.paddingBottom = `${alto}px`
-    return () => { document.body.style.paddingBottom = antes }
-  }, [alto])
-
-  return <div ref={ref} style={{ position: 'fixed', bottom: 0, left: 0, right: 0, zIndex: Z_PIE_FIJO }}>{children}</div>
+  return (
+    <>
+      <div aria-hidden style={{ height: `max(0px, calc(${alto}px - var(--bottom-nav-height)))` }} />
+      <div ref={ref} {...{ [BOTTOM_ANCHOR_ATTR]: alto > 0 ? 'covers-nav' : undefined }} style={{ position: 'fixed', bottom: 0, left: 0, right: 0, zIndex: Z_PIE_FIJO }}>{children}</div>
+    </>
+  )
 }
 
-/** Barra "Volver a scorear" para el admin de la ronda en curso (va dentro de `PieFijo`). */
+const CONTENEDOR_DE_LA_BARRA: CSSProperties = {
+  background: 'var(--bg-surface)', borderTop: '1px solid var(--border)',
+  padding: '12px 20px', paddingBottom: 'calc(12px + env(safe-area-inset-bottom))',
+  display: 'flex', justifyContent: 'center',
+}
+const BOTON_DE_LA_BARRA: CSSProperties = {
+  background: 'var(--brand)', color: 'var(--brand-dark)', fontWeight: 700,
+  fontSize: '15px', padding: '14px 32px', borderRadius: '12px',
+  textDecoration: 'none', textAlign: 'center', width: '100%', maxWidth: '400px',
+  display: 'block', minHeight: '48px',
+}
+
+/** Barra con el botón para ir a anotar (va dentro de `PieFijo`). */
+function BarraParaAnotar({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <div style={CONTENEDOR_DE_LA_BARRA}>
+      <Link href={href} style={BOTON_DE_LA_BARRA}>{children}</Link>
+    </div>
+  )
+}
+
+/** Barra "Volver a scorear" para el admin de la ronda en curso. */
 export function AdminScoringBar({ codigo }: { codigo: string }) {
-  return (
-    <div style={{
-      background: 'var(--bg-surface)', borderTop: '1px solid var(--border)',
-      padding: '12px 20px', paddingBottom: 'calc(12px + env(safe-area-inset-bottom))',
-      display: 'flex', justifyContent: 'center',
-    }}>
-      <Link href={`/ronda-libre/${codigo}/score-grupo`} style={{
-        background: 'var(--brand)', color: 'var(--brand-dark)', fontWeight: 700,
-        fontSize: '15px', padding: '14px 32px', borderRadius: '12px',
-        textDecoration: 'none', textAlign: 'center', width: '100%', maxWidth: '400px',
-        display: 'block',
-      }}>
-        Volver a scorear
-      </Link>
-    </div>
-  )
+  return <BarraParaAnotar href={`/ronda-libre/${codigo}/score-grupo`}>Volver a scorear</BarraParaAnotar>
 }
 
-/** Barra "Continuar marcando" para jugadores (no-admin) en ronda individual en curso (va dentro de `PieFijo`). */
+/** Barra "Continuar marcando" para jugadores (no-admin) en ronda individual en curso. */
 export function PlayerScoringBar({ codigo }: { codigo: string }) {
-  return (
-    <div style={{
-      background: 'var(--bg-surface)', borderTop: '1px solid var(--border)',
-      padding: '12px 20px', paddingBottom: 'calc(12px + env(safe-area-inset-bottom))',
-      display: 'flex', justifyContent: 'center',
-    }}>
-      <Link href={`/ronda-libre/${codigo}/score`} style={{
-        background: 'var(--brand)', color: 'var(--brand-dark)', fontWeight: 700,
-        fontSize: '15px', padding: '14px 32px', borderRadius: '12px',
-        textDecoration: 'none', textAlign: 'center', width: '100%', maxWidth: '400px',
-        display: 'block',
-      }}>
-        Continuar marcando
-      </Link>
-    </div>
-  )
+  return <BarraParaAnotar href={`/ronda-libre/${codigo}/score`}>Continuar marcando</BarraParaAnotar>
 }
 
-/** Banner de registro para espectadores anónimos (tras 8s o scroll; va dentro de `PieFijo`). */
-export function RegistrationBanner({ codigo, onDismiss }: { codigo: string; onDismiss: () => void }) {
+/**
+ * Un celular por equipo: cualquiera que llegue a la ronda en vivo puede ir a anotar su equipo (el scorer de grupo le
+ * pide elegir uno, o lo lleva al que ya anota; sin sesión, al login y de vuelta).
+ */
+export function TeamScoringBar({ codigo }: { codigo: string }) {
+  return <BarraParaAnotar href={`/ronda-libre/${codigo}/score-grupo`}>Anotar mi equipo</BarraParaAnotar>
+}
+
+/**
+ * Un celular por equipo, con su equipo ya terminado y la ronda en curso: «Corregir mi tarjeta» reabre el equipo y entra
+ * al scorer (`useOfreceAnotarMiEquipo`). Mismo lugar y tamaño que «Anotar mi equipo».
+ */
+export function CorregirTarjetaBar({ onCorregir, corrigiendo, faltan, ayuda }: {
+  onCorregir: () => void
+  corrigiendo: boolean
+  /** «Falta que termine: «X»» (`textoFaltaQueTerminen`): la ronda se cierra sola cuando termina el último. */
+  faltan?: string | null
+  /** Solo al creador, debajo de `faltan`: cómo destrabar un equipo que no termina. */
+  ayuda?: string | null
+}) {
   return (
-    <div style={{
-      // Superficie del tema (antes blanco fijo: en oscuro el texto claro no se leía).
-      background: 'var(--bg-surface)',
-      backdropFilter: 'blur(12px)', WebkitBackdropFilter: 'blur(12px)',
-      borderTop: '1px solid var(--border)',
-      padding: '14px 16px',
-      paddingBottom: 'calc(14px + env(safe-area-inset-bottom))',
-      animation: 'slideUpBanner 0.4s ease-out',
-    }}>
-      <div style={{ maxWidth: '640px', margin: '0 auto', display: 'flex', alignItems: 'center', gap: '12px' }}>
-        <div style={{ flex: 1 }}>
-          <div style={{ fontSize: '14px', fontWeight: 700, color: 'var(--text)' }}>
-            Registra tu propio score
-          </div>
-          <div style={{ fontSize: '12px', color: 'var(--text-2)' }}>
-            Crea tu cuenta gratis y juega con Golfers+
-          </div>
-        </div>
-        <Link
-          href={registerUrl(`/ronda-libre/${codigo}`)}
-          style={{
-            background: 'var(--brand)', color: 'var(--brand-dark)', fontWeight: 700,
-            fontSize: '13px', padding: '10px 18px', borderRadius: '8px', minHeight: '44px',
-            display: 'inline-flex', alignItems: 'center',
-            textDecoration: 'none', whiteSpace: 'nowrap', flexShrink: 0,
-          }}
-        >
-          Unirme gratis
-        </Link>
-        <button
-          type="button"
-          aria-label="Cerrar"
-          onClick={onDismiss}
-          style={{
-            background: 'none', border: 'none', color: 'var(--text-2)',
-            fontSize: '20px', cursor: 'pointer', padding: '4px 8px',
-            flexShrink: 0, minHeight: '44px', minWidth: '44px',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-          }}
-        >
-          ×
-        </button>
+    <div style={{ ...CONTENEDOR_DE_LA_BARRA, flexDirection: 'column', alignItems: 'center', gap: '10px' }}>
+      {/* Región viva: cuando otro equipo termina, la línea cambia sola y se anuncia sin robar el foco. */}
+      <div role="status" aria-live="polite" style={{ width: '100%', maxWidth: '400px', textAlign: 'center' }}>
+        {faltan && (
+          <p style={{ margin: 0, fontSize: '15px', fontWeight: 600, lineHeight: 1.35, color: 'var(--text)', overflowWrap: 'anywhere' }}>
+            {faltan}
+          </p>
+        )}
+        {faltan && ayuda && (
+          <p style={{ margin: '2px 0 0', fontSize: '14px', lineHeight: 1.35, color: 'var(--text-2)' }}>{ayuda}</p>
+        )}
       </div>
+      <button
+        type="button" onClick={onCorregir} disabled={corrigiendo}
+        style={{ ...BOTON_DE_LA_BARRA, border: 'none', cursor: corrigiendo ? 'default' : 'pointer', opacity: corrigiendo ? 0.7 : 1 }}
+      >
+        {corrigiendo ? 'Abriendo tu tarjeta…' : 'Corregir mi tarjeta'}
+      </button>
     </div>
   )
 }

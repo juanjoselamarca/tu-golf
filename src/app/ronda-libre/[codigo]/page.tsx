@@ -18,6 +18,8 @@ import { captureError } from '@/lib/error-tracking'
 import { buildLeaderboard, mostrarCopiarLink, mostrarVerMisEstadisticas, rondaTieneDatos } from '@/lib/ronda/leaderboard'
 import { TEAM_FORMAT_KEYS, isSharedBallFormat } from '@/golf/formats'
 import { anotaLaRonda } from '@/golf/ronda-libre/permisos'
+import { unCelularPorEquipo } from '@/golf/ronda-libre/anotador-de-equipo'
+import { participantesDeLaRonda } from '@/golf/ronda-libre/equipos-de-club'
 import { buildMatchResult } from '@/lib/ronda/match'
 import { rankTeams } from '@/lib/ronda/team-ranking'
 import { buildLeaderboardShareData, buildShareText } from '@/lib/ronda/share'
@@ -27,9 +29,10 @@ import { HoyosEstimados } from '@/components/ronda/HoyosEstimados'
 // NotifBanner replaced by FollowRoundButton (Sep 2026)
 import { AuthModal } from '@/components/ronda/AuthModal'
 
+import { fechaDeLaRonda } from '@/lib/ronda/fecha-de-la-ronda'
 import { useRondaLibreLive, INTERVALO_EN_VIVO_S } from './hooks/useRondaLibreLive'
 import { AvisoSoloBruto } from '@/app/torneo/[slug]/components/AvisoSoloBruto'
-import { etiquetaDelFormato } from '@/lib/data/tournaments/vista-publica'
+import { etiquetaDeLaTarjeta } from '@/lib/data/tournaments/vista-publica'
 import { formatLabel, type FormatoJuego, type ModoJuego } from '@/golf/core/rules'
 import { useGWI } from './hooks/useGWI'
 import { formatoTieneGWI, hayGWIParaMostrar } from '@/golf/stats/gwi'
@@ -47,14 +50,22 @@ import { GwiPanel } from './components/GwiPanel'
 import { RecentTimeline } from './components/RecentTimeline'
 import { RefreshStatus } from '@/components/RefreshStatus'
 import { ShareLeaderboardButton } from './components/ShareLeaderboardButton'
-import { AdminInfoBanner, PostRondaLinks, AdminScoringBar, PlayerScoringBar, RegistrationBanner, PieFijo } from './components/FooterBars'
+import { AdminInfoBanner, PostRondaLinks, AdminScoringBar, PlayerScoringBar, TeamScoringBar, CorregirTarjetaBar, PieFijo } from './components/FooterBars'
 import { LiveStyles } from './components/LiveStyles'
 import { hoyosDeLaRonda } from '@/golf/core/hoyos-jugados'
 import { useGuardarEnMiHistorial } from './hooks/useGuardarEnMiHistorial'
 import { GuardarEnMiHistorial } from './components/GuardarEnMiHistorial'
 import { esRondaCerrada } from '@/golf/ronda-libre/estado-ronda'
 import { TimbaEnVivo } from './components/timba/TimbaEnVivo'
+import { SkinsEnVivo } from './components/skins/SkinsEnVivo'
+import { EditarSkins } from './components/skins/EditarSkins'
+import { puedeEditarElSkins } from './hooks/useEditarSkins'
 import { useTimbaDeLaRonda } from './hooks/useTimbaDeLaRonda'
+import { hoyosCerradosDeLaRonda } from '@/golf/ronda-libre/hoyos-cerrados-del-grupo'
+import { useOfreceAnotarMiEquipo } from './hooks/useOfreceAnotarMiEquipo'
+import { netoEnVivoDeLaTarjeta } from '@/golf/leaderboard/neto-en-vivo'
+import { conPuntosPropios, tablaStablefordDeLaRonda } from '@/golf/formats/tabla-stableford'
+import { AYUDA_CREADOR_FALTA_QUE_TERMINEN, textoFaltaQueTerminen } from '@/components/ronda/finalizar-copy'
 
 const SITE_URL = 'https://golfersplus.vercel.app'
 
@@ -74,10 +85,10 @@ function RondaLibrePageContent() {
   // Datos + live engine + GWI + identidad del espectador.
   const gwi = useGWI(codigo)
   const live = useRondaLibreLive(codigo, gwi.refetch)
-  const viewer = useViewer(codigo)
+  const viewer = useViewer()
 
   const {
-    ronda: rondaLive, parMap, siMap, courseHcpMap, courseHcpCompletoMap, hcpAMostrar, sinIndice, equipos,
+    ronda: rondaLive, parMap, siMap, courseHcpMap, courseHcpCompletoMap, hcpAMostrar, sinIndice, equipos, torneo,
     loading, notFound, fetchError, role,
     countdown, timeSinceUpdate, retry, vistaVisor, errorNeto,
   } = live
@@ -88,7 +99,7 @@ function RondaLibrePageContent() {
     ? { ...rondaLive, modo_juego: vistaVisor.modo, formato_juego: vistaVisor.formato }
     : rondaLive
   const {
-    isAnonymous, currentUserId, showBanner, dismissBanner,
+    isAnonymous, currentUserId,
     showAuthModal, authModalAction, requireAuth, closeAuthModal,
   } = viewer
 
@@ -101,7 +112,7 @@ function RondaLibrePageContent() {
 
   /* ── Derivados (null-safe para que los hooks de abajo siempre se llamen) ── */
   const isFinished = finishedParam || esRondaCerrada(ronda?.estado)
-  // Timba libre: el juego se pide una vez (GET /juego) para la pestaña Juego, el resultado y los retiros.
+  // Timba libre y Skins: el juego se pide una vez (GET /juego) para la pestaña Juego, el resultado y los retiros.
   const timba = useTimbaDeLaRonda(codigo, ronda, currentUserId)
   const guardarHistorial = useGuardarEnMiHistorial({
     // Sin el neto (anónimo o falla al traerlo) no se ofrece guardar: la tarjeta iría sin handicaps.
@@ -118,20 +129,17 @@ function RondaLibrePageContent() {
         parMap, siMap, courseHcpMap,
         modoJuego: ronda.modo_juego,
         formatoJuego: ronda.formato_juego,
+        tablaStableford: tablaStablefordDeLaRonda(ronda),
       })
     : []
 
   // ── Hooks que deben ejecutarse ANTES de los guards (React #310) ──
-  // Jugadores del aviso con la misma fuente que el push del servidor (en
-  // scramble/foursome el puntaje vive en ronda_equipos). Son arrays nuevos en
+  // Jugadores del aviso con la misma fuente que el push del servidor. Son arrays nuevos en
   // cada render: la clave estable evita que la notificación del espectador se
   // re-dispare si los puntajes no cambiaron.
   const totalHoles = ronda?.holes ?? 18
   const spectatorPlayersRaw: SpectatorPlayer[] = ronda
-    ? buildSpectatorPlayers({
-        formato: ronda.formato_juego, modo: ronda.modo_juego, totalHoles, hoyoInicio: ronda.hoyo_inicio,
-        leaderboard, equipos, parMap, siMap,
-      })
+    ? buildSpectatorPlayers({ formato: ronda.formato_juego, totalHoles, leaderboard })
     : []
   const spectatorKey = JSON.stringify(spectatorPlayersRaw)
   const spectatorPlayers: SpectatorPlayer[] = useMemo(
@@ -139,12 +147,32 @@ function RondaLibrePageContent() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- spectatorPlayersRaw se sigue vía spectatorKey
     [spectatorKey]
   )
+  // Formato real (no el de `vistaVisor`): el mismo que cuenta el push del servidor.
+  const hoyosCerrados = rondaLive
+    ? hoyosCerradosDeLaRonda({
+        formato: rondaLive.formato_juego, hoyoInicio: rondaLive.hoyo_inicio, holes: totalHoles,
+        jugadores: rondaLive.ronda_libre_jugadores, equipos, retiros: timba.retiros,
+      })
+    : 0
   useSpectatorNotification({
     codigo,
     courseName: ronda?.course_name ?? '',
     players: spectatorPlayers,
     totalHoles,
+    hoyosCerrados,
     isFinished: isFinished,
+    formato: ronda?.formato_juego ?? null,
+  })
+  // «Anotar mi equipo» o, con su equipo terminado, «Corregir mi tarjeta» (un celular por equipo): con sesión, sin anotar
+  // la ronda entera, en curso.
+  const miEquipo = useOfreceAnotarMiEquipo({
+    rondaId: ronda?.id ?? null,
+    ronda,
+    codigo,
+    userId: currentUserId,
+    activo: !!ronda && !esRondaCerrada(ronda.estado) && !isAnonymous && !!currentUserId
+      && !anotaLaRonda(ronda, currentUserId) && unCelularPorEquipo(ronda, equipos),
+    equipos,
   })
 
   /* ── Guards ── */
@@ -153,9 +181,7 @@ function RondaLibrePageContent() {
   if (notFound || !ronda) return <NotFoundView codigo={codigo} />
 
   /* ── Derivados (ronda garantizado no-null) ── */
-  const fechaDisplay = ronda.fecha
-    ? new Date(ronda.fecha + 'T12:00:00').toLocaleDateString('es-CL', { day: 'numeric', month: 'short', year: 'numeric' })
-    : ''
+  const fechaDisplay = fechaDeLaRonda(ronda.fecha)
   const isEnCurso = !esRondaCerrada(ronda.estado)
   const hasCourse = Object.keys(parMap).length > 0
   const isNetoMode = ronda.modo_juego === 'neto'
@@ -164,10 +190,16 @@ function RondaLibrePageContent() {
 
   const isAdmin = anotaLaRonda(ronda, currentUserId)
   const isAdminRound = !!ronda.admin_mode
+  // Un celular por equipo: con sesión, puede ir a anotar su equipo quien ya anota uno o si queda alguno libre (el
+  // scorer le pide elegirlo y confirmar).
+  const celularPorEquipo = unCelularPorEquipo(ronda, equipos)
   const adminPlayerName = isAdminRound
     ? ronda.ronda_libre_jugadores.find(j => j.user_id === ronda.admin_user_id)?.nombre ?? 'El admin'
     : null
   const isTeamFormat = TEAM_FORMAT_KEYS.includes(ronda.formato_juego)
+  // Tarjeta de una copa de 9 en juego: tabla, cuadro ganador e imagen dicen el neto en vivo de la tabla del torneo.
+  // El modo es el que ve este visor: sin el neto (`vistaVisor.soloBruto`) la vista va en bruto y no aplica.
+  const netoEnVivoConHcpCompleto = netoEnVivoDeLaTarjeta(torneo, ronda.modo_juego)
   // Ranking de equipos (fix 128): el cuadro ganador de modalidades por equipos
   // muestra el equipo ganador, no el jugador top del leaderboard individual.
   const teamRanking = isTeamFormat
@@ -179,6 +211,7 @@ function RondaLibrePageContent() {
         hoyoInicio: ronda.hoyo_inicio,
         formato: ronda.formato_juego,
         modo: ronda.modo_juego,
+        netoEnVivoConHcpCompleto,
       })
     : []
   // Fuente única "¿hay puntajes para mostrar?" — cubre scores individuales
@@ -211,6 +244,7 @@ function RondaLibrePageContent() {
     try {
       await compartirLeaderboard(buildLeaderboardShareData({
         ronda, leaderboard, equipos, parMap, siMap, courseHcpMap, fechaDisplay, codigo, isFinished: finished,
+        netoEnVivoConHcpCompleto,
       }))
     } catch (err) {
       captureError(err, { context: 'ronda-libre.compartirLeaderboard', meta: { codigo, formato: ronda.formato_juego } })
@@ -219,6 +253,36 @@ function RondaLibrePageContent() {
 
   // El mismo predicado que corta el polling y habilita guardar (`useTimbaDeLaRonda`, `useGuardarEnMiHistorial`).
   const timbaFinalizada = esRondaCerrada(ronda.estado)
+  // Timba o Skins: su resultado es propio (`esJuegoConPlata`); ningún ranking, ganador ni momento de golpes va.
+  const juegoPropio = timba.esTimba || timba.esSkins
+  const vistaSkins = timba.juegoSkins.estado === 'ok' ? timba.juegoSkins.vista : null
+  const skinsEnVivo = timba.esSkins && (
+    <SkinsEnVivo
+      juego={timba.juegoSkins}
+      onReintentar={timba.recargar}
+      jugadores={ronda.ronda_libre_jugadores}
+      hoyoInicio={ronda.hoyo_inicio}
+      holes={ronda.holes}
+      finalizada={timbaFinalizada}
+      cancha={ronda.course_name}
+      url={shareUrl}
+      compartirPrincipal={shareVariant === 'commit'}
+      editar={vistaSkins && ronda.creador_id && (
+        <EditarSkins
+          visible={puedeEditarElSkins({ userId: currentUserId, creadorId: ronda.creador_id, vista: vistaSkins, jugadores: ronda.ronda_libre_jugadores })}
+          codigo={codigo}
+          creadorId={ronda.creador_id}
+          jugadores={ronda.ronda_libre_jugadores}
+          orden={vistaSkins.jugadorIds}
+          courseId={ronda.course_id}
+          recorridos={ronda.recorridos}
+          teeGlobal={ronda.tees}
+          pozoPorJugador={vistaSkins.pozoPorJugador ?? 0}
+          onGuardado={() => { retry(); timba.recargar() }}
+        />
+      )}
+    />
+  )
   const timbaEnVivo = timba.esTimba && (
     <TimbaEnVivo
       juego={timba.juego}
@@ -234,7 +298,7 @@ function RondaLibrePageContent() {
   )
 
   return (
-    <div style={{ background: 'var(--bg)', minHeight: '100vh', fontFamily: 'DM Sans, sans-serif' }}>
+    <div style={{ background: 'var(--bg)', flex: '1 0 auto', fontFamily: 'DM Sans, sans-serif' }}>
       <RondaHeader
         isFinished={isFinished}
         isEnCurso={isEnCurso}
@@ -243,11 +307,11 @@ function RondaLibrePageContent() {
         holes={ronda.holes}
         timeSinceUpdate={timeSinceUpdate}
         // Decisión 5 (#509): en la vista bruta, "<Formato real> · Clasificación bruta";
-        // nunca "Stroke Play Neto" encima de una tabla gross. Fuente única del label.
-        formatoDisplay={vistaVisor
-          ? etiquetaDelFormato(vistaVisor, (rondaLive ?? ronda).formato_juego as FormatoJuego, (rondaLive ?? ronda).modo_juego as ModoJuego)
-          : formatLabel((rondaLive ?? ronda).formato_juego, (rondaLive ?? ronda).modo_juego)}
-        jugadoresCount={ronda.ronda_libre_jugadores.length}
+        // nunca "Stroke Play Neto" encima de una tabla gross, ni "bruta" sobre un neto (copa sin sesión, #1037).
+        formatoDisplay={conPuntosPropios(vistaVisor
+          ? etiquetaDeLaTarjeta(vistaVisor, (rondaLive ?? ronda).formato_juego as FormatoJuego, (rondaLive ?? ronda).modo_juego as ModoJuego)
+          : formatLabel((rondaLive ?? ronda).formato_juego, (rondaLive ?? ronda).modo_juego), rondaLive ?? ronda)}
+        participantes={participantesDeLaRonda(ronda.ronda_libre_jugadores.map(j => j.id), equipos)}
       />
 
       <div style={{ maxWidth: '640px', margin: '0 auto', padding: '20px 16px' }}>
@@ -257,6 +321,7 @@ function RondaLibrePageContent() {
         )}
 
         {timba.esTimba && timbaFinalizada && timbaEnVivo}
+        {timba.esSkins && timbaFinalizada && skinsEnVivo}
 
         {isFinished && ronda.formato_juego === 'match_play' && ronda.ronda_libre_jugadores.length === 2 && mr && (
           <MatchPlayWinner ronda={ronda} mr={mr} onShare={handleShare} shareVariant={shareVariant} />
@@ -265,7 +330,8 @@ function RondaLibrePageContent() {
         {/* RoundHighlights — solo para el jugador autenticado */}
         {/* Total y tira con la tarjeta como va al historial (hoyos estimados WHS incluidos y
             rayados); mejor/peor y desglose, sólo con los hoyos realmente jugados. */}
-        {isFinished && myHighlights && (
+        {/* Skins: con X la tarjeta no tiene golpes en todos los hoyos (y no va al historial): un total diría otra cosa. */}
+        {isFinished && myHighlights && !timba.esSkins && (
           <RoundHighlights
             data={myHighlights.data}
             scores={guardarHistorial.vistaPrevia?.scores ?? myHighlights.scores}
@@ -328,6 +394,8 @@ function RondaLibrePageContent() {
               courseName={ronda.course_name}
               players={spectatorPlayers}
               totalHoles={totalHoles}
+              hoyosCerrados={hoyosCerrados}
+              formato={ronda.formato_juego}
               onFollowChange={(f) => { if (f) setJustFollowed(true) }}
             />
           </div>
@@ -335,7 +403,7 @@ function RondaLibrePageContent() {
         {justFollowed && <NotifConfirmationToast type="spectator" />}
 
         {/* La Timba no muestra la tabla bruta: sus puntos, también los de /juego/publico, ya vienen en su modalidad. */}
-        {vistaVisor?.soloBruto && !timba.esTimba && <AvisoSoloBruto volverA={`/ronda-libre/${codigo}`} error={errorNeto} />}
+        {vistaVisor?.soloBruto && !juegoPropio && <AvisoSoloBruto volverA={`/ronda-libre/${codigo}`} error={errorNeto} />}
 
         {ronda.formato_juego === 'match_play' && leaderboard.length === 2 && mr && (
           <MatchPlayCard ronda={ronda} mr={mr} courseHcpMap={courseHcpMap} hcpAMostrar={hcpAMostrar} />
@@ -343,7 +411,7 @@ function RondaLibrePageContent() {
 
         {/* Timba libre: el juego son puntos (GET /juego), no golpes; los rankings de golpes darían un ganador falso.
             Finalizada, el resultado va arriba (es lo que el grupo vino a ver). */}
-        {timba.esTimba ? (!timbaFinalizada && timbaEnVivo) : (<>
+        {juegoPropio ? (!timbaFinalizada && (timba.esTimba ? timbaEnVivo : skinsEnVivo)) : (<>
         {isTeamFormat && (
           <TeamLeaderboards
             ronda={ronda}
@@ -355,6 +423,10 @@ function RondaLibrePageContent() {
             fechaDisplay={fechaDisplay}
             expandedTeam={expandedTeam}
             onToggleTeam={(id) => setExpandedTeam(prev => prev === id ? null : id)}
+            // En vivo y con el neto a la vista: si este visor ve la ronda en bruto (`vistaVisor.soloBruto`), un % del
+            // gross de una competencia neta diría otro ganador (revisión Fable #894).
+            enVivo={!isFinished && !vistaVisor?.soloBruto}
+            netoEnVivoConHcpCompleto={netoEnVivoConHcpCompleto}
           />
         )}
 
@@ -378,12 +450,14 @@ function RondaLibrePageContent() {
         )}
         </>)}
 
-        {ronda.formato_juego !== 'match_play' && formatoTieneGWI(ronda.formato_juego) && !isFinished && hayGWIParaMostrar(gwi.jugadores) && (
+        {/* Scramble: el % de ganar es el propio de equipos (GwiScramble, en la tabla; solo con 2 equipos). */}
+        {ronda.formato_juego !== 'match_play' && ronda.formato_juego !== 'scramble' && formatoTieneGWI(ronda.formato_juego) && !isFinished && hayGWIParaMostrar(gwi.jugadores) && (
           <GwiPanel ronda={ronda} jugadores={gwi.jugadores} results={gwi.results} />
         )}
 
-        {/* Timba libre: los momentos son golpes y el juego son puntos (rediseño C+, 18-nov): no van. */}
-        {!timba.esTimba && timelineEvents.length > 0 && (
+        {/* Timba libre y Skins: los momentos son golpes y el juego son puntos o skins (rediseño C+, 18-nov): no van.
+            Scramble/foursome: tampoco (los golpes son del equipo; el espectador mira la tabla y el % de ganar — Juanjo, 25-nov). */}
+        {!juegoPropio && !isSharedBallFormat(ronda.formato_juego) && timelineEvents.length > 0 && (
           <RecentTimeline
             ronda={ronda}
             timelineEvents={timelineEvents}
@@ -427,14 +501,19 @@ function RondaLibrePageContent() {
         {isAdmin && isEnCurso && <AdminScoringBar codigo={codigo} />}
 
         {/* Jugador autenticado (no admin) en ronda individual en curso → enlace al scorer */}
-        {!isAdmin && !isAdminRound && isEnCurso && !isAnonymous && currentUserId &&
+        {!isAdmin && !isAdminRound && !celularPorEquipo && isEnCurso && !isAnonymous && currentUserId &&
           ronda.ronda_libre_jugadores.some(j => j.user_id === currentUserId) && (
           <PlayerScoringBar codigo={codigo} />
         )}
 
-        {showBanner && isAnonymous && (
-          <RegistrationBanner codigo={codigo} onDismiss={dismissBanner} />
-        )}
+        {miEquipo.ofrece && (miEquipo.corrige
+          ? <CorregirTarjetaBar
+              onCorregir={() => { void miEquipo.corregir() }} corrigiendo={miEquipo.corrigiendo}
+              faltan={textoFaltaQueTerminen(miEquipo.faltanPorTerminar)}
+              ayuda={miEquipo.puedeLiberarlos ? AYUDA_CREADOR_FALTA_QUE_TERMINEN : null}
+            />
+          : <TeamScoringBar codigo={codigo} />)}
+
       </PieFijo>
 
       {showAuthModal && (

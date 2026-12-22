@@ -25,33 +25,33 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import {
   parDeLaRondaDelTorneo,
   resolverCourseData,
-  resolverCourseHandicapDisplay,
   resolverHandicapDisplayDeRonda,
   type CourseData,
 } from '@/golf/core/course-handicap'
 import { hoyosDeLaVuelta } from '@/golf/courses/vueltas'
 import { roundDiffersFromBase, type RoundPlayConfig } from '@/golf/tournament-rounds'
 import { fetchAllRoundPlayConfigs, type TournamentForRounds } from './rounds'
+import { fetchHoyosDelHcpVisiblePorTarjeta, hoyosDelHcpVisibleDe } from './hcp-visible-de-las-tarjetas'
 import { COURSE_VARIANT_COLUMNS, getTeesWithGenderVariants } from '../course-tees'
 import { JUGADOR_EN_TABLA_STATUSES, JUGADOR_FUERA_STATUSES } from '@/golf/tournament-status'
 import { HCP_PCT_DEFAULT, hcpPctDeRonda, hcpPctEfectivo, resolverHandicapDeJuego } from '@/golf/core/playing-handicap'
+import { tablaStablefordDelTorneo } from '@/golf/formats/tabla-stableford'
 
 /** Lista PostgREST para `.not('status', 'in', …)`: los inscritos sin retirados ni descalificados. */
 const JUGADOR_FUERA_IN = `(${JUGADOR_FUERA_STATUSES.map((e) => `"${e}"`).join(',')})`
 
 /** Cliente Supabase server-side. Atado al createClient real para que el
  *  tipo coincida 1:1 con lo que devuelve `createClient()` en page.tsx.
- *  Exportado para que el gemelo de navegador (`tvBoard.ts`) pueda reusar los
+ *  Exportado para que la capa de navegador (`scoring.ts`) pueda reusar los
  *  helpers de acá con un solo cast, en vez de duplicar la query. */
 export type Client = Awaited<ReturnType<typeof createClient>>
 
+// `*`: además de lo que muestra la ficha, `course_id`, `tees`, `hcp_calc_mode`, `hcp_pct` (los pide
+// `fetchRoundContexts`) y `stableford_points` (20261219120000), que puede no estar todavía en la base: nombrarla
+// rompería la ficha de TODO torneo. Sin la columna se puntúa con la oficial.
 const TOURNAMENT_SELECT =
-  'id, name, slug, format, hole_count, total_rounds, modo_juego, formato_juego, ' +
-  'date_start, date_end, status, codigo, afecta_estadisticas, es_demo, cover_image_url, max_players, organizer_id, description, ' +
-  // `course_id`, `tees`, `hcp_calc_mode`, `hcp_pct`: los pide `fetchRoundContexts` para
-  // resolver las rondas que se juegan en otra cancha.
-  'course_id, tees, hcp_calc_mode, hcp_pct, ' +
-  'courses(id, nombre, ciudad, par_total, slope_rating, course_rating)'
+  '*, ' +
+  'courses(id, nombre, ciudad, par_total, slope_rating, course_rating, fedegolf_club_id)'
 
 export async function fetchTournamentBySlug(
   supabase: Client,
@@ -138,7 +138,22 @@ export async function fetchCourseHoles(
   supabase: Client,
   courseId: string,
 ): Promise<CourseHole[]> {
-  const { data } = await supabase
+  const { data } = await consultaDeCourseHoles(supabase, courseId)
+  return (data as CourseHole[] | null) ?? []
+}
+
+/**
+ * Igual que `fetchCourseHoles`, pero si la base falla LANZA en vez de devolver []: para quien debe avisar «no se
+ * pudo leer» (el panel) y no seguir con un catálogo vacío que cae al par de la ficha sin decirlo.
+ */
+export async function fetchCourseHolesOLanza(supabase: Client, courseId: string): Promise<CourseHole[]> {
+  const { data, error } = await consultaDeCourseHoles(supabase, courseId)
+  if (error) throw error
+  return (data as CourseHole[] | null) ?? []
+}
+
+function consultaDeCourseHoles(supabase: Client, courseId: string) {
+  return supabase
     .from('course_holes')
     .select('numero, par, stroke_index')
     .eq('course_id', courseId)
@@ -148,7 +163,6 @@ export async function fetchCourseHoles(
     // ORDER BY el orden lo decide Postgres, así que el par contra el que se puntúa y
     // el que entra a la fórmula del handicap podían salir de recorridos distintos.
     .order('numero')
-  return (data as CourseHole[] | null) ?? []
 }
 
 // El viejo `buildFallbackCourseHoles` (cancha entera a par 4) lo reemplaza
@@ -186,6 +200,8 @@ interface HcpContextRow {
   format: string | null
   course_id: string | null
   courses: HcpCourseRow | null
+  /** `tournaments.stableford_points` (20261219120000). Ausente si la base todavía no tiene la columna: oficial. */
+  stableford_points?: unknown
 }
 
 /** Columnas de `courses` que necesita el contexto de handicap. Fuente única. */
@@ -223,7 +239,7 @@ async function teesConVarianteDeGenero(supabase: Client, c: HcpCourseRow | null)
  * columnas en null.
  */
 function hcpContextDeCancha(
-  row: Pick<HcpContextRow, 'tees' | 'hcp_calc_mode' | 'hcp_pct' | 'modo_juego' | 'formato_juego' | 'format'>,
+  row: Pick<HcpContextRow, 'tees' | 'hcp_calc_mode' | 'hcp_pct' | 'modo_juego' | 'formato_juego' | 'format' | 'stableford_points'>,
   c: HcpCourseRow | null,
   courseTees: CourseTeeRow[],
 ): LegacyHcpContext {
@@ -240,13 +256,14 @@ function hcpContextDeCancha(
         : null,
     courseTees,
     hcpPct: hcpPctEfectivo({ formato: row, modo: row.modo_juego, hcpPct: row.hcp_pct }),
+    tablaStableford: tablaStablefordDelTorneo(row),
   }
 }
 
 /**
  * FUENTE ÚNICA del contexto de course handicap del board público.
  *
- * Las tres pantallas del torneo (`/torneo`, `/tv`, `/en-vivo`) comparten motor
+ * Las pantallas del torneo (`/torneo`, `/en-vivo`, el Resumen) comparten motor
  * (`buildLeaderboardFromLegacy`) pero cada una arma sus propias queries. Si cada
  * una resolviera el tee/los ratings por su cuenta, volveríamos al problema que
  * este fix cierra: la misma pregunta ("¿con qué handicap se reparten los golpes
@@ -278,7 +295,9 @@ export async function fetchLegacyHcpContext(
 ): Promise<LegacyHcpContext> {
   const { data, error } = await supabase
     .from('tournaments')
-    .select(`tees, hcp_calc_mode, hcp_pct, modo_juego, formato_juego, format, course_id, courses(${HCP_COURSE_SELECT})`)
+    // `*` y no la lista: `stableford_points` (20261219120000) puede no estar todavía en la base y nombrarla rompería
+    // la lectura de TODO torneo. Con `*` la columna llega cuando existe y, si no, la tabla es la oficial.
+    .select(`*, courses(${HCP_COURSE_SELECT})`)
     .eq('id', tournamentId)
     .maybeSingle()
 
@@ -380,15 +399,22 @@ export async function fetchRoundContexts(
   return out
 }
 
+/**
+ * Los grupos del torneo. Un error se propaga (no se devuelve `[]`): sin grupos la ficha no sabe que el torneo juega
+ * con tarjetas de grupo ni que es una copa, y mostraría otro resultado (el podio legacy) como si fuera el bueno.
+ */
 export async function fetchTournamentGroups(
   supabase: Client,
   tournamentId: string,
 ): Promise<DBTournamentGroupRow[]> {
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('tournament_groups')
     .select('id, ronda_libre_id, name, tee_time, sort_order, tournament_group_players(player_id, jugador_ronda_id)')
     .eq('tournament_id', tournamentId)
+    // El orden del panel (orden-de-grupos.ts): `sort_order` puede repetirse, el id desempata.
     .order('sort_order')
+    .order('id')
+  if (error) throw error
   return (data as unknown as DBTournamentGroupRow[] | null) ?? []
 }
 
@@ -429,12 +455,16 @@ export async function fetchRondaLibreJugadores(
  * board público recibía 0 filas → índice 0 → el neto publicado como gross. El
  * caller de servidor inyecta `indicesDePerfil` (`@/lib/data/indices-de-perfil`);
  * se inyecta y no se importa porque este módulo también viaja al navegador.
+ *
+ * `escalaObligatoria` (por defecto `true`): si no se puede leer la escala del HCP visible, lanza. Con `false` (la ficha
+ * de una copa, que solo usa las tarjetas para el pie de WD/DQ) cae a 18, lo reporta y la página no se cae por eso.
  */
 export async function fetchRondaLibreJugadoresConCourseHcp(
   supabase: Client,
   rondaIds: string[],
   parTotal: number,
   leerIndices: LeerIndicesDePerfil,
+  { escalaObligatoria = true }: { escalaObligatoria?: boolean } = {},
 ): Promise<DBRondaLibreJugador[]> {
   const jugadores = await fetchRondaLibreJugadores(supabase, rondaIds)
   if (jugadores.length === 0) return jugadores
@@ -443,10 +473,18 @@ export async function fetchRondaLibreJugadoresConCourseHcp(
   // Sin las rondas el board calcularía al 100 % y sin cancha: distinto al scorer, en silencio.
   const { data: rondas, error: rondasErr } = await supabase
     .from('rondas_libres')
-    .select('id, course_id, holes, recorridos, tees, hcp_pct')
+    .select('id, course_id, holes, hoyo_inicio, recorridos, tees, hcp_pct')
     .in('id', rondaIds)
   if (rondasErr) throw rondasErr
   const rondaById = new Map((rondas ?? []).map((r) => [r.id as string, r]))
+
+  // Escala del HCP visible por tarjeta: en una copa de 9 hoyos, el de los 9 que se juegan (`handicap_display`). Si no
+  // se puede leer, lanza (como las rondas, arriba): el board nunca publica el de 18 como si fuera el de la copa.
+  const escalas = await fetchHoyosDelHcpVisiblePorTarjeta(
+    supabase as unknown as SupabaseClient,
+    (rondas ?? []).map((r) => ({ id: r.id as string, holes: (r.holes as number | null) ?? null })),
+    { lanzarSiFalla: escalaObligatoria },
+  )
 
   // Índice WHS vivo: fallback SÓLO cuando la tarjeta no trae handicap (la tarjeta manda).
   const indiceByUser = await leerIndices(
@@ -466,38 +504,38 @@ export async function fetchRondaLibreJugadoresConCourseHcp(
     // saber si la vuelta es de 9 hoyos incluso cuando no hay cancha vinculada.
     const holesN = (ronda?.holes as number | null) ?? 18
     let courseData: CourseData | null = null
-    // Sin cancha vinculada el número a mostrar es el índice entero, aunque la
-    // vuelta sea de 9. Se deriva de la fuente única, no a mano.
-    let handicapDisplay = resolverCourseHandicapDisplay(index, null, null)
+    const tee = (j.tees || (ronda?.tees as string | null) || 'azul').toLowerCase()
+    const recorridos = (ronda?.recorridos as string[] | null) ?? null
     if (courseId) {
-      const recorridos = (ronda?.recorridos as string[] | null) ?? null
-      const tee = (j.tees || (ronda?.tees as string | null) || 'azul').toLowerCase()
-      const key = `${courseId}|${tee}|${holesN}`
+      // 9 hoyos por el 10: ratings y par de la vuelta (la clave lo distingue de la ida).
+      const hoyoInicio = (ronda?.hoyo_inicio as number | null) ?? 1
+      const key = `${courseId}|${tee}|${holesN}|${hoyoInicio}`
       if (!cache.has(key)) {
         cache.set(
           key,
-          await resolverCourseData(supabase as unknown as SupabaseClient, courseId, tee, holesN, parTotal, recorridos),
+          await resolverCourseData(supabase as unknown as SupabaseClient, courseId, tee, holesN, parTotal, recorridos, { hoyoInicio }),
         )
       }
       courseData = cache.get(key) ?? null
-
-      // El HCP a MOSTRAR sale de la fuente única que usan las tres pantallas de
-      // ronda libre. Acá corre server-side, así que se le inyecta el loader con
-      // el cliente del request en vez del cliente browser.
-      handicapDisplay = await resolverHandicapDisplayDeRonda(
-        index,
-        courseData,
-        {
-          courseId,
-          tee,
-          finalParTotal: parTotal,
-          tieneRecorridos: !!recorridos?.length,
-        },
-        cache,
-        (cid, t, holes, par) =>
-          resolverCourseData(supabase as unknown as SupabaseClient, cid!, t, holes, par, null),
-      )
     }
+    // El HCP a MOSTRAR sale de la fuente única que usan las tres pantallas de
+    // ronda libre, también sin cancha vinculada (índice entero; en una copa de 9,
+    // el de 9 del camino seguro, el mismo con el que puntúa). Acá corre
+    // server-side, así que se le inyecta el loader con el cliente del request.
+    const handicapDisplay = await resolverHandicapDisplayDeRonda(
+      index,
+      courseData,
+      {
+        courseId,
+        tee,
+        finalParTotal: parTotal,
+        tieneRecorridos: !!recorridos?.length,
+        hoyosDelHcpVisible: hoyosDelHcpVisibleDe(escalas, j.ronda_id),
+      },
+      cache,
+      (cid, t, holes, par) =>
+        resolverCourseData(supabase as unknown as SupabaseClient, cid!, t, holes, par, null),
+    )
     out.push({
       ...j,
       handicap_index: index,
@@ -512,8 +550,8 @@ export async function fetchRondaLibreJugadoresConCourseHcp(
 }
 
 /** Columnas de `players` que consume `buildLeaderboardFromLegacy`. Exportada
- *  porque el gemelo de navegador (`tvBoard.ts`) alimenta el MISMO motor: dos
- *  copias de esta lista significan que un día `/tv` reparte un handicap distinto
+ *  porque la capa de navegador (`scoring.ts`) alimenta el MISMO motor: dos
+ *  copias de esta lista significan que un día el Resumen reparte un handicap distinto
  *  que `/torneo` — exactamente el bug que este board vino a cerrar. */
 export const LEGACY_PLAYER_SELECT =
   'id, user_id, handicap_at_registration, player_name, category_id, tee_id, ' +
@@ -529,8 +567,7 @@ export const LEGACY_PLAYER_SELECT =
 
 /** `leerNombres`: con un visor ANÓNIMO el embed `profiles(name)` llega null y
  *  `resolveLegacyPlayerName` caía a "Jugador" en TODAS las filas del board. El
- *  caller de servidor inyecta `nombresDePerfil` (servicio); los gemelos de
- *  navegador, cuyo visor siempre tiene sesión, `sinLecturaDeNombres`. */
+ *  caller de servidor inyecta `nombresDePerfil` (servicio). */
 export async function fetchLegacyPlayers(
   supabase: Client,
   tournamentId: string,

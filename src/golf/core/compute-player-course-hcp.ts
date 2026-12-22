@@ -3,7 +3,7 @@
 // Computes the WHS course handicap for a player based on their resolved tee.
 // Composes resolvePlayerTee + courseHandicap18h/9h into a single call.
 
-import { playerGenderOf, resolvePlayerTee, type CourseTeeRow } from '@/golf/courses/resolve-player-tee'
+import { playerGenderOf, resolvePlayerTee, teeConRatings, type CourseTeeRow } from '@/golf/courses/resolve-player-tee'
 import { courseHandicap18hSinRedondear, courseHandicap9hSinRedondear, redondearHandicapWHS } from '@/golf/core/stroke-index'
 import { HCP_PCT_DEFAULT, handicapDeJuego } from '@/golf/core/playing-handicap'
 import {
@@ -21,6 +21,7 @@ import {
   vueltasDeLaRonda,
 } from '@/golf/courses/vueltas'
 import { ratingEsCreible } from '@/golf/courses/rating-coherente'
+import type { MitadDeLaCancha } from '@/golf/core/hoyos-jugados'
 
 export interface PlayerForCourseHcp {
   handicap_at_registration: number | null
@@ -70,6 +71,8 @@ export function ratingsDeLaRondaDelJugador(
   courseTees: CourseTeeRow[],
   parTotal: number,
   holeCount: number,
+  /** Mitad de una ronda de 9 (`mitadJugada` de sus hoyos): `back` mide con los ratings de la vuelta. Default `front`. */
+  mitad: MitadDeLaCancha = 'front',
 ): RatingsDeLaRonda | null {
   // Señal de escala para el Course Rating: el par PROPIO de la cancha, no el
   // argumento `parTotal`. `parTotal` es el par de la RONDA y algunos callers ya
@@ -103,10 +106,11 @@ export function ratingsDeLaRondaDelJugador(
       playerGender: playerGenderOf(player),
     })
 
-    if (tee?.slope && tee?.rating) {
+    if (teeConRatings(tee)) {
       if (holeCount <= 9) {
-        // Fuente única con `resolverCourseData`: mismo criterio campo por campo.
-        const { slope: slope9, courseRating: cr9 } = ratingsDe9DelTee(tee as TeeRatings, parDeLaCancha)
+        // Mismo criterio que `resolverCourseData` campo por campo, mitad incluida: un 9 por el 10 usa los ratings de la
+        // vuelta (`mitad`, de `mitadQueSeJuega`) en los dos motores.
+        const { slope: slope9, courseRating: cr9 } = ratingsDe9DelTee(tee as TeeRatings, parDeLaCancha, mitad)
         const par9 = parEnEscalaDe9(parTotal)
         if (ratingEsCreible({ courseRating: cr9, par: par9, holes: 9 })) {
           return { escala: 9, slope: slope9, courseRating: cr9, par: par9, publicado: { slope: tee.slope, courseRating: tee.rating } }
@@ -174,8 +178,10 @@ export function computePlayerCourseHcp(
   courseTees: CourseTeeRow[],
   parTotal: number,
   holeCount: number,
+  /** Mitad de una ronda de 9 (`mitadJugada` de sus hoyos): `back` mide con los ratings de la vuelta. Default `front`. */
+  mitad: MitadDeLaCancha = 'front',
 ): number {
-  return redondearHandicapWHS(computePlayerCourseHcpSinRedondear(player, tournament, courseTees, parTotal, holeCount))
+  return redondearHandicapWHS(computePlayerCourseHcpSinRedondear(player, tournament, courseTees, parTotal, holeCount, mitad))
 }
 
 /**
@@ -191,9 +197,11 @@ export function computePlayerCourseHcpSinRedondear(
   courseTees: CourseTeeRow[],
   parTotal: number,
   holeCount: number,
+  /** Mitad de una ronda de 9 (`mitadJugada` de sus hoyos): `back` mide con los ratings de la vuelta. Default `front`. */
+  mitad: MitadDeLaCancha = 'front',
 ): number {
   const index = handicapInscrito(player)
-  const r = ratingsDeLaRondaDelJugador(player, tournament, courseTees, parTotal, holeCount)
+  const r = ratingsDeLaRondaDelJugador(player, tournament, courseTees, parTotal, holeCount, mitad)
   if (!r) return handicapSinDatosDeCanchaSinRedondear(index, holeCount <= 9)
   return r.escala === 9
     ? courseHandicap9hSinRedondear(indiceDe9Hoyos(index), r.slope, r.courseRating, r.par)
@@ -248,13 +256,15 @@ export function resolveScoringCourseHcp(
   parTotal: number,
   holeCount: number,
   hcpPct: number,
+  /** Ver `ratingsDeLaRondaDelJugador`. */
+  mitad: MitadDeLaCancha = 'front',
 ): number {
   if (!esModoHcpWhs(mode)) {
     const inscrito = handicapInscrito(player)
     return hcpPct === HCP_PCT_DEFAULT ? inscrito : handicapDeJuego(inscrito, hcpPct)
   }
   return handicapDeJuego(
-    courseHandicapSinRedondearDelTorneo(mode, player, tournament, courseTees, parTotal, holeCount),
+    courseHandicapSinRedondearDelTorneo(mode, player, tournament, courseTees, parTotal, holeCount, mitad),
     hcpPct,
   )
 }
@@ -306,7 +316,9 @@ export function courseHandicapSinRedondearDelTorneo(
   courseTees: CourseTeeRow[],
   parTotal: number,
   holeCount: number,
+  /** Mitad de una ronda de 9 (`mitadJugada` de sus hoyos): `back` mide con los ratings de la vuelta. Default `front`. */
+  mitad: MitadDeLaCancha = 'front',
 ): number {
   if (!esModoHcpWhs(mode)) return handicapInscrito(player)
-  return computePlayerCourseHcpSinRedondear(player, tournament, courseTees, parTotal, holeCount)
+  return computePlayerCourseHcpSinRedondear(player, tournament, courseTees, parTotal, holeCount, mitad)
 }

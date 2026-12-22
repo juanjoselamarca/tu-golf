@@ -1,36 +1,25 @@
 // src/app/organizador/page.tsx
 //
 // "Mis Torneos" — lista de torneos del organizador.
-// Punto de entrada desde el Navbar. Server component con auth obligatorio.
+// Punto de entrada desde el Navbar. Server component con auth obligatorio. Tarjetas en ./components/TarjetasMisTorneos.
 
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
-import { Trophy, Plus, Calendar, Users, Flag } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import { createClient } from '@/utils/supabase/server'
 import { getPageUser } from '@/lib/auth/getPageUser'
-import { FORMATS } from '@/golf/formats'
-import { badgeDelTorneo } from '@/golf/tournament-status'
-import { fetchBorradoresDelOrganizador, fetchTorneosDelOrganizador, type TorneoDelOrganizador } from '@/lib/data/tournaments/lista-organizador'
+import { agruparEnEventos } from '@/golf/torneo/eventos-en-lista'
+import { fetchBorradoresDelOrganizador, fetchTorneosDelOrganizador } from '@/lib/data/tournaments/lista-organizador'
+import { fetchEventosDelOrganizador } from '@/lib/data/torneos-dos-formatos'
 import { loginUrl } from '@/lib/auth/login-url'
-import { formatDate } from '@/lib/format'
+import { DraftCard, EmptyState, EventoCard, TournamentCard } from './components/TarjetasMisTorneos'
 
 export const metadata: Metadata = {
   title: 'Mis Torneos — Golfers+',
 }
 
 export const dynamic = 'force-dynamic'
-
-// ─── Types ───
-
-type TournamentRow = TorneoDelOrganizador
-
-// ─── Helpers ───
-
-// Fecha corta canónica (DESIGN.md §8): "1 sep 2026", igual que el resto de la app.
-function fechaCorta(iso: string | null): string {
-  return iso ? formatDate(iso, 'short') || 'Sin fecha' : 'Sin fecha'
-}
 
 // ─── Page ───
 
@@ -39,47 +28,58 @@ export default async function OrganizadorPage() {
   const user = await getPageUser(supabase)
   if (!user) redirect(loginUrl('/organizador'))
 
-  const [tournaments, drafts] = await Promise.all([
+  const [tournaments, drafts, eventos] = await Promise.all([
     fetchTorneosDelOrganizador(supabase, user.id),
     fetchBorradoresDelOrganizador(supabase, user.id),
+    fetchEventosDelOrganizador(supabase, user.id),
   ])
+  // Los torneos de un evento de dos formatos van juntos en su tarjeta (Juanjo 5-dic): un evento, no dos sueltos.
+  const items = agruparEnEventos(tournaments, eventos)
+  const sinNada = tournaments.length === 0 && drafts.length === 0
 
   return (
     <div
-      className="min-h-screen"
-      style={{ background: 'var(--bg-surface)', paddingBottom: 'calc(100px + env(safe-area-inset-bottom, 0px))' }}
+      className="grow shrink-0"
+      style={{ background: 'var(--bg-surface)', paddingBottom: '44px' }}
     >
       <div className="mx-auto max-w-[640px] px-4 pt-6">
         {/* Header */}
         <div className="mb-6 flex items-center justify-between">
           <h1
-            className="whitespace-nowrap text-2xl font-bold leading-tight min-[360px]:text-[28px] min-[390px]:text-[32px]"
+            className="whitespace-nowrap text-2xl font-semibold leading-tight min-[360px]:text-[28px]"
             style={{ fontFamily: 'var(--font-playfair)', color: 'var(--text)' }}
           >
             Mis Torneos
           </h1>
-          <Link
-            href="/organizador/nuevo"
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl px-4 py-2.5 text-sm font-semibold text-bg-deep transition-opacity hover:opacity-90 min-[360px]:px-5"
-            style={{ background: 'var(--brand)' }}
-          >
-            <Plus size={16} strokeWidth={2.5} />
-            Crear torneo
-          </Link>
+          {/* DESIGN.md §5: un solo CTA dorado por vista. Sin torneos, el del estado vacío es el único. */}
+          {!sinNada && (
+            <Link
+              href="/organizador/nuevo"
+              className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl px-4 text-sm font-semibold text-bg-deep transition-opacity hover:opacity-90 min-[360px]:px-5"
+              style={{ background: 'var(--brand)' }}
+            >
+              <Plus size={16} strokeWidth={2.5} />
+              Crear torneo
+            </Link>
+          )}
         </div>
 
         {/* Contenido */}
-        {tournaments.length === 0 && drafts.length === 0 ? (
+        {sinNada ? (
           <EmptyState />
         ) : (
-          <div className="flex flex-col gap-3">
-            {tournaments.map((t) => (
-              <TournamentCard key={t.id} tournament={t} />
-            ))}
+          <div className="flex flex-col border-t" style={{ borderColor: 'var(--border-md)' }}>
+            {items.map((i) =>
+              i.tipo === 'evento' ? (
+                <EventoCard key={i.evento.id} evento={i.evento} torneos={i.torneos} />
+              ) : (
+                <TournamentCard key={i.torneo.id} tournament={i.torneo} />
+              ),
+            )}
 
-            {drafts.length > 0 && tournaments.length > 0 && (
+            {drafts.length > 0 && (
               <p
-                className="mt-3 mb-1 text-xs font-semibold uppercase tracking-wider"
+                className={`${items.length > 0 ? 'mt-6' : 'mt-4'} mb-0 pb-2 text-[13px] font-semibold`}
                 style={{ color: 'var(--text-2)' }}
               >
                 Borradores sin publicar
@@ -97,114 +97,6 @@ export default async function OrganizadorPage() {
           </div>
         )}
       </div>
-    </div>
-  )
-}
-
-// ─── Components ───
-
-function TournamentCard({ tournament: t }: { tournament: TournamentRow }) {
-  const { label, bg, fg } = badgeDelTorneo(t, new Date(), 'organizer')
-  const formatName = FORMATS[t.format]?.name ?? t.format
-
-  return (
-    <Link
-      href={`/organizador/${t.slug}/jugadores`}
-      className="block rounded-2xl border transition-shadow hover:shadow-md"
-      style={{
-        background: 'var(--bg-surface)',
-        borderColor: 'rgba(196,153,42,0.22)',
-      }}
-    >
-      <div className="flex flex-col gap-2.5 p-4">
-        {/* Nombre + badge */}
-        <div className="flex items-start justify-between gap-3">
-          <span
-            className="text-base font-semibold leading-snug"
-            style={{ color: 'var(--text)' }}
-          >
-            {t.name}
-          </span>
-          <span
-            className="shrink-0 rounded-md px-2.5 py-0.5 text-xs font-semibold"
-            style={{ background: bg, color: fg }}
-          >
-            {label}
-          </span>
-        </div>
-
-        {/* Meta */}
-        <div
-          className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px]"
-          style={{ color: 'var(--text-2)' }}
-        >
-          <span className="inline-flex items-center gap-1">
-            <Calendar size={13} />
-            {fechaCorta(t.date_start)}
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <Flag size={13} />
-            {formatName} · {t.hole_count}h
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <Users size={13} />
-            {t.player_count} jugador{t.player_count !== 1 ? 'es' : ''}
-          </span>
-        </div>
-      </div>
-    </Link>
-  )
-}
-
-function DraftCard({ id, name, updatedAt }: { id: string; name: string | null; updatedAt: string }) {
-  return (
-    <Link
-      href={`/organizador/nuevo?draft=${id}`}
-      className="flex items-center justify-between gap-3 rounded-2xl border border-dashed p-3.5 transition-shadow hover:shadow-sm"
-      style={{
-        background: 'var(--bg-surface)',
-        borderColor: 'var(--border)',
-      }}
-    >
-      <span
-        className="min-w-0 flex-1 truncate text-[15px] font-medium"
-        style={{ color: 'var(--text)' }}
-      >
-        {name || 'Borrador sin nombre'}
-      </span>
-      <span className="shrink-0 text-xs" style={{ color: 'var(--text-2)' }}>
-        {fechaCorta(updatedAt)}
-      </span>
-    </Link>
-  )
-}
-
-function EmptyState() {
-  return (
-    <div className="flex flex-col items-center px-5 py-16 text-center">
-      <div className="mb-4 rounded-2xl p-4" style={{ background: 'rgba(196,153,42,0.08)' }}>
-        <Trophy size={32} strokeWidth={1.5} style={{ color: 'var(--brand-on-bg)' }} />
-      </div>
-      <h2
-        className="mb-2 text-xl font-semibold"
-        style={{ fontFamily: 'var(--font-playfair)', color: 'var(--text)' }}
-      >
-        Sin torneos todavía
-      </h2>
-      <p
-        className="mb-6 max-w-[280px] text-sm leading-relaxed"
-        style={{ color: 'var(--text-2)' }}
-      >
-        Crea tu primer torneo y comparte el link de inscripción con tus jugadores.
-      </p>
-      <Link
-        href="/organizador/nuevo"
-        className="inline-flex items-center gap-1.5 rounded-xl px-7 py-3 text-[15px] font-semibold text-bg-deep transition-opacity hover:opacity-90"
-        style={{ background: 'var(--brand)' }}
-      >
-        <Plus size={16} strokeWidth={2.5} />
-        Crear torneo
-      </Link>
     </div>
   )
 }

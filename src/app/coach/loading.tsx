@@ -4,7 +4,7 @@ import { TaigerIcon } from '@/components/icons/TaigerIcon'
 // Next muestra esto apenas se navega a /coach, sin esperar JS de cliente.
 export default function CoachLoading() {
   return (
-    <div style={{ minHeight: '80vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+    <div style={{ flex: '1 0 auto', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
       <div style={{ textAlign: 'center' }}>
         <div style={{ marginBottom: '12px', animation: 'tpulse 1.5s ease infinite', color: 'var(--coach-brass)' }}><TaigerIcon size={48} /></div>
         <div style={{ color: 'var(--text-2)', fontSize: '14px', fontWeight: 600 }}>Cargando tAIger+...</div>

@@ -37,6 +37,15 @@ describe('PgaBroadcast — estados del widget', () => {
     expect(container.querySelector('.evcard .ev-n')?.textContent).toContain('The Memorial')
     expect(container.querySelector('.live')?.textContent).toContain('Próximo')
     expect(container.querySelector('.pwin')).toBeNull() // sin leaderboard
+    expect(container.querySelector('.phr')).toBeNull() // el nombre no se repite en la cabecera
+  })
+
+  it('torneo marcado activo/final pero sin jugadores → "Próximo", sin cabecera repetida', async () => {
+    stubFetch({ active: true, complete: true, players: [], next_event: { name: 'The Sentry', start: '2027-01-07', end: '2027-01-10', venue: 'Kapalua' } })
+    const { container } = await mount()
+    expect(container.querySelector('.live')?.textContent).toContain('Próximo')
+    expect(container.querySelector('.evcard')).not.toBeNull()
+    expect(container.querySelector('.phr')).toBeNull()
   })
 
   it('en vivo → leaderboard con latino tintado, over-par en rojo y "Hoy" vacío en guion', async () => {
@@ -112,7 +121,7 @@ describe('PgaBroadcast — estados del widget', () => {
       players: [{ position: '1', name: 'B. Cauley', nameFull: 'Bud Cauley', score: '-17', today: '-1', thru: 'F', flag: 'https://flagcdn.com/w40/us.png', countryCode: 'us', isTeam: false }],
     })
     const { container } = await mount()
-    expect(container.querySelector('.pgalive .tour')?.textContent).toBe('RBC Canadian Open')
+    expect(container.querySelector('.pgalive .ptour')?.textContent).toBe('RBC Canadian Open')
     expect(container.querySelector('.pgalive .rd')?.textContent).toBe('Finalizada')
   })
 

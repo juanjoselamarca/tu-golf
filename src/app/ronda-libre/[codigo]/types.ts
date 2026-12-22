@@ -1,20 +1,13 @@
+import type { TorneoDeLaTarjetaParaNeto } from '@/golf/leaderboard/neto-en-vivo'
 // ─── Tipos locales de la vista live de ronda-libre ([codigo]/page.tsx) ──────
 // Extraídos del componente monolítico durante el refactor (job "Resultados v2").
 // Los tipos de dominio (RondaLibre, Jugador, etc.) viven en @/types/ronda.
 
 import type { RondaLibre } from '@/types/ronda'
+import type { Equipo } from '@/lib/ronda/team-ranking'
 
-/** Equipo de una ronda por equipos (best_ball / scramble / foursome). */
-export interface Equipo {
-  id: string
-  nombre: string
-  /** Handicap COMPLETO del equipo (18h): el que se muestra. */
-  handicap_equipo: number | null
-  /** Handicap que PUNTÚA, en la escala de los hoyos de la ronda; null = fila anterior (se parte el completo). */
-  handicap_equipo_juego: number | null
-  jugadorIds: string[]
-  scores: Record<string, number>
-}
+/** Equipo de una ronda por equipos (best_ball / scramble / foursome). Una sola definición: la del ranking. */
+export type { Equipo }
 
 /** Resultado del fetch de la ronda + datos derivados de cancha y handicaps. */
 export interface RondaLibreBundle {
@@ -30,6 +23,12 @@ export interface RondaLibreBundle {
   /** Jugadores sin índice declarado (WHS 3.1b): la estimación de sus hoyos concedidos topa en par + 5. */
   sinIndice: string[]
   equipos: Equipo[]
+  /**
+   * Torneo de la tarjeta para el neto en vivo de la copa (`netoEnVivoDeLaTarjeta`). null = no aplica (no es tarjeta de
+   * torneo con forma de copa de 9, o no tiene torneo). `undefined` (clave ausente) = no se pudo leer o un deploy
+   * anterior: el visor conserva el último que tenía, como con `parMap` vacío.
+   */
+  torneo?: TorneoDeLaTarjetaParaNeto | null
 }
 
 /**
@@ -52,6 +51,16 @@ export type LoadRondaResult =
        * canónica `vistaPublica` (src/lib/data/tournaments/vista-publica.ts).
        */
       vista?: import('@/lib/data/tournaments/vista-publica').VistaPublica
+      /**
+       * La escala del HCP visible de la tarjeta falló de forma permanente y el HCP va a 18 (`cargarRondaLibreEnVivo`):
+       * la respuesta no se guarda en el CDN.
+       */
+      escalaDelHcpSinLeer?: boolean
+      /**
+       * La copa no pudo armar su neto público por una falla permanente (`cargarRondaLibreEnVivo`): se publica solo
+       * bruto, como una ronda neto sin sesión, y la respuesta no se guarda en el CDN.
+       */
+      netoPublicoSinLeer?: boolean
     })
   | { status: 'not_found' }
   | { status: 'transient' }

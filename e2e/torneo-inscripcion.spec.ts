@@ -1,4 +1,5 @@
 import { test, expect, devices, type BrowserContext, type Page } from '@playwright/test'
+import { RUTA_EDITAR_INDICE } from '../src/lib/rutas'
 import {
   adminClient,
   DEFAULT_COURSE_ID,
@@ -235,7 +236,7 @@ test.describe('Torneo: inscripción por link guarda el handicap correcto y cierr
     await abrirUnirse(abierto)
     await expect(page.getByText('Sin índice registrado')).toBeVisible()
     await expect(page.getByText('Necesitas tu índice de handicap')).toBeVisible()
-    await expect(page.getByRole('link', { name: 'Cargar mi índice' })).toHaveAttribute('href', '/perfil')
+    await expect(page.getByRole('link', { name: 'Cargar mi índice' })).toHaveAttribute('href', RUTA_EDITAR_INDICE)
     await expect(page.getByRole('button', { name: 'Inscribirme' })).toHaveCount(0)
     const r = await postInscribirse(abierto)
     expect(r.status).toBe(400)

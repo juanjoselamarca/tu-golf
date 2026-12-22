@@ -12,6 +12,7 @@ import { formatLabel } from '@/golf/core/rules'
 import { puntajeDeHoyo, courseHandicapDeScoring } from '@/golf/core/hole-scoring'
 import { HCP_PCT_DEFAULT, hcpPctDelTorneo } from '@/golf/core/playing-handicap'
 import { isStablefordFormat, resolveFormatoJuego } from '@/golf/formats'
+import { tablaStablefordDelTorneo } from '@/golf/formats/tabla-stableford'
 import { normalizedStrokeIndexByHole } from '@/golf/core/stroke-index'
 import { esTarjetaCerrada } from '@/golf/tournament-rounds'
 import { motivoSinScores } from '@/golf/tournament-status'
@@ -24,10 +25,15 @@ import { elegirJugadorInicial, urlSinJugador } from './hooks/jugador-del-link'
 import { useEsperarInicioDelTorneo } from './hooks/useEsperarInicioDelTorneo'
 import { useBuscarTarjeta } from './hooks/useBuscarTarjeta'
 import { AvisoSinTarjeta } from './components/AvisoSinTarjeta'
-import { CTA_RELLENO } from '@/components/torneo/cta-aviso'
+import { EsperandoInicio } from './components/EsperandoInicio'
+import { BotonCambiarJugador } from './components/BotonCambiarJugador'
+import { CTA_RELLENO, CTA_SECUNDARIO } from '@/components/torneo/cta-aviso'
 import { AvisoSinAccesoBanner } from './components/AvisoSinAccesoBanner'
 import { useRecuperarAccesoInvitado } from './hooks/useRecuperarAccesoInvitado'
 import { useSondeoRoster, rondaSiguienteYaAbierta } from './hooks/useSondeoRoster'
+import { playerDisplayName, faltanNombres } from './hooks/nombres-del-roster'
+import { fetchJuegaConTarjetasDeGrupo } from '@/lib/data/tournaments/players'
+import { destinoTorneoPorGrupos } from './hooks/destino-torneo-por-grupos'
 import {
   fetchScoringTournament,
   fetchScoringRoster,
@@ -39,35 +45,12 @@ import { getGuestId, getGuestToken } from '@/lib/guest-session'
 import { fetchMiJugadorInvitado } from '@/lib/data/tournaments/guest-player'
 
 import type { CourseHole } from '@/golf/leaderboard/types'
-import { registerUrl } from '@/lib/auth/login-url'
-import { Portal, Z_OVERLAY } from '@/components/ui/Portal'
-import { AvisoNoMolestar } from '@/components/ronda/AvisoNoMolestar'
-import { claveAvisoTorneo } from '@/hooks/ronda/useAvisoNoMolestar'
+import { CompartirEnJuego } from '@/components/ronda/CompartirEnJuego'
+import { enlacesDeTorneo } from '@/components/ronda/OpcionesParaCompartir'
 
 type Player = ScoringPlayer
 
 type Tournament = ScoringTournament
-
-/** Nombre visible del jugador: registrado usa profiles.name, invitado usa player_name.
- *  `nombresServidor`: el relleno de `/api/torneos/[slug]/nombres` para el visor SIN
- *  sesión — la policy SELECT de `profiles` es `TO authenticated`, así que el embed
- *  llega null y el selector "¿Quién eres?" quedaba con N filas que decían "Jugador". */
-function playerDisplayName(p: Player, nombresServidor: Record<string, string> = {}): string {
-  // El del servidor va ANTES de `player_name`: ya es el resultado de
-  // `resolveLegacyPlayerName` (perfil → player_name → 'Jugador'), así que nunca
-  // es peor. Al revés, un inscrito con cuenta Y `player_name` tipeado por el
-  // organizador salía "juanito" acá y "Juan Pérez" en el board: dos etiquetas
-  // para la misma tarjeta, justo la confusión que este arreglo vino a cerrar.
-  // `||` y no `??`: un nombre en blanco no es un nombre.
-  return p.profiles?.name?.trim() || nombresServidor[p.id]?.trim() || p.player_name?.trim() || 'Jugador'
-}
-
-/** ¿Falta el nombre de algún inscrito CON cuenta? (visor sin sesión). MISMO
- *  predicado que `nombresFaltantes` de la capa de datos: lo que decide es tener
- *  `user_id` sin nombre de perfil, no si además hay `player_name`. */
-function faltanNombres(roster: readonly Player[]): boolean {
-  return roster.some((p) => !p.profiles?.name?.trim() && !!p.user_id)
-}
 
 export default function PlayerScoringPage() {
   const { slug } = useParams() as { slug: string }
@@ -82,14 +65,15 @@ export default function PlayerScoringPage() {
   // slope/CR del jugador y caería al camino seguro (índice crudo).
   const [courseTees,    setCourseTees]    = useState<CourseTeeRow[]>([])
   const [selectedId,    setSelectedId]    = useState<string>('')
+  // La carga lee el jugador elegido por ref (no recarga al elegir): al iniciar el torneo lo lleva a su tarjeta.
+  const elegidoRef = useRef('')
+  useEffect(() => { elegidoRef.current = selectedId }, [selectedId])
   const [loading,       setLoading]       = useState(true)
   // Falló la carga (red, no "torneo inexistente"). `loadNonce` re-dispara el
   // efecto sin recargar la página: en cancha, recargar es perder el teclado
   // abierto y varios segundos.
   const [loadError,     setLoadError]     = useState(false)
   const [loadNonce,     setLoadNonce]     = useState(0)
-  // Modal de registro post-ronda para invitados
-  const [showRegisterModal, setShowRegisterModal] = useState(false)
 
   // Guest session info (read once on mount)
   const guestId = useMemo(() => getGuestId(), [])
@@ -107,7 +91,6 @@ export default function PlayerScoringPage() {
     accesoRecuperadoRef.current(token)
   }, [])
   const recuperacionInvitado = useRecuperarAccesoInvitado({ slug, onToken: onTokenRecuperado })
-  const isGuest = !!guestId && !!guestTokenValue
 
   const selectedPlayerEarly = players.find(p => p.id === selectedId)
   // La ronda ACTIVA del jugador y la cancha en que SE JUEGA (multi-ronda: la
@@ -183,7 +166,7 @@ export default function PlayerScoringPage() {
     bloqueado: rondaCerrada || ronda.sinTarjeta || (!!tournament && !!motivoSinScores(tournament.status)),
     guestId, guestToken: guestTokenValue,
     onRondaCerrada: () => { void reloadRoster() },
-    onInvitadoCompleto: () => setShowRegisterModal(true),
+    onTorneoPorGrupos: () => router.replace(`/torneo/${slug}`),
   })
   useEffect(() => { accesoRecuperadoRef.current = accesoRecuperado }, [accesoRecuperado])
 
@@ -220,6 +203,12 @@ export default function PlayerScoringPage() {
         // Demo torneos son spectator-only — redirigir al leaderboard público.
         if (t.es_demo) {
           router.replace(`/torneo/${slug}`)
+          return
+        }
+        // Torneo por grupos: se anota en la tarjeta del grupo (la que lee el leaderboard). Acá no contaría (LB-11).
+        if (await fetchJuegaConTarjetasDeGrupo(supabase, t.id)) {
+          const destino = await destinoTorneoPorGrupos(supabase, t.id, slug, elegidoRef.current)
+          if (!cancelled) router.replace(destino)
           return
         }
         setTournament(t)
@@ -318,6 +307,8 @@ export default function PlayerScoringPage() {
   const sinScores = torneoInactivo ? 'cerrado' : motivoSinScores(tournament.status)
   // Sin tarjeta donde guardar no se dibujan hoyos editables: lo anotado se perdía sin aviso.
   const sinTarjeta = ronda.sinTarjeta && sinScores === null ? avisoSinTarjeta(slug) : null
+  // Antes del inicio no se dibuja la tarjeta (ni se espera su cancha): solo la espera.
+  const esperandoInicio = sinScores === 'no_empezo' && !rondaCerrada
   // Sin sesión (al buscar la tarjeta, o el sondeo de la ronda siguiente respondió 401): el mismo login del
   // scorer, que vuelve a esta tarjeta.
   const loginSinSesion = avisoSinAcceso({ slug, motivo: 'sin_sesion', jugadorId: selectedId || null })
@@ -329,31 +320,43 @@ export default function PlayerScoringPage() {
   return (
     <div style={{ background: 'var(--bg)', minHeight: '100vh', paddingBottom: '40px' }}>
       {/* Header */}
-      <div data-theme="dark" style={{ background: 'rgba(14,28,47,0.97)', borderBottom: '1px solid rgba(196,153,42,0.15)', padding: '16px 20px', position: 'sticky', top: 0, zIndex: 50 }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '4px' }}>
-          <Link href={`/torneo/${tournament.slug}`} style={{ color: 'var(--text-2)', fontSize: '12px', textDecoration: 'none' }}>← Leaderboard</Link>
-          {saveStatus !== 'idle' && (() => {
-            const pendingCount = !isOnline || saveStatus === 'error' ? hoyosEnCola() : 0
-            const colors = {
-              saving:  { bg: 'rgba(196,153,42,0.15)', fg: 'var(--brand-on-bg)', label: 'Guardando...' },
-              saved:   { bg: 'rgba(0,230,118,0.15)',  fg: 'var(--status-live-fg)', label: '✓ Guardado' },
-              offline: { bg: 'rgba(252,211,77,0.15)', fg: 'var(--bogey)', label: pendingCount > 0 ? `Offline — ${pendingCount} en cola` : 'Sin conexión' },
-              error:   { bg: 'rgba(239,68,68,0.15)',  fg: 'var(--double)', label: pendingCount > 0 ? `Reintentando (${pendingCount})` : 'Error' },
-              sin_acceso: { bg: 'rgba(239,68,68,0.15)', fg: 'var(--double)', label: 'No guardado' },
-              idle:    { bg: 'transparent', fg: 'transparent', label: '' },
-            } as const
-            const s = colors[saveStatus]
-            return (
-              <span style={{ fontSize: '12px', color: s.fg, background: s.bg, padding: '4px 10px', borderRadius: '8px', fontWeight: 600 }}>
-                {s.label}
-              </span>
-            )
-          })()}
-          {saveError && (
-            <button onClick={limpiarSaveError} style={{ fontSize: '12px', color: 'var(--double)', background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: '8px', padding: '4px 10px', cursor: 'pointer', marginLeft: '8px' }}>
-              {saveError}
-            </button>
-          )}
+      <div style={{ background: 'var(--bg)', borderBottom: '1px solid rgba(196,153,42,0.15)', padding: '16px 20px', position: 'sticky', top: 0, zIndex: 50 }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '4px' }}>
+          <Link href={`/torneo/${tournament.slug}`} style={{ color: 'var(--text-2)', fontSize: '12px', textDecoration: 'none', flexShrink: 0 }}>← Leaderboard</Link>
+          {/* Estado del guardado y compartir, juntos a la derecha: compartir es el mismo botón de los scorers de
+              ronda libre y lleva a la página pública del torneo. Con un error de guardado largo, los avisos se
+              acomodan en dos líneas y compartir no se mueve. */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '4px', minWidth: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', flexWrap: 'wrap', gap: '4px', minWidth: 0 }}>
+              {saveStatus !== 'idle' && (() => {
+                const pendingCount = !isOnline || saveStatus === 'error' ? hoyosEnCola() : 0
+                // Outlined, not tinted: in light theme a tint under the live and warn text drops it below 4.5:1.
+                const colors = {
+                  saving:  { fg: 'var(--status-open-fg)', label: 'Guardando...' },
+                  saved:   { fg: 'var(--status-live-fg)', label: '✓ Guardado' },
+                  offline: { fg: 'var(--status-warn-fg)', label: pendingCount > 0 ? `Offline — ${pendingCount} en cola` : 'Sin conexión' },
+                  error:   { fg: 'var(--error-fg)', label: pendingCount > 0 ? `Reintentando (${pendingCount})` : 'Error' },
+                  sin_acceso: { fg: 'var(--error-fg)', label: 'No guardado' },
+                  idle:    { fg: 'transparent', label: '' },
+                } as const
+                const s = colors[saveStatus]
+                return (
+                  <span style={{ fontSize: '12px', color: s.fg, border: '1px solid currentColor', padding: '3px 9px', borderRadius: '8px', fontWeight: 600 }}>
+                    {s.label}
+                  </span>
+                )
+              })()}
+              {saveError && (
+                <button onClick={limpiarSaveError} style={{ fontSize: '12px', color: 'var(--error-fg)', background: 'var(--error-bg)', border: '1px solid var(--error-border)', borderRadius: '8px', padding: '4px 10px', cursor: 'pointer' }}>
+                  {saveError}
+                </button>
+              )}
+            </div>
+            {/* 44 px de toque sin agrandar la fila: el margen negativo se come el alto extra. */}
+            <div style={{ margin: '-10px -12px -10px 0' }}>
+              <CompartirEnJuego de="torneo" enlaces={enlacesDeTorneo(tournament.slug, tournament.name)} color="var(--text-2)" />
+            </div>
+          </div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
           <div>
@@ -380,8 +383,20 @@ export default function PlayerScoringPage() {
       </div>
 
       <div style={{ padding: '24px 16px', maxWidth: '500px', margin: '0 auto' }}>
+        {/* Sin inscritos no hay a quién elegir: un «¿Quién eres?» vacío era un callejón sin salida.
+            `!selectedPlayer` (no `!selectedId`): si el organizador sacó al jugador elegido, el roster recargado ya no lo
+            trae y sin esto no se dibujaba ningún bloque. «Actualizar» relee el roster: sin jugador elegido nada lo sondea. */}
+        {!selectedPlayer && players.length === 0 && (
+          <div role="status" style={{ padding: '20px 18px', borderRadius: '14px', background: 'rgba(196,153,42,0.10)', border: '1px solid rgba(196,153,42,0.35)', color: 'var(--text)', fontSize: '15px', lineHeight: 1.45 }}>
+            Este torneo todavía no tiene jugadores inscritos.
+            <div style={{ marginTop: '10px' }}>
+              <Link href={`/torneo/${tournament.slug}`} style={CTA_SECUNDARIO}>Ver el torneo</Link>
+              <button type="button" onClick={() => setLoadNonce(n => n + 1)} style={{ ...CTA_SECUNDARIO, marginLeft: '20px', cursor: 'pointer' }}>Actualizar</button>
+            </div>
+          </div>
+        )}
         {/* Player select */}
-        {!selectedId && (
+        {!selectedPlayer && players.length > 0 && (
           <div data-theme="dark" style={{ background: 'rgba(14,28,47,0.92)', border: '1px solid rgba(196,153,42,0.2)', borderRadius: '14px', padding: '24px', marginBottom: '24px' }}>
             <h2 style={{ fontFamily: '"Playfair Display", serif', fontSize: '18px', color: 'var(--text)', margin: '0 0 16px' }}>¿Quién eres?</h2>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
@@ -403,17 +418,21 @@ export default function PlayerScoringPage() {
             par/slope de otra cancha deja el neto mal guardado. */}
         {selectedPlayer && sinTarjeta && (
           <>
-            <button type="button" onClick={() => setSelectedId('')}
-              style={{ background: 'none', border: 'none', color: 'var(--text-2)', fontSize: '14px', cursor: 'pointer', marginBottom: '8px', padding: '0 12px 0 0', minHeight: '44px', display: 'inline-flex', alignItems: 'center' }}>
-              ← Cambiar jugador
-            </button>
+            <BotonCambiarJugador onClick={() => setSelectedId('')} />
             <AvisoSinTarjeta
               aviso={sinTarjeta} buscando={busqueda.buscando} resultado={busqueda.resultado}
               buscar={() => { void busqueda.buscar() }} login={loginParaBuscar}
             />
           </>
         )}
-        {selectedPlayer && !sinTarjeta && !rondaCtx && (
+        {selectedPlayer && esperandoInicio && (
+          <>
+            <BotonCambiarJugador onClick={() => setSelectedId('')} />
+            <AvisoSinAccesoBanner aviso={sinAcceso} recuperacion={recuperacionInvitado} />
+            <EsperandoInicio slug={slug} />
+          </>
+        )}
+        {selectedPlayer && !esperandoInicio && !sinTarjeta && !rondaCtx && (
           <div style={{ textAlign: 'center', padding: '32px 16px', color: 'var(--text-2)', fontSize: '15px' }}>
             {ronda.error ? (
               <>
@@ -428,18 +447,10 @@ export default function PlayerScoringPage() {
             )}
           </div>
         )}
-        {selectedPlayer && !sinTarjeta && rondaCtx && (
+        {selectedPlayer && !esperandoInicio && !sinTarjeta && rondaCtx && (
           <>
-            <button type="button" onClick={() => setSelectedId('')}
-              style={{ background: 'none', border: 'none', color: 'var(--text-2)', fontSize: '14px', cursor: 'pointer', marginBottom: '8px', padding: '0 12px 0 0', minHeight: '44px', display: 'inline-flex', alignItems: 'center' }}>
-              ← Cambiar jugador
-            </button>
+            <BotonCambiarJugador onClick={() => setSelectedId('')} />
             <AvisoSinAccesoBanner aviso={sinAcceso} recuperacion={recuperacionInvitado} />
-            {sinScores === 'no_empezo' && !rondaCerrada && (
-              <div role="status" style={{ marginBottom: '16px', padding: '12px 14px', borderRadius: '10px', background: 'rgba(196,153,42,0.10)', border: '1px solid rgba(196,153,42,0.35)', color: 'var(--text)', fontSize: '14px', lineHeight: 1.4 }}>
-                <strong>El torneo todavía no empieza.</strong> Podrás anotar tu score cuando el organizador lo inicie.
-              </div>
-            )}
             {sinScores === 'cerrado' && !rondaCerrada && (
               <div role="status" style={{ marginBottom: '16px', padding: '12px 14px', borderRadius: '10px', background: 'rgba(196,153,42,0.10)', border: '1px solid rgba(196,153,42,0.35)', color: 'var(--text)', fontSize: '14px', lineHeight: 1.4 }}>
                 <strong>Torneo cerrado.</strong> Ya no acepta scores; la tarjeta es sólo lectura.
@@ -486,6 +497,7 @@ export default function PlayerScoringPage() {
                   stablefordPoints = puntajeDeHoyo({
                     gross, par, courseHandicap: courseHcpDe(selectedPlayer), strokeIndex: si,
                     holeCount, formato: tournament, modo: tournament.modo_juego,
+                    tablaStableford: tablaStablefordDelTorneo(tournament),
                   }).puntos
                 }
 
@@ -521,69 +533,6 @@ export default function PlayerScoringPage() {
           </>
         )}
       </div>
-
-      {/* Aviso "No molestar": una vez por ronda del torneo, cuando la tarjeta ya acepta golpes. */}
-      <AvisoNoMolestar claveRonda={selectedPlayer && rondaCtx && !sinTarjeta && !rondaCerrada && !sinScores ? claveAvisoTorneo(ronda.round?.id) : null} />
-
-      {/* Modal de registro post-ronda para invitados */}
-      {showRegisterModal && isGuest && (
-        <Portal>
-          <div style={{
-            position: 'fixed', inset: 0, zIndex: Z_OVERLAY,
-            background: 'rgba(0,0,0,0.7)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            padding: '20px',
-          }}>
-            <div style={{
-              background: 'var(--bg)', borderRadius: '16px', padding: '32px 24px',
-              maxWidth: '380px', width: '100%', textAlign: 'center',
-              border: '1px solid var(--surface-border)',
-            }}>
-              <div style={{
-                width: '56px', height: '56px', borderRadius: '50%',
-                background: 'rgba(196,153,42,0.15)', border: '1.5px solid rgba(196,153,42,0.3)',
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                margin: '0 auto 16px', fontSize: '24px',
-              }}>
-                ⛳
-              </div>
-              <h2 style={{
-                fontFamily: '"Playfair Display", serif', fontSize: '22px',
-                color: 'var(--text)', fontWeight: 700, margin: '0 0 8px',
-              }}>
-                ¡Ronda completa!
-              </h2>
-              <p style={{ fontSize: '14px', color: 'var(--text-2)', margin: '0 0 24px', lineHeight: '1.5' }}>
-                Crea tu cuenta gratis para guardar tu historial, seguir tu handicap y activar tu coach de golf con IA.
-              </p>
-              <Link
-                href={registerUrl(`/torneo/${slug}`)}
-                style={{
-                  display: 'block', width: '100%', padding: '14px',
-                  background: '#c4992a', color: 'var(--brand-dark)',
-                  fontWeight: 700, fontSize: '15px', borderRadius: '10px',
-                  textDecoration: 'none', textAlign: 'center',
-                  marginBottom: '12px',
-                }}
-              >
-                Crear cuenta gratis
-              </Link>
-              <button
-                type="button"
-                onClick={() => setShowRegisterModal(false)}
-                style={{
-                  background: 'none', border: 'none',
-                  color: 'var(--text-2)', fontSize: '13px',
-                  cursor: 'pointer', textDecoration: 'underline',
-                  textUnderlineOffset: '3px',
-                }}
-              >
-                No, gracias — ver resultados
-              </button>
-            </div>
-          </div>
-        </Portal>
-      )}
     </div>
   )
 }

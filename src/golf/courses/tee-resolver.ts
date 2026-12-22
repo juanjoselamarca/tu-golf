@@ -17,6 +17,8 @@
  * CR/slope (ver spec import-hardening, Pieza 2).
  */
 
+import { sinRojoDeVarones, teeNoExisteParaElGenero } from './tee-solo-damas'
+
 export interface TeeRow {
   nombre: string
   genero?: string | null
@@ -111,9 +113,12 @@ export function resolveRatings(
   genero?: string | null,
 ): ResolvedRatings | null {
   if (!teeColor || !Array.isArray(tees) || tees.length === 0) return null
+  // Rojo para un varón no existe (decisión de producto 18-dic, `tee-solo-damas.ts`): sin rating, no se cae al de damas.
+  if (teeNoExisteParaElGenero(teeColor, genero)) return null
 
   const target = canonicalColor(teeColor)
-  let candidates = tees.filter(t => canonicalColor(t.nombre ?? '') === target)
+  // Las filas rojo/M (rating de damas copiado por FedeGolf en la ficha VARONES) no son un tee.
+  let candidates = sinRojoDeVarones(tees).filter(t => canonicalColor(t.nombre ?? '') === target)
   if (candidates.length === 0) return null
 
   // Desambiguar por género si se conoce y hay tees de ambos.

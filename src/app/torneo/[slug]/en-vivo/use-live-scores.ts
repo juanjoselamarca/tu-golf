@@ -12,6 +12,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLivePoll } from '@/hooks/ronda/useLivePoll'
 import { loadTorneoEnVivo, loadTorneoNeto } from '@/lib/data/tournaments/en-vivo-api'
 import type { TorneoEnVivo } from '@/lib/data/tournaments/en-vivo'
+import { armadoMostrado, esArmadoMasViejo } from '@/lib/data/tournaments/frescura-en-vivo'
 
 /** Cada cuánto se consulta el leaderboard de un torneo en vivo (el CDN cachea 10 s). */
 type TablaBuena = { teams: TorneoEnVivo['teams']; fuera: TorneoEnVivo['fuera']; en: number }
@@ -60,6 +61,8 @@ export function useTorneoEnVivo(slug: string, inicial: TorneoEnVivo, enabled: bo
     inicial.equiposNoDisponibles ? null : undefined,
   )
   // La tabla buena incluye su pie (#813): equipos al pie (foursome, mejor bola DQ) y WD/DQ.
+  /** `armadoEn` de lo que está en pantalla (parte en el del render del servidor); nunca baja. */
+  const armadoEnPantalla = useRef<number | null>(inicial.armadoEn ?? null)
   const ultimaTablaBuenaRef = useRef<TablaBuena | null>(
     inicial.equiposNoDisponibles ? null : tablaBuena(inicial, Date.now()),
   )
@@ -70,6 +73,9 @@ export function useTorneoEnVivo(slug: string, inicial: TorneoEnVivo, enabled: bo
     // not_found / sin-sesion / transient / error: se conserva el board que ya se mostraba.
     if (res.status !== 'ok') return
     setSinSesion(false)
+    // Un armado más viejo que el que se ve (CDN) no se aplica: el board nunca retrocede (Fable LB-I, punto 4).
+    if (esArmadoMasViejo(armadoEnPantalla.current, res.data.armadoEn)) return
+    armadoEnPantalla.current = armadoMostrado(armadoEnPantalla.current, res.data.armadoEn)
     const t = Date.now()
     const armadoEn = t - res.edadSegundos * 1000
     if (res.data.equiposNoDisponibles) {

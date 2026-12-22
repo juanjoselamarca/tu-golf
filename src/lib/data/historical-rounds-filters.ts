@@ -16,7 +16,10 @@
 // Null-safe a propósito: no todas las rondas tienen import_source (muchas son
 // NULL). `import_source.is.null` conserva esas; `import_source.neq.fedegolf`
 // excluye SOLO las tarjetas. Se pasa a `.or(...)` de PostgREST.
-export const OR_EXCLUDE_FEDEGOLF = 'import_source.is.null,import_source.neq.fedegolf'
+/** `historical_rounds.import_source` de las tarjetas oficiales que trae FedeGolf. */
+export const IMPORT_SOURCE_FEDEGOLF = 'fedegolf'
+
+export const OR_EXCLUDE_FEDEGOLF = `import_source.is.null,import_source.neq.${IMPORT_SOURCE_FEDEGOLF}`
 
 // Orden canónico "la más reciente primero". `played_at` es DATE (sin hora): dos
 // rondas del mismo día empatan y, sin desempate, Postgres devuelve cualquiera.

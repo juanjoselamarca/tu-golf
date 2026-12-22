@@ -9,6 +9,10 @@ describe('esFalloTransitorioDeAuth', () => {
     expect(esFalloTransitorioDeAuth({ name: 'AuthUnknownError', status: 502 })).toBe(true)
   })
 
+  it('rate limit de Auth (429): pasajero (la sesión sigue válida, se reintenta)', () => {
+    expect(esFalloTransitorioDeAuth({ name: 'AuthApiError', status: 429 })).toBe(true)
+  })
+
   it('sin sesión o JWT inválido: NO pasajero (es un 401 de verdad)', () => {
     expect(esFalloTransitorioDeAuth(null)).toBe(false)
     expect(esFalloTransitorioDeAuth(undefined)).toBe(false)

@@ -21,7 +21,12 @@ import type { Jugador, TimelineEvent } from '@/types/ronda'
 
 /* ── score/page.tsx helpers ──────────────────────────────────────────── */
 
-export function getTeeYardageColumn(tee: string): string {
+/**
+ * Columna de yardas del tee, o null si la cancha no publica yardas para ese tee (dorado, amarillo…). Sin
+ * respaldo a otro tee: mostrar las yardas de azul a quien juega desde dorado es información errónea (misma
+ * regla que `getYardajeForTee`).
+ */
+export function getTeeYardageColumn(tee: string): string | null {
   const t = tee.toLowerCase()
   // Aliases defensivos: 'campeonato', 'black', 'negro' siguen aceptados para
   // datos externos (mScorecard, golfcourseapi, snapshots viejos no migrados).
@@ -29,7 +34,7 @@ export function getTeeYardageColumn(tee: string): string {
   if (t === 'blue' || t === 'azul') return 'yardaje_azul'
   if (t === 'white' || t === 'blanco') return 'yardaje_blanco'
   if (t === 'red' || t === 'rojo') return 'yardaje_rojo'
-  return 'yardaje_azul' // default
+  return null
 }
 
 /**
@@ -97,20 +102,6 @@ export function getHolesPlayed(scores: Record<string, number>, holes: number, ho
     if ((scores[String(h)] ?? scores[h]) != null) count++
   }
   return count
-}
-
-/**
- * ¿La tarjeta tiene todos los hoyos de la ronda anotados? Cuenta claves
- * numéricas positivas, sin asumir que empiezan en 1: una ronda de 9 que parte
- * en el 10 guarda las claves 10..18.
- *
- * ESPEJO en SQL: `finalizar_ronda_libre` (migración 20260929b) usa la misma
- * regla para decidir si un invitado sin sesión puede cerrar la ronda. Si
- * cambia acá, cambia allá.
- */
-export function tarjetaCompleta(scores: Record<string, number> | null | undefined, holes: number): boolean {
-  const anotados = Object.keys(scores ?? {}).filter(k => /^[0-9]+$/.test(k) && Number(k) >= 1).length
-  return anotados >= holes
 }
 
 export function buildTimelineEvents(

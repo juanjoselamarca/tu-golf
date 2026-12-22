@@ -55,7 +55,7 @@ describe('Scoring del organizador — nombre del invitado sin cuenta', () => {
   it('un inscrito sin perfil ni nombre de inscripción se llama "Jugador" (como en el board)', () => {
     renderCards([{ ...invitado, player_name: '   ' } as ScoringPlayer])
     expect(screen.getByText('Jugador')).toBeTruthy()
-    expect(screen.getByText('J')).toBeTruthy()
+    expect(screen.getByText('JU')).toBeTruthy() // iniciales canónicas: una palabra, dos letras
   })
 
   it('la cabecera de la tarjeta dice el nombre del invitado', () => {

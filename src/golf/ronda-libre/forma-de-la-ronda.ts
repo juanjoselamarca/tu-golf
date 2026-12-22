@@ -18,9 +18,10 @@
  */
 
 import type { CourseLoop } from '@/lib/data/ronda-libre-nueva'
+import { primerHoyoDeLaMitad, type MitadDeLaCancha } from '@/golf/core/hoyos-jugados'
 
 /** Mitad de la cancha que se juega cuando la ronda es de 9 hoyos. */
-export type MitadDeCancha = 'front' | 'back'
+export type MitadDeCancha = MitadDeLaCancha
 
 export interface EleccionDeRonda {
   /** Recorridos que ofrece la cancha. Menos de 2 ⇒ cancha simple. */
@@ -44,7 +45,7 @@ export interface FormaDeLaRonda {
 }
 
 /** Hoyo en el que arranca el back 9. */
-export const PRIMER_HOYO_DEL_BACK_9 = 10
+export const PRIMER_HOYO_DEL_BACK_9 = primerHoyoDeLaMitad('back')
 
 /** Hoyos que aporta un recorrido cuando la fila no dice cuántos tiene. */
 const HOYOS_POR_RECORRIDO_FALLBACK = 9
@@ -79,12 +80,25 @@ export function formaDeLaRonda(eleccion: EleccionDeRonda): FormaDeLaRonda {
     // La UI lo apaga al elegir 9; acá se garantiza aunque llegue en true.
     return {
       holes: 9,
-      hoyoInicio: eleccion.mitad === 'back' ? PRIMER_HOYO_DEL_BACK_9 : 1,
+      hoyoInicio: primerHoyoDeLaMitad(eleccion.mitad),
       esMultiRecorrido: false,
     }
   }
 
   return { holes: 18, hoyoInicio: hoyoDeShotgun(eleccion), esMultiRecorrido: false }
+}
+
+/** Lo que contesta la API a una media ronda que no sale ni del 1 ni del 10. */
+export const MENSAJE_SALIDA_DE_MEDIA_RONDA = 'Una ronda de 9 hoyos sale del hoyo 1 (ida) o del 10 (vuelta).'
+
+/**
+ * ¿La salida de una ronda guardada es una que `formaDeLaRonda` puede producir? Una media ronda en cancha simple sale
+ * del 1 o del 10 (la UI no ofrece shotgun ahí): otra salida jugaría 9 hoyos que cruzan de nueve, sin rating de 9 que
+ * los mida. Con recorridos (multi-recorrido) el shotgun sí aplica y no se restringe.
+ */
+export function salidaValidaDeLaRonda(holes: number, hoyoInicio: number, recorridos?: readonly string[] | null): boolean {
+  if (holes !== 9 || (recorridos?.length ?? 0) > 0) return true
+  return hoyoInicio === 1 || hoyoInicio === PRIMER_HOYO_DEL_BACK_9
 }
 
 function hoyoDeShotgun(eleccion: EleccionDeRonda): number {

@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
-import { marcarAvisoNoMolestarVisto } from './helpers/aviso-no-molestar'
 import { adminClient, cleanupRondaFixture, createRondaFixture, getTestUserId, sinError } from './helpers/ronda-fixture'
+import { tapNav } from './helpers/tap-nav'
 
 /**
  * E2E del match play de ronda libre (2 jugadores, gross): el scorer y la vista de resultados con datos que se
@@ -93,7 +93,6 @@ function erroresDePagina(page: Page): string[] {
 
 /** Abre el scorer y espera la tarjeta head-to-head (sólo existe con 2 jugadores en match play). */
 async function abrirScorer(page: Page, codigo: string, hoyoEsperado: number) {
-  await marcarAvisoNoMolestarVisto(page, codigo)
   await page.goto(`/ronda-libre/${codigo}/score`)
   expect(page.url()).not.toContain('/login')
   // El scorer elige solo al jugador del usuario: no debe aparecer el selector de jugadores.
@@ -117,15 +116,15 @@ test.describe('Match play ronda libre — scorer', () => {
     await expect(page.getByText('Empate', { exact: true })).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Conceder hoyo' })).toBeEnabled()
 
-    await page.getByRole('button', { name: 'Hoyo anterior' }).click()
+    await tapNav(page.getByRole('button', { name: 'Hoyo anterior' }))
     await expect(page.getByText(`${ANA} gana`)).toBeVisible()
     await expect(page.getByText(`${ANA} 2 UP`)).toBeVisible()
 
-    await page.getByRole('button', { name: 'Hoyo anterior' }).click()
+    await tapNav(page.getByRole('button', { name: 'Hoyo anterior' }))
     await expect(page.getByText('Empate', { exact: true })).toBeVisible()
     await expect(page.getByText(`${ANA} 1 UP`)).toBeVisible()
 
-    await page.getByRole('button', { name: 'Hoyo anterior' }).click()
+    await tapNav(page.getByRole('button', { name: 'Hoyo anterior' }))
     await expect(page.getByText(`${ANA} gana`)).toBeVisible()
     await expect(page.getByText(`${ANA} 1 UP`)).toBeVisible()
 

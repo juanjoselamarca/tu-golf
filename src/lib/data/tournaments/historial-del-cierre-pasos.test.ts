@@ -21,6 +21,8 @@ const cliente = {
 
 vi.mock('@/lib/supabaseAdmin', () => ({ createAdminClient: () => cliente }))
 vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn(async () => undefined) }))
+const recalcularTotales = vi.hoisted(() => vi.fn(async () => ({ totalGross: 0, totalNet: 0, totalPoints: 0 })))
+vi.mock('./totales-ronda', () => ({ recalcularTotalesDeRonda: recalcularTotales }))
 vi.mock('./historial-torneo', () => ({
   guardarRondaDeTorneoEnHistorial: vi.fn(async () => ['u1']),
   recalcularIndiceYNivel: vi.fn(async () => true),
@@ -53,6 +55,22 @@ describe('guardarRonda', () => {
   it('guarda la ronda sin recalcular el índice y devuelve las cuentas por recalcular', async () => {
     await expect(guardarRonda('r1')).resolves.toEqual(['u1'])
     expect(guardarRondaDeTorneoEnHistorial).toHaveBeenCalledWith(cliente, 'r1', { recalcularElIndice: false })
+  })
+
+  it('recalcula los totales de la tarjeta antes de guardarla (el historial lee total_gross)', async () => {
+    recalcularTotales.mockClear()
+    vi.mocked(guardarRondaDeTorneoEnHistorial).mockClear()
+    await guardarRonda('r1')
+    expect(recalcularTotales).toHaveBeenCalledWith(cliente, 'r1')
+    expect(recalcularTotales.mock.invocationCallOrder[0])
+      .toBeLessThan(vi.mocked(guardarRondaDeTorneoEnHistorial).mock.invocationCallOrder[0])
+  })
+
+  it('si el recálculo falla, no guarda con totales viejos: el paso se reintenta', async () => {
+    vi.mocked(guardarRondaDeTorneoEnHistorial).mockClear()
+    recalcularTotales.mockRejectedValueOnce({ message: 'timeout', code: '57014' })
+    expect(await guardarRonda('r1').catch((e: unknown) => e)).toBeInstanceOf(RetryableError)
+    expect(guardarRondaDeTorneoEnHistorial).not.toHaveBeenCalled()
   })
 
   it('si el guardado falla, lanza para que el paso se reintente en un minuto', async () => {
@@ -92,5 +110,9 @@ describe('reportarFallaDelHistorial', () => {
   it('reporta el mensaje con el contexto del cierre', async () => {
     await reportarFallaDelHistorial('Error: timeout', { roundId: 'r1' })
     expect(captureError).toHaveBeenCalledWith(expect.objectContaining({ message: 'Error: timeout' }), { context: 'torneo.historial-cierre', meta: { roundId: 'r1' } })
+  })
+  it('reports with the context it is given (Índice after a delete)', async () => {
+    await reportarFallaDelHistorial('Error: timeout', { userId: 'u1' }, 'torneo.indice-tras-borrado')
+    expect(captureError).toHaveBeenCalledWith(expect.objectContaining({ message: 'Error: timeout' }), { context: 'torneo.indice-tras-borrado', meta: { userId: 'u1' } })
   })
 })

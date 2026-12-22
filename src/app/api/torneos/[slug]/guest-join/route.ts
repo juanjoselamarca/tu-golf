@@ -4,7 +4,7 @@
  * Inscripción de un jugador invitado (sin cuenta) a un torneo.
  * No requiere autenticación — esa es la razón de ser del guest scoring.
  *
- * Body: { guestId: string, name: string, handicap?: number, guestToken?: string, guestProof?: string }
+ * Body: { guestId: string, name: string, handicap?: number, teeId?: string, guestToken?: string, guestProof?: string }
  *
  * Si ese guestId ya tiene jugador, reemitir el token exige probar que el dispositivo es su dueño
  * (si no, el endpoint reparte el token de cualquier invitado a quien adivine o lea su guestId):
@@ -24,13 +24,15 @@
 
 import { NextRequest, NextResponse } from 'next/server'
 import { MENSAJE_NOMBRE_INVITADO_INVALIDO, nombreDeInvitadoValido } from '@/lib/inscripcion/nombre-invitado'
+import { torneoSinEmpezar } from '@/golf/tournament-status'
+import { alinearTeeYRefijarDelInscrito } from '@/lib/data/tournaments/tabla-si-del-match'
 import { createAdminClient } from '@/lib/supabaseAdmin'
 import { enrollPlayer } from '@/lib/data/tournaments/enrollPlayer'
-import { rechazoInvitados } from '@/lib/data/tournaments/joinFlow'
 import { signGuestToken, verifyGuestToken } from '@/lib/guest-token'
 import { pruebaDeInvitadoValida } from '@/lib/guest-identity'
 import { checkRateLimit, rateLimitHeaders } from '@/lib/rate-limit'
 import { esIndiceDeHandicapValido, MENSAJE_INDICE_FUERA_DE_RANGO } from '@/golf/handicap-index-range'
+import { mensajeDeTeeInvalido, validarTeeDelTorneo, type ValidacionDeTee } from '@/lib/data/tournaments/tee-del-inscrito'
 import { captureError } from '@/lib/error-tracking'
 
 export const dynamic = 'force-dynamic'
@@ -57,10 +59,12 @@ export async function POST(req: NextRequest, props: { params: Promise<{ slug: st
     return NextResponse.json({ error: 'invalid_body', message: 'Cuerpo inválido.' }, { status: 400 })
   }
 
-  const { guestId, name, handicap, guestToken: guestTokenDelCliente, guestProof, soloRecuperar } = body as {
+  const { guestId, name, handicap, teeId: teeDelCliente, guestToken: guestTokenDelCliente, guestProof, soloRecuperar } = body as {
     guestId?: string
     name?: string
     handicap?: number
+    /** Tee de salida elegido. Opcional (clientes viejos no lo mandan): sin él hereda el del torneo. */
+    teeId?: unknown
     guestToken?: string
     guestProof?: unknown
     /** "Recuperar mi tarjeta" del scorer: reemitir el token del ya inscrito, NUNCA inscribir. */
@@ -83,11 +87,13 @@ export async function POST(req: NextRequest, props: { params: Promise<{ slug: st
   const admin = createAdminClient()
 
   // Buscar torneo por slug
-  const { data: tournament } = await admin
+  const { data: tournament, error: torneoError } = await admin
     .from('tournaments')
-    .select('id, status, organizer_id, date_start, date_end')
+    .select('id, status, date_start, date_end, course_id')
     .eq('slug', params.slug)
     .maybeSingle()
+  // "No pude preguntar" no es "no existe": 5xx reintentable (el scorer dice «Intenta de nuevo», no «no se pudo»).
+  if (torneoError) return lecturaFallida(torneoError, 'guest-join.torneo')
 
   if (!tournament) {
     return NextResponse.json({ error: 'not_found', message: 'Torneo no encontrado.' }, { status: 404 })
@@ -97,13 +103,41 @@ export async function POST(req: NextRequest, props: { params: Promise<{ slug: st
   const tokenValido = (typeof guestTokenDelCliente === 'string' && verifyGuestToken(guestId, guestTokenDelCliente))
     || await pruebaDeInvitadoValida(guestId, guestProof)
 
+  const teeId = teeDelCliente == null ? null : String(teeDelCliente)
+  // Un ya inscrito que manda otro tee (reintento tras una respuesta perdida): si no tenía ninguno y el torneo no ha
+  // empezado, se guarda; si tenía, sigue con el suyo, que el comité pudo haber corregido. Si no queda el que tocó, se
+  // avisa (el cliente muestra `teeSinGuardar`).
+  const avisoDeTee = async (inscrito: { id: string; tee_id: string | null }): Promise<{ teeSinGuardar?: true }> => {
+    if (teeId === null || inscrito.tee_id === teeId) return {}
+    if (inscrito.tee_id === null && torneoSinEmpezar(tournament.status)) {
+      try {
+        if (await validarTeeDelTorneo(admin, tournament, teeId) === 'ok') {
+          // Si el comité le puso uno entre medio, no hay fila que tocar: queda el del comité y se avisa.
+          const { data, error } = await admin.from('players').update({ tee_id: teeId })
+            .eq('id', inscrito.id).is('tee_id', null).select('id')
+          if (error) throw error
+          if (data?.length !== 1) return { teeSinGuardar: true }
+          // Si el torneo se inició entre medio y ya tiene tarjeta, que la tarjeta juegue desde el mismo tee.
+          await alinearTeeYRefijarDelInscrito(admin, inscrito.id)
+          return {}
+        }
+      } catch (err) {
+        void captureError(err, { context: 'guest-join.tee-del-reintento', level: 'error', meta: { playerId: inscrito.id, teeId } })
+      }
+    }
+    return { teeSinGuardar: true }
+  }
+
   // Verificar si este guestId ya está inscrito en este torneo
-  const { data: existing } = await admin
+  const { data: existing, error: yaInscritoError } = await admin
     .from('players')
-    .select('id')
+    .select('id, tee_id')
     .eq('tournament_id', tournament.id)
     .eq('pending_user_id', guestId)
     .maybeSingle()
+  // Sin esta guarda, un error se leía como "no inscrito": «Recuperar mi tarjeta» respondía 404 not_registered (el
+  // invitado oía «muéstrale tu tarjeta al organizador») y la inscripción normal creaba OTRO jugador.
+  if (yaInscritoError) return lecturaFallida(yaInscritoError, 'guest-join.ya-inscrito')
 
   if (existing) {
     // Ya inscrito. Reemitir el token exige PROBAR que este dispositivo es el dueño de la
@@ -116,6 +150,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ slug: st
     return NextResponse.json({
       ok: true,
       playerId: existing.id,
+      ...(await avisoDeTee(existing)),
       guestToken: signGuestToken(guestId),
       alreadyRegistered: true,
     })
@@ -127,12 +162,6 @@ export async function POST(req: NextRequest, props: { params: Promise<{ slug: st
     return NextResponse.json({ error: 'not_registered', message: 'Este teléfono no tiene una inscripción en este torneo.' }, { status: 404 })
   }
 
-  // Gate Pro (fuente única con join-info, que lo adelanta a la pantalla de inscripción). Va DESPUÉS de la
-  // reemisión: el invitado ya inscrito que recupera su token (scorer, "Recuperar mi tarjeta") no se inscribe
-  // de nuevo, y el gate no debe dejarlo sin anotar en pleno torneo (Fable #833 v2).
-  const rechazo = await rechazoInvitados(admin, tournament.organizer_id)
-  if (rechazo) return NextResponse.json(rechazo.body, { status: rechazo.status })
-
   // El token firma sólo el guestId, no el torneo: inscribir un guestId ajeno en OTRO torneo
   // abierto devolvía su token y con él se anotaba y reclamaba en el torneo original. Un
   // guestId que ya tiene jugador en cualquier torneo exige el mismo token que la reemisión.
@@ -143,14 +172,19 @@ export async function POST(req: NextRequest, props: { params: Promise<{ slug: st
       .eq('pending_user_id', guestId)
       .limit(1)
       .maybeSingle()
-    if (lookupError) {
-      void captureError(lookupError, { context: 'guest-join.lookup', level: 'error' })
-      return NextResponse.json(
-        { error: 'lookup_failed', message: 'No se pudo completar la inscripción. Intenta nuevamente.' },
-        { status: 500 },
-      )
-    }
+    if (lookupError) return lecturaFallida(lookupError, 'guest-join.lookup')
     if (enOtroTorneo) return tokenRequerido()
+  }
+
+  // El tee se valida ANTES de inscribir: uno ajeno a la cancha no deja un inscrito a medias.
+  if (teeId !== null) {
+    let validacion: ValidacionDeTee
+    try {
+      validacion = await validarTeeDelTorneo(admin, tournament, teeId)
+    } catch (err) {
+      return lecturaFallida(err, 'guest-join.tee')
+    }
+    if (validacion !== 'ok') return NextResponse.json({ error: 'invalid_tee', message: mensajeDeTeeInvalido(validacion) }, { status: 400 })
   }
 
   // Inscribir como invitado
@@ -175,10 +209,17 @@ export async function POST(req: NextRequest, props: { params: Promise<{ slug: st
 
   // Actualizar el pending_user_id del player recién creado con el guestId del cliente
   // (el RPC usa gen_random_uuid() — necesitamos el guestId del cliente para linkear)
-  const { error: linkError } = await admin
-    .from('players')
-    .update({ pending_user_id: guestId })
-    .eq('id', result.playerId)
+  const vincular = (valores: { pending_user_id: string; tee_id?: string }) =>
+    admin.from('players').update(valores).eq('id', result.playerId)
+  let { error: linkError } = await vincular(teeId === null ? { pending_user_id: guestId } : { pending_user_id: guestId, tee_id: teeId })
+  // Con tee y un error que no es el doble submit: se reintenta solo el vínculo. El tee no puede costarle la entrada
+  // al invitado (queda con el del torneo y el organizador lo puede cambiar en el panel).
+  let teeSinGuardar = false
+  if (linkError && teeId !== null && linkError.code !== '23505') {
+    teeSinGuardar = true
+    void captureError(linkError, { context: 'guest-join.tee-sin-guardar', level: 'error', meta: { playerId: result.playerId, teeId } })
+    linkError = (await vincular({ pending_user_id: guestId })).error
+  }
 
   if (linkError) {
     // Sin el vínculo, el token de abajo no apunta a ningún jugador: el invitado entraba al
@@ -201,7 +242,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ slug: st
     if (linkError.code === '23505') {
       const { data: ganador } = await admin
         .from('players')
-        .select('id')
+        .select('id, tee_id')
         .eq('tournament_id', tournament.id)
         .eq('pending_user_id', guestId)
         .maybeSingle()
@@ -209,6 +250,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ slug: st
         return NextResponse.json({
           ok: true,
           playerId: ganador.id,
+          ...(await avisoDeTee(ganador)),
           guestToken: signGuestToken(guestId),
           alreadyRegistered: true,
         })
@@ -223,7 +265,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ slug: st
   }
 
   const guestToken = signGuestToken(guestId)
-  return NextResponse.json({ ok: true, playerId: result.playerId, guestToken })
+  return NextResponse.json({ ok: true, playerId: result.playerId, guestToken, ...(teeSinGuardar ? { teeSinGuardar } : {}) })
 }
 
 /**
@@ -252,5 +294,17 @@ function tokenRequerido() {
       message: 'Esa inscripción es de otro dispositivo. Pide el enlace del torneo y entra como invitado nuevo.',
     },
     { status: 403 },
+  )
+}
+
+/**
+ * Una lectura de la base falló: no se sabe si el torneo o la inscripción existen. 500 reintentable (la pantalla de
+ * inscripción muestra el mensaje; «Recuperar mi tarjeta» dice «Intenta de nuevo»). Nunca 404 ni inscribir a ciegas.
+ */
+function lecturaFallida(error: unknown, context: string) {
+  void captureError(error, { context, level: 'error' })
+  return NextResponse.json(
+    { error: 'lookup_failed', message: 'No se pudo completar la inscripción. Intenta nuevamente.' },
+    { status: 500 },
   )
 }

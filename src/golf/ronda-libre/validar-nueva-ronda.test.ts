@@ -339,3 +339,136 @@ describe('cuentas elegidas para los rivales', () => {
     expect(p?.titulo).toBe('Ya estás en la ronda')
   })
 })
+
+describe('esError: dato mal (rojo) vs falta completar (neutro)', () => {
+  const esError = (r: RondaAValidar) => validarNuevaRonda(r)?.esError === true
+  it.each([
+    ['demasiados jugadores', ronda({ jugadores: [...CUATRO, { nombre: 'Quinto', indice: 10 }] })],
+    ['match play con 3', ronda({ formato: 'match_play', modo: 'neto', jugadores: CUATRO.slice(0, 3) })],
+    ['jugador repetido', ronda({ jugadores: [{ ...CUATRO[0], perfilId: 'p1' }, { ...CUATRO[1], perfilId: 'p1' }] })],
+  ])('%s es error', (_, r) => { expect(esError(r)).toBe(true) })
+  it.each([
+    ['sin cancha', ronda({ cancha: '' })],
+    ['match play con 1', ronda({ formato: 'match_play', modo: 'neto' })],
+  ])('%s solo falta completar', (_, r) => {
+    expect(validarNuevaRonda(r)).not.toBeNull()
+    expect(esError(r)).toBe(false)
+  })
+})
+
+describe('equipos de club (scramble rápido)', () => {
+  const club = (over: Partial<RondaAValidar> = {}, clubOver: Partial<NonNullable<RondaAValidar['equiposDeClub']>> = {}) =>
+    ronda({
+      formato: 'scramble',
+      modo: 'neto',
+      // El índice del creador no cuenta en este modo: ni sin cargar frena el neto.
+      jugadores: [{ nombre: 'Juanjo', indice: null }],
+      equiposDeClub: {
+        equipos: [{ nombre: 'Los Tigres', handicap: 8 }, { nombre: '', handicap: 12 }],
+        holes: 18,
+        quienAnota: 'uno',
+        ...clubOver,
+      },
+      ...over,
+    })
+  const detalle = (r: RondaAValidar) => validarNuevaRonda(r)?.detalle
+
+  it('neto con hándicap del club en cada equipo y quién anota elegido: se crea', () => {
+    expect(validarNuevaRonda(club())).toBeNull()
+  })
+
+  it('un solo equipo no pregunta quién anota', () => {
+    expect(validarNuevaRonda(club({}, { equipos: [{ nombre: 'Los Tigres', handicap: 0 }], quienAnota: null }))).toBeNull()
+  })
+
+  it('con 2 o más equipos hay que elegir quién anota', () => {
+    expect(detalle(club({}, { quienAnota: null }))).toBe('Elige quién anota.')
+  })
+
+  it('neto sin hándicap se crea igual: se escribe en la ronda (bug 28-nov, el del club no se sabe al salir)', () => {
+    expect(validarNuevaRonda(club({}, { equipos: [{ nombre: 'Los Tigres', handicap: 8 }, { nombre: '  ', handicap: null }] }))).toBeNull()
+    expect(validarNuevaRonda(club({}, { equipos: [{ nombre: 'A', handicap: null }, { nombre: 'B', handicap: null }] }))).toBeNull()
+  })
+
+  it('neto: el que viene escrito igual se valida (null no tapa un 37 o un 8,5 del otro equipo)', () => {
+    expect(detalle(club({}, { equipos: [{ nombre: 'A', handicap: null }, { nombre: 'Los Tigres', handicap: 37 }] })))
+      .toBe('El hándicap de Los Tigres va de 0 a 36, sin decimales.')
+    expect(detalle(club({}, { equipos: [{ nombre: 'A', handicap: null }, { nombre: 'Los Tigres', handicap: 8.5 }] })))
+      .toBe('El hándicap de Los Tigres va de 0 a 36, sin decimales.')
+  })
+
+  it('hándicap decimal, negativo o sobre el tope: el rango depende de los hoyos', () => {
+    const con = (handicap: number, holes: number) =>
+      detalle(club({}, { holes, equipos: [{ nombre: 'Los Tigres', handicap }] , quienAnota: null }))
+    expect(con(8.5, 18)).toBe('El hándicap de Los Tigres va de 0 a 36, sin decimales.')
+    expect(con(-1, 18)).toBe('El hándicap de Los Tigres va de 0 a 36, sin decimales.')
+    expect(con(37, 18)).toBe('El hándicap de Los Tigres va de 0 a 36, sin decimales.')
+    expect(con(36, 18)).toBeUndefined()
+    expect(con(19, 9)).toBe('El hándicap de Los Tigres va de 0 a 18, sin decimales.')
+    expect(con(18, 9)).toBeUndefined()
+  })
+
+  it('gross no pide hándicap', () => {
+    expect(validarNuevaRonda(club({ modo: 'gross' }, { equipos: [{ nombre: 'A', handicap: null }, { nombre: 'B', handicap: null }] }))).toBeNull()
+  })
+
+  it('dos equipos con el mismo nombre visible (sin distinguir mayúsculas ni el por defecto)', () => {
+    expect(detalle(club({}, { equipos: [{ nombre: 'Los Tigres', handicap: 8 }, { nombre: 'los tigres ', handicap: 9 }] })))
+      .toBe('Dos equipos se llaman igual. Cambia uno.')
+    expect(detalle(club({}, { equipos: [{ nombre: 'Equipo 2', handicap: 8 }, { nombre: '', handicap: 9 }] })))
+      .toBe('Dos equipos se llaman igual. Cambia uno.')
+  })
+
+  it('hasta 4 equipos y al menos uno', () => {
+    const equipos = (n: number) => Array.from({ length: n }, (_, i) => ({ nombre: `E${i}`, handicap: 10 }))
+    expect(validarNuevaRonda(club({}, { equipos: equipos(4) }))).toBeNull()
+    expect(detalle(club({}, { equipos: equipos(5) }))).toBe('Este modo admite hasta 4 equipos.')
+    expect(detalle(club({}, { equipos: [] }))).toBe('Agrega al menos un equipo.')
+  })
+
+  it('solo a 9 o 18 hoyos', () => {
+    expect(validarNuevaRonda(club({}, { holes: 9 }))).toBeNull()
+    expect(detalle(club({}, { holes: 27 }))).toBe('Este modo se juega a 9 o 18 hoyos.')
+  })
+
+  it('solo en scramble', () => {
+    expect(validarNuevaRonda(club({ formato: 'foursome' }))?.titulo).toBe('Solo en Scramble')
+    expect(validarNuevaRonda(club({ formato: 'best_ball' }))?.titulo).toBe('Solo en Scramble')
+  })
+
+  it('el creador es la única tarjeta: más jugadores se rechaza; sin su nombre, perfil cargando', () => {
+    expect(validarNuevaRonda(club({ jugadores: CUATRO }))?.titulo).toBe('Sobran jugadores')
+    expect(validarNuevaRonda(club({ jugadores: [{ nombre: ' ', indice: null }] }))?.titulo).toBe('Falta un nombre')
+  })
+
+  it('la cancha se pide igual que siempre', () => {
+    expect(validarNuevaRonda(club({ cancha: '' }))?.titulo).toBe('Selecciona una cancha')
+  })
+
+  describe('mínimo de drives por jugador (lo elige el creador)', () => {
+    const JUG = (p: string) => [`${p}1`, `${p}2`, `${p}3`, `${p}4`]
+    const conDrives = (drivesMinimo: number | undefined, holes = 18) => club({}, {
+      holes,
+      anotarDrives: true,
+      drivesMinimo,
+      equipos: [{ nombre: 'Los Tigres', handicap: 8, driveJugadores: JUG('a') }, { nombre: 'Los Leones', handicap: 6, driveJugadores: JUG('b') }],
+    })
+
+    it('de 0 (sin mínimo) al tope de los hoyos: se crea; sin el campo, el de siempre (cliente viejo)', () => {
+      for (const m of [0, 1, 4]) expect(validarNuevaRonda(conDrives(m))).toBeNull()
+      expect(validarNuevaRonda(conDrives(2, 9))).toBeNull()
+      expect(validarNuevaRonda(conDrives(undefined))).toBeNull()
+    })
+
+    it('sobre el tope, negativo o con decimales: error con el rango de esos hoyos', () => {
+      expect(detalle(conDrives(5))).toBe('El mínimo de drives por jugador va de 0 a 4 en 18 hoyos.')
+      expect(detalle(conDrives(3, 9))).toBe('El mínimo de drives por jugador va de 0 a 2 en 9 hoyos.')
+      expect(validarNuevaRonda(conDrives(-1))?.esError).toBe(true)
+      expect(validarNuevaRonda(conDrives(1.5))?.titulo).toBe('Mínimo de drives fuera de rango')
+    })
+
+    it('sin «Anotar drives» el mínimo no se mira', () => {
+      expect(validarNuevaRonda(club({}, { drivesMinimo: 99 }))).toBeNull()
+    })
+  })
+})

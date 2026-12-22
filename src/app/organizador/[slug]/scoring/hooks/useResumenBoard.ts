@@ -1,6 +1,6 @@
 // El board del tab "Resumen" del organizador — EL MISMO MOTOR que la vista
 // pública (`buildLeaderboardFromLegacy`), con el MISMO contexto que arman
-// `/torneo`, `/tv` y `/en-vivo`. El Resumen no calcula nada: proyecta.
+// `/torneo` y `/en-vivo`. El Resumen no calcula nada: proyecta.
 //
 // Antes este tab recalculaba "quién va mejor" por su cuenta desde las columnas
 // denormalizadas (`rounds.total_net`, `status === 'completed'`) y las dos
@@ -11,6 +11,7 @@
 // Se refetchea cada vez que el tab se ACTIVA (y vía `reload()` tras editar un
 // handicap): el organizador siempre mira números frescos post-scoring.
 
+import { tablaStablefordDelTorneo } from '@/golf/formats/tabla-stableford'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createClient } from '@/lib/supabase'
 import { captureError } from '@/lib/error-tracking'
@@ -86,6 +87,7 @@ export function useResumenBoard({
           courseHoles: hoyosDeLaVuelta(courseHoles, totalHoyos),
           hcp,
           rounds,
+          tablaStableford: tablaStablefordDelTorneo(tournament),
         }
         const board = buildLeaderboardFromLegacy(dbPlayers, ctx, tournament.total_rounds ?? 1)
         if (!cancelled) setOut(board)
@@ -110,9 +112,12 @@ export function useResumenBoard({
   const cards = useMemo(
     () =>
       out
-        ? computeResumenCards(out.players, out.playersByGross, out.playersByNeto, parTotal)
+        // Un Stableford mide al mejor de cada vista en puntos: sus vistas vienen ordenadas por puntos.
+        ? computeResumenCards(out.players, out.playersByGross, out.playersByNeto, parTotal, {
+            porPuntos: !!tournament && resolveFormatoJuego(tournament) === 'stableford',
+          })
         : null,
-    [out, parTotal],
+    [out, parTotal, tournament],
   )
 
   return { loading, error, rows: out?.players ?? [], cards, reload }

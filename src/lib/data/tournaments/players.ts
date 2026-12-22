@@ -10,6 +10,8 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { esRondaCerrada } from '@/golf/ronda-libre/estado-ronda'
+import { juegaConTarjetasDeGrupo } from '@/golf/torneo/tarjeta-del-grupo'
+import { ErrorJugadorEnLaLlave, esJugadorEnLaLlave } from './llave-errores'
 
 const PLAYERS_SELECT = `
   id, tournament_id, user_id, category_id, player_name, handicap_at_registration, status, tee_id, genero,
@@ -90,7 +92,7 @@ export type DestinoDelScorer = { tipo: 'torneo' } | { tipo: 'ronda'; rondaId: st
  * Si el torneo usa rondas de grupo y el suyo no tiene, no hay scorer cuyo score se vea → null.
  */
 export function destinoDelScorer(playerId: string, grupos: GrupoParaScorer[]): DestinoDelScorer {
-  if (!grupos.some(g => g.ronda_libre_id != null)) return { tipo: 'torneo' }
+  if (!juegaConTarjetasDeGrupo(grupos)) return { tipo: 'torneo' }
   const suyo = grupos.find(g => (g.tournament_group_players ?? []).some(gp => gp.player_id === playerId))
   return suyo?.ronda_libre_id ? { tipo: 'ronda', rondaId: suyo.ronda_libre_id } : null
 }
@@ -101,7 +103,7 @@ export function destinoDelScorer(playerId: string, grupos: GrupoParaScorer[]): D
  * de "su grupo aún no tiene tarjeta", que es otro problema (y otro mensaje).
  */
 export function inscritoSinGrupo(playerId: string, grupos: GrupoParaScorer[]): boolean {
-  if (!grupos.some(g => g.ronda_libre_id != null)) return false
+  if (!juegaConTarjetasDeGrupo(grupos)) return false
   return !grupos.some(g => (g.tournament_group_players ?? []).some(gp => gp.player_id === playerId))
 }
 
@@ -135,19 +137,25 @@ export async function disqualifyPlayer(supabase: SupabaseClient, playerId: strin
   if (error) throw new Error(error.message)
 }
 
-/** Borra una inscripción (solo antes de que el torneo empiece: no deja historial). */
+/**
+ * Borra una inscripción (solo antes de que el torneo empiece: no deja historial). Si el inscrito está en la llave, la
+ * base no lo deja (23503) y lanza `ErrorJugadorEnLaLlave`, con el texto para el organizador.
+ */
 export async function deletePlayer(supabase: SupabaseClient, playerId: string): Promise<void> {
   const { error } = await supabase.from('players').delete().eq('id', playerId)
+  if (esJugadorEnLaLlave(error)) throw new ErrorJugadorEnLaLlave()
   if (error) throw new Error(error.message)
 }
 
 /**
  * SELECT único de los inscritos del panel del organizador (carga inicial del
  * servidor y recargas del cliente). Incluye `player_name`: sin él un invitado
- * (sin perfil) salía "—" hasta la primera recarga.
+ * (sin perfil) salía "—" hasta la primera recarga. Trae el tee, el género y el tee por defecto de la categoría:
+ * con eso la fila del inscrito resuelve su tee y su HCP como el motor, sin una segunda lista.
  */
 export const INSCRITOS_DEL_PANEL_SELECT =
-  'id, user_id, player_name, handicap_at_registration, status, profiles(name, indice), categories(name)'
+  'id, user_id, player_name, handicap_at_registration, status, category_id, tee_id, genero, ' +
+  'profiles(name, indice), categories(name, default_tee_color, gender)'
 
 /** Inscritos del torneo para el panel del organizador, en orden de inscripción. Lanza si la consulta falla. */
 export async function listInscritosDelPanel<T>(supabase: SupabaseClient, tournamentId: string): Promise<T[]> {
@@ -158,4 +166,41 @@ export async function listInscritosDelPanel<T>(supabase: SupabaseClient, tournam
     .order('created_at', { ascending: true })
   if (error) throw new Error(error.message)
   return (data ?? []) as unknown as T[]
+}
+
+/**
+ * ¿El torneo juega con tarjetas de grupo? (`juegaConTarjetasDeGrupo`, leído en la base). Lanza si la lectura falla:
+ * quien llama decide (en `/api/game` es un 503 reintentable, nunca un «sí» o «no» inventado).
+ */
+/**
+ * El scorer de la tarjeta de grupo de un jugador (`/ronda-libre/<codigo>/score`), con la misma resolución que el
+ * «Anotar mi score» de la ficha (`destinoDelScorer` + `fetchCodigoSiSeAnota`). null si no tiene grupo con tarjeta o
+ * la ronda ya no acepta scores: quien llama cae a la ficha. Lo usa el scorer legacy cuando el torneo arranca con
+ * el jugador esperando en la pantalla: lo lleva directo a su tarjeta, no a buscarla (LB Open 02-dic).
+ */
+export async function fetchScorerDeTarjetaDeGrupo(
+  supabase: SupabaseClient,
+  tournamentId: string,
+  playerId: string,
+): Promise<string | null> {
+  const { data, error } = await supabase
+    .from('tournament_groups')
+    .select('ronda_libre_id, tournament_group_players(player_id)')
+    .eq('tournament_id', tournamentId)
+  if (error) throw new Error(error.message)
+  const destino = destinoDelScorer(playerId, (data ?? []) as GrupoParaScorer[])
+  if (destino?.tipo !== 'ronda') return null
+  const codigo = await fetchCodigoSiSeAnota(supabase, destino.rondaId)
+  return codigo ? `/ronda-libre/${codigo}/score` : null
+}
+
+export async function fetchJuegaConTarjetasDeGrupo(supabase: SupabaseClient, tournamentId: string): Promise<boolean> {
+  const { data, error } = await supabase
+    .from('tournament_groups')
+    .select('ronda_libre_id')
+    .eq('tournament_id', tournamentId)
+    .not('ronda_libre_id', 'is', null)
+    .limit(1)
+  if (error) throw new Error(error.message)
+  return juegaConTarjetasDeGrupo((data ?? []) as Array<{ ronda_libre_id: string | null }>)
 }
