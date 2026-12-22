@@ -3,6 +3,8 @@ import { createClient } from '@/utils/supabase/server'
 import { createAdminClient } from '@/lib/supabaseAdmin'
 import { isAdmin } from '@/lib/admin'
 import { recomputeRoundsFromCatalog } from '@/lib/data/recompute-tee-rounds'
+import { isUuid } from '@/lib/uuid'
+import { captureError } from '@/lib/error-tracking'
 
 export const dynamic = 'force-dynamic'
 
@@ -35,6 +37,9 @@ export async function POST(request: Request) {
   if (!userId) {
     return NextResponse.json({ error: 'Falta userId' }, { status: 400 })
   }
+  if (!isUuid(userId)) {
+    return NextResponse.json({ error: 'userId debe ser un UUID' }, { status: 400 })
+  }
   // Validar género explícito: un typo ('hombre', 'male') resolvería a un char que
   // no matchea y dejaría rondas sin tocar en silencio. Mejor fallar fuerte.
   if (body.genero != null && body.genero !== 'M' && body.genero !== 'F') {
@@ -47,16 +52,22 @@ export async function POST(request: Request) {
 
   // Género: el del body si viene; si no, el del perfil (el resolver lo necesita
   // para desambiguar tees mismo-color M/F con ratings distintos).
-  let genero = body.genero ?? null
-  if (genero == null) {
-    const { data: prof } = await admin.from('profiles').select('genero').eq('id', userId).single()
-    genero = prof?.genero ?? null
+  // El perfil se lee SIEMPRE, también con género en el body: un userId con typo recalcularía «ok» sobre nadie.
+  // «No pude leer el perfil» no es «no tiene género»: con género null el resolver no desambigua tees
+  // mismo-color M/F y, con dryRun:false, aplicaría diferenciales con el rating equivocado al índice.
+  const { data: perfil, error: perfilError } = await admin.from('profiles').select('genero').eq('id', userId).maybeSingle()
+  if (perfilError) {
+    void captureError(perfilError, { context: 'admin.recompute-indice.genero', level: 'error', meta: { userId } })
+    return NextResponse.json({ error: 'No pudimos leer el perfil. Intenta de nuevo; no se recalculó nada.' }, { status: 503 })
   }
+  if (!perfil) return NextResponse.json({ error: 'Usuario no encontrado' }, { status: 404 })
+  const genero = body.genero ?? perfil.genero ?? null
 
   const result = await recomputeRoundsFromCatalog(admin, userId, { dryRun, genero })
 
   // Al aplicar, el índice oficial lo recalcula el RPC desde la columna diferencial.
   let indiceGolfers: number | null = null
+  let indiceNoLeido = false
   if (!dryRun) {
     const { error: rpcErr } = await admin.rpc('calcular_indice_golfers', { p_user_id: userId })
     if (rpcErr) {
@@ -65,9 +76,14 @@ export async function POST(request: Request) {
         { status: 500 },
       )
     }
-    const { data: prof } = await admin.from('profiles').select('indice_golfers').eq('id', userId).single()
+    // Ya se aplicó: una relectura fallida no es un 5xx, pero tampoco «quedó sin índice».
+    const { data: prof, error: indiceError } = await admin.from('profiles').select('indice_golfers').eq('id', userId).maybeSingle()
+    if (indiceError || !prof) {
+      void captureError(indiceError ?? new Error('perfil sin fila al releer el índice'), { context: 'admin.recompute-indice.relectura', level: 'error', meta: { userId } })
+      indiceNoLeido = true
+    }
     indiceGolfers = prof?.indice_golfers ?? null
   }
 
-  return NextResponse.json({ ok: true, userId, dryRun, genero, indiceGolfers, result })
+  return NextResponse.json({ ok: true, userId, dryRun, genero, indiceGolfers, ...(indiceNoLeido && { indiceNoLeido }), result })
 }
