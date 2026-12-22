@@ -17,6 +17,7 @@ import { armarTorneoEnVivo, fetchTorneoEnVivoRow } from '@/lib/data/tournaments/
 import { SLUG_TORNEO_VALIDO } from '@/lib/data/tournaments/en-vivo-servidor'
 import { indicesDePerfil } from '@/lib/data/indices-de-perfil'
 import { nombresDePerfil } from '@/lib/data/nombres-de-perfil'
+import { crucesDeLaLlaveDelTorneo } from '@/lib/data/tournaments/cruces-de-la-llave-servidor'
 import { fetchEventoDelEnVivo, type EventoDelEnVivoConTorneos } from '@/lib/data/torneos-dos-formatos'
 import { fetchPantallasQueAnotaEnElEvento } from '@/lib/data/tournaments/pantallas-del-anotador'
 import { fetchAnotaLaTarjetaDelTorneo } from '@/lib/data/tournaments/tarjetas-que-anoto'
@@ -69,7 +70,7 @@ export default async function LivePage(props: PageProps) {
   // error.tsx (Reintentar): su vista puede ser la privada (`/neto`) y no se le muestra la pública en su lugar.
   let data: Awaited<ReturnType<typeof armarTorneoEnVivo>>
   try {
-    data = await armarTorneoEnVivo(supabase, row, { visorConSesion: !!user, leerIndices: indicesDePerfil, leerNombres: nombresDePerfil })
+    data = await armarTorneoEnVivo(supabase, row, { visorConSesion: !!user, leerIndices: indicesDePerfil, leerNombres: nombresDePerfil, leerCruces: crucesDeLaLlaveDelTorneo })
   } catch (err) {
     if (user) throw err
     void captureError(err, { context: 'torneo.en-vivo.render-anonimo', meta: { slug } })

@@ -112,6 +112,23 @@ export function matchDelGrupoDesdeLaTarjeta(
 }
 
 /**
+ * Los jugadores del match EN EL ORDEN DE LA TARJETA (`a` = primera fila del `MatchResult`, que no tiene por qué ser
+ * el lado A del cruce). Lanza si la tarjeta no es un par enlazado a los dos jugadores del cruce: una llave no avanza
+ * con una tarjeta que no calza.
+ */
+export function jugadoresEnOrdenDeLaTarjeta(
+  match: Pick<MatchDelGrupo, 'esMatch' | 'a' | 'b'>,
+  cruce: { a: string | null; b: string | null },
+): { a: string; b: string } {
+  const a = match.esMatch ? match.a?.playerId : undefined
+  const b = match.esMatch ? match.b?.playerId : undefined
+  if (!a || !b || a === b || ![a, b].includes(cruce.a ?? '') || ![a, b].includes(cruce.b ?? '')) {
+    throw new Error('la tarjeta del cruce no calza con sus dos jugadores')
+  }
+  return { a, b }
+}
+
+/**
  * Lee la tarjeta del grupo (`codigo`) y arma su match (`matchDelGrupoDesdeLaTarjeta`). LANZA si la tarjeta no se pudo
  * leer: un marcador o una llave con un match de menos sería un resultado incorrecto.
  */

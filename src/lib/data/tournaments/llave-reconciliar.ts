@@ -37,7 +37,7 @@ import {
   cruceListoParaJugar, decisionAtadaALaTarjeta, ganadorDelMatchJugado, llaveDesdeFilas, nombreDelGrupoDelCruce,
   ordenDelGrupoDelCruce, type ResultadoDelMatchJugado,
 } from '@/golf/torneo/llave'
-import { leerMatchDelGrupo, type MatchDelGrupo } from './match-del-grupo'
+import { jugadoresEnOrdenDeLaTarjeta, leerMatchDelGrupo } from './match-del-grupo'
 import { leerIndicesDelCliente } from '@/lib/data/indices-de-perfil-lectura'
 import { leerCrucesDeLaLlave, MENSAJE_TORNEO_SIN_LLAVE, type CruceGuardado } from './llave'
 import { leerTorneoParaMaterializar } from './leer-para-iniciar'
@@ -103,23 +103,6 @@ export async function leerTarjetasDeLosGrupos(svc: SupabaseClient, groupIds: rea
     tarjetas.set(g.id, { rondaId: r.id, codigo: r.codigo, estado: r.estado, playerDeFila })
   }
   return tarjetas
-}
-
-/**
- * Los jugadores del match EN EL ORDEN DE LA TARJETA (`a` = primera fila del `MatchResult`, que no tiene por qué ser
- * el lado A del cruce). Lanza si la tarjeta no es un par enlazado a los dos jugadores del cruce: una llave no avanza
- * con una tarjeta que no calza.
- */
-export function jugadoresEnOrdenDeLaTarjeta(
-  match: Pick<MatchDelGrupo, 'esMatch' | 'a' | 'b'>,
-  cruce: Pick<CruceGuardado, 'a' | 'b'>,
-): { a: string; b: string } {
-  const a = match.esMatch ? match.a?.playerId : undefined
-  const b = match.esMatch ? match.b?.playerId : undefined
-  if (!a || !b || a === b || ![a, b].includes(cruce.a ?? '') || ![a, b].includes(cruce.b ?? '')) {
-    throw new Error('la tarjeta del cruce no calza con sus dos jugadores')
-  }
-  return { a, b }
 }
 
 /**

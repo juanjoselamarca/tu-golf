@@ -28,7 +28,7 @@ import { START_PLAYER_SELECT, type StartPlayer } from './startTournament'
 // ─── Lectura ─────────────────────────────────────────────────────────────────────────────────────────────────
 
 export const CRUCES_DE_LA_LLAVE_SELECT =
-  'id, ronda, posicion, player_a_id, player_b_id, siembra_a, siembra_b, ganador_player_id, decision, group_id'
+  'id, ronda, posicion, player_a_id, player_b_id, siembra_a, siembra_b, ganador_player_id, decision, resultado, group_id'
 
 interface FilaLeida {
   id: string
@@ -40,6 +40,7 @@ interface FilaLeida {
   siembra_b: number | null
   ganador_player_id: string | null
   decision: string | null
+  resultado?: string | null
   group_id: string | null
 }
 
@@ -47,8 +48,11 @@ interface FilaLeida {
  * Los cruces de la llave de un torneo, todos, ordenados por ronda y posición. Vacío = sin llave armada (o la base
  * todavía sin la tabla). Lanza si la lectura falla: quien llama no inventa una llave vacía.
  */
-/** Un cruce como está guardado: con su id (el de las RPC `avanzar_llave`, `crear_grupo_del_cruce`…). */
-export type CruceGuardado = CruceConGrupo & { id: string }
+/**
+ * Un cruce como está guardado: con su id (el de las RPC `avanzar_llave`, `crear_grupo_del_cruce`…) y el texto del
+ * resultado que se guardó al decidirlo (`resultado`: «4&3» en un 'jugado'; null en el resto y sin decidir).
+ */
+export type CruceGuardado = CruceConGrupo & { id: string; resultado: string | null }
 
 export async function leerCrucesDeLaLlave(svc: SupabaseClient, torneoId: string): Promise<CruceGuardado[]> {
   const { data, error } = await svc
@@ -71,6 +75,7 @@ export async function leerCrucesDeLaLlave(svc: SupabaseClient, torneoId: string)
     siembraB: f.siembra_b == null ? null : Number(f.siembra_b),
     ganador: f.ganador_player_id,
     decision: f.decision,
+    resultado: f.resultado ?? null,
     groupId: f.group_id,
   }))
 }
