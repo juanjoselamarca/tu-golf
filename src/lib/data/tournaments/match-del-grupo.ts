@@ -112,7 +112,10 @@ export interface TarjetaDelGrupo {
   playerDeFila: Map<string, string>
 }
 
-/** La tarjeta de cada grupo pedido (los sin tarjeta no aparecen). Lanza si una lectura falla. */
+/**
+ * La tarjeta de cada grupo pedido (los grupos sin tarjeta no aparecen). Lanza si una lectura falla o si un grupo
+ * enlazado a una tarjeta no la trae: nunca un match en juego pintado «sin empezar» en silencio.
+ */
 export async function leerTarjetasDeLosGrupos(svc: SupabaseClient, groupIds: readonly string[]): Promise<Map<string, TarjetaDelGrupo>> {
   const { data: grupos, error } = await svc
     .from('tournament_groups')
@@ -129,8 +132,9 @@ export async function leerTarjetasDeLosGrupos(svc: SupabaseClient, groupIds: rea
   const rondaPorId = new Map(((rondas ?? []) as Array<{ id: string; codigo: string; estado: string | null }>).map((r) => [r.id, r]))
   const tarjetas = new Map<string, TarjetaDelGrupo>()
   for (const g of filas) {
-    const r = g.ronda_libre_id ? rondaPorId.get(g.ronda_libre_id) : undefined
-    if (!r) continue
+    if (!g.ronda_libre_id) continue
+    const r = rondaPorId.get(g.ronda_libre_id)
+    if (!r) throw new Error(`la tarjeta del grupo ${g.id} no se pudo leer`)
     tarjetas.set(g.id, { rondaId: r.id, codigo: r.codigo, estado: r.estado, playerDeFila: playerDeFilaDelGrupo(g) })
   }
   return tarjetas

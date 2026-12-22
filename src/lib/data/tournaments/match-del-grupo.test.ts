@@ -94,9 +94,15 @@ describe('playerDeFilaDelGrupo', () => {
 })
 
 describe('leerTarjetasDeLosGrupos', () => {
-  function db(grupos: unknown[], rondas: unknown[], error: { message: string } | null = null) {
-    return { from: (tabla: string) => ({ select: () => ({ in: async () => ({ data: tabla === 'tournament_groups' ? grupos : rondas, error }) }) }) } as never
+  type Err = { message: string } | null
+  function db(grupos: unknown[], rondas: unknown[], errGrupos: Err = null, errRondas: Err = null) {
+    return {
+      from: (tabla: string) => ({
+        select: () => ({ in: async () => (tabla === 'tournament_groups' ? { data: grupos, error: errGrupos } : { data: rondas, error: errRondas }) }),
+      }),
+    } as never
   }
+  const G1 = { id: 'g1', ronda_libre_id: 'r1', tournament_group_players: [] }
   it('la tarjeta de cada grupo con su enlace; los grupos sin tarjeta no aparecen', async () => {
     const t = await leerTarjetasDeLosGrupos(db(
       [{ id: 'g1', ronda_libre_id: 'r1', tournament_group_players: [{ player_id: 'pAna', jugador_ronda_id: 'fA' }] }, { id: 'g2', ronda_libre_id: null, tournament_group_players: [] }],
@@ -105,7 +111,13 @@ describe('leerTarjetasDeLosGrupos', () => {
     expect([...t.keys()]).toEqual(['g1'])
     expect(t.get('g1')).toEqual({ rondaId: 'r1', codigo: 'C1', estado: 'en_curso', playerDeFila: new Map([['fA', 'pAna']]) })
   })
-  it('una lectura que falla LANZA', async () => {
-    await expect(leerTarjetasDeLosGrupos(db([], [], { message: 'caída' }), ['g1'])).rejects.toThrow('caída')
+  it('la lectura de los grupos que falla LANZA', async () => {
+    await expect(leerTarjetasDeLosGrupos(db([], [], { message: 'caída grupos' }), ['g1'])).rejects.toThrow('caída grupos')
+  })
+  it('la lectura de las tarjetas que falla LANZA', async () => {
+    await expect(leerTarjetasDeLosGrupos(db([G1], [], null, { message: 'caída rondas' }), ['g1'])).rejects.toThrow('caída rondas')
+  })
+  it('un grupo enlazado cuya tarjeta no vuelve LANZA (nunca «sin empezar» en silencio)', async () => {
+    await expect(leerTarjetasDeLosGrupos(db([G1], []), ['g1'])).rejects.toThrow('la tarjeta del grupo g1 no se pudo leer')
   })
 })

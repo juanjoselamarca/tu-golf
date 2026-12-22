@@ -20,7 +20,7 @@ import { torneoSinEmpezar } from '@/golf/tournament-status'
 import { opcionesDeHoyosDelTorneo } from '@/golf/torneo/opciones-de-hoyos'
 import { hoyoDeSalidaEfectivo } from '@/golf/torneo/tarjeta-del-grupo'
 import {
-  estadosQuePermitenLaEdicion, filaDeLaEdicion, leerFechaDeLaRonda2, leerTarjetasDeLosGrupos, torneoTieneGolpes, type CandadosDeLaEdicion,
+  estadosQuePermitenLaEdicion, filaDeLaEdicion, leerFechaDeLaRonda2, leerEnlacesDeTarjetaDelTorneo, torneoTieneGolpes, type CandadosDeLaEdicion,
   type EdicionDelTorneo,
 } from './editar-torneo'
 import { remapearTeesPorCambioDeCancha } from './remapear-tees-por-cancha'
@@ -141,7 +141,7 @@ export async function guardarEdicionDelTorneo(
   // nacieron con esta configuración y el inicio las salta al reintentar. Cambiarla deja tarjetas mezcladas o un inicio
   // que no termina. Una lectura fallida no se da por buena: 500 reintentable.
   if (tocaLoQueHereda || conPrimeraSalida) {
-    const grupos = await leerTarjetasDeLosGrupos(supabase, torneoId)
+    const grupos = await leerEnlacesDeTarjetaDelTorneo(supabase, torneoId)
     if (grupos == null) return { estado: 'tarjetas-sin-leer' }
     if (tocaLoQueHereda && hayTarjetasArmadas(grupos)) return { estado: 'con-tarjetas' }
     // Una pestaña abierta antes de armar los grupos sigue ofreciendo la primera salida: no se pisa.

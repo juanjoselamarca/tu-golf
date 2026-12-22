@@ -79,7 +79,7 @@ export async function leerTorneoParaEditar(supabase: Cliente, slug: string): Pro
     & { formato_juego: string | null; tees: string | null }
 
   const [hasScores, grupos, categorias, fechaRonda2, inscritos] = await Promise.all([
-    torneoTieneGolpes(supabase, t.id), leerTarjetasDeLosGrupos(supabase, t.id), leerCategorias(supabase, t.id),
+    torneoTieneGolpes(supabase, t.id), leerEnlacesDeTarjetaDelTorneo(supabase, t.id), leerCategorias(supabase, t.id),
     (t.total_rounds ?? 1) > 1 ? leerFechaDeLaRonda2(supabase, t.id) : Promise.resolve(null),
     inscritosParaLaHojaDeCambios(supabase, t.id),
   ])
@@ -128,7 +128,7 @@ async function leerCategorias(supabase: Cliente, torneoId: string): Promise<Arra
  * Los grupos del torneo con su tarjeta (`tournament_groups.ronda_libre_id`, la arma el inicio). Para `gruposFijos` /
  * `hcpPctEditable`. null si la lectura falla (queda registrado): quien la usa lo trata como «hay tarjetas».
  */
-export async function leerTarjetasDeLosGrupos(
+export async function leerEnlacesDeTarjetaDelTorneo(
   supabase: Cliente,
   torneoId: string,
 ): Promise<Array<{ ronda_libre_id: string | null }> | null> {
@@ -284,7 +284,7 @@ export async function guardarHoyosDelTorneo(
 ): Promise<ResultadoDeGuardarHoyos> {
   if (await torneoTieneGolpes(supabase, torneoId)) return 'con-golpes'
   // Tarjetas de un inicio que falló a medias: nacieron con estos hoyos (una lectura fallida no se da por buena).
-  const grupos = await leerTarjetasDeLosGrupos(supabase, torneoId)
+  const grupos = await leerEnlacesDeTarjetaDelTorneo(supabase, torneoId)
   if (grupos == null) return 'rechazado'
   if (hayTarjetasArmadas(grupos)) return 'con-tarjetas'
   const { data, error } = await supabase
