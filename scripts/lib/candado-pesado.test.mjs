@@ -77,11 +77,11 @@ describe('candado del trabajo pesado', () => {
 
   it('no saca un candado recreado entre el juicio y el rename aunque el token coincida (otra identidad)', () => {
     const dir = nuevoDir()
-    mkdirSync(dir)
-    const inoViejo = statSync(dir, { bigint: true }).ino
-    rmSync(dir, { recursive: true })
-    mkdirSync(dir) // otro proceso lo recreó: mismo nombre, otro directorio, aún sin quien.json (token undefined)
-    sacarAbandonado(dir, undefined, inoViejo)
+    mkdirSync(dir) // recreado por otro proceso: aún sin quien.json (token undefined), pero con otro file ID
+    // En NTFS un directorio recreado nunca repite el file ID; en ext4 (CI) el inodo puede reutilizarse al instante,
+    // así que la identidad «juzgada» se fabrica distinta para probar la rama en cualquier sistema.
+    const otro = statSync(dir, { bigint: true }).ino + 1n
+    sacarAbandonado(dir, undefined, otro)
     expect(existsSync(dir)).toBe(true)
     sacarAbandonado(dir, undefined, statSync(dir, { bigint: true }).ino)
     expect(existsSync(dir)).toBe(false)
