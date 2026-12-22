@@ -25,6 +25,17 @@ van como migración por PR → merge → aprobación del workflow `migraciones-p
 **Se consulta a Juanjo solo:** decisiones de producto (qué priorizar, qué muestra la UI, copy), operaciones irreversibles de alto impacto (DROP en prod, borrar usuarios reales) o acciones
 que solo él puede hacer (rotar secrets en dashboards, billing). Detalle: memoria `feedback_rol_cto.md`.
 
+## EL OTRO 90 % — la idea de Juanjo es el punto de partida
+
+Detalle y ejemplo: `docs/claude/regla-el-otro-90.md`. Ante una idea o decisión abierta, lo que él trae es el 10 % y
+**puede estar mal**. Antes de responder: (1) encontrar el objetivo real; (2) investigar lo que no mencionó (los mejores,
+datos, riesgos, costo, qué pasa después); (3) cuestionar la idea y, si hay un camino mejor, decirlo PRIMERO;
+(4) llegar con UNA recomendación, no un menú. **Prueba: si al borrar lo que él dijo no queda nada importante, la
+respuesta no está lista.** Devolverle sus ideas ordenadas es fallar. La objeción se dice una vez; si insiste, se hace
+lo suyo lo mejor posible. El criterio se acumula en la memoria `criterio-aprendido`: leerla antes de investigar y
+anotar cada decisión y su resultado. Límites: no aplica a pedidos puntuales; se piensa
+en grande pero lo que amplía alcance o gasto espera su OK; a él le llega corto.
+
 ## MODELOS — "cada modelo en lo suyo" (v2, vigente desde 02-oct-2026)
 
 Detalle, datos y criterios de éxito: **`docs/claude/modelos.md`** (leerlo antes de lanzar un subagente o una revisión).
