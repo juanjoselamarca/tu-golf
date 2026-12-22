@@ -130,6 +130,12 @@ Meta post-reordenamiento: **8/10** (nivel The Grint / V-Par).
 
 Cada concepto de dominio vive en UN solo lugar canónico. Lista de duplicaciones detectadas y su estado.
 
+### PENDIENTE (22-dic, rescate #1131): fila embebida de PostgREST (objeto o lista) → `unoODeLista()` en `src/lib/data/postgrest-embebido.ts`
+Ya la usan `ronda-libre-nueva.ts` y `mi-golf.ts`. Quedan dos copias privadas (`uno` en `tournaments/anotador-del-inscrito.ts`, `unaFila` en `tournaments/llave-reconciliar.ts`) y versiones inline en `tarjetas-que-anoto.ts`, `ronda-libre-finalizar.ts`, `actividad-de-salidas.ts`, `editarHandicapInscrito.ts`, `hcp-visible-de-las-tarjetas.ts` y `lifecycle.ts`. Zona crítica de torneo: el próximo que toque cada archivo importa el helper.
+
+### PENDIENTE (22-dic, rescate #1131): `clubOficial` deja como recorrido un prefijo del club
+«Club De Polo y Equitacion S.C. - Club de Polo» muestra «Club de Polo» como recorrido (igual «C.G. Rinconada De Chillan - Rinconada»). `recorridoDe` en `src/golf/courses/club-oficial.ts` solo descarta el recorrido idéntico al club; falta descartar el que es prefijo por palabras completas, con test contra todos los nombres del seed. PR propio: `clubOficial` tiene varios consumidores.
+
 ### PENDIENTE (23-nov, scramble rápido PR3): «Neto»/«Gross» escrito a mano → `nombreDelModo()` en `src/golf/core/rules.ts`
 Ya migrados: `formatLabel` (mismo archivo), `TeamLeaderboards.tsx` (ronda libre) y `components/TeamLeaderboard.tsx`.
 Quedan escribiendo el texto a mano (mismo resultado, sin cambiar textos visibles al migrar):
