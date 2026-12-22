@@ -16,7 +16,7 @@
 import { createClient } from '@supabase/supabase-js'
 import { config } from 'dotenv'
 import { resolve } from 'path'
-import { columnaDeYardajeDelTee, emparejarTee } from './lib/columna-de-yardaje'
+import { emparejarTee, teePorColumna, yardasDelHoyo } from './lib/columna-de-yardaje'
 
 config({ path: resolve(process.cwd(), '.env.local') })
 
@@ -338,19 +338,14 @@ async function processCourse(bd: BdCourse): Promise<'skipped' | 'no-match' | 'lo
   // Usar el primer tee con 18 hoyos como referencia para par
   const referenceTee = apiTees.find(t => t.holes && t.holes.length >= 9) || apiTees[0]
   if (referenceTee && referenceTee.holes) {
+    const porColumna = teePorColumna(apiTees, console.log)
     for (let i = 0; i < referenceTee.holes.length; i++) {
       const holeNum = i + 1
       const apiHole = referenceTee.holes[i]
       const existing = holes.find(h => h.numero === holeNum)
 
       // Construir yardajes por tee para este hoyo
-      const yardajes: Record<string, number> = {}
-      for (const tee of apiTees) {
-        const col = columnaDeYardajeDelTee(tee.tee_name)
-        if (col && tee.holes && tee.holes[i]) {
-          yardajes[col] = tee.holes[i].yardage
-        }
-      }
+      const yardajes = yardasDelHoyo(porColumna, i)
 
       if (!existing) {
         // INSERT nuevo hoyo

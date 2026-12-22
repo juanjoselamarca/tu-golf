@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { columnaDeYardajeDelTee, emparejarTee, sinNombreRepetido } from './columna-de-yardaje'
+import { columnaDeYardajeDelTee, emparejarTee, teePorColumna, teesParaGuardar, yardasDelHoyo } from './columna-de-yardaje'
 
 describe('columnaDeYardajeDelTee', () => {
   it('dorado y amarillo no tienen columna: nunca pisan al blanco', () => {
@@ -23,12 +23,29 @@ describe('tees combinados y repetidos', () => {
     for (const n of ['Blue/White', 'Red/White', 'Blanco-Rojo', 'Blue Championship']) expect(columnaDeYardajeDelTee(n)).toBeNull()
     expect(columnaDeYardajeDelTee('White Ladies')).toBe('yardaje_blanco')
   })
-  it('dos nombres del mismo tee: se guarda el primero y se avisa del otro', () => {
+  const t = (tee_name: string, yardas = 0) => ({ tee_name, holes: [{ yardage: yardas }] })
+  const guardar = (tees: { male?: ReturnType<typeof t>[]; female?: ReturnType<typeof t>[] }) => {
     const avisos: string[] = []
-    const tees = [{ tee_name: 'Red' }, { tee_name: 'Blue' }, { tee_name: 'Ladies' }]
-    expect(sinNombreRepetido(tees, (a) => avisos.push(a))).toEqual(tees.slice(0, 2))
+    return { avisos, guardados: teesParaGuardar(tees, (a) => avisos.push(a)).map((g) => [g.tee.tee_name, g.nombre, g.genero]) }
+  }
+  it('el blanco de damas no pisa al de varones: se guarda el primero y se avisa', () => {
+    const { guardados, avisos } = guardar({ male: [t('White'), t('Blue')], female: [t('White')] })
+    expect(guardados).toEqual([['White', 'blanco', 'M'], ['Blue', 'azul', 'M']])
     expect(avisos).toHaveLength(1)
-    expect(avisos[0]).toContain('«Ladies»')
+    expect(avisos[0]).toContain('«White» (F)')
+  })
+  it('el rojo de varones se descarta sin quitarle el lugar al de damas', () => {
+    expect(guardar({ male: [t('Red')], female: [t('Red'), t('Ladies')] }).guardados).toEqual([['Red', 'rojo', 'F']])
+    expect(guardar({ female: [t('White')] }).guardados).toEqual([['White', 'blanco', 'F']])
+    expect(guardar({}).guardados).toEqual([])
+  })
+  it('dos tees con la misma columna: valen las yardas del primero', () => {
+    const avisos: string[] = []
+    const porColumna = teePorColumna([t('Black', 410), t('Tiger', 440), t('White', 380), t('Gold', 350)], (a) => avisos.push(a))
+    expect(yardasDelHoyo(porColumna, 0)).toEqual({ yardaje_negras: 410, yardaje_blanco: 380 })
+    expect(yardasDelHoyo(porColumna, 1)).toEqual({})
+    expect(avisos).toHaveLength(1)
+    expect(avisos[0]).toContain('«Tiger»')
   })
 })
 

@@ -8,9 +8,8 @@
  * - Estima stroke index basado en yardaje
  */
 
-import { columnaDeYardajeDelTee, nombreCanonico, sinNombreRepetido } from './lib/columna-de-yardaje'
+import { teePorColumna, teesParaGuardar, yardasDelHoyo } from './lib/columna-de-yardaje'
 import { createClient } from '@supabase/supabase-js'
-import { teeNoExisteParaElGenero } from '../golf/courses/tee-solo-damas'
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -186,7 +185,8 @@ async function updateStandardCourse(mapping: CourseMapping) {
   }
 
   const courseId = dbCourse.id
-  const allTees = [...sinNombreRepetido(apiCourse.tees.male || [], console.log), ...sinNombreRepetido(apiCourse.tees.female || [], console.log)]
+  const aGuardar = teesParaGuardar(apiCourse.tees, console.log)
+  const porColumna = teePorColumna(aGuardar.map((t) => t.tee), console.log)
   const primaryTee = apiCourse.tees.male?.[0]
 
   if (!primaryTee || !primaryTee.holes || primaryTee.holes.length < 9) {
@@ -203,15 +203,6 @@ async function updateStandardCourse(mapping: CourseMapping) {
     const par = primaryTee.holes[i].par
     const si = estimatedSI[i]
 
-    // Build yardage object from all tees
-    const yardages: Record<string, number> = {}
-    for (const tee of allTees) {
-      const col = columnaDeYardajeDelTee(tee.tee_name)
-      if (col && tee.holes[i]) {
-        yardages[col] = tee.holes[i].yardage
-      }
-    }
-
     const { error } = await supabase
       .from('course_holes')
       .upsert({
@@ -219,19 +210,14 @@ async function updateStandardCourse(mapping: CourseMapping) {
         numero: holeNum,
         par,
         stroke_index: si,
-        ...yardages,
+        ...yardasDelHoyo(porColumna, i),
       }, { onConflict: 'course_id,numero' })
 
     if (error) console.log(`  ⚠️ Error hoyo ${holeNum}: ${error.message}`)
   }
 
   // Update course_tees for each tee
-  for (const tee of allTees) {
-    const genero = apiCourse.tees.female?.includes(tee) ? 'F' : 'M'
-    const nombre = nombreCanonico(tee.tee_name)
-    // Rojo es solo de damas (`tee-solo-damas.ts`): el rojo de la lista de varones no se guarda.
-    if (teeNoExisteParaElGenero(nombre, genero)) continue
-
+  for (const { tee, nombre, genero } of aGuardar) {
     const { error } = await supabase
       .from('course_tees')
       .upsert({
@@ -267,7 +253,7 @@ async function updateStandardCourse(mapping: CourseMapping) {
     })
     .eq('id', courseId)
 
-  console.log(`  ✅ ${mapping.dbName}: ${primaryTee.holes.length} hoyos, ${allTees.length} tees`)
+  console.log(`  ✅ ${mapping.dbName}: ${primaryTee.holes.length} hoyos, ${aGuardar.length} tees`)
 }
 
 async function updateMultiRecorridoCourse(mapping: CourseMapping) {
@@ -402,11 +388,8 @@ async function updateMultiRecorridoCourse(mapping: CourseMapping) {
 
   // Store tee data for each combination
   for (const { combo, course } of combos) {
-    const allTees = [...sinNombreRepetido(course.tees.male || [], console.log), ...sinNombreRepetido(course.tees.female || [], console.log)]
-    for (const tee of allTees) {
-      const genero = course.tees.female?.includes(tee) ? 'F' : 'M'
-      const nombre = `${nombreCanonico(tee.tee_name)}_${combo.loop1}_${combo.loop2}`
-      if (teeNoExisteParaElGenero(nombre, genero)) continue
+    for (const { tee, nombre: color, genero } of teesParaGuardar(course.tees, console.log)) {
+      const nombre = `${color}_${combo.loop1}_${combo.loop2}`
 
       await supabase
         .from('course_tees')

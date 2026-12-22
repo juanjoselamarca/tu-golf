@@ -73,6 +73,9 @@ script: por eso agregar un schema lo deja respaldado y restaurable de una).
 en la TABLA DE RESPALDO; el dato vuelve a su lugar con una migración por PR, la única vía por la que Claude escribe en
 prod. Sin `--fecha` usa el último respaldo que trae la copia entera (el de más filas).
 
+**Si una copia pierde filas,** el respaldo avisa todos los días y no borra los viejos hasta que se restaure. Si ya no
+hace falta, se elimina con `DROP TABLE` por migración (avisa un solo día); recortarla deja el aviso encendido.
+
 - Paso 0, solo si la copia ya no existe (el script sale con `no existe en la base`: no crea tablas). Por migración:
 
 ```sql

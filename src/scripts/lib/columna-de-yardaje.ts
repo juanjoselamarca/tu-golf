@@ -4,6 +4,8 @@
  * devuelve null y sus yardas no se guardan. Antes dorado y amarillo caían en `yardaje_blanco` y pisaban al blanco en 18
  * fichas (se anulan en la migración 20261222180000). Lo usan los tres scripts de ingesta.
  */
+import { teeNoExisteParaElGenero } from '../../golf/courses/tee-solo-damas'
+
 export type ColumnaDeYardaje = 'yardaje_negras' | 'yardaje_azul' | 'yardaje_blanco' | 'yardaje_rojo'
 
 const contiene = (nombre: string, claves: readonly string[]) => claves.some((c) => nombre.includes(c))
@@ -42,19 +44,58 @@ export function nombreCanonico(s: string): string {
   return lower
 }
 
+type Avisar = (mensaje: string) => void
+
 /**
- * Los tees de UN género sin los que repiten nombre canónico («Red» y «Ladies» son `rojo`): `course_tees` se escribe por
- * (`course_id`, `nombre`) y el segundo pisaría rating y slope del primero. Se queda el primero y avisa del otro.
+ * Los tees de la API que se guardan en `course_tees`, con su género. La tabla se escribe por (`course_id`, `nombre`) y el
+ * nombre no lleva género: de los que repiten nombre canónico («Red» y «Ladies», o el «White» de varones y el de damas)
+ * se queda el primero, varones antes que damas, y se avisa del otro; el segundo le pisaría rating y slope. El rojo de la
+ * lista de varones no existe (`tee-solo-damas.ts`): se descarta antes, para que no le quite el lugar al de damas.
  */
-export function sinNombreRepetido<T extends { tee_name: string }>(tees: readonly T[], avisar: (mensaje: string) => void): T[] {
+export function teesParaGuardar<T extends { tee_name: string }>(
+  tees: { male?: readonly T[] | null; female?: readonly T[] | null },
+  avisar: Avisar,
+): { tee: T; nombre: string; genero: 'M' | 'F' }[] {
   const vistos = new Map<string, string>()
-  return tees.filter((t) => {
-    const nombre = nombreCanonico(t.tee_name)
+  const con = (lista: readonly T[] | null | undefined, genero: 'M' | 'F') =>
+    (lista ?? []).map((tee) => ({ tee, nombre: nombreCanonico(tee.tee_name), genero }))
+  return [...con(tees.male, 'M'), ...con(tees.female, 'F')].filter(({ tee, nombre, genero }) => {
+    if (teeNoExisteParaElGenero(nombre, genero)) return false
+    const cual = `«${tee.tee_name}» (${genero})`
     const anterior = vistos.get(nombre)
-    if (anterior === undefined) { vistos.set(nombre, t.tee_name); return true }
-    avisar(`  ⚠️ «${t.tee_name}» se salta: ya se guarda «${anterior}» como ${nombre}`)
+    if (anterior === undefined) { vistos.set(nombre, cual); return true }
+    avisar(`  ⚠️ ${cual} se salta: ya se guarda ${anterior} como ${nombre}`)
     return false
   })
+}
+
+/**
+ * Qué tee llena cada columna de yardas. Dos tees de nombre distinto pueden compartirla («Black» y «Tiger»): se queda el
+ * primero y se avisa del otro.
+ */
+export function teePorColumna<T extends { tee_name: string }>(tees: readonly T[], avisar: Avisar): Map<ColumnaDeYardaje, T> {
+  const porColumna = new Map<ColumnaDeYardaje, T>()
+  for (const tee of tees) {
+    const columna = columnaDeYardajeDelTee(tee.tee_name)
+    if (columna === null) continue
+    const anterior = porColumna.get(columna)
+    if (anterior === undefined) porColumna.set(columna, tee)
+    else avisar(`  ⚠️ yardas de «${tee.tee_name}» sin guardar: ${columna} ya es de «${anterior.tee_name}»`)
+  }
+  return porColumna
+}
+
+/** Las yardas del hoyo de índice `i`, por columna, listas para `course_holes`. */
+export function yardasDelHoyo(
+  porColumna: ReadonlyMap<ColumnaDeYardaje, { holes?: readonly { yardage: number }[] | null }>,
+  i: number,
+): Partial<Record<ColumnaDeYardaje, number>> {
+  const yardas: Partial<Record<ColumnaDeYardaje, number>> = {}
+  for (const [columna, tee] of porColumna) {
+    const hoyo = tee.holes?.[i]
+    if (hoyo) yardas[columna] = hoyo.yardage
+  }
+  return yardas
 }
 
 /** Id del tee de la base que corresponde al de la API: por nombre exacto, por nombre contenido o por columna. */

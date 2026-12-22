@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { avisosDeCobertura, avisosDeCopiasEncogidas, ultimaFechaConTabla } from './cobertura.mjs'
+import { avisosDeCobertura, avisosDeCopiasEncogidas, conservarElDeHoy, ultimaFechaConTabla } from './cobertura.mjs'
 
 const PUBLIC_Y_AUTH = ['public.courses', 'public.profiles', 'auth.users']
 const AYER = dia => ({ dia, tablas: Object.fromEntries(PUBLIC_Y_AUTH.map(t => [t, { filas: 1, bytes: 1 }])) })
@@ -109,6 +109,17 @@ describe('avisosDeCopiasEncogidas', () => {
     expect(avisosDeCopiasEncogidas({ tablas: { ...hoy(400), 'respaldos.nueva': { filas: 0 }, 'public.courses': { filas: 1 } }, manifiestos })).toEqual([])
     expect(avisosDeCopiasEncogidas({ tablas: hoy(0), manifiestos: [] })).toEqual([])
     expect(avisosDeCopiasEncogidas({ tablas: hoy(0), manifiestos: [{ dia: '2026-12-22' }] })).toEqual([])
+  })
+})
+
+describe('conservarElDeHoy', () => {
+  const deHoy = { tablas: { 'respaldos.c': { filas: 324 }, 'public.courses': { filas: 10 } } }
+  it('solo una copia de respaldos que en esta corrida trae menos filas', () => {
+    expect(conservarElDeHoy('respaldos.c', 0, deHoy)).toBe(true)
+    expect(conservarElDeHoy('respaldos.c', 324, deHoy)).toBe(false)
+    expect(conservarElDeHoy('respaldos.nueva', 0, deHoy)).toBe(false)
+    expect(conservarElDeHoy('public.courses', 1, deHoy)).toBe(false)
+    expect(conservarElDeHoy('respaldos.c', 0, null)).toBe(false)
   })
 })
 

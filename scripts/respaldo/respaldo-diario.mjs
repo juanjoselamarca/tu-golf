@@ -30,7 +30,7 @@ import { projectRefDe } from '../lib/supabase-ref.mjs'
 import { execSql as sql } from '../lib/exec-sql.mjs'
 import { sendNew } from '../ceo/telegram.mjs'
 import { AUTH_TABLAS, SCHEMAS_RESPALDADOS } from './tablas-auth.mjs'
-import { avisosDeCobertura, avisosDeCopiasEncogidas } from './cobertura.mjs'
+import { avisosDeCobertura, avisosDeCopiasEncogidas, conservarElDeHoy } from './cobertura.mjs'
 import { diasConRespaldo, leerManifiestos } from './manifiestos.mjs'
 
 const RETENCION_DIAS = 30
@@ -61,7 +61,9 @@ async function respaldar() {
   const dia = DIA
   const carpeta = CARPETA
   // Los respaldos anteriores a hoy: la única referencia de qué se respaldaba. `previo` es el último que exportó algo.
-  const manifiestos = leerManifiestos(RAIZ).filter(m => m.dia < DIA)
+  const guardados = leerManifiestos(RAIZ)
+  const manifiestos = guardados.filter(m => m.dia < DIA)
+  const deHoy = guardados.find(m => m.dia === DIA) ?? null
   const previo = manifiestos.findLast(m => Object.keys(m.tablas ?? {}).length) ?? null
   mkdirSync(carpeta, { recursive: true })
 
@@ -92,10 +94,15 @@ async function respaldar() {
       // Filas y conteo en la MISMA consulta (misma snapshot): la verificación no depende de escrituras concurrentes.
       const [{ filas, n }] = await sql(`select coalesce(json_agg(to_jsonb(x)${quitar}), '[]'::json) filas, count(*)::int n from ${ident(t)} x`)
       if (!Array.isArray(filas) || filas.length !== n) throw new Error(`verificación: exportó ${filas?.length} de ${n} filas`)
-      const gz = gzipSync(JSON.stringify(filas))
-      writeFileSync(join(carpeta, `${t}.json.gz`), gz)
-      manifiesto.tablas[t] = { filas: n, bytes: gz.length }
-      bytes += gz.length
+      if (conservarElDeHoy(t, n, deHoy)) {
+        manifiesto.tablas[t] = deHoy.tablas[t]
+        manifiesto.errores.push(`${t} tiene ${n} filas y en la corrida anterior de hoy tenía ${deHoy.tablas[t].filas}: la copia perdió datos. Se conserva el archivo de esa corrida.`)
+      } else {
+        const gz = gzipSync(JSON.stringify(filas))
+        writeFileSync(join(carpeta, `${t}.json.gz`), gz)
+        manifiesto.tablas[t] = { filas: n, bytes: gz.length }
+        bytes += gz.length
+      }
     } catch (e) {
       manifiesto.errores.push(`${t}: ${e.message}`)
     }

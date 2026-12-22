@@ -67,7 +67,8 @@ function mejorManifiesto(manifiestos, tabla) {
  * Copias de `respaldos` que hoy tienen menos filas que en algún respaldo guardado. Si una copia encoge, alguien la vació,
  * y es el único lugar donde vive ese dato. Se compara con todos los respaldos y no solo con el de ayer: así avisa todos
  * los días hasta que se restaure, y como ese respaldo queda incompleto, la retención no borra el que la trae entera.
- * Una copia que se elimina con DROP no entra acá (la avisa `avisosDeCobertura`, un solo día).
+ * Una copia que se elimina con DROP no entra acá (la avisa `avisosDeCobertura`, un solo día): esa es la salida si ya no
+ * hace falta. Recortarla a propósito deja el aviso encendido y la retención detenida.
  *
  * @param {object} p
  * @param {Record<string, { filas: number }>} p.tablas  las exportadas hoy, como quedan en el manifiesto.
@@ -81,6 +82,18 @@ export function avisosDeCopiasEncogidas({ tablas = {}, manifiestos = [] }) {
     if (!mejor || filas >= mejor.tablas[t].filas) return []
     return [`${t} tiene ${filas} filas y el ${mejor.dia} tenía ${mejor.tablas[t].filas}: la copia perdió datos. Se recupera con restaurar.mjs --fecha ${mejor.dia}.`]
   })
+}
+
+/**
+ * ¿Lo que ya se guardó HOY de una copia de `respaldos` es más completo que lo que trae esta corrida? Una segunda corrida
+ * el mismo día sobrescribe los archivos: si la copia nació hoy y se vació entre medio, el de la mañana es el único entero.
+ *
+ * @param {string} tabla
+ * @param {number} filas  las que trae esta corrida.
+ * @param {{ tablas?: Record<string, { filas?: number }> } | null} deHoy  el manifiesto de la corrida anterior de hoy.
+ */
+export function conservarElDeHoy(tabla, filas, deHoy) {
+  return tabla.startsWith('respaldos.') && (deHoy?.tablas?.[tabla]?.filas ?? 0) > filas
 }
 
 /**

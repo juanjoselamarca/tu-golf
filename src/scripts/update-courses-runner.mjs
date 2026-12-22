@@ -1,13 +1,13 @@
 /**
  * Actualización masiva de canchas — usa fetch directo (no SDK)
- * Ejecutar: node --env-file=.env.local src/scripts/update-courses-runner.mjs
+ * Ejecutar: npx tsx --env-file=.env.local src/scripts/update-courses-runner.mjs
  *
  * Requiere en .env.local:
  *   NEXT_PUBLIC_SUPABASE_URL
  *   SUPABASE_SERVICE_ROLE_KEY
  *   GOLFCOURSEAPI_KEY  (api key de golfcourseapi.com)
  */
-import { columnaDeYardajeDelTee, nombreCanonico, sinNombreRepetido } from './lib/columna-de-yardaje.ts'
+import { teePorColumna, teesParaGuardar, yardasDelHoyo } from './lib/columna-de-yardaje.ts'
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY
@@ -15,7 +15,7 @@ const API_KEY = process.env.GOLFCOURSEAPI_KEY
 
 if (!SUPABASE_URL || !SERVICE_KEY || !API_KEY) {
   console.error('ERROR: faltan env vars. Necesarias: NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, GOLFCOURSEAPI_KEY')
-  console.error('Correr con: node --env-file=.env.local src/scripts/update-courses-runner.mjs')
+  console.error('Correr con: npx tsx --env-file=.env.local src/scripts/update-courses-runner.mjs')
   process.exit(1)
 }
 const headers = { 'apikey': SERVICE_KEY, 'Authorization': `Bearer ${SERVICE_KEY}`, 'Content-Type': 'application/json', 'Prefer': 'resolution=merge-duplicates' }
@@ -57,9 +57,9 @@ async function upsertHole(courseId, numero, par, si, yards) {
   })
 }
 
-async function upsertTee(courseId, tee, genero) {
+async function upsertTee(courseId, { tee, nombre, genero }) {
   const body = {
-    course_id: courseId, nombre: nombreCanonico(tee.tee_name),
+    course_id: courseId, nombre,
     rating: tee.course_rating, slope: tee.slope_rating, par_total: tee.par_total,
     yardaje_total: tee.total_yards, genero,
     bogey_rating: tee.bogey_rating, total_yards: tee.total_yards, total_meters: tee.total_meters,
@@ -108,25 +108,18 @@ async function processStandard(name, apiId) {
   const courseId = await getCourseId(name)
   if (!courseId) { console.log('  ❌ Not in DB'); return false }
 
-  const allTees = [...sinNombreRepetido(api.tees.male || [], console.log), ...sinNombreRepetido(api.tees.female || [], console.log)]
+  const aGuardar = teesParaGuardar(api.tees, console.log)
+  const porColumna = teePorColumna(aGuardar.map((t) => t.tee), console.log)
   const primary = api.tees.male?.[0]
   if (!primary?.holes?.length) { console.log('  ❌ No holes'); return false }
 
   const si = estimateSI(primary.holes)
 
   for (let i = 0; i < primary.holes.length; i++) {
-    const yards = {}
-    for (const t of allTees) {
-      const col = columnaDeYardajeDelTee(t.tee_name)
-      if (col && t.holes[i]) yards[col] = t.holes[i].yardage
-    }
-    await upsertHole(courseId, i + 1, primary.holes[i].par, si[i], yards)
+    await upsertHole(courseId, i + 1, primary.holes[i].par, si[i], yardasDelHoyo(porColumna, i))
   }
 
-  for (const t of allTees) {
-    const g = api.tees.female?.includes(t) ? 'F' : 'M'
-    await upsertTee(courseId, t, g)
-  }
+  for (const t of aGuardar) await upsertTee(courseId, t)
 
   await updateCourse(courseId, {
     par_total: primary.par_total,
@@ -135,7 +128,7 @@ async function processStandard(name, apiId) {
     datos_verificados: true,
   })
 
-  console.log(`  ✅ ${primary.holes.length}h, ${allTees.length} tees, SI estimated`)
+  console.log(`  ✅ ${primary.holes.length}h, ${aGuardar.length} tees, SI estimated`)
   return true
 }
 
@@ -230,11 +223,8 @@ async function processMulti(cfg) {
 
   // Store tees per combo
   for (const { combo, api } of comboData) {
-    const allTees = [...sinNombreRepetido(api.tees.male || [], console.log), ...sinNombreRepetido(api.tees.female || [], console.log)]
-    for (const t of allTees) {
-      const g = api.tees.female?.includes(t) ? 'F' : 'M'
-      const nombre = `${nombreCanonico(t.tee_name)}_${combo.l1}_${combo.l2}`
-      await upsertTee(parentId, { ...t, tee_name: nombre }, g)
+    for (const t of teesParaGuardar(api.tees, console.log)) {
+      await upsertTee(parentId, { ...t, nombre: `${t.nombre}_${combo.l1}_${combo.l2}` })
     }
   }
 
