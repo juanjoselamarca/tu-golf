@@ -69,10 +69,24 @@ falta hace poder restaurar, porque son la ÚNICA copia de ese dato. El respaldo 
 (la lista de schemas vive en `scripts/respaldo/tablas-auth.mjs` → `SCHEMAS_RESPALDADOS`, y la usan el dump y este
 script: por eso agregar un schema lo deja respaldado y restaurable de una).
 
-**Devolver a producción un dato que guardó una migración son DOS pasos.** `restaurar.mjs --tabla respaldos.<copia>`
-reconstruye la TABLA DE RESPALDO (si alguien la borró o la purgó la retención), no devuelve nada a la tabla de
-producción: el script escribe en la tabla que nombra `--tabla` y nada más. El dato vuelve a su lugar con una
-migración por PR, que es la única vía por la que Claude escribe en prod. Ejemplo con esa copia:
+**Devolver a producción un dato que guardó una migración.** `restaurar.mjs --tabla respaldos.<copia>` solo repone filas
+en la TABLA DE RESPALDO; el dato vuelve a su lugar con una migración por PR, la única vía por la que Claude escribe en
+prod. Sin `--fecha` usa el último respaldo que trae esa tabla con filas.
+
+- Paso 0, solo si la copia ya no existe (el script sale con `no existe en la base`: no crea tablas). Por migración:
+
+```sql
+create schema if not exists respaldos;
+revoke all on schema respaldos from public, anon, authenticated;
+create table respaldos.yardaje_blanco_dorado_20261222 (
+  id uuid primary key, course_id uuid, numero int, recorrido text, yardaje_blanco int
+);
+alter table respaldos.yardaje_blanco_dorado_20261222 enable row level security;
+revoke all on respaldos.yardaje_blanco_dorado_20261222 from public, anon, authenticated;
+```
+
+- Paso 1, si a la copia le faltan filas: `restaurar.mjs --tabla respaldos.yardaje_blanco_dorado_20261222 --aplicar`.
+- Paso 2, de la copia a la tabla real, por migración:
 
 ```sql
 -- paso 2: del respaldo a la tabla real
@@ -84,7 +98,7 @@ where r.id = h.id
   and h.yardaje_verificado_at is null;  -- ni lo que alguien auditó a mano en la cancha
 ```
 
-Las dos guardas del `where` no son decorativas y por eso el SQL va completo acá: sin ellas el UPDATE toca las 180
+Las dos guardas del `where` no son decorativas y por eso el SQL va completo acá: sin ellas el UPDATE toca las 324
 filas. Si la re-ingesta recupera unas canchas y no otras, alguien copia esto meses después para rescatar las que
 faltan y, de paso, le devuelve el yardaje del DORADO a canchas cuyo blanco ya estaba bueno. En un hoyo con
 `yardaje_verificado_at` ese número sale al scorer en cancha, que es exactamente lo que la migración vino a cerrar.

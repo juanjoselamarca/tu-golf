@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { avisosDeCobertura } from './cobertura.mjs'
+import { avisosDeCobertura, avisosDeCopiasEncogidas, ultimaFechaConTabla } from './cobertura.mjs'
 
 const PUBLIC_Y_AUTH = ['public.courses', 'public.profiles', 'auth.users']
 const AYER = dia => ({ dia, tablas: Object.fromEntries(PUBLIC_Y_AUTH.map(t => [t, { filas: 1, bytes: 1 }])) })
@@ -82,5 +82,43 @@ describe('avisosDeCobertura', () => {
 
   it('no explota con un manifiesto previo sin tablas', () => {
     expect(avisosDeCobertura({ schemasExistentes: ['public'], tablas: PUBLIC_Y_AUTH, previo: { dia: '2026-10-30' } })).toEqual([])
+  })
+})
+
+describe('avisosDeCopiasEncogidas', () => {
+  const previo = { dia: '2026-12-22', tablas: { 'respaldos.copia': { filas: 324 }, 'public.courses': { filas: 10 } } }
+
+  it('una copia vaciada o recortada se avisa con las dos cantidades y la fecha buena', () => {
+    const [aviso, ...resto] = avisosDeCopiasEncogidas({ tablas: { 'respaldos.copia': { filas: 0 } }, previo })
+    expect(resto).toEqual([])
+    expect(aviso).toContain('respaldos.copia tiene 0 filas')
+    expect(aviso).toContain('324')
+    expect(aviso).toContain('--fecha 2026-12-22')
+    expect(avisosDeCopiasEncogidas({ tablas: { 'respaldos.copia': { filas: 323 } }, previo })).toHaveLength(1)
+  })
+
+  it('igual, más filas, copia nueva, tabla de public o sin previo: nada', () => {
+    expect(avisosDeCopiasEncogidas({ tablas: { 'respaldos.copia': { filas: 324 } }, previo })).toEqual([])
+    expect(avisosDeCopiasEncogidas({ tablas: { 'respaldos.copia': { filas: 400 }, 'respaldos.nueva': { filas: 0 }, 'public.courses': { filas: 1 } }, previo })).toEqual([])
+    expect(avisosDeCopiasEncogidas({ tablas: { 'respaldos.copia': { filas: 0 } }, previo: null })).toEqual([])
+    expect(avisosDeCopiasEncogidas({ tablas: { 'respaldos.copia': { filas: 0 } }, previo: { dia: '2026-12-22' } })).toEqual([])
+  })
+})
+
+describe('ultimaFechaConTabla', () => {
+  const m = (dia, tablas) => ({ dia, tablas })
+  it('salta el día fallido, el que no trae la tabla y el que la trae vacía', () => {
+    expect(ultimaFechaConTabla([
+      m('2026-12-20', { 't.a': { filas: 5 } }),
+      m('2026-12-21', { 't.a': { filas: 7 } }),
+      m('2026-12-22', { 't.a': { filas: 0 } }),
+      m('2026-12-23', { 't.b': { filas: 3 } }),
+      m('2026-12-24', {}),
+      { dia: '2026-12-25' },
+    ], 't.a')).toBe('2026-12-21')
+  })
+  it('null si ninguna la trae', () => {
+    expect(ultimaFechaConTabla([m('2026-12-20', {})], 't.a')).toBeNull()
+    expect(ultimaFechaConTabla([], 't.a')).toBeNull()
   })
 })

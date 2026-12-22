@@ -7,6 +7,7 @@
  *   SUPABASE_SERVICE_ROLE_KEY
  *   GOLFCOURSEAPI_KEY  (api key de golfcourseapi.com)
  */
+import { columnaDeYardajeDelTee, nombreCanonico } from './lib/columna-de-yardaje.ts'
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY
@@ -42,16 +43,6 @@ function estimateSI(holes) {
   return si
 }
 
-function mapTee(name) {
-  const l = name.toLowerCase()
-  if (['negras','negro','negra','black','championship','campeonato'].includes(l)) return 'negras'
-  if (['azul','blue'].includes(l)) return 'azul'
-  if (['blanco','blanca','white'].includes(l)) return 'blanco'
-  if (['rojo','roja','red'].includes(l)) return 'rojo'
-  if (['dorado','dorada','gold'].includes(l)) return 'dorado'
-  return l
-}
-
 async function getCourseId(nombre) {
   const r = await fetch(`${SUPABASE_URL}/rest/v1/courses?nombre=eq.${encodeURIComponent(nombre)}&select=id`, { headers })
   const d = await r.json()
@@ -68,7 +59,7 @@ async function upsertHole(courseId, numero, par, si, yards) {
 
 async function upsertTee(courseId, tee, genero) {
   const body = {
-    course_id: courseId, nombre: mapTee(tee.tee_name),
+    course_id: courseId, nombre: nombreCanonico(tee.tee_name),
     rating: tee.course_rating, slope: tee.slope_rating, par_total: tee.par_total,
     yardaje_total: tee.total_yards, genero,
     bogey_rating: tee.bogey_rating, total_yards: tee.total_yards, total_meters: tee.total_meters,
@@ -126,8 +117,7 @@ async function processStandard(name, apiId) {
   for (let i = 0; i < primary.holes.length; i++) {
     const yards = {}
     for (const t of allTees) {
-      const m = mapTee(t.tee_name)
-      const col = m === 'negras' ? 'yardaje_negras' : m === 'azul' ? 'yardaje_azul' : m === 'blanco' ? 'yardaje_blanco' : m === 'rojo' ? 'yardaje_rojo' : null
+      const col = columnaDeYardajeDelTee(t.tee_name)
       if (col && t.holes[i]) yards[col] = t.holes[i].yardage
     }
     await upsertHole(courseId, i + 1, primary.holes[i].par, si[i], yards)
@@ -243,7 +233,7 @@ async function processMulti(cfg) {
     const allTees = [...(api.tees.male || []), ...(api.tees.female || [])]
     for (const t of allTees) {
       const g = api.tees.female?.includes(t) ? 'F' : 'M'
-      const nombre = `${mapTee(t.tee_name)}_${combo.l1}_${combo.l2}`
+      const nombre = `${nombreCanonico(t.tee_name)}_${combo.l1}_${combo.l2}`
       await upsertTee(parentId, { ...t, tee_name: nombre }, g)
     }
   }

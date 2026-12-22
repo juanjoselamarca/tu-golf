@@ -51,3 +51,31 @@ export function avisosDeCobertura({ schemasExistentes = [], tablas = [], previo 
 
   return avisos
 }
+
+/**
+ * Copias de `respaldos` que hoy tienen menos filas que en el último respaldo. Una copia no cambia después de tomada:
+ * si encoge, alguien la vació, y es el único lugar donde vive ese dato. En `public` y `auth` borrar filas es normal, así
+ * que ahí no se mira. Va aparte porque las filas se conocen recién al exportar.
+ *
+ * @param {object} p
+ * @param {Record<string, { filas: number }>} p.tablas  las exportadas hoy, como quedan en el manifiesto.
+ * @param {{ dia: string, tablas?: Record<string, { filas?: number }> } | null} p.previo
+ * @returns {string[]}
+ */
+export function avisosDeCopiasEncogidas({ tablas = {}, previo = null }) {
+  return Object.entries(tablas)
+    .filter(([t, { filas }]) => t.startsWith('respaldos.') && filas < (previo?.tablas?.[t]?.filas ?? 0))
+    .map(([t, { filas }]) => `${t} tiene ${filas} filas y el ${previo.dia} tenía ${previo.tablas[t].filas}: la copia perdió datos. Se recupera con restaurar.mjs --fecha ${previo.dia}.`)
+}
+
+/**
+ * La fecha de la que restaurar una tabla cuando no se pide una: la última cuyo manifiesto la trae con filas. El día más
+ * reciente puede no servir (respaldo fallido con manifiesto vacío, o una tabla que ya no estaba). null si ninguna la trae.
+ *
+ * @param {{ dia: string, tablas?: Record<string, { filas?: number }> }[]} manifiestos  ordenados por día.
+ * @param {string} tabla
+ * @returns {string | null}
+ */
+export function ultimaFechaConTabla(manifiestos, tabla) {
+  return manifiestos.findLast(m => (m.tablas?.[tabla]?.filas ?? 0) > 0)?.dia ?? null
+}

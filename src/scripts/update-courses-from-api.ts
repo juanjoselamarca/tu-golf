@@ -8,6 +8,7 @@
  * - Estima stroke index basado en yardaje
  */
 
+import { columnaDeYardajeDelTee, nombreCanonico } from './lib/columna-de-yardaje'
 import { createClient } from '@supabase/supabase-js'
 import { teeNoExisteParaElGenero } from '../golf/courses/tee-solo-damas'
 
@@ -163,27 +164,6 @@ function estimateStrokeIndex(holes: { par: number; yardage: number }[]): number[
   return si
 }
 
-// ─── TEE NAME MAPPING ───────────────────────────────────────────────────
-function mapTeeName(apiName: string): string {
-  const lower = apiName.toLowerCase()
-  if (lower === 'negras' || lower === 'negro' || lower === 'negra' || lower === 'black' || lower === 'championship' || lower === 'campeonato') return 'negras'
-  if (lower === 'azul' || lower === 'blue') return 'azul'
-  if (lower === 'blanco' || lower === 'blanca' || lower === 'white') return 'blanco'
-  if (lower === 'rojo' || lower === 'roja' || lower === 'red') return 'rojo'
-  if (lower === 'dorado' || lower === 'dorada' || lower === 'gold') return 'dorado'
-  return lower
-}
-
-// Map API tee to our yardage column name
-function teeToYardageCol(teeName: string): string | null {
-  const mapped = mapTeeName(teeName)
-  if (mapped === 'negras') return 'yardaje_negras'
-  if (mapped === 'azul') return 'yardaje_azul'
-  if (mapped === 'blanco') return 'yardaje_blanco'
-  if (mapped === 'rojo') return 'yardaje_rojo'
-  return null
-}
-
 // ─── MAIN UPDATE LOGIC ──────────────────────────────────────────────────
 
 async function updateStandardCourse(mapping: CourseMapping) {
@@ -226,7 +206,7 @@ async function updateStandardCourse(mapping: CourseMapping) {
     // Build yardage object from all tees
     const yardages: Record<string, number> = {}
     for (const tee of allTees) {
-      const col = teeToYardageCol(tee.tee_name)
+      const col = columnaDeYardajeDelTee(tee.tee_name)
       if (col && tee.holes[i]) {
         yardages[col] = tee.holes[i].yardage
       }
@@ -248,7 +228,7 @@ async function updateStandardCourse(mapping: CourseMapping) {
   // Update course_tees for each tee
   for (const tee of allTees) {
     const genero = apiCourse.tees.female?.includes(tee) ? 'F' : 'M'
-    const nombre = mapTeeName(tee.tee_name)
+    const nombre = nombreCanonico(tee.tee_name)
     // Rojo es solo de damas (`tee-solo-damas.ts`): el rojo de la lista de varones no se guarda.
     if (teeNoExisteParaElGenero(nombre, genero)) continue
 
@@ -425,7 +405,7 @@ async function updateMultiRecorridoCourse(mapping: CourseMapping) {
     const allTees = [...(course.tees.male || []), ...(course.tees.female || [])]
     for (const tee of allTees) {
       const genero = course.tees.female?.includes(tee) ? 'F' : 'M'
-      const nombre = `${mapTeeName(tee.tee_name)}_${combo.loop1}_${combo.loop2}`
+      const nombre = `${nombreCanonico(tee.tee_name)}_${combo.loop1}_${combo.loop2}`
       if (teeNoExisteParaElGenero(nombre, genero)) continue
 
       await supabase

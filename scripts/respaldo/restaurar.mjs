@@ -26,6 +26,7 @@ import { join } from 'node:path'
 import { homedir } from 'node:os'
 import { gunzipSync } from 'node:zlib'
 import { projectRefDe } from '../lib/supabase-ref.mjs'
+import { ultimaFechaConTabla } from './cobertura.mjs'
 import { AUTH_TABLAS, NO_RESTAURABLES, SCHEMAS_RESTAURABLES, esTablaRestaurable } from './tablas-auth.mjs'
 
 const argv = process.argv.slice(2)
@@ -50,7 +51,12 @@ if (modo === 'actualizar' && !ids) salir('--modo actualizar exige --ids: pisar t
 if (!REF || !TOKEN) salir('Faltan NEXT_PUBLIC_SUPABASE_URL (.env.local) o SUPABASE_ACCESS_TOKEN (token a demanda, ver docs/claude/respaldos.md).')
 
 const fechas = existsSync(ORIGEN) ? readdirSync(ORIGEN).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d) && existsSync(join(ORIGEN, d, '_manifiesto.json'))).sort() : []
-const fecha = arg('fecha') ?? fechas.at(-1)
+// Sin --fecha: el último día que trae la tabla con filas, no el último a secas (puede ser un respaldo fallido).
+const manifiestos = fechas.flatMap(dia => {
+  try { return [{ dia, tablas: JSON.parse(readFileSync(join(ORIGEN, dia, '_manifiesto.json'), 'utf8')).tablas }] } catch { return [] }
+})
+const fecha = arg('fecha') ?? ultimaFechaConTabla(manifiestos, tabla)
+if (!fecha && fechas.length) salir(`Ningún respaldo de ${ORIGEN} trae filas de ${tabla} (${fechas[0]} a ${fechas.at(-1)}).`)
 if (!fecha || !fechas.includes(fecha)) salir(`No hay respaldo para ${fecha ?? '(ninguna fecha)'} en ${ORIGEN}. Disponibles: ${fechas.join(', ') || 'ninguno'}`)
 const archivo = join(ORIGEN, fecha, `${tabla}.json.gz`)
 if (!existsSync(archivo)) salir(`El respaldo ${fecha} no tiene ${tabla}.`)

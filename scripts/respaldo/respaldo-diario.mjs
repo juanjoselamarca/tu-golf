@@ -30,7 +30,7 @@ import { projectRefDe } from '../lib/supabase-ref.mjs'
 import { execSql as sql } from '../lib/exec-sql.mjs'
 import { sendNew } from '../ceo/telegram.mjs'
 import { AUTH_TABLAS, SCHEMAS_RESPALDADOS } from './tablas-auth.mjs'
-import { avisosDeCobertura } from './cobertura.mjs'
+import { avisosDeCobertura, avisosDeCopiasEncogidas } from './cobertura.mjs'
 
 const RETENCION_DIAS = 30
 const PAUSA_MS = 2_000
@@ -117,6 +117,7 @@ async function respaldar() {
     }
     await new Promise(r => setTimeout(r, PAUSA_MS))
   }
+  manifiesto.errores.push(...avisosDeCopiasEncogidas({ tablas: manifiesto.tablas, previo }))
   manifiesto.completo = manifiesto.errores.length === 0
   writeFileSync(join(carpeta, '_manifiesto.json'), JSON.stringify(manifiesto, null, 2))
 
@@ -131,7 +132,7 @@ async function respaldar() {
 
   const filas = Object.values(manifiesto.tablas).reduce((a, b) => a + b.filas, 0)
   console.log(`${new Date().toISOString()} Respaldo ${dia}: ${Object.keys(manifiesto.tablas).length}/${tablas.length} tablas · ${filas.toLocaleString('es-CL')} filas · ${(bytes / 1e6).toFixed(1)} MB → ${carpeta}`)
-  if (!manifiesto.completo) throw new Error(`respaldo INCOMPLETO (${manifiesto.errores.length} tablas):\n- ${manifiesto.errores.join('\n- ')}`)
+  if (!manifiesto.completo) throw new Error(`respaldo INCOMPLETO (${manifiesto.errores.length} avisos):\n- ${manifiesto.errores.join('\n- ')}`)
 }
 
 try {
