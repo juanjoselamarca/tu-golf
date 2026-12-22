@@ -69,7 +69,7 @@ export function fichaDeLaInvitacion(
 ): FichaDeLaInvitacion {
   const formato = resolveFormatoJuego(t)
   const cancha = t.courses?.nombre || t.course_name
-  const club = cancha ? clubVM(cancha) : null
+  const club = cancha ? clubVM(cancha, t.courses?.fedegolf_club_id) : null
   const filas: FilaDeLaInvitacion[] = []
   const cuando = cuandoDelTorneo(t.date_start, t.date_end)
   if (cuando) filas.push({ clave: 'Cuándo', tipo: 'texto', valor: cuando })

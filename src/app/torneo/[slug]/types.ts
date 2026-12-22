@@ -75,6 +75,8 @@ export interface DBTournament {
     par_total: number
     slope_rating: number
     course_rating: number
+    /** Club FedeGolf de la cancha: con él `clubOficial` no depende de cómo venga escrito el nombre. */
+    fedegolf_club_id: number | null
   } | null
 }
 

@@ -14,7 +14,7 @@ import { isMatchPlayFormat } from '@/golf/formats'
 import { unirNombres } from '@/golf/ronda-libre/juego-en-vivo'
 import { fechaEnPalabrasEnLaFrase } from '@/lib/fecha-chile'
 import { NOMBRE_DEL_NUEVE } from './dos-formatos'
-import { clubOficial } from '@/golf/courses/club-oficial'
+import { clubOficial, nombreConRecorrido } from '@/golf/courses/club-oficial'
 import { recorridosDelClub, type FichaDelCatalogo } from '@/golf/courses/recorridos-del-club'
 import { primeraSalidaDelTorneo } from './salidas'
 
@@ -220,8 +220,7 @@ export function canchaEnElAviso(
   const { nombre, recorrido } = clubOficial(d.canchaNombre, { clubIdFedegolf: d.clubIdFedegolf ?? null })
   if (!recorrido) return nombre
   const nueves = d.holeCount === 9 ? d.nuevesCombinados ?? null : null
-  const queSeJuega = nueves ? (d.hoyoInicio === 10 ? nueves.vuelta : nueves.ida) : recorrido
-  return `${nombre} (${queSeJuega})`
+  return nombreConRecorrido(nombre, nueves ? (d.hoyoInicio === 10 ? nueves.vuelta : nueves.ida) : recorrido)
 }
 
 /**

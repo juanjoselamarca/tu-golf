@@ -51,7 +51,7 @@ export type Client = Awaited<ReturnType<typeof createClient>>
 // rompería la ficha de TODO torneo. Sin la columna se puntúa con la oficial.
 const TOURNAMENT_SELECT =
   '*, ' +
-  'courses(id, nombre, ciudad, par_total, slope_rating, course_rating)'
+  'courses(id, nombre, ciudad, par_total, slope_rating, course_rating, fedegolf_club_id)'
 
 export async function fetchTournamentBySlug(
   supabase: Client,

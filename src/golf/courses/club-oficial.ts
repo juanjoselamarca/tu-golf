@@ -82,6 +82,21 @@ export function clubOficial(courseName: string | null | undefined, opciones: Opc
   return { nombre: literal, recorrido: null, esFederado: false }
 }
 
+/** «Club (recorrido)»: cómo se nombra una cancha con su recorrido en todo texto que lee un jugador. */
+export function nombreConRecorrido(club: string, recorrido: string | null): string {
+  return recorrido ? `${club} (${recorrido})` : club
+}
+
+/**
+ * La cancha con el nombre oficial FedeGolf y, entre paréntesis, el recorrido si no repite el club, sin el género:
+ * «C.G. Los Leones - Los Leones (VARONES)» → «C.G. Los Leones»; «Club de Golf La Dehesa - Norte» → «C.G. La Dehesa
+ * (Norte)». Para la ficha del torneo y /unirse, donde hay espacio para el recorrido (si no, `clubSinRecorrido`).
+ */
+export function canchaOficial(courseName: string | null | undefined, opciones: OpcionesClubOficial = {}): string {
+  const { nombre, recorrido } = clubOficial(courseName, opciones)
+  return nombreConRecorrido(nombre, recorrido)
+}
+
 /**
  * El club de la cancha sin el recorrido, para una cabecera angosta (el anotador de ronda libre
  * a 390 px). REGLA DE PRODUCTO (Juanjo): el nombre oficial FedeGolf, completo y nunca recortado

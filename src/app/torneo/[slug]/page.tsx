@@ -91,6 +91,7 @@ import { TournamentVisorCtas } from './components/TournamentVisorCtas'
 import { fetchInscripcionDelVisor, destinoDelScorer, fetchCodigoSiSeAnota, inscritoSinGrupo } from '@/lib/data/tournaments/players'
 import { inscritoAprobado, visorPuedeAnotar, torneoInscribible } from '@/golf/tournament-status'
 import { horaDeSalidaEnChile } from '@/lib/fecha-chile'
+import { canchaOficial } from '@/golf/courses/club-oficial'
 
 export default async function TorneoPage(props: { params: Promise<{ slug: string }> }) {
   const params = await props.params
@@ -369,6 +370,10 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
     formato: formatoJuego, status: tournament.status, antesDeJugarse, hayEquipos, groups: groupsData,
   })
   const codigoParaUnirse = admiteUnirse ? tournament.codigo ?? null : null
+  // La cancha con el nombre oficial FedeGolf («C.G. Los Leones», no «Club de Golf Los Leones - Los Leones (VARONES)»).
+  const cancha = tournament.courses?.nombre
+    ? canchaOficial(tournament.courses.nombre, { clubIdFedegolf: tournament.courses.fedegolf_club_id })
+    : null
   const showEventCard = muestraTarjetaDelEvento(piezas, isOpen, isClosed, estado, players, hayEquipos)
   const quedanEnCancha = quedaAlguienEnCancha(progresoDelEnVivo(hayEquipos ? formatoJuego : 'stroke_play', totalHoyos, players.map((p) => ({ thru: p.holes })), teamStandings))
 
@@ -376,7 +381,7 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
     <div style={{ flex: '1 0 auto', background: 'var(--bg)' }}>
       <TournamentHeader
         tournamentName={tournamentName}
-        courseName={tournament?.courses?.nombre ?? null}
+        courseName={cancha}
         totalHoyos={totalHoyos}
         // El formato REAL del torneo; en la vista bruta, "<Formato> · Clasificación
         // bruta" en vez de "Neto" (decisión de Juanjo, 09-oct).
@@ -441,7 +446,7 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
         <div style={{ marginTop: '16px' }}>
           <TournamentEventCard
             dateStart={tournament.date_start}
-            courseName={tournament?.courses?.nombre ?? null}
+            courseName={cancha}
             courseCity={tournament?.courses?.ciudad ?? null}
             formatoJuego={formatoJuego}
             modoJuego={modoJuego}
@@ -505,7 +510,7 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
             formato={vista.formatoFilas}
             courseHoles={courseHoles}
             courseHolesByRound={courseHolesByRound}
-            courseName={tournament?.courses?.nombre}
+            courseName={cancha ?? undefined}
             formatLabel={conPuntosPropios(etiquetaDelFormato(vista, formatoJuego, modoJuego), tournament)}
             etiquetaHcpPct={tournament ? etiquetaHcpPct(hcpPctDelTorneo(tournament)) : null}
             tablaStableford={tablaStablefordDelTorneo(tournament)}
@@ -544,7 +549,7 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pb-6 text-center">
           <ShareResultsButton
             tournamentName={tournamentName}
-            courseName={tournament?.courses?.nombre ?? 'Cancha'}
+            courseName={cancha ?? 'Cancha'}
             dateDisplay={dateDisplay}
             parTotal={parTotal}
             topPlayers={[]}
@@ -557,14 +562,14 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pb-8 text-center">
           <ShareResultsButton
             tournamentName={tournamentName}
-            courseName={tournament?.courses?.nombre ?? 'Cancha'}
+            courseName={cancha ?? 'Cancha'}
             dateDisplay={dateDisplay}
             parTotal={parTotal}
             topPlayers={podio(5)}
           />
           <ResultsShareCard
             tournamentName={tournamentName}
-            courseName={tournament?.courses?.nombre ?? 'Cancha'}
+            courseName={cancha ?? 'Cancha'}
             dateDisplay={dateDisplay}
             topPlayers={podio(5)}
             totalPlayers={
