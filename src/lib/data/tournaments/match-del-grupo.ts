@@ -112,6 +112,13 @@ export interface TarjetaDelGrupo {
   playerDeFila: Map<string, string>
 }
 
+/** Lo que hace falta de un grupo para abrir su tarjeta (la fila de `tournament_groups` con sus integrantes). */
+export interface GrupoConTarjeta {
+  id: string
+  ronda_libre_id: string | null
+  tournament_group_players: ReadonlyArray<{ player_id: string; jugador_ronda_id?: string | null }> | null
+}
+
 /**
  * La tarjeta de cada grupo pedido (los grupos sin tarjeta no aparecen). Lanza si una lectura falla o si un grupo
  * enlazado a una tarjeta no la trae: nunca un match en juego pintado «sin empezar» en silencio.
@@ -122,9 +129,14 @@ export async function leerTarjetasDeLosGrupos(svc: SupabaseClient, groupIds: rea
     .select('id, ronda_libre_id, tournament_group_players(player_id, jugador_ronda_id)')
     .in('id', [...groupIds])
   if (error) throw new Error(error.message)
-  const filas = (grupos ?? []) as unknown as Array<{
-    id: string; ronda_libre_id: string | null; tournament_group_players: Array<{ player_id: string; jugador_ronda_id: string | null }> | null
-  }>
+  return tarjetasDeLosGrupos(svc, (grupos ?? []) as unknown as GrupoConTarjeta[])
+}
+
+/**
+ * Como `leerTarjetasDeLosGrupos`, con los grupos ya leídos (el en vivo los trae en la fila del torneo): solo lee
+ * `rondas_libres`. Lanza si la lectura falla o si un grupo enlazado no trae su tarjeta.
+ */
+export async function tarjetasDeLosGrupos(svc: SupabaseClient, filas: readonly GrupoConTarjeta[]): Promise<Map<string, TarjetaDelGrupo>> {
   const rondaIds = filas.map((g) => g.ronda_libre_id).filter((id): id is string => !!id)
   if (rondaIds.length === 0) return new Map()
   const { data: rondas, error: rErr } = await svc.from('rondas_libres').select('id, codigo, estado').in('id', rondaIds)

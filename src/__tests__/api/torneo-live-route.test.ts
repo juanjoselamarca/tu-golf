@@ -47,6 +47,9 @@ vi.mock('@/utils/supabase/server', () => ({ createClient: () => { throw new Erro
 const captureError = vi.fn()
 vi.mock('@/lib/error-tracking', () => ({ captureError: (...a: unknown[]) => captureError(...a) }))
 
+const leerCruces = vi.fn(async (): Promise<unknown[]> => [])
+vi.mock('@/lib/data/tournaments/cruces-de-la-llave-servidor', () => ({ crucesDeLaLlaveDelTorneo: () => leerCruces() }))
+
 import { GET } from '@/app/api/torneo/[slug]/live/route'
 
 const INDICE_DE_PERFIL = 27.3
@@ -92,6 +95,19 @@ describe('GET /api/torneo/[slug]/live', () => {
     expect(Object.keys(json).sort()).toEqual(['armadoEn', 'categories', 'groups', 'players', 'teams', 'tournament'])
     expect(json.groups).toEqual([{ id: 'g1', name: 'Grupo 1' }])
     expect(json.players[0]).toMatchObject({ id: 'p1', gross_total: 12, thru: 3, group_id: 'g1', category_id: 'c1' })
+  })
+
+  it('match play con llave: no se arma la copa (los matches se leen una vez, como cruces de la llave; 5b)', async () => {
+    const porIniciar = { ...BASE, format: 'match_play', formato_juego: 'match_play', status: 'open', tournament_groups: [{ id: 'g1', name: 'Match 1', ronda_libre_id: null, tournament_group_players: [] }] }
+    tablas = { ...tablas, tournaments: porIniciar, players: [] }
+    // Sin llave: la copa por iniciar (el 0 a 0), como siempre.
+    expect((await (await pedir()).json()).copa).toBeDefined()
+    tablas = { ...tablas, tournaments: { ...porIniciar, bracket_mode: 'single_elimination' } }
+    const json = await (await pedir()).json()
+    expect(json.copa).toBeUndefined()
+    // La llave todavía sin armar: tampoco viaja (la vista muestra su estado vacío).
+    expect(json.llave).toBeUndefined()
+    expect(leerCruces).toHaveBeenCalled()
   })
 
   it('el status viaja ESCRITO (published no se aplana a closed): la cabecera del organizador dice "Publicado"', async () => {

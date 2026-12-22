@@ -13,7 +13,7 @@ vi.mock('@/lib/data/ronda-libre', () => ({
 import { cargarRondaLibreEnVivo } from '@/lib/data/ronda-libre'
 import { llaveEnVivoDesdeLosCruces } from './llave-en-vivo'
 import { armarLlaveEnVivo, llaveDelTorneoEnVivo } from './llave-en-vivo-lectura'
-import { matchDelGrupoDesdeLaTarjeta, type MatchDelGrupo, type TarjetaLeida } from './match-del-grupo'
+import { matchDelGrupoDesdeLaTarjeta, type GrupoConTarjeta, type MatchDelGrupo, type TarjetaLeida } from './match-del-grupo'
 import type { CruceGuardado } from './llave'
 
 const PAR = LEONES_1_9.map((h) => h.par)
@@ -131,7 +131,7 @@ describe('llaveEnVivoDesdeLosCruces', () => {
   })
 })
 
-const GRUPOS = [
+const GRUPOS: GrupoConTarjeta[] = [
   { id: 'gR1', ronda_libre_id: 'rR1', tournament_group_players: [] },
   { id: 'gF', ronda_libre_id: 'rF', tournament_group_players: [{ player_id: 'pCaro', jugador_ronda_id: 'fC' }, { player_id: 'pAna', jugador_ronda_id: 'fA' }] },
 ]
@@ -152,7 +152,7 @@ function supabaseFalso(opciones: { players?: unknown[] } = {}) {
   return { cliente: { from } as never, consultas, from }
 }
 
-const TORNEO = { id: 't1' }
+const TORNEO = { id: 't1', tournament_groups: GRUPOS }
 const PLAYERS = [
   { id: 'pAna', user_id: 'uAna', player_name: null, profiles: null },
   { id: 'pCaro', user_id: null, player_name: 'Caro', profiles: null },
@@ -174,6 +174,15 @@ describe('armarLlaveEnVivo', () => {
     expect(llave?.rondas[1].cruces[0]).toMatchObject({ estado: 'en_juego', match: { a: 'pCaro', marcador: '2 UP' } })
     // El walkover de la semifinal (grupo gR1) no se lee de su tarjeta: solo la final por jugarse.
     expect(vi.mocked(cargarRondaLibreEnVivo).mock.calls.map((c) => c[1])).toEqual(['CF'])
+    // Los enlaces llegan en la fila del torneo: no se relee `tournament_groups` (5b).
+    expect(sb.consultas).not.toContain('tournament_groups')
+  })
+
+  it('lanza si el grupo de un cruce por jugarse no viene en la fila del torneo', async () => {
+    tarjetas.set('CF', { ...FINAL_EN_JUEGO(), status: 'ok' })
+    const sb = supabaseFalso({ players: PLAYERS })
+    await expect(armarLlaveEnVivo(sb.cliente, { id: 't1', tournament_groups: [] }, { leerCruces: async () => cruces(), leerNombres: async () => new Map(), leerIndices: null, conDetalle: true }))
+      .rejects.toThrow('el grupo gF del cruce no está en el torneo')
   })
 
   it('sin cruces (la llave sin armar): null', async () => {
