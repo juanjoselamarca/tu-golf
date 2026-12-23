@@ -14,7 +14,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { captureError } from '@/lib/error-tracking'
 import { esColumnaAusente, esTablaAusente, type ErrorPg } from '@/lib/data/pg-errors'
-export { esJugadorEnLaLlave, MENSAJE_GRUPOS_DE_LA_LLAVE, MENSAJE_JUGADOR_EN_LA_LLAVE } from './llave-errores'
+export { esJugadorEnLaLlave, MENSAJE_GRUPOS_DE_LA_LLAVE } from './llave-errores'
 import { juegaConLlave } from '@/lib/draft/modos-de-match-play'
 import { inscritoAprobado, torneoSinEmpezar } from '@/golf/tournament-status'
 import { datoDeHandicapDelInscrito } from '@/golf/core/hcp-visible-del-inscrito'

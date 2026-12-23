@@ -12,7 +12,7 @@ import { ConfirmModal } from '@/components/ConfirmModal'
 import { Button } from '@/components/ui/Button'
 import LlaveDeMatchPlay from '@/app/torneo/[slug]/en-vivo/formats/llave/LlaveDeMatchPlay'
 import type { FilaDeLaLlave } from '@/app/torneo/[slug]/en-vivo/formats/llave/llave-texto'
-import { useLlave } from '../hooks/useLlave'
+import { COPY_LLAVE, useLlave } from '../hooks/useLlave'
 import { DecidirCruceSheet } from './DecidirCruceSheet'
 import { AjustarSiembraSheet, ListaDeLaSiembra } from './SiembraDeLaLlave'
 
@@ -108,7 +108,7 @@ function AntesDeIniciar({ l }: { l: Llave }) {
   const armando = l.ocupado === 'armar'
   return (
     <>
-      {l.motivoParaArmar && <Aviso>{l.motivoParaArmar}</Aviso>}
+      {l.motivoParaArmar ? <Aviso>{l.motivoParaArmar}</Aviso> : !l.armada && <Aviso>{COPY_LLAVE.sinArmar}</Aviso>}
       {l.armada && l.datos?.llave
         ? <LlaveDeMatchPlay llave={l.datos.llave} />
         : l.siembra.length > 0 && <ListaDeLaSiembra jugadores={l.siembra} />}

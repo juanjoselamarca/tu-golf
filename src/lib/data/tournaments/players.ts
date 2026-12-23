@@ -11,7 +11,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { esRondaCerrada } from '@/golf/ronda-libre/estado-ronda'
 import { juegaConTarjetasDeGrupo } from '@/golf/torneo/tarjeta-del-grupo'
-import { ErrorJugadorEnLaLlave, esJugadorEnLaLlave } from './llave-errores'
 
 const PLAYERS_SELECT = `
   id, tournament_id, user_id, category_id, player_name, handicap_at_registration, status, tee_id, genero,
@@ -134,16 +133,6 @@ export async function disqualifyPlayer(supabase: SupabaseClient, playerId: strin
     .from('players')
     .update({ status: 'disqualified' })
     .eq('id', playerId)
-  if (error) throw new Error(error.message)
-}
-
-/**
- * Borra una inscripción (solo antes de que el torneo empiece: no deja historial). Si el inscrito está en la llave, la
- * base no lo deja (23503) y lanza `ErrorJugadorEnLaLlave`, con el texto para el organizador.
- */
-export async function deletePlayer(supabase: SupabaseClient, playerId: string): Promise<void> {
-  const { error } = await supabase.from('players').delete().eq('id', playerId)
-  if (esJugadorEnLaLlave(error)) throw new ErrorJugadorEnLaLlave()
   if (error) throw new Error(error.message)
 }
 

@@ -1,13 +1,13 @@
 // src/lib/data/tournaments/llave-errores.ts
 //
 // Lo que el organizador lee cuando la llave le impide borrar o mover a un inscrito. Módulo aparte de `llave.ts` (que
-// importa la lectura del inicio, de servidor) porque `deletePlayer` corre también en el cliente (`usePlayers`).
+// importa la lectura del inicio, de servidor) porque el panel (cliente) también lo lee.
 
 /**
- * Borrar a quien está en la llave (FK NO ACTION de los cruces) da 23503: el organizador lee qué hacer. Re-armar no
- * sirve (el armado toma a todos los aprobados): hay que desarmarla, desde la pestaña Llave (PR 6 del plan).
+ * Borrar antes de iniciar a quien está en la llave la desarma primero (`borrarInscrito`, `desarmar_llave`): re-armar
+ * no lo sacaría (el armado toma a todos los aprobados). El panel avisa que hay que armarla de nuevo.
  */
-export const MENSAJE_JUGADOR_EN_LA_LLAVE = 'Este jugador está en la llave. Para borrarlo hay que desarmar la llave, desde la pestaña Llave.'
+export const MENSAJE_LLAVE_DESARMADA = 'La llave se desarmó: ármala de nuevo en la pestaña Llave.'
 
 /** Lo mismo con el torneo en juego: la llave ya no se re-arma, así que quien no sigue sale con WD. */
 export const MENSAJE_JUGADOR_EN_LA_LLAVE_EN_JUEGO = 'Este jugador está en la llave: no se puede borrar con el torneo en juego. Retíralo con WD.'
@@ -24,10 +24,3 @@ export function esJugadorEnLaLlave(error: unknown): boolean {
   return !!e && e.code === '23503' && (e.message ?? '').includes('tournament_bracket_matches')
 }
 
-/** El error que lanza `deletePlayer` cuando el inscrito está en la llave: su `message` es el texto para el organizador. */
-export class ErrorJugadorEnLaLlave extends Error {
-  constructor() {
-    super(MENSAJE_JUGADOR_EN_LA_LLAVE)
-    this.name = 'ErrorJugadorEnLaLlave'
-  }
-}

@@ -1,31 +1,80 @@
 // @vitest-environment jsdom
-// Borrar antes del inicio a quien está en la llave: la base no deja (23503) y el organizador lee qué hacer, sin Sentry.
+// Borrar antes del inicio va a la ruta de la inscripción (que desarma la llave si hace falta) y el DQ pide el motivo
+// con el modal de la app, nunca con window.prompt.
 import { afterEach, describe, it, expect, vi } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
 
 const toast = vi.hoisted(() => ({ showError: vi.fn(), showWarning: vi.fn(), showSuccess: vi.fn() }))
-const borrar = vi.hoisted(() => vi.fn())
+const pedirTexto = vi.hoisted(() => vi.fn(async () => '' as string | null))
 const captura = vi.hoisted(() => vi.fn())
 vi.mock('@/hooks/useToast', () => ({ useToast: () => toast }))
-vi.mock('@/hooks/useConfirmModal', () => ({ useConfirmModal: () => ({ confirm: vi.fn(async () => true), modalProps: {} }) }))
+vi.mock('@/hooks/useConfirmModal', () => ({ useConfirmModal: () => ({ confirm: vi.fn(async () => true), pedirTexto, modalProps: {} }) }))
 vi.mock('@/lib/supabase', () => ({ createClient: () => ({}) }))
 vi.mock('@/lib/error-tracking', () => ({ captureError: captura }))
-vi.mock('@/lib/data/tournaments/players', () => ({ deletePlayer: borrar, listInscritosDelPanel: vi.fn(async () => []) }))
-vi.mock('@/lib/data/tournaments/groups', () => ({ esErrorGruposFijos: () => false }))
+vi.mock('@/lib/data/tournaments/players', () => ({ listInscritosDelPanel: vi.fn(async () => []) }))
 
 import { usePlayers } from './usePlayers'
-import { ErrorJugadorEnLaLlave, MENSAJE_JUGADOR_EN_LA_LLAVE } from '@/lib/data/tournaments/llave-errores'
+import { MENSAJE_LLAVE_DESARMADA } from '@/lib/data/tournaments/llave-errores'
 
-describe('usePlayers · borrar a quien está en la llave', () => {
-  it('muestra el texto de la llave, devuelve false y no lo manda a Sentry', async () => {
-    borrar.mockRejectedValueOnce(new ErrorJugadorEnLaLlave())
-    const iniciales = [{ id: 'a', status: 'approved', player_name: 'Jugador 1' }] as never[]
-    const { result } = renderHook(() => usePlayers({ tournament: { id: 'T', slug: 's' } as never, categories: [], initialPlayers: iniciales }))
+const responderCon = (status: number, cuerpo: unknown) => {
+  const f = vi.fn(async (..._a: unknown[]) => ({ ok: status < 400, status, json: async () => cuerpo }))
+  vi.stubGlobal('fetch', f)
+  return f
+}
+
+describe('usePlayers · borrar antes del inicio', () => {
+  const iniciales = [{ id: 'a', status: 'approved', player_name: 'Jugador 1' }] as never[]
+  const montar = () => renderHook(() => usePlayers({ tournament: { id: 'T', slug: 's' } as never, categories: [], initialPlayers: iniciales }))
+  afterEach(() => { vi.unstubAllGlobals(); toast.showError.mockReset(); toast.showWarning.mockReset() })
+
+  it('va a DELETE de la inscripción; si desarmó la llave, lo avisa', async () => {
+    const f = responderCon(200, { ok: true, llaveDesarmada: true })
+    const { result } = montar()
+    let hecho: boolean | undefined
+    await act(async () => { hecho = await result.current.withdrawPlayer('a', false) })
+    expect(hecho).toBe(true)
+    expect(f.mock.calls[0]).toEqual(['/api/torneos/s/players/a/inscripcion', { method: 'DELETE' }])
+    expect(toast.showWarning).toHaveBeenCalledWith('Jugador eliminado', MENSAJE_LLAVE_DESARMADA)
+  })
+
+  it('sin llave: no avisa nada de la llave', async () => {
+    responderCon(200, { ok: true, llaveDesarmada: false })
+    const { result } = montar()
+    await act(async () => { await result.current.withdrawPlayer('a', false) })
+    expect(toast.showWarning).not.toHaveBeenCalled()
+  })
+
+  it('409 (el torneo ya empezó): muestra el texto del servidor, devuelve false y no va a Sentry', async () => {
+    responderCon(409, { error: 'El torneo ya empezó: retira al jugador con WD.' })
+    const { result } = montar()
     let hecho: boolean | undefined
     await act(async () => { hecho = await result.current.withdrawPlayer('a', false) })
     expect(hecho).toBe(false)
-    expect(toast.showError).toHaveBeenCalledWith('No se puede eliminar', MENSAJE_JUGADOR_EN_LA_LLAVE)
-    expect(captura).not.toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ context: 'organizador-jugadores.eliminar' }))
+    expect(toast.showError).toHaveBeenCalledWith('No se pudo eliminar', 'El torneo ya empezó: retira al jugador con WD.')
+    expect(captura).not.toHaveBeenCalled()
+  })
+})
+
+describe('usePlayers · DQ con el modal de la app', () => {
+  const iniciales = [{ id: 'a', status: 'approved', player_name: 'Jugador 1' }] as never[]
+  const montar = () => renderHook(() => usePlayers({ tournament: { id: 'T', slug: 's' } as never, categories: [], initialPlayers: iniciales }))
+  afterEach(() => { vi.unstubAllGlobals(); pedirTexto.mockReset(); pedirTexto.mockResolvedValue('') })
+
+  it('pide el motivo con pedirTexto y lo manda', async () => {
+    pedirTexto.mockResolvedValueOnce('Firmó mal la tarjeta')
+    const f = responderCon(200, { success: true, status: 'disqualified' })
+    const { result } = montar()
+    await act(async () => { await result.current.disqualifyPlayer('a') })
+    expect(pedirTexto).toHaveBeenCalledWith(expect.objectContaining({ campo: expect.objectContaining({ etiqueta: 'Motivo (opcional)' }) }))
+    expect(JSON.parse((f.mock.calls[0][1] as { body: string }).body)).toMatchObject({ action: 'disqualify_player', reason: 'Firmó mal la tarjeta' })
+  })
+
+  it('cancelar no descalifica', async () => {
+    pedirTexto.mockResolvedValueOnce(null)
+    const f = responderCon(200, {})
+    const { result } = montar()
+    await act(async () => { await result.current.disqualifyPlayer('a') })
+    expect(f).not.toHaveBeenCalled()
   })
 })
 
@@ -53,7 +102,6 @@ describe('usePlayers · el toast del WD/DQ en una llave dice qué pasó con el m
   })
 
   it('DQ que queda al comité: aviso (warning) que lleva a la pestaña Llave', async () => {
-    vi.stubGlobal('prompt', vi.fn(() => ''))
     responder({ success: true, status: 'disqualified', llave: { efecto: 'al_comite' } })
     const { result } = montar()
     await act(async () => { await result.current.disqualifyPlayer('a') })

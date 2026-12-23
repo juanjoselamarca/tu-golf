@@ -96,6 +96,7 @@ export function moverEnLaSiembra(orden: readonly string[], id: string, paso: -1 
 export const COPY_LLAVE = {
   sinConexion: 'Revisa la señal e intenta de nuevo.',
   armada: 'Llave armada',
+  sinArmar: 'Llave sin armar',
   rearmarTitulo: 'Re-armar la llave',
   rearmarTexto: 'Los matches se arman de nuevo: sus horas y anotadores se borran.',
   deshacerTitulo: 'Deshacer la decisión',
