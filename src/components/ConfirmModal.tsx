@@ -212,8 +212,9 @@ function OpenConfirmModal({
               <Input
                 value={texto}
                 onChange={(e) => setTexto(e.target.value)}
+                // Enter no confirma: lo que se confirma aquí no siempre tiene deshacer (un DQ). Cierra el teclado.
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' && canConfirm) confirmar()
+                  if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur() }
                 }}
                 maxLength={campo.maxLength}
                 enterKeyHint="done"
