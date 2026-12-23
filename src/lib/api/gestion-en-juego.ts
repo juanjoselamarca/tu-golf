@@ -40,10 +40,12 @@ export async function torneoDelOrganizador(
   slug: string,
   user: { id: string },
   permission: TournamentPermission,
+  /** `limitar: false` = una LECTURA del panel (GET de la llave): no gasta el tope de cambios del organizador. */
+  { limitar = true }: { limitar?: boolean } = {},
 ): Promise<TorneoDelOrganizador> {
 
-  const rl = checkRateLimit(`gestion-en-juego:${user.id}`, CAMBIOS_POR_VENTANA, VENTANA_MS)
-  if (!rl.allowed) {
+  const rl = limitar ? checkRateLimit(`gestion-en-juego:${user.id}`, CAMBIOS_POR_VENTANA, VENTANA_MS) : null
+  if (rl && !rl.allowed) {
     return {
       ok: false,
       respuesta: NextResponse.json(
