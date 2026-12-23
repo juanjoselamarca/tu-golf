@@ -30,6 +30,7 @@ import { useIndiceOHcpDelAlta } from './hooks/useIndiceOHcpDelAlta'
 import { esModoHcpWhs } from '@/golf/core/compute-player-course-hcp'
 import { isMatchPlayFormat, isSharedBallFormat, resolveFormatoJuego } from '@/golf/formats'
 import { torneoConLlave } from '@/lib/torneo/componente-del-leaderboard'
+import { useCrucesDeLaLlave } from './hooks/useCrucesDeLaLlave'
 import { useCategoriaDeInscrito } from './hooks/useCategoriaDeInscrito'
 import { useHcpEditor } from '../scoring/hooks/useHcpEditor'
 import { firmaDeParejas, useHandicapDeParejas } from './hooks/useHandicapDeParejas'
@@ -327,8 +328,15 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories,
   const hayPropuesta = (propuesta != null && ladosDeCopa != null) || equiposPropuestos != null
   const verPropuesta = useVerLaPropuesta(hayPropuesta)
   const abrirPropuesta = hayPropuesta ? () => { if (pestana !== 'preparar') irA('preparar'); verPropuesta.abrir() } : null
+  // La lista de la hoja dice si falta armar la llave: relee los cruces cuando cambian los grupos o los aprobados.
+  const crucesDeLaLlave = useCrucesDeLaLlave({
+    slug: tournament.slug,
+    activo: torneoConLlave(resolveFormatoJuego(tournament), tournament.bracket_mode) && torneoSinEmpezar(tournamentStatus),
+    firma: `${groups.map((g) => g.id).join(',')}|${[...idsAprobados].join(',')}`,
+  })
   const hojaDeInicio = useHojaDeInicio({
     tournament, players, groups, gruposCargados, courseTees: tees.courseTees, teesCargados: tees.cargados, categorias: categories,
+    llave: crucesDeLaLlave.llave, llaveCargada: crucesDeLaLlave.cargada, alAbrir: crucesDeLaLlave.releer,
   })
   // «Iniciar» desde el panel del evento: abre esta misma hoja.
   useInicioPedidoEnLaUrl(hojaDeInicio.abrir, tournamentStatus)

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { renderHook } from '@testing-library/react'
+import { act, renderHook } from '@testing-library/react'
 import { useHojaDeInicio, errorDeLecturaDeInicio, TEXTO_GRUPOS_SIN_LEER, TEXTO_TEES_SIN_LEER, TEXTO_TEES_Y_GRUPOS_SIN_LEER } from './useHojaDeInicio'
 import { idsSinTee } from '@/golf/courses/jugadores-sin-tee'
 import type { PlayerRow } from '@/lib/data/tournaments/players'
@@ -45,6 +45,35 @@ describe('useHojaDeInicio', () => {
     const { result } = renderHook(() => useHojaDeInicio({ tournament: torneo, players: jugadores, groups: grupos, gruposCargados: true, courseTees: [], teesCargados: true, categorias: [] }))
     expect(result.current.lista?.motivo).toBeNull()
     expect(result.current.lista?.resumen).toBe('2 jugadores · 1 match')
+  })
+
+  describe('con llave', () => {
+    const base = { tournament: torneo, players: jugadores, groups: grupos, gruposCargados: true, courseTees: [], teesCargados: true, categorias: [] }
+    const itemLlave = (l: ReturnType<typeof useHojaDeInicio>['lista']) => l?.items.find((i) => i.clave === 'llave')
+
+    it('sin leer la llave todavía no afirma nada', () => {
+      const { result } = renderHook(() => useHojaDeInicio({ ...base, llave: undefined, llaveCargada: false }))
+      expect(result.current.lista).toBeNull()
+    })
+
+    it('sin cruces: «Falta armar la llave», y bloquea', () => {
+      const { result } = renderHook(() => useHojaDeInicio({ ...base, llave: { cruces: [] }, llaveCargada: true }))
+      expect(itemLlave(result.current.lista)).toMatchObject({ titulo: 'Falta armar la llave', ok: false, bloquea: true })
+    })
+
+    it('armada con los aprobados y su grupo: «Llave armada»', () => {
+      const cruces = [{ ronda: 1, posicion: 0, a: 'a', b: 'b', siembraA: 1, siembraB: 2, ganador: null, decision: null, groupId: 'g' }]
+      const { result } = renderHook(() => useHojaDeInicio({ ...base, llave: { cruces: cruces as never }, llaveCargada: true }))
+      expect(itemLlave(result.current.lista)).toMatchObject({ titulo: 'Llave armada', ok: true })
+    })
+
+    it('al abrir la hoja relee (alAbrir)', () => {
+      const alAbrir = vi.fn()
+      const { result } = renderHook(() => useHojaDeInicio({ ...base, alAbrir }))
+      act(() => result.current.abrir())
+      expect(alAbrir).toHaveBeenCalledTimes(1)
+      expect(result.current.abierta).toBe(true)
+    })
   })
 })
 
