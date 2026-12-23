@@ -9,6 +9,8 @@ import { torneoDelOrganizador } from '@/lib/api/gestion-en-juego'
 import { borrarInscrito } from '@/lib/data/tournaments/borrar-inscrito'
 import { createClient as createSessionClient } from '@/utils/supabase/server'
 
+export const dynamic = 'force-dynamic'
+
 export async function DELETE(_req: Request, { params }: { params: Promise<{ slug: string; playerId: string }> }) {
   const { slug, playerId } = await params
   if (!z.string().uuid().safeParse(playerId).success) return NextResponse.json({ error: 'Datos inválidos' }, { status: 400 })
