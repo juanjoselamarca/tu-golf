@@ -217,6 +217,14 @@ export const JUGADOR_EN_TABLA_STATUSES = ['pending', 'approved', 'waitlist'] as 
 /** `players.status` del inscrito aprobado: el único que juega y tiene tarjeta. */
 export const INSCRITO_APROBADO_STATUS = 'approved'
 
+/** `players.status` del inscrito retirado (WD): el único estado fuera del torneo que se deshace (`reinstate_player`). */
+export const INSCRITO_RETIRADO_STATUS = 'withdrawn' satisfies (typeof JUGADOR_FUERA_STATUSES)[number]
+
+/** ¿El inscrito está retirado (WD)? Un DQ no: no tiene deshacer. */
+export function inscritoRetirado(status: string | null | undefined): boolean {
+  return status === INSCRITO_RETIRADO_STATUS
+}
+
 /**
  * ¿El inscrito está aprobado? Sólo los aprobados cuentan para iniciar, se arman
  * en grupos y juegan; `pending` y `waitlist` todavía no están dentro.
