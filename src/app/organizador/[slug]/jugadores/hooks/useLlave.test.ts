@@ -50,8 +50,8 @@ describe('accionDelCruce', () => {
     expect(accionDelCruce(cruce({ estado: 'en_juego' }), nadie)).toBeNull()
     expect(accionDelCruce(cruce({ estado: 'por_definir', b: null }), new Set(['a']))).toBeNull()
   })
-  it('deshacer: walkover, retiro y desempate; nunca un jugado ni un bye', () => {
-    for (const decision of ['walkover', 'retiro', 'desempate'] as const) {
+  it('deshacer: walkover, retiro, desempate y comite; nunca un jugado ni un bye', () => {
+    for (const decision of ['walkover', 'retiro', 'desempate', 'comite'] as const) {
       expect(accionDelCruce(cruce({ estado: 'decidido', ganador: 'a', decision }), nadie)).toBe('deshacer')
     }
     expect(accionDelCruce(cruce({ estado: 'decidido', ganador: 'a', decision: 'jugado' }), nadie)).toBeNull()
@@ -71,8 +71,19 @@ describe('decisionParaElCruce', () => {
     expect(decisionParaElCruce(cruce({ estado: 'sin_empezar' }), new Set(['a']))).toBe('walkover')
     expect(decisionParaElCruce(cruce({ estado: 'en_juego', match: conMatch('a', 6) }), new Set(['a']))).toBe('retiro')
   })
-  it('sin terminar con alguien arriba → retiro', () => {
-    expect(decisionParaElCruce(cruce({ estado: 'sin_terminar', match: conMatch('b', 14) }), nadie)).toBe('retiro')
+  it('sin terminar sin nadie fuera → comite (nadie se retiró), con alguien arriba o AS a medio match', () => {
+    expect(decisionParaElCruce(cruce({ estado: 'sin_terminar', match: conMatch('b', 14) }), nadie)).toBe('comite')
+    expect(decisionParaElCruce(cruce({ estado: 'sin_terminar', match: conMatch(null, 12, SIN_TERMINAR) }), nadie)).toBe('comite')
+    // Sin la tarjeta (no se sabe cómo quedó) y nadie fuera: también comité.
+    expect(decisionParaElCruce(cruce({ estado: 'sin_terminar', match: null }), nadie)).toBe('comite')
+  })
+  it('sin terminar con un retirado real → retiro (o walkover sin hoyos jugados), nunca comite', () => {
+    expect(decisionParaElCruce(cruce({ estado: 'sin_terminar', match: conMatch('b', 14) }), new Set(['a']))).toBe('retiro')
+    expect(decisionParaElCruce(cruce({ estado: 'sin_terminar', match: conMatch('b', 14) }), new Set(['b']))).toBe('retiro')
+    expect(decisionParaElCruce(cruce({ estado: 'sin_terminar', match: conMatch(null, 0, SIN_TERMINAR) }), new Set(['a']))).toBe('walkover')
+  })
+  it('AS al último hoyo con un retirado → desempate igual (lo da la tarjeta)', () => {
+    expect(decisionParaElCruce(cruce({ estado: 'sin_terminar', match: conMatch(null, 18, EMPATE) }), new Set(['a']))).toBe('desempate')
   })
 })
 

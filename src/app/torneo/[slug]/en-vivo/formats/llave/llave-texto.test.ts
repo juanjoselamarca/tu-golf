@@ -57,7 +57,8 @@ describe('centro de la fila, por estado del cruce', () => {
   it('decidido jugado: el resultado guardado, sin texto extra', () => {
     expect(centroDelCruce(cruce({ estado: 'decidido', ganador: 'p1', decision: 'jugado', resultado: '3&1' }))).toEqual({ principal: '3&1', detalle: null, tono: 'normal' })
   })
-  it('decisiones del comité: walkover, retiro y desempate', () => {
+  it('decisiones del comité: walkover, retiro, desempate y comité', () => {
+    expect(centroDelCruce(cruce({ estado: 'decidido', ganador: 'p1', decision: 'comite' }))).toEqual({ principal: 'comité', detalle: null, tono: 'normal' })
     expect(centroDelCruce(cruce({ estado: 'decidido', ganador: 'p1', decision: 'walkover' })).principal).toBe('walkover')
     expect(centroDelCruce(cruce({ estado: 'decidido', ganador: 'p1', decision: 'retiro' })).principal).toBe('retiro')
     expect(centroDelCruce(cruce({ estado: 'decidido', ganador: 'p1', decision: 'desempate' }))).toMatchObject({ principal: 'AS', detalle: 'desempate' })
@@ -220,6 +221,10 @@ describe('la ronda y la llave', () => {
       .toEqual({ nombre: 'Cata Díaz', detalle: 'Ganó la Final 2&1 a A. Rojas' })
     expect(campeonDeLaLlaveEnVivo(llave(semis, { a: ANA, b: CATA, estado: 'decidido', ganador: 'p1', decision: 'walkover' }, 'p1'))!.detalle)
       .toBe('Ganó la Final por walkover')
+    expect(campeonDeLaLlaveEnVivo(llave(semis, { a: ANA, b: CATA, estado: 'decidido', ganador: 'p1', decision: 'retiro' }, 'p1'))!.detalle)
+      .toBe('Ganó la Final por retiro')
+    expect(campeonDeLaLlaveEnVivo(llave(semis, { a: ANA, b: CATA, estado: 'decidido', ganador: 'p1', decision: 'comite' }, 'p1'))!.detalle)
+      .toBe('Ganó la Final por decisión del comité')
   })
   it('llave antes de iniciar (la del ejemplo de crear torneo): sin empezar, sin resumen, abre en la primera ronda', () => {
     const l = llaveDeEjemplo()
