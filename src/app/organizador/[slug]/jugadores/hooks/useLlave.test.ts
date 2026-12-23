@@ -11,19 +11,37 @@ vi.mock('@/hooks/useToast', () => ({ useToast: () => toast }))
 vi.mock('@/hooks/useConfirmModal', () => ({ useConfirmModal: () => ({ confirm: confirmar, modalProps: {} }) }))
 vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn() }))
 
-import { accionDelCruce, decisionParaElCruce, moverEnLaSiembra, retiradosDeLaLlave, siembraDelPanel, useLlave } from './useLlave'
+import { accionDelCruce, decisionParaElCruce, ganadorPorConfirmar, moverEnLaSiembra, retiradosDeLaLlave, siembraDelPanel, useLlave } from './useLlave'
 
 type Cruce = Parameters<typeof accionDelCruce>[0]['cruce']
 const jug = (id: string, siembra = 1) => ({ id, nombre: id.toUpperCase(), siembra })
 const cruce = (p: Partial<Cruce>): { cruce: Cruce } => ({
   cruce: { ronda: 1, posicion: 0, a: jug('a', 1), b: jug('b', 2), ganador: null, decision: null, resultado: null, groupId: 'g', estado: 'en_juego', match: null, ...p } as Cruce,
 })
-const conMatch = (lider: 'a' | 'b' | null, jugados = 18) => ({ lider, jugados } as unknown as Cruce['match'])
+type AlCerrar = NonNullable<Cruce['match']>['alCerrar']
+const conMatch = (lider: 'a' | 'b' | null, jugados = 18, alCerrar: AlCerrar = null) => ({ a: 'a', b: 'b', marcador: lider ? '1 UP' : 'AS', lider, jugados, alCerrar } as unknown as Cruce['match'])
+const EMPATE: AlCerrar = { estado: 'empate' }
+const SIN_TERMINAR: AlCerrar = { estado: 'sin_terminar' }
 const nadie = new Set<string>()
 
 describe('accionDelCruce', () => {
   it('decidir: la tarjeta cerró sin ganador (AS al 18 o sin terminar)', () => {
-    expect(accionDelCruce(cruce({ estado: 'sin_terminar', match: conMatch(null) }), nadie)).toBe('decidir')
+    expect(accionDelCruce(cruce({ estado: 'sin_terminar', match: conMatch(null, 18, EMPATE) }), nadie)).toBe('decidir')
+  })
+  it('confirmar: la tarjeta cerró con ganador y la llave no avanzó (el comité, p. ej. sin la tabla de SI)', () => {
+    const f = cruce({ estado: 'cerrado', match: conMatch('b', 16, { estado: 'ganado', ganador: 'b' }) })
+    expect(accionDelCruce(f, nadie)).toBe('confirmar')
+    expect(ganadorPorConfirmar(f)).toBe('b')
+    // Ya decidido, o un ganador que no es de este cruce: nada que confirmar.
+    expect(ganadorPorConfirmar(cruce({ estado: 'cerrado', match: conMatch('b', 16, { estado: 'ganado', ganador: 'x' }) }))).toBeNull()
+    expect(accionDelCruce(cruce({ estado: 'decidido', ganador: 'b', decision: 'jugado', match: conMatch('b', 16, { estado: 'ganado', ganador: 'b' }) }), nadie)).toBeNull()
+  })
+  it('sin deshacer: walkover o retiro con el perdedor todavía fuera y el ganador compitiendo (sería 409)', () => {
+    expect(accionDelCruce(cruce({ estado: 'decidido', ganador: 'a', decision: 'walkover' }), new Set(['b']))).toBeNull()
+    expect(accionDelCruce(cruce({ estado: 'decidido', ganador: 'a', decision: 'retiro' }), new Set(['b']))).toBeNull()
+    // Los dos fuera (desierto) o el ganador fuera: sí se deshace.
+    expect(accionDelCruce(cruce({ estado: 'decidido', ganador: 'a', decision: 'walkover' }), new Set(['a', 'b']))).toBe('deshacer')
+    expect(accionDelCruce(cruce({ estado: 'decidido', ganador: 'a', decision: 'retiro' }), new Set(['a']))).toBe('deshacer')
   })
   it('decidir: un jugador fuera que la llave no adjudicó sola', () => {
     expect(accionDelCruce(cruce({ estado: 'en_juego' }), new Set(['b']))).toBe('decidir')
@@ -42,8 +60,12 @@ describe('accionDelCruce', () => {
 })
 
 describe('decisionParaElCruce', () => {
-  it('AS al último hoyo con la tarjeta cerrada → desempate (D1)', () => {
-    expect(decisionParaElCruce(cruce({ estado: 'sin_terminar', match: conMatch(null) }), nadie)).toBe('desempate')
+  it('AS al último hoyo con la tarjeta cerrada (alCerrar empate) → desempate (D1)', () => {
+    expect(decisionParaElCruce(cruce({ estado: 'sin_terminar', match: conMatch(null, 18, EMPATE) }), nadie)).toBe('desempate')
+  })
+  it('AS tras 12 con la tarjeta cerrada (match abierto) no es desempate: el servidor respondería 409 sinEmpate', () => {
+    expect(decisionParaElCruce(cruce({ estado: 'sin_terminar', match: conMatch(null, 12, SIN_TERMINAR) }), nadie)).not.toBe('desempate')
+    expect(decisionParaElCruce(cruce({ estado: 'sin_terminar', match: conMatch(null, 0, SIN_TERMINAR) }), nadie)).not.toBe('desempate')
   })
   it('un retirado con el match sin empezar → walkover; empezado → retiro', () => {
     expect(decisionParaElCruce(cruce({ estado: 'sin_empezar' }), new Set(['a']))).toBe('walkover')
@@ -70,6 +92,11 @@ describe('siembraDelPanel y retiradosDeLaLlave', () => {
   it('con llave: el orden de sus cruces de ronda 1', () => {
     const filas = [fila({ a: 'p1', siembraA: 1, b: 'p2', siembraB: 2 })]
     expect(siembraDelPanel({ filas, inscritos }).map((p) => p.id)).toEqual(['p1', 'p2'])
+  })
+  it('con llave y un aprobado nuevo: va detrás (por índice) y la siembra se numera 1..N, así el orden trae a todos', () => {
+    const conNuevo = [...inscritos, { id: 'p6', nombre: 'Fran', indice: 0, status: 'approved' }]
+    const filas = [fila({ a: 'p1', siembraA: 1, b: 'p2', siembraB: 2 })]
+    expect(siembraDelPanel({ filas, inscritos: conNuevo }).map((p) => [p.id, p.siembra])).toEqual([['p1', 1], ['p2', 2], ['p6', 3]])
   })
   it('retirados: solo los WD que están en la llave (un DQ no se deshace)', () => {
     const filas = [fila({ a: 'p3', b: 'p4' })]
@@ -122,7 +149,9 @@ describe('useLlave · acciones', () => {
     expect(confirmar).toHaveBeenCalledWith(expect.objectContaining({ title: 'Re-armar la llave', variant: 'warning' }))
     expect(posts()).toHaveLength(0)
     await act(async () => { await result.current.armar() })
-    expect(posts()[0]).toMatchObject({ url: '/api/torneos/mi-copa/llave', cuerpo: {} })
+    // Re-armar conserva la siembra vigente (la de la llave, Beto aprobado después va detrás): no vuelve al índice
+    // (que pondría a Beto, índice 2, primero) ni pierde el ajuste manual.
+    expect(posts()[0]).toMatchObject({ url: '/api/torneos/mi-copa/llave', cuerpo: { orden: ['p1', 'p2'] } })
     expect(toast.showSuccess).toHaveBeenCalledWith('Llave armada')
   })
 
@@ -130,9 +159,10 @@ describe('useLlave · acciones', () => {
     const relee = vi.fn()
     const { result } = await montar('upcoming', relee)
     act(() => result.current.ajuste.abrir())
-    expect(result.current.ajuste.orden).toEqual(['p1'])
+    // Beto (aprobado después de armar) viene en el orden: el armado exige a todos los aprobados.
+    expect(result.current.ajuste.orden).toEqual(['p1', 'p2'])
     await act(async () => { await result.current.ajuste.guardar() })
-    expect(posts()[0].cuerpo).toEqual({ orden: ['p1'] })
+    expect(posts()[0].cuerpo).toEqual({ orden: ['p1', 'p2'] })
     expect(result.current.ajuste.orden).toBeNull()
     expect(relee).toHaveBeenCalled()
   })
@@ -171,6 +201,42 @@ describe('useLlave · acciones', () => {
     expect(toast.showSuccess).toHaveBeenCalledWith('Llave al día')
   })
 
+  it('poner al día con matches para el comité: warning con cuántos, nunca «Llave al día»', async () => {
+    const { result } = await montar()
+    respuestas.push({ ok: true, cuerpo: { ok: true, avanzados: 0, paraElComite: 2 } })
+    await act(async () => { await result.current.reconciliar() })
+    expect(toast.showWarning).toHaveBeenCalledWith('Llave puesta al día', '2 matches los decide el comité.')
+    expect(toast.showSuccess).not.toHaveBeenCalled()
+  })
+
+  it('confirmar ganador: pide confirmación y manda accion confirmar con el ganador de la tarjeta', async () => {
+    const { result } = await montar()
+    const f = { clave: '1-0', ...cruce({ estado: 'cerrado', a: jug('p1'), b: jug('p3', 2), match: { a: 'p1', b: 'p3', marcador: '2&1', lider: 'a', jugados: 17, hoyos: [], alCerrar: { estado: 'ganado', ganador: 'p1' } } }) } as never
+    await act(async () => { await result.current.confirmarGanador(f) })
+    expect(confirmar).toHaveBeenCalledWith(expect.objectContaining({ title: 'Confirmar el ganador', description: 'Ana pasa 2&1, como dice su tarjeta.' }))
+    expect(posts()[0]).toMatchObject({ url: '/api/torneos/mi-copa/llave/decidir', cuerpo: { accion: 'confirmar', cruceId: 'c1', ganador: 'p1' } })
+    expect(toast.showSuccess).toHaveBeenCalledWith('Match decidido', 'Ana pasa.')
+  })
+
+  it('torneo cerrado: sin retirados que reincorporar (el servidor ya no lo acepta)', async () => {
+    const { result } = await montar('finished')
+    expect(result.current.retirados).toEqual([])
+  })
+
+  it('reincorporar: el spinner va solo en la fila de quien se reincorpora', async () => {
+    const { result } = await montar()
+    let soltar: () => void = () => {}
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+      if ((init?.method ?? 'GET') === 'GET') return Promise.resolve({ ok: true, json: async () => lectura() })
+      return new Promise((r) => { soltar = () => r({ ok: true, json: async () => ({ success: true }) }) })
+    }))
+    let espera: Promise<void> = Promise.resolve()
+    act(() => { espera = result.current.reincorporar(inscritos[2]) })
+    await waitFor(() => expect(result.current.reincorporando).toBe('p3'))
+    await act(async () => { soltar(); await espera })
+    expect(result.current.reincorporando).toBeNull()
+  })
+
   it('reincorporar: con aviso del servidor → warning; sin aviso → éxito; y relee los inscritos', async () => {
     const relee = vi.fn()
     const { result } = await montar('in_progress', relee)
@@ -178,7 +244,9 @@ describe('useLlave · acciones', () => {
     respuestas.push({ ok: true, cuerpo: { success: true, status: 'approved', aviso: 'Su match en la llave ya siguió: lo corrige el organizador.' } })
     await act(async () => { await result.current.reincorporar(caro) })
     expect(posts()[0]).toMatchObject({ url: '/api/game', cuerpo: { action: 'reinstate_player', tournament_id: 'T', player_id: 'p3' } })
-    expect(toast.showWarning).toHaveBeenCalledWith('Caro', 'Su match en la llave ya siguió: lo corrige el organizador.')
+    // El aviso del servidor le habla a quien anota; el organizador lee qué quedó (nunca «lo corrige el organizador»).
+    expect(toast.showWarning).toHaveBeenCalledWith('Caro', 'Su match ya siguió en la llave y quedó como estaba.')
+    expect(confirmar).toHaveBeenCalledWith(expect.objectContaining({ description: 'Caro vuelve a competir en la llave.' }))
     expect(relee).toHaveBeenCalled()
     respuestas.push({ ok: true, cuerpo: { success: true, status: 'approved' } })
     await act(async () => { await result.current.reincorporar(caro) })

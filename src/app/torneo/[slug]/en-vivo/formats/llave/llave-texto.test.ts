@@ -23,7 +23,7 @@ function hoyo(numero: number, resultado: HoyoDelMatchEnVivo['resultado'], estado
 }
 
 function match(m: Partial<MatchDelCruceEnVivo> = {}): MatchDelCruceEnVivo {
-  return { a: 'p1', b: 'p2', marcador: '2 UP', lider: 'a', jugados: 5, hoyos: [hoyo(1, 'won_a', 1), hoyo(2, 'won_a', 2)], ...m }
+  return { a: 'p1', b: 'p2', marcador: '2 UP', lider: 'a', jugados: 5, hoyos: [hoyo(1, 'won_a', 1), hoyo(2, 'won_a', 2)], alCerrar: null, ...m }
 }
 
 function cruce(c: Partial<CruceEnVivo>): CruceEnVivo {

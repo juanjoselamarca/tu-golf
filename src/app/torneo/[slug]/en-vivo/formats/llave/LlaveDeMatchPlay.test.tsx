@@ -16,7 +16,7 @@ const EN_JUEGO: LlaveEnVivo = {
   tamano: 4, campeon: null,
   rondas: [
     { ronda: 1, nombre: 'Semifinal', cruces: [
-      base({ groupId: 'g1', estado: 'en_juego', match: { a: 'p1', b: 'p2', marcador: '1 UP', lider: 'a', jugados: 1, hoyos: [
+      base({ groupId: 'g1', estado: 'en_juego', match: { a: 'p1', b: 'p2', marcador: '1 UP', lider: 'a', jugados: 1, alCerrar: null, hoyos: [
         { numero: 1, par: 4, golpesA: 4, golpesB: 5, recibeA: 0, recibeB: 0, resultado: 'won_a', estado: 1, trasElCierre: false },
         { numero: 2, par: 4, golpesA: null, golpesB: null, recibeA: 0, recibeB: 0, resultado: 'not_played', estado: 1, trasElCierre: false },
       ] } }),

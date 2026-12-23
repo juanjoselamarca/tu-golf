@@ -63,7 +63,8 @@ function Contenido({ fila, decision, fueraDe, guardando, onConfirmar }: Props & 
               }}
             >
               <span className="num" style={{ flex: 'none', minWidth: '20px', fontSize: '13px', color: 'var(--text-2)', textAlign: 'center' }}>{j.siembra}</span>
-              <span style={{ flex: 1, minWidth: 0, fontSize: '16px', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{j.nombre}</span>
+              {/* El nombre entero: parte en palabras, nunca se corta (como la fila de la siembra). */}
+              <span data-testid="decidir-nombre" style={{ flex: 1, minWidth: 0, padding: '6px 0', fontSize: '16px', lineHeight: 1.25, fontWeight: 600, overflowWrap: 'normal', wordBreak: 'normal' }}>{j.nombre}</span>
               {fuera && <span style={{ flex: 'none', fontSize: '13px', fontWeight: 600, color: 'var(--status-warn-fg)' }}>{fuera}</span>}
               <span aria-hidden style={{ flex: 'none', width: '24px', height: '24px', display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '50%', border: activo ? 'none' : '1.5px solid var(--border-md)', background: activo ? 'var(--brand-on-bg)' : 'transparent' }}>
                 {activo && <Check size={16} strokeWidth={2.5} color="var(--bg-surface)" />}

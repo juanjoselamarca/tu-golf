@@ -7,7 +7,7 @@
 // pueden reincorporar. La lógica vive en `useLlave`.
 
 import type { ReactNode } from 'react'
-import { AlertTriangle, Gavel, ListOrdered, Loader2, Network, RefreshCw, Undo2, UserRoundPlus } from 'lucide-react'
+import { AlertTriangle, CircleCheck, Gavel, ListOrdered, Loader2, Network, RefreshCw, Undo2, UserRoundPlus } from 'lucide-react'
 import { ConfirmModal } from '@/components/ConfirmModal'
 import { Button } from '@/components/ui/Button'
 import LlaveDeMatchPlay from '@/app/torneo/[slug]/en-vivo/formats/llave/LlaveDeMatchPlay'
@@ -86,8 +86,8 @@ export function PestanaLlave({ slug, tournamentId, status, onCambio }: Props) {
   })()
 
   return (
-    <section aria-labelledby="llave-titulo" data-testid="pestana-llave" style={TARJETA}>
-      <h2 id="llave-titulo" style={{ margin: 0, fontFamily: '"Playfair Display", serif', fontSize: '24px', color: 'var(--text)' }}>Llave</h2>
+    // Sin título propio: la pestaña ya dice «Llave».
+    <section aria-label="Llave" data-testid="pestana-llave" style={TARJETA}>
       {cuerpo}
       <DecidirCruceSheet
         fila={l.decision.fila}
@@ -151,6 +151,9 @@ function EnJuego({ l }: { l: Llave }) {
     if (a === 'decidir') {
       return <BotonDelCruce testId="cruce-decidir" tono="aviso" disabled={ocupado} icono={<Gavel size={18} aria-hidden />} onClick={() => l.decision.abrir(fila)}>Decidir</BotonDelCruce>
     }
+    if (a === 'confirmar') {
+      return <BotonDelCruce testId="cruce-confirmar" tono="aviso" disabled={ocupado} icono={<CircleCheck size={18} aria-hidden />} onClick={() => void l.confirmarGanador(fila)}>Confirmar ganador</BotonDelCruce>
+    }
     if (a === 'deshacer') {
       return <BotonDelCruce testId="cruce-deshacer" tono="normal" disabled={ocupado} icono={<Undo2 size={18} aria-hidden />} onClick={() => void l.deshacer(fila)}>Deshacer decisión</BotonDelCruce>
     }
@@ -172,10 +175,10 @@ function EnJuego({ l }: { l: Llave }) {
               <li key={p.id} data-testid="llave-retirado" style={{ minHeight: '56px', display: 'flex', alignItems: 'center', gap: '12px', padding: '6px 6px 6px 12px', borderTop: i === 0 ? undefined : '1px solid var(--border)' }}>
                 {/* WD bajo el nombre: el nombre se lee entero junto al botón a 390 px. */}
                 <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
-                  <span style={{ fontSize: '16px', fontWeight: 500, color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.nombre}</span>
+                  <span data-testid="llave-retirado-nombre" style={{ fontSize: '16px', lineHeight: 1.25, fontWeight: 500, color: 'var(--text)', overflowWrap: 'normal', wordBreak: 'normal' }}>{p.nombre}</span>
                   <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--status-warn-fg)' }}>WD</span>
                 </span>
-                <Button type="button" variant="nav" loading={l.ocupado === 'reincorporar'} disabled={ocupado} leftIcon={<UserRoundPlus size={16} aria-hidden />} onClick={() => void l.reincorporar(p)} data-testid="llave-reincorporar">
+                <Button type="button" variant="nav" loading={l.reincorporando === p.id} disabled={ocupado} leftIcon={<UserRoundPlus size={16} aria-hidden />} onClick={() => void l.reincorporar(p)} data-testid="llave-reincorporar">
                   Reincorporar
                 </Button>
               </li>

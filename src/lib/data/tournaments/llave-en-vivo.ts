@@ -20,7 +20,8 @@
 // navegador). La lectura vive en `llave-en-vivo-lectura.ts`.
 
 import {
-  campeonDeLaLlave, DECISIONES_DEL_CRUCE, llaveDesdeFilas, nombreDeLaRonda, type DecisionDelCruce,
+  campeonDeLaLlave, DECISIONES_DEL_CRUCE, ganadorDelMatchJugado, llaveDesdeFilas, nombreDeLaRonda, type DecisionDelCruce,
+  type ResultadoDelMatchJugado,
 } from '@/golf/torneo/llave'
 import { marcadorDelMatch, type EstadoMatchDeCopa } from '@/golf/formats/copa-match-play'
 import type { CruceGuardado } from './llave'
@@ -56,6 +57,12 @@ export interface MatchDelCruceEnVivo {
   lider: 'a' | 'b' | null
   jugados: number
   hoyos: HoyoDelMatchEnVivo[]
+  /**
+   * Lo que da la tarjeta para la llave (`ganadorDelMatchJugado`, ids de `players`): 'empate' = AS al último hoyo con la
+   * tarjeta cerrada (el único desempate del comité, D1); 'sin_terminar' = cerrada con el match abierto; 'ganado' = el
+   * ganador que la llave avanza (o que el comité confirma si no avanzó sola); null con la tarjeta abierta.
+   */
+  alCerrar: ResultadoDelMatchJugado
 }
 
 export interface CruceEnVivo {
@@ -137,7 +144,10 @@ export function llaveEnVivoDesdeLosCruces(args: {
     if (!m || !m.esMatch || m.sinEnlace.length > 0) return { ...base, estado: 'sin_empezar', match: null }
     const orden = jugadoresEnOrdenDeLaTarjeta(m, c)
     const match: MatchDelCruceEnVivo | null = conDetalle
-      ? { ...orden, ...marcadorDelMatch(m.resultado), jugados: m.resultado?.holesPlayed ?? 0, hoyos: hoyosDelMatchEnVivo(m.resultado?.holes ?? []) }
+      ? {
+          ...orden, ...marcadorDelMatch(m.resultado), jugados: m.resultado?.holesPlayed ?? 0, hoyos: hoyosDelMatchEnVivo(m.resultado?.holes ?? []),
+          alCerrar: ganadorDelMatchJugado(m.resultado, m.tarjetaCerrada, orden),
+        }
       : null
     // En una llave no hay empate: el AS con la tarjeta cerrada no es un match «cerrado» (en la copa, medio punto a cada
     // lado) sino uno sin terminar que decide el comité (desempate).
