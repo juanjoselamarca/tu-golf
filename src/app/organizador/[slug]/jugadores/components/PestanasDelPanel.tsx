@@ -10,13 +10,15 @@ export const idDeLaPestana = (clave: PestanaDelPanel) => `pestana-paso-${clave}`
 interface Props {
   vigente: PestanaDelPanel
   onCambiar: (p: PestanaDelPanel) => void
+  /** El nombre de una pestaña en este torneo, si no es el de siempre (con llave, «Grupos» es «Llave»). */
+  etiquetas?: Partial<Record<PestanaDelPanel, string>>
 }
 
 /**
  * Las cinco pestañas del panel (diseño v26): control segmentado de 44 px con la vigente en blanco. Teclado como
  * un tablist de ARIA: flechas izquierda/derecha, Inicio y Fin recorren y seleccionan.
  */
-export function PestanasDelPanel({ vigente, onCambiar }: Props) {
+export function PestanasDelPanel({ vigente, onCambiar, etiquetas }: Props) {
   const lista = useRef<HTMLDivElement>(null)
   // Bajo 360 px (iPhone SE con zoom) puede no caber: la vigente siempre queda a la vista.
   useEffect(() => {
@@ -73,7 +75,7 @@ export function PestanasDelPanel({ vigente, onCambiar }: Props) {
               fontWeight: activa ? 700 : 500, fontSize: 14, whiteSpace: 'nowrap', cursor: 'pointer',
             }}
           >
-            {etiqueta}
+            {etiquetas?.[clave] ?? etiqueta}
           </button>
         )
       })}

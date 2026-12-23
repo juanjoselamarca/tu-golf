@@ -29,6 +29,8 @@ import { EQUIPO_DE_COPA } from '@/lib/torneo/colores-de-copa'
 import { useIndiceOHcpDelAlta } from './hooks/useIndiceOHcpDelAlta'
 import { esModoHcpWhs } from '@/golf/core/compute-player-course-hcp'
 import { isMatchPlayFormat, isSharedBallFormat, resolveFormatoJuego } from '@/golf/formats'
+import { torneoConLlave } from '@/lib/torneo/componente-del-leaderboard'
+import { useCrucesDeLaLlave } from './hooks/useCrucesDeLaLlave'
 import { useCategoriaDeInscrito } from './hooks/useCategoriaDeInscrito'
 import { useHcpEditor } from '../scoring/hooks/useHcpEditor'
 import { firmaDeParejas, useHandicapDeParejas } from './hooks/useHandicapDeParejas'
@@ -326,8 +328,15 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories,
   const hayPropuesta = (propuesta != null && ladosDeCopa != null) || equiposPropuestos != null
   const verPropuesta = useVerLaPropuesta(hayPropuesta)
   const abrirPropuesta = hayPropuesta ? () => { if (pestana !== 'preparar') irA('preparar'); verPropuesta.abrir() } : null
+  // La lista de la hoja dice si falta armar la llave: relee los cruces cuando cambian los grupos o los aprobados.
+  const crucesDeLaLlave = useCrucesDeLaLlave({
+    slug: tournament.slug,
+    activo: torneoConLlave(resolveFormatoJuego(tournament), tournament.bracket_mode) && torneoSinEmpezar(tournamentStatus),
+    firma: `${groups.map((g) => g.id).join(',')}|${[...idsAprobados].join(',')}`,
+  })
   const hojaDeInicio = useHojaDeInicio({
     tournament, players, groups, gruposCargados, courseTees: tees.courseTees, teesCargados: tees.cargados, categorias: categories,
+    llave: crucesDeLaLlave.llave, llaveCargada: crucesDeLaLlave.cargada, alAbrir: crucesDeLaLlave.releer,
   })
   // «Iniciar» desde el panel del evento: abre esta misma hoja.
   useInicioPedidoEnLaUrl(hojaDeInicio.abrir, tournamentStatus)
@@ -367,7 +376,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories,
         volver={volverDelPanelDelTorneo(slugDelEventoDelVolver)}
         portada={tournament.cover_image_url ?? null}
       >
-        <PestanasDelPanel vigente={pestana} onCambiar={irA} />
+        <PestanasDelPanel vigente={pestana} onCambiar={irA} etiquetas={torneoConLlave(resolveFormatoJuego(tournament), tournament.bracket_mode) ? { grupos: 'Llave' } : undefined} />
       </EncabezadoDelPanel>}
 
       {/* El panel v4 no tiene pestañas a la vista: no es un tabpanel. */}
@@ -438,6 +447,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories,
             anotador={anotadorDeGrupos} armado={armado} handicapDeParejas={handicapDeParejas} parejasActivas={parejasActivas}
             hcpDeJuego={hcpDeJuego} ladosDeCopa={ladosDeCopa} teamFormat={teamFormat} teamSize={teamSize}
             capacidadDelGrupo={capacidadDelGrupo} trioDelGrupo={trioDelGrupo} rearmable={rearmable}
+            onInscritosCambiaron={fetchPlayers}
           />
         )}
 

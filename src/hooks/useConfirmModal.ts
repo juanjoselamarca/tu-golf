@@ -1,4 +1,5 @@
 import { useState, useCallback, useRef } from 'react'
+import type { CampoDelModal } from '@/components/ConfirmModal'
 
 export interface ConfirmOptions {
   title: string
@@ -8,6 +9,8 @@ export interface ConfirmOptions {
   variant?: 'danger' | 'warning'
   /** See `ConfirmModalProps.confirmPhrase`. */
   confirmPhrase?: string
+  /** See `ConfirmModalProps.campo`; usar con `pedirTexto`. */
+  campo?: CampoDelModal
 }
 
 /**
@@ -26,30 +29,46 @@ export function useConfirmModal() {
     title: '',
     description: '',
   })
-  const resolveRef = useRef<((value: boolean) => void) | null>(null)
+  // Recibe lo escrito al confirmar (undefined sin campo) o null al cancelar.
+  const resolveRef = useRef<((texto: string | undefined | null) => void) | null>(null)
 
-  const confirm = useCallback((opts: ConfirmOptions): Promise<boolean> => {
+  const abrir = useCallback((opts: ConfirmOptions) => {
     setOptions(opts)
     setIsOpen(true)
-    return new Promise<boolean>((resolve) => {
+    return new Promise<string | undefined | null>((resolve) => {
       resolveRef.current = resolve
     })
   }, [])
 
-  const onConfirm = useCallback(() => {
+  const confirm = useCallback(
+    async (opts: ConfirmOptions): Promise<boolean> => (await abrir({ ...opts, campo: undefined })) !== null,
+    [abrir],
+  )
+
+  /** Como `confirm`, con un campo de texto: devuelve lo escrito ('' si nada) o null si canceló. */
+  const pedirTexto = useCallback(
+    async (opts: ConfirmOptions & { campo: CampoDelModal }): Promise<string | null> => {
+      const texto = await abrir(opts)
+      return texto === null ? null : (texto ?? '')
+    },
+    [abrir],
+  )
+
+  const onConfirm = useCallback((texto?: string) => {
     setIsOpen(false)
-    resolveRef.current?.(true)
+    resolveRef.current?.(texto)
     resolveRef.current = null
   }, [])
 
   const onCancel = useCallback(() => {
     setIsOpen(false)
-    resolveRef.current?.(false)
+    resolveRef.current?.(null)
     resolveRef.current = null
   }, [])
 
   return {
     confirm,
+    pedirTexto,
     modalProps: {
       isOpen,
       onConfirm,

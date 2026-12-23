@@ -15,6 +15,9 @@ vi.mock('@/lib/data/tournaments/llave-decidir', () => ({
   deshacerAdjudicacionesPorRetiro: (...a: unknown[]) => mockDeshacerPorRetiro(...a),
 }))
 
+const mockLeerCruces = vi.fn()
+vi.mock('@/lib/data/tournaments/llave', () => ({ leerCrucesDeLaLlave: (...a: unknown[]) => mockLeerCruces(...a) }))
+
 vi.mock('@/lib/data/tournaments/tope-del-equipo-al-volver', () => ({ leerTopeDelEquipoAlVolver: vi.fn(async () => null) }))
 
 import { disqualifyPlayer, reinstatePlayer, withdrawPlayer } from '../player-status-actions'
@@ -59,6 +62,7 @@ beforeEach(() => {
   orden = []
   errorDeLaRpc = null
   mockReconciliar.mockReset().mockResolvedValue({ ok: true })
+  mockLeerCruces.mockReset().mockResolvedValue([])
   mockDeshacerPorRetiro.mockReset().mockImplementation(async () => {
     orden.push('deshacerAdjudicacionesPorRetiro')
     return { deshechas: 0, alComite: 0 }
@@ -70,6 +74,29 @@ describe('retiro con llave de match play', () => {
     const res = await withdrawPlayer(svcFalso(), 'org', 'T1', org, 'in_progress', { player_id: 'p1' })
     expect(res.status).toBe(200)
     expect(mockReconciliar).toHaveBeenCalledWith(expect.anything(), 'T1')
+  })
+
+  it('WD: la respuesta dice qué hizo en la llave, leído DESPUÉS de reconciliar (el toast del panel)', async () => {
+    mockLeerCruces.mockImplementation(async () => {
+      expect(mockReconciliar).toHaveBeenCalled()
+      return [{ ronda: 1, posicion: 0, a: 'p1', b: 'p2', ganador: 'p2', decision: 'walkover' }]
+    })
+    const res = await withdrawPlayer(svcFalso(), 'org', 'T1', org, 'in_progress', { player_id: 'p1' })
+    expect(await res.json()).toEqual({ success: true, status: 'withdrawn', llave: { efecto: 'adjudicado', rival: 'p2', decision: 'walkover' } })
+  })
+
+  it('WD de quien espera rival → llave «espera_rival»; con los dos fuera → «al_comite»', async () => {
+    mockLeerCruces.mockResolvedValueOnce([{ ronda: 1, a: 'p1', b: null, ganador: 'p1', decision: 'bye' }, { ronda: 2, a: 'p1', b: null, ganador: null, decision: null }])
+    expect((await (await withdrawPlayer(svcFalso(), 'org', 'T1', org, 'in_progress', { player_id: 'p1' })).json()).llave).toEqual({ efecto: 'espera_rival' })
+    mockLeerCruces.mockResolvedValueOnce([{ ronda: 1, a: 'p1', b: 'p2', ganador: null, decision: null }])
+    expect((await (await withdrawPlayer(svcFalso(), 'org', 'T1', org, 'in_progress', { player_id: 'p1' })).json()).llave).toEqual({ efecto: 'al_comite' })
+  })
+
+  it('WD: si la lectura de la llave falla, el retiro responde 200 sin `llave` (el toast de siempre)', async () => {
+    mockLeerCruces.mockRejectedValue(new Error('caída'))
+    const res = await withdrawPlayer(svcFalso(), 'org', 'T1', org, 'in_progress', { player_id: 'p1' })
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ success: true, status: 'withdrawn' })
   })
 
   it('DQ también adjudica', async () => {
@@ -135,6 +162,7 @@ describe('retiro con llave de match play', () => {
     expect((await withdrawPlayer(svcFalso(), 'org', 'T1', org, 'in_progress', { player_id: 'p1' })).status).toBe(200)
     expect(lecturas).toHaveLength(1)
     expect(mockReconciliar).not.toHaveBeenCalled()
+    expect(mockLeerCruces).not.toHaveBeenCalled()
   })
 
   it('base sin la columna de la llave → relee sin ella y el retiro funciona como siempre', async () => {

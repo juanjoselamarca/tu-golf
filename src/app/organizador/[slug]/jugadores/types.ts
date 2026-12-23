@@ -30,6 +30,8 @@ export interface Tournament {
   cover_image_url?: string | null
   /** Formato real de juego si difiere de `format` (lo resuelve `resolveFormatoJuego`). */
   formato_juego?: string | null
+  /** Match play con llave ('llave') o sin ella (lo trae el `*` del panel; `torneoConLlave` lo resuelve). */
+  bracket_mode?: string | null
   /** 'neto' | 'gross' (lo trae el `*` del panel; `modoDeJuego` lo resuelve). */
   modo_juego: string | null
   /** Cupo máximo de inscritos. null = sin tope. Editable por el organizador. */

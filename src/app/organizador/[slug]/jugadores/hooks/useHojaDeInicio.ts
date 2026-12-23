@@ -5,6 +5,7 @@ import { resolveFormatoJuego } from '@/golf/formats'
 import type { CourseTeeRow } from '@/golf/courses/resolve-player-tee'
 import { idsSinTee } from '@/golf/courses/jugadores-sin-tee'
 import { listaDeChequeoDeInicio, type ListaDeChequeoDeInicio } from '@/lib/data/tournaments/lista-de-chequeo-de-inicio'
+import type { CruceConGrupo } from '@/golf/torneo/llave'
 import type { Player, Tournament, TournamentGroup } from '../types'
 
 interface Args {
@@ -18,13 +19,23 @@ interface Args {
   categorias: ReadonlyArray<{ id: string; name: string }>
   /** Los tees ya se leyeron: antes, una lista vacía diría «Índice y tee de todos» en verde sin haberlos mirado. */
   teesCargados: boolean
+  /**
+   * Los cruces de la llave (`useCrucesDeLaLlave`), si el torneo se juega con ella: la lista dice si falta armarla.
+   * Sin llave, omitir. `llaveCargada: false` = todavía no se leyó: la lista espera, como con los grupos y los tees.
+   */
+  llave?: { cruces: readonly CruceConGrupo[] }
+  llaveCargada?: boolean
+  /** Al abrir la hoja (p. ej. releer la llave: se pudo armar en otra pestaña o en otro teléfono). */
+  alAbrir?: () => unknown
 }
 
 /** La hoja «Iniciar torneo»: abierta o no, y su lista de chequeo (null hasta leer los grupos y los tees). */
-export function useHojaDeInicio({ tournament, players, groups, gruposCargados, courseTees, teesCargados, categorias }: Args) {
+export function useHojaDeInicio({
+  tournament, players, groups, gruposCargados, courseTees, teesCargados, categorias, llave, llaveCargada = true, alAbrir,
+}: Args) {
   const [abierta, setAbierta] = useState(false)
   const lista = useMemo<ListaDeChequeoDeInicio | null>(() => {
-    if (!gruposCargados || !teesCargados) return null
+    if (!gruposCargados || !teesCargados || !llaveCargada) return null
     return listaDeChequeoDeInicio({
       format: resolveFormatoJuego(tournament),
       players,
@@ -40,12 +51,13 @@ export function useHojaDeInicio({ tournament, players, groups, gruposCargados, c
         hcpCalcMode: tournament.hcp_calc_mode,
         modoJuego: tournament.modo_juego,
         categorias,
+        llave,
       },
       sinTeeIds: idsSinTee(players, courseTees, tournament.tees ?? null),
     })
-  }, [tournament, players, groups, gruposCargados, courseTees, teesCargados, categorias])
+  }, [tournament, players, groups, gruposCargados, courseTees, teesCargados, categorias, llave, llaveCargada])
 
-  return { abierta, abrir: () => setAbierta(true), cerrar: () => setAbierta(false), lista }
+  return { abierta, abrir: () => { void alAbrir?.(); setAbierta(true) }, cerrar: () => setAbierta(false), lista }
 }
 
 /** Sin los tees no hay HCP ni lista de inicio: lo dicen el panel y la hoja, con las mismas palabras. */

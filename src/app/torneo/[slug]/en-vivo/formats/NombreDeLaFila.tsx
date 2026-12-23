@@ -114,3 +114,88 @@ export function NombreDeLaFila({ nombre, corto: cortoDelPar, marca, alinear, sty
     </span>
   )
 }
+
+/** Tamaños del nombre entero, de mayor a menor, dentro de la escala de DESIGN.md. */
+export const ESCALA_DEL_NOMBRE_ENTERO = [16, 14, 13] as const
+
+/**
+ * Nombre que nunca se abrevia ni se corta (fila del cruce de la llave): los dos lados van siempre con el nombre completo,
+ * partido en palabras, en hasta 2 líneas. Si así no cabe (más de 2 líneas, o una palabra sola más ancha que la columna),
+ * baja un paso de `ESCALA_DEL_NOMBRE_ENTERO`. Si a ningún tamaño cabe en 2 líneas, el mayor en que ninguna palabra
+ * desborda y que no usa más líneas que el último paso (sin tope de líneas): nunca «…» ni media palabra. Se mide con una copia invisible por tamaño y se vuelve a medir si cambia el ancho o el peso.
+ *
+ * Simetría (los dos lados de la fila del mismo tamaño): `onPaso` avisa el paso en que ESTE nombre cabe y `paso` impone
+ * el de la fila (el menor tamaño de los dos lados, `FilaDelCruce`). Nunca se muestra más grande que el propio.
+ */
+export function NombreEnteroDeLaFila({ nombre, alinear, style, paso: pasoDeLaFila, onPaso }: {
+  nombre: string
+  alinear: 'left' | 'right'
+  /** Sin `fontSize`: lo pone la escala. */
+  style?: CSSProperties
+  /** El paso de la escala que comparte la fila (índice de `ESCALA_DEL_NOMBRE_ENTERO`). */
+  paso?: number
+  /** El paso en que cabe este nombre, cada vez que se mide. */
+  onPaso?: (paso: number) => void
+}) {
+  const [propio, setPropio] = useState(0)
+  const medidas = useRef<Array<HTMLSpanElement | null>>([])
+  const avisar = useRef(onPaso)
+  // Antes de medir (los efectos corren en orden): la medición avisa al `onPaso` vigente sin re-medir si cambia.
+  useLayoutEffect(() => { avisar.current = onPaso })
+  const peso = style?.fontWeight
+
+  useLayoutEffect(() => {
+    const els = medidas.current
+    const medir = () => {
+      const sinLayout = (k: number) => !els[k] || els[k]!.clientWidth === 0
+      const lineas = (k: number) => Math.round(els[k]!.scrollHeight / (ESCALA_DEL_NOMBRE_ENTERO[k] * ALTO_DE_LINEA))
+      const ningunaPalabraDesborda = (k: number) => els[k]!.scrollWidth <= els[k]!.clientWidth + 1
+      const i = ESCALA_DEL_NOMBRE_ENTERO.findIndex((_, k) => {
+        if (sinLayout(k)) return true // Sin layout (pruebas): el tamaño mayor.
+        return lineas(k) <= LINEAS_MAXIMAS && ningunaPalabraDesborda(k)
+      })
+      const ultimo = ESCALA_DEL_NOMBRE_ENTERO.length - 1
+      // En 2 líneas no cabe a ningún tamaño: bajar no gana nada si no ahorra líneas. El mayor en que ninguna palabra
+      // desborda y que no usa más líneas que el último paso (dos apellidos no arrastran al rival a 13 px por nada).
+      // Si a ningún tamaño caben las palabras, el último.
+      const sinGanar = i === -1 ? ESCALA_DEL_NOMBRE_ENTERO.findIndex((_, k) => ningunaPalabraDesborda(k) && lineas(k) <= lineas(ultimo)) : i
+      const p = sinGanar === -1 ? ultimo : sinGanar
+      setPropio(p)
+      avisar.current?.(p)
+    }
+    medir()
+    if (typeof ResizeObserver === 'undefined' || !els[0]) return
+    const ro = new ResizeObserver(medir)
+    ro.observe(els[0])
+    return () => ro.disconnect()
+    // El peso cambia el ancho (negrita de quien va arriba): se vuelve a medir.
+  }, [nombre, peso])
+
+  const texto = (tam: number): CSSProperties => ({
+    ...style,
+    fontSize: `${tam}px`,
+    lineHeight: ALTO_DE_LINEA,
+    textAlign: alinear,
+    overflowWrap: 'normal',
+    wordBreak: 'normal',
+    hyphens: 'none',
+  })
+  const paso = Math.min(Math.max(propio, pasoDeLaFila ?? 0), ESCALA_DEL_NOMBRE_ENTERO.length - 1)
+  const tam = ESCALA_DEL_NOMBRE_ENTERO[paso]
+  return (
+    <span style={{ position: 'relative', display: 'block', minWidth: 0, width: '100%' }}>
+      {ESCALA_DEL_NOMBRE_ENTERO.map((t, k) => (
+        <span
+          key={t}
+          ref={(el) => { medidas.current[k] = el }}
+          aria-hidden
+          data-testid="medida-del-nombre-entero"
+          style={{ ...texto(t), position: 'absolute', inset: '0 0 auto 0', visibility: 'hidden', pointerEvents: 'none', display: 'block' }}
+        >
+          {nombre}
+        </span>
+      ))}
+      <span data-testid="nombre-de-la-fila" data-tam={tam} style={{ ...texto(tam), display: 'block' }}>{nombre}</span>
+    </span>
+  )
+}

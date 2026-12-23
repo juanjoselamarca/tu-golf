@@ -70,7 +70,8 @@ interface Props {
   onSetTeeTime: (groupId: string, hhmm: string) => Promise<boolean>
   /** Renombra el grupo; false = no se guardó. */
   onRenameGroup: (groupId: string, nombre: string) => Promise<boolean>
-  onDeleteGroup: (groupId: string) => void
+  /** null = el grupo no se borra a mano (con llave). */
+  onDeleteGroup: ((groupId: string) => void) | null
   anotador: AnotadorDeGrupos | null
   handicapDeParejas: HandicapDeParejasDeLaTarjeta | null
   /** null = el grupo ya no se rearma (torneo iniciado o grupos fijos). */
@@ -98,7 +99,7 @@ export function TarjetaDelGrupo({
   const salida = anotador?.salidaDe.get(g.id) ?? null
   const candidatos = asignacion?.candidatos ?? []
   const hayCandidatos = candidatos.some((e) => e.jugadores.length > 0)
-  const borrable = tournamentStatus !== 'closed' && !(notaGruposFijos && grupoConJuego(g))
+  const borrable = onDeleteGroup != null && tournamentStatus !== 'closed' && !(notaGruposFijos && grupoConJuego(g))
   // Eliminar siempre pide confirmación en el modal de la app (no `window.confirm`, que en iOS se ve como alerta del sistema).
   const [confirmandoEliminar, setConfirmandoEliminar] = useState(false)
   const eliminarGrupo = () => setConfirmandoEliminar(true)
@@ -299,7 +300,7 @@ export function TarjetaDelGrupo({
         cancelText="Cancelar"
         variant="danger"
         onCancel={() => setConfirmandoEliminar(false)}
-        onConfirm={() => { setConfirmandoEliminar(false); onDeleteGroup(g.id) }}
+        onConfirm={() => { setConfirmandoEliminar(false); onDeleteGroup?.(g.id) }}
       />
     </div>
   )

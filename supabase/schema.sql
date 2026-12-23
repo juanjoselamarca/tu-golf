@@ -1681,6 +1681,45 @@ BEGIN
   RETURN jsonb_build_object('ok', true, 'ronda_libre_id', v_card);
 END;
 $function$;
+CREATE OR REPLACE FUNCTION public.borrar_inscrito(p_torneo uuid, p_player uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+DECLARE
+  v_en_llave boolean;
+BEGIN
+  PERFORM public.bloquear_llave(p_torneo);
+  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('grupos:' || p_torneo::text, 0));
+
+  PERFORM 1 FROM public.tournaments t WHERE t.id = p_torneo FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'borrar_inscrito: el torneo no existe' USING ERRCODE = 'P0002';
+  END IF;
+  PERFORM 1 FROM public.tournament_groups g WHERE g.tournament_id = p_torneo ORDER BY g.id FOR UPDATE;
+  IF public.torneo_con_grupos_fijos(p_torneo) THEN
+    RAISE EXCEPTION 'borrar_inscrito: el torneo ya empezó' USING ERRCODE = 'P0003';
+  END IF;
+
+  PERFORM 1 FROM public.players p WHERE p.id = p_player AND p.tournament_id = p_torneo FOR UPDATE;
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('borrado', false, 'llave_desarmada', false);
+  END IF;
+
+  SELECT EXISTS (
+    SELECT 1 FROM public.tournament_bracket_matches m
+     WHERE m.tournament_id = p_torneo AND (m.player_a_id = p_player OR m.player_b_id = p_player)
+  ) INTO v_en_llave;
+  -- Los candados de desarmar_llave son los mismos (advisory de transacción y FOR UPDATE): reentrantes aquí.
+  IF v_en_llave THEN
+    PERFORM public.desarmar_llave(p_torneo);
+  END IF;
+
+  DELETE FROM public.players WHERE id = p_player AND tournament_id = p_torneo;
+  RETURN jsonb_build_object('borrado', true, 'llave_desarmada', v_en_llave);
+END;
+$function$;
 CREATE OR REPLACE FUNCTION public.calcular_indice_golfers(p_user_id uuid)
  RETURNS numeric
  LANGUAGE plpgsql
@@ -3038,6 +3077,40 @@ BEGIN
   SELECT coalesce(array_agg(DISTINCT gone.user_id), '{}') INTO v_users FROM gone;
 
   RETURN v_users;
+END;
+$function$;
+CREATE OR REPLACE FUNCTION public.desarmar_llave(p_torneo uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+DECLARE
+  v_grupos_llave uuid[];
+  v_cruces       integer;
+  v_grupos       integer;
+BEGIN
+  PERFORM public.bloquear_llave(p_torneo);
+  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('grupos:' || p_torneo::text, 0));
+
+  PERFORM 1 FROM public.tournaments t WHERE t.id = p_torneo FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'desarmar_llave: el torneo no existe' USING ERRCODE = 'P0002';
+  END IF;
+  -- Las filas de los grupos bajo candado ANTES del predicado (como en armar_llave: no se cruza con un inicio).
+  PERFORM 1 FROM public.tournament_groups g WHERE g.tournament_id = p_torneo ORDER BY g.id FOR UPDATE;
+  IF public.torneo_con_grupos_fijos(p_torneo) THEN
+    RAISE EXCEPTION 'desarmar_llave: el torneo ya empezó' USING ERRCODE = 'P0003';
+  END IF;
+
+  SELECT COALESCE(array_agg(m.group_id), '{}') INTO v_grupos_llave
+    FROM public.tournament_bracket_matches m WHERE m.tournament_id = p_torneo AND m.group_id IS NOT NULL;
+  DELETE FROM public.tournament_bracket_matches WHERE tournament_id = p_torneo;
+  GET DIAGNOSTICS v_cruces = ROW_COUNT;
+  DELETE FROM public.tournament_groups WHERE id = ANY (v_grupos_llave) AND tournament_id = p_torneo;
+  GET DIAGNOSTICS v_grupos = ROW_COUNT;
+
+  RETURN jsonb_build_object('cruces', v_cruces, 'grupos', v_grupos);
 END;
 $function$;
 CREATE OR REPLACE FUNCTION public.descartar_ronda_libre(p_codigo text)
@@ -7677,6 +7750,7 @@ revoke all on function public.avanzar_llave(uuid,uuid,text,text,uuid) from publi
 revoke all on function public.backfill_handicap_de_inscripcion() from public, anon, authenticated, service_role, postgres;
 revoke all on function public.bloquear_llave(uuid) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.borrar_grupo_en_juego(uuid,uuid) from public, anon, authenticated, service_role, postgres;
+revoke all on function public.borrar_inscrito(uuid,uuid) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.calcular_indice_golfers(uuid) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.cambiar_anotador_de_grupo(uuid,uuid,uuid) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.capitan_de_equipo_guard() from public, anon, authenticated, service_role, postgres;
@@ -7693,6 +7767,7 @@ revoke all on function public.crear_grupo_en_juego(uuid,uuid,text,jsonb) from pu
 revoke all on function public.cruce_siguiente_en_juego(uuid) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.cupo_del_torneo_excedido(uuid,integer) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.delete_tournament(uuid) from public, anon, authenticated, service_role, postgres;
+revoke all on function public.desarmar_llave(uuid) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.descartar_ronda_libre(text) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.deshacer_adjudicacion_por_retiro(uuid,uuid) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.deshacer_avance_llave(uuid) from public, anon, authenticated, service_role, postgres;
@@ -8091,6 +8166,8 @@ grant EXECUTE on function public.bloquear_llave(uuid) to postgres;
 grant EXECUTE on function public.bloquear_llave(uuid) to service_role;
 grant EXECUTE on function public.borrar_grupo_en_juego(uuid,uuid) to postgres;
 grant EXECUTE on function public.borrar_grupo_en_juego(uuid,uuid) to service_role;
+grant EXECUTE on function public.borrar_inscrito(uuid,uuid) to postgres;
+grant EXECUTE on function public.borrar_inscrito(uuid,uuid) to service_role;
 grant EXECUTE on function public.calcular_indice_golfers(uuid) to authenticated;
 grant EXECUTE on function public.calcular_indice_golfers(uuid) to postgres;
 grant EXECUTE on function public.calcular_indice_golfers(uuid) to service_role;
@@ -8134,6 +8211,8 @@ grant EXECUTE on function public.cruce_siguiente_en_juego(uuid) to service_role;
 grant EXECUTE on function public.cupo_del_torneo_excedido(uuid,integer) to postgres;
 grant EXECUTE on function public.delete_tournament(uuid) to postgres;
 grant EXECUTE on function public.delete_tournament(uuid) to service_role;
+grant EXECUTE on function public.desarmar_llave(uuid) to postgres;
+grant EXECUTE on function public.desarmar_llave(uuid) to service_role;
 grant EXECUTE on function public.descartar_ronda_libre(text) to authenticated;
 grant EXECUTE on function public.descartar_ronda_libre(text) to postgres;
 grant EXECUTE on function public.descartar_ronda_libre(text) to service_role;

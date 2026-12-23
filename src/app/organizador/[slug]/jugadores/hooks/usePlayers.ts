@@ -3,15 +3,22 @@ import { createClient } from '@/lib/supabase'
 import { useToast } from '@/hooks/useToast'
 import { useConfirmModal } from '@/hooks/useConfirmModal'
 import { captureError } from '@/lib/error-tracking'
-import { deletePlayer, listInscritosDelPanel } from '@/lib/data/tournaments/players'
-import { ErrorJugadorEnLaLlave } from '@/lib/data/tournaments/llave-errores'
-import { esErrorGruposFijos } from '@/lib/data/tournaments/groups'
+import { listInscritosDelPanel } from '@/lib/data/tournaments/players'
+import { MENSAJE_LLAVE_DESARMADA } from '@/lib/data/tournaments/llave-errores'
 import { nombreDelInscrito } from '@/lib/data/tournaments/motivo-para-no-iniciar'
 import { jugadorFueraDelTorneo } from '@/golf/tournament-status'
 import type { Category, Player, Tournament } from '../types'
 import type { Profile } from './useProfileSearch'
 import { useContextoDelPanel } from './contextoDelPanel'
 import type { LineaDeLaLista, LineaFallida, ResultadoDeInscribir } from './listaPegada'
+import { toastDelRetiro, type ToastDelRetiro } from './retiroEnLaLlave'
+import type { EfectoDelRetiroEnLaLlave } from '@/golf/torneo/llave'
+
+/** Largo máximo del motivo de un DQ (queda en `players.status_reason`). */
+const MOTIVO_DQ_MAX = 200
+
+/** Lo que responde /api/game al retirar o descalificar (`llave`: solo en un torneo con llave en juego). */
+type RespuestaDelRetiro = { error?: string; llave?: EfectoDelRetiroEnLaLlave }
 
 interface UsePlayersArgs {
   tournament: Tournament & { codigo?: string | null }
@@ -28,7 +35,7 @@ interface UsePlayersArgs {
  */
 export function usePlayers({ tournament, categories, initialPlayers }: UsePlayersArgs) {
   const { showError, showWarning, showSuccess } = useToast()
-  const { confirm, modalProps } = useConfirmModal()
+  const { confirm, pedirTexto, modalProps } = useConfirmModal()
   const [players, setPlayers] = useState<Player[]>(initialPlayers)
   const [loading, setLoading] = useState(false)
 
@@ -162,6 +169,10 @@ export function usePlayers({ tournament, categories, initialPlayers }: UsePlayer
    * marca WD por `/api/game` y se conservan su grupo y sus golpes; antes del inicio se elimina la inscripción.
    * Devuelve `true` solo si se hizo: cancelar el confirm o un error devuelven `false` (#810).
    */
+  // En una llave, el retiro además adjudica el match (o lo deja al comité): el toast lo dice (`toastDelRetiro`).
+  const nombreDe = (id: string) => nombreDelInscrito(players.find((p) => p.id === id), 'Su rival')
+  const avisarRetiro = (t: ToastDelRetiro) => (t.tipo === 'warning' ? showWarning : showSuccess)(t.titulo, t.texto)
+
   const withdrawPlayer = async (playerId: string, gruposFijos: boolean): Promise<boolean> => {
     const _pl = players.find(p => p.id === playerId)
     const playerName = nombreDelInscrito(_pl, 'este jugador')
@@ -187,31 +198,29 @@ export function usePlayers({ tournament, categories, initialPlayers }: UsePlayer
         showError('Error', 'No se pudo retirar al jugador. Revisa tu conexión.')
         return false
       }
+      const data = (await res.json().catch(() => ({}))) as RespuestaDelRetiro
       if (!res.ok) {
-        const data = (await res.json().catch(() => ({}))) as { error?: string }
         showError('Error', data.error || 'No se pudo retirar al jugador.')
         return false
       }
-      showSuccess('Jugador retirado (WD)', `${playerName} fue marcado como retirado.`)
+      avisarRetiro(toastDelRetiro('Jugador retirado (WD)', `${playerName} fue marcado como retirado.`, data.llave, nombreDe))
     } else {
-      // Torneo aún no empezó: se puede eliminar la inscripción sin penalizar historial
+      // Torneo aún no empezó: se elimina la inscripción sin penalizar historial. Si está en la llave, el servidor la
+      // desarma primero (`borrarInscrito`) y el aviso lo dice; si el torneo ya empezó (pestaña vieja, #810), 409.
+      let res: Response
       try {
-        await deletePlayer(createClient(), playerId)
+        res = await fetch(`/api/torneos/${tournament.slug}/players/${playerId}/inscripcion`, { method: 'DELETE' })
       } catch (err) {
-        // Pestaña abierta antes del inicio: la base ya no deja eliminar, solo WD (#810).
-        if (esErrorGruposFijos(err)) {
-          showError('El torneo ya empezó', 'Recarga la página y retira al jugador con WD.')
-          return false
-        }
-        // Está en la llave: para borrarlo hay que desarmarla desde la pestaña Llave (lo dice el mensaje). No es una falla: no va a Sentry.
-        if (err instanceof ErrorJugadorEnLaLlave) {
-          showError('No se puede eliminar', err.message)
-          return false
-        }
         void captureError(err, { context: 'organizador-jugadores.eliminar', level: 'error', meta: { playerId } })
-        showError('Error', 'No se pudo eliminar la inscripción. Intenta de nuevo.')
+        showError('Error', 'No se pudo eliminar la inscripción. Revisa tu conexión.')
         return false
       }
+      const data = (await res.json().catch(() => ({}))) as { error?: string; llaveDesarmada?: boolean }
+      if (!res.ok) {
+        showError('No se pudo eliminar', data.error || 'No se pudo eliminar la inscripción. Intenta de nuevo.')
+        return false
+      }
+      if (data.llaveDesarmada) showWarning('Jugador eliminado', MENSAJE_LLAVE_DESARMADA)
     }
     await fetchPlayers()
     return true
@@ -220,8 +229,14 @@ export function usePlayers({ tournament, categories, initialPlayers }: UsePlayer
   const disqualifyPlayer = async (playerId: string) => {
     const _pl = players.find(p => p.id === playerId)
     const playerName = nombreDelInscrito(_pl, 'este jugador')
-    const reason = window.prompt(`Descalificar a ${playerName} (DQ). Motivo (opcional):`)
-    if (reason === null) return // canceló el prompt
+    const reason = await pedirTexto({
+      title: 'Descalificar (DQ)',
+      description: `¿Descalificar a ${playerName}?`,
+      confirmText: 'Descalificar (DQ)',
+      variant: 'danger',
+      campo: { etiqueta: 'Motivo (opcional)', maxLength: MOTIVO_DQ_MAX },
+    })
+    if (reason === null) return // canceló
     const res = await fetch('/api/game', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -229,15 +244,15 @@ export function usePlayers({ tournament, categories, initialPlayers }: UsePlayer
         action: 'disqualify_player',
         tournament_id: tournament.id,
         player_id: playerId,
-        reason: reason.trim() || null,
+        reason: reason || null,
       }),
     })
+    const data = (await res.json().catch(() => ({}))) as RespuestaDelRetiro
     if (!res.ok) {
-      const data = await res.json()
       showError('Error', data.error || 'No se pudo descalificar al jugador.')
       return
     }
-    showSuccess('Jugador descalificado (DQ)', `${playerName} fue marcado como descalificado.`)
+    avisarRetiro(toastDelRetiro('Jugador descalificado (DQ)', `${playerName} fue marcado como descalificado.`, data.llave, nombreDe))
     await fetchPlayers()
   }
 

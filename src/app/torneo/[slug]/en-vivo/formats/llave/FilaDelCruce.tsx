@@ -7,8 +7,8 @@
 // atenúa. Todo lo que dice sale de `filaDelCruce` (`llave-texto.ts`).
 
 import { ChevronDown } from 'lucide-react'
-import type { CSSProperties } from 'react'
-import { NombreDeLaFila } from '../NombreDeLaFila'
+import { useCallback, useState, type CSSProperties } from 'react'
+import { NombreEnteroDeLaFila } from '../NombreDeLaFila'
 import type { FilaDeLaLlave, LadoDeLaFila } from './llave-texto'
 
 const SANS = "var(--font-dm-sans, 'DM Sans', sans-serif)"
@@ -18,7 +18,7 @@ export const FOCO = 'focus-visible:outline focus-visible:outline-2 focus-visible
 /** Ancho del centro: el mismo de la fila de la copa. */
 const ANCHO_DEL_CENTRO_PX = 92
 
-function Mitad({ fila, lado }: { fila: FilaDeLaLlave; lado: 'a' | 'b' }) {
+function Mitad({ fila, lado, paso, onPaso }: { fila: FilaDeLaLlave; lado: 'a' | 'b'; paso: number; onPaso: (lado: 'a' | 'b', paso: number) => void }) {
   const l: LadoDeLaFila = fila[lado]
   const izquierda = lado === 'a'
   const base: CSSProperties = {
@@ -43,11 +43,13 @@ function Mitad({ fila, lado }: { fila: FilaDeLaLlave; lado: 'a' | 'b' }) {
       <span className="num" style={{ flex: 'none', minWidth: '16px', fontSize: '13px', fontWeight: 500, color: 'var(--text-2)', textAlign: 'center' }}>
         {l.siembra > 0 ? l.siembra : ''}
       </span>
-      <NombreDeLaFila
+      {/* Nombre completo a los dos lados, nunca abreviado ni cortado (se achica dentro de la escala si no cabe). */}
+      <NombreEnteroDeLaFila
         nombre={l.nombre}
-        corto={l.corto}
         alinear={izquierda ? 'left' : 'right'}
-        style={{ fontSize: '16px', fontWeight: gana ? 700 : 500, color: pierde ? 'var(--text-2)' : 'var(--text)' }}
+        style={{ fontWeight: gana ? 700 : 500, color: pierde ? 'var(--text-2)' : 'var(--text)' }}
+        paso={paso}
+        onPaso={(p) => onPaso(lado, p)}
       />
     </span>
   )
@@ -62,21 +64,30 @@ function FilaDelBye({ fila }: { fila: FilaDeLaLlave }) {
       <span className="num" style={{ flex: 'none', minWidth: '16px', fontSize: '13px', fontWeight: 500, color: 'var(--text-2)', textAlign: 'center' }}>
         {l && l.siembra > 0 ? l.siembra : ''}
       </span>
-      <span style={{ flex: 1, minWidth: 0, fontSize: '16px', fontWeight: 500, color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-        {l?.nombre}
+      <span style={{ flex: 1, minWidth: 0 }}>
+        <NombreEnteroDeLaFila nombre={l?.nombre ?? ''} alinear="left" style={{ fontWeight: 500, color: 'var(--text)' }} />
       </span>
       <span data-testid="cruce-principal" style={{ flex: 'none', fontSize: '14px', fontWeight: 500, color: 'var(--text-2)' }}>bye</span>
     </div>
   )
 }
 
+/** Los dos nombres de la fila al mismo tamaño: el paso de la escala del que menos cabe (simetría). Solo cuentan los lados con jugador. */
+function usePasoComun(fila: FilaDeLaLlave) {
+  const [pasos, setPasos] = useState({ a: 0, b: 0 })
+  const onPaso = useCallback((lado: 'a' | 'b', p: number) => setPasos((s) => (s[lado] === p ? s : { ...s, [lado]: p })), [])
+  const de = (lado: 'a' | 'b') => (fila[lado].tipo === 'jugador' ? pasos[lado] : 0)
+  return { paso: Math.max(de('a'), de('b')), onPaso }
+}
+
 export function FilaDelCruce({ fila, abierto, onToggle }: { fila: FilaDeLaLlave; abierto: boolean; onToggle: () => void }) {
   const { centro } = fila
+  const { paso, onPaso } = usePasoComun(fila)
   const seAbre = fila.hoyos != null
   if (fila.cruce.estado === 'bye') return <FilaDelBye fila={fila} />
   const contenido = (
     <>
-      <Mitad fila={fila} lado="a" />
+      <Mitad fila={fila} lado="a" paso={paso} onPaso={onPaso} />
       <span aria-hidden style={{ width: `${ANCHO_DEL_CENTRO_PX}px`, flex: 'none', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '2px', textAlign: 'center', padding: '6px 0' }}>
         <span
           data-testid="cruce-principal"
@@ -99,7 +110,7 @@ export function FilaDelCruce({ fila, abierto, onToggle }: { fila: FilaDeLaLlave;
           <ChevronDown data-testid="cruce-flecha" aria-hidden size={16} strokeWidth={2} color="var(--text-2)" style={{ transform: abierto ? 'rotate(180deg)' : undefined, transition: 'transform 150ms ease-out' }} />
         )}
       </span>
-      <Mitad fila={fila} lado="b" />
+      <Mitad fila={fila} lado="b" paso={paso} onPaso={onPaso} />
     </>
   )
   const estilo: CSSProperties = { boxSizing: 'border-box', width: '100%', minHeight: '72px', display: 'flex', alignItems: 'stretch', fontFamily: SANS }
