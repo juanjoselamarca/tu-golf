@@ -46,6 +46,7 @@ vi.mock('@/lib/ronda/match', () => ({ buildMatchResult: (ronda: { codigo: string
 
 import { avanzarLlaveTrasCerrarTarjeta, avanzarLlaveTrasCerrarTarjetas, reconciliarLaLlave } from './llave-reconciliar'
 import { jugadoresEnOrdenDeLaTarjeta } from './match-en-vivo'
+import { decidirCruce } from './llave-decidir'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 // ─── svc falso ───────────────────────────────────────────────────────────────────────────────────────────────
@@ -417,6 +418,23 @@ describe('reconciliarLaLlave', () => {
     expect(mockSiAlDia).toHaveBeenCalledWith(svc, 'r0')
     expect(llamadas('avanzar_llave')).toEqual([])
     expect(res).toMatchObject({ ok: true, avanzados: 0, paraElComite: 1 })
+  })
+
+  it('punta a punta: lo que la reconciliación dejó al comité (sin tabla de SI) se confirma con el ganador de la tarjeta', async () => {
+    // La tarjeta T0 tiene las filas al revés del cruce: su lado «a» es P.cuatro.
+    cerrar('T0', ganado('a', '2&1'))
+    mockSiAlDia.mockResolvedValue(false)
+    expect(await reconciliarLaLlave(svc, 't1')).toMatchObject({ avanzados: 0, paraElComite: 1 })
+    rpc.mockImplementation(async (nombre: string) => (nombre === 'huella_de_la_tarjeta' ? { data: 'h0', error: null } : { data: { cambio: true }, error: null }))
+    const res = await decidirCruce(svc, torneo as never, { accion: 'confirmar', cruceId: 'm0', ganador: P.cuatro }, 'org')
+    expect(res).toEqual({ ok: true, cambio: true, llaveAlDia: true })
+    expect(llamadas('adjudicar_con_la_tarjeta')).toEqual([{
+      p_match_id: 'm0', p_ganador: P.cuatro, p_decision: 'jugado', p_resultado: '2&1', p_ronda_id: 'r0', p_huella: 'h0', p_por: 'org',
+    }])
+    // El otro lado no: la tarjeta da a P.cuatro.
+    rpc.mockClear()
+    expect(await decidirCruce(svc, torneo as never, { accion: 'confirmar', cruceId: 'm0', ganador: P.uno }, 'org')).toMatchObject({ ok: false, status: 409 })
+    expect(llamadas('adjudicar_con_la_tarjeta')).toEqual([])
   })
 })
 
