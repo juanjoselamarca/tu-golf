@@ -92,6 +92,20 @@ export function siembraDelPanel(datos: Pick<LlaveDelPanel, 'filas' | 'inscritos'
   return [...enLaLlave, ...nuevos].map((p, i) => ({ ...p, siembra: i + 1 }))
 }
 
+/**
+ * Los cruces cerrados por avanzar (tarjeta cerrada, la llave sin ganador), como firma: si no cambia tras una puesta al
+ * día que los dejó al comité, el aviso «por avanzar» no vuelve (cada uno ya tiene su acción en la llave).
+ */
+export function firmaDeLosCerrados(llave: LlaveDelPanel['llave']): string {
+  return (llave?.rondas ?? []).flatMap((r) => r.cruces.filter((c) => c.estado === 'cerrado').map((c) => `${c.ronda}:${c.posicion}`)).join(',')
+}
+
+/** Los aprobados que no están en la primera ronda de la llave armada (inscritos después de armarla). */
+export function aprobadosFueraDeLaLlave(datos: Pick<LlaveDelPanel, 'filas' | 'inscritos'>): number {
+  const enLaLlave = new Set(datos.filas.filter((f) => f.ronda === 1).flatMap((f) => [f.a, f.b]))
+  return datos.inscritos.filter((p) => inscritoAprobado(p.status) && !enLaLlave.has(p.id)).length
+}
+
 /** Los retirados (WD) que están en la llave: los que se pueden reincorporar. Un DQ no tiene deshacer. */
 export function retiradosDeLaLlave(datos: Pick<LlaveDelPanel, 'filas' | 'inscritos'>): InscritoDeLaLlave[] {
   const enLaLlave = new Set(datos.filas.flatMap((f) => [f.a, f.b]).filter((id): id is string => id != null))
@@ -150,23 +164,29 @@ export function useLlave({ slug, tournamentId, status, onCambio }: Args) {
   const [decidiendo, setDecidiendo] = useState<FilaDeLaLlave | null>(null)
   // Mientras el modal de re-armar está a la vista, la hoja de la siembra se esconde (sin perder el orden ajustado).
   const [confirmandoArmar, setConfirmandoArmar] = useState(false)
+  /** La firma de los cerrados que una puesta al día dejó al comité: con la misma, sin aviso «por avanzar». */
+  const [alComite, setAlComite] = useState<string | null>(null)
   const ruta = `/api/torneos/${encodeURIComponent(slug)}/llave`
 
   // Solo cuenta la última lectura pedida (la relectura periódica no pisa la que sigue a una acción).
   const vigente = useRef(0)
-  const leer = useCallback(async () => {
+  /** Lee la llave del panel; devuelve lo leído (null si falló o una lectura más nueva la reemplazó). */
+  const leer = useCallback(async (): Promise<LlaveDelPanel | null> => {
     const n = ++vigente.current
     try {
       const res = await fetch(ruta, { cache: 'no-store' })
       const cuerpo = (await res.json().catch(() => ({}))) as Partial<LlaveDelPanel> & { error?: string }
-      if (n !== vigente.current) return
-      if (!res.ok) { setErrorDeLectura(cuerpo.error ?? 'No se pudo leer la llave.'); return }
-      setDatos({ llave: cuerpo.llave ?? null, filas: cuerpo.filas ?? [], inscritos: cuerpo.inscritos ?? [] })
+      if (n !== vigente.current) return null
+      if (!res.ok) { setErrorDeLectura(cuerpo.error ?? 'No se pudo leer la llave.'); return null }
+      const leidos: LlaveDelPanel = { llave: cuerpo.llave ?? null, filas: cuerpo.filas ?? [], inscritos: cuerpo.inscritos ?? [] }
+      setDatos(leidos)
       setErrorDeLectura(null)
+      return leidos
     } catch (err) {
-      if (n !== vigente.current) return
+      if (n !== vigente.current) return null
       void captureError(err, { context: 'organizador.llave.leer', level: 'warning', meta: { tournamentId } })
       setErrorDeLectura('No se pudo leer la llave.')
+      return null
     }
   }, [ruta, tournamentId])
 
@@ -196,7 +216,9 @@ export function useLlave({ slug, tournamentId, status, onCambio }: Args) {
   // Reincorporar es del torneo en juego: cerrado, el servidor ya no lo acepta.
   const retirados = useMemo(() => (datos && enJuego ? retiradosDeLaLlave(datos) : []), [datos, enJuego])
   const motivoParaArmar = datos ? motivoLlave(datos.inscritos.filter((p) => inscritoAprobado(p.status)).length) : null
-  const hayPorAvanzar = (datos?.llave?.rondas ?? []).some((r) => r.cruces.some((c) => c.estado === 'cerrado'))
+  const cerrados = firmaDeLosCerrados(datos?.llave ?? null)
+  const hayPorAvanzar = cerrados !== '' && cerrados !== alComite
+  const conAprobadosNuevos = datos != null && (datos.filas.length > 0) && aprobadosFueraDeLaLlave(datos) > 0
   const fuera = useMemo(() => new Set((datos?.inscritos ?? []).filter((p) => jugadorFueraDelTorneo(p.status)).map((p) => p.id)), [datos])
   const accionDe = useCallback((fila: FilaDeLaLlave) => accionDelCruce(fila, fuera), [fuera])
   const nombreDe = useCallback((id: string) => datos?.inscritos.find((p) => p.id === id)?.nombre ?? 'Jugador', [datos])
@@ -212,6 +234,9 @@ export function useLlave({ slug, tournamentId, status, onCambio }: Args) {
    * `orden`, conserva la siembra vigente (la de la llave, con los aprobados nuevos detrás): nunca pierde el ajuste.
    */
   const armar = useCallback(async (orden?: readonly string[]): Promise<boolean> => {
+    // Con aprobados que no están en la llave, re-armar primero muestra la siembra con ellos (el organizador la ve y
+    // la ajusta); confirmarla vuelve aquí con su orden.
+    if (!orden && conAprobadosNuevos) { setAjuste(siembra.map((p) => p.id)); return false }
     if (armada) {
       setConfirmandoArmar(true)
       const ok = await confirm({ title: COPY_LLAVE.rearmarTitulo, description: COPY_LLAVE.rearmarTexto, confirmText: 'Re-armar', variant: 'warning' })
@@ -230,7 +255,7 @@ export function useLlave({ slug, tournamentId, status, onCambio }: Args) {
     } finally {
       setOcupado(null)
     }
-  }, [armada, confirm, enviar, leer, onCambio, ruta, showError, showSuccess, siembra])
+  }, [armada, conAprobadosNuevos, confirm, enviar, leer, onCambio, ruta, showError, showSuccess, siembra])
 
   const ajusteDeLaSiembra = {
     orden: ajuste,
@@ -323,7 +348,8 @@ export function useLlave({ slug, tournamentId, status, onCambio }: Args) {
       const paraElComite = Number(r.data.paraElComite ?? 0)
       if (paraElComite > 0) showWarning('Llave puesta al día', COPY_LLAVE.paraElComite(paraElComite))
       else showSuccess(COPY_LLAVE.alDia)
-      await leer()
+      const leidos = await leer()
+      if (leidos) setAlComite(paraElComite > 0 ? firmaDeLosCerrados(leidos.llave) : null)
     } finally {
       setOcupado(null)
     }

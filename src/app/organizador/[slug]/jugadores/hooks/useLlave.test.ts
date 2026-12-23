@@ -111,11 +111,15 @@ describe('siembraDelPanel y retiradosDeLaLlave', () => {
 
 describe('useLlave · acciones', () => {
   const filasArmadas = [fila({ id: 'c1', a: 'p1', siembraA: 1, b: 'p3', siembraB: 2 })]
-  const lectura = (filas: unknown[] = filasArmadas) => ({ ok: true, llave: { tamano: 2, rondas: [], campeon: null }, filas, inscritos })
+  let filasLeidas: unknown[] = filasArmadas
+  let rondasLeidas: unknown[] = []
+  const lectura = () => ({ ok: true, llave: { tamano: 2, rondas: rondasLeidas, campeon: null }, filas: filasLeidas, inscritos })
   let respuestas: Array<{ ok: boolean; cuerpo: unknown }>
   const llamadas: Array<{ url: string; metodo: string; cuerpo: unknown }> = []
   beforeEach(() => {
     respuestas = []
+    filasLeidas = filasArmadas
+    rondasLeidas = []
     llamadas.length = 0
     confirmar.mockClear().mockResolvedValue(true)
     Object.values(toast).forEach((f) => f.mockReset())
@@ -143,16 +147,33 @@ describe('useLlave · acciones', () => {
   })
 
   it('re-armar una llave armada pide confirmación; cancelada no llama a la ruta', async () => {
+    // Todos los aprobados ya en la llave (Beto sembrado 1, Ana 2: un ajuste manual).
+    filasLeidas = [fila({ id: 'c1', a: 'p2', siembraA: 1, b: 'p1', siembraB: 2 })]
     const { result } = await montar('upcoming')
     confirmar.mockResolvedValueOnce(false)
     await act(async () => { await result.current.armar() })
     expect(confirmar).toHaveBeenCalledWith(expect.objectContaining({ title: 'Re-armar la llave', variant: 'warning' }))
     expect(posts()).toHaveLength(0)
     await act(async () => { await result.current.armar() })
-    // Re-armar conserva la siembra vigente (la de la llave, Beto aprobado después va detrás): no vuelve al índice
-    // (que pondría a Beto, índice 2, primero) ni pierde el ajuste manual.
-    expect(posts()[0]).toMatchObject({ url: '/api/torneos/mi-copa/llave', cuerpo: { orden: ['p1', 'p2'] } })
+    // Re-armar conserva la siembra vigente (no vuelve al índice, que pondría a Ana después igual, ni pierde el ajuste).
+    expect(posts()[0]).toMatchObject({ url: '/api/torneos/mi-copa/llave', cuerpo: { orden: ['p2', 'p1'] } })
+    expect(result.current.ajuste.orden).toBeNull()
     expect(toast.showSuccess).toHaveBeenCalledWith('Llave armada')
+  })
+
+  it('re-armar con un aprobado que no está en la llave: abre la siembra con él, sin confirmar ni armar', async () => {
+    const { result } = await montar('upcoming')
+    let armo: boolean | undefined
+    await act(async () => { armo = await result.current.armar() })
+    expect(armo).toBe(false)
+    expect(confirmar).not.toHaveBeenCalled()
+    expect(posts()).toHaveLength(0)
+    // Beto (aprobado después de armar) va detrás; guardar la hoja confirma el re-armado con ese orden.
+    expect(result.current.ajuste.orden).toEqual(['p1', 'p2'])
+    expect(result.current.ajuste.visible).toBe(true)
+    await act(async () => { await result.current.ajuste.guardar() })
+    expect(confirmar).toHaveBeenCalledWith(expect.objectContaining({ title: 'Re-armar la llave' }))
+    expect(posts()[0].cuerpo).toEqual({ orden: ['p1', 'p2'] })
   })
 
   it('ajustar la siembra manda el orden nuevo, cierra el ajuste y relee los grupos', async () => {
@@ -168,6 +189,7 @@ describe('useLlave · acciones', () => {
   })
 
   it('armar rechazado: el error del servidor tal cual', async () => {
+    filasLeidas = [fila({ id: 'c1', a: 'p1', siembraA: 1, b: 'p2', siembraB: 2 })]
     const { result } = await montar('upcoming')
     respuestas.push({ ok: false, cuerpo: { error: 'La llave necesita al menos 2 jugadores aprobados.' } })
     await act(async () => { await result.current.armar() })
@@ -207,6 +229,20 @@ describe('useLlave · acciones', () => {
     await act(async () => { await result.current.reconciliar() })
     expect(toast.showWarning).toHaveBeenCalledWith('Llave puesta al día', '2 matches los decide el comité.')
     expect(toast.showSuccess).not.toHaveBeenCalled()
+  })
+
+  it('tras poner al día con matches al comité, el aviso «por avanzar» no vuelve mientras los cerrados sean los mismos', async () => {
+    const cerrado = (posicion: number) => ({ ronda: 1, posicion, estado: 'cerrado' })
+    rondasLeidas = [{ ronda: 1, nombre: 'Final', cruces: [cerrado(0)] }]
+    const { result } = await montar()
+    expect(result.current.hayPorAvanzar).toBe(true)
+    respuestas.push({ ok: true, cuerpo: { ok: true, avanzados: 0, paraElComite: 1 } })
+    await act(async () => { await result.current.reconciliar() })
+    expect(result.current.hayPorAvanzar).toBe(false)
+    // Se cierra otro match: vuelve el aviso.
+    rondasLeidas = [{ ronda: 1, nombre: 'Final', cruces: [cerrado(0), cerrado(1)] }]
+    await act(async () => { await result.current.reintentar() })
+    expect(result.current.hayPorAvanzar).toBe(true)
   })
 
   it('confirmar ganador: pide confirmación y manda accion confirmar con el ganador de la tarjeta', async () => {
