@@ -78,3 +78,26 @@ describe('ConfirmModal without confirmPhrase', () => {
     expect(onConfirm).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('ConfirmModal with campo (reemplaza window.prompt)', () => {
+  it('entrega lo escrito sin espacios a los lados, con el botón o con Enter', () => {
+    const onConfirm = vi.fn()
+    render(<ConfirmModal isOpen onConfirm={onConfirm} onCancel={vi.fn()} title="DQ" description="d" confirmText="Descalificar"
+      campo={{ etiqueta: 'Motivo (opcional)', maxLength: 200 }} />)
+    const input = screen.getByRole('textbox', { name: 'Motivo (opcional)' })
+    expect(input).toHaveProperty('maxLength', 200)
+    fireEvent.change(input, { target: { value: '  Firmó mal la tarjeta ' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Descalificar' }))
+    expect(onConfirm).toHaveBeenLastCalledWith('Firmó mal la tarjeta')
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(onConfirm).toHaveBeenCalledTimes(2)
+  })
+
+  it('vacío: confirma con texto vacío (el motivo es opcional)', () => {
+    const onConfirm = vi.fn()
+    render(<ConfirmModal isOpen onConfirm={onConfirm} onCancel={vi.fn()} title="DQ" description="d" confirmText="Descalificar"
+      campo={{ etiqueta: 'Motivo (opcional)' }} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Descalificar' }))
+    expect(onConfirm).toHaveBeenCalledWith('')
+  })
+})

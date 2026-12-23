@@ -6,7 +6,8 @@ import { Input } from '@/components/ui/Input'
 
 export interface ConfirmModalProps {
   isOpen: boolean
-  onConfirm: () => void
+  /** Con `campo`, recibe lo escrito (sin espacios a los lados; vacío si no escribió nada). */
+  onConfirm: (texto?: string) => void
   onCancel: () => void
   title: string
   description: string
@@ -15,6 +16,13 @@ export interface ConfirmModalProps {
   variant?: 'danger' | 'warning'
   /** Confirm stays disabled until the user types it (case, accents and extra spaces aside). */
   confirmPhrase?: string
+  /** Campo de texto opcional (p. ej. el motivo de un DQ): reemplaza el `window.prompt` del navegador. */
+  campo?: CampoDelModal
+}
+
+export interface CampoDelModal {
+  etiqueta: string
+  maxLength?: number
 }
 
 // iOS smart punctuation (curly quotes, -- to a dash, ... to an ellipsis); a name saved without it must still match.
@@ -52,10 +60,13 @@ function OpenConfirmModal({
   cancelText = 'Cancelar',
   variant = 'danger',
   confirmPhrase,
+  campo,
 }: ConfirmModalProps) {
   const confirmRef = useRef<HTMLButtonElement>(null)
   const phraseRef = useRef<HTMLInputElement>(null)
   const [typed, setTyped] = useState('')
+  const [texto, setTexto] = useState('')
+  const confirmar = () => onConfirm(campo ? texto.trim() : undefined)
   const canConfirm = confirmPhrase === undefined || confirmPhraseMatches(typed, confirmPhrase)
 
   // On open, focus the phrase if there is one, otherwise the confirm button
@@ -184,13 +195,28 @@ function OpenConfirmModal({
                 value={typed}
                 onChange={(e) => setTyped(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' && canConfirm) onConfirm()
+                  if (e.key === 'Enter' && canConfirm) confirmar()
                 }}
                 enterKeyHint="done"
                 autoComplete="off"
                 autoCapitalize="off"
                 autoCorrect="off"
                 spellCheck={false}
+              />
+            </label>
+          )}
+
+          {campo && (
+            <label style={{ display: 'block', margin: '-8px 0 20px', fontSize: '14px', color: 'var(--text-2)' }}>
+              <span style={{ display: 'block', marginBottom: '8px' }}>{campo.etiqueta}</span>
+              <Input
+                value={texto}
+                onChange={(e) => setTexto(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && canConfirm) confirmar()
+                }}
+                maxLength={campo.maxLength}
+                enterKeyHint="done"
               />
             </label>
           )}
@@ -216,7 +242,7 @@ function OpenConfirmModal({
             </button>
             <button
               ref={confirmRef}
-              onClick={onConfirm}
+              onClick={confirmar}
               disabled={!canConfirm}
               style={{
                 flex: 1,
