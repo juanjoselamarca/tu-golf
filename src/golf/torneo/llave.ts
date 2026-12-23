@@ -250,6 +250,35 @@ export function campeonDeLaLlave(llave: Pick<Llave, 'rondas' | 'cruces'>): strin
   return final?.ganador ?? null
 }
 
+/**
+ * Qué le hizo a la llave el retiro (WD/DQ) de `jugadorId`, leído DESPUÉS de la reconciliación que lo adjudica
+ * (`adjudicar_por_retiro`). Mira su último cruce (la ronda más alta en que está):
+ *  - lo ganó otro por walkover o retiro → 'adjudicado' (el rival pasa);
+ *  - sin ganador y sin rival todavía (pasó con bye o espera al ganador del cruce anterior) → 'espera_rival': su rival
+ *    pasa cuando exista (el WD de quien espera rival no se adjudica antes, plan PR 4);
+ *  - sin ganador y con rival → 'al_comite' (los dos fuera: cruce desierto, o la reconciliación no pudo adjudicar).
+ * null si el retiro no cambia la llave: no está en ella, ya estaba eliminado, o es el campeón.
+ */
+export type EfectoDelRetiroEnLaLlave =
+  | { efecto: 'adjudicado'; rival: string; decision: 'walkover' | 'retiro' }
+  | { efecto: 'espera_rival' }
+  | { efecto: 'al_comite' }
+
+export function efectoDelRetiroEnLaLlave(
+  cruces: ReadonlyArray<{ ronda: number; a: string | null; b: string | null; ganador: string | null; decision: string | null }>,
+  jugadorId: string,
+): EfectoDelRetiroEnLaLlave | null {
+  const suyos = cruces.filter((c) => c.a === jugadorId || c.b === jugadorId)
+  if (suyos.length === 0) return null
+  const ultimo = suyos.reduce((x, y) => (y.ronda > x.ronda ? y : x))
+  if (ultimo.ganador != null) {
+    if (ultimo.ganador === jugadorId || !decisionPorRetiro(ultimo.decision)) return null
+    return { efecto: 'adjudicado', rival: ultimo.ganador, decision: ultimo.decision as 'walkover' | 'retiro' }
+  }
+  const rival = ultimo.a === jugadorId ? ultimo.b : ultimo.a
+  return rival == null ? { efecto: 'espera_rival' } : { efecto: 'al_comite' }
+}
+
 /** Un cruce a jugarse: los dos lados puestos y sin ganador (ni bye, ni decidido por el comité). Sirve para el cruce de la llave y para su fila (`FilaDelCruce`). */
 export function cruceListoParaJugar(cruce: { a: JugadorDelCruce | string | null; b: JugadorDelCruce | string | null; ganador: string | null }): boolean {
   return cruce.a != null && cruce.b != null && cruce.ganador == null

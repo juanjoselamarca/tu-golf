@@ -16,6 +16,8 @@ import { esColumnaAusente } from '@/lib/data/pg-errors'
 import { juegaConLlave } from '@/lib/draft/modos-de-match-play'
 import { reconciliarLaLlave, rpcDeLaLlave } from '@/lib/data/tournaments/llave-reconciliar'
 import { AVISO_RETIRO_EN_LA_LLAVE, deshacerAdjudicacionesPorRetiro } from '@/lib/data/tournaments/llave-decidir'
+import { leerCrucesDeLaLlave } from '@/lib/data/tournaments/llave'
+import { efectoDelRetiroEnLaLlave, type EfectoDelRetiroEnLaLlave } from '@/golf/torneo/llave'
 
 // ═══════════════════════════════════════════════════════════
 // WITHDRAW / DISQUALIFY / REINSTATE PLAYER
@@ -131,9 +133,26 @@ async function setPlayerStatus(
   // (`deshacerConLlave`, más abajo); la del comité no.
   if (torneoAceptaScores(tournamentStatus) && juegaConLlave(jugadores[0]?.tournaments?.bracket_mode)) {
     await reconciliarLaLlave(svc, tournamentId)
+    const llave = await efectoDelRetiro(svc, tournamentId, ids[0])
+    return NextResponse.json({ success: true, status: cambio, ...(llave ? { llave } : {}) })
   }
 
   return NextResponse.json({ success: true, status: cambio })
+}
+
+/**
+ * Qué hizo el retiro en la llave (`efectoDelRetiroEnLaLlave`), leído después de reconciliar: el toast del panel dice
+ * que el match se adjudicó al rival, que el rival pasa cuando exista o que lo decide el comité. La llave es
+ * individual: un solo jugador por cambio. Si la lectura falla, el WD ya quedó: sin `llave`, el toast de siempre.
+ */
+async function efectoDelRetiro(svc: Svc, tournamentId: string, jugador: string | undefined): Promise<EfectoDelRetiroEnLaLlave | null> {
+  if (!jugador) return null
+  try {
+    return efectoDelRetiroEnLaLlave(await leerCrucesDeLaLlave(svc, tournamentId), jugador)
+  } catch (e) {
+    void captureError(e, { context: 'game-engine.retiro-efecto-en-la-llave', level: 'warning', meta: { tournamentId } })
+    return null
+  }
 }
 
 /**
