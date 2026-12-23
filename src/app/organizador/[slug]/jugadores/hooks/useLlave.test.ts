@@ -101,8 +101,8 @@ describe('useLlave · acciones', () => {
   })
   afterEach(() => vi.unstubAllGlobals())
 
-  const montar = async (status = 'in_progress', onInscritosCambiaron?: () => void) => {
-    const h = renderHook(() => useLlave({ slug: 'mi-copa', tournamentId: 'T', status, onInscritosCambiaron }))
+  const montar = async (status = 'in_progress', onCambio?: () => void) => {
+    const h = renderHook(() => useLlave({ slug: 'mi-copa', tournamentId: 'T', status, onCambio }))
     await waitFor(() => expect(h.result.current.datos).not.toBeNull())
     return h
   }
@@ -126,13 +126,15 @@ describe('useLlave · acciones', () => {
     expect(toast.showSuccess).toHaveBeenCalledWith('Llave armada')
   })
 
-  it('ajustar la siembra manda el orden nuevo y cierra el ajuste', async () => {
-    const { result } = await montar('upcoming')
+  it('ajustar la siembra manda el orden nuevo, cierra el ajuste y relee los grupos', async () => {
+    const relee = vi.fn()
+    const { result } = await montar('upcoming', relee)
     act(() => result.current.ajuste.abrir())
     expect(result.current.ajuste.orden).toEqual(['p1'])
     await act(async () => { await result.current.ajuste.guardar() })
     expect(posts()[0].cuerpo).toEqual({ orden: ['p1'] })
     expect(result.current.ajuste.orden).toBeNull()
+    expect(relee).toHaveBeenCalled()
   })
 
   it('armar rechazado: el error del servidor tal cual', async () => {

@@ -32,3 +32,24 @@ describe('efectoDelRetiroEnLaLlave', () => {
     expect(efectoDelRetiroEnLaLlave([c(1, 'x', 'y')], 'p')).toBeNull()
   })
 })
+
+// Antes de iniciar, si alguien de la llave armada deja de estar aprobado (se retira), re-armar basta: la llave nueva
+// sale con los aprobados de ahora y el inicio queda libre. No hace falta «desarmar».
+describe('retiro antes de iniciar: re-armar lo resuelve', async () => {
+  const { armarLlave, filasDeLaLlave, motivoDeLaLlaveParaIniciar, sembrarPorIndice } = await import('./llave')
+  const armada = (ids: string[]) => {
+    const filas = filasDeLaLlave(armarLlave(ids))
+    const grupos = filas.filter((f) => f.ronda === 1 && f.a && f.b).map((f, i) => ({ id: `g${i}`, nombre: `Match ${i + 1}`, jugadores: [f.a as string, f.b as string] }))
+    let i = 0
+    const cruces = filas.map((f) => ({ ...f, groupId: f.ronda === 1 && f.a && f.b ? `g${i++}` : null }))
+    return { cruces, grupos }
+  }
+  const todos = ['p1', 'p2', 'p3', 'p4'].map((id, k) => ({ id, nombre: id, indice: k }))
+  it('con la llave vieja el inicio pide re-armar; con la re-armada, no', () => {
+    const vieja = armada(sembrarPorIndice(todos).map((p) => p.id))
+    const aprobados = todos.filter((p) => p.id !== 'p3')
+    expect(motivoDeLaLlaveParaIniciar(vieja.cruces, aprobados, vieja.grupos)).toMatch(/Vuelve a armarla/)
+    const nueva = armada(sembrarPorIndice(aprobados).map((p) => p.id))
+    expect(motivoDeLaLlaveParaIniciar(nueva.cruces, aprobados, nueva.grupos)).toBeNull()
+  })
+})

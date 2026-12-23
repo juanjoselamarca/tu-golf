@@ -11,9 +11,11 @@ import { inscritosSinPareja, type useArmadoRapido } from '../hooks/useArmadoRapi
 import type { useGroups } from '../hooks/useGroups'
 import type { useHandicapDeParejas } from '../hooks/useHandicapDeParejas'
 import type { useHcpDeJuegoDelMatch } from '../hooks/useHcpDeJuegoDelMatch'
+import { torneoConLlave } from '@/lib/torneo/componente-del-leaderboard'
 import type { Player, Tournament, TournamentGroup } from '../types'
 import { CapitanesDeLaCopaSection } from './CapitanesDeLaCopaSection'
 import { GroupsSection } from './GroupsSection'
+import { PestanaLlave } from './PestanaLlave'
 import { EnlaceDelPanel } from './PiezasDelPaso'
 import { PuntajeDeLaCopaSection } from './PuntajeDeLaCopaSection'
 
@@ -39,16 +41,20 @@ interface Props {
   trioDelGrupo: (g: TournamentGroup) => TrioDelGrupo
   /** Los grupos se pueden rearmar (no cerrado y sin grupos fijos). */
   rearmable: boolean
+  /** Con llave, reincorporar a un retirado cambia la lista de inscritos: el panel la relee. */
+  onInscritosCambiaron: () => void | Promise<void>
 }
 
 /** La pestaña «Grupos»: armar matches/grupos, horarios, anotadores, puntaje y capitanes de la copa, Hoja de salida. */
 export function PestanaGrupos({
   tournament, tournamentStatus, players, grupos, aprobados, anotador, armado, handicapDeParejas, parejasActivas, hcpDeJuego,
-  ladosDeCopa, teamFormat, teamSize, capacidadDelGrupo, trioDelGrupo, rearmable,
+  ladosDeCopa, teamFormat, teamSize, capacidadDelGrupo, trioDelGrupo, rearmable, onInscritosCambiaron,
 }: Props) {
   const { groups, notaGruposFijos, handleAssignPlayer } = grupos
   const formato = resolveFormatoJuego(tournament)
   const esMatchPlay = isMatchPlayFormat(formato)
+  // Con llave, los matches los arma la llave: no se agregan, borran ni llenan a mano; aquí van su hora y su anotador.
+  const conLlave = torneoConLlave(formato, tournament.bracket_mode)
   const inscritoPorId = new Map(players.map((p) => [p.id, p]))
 
   // Atajos del armado (08-dic): «Armar matches» de la copa, parejas de a dos toques, horarios + anotador por salida y
@@ -68,12 +74,20 @@ export function PestanaGrupos({
 
   return (
     <>
-      <GroupsSection
+      {conLlave && (
+        <PestanaLlave
+          slug={tournament.slug}
+          tournamentId={tournament.id}
+          status={tournamentStatus}
+          onCambio={async () => { await Promise.all([grupos.fetchGroups(), onInscritosCambiaron()]) }}
+        />
+      )}
+      {(!conLlave || groups.length > 0) && <GroupsSection
         tournamentStatus={tournamentStatus}
         groups={groups}
         aprobados={aprobados}
         creatingGroup={grupos.creatingGroup}
-        onCreateGroup={grupos.handleCreateGroup}
+        onCreateGroup={conLlave ? null : grupos.handleCreateGroup}
         teeStartTime={grupos.teeStartTime}
         setTeeStartTime={grupos.setTeeStartTime}
         teeInterval={grupos.teeInterval}
@@ -94,7 +108,7 @@ export function PestanaGrupos({
         onRenameGroup={grupos.handleRenameGroup}
         anotador={anotador}
         esMatchPlay={esMatchPlay}
-        onDeleteGroup={grupos.handleDeleteGroup}
+        onDeleteGroup={conLlave ? null : grupos.handleDeleteGroup}
         notaGruposFijos={notaGruposFijos}
         isTeam={teamFormat}
         teamSize={teamSize}
@@ -112,7 +126,7 @@ export function PestanaGrupos({
           guardando: armado.ocupado === 'cambio',
         } : null}
         asignacion={
-          tournamentStatus !== 'closed' && !notaGruposFijos
+          tournamentStatus !== 'closed' && !notaGruposFijos && !conLlave
             ? {
               sinGrupo: candidatosPorEquipo(players, groups),
               // Copa: el «Agregar jugador» de cada match ofrece solo el equipo que le falta.
@@ -121,9 +135,9 @@ export function PestanaGrupos({
             }
             : null
         }
-      />
-      {/* Copa match play: cada grupo es un match y puede valer 1, 2 o 3 puntos (decisión 01-dic). */}
-      {esMatchPlay && <PuntajeDeLaCopaSection slug={tournament.slug} clave={groups.map((g) => g.id).join(',')} />}
+      />}
+      {/* Copa match play: cada grupo es un match y puede valer 1, 2 o 3 puntos (decisión 01-dic). En la llave, no. */}
+      {esMatchPlay && !conLlave && <PuntajeDeLaCopaSection slug={tournament.slug} clave={groups.map((g) => g.id).join(',')} />}
       {/* Copa: el capitán de cada equipo, uno por equipo (inbox 10-dic). */}
       {esMatchPlay && ladosDeCopa && (
         <CapitanesDeLaCopaSection slug={tournament.slug} clave={players.map((p) => `${p.id}:${p.category_id}:${p.status}`).join(',')} />

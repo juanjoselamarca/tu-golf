@@ -20,7 +20,8 @@ interface Props {
   tournamentStatus: string
   groups: TournamentGroup[]
   creatingGroup: boolean
-  onCreateGroup: () => void
+  /** null = los grupos no se agregan a mano (con llave: los arma la llave). */
+  onCreateGroup: (() => void) | null
   teeStartTime: string
   setTeeStartTime: (v: string) => void
   teeInterval: number
@@ -40,7 +41,8 @@ interface Props {
   aprobados?: ReadonlySet<string>
   /** Match play: cada grupo es un match (toda la sección dice «match»). */
   esMatchPlay: boolean
-  onDeleteGroup: (groupId: string) => void
+  /** null = los grupos no se borran a mano (con llave: los arma la llave). */
+  onDeleteGroup: ((groupId: string) => void) | null
   /** Con los grupos fijos (`notaDeGruposFijos`), por qué: no se crean grupos ni se borra uno con tarjeta o
    *  jugadores (#810). `null` = todavía se rearman. */
   notaGruposFijos: string | null
@@ -321,7 +323,7 @@ export function GroupsSection({
       )}
 
       {/* Agregar: un toque, la app le pone nombre y orden («Match 7»). La hora la da el bloque de horarios o la card. */}
-      {tournamentStatus !== 'closed' && !notaGruposFijos && (
+      {tournamentStatus !== 'closed' && !notaGruposFijos && onCreateGroup && (
         <button
           type="button"
           onClick={onCreateGroup}

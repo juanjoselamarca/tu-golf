@@ -1,0 +1,87 @@
+'use client'
+
+// Decidir un cruce por comité (D1: el AS al 18 lo decide el comité; también el match con un retirado que la llave no
+// adjudicó sola). Dos pasos en la misma hoja: elegir quién pasa (dos opciones iguales, una bajo la otra) y confirmar.
+
+import { useState } from 'react'
+import { Check } from 'lucide-react'
+import type { DecisionDelComite } from '@/golf/torneo/llave'
+import { BottomSheet } from '@/components/ui/BottomSheet'
+import { Button } from '@/components/ui/Button'
+import type { FilaDeLaLlave } from '@/app/torneo/[slug]/en-vivo/formats/llave/llave-texto'
+
+/** La línea bajo el título: por qué lo decide el comité. La jerga (AS, walkover) no se traduce. */
+export function motivoDeLaDecision(decision: DecisionDelComite): string {
+  if (decision === 'desempate') return 'Terminó AS. Elige quién pasa.'
+  return `Elige quién pasa por ${decision}.`
+}
+
+interface Props {
+  fila: FilaDeLaLlave | null
+  decision: DecisionDelComite | null
+  fueraDe: (id: string) => 'WD' | 'DQ' | null
+  guardando: boolean
+  onCerrar: () => void
+  onConfirmar: (ganador: string) => void
+}
+
+export function DecidirCruceSheet(props: Props) {
+  // La elección vive mientras la hoja está abierta para ESE cruce: se monta de nuevo con cada cruce.
+  return (
+    <BottomSheet abierto={props.fila != null} onCerrar={props.onCerrar} etiqueta="Decidir el match">
+      {props.fila && props.decision && <Contenido key={props.fila.clave} {...props} fila={props.fila} decision={props.decision} />}
+    </BottomSheet>
+  )
+}
+
+function Contenido({ fila, decision, fueraDe, guardando, onConfirmar }: Props & { fila: FilaDeLaLlave; decision: DecisionDelComite }) {
+  const [elegido, setElegido] = useState<string | null>(null)
+  const jugadores = [fila.cruce.a, fila.cruce.b].filter((j): j is NonNullable<typeof j> => j != null)
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+        <h2 style={{ margin: 0, fontSize: '18px', fontWeight: 700, color: 'var(--text)' }}>Decidir el match</h2>
+        <p data-testid="decidir-motivo" style={{ margin: 0, fontSize: '14px', color: 'var(--text-2)' }}>{motivoDeLaDecision(decision)}</p>
+      </div>
+      <div role="radiogroup" aria-label="Quién pasa" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+        {jugadores.map((j) => {
+          const activo = elegido === j.id
+          const fuera = fueraDe(j.id)
+          return (
+            <button
+              key={j.id}
+              type="button"
+              role="radio"
+              aria-checked={activo}
+              data-testid="decidir-opcion"
+              onClick={() => setElegido(j.id)}
+              style={{
+                boxSizing: 'border-box', width: '100%', minHeight: '56px', display: 'flex', alignItems: 'center', gap: '12px',
+                padding: '0 16px', borderRadius: '12px', cursor: 'pointer', textAlign: 'left',
+                border: activo ? '2px solid var(--brand-on-bg)' : '1px solid var(--border-md)',
+                background: activo ? 'var(--surface-soft)' : 'var(--bg-surface)', color: 'var(--text)',
+              }}
+            >
+              <span className="num" style={{ flex: 'none', minWidth: '20px', fontSize: '13px', color: 'var(--text-2)', textAlign: 'center' }}>{j.siembra}</span>
+              <span style={{ flex: 1, minWidth: 0, fontSize: '16px', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{j.nombre}</span>
+              {fuera && <span style={{ flex: 'none', fontSize: '13px', fontWeight: 600, color: 'var(--status-warn-fg)' }}>{fuera}</span>}
+              <span aria-hidden style={{ flex: 'none', width: '24px', height: '24px', display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '50%', border: activo ? 'none' : '1.5px solid var(--border-md)', background: activo ? 'var(--brand-on-bg)' : 'transparent' }}>
+                {activo && <Check size={16} strokeWidth={2.5} color="var(--bg-surface)" />}
+              </span>
+            </button>
+          )
+        })}
+      </div>
+      <Button
+        type="button"
+        fullWidth
+        disabled={elegido == null || guardando}
+        loading={guardando}
+        data-testid="decidir-confirmar"
+        onClick={() => { if (elegido) onConfirmar(elegido) }}
+      >
+        {elegido ? `Pasa ${jugadores.find((j) => j.id === elegido)?.nombre ?? ''}` : 'Elige quién pasa'}
+      </Button>
+    </div>
+  )
+}

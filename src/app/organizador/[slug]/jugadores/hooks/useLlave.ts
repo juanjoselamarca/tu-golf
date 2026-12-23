@@ -113,11 +113,11 @@ interface Args {
   slug: string
   tournamentId: string
   status: string
-  /** Al reincorporar cambia un inscrito: el panel relee su lista. */
-  onInscritosCambiaron?: () => void | Promise<void>
+  /** Al armar cambian los grupos y al reincorporar, un inscrito: el panel los relee. */
+  onCambio?: () => void | Promise<void>
 }
 
-export function useLlave({ slug, tournamentId, status, onInscritosCambiaron }: Args) {
+export function useLlave({ slug, tournamentId, status, onCambio }: Args) {
   const { showError, showSuccess, showWarning } = useToast()
   const { confirm, modalProps } = useConfirmModal()
   const [datos, setDatos] = useState<LlaveDelPanel | null>(null)
@@ -125,6 +125,8 @@ export function useLlave({ slug, tournamentId, status, onInscritosCambiaron }: A
   const [ocupado, setOcupado] = useState<Ocupado>(null)
   const [ajuste, setAjuste] = useState<string[] | null>(null)
   const [decidiendo, setDecidiendo] = useState<FilaDeLaLlave | null>(null)
+  // Mientras el modal de re-armar está a la vista, la hoja de la siembra se esconde (sin perder el orden ajustado).
+  const [confirmandoArmar, setConfirmandoArmar] = useState(false)
   const ruta = `/api/torneos/${encodeURIComponent(slug)}/llave`
 
   // Solo cuenta la última lectura pedida (la relectura periódica no pisa la que sigue a una acción).
@@ -174,12 +176,19 @@ export function useLlave({ slug, tournamentId, status, onInscritosCambiaron }: A
   const fuera = useMemo(() => new Set((datos?.inscritos ?? []).filter((p) => jugadorFueraDelTorneo(p.status)).map((p) => p.id)), [datos])
   const accionDe = useCallback((fila: FilaDeLaLlave) => accionDelCruce(fila, fuera), [fuera])
   const nombreDe = useCallback((id: string) => datos?.inscritos.find((p) => p.id === id)?.nombre ?? 'Jugador', [datos])
+  /** WD o DQ del inscrito fuera del torneo; null si compite. */
+  const fueraDe = useCallback((id: string): 'WD' | 'DQ' | null => {
+    const status = datos?.inscritos.find((p) => p.id === id)?.status
+    return !jugadorFueraDelTorneo(status) ? null : inscritoRetirado(status) ? 'WD' : 'DQ'
+  }, [datos])
   const idDelCruce = (fila: FilaDeLaLlave) => datos?.filas.find((f) => f.ronda === fila.cruce.ronda && f.posicion === fila.cruce.posicion)?.id ?? null
 
   /** Arma la llave (por índice sin `orden`; con él, en ese orden, D2). Re-armar una armada pide confirmación. */
   const armar = useCallback(async (orden?: readonly string[]): Promise<boolean> => {
     if (armada) {
+      setConfirmandoArmar(true)
       const ok = await confirm({ title: COPY_LLAVE.rearmarTitulo, description: COPY_LLAVE.rearmarTexto, confirmText: 'Re-armar', variant: 'warning' })
+      setConfirmandoArmar(false)
       if (!ok) return false
     }
     setOcupado('armar')
@@ -188,15 +197,17 @@ export function useLlave({ slug, tournamentId, status, onInscritosCambiaron }: A
       if (!r) return false
       if (!r.ok) { showError('No se pudo armar', String(r.data.error ?? 'Intenta de nuevo.')); return false }
       showSuccess(COPY_LLAVE.armada)
-      await leer()
+      await Promise.all([leer(), onCambio?.()])
       return true
     } finally {
       setOcupado(null)
     }
-  }, [armada, confirm, enviar, leer, ruta, showError, showSuccess])
+  }, [armada, confirm, enviar, leer, onCambio, ruta, showError, showSuccess])
 
   const ajusteDeLaSiembra = {
     orden: ajuste,
+    /** La hoja a la vista: con un orden en ajuste y sin el modal de re-armar encima. */
+    visible: ajuste != null && !confirmandoArmar,
     abrir: () => setAjuste(siembra.map((p) => p.id)),
     cerrar: () => setAjuste(null),
     mover: (id: string, paso: -1 | 1) => setAjuste((o) => (o ? moverEnLaSiembra(o, id, paso) : o)),
@@ -278,11 +289,11 @@ export function useLlave({ slug, tournamentId, status, onInscritosCambiaron }: A
       if (!r.ok) { showError('No se pudo reincorporar', String(r.data.error ?? 'Intenta de nuevo.')); return }
       if (typeof r.data.aviso === 'string') showWarning(COPY_LLAVE.reincorporarTitulo, r.data.aviso)
       else showSuccess(COPY_LLAVE.reincorporarTitulo, COPY_LLAVE.reincorporado(jugador.nombre))
-      await Promise.all([leer(), onInscritosCambiaron?.()])
+      await Promise.all([leer(), onCambio?.()])
     } finally {
       setOcupado(null)
     }
-  }, [confirm, enviar, leer, onInscritosCambiaron, showError, showSuccess, showWarning, tournamentId])
+  }, [confirm, enviar, leer, onCambio, showError, showSuccess, showWarning, tournamentId])
 
   return {
     datos,
@@ -297,7 +308,9 @@ export function useLlave({ slug, tournamentId, status, onInscritosCambiaron }: A
     retirados,
     hayPorAvanzar,
     nombreDe,
+    fueraDe,
     accionDe,
+    decisionDe: (fila: FilaDeLaLlave) => decisionParaElCruce(fila, fuera),
     armar,
     ajuste: ajusteDeLaSiembra,
     decision: {

@@ -29,6 +29,7 @@ import { EQUIPO_DE_COPA } from '@/lib/torneo/colores-de-copa'
 import { useIndiceOHcpDelAlta } from './hooks/useIndiceOHcpDelAlta'
 import { esModoHcpWhs } from '@/golf/core/compute-player-course-hcp'
 import { isMatchPlayFormat, isSharedBallFormat, resolveFormatoJuego } from '@/golf/formats'
+import { torneoConLlave } from '@/lib/torneo/componente-del-leaderboard'
 import { useCategoriaDeInscrito } from './hooks/useCategoriaDeInscrito'
 import { useHcpEditor } from '../scoring/hooks/useHcpEditor'
 import { firmaDeParejas, useHandicapDeParejas } from './hooks/useHandicapDeParejas'
@@ -367,7 +368,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories,
         volver={volverDelPanelDelTorneo(slugDelEventoDelVolver)}
         portada={tournament.cover_image_url ?? null}
       >
-        <PestanasDelPanel vigente={pestana} onCambiar={irA} />
+        <PestanasDelPanel vigente={pestana} onCambiar={irA} etiquetas={torneoConLlave(resolveFormatoJuego(tournament), tournament.bracket_mode) ? { grupos: 'Llave' } : undefined} />
       </EncabezadoDelPanel>}
 
       {/* El panel v4 no tiene pestañas a la vista: no es un tabpanel. */}
@@ -438,6 +439,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories,
             anotador={anotadorDeGrupos} armado={armado} handicapDeParejas={handicapDeParejas} parejasActivas={parejasActivas}
             hcpDeJuego={hcpDeJuego} ladosDeCopa={ladosDeCopa} teamFormat={teamFormat} teamSize={teamSize}
             capacidadDelGrupo={capacidadDelGrupo} trioDelGrupo={trioDelGrupo} rearmable={rearmable}
+            onInscritosCambiaron={fetchPlayers}
           />
         )}
 
