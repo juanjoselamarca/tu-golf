@@ -12,7 +12,7 @@
 //  - Cada texto se gana su lugar: sin «Terminado» bajo un 4&2, sin «Pasa a Cuartos» en el bye.
 
 import { siguienteCruce, type DecisionDelCruce } from '@/golf/torneo/llave'
-import { nombreConInicial, nombresConInicialDelPar } from '@/lib/iniciales'
+import { nombreConInicial } from '@/lib/iniciales'
 import type { CruceEnVivo, LlaveEnVivo, RondaDeLaLlaveEnVivo } from '@/lib/data/tournaments/llave-en-vivo'
 import type { HoyoDelMatchEnVivo } from '@/lib/data/tournaments/match-en-vivo'
 import { matchDeCopaTerminado } from '@/golf/formats/copa-match-play'
@@ -20,7 +20,7 @@ import { hoyosEnEspejo } from '../copa-texto'
 
 /** Un lado de la fila: un jugador, el que sale de los cruces anteriores, o nada (el lado vacío de un bye). */
 export type LadoDeLaFila =
-  | { tipo: 'jugador'; nombre: string; corto: string; siembra: number }
+  | { tipo: 'jugador'; nombre: string; siembra: number }
   | { tipo: 'por_definir'; texto: string }
   | { tipo: 'vacio' }
 
@@ -142,9 +142,10 @@ function textoPorDefinir(origen: CruceEnVivo | null): string {
   return 'Por definir'
 }
 
-function ladoDeLaFila(llave: LlaveEnVivo, c: CruceEnVivo, lado: 'a' | 'b', cortos: { a: string; b: string } | null): LadoDeLaFila {
+function ladoDeLaFila(llave: LlaveEnVivo, c: CruceEnVivo, lado: 'a' | 'b'): LadoDeLaFila {
   const j = c[lado]
-  if (j) return { tipo: 'jugador', nombre: j.nombre, corto: cortos ? cortos[lado] : nombreConInicial(j.nombre), siembra: j.siembra }
+  // Nombre completo: la fila nunca lo abrevia (`NombreEnteroDeLaFila`).
+  if (j) return { tipo: 'jugador', nombre: j.nombre, siembra: j.siembra }
   if (c.estado === 'bye') return { tipo: 'vacio' }
   return { tipo: 'por_definir', texto: textoPorDefinir(crucesQueAlimentan(llave, c)[lado]) }
 }
@@ -159,7 +160,8 @@ function rivalSiguiente(llave: LlaveEnVivo, c: CruceEnVivo): FilaDeLaLlave['sigu
   if (!ronda || !destino) return null
   const otro = s.lado === 'a' ? 'b' : 'a'
   const j = destino[otro]
-  const rival = j ? nombreConInicial(j.nombre) : textoPorDefinir(crucesQueAlimentan(llave, destino)[otro])
+  // El rival ya conocido va con su nombre completo, como en la fila (nunca abreviado).
+  const rival = j ? j.nombre : textoPorDefinir(crucesQueAlimentan(llave, destino)[otro])
   if (rival === 'Por definir') return null
   return { ronda: s.ronda, nombreDeLaRonda: ronda.nombre, rival }
 }
@@ -173,9 +175,8 @@ function etiquetaDeLaFila(a: LadoDeLaFila, b: LadoDeLaFila, centro: CentroDeLaFi
 
 /** La fila de un cruce. */
 export function filaDelCruce(llave: LlaveEnVivo, c: CruceEnVivo): FilaDeLaLlave {
-  const cortos = c.a && c.b ? nombresConInicialDelPar(c.a.nombre, c.b.nombre) : null
-  const a = ladoDeLaFila(llave, c, 'a', cortos)
-  const b = ladoDeLaFila(llave, c, 'b', cortos)
+  const a = ladoDeLaFila(llave, c, 'a')
+  const b = ladoDeLaFila(llave, c, 'b')
   const centro = centroDelCruce(c)
   const definido = cruceTerminado(c)
   const destacado = c.estado === 'decidido' ? ladoDelGanador(c) : esperaAlComite(c) ? null : liderEnElCruce(c)

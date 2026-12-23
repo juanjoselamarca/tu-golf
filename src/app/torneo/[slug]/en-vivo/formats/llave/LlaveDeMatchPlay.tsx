@@ -187,7 +187,8 @@ function BotonSiguiente({ siguiente, onIr }: { siguiente: NonNullable<FilaDeLaLl
         padding: '0 8px 0 12px', borderTop: '1px solid var(--border)', cursor: 'pointer', fontFamily: SANS, fontSize: '13px', color: 'var(--text-2)',
       }}
     >
-      <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+      {/* Se parte en palabras, nunca «…»: el nombre del rival va completo. */}
+      <span style={{ flex: 1, minWidth: 0, padding: '6px 0', lineHeight: 1.3, overflowWrap: 'normal', wordBreak: 'normal' }}>
         {siguiente.nombreDeLaRonda} · vs <b style={{ fontWeight: 600, color: 'var(--text)' }}>{siguiente.rival}</b>
       </span>
       <ChevronRight aria-hidden size={20} strokeWidth={1.75} color="var(--brand-on-bg)" style={{ flex: 'none' }} />

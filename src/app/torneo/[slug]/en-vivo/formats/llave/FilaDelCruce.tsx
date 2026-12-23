@@ -8,7 +8,7 @@
 
 import { ChevronDown } from 'lucide-react'
 import type { CSSProperties } from 'react'
-import { NombreDeLaFila } from '../NombreDeLaFila'
+import { NombreEnteroDeLaFila } from '../NombreDeLaFila'
 import type { FilaDeLaLlave, LadoDeLaFila } from './llave-texto'
 
 const SANS = "var(--font-dm-sans, 'DM Sans', sans-serif)"
@@ -43,11 +43,11 @@ function Mitad({ fila, lado }: { fila: FilaDeLaLlave; lado: 'a' | 'b' }) {
       <span className="num" style={{ flex: 'none', minWidth: '16px', fontSize: '13px', fontWeight: 500, color: 'var(--text-2)', textAlign: 'center' }}>
         {l.siembra > 0 ? l.siembra : ''}
       </span>
-      <NombreDeLaFila
+      {/* Nombre completo a los dos lados, nunca abreviado ni cortado (se achica dentro de la escala si no cabe). */}
+      <NombreEnteroDeLaFila
         nombre={l.nombre}
-        corto={l.corto}
         alinear={izquierda ? 'left' : 'right'}
-        style={{ fontSize: '16px', fontWeight: gana ? 700 : 500, color: pierde ? 'var(--text-2)' : 'var(--text)' }}
+        style={{ fontWeight: gana ? 700 : 500, color: pierde ? 'var(--text-2)' : 'var(--text)' }}
       />
     </span>
   )
@@ -62,8 +62,8 @@ function FilaDelBye({ fila }: { fila: FilaDeLaLlave }) {
       <span className="num" style={{ flex: 'none', minWidth: '16px', fontSize: '13px', fontWeight: 500, color: 'var(--text-2)', textAlign: 'center' }}>
         {l && l.siembra > 0 ? l.siembra : ''}
       </span>
-      <span style={{ flex: 1, minWidth: 0, fontSize: '16px', fontWeight: 500, color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-        {l?.nombre}
+      <span style={{ flex: 1, minWidth: 0 }}>
+        <NombreEnteroDeLaFila nombre={l?.nombre ?? ''} alinear="left" style={{ fontWeight: 500, color: 'var(--text)' }} />
       </span>
       <span data-testid="cruce-principal" style={{ flex: 'none', fontSize: '14px', fontWeight: 500, color: 'var(--text-2)' }}>bye</span>
     </div>

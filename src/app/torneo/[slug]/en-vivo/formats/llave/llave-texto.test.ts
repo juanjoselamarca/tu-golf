@@ -124,10 +124,10 @@ describe('fila del cruce', () => {
     const l = llave([c, OTRA_SEMI])
     expect(filaDelCruce(l, c).hoyos).toBeNull()
   })
-  it('la siembra va en los dos lados y el nombre corto se resuelve contra el rival', () => {
+  it('la siembra va en los dos lados, con el nombre completo (nunca abreviado)', () => {
     const l = llave([cruce({}), OTRA_SEMI])
     const f = filaDelCruce(l, l.rondas[0].cruces[0])
-    expect(f.a).toEqual({ tipo: 'jugador', nombre: 'Ana Rojas', corto: 'A. Rojas', siembra: 1 })
+    expect(f.a).toEqual({ tipo: 'jugador', nombre: 'Ana Rojas', siembra: 1 })
     expect(f.b).toMatchObject({ tipo: 'jugador', siembra: 4 })
   })
   it('bye: el lado vacío no dice nada y no hay «pasa a…»', () => {
@@ -147,10 +147,10 @@ describe('fila del cruce', () => {
     // Cada nombre va entero: el corte de línea solo puede caer junto a la «o».
     expect(f.a.tipo === 'por_definir' && f.a.texto).toBe('A.\u00A0Rojas o B.\u00A0Soto')
   })
-  it('adónde va el ganador: la ronda siguiente y el rival que lo espera', () => {
+  it('adónde va el ganador: la ronda siguiente y el rival que lo espera, con su nombre completo', () => {
     const l = llave([cruce({}), OTRA_SEMI], { a: null, b: DANI })
     const f = filaDelCruce(l, l.rondas[0].cruces[0])
-    expect(f.siguiente).toEqual({ ronda: 2, nombreDeLaRonda: 'Final', rival: 'D. Paz' })
+    expect(f.siguiente).toEqual({ ronda: 2, nombreDeLaRonda: 'Final', rival: 'Dani Paz' })
     expect(filaDelCruce(l, l.rondas[1].cruces[0]).siguiente).toBeNull()
   })
   it('sin rival conocido en la ronda siguiente no hay botón (uno que solo dijera «Final» no aporta)', () => {

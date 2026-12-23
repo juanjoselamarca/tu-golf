@@ -114,3 +114,67 @@ export function NombreDeLaFila({ nombre, corto: cortoDelPar, marca, alinear, sty
     </span>
   )
 }
+
+/** Tamaños del nombre entero, de mayor a menor, dentro de la escala de DESIGN.md. */
+export const ESCALA_DEL_NOMBRE_ENTERO = [16, 14, 13] as const
+
+/**
+ * Nombre que nunca se abrevia ni se corta (fila del cruce de la llave): los dos lados van siempre con el nombre completo,
+ * partido en palabras, en hasta 2 líneas. Si así no cabe (más de 2 líneas, o una palabra sola más ancha que la columna),
+ * baja un paso de `ESCALA_DEL_NOMBRE_ENTERO`; en el último paso se muestra igual, sin tope de líneas: nunca «…» ni media
+ * palabra. Se mide con una copia invisible por tamaño y se vuelve a medir si cambia el ancho.
+ */
+export function NombreEnteroDeLaFila({ nombre, alinear, style }: {
+  nombre: string
+  alinear: 'left' | 'right'
+  /** Sin `fontSize`: lo pone la escala. */
+  style?: CSSProperties
+}) {
+  const [paso, setPaso] = useState(0)
+  const medidas = useRef<Array<HTMLSpanElement | null>>([])
+
+  useLayoutEffect(() => {
+    const els = medidas.current
+    const medir = () => {
+      const i = ESCALA_DEL_NOMBRE_ENTERO.findIndex((tam, k) => {
+        const el = els[k]
+        if (!el || el.clientWidth === 0) return true // Sin layout (pruebas): el tamaño mayor.
+        const alto = tam * ALTO_DE_LINEA
+        return el.scrollHeight <= alto * (LINEAS_MAXIMAS + 0.5) && el.scrollWidth <= el.clientWidth + 1
+      })
+      setPaso(i === -1 ? ESCALA_DEL_NOMBRE_ENTERO.length - 1 : i)
+    }
+    medir()
+    if (typeof ResizeObserver === 'undefined' || !els[0]) return
+    const ro = new ResizeObserver(medir)
+    ro.observe(els[0])
+    return () => ro.disconnect()
+  }, [nombre])
+
+  const texto = (tam: number): CSSProperties => ({
+    ...style,
+    fontSize: `${tam}px`,
+    lineHeight: ALTO_DE_LINEA,
+    textAlign: alinear,
+    overflowWrap: 'normal',
+    wordBreak: 'normal',
+    hyphens: 'none',
+  })
+  const tam = ESCALA_DEL_NOMBRE_ENTERO[paso]
+  return (
+    <span style={{ position: 'relative', display: 'block', minWidth: 0, width: '100%' }}>
+      {ESCALA_DEL_NOMBRE_ENTERO.map((t, k) => (
+        <span
+          key={t}
+          ref={(el) => { medidas.current[k] = el }}
+          aria-hidden
+          data-testid="medida-del-nombre-entero"
+          style={{ ...texto(t), position: 'absolute', inset: '0 0 auto 0', visibility: 'hidden', pointerEvents: 'none', display: 'block' }}
+        >
+          {nombre}
+        </span>
+      ))}
+      <span data-testid="nombre-de-la-fila" data-tam={tam} style={{ ...texto(tam), display: 'block' }}>{nombre}</span>
+    </span>
+  )
+}

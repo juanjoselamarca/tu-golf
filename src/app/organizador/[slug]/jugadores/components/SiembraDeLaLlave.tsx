@@ -7,7 +7,7 @@ import type { ReactNode } from 'react'
 import { ChevronDown, ChevronUp } from 'lucide-react'
 import { BottomSheet } from '@/components/ui/BottomSheet'
 import { Button } from '@/components/ui/Button'
-import { formatearHandicap } from '@/golf/handicap-index-range'
+import { formatearIndice, MARCA_SIN_HANDICAP } from '@/golf/handicap-index-range'
 import type { InscritoDeLaLlave } from '@/lib/data/tournaments/llave-del-panel'
 
 
@@ -15,8 +15,8 @@ function Fila({ numero, jugador, children }: { numero: number; jugador: Inscrito
   return (
     <li data-testid="siembra-fila" style={{ minHeight: '48px', display: 'flex', alignItems: 'center', gap: '12px', padding: '0 4px 0 12px', borderTop: numero === 1 ? undefined : '1px solid var(--border)' }}>
       <span className="num" style={{ flex: 'none', minWidth: '20px', fontSize: '13px', fontWeight: 500, color: 'var(--text-2)', textAlign: 'center' }}>{numero}</span>
-      <span style={{ flex: 1, minWidth: 0, fontSize: '16px', fontWeight: 500, color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{jugador.nombre}</span>
-      <span className="num" aria-label={`Índice ${formatearHandicap(jugador.indice)}`} style={{ flex: 'none', fontSize: '14px', color: 'var(--text-2)', paddingRight: children ? 0 : '8px' }}>{formatearHandicap(jugador.indice)}</span>
+      <span style={{ flex: 1, minWidth: 0, padding: '6px 0', fontSize: '16px', lineHeight: 1.25, fontWeight: 500, color: 'var(--text)', overflowWrap: 'normal', wordBreak: 'normal' }}>{jugador.nombre}</span>
+      <span className="num" aria-label={`Índice ${jugador.indice != null ? formatearIndice(jugador.indice) : MARCA_SIN_HANDICAP}`} style={{ flex: 'none', fontSize: '14px', color: 'var(--text-2)', paddingRight: children ? 0 : '8px' }}>{jugador.indice != null ? formatearIndice(jugador.indice) : MARCA_SIN_HANDICAP}</span>
       {children}
     </li>
   )
