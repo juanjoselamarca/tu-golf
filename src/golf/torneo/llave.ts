@@ -28,9 +28,11 @@ export const JUGADORES_MIN_DE_LA_LLAVE = 2
 
 /**
  * Cómo se decidió un cruce. FUENTE ÚNICA (la columna `tournament_bracket_matches.decision` tendrá el mismo CHECK).
- * 'jugado' = el match en la cancha; 'bye' = no tuvo rival; 'walkover' / 'retiro' / 'desempate' = lo fija el comité.
+ * 'jugado' = el match en la cancha; 'bye' = no tuvo rival; 'walkover' / 'retiro' / 'desempate' / 'comite' = lo fija el
+ * comité. 'comite': el match no terminó, sin AS al último hoyo y sin nadie retirado (D1: el ganador lo asigna el
+ * organizador); nunca se dice 'retiro' de un match en que nadie se retiró.
  */
-export const DECISIONES_DEL_CRUCE = ['jugado', 'bye', 'walkover', 'retiro', 'desempate'] as const
+export const DECISIONES_DEL_CRUCE = ['jugado', 'bye', 'walkover', 'retiro', 'desempate', 'comite'] as const
 export type DecisionDelCruce = (typeof DECISIONES_DEL_CRUCE)[number]
 
 /** Las que no salen solas del cuadro ni de la tarjeta: las adjudica el comité a mano (ni 'jugado' ni 'bye'). */
@@ -41,7 +43,7 @@ export const DECISIONES_DEL_COMITE = DECISIONES_DEL_CRUCE.filter(esDelComite) as
 /**
  * Las decisiones atadas a la tarjeta del cruce: 'jugado' (lo dio el motor) y 'desempate' (D1: el comité decide un AS
  * que el motor leyó de la tarjeta). Corregir esa tarjeta puede cambiarlas: reabrirla las deshace y la auditoría las
- * relee. Walkover y retiro no: la adjudicación manda sobre los golpes.
+ * relee. Walkover, retiro y comité no: la adjudicación manda sobre los golpes.
  */
 export function decisionAtadaALaTarjeta(decision: string | null | undefined): boolean {
   return decision === 'jugado' || decision === 'desempate'
@@ -50,6 +52,37 @@ export function decisionAtadaALaTarjeta(decision: string | null | undefined): bo
 /** Decisiones que adjudica un retiro (WD/DQ): sola (`adjudicar_por_retiro`, sin quién decidió) o el comité. */
 export function decisionPorRetiro(decision: string | null | undefined): boolean {
   return decision === 'walkover' || decision === 'retiro'
+}
+
+/** Lo que define con qué decisión adjudica el comité un cruce sin ganador. */
+export interface CruceParaElComite {
+  /** La tarjeta cerró con el match AS al último hoyo (lo que da la tarjeta: `alCerrar` 'empate'). */
+  empateAlUltimoHoyo: boolean
+  /** Alguno de los dos está fuera (WD o DQ). */
+  conRetirado: boolean
+  /** Nadie jugó un hoyo del match (sin empezar o sin hoyos jugados). */
+  sinJuego: boolean
+}
+
+/**
+ * Con qué decisión adjudica el comité un cruce. FUENTE ÚNICA (el panel la manda, el servidor la exige con
+ * `decisionCalzaConElCruce`): AS al último hoyo → 'desempate' (D1, aunque haya un retirado: lo da la tarjeta). Con
+ * un jugador fuera: 'walkover' si no se jugó ningún hoyo, 'retiro' si sí. Sin nadie fuera (el match no terminó)
+ * → 'comite': nadie se retiró.
+ */
+export function decisionDelComite(c: CruceParaElComite): DecisionDelComite {
+  if (c.empateAlUltimoHoyo) return 'desempate'
+  if (!c.conRetirado) return 'comite'
+  return c.sinJuego ? 'walkover' : 'retiro'
+}
+
+/**
+ * ¿La decisión que pide el comité dice la verdad sobre los retiros del cruce? Walkover y retiro exigen a alguien
+ * fuera; 'comite', a nadie fuera (con uno fuera es walkover o retiro). El desempate lo valida la tarjeta (el motor).
+ */
+export function decisionCalzaConElCruce(decision: DecisionDelComite, conRetirado: boolean): boolean {
+  if (decision === 'desempate') return true
+  return decision === 'comite' ? !conRetirado : conRetirado
 }
 
 /** Lo que mira `adjudicacionAutomaticaEnContra` de un cruce guardado (columnas de `tournament_bracket_matches`). */

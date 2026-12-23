@@ -1,7 +1,8 @@
 'use client'
 
 // Decidir un cruce por comité (D1: el AS al 18 lo decide el comité; también el match con un retirado que la llave no
-// adjudicó sola). Dos pasos en la misma hoja: elegir quién pasa (dos opciones iguales, una bajo la otra) y confirmar.
+// adjudicó sola, y el match que no terminó sin nadie retirado). Dos pasos en la misma hoja: elegir quién pasa (dos
+// opciones iguales, una bajo la otra) y confirmar.
 
 import { useState } from 'react'
 import { Check } from 'lucide-react'
@@ -13,6 +14,7 @@ import type { FilaDeLaLlave } from '@/app/torneo/[slug]/en-vivo/formats/llave/ll
 /** La línea bajo el título: por qué lo decide el comité. La jerga (AS, walkover) no se traduce. */
 export function motivoDeLaDecision(decision: DecisionDelComite): string {
   if (decision === 'desempate') return 'Terminó AS. Elige quién pasa.'
+  if (decision === 'comite') return 'El match no terminó. Elige quién pasa.'
   return `Elige quién pasa por ${decision}.`
 }
 

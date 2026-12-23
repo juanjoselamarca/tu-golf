@@ -94,6 +94,7 @@ const PALABRA_DE_LA_DECISION: Record<Exclude<DecisionDelCruce, 'jugado' | 'bye'>
   walkover: 'walkover',
   retiro: 'retiro',
   desempate: 'desempate',
+  comite: 'comité',
 }
 
 export function centroDelCruce(c: CruceEnVivo): CentroDeLaFila {
@@ -275,9 +276,10 @@ export function campeonDeLaLlaveEnVivo(llave: LlaveEnVivo): { nombre: string; de
   const contra = rival ? ` a ${nombreConInicial(rival.nombre)}` : ''
   const detalle = final.decision === 'walkover' ? 'Ganó la Final por walkover'
     : final.decision === 'retiro' ? 'Ganó la Final por retiro'
-      : final.decision === 'desempate' ? `Ganó la Final${contra} en desempate`
-        : final.resultado ? `Ganó la Final ${final.resultado}${contra}`
-          : `Ganó la Final${contra}`
+      : final.decision === 'comite' ? 'Ganó la Final por decisión del comité'
+        : final.decision === 'desempate' ? `Ganó la Final${contra} en desempate`
+          : final.resultado ? `Ganó la Final ${final.resultado}${contra}`
+            : `Ganó la Final${contra}`
   return { nombre: ganador.nombre, detalle }
 }
 

@@ -2,7 +2,7 @@
 //
 // Lo que decide el comité en un cruce de la llave de match play (plan docs/superpowers/plans/2026-12-19-llaves-match-play.md
 // §5, «Decidir»): el desempate de un match AS al último hoyo (D1: nunca el anotador), el walkover y el retiro (la
-// adjudicación manda sobre los golpes), confirmar el ganador que da la tarjeta cuando la llave no avanzó sola (p. ej. la
+// adjudicación manda sobre los golpes), el match que no terminó sin nadie retirado ('comite', D1), confirmar el ganador que da la tarjeta cuando la llave no avanzó sola (p. ej. la
 // tarjeta se jugó sin la tabla de SI del match), y deshacer una decisión suya. Todo va por RPC bajo `bloquear_llave`
 // (`adjudicar_con_la_tarjeta`, `avanzar_llave`, `deshacer_decision_del_cruce`) con reintento en deadlock, y después la
 // llave se pone al día (`reconciliarLaLlave`). Un cruce desierto (los dos retirados) se resuelve con dos adjudicaciones,
@@ -16,8 +16,8 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { captureError } from '@/lib/error-tracking'
 import { esRondaCerrada } from '@/golf/ronda-libre/estado-ronda'
 import { FINALIZADO_STATUSES, torneoAceptaScores } from '@/golf/tournament-live-status'
-import { inscritoAprobado } from '@/golf/tournament-status'
-import { adjudicacionAutomaticaEnContra, decisionAtadaALaTarjeta, decisionPorRetiro, type AdjudicacionDelCruce, type DecisionDelComite } from '@/golf/torneo/llave'
+import { inscritoAprobado, jugadorFueraDelTorneo } from '@/golf/tournament-status'
+import { adjudicacionAutomaticaEnContra, decisionAtadaALaTarjeta, decisionCalzaConElCruce, decisionPorRetiro, type AdjudicacionDelCruce, type DecisionDelComite } from '@/golf/torneo/llave'
 import { juegaConLlave } from '@/lib/draft/modos-de-match-play'
 import { leerCrucesDeLaLlave, MENSAJE_TORNEO_SIN_LLAVE, type CruceGuardado } from './llave'
 import { reconciliarLaLlave, resultadoDeLaTarjeta, rpcDeLaLlave } from './llave-reconciliar'
@@ -42,6 +42,7 @@ export const MENSAJES_DECIDIR = {
   sinTarjeta: 'Este match no tiene tarjeta: se decide sobre un match jugado.',
   tarjetaAbierta: 'La tarjeta del match sigue abierta: ciérrala antes de decidir.',
   sinEmpate: 'El match no terminó empatado al último hoyo: no hay desempate que decidir.',
+  retirosCambiaron: 'Cambió quién está retirado en este match. Recarga e intenta de nuevo.',
   sinGanadorEnLaTarjeta: 'La tarjeta no da un ganador: el match terminó empatado o sin terminar.',
   otroGanadorEnLaTarjeta: 'La tarjeta da otro ganador. Revísala antes de confirmar.',
   deshacerJugado: 'Este resultado salió de la tarjeta: se corrige reabriendo su tarjeta.',
@@ -151,6 +152,12 @@ async function adjudicar(
       },
     }
   } else {
+    // Walkover y retiro exigen a alguien fuera; 'comite', a nadie (`decisionCalzaConElCruce`): nunca se guarda un
+    // retiro que no pasó. Se lee aquí (el panel pudo quedar viejo: alguien reincorporado o retirado entretanto).
+    const { data: jugadores, error: jErr } = await svc.from('players').select('id, status').in('id', [cruce.a, cruce.b])
+    if (jErr) throw new Error(jErr.message ?? 'no se pudo leer a los jugadores del match')
+    const conRetirado = ((jugadores ?? []) as Array<{ status: string | null }>).some((p) => jugadorFueraDelTorneo(p.status))
+    if (pedido.accion === 'adjudicar' && !decisionCalzaConElCruce(pedido.decision, conRetirado)) return no(409, MENSAJES_DECIDIR.retirosCambiaron)
     rpc = { nombre: 'avanzar_llave', args: { p_match_id: cruce.id, p_ganador: pedido.ganador, p_decision: decision, p_resultado: null, p_por: porUserId } }
   }
   const { data, error } = await rpcDeLaLlave(() => svc.rpc(rpc.nombre, rpc.args))
