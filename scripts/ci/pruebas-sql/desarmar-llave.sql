@@ -16,20 +16,26 @@ BEGIN;
 
 -- ── Datos (como postgres) ────────────────────────────────────────────────────────────────────────────────────
 INSERT INTO auth.users (id, email, raw_user_meta_data) VALUES
-  ('a9b00000-0000-4000-8000-000000000001', 'org-desarmar-llave@prueba.test', '{"name":"Organizador"}');
+  ('a9b00000-0000-4000-8000-000000000001', 'org-desarmar-llave@prueba.test', '{"name":"Organizador"}'),
+  ('a9b00000-0000-4000-8000-000000000011', 'j1-desarmar-llave@prueba.test', '{"name":"Jugador 1"}'),
+  ('a9b00000-0000-4000-8000-000000000012', 'j2-desarmar-llave@prueba.test', '{"name":"Jugador 2"}'),
+  ('a9b00000-0000-4000-8000-000000000013', 'j3-desarmar-llave@prueba.test', '{"name":"Jugador 3"}'),
+  ('a9b00000-0000-4000-8000-000000000014', 'j4-desarmar-llave@prueba.test', '{"name":"Jugador 4"}'),
+  ('a9b00000-0000-4000-8000-000000000015', 'j5-desarmar-llave@prueba.test', '{"name":"Jugador 5"}'),
+  ('a9b00000-0000-4000-8000-000000000016', 'j6-desarmar-llave@prueba.test', '{"name":"Jugador 6"}');
 
 INSERT INTO public.tournaments (id, name, slug, organizer_id, date_start, status, bracket_mode) VALUES
   ('d9b00000-0000-4000-8000-000000000001', 'Llave', 'desarmar-llave', 'a9b00000-0000-4000-8000-000000000001', current_date, 'open', 'single_elimination'),
   ('d9b00000-0000-4000-8000-000000000003', 'En juego', 'desarmar-en-juego', 'a9b00000-0000-4000-8000-000000000001', current_date, 'in_progress', 'single_elimination'),
   ('d9b00000-0000-4000-8000-000000000004', 'Con tarjeta', 'borrar-con-tarjeta', 'a9b00000-0000-4000-8000-000000000001', current_date, 'open', NULL);
 
-INSERT INTO public.players (id, tournament_id, player_name, handicap_at_registration, status) VALUES
-  ('c9b00000-0000-4000-8000-000000000001', 'd9b00000-0000-4000-8000-000000000001', 'Jugador 1', 2, 'approved'),
-  ('c9b00000-0000-4000-8000-000000000002', 'd9b00000-0000-4000-8000-000000000001', 'Jugador 2', 5, 'approved'),
-  ('c9b00000-0000-4000-8000-000000000003', 'd9b00000-0000-4000-8000-000000000001', 'Jugador 3', 8, 'approved'),
-  ('c9b00000-0000-4000-8000-000000000004', 'd9b00000-0000-4000-8000-000000000001', 'Jugador 4', 11, 'approved'),
-  ('c9b00000-0000-4000-8000-000000000005', 'd9b00000-0000-4000-8000-000000000001', 'Pendiente', 14, 'pending'),
-  ('c9b00000-0000-4000-8000-000000000006', 'd9b00000-0000-4000-8000-000000000004', 'Con tarjeta', 9, 'approved');
+INSERT INTO public.players (id, tournament_id, player_name, handicap_at_registration, status, user_id) VALUES
+  ('c9b00000-0000-4000-8000-000000000001', 'd9b00000-0000-4000-8000-000000000001', 'Jugador 1', 2, 'approved', 'a9b00000-0000-4000-8000-000000000011'),
+  ('c9b00000-0000-4000-8000-000000000002', 'd9b00000-0000-4000-8000-000000000001', 'Jugador 2', 5, 'approved', 'a9b00000-0000-4000-8000-000000000012'),
+  ('c9b00000-0000-4000-8000-000000000003', 'd9b00000-0000-4000-8000-000000000001', 'Jugador 3', 8, 'approved', 'a9b00000-0000-4000-8000-000000000013'),
+  ('c9b00000-0000-4000-8000-000000000004', 'd9b00000-0000-4000-8000-000000000001', 'Jugador 4', 11, 'approved', 'a9b00000-0000-4000-8000-000000000014'),
+  ('c9b00000-0000-4000-8000-000000000005', 'd9b00000-0000-4000-8000-000000000001', 'Pendiente', 14, 'pending', 'a9b00000-0000-4000-8000-000000000015'),
+  ('c9b00000-0000-4000-8000-000000000006', 'd9b00000-0000-4000-8000-000000000004', 'Con tarjeta', 9, 'approved', 'a9b00000-0000-4000-8000-000000000016');
 
 -- Torneo todavía open, pero con un grupo que ya tiene tarjeta: grupos fijos.
 INSERT INTO public.rondas_libres (id, codigo, course_name, fecha, creador_id, formato_juego, holes, estado) VALUES
