@@ -4,7 +4,7 @@
 // importa la lectura del inicio, de servidor) porque el panel (cliente) también lo lee.
 
 /**
- * Borrar antes de iniciar a quien está en la llave la desarma primero (`borrarInscrito`, `desarmar_llave`): re-armar
+ * Borrar antes de iniciar a quien está en la llave la desarma primero (`borrarInscrito`, RPC `borrar_inscrito`): re-armar
  * no lo sacaría (el armado toma a todos los aprobados). El panel avisa que hay que armarla de nuevo.
  */
 export const MENSAJE_LLAVE_DESARMADA = 'La llave se desarmó: ármala de nuevo en la pestaña Llave.'
