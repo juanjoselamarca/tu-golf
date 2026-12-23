@@ -70,3 +70,28 @@ describe('NombreEnteroDeLaFila', () => {
     expect([...ESCALA_DEL_NOMBRE_ENTERO]).toEqual([16, 14, 13])
   })
 })
+
+describe('NombreEnteroDeLaFila: el paso de la fila (simetría)', () => {
+  it('con `paso` de la fila más chico, se muestra a ese tamaño aunque el suyo quepa a 16; avisa su propio paso', () => {
+    layout(110)
+    const onPaso = vi.fn()
+    render(<NombreEnteroDeLaFila nombre="Matías Vial" alinear="left" paso={1} onPaso={onPaso} />)
+    expect(visible().dataset.tam).toBe('14')
+    expect(onPaso).toHaveBeenLastCalledWith(0)
+  })
+
+  it('nunca más grande que el suyo: `paso` 0 de la fila no agranda un nombre que solo cabe a 14', () => {
+    layout(80)
+    render(<NombreEnteroDeLaFila nombre="Joaquín Undurraga" alinear="left" paso={0} />)
+    expect(visible().dataset.tam).toBe('14')
+  })
+
+  it('cambiar el peso (pasa a ir arriba, negrita) vuelve a medir', () => {
+    layout(110)
+    const onPaso = vi.fn()
+    const { rerender } = render(<NombreEnteroDeLaFila nombre="Matías Vial" alinear="left" style={{ fontWeight: 500 }} onPaso={onPaso} />)
+    const antes = onPaso.mock.calls.length
+    rerender(<NombreEnteroDeLaFila nombre="Matías Vial" alinear="left" style={{ fontWeight: 700 }} onPaso={onPaso} />)
+    expect(onPaso.mock.calls.length).toBeGreaterThan(antes)
+  })
+})

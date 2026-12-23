@@ -134,7 +134,11 @@ function crucesQueAlimentan(llave: LlaveEnVivo, c: Pick<CruceEnVivo, 'ronda' | '
   return { a: de('a'), b: de('b') }
 }
 
-/** Quién puede llegar a un lado vacío: «X o Y» si el cruce anterior ya tiene sus dos jugadores; si no, «Por definir». */
+/**
+ * Quién puede llegar a un lado vacío: «X o Y» si el cruce anterior ya tiene sus dos jugadores; si no, «Por definir».
+ * Va con inicial («M. Vial o J. Undurraga») a propósito (decidido por el CTO en la revisión del PR 6): no es la fila de
+ * un jugador sino el aviso de quién puede llegar, y la regla de nombre entero es para la fila del jugador.
+ */
 function textoPorDefinir(origen: CruceEnVivo | null): string {
   // Cada nombre va entero en su línea («A. Morales o / F. Contreras», nunca «F.» suelto al final).
   const entero = (nombre: string) => nombreConInicial(nombre).replace(/ /g, '\u00A0')
