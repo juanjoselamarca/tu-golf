@@ -90,6 +90,16 @@ describe('LlaveDeMatchPlay', () => {
     expect(bye.querySelector('[data-testid^="cruce-lado-"]')).toBeNull()
     expect(bye.textContent).toMatch(/bye$/)
   })
+  it('?match= de un cruce que la llave ya avanzó (decidido, sin tira): «Ver la tarjeta» igual está', () => {
+    const decidida: LlaveEnVivo = { ...EN_JUEGO, rondas: [{ ...EN_JUEGO.rondas[0], cruces: EN_JUEGO.rondas[0].cruces.map((c) => (c.groupId === 'g1' ? { ...c, estado: 'decidido', ganador: c.a?.id ?? null, decision: 'jugado', match: null } : c)) }, EN_JUEGO.rondas[1]] }
+    render(<LlaveDeMatchPlay llave={decidida} matchInicial="g1" tarjetaDelMatch="ABCD12" />)
+    expect(screen.queryByTestId('tira-del-cruce')).toBeNull()
+    expect(screen.getByTestId('cruce-ver-tarjeta').getAttribute('href')).toBe('/ronda-libre/ABCD12')
+  })
+  it('accion: lo que el panel pone bajo cada cruce', () => {
+    render(<LlaveDeMatchPlay llave={EN_JUEGO} accion={(f) => <span data-testid="accion">{f.clave}</span>} />)
+    expect(screen.getAllByTestId('accion').length).toBeGreaterThan(0)
+  })
   it('?match= que llega tarde no pisa lo que quien mira ya eligió', () => {
     const sinPedido: LlaveEnVivo = { ...EN_JUEGO, rondas: [{ ...EN_JUEGO.rondas[0], cruces: EN_JUEGO.rondas[0].cruces.map((c) => ({ ...c, groupId: c.groupId === 'g1' ? 'gx' : c.groupId })) }, EN_JUEGO.rondas[1]] }
     const { rerender } = render(<LlaveDeMatchPlay llave={sinPedido} matchInicial="g1" />)

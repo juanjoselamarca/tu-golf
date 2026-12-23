@@ -7,7 +7,7 @@
 // espectador de match play, `MatchStrip`). Todo sale de `TorneoEnVivo.llave`; nada se recalcula acá.
 
 import { ChevronDown, ChevronRight, FileText, Trophy } from 'lucide-react'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { navbarHeight } from '@/lib/navbar-height'
 import type { LlaveEnVivo } from '@/lib/data/tournaments/llave-en-vivo'
 import { COLOR_DEL_LADO, COLORES_DEL_DUELO } from '@/app/ronda-libre/[codigo]/components/CasillaDeHoyo'
@@ -34,13 +34,17 @@ const idDelPanel = (ronda: number) => `llave-panel-${ronda}`
 /**
  * `matchInicial` (`?match=<grupo>`, LB-I): quien acaba de finalizar la tarjeta de su cruce llega a esa ronda con el
  * cruce abierto, a la vista y con el foco; `tarjetaDelMatch` (`?tarjeta=`) agrega «Ver la tarjeta» en ese cruce.
+ * El cruce pedido muestra «Ver la tarjeta» también si ya no tiene tira: al cerrar la tarjeta la llave lo avanza
+ * (decidido, sin hoyos que mostrar) y quien la finalizó igual tiene que poder volver a ella.
  * `llevarAlMatch` = false cuando el aviso del anotador ya ocupa la vista (como en la copa).
+ * `accion`: lo que va bajo cada cruce además (el panel del organizador: decidir, deshacer); null = nada.
  */
-export default function LlaveDeMatchPlay({ llave, matchInicial, tarjetaDelMatch, llevarAlMatch = true }: {
+export default function LlaveDeMatchPlay({ llave, matchInicial, tarjetaDelMatch, llevarAlMatch = true, accion }: {
   llave: LlaveEnVivo
   matchInicial?: string | null
   tarjetaDelMatch?: string | null
   llevarAlMatch?: boolean
+  accion?: (fila: FilaDeLaLlave) => ReactNode
 }) {
   const vista = useLlaveDeMatchPlay(llave, matchInicial)
   const filaPedida = useRef<HTMLDivElement | null>(null)
@@ -86,6 +90,12 @@ export default function LlaveDeMatchPlay({ llave, matchInicial, tarjetaDelMatch,
                   <FilaDelCruce fila={fila} abierto={vista.abierto === fila.clave} onToggle={() => vista.alternar(fila.clave)} />
                 </div>
                 {vista.abierto === fila.clave && <TiraDelCruce fila={fila} tarjeta={fila.clave === vista.crucePedido ? tarjetaDelMatch : null} />}
+                {tarjetaDelMatch && fila.clave === vista.crucePedido && !tieneTira(fila) && (
+                  <div style={{ display: 'flex', justifyContent: 'center', padding: '12px', borderTop: '1px solid var(--border-md)', background: 'var(--surface-soft)' }}>
+                    <VerLaTarjeta codigo={tarjetaDelMatch} />
+                  </div>
+                )}
+                {accion?.(fila)}
                 {fila.siguiente && <BotonSiguiente siguiente={fila.siguiente} onIr={vista.irARonda} />}
               </li>
             ))}
@@ -120,6 +130,8 @@ export default function LlaveDeMatchPlay({ llave, matchInicial, tarjetaDelMatch,
   )
 }
 
+const tieneTira = (fila: FilaDeLaLlave) => fila.hoyos != null && fila.a.tipo === 'jugador' && fila.b.tipo === 'jugador'
+
 /** La tira hoyo a hoyo del cruce (la de la vista de espectador de match play), en el orden del cruce. */
 function TiraDelCruce({ fila, tarjeta }: { fila: FilaDeLaLlave; tarjeta?: string | null }) {
   const { a, b } = fila
@@ -137,22 +149,27 @@ function TiraDelCruce({ fila, tarjeta }: { fila: FilaDeLaLlave; tarjeta?: string
           nombres: apellidosDelMatch(a.nombre, b.nombre),
         }}
       />
-      {tarjeta && (
-        <a
-          href={`/ronda-libre/${encodeURIComponent(tarjeta)}`}
-          data-testid="cruce-ver-tarjeta"
-          className={FOCO}
-          style={{
-            alignSelf: 'center', boxSizing: 'border-box', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '8px',
-            minHeight: '44px', padding: '0 16px', borderRadius: '12px', border: '1px solid var(--border-md)', background: 'var(--bg-surface)',
-            fontFamily: SANS, fontSize: '14px', fontWeight: 600, color: 'var(--text)', textDecoration: 'none',
-          }}
-        >
-          <FileText aria-hidden size={18} strokeWidth={1.75} color="var(--brand-on-bg)" />
-          Ver la tarjeta
-        </a>
-      )}
+      {tarjeta && <VerLaTarjeta codigo={tarjeta} />}
     </div>
+  )
+}
+
+/** Vuelve a la tarjeta del cruce (`/ronda-libre/<código>`): 44 px, ícono del sistema. */
+function VerLaTarjeta({ codigo }: { codigo: string }) {
+  return (
+    <a
+      href={`/ronda-libre/${encodeURIComponent(codigo)}`}
+      data-testid="cruce-ver-tarjeta"
+      className={FOCO}
+      style={{
+        alignSelf: 'center', boxSizing: 'border-box', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '8px',
+        minHeight: '44px', padding: '0 16px', borderRadius: '12px', border: '1px solid var(--border-md)', background: 'var(--bg-surface)',
+        fontFamily: SANS, fontSize: '14px', fontWeight: 600, color: 'var(--text)', textDecoration: 'none',
+      }}
+    >
+      <FileText aria-hidden size={18} strokeWidth={1.75} color="var(--brand-on-bg)" />
+      Ver la tarjeta
+    </a>
   )
 }
 
