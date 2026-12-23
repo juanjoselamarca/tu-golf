@@ -103,7 +103,7 @@ export const COPY_LLAVE = {
   deshacerTexto: (a: string, b: string) => `${a} vs ${b} vuelve a quedar sin ganador.`,
   reincorporarTitulo: 'Reincorporar',
   reincorporarTexto: (nombre: string) => `${nombre} vuelve a la llave y se deshace el walkover de su retiro.`,
-  reincorporado: (nombre: string) => `${nombre} vuelve a la llave.`,
+  reincorporado: 'Vuelve a la llave.',
   decidido: (nombre: string) => `${nombre} pasa.`,
   alDia: 'Llave al día',
 } as const
@@ -288,8 +288,9 @@ export function useLlave({ slug, tournamentId, status, onCambio }: Args) {
       const r = await enviar('/api/game', { action: 'reinstate_player', tournament_id: tournamentId, player_id: jugador.id }, 'reincorporar')
       if (!r) return
       if (!r.ok) { showError('No se pudo reincorporar', String(r.data.error ?? 'Intenta de nuevo.')); return }
-      if (typeof r.data.aviso === 'string') showWarning(COPY_LLAVE.reincorporarTitulo, r.data.aviso)
-      else showSuccess(COPY_LLAVE.reincorporarTitulo, COPY_LLAVE.reincorporado(jugador.nombre))
+      // El toast nombra a quién y dice qué pasó (o el aviso del servidor si su match ya siguió).
+      if (typeof r.data.aviso === 'string') showWarning(jugador.nombre, r.data.aviso)
+      else showSuccess(jugador.nombre, COPY_LLAVE.reincorporado)
       await Promise.all([leer(), onCambio?.()])
     } finally {
       setOcupado(null)

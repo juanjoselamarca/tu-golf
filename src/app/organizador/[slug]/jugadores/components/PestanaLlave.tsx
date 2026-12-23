@@ -114,7 +114,7 @@ function AntesDeIniciar({ l }: { l: Llave }) {
         : l.siembra.length > 0 && <ListaDeLaSiembra jugadores={l.siembra} />}
       <ParDeAcciones>
         <Button type="button" variant="nav" leftIcon={<ListOrdered size={18} aria-hidden />} disabled={armando || !!l.motivoParaArmar} onClick={l.ajuste.abrir} data-testid="llave-ajustar">
-          Ajustar siembra
+          Siembra
         </Button>
         <Button
           type="button"
@@ -170,8 +170,11 @@ function EnJuego({ l }: { l: Llave }) {
           <ul aria-label="Retirados" style={{ listStyle: 'none', margin: 0, padding: 0, border: '1px solid var(--border-md)', borderRadius: '12px', background: 'var(--bg-surface)', overflow: 'hidden' }}>
             {l.retirados.map((p, i) => (
               <li key={p.id} data-testid="llave-retirado" style={{ minHeight: '56px', display: 'flex', alignItems: 'center', gap: '12px', padding: '6px 6px 6px 12px', borderTop: i === 0 ? undefined : '1px solid var(--border)' }}>
-                <span style={{ flex: 1, minWidth: 0, fontSize: '16px', fontWeight: 500, color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.nombre}</span>
-                <span style={{ flex: 'none', fontSize: '13px', fontWeight: 600, color: 'var(--status-warn-fg)' }}>WD</span>
+                {/* WD bajo el nombre: el nombre se lee entero junto al botón a 390 px. */}
+                <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+                  <span style={{ fontSize: '16px', fontWeight: 500, color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.nombre}</span>
+                  <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--status-warn-fg)' }}>WD</span>
+                </span>
                 <Button type="button" variant="nav" loading={l.ocupado === 'reincorporar'} disabled={ocupado} leftIcon={<UserRoundPlus size={16} aria-hidden />} onClick={() => void l.reincorporar(p)} data-testid="llave-reincorporar">
                   Reincorporar
                 </Button>

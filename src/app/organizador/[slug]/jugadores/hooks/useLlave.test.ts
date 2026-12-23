@@ -178,11 +178,11 @@ describe('useLlave · acciones', () => {
     respuestas.push({ ok: true, cuerpo: { success: true, status: 'approved', aviso: 'Su match en la llave ya siguió: lo corrige el organizador.' } })
     await act(async () => { await result.current.reincorporar(caro) })
     expect(posts()[0]).toMatchObject({ url: '/api/game', cuerpo: { action: 'reinstate_player', tournament_id: 'T', player_id: 'p3' } })
-    expect(toast.showWarning).toHaveBeenCalledWith('Reincorporar', 'Su match en la llave ya siguió: lo corrige el organizador.')
+    expect(toast.showWarning).toHaveBeenCalledWith('Caro', 'Su match en la llave ya siguió: lo corrige el organizador.')
     expect(relee).toHaveBeenCalled()
     respuestas.push({ ok: true, cuerpo: { success: true, status: 'approved' } })
     await act(async () => { await result.current.reincorporar(caro) })
-    expect(toast.showSuccess).toHaveBeenCalledWith('Reincorporar', 'Caro vuelve a la llave.')
+    expect(toast.showSuccess).toHaveBeenCalledWith('Caro', 'Vuelve a la llave.')
   })
 
   it('sin conexión: avisa sin romper', async () => {
