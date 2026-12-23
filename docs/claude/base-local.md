@@ -27,7 +27,11 @@ Next lee `.env.development.local` antes que `.env.local` solo en `next dev`; `ne
 ## Día a día
 
 - `supabase stop` la apaga y conserva los datos; `npm run db:local` la vuelve a levantar.
-- Rama con migraciones nuevas: `supabase migration up`. Para partir de cero: `supabase db reset` y `npm run db:local`.
+- Rama con migraciones nuevas: `supabase migration up --include-all` (sin el flag falla si una es anterior a la última
+  aplicada). Si la base tiene una migración que tu rama no trae, o para partir de cero: `supabase db reset` y
+  `npm run db:local`.
+- `next dev` contra la base de pruebas, que pide `scripts/rrss/capturar.mjs` (necesita las `TEST_*` en `.env.local`):
+  `node --env-file=.env.local scripts/test-db/con-base-de-pruebas.mjs -- npx next dev -p 3100`.
 - Todos los worktrees comparten la misma base local (`project_id = "tu-golf"`). `setup-worktree.mjs` copia
   `.env.development.local` al worktree nuevo.
 - El resto de los servicios de `.env.local` (PostHog, Telegram, correo, pagos) siguen siendo los reales.
