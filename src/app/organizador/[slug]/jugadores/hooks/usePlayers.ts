@@ -12,6 +12,11 @@ import type { Category, Player, Tournament } from '../types'
 import type { Profile } from './useProfileSearch'
 import { useContextoDelPanel } from './contextoDelPanel'
 import type { LineaDeLaLista, LineaFallida, ResultadoDeInscribir } from './listaPegada'
+import { toastDelRetiro, type ToastDelRetiro } from './retiroEnLaLlave'
+import type { EfectoDelRetiroEnLaLlave } from '@/golf/torneo/llave'
+
+/** Lo que responde /api/game al retirar o descalificar (`llave`: solo en un torneo con llave en juego). */
+type RespuestaDelRetiro = { error?: string; llave?: EfectoDelRetiroEnLaLlave }
 
 interface UsePlayersArgs {
   tournament: Tournament & { codigo?: string | null }
@@ -162,6 +167,10 @@ export function usePlayers({ tournament, categories, initialPlayers }: UsePlayer
    * marca WD por `/api/game` y se conservan su grupo y sus golpes; antes del inicio se elimina la inscripción.
    * Devuelve `true` solo si se hizo: cancelar el confirm o un error devuelven `false` (#810).
    */
+  // En una llave, el retiro además adjudica el match (o lo deja al comité): el toast lo dice (`toastDelRetiro`).
+  const nombreDe = (id: string) => nombreDelInscrito(players.find((p) => p.id === id), 'Su rival')
+  const avisarRetiro = (t: ToastDelRetiro) => (t.tipo === 'warning' ? showWarning : showSuccess)(t.titulo, t.texto)
+
   const withdrawPlayer = async (playerId: string, gruposFijos: boolean): Promise<boolean> => {
     const _pl = players.find(p => p.id === playerId)
     const playerName = nombreDelInscrito(_pl, 'este jugador')
@@ -187,12 +196,12 @@ export function usePlayers({ tournament, categories, initialPlayers }: UsePlayer
         showError('Error', 'No se pudo retirar al jugador. Revisa tu conexión.')
         return false
       }
+      const data = (await res.json().catch(() => ({}))) as RespuestaDelRetiro
       if (!res.ok) {
-        const data = (await res.json().catch(() => ({}))) as { error?: string }
         showError('Error', data.error || 'No se pudo retirar al jugador.')
         return false
       }
-      showSuccess('Jugador retirado (WD)', `${playerName} fue marcado como retirado.`)
+      avisarRetiro(toastDelRetiro('Jugador retirado (WD)', `${playerName} fue marcado como retirado.`, data.llave, nombreDe))
     } else {
       // Torneo aún no empezó: se puede eliminar la inscripción sin penalizar historial
       try {
@@ -232,12 +241,12 @@ export function usePlayers({ tournament, categories, initialPlayers }: UsePlayer
         reason: reason.trim() || null,
       }),
     })
+    const data = (await res.json().catch(() => ({}))) as RespuestaDelRetiro
     if (!res.ok) {
-      const data = await res.json()
       showError('Error', data.error || 'No se pudo descalificar al jugador.')
       return
     }
-    showSuccess('Jugador descalificado (DQ)', `${playerName} fue marcado como descalificado.`)
+    avisarRetiro(toastDelRetiro('Jugador descalificado (DQ)', `${playerName} fue marcado como descalificado.`, data.llave, nombreDe))
     await fetchPlayers()
   }
 
