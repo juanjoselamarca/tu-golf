@@ -121,8 +121,8 @@ export const ESCALA_DEL_NOMBRE_ENTERO = [16, 14, 13] as const
 /**
  * Nombre que nunca se abrevia ni se corta (fila del cruce de la llave): los dos lados van siempre con el nombre completo,
  * partido en palabras, en hasta 2 líneas. Si así no cabe (más de 2 líneas, o una palabra sola más ancha que la columna),
- * baja un paso de `ESCALA_DEL_NOMBRE_ENTERO`; en el último paso se muestra igual, sin tope de líneas: nunca «…» ni media
- * palabra. Se mide con una copia invisible por tamaño y se vuelve a medir si cambia el ancho o el peso.
+ * baja un paso de `ESCALA_DEL_NOMBRE_ENTERO`. Si a ningún tamaño cabe en 2 líneas, el mayor en que ninguna palabra
+ * desborda y que no usa más líneas que el último paso (sin tope de líneas): nunca «…» ni media palabra. Se mide con una copia invisible por tamaño y se vuelve a medir si cambia el ancho o el peso.
  *
  * Simetría (los dos lados de la fila del mismo tamaño): `onPaso` avisa el paso en que ESTE nombre cabe y `paso` impone
  * el de la fila (el menor tamaño de los dos lados, `FilaDelCruce`). Nunca se muestra más grande que el propio.
@@ -147,13 +147,19 @@ export function NombreEnteroDeLaFila({ nombre, alinear, style, paso: pasoDeLaFil
   useLayoutEffect(() => {
     const els = medidas.current
     const medir = () => {
-      const i = ESCALA_DEL_NOMBRE_ENTERO.findIndex((tam, k) => {
-        const el = els[k]
-        if (!el || el.clientWidth === 0) return true // Sin layout (pruebas): el tamaño mayor.
-        const alto = tam * ALTO_DE_LINEA
-        return el.scrollHeight <= alto * (LINEAS_MAXIMAS + 0.5) && el.scrollWidth <= el.clientWidth + 1
+      const sinLayout = (k: number) => !els[k] || els[k]!.clientWidth === 0
+      const lineas = (k: number) => Math.round(els[k]!.scrollHeight / (ESCALA_DEL_NOMBRE_ENTERO[k] * ALTO_DE_LINEA))
+      const ningunaPalabraDesborda = (k: number) => els[k]!.scrollWidth <= els[k]!.clientWidth + 1
+      const i = ESCALA_DEL_NOMBRE_ENTERO.findIndex((_, k) => {
+        if (sinLayout(k)) return true // Sin layout (pruebas): el tamaño mayor.
+        return lineas(k) <= LINEAS_MAXIMAS && ningunaPalabraDesborda(k)
       })
-      const p = i === -1 ? ESCALA_DEL_NOMBRE_ENTERO.length - 1 : i
+      const ultimo = ESCALA_DEL_NOMBRE_ENTERO.length - 1
+      // En 2 líneas no cabe a ningún tamaño: bajar no gana nada si no ahorra líneas. El mayor en que ninguna palabra
+      // desborda y que no usa más líneas que el último paso (dos apellidos no arrastran al rival a 13 px por nada).
+      // Si a ningún tamaño caben las palabras, el último.
+      const sinGanar = i === -1 ? ESCALA_DEL_NOMBRE_ENTERO.findIndex((_, k) => ningunaPalabraDesborda(k) && lineas(k) <= lineas(ultimo)) : i
+      const p = sinGanar === -1 ? ultimo : sinGanar
       setPropio(p)
       avisar.current?.(p)
     }

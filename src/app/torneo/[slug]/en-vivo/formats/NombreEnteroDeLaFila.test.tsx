@@ -59,6 +59,29 @@ describe('NombreEnteroDeLaFila', () => {
     sinCorte(visible())
   })
 
+  it('a ningún tamaño cabe en 2 líneas: el mayor en que ninguna palabra desborda y que no usa más líneas que a 13', () => {
+    // A 110 px: 3 líneas a 16, 14 y 13 (bajar no ahorra líneas) y cada palabra cabe a 16 → se queda a 16.
+    layout(110)
+    render(<NombreEnteroDeLaFila nombre="José Tomás Undurraga Errázuriz" alinear="left" />)
+    expect(visible().textContent).toBe('José Tomás Undurraga Errázuriz')
+    expect(visible().dataset.tam).toBe('16')
+    sinCorte(visible())
+  })
+
+  it('a ningún tamaño cabe en 2 líneas y a 16 una palabra desborda: baja solo hasta donde cabe la palabra', () => {
+    // A 76 px: «Undurraga» desborda a 16 (≈86) y cabe a 14 (≈75,6); a 14 y a 13 son 4 líneas → 14.
+    layout(76)
+    render(<NombreEnteroDeLaFila nombre="José Tomás Undurraga Errázuriz" alinear="right" />)
+    expect(visible().dataset.tam).toBe('14')
+  })
+
+  it('a ningún tamaño cabe en 2 líneas pero a 13 ahorra una línea: 13', () => {
+    // A 80 px: a 14 «José Tomás» no cabe en una línea (4 líneas); a 13 sí (3 líneas).
+    layout(80)
+    render(<NombreEnteroDeLaFila nombre="José Tomás Undurraga Errázuriz" alinear="left" />)
+    expect(visible().dataset.tam).toBe('13')
+  })
+
   it('parte en palabras, nunca a mitad de palabra', () => {
     layout(80)
     render(<NombreEnteroDeLaFila nombre="Joaquín Undurraga" alinear="left" />)
