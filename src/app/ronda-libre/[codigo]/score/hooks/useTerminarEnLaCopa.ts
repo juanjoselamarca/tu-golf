@@ -16,7 +16,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase'
-import { fetchTorneoDeLaTarjetaDelScorer } from '@/lib/data/tournaments/tarjetas-que-anoto'
+import { cruceDeLlavePorConfirmar, fetchTorneoDeLaTarjetaDelScorer } from '@/lib/data/tournaments/tarjetas-que-anoto'
 import { tengoTarjetaPorGuardar } from '@/lib/data/ronda-libre-finalizar'
 import { PLAZO_CARGA_SCORER_MS } from '@/lib/data/ronda-libre-scorer'
 import { conTimeout } from '@/lib/red/con-timeout'
@@ -28,7 +28,7 @@ import { destinoDeLaTarjetaEnLaCopa } from '@/lib/torneo/match-en-la-copa'
  */
 export type CopaDeLaTarjeta =
   | { estado: 'leyendo' }
-  | { estado: 'listo'; destino: string | null; esCruceDeLlave?: boolean }
+  | { estado: 'listo'; destino: string | null; esCruceDeLlave?: boolean | null }
   | { estado: 'no_se_sabe' }
 
 /**
@@ -68,7 +68,9 @@ async function leerDestino(rondaId: string, codigo: string): Promise<CopaDeLaTar
     // Cada lectura con su plazo (la del torneo y la del cruce de la llave).
     const cliente = createClient()
     const torneo = await fetchTorneoDeLaTarjetaDelScorer(cliente, rondaId, leer => conTimeout(leer(cliente), PLAZO_CARGA_SCORER_MS))
-    return { estado: 'listo', destino: destinoDeLaTarjetaEnLaCopa(torneo, codigo), esCruceDeLlave: torneo?.esCruceDeLlave === true }
+    // La lectura del cruce que falló deja el torneo sin el campo: «no se sabe» (null), nunca «no es» (Fable v2 P2-1).
+    const esCruceDeLlave = cruceDeLlavePorConfirmar(torneo) ? null : torneo?.esCruceDeLlave === true
+    return { estado: 'listo', destino: destinoDeLaTarjetaEnLaCopa(torneo, codigo), esCruceDeLlave }
   } catch {
     return { estado: 'no_se_sabe' }
   }
@@ -97,7 +99,7 @@ export function useTerminarEnLaCopa({ rondaId, codigo, terminada }: { rondaId: s
     const leida = await leerDestino(rondaId, codigo)
     if (leida.estado !== 'listo') return null
     setLecturas(l => ({ ...l, [`${rondaId}#1`]: leida }))
-    return leida.esCruceDeLlave === true
+    return leida.esCruceDeLlave ?? null
   }
 
   const calculada = pantallaAlTerminar(terminada, copa)
@@ -123,7 +125,7 @@ export function useTerminarEnLaCopa({ rondaId, codigo, terminada }: { rondaId: s
      * muestra es lo que guarda). null = no se sabe (sin leer todavía, o falló): «no pude preguntar» nunca es «no es
      * llave»; Finalizar relee (`releerCruceDeLlave`) y, si sigue sin saberse, no cierra un match sin terminar.
      */
-    esCruceDeLlave: primera?.estado === 'listo' ? primera.esCruceDeLlave === true : null,
+    esCruceDeLlave: primera?.estado === 'listo' ? (primera.esCruceDeLlave ?? null) : null,
     releerCruceDeLlave,
   }
 }

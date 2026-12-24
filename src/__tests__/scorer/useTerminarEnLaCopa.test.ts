@@ -6,7 +6,8 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ replace }) }))
 vi.mock('@/lib/supabase', () => ({ createClient: () => ({}) }))
 /** Respuestas de `fetchTorneoDeLaTarjetaDelScorer` en orden; 'lanza' = la base falla. */
 const respuestas = vi.hoisted(() => ({ cola: [] as unknown[], pedidos: 0 }))
-vi.mock('@/lib/data/tournaments/tarjetas-que-anoto', () => ({
+vi.mock('@/lib/data/tournaments/tarjetas-que-anoto', async (orig) => ({
+  ...(await orig<typeof import('@/lib/data/tournaments/tarjetas-que-anoto')>()),
   fetchTorneoDeLaTarjetaDelScorer: async () => {
     respuestas.pedidos++
     const r = respuestas.cola.length > 1 ? respuestas.cola.shift() : respuestas.cola[0]
@@ -65,10 +66,20 @@ describe('useTerminarEnLaCopa (LB-I)', () => {
     respuestas.cola = [{ ...COPA, esCruceDeLlave: true }]
     const { result } = renderHook(() => useTerminarEnLaCopa({ rondaId: 'r1', codigo: 'ABC', terminada: false }))
     await waitFor(() => expect(result.current.esCruceDeLlave).toBe(true))
-    respuestas.cola = [COPA]
+    respuestas.cola = [{ ...COPA, esCruceDeLlave: false }]
     const sinLlave = renderHook(() => useTerminarEnLaCopa({ rondaId: 'r2', codigo: 'DEF', terminada: false }))
     await waitFor(() => expect(sinLlave.result.current.destinoEnLaCopa).not.toBeNull())
     expect(sinLlave.result.current.esCruceDeLlave).toBe(false)
+  })
+
+  it('la lectura del cruce falló (el torneo llega sin el campo): «no se sabe», nunca «no es»; releer lo dice igual (Fable v2 P2-1)', async () => {
+    respuestas.cola = [COPA]
+    const { result } = renderHook(() => useTerminarEnLaCopa({ rondaId: 'r3', codigo: 'GHI', terminada: false }))
+    await waitFor(() => expect(result.current.destinoEnLaCopa).not.toBeNull())
+    expect(result.current.esCruceDeLlave).toBeNull()
+    let releida: boolean | null | undefined
+    await act(async () => { releida = await result.current.releerCruceDeLlave() })
+    expect(releida).toBeNull()
   })
 
   it('ronda libre o torneo de otro formato: «Ronda terminada» de siempre, sin navegar', async () => {

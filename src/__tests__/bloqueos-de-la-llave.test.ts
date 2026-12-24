@@ -19,7 +19,7 @@ import { hoyosQueNoSeRellenan } from '@/golf/ronda-libre/hoyos-sin-rellenar'
 import { cierreDelCruce } from '@/golf/ronda-libre/cierre-del-cruce'
 import { completarHoyosSinMarcarConPar } from '@/golf/ronda-libre/tarjeta-historica'
 import { MODO_LLAVE } from '@/lib/draft/modos-de-match-play'
-import { fetchTorneoDeLaTarjetaDelScorer } from '@/lib/data/tournaments/tarjetas-que-anoto'
+import { cruceDeLlavePorConfirmar, fetchTorneoDeLaTarjetaDelScorer } from '@/lib/data/tournaments/tarjetas-que-anoto'
 
 const hoyos = Array.from({ length: 18 }, (_, i) => ({ numero: i + 1, par: 4, stroke_index: i + 1 }))
 const ordenHoyos = hoyos.map((h) => h.numero)
@@ -72,9 +72,13 @@ describe('bloqueos para encender las llaves', () => {
     expect(Object.keys(cerrada.scores)).toHaveLength(10)
   })
 
-  it('si la lectura del cruce falla, la carga del torneo falla (se reintenta): nunca «no es llave» (Fable v1 P1-1)', async () => {
+  it('si la lectura del cruce falla, la carga sigue con «no se sabe» (sin el campo): nunca «no es llave» (Fable v1 P1-1, v2 P2-1)', async () => {
     for (const error of [{ code: '57014', message: 'canceling statement due to statement timeout' }, { code: 'PGRST200', message: "Could not find a relationship between 'tournament_bracket_matches' and 'tournaments'" }]) {
-      await expect(fetchTorneoDeLaTarjetaDelScorer(base(true, error).cliente, 'r-1')).rejects.toThrow(error.code)
+      const torneo = await fetchTorneoDeLaTarjetaDelScorer(base(true, error).cliente, 'r-1')
+      // El torneo llega (una copa sin llave se sigue anotando) y el cierre de un match sin terminar queda por confirmar.
+      expect(torneo?.grupoId).toBe('g-1')
+      expect(torneo).not.toHaveProperty('esCruceDeLlave')
+      expect(cruceDeLlavePorConfirmar(torneo)).toBe(true)
     }
     // Base sin la llave (tabla ausente): no hay cruces.
     const sinLlave = await fetchTorneoDeLaTarjetaDelScorer(base(true, { code: 'PGRST205', message: 'tournament_bracket_matches' }).cliente, 'r-1')

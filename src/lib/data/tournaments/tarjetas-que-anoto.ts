@@ -69,8 +69,9 @@ export interface TorneoDeLaTarjetaEnElScorer extends TorneoDeLaTarjeta {
   hoyos?: number | null
   /**
    * La tarjeta es la de un cruce de una llave (`tarjetaEsCruceDeLlave`): sin terminar, el cierre no la rellena con par.
-   * Solo lo trae `fetchTorneoDeLaTarjetaDelScorer` (si no pudo leerlo, falla la carga). En una tarjeta de match play de
-   * torneo, que falte (copia local anterior a este campo) es «no se sabe» (`cruceDeLlavePorConfirmar`), nunca «no es».
+   * Solo lo trae `fetchTorneoDeLaTarjetaDelScorer` (si no pudo leerlo, queda sin el campo). En una tarjeta de match play
+   * de torneo, que falte (lectura que falló, o copia local anterior al campo) es «no se sabe» (`cruceDeLlavePorConfirmar`),
+   * nunca «no es».
    */
   esCruceDeLlave?: boolean
 }
@@ -166,6 +167,8 @@ export function ladoDelInscrito(torneo: TorneoDeLaTarjetaEnElScorer | null | und
 }
 
 const tarjetasSinLadosAvisadas = new Set<string>()
+/** Grupos cuya lectura del cruce ya falló y se avisó (`fetchTorneoDeLaTarjetaDelScorer`). */
+const crucesSinLeerAvisados = new Set<string>()
 
 /**
  * El torneo de la tarjeta de grupo `rondaId`; null si es una ronda libre suelta. Un error de la base se PROPAGA:
@@ -220,8 +223,10 @@ export async function fetchTorneoDeLaTarjeta(supabase: Lector, rondaId: string):
 
 /**
  * `fetchTorneoDeLaTarjeta` para los scorers: agrega si la tarjeta es la de un cruce de llave (`esCruceDeLlave`). Una
- * lectura más solo en una tarjeta de match play de torneo (las llaves son de match play). Su error SE PROPAGA igual que
- * el del torneo (`tarjetaEsCruceDeLlave`): «no pude preguntar» nunca es «no es llave». `conPlazo` envuelve CADA lectura
+ * lectura más solo en una tarjeta de match play de torneo (las llaves son de match play). Si esa lectura falla, la carga
+ * NO se cae (una copa sin llave seguía sin poder anotar, Fable v2 P2-1): va a Sentry y el torneo vuelve SIN
+ * `esCruceDeLlave`, que es «no se sabe» (`cruceDeLlavePorConfirmar`): el cierre de un match sin terminar relee y, si
+ * sigue sin saberse, no cierra. Nunca «no es llave». `conPlazo` envuelve CADA lectura
  * (el `paso` del scorer de grupo, el `conTimeout` del individual): la del cruce tiene su propio plazo y no se come el de
  * la del torneo (Fable v1 P2-3). Los avisos del servidor (push) usan `fetchTorneoDeLaTarjeta` y no pagan esta lectura.
  */
@@ -233,7 +238,16 @@ export async function fetchTorneoDeLaTarjetaDelScorer(
   const torneo = await conPlazo(c => fetchTorneoDeLaTarjeta(c, rondaId))
   if (!torneo?.grupoId || !isMatchPlayFormat(torneo.formato)) return torneo
   const grupoId = torneo.grupoId
-  return { ...torneo, esCruceDeLlave: await conPlazo(c => tarjetaEsCruceDeLlave(c, grupoId)) }
+  try {
+    return { ...torneo, esCruceDeLlave: await conPlazo(c => tarjetaEsCruceDeLlave(c, grupoId)) }
+  } catch (e) {
+    // El scorer de grupo relee cada pocos segundos mientras no se sabe: un aviso por grupo, no uno por lectura.
+    if (!crucesSinLeerAvisados.has(grupoId)) {
+      crucesSinLeerAvisados.add(grupoId)
+      void captureError(e instanceof Error ? e : new Error(String(e)), { context: 'scorer.cruce-de-la-tarjeta', level: 'warning', meta: { rondaId, grupoId } })
+    }
+    return torneo
+  }
 }
 
 /**
