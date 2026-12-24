@@ -142,7 +142,8 @@ export type PasoDelCruceSinTerminar =
  * 3. En el último hoyo con todo lo anterior al día (`cruce.hoyoConfirmado`) y faltándole a otro: guardar el propio
  *    como «Siguiente» (Fable v3 P1); el cierre queda para el que anota último.
  * 4. Tocado desde otro hoyo con todo al día hasta el último (el que se confirmaría estando en él): el match no se dejó,
- *    falta el último hoyo; ir a él, como «Siguiente» lo llevaría (Fable v4 P2-d).
+ *    falta el último hoyo; ir a él, como «Siguiente» lo llevaría (Fable v4 P2-d). Si el propio ya está anotado y falta
+ *    el del rival, se guarda la tarjeta tal cual (sin par) como en el 3 (seguimiento v1 P2).
  * 5. Si no, el match se dejó: lo cierra el organizador (Fable v2 P1-A).
  */
 export function pasoDelCruceSinTerminar(t: TarjetasDelCruce & {
@@ -167,7 +168,11 @@ export function pasoDelCruceSinTerminar(t: TarjetasDelCruce & {
   }
   const ultimo = t.ordenHoyos[t.ordenHoyos.length - 1]
   if (ultimo != null && t.hoyoEnPantalla !== ultimo && hoyoQueElCierreDelCruceConfirma({ ...t, hoyoEnPantalla: ultimo }) === ultimo) {
-    return { paso: 'ir_al_hoyo', hoyo: ultimo }
+    const enElUltimo = siguienteRellena(ultimo)
+    if (enElUltimo.includes(t.propio)) return { paso: 'ir_al_hoyo', hoyo: ultimo }
+    // El propio ya está: no hay nada que anotar en él. Lo que falta es del rival (seguimiento v1 P2).
+    const faltan = enElUltimo.filter(id => id !== t.propio)
+    if (faltan.length > 0) return { paso: 'guardar_mi_hoyo', hoyo: ultimo, ponerPar: false, faltan }
   }
   return { paso: 'lo_cierra_el_organizador' }
 }

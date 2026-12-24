@@ -250,4 +250,17 @@ describe('useFinalizeRonda — cruce de llave', () => {
     expect(addToast).not.toHaveBeenCalledWith(expect.objectContaining({ title: AVISO_CRUCE_LO_CIERRA_EL_ORGANIZADOR.title }))
     expect(t.guardarAhora).not.toHaveBeenCalled()
   })
+  // Fable seguimiento v1 P2: Ana ya anotó su 9, vuelve al 5 y toca Finalizar; al que le falta el 9 es a Beto. Antes:
+  // «Falta el hoyo 9» y la llevaba al 9, donde no tiene nada que anotar.
+  it('Finalizar desde el 5 con el 9 propio ya anotado y sin el del rival: guarda su tarjeta y avisa que falta el de Beto', async () => {
+    const t = montar({ p1: hasta(9), p2: hasta(8), hoyoEnPantalla: 5, esCruce: true, cruceSinTerminarEnPantalla: true })
+    await t.tocar()
+    expect(t.irAlHoyo).not.toHaveBeenCalled()
+    expect(addToast).not.toHaveBeenCalledWith(expect.objectContaining({ title: avisoFaltaElHoyo(9) }))
+    expect(t.guardarAhora).toHaveBeenCalledWith('p1', hasta(9))
+    expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ ...avisoFaltaElHoyoDelRival(9, ['Beto']), type: 'info' }))
+    expect(addToast).not.toHaveBeenCalledWith(expect.objectContaining({ title: AVISO_CRUCE_LO_CIERRA_EL_ORGANIZADOR.title }))
+    expect(finalizarRondaLibre).not.toHaveBeenCalled()
+    expect(t.setScores).not.toHaveBeenCalled()
+  })
 })
