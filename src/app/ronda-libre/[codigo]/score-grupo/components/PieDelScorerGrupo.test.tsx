@@ -37,14 +37,18 @@ describe('PieDelScorerGrupo — match play decidido', () => {
   it('una corrección que devuelve el match a estar vivo (3 arriba, dormie) borra el aviso', () => {
     pintar({ ...decidido, 4: 4 }, 5)
     expect(screen.queryByText(/gana/)).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Finalizar match' })).toBeNull()
+    // Sin el cierre del match: la barra de tres con «Finalizar» a secas (su nombre accesible sigue siendo el del match).
+    expect(screen.queryByText('Finalizar match')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Finalizar match' }).textContent).toBe('Finalizar')
     expect(screen.getByRole('button', { name: /Siguiente/ })).toBeTruthy()
   })
 
   it('revisión Fable 02-dic: el motor cerró el match pero el 3 quedó sin anotar → «Falta anotar el hoyo 3» y lleva al 3', () => {
     pintar({ 1: 3, 2: 3, 4: 3, 5: 3, 6: 3 }, 6)
     expect(screen.queryByText(/gana/)).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Finalizar match' })).toBeNull()
+    // Sin el cierre del match: la barra de tres con «Finalizar» a secas (su nombre accesible sigue siendo el del match).
+    expect(screen.queryByText('Finalizar match')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Finalizar match' }).textContent).toBe('Finalizar')
     expect(screen.getByRole('status').textContent).toContain('Falta anotar el hoyo 3')
     fireEvent.click(screen.getByRole('button', { name: 'Ir al hoyo 3' }))
     expect(irAlHoyo).toHaveBeenCalledWith(3)

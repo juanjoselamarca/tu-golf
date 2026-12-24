@@ -221,6 +221,18 @@ describe('useFinalizeGrupo', () => {
       expect(recargar).toHaveBeenCalled()
       expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ ...AVISO_FINALIZAR_SIN_SERVIDOR, type: 'error' }))
     })
+    it('no se sabe y la ronda YA la cerró otro: guarda el historial propio sin inventar hoyos y no vuelve a cerrar (Faltó ver 5)', async () => {
+      fetchEstadoRondaLibre.mockResolvedValue('finalizada')
+      const recargar = vi.fn(async () => {})
+      const { result } = montar({ ronda, torneo: CRUCE, recargar })
+      await act(async () => { await result.current.fin.finalizeRound() })
+      await act(async () => { await result.current.fin.finalizeRound() })
+      expect(guardarTarjetaEnHistorial).toHaveBeenCalled()
+      expect(result.current.scores.p1[18]).toBeUndefined()
+      expect(result.current.scores.p2[11]).toBeUndefined()
+      expect(finalizarRondaLibre).not.toHaveBeenCalled()
+      expect(addToast).not.toHaveBeenCalledWith(expect.objectContaining({ title: AVISO_FINALIZAR_SIN_SERVIDOR.title }))
+    })
     it('se sabe que NO es cruce (ronda libre suelta o torneo sin llave): cierra como siempre', async () => {
       for (const torneo of [null, { ...CRUCE, esCruceDeLlave: false }]) {
         vi.clearAllMocks()

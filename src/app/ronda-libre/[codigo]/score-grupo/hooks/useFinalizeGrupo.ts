@@ -281,14 +281,17 @@ export function useFinalizeGrupo(input: {
     // golpes falsos por jugador y el último hoyo del equipo quedaba sin score).
     const bolaCompartida = isSharedBallFormat(ronda.formato_juego)
     // Match sin terminar y no se sabe si es un cruce de llave (torneo sin leer, copia local vieja): rellenarlo con par
-    // podría decidir un cruce. No se cierra; se relee y se reintenta (Fable v1 P1-1).
-    if (isMatchPlayFormat(ronda.formato_juego) && matchResult?.isFinished !== true && cruceDeLlavePorConfirmar(input.torneo)) {
+    // podría decidir un cruce. No se cierra; se relee y se reintenta (Fable v1 P1-1). Con la ronda YA cerrada (otro
+    // dispositivo, el organizador) no hay nada que decidir ni que cerrar, pero salir dejaba sin guardar el historial
+    // propio (Fable v2, «Faltó ver» 5): se guarda como un cruce sin terminar, sin inventar ningún hoyo.
+    const crucePorConfirmar = isMatchPlayFormat(ronda.formato_juego) && matchResult?.isFinished !== true && cruceDeLlavePorConfirmar(input.torneo)
+    if (crucePorConfirmar && !rondaYaCerrada) {
       avisarSinServidor()
       void input.recargar?.()
       return
     }
     const cruce = input.cruce
-      ?? (input.torneo?.esCruceDeLlave === true ? { sinTerminar: cruceDeLlaveSinTerminar(true, matchResult), hoyoConfirmado: undefined, reciben: [] } : null)
+      ?? (input.torneo?.esCruceDeLlave === true || crucePorConfirmar ? { sinTerminar: cruceDeLlaveSinTerminar(true, matchResult), hoyoConfirmado: undefined, reciben: [] } : null)
     const filledScores: typeof scores = { ...scores }
     if (!bolaCompartida) {
       for (const j of ronda.ronda_libre_jugadores) {
