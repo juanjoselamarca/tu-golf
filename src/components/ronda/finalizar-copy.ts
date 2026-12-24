@@ -282,6 +282,15 @@ export function avisoFaltaElHoyo(hoyo: number): string {
 }
 
 /**
+ * Scorer individual de un cruce, en el último hoyo: la tarjeta propia ya está entera (su par gris quedó guardado) y al
+ * rival le falta ese hoyo en la base. El cierre lo hace el que anota último (Fable v3 P1).
+ */
+export function avisoFaltaElHoyoDelRival(hoyo: number, nombres: readonly string[]): { title: string; message: string } {
+  const de = nombres.length > 0 ? ` de ${nombres.join(' y ')}` : ''
+  return { title: `Falta el hoyo ${hoyo}${de}`, message: 'Tu tarjeta quedó guardada.' }
+}
+
+/**
  * Scorer individual (/score, torneo sin anotador: cada uno anota lo suyo) con un cruce de llave sin terminar: no se
  * cierra desde ahí (un anotador por match; cerrar una sola tarjeta dejaba la ronda abierta y al comité sin poder
  * decidir, Fable v2 P1-A). Lo cierra el organizador, que toma la tarjeta y la cierra desde el scorer de grupo.

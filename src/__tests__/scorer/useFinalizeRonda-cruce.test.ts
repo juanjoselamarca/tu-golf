@@ -10,7 +10,7 @@ import { useFinalizeRonda } from '@/app/ronda-libre/[codigo]/score/hooks/useFina
 import { finalizarRondaLibre } from '@/lib/data/ronda-libre-scores'
 import { fetchRondaParaCierre } from '@/lib/data/ronda-libre-finalizar'
 import { addToast } from '@/hooks/useToast'
-import { AVISO_CRUCE_LO_CIERRA_EL_ORGANIZADOR, AVISO_FINALIZAR_SIN_SERVIDOR, avisoFaltaElHoyo } from '@/components/ronda/finalizar-copy'
+import { AVISO_CRUCE_LO_CIERRA_EL_ORGANIZADOR, AVISO_FINALIZAR_SIN_SERVIDOR, avisoFaltaElHoyo, avisoFaltaElHoyoDelRival } from '@/components/ronda/finalizar-copy'
 
 const chain = (resolved: unknown): unknown => new Proxy({}, {
   get: (_t, prop) => prop === 'then' ? (r: (v: unknown) => void) => r(resolved) : () => chain(resolved),
@@ -41,9 +41,9 @@ const HOYOS = [1, 2, 3, 4, 5, 6, 7, 8, 9]
 const PAR = Object.fromEntries(HOYOS.map(h => [h, 4]))
 const hasta = (n: number, golpes = 4) => Object.fromEntries(HOYOS.filter(h => h <= n).map(h => [h, golpes]))
 
-function montar(o: { p1: Record<number, number>; p2: Record<number, number>; hoyoEnPantalla: number; esCruce: boolean | null; releer?: boolean | null; cruceSinTerminarEnPantalla?: boolean }) {
-  // La base: lo que el guardado sube es lo que la lectura del cierre ve después.
-  const base: Record<string, Record<number, number>> = { p1: { ...o.p1 }, p2: { ...o.p2 } }
+function montar(o: { p1: Record<number, number>; p2: Record<number, number>; hoyoEnPantalla: number; esCruce: boolean | null; releer?: boolean | null; cruceSinTerminarEnPantalla?: boolean; activo?: 'p1' | 'p2'; base?: Record<string, Record<number, number>> }) {
+  // La base: lo que el guardado sube es lo que la lectura del cierre ve después (compartida entre dos celulares si se pasa).
+  const base: Record<string, Record<number, number>> = o.base ?? { p1: { ...o.p1 }, p2: { ...o.p2 } }
   vi.mocked(fetchRondaParaCierre).mockImplementation(async () => ({ estado: 'en_curso', jugadores: [{ id: 'p1', scores: { ...base.p1 } }, { id: 'p2', scores: { ...base.p2 } }] }) as never)
   const guardarAhora = vi.fn(async (id: string, s: Record<number, number>) => { base[id] = { ...s }; return 'guardado' as const })
   const irAlHoyo = vi.fn()
@@ -58,12 +58,12 @@ function montar(o: { p1: Record<number, number>; p2: Record<number, number>; hoy
         { id: 'p2', nombre: 'Beto', user_id: 'u2', scores: o.p2, handicap: 10, tees: 'azul' },
       ],
     } as never,
-    activeJugadorId: 'p1',
+    activeJugadorId: o.activo ?? 'p1',
     scores: { p1: o.p1, p2: o.p2 },
     parMap: PAR,
     holeDataMap: Object.fromEntries(HOYOS.map(h => [h, { numero: h, par: 4, stroke_index: h }])) as never,
     codigo: 'ABC123',
-    authUserId: 'u1',
+    authUserId: o.activo === 'p2' ? 'u2' : 'u1',
     esCruceDeLlave: () => o.esCruce,
     releerCruceDeLlave,
     cruceSinTerminar: () => o.cruceSinTerminarEnPantalla === true,
@@ -176,5 +176,29 @@ describe('useFinalizeRonda — cruce de llave', () => {
     expect(t.irAlHoyo).not.toHaveBeenCalled()
     expect(t.guardarAhora).toHaveBeenCalledWith('p1', hasta(9))
     expect(finalizarRondaLibre).toHaveBeenCalled()
+  })
+
+  // Fable v3 P1: los dos con el par gris en el último hoyo. El primero que toca guarda su hoyo (no cierra, no dice «lo
+  // cierra el organizador»); el segundo cierra. Sin el arreglo, el primero no subía su 9 y el segundo se trababa.
+  it.each([
+    ['AS tras el 8', hasta(8)],
+    ['1UP de Beto tras el 8', { ...hasta(8), 1: 3 }],
+  ])('último hoyo con par gris en los dos (%s): toca Ana y guarda su 9; toca Beto y cierra', async (_caso, p2) => {
+    const base = { p1: hasta(8), p2: { ...p2 } }
+    const ana = montar({ p1: hasta(8), p2, hoyoEnPantalla: 9, esCruce: true, cruceSinTerminarEnPantalla: true, base })
+    await ana.tocar()
+    expect(ana.guardarAhora).toHaveBeenCalledWith('p1', hasta(9))
+    expect(finalizarRondaLibre).not.toHaveBeenCalled()
+    expect(ana.result.current.roundDone).toBe(false)
+    expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ ...avisoFaltaElHoyoDelRival(9, ['Beto']), type: 'info' }))
+    expect(addToast).not.toHaveBeenCalledWith(expect.objectContaining({ title: AVISO_CRUCE_LO_CIERRA_EL_ORGANIZADOR.title }))
+    expect(avisoFaltaElHoyoDelRival(9, ['Beto'])).toEqual({ title: 'Falta el hoyo 9 de Beto', message: 'Tu tarjeta quedó guardada.' })
+    // El celular de Beto: el 9 de Ana ya llegó por realtime y a él le falta el suyo (par gris).
+    vi.mocked(addToast).mockClear()
+    const beto = montar({ p1: base.p1, p2: base.p2, hoyoEnPantalla: 9, esCruce: true, activo: 'p2', base })
+    await beto.finalizar()
+    expect(beto.guardarAhora).toHaveBeenCalledWith('p2', { ...p2, 9: 4 })
+    expect(finalizarRondaLibre).toHaveBeenCalled()
+    expect(addToast).not.toHaveBeenCalledWith(expect.objectContaining({ title: AVISO_CRUCE_LO_CIERRA_EL_ORGANIZADOR.title }))
   })
 })
