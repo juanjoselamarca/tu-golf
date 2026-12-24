@@ -110,7 +110,11 @@ export function VistaDeLaSalida({ tipo, ancla, slug, tarjetas, motores: enMontaj
   const finalizarDe = (m: (typeof motores)[number]): string => {
     const grupo = grupoDe(m)
     if (tipo !== 'copa') return tituloDeLaPareja(grupo, m.teamEquipos).finalizar
-    const match = tituloDelMatch(grupo, m.torneo?.esCruceDeLlave === true)
+    const esCruce = m.torneo?.esCruceDeLlave === true
+    const match = tituloDelMatch(grupo, esCruce)
+    // Un cruce se nombra como lo dice `tituloDelMatch` («Finalizar Semifinal 2»; la final, «Finalizar match»: «¿Finalizar
+    // Final?» no se lee, Fable v3 P2-1).
+    if (esCruce) return match.finalizar
     // Un match sin número («Capitanes»): al pie de su tarjeta basta «Finalizar match»; la hoja tapa la tarjeta y lo nombra.
     return /\d/.test(match.titulo) || match.titulo === 'Match' ? match.finalizar : `Finalizar ${match.titulo}`
   }

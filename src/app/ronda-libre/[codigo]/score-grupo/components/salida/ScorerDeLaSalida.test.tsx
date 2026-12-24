@@ -197,6 +197,20 @@ describe('VistaDeLaSalida (copa) — correcciones de la 1ª revisión', () => {
     expect(screen.getByText('¿Finalizar Capitanes?')).toBeTruthy()
   })
 
+  it('la final de una llave no dice «¿Finalizar Final?» ni «¿Cerrar Final sin terminar?» (Fable v3 P2-1)', () => {
+    const final = (extra: Partial<Record<string, unknown>>) => render(<VistaDeLaSalida tipo="copa" ancla="M3" slug="lb"
+      tarjetas={[{ codigo: 'M3', grupo: 'Final' }, { codigo: 'M4', grupo: 'Match 4' }] as never}
+      motores={[motor('M3', ['a3', 'b3'], { confirmFinalize: true, torneo: { ...TORNEO, esCruceDeLlave: true }, ...extra }), motor('M4', ['a4', 'b4'])]}
+      cerradas={{}} marcarInteraccion={vi.fn()} reubicar={vi.fn()} informarAbiertas={vi.fn()} />)
+    final({})
+    expect(screen.getByText('¿Finalizar match?')).toBeTruthy()
+    expect(screen.queryByText('¿Finalizar Final?')).toBeNull()
+    cleanup()
+    final({ cruceSinTerminar: true, cruceQuedoEnElHoyo: 5 })
+    expect(screen.queryByText('¿Cerrar Final sin terminar?')).toBeNull()
+    expect(screen.getByText('¿Cerrar el match sin terminar?')).toBeTruthy()
+  })
+
   it('«En otro teléfono» no ofrece «Ver la tarjeta» mientras la otra se anota; con la otra cerrada, sí', () => {
     const ajena = () => motor('M4', ['a4', 'b4'], { tarjeta: { estado: 'desactivado', nombre: 'Max' } })
     pantalla(motor('M3', ['a3', 'b3']), ajena())
