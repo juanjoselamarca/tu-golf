@@ -8,14 +8,16 @@ import { useState } from 'react'
 import { Check } from 'lucide-react'
 import type { DecisionDelComite } from '@/golf/torneo/llave'
 import { BottomSheet } from '@/components/ui/BottomSheet'
-import { Button } from '@/components/ui/Button'
 import type { FilaDeLaLlave } from '@/app/torneo/[slug]/en-vivo/formats/llave/llave-texto'
 
-/** La línea bajo el título: por qué lo decide el comité. La jerga (AS, walkover) no se traduce. */
+/**
+ * La línea bajo el título: por qué lo decide el comité. La jerga (AS, walkover) no se traduce. «Elige quién pasa» no
+ * va aquí: lo dice el botón mientras nadie está elegido.
+ */
 export function motivoDeLaDecision(decision: DecisionDelComite): string {
-  if (decision === 'desempate') return 'Terminó AS. Elige quién pasa.'
-  if (decision === 'comite') return 'El match no terminó. Elige quién pasa.'
-  return `Elige quién pasa por ${decision}.`
+  if (decision === 'desempate') return 'Terminó AS.'
+  if (decision === 'comite') return 'El match no terminó.'
+  return `Se decide por ${decision}.`
 }
 
 interface Props {
@@ -75,16 +77,23 @@ function Contenido({ fila, decision, fueraDe, guardando, onConfirmar }: Props & 
           )
         })}
       </div>
-      <Button
+      {/* Sin elegir se ve apagado en claro y en oscuro, como el pie del panel (`--panel-boton-apagado`): el dorado a
+          media opacidad sobre fondo oscuro parecía activo. Guardando no es apagado: sigue diciendo qué hace. */}
+      <button
         type="button"
-        fullWidth
         disabled={elegido == null || guardando}
-        loading={guardando}
+        aria-busy={guardando || undefined}
         data-testid="decidir-confirmar"
         onClick={() => { if (elegido) onConfirmar(elegido) }}
+        style={{
+          width: '100%', height: '52px', borderRadius: '12px', border: 'none', font: 'inherit', fontSize: '16px', fontWeight: 600,
+          background: elegido ? 'var(--brand)' : 'var(--panel-boton-apagado)',
+          color: elegido ? '#1a1d24' : 'var(--text-2)',
+          cursor: elegido == null ? 'not-allowed' : guardando ? 'wait' : 'pointer',
+        }}
       >
-        {elegido ? `Pasa ${jugadores.find((j) => j.id === elegido)?.nombre ?? ''}` : 'Elige quién pasa'}
-      </Button>
+        {guardando ? 'Guardando…' : elegido ? `Pasa ${jugadores.find((j) => j.id === elegido)?.nombre ?? ''}` : 'Elige quién pasa'}
+      </button>
     </div>
   )
 }
