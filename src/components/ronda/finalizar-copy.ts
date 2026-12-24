@@ -94,6 +94,24 @@ export const AVISO_TARJETA_RECHAZADA = {
   message: 'Revisa los golpes anotados; tus scores siguen en tu teléfono.',
 } as const
 
+/** Título común: la tarjeta de torneo la anota ahora otro teléfono (el organizador la tomó o se la pasó a otro). */
+const LA_ANOTA_OTRO_TELEFONO = 'Esta tarjeta la anota otro teléfono'
+
+/** `/score`: los golpes llegaron como tardíos (centinela `anotador_desactivado`); el organizador los revisa. */
+export const AVISO_GOLPES_LLEGARON_TARDE = {
+  title: LA_ANOTA_OTRO_TELEFONO,
+  message: 'Lo que anotaste lo revisa el organizador.',
+} as const
+
+/**
+ * `/score`: la tarjeta la tomó el organizador (o se la pasó a otro) mientras el jugador anotaba (P0003
+ * `tarjeta_de_otro_anotador` con sesión). Lo que no subió no lo ve nadie más: que se lo diga a quien anota.
+ */
+export const AVISO_TARJETA_TOMADA = {
+  title: LA_ANOTA_OTRO_TELEFONO,
+  message: 'Dile tus últimos golpes a quien anota.',
+} as const
+
 /**
  * Finalizar del scorer de grupo con tarjetas que el servidor rechazó en firme (golpe u hoyo inválido): la
  * ronda NO se cierra y los golpes siguen en el teléfono. Nombra a cada jugador

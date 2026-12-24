@@ -23,7 +23,7 @@ const CENTINELA = { data: { anotador_desactivado: true }, error: null }
 const AJENA = { data: null, error: { code: 'P0003', message: 'RONDA_FORBIDDEN', details: TARJETA_DE_OTRO_ANOTADOR_DETAIL } }
 const SIN_SESION = { data: { session: null }, error: null }
 
-function montar() {
+function montar(extra: { onTarjetaTomada?: () => void } = {}) {
   const scoreSync = {
     guardarLocal: vi.fn(),
     marcarSincronizado: vi.fn(),
@@ -32,7 +32,7 @@ function montar() {
     obtenerTimestamp: vi.fn(() => 0),
     syncInProgressRef: { current: false },
   }
-  const r = renderHook(() => useScoreSave({ codigo: 'ABC123', isOnline: true, scoreSync, authUserId: 'u1' }))
+  const r = renderHook(() => useScoreSave({ codigo: 'ABC123', isOnline: true, scoreSync, authUserId: 'u1', ...extra }))
   return { ...r, scoreSync }
 }
 
@@ -67,5 +67,40 @@ describe('useScoreSave — tarjeta de torneo con un anotador', () => {
     expect(result.current.sesionCerrada?.cta).toBe('Iniciar sesión')
     expect(scoreSync.marcarSincronizado).not.toHaveBeenCalled()
     expect(vi.mocked(addToast).mock.calls.filter(([t]) => t.title === 'No puedes anotar esta tarjeta')).toHaveLength(0)
+  })
+
+  // Prod: el organizador toma la tarjeta (cambiar_anotador_de_grupo) con el jugador anotando en /score. Antes salía
+  // «No puedes anotar esta tarjeta… inicia sesión con la cuenta del jugador» (falso: ES el jugador), en cada golpe, sin
+  // salir de /score, y la tarjeta quedaba pendiente para siempre en el teléfono.
+  it('tarjeta tomada con sesión: aviso de otro teléfono, sale al leaderboard una vez y la tarjeta sale de pendientes', async () => {
+    mockRpc.mockResolvedValue(AJENA)
+    const onTarjetaTomada = vi.fn()
+    localStorage.setItem('golfers_score_ABC123_p1', JSON.stringify({ scores: { 1: 4 }, timestamp: Date.now(), sincronizado: false }))
+    const { result } = montar({ onTarjetaTomada })
+    let r: unknown
+    await act(async () => { r = await result.current.saveImmediately('p1', { 1: 4 }) })
+    expect(r).toBe('sin_permiso')
+    expect(mockRpc).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(addToast).mock.calls.map(([t]) => [t.title, t.message])).toEqual([
+      ['Esta tarjeta la anota otro teléfono', 'Dile tus últimos golpes a quien anota.'],
+    ])
+    expect(onTarjetaTomada).toHaveBeenCalledTimes(1)
+    expect(result.current.sesionCerrada).toBeNull()
+    expect(JSON.parse(localStorage.getItem('golfers_score_ABC123_p1') ?? '{}').rechazadaEn).toBeTypeOf('number')
+
+    // Un golpe más (la redirección todavía no se aplicó): no se manda ni repite el aviso.
+    await act(async () => { await result.current.saveScores('p1', { 1: 4, 2: 5 }); vi.advanceTimersByTime(600) })
+    expect(mockRpc).toHaveBeenCalledTimes(1)
+    expect(addToast).toHaveBeenCalledTimes(1)
+    expect(onTarjetaTomada).toHaveBeenCalledTimes(1)
+  })
+
+  it('P0003 sin DETAIL (cuenta equivocada, ronda libre) sigue siendo «No puedes anotar esta tarjeta» y no sale', async () => {
+    mockRpc.mockResolvedValue({ data: null, error: { code: 'P0003', message: 'RONDA_FORBIDDEN', details: null } })
+    const onTarjetaTomada = vi.fn()
+    const { result } = montar({ onTarjetaTomada })
+    await act(async () => { await result.current.saveImmediately('p1', { 1: 4 }) })
+    expect(vi.mocked(addToast).mock.calls.map(([t]) => t.title)).toEqual(['No puedes anotar esta tarjeta'])
+    expect(onTarjetaTomada).not.toHaveBeenCalled()
   })
 })
