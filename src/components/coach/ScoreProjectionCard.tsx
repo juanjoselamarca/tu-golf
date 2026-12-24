@@ -55,7 +55,7 @@ export function ScoreProjectionCard({ projection }: Props) {
         borderRadius: 16,
         padding: '20px 22px',
         margin: '16px 0',
-        maxWidth: '85%',
+        maxWidth: 360,
         boxShadow: '0 1px 2px rgba(0,0,0,0.04), 0 8px 24px -12px rgba(196,153,42,0.30)',
       }}
     >
