@@ -9,6 +9,7 @@ import { Wordmark } from '@/components/Wordmark'
 import { Eye, EyeOff, Loader2 } from '@/components/icons'
 import { PASSWORD_MIN_LENGTH } from '@/lib/auth/register-errors'
 import { useNuevaContrasena } from './hooks/useNuevaContrasena'
+import { FONT_SIZE } from '@/lib/font-size'
 
 const inputStyle: React.CSSProperties = {
   background:   'var(--input-bg)',
@@ -16,14 +17,14 @@ const inputStyle: React.CSSProperties = {
   borderRadius: '8px',
   padding:      '12px 44px 12px 12px',
   width:        '100%',
-  fontSize:     '16px',
+  fontSize:     FONT_SIZE.body,
 }
 
 /** Borde y anillo dorados al enfocar (WCAG 2.4.7): sin esto el foco del teclado no se veía. */
 const INPUT_CLASS =
   'border border-[color:var(--input-border)] focus:outline-none focus:border-[color:var(--brand-on-bg)] focus:ring-1 focus:ring-[color:var(--brand-on-bg)]'
 
-const labelStyle: React.CSSProperties = { display: 'block', fontSize: '13px', color: 'var(--text-2)', marginBottom: '6px' }
+const labelStyle: React.CSSProperties = { display: 'block', fontSize: FONT_SIZE.caption, color: 'var(--text-2)', marginBottom: '6px' }
 
 /** A dónde va «Pedir otro enlace»: /recuperar con el correo ya escrito si lo conocemos. */
 function rutaRecuperar(email: string | null): string {
@@ -59,10 +60,10 @@ export default function NuevaContrasenaPage() {
 
         {nc.estado === 'sin-sesion' && (
           <div style={{ textAlign: 'center' }}>
-            <h1 style={{ fontFamily: '"Playfair Display", serif', fontSize: '22px', color: 'var(--text)', margin: '12px 0 8px' }}>
+            <h1 style={{ fontFamily: '"Playfair Display", serif', fontSize: FONT_SIZE.h1, color: 'var(--text)', margin: '12px 0 8px' }}>
               El enlace ya no sirve
             </h1>
-            <p style={{ fontSize: '14px', color: 'var(--text-2)', lineHeight: 1.5, margin: '0 0 24px' }}>
+            <p style={{ fontSize: FONT_SIZE.small, color: 'var(--text-2)', lineHeight: 1.5, margin: '0 0 24px' }}>
               Venció o ya se usó. Pide uno nuevo y ábrelo en este mismo navegador.
             </p>
             <Link href="/recuperar" className={buttonClassName({ variant: 'commit', size: 'lg', fullWidth: true })}>
@@ -73,10 +74,10 @@ export default function NuevaContrasenaPage() {
 
         {nc.estado === 'sin-conexion' && (
           <div style={{ textAlign: 'center' }}>
-            <h1 style={{ fontFamily: '"Playfair Display", serif', fontSize: '22px', color: 'var(--text)', margin: '12px 0 8px' }}>
+            <h1 style={{ fontFamily: '"Playfair Display", serif', fontSize: FONT_SIZE.h1, color: 'var(--text)', margin: '12px 0 8px' }}>
               Sin conexión
             </h1>
-            <p style={{ fontSize: '14px', color: 'var(--text-2)', lineHeight: 1.5, margin: '0 0 24px' }}>
+            <p style={{ fontSize: FONT_SIZE.small, color: 'var(--text-2)', lineHeight: 1.5, margin: '0 0 24px' }}>
               Revisa tu internet y reintenta. No necesitas pedir otro enlace.
             </p>
             <Button type="button" variant="commit" size="lg" fullWidth onClick={nc.reintentar}>
@@ -87,10 +88,10 @@ export default function NuevaContrasenaPage() {
 
         {nc.estado === 'listo' && (
           <div style={{ textAlign: 'center' }}>
-            <h1 style={{ fontFamily: '"Playfair Display", serif', fontSize: '22px', color: 'var(--text)', margin: '12px 0 8px' }}>
+            <h1 style={{ fontFamily: '"Playfair Display", serif', fontSize: FONT_SIZE.h1, color: 'var(--text)', margin: '12px 0 8px' }}>
               Contraseña guardada
             </h1>
-            <p style={{ fontSize: '14px', color: 'var(--text-2)', lineHeight: 1.5, margin: '0 0 24px' }}>
+            <p style={{ fontSize: FONT_SIZE.small, color: 'var(--text-2)', lineHeight: 1.5, margin: '0 0 24px' }}>
               Desde ahora entras con tu contraseña nueva.
             </p>
             {/* Navegación dura: la sesión cambió y el caché del router podía servir la pantalla vieja. */}
@@ -102,11 +103,11 @@ export default function NuevaContrasenaPage() {
 
         {nc.estado === 'formulario' && (
           <>
-            <h1 style={{ fontFamily: '"Playfair Display", serif', fontSize: '22px', color: 'var(--text)', textAlign: 'center', margin: '12px 0 4px' }}>
+            <h1 style={{ fontFamily: '"Playfair Display", serif', fontSize: FONT_SIZE.h1, color: 'var(--text)', textAlign: 'center', margin: '12px 0 4px' }}>
               Crea tu nueva contraseña
             </h1>
             {nc.email && (
-              <p style={{ fontSize: '14px', color: 'var(--text-2)', textAlign: 'center', margin: '0 0 24px', overflowWrap: 'anywhere' }}>
+              <p style={{ fontSize: FONT_SIZE.small, color: 'var(--text-2)', textAlign: 'center', margin: '0 0 24px', overflowWrap: 'anywhere' }}>
                 {nc.email}
               </p>
             )}

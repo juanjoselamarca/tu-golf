@@ -4,6 +4,7 @@ import { Suspense, useState } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { createClient } from '@/lib/supabase'
+import { FONT_SIZE } from '@/lib/font-size'
 import { useToast } from '@/hooks/useToast'
 import { sanitizeNext, DEFAULT_NEXT, registerUrl, navegarTrasEntrar } from '@/lib/auth/login-url'
 import { useAlVolverDesdeBfcache } from '@/hooks/useAlVolverDesdeBfcache'
@@ -28,7 +29,7 @@ const inputStyle: React.CSSProperties = {
   borderRadius: '8px',
   padding:      '12px',
   width:        '100%',
-  fontSize:     '16px',
+  fontSize:     FONT_SIZE.body,
   outline:      'none',
   transition:   'border-color 200ms',
 }
@@ -123,16 +124,16 @@ function LoginContent() {
           <Wordmark size={26} />
         </div>
 
-        <h1 style={{ fontFamily: '"Playfair Display", serif', fontSize: '22px', color: 'var(--text)', textAlign: 'center', margin: '12px 0 4px' }}>
+        <h1 style={{ fontFamily: '"Playfair Display", serif', fontSize: FONT_SIZE.h1, color: 'var(--text)', textAlign: 'center', margin: '12px 0 4px' }}>
           Bienvenido a Golfers+
         </h1>
-        <p style={{ fontSize: '14px', color: 'var(--text-2)', marginBottom: isTournamentJoin ? '12px' : '28px' }}>
+        <p style={{ fontSize: FONT_SIZE.small, color: 'var(--text-2)', marginBottom: isTournamentJoin ? '12px' : '28px' }}>
           {isTournamentJoin
             ? 'Para anotar tu score en el torneo, inicia sesión'
             : 'Inicia sesión para continuar mejorando tu golf'}
         </p>
         {isTournamentJoin && (
-          <p style={{ fontSize: '12px', color: 'rgba(196,153,42,0.7)', textAlign: 'center', marginBottom: '28px' }}>
+          <p style={{ fontSize: FONT_SIZE.caption, color: 'rgba(196,153,42,0.7)', textAlign: 'center', marginBottom: '28px' }}>
             Vuelves automáticamente al torneo después
           </p>
         )}
@@ -140,7 +141,7 @@ function LoginContent() {
         {/* Google */}
         <button
           onClick={handleGoogle}
-          style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '10px', background: 'white', color: '#1a1a1a', borderRadius: '8px', padding: '12px 16px', width: '100%', fontSize: '15px', fontWeight: 500, border: 'none', cursor: 'pointer', transition: 'box-shadow 200ms' }}
+          style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '10px', background: 'white', color: '#1a1a1a', borderRadius: '8px', padding: '12px 16px', width: '100%', fontSize: FONT_SIZE.body, fontWeight: 500, border: 'none', cursor: 'pointer', transition: 'box-shadow 200ms' }}
           onMouseEnter={(e) => ((e.currentTarget as HTMLButtonElement).style.boxShadow = '0 0 0 2px rgba(196,153,42,0.5)')}
           onMouseLeave={(e) => ((e.currentTarget as HTMLButtonElement).style.boxShadow = 'none')}
         >
@@ -151,7 +152,7 @@ function LoginContent() {
         {/* Divider */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '14px', margin: '24px 0' }}>
           <div style={{ flex: 1, height: '1px', background: 'linear-gradient(90deg, transparent, rgba(196,153,42,0.3))' }} />
-          <span style={{ fontSize: '11px', color: 'var(--brand-on-bg)', whiteSpace: 'nowrap', letterSpacing: '0.05em', fontWeight: 500, textTransform: 'uppercase' }}>o continúa con email</span>
+          <span style={{ fontSize: FONT_SIZE.caption, color: 'var(--brand-on-bg)', whiteSpace: 'nowrap', letterSpacing: '0.05em', fontWeight: 500, textTransform: 'uppercase' }}>o continúa con email</span>
           <div style={{ flex: 1, height: '1px', background: 'linear-gradient(90deg, rgba(196,153,42,0.3), transparent)' }} />
         </div>
 
@@ -185,7 +186,7 @@ function LoginContent() {
           </div>
 
           <div style={{ textAlign: 'right', marginTop: '-6px' }}>
-            <Link href="/recuperar" style={{ fontSize: '13px', color: 'var(--text-2)', textDecoration: 'none', padding: '12px 0', display: 'inline-block' }}>
+            <Link href="/recuperar" style={{ fontSize: FONT_SIZE.caption, color: 'var(--text-2)', textDecoration: 'none', padding: '12px 0', display: 'inline-block' }}>
               ¿Olvidaste tu contraseña?
             </Link>
           </div>
@@ -193,7 +194,7 @@ function LoginContent() {
           <button
             type="submit"
             disabled={loading}
-            style={{ background: 'var(--brand)', color: 'var(--brand-dark)', fontWeight: 600, width: '100%', borderRadius: '10px', padding: '14px', border: 'none', cursor: loading ? 'not-allowed' : 'pointer', fontSize: '15px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', opacity: loading ? 0.8 : 1, transition: 'filter 200ms' }}
+            style={{ background: 'var(--brand)', color: 'var(--brand-dark)', fontWeight: 600, width: '100%', borderRadius: '10px', padding: '14px', border: 'none', cursor: loading ? 'not-allowed' : 'pointer', fontSize: FONT_SIZE.body, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', opacity: loading ? 0.8 : 1, transition: 'filter 200ms' }}
             onMouseEnter={(e) => { if (!loading) (e.currentTarget as HTMLButtonElement).style.filter = 'brightness(1.1)' }}
             onMouseLeave={(e) => { (e.currentTarget as HTMLButtonElement).style.filter = 'brightness(1)' }}
           >
@@ -202,7 +203,7 @@ function LoginContent() {
           </button>
         </form>
 
-        <p style={{ fontSize: '14px', color: 'var(--text-2)', marginTop: '24px' }}>
+        <p style={{ fontSize: FONT_SIZE.small, color: 'var(--text-2)', marginTop: '24px' }}>
           ¿No tienes cuenta?{' '}
           <Link href={registerUrl(redirectTo)} style={{ color: 'var(--brand-on-bg)', textDecoration: 'none', fontWeight: 600, padding: '12px 0', display: 'inline-block' }}>
             Regístrate gratis →
