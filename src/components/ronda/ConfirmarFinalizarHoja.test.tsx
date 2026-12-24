@@ -76,3 +76,22 @@ describe('ConfirmarFinalizarHoja', () => {
     }
   })
 })
+
+describe('ConfirmarFinalizarHoja con cuidado (cerrar un cruce sin terminar, Fable v2 P2-6)', () => {
+  it('volver va arriba, dorado y con el foco; confirmar abajo, sin dorado, con texto de error', () => {
+    const onConfirmar = vi.fn()
+    const onCancelar = vi.fn()
+    render(<ConfirmarFinalizarHoja titulo="¿Cerrar el match sin terminar?" textoConfirmar="Cerrar sin terminar" textoCancelar="Volver al match" conCuidado onConfirmar={onConfirmar} onCancelar={onCancelar} />)
+    const [primero, segundo] = screen.getAllByRole('button').filter(b => /Volver al match|Cerrar sin terminar/.test(b.textContent ?? ''))
+    expect(primero.textContent).toBe('Volver al match')
+    expect(primero.style.background).toBe('var(--brand)')
+    expect(document.activeElement).toBe(primero)
+    expect(segundo.textContent).toBe('Cerrar sin terminar')
+    expect(segundo.style.background).toBe('transparent')
+    expect(segundo.style.color).toBe('var(--error-fg)')
+    fireEvent.click(segundo)
+    expect(onConfirmar).toHaveBeenCalledTimes(1)
+    fireEvent.click(primero)
+    expect(onCancelar).toHaveBeenCalledTimes(1)
+  })
+})

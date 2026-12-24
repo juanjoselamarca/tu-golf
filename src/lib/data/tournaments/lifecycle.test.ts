@@ -15,10 +15,7 @@ vi.mock('./historial-del-cierre', () => ({ historialDelCierre: vi.fn(), guardarR
 vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn(async () => undefined) }))
 vi.mock('@/lib/push/round-update', () => ({ pushRoundUpdate: vi.fn(async () => undefined) }))
 vi.mock('@/lib/push/tournament-update', () => ({ pushTournamentFinal: vi.fn(async () => undefined) }))
-vi.mock('./llave-reconciliar', async (original) => ({
-  esBaseSinLlave: (await original<typeof import('./llave-reconciliar')>()).esBaseSinLlave,
-  avanzarLlaveTrasCerrarTarjetas: vi.fn(async () => undefined),
-}))
+vi.mock('./llave-reconciliar', () => ({ avanzarLlaveTrasCerrarTarjetas: vi.fn(async () => undefined) }))
 const mockSiguienteEnJuego = vi.fn(async (..._a: unknown[]) => false)
 const mockDeshacerAlReabrir = vi.fn()
 vi.mock('./llave-decidir', async () => {

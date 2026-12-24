@@ -7,7 +7,7 @@
  * `terminada` = la ronda quedó CERRADA (`cierreConfirmado` de `useFinalizeRonda`), no solo «Ronda terminada» en
  * pantalla: sin hoyos, o con el rival todavía jugando, se queda en `FinishedRoundView` (Fable LB-I P2-1).
  *
- * El torneo se lee una vez al cargar la ronda (`fetchTorneoDeLaTarjeta`, con plazo), para no ir a la red justo al
+ * El torneo se lee una vez al cargar la ronda (`fetchTorneoDeLaTarjetaDelScorer`, con plazo), para no ir a la red justo al
  * cerrar. Si esa lectura falló, se reintenta UNA vez al terminar. Lo que no se sabe nunca se toma como copa: se muestra
  * la pantalla de siempre (`FinishedRoundView`), jamás una pantalla en blanco ni una espera sin fin (todo con plazo,
  * incluida la navegación: si en `PLAZO_ABRIR_LA_COPA_MS` no salió de acá, `FinishedRoundView`).
@@ -16,16 +16,19 @@
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase'
-import { fetchTorneoDeLaTarjeta } from '@/lib/data/tournaments/tarjetas-que-anoto'
+import { cruceDeLlavePorConfirmar, fetchTorneoDeLaTarjetaDelScorer } from '@/lib/data/tournaments/tarjetas-que-anoto'
 import { tengoTarjetaPorGuardar } from '@/lib/data/ronda-libre-finalizar'
 import { PLAZO_CARGA_SCORER_MS } from '@/lib/data/ronda-libre-scorer'
 import { conTimeout } from '@/lib/red/con-timeout'
 import { destinoDeLaTarjetaEnLaCopa } from '@/lib/torneo/match-en-la-copa'
 
-/** Lo que el scorer sabe de la copa de su tarjeta. `destino` null = no es de una copa. */
+/**
+ * Lo que el scorer sabe de la copa de su tarjeta. `destino` null = no es de una copa. `esCruceDeLlave`: la tarjeta es
+ * la de un cruce de una llave (`fetchTorneoDeLaTarjetaDelScorer`).
+ */
 export type CopaDeLaTarjeta =
   | { estado: 'leyendo' }
-  | { estado: 'listo'; destino: string | null }
+  | { estado: 'listo'; destino: string | null; esCruceDeLlave?: boolean | null }
   | { estado: 'no_se_sabe' }
 
 /**
@@ -62,8 +65,12 @@ export async function destinoDeLaRondaCerrada(
 
 async function leerDestino(rondaId: string, codigo: string): Promise<CopaDeLaTarjeta> {
   try {
-    const torneo = await conTimeout(fetchTorneoDeLaTarjeta(createClient(), rondaId), PLAZO_CARGA_SCORER_MS)
-    return { estado: 'listo', destino: destinoDeLaTarjetaEnLaCopa(torneo, codigo) }
+    // Cada lectura con su plazo (la del torneo y la del cruce de la llave).
+    const cliente = createClient()
+    const torneo = await fetchTorneoDeLaTarjetaDelScorer(cliente, rondaId, leer => conTimeout(leer(cliente), PLAZO_CARGA_SCORER_MS))
+    // La lectura del cruce que falló deja el torneo sin el campo: «no se sabe» (null), nunca «no es» (Fable v2 P2-1).
+    const esCruceDeLlave = cruceDeLlavePorConfirmar(torneo) ? null : torneo?.esCruceDeLlave === true
+    return { estado: 'listo', destino: destinoDeLaTarjetaEnLaCopa(torneo, codigo), esCruceDeLlave }
   } catch {
     return { estado: 'no_se_sabe' }
   }
@@ -85,6 +92,15 @@ export function useTerminarEnLaCopa({ rondaId, codigo, terminada }: { rondaId: s
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clave, rondaId, codigo])
   const copa: CopaDeLaTarjeta = (clave && lecturas[clave]) || { estado: 'leyendo' }
+  // Finalizar no sabe si es un cruce (la lectura al cargar falló o sigue en vuelo): relee UNA vez con plazo. Lo que lee
+  // queda como la lectura al cargar (la hoja y el cierre leen lo mismo); si tampoco se sabe, null.
+  const releerCruceDeLlave = async (): Promise<boolean | null> => {
+    if (!rondaId) return null
+    const leida = await leerDestino(rondaId, codigo)
+    if (leida.estado !== 'listo') return null
+    setLecturas(l => ({ ...l, [`${rondaId}#1`]: leida }))
+    return leida.esCruceDeLlave ?? null
+  }
 
   const calculada = pantallaAlTerminar(terminada, copa)
   const destino = calculada.tipo === 'copa' ? calculada.a : null
@@ -104,5 +120,12 @@ export function useTerminarEnLaCopa({ rondaId, codigo, terminada }: { rondaId: s
     pantalla: pantalla.tipo,
     /** Su match en la copa, si ya se sabe (la ronda cerrada por otro mientras se anotaba también va ahí). */
     destinoEnLaCopa: copa.estado === 'listo' ? copa.destino : null,
+    /**
+     * La tarjeta es la de un cruce de llave, según la lectura AL CARGAR (la misma para la hoja y para el cierre: lo que
+     * muestra es lo que guarda). null = no se sabe (sin leer todavía, o falló): «no pude preguntar» nunca es «no es
+     * llave»; Finalizar relee (`releerCruceDeLlave`) y, si sigue sin saberse, no cierra un match sin terminar.
+     */
+    esCruceDeLlave: primera?.estado === 'listo' ? (primera.esCruceDeLlave ?? null) : null,
+    releerCruceDeLlave,
   }
 }

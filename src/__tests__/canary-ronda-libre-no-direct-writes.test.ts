@@ -25,6 +25,7 @@ const SERVIDOR_PERMITIDO = new Set([
   'src/lib/data/tournaments/startTournament.ts', // deshace la tarjeta a medias al iniciar, vía /api/torneos/[slug]/start (svc)
   'src/lib/data/tournaments/tabla-si-del-match.ts', // fija rondas_libres.si_course_id (LB-22), vía start/players del torneo (svc)
   'src/lib/push/round-update.ts', // candado del aviso por hoyo, de la ronda y de cada equipo (push_hoyos_avisados), vía /api/push/round-update y rutas admin (svc)
+  'src/lib/data/ronda-libre-cierre-forzado.ts', // cierre forzado de rondas abandonadas (sin los cruces de una llave), vía /api/admin/actions/force-close (svc)
 ])
 
 function files(dir: string): string[] {

@@ -28,6 +28,7 @@ import { useTerminarEquipo } from './useTerminarEquipo'
 import { useHandicapDeEquipo } from './useHandicapDeEquipo'
 import { useIrAlResultadoSiCerrada } from './useIrAlResultadoSiCerrada'
 import { useMatchPlayState } from '../../hooks/useMatchPlayState'
+import { useCierreDelCruce } from '../../hooks/useCierreDelCruce'
 import { useGrupoScoreboard } from './useGrupoScoreboard'
 import { accionesDeLaTarjeta, cerrarSinFrenos, tarjetaCongelada } from './tarjeta-congelada'
 import { esFormatoPersonalizado } from '@/golf/formats/personalizado'
@@ -136,6 +137,10 @@ export function useMotorDeTarjeta(codigo: string, opciones: OpcionesDelMotor = {
     jugadores, scores, equipos: teamEquipos, ordenHoyos, retirarEnLaTimba: timba.marcas.retirar, recargar, ...parAutomatico })
   // `noConfirmanElHoyo` llega resuelto (undefined = sinPar ya aplicado en `equiposQueNoSeTocan`): una sola regla.
   const { sinParAutomatico, noConfirmanElHoyo } = retiro
+  // Cruce de una llave: cómo queda al cerrar (el último hoyo confirmado, sin terminar o no). Lo mismo para la hoja, el
+  // freno y el cierre.
+  const cruce = useCierreDelCruce({ esCruceDeLlave: torneo?.esCruceDeLlave === true, ronda, scores, holeDataMap, playerHcp, parMap, ordenHoyos,
+    hoyoEnPantalla: currentHole, matchResult, retiros: retiro.retiros, fuera: fueraSkins })
   const { handleTeamScoreChange, confirmarHoyo, completarEquiposConPar, foursomeInvertido, toggleFoursomeInvertido } =
     useTeamScoreSave({ codigo, parMap, teamEquipos, setTeamEquipos, setHasUnsaved, programarEnvio, enviarYa, sinParAutomatico, noConfirmanElHoyo })
   // Skins editado en otro lado: la vista trae los jugadores nuevos y la ronda en pantalla, los viejos → se relee.
@@ -155,7 +160,7 @@ export function useMotorDeTarjeta(codigo: string, opciones: OpcionesDelMotor = {
   const handicap = useHandicapDeEquipo({ ronda, codigo, authUserId, setTeamEquipos, recargar })
   const { finalizeRound, finalizing, historialPendiente, confirmFinalize, setConfirmFinalize, discardRound, discarding, descarteCerrado, showDiscardConfirm, setShowDiscardConfirm, cierreEnCurso } =
     useFinalizeGrupo({ handicap, recargar, torneo, anotadorDeLaTarjeta: anotadorDelCierre, navegar,
-      ronda, codigo, hoyos: ordenHoyos, scores, setScores, parMap, teamEquipos, completarEquiposConPar, matchResult,
+      ronda, codigo, hoyos: ordenHoyos, scores, setScores, parMap, teamEquipos, completarEquiposConPar, matchResult, cruce,
       authUserId, enviarPendientes: saveAllScores, fuera: fueraSkins, retirosDelTorneo: retiro.deTorneo ? retiro.retiros : undefined,
       // Timba y Skins: al cerrar no se inventan pares (solo el hoyo en pantalla, si alguien lo anotó) ni desde un retiro.
       timba: conPuntosEspeciales ? { retiros: timba.retiros, enviarMarcas: timba.marcas.enviarPendientes, hoyoEnPantalla: currentHole } : undefined,
@@ -183,11 +188,11 @@ export function useMotorDeTarjeta(codigo: string, opciones: OpcionesDelMotor = {
 
   const board = useGrupoScoreboard({
     ronda, jugadores, scores, parMap, holeDataMap, playerHcp, equipos: teamEquipos, ordenHoyos, currentHole, isLastHole, matchResult,
-    retiros: retiro.retiros, equiposRetirados: retiro.equiposRetirados, sinParAutomatico, fuera: fueraSkins, torneo,
+    retiros: retiro.retiros, equiposRetirados: retiro.equiposRetirados, sinParAutomatico, fuera: fueraSkins, torneo, cruce,
   })
   const {
     totalHoles, par, holeData, modoJuego, formatoJuego, modoLabel, showNetStableford,
-    siAllocByHole, getDotHcp, holesWithScores, maxThru, canFinalize, hoyosPorMarcar, hoyosSinAnotar, hoyosSinJugarTimba, hoyosNadieJugoTimba, parEnPantallaTimba, getPlayerTotal, maxStrokesOnHole, strokesEnHoyo, bestBall,
+    siAllocByHole, getDotHcp, holesWithScores, maxThru, canFinalize, hoyosPorMarcar, hoyosSinAnotar, cruceSinTerminar, cruceQuedoEnElHoyo, matchDeLaHoja, hoyosSinJugarTimba, hoyosNadieJugoTimba, parEnPantallaTimba, getPlayerTotal, maxStrokesOnHole, strokesEnHoyo, bestBall,
     hoyoCompleto, hoyoConGolpe, muestraGolpesPorHoyo, totalesDeEquipo,
   } = board
 
@@ -234,7 +239,7 @@ export function useMotorDeTarjeta(codigo: string, opciones: OpcionesDelMotor = {
   })
   // Tarjeta de torneo: el cierre frena en los hoyos que nadie confirmó. Sin saber (sin red ni copia) = torneo: conservador, aceptado.
   const paso = usePasoDeHoyo({ esTarjetaDeTorneo: origenSegunSuTorneo(torneo) !== 'suelta', activo: !congelada && !rondaCerrada, currentHole, setCurrentHole, formato: formatoJuego, equipos: teamEquipos,
-    noConfirmanElHoyo, sinParAutomatico, jugadores, scores, retiros: retiro.retiros, ordenHoyos, fuera: fueraSkins, matchResult })
+    noConfirmanElHoyo, sinParAutomatico, jugadores, scores, retiros: retiro.retiros, ordenHoyos, fuera: fueraSkins, matchResult, cruce })
   const hoyoDadoDe = useHoyoDado( // match de 2: «Gana el hoyo» (Regla 3.2b)
     { codigo, matchResult, currentHole, jugadores, scoresRef, setScores, setHasUnsaved, enviar: saveAllScores, congelada, marcarInteraccion })
   const siguienteConDrive = () => freno.frenaEnPantalla() ? undefined : goToNextHole()
@@ -251,7 +256,7 @@ export function useMotorDeTarjeta(codigo: string, opciones: OpcionesDelMotor = {
     anotar, anotarEquipo, totalesDeEquipo, foursomeInvertido, toggleFoursomeInvertido, drivesDe, freno, paso, handicap,
     getPlayerTotal, holesWithScores, getDotHcp, isMatchPlay, matchResult, strokesEnHoyo, siAllocByHole, showNetStableford,
     hoyoDadoDe, hoyosSinAnotar, hoyosSinJugarTimba, hoyosNadieJugoTimba, parEnPantallaTimba,
-    hoyosPorMarcar, canFinalize, siguienteConDrive, cerrarSiNoFrena, confirmarHoyoEnPantalla,
+    hoyosPorMarcar, cruceSinTerminar, cruceQuedoEnElHoyo, matchDeLaHoja, canFinalize, siguienteConDrive, cerrarSiNoFrena, confirmarHoyoEnPantalla,
     terminar, finalizeRound, confirmFinalize, setConfirmFinalize, confirmarTerminar, setConfirmarTerminar,
     descarteCerrado, showDiscardConfirm, setShowDiscardConfirm, discarding, discardRound,
   }

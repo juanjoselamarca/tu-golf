@@ -32,6 +32,8 @@ vi.mock('@/lib/data/ronda-libre-anotador', async (orig) => ({
 
 /** El torneo de la tarjeta (`fetchTorneoDeLaTarjeta`): null = ronda libre suelta; 'lanza' = la base falla. */
 const torneoDeLaTarjeta = vi.hoisted(() => ({ valor: null as unknown }))
+/** La lectura del cruce de la llave: `lanza` = la base no contesta (timeout, PGRST200). */
+const cruceDeLaTarjeta = vi.hoisted(() => ({ lanza: false }))
 /** `tengoTarjetaPorGuardar`: true/false, o 'lanza' (sin señal). */
 const porGuardar = vi.hoisted(() => ({ valor: false as unknown, pedidos: 0 }))
 vi.mock('@/lib/data/ronda-libre-finalizar', async (orig) => ({
@@ -42,13 +44,21 @@ vi.mock('@/lib/data/ronda-libre-finalizar', async (orig) => ({
     return porGuardar.valor
   },
 }))
-vi.mock('@/lib/data/tournaments/tarjetas-que-anoto', async (orig) => ({
-  ...(await orig<typeof import('@/lib/data/tournaments/tarjetas-que-anoto')>()),
-  fetchTorneoDeLaTarjeta: async () => {
+vi.mock('@/lib/data/tournaments/tarjetas-que-anoto', async (orig) => {
+  const leer = async () => {
     if (torneoDeLaTarjeta.valor === 'lanza') throw new Error('Failed to fetch')
     return torneoDeLaTarjeta.valor
-  },
-}))
+  }
+  // La carga del scorer lee el torneo con `fetchTorneoDeLaTarjetaDelScorer` (más el cruce de la llave, cada lectura con
+  // el plazo que le pasa la carga): el mismo doble, y el cruce que falla se propaga como en el real.
+  type ConPlazo = <T>(l: (c: unknown) => PromiseLike<T>) => PromiseLike<T>
+  const delScorer = async (_s: unknown, _id: string, conPlazo: ConPlazo = l => l(null)) => {
+    const torneo = await conPlazo(async () => leer())
+    if (!cruceDeLaTarjeta.lanza) return torneo
+    return conPlazo(async () => { throw new Error('cruce de la tarjeta: 57014 canceling statement due to statement timeout') })
+  }
+  return { ...(await orig<typeof import('@/lib/data/tournaments/tarjetas-que-anoto')>()), fetchTorneoDeLaTarjeta: leer, fetchTorneoDeLaTarjetaDelScorer: delScorer }
+})
 
 type SesionMock = { session: unknown; error: unknown } | 'lanza'
 const sesion = { valor: { session: { user: { id: 'u1', email: 'juanjo@x.cl' } }, error: null } as SesionMock }
@@ -166,6 +176,7 @@ beforeEach(() => {
   sesion.valor = { session: { user: { id: 'u1', email: 'juanjo@x.cl' } }, error: null }
   carga.valor = { estado: 'ok', ronda: RONDA }
   torneoDeLaTarjeta.valor = null
+  cruceDeLaTarjeta.lanza = false
 })
 afterEach(() => vi.useRealTimers())
 
@@ -188,6 +199,14 @@ describe('useRondaGrupoData — el torneo de la tarjeta viaja en la misma carga 
     const { result } = renderHook(() => useRondaGrupoData('B4F5Y2'))
     await waitFor(() => expect(result.current.conexion).toBe('sin_conexion'))
     expect(result.current.torneo).toBeUndefined()
+  })
+  it('la base no contesta si la tarjeta es un cruce de llave: la carga falla y se reintenta; nunca «no es llave» (Fable v1 P1-1)', async () => {
+    torneoDeLaTarjeta.valor = { ...LB, grupoId: 'g-1', formato: 'match_play' }
+    cruceDeLaTarjeta.lanza = true
+    const { result } = renderHook(() => useRondaGrupoData('B4F5Y2'))
+    await waitFor(() => expect(result.current.conexion).toBe('sin_conexion'))
+    expect(result.current.torneo).toBeUndefined()
+    expect(loadScorerGrupoSnapshot('B4F5Y2', 'u1')?.torneo).toBeUndefined()
   })
   it('sin servidor, desde la copia local: el torneo sale de la copia', async () => {
     torneoDeLaTarjeta.valor = LB

@@ -16,7 +16,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { captureError } from '@/lib/error-tracking'
-import { formatoRealDelTorneo } from '@/golf/formats'
+import { formatoRealDelTorneo, isMatchPlayFormat } from '@/golf/formats'
 import { filtroQuienAnota } from '@/golf/ronda-libre/permisos'
 import { RONDA_EN_CURSO } from '@/golf/ronda-libre/estado-ronda'
 import { jugadorFueraDelTorneo } from '@/golf/tournament-status'
@@ -25,6 +25,7 @@ import type { LadoDeCopa } from '@/golf/formats/copa-match-play'
 import type { TorneoDeLaTarjetaParaNeto } from '@/golf/leaderboard/neto-en-vivo'
 import { seAnotanJuntas, type TarjetaDeLaSalida } from '@/golf/torneo/salidas'
 import { ladoDeLaCategoria, ladosDeLaCopa } from './copa'
+import { tarjetaEsCruceDeLlave } from './cruce-de-la-tarjeta'
 
 type Lector = Pick<SupabaseClient, 'from'>
 
@@ -66,6 +67,13 @@ export interface TorneoDeLaTarjetaEnElScorer extends TorneoDeLaTarjeta {
   estado?: string | null
   /** `tournaments.hole_count` (`netoEnVivoDeLaTarjeta`). Falta en copias anteriores. */
   hoyos?: number | null
+  /**
+   * La tarjeta es la de un cruce de una llave (`tarjetaEsCruceDeLlave`): sin terminar, el cierre no la rellena con par.
+   * Solo lo trae `fetchTorneoDeLaTarjetaDelScorer` (si no pudo leerlo, queda sin el campo). En una tarjeta de match play
+   * de torneo, que falte (lectura que falló, o copia local anterior al campo) es «no se sabe» (`cruceDeLlavePorConfirmar`),
+   * nunca «no es».
+   */
+  esCruceDeLlave?: boolean
 }
 
 type InscripcionDeLaFila = { status: string | null; category_id?: string | null }
@@ -159,6 +167,8 @@ export function ladoDelInscrito(torneo: TorneoDeLaTarjetaEnElScorer | null | und
 }
 
 const tarjetasSinLadosAvisadas = new Set<string>()
+/** Grupos cuya lectura del cruce ya falló y se avisó (`fetchTorneoDeLaTarjetaDelScorer`). */
+const crucesSinLeerAvisados = new Set<string>()
 
 /**
  * El torneo de la tarjeta de grupo `rondaId`; null si es una ronda libre suelta. Un error de la base se PROPAGA:
@@ -209,6 +219,45 @@ export async function fetchTorneoDeLaTarjeta(supabase: Lector, rondaId: string):
     lados: lados ? { A: { nombre: lados.A.nombre }, B: { nombre: lados.B.nombre } } : null,
     ...(t?.status ? { estado: t.status } : {}), ...(t?.hole_count ? { hoyos: t.hole_count } : {}),
   }
+}
+
+/**
+ * `fetchTorneoDeLaTarjeta` para los scorers: agrega si la tarjeta es la de un cruce de llave (`esCruceDeLlave`). Una
+ * lectura más solo en una tarjeta de match play de torneo (las llaves son de match play). Si esa lectura falla, la carga
+ * NO se cae (una copa sin llave seguía sin poder anotar, Fable v2 P2-1): va a Sentry y el torneo vuelve SIN
+ * `esCruceDeLlave`, que es «no se sabe» (`cruceDeLlavePorConfirmar`): el cierre de un match sin terminar relee y, si
+ * sigue sin saberse, no cierra. Nunca «no es llave». `conPlazo` envuelve CADA lectura
+ * (el `paso` del scorer de grupo, el `conTimeout` del individual): la del cruce tiene su propio plazo y no se come el de
+ * la del torneo (Fable v1 P2-3). Los avisos del servidor (push) usan `fetchTorneoDeLaTarjeta` y no pagan esta lectura.
+ */
+export async function fetchTorneoDeLaTarjetaDelScorer(
+  supabase: Lector,
+  rondaId: string,
+  conPlazo: <T>(leer: (cliente: Lector) => PromiseLike<T>) => PromiseLike<T> = leer => leer(supabase),
+): Promise<TorneoDeLaTarjetaEnElScorer | null> {
+  const torneo = await conPlazo(c => fetchTorneoDeLaTarjeta(c, rondaId))
+  if (!torneo?.grupoId || !isMatchPlayFormat(torneo.formato)) return torneo
+  const grupoId = torneo.grupoId
+  try {
+    return { ...torneo, esCruceDeLlave: await conPlazo(c => tarjetaEsCruceDeLlave(c, grupoId)) }
+  } catch (e) {
+    // El scorer de grupo relee cada pocos segundos mientras no se sabe: un aviso por grupo, no uno por lectura.
+    if (!crucesSinLeerAvisados.has(grupoId)) {
+      crucesSinLeerAvisados.add(grupoId)
+      void captureError(e instanceof Error ? e : new Error(String(e)), { context: 'scorer.cruce-de-la-tarjeta', level: 'warning', meta: { rondaId, grupoId } })
+    }
+    return torneo
+  }
+}
+
+/**
+ * El scorer no sabe si la tarjeta es la de un cruce de llave: el torneo no se leyó (`undefined`) o es una tarjeta de
+ * match play de torneo sin `esCruceDeLlave` (copia local anterior al campo). Un cierre que dependa de eso (rellenar
+ * con par un match sin terminar) espera a releer; null (ronda libre suelta) sí se sabe.
+ */
+export function cruceDeLlavePorConfirmar(torneo: TorneoDeLaTarjetaEnElScorer | null | undefined): boolean {
+  if (torneo === undefined) return true
+  return torneo != null && !!torneo.grupoId && isMatchPlayFormat(torneo.formato) && typeof torneo.esCruceDeLlave !== 'boolean'
 }
 
 /**

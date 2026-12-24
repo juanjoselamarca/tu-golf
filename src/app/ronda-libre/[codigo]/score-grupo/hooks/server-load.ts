@@ -24,7 +24,7 @@ import { leerIndicesDelCliente } from '@/lib/data/indices-de-perfil-lectura'
 import { leerNombresDePerfilCon } from '@/lib/data/nombres-de-perfil-lectura'
 import { conPlazoCancelable, LecturaCanceladaError } from '@/lib/red/con-timeout'
 import { clienteConSenal } from '@/lib/red/cliente-con-senal'
-import { fetchTorneoDeLaTarjeta } from '@/lib/data/tournaments/tarjetas-que-anoto'
+import { fetchTorneoDeLaTarjeta, fetchTorneoDeLaTarjetaDelScorer } from '@/lib/data/tournaments/tarjetas-que-anoto'
 import { destinoDeLaTarjetaEnLaCopa, rondaCerradaDeLaTarjeta } from '@/lib/torneo/match-en-la-copa'
 import { tengoTarjetaPorGuardar } from '@/lib/data/ronda-libre-finalizar'
 import { fetchIsRondaManager } from '@/lib/data/ronda-manager'
@@ -117,8 +117,9 @@ export async function cargarDelServidor(codigo: string, signal: AbortSignal): Pr
       ? paso(c => leerNombresDePerfilCon(c, [userId])).then(m => m.get(userId) ?? null, () => null)
       : Promise.resolve(null)
     // El torneo de la tarjeta (LB-16: sin valor por defecto) viaja en la MISMA carga y en la copia local: «no pude
-    // preguntar» nunca se lee como «ronda libre» (vuelta 2 Fable). Si falla, falla la carga y se reintenta con ella.
-    const torneoP = paso(c => fetchTorneoDeLaTarjeta(c, r.id))
+    // preguntar» nunca se lee como «ronda libre» (vuelta 2 Fable). Si falla, falla la carga y se reintenta con ella. Lo
+    // mismo con el cruce de la llave (Fable v1 P1-1), con su propio plazo (`paso` envuelve cada lectura, P2-3).
+    const torneoP = fetchTorneoDeLaTarjetaDelScorer(supabase, r.id, paso)
     torneoP.catch(() => {})
     const hoyos = await paso(c => cargarHoyosDelScorer(c, r))
     // El scorer de grupo exige sesión (arriba): `profiles` es legible.

@@ -6,7 +6,7 @@ import { AvisoFaltaHoyoDelMatch, AvisoMatchDecidido } from '@/components/ronda/A
 import { AvisoTarjetaCompleta } from '@/components/ronda/AvisoTarjetaCompleta'
 import { GrupoNavBar, type GrupoNavBarProps } from './GrupoNavBar'
 
-interface PieDelScorerGrupoProps extends Omit<GrupoNavBarProps, 'matchDecidido' | 'siguienteSeJuega'> {
+interface PieDelScorerGrupoProps extends Omit<GrupoNavBarProps, 'matchDecidido' | 'siguienteSeJuega' | 'esMatch'> {
   /** Match de 2 (`useMatchPlayState`, A = primer jugador); null fuera de match play. */
   matchResult: MatchResult | null
   jugadores: ReadonlyArray<{ id: string; nombre: string }>
@@ -40,6 +40,7 @@ export function PieDelScorerGrupo({
       <GrupoNavBar
         {...nav}
         matchDecidido={resultado != null}
+        esMatch={matchResult != null}
         siguienteSeJuega={hoyoSiguiente != null && !hoyoFueraDelMatch(matchResult, hoyoSiguiente)}
       />
     </>

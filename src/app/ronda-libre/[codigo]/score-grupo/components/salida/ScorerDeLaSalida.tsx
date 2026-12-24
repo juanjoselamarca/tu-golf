@@ -106,11 +106,15 @@ export function VistaDeLaSalida({ tipo, ancla, slug, tarjetas, motores: enMontaj
   const grupoDe = (m: (typeof motores)[number]) => tarjetas.find(t => t.codigo === m.codigo)?.grupo ?? m.torneo?.grupo ?? null
   /** Cómo se llama la tarjeta («Match 3», la pareja): el ícono de guardado la nombra si el problema es solo de ella. */
   const tituloDe = (m: (typeof motores)[number]): string =>
-    tipo === 'copa' ? tituloDelMatch(grupoDe(m)).titulo : tituloDeLaPareja(grupoDe(m), m.teamEquipos).titulo
+    tipo === 'copa' ? tituloDelMatch(grupoDe(m), m.torneo?.esCruceDeLlave === true).titulo : tituloDeLaPareja(grupoDe(m), m.teamEquipos).titulo
   const finalizarDe = (m: (typeof motores)[number]): string => {
     const grupo = grupoDe(m)
     if (tipo !== 'copa') return tituloDeLaPareja(grupo, m.teamEquipos).finalizar
-    const match = tituloDelMatch(grupo)
+    const esCruce = m.torneo?.esCruceDeLlave === true
+    const match = tituloDelMatch(grupo, esCruce)
+    // Un cruce se nombra como lo dice `tituloDelMatch` («Finalizar Semifinal 2»; la final, «Finalizar match»: «¿Finalizar
+    // Final?» no se lee, Fable v3 P2-1).
+    if (esCruce) return match.finalizar
     // Un match sin número («Capitanes»): al pie de su tarjeta basta «Finalizar match»; la hoja tapa la tarjeta y lo nombra.
     return /\d/.test(match.titulo) || match.titulo === 'Match' ? match.finalizar : `Finalizar ${match.titulo}`
   }
@@ -285,9 +289,10 @@ export function VistaDeLaSalida({ tipo, ancla, slug, tarjetas, motores: enMontaj
         <ConfirmarFinalizarHoja
           {...hojaFinalizarGrupo({
             esTimba: false, esSkins: false, hoyosSinJugarTimba: [], hoyosNadieJugoTimba: [], parEnPantallaTimba: conHoja.parEnPantallaTimba,
-            hoyosPorMarcar: conHoja.hoyosPorMarcar, resultadoMatch: resultadoDelMatchDecidido(conHoja.matchResult, conHoja.jugadores),
+            hoyosPorMarcar: conHoja.hoyosPorMarcar, resultadoMatch: resultadoDelMatchDecidido(conHoja.matchDeLaHoja, conHoja.jugadores),
             // Varias tarjetas en pantalla: la hoja dice CUÁL se finaliza («¿Finalizar Lamarca?», «¿Finalizar match 3?»).
             finalizarCual: finalizarDe(conHoja),
+            cruceSinTerminar: conHoja.cruceSinTerminar, quedoEnElHoyo: conHoja.cruceQuedoEnElHoyo,
           })}
           onConfirmar={() => conHoja.cerrarSiNoFrena(conHoja.finalizeRound, () => conHoja.setConfirmFinalize(false))}
           onCancelar={() => conHoja.setConfirmFinalize(false)}

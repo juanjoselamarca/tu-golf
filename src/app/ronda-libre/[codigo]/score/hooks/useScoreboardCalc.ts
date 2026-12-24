@@ -28,6 +28,8 @@ import type { Jugador, RondaLibre, HoleData } from '@/types/ronda'
 import { hoyosPorMarcarAlFinalizar } from '@/golf/ronda-libre/tarjeta-historica'
 import { golpesDelMatchEnHoyo, hoyosSinTerminarDeJugador, matchDecidido } from '@/golf/ronda-libre/match-de-la-ronda'
 import type { MatchResult } from '@/golf/formats/match-play'
+import { hoyosQueElCruceNoRellena } from '@/golf/ronda-libre/hoyos-sin-rellenar'
+import type { CierreDelCruce } from '@/golf/ronda-libre/cierre-del-cruce'
 import { puedeFinalizar } from '@/golf/ronda-libre/progreso-de-ronda'
 import { etiquetaDeModalidad } from '@/golf/ronda-libre/etiqueta-modalidad'
 
@@ -51,6 +53,8 @@ export interface ScoreboardCalcInput {
   hoyos: readonly number[]
   /** Match play: define los hoyos que esta tarjeta no tiene que anotar. */
   matchResult: MatchResult | null
+  /** Tarjeta de un cruce de llave (`useCierreDelCruce`): sin terminar, el cierre solo confirma el último hoyo en pantalla. */
+  cruce?: CierreDelCruce | null
 }
 
 export interface ScoreboardCalc {
@@ -102,6 +106,8 @@ export interface ScoreboardCalc {
   flags: {
     /** Hoyos que el cierre marcará como par en la tarjeta activa (`hoyosPorMarcarAlFinalizar`). */
     hoyosPorMarcar: number
+    /** Cruce de llave con el match sin terminar (`cruceDeLlaveSinTerminar`): nada se marca como par; decide el comité. */
+    cruceSinTerminar: boolean
     canFinalize: boolean
     isAboveDoubleBogey: boolean
     showStrokeIndexWarning: boolean
@@ -130,6 +136,7 @@ export function useScoreboardCalc(input: ScoreboardCalcInput): ScoreboardCalc {
     currentHoleIdx,
     hoyos,
     matchResult,
+    cruce = null,
   } = input
 
   const playerScores = scores[activeJugadorId]
@@ -160,10 +167,14 @@ export function useScoreboardCalc(input: ScoreboardCalcInput): ScoreboardCalc {
     // Match play decidido (4&3): se cierra sin pasar por los hoyos que no se juegan.
     const canFinalize = puedeFinalizar(holesPlayed, isLastHole, matchDecidido(matchResult))
 
+    // La misma regla que el cierre (`useFinalizeRonda`): un cruce de llave sin terminar no se rellena.
+    const cruceSinTerminar = cruce?.sinTerminar === true
     const hoyosPorMarcar = activeJugadorId
       ? hoyosPorMarcarAlFinalizar([{
           scores: playerScores,
-          noRellenar: hoyosSinTerminarDeJugador(matchResult, rondaJugadores ?? jugadores, activeJugadorId),
+          noRellenar: cruce && cruceSinTerminar
+            ? hoyosQueElCruceNoRellena(cruce, activeJugadorId, hoyos)
+            : hoyosSinTerminarDeJugador(matchResult, rondaJugadores ?? jugadores, activeJugadorId),
         }], hoyos).length
       : 0
 
@@ -256,7 +267,7 @@ export function useScoreboardCalc(input: ScoreboardCalcInput): ScoreboardCalc {
       totals: { totalGross, totalParPlayed, totalOverUnder, holesPlayed },
       nines: { f9Gross, f9Par, f9Count, b9Gross, b9Par, b9Count },
       neto: { totalNet, totalStableford, totalNetOverUnder },
-      flags: { hoyosPorMarcar, canFinalize, isAboveDoubleBogey, showStrokeIndexWarning },
+      flags: { hoyosPorMarcar, cruceSinTerminar, canFinalize, isAboveDoubleBogey, showStrokeIndexWarning },
       display: { displayOverUnder, displayTotal },
       strokeAdvantageOn,
     }
@@ -264,6 +275,7 @@ export function useScoreboardCalc(input: ScoreboardCalcInput): ScoreboardCalc {
     ronda.holes,
     hoyos,
     matchResult,
+    cruce,
     ronda.modo_juego,
     ronda.formato_juego,
     ronda.hcp_pct,

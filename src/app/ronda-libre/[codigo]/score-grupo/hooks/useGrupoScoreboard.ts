@@ -4,6 +4,7 @@ import { useMemo } from 'react'
 import { strokesRecibidosEnHoyo } from '@/golf/core/scoring'
 import { normalizeStrokeIndexMap } from '@/golf/core/stroke-index'
 import { hoyosPorMarcarAlFinalizar, scoreDelHoyo } from '@/golf/ronda-libre/tarjeta-historica'
+import { matchQueMuestraLaHoja, type CierreDelCruce } from '@/golf/ronda-libre/cierre-del-cruce'
 import { hoyosQueNadieJugoEnLaTimba, hoyosQueNoSeRellenan, hoyosQueQuedanSinJugarEnLaTimba } from '@/golf/ronda-libre/hoyos-sin-rellenar'
 import { hoyoCerradoPorElGrupo } from '@/golf/ronda-libre/hoyos-cerrados-del-grupo'
 import { golpesALaDiferenciaDelMasBajo, type MatchResult } from '@/golf/formats/match-play'
@@ -50,6 +51,15 @@ export interface GrupoScoreboard {
    * `hoyosPorMarcar`, pero la tarjeta no está completa. Sin equipos sin par automático coincide con `hoyosPorMarcar`.
    */
   hoyosSinAnotar: number
+  /**
+   * Cruce de una llave con el match sin terminar (`cruceDeLlaveSinTerminar`): el cierre no rellena nada y lo decide el
+   * comité. La hoja de Finalizar lo dice en vez de «se marcan como par».
+   */
+  cruceSinTerminar: boolean
+  /** Cruce sin terminar: «Quedó en el hoyo N» de la hoja (`CierreDelCruce.quedoEnElHoyo`). null fuera de ese caso. */
+  cruceQuedoEnElHoyo: number | null
+  /** El match que dice la hoja de Finalizar (`matchQueMuestraLaHoja`): en un cruce, el del cierre, con el par gris del último hoyo. */
+  matchDeLaHoja: MatchResult | null
   /** Timba libre: hoyos que al cerrar quedan "no jugados" (`hoyosQueQuedanSinJugarEnLaTimba`); `[]` fuera de una Timba. */
   hoyosSinJugarTimba: number[]
   /** Timba libre: de `hoyosSinJugarTimba`, los que nadie anotó (no reparten puntos); `[]` fuera de una Timba. */
@@ -113,12 +123,18 @@ export function useGrupoScoreboard(input: {
   equiposRetirados?: Readonly<Record<string, number>>
   /** Skins: hoyos con X de cada tarjeta. Cuentan como anotados (sin golpes): ni se rellenan con par ni faltan. */
   fuera?: FueraPorJugador
-  /** Tarjeta de torneo (`fetchTorneoDeLaTarjeta`): una copa de 9 en juego muestra el neto en vivo, como el board. */
+  /**
+   * Tarjeta de torneo (`fetchTorneoDeLaTarjetaDelScorer`): una copa de 9 en juego muestra el neto en vivo, como el
+   * board.
+   */
   torneo?: TorneoDeLaTarjetaParaNeto | null
+  /** Tarjeta de un cruce de llave: cómo queda al cerrar (`useCierreDelCruce`, lo mismo que el cierre y el freno). */
+  cruce?: CierreDelCruce | null
 }): GrupoScoreboard {
   const { ronda, jugadores, scores, parMap, holeDataMap, playerHcp, equipos, ordenHoyos, currentHole, isLastHole, matchResult, retiros, sinParAutomatico, equiposRetirados, fuera } = input
   // El MISMO predicado que el board del torneo (`armarEquiposDelBoard`): la tarjeta y la tabla dicen el mismo neto.
   const netoEnVivo = netoEnVivoDeLaTarjeta(input.torneo, ronda?.modo_juego)
+  const cruce = input.cruce ?? null
   const holes = ronda?.holes
   const modo = ronda?.modo_juego
   const formato = ronda?.formato_juego
@@ -180,11 +196,14 @@ export function useGrupoScoreboard(input: {
     // inventado decide un hoyo). Solo el hoyo en pantalla se rellena si alguien ya lo anotó. Skins: spec «Pozo y
     // liquidación», un hoyo sin anotar al cierre no se liquida solo.
     const esTimba = esJuegoConPlata(formatoJuego)
-    const tarjetasConRelleno = jugadores.map(j => ({
-      jugador: j,
-      scores: scores[j.id],
-      noRellenar: hoyosQueNoSeRellenan({ matchResult, jugadores, jugadorId: j.id, retiros, ordenHoyos, esTimba, hoyoEnPantalla: currentHole, scores, fuera }),
-    }))
+    // Las mismas entradas que el cierre (`useFinalizeGrupo`), con `esCruceDeLlave`: la hoja promete lo que se hará.
+    const noRellenarDe = (jugadorId: string, conLaLlave: boolean) => hoyosQueNoSeRellenan({
+      matchResult, jugadores, jugadorId, retiros, ordenHoyos, esTimba, hoyoEnPantalla: currentHole, scores, fuera, cruce: conLaLlave ? cruce : null,
+    })
+    const tarjetasConRelleno = jugadores.map(j => ({ jugador: j, scores: scores[j.id], noRellenar: noRellenarDe(j.id, true) }))
+    const cruceSinTerminar = !bolaCompartida && cruce?.sinTerminar === true
+    const cruceQuedoEnElHoyo = cruceSinTerminar ? (cruce?.quedoEnElHoyo ?? null) : null
+    const matchDeLaHoja = matchQueMuestraLaHoja(bolaCompartida ? null : cruce, matchResult)
     // Bola compartida: solo cuentan los equipos a los que el cierre les pone par (la hoja promete lo que se hará). Un
     // equipo sin par automático no se rellena en ningún hoyo; sin equipos cargados siguen faltando todos.
     const sinPar = new Set((sinParAutomatico ?? []).map(e => e.id))
@@ -192,9 +211,12 @@ export function useGrupoScoreboard(input: {
     const hoyosPorMarcar = hoyosPorMarcarAlFinalizar(bolaCompartida ? tarjetasDeEquipo : tarjetasConRelleno, ordenHoyos).length
     // La pareja retirada ya no juega: sus hoyos vacíos no son «sin anotar» ni le quitan el ✓ al hoyo.
     const equiposEnJuego = equiposRetirados ? equipos.filter(e => equiposRetirados[e.id] == null) : equipos
+    // Un cruce sin terminar no rellena nada (0 por marcar), pero sus hoyos vacíos siguen sin anotar: no es «Tarjeta completa».
     const hoyosSinAnotar = bolaCompartida
       ? hoyosPorMarcarAlFinalizar(equiposEnJuego.map(e => ({ scores: e.scores })), ordenHoyos).length
-      : hoyosPorMarcar
+      : cruceSinTerminar
+        ? hoyosPorMarcarAlFinalizar(jugadores.map(j => ({ scores: scores[j.id], noRellenar: noRellenarDe(j.id, false) })), ordenHoyos).length
+        : hoyosPorMarcar
     const entradaTimba = { jugadores, scores, retiros, ordenHoyos, hoyoEnPantalla: currentHole, fuera }
     const hoyosSinJugarTimba = esTimba ? hoyosQueQuedanSinJugarEnLaTimba(entradaTimba) : []
     const hoyosNadieJugoTimba = esTimba ? hoyosQueNadieJugoEnLaTimba(entradaTimba) : []
@@ -223,8 +245,8 @@ export function useGrupoScoreboard(input: {
 
     return {
       totalHoles, par, holeData, modoJuego, formatoJuego, modoLabel, showNetStableford, isMatchPlay,
-      siAllocByHole, getDotHcp, holesWithScores, maxThru, canFinalize, hoyosPorMarcar, hoyosSinAnotar, hoyosSinJugarTimba, hoyosNadieJugoTimba, parEnPantallaTimba, getPlayerTotal, bestBall,
+      siAllocByHole, getDotHcp, holesWithScores, maxThru, canFinalize, hoyosPorMarcar, hoyosSinAnotar, cruceSinTerminar, cruceQuedoEnElHoyo, matchDeLaHoja, hoyosSinJugarTimba, hoyosNadieJugoTimba, parEnPantallaTimba, getPlayerTotal, bestBall,
       strokesOnHole, strokesEnHoyo, maxStrokesOnHole, hoyoCompleto, hoyoConGolpe, muestraGolpesPorHoyo, totalesDeEquipo,
     }
-  }, [holes, modo, formato, hcpPct, jugadores, scores, parMap, holeDataMap, playerHcp, equipos, ordenHoyos, currentHole, isLastHole, matchResult, retiros, sinParAutomatico, equiposRetirados, fuera, netoEnVivo])
+  }, [holes, modo, formato, hcpPct, jugadores, scores, parMap, holeDataMap, playerHcp, equipos, ordenHoyos, currentHole, isLastHole, matchResult, retiros, sinParAutomatico, equiposRetirados, fuera, netoEnVivo, cruce])
 }

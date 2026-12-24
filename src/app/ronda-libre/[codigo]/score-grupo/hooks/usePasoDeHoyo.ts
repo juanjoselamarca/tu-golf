@@ -9,6 +9,8 @@ import {
 import { isSharedBallFormat } from '@/golf/formats'
 import type { EquipoDelScorer } from '@/lib/data/ronda-libre-scorer'
 import type { HoyosFuera } from '@/golf/formats/skins/fuera-del-hoyo'
+import { avisoFaltaElHoyo } from '@/components/ronda/finalizar-copy'
+import type { CierreDelCruce } from '@/golf/ronda-libre/cierre-del-cruce'
 import type { MatchResult } from '@/golf/formats/match-play'
 import { hoyoFueraDelMatch } from '@/golf/ronda-libre/match-de-la-ronda'
 
@@ -19,10 +21,8 @@ export function anclaDeTarjetaDelHoyo(id: string): string {
 
 export const AVISO_FALTAN_GOLPES = 'Elige los golpes de este hoyo'
 
-/** Cierre frenado de una tarjeta de torneo: el hoyo al que lleva el scorer. */
-export function avisoFaltaElHoyo(hoyo: number): string {
-  return `Falta anotar el hoyo ${hoyo}`
-}
+// El aviso vive con el copy de Finalizar (lo usan los dos scorers); se re-exporta para quien ya lo importaba.
+export { avisoFaltaElHoyo }
 
 /**
  * Paso de hoyo del scorer de grupo. El hoyo en pantalla es el mismo en todas las tarjetas (ronda libre, torneo, copa):
@@ -36,7 +36,7 @@ export function avisoFaltaElHoyo(hoyo: number): string {
  * eligió. En un match decidido (3&2) los hoyos que ya no se juegan no frenan.
  * `activo` en falso (tarjeta congelada, ronda cerrada) no frena. Moverse entre hoyos (swipe, fila de hoyos) es libre.
  */
-export function usePasoDeHoyo({ esTarjetaDeTorneo, activo, currentHole, setCurrentHole, formato, equipos, noConfirmanElHoyo, sinParAutomatico, jugadores, scores, retiros, ordenHoyos, fuera, matchResult }: {
+export function usePasoDeHoyo({ esTarjetaDeTorneo, activo, currentHole, setCurrentHole, formato, equipos, noConfirmanElHoyo, sinParAutomatico, jugadores, scores, retiros, ordenHoyos, fuera, matchResult, cruce }: {
   esTarjetaDeTorneo: boolean
   activo: boolean
   currentHole: number
@@ -54,11 +54,13 @@ export function usePasoDeHoyo({ esTarjetaDeTorneo, activo, currentHole, setCurre
   fuera?: Readonly<Record<string, HoyosFuera | undefined>>
   /** Match play: los hoyos posteriores a decidirse el match no esperan golpes (los mismos que el cierre no rellena). */
   matchResult: MatchResult | null
+  /** Tarjeta de un cruce de llave (`cierreDelCruce`): sin terminar, el cierre frena solo en un hoyo saltado. */
+  cruce?: CierreDelCruce | null
 }) {
   const cierreFrena = elCierreFrenaHoyosSinGolpes({ esTarjetaDeTorneo, formato })
   const tarjeta = (noConfirman: ReadonlyArray<{ id: string }> | undefined): TarjetaDelPaso => ({
     formato, ordenHoyos, equipos, noConfirman: new Set((noConfirman ?? []).map(e => e.id)), jugadores, scores, matchResult, retiros, fuera,
-    hoyoEnPantalla: currentHole,
+    hoyoEnPantalla: currentHole, cruce,
   })
   const faltanEn = (hoyo: number): string[] => tarjetasQueFaltanEnElHoyo({ ...tarjeta(noConfirmanElHoyo), hoyo })
   const [frenadoEnHoyo, setFrenadoEnHoyo] = useState<number | null>(null)

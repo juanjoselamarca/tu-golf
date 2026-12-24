@@ -2,6 +2,7 @@
 
 import type { ScorerTheme } from '@/components/ronda/scorer-theme'
 import { useTapGuard } from '@/hooks/useTapGuard'
+import { botonFinalizarDeLaBarra } from '@/components/ronda/finalizar-copy'
 
 interface ScorerNavBarProps {
   currentHoleIdx: number
@@ -20,6 +21,8 @@ interface ScorerNavBarProps {
    * «Siguiente» solo se ofrece hacia un hoyo que el match sí jugó (para corregir). Igual que `GrupoNavBar`.
    */
   matchDecidido?: boolean
+  /** Match play (`isMatchPlayFormat`): el botón dice «Finalizar match», como su hoja. */
+  esMatch?: boolean
   /** Con el match decidido: ¿el hoyo siguiente se jugó? (`hoyoFueraDelMatch`). Sin match, no se mira. */
   siguienteSeJuega?: boolean
   theme: ScorerTheme
@@ -28,7 +31,7 @@ interface ScorerNavBarProps {
 /** Barra inferior: Anterior / Siguiente / Finalizar (secundario desde el 9; primario en el último o con el match decidido). */
 export function ScorerNavBar({
   currentHoleIdx, isLastHole, canFinalize, finalizando, descartando,
-  onPrev, onNext, onFinalize, matchDecidido = false, siguienteSeJuega = true, theme,
+  onPrev, onNext, onFinalize, matchDecidido = false, siguienteSeJuega = true, esMatch = false, theme,
 }: ScorerNavBarProps) {
   // One guard for the three buttons: the second tap of a double tap lands on the next hole (it would fill it with par
   // and skip it) or on the button that appears under the finger (Anterior on hole 2, Finalizar on the last).
@@ -39,6 +42,7 @@ export function ScorerNavBar({
   const conSiguiente = !isLastHole && (!cierreMatch || siguienteSeJuega)
   // Tres botones (Anterior · Siguiente · Finalizar) en 390 px: Anterior queda solo con la flecha, como en `GrupoNavBar`.
   const tresBotones = currentHoleIdx > 0 && conSiguiente && canFinalize
+  const finalizar = botonFinalizarDeLaBarra({ cierreMatch, tresBotones, esMatch })
   return (
     <div style={{
       flexShrink: 0, background: theme.navBg,
@@ -85,7 +89,7 @@ export function ScorerNavBar({
           onClick={() => { void tapGuard(() => { onFinalize() }) }}
           disabled={finalizarInactivo}
           aria-busy={finalizando}
-          aria-label={finalizando ? 'Finalizando ronda' : cierreMatch ? 'Finalizar match' : 'Finalizar ronda'}
+          aria-label={finalizando ? 'Finalizando ronda' : finalizar.nombre}
           style={{
             flex: finalizarPrincipal ? 2 : 1, padding: finalizarPrincipal ? '14px' : '12px',
             background: finalizarPrincipal ? 'var(--brand)' : 'transparent',
@@ -97,9 +101,10 @@ export function ScorerNavBar({
             cursor: finalizando ? 'wait' : descartando ? 'not-allowed' : 'pointer', opacity: finalizarInactivo ? 0.7 : 1,
             WebkitTapHighlightColor: 'transparent',
             touchAction: 'manipulation', letterSpacing: '0.01em', minHeight: '48px', whiteSpace: 'nowrap',
+            minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis',
             transition: 'background 0.3s ease',
           }}
-        >{finalizando ? 'Finalizando...' : cierreMatch ? 'Finalizar match' : 'Finalizar ronda ✓'}</button>
+        >{finalizando ? 'Finalizando...' : finalizar.texto}</button>
       )}
     </div>
   )

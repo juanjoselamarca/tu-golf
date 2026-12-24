@@ -12,9 +12,14 @@ import { enOrdenDelTablero, estadoDelMatchEnElScorer, ganadorDelHoyoConGolpes, t
  * Cómo se llama el match en su tarjeta y en su botón: «Match 3» si el grupo trae número; si no, el nombre del grupo
  * («Capitanes»), nunca la posición en la salida (el Leaderboard de la copa lo llama igual). Sin grupo: «Match».
  * El botón: «Finalizar match 3», o «Finalizar match» si el grupo no trae número.
+ * Un cruce de una llave (`esCruceDeLlave`) se llama como en la llave («Semifinal 2», «Final»): «Match 2» no calzaría con
+ * el cuadro (Fable v2 P2-5). Los de la ronda 1 ya se llaman «Match N».
  */
-export function tituloDelMatch(grupo: string | null | undefined): { titulo: string; finalizar: string } {
+export function tituloDelMatch(grupo: string | null | undefined, esCruceDeLlave = false): { titulo: string; finalizar: string } {
   const nombre = grupo?.trim()
+  if (esCruceDeLlave && nombre && !/^match\s*\d+$/i.test(nombre)) {
+    return { titulo: nombre, finalizar: /\d/.test(nombre) ? `Finalizar ${nombre}` : 'Finalizar match' }
+  }
   const n = nombre?.match(/\d+/)?.[0]
   if (n) return { titulo: `Match ${Number(n)}`, finalizar: `Finalizar match ${Number(n)}` }
   // «Finalizar Capitanes» no se entiende: el botón va al pie de SU tarjeta, que ya dice cuál es.

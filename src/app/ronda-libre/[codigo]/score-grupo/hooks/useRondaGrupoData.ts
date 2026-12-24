@@ -37,7 +37,7 @@ import { conOrdenEnPantalla } from '@/lib/ronda/orden-jugadores'
 import { loginUrl } from '@/lib/auth/login-url'
 import { conHandicapDeClubEnPantalla } from '@/golf/ronda-libre/equipos-de-club'
 import { estadoDeLaCopaPorConfirmar } from '@/golf/leaderboard/neto-en-vivo'
-import type { TorneoDeLaTarjetaEnElScorer } from '@/lib/data/tournaments/tarjetas-que-anoto'
+import { cruceDeLlavePorConfirmar, type TorneoDeLaTarjetaEnElScorer } from '@/lib/data/tournaments/tarjetas-que-anoto'
 import { usePedidoDeRepintado, type MotivoDeRepintado } from './usePedidoDeRepintado'
 import { cargarDelServidor } from './server-load'
 
@@ -440,7 +440,9 @@ export function useRondaGrupoData(codigo: string, opciones: OpcionesDelMotor = {
   // relee: un equipo que liberan o que otro toma aparece al día sin que nadie recargue la página.
   // Copa de 9 cuyo estado aún no dice «en juego» (`estadoDeLaCopaPorConfirmar`): se relee hasta saberlo, para que la
   // tarjeta muestre el neto en vivo de la tabla. Ya en juego, deja de releer (no suma lecturas por hoyo).
+  // Copia local de una tarjeta de match play de torneo sin saber si es un cruce de llave: se relee hasta saberlo.
   const releer = reintentando || unCelular || eleccion != null || estadoDeLaCopaPorConfirmar(torneo, ronda?.modo_juego)
+    || (torneo !== undefined && cruceDeLlavePorConfirmar(torneo))
   useEffect(() => {
     if (!releer) return
     const id = setInterval(() => { void cargar({ deFondo: true }) }, REINTENTO_CARGA_MS)

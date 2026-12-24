@@ -9,7 +9,7 @@ import { AvisoTarjetaCompleta } from '@/components/ronda/AvisoTarjetaCompleta'
 import { AvisoFaltaHoyoDelMatch, AvisoMatchDecidido } from '@/components/ronda/AvisoMatchDecidido'
 import { hoyoFueraDelMatch, hoyoPendienteDelMatch, resultadoDelMatchDecidido } from '@/golf/ronda-libre/match-de-la-ronda'
 import { ConfirmarFinalizarHoja } from '@/components/ronda/ConfirmarFinalizarHoja'
-import { textoConfirmarFinalizar } from '@/components/ronda/finalizar-copy'
+import { hojaFinalizarIndividual } from '@/components/ronda/finalizar-copy'
 import { getYardajeForTee } from '@/types/ronda'
 import { usePlayerNotification } from '@/hooks/ronda/usePlayerNotification'
 import { formatVsPar } from '@/golf/share/vs-par'
@@ -38,6 +38,8 @@ import type { RondaLibre } from '@/types/ronda'
 import { useOfflineResync } from './hooks/useOfflineResync'
 import { useHoleScoreInput } from './hooks/useHoleScoreInput'
 import { useMatchPlayState } from '../hooks/useMatchPlayState'
+import { useCierreDelCruce } from '../hooks/useCierreDelCruce'
+import { matchQueMuestraLaHoja } from '@/golf/ronda-libre/cierre-del-cruce'
 import { useMiniRanking } from './hooks/useMiniRanking'
 import { useGwiLeaderboard } from './hooks/useGwiLeaderboard'
 import { useScoreCelebrations } from './hooks/useScoreCelebrations'
@@ -111,6 +113,11 @@ function ScorePageContent() {
   }, [mostrarCheckGuardado])
   /** El match de la tarjeta en la copa (LB-I), si ya se sabe: la ronda cerrada mientras se anotaba también va ahí. */
   const destinoEnLaCopa = useRef<string | null>(null)
+  /** La tarjeta es la de un cruce de llave (`useTerminarEnLaCopa`, lectura al cargar): la hoja y el cierre leen lo mismo. */
+  const cruceDeLlave = useRef<boolean | null>(null)
+  const releerCruce = useRef<() => Promise<boolean | null>>(async () => null)
+  /** La pantalla muestra un cruce sin terminar: Finalizar no abre la hoja (desde acá no se cierra, Fable v2 P1-A). */
+  const cruceSinTerminarRef = useRef(false)
   const rondaRef = useRef<RondaLibre | null>(null)
   const authUserIdRef = useRef<string | null>(null)
   const scoresRef = useRef<Record<string, Record<number, number>>>({})
@@ -146,11 +153,13 @@ function ScorePageContent() {
     ronda, activeJugadorId, scores, parMap, holeDataMap, playerHcp, codigo, authUserId, netoNoDisponible,
     guardarAhora, marcarFinalizando, setScores, setHasUnsaved,
     setHistoricalRoundId,
-    onDiscardSuccess,
+    onDiscardSuccess, esCruceDeLlave: () => cruceDeLlave.current, releerCruceDeLlave: () => releerCruce.current(),
+    cruceSinTerminar: () => cruceSinTerminarRef.current,
+    hoyoEnPantalla: currentHole, irAlHoyo: setCurrentHole,
   })
   // Match de copa (LB-I): terminado, a su match en el en vivo de la copa en vez de «Ronda terminada».
   const alTerminar = useTerminarEnLaCopa({ rondaId: ronda?.id ?? null, codigo, terminada: roundDone && cierreConfirmado })
-  useEffect(() => { destinoEnLaCopa.current = alTerminar.destinoEnLaCopa; rondaRef.current = ronda; authUserIdRef.current = authUserId; scoresRef.current = scores }, [alTerminar.destinoEnLaCopa, ronda, authUserId, scores])
+  useEffect(() => { destinoEnLaCopa.current = alTerminar.destinoEnLaCopa; cruceDeLlave.current = alTerminar.esCruceDeLlave; releerCruce.current = alTerminar.releerCruceDeLlave; rondaRef.current = ronda; authUserIdRef.current = authUserId; scoresRef.current = scores }, [alTerminar.destinoEnLaCopa, alTerminar.esCruceDeLlave, ronda, authUserId, scores])
 
   // Al volver de background (WhatsApp, etc.), flush scores pendientes a BD.
   // Sin esto, el WebSocket muerto + intervalos congelados causan un freeze
@@ -200,6 +209,9 @@ function ScorePageContent() {
     sinEnviar: saveStatus === 'error' || saveStatus === 'offline',
   })
 
+  // Cruce de una llave: cómo queda al cerrar (la hoja; el cierre lo rearma con las tarjetas frescas, misma regla).
+  const cruce = useCierreDelCruce({ esCruceDeLlave: alTerminar.esCruceDeLlave === true, ronda: rondaVista, scores, holeDataMap, playerHcp, parMap,
+    ordenHoyos, hoyoEnPantalla: currentHole, matchResult, confirman: activeJugadorId ? [activeJugadorId] : [] })
   const calc = useScoreboardCalc({
     ronda: rondaVista ?? { holes: 18, modo_juego: 'gross', formato_juego: 'stroke_play', hoyo_inicio: 1 },
     activeJugadorId: activeJugadorId ?? '',
@@ -207,6 +219,7 @@ function ScorePageContent() {
     currentHoleIdx,
     hoyos: ordenHoyos,
     matchResult,
+    cruce,
   })
   const {
     mode: { modoJuego, formatoJuego, modoLabel, showNet, showStableford, isStrokePlayNeto },
@@ -217,10 +230,13 @@ function ScorePageContent() {
     },
     totals: { totalGross, totalOverUnder, holesPlayed },
     neto: { totalNet, totalStableford },
-    flags: { hoyosPorMarcar, canFinalize, isAboveDoubleBogey, showStrokeIndexWarning },
+    flags: { hoyosPorMarcar, cruceSinTerminar, canFinalize, isAboveDoubleBogey, showStrokeIndexWarning },
     display: { displayOverUnder },
     strokeAdvantageOn,
   } = calc
+  useEffect(() => { cruceSinTerminarRef.current = cruceSinTerminar }, [cruceSinTerminar])
+  // La hoja dice el resultado del cierre (en un cruce, con el par gris del último hoyo), no el de la pantalla.
+  const resultadoAlCerrar = ronda ? resultadoDelMatchDecidido(matchQueMuestraLaHoja(cruce, matchResult), ronda.ronda_libre_jugadores) : null
 
   // ── Persistent player notification (Tipo A) ──
   const vsParStr = formatVsPar(totalOverUnder)
@@ -483,7 +499,7 @@ function ScorePageContent() {
             ? <AvisoFaltaHoyoDelMatch hoyo={hoyoFaltante} deQuien={ronda?.ronda_libre_jugadores.find(j => j.id !== activeJugadorId)?.nombre} />
             : <AvisoFaltaHoyoDelMatch hoyo={hoyoFaltante} onIr={setCurrentHole} />
         )
-        : canFinalize && <AvisoTarjetaCompleta completa={hoyosPorMarcar === 0 && !finalizando} enUltimoHoyo={isLastHole} />}
+        : canFinalize && <AvisoTarjetaCompleta completa={hoyosPorMarcar === 0 && !cruceSinTerminar && !finalizando} enUltimoHoyo={isLastHole} />}
 
       <ScorerNavBar
         currentHoleIdx={currentHoleIdx}
@@ -495,14 +511,14 @@ function ScorePageContent() {
         onNext={goToNextHole}
         onFinalize={finalizeRound}
         matchDecidido={resultadoMatch != null}
+        esMatch={isMatchPlay}
         siguienteSeJuega={ordenHoyos[currentHoleIdx + 1] != null && !hoyoFueraDelMatch(matchResult, ordenHoyos[currentHoleIdx + 1])}
         theme={theme}
       />
 
       {confirmFinalize && (
         <ConfirmarFinalizarHoja
-          titulo={textoConfirmarFinalizar(hoyosPorMarcar, resultadoMatch != null)}
-          detalle={resultadoMatch ?? undefined}
+          {...hojaFinalizarIndividual({ hoyosPorMarcar, resultadoMatch: resultadoAlCerrar })}
           onConfirmar={finalizeRound}
           onCancelar={() => setConfirmFinalize(false)}
         />

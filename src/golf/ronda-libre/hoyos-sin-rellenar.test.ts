@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { hoyosQueNoSeRellenan, hoyosQueQuedanSinJugarEnLaTimba, jugadoresQueSiguienteRellena } from './hoyos-sin-rellenar'
+import { cruceDeLlaveSinTerminar, hoyosQueNoSeRellenan, hoyosQueQuedanSinJugarEnLaTimba, jugadoresQueSiguienteRellena } from './hoyos-sin-rellenar'
 import { armarTarjetaHistorica, completarHoyosSinMarcarConPar } from './tarjeta-historica'
 import { diferencialDeTarjeta } from '@/lib/indice-golfers'
 
@@ -19,6 +19,21 @@ describe('hoyosQueNoSeRellenan', () => {
 
   it('fuera de una Timba el hoyo en pantalla sin anotar se sigue rellenando (bug 30-abr): no se excluye ninguno', () => {
     expect(hoyosQueNoSeRellenan({ matchResult: null, jugadores, jugadorId: 'a', scores: {}, ordenHoyos: orden, hoyoEnPantalla: 10 })).toEqual([])
+  })
+
+  describe('cruce de una llave', () => {
+    const m = (isFinished: boolean) => ({ isFinished, holesRemaining: isFinished ? 3 : 8 }) as never
+    it('sin terminar (o sin match calculado): no se rellena ningún hoyo; lo decide el comité', () => {
+      expect(hoyosQueNoSeRellenan({ matchResult: m(false), jugadores, jugadorId: 'a', ordenHoyos: orden, cruce: { sinTerminar: true, hoyoConfirmado: undefined, reciben: [] } })).toEqual(orden)
+      expect(hoyosQueNoSeRellenan({ matchResult: null, jugadores, jugadorId: 'a', ordenHoyos: orden, cruce: { sinTerminar: true, hoyoConfirmado: undefined, reciben: [] } })).toEqual(orden)
+    })
+    it('fuera de una llave, el mismo match sin terminar se rellena como siempre', () => {
+      expect(cruceDeLlaveSinTerminar(false, m(false))).toBe(false)
+      expect(cruceDeLlaveSinTerminar(undefined, m(false))).toBe(false)
+    })
+    it('terminado (4&3): no es «sin terminar»; sigue la regla de siempre del match', () => {
+      expect(cruceDeLlaveSinTerminar(true, m(true))).toBe(false)
+    })
   })
 
   it('el retiro de otro no toca a este jugador', () => {

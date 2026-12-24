@@ -12,6 +12,11 @@ interface ConfirmarFinalizarHojaProps {
   textoConfirmar?: string
   /** Botón de cancelar; por defecto "Cancelar". */
   textoCancelar?: string
+  /**
+   * Confirmar es irreversible y fuera de lo normal (cerrar un cruce sin terminar, Fable v2 P2-6): volver queda como el
+   * botón principal y arriba (y con el foco), y confirmar abajo, sin dorado y con texto de error sobrio.
+   */
+  conCuidado?: boolean
   /** Algo para elegir antes de confirmar (el retiro elige desde qué hoyo), entre el detalle y los botones. */
   children?: ReactNode
   onConfirmar: () => void
@@ -28,11 +33,26 @@ interface ConfirmarFinalizarHojaProps {
  * y cerraba la ronda.
  */
 export function ConfirmarFinalizarHoja({
-  titulo, detalle, textoConfirmar = 'Finalizar', textoCancelar = 'Cancelar', children, onConfirmar, onCancelar,
+  titulo, detalle, textoConfirmar = 'Finalizar', textoCancelar = 'Cancelar', conCuidado = false, children, onConfirmar, onCancelar,
 }: ConfirmarFinalizarHojaProps) {
   const confirmarRef = useRef<HTMLButtonElement>(null)
+  const volverRef = useRef<HTMLButtonElement>(null)
 
-  useEffect(() => { confirmarRef.current?.focus() }, [])
+  useEffect(() => { (conCuidado ? volverRef : confirmarRef).current?.focus() }, [conCuidado])
+
+  if (conCuidado) {
+    return (
+      <HojaDelScorer titulo={titulo} detalle={detalle} onCerrar={onCancelar} fondoTestId="confirmar-finalizar-fondo">
+        {children}
+        <button ref={volverRef} onClick={onCancelar} style={estiloBotonDeHoja(true)}>
+          {textoCancelar}
+        </button>
+        <button ref={confirmarRef} onClick={onConfirmar} style={{ ...estiloBotonDeHoja(false), color: 'var(--error-fg)' }}>
+          {textoConfirmar}
+        </button>
+      </HojaDelScorer>
+    )
+  }
 
   return (
     <HojaDelScorer titulo={titulo} detalle={detalle} onCerrar={onCancelar} fondoTestId="confirmar-finalizar-fondo">
