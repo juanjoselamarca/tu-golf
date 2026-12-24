@@ -43,11 +43,11 @@ import { hoyosDeLaRonda } from '@/golf/core/hoyos-jugados'
 import { armarTarjetaHistorica, completarHoyosSinMarcarConPar, hoyosSinMarcar } from '@/golf/ronda-libre/tarjeta-historica'
 import { hoyosSinTerminarDeJugador, matchDeLaRonda } from '@/golf/ronda-libre/match-de-la-ronda'
 import { hoyosQueElCruceNoRellena, jugadoresQueSiguienteRellena } from '@/golf/ronda-libre/hoyos-sin-rellenar'
-import { cierreDelCruce, hoyoSaltadoDelCruce } from '@/golf/ronda-libre/cierre-del-cruce'
+import { cierreDelCruce, pasoDelCruceSinTerminar } from '@/golf/ronda-libre/cierre-del-cruce'
 import { saveScores as lsSave, limpiarCopiaLocalDeRonda } from '@/lib/ronda/score-storage'
 import { captureError } from '@/lib/error-tracking'
 import { descartarRondaLibre, esCierreQueNoCerroLaTarjeta, esRechazoDeTarjetaAjena, esRechazoDelCierre, RONDA_ERRCODE } from '@/lib/data/ronda-libre-cierre'
-import { marcarRespaldosDeRondaCerrada } from '@/lib/ronda/respaldo-local'
+import { leerRespaldoPendiente, marcarRespaldosDeRondaCerrada } from '@/lib/ronda/respaldo-local'
 import { confirmarRondaBorrada } from '@/lib/data/ronda-libre-estado'
 import { AVISO_CRUCE_LO_CIERRA_EL_ORGANIZADOR, avisoFaltaElHoyo, avisoFaltaElHoyoDelRival, AVISO_FINALIZAR_SIN_SERVIDOR, AVISO_FINALIZAR_MATCH_SIN_SESION, AVISO_RONDA_NO_EXISTE, AVISO_YA_NO_ESTAS_EN_LA_RONDA, AVISO_RONDA_YA_FINALIZADA, AVISO_FINALIZAR_OTRO_ANOTADOR, AVISO_FINALIZAR_SIN_SESION } from '@/components/ronda/finalizar-copy'
 import { MS_ANTES_DE_ARMAR } from '@/components/ronda/HojaDelScorer'
@@ -159,6 +159,14 @@ export function useFinalizeRonda(opts: UseFinalizeRondaOptions): UseFinalizeRond
     limpiarCopiaLocalDeRonda(codigo)
     onDiscardSuccess?.()
   }
+  /**
+   * La pantalla toma las tarjetas frescas de los demás (las que terminan el match), salvo la de quien tenga un
+   * respaldo sin subir en este teléfono: esa es más nueva que la base y pisarla borraba golpes (Fable v4 P2-c).
+   */
+  const mezclarTarjetasFrescas = (jugadores: ReadonlyArray<{ id: string; scores?: unknown }>, activeJugadorId: string) =>
+    setScores(prev => ({ ...prev, ...Object.fromEntries(jugadores
+      .filter(j => j.id !== activeJugadorId && leerRespaldoPendiente(codigo, j.id) == null)
+      .map(j => [j.id, (j.scores ?? {}) as Record<number, number>])) }))
 
   // Cuándo se armó "Descartar": un doble toque no puede borrar la ronda (es irreversible).
   const descarteArmadoEn = useRef(0)
@@ -291,49 +299,58 @@ export function useFinalizeRonda(opts: UseFinalizeRondaOptions): UseFinalizeRond
         parMap, matchResult: match, calcularMatch: s => matchCon(s as Record<string, Record<string | number, number>>), confirman: [activeJugadorId] })
       : null
     if (cruce?.sinTerminar) {
-      // Hoyo saltado (golpes después): frena y lleva a él. Match dejado: no se cierra desde acá (abajo).
-      const saltado = hoyoSaltadoDelCruce({ ordenHoyos: hoyos, jugadores, scores: scoresPorJugador, faltanEn: hoyo =>
-        jugadoresQueSiguienteRellena({ formato: ronda.formato_juego, jugadores, scores: scoresPorJugador, hoyo, ordenHoyos: hoyos }).filter(id => id === activeJugadorId) })
-      if (saltado) {
+      // Qué hace este cierre con el cruce sin terminar (`pasoDelCruceSinTerminar`, golf/): ir a un hoyo, guardar el
+      // propio del último hoyo, dejarlo al organizador (un anotador por match, Fable v2 P1-A) o seguir (ya cerrada).
+      const paso = pasoDelCruceSinTerminar({ formato: ronda.formato_juego, ordenHoyos: hoyos, jugadores, scores: scoresPorJugador,
+        cruce, propio: activeJugadorId, hoyoEnPantalla: opts.hoyoEnPantalla, parMap, yaFinalizada })
+      if (paso.paso === 'ir_al_hoyo') {
         haptic([30, 60, 30])
-        opts.irAlHoyo?.(saltado.hoyo)
-        addToast({ type: 'error', title: avisoFaltaElHoyo(saltado.hoyo), duration: 5000 })
+        opts.irAlHoyo?.(paso.hoyo)
+        addToast({ type: 'error', title: avisoFaltaElHoyo(paso.hoyo), duration: 5000 })
         return
       }
-      // Match dejado: un anotador por match (Fable v2 P1-A). Cerrar solo esta tarjeta la mandaba al historial con la
-      // ronda abierta, y el comité no puede decidir con la tarjeta abierta: nada se guarda ni se cierra; lo cierra el
-      // organizador. Ya cerrada (la cerró él), sigue: la tarjeta propia va al historial sin inventar hoyos.
-      if (!yaFinalizada) {
-        // Último hoyo con todo lo anterior al día (Fable v3 P1): el match se jugó entero y solo falta el 18 del rival
-        // en la base. El par gris propio se guarda como «Siguiente» (misma regla que el scorer de grupo) y el cierre
-        // queda para el que anota último; sin esto, los dos se trababan con «lo cierra el organizador».
-        const hoyo = cruce.hoyoConfirmado
-        const conMiHoyo = hoyo != null && cruce.reciben.includes(activeJugadorId)
-          ? { ...currentScores, [hoyo]: parMap[hoyo] ?? 4 } : currentScores
-        const faltan = hoyo == null ? [] : jugadoresQueSiguienteRellena({ formato: ronda.formato_juego, jugadores,
-          scores: { ...scoresPorJugador, [activeJugadorId]: conMiHoyo }, hoyo, ordenHoyos: hoyos }).filter(id => id !== activeJugadorId)
-        if (hoyo != null && faltan.length > 0) {
-          if (conMiHoyo !== currentScores) {
-            setScores(prev => ({ ...prev, [activeJugadorId]: conMiHoyo }))
-            lsSave(codigo, activeJugadorId, conMiHoyo)
-          }
-          const guardado = await guardarAhora(activeJugadorId, conMiHoyo)
-          if (guardado === 'sin_conexion') { addToast({ ...AVISO_FINALIZAR_SIN_SERVIDOR, type: 'error', duration: 7000 }); return }
-          if (guardado === 'sin_permiso' || guardado === 'rechazado') return
-          if (guardado === 'no_existe') { salirPorRondaBorrada(); return }
-          // La cerró otro entre la lectura y el guardado: la segunda pasada toma el camino «ya finalizada».
-          if (guardado === 'finalizada') {
-            if (!segundaPasada) return finalizarUnaVez(ronda, activeJugadorId, true)
-            addToast({ ...AVISO_FINALIZAR_SIN_SERVIDOR, type: 'error', duration: 7000 })
-            return
-          }
-          const nombres = faltan.map(id => jugadores.find(j => j.id === id)?.nombre).filter((n): n is string => !!n)
-          haptic([30, 60, 30])
-          addToast({ ...avisoFaltaElHoyoDelRival(hoyo, nombres), type: 'info', duration: 7000 })
-          return
-        }
+      if (paso.paso === 'lo_cierra_el_organizador') {
         haptic([30, 60, 30])
         addToast({ ...AVISO_CRUCE_LO_CIERRA_EL_ORGANIZADOR, type: 'info', duration: 7000 })
+        return
+      }
+      if (paso.paso === 'guardar_mi_hoyo') {
+        // El par gris propio se guarda como «Siguiente» (misma regla que el scorer de grupo, Fable v3 P1).
+        const { hoyo } = paso
+        const conMiHoyo = paso.ponerPar ? { ...currentScores, [hoyo]: parMap[hoyo] ?? 4 } : currentScores
+        if (paso.ponerPar) {
+          setScores(prev => ({ ...prev, [activeJugadorId]: conMiHoyo }))
+          lsSave(codigo, activeJugadorId, conMiHoyo)
+        }
+        const guardado = await guardarAhora(activeJugadorId, conMiHoyo)
+        if (guardado === 'sin_conexion') { addToast({ ...AVISO_FINALIZAR_SIN_SERVIDOR, type: 'error', duration: 7000 }); return }
+        if (guardado === 'sin_permiso' || guardado === 'rechazado') return
+        if (guardado === 'no_existe') { salirPorRondaBorrada(); return }
+        // La cerró otro entre la lectura y el guardado: el par gris se deshace, como en el cierre de abajo (Fable v4
+        // P2-a), y la segunda pasada toma el camino «ya finalizada».
+        if (guardado === 'finalizada') {
+          if (paso.ponerPar) {
+            setScores(prev => ({ ...prev, [activeJugadorId]: currentScores }))
+            lsSave(codigo, activeJugadorId, currentScores)
+          }
+          if (!segundaPasada) return finalizarUnaVez(ronda, activeJugadorId, true)
+          addToast({ ...AVISO_FINALIZAR_SIN_SERVIDOR, type: 'error', duration: 7000 })
+          return
+        }
+        // Los dos tocaron Finalizar a la vez: el hoyo del rival pudo llegar mientras se guardaba el propio. Se relee una
+        // vez; si ya está, sigue al cierre por la hoja armada con esas tarjetas (la vista decía otra cosa, P1-B) (P2-b).
+        const relectura = await leerRondaParaCierre(supabase, codigo)
+        if (relectura && !esRondaCerrada(relectura.estado) && relectura.estado !== RONDA_NO_EXISTE) {
+          const conRelectura = { ...Object.fromEntries(relectura.jugadores.map(j => [j.id, j.scores ?? {}])), [activeJugadorId]: conMiHoyo }
+          if (jugadoresQueSiguienteRellena({ formato: ronda.formato_juego, jugadores, scores: conRelectura, hoyo, ordenHoyos: hoyos }).length === 0) {
+            mezclarTarjetasFrescas(relectura.jugadores, activeJugadorId)
+            setConfirmFinalize(true)
+            return
+          }
+        }
+        const nombres = paso.faltan.map(id => jugadores.find(j => j.id === id)?.nombre).filter((n): n is string => !!n)
+        haptic([30, 60, 30])
+        addToast({ ...avisoFaltaElHoyoDelRival(hoyo, nombres), type: 'info', duration: 7000 })
         return
       }
     }
@@ -343,8 +360,7 @@ export function useFinalizeRonda(opts: UseFinalizeRondaOptions): UseFinalizeRond
     if (!yaFinalizada && !segundaPasada && (sinHoja || (esCruceAlTocar === null && esCruce === true))) {
       // La hoja se arma con la pantalla: se le pasan las tarjetas frescas de los demás (las que terminan el match), o
       // con el realtime atrasado salía sin resultado (Fable v3 P2-2). La propia sigue siendo la local.
-      setScores(prev => ({ ...prev, ...Object.fromEntries(fresca.jugadores.filter(j => j.id !== activeJugadorId)
-        .map(j => [j.id, (j.scores ?? {}) as Record<number, number>])) }))
+      mezclarTarjetasFrescas(fresca.jugadores, activeJugadorId)
       setConfirmFinalize(true)
       return
     }

@@ -123,3 +123,51 @@ export function hoyoSaltadoDelCruce(t: TarjetasDelCruce & { faltanEn: (hoyo: num
   }
   return null
 }
+
+/** Qué hace el cierre de UNA tarjeta (scorer individual) de un cruce que, al tocar Finalizar, está sin terminar. */
+export type PasoDelCruceSinTerminar =
+  /** Falta un hoyo propio: frena y lleva a él (hoyo saltado, o el último tocado desde otro hoyo). */
+  | { paso: 'ir_al_hoyo'; hoyo: number }
+  /** Último hoyo al día salvo el del rival: se guarda el propio (con el par gris si `ponerPar`) y cierra el que anota último. */
+  | { paso: 'guardar_mi_hoyo'; hoyo: number; ponerPar: boolean; faltan: string[] }
+  /** El match se dejó: no se cierra desde este teléfono. */
+  | { paso: 'lo_cierra_el_organizador' }
+  /** La ronda ya está cerrada: sigue al historial sin inventar hoyos. */
+  | { paso: 'seguir' }
+
+/**
+ * La decisión del scorer individual ante un cruce sin terminar (`cruce.sinTerminar`), en este orden:
+ * 1. Hoyo propio saltado (golpes después): ir a él.
+ * 2. Ronda ya cerrada: seguir.
+ * 3. En el último hoyo con todo lo anterior al día (`cruce.hoyoConfirmado`) y faltándole a otro: guardar el propio
+ *    como «Siguiente» (Fable v3 P1); el cierre queda para el que anota último.
+ * 4. Tocado desde otro hoyo con todo al día hasta el último (el que se confirmaría estando en él): el match no se dejó,
+ *    falta el último hoyo; ir a él, como «Siguiente» lo llevaría (Fable v4 P2-d).
+ * 5. Si no, el match se dejó: lo cierra el organizador (Fable v2 P1-A).
+ */
+export function pasoDelCruceSinTerminar(t: TarjetasDelCruce & {
+  formato: string | null | undefined
+  cruce: CierreDelCruce
+  propio: string
+  hoyoEnPantalla: number | null | undefined
+  parMap: Readonly<Record<number, number>>
+  yaFinalizada: boolean
+}): PasoDelCruceSinTerminar {
+  const siguienteRellena = (hoyo: number, scores = t.scores) =>
+    jugadoresQueSiguienteRellena({ formato: t.formato, jugadores: t.jugadores, scores, hoyo, retiros: t.retiros, ordenHoyos: t.ordenHoyos, fuera: t.fuera })
+  const saltado = hoyoSaltadoDelCruce({ ...t, faltanEn: hoyo => siguienteRellena(hoyo).filter(id => id === t.propio) })
+  if (saltado) return { paso: 'ir_al_hoyo', hoyo: saltado.hoyo }
+  if (t.yaFinalizada) return { paso: 'seguir' }
+  const hoyo = t.cruce.hoyoConfirmado
+  if (hoyo != null) {
+    const ponerPar = t.cruce.reciben.includes(t.propio)
+    const conMiHoyo = ponerPar ? { ...t.scores, [t.propio]: { ...(t.scores[t.propio] ?? {}), [hoyo]: t.parMap[hoyo] ?? 4 } } : t.scores
+    const faltan = siguienteRellena(hoyo, conMiHoyo).filter(id => id !== t.propio)
+    if (faltan.length > 0) return { paso: 'guardar_mi_hoyo', hoyo, ponerPar, faltan }
+  }
+  const ultimo = t.ordenHoyos[t.ordenHoyos.length - 1]
+  if (ultimo != null && t.hoyoEnPantalla !== ultimo && hoyoQueElCierreDelCruceConfirma({ ...t, hoyoEnPantalla: ultimo }) === ultimo) {
+    return { paso: 'ir_al_hoyo', hoyo: ultimo }
+  }
+  return { paso: 'lo_cierra_el_organizador' }
+}
