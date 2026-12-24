@@ -34,7 +34,7 @@ import { FINALIZADO_STATUSES, fechaHoyChile, torneoAceptaScores } from '@/golf/t
 import { esRondaCerrada } from '@/golf/ronda-libre/estado-ronda'
 import { isMatchPlayFormat, resolveFormatoJuego } from '@/golf/formats'
 import {
-  cruceListoParaJugar, decisionAtadaALaTarjeta, ganadorDelMatchJugado, llaveDesdeFilas, nombreDelGrupoDelCruce,
+  cruceListoParaJugar, decisionSobreLaTarjeta, ganadorDelMatchJugado, llaveDesdeFilas, nombreDelGrupoDelCruce,
   ordenDelGrupoDelCruce, type ResultadoDelMatchJugado,
 } from '@/golf/torneo/llave'
 import { leerMatchDelGrupo, leerTarjetasDeLosGrupos, type TarjetaDelGrupo } from './match-del-grupo'
@@ -99,9 +99,10 @@ export const ENLACE_INCOMPLETO_VENCIDO_MS = 2 * 60 * 1000
  * Pone al día la llave del torneo (ver la cabecera). Sin llave: 409. Sin empezar: nada. Con el torneo cerrado solo
  * avanza (paso 1): el cierre finaliza las tarjetas y un match terminado avanza igual; no se crean grupos ni tarjetas.
  * Lo que no pudo hacer queda en Sentry y la respuesta es 500: reintentar es seguro.
- * `auditar`: tarjetas recién cerradas de cruces que YA tienen ganador 'jugado' o 'desempate' (la reabrieron por fuera
+ * `auditar`: tarjetas recién cerradas de cruces que YA tienen ganador 'jugado', 'desempate' o 'comite' (la reabrieron por fuera
  * de «Reabrir tarjeta», p. ej. el admin, y la corrigieron). Si el motor da otro resultado (un desempate: si ya no da
  * AS), la decisión se deshace y se rehace; si el cruce siguiente ya se jugó, no se reescribe nada: aviso al comité.
+ * Un 'comite' también se audita, pero nunca se deshace: si la tarjeta da ahora otro ganador, aviso al comité.
  */
 export async function reconciliarLaLlave(
   svc: SupabaseClient,
@@ -131,7 +132,7 @@ export async function reconciliarLaLlave(
     if (cruces.length === 0) return { ok: true, ...r }
     const llave = llaveDesdeFilas(cruces)
     const auditar = opciones.auditar ?? new Set<string>()
-    const conTarjeta = cruces.filter((c) => c.groupId && (cruceListoParaJugar(c) || (decisionAtadaALaTarjeta(c.decision) && auditar.size > 0)))
+    const conTarjeta = cruces.filter((c) => c.groupId && (cruceListoParaJugar(c) || (decisionSobreLaTarjeta(c.decision) && auditar.size > 0)))
     const tarjetas = conTarjeta.length > 0 ? await leerTarjetasDeLosGrupos(svc, conTarjeta.map((c) => c.groupId as string)) : new Map<string, TarjetaDelGrupo>()
     for (const c of conTarjeta) {
       const tarjeta = tarjetas.get(c.groupId as string)
@@ -144,6 +145,14 @@ export async function reconciliarLaLlave(
         const deLaTarjeta = tarjeta.playerDeFila.size === 2 ? tarjeta : await completarElEnlace(svc, c.groupId as string, tarjeta, fallo, alComite, donde)
         if (!deLaTarjeta) continue
         const { resultado, texto } = await resultadoDeLaTarjeta(svc, c, deLaTarjeta)
+        // 'comite' no se deshace: su hecho es que la tarjeta cerró sin terminar y el organizador eligió quién pasa. Si
+        // la reabrieron, siguieron y ahora da a otro ganador, la llave contradice a la tarjeta: lo ve el comité.
+        if (c.decision === 'comite') {
+          if (resultado?.estado === 'ganado' && resultado.ganador !== c.ganador) {
+            alComite('comite-contra-la-tarjeta', 'la tarjeta de un cruce decidido por el comité volvió a cerrar con otro ganador', { ...donde, cruce: c.id })
+          }
+          continue
+        }
         // Lo que la tarjeta sigue respaldando no se toca: un 'jugado' con el mismo ganador, o un desempate (D1) mientras
         // la tarjeta siga dando AS. Si no, se deshace y se rehace con lo que da ahora (o lo ve el comité).
         if (c.decision === 'desempate' ? resultado?.estado === 'empate' : c.ganador && resultado?.estado === 'ganado' && resultado.ganador === c.ganador) continue
@@ -437,9 +446,9 @@ export async function avanzarLlaveTrasCerrarTarjetas(
     }>) {
       const cruce = unaFila(g.tournament_bracket_matches)
       if (!juegaConLlave(unaFila(g.tournaments)?.bracket_mode) || !cruce) continue
-      // Walkover y retiro: la adjudicación manda sobre los golpes, nada que avanzar ni auditar. 'jugado' y 'desempate'
-      // salen de la tarjeta (`decisionAtadaALaTarjeta`): corregida, se auditan.
-      if (cruce.ganador_player_id && !decisionAtadaALaTarjeta(cruce.decision)) continue
+      // Walkover y retiro: la adjudicación manda sobre los golpes, nada que avanzar ni auditar. 'jugado', 'desempate' y
+      // 'comite' dependen de la tarjeta (`decisionSobreLaTarjeta`): corregida, se auditan.
+      if (cruce.ganador_player_id && !decisionSobreLaTarjeta(cruce.decision)) continue
       const auditar = torneos.get(g.tournament_id) ?? new Set<string>()
       if (cruce.ganador_player_id && g.ronda_libre_id) auditar.add(g.ronda_libre_id)
       torneos.set(g.tournament_id, auditar)
