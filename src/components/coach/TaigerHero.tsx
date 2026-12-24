@@ -97,7 +97,7 @@ export function TaigerHero({ subtitle }: { subtitle?: string }) {
           <div style={{
             position: 'absolute', bottom: 0, left: 0, right: 0,
             height: '65%',
-            background: 'linear-gradient(to top, var(--bg) 0%, rgba(7,13,24,0.8) 35%, transparent 100%)',
+            background: 'linear-gradient(to top, var(--bg) 0%, color-mix(in srgb, var(--bg) 80%, transparent) 35%, transparent 100%)',
             pointerEvents: 'none',
             zIndex: 1,
           }} />
