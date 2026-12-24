@@ -16,6 +16,7 @@ import type { MatchResult } from '@/golf/formats/match-play'
 import { esJuegoConPlata } from '@/golf/formats/juegos-con-plata'
 import type { HoyosFuera } from '@/golf/formats/skins/fuera-del-hoyo'
 import { hoyosQueNoSeRellenan, jugadoresQueSiguienteRellena } from './hoyos-sin-rellenar'
+import { hoyoSaltadoDelCruce, type CierreDelCruce } from './cierre-del-cruce'
 import type { ScoresDeTarjeta } from './tarjeta-historica'
 
 /**
@@ -55,6 +56,8 @@ export interface TarjetaDelPaso {
   retiros?: Readonly<Record<string, number>> | null
   fuera?: Readonly<Record<string, HoyosFuera | undefined>>
   hoyoEnPantalla: number
+  /** Tarjeta de un cruce de llave (`cierreDelCruce`); null o sin él, no lo es. */
+  cruce?: CierreDelCruce | null
 }
 
 /**
@@ -93,8 +96,12 @@ export function tarjetasQueFaltanEnElHoyo(t: TarjetaDelPaso & { hoyo: number }):
  * (`completarHoyosSinMarcarConPar`, `completarEquiposConPar`), en un torneo eso inventaría golpes en un resultado
  * oficial, así que el scorer frena y lleva al hoyo que falta. Misma regla de «qué falta» que la marca
  * (`tarjetasQueFaltanEnElHoyo`) con `noConfirman` = `sinParAutomatico` (los equipos que el cierre no rellena).
+ *
+ * Cruce de llave sin terminar (`cruce.sinTerminar`): el cierre no rellena nada, así que frena solo en un hoyo SALTADO
+ * (`hoyoSaltadoDelCruce`, con golpes después); si el match se dejó, no frena y la hoja pregunta si se cierra sin terminar.
  */
 export function primerHoyoQueElCierreRellenaria(t: TarjetaDelPaso): { hoyo: number; faltan: string[] } | null {
+  if (t.cruce?.sinTerminar) return hoyoSaltadoDelCruce({ ...t, faltanEn: hoyo => tarjetasQueFaltanEnElHoyo({ ...t, hoyo }) })
   for (const hoyo of t.ordenHoyos) {
     if (hoyo === t.hoyoEnPantalla) continue
     const faltan = tarjetasQueFaltanEnElHoyo({ ...t, hoyo })

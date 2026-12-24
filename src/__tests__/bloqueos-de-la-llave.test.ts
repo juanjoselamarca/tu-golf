@@ -16,6 +16,7 @@ vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn() }))
 
 import { calcularMatchPlay } from '@/golf/formats/match-play'
 import { hoyosQueNoSeRellenan } from '@/golf/ronda-libre/hoyos-sin-rellenar'
+import { cierreDelCruce } from '@/golf/ronda-libre/cierre-del-cruce'
 import { completarHoyosSinMarcarConPar } from '@/golf/ronda-libre/tarjeta-historica'
 import { MODO_LLAVE } from '@/lib/draft/modos-de-match-play'
 import { fetchTorneoDeLaTarjetaDelScorer } from '@/lib/data/tournaments/tarjetas-que-anoto'
@@ -26,7 +27,7 @@ const parMap = Object.fromEntries(hoyos.map((h) => [h.numero, h.par]))
 const scoresHasta = (n: number, golpes: number) => Object.fromEntries(ordenHoyos.slice(0, n).map((h) => [String(h), golpes]))
 
 /** La base vista por el scorer: el grupo de la tarjeta (match play) y, si `cruce`, su fila en la llave. */
-function base(cruce: boolean) {
+function base(cruce: boolean, errorDelCruce: { code: string; message: string } | null = null) {
   const lecturas: Array<{ tabla: string; eq: [string, unknown] }> = []
   const respuestas: Record<string, unknown> = {
     tournament_groups: [{ id: 'g-1', name: 'Cuartos 1', tournaments: { id: 't-1', slug: 'copa', name: 'Copa', formato_juego: 'match_play' }, tournament_group_players: [] }],
@@ -36,7 +37,9 @@ function base(cruce: boolean) {
     const q = {
       select: () => q,
       eq: (c: string, v: unknown) => { lecturas.push({ tabla, eq: [c, v] }); return q },
-      limit: async () => ({ data: respuestas[tabla] ?? [], error: null }),
+      limit: async () => (tabla === 'tournament_bracket_matches' && errorDelCruce
+        ? { data: null, error: errorDelCruce }
+        : { data: respuestas[tabla] ?? [], error: null }),
     }
     return q
   }
@@ -50,9 +53,12 @@ const matchResult = calcularMatchPlay(scores.a, scores.b, hoyos, { courseHandica
 async function cerrarLaTarjetaDe(jugadorId: 'a' | 'b', cruce: boolean) {
   const { cliente, lecturas } = base(cruce)
   const torneo = await fetchTorneoDeLaTarjetaDelScorer(cliente, 'r-1')
-  const noRellenar = hoyosQueNoSeRellenan({
-    matchResult, jugadores: [{ id: 'a' }, { id: 'b' }], jugadorId, scores, ordenHoyos, esCruceDeLlave: torneo?.esCruceDeLlave === true,
-  })
+  const jugadores = [{ id: 'a' }, { id: 'b' }]
+  // El cierre del cruce, como lo arman los dos scorers (`useCierreDelCruce` / `useFinalizeRonda`), con el hoyo 11 en pantalla.
+  const cruceAlCerrar = torneo?.esCruceDeLlave === true
+    ? cierreDelCruce({ formato: 'match_play', ordenHoyos, jugadores, scores, hoyoEnPantalla: 11, parMap, matchResult, calcularMatch: () => matchResult })
+    : null
+  const noRellenar = hoyosQueNoSeRellenan({ matchResult, jugadores, jugadorId, scores, ordenHoyos, cruce: cruceAlCerrar })
   return { cerrada: completarHoyosSinMarcarConPar(scores[jugadorId], ordenHoyos, parMap, noRellenar), lecturas }
 }
 
@@ -64,6 +70,15 @@ describe('bloqueos para encender las llaves', () => {
     expect(lecturas).toContainEqual({ tabla: 'tournament_bracket_matches', eq: ['group_id', 'g-1'] })
     expect(cerrada.rellenados).toEqual([])
     expect(Object.keys(cerrada.scores)).toHaveLength(10)
+  })
+
+  it('si la lectura del cruce falla, la carga del torneo falla (se reintenta): nunca «no es llave» (Fable v1 P1-1)', async () => {
+    for (const error of [{ code: '57014', message: 'canceling statement due to statement timeout' }, { code: 'PGRST200', message: "Could not find a relationship between 'tournament_bracket_matches' and 'tournaments'" }]) {
+      await expect(fetchTorneoDeLaTarjetaDelScorer(base(true, error).cliente, 'r-1')).rejects.toThrow(error.code)
+    }
+    // Base sin la llave (tabla ausente): no hay cruces.
+    const sinLlave = await fetchTorneoDeLaTarjetaDelScorer(base(true, { code: 'PGRST205', message: 'tournament_bracket_matches' }).cliente, 'r-1')
+    expect(sinLlave?.esCruceDeLlave).toBe(false)
   })
 
   it('el mismo match fuera de una llave sí se rellena (el cierre de siempre no cambia)', async () => {

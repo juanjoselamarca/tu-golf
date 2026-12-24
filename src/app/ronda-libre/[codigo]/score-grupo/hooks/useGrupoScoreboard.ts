@@ -4,7 +4,8 @@ import { useMemo } from 'react'
 import { strokesRecibidosEnHoyo } from '@/golf/core/scoring'
 import { normalizeStrokeIndexMap } from '@/golf/core/stroke-index'
 import { hoyosPorMarcarAlFinalizar, scoreDelHoyo } from '@/golf/ronda-libre/tarjeta-historica'
-import { cruceDeLlaveSinTerminar, hoyosQueNadieJugoEnLaTimba, hoyosQueNoSeRellenan, hoyosQueQuedanSinJugarEnLaTimba } from '@/golf/ronda-libre/hoyos-sin-rellenar'
+import type { CierreDelCruce } from '@/golf/ronda-libre/cierre-del-cruce'
+import { hoyosQueNadieJugoEnLaTimba, hoyosQueNoSeRellenan, hoyosQueQuedanSinJugarEnLaTimba } from '@/golf/ronda-libre/hoyos-sin-rellenar'
 import { hoyoCerradoPorElGrupo } from '@/golf/ronda-libre/hoyos-cerrados-del-grupo'
 import { golpesALaDiferenciaDelMasBajo, type MatchResult } from '@/golf/formats/match-play'
 import { golpesDelMatchEnHoyo, matchDecidido } from '@/golf/ronda-libre/match-de-la-ronda'
@@ -55,6 +56,8 @@ export interface GrupoScoreboard {
    * comité. La hoja de Finalizar lo dice en vez de «se marcan como par».
    */
   cruceSinTerminar: boolean
+  /** Cruce sin terminar: «Quedó en el hoyo N» de la hoja (`CierreDelCruce.quedoEnElHoyo`). null fuera de ese caso. */
+  cruceQuedoEnElHoyo: number | null
   /** Timba libre: hoyos que al cerrar quedan "no jugados" (`hoyosQueQuedanSinJugarEnLaTimba`); `[]` fuera de una Timba. */
   hoyosSinJugarTimba: number[]
   /** Timba libre: de `hoyosSinJugarTimba`, los que nadie anotó (no reparten puntos); `[]` fuera de una Timba. */
@@ -120,14 +123,16 @@ export function useGrupoScoreboard(input: {
   fuera?: FueraPorJugador
   /**
    * Tarjeta de torneo (`fetchTorneoDeLaTarjetaDelScorer`): una copa de 9 en juego muestra el neto en vivo, como el
-   * board; un cruce de llave sin terminar no se rellena con par (`esCruceDeLlave`, lo mismo que el cierre).
+   * board.
    */
-  torneo?: (TorneoDeLaTarjetaParaNeto & { esCruceDeLlave?: boolean }) | null
+  torneo?: TorneoDeLaTarjetaParaNeto | null
+  /** Tarjeta de un cruce de llave: cómo queda al cerrar (`useCierreDelCruce`, lo mismo que el cierre y el freno). */
+  cruce?: CierreDelCruce | null
 }): GrupoScoreboard {
   const { ronda, jugadores, scores, parMap, holeDataMap, playerHcp, equipos, ordenHoyos, currentHole, isLastHole, matchResult, retiros, sinParAutomatico, equiposRetirados, fuera } = input
   // El MISMO predicado que el board del torneo (`armarEquiposDelBoard`): la tarjeta y la tabla dicen el mismo neto.
   const netoEnVivo = netoEnVivoDeLaTarjeta(input.torneo, ronda?.modo_juego)
-  const esCruceDeLlave = input.torneo?.esCruceDeLlave === true
+  const cruce = input.cruce ?? null
   const holes = ronda?.holes
   const modo = ronda?.modo_juego
   const formato = ronda?.formato_juego
@@ -191,10 +196,11 @@ export function useGrupoScoreboard(input: {
     const esTimba = esJuegoConPlata(formatoJuego)
     // Las mismas entradas que el cierre (`useFinalizeGrupo`), con `esCruceDeLlave`: la hoja promete lo que se hará.
     const noRellenarDe = (jugadorId: string, conLaLlave: boolean) => hoyosQueNoSeRellenan({
-      matchResult, jugadores, jugadorId, retiros, ordenHoyos, esTimba, hoyoEnPantalla: currentHole, scores, fuera, esCruceDeLlave: conLaLlave && esCruceDeLlave,
+      matchResult, jugadores, jugadorId, retiros, ordenHoyos, esTimba, hoyoEnPantalla: currentHole, scores, fuera, cruce: conLaLlave ? cruce : null,
     })
     const tarjetasConRelleno = jugadores.map(j => ({ jugador: j, scores: scores[j.id], noRellenar: noRellenarDe(j.id, true) }))
-    const cruceSinTerminar = !bolaCompartida && cruceDeLlaveSinTerminar(esCruceDeLlave, matchResult)
+    const cruceSinTerminar = !bolaCompartida && cruce?.sinTerminar === true
+    const cruceQuedoEnElHoyo = cruceSinTerminar ? (cruce?.quedoEnElHoyo ?? null) : null
     // Bola compartida: solo cuentan los equipos a los que el cierre les pone par (la hoja promete lo que se hará). Un
     // equipo sin par automático no se rellena en ningún hoyo; sin equipos cargados siguen faltando todos.
     const sinPar = new Set((sinParAutomatico ?? []).map(e => e.id))
@@ -236,8 +242,8 @@ export function useGrupoScoreboard(input: {
 
     return {
       totalHoles, par, holeData, modoJuego, formatoJuego, modoLabel, showNetStableford, isMatchPlay,
-      siAllocByHole, getDotHcp, holesWithScores, maxThru, canFinalize, hoyosPorMarcar, hoyosSinAnotar, cruceSinTerminar, hoyosSinJugarTimba, hoyosNadieJugoTimba, parEnPantallaTimba, getPlayerTotal, bestBall,
+      siAllocByHole, getDotHcp, holesWithScores, maxThru, canFinalize, hoyosPorMarcar, hoyosSinAnotar, cruceSinTerminar, cruceQuedoEnElHoyo, hoyosSinJugarTimba, hoyosNadieJugoTimba, parEnPantallaTimba, getPlayerTotal, bestBall,
       strokesOnHole, strokesEnHoyo, maxStrokesOnHole, hoyoCompleto, hoyoConGolpe, muestraGolpesPorHoyo, totalesDeEquipo,
     }
-  }, [holes, modo, formato, hcpPct, jugadores, scores, parMap, holeDataMap, playerHcp, equipos, ordenHoyos, currentHole, isLastHole, matchResult, retiros, sinParAutomatico, equiposRetirados, fuera, netoEnVivo, esCruceDeLlave])
+  }, [holes, modo, formato, hcpPct, jugadores, scores, parMap, holeDataMap, playerHcp, equipos, ordenHoyos, currentHole, isLastHole, matchResult, retiros, sinParAutomatico, equiposRetirados, fuera, netoEnVivo, cruce])
 }

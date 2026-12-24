@@ -288,7 +288,7 @@ export function VistaDeLaSalida({ tipo, ancla, slug, tarjetas, motores: enMontaj
             hoyosPorMarcar: conHoja.hoyosPorMarcar, resultadoMatch: resultadoDelMatchDecidido(conHoja.matchResult, conHoja.jugadores),
             // Varias tarjetas en pantalla: la hoja dice CUÁL se finaliza («¿Finalizar Lamarca?», «¿Finalizar match 3?»).
             finalizarCual: finalizarDe(conHoja),
-            cruceSinTerminar: conHoja.cruceSinTerminar,
+            cruceSinTerminar: conHoja.cruceSinTerminar, quedoEnElHoyo: conHoja.cruceQuedoEnElHoyo,
           })}
           onConfirmar={() => conHoja.cerrarSiNoFrena(conHoja.finalizeRound, () => conHoja.setConfirmFinalize(false))}
           onCancelar={() => conHoja.setConfirmFinalize(false)}

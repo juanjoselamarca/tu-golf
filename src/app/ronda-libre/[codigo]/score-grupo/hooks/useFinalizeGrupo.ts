@@ -35,7 +35,8 @@ import { anotaSinSerJugador } from '@/golf/ronda-libre/anotador-de-equipo'
 import { esMiTarjeta } from '@/golf/ronda-libre/permisos'
 import { equipoQueJuega, vaSoloPorEstructura } from '@/golf/ronda-libre/equipos-de-club'
 import { completarHoyosSinMarcarConPar, completarEquiposSinMarcarConPar } from '@/golf/ronda-libre/tarjeta-historica'
-import { hoyosQueNoSeRellenan } from '@/golf/ronda-libre/hoyos-sin-rellenar'
+import { cruceDeLlaveSinTerminar, hoyosQueNoSeRellenan } from '@/golf/ronda-libre/hoyos-sin-rellenar'
+import type { CierreDelCruce } from '@/golf/ronda-libre/cierre-del-cruce'
 import { tarjetaVaAlHistorial } from '@/golf/formats/skins/clave'
 import { esJuegoConPlata } from '@/golf/formats/juegos-con-plata'
 import { resultadoAlCerrarLaTarjeta } from '@/lib/torneo/match-en-la-copa'
@@ -97,6 +98,11 @@ export function useFinalizeGrupo(input: {
   completarEquiposConPar: (equipos: EquipoDelScorer[], hoyos: readonly number[], sinPar?: ReadonlyArray<{ id: string }>) => EquipoDelScorer[]
   /** Match play de la ronda (`useMatchPlayState`, A = primer jugador); `null` en otros formatos. */
   matchResult: MatchResult | null
+  /**
+   * Tarjeta de un cruce de llave: cómo queda al cerrar (`useCierreDelCruce`, la misma que la hoja y el freno). Sin él y
+   * con `torneo.esCruceDeLlave`, el match en pantalla decide y no se confirma ningún hoyo.
+   */
+  cruce?: CierreDelCruce | null
   /**
    * Quién anota (sesión del teléfono, `useRondaGrupoData`). Antes se pedía `getUser()` al
    * servidor: con Auth caído volvía null y la ronda se cerraba SIN la tarjeta del marcador.
@@ -274,6 +280,8 @@ export function useFinalizeGrupo(input: {
     // individuales están vacías y NO se inventan con par (antes se guardaban 9-18
     // golpes falsos por jugador y el último hoyo del equipo quedaba sin score).
     const bolaCompartida = isSharedBallFormat(ronda.formato_juego)
+    const cruce = input.cruce
+      ?? (input.torneo?.esCruceDeLlave === true ? { sinTerminar: cruceDeLlaveSinTerminar(true, matchResult), hoyoConfirmado: undefined, reciben: [] } : null)
     const filledScores: typeof scores = { ...scores }
     if (!bolaCompartida) {
       for (const j of ronda.ronda_libre_jugadores) {
@@ -282,12 +290,12 @@ export function useFinalizeGrupo(input: {
         // Timba y Skins (`esJuegoConPlata`): solo el hoyo en pantalla si alguien ya lo anotó (el resto sin score es "no
         // jugó": un par inventado decidiría un hoyo con plata) y nunca desde el retiro. Lo decide el formato, no el
         // llamador: sin `timba.hoyoEnPantalla` no se rellena ninguno.
-        // Cruce de una llave sin terminar (`esCruceDeLlave`, de la carga): ninguno; queda sin terminar y lo decide el
-        // comité. La misma entrada que la hoja (`useGrupoScoreboard`).
+        // Cruce de una llave sin terminar (`cruce`): ninguno salvo el último hoyo en pantalla que se confirma; queda sin
+        // terminar y lo decide el comité. La misma entrada que la hoja (`useGrupoScoreboard`).
         const noRellenar = hoyosQueNoSeRellenan({
           matchResult, jugadores: ronda.ronda_libre_jugadores, jugadorId: j.id, retiros, ordenHoyos: hoyos,
           esTimba: timba != null || esJuegoConPlata(ronda.formato_juego), hoyoEnPantalla: timba?.hoyoEnPantalla, scores, fuera,
-          esCruceDeLlave: input.torneo?.esCruceDeLlave === true,
+          cruce,
         })
         const { scores: completos, rellenados } = completarHoyosSinMarcarConPar(filledScores[j.id] ?? {}, hoyos, parMap, noRellenar)
         if (rellenados.length > 0) filledScores[j.id] = completos

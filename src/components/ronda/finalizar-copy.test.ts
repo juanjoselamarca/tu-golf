@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { DETALLE_CRUCE_SIN_TERMINAR, hojaFinalizarGrupo, hojaFinalizarIndividual, textoConfirmarFinalizar, avisoTarjetasNoGuardadas, detalleHoyosSinAnotarTimba, hojaFinalizarTimba, TEXTO_TARJETA_COMPLETA, TEXTO_TARJETA_COMPLETA_EQUIPO, hojaTerminarEquipo, avisoEquipoIncompletoAlTerminar, textoFaltaQueTerminen } from './finalizar-copy'
+import { TEXTO_CERRAR_SIN_TERMINAR, TITULO_CRUCE_SIN_TERMINAR, hojaFinalizarGrupo, hojaFinalizarIndividual, textoConfirmarFinalizar, avisoTarjetasNoGuardadas, detalleHoyosSinAnotarTimba, hojaFinalizarTimba, TEXTO_TARJETA_COMPLETA, TEXTO_TARJETA_COMPLETA_EQUIPO, hojaTerminarEquipo, avisoEquipoIncompletoAlTerminar, textoFaltaQueTerminen } from './finalizar-copy'
 
 describe('textoConfirmarFinalizar', () => {
   it('avisa los hoyos que se marcan como par', () => {
@@ -120,14 +120,24 @@ describe('hojaFinalizarGrupo — match play decidido', () => {
 
 describe('cruce de una llave sin terminar: la hoja no dice «se marcan como par»', () => {
   const base = { esTimba: false, esSkins: false, hoyosSinJugarTimba: [], hoyosNadieJugoTimba: [], parEnPantallaTimba: null, hoyosPorMarcar: 4, resultadoMatch: null }
-  it('grupo: pregunta por el match y avisa que lo decide el comité', () => {
-    expect(hojaFinalizarGrupo({ ...base, cruceSinTerminar: true })).toEqual({ titulo: '¿Finalizar el match?', detalle: 'El match no terminó: lo decide el comité.' })
-    expect(hojaFinalizarGrupo({ ...base, cruceSinTerminar: true, finalizarCual: 'Finalizar Cuartos 1' }))
-      .toEqual({ titulo: '¿Finalizar Cuartos 1?', detalle: DETALLE_CRUCE_SIN_TERMINAR })
+  it('grupo: «¿Cerrar el match sin terminar?», en qué hoyo quedó y que se retoma (copy decidido 24-dic)', () => {
+    const detalle = 'Quedó en el hoyo 12. Lo decide el comité. Si se retoma, no lo cierres.'
+    expect(hojaFinalizarGrupo({ ...base, cruceSinTerminar: true, quedoEnElHoyo: 12 }))
+      .toEqual({ titulo: '¿Cerrar el match sin terminar?', detalle, textoConfirmar: 'Cerrar sin terminar' })
+    expect(TITULO_CRUCE_SIN_TERMINAR).toBe('¿Cerrar el match sin terminar?')
+    expect(TEXTO_CERRAR_SIN_TERMINAR).toBe('Cerrar sin terminar')
+    // Varias tarjetas en pantalla (la salida): nombra cuál.
+    expect(hojaFinalizarGrupo({ ...base, cruceSinTerminar: true, quedoEnElHoyo: 12, finalizarCual: 'Finalizar Cuartos 1' }))
+      .toEqual({ titulo: '¿Cerrar Cuartos 1 sin terminar?', detalle, textoConfirmar: TEXTO_CERRAR_SIN_TERMINAR })
+    expect(hojaFinalizarGrupo({ ...base, cruceSinTerminar: true, quedoEnElHoyo: 12, finalizarCual: 'Finalizar match' }).titulo).toBe(TITULO_CRUCE_SIN_TERMINAR)
+    // Sin ningún hoyo al día, no inventa un número.
+    expect(hojaFinalizarGrupo({ ...base, cruceSinTerminar: true, quedoEnElHoyo: null }).detalle).toBe('Lo decide el comité. Si se retoma, no lo cierres.')
     expect(hojaFinalizarGrupo({ ...base, cruceSinTerminar: false }).titulo).toBe('¿Marcar 4 hoyos como par y finalizar?')
+    expect(hojaFinalizarGrupo({ ...base, cruceSinTerminar: false })).not.toHaveProperty('textoConfirmar')
   })
   it('individual: igual', () => {
-    expect(hojaFinalizarIndividual({ hoyosPorMarcar: 4, resultadoMatch: null, cruceSinTerminar: true })).toEqual({ titulo: '¿Finalizar el match?', detalle: DETALLE_CRUCE_SIN_TERMINAR })
+    expect(hojaFinalizarIndividual({ hoyosPorMarcar: 4, resultadoMatch: null, cruceSinTerminar: true, quedoEnElHoyo: 9 }))
+      .toEqual({ titulo: TITULO_CRUCE_SIN_TERMINAR, detalle: 'Quedó en el hoyo 9. Lo decide el comité. Si se retoma, no lo cierres.', textoConfirmar: TEXTO_CERRAR_SIN_TERMINAR })
     expect(hojaFinalizarIndividual({ hoyosPorMarcar: 0, resultadoMatch: 'Anita gana 4&3', cruceSinTerminar: false })).toEqual({ titulo: '¿Finalizar el match?', detalle: 'Anita gana 4&3' })
   })
 })

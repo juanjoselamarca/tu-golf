@@ -38,6 +38,7 @@ import type { RondaLibre } from '@/types/ronda'
 import { useOfflineResync } from './hooks/useOfflineResync'
 import { useHoleScoreInput } from './hooks/useHoleScoreInput'
 import { useMatchPlayState } from '../hooks/useMatchPlayState'
+import { useCierreDelCruce } from '../hooks/useCierreDelCruce'
 import { useMiniRanking } from './hooks/useMiniRanking'
 import { useGwiLeaderboard } from './hooks/useGwiLeaderboard'
 import { useScoreCelebrations } from './hooks/useScoreCelebrations'
@@ -112,7 +113,8 @@ function ScorePageContent() {
   /** El match de la tarjeta en la copa (LB-I), si ya se sabe: la ronda cerrada mientras se anotaba también va ahí. */
   const destinoEnLaCopa = useRef<string | null>(null)
   /** La tarjeta es la de un cruce de llave (`useTerminarEnLaCopa`, lectura al cargar): la hoja y el cierre leen lo mismo. */
-  const cruceDeLlave = useRef(false)
+  const cruceDeLlave = useRef<boolean | null>(null)
+  const releerCruce = useRef<() => Promise<boolean | null>>(async () => null)
   const rondaRef = useRef<RondaLibre | null>(null)
   const authUserIdRef = useRef<string | null>(null)
   const scoresRef = useRef<Record<string, Record<number, number>>>({})
@@ -148,11 +150,12 @@ function ScorePageContent() {
     ronda, activeJugadorId, scores, parMap, holeDataMap, playerHcp, codigo, authUserId, netoNoDisponible,
     guardarAhora, marcarFinalizando, setScores, setHasUnsaved,
     setHistoricalRoundId,
-    onDiscardSuccess, esCruceDeLlave: () => cruceDeLlave.current,
+    onDiscardSuccess, esCruceDeLlave: () => cruceDeLlave.current, releerCruceDeLlave: () => releerCruce.current(),
+    hoyoEnPantalla: currentHole, irAlHoyo: setCurrentHole,
   })
   // Match de copa (LB-I): terminado, a su match en el en vivo de la copa en vez de «Ronda terminada».
   const alTerminar = useTerminarEnLaCopa({ rondaId: ronda?.id ?? null, codigo, terminada: roundDone && cierreConfirmado })
-  useEffect(() => { destinoEnLaCopa.current = alTerminar.destinoEnLaCopa; cruceDeLlave.current = alTerminar.esCruceDeLlave; rondaRef.current = ronda; authUserIdRef.current = authUserId; scoresRef.current = scores }, [alTerminar.destinoEnLaCopa, alTerminar.esCruceDeLlave, ronda, authUserId, scores])
+  useEffect(() => { destinoEnLaCopa.current = alTerminar.destinoEnLaCopa; cruceDeLlave.current = alTerminar.esCruceDeLlave; releerCruce.current = alTerminar.releerCruceDeLlave; rondaRef.current = ronda; authUserIdRef.current = authUserId; scoresRef.current = scores }, [alTerminar.destinoEnLaCopa, alTerminar.esCruceDeLlave, ronda, authUserId, scores])
 
   // Al volver de background (WhatsApp, etc.), flush scores pendientes a BD.
   // Sin esto, el WebSocket muerto + intervalos congelados causan un freeze
@@ -202,6 +205,9 @@ function ScorePageContent() {
     sinEnviar: saveStatus === 'error' || saveStatus === 'offline',
   })
 
+  // Cruce de una llave: cómo queda al cerrar (la hoja; el cierre lo rearma con las tarjetas frescas, misma regla).
+  const cruce = useCierreDelCruce({ esCruceDeLlave: alTerminar.esCruceDeLlave === true, ronda: rondaVista, scores, holeDataMap, playerHcp, parMap,
+    ordenHoyos, hoyoEnPantalla: currentHole, matchResult, confirman: activeJugadorId ? [activeJugadorId] : [] })
   const calc = useScoreboardCalc({
     ronda: rondaVista ?? { holes: 18, modo_juego: 'gross', formato_juego: 'stroke_play', hoyo_inicio: 1 },
     activeJugadorId: activeJugadorId ?? '',
@@ -209,7 +215,7 @@ function ScorePageContent() {
     currentHoleIdx,
     hoyos: ordenHoyos,
     matchResult,
-    esCruceDeLlave: alTerminar.esCruceDeLlave,
+    cruce,
   })
   const {
     mode: { modoJuego, formatoJuego, modoLabel, showNet, showStableford, isStrokePlayNeto },
@@ -220,7 +226,7 @@ function ScorePageContent() {
     },
     totals: { totalGross, totalOverUnder, holesPlayed },
     neto: { totalNet, totalStableford },
-    flags: { hoyosPorMarcar, cruceSinTerminar, canFinalize, isAboveDoubleBogey, showStrokeIndexWarning },
+    flags: { hoyosPorMarcar, cruceSinTerminar, cruceQuedoEnElHoyo, canFinalize, isAboveDoubleBogey, showStrokeIndexWarning },
     display: { displayOverUnder },
     strokeAdvantageOn,
   } = calc
@@ -504,7 +510,7 @@ function ScorePageContent() {
 
       {confirmFinalize && (
         <ConfirmarFinalizarHoja
-          {...hojaFinalizarIndividual({ hoyosPorMarcar, resultadoMatch, cruceSinTerminar })}
+          {...hojaFinalizarIndividual({ hoyosPorMarcar, resultadoMatch, cruceSinTerminar, quedoEnElHoyo: cruceQuedoEnElHoyo })}
           onConfirmar={finalizeRound}
           onCancelar={() => setConfirmFinalize(false)}
         />

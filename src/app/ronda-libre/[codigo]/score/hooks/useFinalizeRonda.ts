@@ -41,13 +41,14 @@ import { esMiTarjeta } from '@/golf/ronda-libre/permisos'
 import { hoyosDeLaRonda } from '@/golf/core/hoyos-jugados'
 import { armarTarjetaHistorica, completarHoyosSinMarcarConPar, hoyosSinMarcar } from '@/golf/ronda-libre/tarjeta-historica'
 import { hoyosSinTerminarDeJugador, matchDeLaRonda } from '@/golf/ronda-libre/match-de-la-ronda'
-import { cruceDeLlaveSinTerminar } from '@/golf/ronda-libre/hoyos-sin-rellenar'
+import { hoyosQueElCruceNoRellena, jugadoresQueSiguienteRellena } from '@/golf/ronda-libre/hoyos-sin-rellenar'
+import { cierreDelCruce, hoyoSaltadoDelCruce } from '@/golf/ronda-libre/cierre-del-cruce'
 import { saveScores as lsSave, limpiarCopiaLocalDeRonda } from '@/lib/ronda/score-storage'
 import { captureError } from '@/lib/error-tracking'
 import { descartarRondaLibre, esCierreQueNoCerroLaTarjeta, esRechazoDeTarjetaAjena, esRechazoDelCierre, RONDA_ERRCODE } from '@/lib/data/ronda-libre-cierre'
 import { marcarRespaldosDeRondaCerrada } from '@/lib/ronda/respaldo-local'
 import { confirmarRondaBorrada } from '@/lib/data/ronda-libre-estado'
-import { AVISO_FINALIZAR_SIN_SERVIDOR, AVISO_FINALIZAR_MATCH_SIN_SESION, AVISO_RONDA_NO_EXISTE, AVISO_YA_NO_ESTAS_EN_LA_RONDA, AVISO_RONDA_YA_FINALIZADA, AVISO_FINALIZAR_OTRO_ANOTADOR, AVISO_FINALIZAR_SIN_SESION } from '@/components/ronda/finalizar-copy'
+import { avisoFaltaElHoyo, AVISO_FINALIZAR_SIN_SERVIDOR, AVISO_FINALIZAR_MATCH_SIN_SESION, AVISO_RONDA_NO_EXISTE, AVISO_YA_NO_ESTAS_EN_LA_RONDA, AVISO_RONDA_YA_FINALIZADA, AVISO_FINALIZAR_OTRO_ANOTADOR, AVISO_FINALIZAR_SIN_SESION } from '@/components/ronda/finalizar-copy'
 import { MS_ANTES_DE_ARMAR } from '@/components/ronda/HojaDelScorer'
 import type { ResultadoGuardado } from './useScoreSave'
 import type { HoleData, RondaLibre } from '@/types/ronda'
@@ -76,10 +77,16 @@ interface UseFinalizeRondaOptions {
    */
   netoNoDisponible?: boolean
   /**
-   * ¿La tarjeta es la de un cruce de llave? Se lee al tocar (la carga la resuelve después que este hook). Un cruce sin
-   * terminar no se rellena con par: queda sin terminar y lo decide el comité (`cruceDeLlaveSinTerminar`).
+   * ¿La tarjeta es la de un cruce de llave? Se lee al tocar (la carga la resuelve después que este hook); null = no se
+   * sabe. Un cruce sin terminar no se rellena con par: queda sin terminar y lo decide el comité (`cierreDelCruce`).
    */
-  esCruceDeLlave?: () => boolean
+  esCruceDeLlave?: () => boolean | null
+  /** No se sabe si es un cruce: relee una vez, con plazo (`useTerminarEnLaCopa`). null = sigue sin saberse. */
+  releerCruceDeLlave?: () => Promise<boolean | null>
+  /** Hoyo en pantalla: el último, con todo lo anterior anotado, se confirma con el par gris antes de ver si el match terminó. */
+  hoyoEnPantalla?: number
+  /** Cruce con un hoyo saltado (golpes después): el cierre frena y lleva a él. */
+  irAlHoyo?: (hoyo: number) => void
   /** Cuenta de quien anota, ya resuelta al cargar: preguntarla acá iría a la red justo al cerrar. */
   authUserId: string | null
   /** Guardado inmediato y esperado (sin debounce): la tarjeta tiene que estar en la base antes de cerrar. */
@@ -261,8 +268,30 @@ export function useFinalizeRonda(opts: UseFinalizeRondaOptions): UseFinalizeRond
     }
     const match = matchCon(scoresPorJugador)
     const sinTerminar = (jugadorId: string, m = match) => hoyosSinTerminarDeJugador(m, ronda.ronda_libre_jugadores, jugadorId)
-    // Cruce de llave sin terminar: ningún hoyo (la hoja ya lo dijo: «lo decide el comité»).
-    const noRellenar = cruceDeLlaveSinTerminar(opts.esCruceDeLlave?.(), match) ? hoyos : sinTerminar(activeJugadorId)
+    // Cruce de una llave (`cierreDelCruce`, la misma regla que el scorer de grupo). «No sé si es un cruce» nunca es «no
+    // lo es»: en un match sin terminar se relee una vez y, si sigue sin saberse, no se cierra (Fable v1 P1-1).
+    let esCruce: boolean | null = opts.esCruceDeLlave ? opts.esCruceDeLlave() : false
+    if (esCruce === null && ronda.formato_juego === 'match_play' && match?.isFinished !== true) {
+      esCruce = (await opts.releerCruceDeLlave?.()) ?? null
+      if (esCruce === null) { addToast({ ...AVISO_FINALIZAR_SIN_SERVIDOR, type: 'error', duration: 7000 }); return }
+    }
+    const jugadores = ronda.ronda_libre_jugadores
+    const cruce = esCruce === true
+      ? cierreDelCruce({ formato: ronda.formato_juego, ordenHoyos: hoyos, jugadores, scores: scoresPorJugador, hoyoEnPantalla: opts.hoyoEnPantalla,
+        parMap, matchResult: match, calcularMatch: s => matchCon(s as Record<string, Record<string | number, number>>), confirman: [activeJugadorId] })
+      : null
+    if (cruce?.sinTerminar) {
+      // Hoyo saltado (golpes después): frena y lleva a él. Match dejado: se cierra sin terminar (la hoja ya lo dijo).
+      const saltado = hoyoSaltadoDelCruce({ ordenHoyos: hoyos, jugadores, scores: scoresPorJugador, faltanEn: hoyo =>
+        jugadoresQueSiguienteRellena({ formato: ronda.formato_juego, jugadores, scores: scoresPorJugador, hoyo, ordenHoyos: hoyos }).filter(id => id === activeJugadorId) })
+      if (saltado) {
+        haptic([30, 60, 30])
+        opts.irAlHoyo?.(saltado.hoyo)
+        addToast({ type: 'error', title: avisoFaltaElHoyo(saltado.hoyo), duration: 5000 })
+        return
+      }
+    }
+    const noRellenar = cruce?.sinTerminar ? hoyosQueElCruceNoRellena(cruce, activeJugadorId, hoyos) : sinTerminar(activeJugadorId)
     const { scores: playerScores, rellenados } = completarHoyosSinMarcarConPar(currentScores, hoyos, parMap, noRellenar)
     if (rellenados.length > 0) {
       setScores(prev => ({ ...prev, [activeJugadorId]: playerScores }))

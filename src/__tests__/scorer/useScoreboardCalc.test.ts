@@ -32,8 +32,8 @@ describe('useScoreboardCalc', () => {
   }
 
   it('cruce de una llave sin terminar: nada se marca como par (lo decide el comité); fuera de la llave, sí', () => {
-    const enLlave = renderHook(() => useScoreboardCalc({ ...baseInput, esCruceDeLlave: true })).result.current.flags
-    expect(enLlave).toMatchObject({ cruceSinTerminar: true, hoyosPorMarcar: 0 })
+    const enLlave = renderHook(() => useScoreboardCalc({ ...baseInput, cruce: { sinTerminar: true, hoyoConfirmado: undefined, reciben: [], matchAlCerrar: null, quedoEnElHoyo: 3 } })).result.current.flags
+    expect(enLlave).toMatchObject({ cruceSinTerminar: true, hoyosPorMarcar: 0, cruceQuedoEnElHoyo: 3 })
     const suelta = renderHook(() => useScoreboardCalc(baseInput)).result.current.flags
     expect(suelta.cruceSinTerminar).toBe(false)
     expect(suelta.hoyosPorMarcar).toBe(15)
