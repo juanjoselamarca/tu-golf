@@ -341,6 +341,10 @@ export function useFinalizeRonda(opts: UseFinalizeRondaOptions): UseFinalizeRond
     // terminar» y las tarjetas frescas lo terminan) o la relectura descubrió que es un cruce. No se cierra: se muestra la
     // hoja con lo que de verdad pasa (la relectura ya la dejó como lectura al cargar) y se vuelve a tocar.
     if (!yaFinalizada && !segundaPasada && (sinHoja || (esCruceAlTocar === null && esCruce === true))) {
+      // La hoja se arma con la pantalla: se le pasan las tarjetas frescas de los demás (las que terminan el match), o
+      // con el realtime atrasado salía sin resultado (Fable v3 P2-2). La propia sigue siendo la local.
+      setScores(prev => ({ ...prev, ...Object.fromEntries(fresca.jugadores.filter(j => j.id !== activeJugadorId)
+        .map(j => [j.id, (j.scores ?? {}) as Record<number, number>])) }))
       setConfirmFinalize(true)
       return
     }

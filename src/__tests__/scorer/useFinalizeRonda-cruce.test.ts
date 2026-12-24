@@ -47,6 +47,7 @@ function montar(o: { p1: Record<number, number>; p2: Record<number, number>; hoy
   vi.mocked(fetchRondaParaCierre).mockImplementation(async () => ({ estado: 'en_curso', jugadores: [{ id: 'p1', scores: { ...base.p1 } }, { id: 'p2', scores: { ...base.p2 } }] }) as never)
   const guardarAhora = vi.fn(async (id: string, s: Record<number, number>) => { base[id] = { ...s }; return 'guardado' as const })
   const irAlHoyo = vi.fn()
+  const setScores = vi.fn()
   const releerCruceDeLlave = vi.fn(async () => (o.releer === undefined ? o.esCruce : o.releer))
   const { result } = renderHook(() => useFinalizeRonda({
     playerHcp: {},
@@ -71,14 +72,14 @@ function montar(o: { p1: Record<number, number>; p2: Record<number, number>; hoy
     irAlHoyo,
     guardarAhora,
     marcarFinalizando: vi.fn(),
-    setScores: vi.fn(),
+    setScores,
     setSaveStatus: vi.fn(),
     setHasUnsaved: vi.fn(),
     setHistoricalRoundId: vi.fn(),
   } as never))
   const tocar = async () => { await act(async () => { await result.current.finalizeRound() }) }
   const finalizar = async () => { await tocar(); await tocar() }
-  return { o, result, tocar, finalizar, guardarAhora, irAlHoyo, releerCruceDeLlave }
+  return { o, result, tocar, finalizar, guardarAhora, irAlHoyo, releerCruceDeLlave, setScores }
 }
 
 beforeEach(() => { vi.clearAllMocks() })
@@ -142,6 +143,9 @@ describe('useFinalizeRonda — cruce de llave', () => {
     expect(t.guardarAhora).not.toHaveBeenCalled()
     expect(finalizarRondaLibre).not.toHaveBeenCalled()
     expect(t.result.current.confirmFinalize).toBe(true)
+    // La hoja se arma con las tarjetas frescas del rival, no con la copia local atrasada (Fable v3 P2-2).
+    const actualizar = t.setScores.mock.calls.map(([f]) => (f as (p: unknown) => Record<string, unknown>)({ p1: hasta(8), p2: hasta(8) }))
+    expect(actualizar).toContainEqual({ p1: hasta(8), p2 })
   })
 
   it('match decidido: no relee (no hay nada que decidir) y cierra como siempre', async () => {

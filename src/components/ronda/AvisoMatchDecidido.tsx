@@ -1,5 +1,7 @@
 'use client'
 
+import { avisoFaltaElHoyo, avisoFaltaElHoyoDelRival } from './finalizar-copy'
+
 interface AvisoMatchDecididoProps {
   /** `resultadoDelMatchDecidido`: «Benja gana 4&3», «Match empatado». */
   resultado: string
@@ -25,7 +27,7 @@ export function AvisoFaltaHoyoDelMatch({ hoyo, onIr, deQuien }: { hoyo: number; 
       }}
     >
       <span style={{ fontSize: '15px', fontWeight: 600, color: 'var(--text)', minHeight: onIr ? undefined : '44px', display: 'flex', alignItems: 'center' }}>
-        {deQuien ? `Falta el hoyo ${hoyo} de ${deQuien}` : `Falta anotar el hoyo ${hoyo}`}
+        {deQuien ? avisoFaltaElHoyoDelRival(hoyo, [deQuien]).title : avisoFaltaElHoyo(hoyo)}
       </span>
       {onIr && <button
         type="button"
