@@ -69,7 +69,8 @@ export interface TorneoDeLaTarjetaEnElScorer extends TorneoDeLaTarjeta {
   hoyos?: number | null
   /**
    * La tarjeta es la de un cruce de una llave (`tarjetaEsCruceDeLlave`): sin terminar, el cierre no la rellena con par.
-   * Solo lo trae `fetchTorneoDeLaTarjetaDelScorer`; falta (= no es llave) en copias anteriores y en el servidor.
+   * Solo lo trae `fetchTorneoDeLaTarjetaDelScorer` (si no pudo leerlo, falla la carga); falta (= no es llave) en copias
+   * locales anteriores a este campo y en el servidor.
    */
   esCruceDeLlave?: boolean
 }
@@ -219,14 +220,20 @@ export async function fetchTorneoDeLaTarjeta(supabase: Lector, rondaId: string):
 
 /**
  * `fetchTorneoDeLaTarjeta` para los scorers: agrega si la tarjeta es la de un cruce de llave (`esCruceDeLlave`). Una
- * lectura más solo en una tarjeta de match play de torneo (las llaves son de match play); nunca lanza por ella: si
- * falla, «no es llave» (`tarjetaEsCruceDeLlave`). El error del torneo se propaga igual que en `fetchTorneoDeLaTarjeta`.
- * Los avisos del servidor (push) usan `fetchTorneoDeLaTarjeta` y no pagan esta lectura.
+ * lectura más solo en una tarjeta de match play de torneo (las llaves son de match play). Su error SE PROPAGA igual que
+ * el del torneo (`tarjetaEsCruceDeLlave`): «no pude preguntar» nunca es «no es llave». `conPlazo` envuelve CADA lectura
+ * (el `paso` del scorer de grupo, el `conTimeout` del individual): la del cruce tiene su propio plazo y no se come el de
+ * la del torneo (Fable v1 P2-3). Los avisos del servidor (push) usan `fetchTorneoDeLaTarjeta` y no pagan esta lectura.
  */
-export async function fetchTorneoDeLaTarjetaDelScorer(supabase: Lector, rondaId: string): Promise<TorneoDeLaTarjetaEnElScorer | null> {
-  const torneo = await fetchTorneoDeLaTarjeta(supabase, rondaId)
+export async function fetchTorneoDeLaTarjetaDelScorer(
+  supabase: Lector,
+  rondaId: string,
+  conPlazo: <T>(leer: (cliente: Lector) => PromiseLike<T>) => PromiseLike<T> = leer => leer(supabase),
+): Promise<TorneoDeLaTarjetaEnElScorer | null> {
+  const torneo = await conPlazo(c => fetchTorneoDeLaTarjeta(c, rondaId))
   if (!torneo?.grupoId || !isMatchPlayFormat(torneo.formato)) return torneo
-  return { ...torneo, esCruceDeLlave: await tarjetaEsCruceDeLlave(supabase, torneo.grupoId) }
+  const grupoId = torneo.grupoId
+  return { ...torneo, esCruceDeLlave: await conPlazo(c => tarjetaEsCruceDeLlave(c, grupoId)) }
 }
 
 /**

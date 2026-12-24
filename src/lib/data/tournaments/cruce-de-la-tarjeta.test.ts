@@ -58,15 +58,21 @@ describe('tarjetaEsCruceDeLlave (scorer)', () => {
     expect(await tarjetaEsCruceDeLlave(c, 'g1')).toBe(false)
     expect(captureError).not.toHaveBeenCalled()
   })
-  it('la lectura falla: no es llave, sin romper el scorer, y queda registrado', async () => {
+  it('la lectura falla: LANZA (con el código), nunca «no es llave» (Fable v1 P1-1)', async () => {
     const c = cliente({ tournament_bracket_matches: { data: null, error: { code: '57014', message: 'timeout' } } })
-    expect(await tarjetaEsCruceDeLlave(c, 'g1')).toBe(false)
-    expect(captureError).toHaveBeenCalledWith(expect.any(Error), expect.objectContaining({ context: 'scorer.cruce-de-llave' }))
+    await expect(tarjetaEsCruceDeLlave(c, 'g1')).rejects.toThrow('57014')
   })
-  it('la red lanza: no es llave, registrado', async () => {
-    const c = cliente({ tournament_bracket_matches: () => { throw new Error('offline') } })
+  it('relación embebida ausente (PGRST200, caché de esquema desfasada): lanza; no es «base sin llave»', async () => {
+    const c = cliente({ tournament_bracket_matches: { data: null, error: { code: 'PGRST200', message: "Could not find a relationship between 'tournament_bracket_matches' and 'tournaments'" } } })
+    await expect(tarjetaEsCruceDeLlave(c, 'g1')).rejects.toThrow('PGRST200')
+  })
+  it('base sin la columna bracket_mode: no es llave', async () => {
+    const c = cliente({ tournament_bracket_matches: { data: null, error: { code: '42703', message: 'column tournaments.bracket_mode does not exist' } } })
     expect(await tarjetaEsCruceDeLlave(c, 'g1')).toBe(false)
-    expect(captureError).toHaveBeenCalledTimes(1)
+  })
+  it('la red lanza: se propaga', async () => {
+    const c = cliente({ tournament_bracket_matches: () => { throw new Error('offline') } })
+    await expect(tarjetaEsCruceDeLlave(c, 'g1')).rejects.toThrow('offline')
   })
 })
 
@@ -82,6 +88,10 @@ describe('rondasDeCrucesDeLlave (cierre forzado)', () => {
   it('base sin la llave: ninguna', async () => {
     const c = cliente({ tournament_groups: { data: null, error: { code: '42703', message: 'column tournaments.bracket_mode does not exist' } } })
     expect((await rondasDeCrucesDeLlave(c, ['r1'])).size).toBe(0)
+  })
+  it('PGRST200 (caché de esquema desfasada, la tabla existe): lanza; no se cierran cruces (Fable v1 P2-1)', async () => {
+    const c = cliente({ tournament_groups: { data: null, error: { code: 'PGRST200', message: "Could not find a relationship between 'tournament_groups' and 'tournament_bracket_matches'" } } })
+    await expect(rondasDeCrucesDeLlave(c, ['r1'])).rejects.toThrow('PGRST200')
   })
   it('otro error: lanza (no se cierra a ciegas)', async () => {
     const c = cliente({ tournament_groups: { data: null, error: { code: '57014', message: 'timeout' } } })
