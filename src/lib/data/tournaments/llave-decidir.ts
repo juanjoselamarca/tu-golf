@@ -8,7 +8,8 @@
 // llave se pone al día (`reconciliarLaLlave`). Un cruce desierto (los dos retirados) se resuelve con dos adjudicaciones,
 // nunca con un lado vacío: aquí no se adjudica un cruce al que le falta un jugador.
 //
-// Desempate y confirmar se deciden sobre lo que el motor leyó de la tarjeta cerrada. Control optimista: antes de correr
+// Desempate, confirmar y 'comite' se deciden sobre lo que el motor leyó de la tarjeta cerrada ('comite' exige que cerrara
+// sin terminar: con ganador se confirma, con AS se desempata). Control optimista: antes de correr
 // el motor se lee la huella de la tarjeta (`huella_de_la_tarjeta`) y la RPC la compara bajo candado; si alguien la
 // reabrió y corrigió entretanto, P0003 y se vuelve a leer todo una vez (después, 409 «la llave cambió»).
 
@@ -17,7 +18,7 @@ import { captureError } from '@/lib/error-tracking'
 import { esRondaCerrada } from '@/golf/ronda-libre/estado-ronda'
 import { FINALIZADO_STATUSES, torneoAceptaScores } from '@/golf/tournament-live-status'
 import { inscritoAprobado, jugadorFueraDelTorneo } from '@/golf/tournament-status'
-import { adjudicacionAutomaticaEnContra, decisionAtadaALaTarjeta, decisionCalzaConElCruce, decisionPorRetiro, type AdjudicacionDelCruce, type DecisionDelComite } from '@/golf/torneo/llave'
+import { adjudicacionAutomaticaEnContra, decisionAtadaALaTarjeta, decisionCalzaConElCruce, decisionPorRetiro, decisionSobreLaTarjeta, type AdjudicacionDelCruce, type DecisionDelComite } from '@/golf/torneo/llave'
 import { juegaConLlave } from '@/lib/draft/modos-de-match-play'
 import { leerCrucesDeLaLlave, MENSAJE_TORNEO_SIN_LLAVE, type CruceGuardado } from './llave'
 import { reconciliarLaLlave, resultadoDeLaTarjeta, rpcDeLaLlave } from './llave-reconciliar'
@@ -43,6 +44,7 @@ export const MENSAJES_DECIDIR = {
   tarjetaAbierta: 'La tarjeta del match sigue abierta: ciérrala antes de decidir.',
   sinEmpate: 'El match no terminó empatado al último hoyo: no hay desempate que decidir.',
   retirosCambiaron: 'Cambió quién está retirado en este match. Recarga e intenta de nuevo.',
+  tarjetaConResultado: 'La tarjeta ya da un resultado. Recarga.',
   sinGanadorEnLaTarjeta: 'La tarjeta no da un ganador: el match terminó empatado o sin terminar.',
   otroGanadorEnLaTarjeta: 'La tarjeta da otro ganador. Revísala antes de confirmar.',
   deshacerJugado: 'Este resultado salió de la tarjeta: se corrige reabriendo su tarjeta.',
@@ -129,20 +131,35 @@ async function adjudicar(
     return no(409, MENSAJES_DECIDIR.otroGanador)
   }
 
+  // Walkover, retiro y 'comite' dicen algo de los retiros del cruce: se leen aquí (el panel pudo quedar viejo: alguien
+  // reincorporado o retirado entretanto).
+  let conRetirado = false
+  if (pedido.accion === 'adjudicar' && pedido.decision !== 'desempate') {
+    const { data: jugadores, error: jErr } = await svc.from('players').select('id, status').in('id', [cruce.a, cruce.b])
+    if (jErr) throw new Error(jErr.message ?? 'no se pudo leer a los jugadores del match')
+    const filas = (jugadores ?? []) as Array<{ id: string; status: string | null }>
+    conRetirado = filas.some((p) => jugadorFueraDelTorneo(p.status))
+    // Con alguien fuera, 'comite' no calza mire lo que mire la tarjeta: se avisa eso primero.
+    if (pedido.decision === 'comite' && conRetirado) return no(409, MENSAJES_DECIDIR.retirosCambiaron)
+  }
+
   let rpc: { nombre: string; args: Record<string, unknown> }
-  if (decisionAtadaALaTarjeta(decision)) {
-    // D1 y confirmar: sobre la tarjeta cerrada, con lo que dice el motor (la misma cadena que avanza la llave). La
-    // huella se lee ANTES del motor: si la tarjeta cambia después, la RPC no calza y se vuelve a leer.
+  if (decisionSobreLaTarjeta(decision)) {
+    // Desempate, confirmar y 'comite': sobre la tarjeta cerrada, con lo que dice el motor (la misma cadena que avanza
+    // la llave). La huella se lee ANTES del motor: si la tarjeta cambia después (reabierta y seguida), la RPC no calza
+    // y se vuelve a leer.
     const tarjeta = cruce.groupId ? (await leerTarjetasDeLosGrupos(svc, [cruce.groupId])).get(cruce.groupId) : undefined
     if (!tarjeta) return no(409, MENSAJES_DECIDIR.sinTarjeta)
     if (!esRondaCerrada(tarjeta.estado)) return no(409, MENSAJES_DECIDIR.tarjetaAbierta)
     const { data: huella, error: hErr } = await svc.rpc('huella_de_la_tarjeta', { p_ronda_id: tarjeta.rondaId })
     if (hErr || typeof huella !== 'string') throw new Error(hErr?.message ?? 'huella_de_la_tarjeta sin respuesta')
     const { resultado, texto } = await resultadoDeLaTarjeta(svc, cruce, tarjeta)
-    if (decision === 'desempate' && resultado?.estado !== 'empate') return no(409, MENSAJES_DECIDIR.sinEmpate)
-    if (decision === 'jugado') {
+    if (pedido.accion === 'confirmar') {
       if (resultado?.estado !== 'ganado') return no(409, MENSAJES_DECIDIR.sinGanadorEnLaTarjeta)
       if (resultado.ganador !== pedido.ganador) return no(409, MENSAJES_DECIDIR.otroGanadorEnLaTarjeta)
+    } else if (!decisionCalzaConElCruce(pedido.decision, { conRetirado, tarjeta: resultado })) {
+      if (pedido.decision === 'desempate') return no(409, MENSAJES_DECIDIR.sinEmpate)
+      return no(409, MENSAJES_DECIDIR.tarjetaConResultado)
     }
     rpc = {
       nombre: 'adjudicar_con_la_tarjeta',
@@ -152,12 +169,8 @@ async function adjudicar(
       },
     }
   } else {
-    // Walkover y retiro exigen a alguien fuera; 'comite', a nadie (`decisionCalzaConElCruce`): nunca se guarda un
-    // retiro que no pasó. Se lee aquí (el panel pudo quedar viejo: alguien reincorporado o retirado entretanto).
-    const { data: jugadores, error: jErr } = await svc.from('players').select('id, status').in('id', [cruce.a, cruce.b])
-    if (jErr) throw new Error(jErr.message ?? 'no se pudo leer a los jugadores del match')
-    const conRetirado = ((jugadores ?? []) as Array<{ status: string | null }>).some((p) => jugadorFueraDelTorneo(p.status))
-    if (pedido.accion === 'adjudicar' && !decisionCalzaConElCruce(pedido.decision, conRetirado)) return no(409, MENSAJES_DECIDIR.retirosCambiaron)
+    // Walkover y retiro exigen a alguien fuera (`decisionCalzaConElCruce`): nunca se guarda un retiro que no pasó.
+    if (pedido.accion === 'adjudicar' && !decisionCalzaConElCruce(pedido.decision, { conRetirado })) return no(409, MENSAJES_DECIDIR.retirosCambiaron)
     rpc = { nombre: 'avanzar_llave', args: { p_match_id: cruce.id, p_ganador: pedido.ganador, p_decision: decision, p_resultado: null, p_por: porUserId } }
   }
   const { data, error } = await rpcDeLaLlave(() => svc.rpc(rpc.nombre, rpc.args))

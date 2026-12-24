@@ -8,7 +8,10 @@
 --   · 'comite' del organizador: fija ganador, decision 'comite', decidido_por, resultado NULL y pone al ganador en su
 --     lado del cruce siguiente; repetirlo no cambia nada; otro ganador -> P0003;
 --   · deshacer_decision_del_cruce deshace un 'comite' (y saca al ganador del cruce siguiente);
---   · 'comite' nunca es «adjudicación automática en contra» y adjudicar_con_la_tarjeta no la acepta (22023);
+--   · 'comite' nunca es «adjudicación automática en contra»;
+--   · adjudicar_con_la_tarjeta acepta 'comite' solo con la tarjeta del cruce cerrada y la misma huella (P0003 si sigue
+--     en curso, si es otra tarjeta o si cambió tras leerla), con quién decidió y sin texto de resultado; sigue
+--     rechazando walkover (22023);
 --   · 'retiro' automático (sin quién decidió) sigue igual: lo que da `adjudicar_por_retiro` no cambió.
 -- Todo corre en una transacción que termina en ROLLBACK.
 
@@ -31,12 +34,24 @@ INSERT INTO public.players (id, tournament_id, player_name, handicap_at_registra
   ('c9c00000-0000-4000-8000-000000000003', 'd9c00000-0000-4000-8000-000000000001', 'Jugador 3', 8, 'approved', 'a9c00000-0000-4000-8000-000000000013'),
   ('c9c00000-0000-4000-8000-000000000004', 'd9c00000-0000-4000-8000-000000000001', 'Jugador 4', 11, 'approved', 'a9c00000-0000-4000-8000-000000000014');
 
--- Semifinales 1-4 y 2-3, final por definir.
+-- La tarjeta de la semifinal 1-4 (en curso; se cierra en la prueba de adjudicar_con_la_tarjeta).
+INSERT INTO public.rondas_libres (id, codigo, course_name, fecha, formato_juego, holes, estado) VALUES
+  ('e9c10000-0000-4000-8000-000000000010', 'LCOM10', 'Cancha', current_date, 'match_play', 18, 'en_curso');
+INSERT INTO public.ronda_libre_jugadores (id, ronda_id, nombre, handicap, scores) VALUES
+  ('e9c20000-0000-4000-8000-000000000001', 'e9c10000-0000-4000-8000-000000000010', 'Jugador 1', 0, '{"1":4}'),
+  ('e9c20000-0000-4000-8000-000000000004', 'e9c10000-0000-4000-8000-000000000010', 'Jugador 4', 0, '{"1":5}');
+INSERT INTO public.tournament_groups (id, tournament_id, name, ronda_libre_id) VALUES
+  ('e9c30000-0000-4000-8000-000000000010', 'd9c00000-0000-4000-8000-000000000001', 'G1', 'e9c10000-0000-4000-8000-000000000010');
+INSERT INTO public.tournament_group_players (group_id, player_id, jugador_ronda_id) VALUES
+  ('e9c30000-0000-4000-8000-000000000010', 'c9c00000-0000-4000-8000-000000000001', 'e9c20000-0000-4000-8000-000000000001'),
+  ('e9c30000-0000-4000-8000-000000000010', 'c9c00000-0000-4000-8000-000000000004', 'e9c20000-0000-4000-8000-000000000004');
+
+-- Semifinales 1-4 (con su tarjeta) y 2-3, final por definir.
 INSERT INTO public.tournament_bracket_matches
-  (id, tournament_id, ronda, posicion, player_a_id, siembra_a, player_b_id, siembra_b, ganador_player_id, decision) VALUES
-  ('f9c00000-0000-4000-8000-000000000010', 'd9c00000-0000-4000-8000-000000000001', 1, 0, 'c9c00000-0000-4000-8000-000000000001', 1, 'c9c00000-0000-4000-8000-000000000004', 4, NULL, NULL),
-  ('f9c00000-0000-4000-8000-000000000011', 'd9c00000-0000-4000-8000-000000000001', 1, 1, 'c9c00000-0000-4000-8000-000000000002', 2, 'c9c00000-0000-4000-8000-000000000003', 3, NULL, NULL),
-  ('f9c00000-0000-4000-8000-000000000020', 'd9c00000-0000-4000-8000-000000000001', 2, 0, NULL, NULL, NULL, NULL, NULL, NULL);
+  (id, tournament_id, ronda, posicion, player_a_id, siembra_a, player_b_id, siembra_b, ganador_player_id, decision, group_id) VALUES
+  ('f9c00000-0000-4000-8000-000000000010', 'd9c00000-0000-4000-8000-000000000001', 1, 0, 'c9c00000-0000-4000-8000-000000000001', 1, 'c9c00000-0000-4000-8000-000000000004', 4, NULL, NULL, 'e9c30000-0000-4000-8000-000000000010'),
+  ('f9c00000-0000-4000-8000-000000000011', 'd9c00000-0000-4000-8000-000000000001', 1, 1, 'c9c00000-0000-4000-8000-000000000002', 2, 'c9c00000-0000-4000-8000-000000000003', 3, NULL, NULL, NULL),
+  ('f9c00000-0000-4000-8000-000000000020', 'd9c00000-0000-4000-8000-000000000001', 2, 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL);
 
 -- ── El CHECK ─────────────────────────────────────────────────────────────────────────────────────────────────
 DO $$ BEGIN
@@ -109,13 +124,6 @@ DO $$ BEGIN
   RAISE EXCEPTION 'FALLA: comite cambió el ganador';
 EXCEPTION WHEN SQLSTATE 'P0003' THEN RAISE NOTICE 'OK comite con otro ganador -> P0003';
 END $$;
-DO $$ BEGIN
-  PERFORM public.adjudicar_con_la_tarjeta('f9c00000-0000-4000-8000-000000000011', 'c9c00000-0000-4000-8000-000000000002', 'comite', NULL,
-                                          'f9c00000-0000-4000-8000-0000000000ff', 'huella', 'a9c00000-0000-4000-8000-000000000001');
-  RAISE EXCEPTION 'FALLA: adjudicar_con_la_tarjeta aceptó comite';
-EXCEPTION WHEN SQLSTATE '22023' THEN RAISE NOTICE 'OK adjudicar_con_la_tarjeta: comite -> 22023';
-END $$;
-
 -- ── Deshacer un 'comite' ─────────────────────────────────────────────────────────────────────────────────────
 DO $$
 DECLARE r jsonb; m public.tournament_bracket_matches%ROWTYPE; s public.tournament_bracket_matches%ROWTYPE;
@@ -142,6 +150,64 @@ BEGIN
   END IF;
   RAISE NOTICE 'OK retiro automático: igual que antes';
 END $$;
+
+-- ── 'comite' sobre la tarjeta cerrada (adjudicar_con_la_tarjeta) ────────────────────────────────────────────────
+-- La semifinal 1-4 quedó libre tras deshacer el 'comite' de arriba. Su tarjeta sigue en curso.
+DO $$
+DECLARE r jsonb; h text; m public.tournament_bracket_matches%ROWTYPE; s public.tournament_bracket_matches%ROWTYPE;
+BEGIN
+  h := public.huella_de_la_tarjeta('e9c10000-0000-4000-8000-000000000010');
+  BEGIN
+    PERFORM public.adjudicar_con_la_tarjeta('f9c00000-0000-4000-8000-000000000010', 'c9c00000-0000-4000-8000-000000000004', 'comite', NULL,
+                                            'e9c10000-0000-4000-8000-000000000010', h, 'a9c00000-0000-4000-8000-000000000001');
+    RAISE EXCEPTION 'FALLA: comite con la tarjeta en curso';
+  EXCEPTION WHEN SQLSTATE 'P0003' THEN RAISE NOTICE 'OK comite con la tarjeta en curso -> P0003';
+  END;
+  UPDATE public.rondas_libres SET estado = 'finalizada' WHERE id = 'e9c10000-0000-4000-8000-000000000010';
+  h := public.huella_de_la_tarjeta('e9c10000-0000-4000-8000-000000000010');
+  BEGIN
+    PERFORM public.adjudicar_con_la_tarjeta('f9c00000-0000-4000-8000-000000000010', 'c9c00000-0000-4000-8000-000000000004', 'comite', NULL,
+                                            'e9c10000-0000-4000-8000-0000000000ff', h, 'a9c00000-0000-4000-8000-000000000001');
+    RAISE EXCEPTION 'FALLA: comite con la tarjeta de otro cruce';
+  EXCEPTION WHEN SQLSTATE 'P0003' THEN RAISE NOTICE 'OK comite con otra tarjeta -> P0003';
+  END;
+  BEGIN
+    PERFORM public.adjudicar_con_la_tarjeta('f9c00000-0000-4000-8000-000000000010', 'c9c00000-0000-4000-8000-000000000004', 'comite', NULL,
+                                            'e9c10000-0000-4000-8000-000000000010', h, NULL);
+    RAISE EXCEPTION 'FALLA: comite sobre la tarjeta sin quién decide';
+  EXCEPTION WHEN SQLSTATE '22023' THEN RAISE NOTICE 'OK comite sobre la tarjeta sin quién decide -> 22023';
+  END;
+  BEGIN
+    PERFORM public.adjudicar_con_la_tarjeta('f9c00000-0000-4000-8000-000000000010', 'c9c00000-0000-4000-8000-000000000004', 'walkover', NULL,
+                                            'e9c10000-0000-4000-8000-000000000010', h, 'a9c00000-0000-4000-8000-000000000001');
+    RAISE EXCEPTION 'FALLA: adjudicar_con_la_tarjeta aceptó un walkover';
+  EXCEPTION WHEN SQLSTATE '22023' THEN RAISE NOTICE 'OK walkover sobre la tarjeta -> 22023';
+  END;
+  -- La reabrieron, siguieron y la volvieron a cerrar después de leer la huella: P0003 con DETAIL 'huella', sin tocar nada.
+  UPDATE public.ronda_libre_jugadores SET scores = '{"1":4,"2":4}' WHERE id = 'e9c20000-0000-4000-8000-000000000001';
+  BEGIN
+    PERFORM public.adjudicar_con_la_tarjeta('f9c00000-0000-4000-8000-000000000010', 'c9c00000-0000-4000-8000-000000000004', 'comite', NULL,
+                                            'e9c10000-0000-4000-8000-000000000010', h, 'a9c00000-0000-4000-8000-000000000001');
+    RAISE EXCEPTION 'FALLA: comite con la huella vieja';
+  EXCEPTION WHEN SQLSTATE 'P0003' THEN RAISE NOTICE 'OK comite con la huella vieja -> P0003';
+  END;
+  IF EXISTS (SELECT 1 FROM public.tournament_bracket_matches WHERE id = 'f9c00000-0000-4000-8000-000000000010' AND ganador_player_id IS NOT NULL) THEN
+    RAISE EXCEPTION 'FALLA: un comite rechazado dejó ganador';
+  END IF;
+  -- Con la huella vigente: el comité adjudica (sin texto de resultado aunque lo manden).
+  h := public.huella_de_la_tarjeta('e9c10000-0000-4000-8000-000000000010');
+  r := public.adjudicar_con_la_tarjeta('f9c00000-0000-4000-8000-000000000010', 'c9c00000-0000-4000-8000-000000000004', 'comite', '1 UP',
+                                       'e9c10000-0000-4000-8000-000000000010', h, 'a9c00000-0000-4000-8000-000000000001');
+  SELECT * INTO m FROM public.tournament_bracket_matches WHERE id = 'f9c00000-0000-4000-8000-000000000010';
+  SELECT * INTO s FROM public.tournament_bracket_matches WHERE id = 'f9c00000-0000-4000-8000-000000000020';
+  IF (r->>'cambio')::boolean IS NOT TRUE OR m.ganador_player_id <> 'c9c00000-0000-4000-8000-000000000004' OR m.decision <> 'comite'
+     OR m.decidido_por IS DISTINCT FROM 'a9c00000-0000-4000-8000-000000000001' OR m.resultado IS NOT NULL
+     OR s.player_a_id IS DISTINCT FROM 'c9c00000-0000-4000-8000-000000000004' THEN
+    RAISE EXCEPTION 'FALLA: comite sobre la tarjeta devolvió % o dejó %/%', r, m, s;
+  END IF;
+  RAISE NOTICE 'OK comite sobre la tarjeta cerrada: ganador, decisión, quién decidió, sin resultado y el ganador en la final';
+END $$;
+
 RESET ROLE;
 
 -- ── adjudicacion_automatica_en_contra (privada: ningún rol del cliente la ejecuta; se prueba como su dueño) ──────
