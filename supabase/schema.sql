@@ -1153,7 +1153,7 @@ BEGIN
   IF p_ronda_id IS NULL OR p_ganador IS NULL OR p_huella IS NULL OR p_por IS NULL THEN
     RAISE EXCEPTION 'adjudicar_con_la_tarjeta: falta la tarjeta, la huella, el ganador o quién decide' USING ERRCODE = '22023';
   END IF;
-  IF p_decision IS NULL OR p_decision NOT IN ('desempate', 'jugado') THEN
+  IF p_decision IS NULL OR p_decision NOT IN ('desempate', 'jugado', 'comite') THEN
     RAISE EXCEPTION 'adjudicar_con_la_tarjeta: decisión inválida (%)', COALESCE(p_decision, 'null') USING ERRCODE = '22023';
   END IF;
   SELECT tournament_id INTO v_t FROM public.tournament_bracket_matches WHERE id = p_match_id;
@@ -1472,11 +1472,15 @@ DECLARE
   v_lado_a boolean;
   v_cambio boolean := false;
 BEGIN
-  IF p_decision IS NULL OR p_decision NOT IN ('jugado', 'walkover', 'retiro', 'desempate') THEN
+  IF p_decision IS NULL OR p_decision NOT IN ('jugado', 'walkover', 'retiro', 'desempate', 'comite') THEN
     RAISE EXCEPTION 'avanzar_llave: decisión inválida (%)', COALESCE(p_decision, 'null') USING ERRCODE = '22023';
   END IF;
   IF p_ganador IS NULL THEN
     RAISE EXCEPTION 'avanzar_llave: falta el ganador' USING ERRCODE = '22023';
+  END IF;
+  -- 'comite' lo asigna solo el organizador (D1): sin quién decidió no es del comité.
+  IF p_decision = 'comite' AND p_por IS NULL THEN
+    RAISE EXCEPTION 'avanzar_llave: comite sin quién decidió' USING ERRCODE = '22023';
   END IF;
 
   -- Primero el candado del torneo (leído sin candado de fila), después los de fila: el orden del guard.
@@ -6964,7 +6968,7 @@ alter table public."torneos_dos_formatos" add constraint "torneos_dos_formatos_s
 alter table public."torneos_dos_formatos" add constraint "torneos_dos_formatos_slug_key" UNIQUE (slug);
 alter table public."tournament_bracket_matches" add constraint "tournament_bracket_matches_bye" CHECK (((decision IS DISTINCT FROM 'bye'::text) OR ((ronda = 1) AND ((player_a_id IS NULL) <> (player_b_id IS NULL)))));
 alter table public."tournament_bracket_matches" add constraint "tournament_bracket_matches_decidido_con_rival" CHECK (((decision IS NULL) OR (decision = 'bye'::text) OR ((player_a_id IS NOT NULL) AND (player_b_id IS NOT NULL))));
-alter table public."tournament_bracket_matches" add constraint "tournament_bracket_matches_decision_check" CHECK ((decision = ANY (ARRAY['jugado'::text, 'bye'::text, 'walkover'::text, 'retiro'::text, 'desempate'::text])));
+alter table public."tournament_bracket_matches" add constraint "tournament_bracket_matches_decision_check" CHECK ((decision = ANY (ARRAY['jugado'::text, 'bye'::text, 'walkover'::text, 'retiro'::text, 'desempate'::text, 'comite'::text])));
 alter table public."tournament_bracket_matches" add constraint "tournament_bracket_matches_ganador_juega" CHECK (((ganador_player_id IS NULL) OR (NOT (ganador_player_id IS DISTINCT FROM player_a_id)) OR (NOT (ganador_player_id IS DISTINCT FROM player_b_id))));
 alter table public."tournament_bracket_matches" add constraint "tournament_bracket_matches_ganador_y_decision" CHECK (((ganador_player_id IS NULL) = (decision IS NULL)));
 alter table public."tournament_bracket_matches" add constraint "tournament_bracket_matches_group_id_key" UNIQUE (group_id);
