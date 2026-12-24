@@ -69,8 +69,8 @@ export interface TorneoDeLaTarjetaEnElScorer extends TorneoDeLaTarjeta {
   hoyos?: number | null
   /**
    * La tarjeta es la de un cruce de una llave (`tarjetaEsCruceDeLlave`): sin terminar, el cierre no la rellena con par.
-   * Solo lo trae `fetchTorneoDeLaTarjetaDelScorer` (si no pudo leerlo, falla la carga); falta (= no es llave) en copias
-   * locales anteriores a este campo y en el servidor.
+   * Solo lo trae `fetchTorneoDeLaTarjetaDelScorer` (si no pudo leerlo, falla la carga). En una tarjeta de match play de
+   * torneo, que falte (copia local anterior a este campo) es «no se sabe» (`cruceDeLlavePorConfirmar`), nunca «no es».
    */
   esCruceDeLlave?: boolean
 }
@@ -234,6 +234,16 @@ export async function fetchTorneoDeLaTarjetaDelScorer(
   if (!torneo?.grupoId || !isMatchPlayFormat(torneo.formato)) return torneo
   const grupoId = torneo.grupoId
   return { ...torneo, esCruceDeLlave: await conPlazo(c => tarjetaEsCruceDeLlave(c, grupoId)) }
+}
+
+/**
+ * El scorer no sabe si la tarjeta es la de un cruce de llave: el torneo no se leyó (`undefined`) o es una tarjeta de
+ * match play de torneo sin `esCruceDeLlave` (copia local anterior al campo). Un cierre que dependa de eso (rellenar
+ * con par un match sin terminar) espera a releer; null (ronda libre suelta) sí se sabe.
+ */
+export function cruceDeLlavePorConfirmar(torneo: TorneoDeLaTarjetaEnElScorer | null | undefined): boolean {
+  if (torneo === undefined) return true
+  return torneo != null && !!torneo.grupoId && isMatchPlayFormat(torneo.formato) && typeof torneo.esCruceDeLlave !== 'boolean'
 }
 
 /**

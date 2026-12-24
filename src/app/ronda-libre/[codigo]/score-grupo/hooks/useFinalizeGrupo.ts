@@ -30,7 +30,7 @@ import { confirmarRondaBorrada } from '@/lib/data/ronda-libre-estado'
 import type { ResultadoEnvio } from './useGrupoScoreSave'
 import type { HandicapDeEquipo } from './useHandicapDeEquipo'
 import { compuertaDelAnotador, resolverEnvioDelCierre, subirDrivesAntesDeCerrar, type AnotadorDelCierre } from './cierre-compartido'
-import { isSharedBallFormat } from '@/golf/formats'
+import { isMatchPlayFormat, isSharedBallFormat } from '@/golf/formats'
 import { anotaSinSerJugador } from '@/golf/ronda-libre/anotador-de-equipo'
 import { esMiTarjeta } from '@/golf/ronda-libre/permisos'
 import { equipoQueJuega, vaSoloPorEstructura } from '@/golf/ronda-libre/equipos-de-club'
@@ -40,7 +40,7 @@ import type { CierreDelCruce } from '@/golf/ronda-libre/cierre-del-cruce'
 import { tarjetaVaAlHistorial } from '@/golf/formats/skins/clave'
 import { esJuegoConPlata } from '@/golf/formats/juegos-con-plata'
 import { resultadoAlCerrarLaTarjeta } from '@/lib/torneo/match-en-la-copa'
-import type { TorneoDeLaTarjetaEnElScorer } from '@/lib/data/tournaments/tarjetas-que-anoto'
+import { cruceDeLlavePorConfirmar, type TorneoDeLaTarjetaEnElScorer } from '@/lib/data/tournaments/tarjetas-que-anoto'
 import type { FueraPorJugador } from '@/golf/formats/skins/fuera-del-hoyo'
 import type { MatchResult } from '@/golf/formats/match-play'
 import type { EquipoDelScorer } from '@/lib/data/ronda-libre-scorer'
@@ -280,6 +280,13 @@ export function useFinalizeGrupo(input: {
     // individuales están vacías y NO se inventan con par (antes se guardaban 9-18
     // golpes falsos por jugador y el último hoyo del equipo quedaba sin score).
     const bolaCompartida = isSharedBallFormat(ronda.formato_juego)
+    // Match sin terminar y no se sabe si es un cruce de llave (torneo sin leer, copia local vieja): rellenarlo con par
+    // podría decidir un cruce. No se cierra; se relee y se reintenta (Fable v1 P1-1).
+    if (isMatchPlayFormat(ronda.formato_juego) && matchResult?.isFinished !== true && cruceDeLlavePorConfirmar(input.torneo)) {
+      avisarSinServidor()
+      void input.recargar?.()
+      return
+    }
     const cruce = input.cruce
       ?? (input.torneo?.esCruceDeLlave === true ? { sinTerminar: cruceDeLlaveSinTerminar(true, matchResult), hoyoConfirmado: undefined, reciben: [] } : null)
     const filledScores: typeof scores = { ...scores }
