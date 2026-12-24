@@ -15,7 +15,7 @@ import { useConfirmModal } from '@/hooks/useConfirmModal'
 import { captureError } from '@/lib/error-tracking'
 import { inscritoAprobado, inscritoRetirado, jugadorFueraDelTorneo, torneoSinEmpezar } from '@/golf/tournament-status'
 import { torneoAceptaScores } from '@/golf/tournament-live-status'
-import { decisionPorRetiro, motivoLlave, sembrarPorIndice, type DecisionDelComite } from '@/golf/torneo/llave'
+import { decisionDelComite, decisionPorRetiro, motivoLlave, sembrarPorIndice, type DecisionDelComite } from '@/golf/torneo/llave'
 import type { InscritoDeLaLlave, LlaveDelPanel } from '@/lib/data/tournaments/llave-del-panel'
 import type { FilaDeLaLlave } from '@/app/torneo/[slug]/en-vivo/formats/llave/llave-texto'
 
@@ -40,7 +40,7 @@ export function ganadorPorConfirmar(fila: Pick<FilaDeLaLlave, 'cruce'>): string 
  *    con el match ya empezado: lo que el toast del WD manda a decidir «en la pestaña Llave»).
  *  - Confirmar: la tarjeta cerró con ganador y la llave no avanzó sola (p. ej. se jugó sin la tabla de SI del match:
  *    la reconciliación lo deja al comité). Se confirma el ganador de la tarjeta (`accion: 'confirmar'`).
- *  - Deshacer: lo que decidió el comité o un retiro (walkover, retiro, desempate). Un 'jugado' se corrige reabriendo
+ *  - Deshacer: lo que decidió el comité o un retiro (walkover, retiro, desempate, comite). Un 'jugado' se corrige reabriendo
  *    su tarjeta y un bye es parte del cuadro. Un walkover o retiro con el perdedor todavía fuera y el ganador
  *    compitiendo no: la llave lo rehace sola (el servidor responde 409 «reincorpóralo primero»).
  */
@@ -53,21 +53,21 @@ export function accionDelCruce(fila: Pick<FilaDeLaLlave, 'cruce'>, fuera: Readon
     const perdedor = c.a?.id === c.ganador ? c.b?.id : c.a?.id
     return perdedor && fuera.has(perdedor) && !fuera.has(c.ganador) ? null : 'deshacer'
   }
-  return c.decision === 'desempate' ? 'deshacer' : null
+  return c.decision === 'desempate' || c.decision === 'comite' ? 'deshacer' : null
 }
 
 /**
- * Con qué decisión adjudica el comité el cruce. AS al último hoyo con la tarjeta cerrada (lo que da la tarjeta,
- * `alCerrar` 'empate') → 'desempate' (D1); es el único caso que el servidor acepta como desempate. Con un jugador fuera
- * y el match sin empezar → 'walkover'. Lo demás (match empezado o sin terminar) → 'retiro': la adjudicación manda
- * sobre los golpes.
+ * Con qué decisión adjudica el comité el cruce (`decisionDelComite`, la regla única): AS al último hoyo con la tarjeta
+ * cerrada (lo que da la tarjeta, `alCerrar` 'empate') → 'desempate' (D1). Con un jugador fuera: 'walkover' con el
+ * match sin empezar, 'retiro' si ya se jugó. Sin nadie fuera (el match no terminó) → 'comite': nadie se retiró.
  */
 export function decisionParaElCruce(fila: Pick<FilaDeLaLlave, 'cruce'>, fuera: ReadonlySet<string>): DecisionDelComite {
   const c = fila.cruce
-  if (c.estado === 'sin_terminar' && c.match?.alCerrar?.estado === 'empate') return 'desempate'
-  const conRetirado = (c.a && fuera.has(c.a.id)) || (c.b && fuera.has(c.b.id))
-  if (conRetirado && (c.estado === 'sin_empezar' || (c.match?.jugados ?? 0) === 0)) return 'walkover'
-  return 'retiro'
+  return decisionDelComite({
+    empateAlUltimoHoyo: c.estado === 'sin_terminar' && c.match?.alCerrar?.estado === 'empate',
+    conRetirado: !!((c.a && fuera.has(c.a.id)) || (c.b && fuera.has(c.b.id))),
+    sinJuego: c.estado === 'sin_empezar' || (c.match?.jugados ?? 0) === 0,
+  })
 }
 
 /** Un inscrito con su lugar en la siembra (1 = el mejor). */

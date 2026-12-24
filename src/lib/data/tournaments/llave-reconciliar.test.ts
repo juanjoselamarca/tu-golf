@@ -351,6 +351,42 @@ describe('reconciliarLaLlave', () => {
     })
   })
 
+  describe('auditar un comite: la tarjeta del match sin terminar se volvió a cerrar', () => {
+    // En la tarjeta, 'b' es P.uno (el ganador que eligió el comité) y 'a' es P.cuatro.
+    beforeEach(() => {
+      const [s0, s1, final] = cuadroDeCuatro()
+      lecturasDeCruces = [[{ ...s0, ganador: P.uno, decision: 'comite' }, s1, { ...final, a: P.uno, siembraA: 1 }]]
+    })
+
+    it('ahora da a otro ganador → aviso al comité, sin deshacer ni avanzar', async () => {
+      const { captureError } = await import('@/lib/error-tracking')
+      vi.mocked(captureError).mockClear()
+      cerrar('T0', ganado('a'))
+      const res = await reconciliarLaLlave(svc, 't1', { auditar: new Set(['r0']) })
+      expect(rpc).not.toHaveBeenCalled()
+      expect(res).toMatchObject({ ok: true, avanzados: 0, paraElComite: 1 })
+      expect(captureError).toHaveBeenCalledWith(expect.any(Error), expect.objectContaining({ context: 'llave.reconciliar.comite-contra-la-tarjeta', level: 'warning' }))
+    })
+
+    it('da al mismo ganador, AS o sigue sin terminar → no toca nada ni avisa', async () => {
+      const AS = { isFinished: true, winner: null, holesPlayed: 18, state: 0, display: 'AS' } as Partial<MatchResult>
+      const sinTerminar = { isFinished: false, winner: null, holesPlayed: 16, state: 1, display: '1 UP' } as Partial<MatchResult>
+      for (const match of [ganado('b'), AS, sinTerminar]) {
+        cerrar('T0', match)
+        const res = await reconciliarLaLlave(svc, 't1', { auditar: new Set(['r0']) })
+        expect(res).toMatchObject({ ok: true, avanzados: 0, paraElComite: 0 })
+      }
+      expect(rpc).not.toHaveBeenCalled()
+    })
+
+    it('sin auditar esa tarjeta (otra reconciliación) → ni la lee', async () => {
+      cerrar('T0', ganado('a'))
+      const res = await reconciliarLaLlave(svc, 't1')
+      expect(res).toMatchObject({ ok: true, paraElComite: 0 })
+      expect(rpc).not.toHaveBeenCalled()
+    })
+  })
+
   describe('tarjeta cerrada sin la fila de uno de los dos (armado cortado y después jugado)', () => {
     const sinEnlace = () => {
       tablas.tournament_groups = [
@@ -626,6 +662,18 @@ describe('avanzarLlaveTrasCerrarTarjetas', () => {
     cerrar('T0', ganado('a'))
     await avanzarLlaveTrasCerrarTarjeta(svc, { rondaId: 'r0', formato: 'match_play', estado: 'finalizada' })
     expect(llamadas('deshacer_decision_del_cruce')).toEqual([{ p_match_id: 'm0' }])
+  })
+
+  it('el cruce lo decidió el comité y la tarjeta se volvió a cerrar con otro ganador → audita y avisa, sin deshacer', async () => {
+    const [s0, s1, final] = cuadroDeCuatro()
+    lecturasDeCruces = [[{ ...s0, ganador: P.uno, decision: 'comite' }, s1, { ...final, a: P.uno, siembraA: 1 }]]
+    tablas.tournament_groups = [grupo('single_elimination', { ganador_player_id: P.uno, decision: 'comite' })]
+    const { captureError } = await import('@/lib/error-tracking')
+    vi.mocked(captureError).mockClear()
+    cerrar('T0', ganado('a'))
+    await avanzarLlaveTrasCerrarTarjeta(svc, { rondaId: 'r0', formato: 'match_play', estado: 'finalizada' })
+    expect(llamadas('deshacer_decision_del_cruce')).toEqual([])
+    expect(captureError).toHaveBeenCalledWith(expect.any(Error), expect.objectContaining({ context: 'llave.reconciliar.comite-contra-la-tarjeta' }))
   })
 
   it('el cruce ya avanzó como jugado (la tarjeta se reabrió y se volvió a cerrar) → reconcilia auditando esa tarjeta', async () => {

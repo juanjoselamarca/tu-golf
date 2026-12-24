@@ -83,6 +83,14 @@ describe('reopenTarjetaAction', () => {
     expect(r.body.error).toBe('El match siguiente ya empezó: esta tarjeta ya no se puede reabrir.')
   })
 
+  it('409 «Deshaz la decisión del comité primero.» si el comité decidió ese cruce de la llave', async () => {
+    vi.mocked(reabrirTarjetaDelGrupo).mockResolvedValue('decidido_por_el_comite')
+    const r = await llamar()
+    expect(r.status).toBe(409)
+    expect(r.body.error).toBe('Deshaz la decisión del comité primero.')
+    expect(r.body.code).toBeUndefined()
+  })
+
   it('409 «Reabre el torneo primero» si el torneo se cerró mientras se reabría (la tarjeta volvió a finalizada)', async () => {
     vi.mocked(reabrirTarjetaDelGrupo).mockResolvedValue('torneo_cerrado')
     const r = await llamar()

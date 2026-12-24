@@ -6,7 +6,7 @@
 // y el estado. Las vistas de la llave leen ESTO, no `rounds`, para «sin empezar» o «faltan por terminar» (decisión del
 // 4b: quien pasa con bye tiene una tarjeta individual vacía que no es un match pendiente).
 //
-//  - Decididos (bye, jugado, walkover, retiro, desempate): ganador, decisión y el texto guardado al decidir
+//  - Decididos (bye, jugado, walkover, retiro, desempate, comite): ganador, decisión y el texto guardado al decidir
 //    (`resultado`, «4&3» en un 'jugado'; null en el resto). No se lee su tarjeta ni se recalcula.
 //  - Por jugarse con su tarjeta: el match con `leerMatchDelGrupo` (la cadena de la copa), en el orden de la tarjeta.
 //  - La estructura (nombres de ronda, campeón) sale de `src/golf/torneo/llave.ts`: `llaveDesdeFilas` valida el cuadro

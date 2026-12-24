@@ -21,11 +21,17 @@ vi.mock('./llave-reconciliar', async (original) => ({
 }))
 const mockSiguienteEnJuego = vi.fn(async (..._a: unknown[]) => false)
 const mockDeshacerAlReabrir = vi.fn()
-vi.mock('./llave-decidir', () => ({
+vi.mock('./llave-decidir', async () => {
+  const { decisionTrabaReabrirLaTarjeta } = await import('@/golf/torneo/llave')
+  return {
   CRUCE_DEL_GRUPO_EMBED: 'tournament_bracket_matches(id, ganador_player_id, decision)',
+  // La regla real (`@/golf/torneo/llave`), no un doble: es lo que se prueba aquí.
+  decisionDelComiteTrabaReabrir: (c: { ganador_player_id: string | null; decision: string | null } | null) =>
+    !!c?.ganador_player_id && decisionTrabaReabrirLaTarjeta(c.decision),
   deshacerLaDecisionAlReabrir: (...a: unknown[]) => mockDeshacerAlReabrir(...a),
   siguienteEnJuegoAntesDeReabrir: (...a: unknown[]) => mockSiguienteEnJuego(...a),
-}))
+  }
+})
 vi.mock('./recalculate-indices', () => ({ recalculateIndicesWorkflow: vi.fn(), recalculateIndices: vi.fn(async () => undefined) }))
 
 const mockFrom = vi.fn()
@@ -400,6 +406,36 @@ describe('reabrirTarjetaDelGrupo', () => {
       tablasEnCola({ tournament_groups: [conCruce()] })
       await expect(reabrirTarjetaDelGrupo(mockSupabase, 't1', 'g1')).resolves.toBe('siguiente_jugado')
       expect(mockFrom).not.toHaveBeenCalledWith('rondas_libres')
+      expect(mockDeshacerAlReabrir).not.toHaveBeenCalled()
+    })
+
+    it('el comité decidió el cruce → decidido_por_el_comite SIN tocar la tarjeta ni mirar el siguiente', async () => {
+      tablasEnCola({ tournament_groups: [conCruce({ id: 'm0', ganador_player_id: 'p1', decision: 'comite' })] })
+      await expect(reabrirTarjetaDelGrupo(mockSupabase, 't1', 'g1')).resolves.toBe('decidido_por_el_comite')
+      expect(mockFrom).not.toHaveBeenCalledWith('rondas_libres')
+      expect(mockSiguienteEnJuego).not.toHaveBeenCalled()
+      expect(mockDeshacerAlReabrir).not.toHaveBeenCalled()
+    })
+
+    it('un cruce con decisión \'comite\' ya deshecha (sin ganador) se reabre como cualquiera', async () => {
+      tablasEnCola({
+        tournament_groups: [conCruce({ id: 'm0', ganador_player_id: null, decision: null }), conCruce({ id: 'm0', ganador_player_id: null, decision: null })],
+        rondas_libres: [makeBuilder({ data: [{ id: 'r1' }], error: null })],
+        tournaments: [makeBuilder({ data: { status: 'in_progress' }, error: null })],
+      })
+      await expect(reabrirTarjetaDelGrupo(mockSupabase, 't1', 'g1')).resolves.toBe('reabierta')
+    })
+
+    it('el comité decidió entre el pre-chequeo y la reapertura → la tarjeta vuelve a finalizada, nada se deshace', async () => {
+      const vuelta = makeBuilder({ error: null })
+      tablasEnCola({
+        tournament_groups: [conCruce({ id: 'm0', ganador_player_id: null, decision: null }), conCruce([{ id: 'm0', ganador_player_id: 'p2', decision: 'comite' }])],
+        rondas_libres: [makeBuilder({ data: [{ id: 'r1' }], error: null }), vuelta],
+        tournaments: [makeBuilder({ data: { status: 'in_progress' }, error: null })],
+      })
+      await expect(reabrirTarjetaDelGrupo(mockSupabase, 't1', 'g1')).resolves.toBe('decidido_por_el_comite')
+      expect(vuelta.update).toHaveBeenCalledWith({ estado: 'finalizada' })
+      expect(vuelta.eq).toHaveBeenCalledWith('estado', 'en_curso')
       expect(mockDeshacerAlReabrir).not.toHaveBeenCalled()
     })
 
