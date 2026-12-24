@@ -208,6 +208,17 @@ describe('decidirCruce: comité (el match no terminó, nadie se retiró)', () =>
     expect(rpcLlave).toHaveBeenCalledTimes(1)
   })
 
+  it('la lectura de los jugadores trae menos de dos filas → lanza: nunca deja pasar comite a ciegas', async () => {
+    for (const n of [0, 1]) {
+      filasDeJugadores = n
+      await expect(decidirCruce(svc, torneo, adjudicar('comite'), 'org')).rejects.toThrow('dos jugadores')
+    }
+    estadoDelPerdedor = 'withdrawn'
+    filasDeJugadores = 1
+    await expect(decidirCruce(svc, torneo, adjudicar('walkover'), 'org')).rejects.toThrow('dos jugadores')
+    expect(rpcLlave).not.toHaveBeenCalled()
+  })
+
   it('walkover o retiro sin nadie fuera → 409 sin RPC: nunca se guarda un retiro que no pasó', async () => {
     for (const d of ['walkover', 'retiro'] as const) {
       expect(await decidirCruce(svc, torneo, adjudicar(d), 'org')).toEqual({ ok: false, status: 409, error: MENSAJES_DECIDIR.retirosCambiaron })

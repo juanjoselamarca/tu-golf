@@ -132,12 +132,13 @@ async function adjudicar(
   }
 
   // Walkover, retiro y 'comite' dicen algo de los retiros del cruce: se leen aquí (el panel pudo quedar viejo: alguien
-  // reincorporado o retirado entretanto).
+  // reincorporado o retirado entretanto). Sin las dos filas no se sabe: nunca se deja pasar una decisión a ciegas.
   let conRetirado = false
   if (pedido.accion === 'adjudicar' && pedido.decision !== 'desempate') {
     const { data: jugadores, error: jErr } = await svc.from('players').select('id, status').in('id', [cruce.a, cruce.b])
     if (jErr) throw new Error(jErr.message ?? 'no se pudo leer a los jugadores del match')
     const filas = (jugadores ?? []) as Array<{ id: string; status: string | null }>
+    if (new Set(filas.map((p) => p.id)).size !== 2) throw new Error('no se leyó a los dos jugadores del match')
     conRetirado = filas.some((p) => jugadorFueraDelTorneo(p.status))
     // Con alguien fuera, 'comite' no calza mire lo que mire la tarjeta: se avisa eso primero.
     if (pedido.decision === 'comite' && conRetirado) return no(409, MENSAJES_DECIDIR.retirosCambiaron)
