@@ -82,8 +82,8 @@ describe('useScoreSave — tarjeta de torneo con un anotador', () => {
     await act(async () => { r = await result.current.saveImmediately('p1', { 1: 4 }) })
     expect(r).toBe('sin_permiso')
     expect(mockRpc).toHaveBeenCalledTimes(1)
-    expect(vi.mocked(addToast).mock.calls.map(([t]) => [t.title, t.message])).toEqual([
-      ['Esta tarjeta la anota otro teléfono', 'Dile tus últimos golpes a quien anota.'],
+    expect(vi.mocked(addToast).mock.calls.map(([t]) => [t.title, t.message, t.duration])).toEqual([
+      ['Esta tarjeta la anota otro teléfono', 'Revisa tu tarjeta y dile a quien anota lo que falte.', 12000],
     ])
     expect(onTarjetaTomada).toHaveBeenCalledTimes(1)
     expect(result.current.sesionCerrada).toBeNull()

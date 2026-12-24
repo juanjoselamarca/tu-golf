@@ -109,7 +109,7 @@ export const AVISO_GOLPES_LLEGARON_TARDE = {
  */
 export const AVISO_TARJETA_TOMADA = {
   title: LA_ANOTA_OTRO_TELEFONO,
-  message: 'Dile tus últimos golpes a quien anota.',
+  message: 'Revisa tu tarjeta y dile a quien anota lo que falte.',
 } as const
 
 /**

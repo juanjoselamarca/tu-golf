@@ -287,7 +287,8 @@ export function useScoreSave(opts: UseScoreSaveOptions): UseScoreSaveResult {
       // Un guardado anterior en vuelo durante Finalizar no sale: lo resuelve el de Finalizar, que llega después.
       if (!paraFinalizar && finalizandoRef.current) return 'sin_permiso'
       tarjetaTomadaRef.current = true
-      addToast({ ...AVISO_TARJETA_TOMADA, type: 'info', duration: 8000 })
+      // 12 s: el jugador sale de /score y es lo único que le dice qué hacer con lo que no subió.
+      addToast({ ...AVISO_TARJETA_TOMADA, type: 'info', duration: 12000 })
       onTarjetaTomada?.()
       return 'sin_permiso'
     }
