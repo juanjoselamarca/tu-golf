@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { useScoreSave } from '@/app/ronda-libre/[codigo]/score/hooks/useScoreSave'
 import { addToast } from '@/hooks/useToast'
 import { TARJETA_DE_OTRO_ANOTADOR_DETAIL } from '@/lib/data/ronda-libre-cierre'
+import { contarHoyosPendientes } from '@/lib/ronda/respaldo-local'
 
 /**
  * El scorer individual (`/score`) ante una tarjeta de torneo con un anotador (migración 20261201100000). La página no
@@ -93,6 +94,29 @@ describe('useScoreSave — tarjeta de torneo con un anotador', () => {
     expect(mockRpc).toHaveBeenCalledTimes(1)
     expect(addToast).toHaveBeenCalledTimes(1)
     expect(onTarjetaTomada).toHaveBeenCalledTimes(1)
+  })
+
+  // Siguiente en el 7 manda T1; con mala señal la respuesta tarda y el jugador toca «+» en el 8 (T2, respaldo más
+  // nuevo). Al llegar el rechazo de T1, si sólo se marcaba la tarjeta enviada, T2 quedaba pendiente: banner
+  // «Sincronizando N hoyos…» pegado en toda la app y /score ya no abre la ronda para limpiarlo.
+  it('tarjeta tomada con un golpe más esperando: el respaldo más nuevo también sale de pendientes', async () => {
+    let responder: (v: unknown) => void = () => {}
+    mockRpc.mockImplementation(() => new Promise(res => { responder = res }))
+    const { result, scoreSync } = montar({ onTarjetaTomada: vi.fn() })
+    scoreSync.guardarLocal.mockImplementation((scores: Record<number, number>) => {
+      localStorage.setItem('golfers_score_ABC123_p1', JSON.stringify({ codigoRonda: 'ABC123', jugadorId: 'p1', scores, timestamp: Date.now(), sincronizado: false }))
+    })
+    const T1 = { 1: 4, 2: 5, 3: 4, 4: 3, 5: 4, 6: 5, 7: 4 }
+    scoreSync.guardarLocal(T1)
+    let enVuelo: Promise<unknown> = Promise.resolve()
+    act(() => { enVuelo = result.current.saveImmediately('p1', T1) })
+    await act(async () => { await result.current.saveScores('p1', { ...T1, 8: 5 }) })
+    expect(contarHoyosPendientes()).toBe(8)
+    await act(async () => { responder(AJENA); await enVuelo })
+    expect(JSON.parse(localStorage.getItem('golfers_score_ABC123_p1') ?? '{}').rechazadaEn).toBeTypeOf('number')
+    expect(contarHoyosPendientes()).toBe(0)
+    await act(async () => { vi.advanceTimersByTime(600) })
+    expect(mockRpc).toHaveBeenCalledTimes(1)
   })
 
   it('P0003 sin DETAIL (cuenta equivocada, ronda libre) sigue siendo «No puedes anotar esta tarjeta» y no sale', async () => {

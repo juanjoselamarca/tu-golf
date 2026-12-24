@@ -280,7 +280,9 @@ export function useScoreSave(opts: UseScoreSaveOptions): UseScoreSaveResult {
       if (debounceRef.current) { clearTimeout(debounceRef.current); debounceRef.current = null }
       pendingSaveRef.current = null
       setHasUnsaved(false)
-      marcarRespaldoRechazado(codigo, jugadorId, holeScores)
+      // Sin `holeScores`: el golpe que esperaba ya escribió un respaldo más nuevo que esta tarjeta y tampoco va a
+      // subir; si sólo se marcara la enviada, ése quedaría pendiente y el banner, pegado.
+      marcarRespaldoRechazado(codigo, jugadorId)
       if (tarjetaTomadaRef.current) return 'sin_permiso'
       // Un guardado anterior en vuelo durante Finalizar no sale: lo resuelve el de Finalizar, que llega después.
       if (!paraFinalizar && finalizandoRef.current) return 'sin_permiso'
