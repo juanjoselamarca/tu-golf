@@ -10,6 +10,7 @@ import { isUuid } from '@/lib/uuid'
 import { CODIGO_TARJETA_EN_CURSO, CODIGO_TARJETA_NO_ENCONTRADA } from '@/lib/api/codigos-game'
 import { captureGameError, type Svc } from './game-errors'
 import type { TournamentAccess } from '@/lib/data/tournaments/access'
+import { MENSAJE_REABRIR_CON_DECISION_DEL_COMITE } from '@/lib/data/tournaments/llave-decidir'
 
 // ═══════════════════════════════════════════════════════════
 // ABRIR INSCRIPCIONES (draft → open) / VOLVER A BORRADOR (open → draft)
@@ -155,6 +156,9 @@ export async function reopenTarjetaAction(
   }
   if (resultado === 'siguiente_jugado') {
     return NextResponse.json({ error: 'El match siguiente ya empezó: esta tarjeta ya no se puede reabrir.' }, { status: 409 })
+  }
+  if (resultado === 'decidido_por_el_comite') {
+    return NextResponse.json({ error: MENSAJE_REABRIR_CON_DECISION_DEL_COMITE }, { status: 409 })
   }
   if (resultado === 'ya_en_curso') {
     return NextResponse.json({ error: 'La tarjeta ya está abierta.', code: CODIGO_TARJETA_EN_CURSO }, { status: 409 })

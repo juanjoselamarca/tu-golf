@@ -44,11 +44,20 @@ export const DECISIONES_DEL_COMITE = DECISIONES_DEL_CRUCE.filter(esDelComite) as
  * Las decisiones atadas a la tarjeta del cruce: 'jugado' (lo dio el motor) y 'desempate' (D1: el comité decide un AS
  * que el motor leyó de la tarjeta). Corregir esa tarjeta puede cambiarlas: reabrirla las deshace y la auditoría las
  * rehace con lo que da ahora. Walkover y retiro no: la adjudicación manda sobre los golpes. 'comite' tampoco: su hecho
- * es que la tarjeta cerró sin terminar y el organizador eligió quién pasa; reabrirla no lo deshace, pero si vuelve a
- * cerrar con otro ganador, la auditoría avisa al comité (`decisionSobreLaTarjeta`).
+ * es que la tarjeta cerró sin terminar y el organizador eligió quién pasa; mientras siga en pie, la tarjeta no se
+ * reabre (`decisionTrabaReabrirLaTarjeta`).
  */
 export function decisionAtadaALaTarjeta(decision: string | null | undefined): boolean {
   return decision === 'jugado' || decision === 'desempate'
+}
+
+/**
+ * Las decisiones que traban «Reabrir tarjeta» mientras sigan en pie: 'comite' (el organizador eligió quién pasa porque
+ * la tarjeta cerró sin terminar). Reabrirla y seguir jugando dejaría a la llave contradiciendo a la tarjeta: primero
+ * se deshace la decisión. Si la reabren por fuera (el admin), la auditoría avisa al equipo técnico (Sentry).
+ */
+export function decisionTrabaReabrirLaTarjeta(decision: string | null | undefined): boolean {
+  return decision === 'comite'
 }
 
 /**

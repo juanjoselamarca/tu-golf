@@ -18,7 +18,7 @@ import { captureError } from '@/lib/error-tracking'
 import { esRondaCerrada } from '@/golf/ronda-libre/estado-ronda'
 import { FINALIZADO_STATUSES, torneoAceptaScores } from '@/golf/tournament-live-status'
 import { inscritoAprobado, jugadorFueraDelTorneo } from '@/golf/tournament-status'
-import { adjudicacionAutomaticaEnContra, decisionAtadaALaTarjeta, decisionCalzaConElCruce, decisionPorRetiro, decisionSobreLaTarjeta, type AdjudicacionDelCruce, type DecisionDelComite } from '@/golf/torneo/llave'
+import { adjudicacionAutomaticaEnContra, decisionAtadaALaTarjeta, decisionCalzaConElCruce, decisionPorRetiro, decisionSobreLaTarjeta, decisionTrabaReabrirLaTarjeta, type AdjudicacionDelCruce, type DecisionDelComite } from '@/golf/torneo/llave'
 import { juegaConLlave } from '@/lib/draft/modos-de-match-play'
 import { leerCrucesDeLaLlave, MENSAJE_TORNEO_SIN_LLAVE, type CruceGuardado } from './llave'
 import { reconciliarLaLlave, resultadoDeLaTarjeta, rpcDeLaLlave } from './llave-reconciliar'
@@ -45,6 +45,7 @@ export const MENSAJES_DECIDIR = {
   sinEmpate: 'El match no terminó empatado al último hoyo: no hay desempate que decidir.',
   retirosCambiaron: 'Cambió quién está retirado en este match. Recarga e intenta de nuevo.',
   tarjetaConResultado: 'La tarjeta ya da un resultado. Recarga.',
+  tarjetaSinJuego: 'La tarjeta no tiene juego: revísala antes de decidir.',
   sinGanadorEnLaTarjeta: 'La tarjeta no da un ganador: el match terminó empatado o sin terminar.',
   otroGanadorEnLaTarjeta: 'La tarjeta da otro ganador. Revísala antes de confirmar.',
   deshacerJugado: 'Este resultado salió de la tarjeta: se corrige reabriendo su tarjeta.',
@@ -160,7 +161,8 @@ async function adjudicar(
       if (resultado.ganador !== pedido.ganador) return no(409, MENSAJES_DECIDIR.otroGanadorEnLaTarjeta)
     } else if (!decisionCalzaConElCruce(pedido.decision, { conRetirado, tarjeta: resultado })) {
       if (pedido.decision === 'desempate') return no(409, MENSAJES_DECIDIR.sinEmpate)
-      return no(409, MENSAJES_DECIDIR.tarjetaConResultado)
+      // Cerrada sin un match que leer (sin golpes, o el motor no la pudo leer): no hay resultado que decir.
+      return no(409, resultado ? MENSAJES_DECIDIR.tarjetaConResultado : MENSAJES_DECIDIR.tarjetaSinJuego)
     }
     rpc = {
       nombre: 'adjudicar_con_la_tarjeta',
@@ -193,6 +195,18 @@ export const CRUCE_DEL_GRUPO_EMBED = 'tournament_bracket_matches(id, ganador_pla
  * el resultado corregido. Quien llama ya reabrió la tarjeta (así ninguna reconciliación la ve cerrada sin ganador y la
  * vuelve a avanzar con el resultado viejo) y la vuelve a cerrar si esto responde 'siguiente-jugado'. Lanza si la base falla.
  */
+/** Lo que ve el organizador al reabrir la tarjeta de un cruce que el comité decidió (`decisionDelComiteTrabaReabrir`). */
+export const MENSAJE_REABRIR_CON_DECISION_DEL_COMITE = 'Deshaz la decisión del comité primero.'
+
+/**
+ * Antes de reabrir la tarjeta de un cruce: ¿lo decidió el comité y esa decisión sigue en pie
+ * (`decisionTrabaReabrirLaTarjeta`)? Entonces la tarjeta no se reabre: primero se deshace la decisión. Se mira antes de
+ * reabrir y otra vez con el cruce releído después (una decisión que entró en el medio).
+ */
+export function decisionDelComiteTrabaReabrir(cruce: CruceDelGrupo | null): boolean {
+  return !!cruce?.ganador_player_id && decisionTrabaReabrirLaTarjeta(cruce.decision)
+}
+
 /**
  * Antes de reabrir la tarjeta de un cruce ya decidido por ella: ¿el match siguiente ya está decidido o tiene una
  * tarjeta jugada (`cruce_siguiente_en_juego`)? Entonces la tarjeta no se toca: la corrección la decide el comité. Es el

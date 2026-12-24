@@ -23,7 +23,7 @@ vi.mock('./llave-reconciliar', () => ({
   rpcDeLaLlave: (llamar: () => unknown) => llamar(),
 }))
 
-import { decidirCruce, deshacerAdjudicacionesPorRetiro, siguienteEnJuegoAntesDeReabrir, deshacerLaDecisionAlReabrir, MENSAJES_DECIDIR } from './llave-decidir'
+import { decidirCruce, decisionDelComiteTrabaReabrir, deshacerAdjudicacionesPorRetiro, siguienteEnJuegoAntesDeReabrir, deshacerLaDecisionAlReabrir, MENSAJES_DECIDIR } from './llave-decidir'
 import { captureError } from '@/lib/error-tracking'
 import { resultadoDeLaTarjeta } from './llave-reconciliar'
 import { leerCrucesDeLaLlave } from './llave'
@@ -178,9 +178,10 @@ describe('decidirCruce: comité (el match no terminó, nadie se retiró)', () =>
     expect(rpcLlave).not.toHaveBeenCalled()
   })
 
-  it('el motor no da nada de la tarjeta cerrada (null) → 409 sin RPC', async () => {
+  it('el motor no da nada de la tarjeta cerrada (null) → 409 «sin juego», nunca «ya da un resultado»; sin RPC', async () => {
     resultado = null
-    expect(await decidirCruce(svc, torneo, adjudicar('comite'), 'org')).toEqual({ ok: false, status: 409, error: MENSAJES_DECIDIR.tarjetaConResultado })
+    expect(await decidirCruce(svc, torneo, adjudicar('comite'), 'org')).toEqual({ ok: false, status: 409, error: MENSAJES_DECIDIR.tarjetaSinJuego })
+    expect(MENSAJES_DECIDIR.tarjetaSinJuego).toBe('La tarjeta no tiene juego: revísala antes de decidir.')
     expect(rpcLlave).not.toHaveBeenCalled()
   })
 
@@ -511,6 +512,17 @@ describe('deshacerAdjudicacionesPorRetiro (deshacer «Se retiró»)', () => {
 
   it('la pareja: cada uno por separado', async () => {
     expect(await deshacerAdjudicacionesPorRetiro(svc, 't1', [A, B])).toEqual({ deshechas: 1, alComite: 0 })
+  })
+})
+
+describe('decisionDelComiteTrabaReabrir (pre-chequeo de «Reabrir tarjeta»)', () => {
+  it('solo un cruce con ganador decidido por el comité traba la reapertura', () => {
+    expect(decisionDelComiteTrabaReabrir({ id: 'm0', ganador_player_id: A, decision: 'comite' })).toBe(true)
+    for (const decision of ['jugado', 'desempate', 'walkover', 'retiro', 'bye', null]) {
+      expect(decisionDelComiteTrabaReabrir({ id: 'm0', ganador_player_id: A, decision })).toBe(false)
+    }
+    expect(decisionDelComiteTrabaReabrir({ id: 'm0', ganador_player_id: null, decision: 'comite' })).toBe(false)
+    expect(decisionDelComiteTrabaReabrir(null)).toBe(false)
   })
 })
 

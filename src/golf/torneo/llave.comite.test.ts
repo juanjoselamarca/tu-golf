@@ -2,7 +2,7 @@
 // (`decisionCalzaConElCruce`): nunca se guarda un retiro que no pasó, ni 'comite' cuando alguien sí se retiró o la
 // tarjeta no cerró sin terminar.
 import { describe, expect, it } from 'vitest'
-import { DECISIONES_DEL_COMITE, DECISIONES_DEL_CRUCE, decisionAtadaALaTarjeta, decisionCalzaConElCruce, decisionDelComite, decisionSobreLaTarjeta, decisionPorRetiro, adjudicacionAutomaticaEnContra } from './llave'
+import { DECISIONES_DEL_COMITE, DECISIONES_DEL_CRUCE, decisionAtadaALaTarjeta, decisionCalzaConElCruce, decisionDelComite, decisionSobreLaTarjeta, decisionPorRetiro, decisionTrabaReabrirLaTarjeta, adjudicacionAutomaticaEnContra } from './llave'
 
 describe('decisionDelComite', () => {
   it('AS al último hoyo → desempate, con o sin retirado', () => {
@@ -62,6 +62,13 @@ describe('decisionSobreLaTarjeta', () => {
     for (const d of ['jugado', 'desempate', 'comite']) expect(decisionSobreLaTarjeta(d)).toBe(true)
     for (const d of ['bye', 'walkover', 'retiro', null, undefined]) expect(decisionSobreLaTarjeta(d)).toBe(false)
     expect(decisionAtadaALaTarjeta('comite')).toBe(false)
+  })
+})
+
+describe('decisionTrabaReabrirLaTarjeta', () => {
+  it('solo comite traba «Reabrir tarjeta»: las atadas se deshacen y walkover/retiro no miran la tarjeta', () => {
+    expect(decisionTrabaReabrirLaTarjeta('comite')).toBe(true)
+    for (const d of ['jugado', 'desempate', 'bye', 'walkover', 'retiro', null, undefined]) expect(decisionTrabaReabrirLaTarjeta(d)).toBe(false)
   })
 })
 

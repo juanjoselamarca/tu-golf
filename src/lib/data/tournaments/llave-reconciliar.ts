@@ -102,7 +102,9 @@ export const ENLACE_INCOMPLETO_VENCIDO_MS = 2 * 60 * 1000
  * `auditar`: tarjetas recién cerradas de cruces que YA tienen ganador 'jugado', 'desempate' o 'comite' (la reabrieron por fuera
  * de «Reabrir tarjeta», p. ej. el admin, y la corrigieron). Si el motor da otro resultado (un desempate: si ya no da
  * AS), la decisión se deshace y se rehace; si el cruce siguiente ya se jugó, no se reescribe nada: aviso al comité.
- * Un 'comite' también se audita, pero nunca se deshace: si la tarjeta da ahora otro ganador, aviso al comité.
+ * Un 'comite' también se audita, pero nunca se deshace. «Reabrir tarjeta» no la reabre mientras esa decisión siga en
+ * pie (`decisionTrabaReabrirLaTarjeta`); esto es el respaldo para una reapertura por fuera: si la tarjeta da ahora
+ * otro ganador, aviso al equipo técnico (Sentry) y cuenta en `paraElComite`.
  */
 export async function reconciliarLaLlave(
   svc: SupabaseClient,
@@ -145,8 +147,9 @@ export async function reconciliarLaLlave(
         const deLaTarjeta = tarjeta.playerDeFila.size === 2 ? tarjeta : await completarElEnlace(svc, c.groupId as string, tarjeta, fallo, alComite, donde)
         if (!deLaTarjeta) continue
         const { resultado, texto } = await resultadoDeLaTarjeta(svc, c, deLaTarjeta)
-        // 'comite' no se deshace: su hecho es que la tarjeta cerró sin terminar y el organizador eligió quién pasa. Si
-        // la reabrieron, siguieron y ahora da a otro ganador, la llave contradice a la tarjeta: lo ve el comité.
+        // 'comite' no se deshace: su hecho es que la tarjeta cerró sin terminar y el organizador eligió quién pasa.
+        // «Reabrir tarjeta» no la reabre con esa decisión en pie; esto es el respaldo para una reapertura por fuera (el
+        // admin): si ahora da otro ganador, la llave contradice a la tarjeta y queda en Sentry para el equipo técnico.
         if (c.decision === 'comite') {
           if (resultado?.estado === 'ganado' && resultado.ganador !== c.ganador) {
             alComite('comite-contra-la-tarjeta', 'la tarjeta de un cruce decidido por el comité volvió a cerrar con otro ganador', { ...donde, cruce: c.id })

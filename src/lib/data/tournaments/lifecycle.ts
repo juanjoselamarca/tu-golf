@@ -6,7 +6,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { after } from 'next/server'
 import { avanzarLlaveTrasCerrarTarjetas } from './llave-reconciliar'
-import { CRUCE_DEL_GRUPO_EMBED, deshacerLaDecisionAlReabrir, siguienteEnJuegoAntesDeReabrir, type CruceDelGrupo } from './llave-decidir'
+import { CRUCE_DEL_GRUPO_EMBED, decisionDelComiteTrabaReabrir, deshacerLaDecisionAlReabrir, siguienteEnJuegoAntesDeReabrir, type CruceDelGrupo } from './llave-decidir'
 import { esBaseSinLlave } from './llave-reconciliar'
 import { start } from 'workflow/api'
 import { captureError } from '@/lib/error-tracking'
@@ -208,9 +208,10 @@ async function reabrirRondasLibres(supabase: SupabaseClient, rondaIds: readonly 
  * reintento tras «Sin señal», no se escribió nada); `sin_tarjeta` (el grupo no es de ese torneo, o no tiene tarjeta);
  * `torneo_cerrado` (el torneo dejó de estar en juego mientras se reabría: la tarjeta volvió a quedar finalizada);
  * `siguiente_jugado` (llave de match play: el resultado de esta tarjeta ya llevó al ganador a un match que se empezó a
- * jugar; la tarjeta volvió a quedar finalizada y la corrección la decide el comité).
+ * jugar; la tarjeta volvió a quedar finalizada y la corrección la decide el comité); `decidido_por_el_comite` (el
+ * comité eligió quién pasa en ese cruce: la tarjeta no se reabre mientras esa decisión siga en pie).
  */
-export type ResultadoReabrirTarjeta = 'reabierta' | 'ya_en_curso' | 'sin_tarjeta' | 'torneo_cerrado' | 'siguiente_jugado'
+export type ResultadoReabrirTarjeta = 'reabierta' | 'ya_en_curso' | 'sin_tarjeta' | 'torneo_cerrado' | 'siguiente_jugado' | 'decidido_por_el_comite'
 
 /** El grupo con su cruce de la llave en la misma consulta; base sin la llave (relación o tabla ausente) → sin cruce. */
 async function leerGrupoParaReabrir(supabase: SupabaseClient, tournamentId: string, grupoId: string) {
@@ -246,7 +247,8 @@ export async function reabrirTarjetaDelGrupo(
   const fila = grupo as unknown as GrupoParaReabrir
   const rondaId = fila?.ronda_libre_id ?? null
   if (!rondaId) return 'sin_tarjeta'
-  // Llave: si el resultado de esta tarjeta ya llevó a un match que se decidió o se empezó a jugar, ni se reabre.
+  // Llave: un cruce que decidió el comité, o cuyo resultado ya llevó a un match decidido o empezado, ni se reabre.
+  if (decisionDelComiteTrabaReabrir(cruceDelGrupo(fila))) return 'decidido_por_el_comite'
   if (await siguienteEnJuegoAntesDeReabrir(supabase, cruceDelGrupo(fila))) return 'siguiente_jugado'
   const volverACerrar = async () => {
     const { error: vErr } = await supabase
@@ -275,7 +277,7 @@ export async function reabrirTarjetaDelGrupo(
     // Llave de match play: el resultado que esta tarjeta decidió se deshace (si el siguiente no se jugó todavía). El
     // cruce se relee DESPUÉS de reabrir: lo leído antes pudo cambiar (una reconciliación que avanzó en el medio). Solo
     // si el grupo tiene cruce: un torneo sin llave no hace ni una consulta más.
-    let decision: Awaited<ReturnType<typeof deshacerLaDecisionAlReabrir>>
+    let decision: Awaited<ReturnType<typeof deshacerLaDecisionAlReabrir>> | 'del-comite'
     try {
       let cruce = cruceDelGrupo(fila)
       if (cruce) {
@@ -283,10 +285,15 @@ export async function reabrirTarjetaDelGrupo(
         if (lErr) throw new Error(lErr.message)
         cruce = cruceDelGrupo(releido as unknown as GrupoParaReabrir)
       }
-      decision = await deshacerLaDecisionAlReabrir(supabase, cruce)
+      // El comité decidió el cruce entre el pre-chequeo y la reapertura: la tarjeta vuelve a cerrar.
+      decision = decisionDelComiteTrabaReabrir(cruce) ? 'del-comite' : await deshacerLaDecisionAlReabrir(supabase, cruce)
     } catch (e) {
       await volverACerrar()
       throw e
+    }
+    if (decision === 'del-comite') {
+      await volverACerrar()
+      return 'decidido_por_el_comite'
     }
     if (decision === 'siguiente-jugado') {
       await volverACerrar()
