@@ -2,6 +2,8 @@
 
 import { useEffect, useState, useCallback } from 'react'
 import Image from 'next/image'
+import { FONT_SIZE } from '@/lib/font-size'
+import { TaigerWordmark } from '@/components/coach/TaigerWordmark'
 
 const SLIDES = [
   { src: '/images/taiger/taiger-domingo.png', pos: '50% 10%', label: 'Coach' },
@@ -95,7 +97,7 @@ export function TaigerHero({ subtitle }: { subtitle?: string }) {
           <div style={{
             position: 'absolute', bottom: 0, left: 0, right: 0,
             height: '65%',
-            background: 'linear-gradient(to top, var(--bg) 0%, rgba(7,13,24,0.8) 35%, transparent 100%)',
+            background: 'linear-gradient(to top, var(--bg) 0%, color-mix(in srgb, var(--bg) 80%, transparent) 35%, transparent 100%)',
             pointerEvents: 'none',
             zIndex: 1,
           }} />
@@ -107,16 +109,15 @@ export function TaigerHero({ subtitle }: { subtitle?: string }) {
           zIndex: 2,
         }}>
           <h2 style={{
-            fontFamily: 'var(--font-playfair)',
-            fontSize: 28, fontWeight: 700, letterSpacing: '1px',
+            fontSize: FONT_SIZE.h1,
             color: 'var(--text)', margin: 0,
             animation: mounted ? 'textUp 0.6s ease-out 0.4s both' : 'none',
           }}>
-            tAIger+
+            <TaigerWordmark />
           </h2>
           {subtitle && (
             <p style={{
-              color: 'var(--text-2)', fontSize: 13, margin: '6px 0 0',
+              color: 'var(--text-2)', fontSize: FONT_SIZE.caption, margin: '6px 0 0',
               animation: mounted ? 'textUp 0.6s ease-out 0.6s both' : 'none',
             }}>
               {subtitle}
