@@ -154,6 +154,6 @@ describe('la hoja dice lo que hace el cierre (Fable v2 P2-3, P2-4)', () => {
     expect(c.quedoEnElHoyo).toBe(14)
     const base = { esTimba: false, esSkins: false, hoyosSinJugarTimba: [], hoyosNadieJugoTimba: [], parEnPantallaTimba: null, hoyosPorMarcar: 0 }
     const hoja = hojaFinalizarGrupo({ ...base, resultadoMatch: resultadoDelMatchDecidido(matchQueMuestraLaHoja(c, calcularMatch(scores)), jugadores), cruceSinTerminar: c.sinTerminar, quedoEnElHoyo: c.quedoEnElHoyo })
-    expect(hoja).toEqual({ titulo: '¿Cerrar el match sin terminar?', detalle: 'Quedó en el hoyo 14. Lo decide el comité. Si se retoma, no lo cierres.', textoConfirmar: 'Cerrar sin terminar' })
+    expect(hoja).toEqual({ titulo: '¿Cerrar el match sin terminar?', detalle: 'Quedó en el hoyo 14. Lo decide el comité. Si se retoma, no lo cierres.', textoConfirmar: 'Cerrar sin terminar', textoCancelar: 'Volver al match', conCuidado: true })
   })
 })

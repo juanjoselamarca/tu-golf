@@ -265,6 +265,17 @@ export function avisoEquipoIncompletoAlTerminar(nombreEquipo: string, hoyo: numb
  * Cruce de una llave con el match sin terminar (copy decidido 24-dic): al cerrar no se marca nada como par y el comité
  * decide el cruce. Regla 5.7a: con lluvia u oscuridad el match no se cierra, se retoma; por eso la advertencia.
  */
+/**
+ * El botón Finalizar de las barras de los scorers (individual y grupo): su texto y su nombre accesible. En match play dice
+ * «match», como su hoja (Fable v2 P2-6); con tres botones en 390 px solo «Finalizar» (con «ronda ✓» se salía del borde).
+ */
+export function botonFinalizarDeLaBarra(o: { cierreMatch: boolean; tresBotones: boolean; esMatch?: boolean }): { texto: string; nombre: string } {
+  const nombre = o.cierreMatch || o.esMatch ? 'Finalizar match' : 'Finalizar ronda'
+  if (o.cierreMatch) return { texto: 'Finalizar match', nombre }
+  if (o.tresBotones) return { texto: 'Finalizar', nombre }
+  return { texto: o.esMatch ? 'Finalizar match' : 'Finalizar ronda ✓', nombre }
+}
+
 /** Cierre frenado (tarjeta de torneo, o un hoyo saltado de un cruce de llave): el hoyo al que lleva el scorer. */
 export function avisoFaltaElHoyo(hoyo: number): string {
   return `Falta anotar el hoyo ${hoyo}`
@@ -282,6 +293,8 @@ export const AVISO_CRUCE_LO_CIERRA_EL_ORGANIZADOR = {
 
 export const TITULO_CRUCE_SIN_TERMINAR = '¿Cerrar el match sin terminar?'
 export const TEXTO_CERRAR_SIN_TERMINAR = 'Cerrar sin terminar'
+/** El botón principal de esa hoja (cerrar es irreversible y raro: lo seguro va arriba, Fable v2 P2-6). */
+export const TEXTO_VOLVER_AL_MATCH = 'Volver al match'
 export function detalleCruceSinTerminar(quedoEnElHoyo: number | null | undefined): string {
   const resto = 'Lo decide el comité. Si se retoma, no lo cierres.'
   return quedoEnElHoyo == null ? resto : `Quedó en el hoyo ${quedoEnElHoyo}. ${resto}`
@@ -291,11 +304,14 @@ export function detalleCruceSinTerminar(quedoEnElHoyo: number | null | undefined
 function hojaCruceSinTerminar(quedoEnElHoyo: number | null | undefined, finalizarCual?: string | null): HojaDeFinalizar {
   const cual = finalizarCual?.replace(/^Finalizar\s+/, '').trim()
   const titulo = cual && cual.toLowerCase() !== 'match' ? `¿Cerrar ${cual} sin terminar?` : TITULO_CRUCE_SIN_TERMINAR
-  return { titulo, detalle: detalleCruceSinTerminar(quedoEnElHoyo), textoConfirmar: TEXTO_CERRAR_SIN_TERMINAR }
+  return { titulo, detalle: detalleCruceSinTerminar(quedoEnElHoyo), textoConfirmar: TEXTO_CERRAR_SIN_TERMINAR, textoCancelar: TEXTO_VOLVER_AL_MATCH, conCuidado: true }
 }
 
-/** Lo que recibe `ConfirmarFinalizarHoja`. `textoConfirmar` solo cuando el botón no dice «Finalizar». */
-export interface HojaDeFinalizar { titulo: string; detalle: string | undefined; textoConfirmar?: string }
+/**
+ * Lo que recibe `ConfirmarFinalizarHoja`. `textoConfirmar` solo cuando el botón no dice «Finalizar»; `conCuidado` cuando
+ * confirmar es irreversible y raro (volver queda como principal).
+ */
+export interface HojaDeFinalizar { titulo: string; detalle: string | undefined; textoConfirmar?: string; textoCancelar?: string; conCuidado?: boolean }
 
 /**
  * Hoja de Finalizar del scorer individual: cuántos hoyos se marcan como par (`textoConfirmarFinalizar`) y, debajo, el

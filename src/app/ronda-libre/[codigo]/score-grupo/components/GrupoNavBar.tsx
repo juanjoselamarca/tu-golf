@@ -3,6 +3,7 @@
 import type { ScorerTheme } from '@/components/ronda/scorer-theme'
 import { DENSIDAD_SCORER } from '@/components/ronda/scorer-densidad'
 import { useTapGuard } from '@/hooks/useTapGuard'
+import { botonFinalizarDeLaBarra } from '@/components/ronda/finalizar-copy'
 
 export interface GrupoNavBarProps {
   currentHoleIdx: number
@@ -38,6 +39,8 @@ export interface GrupoNavBarProps {
   matchDecidido?: boolean
   /** Con el match decidido: ¿el hoyo siguiente se jugó? (`hoyoFueraDelMatch`). Sin match, no se mira. */
   siguienteSeJuega?: boolean
+  /** Match play: el botón dice «Finalizar match», como su hoja (`botonFinalizarDeLaBarra`). */
+  esMatch?: boolean
   theme: ScorerTheme
 }
 
@@ -47,7 +50,7 @@ export const ETIQUETA_HOYO_ANTERIOR = 'Hoyo anterior'
 /** Barra inferior del scorer de grupo: Anterior / Siguiente / Finalizar (o «Terminar mi equipo», un celular por equipo). */
 export function GrupoNavBar({
   currentHoleIdx, hoyoAnterior, isLastHole, canFinalize, finalizing, congelada, actualizando = false,
-  onPrev, onNext, onFinalize, terminaEquipo = false, matchDecidido = false, siguienteSeJuega = true, theme,
+  onPrev, onNext, onFinalize, terminaEquipo = false, matchDecidido = false, siguienteSeJuega = true, esMatch = false, theme,
 }: GrupoNavBarProps) {
   // One guard for the three buttons: the second tap of a double tap lands on the next hole (it would confirm it with
   // par and skip it) or on the button that appears under the finger (Anterior on hole 2, Finalizar on the last).
@@ -68,6 +71,7 @@ export function GrupoNavBar({
   // sola igual a la de salir de arriba) y Finalizar sin «ronda ✓» a la vista (el nombre accesible sigue completo).
   // Ningún botón parte su texto.
   const tresBotones = currentHoleIdx > 0 && conSiguiente && canFinalize
+  const finalizar = botonFinalizarDeLaBarra({ cierreMatch, tresBotones, esMatch })
   return (
     <div style={{
       flexShrink: 0, background: theme.navBg,
@@ -115,7 +119,7 @@ export function GrupoNavBar({
           // Not awaited: a slow close must not leave Anterior dead.
           onClick={() => { void tapGuard(() => { onFinalize() }) }}
           disabled={finalizarInactivo}
-          aria-label={finalizing ? undefined : terminaEquipo ? 'Terminar mi equipo' : cierreMatch ? 'Finalizar match' : 'Finalizar ronda'}
+          aria-label={finalizing ? undefined : terminaEquipo ? 'Terminar mi equipo' : finalizar.nombre}
           style={{
             flex: finalizarPrincipal ? 2 : 1, padding: finalizarPrincipal ? '14px' : '12px',
             background: finalizing ? '#9ca3af' : finalizarPrincipal ? theme.gold : 'transparent',
@@ -134,7 +138,7 @@ export function GrupoNavBar({
             ? 'Actualizando…'
             : terminaEquipo
               ? (finalizing ? 'Terminando…' : tresBotones ? 'Terminar' : 'Terminar mi equipo')
-              : finalizing ? 'Finalizando…' : cierreMatch ? 'Finalizar match' : tresBotones ? 'Finalizar' : 'Finalizar ronda ✓'}
+              : finalizing ? 'Finalizando…' : finalizar.texto}
         </button>
       )}
     </div>

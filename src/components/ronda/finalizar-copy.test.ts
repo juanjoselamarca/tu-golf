@@ -123,12 +123,12 @@ describe('cruce de una llave sin terminar: la hoja no dice «se marcan como par�
   it('grupo: «¿Cerrar el match sin terminar?», en qué hoyo quedó y que se retoma (copy decidido 24-dic)', () => {
     const detalle = 'Quedó en el hoyo 12. Lo decide el comité. Si se retoma, no lo cierres.'
     expect(hojaFinalizarGrupo({ ...base, cruceSinTerminar: true, quedoEnElHoyo: 12 }))
-      .toEqual({ titulo: '¿Cerrar el match sin terminar?', detalle, textoConfirmar: 'Cerrar sin terminar' })
+      .toEqual({ titulo: '¿Cerrar el match sin terminar?', detalle, textoConfirmar: 'Cerrar sin terminar', textoCancelar: 'Volver al match', conCuidado: true })
     expect(TITULO_CRUCE_SIN_TERMINAR).toBe('¿Cerrar el match sin terminar?')
     expect(TEXTO_CERRAR_SIN_TERMINAR).toBe('Cerrar sin terminar')
     // Varias tarjetas en pantalla (la salida): nombra cuál.
     expect(hojaFinalizarGrupo({ ...base, cruceSinTerminar: true, quedoEnElHoyo: 12, finalizarCual: 'Finalizar Cuartos 1' }))
-      .toEqual({ titulo: '¿Cerrar Cuartos 1 sin terminar?', detalle, textoConfirmar: TEXTO_CERRAR_SIN_TERMINAR })
+      .toMatchObject({ titulo: '¿Cerrar Cuartos 1 sin terminar?', detalle, textoConfirmar: TEXTO_CERRAR_SIN_TERMINAR, conCuidado: true })
     expect(hojaFinalizarGrupo({ ...base, cruceSinTerminar: true, quedoEnElHoyo: 12, finalizarCual: 'Finalizar match' }).titulo).toBe(TITULO_CRUCE_SIN_TERMINAR)
     // Sin ningún hoyo al día, no inventa un número.
     expect(hojaFinalizarGrupo({ ...base, cruceSinTerminar: true, quedoEnElHoyo: null }).detalle).toBe('Lo decide el comité. Si se retoma, no lo cierres.')

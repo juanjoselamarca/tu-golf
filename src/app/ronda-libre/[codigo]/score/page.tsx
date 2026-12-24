@@ -511,6 +511,7 @@ function ScorePageContent() {
         onNext={goToNextHole}
         onFinalize={finalizeRound}
         matchDecidido={resultadoMatch != null}
+        esMatch={isMatchPlay}
         siguienteSeJuega={ordenHoyos[currentHoleIdx + 1] != null && !hoyoFueraDelMatch(matchResult, ordenHoyos[currentHoleIdx + 1])}
         theme={theme}
       />

@@ -128,3 +128,29 @@ describe('ScorerNavBar — Siguiente double tap', () => {
     expect(onFinalize).toHaveBeenCalledTimes(1)
   })
 })
+
+// Fable v2 P2-6 (captura v2-individual-pantalla): con tres botones «Finalizar ronda ✓» se salía del borde, y en un match
+// decía «ronda» donde su hoja dice «match».
+describe('ScorerNavBar — el botón Finalizar cabe y dice lo mismo que su hoja', () => {
+  const pintar = (o: { idx: number; isLastHole: boolean; esMatch?: boolean }) => render(
+    <ScorerNavBar
+      currentHoleIdx={o.idx} isLastHole={o.isLastHole} canFinalize finalizando={false} descartando={false} esMatch={o.esMatch}
+      onPrev={() => {}} onNext={() => {}} onFinalize={() => {}} theme={SCORER_THEME}
+    />,
+  )
+  it('con tres botones: «Finalizar» corto, sin partir ni salirse; el nombre accesible completo', () => {
+    pintar({ idx: 11, isLastHole: false, esMatch: true })
+    const b = screen.getByRole('button', { name: 'Finalizar match' })
+    expect(b.textContent).toBe('Finalizar')
+    expect(b.style.whiteSpace).toBe('nowrap')
+    expect(b.style.minWidth).toBe('0px')
+    expect(b.style.overflow).toBe('hidden')
+  })
+  it('último hoyo: «Finalizar match» en match play, «Finalizar ronda ✓» en el resto', () => {
+    pintar({ idx: 17, isLastHole: true, esMatch: true })
+    expect(screen.getByRole('button', { name: 'Finalizar match' }).textContent).toBe('Finalizar match')
+    cleanup()
+    pintar({ idx: 17, isLastHole: true })
+    expect(screen.getByRole('button', { name: 'Finalizar ronda' }).textContent).toBe('Finalizar ronda ✓')
+  })
+})
