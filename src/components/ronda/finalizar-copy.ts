@@ -261,6 +261,18 @@ export function avisoEquipoIncompletoAlTerminar(nombreEquipo: string, hoyo: numb
   return `${nombreEquipo} no tiene golpes en el hoyo ${hoyo}. Anótalo y vuelve a tocar Terminar mi equipo.`
 }
 
+/** Cruce de una llave con el match sin terminar: al cerrar no se marca nada como par y el comité decide el cruce. */
+export const DETALLE_CRUCE_SIN_TERMINAR = 'El match no terminó: lo decide el comité.'
+
+/**
+ * Hoja de Finalizar del scorer individual: cuántos hoyos se marcan como par (`textoConfirmarFinalizar`) y, debajo, el
+ * resultado del match decidido; un cruce de llave sin terminar dice que lo decide el comité (no se marca nada).
+ */
+export function hojaFinalizarIndividual(input: { hoyosPorMarcar: number; resultadoMatch: string | null; cruceSinTerminar: boolean }): { titulo: string; detalle: string | undefined } {
+  if (input.cruceSinTerminar) return { titulo: textoConfirmarFinalizar(0, true), detalle: DETALLE_CRUCE_SIN_TERMINAR }
+  return { titulo: textoConfirmarFinalizar(input.hoyosPorMarcar, input.resultadoMatch != null), detalle: input.resultadoMatch ?? undefined }
+}
+
 /**
  * Hoja de Finalizar del scorer de grupo: Timba y Skins dicen qué hoyos quedan sin jugar; el resto, cuántos hoyos se
  * marcan como par (o, con el match play decidido, «¿Finalizar el match?» y el resultado debajo: es el último punto
@@ -280,10 +292,15 @@ export function hojaFinalizarGrupo(input: {
    * match 3»). La hoja pregunta por ESA tarjeta y los hoyos que se marcan como par bajan al detalle.
    */
   finalizarCual?: string | null
+  /** Cruce de una llave sin terminar (`cruceDeLlaveSinTerminar`): no se marca nada como par; lo decide el comité. */
+  cruceSinTerminar?: boolean
 }): { titulo: string; detalle: string | undefined } {
   const { esTimba, esSkins, hoyosSinJugarTimba, hoyosNadieJugoTimba, parEnPantallaTimba, hoyosPorMarcar, resultadoMatch } = input
   if (esTimba) return hojaFinalizarTimba({ hoyosSinJugar: hoyosSinJugarTimba, hoyosQueNadieJugo: hoyosNadieJugoTimba, parEnPantalla: parEnPantallaTimba })
   if (esSkins) return hojaFinalizarSkins({ hoyosSinAnotar: hoyosSinJugarTimba, parEnPantalla: parEnPantallaTimba })
+  if (input.cruceSinTerminar) {
+    return { titulo: input.finalizarCual ? `¿${input.finalizarCual}?` : textoConfirmarFinalizar(0, true), detalle: DETALLE_CRUCE_SIN_TERMINAR }
+  }
   if (input.finalizarCual) {
     const marca = hoyosPorMarcar > 0
       ? `Se marcará${hoyosPorMarcar > 1 ? 'n' : ''} ${hoyosPorMarcar} hoyo${hoyosPorMarcar > 1 ? 's' : ''} como par.`

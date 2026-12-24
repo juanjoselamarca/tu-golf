@@ -18,6 +18,10 @@ import { ganoElHoyoPorConcesion } from './hoyo-dado'
  *   que sigue jugando ya lo anotó (`hoyoEnPantallaQueSeRellenaEnLaTimba`); si nadie lo tocó, no se jugó.
  * - Skins: los hoyos con X («Fuera del hoyo»). La X es un valor anotado, no un hueco: un par ahí inventaría golpes.
  * - match play: el hoyo que el rival le dio (`ganoElHoyoPorConcesion`): completo sin golpes.
+ * - cruce de una llave (`esCruceDeLlave`) con el match sin terminar: NINGUNO. Un par inventado puede darle un ganador
+ *   a un match abandonado (con golpes de ventaja, los hoyos rellenados los gana el que recibe) y la reconciliación lo
+ *   avanzaría solo; sin terminar, lo decide el comité (decisión 'comite'). Incluye el hoyo en pantalla: la hoja de
+ *   Finalizar lo dice (`hojaFinalizarGrupo`) y el anotador anota lo que falta si el match sí se terminó.
  */
 export function hoyosQueNoSeRellenan(input: {
   matchResult: MatchResult | null
@@ -38,8 +42,14 @@ export function hoyosQueNoSeRellenan(input: {
    * (lo que avisa la hoja): si el cierre viera solo la X propia, la hoja callaría y el cierre dejaría el hoyo vacío.
    */
   fuera?: FueraDelGrupo
+  /**
+   * La tarjeta es la de un cruce de una llave de match play (`tarjetaEsCruceDeLlave`). Explícito y no deducido del
+   * formato: la misma tarjeta de match play fuera de una llave sigue rellenando como siempre.
+   */
+  esCruceDeLlave?: boolean
 }): number[] {
   const { matchResult, jugadores, jugadorId, retiros, ordenHoyos, esTimba, hoyoEnPantalla, scores, fuera } = input
+  if (cruceDeLlaveSinTerminar(input.esCruceDeLlave, matchResult)) return [...ordenHoyos]
   // Hoyos de ESTE jugador que no esperan golpes: desde su retiro (Timba), los que marcó con X (skins) y los que ganó
   // porque el rival se los dio (match play, Regla 3.2c: sin score).
   const propios = [
@@ -54,6 +64,15 @@ export function hoyosQueNoSeRellenan(input: {
   const match = hoyosSinTerminarDeJugador(matchResult, jugadores, jugadorId)
   if (propios.length === 0) return match
   return ordenHoyos.filter(h => match.includes(h) || propios.includes(h))
+}
+
+/**
+ * ¿Es la tarjeta de un cruce de llave cuyo match no terminó? Sin `matchResult` (el motor no pudo armar el match) cuenta
+ * como sin terminar: nada asegura un ganador. Fuente única de «no se rellena» (`hoyosQueNoSeRellenan`) y del aviso de la
+ * hoja de Finalizar («lo decide el comité»).
+ */
+export function cruceDeLlaveSinTerminar(esCruceDeLlave: boolean | null | undefined, matchResult: Pick<MatchResult, 'isFinished'> | null): boolean {
+  return esCruceDeLlave === true && matchResult?.isFinished !== true
 }
 
 /**

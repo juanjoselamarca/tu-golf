@@ -187,7 +187,7 @@ export function useMotorDeTarjeta(codigo: string, opciones: OpcionesDelMotor = {
   })
   const {
     totalHoles, par, holeData, modoJuego, formatoJuego, modoLabel, showNetStableford,
-    siAllocByHole, getDotHcp, holesWithScores, maxThru, canFinalize, hoyosPorMarcar, hoyosSinAnotar, hoyosSinJugarTimba, hoyosNadieJugoTimba, parEnPantallaTimba, getPlayerTotal, maxStrokesOnHole, strokesEnHoyo, bestBall,
+    siAllocByHole, getDotHcp, holesWithScores, maxThru, canFinalize, hoyosPorMarcar, hoyosSinAnotar, cruceSinTerminar, hoyosSinJugarTimba, hoyosNadieJugoTimba, parEnPantallaTimba, getPlayerTotal, maxStrokesOnHole, strokesEnHoyo, bestBall,
     hoyoCompleto, hoyoConGolpe, muestraGolpesPorHoyo, totalesDeEquipo,
   } = board
 
@@ -251,7 +251,7 @@ export function useMotorDeTarjeta(codigo: string, opciones: OpcionesDelMotor = {
     anotar, anotarEquipo, totalesDeEquipo, foursomeInvertido, toggleFoursomeInvertido, drivesDe, freno, paso, handicap,
     getPlayerTotal, holesWithScores, getDotHcp, isMatchPlay, matchResult, strokesEnHoyo, siAllocByHole, showNetStableford,
     hoyoDadoDe, hoyosSinAnotar, hoyosSinJugarTimba, hoyosNadieJugoTimba, parEnPantallaTimba,
-    hoyosPorMarcar, canFinalize, siguienteConDrive, cerrarSiNoFrena, confirmarHoyoEnPantalla,
+    hoyosPorMarcar, cruceSinTerminar, canFinalize, siguienteConDrive, cerrarSiNoFrena, confirmarHoyoEnPantalla,
     terminar, finalizeRound, confirmFinalize, setConfirmFinalize, confirmarTerminar, setConfirmarTerminar,
     descarteCerrado, showDiscardConfirm, setShowDiscardConfirm, discarding, discardRound,
   }

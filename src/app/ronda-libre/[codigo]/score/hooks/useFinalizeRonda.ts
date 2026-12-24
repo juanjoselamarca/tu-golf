@@ -41,6 +41,7 @@ import { esMiTarjeta } from '@/golf/ronda-libre/permisos'
 import { hoyosDeLaRonda } from '@/golf/core/hoyos-jugados'
 import { armarTarjetaHistorica, completarHoyosSinMarcarConPar, hoyosSinMarcar } from '@/golf/ronda-libre/tarjeta-historica'
 import { hoyosSinTerminarDeJugador, matchDeLaRonda } from '@/golf/ronda-libre/match-de-la-ronda'
+import { cruceDeLlaveSinTerminar } from '@/golf/ronda-libre/hoyos-sin-rellenar'
 import { saveScores as lsSave, limpiarCopiaLocalDeRonda } from '@/lib/ronda/score-storage'
 import { captureError } from '@/lib/error-tracking'
 import { descartarRondaLibre, esCierreQueNoCerroLaTarjeta, esRechazoDeTarjetaAjena, esRechazoDelCierre, RONDA_ERRCODE } from '@/lib/data/ronda-libre-cierre'
@@ -74,6 +75,11 @@ interface UseFinalizeRondaOptions {
    * play no se finaliza (el match y los hoyos a rellenar dependen del handicap).
    */
   netoNoDisponible?: boolean
+  /**
+   * ¿La tarjeta es la de un cruce de llave? Se lee al tocar (la carga la resuelve después que este hook). Un cruce sin
+   * terminar no se rellena con par: queda sin terminar y lo decide el comité (`cruceDeLlaveSinTerminar`).
+   */
+  esCruceDeLlave?: () => boolean
   /** Cuenta de quien anota, ya resuelta al cargar: preguntarla acá iría a la red justo al cerrar. */
   authUserId: string | null
   /** Guardado inmediato y esperado (sin debounce): la tarjeta tiene que estar en la base antes de cerrar. */
@@ -255,7 +261,9 @@ export function useFinalizeRonda(opts: UseFinalizeRondaOptions): UseFinalizeRond
     }
     const match = matchCon(scoresPorJugador)
     const sinTerminar = (jugadorId: string, m = match) => hoyosSinTerminarDeJugador(m, ronda.ronda_libre_jugadores, jugadorId)
-    const { scores: playerScores, rellenados } = completarHoyosSinMarcarConPar(currentScores, hoyos, parMap, sinTerminar(activeJugadorId))
+    // Cruce de llave sin terminar: ningún hoyo (la hoja ya lo dijo: «lo decide el comité»).
+    const noRellenar = cruceDeLlaveSinTerminar(opts.esCruceDeLlave?.(), match) ? hoyos : sinTerminar(activeJugadorId)
+    const { scores: playerScores, rellenados } = completarHoyosSinMarcarConPar(currentScores, hoyos, parMap, noRellenar)
     if (rellenados.length > 0) {
       setScores(prev => ({ ...prev, [activeJugadorId]: playerScores }))
       lsSave(codigo, activeJugadorId, playerScores)

@@ -16,7 +16,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { captureError } from '@/lib/error-tracking'
-import { formatoRealDelTorneo } from '@/golf/formats'
+import { formatoRealDelTorneo, isMatchPlayFormat } from '@/golf/formats'
 import { filtroQuienAnota } from '@/golf/ronda-libre/permisos'
 import { RONDA_EN_CURSO } from '@/golf/ronda-libre/estado-ronda'
 import { jugadorFueraDelTorneo } from '@/golf/tournament-status'
@@ -25,6 +25,7 @@ import type { LadoDeCopa } from '@/golf/formats/copa-match-play'
 import type { TorneoDeLaTarjetaParaNeto } from '@/golf/leaderboard/neto-en-vivo'
 import { seAnotanJuntas, type TarjetaDeLaSalida } from '@/golf/torneo/salidas'
 import { ladoDeLaCategoria, ladosDeLaCopa } from './copa'
+import { tarjetaEsCruceDeLlave } from './cruce-de-la-tarjeta'
 
 type Lector = Pick<SupabaseClient, 'from'>
 
@@ -66,6 +67,11 @@ export interface TorneoDeLaTarjetaEnElScorer extends TorneoDeLaTarjeta {
   estado?: string | null
   /** `tournaments.hole_count` (`netoEnVivoDeLaTarjeta`). Falta en copias anteriores. */
   hoyos?: number | null
+  /**
+   * La tarjeta es la de un cruce de una llave (`tarjetaEsCruceDeLlave`): sin terminar, el cierre no la rellena con par.
+   * Solo lo trae `fetchTorneoDeLaTarjetaDelScorer`; falta (= no es llave) en copias anteriores y en el servidor.
+   */
+  esCruceDeLlave?: boolean
 }
 
 type InscripcionDeLaFila = { status: string | null; category_id?: string | null }
@@ -209,6 +215,18 @@ export async function fetchTorneoDeLaTarjeta(supabase: Lector, rondaId: string):
     lados: lados ? { A: { nombre: lados.A.nombre }, B: { nombre: lados.B.nombre } } : null,
     ...(t?.status ? { estado: t.status } : {}), ...(t?.hole_count ? { hoyos: t.hole_count } : {}),
   }
+}
+
+/**
+ * `fetchTorneoDeLaTarjeta` para los scorers: agrega si la tarjeta es la de un cruce de llave (`esCruceDeLlave`). Una
+ * lectura más solo en una tarjeta de match play de torneo (las llaves son de match play); nunca lanza por ella: si
+ * falla, «no es llave» (`tarjetaEsCruceDeLlave`). El error del torneo se propaga igual que en `fetchTorneoDeLaTarjeta`.
+ * Los avisos del servidor (push) usan `fetchTorneoDeLaTarjeta` y no pagan esta lectura.
+ */
+export async function fetchTorneoDeLaTarjetaDelScorer(supabase: Lector, rondaId: string): Promise<TorneoDeLaTarjetaEnElScorer | null> {
+  const torneo = await fetchTorneoDeLaTarjeta(supabase, rondaId)
+  if (!torneo?.grupoId || !isMatchPlayFormat(torneo.formato)) return torneo
+  return { ...torneo, esCruceDeLlave: await tarjetaEsCruceDeLlave(supabase, torneo.grupoId) }
 }
 
 /**

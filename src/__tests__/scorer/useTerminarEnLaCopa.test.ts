@@ -4,10 +4,10 @@ import { renderHook, waitFor, act } from '@testing-library/react'
 const replace = vi.fn()
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace }) }))
 vi.mock('@/lib/supabase', () => ({ createClient: () => ({}) }))
-/** Respuestas de `fetchTorneoDeLaTarjeta` en orden; 'lanza' = la base falla. */
+/** Respuestas de `fetchTorneoDeLaTarjetaDelScorer` en orden; 'lanza' = la base falla. */
 const respuestas = vi.hoisted(() => ({ cola: [] as unknown[], pedidos: 0 }))
 vi.mock('@/lib/data/tournaments/tarjetas-que-anoto', () => ({
-  fetchTorneoDeLaTarjeta: async () => {
+  fetchTorneoDeLaTarjetaDelScorer: async () => {
     respuestas.pedidos++
     const r = respuestas.cola.length > 1 ? respuestas.cola.shift() : respuestas.cola[0]
     if (r === 'lanza') throw new Error('Failed to fetch')
@@ -59,6 +59,16 @@ describe('useTerminarEnLaCopa (LB-I)', () => {
     expect(result.current.pantalla).toBe('copa')
     await waitFor(() => expect(replace).toHaveBeenCalledWith(MATCH))
     expect(respuestas.pedidos).toBe(1) // leído al cargar: no va a la red al cerrar
+  })
+
+  it('cruce de una llave: lo dice desde la carga (el cierre no rellena con par); una copa sin llave no', async () => {
+    respuestas.cola = [{ ...COPA, esCruceDeLlave: true }]
+    const { result } = renderHook(() => useTerminarEnLaCopa({ rondaId: 'r1', codigo: 'ABC', terminada: false }))
+    await waitFor(() => expect(result.current.esCruceDeLlave).toBe(true))
+    respuestas.cola = [COPA]
+    const sinLlave = renderHook(() => useTerminarEnLaCopa({ rondaId: 'r2', codigo: 'DEF', terminada: false }))
+    await waitFor(() => expect(sinLlave.result.current.destinoEnLaCopa).not.toBeNull())
+    expect(sinLlave.result.current.esCruceDeLlave).toBe(false)
   })
 
   it('ronda libre o torneo de otro formato: «Ronda terminada» de siempre, sin navegar', async () => {

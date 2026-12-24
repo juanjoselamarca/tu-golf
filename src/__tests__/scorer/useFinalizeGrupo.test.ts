@@ -193,6 +193,16 @@ describe('useFinalizeGrupo', () => {
     expect(result.current.fin.confirmFinalize).toBe(true)
   })
 
+  it('cruce de llave sin terminar: no rellena con par a nadie (lo decide el comité) y cierra igual', async () => {
+    const ronda = { ...rondaBase, formato_juego: 'match_play' }
+    const { result } = montar({ ronda, torneo: { slug: 'copa', nombre: 'Copa', grupo: 'Cuartos', grupoId: 'g-1', formato: 'match_play', esCruceDeLlave: true } })
+    await act(async () => { await result.current.fin.finalizeRound() })
+    await act(async () => { await result.current.fin.finalizeRound() })
+    expect(result.current.scores.p1[18]).toBeUndefined()
+    expect(result.current.scores.p2[11]).toBeUndefined()
+    expect(finalizarRondaLibre).toHaveBeenCalledWith(cliente, 'ABC', { jugadorId: 'p1' })
+  })
+
   it('segundo tap: rellena con par SÓLO los hoyos de la ronda, guarda a todos, historial por jugador con cuenta, cierra y navega', async () => {
     const { result } = montar()
     await act(async () => { await result.current.fin.finalizeRound() })

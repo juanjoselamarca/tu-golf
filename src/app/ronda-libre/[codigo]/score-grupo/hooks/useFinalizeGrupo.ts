@@ -282,9 +282,12 @@ export function useFinalizeGrupo(input: {
         // Timba y Skins (`esJuegoConPlata`): solo el hoyo en pantalla si alguien ya lo anotó (el resto sin score es "no
         // jugó": un par inventado decidiría un hoyo con plata) y nunca desde el retiro. Lo decide el formato, no el
         // llamador: sin `timba.hoyoEnPantalla` no se rellena ninguno.
+        // Cruce de una llave sin terminar (`esCruceDeLlave`, de la carga): ninguno; queda sin terminar y lo decide el
+        // comité. La misma entrada que la hoja (`useGrupoScoreboard`).
         const noRellenar = hoyosQueNoSeRellenan({
           matchResult, jugadores: ronda.ronda_libre_jugadores, jugadorId: j.id, retiros, ordenHoyos: hoyos,
           esTimba: timba != null || esJuegoConPlata(ronda.formato_juego), hoyoEnPantalla: timba?.hoyoEnPantalla, scores, fuera,
+          esCruceDeLlave: input.torneo?.esCruceDeLlave === true,
         })
         const { scores: completos, rellenados } = completarHoyosSinMarcarConPar(filledScores[j.id] ?? {}, hoyos, parMap, noRellenar)
         if (rellenados.length > 0) filledScores[j.id] = completos

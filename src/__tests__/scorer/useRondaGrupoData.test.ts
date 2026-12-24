@@ -42,13 +42,14 @@ vi.mock('@/lib/data/ronda-libre-finalizar', async (orig) => ({
     return porGuardar.valor
   },
 }))
-vi.mock('@/lib/data/tournaments/tarjetas-que-anoto', async (orig) => ({
-  ...(await orig<typeof import('@/lib/data/tournaments/tarjetas-que-anoto')>()),
-  fetchTorneoDeLaTarjeta: async () => {
+vi.mock('@/lib/data/tournaments/tarjetas-que-anoto', async (orig) => {
+  const leer = async () => {
     if (torneoDeLaTarjeta.valor === 'lanza') throw new Error('Failed to fetch')
     return torneoDeLaTarjeta.valor
-  },
-}))
+  }
+  // La carga del scorer lee el torneo con `fetchTorneoDeLaTarjetaDelScorer` (más si es un cruce de llave): el mismo doble.
+  return { ...(await orig<typeof import('@/lib/data/tournaments/tarjetas-que-anoto')>()), fetchTorneoDeLaTarjeta: leer, fetchTorneoDeLaTarjetaDelScorer: leer }
+})
 
 type SesionMock = { session: unknown; error: unknown } | 'lanza'
 const sesion = { valor: { session: { user: { id: 'u1', email: 'juanjo@x.cl' } }, error: null } as SesionMock }

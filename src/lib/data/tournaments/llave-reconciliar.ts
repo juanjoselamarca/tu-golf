@@ -4,7 +4,7 @@
 // «Avanzar»). `reconciliarLaLlave` recalcula TODO desde la base, sin nada del cliente, y es idempotente: correrla dos
 // veces (o dos a la vez) deja lo mismo. Lo llaman el organizador (POST …/llave/reconciliar), el servidor después de que
 // se cierran tarjetas de cruces (`avanzarLlaveTrasCerrarTarjetas`: el aviso de /api/push/round-update, el cierre del
-// torneo, el cierre forzado y el cambio de estado del admin) y, más adelante, el
+// torneo y el cambio de estado del admin; el cierre forzado no cierra cruces) y, más adelante, el
 // panel y la vista: nada depende de un teléfono.
 //
 //  1. Cada cruce por jugarse con grupo y su tarjeta CERRADA: el ganador lo dice el motor (`buildMatchResult` →
@@ -27,7 +27,8 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { captureError } from '@/lib/error-tracking'
-import { esColumnaAusente, esTablaAusente, type ErrorPg } from '@/lib/data/pg-errors'
+import type { ErrorPg } from '@/lib/data/pg-errors'
+import { esBaseSinLlave, esGrupoDeCruceDeLlave } from './cruce-de-la-tarjeta'
 import { juegaConLlave } from '@/lib/draft/modos-de-match-play'
 import { inscritoAprobado } from '@/golf/tournament-status'
 import { FINALIZADO_STATUSES, fechaHoyChile, torneoAceptaScores } from '@/golf/tournament-live-status'
@@ -395,17 +396,8 @@ async function soltarEnlacesVencidos(
   return listos
 }
 
-/**
- * Base sin la llave (migración sin aplicar): sin la columna `bracket_mode` o sin la tabla de cruces. El PGRST200
- * (PostgREST no conoce la relación) también puede ser su caché de esquema desfasada con la tabla ya creada: se sale
- * igual, pero queda un aviso en Sentry para que no pase en silencio.
- */
-export function esBaseSinLlave(error: ErrorPg, meta: Record<string, unknown>): boolean {
-  if (esColumnaAusente(error, 'bracket_mode') || esTablaAusente(error)) return true
-  if (error?.code !== 'PGRST200' || !(error.message ?? '').includes('tournament_bracket_matches')) return false
-  void captureError(error, { context: 'llave.tras-cerrar-tarjeta.relacion-ausente', level: 'warning', meta })
-  return true
-}
+// `esBaseSinLlave` vive con el predicado del cruce (`cruce-de-la-tarjeta.ts`); se re-exporta para quien ya lo importaba.
+export { esBaseSinLlave }
 
 /** Tamaño de cada `.in()` de ids: la URL de PostgREST tiene un largo máximo (un cierre puede traer cientos). */
 export const LOTE_DE_IDS = 100
@@ -448,7 +440,7 @@ export async function avanzarLlaveTrasCerrarTarjetas(
       tournament_bracket_matches: CruceEmbebido | CruceEmbebido[] | null
     }>) {
       const cruce = unaFila(g.tournament_bracket_matches)
-      if (!juegaConLlave(unaFila(g.tournaments)?.bracket_mode) || !cruce) continue
+      if (!cruce || !esGrupoDeCruceDeLlave(unaFila(g.tournaments)?.bracket_mode, cruce)) continue
       // Walkover y retiro: la adjudicación manda sobre los golpes, nada que avanzar ni auditar. 'jugado', 'desempate' y
       // 'comite' dependen de la tarjeta (`decisionSobreLaTarjeta`): corregida, se auditan.
       if (cruce.ganador_player_id && !decisionSobreLaTarjeta(cruce.decision)) continue
