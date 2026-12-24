@@ -102,12 +102,6 @@ BEGIN
     RAISE EXCEPTION 'FALLA: repetir comite cambió algo: %', r;
   END IF;
   RAISE NOTICE 'OK comite repetido: sin cambio';
-
-  IF public.adjudicacion_automatica_en_contra(m.decision, m.decidido_por, m.ganador_player_id, 'c9c00000-0000-4000-8000-000000000001')
-     OR public.adjudicacion_automatica_en_contra('comite', NULL, m.ganador_player_id, 'c9c00000-0000-4000-8000-000000000001') THEN
-    RAISE EXCEPTION 'FALLA: comite cuenta como adjudicación automática en contra';
-  END IF;
-  RAISE NOTICE 'OK comite nunca es adjudicación automática';
 END $$;
 DO $$ BEGIN
   PERFORM public.avanzar_llave('f9c00000-0000-4000-8000-000000000010', 'c9c00000-0000-4000-8000-000000000001', 'comite', NULL,
@@ -143,11 +137,26 @@ BEGIN
   r := public.avanzar_llave('f9c00000-0000-4000-8000-000000000011', 'c9c00000-0000-4000-8000-000000000002', 'retiro', NULL, NULL);
   SELECT * INTO m FROM public.tournament_bracket_matches WHERE id = 'f9c00000-0000-4000-8000-000000000011';
   IF (r->>'cambio')::boolean IS NOT TRUE OR m.decision <> 'retiro' OR m.decidido_por IS NOT NULL
-     OR NOT public.adjudicacion_automatica_en_contra(m.decision, m.decidido_por, m.ganador_player_id, 'c9c00000-0000-4000-8000-000000000003') THEN
+     OR m.ganador_player_id <> 'c9c00000-0000-4000-8000-000000000002' THEN
     RAISE EXCEPTION 'FALLA: el retiro automático cambió: % / %', r, m;
   END IF;
   RAISE NOTICE 'OK retiro automático: igual que antes';
 END $$;
 RESET ROLE;
+
+-- ── adjudicacion_automatica_en_contra (privada: ningún rol del cliente la ejecuta; se prueba como su dueño) ──────
+DO $$ BEGIN
+  IF public.adjudicacion_automatica_en_contra('comite', 'a9c00000-0000-4000-8000-000000000001',
+                                              'c9c00000-0000-4000-8000-000000000004', 'c9c00000-0000-4000-8000-000000000001')
+     OR public.adjudicacion_automatica_en_contra('comite', NULL,
+                                              'c9c00000-0000-4000-8000-000000000004', 'c9c00000-0000-4000-8000-000000000001') THEN
+    RAISE EXCEPTION 'FALLA: comite cuenta como adjudicación automática en contra';
+  END IF;
+  IF NOT public.adjudicacion_automatica_en_contra('retiro', NULL,
+                                                  'c9c00000-0000-4000-8000-000000000002', 'c9c00000-0000-4000-8000-000000000003') THEN
+    RAISE EXCEPTION 'FALLA: el retiro automático dejó de contar como adjudicación en contra';
+  END IF;
+  RAISE NOTICE 'OK comite nunca es adjudicación automática; el retiro automático sí';
+END $$;
 
 ROLLBACK;
