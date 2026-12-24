@@ -1,45 +1,42 @@
-// Cierre forzado de rondas abandonadas: también avanza la llave de los cruces que cierra, después de responder.
+// Cierre forzado de rondas abandonadas: cierra las rondas en curso de más de 24 h, salvo las tarjetas de cruces de una
+// llave (`cerrarRondasAbandonadas`), y avisa el «Resultado final» de las que cerró.
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
-const { afterTasks, avanzar, cerradas } = vi.hoisted(() => ({
-  afterTasks: [] as Array<() => unknown>,
-  avanzar: vi.fn(async () => undefined),
-  cerradas: [] as Array<Record<string, unknown>>,
-}))
-vi.mock('next/server', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('next/server')>()),
-  after: (task: () => unknown) => { afterTasks.push(task) },
+const { cerrar, push, inserts } = vi.hoisted(() => ({
+  cerrar: vi.fn(),
+  push: vi.fn(async () => ({})),
+  inserts: [] as unknown[],
 }))
 vi.mock('@/utils/supabase/server', () => ({
   createClient: async () => ({ auth: { getUser: async () => ({ data: { user: { id: 'admin-1' } } }) } }),
 }))
 vi.mock('@/lib/admin', () => ({ isAdmin: async () => true }))
 vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn() }))
-vi.mock('@/lib/push/round-update', () => ({ pushRoundUpdate: vi.fn(async () => ({})) }))
-vi.mock('@/lib/data/tournaments/llave-reconciliar', () => ({ avanzarLlaveTrasCerrarTarjetas: avanzar }))
+vi.mock('@/lib/push/round-update', () => ({ pushRoundUpdate: push }))
+vi.mock('@/lib/data/ronda-libre-cierre-forzado', () => ({ cerrarRondasAbandonadas: cerrar }))
 vi.mock('@/lib/supabaseAdmin', () => ({
-  createAdminClient: () => ({
-    from: () => ({
-      update: () => ({ eq: () => ({ lt: () => ({ select: async () => ({ data: cerradas, error: null }) }) }) }),
-      insert: async () => ({ error: null }),
-    }),
-  }),
+  createAdminClient: () => ({ from: () => ({ insert: async (fila: unknown) => { inserts.push(fila); return { error: null } } }) }),
 }))
 
 import { POST } from './route'
 
-beforeEach(() => { afterTasks.length = 0; avanzar.mockClear(); cerradas.length = 0 })
+beforeEach(() => { cerrar.mockReset(); push.mockClear(); inserts.length = 0 })
 
 describe('POST /api/admin/actions/force-close', () => {
-  it('las tarjetas cerradas van a avanzar la llave después de responder', async () => {
-    cerradas.push({ id: 'r1', codigo: 'AAA', formato_juego: 'match_play' }, { id: 'r2', codigo: 'BBB', formato_juego: null })
+  it('cierra lo que devuelve el cierre forzado, avisa a cada una y registra los cruces que no tocó', async () => {
+    cerrar.mockResolvedValue({ cerradas: [{ id: 'r1', codigo: 'AAA', formato_juego: 'match_play' }, { id: 'r2', codigo: 'BBB', formato_juego: null }], crucesExcluidos: 3 })
     const res = await POST()
     expect(await res.json()).toEqual({ closed: 2 })
-    expect(avanzar).not.toHaveBeenCalled()
-    for (const t of afterTasks.splice(0)) await t()
-    expect(avanzar).toHaveBeenCalledWith(expect.anything(), [
-      { rondaId: 'r1', formato: 'match_play', estado: 'finalizada' },
-      { rondaId: 'r2', formato: null, estado: 'finalizada' },
-    ])
+    expect(cerrar).toHaveBeenCalledWith(expect.anything(), expect.any(String))
+    expect(push.mock.calls.map((c) => (c as unknown[])[1])).toEqual(['AAA', 'BBB'])
+    expect(inserts[0]).toMatchObject({ event_data: { details: { count: 2, crucesExcluidos: 3 } } })
+  })
+
+  it('si no se puede saber qué tarjetas son de cruces, no cierra nada: 500', async () => {
+    cerrar.mockRejectedValue(new Error('lectura caída'))
+    const res = await POST()
+    expect(res.status).toBe(500)
+    expect(push).not.toHaveBeenCalled()
+    expect(inserts).toHaveLength(0)
   })
 })
