@@ -58,7 +58,7 @@ export function TarjetaDeLaSalida({ tipo, motor, grupo, detalle, cerrada, quedan
   theme: ScorerTheme
 }) {
   const m = motor
-  const { titulo, finalizar } = tipo === 'copa' ? tituloDelMatch(grupo) : tituloDeLaPareja(grupo, m.teamEquipos)
+  const { titulo, finalizar } = tipo === 'copa' ? tituloDelMatch(grupo, m.torneo?.esCruceDeLlave === true) : tituloDeLaPareja(grupo, m.teamEquipos)
   const marco = (estado: string, contenido: ReactNode, conLado = false) => (
     <TarjetaDeMatch titulo={titulo} estado={conLado ? estadoDeLaTarjeta(m).estado : { texto: estado, lado: null }} detalle={detalle} theme={theme}>
       {contenido}
