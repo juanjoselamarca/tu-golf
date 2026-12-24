@@ -10,7 +10,7 @@ import { useFinalizeRonda } from '@/app/ronda-libre/[codigo]/score/hooks/useFina
 import { finalizarRondaLibre } from '@/lib/data/ronda-libre-scores'
 import { fetchRondaParaCierre } from '@/lib/data/ronda-libre-finalizar'
 import { addToast } from '@/hooks/useToast'
-import { AVISO_FINALIZAR_SIN_SERVIDOR, avisoFaltaElHoyo } from '@/components/ronda/finalizar-copy'
+import { AVISO_CRUCE_LO_CIERRA_EL_ORGANIZADOR, AVISO_FINALIZAR_SIN_SERVIDOR, avisoFaltaElHoyo } from '@/components/ronda/finalizar-copy'
 
 const chain = (resolved: unknown): unknown => new Proxy({}, {
   get: (_t, prop) => prop === 'then' ? (r: (v: unknown) => void) => r(resolved) : () => chain(resolved),
@@ -41,7 +41,7 @@ const HOYOS = [1, 2, 3, 4, 5, 6, 7, 8, 9]
 const PAR = Object.fromEntries(HOYOS.map(h => [h, 4]))
 const hasta = (n: number, golpes = 4) => Object.fromEntries(HOYOS.filter(h => h <= n).map(h => [h, golpes]))
 
-function montar(o: { p1: Record<number, number>; p2: Record<number, number>; hoyoEnPantalla: number; esCruce: boolean | null; releer?: boolean | null }) {
+function montar(o: { p1: Record<number, number>; p2: Record<number, number>; hoyoEnPantalla: number; esCruce: boolean | null; releer?: boolean | null; cruceSinTerminarEnPantalla?: boolean }) {
   // La base: lo que el guardado sube es lo que la lectura del cierre ve después.
   const base: Record<string, Record<number, number>> = { p1: { ...o.p1 }, p2: { ...o.p2 } }
   vi.mocked(fetchRondaParaCierre).mockImplementation(async () => ({ estado: 'en_curso', jugadores: [{ id: 'p1', scores: { ...base.p1 } }, { id: 'p2', scores: { ...base.p2 } }] }) as never)
@@ -66,6 +66,7 @@ function montar(o: { p1: Record<number, number>; p2: Record<number, number>; hoy
     authUserId: 'u1',
     esCruceDeLlave: () => o.esCruce,
     releerCruceDeLlave,
+    cruceSinTerminar: () => o.cruceSinTerminarEnPantalla === true,
     hoyoEnPantalla: o.hoyoEnPantalla,
     irAlHoyo,
     guardarAhora,
@@ -75,11 +76,9 @@ function montar(o: { p1: Record<number, number>; p2: Record<number, number>; hoy
     setHasUnsaved: vi.fn(),
     setHistoricalRoundId: vi.fn(),
   } as never))
-  const finalizar = async () => {
-    await act(async () => { await result.current.finalizeRound() })
-    await act(async () => { await result.current.finalizeRound() })
-  }
-  return { result, finalizar, guardarAhora, irAlHoyo, releerCruceDeLlave }
+  const tocar = async () => { await act(async () => { await result.current.finalizeRound() }) }
+  const finalizar = async () => { await tocar(); await tocar() }
+  return { o, result, tocar, finalizar, guardarAhora, irAlHoyo, releerCruceDeLlave }
 }
 
 beforeEach(() => { vi.clearAllMocks() })
@@ -94,13 +93,55 @@ describe('useFinalizeRonda — cruce de llave', () => {
     expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ title: AVISO_FINALIZAR_SIN_SERVIDOR.title, type: 'error' }))
   })
 
-  it('no se sabe, la relectura dice que SÍ y el match quedó en el 5: cierra su tarjeta sin rellenar con par; la ronda la decide el comité', async () => {
+  it('no se sabe, la relectura dice que SÍ y el match quedó en el 5: no guarda ni cierra nada; lo cierra el organizador (Fable v2 P1-A)', async () => {
     const t = montar({ p1: hasta(5), p2: hasta(5), hoyoEnPantalla: 6, esCruce: null, releer: true })
     await t.finalizar()
-    expect(t.guardarAhora).toHaveBeenCalledWith('p1', hasta(5))
-    expect(t.result.current.roundDone).toBe(true)
-    // Las tarjetas no están completas: el scorer individual no cierra la ronda (tampoco el cierre forzado: 045f817d7).
+    expect(t.guardarAhora).not.toHaveBeenCalled()
+    expect(t.result.current.roundDone).toBe(false)
     expect(finalizarRondaLibre).not.toHaveBeenCalled()
+    expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ title: AVISO_CRUCE_LO_CIERRA_EL_ORGANIZADOR.title }))
+  })
+
+  it('match dejado en /score: sin hoja que prometa nada, no guarda, no cierra la tarjeta ni la ronda; avisa quién lo cierra (Fable v2 P1-A)', async () => {
+    const t = montar({ p1: hasta(5), p2: hasta(5), hoyoEnPantalla: 6, esCruce: true, cruceSinTerminarEnPantalla: true })
+    await t.tocar()
+    expect(t.result.current.confirmFinalize).toBe(false)
+    expect(t.guardarAhora).not.toHaveBeenCalled()
+    expect(finalizarRondaLibre).not.toHaveBeenCalled()
+    expect(t.result.current.roundDone).toBe(false)
+    expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ ...AVISO_CRUCE_LO_CIERRA_EL_ORGANIZADOR, type: 'info' }))
+    // Por la hoja (si alguien llegara a confirmar) tampoco: el cierre comprueba con las tarjetas frescas.
+    vi.mocked(addToast).mockClear()
+    const conHoja = montar({ p1: hasta(5), p2: hasta(5), hoyoEnPantalla: 6, esCruce: true })
+    await conHoja.finalizar()
+    expect(conHoja.guardarAhora).not.toHaveBeenCalled()
+    expect(conHoja.result.current.roundDone).toBe(false)
+    expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ title: AVISO_CRUCE_LO_CIERRA_EL_ORGANIZADOR.title }))
+  })
+
+  it('la hoja se abrió sin saber si era cruce y la relectura dice que SÍ: no cierra con la hoja vieja, la vuelve a mostrar (Fable v2 P1-B)', async () => {
+    // 1UP tras el 8 y el 9 en pantalla (par gris contra el 4 de Beto): como cruce el match termina, pero la hoja que se vio era la de «no se sabe».
+    const p2 = { ...hasta(9), 1: 5 }
+    const t = montar({ p1: hasta(8), p2, hoyoEnPantalla: 9, esCruce: null, releer: true })
+    // La pantalla aún no sabe: el match en pantalla no está decidido y se relee.
+    await t.finalizar()
+    expect(t.releerCruceDeLlave).toHaveBeenCalledTimes(1)
+    expect(t.guardarAhora).not.toHaveBeenCalled()
+    expect(finalizarRondaLibre).not.toHaveBeenCalled()
+    expect(t.result.current.confirmFinalize).toBe(true)
+    // Con la hoja correcta a la vista (la lectura ya dice cruce), confirmar cierra.
+    t.o.esCruce = true
+    await t.tocar()
+    expect(t.guardarAhora).toHaveBeenCalledWith('p1', hasta(9))
+  })
+
+  it('se tocó sin hoja (la pantalla decía «sin terminar») y las tarjetas frescas lo terminan: muestra la hoja, no cierra (Fable v2 P1-B)', async () => {
+    const p2 = { ...hasta(9), 1: 5 }
+    const t = montar({ p1: hasta(8), p2, hoyoEnPantalla: 9, esCruce: true, cruceSinTerminarEnPantalla: true })
+    await t.tocar()
+    expect(t.guardarAhora).not.toHaveBeenCalled()
+    expect(finalizarRondaLibre).not.toHaveBeenCalled()
+    expect(t.result.current.confirmFinalize).toBe(true)
   })
 
   it('match decidido: no relee (no hay nada que decidir) y cierra como siempre', async () => {

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { cierreDelCruce, hoyoQueElCierreDelCruceConfirma, hoyoSaltadoDelCruce } from './cierre-del-cruce'
+import { cierreDelCruce, hoyoQueElCierreDelCruceConfirma, hoyoSaltadoDelCruce, matchQueMuestraLaHoja } from './cierre-del-cruce'
 import { hoyosQueElCruceNoRellena, hoyosQueNoSeRellenan } from './hoyos-sin-rellenar'
-import { matchDeLaRonda } from './match-de-la-ronda'
+import { matchDeLaRonda, resultadoDelMatchDecidido } from './match-de-la-ronda'
+import { hojaFinalizarGrupo } from '@/components/ronda/finalizar-copy'
 import { primerHoyoQueElCierreRellenaria, type TarjetaDelPaso } from './paso-de-hoyo'
 import { completarHoyosSinMarcarConPar, type ScoresDeTarjeta } from './tarjeta-historica'
 import { CONCEDE } from '@/golf/formats/match-play'
@@ -130,5 +131,29 @@ describe('primerHoyoQueElCierreRellenaria con un cruce (scorer de grupo)', () =>
     const scores = { a: tarjeta(11), b: tarjeta(11) }
     delete scores.a[5]; delete scores.b[5]
     expect(primerHoyoQueElCierreRellenaria(paso(scores, 5, true))).toEqual({ hoyo: 5, faltan: ['a', 'b'] })
+  })
+})
+
+describe('la hoja dice lo que hace el cierre (Fable v2 P2-3, P2-4)', () => {
+  it('1UP tras 17 con el par gris en el 18: la hoja dice «Ana gana 1 UP», no el match en pantalla (sin terminar)', () => {
+    const scores = { a: tarjeta(17, { 1: 3 }), b: tarjeta(17) }
+    const enPantalla = calcularMatch(scores)
+    expect(resultadoDelMatchDecidido(enPantalla, jugadores)).toBeNull()
+    const resultado = resultadoDelMatchDecidido(matchQueMuestraLaHoja(cierre(scores, 18), enPantalla), jugadores)
+    expect(resultado).toMatch(/^Ana gana 1 ?UP$/)
+    // Fuera de una llave, el de la pantalla.
+    expect(matchQueMuestraLaHoja(null, enPantalla)).toBe(enPantalla)
+  })
+
+  it('4UP tras el 14 y el par gris en el 15: sin terminar, «Quedó en el hoyo 14» (no inventa un 4&3)', () => {
+    const scores = { a: tarjeta(14, { 1: 3, 2: 3, 3: 3, 4: 3 }), b: tarjeta(14) }
+    const c = cierre(scores, 15)
+    expect(c.hoyoConfirmado).toBeUndefined()
+    expect(c.matchAlCerrar?.isFinished).toBe(false)
+    expect(c.sinTerminar).toBe(true)
+    expect(c.quedoEnElHoyo).toBe(14)
+    const base = { esTimba: false, esSkins: false, hoyosSinJugarTimba: [], hoyosNadieJugoTimba: [], parEnPantallaTimba: null, hoyosPorMarcar: 0 }
+    const hoja = hojaFinalizarGrupo({ ...base, resultadoMatch: resultadoDelMatchDecidido(matchQueMuestraLaHoja(c, calcularMatch(scores)), jugadores), cruceSinTerminar: c.sinTerminar, quedoEnElHoyo: c.quedoEnElHoyo })
+    expect(hoja).toEqual({ titulo: '¿Cerrar el match sin terminar?', detalle: 'Quedó en el hoyo 14. Lo decide el comité. Si se retoma, no lo cierres.', textoConfirmar: 'Cerrar sin terminar' })
   })
 })

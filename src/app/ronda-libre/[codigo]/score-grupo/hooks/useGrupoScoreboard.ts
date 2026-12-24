@@ -4,7 +4,7 @@ import { useMemo } from 'react'
 import { strokesRecibidosEnHoyo } from '@/golf/core/scoring'
 import { normalizeStrokeIndexMap } from '@/golf/core/stroke-index'
 import { hoyosPorMarcarAlFinalizar, scoreDelHoyo } from '@/golf/ronda-libre/tarjeta-historica'
-import type { CierreDelCruce } from '@/golf/ronda-libre/cierre-del-cruce'
+import { matchQueMuestraLaHoja, type CierreDelCruce } from '@/golf/ronda-libre/cierre-del-cruce'
 import { hoyosQueNadieJugoEnLaTimba, hoyosQueNoSeRellenan, hoyosQueQuedanSinJugarEnLaTimba } from '@/golf/ronda-libre/hoyos-sin-rellenar'
 import { hoyoCerradoPorElGrupo } from '@/golf/ronda-libre/hoyos-cerrados-del-grupo'
 import { golpesALaDiferenciaDelMasBajo, type MatchResult } from '@/golf/formats/match-play'
@@ -58,6 +58,8 @@ export interface GrupoScoreboard {
   cruceSinTerminar: boolean
   /** Cruce sin terminar: «Quedó en el hoyo N» de la hoja (`CierreDelCruce.quedoEnElHoyo`). null fuera de ese caso. */
   cruceQuedoEnElHoyo: number | null
+  /** El match que dice la hoja de Finalizar (`matchQueMuestraLaHoja`): en un cruce, el del cierre, con el par gris del último hoyo. */
+  matchDeLaHoja: MatchResult | null
   /** Timba libre: hoyos que al cerrar quedan "no jugados" (`hoyosQueQuedanSinJugarEnLaTimba`); `[]` fuera de una Timba. */
   hoyosSinJugarTimba: number[]
   /** Timba libre: de `hoyosSinJugarTimba`, los que nadie anotó (no reparten puntos); `[]` fuera de una Timba. */
@@ -201,6 +203,7 @@ export function useGrupoScoreboard(input: {
     const tarjetasConRelleno = jugadores.map(j => ({ jugador: j, scores: scores[j.id], noRellenar: noRellenarDe(j.id, true) }))
     const cruceSinTerminar = !bolaCompartida && cruce?.sinTerminar === true
     const cruceQuedoEnElHoyo = cruceSinTerminar ? (cruce?.quedoEnElHoyo ?? null) : null
+    const matchDeLaHoja = matchQueMuestraLaHoja(bolaCompartida ? null : cruce, matchResult)
     // Bola compartida: solo cuentan los equipos a los que el cierre les pone par (la hoja promete lo que se hará). Un
     // equipo sin par automático no se rellena en ningún hoyo; sin equipos cargados siguen faltando todos.
     const sinPar = new Set((sinParAutomatico ?? []).map(e => e.id))
@@ -242,7 +245,7 @@ export function useGrupoScoreboard(input: {
 
     return {
       totalHoles, par, holeData, modoJuego, formatoJuego, modoLabel, showNetStableford, isMatchPlay,
-      siAllocByHole, getDotHcp, holesWithScores, maxThru, canFinalize, hoyosPorMarcar, hoyosSinAnotar, cruceSinTerminar, cruceQuedoEnElHoyo, hoyosSinJugarTimba, hoyosNadieJugoTimba, parEnPantallaTimba, getPlayerTotal, bestBall,
+      siAllocByHole, getDotHcp, holesWithScores, maxThru, canFinalize, hoyosPorMarcar, hoyosSinAnotar, cruceSinTerminar, cruceQuedoEnElHoyo, matchDeLaHoja, hoyosSinJugarTimba, hoyosNadieJugoTimba, parEnPantallaTimba, getPlayerTotal, bestBall,
       strokesOnHole, strokesEnHoyo, maxStrokesOnHole, hoyoCompleto, hoyoConGolpe, muestraGolpesPorHoyo, totalesDeEquipo,
     }
   }, [holes, modo, formato, hcpPct, jugadores, scores, parMap, holeDataMap, playerHcp, equipos, ordenHoyos, currentHole, isLastHole, matchResult, retiros, sinParAutomatico, equiposRetirados, fuera, netoEnVivo, cruce])

@@ -108,8 +108,6 @@ export interface ScoreboardCalc {
     hoyosPorMarcar: number
     /** Cruce de llave con el match sin terminar (`cruceDeLlaveSinTerminar`): nada se marca como par; decide el comité. */
     cruceSinTerminar: boolean
-    /** Cruce sin terminar: «Quedó en el hoyo N» de la hoja. null fuera de ese caso. */
-    cruceQuedoEnElHoyo: number | null
     canFinalize: boolean
     isAboveDoubleBogey: boolean
     showStrokeIndexWarning: boolean
@@ -171,7 +169,6 @@ export function useScoreboardCalc(input: ScoreboardCalcInput): ScoreboardCalc {
 
     // La misma regla que el cierre (`useFinalizeRonda`): un cruce de llave sin terminar no se rellena.
     const cruceSinTerminar = cruce?.sinTerminar === true
-    const cruceQuedoEnElHoyo = cruceSinTerminar ? (cruce?.quedoEnElHoyo ?? null) : null
     const hoyosPorMarcar = activeJugadorId
       ? hoyosPorMarcarAlFinalizar([{
           scores: playerScores,
@@ -270,7 +267,7 @@ export function useScoreboardCalc(input: ScoreboardCalcInput): ScoreboardCalc {
       totals: { totalGross, totalParPlayed, totalOverUnder, holesPlayed },
       nines: { f9Gross, f9Par, f9Count, b9Gross, b9Par, b9Count },
       neto: { totalNet, totalStableford, totalNetOverUnder },
-      flags: { hoyosPorMarcar, cruceSinTerminar, cruceQuedoEnElHoyo, canFinalize, isAboveDoubleBogey, showStrokeIndexWarning },
+      flags: { hoyosPorMarcar, cruceSinTerminar, canFinalize, isAboveDoubleBogey, showStrokeIndexWarning },
       display: { displayOverUnder, displayTotal },
       strokeAdvantageOn,
     }

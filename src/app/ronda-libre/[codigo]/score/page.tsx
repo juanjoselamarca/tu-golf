@@ -39,6 +39,7 @@ import { useOfflineResync } from './hooks/useOfflineResync'
 import { useHoleScoreInput } from './hooks/useHoleScoreInput'
 import { useMatchPlayState } from '../hooks/useMatchPlayState'
 import { useCierreDelCruce } from '../hooks/useCierreDelCruce'
+import { matchQueMuestraLaHoja } from '@/golf/ronda-libre/cierre-del-cruce'
 import { useMiniRanking } from './hooks/useMiniRanking'
 import { useGwiLeaderboard } from './hooks/useGwiLeaderboard'
 import { useScoreCelebrations } from './hooks/useScoreCelebrations'
@@ -115,6 +116,8 @@ function ScorePageContent() {
   /** La tarjeta es la de un cruce de llave (`useTerminarEnLaCopa`, lectura al cargar): la hoja y el cierre leen lo mismo. */
   const cruceDeLlave = useRef<boolean | null>(null)
   const releerCruce = useRef<() => Promise<boolean | null>>(async () => null)
+  /** La pantalla muestra un cruce sin terminar: Finalizar no abre la hoja (desde acá no se cierra, Fable v2 P1-A). */
+  const cruceSinTerminarRef = useRef(false)
   const rondaRef = useRef<RondaLibre | null>(null)
   const authUserIdRef = useRef<string | null>(null)
   const scoresRef = useRef<Record<string, Record<number, number>>>({})
@@ -151,6 +154,7 @@ function ScorePageContent() {
     guardarAhora, marcarFinalizando, setScores, setHasUnsaved,
     setHistoricalRoundId,
     onDiscardSuccess, esCruceDeLlave: () => cruceDeLlave.current, releerCruceDeLlave: () => releerCruce.current(),
+    cruceSinTerminar: () => cruceSinTerminarRef.current,
     hoyoEnPantalla: currentHole, irAlHoyo: setCurrentHole,
   })
   // Match de copa (LB-I): terminado, a su match en el en vivo de la copa en vez de «Ronda terminada».
@@ -226,10 +230,13 @@ function ScorePageContent() {
     },
     totals: { totalGross, totalOverUnder, holesPlayed },
     neto: { totalNet, totalStableford },
-    flags: { hoyosPorMarcar, cruceSinTerminar, cruceQuedoEnElHoyo, canFinalize, isAboveDoubleBogey, showStrokeIndexWarning },
+    flags: { hoyosPorMarcar, cruceSinTerminar, canFinalize, isAboveDoubleBogey, showStrokeIndexWarning },
     display: { displayOverUnder },
     strokeAdvantageOn,
   } = calc
+  useEffect(() => { cruceSinTerminarRef.current = cruceSinTerminar }, [cruceSinTerminar])
+  // La hoja dice el resultado del cierre (en un cruce, con el par gris del último hoyo), no el de la pantalla.
+  const resultadoAlCerrar = ronda ? resultadoDelMatchDecidido(matchQueMuestraLaHoja(cruce, matchResult), ronda.ronda_libre_jugadores) : null
 
   // ── Persistent player notification (Tipo A) ──
   const vsParStr = formatVsPar(totalOverUnder)
@@ -510,7 +517,7 @@ function ScorePageContent() {
 
       {confirmFinalize && (
         <ConfirmarFinalizarHoja
-          {...hojaFinalizarIndividual({ hoyosPorMarcar, resultadoMatch, cruceSinTerminar, quedoEnElHoyo: cruceQuedoEnElHoyo })}
+          {...hojaFinalizarIndividual({ hoyosPorMarcar, resultadoMatch: resultadoAlCerrar })}
           onConfirmar={finalizeRound}
           onCancelar={() => setConfirmFinalize(false)}
         />

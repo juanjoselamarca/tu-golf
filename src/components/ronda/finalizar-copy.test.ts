@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { TEXTO_CERRAR_SIN_TERMINAR, TITULO_CRUCE_SIN_TERMINAR, hojaFinalizarGrupo, hojaFinalizarIndividual, textoConfirmarFinalizar, avisoTarjetasNoGuardadas, detalleHoyosSinAnotarTimba, hojaFinalizarTimba, TEXTO_TARJETA_COMPLETA, TEXTO_TARJETA_COMPLETA_EQUIPO, hojaTerminarEquipo, avisoEquipoIncompletoAlTerminar, textoFaltaQueTerminen } from './finalizar-copy'
+import { AVISO_CRUCE_LO_CIERRA_EL_ORGANIZADOR, TEXTO_CERRAR_SIN_TERMINAR, TITULO_CRUCE_SIN_TERMINAR, hojaFinalizarGrupo, hojaFinalizarIndividual, textoConfirmarFinalizar, avisoTarjetasNoGuardadas, detalleHoyosSinAnotarTimba, hojaFinalizarTimba, TEXTO_TARJETA_COMPLETA, TEXTO_TARJETA_COMPLETA_EQUIPO, hojaTerminarEquipo, avisoEquipoIncompletoAlTerminar, textoFaltaQueTerminen } from './finalizar-copy'
 
 describe('textoConfirmarFinalizar', () => {
   it('avisa los hoyos que se marcan como par', () => {
@@ -135,9 +135,8 @@ describe('cruce de una llave sin terminar: la hoja no dice «se marcan como par�
     expect(hojaFinalizarGrupo({ ...base, cruceSinTerminar: false }).titulo).toBe('¿Marcar 4 hoyos como par y finalizar?')
     expect(hojaFinalizarGrupo({ ...base, cruceSinTerminar: false })).not.toHaveProperty('textoConfirmar')
   })
-  it('individual: igual', () => {
-    expect(hojaFinalizarIndividual({ hoyosPorMarcar: 4, resultadoMatch: null, cruceSinTerminar: true, quedoEnElHoyo: 9 }))
-      .toEqual({ titulo: TITULO_CRUCE_SIN_TERMINAR, detalle: 'Quedó en el hoyo 9. Lo decide el comité. Si se retoma, no lo cierres.', textoConfirmar: TEXTO_CERRAR_SIN_TERMINAR })
-    expect(hojaFinalizarIndividual({ hoyosPorMarcar: 0, resultadoMatch: 'Anita gana 4&3', cruceSinTerminar: false })).toEqual({ titulo: '¿Finalizar el match?', detalle: 'Anita gana 4&3' })
+  it('individual: sin hoja de cruce (desde /score no se cierra, Fable v2 P1-A): un aviso corto, sin voseo', () => {
+    expect(AVISO_CRUCE_LO_CIERRA_EL_ORGANIZADOR).toEqual({ title: 'Match sin terminar', message: 'Lo cierra el organizador.' })
+    expect(hojaFinalizarIndividual({ hoyosPorMarcar: 0, resultadoMatch: 'Anita gana 4&3' })).toEqual({ titulo: '¿Finalizar el match?', detalle: 'Anita gana 4&3' })
   })
 })

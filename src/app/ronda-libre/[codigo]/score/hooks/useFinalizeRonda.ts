@@ -38,6 +38,7 @@ import {
 import { haptic } from '@/lib/ronda/helpers'
 import { avisoDeIndicesAlFinalizar } from '@/lib/ronda/aviso-indices-ronda'
 import { esMiTarjeta } from '@/golf/ronda-libre/permisos'
+import { isMatchPlayFormat } from '@/golf/formats'
 import { hoyosDeLaRonda } from '@/golf/core/hoyos-jugados'
 import { armarTarjetaHistorica, completarHoyosSinMarcarConPar, hoyosSinMarcar } from '@/golf/ronda-libre/tarjeta-historica'
 import { hoyosSinTerminarDeJugador, matchDeLaRonda } from '@/golf/ronda-libre/match-de-la-ronda'
@@ -48,7 +49,7 @@ import { captureError } from '@/lib/error-tracking'
 import { descartarRondaLibre, esCierreQueNoCerroLaTarjeta, esRechazoDeTarjetaAjena, esRechazoDelCierre, RONDA_ERRCODE } from '@/lib/data/ronda-libre-cierre'
 import { marcarRespaldosDeRondaCerrada } from '@/lib/ronda/respaldo-local'
 import { confirmarRondaBorrada } from '@/lib/data/ronda-libre-estado'
-import { avisoFaltaElHoyo, AVISO_FINALIZAR_SIN_SERVIDOR, AVISO_FINALIZAR_MATCH_SIN_SESION, AVISO_RONDA_NO_EXISTE, AVISO_YA_NO_ESTAS_EN_LA_RONDA, AVISO_RONDA_YA_FINALIZADA, AVISO_FINALIZAR_OTRO_ANOTADOR, AVISO_FINALIZAR_SIN_SESION } from '@/components/ronda/finalizar-copy'
+import { AVISO_CRUCE_LO_CIERRA_EL_ORGANIZADOR, avisoFaltaElHoyo, AVISO_FINALIZAR_SIN_SERVIDOR, AVISO_FINALIZAR_MATCH_SIN_SESION, AVISO_RONDA_NO_EXISTE, AVISO_YA_NO_ESTAS_EN_LA_RONDA, AVISO_RONDA_YA_FINALIZADA, AVISO_FINALIZAR_OTRO_ANOTADOR, AVISO_FINALIZAR_SIN_SESION } from '@/components/ronda/finalizar-copy'
 import { MS_ANTES_DE_ARMAR } from '@/components/ronda/HojaDelScorer'
 import type { ResultadoGuardado } from './useScoreSave'
 import type { HoleData, RondaLibre } from '@/types/ronda'
@@ -83,6 +84,11 @@ interface UseFinalizeRondaOptions {
   esCruceDeLlave?: () => boolean | null
   /** No se sabe si es un cruce: relee una vez, con plazo (`useTerminarEnLaCopa`). null = sigue sin saberse. */
   releerCruceDeLlave?: () => Promise<boolean | null>
+  /**
+   * La pantalla muestra un cruce de llave sin terminar (`CierreDelCruce.sinTerminar`): Finalizar no abre la hoja (no hay
+   * nada que confirmar: desde /score no se cierra) y va directo al cierre, que frena en el hoyo saltado o avisa.
+   */
+  cruceSinTerminar?: () => boolean
   /** Hoyo en pantalla: el último, con todo lo anterior anotado, se confirma con el par gris antes de ver si el match terminó. */
   hoyoEnPantalla?: number
   /** Cruce con un hoyo saltado (golpes después): el cierre frena y lleva a él. */
@@ -196,7 +202,10 @@ export function useFinalizeRonda(opts: UseFinalizeRondaOptions): UseFinalizeRond
       addToast({ ...AVISO_FINALIZAR_MATCH_SIN_SESION, type: 'info', duration: 7000 })
       return
     }
-    if (!confirmFinalize) {
+    // Sin hoja: un cruce sin terminar no se cierra desde acá (Fable v2 P1-A); el cierre lo comprueba con las tarjetas
+    // frescas y, si resulta que sí se cierra, muestra la hoja antes (P1-B).
+    const sinHoja = !confirmFinalize && opts.cruceSinTerminar?.() === true
+    if (!confirmFinalize && !sinHoja) {
       setConfirmFinalize(true)
       haptic(15)
       return
@@ -207,7 +216,7 @@ export function useFinalizeRonda(opts: UseFinalizeRondaOptions): UseFinalizeRond
     marcarFinalizando(true)
     setFinalizando(true)
     try {
-      await finalizarUnaVez(ronda, activeJugadorId)
+      await finalizarUnaVez(ronda, activeJugadorId, false, sinHoja)
     } finally {
       finalizandoRef.current = false
       marcarFinalizando(false)
@@ -215,7 +224,7 @@ export function useFinalizeRonda(opts: UseFinalizeRondaOptions): UseFinalizeRond
     }
   }
 
-  const finalizarUnaVez = async (ronda: RondaLibre, activeJugadorId: string, segundaPasada = false): Promise<void> => {
+  const finalizarUnaVez = async (ronda: RondaLibre, activeJugadorId: string, segundaPasada = false, sinHoja = false): Promise<void> => {
 
     // Ronda ya cerrada por otro dispositivo/jugador (en match play pasa siempre que el
     // ganador cierra primero: la ronda se cierra cuando cada tarjeta tiene los hoyos que
@@ -270,8 +279,9 @@ export function useFinalizeRonda(opts: UseFinalizeRondaOptions): UseFinalizeRond
     const sinTerminar = (jugadorId: string, m = match) => hoyosSinTerminarDeJugador(m, ronda.ronda_libre_jugadores, jugadorId)
     // Cruce de una llave (`cierreDelCruce`, la misma regla que el scorer de grupo). «No sé si es un cruce» nunca es «no
     // lo es»: en un match sin terminar se relee una vez y, si sigue sin saberse, no se cierra (Fable v1 P1-1).
-    let esCruce: boolean | null = opts.esCruceDeLlave ? opts.esCruceDeLlave() : false
-    if (esCruce === null && ronda.formato_juego === 'match_play' && match?.isFinished !== true) {
+    const esCruceAlTocar: boolean | null = opts.esCruceDeLlave ? opts.esCruceDeLlave() : false
+    let esCruce = esCruceAlTocar
+    if (esCruce === null && isMatchPlayFormat(ronda.formato_juego) && match?.isFinished !== true) {
       esCruce = (await opts.releerCruceDeLlave?.()) ?? null
       if (esCruce === null) { addToast({ ...AVISO_FINALIZAR_SIN_SERVIDOR, type: 'error', duration: 7000 }); return }
     }
@@ -281,7 +291,7 @@ export function useFinalizeRonda(opts: UseFinalizeRondaOptions): UseFinalizeRond
         parMap, matchResult: match, calcularMatch: s => matchCon(s as Record<string, Record<string | number, number>>), confirman: [activeJugadorId] })
       : null
     if (cruce?.sinTerminar) {
-      // Hoyo saltado (golpes después): frena y lleva a él. Match dejado: se cierra sin terminar (la hoja ya lo dijo).
+      // Hoyo saltado (golpes después): frena y lleva a él. Match dejado: no se cierra desde acá (abajo).
       const saltado = hoyoSaltadoDelCruce({ ordenHoyos: hoyos, jugadores, scores: scoresPorJugador, faltanEn: hoyo =>
         jugadoresQueSiguienteRellena({ formato: ronda.formato_juego, jugadores, scores: scoresPorJugador, hoyo, ordenHoyos: hoyos }).filter(id => id === activeJugadorId) })
       if (saltado) {
@@ -290,6 +300,21 @@ export function useFinalizeRonda(opts: UseFinalizeRondaOptions): UseFinalizeRond
         addToast({ type: 'error', title: avisoFaltaElHoyo(saltado.hoyo), duration: 5000 })
         return
       }
+      // Match dejado: un anotador por match (Fable v2 P1-A). Cerrar solo esta tarjeta la mandaba al historial con la
+      // ronda abierta, y el comité no puede decidir con la tarjeta abierta: nada se guarda ni se cierra; lo cierra el
+      // organizador. Ya cerrada (la cerró él), sigue: la tarjeta propia va al historial sin inventar hoyos.
+      if (!yaFinalizada) {
+        haptic([30, 60, 30])
+        addToast({ ...AVISO_CRUCE_LO_CIERRA_EL_ORGANIZADOR, type: 'info', duration: 7000 })
+        return
+      }
+    }
+    // La hoja que se vio no es la de lo que se va a hacer (Fable v2 P1-B): se tocó sin hoja (la pantalla decía «sin
+    // terminar» y las tarjetas frescas lo terminan) o la relectura descubrió que es un cruce. No se cierra: se muestra la
+    // hoja con lo que de verdad pasa (la relectura ya la dejó como lectura al cargar) y se vuelve a tocar.
+    if (!yaFinalizada && !segundaPasada && (sinHoja || (esCruceAlTocar === null && esCruce === true))) {
+      setConfirmFinalize(true)
+      return
     }
     const noRellenar = cruce?.sinTerminar ? hoyosQueElCruceNoRellena(cruce, activeJugadorId, hoyos) : sinTerminar(activeJugadorId)
     const { scores: playerScores, rellenados } = completarHoyosSinMarcarConPar(currentScores, hoyos, parMap, noRellenar)

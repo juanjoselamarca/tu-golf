@@ -87,6 +87,14 @@ export function cierreDelCruce(t: TarjetasDelCruce & {
   }
 }
 
+/**
+ * El match que la hoja de Finalizar muestra: en un cruce, el del cierre (`matchAlCerrar`, con el par gris del último hoyo
+ * confirmado), no el de la pantalla. Un 1UP al 17 con el par gris en el 18 dice «Ana gana 1UP» (Fable v2 P2-3).
+ */
+export function matchQueMuestraLaHoja(cruce: CierreDelCruce | null | undefined, matchEnPantalla: MatchResult | null): MatchResult | null {
+  return cruce ? cruce.matchAlCerrar : matchEnPantalla
+}
+
 /** Último hoyo del tramo inicial que todo el grupo tiene al día, en orden de juego. */
 function hoyoEnQueQuedo(t: TarjetasDelCruce): number | null {
   let quedo: number | null = null

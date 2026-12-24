@@ -66,7 +66,7 @@ export function VistaDelScorerDeGrupo({ motor }: { motor: MotorDeTarjeta }) {
     anotar, anotarEquipo, totalesDeEquipo, foursomeInvertido, toggleFoursomeInvertido, drivesDe, freno, paso, handicap,
     getPlayerTotal, holesWithScores, getDotHcp, isMatchPlay, matchResult, strokesEnHoyo, siAllocByHole, showNetStableford,
     hoyoDadoDe, hoyosSinAnotar, hoyosSinJugarTimba, hoyosNadieJugoTimba, parEnPantallaTimba,
-    hoyosPorMarcar, cruceSinTerminar, cruceQuedoEnElHoyo, canFinalize, siguienteConDrive, cerrarSiNoFrena,
+    hoyosPorMarcar, cruceSinTerminar, cruceQuedoEnElHoyo, matchDeLaHoja, canFinalize, siguienteConDrive, cerrarSiNoFrena,
     terminar, finalizeRound, confirmFinalize, setConfirmFinalize, confirmarTerminar, setConfirmarTerminar,
     descarteCerrado, showDiscardConfirm, setShowDiscardConfirm, discarding, discardRound,
   } = motor
@@ -375,7 +375,7 @@ export function VistaDelScorerDeGrupo({ motor }: { motor: MotorDeTarjeta }) {
 
       {confirmFinalize && (
         <ConfirmarFinalizarHoja
-          {...hojaFinalizarGrupo({ esTimba, esSkins, hoyosSinJugarTimba, hoyosNadieJugoTimba, parEnPantallaTimba, hoyosPorMarcar, resultadoMatch: resultadoDelMatchDecidido(matchResult, jugadores), cruceSinTerminar, quedoEnElHoyo: cruceQuedoEnElHoyo })}
+          {...hojaFinalizarGrupo({ esTimba, esSkins, hoyosSinJugarTimba, hoyosNadieJugoTimba, parEnPantallaTimba, hoyosPorMarcar, resultadoMatch: resultadoDelMatchDecidido(matchDeLaHoja, jugadores), cruceSinTerminar, quedoEnElHoyo: cruceQuedoEnElHoyo })}
           onConfirmar={() => cerrarSiNoFrena(finalizeRound, () => setConfirmFinalize(false))}
           onCancelar={() => setConfirmFinalize(false)}
         />

@@ -270,6 +270,16 @@ export function avisoFaltaElHoyo(hoyo: number): string {
   return `Falta anotar el hoyo ${hoyo}`
 }
 
+/**
+ * Scorer individual (/score, torneo sin anotador: cada uno anota lo suyo) con un cruce de llave sin terminar: no se
+ * cierra desde ahí (un anotador por match; cerrar una sola tarjeta dejaba la ronda abierta y al comité sin poder
+ * decidir, Fable v2 P1-A). Lo cierra el organizador, que toma la tarjeta y la cierra desde el scorer de grupo.
+ */
+export const AVISO_CRUCE_LO_CIERRA_EL_ORGANIZADOR = {
+  title: 'Match sin terminar',
+  message: 'Lo cierra el organizador.',
+} as const
+
 export const TITULO_CRUCE_SIN_TERMINAR = '¿Cerrar el match sin terminar?'
 export const TEXTO_CERRAR_SIN_TERMINAR = 'Cerrar sin terminar'
 export function detalleCruceSinTerminar(quedoEnElHoyo: number | null | undefined): string {
@@ -289,10 +299,10 @@ export interface HojaDeFinalizar { titulo: string; detalle: string | undefined; 
 
 /**
  * Hoja de Finalizar del scorer individual: cuántos hoyos se marcan como par (`textoConfirmarFinalizar`) y, debajo, el
- * resultado del match decidido; un cruce de llave sin terminar dice que lo decide el comité (no se marca nada).
+ * resultado del match decidido. Un cruce de llave sin terminar no tiene hoja: desde /score no se cierra
+ * (`AVISO_CRUCE_LO_CIERRA_EL_ORGANIZADOR`).
  */
-export function hojaFinalizarIndividual(input: { hoyosPorMarcar: number; resultadoMatch: string | null; cruceSinTerminar: boolean; quedoEnElHoyo?: number | null }): HojaDeFinalizar {
-  if (input.cruceSinTerminar) return hojaCruceSinTerminar(input.quedoEnElHoyo)
+export function hojaFinalizarIndividual(input: { hoyosPorMarcar: number; resultadoMatch: string | null }): HojaDeFinalizar {
   return { titulo: textoConfirmarFinalizar(input.hoyosPorMarcar, input.resultadoMatch != null), detalle: input.resultadoMatch ?? undefined }
 }
 
