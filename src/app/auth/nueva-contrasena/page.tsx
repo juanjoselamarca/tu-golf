@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { Button } from '@/components/ui/Button'
 import { buttonClassName, FOCO_VISIBLE } from '@/components/ui/button-classes'
 import { AvisoCampo } from '@/components/ui/AvisoCampo'
+import { Wordmark } from '@/components/Wordmark'
 import { Eye, EyeOff, Loader2 } from '@/components/icons'
 import { PASSWORD_MIN_LENGTH } from '@/lib/auth/register-errors'
 import { useNuevaContrasena } from './hooks/useNuevaContrasena'
@@ -47,9 +48,7 @@ export default function NuevaContrasenaPage() {
         }}
       >
         <div style={{ textAlign: 'center', marginBottom: '6px' }}>
-          <span style={{ fontFamily: '"Playfair Display", serif', fontSize: '26px', color: 'var(--text)', fontWeight: 700 }}>
-            Golfers<span style={{ color: 'var(--brand-on-bg)' }}>+</span>
-          </span>
+          <Wordmark size={26} />
         </div>
 
         {nc.estado === 'verificando' && (
