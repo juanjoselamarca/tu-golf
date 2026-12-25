@@ -1,6 +1,7 @@
 import type { LadoDeCopa } from '@/golf/formats/copa-match-play'
 import type { LadoDeLaCopa } from '@/lib/data/tournaments/copa'
 import { EQUIPO_DE_COPA } from '@/lib/torneo/colores-de-copa'
+import { FONT_SIZE } from '@/lib/font-size'
 
 /**
  * El equipo de la copa a la vista, sin abrir la fila (ensayo LB Open, 7-dic: solo se veía «6 Junior · 6 Senior»).
@@ -20,7 +21,7 @@ export function ChipDelEquipo({ lado, lados }: {
         // Un nombre de equipo largo se corta con «…» dentro de la fila (390 px), no la ensancha.
         display: 'inline-block', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', boxSizing: 'border-box',
         lineHeight: '29px', minHeight: 32, padding: '0 12px',
-        borderRadius: 999, fontSize: 15,
+        borderRadius: 999, fontSize: FONT_SIZE.body,
         fontWeight: 700, whiteSpace: 'nowrap', background: 'transparent',
         border: colores ? `1.5px solid ${colores.relleno}` : '1px dashed var(--border-md)',
         color: colores ? colores.texto : 'var(--text-2)',

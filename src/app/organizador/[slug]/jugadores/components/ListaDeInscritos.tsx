@@ -14,6 +14,7 @@ import { TablaDeInscritos } from './TablaDeInscritos'
 import { ID_TITULO_INSCRITOS } from './ids'
 import { ArmarGrupos } from './ArmarGrupos'
 import { useContextoDelPanel } from '../hooks/contextoDelPanel'
+import { FONT_SIZE } from '@/lib/font-size'
 
 /** Desde cuántos inscritos conviene buscar por nombre (12 caben en dos pantallas). */
 export const INSCRITOS_PARA_BUSCAR = 13
@@ -48,7 +49,7 @@ export function ListaDeInscritos({ players, contexto }: { players: Player[]; con
   return (
     <section aria-labelledby={ID_TITULO_INSCRITOS} style={{ marginTop: 24 }}>
       <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', marginBottom: 8 }}>
-        <h2 id={ID_TITULO_INSCRITOS} tabIndex={-1} style={{ outline: 'none', margin: 0, fontSize: 22, fontWeight: 600, color: 'var(--text)' }}>
+        <h2 id={ID_TITULO_INSCRITOS} tabIndex={-1} style={{ outline: 'none', margin: 0, fontSize: FONT_SIZE.h2, fontWeight: 600, color: 'var(--text)' }}>
           {/* Los aprobados (fuente única `contarInscritos`): el mismo número que la hoja «Revisar e iniciar». */}
           {inscritos} {inscritos === 1 ? 'inscrito' : 'inscritos'}
         </h2>
@@ -70,7 +71,7 @@ export function ListaDeInscritos({ players, contexto }: { players: Player[]; con
               onChange={(e) => { cerrarEdicion(); setBusqueda(e.target.value) }}
               placeholder="Buscar jugador"
               aria-label="Buscar jugador"
-              style={{ ...inputStyle, flex: '1 1 200px', minHeight: 44, fontSize: 16 }}
+              style={{ ...inputStyle, flex: '1 1 200px', minHeight: 44, fontSize: FONT_SIZE.body }}
             />
           )}
           {hayRetirados && FILTROS.map((f) => (
@@ -80,7 +81,7 @@ export function ListaDeInscritos({ players, contexto }: { players: Player[]; con
               aria-pressed={filtro === f.value}
               onClick={() => { cerrarEdicion(); setFiltro(f.value) }}
               style={{
-                minHeight: 44, padding: '0 14px', borderRadius: 999, fontSize: 14, fontWeight: 500, cursor: 'pointer',
+                minHeight: 44, padding: '0 14px', borderRadius: 999, fontSize: FONT_SIZE.small, fontWeight: 500, cursor: 'pointer',
                 border: filtro === f.value ? '1px solid var(--brand)' : '1px solid var(--border)',
                 background: filtro === f.value ? 'rgba(196,153,42,0.12)' : 'transparent',
                 color: filtro === f.value ? 'var(--brand-on-bg)' : 'var(--text-2)',
@@ -95,13 +96,13 @@ export function ListaDeInscritos({ players, contexto }: { players: Player[]; con
       {players.length === 0 ? pideLista ? null : (
         <div style={{ padding: 40, textAlign: 'center', color: 'var(--text-2)', background: 'var(--bg-surface)', border: '1px solid var(--border)', borderRadius: 16 }}>
           <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 12 }}><Users size={36} strokeWidth={1.5} /></div>
-          <div style={{ fontSize: 16, color: 'var(--text)', marginBottom: 4 }}>Sin jugadores aún</div>
-          <div style={{ fontSize: 14 }}>Toca «Agregar jugador» para sumar el primero.</div>
+          <div style={{ fontSize: FONT_SIZE.body, color: 'var(--text)', marginBottom: 4 }}>Sin jugadores aún</div>
+          <div style={{ fontSize: FONT_SIZE.small }}>Toca «Agregar jugador» para sumar el primero.</div>
         </div>
       ) : (
         <>
           {contexto.notaGruposFijos && contexto.groups.length > 0 && (
-            <p style={{ margin: '0 0 8px', fontSize: 14, color: 'var(--text-2)' }}>{contexto.notaGruposFijos}</p>
+            <p style={{ margin: '0 0 8px', fontSize: FONT_SIZE.small, color: 'var(--text-2)' }}>{contexto.notaGruposFijos}</p>
           )}
           <TablaDeInscritos
             visibles={visibles} players={players} contexto={contexto} etiqueta={ID_TITULO_INSCRITOS}

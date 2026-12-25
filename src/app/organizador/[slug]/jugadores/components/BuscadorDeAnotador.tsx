@@ -7,10 +7,11 @@ import { motivoImpideAnotar } from '@/golf/torneo/salidas'
 import { inputStyle } from '../styles'
 import { useProfileSearch, type Profile } from '../hooks/useProfileSearch'
 import { EstadoBusquedaPerfil } from './EstadoBusquedaPerfil'
+import { FONT_SIZE } from '@/lib/font-size'
 
 const fila: CSSProperties = { display: 'flex', alignItems: 'center', gap: '12px', minHeight: '48px', borderTop: '1px solid var(--border)' }
-const nombre: CSSProperties = { flex: 1, minWidth: 0, overflowWrap: 'anywhere', fontSize: '16px', color: 'var(--text)' }
-const detalle: CSSProperties = { display: 'block', fontSize: '13px', color: 'var(--text-2)' }
+const nombre: CSSProperties = { flex: 1, minWidth: 0, overflowWrap: 'anywhere', fontSize: FONT_SIZE.body, color: 'var(--text)' }
+const detalle: CSSProperties = { display: 'block', fontSize: FONT_SIZE.caption, color: 'var(--text-2)' }
 
 interface Props {
   grupo: string
@@ -35,7 +36,7 @@ export function BuscadorDeAnotador({ grupo, motivoParaNoElegir, onElegir, onCanc
 
   return (
     <div data-testid="buscador-de-anotador" style={{ marginTop: '8px' }}>
-      <label htmlFor={`${id}-q`} style={{ display: 'block', fontSize: '13px', color: 'var(--text-2)' }}>
+      <label htmlFor={`${id}-q`} style={{ display: 'block', fontSize: FONT_SIZE.caption, color: 'var(--text-2)' }}>
         Busca quién anota {grupo}
       </label>
       <input

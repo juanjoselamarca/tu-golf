@@ -9,14 +9,15 @@ import { BottomSheet } from '@/components/ui/BottomSheet'
 import { Button } from '@/components/ui/Button'
 import { formatearIndice, MARCA_SIN_HANDICAP } from '@/golf/handicap-index-range'
 import type { InscritoDeLaLlave } from '@/lib/data/tournaments/llave-del-panel'
+import { FONT_SIZE } from '@/lib/font-size'
 
 
 function Fila({ numero, jugador, children }: { numero: number; jugador: InscritoDeLaLlave; children?: ReactNode }) {
   return (
     <li data-testid="siembra-fila" style={{ minHeight: '48px', display: 'flex', alignItems: 'center', gap: '12px', padding: '0 4px 0 12px', borderTop: numero === 1 ? undefined : '1px solid var(--border)' }}>
-      <span className="num" style={{ flex: 'none', minWidth: '20px', fontSize: '13px', fontWeight: 500, color: 'var(--text-2)', textAlign: 'center' }}>{numero}</span>
-      <span style={{ flex: 1, minWidth: 0, padding: '6px 0', fontSize: '16px', lineHeight: 1.25, fontWeight: 500, color: 'var(--text)', overflowWrap: 'normal', wordBreak: 'normal' }}>{jugador.nombre}</span>
-      <span className="num" aria-label={`Índice ${jugador.indice != null ? formatearIndice(jugador.indice) : MARCA_SIN_HANDICAP}`} style={{ flex: 'none', fontSize: '14px', color: 'var(--text-2)', paddingRight: children ? 0 : '8px' }}>{jugador.indice != null ? formatearIndice(jugador.indice) : MARCA_SIN_HANDICAP}</span>
+      <span className="num" style={{ flex: 'none', minWidth: '20px', fontSize: FONT_SIZE.caption, fontWeight: 500, color: 'var(--text-2)', textAlign: 'center' }}>{numero}</span>
+      <span style={{ flex: 1, minWidth: 0, padding: '6px 0', fontSize: FONT_SIZE.body, lineHeight: 1.25, fontWeight: 500, color: 'var(--text)', overflowWrap: 'normal', wordBreak: 'normal' }}>{jugador.nombre}</span>
+      <span className="num" aria-label={`Índice ${jugador.indice != null ? formatearIndice(jugador.indice) : MARCA_SIN_HANDICAP}`} style={{ flex: 'none', fontSize: FONT_SIZE.small, color: 'var(--text-2)', paddingRight: children ? 0 : '8px' }}>{jugador.indice != null ? formatearIndice(jugador.indice) : MARCA_SIN_HANDICAP}</span>
       {children}
     </li>
   )
@@ -61,7 +62,7 @@ export function AjustarSiembraSheet({ abierto, orden, jugadores, guardando, arma
         </Button>
       )}
     >
-      <h2 style={{ margin: '0 0 16px', fontSize: '18px', fontWeight: 700, color: 'var(--text)' }}>Ajustar siembra</h2>
+      <h2 style={{ margin: '0 0 16px', fontSize: FONT_SIZE.h2, fontWeight: 700, color: 'var(--text)' }}>Ajustar siembra</h2>
       <ol aria-label="Siembra" style={LISTA}>
         {enOrden.map((j, i) => (
           <Fila key={j.id} numero={i + 1} jugador={j}>

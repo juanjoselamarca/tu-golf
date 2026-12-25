@@ -3,6 +3,7 @@
 import { AlertTriangle } from '@/components/icons'
 import { unirNombres } from '@/golf/ronda-libre/juego-en-vivo'
 import type { SalidaSinAnotador } from '../hooks/salidasSinAnotador'
+import { FONT_SIZE } from '@/lib/font-size'
 
 interface Props {
   salidas: SalidaSinAnotador[]
@@ -21,7 +22,7 @@ export function AvisoDeAnotadores({ salidas, onAnotaElOrganizador, guardando }: 
       style={{
         display: 'flex', alignItems: 'flex-start', gap: '8px', margin: '0 0 12px', padding: '10px 12px',
         background: 'var(--status-warn-bg)', border: '1px solid var(--status-warn-border)', borderRadius: '10px',
-        fontSize: '13px', color: 'var(--text)',
+        fontSize: FONT_SIZE.caption, color: 'var(--text)',
       }}
     >
       <AlertTriangle size={18} aria-hidden="true" style={{ flexShrink: 0, color: 'var(--status-warn-fg)', marginTop: '1px' }} />
@@ -41,7 +42,7 @@ export function AvisoDeAnotadores({ salidas, onAnotaElOrganizador, guardando }: 
                 onClick={() => onAnotaElOrganizador(s.grupos[0])}
                 style={{
                   justifySelf: 'start', minHeight: '44px', padding: '0 14px', borderRadius: '8px', border: '1px solid var(--border-md)',
-                  background: 'var(--bg)', color: 'var(--text)', fontSize: '15px', fontWeight: 600,
+                  background: 'var(--bg)', color: 'var(--text)', fontSize: FONT_SIZE.body, fontWeight: 600,
                   cursor: guardando ? 'wait' : 'pointer', opacity: guardando ? 0.6 : 1, touchAction: 'manipulation',
                 }}
               >

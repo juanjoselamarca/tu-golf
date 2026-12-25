@@ -9,6 +9,7 @@ import { shareableText } from '@/golf/share/whatsapp'
 import { IconoWhatsApp } from '@/components/icons/IconoWhatsApp'
 import { torneoVisiblePublicamente } from '@/golf/tournament-status'
 import { TOCA_ABRIR_INSCRIPCIONES } from '@/golf/torneo/entrada-del-evento'
+import { FONT_SIZE } from '@/lib/font-size'
 
 interface Props {
   slug: string
@@ -38,13 +39,13 @@ const estiloTarjeta = {
   textAlign: 'center',
 } as const
 
-const estiloEyebrow = { fontSize: '13px', fontWeight: 600, color: 'var(--text-2)', marginBottom: '16px' } as const
+const estiloEyebrow = { fontSize: FONT_SIZE.caption, fontWeight: 600, color: 'var(--text-2)', marginBottom: '16px' } as const
 
 /** Sin link todavía (borrador, o evento sin portada): no hay nada que tocar, así que no es tarjeta, es una sección. */
 const estiloSeccion = { borderTop: '1px solid var(--border-md)', padding: '16px 0 0', marginBottom: '24px' } as const
-const estiloTituloSeccion = { margin: '0 0 8px', fontSize: '18px', fontWeight: 600, lineHeight: 1.3, color: 'var(--text)' } as const
-const estiloTextoSeccion = { margin: 0, fontSize: '14px', color: 'var(--text)', lineHeight: 1.45 } as const
-const estiloNotaSeccion = { margin: '4px 0 0', fontSize: '13px', color: 'var(--text-2)', lineHeight: 1.45 } as const
+const estiloTituloSeccion = { margin: '0 0 8px', fontSize: FONT_SIZE.h2, fontWeight: 600, lineHeight: 1.3, color: 'var(--text)' } as const
+const estiloTextoSeccion = { margin: 0, fontSize: FONT_SIZE.small, color: 'var(--text)', lineHeight: 1.45 } as const
+const estiloNotaSeccion = { margin: '4px 0 0', fontSize: FONT_SIZE.caption, color: 'var(--text-2)', lineHeight: 1.45 } as const
 
 /** Tarjeta de invitación: QR + copiar link de unirse + código del torneo.
  *  El QR codifica la URL de inscripción para que el organizador lo imprima
@@ -149,12 +150,12 @@ export function TournamentInvitationCard({ slug, codigo, tournamentName, status,
       </div>
 
       {tournamentName && (
-        <div style={{ fontSize: '14px', fontWeight: 600, color: 'var(--text)', marginBottom: '4px' }}>
+        <div style={{ fontSize: FONT_SIZE.small, fontWeight: 600, color: 'var(--text)', marginBottom: '4px' }}>
           {tournamentName}
         </div>
       )}
 
-      <div style={{ fontSize: '11px', color: 'var(--text-2)', marginBottom: '14px' }}>
+      <div style={{ fontSize: FONT_SIZE.caption, color: 'var(--text-2)', marginBottom: '14px' }}>
         Escanea para inscribirte
       </div>
 
@@ -169,7 +170,7 @@ export function TournamentInvitationCard({ slug, codigo, tournamentName, status,
           padding: '6px 16px',
           minHeight: '44px',
           borderRadius: '8px',
-          fontSize: '13px',
+          fontSize: FONT_SIZE.caption,
           fontWeight: 600,
           cursor: 'pointer',
           transition: 'all 200ms',
@@ -199,7 +200,7 @@ export function TournamentInvitationCard({ slug, codigo, tournamentName, status,
           color: '#062b14',
           padding: '12px 28px',
           borderRadius: '10px',
-          fontSize: '15px',
+          fontSize: FONT_SIZE.body,
           fontWeight: 700,
           cursor: 'pointer',
           transition: 'all 200ms',
@@ -227,7 +228,7 @@ export function TournamentInvitationCard({ slug, codigo, tournamentName, status,
           color: linkCopied ? 'var(--status-live-fg)' : 'var(--brand-on-bg)',
           padding: '12px 28px',
           borderRadius: '10px',
-          fontSize: '15px',
+          fontSize: FONT_SIZE.body,
           fontWeight: 700,
           cursor: 'pointer',
           transition: 'all 200ms',
@@ -257,7 +258,7 @@ export function TournamentInvitationCard({ slug, codigo, tournamentName, status,
               color: joinCopied ? 'var(--status-live-fg)' : 'var(--text-2)',
               minHeight: '44px',
               padding: '0 12px',
-              fontSize: '14px',
+              fontSize: FONT_SIZE.small,
               cursor: 'pointer',
               textDecoration: 'underline',
               textUnderlineOffset: '2px',
@@ -270,11 +271,11 @@ export function TournamentInvitationCard({ slug, codigo, tournamentName, status,
 
       {/* Code reference - secondary */}
       {!inscribeElComite && <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '10px' }}>
-        <span style={{ fontSize: '12px', color: 'var(--text-2)' }}>Código:</span>
+        <span style={{ fontSize: FONT_SIZE.caption, color: 'var(--text-2)' }}>Código:</span>
         <span
           style={{
-            fontFamily: 'monospace',
-            fontSize: '16px',
+            fontFamily: 'var(--font-dm-mono), monospace',
+            fontSize: FONT_SIZE.body,
             fontWeight: 700,
             color: 'var(--brand-on-bg)',
             letterSpacing: '0.1em',
@@ -297,7 +298,7 @@ export function TournamentInvitationCard({ slug, codigo, tournamentName, status,
             padding: '0 12px',
             minHeight: '44px',
             minWidth: '44px',
-            fontSize: '13px',
+            fontSize: FONT_SIZE.caption,
             cursor: 'pointer',
             textDecoration: 'underline',
             textUnderlineOffset: '2px',

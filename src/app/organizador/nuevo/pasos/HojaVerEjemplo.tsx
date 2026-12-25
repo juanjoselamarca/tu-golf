@@ -20,6 +20,7 @@ import MatchPlayHeadToHead from '@/app/torneo/[slug]/en-vivo/formats/MatchPlayHe
 import LlaveDeMatchPlay from '@/app/torneo/[slug]/en-vivo/formats/llave/LlaveDeMatchPlay'
 import { lineaDeLoElegido } from './variantes'
 import { tablaPropiaDelBorrador } from '@/golf/formats/tabla-stableford'
+import { FONT_SIZE } from '@/lib/font-size'
 
 type ConfigDelEjemplo = Pick<TournamentConfig, 'format' | 'modo' | 'categories' | 'stableford_config' | 'match_play_config'>
 
@@ -107,7 +108,7 @@ function nombreDeEquipo(nombre: string | undefined, n: number): string {
 
 const cabezaStyle: React.CSSProperties = { display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }
 
-const tituloStyle: React.CSSProperties = { margin: 0, fontSize: 22, fontWeight: 600, lineHeight: 1.25, color: 'var(--text)' }
+const tituloStyle: React.CSSProperties = { margin: 0, fontSize: FONT_SIZE.h2, fontWeight: 600, lineHeight: 1.25, color: 'var(--text)' }
 
 const etiquetaEjemploStyle: React.CSSProperties = {
   flex: 'none',
@@ -115,12 +116,12 @@ const etiquetaEjemploStyle: React.CSSProperties = {
   padding: '2px 8px',
   borderRadius: 6,
   border: '1px solid var(--border-md)',
-  fontSize: 13,
+  fontSize: FONT_SIZE.caption,
   fontWeight: 600,
   color: 'var(--text-2)',
 }
 
-const lineaStyle: React.CSSProperties = { margin: '4px 0 16px', fontSize: 15, color: 'var(--text-2)' }
+const lineaStyle: React.CSSProperties = { margin: '4px 0 16px', fontSize: FONT_SIZE.body, color: 'var(--text-2)' }
 
 const cajaStyle: React.CSSProperties = {
   borderRadius: 14,

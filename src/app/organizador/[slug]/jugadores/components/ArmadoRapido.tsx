@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { Shuffle } from '@/components/icons'
 import { textoSinEquipo } from '../hooks/candidatosPorEquipo'
+import { FONT_SIZE } from '@/lib/font-size'
 
 /** `etiqueta`: su número con el rótulo real del torneo («Índice 12,3» o «HCP 14», `etiquetaDelHandicap`). */
 export interface SinPareja { id: string; nombre: string; etiqueta: string }
@@ -23,10 +24,10 @@ export const botonPrincipal = (ocupado: boolean, secundario = false) => ({
   ...(secundario
     ? { border: '1.5px solid var(--brand-on-bg)', background: 'transparent', color: 'var(--brand-on-bg)' }
     : { border: 'none', background: 'var(--brand)', color: 'var(--brand-dark)' }),
-  fontSize: 16, fontWeight: 600,
+  fontSize: FONT_SIZE.body, fontWeight: 600,
   cursor: ocupado ? 'wait' : 'pointer', opacity: ocupado ? 0.6 : 1, touchAction: 'manipulation' as const,
 })
-const nota = { margin: '8px 0 0', fontSize: 13, lineHeight: 1.45, color: 'var(--text-2)' }
+const nota = { margin: '8px 0 0', fontSize: FONT_SIZE.caption, lineHeight: 1.45, color: 'var(--text-2)' }
 
 /** Los atajos del paso Grupos: «Armar matches» (copa) y parejas de a dos toques. Horarios y anotadores: el bloque de horarios. */
 export function ArmadoRapido({ copa, parejas, ocupado, secundario = false }: Props) {
@@ -57,7 +58,7 @@ export function ArmadoRapido({ copa, parejas, ocupado, secundario = false }: Pro
 
       {parejas && parejas.sinPareja.length > 0 && (
         <div>
-          <h3 style={{ margin: 0, fontSize: 15, fontWeight: 600, color: 'var(--text)' }}>Sin pareja ({parejas.sinPareja.length})</h3>
+          <h3 style={{ margin: 0, fontSize: FONT_SIZE.body, fontWeight: 600, color: 'var(--text)' }}>Sin pareja ({parejas.sinPareja.length})</h3>
           <p role="status" style={{ ...nota, margin: '4px 0 8px', color: nombreMarcado ? 'var(--text)' : 'var(--text-2)', fontWeight: nombreMarcado ? 600 : 400 }}>
             {nombreMarcado ? `Elige con quién juega ${nombreMarcado}` : 'Toca a uno y después a su pareja.'}
           </p>
@@ -73,14 +74,14 @@ export function ArmadoRapido({ copa, parejas, ocupado, secundario = false }: Pro
                     onClick={() => void tocar(p.id)}
                     style={{
                       width: '100%', minHeight: 52, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
-                      padding: '0 16px', borderRadius: 12, fontSize: 16, textAlign: 'left', touchAction: 'manipulation',
+                      padding: '0 16px', borderRadius: 12, fontSize: FONT_SIZE.body, textAlign: 'left', touchAction: 'manipulation',
                       background: 'var(--bg)', color: 'var(--text)',
                       border: esMarcado ? '2px solid var(--brand-on-bg)' : '1px solid var(--border-md)',
                       fontWeight: esMarcado ? 700 : 500, cursor: ocupado ? 'wait' : 'pointer', opacity: ocupado === 'pareja' ? 0.6 : 1,
                     }}
                   >
                     <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.nombre}</span>
-                    <span style={{ flexShrink: 0, fontSize: 14, color: 'var(--text-2)', fontWeight: 500 }}>
+                    <span style={{ flexShrink: 0, fontSize: FONT_SIZE.small, color: 'var(--text-2)', fontWeight: 500 }}>
                       {esMarcado ? 'Elegido' : p.etiqueta}
                     </span>
                   </button>

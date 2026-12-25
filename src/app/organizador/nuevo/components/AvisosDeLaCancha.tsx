@@ -7,6 +7,7 @@
 // sesión no está en `courses` (viene del SSR): ahí no hay aviso y manda el gate del servidor.
 
 import type { CourseOption } from '../types'
+import { FONT_SIZE } from '@/lib/font-size'
 
 export function AvisosDeLaCancha({ cancha, hoyos }: { cancha: CourseOption | null | undefined; hoyos: number }) {
   const veredicto = cancha?.aptitud?.[hoyos as 9 | 18]
@@ -42,7 +43,7 @@ const avisoCanchaStyle: React.CSSProperties = {
   background: 'rgba(217, 119, 6, 0.10)',
   border: '1px solid rgba(217, 119, 6, 0.35)',
   color: 'var(--text-primary)',
-  fontSize: 12,
+  fontSize: FONT_SIZE.caption,
   lineHeight: 1.4,
 }
 
@@ -54,7 +55,7 @@ const avisoIconStyle: React.CSSProperties = {
   background: '#d97706',
   color: '#fff',
   fontWeight: 700,
-  fontSize: 11,
+  fontSize: FONT_SIZE.caption,
   lineHeight: '16px',
   textAlign: 'center',
 }

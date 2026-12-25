@@ -15,6 +15,7 @@ import { rutaDeLaPortadaParaRevisar, TITULO_UNIR_EN_EVENTO } from '@/golf/torneo
 import { quitarUnionPendienteDeLaUrl, type UnionPendiente } from '@/lib/dos-formatos-cliente'
 import { inputStyle } from '../styles'
 import type { useTorneoDosFormatos } from '../hooks/useTorneoDosFormatos'
+import { FONT_SIZE } from '@/lib/font-size'
 
 interface Props {
   /** Estado y acciones del vínculo: el panel llama al hook una vez y lo comparte con la tarjeta de invitación. */
@@ -36,21 +37,21 @@ const tarjeta: CSSProperties = {
   padding: '16px',
   marginBottom: '24px',
 }
-const titulo: CSSProperties = { margin: 0, fontSize: '18px', fontWeight: 600, color: 'var(--text)' }
-const texto: CSSProperties = { margin: '4px 0 0', fontSize: '14px', color: 'var(--text-2)', lineHeight: 1.45 }
-const etiqueta: CSSProperties = { display: 'block', fontSize: '13px', fontWeight: 500, color: 'var(--text-2)', margin: '16px 0 4px' }
-const fila: CSSProperties = { display: 'flex', alignItems: 'center', gap: '12px', minHeight: '44px', fontSize: '16px', color: 'var(--text)' }
+const titulo: CSSProperties = { margin: 0, fontSize: FONT_SIZE.h2, fontWeight: 600, color: 'var(--text)' }
+const texto: CSSProperties = { margin: '4px 0 0', fontSize: FONT_SIZE.small, color: 'var(--text-2)', lineHeight: 1.45 }
+const etiqueta: CSSProperties = { display: 'block', fontSize: FONT_SIZE.caption, fontWeight: 500, color: 'var(--text-2)', margin: '16px 0 4px' }
+const fila: CSSProperties = { display: 'flex', alignItems: 'center', gap: '12px', minHeight: '44px', fontSize: FONT_SIZE.body, color: 'var(--text)' }
 const avisoPendiente: CSSProperties = {
   margin: '12px 0 0',
   padding: '12px 14px',
   borderRadius: '10px',
   border: '1px solid var(--brand-on-bg)',
-  fontSize: '15px',
+  fontSize: FONT_SIZE.body,
   fontWeight: 600,
   color: 'var(--text)',
   lineHeight: 1.45,
 }
-const numero: CSSProperties = { width: '24px', flexShrink: 0, fontSize: '14px', fontWeight: 600, color: 'var(--text-2)', fontVariantNumeric: 'tabular-nums' }
+const numero: CSSProperties = { width: '24px', flexShrink: 0, fontSize: FONT_SIZE.small, fontWeight: 600, color: 'var(--text-2)', fontVariantNumeric: 'tabular-nums' }
 
 function etiquetaDelCandidato(t: TorneoVinculable): string {
   const fecha = t.date_start ? ` · ${formatDate(t.date_start)}` : ''

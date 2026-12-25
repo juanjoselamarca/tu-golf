@@ -18,6 +18,7 @@ import type { DraftSummary, TournamentSummary } from '../types'
 import { TOURNAMENT_TEMPLATES, type TournamentTemplate } from '../tournament-templates'
 import type { EventoNuevo } from '../evento-nuevo'
 import { AvisoDelEvento, OpcionEventoDeDosFormatos } from './EventoNuevo'
+import { FONT_SIZE } from '@/lib/font-size'
 
 export interface StartModalProps {
   recentTournaments: TournamentSummary[]
@@ -242,18 +243,18 @@ const containerStyle: React.CSSProperties = {
   gap: 16,
 }
 
-// h1 de página = Playfair 32px (DESIGN.md §4).
+// h1 de página = Playfair 28 / 600 (DESIGN.md §4).
 const titleStyle: React.CSSProperties = {
   margin: 0,
   fontFamily: 'var(--font-playfair), "Playfair Display", serif',
-  fontSize: 32,
-  fontWeight: 700,
+  fontSize: FONT_SIZE.h1,
+  fontWeight: 600,
   lineHeight: 1.15,
 }
 
 const subtitleStyle: React.CSSProperties = {
   margin: 0,
-  fontSize: 14,
+  fontSize: FONT_SIZE.small,
   color: 'var(--text-secondary)',
 }
 
@@ -262,7 +263,7 @@ const errorStyle: React.CSSProperties = {
   color: 'var(--error-fg)',
   padding: '8px 12px',
   borderRadius: 8,
-  fontSize: 13,
+  fontSize: FONT_SIZE.caption,
   border: '1px solid var(--error-border)',
 }
 
@@ -276,12 +277,9 @@ const sectionStyle: React.CSSProperties = {
 
 const sectionTitleStyle: React.CSSProperties = {
   margin: 0,
-  fontSize: 12,
+  fontSize: FONT_SIZE.caption,
   fontWeight: 700,
   color: 'var(--text-3)',
-  textTransform: 'uppercase',
-  letterSpacing: '0.1em',
-  fontFamily: '"DM Mono", monospace',
 }
 
 const listStyle: React.CSSProperties = {
@@ -309,7 +307,7 @@ const listButtonStyle: React.CSSProperties = {
   border: '1px solid var(--border)',
   background: 'var(--bg-surface)',
   fontFamily: 'inherit',
-  fontSize: 14,
+  fontSize: FONT_SIZE.small,
   color: 'var(--text-primary)',
   cursor: 'pointer',
   textAlign: 'left',
@@ -317,7 +315,7 @@ const listButtonStyle: React.CSSProperties = {
 }
 
 const listMetaStyle: React.CSSProperties = {
-  fontSize: 12,
+  fontSize: FONT_SIZE.caption,
   color: 'var(--text-secondary)',
 }
 
@@ -338,7 +336,7 @@ const templateCardStyle: React.CSSProperties = {
   border: '1px solid var(--border)',
   background: 'var(--bg-surface)',
   fontFamily: 'inherit',
-  fontSize: 14,
+  fontSize: FONT_SIZE.small,
   color: 'var(--text-primary)',
   cursor: 'pointer',
   textAlign: 'left',
@@ -347,11 +345,11 @@ const templateCardStyle: React.CSSProperties = {
 
 const templateNameStyle: React.CSSProperties = {
   fontWeight: 600,
-  fontSize: 14,
+  fontSize: FONT_SIZE.small,
 }
 
 const templateDescStyle: React.CSSProperties = {
-  fontSize: 12,
+  fontSize: FONT_SIZE.caption,
   color: 'var(--text-secondary)',
   lineHeight: 1.3,
 }

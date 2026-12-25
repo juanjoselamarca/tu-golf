@@ -4,6 +4,7 @@ import { buttonClassName } from '@/components/ui/button-classes'
 import { nombreEnElEvento } from '@/golf/torneo/dos-formatos'
 import { rutaPanelDelTorneo, VOLVER_A_MIS_TORNEOS } from '@/golf/torneo/entrada-del-evento'
 import type { TorneoConocidoDelEvento } from '@/lib/data/panel-del-evento'
+import { FONT_SIZE } from '@/lib/font-size'
 
 /** Por qué no hay panel del evento: un torneo no se pudo leer, o el organizador organiza solo uno de los dos. */
 export type MotivoSinPanel = 'incompleto' | 'organizas_uno'
@@ -25,17 +26,17 @@ export function PanelDelEventoNoDisponible({ nombre, torneos, motivo }: {
   return (
     <div className="grow shrink-0" style={{ background: 'var(--bg)', paddingBottom: 'calc(44px + env(safe-area-inset-bottom, 0px))' }}>
       <div className="mx-auto max-w-[640px] px-4 pt-3">
-        <Link href={VOLVER_A_MIS_TORNEOS.href} className="inline-flex min-h-[44px] items-center gap-1.5 text-[15px]" style={{ color: 'var(--text-2)' }}>
-          <span aria-hidden="true" style={{ fontSize: 18 }}>←</span> {VOLVER_A_MIS_TORNEOS.texto}
+        <Link href={VOLVER_A_MIS_TORNEOS.href} className="inline-flex min-h-[44px] items-center gap-1.5 text-body" style={{ color: 'var(--text-2)' }}>
+          <span aria-hidden="true" style={{ fontSize: FONT_SIZE.h2 }}>←</span> {VOLVER_A_MIS_TORNEOS.texto}
         </Link>
-        <p className="mt-1 text-[13px] font-semibold" style={{ color: 'var(--text-2)' }}>Evento</p>
+        <p className="mt-1 text-caption font-semibold" style={{ color: 'var(--text-2)' }}>Evento</p>
         <h1
-          className="mt-0.5 text-[30px] leading-tight"
+          className="mt-0.5 text-h1 leading-tight"
           style={{ fontFamily: 'var(--font-playfair), "Playfair Display", serif', color: 'var(--text)', overflowWrap: 'anywhere' }}
         >
           {nombre ?? 'Evento no disponible'}
         </h1>
-        <p role="status" className="mt-3 text-[15px]" style={{ color: 'var(--text-2)' }} data-testid="panel-evento-no-disponible">
+        <p role="status" className="mt-3 text-body" style={{ color: 'var(--text-2)' }} data-testid="panel-evento-no-disponible">
           {torneos.length > 0 ? TEXTO[motivo] : 'No encontramos este evento, o ya no tienes acceso a él.'}
         </p>
         {torneos.length > 0 ? (

@@ -5,6 +5,7 @@
 import type { CSSProperties } from 'react'
 import { formatearHandicap, PLACEHOLDER_CAMPO_HANDICAP_ANGOSTO, presentacionHandicapInscrito } from '@/golf/handicap-index-range'
 import type { CampoEditado, EdicionPorHcp, UseHcpEditorReturn } from '../scoring/hooks/useHcpEditor'
+import { FONT_SIZE } from '@/lib/font-size'
 
 interface Props {
   playerId: string
@@ -30,12 +31,12 @@ function estiloCasilla(falta: boolean, plana: Plana = null): CSSProperties {
   const base: CSSProperties = {
     background: 'transparent', border: falta ? '2px solid var(--brand)' : '1px solid var(--border-md)', borderRadius: '8px',
     color: 'var(--brand-on-bg)', cursor: 'pointer', minHeight: '44px', minWidth: '56px', padding: '8px 12px',
-    fontSize: '16px', fontWeight: 600, fontVariantNumeric: 'tabular-nums',
+    fontSize: FONT_SIZE.body, fontWeight: 600, fontVariantNumeric: 'tabular-nums',
   }
   if (!plana) return base
   return {
     ...base, border: falta ? '2px solid var(--brand)' : '1px solid transparent', color: 'var(--text)', minWidth: '44px',
-    padding: '8px 4px', textAlign: 'right', fontSize: '17px', fontWeight: plana === 'fuerte' ? 700 : 400,
+    padding: '8px 4px', textAlign: 'right', fontSize: FONT_SIZE.h2, fontWeight: plana === 'fuerte' ? 700 : 400,
   }
 }
 
@@ -71,9 +72,9 @@ function CasillaEnEdicion({ playerId, campo, rotulo, editor }: { playerId: strin
           if (e.key === 'Enter') editor.save(playerId, campo)
           if (e.key === 'Escape') editor.cancel()
         }}
-        style={{ width: '72px', minHeight: '44px', background: 'var(--bg)', border: '1px solid var(--brand-on-bg)', borderRadius: '8px', color: 'var(--text)', textAlign: 'center', fontSize: '16px', padding: '8px', outline: 'none', opacity: guardando ? 0.6 : 1 }}
+        style={{ width: '72px', minHeight: '44px', background: 'var(--bg)', border: '1px solid var(--brand-on-bg)', borderRadius: '8px', color: 'var(--text)', textAlign: 'center', fontSize: FONT_SIZE.body, padding: '8px', outline: 'none', opacity: guardando ? 0.6 : 1 }}
       />
-      {guardando && <div role="status" style={{ color: 'var(--text-2)', fontSize: '13px', marginTop: '4px' }}>Guardando…</div>}
+      {guardando && <div role="status" style={{ color: 'var(--text-2)', fontSize: FONT_SIZE.caption, marginTop: '4px' }}>Guardando…</div>}
     </div>
   )
 }

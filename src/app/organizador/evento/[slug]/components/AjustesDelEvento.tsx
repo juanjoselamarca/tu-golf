@@ -13,8 +13,9 @@ import { NOMBRE_EVENTO_MAX, nombreDelEventoValido } from '@/golf/torneo/dos-form
 import { VOLVER_A_MIS_TORNEOS } from '@/golf/torneo/entrada-del-evento'
 import { useTorneoDosFormatos } from '@/app/organizador/[slug]/jugadores/hooks/useTorneoDosFormatos'
 import { useTapGuard } from '@/hooks/useTapGuard'
+import { FONT_SIZE } from '@/lib/font-size'
 
-const texto = { margin: '4px 0 0', fontSize: 14, color: 'var(--text-2)', lineHeight: 1.45 } as const
+const texto = { margin: '4px 0 0', fontSize: FONT_SIZE.small, color: 'var(--text-2)', lineHeight: 1.45 } as const
 
 interface Props {
   slugDelPrimero: string
@@ -36,7 +37,7 @@ export function AjustesDelEvento({ slugDelPrimero, nombre, separable }: Props) {
     <details className="mt-6" data-testid="ajustes-del-evento">
       <summary
         className="plegable-summary"
-        style={{ minHeight: 48, display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', color: 'var(--text-2)', fontSize: 15, fontWeight: 600 }}
+        style={{ minHeight: 48, display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', color: 'var(--text-2)', fontSize: FONT_SIZE.body, fontWeight: 600 }}
       >
         Editar evento
         <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg>
@@ -53,7 +54,7 @@ export function AjustesDelEvento({ slugDelPrimero, nombre, separable }: Props) {
               }
             }}
           >
-            <label htmlFor={id} style={{ display: 'block', fontSize: 13, fontWeight: 600, color: 'var(--text-2)', marginBottom: 4 }}>Nombre del evento</label>
+            <label htmlFor={id} style={{ display: 'block', fontSize: FONT_SIZE.caption, fontWeight: 600, color: 'var(--text-2)', marginBottom: 4 }}>Nombre del evento</label>
             <input
               id={id}
               value={nombreNuevo}
@@ -62,7 +63,7 @@ export function AjustesDelEvento({ slugDelPrimero, nombre, separable }: Props) {
               autoFocus
               enterKeyHint="done"
               className="w-full rounded-xl border px-3"
-              style={{ minHeight: 48, fontSize: 16, background: 'var(--bg)', borderColor: 'var(--border)', color: 'var(--text)' }}
+              style={{ minHeight: 48, fontSize: FONT_SIZE.body, background: 'var(--bg)', borderColor: 'var(--border)', color: 'var(--text)' }}
             />
             <p style={texto}>El link de la portada no cambia.</p>
             <div className="mt-3 flex flex-wrap gap-2">

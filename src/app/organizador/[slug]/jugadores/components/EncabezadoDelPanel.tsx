@@ -10,6 +10,7 @@ import { VOLVER_A_MIS_TORNEOS, type VolverDelPanel, TOCA_ABRIR_INSCRIPCIONES } f
 import type { SharePayload } from '@/golf/share/types'
 import { useToast } from '@/hooks/useToast'
 import { fotoDeLaLamina } from '@/lib/eventos/galeria-de-portada'
+import { FONT_SIZE } from '@/lib/font-size'
 
 /** En borrador el ícono sigue a la vista (mismo lugar en todo estado), pero dice por qué todavía no hay link. */
 export const TEXTO_SIN_LINK_EN_BORRADOR = 'El link se activa al abrir inscripciones'
@@ -53,9 +54,9 @@ export function EncabezadoDelPanel({ nombre, cancha, status, compartir, inscribe
         <Link
           href={volver.href}
           data-testid="panel-volver"
-          style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 44, color: 'var(--text-2)', fontSize: 15, textDecoration: 'none' }}
+          style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 44, color: 'var(--text-2)', fontSize: FONT_SIZE.body, textDecoration: 'none' }}
         >
-          <span aria-hidden="true" style={{ fontSize: 18 }}>←</span> {volver.texto}
+          <span aria-hidden="true" style={{ fontSize: FONT_SIZE.h2 }}>←</span> {volver.texto}
         </Link>
         {compartir ? (
           <ShareButton payload={compartir} variant="ghost" size="md" className="!px-0 w-12">{icono}</ShareButton>
@@ -82,7 +83,7 @@ export function EncabezadoDelPanel({ nombre, cancha, status, compartir, inscribe
           </>
         )}
       </p>
-      <h1 style={{ fontFamily: 'var(--font-playfair), "Playfair Display", serif', fontSize: 28, fontWeight: 600, lineHeight: 1.15, color: 'var(--text)', margin: '2px 0 16px', overflowWrap: 'anywhere' }}>
+      <h1 style={{ fontFamily: 'var(--font-playfair), "Playfair Display", serif', fontSize: FONT_SIZE.h1, fontWeight: 600, lineHeight: 1.15, color: 'var(--text)', margin: '2px 0 16px', overflowWrap: 'anywhere' }}>
         {nombre}
       </h1>
       {children}
@@ -106,7 +107,7 @@ const estadoStyle: React.CSSProperties = {
   flexWrap: 'wrap',
   gap: 6,
   margin: 0,
-  fontSize: 13,
+  fontSize: FONT_SIZE.caption,
   color: 'var(--text-2)',
 }
 

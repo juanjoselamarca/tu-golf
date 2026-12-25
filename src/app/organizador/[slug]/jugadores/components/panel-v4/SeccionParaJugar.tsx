@@ -6,6 +6,7 @@ import type { DondeSeArregla, FilaParaJugar } from '@/lib/data/tournaments/para-
 import type { ParaJugar } from '../../hooks/useParaJugar'
 import { PildoraSugerido } from '@/components/PildoraSugerido'
 import { FilaDelPanel, TextoEnUnaLinea, type AccionDeLaFila } from './FilaDelPanel'
+import { FONT_SIZE } from '@/lib/font-size'
 
 interface Props {
   /** null mientras se leen grupos y tees. */
@@ -33,12 +34,12 @@ export function SeccionParaJugar({ paraJugar, errorDeLectura, accionDe }: Props)
           accion={accionDe(f.donde ?? 'editar')}
         />
       )) : errorDeLectura ? (
-        <div role="alert" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 64, fontSize: 14, color: 'var(--error-fg)' }}>
+        <div role="alert" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 64, fontSize: FONT_SIZE.small, color: 'var(--error-fg)' }}>
           <span>{errorDeLectura.texto}</span>
-          <button type="button" onClick={errorDeLectura.onReintentar} style={{ minHeight: 44, padding: '0 14px', borderRadius: 10, border: '1px solid var(--surface-border-strong)', background: 'var(--bg-surface)', color: 'var(--text)', fontWeight: 600, fontSize: 14, cursor: 'pointer' }}>Reintentar</button>
+          <button type="button" onClick={errorDeLectura.onReintentar} style={{ minHeight: 44, padding: '0 14px', borderRadius: 10, border: '1px solid var(--surface-border-strong)', background: 'var(--bg-surface)', color: 'var(--text)', fontWeight: 600, fontSize: FONT_SIZE.small, cursor: 'pointer' }}>Reintentar</button>
         </div>
       ) : (
-        <p aria-busy="true" style={{ minHeight: 64, display: 'flex', alignItems: 'center', margin: 0, fontSize: 14, color: 'var(--text-2)' }}>Revisando…</p>
+        <p aria-busy="true" style={{ minHeight: 64, display: 'flex', alignItems: 'center', margin: 0, fontSize: FONT_SIZE.small, color: 'var(--text-2)' }}>Revisando…</p>
       )}
     </section>
   )
@@ -78,13 +79,13 @@ export function EncabezadoDeSeccion({ id, titulo, pildora, llena = false, cuenta
 }) {
   return (
     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', margin: '24px 0 4px' }}>
-      <h2 id={id} style={{ fontSize: 16, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 8, margin: 0, color: 'var(--text)' }}>
+      <h2 id={id} style={{ fontSize: FONT_SIZE.body, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 8, margin: 0, color: 'var(--text)' }}>
         {titulo}
         <span style={{ ...PILDORA, ...(llena ? { background: 'var(--text)', color: 'var(--bg)' } : { border: '1px solid var(--border-md)', color: 'var(--text-2)' }) }}>{pildora}</span>
       </h2>
-      {cuenta != null && <span style={{ fontSize: 14, color: 'var(--text-2)', fontVariantNumeric: 'tabular-nums' }}>{cuenta}</span>}
+      {cuenta != null && <span style={{ fontSize: FONT_SIZE.small, color: 'var(--text-2)', fontVariantNumeric: 'tabular-nums' }}>{cuenta}</span>}
     </div>
   )
 }
 
-const PILDORA: CSSProperties = { display: 'inline-flex', alignItems: 'center', height: 24, padding: '0 8px', borderRadius: 999, fontSize: 13, fontWeight: 600 }
+const PILDORA: CSSProperties = { display: 'inline-flex', alignItems: 'center', height: 24, padding: '0 8px', borderRadius: 999, fontSize: FONT_SIZE.caption, fontWeight: 600 }

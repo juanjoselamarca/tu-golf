@@ -15,6 +15,7 @@ import type { FilaDeLaLlave } from '@/app/torneo/[slug]/en-vivo/formats/llave/ll
 import { COPY_LLAVE, useLlave } from '../hooks/useLlave'
 import { DecidirCruceSheet } from './DecidirCruceSheet'
 import { AjustarSiembraSheet, ListaDeLaSiembra } from './SiembraDeLaLlave'
+import { FONT_SIZE } from '@/lib/font-size'
 
 const TARJETA = {
   background: 'var(--bg-surface)', border: '1px solid var(--border)', borderRadius: '16px', boxShadow: 'var(--shadow-card)',
@@ -26,7 +27,7 @@ function Aviso({ children, accion }: { children: ReactNode; accion?: ReactNode }
   return (
     <div role="status" data-testid="llave-aviso" style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '12px', borderRadius: '12px', background: 'var(--status-warn-bg)', color: 'var(--status-warn-fg)' }}>
       <AlertTriangle size={20} strokeWidth={2} aria-hidden style={{ flex: 'none' }} />
-      <span style={{ flex: 1, minWidth: 0, fontSize: '14px', fontWeight: 600 }}>{children}</span>
+      <span style={{ flex: 1, minWidth: 0, fontSize: FONT_SIZE.small, fontWeight: 600 }}>{children}</span>
       {accion}
     </div>
   )
@@ -48,7 +49,7 @@ function BotonDelCruce({ icono, children, onClick, tono, testId, disabled }: { i
       style={{
         boxSizing: 'border-box', width: '100%', minHeight: '44px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px',
         border: 0, borderTop: '1px solid var(--border)', background: tono === 'aviso' ? 'var(--status-warn-bg)' : 'transparent',
-        color: tono === 'aviso' ? 'var(--status-warn-fg)' : 'var(--brand-on-bg)', fontSize: '14px', fontWeight: 600,
+        color: tono === 'aviso' ? 'var(--status-warn-fg)' : 'var(--brand-on-bg)', fontSize: FONT_SIZE.small, fontWeight: 600,
         cursor: disabled ? 'wait' : 'pointer', opacity: disabled ? 0.6 : 1,
       }}
     >
@@ -169,14 +170,14 @@ function EnJuego({ l }: { l: Llave }) {
       <LlaveDeMatchPlay llave={llave} accion={accion} />
       {l.retirados.length > 0 && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-          <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 700, color: 'var(--text)' }}>Retirados</h3>
+          <h3 style={{ margin: 0, fontSize: FONT_SIZE.h2, fontWeight: 700, color: 'var(--text)' }}>Retirados</h3>
           <ul aria-label="Retirados" style={{ listStyle: 'none', margin: 0, padding: 0, border: '1px solid var(--border-md)', borderRadius: '12px', background: 'var(--bg-surface)', overflow: 'hidden' }}>
             {l.retirados.map((p, i) => (
               <li key={p.id} data-testid="llave-retirado" style={{ minHeight: '56px', display: 'flex', alignItems: 'center', gap: '12px', padding: '6px 6px 6px 12px', borderTop: i === 0 ? undefined : '1px solid var(--border)' }}>
                 {/* WD bajo el nombre: el nombre se lee entero junto al botón a 390 px. */}
                 <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
-                  <span data-testid="llave-retirado-nombre" style={{ fontSize: '16px', lineHeight: 1.25, fontWeight: 500, color: 'var(--text)', overflowWrap: 'normal', wordBreak: 'normal' }}>{p.nombre}</span>
-                  <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--status-warn-fg)' }}>WD</span>
+                  <span data-testid="llave-retirado-nombre" style={{ fontSize: FONT_SIZE.body, lineHeight: 1.25, fontWeight: 500, color: 'var(--text)', overflowWrap: 'normal', wordBreak: 'normal' }}>{p.nombre}</span>
+                  <span style={{ fontSize: FONT_SIZE.caption, fontWeight: 600, color: 'var(--status-warn-fg)' }}>WD</span>
                 </span>
                 <Button type="button" variant="nav" loading={l.reincorporando === p.id} disabled={ocupado} leftIcon={<UserRoundPlus size={16} aria-hidden />} onClick={() => void l.reincorporar(p)} data-testid="llave-reincorporar">
                   Reincorporar

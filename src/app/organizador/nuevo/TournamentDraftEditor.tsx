@@ -60,6 +60,7 @@ import type { Arranque } from './arranque'
 import { AvisoDelEvento } from './components/EventoNuevo'
 import { rutaDelPrimerTorneo, rutaDelSegundoTorneo, type EventoNuevo } from './evento-nuevo'
 import { olvidarEventoDelBorrador, rutaDelBorrador, rutaDelBorradorEnSuEvento } from './evento-del-borrador'
+import { FONT_SIZE } from '@/lib/font-size'
 
 export type { CourseOption, DraftSummary, TournamentSummary } from './types'
 
@@ -458,7 +459,7 @@ const masOpcionesResumenStyle: React.CSSProperties = {
   gap: 6,
   listStyle: 'none',
   minHeight: 48,
-  fontSize: 16,
+  fontSize: FONT_SIZE.body,
   fontWeight: 600,
   color: 'var(--brand-on-bg)',
   cursor: 'pointer',
@@ -490,7 +491,7 @@ const volverStyle: React.CSSProperties = {
   background: 'transparent',
   color: 'var(--brand-on-bg)',
   fontFamily: 'inherit',
-  fontSize: 14,
+  fontSize: FONT_SIZE.small,
   fontWeight: 600,
   cursor: 'pointer',
 }

@@ -13,6 +13,7 @@ import { ladoDeLaCategoria } from '@/lib/data/tournaments/copa'
 import { EQUIPO_DE_COPA } from '@/lib/torneo/colores-de-copa'
 import type { Player } from '../types'
 import { FilaDeInscrito, type ContextoDeFila } from './FilaDeInscrito'
+import { FONT_SIZE } from '@/lib/font-size'
 
 /** Ancla de la tabla: la fila «Tees y HCP» del panel lleva directo acá. */
 export const ID_DE_LA_TABLA_DE_INSCRITOS = 'tabla-de-inscritos'
@@ -34,7 +35,7 @@ export function bloquesDeInscritos(players: Player[], lados: ContextoDeFila['lad
   return bloques.filter((b) => b.jugadores.length > 0)
 }
 
-const rotulo = { fontSize: 14, color: 'var(--text-2)', fontWeight: 400, padding: '12px 0 4px' } as const
+const rotulo = { fontSize: FONT_SIZE.small, color: 'var(--text-2)', fontWeight: 400, padding: '12px 0 4px' } as const
 
 function CabezaDelEquipo({ nombre, lado, cuantos }: { nombre: string; lado: LadoDeCopa | null; cuantos: number }) {
   const color = lado ? EQUIPO_DE_COPA[lado] : null
@@ -43,11 +44,11 @@ function CabezaDelEquipo({ nombre, lado, cuantos }: { nombre: string; lado: Lado
       gridColumn: '1 / -1', display: 'flex', alignItems: 'center', gap: 10, minHeight: 44, marginTop: 8,
       borderBottom: `2px solid ${color?.relleno ?? 'var(--border-md)'}`,
     }}>
-      <span role="rowheader" style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1, minWidth: 0, fontSize: 18, fontWeight: 600, color: color?.texto ?? 'var(--text)' }}>
+      <span role="rowheader" style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1, minWidth: 0, fontSize: FONT_SIZE.h2, fontWeight: 600, color: color?.texto ?? 'var(--text)' }}>
         {color && <span aria-hidden style={{ width: 14, height: 14, borderRadius: 3, flex: 'none', background: color.relleno }} />}
         <span style={{ overflowWrap: 'anywhere' }}>{nombre}</span>
       </span>
-      <span role="cell" aria-label={`${cuantos} ${cuantos === 1 ? 'jugador' : 'jugadores'}`} style={{ fontSize: 15, color: 'var(--text-2)', fontVariantNumeric: 'tabular-nums' }}>{cuantos}</span>
+      <span role="cell" aria-label={`${cuantos} ${cuantos === 1 ? 'jugador' : 'jugadores'}`} style={{ fontSize: FONT_SIZE.body, color: 'var(--text-2)', fontVariantNumeric: 'tabular-nums' }}>{cuantos}</span>
     </li>
   )
 }
@@ -76,7 +77,7 @@ export function TablaDeInscritos({ visibles, players, contexto, etiqueta, vacio 
     // Ancla de la fila «Tees y HCP» del panel: se entra justo acá (el margen deja la cabecera de la app a la vista).
     <div id={ID_DE_LA_TABLA_DE_INSCRITOS} style={{ scrollMarginTop: 72 }}>
       {conTee && c.teeEditable && (
-        <p style={{ margin: '0 0 4px', fontSize: 15, lineHeight: 1.45, color: 'var(--text-2)' }}>
+        <p style={{ margin: '0 0 4px', fontSize: FONT_SIZE.body, lineHeight: 1.45, color: 'var(--text-2)' }}>
           Borde punteado: tee sugerido, falta confirmarlo. Toca un jugador para cambiar su tee{c.categories.length >= 2 ? ` o su ${c.rotuloCategoria.toLowerCase()}` : ''}.
         </p>
       )}
@@ -93,7 +94,7 @@ export function TablaDeInscritos({ visibles, players, contexto, etiqueta, vacio 
           </Fragment>
         ))}
         {visibles.length === 0 && (
-          <li role="row" style={{ gridColumn: '1 / -1', padding: '24px 16px', textAlign: 'center', color: 'var(--text-2)', fontSize: 15 }}>
+          <li role="row" style={{ gridColumn: '1 / -1', padding: '24px 16px', textAlign: 'center', color: 'var(--text-2)', fontSize: FONT_SIZE.body }}>
             <span role="cell">{vacio}</span>
           </li>
         )}
@@ -104,7 +105,7 @@ export function TablaDeInscritos({ visibles, players, contexto, etiqueta, vacio 
         // empezó) el botón se va, pero el aviso queda a la vista.
         <div style={{ position: 'sticky', bottom: c.altoBarra, zIndex: 5, marginTop: 16, padding: '12px 0', background: 'var(--bg)' }}>
           {confirmacion.error && !confirmacion.confirmando && (
-            <p role="alert" style={{ margin: '0 0 8px', padding: '8px 12px', borderRadius: 10, background: 'var(--error-bg)', color: 'var(--error-fg)', fontSize: 15 }}>
+            <p role="alert" style={{ margin: '0 0 8px', padding: '8px 12px', borderRadius: 10, background: 'var(--error-bg)', color: 'var(--error-fg)', fontSize: FONT_SIZE.body }}>
               {confirmacion.error}
             </p>
           )}
@@ -114,7 +115,7 @@ export function TablaDeInscritos({ visibles, players, contexto, etiqueta, vacio 
             disabled={confirmacion.confirmando || confirmacion.enPausa}
             aria-busy={confirmacion.confirmando}
             style={{
-              width: '100%', minHeight: 52, borderRadius: 12, border: 'none', font: 'inherit', fontSize: 17, fontWeight: 600,
+              width: '100%', minHeight: 52, borderRadius: 12, border: 'none', font: 'inherit', fontSize: FONT_SIZE.h2, fontWeight: 600,
               background: 'var(--brand)', color: '#1a1d24', boxShadow: 'var(--shadow-card)',
               cursor: confirmacion.confirmando ? 'wait' : confirmacion.enPausa ? 'not-allowed' : 'pointer',
               opacity: confirmacion.confirmando || confirmacion.enPausa ? 0.7 : 1,

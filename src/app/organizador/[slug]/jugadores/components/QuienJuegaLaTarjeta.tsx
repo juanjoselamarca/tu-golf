@@ -7,6 +7,7 @@
 
 import { EQUIPO_DE_COPA } from '@/lib/torneo/colores-de-copa'
 import type { DetalleDeLaTarjeta } from '../hooks/salidas-de-la-torre'
+import { FONT_SIZE } from '@/lib/font-size'
 
 export function QuienJuegaLaTarjeta({ nombre, detalle, alerta }: {
   /** «Match 1»; null cuando la salida tiene una sola tarjeta (el título de la salida ya basta). */
@@ -22,12 +23,12 @@ export function QuienJuegaLaTarjeta({ nombre, detalle, alerta }: {
       {(nombre || marcador) && (
         <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', columnGap: 12, flexWrap: 'wrap' }}>
           {nombre && (
-            <span data-testid="torre-nombre-tarjeta" style={{ fontSize: 14, fontWeight: 700, color: alerta ? 'var(--status-closed-fg)' : 'var(--text-2)' }}>
+            <span data-testid="torre-nombre-tarjeta" style={{ fontSize: FONT_SIZE.small, fontWeight: 700, color: alerta ? 'var(--status-closed-fg)' : 'var(--text-2)' }}>
               {nombre}
             </span>
           )}
           {marcador && (
-            <span data-testid="torre-marcador" style={{ fontSize: 16, fontWeight: 700, color: 'var(--text)', marginLeft: 'auto', overflowWrap: 'anywhere' }}>
+            <span data-testid="torre-marcador" style={{ fontSize: FONT_SIZE.body, fontWeight: 700, color: 'var(--text)', marginLeft: 'auto', overflowWrap: 'anywhere' }}>
               {marcador}
             </span>
           )}
@@ -43,9 +44,9 @@ export function QuienJuegaLaTarjeta({ nombre, detalle, alerta }: {
                   <span aria-hidden="true" data-testid="torre-barra-equipo" style={{ flexShrink: 0, width: 4, borderRadius: 2, background: colores.relleno }} />
                 )}
                 <span style={{ minWidth: 0, display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 8 }}>
-                  <span style={{ fontSize: 16, fontWeight: 600, lineHeight: 1.35, color: 'var(--text)', overflowWrap: 'anywhere' }}>{j.nombre}</span>
+                  <span style={{ fontSize: FONT_SIZE.body, fontWeight: 600, lineHeight: 1.35, color: 'var(--text)', overflowWrap: 'anywhere' }}>{j.nombre}</span>
                   {j.equipo && colores && (
-                    <span style={{ fontSize: 13, fontWeight: 600, color: colores.texto }}>{j.equipo}</span>
+                    <span style={{ fontSize: FONT_SIZE.caption, fontWeight: 600, color: colores.texto }}>{j.equipo}</span>
                   )}
                 </span>
               </li>

@@ -2,6 +2,7 @@
 
 import { useContext, useEffect } from 'react'
 import { EnLaPestana } from '../hooks/contextoDelPanel'
+import { FONT_SIZE } from '@/lib/font-size'
 
 interface Props {
   categorias: ReadonlyArray<{ id: string; name: string }>
@@ -29,7 +30,7 @@ export function SelectorDeEquipoDelAlta({ categorias, elegida, onElegir, etiquet
   if (categorias.length < 2) return null
   return (
     <div id={ID_SELECTOR_DE_EQUIPO_DEL_ALTA} style={{ marginTop: 16 }}>
-      <div id="equipo-del-alta" style={{ fontSize: 15, color: 'var(--text-2)', fontWeight: 500, marginBottom: 8 }}>{etiqueta}</div>
+      <div id="equipo-del-alta" style={{ fontSize: FONT_SIZE.body, color: 'var(--text-2)', fontWeight: 500, marginBottom: 8 }}>{etiqueta}</div>
       <div role="radiogroup" aria-labelledby="equipo-del-alta" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         {categorias.map((c) => {
           const activa = c.id === elegida
@@ -43,7 +44,7 @@ export function SelectorDeEquipoDelAlta({ categorias, elegida, onElegir, etiquet
               onClick={() => onElegir(c.id)}
               title={c.name}
               style={{
-                flex: '1 1 0', minWidth: 120, minHeight: 48, borderRadius: 12, fontSize: 16, fontWeight: activa ? 700 : 500,
+                flex: '1 1 0', minWidth: 120, minHeight: 48, borderRadius: 12, fontSize: FONT_SIZE.body, fontWeight: activa ? 700 : 500,
                 border: `${activa ? 2 : 1}px solid ${activa ? 'var(--brand)' : 'var(--border)'}`,
                 background: activa ? 'var(--gold-soft)' : 'var(--bg-surface)', color: 'var(--text)', cursor: 'pointer',
                 display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 10, padding: '0 12px',
@@ -57,7 +58,7 @@ export function SelectorDeEquipoDelAlta({ categorias, elegida, onElegir, etiquet
         })}
       </div>
       {pidiendo && (
-        <p role="alert" style={{ fontSize: 15, color: 'var(--error-fg)', margin: '8px 0 0', fontWeight: 500 }}>
+        <p role="alert" style={{ fontSize: FONT_SIZE.body, color: 'var(--error-fg)', margin: '8px 0 0', fontWeight: 500 }}>
           Elige {etiqueta === 'Equipo' ? 'el equipo' : 'la categoría'} antes de agregarlo.
         </p>
       )}
