@@ -46,9 +46,9 @@ async function abrirScoring(page: Page) {
   await expect(page.getByRole('heading', { name: new RegExp(nombreTorneo) })).toBeVisible()
 }
 
-/** El badge de estado vive dentro del h1 junto al nombre: se lee el h1 completo. */
+/** El badge de estado vive en la fila de abajo del h1 (LB-31: el h1 lleva solo el nombre); ahí se lee el estado. */
 function cabecera(page: Page) {
-  return page.getByRole('heading', { name: new RegExp(nombreTorneo) })
+  return page.getByRole('heading', { level: 1, name: nombreTorneo, exact: true }).locator('xpath=following-sibling::div[1]')
 }
 
 function tarjetaJugadora(page: Page) {

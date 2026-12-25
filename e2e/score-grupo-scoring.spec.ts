@@ -167,7 +167,7 @@ test.describe('Score Grupo — /ronda-libre/[codigo]/score-grupo', () => {
 
     // El anotador sale dos veces: como rótulo "Anotador de la ronda" y como jugador. Se afirman las dos.
     await expect(page.getByLabel('Anotador de la ronda: E2E Admin')).toBeVisible()
-    await expect(page.getByText('E2E Admin', { exact: true }).and(page.locator('div'))).toBeVisible()
+    await expect(page.getByTestId('nombre-de-la-fila').getByText('E2E Admin', { exact: true })).toBeVisible()
     await expect(page.getByText('Invitado E2E', { exact: true })).toBeVisible()
 
     expect(pageErrors).toEqual([])
@@ -183,19 +183,17 @@ test.describe('Score Grupo — /ronda-libre/[codigo]/score-grupo', () => {
     await page.goto(`/ronda-libre/${ronda.codigo}/score-grupo`, { waitUntil: 'domcontentloaded' })
     await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => {})
 
-    // Find the first + button (gold button for incrementing score)
-    const plusButtons = page.locator('button:has-text("+")')
-    const firstPlus = plusButtons.first()
-    await expect(firstPlus).toBeVisible()
+    // Sin anotar, la fila muestra el par del hoyo (atenuado) y ninguna cifra de la vuelta.
+    const fila = page.locator('[id^="tarjeta-del-hoyo-"]').filter({ has: page.getByTestId('nombre-de-la-fila').getByText('E2E Admin', { exact: true }) })
+    const numero = fila.getByTestId('numero-de-la-fila')
+    await expect(numero).toHaveText(/^[345]$/)
+    const par = Number(await numero.innerText())
+    await expect(fila.getByTestId('cifra-de-la-vuelta')).toHaveCount(0)
 
-    // Click + button once — score should change from par to par+1
-    await firstPlus.click()
-    await page.waitForTimeout(300)
-
-    // After clicking +, there should be a score indicator showing the result
-    // The body should contain a score chip (Bogey for par+1)
-    const bodyText = await page.locator('body').innerText()
-    expect(bodyText).toContain('Bogey')
+    // Un toque a «+» anota par + 1: cambia el número y la vuelta va «Gross +1» (el chip «Bogey» salió de la fila).
+    await fila.locator('button:has-text("+")').click()
+    await expect(numero).toHaveText(String(par + 1))
+    await expect(fila.getByTestId('cifra-de-la-vuelta')).toHaveText('Gross +1')
 
     expect(pageErrors).toEqual([])
   })
