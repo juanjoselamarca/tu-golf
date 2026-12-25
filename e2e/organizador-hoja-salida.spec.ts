@@ -21,6 +21,8 @@ import {
  *  - hándicap = el inscrito en el torneo (`handicap_at_registration`); sin él, el índice del perfil;
  *  - pantalla y texto copiado dicen LO MISMO (grupo, hora de salida, nombre, hándicap con un decimal);
  *  - sin grupos armados: "Todos los jugadores" con los APROBADOS solamente (el pendiente no va al tee);
+ *  - con grupos, el aprobado que quedó fuera de todos sale al final en «Sin grupo», y el retirado que sigue en su
+ *    grupo no sale (hunter 25-dic: un torneo real con 17 inscritos y 16 en la hoja);
  *  - slug inexistente: "no encontrado", no una hoja vacía que el organizador comparta igual.
  *
  * Los tres hándicaps son distintos entre sí y de los índices de perfil, para que cada fuente se distinga: si la
@@ -43,6 +45,11 @@ const SOFIA = { nombre: `Sofía Rojas ${marca}`, indice: 9.4, hcp: 12 }
 const TOMAS = { nombre: `Tomás Vial ${marca}`, indice: 20.3 }
 /** Pendiente de aprobación: no está en ningún grupo y NO debe salir en la hoja sin grupos. */
 const PENDIENTE = { nombre: `Pendiente Soto ${marca}`, hcp: 7.7 }
+
+/** Aprobado que se inscribió después de armar los grupos: va en «Sin grupo», no puede faltar en la hoja. */
+const TARDIO = { nombre: `Tardío Lagos ${marca}`, hcp: 16.5 }
+/** Retirado con el torneo iniciado: su fila sigue en el grupo 2, pero no sale a jugar. */
+const RETIRADO = { nombre: `Retirado Muñoz ${marca}`, hcp: 5.5 }
 
 /** Horas de salida en Santiago (UTC-3 en noviembre); la página las formatea en la zona del navegador. */
 const SALIDA_G1 = '2026-11-14T11:10:00.000Z' // 08:10
@@ -122,6 +129,8 @@ test.describe('Organizador: hoja de salida con invitados y hándicap del torneo 
       { tournament_id: tournamentId, user_id: sofiaId, handicap_at_registration: SOFIA.hcp, status: 'approved' },
       { tournament_id: tournamentId, user_id: tomasId, handicap_at_registration: null, status: 'approved' },
       { tournament_id: tournamentId, user_id: null, pending_user_id: randomUUID(), player_name: PENDIENTE.nombre, handicap_at_registration: PENDIENTE.hcp, status: 'pending' },
+      { tournament_id: tournamentId, user_id: null, pending_user_id: randomUUID(), player_name: TARDIO.nombre, handicap_at_registration: TARDIO.hcp, status: 'approved' },
+      { tournament_id: tournamentId, user_id: null, pending_user_id: randomUUID(), player_name: RETIRADO.nombre, handicap_at_registration: RETIRADO.hcp, status: 'withdrawn' },
     ]).select('id, player_name, user_id')) as Array<{ id: string; player_name: string | null; user_id: string | null }>
     const idDe = (pred: (p: { player_name: string | null; user_id: string | null }) => boolean) => ps.find(pred)!.id
 
@@ -135,6 +144,7 @@ test.describe('Organizador: hoja de salida con invitados y hándicap del torneo 
       { group_id: g1, player_id: idDe(p => p.player_name === INVITADO.nombre) },
       { group_id: g1, player_id: idDe(p => p.user_id === sofiaId) },
       { group_id: g2, player_id: idDe(p => p.user_id === tomasId) },
+      { group_id: g2, player_id: idDe(p => p.player_name === RETIRADO.nombre) },
     ]).select('group_id'))
   })
 
@@ -157,13 +167,14 @@ test.describe('Organizador: hoja de salida con invitados y hándicap del torneo 
   test('con grupos: el invitado sale con su nombre y su hándicap; el inscrito manda sobre el índice', async ({ page }) => {
     await abrirHoja(page)
     await expect(page.getByRole('heading', { level: 1, name: nombreTorneo }).first()).toBeVisible()
-    await expect(page.locator('[data-no-print]').getByText(/18H · Tees Blanco/)).toBeVisible()
+    await expect(page.locator('[data-no-print]').getByText(/18 hoyos · Tees Blanco/)).toBeVisible()
 
     // Orden de los grupos = sort_order, cada uno con su hora de salida.
     const tarjetas = page.locator('[data-print-group]')
-    await expect(tarjetas).toHaveCount(2)
+    await expect(tarjetas).toHaveCount(3)
     await expect(tarjetas.nth(0)).toContainText('Grupo 1')
     await expect(tarjetas.nth(1)).toContainText('Grupo 2')
+    await expect(tarjetas.nth(2)).toContainText('Sin grupo')
     await expect(grupo(page, 'Grupo 1')).toContainText(horaCL(SALIDA_G1))
     await expect(grupo(page, 'Grupo 2')).toContainText(horaCL(SALIDA_G2))
     expect(horaCL(SALIDA_G1), 'la hora del fixture es la de Santiago (no UTC)').toMatch(/^08:10/)
@@ -176,6 +187,9 @@ test.describe('Organizador: hoja de salida con invitados y hándicap del torneo 
     ].sort())
     expect(await filas(page, 'Grupo 2')).toEqual([`${TOMAS.nombre}|20.3`])
 
+    expect(await filas(page, 'Sin grupo')).toEqual([`${TARDIO.nombre}|16.5`])
+    await expect(page.getByText(RETIRADO.nombre)).toHaveCount(0)
+
     // Lo que #767 arregló: ni "Jugador" genérico, ni "—", ni el índice del perfil de Sofía.
     const hoja = page.locator('[data-print-group]')
     await expect(hoja.getByText('Jugador', { exact: true })).toHaveCount(0)
@@ -187,12 +201,12 @@ test.describe('Organizador: hoja de salida con invitados y hándicap del torneo 
 
   test('el texto que se copia para WhatsApp dice lo mismo que la pantalla', async ({ page }) => {
     await abrirHoja(page)
-    await expect(page.locator('[data-print-group]')).toHaveCount(2)
+    await expect(page.locator('[data-print-group]')).toHaveCount(3)
     const texto = await textoCopiado(page)
     const lineas = texto.split('\n')
 
     expect(lineas[0]).toBe(nombreTorneo.toUpperCase())
-    expect(lineas[1]).toMatch(/ · 18H · Tees Blanco$/)
+    expect(lineas[1]).toMatch(/ · 18 hoyos · Tees Blanco$/)
     expect(lineas[2]).toMatch(/2026/)
     const desdeGrupos = lineas.slice(lineas.indexOf(`${horaCL(SALIDA_G1)}  Grupo 1`))
     expect(desdeGrupos[0]).toBe(`${horaCL(SALIDA_G1)}  Grupo 1`)
@@ -201,12 +215,16 @@ test.describe('Organizador: hoja de salida con invitados y hándicap del torneo 
       `  ${INVITADO.nombre} (14.2)`,
       `  ${SOFIA.nombre} (12.0)`,
     ].sort())
-    expect(desdeGrupos.slice(3, 7)).toEqual([
+    expect(desdeGrupos.slice(3, 10)).toEqual([
       '',
       `${horaCL(SALIDA_G2)}  Grupo 2`,
       `  ${TOMAS.nombre} (20.3)`,
       '',
+      'Sin grupo',
+      `  ${TARDIO.nombre} (16.5)`,
+      '',
     ])
+    expect(texto).not.toContain(RETIRADO.nombre)
     expect(lineas[lineas.length - 1]).toMatch(/^Golfers\+ · /)
     expect(texto).not.toContain('Jugador')
     expect(texto).not.toContain(PENDIENTE.nombre)
@@ -219,14 +237,15 @@ test.describe('Organizador: hoja de salida con invitados y hándicap del torneo 
     const tarjetas = page.locator('[data-print-group]')
     await expect(tarjetas).toHaveCount(1)
     await expect(tarjetas.first()).toContainText('Todos los jugadores')
-    // El orden sin grupos no está garantizado (no hay ORDER BY): se compara como conjunto.
+    // El orden de inscripción empata en el fixture (un solo insert): se compara como conjunto.
     expect((await filas(page, 'Todos los jugadores')).sort()).toEqual([
       `${INVITADO.nombre}|14.2`,
       `${SOFIA.nombre}|12.0`,
       `${TOMAS.nombre}|20.3`,
+      `${TARDIO.nombre}|16.5`,
     ].sort())
     await expect(page.getByText(PENDIENTE.nombre)).toHaveCount(0)
-    await expect(page.getByText('No hay grupos armados aún')).toHaveCount(0)
+    await expect(page.getByText('Todavía no hay inscritos')).toHaveCount(0)
 
     const texto = await textoCopiado(page)
     expect(texto).toContain('\nTodos los jugadores\n')

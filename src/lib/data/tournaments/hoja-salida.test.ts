@@ -2,27 +2,43 @@ import { describe, expect, it } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { cargarHojaSalida, lineaCanchaHojaSalida, textoHojaSalida, type TorneoHojaSalida } from './hoja-salida'
 
-const base: TorneoHojaSalida = { name: 'Copa', course_name: 'Prince of Wales', date_start: null, tees: 'azul', hole_count: 9 }
+const base: TorneoHojaSalida = { name: 'Copa', course_name: 'Prince of Wales', date_start: null, tees: 'azul', hole_count: 9, hoyo_inicio: 1, format: 'stroke_play', formato_juego: null }
 
 describe('lineaCanchaHojaSalida', () => {
   it('cancha · hoyos · tees', () => {
-    expect(lineaCanchaHojaSalida(base)).toBe('Prince of Wales · 9H · Tees Azul')
+    expect(lineaCanchaHojaSalida(base)).toBe('Prince of Wales · Hoyos 1-9 · Tees Azul')
   })
 
   it('sin cancha no empieza con un "·" suelto (regresión: "· 9H · Tees Azul")', () => {
-    expect(lineaCanchaHojaSalida({ ...base, course_name: null })).toBe('9H · Tees Azul')
-    expect(lineaCanchaHojaSalida({ ...base, course_name: '  ' })).toBe('9H · Tees Azul')
+    expect(lineaCanchaHojaSalida({ ...base, course_name: null })).toBe('Hoyos 1-9 · Tees Azul')
+    expect(lineaCanchaHojaSalida({ ...base, course_name: '  ' })).toBe('Hoyos 1-9 · Tees Azul')
   })
 
   it('traduce los tees especiales', () => {
-    expect(lineaCanchaHojaSalida({ ...base, tees: 'per_player' })).toBe('Prince of Wales · 9H · Tees por jugador')
+    expect(lineaCanchaHojaSalida({ ...base, tees: 'per_player' })).toBe('Prince of Wales · Hoyos 1-9 · Tees por jugador')
+  })
+})
+
+describe('lineaCanchaHojaSalida: los hoyos que se juegan', () => {
+  // `copa-padre-e-hijo-2026` (scramble por el 10): la hoja decía «9H» y nadie sabía a qué tee ir.
+  it('9 hoyos por el 10 dice que son los hoyos 10-18', () => {
+    expect(lineaCanchaHojaSalida({ ...base, hoyo_inicio: 10, format: 'scramble' })).toBe('Prince of Wales · Hoyos 10-18 · Tees Azul')
+  })
+
+  it('9 por el 1 y 18 hoyos se leen igual que en la ficha del torneo', () => {
+    expect(lineaCanchaHojaSalida({ ...base, hoyo_inicio: 1, format: 'scramble' })).toBe('Prince of Wales · Hoyos 1-9 · Tees Azul')
+    expect(lineaCanchaHojaSalida({ ...base, hole_count: 18 })).toBe('Prince of Wales · 18 hoyos · Tees Azul')
+  })
+
+  it('un 10 guardado en un formato que no sale por el 10 se muestra como lo que se juega: por el 1', () => {
+    expect(lineaCanchaHojaSalida({ ...base, hoyo_inicio: 10, format: 'match_play' })).toBe('Prince of Wales · Hoyos 1-9 · Tees Azul')
   })
 })
 
 describe('textoHojaSalida', () => {
   it('el texto compartido tampoco arrastra el "·" suelto', () => {
     const texto = textoHojaSalida({ ...base, course_name: null }, [{ name: 'Grupo 1', tee_time: null, players: [{ name: 'Ana', handicap: 12.4 }] }], 'golfers.cl')
-    expect(texto.split('\n')).toEqual(['COPA', '9H · Tees Azul', '', 'Grupo 1', '  Ana (12.4)', '', 'Golfers+ · golfers.cl'])
+    expect(texto.split('\n')).toEqual(['COPA', 'Hoyos 1-9 · Tees Azul', '', 'Grupo 1', '  Ana (12.4)', '', 'Golfers+ · golfers.cl'])
   })
 
   it('el índice sale con un decimal y el plus con "+", igual que en pantalla ("12.0", "+1.2")', () => {
@@ -57,6 +73,7 @@ describe('cargarHojaSalida', () => {
     const hoja = await cargarHojaSalida(mockSupabase({
       tournaments: { id: 't1', name: 'a', course_name: null, date_start: '2026-05-12', tees: 'azul', hole_count: 9, courses: { nombre: 'Prince of Wales' } },
       tournament_groups: [{ name: 'Grupo 1', tee_time: null, tournament_group_players: [{ player_id: 'p', players: { profiles: { name: 'Ana', indice: 5 } } }] }],
+      players: [],
     }), 'a')
     expect(hoja?.tournament.course_name).toBe('Prince of Wales')
     expect(hoja?.groups).toEqual([{ name: 'Grupo 1', tee_time: null, players: [{ name: 'Ana', handicap: 5 }] }])
@@ -71,6 +88,7 @@ describe('cargarHojaSalida', () => {
         { player_id: 'g', players: { player_name: 'Antonia Reyes', handicap_at_registration: 13, profiles: null } },
         { player_id: 'r', players: { player_name: null, handicap_at_registration: 8.4, profiles: { name: 'Ana', indice: 9.1 } } },
       ] }],
+      players: [],
     }), 'a')
     expect(hoja?.groups[0].players).toEqual([{ name: 'Antonia Reyes', handicap: 13 }, { name: 'Ana', handicap: 8.4 }])
   })
@@ -85,6 +103,47 @@ describe('cargarHojaSalida', () => {
       ],
     }), 'a')
     expect(hoja?.groups[0].players).toEqual([{ name: 'Bea', handicap: 12.5 }, { name: 'Invitado', handicap: null }])
+  })
+
+  // Hunter 25-dic-2026: un torneo abierto con 17 inscritos y 16 en grupos (uno se inscribió después de armarlos).
+  // La hoja solo recorría los grupos: ese jugador no salía en la pantalla, ni impreso, ni en el WhatsApp.
+  const enGrupo = (id: string, name: string, status = 'approved') => ({ player_id: id, players: { id, status, player_name: name, handicap_at_registration: 10, profiles: null } })
+  const inscrito = (id: string, name: string, status = 'approved') => ({ id, status, player_name: name, handicap_at_registration: 10, profiles: null })
+
+  it('el inscrito que quedó sin grupo sale al final, en «Sin grupo», también en el texto compartido', async () => {
+    const hoja = await cargarHojaSalida(mockSupabase({
+      tournaments: torneoOk,
+      tournament_groups: [{ name: 'Grupo 1', tee_time: null, tournament_group_players: [enGrupo('a', 'Ana')] }],
+      players: [inscrito('a', 'Ana'), inscrito('b', 'Beto')],
+    }), 'a')
+    expect(hoja?.groups.map((g) => [g.name, g.players.map((p) => p.name)])).toEqual([['Grupo 1', ['Ana']], ['Sin grupo', ['Beto']]])
+    expect(textoHojaSalida(hoja!.tournament, hoja!.groups, 'x')).toContain('Sin grupo\n  Beto (10.0)')
+  })
+
+  it('con todos en un grupo no aparece «Sin grupo»', async () => {
+    const hoja = await cargarHojaSalida(mockSupabase({
+      tournaments: torneoOk,
+      tournament_groups: [{ name: 'Grupo 1', tee_time: null, tournament_group_players: [enGrupo('a', 'Ana')] }],
+      players: [inscrito('a', 'Ana')],
+    }), 'a')
+    expect(hoja?.groups.map((g) => g.name)).toEqual(['Grupo 1'])
+  })
+
+  // Con el torneo iniciado el WD solo cambia `players.status`: la fila del grupo se queda (desinscribir.ts).
+  it('un retirado o descalificado que sigue en su grupo no sale a jugar en la hoja', async () => {
+    const hoja = await cargarHojaSalida(mockSupabase({
+      tournaments: torneoOk,
+      tournament_groups: [{ name: 'Grupo 1', tee_time: null, tournament_group_players: [enGrupo('a', 'Ana'), enGrupo('w', 'Wanda', 'withdrawn'), enGrupo('d', 'Dani', 'disqualified')] }],
+      players: [inscrito('a', 'Ana')],
+    }), 'a')
+    expect(hoja?.groups).toEqual([{ name: 'Grupo 1', tee_time: null, players: [{ name: 'Ana', handicap: 10 }] }])
+  })
+
+  it('con grupos, un error al leer los inscritos lanza: no se comparte una hoja a la que le puede faltar alguien', async () => {
+    await expect(cargarHojaSalida(
+      mockSupabase({ tournaments: torneoOk, tournament_groups: [{ name: 'Grupo 1', tee_time: null, tournament_group_players: [enGrupo('a', 'Ana')] }] }, { players: { code: '57014', message: 'timeout' } }),
+      'a',
+    )).rejects.toMatchObject({ code: '57014' })
   })
 
   it('torneo inexistente → null', async () => {
