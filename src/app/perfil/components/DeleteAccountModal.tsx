@@ -60,7 +60,7 @@ export function DeleteAccountModal() {
             >
               ¿Eliminar tu cuenta?
             </h3>
-            <p style={{ fontSize: '13px', color: 'var(--text-2)', margin: '0 0 20px', lineHeight: 1.55 }}>
+            <p style={{ fontSize: FONT_SIZE.caption, color: 'var(--text-2)', margin: '0 0 20px', lineHeight: 1.55 }}>
               Se borrarán todos tus datos: perfil, rondas, historial, estadísticas y sesiones de coaching.
               En torneos y rondas de otros jugadores, tus golpes se mantienen a nombre de «Jugador eliminado» para no alterar sus resultados.
               <br />
@@ -99,7 +99,7 @@ export function DeleteAccountModal() {
               </div>
             )}
             {deleteStep === 2 && (
-              <p style={{ fontSize: '14px', color: 'var(--error-fg)', fontWeight: 500, margin: 0 }}>
+              <p style={{ fontSize: FONT_SIZE.small, color: 'var(--error-fg)', fontWeight: 500, margin: 0 }}>
                 Eliminando tu cuenta...
               </p>
             )}

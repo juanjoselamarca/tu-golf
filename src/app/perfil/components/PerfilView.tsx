@@ -108,7 +108,7 @@ export function PerfilView({ initialProfile, userEmail, tourneysPlayed, cpiData,
       paddingBottom: '44px',
     }}>
       <div style={{ maxWidth: '640px', margin: '0 auto' }}>
-        <Link href="/dashboard" style={{ color: 'var(--text-2)', fontSize: '13px', textDecoration: 'none', display: 'inline-block', marginBottom: '16px' }}>
+        <Link href="/dashboard" style={{ color: 'var(--text-2)', fontSize: FONT_SIZE.caption, textDecoration: 'none', display: 'inline-block', marginBottom: '16px' }}>
           ← Dashboard
         </Link>
 

@@ -50,7 +50,7 @@ export function FatalErrorScreen({ onRetry }: FatalErrorScreenProps) {
       <div style={{ color: '#d97706', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
         <AlertTriangle size={48} strokeWidth={1.5} />
       </div>
-      <p style={{ color: 'var(--text)', fontSize: '16px', textAlign: 'center', margin: 0 }}>
+      <p style={{ color: 'var(--text)', fontSize: FONT_SIZE.body, textAlign: 'center', margin: 0 }}>
         No se pudieron cargar las tarjetas
       </p>
       <p style={{ color: 'var(--text-2)', fontSize: FONT_SIZE.caption, textAlign: 'center', margin: 0 }}>
