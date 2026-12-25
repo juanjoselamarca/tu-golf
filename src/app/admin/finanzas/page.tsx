@@ -5,6 +5,7 @@ import { AdminCard } from '@/components/admin/AdminCard'
 import { ProjectionSlider } from '@/components/admin/ProjectionSlider'
 import { adminColors, adminFonts, adminCard } from '@/components/admin/admin-tokens'
 import { DollarSign, ChevronUp, Users, Wrench } from '@/components/icons'
+import { FONT_SIZE } from '@/lib/font-size'
 
 interface CostEntry {
   plan: string
@@ -50,7 +51,7 @@ export default function FinanzasPage() {
           style={{
             background: adminColors.card, border: `1px solid ${adminColors.border}`,
             borderRadius: '8px', padding: '8px 16px', color: adminColors.gold,
-            cursor: loading ? 'not-allowed' : 'pointer', fontSize: '13px',
+            cursor: loading ? 'not-allowed' : 'pointer', fontSize: FONT_SIZE.caption,
             fontFamily: "'DM Sans', sans-serif", fontWeight: 600,
             opacity: loading ? 0.6 : 1, transition: 'opacity 0.2s',
           }}
@@ -75,14 +76,14 @@ export default function FinanzasPage() {
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
           {/* Costs Table */}
           <div style={{ ...adminCard }}>
-            <span style={{ ...adminFonts.label, display: 'block', marginBottom: '16px' }}>COSTOS POR SERVICIO</span>
+            <span style={{ ...adminFonts.label, display: 'block', marginBottom: '16px' }}>Costos por servicio</span>
             {/* Header */}
             <div style={{
-              display: 'grid', gridTemplateColumns: '1fr 100px 90px 1fr 1fr', gap: '8px',
+              display: 'grid', gridTemplateColumns: '1fr 80px 80px 1fr 1fr', gap: '8px',
               padding: '8px 0', borderBottom: `1px solid ${adminColors.border}`,
             }}>
               {['Service', 'Plan', 'Cost/mes', 'Uso', 'Límite'].map(h => (
-                <span key={h} style={{ ...adminFonts.label, fontSize: '10px' }}>{h}</span>
+                <span key={h} style={{ ...adminFonts.label, fontSize: FONT_SIZE.caption }}>{h}</span>
               ))}
             </div>
             {/* Rows */}
@@ -90,24 +91,24 @@ export default function FinanzasPage() {
               <div
                 key={service}
                 style={{
-                  display: 'grid', gridTemplateColumns: '1fr 100px 90px 1fr 1fr', gap: '8px',
+                  display: 'grid', gridTemplateColumns: '1fr 80px 80px 1fr 1fr', gap: '8px',
                   padding: '10px 0', borderBottom: `1px solid ${adminColors.border}`,
                   alignItems: 'center',
                 }}
               >
-                <span style={{ ...adminFonts.body, fontSize: '13px', textTransform: 'capitalize' }}>{service}</span>
-                <span style={{ ...adminFonts.mono, fontSize: '11px' }}>{info.plan}</span>
+                <span style={{ ...adminFonts.body, fontSize: FONT_SIZE.caption, textTransform: 'capitalize' }}>{service}</span>
+                <span style={{ ...adminFonts.mono, fontSize: FONT_SIZE.caption }}>{info.plan}</span>
                 <span style={{
-                  ...adminFonts.mono, fontSize: '12px',
+                  ...adminFonts.mono, fontSize: FONT_SIZE.caption,
                   color: info.cost > 0 ? adminColors.yellow : adminColors.green,
                 }}>
                   ${info.cost.toFixed(2)}
                 </span>
-                <span style={{ ...adminFonts.mono, fontSize: '11px' }}>{info.usage}</span>
-                <span style={{ ...adminFonts.mono, fontSize: '11px' }}>{info.limit}</span>
+                <span style={{ ...adminFonts.mono, fontSize: FONT_SIZE.caption }}>{info.usage}</span>
+                <span style={{ ...adminFonts.mono, fontSize: FONT_SIZE.caption }}>{info.limit}</span>
               </div>
             )) : (
-              <div style={{ padding: '20px 0', textAlign: 'center', color: adminColors.grayDim, fontSize: '13px' }}>
+              <div style={{ padding: '20px 0', textAlign: 'center', color: adminColors.grayDim, fontSize: FONT_SIZE.caption }}>
                 Cargando...
               </div>
             )}

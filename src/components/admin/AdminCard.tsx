@@ -1,6 +1,7 @@
 'use client'
 import { CSSProperties, ReactNode } from 'react'
 import { adminColors, adminFonts, adminCard } from './admin-tokens'
+import { FONT_SIZE } from '@/lib/font-size'
 
 interface AdminCardProps {
   icon?: ReactNode
@@ -16,7 +17,7 @@ interface AdminCardProps {
 export function AdminCard({ icon, label, value, delta, loading, sparkline, children, style }: AdminCardProps) {
   return (
     <div style={{ ...adminCard, display: 'flex', flexDirection: 'column', gap: '8px', minWidth: 0, ...style }}>
-      {icon && <span style={{ fontSize: '20px', display: 'flex', alignItems: 'center' }}>{icon}</span>}
+      {icon && <span style={{ fontSize: FONT_SIZE.h2, display: 'flex', alignItems: 'center' }}>{icon}</span>}
       {loading ? (
         <div style={{
           height: '32px', width: '80px', borderRadius: '8px',
@@ -31,7 +32,7 @@ export function AdminCard({ icon, label, value, delta, loading, sparkline, child
       <span style={adminFonts.label}>{label}</span>
       {delta && !loading && (
         <span style={{
-          ...adminFonts.label, fontSize: '11px', textTransform: 'none' as const,
+          ...adminFonts.label, fontSize: FONT_SIZE.caption, textTransform: 'none' as const,
           color: delta.value >= 0 ? adminColors.green : adminColors.red,
           fontWeight: 600,
         }}>
