@@ -90,7 +90,7 @@ describe.skipIf(skipIfNoEnv)('publishDraft — draft real de 2 rondas en canchas
   async function leerDraft(): Promise<DraftForPublish & { config: TournamentConfig }> {
     const { data, error } = await admin
       .from('tournament_drafts')
-      .select('id, status, tournament_id, pending_tournament_id, updated_at, config')
+      .select('id, owner_id, status, tournament_id, pending_tournament_id, updated_at, config')
       .eq('id', draftId)
       .single()
     if (error) throw error
@@ -133,7 +133,7 @@ describe.skipIf(skipIfNoEnv)('publishDraft — draft real de 2 rondas en canchas
     const { data: d2, error } = await admin
       .from('tournament_drafts')
       .insert({ owner_id: userId, name: nombre, config, status: 'draft', version: 1 })
-      .select('id, status, tournament_id, pending_tournament_id, updated_at')
+      .select('id, owner_id, status, tournament_id, pending_tournament_id, updated_at')
       .single()
     if (error) throw error
     const draft2 = d2 as unknown as DraftForPublish

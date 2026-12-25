@@ -189,6 +189,7 @@ async function compensate(service: WriterClient, tournamentId: string): Promise<
 /** Lo que el orquestador necesita del draft (columnas de `tournament_drafts`). */
 export interface DraftForPublish {
   id: string
+  owner_id: string
   status: string
   tournament_id: string | null
   pending_tournament_id: string | null
@@ -227,6 +228,15 @@ async function tournamentById(service: WriterClient, id: string): Promise<Publis
   const { data, error } = await service.from('tournaments').select('id, slug, organizer_id').eq('id', id).maybeSingle()
   if (error) throw new PublishError(`tournaments: ${error.message}`, error.code ?? null)
   return (data as PublishedTournament | null) ?? null
+}
+
+/**
+ * El torneo de una reserva (`pending_tournament_id`), solo si es del dueño del borrador. Quien publica es siempre el
+ * dueño, así que un torneo con otro organizador no lo creó este borrador: no se retoma ni recibe sus colaboradores.
+ */
+async function torneoReservadoPor(service: WriterClient, id: string, ownerId: string): Promise<PublishedTournament | null> {
+  const t = await tournamentById(service, id)
+  return t && t.organizer_id === ownerId ? t : null
 }
 
 /**
@@ -305,7 +315,7 @@ export async function findRecoverableTournament(
   // draft por debajo (podría estar a mitad de los inserts hijos y compensar
   // después). El handler responde 409 y el cliente reintenta más tarde.
   if (draft.status === 'creating' && draft.pending_tournament_id && creatingIsStale(draft, now)) {
-    const t = await tournamentById(service, draft.pending_tournament_id)
+    const t = await torneoReservadoPor(service, draft.pending_tournament_id, draft.owner_id)
     if (!t) return null
     await closeDraft(service, draft.id, t)
     return { tournamentId: t.id, slug: t.slug }
@@ -362,7 +372,7 @@ export async function lockAndPublish(
     // anterior mientras este lo daba por muerto). NO se resetea el draft: se
     // cierra con ese torneo.
     if (err instanceof PublishError && err.code === UNIQUE_VIOLATION) {
-      const t = await tournamentById(service, tournamentId)
+      const t = await torneoReservadoPor(service, tournamentId, organizerId)
       if (t) {
         await closeDraft(service, draft.id, t)
         return { kind: 'ok', tournamentId: t.id, slug: t.slug, recovered: true }

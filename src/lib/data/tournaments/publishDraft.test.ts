@@ -246,7 +246,7 @@ describe('publishTournamentFromConfig — torneo de 2 rondas en canchas distinta
 
 const NOW = new Date('2026-09-25T15:00:00Z')
 function draft(over: Partial<DraftForPublish> = {}): DraftForPublish {
-  return { id: 'd1', status: 'draft', tournament_id: null, pending_tournament_id: null, updated_at: NOW.toISOString(), ...over }
+  return { id: 'd1', owner_id: 'org-1', status: 'draft', tournament_id: null, pending_tournament_id: null, updated_at: NOW.toISOString(), ...over }
 }
 const lockDe = (updates: Update[]) => updates.find((u) => u.table === 'tournament_drafts' && u.patch.status === 'creating')
 const cierreDe = (updates: Update[]) => updates.find((u) => u.table === 'tournament_drafts' && u.patch.status === 'created')
@@ -294,7 +294,7 @@ describe('lockAndPublish — el id se reserva en pending_tournament_id, nunca en
 
   it('23505 en el insert (el intento anterior sí creó el torneo) → se recupera, NO se resetea el draft', async () => {
     const { client, updates, deletes } = fakeService({
-      failOn: 'tournaments', tournamentsErrorCode: '23505', existingTournament: { id: 'reservado', slug: 'ya-existia' },
+      failOn: 'tournaments', tournamentsErrorCode: '23505', existingTournament: { id: 'reservado', slug: 'ya-existia', organizer_id: 'org-1' },
     })
     const out = await lockAndPublish(client, draft(), config(), 'org-1', { now: NOW, tournamentId: 'reservado' })
     expect(out).toEqual({ kind: 'ok', tournamentId: 'reservado', slug: 'ya-existia', recovered: true })
@@ -326,7 +326,7 @@ describe('findRecoverableTournament / creatingIsStale', () => {
   })
 
   it("'creating' VIEJO con el reservado ya insertado → cierra el draft y devuelve el torneo", async () => {
-    const { client, updates } = fakeService({ existingTournament: { id: 'r', slug: 's' } })
+    const { client, updates } = fakeService({ existingTournament: { id: 'r', slug: 's', organizer_id: 'org-1' } })
     const viejo = draft({ status: 'creating', pending_tournament_id: 'r', updated_at: new Date(NOW.getTime() - CREATING_STALE_MS - 1).toISOString() })
     const out = await findRecoverableTournament(client, viejo, NOW)
     expect(out).toEqual({ tournamentId: 'r', slug: 's' })
@@ -426,5 +426,31 @@ describe('the draft collaborators become tournament admins before the draft is c
     const { client, updates } = fakeService({ collaborators: COLLABORATORS, membersErrorCode: 'PGRST205' })
     expect((await lockAndPublish(client, draft(), config(), 'org-1', { now: NOW })).kind).toBe('ok')
     expect(cierreDe(updates)).toBeTruthy()
+  })
+})
+
+describe('la reserva solo se retoma si el torneo es del dueño del borrador', () => {
+  const AJENO = { id: 'r', slug: 's', organizer_id: 'org-2' }
+  const COLABORADORES = [{ user_id: 'org-1', added_by: 'org-1' }, { user_id: 'max', added_by: 'org-1' }]
+
+  it("'creating' viejo con la reserva en un torneo de otro organizador → null, sin escribir nada", async () => {
+    const { client, upserts, updates } = fakeService({ collaborators: COLABORADORES, existingTournament: AJENO })
+    const viejo = draft({ status: 'creating', pending_tournament_id: 'r', updated_at: null })
+    expect(await findRecoverableTournament(client, viejo, NOW)).toBeNull()
+    expect(upserts).toEqual([])
+    expect(updates).toEqual([])
+  })
+
+  it('23505 contra un torneo de otro organizador → falla, no copia miembros y suelta la reserva', async () => {
+    const { client, upserts, updates, deletes } = fakeService({
+      collaborators: COLABORADORES, failOn: 'tournaments', tournamentsErrorCode: '23505', existingTournament: AJENO,
+    })
+    const conReserva = draft({ pending_tournament_id: 'r' })
+    await expect(lockAndPublish(client, conReserva, config(), 'org-1', { now: NOW })).rejects.toThrow(/tournaments/)
+    expect(upserts).toEqual([])
+    expect(cierreDe(updates)).toBeUndefined()
+    expect(deletes).toEqual([])
+    // Sin reserva, el siguiente intento publica con un id nuevo.
+    expect(updates.at(-1)!.patch).toEqual({ status: 'draft', pending_tournament_id: null })
   })
 })
