@@ -208,6 +208,9 @@ export function HistorialView({ userId, initialRounds, initialLoadError, stats, 
       />
 
       <div style={{ maxWidth: '1000px', margin: '0 auto', padding: '20px 16px 84px' }}>
+        {/* Pegado a la cabecera, donde está el botón que lo abre */}
+        {showForm && <AddRoundForm form={form} />}
+
         {/* Red de seguridad: tarjetas importadas sin tee → fijar el tee habitual
             para que alimenten el índice. Auto-oculto si ya lo fijó. */}
         <DefaultTeeBanner />
@@ -280,9 +283,6 @@ export function HistorialView({ userId, initialRounds, initialLoadError, stats, 
             )}
           </div>
         )}
-
-        {/* Add round form */}
-        {showForm && <AddRoundForm form={form} />}
 
         {/* Empty state */}
         {rounds.length === 0 && !showForm && (
