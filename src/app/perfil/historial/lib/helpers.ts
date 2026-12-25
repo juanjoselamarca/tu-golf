@@ -133,19 +133,6 @@ export function groupByMonth(rounds: HistoricalRound[]): Array<{ key: string; la
 }
 
 /**
- * Color para el score total según vsPar.
- * Convención: bajo par = verde, par = dorado, sobre par = gris (NUNCA rojo —
- * rojo es lectura emocional negativa y rompe el design system premium).
- */
-export function scoreColor(vsPar: number | null): string {
-  if (vsPar == null) return 'var(--text-3)'
-  if (vsPar < 0)     return 'var(--birdie)'
-  if (vsPar === 0)   return 'var(--brand-on-bg)'
-  return 'var(--text-2)'
-}
-
-
-/**
  * ¿La tarjeta del historial lleva el chip "NETO"? Solo cuando el formato es una modalidad de golpes jugada en neto.
  * En Stableford y match play el chip sobra: el label del formato ya dice el modo (`formatLabel`). En una Timba libre el neto era el del juego de puntos:
  * la tarjeta guardada son los golpes del jugador, y el chip la haría pasar por un neto que no es.

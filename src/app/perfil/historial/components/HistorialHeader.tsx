@@ -1,116 +1,67 @@
 /**
- * Header de la página /perfil/historial:
- *   ← Mi Perfil
- *   Mi Historial
- *   [Rondas N] [Prom +/-] [Birdies N] [Eagles N]
- *   🐯 tAIger+ ... [N]
- *   [progress bar]
+ * Header de la página /perfil/historial: volver, título con «Agregar ronda», cuatro números y el estado de tAIger+.
+ *
+ * «Agregar ronda» vive acá y no flotando: el único botón flotante de la app es JUGAR (DESIGN.md §13).
  */
 'use client'
 
 import Link from 'next/link'
+import { Button } from '@/components/ui/Button'
+import { Plus } from '@/components/icons'
+import { FONT_SIZE } from '@/lib/font-size'
 import { taigerMessage } from '../lib/helpers'
-
-interface Pill {
-  label: string
-  value: string
-}
+import type { Pill } from '../lib/types'
 
 interface Props {
   pills:        Pill[]
   totalRounds:  number
-  /** Progreso 0..1 para la barra de tAIger+. */
-  progress:     number
+  formAbierto:  boolean
+  onToggleForm: () => void
 }
 
-export function HistorialHeader({ pills, totalRounds, progress }: Props) {
+export function HistorialHeader({ pills, totalRounds, formAbierto, onToggleForm }: Props) {
   return (
-    <div style={{ background: 'var(--bg-surface)', borderBottom: '1px solid var(--border)', padding: '20px 16px 16px' }}>
+    <div style={{ background: 'var(--bg-surface)', borderBottom: '1px solid var(--border)', padding: '16px' }}>
       <div style={{ maxWidth: '1000px', margin: '0 auto' }}>
         <Link
           href="/perfil"
           style={{
-            color: 'var(--text-3)', fontSize: '13px', textDecoration: 'none',
-            display: 'inline-flex', alignItems: 'center', gap: '4px',
-            marginBottom: '6px', minHeight: '44px',
+            color: 'var(--text-2)', fontSize: FONT_SIZE.caption, textDecoration: 'none',
+            display: 'inline-flex', alignItems: 'center', gap: '4px', minHeight: '44px',
           }}
         >
           &#8592; Mi Perfil
         </Link>
-        <h1 style={{
-          fontFamily: '"Playfair Display", serif',
-          fontSize: '26px',
-          color: 'var(--text)',
-          margin: '0 0 16px 0',
-          fontWeight: 700,
-        }}>
-          Mi Historial
-        </h1>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px 12px', flexWrap: 'wrap', marginBottom: '16px' }}>
+          <h1 style={{
+            fontFamily: 'var(--font-playfair), "Playfair Display", serif',
+            fontSize: FONT_SIZE.h1, fontWeight: 600, color: 'var(--text)', margin: 0, lineHeight: 1.2,
+          }}>
+            Mi Historial
+          </h1>
+          <Button
+            variant="nav"
+            size="sm"
+            style={{ minHeight: '44px' }}
+            onClick={onToggleForm}
+            leftIcon={formAbierto ? undefined : <Plus size={20} strokeWidth={1.75} aria-hidden />}
+          >
+            {formAbierto ? 'Cancelar' : 'Agregar ronda'}
+          </Button>
+        </div>
 
-        {/* Stat pills — horizontal scroll on mobile */}
-        <div style={{
-          display: 'flex', gap: '8px',
-          overflowX: 'auto', paddingBottom: '4px',
-          WebkitOverflowScrolling: 'touch',
-          scrollbarWidth: 'none',
-        }}>
+        <dl style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px', margin: 0 }}>
           {pills.map(pill => (
-            <div key={pill.label} style={{
-              background: 'var(--bg)',
-              border: '1px solid var(--border)',
-              borderRadius: '20px',
-              padding: '6px 16px',
-              display: 'flex',
-              gap: '6px',
-              alignItems: 'center',
-              flexShrink: 0,
-            }}>
-              <span style={{
-                fontSize: '11px',
-                color: 'var(--text-3)',
-                textTransform: 'uppercase',
-                letterSpacing: '0.05em',
-                fontWeight: 500,
-              }}>
-                {pill.label}
-              </span>
-              <span style={{
-                fontFamily: 'var(--font-dm-mono), "DM Mono", ui-monospace, monospace',
-                fontSize: '15px',
-                color: 'var(--text)',
-                fontWeight: 700,
-                fontVariantNumeric: 'tabular-nums',
-              }}>
-                {pill.value}
-              </span>
+            <div key={pill.label} style={{ display: 'flex', flexDirection: 'column-reverse' }}>
+              <dt style={{ fontSize: FONT_SIZE.caption, fontWeight: 500, color: 'var(--text-2)' }}>{pill.label}</dt>
+              <dd className="num" style={{ fontSize: FONT_SIZE.h2, fontWeight: 600, color: 'var(--text)', margin: 0 }}>{pill.value}</dd>
             </div>
           ))}
-        </div>
+        </dl>
 
-        {/* tAIger progress bar */}
-        <div style={{ marginTop: '14px' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '5px' }}>
-            {/* TODO(foundation): reemplazar emoji por <TaigerIcon /> cuando el icon system migre emojis — P7 */}
-            <span style={{ fontSize: '11px', color: 'var(--text-3)' }}>
-              &#128047; {taigerMessage(totalRounds)}
-            </span>
-            <span style={{ fontSize: '11px', color: 'var(--text-3)' }}>{totalRounds}</span>
-          </div>
-          <div style={{
-            height: '4px',
-            background: 'rgba(196,153,42,0.15)',
-            borderRadius: '2px',
-            overflow: 'hidden',
-          }}>
-            <div style={{
-              height: '100%',
-              borderRadius: '2px',
-              width: `${Math.max(0, Math.min(1, progress)) * 100}%`,
-              background: 'linear-gradient(90deg, var(--brand), #e8c06a)',
-              transition: 'width 0.6s ease',
-            }} />
-          </div>
-        </div>
+        <p style={{ fontSize: FONT_SIZE.caption, color: 'var(--text-2)', margin: '12px 0 0' }}>
+          {taigerMessage(totalRounds)}
+        </p>
       </div>
     </div>
   )

@@ -5,8 +5,9 @@
 'use client'
 
 import { Trophy } from '@/components/icons'
+import { FONT_SIZE } from '@/lib/font-size'
 import { cardStyle } from '../lib/constants'
-import { formatDateShort, formatOv, scoreColor } from '../lib/helpers'
+import { formatDateShort, formatOv } from '../lib/helpers'
 import type { BestRound } from '../lib/types'
 
 interface Props {
@@ -40,13 +41,7 @@ export function PersonalRecordsGrid({ bestRound18, bestRound9 }: Props) {
       marginBottom: '16px',
     }}>
       <style>{`
-        .historial-pr-highlight {
-          animation: historial-pr-pulse 1.6s ease-out;
-        }
-        @keyframes historial-pr-pulse {
-          0%   { background: rgba(196,153,42,0.18); box-shadow: 0 0 0 3px rgba(196,153,42,0.35); }
-          100% { background: transparent; box-shadow: 0 0 0 0 rgba(196,153,42,0); }
-        }
+        .historial-pr-highlight { background: var(--surface-soft); }
       `}</style>
       {recs.map(rec => {
         const d = rec.data!
@@ -64,49 +59,36 @@ export function PersonalRecordsGrid({ bestRound18, bestRound9 }: Props) {
             aria-label={canScroll ? `Ir a ${rec.label} en la lista` : undefined}
             style={{
               ...cardStyle,
-              padding: '14px 16px',
+              padding: '16px',
               cursor: canScroll ? 'pointer' : 'default',
-              transition: 'transform 120ms ease, box-shadow 120ms ease',
             }}
-            onMouseEnter={canScroll ? (e) => { (e.currentTarget as HTMLDivElement).style.transform = 'translateY(-1px)' } : undefined}
-            onMouseLeave={canScroll ? (e) => { (e.currentTarget as HTMLDivElement).style.transform = 'translateY(0)' } : undefined}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '8px' }}>
               <span style={{ display: 'inline-flex', alignItems: 'center', color: 'var(--brand-on-bg)' }}>
-                <Trophy size={14} strokeWidth={1.75} />
+                <Trophy size={20} strokeWidth={1.75} />
               </span>
               <span style={{
-                fontSize: '10px', fontWeight: 600, color: 'var(--text-3)',
-                textTransform: 'uppercase', letterSpacing: '0.06em',
+                fontSize: FONT_SIZE.caption, fontWeight: 500, color: 'var(--text-2)', lineHeight: 1.3,
               }}>
                 {rec.label}
               </span>
             </div>
             <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px' }}>
-              <span style={{
-                fontFamily: 'var(--font-dm-mono), "DM Mono", ui-monospace, monospace',
-                fontSize: '28px', fontWeight: 700, color: 'var(--brand-on-bg)',
-                lineHeight: 1, fontVariantNumeric: 'tabular-nums',
-              }}>
+              <span className="num" style={{ fontSize: FONT_SIZE.stat, fontWeight: 600, color: 'var(--text)', lineHeight: 1 }}>
                 {d.score}
               </span>
-              <span style={{
-                fontFamily: 'var(--font-dm-mono), "DM Mono", ui-monospace, monospace',
-                fontSize: '12px', fontWeight: 600,
-                color: scoreColor(d.vsPar),
-                fontVariantNumeric: 'tabular-nums',
-              }}>
+              <span className="num" style={{ fontSize: FONT_SIZE.caption, fontWeight: 500, color: 'var(--text-2)' }}>
                 {formatOv(d.vsPar)}
               </span>
             </div>
             <div style={{
-              fontSize: '11px', color: 'var(--text-3)',
-              marginTop: '4px',
+              fontSize: FONT_SIZE.caption, color: 'var(--text)',
+              marginTop: '8px',
               overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
             }}>
               {d.course}
             </div>
-            <div style={{ fontSize: '10px', color: 'var(--text-3)', marginTop: '2px' }}>
+            <div className="num" style={{ fontSize: FONT_SIZE.caption, color: 'var(--text-2)', marginTop: '4px' }}>
               {formatDateShort(d.date)}
             </div>
           </div>

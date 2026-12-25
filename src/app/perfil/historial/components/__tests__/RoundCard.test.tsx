@@ -136,15 +136,15 @@ describe('RoundCard — Timba libre en el historial', () => {
     />,
   )
 
-  it('Timba en neto: dice el juego, sin el chip NETO (la tarjeta son sus golpes, no un neto)', () => {
+  it('Timba en neto: dice el juego, sin el chip Neto (la tarjeta son sus golpes, no un neto)', () => {
     montar('personalizado', 'neto')
     expect(screen.getByText('Timba libre Neto')).toBeTruthy()
-    expect(screen.queryByText('NETO')).toBeNull()
+    expect(screen.queryByText('Neto')).toBeNull()
   })
 
-  it('stroke play en neto sigue con su chip NETO', () => {
+  it('stroke play en neto sigue con su chip Neto', () => {
     montar('best_ball', 'neto')
-    expect(screen.getByText('NETO')).toBeTruthy()
+    expect(screen.getByText('Neto')).toBeTruthy()
   })
 })
 

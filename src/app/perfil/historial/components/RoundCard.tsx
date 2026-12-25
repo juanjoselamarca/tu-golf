@@ -19,12 +19,24 @@ import { vsPar } from '@/golf/core/compare'
 import { parPerHoleArray } from '@/golf/core/holes'
 import Scorecard, { type ScorecardProps } from '@/components/Scorecard'
 import HoleBar from '@/components/HoleBar'
-import { ChevronDown, MoreVertical } from '@/components/icons'
+import { Check, ChevronDown, MoreVertical } from '@/components/icons'
+import { FONT_SIZE } from '@/lib/font-size'
 import { RoundMenu, ConfirmDeleteSheet } from './RoundMenu'
 import { InlineEditScores } from './InlineEditScores'
 import { swatchDeTee } from '@/golf/courses/tee-colors'
-import { computeStats, formatDateShort, formatOv, llevaChipNeto, scoreColor, tarjetaDelHistorial } from '../lib/helpers'
+import { computeStats, formatDateShort, formatOv, llevaChipNeto, tarjetaDelHistorial } from '../lib/helpers'
 import type { HistoricalRound } from '../lib/types'
+
+/** Formato y «Neto» junto al nombre de la cancha. */
+const chipStyle: React.CSSProperties = {
+  padding: '2px 8px',
+  borderRadius: '8px',
+  background: 'var(--surface-soft)',
+  color: 'var(--text-2)',
+  fontSize: FONT_SIZE.caption,
+  fontWeight: 500,
+  flexShrink: 0,
+}
 
 interface Props {
   round:           HistoricalRound
@@ -100,22 +112,13 @@ export function RoundCard({
     >
       {/* Row */}
       <div style={{ padding: '14px 16px', display: 'flex', alignItems: 'center', gap: '14px' }}>
-        {/* Score — colored by vsPar */}
+        {/* Score: el número va en --text; el color del resultado vive en la barra de hoyos (DESIGN.md §13) */}
         <div style={{ flexShrink: 0, textAlign: 'center', width: '50px' }}>
-          <div style={{
-            fontFamily: 'var(--font-dm-mono), "DM Mono", ui-monospace, monospace',
-            fontSize: '26px', fontWeight: 700, lineHeight: 1,
-            color: scoreColor(ov),
-            fontVariantNumeric: 'tabular-nums',
-          }}>
+          <div className="num" style={{ fontSize: FONT_SIZE.stat, fontWeight: 600, lineHeight: 1, color: 'var(--text)' }}>
             {r.total_gross ?? '—'}
           </div>
           {ov != null && (
-            <div style={{
-              fontFamily: 'var(--font-dm-mono), "DM Mono", ui-monospace, monospace',
-              fontSize: '11px', fontWeight: 600, marginTop: '3px',
-              color: scoreColor(ov),
-            }}>
+            <div className="num" style={{ fontSize: FONT_SIZE.caption, fontWeight: 500, marginTop: '4px', color: 'var(--text-2)' }}>
               {formatOv(ov)}
             </div>
           )}
@@ -127,47 +130,18 @@ export function RoundCard({
         {/* Info */}
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-            <span style={{ fontSize: '14px', fontWeight: 600, color: 'var(--text)', flex: '1 1 auto', minWidth: 0, lineHeight: 1.25, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
+            <span style={{ fontSize: FONT_SIZE.body, fontWeight: 600, color: 'var(--text)', flex: '1 1 auto', minWidth: 0, lineHeight: 1.25, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
               {r.course_name}
             </span>
             {formatoNombrado && (
-              <span style={{
-                display: 'inline-block',
-                padding: '2px 8px',
-                borderRadius: '6px',
-                background: 'rgba(196,153,42,0.12)',
-                color: 'var(--score-bogey-fg)',
-                fontSize: '10px',
-                fontWeight: 600,
-                fontFamily: '"DM Mono", monospace',
-                letterSpacing: '0.02em',
-                marginLeft: '6px',
-                flexShrink: 0,
-              }}>
-                {formatoNombrado}
-              </span>
+              <span style={chipStyle}>{formatoNombrado}</span>
             )}
             {llevaChipNeto(r.formato_juego, r.modo_juego) && (
-              <span style={{
-                display: 'inline-block',
-                padding: '2px 6px',
-                borderRadius: '6px',
-                background: 'rgba(196,153,42,0.08)',
-                color: 'var(--score-bogey-fg)',
-                border: '1px solid rgba(196,153,42,0.25)',
-                fontSize: '10px',
-                fontWeight: 600,
-                fontFamily: '"DM Mono", monospace',
-                letterSpacing: '0.02em',
-                marginLeft: '4px',
-                flexShrink: 0,
-              }}>
-                NETO
-              </span>
+              <span style={chipStyle}>Neto</span>
             )}
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '3px' }}>
-            <span style={{ fontSize: '12px', color: 'var(--text-3)' }}>{dateStr}</span>
+            <span className="num" style={{ fontSize: FONT_SIZE.caption, color: 'var(--text-2)' }}>{dateStr}</span>
             {teeSwatch && (
               <span style={{
                 width: '8px', height: '8px', borderRadius: '50%',
@@ -177,12 +151,12 @@ export function RoundCard({
               }} />
             )}
             {r.match_result && (
-              <span style={{ fontSize: '12px', color: 'var(--brand-on-bg)', fontWeight: 600 }}>
+              <span style={{ fontSize: FONT_SIZE.caption, color: 'var(--text)', fontWeight: 600 }}>
                 {r.match_result}
               </span>
             )}
             {r.team_name && (
-              <span style={{ fontSize: '12px', color: 'var(--text-2)' }}>
+              <span style={{ fontSize: FONT_SIZE.caption, color: 'var(--text-2)' }}>
                 Equipo: {r.team_name}
               </span>
             )}
@@ -206,7 +180,7 @@ export function RoundCard({
               borderRadius: '8px',
             }}
           >
-            <MoreVertical size={16} strokeWidth={1.5} />
+            <MoreVertical size={20} strokeWidth={1.75} />
           </button>
           <button
             type="button"
@@ -221,7 +195,7 @@ export function RoundCard({
               transform: isOpen ? 'rotate(180deg)' : 'rotate(0)',
             }}
           >
-            <ChevronDown size={14} strokeWidth={1.5} />
+            <ChevronDown size={20} strokeWidth={1.75} />
           </button>
 
           <RoundMenu
@@ -263,21 +237,19 @@ export function RoundCard({
               title={razon}
               style={{
                 display: 'inline-flex', alignItems: 'center', gap: '4px',
-                fontSize: '11px', fontWeight: 600,
-                padding: '3px 8px',
-                borderRadius: '6px',
+                fontSize: FONT_SIZE.caption, fontWeight: 500,
+                padding: '2px 8px',
+                borderRadius: '8px',
+                flexShrink: 0,
                 background: cuenta ? 'var(--status-live-bg)' : 'var(--surface-soft)',
                 color: cuenta ? 'var(--status-live-fg)' : 'var(--text-2)',
-                fontFamily: '"DM Mono", monospace',
-                letterSpacing: '0.04em',
-                textTransform: 'uppercase',
               }}
             >
-              <span aria-hidden>{cuenta ? '✓' : '∅'}</span>
-              {cuenta ? 'cuenta para índice' : 'no cuenta'}
+              {cuenta && <Check size={14} strokeWidth={1.75} aria-hidden />}
+              {cuenta ? 'Cuenta para índice' : 'No cuenta'}
             </span>
             {!cuenta && (
-              <span style={{ fontSize: '10px', color: 'var(--text-3)' }}>{razon}</span>
+              <span style={{ fontSize: FONT_SIZE.caption, color: 'var(--text-2)' }}>{razon}</span>
             )}
           </div>
         )
@@ -305,8 +277,8 @@ export function RoundCard({
                 <button
                   onClick={(e) => { e.stopPropagation(); onStartEdit() }}
                   style={{
-                    background: 'none', border: '1px solid var(--border)', borderRadius: '8px',
-                    padding: '6px 14px', fontSize: '12px', color: 'var(--brand-on-bg)', fontWeight: 600,
+                    background: 'none', border: '1px solid var(--border)', borderRadius: '12px', minHeight: '44px',
+                    padding: '0 16px', fontSize: FONT_SIZE.small, color: 'var(--brand-on-bg)', fontWeight: 600,
                     cursor: 'pointer',
                   }}
                 >
@@ -317,8 +289,8 @@ export function RoundCard({
                 onClick={(e) => { e.stopPropagation(); setConfirmDeleteOpen(true) }}
                 disabled={deleting}
                 style={{
-                  background: 'none', border: '1px solid rgba(220,38,38,0.35)', borderRadius: '8px',
-                  padding: '6px 14px', fontSize: '12px', color: 'var(--error-fg)', fontWeight: 500,
+                  background: 'none', border: '1px solid rgba(220,38,38,0.35)', borderRadius: '12px', minHeight: '44px',
+                  padding: '0 16px', fontSize: FONT_SIZE.small, color: 'var(--error-fg)', fontWeight: 500,
                   cursor: 'pointer', opacity: deleting ? 0.5 : 1,
                 }}
               >
