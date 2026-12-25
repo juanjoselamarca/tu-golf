@@ -178,6 +178,40 @@ describe('cargarHojaSalida', () => {
       await expect(cargarHojaSalida(mockSupabase(conLlave), 'a', async () => { throw new Error('503') })).rejects.toThrow('503')
     })
 
+    it('por omisión lee los cruces de la ruta de la llave, y un 503 lanza', async () => {
+      const pedir = vi.fn().mockResolvedValueOnce(Response.json({ filas })).mockResolvedValueOnce(Response.json({}, { status: 503 }))
+      vi.stubGlobal('fetch', pedir)
+      try {
+        const hoja = await cargarHojaSalida(mockSupabase(conLlave), 'copa-x')
+        expect(hoja?.groups.map((g) => g.name)).toEqual(['Match 1', 'Sin grupo', 'Pasan con bye'])
+        expect(pedir.mock.calls[0][0]).toBe('/api/torneos/copa-x/llave')
+        await expect(cargarHojaSalida(mockSupabase(conLlave), 'copa-x')).rejects.toThrow('503')
+      } finally {
+        vi.unstubAllGlobals()
+      }
+    })
+
+    // Al promover, el código llega antes que la migración que crea `bracket_mode`.
+    it('si la base todavía no tiene la columna de la llave, la hoja carga igual y no la consulta', async () => {
+      const resto = mockSupabase({ tournament_groups: conLlave.tournament_groups, players: conLlave.players })
+      const pedidas: string[] = []
+      const torneos = {
+        select(columnas: string) {
+          pedidas.push(columnas)
+          const r = columnas.includes('bracket_mode')
+            ? { data: null, error: { code: '42703', message: 'column tournaments.bracket_mode does not exist' } }
+            : { data: torneoOk, error: null }
+          return { eq: () => ({ single: () => Promise.resolve(r) }) }
+        },
+      }
+      const supabase = { from: (t: string) => (t === 'tournaments' ? torneos : resto.from(t)) } as unknown as SupabaseClient
+      const leer = vi.fn()
+      const hoja = await cargarHojaSalida(supabase, 'a', leer)
+      expect(pedidas).toHaveLength(2)
+      expect(hoja?.groups.map((g) => g.name)).toEqual(['Match 1', 'Sin grupo'])
+      expect(leer).not.toHaveBeenCalled()
+    })
+
     it('un torneo sin llave no la consulta', async () => {
       const leer = vi.fn()
       await cargarHojaSalida(mockSupabase({ tournaments: torneoOk, tournament_groups: [], players: [] }), 'a', leer)

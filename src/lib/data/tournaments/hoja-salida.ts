@@ -16,6 +16,7 @@ import { INSCRITO_APROBADO_STATUS } from '@/golf/tournament-status'
 import { etiquetaDeLosHoyos } from '@/golf/torneo/dos-formatos'
 import { horaDeSalidaEnChile } from '@/lib/fecha-chile'
 import type { CruceConGrupo } from '@/golf/torneo/llave'
+import { leerConColumnaOpcional } from '@/lib/data/pg-errors'
 import { juegaConLlave } from '@/lib/draft/modos-de-match-play'
 import { conJugadores, jugadoresSinGrupo, soloAprobados } from './integrantes-de-los-grupos'
 import { aprobadosQueSalen } from './motivo-para-no-iniciar'
@@ -126,7 +127,7 @@ export const TITULO_SIN_GRUPO = 'Sin grupo'
 export const TITULO_CON_BYE = 'Pasan con bye'
 
 /** Los cruces de la llave: la base solo los entrega al servidor, así que se leen por su ruta. Un fallo LANZA. */
-async function leerCrucesDeLaLlave(slug: string): Promise<readonly CruceConGrupo[]> {
+async function pedirCrucesDeLaLlave(slug: string): Promise<readonly CruceConGrupo[]> {
   const res = await fetch(`/api/torneos/${encodeURIComponent(slug)}/llave`, { cache: 'no-store' })
   const cuerpo = (await res.json().catch(() => ({}))) as { filas?: CruceConGrupo[] }
   if (!res.ok || !Array.isArray(cuerpo.filas)) throw new Error(`hoja de salida: no se leyó la llave (${res.status})`)
@@ -145,18 +146,19 @@ async function leerCrucesDeLaLlave(slug: string): Promise<readonly CruceConGrupo
 export async function cargarHojaSalida(
   supabase: SupabaseClient,
   slug: string,
-  leerCruces: (slug: string) => Promise<readonly CruceConGrupo[]> = leerCrucesDeLaLlave,
+  leerCruces: (slug: string) => Promise<readonly CruceConGrupo[]> = pedirCrucesDeLaLlave,
 ): Promise<{ tournament: TorneoHojaSalida; groups: GrupoHojaSalida[] } | null> {
-  const { data: t, error: errT } = await supabase
-    .from('tournaments')
-    .select('id, name, course_name, date_start, tees, hole_count, hoyo_inicio, format, formato_juego, bracket_mode, courses(nombre, loop_nombre)')
-    .eq('slug', slug)
-    .single()
+  const { data: t, error: errT } = await leerConColumnaOpcional(
+    (columnas) => supabase.from('tournaments').select(columnas).eq('slug', slug).single(),
+    'id, name, course_name, date_start, tees, hole_count, hoyo_inicio, format, formato_juego, courses(nombre, loop_nombre)',
+    // Al promover, el código llega antes que la migración: sin la columna no hay llaves, y la hoja carga igual.
+    'bracket_mode',
+  )
   // PGRST116 = `.single()` sin filas: el torneo no existe.
   if (errT && errT.code !== 'PGRST116') throw errT
   if (!t) return null
 
-  const row = t as Fila
+  const row = t as unknown as Fila
   const course = row.courses as { nombre: string; loop_nombre?: string | null } | null
   const tournament: TorneoHojaSalida = {
     name: row.name as string,
