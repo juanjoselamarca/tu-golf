@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { armarLlave, filasDeLaLlave } from '@/golf/torneo/llave'
 import { cargarHojaSalida, lineaCanchaHojaSalida, textoHojaSalida, type TorneoHojaSalida } from './hoja-salida'
 
 const base: TorneoHojaSalida = { name: 'Copa', course_name: 'Prince of Wales', date_start: null, tees: 'azul', hole_count: 9, hoyo_inicio: 1, format: 'stroke_play', formato_juego: null }
@@ -73,7 +74,7 @@ describe('cargarHojaSalida', () => {
     const hoja = await cargarHojaSalida(mockSupabase({
       tournaments: { id: 't1', name: 'a', course_name: null, date_start: '2026-05-12', tees: 'azul', hole_count: 9, courses: { nombre: 'Prince of Wales' } },
       tournament_groups: [{ name: 'Grupo 1', tee_time: null, tournament_group_players: [{ player_id: 'p', players: { profiles: { name: 'Ana', indice: 5 } } }] }],
-      players: [],
+      players: [{ id: 'p' }],
     }), 'a')
     expect(hoja?.tournament.course_name).toBe('Prince of Wales')
     expect(hoja?.groups).toEqual([{ name: 'Grupo 1', tee_time: null, players: [{ name: 'Ana', handicap: 5 }] }])
@@ -88,7 +89,7 @@ describe('cargarHojaSalida', () => {
         { player_id: 'g', players: { player_name: 'Antonia Reyes', handicap_at_registration: 13, profiles: null } },
         { player_id: 'r', players: { player_name: null, handicap_at_registration: 8.4, profiles: { name: 'Ana', indice: 9.1 } } },
       ] }],
-      players: [],
+      players: [{ id: 'g' }, { id: 'r' }],
     }), 'a')
     expect(hoja?.groups[0].players).toEqual([{ name: 'Antonia Reyes', handicap: 13 }, { name: 'Ana', handicap: 8.4 }])
   })
@@ -107,8 +108,8 @@ describe('cargarHojaSalida', () => {
 
   // Hunter 25-dic-2026: un torneo abierto con 17 inscritos y 16 en grupos (uno se inscribió después de armarlos).
   // La hoja solo recorría los grupos: ese jugador no salía en la pantalla, ni impreso, ni en el WhatsApp.
-  const enGrupo = (id: string, name: string, status = 'approved') => ({ player_id: id, players: { id, status, player_name: name, handicap_at_registration: 10, profiles: null } })
-  const inscrito = (id: string, name: string, status = 'approved') => ({ id, status, player_name: name, handicap_at_registration: 10, profiles: null })
+  const enGrupo = (id: string, name: string) => ({ player_id: id, players: { id, player_name: name, handicap_at_registration: 10, profiles: null } })
+  const inscrito = (id: string, name: string) => ({ id, player_name: name, handicap_at_registration: 10, profiles: null })
 
   it('el inscrito que quedó sin grupo sale al final, en «Sin grupo», también en el texto compartido', async () => {
     const hoja = await cargarHojaSalida(mockSupabase({
@@ -130,13 +131,58 @@ describe('cargarHojaSalida', () => {
   })
 
   // Con el torneo iniciado el WD solo cambia `players.status`: la fila del grupo se queda (desinscribir.ts).
-  it('un retirado o descalificado que sigue en su grupo no sale a jugar en la hoja', async () => {
+  it('quien sigue en su grupo sin estar aprobado (retirado, pendiente) no sale a jugar en la hoja', async () => {
     const hoja = await cargarHojaSalida(mockSupabase({
       tournaments: torneoOk,
-      tournament_groups: [{ name: 'Grupo 1', tee_time: null, tournament_group_players: [enGrupo('a', 'Ana'), enGrupo('w', 'Wanda', 'withdrawn'), enGrupo('d', 'Dani', 'disqualified')] }],
+      tournament_groups: [{ name: 'Grupo 1', tee_time: null, tournament_group_players: [enGrupo('a', 'Ana'), enGrupo('w', 'Wanda'), enGrupo('d', 'Dani')] }],
       players: [inscrito('a', 'Ana')],
     }), 'a')
     expect(hoja?.groups).toEqual([{ name: 'Grupo 1', tee_time: null, players: [{ name: 'Ana', handicap: 10 }] }])
+  })
+
+  it('un grupo que quedó sin nadie no sale; con todos vacíos se listan todos los inscritos', async () => {
+    const vacio = { name: 'Grupo 2', tee_time: '2026-11-14T11:20:00Z', tournament_group_players: [enGrupo('w', 'Wanda')] }
+    const conUno = { name: 'Grupo 1', tee_time: null, tournament_group_players: [enGrupo('a', 'Ana')] }
+    const nombres = async (grupos: unknown[], players: unknown[]) =>
+      (await cargarHojaSalida(mockSupabase({ tournaments: torneoOk, tournament_groups: grupos, players }), 'a'))?.groups.map((g) => g.name)
+    expect(await nombres([conUno, vacio], [inscrito('a', 'Ana')])).toEqual(['Grupo 1'])
+    expect(await nombres([vacio], [inscrito('a', 'Ana')])).toEqual(['Todos los jugadores'])
+    // Grupos creados antes de inscribir a nadie: hoja vacía (la pantalla no ofrece compartirla).
+    expect(await nombres([vacio], [])).toEqual([])
+  })
+
+  describe('con llave de match play', () => {
+    const conLlave = {
+      tournaments: { ...torneoOk, format: 'match_play', bracket_mode: 'single_elimination' },
+      tournament_groups: [{ name: 'Match 1', tee_time: null, tournament_group_players: [enGrupo('d', 'Dani'), enGrupo('e', 'Eva')] }],
+      players: [inscrito('a', 'Ana'), inscrito('b', 'Beto'), inscrito('c', 'Coni'), inscrito('d', 'Dani'), inscrito('e', 'Eva'), inscrito('f', 'Fede')],
+    }
+    const filas = filasDeLaLlave(armarLlave(['a', 'b', 'c', 'd', 'e'])).map((f) => ({ ...f, groupId: null }))
+
+    it('los que pasan con bye van aparte; solo el que no está en la llave queda «Sin grupo»', async () => {
+      const hoja = await cargarHojaSalida(mockSupabase(conLlave), 'a', async () => filas)
+      expect(hoja?.groups.map((g) => [g.name, g.players.map((p) => p.name)])).toEqual([
+        ['Match 1', ['Dani', 'Eva']], ['Sin grupo', ['Fede']], ['Pasan con bye', ['Ana', 'Beto', 'Coni']],
+      ])
+    })
+
+    it('quien pasó con bye y ya tiene grupo en la ronda 2 sale una sola vez, en su grupo', async () => {
+      const ronda2 = { name: 'Semifinal 1', tee_time: null, tournament_group_players: [enGrupo('b', 'Beto'), enGrupo('c', 'Coni')] }
+      const hoja = await cargarHojaSalida(mockSupabase({ ...conLlave, tournament_groups: [...conLlave.tournament_groups, ronda2] }), 'a', async () => filas)
+      expect(hoja?.groups.map((g) => [g.name, g.players.map((p) => p.name)])).toEqual([
+        ['Match 1', ['Dani', 'Eva']], ['Semifinal 1', ['Beto', 'Coni']], ['Sin grupo', ['Fede']], ['Pasan con bye', ['Ana']],
+      ])
+    })
+
+    it('si no se puede leer la llave lanza: no se dice «Sin grupo» de quien tiene bye', async () => {
+      await expect(cargarHojaSalida(mockSupabase(conLlave), 'a', async () => { throw new Error('503') })).rejects.toThrow('503')
+    })
+
+    it('un torneo sin llave no la consulta', async () => {
+      const leer = vi.fn()
+      await cargarHojaSalida(mockSupabase({ tournaments: torneoOk, tournament_groups: [], players: [] }), 'a', leer)
+      expect(leer).not.toHaveBeenCalled()
+    })
   })
 
   it('con grupos, un error al leer los inscritos lanza: no se comparte una hoja a la que le puede faltar alguien', async () => {
