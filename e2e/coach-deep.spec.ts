@@ -336,6 +336,7 @@ test.describe('Coach Sesión — chat page (autenticado)', () => {
       await page.addInitScript(t => localStorage.setItem('golfers-theme', t), tema)
       const loaded = await safeGoto(page, '/coach/sesion/nueva')
       test.fixme(!loaded, 'Vercel BotID bloqueó el headless browser')
+      await expect(page).toHaveURL(/\/coach\/sesion/)
       await expect(page.locator('html')).toHaveAttribute('data-theme', tema)
 
       // Lo que se ve de fondo en el centro de la pantalla: el primer ancestro que pinta.

@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { adminDePruebas, simulacionHabilitada } from './helpers/simulacion-lb/base'
+import { confirmarInicio } from './helpers/torneo-por-grupos'
 import { getTestUserId } from './helpers/ronda-fixture'
 import { tapNav } from './helpers/tap-nav'
 import { borrarTorneosDePrueba, capturar, fechaEn, listaParaPegar, PREFIJO_TOQUES } from './helpers/crear-torneo-toques'
@@ -100,7 +101,7 @@ test('iniciar copia la tabla a cada tarjeta; anotar un hoyo suma con ella en el 
   await page.getByRole('button', { name: 'Revisar e iniciar' }).click()
   const confirmar = page.getByRole('dialog', { name: 'Revisar' }).getByRole('button', { name: 'Iniciar torneo', exact: true })
   await expect(confirmar).toBeEnabled({ timeout: 20_000 })
-  await confirmar.click()
+  await confirmarInicio(page, slug, confirmar)
   await expect.poll(async () => {
     const { data } = await adminDePruebas().from('tournaments').select('status').eq('id', torneoId).single()
     return (data as { status: string } | null)?.status

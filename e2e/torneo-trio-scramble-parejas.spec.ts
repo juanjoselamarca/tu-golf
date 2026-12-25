@@ -3,6 +3,7 @@ import { copyFileSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, expect, type Browser, type Page } from '@playwright/test'
 import { adminClient, DEFAULT_COURSE_ID, getTestUserId, sinError, sufijo } from './helpers/ronda-fixture'
+import { confirmarInicio } from './helpers/torneo-por-grupos'
 
 /**
  * Trío en un Scramble de parejas (regla de Juanjo 18-dic-2026, plan crear-torneo v4 PR 9, pantalla 12).
@@ -145,7 +146,7 @@ test('7 inscritos en scramble de parejas: el séptimo se suma a un equipo de 3 q
   const boton = page.getByRole('button', { name: 'Revisar e iniciar' })
   await expect(boton).toBeEnabled({ timeout: 30_000 })
   await boton.click()
-  await page.getByRole('button', { name: 'Iniciar torneo', exact: true }).click()
+  await confirmarInicio(page, slug, page.getByRole('button', { name: 'Iniciar torneo', exact: true }))
   await expect.poll(async () => {
     const { data } = await admin.from('tournaments').select('status').eq('id', tournamentId).single()
     return data?.status

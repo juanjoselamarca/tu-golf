@@ -183,11 +183,11 @@ test.describe('Score Grupo — /ronda-libre/[codigo]/score-grupo', () => {
     await page.goto(`/ronda-libre/${ronda.codigo}/score-grupo`, { waitUntil: 'domcontentloaded' })
     await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => {})
 
-    // Sin anotar, la fila muestra el par del hoyo (atenuado) y ninguna cifra de la vuelta.
+    // Sin anotar, la fila muestra el par del hoyo («Par 4, sin anotar» para el lector de pantalla) y ninguna cifra de la vuelta.
     const fila = page.locator('[id^="tarjeta-del-hoyo-"]').filter({ has: page.getByTestId('nombre-de-la-fila').getByText('E2E Admin', { exact: true }) })
     const numero = fila.getByTestId('numero-de-la-fila')
-    await expect(numero).toHaveText(/^[345]$/)
-    const par = Number(await numero.innerText())
+    await expect(numero).toHaveText(/^([345])Par \1, sin anotar$/)
+    const par = Number(await numero.locator('[aria-hidden="true"]').innerText())
     await expect(fila.getByTestId('cifra-de-la-vuelta')).toHaveCount(0)
 
     // Un toque a «+» anota par + 1: cambia el número y la vuelta va «Gross +1» (el chip «Bogey» salió de la fila).

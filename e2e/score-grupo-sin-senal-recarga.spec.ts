@@ -91,7 +91,7 @@ test.describe('Score grupo — recarga sin señal', () => {
     // El número de la fila es lo que ve el anotador (sin anotar muestra el par, atenuado).
     const admin = tarjetaDe(page, 'E2E Admin')
     const fila = tarjetaDe(page, INVITADO)
-    await expect(admin.getByTestId('numero-de-la-fila')).toHaveText(String(bogey - 1))
+    await expect(admin.getByTestId('numero-de-la-fila')).toHaveText(`${bogey - 1}Par ${bogey - 1}, sin anotar`)
     await context.setOffline(true)
     await admin.locator('button:has-text("+")').click()
     await expect(admin.getByTestId('numero-de-la-fila')).toHaveText(String(bogey))
@@ -100,7 +100,7 @@ test.describe('Score grupo — recarga sin señal', () => {
     // Abre sin señal con el golpe pendiente en pantalla y el aviso de que se envía solo.
     await expect(invitado).toBeVisible({ timeout: 30_000 })
     await expect(admin.getByTestId('numero-de-la-fila')).toHaveText(String(bogey))
-    await expect(fila.getByTestId('numero-de-la-fila'), 'el invitado sigue sin anotar').toHaveText(String(bogey - 1))
+    await expect(fila.getByTestId('numero-de-la-fila'), 'el invitado sigue sin anotar').toHaveText(`${bogey - 1}Par ${bogey - 1}, sin anotar`)
     await expect(page.getByRole('status').filter({ hasText: 'se envían solos' })).toBeVisible()
 
     // Sigue anotando sin señal: un golpe al invitado en el mismo hoyo.

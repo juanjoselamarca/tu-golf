@@ -14,7 +14,7 @@ import {
  * Antes la cabecera decía "● EN VIVO" fijo (también en un borrador) y cada golpe en un torneo sin empezar terminaba
  * en "Intenta nuevamente" (el servidor responde 409 siempre). Ahora:
  *  - el badge es el estado real (`tournamentStatusBadge`): Borrador / Inscripciones abiertas / ● En curso / Cerrado / Publicado;
- *  - sin empezar: "El torneo todavía no empieza", sin tarjetas, y lleva a Jugadores (donde se inicia);
+ *  - sin empezar: "El torneo todavía no empieza", sin tarjetas, y lleva a Preparar (donde se inicia);
  *  - cerrado: las tarjetas se siguen leyendo (revisarlas antes de publicar) pero no se editan, y ofrece reabrir;
  *  - publicado: sólo lectura y NO promete reabrir (`reopenTournamentAction` sólo acepta 'closed');
  *  - "Deshacer hoyo N" (#743, hunter 05-nov) llega SIEMPRE al servidor: borra el golpe (NULL) si el hoyo estaba vacío y
@@ -128,7 +128,7 @@ test.describe('Organizador: la pestaña Scoring dice el estado real del torneo (
     { status: 'draft', badge: 'Borrador' },
     { status: 'open', badge: 'Inscripciones abiertas' },
   ]) {
-    test(`${badge}: badge real (no "EN VIVO"), aviso de que no empieza y lleva a Jugadores`, async ({ page }) => {
+    test(`${badge}: badge real (no "EN VIVO"), aviso de que no empieza y lleva a Preparar`, async ({ page }) => {
       await ponerEstado(status)
       await abrirScoring(page)
       await expect(cabecera(page)).toContainText(badge)
@@ -136,12 +136,12 @@ test.describe('Organizador: la pestaña Scoring dice el estado real del torneo (
 
       const aviso = page.getByRole('status').filter({ hasText: AVISO_NO_EMPIEZA })
       await expect(aviso).toBeVisible()
-      await expect(aviso).toContainText('Inícialo desde Jugadores para anotar scores.')
+      await expect(aviso).toContainText('Inícialo desde Preparar para anotar scores.')
       // Sin empezar no hay tarjetas que anotar: ni la de la jugadora ni la grilla.
       await expect(tarjetaJugadora(page)).toHaveCount(0)
       await expect(inputsDeHoyos(page)).toHaveCount(0)
 
-      await aviso.getByRole('link', { name: 'Ir a Jugadores' }).click()
+      await aviso.getByRole('link', { name: 'Ir a Preparar' }).click()
       await expect(page).toHaveURL(new RegExp(`/organizador/${slug}/jugadores$`))
     })
   }
@@ -256,7 +256,7 @@ test.describe('Organizador: la pestaña Scoring dice el estado real del torneo (
     await expect(page.getByRole('button', { name: /Finalizar ronda/ })).toBeVisible()
   })
 
-  test('cerrado: tarjetas en sólo lectura con lo anotado, y ofrece reabrir desde Jugadores', async ({ page }) => {
+  test('cerrado: tarjetas en sólo lectura con lo anotado, y ofrece reabrir desde Preparar', async ({ page }) => {
     expect(roundId, 'el test "en curso" dejó la tarjeta completa').not.toBe('')
     await ponerEstado('closed')
     const posts: string[] = []
@@ -267,8 +267,8 @@ test.describe('Organizador: la pestaña Scoring dice el estado real del torneo (
     await expect(cabecera(page)).not.toContainText(/EN VIVO|En curso|●/i)
     const aviso = page.getByRole('status').filter({ hasText: 'Torneo cerrado' })
     await expect(aviso).toBeVisible()
-    await expect(aviso).toContainText('reábrelo desde Jugadores')
-    await expect(aviso.getByRole('link', { name: 'Ir a Jugadores' })).toHaveAttribute('href', `/organizador/${slug}/jugadores`)
+    await expect(aviso).toContainText('reábrelo desde Preparar')
+    await expect(aviso.getByRole('link', { name: 'Ir a Preparar' })).toHaveAttribute('href', `/organizador/${slug}/jugadores`)
 
     // Las tarjetas se siguen viendo (revisarlas entre cerrar y publicar)…
     await tarjetaJugadora(page).click()
@@ -303,7 +303,7 @@ test.describe('Organizador: la pestaña Scoring dice el estado real del torneo (
     await expect(aviso).toBeVisible()
     await expect(aviso).toContainText('Ya no acepta scores. Las tarjetas son solo lectura.')
     await expect(aviso).not.toContainText(/reábrelo/i)
-    await expect(aviso.getByRole('link', { name: 'Ir a Jugadores' })).toHaveCount(0)
+    await expect(aviso.getByRole('link', { name: 'Ir a Preparar' })).toHaveCount(0)
 
     await tarjetaJugadora(page).click()
     await expect(inputsDeHoyos(page).first()).toHaveValue(String(parHoyo1 + 1))

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { expect, test, type Browser, type Locator, type Page } from '@playwright/test'
+import { expect, test, type Browser, type Locator, type Page, type Response } from '@playwright/test'
 import { adminClient, DEFAULT_COURSE_ID, sinError, sufijo } from './ronda-fixture'
 
 /**
@@ -91,6 +91,37 @@ export async function sembrarTorneoAbierto(opts: {
 /** Ventana del límite de inicios de `/api/torneos/[slug]/start`. */
 const VENTANA_DE_INICIOS_MS = 10 * 60_000
 
+/**
+ * Toca «Iniciar torneo» y afirma que la ruta de inicio respondió 200. Lo usa todo spec que inicia un torneo: la ruta
+ * acepta 10 inicios cada 10 minutos por organizador y la suite entera inicia con el mismo usuario e2e. Con el cupo
+ * agotado (429) espera a que se renueve la ventana y vuelve a tocar, como un organizador; un segundo 429 sí es un error.
+ */
+export async function confirmarInicio(page: Page, slug: string, confirmar: Locator): Promise<void> {
+  // La app pregunta (GET) antes de iniciar (POST): si el GET falla o trae un motivo, el POST nunca sale.
+  const tocar = async () => {
+    const esDelInicio = (r: Response, metodo: string) => r.request().method() === metodo && new URL(r.url()).pathname === `/api/torneos/${slug}/start`
+    const post = page.waitForResponse(r => esDelInicio(r, 'POST'), { timeout: 60_000 }).catch(() => null)
+    const [pre] = await Promise.all([page.waitForResponse(r => esDelInicio(r, 'GET'), { timeout: 30_000 }), confirmar.click()])
+    const cuerpo = await pre.json().catch(() => ({})) as { motivo?: string | null; error?: string }
+    expect({ status: pre.status(), motivo: cuerpo.motivo ?? null, error: cuerpo.error ?? null }, 'la revisión previa deja iniciar')
+      .toEqual({ status: 200, motivo: null, error: null })
+    const res = await post
+    if (!res) throw new Error('la app no mandó el inicio (POST) en 60 s, con la revisión previa en verde')
+    return res
+  }
+  let res = await tocar()
+  if (res.status() === 429) {
+    const espera = Math.max(0, new Date(res.headers()['x-ratelimit-reset'] ?? NaN).getTime() - Date.now()) + 1_000
+    if (!(espera <= VENTANA_DE_INICIOS_MS + 1_000)) throw new Error(`429 al iniciar sin una hora de renovación creíble: ${espera} ms`)
+    console.log(`[confirmarInicio] límite de inicios alcanzado: espera ${Math.ceil(espera / 1000)} s`)
+    test.setTimeout(test.info().timeout + espera)
+    await page.waitForTimeout(espera)
+    await expect(confirmar).toBeEnabled()
+    res = await tocar()
+  }
+  expect(res.status(), `iniciar el torneo: ${await res.text().catch(() => '(sin cuerpo)')}`).toBe(200)
+}
+
 /** Abre el panel de inscritos, aprieta «Revisar e iniciar», confirma y espera que el torneo quede en juego. */
 export async function iniciarDesdeElPanel(page: Page, s: Sembrado, inscritos: number) {
   await page.goto(`/organizador/${s.slug}/jugadores`)
@@ -106,20 +137,7 @@ export async function iniciarDesdeElPanel(page: Page, s: Sembrado, inscritos: nu
   await expect(hoja.getByTestId('revisar-falta')).toHaveCount(0)
   const confirmar = hoja.getByRole('button', { name: 'Iniciar torneo', exact: true })
   await expect(confirmar).toBeEnabled()
-  const responde = () => page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === `/api/torneos/${s.slug}/start`)
-  let [res] = await Promise.all([responde(), confirmar.click()])
-  if (res.status() === 429) {
-    // La ruta acepta 10 inicios cada 10 minutos por organizador y toda la suite inicia con el mismo usuario e2e: se
-    // espera a que se renueve la ventana, como diría la app, y se vuelve a tocar. Un segundo 429 sí es un error.
-    const espera = Math.max(0, new Date(res.headers()['x-ratelimit-reset'] ?? NaN).getTime() - Date.now()) + 1_000
-    if (!(espera <= VENTANA_DE_INICIOS_MS + 1_000)) throw new Error(`429 al iniciar sin una hora de renovación creíble: ${espera} ms`)
-    console.log(`[iniciarDesdeElPanel] límite de inicios alcanzado: espera ${Math.ceil(espera / 1000)} s`)
-    test.setTimeout(test.info().timeout + espera)
-    await page.waitForTimeout(espera)
-    await expect(confirmar).toBeEnabled()
-    ;[res] = await Promise.all([responde(), confirmar.click()])
-  }
-  expect(res.status(), `iniciar el torneo: ${await res.text().catch(() => '(sin cuerpo)')}`).toBe(200)
+  await confirmarInicio(page, s.slug, confirmar)
   await expect.poll(async () => {
     const { data } = await adminClient().from('tournaments').select('status').eq('id', s.tournamentId).single()
     return data?.status
