@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useRouter, usePathname } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase'
@@ -67,6 +67,12 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     window.addEventListener('resize', handleResize)
     return () => window.removeEventListener('resize', handleResize)
   }, [])
+
+  // The mobile nav scrolls sideways: keep the current section in view.
+  const mobileNavRef = useRef<HTMLElement>(null)
+  useEffect(() => {
+    mobileNavRef.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest', inline: 'center' })
+  }, [pathname, isMobile, authorized])
 
   const isActive = (href: string) =>
     href === '/admin' ? pathname === '/admin' : pathname.startsWith(href)
@@ -154,7 +160,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
           <main style={{
             flex: 1,
-            padding: isMobile ? '16px 14px 90px 14px' : '24px',
+            padding: isMobile ? '16px 14px calc(90px + env(safe-area-inset-bottom, 0px))' : '24px',
             maxWidth: '1400px', width: '100%', margin: '0 auto', boxSizing: 'border-box',
           }}>
             {children}
@@ -163,22 +169,22 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
         {/* Mobile bottom nav */}
         {isMobile && (
-          <nav style={{
+          <nav ref={mobileNavRef} style={{
             position: 'fixed', bottom: 0, left: 0, right: 0,
             background: adminColors.bgDeep,
             borderTop: `1px solid ${adminColors.border}`,
-            display: 'flex', alignItems: 'stretch',
+            display: 'flex', alignItems: 'stretch', overflowX: 'auto',
             zIndex: 50,
             paddingBottom: 'env(safe-area-inset-bottom)',
-            height: '60px',
+            height: 'calc(60px + env(safe-area-inset-bottom, 0px))',
           }}>
             {NAV_ITEMS.map(item => {
               const active = isActive(item.href)
               return (
-                <Link key={item.href} href={item.href} style={{
+                <Link key={item.href} href={item.href} aria-current={active ? 'page' : undefined} style={{
                   display: 'flex', flexDirection: 'column', alignItems: 'center',
                   justifyContent: 'center', gap: '3px',
-                  textDecoration: 'none', flex: 1,
+                  textDecoration: 'none', flex: '1 0 72px',
                   color: active ? adminColors.gold : adminColors.grayDim,
                   fontSize: FONT_SIZE.caption, fontWeight: active ? 700 : 400,
                   fontFamily: "'DM Sans', sans-serif",
