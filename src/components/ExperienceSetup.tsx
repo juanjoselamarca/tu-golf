@@ -1,5 +1,6 @@
 'use client'
 
+import { FONT_SIZE } from '@/lib/font-size'
 import { useState, useEffect } from 'react'
 import { isPushSupported, getPermissionState, requestPermission, getNotifPrefs, setNotifPrefs } from '@/lib/push-notifications'
 import { Flag, Eye } from '@/components/icons'
@@ -38,7 +39,7 @@ export function ExperiencePanel({ onClose }: { onClose?: () => void }) {
     <div style={{ padding: '20px' }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '24px' }}>
         <div>
-          <div style={{ fontFamily: '"Playfair Display", serif', fontSize: '22px', fontWeight: 700, color: 'var(--text)' }}>
+          <div style={{ fontSize: FONT_SIZE.h2, fontWeight: 600, color: 'var(--text)' }}>
             Tu experiencia
           </div>
           <div style={{ fontSize: '13px', color: 'var(--text-2)', marginTop: '2px' }}>
@@ -81,7 +82,7 @@ export function ExperiencePanel({ onClose }: { onClose?: () => void }) {
           <Eye size={18} strokeWidth={1.5} style={{ color: prefs.spectator ? 'var(--brand-on-bg)' : 'var(--text-3)', flexShrink: 0 }} />
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontSize: '14px', fontWeight: 600, color: 'var(--text)' }}>Alertas de espectador</div>
-            <div style={{ fontSize: '11px', color: 'var(--text-3)', marginTop: '2px', lineHeight: 1.4 }}>
+            <div style={{ fontSize: FONT_SIZE.caption, color: 'var(--text-2)', marginTop: '2px', lineHeight: 1.4 }}>
               Birdies, eagles y cambios de posición en vivo
             </div>
           </div>
@@ -101,7 +102,7 @@ export function ExperiencePanel({ onClose }: { onClose?: () => void }) {
           <Flag size={18} strokeWidth={1.5} style={{ color: prefs.player ? 'var(--brand-on-bg)' : 'var(--text-3)', flexShrink: 0 }} />
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontSize: '14px', fontWeight: 600, color: 'var(--text)' }}>Scorecard inteligente</div>
-            <div style={{ fontSize: '11px', color: 'var(--text-3)', marginTop: '2px', lineHeight: 1.4 }}>
+            <div style={{ fontSize: FONT_SIZE.caption, color: 'var(--text-2)', marginTop: '2px', lineHeight: 1.4 }}>
               Recordatorio si olvidas anotar un hoyo
             </div>
           </div>
@@ -114,7 +115,7 @@ export function ExperiencePanel({ onClose }: { onClose?: () => void }) {
         </div>
       </div>
 
-      <div style={{ marginTop: '20px', fontSize: '12px', color: 'var(--text-3)', textAlign: 'center' }}>
+      <div style={{ marginTop: '20px', fontSize: FONT_SIZE.caption, color: 'var(--text-2)', textAlign: 'center' }}>
         Las alertas de espectador se desactivan automáticamente al terminar la ronda
       </div>
     </div>

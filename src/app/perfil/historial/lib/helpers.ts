@@ -95,10 +95,10 @@ export function formatOv(n: number): string {
 export function taigerMessage(count: number): string {
   if (count === 0) return 'tAIger+ está listo para analizar tu juego'
   if (count < 5)   return 'tAIger+ está aprendiendo tu juego'
-  if (count < 10)  return 'Análisis parcial disponible'
+  if (count < 10)  return 'tAIger+: análisis parcial disponible'
   if (count < 20)  return 'tAIger+ detecta tus patrones'
-  if (count < 50)  return 'perfil sólido — análisis profundo activo'
-  return 'análisis completo'
+  if (count < 50)  return 'tAIger+: perfil sólido — análisis profundo activo'
+  return 'tAIger+: análisis completo'
 }
 
 /** "21 mar. 2026" — fecha corta es-CL. */
@@ -131,19 +131,6 @@ export function groupByMonth(rounds: HistoricalRound[]): Array<{ key: string; la
     .sort((a, b) => b[0].localeCompare(a[0]))
     .map(([key, rounds]) => ({ key, label: getMonthLabel(rounds[0].played_at), rounds }))
 }
-
-/**
- * Color para el score total según vsPar.
- * Convención: bajo par = verde, par = dorado, sobre par = gris (NUNCA rojo —
- * rojo es lectura emocional negativa y rompe el design system premium).
- */
-export function scoreColor(vsPar: number | null): string {
-  if (vsPar == null) return 'var(--text-3)'
-  if (vsPar < 0)     return 'var(--birdie)'
-  if (vsPar === 0)   return 'var(--brand-on-bg)'
-  return 'var(--text-2)'
-}
-
 
 /**
  * ¿La tarjeta del historial lleva el chip "NETO"? Solo cuando el formato es una modalidad de golpes jugada en neto.

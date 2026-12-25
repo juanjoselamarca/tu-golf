@@ -8,6 +8,7 @@
 
 'use client'
 
+import { FONT_SIZE } from '@/lib/font-size'
 import { useState, useEffect, useCallback } from 'react'
 import { Bell } from '@/components/icons'
 import { Toggle } from '@/components/ui/Toggle'
@@ -54,7 +55,7 @@ function NotifToggle({ label, description, checked, onChange, disabled }: NotifT
           fontFamily: 'var(--font-dm-sans)',
         }}>{label}</div>
         <div style={{
-          fontSize: '12px', color: 'var(--text-3)', marginTop: '2px',
+          fontSize: FONT_SIZE.caption, color: 'var(--text-3)', marginTop: '2px',
           fontFamily: 'var(--font-dm-sans)', lineHeight: 1.4,
         }}>{description}</div>
       </div>
@@ -151,7 +152,6 @@ export default function NotificationSettings() {
         <Bell size={20} />
         <span style={{
           fontSize: '16px', fontWeight: 700, color: 'var(--text)',
-          fontFamily: 'var(--font-playfair)',
         }}>Notificaciones</span>
       </div>
 

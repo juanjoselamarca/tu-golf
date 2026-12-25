@@ -4,6 +4,7 @@
  */
 'use client'
 
+import { FONT_SIZE } from '@/lib/font-size'
 import { CANCHAS_CHILE, MONTHS, TEES, YEARS, cardStyle, inputBase } from '../lib/constants'
 import { computeStats } from '../lib/helpers'
 import { scoreCellStyle } from '@/lib/score-tokens'
@@ -52,30 +53,28 @@ export function AddRoundForm({ form }: Props) {
         borderLeft: '3px solid var(--brand)',
       }}>
         <div style={{
-          fontFamily: '"Playfair Display", serif',
-          fontSize: '16px',
+          fontSize: FONT_SIZE.h2, fontWeight: 600,
           color: 'var(--text)',
           marginBottom: '4px',
         }}>
           {courseName || 'Tu cancha'}
-          {teeColor && <span style={{ fontSize: '12px', color: 'var(--text-2)', marginLeft: '8px' }}>&#183; Tee {teeColor}</span>}
+          {teeColor && <span style={{ fontSize: FONT_SIZE.caption, color: 'var(--text-2)', marginLeft: '8px' }}>&#183; Tee {teeColor}</span>}
         </div>
         {formStats && totalGross != null ? (
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginTop: '6px' }}>
-            <span style={{
-              fontFamily: '"Playfair Display", serif',
-              fontSize: '2rem',
+            <span className="num" style={{
+              fontSize: FONT_SIZE.stat,
               color: 'var(--text)',
-              fontWeight: 700,
+              fontWeight: 600,
             }}>
               {totalGross}
             </span>
           </div>
         ) : (
-          <div style={{ fontSize: '12px', color: 'var(--text-2)', marginTop: '4px' }}>Ingresa tus scores hoyo a hoyo...</div>
+          <div style={{ fontSize: FONT_SIZE.caption, color: 'var(--text-2)', marginTop: '4px' }}>Ingresa tus scores hoyo a hoyo...</div>
         )}
         {formStats && (
-          <div style={{ fontSize: '12px', color: 'var(--text-2)', marginTop: '6px' }}>
+          <div style={{ fontSize: FONT_SIZE.caption, color: 'var(--text-2)', marginTop: '6px' }}>
             Total: {formStats.total}
           </div>
         )}
@@ -84,7 +83,7 @@ export function AddRoundForm({ form }: Props) {
       {/* Cancha + Tee */}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '12px', marginBottom: '14px' }}>
         <div>
-          <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-2)', marginBottom: '5px' }}>Cancha *</label>
+          <label style={{ display: 'block', fontSize: FONT_SIZE.caption, color: 'var(--text-2)', marginBottom: '5px' }}>Cancha *</label>
           <select required value={courseName} onChange={e => setCourseName(e.target.value)}
             style={{ ...inputBase, cursor: 'pointer' }}>
             <option value="">— Seleccionar cancha —</option>
@@ -92,7 +91,7 @@ export function AddRoundForm({ form }: Props) {
           </select>
         </div>
         <div>
-          <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-2)', marginBottom: '5px' }}>Tees</label>
+          <label style={{ display: 'block', fontSize: FONT_SIZE.caption, color: 'var(--text-2)', marginBottom: '5px' }}>Tees</label>
           <select value={teeColor} onChange={e => setTeeColor(e.target.value)}
             style={{ ...inputBase, cursor: 'pointer', width: '110px' }}>
             <option value="">—</option>
@@ -103,7 +102,7 @@ export function AddRoundForm({ form }: Props) {
 
       {/* Fecha */}
       <div style={{ marginBottom: '18px' }}>
-        <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-2)', marginBottom: '5px' }}>Fecha *</label>
+        <label style={{ display: 'block', fontSize: FONT_SIZE.caption, color: 'var(--text-2)', marginBottom: '5px' }}>Fecha *</label>
         <div style={{ display: 'flex', gap: '8px' }}>
           <select value={day} onChange={e => setDay(e.target.value)} style={{ ...inputBase, width: '70px', cursor: 'pointer' }}>
             {Array.from({ length: 31 }, (_, i) => i + 1).map(d => <option key={d} value={d}>{d}</option>)}
@@ -119,19 +118,19 @@ export function AddRoundForm({ form }: Props) {
 
       {/* Scores por hoyo */}
       <div style={{ marginBottom: '18px' }}>
-        <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-2)', marginBottom: '8px' }}>
+        <label style={{ display: 'block', fontSize: FONT_SIZE.caption, color: 'var(--text-2)', marginBottom: '8px' }}>
           Scores por hoyo
         </label>
         {(['Front 9', 'Back 9'] as const).map((half, halfIdx) => (
           <div key={half} style={{ marginBottom: '10px' }}>
-            <div style={{ fontSize: '11px', color: 'var(--text-2)', marginBottom: '5px' }}>{half}</div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(9, 1fr)', gap: '5px' }}>
+            <div style={{ fontSize: FONT_SIZE.caption, color: 'var(--text-2)', marginBottom: '5px' }}>{half}</div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(9, minmax(0, 1fr))', gap: '5px' }}>
               {Array.from({ length: 9 }, (_, j) => {
                 const idx = halfIdx * 9 + j
                 const val = scores[idx]
                 return (
                   <div key={idx} style={{ textAlign: 'center' }}>
-                    <div style={{ fontSize: '9px', color: 'var(--text-2)', marginBottom: '3px' }}>H{idx + 1}</div>
+                    <div style={{ fontSize: FONT_SIZE.caption, color: 'var(--text-2)', marginBottom: '3px' }}>{idx + 1}</div>
                     <input
                       type="number" min={1} max={19} inputMode="numeric"
                       placeholder="—"
@@ -166,7 +165,7 @@ export function AddRoundForm({ form }: Props) {
 
       {/* Notas */}
       <div style={{ marginBottom: '20px' }}>
-        <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-2)', marginBottom: '5px' }}>Notas (opcional)</label>
+        <label style={{ display: 'block', fontSize: FONT_SIZE.caption, color: 'var(--text-2)', marginBottom: '5px' }}>Notas (opcional)</label>
         <textarea
           placeholder="¿Algo memorable de esta ronda?"
           value={notes} onChange={e => setNotes(e.target.value)} rows={2}
@@ -193,12 +192,12 @@ export function AddRoundForm({ form }: Props) {
           {saving ? 'Guardando...' : 'Guardar y ver mi análisis →'}
         </button>
         {!canSave && courseName && (
-          <div style={{ textAlign: 'center', fontSize: '12px', color: 'var(--text-3)', marginTop: '8px' }}>
+          <div style={{ textAlign: 'center', fontSize: FONT_SIZE.caption, color: 'var(--text-2)', marginTop: '8px' }}>
             Ingresa los 9 o los 18 hoyos para guardar
           </div>
         )}
         {canSave && (
-          <div style={{ textAlign: 'center', fontSize: '12px', color: 'var(--text-2)', marginTop: '8px' }}>
+          <div style={{ textAlign: 'center', fontSize: FONT_SIZE.caption, color: 'var(--text-2)', marginTop: '8px' }}>
             tAIger+ analizará esta ronda automáticamente
           </div>
         )}

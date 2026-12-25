@@ -1,4 +1,5 @@
 'use client'
+import { FONT_SIZE } from '@/lib/font-size'
 import { useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { addToast } from '@/hooks/useToast'
@@ -16,7 +17,7 @@ export function DeleteAccountModal() {
           onClick={() => setDeleteStep(1)}
           style={{
             background: 'transparent', border: 'none', padding: '8px 12px',
-            fontSize: '12px', color: 'var(--text-3)', cursor: 'pointer',
+            fontSize: FONT_SIZE.caption, color: 'var(--text-2)', cursor: 'pointer',
             textDecoration: 'underline', textUnderlineOffset: '3px',
             fontFamily: '"DM Sans", system-ui, sans-serif',
           }}
@@ -53,10 +54,8 @@ export function DeleteAccountModal() {
             <h3
               id="delete-account-title"
               style={{
-                fontFamily: '"Playfair Display", serif',
-                fontSize: '20px', fontWeight: 600,
+                fontSize: FONT_SIZE.h2, fontWeight: 600,
                 color: 'var(--text)', margin: '0 0 8px',
-                letterSpacing: '-0.01em',
               }}
             >
               ¿Eliminar tu cuenta?

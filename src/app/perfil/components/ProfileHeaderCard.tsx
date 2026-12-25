@@ -2,6 +2,7 @@
 import { Avatar } from '@/components/ui/Avatar'
 import { Button } from '@/components/ui/Button'
 import type { Profile } from '@/lib/data/perfil'
+import { FONT_SIZE } from '@/lib/font-size'
 import { formatearIndice } from '@/golf/handicap-index-range'
 
 interface Props {
@@ -33,7 +34,7 @@ export function ProfileHeaderCard({ profile, tourneysPlayed, onAddIndice }: Prop
           {/* H16 cerrado: email movido a sección Cuenta (evita PII en screenshots del header) */}
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px' }}>
             {profile.indice != null ? (
-              <span style={{ fontSize: '13px', color: 'var(--status-live-fg)', fontWeight: 700, fontFamily: 'var(--font-dm-mono), "DM Mono", ui-monospace, monospace' }}>
+              <span className="num" style={{ fontSize: FONT_SIZE.small, color: 'var(--text)', fontWeight: 600 }}>
                 Índice: {formatearIndice(profile.indice)}
               </span>
             ) : (
@@ -45,7 +46,7 @@ export function ProfileHeaderCard({ profile, tourneysPlayed, onAddIndice }: Prop
                 + Agregar índice →
               </Button>
             )}
-            <span style={{ fontSize: '13px', color: 'var(--text-2)', fontFamily: 'var(--font-dm-mono), "DM Mono", ui-monospace, monospace' }}>
+            <span className="num" style={{ fontSize: FONT_SIZE.small, color: 'var(--text-2)' }}>
               Torneos: {tourneysPlayed}
             </span>
           </div>

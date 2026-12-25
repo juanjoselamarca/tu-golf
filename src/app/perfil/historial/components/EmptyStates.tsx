@@ -9,6 +9,7 @@
  */
 'use client'
 
+import { FONT_SIZE } from '@/lib/font-size'
 import Link from 'next/link'
 import { AlertTriangle, ClipboardList, Radio } from '@/components/icons'
 
@@ -17,7 +18,7 @@ export function LoadingScreen() {
     <div style={{
       background: 'var(--bg)', flex: '1 0 auto',
       display: 'flex', alignItems: 'center', justifyContent: 'center',
-      color: 'var(--text-3)',
+      color: 'var(--text-2)',
     }}>
       <div style={{ textAlign: 'center' }}>
         <div style={{
@@ -27,7 +28,7 @@ export function LoadingScreen() {
           animation: 'spin 0.8s linear infinite',
           margin: '0 auto 12px',
         }} />
-        <div style={{ fontSize: '14px' }}>Cargando historial...</div>
+        <div style={{ fontSize: FONT_SIZE.small }}>Cargando historial...</div>
         <style>{`@keyframes spin { to { transform: rotate(360deg) } }`}</style>
       </div>
     </div>
@@ -52,7 +53,7 @@ export function FatalErrorScreen({ onRetry }: FatalErrorScreenProps) {
       <p style={{ color: 'var(--text)', fontSize: '16px', textAlign: 'center', margin: 0 }}>
         No se pudieron cargar las tarjetas
       </p>
-      <p style={{ color: 'var(--text-3)', fontSize: '13px', textAlign: 'center', margin: 0 }}>
+      <p style={{ color: 'var(--text-2)', fontSize: FONT_SIZE.caption, textAlign: 'center', margin: 0 }}>
         Revisa tu conexión e intenta de nuevo
       </p>
       <button
@@ -60,7 +61,7 @@ export function FatalErrorScreen({ onRetry }: FatalErrorScreenProps) {
         style={{
           background: 'var(--brand)',
           color: 'var(--brand-dark)',
-          fontWeight: 700, fontSize: '14px',
+          fontWeight: 700, fontSize: FONT_SIZE.small,
           padding: '12px 28px', borderRadius: '10px',
           border: 'none', cursor: 'pointer', marginTop: '8px',
         }}
@@ -70,7 +71,7 @@ export function FatalErrorScreen({ onRetry }: FatalErrorScreenProps) {
       <Link
         href="/dashboard"
         style={{
-          color: 'var(--text-3)', fontSize: '13px',
+          color: 'var(--text-2)', fontSize: FONT_SIZE.caption,
           textDecoration: 'none', marginTop: '4px',
         }}
       >
@@ -93,13 +94,12 @@ export function EmptyHistorialState({ loadError, onAddRound }: EmptyHistorialSta
           <Radio size={56} strokeWidth={1.5} />
         </div>
         <div style={{
-          fontFamily: '"Playfair Display", serif',
-          fontSize: '22px', color: 'var(--text)', marginBottom: '8px',
+          fontSize: FONT_SIZE.h2, fontWeight: 600, color: 'var(--text)', marginBottom: '8px',
         }}>
           La carga tardó más de lo esperado
         </div>
         <div style={{
-          fontSize: '14px', color: 'var(--text-3)',
+          fontSize: FONT_SIZE.small, color: 'var(--text-2)',
           marginBottom: '28px', maxWidth: '320px',
           margin: '0 auto 28px',
         }}>
@@ -109,7 +109,7 @@ export function EmptyHistorialState({ loadError, onAddRound }: EmptyHistorialSta
           onClick={() => window.location.reload()}
           style={{
             background: 'var(--brand)', color: 'var(--brand-dark)',
-            fontWeight: 700, fontSize: '14px',
+            fontWeight: 700, fontSize: FONT_SIZE.small,
             padding: '12px 24px', borderRadius: '10px',
             border: 'none', cursor: 'pointer',
           }}
@@ -126,13 +126,12 @@ export function EmptyHistorialState({ loadError, onAddRound }: EmptyHistorialSta
         <ClipboardList size={56} strokeWidth={1.5} />
       </div>
       <div style={{
-        fontFamily: '"Playfair Display", serif',
-        fontSize: '22px', color: 'var(--text)', marginBottom: '8px',
+        fontSize: FONT_SIZE.h2, fontWeight: 600, color: 'var(--text)', marginBottom: '8px',
       }}>
         Tu historial está vacío
       </div>
       <div style={{
-        fontSize: '14px', color: 'var(--text-2)',
+        fontSize: FONT_SIZE.small, color: 'var(--text-2)',
         marginBottom: '28px', maxWidth: '360px',
         margin: '0 auto 28px', lineHeight: 1.6,
       }}>
@@ -143,7 +142,7 @@ export function EmptyHistorialState({ loadError, onAddRound }: EmptyHistorialSta
           onClick={onAddRound}
           style={{
             background: 'var(--brand)', color: 'var(--brand-dark)',
-            fontWeight: 700, fontSize: '14px',
+            fontWeight: 700, fontSize: FONT_SIZE.small,
             padding: '12px 24px', borderRadius: '10px',
             border: 'none', cursor: 'pointer',
           }}
@@ -155,7 +154,7 @@ export function EmptyHistorialState({ loadError, onAddRound }: EmptyHistorialSta
           style={{
             display: 'inline-flex', alignItems: 'center',
             background: 'transparent', color: 'var(--brand-on-bg)',
-            fontWeight: 600, fontSize: '14px',
+            fontWeight: 600, fontSize: FONT_SIZE.small,
             padding: '12px 24px', borderRadius: '10px',
             border: '1px solid rgba(196,153,42,0.4)',
             textDecoration: 'none',
@@ -165,7 +164,7 @@ export function EmptyHistorialState({ loadError, onAddRound }: EmptyHistorialSta
         </a>
       </div>
       <div style={{
-        fontSize: '12px', color: 'rgba(196,153,42,0.6)',
+        fontSize: FONT_SIZE.caption, color: 'var(--brand-on-bg)',
         padding: '10px 16px',
         background: 'rgba(196,153,42,0.06)',
         borderRadius: '8px',

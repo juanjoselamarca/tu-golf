@@ -22,6 +22,7 @@
 // La instalación es el "auto-magic" más cercano disponible para una PWA.
 // Documentación honesta sobre limitaciones iOS en el copy.
 
+import { FONT_SIZE } from '@/lib/font-size'
 import { useEffect, useState } from 'react'
 import { Smartphone, Check } from '@/components/icons'
 import { esIOS } from '@/lib/platform'
@@ -116,7 +117,7 @@ export default function InstallAppCard() {
         }}>
           Usar Golfers+ como app
         </div>
-        <div style={{ fontSize: '11px', color: 'var(--text-3)', lineHeight: 1.4 }}>
+        <div style={{ fontSize: FONT_SIZE.caption, color: 'var(--text-2)', lineHeight: 1.4 }}>
           {showIosInstructions
             ? (isIOS
                 ? 'Toca ⎘ Compartir en Safari → "Agregar a inicio".'
@@ -135,11 +136,10 @@ export default function InstallAppCard() {
           border: 'none',
           borderRadius: '10px',
           padding: '10px 14px',
-          fontSize: '12px',
+          fontSize: FONT_SIZE.caption,
           fontWeight: 700,
           fontFamily: '"DM Sans", system-ui, sans-serif',
           cursor: 'pointer',
-          letterSpacing: '0.02em',
           flexShrink: 0,
           minHeight: '44px',
           display: 'inline-flex', alignItems: 'center', gap: '6px',

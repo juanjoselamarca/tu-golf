@@ -1,6 +1,7 @@
 'use client'
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
+import { FONT_SIZE } from '@/lib/font-size'
 import { ExperiencePanel } from '@/components/ExperienceSetup'
 import { LevelsBar } from '@/components/perfil/LevelsBar'
 import { nivelDelIndice } from '@/golf/stats/categoria'
@@ -88,14 +89,11 @@ export function PerfilView({ initialProfile, userEmail, tourneysPlayed, cpiData,
 
   const showSyncBlock = cpiData?.status !== 'insufficient_data'
 
-  // Estilo compartido para headers de grupo — 11px uppercase, text-3, DM Sans.
+  // Encabezados de grupo: h2 de sección (DESIGN.md §4).
   const groupHeaderStyle: React.CSSProperties = {
-    fontSize: '11px',
-    fontWeight: 700,
-    letterSpacing: '0.08em',
-    textTransform: 'uppercase',
-    color: 'var(--text-3)',
-    fontFamily: '"DM Sans", system-ui, sans-serif',
+    fontSize: FONT_SIZE.h2,
+    fontWeight: 600,
+    color: 'var(--text)',
     margin: '0 0 12px',
     paddingLeft: '2px',
   }
@@ -135,9 +133,8 @@ export function PerfilView({ initialProfile, userEmail, tourneysPlayed, cpiData,
         {/* P18: link explicativo — "¿Cuándo uso cuál?" */}
         <div style={{ marginBottom: '12px', textAlign: 'center', animation: 'profileIn 480ms cubic-bezier(0.16,1,0.3,1) both', animationDelay: '180ms' }}>
           <Link href="/indices" style={{
-            fontSize: '12px', color: 'var(--brand-on-bg)', textDecoration: 'none',
-            fontFamily: '"DM Sans", system-ui, sans-serif', fontWeight: 600,
-            padding: '6px 10px', borderRadius: '8px',
+            fontSize: FONT_SIZE.caption, color: 'var(--brand-on-bg)', textDecoration: 'none', fontWeight: 600,
+            padding: '0 12px', minHeight: '44px',
             display: 'inline-flex', alignItems: 'center', gap: '4px',
           }}>
             ¿Cuándo uso cuál? →
@@ -151,7 +148,7 @@ export function PerfilView({ initialProfile, userEmail, tourneysPlayed, cpiData,
         {/* ── Grupo 2: Pendientes — lo que debe HACER ── */}
         <div style={{ marginTop: '8px', marginBottom: '16px' }}>
           <div style={{ height: '1px', background: 'var(--border)', margin: '8px 0 20px' }} />
-          <p style={groupHeaderStyle}>Pendientes</p>
+          <h2 style={groupHeaderStyle}>Pendientes</h2>
           <DefaultTeeBanner />
           <InstallAppCard />
           {/* Un solo CTA de "Importar historial" por pantalla (DESIGN.md P6): en el
@@ -164,7 +161,7 @@ export function PerfilView({ initialProfile, userEmail, tourneysPlayed, cpiData,
         {/* ── Grupo 3: Configuracion — ajustes ── */}
         <div style={{ marginBottom: '16px' }}>
           <div style={{ height: '1px', background: 'var(--border)', margin: '0 0 20px' }} />
-          <p style={groupHeaderStyle}>Configuración</p>
+          <h2 style={groupHeaderStyle}>Configuración</h2>
           <AccountSection profile={profile} userEmail={userEmail} edit={edit} />
           <div style={{ background: 'var(--bg-surface)', borderRadius: '16px', border: '1px solid var(--border)', overflow: 'hidden' }}>
             <ExperiencePanel />

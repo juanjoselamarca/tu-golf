@@ -13,6 +13,7 @@
  */
 'use client'
 
+import { FONT_SIZE } from '@/lib/font-size'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Portal } from '@/components/ui/Portal'
 import { Pencil, Trash2 } from '@/components/icons'
@@ -197,7 +198,7 @@ function MenuButton({ icon, children, onClick, disabled, danger, dataTestid }: M
         padding: '10px 12px', minHeight: '44px',
         background: 'none', border: 'none',
         cursor: disabled ? 'not-allowed' : 'pointer',
-        fontSize: '13px', color,
+        fontSize: FONT_SIZE.caption, color,
         fontFamily: '"DM Sans", system-ui, sans-serif',
         borderRadius: '6px',
         textAlign: 'left',
@@ -286,21 +287,20 @@ export function ConfirmDeleteSheet({
           <h3
             id="confirm-delete-title"
             style={{
-              fontFamily: '"Playfair Display", serif',
-              fontSize: '18px', fontWeight: 700,
+              fontSize: FONT_SIZE.h2, fontWeight: 600,
               color: 'var(--text)', margin: '0 0 8px',
             }}
           >
             ¿Eliminar esta ronda?
           </h3>
           <p style={{
-            fontSize: '14px', color: 'var(--text-2)',
+            fontSize: FONT_SIZE.small, color: 'var(--text-2)',
             margin: '0 0 4px', lineHeight: 1.5,
           }}>
             <strong style={{ color: 'var(--text)' }}>{courseLabel}</strong>
           </p>
           <p style={{
-            fontSize: '13px', color: 'var(--text-3)',
+            fontSize: FONT_SIZE.caption, color: 'var(--text-2)',
             margin: '0 0 18px',
           }}>
             {dateLabel} · Esta acción no se puede deshacer y el índice se recalculará.
@@ -316,7 +316,7 @@ export function ConfirmDeleteSheet({
                 flex: 1, height: '48px',
                 background: 'transparent',
                 color: 'var(--text-2)',
-                fontWeight: 600, fontSize: '14px',
+                fontWeight: 600, fontSize: FONT_SIZE.small,
                 border: '1px solid var(--border)',
                 borderRadius: '10px',
                 cursor: deleting ? 'not-allowed' : 'pointer',
@@ -333,7 +333,7 @@ export function ConfirmDeleteSheet({
                 flex: 1, height: '48px',
                 background: 'var(--double)',
                 color: '#ffffff',
-                fontWeight: 700, fontSize: '14px',
+                fontWeight: 700, fontSize: FONT_SIZE.small,
                 border: 'none', borderRadius: '10px',
                 cursor: deleting ? 'not-allowed' : 'pointer',
                 opacity: deleting ? 0.7 : 1,

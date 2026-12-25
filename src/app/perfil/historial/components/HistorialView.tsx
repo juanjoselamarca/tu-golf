@@ -32,6 +32,7 @@ import { RoundCard } from './RoundCard'
 import { BulkDeleteModal } from './BulkDeleteModal'
 import { groupByMonth, formatOv } from '../lib/helpers'
 import { cardStyle } from '../lib/constants'
+import { FONT_SIZE } from '@/lib/font-size'
 import { useToast } from '@/hooks/useToast'
 import type { HistoricalRound, Pill } from '../lib/types'
 import { fechaDeCalendario } from '@/lib/format'
@@ -160,7 +161,6 @@ export function HistorialView({ userId, initialRounds, initialLoadError, stats, 
     { label: 'Birdies', value: String(st?.totalBirdies ?? 0) },
     { label: 'Eagles',  value: String(st?.totalEagles ?? 0) },
   ]
-  const progress = Math.min(totalRounds / Math.max(totalRounds, 1), 1)
 
   /* ── Filters + chart data (Tasks 2.10 & 2.11) ── */
   const uniqueCourses = useMemo(
@@ -200,9 +200,17 @@ export function HistorialView({ userId, initialRounds, initialLoadError, stats, 
 
   return (
     <div style={{ background: 'var(--bg)', flex: '1 0 auto' }}>
-      <HistorialHeader pills={pills} totalRounds={totalRounds} progress={progress} />
+      <HistorialHeader
+        pills={pills}
+        totalRounds={totalRounds}
+        formAbierto={showForm}
+        onToggleForm={() => { setShowForm(!showForm); if (!showForm) form.resetForm() }}
+      />
 
       <div style={{ maxWidth: '1000px', margin: '0 auto', padding: '20px 16px 84px' }}>
+        {/* Pegado a la cabecera, donde está el botón que lo abre */}
+        {showForm && <AddRoundForm form={form} />}
+
         {/* Red de seguridad: tarjetas importadas sin tee → fijar el tee habitual
             para que alimenten el índice. Auto-oculto si ya lo fijó. */}
         <DefaultTeeBanner />
@@ -269,15 +277,12 @@ export function HistorialView({ userId, initialRounds, initialLoadError, stats, 
             </select>
 
             {(filterCourse || filterFormat || filterDateRange !== 'all') && (
-              <span style={{ fontSize: '12px', color: 'var(--text-3)' }}>
+              <span className="num" style={{ fontSize: FONT_SIZE.caption, color: 'var(--text-2)' }}>
                 {filteredRounds.length} de {rounds.length} rondas
               </span>
             )}
           </div>
         )}
-
-        {/* Add round form */}
-        {showForm && <AddRoundForm form={form} />}
 
         {/* Empty state */}
         {rounds.length === 0 && !showForm && (
@@ -290,8 +295,7 @@ export function HistorialView({ userId, initialRounds, initialLoadError, stats, 
             {monthGroups.map(group => (
               <div key={group.key} style={{ marginBottom: '24px' }}>
                 <h2 style={{
-                  fontFamily: '"Playfair Display", serif',
-                  fontSize: '18px', fontWeight: 700, color: 'var(--text)',
+                  fontSize: FONT_SIZE.h2, fontWeight: 600, color: 'var(--text)',
                   margin: '0 0 10px 4px',
                 }}>
                   {group.label}
@@ -322,7 +326,7 @@ export function HistorialView({ userId, initialRounds, initialLoadError, stats, 
                 </div>
               </div>
             ))}
-            <p style={{ textAlign: 'center', fontSize: '12px', color: 'var(--text-3)', marginTop: '20px' }}>
+            <p style={{ textAlign: 'center', fontSize: FONT_SIZE.caption, color: 'var(--text-2)', marginTop: '20px' }}>
               {filteredRounds.length === rounds.length
                 ? `${rounds.length} tarjetas guardadas`
                 : `${filteredRounds.length} de ${rounds.length} tarjetas`}
@@ -337,7 +341,7 @@ export function HistorialView({ userId, initialRounds, initialLoadError, stats, 
                 data-testid="historial-bulk-delete-open"
                 style={{
                   background: 'none', border: 'none',
-                  color: 'var(--error-fg)', fontSize: '12px', fontWeight: 600,
+                  color: 'var(--error-fg)', fontSize: FONT_SIZE.caption, fontWeight: 600, minHeight: '44px',
                   cursor: deletingAll ? 'not-allowed' : 'pointer',
                   padding: '8px 12px', opacity: deletingAll ? 0.5 : 1,
                   textDecoration: 'underline', textUnderlineOffset: '2px',
@@ -358,27 +362,6 @@ export function HistorialView({ userId, initialRounds, initialLoadError, stats, 
         onConfirm={() => void handleDeleteAll()}
         onCancel={() => setShowBulkConfirm(false)}
       />
-
-      {/* FAB */}
-      <button
-        onClick={() => { setShowForm(!showForm); if (!showForm) form.resetForm() }}
-        style={{
-          // Sobre el bottom nav fijo (52px + safe-area): a 24px quedaba tapado a medias.
-          position: 'fixed', bottom: 'calc(72px + env(safe-area-inset-bottom, 0px))', right: '20px',
-          width: '56px', height: '56px', borderRadius: '50%',
-          background: showForm ? 'var(--text-3)' : 'var(--brand)',
-          color: showForm ? '#ffffff' : 'var(--brand-dark)',
-          border: 'none', cursor: 'pointer',
-          boxShadow: '0 4px 14px rgba(0,0,0,0.2)',
-          fontSize: '24px', fontWeight: 700,
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          zIndex: 50,
-          transition: 'background 0.2s, transform 0.2s',
-        }}
-        aria-label={showForm ? 'Cancelar' : 'Agregar ronda'}
-      >
-        <span style={{ transform: showForm ? 'rotate(45deg)' : 'none', transition: 'transform 0.2s', display: 'inline-block', lineHeight: 1 }}>+</span>
-      </button>
     </div>
   )
 }

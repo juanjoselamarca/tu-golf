@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { FONT_SIZE } from '@/lib/font-size'
 
 /** Invitación a importar el historial (FedeGolf, Garmin, CSV). */
 export function SyncHistorialBlock() {
@@ -11,17 +12,14 @@ export function SyncHistorialBlock() {
       marginBottom: '16px',
     }}>
       <div style={{
-        fontSize: '10px', fontWeight: 700, color: 'var(--text-3)',
-        fontFamily: '"DM Mono", monospace',
-        letterSpacing: '0.12em', textTransform: 'uppercase',
-        marginBottom: '6px',
+        fontSize: FONT_SIZE.caption, fontWeight: 500, color: 'var(--text-2)',
+        marginBottom: '4px',
       }}>
         Sincronización
       </div>
       <div style={{
-        fontFamily: '"Playfair Display", serif',
-        fontSize: '17px', color: 'var(--text)', fontWeight: 600,
-        marginBottom: '4px', letterSpacing: '-0.01em',
+        fontSize: FONT_SIZE.h2, color: 'var(--text)', fontWeight: 600,
+        marginBottom: '4px',
       }}>
         Trae tu historial completo
       </div>

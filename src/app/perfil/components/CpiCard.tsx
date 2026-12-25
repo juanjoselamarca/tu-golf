@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { FONT_SIZE } from '@/lib/font-size'
 import { nivelCPI } from '@/golf/stats/cpi'
 import { ChevronUp, ChevronDown } from '@/components/icons'
 import type { ResultadoCPI } from '@/lib/data/perfil'
@@ -19,12 +20,11 @@ export function CpiCard({ cpiData }: Props) {
       <div style={{
         background: 'var(--bg)',
         border: '1px solid rgba(196,153,42,0.22)',
-        borderLeft: '3px solid var(--brand)',
         borderRadius: '16px',
-        padding: '20px',
+        padding: '16px',
         marginBottom: '16px',
       }}>
-        <div style={{ fontFamily: '"Playfair Display", serif', fontSize: '18px', color: 'var(--brand-on-bg)', fontWeight: 700, marginBottom: '8px' }}>
+        <div style={{ fontSize: FONT_SIZE.h2, color: 'var(--text)', fontWeight: 600, marginBottom: '8px' }}>
           Activa tu CPI&trade;
         </div>
         <p style={{ fontSize: '14px', color: 'var(--text-2)', margin: '0 0 14px', lineHeight: 1.5 }}>
@@ -51,18 +51,18 @@ export function CpiCard({ cpiData }: Props) {
       background: 'var(--bg-surface)',
       border: '1px solid rgba(196,153,42,0.22)',
       borderRadius: '16px',
-      padding: '20px',
+      padding: '16px',
       marginBottom: '16px',
     }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
-        <span style={{ fontSize: '12px', color: 'var(--brand-on-bg)', fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase' }}>CPI&trade;</span>
-        <span style={{ fontSize: '12px', color: 'var(--text-2)' }}>
+        <span style={{ fontSize: FONT_SIZE.small, color: 'var(--text-2)', fontWeight: 600 }}>CPI&trade;</span>
+        <span style={{ fontSize: FONT_SIZE.caption, color: 'var(--text-2)' }}>
           {nivelCPI(cpiData.score)}
         </span>
       </div>
 
       <div style={{ display: 'flex', alignItems: 'baseline', gap: '16px', marginBottom: '10px' }}>
-        <span style={{ fontFamily: '"DM Mono", monospace', fontSize: '36px', fontWeight: 700, color: getCpiTextColor(cpiData.score), lineHeight: 1 }}>
+        <span className="num" style={{ fontSize: FONT_SIZE.stat, fontWeight: 600, color: 'var(--text)', lineHeight: 1 }}>
           {cpiData.score.toFixed(1)}
         </span>
         <span style={{
@@ -70,13 +70,13 @@ export function CpiCard({ cpiData }: Props) {
           color: getCpiTextColor(cpiData.score),
           padding: '3px 10px',
           borderRadius: '999px',
-          fontSize: '12px',
-          fontWeight: 600,
+          fontSize: FONT_SIZE.caption,
+          fontWeight: 500,
         }}>
           {getCpiLabel(cpiData.score)}
         </span>
         {cpiData.trend !== 0 && (
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '2px', fontSize: '14px', fontWeight: 600, fontFamily: '"DM Mono", monospace', color: cpiData.trend > 0 ? 'var(--status-live-fg)' : 'var(--score-double-fg)' }}>
+          <span className="num" style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: FONT_SIZE.small, fontWeight: 600, color: cpiData.trend > 0 ? 'var(--status-live-fg)' : 'var(--score-double-fg)' }}>
             {cpiData.trend > 0 ? <ChevronUp size={16} strokeWidth={1.5} /> : <ChevronDown size={16} strokeWidth={1.5} />}
             {cpiData.trend > 0 ? '+' : ''}{cpiData.trend.toFixed(1)}
           </span>
@@ -86,9 +86,9 @@ export function CpiCard({ cpiData }: Props) {
       {/* Progress bar */}
       <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '10px' }}>
         <div style={{ flex: 1, height: '6px', background: 'var(--border)', borderRadius: '3px', overflow: 'hidden' }}>
-          <div style={{ width: `${Math.min(100, Math.max(0, cpiData.score))}%`, height: '100%', background: `linear-gradient(90deg, ${getCpiColor(cpiData.score)}cc, ${getCpiColor(cpiData.score)})`, borderRadius: '3px', transition: 'width 0.6s ease' }} />
+          <div style={{ width: `${Math.min(100, Math.max(0, cpiData.score))}%`, height: '100%', background: getCpiColor(cpiData.score), borderRadius: '3px', }} />
         </div>
-        <span style={{ fontSize: '12px', color: 'var(--text-2)', whiteSpace: 'nowrap', fontFamily: '"DM Mono", monospace' }}>
+        <span className="num" style={{ fontSize: FONT_SIZE.caption, color: 'var(--text-2)', whiteSpace: 'nowrap' }}>
           {cpiData.rondas_usadas} rondas{isProvisional ? ' · provisional' : ''}
         </span>
       </div>

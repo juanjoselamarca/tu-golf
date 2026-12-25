@@ -3,8 +3,13 @@ import type { Profile } from '@/lib/data/perfil'
 import { formatRelativeTime } from '@/lib/format'
 import { formatearIndice } from '@/golf/handicap-index-range'
 import { MIN_DIFERENCIALES_INDICE } from '@/golf/core/whs-index'
+import { FONT_SIZE } from '@/lib/font-size'
 import Link from 'next/link'
-import { LinkIcon, Check } from '@/components/icons'
+import { Check, RefreshCw } from '@/components/icons'
+
+const etiquetaStyle: React.CSSProperties = { fontSize: FONT_SIZE.small, fontWeight: 600, color: 'var(--text-2)', margin: '0 0 8px' }
+const numeroStyle: React.CSSProperties = { fontSize: FONT_SIZE.stat, fontWeight: 600, color: 'var(--text)', lineHeight: 1, margin: '0 0 8px' }
+const detalleStyle: React.CSSProperties = { fontSize: FONT_SIZE.caption, color: 'var(--text-2)', margin: 0, lineHeight: 1.4 }
 
 interface Props {
   profile: Profile
@@ -24,14 +29,14 @@ export function DualIndexCards({ profile, fedegolf, vinculado, requiereReconexio
   return (
     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '12px', animation: 'profileIn 480ms cubic-bezier(0.16,1,0.3,1) both', animationDelay: '100ms' }}>
       {/* Índice Federación */}
-      <div style={{ background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: '16px', padding: '16px 16px 12px', textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-        <p style={{ fontSize: '10px', fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--text-3)', fontFamily: '"DM Mono", monospace', margin: '0 0 12px' }}>
+      <div style={{ background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: '16px', padding: '16px 12px', textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+        <p style={etiquetaStyle}>
           Federación
         </p>
-        <p style={{ fontSize: '36px', fontWeight: 700, color: 'var(--text)', fontFamily: '"DM Mono", monospace', lineHeight: 1, margin: '0 0 6px' }}>
+        <p className="num" style={numeroStyle}>
           {profile.indice != null ? formatearIndice(profile.indice) : '—'}
         </p>
-        <p style={{ fontSize: '10px', color: 'var(--text-3)', margin: '0 0 10px', lineHeight: 1.5 }}>
+        <p style={detalleStyle}>
           {vinculado && sinIndiceVigente
             ? (profile.indice != null ? 'FedeGolf sin índice vigente · es tu último índice' : 'FedeGolf sin índice vigente')
             : 'Oficial USGA · torneos federados'}
@@ -47,9 +52,8 @@ export function DualIndexCards({ profile, fedegolf, vinculado, requiereReconexio
                 onClick={onOpenOficial}
                 aria-label="Ver cómo se calcula tu índice oficial"
                 style={{
-                  marginTop: '10px', background: 'transparent', border: 'none', padding: '2px',
-                  fontSize: '11px', color: 'var(--brand-on-bg)', cursor: 'pointer', fontWeight: 600,
-                  fontFamily: '"DM Sans", system-ui, sans-serif',
+                  marginTop: '4px', background: 'transparent', border: 'none', padding: 0, minHeight: '44px',
+                  fontSize: FONT_SIZE.caption, color: 'var(--brand-on-bg)', cursor: 'pointer', fontWeight: 600,
                   display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '4px',
                 }}
               >
@@ -65,29 +69,23 @@ export function DualIndexCards({ profile, fedegolf, vinculado, requiereReconexio
               disabled={fedegolf.refreshing}
               aria-label="Actualizar índice FedeGolf"
               style={{
-                marginTop: '12px',
+                marginTop: '4px',
                 minHeight: '44px',
                 padding: '10px 12px',
                 background: 'transparent',
                 border: '1px solid var(--border)',
-                borderRadius: '8px',
-                fontSize: '11px',
+                borderRadius: '12px',
+                fontSize: FONT_SIZE.caption,
                 fontWeight: 600,
-                fontFamily: '"DM Sans", system-ui, sans-serif',
                 color: fedegolf.refreshing ? 'var(--text-3)' : 'var(--brand-on-bg)',
                 cursor: fedegolf.refreshing ? 'wait' : 'pointer',
-                letterSpacing: '0.02em',
                 display: 'inline-flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 gap: '6px',
               }}
             >
-              <span aria-hidden style={{
-                display: 'inline-block',
-                width: '11px', height: '11px',
-                animation: fedegolf.refreshing ? 'fedegolfSpin 800ms linear infinite' : 'none',
-              }}>↻</span>
+              <RefreshCw size={16} strokeWidth={1.75} aria-hidden style={{ animation: fedegolf.refreshing ? 'fedegolfSpin 800ms linear infinite' : 'none' }} />
               {fedegolf.refreshing ? 'Actualizando…' : 'Actualizar'}
             </button>
             {fedegolf.msg && (
@@ -97,7 +95,7 @@ export function DualIndexCards({ profile, fedegolf, vinculado, requiereReconexio
                 style={{
                   marginTop: '8px',
                   marginBottom: 0,
-                  fontSize: '10px',
+                  fontSize: FONT_SIZE.caption,
                   lineHeight: 1.4,
                   color: fedegolf.msg.kind === 'error' ? 'var(--error-fg)' : fedegolf.msg.kind === 'warn' ? 'var(--text-2)' : 'var(--status-live-fg)',
                 }}
@@ -110,13 +108,12 @@ export function DualIndexCards({ profile, fedegolf, vinculado, requiereReconexio
               type="button"
               onClick={onOpenVincular}
               style={{
-                marginTop: '8px', background: 'transparent', border: 'none', padding: '2px',
-                fontSize: '10px', color: 'var(--text-3)', cursor: 'pointer',
-                fontFamily: '"DM Sans", system-ui, sans-serif',
+                marginTop: '4px', background: 'transparent', border: 'none', padding: 0, minHeight: '44px',
+                fontSize: FONT_SIZE.caption, color: 'var(--text-2)', cursor: 'pointer',
                 display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '4px',
               }}
             >
-              <Check size={11} strokeWidth={2.5} color="var(--status-live-fg)" />
+              <Check size={16} strokeWidth={1.75} color="var(--status-live-fg)" />
               FedeGolf vinculada
             </button>
           </>
@@ -127,7 +124,7 @@ export function DualIndexCards({ profile, fedegolf, vinculado, requiereReconexio
              flujo reconecta (el upsert reemplaza la clave guardada). */
           <>
           {requiereReconexion && (
-            <p role="status" style={{ fontSize: '10px', color: 'var(--text-2)', margin: '0 0 2px', lineHeight: 1.4 }}>
+            <p role="status" style={{ ...detalleStyle, marginTop: '8px' }}>
               Cambiaste tu clave en FedeGolf
             </p>
           )}
@@ -138,23 +135,20 @@ export function DualIndexCards({ profile, fedegolf, vinculado, requiereReconexio
             style={{
               marginTop: '12px',
               minHeight: '44px',
-              padding: '6px 12px',
-              background: 'rgba(196,153,42,0.06)',
+              padding: '8px',
+              background: 'transparent',
               border: '1px solid rgba(196,153,42,0.35)',
-              borderRadius: '8px',
-              fontSize: '11px',
+              borderRadius: '12px',
+              fontSize: FONT_SIZE.caption,
               fontWeight: 600,
-              fontFamily: '"DM Sans", system-ui, sans-serif',
               color: 'var(--brand-on-bg)',
               cursor: 'pointer',
-              letterSpacing: '0.02em',
               display: 'inline-flex',
               alignItems: 'center',
               justifyContent: 'center',
               gap: '6px',
             }}
           >
-            <LinkIcon size={11} strokeWidth={2.5} />
             {requiereReconexion ? 'Reconectar FedeGolf' : 'Vincular FedeGolf'}
           </button>
           </>
@@ -178,46 +172,43 @@ export function DualIndexCards({ profile, fedegolf, vinculado, requiereReconexio
             background: 'var(--bg)',
             border: '1px solid rgba(196,153,42,0.35)',
             borderRadius: '16px',
-            padding: '16px 16px 12px',
+            padding: '16px 12px',
             textAlign: 'center',
             cursor: 'pointer',
             width: '100%',
             fontFamily: 'inherit',
-            transition: 'transform 120ms ease',
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',
           }}
-          onMouseEnter={(e) => { (e.currentTarget as HTMLButtonElement).style.transform = 'translateY(-1px)' }}
-          onMouseLeave={(e) => { (e.currentTarget as HTMLButtonElement).style.transform = 'translateY(0)' }}
         >
-          <p style={{ fontSize: '10px', fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--brand-on-bg)', fontFamily: '"DM Mono", monospace', margin: '0 0 12px' }}>
+          <p style={etiquetaStyle}>
             Golfers+
           </p>
-          <p style={{ fontSize: '36px', fontWeight: 700, color: 'var(--brand-on-bg)', fontFamily: '"DM Mono", monospace', lineHeight: 1, margin: '0 0 6px' }}>
+          <p className="num" style={numeroStyle}>
             {formatearIndice(profile.indice_golfers)}
           </p>
-          <p style={{ fontSize: '10px', color: 'var(--text-3)', margin: '0 0 10px', lineHeight: 1.5 }}>
+          <p style={detalleStyle}>
             Rendimiento real · coaching y amistosos
           </p>
           {profile.indice_golfers_updated_at && (
-            <p style={{ fontSize: '9px', color: 'var(--text-3)', margin: '6px 0 0', fontFamily: '"DM Mono", monospace', letterSpacing: '0.04em' }}>
+            <p className="num" style={{ ...detalleStyle, marginTop: '4px' }}>
               Actualizado {formatRelativeTime(profile.indice_golfers_updated_at)}
             </p>
           )}
-          <p style={{ fontSize: '10px', color: 'var(--brand-on-bg)', margin: '8px 0 0', fontWeight: 600 }}>
+          <p style={{ ...detalleStyle, color: 'var(--brand-on-bg)', fontWeight: 600, marginTop: 'auto', paddingTop: '12px' }}>
             Ver qué rondas cuentan →
           </p>
         </button>
       ) : (
         <div style={{ background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: '16px', padding: '16px', textAlign: 'center', display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center' }}>
-          <p style={{ fontSize: '10px', fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--brand-on-bg)', fontFamily: '"DM Mono", monospace', margin: '0 0 10px' }}>
+          <p style={etiquetaStyle}>
             Golfers+
           </p>
-          <p style={{ fontSize: '11px', color: 'var(--text-2)', margin: '0 0 8px', lineHeight: 1.4 }}>
+          <p style={detalleStyle}>
             Juega {MIN_DIFERENCIALES_INDICE} rondas válidas (canchas con slope y rating) para activar tu índice
           </p>
-          <Link href="/ronda-libre/nueva" style={{ fontSize: '10px', color: 'var(--brand-on-bg)', fontWeight: 600, textDecoration: 'none' }}>
+          <Link href="/ronda-libre/nueva" style={{ fontSize: FONT_SIZE.caption, color: 'var(--brand-on-bg)', fontWeight: 600, textDecoration: 'none', minHeight: '44px', display: 'inline-flex', alignItems: 'center' }}>
             Jugar ahora →
           </Link>
         </div>

@@ -230,19 +230,9 @@ describe('F6 | Display Logic (peso 3)', () => {
     expect(pageSource).toMatch(/holes.*<=.*9.*\?.*36.*:.*72|36.*:.*72/)
   })
 
-  it('[DL-6] Score display: scoreColor uses vsPar with CSS tokens, not hardcoded hex (DESIGN.md compliance)', () => {
-    // scoreColor() must accept vsPar (number | null) and return color strings
-    expect(pageSource).toMatch(/function scoreColor\(vsPar: number \| null\)/)
-    // Must use CSS variables (var(--...)) for dark mode compliance — not hardcoded hex
-    const scoreColorMatch = pageSource.match(/function scoreColor[\s\S]*?^}/m)
-    if (scoreColorMatch) {
-      // Over par uses var(--text-2), not red (#dc2626) or hardcoded grey (#5a6370)
-      expect(scoreColorMatch[0]).not.toContain('#dc2626')
-      expect(scoreColorMatch[0]).not.toContain('#5a6370')
-      // Under par uses var(--birdie) (celeste), not green (#16a34a) — DESIGN.md rule
-      expect(scoreColorMatch[0]).not.toContain('#16a34a')
-      expect(scoreColorMatch[0]).toContain('var(--birdie)')
-    }
+  it('[DL-6] El score del historial va en --text: el color del resultado vive solo en la barra de hoyos (DESIGN.md §13)', () => {
+    expect(pageSource).not.toMatch(/function scoreColor/)
+    expect(pageSource).not.toContain('#16a34a')
   })
 
   it('[DL-7] Scorecard rendered in expanded view with formato prop from round data', () => {
