@@ -142,7 +142,7 @@ test.describe('Organizador: la pestaña Scoring dice el estado real del torneo (
       await expect(inputsDeHoyos(page)).toHaveCount(0)
 
       await aviso.getByRole('link', { name: 'Ir a Preparar' }).click()
-      await expect(page).toHaveURL(new RegExp(`/organizador/${slug}/jugadores$`))
+      await expect(page).toHaveURL(new RegExp(`/organizador/${slug}/jugadores\\?paso=preparar$`))
     })
   }
 
@@ -256,7 +256,7 @@ test.describe('Organizador: la pestaña Scoring dice el estado real del torneo (
     await expect(page.getByRole('button', { name: /Finalizar ronda/ })).toBeVisible()
   })
 
-  test('cerrado: tarjetas en sólo lectura con lo anotado, y ofrece reabrir desde Preparar', async ({ page }) => {
+  test('cerrado: tarjetas en sólo lectura con lo anotado, y ofrece reabrir desde Cierre', async ({ page }) => {
     expect(roundId, 'el test "en curso" dejó la tarjeta completa').not.toBe('')
     await ponerEstado('closed')
     const posts: string[] = []
@@ -267,8 +267,8 @@ test.describe('Organizador: la pestaña Scoring dice el estado real del torneo (
     await expect(cabecera(page)).not.toContainText(/EN VIVO|En curso|●/i)
     const aviso = page.getByRole('status').filter({ hasText: 'Torneo cerrado' })
     await expect(aviso).toBeVisible()
-    await expect(aviso).toContainText('reábrelo desde Preparar')
-    await expect(aviso.getByRole('link', { name: 'Ir a Preparar' })).toHaveAttribute('href', `/organizador/${slug}/jugadores`)
+    await expect(aviso).toContainText('reábrelo desde Cierre')
+    await expect(aviso.getByRole('link', { name: 'Ir a Cierre' })).toHaveAttribute('href', `/organizador/${slug}/jugadores?paso=cierre`)
 
     // Las tarjetas se siguen viendo (revisarlas entre cerrar y publicar)…
     await tarjetaJugadora(page).click()
@@ -303,7 +303,7 @@ test.describe('Organizador: la pestaña Scoring dice el estado real del torneo (
     await expect(aviso).toBeVisible()
     await expect(aviso).toContainText('Ya no acepta scores. Las tarjetas son solo lectura.')
     await expect(aviso).not.toContainText(/reábrelo/i)
-    await expect(aviso.getByRole('link', { name: 'Ir a Preparar' })).toHaveCount(0)
+    await expect(aviso.getByRole('link', { name: /^Ir a / })).toHaveCount(0)
 
     await tarjetaJugadora(page).click()
     await expect(inputsDeHoyos(page).first()).toHaveValue(String(parHoyo1 + 1))

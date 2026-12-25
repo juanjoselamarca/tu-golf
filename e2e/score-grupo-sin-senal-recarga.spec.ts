@@ -101,7 +101,7 @@ test.describe('Score grupo — recarga sin señal', () => {
     await expect(invitado).toBeVisible({ timeout: 30_000 })
     await expect(admin.getByTestId('numero-de-la-fila')).toHaveText(String(bogey))
     await expect(fila.getByTestId('numero-de-la-fila'), 'el invitado sigue sin anotar').toHaveText(`${bogey - 1}Par ${bogey - 1}, sin anotar`)
-    await expect(page.getByRole('status').filter({ hasText: 'se envían solos' })).toBeVisible()
+    await expect(page.getByRole('button', { name: /^Sin señal\. .*se envían solos cuando vuelva la señal\.$/ })).toBeVisible()
 
     // Sigue anotando sin señal: un golpe al invitado en el mismo hoyo.
     await fila.locator('button:has-text("+")').click()
