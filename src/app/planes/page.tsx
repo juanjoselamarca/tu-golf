@@ -6,6 +6,7 @@ import { useSearchParams } from 'next/navigation'
 import { MasterCodeActivator } from '@/components/billing/MasterCodeActivator'
 import { addToast } from '@/hooks/useToast'
 import { destinoDeVolverDePlanes } from '@/lib/planes-url'
+import { FONT_SIZE } from '@/lib/font-size'
 
 /* ─── constants ─── */
 
@@ -39,7 +40,6 @@ const PRO_FEATURES = [
 
 const PLAYFAIR = '"Playfair Display", serif'
 const DM_SANS = '"DM Sans", sans-serif'
-const DM_MONO = '"DM Mono", ui-monospace, monospace'
 
 // Follows the theme: the installed iOS app paints its status bar with the page --bg, so an always-dark /planes
 // showed a light bar on top in light theme.
@@ -52,7 +52,7 @@ const BG = 'var(--bg)'
 const VOLVER_STYLE: CSSProperties = {
   color: TEXT_SECONDARY,
   textDecoration: 'none',
-  fontSize: 14,
+  fontSize: FONT_SIZE.small,
   fontWeight: 400,
   letterSpacing: '0.01em',
   display: 'inline-flex',
@@ -124,7 +124,7 @@ export default function PlanesPage() {
           <h1
             style={{
               fontFamily: PLAYFAIR,
-              fontSize: 40,
+              fontSize: FONT_SIZE.h1,
               fontWeight: 400,
               letterSpacing: '-0.035em',
               lineHeight: 1.05,
@@ -138,7 +138,7 @@ export default function PlanesPage() {
           </h1>
           <p
             style={{
-              fontSize: 15,
+              fontSize: FONT_SIZE.body,
               fontWeight: 300,
               color: TEXT_SECONDARY,
               margin: 0,
@@ -161,7 +161,7 @@ export default function PlanesPage() {
         >
           <span
             style={{
-              fontSize: 14,
+              fontSize: FONT_SIZE.small,
               fontWeight: 400,
               color: !yearly ? TEXT_PRIMARY : TEXT_SECONDARY,
               transition: 'color 0.2s',
@@ -204,7 +204,7 @@ export default function PlanesPage() {
           </button>
           <span
             style={{
-              fontSize: 14,
+              fontSize: FONT_SIZE.small,
               fontWeight: 400,
               color: yearly ? TEXT_PRIMARY : TEXT_SECONDARY,
               transition: 'color 0.2s',
@@ -215,7 +215,7 @@ export default function PlanesPage() {
           {yearly && (
             <span
               style={{
-                fontSize: 12,
+                fontSize: FONT_SIZE.caption,
                 fontWeight: 500,
                 color: 'var(--brand-on-bg)',
                 letterSpacing: '0.02em',
@@ -238,10 +238,8 @@ export default function PlanesPage() {
           >
             <h2
               style={{
-                fontFamily: PLAYFAIR,
-                fontSize: 22,
-                fontWeight: 400,
-                letterSpacing: '-0.03em',
+                fontSize: FONT_SIZE.h2,
+                fontWeight: 600,
                 margin: 0,
                 color: TEXT_PRIMARY,
               }}
@@ -249,9 +247,9 @@ export default function PlanesPage() {
               Gratis
             </h2>
             <span
+              className="num"
               style={{
-                fontFamily: DM_MONO,
-                fontSize: 22,
+                fontSize: FONT_SIZE.stat,
                 fontWeight: 400,
                 color: TEXT_PRIMARY,
               }}
@@ -261,7 +259,7 @@ export default function PlanesPage() {
           </div>
           <p
             style={{
-              fontSize: 14,
+              fontSize: FONT_SIZE.small,
               color: TEXT_SECONDARY,
               margin: 0,
               marginBottom: 24,
@@ -279,7 +277,7 @@ export default function PlanesPage() {
                   display: 'flex',
                   alignItems: 'center',
                   gap: 12,
-                  fontSize: 14,
+                  fontSize: FONT_SIZE.small,
                   fontWeight: 300,
                   color: TEXT_SECONDARY,
                   paddingTop: 10,
@@ -311,7 +309,7 @@ export default function PlanesPage() {
               background: 'transparent',
               color: TEXT_SECONDARY,
               fontFamily: DM_SANS,
-              fontSize: 15,
+              fontSize: FONT_SIZE.body,
               fontWeight: 400,
               cursor: 'default',
               letterSpacing: '0.01em',
@@ -342,10 +340,8 @@ export default function PlanesPage() {
           >
             <h2
               style={{
-                fontFamily: PLAYFAIR,
-                fontSize: 22,
-                fontWeight: 400,
-                letterSpacing: '-0.03em',
+                fontSize: FONT_SIZE.h2,
+                fontWeight: 600,
                 margin: 0,
                 color: TEXT_PRIMARY,
               }}
@@ -354,9 +350,9 @@ export default function PlanesPage() {
             </h2>
             <div style={{ textAlign: 'right' }}>
               <span
+                className="num"
                 style={{
-                  fontFamily: DM_MONO,
-                  fontSize: 22,
+                  fontSize: FONT_SIZE.stat,
                   fontWeight: 400,
                   color: TEXT_PRIMARY,
                 }}
@@ -365,7 +361,7 @@ export default function PlanesPage() {
               </span>
               <span
                 style={{
-                  fontSize: 13,
+                  fontSize: FONT_SIZE.caption,
                   color: TEXT_SECONDARY,
                   marginLeft: 4,
                 }}
@@ -376,13 +372,13 @@ export default function PlanesPage() {
           </div>
           {yearly && (
             <p
+              className="num"
               style={{
-                fontSize: 13,
+                fontSize: FONT_SIZE.caption,
                 color: TEXT_SECONDARY,
                 margin: 0,
                 marginBottom: 4,
                 textAlign: 'right',
-                fontFamily: DM_MONO,
               }}
             >
               {YEARLY_MONTHLY_EQUIV}/mes
@@ -390,7 +386,7 @@ export default function PlanesPage() {
           )}
           <p
             style={{
-              fontSize: 14,
+              fontSize: FONT_SIZE.small,
               color: TEXT_SECONDARY,
               margin: 0,
               marginBottom: 24,
@@ -408,7 +404,7 @@ export default function PlanesPage() {
                   display: 'flex',
                   alignItems: 'center',
                   gap: 12,
-                  fontSize: 14,
+                  fontSize: FONT_SIZE.small,
                   fontWeight: 300,
                   color: TEXT_SECONDARY,
                   paddingTop: 10,
@@ -440,7 +436,7 @@ export default function PlanesPage() {
               background: GOLD,
               color: '#070d18',
               fontFamily: DM_SANS,
-              fontSize: 16,
+              fontSize: FONT_SIZE.body,
               fontWeight: 500,
               cursor: 'pointer',
               letterSpacing: '0.01em',
@@ -451,7 +447,7 @@ export default function PlanesPage() {
           </button>
           <p
             style={{
-              fontSize: 12,
+              fontSize: FONT_SIZE.caption,
               color: TEXT_SECONDARY,
               textAlign: 'center',
               margin: 0,
@@ -473,9 +469,9 @@ export default function PlanesPage() {
           }}
         >
           <p
+            className="num"
             style={{
-              fontFamily: DM_MONO,
-              fontSize: 48,
+              fontSize: FONT_SIZE.statHero,
               fontWeight: 400,
               color: TEXT_PRIMARY,
               margin: 0,
@@ -486,7 +482,7 @@ export default function PlanesPage() {
           </p>
           <p
             style={{
-              fontSize: 14,
+              fontSize: FONT_SIZE.small,
               color: TEXT_SECONDARY,
               margin: 0,
               marginTop: 8,
@@ -497,7 +493,7 @@ export default function PlanesPage() {
           </p>
           <p
             style={{
-              fontSize: 14,
+              fontSize: FONT_SIZE.small,
               color: TEXT_SECONDARY,
               margin: 0,
               marginTop: 16,
@@ -523,7 +519,7 @@ export default function PlanesPage() {
             <p
               key={line}
               style={{
-                fontSize: 13,
+                fontSize: FONT_SIZE.caption,
                 color: TEXT_TERTIARY,
                 margin: 0,
                 lineHeight: 2.2,

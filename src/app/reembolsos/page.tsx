@@ -2,6 +2,7 @@
 
 import Link from 'next/link'
 import { SOPORTE_EMAIL } from '@/lib/constants'
+import { FONT_SIZE } from '@/lib/font-size'
 
 const S = {
   page: {
@@ -14,24 +15,21 @@ const S = {
     margin: '0 auto',
   } as React.CSSProperties,
   date: {
-    fontFamily: 'var(--font-dm-mono), monospace',
-    fontSize: 11,
+    fontSize: FONT_SIZE.caption,
     color: 'var(--text-3)',
-    textTransform: 'uppercase' as const,
-    letterSpacing: '0.08em',
     marginBottom: 8,
   } as React.CSSProperties,
   h1: {
     fontFamily: 'var(--font-playfair), serif',
-    fontSize: 28,
+    fontSize: FONT_SIZE.h1,
     fontWeight: 700,
-    color: 'var(--ivory)',
+    color: 'var(--text)',
     marginBottom: 32,
     lineHeight: 1.3,
   } as React.CSSProperties,
   h2: {
     fontFamily: 'var(--font-dm-sans)',
-    fontSize: 17,
+    fontSize: FONT_SIZE.h2,
     fontWeight: 600,
     color: 'var(--gold)',
     marginTop: 36,
@@ -39,7 +37,7 @@ const S = {
   } as React.CSSProperties,
   body: {
     fontFamily: 'var(--font-dm-sans)',
-    fontSize: 14,
+    fontSize: FONT_SIZE.small,
     fontWeight: 400,
     color: 'var(--text)',
     lineHeight: 1.7,
@@ -55,7 +53,7 @@ const S = {
   } as React.CSSProperties,
   list: {
     fontFamily: 'var(--font-dm-sans)',
-    fontSize: 14,
+    fontSize: FONT_SIZE.small,
     fontWeight: 400,
     color: 'var(--text)',
     lineHeight: 1.7,

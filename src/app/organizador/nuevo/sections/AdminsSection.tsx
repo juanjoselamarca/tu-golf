@@ -13,6 +13,7 @@ import { captureError } from '@/lib/error-tracking'
 import { ProGate } from '@/components/billing/ProGate'
 import { UpsellCard } from '@/components/billing/UpsellCard'
 import { addBtnStyle } from '../styles'
+import { FONT_SIZE } from '@/lib/font-size'
 
 export interface Collaborator {
   user_id: string
@@ -336,7 +337,7 @@ const searchInputStyle: React.CSSProperties = {
   border: '1px solid var(--border)',
   background: 'var(--input-bg)',
   color: 'var(--text-primary)',
-  fontSize: 14,
+  fontSize: FONT_SIZE.body,
   fontFamily: '"DM Sans", sans-serif',
   outline: 'none',
   width: '100%',
