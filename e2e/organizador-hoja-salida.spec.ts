@@ -55,7 +55,7 @@ const RETIRADO = { nombre: `Retirado Muñoz ${marca}`, hcp: 5.5 }
 const SALIDA_G1 = '2026-11-14T11:10:00.000Z' // 08:10
 const SALIDA_G2 = '2026-11-14T11:20:00.000Z' // 08:20
 function horaCL(iso: string): string {
-  return new Date(iso).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Santiago' })
+  return new Date(iso).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'America/Santiago' })
 }
 
 let tournamentId = ''
