@@ -253,9 +253,9 @@ describe('GroupsSection', () => {
     expect(textos('hcp-del-match')).toEqual(['HCP 12', 'HCP 9'])
     // La ventaja en su propia línea, sin «· » colgando al saltar de línea (Fable #1084).
     expect(textos('ventaja-del-match')).toEqual(['Recibe 3 golpes', 'Da 3 golpes'])
-    // Lo que el comité busca se lee: 15 px en el color de texto principal.
+    // Lo que el comité busca se lee: 16 px en el color de texto principal.
     for (const el of [...screen.getAllByTestId('hcp-del-match'), ...screen.getAllByTestId('ventaja-del-match')]) {
-      expect([el.style.fontSize, el.style.color]).toEqual(['15px', 'var(--text)'])
+      expect([el.style.fontSize, el.style.color]).toEqual(['16px', 'var(--text)'])
     }
     cleanup()
     render(<GroupsSection {...props({ groups: [grupo('2', null, ['a', 'b'])], capacidadDelGrupo: () => 2, hcpDeJuego: () => juega(7) })} />)

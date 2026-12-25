@@ -10,6 +10,7 @@ import { useState } from 'react'
 import { SCRAMBLE_ASIGNACION_OFICIAL } from '@/golf/formats/team-handicap'
 import { JUGADORES_DEL_TRIO } from '@/golf/torneo/trio-de-parejas'
 import { FilaDelPanel } from './panel-v4/FilaDelPanel'
+import { FONT_SIZE } from '@/lib/font-size'
 
 /** «30 %, 20 % y 10 %», desde la asignación oficial (no se repite el número). */
 const OFICIAL_DEL_TRIO = (() => {
@@ -22,7 +23,7 @@ export function AvisoDelTrio({ aprobados }: { aprobados: number }) {
   return (
     <p
       style={{
-        margin: 0, padding: '12px 16px', borderRadius: 12, fontSize: 15, lineHeight: 1.45,
+        margin: 0, padding: '12px 16px', borderRadius: 12, fontSize: FONT_SIZE.body, lineHeight: 1.45,
         background: 'var(--error-bg)', border: '1px solid color-mix(in srgb, var(--error-border) 30%, transparent)', color: 'var(--text-2)',
       }}
     >
@@ -59,7 +60,7 @@ export function PreguntaDelTrio({ nombre, conOficial, ocupado, sumando = false, 
   if (elegido) {
     return (
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start' }}>
-        <p style={{ margin: 0, fontSize: 15, color: 'var(--text-2)', textWrap: 'balance' }}>{elegido.texto}</p>
+        <p style={{ margin: 0, fontSize: FONT_SIZE.body, color: 'var(--text-2)', textWrap: 'balance' }}>{elegido.texto}</p>
         <button
           type="button"
           data-testid="trio-cambiar"
@@ -68,7 +69,7 @@ export function PreguntaDelTrio({ nombre, conOficial, ocupado, sumando = false, 
           style={{
             // El texto del botón queda alineado con el de arriba; el área táctil sigue siendo de 44 px.
             minHeight: 44, minWidth: 44, padding: '0 8px', marginLeft: -8, background: 'transparent', border: 'none',
-            font: 'inherit', fontSize: 15, fontWeight: 600, color: 'var(--brand-on-bg)', cursor: ocupado ? 'not-allowed' : 'pointer',
+            font: 'inherit', fontSize: FONT_SIZE.body, fontWeight: 600, color: 'var(--brand-on-bg)', cursor: ocupado ? 'not-allowed' : 'pointer',
           }}
         >
           {textoCambiar}
@@ -78,7 +79,7 @@ export function PreguntaDelTrio({ nombre, conOficial, ocupado, sumando = false, 
   }
   return (
     <div>
-      <h3 style={{ margin: '12px 0 0', fontSize: 16, fontWeight: 600, color: 'var(--text)' }}>¿Qué hacemos con {nombre}?</h3>
+      <h3 style={{ margin: '12px 0 0', fontSize: FONT_SIZE.body, fontWeight: 600, color: 'var(--text)' }}>¿Qué hacemos con {nombre}?</h3>
       <FilaDelPanel
         titulo={sumando ? 'Sumando…' : `Sumarlo a un equipo de ${JUGADORES_DEL_TRIO}`}
         // Dos líneas como el mockup: «Lo puedes cambiar a mano» es la mitad del mensaje y no puede quedar tras un «…».

@@ -33,7 +33,7 @@ function Miniatura({ src, etiqueta, descripcion, elegida, onElegir }: {
       )}
       {etiqueta && (
         // Pastilla sólida (la de los botones sobre la foto): se lee igual sobre cielo claro que sobre pasto oscuro.
-        <span className="absolute bottom-1.5 left-1.5 rounded-full px-2 py-0.5 text-left text-[13px] font-semibold text-white" style={{ background: FONDO_SOBRE_LA_FOTO }}>
+        <span className="absolute bottom-1.5 left-1.5 rounded-full px-2 py-0.5 text-left text-caption font-semibold text-white" style={{ background: FONDO_SOBRE_LA_FOTO }}>
           {etiqueta}
         </span>
       )}
@@ -78,7 +78,7 @@ export function SelectorDeFoto({ slug, nombre, guardada, propia }: {
     botones = (
       <>
         <Button variant="nav" fullWidth loading={f.guardando} onClick={() => void f.quitar()} data-testid="selector-foto-quitar">Quitar tu foto</Button>
-        <p className="text-center text-[13px]" style={{ color: 'var(--text-2)' }}>Vuelve la foto de cancha.</p>
+        <p className="text-center text-caption" style={{ color: 'var(--text-2)' }}>Vuelve la foto de cancha.</p>
         <Link href={rutaPanelDelEvento(slug)} className={buttonClassName({ variant: 'ghost', fullWidth: true })} data-testid="selector-foto-volver">Volver al panel</Link>
       </>
     )
@@ -93,10 +93,10 @@ export function SelectorDeFoto({ slug, nombre, guardada, propia }: {
 
   return (
     <main className="mx-auto max-w-[480px] px-4 pb-16 pt-4" style={{ color: 'var(--text)' }}>
-      <h1 className="text-[15px] font-semibold">Foto de portada</h1>
+      <h1 className="text-body font-semibold">Foto de portada</h1>
       <BandaDelEvento foto={f.elegida} minHeight={0} style={{ marginTop: 8, borderRadius: 16, aspectRatio: '16 / 10' }} testId="selector-foto-vista">
-        <p className="m-0 mb-1 text-[13px] font-medium" style={{ color: TEXTO_2_SOBRE_LA_FOTO }}>Así se ve en la portada</p>
-        <p className="m-0 text-[28px] font-semibold leading-tight text-white" style={{ fontFamily: "var(--font-playfair, 'Playfair Display', serif)", textShadow: SOMBRA_DEL_TITULO, overflowWrap: 'anywhere' }}>
+        <p className="m-0 mb-1 text-caption font-medium" style={{ color: TEXTO_2_SOBRE_LA_FOTO }}>Así se ve en la portada</p>
+        <p className="m-0 text-h1 font-semibold leading-tight text-white" style={{ fontFamily: "var(--font-playfair, 'Playfair Display', serif)", textShadow: SOMBRA_DEL_TITULO, overflowWrap: 'anywhere' }}>
           {nombre}
         </p>
       </BandaDelEvento>
@@ -110,11 +110,11 @@ export function SelectorDeFoto({ slug, nombre, guardada, propia }: {
               aria-valuenow={f.progreso ?? 0}
               aria-valuemin={0}
               aria-valuemax={100}
-              className="absolute inset-0 flex flex-col items-center justify-center gap-1 text-[14px] font-semibold text-white"
+              className="absolute inset-0 flex flex-col items-center justify-center gap-1 text-small font-semibold text-white"
               data-testid="selector-foto-progreso"
             >
               <span>Subiendo</span>
-              <span className="num text-[18px]">{f.progreso} %</span>
+              <span className="num text-h2">{f.progreso} %</span>
             </div>
             <span className="absolute bottom-0 left-0 h-1" style={{ width: `${f.progreso}%`, background: 'var(--brand)' }} />
           </div>
@@ -122,7 +122,7 @@ export function SelectorDeFoto({ slug, nombre, guardada, propia }: {
           <button
             type="button"
             onClick={() => archivo.current?.click()}
-            className="flex aspect-square flex-col items-center justify-center gap-1.5 rounded-xl text-center text-[14px] font-semibold"
+            className="flex aspect-square flex-col items-center justify-center gap-1.5 rounded-xl text-center text-small font-semibold"
             style={{ border: '1.5px dashed var(--brand-on-bg)', color: 'var(--brand-on-bg)' }}
             data-testid="selector-foto-subir"
           >
@@ -150,12 +150,12 @@ export function SelectorDeFoto({ slug, nombre, guardada, propia }: {
       </div>
 
       {f.error && (
-        <p role="alert" className="mt-3 flex items-start gap-2 rounded-xl p-3 text-[14px] font-semibold" style={{ background: 'var(--error-bg)', color: 'var(--error-fg)' }} data-testid="selector-foto-error">
+        <p role="alert" className="mt-3 flex items-start gap-2 rounded-xl p-3 text-small font-semibold" style={{ background: 'var(--error-bg)', color: 'var(--error-fg)' }} data-testid="selector-foto-error">
           <AlertCircle size={18} aria-hidden="true" className="mt-px shrink-0" />
           <span>{f.error}</span>
         </p>
       )}
-      <p className="mt-3 text-[13px]" style={{ color: 'var(--text-2)' }}>{TEXTO_DE_LO_QUE_SE_SUBE} · galería: Pexels</p>
+      <p className="mt-3 text-caption" style={{ color: 'var(--text-2)' }}>{TEXTO_DE_LO_QUE_SE_SUBE} · galería: Pexels</p>
       <div className="mt-4 flex flex-col gap-1">{botones}</div>
     </main>
   )

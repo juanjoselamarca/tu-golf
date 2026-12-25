@@ -10,15 +10,16 @@ import { useTapGuard } from '@/hooks/useTapGuard'
 import { EnLaPestana, useContextoDelPanel, useTeesDelAlta } from '../hooks/contextoDelPanel'
 import { claveDelNombre } from '../hooks/listaPegada'
 import type { LoteDelAlta } from '../hooks/useLoteDelAlta'
+import { FONT_SIZE } from '@/lib/font-size'
 
 /** El torneo abierto para elegir el tee de los que no traen uno, y el tee elegido para ESE torneo. */
 interface Eleccion { torneoId: string; teeId: string | null }
 
 const botonDelTorneo: CSSProperties = {
   width: '100%', minHeight: 48, padding: '8px 14px', borderRadius: 12, border: '1px solid var(--border)',
-  background: 'var(--bg-surface)', color: 'var(--text)', fontSize: 16, fontWeight: 600, textAlign: 'left', overflowWrap: 'anywhere',
+  background: 'var(--bg-surface)', color: 'var(--text)', fontSize: FONT_SIZE.body, fontWeight: 600, textAlign: 'left', overflowWrap: 'anywhere',
 }
-const nota: CSSProperties = { margin: '6px 0 0', fontSize: 14, color: 'var(--text-2)' }
+const nota: CSSProperties = { margin: '6px 0 0', fontSize: FONT_SIZE.small, color: 'var(--text-2)' }
 
 /**
  * «Traer jugadores de otro torneo»: copia los inscritos de otro torneo del organizador, con su cuenta, índice, tee y
@@ -107,17 +108,17 @@ export function TraerInscritos({ lote }: { lote: LoteDelAlta }) {
     // Plegado al final: traer de otro torneo es la alternativa última (18-dic). Con «Repetir» es lo que se vino a hacer:
     // parte abierto.
     <details open={repite} style={{ marginTop: 20, borderTop: '1px solid var(--border)', paddingTop: 4 }}>
-      <summary className="plegable-summary" style={{ minHeight: 44, display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', color: 'var(--text-2)', fontSize: 15 }}>
+      <summary className="plegable-summary" style={{ minHeight: 44, display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', color: 'var(--text-2)', fontSize: FONT_SIZE.body }}>
         Traer jugadores de otro torneo
         <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg>
       </summary>
       <div role="group" aria-label="Traer de otro torneo" style={{ display: 'grid', gap: 10, paddingTop: 4 }}>
-        <p style={{ margin: 0, fontSize: 14, color: 'var(--text-2)' }}>
+        <p style={{ margin: 0, fontSize: FONT_SIZE.small, color: 'var(--text-2)' }}>
           Copia los jugadores de otro torneo tuyo, con su {presentacion.enFrase}.{' '}
           {soloDelEvento ? 'Sirve para inscribir a los mismos en el otro formato del evento.' : 'Sirve para repetir un torneo con el mismo grupo.'}
         </p>
         {courseTees.length > 0 && (
-          <p style={{ margin: 0, fontSize: 14, color: 'var(--text-2)' }}>
+          <p style={{ margin: 0, fontSize: FONT_SIZE.small, color: 'var(--text-2)' }}>
             Si fue en esta cancha, conservan el tee que tenían asignado. Los demás toman el de este torneo, o lo eliges tú.
           </p>
         )}
@@ -149,7 +150,7 @@ export function TraerInscritos({ lote }: { lote: LoteDelAlta }) {
               )}
               {abierto && (
                 <div style={{ marginTop: 12, display: 'grid', gap: 12 }}>
-                  <p style={{ margin: 0, fontSize: 14, color: 'var(--text-2)' }}>
+                  <p style={{ margin: 0, fontSize: FONT_SIZE.small, color: 'var(--text-2)' }}>
                     {porElegir === 1
                       ? `${t.faltan.find(sinTeeAca)?.nombre} no trae tee. ¿Con cuál juega?`
                       : `${porElegir === t.faltan.length ? 'No traen' : `${porElegir} no traen`} tee. ¿Con cuál juegan?`}
@@ -163,7 +164,7 @@ export function TraerInscritos({ lote }: { lote: LoteDelAlta }) {
                     onClick={() => { void tapGuard(() => traer(t)) }}
                     style={{
                       width: '100%', minHeight: 48, borderRadius: 12, border: '1.5px solid var(--brand)', background: 'transparent',
-                      color: 'var(--brand-on-bg)', fontSize: 16, fontWeight: 700, cursor: lote.agregando ? 'not-allowed' : 'pointer', opacity: lote.agregando ? 0.6 : 1,
+                      color: 'var(--brand-on-bg)', fontSize: FONT_SIZE.body, fontWeight: 700, cursor: lote.agregando ? 'not-allowed' : 'pointer', opacity: lote.agregando ? 0.6 : 1,
                     }}
                   >
                     {lote.agregando ? 'Trayendo…' : `Traer ${cuantos(t)}${teeElegido ? ` con tee ${nombreVisibleDelTee(teeElegido, courseTees)}` : ''}`}

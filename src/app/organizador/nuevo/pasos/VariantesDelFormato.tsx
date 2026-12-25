@@ -16,6 +16,7 @@ import { categoriaConDatos, newCategory } from '../sections/CategoriasSection'
 import { StablefordSection } from '../sections/StablefordSection'
 import { segmentadoStyle, segmentoStyle, tituloDeGrupoStyle } from './estilos'
 import { formatoConJuegan, juegan, PUNTOS_STABLEFORD_VISIBLES, VARIANTES_STABLEFORD, type OpcionDeVariante, type PuntosStableford } from './variantes'
+import { FONT_SIZE } from '@/lib/font-size'
 
 /** El botón «Ver ejemplo»: el ojo y el texto, a la derecha de la pregunta (44 px de alto). */
 export function BotonVerEjemplo({ onClick }: { onClick: () => void }) {
@@ -62,8 +63,8 @@ export function ListaDeVariantes<V extends string>({ tituloId, opciones, elegida
           >
             <span aria-hidden="true" style={radioStyle(on)} />
             <span style={{ display: 'flex', flexDirection: 'column', gap: 1, minWidth: 0 }}>
-              <span style={{ fontSize: 16, fontWeight: on ? 600 : 500, color: 'var(--text)' }}>{o.label}</span>
-              <span id={`${prefijo}-${o.value}`} style={{ fontSize: 14, color: 'var(--text-2)' }}>{o.descripcion}</span>
+              <span style={{ fontSize: FONT_SIZE.body, fontWeight: on ? 600 : 500, color: 'var(--text)' }}>{o.label}</span>
+              <span id={`${prefijo}-${o.value}`} style={{ fontSize: FONT_SIZE.small, color: 'var(--text-2)' }}>{o.descripcion}</span>
             </span>
           </button>
         )
@@ -168,7 +169,7 @@ export function VariantesIndividuales({ config, applyChange, puntosPropios, onPu
         </div>
         {confirmarIndividual && actual === 'por_categorias' && (
           <div role="alertdialog" aria-labelledby="t-juegan-confirmar" style={confirmarStyle} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); cancelar() } }}>
-            <p id="t-juegan-confirmar" style={{ margin: 0, fontSize: 15, color: 'var(--text)' }}>
+            <p id="t-juegan-confirmar" style={{ margin: 0, fontSize: FONT_SIZE.body, color: 'var(--text)' }}>
               {aBorrar.length === 1
                 ? <>Se borra la categoría «{aBorrar[0].name.trim() || 'sin nombre'}». Todos juegan juntos en «{cats[0]?.name.trim() || 'General'}».</>
                 : <>Se borran {aBorrar.length} categorías. Todos juegan juntos en «{cats[0]?.name.trim() || 'General'}».</>}
@@ -211,7 +212,7 @@ const verEjemploStyle: React.CSSProperties = {
   boxShadow: '0 1px 2px rgba(26,29,36,.06)',
   color: 'var(--brand-on-bg)',
   fontFamily: 'inherit',
-  fontSize: 14,
+  fontSize: FONT_SIZE.small,
   fontWeight: 600,
   cursor: 'pointer',
 }
@@ -251,7 +252,7 @@ const enlaceStyle: React.CSSProperties = {
   background: 'transparent',
   color: 'var(--brand-on-bg)',
   fontFamily: 'inherit',
-  fontSize: 14,
+  fontSize: FONT_SIZE.small,
   fontWeight: 600,
   cursor: 'pointer',
 }
@@ -275,7 +276,7 @@ const botonConfirmarStyle = (principal: boolean): React.CSSProperties => ({
   background: 'transparent',
   color: principal ? 'var(--error-fg)' : 'var(--text)',
   fontFamily: 'inherit',
-  fontSize: 15,
+  fontSize: FONT_SIZE.body,
   fontWeight: 600,
   cursor: 'pointer',
 })

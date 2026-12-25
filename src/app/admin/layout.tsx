@@ -1,12 +1,14 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useRouter, usePathname } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase'
 import { AdminSidebar } from '@/components/admin/AdminSidebar'
 import { AdminTopBar } from '@/components/admin/AdminTopBar'
 import { adminColors } from '@/components/admin/admin-tokens'
+import { FONT_SIZE } from '@/lib/font-size'
+import { Wordmark } from '@/components/Wordmark'
 
 const NAV_ITEMS = [
   { href: '/admin',            icon: '\u26A1', label: 'Command' },
@@ -66,6 +68,12 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     return () => window.removeEventListener('resize', handleResize)
   }, [])
 
+  // The mobile nav scrolls sideways: keep the current section in view.
+  const mobileNavRef = useRef<HTMLElement>(null)
+  useEffect(() => {
+    mobileNavRef.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest', inline: 'center' })
+  }, [pathname, isMobile, authorized])
+
   const isActive = (href: string) =>
     href === '/admin' ? pathname === '/admin' : pathname.startsWith(href)
 
@@ -116,23 +124,20 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
               <div style={{
                 height: '48px', display: 'flex', alignItems: 'center', justifyContent: 'space-between',
               }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                  <span style={{
-                    fontFamily: "'Playfair Display', serif", fontSize: '16px',
-                    color: adminColors.ivory, fontWeight: 700,
-                  }}>Golfers+</span>
+                <div data-theme="dark" style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                  <Wordmark size={FONT_SIZE.h2} />
                   <span style={{
                     background: adminColors.gold, color: adminColors.bgDeep,
-                    fontSize: '8px', fontWeight: 800, padding: '2px 6px',
-                    borderRadius: '4px', letterSpacing: '0.1em',
-                  }}>ADMIN</span>
+                    fontSize: FONT_SIZE.caption, fontWeight: 800, padding: '2px 6px',
+                    borderRadius: '4px',
+                  }}>Admin</span>
                 </div>
                 <Link href="/dashboard" style={{
                   display: 'flex', alignItems: 'center', gap: '6px',
-                  color: adminColors.gray, fontSize: '13px', textDecoration: 'none',
+                  color: adminColors.gray, fontSize: FONT_SIZE.caption, textDecoration: 'none',
                   background: `rgba(148,168,192,0.1)`, padding: '6px 12px', borderRadius: '8px',
                 }}>
-                  <span style={{ fontSize: '14px' }}>{'\u2190'}</span>
+                  <span style={{ fontSize: FONT_SIZE.small }}>{'\u2190'}</span>
                   <span>App</span>
                 </Link>
               </div>
@@ -143,7 +148,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                 borderTop: `1px solid ${adminColors.border}`,
               }}>
                 <span style={{
-                  fontFamily: "'DM Sans', sans-serif", fontSize: '14px',
+                  fontFamily: "'DM Sans', sans-serif", fontSize: FONT_SIZE.small,
                   color: adminColors.gold, fontWeight: 600,
                 }}>{currentSection}</span>
                 <AdminTopBar compact />
@@ -155,7 +160,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
           <main style={{
             flex: 1,
-            padding: isMobile ? '16px 14px 90px 14px' : '24px',
+            padding: isMobile ? '16px 14px calc(90px + env(safe-area-inset-bottom, 0px))' : '24px',
             maxWidth: '1400px', width: '100%', margin: '0 auto', boxSizing: 'border-box',
           }}>
             {children}
@@ -164,30 +169,30 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
         {/* Mobile bottom nav */}
         {isMobile && (
-          <nav style={{
+          <nav ref={mobileNavRef} style={{
             position: 'fixed', bottom: 0, left: 0, right: 0,
             background: adminColors.bgDeep,
             borderTop: `1px solid ${adminColors.border}`,
-            display: 'flex', alignItems: 'stretch', justifyContent: 'space-around',
+            display: 'flex', alignItems: 'stretch', overflowX: 'auto',
             zIndex: 50,
             paddingBottom: 'env(safe-area-inset-bottom)',
-            height: '60px',
+            height: 'calc(60px + env(safe-area-inset-bottom, 0px))',
           }}>
             {NAV_ITEMS.map(item => {
               const active = isActive(item.href)
               return (
-                <Link key={item.href} href={item.href} style={{
+                <Link key={item.href} href={item.href} aria-current={active ? 'page' : undefined} style={{
                   display: 'flex', flexDirection: 'column', alignItems: 'center',
                   justifyContent: 'center', gap: '3px',
-                  textDecoration: 'none', flex: 1,
+                  textDecoration: 'none', flex: '1 0 72px',
                   color: active ? adminColors.gold : adminColors.grayDim,
-                  fontSize: '10px', fontWeight: active ? 700 : 400,
+                  fontSize: FONT_SIZE.caption, fontWeight: active ? 700 : 400,
                   fontFamily: "'DM Sans', sans-serif",
                   borderTop: active ? `2px solid ${adminColors.gold}` : '2px solid transparent',
                   transition: 'color 0.15s',
                 }}>
-                  <span style={{ fontSize: '22px', lineHeight: 1 }}>{item.icon}</span>
-                  <span style={{ letterSpacing: '0.02em' }}>{item.label}</span>
+                  <span style={{ fontSize: FONT_SIZE.stat, lineHeight: 1 }}>{item.icon}</span>
+                  <span>{item.label}</span>
                 </Link>
               )
             })}

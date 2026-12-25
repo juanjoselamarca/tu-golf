@@ -27,7 +27,7 @@ export function CpiCard({ cpiData }: Props) {
         <div style={{ fontSize: FONT_SIZE.h2, color: 'var(--text)', fontWeight: 600, marginBottom: '8px' }}>
           Activa tu CPI&trade;
         </div>
-        <p style={{ fontSize: '14px', color: 'var(--text-2)', margin: '0 0 14px', lineHeight: 1.5 }}>
+        <p style={{ fontSize: FONT_SIZE.small, color: 'var(--text-2)', margin: '0 0 14px', lineHeight: 1.5 }}>
           Necesitas 5+ rondas para activar tu CPI&trade;. Importa tus rondas hist&oacute;ricas para calcular tu &iacute;ndice de rendimiento.
         </p>
         <Link href="/importar" style={{
@@ -35,7 +35,7 @@ export function CpiCard({ cpiData }: Props) {
           background: 'transparent', color: 'var(--brand-on-bg)',
           border: '1px solid rgba(196,153,42,0.35)',
           padding: '10px 20px', borderRadius: '12px',
-          fontSize: '14px', fontWeight: 700,
+          fontSize: FONT_SIZE.small, fontWeight: 700,
           textDecoration: 'none',
         }}>
           Importar historial &rarr;

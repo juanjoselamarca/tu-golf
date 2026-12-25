@@ -6,6 +6,7 @@ import { SIN_CIFRA, type FilaDelEquipoPropuesto } from '../../hooks/equiposPropu
 import type { EleccionDelTrio } from '../../hooks/propuestaDeEquipos'
 import { AvisoDelTrio, PreguntaDelTrio } from '../TrioDeParejas'
 import { BotonCambiar, BotonUsar, NOTA_DE_LA_PROPUESTA, PantallaDePropuesta } from './PantallaDePropuesta'
+import { FONT_SIZE } from '@/lib/font-size'
 
 interface Props {
   abierto: boolean
@@ -31,7 +32,7 @@ interface Props {
 /** El rótulo de la columna (la cifra ya viene formateada por `filasDeLosEquipos`). */
 const COLUMNA = 'HCP'
 const GRILLA: CSSProperties = { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 44px', columnGap: 8 }
-const LINEA: CSSProperties = { fontSize: 15, lineHeight: '22px', color: 'var(--text-2)', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }
+const LINEA: CSSProperties = { fontSize: FONT_SIZE.body, lineHeight: '22px', color: 'var(--text-2)', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }
 
 /**
  * Pantalla 12 del diseño v4: los equipos que la app propone al cerrar la inscripción, cada uno con sus jugadores, su
@@ -62,7 +63,7 @@ export function EquiposPropuestos(p: Props) {
         </p>
       )}
       {p.conHcp && (
-        <div aria-hidden="true" style={{ ...GRILLA, marginTop: 16, fontSize: 13, color: 'var(--text-2)' }}>
+        <div aria-hidden="true" style={{ ...GRILLA, marginTop: 16, fontSize: FONT_SIZE.caption, color: 'var(--text-2)' }}>
           <span /><span style={{ textAlign: 'right' }}>{COLUMNA}</span>
         </div>
       )}
@@ -70,33 +71,33 @@ export function EquiposPropuestos(p: Props) {
         {p.filas.map((f) => (
           <li key={f.id} data-testid="equipo-propuesto" style={{ ...GRILLA, padding: '10px 0', borderBottom: '1px solid var(--border)' }}>
             <span style={{ minWidth: 0 }}>
-              <span style={{ display: 'block', fontSize: 17, fontWeight: 600, lineHeight: '24px', color: 'var(--text)' }}>
+              <span style={{ display: 'block', fontSize: FONT_SIZE.h2, fontWeight: 600, lineHeight: '24px', color: 'var(--text)' }}>
                 {f.nombre}
                 {f.trio && <span data-testid="marca-del-trio" style={{ fontWeight: 400, color: 'var(--text-2)' }}> · de {JUGADORES_DEL_TRIO}</span>}
                 {p.conHcp && <span className="sr-only">, {COLUMNA} {f.cifra === '' ? 'leyendo' : f.cifra === SIN_CIFRA ? 'sin dato' : f.cifra}</span>}
               </span>
               <span style={{ ...LINEA, display: 'block' }}>{f.jugadores}</span>
-              <span style={{ ...LINEA, display: 'block', fontSize: 14 }}>{f.hora ? `Sale ${f.hora} · ` : ''}{f.anota}</span>
+              <span style={{ ...LINEA, display: 'block', fontSize: FONT_SIZE.small }}>{f.hora ? `Sale ${f.hora} · ` : ''}{f.anota}</span>
             </span>
             {p.conHcp && (
-              <span aria-hidden="true" data-testid="hcp-del-equipo" style={{ textAlign: 'right', fontWeight: 700, fontSize: 17, lineHeight: '24px', fontVariantNumeric: 'tabular-nums' }}>{f.cifra}</span>
+              <span aria-hidden="true" data-testid="hcp-del-equipo" style={{ textAlign: 'right', fontWeight: 700, fontSize: FONT_SIZE.h2, lineHeight: '24px', fontVariantNumeric: 'tabular-nums' }}>{f.cifra}</span>
             )}
           </li>
         ))}
         {p.sinEquipo.length > 0 && (
           <li data-testid="sin-equipo" style={{ padding: '10px 0', borderBottom: '1px solid var(--border)' }}>
-            <span style={{ display: 'block', fontSize: 17, fontWeight: 600, lineHeight: '24px', color: 'var(--error-fg)' }}>{sinUnidad}</span>
+            <span style={{ display: 'block', fontSize: FONT_SIZE.h2, fontWeight: 600, lineHeight: '24px', color: 'var(--error-fg)' }}>{sinUnidad}</span>
             <span style={{ ...LINEA, display: 'block', whiteSpace: 'normal' }}>{p.sinEquipo.join(', ')}</span>
           </li>
         )}
       </ul>
       {p.errorDeHcp && (
         <div role="status" style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8 }}>
-          <p style={{ margin: 0, flex: 1, fontSize: 14, color: 'var(--text-2)' }}>No se pudo leer el HCP de los equipos.</p>
+          <p style={{ margin: 0, flex: 1, fontSize: FONT_SIZE.small, color: 'var(--text-2)' }}>No se pudo leer el HCP de los equipos.</p>
           <button
             type="button"
             onClick={p.onReintentarHcp}
-            style={{ minHeight: 44, padding: '0 8px', background: 'none', border: 'none', font: 'inherit', fontSize: 15, fontWeight: 600, color: 'var(--brand-on-bg)', cursor: 'pointer' }}
+            style={{ minHeight: 44, padding: '0 8px', background: 'none', border: 'none', font: 'inherit', fontSize: FONT_SIZE.body, fontWeight: 600, color: 'var(--brand-on-bg)', cursor: 'pointer' }}
           >
             Reintentar
           </button>

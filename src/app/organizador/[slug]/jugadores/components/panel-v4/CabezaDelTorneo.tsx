@@ -2,6 +2,7 @@
 
 import { clubVM, COLOR_MONOGRAMA_SOBRE_BLANCO } from '@/lib/mi-golf/vm-comun'
 import { fechaCorta } from '@/lib/fecha-chile'
+import { FONT_SIZE } from '@/lib/font-size'
 
 interface Props {
   nombre: string
@@ -26,15 +27,15 @@ export function CabezaDelTorneo({ nombre, cancha, fecha }: Props) {
             // eslint-disable-next-line @next/next/no-img-element -- logo local de 48 px (public/clubes), sin optimizar
             <img src={club.logo} alt="" width={40} height={40} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
           ) : (
-            <span style={{ fontSize: 15, fontWeight: 700, color: COLOR_MONOGRAMA_SOBRE_BLANCO }}>{club.monograma}</span>
+            <span style={{ fontSize: FONT_SIZE.body, fontWeight: 700, color: COLOR_MONOGRAMA_SOBRE_BLANCO }}>{club.monograma}</span>
           )}
         </span>
       )}
       <div style={{ minWidth: 0 }}>
-        <h1 style={{ fontFamily: 'var(--font-playfair), "Playfair Display", serif', fontSize: 24, fontWeight: 600, lineHeight: 1.15, color: 'var(--text)', margin: 0, overflowWrap: 'anywhere' }}>
+        <h1 style={{ fontFamily: 'var(--font-playfair), "Playfair Display", serif', fontSize: FONT_SIZE.h1, fontWeight: 600, lineHeight: 1.15, color: 'var(--text)', margin: 0, overflowWrap: 'anywhere' }}>
           {nombre}
         </h1>
-        {linea && <p style={{ margin: '2px 0 0', fontSize: 14, color: 'var(--text-2)' }}>{linea}</p>}
+        {linea && <p style={{ margin: '2px 0 0', fontSize: FONT_SIZE.small, color: 'var(--text-2)' }}>{linea}</p>}
       </div>
     </header>
   )

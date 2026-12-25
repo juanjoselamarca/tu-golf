@@ -32,10 +32,11 @@ import { CAMPO, rutaDeRegreso, useEditarTorneo, type TorneoParaEditar } from './
 import { HojaDeCambios } from './HojaDeCambios'
 import { VistaPreviaDeLaPortada, canchaDeLaOpcion } from '@/components/tournament-draft/VistaPreviaDeLaPortada'
 import { esPortadaMostrable } from '@/lib/eventos/galeria-de-portada'
+import { FONT_SIZE } from '@/lib/font-size'
 
 interface Props { tournament: TorneoParaEditar; courses: CourseOption[] }
 
-const nota: CSSProperties = { fontSize: 14, color: 'var(--text-2)', margin: '6px 0 0', lineHeight: 1.4 }
+const nota: CSSProperties = { fontSize: FONT_SIZE.small, color: 'var(--text-2)', margin: '6px 0 0', lineHeight: 1.4 }
 
 const enlace: CSSProperties = { color: 'var(--brand-on-bg)', textDecoration: 'underline', textUnderlineOffset: 3, display: 'inline-flex', alignItems: 'center', minHeight: 44 }
 
@@ -44,8 +45,8 @@ function FilaFija({ titulo, children, motivo, salida }: { titulo: string; childr
   return (
     <div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 32 }}>
-        <span style={{ color: 'var(--text-2)', fontSize: 15, flexShrink: 0 }}>{titulo}</span>
-        <span style={{ flex: 1, textAlign: 'right', fontWeight: 600, fontSize: 16, color: 'var(--text)', overflowWrap: 'anywhere' }}>{children}</span>
+        <span style={{ color: 'var(--text-2)', fontSize: FONT_SIZE.body, flexShrink: 0 }}>{titulo}</span>
+        <span style={{ flex: 1, textAlign: 'right', fontWeight: 600, fontSize: FONT_SIZE.body, color: 'var(--text)', overflowWrap: 'anywhere' }}>{children}</span>
       </div>
       {motivo && <p style={nota}>{motivo}</p>}
       {motivo && salida}
@@ -55,16 +56,16 @@ function FilaFija({ titulo, children, motivo, salida }: { titulo: string; childr
 
 /** «Volver a borrador» vive al final de la pestaña Cierre del panel (`AccionesDeGestion`): se lleva ahí. */
 function IrAVolverABorrador({ slug }: { slug: string }) {
-  return <Link href={rutaPanelDelTorneo(slug, 'cierre')} style={{ ...enlace, fontSize: 15 }}>Volver a borrador (en Cierre)</Link>
+  return <Link href={rutaPanelDelTorneo(slug, 'cierre')} style={{ ...enlace, fontSize: FONT_SIZE.body }}>Volver a borrador (en Cierre)</Link>
 }
 
 const centrado: CSSProperties = { display: 'flex', alignItems: 'center', justifyContent: 'center', textDecoration: 'none', boxSizing: 'border-box' }
 const contornoStyle: CSSProperties = {
-  ...centrado, minHeight: 52, borderRadius: 12, border: '1px solid var(--border-md)', color: 'var(--text)', fontSize: 16, fontWeight: 600,
+  ...centrado, minHeight: 52, borderRadius: 12, border: '1px solid var(--border-md)', color: 'var(--text)', fontSize: FONT_SIZE.body, fontWeight: 600,
 }
 // «Cambios guardados»: tono neutro (no es una advertencia); el check en oro de texto (`--brand-on-bg`, AA).
 const guardadoStyle: CSSProperties = {
-  display: 'flex', alignItems: 'center', gap: 10, borderRadius: 12, padding: '12px 14px', fontSize: 15,
+  display: 'flex', alignItems: 'center', gap: 10, borderRadius: 12, padding: '12px 14px', fontSize: FONT_SIZE.body,
   background: 'var(--surface-soft)', border: '1px solid var(--surface-border)', color: 'var(--text)',
 }
 
@@ -72,7 +73,7 @@ function Aviso({ tono, children }: { tono: 'error' | 'aviso'; children: ReactNod
   const error = tono === 'error'
   return (
     <div role={error ? 'alert' : 'status'} style={{
-      borderRadius: 12, padding: '12px 14px', fontSize: 15, lineHeight: 1.45,
+      borderRadius: 12, padding: '12px 14px', fontSize: FONT_SIZE.body, lineHeight: 1.45,
       background: error ? 'var(--error-bg)' : 'var(--status-warn-bg)',
       border: `1px solid ${error ? 'var(--error-border)' : 'var(--status-warn-border)'}`,
       color: error ? 'var(--error-fg)' : 'var(--text)',
@@ -133,13 +134,13 @@ export default function EditTorneoForm({ tournament, courses }: Props) {
       {/* Los mismos estilos de campo que crear: borde que llega a 3:1 y foco visible en oro (revisión Fable 11b). */}
       <DraftEditorStyles />
       <div className="draft-editor-page" style={{ maxWidth: 600, margin: '0 auto', padding: '12px 16px 32px' }}>
-        <Link href={regreso} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 44, color: 'var(--text-2)', fontSize: 15, textDecoration: 'none' }}>
-          <span aria-hidden="true" style={{ fontSize: 18 }}>←</span> Preparar
+        <Link href={regreso} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 44, color: 'var(--text-2)', fontSize: FONT_SIZE.body, textDecoration: 'none' }}>
+          <span aria-hidden="true" style={{ fontSize: FONT_SIZE.h2 }}>←</span> Preparar
         </Link>
-        <h1 style={{ fontFamily: 'var(--font-playfair), "Playfair Display", serif', fontSize: 30, lineHeight: 1.15, color: 'var(--text)', margin: '4px 0 4px' }}>
+        <h1 style={{ fontFamily: 'var(--font-playfair), "Playfair Display", serif', fontSize: FONT_SIZE.h1, lineHeight: 1.15, color: 'var(--text)', margin: '4px 0 4px' }}>
           Editar torneo
         </h1>
-        <p style={{ color: 'var(--text-2)', fontSize: 15, margin: '0 0 16px' }}>{tournament.name}</p>
+        <p style={{ color: 'var(--text-2)', fontSize: FONT_SIZE.body, margin: '0 0 16px' }}>{tournament.name}</p>
 
         {/* Sin <form>, como crear: Enter en «Buscar cancha» o en cualquier campo no guarda el torneo (revisión Fable 11b).
             La fecha guardada puede quedar fuera de los límites del calendario (un torneo de ayer): la valida
@@ -321,7 +322,7 @@ export default function EditTorneoForm({ tournament, courses }: Props) {
                 <Link href={regreso} style={{ ...contornoStyle, flex: 1 }}>
                   {e.guardado ? 'Volver' : 'Cancelar'}
                 </Link>
-                <button type="button" onClick={() => { void e.guardar() }} disabled={e.loading} style={{ flex: 2, minHeight: 52, borderRadius: 12, border: 'none', background: 'var(--brand)', color: 'var(--brand-dark)', fontSize: 16, fontWeight: 700, cursor: e.loading ? 'wait' : 'pointer', opacity: e.loading ? 0.6 : 1 }}>
+                <button type="button" onClick={() => { void e.guardar() }} disabled={e.loading} style={{ flex: 2, minHeight: 52, borderRadius: 12, border: 'none', background: 'var(--brand)', color: 'var(--brand-dark)', fontSize: FONT_SIZE.body, fontWeight: 700, cursor: e.loading ? 'wait' : 'pointer', opacity: e.loading ? 0.6 : 1 }}>
                   {e.loading ? 'Guardando…' : 'Guardar cambios'}
                 </button>
               </div>

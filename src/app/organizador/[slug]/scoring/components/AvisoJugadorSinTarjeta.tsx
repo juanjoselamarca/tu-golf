@@ -4,6 +4,7 @@ import type React from 'react'
 import { CTA_RELLENO } from '@/components/torneo/cta-aviso'
 import { MENSAJE_CREAR_TARJETA, type ResultadoCrearTarjeta } from '../hooks/useCrearTarjeta'
 import { inscritoAprobado } from '@/golf/tournament-status'
+import { FONT_SIZE } from '@/lib/font-size'
 
 /** Por qué un inscrito no aprobado no tiene tarjeta: no juega, y no hay nada que crear (el servidor lo rechaza). */
 export function motivoNoJuega(status: string | null | undefined): string {
@@ -35,7 +36,7 @@ export function casoSinTarjeta(
 }
 
 // Margen lateral 20: alineado con el padding de ScorecardPanel. Radio y padding de la escala de DESIGN.md §13.
-const CAJA = { margin: '16px 20px 0', padding: '12px 16px', borderRadius: '12px', color: 'var(--text)', fontSize: '14px', lineHeight: 1.4 } as const
+const CAJA = { margin: '16px 20px 0', padding: '12px 16px', borderRadius: '12px', color: 'var(--text)', fontSize: FONT_SIZE.small, lineHeight: 1.4 } as const
 /** Error (el golpe no se guarda): tokens de error, que en oscuro suben la opacidad (un rgba fijo casi no se ve sobre navy). */
 const CAJA_ERROR: React.CSSProperties = { ...CAJA, background: 'var(--error-bg)', border: '1px solid var(--error-border)' }
 /** Informativo (no juega / no jugó): neutro, como el WD de la lista de inscritos. */
@@ -81,7 +82,7 @@ export function AvisoJugadorSinTarjeta(props: {
         </button>
       </div>
       {/* Siempre montado: aria-live anuncia el cambio de texto. */}
-      <p aria-live="polite" data-testid="resultado-crear-tarjeta" style={{ margin: resultado ? '8px 0 0' : 0, fontSize: '14px', color: 'var(--text-2)' }}>
+      <p aria-live="polite" data-testid="resultado-crear-tarjeta" style={{ margin: resultado ? '8px 0 0' : 0, fontSize: FONT_SIZE.small, color: 'var(--text-2)' }}>
         {resultado ? MENSAJE_CREAR_TARJETA[resultado] : ''}
       </p>
     </div>

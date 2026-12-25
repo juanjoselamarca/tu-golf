@@ -5,6 +5,7 @@ import type { LadoDeCopa } from '@/golf/formats/copa-match-play'
 import type { FilaDelMatchPropuesto, LineaDelMatch } from '../../hooks/matchesPropuestos'
 import { CuadradoDeEquipo } from './CuadradoDeEquipo'
 import { BotonCambiar, BotonUsar, NOTA_DE_LA_PROPUESTA, PantallaDePropuesta } from './PantallaDePropuesta'
+import { FONT_SIZE } from '@/lib/font-size'
 
 interface Props {
   abierto: boolean
@@ -49,16 +50,16 @@ export function MatchesPropuestos({ abierto, onCerrar, resumen, filas, columna, 
       <p style={NOTA_DE_LA_PROPUESTA}>
         <b style={{ color: 'var(--text)', fontWeight: 600 }}>{resumen.titulo}</b> {resumen.detalle}
       </p>
-      <div aria-hidden="true" style={{ ...GRILLA, marginTop: 16, fontSize: 13, color: 'var(--text-2)' }}>
+      <div aria-hidden="true" style={{ ...GRILLA, marginTop: 16, fontSize: FONT_SIZE.caption, color: 'var(--text-2)' }}>
         <span>Salida</span><span /><span style={{ textAlign: 'right' }}>{columna}</span>
       </div>
       <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
         {filas.map((f) => (
           <li key={f.id} data-testid="match-propuesto" aria-label={`${f.nombre}${f.hora ? `, sale a las ${f.hora}` : ''}`} style={{ ...GRILLA, padding: '12px 0', borderBottom: '1px solid var(--border)' }}>
-            <span style={{ fontWeight: 700, fontSize: 16, fontVariantNumeric: 'tabular-nums', lineHeight: '24px' }}>{f.hora ?? '—'}</span>
+            <span style={{ fontWeight: 700, fontSize: FONT_SIZE.body, fontVariantNumeric: 'tabular-nums', lineHeight: '24px' }}>{f.hora ?? '—'}</span>
             <span style={{ minWidth: 0 }}>
               {f.jugadores.map((j, i) => (
-                <span key={j.id} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 16, minHeight: 24, marginTop: i > 0 ? 4 : 0 }}>
+                <span key={j.id} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: FONT_SIZE.body, minHeight: 24, marginTop: i > 0 ? 4 : 0 }}>
                   {j.lado && <CuadradoDeEquipo lado={j.lado} />}
                   <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{j.nombre}</span>
                   <span className="sr-only">{j.lado ? `, ${equipos[j.lado]}` : ''}, {columna} {j.cifra || 'sin dato'}</span>
@@ -67,10 +68,10 @@ export function MatchesPropuestos({ abierto, onCerrar, resumen, filas, columna, 
             </span>
             <span aria-hidden="true">
               {f.jugadores.map((j, i) => (
-                <span key={j.id} style={{ display: 'block', textAlign: 'right', fontWeight: 700, fontSize: 16, lineHeight: '24px', fontVariantNumeric: 'tabular-nums', marginTop: i > 0 ? 4 : 0 }}>{j.cifra}</span>
+                <span key={j.id} style={{ display: 'block', textAlign: 'right', fontWeight: 700, fontSize: FONT_SIZE.body, lineHeight: '24px', fontVariantNumeric: 'tabular-nums', marginTop: i > 0 ? 4 : 0 }}>{j.cifra}</span>
               ))}
             </span>
-            <span style={{ gridColumn: '2 / 4', display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12, marginTop: 6, fontSize: 14, color: 'var(--text-2)' }}>
+            <span style={{ gridColumn: '2 / 4', display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12, marginTop: 6, fontSize: FONT_SIZE.small, color: 'var(--text-2)' }}>
               <span style={{ minWidth: 0, ...(f.linea ? COLOR_DE_LINEA[f.linea.tono] : null) }}>{f.linea?.texto ?? ''}</span>
               <span style={{ flex: 'none', textAlign: 'right' }}>{f.anota}</span>
             </span>

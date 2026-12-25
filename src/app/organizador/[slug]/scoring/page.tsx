@@ -31,6 +31,7 @@ import { CambiarAnotadorSheet } from './components/CambiarAnotadorSheet'
 import { useReabrirTarjeta } from './hooks/useReabrirTarjeta'
 import { ReabrirTarjetaSheet } from './components/ReabrirTarjetaSheet'
 import type { TarjetaDeGrupo } from '@/lib/data/tournaments/tarjetas-de-grupo'
+import { FONT_SIZE } from '@/lib/font-size'
 
 const SIN_TARJETAS: TarjetaDeGrupo[] = []
 
@@ -119,7 +120,7 @@ export default function ScoringPage() {
           <div style={{ color: 'var(--status-closed-fg)', marginBottom: '16px' }}>No pudimos cargar el torneo.</div>
           <button
             onClick={retryLoad}
-            style={{ background: 'rgba(196,153,42,0.12)', color: 'var(--brand-on-bg)', border: '1px solid rgba(196,153,42,0.3)', padding: '10px 24px', borderRadius: '8px', fontSize: '14px', cursor: 'pointer' }}
+            style={{ background: 'rgba(196,153,42,0.12)', color: 'var(--brand-on-bg)', border: '1px solid rgba(196,153,42,0.3)', padding: '10px 24px', borderRadius: '8px', fontSize: FONT_SIZE.small, cursor: 'pointer' }}
           >
             Reintentar
           </button>
@@ -140,15 +141,15 @@ export default function ScoringPage() {
       <CenteredScreen>
         <div style={{ textAlign: 'center', padding: '40px 20px' }}>
           <div style={{ marginBottom: '20px', display: 'flex', justifyContent: 'center' }}><PersonStanding size={56} strokeWidth={1.5} /></div>
-          <h3 style={{ fontFamily: '"Playfair Display", serif', fontSize: '22px', color: 'var(--text)', marginBottom: '10px' }}>
+          <h3 style={{ fontSize: FONT_SIZE.h2, fontWeight: 600, color: 'var(--text)', marginBottom: '10px' }}>
             Sin jugadores inscritos
           </h3>
-          <p style={{ color: 'var(--text-2)', marginBottom: '24px', fontSize: '15px' }}>
+          <p style={{ color: 'var(--text-2)', marginBottom: '24px', fontSize: FONT_SIZE.body }}>
             Inscribe jugadores antes de ingresar scores
           </p>
           <button
             onClick={() => (window.location.href = `/organizador/${slug}/jugadores`)}
-            style={{ background: 'var(--brand)', color: 'var(--brand-dark)', fontWeight: 700, fontSize: '15px', padding: '12px 28px', borderRadius: '10px', border: 'none', cursor: 'pointer' }}
+            style={{ background: 'var(--brand)', color: 'var(--brand-dark)', fontWeight: 700, fontSize: FONT_SIZE.body, padding: '12px 28px', borderRadius: '10px', border: 'none', cursor: 'pointer' }}
           >
             Inscribir jugadores →
           </button>
@@ -193,7 +194,7 @@ export default function ScoringPage() {
                 // La pestaña activa se marca con el tinte y el borde dorados; el texto en oro
                 // sobre ese tinte quedaba en 4,2:1 (claro y oscuro).
                 color: activeTab === tab ? 'var(--text)' : 'var(--text-2)',
-                fontSize: '14px',
+                fontSize: FONT_SIZE.small,
                 fontWeight: activeTab === tab ? 600 : 400,
                 cursor: 'pointer',
                 transition: 'all 180ms',
@@ -284,7 +285,7 @@ export default function ScoringPage() {
                     <button
                       type="button"
                       onClick={retryRondaActiva}
-                      style={{ background: 'rgba(196,153,42,0.12)', color: 'var(--brand-on-bg)', border: '1px solid rgba(196,153,42,0.3)', padding: '10px 24px', borderRadius: '8px', fontSize: '14px', cursor: 'pointer', minHeight: '44px' }}
+                      style={{ background: 'rgba(196,153,42,0.12)', color: 'var(--brand-on-bg)', border: '1px solid rgba(196,153,42,0.3)', padding: '10px 24px', borderRadius: '8px', fontSize: FONT_SIZE.small, cursor: 'pointer', minHeight: '44px' }}
                     >
                       Reintentar
                     </button>
@@ -296,8 +297,8 @@ export default function ScoringPage() {
             ) : (
               <div style={{ background: 'var(--card-bg)', border: '1px solid var(--surface-border)', borderRadius: '14px', padding: '48px', textAlign: 'center', color: 'var(--text-2)' }}>
                 <div style={{ marginBottom: '12px', display: 'flex', justifyContent: 'center' }}><Flag size={36} strokeWidth={1.5} /></div>
-                <div style={{ fontSize: '16px', color: 'var(--text)', marginBottom: '6px' }}>Selecciona un jugador arriba</div>
-                <div style={{ fontSize: '13px' }}>Luego ingresa los scores hoyo a hoyo.</div>
+                <div style={{ fontSize: FONT_SIZE.body, color: 'var(--text)', marginBottom: '6px' }}>Selecciona un jugador arriba</div>
+                <div style={{ fontSize: FONT_SIZE.caption }}>Luego ingresa los scores hoyo a hoyo.</div>
               </div>
             )}
           </>

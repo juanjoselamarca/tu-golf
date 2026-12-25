@@ -6,6 +6,7 @@
 
 import type { AnySimulationResult } from '@/lib/draft/simulators'
 import { formatearIndice } from '@/golf/handicap-index-range'
+import { FONT_SIZE } from '@/lib/font-size'
 
 export function SimulationView({ result }: { result: AnySimulationResult }) {
   if (result.kind === 'individual') {
@@ -132,7 +133,7 @@ function TeamLeaderboard({
             <tr key={r.name} style={i % 2 === 0 ? undefined : trAltStyle}>
               <td style={tdStyle}>{i + 1}</td>
               <td style={tdStyle}>{r.name}</td>
-              <td style={{ ...tdStyle, fontSize: 12, color: 'var(--text-secondary)' }}>
+              <td style={{ ...tdStyle, fontSize: FONT_SIZE.caption, color: 'var(--text-secondary)' }}>
                 {r.players}
               </td>
               <td style={tdStyleRight}>{r.total}</td>
@@ -209,21 +210,21 @@ function prettyFormat(format: string): string {
 
 export const subtitleStyle: React.CSSProperties = {
   margin: '0 0 12px 0',
-  fontSize: 13,
+  fontSize: FONT_SIZE.caption,
   color: 'var(--text-secondary)',
 }
 
 const tableStyle: React.CSSProperties = {
   width: '100%',
   borderCollapse: 'collapse',
-  fontSize: 14,
+  fontSize: FONT_SIZE.small,
 }
 
 const thStyle: React.CSSProperties = {
   textAlign: 'left',
   padding: '8px 10px',
   fontWeight: 600,
-  fontSize: 12,
+  fontSize: FONT_SIZE.caption,
   textTransform: 'uppercase',
   letterSpacing: 0.4,
   color: 'var(--text-secondary)',
@@ -261,18 +262,17 @@ const matchItemStyle: React.CSSProperties = {
   borderRadius: 8,
   background: 'var(--bg-surface)',
   border: '1px solid var(--border)',
-  fontSize: 13,
+  fontSize: FONT_SIZE.caption,
 }
 
 const vsStyle: React.CSSProperties = {
-  fontSize: 11,
-  textTransform: 'uppercase',
+  fontSize: FONT_SIZE.caption,
   color: 'var(--text-secondary)',
   fontWeight: 600,
 }
 
 const resultStyle: React.CSSProperties = {
-  fontSize: 12,
+  fontSize: FONT_SIZE.caption,
   fontWeight: 700,
   color: 'var(--brand-gold)',
   padding: '2px 8px',

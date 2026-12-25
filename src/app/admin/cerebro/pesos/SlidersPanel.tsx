@@ -46,11 +46,11 @@ export function SlidersPanel({ initialWeights }: Props) {
           <div className="flex items-center justify-between mb-2">
             <div>
               <div className="font-medium">{w.parameter_key}</div>
-              <div className="text-xs text-neutral-500">
+              <div className="text-caption text-neutral-500">
                 {w.parameter_type} · v{w.version} · source:{w.source}
               </div>
             </div>
-            <div className="text-lg font-mono">{(w.current_weight * 100).toFixed(0)}%</div>
+            <div className="num text-lg">{(w.current_weight * 100).toFixed(0)}%</div>
           </div>
           <input
             type="range"
@@ -80,7 +80,7 @@ export function SlidersPanel({ initialWeights }: Props) {
         Test ahora — invalida cache + muestra pesos vigentes
       </button>
       {testResult ? (
-        <pre className="rounded-md bg-neutral-50 p-3 text-xs overflow-x-auto">
+        <pre className="rounded-md bg-neutral-50 p-3 text-caption overflow-x-auto">
           {JSON.stringify(testResult, null, 2)}
         </pre>
       ) : null}

@@ -22,7 +22,7 @@ import { AjustesDelEvento } from './AjustesDelEvento'
 export const ALTO_DE_LA_FOTO_EN_EL_PANEL_PX = 176
 
 /** Botón redondo de 44 px sobre la foto (volver, cámara). */
-const BOTON_SOBRE_LA_FOTO = 'inline-flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-full px-3 text-[15px] font-semibold text-white'
+const BOTON_SOBRE_LA_FOTO = 'inline-flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-full px-3 text-body font-semibold text-white'
 
 /**
  * Panel del evento de dos formatos: ES la portada (variante B, Juanjo 10-dic: «que sean iguales con distintos botones no
@@ -81,8 +81,8 @@ export function PanelDelEvento({ evento }: { evento: Datos }) {
           antesDeLosTorneos: enBorrador.length > 0 && (
             // Un solo «Abrir el evento» para los dos (Fable 9-dic): con un torneo en borrador la portada no la ve nadie.
             <section className="mt-4 rounded-2xl border p-4" style={{ background: 'var(--bg-surface)', borderColor: 'var(--brand)' }} data-testid="panel-evento-abrir-evento">
-              <h2 className="text-[17px] font-semibold" style={{ color: 'var(--text)' }}>Abrir el evento</h2>
-              <p className="mt-1 text-[15px]" style={{ color: 'var(--text-2)' }}>
+              <h2 className="text-h2 font-semibold" style={{ color: 'var(--text)' }}>Abrir el evento</h2>
+              <p className="mt-1 text-body" style={{ color: 'var(--text-2)' }}>
                 {enBorrador.length === 2
                   ? 'Los dos torneos están en borrador: nadie más ve la portada ni el link. Ábrelo para armar la lista y compartirlo.'
                   : `«${enBorrador[0].nombre}» sigue en borrador: la portada y el link no se ven hasta abrirlo.`}

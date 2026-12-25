@@ -3,6 +3,7 @@ import { X } from '@/components/icons'
 import { formatearHandicap } from '@/golf/handicap-index-range'
 import type { LadoDeCopa } from '@/golf/formats/copa-match-play'
 import { EQUIPO_DE_COPA } from '@/lib/torneo/colores-de-copa'
+import { FONT_SIZE } from '@/lib/font-size'
 
 /** Lo que la fila dice del match del jugador (match play neto): su HCP de juego y si da o recibe golpes. */
 export interface HcpDelJugadorEnElMatch {
@@ -41,7 +42,7 @@ export function FilaDelJugadorDelGrupo({ nombre, grupo, aprobado, equipo, match,
     <>
       <span
         style={{
-          fontSize: '15px', fontWeight: 600, lineHeight: 1.3, color: 'var(--text)', overflowWrap: 'anywhere',
+          fontSize: FONT_SIZE.body, fontWeight: 600, lineHeight: 1.3, color: 'var(--text)', overflowWrap: 'anywhere',
           ...(tocable ? { textDecoration: 'underline', textDecorationColor: 'var(--border-md)', textUnderlineOffset: '4px' } : {}),
         }}
       >
@@ -49,10 +50,10 @@ export function FilaDelJugadorDelGrupo({ nombre, grupo, aprobado, equipo, match,
       </span>
       {detalle && (
         // Tres líneas, cada una con un solo dato: equipo (y pendiente), HCP con que juega, y la ventaja del match. El HCP y
-        // la ventaja son lo que el comité busca («quién le da palo a quién»): 15 px en `--text`.
+        // la ventaja son lo que el comité busca («quién le da palo a quién»): 16 px en `--text`.
         <span id={idDetalle} data-testid="detalle-jugador" style={{ display: 'flex', flexDirection: 'column', rowGap: '2px', marginTop: '2px' }}>
           {(equipo || !aprobado) && (
-            <span style={{ display: 'flex', flexWrap: 'wrap', columnGap: '6px', fontSize: '13px', lineHeight: 1.35, color: 'var(--text-2)' }}>
+            <span style={{ display: 'flex', flexWrap: 'wrap', columnGap: '6px', fontSize: FONT_SIZE.caption, lineHeight: 1.35, color: 'var(--text-2)' }}>
               {equipo && (
                 <span style={{ fontWeight: 600, color: colores ? colores.texto : 'var(--text-2)' }}>{equipo.lado ? equipo.nombre : 'Sin equipo'}</span>
               )}
@@ -63,15 +64,15 @@ export function FilaDelJugadorDelGrupo({ nombre, grupo, aprobado, equipo, match,
             </span>
           )}
           {match?.hcp != null && (
-            <span data-testid="hcp-del-match" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', columnGap: '8px', fontSize: '15px', lineHeight: 1.35, color: 'var(--text)' }}>
+            <span data-testid="hcp-del-match" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', columnGap: '8px', fontSize: FONT_SIZE.body, lineHeight: 1.35, color: 'var(--text)' }}>
               <span>HCP {formatearHandicap(match.hcp)}</span>
               {match.sinIndice && (
-                <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--status-warn-fg)' }}>Sin índice: juega con 0</span>
+                <span style={{ fontSize: FONT_SIZE.caption, fontWeight: 600, color: 'var(--status-warn-fg)' }}>Sin índice: juega con 0</span>
               )}
             </span>
           )}
           {match?.ventaja && (
-            <span data-testid="ventaja-del-match" style={{ fontSize: '15px', lineHeight: 1.35, fontWeight: match.recibe ? 700 : 400, color: 'var(--text)' }}>
+            <span data-testid="ventaja-del-match" style={{ fontSize: FONT_SIZE.body, lineHeight: 1.35, fontWeight: match.recibe ? 700 : 400, color: 'var(--text)' }}>
               {match.ventaja}
             </span>
           )}

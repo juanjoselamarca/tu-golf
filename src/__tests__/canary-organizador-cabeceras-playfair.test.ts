@@ -17,7 +17,7 @@ describe('canario: cabeceras de Mis Torneos (DESIGN.md §4)', () => {
     const [h1] = cabecera('h1')
     expect(h1).toBeDefined()
     expect(h1).toMatch(/fontFamily: 'var\(--font-playfair\)'/)
-    expect(h1).toMatch(/min-\[360px\]:text-\[28px\]/)
+    expect(h1).toMatch(/min-\[360px\]:text-h1\b/)
     expect(h1).not.toMatch(/text-\[3\d+px\]|font-bold/)
     expect(h1).toMatch(/font-semibold/)
   })

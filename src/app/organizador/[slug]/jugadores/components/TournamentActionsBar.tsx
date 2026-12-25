@@ -7,6 +7,7 @@ import { useTecladoAbierto } from '../hooks/useTecladoAbierto'
 import { buildInvitacionAlTorneoShare } from '@/golf/share/payload'
 import { useAltoDeLaBarraFija } from '../hooks/useAltoDeLaBarraFija'
 import { TEXTO_ABRIR_INSCRIPCIONES } from '@/golf/torneo/entrada-del-evento'
+import { FONT_SIZE } from '@/lib/font-size'
 
 /** Acción secundaria de la barra (Abrir inscripciones / Compartir link).
  *  Variante nav (DESIGN §5): sin relleno, borde y texto --brand-on-bg (con el
@@ -15,7 +16,7 @@ const estiloSecundario: CSSProperties = {
   background: 'transparent',
   color: 'var(--brand-on-bg)',
   fontWeight: 600,
-  fontSize: '14px',
+  fontSize: FONT_SIZE.small,
   lineHeight: 1.25,
   padding: '12px 14px',
   minHeight: '48px',
@@ -35,7 +36,7 @@ const estiloSecundario: CSSProperties = {
 /** «Hoja de salida» / «Ver scoring» con el torneo en juego: mismo ancho, ocupan la fila (LB-32). */
 const estiloFilaEnJuego: CSSProperties = {
   fontWeight: 600,
-  fontSize: '15px',
+  fontSize: FONT_SIZE.body,
   lineHeight: 1.25,
   padding: '12px 14px',
   minHeight: '48px',
@@ -183,7 +184,7 @@ export function TournamentActionsBar({
             <button
               onClick={onClose}
               disabled={closing}
-              style={{ ...estiloPeligro, fontWeight: 700, fontSize: '16px', padding: '14px 30px', cursor: closing ? 'not-allowed' : 'pointer' }}
+              style={{ ...estiloPeligro, fontWeight: 700, fontSize: FONT_SIZE.body, padding: '14px 30px', cursor: closing ? 'not-allowed' : 'pointer' }}
             >
               {closing ? 'Cerrando...' : 'Cerrar torneo'}
             </button>
@@ -196,7 +197,7 @@ export function TournamentActionsBar({
           <button
             onClick={onReopen}
             disabled={closing}
-            style={{ ...estiloPeligro, fontWeight: 600, fontSize: '15px', padding: '12px 20px', cursor: closing ? 'not-allowed' : 'pointer' }}
+            style={{ ...estiloPeligro, fontWeight: 600, fontSize: FONT_SIZE.body, padding: '12px 20px', cursor: closing ? 'not-allowed' : 'pointer' }}
           >
             {closing ? 'Reabriendo...' : 'Reabrir torneo'}
           </button>
@@ -206,7 +207,7 @@ export function TournamentActionsBar({
               background: 'var(--brand)',
               color: '#070d18',
               fontWeight: 700,
-              fontSize: '14px',
+              fontSize: FONT_SIZE.small,
               padding: '12px 24px',
               borderRadius: '8px',
               border: 'none',
@@ -249,7 +250,7 @@ function BotonIniciar({ playersCount, starting, preparando, onStart, secundario:
         background: secundario ? 'transparent' : 'var(--brand)',
         color: secundario ? 'var(--text-2)' : '#070d18',
         fontWeight: 700,
-        fontSize: '15px',
+        fontSize: FONT_SIZE.body,
         lineHeight: 1.25,
         padding: '12px 14px',
         minHeight: '48px',

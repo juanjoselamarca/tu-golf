@@ -4,6 +4,7 @@ import type { CSSProperties, ReactNode } from 'react'
 import { Plus } from '@/components/icons'
 import { IconoWhatsApp } from '@/components/icons/IconoWhatsApp'
 import { TEXTO_ABRIR_INSCRIPCIONES } from '@/golf/torneo/entrada-del-evento'
+import { FONT_SIZE } from '@/lib/font-size'
 
 /**
  * abierta: cada jugador se inscribe con el link (pantalla 4) · cerrada: ya no entra nadie (pantalla 8) · comite: la
@@ -36,10 +37,10 @@ export function TarjetaDeInscripcion({ variante, aprobados, cupo, hrefInvitar, o
   const cuenta = (
     <span style={{ fontVariantNumeric: 'tabular-nums lining-nums', color: 'var(--text)' }}>
       <b style={{ fontWeight: 700 }}>{aprobados}</b>{' '}
-      <span style={{ fontSize: 14, color: 'var(--text-2)' }}>{cupo != null ? `de ${cupo}` : aprobados === 1 ? 'inscrito' : 'inscritos'}</span>
+      <span style={{ fontSize: FONT_SIZE.small, color: 'var(--text-2)' }}>{cupo != null ? `de ${cupo}` : aprobados === 1 ? 'inscrito' : 'inscritos'}</span>
     </span>
   )
-  const titulo = <span style={{ fontSize: 16, fontWeight: 600, color: 'var(--text)' }}>{TITULO[variante]}</span>
+  const titulo = <span style={{ fontSize: FONT_SIZE.body, fontWeight: 600, color: 'var(--text)' }}>{TITULO[variante]}</span>
 
   if (variante === 'cerrada') {
     return (
@@ -121,7 +122,7 @@ const BOTON: CSSProperties = {
   gap: 6,
   padding: '0 14px',
   font: 'inherit',
-  fontSize: 14,
+  fontSize: FONT_SIZE.small,
   fontWeight: 600,
   border: '1px solid var(--border-md)',
   background: 'var(--bg-surface)',

@@ -14,11 +14,11 @@ export function AccionDelTorneoEnElEvento({ resumen: r }: { resumen: ResumenDelT
   const principal = r.accion
   return (
     <section aria-label={`Preparación de ${r.nombre}`} data-testid="panel-evento-torneo" className="flex flex-col px-1 pt-1">
-      <p className="num text-[15px]" style={{ color: r.sinDatos ? 'var(--text-2)' : 'var(--text)' }} data-testid="panel-evento-linea">
+      <p className="num text-body" style={{ color: r.sinDatos ? 'var(--text-2)' : 'var(--text)' }} data-testid="panel-evento-linea">
         {r.linea ?? 'No pudimos leer lo armado de este torneo.'}
       </p>
       {r.falta && (
-        <p className="mt-1 text-[15px]" style={{ color: 'var(--text-2)' }} data-testid="panel-evento-falta">
+        <p className="mt-1 text-body" style={{ color: 'var(--text-2)' }} data-testid="panel-evento-falta">
           Falta: <span style={{ color: 'var(--text)', fontWeight: 600 }}>{r.falta}</span>
         </p>
       )}
@@ -46,7 +46,7 @@ export function AccionDelTorneoEnElEvento({ resumen: r }: { resumen: ResumenDelT
 export function PastillaDelOrganizador({ resumen: r }: { resumen: ResumenDelTorneoEnElEvento }) {
   return (
     <span
-      className="inline-flex shrink-0 items-center whitespace-nowrap rounded-full px-3 py-1 text-[13px] font-semibold"
+      className="inline-flex shrink-0 items-center whitespace-nowrap rounded-full px-3 py-1 text-caption font-semibold"
       style={{ background: r.estado.bg, color: r.estado.fg }}
       data-testid="panel-evento-estado"
     >

@@ -191,14 +191,14 @@ const cardStyle: React.CSSProperties = {
 
 const titleStyle: React.CSSProperties = {
   margin: 0,
-  fontSize: 18,
+  fontSize: FONT_SIZE.h2,
   fontWeight: 600,
   color: 'var(--text-primary)',
 }
 
 const emptyStyle: React.CSSProperties = {
   margin: 0,
-  fontSize: 13,
+  fontSize: FONT_SIZE.caption,
   fontStyle: 'italic',
   color: 'var(--text-secondary)',
 }
@@ -227,7 +227,7 @@ const rowHeaderStyle: React.CSSProperties = {
 
 // Rótulo de texto, no pastilla de oro: el oro enmarca, no rellena (DESIGN.md P7).
 const roundBadgeStyle: React.CSSProperties = {
-  fontSize: 14,
+  fontSize: FONT_SIZE.small,
   fontWeight: 600,
   color: 'var(--text)',
 }
@@ -245,7 +245,7 @@ const fieldStyle: React.CSSProperties = {
 }
 
 const labelStyle: React.CSSProperties = {
-  fontSize: 12,
+  fontSize: FONT_SIZE.caption,
   fontWeight: 500,
   color: 'var(--text-secondary)',
 }

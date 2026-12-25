@@ -12,6 +12,7 @@ import type { CourseOption } from '../types'
 import { cardStyle, titleStyle, fieldStyle, labelStyle, inputStyle } from '../styles'
 import { InlineFieldError, useFieldErrors } from '../components/InlineFieldError'
 import { DESCRIPCION_MAX } from '@/lib/draft/schema'
+import { FONT_SIZE } from '@/lib/font-size'
 
 export interface DescripcionYPortadaSectionProps {
   config: TournamentConfig
@@ -42,7 +43,7 @@ export function DescripcionYPortadaSection({ config, applyChange, draftId, cours
           onChange={(e) => applyChange({ description: e.target.value })}
         />
         <InlineFieldError state={descError} />
-        <span style={{ fontSize: 11, color: 'var(--text-secondary)', textAlign: 'right' as const }}>
+        <span style={{ fontSize: FONT_SIZE.caption, color: 'var(--text-secondary)', textAlign: 'right' as const }}>
           {(config.description ?? '').length}/{DESCRIPCION_MAX}
         </span>
       </div>

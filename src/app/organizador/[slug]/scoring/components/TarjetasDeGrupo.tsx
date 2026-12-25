@@ -8,21 +8,22 @@ import { isTeamFormat } from '@/golf/formats'
 import { admiteCambioDeAnotador, admiteReabrir, tarjetaEnCurso, type TarjetaDeGrupo } from '@/lib/data/tournaments/tarjetas-de-grupo'
 import { quedoSinAnotador, textoDeQuienAnota, TEXTO_SIN_ANOTADOR } from '@/golf/torneo/quien-anota'
 import { hayHoraDeSalida, salidasPorHora } from '@/golf/torneo/salidas'
+import { FONT_SIZE } from '@/lib/font-size'
 
 // DESIGN.md §4 y §13: tres tamaños (18 la salida, 16 el grupo, 14 lo secundario), botón 12 px, tarjeta 16 px, filas con
 // divisor dentro de la tarjeta de la salida. Una acción principal por grupo; cambiar anotador y reabrir son texto.
 const BOTON: React.CSSProperties = {
   display: 'inline-flex', alignItems: 'center', justifyContent: 'center', minHeight: '44px', padding: '0 16px',
-  borderRadius: '12px', fontSize: '16px', fontWeight: 600, textDecoration: 'none', whiteSpace: 'nowrap', flexShrink: 0,
+  borderRadius: '12px', fontSize: FONT_SIZE.body, fontWeight: 600, textDecoration: 'none', whiteSpace: 'nowrap', flexShrink: 0,
 }
 const ANOTAR: React.CSSProperties = { ...BOTON, background: 'var(--brand)', color: 'var(--brand-dark)' }
 const VER: React.CSSProperties = { ...BOTON, color: 'var(--text)', border: '1px solid var(--surface-border)' }
 /** Acción secundaria (cambiar anotador, reabrir): un link de texto con área táctil de 44 px, no un segundo botón. */
 const ACCION_DE_TEXTO: React.CSSProperties = {
   display: 'inline-flex', alignItems: 'center', minHeight: '44px', padding: '0 4px', margin: '0 -4px', background: 'transparent',
-  border: 'none', fontFamily: 'inherit', fontSize: '14px', fontWeight: 600, color: 'var(--brand-on-bg)', cursor: 'pointer',
+  border: 'none', fontFamily: 'inherit', fontSize: FONT_SIZE.small, fontWeight: 600, color: 'var(--brand-on-bg)', cursor: 'pointer',
 }
-const SECUNDARIO: React.CSSProperties = { fontSize: '14px', color: 'var(--text-2)' }
+const SECUNDARIO: React.CSSProperties = { fontSize: FONT_SIZE.small, color: 'var(--text-2)' }
 
 export function TarjetasDeGrupo({ tarjetas, userId, onCambiarAnotador, onReabrir }: {
   tarjetas: TarjetaDeGrupo[]
@@ -54,7 +55,7 @@ export function TarjetasDeGrupo({ tarjetas, userId, onCambiarAnotador, onReabrir
         return (
           <section key={s.grupos[0].grupoId} aria-label={hora ? `Salida ${s.numero}, ${hora}` : `Salida ${s.numero}`} data-testid="tarjetas-salida">
             {/* Como una hoja de salidas: el número a la izquierda, la hora a la derecha. */}
-            <h3 style={{ margin: '0 0 8px', display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', fontSize: '18px', fontWeight: 600, color: 'var(--text)' }}>
+            <h3 style={{ margin: '0 0 8px', display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', fontSize: FONT_SIZE.h2, fontWeight: 600, color: 'var(--text)' }}>
               <span>Salida {s.numero}</span>
               {hora && <span className="num">{hora}</span>}
             </h3>
@@ -88,7 +89,7 @@ function FilaDelGrupo({ t, userId, primera, onCambiarAnotador, onReabrir }: {
       style={{ display: 'flex', alignItems: 'flex-start', gap: '12px', padding: '16px 0', borderTop: primera ? undefined : '1px solid var(--surface-border)' }}
     >
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontSize: '16px', fontWeight: 600, color: 'var(--text)', overflowWrap: 'anywhere' }}>{t.nombre}</div>
+        <div style={{ fontSize: FONT_SIZE.body, fontWeight: 600, color: 'var(--text)', overflowWrap: 'anywhere' }}>{t.nombre}</div>
         <div style={{ ...SECUNDARIO, marginTop: '2px', overflowWrap: 'anywhere' }}>
           {t.jugadores.length > 0 ? t.jugadores.join(' · ') : 'Sin jugadores'}
         </div>
@@ -139,7 +140,7 @@ export function EsperandoTarjetas({ error, onReintentar }: { error: boolean; onR
           <button
             type="button"
             onClick={onReintentar}
-            style={{ background: 'rgba(196,153,42,0.12)', color: 'var(--brand-on-bg)', border: '1px solid rgba(196,153,42,0.3)', padding: '10px 24px', borderRadius: '8px', fontSize: '14px', cursor: 'pointer', minHeight: '44px' }}
+            style={{ background: 'rgba(196,153,42,0.12)', color: 'var(--brand-on-bg)', border: '1px solid rgba(196,153,42,0.3)', padding: '10px 24px', borderRadius: '8px', fontSize: FONT_SIZE.small, cursor: 'pointer', minHeight: '44px' }}
           >
             Reintentar
           </button>

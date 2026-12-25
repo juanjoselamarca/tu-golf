@@ -18,6 +18,7 @@ import { inputStyle, labelStyle, pageStyle } from '../styles'
 import { olvidarEventoDelBorrador, rutaDelBorrador } from '../evento-del-borrador'
 import { nombreDelEvento, pasoDelEvento, textoDelAviso, textosDelProblema, type EventoNuevo, type ProblemaDelEvento } from '../evento-nuevo'
 import type { TournamentSummary } from '../types'
+import { FONT_SIZE } from '@/lib/font-size'
 
 export function OpcionEventoDeDosFormatos({
   onEmpezar,
@@ -215,9 +216,9 @@ const opcionStyle: React.CSSProperties = {
   cursor: 'pointer',
 }
 
-const opcionTituloStyle: React.CSSProperties = { fontWeight: 600, fontSize: 16, color: 'var(--brand-on-bg)' }
+const opcionTituloStyle: React.CSSProperties = { fontWeight: 600, fontSize: FONT_SIZE.body, color: 'var(--brand-on-bg)' }
 
-const opcionTextoStyle: React.CSSProperties = { fontSize: 14, lineHeight: 1.4, color: 'var(--text-secondary)' }
+const opcionTextoStyle: React.CSSProperties = { fontSize: FONT_SIZE.small, lineHeight: 1.4, color: 'var(--text-secondary)' }
 
 const formStyle: React.CSSProperties = {
   display: 'flex',
@@ -242,9 +243,9 @@ const problemaStyle: React.CSSProperties = {
   overflowWrap: 'anywhere',
 }
 
-const problemaTituloStyle: React.CSSProperties = { margin: 0, fontSize: 20, fontWeight: 600, color: 'var(--text-primary)' }
+const problemaTituloStyle: React.CSSProperties = { margin: 0, fontSize: FONT_SIZE.h2, fontWeight: 600, color: 'var(--text-primary)' }
 
-const ayudaStyle: React.CSSProperties = { margin: 0, fontSize: 13, color: 'var(--text-secondary)' }
+const ayudaStyle: React.CSSProperties = { margin: 0, fontSize: FONT_SIZE.caption, color: 'var(--text-secondary)' }
 
 const accionesStyle: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 4 }
 
@@ -260,11 +261,11 @@ const avisoStyle: React.CSSProperties = {
 }
 
 // Etiqueta de la escala (DESIGN.md §4): 13/500, en minúscula normal y sin tracking; nada de caption de 12 px en mayúsculas.
-const avisoPasoStyle: React.CSSProperties = { fontSize: 13, fontWeight: 500, color: 'var(--brand-on-bg)' }
+const avisoPasoStyle: React.CSSProperties = { fontSize: FONT_SIZE.caption, fontWeight: 500, color: 'var(--brand-on-bg)' }
 
-const avisoNombreStyle: React.CSSProperties = { fontSize: 17, color: 'var(--text-primary)' }
+const avisoNombreStyle: React.CSSProperties = { fontSize: FONT_SIZE.h2, color: 'var(--text-primary)' }
 
-const avisoTextoStyle: React.CSSProperties = { fontSize: 13, color: 'var(--text-secondary)' }
+const avisoTextoStyle: React.CSSProperties = { fontSize: FONT_SIZE.caption, color: 'var(--text-secondary)' }
 
 const salirStyle: React.CSSProperties = {
   appearance: 'none',
@@ -274,7 +275,7 @@ const salirStyle: React.CSSProperties = {
   border: 'none',
   background: 'transparent',
   color: 'var(--brand-on-bg)',
-  fontSize: 14,
+  fontSize: FONT_SIZE.small,
   fontWeight: 600,
   textDecoration: 'underline',
   textUnderlineOffset: 3,

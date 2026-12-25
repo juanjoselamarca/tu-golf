@@ -3,6 +3,7 @@
 import type { ScoringPlayer } from '@/lib/data/tournaments/scoring'
 import { tarjetaDeLaRonda } from '@/golf/tournament-rounds'
 import { useTapGuard } from '@/hooks/useTapGuard'
+import { FONT_SIZE } from '@/lib/font-size'
 
 interface MultiRoundControlsProps {
   totalRounds: number
@@ -38,7 +39,7 @@ export function MultiRoundControls({
             style={{
               padding: '8px 16px',
               borderRadius: '8px',
-              fontSize: '13px',
+              fontSize: FONT_SIZE.caption,
               fontWeight: activeRoundNum === rn ? 700 : 400,
               border: activeRoundNum === rn ? '2px solid var(--brand-on-bg)' : '1px solid var(--surface-border)',
               background: activeRoundNum === rn ? 'var(--status-open-bg)' : 'transparent',
@@ -57,7 +58,7 @@ export function MultiRoundControls({
           style={{
             padding: '10px 20px',
             borderRadius: '8px',
-            fontSize: '14px',
+            fontSize: FONT_SIZE.small,
             fontWeight: 700,
             border: '2px solid var(--brand-on-bg)',
             background: 'var(--brand-on-bg)',

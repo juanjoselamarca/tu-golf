@@ -20,6 +20,7 @@ import { ID_CAMPO_HCP_DEL_ALTA } from '../hooks/useIndiceOHcpDelAlta'
 import { useAvisoIndiceAlEnviar } from '@/hooks/useAvisoIndiceAlEnviar'
 import { useTapGuard } from '@/hooks/useTapGuard'
 import { useConfirmaSinIndice } from '../hooks/useConfirmaSinIndice'
+import { FONT_SIZE } from '@/lib/font-size'
 
 export type InscribirMode = 'search' | 'guest' | 'batch'
 
@@ -65,16 +66,16 @@ interface Props {
 /** Botón principal del alta: ancho completo, dorado, ≥52 px (se toca con el pulgar). */
 function botonAgregar(apagado: boolean): React.CSSProperties {
   return {
-    width: '100%', minHeight: 52, marginTop: 20, borderRadius: 12, border: 'none', fontSize: 17, fontWeight: 700,
+    width: '100%', minHeight: 52, marginTop: 20, borderRadius: 12, border: 'none', fontSize: FONT_SIZE.h2, fontWeight: 700,
     background: 'var(--brand)', color: '#070d18', cursor: apagado ? 'not-allowed' : 'pointer', opacity: apagado ? 0.6 : 1,
     // `AvisoSinIndice` lo trae a la vista con block 'end': que no quede bajo el indicador de inicio de iOS.
     scrollMarginBottom: 'calc(24px + env(safe-area-inset-bottom, 0px))',
   }
 }
-const rotuloCampo: React.CSSProperties = { display: 'block', fontSize: 15, color: 'var(--text-2)', fontWeight: 500, margin: '16px 0 8px' }
+const rotuloCampo: React.CSSProperties = { display: 'block', fontSize: FONT_SIZE.body, color: 'var(--text-2)', fontWeight: 500, margin: '16px 0 8px' }
 
 /**
- * El aviso de «va sin índice» antes del botón: legible al sol (15 px, token de error). Al aparecer sube a la vista con
+ * El aviso de «va sin índice» antes del botón: legible al sol (16 px, token de error). Al aparecer sube a la vista con
  * el botón que confirma: en una hoja de 844 px quedaban bajo el pie y, con el teclado abierto, no se veía ninguno
  * (revisión visual 390 px, 07-dic).
  */
@@ -84,7 +85,7 @@ function AvisoSinIndice({ children }: { children: ReactNode }) {
     const boton = ref.current?.nextElementSibling ?? ref.current
     boton?.scrollIntoView?.({ block: 'end', behavior: 'smooth' })
   }, [])
-  return <p ref={ref} role="alert" style={{ margin: '16px 0 0', fontSize: 15, fontWeight: 500, color: 'var(--error-fg)' }}>{children}</p>
+  return <p ref={ref} role="alert" style={{ margin: '16px 0 0', fontSize: FONT_SIZE.body, fontWeight: 500, color: 'var(--error-fg)' }}>{children}</p>
 }
 
 /** Formulario de inscripcion: buscar un perfil existente, agregar un invitado,
@@ -126,7 +127,7 @@ export function InscribirPlayerForm({
     background: active ? 'var(--bg-surface)' : 'transparent',
     boxShadow: active ? 'var(--shadow-card)' : 'none',
     color: active ? 'var(--text)' : 'var(--text-2)',
-    fontSize: '16px',
+    fontSize: FONT_SIZE.body,
     fontWeight: 600,
     cursor: 'pointer',
   })
@@ -135,7 +136,7 @@ export function InscribirPlayerForm({
     // Vive en la hoja «Agregar jugador» (`AgregarJugadorSheet`): el título y el cierre son de la hoja.
     <div>
       {avisoSinGrupo && (
-        <p role="note" style={{ fontSize: '14px', color: 'var(--text-2)', margin: '0 0 12px' }}>{avisoSinGrupo}</p>
+        <p role="note" style={{ fontSize: FONT_SIZE.small, color: 'var(--text-2)', margin: '0 0 12px' }}>{avisoSinGrupo}</p>
       )}
 
       {/* Buscar (perfil de la app) · A mano (invitado) · Varios (lista pegada). C15, 07-dic: «Con / Sin cuenta» era
@@ -166,7 +167,7 @@ export function InscribirPlayerForm({
                 setSearch(e.target.value)
                 setSelectedProfile(null)
               }}
-              style={{ ...inputStyle, width: '100%', minHeight: 48, fontSize: 16 }}
+              style={{ ...inputStyle, width: '100%', minHeight: 48, fontSize: FONT_SIZE.body }}
               onFocus={(e) => {
                 if (search) setShowResults(true)
                 // El teclado del teléfono tapaba los resultados: el campo sube al tope de la hoja (C15).
@@ -175,7 +176,7 @@ export function InscribirPlayerForm({
               }}
             />
             {selectedProfile && (
-              <div style={{ fontSize: '14px', color: 'var(--brand-on-bg)', marginTop: '6px' }}>
+              <div style={{ fontSize: FONT_SIZE.small, color: 'var(--brand-on-bg)', marginTop: '6px' }}>
                 {selectedProfile.name}{selectedProfile.indice != null ? ` — Índice ${formatearIndice(Number(selectedProfile.indice))}` : ''}
               </div>
             )}
@@ -196,8 +197,8 @@ export function InscribirPlayerForm({
                     onMouseEnter={(e) => ((e.currentTarget as HTMLButtonElement).style.background = 'rgba(196,153,42,0.08)')}
                     onMouseLeave={(e) => ((e.currentTarget as HTMLButtonElement).style.background = 'none')}
                   >
-                    <div style={{ color: 'var(--text)', fontSize: '13px', fontWeight: 500 }}>{p.name}</div>
-                    <div style={{ color: 'var(--text-2)', fontSize: '12px' }}>
+                    <div style={{ color: 'var(--text)', fontSize: FONT_SIZE.body, fontWeight: 500 }}>{p.name}</div>
+                    <div style={{ color: 'var(--text-2)', fontSize: FONT_SIZE.caption }}>
                       {p.email}
                       {p.indice != null && <span> · Índice {formatearIndice(Number(p.indice))}</span>}
                     </div>
@@ -215,7 +216,7 @@ export function InscribirPlayerForm({
 
           {/* Sin índice en su perfil igual se agrega: el comité escribe su índice o su HCP en la lista. */}
           {selectedProfile && selectedProfile.indice == null && (
-            <p role="note" style={{ fontSize: '14px', color: 'var(--text-2)', margin: '6px 0 0' }}>
+            <p role="note" style={{ fontSize: FONT_SIZE.small, color: 'var(--text-2)', margin: '6px 0 0' }}>
               No tiene índice en su perfil: al agregarlo, escribe su índice o su HCP en la lista.
             </p>
           )}
@@ -242,7 +243,7 @@ export function InscribirPlayerForm({
             placeholder="Ej: Juan Pérez"
             value={guestName}
             onChange={(e) => setGuestName(e.target.value)}
-            style={{ ...inputStyle, width: '100%', minHeight: 48, fontSize: 16 }}
+            style={{ ...inputStyle, width: '100%', minHeight: 48, fontSize: FONT_SIZE.body }}
           />
 
           {teesConRating(teeDelInvitado.courseTees).length > 0 && (
@@ -265,7 +266,7 @@ export function InscribirPlayerForm({
                 value={guestHcp}
                 onChange={(e) => setGuestHcp(e.target.value)}
                 {...campoGuestHcp.propsDelCampo}
-                style={{ ...inputStyle, width: '100%', minHeight: 48, fontSize: 16 }}
+                style={{ ...inputStyle, width: '100%', minHeight: 48, fontSize: FONT_SIZE.body }}
               />
             </div>
             {hcpDelInvitado && (
@@ -282,19 +283,19 @@ export function InscribirPlayerForm({
                   onChange={(e) => hcpDelInvitado.onTexto(e.target.value)}
                   aria-invalid={hcpDelInvitado.aviso != null}
                   aria-describedby={hcpDelInvitado.aviso != null ? 'guest-hcp-juego-aviso' : undefined}
-                  style={{ ...inputStyle, width: '100%', minHeight: 48, fontSize: 16 }}
+                  style={{ ...inputStyle, width: '100%', minHeight: 48, fontSize: FONT_SIZE.body }}
                 />
               </div>
             )}
           </div>
           {/* Con dos casillas el comité no sabía cuál llenar (simulación LB Open 09-dic): basta una, la otra sale sola. */}
           {hcpDelInvitado && !guestHcp.trim() && !hcpDelInvitado.texto.trim() && (
-            <p style={{ fontSize: 14, color: 'var(--text-2)', margin: '6px 0 0' }}>Escribe uno: con el índice, el HCP sale solo.</p>
+            <p style={{ fontSize: FONT_SIZE.small, color: 'var(--text-2)', margin: '6px 0 0' }}>Escribe uno: con el índice, el HCP sale solo.</p>
           )}
           {campoGuestHcp.aviso != null && <AvisoCampo id={campoGuestHcp.idAviso}>{campoGuestHcp.aviso}</AvisoCampo>}
           {hcpDelInvitado?.aviso != null && <AvisoCampo id="guest-hcp-juego-aviso">{hcpDelInvitado.aviso}</AvisoCampo>}
           {hcpDelInvitado?.derivado && hcpDelInvitado.aviso == null && (
-            <p style={{ fontSize: 14, color: 'var(--text-2)', margin: '6px 0 0' }}>{hcpDelInvitado.escala ? `Índice aproximado: sale del HCP de ${hcpDelInvitado.escala} con su tee.` : 'Índice aproximado: sale del HCP con su tee.'}</p>
+            <p style={{ fontSize: FONT_SIZE.small, color: 'var(--text-2)', margin: '6px 0 0' }}>{hcpDelInvitado.escala ? `Índice aproximado: sale del HCP de ${hcpDelInvitado.escala} con su tee.` : 'Índice aproximado: sale del HCP con su tee.'}</p>
           )}
 
           {campoEquipo}

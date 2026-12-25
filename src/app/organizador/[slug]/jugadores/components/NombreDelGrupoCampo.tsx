@@ -2,6 +2,7 @@
 
 import { useRef, useState } from 'react'
 import { inputStyle } from '../styles'
+import { FONT_SIZE } from '@/lib/font-size'
 
 /** Largo máximo del nombre de un grupo: cabe en la card, la hoja de salida y el scorer. */
 export const MAX_NOMBRE_GRUPO = 30
@@ -23,7 +24,7 @@ const lapiz = (
 )
 const itemDelMenu = {
   flex: 1, minHeight: '44px', padding: '0 12px', borderRadius: '8px', border: '1px solid var(--border-md)', background: 'transparent',
-  fontSize: '15px', fontWeight: 600, cursor: 'pointer', touchAction: 'manipulation' as const,
+  fontSize: FONT_SIZE.body, fontWeight: 600, cursor: 'pointer', touchAction: 'manipulation' as const,
 }
 
 /**
@@ -68,7 +69,7 @@ export function NombreDelGrupoCampo({ grupoId, nombre, onGuardar, eliminar = nul
           if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur() }
           if (e.key === 'Escape') { cancelado.current = true; setValor(nombre); setEditando(false) }
         }}
-        style={{ ...inputStyle, width: '100%', minWidth: 0, minHeight: '44px', fontSize: '16px', fontWeight: 600, color: 'var(--text)', opacity: guardando ? 0.6 : 1 }}
+        style={{ ...inputStyle, width: '100%', minWidth: 0, minHeight: '44px', fontSize: FONT_SIZE.body, fontWeight: 600, color: 'var(--text)', opacity: guardando ? 0.6 : 1 }}
       />
     )
   }
@@ -84,7 +85,7 @@ export function NombreDelGrupoCampo({ grupoId, nombre, onGuardar, eliminar = nul
       title="Cambiar el nombre"
       style={{
         display: 'flex', alignItems: 'center', gap: '6px', minWidth: '44px', maxWidth: '100%', minHeight: '44px', padding: 0,
-        background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text)', fontSize: '15px', fontWeight: 600,
+        background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text)', fontSize: FONT_SIZE.body, fontWeight: 600,
         textAlign: 'left',
       }}
     >
@@ -109,7 +110,7 @@ export function NombreDelGrupoCampo({ grupoId, nombre, onGuardar, eliminar = nul
           style={{
             flexShrink: 0, width: '44px', height: '44px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', padding: 0,
             borderRadius: '8px', border: menu ? '1px solid var(--border-md)' : '1px solid transparent', background: 'transparent',
-            color: 'var(--text-2)', fontSize: '22px', lineHeight: 1, cursor: 'pointer', touchAction: 'manipulation',
+            color: 'var(--text-2)', fontSize: FONT_SIZE.stat, lineHeight: 1, cursor: 'pointer', touchAction: 'manipulation',
           }}
         >
           <span aria-hidden="true">⋯</span>

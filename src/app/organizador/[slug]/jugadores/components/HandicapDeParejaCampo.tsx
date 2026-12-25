@@ -18,6 +18,7 @@ import {
 } from '@/golf/ronda-libre/equipos-de-club'
 import { useReemplazoAlEnfocar } from '@/lib/reemplazo-al-enfocar'
 import type { GuardarHandicap, HandicapDePareja } from '../hooks/useHandicapDeParejas'
+import { FONT_SIZE } from '@/lib/font-size'
 
 interface Props {
   grupoId: string
@@ -92,11 +93,11 @@ export function HandicapDeParejaCampo({ grupoId, nombre, pareja, editable, guard
     <div style={{ borderTop: '1px solid var(--border)', marginTop: '6px', paddingTop: '10px' }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
         <div style={{ minWidth: 0 }}>
-          <div style={{ fontSize: '13px', fontWeight: 500, color: 'var(--text-2)' }}>
+          <div style={{ fontSize: FONT_SIZE.caption, fontWeight: 500, color: 'var(--text-2)' }}>
             HCP {jugadores > 2 ? 'equipo' : 'pareja'}{escala ? ` · ${escala}` : ''}
           </div>
           {delComite && (
-            <div style={{ fontSize: '13px', color: 'var(--text-2)', marginTop: '2px', whiteSpace: 'nowrap' }}>
+            <div style={{ fontSize: FONT_SIZE.caption, color: 'var(--text-2)', marginTop: '2px', whiteSpace: 'nowrap' }}>
               Comité{calculado !== null ? ` · calculado ${calculado}` : ''}
             </div>
           )}
@@ -111,7 +112,7 @@ export function HandicapDeParejaCampo({ grupoId, nombre, pareja, editable, guard
               disabled={guardando}
               style={{
                 minHeight: '44px', padding: '0', marginTop: '2px', border: 'none', background: 'transparent',
-                color: 'var(--brand-on-bg)', fontSize: '13px', fontWeight: 600, whiteSpace: 'nowrap',
+                color: 'var(--brand-on-bg)', fontSize: FONT_SIZE.caption, fontWeight: 600, whiteSpace: 'nowrap',
                 cursor: guardando ? 'wait' : 'pointer',
               }}
             >
@@ -158,7 +159,7 @@ export function HandicapDeParejaCampo({ grupoId, nombre, pareja, editable, guard
               }}
               style={{
                 width: '100%', height: '100%', border: 'none', background: 'transparent', textAlign: 'center',
-                fontFamily: 'var(--font-dm-mono), monospace', fontSize: '18px', fontWeight: 600,
+                fontFamily: 'inherit', fontSize: FONT_SIZE.h2, fontWeight: 600,
                 fontVariantNumeric: 'tabular-nums', color: 'var(--text)', outline: 'none',
                 cursor: editable ? 'text' : 'default',
               }}
@@ -167,7 +168,7 @@ export function HandicapDeParejaCampo({ grupoId, nombre, pareja, editable, guard
         </div>
       </div>
       {error && (
-        <div id={`hcp-pareja-error-${grupoId}`} role="alert" style={{ fontSize: '13px', color: 'var(--error-fg)', marginTop: '6px' }}>
+        <div id={`hcp-pareja-error-${grupoId}`} role="alert" style={{ fontSize: FONT_SIZE.caption, color: 'var(--error-fg)', marginTop: '6px' }}>
           {textoFueraDeRango ? `${error} Queda ${vigente ?? 'sin número'}.` : error}
         </div>
       )}

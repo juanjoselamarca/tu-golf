@@ -9,6 +9,7 @@ import { Check } from 'lucide-react'
 import type { DecisionDelComite } from '@/golf/torneo/llave'
 import { BottomSheet } from '@/components/ui/BottomSheet'
 import type { FilaDeLaLlave } from '@/app/torneo/[slug]/en-vivo/formats/llave/llave-texto'
+import { FONT_SIZE } from '@/lib/font-size'
 
 /**
  * La línea bajo el título: por qué lo decide el comité. La jerga (AS, walkover) no se traduce. «Elige quién pasa» no
@@ -44,8 +45,8 @@ function Contenido({ fila, decision, fueraDe, guardando, onConfirmar }: Props & 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-        <h2 style={{ margin: 0, fontSize: '18px', fontWeight: 700, color: 'var(--text)' }}>Decidir el match</h2>
-        <p data-testid="decidir-motivo" style={{ margin: 0, fontSize: '14px', color: 'var(--text-2)' }}>{motivoDeLaDecision(decision)}</p>
+        <h2 style={{ margin: 0, fontSize: FONT_SIZE.h2, fontWeight: 700, color: 'var(--text)' }}>Decidir el match</h2>
+        <p data-testid="decidir-motivo" style={{ margin: 0, fontSize: FONT_SIZE.small, color: 'var(--text-2)' }}>{motivoDeLaDecision(decision)}</p>
       </div>
       <div role="radiogroup" aria-label="Quién pasa" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
         {jugadores.map((j) => {
@@ -66,10 +67,10 @@ function Contenido({ fila, decision, fueraDe, guardando, onConfirmar }: Props & 
                 background: activo ? 'var(--surface-soft)' : 'var(--bg-surface)', color: 'var(--text)',
               }}
             >
-              <span className="num" style={{ flex: 'none', minWidth: '20px', fontSize: '13px', color: 'var(--text-2)', textAlign: 'center' }}>{j.siembra}</span>
+              <span className="num" style={{ flex: 'none', minWidth: '20px', fontSize: FONT_SIZE.caption, color: 'var(--text-2)', textAlign: 'center' }}>{j.siembra}</span>
               {/* El nombre entero: parte en palabras, nunca se corta (como la fila de la siembra). */}
-              <span data-testid="decidir-nombre" style={{ flex: 1, minWidth: 0, padding: '6px 0', fontSize: '16px', lineHeight: 1.25, fontWeight: 600, overflowWrap: 'normal', wordBreak: 'normal' }}>{j.nombre}</span>
-              {fuera && <span style={{ flex: 'none', fontSize: '13px', fontWeight: 600, color: 'var(--status-warn-fg)' }}>{fuera}</span>}
+              <span data-testid="decidir-nombre" style={{ flex: 1, minWidth: 0, padding: '6px 0', fontSize: FONT_SIZE.body, lineHeight: 1.25, fontWeight: 600, overflowWrap: 'normal', wordBreak: 'normal' }}>{j.nombre}</span>
+              {fuera && <span style={{ flex: 'none', fontSize: FONT_SIZE.caption, fontWeight: 600, color: 'var(--status-warn-fg)' }}>{fuera}</span>}
               <span aria-hidden style={{ flex: 'none', width: '24px', height: '24px', display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '50%', border: activo ? 'none' : '1.5px solid var(--border-md)', background: activo ? 'var(--brand-on-bg)' : 'transparent' }}>
                 {activo && <Check size={16} strokeWidth={2.5} color="var(--bg-surface)" />}
               </span>
@@ -86,7 +87,7 @@ function Contenido({ fila, decision, fueraDe, guardando, onConfirmar }: Props & 
         data-testid="decidir-confirmar"
         onClick={() => { if (elegido) onConfirmar(elegido) }}
         style={{
-          width: '100%', height: '52px', borderRadius: '12px', border: 'none', font: 'inherit', fontSize: '16px', fontWeight: 600,
+          width: '100%', height: '52px', borderRadius: '12px', border: 'none', font: 'inherit', fontSize: FONT_SIZE.body, fontWeight: 600,
           background: elegido ? 'var(--brand)' : 'var(--panel-boton-apagado)',
           color: elegido ? '#1a1d24' : 'var(--text-2)',
           cursor: elegido == null ? 'not-allowed' : guardando ? 'wait' : 'pointer',

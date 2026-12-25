@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, type KeyboardEvent } from 'react'
 import { PESTANAS_DEL_PANEL, type PestanaDelPanel } from '../hooks/usePestanaDelPanel'
+import { FONT_SIZE } from '@/lib/font-size'
 
 /** id del panel de una pestaña (lo referencia `aria-controls`). */
 export const idDelPanelDePestana = (clave: PestanaDelPanel) => `panel-paso-${clave}`
@@ -72,7 +73,7 @@ export function PestanasDelPanel({ vigente, onCambiar, etiquetas }: Props) {
               background: activa ? 'var(--bg-surface)' : 'transparent',
               boxShadow: activa ? 'var(--shadow-sm)' : 'none',
               color: activa ? 'var(--text)' : 'var(--text-2)',
-              fontWeight: activa ? 700 : 500, fontSize: 14, whiteSpace: 'nowrap', cursor: 'pointer',
+              fontWeight: activa ? 700 : 500, fontSize: FONT_SIZE.small, whiteSpace: 'nowrap', cursor: 'pointer',
             }}
           >
             {etiquetas?.[clave] ?? etiqueta}

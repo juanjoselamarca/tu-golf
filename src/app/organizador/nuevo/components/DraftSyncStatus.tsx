@@ -16,6 +16,7 @@ import type { SyncStatus } from '@/lib/draft/store'
 import { loginUrl } from '@/lib/auth/login-url'
 import type { EventoNuevo } from '../evento-nuevo'
 import { rutaDelBorrador } from '../evento-del-borrador'
+import { FONT_SIZE } from '@/lib/font-size'
 
 export function SyncChip({ status, pendingCount }: { status: SyncStatus; pendingCount: number }) {
   // Texto en la línea de estado del encabezado, no una pastilla: el punto lleva el tono y la
@@ -137,7 +138,7 @@ const chipStyle: React.CSSProperties = {
   display: 'inline-flex',
   alignItems: 'center',
   gap: 6,
-  fontSize: 13,
+  fontSize: FONT_SIZE.caption,
   color: 'var(--text-2)',
 }
 
@@ -157,7 +158,7 @@ const rowStyle: React.CSSProperties = {
   flexWrap: 'wrap',
   padding: '10px 12px',
   borderRadius: 10,
-  fontSize: 14,
+  fontSize: FONT_SIZE.small,
   lineHeight: 1.4,
 }
 
@@ -179,7 +180,7 @@ const outlineButtonStyle: React.CSSProperties = {
   alignItems: 'center',
   justifyContent: 'center',
   fontFamily: 'inherit',
-  fontSize: 14,
+  fontSize: FONT_SIZE.small,
   fontWeight: 600,
   padding: '10px 14px',
   minHeight: 44,
@@ -194,7 +195,7 @@ const outlineButtonStyle: React.CSSProperties = {
 const textButtonStyle: React.CSSProperties = {
   appearance: 'none',
   fontFamily: 'inherit',
-  fontSize: 14,
+  fontSize: FONT_SIZE.small,
   fontWeight: 500,
   padding: '10px 10px',
   minHeight: 44,

@@ -13,6 +13,7 @@ import {
 } from '../hooks/listaPegada'
 import { teesDeLaLista } from '../hooks/teeDeLaLista'
 import { TraerInscritos } from './TraerInscritos'
+import { FONT_SIZE } from '@/lib/font-size'
 
 interface Props {
   lote: LoteDelAlta
@@ -25,7 +26,7 @@ interface Props {
 }
 
 const notaStyle: CSSProperties = {
-  margin: '12px 0 0', padding: '10px 14px', borderRadius: 8, fontSize: 14,
+  margin: '12px 0 0', padding: '10px 14px', borderRadius: 8, fontSize: FONT_SIZE.small,
   background: 'var(--status-warn-bg)', border: '1px solid var(--status-warn-border)', color: 'var(--status-warn-fg)',
 }
 
@@ -128,12 +129,12 @@ export function AgregarVarios({ lote, onInscribirBatch, hcpCalcMode, campoEquipo
     <div>
       {!todosConEquipo && campoEquipo}
       {!todosConEquipo && campoEquipo != null && porAgregar.some((l) => l.categoriaId) && (
-        <p style={{ margin: '4px 0 0', fontSize: 14, color: 'var(--text-2)' }}>Solo para los que no traen equipo en la lista.</p>
+        <p style={{ margin: '4px 0 0', fontSize: FONT_SIZE.small, color: 'var(--text-2)' }}>Solo para los que no traen equipo en la lista.</p>
       )}
-      <label htmlFor="alta-lista" style={{ display: 'block', fontSize: 15, color: 'var(--text-2)', fontWeight: 500, margin: '16px 0 4px' }}>
+      <label htmlFor="alta-lista" style={{ display: 'block', fontSize: FONT_SIZE.body, color: 'var(--text-2)', fontWeight: 500, margin: '16px 0 4px' }}>
         Pega una lista, un jugador por línea
       </label>
-      <p id="alta-lista-formato" style={{ fontSize: 13, color: 'var(--text-2)', margin: '0 0 8px' }}>
+      <p id="alta-lista-formato" style={{ fontSize: FONT_SIZE.caption, color: 'var(--text-2)', margin: '0 0 8px' }}>
         De WhatsApp o Excel. Con {presentacion.enFrase} y tee, si los tienes.{panel?.esCopa && ` Para pegar los dos equipos juntos, pon «${categorias[0].name}» y «${categorias[1].name}» como títulos.`}
       </p>
       <textarea
@@ -144,7 +145,7 @@ export function AgregarVarios({ lote, onInscribirBatch, hcpCalcMode, campoEquipo
         readOnly={agregando}
         placeholder={'Juan Pérez, 18.4\nMaría López, 12.0\nPedro González'}
         rows={6}
-        style={{ ...inputStyle, width: '100%', resize: 'vertical', minHeight: 120, fontSize: 16 }}
+        style={{ ...inputStyle, width: '100%', resize: 'vertical', minHeight: 120, fontSize: FONT_SIZE.body }}
       />
 
       {invertidas.length > 0 && (
@@ -205,7 +206,7 @@ export function AgregarVarios({ lote, onInscribirBatch, hcpCalcMode, campoEquipo
             const malo = hcpFueraDeRango(l)
             const sugerido = indiceSugerido(l)
             return (
-              <li key={i} style={{ fontSize: 14, color: 'var(--text)', padding: '6px 0', borderBottom: i < n - 1 ? '1px solid var(--border)' : 'none' }}>
+              <li key={i} style={{ fontSize: FONT_SIZE.small, color: 'var(--text)', padding: '6px 0', borderBottom: i < n - 1 ? '1px solid var(--border)' : 'none' }}>
                 {l.name}
                 <span style={{ color: malo ? 'var(--error-fg)' : 'var(--text-2)', fontWeight: malo ? 600 : undefined, marginLeft: 8, fontStyle: l.hcp == null ? 'italic' : undefined }}>
                   {l.hcp != null ? `${presentacion.rotulo} ${presentacion.formatear(l.hcp)}` : `sin ${presentacion.enFrase}`}
@@ -231,21 +232,21 @@ export function AgregarVarios({ lote, onInscribirBatch, hcpCalcMode, campoEquipo
       )}
 
       {fueraDeRango.length > 0 && (
-        <p role="alert" style={{ margin: '12px 0 0', fontSize: 14, color: 'var(--error-fg)' }}>
+        <p role="alert" style={{ margin: '12px 0 0', fontSize: FONT_SIZE.small, color: 'var(--error-fg)' }}>
           Corrige {fueraDeRango.length === 1 ? 'el' : 'los'} {presentacion.enFrase} fuera de rango para agregar la lista.
         </p>
       )}
 
       {leyendoTees && n > 0 && !porResolver && fueraDeRango.length === 0 && (
-        <p role="status" style={{ margin: '12px 0 0', fontSize: 14, color: 'var(--text-2)' }}>Leyendo los tees de la cancha…</p>
+        <p role="status" style={{ margin: '12px 0 0', fontSize: FONT_SIZE.small, color: 'var(--text-2)' }}>Leyendo los tees de la cancha…</p>
       )}
 
       {porResolver && fueraDeRango.length === 0 && !agregando && (
-        <p role="status" style={{ margin: '12px 0 0', fontSize: 14, color: 'var(--error-fg)' }}>Responde lo de arriba para agregar la lista.</p>
+        <p role="status" style={{ margin: '12px 0 0', fontSize: FONT_SIZE.small, color: 'var(--error-fg)' }}>Responde lo de arriba para agregar la lista.</p>
       )}
 
       {lineas.length === 0 && texto.trim() !== '' && (
-        <p role="alert" style={{ margin: '8px 0 0', fontSize: 14, color: 'var(--error-fg)' }}>
+        <p role="alert" style={{ margin: '8px 0 0', fontSize: FONT_SIZE.small, color: 'var(--error-fg)' }}>
           No encontramos nombres. Escribe uno por línea.
         </p>
       )}
@@ -255,7 +256,7 @@ export function AgregarVarios({ lote, onInscribirBatch, hcpCalcMode, campoEquipo
           {faltaTee && teesConRating(courseTees).length > 0 && (
             <div style={{ marginTop: 16 }}>
               {sinTee.length < n && (
-                <p style={{ margin: '0 0 8px', fontSize: 14, color: 'var(--text-2)' }}>Para {sinTee.length === 1 ? `${sinTee[0].name}, que no trae` : `los ${sinTee.length} que no traen`} tee en la lista:</p>
+                <p style={{ margin: '0 0 8px', fontSize: FONT_SIZE.small, color: 'var(--text-2)' }}>Para {sinTee.length === 1 ? `${sinTee[0].name}, que no trae` : `los ${sinTee.length} que no traen`} tee en la lista:</p>
               )}
               <SelectorTeeInvitado {...teeDelLote} campo={campoTee} deshabilitado={agregando} />
             </div>
@@ -265,7 +266,7 @@ export function AgregarVarios({ lote, onInscribirBatch, hcpCalcMode, campoEquipo
             onClick={() => { void tapGuard(agregar) }}
             disabled={bloqueado}
             style={{
-              width: '100%', minHeight: 52, marginTop: 16, borderRadius: 12, border: 'none', fontSize: 17, fontWeight: 700,
+              width: '100%', minHeight: 52, marginTop: 16, borderRadius: 12, border: 'none', fontSize: FONT_SIZE.h2, fontWeight: 700,
               background: 'var(--brand)', color: '#070d18', cursor: bloqueado ? 'not-allowed' : 'pointer', opacity: bloqueado ? 0.6 : 1,
             }}
           >
@@ -276,7 +277,7 @@ export function AgregarVarios({ lote, onInscribirBatch, hcpCalcMode, campoEquipo
 
       {resultado && (
         <div role="status" style={{
-          margin: '12px 0 0', padding: '10px 14px', borderRadius: 8, fontSize: 14,
+          margin: '12px 0 0', padding: '10px 14px', borderRadius: 8, fontSize: FONT_SIZE.small,
           ...(resultado.fallidas.length === 0
             ? { background: 'var(--status-live-bg)', color: 'var(--status-live-fg)' }
             : { background: 'var(--status-warn-bg)', border: '1px solid var(--status-warn-border)', color: 'var(--status-warn-fg)' }),
@@ -322,7 +323,7 @@ function BotonDeArreglo({ children, onClick, deshabilitado }: { children: ReactN
       type="button"
       onClick={onClick}
       disabled={deshabilitado}
-      style={{ minHeight: 44, padding: 0, marginRight: 16, background: 'none', border: 'none', color: 'inherit', fontSize: 14, fontWeight: 700, textDecoration: 'underline', textUnderlineOffset: 3, cursor: 'pointer' }}
+      style={{ minHeight: 44, padding: 0, marginRight: 16, background: 'none', border: 'none', color: 'inherit', fontSize: FONT_SIZE.small, fontWeight: 700, textDecoration: 'underline', textUnderlineOffset: 3, cursor: 'pointer' }}
     >
       {children}
     </button>

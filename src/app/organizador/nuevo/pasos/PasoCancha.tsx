@@ -42,6 +42,7 @@ import { OpcionesDeRecorrido } from './OpcionesDeRecorrido'
 import {
   ayudaPasoStyle, grupoPasoStyle, opcionSueltaStyle, opcionesSueltasStyle, tituloDeGrupoStyle,
 } from './estilos'
+import { FONT_SIZE } from '@/lib/font-size'
 
 /** Los formatos que pueden salir por el 10 (bola compartida, `puedeSalirPorElDiez`), con su nombre: «Scramble y Foursome». */
 const FORMATOS_POR_EL_DIEZ = unirNombres(SHARED_BALL_FORMAT_KEYS.map((k) => formatLabel(k)))
@@ -271,7 +272,7 @@ function TarjetaDelClub({ nombre, clubIdFedegolf, ciudad, recorridos, sugerida, 
 
 const columnaStyle: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 10 }
 /** La segunda línea del Back 9 deshabilitado: por qué no se puede, en el botón mismo. */
-const porQueStyle: React.CSSProperties = { display: 'block', marginTop: 2, fontSize: 13, fontWeight: 400 }
+const porQueStyle: React.CSSProperties = { display: 'block', marginTop: 2, fontSize: FONT_SIZE.caption, fontWeight: 400 }
 
 const tarjetaStyle: React.CSSProperties = {
   display: 'flex',
@@ -286,9 +287,9 @@ const tarjetaStyle: React.CSSProperties = {
 
 const textoTarjetaStyle: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 2, flex: 1, minWidth: 0 }
 
-const nombreClubStyle: React.CSSProperties = { fontSize: 18, fontWeight: 600, color: 'var(--text)', overflowWrap: 'anywhere' }
+const nombreClubStyle: React.CSSProperties = { fontSize: FONT_SIZE.h2, fontWeight: 600, color: 'var(--text)', overflowWrap: 'anywhere' }
 
-const ciudadStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 8, fontSize: 15, color: 'var(--text-2)' }
+const ciudadStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 8, fontSize: FONT_SIZE.body, color: 'var(--text-2)' }
 
 const cambiarStyle: React.CSSProperties = {
   appearance: 'none',
@@ -300,7 +301,7 @@ const cambiarStyle: React.CSSProperties = {
   background: 'transparent',
   color: 'var(--brand-on-bg)',
   fontFamily: 'inherit',
-  fontSize: 16,
+  fontSize: FONT_SIZE.body,
   fontWeight: 700,
   cursor: 'pointer',
 }

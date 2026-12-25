@@ -25,6 +25,7 @@ import type { Category, Player, Tournament, TournamentGroup } from '../types'
 import { inputStyle } from '../styles'
 import { ArmadoRapido, botonPrincipal } from './ArmadoRapido'
 import { TrioDeParejas } from './TrioDeParejas'
+import { FONT_SIZE } from '@/lib/font-size'
 
 /** De a cuántos sale un grupo en un individual: el fourball, o de a tres si el comité lo prefiere. */
 const TAMANOS_DE_SALIDA = [4, 3] as const
@@ -48,7 +49,7 @@ export function ArmarGrupos(props: Props) {
 
 const botonDeTexto = {
   minHeight: 44, padding: '0 4px', background: 'none', border: 'none', cursor: 'pointer', flexShrink: 0,
-  color: 'var(--brand-on-bg)', fontSize: 15, fontWeight: 600,
+  color: 'var(--brand-on-bg)', fontSize: FONT_SIZE.body, fontWeight: 600,
 } as const
 
 function Armado({ players, groups, categories, tournament, avisar, secundario = false }: Props & { tournament: Tournament; avisar: () => void }) {
@@ -126,7 +127,7 @@ function Armado({ players, groups, categories, tournament, avisar, secundario = 
   return (
     <div style={vacio ? undefined : { margin: '0 0 16px', display: 'grid', gap: 8 }}>
       {/* Siempre montado: un lector de pantalla solo anuncia el cambio de una región que ya existía. */}
-      <div role="status" style={{ fontSize: 15, color: 'var(--text)' }}>
+      <div role="status" style={{ fontSize: FONT_SIZE.body, color: 'var(--text)' }}>
         {hecho && (
           <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             {hecho.incompleto
@@ -152,7 +153,7 @@ function Armado({ players, groups, categories, tournament, avisar, secundario = 
         />
       )}
       {sueltos.length > 0 && !trio && (
-        <p style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 10, fontSize: 15, color: 'var(--status-warn-fg)' }}>
+        <p style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 10, fontSize: FONT_SIZE.body, color: 'var(--status-warn-fg)' }}>
           <AlertTriangle size={20} aria-hidden="true" style={{ flexShrink: 0 }} />
           Sin {unidad.uno}: {listaCorta(sueltos.map((p) => nombreDelInscrito(p)))}
         </p>
@@ -170,7 +171,7 @@ function Armado({ players, groups, categories, tournament, avisar, secundario = 
             <Shuffle size={20} aria-hidden="true" />
             {ocupado === 'armar' ? 'Armando…' : entraAUno ? `Poner a ${nombreDelInscrito(libres[0])} en un grupo` : `Armar ${plural(cuantos)}`}
           </button>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, fontSize: 14, color: 'var(--text-2)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, fontSize: FONT_SIZE.small, color: 'var(--text-2)' }}>
             <span>
               {equipos ? '' : `De a ${tamano} · `}{orden === 'lista' ? 'Orden de lista' : porNumero} · {haySalidas ? 'Después de la última salida' : `Desde las ${inicio}`}
             </span>
@@ -181,12 +182,12 @@ function Armado({ players, groups, categories, tournament, avisar, secundario = 
               {!equipos && <ChipsRadio etiqueta="Jugadores por grupo" opciones={TAMANOS_DE_SALIDA.map((n) => ({ valor: String(n), texto: `De a ${n}` }))} valor={String(deA)} onElegir={(v) => setDeA(Number(v))} />}
               <ChipsRadio etiqueta="Orden" opciones={ordenes} valor={orden} onElegir={(v) => setOrden(v as OrdenDelArmado)} />
               {!haySalidas && (
-                <label style={{ display: 'grid', gap: 8, fontSize: 13, color: 'var(--text-2)', justifyItems: 'start' }}>
+                <label style={{ display: 'grid', gap: 8, fontSize: FONT_SIZE.caption, color: 'var(--text-2)', justifyItems: 'start' }}>
                   Primera salida
-                  <input type="time" value={inicio} onChange={(e) => setInicio(e.target.value || primeraSalida)} style={{ ...inputStyle, minHeight: 44, fontSize: 16, width: 140 }} />
+                  <input type="time" value={inicio} onChange={(e) => setInicio(e.target.value || primeraSalida)} style={{ ...inputStyle, minHeight: 44, fontSize: FONT_SIZE.body, width: 140 }} />
                 </label>
               )}
-              {equipos && orden === 'indice' && <p style={{ margin: 0, fontSize: 14, color: 'var(--text-2)' }}>Quedan equilibrados: los más bajos con los más altos.</p>}
+              {equipos && orden === 'indice' && <p style={{ margin: 0, fontSize: FONT_SIZE.small, color: 'var(--text-2)' }}>Quedan equilibrados: los más bajos con los más altos.</p>}
             </div>
           )}
         </>

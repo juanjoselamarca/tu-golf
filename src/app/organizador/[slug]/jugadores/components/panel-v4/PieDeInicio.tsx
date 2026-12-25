@@ -6,6 +6,7 @@ import { fechaCorta } from '@/lib/fecha-chile'
 import { useAltoDeLaBarraFija } from '../../hooks/useAltoDeLaBarraFija'
 import { useTecladoAbierto } from '../../hooks/useTecladoAbierto'
 import { TEXTO_INICIAR_TORNEO } from '../TournamentActionsBar'
+import { FONT_SIZE } from '@/lib/font-size'
 
 interface Props {
   /** `date_start` (AAAA-MM-DD). */
@@ -29,7 +30,7 @@ export function fraseDelInicio(fecha: string | null): string {
 /** La línea con candado del pie: la del panel y la de «Revisar» son la misma. */
 export function LineaDelInicio({ fecha }: { fecha: string | null }) {
   return (
-    <p style={{ margin: 0, fontSize: 14, color: 'var(--text-2)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, textAlign: 'center' }}>
+    <p style={{ margin: 0, fontSize: FONT_SIZE.small, color: 'var(--text-2)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, textAlign: 'center' }}>
       <Lock aria-hidden="true" style={{ width: 16, height: 16, flex: 'none' }} strokeWidth={1.75} />
       {fraseDelInicio(fecha)}
     </p>
@@ -61,7 +62,7 @@ export function PieDeInicio({ fecha, listo, ocupado, starting, preparando, onRev
         disabled={ocupado}
         data-listo={listo || undefined}
         style={{
-          width: '100%', maxWidth: 640, height: 48, borderRadius: 12, border: 'none', font: 'inherit', fontSize: 16, fontWeight: 600,
+          width: '100%', maxWidth: 640, height: 48, borderRadius: 12, border: 'none', font: 'inherit', fontSize: FONT_SIZE.body, fontWeight: 600,
           background: listo ? 'var(--brand)' : 'var(--panel-boton-apagado)', color: listo ? '#1a1d24' : 'var(--text-2)',
           cursor: ocupado ? 'not-allowed' : 'pointer',
         }}
