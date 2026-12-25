@@ -130,6 +130,8 @@ function ScorePageContent() {
   const onDiscardSuccess = useCallback(() => {
     router.push('/dashboard')
   }, [router])
+  // La tarjeta la tomó otro teléfono mientras se anotaba: al leaderboard, como al recargar (el aviso ya salió).
+  const onTarjetaTomada = useCallback(() => { router.replace(`/ronda-libre/${codigo}`) }, [router, codigo])
 
   const { saveScores, saveImmediately, guardarAhora, enviarPendiente, marcarFinalizando, saveStatus, sesionCerrada, hasUnsaved, setHasUnsaved } = useScoreSave({
     codigo,
@@ -139,6 +141,7 @@ function ScorePageContent() {
     onRondaFinalized,
     // La ronda se borró mientras se anotaba: el aviso y la limpieza ya los hizo el guardado.
     onRondaNoExiste: onDiscardSuccess,
+    onTarjetaTomada,
     authUserId,
   })
 

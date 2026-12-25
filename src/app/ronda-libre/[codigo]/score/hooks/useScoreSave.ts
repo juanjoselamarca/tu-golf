@@ -11,7 +11,7 @@ import {
   RONDA_ERRCODE, esRechazoDeAnotadorDesactivado, esRechazoDeTarjetaAjena, esRechazoQueDescarta, rechazoQuePuedeSerSesion,
 } from '@/lib/data/ronda-libre-cierre'
 import { confirmarRondaBorrada } from '@/lib/data/ronda-libre-estado'
-import { AVISO_RONDA_NO_EXISTE, AVISO_TARJETA_RECHAZADA } from '@/components/ronda/finalizar-copy'
+import { AVISO_GOLPES_LLEGARON_TARDE, AVISO_RONDA_NO_EXISTE, AVISO_TARJETA_RECHAZADA, AVISO_TARJETA_TOMADA } from '@/components/ronda/finalizar-copy'
 import { avisoFinalizarSinSesion, avisoSesionCerrada, type AvisoSesionCerrada } from '@/lib/auth/aviso-sesion-cerrada'
 import { sesionDelScorer } from '@/lib/auth/sesion-del-scorer'
 import { limpiarCopiaLocalDeRonda } from '@/lib/ronda/score-storage'
@@ -29,6 +29,11 @@ interface UseScoreSaveOptions {
   onRondaFinalized?: () => void
   /** La ronda ya no existe (P0001): las copias locales ya se borraron; sacar al jugador. */
   onRondaNoExiste?: () => void
+  /**
+   * La tarjeta la tomó el organizador (o se la pasó a otro) mientras se anotaba: el aviso ya salió; sacar al jugador
+   * como lo hace la recarga (al leaderboard). Se llama una sola vez.
+   */
+  onTarjetaTomada?: () => void
   /**
    * Quién tenía sesión al abrir el scorer (`useRondaScoreData`). Un P0003 sin sesión en el teléfono da el aviso
    * persistente con "Iniciar sesión": "Tu sesión se cerró" si la había al abrir, "Inicia sesión para guardar" si no.
@@ -78,7 +83,7 @@ export interface UseScoreSaveResult {
  * - Callbacks para UI feedback (onSaveSuccess) y navegacion (onRondaFinalized)
  */
 export function useScoreSave(opts: UseScoreSaveOptions): UseScoreSaveResult {
-  const { codigo, isOnline, scoreSync, onSaveSuccess, onRondaFinalized, onRondaNoExiste, authUserId = null } = opts
+  const { codigo, isOnline, scoreSync, onSaveSuccess, onRondaFinalized, onRondaNoExiste, onTarjetaTomada, authUserId = null } = opts
 
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle')
   const [hasUnsaved, setHasUnsaved] = useState(false)
@@ -92,6 +97,9 @@ export function useScoreSave(opts: UseScoreSaveOptions): UseScoreSaveResult {
   // El servidor dijo que la ronda ya no existe (P0001) y las copias locales se borraron: desde acá
   // nada vuelve a escribir el respaldo (un toque más lo recrearía y el banner volvería para siempre).
   const rondaBorradaRef = useRef(false)
+  // La tarjeta la anota ahora otro teléfono (P0003 `tarjeta_de_otro_anotador` con sesión): un solo aviso y una sola
+  // salida; lo que esperaba en el debounce ya no se manda (el servidor lo rechazaría igual).
+  const tarjetaTomadaRef = useRef(false)
   // Un solo aviso persistente: los guardados siguientes lo actualizan (a qué tarjeta vuelve), no lo repiten.
   const [sesionCerrada, setSesionCerradaState] = useState<AvisoSesionCerrada | null>(null)
   // Espejo para leerlo dentro de un guardado en curso (el estado del closure puede ser de antes).
@@ -166,6 +174,7 @@ export function useScoreSave(opts: UseScoreSaveOptions): UseScoreSaveResult {
     let rondaFinalizedRpc = false
     let forbiddenRpc = false
     let sinSesion = false
+    let tarjetaTomada = false
     let noExisteRpc = false
     let rechazadoRpc = false
     let entregadoComoTardio = false
@@ -191,6 +200,9 @@ export function useScoreSave(opts: UseScoreSaveOptions): UseScoreSaveResult {
           const sesion = await sesionDelScorer(supabase)
           if (sesion.estado === 'sin_sesion') sinSesion = true
           else if (sesion.estado === 'sin_conexion') forbiddenRpc = false  // cae en !success → 'sin_conexion'
+          // Con sesión, la tarjeta de torneo ajena no es cuenta equivocada: /score sólo abre tarjetas sin anotador, así
+          // que otro la tomó mientras se anotaba (cambiar_anotador_de_grupo). El P0003 sin DETAIL es el de cuenta equivocada.
+          else if (esRechazoDeTarjetaAjena(error)) tarjetaTomada = true
         }
         break
       }
@@ -257,7 +269,27 @@ export function useScoreSave(opts: UseScoreSaveOptions): UseScoreSaveResult {
       setSaveStatus('idle')
       setHasUnsaved(false)
       scoreSync.marcarSincronizado(holeScores)
-      addToast({ type: 'info', title: 'Esta tarjeta la anota otro teléfono', message: 'Lo que anotaste lo revisa el organizador.', duration: 8000 })
+      addToast({ ...AVISO_GOLPES_LLEGARON_TARDE, type: 'info', duration: 8000 })
+      return 'sin_permiso'
+    }
+    if (forbiddenRpc && tarjetaTomada) {
+      setSaveStatus('idle')
+      // Nada más de esta pantalla va a subir: lo que esperaba sale del debounce y la tarjeta, del banner
+      // "Sincronizando…" (queda unos días en el teléfono y se barre). El organizador no la ve: el aviso le pide al
+      // jugador que le dicte sus últimos golpes a quien anota.
+      if (debounceRef.current) { clearTimeout(debounceRef.current); debounceRef.current = null }
+      pendingSaveRef.current = null
+      setHasUnsaved(false)
+      // Sin `holeScores`: el golpe que esperaba ya escribió un respaldo más nuevo que esta tarjeta y tampoco va a
+      // subir; si sólo se marcara la enviada, ése quedaría pendiente y el banner, pegado.
+      marcarRespaldoRechazado(codigo, jugadorId)
+      if (tarjetaTomadaRef.current) return 'sin_permiso'
+      // Un guardado anterior en vuelo durante Finalizar no sale: lo resuelve el de Finalizar, que llega después.
+      if (!paraFinalizar && finalizandoRef.current) return 'sin_permiso'
+      tarjetaTomadaRef.current = true
+      // 12 s: el jugador sale de /score y es lo único que le dice qué hacer con lo que no subió.
+      addToast({ ...AVISO_TARJETA_TOMADA, type: 'info', duration: 12000 })
+      onTarjetaTomada?.()
       return 'sin_permiso'
     }
     if (forbiddenRpc && sinSesion) {
@@ -296,7 +328,7 @@ export function useScoreSave(opts: UseScoreSaveOptions): UseScoreSaveResult {
       setTimeout(() => setSaveStatus('idle'), 1500)
       return 'guardado'
     }
-  }, [codigo, isOnline, scoreSync, onSaveSuccess, onRondaFinalized, onRondaNoExiste, authUserId, setSesionCerrada])
+  }, [codigo, isOnline, scoreSync, onSaveSuccess, onRondaFinalized, onRondaNoExiste, onTarjetaTomada, authUserId, setSesionCerrada])
 
   const executeSave = useCallback((
     jugadorId: string,
@@ -313,7 +345,7 @@ export function useScoreSave(opts: UseScoreSaveOptions): UseScoreSaveResult {
   // valor se envía al servidor. El guardado local es inmediato (dentro de executeSave).
   // Alineado con score-grupo que ya tiene debounce de 500ms.
   const saveScores = useCallback((jugadorId: string, holeScores: Record<number, number>): Promise<void> => {
-    if (rondaBorradaRef.current) return Promise.resolve()
+    if (rondaBorradaRef.current || tarjetaTomadaRef.current) return Promise.resolve()
     pendingSaveRef.current = { jugadorId, holeScores }
     setHasUnsaved(true)
 
