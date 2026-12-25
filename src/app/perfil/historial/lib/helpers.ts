@@ -95,10 +95,10 @@ export function formatOv(n: number): string {
 export function taigerMessage(count: number): string {
   if (count === 0) return 'tAIger+ está listo para analizar tu juego'
   if (count < 5)   return 'tAIger+ está aprendiendo tu juego'
-  if (count < 10)  return 'Análisis parcial disponible'
+  if (count < 10)  return 'tAIger+: análisis parcial disponible'
   if (count < 20)  return 'tAIger+ detecta tus patrones'
-  if (count < 50)  return 'perfil sólido — análisis profundo activo'
-  return 'análisis completo'
+  if (count < 50)  return 'tAIger+: perfil sólido — análisis profundo activo'
+  return 'tAIger+: análisis completo'
 }
 
 /** "21 mar. 2026" — fecha corta es-CL. */

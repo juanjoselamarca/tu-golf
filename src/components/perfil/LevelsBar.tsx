@@ -175,11 +175,13 @@ export function LevelsBar({ nivel }: { nivel: Nivel }) {
       <div style={{ position: 'relative', height: '18px', fontSize: FONT_SIZE.caption, lineHeight: '18px' }}>
         {NIVELES_ORDEN.map((n, i) => {
           const isCurrent = i === currentIdx
+          // En pantallas angostas no caben las cinco: queda la actual y los extremos que no la pisan.
           const esExtremo = i === 0 || i === total - 1
+          const seOcultaAngosto = !isCurrent && (!esExtremo || Math.abs(i - currentIdx) === 1)
           return (
             <span
               key={n}
-              className={esExtremo ? undefined : 'lvlbar-label-medio'}
+              className={seOcultaAngosto ? 'lvlbar-label-angosto' : undefined}
               style={{
                 position: 'absolute',
                 whiteSpace: 'nowrap',
@@ -211,8 +213,7 @@ export function LevelsBar({ nivel }: { nivel: Nivel }) {
         }
         @media (max-width: 380px) {
           .lvlbar-tooltip { display: none; }
-          /* A este ancho las cinco etiquetas se pisan: quedan los extremos (el nivel actual ya es el título). */
-          .lvlbar-label-medio { display: none; }
+          .lvlbar-label-angosto { display: none; }
         }
       `}</style>
     </div>

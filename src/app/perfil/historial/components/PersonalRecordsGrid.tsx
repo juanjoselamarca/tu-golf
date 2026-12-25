@@ -15,7 +15,7 @@ interface Props {
   bestRound9:  BestRound | null
 }
 
-const PR_HIGHLIGHT_MS = 1600
+const PR_HIGHLIGHT_MS = 2500
 
 function scrollToRoundCard(roundId: string) {
   const el = document.getElementById(`round-card-${roundId}`)
@@ -41,7 +41,7 @@ export function PersonalRecordsGrid({ bestRound18, bestRound9 }: Props) {
       marginBottom: '16px',
     }}>
       <style>{`
-        .historial-pr-highlight { background: var(--surface-soft); }
+        .historial-pr-highlight { background: rgba(196,153,42,0.18); box-shadow: inset 0 0 0 2px var(--brand-on-bg); }
       `}</style>
       {recs.map(rec => {
         const d = rec.data!

@@ -55,7 +55,7 @@ function NotifToggle({ label, description, checked, onChange, disabled }: NotifT
           fontFamily: 'var(--font-dm-sans)',
         }}>{label}</div>
         <div style={{
-          fontSize: FONT_SIZE.caption, color: 'var(--text-2)', marginTop: '2px',
+          fontSize: FONT_SIZE.caption, color: 'var(--text-3)', marginTop: '2px',
           fontFamily: 'var(--font-dm-sans)', lineHeight: 1.4,
         }}>{description}</div>
       </div>

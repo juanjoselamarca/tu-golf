@@ -5,7 +5,7 @@ import { formatearIndice } from '@/golf/handicap-index-range'
 import { MIN_DIFERENCIALES_INDICE } from '@/golf/core/whs-index'
 import { FONT_SIZE } from '@/lib/font-size'
 import Link from 'next/link'
-import { LinkIcon, Check, RefreshCw } from '@/components/icons'
+import { Check, RefreshCw } from '@/components/icons'
 
 const etiquetaStyle: React.CSSProperties = { fontSize: FONT_SIZE.small, fontWeight: 600, color: 'var(--text-2)', margin: '0 0 8px' }
 const numeroStyle: React.CSSProperties = { fontSize: FONT_SIZE.stat, fontWeight: 600, color: 'var(--text)', lineHeight: 1, margin: '0 0 8px' }
@@ -149,7 +149,6 @@ export function DualIndexCards({ profile, fedegolf, vinculado, requiereReconexio
               gap: '6px',
             }}
           >
-            <LinkIcon size={16} strokeWidth={1.75} aria-hidden style={{ flexShrink: 0 }} />
             {requiereReconexion ? 'Reconectar FedeGolf' : 'Vincular FedeGolf'}
           </button>
           </>

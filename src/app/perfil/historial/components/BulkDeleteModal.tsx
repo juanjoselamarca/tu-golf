@@ -10,6 +10,7 @@
  */
 'use client'
 
+import { FONT_SIZE } from '@/lib/font-size'
 import { useEffect, useRef, useState } from 'react'
 
 export interface BulkDeleteModalProps {
@@ -68,17 +69,16 @@ export function BulkDeleteModal({ open, count, deleting, onConfirm, onCancel }: 
         <h3
           id="bulk-delete-title"
           style={{
-            fontFamily: '"Playfair Display", serif',
-            fontSize: '18px', fontWeight: 700,
+            fontSize: FONT_SIZE.h2, fontWeight: 600,
             color: 'var(--text)', margin: '0 0 8px',
           }}
         >
           ¿Eliminar todas tus rondas?
         </h3>
-        <p style={{ fontSize: '14px', color: 'var(--text-2)', margin: '0 0 6px', lineHeight: 1.5 }}>
+        <p style={{ fontSize: FONT_SIZE.small, color: 'var(--text-2)', margin: '0 0 6px', lineHeight: 1.5 }}>
           Vas a borrar <strong style={{ color: 'var(--error-fg)' }}>{count} {count === 1 ? 'ronda' : 'rondas'}</strong> de tu historial.
         </p>
-        <p style={{ fontSize: '13px', color: 'var(--text-3)', margin: '0 0 16px', lineHeight: 1.5 }}>
+        <p style={{ fontSize: FONT_SIZE.caption, color: 'var(--text-2)', margin: '0 0 16px', lineHeight: 1.5 }}>
           Esta acción es permanente, no se puede deshacer y tu índice se recalculará desde cero.
         </p>
 
@@ -99,7 +99,7 @@ export function BulkDeleteModal({ open, count, deleting, onConfirm, onCancel }: 
             data-testid="historial-bulk-delete-understood"
             style={{ width: '18px', height: '18px', accentColor: 'var(--double)', flexShrink: 0 }}
           />
-          <span style={{ fontSize: '13px', color: 'var(--text-2)', fontWeight: 600 }}>
+          <span style={{ fontSize: FONT_SIZE.caption, color: 'var(--text-2)', fontWeight: 600 }}>
             Entiendo que es permanente
           </span>
         </label>
@@ -114,7 +114,7 @@ export function BulkDeleteModal({ open, count, deleting, onConfirm, onCancel }: 
             style={{
               flex: 1, height: '48px',
               background: 'transparent', color: 'var(--text-2)',
-              fontWeight: 600, fontSize: '14px',
+              fontWeight: 600, fontSize: FONT_SIZE.small,
               border: '1px solid var(--border)', borderRadius: '10px',
               cursor: deleting ? 'not-allowed' : 'pointer',
             }}
@@ -129,7 +129,7 @@ export function BulkDeleteModal({ open, count, deleting, onConfirm, onCancel }: 
             style={{
               flex: 1, height: '48px',
               background: (deleting || !understood) ? 'rgba(220,38,38,0.4)' : 'var(--double)',
-              color: '#ffffff', fontWeight: 700, fontSize: '14px',
+              color: '#ffffff', fontWeight: 700, fontSize: FONT_SIZE.small,
               border: 'none', borderRadius: '10px',
               cursor: (deleting || !understood) ? 'not-allowed' : 'pointer',
               transition: 'background 150ms',

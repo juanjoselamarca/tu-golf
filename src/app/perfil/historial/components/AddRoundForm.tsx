@@ -53,7 +53,7 @@ export function AddRoundForm({ form }: Props) {
         borderLeft: '3px solid var(--brand)',
       }}>
         <div style={{
-          fontSize: FONT_SIZE.h2,
+          fontSize: FONT_SIZE.h2, fontWeight: 600,
           color: 'var(--text)',
           marginBottom: '4px',
         }}>
@@ -62,10 +62,10 @@ export function AddRoundForm({ form }: Props) {
         </div>
         {formStats && totalGross != null ? (
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginTop: '6px' }}>
-            <span style={{
+            <span className="num" style={{
               fontSize: FONT_SIZE.stat,
               color: 'var(--text)',
-              fontWeight: 700,
+              fontWeight: 600,
             }}>
               {totalGross}
             </span>
@@ -124,13 +124,13 @@ export function AddRoundForm({ form }: Props) {
         {(['Front 9', 'Back 9'] as const).map((half, halfIdx) => (
           <div key={half} style={{ marginBottom: '10px' }}>
             <div style={{ fontSize: FONT_SIZE.caption, color: 'var(--text-2)', marginBottom: '5px' }}>{half}</div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(9, 1fr)', gap: '5px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(9, minmax(0, 1fr))', gap: '5px' }}>
               {Array.from({ length: 9 }, (_, j) => {
                 const idx = halfIdx * 9 + j
                 const val = scores[idx]
                 return (
                   <div key={idx} style={{ textAlign: 'center' }}>
-                    <div style={{ fontSize: FONT_SIZE.caption, color: 'var(--text-2)', marginBottom: '3px' }}>H{idx + 1}</div>
+                    <div style={{ fontSize: FONT_SIZE.caption, color: 'var(--text-2)', marginBottom: '3px' }}>{idx + 1}</div>
                     <input
                       type="number" min={1} max={19} inputMode="numeric"
                       placeholder="—"

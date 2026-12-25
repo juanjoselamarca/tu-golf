@@ -13,6 +13,11 @@ import { LevelsBar } from '@/components/perfil/LevelsBar'
 import { HistorialHeader } from '../../historial/components/HistorialHeader'
 import { PersonalRecordsGrid } from '../../historial/components/PersonalRecordsGrid'
 import { RoundCard } from '../../historial/components/RoundCard'
+import { InlineEditScores } from '../../historial/components/InlineEditScores'
+import { EmptyHistorialState } from '../../historial/components/EmptyStates'
+import { BulkDeleteModal } from '../../historial/components/BulkDeleteModal'
+import { ConfirmDeleteSheet } from '../../historial/components/RoundMenu'
+import { taigerMessage } from '../../historial/lib/helpers'
 import type { HistoricalRound } from '../../historial/lib/types'
 import type { Profile, ResultadoCPI } from '@/lib/data/perfil'
 import type { Nivel } from '@/lib/mi-golf/types'
@@ -58,12 +63,20 @@ const casos: [string, ReactElement][] = [
       onToggleExcluded={() => {}} onDeleteRound={() => {}}
     />
   )],
+  ['corregir golpes', <InlineEditScores key="e" initialScores={ronda.scores} saving={false} onSave={() => {}} onCancel={() => {}} />],
+  ['historial vacío', <EmptyHistorialState key="v" loadError={false} onAddRound={() => {}} />],
+  ['historial que no cargó', <EmptyHistorialState key="x" loadError onAddRound={() => {}} />],
+  ['borrar todo', <BulkDeleteModal key="b" open count={3} deleting={false} onConfirm={() => {}} onCancel={() => {}} />],
+  ['borrar una ronda', (
+    <ConfirmDeleteSheet key="d" open courseLabel="C.G. Los Leones" dateLabel="8 nov 2026" deleting={false} onConfirm={() => {}} onCancel={() => {}} />
+  )],
 ]
 
 describe('Perfil e historial — tipografía de DESIGN.md', () => {
   it.each(casos)('%s', (_nombre, ui) => {
-    const { container } = render(ui)
-    const conEstilo = Array.from(container.querySelectorAll<HTMLElement>('[style]'))
+    render(ui)
+    // El cuerpo entero: los modales salen por portal.
+    const conEstilo = Array.from(document.body.querySelectorAll<HTMLElement>('[style]'))
     expect(conEstilo.length).toBeGreaterThan(0)
     for (const el of conEstilo) {
       const donde = `${el.tagName} «${el.textContent?.slice(0, 30)}»`
@@ -72,6 +85,16 @@ describe('Perfil e historial — tipografía de DESIGN.md', () => {
       expect(el.style.textTransform, donde).not.toBe('uppercase')
       if (el.tagName !== 'H1') expect(el.style.fontFamily, donde).not.toMatch(/playfair/i)
     }
+  })
+
+  it.each([0, 1, 5, 10, 20, 50])('con %i rondas la frase de la cabecera dice que habla tAIger+', n => {
+    expect(taigerMessage(n)).toMatch(/^tAIger\+/)
+  })
+
+  it('la barra de categoría nunca oculta la etiqueta del nivel actual en pantallas angostas', () => {
+    const { container } = render(<LevelsBar nivel={{ nombre: 'Amateur', nombre_siguiente: 'Intermedio', golpes_hasta_siguiente: 2 } as Nivel} />)
+    const ocultas = Array.from(container.querySelectorAll('.lvlbar-label-angosto')).map(e => e.textContent)
+    expect(ocultas).toEqual(['Novato', 'Intermedio', 'Avanzado'])
   })
 
   it('«Agregar ronda» está en la cabecera del historial y pasa a «Cancelar» con el formulario abierto', () => {
