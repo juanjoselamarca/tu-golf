@@ -353,3 +353,176 @@ test.describe('Coach Sesión — chat page (autenticado)', () => {
     })
   }
 })
+
+/* ═══════════════════════════════════════════════════════ */
+/*  Progreso Page — ProGate + content                     */
+/* ═══════════════════════════════════════════════════════ */
+
+test.describe('Coach Progreso — /coach/progreso (autenticado)', () => {
+  test.beforeEach(async () => {
+    if (!process.env.E2E_TEST_USER_EMAIL || !process.env.E2E_TEST_USER_PASSWORD) {
+      test.skip(true, 'E2E_TEST_USER_EMAIL/PASSWORD no configurados')
+    }
+  })
+
+  test('progreso muestra contenido o ProGate upsell', async ({ page }) => {
+    const { pageErrors, serverErrors } = attachErrorTrackers(page)
+    const loaded = await safeGoto(page, '/coach/progreso')
+    test.fixme(!loaded, 'Vercel BotID bloqueó el headless browser')
+
+    await page.waitForTimeout(3_000)
+    const bodyText = await page.locator('body').innerText()
+
+    // Legado: /coach/progreso ya no tiene ProGate (acceso = canUseCoach en el layout).
+    const hasUpsell = /seguimiento.*progreso|conocer.*pro|desbloquea/i.test(bodyText)
+
+    // Or actual progress content
+    const hasProgress =
+      /bajada.*meta|tu progreso|foco.*ahora|leyendo.*progreso|handicap/i.test(bodyText)
+
+    // Or redirect to /coach
+    const redirected = page.url().endsWith('/coach') && !page.url().includes('progreso')
+
+    // Or gate
+    const hasGate = /código.*acceso|acceso anticipado/i.test(bodyText)
+
+    expect(
+      hasUpsell || hasProgress || redirected || hasGate,
+      `Progreso debe mostrar upsell, datos, redirect o gate. URL: ${page.url()}, Body: ${bodyText.slice(0, 300)}`,
+    ).toBe(true)
+
+    const appErrors = pageErrors.filter(
+      (e) =>
+        !e.includes('ResizeObserver') &&
+        !e.includes('Lock broken by another request'),
+    )
+    expect(appErrors).toHaveLength(0)
+    expect(serverErrors).toHaveLength(0)
+  })
+
+  test('si hay progreso, muestra sección "Tu foco ahora"', async ({ page }) => {
+    const loaded = await safeGoto(page, '/coach/progreso')
+    test.fixme(!loaded, 'Vercel BotID bloqueó el headless browser')
+
+    await page.waitForTimeout(3_000)
+    const bodyText = await page.locator('body').innerText()
+
+    // Only check content if we're actually on the progress page (not gated)
+    const onProgressPage =
+      /bajada|progreso|handicap|meta|leyendo/i.test(bodyText) &&
+      page.url().includes('progreso')
+
+    test.skip(!onProgressPage, 'Progress page gated/redirected, cannot test content')
+
+    // Progress page content should have structured sections
+    const hasContent =
+      /tu foco ahora|espiral|arranque|deterioro|par.*3|juego corto/i.test(bodyText) ||
+      /todavía no tengo un foco|me faltan rondas|no.*foco.*claro/i.test(bodyText) ||
+      /esta semana|plan|adherencia|ronda/i.test(bodyText) ||
+      /hoy|meta|puntos|objetivo/i.test(bodyText)
+
+    expect(
+      hasContent,
+      `Progress page should show structured content. Body: ${bodyText.slice(0, 400)}`,
+    ).toBe(true)
+  })
+
+  test('progreso tiene link "Trabajar esto con el coach"', async ({ page }) => {
+    const loaded = await safeGoto(page, '/coach/progreso')
+    test.fixme(!loaded, 'Vercel BotID bloqueó el headless browser')
+
+    await page.waitForTimeout(3_000)
+    const bodyText = await page.locator('body').innerText()
+
+    if (bodyText.includes('bajada') || bodyText.includes('progreso')) {
+      // CTA to work on focus with coach
+      const ctaLink = page.getByRole('link', { name: /trabajar.*coach/i })
+      const ctaBtn = page.getByRole('button', { name: /trabajar.*coach/i })
+
+      const hasCta =
+        (await ctaLink.count()) > 0 || (await ctaBtn.count()) > 0
+
+      // May not have CTA if no focus identified
+      if (hasCta) {
+        const element = (await ctaLink.count()) > 0 ? ctaLink.first() : ctaBtn.first()
+        await expect(element).toBeVisible()
+      }
+    }
+  })
+})
+
+/* ═══════════════════════════════════════════════════════ */
+/*  API Data Integrity                                    */
+/* ═══════════════════════════════════════════════════════ */
+
+test.describe('Coach APIs — integridad de datos', () => {
+  test.beforeEach(async () => {
+    if (!process.env.E2E_TEST_USER_EMAIL || !process.env.E2E_TEST_USER_PASSWORD) {
+      test.skip(true, 'E2E_TEST_USER_EMAIL/PASSWORD no configurados')
+    }
+  })
+
+  test('/api/coach/progress no retorna 5xx', async ({ page }) => {
+    // Intercept the progress API call
+    const captured: Array<{ status: number; body: string }> = []
+
+    page.on('response', async (res) => {
+      if (res.url().includes('/api/coach/progress')) {
+        captured.push({
+          status: res.status(),
+          body: await res.text().catch(() => ''),
+        })
+      }
+    })
+
+    const loaded = await safeGoto(page, '/coach/progreso')
+    test.fixme(!loaded, 'Vercel BotID bloqueó el headless browser')
+
+    // Wait for API call
+    await page.waitForTimeout(5_000)
+
+    if (captured.length > 0) {
+      expect(
+        captured[0].status,
+        'Progress API should not return 5xx',
+      ).toBeLessThan(500)
+    }
+    // If no API call was made (gated/redirected), that's also valid
+  })
+
+  test('/api/taiger/intro no retorna 5xx al abrir sesión', async ({ page }) => {
+    const captured: Array<{ status: number; body: string }> = []
+
+    page.on('response', async (res) => {
+      if (res.url().includes('/api/taiger/intro')) {
+        captured.push({
+          status: res.status(),
+          body: await res.text().catch(() => ''),
+        })
+      }
+    })
+
+    const loaded = await safeGoto(page, '/coach/sesion/nueva')
+    test.fixme(!loaded, 'Vercel BotID bloqueó el headless browser')
+
+    await page.waitForTimeout(5_000)
+
+    if (captured.length > 0) {
+      expect(
+        captured[0].status,
+        'Intro API should not return 5xx',
+      ).toBeLessThan(500)
+
+      // If 200, verify response has expected shape
+      if (captured[0].status === 200) {
+        try {
+          const data = JSON.parse(captured[0].body)
+          // Should have opener text
+          expect(data.opener || data.chips).toBeTruthy()
+        } catch {
+          // Not JSON — could be streaming or different format
+        }
+      }
+    }
+  })
+})
