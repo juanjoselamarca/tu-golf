@@ -1,13 +1,14 @@
 'use client'
 
 import { NIVELES_ORDEN } from '@/golf/stats/categoria'
+import { FONT_SIZE } from '@/lib/font-size'
 import type { Nivel } from '@/lib/mi-golf/types'
 
 /**
  * LevelsBar — Carta de membresía Golfers+
  *
  * Línea continua con 5 markers (Novato → Scratch). El marker actual
- * tiene halo radial sutil; futuros son open rings; pasados son filled.
+ * y los pasados van llenos; los futuros son open rings.
  * Subtítulo editorial muestra los golpes hasta el siguiente nivel.
  *
  * Diseño premium 2026-04-27 (sin glow neón y con alturas parejas). Usar este en /perfil.
@@ -19,10 +20,8 @@ import type { Nivel } from '@/lib/mi-golf/types'
 // sobre fondo oscuro (bug inbox 73e4d312 "fondo blanco en modo dark").
 const GOLD = 'var(--brand-on-bg)'
 const GOLD_BG = '#c4992a'
-const GOLD_HALO = 'rgba(196,153,42,0.18)'
 const TEXT = 'var(--text)'
 const TEXT_2 = 'var(--text-2)'
-const TEXT_3 = 'var(--text-3)'
 const TRACK = 'var(--border)'
 const RING = 'var(--border)'
 
@@ -57,8 +56,7 @@ export function LevelsBar({ nivel }: { nivel: Nivel }) {
       {/* Hero del nivel */}
       <div
         style={{
-          fontFamily: '"Playfair Display", serif',
-          fontSize: '28px',
+          fontSize: FONT_SIZE.stat,
           fontWeight: 600,
           color: TEXT,
           lineHeight: 1.05,
@@ -74,12 +72,10 @@ export function LevelsBar({ nivel }: { nivel: Nivel }) {
         <div style={{ fontSize: '13px', color: TEXT_2, marginBottom: '28px', lineHeight: 1.5 }}>
           Faltan{' '}
           <span
+            className="num"
             style={{
-              fontFamily: '"DM Mono", monospace',
-              fontSize: '18px',
-              fontWeight: 700,
-              color: GOLD,
-              letterSpacing: '-0.01em',
+              fontWeight: 600,
+              color: TEXT,
             }}
           >
             {nivel.golpes_hasta_siguiente.toFixed(1)}
@@ -139,18 +135,6 @@ export function LevelsBar({ nivel }: { nivel: Nivel }) {
                 marginTop: '6px',
               }}
             >
-              {/* Halo del current */}
-              {isCurrent && (
-                <div
-                  style={{
-                    position: 'absolute',
-                    inset: '-7px',
-                    borderRadius: '50%',
-                    background: `radial-gradient(circle, ${GOLD_HALO} 0%, transparent 70%)`,
-                    pointerEvents: 'none',
-                  }}
-                />
-              )}
               {/* Dot/ring */}
               <div
                 style={{
@@ -159,7 +143,6 @@ export function LevelsBar({ nivel }: { nivel: Nivel }) {
                   borderRadius: '50%',
                   background: isPast || isCurrent ? GOLD_BG : 'var(--bg-surface)',
                   border: isPast || isCurrent ? 'none' : `1.5px solid ${RING}`,
-                  boxShadow: isCurrent ? `0 1px 2px rgba(196,153,42,0.3)` : 'none',
                   position: 'relative',
                   zIndex: 1,
                 }}
@@ -173,9 +156,7 @@ export function LevelsBar({ nivel }: { nivel: Nivel }) {
                     bottom: '20px',
                     left: '50%',
                     transform: 'translateX(-50%)',
-                    fontFamily: '"Playfair Display", serif',
-                    fontStyle: 'italic',
-                    fontSize: '11px',
+                    fontSize: FONT_SIZE.caption,
                     color: TEXT_2,
                     whiteSpace: 'nowrap',
                     pointerEvents: 'none',
@@ -190,28 +171,23 @@ export function LevelsBar({ nivel }: { nivel: Nivel }) {
         })}
       </div>
 
-      {/* Labels alineados con los markers */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: `repeat(${total}, 1fr)`,
-          gap: '4px',
-          marginTop: '6px',
-          fontSize: '9px',
-          fontFamily: '"DM Mono", monospace',
-          textTransform: 'uppercase',
-          letterSpacing: '0.08em',
-          textAlign: 'center',
-        }}
-      >
+      {/* Cada etiqueta va centrada bajo su marcador; las de los extremos, alineadas al borde. */}
+      <div style={{ position: 'relative', height: '18px', fontSize: FONT_SIZE.caption, lineHeight: '18px' }}>
         {NIVELES_ORDEN.map((n, i) => {
           const isCurrent = i === currentIdx
+          const esExtremo = i === 0 || i === total - 1
           return (
             <span
               key={n}
+              className={esExtremo ? undefined : 'lvlbar-label-medio'}
               style={{
-                color: isCurrent ? GOLD : TEXT_3,
-                fontWeight: isCurrent ? 700 : 600,
+                position: 'absolute',
+                whiteSpace: 'nowrap',
+                ...(i === 0 ? { left: '-6px' }
+                  : i === total - 1 ? { right: '-6px' }
+                  : { left: `${(i / (total - 1)) * 100}%`, transform: 'translateX(-50%)' }),
+                color: isCurrent ? GOLD : TEXT_2,
+                fontWeight: isCurrent ? 600 : 500,
               }}
             >
               {n}
@@ -235,6 +211,8 @@ export function LevelsBar({ nivel }: { nivel: Nivel }) {
         }
         @media (max-width: 380px) {
           .lvlbar-tooltip { display: none; }
+          /* A este ancho las cinco etiquetas se pisan: quedan los extremos (el nivel actual ya es el título). */
+          .lvlbar-label-medio { display: none; }
         }
       `}</style>
     </div>

@@ -1,3 +1,4 @@
+import { FONT_SIZE } from '@/lib/font-size'
 import Link from 'next/link'
 
 const LEGAL_PAGES = [
@@ -14,7 +15,7 @@ export default function LegalLinks() {
           key={href}
           href={href}
           style={{
-            color: 'var(--text-3)', fontSize: 12, textDecoration: 'none',
+            color: 'var(--text-2)', fontSize: FONT_SIZE.caption, textDecoration: 'none',
             minHeight: 44, display: 'inline-flex', alignItems: 'center',
           }}
         >

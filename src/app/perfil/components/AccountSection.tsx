@@ -1,4 +1,5 @@
 'use client'
+import { FONT_SIZE } from '@/lib/font-size'
 import Link from 'next/link'
 import { PLACEHOLDER_CAMPO_HANDICAP } from '@/golf/handicap-index-range'
 import { AvisoCampo } from '@/components/ui/AvisoCampo'
@@ -50,7 +51,7 @@ export function AccountSection({ profile, userEmail, edit }: Props) {
   return (
     <div style={{ background: 'var(--bg-surface)', border: '1px solid rgba(196,153,42,0.18)', borderRadius: '16px', padding: '18px 18px 20px', marginBottom: '16px' }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', marginBottom: '16px', flexWrap: 'wrap' }}>
-        <h2 style={{ fontFamily: '"Playfair Display", serif', fontSize: '20px', color: 'var(--text)', margin: 0 }}>
+        <h2 style={{ fontSize: FONT_SIZE.h2, fontWeight: 600, color: 'var(--text)', margin: 0 }}>
           Cuenta
         </h2>
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -70,7 +71,7 @@ export function AccountSection({ profile, userEmail, edit }: Props) {
       {edit.editing ? (
         <div id="edit-form" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
           <div>
-            <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-2)', marginBottom: '6px' }}>Nombre</label>
+            <label style={{ display: 'block', fontSize: FONT_SIZE.caption, color: 'var(--text-2)', marginBottom: '6px' }}>Nombre</label>
             <input
               type="text"
               value={edit.editName}
@@ -81,7 +82,7 @@ export function AccountSection({ profile, userEmail, edit }: Props) {
             />
           </div>
           <div>
-            <label htmlFor="perfil-indice" style={{ display: 'block', fontSize: '12px', color: 'var(--text-2)', marginBottom: '6px' }}>Índice Federación</label>
+            <label htmlFor="perfil-indice" style={{ display: 'block', fontSize: FONT_SIZE.caption, color: 'var(--text-2)', marginBottom: '6px' }}>Índice Federación</label>
             {/* inputMode "text": el teclado decimal del iPhone no tiene signo y un plus se escribe "+2".
                 Ya no se "normaliza" al salir del campo: parseFloat("+2") lo dejaba en 2 (un plus pasaba a 2). */}
             <input
@@ -98,7 +99,7 @@ export function AccountSection({ profile, userEmail, edit }: Props) {
               onBlur={(e) => (e.currentTarget.style.borderColor = 'rgba(122,143,168,0.3)')}
             />
             {edit.campoIndice.aviso != null && <AvisoCampo id={edit.campoIndice.idAviso}>{edit.campoIndice.aviso}</AvisoCampo>}
-            <p style={{ fontSize: '11px', color: 'var(--text-3)', marginTop: '4px', margin: '4px 0 0' }}>
+            <p style={{ fontSize: FONT_SIZE.caption, color: 'var(--text-2)', marginTop: '4px', margin: '4px 0 0' }}>
               Golfers+ calcula su propio índice automáticamente basado en tus rondas.
             </p>
           </div>
