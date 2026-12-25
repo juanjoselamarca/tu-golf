@@ -222,21 +222,23 @@ export type PublishOutcome =
   /** El lock lo ganó otro intento entre el SELECT y el UPDATE. */
   | { kind: 'lock_lost' }
 
-type PublishedTournament = { id: string; slug: string; organizer_id: string }
+type PublishedTournament = { id: string; slug: string; organizer_id: string; created_at: string | null }
 
 async function tournamentById(service: WriterClient, id: string): Promise<PublishedTournament | null> {
-  const { data, error } = await service.from('tournaments').select('id, slug, organizer_id').eq('id', id).maybeSingle()
+  const { data, error } = await service.from('tournaments').select('id, slug, organizer_id, created_at').eq('id', id).maybeSingle()
   if (error) throw new PublishError(`tournaments: ${error.message}`, error.code ?? null)
   return (data as PublishedTournament | null) ?? null
 }
 
 /**
- * El torneo de una reserva (`pending_tournament_id`), solo si es del dueño del borrador. Quien publica es siempre el
- * dueño, así que un torneo con otro organizador no lo creó este borrador: no se retoma ni recibe sus colaboradores.
+ * ¿Este torneo lo creó ESTE borrador? Tiene que ser de su dueño (quien publica es siempre el dueño) y haber nacido
+ * después de la reserva: la base pone `updated_at` en cada cambio del borrador y el insert del torneo viene después del
+ * lock. Un torneo que ya existía cuando se escribió la reserva no se retoma ni recibe los colaboradores del borrador.
  */
-async function torneoReservadoPor(service: WriterClient, id: string, ownerId: string): Promise<PublishedTournament | null> {
-  const t = await tournamentById(service, id)
-  return t && t.organizer_id === ownerId ? t : null
+function esDeEsteBorrador(t: PublishedTournament, draft: DraftForPublish): boolean {
+  const reservado = Date.parse(draft.updated_at ?? '')
+  const nacido = Date.parse(t.created_at ?? '')
+  return t.organizer_id === draft.owner_id && nacido >= reservado
 }
 
 /**
@@ -309,14 +311,14 @@ export async function findRecoverableTournament(
 ): Promise<PublishDraftResult | null> {
   if (draft.status === 'created' && draft.tournament_id) {
     const t = await tournamentById(service, draft.tournament_id)
-    return t ? { tournamentId: t.id, slug: t.slug } : null
+    return t && t.organizer_id === draft.owner_id ? { tournamentId: t.id, slug: t.slug } : null
   }
   // Un 'creating' RECIENTE tiene otro intento en curso: no se le cierra el
   // draft por debajo (podría estar a mitad de los inserts hijos y compensar
   // después). El handler responde 409 y el cliente reintenta más tarde.
   if (draft.status === 'creating' && draft.pending_tournament_id && creatingIsStale(draft, now)) {
-    const t = await torneoReservadoPor(service, draft.pending_tournament_id, draft.owner_id)
-    if (!t) return null
+    const t = await tournamentById(service, draft.pending_tournament_id)
+    if (!t || !esDeEsteBorrador(t, draft)) return null
     await closeDraft(service, draft.id, t)
     return { tournamentId: t.id, slug: t.slug }
   }
@@ -347,7 +349,14 @@ export async function lockAndPublish(
     return draft.status === 'creating' ? { kind: 'in_progress' } : { kind: 'not_draft' }
   }
 
-  const tournamentId = opts.tournamentId ?? draft.pending_tournament_id ?? crypto.randomUUID()
+  // Solo un 'creating' tiene una reserva que retomar (volver a 'draft' la borra), y no si ese id ya es de otro torneo:
+  // ahí se publica con un id nuevo.
+  let reserva = draft.status === 'creating' ? draft.pending_tournament_id : null
+  if (reserva) {
+    const ocupado = await tournamentById(service, reserva)
+    if (ocupado && !esDeEsteBorrador(ocupado, draft)) reserva = null
+  }
+  const tournamentId = opts.tournamentId ?? reserva ?? crypto.randomUUID()
 
   // Lock CAS: sólo gana quien encuentra el draft EXACTAMENTE como lo leyó —
   // mismo status Y misma reserva (otro intento pudo haber reservado otro id
@@ -372,8 +381,8 @@ export async function lockAndPublish(
     // anterior mientras este lo daba por muerto). NO se resetea el draft: se
     // cierra con ese torneo.
     if (err instanceof PublishError && err.code === UNIQUE_VIOLATION) {
-      const t = await torneoReservadoPor(service, tournamentId, organizerId)
-      if (t) {
+      const t = await tournamentById(service, tournamentId)
+      if (t && esDeEsteBorrador(t, draft)) {
         await closeDraft(service, draft.id, t)
         return { kind: 'ok', tournamentId: t.id, slug: t.slug, recovered: true }
       }
