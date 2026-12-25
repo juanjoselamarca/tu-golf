@@ -9,7 +9,7 @@ export interface NavTheme {
   /** The page background: the installed iOS app paints the status bar with it, so the bar and the nav read as one band.
    *  Not var(--bg): it must follow the JS theme like the nav's other colors, or before hydration a dark-theme user gets
    *  light-theme text on a dark nav. */
-  navBg: string; navBorder: string; iconColor: string; logoText: string
+  navBg: string; navBorder: string; iconColor: string
   avatarOpenBg: string; dropdownBg: string; dropdownBorder: string; dropdownShadow: string
   menuText: string; menuMuted: string; menuDivider: string
   sidebarBg: string; sidebarBorder: string
@@ -25,7 +25,6 @@ export const NAV_THEME_DARK: NavTheme = {
   navBg: PAGE_BG.dark,
   navBorder: 'rgba(196,153,42,0.12)',
   iconColor: '#94a8c0',
-  logoText: '#edeae4',
   avatarOpenBg: 'rgba(255,255,255,0.1)',
   dropdownBg: '#0e1c2f',
   dropdownBorder: 'rgba(196,153,42,0.12)',
@@ -56,7 +55,6 @@ export const NAV_THEME_LIGHT: NavTheme = {
   navBg: PAGE_BG.light,
   navBorder: '#e2e8f0',
   iconColor: '#4a5568',
-  logoText: '#1a1a2e',
   avatarOpenBg: '#e2e8f0',
   dropdownBg: '#ffffff',
   dropdownBorder: '#e2e8f0',
