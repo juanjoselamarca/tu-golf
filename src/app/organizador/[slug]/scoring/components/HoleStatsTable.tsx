@@ -10,6 +10,7 @@
 import { useRef, useState, type CSSProperties } from 'react'
 import type { CourseHole } from '@/golf/leaderboard/types'
 import type { UseScoreEntryReturn } from '../hooks/useScoreEntry'
+import { FONT_SIZE } from '@/lib/font-size'
 import { textoAvisoHoyo } from './texto-guardado'
 import { MARCA_ESTADO, type MarcaEstado } from './marca-estado'
 
@@ -83,11 +84,11 @@ export function HoleStatsTable({ courseHoles, entry }: HoleStatsTableProps) {
 
   return (
     <div style={{ padding: '0 12px 20px', overflowX: 'auto' }}>
-      <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
+      <table className="num" style={{ width: '100%', borderCollapse: 'collapse', fontSize: FONT_SIZE.small }}>
         <thead>
           <tr style={{ borderBottom: '1px solid var(--surface-border)' }}>
             {['Hoyo', 'Gross', 'Putts (0-6)', 'Fairway', 'GIR'].map((h) => (
-              <th key={h} style={{ color: 'var(--text-2)', fontWeight: 600, fontSize: '12px', letterSpacing: '0.05em', padding: '6px 2px', textAlign: 'center' }}>{h}</th>
+              <th key={h} style={{ color: 'var(--text-2)', fontWeight: 600, fontSize: FONT_SIZE.caption, padding: '6px 2px', textAlign: 'center' }}>{h}</th>
             ))}
           </tr>
         </thead>
@@ -105,7 +106,7 @@ export function HoleStatsTable({ courseHoles, entry }: HoleStatsTableProps) {
 
             return [
               <tr key={h} style={{ borderBottom: fallo || invalido != null ? 'none' : '1px solid var(--surface-soft)', opacity: disabled ? 0.4 : 1 }}>
-                <td style={{ ...celda, color: 'var(--text-2)', fontSize: '12px', whiteSpace: 'nowrap' }}>H{h} P{par}</td>
+                <td style={{ ...celda, color: 'var(--text-2)', fontSize: FONT_SIZE.caption, whiteSpace: 'nowrap' }}>H{h} P{par}</td>
                 <td style={{ ...celda, color: 'var(--text)', fontWeight: 600 }}>{gross ?? '—'}</td>
 
                 <td style={celda}>
@@ -135,7 +136,7 @@ export function HoleStatsTable({ courseHoles, entry }: HoleStatsTableProps) {
                       {TEXTO_TRI(v?.fairway_hit)}
                     </button>
                   ) : (
-                    <span style={{ color: 'var(--text-2)', fontSize: '12px' }}>N/A</span>
+                    <span style={{ color: 'var(--text-2)', fontSize: FONT_SIZE.caption }}>N/A</span>
                   )}
                 </td>
 

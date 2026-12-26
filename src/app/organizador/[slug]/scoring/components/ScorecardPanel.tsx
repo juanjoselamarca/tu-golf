@@ -9,7 +9,9 @@ import { resolveLegacyPlayerName } from '@/golf/leaderboard/board-rules'
 import type { ScoringTournament } from '@/lib/data/tournaments/scoring'
 import { isClosedRoundStatus } from '../hooks/useScoringData'
 import type { UseScoreEntryReturn } from '../hooks/useScoreEntry'
-import { getScoreResult, SCORE_STYLES } from '@/golf/core/colors'
+import { scoreChipStyle } from '@/lib/score-tokens'
+import { FONT_SIZE } from '@/lib/font-size'
+import { ChevronRight } from '@/components/icons'
 import { HoleStatsTable } from './HoleStatsTable'
 import { AvisoJugadorSinTarjeta, casoSinTarjeta } from './AvisoJugadorSinTarjeta'
 import { rotuloEstado, textoAvisoGrupo, textoBotonCierre, textoSalidaRechazo } from './texto-guardado'
@@ -17,23 +19,16 @@ import { esRechazoPermanente } from '@/lib/api/respuesta-score'
 import { MARCA_ESTADO, TEXTO_SOBRE_SOLIDO } from './marca-estado'
 import type { useCrearTarjeta } from '../hooks/useCrearTarjeta'
 
-// Paleta del scorer del organizador — usa colores Garmin canónicos (T1 resuelta).
-function scoreBackground(gross: number, par: number) {
-  const s = SCORE_STYLES[getScoreResult(gross, par)]
-  return s.bg
-}
+/**
+ * Grilla de hoyos: las columnas que quepan con casillas de 44 px o más, nunca más de 9 (en ancho, una fila por
+ * vuelta). A 390 px son 6 por fila: antes eran siempre 9 y los hoyos 7-9 y 16-18 quedaban fuera de la pantalla.
+ */
+const SEPARACION_GRILLA = 6
+const COLUMNAS_GRILLA = `repeat(auto-fill, minmax(max(44px, (100% - ${8 * SEPARACION_GRILLA}px) / 9), 1fr))`
 
-function scoreBorder(gross: number, par: number) {
-  const s = SCORE_STYLES[getScoreResult(gross, par)]
-  return `${s.borderWidth} solid ${s.border}`
-}
-
-/** Color del neto según va bajo (verde), sobre (rojo) o al par jugado. */
-function colorNetoVsPar(netoVsPar: number): string {
-  if (netoVsPar < 0) return 'var(--status-live-fg)'
-  if (netoVsPar > 0) return 'var(--status-closed-fg)'
-  return 'var(--text)'
-}
+const rotuloTotal = { fontSize: FONT_SIZE.caption, color: 'var(--text-2)', marginBottom: '2px' } as const
+/** Los totales van en --text (DESIGN.md §13): el color de resultado vive solo en la casilla del hoyo. */
+const valorTotal = { fontSize: FONT_SIZE.h2, fontWeight: 700, color: 'var(--text)' } as const
 
 interface ScorecardPanelProps {
   tournament: ScoringTournament
@@ -88,32 +83,31 @@ export function ScorecardPanel({ tournament, courseHoles, holeCount, entry, solo
     <div style={{ background: 'var(--card-bg)', border: '1px solid var(--surface-border)', borderRadius: '14px', overflow: 'hidden' }}>
       <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--surface-border)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
         <div>
-          <span style={{ fontFamily: '"Playfair Display", serif', fontSize: '18px', color: 'var(--text)' }}>{resolveLegacyPlayerName(selectedPlayer)}</span>
+          <span style={{ fontSize: FONT_SIZE.h2, fontWeight: 600, color: 'var(--text)' }}>{resolveLegacyPlayerName(selectedPlayer)}</span>
           <span style={{ color: 'var(--text-2)', fontSize: '13px', marginLeft: '10px' }}>{presentacionHcp.rotulo} {selectedPlayer.handicap_at_registration != null ? presentacionHcp.formatear(selectedPlayer.handicap_at_registration) : '—'}</span>
         </div>
         <div style={{ display: 'flex', gap: '16px', alignItems: 'flex-end' }}>
           {holeCount === 18 && grossTotal > 0 && (
-            <div style={{ fontSize: '12px', color: 'var(--text-2)', fontFamily: '"DM Mono", monospace', alignSelf: 'center' }}>
+            <div className="num" style={{ fontSize: FONT_SIZE.caption, color: 'var(--text-2)', alignSelf: 'center' }}>
               {outGross}+{inGross}
             </div>
           )}
           <div style={{ textAlign: 'center' }}>
-            <div style={{ fontSize: '12px', color: 'var(--text-2)', marginBottom: '2px' }}>GROSS</div>
-            <div style={{ fontSize: '18px', fontWeight: 700, color: 'var(--text)', fontFamily: '"DM Mono", monospace' }}>{grossTotal || '—'}</div>
+            <div style={rotuloTotal}>GROSS</div>
+            <div className="num" style={valorTotal}>{grossTotal || '—'}</div>
           </div>
           <div style={{ textAlign: 'center' }}>
-            <div style={{ fontSize: '12px', color: 'var(--text-2)', marginBottom: '2px' }}>NET</div>
+            <div style={rotuloTotal}>NET</div>
             {/* netTotal son GOLPES netos (gross − golpes recibidos), igual que GROSS:
                 se muestra como golpes. Antes se formateaba como vs par ("+30" para
-                38 gross con 8 golpes recibidos). El color sí compara contra el par
-                jugado, que es lo que le dice al organizador si va bajo o sobre. */}
-            <div style={{ fontSize: '18px', fontWeight: 700, fontFamily: '"DM Mono", monospace', color: colorNetoVsPar(netTotal - parJugado) }}>
+                38 gross con 8 golpes recibidos). */}
+            <div className="num" style={valorTotal}>
               {grossTotal ? netTotal : '—'}
             </div>
           </div>
           <div style={{ textAlign: 'center' }}>
-            <div style={{ fontSize: '12px', color: 'var(--text-2)', marginBottom: '2px' }}>vs PAR</div>
-            <div style={{ fontSize: '18px', fontWeight: 700, fontFamily: '"DM Mono", monospace', color: 'var(--text-2)' }}>
+            <div style={rotuloTotal}>vs PAR</div>
+            <div className="num" style={valorTotal}>
               {grossTotal ? (() => {
                 const vp = grossTotal - parJugado
                 return vp <= 0 ? String(vp) : `+${vp}`
@@ -133,10 +127,9 @@ export function ScorecardPanel({ tournament, courseHoles, holeCount, entry, solo
       )}
 
       {!sinGrilla && (<>
-      {/* Grilla de scores — scroll horizontal en mobile 390px para mantener
-           touch targets >= 44px (dedo con guante en cancha). */}
-      <div style={{ padding: '20px', overflowX: 'auto', WebkitOverflowScrolling: 'touch' }}>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(9, minmax(44px, 1fr))', gap: '8px', minWidth: '396px' }}>
+      {/* Grilla de scores — todos los hoyos a la vista, sin scroll lateral, con casillas >= 44px (dedo con guante). */}
+      <div style={{ padding: '16px' }}>
+        <div data-testid="grilla-hoyos" style={{ display: 'grid', gridTemplateColumns: COLUMNAS_GRILLA, gap: SEPARACION_GRILLA }}>
         {holes.map((holeNum) => {
           const hole = courseHoles.find((h) => h.numero === holeNum)
           const par = hole?.par ?? 4
@@ -144,24 +137,28 @@ export function ScorecardPanel({ tournament, courseHoles, holeCount, entry, solo
           const haScore = gross != null
           const estadoHoyo = vista[holeNum]?.estado ?? 'limpio'
           const marca = MARCA_ESTADO[estadoHoyo]
+          // Tokens que siguen el tema: con la paleta oscura fija, la casilla de un par no se veía en claro.
+          const resultado = haScore ? scoreChipStyle(gross, par) : null
 
           return (
             <div
               key={holeNum}
               style={{
-                background: marca?.bg ?? (haScore ? scoreBackground(gross, par) : 'var(--surface-soft)'),
-                border: marca?.border ?? (haScore ? scoreBorder(gross, par) : '1px solid var(--surface-border)'),
+                background: marca?.bg ?? resultado?.background ?? 'var(--surface-soft)',
+                color: resultado?.color,
+                border: marca?.border ?? resultado?.border ?? '1px solid var(--surface-border)',
                 borderRadius: '8px',
-                padding: '8px 4px',
+                padding: '6px 2px',
                 textAlign: 'center',
                 minWidth: '44px',
                 minHeight: '44px',
                 animation: estadoHoyo === 'rechazado' ? 'pulse 1s ease-in-out 3' : 'none',
               }}
             >
-              <div style={{ fontSize: '12px', color: 'var(--text-2)', marginBottom: '2px' }}>H{holeNum}</div>
-              <div style={{ fontSize: '12px', color: 'var(--text-2)', marginBottom: '4px' }}>P{par}</div>
+              <div style={{ fontSize: FONT_SIZE.caption, fontWeight: 600, lineHeight: 1.3, color: 'var(--text)' }}>H{holeNum}</div>
+              <div style={{ fontSize: FONT_SIZE.caption, lineHeight: 1.3, color: 'var(--text)' }}>P{par}</div>
               <input
+                className="num"
                 type="number"
                 min={1}
                 max={19}
@@ -178,10 +175,10 @@ export function ScorecardPanel({ tournament, courseHoles, holeCount, entry, solo
                   outline: 'none',
                   color: 'var(--text)',
                   textAlign: 'center',
-                  fontSize: '18px',
+                  fontSize: FONT_SIZE.h2,
                   fontWeight: 700,
-                  padding: '4px 0',
-                  minHeight: '28px',
+                  padding: 0,
+                  minHeight: '44px',
                   cursor: bloqueada ? 'default' : 'text',
                   appearance: 'textfield',
                 }}
@@ -195,7 +192,7 @@ export function ScorecardPanel({ tournament, courseHoles, holeCount, entry, solo
               {haScore && isStablefordFormat(resolveFormatoJuego(tournament)) && (() => {
                 const pts = stablefordPtsAt(holeNum, gross)
                 return (
-                  <div style={{ fontSize: '12px', color: pts >= 2 ? 'var(--status-live-fg)' : pts === 1 ? 'var(--brand-on-bg)' : 'var(--text-2)', fontWeight: 600, marginTop: '2px' }}>
+                  <div className="num" style={{ fontSize: FONT_SIZE.caption, color: 'var(--text)', whiteSpace: 'nowrap' }}>
                     {pts} pt{pts !== 1 ? 's' : ''}
                   </div>
                 )
@@ -241,9 +238,10 @@ export function ScorecardPanel({ tournament, courseHoles, holeCount, entry, solo
         <button
           type="button"
           onClick={() => setShowStats(!showStats)}
-          style={{ width: '100%', background: 'transparent', border: 'none', cursor: 'pointer', padding: '12px 20px', display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--text-2)', fontSize: '13px' }}
+          style={{ width: '100%', background: 'transparent', border: 'none', cursor: 'pointer', padding: '12px 16px', minHeight: '44px', display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--text-2)', fontSize: FONT_SIZE.small, textAlign: 'left' }}
+          aria-expanded={showStats}
         >
-          <span style={{ transition: 'transform 200ms', transform: showStats ? 'rotate(90deg)' : 'rotate(0)', display: 'inline-block' }}>▶</span>
+          <ChevronRight size={20} strokeWidth={1.75} aria-hidden="true" style={{ flexShrink: 0, transition: 'transform 200ms', transform: showStats ? 'rotate(90deg)' : 'none' }} />
           Estadísticas adicionales — Putts · Fairway · GIR (opcional)
         </button>
         {showStats && (
@@ -265,10 +263,10 @@ export function ScorecardPanel({ tournament, courseHoles, holeCount, entry, solo
             onClick={() => { void finalizeRound() }}
             disabled={cierre != null}
             style={{
-              background: 'var(--brand-on-bg)',
-              color: 'var(--bg)',
+              background: 'var(--brand)',
+              color: 'var(--brand-dark)',
               fontWeight: 700,
-              fontSize: '15px',
+              fontSize: FONT_SIZE.body,
               padding: '12px 28px',
               minHeight: '44px',
               borderRadius: '8px',
