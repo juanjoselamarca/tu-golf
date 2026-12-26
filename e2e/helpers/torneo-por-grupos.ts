@@ -92,9 +92,10 @@ export async function sembrarTorneoAbierto(opts: {
 const VENTANA_DE_INICIOS_MS = 10 * 60_000
 
 /**
- * Toca «Iniciar torneo» y afirma que la ruta de inicio respondió 200. Lo usa todo spec que inicia un torneo: la ruta
- * acepta 10 inicios cada 10 minutos por organizador y la suite entera inicia con el mismo usuario e2e. Con el cupo
- * agotado (429) espera a que se renueve la ventana y vuelve a tocar, como un organizador; un segundo 429 sí es un error.
+ * Toca «Iniciar torneo» y afirma que la ruta de inicio respondió 200. Lo usa todo spec de `mobile-chromium-auth` que
+ * inicia un torneo: la ruta acepta 10 inicios cada 10 minutos por organizador y la suite entera inicia con el mismo
+ * usuario e2e. Con el cupo agotado (429) espera a que se renueve la ventana y vuelve a tocar, como un organizador; un
+ * segundo 429 sí es un error.
  */
 export async function confirmarInicio(page: Page, slug: string, confirmar: Locator): Promise<void> {
   // La app pregunta (GET) antes de iniciar (POST): si el GET falla o trae un motivo, el POST nunca sale.
