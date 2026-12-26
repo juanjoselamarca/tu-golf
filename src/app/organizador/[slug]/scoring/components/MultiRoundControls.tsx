@@ -37,6 +37,7 @@ export function MultiRoundControls({
             disabled={!hasRound}
             style={{
               padding: '8px 16px',
+              minHeight: '44px',
               borderRadius: '8px',
               fontSize: '13px',
               fontWeight: activeRoundNum === rn ? 700 : 400,
@@ -56,12 +57,13 @@ export function MultiRoundControls({
           disabled={startingNextRound}
           style={{
             padding: '10px 20px',
+            minHeight: '44px',
             borderRadius: '8px',
             fontSize: '14px',
             fontWeight: 700,
-            border: '2px solid var(--brand-on-bg)',
-            background: 'var(--brand-on-bg)',
-            color: 'var(--text)',
+            border: 'none',
+            background: 'var(--brand)',
+            color: 'var(--brand-dark)',
             cursor: startingNextRound ? 'not-allowed' : 'pointer',
             opacity: startingNextRound ? 0.7 : 1,
             marginLeft: 'auto',
