@@ -6293,6 +6293,48 @@ BEGIN
   RETURN NULL;
 END;
 $function$;
+CREATE OR REPLACE FUNCTION public.tournament_drafts_publicacion_solo_servidor()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
+DECLARE
+  v_permitido boolean;
+BEGIN
+  IF current_user NOT IN ('anon', 'authenticated') THEN
+    RETURN NEW;
+  END IF;
+
+  IF TG_OP = 'INSERT' THEN
+    v_permitido := NEW.status = 'draft' AND NEW.tournament_id IS NULL AND NEW.pending_tournament_id IS NULL;
+  ELSE
+    v_permitido := NEW.tournament_id IS NOT DISTINCT FROM OLD.tournament_id
+      AND NEW.pending_tournament_id IS NOT DISTINCT FROM OLD.pending_tournament_id
+      AND (NEW.status = OLD.status OR NEW.status = 'archived');
+  END IF;
+
+  IF v_permitido IS NOT TRUE THEN
+    RAISE EXCEPTION 'La publicación de un borrador la registra el servidor'
+      USING ERRCODE = '42501', DETAIL = 'publicacion_solo_servidor';
+  END IF;
+  RETURN NEW;
+END;
+$function$;
+CREATE OR REPLACE FUNCTION public.tournament_group_players_tarjeta_solo_servidor()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
+BEGIN
+  IF current_user IN ('anon', 'authenticated')
+     AND NEW.jugador_ronda_id IS NOT NULL
+     AND (TG_OP = 'INSERT' OR NEW.jugador_ronda_id IS DISTINCT FROM OLD.jugador_ronda_id) THEN
+    RAISE EXCEPTION 'La tarjeta de un inscrito la enlaza el inicio del torneo'
+      USING ERRCODE = '42501', DETAIL = 'tarjeta_solo_servidor';
+  END IF;
+  RETURN NEW;
+END;
+$function$;
 CREATE OR REPLACE FUNCTION public.tournament_groups_ronda_solo_por_servidor()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -7333,10 +7375,12 @@ CREATE TRIGGER update_taiger_sessions_updated_at BEFORE UPDATE ON public.taiger_
 CREATE TRIGGER torneos_dos_formatos_coherencia BEFORE INSERT OR UPDATE ON public.torneos_dos_formatos FOR EACH ROW EXECUTE FUNCTION public.torneos_dos_formatos_coherencia();
 CREATE TRIGGER torneos_dos_formatos_unir_miembros AFTER INSERT OR UPDATE OF torneo_primero, torneo_segundo ON public.torneos_dos_formatos FOR EACH ROW EXECUTE FUNCTION public.torneos_dos_formatos_unir_miembros();
 CREATE TRIGGER tournament_bracket_matches_guard BEFORE INSERT OR UPDATE ON public.tournament_bracket_matches FOR EACH ROW EXECUTE FUNCTION public.tournament_bracket_matches_guard();
+CREATE TRIGGER tournament_drafts_publicacion_solo_servidor BEFORE INSERT OR UPDATE OF status, tournament_id, pending_tournament_id ON public.tournament_drafts FOR EACH ROW EXECUTE FUNCTION public.tournament_drafts_publicacion_solo_servidor();
 CREATE TRIGGER trg_tournament_drafts_dueno_colaborador AFTER INSERT ON public.tournament_drafts FOR EACH ROW EXECUTE FUNCTION public.tournament_drafts_asegurar_dueno_colaborador();
 CREATE TRIGGER trg_tournament_drafts_owner_change BEFORE UPDATE OF owner_id ON public.tournament_drafts FOR EACH ROW EXECUTE FUNCTION public.guard_tournament_drafts_owner_change();
 CREATE TRIGGER trg_tournament_drafts_updated_at BEFORE UPDATE ON public.tournament_drafts FOR EACH ROW EXECUTE FUNCTION public.touch_tournament_drafts_updated_at();
 CREATE TRIGGER grupos_fijos_jugadores_de_grupo BEFORE INSERT OR DELETE OR UPDATE ON public.tournament_group_players FOR EACH ROW EXECUTE FUNCTION public.grupos_fijos_guard_jugadores_de_grupo();
+CREATE TRIGGER tournament_group_players_tarjeta_solo_servidor BEFORE INSERT OR UPDATE OF jugador_ronda_id ON public.tournament_group_players FOR EACH ROW EXECUTE FUNCTION public.tournament_group_players_tarjeta_solo_servidor();
 CREATE TRIGGER copa_valores_guard BEFORE INSERT OR UPDATE OF valor_en_copa, es_capitanes, tournament_id ON public.tournament_groups FOR EACH ROW EXECUTE FUNCTION public.copa_valores_guard();
 CREATE TRIGGER grupos_fijos_grupo BEFORE DELETE OR UPDATE ON public.tournament_groups FOR EACH ROW EXECUTE FUNCTION public.grupos_fijos_guard_grupo();
 CREATE TRIGGER tournament_groups_ronda_solo_por_servidor BEFORE INSERT OR UPDATE OF ronda_libre_id ON public.tournament_groups FOR EACH ROW EXECUTE FUNCTION public.tournament_groups_ronda_solo_por_servidor();
@@ -7852,6 +7896,8 @@ revoke all on function public.touch_tournament_drafts_updated_at() from public, 
 revoke all on function public.tournament_access_of(uuid,uuid) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.tournament_bracket_matches_guard() from public, anon, authenticated, service_role, postgres;
 revoke all on function public.tournament_drafts_asegurar_dueno_colaborador() from public, anon, authenticated, service_role, postgres;
+revoke all on function public.tournament_drafts_publicacion_solo_servidor() from public, anon, authenticated, service_role, postgres;
+revoke all on function public.tournament_group_players_tarjeta_solo_servidor() from public, anon, authenticated, service_role, postgres;
 revoke all on function public.tournament_groups_ronda_solo_por_servidor() from public, anon, authenticated, service_role, postgres;
 revoke all on function public.tournament_ids_with_permission(public.tournament_permission) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.tournament_member_cap() from public, anon, authenticated, service_role, postgres;
@@ -8400,6 +8446,8 @@ grant EXECUTE on function public.tournament_bracket_matches_guard() to postgres;
 grant EXECUTE on function public.tournament_bracket_matches_guard() to service_role;
 grant EXECUTE on function public.tournament_drafts_asegurar_dueno_colaborador() to postgres;
 grant EXECUTE on function public.tournament_drafts_asegurar_dueno_colaborador() to service_role;
+grant EXECUTE on function public.tournament_drafts_publicacion_solo_servidor() to postgres;
+grant EXECUTE on function public.tournament_group_players_tarjeta_solo_servidor() to postgres;
 grant EXECUTE on function public.tournament_groups_ronda_solo_por_servidor() to postgres;
 grant EXECUTE on function public.tournament_ids_with_permission(public.tournament_permission) to anon;
 grant EXECUTE on function public.tournament_ids_with_permission(public.tournament_permission) to authenticated;
