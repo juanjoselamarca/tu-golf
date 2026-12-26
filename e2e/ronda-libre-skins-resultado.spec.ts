@@ -1,9 +1,9 @@
-import { test, expect, type APIRequestContext } from '@playwright/test'
+import { test, expect, type APIRequestContext, type APIResponse } from '@playwright/test'
 import { erroresDePagina } from './helpers/torneo-por-grupos'
 import { adminClient, cleanupRondaFixture, DEFAULT_COURSE_ID, DEFAULT_COURSE_NAME, getTestUserId, sinError } from './helpers/ronda-fixture'
 
 /**
- * Skins de ronda libre (gross, con pozo) — /ronda-libre/[codigo]
+ * Skins de ronda libre (gross y neto, con pozo) — /ronda-libre/[codigo]
  *
  * Ningún E2E cubría el Skins: es el único formato de ronda libre que reparte PLATA, y un arrastre mal contado le
  * cambia a quién le paga cada uno. Este spec crea la ronda por la API REAL (la misma del wizard, con la sesión del
@@ -12,6 +12,7 @@ import { adminClient, cleanupRondaFixture, DEFAULT_COURSE_ID, DEFAULT_COURSE_NAM
  *  - Cerrada: titular, encabezado, skins y detalle de cada jugador, y la liquidación del pozo peso a peso.
  *  - «Hoyo a hoyo»: el arrastre (empate → el siguiente vale más) y el reparto del último hoyo.
  *  - En curso: lo que vale el hoyo que viene después de dos empates seguidos.
+ *  - Neto (abajo, `GOLPES_NETO`): golpes de hándicap, validación y último empate que se pierde.
  *
  * Los esperados se calculan ACÁ a mano (no con el motor: un test que llama al código que prueba no discrimina).
  * La ronda está armada para que cada atajo equivocado cambie el resultado:
@@ -48,6 +49,35 @@ const GOLPES: Record<string, Golpe[]> = {
 }
 const NOMBRES = Object.keys(GOLPES)
 
+/**
+ * Neto al 80 % con validación (con arrastre, el ganador necesita par neto o mejor en el hoyo siguiente) y último empate
+ * que se pierde. Tee blanco, 9 hoyos: CH = índice/2 × 128/113 + (36,2 − 36).
+ *   Ana 6,0 → 3,60 · Beto 17,0 → 9,83 · Caro 24,0 → 13,79. Al 80 %: 3, 8 y 11. A la diferencia del más bajo: 0, 5 y 8.
+ * SI de los hoyos 1-9 [13, 7, 15, 1, 11, 17, 3, 9, 5], en orden de dificultad: 4, 7, 9, 2, 8, 5, 1, 3, 6.
+ * Beto recibe en 4, 7, 9, 2 y 8; Caro en todos menos el 6.
+ *
+ * Neto:  1  2  3  4  5  6  7  8  9
+ * Ana:   4  4  3  6  4  3  4  5  5
+ * Beto:  5  4  4  5  4  4  4  4  5
+ * Caro:  4  5  2  6  5  4  3  5  6
+ *
+ * 1 empate Ana/Caro · 2 empate Ana/Beto (valía 2) · 3 Caro (valía 3), pero hace 6 netos en el 4 (par 5) y no valida ·
+ * 4 Beto (vale 4), valida con 4 en el 5 · 5 empate Ana/Beto · 6 Ana (vale 2), valida con 4 en el 7 · 7 Caro (vale 1,
+ * sin arrastre no valida) · 8 Beto (vale 1) · 9 empate Ana/Beto: se pierde.
+ * Skins: Beto 5 · Ana 2 · Caro 1 = 8. Pozo $30.000 → skin a $3.750.
+ *
+ * Qué cambia cada error: en gross Ana gana el 1; sin el 80 % (golpes 0, 6 y 10) Beto gana el 5; con el hándicap
+ * entero en vez de la diferencia, Beto gana el 5; sin validar, Caro cobra los 3 del hoyo 3.
+ */
+const INDICES = { 'Ana Pérez': 6, 'Beto Rojas': 17, 'Caro Soto': 24 }
+const SI_1_A_9 = [13, 7, 15, 1, 11, 17, 3, 9, 5]
+const GOLPES_NETO: Record<string, Golpe[]> = {
+  'Ana Pérez': [4, 4, 3, 6, 4, 3, 4, 5, 5],
+  'Beto Rojas': [5, 5, 4, 6, 4, 4, 5, 5, 6],
+  'Caro Soto': [5, 6, 3, 7, 6, 4, 4, 6, 7],
+}
+const REGLAS_NETO = { modo: 'neto', hcpPct: 80, validacion: true, empateUltimoHoyo: 'se_pierde', indices: INDICES } as const
+
 const POZO_POR_JUGADOR = 10_000
 /**
  * Pozo $30.000 / 9 skins. Resto mayor: Ana 2/9 → 6.666,67 · Beto 4/9 → 13.333,33 · Caro 3/9 → 10.000.
@@ -73,8 +103,19 @@ async function asegurarPermisoDeSkins(): Promise<void> {
   probadorAgregado = userId
 }
 
-async function crearSkins(request: APIRequestContext): Promise<{ id: string; codigo: string }> {
-  const res = await request.post('/api/ronda-libre/create', {
+/** Lo que cambia entre los skins de este spec; sin opciones, gross con reparto del último hoyo. */
+interface OpcionesDelSkins {
+  modo?: 'gross' | 'neto'
+  hcpPct?: number
+  empateUltimoHoyo?: 'repartir' | 'se_pierde'
+  validacion?: boolean
+  /** Índice de cada jugador; ausente = sin hándicap. */
+  indices?: Record<string, number>
+}
+
+function pedirSkins(request: APIRequestContext, o: OpcionesDelSkins = {}): Promise<APIResponse> {
+  const modo = o.modo ?? 'gross'
+  return request.post('/api/ronda-libre/create', {
     data: {
       course_id: DEFAULT_COURSE_ID,
       course_name: DEFAULT_COURSE_NAME,
@@ -83,20 +124,24 @@ async function crearSkins(request: APIRequestContext): Promise<{ id: string; cod
       fecha: new Date().toISOString().slice(0, 10),
       hoyo_inicio: 1,
       formato_juego: 'skins',
-      modo_juego: 'gross',
+      modo_juego: modo,
       admin_mode: true,
-      jugadores: NOMBRES.map((nombre, i) => ({ nombre, handicap: null, user_id: null, tees: 'blanco', is_guest: i > 0 })),
+      jugadores: NOMBRES.map((nombre, i) => ({ nombre, handicap: o.indices?.[nombre] ?? null, user_id: null, tees: 'blanco', is_guest: i > 0 })),
       reglas_juego: {
         version: 1,
-        modo: 'gross',
-        hcpPct: 100,
-        empateUltimoHoyo: 'repartir',
-        validacion: false,
+        modo,
+        hcpPct: o.hcpPct ?? 100,
+        empateUltimoHoyo: o.empateUltimoHoyo ?? 'repartir',
+        validacion: o.validacion ?? false,
         pozoPorJugador: POZO_POR_JUGADOR,
         puntitos: [],
       },
     },
   })
+}
+
+async function crearSkins(request: APIRequestContext, o: OpcionesDelSkins = {}): Promise<{ id: string; codigo: string }> {
+  const res = await pedirSkins(request, o)
   const body = await res.json()
   expect(res.status(), `create skins: ${JSON.stringify(body)}`).toBe(200)
   rondasCreadas.push(body.ronda_id)
@@ -107,9 +152,9 @@ async function crearSkins(request: APIRequestContext): Promise<{ id: string; cod
  * Golpes de los hoyos 1..hasta de cada jugador (`hastaPor` pisa el tope de alguno); la X va en `fuera_del_hoyo`,
  * nunca dentro de `scores`.
  */
-async function anotar(rondaId: string, hasta: number, hastaPor: Record<string, number> = {}): Promise<void> {
+async function anotar(rondaId: string, hasta: number, hastaPor: Record<string, number> = {}, tarjetas = GOLPES): Promise<void> {
   for (const nombre of NOMBRES) {
-    const golpes = GOLPES[nombre].slice(0, hastaPor[nombre] ?? hasta)
+    const golpes = tarjetas[nombre].slice(0, hastaPor[nombre] ?? hasta)
     const scores: Record<string, number> = {}
     const fuera: Record<string, true> = {}
     golpes.forEach((g, i) => {
@@ -141,13 +186,14 @@ async function cerrar(rondaId: string): Promise<void> {
   await sinError('cerrar la ronda', adminClient().from('rondas_libres').update({ estado: 'finalizada' }).eq('id', rondaId).select('id'))
 }
 
-test.describe('Ronda libre: Skins gross con pozo', () => {
+test.describe('Ronda libre: Skins con pozo', () => {
   test.beforeAll(async () => {
     // La ronda está diseñada sobre estos pares: si la base cambia, el diseño de los hoyos deja de valer.
     const hoyos = await sinError(
       'pares de Los Leones',
-      adminClient().from('course_holes').select('numero, par').eq('course_id', DEFAULT_COURSE_ID).lte('numero', 9).order('numero'),
+      adminClient().from('course_holes').select('numero, par, stroke_index').eq('course_id', DEFAULT_COURSE_ID).lte('numero', 9).order('numero'),
     )
+    expect((hoyos ?? []).map(h => h.stroke_index), 'SI de los hoyos 1-9 de Los Leones').toEqual(SI_1_A_9)
     expect((hoyos ?? []).map(h => h.par), 'par de los hoyos 1-9 de Los Leones').toEqual(PAR_1_A_9)
     // Corridas cortadas antes de su afterAll dejan sus skins (solo este spec crea skins con el usuario e2e).
     await barrerSkinsHuerfanos(await getTestUserId())
@@ -251,5 +297,79 @@ test.describe('Ronda libre: Skins gross con pozo', () => {
     await expect(page.getByRole('heading', { name: 'Liquidación' })).toHaveCount(0)
 
     expect(errores, `errores de cliente: ${errores.join(' | ')}`).toEqual([])
+  })
+
+  test('neto cerrada: golpes por hándicap, el que no valida no cobra y el último empate se pierde', async ({ page, request }) => {
+    const errores = erroresDePagina(page)
+    const ronda = await crearSkins(request, REGLAS_NETO)
+    await anotar(ronda.id, 9, {}, GOLPES_NETO)
+    await cerrar(ronda.id)
+
+    await page.goto(`/ronda-libre/${ronda.codigo}`)
+    const resultado = page.getByRole('region', { name: 'Resultado final' })
+    await expect(resultado).toBeVisible({ timeout: 20_000 })
+    await expect(resultado.getByText('Skins · Neto · Pozo $30.000', { exact: true })).toBeVisible()
+    await expect(resultado.getByRole('heading', { level: 2 })).toHaveText('Ganó Beto')
+    await expect(resultado.getByText('Con 5 skins.', { exact: true })).toBeVisible()
+
+    const filas = resultado.getByRole('list', { name: 'Skins', exact: true }).getByRole('listitem')
+    await expect(filas).toHaveCount(3)
+    expect((await filas.allInnerTexts()).map(t => t.replace(/\s+/g, ' ').trim())).toEqual([
+      '1 Beto Hoyos 4 y 8 5 skins',
+      '2 Ana Hoyo 6 2 skins',
+      '3 Caro Hoyo 7 1 skin',
+    ])
+
+    await expect(resultado.getByText('Pozo $30.000 · 3 × $10.000 · skin a $3.750', { exact: true })).toBeVisible()
+    const liquidacion = resultado.getByRole('region', { name: 'Liquidación' }).getByRole('listitem')
+    await expect(liquidacion).toHaveCount(3)
+    expect((await liquidacion.allInnerTexts()).map(t => t.replace(/\s+/g, ' ').trim())).toEqual([
+      'Beto Cobra $18.750 Gana $8.750',
+      'Ana Cobra $7.500 Pierde $2.500',
+      'Caro Cobra $3.750 Pierde $6.250',
+    ])
+
+    await resultado.getByRole('button', { name: 'Hoyo a hoyo' }).click()
+    await expect(page.getByRole('button', { name: 'Volver al resultado' })).toBeVisible()
+    const hoyo = (n: number) => page.getByRole('listitem', { name: new RegExp(`^Hoyo ${n}:`) })
+    await expect(hoyo(1)).toHaveAccessibleName('Hoyo 1: empate, pasa al siguiente')
+    await expect(hoyo(2)).toHaveAccessibleName('Hoyo 2: empate, pasa al siguiente, valía 2 skins')
+    await expect(hoyo(3)).toHaveAccessibleName('Hoyo 3: el ganador no validó, pasa al siguiente, valía 3 skins')
+    await expect(hoyo(4)).toHaveAccessibleName(/^Hoyo 4: lo ganó Beto( Rojas)?, valía 4 skins$/)
+    await expect(hoyo(5)).toHaveAccessibleName('Hoyo 5: empate, pasa al siguiente')
+    await expect(hoyo(6)).toHaveAccessibleName(/^Hoyo 6: lo ganó Ana( Pérez)?, valía 2 skins$/)
+    await expect(hoyo(7)).toHaveAccessibleName(/^Hoyo 7: lo ganó Caro( Soto)?$/)
+    await expect(hoyo(8)).toHaveAccessibleName(/^Hoyo 8: lo ganó Beto( Rojas)?$/)
+    await expect(hoyo(9)).toHaveAccessibleName('Hoyo 9: nadie lo cobra')
+
+    expect(errores, `errores de cliente: ${errores.join(' | ')}`).toEqual([])
+  })
+
+  test('neto en curso: el hoyo con arrastre queda por validar y el mejor neto descuenta los golpes', async ({ page, request }) => {
+    const errores = erroresDePagina(page)
+    const ronda = await crearSkins(request, REGLAS_NETO)
+    // Tres hoyos completos; en el 4 solo anotó Beto: 6 golpes, 5 netos.
+    await anotar(ronda.id, 3, { 'Beto Rojas': 4 }, GOLPES_NETO)
+
+    await page.goto(`/ronda-libre/${ronda.codigo}`)
+    const hoyo = (n: number) => page.getByRole('listitem', { name: new RegExp(`^Hoyo ${n}:`) })
+    await expect(hoyo(3)).toHaveAccessibleName(/^Hoyo 3: Caro( Soto)? lo gana si valida en el siguiente, valía 3 skins$/, { timeout: 20_000 })
+    await expect(hoyo(4)).toHaveAccessibleName(/Mejor neto hasta ahora: 5, lo lleva Beto( Rojas)?$/)
+    await expect(page.getByRole('region', { name: 'Resultado final' })).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: 'Liquidación' })).toHaveCount(0)
+
+    expect(errores, `errores de cliente: ${errores.join(' | ')}`).toEqual([])
+  })
+
+  test('neto con un jugador sin índice: la API lo rechaza, dice quién es y no deja una ronda a medias', async ({ request }) => {
+    const deSkins = async () => (await sinError(
+      'skins del usuario e2e',
+      adminClient().from('rondas_libres').select('id').eq('creador_id', await getTestUserId()).eq('formato_juego', 'skins'),
+    ) ?? []).map(r => r.id).sort()
+    const antes = await deSkins()
+    const res = await pedirSkins(request, { ...REGLAS_NETO, indices: { 'Ana Pérez': 6, 'Beto Rojas': 17 } })
+    expect(res.status()).toBe(400)
+    expect((await res.json()).error).toMatch(/índice.*: Caro Soto\. Modo neto requiere handicap/)
+    expect(await deSkins()).toEqual(antes)
   })
 })
