@@ -78,20 +78,22 @@ export default function EnVivoPage() {
   const busquedaRef = useRef('')
   useEffect(() => { busquedaRef.current = busqueda }, [busqueda])
 
-  // Una respuesta atrasada no pisa a la búsqueda actual ni a una más nueva ya mostrada. Las demás se muestran aunque ya
-  // haya salido otro pedido: con respuestas de más de 30 s (el polling), exigir la última dejaba el feed sin cargar nunca.
+  // Una respuesta atrasada no pisa a la búsqueda actual ni a una más nueva ya mostrada. Las demás cuentan aunque ya haya
+  // salido otro pedido, también si fallan: con esperas de más de 30 s (el polling), exigir la última dejaba la pantalla
+  // cargando para siempre.
   const pedidoRef = useRef(0)
   const mostradoRef = useRef(0)
 
   const cargarFeed = useCallback(async () => {
     const pedido = ++pedidoRef.current
+    const cancha = canchaBuscada(busquedaRef.current)
+    const vencido = () => pedido < mostradoRef.current || cancha !== canchaBuscada(busquedaRef.current)
     try {
-      const cancha = canchaBuscada(busquedaRef.current)
       const params = cancha ? `?cancha=${encodeURIComponent(cancha)}` : ''
       const res = await fetch(`/api/en-vivo${params}`)
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       const json = await res.json()
-      if (pedido < mostradoRef.current || cancha !== canchaBuscada(busquedaRef.current)) return
+      if (vencido()) return
       mostradoRef.current = pedido
       const loaded = json.rondas ?? []
       setRondas(loaded)
@@ -109,7 +111,7 @@ export default function EnVivoPage() {
         cleanupFollowedRounds([...loaded.map((r: RondaEnVivo) => r.codigo), ...((json.omitidas as string[] | undefined) ?? [])])
       }
     } catch {
-      if (pedido !== pedidoRef.current) return
+      if (vencido()) return
       setFetchError(true)
       setLoading(false)
     }

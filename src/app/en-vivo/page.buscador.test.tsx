@@ -115,6 +115,24 @@ describe('/en-vivo — buscador y refresco', () => {
     expect(enPantalla()).toEqual(['COD1', 'COD2', 'COD3'])
   })
 
+  const fallaA35s = () => new Promise((_, rechazar) => setTimeout(() => rechazar(new Error('sin señal')), 35_000))
+
+  it('primera carga que tarda más que el refresco en fallar: ofrece Reintentar, no carga para siempre', async () => {
+    pedir.mockImplementation(fallaA35s)
+    render(<EnVivoPage />)
+    await avanzar(36_000)
+    expect(screen.getByText('Reintentar')).toBeTruthy()
+  })
+
+  it('refrescos que tardan más de 30 s en fallar: avisa y conserva las rondas', async () => {
+    render(<EnVivoPage />)
+    await avanzar(0)
+    pedir.mockImplementation(fallaA35s)
+    await avanzar(66_000)
+    expect(screen.getByRole('status').textContent).toContain('Sin conexión')
+    expect(enPantalla()).toEqual(['COD1', 'COD2', 'COD3'])
+  })
+
   it('sin rondas y sin búsqueda sigue diciendo «Nadie jugando ahora», sin buscador', async () => {
     pedir.mockResolvedValue(respuesta([]))
     render(<EnVivoPage />)
