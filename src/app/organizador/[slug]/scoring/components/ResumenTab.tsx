@@ -99,11 +99,11 @@ export function ResumenTab({ board, roster, hcpEditor, hcpCalcMode, porGrupos = 
         </div>
       )}
       {/* Stats cards — números del MISMO motor que el board público */}
-      {/* Un solo bloque: tres filas en el teléfono, tres columnas desde 860 px (el flex-basis pasa de golpe de una a tres). */}
+      {/* Un solo bloque: tres filas en el teléfono, tres columnas desde 940 px (el flex-basis pasa de golpe de una a tres). */}
       {statCards.length > 0 && (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '1px', background: 'var(--surface-border)', backgroundClip: 'padding-box', border: '1px solid var(--surface-border)', borderRadius: '12px', overflow: 'hidden' }}>
           {statCards.map((c) => (
-            <div key={c.label} style={{ flex: '1 1 calc((860px - 100%) * 999)', background: 'var(--card-bg)', padding: '12px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
+            <div key={c.label} style={{ flex: '1 1 calc((940px - 100%) * 999)', background: 'var(--card-bg)', padding: '12px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
               <div style={{ minWidth: 0 }}>
                 <div style={{ fontSize: FONT_SIZE.small, fontWeight: 500, color: 'var(--text)' }}>{c.label}</div>
                 {c.sub && <div style={{ fontSize: FONT_SIZE.caption, color: 'var(--text-2)', marginTop: '2px' }}>{c.sub}</div>}
