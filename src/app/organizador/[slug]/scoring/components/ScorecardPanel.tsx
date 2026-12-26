@@ -22,9 +22,10 @@ import type { useCrearTarjeta } from '../hooks/useCrearTarjeta'
 /**
  * Grilla de hoyos: las columnas que quepan con casillas de 44 px o más, nunca más de 9 (en ancho, una fila por
  * vuelta). A 390 px son 6 por fila: antes eran siempre 9 y los hoyos 7-9 y 16-18 quedaban fuera de la pantalla.
+ * El píxel de más evita que un redondeo del navegador deje 8 columnas en vez de 9.
  */
 const SEPARACION_GRILLA = 6
-const COLUMNAS_GRILLA = `repeat(auto-fill, minmax(max(44px, (100% - ${8 * SEPARACION_GRILLA}px) / 9), 1fr))`
+const COLUMNAS_GRILLA = `repeat(auto-fill, minmax(max(44px, (100% - ${8 * SEPARACION_GRILLA + 1}px) / 9), 1fr))`
 
 const rotuloTotal = { fontSize: FONT_SIZE.caption, color: 'var(--text-2)', marginBottom: '2px' } as const
 /** Los totales van en --text (DESIGN.md §13): el color de resultado vive solo en la casilla del hoyo. */
@@ -143,6 +144,7 @@ export function ScorecardPanel({ tournament, courseHoles, holeCount, entry, solo
           return (
             <div
               key={holeNum}
+              className="casilla-hoyo"
               style={{
                 background: marca?.bg ?? resultado?.background ?? 'var(--surface-soft)',
                 color: resultado?.color,
@@ -152,7 +154,6 @@ export function ScorecardPanel({ tournament, courseHoles, holeCount, entry, solo
                 textAlign: 'center',
                 minWidth: '44px',
                 minHeight: '44px',
-                animation: estadoHoyo === 'rechazado' ? 'pulse 1s ease-in-out 3' : 'none',
               }}
             >
               <div style={{ fontSize: FONT_SIZE.caption, fontWeight: 600, lineHeight: 1.3, color: 'var(--text)' }}>H{holeNum}</div>

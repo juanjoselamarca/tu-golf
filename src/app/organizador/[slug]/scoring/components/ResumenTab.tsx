@@ -99,11 +99,11 @@ export function ResumenTab({ board, roster, hcpEditor, hcpCalcMode, porGrupos = 
         </div>
       )}
       {/* Stats cards — números del MISMO motor que el board público */}
-      {/* Un solo bloque: tres filas en el teléfono, tres columnas desde 640 px (el flex-basis pasa de golpe de una a tres). */}
+      {/* Un solo bloque: tres filas en el teléfono, tres columnas desde 860 px (el flex-basis pasa de golpe de una a tres). */}
       {statCards.length > 0 && (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '1px', background: 'var(--surface-border)', backgroundClip: 'padding-box', border: '1px solid var(--surface-border)', borderRadius: '12px', overflow: 'hidden' }}>
           {statCards.map((c) => (
-            <div key={c.label} style={{ flex: '1 1 calc((640px - 100%) * 999)', background: 'var(--card-bg)', padding: '12px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
+            <div key={c.label} style={{ flex: '1 1 calc((860px - 100%) * 999)', background: 'var(--card-bg)', padding: '12px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
               <div style={{ minWidth: 0 }}>
                 <div style={{ fontSize: FONT_SIZE.small, fontWeight: 500, color: 'var(--text)' }}>{c.label}</div>
                 {c.sub && <div style={{ fontSize: FONT_SIZE.caption, color: 'var(--text-2)', marginTop: '2px' }}>{c.sub}</div>}
@@ -125,7 +125,7 @@ export function ResumenTab({ board, roster, hcpEditor, hcpCalcMode, porGrupos = 
             <thead>
               <tr style={{ borderBottom: '1px solid var(--surface-border)' }}>
                 {(porGrupos ? ['Jugador', presentacionHcp.rotulo] : ['Jugador', presentacionHcp.rotulo, 'Gross', 'Neto', 'Pts']).map((h) => (
-                  <th key={h} style={{ color: 'var(--text-2)', fontWeight: 600, fontSize: FONT_SIZE.caption, padding: h === 'Jugador' ? '10px 4px 10px 16px' : '10px 6px', textAlign: h === 'Jugador' ? 'left' : 'center' }}>{h}</th>
+                  <th key={h} style={{ color: 'var(--text-2)', fontWeight: 600, fontSize: FONT_SIZE.caption, padding: h === 'Jugador' ? '10px 4px 10px 16px' : h === 'Pts' ? '10px 12px 10px 4px' : '10px 4px', textAlign: h === 'Jugador' ? 'left' : 'center' }}>{h}</th>
                 ))}
               </tr>
             </thead>
@@ -136,7 +136,7 @@ export function ResumenTab({ board, roster, hcpEditor, hcpCalcMode, porGrupos = 
                 const estado = estadoDe(row)
                 return (
                   <tr key={row.id ?? row.name} style={{ borderBottom: '1px solid var(--surface-soft)' }}>
-                    <td style={{ padding: '10px 4px 10px 16px', color: 'var(--text)', fontWeight: 500 }}>
+                    <td style={{ padding: '10px 4px 10px 16px', color: 'var(--text)', fontWeight: 500, overflowWrap: 'anywhere' }}>
                       {row.name}
                       {/* El estado va bajo el nombre: como sexta columna quedaba cortado a 390 px. */}
                       {!porGrupos && (
@@ -145,7 +145,7 @@ export function ResumenTab({ board, roster, hcpEditor, hcpCalcMode, porGrupos = 
                         </div>
                       )}
                     </td>
-                    <td style={{ padding: '10px 6px', textAlign: 'center' }}>
+                    <td style={{ padding: '10px 4px', textAlign: 'center' }}>
                       {row.id ? (
                         <CeldaHandicapInscrito
                           playerId={row.id}
@@ -158,13 +158,13 @@ export function ResumenTab({ board, roster, hcpEditor, hcpCalcMode, porGrupos = 
                       ) : row.hcpDisplay != null ? presentacionHcp.formatear(row.hcpDisplay) : '--'}
                     </td>
                     {!porGrupos && (<>
-                    <td style={{ padding: '10px 6px', textAlign: 'center', color: 'var(--text)', fontWeight: 600 }}>
+                    <td style={{ padding: '10px 4px', textAlign: 'center', color: 'var(--text)', fontWeight: 600 }}>
                       {played ? row.grossTotal ?? '--' : '--'}
                     </td>
-                    <td style={{ padding: '10px 6px', textAlign: 'center', color: 'var(--text)' }}>
+                    <td style={{ padding: '10px 4px', textAlign: 'center', color: 'var(--text)' }}>
                       {played ? row.netTotal ?? '--' : '--'}
                     </td>
-                    <td style={{ padding: '10px 6px', textAlign: 'center', color: 'var(--text)' }}>
+                    <td style={{ padding: '10px 12px 10px 4px', textAlign: 'center', color: 'var(--text)' }}>
                       {played && row.stablefordTotal ? row.stablefordTotal : '--'}
                     </td>
                     </>)}
