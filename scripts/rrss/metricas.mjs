@@ -86,8 +86,9 @@ export function lecturaComparable(pieza) {
 }
 
 /**
- * Cada pieza contra la mediana de las piezas ANTERIORES (con menos de 3, contra la primera), la regla
- * de `docs/rrss/estrategia-viva.md` («El método»). El veredicto orienta la próxima idea; no cambia la
+ * Cada pieza contra la mediana de las piezas ANTERIORES con muestra (con menos de 3, contra la primera con
+ * muestra), la regla de `docs/rrss/estrategia-viva.md` («El método»). `baseFueraDeHito`: alguna pieza de esa
+ * base no tiene lectura de 7 días, así que la comparación es orientativa. El veredicto orienta la próxima idea; no cambia la
  * estrategia: para eso sigue rigiendo el umbral de ese archivo.
  */
 export function revisar(piezas) {
@@ -103,11 +104,12 @@ export function revisar(piezas) {
       const anteriores = conMuestra.filter((x) => x.p.publicada < p.publicada)
       const contra = anteriores.length >= 3 ? anteriores : anteriores.slice(0, 1)
       const med = mediana(contra.map((x) => fuerza(x.lectura)))
+      const baseFueraDeHito = contra.some((x) => x.fueraDeHito)
       let veredicto = 'normal'
       if (med === null) veredicto = 'sin-comparacion'
       else if (f > 0 && f >= med * FACTOR_REPETIR) veredicto = 'repetir'
       else if (f < med * FACTOR_ENFRIAR) veredicto = 'enfriar'
-      return { ...base, fuerza: f, veredicto }
+      return { ...base, fuerza: f, veredicto, baseFueraDeHito }
     })
     .sort((a, b) => (b.fuerza ?? -1) - (a.fuerza ?? -1))
 }
@@ -191,8 +193,12 @@ function imprimirRevision(piezas) {
   console.log(`Revisión semanal · ${piezas.length} piezas (compartidos + guardados por espectador · solo compartidos)`)
   for (const r of revisar(piezas)) {
     const tasas = r.fuerza === null ? '  —  ' : `${pct(r.fuerza)} · ${pct(r.lectura.compartidos / r.lectura.espectadores)}`
-    const tarde = r.fueraDeHito ? ' (sin lectura de 7 días: no es del todo comparable)' : ''
-    console.log(`   ${tasas} · ${r.lectura.visualizaciones} vis. · ${r.tema} → ${TEXTO[r.veredicto]}${tarde}`)
+    const tarde = [
+      r.fueraDeHito && 'sin lectura de 7 días: no es del todo comparable',
+      r.baseFueraDeHito && 'la base tiene piezas sin lectura de 7 días',
+    ].filter(Boolean)
+    const nota = tarde.length ? ` (${tarde.join('; ')})` : ''
+    console.log(`   ${tasas} · ${r.lectura.visualizaciones} vis. · ${r.tema} → ${TEXTO[r.veredicto]}${nota}`)
   }
   const pendientes = lecturasPendientes(piezas)
   for (const f of pendientes.filter((x) => !x.vieja))

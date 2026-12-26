@@ -12,7 +12,7 @@
     "Demostración 4: Blur (desenfoque del entorno para resaltar datos clave)",
     "Cierre y Call to Action: 'No tienes que diseñar, tienes que saber nombrar lo que quieres' + llamado a comentar/escribir por DM"
   ],
-  "adaptacion_golfers": "Explicar 4 detalles de animación UI que hacen que Golfers+ se sienta como una app de golf de estándar mundial: 1) Actualización en vivo del Leaderboard en tiempo real, 2) Shared Element al tocar una tarjeta de jugador y desplegar su Scorecard completo, 3) Magnification al seleccionar golpes o palos, 4) Blur en el fondo al registrar un Birdie o Eagle para enfocar la celebración. Se puede producir animando pantallas reales o prototipos de Figma de Golfers+ sin necesidad de filmar en cancha.",
+  "adaptacion_golfers": "La estructura sirve, no los efectos: nombrar 3 o 4 detalles que hacen que Golfers+ se sienta de estándar mundial, cada uno con una grabación de pantalla REAL de la app (por ejemplo, el leaderboard que se actualiza solo mientras se juega y la tarjeta de un jugador que se abre con su scorecard hoyo a hoyo). Antes de guionar, confirmar en la app que cada detalle existe tal como se muestra. Se produce grabando la app, sin filmar en cancha.",
   "no_copiar": "Animaciones que Golfers+ no tiene: solo se muestran pantallas reales de la app, nunca un efecto inventado para el reel (magnification y blur de celebración no existen hoy). El personaje mascota de Danstelt, el estilo de fondo estrellado genérico de tech y la oferta directa de servicios de desarrollo web ('comenta WEB').",
   "es_de_golf": false,
   "resumen": "Un video educativo de motion design que enseña 4 principios de animación de interfaces para enganchar al espectador y posicionar el producto como algo de nivel premium.",

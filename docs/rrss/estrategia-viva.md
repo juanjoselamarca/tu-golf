@@ -303,7 +303,8 @@ para que cada pieza aprenda de la anterior sin sobre-reaccionar.
    | Seguir | seguidores nuevos / espectadores | 1,26 % | Audiencia futura |
    | Conversar | comentarios / espectadores | 0,04 % | Señal y comunidad |
 
-4. Se compara contra la **mediana de las piezas anteriores** (con menos de 3, contra la pieza 1).
+4. Se compara contra la **mediana de las piezas anteriores** (con menos de 3, contra la pieza 1), siempre con
+   la lectura de 7 días y solo con piezas que vieron al menos 300 personas. Lo calcula `node scripts/rrss/metricas.mjs`.
    Una pieza mejor o peor se anota; la estrategia cambia solo con el umbral.
 5. **Errores y fricción se corrigen al tiro, sin umbral:** un perfil que no convierte, un
    comentario sin respuesta, una portada que se corta.
