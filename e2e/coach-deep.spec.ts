@@ -330,41 +330,29 @@ test.describe('Coach Sesión — chat page (autenticado)', () => {
     // If redirected, that's also valid behavior
   })
 
-  test('sesión page tiene tema dark (navy)', async ({ page }) => {
-    const loaded = await safeGoto(page, '/coach/sesion/nueva')
-    test.fixme(!loaded, 'Vercel BotID bloqueó el headless browser')
+  // El coach dejó de ser siempre navy: sigue el tema que eligió el usuario (claro por defecto, `src/app/layout.tsx`).
+  for (const { tema, oscuro } of [{ tema: 'dark', oscuro: true }, { tema: 'light', oscuro: false }]) {
+    test(`sesión page sigue el tema elegido: ${tema}`, async ({ page }) => {
+      await page.addInitScript(t => localStorage.setItem('golfers-theme', t), tema)
+      const loaded = await safeGoto(page, '/coach/sesion/nueva')
+      test.fixme(!loaded, 'Vercel BotID bloqueó el headless browser')
+      await expect(page).toHaveURL(/\/coach\/sesion/)
+      await expect(page.locator('html')).toHaveAttribute('data-theme', tema)
 
-    await page.waitForTimeout(2_000)
-
-    if (page.url().includes('/sesion')) {
-      // Coach session uses data-theme="dark" or dark class
-      const html = await page.locator('html').innerHTML()
-      const hasDarkTheme =
-        html.includes('data-theme="dark"') ||
-        html.includes('class="dark') ||
-        html.includes('dark-navy')
-
-      // The session page should have dark styling
-      // Check background color of main content area
-      const bgColor = await page.evaluate(() => {
-        const main = document.querySelector('main') || document.body
-        return window.getComputedStyle(main).backgroundColor
+      // Lo que se ve de fondo en el centro de la pantalla: el primer ancestro que pinta.
+      const suma = () => page.evaluate(() => {
+        let el = document.elementFromPoint(innerWidth / 2, innerHeight / 2)
+        while (el) {
+          const [r, g, b, a = 1] = (getComputedStyle(el).backgroundColor.match(/[\d.]+/g) ?? []).map(Number)
+          if (a > 0.5) return r + g + b
+          el = el.parentElement
+        }
+        return -1
       })
-
-      // Dark backgrounds have low RGB values
-      const isDarkBg =
-        bgColor.includes('rgb(') &&
-        bgColor
-          .match(/\d+/g)
-          ?.slice(0, 3)
-          .every((v) => parseInt(v) < 80)
-
-      expect(
-        hasDarkTheme || isDarkBg,
-        `Session page should have dark theme. BG: ${bgColor}`,
-      ).toBe(true)
-    }
-  })
+      if (oscuro) await expect.poll(async () => { const s = await suma(); return s >= 0 && s < 240 }, { message: 'fondo oscuro' }).toBe(true)
+      else await expect.poll(suma, { message: 'fondo claro' }).toBeGreaterThan(600)
+    })
+  }
 })
 
 /* ═══════════════════════════════════════════════════════ */

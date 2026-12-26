@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { test, expect } from '@playwright/test'
 import { adminClient, DEFAULT_COURSE_ID, getTestUserId, sinError, sufijo } from './helpers/ronda-fixture'
+import { confirmarInicio } from './helpers/torneo-por-grupos'
 
 /**
  * Panel del organizador, LB Open Padre-Hijo (scramble neto de parejas, jue 10-dic-2026): el HCP de cada pareja.
@@ -119,7 +120,7 @@ test('el comité fija y suelta el HCP de una pareja, y el inicio lo respeta por 
   const boton = page.getByRole('button', { name: 'Revisar e iniciar' })
   await expect(boton).toBeEnabled({ timeout: 30_000 })
   await boton.click()
-  await page.getByRole('button', { name: 'Iniciar torneo', exact: true }).click()
+  await confirmarInicio(page, slug, page.getByRole('button', { name: 'Iniciar torneo', exact: true }))
   await expect.poll(async () => {
     const { data } = await adminClient().from('tournaments').select('status').eq('id', tournamentId).single()
     return data?.status

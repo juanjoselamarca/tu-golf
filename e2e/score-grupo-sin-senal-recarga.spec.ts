@@ -51,6 +51,11 @@ async function golpesEnLaBase(rondaId: string, nombre: string): Promise<Record<s
   return (data?.scores ?? {}) as Record<string, number>
 }
 
+/** Tarjeta de un jugador en el scorer de grupo. */
+function tarjetaDe(page: Page, nombre: string) {
+  return page.locator('[id^="tarjeta-del-hoyo-"]').filter({ has: page.getByTestId('nombre-de-la-fila').getByText(nombre, { exact: true }) })
+}
+
 test.describe('Score grupo — recarga sin señal', () => {
   const creadas: string[] = []
 
@@ -71,6 +76,8 @@ test.describe('Score grupo — recarga sin señal', () => {
       creadorUserId: userId, creadorName: 'E2E Admin', adminMode: true, holes: 9, invitados: [INVITADO],
     })
     creadas.push(r.id)
+    // Un toque a «+» en un hoyo vacío anota bogey: par + 1.
+    const bogey = (await parDelHoyo1(r.id)) + 1
     const ruta = `/ronda-libre/${r.codigo}/score-grupo`
 
     await page.goto(ruta)
@@ -81,24 +88,28 @@ test.describe('Score grupo — recarga sin señal', () => {
     await expect.poll(() => scriptsSinGuardar(page), { timeout: 30_000 }).toEqual([])
 
     // Sin señal: un golpe al primer jugador del hoyo 1 y la pestaña se recarga (el sistema la descartó).
+    // El número de la fila es lo que ve el anotador (sin anotar muestra el par, atenuado).
+    const admin = tarjetaDe(page, 'E2E Admin')
+    const fila = tarjetaDe(page, INVITADO)
+    await expect(admin.getByTestId('numero-de-la-fila')).toHaveText(`${bogey - 1}Par ${bogey - 1}, sin anotar`)
     await context.setOffline(true)
-    await page.locator('button:has-text("+")').first().click()
-    await expect(page.getByText('Bogey').first()).toBeVisible()
+    await admin.locator('button:has-text("+")').click()
+    await expect(admin.getByTestId('numero-de-la-fila')).toHaveText(String(bogey))
     await page.reload()
 
     // Abre sin señal con el golpe pendiente en pantalla y el aviso de que se envía solo.
     await expect(invitado).toBeVisible({ timeout: 30_000 })
-    await expect(page.getByText('Bogey').first()).toBeVisible()
-    await expect(page.getByRole('status').filter({ hasText: 'se envían solos' })).toBeVisible()
+    await expect(admin.getByTestId('numero-de-la-fila')).toHaveText(String(bogey))
+    await expect(fila.getByTestId('numero-de-la-fila'), 'el invitado sigue sin anotar').toHaveText(`${bogey - 1}Par ${bogey - 1}, sin anotar`)
+    await expect(page.getByRole('button', { name: /^Sin señal\. .*se envían solos cuando vuelva la señal\.$/ })).toBeVisible()
 
     // Sigue anotando sin señal: un golpe al invitado en el mismo hoyo.
-    await page.locator('button:has-text("+")').nth(1).click()
-    await expect(page.getByText('Bogey')).toHaveCount(2)
+    await fila.locator('button:has-text("+")').click()
+    await expect(fila.getByTestId('numero-de-la-fila')).toHaveText(String(bogey))
+    await expect(admin.getByTestId('numero-de-la-fila')).toHaveText(String(bogey))
 
     // Vuelve la señal: los dos golpes llegan solos a la base.
     await context.setOffline(false)
-    // Un toque a «+» en un hoyo vacío anota bogey: llega exactamente par + 1.
-    const bogey = (await parDelHoyo1(r.id)) + 1
     await expect.poll(async () => (await golpesEnLaBase(r.id, 'E2E Admin'))['1'] ?? null, { timeout: 45_000 }).toBe(bogey)
     await expect.poll(async () => (await golpesEnLaBase(r.id, INVITADO))['1'] ?? null, { timeout: 45_000 }).toBe(bogey)
   })

@@ -196,9 +196,10 @@ test('Padre-Hijo: el anotador anota la pareja del 10 al 18 desde la tarjeta y el
   const eq = await sinError('pareja', adminClient().from('ronda_equipos').select('nombre, scores, handicap_equipo, handicap_equipo_juego').eq('ronda_id', t.rondaId)) as Array<{ nombre: string; scores: Record<string, number>; handicap_equipo: number; handicap_equipo_juego: number }>
   expect(eq).toHaveLength(1)
   expect(eq[0].scores).toEqual(Object.fromEntries(golpes.map((g, i) => [String(10 + i), g])))
-  // Hándicap de pareja (35 % del menor + 15 % del mayor), vuelta de Los Leones blanco: de juego 4, a 18 7
+  // Hándicap de pareja (35 % del menor + 15 % del mayor), vuelta de Los Leones blanco: de juego 4. El que se muestra
+  // es ese mismo: en copa de 9 hoyos el hándicap visible es el del nueve (Juanjo 8-dic), no el de 18, que sería 7
   // (cálculo a mano en torneo-en-vivo-copa-y-scramble.spec.ts, misma pareja 10 y 20).
-  expect([eq[0].handicap_equipo, eq[0].handicap_equipo_juego]).toEqual([7, 4])
+  expect([eq[0].handicap_equipo, eq[0].handicap_equipo_juego]).toEqual([4, 4])
 
   // El espectador sin cuenta: 37 brutos − 4 = 33 netos, 3 bajo el par de la vuelta, F.
   const ctx = await browser.newContext({ storageState: { cookies: [], origins: [] }, baseURL })

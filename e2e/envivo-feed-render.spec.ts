@@ -226,13 +226,13 @@ test.describe('/en-vivo con sesión — orden y scores del feed', () => {
     await expect(card.getByText('Gross', { exact: true })).toHaveCount(0)
   })
 
-  test('Stableford neto: "solo bruto" — sin puntos, chip "· en gross" y orden por vs par', async ({ page }) => {
+  test('Stableford neto: "solo bruto" — sin puntos, chip "Neto · en gross" y orden por vs par', async ({ page }) => {
     await mockFeed(page, () => ({ status: 200, rondas: feed() }))
     await abrir(page)
 
     const card = tarjeta(page, 'E2ESN3')
     await expect(card.getByText(formatVsPar(2), { exact: true })).toBeVisible({ timeout: 15_000 })
-    await expect(card.getByText('Stableford · en gross')).toBeVisible()
+    await expect(card.getByText('Stableford Neto · en gross', { exact: true })).toBeVisible()
     await expect(card.getByText('Gross', { exact: true })).toHaveCount(2)
     expect(await ordenVisible(page, 'E2ESN3')).toEqual(['Juana Ríos', 'Iván Lagos'])
     await expect(card.getByText(/\bpts\b/)).toHaveCount(0)
