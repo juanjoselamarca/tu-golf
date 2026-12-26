@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
+import path from 'node:path'
 import ts from 'typescript'
 
 /**
@@ -22,7 +23,13 @@ describe('escapes unicode en texto JSX', () => {
     expect(escapesEnTextoJsx("const a = <p>{'\\u25B6'} x</p>")).toEqual([])
   })
 
-  it('/leaderboard no muestra el escape literal', () => {
-    expect(escapesEnTextoJsx(readFileSync('src/app/leaderboard/page.tsx', 'utf8'))).toEqual([])
+  it('ninguna pantalla muestra un escape literal', () => {
+    const archivos = readdirSync('src', { recursive: true, encoding: 'utf8' }).filter(f => f.endsWith('.tsx') && !f.includes('.test.'))
+    expect(archivos.length).toBeGreaterThan(100)
+    const conEscape = archivos.map(f => ({ f, codigo: readFileSync(path.join('src', f), 'utf8') }))
+      // Solo se arma el árbol de los que tienen algún escape: el resto no puede fallar.
+      .filter(a => /\\u[0-9a-fA-F]{4}/.test(a.codigo))
+      .flatMap(a => escapesEnTextoJsx(a.codigo).map(t => `${a.f}: ${t}`))
+    expect(conEscape).toEqual([])
   })
 })

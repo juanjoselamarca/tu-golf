@@ -52,6 +52,12 @@ interface RondaEnVivo {
   torneo?: { slug: string; nombre: string; formato?: string | null } | null
 }
 
+/** Con qué cancha se pide el feed: desde 2 letras; con menos, el feed entero (''). */
+function canchaBuscada(texto: string): string {
+  const t = texto.trim()
+  return t.length >= 2 ? t : ''
+}
+
 export default function EnVivoPage() {
   const [rondas, setRondas] = useState<RondaEnVivo[]>([])
   const [loading, setLoading] = useState(true)
@@ -72,25 +78,28 @@ export default function EnVivoPage() {
   const busquedaRef = useRef('')
   useEffect(() => { busquedaRef.current = busqueda }, [busqueda])
 
-  // Número del último pedido: una respuesta atrasada (mala señal) no pisa a la de la búsqueda actual.
+  // Una respuesta atrasada no pisa a la búsqueda actual ni a una más nueva ya mostrada. Las demás se muestran aunque ya
+  // haya salido otro pedido: con respuestas de más de 30 s (el polling), exigir la última dejaba el feed sin cargar nunca.
   const pedidoRef = useRef(0)
+  const mostradoRef = useRef(0)
 
   const cargarFeed = useCallback(async () => {
     const pedido = ++pedidoRef.current
     try {
-      const busq = busquedaRef.current.trim()
-      const cancha = busq.length >= 2 ? busq : ''
+      const cancha = canchaBuscada(busquedaRef.current)
       const params = cancha ? `?cancha=${encodeURIComponent(cancha)}` : ''
       const res = await fetch(`/api/en-vivo${params}`)
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       const json = await res.json()
-      if (pedido !== pedidoRef.current) return
+      if (pedido < mostradoRef.current || cancha !== canchaBuscada(busquedaRef.current)) return
+      mostradoRef.current = pedido
       const loaded = json.rondas ?? []
       setRondas(loaded)
       setFiltro(cancha)
       if (!cancha) setTotalSinFiltro(loaded.length)
       setCargado(true)
       setFetchError(false)
+      setLoading(false)
       // Deja de seguir (también en el servidor) las rondas que ya no están en juego.
       // Solo con el feed completo: con búsqueda por cancha la API filtra en la query y
       // una ronda seguida de otra cancha no es "terminada"; con `completo: false` el
@@ -100,9 +109,9 @@ export default function EnVivoPage() {
         cleanupFollowedRounds([...loaded.map((r: RondaEnVivo) => r.codigo), ...((json.omitidas as string[] | undefined) ?? [])])
       }
     } catch {
-      if (pedido === pedidoRef.current) setFetchError(true)
-    } finally {
-      if (pedido === pedidoRef.current) setLoading(false)
+      if (pedido !== pedidoRef.current) return
+      setFetchError(true)
+      setLoading(false)
     }
   }, [])
 
@@ -185,6 +194,7 @@ export default function EnVivoPage() {
           <input
             type="text"
             placeholder="Buscar cancha..."
+            aria-label="Buscar cancha"
             value={busqueda}
             onChange={e => setBusqueda(e.target.value)}
             style={{
@@ -232,7 +242,7 @@ export default function EnVivoPage() {
               fontFamily: 'var(--font-playfair)', fontSize: '22px', fontWeight: 700,
               color: 'var(--text)', marginBottom: '24px', overflowWrap: 'anywhere',
             }}>Sin rondas en «{filtro}»</h2>
-            <button onClick={() => setBusqueda('')} style={{
+            <button onClick={() => { setBusqueda(''); busquedaRef.current = ''; cargarFeed() }} style={{
               padding: '14px 28px', background: 'var(--brand)', color: 'var(--brand-dark)',
               borderRadius: '10px', fontSize: '15px', fontWeight: 700, border: 'none', cursor: 'pointer',
             }}>Ver todas</button>

@@ -93,6 +93,28 @@ describe('/en-vivo — buscador y refresco', () => {
     expect(enPantalla()).toEqual(['COD1'])
   })
 
+  it('«Ver todas» sin señal: tocarlo de nuevo vuelve a pedir, no queda muerto', async () => {
+    render(<EnVivoPage />)
+    await avanzar(0)
+    fireEvent.change(buscador()!, { target: { value: 'zzz' } })
+    await avanzar(500)
+    pedir.mockRejectedValue(new Error('sin señal'))
+    fireEvent.click(screen.getByText('Ver todas'))
+    await avanzar(500)
+    pedir.mockImplementation(async (url: string) => respuesta(filtradas(url)))
+    fireEvent.click(screen.getByText('Ver todas'))
+    await avanzar(0)
+    expect(enPantalla()).toEqual(['COD1', 'COD2', 'COD3'])
+  })
+
+  it('primera carga que tarda más que el refresco: se muestra aunque ya haya salido otro pedido', async () => {
+    pedir.mockImplementation(() => new Promise(r => setTimeout(() => r(respuesta(TODAS)), 35_000)))
+    render(<EnVivoPage />)
+    await avanzar(36_000)
+    expect(pedir).toHaveBeenCalledTimes(2)
+    expect(enPantalla()).toEqual(['COD1', 'COD2', 'COD3'])
+  })
+
   it('sin rondas y sin búsqueda sigue diciendo «Nadie jugando ahora», sin buscador', async () => {
     pedir.mockResolvedValue(respuesta([]))
     render(<EnVivoPage />)

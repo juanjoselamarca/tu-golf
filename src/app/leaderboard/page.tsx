@@ -217,7 +217,7 @@ export default function LeaderboardPage() {
           padding: '8px 16px', fontFamily: 'var(--font-dm-mono), monospace', fontSize: '11px', color: 'var(--text)',
           whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
         }}>
-          <span aria-hidden="true">▶</span> {lastEvent}
+          <span aria-hidden="true">{'\u25B6\uFE0E'}</span> {lastEvent}
         </div>
       )}
 
