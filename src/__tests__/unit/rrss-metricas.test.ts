@@ -26,39 +26,66 @@ const lectura = (espectadores: number, senales: number, fecha = '2026-12-10T12:0
   compartidos: senales,
   seguidores: 0,
 })
-const pieza = (id: string, ...lecturas: ReturnType<typeof lectura>[]) => ({
+const piezaDel = (id: string, dia: string, ...lecturas: ReturnType<typeof lectura>[]) => ({
   id,
   link: id,
-  publicada: '2026-12-01T12:00:00.000Z',
+  publicada: `${dia}T12:00:00.000Z`,
   tema: id,
   lecturas,
 })
-const veredictos = (piezas: ReturnType<typeof pieza>[]) =>
+type Pieza = ReturnType<typeof piezaDel>
+const pieza = (id: string, ...lecturas: ReturnType<typeof lectura>[]) => piezaDel(id, '2026-12-01', ...lecturas)
+const veredictos = (piezas: Pieza[]) =>
   Object.fromEntries(revisar(piezas).map((r: { id: string; veredicto: string }) => [r.id, r.veredicto]))
+/** Lectura a los `dias` de publicada una pieza del `dia`. */
+const a = (dia: string, dias: number, espectadores: number, senales: number) =>
+  lectura(espectadores, senales, new Date(Date.parse(`${dia}T12:00:00.000Z`) + dias * 86_400_000).toISOString())
 
 describe('revisar', () => {
-  it('marca la que se comparte para repetir y la que nadie manda para enfriar', () => {
-    expect(veredictos([pieza('buena', lectura(8000, 100)), pieza('media', lectura(1000, 4)), pieza('mala', lectura(1000, 1))])).toEqual({
-      buena: 'repetir',
-      media: 'normal',
-      mala: 'enfriar',
-    })
+  it('compara cada pieza contra la primera mientras haya menos de 3 anteriores', () => {
+    expect(
+      veredictos([
+        piezaDel('p1', '2026-11-01', a('2026-11-01', 7, 1000, 10)),
+        piezaDel('buena', '2026-11-10', a('2026-11-10', 7, 1000, 25)),
+        piezaDel('mala', '2026-11-20', a('2026-11-20', 7, 1000, 2)),
+      ]),
+    ).toEqual({ p1: 'sin-comparacion', buena: 'repetir', mala: 'enfriar' })
+  })
+
+  it('con 3 o más anteriores usa su mediana, y nunca las piezas posteriores', () => {
+    const dias = ['2026-11-01', '2026-11-05', '2026-11-09', '2026-11-13']
+    const senales = [40, 4, 5, 6]
+    const piezas = dias.map((d, i) => piezaDel(`p${i}`, d, a(d, 7, 1000, senales[i])))
+    // p3 (6) contra la mediana de p0, p1, p2 (5): normal. p1 (4) solo contra p0 (40): enfriar, sin mirar a p2 ni p3.
+    expect(veredictos(piezas)).toMatchObject({ p1: 'enfriar', p3: 'normal' })
   })
 
   it('no juzga una pieza que vio muy poca gente, ni la usa para juzgar a otras', () => {
-    expect(veredictos([pieza('a', lectura(1000, 5)), pieza('chica', lectura(49, 10))])).toEqual({
-      a: 'sin-comparacion',
+    expect(veredictos([piezaDel('chica', '2026-11-01', a('2026-11-01', 7, 49, 10)), piezaDel('b', '2026-11-10', a('2026-11-10', 7, 1000, 5))])).toEqual({
       chica: 'sin-muestra',
+      b: 'sin-comparacion',
     })
   })
 
   it('nunca pide repetir una pieza sin ningún compartido ni guardado', () => {
-    expect(veredictos([pieza('a', lectura(1000, 0)), pieza('b', lectura(1000, 0))])).toEqual({ a: 'normal', b: 'normal' })
+    expect(veredictos([piezaDel('a', '2026-11-01', a('2026-11-01', 7, 1000, 0)), piezaDel('b', '2026-11-10', a('2026-11-10', 7, 1000, 0))])).toEqual({
+      a: 'sin-comparacion',
+      b: 'normal',
+    })
   })
 
-  it('usa la lectura más nueva aunque se haya cargado antes', () => {
-    const p = pieza('a', lectura(2000, 9, '2026-12-08T12:00:00.000Z'), lectura(1000, 1, '2026-12-04T12:00:00.000Z'))
-    expect(revisar([p])[0].lectura.espectadores).toBe(2000)
+  it('compara con la lectura de 7 días aunque después haya una más nueva', () => {
+    const p = piezaDel('a', '2026-11-01', a('2026-11-01', 30, 9000, 1), a('2026-11-01', 7, 2000, 9))
+    const [r] = revisar([p])
+    expect(r.lectura.espectadores).toBe(2000)
+    expect(r.fueraDeHito).toBe(false)
+  })
+
+  it('sin lectura de 7 días usa la más nueva y la marca como no comparable', () => {
+    const p = pieza('a', lectura(2000, 9, '2026-12-28T12:00:00.000Z'), lectura(1000, 1, '2026-12-04T12:00:00.000Z'))
+    const [r] = revisar([p])
+    expect(r.lectura.espectadores).toBe(2000)
+    expect(r.fueraDeHito).toBe(true)
   })
 })
 
@@ -74,6 +101,14 @@ describe('lecturasPendientes', () => {
 
   it('una lectura hecha a tiempo cierra su hito', () => {
     expect(hitos('2026-12-09T12:00:00Z', lectura(500, 1, '2026-12-04T13:00:00.000Z'))).toEqual([['7 días', false]])
+  })
+
+  it('una lectura perdida se avisa una semana y después queda como vieja', () => {
+    const viejas = (dia: string) =>
+      lecturasPendientes([pieza('a')], new Date(dia)).filter((f: { vieja: boolean }) => f.vieja).map((f: { hito: string }) => f.hito)
+    expect(viejas('2026-12-12T12:00:00Z')).toEqual([])
+    expect(viejas('2026-12-14T12:00:00Z')).toEqual(['72 h'])
+    expect(viejas('2026-12-19T12:00:00Z')).toEqual(['72 h', '7 días'])
   })
 })
 

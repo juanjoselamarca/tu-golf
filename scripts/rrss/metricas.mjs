@@ -33,6 +33,9 @@ export const HITOS = [
   { nombre: '72 h', dias: 3, hasta: 5 },
   { nombre: '7 días', dias: 7, hasta: 10 },
 ]
+/** Una lectura perdida no se recupera: se avisa una semana y después solo se cuenta. */
+export const DIAS_AVISO_PERDIDA = 7
+
 const DIA_MS = 86_400_000
 const CAMPOS = ['visualizaciones', 'espectadores', 'me_gusta', 'comentarios', 'guardados', 'compartidos', 'seguidores']
 
@@ -58,24 +61,48 @@ export function lecturasPendientes(piezas, ahora = new Date()) {
   return piezas.flatMap((p) =>
     HITOS.filter((h) => edad(p, ahora) >= h.dias)
       .filter((h) => !p.lecturas.some((l) => edad(p, l.fecha) >= h.dias && edad(p, l.fecha) <= h.hasta))
-      .map((h) => ({ id: p.id, tema: p.tema, hito: h.nombre, perdida: edad(p, ahora) > h.hasta })),
+      .map((h) => ({
+        id: p.id,
+        tema: p.tema,
+        hito: h.nombre,
+        perdida: edad(p, ahora) > h.hasta,
+        vieja: edad(p, ahora) > h.hasta + DIAS_AVISO_PERDIDA,
+      })),
   )
 }
 
 /**
- * Cada pieza contra la mediana de LAS OTRAS (si se incluyera a sí misma, con cuatro piezas una
- * excepcional se taparía sola). El veredicto orienta la próxima idea; no cambia la estrategia: para
- * eso sigue rigiendo el umbral de `estrategia-viva.md`.
+ * La lectura con la que se compara una pieza: la de 7 días (dentro de su holgura), porque los
+ * compartidos se juntan al principio y el alcance tardío viene de explorar; una pieza leída a 7 días
+ * no se puede comparar con otra leída a 30. Sin lectura de 7 días, la última, marcada `fueraDeHito`.
+ */
+export function lecturaComparable(pieza) {
+  const h = HITOS.at(-1)
+  const edad = (l) => (new Date(l.fecha) - new Date(pieza.publicada)) / DIA_MS
+  const enHito = pieza.lecturas.filter((l) => edad(l) >= h.dias && edad(l) <= h.hasta)
+  if (enHito.length) return { lectura: ultimaLectura({ lecturas: enHito }), fueraDeHito: false }
+  const ultima = ultimaLectura(pieza)
+  return ultima ? { lectura: ultima, fueraDeHito: true } : null
+}
+
+/**
+ * Cada pieza contra la mediana de las piezas ANTERIORES (con menos de 3, contra la primera), la regla
+ * de `docs/rrss/estrategia-viva.md` («El método»). El veredicto orienta la próxima idea; no cambia la
+ * estrategia: para eso sigue rigiendo el umbral de ese archivo.
  */
 export function revisar(piezas) {
-  const leidas = piezas.map((p) => ({ p, l: ultimaLectura(p) })).filter((x) => x.l)
-  const conMuestra = leidas.filter((x) => x.l.espectadores >= MIN_ESPECTADORES)
+  const leidas = piezas.map((p) => ({ p, ...lecturaComparable(p) })).filter((x) => x.lectura)
+  const conMuestra = leidas
+    .filter((x) => x.lectura.espectadores >= MIN_ESPECTADORES)
+    .sort((a, b) => a.p.publicada.localeCompare(b.p.publicada))
   return leidas
-    .map(({ p, l }) => {
-      const base = { id: p.id, tema: p.tema, lectura: l }
+    .map(({ p, lectura: l, fueraDeHito }) => {
+      const base = { id: p.id, tema: p.tema, lectura: l, fueraDeHito }
       if (l.espectadores < MIN_ESPECTADORES) return { ...base, fuerza: null, veredicto: 'sin-muestra' }
       const f = fuerza(l)
-      const med = mediana(conMuestra.filter((x) => x.p !== p).map((x) => fuerza(x.l)))
+      const anteriores = conMuestra.filter((x) => x.p.publicada < p.publicada)
+      const contra = anteriores.length >= 3 ? anteriores : anteriores.slice(0, 1)
+      const med = mediana(contra.map((x) => fuerza(x.lectura)))
       let veredicto = 'normal'
       if (med === null) veredicto = 'sin-comparacion'
       else if (f > 0 && f >= med * FACTOR_REPETIR) veredicto = 'repetir'
@@ -158,14 +185,20 @@ const TEXTO = {
   'sin-comparacion': 'todavía no hay con qué comparar',
 }
 
+const pct = (x) => `${(x * 100).toFixed(2)} %`
+
 function imprimirRevision(piezas) {
-  console.log(`Revisión semanal · ${piezas.length} piezas (compartidos + guardados por espectador)`)
+  console.log(`Revisión semanal · ${piezas.length} piezas (compartidos + guardados por espectador · solo compartidos)`)
   for (const r of revisar(piezas)) {
-    const pct = r.fuerza === null ? '  —  ' : `${(r.fuerza * 100).toFixed(2)} %`
-    console.log(`   ${pct} · ${r.lectura.visualizaciones} vis. · ${r.tema} → ${TEXTO[r.veredicto]}`)
+    const tasas = r.fuerza === null ? '  —  ' : `${pct(r.fuerza)} · ${pct(r.lectura.compartidos / r.lectura.espectadores)}`
+    const tarde = r.fueraDeHito ? ' (sin lectura de 7 días: no es del todo comparable)' : ''
+    console.log(`   ${tasas} · ${r.lectura.visualizaciones} vis. · ${r.tema} → ${TEXTO[r.veredicto]}${tarde}`)
   }
-  for (const f of lecturasPendientes(piezas))
+  const pendientes = lecturasPendientes(piezas)
+  for (const f of pendientes.filter((x) => !x.vieja))
     console.log(`   ${f.perdida ? '⚠️ se perdió' : '⏰ toca'} la lectura de ${f.hito}: ${f.tema} (${f.id})`)
+  const viejas = pendientes.filter((x) => x.vieja).length
+  if (viejas) console.log(`   (${viejas} lecturas perdidas hace más de una semana: ya no se pueden hacer)`)
   console.log('Orienta la próxima idea; la estrategia solo cambia con el umbral de docs/rrss/estrategia-viva.md.')
 }
 
@@ -179,8 +212,13 @@ function main() {
       ...x,
       reels: x.reels.map((r) => ({ ...r, vistas: typeof r.vistas === 'number' ? r.vistas : vistasANumero(r.vistas) })),
     }))
-    const faltan = CUENTAS_RADAR.filter((q) => !cuentas.some((x) => x.cuenta === q && x.reels.length))
-    if (faltan.length) console.log(`⚠️ sin datos de: ${faltan.join(', ')}`)
+    const legibles = (x) => x.reels.filter((r) => Number.isFinite(r.vistas)).length
+    const faltan = CUENTAS_RADAR.filter((q) => !cuentas.some((x) => x.cuenta === q && legibles(x)))
+    if (faltan.length) console.log(`⚠️ sin datos legibles de: ${faltan.join(', ')}`)
+    for (const x of cuentas) {
+      const malas = x.reels.length - legibles(x)
+      if (malas && legibles(x)) console.log(`⚠️ ${malas} vistas ilegibles en @${x.cuenta}`)
+    }
     const top = radar(cuentas).slice(0, 8)
     if (!top.length) console.log('Nada rompió su mediana esta semana.')
     top.forEach((r) => console.log(`   ${r.factor.toFixed(1)}× · @${r.cuenta} · ${r.vistas} · ${r.link}`))
