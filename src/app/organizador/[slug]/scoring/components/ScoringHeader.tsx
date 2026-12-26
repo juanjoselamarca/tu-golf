@@ -8,6 +8,7 @@ import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { badgeDelStatusEscrito, torneoAceptaScores } from '@/golf/tournament-status'
 import { rutaPanelDelTorneo, TEXTO_VOLVER_AL_PANEL } from '@/golf/torneo/entrada-del-evento'
+import { FONT_SIZE } from '@/lib/font-size'
 import type { LastAction } from '../hooks/useScoreEntry'
 
 interface ScoringHeaderProps {
@@ -55,11 +56,11 @@ export function ScoringHeader({
       <div>
         {/* El h1 lleva solo el nombre; estado, ronda y deshacer van en su fila (LB-31: a 390 px «● En curso» se
             partía en dos líneas al lado del título, y el nombre accesible del h1 arrastraba «Deshacer hoyo N»). */}
-        <h1 style={{ fontFamily: '"Playfair Display", serif', fontSize: '24px', color: 'var(--text)', margin: '0 0 8px', overflowWrap: 'anywhere' }}>
+        <h1 style={{ fontFamily: '"Playfair Display", serif', fontSize: FONT_SIZE.h1, fontWeight: 600, lineHeight: 1.2, color: 'var(--text)', margin: '0 0 8px', overflowWrap: 'anywhere' }}>
           {name}
         </h1>
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 12px', marginBottom: '8px' }}>
-          <span style={{ fontSize: '13px', fontFamily: 'DM Sans, sans-serif', background: badge.bg, color: badge.fg, border: '1px solid currentColor', padding: '3px 10px', borderRadius: '20px', whiteSpace: 'nowrap', animation: enCurso ? 'pulse 2s infinite' : undefined }}>
+          <span style={{ fontSize: '13px', fontFamily: 'DM Sans, sans-serif', background: badge.bg, color: badge.fg, border: '1px solid currentColor', padding: '3px 10px', borderRadius: '20px', whiteSpace: 'nowrap' }}>
             {enCurso ? '● ' : ''}{badge.label}
           </span>
           {isMultiRound && (

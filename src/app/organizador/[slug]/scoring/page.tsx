@@ -10,6 +10,7 @@
 import { useState } from 'react'
 import { useParams } from 'next/navigation'
 import { Flag, PersonStanding } from '@/components/icons'
+import { FONT_SIZE } from '@/lib/font-size'
 import { TorneoNoEncontrado } from '@/components/torneo/TorneoNoEncontrado'
 import { motivoSinScores } from '@/golf/tournament-status'
 import { useScoringData } from './hooks/useScoringData'
@@ -119,7 +120,7 @@ export default function ScoringPage() {
           <div style={{ color: 'var(--status-closed-fg)', marginBottom: '16px' }}>No pudimos cargar el torneo.</div>
           <button
             onClick={retryLoad}
-            style={{ background: 'rgba(196,153,42,0.12)', color: 'var(--brand-on-bg)', border: '1px solid rgba(196,153,42,0.3)', padding: '10px 24px', borderRadius: '8px', fontSize: '14px', cursor: 'pointer' }}
+            style={{ background: 'rgba(196,153,42,0.12)', color: 'var(--brand-on-bg)', border: '1px solid rgba(196,153,42,0.3)', padding: '10px 24px', borderRadius: '8px', fontSize: '14px', cursor: 'pointer', minHeight: '44px' }}
           >
             Reintentar
           </button>
@@ -140,15 +141,15 @@ export default function ScoringPage() {
       <CenteredScreen>
         <div style={{ textAlign: 'center', padding: '40px 20px' }}>
           <div style={{ marginBottom: '20px', display: 'flex', justifyContent: 'center' }}><PersonStanding size={56} strokeWidth={1.5} /></div>
-          <h3 style={{ fontFamily: '"Playfair Display", serif', fontSize: '22px', color: 'var(--text)', marginBottom: '10px' }}>
+          <h1 style={{ fontFamily: '"Playfair Display", serif', fontSize: FONT_SIZE.h1, fontWeight: 600, color: 'var(--text)', marginBottom: '10px' }}>
             Sin jugadores inscritos
-          </h3>
-          <p style={{ color: 'var(--text-2)', marginBottom: '24px', fontSize: '15px' }}>
+          </h1>
+          <p style={{ color: 'var(--text-2)', marginBottom: '24px', fontSize: FONT_SIZE.body }}>
             Inscribe jugadores antes de ingresar scores
           </p>
           <button
             onClick={() => (window.location.href = `/organizador/${slug}/jugadores`)}
-            style={{ background: 'var(--brand)', color: 'var(--brand-dark)', fontWeight: 700, fontSize: '15px', padding: '12px 28px', borderRadius: '10px', border: 'none', cursor: 'pointer' }}
+            style={{ background: 'var(--brand)', color: 'var(--brand-dark)', fontWeight: 700, fontSize: FONT_SIZE.body, minHeight: '44px', padding: '12px 28px', borderRadius: '10px', border: 'none', cursor: 'pointer' }}
           >
             Inscribir jugadores →
           </button>
