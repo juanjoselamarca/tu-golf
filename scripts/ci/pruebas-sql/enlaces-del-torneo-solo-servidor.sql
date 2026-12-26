@@ -53,7 +53,11 @@ BEGIN
   ON CONFLICT (id) DO UPDATE SET group_id = EXCLUDED.group_id, player_id = EXCLUDED.player_id;
   GET DIAGNOSTICS n = ROW_COUNT;
   IF n <> 2 THEN RAISE EXCEPTION 'FALLA: el organizador no pudo intercambiar inscritos (% filas)', n; END IF;
-  RAISE NOTICE 'OK el organizador arma e intercambia grupos';
+  -- Mover (assignPlayerToGroup: DELETE + INSERT).
+  DELETE FROM public.tournament_group_players WHERE player_id = 'c2612000-0000-4000-8000-000000000001';
+  INSERT INTO public.tournament_group_players (id, group_id, player_id) VALUES
+    ('92612000-0000-4000-8000-000000000002', 'e2612000-0000-4000-8000-000000000001', 'c2612000-0000-4000-8000-000000000001');
+  RAISE NOTICE 'OK el organizador arma, intercambia y mueve inscritos';
 
   BEGIN
     UPDATE public.tournament_group_players SET jugador_ronda_id = 'f2612000-0000-4000-8000-000000000001'
@@ -110,7 +114,16 @@ BEGIN
   UPDATE public.tournament_drafts SET status = 'archived' WHERE id = '12612000-0000-4000-8000-000000000001';
   GET DIAGNOSTICS n = ROW_COUNT;
   IF n <> 1 THEN RAISE EXCEPTION 'FALLA: el dueño no pudo archivar su borrador (% filas)', n; END IF;
-  RAISE NOTICE 'OK el dueño crea, edita y archiva su borrador';
+  -- Transferir a un colaborador (la ruta transfer-ownership).
+  INSERT INTO public.tournament_drafts (id, owner_id) VALUES
+    ('12612000-0000-4000-8000-000000000004', 'a2612000-0000-4000-8000-000000000001');
+  INSERT INTO public.tournament_draft_collaborators (draft_id, user_id, role, added_by) VALUES
+    ('12612000-0000-4000-8000-000000000004', 'a2612000-0000-4000-8000-000000000002', 'collaborator', 'a2612000-0000-4000-8000-000000000001');
+  UPDATE public.tournament_drafts SET owner_id = 'a2612000-0000-4000-8000-000000000002'
+   WHERE id = '12612000-0000-4000-8000-000000000004';
+  GET DIAGNOSTICS n = ROW_COUNT;
+  IF n <> 1 THEN RAISE EXCEPTION 'FALLA: el dueño no pudo transferir su borrador (% filas)', n; END IF;
+  RAISE NOTICE 'OK el dueño crea, edita, archiva y transfiere su borrador';
 END $$;
 
 -- ── El servidor ──────────────────────────────────────────────────────────────────────────────────────────────
