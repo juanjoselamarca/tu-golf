@@ -57,23 +57,24 @@ const NOMBRES = Object.keys(GOLPES)
  * Beto recibe en 4, 7, 9, 2 y 8; Caro en todos menos el 6.
  *
  * Neto:  1  2  3  4  5  6  7  8  9
- * Ana:   4  4  3  6  4  3  4  5  5
- * Beto:  5  4  4  5  4  4  4  4  5
+ * Ana:   4  4  3  6  4  4  4  5  5
+ * Beto:  5  4  4  5  4  3  4  4  5
  * Caro:  4  5  2  6  5  4  3  5  6
  *
  * 1 empate Ana/Caro · 2 empate Ana/Beto (valía 2) · 3 Caro (valía 3), pero hace 6 netos en el 4 (par 5) y no valida ·
- * 4 Beto (vale 4), valida con 4 en el 5 · 5 empate Ana/Beto · 6 Ana (vale 2), valida con 4 en el 7 · 7 Caro (vale 1,
- * sin arrastre no valida) · 8 Beto (vale 1) · 9 empate Ana/Beto: se pierde.
- * Skins: Beto 5 · Ana 2 · Caro 1 = 8. Pozo $30.000 → skin a $3.750.
+ * 4 Beto (vale 4), valida con 4 en el 5 · 5 empate Ana/Beto · 6 Beto (vale 2), valida con 5 golpes y 4 netos en el 7
+ * · 7 Caro (vale 1, sin arrastre no necesita validar) · 8 Beto (vale 1) · 9 empate Ana/Beto: se pierde.
+ * Skins: Beto 7 · Caro 1 · Ana 0 = 8. Pozo $30.000 → skin a $3.750.
  *
- * Qué cambia cada error: en gross Ana gana el 1; sin el 80 % (golpes 0, 6 y 10) Beto gana el 5; con el hándicap
- * entero en vez de la diferencia, Beto gana el 5; sin validar, Caro cobra los 3 del hoyo 3.
+ * Qué cambia cada error: en gross Ana gana el 1; sin el 80 % (golpes 0, 6 y 10), o con el hándicap entero en vez de la
+ * diferencia, Caro hace 5 netos en el 4, valida y cobra los 3 del hoyo 3; sin validación también los cobra; validando
+ * con golpes en vez de netos, Beto no valida el 6.
  */
 const INDICES = { 'Ana Pérez': 6, 'Beto Rojas': 17, 'Caro Soto': 24 }
 const SI_1_A_9 = [13, 7, 15, 1, 11, 17, 3, 9, 5]
 const GOLPES_NETO: Record<string, Golpe[]> = {
-  'Ana Pérez': [4, 4, 3, 6, 4, 3, 4, 5, 5],
-  'Beto Rojas': [5, 5, 4, 6, 4, 4, 5, 5, 6],
+  'Ana Pérez': [4, 4, 3, 6, 4, 4, 4, 5, 5],
+  'Beto Rojas': [5, 5, 4, 6, 4, 3, 5, 5, 6],
   'Caro Soto': [5, 6, 3, 7, 6, 4, 4, 6, 7],
 }
 const REGLAS_NETO = { modo: 'neto', hcpPct: 80, validacion: true, empateUltimoHoyo: 'se_pierde', indices: INDICES } as const
@@ -195,6 +196,11 @@ test.describe('Ronda libre: Skins con pozo', () => {
     )
     expect((hoyos ?? []).map(h => h.stroke_index), 'SI de los hoyos 1-9 de Los Leones').toEqual(SI_1_A_9)
     expect((hoyos ?? []).map(h => h.par), 'par de los hoyos 1-9 de Los Leones').toEqual(PAR_1_A_9)
+    const tee = await sinError(
+      'tee blanco de Los Leones',
+      adminClient().from('course_tees').select('front_slope_rating, front_course_rating').eq('course_id', DEFAULT_COURSE_ID).eq('nombre', 'blanco').single(),
+    )
+    expect(tee, 'slope y rating de la ida, tee blanco').toEqual({ front_slope_rating: 128, front_course_rating: 36.2 })
     // Corridas cortadas antes de su afterAll dejan sus skins (solo este spec crea skins con el usuario e2e).
     await barrerSkinsHuerfanos(await getTestUserId())
     await asegurarPermisoDeSkins()
@@ -203,6 +209,8 @@ test.describe('Ronda libre: Skins con pozo', () => {
   test.afterAll(async () => {
     try {
       for (const id of rondasCreadas) await cleanupRondaFixture(id)
+      // Por si la API creó la ronda que el test del jugador sin índice espera rechazada.
+      await barrerSkinsHuerfanos(await getTestUserId())
     } finally {
       if (probadorAgregado) await sinError('sacar probador e2e', adminClient().from('timba_probadores').delete().eq('user_id', probadorAgregado).select('user_id'))
     }
@@ -310,23 +318,23 @@ test.describe('Ronda libre: Skins con pozo', () => {
     await expect(resultado).toBeVisible({ timeout: 20_000 })
     await expect(resultado.getByText('Skins · Neto · Pozo $30.000', { exact: true })).toBeVisible()
     await expect(resultado.getByRole('heading', { level: 2 })).toHaveText('Ganó Beto')
-    await expect(resultado.getByText('Con 5 skins.', { exact: true })).toBeVisible()
+    await expect(resultado.getByText('Con 7 skins.', { exact: true })).toBeVisible()
 
     const filas = resultado.getByRole('list', { name: 'Skins', exact: true }).getByRole('listitem')
     await expect(filas).toHaveCount(3)
     expect((await filas.allInnerTexts()).map(t => t.replace(/\s+/g, ' ').trim())).toEqual([
-      '1 Beto Hoyos 4 y 8 5 skins',
-      '2 Ana Hoyo 6 2 skins',
-      '3 Caro Hoyo 7 1 skin',
+      '1 Beto Hoyos 4, 6 y 8 7 skins',
+      '2 Caro Hoyo 7 1 skin',
+      '3 Ana 0 skins',
     ])
 
     await expect(resultado.getByText('Pozo $30.000 · 3 × $10.000 · skin a $3.750', { exact: true })).toBeVisible()
     const liquidacion = resultado.getByRole('region', { name: 'Liquidación' }).getByRole('listitem')
     await expect(liquidacion).toHaveCount(3)
     expect((await liquidacion.allInnerTexts()).map(t => t.replace(/\s+/g, ' ').trim())).toEqual([
-      'Beto Cobra $18.750 Gana $8.750',
-      'Ana Cobra $7.500 Pierde $2.500',
+      'Beto Cobra $26.250 Gana $16.250',
       'Caro Cobra $3.750 Pierde $6.250',
+      'Ana Cobra $0 Pierde $10.000',
     ])
 
     await resultado.getByRole('button', { name: 'Hoyo a hoyo' }).click()
@@ -337,7 +345,7 @@ test.describe('Ronda libre: Skins con pozo', () => {
     await expect(hoyo(3)).toHaveAccessibleName('Hoyo 3: el ganador no validó, pasa al siguiente, valía 3 skins')
     await expect(hoyo(4)).toHaveAccessibleName(/^Hoyo 4: lo ganó Beto( Rojas)?, valía 4 skins$/)
     await expect(hoyo(5)).toHaveAccessibleName('Hoyo 5: empate, pasa al siguiente')
-    await expect(hoyo(6)).toHaveAccessibleName(/^Hoyo 6: lo ganó Ana( Pérez)?, valía 2 skins$/)
+    await expect(hoyo(6)).toHaveAccessibleName(/^Hoyo 6: lo ganó Beto( Rojas)?, valía 2 skins$/)
     await expect(hoyo(7)).toHaveAccessibleName(/^Hoyo 7: lo ganó Caro( Soto)?$/)
     await expect(hoyo(8)).toHaveAccessibleName(/^Hoyo 8: lo ganó Beto( Rojas)?$/)
     await expect(hoyo(9)).toHaveAccessibleName('Hoyo 9: nadie lo cobra')
