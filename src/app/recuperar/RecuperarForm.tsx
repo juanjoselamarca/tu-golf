@@ -5,6 +5,8 @@ import Link from 'next/link'
 import { isAuthApiError } from '@supabase/supabase-js'
 import { createClient } from '@/lib/supabase'
 import { RUTA_NUEVA_CONTRASENA } from '@/lib/auth/nueva-contrasena'
+import { Wordmark } from '@/components/Wordmark'
+import { FONT_SIZE } from '@/lib/font-size'
 
 const inputStyle: React.CSSProperties = {
   background:   'var(--input-bg)',
@@ -13,7 +15,7 @@ const inputStyle: React.CSSProperties = {
   borderRadius: '8px',
   padding:      '12px',
   width:        '100%',
-  fontSize:     '16px',
+  fontSize:     FONT_SIZE.body,
   outline:      'none',
   transition:   'border-color 200ms',
 }
@@ -76,22 +78,20 @@ export function RecuperarForm({ emailInicial }: { emailInicial: string }) {
         }}
       >
         <div style={{ textAlign: 'center', marginBottom: '6px' }}>
-          <span style={{ fontFamily: '"Playfair Display", serif', fontSize: '26px', color: 'var(--text)', fontWeight: 700 }}>
-            Golfers<span style={{ color: 'var(--brand-on-bg)' }}>+</span>
-          </span>
+          <Wordmark size={26} />
         </div>
 
-        <h1 style={{ fontFamily: '"Playfair Display", serif', fontSize: '22px', color: 'var(--text)', textAlign: 'center', margin: '12px 0 4px' }}>
+        <h1 style={{ fontFamily: '"Playfair Display", serif', fontSize: FONT_SIZE.h1, color: 'var(--text)', textAlign: 'center', margin: '12px 0 4px' }}>
           Recuperar contraseña
         </h1>
 
         {sent ? (
           <div style={{ textAlign: 'center', marginTop: '24px' }}>
-            <div style={{ fontSize: '48px', marginBottom: '16px' }}>📧</div>
-            <p style={{ fontSize: '16px', color: 'var(--text)', marginBottom: '8px', fontWeight: 500 }}>
+            <div style={{ fontSize: FONT_SIZE.statHero, marginBottom: '16px' }}>📧</div>
+            <p style={{ fontSize: FONT_SIZE.body, color: 'var(--text)', marginBottom: '8px', fontWeight: 500 }}>
               Revisa tu email
             </p>
-            <p style={{ fontSize: '14px', color: 'var(--text-2)', marginBottom: '24px', lineHeight: 1.5 }}>
+            <p style={{ fontSize: FONT_SIZE.small, color: 'var(--text-2)', marginBottom: '24px', lineHeight: 1.5 }}>
               Enviamos un enlace de recuperación a <strong style={{ color: 'var(--text)' }}>{email}</strong>.
               Revisa tu bandeja de entrada y spam.
             </p>
@@ -100,7 +100,7 @@ export function RecuperarForm({ emailInicial }: { emailInicial: string }) {
               style={{
                 display:      'inline-block',
                 color:        '#8A6A16',
-                fontSize:     '14px',
+                fontSize:     FONT_SIZE.small,
                 textDecoration: 'none',
                 fontWeight:   600,
               }}
@@ -110,7 +110,7 @@ export function RecuperarForm({ emailInicial }: { emailInicial: string }) {
           </div>
         ) : (
           <>
-            <p style={{ fontSize: '14px', color: 'var(--text-2)', textAlign: 'center', marginBottom: '24px' }}>
+            <p style={{ fontSize: FONT_SIZE.small, color: 'var(--text-2)', textAlign: 'center', marginBottom: '24px' }}>
               Ingresa tu email y te enviaremos un enlace para crear una nueva contraseña.
             </p>
 
@@ -127,7 +127,7 @@ export function RecuperarForm({ emailInicial }: { emailInicial: string }) {
               />
 
               {error && (
-                <p style={{ fontSize: '13px', color: 'var(--error-fg)', margin: 0 }}>{error}</p>
+                <p style={{ fontSize: FONT_SIZE.caption, color: 'var(--error-fg)', margin: 0 }}>{error}</p>
               )}
 
               <button
@@ -142,7 +142,7 @@ export function RecuperarForm({ emailInicial }: { emailInicial: string }) {
                   padding:      '14px',
                   border:       'none',
                   cursor:       loading ? 'not-allowed' : 'pointer',
-                  fontSize:     '15px',
+                  fontSize:     FONT_SIZE.body,
                   opacity:      loading ? 0.8 : 1,
                   transition:   'filter 200ms',
                 }}
@@ -153,7 +153,7 @@ export function RecuperarForm({ emailInicial }: { emailInicial: string }) {
               </button>
             </form>
 
-            <p style={{ textAlign: 'center', fontSize: '14px', color: 'var(--text-2)', marginTop: '24px' }}>
+            <p style={{ textAlign: 'center', fontSize: FONT_SIZE.small, color: 'var(--text-2)', marginTop: '24px' }}>
               <Link href="/login" style={{ color: 'var(--brand-on-bg)', textDecoration: 'none', fontWeight: 600 }}>
                 ← Volver al login
               </Link>

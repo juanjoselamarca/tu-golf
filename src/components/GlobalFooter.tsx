@@ -2,6 +2,7 @@
 
 import { usePathname } from 'next/navigation'
 import LegalLinks from './LegalLinks'
+import { Wordmark } from '@/components/Wordmark'
 
 // Public entry pages only: inside the app the bottom nav takes the bottom and the legal links live at the end of /perfil.
 const PUBLIC_PAGES = ['/', '/login', '/register', '/recuperar', '/terminos', '/privacidad', '/reembolsos']
@@ -19,10 +20,7 @@ export default function GlobalFooter() {
     <footer style={{ background: 'var(--bg-surface)', paddingTop: '1px' }}>
       <div style={{ height: '1px', background: 'var(--border)' }} />
       <div className="py-10 text-center">
-        <p className="font-display text-xl mb-2">
-          <span style={{ color: 'var(--text)' }}>Golfers</span>
-          <span style={{ color: 'var(--brand-on-bg)' }}>+</span>
-        </p>
+        <p className="mb-2"><Wordmark size={20} /></p>
         <p style={{ color: 'var(--text-2)', fontSize: '14px' }}>
           © {new Date().getFullYear()} Golfers+ · Diseñado para el golf amateur en Latinoamérica
         </p>

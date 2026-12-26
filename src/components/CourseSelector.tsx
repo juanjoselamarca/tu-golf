@@ -14,6 +14,7 @@ import { ItemDeClub } from '@/components/course-selector/ItemDeClub'
 import { SectionLabel, Spinner } from '@/components/course-selector/piezas'
 import { C } from '@/components/course-selector/tokens'
 import { useCourseSelector, type CanchaDelSelector } from '@/components/course-selector/useCourseSelector'
+import { FONT_SIZE } from '@/lib/font-size'
 
 interface CourseSelectorProps {
   onSelect: (course: CanchaDelSelector) => void
@@ -117,7 +118,7 @@ export default function CourseSelector({ onSelect, initialValue, conGenero = tru
             style={{
               width: '100%',
               padding: '12px 14px 12px 40px',
-              fontSize: 15,
+              fontSize: FONT_SIZE.body,
               color: C.ivory,
               background: C.inputBg,
               border: `2px solid var(--text-3)`,

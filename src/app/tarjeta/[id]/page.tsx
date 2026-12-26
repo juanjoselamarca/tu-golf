@@ -20,6 +20,7 @@ import { ErrorState } from '@/components/ui/ErrorState'
 import { buildRoundShare } from '@/golf/share/payload'
 import { SITE_URL } from '@/lib/site-url'
 import { useTarjetaGuardada } from '@/hooks/useTarjetaGuardada'
+import { FONT_SIZE } from '@/lib/font-size'
 
 export default function TarjetaPublicaPage() {
   const params = useParams()
@@ -35,7 +36,7 @@ export default function TarjetaPublicaPage() {
   if (carga === null) {
     return (
       <div style={{ flex: '1 0 auto', background: 'var(--bg)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: '"DM Sans", sans-serif' }}>
-        <div style={{ color: 'var(--text-3)', fontSize: 14 }}>Cargando tarjeta...</div>
+        <div style={{ color: 'var(--text-3)', fontSize: FONT_SIZE.small }}>Cargando tarjeta...</div>
       </div>
     )
   }
@@ -54,11 +55,11 @@ export default function TarjetaPublicaPage() {
     return (
       <div style={{ flex: '1 0 auto', background: 'var(--bg)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', fontFamily: '"DM Sans", sans-serif', padding: 24 }}>
         <div style={{ marginBottom: 16, color: 'var(--brand-on-bg)' }}><Flag size={48} strokeWidth={1.5} /></div>
-        <h1 style={{ fontFamily: '"Playfair Display", serif', fontSize: 24, color: 'var(--text)', marginBottom: 8 }}>Tarjeta no encontrada</h1>
-        <p style={{ color: 'var(--text-3)', fontSize: 14, textAlign: 'center', maxWidth: 300 }}>
+        <h1 style={{ fontFamily: '"Playfair Display", serif', fontSize: FONT_SIZE.h1, color: 'var(--text)', marginBottom: 8 }}>Tarjeta no encontrada</h1>
+        <p style={{ color: 'var(--text-3)', fontSize: FONT_SIZE.small, textAlign: 'center', maxWidth: 300 }}>
           Esta tarjeta no existe o fue eliminada.
         </p>
-        <Link href="/" style={{ color: 'var(--brand-on-bg)', textDecoration: 'none', fontSize: 14, marginTop: 16, fontWeight: 600 }}>
+        <Link href="/" style={{ color: 'var(--brand-on-bg)', textDecoration: 'none', fontSize: FONT_SIZE.small, marginTop: 16, fontWeight: 600 }}>
           Ir a Golfers+
         </Link>
       </div>
@@ -85,11 +86,11 @@ export default function TarjetaPublicaPage() {
       {/* Header */}
       <div style={{ background: 'var(--bg-surface)', borderBottom: '1px solid var(--border)', padding: '12px 16px' }}>
         <div style={{ maxWidth: 720, margin: '0 auto', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <Link href={isLoggedIn ? '/perfil/historial' : '/'} style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--text-3)', textDecoration: 'none', fontSize: 13, fontWeight: 500 }}>
+          <Link href={isLoggedIn ? '/perfil/historial' : '/'} style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--text-3)', textDecoration: 'none', fontSize: FONT_SIZE.caption, fontWeight: 500 }}>
             <ArrowLeft size={16} />
             {isLoggedIn ? 'Mi historial' : 'Golfers+'}
           </Link>
-          <button onClick={() => void compartir()} disabled={publicando} aria-busy={publicando} style={{ display: 'flex', alignItems: 'center', gap: 6, background: 'none', border: '1px solid var(--border)', borderRadius: 8, padding: '6px 12px', minHeight: '44px', color: 'var(--text-3)', fontSize: 12, fontWeight: 600, cursor: publicando ? 'wait' : 'pointer', opacity: publicando ? 0.7 : 1 }}>
+          <button onClick={() => void compartir()} disabled={publicando} aria-busy={publicando} style={{ display: 'flex', alignItems: 'center', gap: 6, background: 'none', border: '1px solid var(--border)', borderRadius: 8, padding: '6px 12px', minHeight: '44px', color: 'var(--text-3)', fontSize: FONT_SIZE.caption, fontWeight: 600, cursor: publicando ? 'wait' : 'pointer', opacity: publicando ? 0.7 : 1 }}>
             <Share2 size={14} />
             Compartir
           </button>
@@ -100,10 +101,10 @@ export default function TarjetaPublicaPage() {
       <div style={{ maxWidth: 720, margin: '0 auto', padding: '20px 16px 60px' }}>
         {/* Course header */}
         <div style={{ marginBottom: 16, textAlign: 'center' }}>
-          <h1 style={{ fontFamily: '"Playfair Display", serif', fontSize: 22, fontWeight: 700, color: 'var(--text)', marginBottom: 4 }}>
+          <h1 style={{ fontFamily: '"Playfair Display", serif', fontSize: FONT_SIZE.h1, fontWeight: 700, color: 'var(--text)', marginBottom: 4 }}>
             {round.course_name}
           </h1>
-          <div style={{ fontSize: 13, color: 'var(--text-3)' }}>
+          <div style={{ fontSize: FONT_SIZE.caption, color: 'var(--text-3)' }}>
             {dateStr}
             {round.tee_color && ` · ${round.tee_color}`}
             {` · ${totalHoles} hoyos`}
@@ -126,23 +127,23 @@ export default function TarjetaPublicaPage() {
         {/* Notes */}
         {isOwner && round.notes && (
           <div style={{ marginTop: 16, padding: '12px 16px', background: 'var(--bg-surface)', borderRadius: 8, border: '1px solid var(--border)' }}>
-            <div style={{ fontSize: 11, color: 'var(--text-3)', fontWeight: 600, textTransform: 'uppercase' as const, letterSpacing: '0.06em', marginBottom: 4 }}>Notas</div>
-            <div style={{ fontSize: 13, color: 'var(--text-2)', lineHeight: 1.5 }}>{round.notes}</div>
+            <div style={{ fontSize: FONT_SIZE.caption, color: 'var(--text-3)', fontWeight: 600, marginBottom: 4 }}>Notas</div>
+            <div style={{ fontSize: FONT_SIZE.caption, color: 'var(--text-2)', lineHeight: 1.5 }}>{round.notes}</div>
           </div>
         )}
 
         {/* CTA para usuarios no logueados */}
         {!isLoggedIn && (
           <div style={{ marginTop: 24, padding: '20px', background: 'var(--bg-surface)', borderRadius: 12, border: '1px solid var(--border)', textAlign: 'center' }}>
-            <div style={{ fontSize: 15, fontWeight: 600, color: 'var(--text)', marginBottom: 6 }}>
+            <div style={{ fontSize: FONT_SIZE.body, fontWeight: 600, color: 'var(--text)', marginBottom: 6 }}>
               Registra tu propio score
             </div>
-            <div style={{ fontSize: 12, color: 'var(--text-3)', marginBottom: 14, lineHeight: 1.5 }}>
+            <div style={{ fontSize: FONT_SIZE.caption, color: 'var(--text-3)', marginBottom: 14, lineHeight: 1.5 }}>
               Crea tu cuenta gratis y juega con Golfers+
             </div>
             <Link href="/register" style={{
               display: 'inline-block', padding: '10px 24px', background: 'var(--brand)',
-              color: 'var(--brand-dark)', fontWeight: 700, fontSize: 14, borderRadius: 10,
+              color: 'var(--brand-dark)', fontWeight: 700, fontSize: FONT_SIZE.small, borderRadius: 10,
               textDecoration: 'none',
             }}>
               Unirme gratis

@@ -10,6 +10,7 @@ import { useFinalizeRonda } from '@/app/ronda-libre/[codigo]/score/hooks/useFina
 import { finalizarRondaLibre } from '@/lib/data/ronda-libre-scores'
 import { fetchRondaParaCierre } from '@/lib/data/ronda-libre-finalizar'
 import { addToast } from '@/hooks/useToast'
+import { saveScores as lsSave } from '@/lib/ronda/score-storage'
 import { AVISO_CRUCE_LO_CIERRA_EL_ORGANIZADOR, AVISO_FINALIZAR_SIN_SERVIDOR, avisoFaltaElHoyo, avisoFaltaElHoyoDelRival } from '@/components/ronda/finalizar-copy'
 
 const chain = (resolved: unknown): unknown => new Proxy({}, {
@@ -82,7 +83,7 @@ function montar(o: { p1: Record<number, number>; p2: Record<number, number>; hoy
   return { o, result, tocar, finalizar, guardarAhora, irAlHoyo, releerCruceDeLlave, setScores }
 }
 
-beforeEach(() => { vi.clearAllMocks() })
+beforeEach(() => { vi.clearAllMocks(); localStorage.clear() })
 
 describe('useFinalizeRonda — cruce de llave', () => {
   it('no se sabe si es cruce y la relectura tampoco lo sabe: no guarda, no rellena, no cierra; avisa', async () => {
@@ -204,5 +205,62 @@ describe('useFinalizeRonda — cruce de llave', () => {
     expect(beto.guardarAhora).toHaveBeenCalledWith('p2', { ...p2, 9: 4 })
     expect(finalizarRondaLibre).toHaveBeenCalled()
     expect(addToast).not.toHaveBeenCalledWith(expect.objectContaining({ title: AVISO_CRUCE_LO_CIERRA_EL_ORGANIZADOR.title }))
+  })
+
+  // Fable v4 P2: seguimiento del cierre del último hoyo de un cruce.
+  const aplicar = (setScores: ReturnType<typeof vi.fn>, previo: Record<string, Record<number, number>>) =>
+    setScores.mock.calls.map(([f]) => (f as (p: unknown) => Record<string, Record<number, number>>)(previo))
+
+  it('último hoyo: el guardado responde «finalizada» y el par gris guardado como «Siguiente» se deshace (P2-a)', async () => {
+    const t = montar({ p1: hasta(8), p2: hasta(8), hoyoEnPantalla: 9, esCruce: true, cruceSinTerminarEnPantalla: true })
+    t.guardarAhora.mockResolvedValue('finalizada' as never)
+    await t.tocar()
+    expect(t.guardarAhora).toHaveBeenCalledWith('p1', hasta(9))
+    expect(vi.mocked(lsSave).mock.calls.at(-1)).toEqual(['ABC123', 'p1', hasta(8)])
+    expect(aplicar(t.setScores, { p1: hasta(9), p2: hasta(8) }).at(-1)).toEqual({ p1: hasta(8), p2: hasta(8) })
+  })
+
+  it('los dos tocan a la vez: el 9 del rival llega mientras se guarda el propio; relee y sigue a la hoja, sin «Falta el hoyo» (P2-b)', async () => {
+    const base = { p1: hasta(8), p2: hasta(8) }
+    const t = montar({ p1: hasta(8), p2: hasta(8), hoyoEnPantalla: 9, esCruce: true, cruceSinTerminarEnPantalla: true, base })
+    t.guardarAhora.mockImplementation(async (id: string, sc: Record<number, number>) => { base[id as 'p1'] = { ...sc }; base.p2 = hasta(9); return 'guardado' as const })
+    await t.tocar()
+    expect(t.guardarAhora).toHaveBeenCalledWith('p1', hasta(9))
+    expect(addToast).not.toHaveBeenCalledWith(expect.objectContaining({ title: avisoFaltaElHoyoDelRival(9, ['Beto']).title }))
+    expect(finalizarRondaLibre).not.toHaveBeenCalled()
+    expect(t.result.current.confirmFinalize).toBe(true)
+    expect(aplicar(t.setScores, { p1: hasta(9), p2: hasta(8) })).toContainEqual({ p1: hasta(9), p2: hasta(9) })
+  })
+
+  it('las tarjetas frescas no pisan la de un jugador con respaldo sin subir en este teléfono (P2-c)', async () => {
+    const p2 = { ...hasta(9), 1: 5 }
+    const local = { ...hasta(9), 1: 6 }
+    localStorage.setItem('golfers_score_ABC123_p2', JSON.stringify({ codigoRonda: 'ABC123', scores: local, timestamp: Date.now(), sincronizado: false }))
+    const t = montar({ p1: hasta(8), p2, hoyoEnPantalla: 9, esCruce: true, cruceSinTerminarEnPantalla: true })
+    await t.tocar()
+    expect(t.result.current.confirmFinalize).toBe(true)
+    expect(aplicar(t.setScores, { p1: hasta(8), p2: local })).toContainEqual({ p1: hasta(8), p2: local })
+  })
+
+  it('Finalizar desde el 5 con todo al día hasta el 8: lleva al último hoyo, no dice «lo cierra el organizador» (P2-d)', async () => {
+    const t = montar({ p1: hasta(8), p2: hasta(8), hoyoEnPantalla: 5, esCruce: true, cruceSinTerminarEnPantalla: true })
+    await t.tocar()
+    expect(t.irAlHoyo).toHaveBeenCalledWith(9)
+    expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ title: avisoFaltaElHoyo(9), type: 'error' }))
+    expect(addToast).not.toHaveBeenCalledWith(expect.objectContaining({ title: AVISO_CRUCE_LO_CIERRA_EL_ORGANIZADOR.title }))
+    expect(t.guardarAhora).not.toHaveBeenCalled()
+  })
+  // Fable seguimiento v1 P2: Ana ya anotó su 9, vuelve al 5 y toca Finalizar; al que le falta el 9 es a Beto. Antes:
+  // «Falta el hoyo 9» y la llevaba al 9, donde no tiene nada que anotar.
+  it('Finalizar desde el 5 con el 9 propio ya anotado y sin el del rival: guarda su tarjeta y avisa que falta el de Beto', async () => {
+    const t = montar({ p1: hasta(9), p2: hasta(8), hoyoEnPantalla: 5, esCruce: true, cruceSinTerminarEnPantalla: true })
+    await t.tocar()
+    expect(t.irAlHoyo).not.toHaveBeenCalled()
+    expect(addToast).not.toHaveBeenCalledWith(expect.objectContaining({ title: avisoFaltaElHoyo(9) }))
+    expect(t.guardarAhora).toHaveBeenCalledWith('p1', hasta(9))
+    expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ ...avisoFaltaElHoyoDelRival(9, ['Beto']), type: 'info' }))
+    expect(addToast).not.toHaveBeenCalledWith(expect.objectContaining({ title: AVISO_CRUCE_LO_CIERRA_EL_ORGANIZADOR.title }))
+    expect(finalizarRondaLibre).not.toHaveBeenCalled()
+    expect(t.setScores).not.toHaveBeenCalled()
   })
 })

@@ -9,6 +9,7 @@ import type { LadoDeCopa } from '@/golf/formats/copa-match-play'
 import { EQUIPO_DE_COPA } from '@/lib/torneo/colores-de-copa'
 import { MarcaDeCapitan } from '@/app/torneo/[slug]/en-vivo/formats/MarcaDeCapitan'
 import { useCapitanesDeLaCopa, type CapitanesDeLaCopa } from '../hooks/useCapitanesDeLaCopa'
+import { FONT_SIZE } from '@/lib/font-size'
 
 export const COPY_CAPITANES = {
   titulo: 'Capitanes',
@@ -58,7 +59,7 @@ export function CapitanesDeLaCopaVista({ capitanes }: { capitanes: CapitanesDeLa
                   disabled={inactivo}
                   onChange={(ev) => capitanes.designar(e.id, ev.target.value || null)}
                   style={{
-                    minHeight: '44px', minWidth: 0, width: '100%', textOverflow: 'ellipsis', padding: '0 12px', borderRadius: '12px', fontSize: '15px',
+                    minHeight: '44px', minWidth: 0, width: '100%', textOverflow: 'ellipsis', padding: '0 12px', borderRadius: '12px', fontSize: FONT_SIZE.body,
                     border: '1px solid var(--border-md)', background: 'var(--bg-surface)', color: 'var(--text)',
                     cursor: inactivo ? 'not-allowed' : 'pointer',
                   }}

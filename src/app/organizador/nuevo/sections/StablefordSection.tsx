@@ -8,6 +8,7 @@
 import { useEffect, useState } from 'react'
 import type { TournamentConfig, StablefordConfig } from '@/lib/draft/types'
 import { PUNTOS_STABLEFORD_MAX, PUNTOS_STABLEFORD_MIN, TABLA_STABLEFORD_OFICIAL } from '@/golf/core/stableford-score'
+import { FONT_SIZE } from '@/lib/font-size'
 
 export interface StablefordSectionProps {
   config: TournamentConfig
@@ -162,7 +163,7 @@ const numInputStyle: React.CSSProperties = {
   background: 'var(--input-bg)',
   color: 'var(--text-primary)',
   fontFamily: '"DM Sans", sans-serif',
-  fontSize: 14,
+  fontSize: FONT_SIZE.body,
   textAlign: 'right',
   outline: 'none',
 }

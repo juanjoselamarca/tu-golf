@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import { adminColors, adminFonts } from './admin-tokens'
+import { FONT_SIZE } from '@/lib/font-size'
 
 interface AdminConfirmModalProps {
   open: boolean
@@ -117,7 +118,7 @@ export default function AdminConfirmModal({
             borderRadius: '8px',
             color: adminColors.ivory,
             fontFamily: "'DM Mono', monospace",
-            fontSize: '0.875rem',
+            fontSize: FONT_SIZE.body,
             outline: 'none',
             boxSizing: 'border-box',
             marginBottom: '24px',
