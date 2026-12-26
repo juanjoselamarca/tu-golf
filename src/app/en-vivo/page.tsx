@@ -52,6 +52,12 @@ interface RondaEnVivo {
   torneo?: { slug: string; nombre: string; formato?: string | null } | null
 }
 
+/** Con qué cancha se pide el feed: desde 2 letras; con menos, el feed entero (''). */
+function canchaBuscada(texto: string): string {
+  const t = texto.trim()
+  return t.length >= 2 ? t : ''
+}
+
 export default function EnVivoPage() {
   const [rondas, setRondas] = useState<RondaEnVivo[]>([])
   const [loading, setLoading] = useState(true)
@@ -59,6 +65,12 @@ export default function EnVivoPage() {
   const { user } = useAuth()
   const isLoggedIn = !!user
   const [fetchError, setFetchError] = useState(false)
+  /** Búsqueda con la que llegó lo que está en pantalla ('' = el feed entero). */
+  const [filtro, setFiltro] = useState('')
+  /** Rondas del último feed SIN filtro: decide si hay buscador. Con las filtradas, buscar lo hacía desaparecer. */
+  const [totalSinFiltro, setTotalSinFiltro] = useState(0)
+  /** Ya llegó un feed: si después falla un refresco, se conserva lo que hay en pantalla. */
+  const [cargado, setCargado] = useState(false)
 
   // Ref espejo de busqueda para que cargarFeed sea estable.
   // Sin esto, cada keystroke recreaba el callback y destruía/creaba
@@ -66,16 +78,30 @@ export default function EnVivoPage() {
   const busquedaRef = useRef('')
   useEffect(() => { busquedaRef.current = busqueda }, [busqueda])
 
+  // Una respuesta atrasada no pisa a la búsqueda actual ni a una más nueva ya mostrada. Las demás cuentan aunque ya haya
+  // salido otro pedido, también si fallan: con esperas de más de 30 s (el polling), exigir la última dejaba la pantalla
+  // cargando para siempre.
+  const pedidoRef = useRef(0)
+  const mostradoRef = useRef(0)
+
   const cargarFeed = useCallback(async () => {
+    const pedido = ++pedidoRef.current
+    const cancha = canchaBuscada(busquedaRef.current)
+    const vencido = () => pedido < mostradoRef.current || cancha !== canchaBuscada(busquedaRef.current)
     try {
-      const busq = busquedaRef.current
-      const params = busq.trim().length >= 2 ? `?cancha=${encodeURIComponent(busq.trim())}` : ''
+      const params = cancha ? `?cancha=${encodeURIComponent(cancha)}` : ''
       const res = await fetch(`/api/en-vivo${params}`)
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       const json = await res.json()
+      if (vencido()) return
+      mostradoRef.current = pedido
       const loaded = json.rondas ?? []
       setRondas(loaded)
+      setFiltro(cancha)
+      if (!cancha) setTotalSinFiltro(loaded.length)
+      setCargado(true)
       setFetchError(false)
+      setLoading(false)
       // Deja de seguir (también en el servidor) las rondas que ya no están en juego.
       // Solo con el feed completo: con búsqueda por cancha la API filtra en la query y
       // una ronda seguida de otra cancha no es "terminada"; con `completo: false` el
@@ -85,8 +111,8 @@ export default function EnVivoPage() {
         cleanupFollowedRounds([...loaded.map((r: RondaEnVivo) => r.codigo), ...((json.omitidas as string[] | undefined) ?? [])])
       }
     } catch {
+      if (vencido()) return
       setFetchError(true)
-    } finally {
       setLoading(false)
     }
   }, [])
@@ -122,6 +148,7 @@ export default function EnVivoPage() {
   // Una tarjeta por torneo (sus matches juntos) y una por ronda libre: es lo que el espectador cuenta como «activas».
   const { torneos, sueltas } = separarPorTorneo(rondas)
   const tarjetas = torneos.length + sueltas.length
+  const muestraBuscador = totalSinFiltro >= 3 || busqueda !== ''
 
   const tiempoRelativo = (instante: string) => {
     const diff = Date.now() - new Date(instante).getTime()
@@ -141,7 +168,7 @@ export default function EnVivoPage() {
         padding: '16px 16px 12px',
         borderBottom: '1px solid var(--border)',
       }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: rondas.length >= 3 ? '12px' : '0' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: muestraBuscador ? '12px' : '0' }}>
           {/* Dot pulsante */}
           <div style={{
             width: '8px', height: '8px', borderRadius: '50%',
@@ -164,11 +191,12 @@ export default function EnVivoPage() {
           )}
         </div>
 
-        {/* Buscador — solo si hay 3+ rondas */}
-        {rondas.length >= 3 && (
+        {/* Buscador — solo si hay 3+ rondas en juego, y siempre que haya algo escrito (para poder borrarlo) */}
+        {muestraBuscador && (
           <input
             type="text"
             placeholder="Buscar cancha..."
+            aria-label="Buscar cancha"
             value={busqueda}
             onChange={e => setBusqueda(e.target.value)}
             style={{
@@ -183,9 +211,14 @@ export default function EnVivoPage() {
 
       {/* Feed */}
       <div style={{ padding: '16px' }}>
+        {fetchError && cargado && !loading && (
+          <p role="status" style={{ margin: '0 0 12px', fontSize: FONT_SIZE.body, fontFamily: 'var(--font-dm-sans)', color: 'var(--text-2)', textAlign: 'center' }}>
+            Sin conexión · reintentando
+          </p>
+        )}
         {loading ? (
           <LoadingSkeleton lines={4} />
-        ) : fetchError ? (
+        ) : fetchError && !cargado ? (
           /* Error de conexión */
           <div style={{ textAlign: 'center', padding: '60px 20px' }}>
             <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '16px' }}><Radio size={56} strokeWidth={1.5} /></div>
@@ -203,6 +236,18 @@ export default function EnVivoPage() {
               padding: '14px 28px', background: 'var(--brand)', color: 'var(--brand-dark)',
               borderRadius: '10px', fontSize: '15px', fontWeight: 700, border: 'none', cursor: 'pointer',
             }}>Reintentar</button>
+          </div>
+        ) : rondas.length === 0 && filtro ? (
+          /* La búsqueda no encontró nada: hay gente jugando en otras canchas */
+          <div style={{ textAlign: 'center', padding: '60px 20px' }}>
+            <h2 style={{
+              fontFamily: 'var(--font-playfair)', fontSize: '22px', fontWeight: 700,
+              color: 'var(--text)', marginBottom: '24px', overflowWrap: 'anywhere',
+            }}>Sin rondas en «{filtro}»</h2>
+            <button onClick={() => { setBusqueda(''); busquedaRef.current = ''; cargarFeed() }} style={{
+              padding: '14px 28px', background: 'var(--brand)', color: 'var(--brand-dark)',
+              borderRadius: '10px', fontSize: '15px', fontWeight: 700, border: 'none', cursor: 'pointer',
+            }}>Ver todas</button>
           </div>
         ) : rondas.length === 0 ? (
           /* Estado vacío */
