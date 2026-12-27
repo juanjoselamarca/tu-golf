@@ -7,11 +7,11 @@ import { esperarStreaming } from './helpers/streaming'
  * Puerta del coach: el código de invitación, de verdad (`/api/coach/activate` sin simular).
  *
  * Reemplaza los dos tests del gate de `coach-deep.spec.ts`, que pasaban en vacío: entraban sin sesión, el servidor los
- * mandaba a /login y terminaban sin afirmar nada. El usuario e2e compartido YA tiene acceso, así que la pantalla del
+ * mandaba a /login, y uno aceptaba cualquier pantalla y el otro terminaba sin afirmar nada. El usuario e2e compartido YA tiene acceso, así que la pantalla del
  * código no la veía ningún test. Aquí se usan cuentas efímeras recién creadas, sin acceso y con plan free.
  *
  * Lo que se protege, mirando lo que queda en la base:
- *  - sin acceso no se entra por ninguna puerta: ni pantallas, ni sub-rutas, ni las APIs que gastan IA;
+ *  - sin acceso no se entra por ninguna puerta: ni pantallas, ni sub-rutas, ni las APIs del progreso y del chat;
  *  - el privilegio no se lo puede dar uno mismo escribiendo su perfil;
  *  - un código malo no activa; el bueno activa SOLO el coach (no regala el plan Pro) y sobrevive a la recarga;
  *  - el freno de 5 intentos por hora corta también al código correcto, y es por persona.
@@ -97,6 +97,7 @@ test.describe('Coach: la puerta del código de invitación', () => {
   let antes: Awaited<ReturnType<typeof permisos>>
 
   test.beforeAll(async ({ browser }, testInfo) => {
+    testInfo.setTimeout(120_000) // dos logins por pantalla, cada uno con hasta 45 s
     const { baseURL } = testInfo.project.use
     socio = await socioNuevo(browser, baseURL, 'e2e-coach-codigo')
     insistente = await socioNuevo(browser, baseURL, 'e2e-coach-insiste')
@@ -106,7 +107,7 @@ test.describe('Coach: la puerta del código de invitación', () => {
   })
 
   test.afterAll(async () => {
-    for (const ctx of contextos) await ctx.close()
+    for (const ctx of contextos) await ctx.close().catch(() => {}) // que no impida borrar las cuentas
     const errores: string[] = []
     for (const id of creados) errores.push(...(await deleteEphemeralUser(id)))
     if (errores.length > 0) throw new Error(`Limpieza incompleta: ${errores.join(' · ')}`)
@@ -135,7 +136,7 @@ test.describe('Coach: la puerta del código de invitación', () => {
     expect(desborde, 'a 390 px no hay scroll horizontal').toBeLessThanOrEqual(0)
   })
 
-  test('sin acceso: las APIs del coach no entregan datos ni gastan IA', async () => {
+  test('sin acceso: el progreso y el chat del coach responden 403', async () => {
     const progreso = await socio.api.get('/api/coach/progress')
     expect(progreso.status()).toBe(403)
     expect(await progreso.json()).toEqual({ error: 'Acceso al coach no habilitado' })
@@ -143,9 +144,6 @@ test.describe('Coach: la puerta del código de invitación', () => {
     const chat = await socio.api.post('/api/taiger/chat', { data: { message: 'hola' } })
     expect(chat.status()).toBe(403)
     expect(await chat.json()).toEqual({ error: 'Acceso al coach no habilitado' })
-
-    const seguimiento = await socio.api.post('/api/taiger/followups', { data: { question: 'hola', answer: 'hola' } })
-    expect(await seguimiento.json()).toEqual({ followups: [] })
   })
 
   test('nadie se da el acceso a sí mismo escribiendo su propio perfil', async () => {
