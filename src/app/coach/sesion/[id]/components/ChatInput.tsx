@@ -65,6 +65,7 @@ export function ChatInput({ value, onChange, onSend, streaming, keyboardInset, k
     }}>
       <textarea
         ref={taRef}
+        className="taiger-input"
         value={value}
         onChange={e => onChange(e.target.value)}
         onKeyDown={e => {
@@ -82,14 +83,13 @@ export function ChatInput({ value, onChange, onSend, streaming, keyboardInset, k
           maxHeight: MAX_H,
           resize: 'none',
           background: 'var(--bg)',
-          border: '1px solid rgba(196,153,42,0.3)',
+          border: '1px solid var(--text-3)',
           borderRadius: 10,
           padding: '13px 16px',
           color: 'var(--text)',
           fontSize: FONT_SIZE.body,
           lineHeight: 1.4,
           fontFamily: 'inherit',
-          outline: 'none',
           opacity: inputDisabled ? 0.5 : 1,
           overflowY: 'auto',
         }}

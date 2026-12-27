@@ -16,6 +16,7 @@ export function ChatStyles() {
         0%, 100% { transform: scale(1); opacity: 1; }
         50% { transform: scale(1.4); opacity: 0.4; }
       }
+      .taiger-input:focus-visible { outline: 2px solid var(--brand-on-bg); outline-offset: -1px; }
       .taiger-md > *:first-child { margin-top: 0; }
       .taiger-md > *:last-child { margin-bottom: 0; }
       .taiger-md p { margin: 0 0 10px 0; }
