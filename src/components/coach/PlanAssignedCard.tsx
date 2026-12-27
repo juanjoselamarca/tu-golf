@@ -10,7 +10,9 @@
  */
 
 import { useState } from 'react'
+import { Target } from '@/components/icons'
 import { FONT_SIZE } from '@/lib/font-size'
+import { TARJETA_CHAT } from './tarjeta-chat'
 
 export interface AssignedPlan {
   plan_id: string
@@ -31,6 +33,8 @@ interface Props {
   onChangeFocus?: () => void
 }
 
+const ERROR_AL_ACEPTAR = 'No se pudo registrar la aceptación'
+
 const OP_LABEL: Record<string, string> = { lte: '≤', gte: '≥', eq: '=' }
 
 export function PlanAssignedCard({ plan, onChangeFocus }: Props) {
@@ -48,12 +52,14 @@ export function PlanAssignedCard({ plan, onChangeFocus }: Props) {
         credentials: 'include',
       })
       if (!r.ok) {
-        const j = await r.json().catch(() => ({}))
-        throw new Error(j.error ?? `HTTP ${r.status}`)
+        // Solo el 429 trae un texto para el jugador; el resto son códigos internos («plan_not_found», error de la base).
+        const j = r.status === 429 ? await r.json().catch(() => ({})) : {}
+        setAcceptError(j.error ?? ERROR_AL_ACEPTAR)
+        return
       }
       setAccepted(true)
-    } catch (e) {
-      setAcceptError(e instanceof Error ? e.message : 'No se pudo registrar la aceptación')
+    } catch {
+      setAcceptError(ERROR_AL_ACEPTAR)
     } finally {
       setAccepting(false)
     }
@@ -65,15 +71,7 @@ export function PlanAssignedCard({ plan, onChangeFocus }: Props) {
     : null
 
   return (
-    <div style={{
-      background: 'linear-gradient(135deg, rgba(196,153,42,0.10), rgba(196,153,42,0.04))',
-      border: '1px solid rgba(196,153,42,0.35)',
-      borderRadius: 16,
-      padding: '20px 22px',
-      margin: '16px 0',
-      maxWidth: 360,
-      boxShadow: '0 1px 2px rgba(0,0,0,0.04), 0 8px 24px -12px rgba(196,153,42,0.30)',
-    }}>
+    <div style={TARJETA_CHAT}>
       <div style={{
         display: 'flex',
         alignItems: 'center',
@@ -83,7 +81,7 @@ export function PlanAssignedCard({ plan, onChangeFocus }: Props) {
         color: 'var(--brand-on-bg)',
         marginBottom: 10,
       }}>
-        <span style={{ fontSize: FONT_SIZE.small }}>🎯</span>
+        <Target size={20} strokeWidth={1.75} aria-hidden />
         Plan asignado
       </div>
 
@@ -121,7 +119,7 @@ export function PlanAssignedCard({ plan, onChangeFocus }: Props) {
         gap: 10,
         marginTop: 14,
         paddingTop: 14,
-        borderTop: '1px solid rgba(196,153,42,0.18)',
+        borderTop: '1px solid var(--border)',
       }}>
         {accepted ? (
           <div style={{
@@ -132,7 +130,7 @@ export function PlanAssignedCard({ plan, onChangeFocus }: Props) {
             color: 'var(--status-live-fg)',
             background: 'rgba(34,197,94,0.10)',
             border: '1px solid rgba(34,197,94,0.30)',
-            borderRadius: 10,
+            borderRadius: 12,
             textAlign: 'center',
           }}>
             ✓ Plan aceptado · empezamos
@@ -151,7 +149,7 @@ export function PlanAssignedCard({ plan, onChangeFocus }: Props) {
                 color: 'var(--brand-dark)',
                 background: 'var(--brand)',
                 border: 'none',
-                borderRadius: 10,
+                borderRadius: 12,
                 cursor: accepting ? 'wait' : 'pointer',
                 opacity: accepting ? 0.7 : 1,
                 transition: 'filter 200ms',
@@ -172,7 +170,7 @@ export function PlanAssignedCard({ plan, onChangeFocus }: Props) {
                 color: 'var(--brand-on-bg)',
                 background: 'transparent',
                 border: '1px solid rgba(196,153,42,0.35)',
-                borderRadius: 10,
+                borderRadius: 12,
                 cursor: 'pointer',
               }}
             >
@@ -182,7 +180,7 @@ export function PlanAssignedCard({ plan, onChangeFocus }: Props) {
         )}
       </div>
       {acceptError && (
-        <div style={{
+        <div role="alert" style={{
           marginTop: 10, padding: '6px 10px', fontSize: FONT_SIZE.caption,
           color: 'var(--status-closed-fg)', background: 'var(--status-closed-bg)',
           border: '1px solid var(--status-closed-bg)', borderRadius: 8,

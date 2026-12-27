@@ -3,15 +3,16 @@
 /**
  * RoundMiniChart — bar chart inline de scores hoyo por hoyo vs par.
  *
- * Cada barra: alta proporcional al score, color por resultado (eagle/birdie
- * verde, par neutro, bogey amarillo, doble+ rojo). Línea horizontal del par
- * promedio. Numero del hoyo abajo.
+ * Cada barra: alto proporcional al score, color por resultado (`getScoreIndicator`, la misma
+ * fuente de la tarjeta). Línea punteada en el par de cada hoyo. Número del hoyo abajo.
  *
  * SVG puro, sin libs externas. Render inline en el chat cuando el coach
  * analiza una ronda específica.
  */
 import { fechaDeCalendario } from '@/lib/format'
 import { FONT_SIZE } from '@/lib/font-size'
+import { getScoreIndicator } from '@/components/ScoreSymbol'
+import { TARJETA_CHAT } from './tarjeta-chat'
 
 export interface RoundSummary {
   course_name: string | null
@@ -55,14 +56,7 @@ export function RoundMiniChart({ summary }: Props) {
   const showSplit = validHoles >= 18
 
   return (
-    <div style={{
-      background: 'var(--bg-surface)',
-      border: '1px solid var(--border)',
-      borderRadius: 12,
-      padding: '14px 16px',
-      margin: '8px 0',
-      maxWidth: 360,
-    }}>
+    <div style={TARJETA_CHAT}>
       <div style={{
         display: 'flex',
         justifyContent: 'space-between',
@@ -101,8 +95,6 @@ export function RoundMiniChart({ summary }: Props) {
           const x = padX + i * barW
           const y = yScale(s)
           const h = padTop + innerH - y
-          const overPar = par != null ? s - par : 0
-          const fill = barColor(overPar)
           return (
             <g key={i}>
               <rect
@@ -110,7 +102,10 @@ export function RoundMiniChart({ summary }: Props) {
                 y={y}
                 width={barW - 2}
                 height={h}
-                fill={fill}
+                {...(par != null
+                  ? { fill: colorDeBarra(s, par) }
+                  // Sin par conocido no hay resultado que pintar: barra hueca, para que no se lea como par.
+                  : { fill: 'none', stroke: 'var(--text-3)', vectorEffect: 'non-scaling-stroke' as const })}
                 rx={2}
               />
               {par != null && (
@@ -119,8 +114,9 @@ export function RoundMiniChart({ summary }: Props) {
                   y1={yScale(par)}
                   x2={x + barW}
                   y2={yScale(par)}
-                  stroke="rgba(255,255,255,0.6)"
+                  stroke="var(--text)"
                   strokeWidth={1}
+                  vectorEffect="non-scaling-stroke"
                   strokeDasharray="2 2"
                 />
               )}
@@ -167,23 +163,23 @@ export function RoundMiniChart({ summary }: Props) {
         marginTop: 8,
         flexWrap: 'wrap',
       }}>
-        <Legend color={barColor(-1)} label="birdie" />
-        <Legend color={barColor(0)} label="par" />
-        <Legend color={barColor(1)} label="bogey" />
-        <Legend color={barColor(2)} label="doble" />
-        <Legend color={barColor(3)} label="+" />
+        {LEYENDA.map(([label, gross]) => (
+          <Legend key={label} color={colorDeBarra(gross, PAR_DE_LEYENDA)} label={label} />
+        ))}
       </div>
     </div>
   )
 }
 
-function barColor(overPar: number): string {
-  if (overPar <= -2) return 'var(--status-live-fg)' // eagle+
-  if (overPar === -1) return 'var(--status-live-fg)' // birdie
-  if (overPar === 0) return '#94a8c0'  // par
-  if (overPar === 1) return '#f59e0b'  // bogey
-  if (overPar === 2) return '#ef4444'  // doble
-  return '#7f1d1d' // triple+
+const PAR_DE_LEYENDA = 4
+/** [etiqueta, golpes en un par 4]: la leyenda pasa por la misma función que las barras. */
+const LEYENDA: ReadonlyArray<readonly [string, number]> = [
+  ['eagle', 2], ['birdie', 3], ['par', 4], ['bogey', 5], ['doble+', 6],
+]
+
+/** El par no lleva color en `getScoreIndicator`; una barra sí necesita relleno: el neutro `--par`. */
+function colorDeBarra(gross: number, par: number): string {
+  return getScoreIndicator(gross, par).color || 'var(--par)'
 }
 
 function Legend({ color, label }: { color: string; label: string }) {
