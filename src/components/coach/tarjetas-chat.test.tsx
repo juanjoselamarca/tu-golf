@@ -22,11 +22,11 @@ const ronda = (scores: number[], pars: Array<number | null>) => ({
 })
 
 describe('RoundMiniChart', () => {
-  it('pinta cada barra con el color de resultado de la tarjeta: birdie celeste, no verde', () => {
+  it('pinta cada barra con el color de resultado de la tarjeta: birdie celeste, no verde; sin par, hueca', () => {
     const { container } = render(<RoundMiniChart summary={ronda([2, 3, 4, 5, 6, 7, 5], [4, 4, 4, 4, 4, 4, null])} />)
     expect([...container.querySelectorAll('rect')].map(r => r.getAttribute('fill'))).toEqual([
       GARMIN_COLORS.eagle, GARMIN_COLORS.birdie, 'var(--par)', GARMIN_COLORS.bogey,
-      GARMIN_COLORS.double, GARMIN_COLORS.double, 'var(--par)',
+      GARMIN_COLORS.double, GARMIN_COLORS.double, 'none',
     ])
   })
 

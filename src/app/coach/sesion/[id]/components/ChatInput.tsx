@@ -84,7 +84,7 @@ export function ChatInput({ value, onChange, onSend, streaming, keyboardInset, k
           resize: 'none',
           background: 'var(--bg)',
           border: '1px solid var(--text-3)',
-          borderRadius: 10,
+          borderRadius: 12,
           padding: '13px 16px',
           color: 'var(--text)',
           fontSize: FONT_SIZE.body,
@@ -101,7 +101,7 @@ export function ChatInput({ value, onChange, onSend, streaming, keyboardInset, k
         style={{
           width: 48,
           height: 48,
-          borderRadius: 10,
+          borderRadius: 12,
           background: inputDisabled || !value.trim() ? 'rgba(196,153,42,0.15)' : 'var(--brand)',
           border: 'none',
           color: inputDisabled || !value.trim() ? 'var(--text-2)' : 'var(--brand-dark)',

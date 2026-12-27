@@ -130,7 +130,7 @@ export function PlanAssignedCard({ plan, onChangeFocus }: Props) {
             color: 'var(--status-live-fg)',
             background: 'rgba(34,197,94,0.10)',
             border: '1px solid rgba(34,197,94,0.30)',
-            borderRadius: 10,
+            borderRadius: 12,
             textAlign: 'center',
           }}>
             ✓ Plan aceptado · empezamos
@@ -149,7 +149,7 @@ export function PlanAssignedCard({ plan, onChangeFocus }: Props) {
                 color: 'var(--brand-dark)',
                 background: 'var(--brand)',
                 border: 'none',
-                borderRadius: 10,
+                borderRadius: 12,
                 cursor: accepting ? 'wait' : 'pointer',
                 opacity: accepting ? 0.7 : 1,
                 transition: 'filter 200ms',
@@ -170,7 +170,7 @@ export function PlanAssignedCard({ plan, onChangeFocus }: Props) {
                 color: 'var(--brand-on-bg)',
                 background: 'transparent',
                 border: '1px solid rgba(196,153,42,0.35)',
-                borderRadius: 10,
+                borderRadius: 12,
                 cursor: 'pointer',
               }}
             >

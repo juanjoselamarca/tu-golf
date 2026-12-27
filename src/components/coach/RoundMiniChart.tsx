@@ -95,7 +95,6 @@ export function RoundMiniChart({ summary }: Props) {
           const x = padX + i * barW
           const y = yScale(s)
           const h = padTop + innerH - y
-          const fill = colorDeBarra(s, par)
           return (
             <g key={i}>
               <rect
@@ -103,7 +102,10 @@ export function RoundMiniChart({ summary }: Props) {
                 y={y}
                 width={barW - 2}
                 height={h}
-                fill={fill}
+                {...(par != null
+                  ? { fill: colorDeBarra(s, par) }
+                  // Sin par conocido no hay resultado que pintar: barra hueca, para que no se lea como par.
+                  : { fill: 'none', stroke: 'var(--text-3)', vectorEffect: 'non-scaling-stroke' as const })}
                 rx={2}
               />
               {par != null && (
@@ -176,8 +178,8 @@ const LEYENDA: ReadonlyArray<readonly [string, number]> = [
 ]
 
 /** El par no lleva color en `getScoreIndicator`; una barra sí necesita relleno: el neutro `--par`. */
-function colorDeBarra(gross: number, par: number | null | undefined): string {
-  return (par != null && getScoreIndicator(gross, par).color) || 'var(--par)'
+function colorDeBarra(gross: number, par: number): string {
+  return getScoreIndicator(gross, par).color || 'var(--par)'
 }
 
 function Legend({ color, label }: { color: string; label: string }) {
