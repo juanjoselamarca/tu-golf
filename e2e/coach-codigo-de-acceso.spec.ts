@@ -1,6 +1,7 @@
 import { test, expect, devices, type APIRequestContext, type Browser, type BrowserContext, type Page } from '@playwright/test'
 import { createClient } from '@supabase/supabase-js'
 import { adminClient, createEphemeralUserConCredenciales, deleteEphemeralUser, sinError } from './helpers/ronda-fixture'
+import { esperarStreaming } from './helpers/streaming'
 
 /**
  * Puerta del coach: el código de invitación, de verdad (`/api/coach/activate` sin simular).
@@ -66,12 +67,26 @@ const botonAbrir = (page: Page) => page.getByRole('button', { name: 'Ingresar c�
 const campo = (page: Page) => page.getByPlaceholder('Tu código')
 const botonActivar = (page: Page) => page.getByRole('button', { name: 'Activar', exact: true })
 
+/** Texto dentro de <main>: mientras React streamea, una copia oculta del mismo texto vive fuera de <main>. */
+const texto = (page: Page, t: string | RegExp) => page.getByRole('main').getByText(t)
+
+/** Abre el campo del código. Reintenta: un toque antes de que la pantalla hidrate se pierde. */
+async function abrirCampo(page: Page) {
+  await page.goto('/coach')
+  await esperarStreaming(page)
+  await expect(async () => {
+    if (await campo(page).count() === 0) await botonAbrir(page).click({ timeout: 2_000 })
+    await expect(campo(page)).toBeVisible({ timeout: 2_000 })
+  }).toPass({ timeout: 20_000 })
+}
+
 /** Está la pantalla del código y nada del coach detrás. */
 async function esperarPuertaCerrada(page: Page) {
   await expect(page).toHaveURL(/\/coach$/)
-  await expect(page.getByText('Acceso por invitación.')).toBeVisible()
+  await esperarStreaming(page)
+  await expect(texto(page, 'Acceso por invitación.')).toBeVisible()
   await expect(botonAbrir(page)).toBeVisible()
-  await expect(page.getByText('Bienvenido a tAIger+')).toHaveCount(0)
+  await expect(texto(page, 'Bienvenido a tAIger+')).toHaveCount(0)
 }
 
 test.describe.configure({ mode: 'serial' })
@@ -148,8 +163,7 @@ test.describe('Coach: la puerta del código de invitación', () => {
 
   test('código equivocado: lo dice, no activa nada y deja corregir', async () => {
     const { page } = socio
-    await page.goto('/coach')
-    await botonAbrir(page).click()
+    await abrirCampo(page)
     await expect(campo(page)).toBeFocused()
     await expect(botonActivar(page), 'con el campo vacío no se puede enviar').toBeDisabled()
 
@@ -159,12 +173,12 @@ test.describe('Coach: la puerta del código de invitación', () => {
     await botonActivar(page).click()
     expect((await respuesta).status()).toBe(403)
 
-    await expect(page.getByText('Código incorrecto')).toBeVisible()
+    await expect(texto(page, 'Código incorrecto')).toBeVisible()
     await expect(campo(page), 'lo escrito no se borra').toHaveValue('TAIGER24')
     expect(await permisos(socio.id)).toEqual(antes)
 
     await campo(page).fill('T')
-    await expect(page.getByText('Código incorrecto'), 'el error se va al corregir').toHaveCount(0)
+    await expect(texto(page, 'Código incorrecto'), 'el error se va al corregir').toHaveCount(0)
   })
 
   test('freno: al sexto intento en una hora ni el código correcto activa', async () => {
@@ -189,34 +203,32 @@ test.describe('Coach: la puerta del código de invitación', () => {
   // con un 500. Quitar el fixme cuando la pantalla muestre el mensaje que ya manda la API.
   test.fixme('freno en pantalla: dice que espere, no que el código está malo', async () => {
     const { page } = insistente
-    await page.goto('/coach')
-    await botonAbrir(page).click()
+    await abrirCampo(page)
     await campo(page).fill(CODIGO)
     await botonActivar(page).click()
-    await expect(page.getByText(/Demasiados intentos/)).toBeVisible()
-    await expect(page.getByText('Código incorrecto')).toHaveCount(0)
+    await expect(texto(page, /Demasiados intentos/)).toBeVisible()
+    await expect(texto(page, 'Código incorrecto')).toHaveCount(0)
   })
 
   // Corre DESPUÉS del freno a propósito: que otra persona haya agotado sus intentos no puede dejar a este socio afuera.
   test('código correcto, en minúsculas y con espacios: abre el coach, sin regalar el plan Pro', async () => {
     const { page } = socio
-    await page.goto('/coach')
-    await botonAbrir(page).click()
+    await abrirCampo(page)
     await campo(page).fill(` ${CODIGO.toLowerCase()} `)
     const respuesta = page.waitForResponse('**/api/coach/activate')
     await campo(page).press('Enter')
     expect((await respuesta).status()).toBe(200)
 
     // La pantalla se reemplaza sola, sin que el usuario recargue.
-    await expect(page.getByText('Bienvenido a tAIger+')).toBeVisible({ timeout: 20_000 })
-    await expect(page.getByText('Acceso por invitación.')).toHaveCount(0)
+    await expect(texto(page, 'Bienvenido a tAIger+')).toBeVisible({ timeout: 20_000 })
+    await expect(texto(page, 'Acceso por invitación.')).toHaveCount(0)
     expect(await permisos(socio.id), 'cambia solo el acceso al coach').toEqual({ ...antes, coach_access_enabled: true })
   })
 
   test('con acceso: queda abierto al volver, también en el progreso y su API', async () => {
     const { page } = socio
     await page.goto('/coach')
-    await expect(page.getByText('Bienvenido a tAIger+')).toBeVisible()
+    await expect(texto(page, 'Bienvenido a tAIger+')).toBeVisible()
     await expect(botonAbrir(page)).toHaveCount(0)
 
     const progreso = page.waitForResponse('**/api/coach/progress')
