@@ -81,6 +81,7 @@ export default defineConfig({
         'historial-data-integrity.spec.ts',
         'import-csv-flow.spec.ts',
         'coach-deep.spec.ts',
+        'coach-codigo-de-acceso.spec.ts',
         'coach-progreso-datos.spec.ts',
         'torneo-anotar-mi-score.spec.ts',
         'torneo-iniciar-match-play-scramble.spec.ts',
