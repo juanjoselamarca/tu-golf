@@ -1,5 +1,6 @@
 'use client'
 import { FONT_SIZE } from '@/lib/font-size'
+import { TARJETA_CHAT } from './tarjeta-chat'
 
 /**
  * ScoreProjectionCard — render del objetivo/proyección de score que produjo la
@@ -8,8 +9,7 @@ import { FONT_SIZE } from '@/lib/font-size'
  * que esté mal. Si la cancha no tiene par completo verificado, `absolute` es null
  * y se muestra solo el "+N sobre par".
  *
- * Sigue el lenguaje visual de PlanAssignedCard (dorado/crema premium, tokens de
- * color, sin hardcodes de texto). El número es la garantía dura del coach.
+ * Misma superficie que las otras tarjetas del chat (`TARJETA_CHAT`). El número es la garantía dura del coach.
  */
 
 export interface ScoreProjection {
@@ -49,15 +49,7 @@ export function ScoreProjectionCard({ projection }: Props) {
 
   return (
     <div
-      style={{
-        background: 'linear-gradient(135deg, rgba(196,153,42,0.10), rgba(196,153,42,0.04))',
-        border: '1px solid rgba(196,153,42,0.35)',
-        borderRadius: 16,
-        padding: '20px 22px',
-        margin: '16px 0',
-        maxWidth: 360,
-        boxShadow: '0 1px 2px rgba(0,0,0,0.04), 0 8px 24px -12px rgba(196,153,42,0.30)',
-      }}
+      style={TARJETA_CHAT}
     >
       <div
         style={{
@@ -107,10 +99,10 @@ export function ScoreProjectionCard({ projection }: Props) {
               style={{
                 fontSize: FONT_SIZE.caption,
                 color: 'var(--text-2)',
-                background: 'rgba(196,153,42,0.08)',
-                border: '1px solid rgba(196,153,42,0.18)',
-                borderRadius: 999,
-                padding: '3px 10px',
+                background: 'var(--bg)',
+                border: '1px solid var(--border)',
+                borderRadius: 8,
+                padding: '4px 8px',
               }}
             >
               <strong style={{ color: 'var(--text)', fontWeight: 600 }}>{distribution[k]}</strong> {label}
