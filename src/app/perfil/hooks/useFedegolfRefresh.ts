@@ -14,11 +14,14 @@ type FedegolfMsg = { kind: 'ok' | 'warn' | 'error'; text: string } | null
 /**
  * @param onSinIndice FedeGolf dijo si tiene índice vigente para el RUT (true = no lo
  *   tiene): el perfil deja de rotular el índice como oficial sin recargar.
+ * @param onRequiereReconexion FedeGolf rechazó la clave guardada: el perfil muestra
+ *   «Reconectar FedeGolf» en el acto, en vez de un mensaje sin dónde hacerlo.
  */
 export function useFedegolfRefresh(
   profile: Profile,
   onProfile: (p: Profile) => void,
   onSinIndice: (sinIndice: boolean) => void,
+  onRequiereReconexion: () => void,
 ) {
   const [refreshing, setRefreshing] = useState(false)
   const [msg, setMsg] = useState<FedegolfMsg>(null)
@@ -43,6 +46,7 @@ export function useFedegolfRefresh(
             error?:           string
           }
         | null
+      if (res.ok && body?.requiere_reconexion) onRequiereReconexion()
       if (res.status === 404 || body?.error === MENSAJE_NO_VINCULADO) {
         setMsg({ kind: 'warn', text: 'Vincula tu cuenta FedeGolf primero.' })
       } else if (!res.ok || body?.ok === false) {
@@ -57,8 +61,8 @@ export function useFedegolfRefresh(
             : 'FedeGolf no tiene un índice vigente para tu RUT. Mantenemos tu último índice.',
         })
       } else if (body?.degradado && body.requiere_reconexion) {
-        // FedeGolf sí responde: lo que no sirve es la clave guardada.
-        setMsg({ kind: 'warn', text: 'Cambiaste tu clave en FedeGolf. Reconecta tu cuenta para actualizar tu índice.' })
+        // FedeGolf sí responde: lo que no sirve es la clave guardada. La tarjeta ya
+        // lo dice y ofrece reconectar; decir "no está respondiendo" sería mentira.
       } else if (body?.degradado) {
         // FedeGolf no respondió: el índice mostrado es el último conocido. No es
         // "ya está actualizado" (sería mentira) ni un error del usuario.

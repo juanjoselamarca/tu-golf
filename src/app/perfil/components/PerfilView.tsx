@@ -54,6 +54,7 @@ export function PerfilView({ initialProfile, userEmail, tourneysPlayed, cpiData,
       ...s,
       sinIndiceDesde: sinIndice ? (s.sinIndiceDesde ?? new Date().toISOString()) : null,
     })),
+    () => setFedegolfStatus((s) => ({ ...s, vinculado: false, requiereReconexion: true })),
   )
 
   // Vincular/desvincular FedeGolf. Al vincular, el backend ya guardó el índice
