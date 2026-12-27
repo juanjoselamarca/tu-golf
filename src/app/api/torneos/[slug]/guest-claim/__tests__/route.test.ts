@@ -20,6 +20,15 @@ vi.mock('@/lib/rate-limit', () => ({
   rateLimitHeaders: () => ({}),
 }))
 
+// Workflow que lleva las tarjetas cerradas al historial.
+const start = vi.hoisted(() => vi.fn())
+const after = vi.hoisted(() => vi.fn())
+const captureError = vi.hoisted(() => vi.fn())
+vi.mock('workflow/api', () => ({ start }))
+vi.mock('next/server', async (original) => ({ ...(await original<typeof import('next/server')>()), after }))
+vi.mock('@/lib/error-tracking', () => ({ captureError }))
+vi.mock('@/lib/data/tournaments/historial-del-cierre', () => ({ historialDelReclamo: vi.fn(), guardarRondas: vi.fn() }))
+
 // Admin client fake: respuestas por tabla + registro de filtros y updates.
 type Filtro = [string, unknown]
 const updates: Array<{ table: string; values: Record<string, unknown>; filtros: Filtro[] }> = []
@@ -27,15 +36,24 @@ let tournament: { id: string } | null
 let guestPlayer: { id: string; player_name: string | null; user_id: string | null } | null
 let existingPlayer: { id: string } | null
 let profile: { name: string | null } | null
+let rondas: Array<{ id: string; status: string }>
+let fallaLectura: string | null
+/** Updates ya aplicados cuando se leyeron las rondas: el vínculo tiene que ir primero. */
+let vinculadoAlLeerRondas = false
 const playerLookups: Filtro[][] = []
 
 function builder(table: string) {
   const filtros: Filtro[] = []
   let update: Record<string, unknown> | null = null
+  let estados: string[] = []
   const b = {
     select: () => b,
     eq: (col: string, val: unknown) => {
       filtros.push([col, val])
+      return b
+    },
+    in: (_col: string, vals: string[]) => {
+      estados = vals
       return b
     },
     update: (values: Record<string, unknown>) => {
@@ -43,6 +61,7 @@ function builder(table: string) {
       return b
     },
     maybeSingle: async () => {
+      if (table === fallaLectura) return { data: null, error: { message: 'timeout' } }
       if (table === 'tournaments') return { data: tournament }
       if (table === 'profiles') return { data: profile }
       if (table === 'players') {
@@ -52,8 +71,13 @@ function builder(table: string) {
       }
       return { data: null }
     },
-    then: (resolve: (v: { error: null }) => void) => {
+    then: (resolve: (v: { data?: unknown; error: unknown }) => void) => {
       if (update) updates.push({ table, values: update, filtros: [...filtros] })
+      if (table === 'rounds') {
+        vinculadoAlLeerRondas = updates.some(u => u.table === 'players')
+        if (fallaLectura === 'rounds') return resolve({ data: null, error: { message: 'timeout' } })
+        return resolve({ data: rondas.filter(r => estados.includes(r.status)), error: null })
+      }
       resolve({ error: null })
     },
   }
@@ -64,6 +88,7 @@ vi.mock('@/lib/supabaseAdmin', () => ({
 }))
 
 import { POST } from '../route'
+import { guardarRondas, historialDelReclamo } from '@/lib/data/tournaments/historial-del-cierre'
 
 const USER = '11111111-1111-4111-8111-111111111111'
 const GUEST = '22222222-2222-4222-8222-222222222222'
@@ -86,6 +111,13 @@ beforeEach(() => {
   guestPlayer = { id: 'p1', player_name: 'Juan Pérez', user_id: null }
   existingPlayer = null
   profile = { name: null }
+  rondas = []
+  fallaLectura = null
+  vinculadoAlLeerRondas = false
+  start.mockReset().mockResolvedValue(undefined)
+  after.mockReset()
+  captureError.mockReset()
+  vi.mocked(guardarRondas).mockReset()
 })
 
 describe('POST /api/torneos/[slug]/guest-claim (reclamo por guestId, no por nombre)', () => {
@@ -133,5 +165,44 @@ describe('POST /api/torneos/[slug]/guest-claim (reclamo por guestId, no por nomb
     expect((await POST(req({ guestId: 'no-uuid' }), params)).status).toBe(400)
     getUser.mockResolvedValue({ data: { user: null } })
     expect((await POST(req({ guestId: GUEST, guestToken: TOKEN }), params)).status).toBe(401)
+  })
+})
+
+describe('guest-claim: las tarjetas cerradas siendo invitado llegan al historial (27-dic)', () => {
+  const reclamar = () => POST(req({ guestId: GUEST, guestToken: TOKEN }), params)
+
+  it('lleva al historial solo las cerradas, leídas después de vincular la cuenta', async () => {
+    rondas = [{ id: 'r1', status: 'closed' }, { id: 'r2', status: 'official' }, { id: 'r3', status: 'in_progress' }]
+    expect((await reclamar()).status).toBe(200)
+    expect(start).toHaveBeenCalledTimes(1)
+    expect(start).toHaveBeenCalledWith(historialDelReclamo, [['r1', 'r2']])
+    expect(vinculadoAlLeerRondas).toBe(true)
+  })
+
+  it('con la tarjeta todavía en juego no hace nada: la guarda su cierre', async () => {
+    rondas = [{ id: 'r3', status: 'in_progress' }]
+    expect((await reclamar()).status).toBe(200)
+    expect(start).not.toHaveBeenCalled()
+  })
+
+  it('si el workflow no arranca, las guarda después de responder', async () => {
+    rondas = [{ id: 'r1', status: 'closed' }]
+    start.mockRejectedValue(new Error('sin workflow'))
+    expect((await reclamar()).status).toBe(200)
+    expect(captureError).toHaveBeenCalled()
+    after.mock.calls[0][0]()
+    expect(guardarRondas).toHaveBeenCalledWith(['r1'])
+  })
+
+  it('si no puede leer las rondas, el reclamo vale igual y queda reportado', async () => {
+    fallaLectura = 'rounds'
+    expect((await reclamar()).status).toBe(200)
+    expect(captureError).toHaveBeenCalled()
+  })
+
+  it.each(['tournaments', 'players'])('una lectura fallida de %s es 500, no «no existe», y no vincula', async (tabla) => {
+    fallaLectura = tabla
+    expect((await reclamar()).status).toBe(500)
+    expect(updates).toEqual([])
   })
 })

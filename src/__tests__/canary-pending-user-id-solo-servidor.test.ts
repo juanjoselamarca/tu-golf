@@ -24,9 +24,9 @@ const rel = (p: string) => relative(ROOT, p).split(sep).join('/')
 /** Leen la columna con el service role (createAdminClient / serviceClient). */
 const SERVIDOR = [
   'src/app/api/game/route.ts',
-  'src/app/api/torneos/[slug]/guest-claim/route.ts',
   'src/app/api/torneos/[slug]/guest-join/route.ts',
   'src/lib/data/tournaments/guest-player.ts',
+  'src/lib/data/tournaments/reclamar-invitado.ts',
 ]
 /** Seeds locales (service role, no corren en la app). */
 const SCRIPTS = 'src/scripts/'

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { guardarRondasDelCierre, historialDelCierre } from './historial-del-cierre'
+import { guardarRondasDelCierre, historialDelCierre, historialDelReclamo } from './historial-del-cierre'
 import { guardarRonda, recalcularIndice, rondasPorGuardar, reportarFallaDelHistorial } from './historial-del-cierre-pasos'
 
 vi.mock('./historial-del-cierre-pasos', () => ({
@@ -65,5 +65,15 @@ describe('historialDelCierre', () => {
   it('guarda las rondas del cierre', async () => {
     await historialDelCierre('t1', ['a'])
     expect(guardarRonda).toHaveBeenCalledWith('a')
+  })
+})
+
+describe('historialDelReclamo', () => {
+  it('guarda solo las rondas del jugador reclamado (no relee las pendientes del torneo) y recalcula su índice', async () => {
+    vi.mocked(guardarRonda).mockResolvedValue(['socio'])
+    await historialDelReclamo(['r1', 'r2'])
+    expect(rondasPorGuardar).not.toHaveBeenCalled()
+    expect(vi.mocked(guardarRonda).mock.calls).toEqual([['r1'], ['r2']])
+    expect(recalcularIndice).toHaveBeenCalledWith('socio')
   })
 })

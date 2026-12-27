@@ -429,6 +429,37 @@ test.describe('Torneo: el invitado se inscribe sin cuenta, anota con su token y 
     expect(basura.body.error).toBe('missing_guest_id')
   })
 
+  test('si terminó su tarjeta siendo invitado, al reclamar la ronda aparece en su historial', async () => {
+    // Al cerrarla no había cuenta a la que guardarla: la app decía «Tu ronda ahora está en tu perfil» y no estaba.
+    const t = await crearTorneo({ status: 'open' })
+    const id = randomUUID()
+    const join = await guestJoin(t, { guestId: id, name: NOMBRE_INVITADO, handicap: INDICE_INVITADO })
+    expect(join.status, join.body.error ?? '').toBe(200)
+    const ronda = (await jugadoresEnBase(t))[0].rounds[0].id
+    await activarTorneo(t)
+    let total = 0
+    for (let hole = 1; hole <= 18; hole++) {
+      const gross = await parDelHoyo(hole) + (hole % 2)
+      total += gross
+      const res = await anotarComoInvitado({ torneo: t, roundId: ronda, guestId: id, guestToken: join.body.guestToken!, hole, gross })
+      expect(res.status, `hoyo ${hole}`).toBe(200)
+    }
+    const cierre = await anon.post('/api/game', {
+      headers: { 'x-guest-id': id, 'x-guest-token': join.body.guestToken! },
+      data: { action: 'finalize_round', tournament_id: t.id, round_id: ronda },
+    })
+    expect(cierre.status(), await cierre.text()).toBe(200)
+
+    const enHistorial = async () => await sinError('select historical_rounds', adminClient().from('historical_rounds')
+      .select('user_id, total_gross, holes_played').eq('metadata->>tournament_round_id', ronda))
+    expect(await enHistorial(), 'sin cuenta no hay historial').toEqual([])
+
+    const r = await guestClaim(t, { guestId: id, guestToken: join.body.guestToken! })
+    expect(r.status, r.body.error ?? '').toBe(200)
+    // Lo guarda un workflow después de responder.
+    await expect.poll(enHistorial, { timeout: 30_000 }).toEqual([{ user_id: socio.id, total_gross: total, holes_played: 18 }])
+  })
+
   test('con el cupo lleno el invitado no entra y no queda una fila de más', async () => {
     const lleno = await crearTorneo({ status: 'open', maxPlayers: 1 })
     const primero = await guestJoin(lleno, { guestId: randomUUID(), name: 'E2E Invitado Cupo Uno' })
