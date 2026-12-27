@@ -1,9 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { guardarRondasDelCierre, historialDelCierre, historialDelReclamo } from './historial-del-cierre'
-import { guardarRonda, recalcularIndice, rondasPorGuardar, reportarFallaDelHistorial } from './historial-del-cierre-pasos'
+import { guardarRonda, recalcularIndice, rondasCerradasDelJugador, rondasPorGuardar, reportarFallaDelHistorial } from './historial-del-cierre-pasos'
 
 vi.mock('./historial-del-cierre-pasos', () => ({
   rondasPorGuardar: vi.fn(),
+  rondasCerradasDelJugador: vi.fn(),
   guardarRonda: vi.fn(),
   recalcularIndice: vi.fn(async () => undefined),
   reportarFallaDelHistorial: vi.fn(async () => undefined),
@@ -71,9 +72,19 @@ describe('historialDelCierre', () => {
 describe('historialDelReclamo', () => {
   it('guarda solo las rondas del jugador reclamado (no relee las pendientes del torneo) y recalcula su índice', async () => {
     vi.mocked(guardarRonda).mockResolvedValue(['socio'])
-    await historialDelReclamo(['r1', 'r2'])
+    vi.mocked(rondasCerradasDelJugador).mockResolvedValue(['r1', 'r2'])
+    vi.mocked(rondasPorGuardar).mockClear()
+    await historialDelReclamo('p1')
+    expect(rondasCerradasDelJugador).toHaveBeenCalledWith('p1')
     expect(rondasPorGuardar).not.toHaveBeenCalled()
     expect(vi.mocked(guardarRonda).mock.calls).toEqual([['r1'], ['r2']])
     expect(recalcularIndice).toHaveBeenCalledWith('socio')
+  })
+
+  it('si se agotan los reintentos de la lectura, queda reportado con el jugador', async () => {
+    vi.mocked(rondasCerradasDelJugador).mockRejectedValue(new Error('timeout'))
+    await historialDelReclamo('p1')
+    expect(reportarFallaDelHistorial).toHaveBeenCalledWith('Error: timeout', { playerId: 'p1' }, 'guest-claim.historial')
+    expect(guardarRonda).not.toHaveBeenCalled()
   })
 })

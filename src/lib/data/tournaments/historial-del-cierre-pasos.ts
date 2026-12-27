@@ -8,6 +8,7 @@ import { createAdminClient } from '@/lib/supabaseAdmin'
 import { captureError } from '@/lib/error-tracking'
 import { guardarRondaDeTorneoEnHistorial, recalcularIndiceYNivel } from './historial-torneo'
 import { recalcularTotalesDeRonda } from './totales-ronda'
+import { CLOSED_ROUND_STATUSES } from '@/golf/tournament-rounds'
 
 /** Las rondas que cerró el cierre más las cerradas sin finalizar que dejó un cierre que falló a mitad. */
 export async function rondasPorGuardar(tournamentId: string, cerradas: string[]): Promise<string[]> {
@@ -21,6 +22,16 @@ export async function rondasPorGuardar(tournamentId: string, cerradas: string[])
   if (error) throw new Error(mensajeDelError(error))
   return [...new Set([...cerradas, ...((data ?? []) as Array<{ id: string }>).map(r => r.id)])]
 }
+
+/** Las tarjetas ya cerradas de un jugador que recién quedó vinculado a una cuenta. */
+export async function rondasCerradasDelJugador(playerId: string): Promise<string[]> {
+  'use step'
+  const { data, error } = await createAdminClient()
+    .from('rounds').select('id').eq('player_id', playerId).in('status', [...CLOSED_ROUND_STATUSES])
+  if (error) throw reintentarEnUnMinuto(error)
+  return ((data ?? []) as Array<{ id: string }>).map(r => r.id)
+}
+rondasCerradasDelJugador.maxRetries = 10
 
 /**
  * Devuelve las cuentas cuyo índice hay que recalcular. Lo recalcula otro paso: el SDK guarda lo

@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { guardarRonda, recalcularIndice, rondasPorGuardar, reportarFallaDelHistorial } from './historial-del-cierre-pasos'
+import { guardarRonda, recalcularIndice, rondasCerradasDelJugador, rondasPorGuardar, reportarFallaDelHistorial } from './historial-del-cierre-pasos'
 import { guardarRondaDeTorneoEnHistorial, recalcularIndiceYNivel } from './historial-torneo'
 import { captureError } from '@/lib/error-tracking'
 import { RetryableError } from 'workflow'
@@ -12,6 +12,7 @@ const cliente = {
     const b: Record<string, unknown> = {
       select: () => b,
       eq: (columna: string, valor: unknown) => { filtros.push([columna, valor]); return b },
+      in: (columna: string, valor: unknown) => { filtros.push([columna, valor]); return b },
       is: (columna: string, valor: unknown) => { filtros.push([columna, valor]); return b },
       then: (ok: (v: unknown) => unknown) => Promise.resolve(lectura).then(ok),
     }
@@ -114,5 +115,19 @@ describe('reportarFallaDelHistorial', () => {
   it('reports with the context it is given (Índice after a delete)', async () => {
     await reportarFallaDelHistorial('Error: timeout', { userId: 'u1' }, 'torneo.indice-tras-borrado')
     expect(captureError).toHaveBeenCalledWith(expect.objectContaining({ message: 'Error: timeout' }), { context: 'torneo.indice-tras-borrado', meta: { userId: 'u1' } })
+  })
+})
+
+describe('rondasCerradasDelJugador', () => {
+  it('trae las cerradas del jugador, también las que se finalizaron', async () => {
+    lectura.data = [{ id: 'a' }]
+    expect(await rondasCerradasDelJugador('p1')).toEqual(['a'])
+    expect(filtros).toEqual([['player_id', 'p1'], ['status', ['closed', 'official']]])
+  })
+
+  it('una lectura fallida se reintenta: no pasa por «no tiene tarjetas»', async () => {
+    lectura.error = { message: 'timeout' }
+    await expect(rondasCerradasDelJugador('p1')).rejects.toBeInstanceOf(RetryableError)
+    expect(rondasCerradasDelJugador.maxRetries).toBe(10)
   })
 })

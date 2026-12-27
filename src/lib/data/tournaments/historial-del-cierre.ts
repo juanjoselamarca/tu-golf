@@ -3,7 +3,7 @@
 // Lleva al historial las rondas que cerró el cierre del torneo, y las que un invitado ya tenía cerradas al reclamar su
 // jugador, fuera de la petición que cierra o reclama.
 
-import { guardarRonda, recalcularIndice, rondasPorGuardar, reportarFallaDelHistorial } from './historial-del-cierre-pasos'
+import { guardarRonda, recalcularIndice, rondasCerradasDelJugador, rondasPorGuardar, reportarFallaDelHistorial } from './historial-del-cierre-pasos'
 
 /** Workflow durable (Vercel Workflows): si se corta a mitad, sigue donde quedó. */
 export async function historialDelCierre(tournamentId: string, cerradas: string[]): Promise<void> {
@@ -12,12 +12,24 @@ export async function historialDelCierre(tournamentId: string, cerradas: string[
 }
 
 /**
- * Las rondas que el jugador cerró siendo invitado: al cerrarlas no había cuenta a la que guardárselas. Workflow
- * durable, igual que el del cierre: el invitado ya no vuelve a reclamar, así que esta es la única oportunidad.
+ * Las tarjetas que se cerraron cuando el jugador era invitado: no había cuenta a la que guardárselas. Workflow durable,
+ * igual que el del cierre: el reclamo no se repite, así que esta es la única oportunidad.
  */
-export async function historialDelReclamo(roundIds: string[]): Promise<void> {
+export async function historialDelReclamo(playerId: string): Promise<void> {
   'use workflow'
-  await guardarRondas(roundIds)
+  await guardarRondasDelReclamo(playerId)
+}
+
+/** El reclamo la llama directo, después de responder y sin reintentos, cuando el workflow no arranca. */
+export async function guardarRondasDelReclamo(playerId: string): Promise<void> {
+  let cerradas: string[]
+  try {
+    cerradas = await rondasCerradasDelJugador(playerId)
+  } catch (e) {
+    await reportarFallaDelHistorial(String(e), { playerId }, 'guest-claim.historial')
+    return
+  }
+  await guardarRondas(cerradas)
 }
 
 /**
@@ -39,7 +51,7 @@ export async function guardarRondasDelCierre(tournamentId: string, cerradas: str
  * jugador nunca finalizó, y recalcula el índice de sus cuentas antes de pasar a la siguiente. Una
  * ronda que falla se reporta y no corta el resto.
  */
-export async function guardarRondas(roundIds: string[]): Promise<void> {
+async function guardarRondas(roundIds: string[]): Promise<void> {
   for (const roundId of roundIds) {
     let cuentas: string[]
     try {

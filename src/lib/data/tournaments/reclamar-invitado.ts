@@ -6,9 +6,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { after } from 'next/server'
 import { start } from 'workflow/api'
-import { CLOSED_ROUND_STATUSES } from '@/golf/tournament-rounds'
 import { captureError } from '@/lib/error-tracking'
-import { guardarRondas, historialDelReclamo } from './historial-del-cierre'
+import { guardarRondasDelReclamo, historialDelReclamo } from './historial-del-cierre'
 
 export type ResultadoDelReclamo =
   | { ok: true; playerId: string }
@@ -39,13 +38,16 @@ export async function reclamarJugadorInvitado(
   if (errorInscrito) throw errorInscrito
   if (yaInscrito) return { ok: false, motivo: 'ya_inscrito' }
 
-  // La constraint players_identity_check exige exactamente uno de user_id/pending_user_id.
-  const { error: errorVinculo } = await admin
-    .from('players').update({ user_id: userId, pending_user_id: null }).eq('id', jugador.id)
+  // La constraint players_identity_check exige exactamente uno de user_id/pending_user_id. El filtro por
+  // pending_user_id: si otra cuenta lo reclamó entre medio, no se lo quita.
+  const { data: vinculado, error: errorVinculo } = await admin
+    .from('players').update({ user_id: userId, pending_user_id: null })
+    .eq('id', jugador.id).eq('pending_user_id', guestId).select('id')
   if (errorVinculo) throw errorVinculo
+  if (vinculado?.length !== 1) return { ok: false, motivo: 'ya_reclamado' }
 
   if (jugador.player_name) await nombrarPerfilSinNombre(admin, userId, jugador.player_name)
-  await llevarRondasCerradasAlHistorial(admin, jugador.id)
+  await llevarRondasCerradasAlHistorial(jugador.id)
   return { ok: true, playerId: jugador.id }
 }
 
@@ -56,23 +58,17 @@ async function nombrarPerfilSinNombre(admin: SupabaseClient, userId: string, nom
 }
 
 /**
- * Las tarjetas que cerró siendo invitado no llegaron a ningún historial: `guardarRondaDeTorneoEnHistorial` no guarda
- * las de un jugador sin cuenta. La app le decía «Tu ronda como invitado ahora está en tu perfil» y no estaba.
+ * Las tarjetas (`rounds`) que se cerraron cuando era invitado no llegaron a ningún historial:
+ * `guardarRondaDeTorneoEnHistorial` no guarda las de un jugador sin cuenta. La app le decía «Tu ronda como invitado
+ * ahora está en tu perfil» y no estaba. OJO: no cubre las tarjetas de grupo (`ronda_libre_jugadores`), que el reclamo
+ * todavía no vincula a la cuenta.
  *
- * Se leen DESPUÉS de vincular la cuenta: si la tarjeta se cierra al mismo tiempo, o la ve esta lectura o el cierre ya
- * ve la cuenta. No lanza: el jugador ya es suyo, y repetir el reclamo respondería que no existe.
+ * Va DESPUÉS de vincular la cuenta: si la tarjeta se cierra al mismo tiempo, o la ve el workflow o el cierre ya ve la
+ * cuenta. No lanza: el jugador ya es suyo, y repetir el reclamo respondería que no existe.
  */
-async function llevarRondasCerradasAlHistorial(admin: SupabaseClient, playerId: string): Promise<void> {
-  const { data, error } = await admin
-    .from('rounds').select('id').eq('player_id', playerId).in('status', [...CLOSED_ROUND_STATUSES])
-  if (error) {
-    void captureError(error, { context: 'guest-claim.rondas-cerradas', meta: { playerId } })
-    return
-  }
-  const ids = ((data ?? []) as Array<{ id: string }>).map(r => r.id)
-  if (ids.length === 0) return
-  await start(historialDelReclamo, [ids]).catch((e: unknown) => {
+async function llevarRondasCerradasAlHistorial(playerId: string): Promise<void> {
+  await start(historialDelReclamo, [playerId]).catch((e: unknown) => {
     void captureError(e, { context: 'guest-claim.historial', meta: { playerId } })
-    after(() => guardarRondas(ids))
+    after(() => guardarRondasDelReclamo(playerId))
   })
 }
