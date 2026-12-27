@@ -1,8 +1,9 @@
 // src/lib/data/tournaments/historial-del-cierre.ts
 //
-// Lleva al historial las rondas que cerró el cierre del torneo, fuera de la petición que cierra.
+// Lleva al historial las rondas que cerró el cierre del torneo, y las que un invitado ya tenía cerradas al reclamar su
+// jugador, fuera de la petición que cierra o reclama.
 
-import { guardarRonda, recalcularIndice, rondasPorGuardar, reportarFallaDelHistorial } from './historial-del-cierre-pasos'
+import { guardarRonda, recalcularIndice, rondasCerradasDelJugador, rondasPorGuardar, reportarFallaDelHistorial } from './historial-del-cierre-pasos'
 
 /** Workflow durable (Vercel Workflows): si se corta a mitad, sigue donde quedó. */
 export async function historialDelCierre(tournamentId: string, cerradas: string[]): Promise<void> {
@@ -11,11 +12,29 @@ export async function historialDelCierre(tournamentId: string, cerradas: string[
 }
 
 /**
- * Guarda una ronda a la vez, con la regla de `guardarRondaDeTorneoEnHistorial` para las que el
- * jugador nunca finalizó, y recalcula el índice de sus cuentas antes de pasar a la siguiente. Una
- * ronda que falla se reporta y no corta el resto. Si la lectura de las pendientes falla, guarda las
- * que cerró el cierre. El cierre la llama directo, después de responder y sin reintentos, cuando el
- * workflow no arranca.
+ * Las tarjetas que se cerraron cuando el jugador era invitado: no había cuenta a la que guardárselas. Workflow durable,
+ * igual que el del cierre: el reclamo no se repite, así que esta es la única oportunidad.
+ */
+export async function historialDelReclamo(playerId: string): Promise<void> {
+  'use workflow'
+  await guardarRondasDelReclamo(playerId)
+}
+
+/** El reclamo la llama directo, después de responder y sin reintentos, cuando el workflow no arranca. */
+export async function guardarRondasDelReclamo(playerId: string): Promise<void> {
+  let cerradas: string[]
+  try {
+    cerradas = await rondasCerradasDelJugador(playerId)
+  } catch (e) {
+    await reportarFallaDelHistorial(String(e), { playerId }, 'guest-claim.historial')
+    return
+  }
+  await guardarRondas(cerradas)
+}
+
+/**
+ * Las que cerró el cierre más las que dejó pendientes uno anterior. Si la lectura de las pendientes falla, guarda las
+ * que cerró el cierre. El cierre la llama directo, después de responder y sin reintentos, cuando el workflow no arranca.
  */
 export async function guardarRondasDelCierre(tournamentId: string, cerradas: string[]): Promise<void> {
   let pendientes = cerradas
@@ -24,7 +43,16 @@ export async function guardarRondasDelCierre(tournamentId: string, cerradas: str
   } catch (e) {
     await reportarFallaDelHistorial(String(e), { tournamentId })
   }
-  for (const roundId of pendientes) {
+  await guardarRondas(pendientes)
+}
+
+/**
+ * Guarda una ronda a la vez, con la regla de `guardarRondaDeTorneoEnHistorial` para las que el
+ * jugador nunca finalizó, y recalcula el índice de sus cuentas antes de pasar a la siguiente. Una
+ * ronda que falla se reporta y no corta el resto.
+ */
+async function guardarRondas(roundIds: string[]): Promise<void> {
+  for (const roundId of roundIds) {
     let cuentas: string[]
     try {
       cuentas = await guardarRonda(roundId)

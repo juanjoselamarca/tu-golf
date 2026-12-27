@@ -20,6 +20,15 @@ vi.mock('@/lib/rate-limit', () => ({
   rateLimitHeaders: () => ({}),
 }))
 
+// Workflow que lleva las tarjetas cerradas al historial.
+const start = vi.hoisted(() => vi.fn())
+const after = vi.hoisted(() => vi.fn())
+const captureError = vi.hoisted(() => vi.fn())
+vi.mock('workflow/api', () => ({ start }))
+vi.mock('next/server', async (original) => ({ ...(await original<typeof import('next/server')>()), after }))
+vi.mock('@/lib/error-tracking', () => ({ captureError }))
+vi.mock('@/lib/data/tournaments/historial-del-cierre', () => ({ historialDelReclamo: vi.fn(), guardarRondasDelReclamo: vi.fn() }))
+
 // Admin client fake: respuestas por tabla + registro de filtros y updates.
 type Filtro = [string, unknown]
 const updates: Array<{ table: string; values: Record<string, unknown>; filtros: Filtro[] }> = []
@@ -27,6 +36,9 @@ let tournament: { id: string } | null
 let guestPlayer: { id: string; player_name: string | null; user_id: string | null } | null
 let existingPlayer: { id: string } | null
 let profile: { name: string | null } | null
+/** Otra cuenta lo reclamó entre la lectura y la escritura: el update no toca ninguna fila. */
+let carreraPerdida = false
+let fallaLectura: string | null
 const playerLookups: Filtro[][] = []
 
 function builder(table: string) {
@@ -43,6 +55,7 @@ function builder(table: string) {
       return b
     },
     maybeSingle: async () => {
+      if (table === fallaLectura) return { data: null, error: { message: 'timeout' } }
       if (table === 'tournaments') return { data: tournament }
       if (table === 'profiles') return { data: profile }
       if (table === 'players') {
@@ -52,9 +65,9 @@ function builder(table: string) {
       }
       return { data: null }
     },
-    then: (resolve: (v: { error: null }) => void) => {
+    then: (resolve: (v: { data?: unknown; error: unknown }) => void) => {
       if (update) updates.push({ table, values: update, filtros: [...filtros] })
-      resolve({ error: null })
+      resolve({ data: carreraPerdida ? [] : [{ id: 'p1' }], error: null })
     },
   }
   return b
@@ -64,6 +77,7 @@ vi.mock('@/lib/supabaseAdmin', () => ({
 }))
 
 import { POST } from '../route'
+import { guardarRondasDelReclamo, historialDelReclamo } from '@/lib/data/tournaments/historial-del-cierre'
 
 const USER = '11111111-1111-4111-8111-111111111111'
 const GUEST = '22222222-2222-4222-8222-222222222222'
@@ -86,6 +100,12 @@ beforeEach(() => {
   guestPlayer = { id: 'p1', player_name: 'Juan Pérez', user_id: null }
   existingPlayer = null
   profile = { name: null }
+  carreraPerdida = false
+  fallaLectura = null
+  start.mockReset().mockResolvedValue(undefined)
+  after.mockReset()
+  captureError.mockReset()
+  vi.mocked(guardarRondasDelReclamo).mockReset()
 })
 
 describe('POST /api/torneos/[slug]/guest-claim (reclamo por guestId, no por nombre)', () => {
@@ -99,7 +119,7 @@ describe('POST /api/torneos/[slug]/guest-claim (reclamo por guestId, no por nomb
     expect(updates).toContainEqual({
       table: 'players',
       values: { user_id: USER, pending_user_id: null },
-      filtros: [['id', 'p1']],
+      filtros: [['id', 'p1'], ['pending_user_id', GUEST]],
     })
   })
 
@@ -133,5 +153,38 @@ describe('POST /api/torneos/[slug]/guest-claim (reclamo por guestId, no por nomb
     expect((await POST(req({ guestId: 'no-uuid' }), params)).status).toBe(400)
     getUser.mockResolvedValue({ data: { user: null } })
     expect((await POST(req({ guestId: GUEST, guestToken: TOKEN }), params)).status).toBe(401)
+  })
+})
+
+describe('guest-claim: las tarjetas cerradas siendo invitado llegan al historial (27-dic)', () => {
+  const reclamar = () => POST(req({ guestId: GUEST, guestToken: TOKEN }), params)
+
+  it('arranca el workflow del jugador, ya vinculado', async () => {
+    start.mockImplementation(async () => { expect(updates.some(u => u.table === 'players')).toBe(true) })
+    expect((await reclamar()).status).toBe(200)
+    expect(start).toHaveBeenCalledWith(historialDelReclamo, ['p1'])
+    expect(after).not.toHaveBeenCalled()
+  })
+
+  it('si el workflow no arranca, las guarda después de responder', async () => {
+    start.mockRejectedValue(new Error('sin workflow'))
+    expect((await reclamar()).status).toBe(200)
+    expect(captureError).toHaveBeenCalled()
+    after.mock.calls[0][0]()
+    expect(guardarRondasDelReclamo).toHaveBeenCalledWith('p1')
+  })
+
+  it('si otra cuenta lo reclamó entre medio, 409 y no toca su historial', async () => {
+    carreraPerdida = true
+    const res = await reclamar()
+    expect(res.status).toBe(409)
+    expect((await res.json()).error).toBe('already_claimed')
+    expect(start).not.toHaveBeenCalled()
+  })
+
+  it.each(['tournaments', 'players'])('una lectura fallida de %s es 500, no «no existe», y no vincula', async (tabla) => {
+    fallaLectura = tabla
+    expect((await reclamar()).status).toBe(500)
+    expect(updates).toEqual([])
   })
 })
