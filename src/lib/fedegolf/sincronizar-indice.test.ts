@@ -10,6 +10,7 @@ import { FedegolfError } from './http'
 const AHORA = new Date('2026-10-19T12:00:00Z').getTime()
 const credsBase: CredencialesFedegolf = {
   rut_encrypted: 'r',
+  password_encrypted: 'p',
   activo: true,
   ultimo_sync: '2026-10-17T12:00:00Z',
   ultimo_indice: 8.3,
@@ -22,6 +23,8 @@ function deps(over: Partial<DepsSyncIndice> = {}) {
     puedeConsultarFedegolf: vi.fn(async () => true),
     decrypt: vi.fn((v: string) => v),
     getIndice: vi.fn().mockResolvedValue({ rut: 'r', indice: 8.1 }),
+    verificarClave: vi.fn().mockResolvedValue({ cookie: 'j' }),
+    marcarClaveRechazada: vi.fn().mockResolvedValue(undefined),
     guardarSync: vi.fn().mockResolvedValue(true),
     registrarIndice: vi.fn().mockResolvedValue(undefined),
     sellarSinIndice: vi.fn().mockResolvedValue(undefined),
@@ -46,17 +49,38 @@ describe('sincronizarIndice', () => {
     expect(d.registrarIndice).toHaveBeenCalledWith(8.1)
   })
 
-  it('el índice es público por RUT: solo descifra el RUT, nunca la clave', async () => {
+  it('consulta con el RUT y la clave del socio; si responde, no gasta otro login', async () => {
     const d = deps()
     await sincronizarIndice(d)
-    expect(d.decrypt).toHaveBeenCalledTimes(1)
-    expect(d.decrypt).toHaveBeenCalledWith('r')
-    expect(d.getIndice).toHaveBeenCalledWith('r')
+    expect(d.getIndice).toHaveBeenCalledWith('r', 'p')
+    expect(d.verificarClave).not.toHaveBeenCalled()
   })
 
-  it('activo=false (clave cambiada) → el índice SIGUE sincronizando, con reconectar:true', async () => {
+  it.each([false, true])('clave ya rechazada (forzar=%s) → requiere_reconexion sin tocar FedeGolf', async (forzar) => {
     const d = deps({ leerCredenciales: vi.fn().mockResolvedValue({ ...credsBase, activo: false }) })
-    expect(await sincronizarIndice(d)).toMatchObject({ estado: 'sincronizado', indice: 8.1, reconectar: true })
+    expect(await sincronizarIndice(d, { forzar })).toEqual({ estado: 'requiere_reconexion', indice: 8.3, reconectar: true })
+    expect(d.getIndice).not.toHaveBeenCalled()
+    expect(d.verificarClave).not.toHaveBeenCalled()
+  })
+
+  it('falla la consulta y FedeGolf rechaza la clave → la marca y pide reconectar', async () => {
+    const d = deps({
+      getIndice: vi.fn().mockRejectedValue(new FedegolfError('respuesta_inesperada', 'pide iniciar sesión')),
+      verificarClave: vi.fn().mockRejectedValue(new FedegolfError('credenciales', 'incorrectos')),
+    })
+    expect(await sincronizarIndice(d)).toEqual({ estado: 'degradado', indice: 8.3, motivo: 'credenciales', reconectar: true })
+    expect(d.marcarClaveRechazada).toHaveBeenCalledWith('p')
+    expect(d.guardarSync).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['la clave sirve', vi.fn().mockResolvedValue({ cookie: 'j' })],
+    ['FedeGolf no pudo confirmarla', vi.fn().mockRejectedValue(new FedegolfError('no_disponible', 'timeout'))],
+  ])('falla la consulta pero %s → degradado, sin marcar la clave', async (_caso, verificarClave) => {
+    const d = deps({ getIndice: vi.fn().mockRejectedValue(new FedegolfError('respuesta_inesperada', 'x')), verificarClave })
+    expect(await sincronizarIndice(d)).toEqual({ estado: 'degradado', indice: 8.3, motivo: 'respuesta_inesperada', reconectar: false })
+    expect(d.marcarClaveRechazada).not.toHaveBeenCalled()
+    expect(d.reportar).toHaveBeenCalledWith(expect.any(FedegolfError), 'get_indice')
   })
 
   it('índice igual → guarda sync pero no registra historial', async () => {
@@ -110,6 +134,7 @@ describe('sincronizarIndice', () => {
       estado: 'degradado', indice: 8.3, motivo: 'no_disponible', reconectar: false,
     })
     expect(d.guardarSync).not.toHaveBeenCalled()
+    expect(d.verificarClave).not.toHaveBeenCalled()
     expect(d.reportar).toHaveBeenCalledWith(expect.any(FedegolfError), 'get_indice')
   })
 

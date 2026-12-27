@@ -222,7 +222,7 @@ export function FedegolfVincularModal({
             <>
               <p style={{ fontSize: '13px', color: 'var(--text-2)', margin: '0 0 18px', lineHeight: 1.55 }}>
                 {status.requiereReconexion
-                  ? 'Cambiaste tu clave en fedegolf.cl. Ingrésala de nuevo para seguir trayendo tus tarjetas oficiales; tu índice se sigue actualizando igual.'
+                  ? 'Cambiaste tu clave en fedegolf.cl. Ingrésala de nuevo para seguir trayendo tu índice y tus tarjetas oficiales.'
                   : 'Conecta tu cuenta de la Federación para traer tu índice oficial y mantenerlo al día automáticamente.'}
               </p>
 

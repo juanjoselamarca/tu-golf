@@ -6,13 +6,11 @@
  * (`ultimo_sync_tarjetas`) y fail-soft — si fedegolf.cl cambia y el parseo se
  * rompe, NO tumba el índice ni la app.
  *
- * Es el ÚNICO lugar que marca `activo=false`: las tarjetas son lo único que
- * necesita la clave (el índice es público por RUT). Cuando el login de página
- * falla se confirma con UN login JSON — el único que distingue "clave rechazada"
- * de "FedeGolf caído" — antes de pedirle al usuario que reconecte.
+ * Cuando el login de página falla se confirma la clave (`fedegolfRechazaLaClave`)
+ * antes de pedirle al usuario que reconecte.
  */
 import type { FedegolfSession, FedegolfTarjeta } from './types'
-import { esFedegolfError } from './http'
+import { fedegolfRechazaLaClave } from './clave-rechazada'
 
 /** Una vez al día: es lo que tarda FedeGolf en reflejar tarjetas nuevas. */
 export const SYNC_TARJETAS_COOLDOWN_MS = 24 * 60 * 60 * 1000
@@ -80,13 +78,9 @@ export async function sincronizarTarjetas(deps: DepsSyncTarjetas): Promise<Resul
   try {
     tarjetas = await deps.getTarjetas(await deps.pageLogin(rut, password))
   } catch (errPagina) {
-    try {
-      await deps.verificarClave(rut, password)
-    } catch (errJson) {
-      if (esFedegolfError(errJson, 'credenciales')) {
-        await deps.marcarClaveRechazada(creds.password_encrypted)
-        return { estado: 'requiere_reconexion' }
-      }
+    if (await fedegolfRechazaLaClave(deps.verificarClave, rut, password)) {
+      await deps.marcarClaveRechazada(creds.password_encrypted)
+      return { estado: 'requiere_reconexion' }
     }
     // La clave sirve (o FedeGolf está caído): el problema es la página.
     deps.reportar(errPagina, 'pagina_tarjetas')

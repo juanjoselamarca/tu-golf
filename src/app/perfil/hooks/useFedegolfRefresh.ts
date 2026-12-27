@@ -37,6 +37,7 @@ export function useFedegolfRefresh(
             cambio?:          boolean
             cached?:          boolean
             degradado?:       boolean
+            requiere_reconexion?: boolean
             sin_indice?:      boolean
             ultimo_cambio?:   CambioIndice | null
             error?:           string
@@ -55,6 +56,9 @@ export function useFedegolfRefresh(
             ? 'FedeGolf no tiene un índice vigente para tu RUT.'
             : 'FedeGolf no tiene un índice vigente para tu RUT. Mantenemos tu último índice.',
         })
+      } else if (body?.degradado && body.requiere_reconexion) {
+        // FedeGolf sí responde: lo que no sirve es la clave guardada.
+        setMsg({ kind: 'warn', text: 'Cambiaste tu clave en FedeGolf. Reconecta tu cuenta para actualizar tu índice.' })
       } else if (body?.degradado) {
         // FedeGolf no respondió: el índice mostrado es el último conocido. No es
         // "ya está actualizado" (sería mentira) ni un error del usuario.

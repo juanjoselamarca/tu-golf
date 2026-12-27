@@ -1,6 +1,6 @@
 /**
  * Cron diario /api/cron/fedegolf-indices: sincroniza el índice oficial de TODOS
- * los vinculados (el índice es público por RUT, no necesita la clave), así el
+ * los vinculados con su clave guardada, así el
  * cambio se detecta aunque el usuario no abra la app. Por cada usuario corre el
  * mismo `sincronizarIndice` que la ruta, con `forzar` (sin cooldown ni freno).
  *
@@ -46,6 +46,8 @@ export interface ResumenCronIndices {
   degradados: number
   /** FedeGolf respondió "sin índice": respuesta válida, no cuenta como falla. */
   sin_indice: number
+  /** Clave rechazada de antes: no se consultó a FedeGolf, así que no cuenta como procesado ni como falla. */
+  por_reconectar: number
   fallidos: number
   pendientes: number
   cortado_por_fedegolf: boolean
@@ -71,6 +73,14 @@ export function esFallaMasiva(r: ResumenCronIndices): boolean {
   return (fallas + r.sin_indice) / r.procesados >= 0.5
 }
 
+/** Aviso a Juanjo por una falla masiva. Sin datos personales: solo conteos. */
+export function textoFallaMasiva(r: ResumenCronIndices): string {
+  const sinDato = r.degradados + r.fallidos + r.sin_indice
+  return `⚠️ FedeGolf: el índice oficial no se está actualizando (Golfers+)\n\n` +
+    `De ${r.procesados} consultados, ${sinDato} volvieron sin dato. ` +
+    `Los jugadores siguen con su último índice conocido.`
+}
+
 /** ultimo_sync ASC con nunca-sincronizados primero; empate por id (orden total y estable). */
 export function ordenarParaCron(filas: FilaCron[]): FilaCron[] {
   const t = (f: FilaCron) => (f.ultimo_sync === null ? -Infinity : new Date(f.ultimo_sync).getTime())
@@ -84,7 +94,7 @@ export async function correrCronIndices(
   const cola = ordenarParaCron(await deps.listarVinculados())
   const inicio = deps.ahora()
   const resumen: ResumenCronIndices = {
-    total: cola.length, procesados: 0, cambiados: 0, avisados: 0, degradados: 0, sin_indice: 0, fallidos: 0, pendientes: 0,
+    total: cola.length, procesados: 0, cambiados: 0, avisados: 0, degradados: 0, sin_indice: 0, por_reconectar: 0, fallidos: 0, pendientes: 0,
     cortado_por_fedegolf: false,
   }
   let siguiente = 0
@@ -99,6 +109,10 @@ export async function correrCronIndices(
       let r: ResultadoSyncIndice
       try {
         r = await deps.sincronizarUsuario(user_id)
+        if (r.estado === 'requiere_reconexion') {
+          resumen.por_reconectar++
+          continue
+        }
         resumen.procesados++
         if (r.estado === 'sin_indice') resumen.sin_indice++
         if (r.estado === 'degradado') {

@@ -34,7 +34,7 @@ export interface FedegolfStatus {
   vinculado: boolean
   /**
    * FedeGolf rechazó la clave guardada (activo=false: el usuario la cambió en
-   * fedegolf.cl). El índice sigue al día (es público por RUT); las tarjetas no
+   * fedegolf.cl). Ni el índice ni las tarjetas se actualizan
    * hasta que reconecte. Se muestra como "no vinculado" con copy de reconexión.
    */
   requiereReconexion: boolean

@@ -3,10 +3,11 @@
  * /api/fedegolf/sync-indice (al abrir la app / botón "Actualizar") y el cron
  * diario /api/cron/fedegolf-indices: una sola lógica de comparar y persistir.
  *
- * El índice es PÚBLICO por RUT (get_indice_rut no necesita sesión, verificado
- * 19-oct-2026): acá no hay login ni se descifra la clave. Por eso un cambio de
- * clave en fedegolf.cl (activo=false) NO frena el índice — solo las tarjetas,
- * que sí necesitan la clave (sync-tarjetas detecta y marca ese caso).
+ * El índice necesita la sesión del socio (desde el 18-dic-2026 FedeGolf ya no lo
+ * entrega sin login). Con la clave rechazada (activo=false) → 'requiere_reconexion':
+ * no se consulta, porque reintentar cada día una clave mala puede bloquearle la
+ * cuenta. Si la consulta falla, se confirma la clave y, si FedeGolf la rechaza, se
+ * marca igual que en sync-tarjetas.
  *
  * FedeGolf caído, lento o respondiendo raro → 'degradado': se devuelve el último
  * índice conocido, no se persiste nada y se reintenta más tarde.
@@ -18,6 +19,7 @@
  */
 import type { FedegolfIndice } from './types'
 import { esFedegolfError, type FedegolfErrorKind } from './http'
+import { fedegolfRechazaLaClave } from './clave-rechazada'
 import { SYNC_INDICE_COOLDOWN_MS } from './sync-cooldown'
 
 /** Respuesta canónica de "sin cuenta vinculada" (la ruta la emite, useFedegolfRefresh la reconoce). */
@@ -25,7 +27,8 @@ export const MENSAJE_NO_VINCULADO = 'No hay cuenta FedeGolf vinculada'
 
 export interface CredencialesFedegolf {
   rut_encrypted: string
-  /** false = FedeGolf rechazó la clave guardada: hay que reconectar para ver tarjetas. */
+  password_encrypted: string
+  /** false = FedeGolf rechazó la clave guardada: hay que reconectar. */
   activo: boolean
   ultimo_sync: string | null
   ultimo_indice: number | null
@@ -42,7 +45,11 @@ export interface DepsSyncIndice {
    */
   puedeConsultarFedegolf: () => Promise<boolean>
   decrypt: (valor: string) => string
-  getIndice: (rut: string) => Promise<FedegolfIndice>
+  getIndice: (rut: string, password: string) => Promise<FedegolfIndice>
+  /** Login JSON: lanza FedegolfError('credenciales') solo si FedeGolf rechazó la clave. */
+  verificarClave: (rut: string, password: string) => Promise<unknown>
+  /** activo=false SOLO si la clave guardada sigue siendo `passwordEncrypted` (pudo re-vincular mientras tanto). */
+  marcarClaveRechazada: (passwordEncrypted: string) => Promise<void>
   /**
    * Compare-and-set: persiste ultimo_sync/ultimo_indice (y profiles.indice) SOLO
    * si `ultimo_indice` sigue siendo `anterior`. Devuelve si escribió. Así el cron
@@ -71,6 +78,8 @@ export type ResultadoSyncIndice =
   | { estado: 'no_vinculado' }
   /** sinIndice: el último sync encontró a FedeGolf sin índice vigente (el valor es el último conocido). */
   | ({ estado: 'cacheado'; indice: number | null; sinIndice: boolean } & ConVinculo)
+  /** La clave ya estaba rechazada: no se consultó a FedeGolf. */
+  | { estado: 'requiere_reconexion'; indice: number | null; reconectar: true }
   | ({ estado: 'sin_indice'; indice: number | null } & ConVinculo)
   | ({ estado: 'degradado'; indice: number | null; motivo: FedegolfErrorKind | 'credenciales_almacenadas' } & ConVinculo)
   | ({ estado: 'sincronizado'; indice: number; indiceAnterior: number | null; cambio: boolean } & ConVinculo)
@@ -100,6 +109,9 @@ export async function sincronizarIndice(
     if (creds.ultimo_sync && deps.ahora() - new Date(creds.ultimo_sync).getTime() < SYNC_INDICE_COOLDOWN_MS) {
       return { estado: 'cacheado', indice: cacheado, sinIndice: creds.sin_indice_desde !== null, reconectar }
     }
+  }
+  if (!creds.activo) return { estado: 'requiere_reconexion', indice: cacheado, reconectar: true }
+  if (!forzar) {
     // Freno activo = FedeGolf falló hace poco: es degradado, no "ya está actualizado".
     if (!(await deps.puedeConsultarFedegolf())) {
       return { estado: 'degradado', indice: cacheado, motivo: 'no_disponible', reconectar }
@@ -107,8 +119,10 @@ export async function sincronizarIndice(
   }
 
   let rut: string
+  let password: string
   try {
     rut = deps.decrypt(creds.rut_encrypted)
+    password = deps.decrypt(creds.password_encrypted)
   } catch (err) {
     deps.reportar(err, 'decrypt_credenciales')
     return { estado: 'degradado', indice: cacheado, motivo: 'credenciales_almacenadas', reconectar }
@@ -116,8 +130,13 @@ export async function sincronizarIndice(
 
   let indice: number | null
   try {
-    indice = (await deps.getIndice(rut)).indice
+    indice = (await deps.getIndice(rut, password)).indice
   } catch (err) {
+    // Caído no se confirma: no hay a quién preguntarle.
+    if (motivoDe(err) !== 'no_disponible' && await fedegolfRechazaLaClave(deps.verificarClave, rut, password)) {
+      await deps.marcarClaveRechazada(creds.password_encrypted)
+      return { estado: 'degradado', indice: cacheado, motivo: 'credenciales', reconectar: true }
+    }
     deps.reportar(err, 'get_indice')
     return { estado: 'degradado', indice: cacheado, motivo: motivoDe(err), reconectar }
   }
