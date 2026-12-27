@@ -169,6 +169,16 @@ describe('correrCronIndices', () => {
     expect(textoFallaMasiva(r)).toContain('rechazó 3 de 3 claves')
   })
 
+  it('el aviso no mezcla claves rechazadas con caídas', async () => {
+    const correr = (...rs: ResultadoSyncIndice[]) => {
+      const sincronizarUsuario = vi.fn()
+      rs.forEach(x => sincronizarUsuario.mockResolvedValueOnce(x))
+      return correrCronIndices(deps(rs.map((_, i) => fila(String(i), null)), { sincronizarUsuario }), { concurrencia: 1 })
+    }
+    expect(textoFallaMasiva(await correr(rechazada, caido, caido))).toContain('De 2 consultados, 2 volvieron sin dato')
+    expect(textoFallaMasiva(await correr(rechazada, rechazada, caido))).toContain('Además, consultas fallidas: 1')
+  })
+
   it('sin vinculados → resumen vacío', async () => {
     expect(await correrCronIndices(deps([]))).toMatchObject({ total: 0, procesados: 0, pendientes: 0 })
   })

@@ -89,14 +89,16 @@ function rechazoMasivoDeClaves(r: ResumenCronIndices): boolean {
 
 /** Aviso a Juanjo por una falla masiva. Sin datos personales: solo conteos. */
 export function textoFallaMasiva(r: ResumenCronIndices): string {
+  const fallas = r.degradados + r.fallidos
   if (rechazoMasivoDeClaves(r)) {
     return `⚠️ FedeGolf: rechazó ${r.claves_rechazadas} de ${r.procesados} claves guardadas hoy (Golfers+)\n\n` +
       `Es raro que tantos la cambien a la vez: puede que FedeGolf haya cambiado su login. ` +
-      `Esas cuentas quedan sin actualizar el índice hasta que el jugador reconecte.`
+      `Esas cuentas quedan sin actualizar el índice hasta que el jugador reconecte.` +
+      (fallas > 0 ? ` Además, consultas fallidas: ${fallas}.` : '')
   }
-  const sinDato = r.degradados + r.fallidos + r.sin_indice
+  const sinDato = fallas + r.sin_indice
   return `⚠️ FedeGolf: el índice oficial no se está actualizando (Golfers+)\n\n` +
-    `De ${r.procesados} consultados, ${sinDato} volvieron sin dato. ` +
+    `De ${r.procesados - r.claves_rechazadas} consultados, ${sinDato} volvieron sin dato. ` +
     `Los jugadores siguen con su último índice conocido.`
 }
 
