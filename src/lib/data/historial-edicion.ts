@@ -105,7 +105,8 @@ export async function actualizarScoresDeRonda(
   let sinRatingDeSuGenero = false
   if (f.course_id && f.tee_color) {
     const hoyos = f.metadata?.hoyos ?? hoyosDesdeElUno(scores.length)
-    // Una lectura fallida (perfil, género de los tees o ratings) cae a los ratings guardados en la fila, como siempre.
+    // Una lectura fallida (perfil, género de los tees o ratings) cae a los ratings guardados en la fila, como siempre;
+    // salvo si ya se supo que el tee es solo del otro género: entonces es un error reintentable.
     try {
       const genero = normalizeGender(await leerGeneroDelPerfil(supabase, f.user_id, { lanzarSiFalla: true }))
       sinRatingDeSuGenero = genero != null && await teeSoloDelOtroGenero(supabase, f.course_id, f.tee_color, genero)
@@ -120,8 +121,9 @@ export async function actualizarScoresDeRonda(
         const r = await fetchRatingsDelTee(supabase, f.course_id, f.tee_color, hoyos)
         if (r.cr && r.slope) resolved = { cr: Number(r.cr), slope: Number(r.slope), nineHoleRatings: r.nineHole }
       }
-    } catch {
-      sinRatingDeSuGenero = false
+    } catch (e) {
+      // Ya se sabía que su tee no tiene rating de su género: los guardados son del otro (#1236). Reintentable.
+      if (sinRatingDeSuGenero) return { ok: false, reason: 'error', error: e }
     }
   }
   if (!resolved && !sinRatingDeSuGenero) resolved = ratingsGuardadosDeLaFila(f)

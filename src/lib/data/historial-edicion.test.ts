@@ -170,13 +170,20 @@ describe('actualizarScoresDeRonda — Adjusted Gross Score WHS 3.1 (#545)', () =
     expect((update(sb).metadata as { ajuste_whs: Record<string, unknown> }).ajuste_whs).toMatchObject({ indice: 10, course_hcp: 11, hoyos_topados: [{ hoyo: 4, gross: 11, tope: 8 }] })
   })
 
+  const FICHAS = [
+    { id: 'c1', nombre: 'C.G. Uno - Uno (VARONES)', par_total: 72, fuente: 'fedegolf', fedegolf_club_id: 9, activa: true, canonical_course_id: null },
+    { id: 'c1d', nombre: 'C.G. Uno - Uno (DAMAS)', par_total: 72, fuente: 'fedegolf', fedegolf_club_id: 9, activa: true, canonical_course_id: null },
+  ]
   // #1236: corregir un golpe de una jugadora en un tee que solo tiene rating de varones no le crea un diferencial.
   it.each([['F', true], ['M', false]] as const)('perfil %s en un tee solo de varones: diferencial nulo = %s', async (genero, nulo) => {
     const sb = fake({
       historical_rounds: laFila({ ...base, slope_rating: null, course_rating: null }),
-      course_tees: c => (c.some(([m]) => m === 'ilike') ? { data: [{ nombre: 'azul', genero: 'M', ...TEE }] } : { data: [{ nombre: 'azul', genero: 'M' }] }),
+      course_tees: c => {
+        if (c.find(([m, a]) => m === 'eq' && a[0] === 'course_id')?.[1][1] === 'c1d') return { data: [] }
+        return c.some(([m]) => m === 'ilike') ? { data: [{ nombre: 'azul', genero: 'M', ...TEE }] } : { data: [{ nombre: 'azul', genero: 'M' }] }
+      },
       course_holes: () => ({ data: H18.map(n => ({ numero: n, par: PAR[n - 1], stroke_index: n, recorrido: null })) }),
-      courses: () => ({ data: { slope_rating: 128, course_rating: 71.3, par_total: 72 } }),
+      courses: c => (c.some(([m]) => m === 'maybeSingle' || m === 'single') ? { data: { slope_rating: 128, course_rating: 71.3, par_total: 72 } } : { data: FICHAS }),
       profiles: () => ({ data: { genero, indice: 12 } }),
     })
     await actualizarScoresDeRonda(sb as never, { id: 'h1', scores: PAR.map(p => p + 2) })
@@ -185,12 +192,8 @@ describe('actualizarScoresDeRonda — Adjusted Gross Score WHS 3.1 (#545)', () =
 
   // Una fila de antes del arreglo trae guardados los ratings de varones: editarla no se los vuelve a usar a ella.
   // c1 = la carta VARONES (azul solo M); c1d = su hermana DAMAS (con o sin azul de damas).
-  const FICHAS = [
-    { id: 'c1', nombre: 'C.G. Uno - Uno (VARONES)', par_total: 72, fuente: 'fedegolf', fedegolf_club_id: 9, activa: true, canonical_course_id: null },
-    { id: 'c1d', nombre: 'C.G. Uno - Uno (DAMAS)', par_total: 72, fuente: 'fedegolf', fedegolf_club_id: 9, activa: true, canonical_course_id: null },
-  ]
   const AZUL_F = { nombre: 'azul', genero: 'F', rating: 74.2, slope: 133, front_course_rating: null, front_slope_rating: null, back_course_rating: null, back_slope_rating: null }
-  const filaDanada = (genero: string | null, perfilFalla = false, hermanaConAzul = false) => fake({
+  const filaDanada = (genero: string | null, perfilFalla = false, hermanaConAzul = false, fichasFallan = false) => fake({
     historical_rounds: laFila(base),
     course_tees: c => {
       const ficha = c.find(([m, a]) => m === 'eq' && a[0] === 'course_id')?.[1][1]
@@ -198,7 +201,7 @@ describe('actualizarScoresDeRonda — Adjusted Gross Score WHS 3.1 (#545)', () =
       return c.some(([m]) => m === 'ilike') ? { data: [{ nombre: 'azul', genero: 'M', ...TEE }] } : { data: [{ nombre: 'azul', genero: 'M' }] }
     },
     course_holes: () => ({ data: H18.map(n => ({ numero: n, par: PAR[n - 1], stroke_index: n, recorrido: null })) }),
-    courses: c => (c.some(([m]) => m === 'maybeSingle' || m === 'single') ? { data: { slope_rating: 128, course_rating: 71.3, par_total: 72 } } : { data: FICHAS }),
+    courses: c => (c.some(([m]) => m === 'maybeSingle' || m === 'single') ? { data: { slope_rating: 128, course_rating: 71.3, par_total: 72 } } : fichasFallan ? { error: { message: 'red' } } : { data: FICHAS }),
     profiles: () => (perfilFalla ? { error: { message: 'red' } } : { data: { genero, indice: 12 } }),
   })
   it('jugadora en un tee solo de varones, con el azul en su carta DAMAS: se mide con el de damas', async () => {
@@ -212,6 +215,11 @@ describe('actualizarScoresDeRonda — Adjusted Gross Score WHS 3.1 (#545)', () =
     const sb = filaDanada('F')
     await actualizarScoresDeRonda(sb as never, { id: 'h1', scores: PAR.map(p => p + 2) })
     expect(update(sb).diferencial).toBeNull()
+  })
+  it('si ya se sabe que su tee es solo de varones y falla leer su carta: error reintentable, sin tocar la fila', async () => {
+    const sb = filaDanada('F', false, false, true)
+    const r = await actualizarScoresDeRonda(sb as never, { id: 'h1', scores: PAR.map(p => p + 2) })
+    expect(r).toMatchObject({ ok: false, reason: 'error' })
   })
   it('si el perfil no se puede leer, se usan los ratings guardados, como siempre', async () => {
     const sb = filaDanada('F', true)
