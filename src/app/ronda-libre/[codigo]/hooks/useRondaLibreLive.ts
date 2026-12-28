@@ -105,9 +105,6 @@ export function useRondaLibreLive(codigo: string, onRefresh?: () => void): UseRo
   /** Reintentos de la ruta privada tras un error, con backoff (no en cada poll). */
   const [intentoHcp, setIntentoHcp] = useState(0)
   const fallasHcpRef = useRef(0)
-  const hcpSesionRef = useRef<HcpConSesion | null>(null)
-  /** La última respuesta pública buena (para sembrar el líder neto cuando llega la sesión). */
-  const ultimoOkRef = useRef<Extract<Awaited<ReturnType<typeof loadRondaLibre>>, { status: 'ok' }> | null>(null)
   /** Qué trae la respuesta pública (la de un visor sin sesión). */
   const [vistaPublicaResp, setVistaPublicaResp] = useState<VistaPublica | null>(null)
 
@@ -173,7 +170,6 @@ export function useRondaLibreLive(codigo: string, onRefresh?: () => void): UseRo
 
   const reload = useCallback(async () => {
     const res = await loadRondaLibre(codigo)
-    if (res.status === 'ok') ultimoOkRef.current = res
     if (res.status === 'ok') {
       const t = Date.now()
       setFetchError(false)
@@ -199,18 +195,11 @@ export function useRondaLibreLive(codigo: string, onRefresh?: () => void): UseRo
       const primera = huellaRef.current === null
       if (huella !== huellaRef.current) {
         huellaRef.current = huella
-        // Ronda neto sin handicaps en la respuesta pública: con sesión (handicaps ya
-        // traídos) el líder se calcula en NETO; sin ellos, no se avisa de líder (el
-        // bruto no es el de la ronda). Birdies/eagles son contra el par: siempre.
-        const sesion = hcpSesionRef.current
+        // Los avisos salen de la respuesta pública, la misma para todo visor (con o sin sesión: dos teléfonos no avisan
+        // líderes distintos, Fable PR1 P1). Con `soloBruto` (neto degradado, o la Timba) no se avisa de líder: el bruto
+        // no es el de la ronda, y la Timba no tiene líder por golpes. Birdies/eagles son contra el par: siempre.
         const avisar = !primera && getNotifPrefs().spectator
-        // Timba: el propio hándicap llega por /hcp. Fuera de ella, `soloBruto` es el neto que no se pudo armar y todo
-        // visor lo ve en bruto (Fable PR1 P1: con sesión no se rehidrata, dos teléfonos no avisan líderes distintos).
-        if (res.vista?.soloBruto && sesion && esJuegoConPlata(res.ronda.formato_juego)) {
-          const { ronda: r } = rehidratarHandicaps(res.ronda, res.equipos, sesion)
-          const chs = aplicarHcpConSesion({ courseHcpMap: res.courseHcpMap, courseHcpCompletoMap: res.courseHcpCompletoMap, displayHcpMap: res.displayHcpMap, sinIndice: res.sinIndice }, sesion).courseHcpMap
-          revisarEventos(r, res.parMap, res.siMap, chs, avisar)
-        } else if (res.vista?.soloBruto) {
+        if (res.vista?.soloBruto) {
           revisarEventos({ ...res.ronda, modo_juego: 'gross' }, res.parMap, res.siMap, res.courseHcpMap, avisar, false)
         } else {
           revisarEventos(res.ronda, res.parMap, res.siMap, res.courseHcpMap, avisar)
@@ -261,7 +250,8 @@ export function useRondaLibreLive(codigo: string, onRefresh?: () => void): UseRo
   // `|| '-'`: una ronda sin jugadores igual resuelve el estado (si no, spinner eterno).
   const claveJugadores = ronda ? jugadores.map(j => j.id).sort().join(',') || '-' : ''
   const soloBrutoPublico = !!vistaPublicaResp?.soloBruto
-  const netoDegradado = soloBrutoPublico && !esJuegoConPlata(ronda?.formato_juego)
+  const esTimba = esJuegoConPlata(ronda?.formato_juego)
+  const netoDegradado = soloBrutoPublico && !esTimba
   useEffect(() => {
     if (!claveJugadores || netoDegradado) return
     let vigente = true
@@ -278,19 +268,9 @@ export function useRondaLibreLive(codigo: string, onRefresh?: () => void): UseRo
       if (r.status === 'ok') {
         // Escala del HCP visible sin leer (la columna HCP de una copa de 9 vino a 18): los datos se aplican igual (el
         // neto no depende de ella) y se relee con el mismo backoff hasta que venga bien (Fable #1031, 3ª vuelta).
-        if (r.data.escalaDelHcpSinLeer) releerConBackoff()
+        // Solo en la Timba se usan sus mapas: fuera de ella la escala ya viene leída en /live y no se relee.
+        if (r.data.escalaDelHcpSinLeer && esTimba) releerConBackoff()
         else fallasHcpRef.current = 0
-        const primeraVez = hcpSesionRef.current === null
-        hcpSesionRef.current = r.data
-        // Ronda neto vista sin handicaps hasta ahora: el líder NETO no estaba
-        // sembrado (en bruto no se calcula). Se siembra YA, sin avisar, para que el
-        // primer cambio de líder real sí se notifique.
-        const ult = ultimoOkRef.current
-        if (primeraVez && ult?.vista?.soloBruto && esJuegoConPlata(ult.ronda.formato_juego)) {
-          const { ronda: r2 } = rehidratarHandicaps(ult.ronda, ult.equipos, r.data)
-          const chs = aplicarHcpConSesion({ courseHcpMap: ult.courseHcpMap, courseHcpCompletoMap: ult.courseHcpCompletoMap, displayHcpMap: ult.displayHcpMap, sinIndice: ult.sinIndice }, r.data).courseHcpMap
-          revisarEventos(r2, ult.parMap, ult.siMap, chs, false)
-        }
         setHcpSesion(r.data)
       } else if (r.status === 'error') {
         releerConBackoff()
@@ -300,16 +280,19 @@ export function useRondaLibreLive(codigo: string, onRefresh?: () => void): UseRo
       vigente = false
       if (reintento) clearTimeout(reintento)
     }
-  }, [codigo, claveJugadores, netoDegradado, intentoHcp, revisarEventos])
+  }, [codigo, claveJugadores, netoDegradado, esTimba, intentoHcp])
 
   const conSesion = claveJugadores && estadoSesion === 'ok' && !netoDegradado ? hcpSesion : null
+  // Fuera de la Timba los mapas son siempre los de /live: /hcp se pide una vez, con el cliente de la sesión y sin
+  // fallar cerrado en los ratings, así que pisarlos podría cambiar el neto de este visor (Fable PR1, 2ª vuelta). Ahí la
+  // sesión solo decide `vistaVisor` (guardar en el historial). En la Timba trae el hándicap propio.
   const hcp = useMemo(
-    () => aplicarHcpConSesion({ courseHcpMap, courseHcpCompletoMap, displayHcpMap, sinIndice }, conSesion),
-    [courseHcpMap, courseHcpCompletoMap, displayHcpMap, sinIndice, conSesion],
+    () => aplicarHcpConSesion({ courseHcpMap, courseHcpCompletoMap, displayHcpMap, sinIndice }, esTimba ? conSesion : null),
+    [courseHcpMap, courseHcpCompletoMap, displayHcpMap, sinIndice, esTimba, conSesion],
   )
   const datos = useMemo(
-    () => (ronda && soloBrutoPublico && conSesion ? rehidratarHandicaps(ronda, equipos, conSesion) : { ronda, equipos }),
-    [ronda, equipos, soloBrutoPublico, conSesion],
+    () => (ronda && esTimba && soloBrutoPublico && conSesion ? rehidratarHandicaps(ronda, equipos, conSesion) : { ronda, equipos }),
+    [ronda, equipos, esTimba, soloBrutoPublico, conSesion],
   )
   const hcpAMostrar = useMemo(
     // La respuesta pública ya leyó el índice del perfil de todos (`indicesDePerfil`, decisión 28-dic): quien sigue en

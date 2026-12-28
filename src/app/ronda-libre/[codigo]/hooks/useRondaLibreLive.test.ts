@@ -15,7 +15,7 @@ vi.mock('@/lib/push-notifications', () => ({
 }))
 
 import { useRondaLibreLive, INTERVALO_EN_VIVO_S } from './useRondaLibreLive'
-import { vistaPublica } from '@/lib/data/tournaments/vista-publica'
+import { vistaPublica, vistaPublicaDeRondaLibre } from '@/lib/data/tournaments/vista-publica'
 import { SIN_INDICE } from '@/lib/data/ronda-libre-live-api'
 import { netoEnVivoDeLaTarjeta } from '@/golf/leaderboard/neto-en-vivo'
 
@@ -134,19 +134,20 @@ describe('useRondaLibreLive (polling, sin Realtime)', () => {
     expect(loadRondaLibre).toHaveBeenCalledTimes(1)
   })
 
-  it('privacidad: el CH de un jugador con cuenta sin índice en la tarjeta se pide a la ruta privada UNA vez; sin sesión queda sinIndice', async () => {
+  // Fable PR1 (2ª vuelta): fuera de la Timba los mapas son siempre los de /live (los mismos para todo visor). /hcp se
+  // pide UNA vez y solo dice si hay sesión (`vistaVisor`); no pisa el CH ni `sinIndice`.
+  it('fuera de la Timba, /hcp no pisa los mapas de /live: se pide una vez y la sesión solo decide vistaVisor', async () => {
     const conCuenta = () => {
       const r = ok({ 1: 4 }) as Extract<LoadRondaResult, { status: 'ok' }>
-      return { ...r, ronda: { ...r.ronda, ronda_libre_jugadores: [{ ...r.ronda.ronda_libre_jugadores[0], user_id: 'u1', handicap: null }] } as never, courseHcpMap: { j1: 0 }, courseHcpCompletoMap: { j1: 0 }, displayHcpMap: { j1: 0 }, sinIndice: ['j1'] }
+      return { ...r, ronda: { ...r.ronda, ronda_libre_jugadores: [{ ...r.ronda.ronda_libre_jugadores[0], user_id: 'u1', handicap: null }] } as never, courseHcpMap: { j1: 0 }, courseHcpCompletoMap: { j1: 0 }, displayHcpMap: { j1: 0 }, sinIndice: ['j1'], vista: VISTA_GROSS }
     }
-    // Sin sesión: la privada responde null (401) → queda lo público.
     loadRondaLibre.mockResolvedValue(conCuenta())
     const anon = renderHook(() => useRondaLibreLive('ABC'))
     await avanzar(0)
     expect(anon.result.current.sinIndice).toEqual(['j1'])
     expect(anon.result.current.courseHcpMap.j1).toBe(0)
+    expect(anon.result.current.vistaVisor).not.toBeNull()
     anon.unmount()
-    // Con sesión: manda la privada; se pide una sola vez aunque haya más polls.
     loadHcpConSesion.mockReset()
     loadHcpConSesion.mockResolvedValue({ status: 'ok', data: { courseHcpMap: { j1: 11 }, courseHcpCompletoMap: { j1: 11 }, displayHcpMap: { j1: 11 }, sinIndice: [] } })
     const { result } = renderHook(() => useRondaLibreLive('ABC'))
@@ -154,12 +155,11 @@ describe('useRondaLibreLive (polling, sin Realtime)', () => {
     await avanzar(INTERVALO_EN_VIVO_S * 1000)
     await avanzar(INTERVALO_EN_VIVO_S * 1000)
     expect(loadHcpConSesion).toHaveBeenCalledTimes(1)
-    expect(result.current.courseHcpMap.j1).toBe(11)
-    expect(result.current.sinIndice).toEqual([])
+    expect(result.current.vistaVisor).toBeNull()
+    expect(result.current.courseHcpMap.j1).toBe(0)
+    expect(result.current.sinIndice).toEqual(['j1'])
   })
 
-  // Fable PR1 P1: con el neto público degradado, el visor con sesión NO rehidrata por /hcp; si no, dos teléfonos verían
-  // líderes distintos. Ve el mismo bruto con aviso que el anónimo.
   it('ronda NETO con el neto público degradado (soloBruto): anónimo y visor con sesión ven el mismo bruto; /hcp no se pide', async () => {
     const r0 = ok({ 1: 4 }) as Extract<LoadRondaResult, { status: 'ok' }>
     const neto = { ...r0, ronda: { ...r0.ronda, modo_juego: 'neto', ronda_libre_jugadores: [{ ...r0.ronda.ronda_libre_jugadores[0], handicap: null }] } as never, courseHcpMap: {}, courseHcpCompletoMap: {}, displayHcpMap: {}, sinIndice: [], vista: VISTA_NETO_DEGRADADO }
@@ -223,16 +223,16 @@ describe('useRondaLibreLive (polling, sin Realtime)', () => {
     expect(result.current.vistaVisor).toBeNull()
   })
 
-  // Fable #1031 (3ª vuelta): la privada responde bien pero con la escala del HCP visible sin leer (columna HCP a 18).
-  // El neto se aplica YA (no se bloquea) y se relee con el mismo backoff hasta que la escala venga bien.
-  it('con sesión y la escala del HCP sin leer: aplica el neto al tiro y relee con backoff (10 s, 20 s…) hasta que llega', async () => {
+  // Fable #1031 (3ª vuelta): /hcp con la escala del HCP visible sin leer (columna HCP a 18). Solo la Timba usa los
+  // mapas de /hcp: ahí se aplican YA y se relee con backoff hasta que la escala venga bien. Fuera de ella la columna HCP
+  // es la de /live (que lee la escala por su cuenta) y /hcp no se relee.
+  it('Timba con sesión y la escala del HCP sin leer: aplica el HCP al tiro y relee con backoff (10 s, 20 s…) hasta que llega', async () => {
     const r0 = ok({ 1: 4 }) as Extract<LoadRondaResult, { status: 'ok' }>
-    loadRondaLibre.mockResolvedValue({ ...r0, ronda: { ...r0.ronda, modo_juego: 'neto' } as never, vista: VISTA_NETO_COMPLETA, displayHcpMap: {} })
-    // (Una respuesta pública sin la columna HCP: la llena /hcp, aunque venga a 18.)
+    const timba = { ...r0.ronda, modo_juego: 'neto', formato_juego: 'personalizado' }
+    loadRondaLibre.mockResolvedValue({ ...r0, ronda: timba as never, vista: vistaPublicaDeRondaLibre(timba), courseHcpMap: {}, courseHcpCompletoMap: {}, displayHcpMap: {} })
     loadHcpConSesion.mockResolvedValue({ status: 'ok', data: { courseHcpMap: { j1: 7 }, courseHcpCompletoMap: { j1: 7 }, displayHcpMap: { j1: 14 }, sinIndice: [], escalaDelHcpSinLeer: true } })
     const { result } = renderHook(() => useRondaLibreLive('ABC'))
     await avanzar(0)
-    expect(result.current.vistaVisor).toBeNull() // con sesión: neto completo, sin esperar la escala
     expect(result.current.courseHcpMap.j1).toBe(7)
     expect(result.current.displayHcpMap.j1).toBe(14)
     expect(loadHcpConSesion).toHaveBeenCalledTimes(1)
@@ -243,9 +243,22 @@ describe('useRondaLibreLive (polling, sin Realtime)', () => {
     loadHcpConSesion.mockResolvedValue({ status: 'ok', data: { courseHcpMap: { j1: 7 }, courseHcpCompletoMap: { j1: 7 }, displayHcpMap: { j1: 7 }, sinIndice: [], escalaDelHcpSinLeer: false } })
     await avanzar(10_000)
     expect(loadHcpConSesion).toHaveBeenCalledTimes(3)
-    expect(result.current.displayHcpMap.j1).toBe(7) // la escala de la copa, leída
+    expect(result.current.displayHcpMap.j1).toBe(7) // la escala, leída
     await avanzar(240_000)
     expect(loadHcpConSesion).toHaveBeenCalledTimes(3) // con la escala bien no relee más
+  })
+
+  it('ronda NETO fuera de la Timba con /hcp de escala sin leer: la columna HCP es la de /live y /hcp no se relee', async () => {
+    const r0 = ok({ 1: 4 }) as Extract<LoadRondaResult, { status: 'ok' }>
+    loadRondaLibre.mockResolvedValue({ ...r0, ronda: { ...r0.ronda, modo_juego: 'neto' } as never, vista: VISTA_NETO_COMPLETA, displayHcpMap: { j1: 9 } })
+    loadHcpConSesion.mockResolvedValue({ status: 'ok', data: { courseHcpMap: { j1: 7 }, courseHcpCompletoMap: { j1: 7 }, displayHcpMap: { j1: 14 }, sinIndice: [], escalaDelHcpSinLeer: true } })
+    const { result } = renderHook(() => useRondaLibreLive('ABC'))
+    await avanzar(0)
+    expect(result.current.vistaVisor).toBeNull()
+    expect(result.current.courseHcpMap.j1).toBe(10)
+    expect(result.current.displayHcpMap.j1).toBe(9)
+    await avanzar(240_000)
+    expect(loadHcpConSesion).toHaveBeenCalledTimes(1)
   })
 
   it('ronda NETO sin jugadores: no se queda cargando para siempre', async () => {
