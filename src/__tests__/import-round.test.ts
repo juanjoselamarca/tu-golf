@@ -254,6 +254,15 @@ describe('importRound — neto con el hándicap de cancha (#771)', () => {
     expect(insertados[0].total_neto).toBe(68)
     expect((insertados[0].metadata as { ajuste_whs: { indice: number } }).ajuste_whs.indice).toBe(20)
   })
+  it('si no se pudo leer el índice del día, usa el del perfil (no queda sin neto)', async () => {
+    const insertados: Record<string, unknown>[] = []
+    await importRound(fakeConCatalogo(tablas({ indice_historial: { error: { message: 'sin señal' } } }), insertados) as never, {
+      userId: 'u1', courseId: 'c1', courseName: 'Los Leones', teeColor: 'azul',
+      scores: H18.map(h => PAR[h] + 1), playedAt: '2026-10-01', source: 'manual',
+    })
+    expect(insertados[0].total_neto).toBe(77)
+    expect((insertados[0].metadata as { ajuste_whs: { indice: number | null } }).ajuste_whs.indice).toBeNull()
+  })
   it('el archivo declara 18 hoyos pero trae 9 golpes: neto de 9', async () => {
     expect(await guardar(12, { scores: H18.slice(0, 9).map(h => PAR[h] + 1), holesPlayed: 18 })).toBe(39)
   })
