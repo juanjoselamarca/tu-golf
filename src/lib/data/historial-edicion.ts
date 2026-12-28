@@ -106,10 +106,14 @@ export async function actualizarScoresDeRonda(
   if (f.course_id && f.tee_color) {
     const hoyos = f.metadata?.hoyos ?? hoyosDesdeElUno(scores.length)
     // Una lectura fallida (perfil, género de los tees o ratings) cae a los ratings guardados en la fila, como siempre;
-    // salvo si ya se supo que el tee es solo del otro género: entonces es un error reintentable.
+    // salvo con su género ya leído y el tee del otro género (o sin poder saberlo): entonces es un error reintentable.
+    let generoConocido = false
+    let generoDelTeeLeido = false
     try {
       const genero = normalizeGender(await leerGeneroDelPerfil(supabase, f.user_id, { lanzarSiFalla: true }))
+      generoConocido = genero != null
       sinRatingDeSuGenero = genero != null && await teeSoloDelOtroGenero(supabase, f.course_id, f.tee_color, genero)
+      generoDelTeeLeido = true
       if (sinRatingDeSuGenero && genero) {
         // Como al guardar: antes de concluir «sin rating», el tee en la carta de su género (filas de antes de #1055).
         const suya = await fichaDelJugador(supabase, f.course_id, genero, f.tee_color, { lanzarSiFalla: true })
@@ -122,8 +126,9 @@ export async function actualizarScoresDeRonda(
         if (r.cr && r.slope) resolved = { cr: Number(r.cr), slope: Number(r.slope), nineHoleRatings: r.nineHole }
       }
     } catch (e) {
-      // Ya se sabía que su tee no tiene rating de su género: los guardados son del otro (#1236). Reintentable.
-      if (sinRatingDeSuGenero) return { ok: false, reason: 'error', error: e }
+      // Con su género leído, no saber si el tee es del otro (o saberlo y no poder leer su carta) es un error
+      // reintentable: los guardados podrían ser los del otro género (#1236).
+      if (sinRatingDeSuGenero || (generoConocido && !generoDelTeeLeido)) return { ok: false, reason: 'error', error: e }
     }
   }
   if (!resolved && !sinRatingDeSuGenero) resolved = ratingsGuardadosDeLaFila(f)

@@ -220,6 +220,19 @@ describe('actualizarScoresDeRonda — Adjusted Gross Score WHS 3.1 (#545)', () =
     const sb = filaDanada('F', false, false, true)
     const r = await actualizarScoresDeRonda(sb as never, { id: 'h1', scores: PAR.map(p => p + 2) })
     expect(r).toMatchObject({ ok: false, reason: 'error' })
+    expect(update(sb)).toBeUndefined()
+  })
+  it('con su género leído, si falla saber de qué género es su tee: error reintentable, sin tocar la fila', async () => {
+    const sb = fake({
+      historical_rounds: laFila(base),
+      course_tees: c => (c.some(([m]) => m === 'ilike') ? { data: [{ nombre: 'azul', genero: 'M', ...TEE }] } : { error: { message: 'red' } }),
+      course_holes: () => ({ data: H18.map(n => ({ numero: n, par: PAR[n - 1], stroke_index: n, recorrido: null })) }),
+      courses: c => (c.some(([m]) => m === 'maybeSingle' || m === 'single') ? { data: { slope_rating: 128, course_rating: 71.3, par_total: 72 } } : { data: FICHAS }),
+      profiles: () => ({ data: { genero: 'F', indice: 12 } }),
+    })
+    const r = await actualizarScoresDeRonda(sb as never, { id: 'h1', scores: PAR.map(p => p + 2) })
+    expect(r).toMatchObject({ ok: false, reason: 'error' })
+    expect(update(sb)).toBeUndefined()
   })
   it('si el perfil no se puede leer, se usan los ratings guardados, como siempre', async () => {
     const sb = filaDanada('F', true)
