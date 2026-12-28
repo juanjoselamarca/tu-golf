@@ -1,8 +1,7 @@
 /**
- * GET /api/gwi/ronda-libre/[codigo] responde también a anónimos. Decisión de producto
- * (08-oct-2026): sin sesión, el handicap de un jugador con cuenta (índice del perfil,
- * no de la tarjeta) no viaja — `breakdown.handicapInfo` en null. Los invitados (índice
- * en la tarjeta) se muestran; con sesión, todo. Llama a la RUTA real.
+ * GET /api/gwi/ronda-libre/[codigo] responde también a anónimos. Decisión de Juanjo (28-dic-2026): el espectador
+ * sin cuenta ve lo mismo que un visor con sesión que no participa — el neto y el handicap de todos (antes, 08-oct,
+ * el de un jugador con cuenta no viajaba y una ronda neto no tenía GWI). Llama a la RUTA real.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { HOYOS_LEONES, TARJETAS_LEONES } from '@/golf/core/__fixtures__/los-leones'
@@ -55,20 +54,22 @@ beforeEach(() => {
 })
 
 describe('GET /api/gwi/ronda-libre — handicap según el visor', () => {
-  it('sin sesión: el handicap de Ana (cuenta) no viaja; el de Beto (invitado) sí', async () => {
-    const { json, texto } = await pedir()
-    expect(fila(json, 'A').breakdown.handicapInfo).toBeNull()
-    expect(fila(json, 'A').volatilidad).toBeNull()
+  it('sin sesión: viaja el handicap de Ana (cuenta) y el de Beto (invitado), como con sesión', async () => {
+    const { json } = await pedir()
+    expect(fila(json, 'A').breakdown.handicapInfo?.handicap).toBe(18)
+    expect(fila(json, 'A').volatilidad).toBe('alta')
     expect(fila(json, 'B').breakdown.handicapInfo?.handicap).toBe(7)
     expect(fila(json, 'B').volatilidad).toBe('media')
-    expect(texto).not.toMatch(/"handicap":18/)
   })
 
-  it('ronda NETO sin sesión (regla canónica `vistaPublica.soloBruto`): GWI vacío — ni neto ni HCP de nadie, invitados incluidos', async () => {
+  it('ronda NETO sin sesión: GWI completo, en neto, igual que con sesión', async () => {
     ronda.modo_juego = 'neto'
-    const { json, texto } = await pedir()
-    expect(json.results).toEqual([])
-    expect(texto).not.toMatch(/"handicap":\s*\d/)
+    const sin = (await pedir()).json
+    visor = { id: 'u-otro' }
+    const con = (await pedir()).json
+    expect(sin.results).toHaveLength(2)
+    expect(fila(sin, 'A').breakdown.handicapInfo?.handicap).toBe(18)
+    expect(sin).toEqual(con)
   })
 
   it('ronda NETO con sesión: GWI completo, en neto', async () => {
@@ -79,11 +80,10 @@ describe('GET /api/gwi/ronda-libre — handicap según el visor', () => {
     expect(fila(json, 'B').breakdown.handicapInfo?.handicap).toBe(7)
   })
 
-  it('tarjeta de torneo: Ana con hándicap inscrito (marca true) tampoco viaja sin sesión', async () => {
+  it('tarjeta de torneo: el hándicap inscrito de Ana (marca true) también viaja sin sesión', async () => {
     Object.assign(ronda.ronda_libre_jugadores[0], { handicap: 18, handicap_de_inscripcion: true })
-    const { json, texto } = await pedir()
-    expect(fila(json, 'A').breakdown.handicapInfo).toBeNull()
-    expect(texto).not.toMatch(/"handicap":18/)
+    const { json } = await pedir()
+    expect(fila(json, 'A').breakdown.handicapInfo?.handicap).toBe(18)
   })
 
   it('ronda libre: Ana creadora con índice tipeado (marca false) viaja sin sesión, como hoy', async () => {
