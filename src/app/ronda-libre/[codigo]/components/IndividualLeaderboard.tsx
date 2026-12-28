@@ -166,15 +166,17 @@ export function IndividualLeaderboard({
               <Scorecard
                 holes={holeData}
                 scores={j.scores}
-                courseHandicap={courseHcpMap[j.id] ?? Math.round(j.handicap ?? 0)}
+                // Neto y sin índice: su tarjeta es la gross (ni golpes recibidos ni puntos netos), igual que su fila.
+                courseHandicap={j.sinIndice ? 0 : courseHcpMap[j.id] ?? Math.round(j.handicap ?? 0)}
                 displayHandicap={hcpAMostrar(j.id)}
-                modo={ronda.modo_juego as 'gross' | 'neto'}
-                formato={ronda.formato_juego as ScorecardProps['formato']}
+                modo={j.sinIndice ? 'gross' : ronda.modo_juego as 'gross' | 'neto'}
+                formato={j.sinIndice ? 'stroke_play' : ronda.formato_juego as ScorecardProps['formato']}
                 tablaStableford={tablaStablefordDeLaRonda(ronda)}
                 playerName={j.nombre}
                 courseName={ronda.course_name}
                 date={fechaDisplay}
                 formatLabel={(() => {
+                  if (j.sinIndice) return 'Stroke Play Gross'
                   if (ronda.formato_juego === 'stableford') return conPuntosPropios('Stableford', ronda)
                   const modoSuffix = ronda.modo_juego === 'neto' ? 'Neto' : 'Gross'
                   if (ronda.formato_juego === 'match_play') return `Match Play ${modoSuffix}`

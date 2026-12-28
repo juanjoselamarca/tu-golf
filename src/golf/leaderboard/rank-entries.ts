@@ -139,12 +139,9 @@ export function rankEntries(
   // Sin hándicap no hay neto: compite solo en gross. Va al final, sin posición y con su gross a la vista.
   const esNeto = mode === 'neto' || (mode === 'stableford' && opts.puntosConHandicap === true)
   const soloGross = (e: LeaderboardEntry) => esNeto && e.sinIndice === true
-  const modoGross: RankingMode = mode === 'stableford' ? 'stableford' : 'gross'
-  /** El entry y el modo con que se lee su score: el de la vista, o su gross si queda fuera del neto. */
-  const conSuGross = (e: LeaderboardEntry): LeaderboardEntry =>
-    e.stablefordPorVista ? { ...e, stablefordTotal: e.stablefordPorVista.gross.total } : e
-  const primarioDe = (e: LeaderboardEntry) =>
-    soloGross(e) ? primaryScoreFor(conSuGross(e), modoGross, parTotal) : primaryScoreFor(e, mode, parTotal)
+  /** El modo con que se lee el score de un entry: el de la vista, o sus golpes contra el par si queda fuera del neto. */
+  const modoDe = (e: LeaderboardEntry): RankingMode => (soloGross(e) ? 'gross' : mode)
+  const primarioDe = (e: LeaderboardEntry) => primaryScoreFor(e, modoDe(e), parTotal)
 
   // Sort por el modo elegido. stableford siempre higher-wins.
   // Llevamos también el índice original del entry para que el countback
@@ -155,8 +152,8 @@ export function rankEntries(
     if (aFuera !== 0) return aFuera
     const av = primarioDe(a.entry)
     const bv = primarioDe(b.entry)
-    // stableford: más alto primero. gross/neto ("a par"): más bajo primero.
-    const byScore = mode === 'stableford' ? bv - av : av - bv
+    // stableford: más alto primero. gross/neto ("a par"): más bajo primero. Aquí los dos se miden igual (mismo lado).
+    const byScore = modoDe(a.entry) === 'stableford' ? bv - av : av - bv
     if (byScore !== 0) return byScore
     // Empatados en score: arriba el que lleva MÁS hoyos. Convención de board en
     // vivo, y evita que una vuelta apenas empezada encabece por casualidad.
@@ -247,7 +244,7 @@ export function rankEntries(
     const sortedIdx = parseInt(r.id)
     const { entry: e, originalIndex } = sorted[sortedIdx]
     const fuera = soloGross(e)
-    const vsPar = fuera ? vsParFor(conSuGross(e), modoGross, parTotal) : vsParFor(e, mode, parTotal)
+    const vsPar = vsParFor(e, modoDe(e), parTotal)
     const annotatedName = r.annotation ? `${nameOf(e, idx)} ${r.annotation}` : nameOf(e, idx)
     players.push({
       pos:     idx + 1,

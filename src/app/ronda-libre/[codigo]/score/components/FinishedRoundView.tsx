@@ -32,6 +32,8 @@ interface FinishedRoundViewProps {
   holeDataMap: Record<number, HoleData>
   codigo: string
   showStableford: boolean
+  /** Neto y sin índice (`useScoreboardCalc`): compite solo en gross, así que sus birdies son los gross. */
+  soloGross: boolean
   totalStableford: number
   isMatchPlay: boolean
   matchResult: MatchResult | null
@@ -42,7 +44,7 @@ export function FinishedRoundView(props: FinishedRoundViewProps) {
   const {
     ronda, finalScore, historicalRoundId, activeJugadorId,
     scores, parMap, playerHcp, holeDataMap, codigo,
-    showStableford, totalStableford,
+    showStableford, soloGross, totalStableford,
     isMatchPlay, matchResult,
     onContinueScoring,
   } = props
@@ -84,7 +86,7 @@ export function FinishedRoundView(props: FinishedRoundViewProps) {
         ? golpesDelMatchEnHoyo(matchResult, ronda?.ronda_libre_jugadores ?? [], activeJugadorId, parseInt(h)) ?? 0
         : 0
       scoreForStats = s - golpes
-    } else if (isNeto && shareHcp != null) {
+    } else if (isNeto && !soloGross) {
       const si = siAllocMap[parseInt(h)] ?? holeDataMap[parseInt(h)]?.stroke_index ?? parseInt(h)
       scoreForStats = s - strokesRecibidosEnHoyo(shareHcp, si, ronda?.holes ?? 18)
     }

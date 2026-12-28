@@ -112,7 +112,7 @@ export function ScorecardPanel({ tournament, courseHoles, holeCount, entry, solo
                 38 gross con 8 golpes recibidos). El color sí compara contra el par
                 jugado, que es lo que le dice al organizador si va bajo o sobre. */}
             <div style={{ fontSize: '18px', fontWeight: 700, fontFamily: '"DM Mono", monospace', color: netTotal == null ? 'var(--text-2)' : colorNetoVsPar(netTotal - parJugado) }}>
-              {netTotal == null ? <GuionSinIndice /> : grossTotal ? netTotal : '—'}
+              {netTotal == null ? (esNeto ? <GuionSinIndice /> : '—') : grossTotal ? netTotal : '—'}
             </div>
           </div>
           <div style={{ textAlign: 'center' }}>

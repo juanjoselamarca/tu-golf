@@ -11,7 +11,7 @@ import type { ScorecardHole, ScorecardProps } from '@/components/Scorecard'
 import type { TablaStableford } from '@/golf/core/stableford-score'
 import { ChevronDown } from '@/components/icons'
 import { isMatchPlayFormat } from '@/golf/formats'
-import { hasPlayData } from '@/golf/leaderboard/board-rules'
+import { compiteSoloEnGross, hasPlayData, totalEnPuntos } from '@/golf/leaderboard/board-rules'
 import { hoyosDeLaVuelta } from '@/golf/courses/vueltas'
 import { hoyosJugadosDeLaRonda } from '@/golf/core/hoyos-jugados'
 import { AvisoHcpPct } from '@/components/AvisoHcpPct'
@@ -329,10 +329,10 @@ export default function TournamentTabs({ players, playersByGross, playersByNeto,
                           fontSize: '18px',
                           fontWeight: 700,
                           fontVariantNumeric: 'tabular-nums',
-                          color: hasPlayData({ holesPlayed: p.holes }) ? scoreColor(p.total, esPuntos) : T.faint,
+                          color: hasPlayData({ holesPlayed: p.holes }) ? scoreColor(p.total, totalEnPuntos(p, esPuntos)) : T.faint,
                           lineHeight: 1,
                         }}>
-                          {hasPlayData({ holesPlayed: p.holes }) ? formatScoreDelRanking(p.total, esPuntos) : '-'}
+                          {hasPlayData({ holesPlayed: p.holes }) ? formatScoreDelRanking(p.total, totalEnPuntos(p, esPuntos)) : '-'}
                         </span>
                         <EtiquetaGross p={p} />
                       </span>
@@ -367,11 +367,11 @@ export default function TournamentTabs({ players, playersByGross, playersByNeto,
                           // Handicap oculto a este visor: la tarjeta muestra sólo golpes brutos.
                           // Sin el handicap no se puede repartir golpes hoyo a hoyo, y un neto o
                           // unos puntos netos recalculados con 0 serían falsos. Quien no tiene hándicap compite en gross:
-                          // en un Stableford, su tarjeta cuenta los puntos sin golpes, los mismos de su fila.
+                          // en la vista neta de un Stableford su tarjeta va por golpes, como su fila; en la vista gross, por puntos.
                           ? {
                               courseHandicap: 0,
                               modo: 'gross' as const,
-                              formato: (isMatchPlayFormat(formato) || (formato === 'stableford' && modoJuego === 'neto' && !p.sinIndice) ? 'stroke_play' : formato ?? 'stroke_play') as ScorecardProps['formato'],
+                              formato: (isMatchPlayFormat(formato) || (formato === 'stableford' && modoJuego === 'neto' && (!p.sinIndice || compiteSoloEnGross(p))) ? 'stroke_play' : formato ?? 'stroke_play') as ScorecardProps['formato'],
                             }
                           : {
                               courseHandicap: redondearHandicapWHS(p.hcp),

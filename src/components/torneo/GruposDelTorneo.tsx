@@ -3,7 +3,7 @@
 // el score de sus jugadores, más los que no tienen grupo. Salió de TournamentTabs.
 import { useMemo } from 'react'
 import { nombreDelJugador, type Player } from '@/lib/golf-data'
-import { hasPlayData } from '@/golf/leaderboard/board-rules'
+import { hasPlayData, totalEnPuntos } from '@/golf/leaderboard/board-rules'
 import { formatScoreDelRanking } from '@/golf/leaderboard/formato-score'
 import type { GroupData } from '@/components/TournamentTabs'
 import { T, hcpAMostrar, scoreColor, thruLabel } from './tablero-torneo'
@@ -137,10 +137,10 @@ export function GruposDelTorneo({ groups, players, playerIdToIndex, totalHoyos, 
                         fontSize: '16px',
                         fontWeight: 700,
                         fontVariantNumeric: 'tabular-nums',
-                        color: hasPlayData({ holesPlayed: p.holes }) ? scoreColor(p.total, esPuntos) : T.faint,
+                        color: hasPlayData({ holesPlayed: p.holes }) ? scoreColor(p.total, totalEnPuntos(p, esPuntos)) : T.faint,
                         lineHeight: 1,
                       }}>
-                        {hasPlayData({ holesPlayed: p.holes }) ? formatScoreDelRanking(p.total, esPuntos) : '-'}
+                        {hasPlayData({ holesPlayed: p.holes }) ? formatScoreDelRanking(p.total, totalEnPuntos(p, esPuntos)) : '-'}
                       </span>
                       <EtiquetaGross p={p} />
                       <span style={{

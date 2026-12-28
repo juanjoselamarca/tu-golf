@@ -29,8 +29,10 @@ interface PlayerScoreCardProps {
   played: number
   /** HCP que puntúa, el que se muestra (18h) y el de los puntos de golpe. */
   hcp: number
-  /** `undefined` = el jugador no tiene índice. */
+  /** `undefined` = no hay número que mostrar: no tiene índice (`sinIndice`) o no se sabe. */
   displayHcp: number | undefined
+  /** Sabemos que no tiene índice: en neto compite solo en gross. */
+  sinIndice?: boolean
   dotHcp: number
   /**
    * Golpes que recibe en un hoyo según el scoreboard (`strokesEnHoyo`). En match play son los del MOTOR (diferencia
@@ -76,7 +78,7 @@ interface PlayerScoreCardProps {
  * − [golpes] + con el neto o los puntos del hoyo bajo el número (y la X del skins).
  */
 export function PlayerScoreCard({
-  jugador: j, playerScores, currentHole, par, holeData, totals, played, hcp, displayHcp, dotHcp, golpesEnHoyo,
+  jugador: j, playerScores, currentHole, par, holeData, totals, played, hcp, displayHcp, sinIndice = false, dotHcp, golpesEnHoyo,
   siAllocByHole, ordenHoyos, holeDataMap, totalHoles, modoJuego, formatoJuego, tablaStableford, showNetStableford, muestraGolpes, onChange, theme, accion,
   fuera, onFueraDelHoyo, faltaGolpe, noSeJuega, hoyoDado,
 }: PlayerScoreCardProps) {
@@ -101,7 +103,7 @@ export function PlayerScoreCard({
   // Stableford muestra puntos en gross Y en neto; en gross el handicap no entra en juego
   // (`handicapQueJuega`). `showNetStableford` sigue gobernando lo NETO (HCP, net, golpes).
   // Neto individual y sin índice: compite solo en gross, sin neto ni puntos. El match play sigue como está: ya empezó.
-  const soloGross = muestraNeto && displayHcp === undefined && formatoJuego !== 'match_play'
+  const soloGross = muestraNeto && sinIndice && formatoJuego !== 'match_play'
   const muestraCifraNeta = muestraNeto && !soloGross
   const isStableford = formatoJuego === 'stableford' && !soloGross
   const muestraTotales = muestraCifraNeta || isStableford
@@ -139,7 +141,8 @@ export function PlayerScoreCard({
   // Bajo el nombre: HCP (si hay neto) y la cifra de la vuelta (puntos, neto o gross), más las X del skins. Siempre con
   // rótulo: «+1» solo no dice si es gross o neto (Fable 10-dic P2), tampoco en un juego con plata (Timba, Skins).
   const partes: ReactNode[] = []
-  if (muestraNeto) partes.push(<span key="hcp">HCP {displayHcp === undefined ? <GuionSinIndice enLinea /> : formatearHandicap(displayHcp)}</span>)
+  if (muestraNeto && sinIndice) partes.push(<span key="hcp">HCP <GuionSinIndice enLinea /></span>)
+  else if (muestraNeto && displayHcp !== undefined) partes.push(<span key="hcp">HCP {formatearHandicap(displayHcp)}</span>)
   if (played > 0) {
     const total = { fontWeight: 700, color: theme.text } as const
     if (isStableford) {

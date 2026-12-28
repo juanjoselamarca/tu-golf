@@ -172,7 +172,8 @@ export function PasoConfirmar(props: Props) {
   const filaDeJugador = (j: JugadorDeLaRonda, i: number) => {
     const hcp = props.hcpVisibleDe(j.indice, j.tees)
     const detalle = [
-      j.indice != null ? `Índice ${formatearIndice(j.indice)}` : 'Sin índice',
+      j.indice != null ? `Índice ${formatearIndice(j.indice)}`
+        : props.modo === 'neto' ? 'Sin índice: juega solo en gross' : 'Sin índice',
       props.hayVariosTees && j.tees ? `Tee ${nombreVisibleDeTee(j.tees, dosRecorridos)}` : null,
     ].filter(Boolean).join(' · ')
     return (

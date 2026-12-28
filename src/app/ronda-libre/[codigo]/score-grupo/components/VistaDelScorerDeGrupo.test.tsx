@@ -26,7 +26,7 @@ function motor(extra: Partial<Record<string, unknown>> = {}): MotorDeTarjeta {
     ronda: { course_name: 'Los Leones', ronda_libre_jugadores: [], admin_user_id: 'u' }, holeData: {}, maxThru: 0, currentHole: 1,
     setCurrentHole: vi.fn(), modoLabel: 'Match play neto', anotadorNombre: 'Juanjo', totalHoles: 9, conPuntosEspeciales: false,
     timba: {}, conPestanas: false, pestana: 'tarjeta', setPestana: vi.fn(), esTimba: false, esSkins: false, enTablaEnVivo: false,
-    teamEquipos: [], equiposDeOtroCelular: [], torneo: null, parMap: {}, holeDataMap: {}, playerHcp: {}, playerDisplayHcp: {},
+    teamEquipos: [], equiposDeOtroCelular: [], torneo: null, parMap: {}, holeDataMap: {}, playerHcp: {}, playerDisplayHcp: {}, sinIndice: [],
     finalizing: false, cerrando: false, congelada: false, repintando: false, marcarInteraccion: vi.fn(),
     retiro: { pedido: null, retiradoEn: () => null, deTorneo: false, ofrece: () => false },
     nav: { progressRowRef: { current: null } }, ordenHoyos: [1, 2, 3, 4, 5, 6, 7, 8, 9], currentHoleIdx: 0, isLastHole: false,

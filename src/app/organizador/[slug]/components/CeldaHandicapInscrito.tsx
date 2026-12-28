@@ -29,12 +29,12 @@ interface Props {
 function estiloCasilla(falta: boolean, plana: Plana = null): CSSProperties {
   const base: CSSProperties = {
     background: 'transparent', border: falta ? '2px solid var(--brand)' : '1px solid var(--border-md)', borderRadius: '8px',
-    color: 'var(--brand-on-bg)', cursor: 'pointer', minHeight: '44px', minWidth: '56px', padding: '8px 12px',
+    color: falta ? 'var(--status-warn-fg)' : 'var(--brand-on-bg)', cursor: 'pointer', minHeight: '44px', minWidth: '56px', padding: '8px 12px',
     fontSize: '16px', fontWeight: 600, fontVariantNumeric: 'tabular-nums',
   }
   if (!plana) return base
   return {
-    ...base, border: falta ? '2px solid var(--brand)' : '1px solid transparent', color: 'var(--text)', minWidth: '44px',
+    ...base, border: falta ? '2px solid var(--brand)' : '1px solid transparent', color: falta ? 'var(--status-warn-fg)' : 'var(--text)', minWidth: '44px',
     padding: '8px 4px', textAlign: 'right', fontSize: '17px', fontWeight: plana === 'fuerte' ? 700 : 400,
   }
 }

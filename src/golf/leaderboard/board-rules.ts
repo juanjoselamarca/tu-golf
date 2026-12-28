@@ -88,6 +88,11 @@ export function compiteSoloEnGross(p: { sinIndice?: boolean; holes: number; clav
   return p.sinIndice === true && p.claveEmpate == null && p.holes > 0
 }
 
+/** ¿El `total` de esta fila son puntos? En un ranking por puntos, sí, salvo quien compite solo en gross: golpes contra el par. */
+export function totalEnPuntos(p: Parameters<typeof compiteSoloEnGross>[0], rankingPorPuntos: boolean): boolean {
+  return rankingPorPuntos && !compiteSoloEnGross(p)
+}
+
 /**
  * ¿Esta tarjeta se puede comparar con las demás? FUENTE ÚNICA del predicado.
  *

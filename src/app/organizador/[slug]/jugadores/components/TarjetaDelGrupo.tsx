@@ -80,12 +80,14 @@ interface Props {
   onTocarJugador?: ((jugador: { id: string; nombre: string }) => void) | null
   /** Match play neto: el HCP con que cada inscrito juega el match (`useHcpDeJuegoDelMatch`); null = no se muestra. */
   hcpDeJuego?: HcpDeJuegoDelMatch | null
+  /** «Falta índice»: ir a escribirlo. null = solo se lee. */
+  onFaltaIndice?: ((playerId: string) => void) | null
 }
 
 /** La tarjeta de un grupo (match o equipo) en el paso Grupos: cabecera, jugadores, agregar, anotador y hándicap. */
 export function TarjetaDelGrupo({
   g, noun, isTeam, teamSize, capacidad, trio = null, copa = null, aprobados, hayAprobados, tournamentStatus, notaGruposFijos, horaEditable,
-  onSetTeeTime, onRenameGroup, onDeleteGroup, anotador, handicapDeParejas, asignacion, onTocarJugador = null, hcpDeJuego = null,
+  onSetTeeTime, onRenameGroup, onDeleteGroup, anotador, handicapDeParejas, asignacion, onTocarJugador = null, hcpDeJuego = null, onFaltaIndice = null,
 }: Props) {
   const aprobado = (playerId: string) => !aprobados || aprobados.has(playerId)
   const enElGrupo = aprobadosEnElGrupo(g, aprobado)
@@ -207,6 +209,7 @@ export function TarjetaDelGrupo({
                 aprobado={aprobado(gp.player_id)}
                 equipo={copa ? { lado, nombre: lado ? copa.lados[lado].nombre : '' } : undefined}
                 match={hcpDelMatch(gp.player_id)}
+                onFaltaIndice={onFaltaIndice ? () => onFaltaIndice(gp.player_id) : null}
                 moviendo={moviendo}
                 onTocar={onTocarJugador ? () => onTocarJugador({ id: gp.player_id, nombre: gp.playerName }) : null}
                 onSacar={asignacion ? () => asignacion.mover(gp.player_id, '') : null}

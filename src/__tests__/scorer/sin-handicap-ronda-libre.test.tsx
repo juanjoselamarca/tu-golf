@@ -120,14 +120,30 @@ describe('lo que se ve en la tabla y en el cuadro ganador', () => {
   })
 })
 
+describe('tarjeta desplegada', () => {
+  it.each(['stroke_play', 'stableford'] as const)('%s neto sin índice: es la gross, sin puntos ni neto', formato => {
+    const abierta = (indice: number | null) => {
+      cleanup()
+      const e = escena('neto', formato, indice)
+      return render(<IndividualLeaderboard ronda={e.ronda} leaderboard={e.leaderboard} isNetoMode hasCourse parMap={parMap} siMap={siMap}
+        courseHcpMap={e.courseHcpMap} hcpAMostrar={e.hcpAMostrar} fechaDisplay="28 dic" expanded="carla" onToggleExpand={() => {}} />).container.textContent!
+    }
+    expect(abierta(null)).toContain('Stroke Play Gross')
+    expect(abierta(null)).not.toMatch(/Stableford|Stroke Play Neto/)
+    expect(abierta(0)).not.toContain('Stroke Play Gross')
+  })
+})
+
 describe('compartir', () => {
   const imagen = (e: ReturnType<typeof escena>) => buildLeaderboardShareData({
     ronda: e.ronda, leaderboard: e.leaderboard, equipos: [], parMap, siMap, courseHcpMap: e.courseHcpMap,
     fechaDisplay: '28 dic', codigo: 'ABC123', isFinished: true,
-  }).players.map(p => `${p.posicion} ${p.nombre}`)
+  }).players.map(p => `${p.posicion} ${p.nombre}${p.sinIndice ? ` gross ${p.vsPar}` : ''}`)
 
-  it('imagen neta: el sin índice no va; con índice 0, sí', () => {
-    expect(imagen(escena('neto', 'stroke_play', null))).toEqual(['1 Ana Vial', '2 Beto Ruiz'])
+  it.each(['stroke_play', 'stableford'] as const)('imagen %s neta: el sin índice va al final, sin puesto y con su gross', formato => {
+    expect(imagen(escena('neto', formato, null))).toEqual(['1 Ana Vial', '2 Beto Ruiz', 'null Carla Soto gross 0'])
+  })
+  it('imagen: con índice 0 compite; en gross, también', () => {
     expect(imagen(escena('neto', 'stroke_play', 0))).toContain('T1 Carla Soto')
     expect(imagen(escena('gross', 'stroke_play', null))[0]).toBe('1 Carla Soto')
   })
@@ -166,11 +182,11 @@ describe('scorer individual', () => {
 })
 
 describe('scorer de grupo', () => {
-  const tarjeta = (formato: FormatoJuego, displayHcp: number | undefined) => {
+  const tarjeta = (formato: FormatoJuego, displayHcp: number | undefined, sinIndice = displayHcp === undefined) => {
     cleanup()
     return render(<PlayerScoreCard tablaStableford={TABLA_STABLEFORD_OFICIAL} jugador={jugadores(null)[0]} playerScores={nueve(5)}
       currentHole={1} par={4} holeData={holeDataMap[1]} totals={{ gross: 45, vsPar: 9, out: 45, inn: 0, holesPlayed: 9, parJugado: 36 }}
-      played={9} hcp={0} displayHcp={displayHcp} dotHcp={0} siAllocByHole={siMap} ordenHoyos={HOYOS} holeDataMap={holeDataMap}
+      played={9} hcp={0} displayHcp={displayHcp} sinIndice={sinIndice} dotHcp={0} siAllocByHole={siMap} ordenHoyos={HOYOS} holeDataMap={holeDataMap}
       totalHoles={9} modoJuego="neto" formatoJuego={formato} showNetStableford muestraGolpes={false} onChange={() => {}}
       theme={SCORER_THEME} />).container.textContent!
   }
@@ -182,6 +198,10 @@ describe('scorer de grupo', () => {
   it('stableford neto: sin puntos; con índice 0, puntos', () => {
     expect(tarjeta('stableford', undefined)).not.toContain('pts')
     expect(tarjeta('stableford', 0)).toContain('pts')
+  })
+  it('copia local de antes (no se sabe): no dice «Sin índice» ni le cambia la cuenta', () => {
+    expect(tarjeta('stableford', undefined, false)).not.toContain('Sin índice')
+    expect(tarjeta('stableford', undefined, false)).toContain('pts')
   })
 })
 

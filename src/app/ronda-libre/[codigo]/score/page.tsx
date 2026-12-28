@@ -552,6 +552,7 @@ function ScorePageContent() {
           holeDataMap={holeDataMap}
           codigo={codigo}
           showStableford={showStableford}
+          soloGross={soloGross}
           totalStableford={totalStableford}
           isMatchPlay={isMatchPlay}
           matchResult={matchResult}

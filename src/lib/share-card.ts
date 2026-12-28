@@ -96,6 +96,8 @@ export interface LeaderboardPlayer {
   totalHoles: number
   /** Lugar de la tabla (`posicionesDelLeaderboard`): la imagen dice lo mismo que la pantalla. */
   posicion: string | null
+  /** Neto y sin índice: `vsPar` es su gross contra el par (nunca puntos) y no puede ser el ganador. */
+  sinIndice?: true
 }
 export interface LeaderboardShareData {
   players: LeaderboardPlayer[]
@@ -631,7 +633,7 @@ export function dibujarRondaLibre(ctx: CanvasRenderingContext2D, data: ShareCard
       // «65 neto (−7)», igual que el número grande) en la escala de totales.
       const [textoScore, colorScore] = j.holesPlayed === 0
         ? ['sin score', 'rgba(255,255,255,0.55)']
-        : isStableford
+        : isStableford && j.rotulo !== 'gross'
           ? [`${j.score} pts`, '#c9a84c']
           : [`${j.score}${rotuloDeFila(j, data.scoreEsNeto)} (${formatOverUnder(j.diff)})`, colorDeTotal(j.diff)]
       ctx.textAlign = 'right'; ctx.font = 'bold 28px Arial, sans-serif'; ctx.fillStyle = colorScore
@@ -814,7 +816,7 @@ export function tarjetaDeEquipos(data: LeaderboardShareData): ShareCardRondaLibr
 }
 
 export async function compartirLeaderboard(data: LeaderboardShareData): Promise<{ success: boolean; method: 'share' | 'download' }> {
-  const winner = data.players[0]
+  const winner = data.players.find(p => !p.sinIndice)
   const isStableford = data.formato_juego === 'stableford'
   const isMatchPlay = data.formato_juego === 'match_play'
 
@@ -872,9 +874,10 @@ export async function compartirLeaderboard(data: LeaderboardShareData): Promise<
     modo_juego: data.modo_juego,
     ranking: data.players.map(p => ({
       nombre: p.nombre,
-      score: isStableford ? p.vsPar : parTotalEstandar(p.totalHoles) + p.vsPar,
-      diff: isStableford ? 0 : p.vsPar,
+      score: isStableford && !p.sinIndice ? p.vsPar : parTotalEstandar(p.totalHoles) + p.vsPar,
+      diff: isStableford && !p.sinIndice ? 0 : p.vsPar,
       posicion: p.posicion,
+      ...(p.sinIndice ? { rotulo: 'gross' as const } : {}),
     })),
   }
   return compartirResultado(cardData)

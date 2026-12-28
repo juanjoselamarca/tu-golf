@@ -335,13 +335,22 @@ function problemaDeRangoDeIndices({ jugadores }: RondaAValidar): ProblemaDeLaRon
   }
 }
 
+/** Formatos en que cada uno juega su tarjeta: en neto, quien no tiene índice compite solo en gross. */
+const ADMITEN_JUGADOR_SIN_INDICE: readonly FormatoJuego[] = ['stroke_play', 'stableford']
+
+/** ¿Esta ronda neta se puede jugar con alguien sin índice? En un match, por equipos o con plata, su neto decide el de otros. */
+export function admiteJugadorSinIndice(formato: FormatoJuego): boolean {
+  return ADMITEN_JUGADOR_SIN_INDICE.includes(formato)
+}
+
 /**
- * El modo neto reparte golpes por índice: sin el índice de alguien, ese jugador
- * competiría en gross contra rivales con handicap. Gross no pide nada — ni
- * siquiera en Match Play.
+ * El modo neto reparte golpes por índice. Gross no pide nada, ni siquiera en Match Play. En neto individual, quien no
+ * tiene índice juega solo en gross (Juanjo, 28-dic-2026), pero alguien tiene que tenerlo: sin nadie no hay clasificación
+ * neta.
  */
-function problemaDeIndices({ modo, jugadores }: RondaAValidar): ProblemaDeLaRonda | null {
+function problemaDeIndices({ formato, modo, jugadores }: RondaAValidar): ProblemaDeLaRonda | null {
   if (modo !== 'neto') return null
+  if (admiteJugadorSinIndice(formato) && jugadores.some(j => j.indice != null)) return null
 
   const sinIndice = jugadores.filter(j => j.indice == null).map(j => j.nombre || 'Sin nombre')
   if (sinIndice.length === 0) return null

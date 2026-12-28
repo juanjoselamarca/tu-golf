@@ -23,7 +23,7 @@ describe('FinishedRoundView — 9 hoyos desde el 10', () => {
       <FinishedRoundView
         ronda={ronda} finalScore={{ gross: 36, totalPar: 36 }} historicalRoundId={null} activeJugadorId="j1"
         jugadores={[]} scores={{ j1: back(() => 4) as Record<number, number> }} parMap={parMap} playerHcp={{ j1: 5 }}
-        holeDataMap={holeDataMap} codigo="BACK9" showStableford={false} totalStableford={0}
+        holeDataMap={holeDataMap} codigo="BACK9" showStableford={false} soloGross={false} totalStableford={0}
         isMatchPlay={false} matchResult={null} onContinueScoring={() => {}}
       />,
     )
@@ -31,5 +31,17 @@ describe('FinishedRoundView — 9 hoyos desde el 10', () => {
     expect(screen.getAllByText('IN').length).toBeGreaterThan(0)
     expect(screen.queryByText('OUT')).toBeNull()
     expect(screen.getAllByText('18').length).toBeGreaterThan(0)
+  })
+
+  it('neto y sin índice (`soloGross`): 9 pares no son birdies aunque llegue un hándicap', () => {
+    render(
+      <FinishedRoundView
+        ronda={ronda} finalScore={{ gross: 36, totalPar: 36 }} historicalRoundId={null} activeJugadorId="j1"
+        jugadores={[]} scores={{ j1: back(() => 4) as Record<number, number> }} parMap={parMap} playerHcp={{ j1: 5 }}
+        holeDataMap={holeDataMap} codigo="BACK9" showStableford={false} soloGross totalStableford={0}
+        isMatchPlay={false} matchResult={null} onContinueScoring={() => {}}
+      />,
+    )
+    expect(screen.queryByText(/birdie/)).toBeNull()
   })
 })

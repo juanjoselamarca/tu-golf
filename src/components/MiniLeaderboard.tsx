@@ -20,8 +20,8 @@ interface JugadorLB {
   totalStableford: number
   totalNetVsPar: number | null
   lastHole: number | null
-  /** Neto y sin hándicap con qué calcularlo: compite solo en gross. */
-  soloGross: boolean
+  /** En neto, sin hándicap con qué calcularlo: fuera de la clasificación. */
+  sinNeto: boolean
 }
 
 interface Props {
@@ -106,12 +106,13 @@ export default function MiniLeaderboard({ codigoRonda, parMap, currentUserId, to
       const totalVsPar = holesCompleted > 0 ? totalGross - parForPlayedHoles : null
       // Neto y Stableford para sorting correcto
       // En gross el handicap no entra en juego (`handicapQueJuega`): Stableford gross = puntos contra el par.
-      // En neto, sin hándicap no se inventa uno: va fuera de la clasificación (`soloGross`), y el 0 no llega a usarse.
-      const soloGross = modoJuego === 'neto' && (hcpMap[j.id] == null || (sinIndice?.has(j.id) ?? false))
+      // En neto, fuera de la clasificación (`sinNeto`): quien no tiene índice (compite solo en gross) y quien este
+      // teléfono aún no sabe con cuánto juega (entró después de cargar). A ninguno se le inventa un hándicap.
+      const sinNeto = modoJuego === 'neto' && (hcpMap[j.id] == null || (sinIndice?.has(j.id) ?? false))
       const hcp = handicapQueJuega(modoJuego, hcpMap[j.id] ?? 0)
       let totalStableford = 0
       let totalNetVsPar: number | null = null
-      if (holesCompleted > 0 && !soloGross) {
+      if (holesCompleted > 0 && !sinNeto) {
         let netSum = 0
         for (const [h, s] of entries) {
           const hNum = parseInt(h)
@@ -125,16 +126,16 @@ export default function MiniLeaderboard({ codigoRonda, parMap, currentUserId, to
       }
       const holeNums = entries.map(([h]) => parseInt(h)).filter(n => !isNaN(n))
       const lastHole = holeNums.length > 0 ? Math.max(...holeNums) : null
-      return { id: j.id, nombre: j.nombre, user_id: j.user_id ?? null, holesCompleted, totalGross, totalVsPar, totalStableford, totalNetVsPar, lastHole, soloGross }
+      return { id: j.id, nombre: j.nombre, user_id: j.user_id ?? null, holesCompleted, totalGross, totalVsPar, totalStableford, totalNetVsPar, lastHole, sinNeto }
     })
 
     // Ordenar según modo de juego
     jug.sort((a, b) => {
-      if (a.soloGross !== b.soloGross) return a.soloGross ? 1 : -1
+      if (a.sinNeto !== b.sinNeto) return a.sinNeto ? 1 : -1
       if (a.holesCompleted === 0 && b.holesCompleted === 0) return 0
       if (a.holesCompleted === 0) return 1
       if (b.holesCompleted === 0) return -1
-      if (a.soloGross) return (a.totalVsPar ?? 0) - (b.totalVsPar ?? 0)
+      if (a.sinNeto) return (a.totalVsPar ?? 0) - (b.totalVsPar ?? 0)
       if (formatoJuego === 'stableford') return b.totalStableford - a.totalStableford // más puntos = mejor
       if (modoJuego === 'neto') return (a.totalNetVsPar ?? 0) - (b.totalNetVsPar ?? 0) // menos = mejor
       return (a.totalVsPar ?? 0) - (b.totalVsPar ?? 0) // gross: menos vs par = mejor
@@ -149,7 +150,7 @@ export default function MiniLeaderboard({ codigoRonda, parMap, currentUserId, to
   const scoreDeOrden = (j: JugadorLB) =>
     formatoJuego === 'stableford' ? j.totalStableford : modoJuego === 'neto' ? (j.totalNetVsPar ?? 0) : (j.totalVsPar ?? 0)
   const posiciones = etiquetasDePosicion(jugadores, (a, b) => scoreDeOrden(a) === scoreDeOrden(b), {
-    sinPosicion: j => j.holesCompleted === 0 || j.soloGross,
+    sinPosicion: j => j.holesCompleted === 0 || j.sinNeto,
   })
 
   return (

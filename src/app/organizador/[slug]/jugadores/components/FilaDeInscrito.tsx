@@ -30,6 +30,8 @@ export interface ContextoDeFila {
   hcpCalcMode: string | null | undefined
   /** Torneo gross (`sinTeeSoloInforma`): un sin tee se ve en gris, no falta ni impide iniciar (decisión de Juanjo, 18-dic). */
   sinTeeSoloInforma: boolean
+  /** El torneo se juega en neto: solo ahí falta el índice. */
+  esNeto: boolean
   editor: UseHcpEditorReturn
   /** Tee global y cancha del torneo: con esto se calcula el HCP como el motor. */
   torneoHcp: TorneoParaHcpVisible
@@ -213,8 +215,8 @@ export function FilaDeInscrito({ p, c }: { p: Player; c: ContextoDeFila }) {
   const nueveQueJuega = aclaracionDelHcpDelJugador(c.torneoHcp.escala, c.hcpCalcMode)
   const aprobado = inscritoAprobado(p.status)
   const admite = torneoAdmiteCambiosDeInscritos(c.tournamentStatus) && aprobado
-  // En gross no falta nada: el hándicap no se usa (`sinTeeSoloInforma` = torneo gross).
-  const falta = aprobado && !c.sinTeeSoloInforma && sinIndiceEnNingunaParte(p, c.hcpCalcMode)
+  // En gross no falta nada: el hándicap no se usa.
+  const falta = aprobado && c.esNeto && sinIndiceEnNingunaParte(p, c.hcpCalcMode)
   const textoFalta = `Falta ${presentacionHandicapInscrito(c.hcpCalcMode).enFrase}`
   const conTee = c.courseTees.length > 0
   const estadoDelTee = teeDelInscrito(p, { tournamentTeesGlobal: c.torneoHcp.tees, courseTees: c.courseTees })
@@ -279,12 +281,12 @@ export function FilaDeInscrito({ p, c }: { p: Player; c: ContextoDeFila }) {
               type="button"
               aria-label={`${textoFalta} de ${nombre}: escribirlo`}
               onClick={() => c.editor.startEdit(p.id, p.handicap_at_registration)}
-              style={{ minHeight: 44, padding: 0, background: 'transparent', border: 0, color: 'var(--error-fg)', fontSize: 15, fontWeight: 600, textDecoration: 'underline', textUnderlineOffset: '4px', cursor: 'pointer' }}
+              style={{ minHeight: 44, padding: 0, background: 'transparent', border: 0, color: 'var(--status-warn-fg)', fontSize: 15, fontWeight: 600, textDecoration: 'underline', textUnderlineOffset: '4px', cursor: 'pointer' }}
             >
               {textoFalta}
             </button>
           ) : (
-            <div style={{ color: 'var(--error-fg)', fontSize: 15, marginTop: 4 }}>{textoFalta}</div>
+            <div style={{ color: 'var(--status-warn-fg)', fontSize: 15, marginTop: 4 }}>{textoFalta}</div>
           ))}
           {error && <div role="alert" style={{ color: 'var(--error-fg)', fontSize: 13, marginTop: 4 }}>No se guardó el tee: {error}</div>}
         </div>

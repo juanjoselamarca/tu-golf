@@ -45,6 +45,8 @@ export interface BestBallTeamCardProps {
   playerHcp: Record<string, number>
   /** El HCP a MOSTRAR: siempre escala 18h, aunque la vuelta sea de 9. */
   playerDisplayHcp?: Record<string, number>
+  /** Los que sabemos que no tienen índice: en neto, guion. */
+  sinIndice?: readonly string[]
   playerDotHcps: Record<string, number> // por isMatchPlay: hcps relativos
   modoJuego: 'gross' | 'neto'
   currentHole: number
@@ -66,6 +68,7 @@ export function BestBallTeamCard({
   scores,
   playerHcp,
   playerDisplayHcp,
+  sinIndice = [],
   playerDotHcps,
   modoJuego,
   currentHole,
@@ -149,8 +152,8 @@ export function BestBallTeamCard({
               // Quién lleva la mejor bola del hoyo va junto a su HCP, en dorado de texto (AA en los dos temas).
               detalle={unirDetalle([
                 // Sin índice: en gross nada; en neto, el guion.
-                ...(hcp !== undefined ? [<span key="hcp">HCP {formatearHandicap(hcp)}</span>]
-                  : modoJuego === 'neto' ? [<span key="hcp">HCP <GuionSinIndice enLinea /></span>] : []),
+                ...(sinIndice.includes(jid) ? (modoJuego === 'neto' ? [<span key="hcp">HCP <GuionSinIndice enLinea /></span>] : [])
+                  : hcp !== undefined ? [<span key="hcp">HCP {formatearHandicap(hcp)}</span>] : []),
                 ...(isWinner ? [<span key="mb" style={{ fontWeight: 700, color: 'var(--brand-on-bg)' }}>Mejor bola</span>] : []),
               ])}
               golpes={gross}

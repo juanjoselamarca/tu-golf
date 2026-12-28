@@ -15,12 +15,14 @@ export interface HcpDelJugadorEnElMatch {
   recibe: boolean
 }
 
+const faltaIndice: CSSProperties = { fontSize: '15px', lineHeight: 1.35, fontWeight: 600, color: 'var(--status-warn-fg)' }
+
 /**
  * Un jugador en la tarjeta del match (inbox Juanjo 10-dic e9ac46ab): el nombre COMPLETO, aunque tome dos líneas (antes el
  * chip del equipo lo dejaba en «Alberto Ch…»); el equipo es una barra de su color y su nombre en la línea de abajo, junto
  * al HCP de juego y quién da golpes. Tocar el nombre abre «Cambiar a X por…»; la × lo saca del grupo.
  */
-export function FilaDelJugadorDelGrupo({ nombre, grupo, aprobado, equipo, match, moviendo, onTocar, onSacar }: {
+export function FilaDelJugadorDelGrupo({ nombre, grupo, aprobado, equipo, match, onFaltaIndice = null, moviendo, onTocar, onSacar }: {
   nombre: string
   /** Nombre del grupo, para la etiqueta de «Sacar». */
   grupo: string
@@ -28,6 +30,8 @@ export function FilaDelJugadorDelGrupo({ nombre, grupo, aprobado, equipo, match,
   /** Copa: el lado y el nombre de su equipo (sin equipo: lado null). undefined = no es copa. */
   equipo?: { lado: LadoDeCopa | null; nombre: string } | undefined
   match?: HcpDelJugadorEnElMatch | null
+  /** Le falta el índice: ir a escribirlo. null = solo se lee. */
+  onFaltaIndice?: (() => void) | null
   moviendo: boolean
   onTocar: (() => void) | null
   onSacar: (() => void) | null
@@ -35,7 +39,7 @@ export function FilaDelJugadorDelGrupo({ nombre, grupo, aprobado, equipo, match,
   const idDetalle = useId()
   const colores = equipo?.lado ? EQUIPO_DE_COPA[equipo.lado] : null
   const tocable = onTocar != null && aprobado
-  const detalle = equipo != null || match?.hcp != null || match?.sinIndice === true || !aprobado
+  const detalle = equipo != null || match?.hcp != null || !aprobado
   const columna: CSSProperties = { flex: '1 1 auto', minWidth: 0, minHeight: '44px', display: 'flex', flexDirection: 'column', justifyContent: 'center' }
   const contenido = (
     <>
@@ -62,12 +66,8 @@ export function FilaDelJugadorDelGrupo({ nombre, grupo, aprobado, equipo, match,
               )}
             </span>
           )}
-          {match && (match.sinIndice || match.hcp != null) && (
-            <span data-testid="hcp-del-match" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', columnGap: '8px', fontSize: '15px', lineHeight: 1.35, color: 'var(--text)' }}>
-              {match.sinIndice || match.hcp == null
-                ? <span style={{ fontWeight: 600, color: 'var(--status-warn-fg)' }}>Falta índice</span>
-                : <span>HCP {formatearHandicap(match.hcp)}</span>}
-            </span>
+          {match?.hcp != null && (
+            <span data-testid="hcp-del-match" style={{ fontSize: '15px', lineHeight: 1.35, color: 'var(--text)' }}>HCP {formatearHandicap(match.hcp)}</span>
           )}
           {match?.ventaja && (
             <span data-testid="ventaja-del-match" style={{ fontSize: '15px', lineHeight: 1.35, fontWeight: match.recibe ? 700 : 400, color: 'var(--text)' }}>
@@ -88,6 +88,7 @@ export function FilaDelJugadorDelGrupo({ nombre, grupo, aprobado, equipo, match,
           style={{ flexShrink: 0, width: '4px', borderRadius: '2px', background: colores ? colores.relleno : 'transparent', border: colores ? 'none' : '1px dashed var(--border-md)' }}
         />
       )}
+      <div style={{ ...columna, justifyContent: 'flex-start' }}>
       {tocable ? (
         // Primer toque del cambio: abre la hoja con los de su equipo (el segundo toque elige). Todo el bloque es el
         // blanco de 44 px; el detalle se lee igual con lector de pantalla (`aria-describedby`).
@@ -104,6 +105,13 @@ export function FilaDelJugadorDelGrupo({ nombre, grupo, aprobado, equipo, match,
       ) : (
         <div style={columna}>{contenido}</div>
       )}
+      {/* Fuera del botón del nombre (ese abre el cambio de jugador): sin índice no hay HCP ni ventaja que mostrar. */}
+      {match?.sinIndice && (onFaltaIndice ? (
+        <button type="button" data-testid="hcp-del-match" aria-label={`Falta índice de ${nombre}: escribirlo`} onClick={onFaltaIndice} style={{ ...faltaIndice, minHeight: '44px', padding: 0, background: 'transparent', border: 'none', textAlign: 'left', textDecoration: 'underline', textUnderlineOffset: '4px', cursor: 'pointer', touchAction: 'manipulation' }}>
+          Falta índice
+        </button>
+      ) : <span data-testid="hcp-del-match" style={faltaIndice}>Falta índice</span>)}
+      </div>
       {onSacar && (
         <button
           type="button"

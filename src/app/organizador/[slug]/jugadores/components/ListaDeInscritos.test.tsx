@@ -38,7 +38,7 @@ function pintar({ status = 'open', editor = {}, players = [jugador()], over = {}
     save: vi.fn(), salir: vi.fn(), guardando: new Set(), ...editor,
   }
   const c: ContextoDeFila = {
-    tournamentStatus: status, hcpCalcMode: 'whs', sinTeeSoloInforma: false, editor: e, torneoHcp: TORNEO, courseTees: TEES, catalogo: [], teesCargados: true,
+    tournamentStatus: status, hcpCalcMode: 'whs', sinTeeSoloInforma: false, esNeto: true, editor: e, torneoHcp: TORNEO, courseTees: TEES, catalogo: [], teesCargados: true,
     teeEditable: true, teesGuardando: new Set(), teesErrores: new Map(), onTee: vi.fn(), sugeridos: sinSugeridos, altoBarra: 0, lados: null, categories: [],
     rotuloCategoria: 'Categoría', onCategoria: vi.fn(), guardandoCategoriaIds: new Set(), groups: [], notaGruposFijos: null,
     grupoDe: () => '', grupoNoDisponible: () => null, onGrupo: vi.fn(), onWithdraw: vi.fn(), onDisqualify: vi.fn(), ...over,
@@ -68,7 +68,7 @@ describe('ListaDeInscritos — índice editable', () => {
   })
 
   it('torneo gross: no se pide el índice; un 0 escrito tampoco falta en neto', () => {
-    pintar({ players: [jugador({ handicap_at_registration: null })], over: { sinTeeSoloInforma: true } })
+    pintar({ players: [jugador({ handicap_at_registration: null })], over: { esNeto: false } })
     pintar({ players: [jugador({ handicap_at_registration: 0 })] })
     expect(screen.queryByText('Falta índice')).toBeNull()
   })

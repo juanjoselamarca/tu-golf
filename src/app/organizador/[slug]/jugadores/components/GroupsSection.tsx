@@ -58,6 +58,8 @@ interface Props {
   copa?: CopaDeLaTarjeta | null
   /** Match play neto: el HCP con que cada inscrito juega el match (`useHcpDeJuegoDelMatch`); null = no se muestra. */
   hcpDeJuego?: HcpDeJuegoDelMatch | null
+  /** «Falta índice» en un match: ir a escribirlo. null = solo se lee. */
+  onFaltaIndice?: ((playerId: string) => void) | null
   /** Scramble/foursome: el hándicap de cada pareja (calculado y del comité). null = el formato no tiene uno. */
   handicapDeParejas: {
     parejas: ReadonlyMap<string, HandicapDePareja>
@@ -98,7 +100,7 @@ export function GroupsSection({
   teeStartTime, setTeeStartTime, teeInterval, setTeeInterval,
   generatingTees, onGenerateTeeTimes, gruposPorSalida, setGruposPorSalida, onSetTeeTime, onRenameGroup, anotador, aprobados, esMatchPlay,
   onDeleteGroup, notaGruposFijos,
-  isTeam, teamSize, capacidadDelGrupo = () => null, trioDelGrupo = () => null, copa = null, hcpDeJuego = null, handicapDeParejas, asignacion = null, armado = null, cambio = null,
+  isTeam, teamSize, capacidadDelGrupo = () => null, trioDelGrupo = () => null, copa = null, hcpDeJuego = null, onFaltaIndice = null, handicapDeParejas, asignacion = null, armado = null, cambio = null,
   organizerId = null, ponerHorarios = null,
 }: Props) {
   // El jugador tocado en su tarjeta: abre «Cambiar a X por…».
@@ -286,6 +288,7 @@ export function GroupsSection({
               trio={trioDelGrupo(g)}
               copa={copa}
               hcpDeJuego={hcpDeJuego}
+              onFaltaIndice={onFaltaIndice}
               aprobados={aprobados}
               hayAprobados={hayAprobados}
               tournamentStatus={tournamentStatus}

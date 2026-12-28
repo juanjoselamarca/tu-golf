@@ -46,11 +46,16 @@ describe.each(CAMINOS)('sin hándicap · %s', (_camino, armar) => {
     for (const tabla of [b.players, b.playersByNeto]) {
       expect(ids(tabla)).toEqual(['Scratch', 'Diez', 'SinH'])
       const fila = tabla[2]
-      expect(fila).toMatchObject({ sinIndice: true, hcp: null, hcpDisplay: null, claveEmpate: null, grossTotal: 70 })
+      expect(fila).toMatchObject({ sinIndice: true, hcp: null, hcpDisplay: null, claveEmpate: null, grossTotal: 70, total: -2 })
       expect(fila.netTotal).toBeUndefined()
       expect(fila.stablefordTotal).toBeUndefined()
       expect(tabla[0].claveEmpate).not.toBeNull()
     }
+  })
+
+  it.each(['stroke_play', 'stableford'] as const)('%s neto: entre dos sin hándicap va primero el de menos golpes', (formato) => {
+    const { players } = armar(ctx(formato), [['Peor', null, tarjeta(9)], DIEZ, SIN])
+    expect(players.map((p) => [p.id, p.total]).slice(1)).toEqual([['SinH', -2], ['Peor', 9]])
   })
 
   it('un 0 escrito es scratch: tiene neto y posición', () => {

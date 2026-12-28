@@ -40,16 +40,17 @@ export function buildLeaderboardShareData({
   const isStableford = ronda.formato_juego === 'stableford'
   // El lugar de cada jugador es el de la tabla: una sola cuenta para pantalla e imagen.
   const posiciones = posicionesDelLeaderboard(leaderboard, ronda.formato_juego)
-  // En neto, el jugador sin índice (`sinIndice`) no va en la imagen: es la clasificación neta y él compite en gross.
+  // En neto, el jugador sin índice va al final, sin puesto y con su gross rotulado: igual que en la tabla.
   // Timba libre y Skins: la imagen no ordena jugadores por golpes ni por neto (su resultado vive en `GET /juego`).
   const juegoPropio = esJuegoConPlata(ronda.formato_juego)
   const shareData: LeaderboardShareData = {
-    players: juegoPropio ? [] : leaderboard.flatMap((j, i) => j.holesPlayed > 0 && !j.sinIndice ? [{
+    players: juegoPropio ? [] : leaderboard.flatMap((j, i) => j.holesPlayed > 0 ? [{
       nombre: j.nombre,
-      vsPar: isStableford ? j.stablefordPts : j.vsPar,
+      vsPar: isStableford && !j.sinIndice ? j.stablefordPts : j.vsPar,
       holesPlayed: j.holesPlayed,
       totalHoles: ronda.holes,
       posicion: posiciones[i],
+      ...(j.sinIndice ? { sinIndice: true as const } : {}),
     }] : []),
     courseName: ronda.course_name,
     fecha: fechaDisplay,
