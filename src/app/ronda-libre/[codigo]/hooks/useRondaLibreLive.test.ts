@@ -250,6 +250,32 @@ describe('useRondaLibreLive (polling, sin Realtime)', () => {
     expect(notifyScoreEvent.mock.calls.filter(c => c[1] === 'leader_change').map(c => c[0])).toEqual(['Bea'])
   })
 
+  it('ronda NETO: el que no tiene índice no toma el liderato; con índice 0 (scratch), sí', async () => {
+    const r0 = ok({ 1: 5 }) as Extract<LoadRondaResult, { status: 'ok' }>
+    const base = r0.ronda.ronda_libre_jugadores[0]
+    const lideres = async (indiceDeBea: number | null) => {
+      notifyScoreEvent.mockReset()
+      const dos = (scoresBea: Record<string, number>) => ({
+        ...r0,
+        ronda: { ...r0.ronda, modo_juego: 'neto', ronda_libre_jugadores: [
+          { ...base, id: 'j1', nombre: 'Ana', user_id: null, handicap: 18, scores: { 1: 5 } },
+          { ...base, id: 'j2', nombre: 'Bea', user_id: null, handicap: indiceDeBea, scores: scoresBea },
+        ] } as never,
+        courseHcpMap: { j1: 18, j2: 0 }, courseHcpCompletoMap: {}, displayHcpMap: { j1: 18, j2: 0 },
+        sinIndice: indiceDeBea == null ? ['j2'] : [], vista: undefined,
+      })
+      loadRondaLibre.mockResolvedValue(dos({}))
+      const vista = renderHook(() => useRondaLibreLive('ABC'))
+      await avanzar(0)
+      loadRondaLibre.mockResolvedValue(dos({ 1: 2 }))
+      await avanzar(INTERVALO_EN_VIVO_S * 1000)
+      vista.unmount()
+      return notifyScoreEvent.mock.calls.filter(c => c[1] === 'leader_change').map(c => c[0])
+    }
+    expect(await lideres(null)).toEqual([])
+    expect(await lideres(0)).toEqual(['Bea'])
+  })
+
   it('Timba libre: nunca avisa cambio de líder (no hay ranking por golpes ni neto)', async () => {
     const r0 = ok({ 1: 5 }) as Extract<LoadRondaResult, { status: 'ok' }>
     const base = r0.ronda.ronda_libre_jugadores[0]

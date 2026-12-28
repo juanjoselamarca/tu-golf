@@ -231,7 +231,8 @@ describe('resolverHandicapsDelScorer', () => {
       ],
     }, 72, leerIndicesDelCliente(sb as never))
     expect(hcpMap).toEqual({ a: 11, b: 15, c: 0 })
-    expect(displayMap).toEqual({ a: 111, b: 115, c: 100 })
+    // C no tiene índice: no hay HCP que mostrar.
+    expect(displayMap).toEqual({ a: 111, b: 115 })
     // Sólo B consulta el perfil (A trae índice, C es invitado).
     expect(sb.llamadas.filter(l => l.tabla === 'profiles')).toHaveLength(1)
     const { resolverCourseData } = await import('@/golf/core/course-handicap')

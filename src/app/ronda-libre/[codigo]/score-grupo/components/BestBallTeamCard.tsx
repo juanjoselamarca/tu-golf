@@ -17,6 +17,7 @@
  * Usado solo cuando ronda.formato_juego === 'best_ball'.
  */
 import type React from 'react'
+import { GuionSinIndice } from '@/components/GuionSinIndice'
 import { formatearHandicap } from '@/golf/handicap-index-range'
 import { strokesRecibidosEnHoyo } from '@/golf/core/scoring'
 import { normalizeStrokeIndexMap } from '@/golf/core/stroke-index'
@@ -130,7 +131,7 @@ export function BestBallTeamCard({
         const net = gross != null ? gross - strokes : null
         const isWinner = holeWinner?.winnerJugadorId === jid && gross != null
         // Sólo se muestra: por eso es el de 18h, no el que reparte golpes.
-        const hcp = playerDisplayHcp?.[jid] ?? playerHcp[jid] ?? 0
+        const hcp = playerDisplayHcp ? playerDisplayHcp[jid] : playerHcp[jid]
 
         return (
           <div
@@ -147,7 +148,9 @@ export function BestBallTeamCard({
               golpesQueRecibe={strokes}
               // Quién lleva la mejor bola del hoyo va junto a su HCP, en dorado de texto (AA en los dos temas).
               detalle={unirDetalle([
-                <span key="hcp">HCP {formatearHandicap(hcp)}</span>,
+                // Sin índice: en gross nada; en neto, el guion.
+                ...(hcp !== undefined ? [<span key="hcp">HCP {formatearHandicap(hcp)}</span>]
+                  : modoJuego === 'neto' ? [<span key="hcp">HCP <GuionSinIndice enLinea /></span>] : []),
                 ...(isWinner ? [<span key="mb" style={{ fontWeight: 700, color: 'var(--brand-on-bg)' }}>Mejor bola</span>] : []),
               ])}
               golpes={gross}

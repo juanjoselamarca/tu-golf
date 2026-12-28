@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react'
 import { esJuegoConPlata } from '@/golf/formats/juegos-con-plata'
 import { estaFueraDelHoyo, hoyosConX, type HoyosFuera } from '@/golf/formats/skins/fuera-del-hoyo'
+import { GuionSinIndice } from '@/components/GuionSinIndice'
 import { formatearHandicap } from '@/golf/handicap-index-range'
 import { strokesRecibidosEnHoyo, puntosStablefordHoyo } from '@/golf/core/scoring'
 import type { TablaStableford } from '@/golf/core/stableford-score'
@@ -28,6 +29,7 @@ interface PlayerScoreCardProps {
   played: number
   /** HCP que puntúa, el que se muestra (18h) y el de los puntos de golpe. */
   hcp: number
+  /** `undefined` = el jugador no tiene índice. */
   displayHcp: number | undefined
   dotHcp: number
   /**
@@ -98,8 +100,11 @@ export function PlayerScoreCard({
   const netScoreThisHole = playerScore != null ? playerScore - strokesThisHole : null
   // Stableford muestra puntos en gross Y en neto; en gross el handicap no entra en juego
   // (`handicapQueJuega`). `showNetStableford` sigue gobernando lo NETO (HCP, net, golpes).
-  const isStableford = formatoJuego === 'stableford'
-  const muestraTotales = muestraNeto || isStableford
+  // Neto individual y sin índice: compite solo en gross, sin neto ni puntos. El match play sigue como está: ya empezó.
+  const soloGross = muestraNeto && displayHcp === undefined && formatoJuego !== 'match_play'
+  const muestraCifraNeta = muestraNeto && !soloGross
+  const isStableford = formatoJuego === 'stableford' && !soloGross
+  const muestraTotales = muestraCifraNeta || isStableford
   const hcpJuego = handicapQueJuega(modoJuego, hcp)
   const stablefordPts = playerScore != null ? puntosStablefordHoyo(playerScore, par, hcpJuego, siAllocThisHole, totalHoles, tablaStableford) : null
 
@@ -134,12 +139,12 @@ export function PlayerScoreCard({
   // Bajo el nombre: HCP (si hay neto) y la cifra de la vuelta (puntos, neto o gross), más las X del skins. Siempre con
   // rótulo: «+1» solo no dice si es gross o neto (Fable 10-dic P2), tampoco en un juego con plata (Timba, Skins).
   const partes: ReactNode[] = []
-  if (muestraNeto) partes.push(<span key="hcp">HCP {formatearHandicap(displayHcp ?? hcp)}</span>)
+  if (muestraNeto) partes.push(<span key="hcp">HCP {displayHcp === undefined ? <GuionSinIndice enLinea /> : formatearHandicap(displayHcp)}</span>)
   if (played > 0) {
     const total = { fontWeight: 700, color: theme.text } as const
     if (isStableford) {
       partes.push(<span key="tot" style={total}>{runningStableford} pts</span>)
-    } else if (muestraNeto) {
+    } else if (muestraCifraNeta) {
       // `formatVsPar`, el mismo de toda la app: el par se escribe «E», nunca «+0».
       partes.push(<span key="tot" style={total}>Neto {formatVsPar(runningNetVsPar)}</span>)
     } else if (gross > 0) {
@@ -162,7 +167,7 @@ export function PlayerScoreCard({
   // 360 px de ancho. Manda el neto (negrita, es lo que puntúa); el gross va atenuado y es un extra: con 4 jugadores en
   // pantalla baja (`lineaExtra`) se esconde para que el cuarto jugador no quede bajo la barra. Ni match play (se juega por hoyos) ni
   // stableford (sus puntos ya resumen la vuelta).
-  const grossDelNeto = muestraNeto && formatoJuego === 'stroke_play' && played > 0 && gross > 0
+  const grossDelNeto = muestraCifraNeta && formatoJuego === 'stroke_play' && played > 0 && gross > 0
     ? <span key="gross" data-testid="gross-de-la-vuelta" style={{ flexBasis: '100%', display: DENSIDAD_SCORER.lineaExtra }}>Gross {formatVsPar(vsPar)}</span>
     : null
   const detalle = <>{unirDetalle(partes)}{grossDelNeto}</>

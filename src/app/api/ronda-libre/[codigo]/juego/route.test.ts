@@ -1,3 +1,4 @@
+import { SIN_INDICE } from '@/lib/data/ronda-libre-live-api'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { armarReglasGuardadas, crearConfigDePlantilla } from '@/golf/formats/personalizado'
 import { CONFIG_SKINS_POR_DEFECTO } from '@/golf/formats/skins'
@@ -244,14 +245,14 @@ describe('GET /api/ronda-libre/[codigo]/juego/publico', () => {
   const llamarPublico = (codigo = 'ABC123', query = '') =>
     GET_PUBLICO(new Request(`http://test/api/ronda-libre/${codigo}/juego/publico${query}`), { params: Promise.resolve({ codigo }) })
 
-  it('el HCP de 18 a mostrar viaja para TODO visor (scorer, jugador con sesión y anónimo), "S/Ind" si no tiene índice', async () => {
+  it('el HCP de 18 a mostrar viaja para TODO visor (scorer, jugador con sesión y anónimo), la marca de sin índice si no tiene índice', async () => {
     // PEDRO sin índice (con alguno sin hándicap el neto va como gross: aquí solo importa el HCP a mostrar).
     const base = cargarRondaLibreEnVivo.getMockImplementation()!
     cargarRondaLibreEnVivo.mockImplementation(async (...a: unknown[]) => ({ ...(await base(...a)), sinIndice: [PEDRO] }))
     const conSesionCuerpo = await (await llamar()).json()
     conSesion = false
     const anonimo = await (await llamarPublico()).json()
-    const esperado = { [TOMAS]: 19, [JUAN]: 11, [DIEGO]: 7, [PEDRO]: 'S/Ind' }
+    const esperado = { [TOMAS]: 19, [JUAN]: 11, [DIEGO]: 7, [PEDRO]: SIN_INDICE }
     expect(conSesionCuerpo.hcpAMostrar).toEqual(esperado)
     expect(anonimo.hcpAMostrar).toEqual(esperado)
   })

@@ -46,6 +46,8 @@ export interface ScoreboardCalcInput {
   parMap: Record<number, number>
   holeDataMap: Record<number, HoleData>
   playerHcp: Record<string, number>
+  /** El jugador activo no tiene índice (`SIN_INDICE`): en neto individual su scorer cuenta gross. */
+  sinIndice?: boolean
   currentHole: number
   /** Pre-computed ordenHoyos.indexOf(currentHole). Required — afecta isLastHole y canFinalize. */
   currentHoleIdx: number
@@ -71,6 +73,8 @@ export interface ScoreboardCalc {
      * En match play y stableford los golpes por hoyo SÍ importan → false.
      */
     isStrokePlayNeto: boolean
+    /** Ronda neto y el jugador activo no tiene índice: compite solo en gross. */
+    soloGross: boolean
   }
   current: {
     par: number
@@ -128,6 +132,7 @@ export function useScoreboardCalc(input: ScoreboardCalcInput): ScoreboardCalc {
     ronda,
     activeJugadorId,
     jugadores,
+    sinIndice = false,
     scores,
     parMap,
     holeDataMap,
@@ -247,8 +252,11 @@ export function useScoreboardCalc(input: ScoreboardCalcInput): ScoreboardCalc {
     const totalNetOverUnder = totalNet - totalNetPar
 
     const modoLabel = etiquetaDeModalidad(modoJuego, formatoJuego, ronda.hcp_pct)
-    const showNet = modoJuego === 'neto' && formatoJuego !== 'stableford'
-    const showStableford = formatoJuego === 'stableford'
+    // Neto individual y sin índice: compite solo en gross, así que su scorer cuenta golpes (ni neto ni puntos netos).
+    // El match play sigue como está: ya empezó y se juega por hoyos.
+    const soloGross = sinIndice && modoJuego === 'neto' && !esMatchPlay
+    const showNet = modoJuego === 'neto' && formatoJuego !== 'stableford' && !soloGross
+    const showStableford = formatoJuego === 'stableford' && !soloGross
     // Neto al total (`netoSeAplicaAlTotal`): sin marcas de golpes por hoyo. Match play neto mantiene showNet pero NO es esto.
     const isStrokePlayNeto = netoSeAplicaAlTotal(formatoJuego, modoJuego)
     const displayOverUnder = showNet ? totalNetOverUnder : totalOverUnder
@@ -258,7 +266,7 @@ export function useScoreboardCalc(input: ScoreboardCalcInput): ScoreboardCalc {
     const isAboveDoubleBogey = score != null && score > par + 2
 
     return {
-      mode: { modoJuego, formatoJuego, modoLabel, showNet, showStableford, isStrokePlayNeto },
+      mode: { modoJuego, formatoJuego, modoLabel, showNet, showStableford, isStrokePlayNeto, soloGross },
       current: {
         par, score, holeData, strokesOnHole, strokeAdvantageOnHole,
         currentNetScore, currentNetDiff, currentStablefordPts,
@@ -287,6 +295,7 @@ export function useScoreboardCalc(input: ScoreboardCalcInput): ScoreboardCalc {
     parMap,
     holeDataMap,
     playerHcp,
+    sinIndice,
     currentHole,
     currentHoleIdx,
   ])

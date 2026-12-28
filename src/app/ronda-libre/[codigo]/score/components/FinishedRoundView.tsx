@@ -42,7 +42,7 @@ export function FinishedRoundView(props: FinishedRoundViewProps) {
   const {
     ronda, finalScore, historicalRoundId, activeJugadorId,
     scores, parMap, playerHcp, holeDataMap, codigo,
-    showStableford: _showStableford, totalStableford,
+    showStableford, totalStableford,
     isMatchPlay, matchResult,
     onContinueScoring,
   } = props
@@ -58,7 +58,8 @@ export function FinishedRoundView(props: FinishedRoundViewProps) {
 
   // Count birdies/eagles — usa scores netos cuando el modo es neto
   const playerScores = activeJugadorId ? (scores[activeJugadorId] ?? {}) : {}
-  const isStableford = ronda?.formato_juego === 'stableford'
+  // En neto y sin índice el scorer cuenta golpes (`useScoreboardCalc`): la tarjeta final también.
+  const isStableford = showStableford
   const isNeto = ronda?.modo_juego === 'neto'
   const shareHcp = activeJugadorId ? (playerHcp[activeJugadorId] ?? 0) : 0
   // SI normalizado (permutación 1..N) para alocar golpes al contar birdies netos:

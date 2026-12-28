@@ -55,7 +55,7 @@ describe('esMiTarjeta — fuente única de "es mi tarjeta" (finalizadores y más
 const TABLA: Array<[string | null, number | null, boolean | null, boolean, boolean, string]> = [
   ['u1', null, false, true, true, 'cuenta sin handicap en la tarjeta (torneo raw individual): perfil y oculto'],
   ['u1', null, null, true, true, 'ídem con la marca null'],
-  ['u1', null, true, false, true, 'torneo WHS sin índice inscrito: no cae al perfil (S/Ind), oculto'],
+  ['u1', null, true, false, true, 'torneo WHS sin índice inscrito: no cae al perfil, oculto'],
   ['u1', 12, false, false, false, 'creador de ronda libre que tipeó su índice: manda la tarjeta y se ve'],
   ['u1', 12, null, false, false, 'ídem con la marca null'],
   ['u1', 0, false, false, false, 'cuenta con handicap 0 tipeado: se ve'],

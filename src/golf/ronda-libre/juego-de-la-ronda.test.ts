@@ -2,6 +2,7 @@
  * Contrato del PR B de Timba libre (docs/specs/formato-personalizado.md, "Contrato para la integración").
  * Cada `describe` lleva el número de la cláusula que cubre.
  */
+import { SIN_INDICE } from '@/lib/data/ronda-libre-live-api'
 import { describe, it, expect } from 'vitest'
 import {
   armarReglasGuardadas,
@@ -247,10 +248,10 @@ describe('cláusula 10 — ronda cerrada = estado finalizada leído de la base',
 describe('decisión de Juanjo 27-oct — lo que ve el grupo en una Timba neto', () => {
   it('hoy la vista trae puntos, golpes recibidos por hoyo y el HCP de 18 a mostrar, sin CH ni índice', () => {
     const r = armar(datos({ cfg: config({ modo: 'neto' }) }))
-    const vista = vistaDelJuego(r.entrada, r.jugadorIds, calcularJuegoPersonalizado(r.entrada), { [IDS[0]]: 12, [IDS[1]]: 'S/Ind' })
+    const vista = vistaDelJuego(r.entrada, r.jugadorIds, calcularJuegoPersonalizado(r.entrada), { [IDS[0]]: 12, [IDS[1]]: SIN_INDICE })
     const json = JSON.stringify(vista)
     expect(json).not.toMatch(/courseHandicap|courseHcp|indice|handicapIndex/i)
-    expect(vista.hcpAMostrar).toEqual({ [IDS[0]]: 12, [IDS[1]]: 'S/Ind', [IDS[2]]: null, [IDS[3]]: null })
+    expect(vista.hcpAMostrar).toEqual({ [IDS[0]]: 12, [IDS[1]]: SIN_INDICE, [IDS[2]]: null, [IDS[3]]: null })
     expect(Object.keys(vista).sort()).toEqual(['config', 'golpesRecibidos', 'hcpAMostrar', 'jugadorIds', 'marcas', 'resultado', 'retiros', 'rondaCerrada'])
     // A la diferencia del más bajo: Diego 0, Juan 4, Pedro 8, Tomás 12 en 18 hoyos (caso dorado 5).
     const total = (id: string) => Object.values(vista.golpesRecibidos[id]).reduce((a, b) => a + b, 0)

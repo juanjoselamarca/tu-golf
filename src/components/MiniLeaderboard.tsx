@@ -20,6 +20,8 @@ interface JugadorLB {
   totalStableford: number
   totalNetVsPar: number | null
   lastHole: number | null
+  /** Neto y sin hándicap con qué calcularlo: compite solo en gross. */
+  soloGross: boolean
 }
 
 interface Props {
@@ -32,6 +34,8 @@ interface Props {
   /** La tabla de puntos de la tarjeta (`tablaStablefordDeLaRonda`): la propia del torneo o la oficial. */
   tablaStableford: TablaStableford
   hcpMap?: Record<string, number>
+  /** Los que no tienen índice (`idsSinIndice`): en neto van al final, sin posición. */
+  sinIndice?: ReadonlySet<string>
   siMap?: Record<number, number>
   /** Hoyos jugados (`hoyosDeLaRonda`): el SI se rankea sólo sobre ellos. */
   hoyos?: readonly number[]
@@ -60,7 +64,7 @@ export function aplicarScoresLocales<J extends { id: string; scores: Record<stri
   return servidor.map(j => (locales[j.id] ? { ...j, scores: { ...j.scores, ...(locales[j.id] as Record<string, number>) } } : j))
 }
 
-export default function MiniLeaderboard({ codigoRonda, parMap, currentUserId, totalHoles, modoJuego = 'gross', formatoJuego = 'stroke_play', tablaStableford, hcpMap = {}, siMap = {}, hoyos, scoresLocales = {} }: Props) {
+export default function MiniLeaderboard({ codigoRonda, parMap, currentUserId, totalHoles, modoJuego = 'gross', formatoJuego = 'stroke_play', tablaStableford, hcpMap = {}, sinIndice, siMap = {}, hoyos, scoresLocales = {} }: Props) {
   const [jugadoresServidor, setJugadoresServidor] = useState<JugadorServidor[] | null>(null)
   const [llegada, setLlegada] = useState<{ ms: number; edadS: number } | null>(null)
   const [ahora, setAhora] = useState(0)
@@ -102,10 +106,12 @@ export default function MiniLeaderboard({ codigoRonda, parMap, currentUserId, to
       const totalVsPar = holesCompleted > 0 ? totalGross - parForPlayedHoles : null
       // Neto y Stableford para sorting correcto
       // En gross el handicap no entra en juego (`handicapQueJuega`): Stableford gross = puntos contra el par.
-      const hcp = handicapQueJuega(modoJuego, hcpMap[j.id] ?? 18)
+      // En neto, sin hándicap no se inventa uno: va fuera de la clasificación (`soloGross`), y el 0 no llega a usarse.
+      const soloGross = modoJuego === 'neto' && (hcpMap[j.id] == null || (sinIndice?.has(j.id) ?? false))
+      const hcp = handicapQueJuega(modoJuego, hcpMap[j.id] ?? 0)
       let totalStableford = 0
       let totalNetVsPar: number | null = null
-      if (holesCompleted > 0) {
+      if (holesCompleted > 0 && !soloGross) {
         let netSum = 0
         for (const [h, s] of entries) {
           const hNum = parseInt(h)
@@ -119,14 +125,16 @@ export default function MiniLeaderboard({ codigoRonda, parMap, currentUserId, to
       }
       const holeNums = entries.map(([h]) => parseInt(h)).filter(n => !isNaN(n))
       const lastHole = holeNums.length > 0 ? Math.max(...holeNums) : null
-      return { id: j.id, nombre: j.nombre, user_id: j.user_id ?? null, holesCompleted, totalGross, totalVsPar, totalStableford, totalNetVsPar, lastHole }
+      return { id: j.id, nombre: j.nombre, user_id: j.user_id ?? null, holesCompleted, totalGross, totalVsPar, totalStableford, totalNetVsPar, lastHole, soloGross }
     })
 
     // Ordenar según modo de juego
     jug.sort((a, b) => {
+      if (a.soloGross !== b.soloGross) return a.soloGross ? 1 : -1
       if (a.holesCompleted === 0 && b.holesCompleted === 0) return 0
       if (a.holesCompleted === 0) return 1
       if (b.holesCompleted === 0) return -1
+      if (a.soloGross) return (a.totalVsPar ?? 0) - (b.totalVsPar ?? 0)
       if (formatoJuego === 'stableford') return b.totalStableford - a.totalStableford // más puntos = mejor
       if (modoJuego === 'neto') return (a.totalNetVsPar ?? 0) - (b.totalNetVsPar ?? 0) // menos = mejor
       return (a.totalVsPar ?? 0) - (b.totalVsPar ?? 0) // gross: menos vs par = mejor
@@ -141,7 +149,7 @@ export default function MiniLeaderboard({ codigoRonda, parMap, currentUserId, to
   const scoreDeOrden = (j: JugadorLB) =>
     formatoJuego === 'stableford' ? j.totalStableford : modoJuego === 'neto' ? (j.totalNetVsPar ?? 0) : (j.totalVsPar ?? 0)
   const posiciones = etiquetasDePosicion(jugadores, (a, b) => scoreDeOrden(a) === scoreDeOrden(b), {
-    sinPosicion: j => j.holesCompleted === 0,
+    sinPosicion: j => j.holesCompleted === 0 || j.soloGross,
   })
 
   return (

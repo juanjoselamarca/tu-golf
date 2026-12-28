@@ -256,6 +256,7 @@ export interface HandicapsDelScorer {
   /** Handicap que PUNTÚA (en una vuelta de 9, la mitad — WHS; con el % de la ronda — `hcp_pct`). */
   hcpMap: Record<string, number>
   /** Course handicap que se MUESTRA: en escala de 18 hoyos; en una copa de 9, el de los 9 que se juegan (`fetchHoyosDelHcpVisiblePorTarjeta`). */
+  /** Sin entrada = el jugador no tiene índice: no hay HCP que mostrar. */
   displayMap: Record<string, number>
   /** Jugadores sin índice declarado o legible (juegan con 0): no se muestra su HCP. */
   sinIndice: Set<string>
@@ -329,6 +330,7 @@ export async function resolverHandicapsDelScorer(
   for (const j of jugadoresConIndice) {
     const courseData9h = courseDataByTee[j.playerTee] ?? null
     hcpMap[j.id] = courseHcpMap[j.id]
+    if (sinIndice.has(j.id)) continue
     displayMap[j.id] = await resolverHandicapDisplayDeRonda(
       j.index,
       courseData9h,

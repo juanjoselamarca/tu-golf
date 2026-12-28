@@ -99,15 +99,21 @@ describe('handicapsDeEquipoDeRondaNueva', () => {
     expect(resolverCourseData).not.toHaveBeenCalled()
   })
 
-  it('jugador sin índice declarado: juega con índice 0 (misma regla que el scorer)', async () => {
+  it('sin el índice de un integrante no hay hándicap de equipo: no se inventa un 0', async () => {
     resolverCourseData.mockResolvedValue({ slope: 113, courseRating: 72, par: 72 })
     const [h] = await handicapsDeEquipoDeRondaNueva(
       supabase,
       { formato: 'scramble', courseId: 'c1', holes: 18, hoyoInicio: 1, recorridos: null },
       [[{ indice: null, tee: 'azul' }, { indice: 20, tee: 'azul' }]],
     )
-    // 0,35 × 0 + 0,15 × 20 = 3
-    expect(h).toEqual({ completo: 3, juego: 3 })
+    expect(h).toEqual({ completo: null, juego: null })
+    // Índice 0 (scratch) sí es un hándicap: 0,35 × 0 + 0,15 × 20 = 3.
+    const [scratch] = await handicapsDeEquipoDeRondaNueva(
+      supabase,
+      { formato: 'scramble', courseId: 'c1', holes: 18, hoyoInicio: 1, recorridos: null },
+      [[{ indice: 0, tee: 'azul' }, { indice: 20, tee: 'azul' }]],
+    )
+    expect(scratch).toEqual({ completo: 3, juego: 3 })
   })
 
   it('varios equipos: uno por fila, en orden', async () => {

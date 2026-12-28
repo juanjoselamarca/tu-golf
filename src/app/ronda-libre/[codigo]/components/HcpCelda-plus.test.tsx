@@ -7,10 +7,10 @@ import { crearHcpAMostrar, SIN_INDICE } from '@/lib/data/ronda-libre-live-api'
 import { redondearHandicapWHS } from '@/golf/core/stroke-index'
 
 describe('HcpCelda — plus', () => {
-  it('−2 se pinta "+2"; 12 queda "12"; "S/Ind" sigue igual', () => {
+  it('−2 se pinta "+2"; 12 queda "12"; sin índice, el guion', () => {
     expect(render(<HcpCelda hcp={-2} />).container.textContent).toBe('+2')
     expect(render(<HcpCelda hcp={12} />).container.textContent).toBe('12')
-    expect(render(<HcpCelda hcp={SIN_INDICE} />).container.textContent).toContain(SIN_INDICE)
+    expect(render(<HcpCelda hcp={SIN_INDICE} />).container.textContent).toBe('—Sin índice')
   })
 })
 
@@ -25,7 +25,7 @@ describe('crearHcpAMostrar — redondeo del motor', () => {
 })
 
 describe('HcpCelda enLinea (header del scorer)', () => {
-  it('"S/Ind" y "—" heredan tamaño y color de la línea: sin 13px ni --text-3 propios', () => {
+  it('el guion de sin índice y el de no visible heredan tamaño y color de la línea: sin 13px ni --text-3 propios', () => {
     const sinIndice = render(<HcpCelda hcp={SIN_INDICE} enLinea />).container.firstElementChild as HTMLElement
     expect(sinIndice.getAttribute('style')).toBeNull()
     const oculto = render(<HcpCelda hcp={null} enLinea />).container.firstElementChild as HTMLElement
@@ -34,6 +34,6 @@ describe('HcpCelda enLinea (header del scorer)', () => {
 
   it('sin enLinea, la celda conserva su estilo', () => {
     const celda = render(<HcpCelda hcp={SIN_INDICE} />).container.firstElementChild as HTMLElement
-    expect(celda.style.fontSize).toBe('13px')
+    expect(celda.style.color).toBe('var(--text-2)')
   })
 })

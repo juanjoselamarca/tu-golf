@@ -40,10 +40,11 @@ export function buildLeaderboardShareData({
   const isStableford = ronda.formato_juego === 'stableford'
   // El lugar de cada jugador es el de la tabla: una sola cuenta para pantalla e imagen.
   const posiciones = posicionesDelLeaderboard(leaderboard, ronda.formato_juego)
+  // En neto, el jugador sin índice (`sinIndice`) no va en la imagen: es la clasificación neta y él compite en gross.
   // Timba libre y Skins: la imagen no ordena jugadores por golpes ni por neto (su resultado vive en `GET /juego`).
   const juegoPropio = esJuegoConPlata(ronda.formato_juego)
   const shareData: LeaderboardShareData = {
-    players: juegoPropio ? [] : leaderboard.flatMap((j, i) => j.holesPlayed > 0 ? [{
+    players: juegoPropio ? [] : leaderboard.flatMap((j, i) => j.holesPlayed > 0 && !j.sinIndice ? [{
       nombre: j.nombre,
       vsPar: isStableford ? j.stablefordPts : j.vsPar,
       holesPlayed: j.holesPlayed,
@@ -89,6 +90,8 @@ export function buildShareText(
   parMap: Record<number, number>,
   siMap: Record<number, number>,
   courseHcpMap: Record<string, number>,
+  /** Los que sabemos que no tienen índice (`idsSinIndice`): en neto no pueden ir de líder. */
+  sinIndice: ReadonlySet<string>,
 ): string {
   if (!ronda) return 'Sigue la ronda en vivo en Golfers+'
   const jugadores = ronda.ronda_libre_jugadores
@@ -113,7 +116,8 @@ export function buildShareText(
   // handicap aunque el SI de catálogo sea 18h-impar en 9h. Idempotente. No cambia el SI mostrado.
   const hoyos = hoyosDeLaRonda(ronda.hoyo_inicio, ronda.holes)
   const siMapNorm = normalizeStrokeIndexMap(siMap, ronda.holes, hoyos)
-  const leader = [...jugadores]
+  const leader = jugadores
+    .filter(j => ronda.modo_juego !== 'neto' || !sinIndice.has(j.id))
     .map(j => {
       let gross = 0, parTotal = 0, holesPlayed = 0, stabPts = 0
       const ch = handicapQueJuega(ronda.modo_juego, courseHcpMap[j.id] ?? Math.round(j.handicap ?? 0))
