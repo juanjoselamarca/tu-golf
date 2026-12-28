@@ -27,16 +27,19 @@ function ryder(o: {
   whsNeto?: boolean; sinTeeIds?: string[]; cambios?: Record<number, Partial<Inscrito>>; propuestos?: number
   /** Torneo gross (`sinTeeSoloInforma`). Por defecto, el match play neto del mockup. */
   gross?: boolean
+  /** Por defecto match play; stroke play para el aviso de los sin índice (en match bloquea). */
+  format?: 'match_play' | 'stroke_play'
 }): EntradaParaJugar {
+  const format = o.format ?? 'match_play'
   const players = Array.from({ length: o.inscritos }, (_, i) => jugador(i + 1, o.cambios?.[i + 1]))
   const hcpCalcMode = o.whsNeto ? 'whs' : null
   const lista = listaDeChequeoDeInicio({
-    format: 'match_play', players, groups: o.grupos, hcpCalcMode, sinTeeIds: o.sinTeeIds,
+    format, players, groups: o.grupos, hcpCalcMode, sinTeeIds: o.sinTeeIds,
     torneo: { categorias, hcpCalcMode, modoJuego: o.whsNeto ? 'neto' : null },
   })
   const conJugadores = o.grupos.filter((g) => g.players.length > 0)
   return {
-    lista, format: 'match_play', modo: 'neto', esMatch: true, esEquipo: false, nueve: 'Front 9 · Out',
+    lista, format, modo: 'neto', esMatch: format === 'match_play', esEquipo: false, nueve: 'Front 9 · Out',
     quienInscribe: o.quien ?? 'jugadores', inscripcionAbierta: o.abierta,
     equipos: [
       { nombre: 'Team Jr.', lado: 'a', jugadores: players.filter((p) => p.category_id === 'jr').length },
@@ -334,25 +337,36 @@ describe('Revisar: sin tee en WHS neto (diseño v4, pantalla 9)', () => {
   })
 })
 
-describe('Revisar: los sin índice que se dan por vistos son los que la pantalla nombra', () => {
+describe('Revisar: sin índice en match play neto', () => {
   const sinIndice = { 3: { profiles: { name: 'Jugador 3', indice: null }, handicap_at_registration: null } }
 
-  it('cerrada y armada: «Tees y HCP» lo dice entero (tee + índice) y solo ese queda visto; abierta sin armar no lo nombra y no queda visto', () => {
+  it('cerrada y armada: «Tees y HCP» lo dice entero (tee + índice) y en match play neto no hay nada que dar por visto: bloquea', () => {
     const armada = filasParaJugar(ryder({ inscritos: 12, grupos: HORAS.map((h, i) => match(i + 1, h)), abierta: false, sinTee: ['Jugador 9'], cambios: sinIndice, whsNeto: true }))
     const tees = armada.find((f) => f.clave === 'tees_y_hcp')!
-    expect(tees.detalle).toBe('Falta el tee de Jugador 9 · Sin índice: Jugador 3. Jugará con índice 0. Corrígelo en la lista de jugadores.')
-    expect(sinIndiceVistosEnRevisar(armada)).toEqual(['j3'])
+    expect(tees.detalle).toBe('Falta el índice de Jugador 3 · Sin índice no hay golpes para su match')
+    expect(tees.bloquea).toBe(true)
+    expect(sePuedeIniciar(armada)).toBe(false)
+    expect(sinIndiceVistosEnRevisar(armada)).toEqual([])
 
     const esperando = filasParaJugar(ryder({ inscritos: 12, grupos: [], abierta: true, cambios: sinIndice, whsNeto: true }))
-    expect(esperando.find((f) => f.clave === 'tees_y_hcp')).toMatchObject({ estado: 'todavia_no', detalle: 'Se confirman al cerrar la inscripción' })
+    expect(esperando.find((f) => f.clave === 'tees_y_hcp')).toMatchObject({ estado: 'falta', bloquea: true })
     expect(sinIndiceVistosEnRevisar(esperando)).toEqual([])
   })
 })
 
-describe('Revisar: con más de 5 sin índice, solo los 5 que el aviso nombra quedan vistos', () => {
-  it('«y 2 más» no cuenta como visto: la ruta vuelve a pedir confirmar a esos dos', () => {
+describe('Revisar: con más de 5 sin índice en match play neto', () => {
+  it('nombra 5 y «2 más», bloquea y no hay nada que dar por visto', () => {
     const sinIndice = Object.fromEntries([1, 2, 3, 4, 5, 6, 7].map((n) => [n, { profiles: { name: `Jugador ${n}`, indice: null }, handicap_at_registration: null }]))
     const filas = filasParaJugar(ryder({ inscritos: 12, grupos: HORAS.map((h, i) => match(i + 1, h)), abierta: false, cambios: sinIndice, whsNeto: true }))
+    expect(filas.find((f) => f.clave === 'tees_y_hcp')?.detalle).toContain('Jugador 5 y 2 más')
+    expect(sePuedeIniciar(filas)).toBe(false)
+    expect(sinIndiceVistosEnRevisar(filas)).toEqual([])
+  })
+
+  it('stroke play neto: avisa sin bloquear y solo los 5 nombrados quedan vistos («y 2 más» no)', () => {
+    const sinIndice = Object.fromEntries([1, 2, 3, 4, 5, 6, 7].map((n) => [n, { profiles: { name: `Jugador ${n}`, indice: null }, handicap_at_registration: null }]))
+    const filas = filasParaJugar(ryder({ inscritos: 12, grupos: HORAS.map((h, i) => match(i + 1, h)), abierta: false, cambios: sinIndice, whsNeto: true, format: 'stroke_play' }))
+    expect(filas.find((f) => f.clave === 'tees_y_hcp')).toMatchObject({ bloquea: false })
     expect(filas.find((f) => f.clave === 'tees_y_hcp')?.detalle).toContain('Jugador 5 y 2 más')
     expect(sinIndiceVistosEnRevisar(filas)).toEqual(['j1', 'j2', 'j3', 'j4', 'j5'])
   })
