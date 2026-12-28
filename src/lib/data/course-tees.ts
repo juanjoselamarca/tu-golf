@@ -5,7 +5,7 @@
  * `src/golf/courses/tee-resolver.ts` (pura, testeada). Acá solo el acceso a BD.
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { resolveRatings, type TeeRow, type ResolvedRatings } from '@/golf/courses/tee-resolver'
+import { colorSoloDelOtroGenero, resolveRatings, teesDelColor, type TeeRow, type ResolvedRatings } from '@/golf/courses/tee-resolver'
 import type { CourseTees } from '@/golf/courses/category-tee-options'
 import { courseGenderOf, genderVariantIds, type CourseVariantRow } from '@/golf/courses/gender-variant'
 import { COURSE_TEE_COLUMNS, type CourseTeeRow } from '@/golf/courses/resolve-player-tee'
@@ -188,7 +188,9 @@ async function cartaHermana(supabase: MinimalClient, courseId: string): Promise<
  * CR/slope de un color en una ficha, con los tees de la ficha YA cargados (`getTeesForCourse`). Fuente única para
  * importar, coach, recálculo de tarjetas y banner del tee habitual.
  *
- * Igual que `resolveRatings`, salvo el rojo de una jugadora (o sin género) en una ficha sin rojo propio (la ficha
+ * Igual que `resolveRatings`, salvo dos casos que buscan en la carta hermana. Uno: un color que en esta ficha solo
+ * tiene rating del otro género (`colorSoloDelOtroGenero`, #1236): el del jugador está en la hermana o no existe, y
+ * entonces no hay rating (sin diferencial). Otro: el rojo de una jugadora (o sin género) en una ficha sin rojo propio (la ficha
  * VARONES de FedeGolf: su fila rojo/M no existe, `tee-solo-damas.ts`): ese rojo es el de la carta de DAMAS hermana,
  * con su rating real. A un varón no se le busca: aquí el rojo siempre es implícito (el tee habitual del perfil, o el
  * color de una tarjeta importada, que viene del rojo/M inexistente de FedeGolf y no de alguien que eligió
@@ -209,7 +211,11 @@ export async function resolverRatingsDeLaFicha(
 ): Promise<RatingsDeLaFicha | null> {
   if (tees.length === 0) return null
   const propio = resolveRatings(tees, teeColor, holesPlayed, genero)
-  if (propio || !esTeeRojo(teeColor) || teeNoExisteParaElGenero(teeColor, genero) || tieneRojoPropio(tees)) return propio
+  if (propio || !teeColor) return propio
+  const rojoDeLaHermana = esTeeRojo(teeColor) && !teeNoExisteParaElGenero(teeColor, genero) && !tieneRojoPropio(tees)
+  // #1236: el color solo tiene rating del otro género en esta ficha (azul de varones para una jugadora): el suyo,
+  // si existe, está en la carta hermana.
+  if (!rojoDeLaHermana && !colorSoloDelOtroGenero(teesDelColor(tees, teeColor), genero)) return null
   let hermana: CartaHermana
   try {
     hermana = await leerHermana(courseId)

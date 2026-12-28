@@ -100,11 +100,30 @@ export function extractTeeColor(raw: string | null | undefined): string | null {
 }
 
 /**
+ * FUENTE ÚNICA (#1236): ¿estos tees de un color tienen rating solo para el OTRO género que el del jugador? Exige
+ * género conocido (M/F) y que TODAS las filas digan su género: una fila sin género puede ser la del jugador. Con
+ * esto el color no tiene rating propio: `resolveRatings` da null y `resolverRatingsDeLaFicha` busca en la carta
+ * hermana (DAMAS de una VARONES y viceversa).
+ */
+export function colorSoloDelOtroGenero(teesDelColor: readonly Pick<TeeRow, 'genero'>[], genero: string | null | undefined): boolean {
+  const g = genero ? norm(genero)[0] : null
+  if (g !== 'm' && g !== 'f') return false
+  return teesDelColor.length > 0 && teesDelColor.every(t => !!t.genero && norm(t.genero)[0] !== g)
+}
+
+/** Los tees de una ficha que son de este color (raíz canónica), sin la fila rojo/M que no es un tee. */
+export function teesDelColor<T extends TeeRow>(tees: readonly T[], teeColor: string): T[] {
+  const target = canonicalColor(teeColor)
+  return sinRojoDeVarones(tees).filter(t => canonicalColor(t.nombre ?? '') === target)
+}
+
+/**
  * Resuelve CR/slope para un color de tee. Devuelve `null` si no hay match
  * confiable (color desconocido o tee sin rating de 18h).
  *
  * @param genero opcional ('M'|'F'/'masculino'/'femenino'…): cuando hay tees del
- *   mismo color para ambos géneros, elige el del jugador.
+ *   mismo color para ambos géneros, elige el del jugador; si el color solo tiene
+ *   rating del otro género, null (`colorSoloDelOtroGenero`).
  */
 export function resolveRatings(
   tees: TeeRow[],
@@ -116,9 +135,8 @@ export function resolveRatings(
   // Rojo para un varón no existe (decisión de producto 18-dic, `tee-solo-damas.ts`): sin rating, no se cae al de damas.
   if (teeNoExisteParaElGenero(teeColor, genero)) return null
 
-  const target = canonicalColor(teeColor)
   // Las filas rojo/M (rating de damas copiado por FedeGolf en la ficha VARONES) no son un tee.
-  let candidates = sinRojoDeVarones(tees).filter(t => canonicalColor(t.nombre ?? '') === target)
+  let candidates = teesDelColor(tees, teeColor)
   if (candidates.length === 0) return null
 
   // Desambiguar por género si se conoce y hay tees de ambos.
@@ -126,6 +144,10 @@ export function resolveRatings(
     const g = norm(genero)[0] // 'm' | 'f'
     const byGender = candidates.filter(t => t.genero && norm(t.genero)[0] === g)
     if (byGender.length > 0) candidates = byGender
+    // El color solo tiene rating del OTRO género (#1236, decisión de Juanjo 25-dic): sin rating propio no hay
+    // diferencial (WHS: el score vale con un rating del género del jugador). `resolverRatingsDeLaFicha` lo busca
+    // antes en la carta hermana.
+    else if (colorSoloDelOtroGenero(candidates, genero)) return null
   }
 
   // Tras desambiguar por género (si se conocía), si AÚN quedan varios tees del
