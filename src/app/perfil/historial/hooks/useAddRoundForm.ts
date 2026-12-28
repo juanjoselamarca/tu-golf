@@ -31,6 +31,8 @@ export interface UseAddRoundFormResult {
   saving:     boolean
   totalGross: number | null
   canSave:    boolean
+  /** El último intento no se guardó: el formulario sigue lleno para reintentar. */
+  noSeGuardo: boolean
   resetForm:  () => void
   handleSave: (e: React.FormEvent) => Promise<void>
 }
@@ -45,6 +47,7 @@ export function useAddRoundForm({ userId, onSaved }: UseAddRoundFormParams): Use
   const [notes,   setNotes]   = useState('')
   const [privacy, setPrivacy] = useState('private')
   const [saving,  setSaving]  = useState(false)
+  const [noSeGuardo, setNoSeGuardo] = useState(false)
 
   const formStats  = computeStats(scores)
   const totalGross = formStats?.total ?? null
@@ -66,6 +69,7 @@ export function useAddRoundForm({ userId, onSaved }: UseAddRoundFormParams): Use
     e.preventDefault()
     if (!userId || !canSave || !tarjeta) return
     setSaving(true)
+    setNoSeGuardo(false)
     try {
       const playedAt = `${year}-${month.padStart(2,'0')}-${day.padStart(2,'0')}`
       const supabase = createClient()
@@ -84,9 +88,17 @@ export function useAddRoundForm({ userId, onSaved }: UseAddRoundFormParams): Use
         privacy: privacy === 'public' ? 'public' : 'private',
         source: 'manual',
         metadata: { hoyos: tarjeta.hoyos },
+      }).catch((err: unknown) => {
+        void captureError(err, { context: 'historial.addRound', userId, meta: { courseName } })
+        return null
       })
+      if (!result) {
+        setNoSeGuardo(true)
+        return
+      }
       if (!result.success) {
         void captureError(new Error(result.warnings[0] ?? 'importRound falló'), { context: 'historial.addRound', userId, meta: { courseName } })
+        setNoSeGuardo(true)
         return
       }
 
@@ -116,6 +128,7 @@ export function useAddRoundForm({ userId, onSaved }: UseAddRoundFormParams): Use
     saving,
     totalGross,
     canSave,
+    noSeGuardo,
     resetForm,
     handleSave,
   }

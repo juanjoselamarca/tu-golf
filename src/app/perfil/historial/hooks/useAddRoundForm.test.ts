@@ -66,5 +66,20 @@ describe('useAddRoundForm — la ronda manual entra por importRound (#545)', () 
     expect(recalcularIndiceGolfers).not.toHaveBeenCalled()
     expect(onSaved).not.toHaveBeenCalled()
     expect(result.current.courseName).toBe('Los Leones')
+    // Antes el botón volvía a su estado normal sin decir nada (#771).
+    expect(result.current.noSeGuardo).toBe(true)
+  })
+
+  it('si se corta la red avisa igual, y al reintentar con éxito el aviso se va', async () => {
+    importRound.mockRejectedValueOnce(new Error('Failed to fetch'))
+    const { result } = renderHook(() => useAddRoundForm({ userId: 'u1', onSaved: vi.fn() }))
+    act(() => {
+      result.current.setCourseName('Los Leones')
+      result.current.setScores(Array(18).fill(5))
+    })
+    await act(async () => { await result.current.handleSave(evento) })
+    expect([result.current.noSeGuardo, result.current.saving]).toEqual([true, false])
+    await act(async () => { await result.current.handleSave(evento) })
+    expect(result.current.noSeGuardo).toBe(false)
   })
 })

@@ -215,6 +215,40 @@ async function filaImportada(extra: { metadata?: Record<string, unknown> }) {
   return insertados[0]
 }
 
+describe('importRound — neto con el hándicap de cancha (#771)', () => {
+  const guardar = async (indice: number | null, extra: Record<string, unknown> = {}, tee: string | null = 'azul') => {
+    const insertados: Record<string, unknown>[] = []
+    await importRound(fakeConCatalogo(tablas({ profiles: { data: { ...PERFIL, indice } } }), insertados) as never, {
+      userId: 'u1', courseId: 'c1', courseName: 'Los Leones', teeColor: tee,
+      scores: H18.map(h => PAR[h] + 1), playedAt: '2026-10-01', source: 'manual', ...extra,
+    })
+    return insertados[0].total_neto
+  }
+
+  it('resta el hándicap de cancha, no el índice', async () => {
+    // 12 × 128/113 + (71,3 − 72) = 12,9 → 13. Bruto 90.
+    expect(await guardar(12)).toBe(77)
+  })
+  it('índice con decimales: neto entero, porque la columna es integer y un decimal rechaza la ronda', async () => {
+    // 12,4 × 128/113 − 0,7 = 13,3 → 13.
+    expect(await guardar(12.4)).toBe(77)
+    // Sin tee no hay rating: el índice redondeado, 12.
+    expect(await guardar(12.4, {}, null)).toBe(78)
+  })
+  it('al plus se le suman golpes', async () => {
+    // −2 × 128/113 − 0,7 = −2,97 → −3.
+    expect(await guardar(-2)).toBe(93)
+  })
+  it('9 hoyos: el hándicap de cancha de 9, la mitad del índice', async () => {
+    // 6 × 126/113 + (35,6 − 36) = 6,3 → 6. Bruto 45.
+    expect(await guardar(12, { scores: H18.slice(0, 9).map(h => PAR[h] + 1) })).toBe(39)
+  })
+  it('sin índice o con bola compartida no hay neto', async () => {
+    expect(await guardar(null)).toBeNull()
+    expect(await guardar(12, { formatoJuego: 'scramble' })).toBeNull()
+  })
+})
+
 describe('importRound — Adjusted Gross Score (WHS 3.1, #545)', () => {
   it('el diferencial sale del gross ajustado de la MISMA fila y escribe adjusted_gross + metadata.ajuste_whs', async () => {
     const insertados: Record<string, unknown>[] = []

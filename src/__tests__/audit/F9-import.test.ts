@@ -466,25 +466,6 @@ describe('[peso:3] Format Preservation — ImportRoundData schema', () => {
     // garmin scoreType is silently dropped
     expect(garminSc.scoreType).toBe('STABLEFORD')
   })
-
-  it('import-round.ts calculates total_neto from profile.indice (handicap preserved)', () => {
-    // The importRound function DOES calculate total_neto if user has indice.
-    // Simulate: gross=85, indice=15 → neto=70
-    const gross = 85
-    const indice = 15
-    const expectedNeto = gross - indice
-    expect(expectedNeto).toBe(70)
-  })
-
-  it('import-round.ts: negative handicap index treated as 0 (USGA/R&A rule)', () => {
-    // The importRound function has: const safeIndice = Math.max(0, profile.indice)
-    const indice = -2 // plus handicap (below scratch) — valid in WHS
-    const safeIndice = Math.max(0, indice)
-    // BUG: This incorrectly floors negative indices to 0.
-    // A +2 player should get total_neto = gross + 2 (higher than gross).
-    // Instead it gives total_neto = gross (as if indice = 0).
-    expect(safeIndice).toBe(0) // documents current (potentially wrong) behavior
-  })
 })
 
 // ─────────────────────────────────────────────────────────────────────────────
