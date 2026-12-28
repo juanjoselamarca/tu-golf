@@ -12,7 +12,7 @@ import { modoDeJuego, type ModoJuego } from '@/golf/core/rules'
 import { HCP_PCT_DEFAULT, esHcpPctValido, type HcpPct } from '@/golf/core/playing-handicap'
 import { opcionDeHoyosActual } from '@/golf/torneo/opciones-de-hoyos'
 import type { Desempate } from '@/golf/core/desempate'
-import { desempateDelTorneo } from '@/golf/torneo/desempate-del-torneo'
+import { desempateElegido } from '@/golf/torneo/desempate-del-torneo'
 import { primeraSalidaElegida } from '@/golf/torneo/salidas'
 import { tablaPropiaDelBorrador, tablaStablefordDelTorneo } from '@/golf/formats/tabla-stableford'
 import { sonPuntosOficiales, type TablaStableford } from '@/golf/core/stableford-score'
@@ -66,7 +66,7 @@ export function configDeLaEdicion(t: TorneoDeLosPasos): TournamentConfig {
     use_handicap: modoDeJuego(t.modo_juego) === 'neto',
     hcp_pct: hcpPctAlAbrir(t.hcp_pct),
     first_tee_time: primeraSalidaElegida(t.first_tee_time),
-    desempate: desempateDelTorneo({ format: t.format, desempate: t.desempate }),
+    desempate: desempateElegido(t.desempate),
     categories: [],
     rounds: [{
       round_number: 1, date: t.date_start, course_id: t.courses?.id ?? null,

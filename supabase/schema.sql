@@ -1081,7 +1081,7 @@ create table public."tournaments" (
   "first_tee_time" text,
   "stableford_points" jsonb,
   "bracket_mode" text,
-  "desempate" text
+  "desempate" text default 'ultimos_hoyos'::text
 );
 -- ===== 5. funciones =====
 CREATE OR REPLACE FUNCTION public.add_tournament_member(p_tournament_id uuid, p_user_id uuid, p_role text)

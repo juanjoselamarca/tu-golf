@@ -19,6 +19,10 @@ describe('configDeLaEdicion → edicionDelConfig (ida y vuelta)', () => {
     })
   })
 
+  it('un Match Play guarda NULL: al pasarlo a stroke play parte en «Queda empate», como un torneo nuevo', () => {
+    expect(edicionDelConfig(configDeLaEdicion(torneo({ format: 'match_play', desempate: null }))).desempate).toBe('empate')
+  })
+
   it('una ronda con la fecha, la cancha y los hoyos del torneo (lo que pinta PasoCancha)', () => {
     const c = configDeLaEdicion(torneo({ format: 'scramble', hoyo_inicio: 10 }))
     expect(c.rounds).toEqual([{ round_number: 1, date: '2026-12-26', course_id: 'c1', hole_count: 9, hoyo_inicio: 10, tee_assignment_mode: 'per_player' }])

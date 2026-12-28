@@ -14,16 +14,16 @@ const publicado = (over: Partial<TournamentConfig>) =>
   mapTournamentForInsert({ ...createInitialConfig(), name: 'T', date_start: '2027-01-10', ...over }, { organizerId: 'o', slug: 's', code: 'ABC' })
 
 describe('publicar', () => {
-  it('sin elegir (también un borrador guardado antes de la opción): empate, la columna no se nombra', () => {
-    expect(publicado({})).not.toHaveProperty('desempate')
-    expect(publicado({ desempate: 'empate' })).not.toHaveProperty('desempate')
-    expect(publicado({ desempate: null })).not.toHaveProperty('desempate')
+  it('sin elegir (también un borrador guardado antes de la opción): empate, con NULL explícito (sin nombrarla, la base pone «ultimos_hoyos»)', () => {
+    expect(publicado({}).desempate).toBeNull()
+    expect(publicado({ desempate: 'empate' }).desempate).toBeNull()
+    expect(publicado({ desempate: null }).desempate).toBeNull()
   })
   it('desempatar: se guarda', () => {
     expect(publicado({ desempate: 'ultimos_hoyos' }).desempate).toBe('ultimos_hoyos')
   })
   it('match play: nunca se guarda', () => {
-    expect(publicado({ format: 'match_play', desempate: 'ultimos_hoyos' })).not.toHaveProperty('desempate')
+    expect(publicado({ format: 'match_play', desempate: 'ultimos_hoyos' }).desempate).toBeNull()
   })
 })
 
@@ -69,7 +69,7 @@ describe('duplicar', () => {
     configFromTournament(sourceDeLaFila({ format: 'stroke_play', modo_juego: 'gross', use_handicap: false, ...fila }), [], [{ roundNumber: 1, courseId: null, holeCount: 18 }])
   it('copia la opción', () => {
     expect(dup({ desempate: 'ultimos_hoyos' }).desempate).toBe('ultimos_hoyos')
-    expect(publicado(dup({ desempate: null })).desempate).toBeUndefined()
+    expect(publicado(dup({ desempate: null })).desempate).toBeNull()
   })
   it('origen leído sin la columna: ese torneo desempata, el repetido también', () => {
     expect(dup({}).desempate).toBe('ultimos_hoyos')

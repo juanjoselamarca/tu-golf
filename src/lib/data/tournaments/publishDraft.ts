@@ -78,7 +78,7 @@ export interface PublishDraftMeta {
 /**
  * Las columnas que se pueden quitar de la fila si la base todavía no las tiene (migración esperando aprobación), porque
  * el torneo se juega igual: sin `first_tee_time` el panel parte de la hora por defecto; sin `desempate` todo torneo
- * desempata por los últimos hoyos, y la columna solo viaja con esa opción.
+ * desempata por los últimos hoyos (por eso la migración va ANTES de promover: «queda empate» no tendría dónde quedar).
  */
 const COLUMNAS_QUITABLES = ['first_tee_time', 'desempate'] as const
 

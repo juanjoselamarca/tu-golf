@@ -34,7 +34,15 @@ export function formatoConOpcionDeDesempate(formato: string | null | undefined):
  */
 export function desempateDelTorneo(torneo: TorneoConDesempate | null | undefined): Desempate {
   if (!torneo || !formatoConOpcionDeDesempate(resolveFormatoJuego(torneo))) return 'ultimos_hoyos'
-  return torneo.desempate === null ? 'empate' : 'ultimos_hoyos'
+  return desempateElegido(torneo.desempate)
+}
+
+/**
+ * Lo que dice la columna, sin mirar el formato: con qué parte «Editar torneo». Un Match Play guarda NULL, así que al
+ * pasarlo a stroke play la opción parte en «Queda empate», igual que en un torneo nuevo.
+ */
+export function desempateElegido(columna: string | null | undefined): Desempate {
+  return columna === null ? 'empate' : 'ultimos_hoyos'
 }
 
 /** Lo que se guarda en la columna: NULL = empate. Sin elegir (borrador viejo) o en Match Play, NULL. */

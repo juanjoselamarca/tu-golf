@@ -5,24 +5,21 @@
 -- Null = queda empate. 'ultimos_hoyos' = desempata por countback (src/golf/core/countback.ts).
 -- Los torneos que YA EXISTEN quedan con 'ultimos_hoyos': ningún resultado publicado cambia.
 --
--- El valor de los existentes entra con el DEFAULT del ADD COLUMN, que se quita enseguida, y no con un UPDATE:
+-- El valor de los existentes entra con el DEFAULT del ADD COLUMN, y no con un UPDATE:
 --   · no dispara triggers: `update_tournaments_updated_at` reescribiría updated_at en todos los torneos;
 --   · correrla de nuevo no toca nada: `UPDATE ... WHERE desempate IS NULL` convertiría en «desempatar» a los torneos
 --     nuevos que eligieron empate.
--- ADD COLUMN y DROP DEFAULT van en un bloque que solo corre si la columna no existe.
+--
+-- El DEFAULT se queda. La app siempre escribe la elección (NULL al quedar empate), así que solo decide por quien no
+-- nombra la columna: la versión anterior de la app, entre esta migración y la promoción. Esa versión desempata, y sin
+-- el DEFAULT sus torneos pasarían a «empate» al promover sin que nadie lo hubiera elegido.
 --
 -- Aditiva e idempotente. El código tolera la columna ausente (sin ella todos desempatan, como hoy), pero conviene
 -- aplicarla ANTES de promover el código: un torneo creado con «Queda empate» entre medio quedaría en 'ultimos_hoyos'.
 -- anon ya lee `tournaments` completo (grant de tabla): la opción es pública como el formato.
 -- Rollback: supabase/migrations/rollback/20261228_tournaments_desempate_rollback.sql
 
-DO $$
-BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'public.tournaments'::regclass AND attname = 'desempate' AND NOT attisdropped) THEN
-    ALTER TABLE public.tournaments ADD COLUMN desempate text DEFAULT 'ultimos_hoyos';
-    ALTER TABLE public.tournaments ALTER COLUMN desempate DROP DEFAULT;
-  END IF;
-END $$;
+ALTER TABLE public.tournaments ADD COLUMN IF NOT EXISTS desempate text DEFAULT 'ultimos_hoyos';
 
 COMMENT ON COLUMN public.tournaments.desempate IS
   'Si hay empate: null = queda empate; ultimos_hoyos = desempata por countback. Ver desempateDelTorneo.';
