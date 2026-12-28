@@ -22,6 +22,8 @@ export type LeaderboardEntry = Jugador & {
   courseHcp: number
   holesPlayed: number
   stablefordPts: number
+  /** Ronda neto y el jugador no tiene hándicap: compite solo en gross. Va al final, sin posición, neto ni puntos. */
+  sinIndice: boolean
 }
 
 export interface BuildLeaderboardArgs {
@@ -39,10 +41,16 @@ export interface BuildLeaderboardArgs {
    * oficial en una ronda libre suelta. Obligatoria: quien arma el board no puede olvidarla y puntuar con la oficial.
    */
   tablaStableford: TablaStableford
+  /**
+   * Los que sabemos que no tienen índice (`idsSinIndice`). No incluye al que tiene uno que este visor no ve.
+   * Ausente solo donde el hándicap no juega (en vivo público, gross).
+   */
+  sinIndice?: ReadonlySet<string>
 }
 
 /**
  * Construye el leaderboard ordenado:
+ * - en neto, los sin índice van al final de todo: compiten solo en gross;
  * - jugadores sin hoyos jugados van al final;
  * - stableford ordena por puntos descendente;
  * - el resto ordena por vsPar ascendente (menos golpes = mejor).
@@ -57,6 +65,7 @@ export function buildLeaderboard({
   modoJuego,
   formatoJuego,
   tablaStableford,
+  sinIndice,
 }: BuildLeaderboardArgs): LeaderboardEntry[] {
   // Timba libre: no hay tabla por golpes ni por neto (gana el que suma puntos) y, sin el course handicap de los
   // otros, el neto caería a hándicap 0. Sus puntos se leen solo de `GET /juego` (spec, "Para el PR C").
@@ -74,12 +83,13 @@ export function buildLeaderboard({
   return [...jugadores]
     .map(j => {
       const vsParGross = getVsPar(j.scores, holes, parMap, hoyos)
+      const soloGross = isNetoMode && (sinIndice?.has(j.id) ?? false)
       const courseHcp = courseHcpMap[j.id] ?? Math.round(j.handicap ?? 0)
-      const vsParNeto = getVsParNeto(j.scores, holes, parMap, siMapNorm, courseHcp, hoyos)
+      const vsParNeto = soloGross ? vsParGross : getVsParNeto(j.scores, holes, parMap, siMapNorm, courseHcp, hoyos)
       const vsPar = isNetoMode ? vsParNeto : vsParGross
       const holesPlayed = getHolesPlayed(j.scores, holes, hoyos)
       let stablefordPts = 0
-      if (isStableford) {
+      if (isStableford && !soloGross) {
         for (const h of hoyos) {
           const s = j.scores[String(h)] ?? (j.scores as Record<number, number>)[h]
           if (s != null) {
@@ -89,13 +99,14 @@ export function buildLeaderboard({
           }
         }
       }
-      return { ...j, vsPar, vsParGross, vsParNeto, courseHcp, holesPlayed, stablefordPts }
+      return { ...j, vsPar, vsParGross, vsParNeto, courseHcp, holesPlayed, stablefordPts, sinIndice: soloGross }
     })
     .sort((a, b) => {
+      if (a.sinIndice !== b.sinIndice) return a.sinIndice ? 1 : -1
       if (a.holesPlayed === 0 && b.holesPlayed === 0) return 0
       if (a.holesPlayed === 0) return 1
       if (b.holesPlayed === 0) return -1
-      if (isStableford) return b.stablefordPts - a.stablefordPts
+      if (isStableford && !a.sinIndice) return b.stablefordPts - a.stablefordPts
       return a.vsPar - b.vsPar
     })
 }
@@ -103,7 +114,7 @@ export function buildLeaderboard({
 /**
  * Posición de cada fila de buildLeaderboard con empates estilo golf ("1", "T2", "T2", "4").
  * Mismo criterio que el orden: puntos en stableford, vsPar del modo en el resto. La ronda libre no
- * tiene countback, así que el mismo score es empate aunque el orden los separe. Sin hoyos = null.
+ * tiene countback, así que el mismo score es empate aunque el orden los separe. Sin hoyos = null; en neto, sin índice = null.
  */
 export function posicionesDelLeaderboard(
   entries: readonly LeaderboardEntry[],
@@ -113,7 +124,7 @@ export function posicionesDelLeaderboard(
   return etiquetasDePosicion(
     entries,
     (a, b) => (isStableford ? a.stablefordPts === b.stablefordPts : a.vsPar === b.vsPar),
-    { sinPosicion: e => e.holesPlayed === 0 },
+    { sinPosicion: e => e.holesPlayed === 0 || e.sinIndice },
   )
 }
 

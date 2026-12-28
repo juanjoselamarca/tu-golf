@@ -20,8 +20,13 @@ export interface PuntosDeLaVista {
 
 export interface LeaderboardEntry {
   name: string
-  /** Course handicap de SCORING (9h en rondas de 9h: reparte strokes/neto). */
+  /** Course handicap de SCORING (9h en rondas de 9h: reparte strokes/neto). Con `sinIndice` no se lee ni se publica. */
   handicap: number
+  /**
+   * No tiene hándicap (null, no 0: un scratch sí tiene). Compite solo en gross: `rankEntries` lo deja fuera de toda
+   * clasificación neta y no publica su hándicap, su neto ni sus puntos netos.
+   */
+  sinIndice?: boolean
   /**
    * El número que el jugador RECONOCE como su handicap — el que va en la columna
    * HCP. Nunca es el de scoring: en una vuelta de 9 hoyos mostrar la mitad (8 en

@@ -35,13 +35,19 @@ function poissonPMF(lambda: number, k: number): number {
  * - Par 5: σ ~1.05-1.50 strokes
  * Mayor HCP = ligeramente más varianza
  */
-export function varianzaPorHoyo(handicapIndex: number, parHoyo: number = 4): number {
-  const hcp = Math.max(0, Math.min(handicapIndex ?? 18, 54))
+/**
+ * Índice con que se modela la VARIANZA de quien no tiene hándicap. Solo para la fórmula de este archivo: nunca se
+ * muestra, no reparte golpes y no es su hándicap.
+ */
+const INDICE_PARA_VARIANZA_SIN_HANDICAP = 18
+
+export function varianzaPorHoyo(handicapIndex: number | null, parHoyo: number = 4): number {
+  const hcp = Math.max(0, Math.min(handicapIndex ?? INDICE_PARA_VARIANZA_SIN_HANDICAP, 54))
   const basePorPar: Record<number, number> = { 3: 0.80, 4: 0.95, 5: 1.05 }
   const base = basePorPar[parHoyo] ?? 0.95
   return base + 0.02 * hcp
 }
-export function sigmaTotal(handicapIndex: number, hoyosRestantes: number): number {
+export function sigmaTotal(handicapIndex: number | null, hoyosRestantes: number): number {
   return Math.sqrt(Math.max(0, hoyosRestantes)) * varianzaPorHoyo(handicapIndex, 4)
 }
 
@@ -69,10 +75,16 @@ export function probResultadoHoyo(handicapIndex: number, parHoyo: number): ProbH
   }
 }
 
+/** En una proyección neta no participa quien no tiene hándicap: compite solo en gross. */
+export function participaEnGwi(handicap: number | null | undefined, modo: ModoJuego): boolean {
+  return modo !== 'neto' || handicap != null
+}
+
 export interface JugadorGWIInput {
   id:                    string
   nombre:                string
-  handicapIndex:         number
+  /** `null` = no tiene hándicap: ni se muestra ni reparte golpes. */
+  handicapIndex:         number | null
   currentScore:          number
   hoyosCompletados:      number
   modoJuego:             ModoJuego
@@ -157,12 +169,12 @@ export function narrativaNeutraGWI(hoyosRestantes: number): string {
  * fila (el patrón sale del historial privado del jugador).
  */
 function narrativaGWI(
-  c: { hoyosRestantes: number; esLider: boolean; diferencia: number; sigma: number; handicapIndex: number; valorPatron: number },
+  c: { hoyosRestantes: number; esLider: boolean; diferencia: number; sigma: number; handicapIndex: number | null; valorPatron: number },
   { conPatron }: { conPatron: boolean },
 ): string {
   if (c.hoyosRestantes === 0) return narrativaNeutraGWI(0)
-  if (c.esLider && c.handicapIndex <= 8 && c.hoyosRestantes <= 4) return 'Ventaja sólida — consistencia garantiza'
-  if (c.esLider && c.handicapIndex >= 18 && c.hoyosRestantes <= 6) return 'Lidera pero varianza deja puerta abierta'
+  if (c.esLider && c.handicapIndex != null && c.handicapIndex <= 8 && c.hoyosRestantes <= 4) return 'Ventaja sólida — consistencia garantiza'
+  if (c.esLider && c.handicapIndex != null && c.handicapIndex >= 18 && c.hoyosRestantes <= 6) return 'Lidera pero varianza deja puerta abierta'
   if (!c.esLider && c.diferencia <= c.sigma * 0.5) return 'Dentro del margen — todo puede cambiar'
   if (!c.esLider && c.diferencia > c.sigma * 1.2) return `Necesita un rallye en ${c.hoyosRestantes} hoyos`
   if (conPatron && c.valorPatron > 1.5 && c.hoyosRestantes <= 9) return NARRATIVA_PATRON
@@ -176,7 +188,8 @@ export interface GWIResult {
   nombre:          string
   winProbability:  number
   tendencia:       'up' | 'down' | 'stable'
-  volatilidad:     'baja' | 'media' | 'alta'
+  /** `null` = no tiene hándicap. */
+  volatilidad:     'baja' | 'media' | 'alta' | null
   narrativa:       string
   /** `narrativa` sin el ramo del patrón: la que ve quien no es dueño de la fila. */
   narrativaSinPatron: string
@@ -185,7 +198,8 @@ export interface GWIResult {
     historico:    { peso: number; valor: number; confianza: number }
     cancha:       { peso: number; valor: number; confianza: number }
     patrones:     { peso: number; valor: number }
-    handicapInfo: { handicap: number; sigma: number; label: string }
+    /** `null` = no tiene hándicap. */
+    handicapInfo: { handicap: number; sigma: number; label: string } | null
   }
 }
 
@@ -201,7 +215,7 @@ export function calcularGWI(
     breakdown: {
       situacion: { peso: 100, valor: 0 }, historico: { peso: 0, valor: 0, confianza: 0 },
       cancha: { peso: 0, valor: 0, confianza: 0 }, patrones: { peso: 0, valor: 0 },
-      handicapInfo: { handicap: jugadores[0].handicapIndex, sigma: 0, label: 'N/A' },
+      handicapInfo: jugadores[0].handicapIndex == null ? null : { handicap: jugadores[0].handicapIndex, sigma: 0, label: 'N/A' },
     }
   }]
 
@@ -234,8 +248,8 @@ export function calcularGWI(
     // In neto mode, handicap already leveled the field — use scratch variance for all
     const sigmaHcp      = esNeto ? 0 : j.handicapIndex
     const sigma         = sigmaTotal(sigmaHcp, hoyosRestantes)
-    const volatilidad   = j.handicapIndex <= 6 ? 'baja' : j.handicapIndex <= 16 ? 'media' : 'alta'
-    const sigmaLabel    = j.handicapIndex <= 6 ? 'Juego muy consistente' : j.handicapIndex <= 16 ? 'Varianza moderada' : 'Alto potencial de cambio'
+    const volatilidad   = j.handicapIndex == null ? null : j.handicapIndex <= 6 ? 'baja' : j.handicapIndex <= 16 ? 'media' : 'alta'
+    const sigmaLabel    = j.handicapIndex == null ? '' : j.handicapIndex <= 6 ? 'Juego muy consistente' : j.handicapIndex <= 16 ? 'Varianza moderada' : 'Alto potencial de cambio'
     return {
       ...j, scoreAjustado, sigma, volatilidad,
       breakdown: {
@@ -243,7 +257,7 @@ export function calcularGWI(
         historico: { peso: Math.round(W2 * 100), valor: F2, confianza: F2conf },
         cancha:    { peso: Math.round(W3 * 100), valor: F3, confianza: F3conf },
         patrones:  { peso: Math.round(W4 * 100), valor: F4 },
-        handicapInfo: { handicap: j.handicapIndex, sigma: Math.round(sigma * 10) / 10, label: sigmaLabel },
+        handicapInfo: j.handicapIndex == null ? null : { handicap: j.handicapIndex, sigma: Math.round(sigma * 10) / 10, label: sigmaLabel },
       }
     }
   })
@@ -295,7 +309,7 @@ export function calcularGWI(
       id: j.id, nombre: j.nombre,
       winProbability: Math.max(0, Math.min(100, winProb)),
       tendencia: tendencia as 'up' | 'down' | 'stable',
-      volatilidad: j.volatilidad as 'baja' | 'media' | 'alta',
+      volatilidad: j.volatilidad as GWIResult['volatilidad'],
       narrativa: narrativaGWI(ctxNarrativa, { conPatron: true }),
       narrativaSinPatron: narrativaGWI(ctxNarrativa, { conPatron: false }),
       breakdown: j.breakdown,
@@ -339,7 +353,7 @@ export interface GWIResultPublico {
    */
   tendencia:      GWIResult['tendencia'] | null
   /**
-   * `null` = no se publica: sale del tramo del índice (baja ≤6 / media ≤16 /
+   * `null` = no se publica o no tiene hándicap: sale del tramo del índice (baja ≤6 / media ≤16 /
    * alta >16). Mismo criterio que `breakdown.handicapInfo` (`publicarGWIParaVisor`).
    */
   volatilidad:    GWIResult['volatilidad'] | null
@@ -352,7 +366,7 @@ export interface GWIResultPublico {
     /** `alerta`: el patrón pesa lo bastante para avisarlo (antes `valor > 1`). */
     patrones:     { alerta: boolean }
     /**
-     * `null` = el handicap de este jugador no se le muestra a este visor: jugador
+     * `null` = no tiene handicap, o el suyo no se le muestra a este visor: jugador
      * con cuenta visto sin sesión (de ahí se deduce el índice; decisión de
      * producto 08-oct-2026). Lo anula el servidor con `publicarGWIParaVisor`;
      * el cálculo usa el índice real igual.
@@ -394,7 +408,7 @@ export function publicarResultadoGWI(r: GWIResult, { esDelVisor }: { esDelVisor:
       historico: { usado: esDelVisor && r.breakdown.historico.peso > 0 },
       cancha: { usado: esDelVisor && r.breakdown.cancha.peso > 0 },
       patrones: { alerta: esDelVisor && r.breakdown.patrones.valor > UMBRAL_ALERTA_PATRON },
-      handicapInfo: { ...r.breakdown.handicapInfo },
+      handicapInfo: r.breakdown.handicapInfo && { ...r.breakdown.handicapInfo },
     },
   }
 }

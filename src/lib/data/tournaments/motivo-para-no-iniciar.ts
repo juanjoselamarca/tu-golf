@@ -21,6 +21,7 @@ import { excedeRondasDeTorneo } from '@/golf/tournament-rounds'
 import { leerHandicapDeEquipo } from '@/lib/draft/team-config-legacy'
 import { esModoHcpWhs, sinIndiceEnNingunaParte, type InscritoConIndice } from '@/golf/core/compute-player-course-hcp'
 import { elTeeDecideElHcp } from '@/golf/courses/jugadores-sin-tee'
+import { presentacionHandicapInscrito } from '@/golf/handicap-index-range'
 import { ladoDeLaCategoria, ladosDeLaCopa } from './copa'
 import { conJugadores, jugadoresSinGrupo, matchCompleto, soloAprobados } from './integrantes-de-los-grupos'
 
@@ -35,7 +36,9 @@ export interface JugadorParaIniciar {
   /** Su cuenta, si tiene: puede ser el anotador de un grupo. */
   user_id?: string | null
   player_name?: string | null
-  profiles: { name: string } | null
+  profiles: { name: string; indice?: number | null } | null
+  /** Lo inscrito (`players.handicap_at_registration`). `undefined` = no leído: no se bloquea por esto. */
+  handicap_at_registration?: number | null
   /** Su categoría: en una copa por equipos, su equipo (`motivoEquiposDeLaCopa`). */
   category_id?: string | null
 }
@@ -194,6 +197,8 @@ export function motivoParaNoIniciar(
   if (motivoEquipos) return motivoEquipos
   const motivoTee = motivoSinTee(format, approvedPlayers, torneo)
   if (motivoTee) return motivoTee
+  const motivoIndice = motivoSinIndice(format, approvedPlayers, groups, torneo)
+  if (motivoIndice) return motivoIndice
 
   // `isTeamFormat` = `isProducerTeamFormat` (teamRounds.ts es su alias).
   if (isTeamFormat(format)) {
@@ -253,6 +258,35 @@ export function motivoSinTee(
   const sinTee = approvedPlayers.filter((p) => ids.has(p.id))
   if (sinTee.length === 0) return null
   return `Falta el tee de ${listaCorta(sinTee.map(playerName))} · Sin tee no hay HCP para su ${isMatchPlayFormat(format) ? 'match' : 'neto'}`
+}
+
+/** ¿El hándicap reparte golpes ENTRE jugadores? Match play y equipos, en neto: sin el de uno no hay partido justo. */
+const todosNecesitanIndice = (format: string | null, modoJuego: string | null | undefined): boolean =>
+  modoJuego === 'neto' && (isMatchPlayFormat(format) || isTeamFormat(format))
+
+/**
+ * Match play y equipos en neto: no se inicia hasta que todos tengan índice (decisión de Juanjo, 28-dic). El de uno solo
+ * decide los golpes del rival o del equipo, y no se inventa un 0 ni un 18. En neto individual es un aviso
+ * (`avisoSinIndice`): ese jugador compite solo en gross. En gross no se exige nada.
+ *
+ * Scramble y foursome con el hándicap del equipo fijado por el comité: se juega con ese número, el de cada jugador no
+ * hace falta. Un torneo ya iniciado no pasa por acá.
+ */
+export function motivoSinIndice(
+  format: string | null,
+  approvedPlayers: JugadorParaIniciar[],
+  groups: GrupoParaIniciar[],
+  torneo: Pick<TorneoParaIniciarMotivo, 'hcpCalcMode' | 'modoJuego'>,
+): string | null {
+  if (torneo.hcpCalcMode === undefined || !todosNecesitanIndice(format, torneo.modoJuego)) return null
+  const conNumeroDelComite = new Set(
+    isSharedBallFormat(format) ? groups.filter((g) => g.handicap_comite != null).flatMap((g) => g.players.map((x) => x.player_id)) : [],
+  )
+  const faltan = approvedPlayers.filter((p) => p.handicap_at_registration !== undefined && !conNumeroDelComite.has(p.id)
+    && sinIndiceEnNingunaParte({ handicap_at_registration: p.handicap_at_registration, profiles: p.profiles }, torneo.hcpCalcMode))
+  if (faltan.length === 0) return null
+  const { enFrase } = presentacionHandicapInscrito(torneo.hcpCalcMode)
+  return `Falta el ${enFrase} de ${listaCorta(faltan.map(playerName))} · Sin ${enFrase} no hay golpes para su ${isMatchPlayFormat(format) ? 'match' : 'equipo'}`
 }
 
 /**
@@ -452,21 +486,22 @@ export function motivoParaNoIniciarDesdeInscritos(
   return motivoParaNoIniciar(format, aprobados, soloAprobados(groups, aprobados), teamConfig, torneo)
 }
 
-/** Aprobado que jugará sin índice: lo que viaja entre la ruta de inicio y el panel. */
+/** Aprobado que competirá solo en gross: lo que viaja entre la ruta de inicio y el panel. */
 export interface JugadorSinIndice {
   id: string
   nombre: string
 }
 
 /**
- * Los aprobados sin índice en ninguna parte (`sinIndiceEnNingunaParte`). NO
- * impide iniciar (decisión de producto, 16-nov-2026): el organizador los ve en
- * la confirmación de inicio y puede iniciar igual.
+ * Torneo neto INDIVIDUAL: los aprobados sin índice en ninguna parte (`sinIndiceEnNingunaParte`). No impide iniciar: el
+ * organizador los ve en la confirmación de inicio y puede iniciar igual. Vacía en gross (no se exige nada) y en match
+ * play o equipos, donde no es un aviso sino un bloqueo (`motivoSinIndice`).
  */
 export function jugadoresSinIndice(
   approvedPlayers: Array<JugadorParaIniciar & InscritoConIndice>,
-  hcpCalcMode: string | null | undefined,
+  { format, hcpCalcMode, modoJuego }: { format: string | null; hcpCalcMode: string | null | undefined; modoJuego: string | null | undefined },
 ): JugadorSinIndice[] {
+  if (modoJuego !== 'neto' || todosNecesitanIndice(format, modoJuego)) return []
   return approvedPlayers
     .filter((p) => sinIndiceEnNingunaParte(p, hcpCalcMode))
     .map((p) => ({ id: p.id, nombre: playerName(p) }))
@@ -474,13 +509,9 @@ export function jugadoresSinIndice(
 
 /**
  * El aviso que acompaña la confirmación de inicio (y el 409 de la ruta para un
- * panel que no lo pidió). En WHS lo inscrito es el ÍNDICE: con índice 0 el
- * hándicap de cancha puede no ser 0 (rating ≠ par), así que se dice "índice 0".
- * En raw NO se afirma un número: la tarjeta del grupo toma el índice del perfil
- * (`handicapDeLaTarjeta`) y lo que pasa por `handicapInscrito` toma 0; el aviso
- * solo lo advierte. Unificar esa fuente es otro PR.
+ * panel que no lo pidió): sin hándicap se compite solo en gross.
  *
- * Los dos dicen dónde se corrige: en la tabla de jugadores del mismo panel, tocando el hándicap del
+ * Dice dónde se corrige: en la tabla de jugadores del mismo panel, tocando el hándicap del
  * jugador (`useHcpEditor`), antes o después de iniciar; en juego también está en Scoring → Resumen. Esa corrección llega al board, a la tarjeta del grupo y al
  * hándicap del equipo (`editarHandicapInscrito`; en raw, a la tarjeta de un individual
  * con cuenta no, porque ahí la tarjeta toma el índice del perfil).
@@ -489,11 +520,8 @@ export function avisoSinIndice(sinIndice: JugadorSinIndice[], hcpCalcMode: strin
   if (sinIndice.length === 0) return null
   const nombres = listaCorta(sinIndice.map((j) => j.nombre))
   const corrige = `${sinIndice.length === 1 ? 'Corrígelo' : 'Corrígelos'} en la lista de jugadores.`
-  if (!esModoHcpWhs(hcpCalcMode)) {
-    return `Sin hándicap inscrito: ${nombres}. Su neto puede salir mal. ${corrige}`
-  }
-  const verbo = sinIndice.length === 1 ? 'Jugará' : 'Jugarán'
-  return `Sin índice: ${nombres}. ${verbo} con índice 0. ${corrige}`
+  const { enFrase } = presentacionHandicapInscrito(hcpCalcMode)
+  return `Sin ${enFrase}: ${nombres}. ${sinIndice.length === 1 ? 'Compite' : 'Compiten'} solo en gross. ${corrige}`
 }
 
 /** Código del 409 de la ruta de inicio cuando hay sin índice que el organizador no vio. */

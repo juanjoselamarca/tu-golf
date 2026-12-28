@@ -219,6 +219,26 @@ describe('resolverHandicapsDelScorer', () => {
     expect([...medal.sinIndice]).toEqual(['a'])
     expect(medal.hcpAMostrar('a')).toBeNull()
   })
+  it.each([2, -2])('cancha donde el índice 0 da HCP %i: en neto individual el sin índice va con 0; el match iniciado no cambia', async fantasma => {
+    const { resolverCourseData } = await import('@/golf/core/course-handicap')
+    const mock = vi.mocked(resolverCourseData)
+    const original = mock.getMockImplementation()!
+    // Slope neutro: el hándicap de cancha es el índice más (rating − par).
+    mock.mockImplementation((async () => ({ slope: 113, courseRating: 72 + fantasma, par: 72, is9Hole: false })) as never)
+    try {
+      const ronda_libre_jugadores = [
+        { id: 'a', nombre: 'A', user_id: null, handicap_de_inscripcion: false, scores: {}, handicap: 9, tees: null },
+        { id: 'b', nombre: 'B', user_id: null, handicap_de_inscripcion: false, scores: {}, handicap: null, tees: null },
+        { id: 'c', nombre: 'C', user_id: null, handicap_de_inscripcion: false, scores: {}, handicap: 0, tees: null },
+      ]
+      const hcp = async (formato_juego: string) =>
+        (await resolverHandicapsDelScorer(fakeSupabase({}) as never, { ...ronda, formato_juego, ronda_libre_jugadores } as never, 72, null)).hcpMap
+      for (const formato of ['stroke_play', 'stableford']) {
+        expect(await hcp(formato)).toEqual({ a: 9 + fantasma, b: 0, c: fantasma })
+      }
+      expect(await hcp('match_play')).toEqual({ a: 9 + fantasma, b: fantasma, c: fantasma })
+    } finally { mock.mockImplementation(original) }
+  })
   it('índice de la ronda > perfil > 0 para invitado; tee por jugador en minúsculas', async () => {
     // Fuente única courseHandicapsDeRonda: UNA consulta de perfiles para todos (batch).
     const sb = fakeSupabase({ profiles: { data: [{ id: 'u2', indice: 14.6 }] } })
@@ -231,7 +251,8 @@ describe('resolverHandicapsDelScorer', () => {
       ],
     }, 72, leerIndicesDelCliente(sb as never))
     expect(hcpMap).toEqual({ a: 11, b: 15, c: 0 })
-    expect(displayMap).toEqual({ a: 111, b: 115, c: 100 })
+    // C no tiene índice: no hay HCP que mostrar.
+    expect(displayMap).toEqual({ a: 111, b: 115 })
     // Sólo B consulta el perfil (A trae índice, C es invitado).
     expect(sb.llamadas.filter(l => l.tabla === 'profiles')).toHaveLength(1)
     const { resolverCourseData } = await import('@/golf/core/course-handicap')

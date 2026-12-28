@@ -21,7 +21,8 @@ import { handicapQueJuega } from '@/golf/core/rules'
 import type { TablaStableford } from '@/golf/core/stableford-score'
 import { normalizedStrokeIndexByHole } from '@/golf/core/stroke-index'
 import { etiquetaDeMitad } from '@/golf/core/hoyos-jugados'
-import type { HcpMostrado } from '@/lib/data/ronda-libre-live-api'
+import { GuionSinIndice } from '@/components/GuionSinIndice'
+import { SIN_INDICE, type HcpMostrado } from '@/lib/data/ronda-libre-live-api'
 import { formatearHandicap } from '@/golf/handicap-index-range'
 import { K, MONO, SANS } from './scorecard/tokens'
 import ScorecardStats from './scorecard/ScorecardStats'
@@ -415,13 +416,17 @@ const DesktopTable = memo(function DesktopTable({ f, b, ft, bt, gt, modo, fmt, e
 // ═══════════════════════════════════════════════════════════
 
 export default function Scorecard({
-  holes, scores, courseHandicap, displayHandicap, modo, formato,
+  holes, scores, courseHandicap, displayHandicap, modo: modoPedido, formato: formatoPedido,
   playerName, avatarUrl, sinInicial = false, showExtendedInfo = false,
   courseName, date, formatLabel, incrustada = false, tablaStableford,
 }: ScorecardProps) {
   const wide = useIsWide(768)
   const tH = holes.length
-  const isN = modo === 'neto'
+  const isN = modoPedido === 'neto'
+  // Neto y sin índice: su tarjeta es la gross (ni golpes recibidos, ni neto, ni puntos netos).
+  const sinIndice = isN && displayHandicap === SIN_INDICE
+  const modo = sinIndice ? 'gross' : modoPedido
+  const formato = sinIndice && formatoPedido === 'stableford' ? 'stroke_play' : formatoPedido
   const isSt = formato === 'stableford'
 
   // Golpes que reparte la modalidad: en gross ninguno (`handicapQueJuega`). El header sigue mostrando el HCP real.
@@ -474,7 +479,7 @@ export default function Scorecard({
               )}
               <div style={{ flex: 1, minWidth: 0 }}>
                 {playerName && <div style={{ fontSize: 14, fontWeight: 600, color: K.tp, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{playerName}</div>}
-                {isN && displayHandicap !== null && (displayHandicap !== undefined || courseHandicap !== 0) && <div style={{ fontSize: 10, color: K.tm, marginTop: 1, fontFamily: MONO }}>HCP {typeof displayHandicap === 'string' ? displayHandicap : formatearHandicap(displayHandicap ?? courseHandicap)}</div>}
+                {isN && displayHandicap !== null && (displayHandicap !== undefined || courseHandicap !== 0) && <div style={{ fontSize: 13, color: K.tm, marginTop: 1, fontFamily: MONO }}>HCP {displayHandicap === SIN_INDICE ? <GuionSinIndice enLinea /> : formatearHandicap(displayHandicap ?? courseHandicap)}</div>}
               </div>
               {played > 0 && (
                 <div style={{ textAlign: 'right', flexShrink: 0 }}>

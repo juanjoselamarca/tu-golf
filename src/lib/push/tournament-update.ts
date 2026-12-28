@@ -117,7 +117,9 @@ function playerRows(board: TorneoEnVivo, byPoints: boolean): Map<string, Followe
     name: p.name,
     position: positions.get(p.id) ?? null,
     score: byPoints ? (p.points_total ?? 0) : p.vs_par,
-    ...(byPoints ? {} : { strokes: neto && p.net_total != null ? p.net_total : p.gross_total }),
+    ...(neto && p.sin_indice
+      ? { strokes: p.gross_total, onlyGross: true as const }
+      : byPoints ? {} : { strokes: neto && p.net_total != null ? p.net_total : p.gross_total }),
     thru: p.thru,
   }]))
 }

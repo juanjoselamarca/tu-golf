@@ -2,7 +2,7 @@
 // + stats + strip + tabla detallada + GWI. Verbatim del monolito.
 import type { MatchResult } from '@/golf/formats/match-play'
 import type { RondaLibre } from '@/types/ronda'
-import type { HcpAMostrar } from '@/lib/data/ronda-libre-live-api'
+import { SIN_INDICE, type HcpAMostrar } from '@/lib/data/ronda-libre-live-api'
 import { HcpCelda } from './HcpCelda'
 import { MatchStrip } from './matchplay/MatchStrip'
 import { MatchDetailTable } from './matchplay/MatchDetailTable'
@@ -13,7 +13,7 @@ export interface MatchPlayCardProps {
   mr: MatchResult
   /** Course handicap de SCORING (9h en rondas de 9h) — stroke math del GWI. */
   courseHcpMap: Record<string, number>
-  /** HCP a mostrar bajo cada nombre (COMPLETO, 18h) (`crearHcpAMostrar`): `null` → "—", sin índice → "S/Ind", nunca un 0 inventado (#511). */
+  /** HCP a mostrar bajo cada nombre (COMPLETO, 18h) (`crearHcpAMostrar`): `null` → "—", sin índice → "sin índice", nunca un 0 inventado (#511). */
   hcpAMostrar: HcpAMostrar
 }
 
@@ -21,6 +21,8 @@ export interface MatchPlayCardProps {
 // recibidos en cada hoyo (#1037).
 export function MatchPlayCard({ ronda, mr, courseHcpMap, hcpAMostrar }: MatchPlayCardProps) {
   const jug = ronda.ronda_libre_jugadores
+  // En neto, sin el índice de uno no hay probabilidad que mostrar: saldría de un hándicap inventado.
+  const proyeccionSinIndice = ronda.modo_juego === 'neto' && jug.some(j => hcpAMostrar(j.id) === SIN_INDICE)
 
   return (
     <div style={{
@@ -98,7 +100,7 @@ export function MatchPlayCard({ ronda, mr, courseHcpMap, hcpAMostrar }: MatchPla
 
       {mr.holesPlayed > 0 && <MatchDetailTable mr={mr} nombreA={jug[0].nombre} nombreB={jug[1].nombre} />}
 
-      {!mr.isFinished && mr.holesPlayed >= 2 && mr.holesRemaining > 0 && (
+      {!proyeccionSinIndice && !mr.isFinished && mr.holesPlayed >= 2 && mr.holesRemaining > 0 && (
         <MatchGwiPanel ronda={ronda} mr={mr} courseHcpMap={courseHcpMap} />
       )}
     </div>

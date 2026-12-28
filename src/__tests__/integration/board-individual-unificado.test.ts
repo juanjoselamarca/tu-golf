@@ -181,6 +181,10 @@ describe.skipIf(!hasCreds)('board individual unificado — data de la base de pr
       for (const p of board.players) {
         if (!hasPlayData({ holesPlayed: p.holes })) continue
         expect(p.grossTotal, `${slug} · ${p.name}: bruto en 0 con hoyos jugados`).toBeGreaterThan(0)
+        if (p.sinIndice || p.hcp == null) {
+          expect(p.netTotal, `${slug} · ${p.name}: sin hándicap no hay neto`).toBeUndefined()
+          continue
+        }
         expect(p.netTotal, `${slug} · ${p.name}: neto en 0 con hoyos jugados`).toBeGreaterThan(0)
         // El handicap decide la dirección: un jugador PLUS (índice negativo)
         // DEVUELVE golpes, así que su neto es mayor que su bruto.

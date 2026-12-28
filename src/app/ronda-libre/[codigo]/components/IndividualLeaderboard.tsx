@@ -8,7 +8,7 @@ import { scoreFgVar } from '@/lib/score-tokens'
 import { formatThru, THRU_LABEL } from '@/golf/leaderboard/thru'
 import type { RondaLibre } from '@/types/ronda'
 import { conPuntosPropios, tablaStablefordDeLaRonda } from '@/golf/formats/tabla-stableford'
-import type { HcpAMostrar } from '@/lib/data/ronda-libre-live-api'
+import { SIN_INDICE, type HcpAMostrar } from '@/lib/data/ronda-libre-live-api'
 import { HcpCelda } from './HcpCelda'
 import { posicionesDelLeaderboard, type LeaderboardEntry } from '@/lib/ronda/leaderboard'
 import { formatPuntosStableford } from '@/golf/leaderboard/formato-score'
@@ -93,7 +93,8 @@ export function IndividualLeaderboard({
 
       {leaderboard.map((j, idx) => {
         const isExpanded = expanded === j.id
-        const isStableford = ronda.formato_juego === 'stableford'
+        // Neto y sin índice (`j.sinIndice`): su gross contra el par, no puntos ni neto.
+        const isStableford = ronda.formato_juego === 'stableford' && !j.sinIndice
         const scoreColor = isStableford
           ? (j.holesPlayed === 0 ? 'var(--text-3)' : 'var(--brand-on-bg)')
           : resultScoreColor(j.vsPar, j.holesPlayed)
@@ -136,13 +137,16 @@ export function IndividualLeaderboard({
                   {/* HCP COMPLETO (18h): una ronda de 9h muestra el handicap entero,
                       no la mitad. El scoring sigue usando courseHcpMap (9h). Fallback
                       al índice redondeado (NO j.courseHcp, que es la mitad en 9h). */}
-                  <HcpCelda hcp={hcpAMostrar(j.id)} />
+                  {(isNetoMode || hcpAMostrar(j.id) !== SIN_INDICE) && <HcpCelda hcp={hcpAMostrar(j.id)} />}
                 </span>
               )}
               <div style={{ textAlign: 'center' }}>
                 <span style={{ fontSize: '18px', fontWeight: 700, color: scoreColor, fontVariantNumeric: 'tabular-nums lining-nums' }}>
                   {vsParStr}
                 </span>
+                {j.sinIndice && j.holesPlayed > 0 && (
+                  <div style={{ fontSize: '13px', color: 'var(--text-2)' }}>Gross</div>
+                )}
                 {showSecondary && j.holesPlayed > 0 && j.vsParGross !== j.vsParNeto && (
                   <div style={{ fontSize: '13px', color: 'var(--text-3)', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums lining-nums' }}>
                     {secondaryLabel} {formatOverUnder(isNetoMode ? j.vsParGross : j.vsParNeto)}
@@ -162,15 +166,17 @@ export function IndividualLeaderboard({
               <Scorecard
                 holes={holeData}
                 scores={j.scores}
-                courseHandicap={courseHcpMap[j.id] ?? Math.round(j.handicap ?? 0)}
+                // Neto y sin índice: su tarjeta es la gross (ni golpes recibidos ni puntos netos), igual que su fila.
+                courseHandicap={j.sinIndice ? 0 : courseHcpMap[j.id] ?? Math.round(j.handicap ?? 0)}
                 displayHandicap={hcpAMostrar(j.id)}
-                modo={ronda.modo_juego as 'gross' | 'neto'}
-                formato={ronda.formato_juego as ScorecardProps['formato']}
+                modo={j.sinIndice ? 'gross' : ronda.modo_juego as 'gross' | 'neto'}
+                formato={j.sinIndice ? 'stroke_play' : ronda.formato_juego as ScorecardProps['formato']}
                 tablaStableford={tablaStablefordDeLaRonda(ronda)}
                 playerName={j.nombre}
                 courseName={ronda.course_name}
                 date={fechaDisplay}
                 formatLabel={(() => {
+                  if (j.sinIndice) return 'Stroke Play Gross'
                   if (ronda.formato_juego === 'stableford') return conPuntosPropios('Stableford', ronda)
                   const modoSuffix = ronda.modo_juego === 'neto' ? 'Neto' : 'Gross'
                   if (ronda.formato_juego === 'match_play') return `Match Play ${modoSuffix}`

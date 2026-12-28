@@ -85,7 +85,7 @@ describe('JuegoDeLaTimba — otros estados', () => {
     expect(screen.getByRole('heading', { level: 3, name: 'Jugadores' })).toBeTruthy()
     expect(screen.queryByText('Puntos de cada uno')).toBeNull()
     const filas = within(screen.getByRole('list', { name: 'Jugadores' })).getAllByRole('listitem').map(textoDe)
-    expect(filas).toEqual(['PanchoHCP +2', 'CristóbalHCP 13', 'TomásHCP 17', `NicoHCP ${SIN_INDICE}Sin índice`])
+    expect(filas).toEqual(['PanchoHCP +2', 'CristóbalHCP 13', 'TomásHCP 17', 'NicoHCP —Sin índice'])
     expect(screen.queryByText(/recibe/i)).toBeNull()
     expect(screen.queryByText('Hoyo a hoyo')).toBeNull()
   })

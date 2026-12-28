@@ -22,6 +22,7 @@ import { unCelularPorEquipo } from '@/golf/ronda-libre/anotador-de-equipo'
 import { participantesDeLaRonda } from '@/golf/ronda-libre/equipos-de-club'
 import { buildMatchResult } from '@/lib/ronda/match'
 import { rankTeams } from '@/lib/ronda/team-ranking'
+import { idsSinIndice } from '@/lib/data/ronda-libre-live-api'
 import { buildLeaderboardShareData, buildShareText } from '@/lib/ronda/share'
 
 import { RoundHighlights } from '@/components/ronda/RoundHighlights'
@@ -120,6 +121,7 @@ function RondaLibrePageContent() {
   })
   // Un solo dorado sólido por vista (DESIGN.md §5): mientras falte guardar, guardar es la acción principal.
   const shareVariant = guardarHistorial.estado === 'disponible' || guardarHistorial.estado === 'guardando' ? 'nav' : 'commit'
+  const compitenSoloEnGross = idsSinIndice(ronda?.ronda_libre_jugadores ?? [], hcpAMostrar)
   const leaderboard = ronda
     ? buildLeaderboard({
         jugadores: ronda.ronda_libre_jugadores,
@@ -129,6 +131,7 @@ function RondaLibrePageContent() {
         modoJuego: ronda.modo_juego,
         formatoJuego: ronda.formato_juego,
         tablaStableford: tablaStablefordDeLaRonda(ronda),
+        sinIndice: compitenSoloEnGross,
       })
     : []
 
@@ -214,6 +217,8 @@ function RondaLibrePageContent() {
   // hoyos de la ronda que usan el cuadro ganador y la imagen (`teamRanking`).
   // Antes vivía como 3 predicados inconsistentes inline. No depende del orden.
   const hayDatos = rondaTieneDatos(leaderboard, teamRanking)
+  // La imagen es la clasificación: sin nadie clasificado (neto y todos sin índice) no hay imagen que compartir.
+  const hayClasificacion = rondaTieneDatos(leaderboard.filter(j => !j.sinIndice), teamRanking)
 
   // Highlights del jugador autenticado (null si no jugó o no está en la ronda).
   const myHighlights = currentUserId
@@ -222,7 +227,7 @@ function RondaLibrePageContent() {
 
   /* ── Share handlers ── */
   const shareUrl = `${SITE_URL}/ronda-libre/${codigo}`
-  const shareText = buildShareText(ronda, parMap, siMap, courseHcpMap)
+  const shareText = buildShareText(ronda, parMap, siMap, courseHcpMap, compitenSoloEnGross)
   const handleCopy = async () => {
     if (await copyToClipboard(shareUrl)) { setCopied(true); setTimeout(() => setCopied(false), 2000) }
   }
@@ -467,7 +472,7 @@ function RondaLibrePageContent() {
         {/* Compartir unificado en ambos estados: UN primario + ghost "Copiar link".
             Finalizada: el primario vive en el cuadro ganador. En curso: el primario
             es "Compartir resultado actual" (dorado). */}
-        {!isFinished && hayDatos && (
+        {!isFinished && hayClasificacion && (
           <ShareLeaderboardButton isFinished={isFinished} onShare={() => shareLeaderboard(isFinished)} />
         )}
 

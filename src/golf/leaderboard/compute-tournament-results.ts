@@ -43,7 +43,8 @@ export function computeTournamentResults(
   // 3 rondas `closed` con 9 de 18 hoyos: entraban al podio con media tarjeta y
   // ganaban por haber jugado menos.
   const byGross = playersByGross.filter(isFinishedCard)
-  const byNeto  = playersByNeto.filter(isFinishedCard)
+  // Sin hándicap no gana ni empata en neto: compite solo en gross.
+  const byNeto  = playersByNeto.filter((p) => isFinishedCard(p) && !p.sinIndice)
   if (byGross.length === 0) return null
 
   const grossLugar = (p: Player) => (porPuntos ? p.total : grossOf(p))

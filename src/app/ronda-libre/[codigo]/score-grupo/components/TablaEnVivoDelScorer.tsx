@@ -23,6 +23,8 @@ interface TablaEnVivoDelScorerProps {
   holeDataMap: Record<number, HoleData>
   playerHcp: Record<string, number>
   playerDisplayHcp: Record<string, number>
+  /** Los que sabemos que no tienen índice. */
+  sinIndice?: readonly string[]
   /**
    * La tarjeta es de un torneo (`useRondaGrupoData.torneo`): la tabla es la del torneo entero, la del espectador (LB-15).
    * `undefined` mientras no se sabe: se muestra la de la ronda, como siempre.
@@ -92,7 +94,7 @@ export function TablaDelTorneoEnVivo({ slug }: { slug: string }) {
   )
 }
 
-function TablaDeLaRonda({ ronda, propios, ajenos, parMap, holeDataMap, playerHcp, playerDisplayHcp }: TablaEnVivoDelScorerProps) {
+function TablaDeLaRonda({ ronda, propios, ajenos, parMap, holeDataMap, playerHcp, playerDisplayHcp, sinIndice }: TablaEnVivoDelScorerProps) {
   const [expandido, setExpandido] = useState<string | null>(null)
   const equipos = useMemo(() => {
     const propiosIds = new Set(propios.map(e => e.id))
@@ -103,11 +105,10 @@ function TablaDeLaRonda({ ronda, propios, ajenos, parMap, holeDataMap, playerHcp
     for (const [h, d] of Object.entries(holeDataMap)) if (d?.stroke_index != null) m[Number(h)] = d.stroke_index
     return m
   }, [holeDataMap])
-  // El scorer leyó los perfiles con sesión: el HCP que muestra la tarjeta es el mismo que va acá. `sinIndice` va
-  // vacío porque solo best ball pinta HCP individual y esta tabla es de bola compartida (`scorerConPestanas`).
+  // El scorer leyó los perfiles con sesión: el HCP que muestra la tarjeta es el mismo que va acá.
   const hcpAMostrar = useMemo(
-    () => crearHcpAMostrar(ronda.ronda_libre_jugadores, playerDisplayHcp, [], 'todos'),
-    [ronda.ronda_libre_jugadores, playerDisplayHcp],
+    () => crearHcpAMostrar(ronda.ronda_libre_jugadores, playerDisplayHcp, sinIndice ?? [], 'todos'),
+    [ronda.ronda_libre_jugadores, playerDisplayHcp, sinIndice],
   )
   if (equipos.length === 0 || Object.keys(parMap).length === 0) {
     return <p style={{ padding: '24px 12px', textAlign: 'center', fontSize: '14px', color: 'var(--text-2)' }}>La tabla aparece cuando haya equipos en la ronda.</p>

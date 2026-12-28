@@ -173,7 +173,7 @@ export function filasParaJugar(e: EntradaParaJugar): FilaParaJugar[] {
   const esperando = teesEsperanElCierre(e)
   const avisoIndice = e.lista.avisoSinIndice
   const tee = bloqueoTee
-    ? { estado: 'falta' as const, texto: e.lista.motivoSinTee ?? bloqueoTee.detalle ?? bloqueoTee.titulo }
+    ? { estado: 'falta' as const, texto: ([e.lista.motivoSinTee, e.lista.motivoSinIndice].filter(Boolean).join(' · ') || null) ?? bloqueoTee.detalle ?? bloqueoTee.titulo }
     : e.sinTee.length > 0 && !e.sinTeeSoloInforma
       ? { estado: 'falta' as const, texto: `Falta el tee de ${listaCorta(e.sinTee)}` }
       : e.teesSugeridos > 0

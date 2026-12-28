@@ -80,12 +80,14 @@ interface Props {
   onTocarJugador?: ((jugador: { id: string; nombre: string }) => void) | null
   /** Match play neto: el HCP con que cada inscrito juega el match (`useHcpDeJuegoDelMatch`); null = no se muestra. */
   hcpDeJuego?: HcpDeJuegoDelMatch | null
+  /** «Falta índice»: ir a escribirlo. null = solo se lee. */
+  onFaltaIndice?: ((playerId: string) => void) | null
 }
 
 /** La tarjeta de un grupo (match o equipo) en el paso Grupos: cabecera, jugadores, agregar, anotador y hándicap. */
 export function TarjetaDelGrupo({
   g, noun, isTeam, teamSize, capacidad, trio = null, copa = null, aprobados, hayAprobados, tournamentStatus, notaGruposFijos, horaEditable,
-  onSetTeeTime, onRenameGroup, onDeleteGroup, anotador, handicapDeParejas, asignacion, onTocarJugador = null, hcpDeJuego = null,
+  onSetTeeTime, onRenameGroup, onDeleteGroup, anotador, handicapDeParejas, asignacion, onTocarJugador = null, hcpDeJuego = null, onFaltaIndice = null,
 }: Props) {
   const aprobado = (playerId: string) => !aprobados || aprobados.has(playerId)
   const enElGrupo = aprobadosEnElGrupo(g, aprobado)
@@ -108,7 +110,8 @@ export function TarjetaDelGrupo({
   const jugadores = copa ? ordenarPorEquipo(g.players, (gp) => copa.ladoDe(gp.player_id)) : g.players
   // Match play neto de dos: quién da golpes y cuántos, con el HCP de juego de cada uno (nada se calcula acá).
   const enJuego = jugadores.filter((gp) => aprobado(gp.player_id))
-  const ventaja = hcpDeJuego && enJuego.length === 2
+  // Con un sin índice no hay ventaja que decir: su número no existe todavía.
+  const ventaja = hcpDeJuego && enJuego.length === 2 && !enJuego.some((gp) => hcpDeJuego(gp.player_id)?.sinIndice)
     ? ventajaDelMatch(hcpDeJuego(enJuego[0].player_id)?.hcp, hcpDeJuego(enJuego[1].player_id)?.hcp)
     : null
   const hcpDelMatch = (playerId: string): HcpDelJugadorEnElMatch | null => {
@@ -116,7 +119,7 @@ export function TarjetaDelGrupo({
     const lado = enJuego.length === 2 ? (enJuego[0].player_id === playerId ? 'a' : 'b') : null
     const dato = hcpDeJuego(playerId)
     return {
-      hcp: dato?.hcp ?? null,
+      hcp: dato && !dato.sinIndice ? dato.hcp : null,
       sinIndice: dato?.sinIndice ?? false,
       ventaja: lado ? textoDeLaVentaja(ventaja, lado) : null,
       recibe: lado != null && ventaja?.recibe === lado,
@@ -206,6 +209,7 @@ export function TarjetaDelGrupo({
                 aprobado={aprobado(gp.player_id)}
                 equipo={copa ? { lado, nombre: lado ? copa.lados[lado].nombre : '' } : undefined}
                 match={hcpDelMatch(gp.player_id)}
+                onFaltaIndice={onFaltaIndice ? () => onFaltaIndice(gp.player_id) : null}
                 moviendo={moviendo}
                 onTocar={onTocarJugador ? () => onTocarJugador({ id: gp.player_id, nombre: gp.playerName }) : null}
                 onSacar={asignacion ? () => asignacion.mover(gp.player_id, '') : null}

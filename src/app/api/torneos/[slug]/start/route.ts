@@ -113,7 +113,7 @@ export async function POST(
 
   if (motivo) return NextResponse.json({ error: motivo }, { status: 400 })
 
-  // Sin índice NO bloquea (decisión de producto 16-nov-2026), pero el organizador
+  // Neto individual: sin índice se compite solo en gross y no bloquea (match play y equipos en neto sí: `motivo`), pero el organizador
   // tiene que haberlos visto: si alguno no estaba en su confirmación (se inscribió
   // o cambió entre el GET y el POST, o el panel es una versión vieja), 409 con la
   // lista para que confirme de nuevo. Antes del rate limit y de toda escritura.

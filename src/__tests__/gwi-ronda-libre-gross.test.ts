@@ -37,7 +37,7 @@ vi.mock('@/utils/supabase/server', () => ({
 }))
 vi.mock('@/lib/data/course-holes', () => ({ fetchHoyosDeLaRondaLibre: async () => HOYOS_LEONES }))
 vi.mock('@/lib/data/ronda-libre', () => ({
-  courseHandicapsDeRonda: async () => ({ courseHcpMap: { A: 23, D: 0 }, indexByJugador: { A: 18, D: 0 } }),
+  courseHandicapsDeRonda: async () => ({ courseHcpMap: { A: 23, D: 0 }, indexByJugador: { A: 18, D: 0 }, sinIndice: new Set(['D']) }),
 }))
 const llamadas: Array<{ courseHcp: number; totalStableford?: number }> = []
 vi.mock('@/golf/stats/gwi', async (orig) => {
@@ -79,12 +79,12 @@ describe('GET /api/gwi/ronda-libre — Stableford gross', () => {
     }
   })
 
-  it('en neto el motor sigue recibiendo el course handicap (visor con sesión: sin sesión, la regla canónica no publica el GWI neto)', async () => {
+  it('en neto el motor sigue recibiendo el course handicap y D, sin índice, no participa (visor con sesión: sin sesión, la regla canónica no publica el GWI neto)', async () => {
     ronda.modo_juego = 'neto'
     visor = { id: 'u-visor' }
     try {
       await GET(new Request('http://x/api/gwi/ronda-libre/QA'), { params: Promise.resolve({ codigo: 'QA' }) })
-      expect(llamadas.map(l => l.courseHcp)).toEqual([23, 0])
+      expect(llamadas.map(l => l.courseHcp)).toEqual([23])
     } finally {
       ronda.modo_juego = 'gross'
       visor = null

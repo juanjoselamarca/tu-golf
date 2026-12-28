@@ -196,7 +196,7 @@ export async function leerParaIniciar(
       categorias: (categorias ?? []) as Array<{ id: string; name: string }>,
       llave,
     }),
-    sinIndice: jugadoresSinIndice(aprobados, torneo.hcp_calc_mode),
+    sinIndice: jugadoresSinIndice(aprobados, { format: formato, hcpCalcMode: torneo.hcp_calc_mode, modoJuego: torneo.modo_juego }),
   }
 }
 

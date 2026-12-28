@@ -8,7 +8,7 @@
 //   módulo para mantenerlo trivialmente testeable en jsdom si hace falta).
 
 import { handicapOcultoSinSesion, indiceVieneDelPerfil } from '@/golf/ronda-libre/permisos'
-import { indiceDelMiembro } from './teamLeaderboard'
+import { indiceConocidoDelMiembro } from './teamLeaderboard'
 import { captureError } from '@/lib/error-tracking'
 import type {
   DBTournament,
@@ -494,9 +494,14 @@ export async function fetchRondaLibreJugadoresConCourseHcp(
   const cache = new Map<string, CourseData | null>()
   const out: DBRondaLibreJugador[] = []
   for (const j of jugadores) {
-    // Índice crudo: fuente única `indiceDelMiembro` (la tarjeta manda; el perfil sólo si
-    // `indiceVieneDelPerfil`; sin nada, 0) — la misma regla que el board de equipos y el scorer.
-    const index = indiceDelMiembro(j, indiceByUser)
+    // Índice crudo: fuente única `indiceConocidoDelMiembro` (la tarjeta manda; el perfil sólo si
+    // `indiceVieneDelPerfil`; sin nada, null) — la misma regla que el board de equipos y el scorer.
+    const index = indiceConocidoDelMiembro(j, indiceByUser)
+    if (index == null) {
+      // No tiene hándicap: va null hasta el motor, que lo deja compitiendo solo en gross.
+      out.push({ ...j, handicap: null, handicap_index: null, handicap_display: null, handicap_oculto_sin_sesion: handicapOcultoSinSesion(j) })
+      continue
+    }
 
     const ronda = rondaById.get(j.ronda_id)
     const courseId = (ronda?.course_id as string | null) ?? null

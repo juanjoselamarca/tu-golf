@@ -69,6 +69,8 @@ export interface RondaGrupoData {
   playerHcp: Record<string, number>
   /** El HCP que se MUESTRA: siempre en escala de 18 hoyos, aunque se jueguen 9. */
   playerDisplayHcp: Record<string, number>
+  /** Los que sabemos que no tienen índice (en neto juegan solo en gross). Vacío si no se sabe (copia local de antes). */
+  sinIndice: readonly string[]
   teamEquipos: EquipoDelScorer[]
   setTeamEquipos: React.Dispatch<React.SetStateAction<EquipoDelScorer[]>>
   /** Quién anota (`nombreDelAnotadorDelCelular`): su nombre en la ronda o de perfil; nunca el correo. */
@@ -162,6 +164,7 @@ export function useRondaGrupoData(codigo: string, opciones: OpcionesDelMotor = {
   const [holeDataMap, setHoleDataMap] = useState<Record<number, HoleData>>({})
   const [playerHcp, setPlayerHcp] = useState<Record<string, number>>({})
   const [playerDisplayHcp, setPlayerDisplayHcp] = useState<Record<string, number>>({})
+  const [sinIndice, setSinIndice] = useState<readonly string[]>([])
   const [torneo, setTorneo] = useState<TorneoDeLaTarjetaEnElScorer | null | undefined>(undefined)
   const [teamEquipos, setTeamEquipos] = useState<EquipoDelScorer[]>([])
   const [anotadorNombre, setAnotadorNombre] = useState<string>('')
@@ -214,6 +217,7 @@ export function useRondaGrupoData(codigo: string, opciones: OpcionesDelMotor = {
     setHoleDataMap(s.holeDataMap as Record<number, HoleData>)
     setPlayerHcp(s.playerHcp)
     setPlayerDisplayHcp(s.playerDisplayHcp)
+    setSinIndice(s.sinIndice ?? [])
     setTorneo(s.torneo)
     // Ya en pantalla (refresco de fondo): los golpes de equipo en pantalla NO se pisan.
     const equipos = s.teamEquipos as EquipoDelScorer[]
@@ -453,7 +457,7 @@ export function useRondaGrupoData(codigo: string, opciones: OpcionesDelMotor = {
     ronda, loading, loadError,
     currentHole, setCurrentHole,
     scores, setScores, scoresRef, fuera, setFuera, fueraRef,
-    parMap, holeDataMap, playerHcp, playerDisplayHcp,
+    parMap, holeDataMap, playerHcp, playerDisplayHcp, sinIndice,
     teamEquipos, setTeamEquipos,
     anotadorNombre, authUserId,
     conexion, golpesSinSubir,

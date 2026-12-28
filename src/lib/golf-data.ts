@@ -17,9 +17,12 @@ export type Status     = 'F' | 'live'
 export type HoleResult = 'eagle' | 'birdie' | 'par' | 'bogey' | 'double'
 export type Category   = 'General' | 'Categoría A' | 'Categoría B'
 
-/** Un `Player` tal como sale del motor: el handicap siempre está (nunca oculto).
+/** Un `Player` tal como sale del motor: el handicap está (nunca oculto) o el jugador no tiene (`sinIndice`).
  *  Lo oculta, si corresponde, la capa que arma la respuesta para el visor. */
-export type PlayerConHandicap = Player & { hcp: number; hcpDisplay?: number }
+export type PlayerConHandicap = Player & (
+  | { sinIndice?: undefined; hcp: number; hcpDisplay?: number }
+  | { sinIndice: true; hcp: null; hcpDisplay: null }
+)
 
 /** Nombre del jugador sin la marca del countback ("(desempate)"/"(empate)"),
  *  para la pestaña Grupos y el título de la tarjeta. El podio, el Resumen y las filas del
@@ -53,6 +56,11 @@ export interface Player {
    *  es el completo (no la mitad). Opcional: si falta, la UI cae a `hcp`.
    *  `null` = oculto (mismo criterio que `hcp`). */
   hcpDisplay?: number | null
+  /**
+   * No tiene hándicap: compite solo en gross. En una clasificación neta va al final, sin posición (`claveEmpate` null),
+   * con su gross en `total` (`compiteSoloEnGross`). Distinto de `hcp` null a secas, que es «oculto a este visor».
+   */
+  sinIndice?: true
   today:   number
   total:   number
   holes:   number

@@ -14,7 +14,7 @@
 
 import { esJuegoConPlata } from '@/golf/formats/juegos-con-plata'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { loadRondaLibre, loadHcpConSesion, aplicarHcpConSesion, rehidratarHandicaps, crearHcpAMostrar, type HcpConSesion, type HcpAMostrar } from '@/lib/data/ronda-libre-live-api'
+import { loadRondaLibre, loadHcpConSesion, aplicarHcpConSesion, rehidratarHandicaps, crearHcpAMostrar, idsSinIndice, type HcpConSesion, type HcpAMostrar } from '@/lib/data/ronda-libre-live-api'
 import type { VistaPublica } from '@/lib/data/tournaments/vista-publica'
 import { getVsPar, getVsParNeto, getHolesPlayed } from '@/lib/ronda/helpers'
 import { hoyosDeLaRonda } from '@/golf/core/hoyos-jugados'
@@ -60,6 +60,16 @@ export interface UseRondaLibreLiveResult {
   vistaVisor: VistaPublica | null
   /** El visor tiene sesión pero el neto no cargó (se reintenta solo). */
   errorNeto: boolean
+}
+
+/** Quiénes sabemos que no tienen índice, con lo leído hasta ahora (`conSesion`: los perfiles que resolvió la ruta privada). */
+function sinIndiceSabidos(
+  ronda: RondaLibre,
+  hcp: Pick<HcpConSesion, 'displayHcpMap' | 'sinIndice'>,
+  conSesion: HcpConSesion | null,
+): ReadonlySet<string> {
+  const leidos = new Set(conSesion ? Object.keys(conSesion.courseHcpMap) : [])
+  return idsSinIndice(ronda.ronda_libre_jugadores, crearHcpAMostrar(ronda.ronda_libre_jugadores, hcp.displayHcpMap, hcp.sinIndice, leidos))
 }
 
 /**
@@ -126,6 +136,8 @@ export function useRondaLibreLive(codigo: string, onRefresh?: () => void): UseRo
   const revisarEventos = useCallback((
     r: RondaLibre, pares: Record<number, number>, sis: Record<number, number>,
     chs: Record<string, number>, avisar: boolean,
+    /** Los que no tienen índice (`idsSinIndice`): en neto no pueden ser el líder. */
+    sinHandicap: ReadonlySet<string>,
     /** false = no se calcula el líder (ronda neto vista en gross: el líder bruto no es el de la ronda). */
     conLider = true,
   ) => {
@@ -135,7 +147,8 @@ export function useRondaLibreLive(codigo: string, onRefresh?: () => void): UseRo
     const avisaLider = conLider && !esJuegoConPlata(r.formato_juego)
     const hoyos = hoyosDeLaRonda(r.hoyo_inicio, r.holes)
     // Sin líder que avisar no se arma la tabla: en una Timba el `?? handicap` de abajo sería un neto inventado.
-    const lb = !avisaLider ? [] : [...r.ronda_libre_jugadores]
+    const lb = !avisaLider ? [] : r.ronda_libre_jugadores
+      .filter(j => !isNeto || !sinHandicap.has(j.id))
       .map(j => {
         const ch = chs[j.id] ?? Math.round(j.handicap ?? 0)
         const vsPar = isNeto
@@ -203,12 +216,12 @@ export function useRondaLibreLive(codigo: string, onRefresh?: () => void): UseRo
         const avisar = !primera && getNotifPrefs().spectator
         if (res.vista?.soloBruto && sesion) {
           const { ronda: r } = rehidratarHandicaps(res.ronda, res.equipos, sesion)
-          const chs = aplicarHcpConSesion({ courseHcpMap: res.courseHcpMap, courseHcpCompletoMap: res.courseHcpCompletoMap, displayHcpMap: res.displayHcpMap, sinIndice: res.sinIndice }, sesion).courseHcpMap
-          revisarEventos(r, res.parMap, res.siMap, chs, avisar)
+          const hcpLeido = aplicarHcpConSesion({ courseHcpMap: res.courseHcpMap, courseHcpCompletoMap: res.courseHcpCompletoMap, displayHcpMap: res.displayHcpMap, sinIndice: res.sinIndice }, sesion)
+          revisarEventos(r, res.parMap, res.siMap, hcpLeido.courseHcpMap, avisar, sinIndiceSabidos(r, hcpLeido, sesion))
         } else if (res.vista?.soloBruto) {
-          revisarEventos({ ...res.ronda, modo_juego: 'gross' }, res.parMap, res.siMap, res.courseHcpMap, avisar, false)
+          revisarEventos({ ...res.ronda, modo_juego: 'gross' }, res.parMap, res.siMap, res.courseHcpMap, avisar, new Set(), false)
         } else {
-          revisarEventos(res.ronda, res.parMap, res.siMap, res.courseHcpMap, avisar)
+          revisarEventos(res.ronda, res.parMap, res.siMap, res.courseHcpMap, avisar, sinIndiceSabidos(res.ronda, res, null))
         }
         // El GWI ya se pidió al montar (useGWI); se recalcula sólo si cambió algo.
         if (!primera) onRefreshRef.current?.()
@@ -283,8 +296,8 @@ export function useRondaLibreLive(codigo: string, onRefresh?: () => void): UseRo
         const ult = ultimoOkRef.current
         if (primeraVez && ult?.vista?.soloBruto) {
           const { ronda: r2 } = rehidratarHandicaps(ult.ronda, ult.equipos, r.data)
-          const chs = aplicarHcpConSesion({ courseHcpMap: ult.courseHcpMap, courseHcpCompletoMap: ult.courseHcpCompletoMap, displayHcpMap: ult.displayHcpMap, sinIndice: ult.sinIndice }, r.data).courseHcpMap
-          revisarEventos(r2, ult.parMap, ult.siMap, chs, false)
+          const hcpLeido = aplicarHcpConSesion({ courseHcpMap: ult.courseHcpMap, courseHcpCompletoMap: ult.courseHcpCompletoMap, displayHcpMap: ult.displayHcpMap, sinIndice: ult.sinIndice }, r.data)
+          revisarEventos(r2, ult.parMap, ult.siMap, hcpLeido.courseHcpMap, false, sinIndiceSabidos(r2, hcpLeido, r.data))
         }
         setHcpSesion(r.data)
       } else if (r.status === 'error') {
@@ -309,7 +322,7 @@ export function useRondaLibreLive(codigo: string, onRefresh?: () => void): UseRo
   )
   const hcpAMostrar = useMemo(
     // Con sesión, los jugadores que resolvió la ruta privada tienen el perfil leído:
-    // si siguen sin índice, es que no tienen ("S/Ind"); sin sesión no se sabe.
+    // si siguen sin índice, es que no tienen (`SIN_INDICE`); sin sesión no se sabe.
     () => crearHcpAMostrar(datos.ronda?.ronda_libre_jugadores ?? [], hcp.displayHcpMap, hcp.sinIndice,
       new Set(conSesion ? Object.keys(conSesion.courseHcpMap) : [])),
     [datos.ronda, hcp.displayHcpMap, hcp.sinIndice, conSesion],

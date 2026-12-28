@@ -123,7 +123,7 @@ export async function cargarDelServidor(codigo: string, signal: AbortSignal): Pr
     torneoP.catch(() => {})
     const hoyos = await paso(c => cargarHoyosDelScorer(c, r))
     // El scorer de grupo exige sesión (arriba): `profiles` es legible.
-    const { hcpMap, displayMap } = await paso(c => resolverHandicapsDelScorer(c, r, hoyos.finalParTotal, leerIndicesDelCliente(c)))
+    const { hcpMap, displayMap, sinIndice } = await paso(c => resolverHandicapsDelScorer(c, r, hoyos.finalParTotal, leerIndicesDelCliente(c)))
     if (signal.aborted) return { tipo: 'cancelada' }
     // UN solo filtro: este celular carga solo los equipos que anota. Todo lo que manda golpes (par al pasar de hoyo,
     // completar al finalizar, pendientes, hoyo inicial, copia local) parte de esta lista: nunca toca un equipo de
@@ -144,7 +144,7 @@ export async function cargarDelServidor(codigo: string, signal: AbortSignal): Pr
       snap: {
         at: Date.now(), authUserId: userId, anotadorNombre, ronda: r,
         parMap: hoyos.parMap, holeDataMap: hoyos.holeDataMap,
-        playerHcp: hcpMap, playerDisplayHcp: displayMap, teamEquipos,
+        playerHcp: hcpMap, playerDisplayHcp: displayMap, sinIndice: [...sinIndice], teamEquipos,
         equiposDeOtroCelular: equiposDeOtroCelular(r, equipos, userId, tomados),
         unCelularPorEquipo: unCelularPorEquipo(r, equipos),
         torneo,
