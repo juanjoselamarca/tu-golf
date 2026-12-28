@@ -21,6 +21,7 @@ import {
   rowStyle,
   titleStyle,
 } from '../styles'
+import { FONT_SIZE } from '@/lib/font-size'
 
 export interface PremiosSectionProps {
   config: TournamentConfig
@@ -269,7 +270,7 @@ function kindChipStyle(active: boolean): React.CSSProperties {
     background: active ? 'var(--gold-soft)' : 'var(--input-bg)',
     color: 'var(--text-primary)',
     fontFamily: '"DM Sans", sans-serif',
-    fontSize: 14,
+    fontSize: FONT_SIZE.small,
     fontWeight: active ? 600 : 500,
     cursor: 'pointer',
     transition: 'background 150ms ease, border-color 150ms ease',

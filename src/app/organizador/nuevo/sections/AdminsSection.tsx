@@ -210,20 +210,20 @@ const cardStyle: React.CSSProperties = {
 
 const titleStyle: React.CSSProperties = {
   margin: 0,
-  fontSize: 18,
+  fontSize: FONT_SIZE.h2,
   fontWeight: 600,
   color: 'var(--text-primary)',
 }
 
 const helperStyle: React.CSSProperties = {
   margin: 0,
-  fontSize: 13,
+  fontSize: FONT_SIZE.caption,
   color: 'var(--text-secondary)',
 }
 
 const emptyStyle: React.CSSProperties = {
   margin: 0,
-  fontSize: 13,
+  fontSize: FONT_SIZE.caption,
   fontStyle: 'italic',
   color: 'var(--text-secondary)',
 }
@@ -256,7 +256,7 @@ const avatarStyle: React.CSSProperties = {
   alignItems: 'center',
   justifyContent: 'center',
   fontWeight: 600,
-  fontSize: 14,
+  fontSize: FONT_SIZE.small,
   flexShrink: 0,
 }
 
@@ -269,7 +269,7 @@ const infoStyle: React.CSSProperties = {
 }
 
 const nameStyle: React.CSSProperties = {
-  fontSize: 14,
+  fontSize: FONT_SIZE.small,
   fontWeight: 500,
   color: 'var(--text-primary)',
   whiteSpace: 'nowrap',
@@ -278,7 +278,7 @@ const nameStyle: React.CSSProperties = {
 }
 
 const emailStyle: React.CSSProperties = {
-  fontSize: 13,
+  fontSize: FONT_SIZE.caption,
   color: 'var(--text-secondary)',
   whiteSpace: 'nowrap',
   overflow: 'hidden',
@@ -288,7 +288,7 @@ const emailStyle: React.CSSProperties = {
 // El rol es un rótulo de texto, no una píldora (las píldoras son solo para estados, DESIGN.md):
 // el blanco sobre oro de antes no llegaba a 4,5:1.
 const roleLabelStyle: React.CSSProperties = {
-  fontSize: 13,
+  fontSize: FONT_SIZE.caption,
   fontWeight: 600,
   color: 'var(--text-2)',
   whiteSpace: 'nowrap',
@@ -320,14 +320,14 @@ const modalStyle: React.CSSProperties = {
 
 const modalTitleStyle: React.CSSProperties = {
   margin: 0,
-  fontSize: 18,
+  fontSize: FONT_SIZE.h2,
   fontWeight: 600,
   color: 'var(--text-primary)',
 }
 
 const modalSubStyle: React.CSSProperties = {
   margin: 0,
-  fontSize: 13,
+  fontSize: FONT_SIZE.caption,
   color: 'var(--text-secondary)',
 }
 
@@ -346,7 +346,7 @@ const searchInputStyle: React.CSSProperties = {
 
 const hintStyle: React.CSSProperties = {
   margin: 0,
-  fontSize: 13,
+  fontSize: FONT_SIZE.caption,
   color: 'var(--text-secondary)',
   fontStyle: 'italic',
 }
@@ -377,7 +377,7 @@ function inviteBtnStyle(isIn: boolean): React.CSSProperties {
     background: 'transparent',
     color: isIn ? 'var(--text-secondary)' : 'var(--brand-gold)',
     fontFamily: '"DM Sans", sans-serif',
-    fontSize: 12,
+    fontSize: FONT_SIZE.caption,
     fontWeight: 500,
     cursor: isIn ? 'default' : 'pointer',
     flexShrink: 0,
@@ -387,7 +387,7 @@ function inviteBtnStyle(isIn: boolean): React.CSSProperties {
 function feedbackStyle(type: 'ok' | 'err'): React.CSSProperties {
   return {
     margin: 0,
-    fontSize: 13,
+    fontSize: FONT_SIZE.caption,
     fontWeight: 500,
     color: type === 'ok' ? '#16a34a' : '#dc2626',
     padding: '8px 12px',
@@ -404,6 +404,6 @@ const modalCloseStyle: React.CSSProperties = {
   background: 'var(--input-bg)',
   color: 'var(--text-primary)',
   fontFamily: '"DM Sans", sans-serif',
-  fontSize: 13,
+  fontSize: FONT_SIZE.caption,
   cursor: 'pointer',
 }

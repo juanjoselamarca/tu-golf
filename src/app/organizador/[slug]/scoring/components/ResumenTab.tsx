@@ -12,6 +12,7 @@ import type { ScoringPlayer } from '@/lib/data/tournaments/scoring'
 import type { UseResumenBoardReturn } from '../hooks/useResumenBoard'
 import type { UseHcpEditorReturn } from '../hooks/useHcpEditor'
 import { CeldaHandicapInscrito } from '../../components/CeldaHandicapInscrito'
+import { FONT_SIZE } from '@/lib/font-size'
 
 interface ResumenTabProps {
   board: UseResumenBoardReturn
@@ -66,7 +67,7 @@ export function ResumenTab({ board, roster, hcpEditor, hcpCalcMode, porGrupos = 
         <div style={{ color: 'var(--text)', marginBottom: '12px' }}>No pudimos cargar el resumen.</div>
         <button
           onClick={reload}
-          style={{ background: 'rgba(196,153,42,0.12)', color: 'var(--brand-on-bg)', border: '1px solid rgba(196,153,42,0.3)', padding: '8px 20px', borderRadius: '8px', fontSize: '13px', cursor: 'pointer' }}
+          style={{ background: 'rgba(196,153,42,0.12)', color: 'var(--brand-on-bg)', border: '1px solid rgba(196,153,42,0.3)', padding: '8px 20px', borderRadius: '8px', fontSize: FONT_SIZE.caption, cursor: 'pointer' }}
         >
           Reintentar
         </button>
@@ -94,16 +95,16 @@ export function ResumenTab({ board, roster, hcpEditor, hcpCalcMode, porGrupos = 
       {porGrupos && (
         <div style={{ ...CARD_STYLE, textAlign: 'left', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
           {/* Sin link propio: el acceso al leaderboard es uno, «Leaderboard ↗» de la cabecera (LB-31). */}
-          <span style={{ fontSize: '14px', color: 'var(--text-2)' }}>Los resultados se ven en el leaderboard del torneo.</span>
+          <span style={{ fontSize: FONT_SIZE.small, color: 'var(--text-2)' }}>Los resultados se ven en el leaderboard del torneo.</span>
         </div>
       )}
       {/* Stats cards — números del MISMO motor que el board público */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '12px' }}>
         {statCards.map((c) => (
           <div key={c.label} style={CARD_STYLE}>
-            <div style={{ fontSize: '12px', color: 'var(--text-2)', marginBottom: '6px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>{c.label}</div>
-            <div style={{ fontSize: '24px', fontWeight: 700, color: 'var(--text)', fontFamily: '"Playfair Display", serif' }}>{c.value}</div>
-            {c.sub && <div style={{ fontSize: '12px', color: 'var(--text-2)', marginTop: '4px' }}>{c.sub}</div>}
+            <div style={{ fontSize: FONT_SIZE.caption, color: 'var(--text-2)', marginBottom: '6px' }}>{c.label}</div>
+            <div style={{ fontSize: FONT_SIZE.stat, fontWeight: 700, color: 'var(--text)', fontVariantNumeric: 'tabular-nums' }}>{c.value}</div>
+            {c.sub && <div style={{ fontSize: FONT_SIZE.caption, color: 'var(--text-2)', marginTop: '4px' }}>{c.sub}</div>}
           </div>
         ))}
       </div>
@@ -111,15 +112,15 @@ export function ResumenTab({ board, roster, hcpEditor, hcpCalcMode, porGrupos = 
       {/* Tabla de jugadores (orden del ranking del board) con handicap editable */}
       <div style={{ background: 'var(--card-bg)', border: '1px solid var(--surface-border)', borderRadius: '12px', overflow: 'hidden' }}>
         <div style={{ padding: '14px 20px', borderBottom: '1px solid var(--surface-border)' }}>
-          <span style={{ fontFamily: '"Playfair Display", serif', fontSize: '16px', color: 'var(--text)' }}>Jugadores</span>
-          <span style={{ fontSize: '12px', color: 'var(--text-2)', marginLeft: '8px' }}>Toca el {presentacionHcp.enFrase} para editar</span>
+          <span style={{ fontSize: FONT_SIZE.body, fontWeight: 600, color: 'var(--text)' }}>Jugadores</span>
+          <span style={{ fontSize: FONT_SIZE.caption, color: 'var(--text-2)', marginLeft: '8px' }}>Toca el {presentacionHcp.enFrase} para editar</span>
         </div>
         <div style={{ overflowX: 'auto' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: FONT_SIZE.caption }}>
             <thead>
               <tr style={{ borderBottom: '1px solid var(--surface-border)' }}>
                 {(porGrupos ? ['Jugador', presentacionHcp.rotulo] : ['Jugador', presentacionHcp.rotulo, 'Gross', 'Neto', 'Pts', 'Estado']).map((h) => (
-                  <th key={h} style={{ color: 'var(--text-2)', fontWeight: 600, fontSize: '12px', letterSpacing: '0.05em', padding: '10px 12px', textAlign: h === 'Jugador' ? 'left' : 'center' }}>{h}</th>
+                  <th key={h} style={{ color: 'var(--text-2)', fontWeight: 600, fontSize: FONT_SIZE.caption, letterSpacing: '0.05em', padding: '10px 8px', textAlign: h === 'Jugador' ? 'left' : 'center' }}>{h}</th>
                 ))}
               </tr>
             </thead>
@@ -130,8 +131,8 @@ export function ResumenTab({ board, roster, hcpEditor, hcpCalcMode, porGrupos = 
                 const estado = estadoDe(row)
                 return (
                   <tr key={row.id ?? row.name} style={{ borderBottom: '1px solid var(--surface-soft)' }}>
-                    <td style={{ padding: '10px 12px', color: 'var(--text)', fontWeight: 500 }}>{row.name}</td>
-                    <td style={{ padding: '10px 12px', textAlign: 'center' }}>
+                    <td style={{ padding: '10px 8px', color: 'var(--text)', fontWeight: 500 }}>{row.name}</td>
+                    <td style={{ padding: '10px 8px', textAlign: 'center' }}>
                       {row.id ? (
                         <CeldaHandicapInscrito
                           playerId={row.id}
@@ -144,18 +145,19 @@ export function ResumenTab({ board, roster, hcpEditor, hcpCalcMode, porGrupos = 
                       ) : row.hcpDisplay != null ? presentacionHcp.formatear(row.hcpDisplay) : '--'}
                     </td>
                     {!porGrupos && (<>
-                    <td style={{ padding: '10px 12px', textAlign: 'center', color: 'var(--text)', fontWeight: 600 }}>
+                    <td style={{ padding: '10px 8px', textAlign: 'center', color: 'var(--text)', fontWeight: 600 }}>
                       {played ? row.grossTotal ?? '--' : '--'}
                     </td>
-                    <td style={{ padding: '10px 12px', textAlign: 'center', color: 'var(--text)' }}>
+                    <td style={{ padding: '10px 8px', textAlign: 'center', color: 'var(--text)' }}>
                       {played ? row.netTotal ?? '--' : '--'}
                     </td>
-                    <td style={{ padding: '10px 12px', textAlign: 'center', color: 'var(--text)' }}>
+                    <td style={{ padding: '10px 8px', textAlign: 'center', color: 'var(--text)' }}>
                       {played && row.stablefordTotal ? row.stablefordTotal : '--'}
                     </td>
-                    <td style={{ padding: '10px 12px', textAlign: 'center' }}>
+                    <td style={{ padding: '10px 8px', textAlign: 'center' }}>
                       <span style={{
-                        fontSize: '12px',
+                        display: 'inline-block',
+                        fontSize: FONT_SIZE.caption,
                         padding: '3px 8px',
                         borderRadius: '12px',
                         background: estado.done ? 'var(--status-live-bg)' : 'var(--surface-soft)',

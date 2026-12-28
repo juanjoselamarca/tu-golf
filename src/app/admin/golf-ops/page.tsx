@@ -374,7 +374,7 @@ export default function GolfOpsPage() {
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '16px' }}>
             <div style={fieldGroup}>
               <span style={fieldLabel}>CODIGO</span>
-              <span style={adminFonts.mono}>{ronda.codigo ?? '-'}</span>
+              <span style={adminFonts.code}>{ronda.codigo ?? '-'}</span>
             </div>
             <div style={fieldGroup}>
               <span style={fieldLabel}>CANCHA</span>
@@ -585,7 +585,7 @@ export default function GolfOpsPage() {
             }}>{initials}</div>
             <div>
               <div style={{ ...adminFonts.sectionTitle }}>{editName || '-'}</div>
-              <div style={{ ...adminFonts.mono, fontSize: '12px' }}>{profile.id?.slice(0, 12)}...</div>
+              <div style={{ ...adminFonts.code, fontSize: '12px' }}>{profile.id?.slice(0, 12)}...</div>
             </div>
           </div>
 

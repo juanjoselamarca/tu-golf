@@ -10,6 +10,7 @@ import { AgregarVarios } from './AgregarVarios'
 import { ID_TITULO_INSCRITOS } from './ids'
 import { InscribirPlayerForm } from './InscribirPlayerForm'
 import { TraerInscritos } from './TraerInscritos'
+import { FONT_SIZE } from '@/lib/font-size'
 
 /** «+ Agregar jugador» al pie de la pestaña Inscritos (diseño v26 · 2): abre la hoja. */
 export function BotonAgregarJugador({ onAbrir }: { onAbrir: () => void }) {
@@ -19,7 +20,7 @@ export function BotonAgregarJugador({ onAbrir }: { onAbrir: () => void }) {
       onClick={onAbrir}
       style={{
         width: '100%', minHeight: 56, marginTop: 20, borderRadius: 14, border: '1.5px solid var(--brand)',
-        background: 'transparent', color: 'var(--brand-on-bg)', fontSize: 18, fontWeight: 700, cursor: 'pointer',
+        background: 'transparent', color: 'var(--brand-on-bg)', fontSize: FONT_SIZE.h2, fontWeight: 700, cursor: 'pointer',
         display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10,
       }}
     >
@@ -81,7 +82,7 @@ export function AgregarJugadorSheet({ abierto, onCerrar, campoEquipo, ...form }:
     )}
     <BottomSheet abierto={abierto} onCerrar={onCerrar} etiqueta="Agregar jugador">
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-        <h2 style={{ fontSize: 20, fontWeight: 700, margin: 0, color: 'var(--text)' }}>Agregar jugador</h2>
+        <h2 style={{ fontSize: FONT_SIZE.h2, fontWeight: 700, margin: 0, color: 'var(--text)' }}>Agregar jugador</h2>
         <button type="button" onClick={onCerrar} aria-label="Cerrar" style={{ width: 44, height: 44, display: 'grid', placeItems: 'center', background: 'none', border: 'none', color: 'var(--text)', cursor: 'pointer', marginRight: -10 }}>
           <X size={22} />
         </button>

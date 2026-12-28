@@ -6,6 +6,7 @@ import { ArrowLeft } from '@/components/icons'
 import { seccionesDeRevisar, sePuedeIniciar, type DondeSeArregla, type FilaParaJugar } from '@/lib/data/tournaments/para-jugar'
 import { MarcaDeEstado } from './panel-v4/FilaDelPanel'
 import { LineaDelInicio } from './panel-v4/PieDeInicio'
+import { FONT_SIZE } from '@/lib/font-size'
 
 interface Props {
   abierto: boolean
@@ -36,18 +37,18 @@ export function RevisarEIniciarSheet({ abierto, onCerrar, filas, fecha, ocupado,
         <button type="button" onClick={onCerrar} aria-label="Volver" style={{ width: 44, height: 44, display: 'grid', placeItems: 'center', background: 'none', border: 'none', color: 'var(--text)', cursor: 'pointer' }}>
           <ArrowLeft style={{ width: 24, height: 24 }} strokeWidth={1.75} />
         </button>
-        <h2 style={{ margin: 0, textAlign: 'center', fontSize: 17, fontWeight: 600, color: 'var(--text)' }}>Revisar</h2>
+        <h2 style={{ margin: 0, textAlign: 'center', fontSize: FONT_SIZE.h2, fontWeight: 600, color: 'var(--text)' }}>Revisar</h2>
       </header>
 
       <div style={{ flex: 1, overflowY: 'auto', padding: '0 20px 24px', width: '100%', maxWidth: 640, margin: '0 auto', boxSizing: 'border-box' }}>
         {secciones == null ? (
           errorDeLectura ? (
-            <div role="alert" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginTop: 24, color: 'var(--error-fg)', fontSize: 14 }}>
+            <div role="alert" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginTop: 24, color: 'var(--error-fg)', fontSize: FONT_SIZE.small }}>
               <span>{errorDeLectura.texto}</span>
-              <button type="button" onClick={errorDeLectura.onReintentar} style={{ minHeight: 44, padding: '0 14px', borderRadius: 10, border: '1px solid var(--surface-border-strong)', background: 'var(--bg-surface)', color: 'var(--text)', fontWeight: 600, fontSize: 14, cursor: 'pointer' }}>Reintentar</button>
+              <button type="button" onClick={errorDeLectura.onReintentar} style={{ minHeight: 44, padding: '0 14px', borderRadius: 10, border: '1px solid var(--surface-border-strong)', background: 'var(--bg-surface)', color: 'var(--text)', fontWeight: 600, fontSize: FONT_SIZE.small, cursor: 'pointer' }}>Reintentar</button>
             </div>
           ) : (
-            <p style={{ marginTop: 24, color: 'var(--text-2)', fontSize: 14 }}>Revisando…</p>
+            <p style={{ marginTop: 24, color: 'var(--text-2)', fontSize: FONT_SIZE.small }}>Revisando…</p>
           )
         ) : (
           <>
@@ -67,7 +68,7 @@ export function RevisarEIniciarSheet({ abierto, onCerrar, filas, fecha, ocupado,
           aria-busy={ocupado}
           style={{
             // El mismo ancho que las filas (640 menos los 20 px de cada lado): el botón calza con ellas en cualquier pantalla.
-            width: '100%', maxWidth: 600, height: 52, borderRadius: 12, border: 'none', font: 'inherit', fontSize: 16, fontWeight: 600,
+            width: '100%', maxWidth: 600, height: 52, borderRadius: 12, border: 'none', font: 'inherit', fontSize: FONT_SIZE.body, fontWeight: 600,
             background: habilitado ? 'var(--brand)' : 'var(--panel-boton-apagado)',
             color: habilitado ? '#1a1d24' : 'var(--text-2)',
             cursor: habilitado ? 'pointer' : 'not-allowed',
@@ -87,9 +88,9 @@ function Seccion({ id, titulo, nota, filas, onElegir }: {
   if (filas.length === 0) return null
   return (
     <section aria-labelledby={id} data-testid={id} style={{ marginTop: 24 }}>
-      <h3 id={id} style={{ margin: '0 0 4px', fontSize: 16, fontWeight: 700, color: 'var(--text)' }}>
+      <h3 id={id} style={{ margin: '0 0 4px', fontSize: FONT_SIZE.body, fontWeight: 700, color: 'var(--text)' }}>
         {titulo}
-        {nota && <span style={{ marginLeft: 8, fontSize: 14, fontWeight: 400, color: 'var(--text-2)' }}>{nota}</span>}
+        {nota && <span style={{ marginLeft: 8, fontSize: FONT_SIZE.small, fontWeight: 400, color: 'var(--text-2)' }}>{nota}</span>}
       </h3>
       <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
         {filas.map((f) => <FilaDeRevisar key={f.clave} fila={f} onElegir={onElegir} />)}
@@ -109,12 +110,12 @@ function FilaDeRevisar({ fila, onElegir }: { fila: FilaParaJugar; onElegir: ((d:
     <li data-estado={fila.estado} data-testid={`revisar-${fila.clave}`} style={{ ...FILA, gridTemplateColumns: conBoton ? '28px minmax(0, 1fr) auto' : '28px minmax(0, 1fr)' }}>
       <MarcaDeEstado estado={fila.estado} pendientes={fila.pendientes} />
       <span style={{ minWidth: 0 }}>
-        <span style={{ display: 'block', fontSize: 16, color: 'var(--text)' }}>
+        <span style={{ display: 'block', fontSize: FONT_SIZE.body, color: 'var(--text)' }}>
           <span className="sr-only">{ESTADO_LEIDO[fila.estado]}: </span>
           {fila.titulo}
         </span>
         {/* Entero (en el panel se corta a una línea). En rojo solo lo que impide iniciar: lo de «Por confirmar» no alarma. */}
-        <span style={{ display: 'block', marginTop: 2, fontSize: 14, lineHeight: 1.35, color: fila.bloquea ? 'var(--error-fg)' : 'var(--text-2)', fontWeight: fila.bloquea ? 600 : 400 }}>
+        <span style={{ display: 'block', marginTop: 2, fontSize: FONT_SIZE.small, lineHeight: 1.35, color: fila.bloquea ? 'var(--error-fg)' : 'var(--text-2)', fontWeight: fila.bloquea ? 600 : 400 }}>
           {fila.detalle}
         </span>
       </span>
@@ -123,7 +124,7 @@ function FilaDeRevisar({ fila, onElegir }: { fila: FilaParaJugar; onElegir: ((d:
           type="button"
           onClick={() => onElegir(donde)}
           aria-label={`Elegir: ${fila.titulo}`}
-          style={{ minHeight: 44, padding: '0 18px', borderRadius: 12, border: '1px solid var(--surface-border-strong)', background: 'var(--bg-surface)', color: 'var(--text)', font: 'inherit', fontWeight: 600, fontSize: 15, cursor: 'pointer' }}
+          style={{ minHeight: 44, padding: '0 18px', borderRadius: 12, border: '1px solid var(--surface-border-strong)', background: 'var(--bg-surface)', color: 'var(--text)', font: 'inherit', fontWeight: 600, fontSize: FONT_SIZE.body, cursor: 'pointer' }}
         >
           Elegir
         </button>

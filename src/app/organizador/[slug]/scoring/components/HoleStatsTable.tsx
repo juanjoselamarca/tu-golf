@@ -12,6 +12,7 @@ import type { CourseHole } from '@/golf/leaderboard/types'
 import type { UseScoreEntryReturn } from '../hooks/useScoreEntry'
 import { textoAvisoHoyo } from './texto-guardado'
 import { MARCA_ESTADO, type MarcaEstado } from './marca-estado'
+import { FONT_SIZE } from '@/lib/font-size'
 
 interface HoleStatsTableProps {
   courseHoles: CourseHole[]
@@ -28,7 +29,7 @@ const TEXTO_TRI = (v: boolean | null | undefined) => (v === true ? 'Sí' : v ===
 
 function estiloTri(v: boolean | null | undefined, marca: MarcaEstado | null, disabled: boolean): CSSProperties {
   return {
-    width: '44px', height: '44px', fontSize: '14px', fontWeight: 600, borderRadius: '6px', padding: 0,
+    width: '44px', height: '44px', fontSize: FONT_SIZE.small, fontWeight: 600, borderRadius: '6px', padding: 0,
     cursor: disabled ? 'not-allowed' : 'pointer',
     background: v === true ? 'rgba(22,163,74,0.25)' : v === false ? 'rgba(220,38,38,0.2)' : 'transparent',
     border: marca ? marca.border : `1px solid ${v === true ? '#16a34a' : v === false ? 'var(--double)' : 'var(--surface-border)'}`,
@@ -83,11 +84,11 @@ export function HoleStatsTable({ courseHoles, entry }: HoleStatsTableProps) {
 
   return (
     <div style={{ padding: '0 12px 20px', overflowX: 'auto' }}>
-      <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
+      <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: FONT_SIZE.caption }}>
         <thead>
           <tr style={{ borderBottom: '1px solid var(--surface-border)' }}>
             {['Hoyo', 'Gross', 'Putts (0-6)', 'Fairway', 'GIR'].map((h) => (
-              <th key={h} style={{ color: 'var(--text-2)', fontWeight: 600, fontSize: '12px', letterSpacing: '0.05em', padding: '6px 2px', textAlign: 'center' }}>{h}</th>
+              <th key={h} style={{ color: 'var(--text-2)', fontWeight: 600, fontSize: FONT_SIZE.caption, letterSpacing: '0.05em', padding: '6px 2px', textAlign: 'center' }}>{h}</th>
             ))}
           </tr>
         </thead>
@@ -105,7 +106,7 @@ export function HoleStatsTable({ courseHoles, entry }: HoleStatsTableProps) {
 
             return [
               <tr key={h} style={{ borderBottom: fallo || invalido != null ? 'none' : '1px solid var(--surface-soft)', opacity: disabled ? 0.4 : 1 }}>
-                <td style={{ ...celda, color: 'var(--text-2)', fontSize: '12px', whiteSpace: 'nowrap' }}>H{h} P{par}</td>
+                <td style={{ ...celda, color: 'var(--text-2)', fontSize: FONT_SIZE.caption, whiteSpace: 'nowrap' }}>H{h} P{par}</td>
                 <td style={{ ...celda, color: 'var(--text)', fontWeight: 600 }}>{gross ?? '—'}</td>
 
                 <td style={celda}>
@@ -121,7 +122,7 @@ export function HoleStatsTable({ courseHoles, entry }: HoleStatsTableProps) {
                     onBlur={() => { if (!disabled) salirDePutts(h) }}
                     aria-label={`Putts del hoyo ${h}`}
                     aria-invalid={fallo || invalido != null || undefined}
-                    style={{ width: '48px', minHeight: '44px', background: 'var(--bg)', border: marca ? marca.border : invalido != null ? '2px solid var(--error-border)' : '1px solid var(--surface-border)', borderRadius: '6px', color: 'var(--text)', textAlign: 'center', fontSize: '16px', padding: '4px', outline: 'none', appearance: 'textfield' as const, cursor: disabled ? 'not-allowed' : 'text' }}
+                    style={{ width: '48px', minHeight: '44px', background: 'var(--bg)', border: marca ? marca.border : invalido != null ? '2px solid var(--error-border)' : '1px solid var(--surface-border)', borderRadius: '6px', color: 'var(--text)', textAlign: 'center', fontSize: FONT_SIZE.body, padding: '4px', outline: 'none', appearance: 'textfield' as const, cursor: disabled ? 'not-allowed' : 'text' }}
                     placeholder="—"
                   />
                 </td>
@@ -135,7 +136,7 @@ export function HoleStatsTable({ courseHoles, entry }: HoleStatsTableProps) {
                       {TEXTO_TRI(v?.fairway_hit)}
                     </button>
                   ) : (
-                    <span style={{ color: 'var(--text-2)', fontSize: '12px' }}>N/A</span>
+                    <span style={{ color: 'var(--text-2)', fontSize: FONT_SIZE.caption }}>N/A</span>
                   )}
                 </td>
 
@@ -150,7 +151,7 @@ export function HoleStatsTable({ courseHoles, entry }: HoleStatsTableProps) {
               </tr>,
               invalido != null && (
                 <tr key={`${h}-invalido`} style={{ borderBottom: fallo ? 'none' : '1px solid var(--surface-soft)' }}>
-                  <td colSpan={5} role="alert" style={{ padding: '0 2px 6px', color: 'var(--error-fg)', fontSize: '13px', fontWeight: 600, textAlign: 'center' }}>
+                  <td colSpan={5} role="alert" style={{ padding: '0 2px 6px', color: 'var(--error-fg)', fontSize: FONT_SIZE.caption, fontWeight: 600, textAlign: 'center' }}>
                     Hoyo {h}: «{invalido}» no es válido. Putts entre 0 y {PUTTS_MAX}; no se guardó.
                   </td>
                 </tr>
@@ -158,7 +159,7 @@ export function HoleStatsTable({ courseHoles, entry }: HoleStatsTableProps) {
               marca && (
                 <tr key={`${h}-fallo`} style={{ borderBottom: '1px solid var(--surface-soft)' }}>
                   {/* Sólo el texto: el único botón (Reintentar / Descartar) es el aviso agrupado sobre la tabla. */}
-                  <td colSpan={5} style={{ padding: '0 2px 6px', color: marca.fg, fontSize: '13px', fontWeight: 600, textAlign: 'center' }}>
+                  <td colSpan={5} style={{ padding: '0 2px 6px', color: marca.fg, fontSize: FONT_SIZE.caption, fontWeight: 600, textAlign: 'center' }}>
                     {textoAvisoHoyo(h, v)}
                   </td>
                 </tr>

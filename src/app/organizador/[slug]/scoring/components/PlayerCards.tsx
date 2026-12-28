@@ -6,6 +6,7 @@ import { isClosedRoundStatus } from '../hooks/useScoringData'
 import { resolveLegacyPlayerName } from '@/golf/leaderboard/board-rules'
 import { inicialesDelNombre } from '@/lib/iniciales'
 import { casoSinTarjeta, type CasoSinTarjeta } from './AvisoJugadorSinTarjeta'
+import { FONT_SIZE } from '@/lib/font-size'
 
 const SIN_TARJETA: Record<CasoSinTarjeta, string> = { crear: 'Sin tarjeta', no_juega: 'No juega', no_jugo: 'No jugó' }
 
@@ -147,13 +148,13 @@ export function PlayerCards({
                 flexShrink: 0,
               }}
             >
-              <div style={{ width: '36px', height: '36px', borderRadius: '50%', background: isSelected ? 'var(--brand-on-bg)' : 'var(--surface-border-strong)', color: isSelected ? 'var(--brand-dark)' : 'var(--text)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: '13px', margin: '0 auto 8px' }}>
+              <div style={{ width: '36px', height: '36px', borderRadius: '50%', background: isSelected ? 'var(--brand-on-bg)' : 'var(--surface-border-strong)', color: isSelected ? 'var(--brand-dark)' : 'var(--text)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: FONT_SIZE.caption, margin: '0 auto 8px' }}>
                 {inicialesDelNombre(resolveLegacyPlayerName(p))}
               </div>
-              <div style={{ color: 'var(--text)', fontSize: '12px', fontWeight: 500, lineHeight: 1.2, marginBottom: '4px' }}>
+              <div style={{ color: 'var(--text)', fontSize: FONT_SIZE.caption, fontWeight: 500, lineHeight: 1.2, marginBottom: '4px' }}>
                 {resolveLegacyPlayerName(p).split(' ')[0]}
               </div>
-              <div style={{ fontSize: '12px', color: isDone ? 'var(--status-live-fg)' : 'var(--text-2)' }}>
+              <div style={{ fontSize: FONT_SIZE.caption, color: isDone ? 'var(--status-live-fg)' : 'var(--text-2)' }}>
                 {progresoDeTarjeta({
                   round, status: p.status, holeCount, rondaVigente, admiteTarjetas,
                   hoyosConScore: isSelected && hasScoresLoaded ? filledCount : (round ? (roundHoleCounts.get(round.id) ?? 0) : 0),

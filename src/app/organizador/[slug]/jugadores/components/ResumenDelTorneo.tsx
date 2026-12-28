@@ -5,6 +5,7 @@ import { ladosDeLaCopa } from '@/lib/data/tournaments/copa'
 import { EQUIPO_DE_COPA } from '@/lib/torneo/colores-de-copa'
 import { formatDate } from '@/lib/format'
 import type { Category, Tournament } from '../types'
+import { FONT_SIZE } from '@/lib/font-size'
 
 interface Fila {
   etiqueta: string
@@ -45,8 +46,8 @@ export function ResumenDelTorneo({ tournament, categories }: { tournament: Tourn
             aria-label={`${f.etiqueta}: ${f.valor}. Editar`}
             style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 56, padding: '0 16px', textDecoration: 'none', color: 'var(--text)' }}
           >
-            <span style={{ color: 'var(--text-2)', fontSize: 16 }}>{f.etiqueta}</span>
-            <span style={{ flex: 1, textAlign: 'right', fontWeight: 600, fontSize: 16, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            <span style={{ color: 'var(--text-2)', fontSize: FONT_SIZE.body }}>{f.etiqueta}</span>
+            <span style={{ flex: 1, textAlign: 'right', fontWeight: 600, fontSize: FONT_SIZE.body, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {f.lados ? f.lados.map((l, i) => (
                 <span key={l.nombre}>
                   {i > 0 && ' · '}
@@ -55,7 +56,7 @@ export function ResumenDelTorneo({ tournament, categories }: { tournament: Tourn
                 </span>
               )) : f.valor}
             </span>
-            <span aria-hidden="true" style={{ color: 'var(--text-2)', fontSize: 20 }}>›</span>
+            <span aria-hidden="true" style={{ color: 'var(--text-2)', fontSize: FONT_SIZE.h2 }}>›</span>
           </Link>
         </li>
       ))}

@@ -7,6 +7,7 @@
 // and in progress, "Volver a borrador" with open registrations. In 'open' there is no delete: going back to draft first
 // is one extra step before something destructive. A closed tournament is never deleted. Both ask for confirmation
 // (`ConfirmModal` via `useTournamentLifecycle`); deleting a started one asks to type its name.
+import { FONT_SIZE } from '@/lib/font-size'
 
 interface Props {
   tournamentStatus: string
@@ -31,7 +32,7 @@ export function AccionesDeGestion({ tournamentStatus, opening, deleting, onCance
             background: 'transparent',
             color: 'var(--error-fg)',
             fontWeight: 600,
-            fontSize: '14px',
+            fontSize: FONT_SIZE.small,
             padding: '12px 20px',
             minHeight: '44px',
             borderRadius: '12px',
@@ -50,7 +51,7 @@ export function AccionesDeGestion({ tournamentStatus, opening, deleting, onCance
             background: 'transparent',
             color: 'var(--text-2)',
             fontWeight: 600,
-            fontSize: '14px',
+            fontSize: FONT_SIZE.small,
             padding: '12px 20px',
             minHeight: '44px',
             borderRadius: '12px',

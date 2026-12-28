@@ -137,7 +137,7 @@ export default function AdminConfirmModal({
               background: 'transparent',
               color: adminColors.gray,
               fontFamily: "'DM Sans', sans-serif",
-              fontSize: '0.875rem',
+              fontSize: FONT_SIZE.small,
               fontWeight: 500,
               cursor: loading ? 'not-allowed' : 'pointer',
             }}
@@ -154,7 +154,7 @@ export default function AdminConfirmModal({
               background: matched ? accentColor : accentDim,
               color: matched ? '#fff' : adminColors.grayDim,
               fontFamily: "'DM Sans', sans-serif",
-              fontSize: '0.875rem',
+              fontSize: FONT_SIZE.small,
               fontWeight: 600,
               cursor: matched && !loading ? 'pointer' : 'not-allowed',
               opacity: loading ? 0.7 : 1,

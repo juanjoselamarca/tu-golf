@@ -16,6 +16,7 @@ import { rotuloEstado, textoAvisoGrupo, textoBotonCierre, textoSalidaRechazo } f
 import { esRechazoPermanente } from '@/lib/api/respuesta-score'
 import { MARCA_ESTADO, TEXTO_SOBRE_SOLIDO } from './marca-estado'
 import type { useCrearTarjeta } from '../hooks/useCrearTarjeta'
+import { FONT_SIZE } from '@/lib/font-size'
 
 // Paleta del scorer del organizador — usa colores Garmin canónicos (T1 resuelta).
 function scoreBackground(gross: number, par: number) {
@@ -88,32 +89,32 @@ export function ScorecardPanel({ tournament, courseHoles, holeCount, entry, solo
     <div style={{ background: 'var(--card-bg)', border: '1px solid var(--surface-border)', borderRadius: '14px', overflow: 'hidden' }}>
       <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--surface-border)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
         <div>
-          <span style={{ fontFamily: '"Playfair Display", serif', fontSize: '18px', color: 'var(--text)' }}>{resolveLegacyPlayerName(selectedPlayer)}</span>
-          <span style={{ color: 'var(--text-2)', fontSize: '13px', marginLeft: '10px' }}>{presentacionHcp.rotulo} {selectedPlayer.handicap_at_registration != null ? presentacionHcp.formatear(selectedPlayer.handicap_at_registration) : '—'}</span>
+          <span style={{ fontSize: FONT_SIZE.h2, fontWeight: 600, color: 'var(--text)' }}>{resolveLegacyPlayerName(selectedPlayer)}</span>
+          <span style={{ color: 'var(--text-2)', fontSize: FONT_SIZE.caption, marginLeft: '10px' }}>{presentacionHcp.rotulo} {selectedPlayer.handicap_at_registration != null ? presentacionHcp.formatear(selectedPlayer.handicap_at_registration) : '—'}</span>
         </div>
         <div style={{ display: 'flex', gap: '16px', alignItems: 'flex-end' }}>
           {holeCount === 18 && grossTotal > 0 && (
-            <div style={{ fontSize: '12px', color: 'var(--text-2)', fontFamily: '"DM Mono", monospace', alignSelf: 'center' }}>
+            <div style={{ fontSize: FONT_SIZE.caption, color: 'var(--text-2)', fontVariantNumeric: 'tabular-nums', alignSelf: 'center' }}>
               {outGross}+{inGross}
             </div>
           )}
           <div style={{ textAlign: 'center' }}>
-            <div style={{ fontSize: '12px', color: 'var(--text-2)', marginBottom: '2px' }}>GROSS</div>
-            <div style={{ fontSize: '18px', fontWeight: 700, color: 'var(--text)', fontFamily: '"DM Mono", monospace' }}>{grossTotal || '—'}</div>
+            <div style={{ fontSize: FONT_SIZE.caption, color: 'var(--text-2)', marginBottom: '2px' }}>Gross</div>
+            <div style={{ fontSize: FONT_SIZE.h2, fontWeight: 700, color: 'var(--text)', fontVariantNumeric: 'tabular-nums' }}>{grossTotal || '—'}</div>
           </div>
           <div style={{ textAlign: 'center' }}>
-            <div style={{ fontSize: '12px', color: 'var(--text-2)', marginBottom: '2px' }}>NET</div>
+            <div style={{ fontSize: FONT_SIZE.caption, color: 'var(--text-2)', marginBottom: '2px' }}>Neto</div>
             {/* netTotal son GOLPES netos (gross − golpes recibidos), igual que GROSS:
                 se muestra como golpes. Antes se formateaba como vs par ("+30" para
                 38 gross con 8 golpes recibidos). El color sí compara contra el par
                 jugado, que es lo que le dice al organizador si va bajo o sobre. */}
-            <div style={{ fontSize: '18px', fontWeight: 700, fontFamily: '"DM Mono", monospace', color: colorNetoVsPar(netTotal - parJugado) }}>
+            <div style={{ fontSize: FONT_SIZE.h2, fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: colorNetoVsPar(netTotal - parJugado) }}>
               {grossTotal ? netTotal : '—'}
             </div>
           </div>
           <div style={{ textAlign: 'center' }}>
-            <div style={{ fontSize: '12px', color: 'var(--text-2)', marginBottom: '2px' }}>vs PAR</div>
-            <div style={{ fontSize: '18px', fontWeight: 700, fontFamily: '"DM Mono", monospace', color: 'var(--text-2)' }}>
+            <div style={{ fontSize: FONT_SIZE.caption, color: 'var(--text-2)', marginBottom: '2px' }}>vs par</div>
+            <div style={{ fontSize: FONT_SIZE.h2, fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: 'var(--text-2)' }}>
               {grossTotal ? (() => {
                 const vp = grossTotal - parJugado
                 return vp <= 0 ? String(vp) : `+${vp}`
@@ -159,8 +160,8 @@ export function ScorecardPanel({ tournament, courseHoles, holeCount, entry, solo
                 animation: estadoHoyo === 'rechazado' ? 'pulse 1s ease-in-out 3' : 'none',
               }}
             >
-              <div style={{ fontSize: '12px', color: 'var(--text-2)', marginBottom: '2px' }}>H{holeNum}</div>
-              <div style={{ fontSize: '12px', color: 'var(--text-2)', marginBottom: '4px' }}>P{par}</div>
+              <div style={{ fontSize: FONT_SIZE.caption, color: 'var(--text-2)', marginBottom: '2px' }}>H{holeNum}</div>
+              <div style={{ fontSize: FONT_SIZE.caption, color: 'var(--text-2)', marginBottom: '4px' }}>P{par}</div>
               <input
                 type="number"
                 min={1}
@@ -178,7 +179,7 @@ export function ScorecardPanel({ tournament, courseHoles, holeCount, entry, solo
                   outline: 'none',
                   color: 'var(--text)',
                   textAlign: 'center',
-                  fontSize: '18px',
+                  fontSize: FONT_SIZE.h2,
                   fontWeight: 700,
                   padding: '4px 0',
                   minHeight: '28px',
@@ -188,14 +189,14 @@ export function ScorecardPanel({ tournament, courseHoles, holeCount, entry, solo
                 placeholder="—"
               />
               {marca && (marca.solido ? (
-                <div aria-hidden="true" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', minWidth: '22px', height: '22px', borderRadius: '11px', background: marca.solido, color: TEXTO_SOBRE_SOLIDO, fontSize: '16px', fontWeight: 800, lineHeight: 1 }}>{marca.glifo}</div>
+                <div aria-hidden="true" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', minWidth: '22px', height: '22px', borderRadius: '11px', background: marca.solido, color: TEXTO_SOBRE_SOLIDO, fontSize: FONT_SIZE.body, fontWeight: 800, lineHeight: 1 }}>{marca.glifo}</div>
               ) : (
-                <div aria-hidden="true" style={{ fontSize: '16px', fontWeight: 700, color: marca.fg, lineHeight: 1 }}>{marca.glifo}</div>
+                <div aria-hidden="true" style={{ fontSize: FONT_SIZE.body, fontWeight: 700, color: marca.fg, lineHeight: 1 }}>{marca.glifo}</div>
               ))}
               {haScore && isStablefordFormat(resolveFormatoJuego(tournament)) && (() => {
                 const pts = stablefordPtsAt(holeNum, gross)
                 return (
-                  <div style={{ fontSize: '12px', color: pts >= 2 ? 'var(--status-live-fg)' : pts === 1 ? 'var(--brand-on-bg)' : 'var(--text-2)', fontWeight: 600, marginTop: '2px' }}>
+                  <div style={{ fontSize: FONT_SIZE.caption, color: pts >= 2 ? 'var(--status-live-fg)' : pts === 1 ? 'var(--brand-on-bg)' : 'var(--text-2)', fontWeight: 600, marginTop: '2px' }}>
                     {pts} pt{pts !== 1 ? 's' : ''}
                   </div>
                 )
@@ -211,7 +212,7 @@ export function ScorecardPanel({ tournament, courseHoles, holeCount, entry, solo
           {grupos.map((g) => {
             const marca = MARCA_ESTADO[g.estado]!
             const texto = textoAvisoGrupo(g.holes, g.estado, g.motivo)
-            const boton = { minHeight: '44px', borderRadius: '8px', border: marca.border, background: marca.bg, color: marca.fg, fontSize: '14px', fontWeight: 600, padding: '8px 12px', cursor: 'pointer' } as const
+            const boton = { minHeight: '44px', borderRadius: '8px', border: marca.border, background: marca.bg, color: marca.fg, fontSize: FONT_SIZE.small, fontWeight: 600, padding: '8px 12px', cursor: 'pointer' } as const
             // Un aviso por grupo. Sin confirmar: el toque reintenta. Rechazado: reintentar (si el organizador lo
             // arregló, p. ej. reabrió la tarjeta) y, sólo con motivo permanente, descartar ESTE grupo (vuelve a lo
             // guardado). Sesión vencida o sin permiso no se descartan: se dice cómo salir.
@@ -222,7 +223,7 @@ export function ScorecardPanel({ tournament, courseHoles, holeCount, entry, solo
               </button>
             ) : (
               <div key={g.clave} style={{ border: marca.border, background: marca.bg, borderRadius: '8px', padding: '8px 12px', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px' }}>
-                <span style={{ color: marca.fg, fontSize: '14px', fontWeight: 600, flex: '1 1 160px' }}>
+                <span style={{ color: marca.fg, fontSize: FONT_SIZE.small, fontWeight: 600, flex: '1 1 160px' }}>
                   {texto}
                   {salida && <span style={{ display: 'block', fontWeight: 400, marginTop: '4px' }}>{salida}</span>}
                 </span>
@@ -241,7 +242,7 @@ export function ScorecardPanel({ tournament, courseHoles, holeCount, entry, solo
         <button
           type="button"
           onClick={() => setShowStats(!showStats)}
-          style={{ width: '100%', background: 'transparent', border: 'none', cursor: 'pointer', padding: '12px 20px', display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--text-2)', fontSize: '13px' }}
+          style={{ width: '100%', background: 'transparent', border: 'none', cursor: 'pointer', padding: '12px 20px', display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--text-2)', fontSize: FONT_SIZE.caption }}
         >
           <span style={{ transition: 'transform 200ms', transform: showStats ? 'rotate(90deg)' : 'rotate(0)', display: 'inline-block' }}>▶</span>
           Estadísticas adicionales — Putts · Fairway · GIR (opcional)
@@ -268,7 +269,7 @@ export function ScorecardPanel({ tournament, courseHoles, holeCount, entry, solo
               background: 'var(--brand-on-bg)',
               color: 'var(--bg)',
               fontWeight: 700,
-              fontSize: '15px',
+              fontSize: FONT_SIZE.body,
               padding: '12px 28px',
               minHeight: '44px',
               borderRadius: '8px',
@@ -282,7 +283,7 @@ export function ScorecardPanel({ tournament, courseHoles, holeCount, entry, solo
         </div>
       )}
       {roundClosed && (
-        <div style={{ padding: '14px 20px', borderTop: '1px solid rgba(22,163,74,0.2)', background: 'var(--status-live-bg)', textAlign: 'center', color: 'var(--status-live-fg)', fontSize: '14px' }}>
+        <div style={{ padding: '14px 20px', borderTop: '1px solid rgba(22,163,74,0.2)', background: 'var(--status-live-bg)', textAlign: 'center', color: 'var(--status-live-fg)', fontSize: FONT_SIZE.small }}>
           ✓ Ronda finalizada
         </div>
       )}

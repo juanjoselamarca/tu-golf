@@ -46,7 +46,7 @@ export default async function OrganizadorPage() {
         {/* Header */}
         <div className="mb-6 flex items-center justify-between">
           <h1
-            className="whitespace-nowrap text-2xl font-semibold leading-tight min-[360px]:text-[28px]"
+            className="whitespace-nowrap text-2xl font-semibold leading-tight min-[360px]:text-h1"
             style={{ fontFamily: 'var(--font-playfair)', color: 'var(--text)' }}
           >
             Mis Torneos
@@ -79,7 +79,7 @@ export default async function OrganizadorPage() {
 
             {drafts.length > 0 && (
               <p
-                className={`${items.length > 0 ? 'mt-6' : 'mt-4'} mb-0 pb-2 text-[13px] font-semibold`}
+                className={`${items.length > 0 ? 'mt-6' : 'mt-4'} mb-0 pb-2 text-caption font-semibold`}
                 style={{ color: 'var(--text-2)' }}
               >
                 Borradores sin publicar

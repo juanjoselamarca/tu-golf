@@ -28,7 +28,7 @@ export function ProfileHeaderCard({ profile, tourneysPlayed, onAddIndice }: Prop
 
 
         <div style={{ flex: 1, minWidth: 0 }}>
-          <h1 style={{ fontFamily: '"Playfair Display", serif', fontSize: '28px', color: 'var(--text)', margin: '0 0 8px', lineHeight: 1.1 }}>
+          <h1 style={{ fontFamily: '"Playfair Display", serif', fontSize: FONT_SIZE.h1, color: 'var(--text)', margin: '0 0 8px', lineHeight: 1.1 }}>
             {profile.name || 'Golfista'}
           </h1>
           {/* H16 cerrado: email movido a sección Cuenta (evita PII en screenshots del header) */}

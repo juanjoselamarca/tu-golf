@@ -12,6 +12,7 @@ import { ArrowLeft } from 'lucide-react'
 import type { SyncStatus, CollaboratorInfo } from '@/lib/draft/store'
 import { SessionExpiredRow, SyncChip, SyncProblemRow } from './components/DraftSyncStatus'
 import type { EventoNuevo } from './evento-nuevo'
+import { FONT_SIZE } from '@/lib/font-size'
 
 export interface DraftHeaderProps {
   draftId: string
@@ -98,7 +99,7 @@ function CollaboratorAvatars({ collaborators }: { collaborators: CollaboratorInf
         </div>
       ))}
       {extra > 0 && (
-        <div style={{ ...avatarStyle, marginLeft: -8, fontSize: 13 }}>
+        <div style={{ ...avatarStyle, marginLeft: -8, fontSize: FONT_SIZE.caption }}>
           +{extra}
         </div>
       )}
@@ -144,7 +145,7 @@ const botonSinFondoStyle: React.CSSProperties = {
 
 const tituloStyle: React.CSSProperties = {
   margin: 0,
-  fontSize: 17,
+  fontSize: FONT_SIZE.h2,
   fontWeight: 700,
   color: 'var(--text)',
 }
@@ -170,7 +171,7 @@ const avatarStyle: React.CSSProperties = {
   borderRadius: '50%',
   background: 'var(--bg-surface)',
   color: 'var(--text)',
-  fontSize: 13,
+  fontSize: FONT_SIZE.caption,
   fontWeight: 600,
   display: 'inline-flex',
   alignItems: 'center',

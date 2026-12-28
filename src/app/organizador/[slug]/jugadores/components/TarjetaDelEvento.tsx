@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { ChevronRight, Flag } from '@/components/icons'
 import { rutaPanelDelEvento } from '@/golf/torneo/entrada-del-evento'
 import type { VinculoDelPanel } from '@/lib/data/torneos-dos-formatos'
+import { FONT_SIZE } from '@/lib/font-size'
 
 /** «Torneo 1 de 2» según el orden de la portada (el primero arriba). */
 export function ordenEnElEvento(v: Pick<VinculoDelPanel, 'primero'>, torneoId: string): 1 | 2 {
@@ -23,11 +24,11 @@ export function TarjetaDelEvento({ vinculo, torneoId }: { vinculo: VinculoDelPan
         <Flag size={18} color="var(--brand-on-bg)" />
       </span>
       <span style={{ flex: 1, minWidth: 0 }}>
-        <span style={{ display: 'block', fontSize: 13, fontWeight: 600, color: 'var(--text-2)' }}>
+        <span style={{ display: 'block', fontSize: FONT_SIZE.caption, fontWeight: 600, color: 'var(--text-2)' }}>
           Torneo {ordenEnElEvento(vinculo, torneoId)} de 2 del evento
         </span>
-        <span style={{ display: 'block', fontWeight: 700, fontSize: 16, marginTop: 2, overflowWrap: 'anywhere' }}>{vinculo.nombre}</span>
-        <span style={{ display: 'block', fontSize: 14, color: 'var(--brand-on-bg)', fontWeight: 600, marginTop: 2 }}>Ir al panel del evento</span>
+        <span style={{ display: 'block', fontWeight: 700, fontSize: FONT_SIZE.body, marginTop: 2, overflowWrap: 'anywhere' }}>{vinculo.nombre}</span>
+        <span style={{ display: 'block', fontSize: FONT_SIZE.small, color: 'var(--brand-on-bg)', fontWeight: 600, marginTop: 2 }}>Ir al panel del evento</span>
       </span>
       <ChevronRight size={20} aria-hidden="true" style={{ color: 'var(--text-2)', flexShrink: 0 }} />
     </Link>

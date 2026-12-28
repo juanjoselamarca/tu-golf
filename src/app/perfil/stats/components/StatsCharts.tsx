@@ -15,8 +15,9 @@ import {
 import { formatOverUnder } from '@/golf/core/rules'
 import type { PuntoScoreVsPar } from '@/golf/stats/rondas-normalizadas'
 import { C } from './tokens'
+import { FONT_SIZE } from '@/lib/font-size'
 
-const axisTick = { fill: C.muted, fontSize: 13 }
+const axisTick = { fill: C.muted, fontSize: FONT_SIZE.caption }
 
 function fmtFecha(d: string) {
   return new Date(d + 'T00:00:00').toLocaleDateString('es-CL', { day: '2-digit', month: 'short' })

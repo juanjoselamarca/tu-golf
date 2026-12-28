@@ -23,7 +23,7 @@ export function SyncHistorialBlock() {
       }}>
         Trae tu historial completo
       </div>
-      <p style={{ fontSize: '13px', color: 'var(--text-2)', margin: '0 0 14px', lineHeight: 1.5 }}>
+      <p style={{ fontSize: FONT_SIZE.caption, color: 'var(--text-2)', margin: '0 0 14px', lineHeight: 1.5 }}>
         Importa tus rondas desde FedeGolf, Garmin Connect o un CSV — el Índice Golfers+ y CPI™ se recalculan automáticamente.
       </p>
       <Link
@@ -33,7 +33,7 @@ export function SyncHistorialBlock() {
           minHeight: '44px', padding: '0 18px',
           background: 'transparent', border: '1px solid rgba(196,153,42,0.6)',
           color: 'var(--brand-on-bg)', borderRadius: '12px',
-          fontSize: '13px', fontWeight: 600, textDecoration: 'none',
+          fontSize: FONT_SIZE.caption, fontWeight: 600, textDecoration: 'none',
         }}
       >
         Importar historial →

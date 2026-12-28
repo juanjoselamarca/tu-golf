@@ -25,6 +25,7 @@ import {
   rowStyle,
   titleStyle,
 } from '../styles'
+import { FONT_SIZE } from '@/lib/font-size'
 
 export interface CategoriasSectionProps {
   config: TournamentConfig
@@ -161,7 +162,7 @@ export function CategoriasSection({ config, applyChange }: CategoriasSectionProp
                 />
                 <InlineFieldError state={fieldError(`categories.${idx}.handicap_max`)} />
                 {rangoAlReves && (
-                  <span style={{ fontSize: 12, color: 'var(--error-fg)', marginTop: 2 }}>
+                  <span style={{ fontSize: FONT_SIZE.caption, color: 'var(--error-fg)', marginTop: 2 }}>
                     El mínimo debe ser menor al máximo
                   </span>
                 )}

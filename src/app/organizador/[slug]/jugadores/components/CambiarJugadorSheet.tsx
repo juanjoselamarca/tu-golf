@@ -2,6 +2,7 @@
 
 import { HojaDelScorer } from '@/components/ronda/HojaDelScorer'
 import type { CandidatoAlCambio } from '../hooks/cambioDeJugadores'
+import { FONT_SIZE } from '@/lib/font-size'
 
 interface Props {
   /** El jugador tocado en su tarjeta. */
@@ -31,22 +32,22 @@ export function CambiarJugadorSheet({ jugador, noun, candidatos, guardando, onEl
         style={{
           width: '100%', minHeight: 56, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
           padding: '8px 4px', background: 'transparent', border: 'none', borderTop: '1px solid var(--border)',
-          color: 'var(--text)', fontSize: 16, textAlign: 'left', cursor: guardando ? 'wait' : 'pointer', opacity: guardando ? 0.6 : 1,
+          color: 'var(--text)', fontSize: FONT_SIZE.body, textAlign: 'left', cursor: guardando ? 'wait' : 'pointer', opacity: guardando ? 0.6 : 1,
           touchAction: 'manipulation',
         }}
       >
         <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: 600 }}>{c.nombre}</span>
-        <span style={{ flexShrink: 0, fontSize: 14, color: 'var(--text-2)' }}>{c.grupo ?? `Sin ${noun}`}</span>
+        <span style={{ flexShrink: 0, fontSize: FONT_SIZE.small, color: 'var(--text-2)' }}>{c.grupo ?? `Sin ${noun}`}</span>
       </button>
     </li>
   )
   const titulo = (t: string) => (
-    <h3 style={{ margin: '12px 0 4px', fontSize: 13, fontWeight: 600, color: 'var(--text-2)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>{t}</h3>
+    <h3 style={{ margin: '12px 0 4px', fontSize: FONT_SIZE.caption, fontWeight: 600, color: 'var(--text-2)' }}>{t}</h3>
   )
   return (
     <HojaDelScorer titulo={`Cambiar a ${jugador.nombre} por…`} detalle="Quedan intercambiados: cada uno toma el lugar del otro." onCerrar={onCerrar} conCerrar fondoTestId="cambiar-jugador-fondo">
       {candidatos.length === 0 ? (
-        <p style={{ margin: '8px 0 16px', fontSize: 15, color: 'var(--text-2)' }}>No hay otro jugador con quien cambiarlo.</p>
+        <p style={{ margin: '8px 0 16px', fontSize: FONT_SIZE.body, color: 'var(--text-2)' }}>No hay otro jugador con quien cambiarlo.</p>
       ) : (
         <div style={{ maxHeight: '55vh', overflowY: 'auto' }}>
           {conGrupo.length > 0 && <>{titulo(`En otro ${noun}`)}<ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>{conGrupo.map(fila)}</ul></>}

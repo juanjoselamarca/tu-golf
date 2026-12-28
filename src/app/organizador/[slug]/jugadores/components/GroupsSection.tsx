@@ -15,6 +15,7 @@ import { CambiarJugadorSheet } from './CambiarJugadorSheet'
 import type { CandidatoAlCambio } from '../hooks/cambioDeJugadores'
 import { HORA_DE_INICIO_POR_DEFECTO, MAX_GRUPOS_POR_SALIDA, unidadDelGrupo } from '@/golf/torneo/salidas'
 import type { HcpDeJuegoDelMatch } from '../hooks/useHcpDeJuegoDelMatch'
+import { FONT_SIZE } from '@/lib/font-size'
 
 interface Props {
   tournamentStatus: string
@@ -137,11 +138,11 @@ export function GroupsSection({
         marginBottom: '32px',
       }}
     >
-      <h2 style={{ fontFamily: '"Playfair Display", serif', fontSize: '20px', color: 'var(--text)', margin: isTeam ? '0 0 6px' : '0 0 20px' }}>
+      <h2 style={{ fontSize: FONT_SIZE.h2, fontWeight: 600, color: 'var(--text)', margin: isTeam ? '0 0 6px' : '0 0 20px' }}>
         {isTeam || esMatchPlay ? `${Nouns} (${groups.length})` : `Grupos de salida (${groups.length})`}
       </h2>
       {isTeam && (
-        <div style={{ fontSize: '13px', color: 'var(--text-2)', margin: '0 0 20px' }}>
+        <div style={{ fontSize: FONT_SIZE.caption, color: 'var(--text-2)', margin: '0 0 20px' }}>
           Cada {noun} es de {teamSize} jugador{teamSize !== 1 ? 'es' : ''}{hayTrio ? '; una puede ser de 3' : ''}.
         </div>
       )}
@@ -149,7 +150,7 @@ export function GroupsSection({
       {/* Crear grupo: mientras los grupos se puedan rearmar (antes del inicio). Con los grupos fijos nadie
        *  podría poblar uno nuevo: en su lugar, la nota de por qué (#810). */}
       {notaGruposFijos && tournamentStatus !== 'closed' && (
-        <p style={{ fontSize: '13px', color: 'var(--text-2)', margin: '0 0 20px' }}>{notaGruposFijos}</p>
+        <p style={{ fontSize: FONT_SIZE.caption, color: 'var(--text-2)', margin: '0 0 20px' }}>{notaGruposFijos}</p>
       )}
       {armado && <ArmadoRapido {...armado} />}
 
@@ -157,7 +158,7 @@ export function GroupsSection({
       {horaEditable && groups.length > 0 && (
         <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'flex-end', marginBottom: '20px', padding: '16px', background: 'var(--bg)', borderRadius: '10px', border: '1px solid var(--border)' }}>
           <div>
-            <label style={{ display: 'block', fontSize: '13px', color: 'var(--text-2)', marginBottom: '6px' }}>Hora inicio</label>
+            <label style={{ display: 'block', fontSize: FONT_SIZE.caption, color: 'var(--text-2)', marginBottom: '6px' }}>Hora inicio</label>
             <input
               type="time"
               value={teeStartTime}
@@ -167,7 +168,7 @@ export function GroupsSection({
             />
           </div>
           <div>
-            <label style={{ display: 'block', fontSize: '13px', color: 'var(--text-2)', marginBottom: '6px' }}>Intervalo (min)</label>
+            <label style={{ display: 'block', fontSize: FONT_SIZE.caption, color: 'var(--text-2)', marginBottom: '6px' }}>Intervalo (min)</label>
             <input
               type="number"
               value={teeInterval}
@@ -178,7 +179,7 @@ export function GroupsSection({
             />
           </div>
           <div>
-            <label htmlFor="grupos-por-salida" style={{ display: 'block', fontSize: '13px', color: 'var(--text-2)', marginBottom: '6px' }}>{rotuloPorSalida}</label>
+            <label htmlFor="grupos-por-salida" style={{ display: 'block', fontSize: FONT_SIZE.caption, color: 'var(--text-2)', marginBottom: '6px' }}>{rotuloPorSalida}</label>
             <input
               id="grupos-por-salida"
               type="number"
@@ -199,7 +200,7 @@ export function GroupsSection({
               border: '1px solid var(--border-md)',
               color: 'var(--brand-on-bg)',
               fontWeight: 600,
-              fontSize: '13px',
+              fontSize: FONT_SIZE.caption,
               padding: '10px 16px',
               minHeight: '44px',
               borderRadius: '8px',
@@ -213,7 +214,7 @@ export function GroupsSection({
               : generatingTees ? 'Generando...' : `Generar horarios (${groups.length} ${groups.length !== 1 ? nouns : noun})`}
           </button>
           {ponerHorarios && (
-            <p style={{ flexBasis: '100%', margin: 0, fontSize: '13px', lineHeight: 1.45, color: 'var(--text-2)' }}>
+            <p style={{ flexBasis: '100%', margin: 0, fontSize: FONT_SIZE.caption, lineHeight: 1.45, color: 'var(--text-2)' }}>
               {gruposPorSalida === 1
                 ? `Cada ${noun} sale a su hora y lo anota un jugador con cuenta de ese ${noun}.`
                 : `Cada salida lleva ${gruposPorSalida} ${nouns} a la misma hora y la anota un jugador de esa salida u otro usuario de Golfers+ que no juegue. Se respeta el anotador que ya elegiste.`}
@@ -234,7 +235,7 @@ export function GroupsSection({
       {/* Group cards */}
       {groups.length === 0 ? (
         !quedanPorArmar && (
-          <div style={{ textAlign: 'center', padding: '24px', color: 'var(--text-2)', fontSize: '13px' }}>
+          <div style={{ textAlign: 'center', padding: '24px', color: 'var(--text-2)', fontSize: FONT_SIZE.caption }}>
             {`Sin ${nouns} aún. Agrega uno abajo y llénalo con los inscritos.`}
           </div>
         )
@@ -243,7 +244,7 @@ export function GroupsSection({
         {/* Cambiar a alguien es tocar su nombre: la pista queda fija sobre la grilla (también con todos ya armados),
          *  en texto de lectura, no en gris de borde: se tiene que leer al sol. */}
         {cambio && groups.some((g) => g.players.length > 0) && (
-          <p style={{ display: 'flex', alignItems: 'center', gap: '8px', margin: '0 0 12px', fontSize: '14px', color: 'var(--text-2)' }}>
+          <p style={{ display: 'flex', alignItems: 'center', gap: '8px', margin: '0 0 12px', fontSize: FONT_SIZE.small, color: 'var(--text-2)' }}>
             <Repeat size={18} aria-hidden="true" style={{ flexShrink: 0, color: 'var(--text)' }} />
             Toca un nombre para cambiarlo por otro
           </p>
@@ -255,7 +256,7 @@ export function GroupsSection({
               style={{
                 gridColumn: '1 / -1', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px',
                 background: 'var(--error-bg)', border: '1px solid var(--error-border)', borderRadius: '10px', padding: '8px 12px',
-                fontSize: '13px', color: 'var(--error-fg)',
+                fontSize: FONT_SIZE.caption, color: 'var(--error-fg)',
               }}
             >
               No se pudo leer el hándicap de las parejas.
@@ -266,7 +267,7 @@ export function GroupsSection({
                 style={{
                   opacity: handicapDeParejas.reintentando ? 0.6 : 1,
                   minHeight: '44px', padding: '0 12px', borderRadius: '8px', border: '1px solid var(--error-border)',
-                  background: 'transparent', color: 'var(--error-fg)', fontSize: '13px', fontWeight: 600,
+                  background: 'transparent', color: 'var(--error-fg)', fontSize: FONT_SIZE.caption, fontWeight: 600,
                   cursor: handicapDeParejas.reintentando ? 'wait' : 'pointer',
                   whiteSpace: 'nowrap',
                 }}
@@ -331,7 +332,7 @@ export function GroupsSection({
           aria-busy={creatingGroup}
           style={{
             display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', width: '100%', marginTop: '12px',
-            background: 'transparent', color: 'var(--brand-on-bg)', fontWeight: 600, fontSize: '15px', minHeight: '48px',
+            background: 'transparent', color: 'var(--brand-on-bg)', fontWeight: 600, fontSize: FONT_SIZE.body, minHeight: '48px',
             borderRadius: '10px', border: '1.5px dashed var(--border-md)',
             cursor: creatingGroup ? 'wait' : 'pointer', opacity: creatingGroup ? 0.6 : 1,
           }}

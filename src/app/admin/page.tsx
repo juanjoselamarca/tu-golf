@@ -9,6 +9,7 @@ import { AdminBadge } from '@/components/admin/AdminBadge'
 import { adminColors, adminFonts } from '@/components/admin/admin-tokens'
 import { Users, Sparkles, Flag, Trophy, CheckCircle } from '@/components/icons'
 import { TaigerIcon } from '@/components/icons/TaigerIcon'
+import { FONT_SIZE } from '@/lib/font-size'
 
 // ── Types ──
 interface OverviewData {
@@ -137,7 +138,7 @@ export default function CommandCenterPage() {
     <div style={{ color: adminColors.ivory, fontFamily: "'DM Sans', sans-serif" }}>
       {/* Page header */}
       <h1 style={{
-        ...adminFonts.sectionTitle, fontSize: '1.5rem',
+        ...adminFonts.sectionTitle, fontSize: FONT_SIZE.h1,
         marginBottom: '24px', color: adminColors.gold,
         fontFamily: "'Playfair Display', serif",
       }}>
@@ -147,7 +148,7 @@ export default function CommandCenterPage() {
       {/* ── ROW 1: KPI Cards ── */}
       <div style={{ marginBottom: '24px' }}>
         <span style={{ ...adminFonts.label, display: 'block', marginBottom: '12px' }}>
-          INDICADORES CLAVE
+          Indicadores clave
         </span>
         <div style={{
           display: 'flex', gap: '12px', flexWrap: 'wrap',
@@ -205,7 +206,7 @@ export default function CommandCenterPage() {
       {/* ── ROW 2: Activity Chart ── */}
       <div style={{ marginBottom: '24px' }}>
         <span style={{ ...adminFonts.label, display: 'block', marginBottom: '12px' }}>
-          ACTIVIDAD
+          Actividad
         </span>
         <AdminChart
           data={chartData}
@@ -230,7 +231,7 @@ export default function CommandCenterPage() {
         {/* Left: LiveFeed */}
         <div>
           <span style={{ ...adminFonts.label, display: 'block', marginBottom: '12px' }}>
-            FEED EN VIVO
+            Feed en vivo
           </span>
           <LiveFeed />
         </div>
@@ -238,14 +239,14 @@ export default function CommandCenterPage() {
         {/* Right: Health + Alerts */}
         <div>
           <span style={{ ...adminFonts.label, display: 'block', marginBottom: '12px' }}>
-            ESTADO DE SERVICIOS
+            Estado de servicios
           </span>
           <HealthGrid services={healthServices} loading={healthLoading} />
 
           {/* Alerts panel */}
           <div style={{ marginTop: '16px' }}>
             <span style={{ ...adminFonts.label, display: 'block', marginBottom: '10px' }}>
-              ALERTAS
+              Alertas
             </span>
             <div style={{
               background: adminColors.card,
@@ -257,7 +258,7 @@ export default function CommandCenterPage() {
               {alerts.length === 0 ? (
                 <div style={{
                   display: 'flex', alignItems: 'center', gap: '8px',
-                  color: adminColors.grayDim, fontSize: '13px',
+                  color: adminColors.grayDim, fontSize: FONT_SIZE.caption,
                 }}>
                   <AdminBadge text="Sin alertas" variant="success" dot />
                 </div>

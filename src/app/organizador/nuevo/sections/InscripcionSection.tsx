@@ -9,6 +9,7 @@ import { copyToClipboard } from '@/lib/clipboard'
 import type { TournamentConfig, RegistrationConfig } from '@/lib/draft/types'
 import { cardStyle, titleStyle, fieldStyle, labelStyle, inputStyle } from '../styles'
 import { InlineFieldError, useFieldErrors } from '../components/InlineFieldError'
+import { FONT_SIZE } from '@/lib/font-size'
 
 export interface InscripcionSectionProps {
   config: TournamentConfig
@@ -74,7 +75,7 @@ export function InscripcionSection({ config, applyChange }: InscripcionSectionPr
               type="text"
               readOnly
               value={reg.code ?? '(se generará al crear el torneo)'}
-              style={{ ...inputStyle, flex: 1, fontFamily: 'monospace' }}
+              style={{ ...inputStyle, flex: 1, fontFamily: 'var(--font-dm-mono), monospace' }}
             />
             <button
               type="button"
@@ -143,7 +144,7 @@ const copyBtnStyle: React.CSSProperties = {
   border: '1px solid var(--brand-on-bg)',
   background: 'transparent',
   color: 'var(--brand-on-bg)',
-  fontSize: 14,
+  fontSize: FONT_SIZE.small,
   fontWeight: 500,
   cursor: 'pointer',
 }

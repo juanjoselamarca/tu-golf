@@ -2,8 +2,9 @@
 
 import type { CSSProperties } from 'react'
 import { PROFILE_SEARCH_MIN_CHARS } from '@/lib/profile-search'
+import { FONT_SIZE } from '@/lib/font-size'
 
-const texto: CSSProperties = { margin: '6px 0 0', fontSize: '14px', color: 'var(--text-2)', lineHeight: 1.45 }
+const texto: CSSProperties = { margin: '6px 0 0', fontSize: FONT_SIZE.small, color: 'var(--text-2)', lineHeight: 1.45 }
 
 interface Props {
   search: string

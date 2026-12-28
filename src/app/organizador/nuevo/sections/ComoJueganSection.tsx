@@ -41,6 +41,7 @@ import { segmentadoStyle, segmentoStyle, tituloDeGrupoStyle } from '../pasos/est
 import { PreguntaConEjemplo } from '../pasos/VariantesDelFormato'
 import { FORMATO_POR_DEFECTO } from '@/lib/draft/initial-config'
 import { PildoraSugerido } from '@/components/PildoraSugerido'
+import { FONT_SIZE } from '@/lib/font-size'
 
 export interface ComoJueganSectionProps {
   config: TournamentConfig
@@ -269,7 +270,7 @@ function hcpPctTrasCambio(
 const chipConPildoraStyle: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 6 }
 
 const hintStyle: React.CSSProperties = {
-  fontSize: 12,
+  fontSize: FONT_SIZE.caption,
   color: 'var(--text-secondary)',
 }
 
@@ -296,7 +297,7 @@ const tarjetaDelFormatoStyle: React.CSSProperties = {
   background: 'var(--input-bg, var(--bg-surface))',
 }
 
-const tarjetaNombreStyle: React.CSSProperties = { fontSize: 16, fontWeight: 600, color: 'var(--text)', outline: 'none' }
+const tarjetaNombreStyle: React.CSSProperties = { fontSize: FONT_SIZE.body, fontWeight: 600, color: 'var(--text)', outline: 'none' }
 
 const cambiarStyle: React.CSSProperties = {
   appearance: 'none',
@@ -307,7 +308,7 @@ const cambiarStyle: React.CSSProperties = {
   background: 'transparent',
   color: 'var(--brand-on-bg)',
   fontFamily: 'inherit',
-  fontSize: 14,
+  fontSize: FONT_SIZE.small,
   fontWeight: 600,
   cursor: 'pointer',
 }
@@ -342,11 +343,11 @@ const puntoStyle: React.CSSProperties = { width: 9, height: 9, borderRadius: '50
 
 const formatoTextoStyle: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }
 
-const formatoNombreStyle: React.CSSProperties = { fontSize: 18, fontWeight: 500, color: 'var(--text)' }
+const formatoNombreStyle: React.CSSProperties = { fontSize: FONT_SIZE.h2, fontWeight: 500, color: 'var(--text)' }
 
-const formatoDescripcionStyle: React.CSSProperties = { fontSize: 15, color: 'var(--text-2)' }
+const formatoDescripcionStyle: React.CSSProperties = { fontSize: FONT_SIZE.body, color: 'var(--text-2)' }
 
-const avisoDelNueveStyle: React.CSSProperties = { margin: 0, fontSize: 15, lineHeight: 1.4, color: 'var(--text)' }
+const avisoDelNueveStyle: React.CSSProperties = { margin: 0, fontSize: FONT_SIZE.body, lineHeight: 1.4, color: 'var(--text)' }
 
 const groupStyle: React.CSSProperties = {
   display: 'flex',
@@ -355,7 +356,7 @@ const groupStyle: React.CSSProperties = {
 }
 
 const labelStyle: React.CSSProperties = {
-  fontSize: 13,
+  fontSize: FONT_SIZE.caption,
   fontWeight: 500,
   color: 'var(--text-secondary)',
 }
@@ -377,7 +378,7 @@ function chipStyle(active: boolean, disabled: boolean): React.CSSProperties {
     background: active ? 'var(--gold-soft)' : 'var(--input-bg)',
     color: 'var(--text-primary)',
     fontFamily: '"DM Sans", sans-serif',
-    fontSize: 14,
+    fontSize: FONT_SIZE.small,
     fontWeight: active ? 600 : 500,
     cursor: disabled ? 'not-allowed' : 'pointer',
     opacity: disabled ? 0.45 : 1,

@@ -3,6 +3,7 @@
 import { TITULO_UNIR_EN_EVENTO } from '@/golf/torneo/entrada-del-evento'
 import type { useTorneoDosFormatos } from '../hooks/useTorneoDosFormatos'
 import { TorneoDosFormatosCard } from './TorneoDosFormatosCard'
+import { FONT_SIZE } from '@/lib/font-size'
 
 /**
  * «Unir a un evento», plegado: volver a unir dos torneos separados. Solo sin evento, sin unión pendiente, leído y con
@@ -19,7 +20,7 @@ export function UnirEnEvento({ dos, tournamentName, unionPendiente, sinEmpezar }
     <details className="mt-6" data-testid="unir-en-evento">
       <summary
         className="plegable-summary"
-        style={{ minHeight: 48, display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', color: 'var(--text-2)', fontSize: 15, fontWeight: 600 }}
+        style={{ minHeight: 48, display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', color: 'var(--text-2)', fontSize: FONT_SIZE.body, fontWeight: 600 }}
       >
         {TITULO_UNIR_EN_EVENTO}
         <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg>

@@ -148,7 +148,7 @@ export function AddRoundForm({ form }: Props) {
                         width: '100%', ...scoreCellStyle(val, null),
                         border: '1px solid rgba(122,143,168,0.15)',
                         borderRadius: '6px', padding: '7px 2px',
-                        fontSize: '16px', fontWeight: 600, textAlign: 'center',
+                        fontSize: FONT_SIZE.body, fontWeight: 600, textAlign: 'center',
                         outline: 'none', appearance: 'textfield' as const,
                         boxSizing: 'border-box' as const, minHeight: '44px',
                       }}
@@ -184,7 +184,7 @@ export function AddRoundForm({ form }: Props) {
             width: '100%', height: '54px',
             background: saving || !canSave ? 'rgba(196,153,42,0.4)' : 'var(--brand)',
             color: 'var(--brand-dark)',
-            fontWeight: 700, fontSize: '16px',
+            fontWeight: 700, fontSize: FONT_SIZE.body,
             borderRadius: '10px', border: 'none',
             cursor: saving || !canSave ? 'not-allowed' : 'pointer',
           }}

@@ -4,6 +4,7 @@ import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react'
 import { ArrowLeft } from '@/components/icons'
 import { Portal, Z_OVERLAY } from '@/components/ui/Portal'
 import { useDialogFocus } from '@/hooks/useDialogFocus'
+import { FONT_SIZE } from '@/lib/font-size'
 
 interface Props {
   abierto: boolean
@@ -19,11 +20,11 @@ interface Props {
 
 export const NOTA_DE_LA_PROPUESTA: CSSProperties = {
   margin: 0, padding: '12px 14px', borderRadius: 12, background: 'var(--bg-surface)', border: '1px solid var(--border-md)',
-  fontSize: 14, lineHeight: 1.45, color: 'var(--text-2)',
+  fontSize: FONT_SIZE.small, lineHeight: 1.45, color: 'var(--text-2)',
 }
 
 const BOTON: CSSProperties = {
-  height: 48, borderRadius: 12, font: 'inherit', fontSize: 16, fontWeight: 600, cursor: 'pointer',
+  height: 48, borderRadius: 12, font: 'inherit', fontSize: FONT_SIZE.body, fontWeight: 600, cursor: 'pointer',
 }
 
 const BOTON_ICONO: CSSProperties = {
@@ -92,7 +93,7 @@ export function PantallaDePropuesta({ abierto, onCerrar, titulo, testId, childre
           <button type="button" onClick={onCerrar} aria-label="Volver al panel" style={BOTON_ICONO}>
             <ArrowLeft aria-hidden="true" style={{ width: 24, height: 24 }} strokeWidth={2} />
           </button>
-          <h1 id={idTitulo} style={{ margin: 0, textAlign: 'center', fontSize: 16, fontWeight: 600 }}>{titulo}</h1>
+          <h1 id={idTitulo} style={{ margin: 0, textAlign: 'center', fontSize: FONT_SIZE.body, fontWeight: 600 }}>{titulo}</h1>
           <span />
         </header>
 

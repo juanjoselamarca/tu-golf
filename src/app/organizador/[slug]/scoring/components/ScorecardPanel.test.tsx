@@ -1,6 +1,6 @@
 // Hunter 04-nov-2026: con 38 gross y 8 golpes recibidos en 9 hoyos (par 36) el
 // panel decía "NET +30": formateaba los golpes netos como si fueran vs par.
-// GROSS y NET son golpes; vs PAR es el único que lleva signo.
+// Gross y Neto son golpes; vs par es el único que lleva signo.
 
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
@@ -38,29 +38,29 @@ const tournament = { format: 'stroke_play', modo_juego: 'neto' } as unknown as S
 function totales(e: UseScoreEntryReturn): Record<string, string> {
   render(<ScorecardPanel tournament={tournament} courseHoles={[]} holeCount={18} entry={e} />)
   const out: Record<string, string> = {}
-  for (const etiqueta of ['GROSS', 'NET', 'vs PAR']) {
+  for (const etiqueta of ['Gross', 'Neto', 'vs par']) {
     out[etiqueta] = screen.getByText(etiqueta).nextElementSibling?.textContent ?? ''
   }
   return out
 }
 
 describe('ScorecardPanel — totales del jugador', () => {
-  it('NET son golpes netos sin signo, igual que GROSS; vs PAR lleva el signo', () => {
+  it('Neto son golpes netos sin signo, igual que Gross; vs par lleva el signo', () => {
     const t = totales(entry({ grossTotal: 38, netTotal: 30, parJugado: 36 }))
-    expect(t.GROSS).toBe('38')
-    expect(t.NET).toBe('30')
-    expect(t['vs PAR']).toBe('+2')
+    expect(t.Gross).toBe('38')
+    expect(t.Neto).toBe('30')
+    expect(t['vs par']).toBe('+2')
   })
 
   it('sin scores muestra "—" en los tres', () => {
     const t = totales(entry({ grossTotal: 0, netTotal: 0, parJugado: 0 }))
-    expect(t).toEqual({ GROSS: '—', NET: '—', 'vs PAR': '—' })
+    expect(t).toEqual({ Gross: '—', Neto: '—', 'vs par': '—' })
   })
 
   it('un neto bajo par sigue siendo golpes (no "-3")', () => {
     const t = totales(entry({ grossTotal: 41, netTotal: 33, parJugado: 36 }))
-    expect(t.NET).toBe('33')
-    expect(t['vs PAR']).toBe('+5')
+    expect(t.Neto).toBe('33')
+    expect(t['vs par']).toBe('+5')
   })
 })
 

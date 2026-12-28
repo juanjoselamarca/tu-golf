@@ -12,6 +12,7 @@
 
 import { PestanasSubrayadas, type PestanaSubrayada } from '@/components/ui/PestanasSubrayadas'
 import { PASOS, pasoPorClave, type ClaveDePaso } from './pasos'
+import { FONT_SIZE } from '@/lib/font-size'
 
 export function BarraDePasos({ actual, onIr, etiqueta = 'Pasos para crear el torneo', modo = 'pasos', pasosConError = [] }: {
   actual: ClaveDePaso
@@ -58,7 +59,7 @@ const COLOR = { actual: 'var(--brand-gold)', hecho: 'var(--text)', viene: 'var(-
 
 const contenedorStyle: React.CSSProperties = { display: 'flex', flexDirection: 'column' }
 
-const tituloStyle: React.CSSProperties = { margin: 0, fontSize: 15, color: 'var(--text-2)' }
+const tituloStyle: React.CSSProperties = { margin: 0, fontSize: FONT_SIZE.body, color: 'var(--text-2)' }
 
 const negritaStyle: React.CSSProperties = { fontWeight: 700, color: 'var(--text)' }
 

@@ -36,10 +36,10 @@ export function CapitanesDeLaCopaVista({ capitanes }: { capitanes: CapitanesDeLa
   const inactivo = !disponible || guardando
   return (
     <section aria-labelledby="capitanes-copa-titulo" style={TARJETA}>
-      <h2 id="capitanes-copa-titulo" style={{ fontFamily: '"Playfair Display", serif', fontSize: '18px', color: 'var(--text)', margin: 0 }}>
+      <h2 id="capitanes-copa-titulo" style={{ fontSize: FONT_SIZE.h2, fontWeight: 600, color: 'var(--text)', margin: 0 }}>
         {COPY_CAPITANES.titulo}
       </h2>
-      <p style={{ fontSize: '13px', color: 'var(--text-2)', margin: '4px 0 0' }}>
+      <p style={{ fontSize: FONT_SIZE.caption, color: 'var(--text-2)', margin: '4px 0 0' }}>
         {disponible || equipos.length === 0 ? COPY_CAPITANES.ayuda : COPY_CAPITANES.noDisponible}
       </p>
       {equipos.length > 0 && (
@@ -49,7 +49,7 @@ export function CapitanesDeLaCopaVista({ capitanes }: { capitanes: CapitanesDeLa
             const id = `capitan-${e.id}`
             return (
               <li key={e.id} style={{ display: 'flex', flexDirection: 'column', alignItems: 'stretch', minWidth: 0, gap: '8px', padding: '10px 12px', background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: '12px' }}>
-                <label htmlFor={id} style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0, fontSize: '15px', fontWeight: 600, color: EQUIPO_DE_COPA[lado].texto }}>
+                <label htmlFor={id} style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0, fontSize: FONT_SIZE.body, fontWeight: 600, color: EQUIPO_DE_COPA[lado].texto }}>
                   {e.capitanId && <MarcaDeCapitan lado={lado} />}
                   <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{e.nombre}</span>
                 </label>
@@ -72,12 +72,12 @@ export function CapitanesDeLaCopaVista({ capitanes }: { capitanes: CapitanesDeLa
           })}
         </ul>
       )}
-      {error && <p role="alert" style={{ fontSize: '13px', color: 'var(--error-fg)', margin: '8px 0 0' }}>{error}</p>}
+      {error && <p role="alert" style={{ fontSize: FONT_SIZE.caption, color: 'var(--error-fg)', margin: '8px 0 0' }}>{error}</p>}
       {error && equipos.length === 0 && (
         <button
           type="button"
           onClick={capitanes.reintentar}
-          style={{ marginTop: '8px', minHeight: '44px', padding: '0 18px', borderRadius: '999px', fontSize: '14px', fontWeight: 600, cursor: 'pointer', border: '1px solid var(--brand-on-bg)', background: 'transparent', color: 'var(--brand-on-bg)' }}
+          style={{ marginTop: '8px', minHeight: '44px', padding: '0 18px', borderRadius: '999px', fontSize: FONT_SIZE.small, fontWeight: 600, cursor: 'pointer', border: '1px solid var(--brand-on-bg)', background: 'transparent', color: 'var(--brand-on-bg)' }}
         >
           {COPY_CAPITANES.reintentar}
         </button>

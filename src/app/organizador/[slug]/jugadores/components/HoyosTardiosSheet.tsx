@@ -9,6 +9,7 @@
 import { useState } from 'react'
 import { HojaDelScorer, estiloBotonDeHoja } from '@/components/ronda/HojaDelScorer'
 import { textoDeGolpes, type EnvioTardio, type GolpesDeFila, type ResultadoDeResolver } from '@/lib/data/tournaments/golpes-tardios'
+import { FONT_SIZE } from '@/lib/font-size'
 
 interface Props {
   /** El envío vigente: tras resolver con hoyos omitidos, el padre pasa el releído (misma `clave`, solo esos hoyos). */
@@ -36,7 +37,7 @@ function Golpes({ filas, fuerte }: { filas: GolpesDeFila[]; fuerte: boolean }) {
   )
 }
 
-const celda = { padding: '14px 8px', textAlign: 'center' as const, fontSize: '16px', lineHeight: 1.35 }
+const celda = { padding: '14px 8px', textAlign: 'center' as const, fontSize: FONT_SIZE.body, lineHeight: 1.35 }
 
 export function HoyosTardiosSheet({ envio, resolviendo, onResolver, onCerrar }: Props) {
   const [error, setError] = useState<string | null>(null)
@@ -66,8 +67,8 @@ export function HoyosTardiosSheet({ envio, resolviendo, onResolver, onCerrar }: 
           <thead>
             <tr style={{ borderBottom: '1px solid var(--border)' }}>
               <th scope="col"><span className="sr-only">Hoyo</span></th>
-              <th scope="col" style={{ ...celda, fontSize: '14px', fontWeight: 600, color: 'var(--text-2)' }}>Ahora</th>
-              <th scope="col" style={{ ...celda, fontSize: '14px', fontWeight: 600, color: 'var(--text-2)' }}>Llegó</th>
+              <th scope="col" style={{ ...celda, fontSize: FONT_SIZE.small, fontWeight: 600, color: 'var(--text-2)' }}>Ahora</th>
+              <th scope="col" style={{ ...celda, fontSize: FONT_SIZE.small, fontWeight: 600, color: 'var(--text-2)' }}>Llegó</th>
             </tr>
           </thead>
           <tbody>
@@ -85,17 +86,17 @@ export function HoyosTardiosSheet({ envio, resolviendo, onResolver, onCerrar }: 
       </div>
 
       {!envio.tarjetaEnCurso && (
-        <p style={{ margin: '4px 0 0', fontSize: '15px', lineHeight: 1.45, color: 'var(--text-2)' }}>
+        <p style={{ margin: '4px 0 0', fontSize: FONT_SIZE.body, lineHeight: 1.45, color: 'var(--text-2)' }}>
           Esta tarjeta ya se cerró: solo puedes descartar lo que llegó.
         </p>
       )}
       {aviso && (
-        <p role="status" style={{ margin: '4px 0 0', fontSize: '15px', lineHeight: 1.45, color: 'var(--text)', fontWeight: 600 }}>
+        <p role="status" style={{ margin: '4px 0 0', fontSize: FONT_SIZE.body, lineHeight: 1.45, color: 'var(--text)', fontWeight: 600 }}>
           {aviso}
         </p>
       )}
       {error && (
-        <p role="alert" style={{ margin: '4px 0 0', fontSize: '15px', lineHeight: 1.45, color: 'var(--text)', fontWeight: 600 }}>
+        <p role="alert" style={{ margin: '4px 0 0', fontSize: FONT_SIZE.body, lineHeight: 1.45, color: 'var(--text)', fontWeight: 600 }}>
           {error}
         </p>
       )}

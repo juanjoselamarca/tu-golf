@@ -15,8 +15,9 @@ import { BuscadorDeAnotador } from '../../jugadores/components/BuscadorDeAnotado
 import {
   advertenciaDelCambio, opcionesDeAnotador, textoListoAhoraAnota, textoMandarLinkA, whatsappDelAnotadorVigente, type UseCambiarAnotadorReturn,
 } from '../hooks/useCambiarAnotador'
+import { FONT_SIZE } from '@/lib/font-size'
 
-const textoChico = { margin: 0, fontSize: '14px', lineHeight: 1.45, color: 'var(--text-2)' } as const
+const textoChico = { margin: 0, fontSize: FONT_SIZE.small, lineHeight: 1.45, color: 'var(--text-2)' } as const
 // Botón grande cuyo texto lleva un nombre: con un nombre largo crece en vez de desbordarse (el `h-14` del tamaño lg es
 // fijo). Nunca baja de 56 px (≥44 px táctil).
 const botonQueCrece = { height: 'auto', minHeight: '56px', paddingTop: '8px', paddingBottom: '8px', textAlign: 'center', overflowWrap: 'anywhere' } as const
@@ -38,7 +39,7 @@ function PuntoDeOpcion({ marcada }: { marcada: boolean }) {
 
 const botonTexto = {
   minHeight: '44px', minWidth: '44px', padding: '0 12px', borderRadius: '12px', border: '1px solid var(--border-md)',
-  background: 'transparent', color: 'var(--text)', fontFamily: 'inherit', fontSize: '15px', fontWeight: 600, cursor: 'pointer',
+  background: 'transparent', color: 'var(--text)', fontFamily: 'inherit', fontSize: FONT_SIZE.body, fontWeight: 600, cursor: 'pointer',
 } as const
 
 /** Tras pasar a «Listo», los toques de este plazo no cierran la hoja (el segundo toque del doble toque con guante). */
@@ -80,7 +81,7 @@ export function CambiarAnotadorSheet({ cambio, userId }: { cambio: UseCambiarAno
     return (
       <BottomSheet abierto onCerrar={cerrarHecho} etiqueta={etiqueta}>
         <div role="status">
-          <h2 ref={tituloHecho} tabIndex={-1} style={{ margin: '0 0 6px', fontSize: '18px', fontWeight: 600, color: 'var(--text)', overflowWrap: 'anywhere', outline: 'none' }}>
+          <h2 ref={tituloHecho} tabIndex={-1} style={{ margin: '0 0 6px', fontSize: FONT_SIZE.h2, fontWeight: 600, color: 'var(--text)', overflowWrap: 'anywhere', outline: 'none' }}>
             {textoListoAhoraAnota(envio.nombre)}
           </h2>
         </div>
@@ -100,7 +101,7 @@ export function CambiarAnotadorSheet({ cambio, userId }: { cambio: UseCambiarAno
   return (
     <BottomSheet abierto onCerrar={cambio.cerrar} etiqueta={etiqueta}>
       <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '4px' }}>
-        <h2 style={{ margin: 0, flex: 1, minWidth: 0, fontSize: '18px', fontWeight: 600, color: 'var(--text)', overflowWrap: 'anywhere' }}>¿Quién anota {tarjeta.nombre}?</h2>
+        <h2 style={{ margin: 0, flex: 1, minWidth: 0, fontSize: FONT_SIZE.h2, fontWeight: 600, color: 'var(--text)', overflowWrap: 'anywhere' }}>¿Quién anota {tarjeta.nombre}?</h2>
         <button type="button" onClick={cambio.cerrar} style={botonTexto}>Cerrar</button>
       </div>
       <p style={{ ...textoChico, marginBottom: '14px' }}>{textoDeQuienAnota(tarjeta, userId) ?? 'Sin anotador fijo'}</p>
@@ -119,7 +120,7 @@ export function CambiarAnotadorSheet({ cambio, userId }: { cambio: UseCambiarAno
       )}
 
       {envio.estado === 'aviso' && (
-        <p role="alert" style={{ margin: '0 0 14px', fontSize: '15px', fontWeight: 600, lineHeight: 1.4, color: 'var(--status-closed-fg)' }}>
+        <p role="alert" style={{ margin: '0 0 14px', fontSize: FONT_SIZE.body, fontWeight: 600, lineHeight: 1.4, color: 'var(--status-closed-fg)' }}>
           {envio.mensaje}
         </p>
       )}
@@ -153,12 +154,12 @@ export function CambiarAnotadorSheet({ cambio, userId }: { cambio: UseCambiarAno
                   }}
                 >
                   <span style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>
-                    <span style={{ display: 'block', fontSize: '16px', fontWeight: 600 }}>{o.esYo ? 'Tomar la tarjeta' : o.nombre}</span>
-                    {o.esYo && <span style={{ display: 'block', fontSize: '14px', color: 'var(--text-2)' }}>Anotas y corriges tú.</span>}
-                    {o.grupo && <span style={{ display: 'block', fontSize: '14px', color: 'var(--text-2)' }}>Juega en {o.grupo}</span>}
+                    <span style={{ display: 'block', fontSize: FONT_SIZE.body, fontWeight: 600 }}>{o.esYo ? 'Tomar la tarjeta' : o.nombre}</span>
+                    {o.esYo && <span style={{ display: 'block', fontSize: FONT_SIZE.small, color: 'var(--text-2)' }}>Anotas y corriges tú.</span>}
+                    {o.grupo && <span style={{ display: 'block', fontSize: FONT_SIZE.small, color: 'var(--text-2)' }}>Juega en {o.grupo}</span>}
                   </span>
                   {o.anotaAhora
-                    ? <span style={{ fontSize: '14px', color: 'var(--text-2)', flexShrink: 0 }}>Anota ahora</span>
+                    ? <span style={{ fontSize: FONT_SIZE.small, color: 'var(--text-2)', flexShrink: 0 }}>Anota ahora</span>
                     : <PuntoDeOpcion marcada={marcada} />}
                 </button>
               )

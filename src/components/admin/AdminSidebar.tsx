@@ -2,6 +2,8 @@
 import { usePathname } from 'next/navigation'
 import Link from 'next/link'
 import { adminColors } from './admin-tokens'
+import { FONT_SIZE } from '@/lib/font-size'
+import { Wordmark } from '@/components/Wordmark'
 
 const NAV_ITEMS = [
   { href: '/admin',           icon: '\u26A1', label: 'Command Center' },
@@ -40,22 +42,19 @@ export function AdminSidebar({ collapsed, onToggle }: {
       }}>
         <button onClick={onToggle} style={{
           background: 'none', border: 'none', color: adminColors.gray,
-          cursor: 'pointer', fontSize: '18px', padding: '4px',
+          cursor: 'pointer', fontSize: FONT_SIZE.h2, padding: '4px',
           display: 'flex', alignItems: 'center',
         }}>
           {collapsed ? '\u2630' : '\u2715'}
         </button>
         {!collapsed && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <span style={{
-              fontFamily: "'Playfair Display', serif", fontSize: '15px',
-              color: adminColors.ivory, fontWeight: 700,
-            }}>Golfers+</span>
+          <div data-theme="dark" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <Wordmark size={FONT_SIZE.h2} />
             <span style={{
               background: adminColors.gold, color: adminColors.bgDeep,
-              fontSize: '8px', fontWeight: 800, padding: '2px 6px',
-              borderRadius: '4px', letterSpacing: '0.1em',
-            }}>ADMIN</span>
+              fontSize: FONT_SIZE.caption, fontWeight: 800, padding: '2px 6px',
+              borderRadius: '4px',
+            }}>Admin</span>
           </div>
         )}
       </div>
@@ -71,12 +70,12 @@ export function AdminSidebar({ collapsed, onToggle }: {
               borderRadius: '8px', textDecoration: 'none',
               background: active ? adminColors.goldDim : 'transparent',
               color: active ? adminColors.gold : adminColors.gray,
-              fontSize: '14px', fontWeight: active ? 600 : 400,
+              fontSize: FONT_SIZE.small, fontWeight: active ? 600 : 400,
               transition: 'background 0.15s, color 0.15s',
               justifyContent: collapsed ? 'center' : 'flex-start',
               whiteSpace: 'nowrap', overflow: 'hidden',
             }}>
-              <span style={{ fontSize: '18px', flexShrink: 0 }}>{item.icon}</span>
+              <span style={{ fontSize: FONT_SIZE.h2, flexShrink: 0 }}>{item.icon}</span>
               {!collapsed && <span>{item.label}</span>}
             </Link>
           )
@@ -90,7 +89,7 @@ export function AdminSidebar({ collapsed, onToggle }: {
       }}>
         <Link href="/dashboard" style={{
           display: 'flex', alignItems: 'center', gap: '8px',
-          color: adminColors.grayDim, fontSize: '13px', textDecoration: 'none',
+          color: adminColors.grayDim, fontSize: FONT_SIZE.caption, textDecoration: 'none',
           justifyContent: collapsed ? 'center' : 'flex-start',
         }}>
           <span>{'\u2190'}</span>

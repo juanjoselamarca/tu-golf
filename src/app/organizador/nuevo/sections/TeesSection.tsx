@@ -6,6 +6,7 @@
 // Sincroniza el modo en TODAS las rondas a la vez.
 
 import type { TournamentConfig, RoundConfig } from '@/lib/draft/types'
+import { FONT_SIZE } from '@/lib/font-size'
 
 export interface TeesSectionProps {
   config: TournamentConfig
@@ -108,14 +109,14 @@ const cardStyle: React.CSSProperties = {
 
 const titleStyle: React.CSSProperties = {
   margin: 0,
-  fontSize: 18,
+  fontSize: FONT_SIZE.h2,
   fontWeight: 600,
   color: 'var(--text-primary)',
 }
 
 const helperStyle: React.CSSProperties = {
   margin: 0,
-  fontSize: 13,
+  fontSize: FONT_SIZE.caption,
   color: 'var(--text-secondary)',
 }
 
@@ -125,7 +126,7 @@ const warnStyle: React.CSSProperties = {
   borderRadius: 8,
   background: 'var(--gold-soft)',
   border: '1px solid var(--brand-on-bg)',
-  fontSize: 13,
+  fontSize: FONT_SIZE.caption,
   color: 'var(--text-primary)',
 }
 
@@ -157,12 +158,12 @@ const radioTextStyle: React.CSSProperties = {
 }
 
 const radioTitleStyle: React.CSSProperties = {
-  fontSize: 14,
+  fontSize: FONT_SIZE.small,
   fontWeight: 600,
   color: 'var(--text-primary)',
 }
 
 const radioDescStyle: React.CSSProperties = {
-  fontSize: 13,
+  fontSize: FONT_SIZE.caption,
   color: 'var(--text-secondary)',
 }

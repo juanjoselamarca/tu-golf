@@ -22,6 +22,7 @@ import { MODO_DE_MATCH_PLAY_POR_DEFECTO } from '@/lib/draft/modos-de-match-play'
 import { campoGrandeStyle } from '../pasos/estilos'
 import { ListaDeVariantes, PreguntaConEjemplo } from '../pasos/VariantesDelFormato'
 import { MODO_DE_LA_VARIANTE, VARIANTES_MATCH_PLAY, varianteMatchPlay, type VarianteMatchPlay } from '../pasos/variantes'
+import { FONT_SIZE } from '@/lib/font-size'
 
 export interface MatchPlaySectionProps {
   config: TournamentConfig
@@ -113,7 +114,7 @@ export function MatchPlaySection({ config, applyChange, variante, onVerEjemplo }
                       aria-label={`Equipo ${idx + 1}`}
                       placeholder={`Equipo ${idx + 1}`}
                       autoComplete="off"
-                      style={{ ...campoGrandeStyle, paddingLeft: 40, fontSize: 17, ...error.borderStyle }}
+                      style={{ ...campoGrandeStyle, paddingLeft: 40, fontSize: FONT_SIZE.h2, ...error.borderStyle }}
                       {...error.inputProps}
                       value={cat.name}
                       onChange={(e) => nombrar(idx, e.target.value)}
@@ -124,7 +125,7 @@ export function MatchPlaySection({ config, applyChange, variante, onVerEjemplo }
               )
             })}
             {!nombresDeEquiposValidos(cats) && (
-              <p role="alert" style={{ gridColumn: '1 / -1', margin: 0, fontSize: 13, color: 'var(--error-fg)' }}>
+              <p role="alert" style={{ gridColumn: '1 / -1', margin: 0, fontSize: FONT_SIZE.caption, color: 'var(--error-fg)' }}>
                 {COPY_NOMBRES_DE_EQUIPO}
               </p>
             )}
@@ -176,7 +177,7 @@ const toggleLabelStyle: React.CSSProperties = {
   display: 'flex',
   alignItems: 'center',
   gap: 8,
-  fontSize: 14,
+  fontSize: FONT_SIZE.small,
   color: 'var(--text-primary)',
   cursor: 'pointer',
 }

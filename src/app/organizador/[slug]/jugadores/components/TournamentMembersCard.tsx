@@ -14,6 +14,7 @@ import { inputStyle } from '../styles'
 import { useProfileSearch, type Profile } from '../hooks/useProfileSearch'
 import { EstadoBusquedaPerfil } from './EstadoBusquedaPerfil'
 import { ADMIN_CAP_MESSAGE, type useTournamentMembers } from '../hooks/useTournamentMembers'
+import { FONT_SIZE } from '@/lib/font-size'
 
 interface Props {
   members: ReturnType<typeof useTournamentMembers>
@@ -25,11 +26,11 @@ const card: CSSProperties = {
   borderRadius: '16px',
   padding: '16px',
 }
-const title: CSSProperties = { margin: 0, fontSize: '18px', fontWeight: 600, color: 'var(--text)' }
-const text: CSSProperties = { margin: '4px 0 0', fontSize: '14px', color: 'var(--text-2)', lineHeight: 1.45 }
-const label: CSSProperties = { display: 'block', fontSize: '13px', fontWeight: 500, color: 'var(--text-2)', margin: '16px 0 4px' }
-const row: CSSProperties = { display: 'flex', alignItems: 'center', gap: '12px', minHeight: '48px', fontSize: '16px', color: 'var(--text)' }
-const tag: CSSProperties = { fontSize: '13px', color: 'var(--text-2)', flexShrink: 0 }
+const title: CSSProperties = { margin: 0, fontSize: FONT_SIZE.h2, fontWeight: 600, color: 'var(--text)' }
+const text: CSSProperties = { margin: '4px 0 0', fontSize: FONT_SIZE.small, color: 'var(--text-2)', lineHeight: 1.45 }
+const label: CSSProperties = { display: 'block', fontSize: FONT_SIZE.caption, fontWeight: 500, color: 'var(--text-2)', margin: '16px 0 4px' }
+const row: CSSProperties = { display: 'flex', alignItems: 'center', gap: '12px', minHeight: '48px', fontSize: FONT_SIZE.body, color: 'var(--text)' }
+const tag: CSSProperties = { fontSize: FONT_SIZE.caption, color: 'var(--text-2)', flexShrink: 0 }
 const name: CSSProperties = { flex: 1, minWidth: 0, overflowWrap: 'anywhere' }
 const list: CSSProperties = { listStyle: 'none', margin: '8px 0 0', padding: 0 }
 
@@ -141,7 +142,7 @@ export function TournamentMembersCard({ members: m }: Props) {
                   <li key={profile.id} style={{ ...row, borderTop: '1px solid var(--border)' }}>
                     <span style={name}>
                       {profile.name}
-                      {profile.email && <span style={{ display: 'block', fontSize: '13px', color: 'var(--text-2)' }}>{profile.email}</span>}
+                      {profile.email && <span style={{ display: 'block', fontSize: FONT_SIZE.caption, color: 'var(--text-2)' }}>{profile.email}</span>}
                     </span>
                     {status ? (
                       <span style={tag}>{status}</span>

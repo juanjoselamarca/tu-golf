@@ -35,12 +35,12 @@ function ResumenDelTorneo({ t, nombre, inscribeElComite = false }: { t: TorneoDe
           {nombre}
         </span>
         {/* El estado como texto: el color vive en el punto. */}
-        <span className="inline-flex shrink-0 items-center gap-1.5 text-[13px]" style={{ color: 'var(--text-2)' }}>
+        <span className="inline-flex shrink-0 items-center gap-1.5 text-caption" style={{ color: 'var(--text-2)' }}>
           <span aria-hidden="true" className="inline-block h-[7px] w-[7px] rounded-full" style={{ background: fg }} />
           {label}
         </span>
       </div>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px]" style={{ color: 'var(--text-2)' }}>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-caption" style={{ color: 'var(--text-2)' }}>
         <span className="inline-flex items-center gap-1">
           <Calendar size={13} />
           {fechaConAnio(t.date_start)}
@@ -97,7 +97,7 @@ export function EventoCard({ evento, torneos }: { evento: EventoDeLaLista; torne
     >
       <div className="flex items-start gap-2 pt-4 pb-1">
         <div className="min-w-0 flex-1">
-          <p className="text-[13px] font-semibold" style={{ color: 'var(--text-2)' }}>
+          <p className="text-caption font-semibold" style={{ color: 'var(--text-2)' }}>
             Evento · {torneos.length === 1 ? '1 torneo' : `${torneos.length} torneos`}
           </p>
           <h2 className="mt-0.5 text-lg font-semibold leading-snug" style={{ color: 'var(--text)', overflowWrap: 'anywhere' }}>
@@ -129,7 +129,7 @@ export function DraftCard({ id, name, updatedAt }: { id: string; name: string | 
       <span className="min-w-0 flex-1 truncate text-base font-medium" style={{ color: 'var(--text)' }}>
         {name || 'Borrador sin nombre'}
       </span>
-      <span className="num shrink-0 text-[13px]" style={{ color: 'var(--text-2)' }}>
+      <span className="num shrink-0 text-caption" style={{ color: 'var(--text-2)' }}>
         {fechaConAnio(updatedAt)}
       </span>
     </Link>

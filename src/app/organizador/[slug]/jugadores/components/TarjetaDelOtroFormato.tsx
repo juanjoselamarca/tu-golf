@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { ChevronRight, Flag } from '@/components/icons'
 import { etiquetaDeLosHoyos } from '@/golf/torneo/dos-formatos'
 import type { VinculoDelPanel } from '@/lib/data/torneos-dos-formatos'
+import { FONT_SIZE } from '@/lib/font-size'
 
 /**
  * «Después del Ryder» / «Antes del Padre-Hijo»: el otro torneo del evento, según el orden de la portada. Con este ya
@@ -33,8 +34,8 @@ export function TarjetaDelOtroFormato({ vinculo, torneoId, cerrado = false }: { 
         <Flag size={18} color="var(--brand-on-bg)" />
       </span>
       <span style={{ flex: 1, minWidth: 0 }}>
-        <span style={{ display: 'block', fontWeight: 700, fontSize: 16, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{titulo}</span>
-        <span style={{ display: 'block', fontSize: 14, color: 'var(--text-2)', marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{bajada}</span>
+        <span style={{ display: 'block', fontWeight: 700, fontSize: FONT_SIZE.body, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{titulo}</span>
+        <span style={{ display: 'block', fontSize: FONT_SIZE.small, color: 'var(--text-2)', marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{bajada}</span>
       </span>
       <ChevronRight size={20} aria-hidden="true" style={{ color: 'var(--text-2)', flexShrink: 0 }} />
     </Link>

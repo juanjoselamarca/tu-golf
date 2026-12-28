@@ -571,7 +571,7 @@ export default function SistemaPage() {
         <div style={{ ...adminCard, display: 'flex', alignItems: 'center', gap: '12px' }}>
           <span style={{ ...adminFonts.label, marginBottom: 0 }}>Commit</span>
           <span style={{
-            ...adminFonts.mono,
+            ...adminFonts.code,
             color: adminColors.ivory,
             background: adminColors.bgDeep,
             padding: '6px 14px',
@@ -662,7 +662,7 @@ export default function SistemaPage() {
             )}
             {debugResult && (
               <pre style={{
-                ...adminFonts.mono,
+                ...adminFonts.code,
                 color: adminColors.ivory,
                 fontSize: '12px',
                 whiteSpace: 'pre-wrap',
@@ -774,7 +774,7 @@ export default function SistemaPage() {
           {/* SQL Error */}
           {sqlError && (
             <div style={{
-              ...adminFonts.mono,
+              ...adminFonts.code,
               color: adminColors.red,
               background: adminColors.redDim,
               padding: '12px',

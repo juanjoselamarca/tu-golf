@@ -23,6 +23,7 @@ import { CeldaHandicapInscrito, CeldaHcpDelInscrito } from '../../components/Cel
 import type { UseHcpEditorReturn } from '../../scoring/hooks/useHcpEditor'
 import { inputStyle } from '../styles'
 import type { Category, Player, TournamentGroup } from '../types'
+import { FONT_SIZE } from '@/lib/font-size'
 
 /** Lo que todas las filas comparten (torneo, tees, editores y acciones). */
 export interface ContextoDeFila {
@@ -65,7 +66,7 @@ export interface ContextoDeFila {
 
 const nombreDe = (p: Player) => playerName(p)
 
-const insignia = { marginLeft: 8, fontSize: 13, fontWeight: 700, padding: '2px 6px', borderRadius: 4, letterSpacing: '0.04em' } as const
+const insignia = { marginLeft: 8, fontSize: FONT_SIZE.caption, fontWeight: 700, padding: '2px 6px', borderRadius: 4, letterSpacing: '0.04em' } as const
 
 /**
  * El tee del inscrito (pantalla 6 del diseño v4): círculo con el color del tee y su nombre. Borde punteado = la app lo
@@ -96,7 +97,7 @@ function ChipDelTee({ p, c, nombre, estado }: { p: Player; c: ContextoDeFila; no
       data-tee={estado.estado}
       style={{
         position: 'relative', display: 'inline-flex', alignItems: 'center', gap: 8, height: 36, padding: '0 14px',
-        borderRadius: 999, fontSize: 15, whiteSpace: 'nowrap', boxSizing: 'border-box',
+        borderRadius: 999, fontSize: FONT_SIZE.body, whiteSpace: 'nowrap', boxSizing: 'border-box',
         // El borde (punteado o lleno) es lo que distingue sugerido de confirmado: --text-3 da ≥3:1 en claro y en oscuro.
         border: tee ? `1px ${sugerido ? 'dashed' : 'solid'} var(--text-3)` : c.sinTeeSoloInforma ? '1px solid var(--text-3)' : '1.5px solid var(--error-fg)',
         background: tee && !sugerido ? 'var(--bg-surface)' : 'transparent',
@@ -120,7 +121,7 @@ function ChipDelTee({ p, c, nombre, estado }: { p: Player; c: ContextoDeFila; no
           onChange={(e) => c.onTee(p.id, e.target.value || null)}
           aria-label={`Tee de ${nombre}${sugerido ? ' (sugerido)' : ''}`}
           // El chip mide 36 a la vista; el área tocable, 46 (inset −5 arriba y abajo).
-          style={{ position: 'absolute', inset: '-5px -1px', opacity: 0, cursor: 'pointer', appearance: 'none', fontSize: 16 }}
+          style={{ position: 'absolute', inset: '-5px -1px', opacity: 0, cursor: 'pointer', appearance: 'none', fontSize: FONT_SIZE.body }}
         >
           <option value="">{porDefecto}</option>
           {teesParaElegir(c.courseTees).map((g, i) => {
@@ -145,11 +146,11 @@ function OpcionesDeLaFila({ p, c, nombre }: { p: Player; c: ContextoDeFila; nomb
     try { await fn(p.id) } finally { setOcupado(false) }
   }
   const boton = (peligro: boolean) => ({
-    minHeight: 44, padding: '0 16px', borderRadius: 8, fontSize: 14, fontWeight: 600, cursor: ocupado ? 'not-allowed' : 'pointer',
+    minHeight: 44, padding: '0 16px', borderRadius: 8, fontSize: FONT_SIZE.small, fontWeight: 600, cursor: ocupado ? 'not-allowed' : 'pointer',
     opacity: ocupado ? 0.5 : 1, background: peligro ? 'var(--error-bg)' : 'transparent',
     border: `1px solid ${peligro ? 'var(--error-border)' : 'var(--border-md)'}`, color: peligro ? 'var(--error-fg)' : 'var(--text)',
   })
-  const rotulo = { fontSize: 13, color: 'var(--text-2)', fontWeight: 500, display: 'block', marginBottom: 4 }
+  const rotulo = { fontSize: FONT_SIZE.caption, color: 'var(--text-2)', fontWeight: 500, display: 'block', marginBottom: 4 }
   return (
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-end', paddingTop: 12 }}>
       {c.categories.length >= 2 && (
@@ -175,7 +176,7 @@ function OpcionesDeLaFila({ p, c, nombre }: { p: Player; c: ContextoDeFila; nomb
           <span style={rotulo}>Grupo</span>
           {c.notaGruposFijos ? (
             // Grupos fijos: el nombre como texto pleno (legible al sol), no un select apagado.
-            <span style={{ color: 'var(--text)', fontSize: 15, fontWeight: 500 }}>{c.groups.find((g) => g.id === c.grupoDe(p.id))?.name ?? 'Sin grupo'}</span>
+            <span style={{ color: 'var(--text)', fontSize: FONT_SIZE.body, fontWeight: 500 }}>{c.groups.find((g) => g.id === c.grupoDe(p.id))?.name ?? 'Sin grupo'}</span>
           ) : (
             <select aria-label={`Grupo de ${nombre}`} value={c.grupoDe(p.id)} onChange={(e) => c.onGrupo(p.id, e.target.value)} style={{ ...inputStyle, width: '100%', minHeight: 44 }}>
               <option value="">Sin grupo</option>
@@ -235,7 +236,7 @@ export function FilaDeInscrito({ p, c }: { p: Player; c: ContextoDeFila }) {
       respaldo={whs && p.profiles?.indice != null ? formatearIndice(p.profiles.indice) : '—'} plana="normal"
     />
   ) : (
-    <span style={{ display: 'inline-flex', minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'flex-end', padding: '0 4px', fontSize: 17, color: 'var(--text-2)', fontVariantNumeric: 'tabular-nums' }}>
+    <span style={{ display: 'inline-flex', minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'flex-end', padding: '0 4px', fontSize: FONT_SIZE.h2, color: 'var(--text-2)', fontVariantNumeric: 'tabular-nums' }}>
       {indice != null ? presentacionHandicapInscrito(c.hcpCalcMode).formatear(indice) : '—'}
     </span>
   )
@@ -253,11 +254,11 @@ export function FilaDeInscrito({ p, c }: { p: Player; c: ContextoDeFila }) {
         >
           <span style={{ display: 'flex', alignItems: 'center', maxWidth: '100%' }}>
             {/* Un nombre real largo se parte en dos líneas antes que cortarse: es como lo reconoce el organizador. */}
-            <span style={{ fontSize: 17, overflowWrap: 'anywhere' }}>{nombre}</span>
+            <span style={{ fontSize: FONT_SIZE.h2, overflowWrap: 'anywhere' }}>{nombre}</span>
             {p.status === 'withdrawn' && <span style={{ ...insignia, background: 'rgba(148,168,192,0.15)', color: 'var(--text-2)' }}>WD</span>}
             {p.status === 'disqualified' && <span style={{ ...insignia, background: 'var(--error-bg)', color: 'var(--error-fg)' }}>DQ</span>}
           </span>
-          {!p.user_id && <span style={{ fontSize: 14, color: 'var(--text-2)' }}>Invitado</span>}
+          {!p.user_id && <span style={{ fontSize: FONT_SIZE.small, color: 'var(--text-2)' }}>Invitado</span>}
         </button>
       </div>
       {conTee && <div role="cell"><ChipDelTee p={p} c={c} nombre={nombre} estado={estadoDelTee} /></div>}
@@ -267,13 +268,13 @@ export function FilaDeInscrito({ p, c }: { p: Player; c: ContextoDeFila }) {
         // del flujo: así el HCP queda a la altura del índice (misma línea de números) y no lo empuja hacia arriba.
         <div role="cell" style={{ justifySelf: 'end', position: 'relative' }}>
           <CeldaHcpDelInscrito playerId={p.id} nombre={nombre} inscrito={p.handicap_at_registration} hcp={hcp} aIndice={aIndice} editor={c.editor} falta={falta} escala={nueveQueJuega} plana="fuerte" vacio="—" />
-          {nueveQueJuega && <span aria-hidden data-testid="escala-del-hcp" style={{ position: 'absolute', top: '100%', right: 4, marginTop: -8, fontSize: 13, lineHeight: '16px', fontStyle: 'italic', color: 'var(--text-2)', whiteSpace: 'nowrap' }}>{nueveQueJuega}</span>}
+          {nueveQueJuega && <span aria-hidden data-testid="escala-del-hcp" style={{ position: 'absolute', top: '100%', right: 4, marginTop: -8, fontSize: FONT_SIZE.caption, lineHeight: '16px', fontStyle: 'italic', color: 'var(--text-2)', whiteSpace: 'nowrap' }}>{nueveQueJuega}</span>}
         </div>
       )}
       {(falta || error) && (
         <div style={{ gridColumn: '1 / -1' }}>
-          {falta && <div style={{ color: 'var(--error-fg)', fontSize: 15, marginTop: 4 }}>Falta índice o HCP</div>}
-          {error && <div role="alert" style={{ color: 'var(--error-fg)', fontSize: 13, marginTop: 4 }}>No se guardó el tee: {error}</div>}
+          {falta && <div style={{ color: 'var(--error-fg)', fontSize: FONT_SIZE.body, marginTop: 4 }}>Falta índice o HCP</div>}
+          {error && <div role="alert" style={{ color: 'var(--error-fg)', fontSize: FONT_SIZE.caption, marginTop: 4 }}>No se guardó el tee: {error}</div>}
         </div>
       )}
       {abierta && <div id={idOpciones} style={{ gridColumn: '1 / -1' }}><OpcionesDeLaFila p={p} c={c} nombre={nombre} /></div>}

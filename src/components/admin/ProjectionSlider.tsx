@@ -1,6 +1,7 @@
 'use client'
 import { useState } from 'react'
 import { adminColors, adminFonts, adminCard } from './admin-tokens'
+import { FONT_SIZE } from '@/lib/font-size'
 
 interface ProjectionSliderProps {
   totalUsers: number
@@ -23,13 +24,13 @@ export function ProjectionSlider({ totalUsers }: ProjectionSliderProps) {
 
   return (
     <div style={{ ...adminCard }}>
-      <span style={{ ...adminFonts.label, display: 'block', marginBottom: '16px' }}>SIMULADOR DE PROYECCIONES</span>
+      <span style={{ ...adminFonts.label, display: 'block', marginBottom: '16px' }}>Simulador de proyecciones</span>
 
       {/* Conversion slider */}
       <div style={{ marginBottom: '16px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}>
-          <span style={{ ...adminFonts.body, fontSize: '13px' }}>Conversion rate</span>
-          <span style={{ ...adminFonts.kpiSmall, fontSize: '1.1rem' }}>{conversionPct}%</span>
+          <span style={{ ...adminFonts.body, fontSize: FONT_SIZE.caption }}>Conversion rate</span>
+          <span style={{ ...adminFonts.kpiSmall, fontSize: FONT_SIZE.h2 }}>{conversionPct}%</span>
         </div>
         <input type="range" min={1} max={20} value={conversionPct}
           onChange={e => setConversionPct(+e.target.value)}
@@ -40,8 +41,8 @@ export function ProjectionSlider({ totalUsers }: ProjectionSliderProps) {
       {/* Price slider */}
       <div style={{ marginBottom: '20px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}>
-          <span style={{ ...adminFonts.body, fontSize: '13px' }}>Precio mensual</span>
-          <span style={{ ...adminFonts.kpiSmall, fontSize: '1.1rem' }}>${price}</span>
+          <span style={{ ...adminFonts.body, fontSize: FONT_SIZE.caption }}>Precio mensual</span>
+          <span style={{ ...adminFonts.kpiSmall, fontSize: FONT_SIZE.h2 }}>${price}</span>
         </div>
         <input type="range" min={5} max={20} value={price}
           onChange={e => setPrice(+e.target.value)}
@@ -66,11 +67,11 @@ export function ProjectionSlider({ totalUsers }: ProjectionSliderProps) {
           <div style={{ ...adminFonts.kpiSmall, color: profit >= 0 ? adminColors.green : adminColors.red }}>
             ${profit.toLocaleString()}
           </div>
-          <div style={adminFonts.label}>PROFIT/MES</div>
+          <div style={adminFonts.label}>Profit/mes</div>
         </div>
       </div>
 
-      <div style={{ marginTop: '12px', ...adminFonts.mono, fontSize: '10px', textAlign: 'center' }}>
+      <div style={{ marginTop: '12px', ...adminFonts.mono, fontSize: FONT_SIZE.caption, textAlign: 'center' }}>
         {proUsers} usuarios Pro de {totalUsers} totales | Costos est. ${totalCost}/mes
       </div>
     </div>

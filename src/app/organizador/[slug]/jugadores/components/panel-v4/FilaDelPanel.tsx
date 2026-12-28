@@ -4,6 +4,7 @@ import Link from 'next/link'
 import type { CSSProperties, ReactNode } from 'react'
 import { Check, ChevronRight, Plus } from '@/components/icons'
 import type { EstadoDeFila } from '@/lib/data/tournaments/para-jugar'
+import { FONT_SIZE } from '@/lib/font-size'
 
 /** Qué pasa al tocar la fila: ir a otra pantalla, abrir/cerrar lo suyo debajo, o nada (solo informa, sin flecha). */
 export type AccionDeLaFila =
@@ -49,7 +50,7 @@ export function FilaDelPanel({ titulo, detalle, estado = null, pendientes = null
     <>
       {estado && <MarcaDeEstado estado={estado} pendientes={pendientes} />}
       <span style={{ minWidth: 0 }}>
-        <span style={{ display: 'block', fontSize: 16, fontWeight: 500, color: 'var(--text)' }}>
+        <span style={{ display: 'block', fontSize: FONT_SIZE.body, fontWeight: 500, color: 'var(--text)' }}>
           {estado && <span className="sr-only">{ESTADO_LEIDO[estado]}: </span>}
           {titulo}
         </span>
@@ -91,7 +92,7 @@ export function FilaDelPanel({ titulo, detalle, estado = null, pendientes = null
 
 /** ✓ negro listo · «!» rojo falta · número dorado por confirmar · círculo punteado todavía no. */
 export function MarcaDeEstado({ estado, pendientes }: { estado: EstadoDeFila; pendientes: number | null }) {
-  const base: CSSProperties = { width: 28, height: 28, borderRadius: '50%', display: 'grid', placeItems: 'center', boxSizing: 'border-box', fontSize: 13, fontWeight: 700 }
+  const base: CSSProperties = { width: 28, height: 28, borderRadius: '50%', display: 'grid', placeItems: 'center', boxSizing: 'border-box', fontSize: FONT_SIZE.caption, fontWeight: 700 }
   if (estado === 'listo') {
     return <span aria-hidden="true" style={{ ...base, background: 'var(--text)', color: 'var(--bg)' }}><Check style={{ width: 16, height: 16 }} strokeWidth={2.5} /></span>
   }
@@ -133,7 +134,7 @@ export function TextoEnUnaLinea({ texto }: { texto: string }) {
 
 const DETALLE: CSSProperties = {
   marginTop: 2,
-  fontSize: 14,
+  fontSize: FONT_SIZE.small,
   color: 'var(--text-2)',
   display: 'flex',
   alignItems: 'center',

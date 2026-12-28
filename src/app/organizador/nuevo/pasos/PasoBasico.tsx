@@ -18,6 +18,7 @@ import { PildoraSugerido } from '@/components/PildoraSugerido'
 import { InlineFieldError, useFieldErrors } from '../components/InlineFieldError'
 import { FechaEnPalabras } from '../components/FechaEnPalabras'
 import { campoGrandeStyle, etiquetaPasoStyle, filaEtiquetaStyle, grupoPasoStyle } from './estilos'
+import { FONT_SIZE } from '@/lib/font-size'
 
 export function PasoBasico({ config, applyChange, notaDeLaFecha, primeraSalidaFija }: {
   config: TournamentConfig
@@ -91,4 +92,4 @@ export function PasoBasico({ config, applyChange, notaDeLaFecha, primeraSalidaFi
 
 const campoStyle: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 8 }
 
-const notaStyle: React.CSSProperties = { margin: 0, fontSize: 15, lineHeight: 1.4, color: 'var(--text-2)' }
+const notaStyle: React.CSSProperties = { margin: 0, fontSize: FONT_SIZE.body, lineHeight: 1.4, color: 'var(--text-2)' }

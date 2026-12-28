@@ -9,6 +9,7 @@ import { VALORES_DE_MATCH } from '@/golf/formats/copa-match-play'
 import { textoDePuntosDeLaCopa } from '@/app/torneo/[slug]/en-vivo/formats/copa-texto'
 import { MENSAJE_VALOR_EN_COPA } from '@/lib/data/tournaments/valor-en-copa'
 import { useValorEnCopa, type ValorEnCopa } from '../hooks/useValorEnCopa'
+import { FONT_SIZE } from '@/lib/font-size'
 
 /** Copy de la sección. */
 export const COPY_PUNTAJE = {
@@ -35,7 +36,7 @@ const TARJETA = {
   background: 'var(--bg-surface)', border: '1px solid var(--border)', borderRadius: '16px',
   boxShadow: 'var(--shadow-card)', padding: '20px', marginBottom: '32px',
 } as const
-const TITULO = { fontFamily: '"Playfair Display", serif', fontSize: '18px', color: 'var(--text)', margin: 0 } as const
+const TITULO = { fontSize: FONT_SIZE.h2, fontWeight: 600, color: 'var(--text)', margin: 0 } as const
 
 /** `clave`: cambia al crear o borrar grupos (se releen los matches). */
 export function PuntajeDeLaCopaSection({ slug, clave }: { slug: string; clave: string }) {
@@ -50,7 +51,7 @@ function BotonReintentar({ copa }: { copa: ValorEnCopa }) {
       disabled={copa.leyendo}
       aria-busy={copa.leyendo}
       style={{
-        minHeight: '44px', padding: '0 18px', borderRadius: '999px', fontSize: '14px', fontWeight: 600,
+        minHeight: '44px', padding: '0 18px', borderRadius: '999px', fontSize: FONT_SIZE.small, fontWeight: 600,
         cursor: copa.leyendo ? 'progress' : 'pointer', opacity: copa.leyendo ? 0.7 : 1,
         border: '1px solid var(--brand-on-bg)', background: 'transparent', color: 'var(--brand-on-bg)',
       }}
@@ -69,7 +70,7 @@ export function PuntajeDeLaCopaVista({ copa }: { copa: ValorEnCopa }) {
     return (
       <section aria-labelledby="puntaje-copa-titulo" style={TARJETA}>
         <h2 id="puntaje-copa-titulo" style={TITULO}>{COPY_PUNTAJE.titulo}</h2>
-        <p role="alert" style={{ fontSize: '13px', color: 'var(--error-fg)', margin: '8px 0 12px' }}>{error}</p>
+        <p role="alert" style={{ fontSize: FONT_SIZE.caption, color: 'var(--error-fg)', margin: '8px 0 12px' }}>{error}</p>
         <BotonReintentar copa={copa} />
       </section>
     )
@@ -84,7 +85,7 @@ export function PuntajeDeLaCopaVista({ copa }: { copa: ValorEnCopa }) {
           <h2 id="puntaje-copa-titulo" style={TITULO}>
             {COPY_PUNTAJE.titulo}
           </h2>
-          <p style={{ fontSize: '13px', color: 'var(--text-2)', margin: '4px 0 0', fontVariantNumeric: 'tabular-nums' }}>
+          <p style={{ fontSize: FONT_SIZE.caption, color: 'var(--text-2)', margin: '4px 0 0', fontVariantNumeric: 'tabular-nums' }}>
             {textoDePuntosDeLaCopa(copa.puntosEnJuego)}
           </p>
         </div>
@@ -92,7 +93,7 @@ export function PuntajeDeLaCopaVista({ copa }: { copa: ValorEnCopa }) {
       </div>
 
       {encendido && (
-        <p style={{ fontSize: '13px', color: 'var(--text-2)', margin: '12px 0 0' }}>{COPY_PUNTAJE.ayuda}</p>
+        <p style={{ fontSize: FONT_SIZE.caption, color: 'var(--text-2)', margin: '12px 0 0' }}>{COPY_PUNTAJE.ayuda}</p>
       )}
       {encendido && (
         <ul style={{ listStyle: 'none', margin: '12px 0 0', padding: 0, display: 'grid', gap: '8px' }}>
@@ -104,10 +105,10 @@ export function PuntajeDeLaCopaVista({ copa }: { copa: ValorEnCopa }) {
                 padding: '10px 12px', background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: '12px',
               }}
             >
-              <span style={{ fontSize: '15px', fontWeight: 600, color: 'var(--text)', minWidth: 0, overflowWrap: 'anywhere' }}>{m.nombre}</span>
+              <span style={{ fontSize: FONT_SIZE.body, fontWeight: 600, color: 'var(--text)', minWidth: 0, overflowWrap: 'anywhere' }}>{m.nombre}</span>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                 <div role="group" aria-label={`Puntos de ${m.nombre}`} style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                  <span aria-hidden style={{ fontSize: '13px', color: 'var(--text-2)', marginRight: '2px' }}>{COPY_PUNTAJE.vale}</span>
+                  <span aria-hidden style={{ fontSize: FONT_SIZE.caption, color: 'var(--text-2)', marginRight: '2px' }}>{COPY_PUNTAJE.vale}</span>
                   {VALORES_DE_MATCH.map((v) => {
                     const activo = m.valor === v
                     return (
@@ -119,7 +120,7 @@ export function PuntajeDeLaCopaVista({ copa }: { copa: ValorEnCopa }) {
                         disabled={controlesInactivos}
                         onClick={() => copa.cambiarValor(m.id, v)}
                         style={{
-                          minWidth: '44px', minHeight: '44px', borderRadius: '10px', fontSize: '15px', fontWeight: 700,
+                          minWidth: '44px', minHeight: '44px', borderRadius: '10px', fontSize: FONT_SIZE.body, fontWeight: 700,
                           fontVariantNumeric: 'tabular-nums',
                           border: `1px solid ${activo ? 'var(--brand-on-bg)' : 'var(--border-md)'}`,
                           background: activo ? 'var(--brand-on-bg)' : 'transparent',
@@ -140,16 +141,16 @@ export function PuntajeDeLaCopaVista({ copa }: { copa: ValorEnCopa }) {
       )}
 
       {disponible ? (
-        <p style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', color: 'var(--text-2)', margin: '12px 0 0' }}>
+        <p style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: FONT_SIZE.caption, color: 'var(--text-2)', margin: '12px 0 0' }}>
           {bloqueado && <Candado />}
           {/* Bloqueada: en pasado y con el mismo texto que el rechazo del servidor (una fuente). */}
           {bloqueado ? MENSAJE_VALOR_EN_COPA.bloqueado : COPY_PUNTAJE.bloqueo}
         </p>
       ) : (
-        <p style={{ fontSize: '13px', color: 'var(--text-2)', margin: '12px 0 0' }}>{COPY_PUNTAJE.noDisponible}</p>
+        <p style={{ fontSize: FONT_SIZE.caption, color: 'var(--text-2)', margin: '12px 0 0' }}>{COPY_PUNTAJE.noDisponible}</p>
       )}
       {error && (
-        <p role="alert" style={{ fontSize: '13px', color: 'var(--error-fg)', margin: '8px 0 0' }}>{error}</p>
+        <p role="alert" style={{ fontSize: FONT_SIZE.caption, color: 'var(--error-fg)', margin: '8px 0 0' }}>{error}</p>
       )}
       {/* Falló una relectura con matches en pantalla (p. ej. tras guardar con mala señal): el error no queda sin salida. */}
       {copa.errorDeLectura && <div style={{ marginTop: '8px' }}><BotonReintentar copa={copa} /></div>}

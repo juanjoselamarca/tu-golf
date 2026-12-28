@@ -68,13 +68,13 @@ export function FuentesPanel({ initialSources }: Props) {
           <tbody className="divide-y divide-neutral-100">
             {initialSources.map((s) => (
               <tr key={s.id} className="hover:bg-neutral-50">
-                <td className="px-3 py-2 font-mono text-xs">{s.slug}</td>
+                <td className="px-3 py-2 text-caption">{s.slug}</td>
                 <td className="px-3 py-2">{s.title}</td>
                 <td className="px-3 py-2">{s.block_key}</td>
                 <td className="px-3 py-2">{s.jurisdiction}</td>
                 <td className="px-3 py-2">
                   <span
-                    className={`inline-block rounded px-2 py-0.5 text-xs font-medium ${
+                    className={`inline-block rounded px-2 py-0.5 text-caption font-medium ${
                       STATUS_STYLES[s.status] ?? STATUS_STYLES.pending
                     }`}
                   >
@@ -92,7 +92,7 @@ export function FuentesPanel({ initialSources }: Props) {
                   <button
                     onClick={() => reindex(s.slug)}
                     disabled={busy === s.slug}
-                    className="rounded border border-neutral-300 px-2 py-1 text-xs font-medium text-neutral-700 hover:bg-neutral-100 disabled:opacity-50"
+                    className="rounded border border-neutral-300 px-2 py-1 text-caption font-medium text-neutral-700 hover:bg-neutral-100 disabled:opacity-50"
                   >
                     {busy === s.slug ? 'Marcando…' : 'Re-indexar'}
                   </button>

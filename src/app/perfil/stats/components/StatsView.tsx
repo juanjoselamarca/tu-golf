@@ -13,6 +13,7 @@ import { C, cardStyle } from './tokens'
 import { ProGate } from '@/components/billing/ProGate'
 import { UpsellCard } from '@/components/billing/UpsellCard'
 import { UpsellCardSkeleton } from '@/components/billing/UpsellCardSkeleton'
+import { FONT_SIZE } from '@/lib/font-size'
 
 /**
  * recharts lazy: el chart se baja en un chunk aparte DESPUÉS del primer
@@ -49,8 +50,8 @@ function Fila({ primera, children }: { primera?: boolean; children: ReactNode })
 function Seccion({ titulo, nota, children }: { titulo: string; nota?: string; children: ReactNode }) {
   return (
     <section style={{ ...cardStyle, padding: 16, marginBottom: 16 }}>
-      <h2 style={{ color: C.ivory, fontSize: 18, fontWeight: 600, margin: nota ? '0 0 2px' : '0 0 12px' }}>{titulo}</h2>
-      {nota && <p style={{ color: C.muted, fontSize: 13, margin: '0 0 12px' }}>{nota}</p>}
+      <h2 style={{ color: C.ivory, fontSize: FONT_SIZE.h2, fontWeight: 600, margin: nota ? '0 0 2px' : '0 0 12px' }}>{titulo}</h2>
+      {nota && <p style={{ color: C.muted, fontSize: FONT_SIZE.caption, margin: '0 0 12px' }}>{nota}</p>}
       {children}
     </section>
   )
@@ -59,9 +60,9 @@ function Seccion({ titulo, nota, children }: { titulo: string; nota?: string; ch
 function Cifra({ etiqueta, valor, detalle }: { etiqueta: string; valor: ReactNode; detalle?: string }) {
   return (
     <div style={{ flex: 1, minWidth: 0 }}>
-      <p style={{ color: C.muted, fontSize: 13, fontWeight: 500, margin: '0 0 4px' }}>{etiqueta}</p>
-      <p className="num" style={{ color: C.ivory, fontSize: 24, fontWeight: 600, lineHeight: 1.1, margin: 0 }}>{valor}</p>
-      {detalle && <p style={{ color: C.muted, fontSize: 13, margin: '2px 0 0', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{detalle}</p>}
+      <p style={{ color: C.muted, fontSize: FONT_SIZE.caption, fontWeight: 500, margin: '0 0 4px' }}>{etiqueta}</p>
+      <p className="num" style={{ color: C.ivory, fontSize: FONT_SIZE.stat, fontWeight: 600, lineHeight: 1.1, margin: 0 }}>{valor}</p>
+      {detalle && <p style={{ color: C.muted, fontSize: FONT_SIZE.caption, margin: '2px 0 0', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{detalle}</p>}
     </div>
   )
 }
@@ -76,7 +77,7 @@ export function StatsView({ rondas: rondasOError }: Props) {
 
   const mejor = cifras?.mejorRonda ?? null
   const volver = (
-    <Link href="/perfil" style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, color: C.muted, fontSize: 14, textDecoration: 'none' }}>
+    <Link href="/perfil" style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, color: C.muted, fontSize: FONT_SIZE.small, textDecoration: 'none' }}>
       ← Perfil
     </Link>
   )
@@ -103,30 +104,30 @@ export function StatsView({ rondas: rondasOError }: Props) {
       <div style={{ maxWidth: 800, margin: '0 auto' }}>
 
         {volver}
-        <h1 style={{ fontFamily: 'var(--font-playfair), "Playfair Display", serif', color: C.ivory, fontSize: 28, fontWeight: 600, margin: '4px 0 4px' }}>
+        <h1 style={{ fontFamily: 'var(--font-playfair), "Playfair Display", serif', color: C.ivory, fontSize: FONT_SIZE.h1, fontWeight: 600, margin: '4px 0 4px' }}>
           Mis estadísticas
         </h1>
-        <p className="num" style={{ color: C.muted, fontSize: 14, margin: '0 0 16px' }}>
+        <p className="num" style={{ color: C.muted, fontSize: FONT_SIZE.small, margin: '0 0 16px' }}>
           {allRounds.length} ronda{allRounds.length !== 1 ? 's' : ''} registrada{allRounds.length !== 1 ? 's' : ''}
         </p>
 
         {/* ── Sin rondas ── */}
         {allRounds.length === 0 && (
           <section style={{ ...cardStyle, padding: '32px 16px', marginBottom: 16, textAlign: 'center' }}>
-            <p style={{ color: C.ivory, fontSize: 18, fontWeight: 600, margin: '0 0 8px' }}>Aún no tienes rondas registradas</p>
-            <p style={{ color: C.muted, fontSize: 14, margin: '0 auto 20px', maxWidth: 340, lineHeight: 1.5 }}>
+            <p style={{ color: C.ivory, fontSize: FONT_SIZE.h2, fontWeight: 600, margin: '0 0 8px' }}>Aún no tienes rondas registradas</p>
+            <p style={{ color: C.muted, fontSize: FONT_SIZE.small, margin: '0 auto 20px', maxWidth: 340, lineHeight: 1.5 }}>
               Juega o importa tus rondas y aquí verás tu score vs par, birdies y tendencia.
             </p>
             <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
               <Link href="/ronda-libre/nueva" style={{
                 display: 'inline-flex', alignItems: 'center', minHeight: 44, background: 'var(--brand)', color: 'var(--brand-dark)',
-                fontWeight: 600, fontSize: 16, padding: '0 20px', borderRadius: 12, textDecoration: 'none',
+                fontWeight: 600, fontSize: FONT_SIZE.body, padding: '0 20px', borderRadius: 12, textDecoration: 'none',
               }}>
                 Nueva ronda
               </Link>
               <Link href="/perfil/historial" style={{
                 display: 'inline-flex', alignItems: 'center', minHeight: 44, color: 'var(--brand-on-bg)',
-                fontWeight: 600, fontSize: 16, padding: '0 16px', textDecoration: 'none',
+                fontWeight: 600, fontSize: FONT_SIZE.body, padding: '0 16px', textDecoration: 'none',
               }}>
                 Importar historial
               </Link>
@@ -135,13 +136,13 @@ export function StatsView({ rondas: rondasOError }: Props) {
         )}
 
         {fueraDePromedios > 0 && (
-          <p style={{ color: C.muted, fontSize: 14, margin: '-8px 0 16px', lineHeight: 1.5 }}>
+          <p style={{ color: C.muted, fontSize: FONT_SIZE.small, margin: '-8px 0 16px', lineHeight: 1.5 }}>
             {fueraDePromedios === 1 ? '1 no entra' : `${fueraDePromedios} no entran`} a estos números: de equipo, match play, incompletas o con un error de carga.
           </p>
         )}
 
         {cifras && delOtroBucket && (
-          <p style={{ color: C.muted, fontSize: 14, margin: '-8px 0 16px', lineHeight: 1.5 }}>
+          <p style={{ color: C.muted, fontSize: FONT_SIZE.small, margin: '-8px 0 16px', lineHeight: 1.5 }}>
             Aquí ves tus rondas de {cifras.bucket} hoyos, las que más juegas.{' '}
             {delOtroBucket.n === 1
               ? `La de ${delOtroBucket.bucket} está en tu historial.`
@@ -166,7 +167,7 @@ export function StatsView({ rondas: rondasOError }: Props) {
                     style={{
                       flex: 1, minHeight: 44, border: 'none', borderLeft: i === 0 ? 'none' : divisor,
                       background: activo ? 'var(--surface-soft)' : 'transparent',
-                      color: activo ? C.ivory : C.muted, fontSize: 13, fontWeight: activo ? 600 : 500, cursor: 'pointer', padding: '0 4px',
+                      color: activo ? C.ivory : C.muted, fontSize: FONT_SIZE.caption, fontWeight: activo ? 600 : 500, cursor: 'pointer', padding: '0 4px',
                     }}
                   >
                     {r.label}
@@ -177,16 +178,16 @@ export function StatsView({ rondas: rondasOError }: Props) {
 
             {/* ── Héroe + tres cifras ── */}
             <section style={{ ...cardStyle, padding: 16, marginBottom: 16 }}>
-              <p style={{ color: C.muted, fontSize: 13, fontWeight: 500, margin: '0 0 4px' }}>
+              <p style={{ color: C.muted, fontSize: FONT_SIZE.caption, fontWeight: 500, margin: '0 0 4px' }}>
                 Promedio vs par{cifras ? ` · ${cifras.bucket} hoyos · ${cifras.rondasEnPromedio} ronda${cifras.rondasEnPromedio !== 1 ? 's' : ''}` : ''}
               </p>
-              <p className="num" style={{ color: C.ivory, fontSize: 40, fontWeight: 700, lineHeight: 1, margin: 0 }}>
+              <p className="num" style={{ color: C.ivory, fontSize: FONT_SIZE.statHero, fontWeight: 700, lineHeight: 1, margin: 0 }}>
                 {cifras?.promedioVsPar != null ? formatOverUnder(cifras.promedioVsPar) : '—'}
               </p>
               <div style={{ display: 'flex', gap: 12, marginTop: 16, paddingTop: 16, borderTop: divisor }}>
                 <Cifra
                   etiqueta="Mejor ronda"
-                  valor={mejor ? <>{mejor.score} <span style={{ fontSize: 16, fontWeight: 500, color: C.muted }}>{formatOverUnder(mejor.vsPar)}</span></> : '—'}
+                  valor={mejor ? <>{mejor.score} <span style={{ fontSize: FONT_SIZE.body, fontWeight: 500, color: C.muted }}>{formatOverUnder(mejor.vsPar)}</span></> : '—'}
                   detalle={mejor ? mejor.course : undefined}
                 />
                 <Cifra etiqueta="Birdies" valor={scoringTotal > 0 ? scoringCounts.birdies : '—'} />
@@ -201,7 +202,7 @@ export function StatsView({ rondas: rondasOError }: Props) {
                   <ScoreVsParChart puntos={serie} />
                 </div>
               ) : (
-                <p style={{ color: C.muted, fontSize: 14, margin: 0 }}>Todavía no hay rondas que cuenten para este gráfico.</p>
+                <p style={{ color: C.muted, fontSize: FONT_SIZE.small, margin: 0 }}>Todavía no hay rondas que cuenten para este gráfico.</p>
               )}
             </Seccion>
           </>
@@ -231,13 +232,13 @@ export function StatsView({ rondas: rondasOError }: Props) {
                         {trendData.improving ? <ArrowDownRight size={24} strokeWidth={1.75} /> : trendData.declining ? <ArrowUpRight size={24} strokeWidth={1.75} /> : <ArrowRight size={24} strokeWidth={1.75} />}
                       </span>
                       <div style={{ flex: 1 }}>
-                        <p style={{ color: C.ivory, fontSize: 16, fontWeight: 600, margin: 0 }}>
+                        <p style={{ color: C.ivory, fontSize: FONT_SIZE.body, fontWeight: 600, margin: 0 }}>
                           {trendData.improving ? 'Mejorando' : trendData.declining ? 'Empeorando' : 'Estable'}{' '}
                           <span className="num" style={{ color: C.muted, fontWeight: 500 }}>
                             ({parseFloat(trendData.diff) > 0 ? '+' : ''}{trendData.diff} golpes)
                           </span>
                         </p>
-                        <p className="num" style={{ color: C.muted, fontSize: 14, margin: '2px 0 0' }}>
+                        <p className="num" style={{ color: C.muted, fontSize: FONT_SIZE.small, margin: '2px 0 0' }}>
                           Últimas 5: {trendData.avgLast} · anteriores {trendData.prevCount}: {trendData.avgPrev}
                         </p>
                       </div>
@@ -246,7 +247,7 @@ export function StatsView({ rondas: rondasOError }: Props) {
                 )}
                 {nineHoleData && (
                   <Fila primera={!trendData}>
-                    <p style={{ color: C.muted, fontSize: 13, fontWeight: 500, margin: '0 0 8px' }}>
+                    <p style={{ color: C.muted, fontSize: FONT_SIZE.caption, fontWeight: 500, margin: '0 0 8px' }}>
                       Ida vs vuelta · promedio en {nineHoleData.count} rondas de 18
                     </p>
                     <div style={{ display: 'flex', gap: 12 }}>
@@ -272,12 +273,12 @@ export function StatsView({ rondas: rondasOError }: Props) {
                     const pct = count / scoringTotal * 100
                     return (
                       <div key={label} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                        <span style={{ color: C.ivory, fontSize: 14, width: 104, flexShrink: 0 }}>{label}</span>
+                        <span style={{ color: C.ivory, fontSize: FONT_SIZE.small, width: 104, flexShrink: 0 }}>{label}</span>
                         <div style={{ flex: 1, height: 8, background: 'var(--surface-soft)', borderRadius: 4, overflow: 'hidden' }}>
                           <div style={{ width: `${Math.max(pct, count > 0 ? 2 : 0)}%`, height: '100%', background: C.muted, borderRadius: 4 }} />
                         </div>
-                        <span className="num" style={{ color: C.ivory, fontSize: 14, fontWeight: 600, width: 40, textAlign: 'right', flexShrink: 0 }}>{count}</span>
-                        <span className="num" style={{ color: C.muted, fontSize: 13, width: 36, textAlign: 'right', flexShrink: 0 }}>{pct.toFixed(0)}%</span>
+                        <span className="num" style={{ color: C.ivory, fontSize: FONT_SIZE.small, fontWeight: 600, width: 40, textAlign: 'right', flexShrink: 0 }}>{count}</span>
+                        <span className="num" style={{ color: C.muted, fontSize: FONT_SIZE.caption, width: 36, textAlign: 'right', flexShrink: 0 }}>{pct.toFixed(0)}%</span>
                       </div>
                     )
                   })}
@@ -294,22 +295,22 @@ export function StatsView({ rondas: rondasOError }: Props) {
                       display: 'flex', alignItems: 'center', gap: 12, minHeight: 56,
                       borderTop: i === 0 ? 'none' : divisor,
                     }}>
-                      <span className="num" style={{ color: C.muted, fontSize: 14, width: 16 }}>{i + 1}</span>
+                      <span className="num" style={{ color: C.muted, fontSize: FONT_SIZE.small, width: 16 }}>{i + 1}</span>
                       <div style={{ flex: 1, minWidth: 0 }}>
-                        <p style={{ color: C.ivory, fontSize: 16, fontWeight: 500, margin: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        <p style={{ color: C.ivory, fontSize: FONT_SIZE.body, fontWeight: 500, margin: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                           {r.course_name}
                         </p>
-                        <p style={{ color: C.muted, fontSize: 13, margin: 0 }}>{fmtDate(r.played_at)}</p>
+                        <p style={{ color: C.muted, fontSize: FONT_SIZE.caption, margin: 0 }}>{fmtDate(r.played_at)}</p>
                       </div>
-                      <span className="num" style={{ color: C.ivory, fontSize: 18, fontWeight: 600 }}>{r.total_gross}</span>
-                      <span className="num" style={{ color: C.muted, fontSize: 14, width: 36, textAlign: 'right' }}>
+                      <span className="num" style={{ color: C.ivory, fontSize: FONT_SIZE.h2, fontWeight: 600 }}>{r.total_gross}</span>
+                      <span className="num" style={{ color: C.muted, fontSize: FONT_SIZE.small, width: 36, textAlign: 'right' }}>
                         {r.vsPar != null ? formatOverUnder(r.vsPar) : ''}
                       </span>
                     </li>
                   ))}
                 </ol>
               ) : (
-                <p style={{ color: C.muted, fontSize: 14, margin: 0 }}>Todavía no hay rondas completas para armar tu ranking.</p>
+                <p style={{ color: C.muted, fontSize: FONT_SIZE.small, margin: 0 }}>Todavía no hay rondas completas para armar tu ranking.</p>
               )}
             </Seccion>
           </ProGate>

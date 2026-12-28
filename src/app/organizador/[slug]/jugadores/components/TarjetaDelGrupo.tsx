@@ -19,6 +19,7 @@ import { FilaDelJugadorDelGrupo, type HcpDelJugadorEnElMatch } from './FilaDelJu
 import { HandicapDeParejaCampo } from './HandicapDeParejaCampo'
 import { HoraDelGrupoCampo } from './HoraDelGrupoCampo'
 import { NombreDelGrupoCampo } from './NombreDelGrupoCampo'
+import { FONT_SIZE } from '@/lib/font-size'
 
 /** Lo que la tarjeta necesita del hándicap de parejas de la sección. */
 export interface HandicapDeParejasDeLaTarjeta {
@@ -132,7 +133,7 @@ export function TarjetaDelGrupo({
        *  tocándolo (`NombreDelGrupoCampo`, decisión de Juanjo 07-dic); «Eliminar» va aparte, detrás de «⋯» de 44 px
        *  (sin basurero rojo suelto, DESIGN §13). Debajo, la hora. */}
       {horaEditable && borrable ? (
-        <div style={{ margin: '0 0 8px', fontSize: '15px', fontWeight: 600, color: 'var(--text)' }}>
+        <div style={{ margin: '0 0 8px', fontSize: FONT_SIZE.body, fontWeight: 600, color: 'var(--text)' }}>
           <NombreDelGrupoCampo
             key={g.name}
             grupoId={g.id}
@@ -144,19 +145,19 @@ export function TarjetaDelGrupo({
       ) : borrable ? (
         // Grupos fijos: un grupo sin juego todavía se puede sacar (no se renombra).
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', margin: '0 0 8px' }}>
-          <h3 style={{ margin: 0, minWidth: 0, fontSize: '15px', fontWeight: 600, color: 'var(--text)', overflowWrap: 'anywhere' }}>{g.name}</h3>
+          <h3 style={{ margin: 0, minWidth: 0, fontSize: FONT_SIZE.body, fontWeight: 600, color: 'var(--text)', overflowWrap: 'anywhere' }}>{g.name}</h3>
           <button
             type="button"
             aria-label={`Eliminar ${noun} ${g.name}`}
             disabled={moviendo}
             onClick={eliminarGrupo}
-            style={{ flexShrink: 0, minHeight: '44px', padding: '0 12px', borderRadius: '8px', border: '1px solid var(--border-md)', background: 'transparent', color: 'var(--error-fg)', fontSize: '15px', fontWeight: 600, cursor: moviendo ? 'wait' : 'pointer', opacity: moviendo ? 0.5 : 1 }}
+            style={{ flexShrink: 0, minHeight: '44px', padding: '0 12px', borderRadius: '8px', border: '1px solid var(--border-md)', background: 'transparent', color: 'var(--error-fg)', fontSize: FONT_SIZE.body, fontWeight: 600, cursor: moviendo ? 'wait' : 'pointer', opacity: moviendo ? 0.5 : 1 }}
           >
             Eliminar
           </button>
         </div>
       ) : (
-        <h3 style={{ margin: '0 0 8px', fontSize: '15px', fontWeight: 600, color: 'var(--text)', overflowWrap: 'anywhere' }}>
+        <h3 style={{ margin: '0 0 8px', fontSize: FONT_SIZE.body, fontWeight: 600, color: 'var(--text)', overflowWrap: 'anywhere' }}>
           {horaEditable
             ? <NombreDelGrupoCampo key={g.name} grupoId={g.id} nombre={g.name} onGuardar={onRenameGroup} />
             : g.name}
@@ -167,7 +168,7 @@ export function TarjetaDelGrupo({
           <span
             title={faltaHcpDelTrio ? 'Falta el HCP del equipo: fíjalo a mano' : completo ? 'Completo' : `Debería tener ${esperados} jugadores`}
             style={{
-              fontSize: '13px', fontWeight: 700, padding: '1px 7px', borderRadius: '10px', flexShrink: 0,
+              fontSize: FONT_SIZE.caption, fontWeight: 700, padding: '1px 7px', borderRadius: '10px', flexShrink: 0,
               // Sin relleno: el verde y el oro como texto cumplen AA sobre --bg (4,8:1), no sobre su tinte (4,35 y 4,26).
               background: 'transparent',
               color: completo ? 'var(--status-live-fg)' : 'var(--brand-on-bg)',
@@ -187,13 +188,13 @@ export function TarjetaDelGrupo({
             onGuardar={onSetTeeTime}
           />
         ) : g.tee_time && (
-          <span style={{ fontSize: '13px', color: 'var(--brand-on-bg)', fontFamily: 'monospace' }}>
+          <span style={{ fontSize: FONT_SIZE.caption, color: 'var(--brand-on-bg)', fontVariantNumeric: 'tabular-nums' }}>
             {g.tee_time.includes('T') ? horaDeSalidaEnChile(g.tee_time) : g.tee_time}
           </span>
         )}
       </div>
       {g.players.length === 0 && !asignacion ? (
-        <div style={{ fontSize: '13px', color: 'var(--text-2)' }}>Sin jugadores</div>
+        <div style={{ fontSize: FONT_SIZE.caption, color: 'var(--text-2)' }}>Sin jugadores</div>
       ) : (
         <>
           {jugadores.map((gp) => {
@@ -213,7 +214,7 @@ export function TarjetaDelGrupo({
             )
           })}
           {ventaja?.recibe === null && (
-            <div style={{ fontSize: '15px', lineHeight: 1.35, color: 'var(--text)', paddingTop: '6px', borderTop: '1px solid var(--border)' }}>
+            <div style={{ fontSize: FONT_SIZE.body, lineHeight: 1.35, color: 'var(--text)', paddingTop: '6px', borderTop: '1px solid var(--border)' }}>
               Mismo HCP: juegan sin golpes.
             </div>
           )}
@@ -240,13 +241,13 @@ export function TarjetaDelGrupo({
           </select>
         ) : asignacion.quedanSinGrupo > 0 ? (
           // Copa: quedan inscritos sin match, pero son del mismo equipo que el que ya está en este, o no tienen equipo.
-          <div style={{ fontSize: '13px', color: 'var(--text-2)', marginTop: '8px' }}>
+          <div style={{ fontSize: FONT_SIZE.caption, color: 'var(--text-2)', marginTop: '8px' }}>
             {asignacion.sinEquipo > 0
               ? textoSinEquipo(asignacion.sinEquipo)
               : `No quedan jugadores del otro equipo sin ${noun}.`}
           </div>
         ) : g.players.length === 0 && (
-          <div style={{ fontSize: '13px', color: 'var(--text-2)', marginTop: '8px' }}>
+          <div style={{ fontSize: FONT_SIZE.caption, color: 'var(--text-2)', marginTop: '8px' }}>
             {hayAprobados ? `Todos los inscritos ya tienen ${noun}.` : 'Aún no hay inscritos. Agrégalos en la pestaña Inscritos.'}
           </div>
         )

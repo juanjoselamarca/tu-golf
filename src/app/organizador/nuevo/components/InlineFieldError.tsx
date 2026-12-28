@@ -8,6 +8,7 @@
 // en crear y en «Editar torneo» (revisión Fable 11b).
 
 import { createContext, useContext } from 'react'
+import { FONT_SIZE } from '@/lib/font-size'
 
 /** dot-path ("prizes.0.description") → motivo en humano ("Obligatorio"). */
 export const DraftFieldErrorsContext = createContext<Record<string, string>>({})
@@ -50,7 +51,7 @@ export function InlineFieldError({ state }: { state: FieldErrorState }) {
 }
 
 const messageStyle: React.CSSProperties = {
-  fontSize: 14,
+  fontSize: FONT_SIZE.small,
   lineHeight: 1.4,
   color: 'var(--error-fg)',
   marginTop: 2,

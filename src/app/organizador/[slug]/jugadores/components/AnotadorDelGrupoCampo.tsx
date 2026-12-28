@@ -8,6 +8,7 @@ import {
 import { BuscadorDeAnotador } from './BuscadorDeAnotador'
 import { unirNombres } from '@/golf/ronda-libre/juego-en-vivo'
 import { inputStyle } from '../styles'
+import { FONT_SIZE } from '@/lib/font-size'
 
 interface Props {
   grupoId: string
@@ -43,7 +44,7 @@ export function AnotadorDeLaSalida({ grupoId, primero, nombreDelElegido, fuera, 
   sinCuentas?: boolean
 }) {
   return (
-    <p data-testid={`anotador-de-${grupoId}`} style={{ margin: '10px 0 0', fontSize: '13px', lineHeight: 1.45, color: fuera ? 'var(--error-fg)' : 'var(--text-2)' }}>
+    <p data-testid={`anotador-de-${grupoId}`} style={{ margin: '10px 0 0', fontSize: FONT_SIZE.caption, lineHeight: 1.45, color: fuera ? 'var(--error-fg)' : 'var(--text-2)' }}>
       {fuera
         ? `Su anotador ya no sale con este grupo. Elige quién anota en ${primero} (misma salida).`
         : nombreDelElegido
@@ -65,7 +66,7 @@ export function AnotadorDelGrupoCampo({
   const fuera = anotadorUserId != null && !esCandidato && !anotadorNoJuega
   return (
     <div>
-    <label style={{ display: 'block', marginTop: '10px', fontSize: '13px', color: 'var(--text-2)' }}>
+    <label style={{ display: 'block', marginTop: '10px', fontSize: FONT_SIZE.caption, color: 'var(--text-2)' }}>
       {otros.length > 0 ? `Anota la salida (con ${unirNombres(otros)})` : 'Anota'}
       <select
         aria-label={`Quién anota ${nombre}`}
@@ -90,12 +91,12 @@ export function AnotadorDelGrupoCampo({
         {onElegirOtro && <option value={OTRO}>{COPY_OTRO_USUARIO}</option>}
       </select>
       {anotadorUserId == null && !buscando && (
-        <span style={{ display: 'block', marginTop: '6px', fontSize: '13px', color: 'var(--text-2)' }}>
+        <span style={{ display: 'block', marginTop: '6px', fontSize: FONT_SIZE.caption, color: 'var(--text-2)' }}>
           {sinCuentas ? `${COPY_SALIDA_SIN_CUENTAS}.` : COPY_SIN_ANOTADOR_DETALLE}
         </span>
       )}
       {fuera && (
-        <span role="alert" style={{ display: 'block', marginTop: '6px', fontSize: '13px', color: 'var(--error-fg)' }}>
+        <span role="alert" style={{ display: 'block', marginTop: '6px', fontSize: FONT_SIZE.caption, color: 'var(--error-fg)' }}>
           Elige a alguien de esta salida para poder iniciar.
         </span>
       )}

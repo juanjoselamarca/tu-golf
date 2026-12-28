@@ -26,6 +26,7 @@ import { HoyosTardiosSheet } from './HoyosTardiosSheet'
 import { PasoSinContenido } from './PiezasDelPaso'
 import { QuienJuegaLaTarjeta } from './QuienJuegaLaTarjeta'
 import { botonBase, enEspera, tarjeta, TorreDesactualizada, TorreSinCargar } from './AvisosDeLaTorre'
+import { FONT_SIZE } from '@/lib/font-size'
 
 export function TorreDeControl({ slug, tournamentId }: { slug: string; tournamentId: string }) {
   const torre = useTorreDeControl({ slug, tournamentId, activo: true })
@@ -102,9 +103,9 @@ function TarjetaDeLaSalida({ salida, userId, onCambiar, onAnotar, onTardios }: {
       <div>
         {/* Con alerta el estado es largo («Sin anotar · 1 h 5 min»): a 390 px baja a su propia línea. */}
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', columnGap: 12, rowGap: 4 }}>
-          <h3 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: 'var(--text)', whiteSpace: 'nowrap' }}>
+          <h3 style={{ margin: 0, fontSize: FONT_SIZE.h2, fontWeight: 700, color: 'var(--text)', whiteSpace: 'nowrap' }}>
             {titulo}
-            {salida.hora && <span style={{ fontWeight: 400, fontSize: 15, color: 'var(--text-2)' }}> · {salida.hora}</span>}
+            {salida.hora && <span style={{ fontWeight: 400, fontSize: FONT_SIZE.body, color: 'var(--text-2)' }}> · {salida.hora}</span>}
           </h3>
           <EstadoDeLaSalidaTexto salida={salida} />
         </div>
@@ -122,7 +123,7 @@ function TarjetaDeLaSalida({ salida, userId, onCambiar, onAnotar, onTardios }: {
         >
           <span
             aria-hidden="true"
-            style={{ flexShrink: 0, minWidth: 30, height: 30, borderRadius: 15, background: 'var(--brand)', color: 'var(--brand-dark)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 15, fontWeight: 700, padding: '0 6px' }}
+            style={{ flexShrink: 0, minWidth: 30, height: 30, borderRadius: 15, background: 'var(--brand)', color: 'var(--brand-dark)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: FONT_SIZE.body, fontWeight: 700, padding: '0 6px' }}
           >
             {salida.tardios.hoyos}
           </span>
@@ -130,7 +131,7 @@ function TarjetaDeLaSalida({ salida, userId, onCambiar, onAnotar, onTardios }: {
             <span className="sr-only">{salida.tardios.hoyos} </span>
             {salida.tardios.hoyos === 1 ? 'Hoyo que llegó tarde' : 'Hoyos que llegaron tarde'}
           </span>
-          <span aria-hidden="true" style={{ color: 'var(--text-2)', fontSize: 20 }}>›</span>
+          <span aria-hidden="true" style={{ color: 'var(--text-2)', fontSize: FONT_SIZE.h2 }}>›</span>
         </button>
       )}
 
@@ -178,9 +179,9 @@ function AccionesDeLaTarjeta({ tarjeta: t, userId, urgente, porFinalizar, onCamb
   if (porFinalizar || urgente) {
     return (
       <>
-        {anota && <p data-testid="torre-anota" style={{ margin: 0, fontSize: 14, color: 'var(--text-2)', overflowWrap: 'anywhere' }}>{anota}</p>}
+        {anota && <p data-testid="torre-anota" style={{ margin: 0, fontSize: FONT_SIZE.small, color: 'var(--text-2)', overflowWrap: 'anywhere' }}>{anota}</p>}
         {porFinalizar && (
-          <p style={{ margin: 0, fontSize: 14, color: 'var(--text-2)', lineHeight: 1.4 }}>
+          <p style={{ margin: 0, fontSize: FONT_SIZE.small, color: 'var(--text-2)', lineHeight: 1.4 }}>
             Ya terminó, pero el resultado cuenta recién al finalizarla.
           </p>
         )}
@@ -216,12 +217,12 @@ function AccionesDeLaTarjeta({ tarjeta: t, userId, urgente, porFinalizar, onCamb
   }
   return (
     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-      <span data-testid="torre-anota" style={{ fontSize: 14, color: 'var(--text-2)', minWidth: 0, overflowWrap: 'anywhere' }}>{anota}</span>
+      <span data-testid="torre-anota" style={{ fontSize: FONT_SIZE.small, color: 'var(--text-2)', minWidth: 0, overflowWrap: 'anywhere' }}>{anota}</span>
       <button
         type="button"
         onClick={() => onCambiar(t)}
         aria-label={etiquetaCambiar}
-        style={{ ...botonBase, minHeight: 44, fontSize: 15, padding: '0 4px 0 12px', background: 'transparent', border: 'none', color: 'var(--brand-on-bg)', flexShrink: 0 }}
+        style={{ ...botonBase, minHeight: 44, fontSize: FONT_SIZE.body, padding: '0 4px 0 12px', background: 'transparent', border: 'none', color: 'var(--brand-on-bg)', flexShrink: 0 }}
       >
         Cambiar
       </button>
@@ -252,7 +253,7 @@ function EstadoDeLaSalidaTexto({ salida }: { salida: SalidaDeLaTorre }) {
   const texto = textoDelEstadoDeLaSalida(estado)
   if (enAlerta(estado)) {
     return (
-      <span data-testid="torre-estado" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'var(--status-closed-fg)', fontSize: 16, fontWeight: 600, whiteSpace: 'nowrap' }}>
+      <span data-testid="torre-estado" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'var(--status-closed-fg)', fontSize: FONT_SIZE.body, fontWeight: 600, whiteSpace: 'nowrap' }}>
         <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" style={{ display: 'inline-block', flexShrink: 0 }}>
           <circle cx="12" cy="12" r="10" />
           <line x1="12" y1="7" x2="12" y2="13" />
@@ -264,14 +265,14 @@ function EstadoDeLaSalidaTexto({ salida }: { salida: SalidaDeLaTorre }) {
   }
   if (estado.tipo === 'falta_finalizar') {
     return (
-      <span data-testid="torre-estado" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'var(--brand-on-bg)', fontSize: 16, fontWeight: 600, whiteSpace: 'nowrap' }}>
+      <span data-testid="torre-estado" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'var(--brand-on-bg)', fontSize: FONT_SIZE.body, fontWeight: 600, whiteSpace: 'nowrap' }}>
         <Flag size={18} aria-hidden="true" style={{ flexShrink: 0 }} />
         {texto}
       </span>
     )
   }
   return (
-    <span data-testid="torre-estado" style={{ color: 'var(--text-2)', fontSize: 16, fontWeight: estado.tipo === 'en_curso' ? 600 : 500, whiteSpace: 'nowrap' }}>
+    <span data-testid="torre-estado" style={{ color: 'var(--text-2)', fontSize: FONT_SIZE.body, fontWeight: estado.tipo === 'en_curso' ? 600 : 500, whiteSpace: 'nowrap' }}>
       {texto}
     </span>
   )

@@ -14,6 +14,7 @@ import { idDelCampo, loQueFalta, textoDeLoQueFalta } from './lo-que-falta'
 import { focusFirstInvalidField } from './components/DraftSyncStatus'
 import { botonDeOroStyle as principalStyle } from './pasos/estilos'
 import { bloqueosPorPaso, botonPrincipal, pasoPorClave, primerPasoConFalta, type ClaveDePaso } from './pasos/pasos'
+import { FONT_SIZE } from '@/lib/font-size'
 
 export interface DraftFooterProps {
   paso: ClaveDePaso
@@ -143,7 +144,7 @@ const secundarioStyle: React.CSSProperties = {
   color: 'var(--brand-on-bg)',
   fontFamily: 'inherit',
   fontWeight: 600,
-  fontSize: 14,
+  fontSize: FONT_SIZE.small,
   cursor: 'pointer',
 }
 
@@ -161,7 +162,7 @@ const faltaStyle: React.CSSProperties = {
   background: 'transparent',
   textAlign: 'left',
   fontFamily: 'inherit',
-  fontSize: 13,
+  fontSize: FONT_SIZE.caption,
   lineHeight: 1.35,
   color: 'var(--text-2)',
   cursor: 'pointer',
@@ -177,6 +178,6 @@ const errorStyle: React.CSSProperties = {
   color: 'var(--error-fg)',
   padding: '8px 12px',
   borderRadius: 8,
-  fontSize: 13,
+  fontSize: FONT_SIZE.caption,
   border: '1px solid var(--error-border)',
 }
