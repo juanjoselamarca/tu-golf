@@ -4,6 +4,7 @@ import { describe, it, expect } from 'vitest'
 import { buildLeaderboardFromRondaLibre } from './build-from-ronda-libre'
 import { buildLeaderboardFromLegacy } from './build-from-legacy'
 import { buildTeamPodium, computeTournamentResults, podioIndividual, type TeamStandingForPodium } from './compute-tournament-results'
+import { computeResumenCards } from './resumen-cards'
 import { rankTeamsWithCountback } from './team-tiebreak'
 import { desempateDelTorneo, type TorneoConDesempate } from '@/golf/torneo/desempate-del-torneo'
 import type { TournamentLeaderboardContext } from './types'
@@ -19,11 +20,11 @@ const ctxDe = (torneo: TorneoConDesempate, modoJuego: 'gross' | 'neto'): Tournam
   courseHoles: Array.from({ length: 18 }, (_, i) => ({ numero: i + 1, par: 4, stroke_index: i + 1 })),
 })
 const caminos = {
-  'tarjetas de grupo': (ctx: TournamentLeaderboardContext) => buildLeaderboardFromRondaLibre(TARJETAS.map(([id, xs]) => ({
+  'tarjetas de grupo': (ctx: TournamentLeaderboardContext, tarjetas = TARJETAS) => buildLeaderboardFromRondaLibre(tarjetas.map(([id, xs]) => ({
     id, nombre: id, user_id: null, handicap_de_inscripcion: false, handicap: 0, handicap_index: 0, tees: 'azul', ronda_id: 'r',
     scores: Object.fromEntries(xs.map((x, i) => [String(i + 1), x])),
   }) as DBRondaLibreJugador), ctx),
-  'tarjetas del organizador': (ctx: TournamentLeaderboardContext) => buildLeaderboardFromLegacy(TARJETAS.map(([id, xs]) => ({
+  'tarjetas del organizador': (ctx: TournamentLeaderboardContext, tarjetas = TARJETAS) => buildLeaderboardFromLegacy(tarjetas.map(([id, xs]) => ({
     id, player_name: id, handicap_at_registration: 0, profiles: null, categories: null,
     rounds: [{ round_number: 1, status: 'closed', total_gross: suma(xs), total_net: suma(xs), total_points: 0,
       hole_scores: xs.map((x, i) => ({ hole_number: i + 1, gross_score: x })) }],
@@ -50,8 +51,20 @@ describe.each(Object.entries(caminos))('%s', (_, armar) => {
     it('torneo anterior y base sin la columna: el desempate de siempre', () => {
       const antes = podio({ format: 'stroke_play', desempate: 'ultimos_hoyos' })
       expect(antes.tabla.map((t) => t.replace(/ \(desempate\)/, ''))).toEqual(['1 Zoe', '2 Ana', '3 Leo'])
+      expect(antes.resultados.map((v) => v.map((t) => t.replace(/ \(desempate\)/, '')))).toEqual([['1 Zoe', '2 Ana'], ['1 Zoe', '2 Ana']])
       expect(podio({ format: 'stroke_play', desempate: undefined })).toEqual(antes)
     })
+  })
+})
+
+describe.each(Object.entries(caminos))('tres empatados en el primer lugar · %s', (_, armar) => {
+  it.each(['gross', 'neto'] as const)('%s: los tres salen en los resultados y en el resumen del organizador', (modo) => {
+    const conEva: typeof TARJETAS = [...TARJETAS, ['Eva', tarjeta(4)]]
+    const { players, playersByGross, playersByNeto } = armar(ctxDe({ format: 'stroke_play', desempate: null }, modo), conEva)
+    const r = computeTournamentResults(playersByGross, playersByNeto, 72, null)!
+    for (const vista of [r.gross, r.neto]) expect(vista.map((l) => `${l.etiqueta} ${l.name}`)).toEqual(['T1 Ana', 'T1 Eva', 'T1 Zoe'])
+    const { mejorGross, mejorNeto } = computeResumenCards(players, playersByGross, playersByNeto, 72)
+    for (const mejor of [mejorGross, mejorNeto]) expect(mejor).toMatchObject({ nombres: ['Ana', 'Eva', 'Zoe'], score: 72, enCurso: false })
   })
 })
 
