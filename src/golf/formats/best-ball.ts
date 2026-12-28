@@ -12,6 +12,7 @@
  * (max porque más puntos = mejor en stableford)
  */
 
+import type { Desempate } from '@/golf/core/desempate'
 import { strokesRecibidosEnHoyo, puntosStablefordHoyo } from '../core/scoring'
 import { normalizedStrokeIndexByHole } from '../core/stroke-index'
 import { rankTeamsWithCountback, type EquipoConClaveDeEmpate, scorePrimarioDeEquipo } from '../leaderboard/team-tiebreak'
@@ -220,10 +221,13 @@ export function scorePrimarioBestBall(
 export function ordenarEquiposBestBall(
   teams: BestBallTeamResult[],
   formato: FormatoJuego,
-  modo: ModoJuego
+  modo: ModoJuego,
+  desempate: Desempate,
 ): EquipoConClaveDeEmpate<BestBallTeamResult>[] {
   const stableford = formato === 'stableford'
   return rankTeamsWithCountback(teams, {
+    desempate,
+    identidad: (t) => ({ nombre: t.teamNombre, id: t.teamId }),
     mode: stableford ? 'higher_wins' : 'lower_wins',
     primaryScore: (t) => scorePrimarioBestBall(t, formato, modo),
     holesPlayed: (t) => t.holesPlayed,

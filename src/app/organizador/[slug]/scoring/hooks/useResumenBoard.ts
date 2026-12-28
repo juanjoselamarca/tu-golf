@@ -11,6 +11,7 @@
 // Se refetchea cada vez que el tab se ACTIVA (y vía `reload()` tras editar un
 // handicap): el organizador siempre mira números frescos post-scoring.
 
+import { desempateDelTorneo } from '@/golf/torneo/desempate-del-torneo'
 import { tablaStablefordDelTorneo } from '@/golf/formats/tabla-stableford'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createClient } from '@/lib/supabase'
@@ -88,6 +89,7 @@ export function useResumenBoard({
           hcp,
           rounds,
           tablaStableford: tablaStablefordDelTorneo(tournament),
+          desempate: desempateDelTorneo(tournament),
         }
         const board = buildLeaderboardFromLegacy(dbPlayers, ctx, tournament.total_rounds ?? 1)
         if (!cancelled) setOut(board)

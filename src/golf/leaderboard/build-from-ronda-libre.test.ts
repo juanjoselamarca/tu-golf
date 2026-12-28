@@ -18,7 +18,7 @@ const courseHoles9 = Array.from({ length: 9 }, (_, i) => ({
 }))
 
 const ctx: TournamentLeaderboardContext = {
-  parTotal: 36,
+  desempate: 'ultimos_hoyos', parTotal: 36,
   totalHoyos: 9,
   modoJuego: 'neto',
   formatoJuego: 'stroke_play',

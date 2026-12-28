@@ -14,6 +14,7 @@
  * por stroke index igual que en juego individual.
  */
 
+import type { Desempate } from '@/golf/core/desempate'
 import { strokesRecibidosEnHoyo, puntosStablefordHoyo } from '../core/scoring'
 import { handicapDeEquipoParaHoyos } from './team-handicap'
 import { normalizedStrokeIndexByHole } from '../core/stroke-index'
@@ -174,10 +175,13 @@ export function scorePrimarioScramble(
 export function ordenarEquiposScramble(
   teams: ScrambleTeamResult[],
   formato: FormatoJuego,
-  modo: ModoJuego
+  modo: ModoJuego,
+  desempate: Desempate,
 ): EquipoConClaveDeEmpate<ScrambleTeamResult>[] {
   const stableford = formato === 'stableford'
   return rankTeamsWithCountback(teams, {
+    desempate,
+    identidad: (t) => ({ nombre: t.teamNombre, id: t.teamId }),
     mode: stableford ? 'higher_wins' : 'lower_wins',
     primaryScore: (t) => scorePrimarioScramble(t, formato, modo),
     holesPlayed: (t) => t.holesPlayed,

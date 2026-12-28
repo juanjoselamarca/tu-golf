@@ -59,7 +59,7 @@ const HCP_LEONES: LegacyHcpContext = {
 }
 
 const BASE: TournamentLeaderboardContext = {
-  parTotal: 72, totalHoyos: 18, modoJuego: 'neto', formatoJuego: 'stroke_play',
+  desempate: 'ultimos_hoyos', parTotal: 72, totalHoyos: 18, modoJuego: 'neto', formatoJuego: 'stroke_play',
   courseHoles: HOLES_BRISAS, hcp: HCP_BRISAS,
 }
 const RONDA_2_LEONES: RoundLeaderboardContext = {

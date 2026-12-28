@@ -30,7 +30,7 @@ function runBoth(players: Player[], holes: Hole[], modo: 'gross' | 'neto') {
     id: 'e1', nombre: 'E1',
     jugadores: players.map((p) => ({ id: p.id, nombre: p.nombre, handicapIndex: p.courseHcp, scores: p.scores })),
   }
-  const board: BestBallTeamResult = computeBestBallStandings([team], holes, parTotal, 'best_ball', modo)[0]
+  const board: BestBallTeamResult = computeBestBallStandings([team], holes, parTotal, 'best_ball', modo, 'ultimos_hoyos')[0]
 
   const scorerScores: Record<string, Record<number, number>> = {}
   const playerDotHcps: Record<string, number> = {}

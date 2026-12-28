@@ -43,6 +43,8 @@ export interface DBTournament {
   id: string
   /** `tournaments.stableford_points` (con `*`; ausente sin la columna). Se lee con `tablaStablefordDelTorneo`. */
   stableford_points?: unknown
+  /** `tournaments.desempate` (con `*`; `undefined` sin la columna). Se lee con `desempateDelTorneo`. */
+  desempate: string | null | undefined
   name: string
   slug: string
   format: string

@@ -28,7 +28,7 @@ describe('TeamLeaderboard del torneo en vivo — posiciones con empate', () => {
     const hoyosB = [3, 3, 3, 4, 4, 4, 4, 4, 4]
     const motor = rankTeamsWithCountback(
       [{ id: 'B', vs: -3, hoyos: hoyosB }, { id: 'A', vs: -3, hoyos: hoyosA }],
-      { mode: 'lower_wins', primaryScore: (x) => x.vs, holeScores: (x) => x.hoyos, holesPlayed: (x) => x.hoyos.length },
+      { mode: 'lower_wins', desempate: 'ultimos_hoyos', identidad: (t) => ({ nombre: t.id, id: t.id }), primaryScore: (x) => x.vs, holeScores: (x) => x.hoyos, holesPlayed: (x) => x.hoyos.length },
     )
     render(<TeamLeaderboard holeCount={9} teams={motor.map((m) => t(m.id, m.vs, 9, m.claveEmpate))} />)
     expect(filas()).toEqual(['1 A', '2 B'])
@@ -47,7 +47,7 @@ describe('TeamLeaderboard — la tabla dice cómo se desempata (UX LB P1)', () =
     const hoyosB = [3, 3, 3, 4, 4, 4, 4, 4, 4]
     const motor = rankTeamsWithCountback(
       [{ id: 'B', vs: -3, hoyos: hoyosB }, { id: 'A', vs: -3, hoyos: hoyosA }],
-      { mode: 'lower_wins', primaryScore: (x) => x.vs, holeScores: (x) => x.hoyos, holesPlayed: (x) => x.hoyos.length },
+      { mode: 'lower_wins', desempate: 'ultimos_hoyos', identidad: (t) => ({ nombre: t.id, id: t.id }), primaryScore: (x) => x.vs, holeScores: (x) => x.hoyos, holesPlayed: (x) => x.hoyos.length },
     )
     render(<TeamLeaderboard holeCount={9} teams={motor.map((m) => ({ ...t(m.id, m.vs, 9, m.claveEmpate), modo: 'neto' as const }))} />)
     expect(filas()).toEqual(['1 A', '2 B'])

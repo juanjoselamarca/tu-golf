@@ -5,6 +5,7 @@
 // (vía tab Gross/Neto, salvo match_play donde el modo es exclusivo).
 
 import type { ModoJuego, FormatoJuego } from '@/golf/core/rules'
+import type { Desempate } from '@/golf/core/desempate'
 import type { CourseTeeRow } from '@/golf/courses/resolve-player-tee'
 import type { TablaStableford } from '@/golf/core/stableford-score'
 
@@ -147,6 +148,8 @@ export interface RoundLeaderboardContext {
 export interface TournamentLeaderboardContext extends RoundLeaderboardContext {
   modoJuego: ModoJuego
   formatoJuego: FormatoJuego
+  /** Qué hace el torneo con un empate (`desempateDelTorneo`). Obligatorio: un caller que lo olvida no compila. */
+  desempate: Desempate
   /**
    * Contexto PROPIO de las rondas que se juegan en otra cancha (o con otra
    * cantidad de hoyos) que la ronda 1, por `round_number`. Las rondas que no

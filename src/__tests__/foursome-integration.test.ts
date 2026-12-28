@@ -45,7 +45,7 @@ describe('Foursome Integration', () => {
       scores: Object.fromEntries(HOLES_PAR72.map(h => [String(h.numero), h.par + 1])),
     }
     const results = [calcularFoursome(teamA, HOLES_PAR72, PAR_TOTAL), calcularFoursome(teamB, HOLES_PAR72, PAR_TOTAL)]
-    const sorted = ordenarEquiposFoursome(results, 'stroke_play', 'gross')
+    const sorted = ordenarEquiposFoursome(results, 'stroke_play', 'gross', 'ultimos_hoyos')
     expect(sorted[0].teamId).toBe('a')
   })
 })

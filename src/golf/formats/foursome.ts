@@ -18,6 +18,7 @@
  * 3. Tracking de quién tira en cada hoyo (para display)
  */
 
+import type { Desempate } from '@/golf/core/desempate'
 import { strokesRecibidosEnHoyo, puntosStablefordHoyo } from '../core/scoring'
 import { handicapDeEquipoParaHoyos } from './team-handicap'
 import { normalizedStrokeIndexByHole } from '../core/stroke-index'
@@ -207,10 +208,13 @@ export function scorePrimarioFoursome(
 export function ordenarEquiposFoursome(
   teams: FoursomeTeamResult[],
   formato: FormatoJuego,
-  modo: ModoJuego
+  modo: ModoJuego,
+  desempate: Desempate,
 ): EquipoConClaveDeEmpate<FoursomeTeamResult>[] {
   const stableford = formato === 'stableford'
   return rankTeamsWithCountback(teams, {
+    desempate,
+    identidad: (t) => ({ nombre: t.teamNombre, id: t.teamId }),
     mode: stableford ? 'higher_wins' : 'lower_wins',
     primaryScore: (t) => scorePrimarioFoursome(t, formato, modo),
     holesPlayed: (t) => t.holesPlayed,

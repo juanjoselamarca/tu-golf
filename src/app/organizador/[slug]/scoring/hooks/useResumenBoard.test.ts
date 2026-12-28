@@ -32,7 +32,7 @@ const TOURNAMENT: ScoringTournament = {
   format: 'stroke_play',
   modo_juego: 'neto',
   formato_juego: 'stroke_play',
-  hole_count: 18,
+  desempate: 'ultimos_hoyos', hole_count: 18,
   total_rounds: 1,
   tees: null,
   hcp_calc_mode: null,

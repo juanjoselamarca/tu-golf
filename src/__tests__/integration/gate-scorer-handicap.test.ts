@@ -368,7 +368,7 @@ describe('Gate scorer — formatos por equipo sobre batch 2 (best_ball / scrambl
     const c = await ctxDe('gate-scorer-bestball')
     const { teams } = await fetchBestBallTeams(supabase as never, c.id, c.parTotal, leerIndicesDelCliente(supabase))
     expect(teams.length, 'equipos best_ball seedeados').toBeGreaterThanOrEqual(2)
-    const standings = computeBestBallStandings(teams, c.holes, c.parTotal, c.formato, c.modo, hoyosDesdeElUno(c.holeCount))
+    const standings = computeBestBallStandings(teams, c.holes, c.parTotal, c.formato, c.modo, 'ultimos_hoyos', hoyosDesdeElUno(c.holeCount))
     asertarBoardNeto('best_ball', standings, teams.length, c.holeCount)
   })
 
@@ -376,7 +376,7 @@ describe('Gate scorer — formatos por equipo sobre batch 2 (best_ball / scrambl
     const c = await ctxDe('gate-scorer-scramble')
     const { teams } = await fetchScrambleTeams(supabase as never, c.id)
     expect(teams.length, 'equipos scramble seedeados').toBeGreaterThanOrEqual(2)
-    const standings = computeScrambleStandings(teams, c.holes, c.parTotal, c.formato, c.modo, hoyosDesdeElUno(c.holeCount))
+    const standings = computeScrambleStandings(teams, c.holes, c.parTotal, c.formato, c.modo, 'ultimos_hoyos', hoyosDesdeElUno(c.holeCount))
     asertarBoardNeto('scramble', standings, teams.length, c.holeCount)
   })
 
@@ -384,7 +384,7 @@ describe('Gate scorer — formatos por equipo sobre batch 2 (best_ball / scrambl
     const c = await ctxDe('gate-scorer-foursome')
     const { teams, memberNames } = await fetchScrambleTeams(supabase as never, c.id)
     expect(teams.length, 'equipos foursome seedeados').toBeGreaterThanOrEqual(2)
-    const standings = computeFoursomeStandings(teams, memberNames, c.holes, c.parTotal, c.formato, c.modo, hoyosDesdeElUno(c.holeCount))
+    const standings = computeFoursomeStandings(teams, memberNames, c.holes, c.parTotal, c.formato, c.modo, 'ultimos_hoyos', hoyosDesdeElUno(c.holeCount))
     asertarBoardNeto('foursome', standings, teams.length, c.holeCount)
   })
 })

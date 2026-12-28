@@ -23,7 +23,7 @@ function board(tabla?: TablaStableford) {
     tees: 'azul', ronda_id: 'r1',
   })) as unknown as DBRondaLibreJugador[]
   const out = buildLeaderboardFromRondaLibre(jugadores, {
-    parTotal: 12, totalHoyos: 3, modoJuego: 'gross', formatoJuego: 'stableford', courseHoles: HOYOS,
+    desempate: 'ultimos_hoyos', parTotal: 12, totalHoyos: 3, modoJuego: 'gross', formatoJuego: 'stableford', courseHoles: HOYOS,
     ...(tabla ? { tablaStableford: tabla } : {}),
   })
   return render(

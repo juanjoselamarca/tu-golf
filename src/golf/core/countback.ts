@@ -77,17 +77,38 @@ export const ANOTACION_DESEMPATE = '(desempate)'
  */
 export function textoDelDesempate(holeCount: number, medida: string | null): string {
   const empate = medida ? `Empate en ${medida}` : 'Empate'
+  const plural = medida === 'puntos'
+  const { lista, hay, conElUltimo } = tramosEnPalabras(holeCount)
+  const cierre = 'hoyo a hoyo desde el primero'
+  if (!hay && !conElUltimo) return `${empate}: desempata ${cierre}.`
+  const el = plural ? 'los' : 'el'
+  const de = medida ? `${el} ${medida} de ` : ''
+  const tramos = hay
+    ? `${de}los últimos ${lista} hoyos de la tarjeta${conElUltimo ? `, después ${medida ? `${el} del` : 'el'} último` : ''}`
+    : `${medida ? `${el} ${medida} del` : 'el'} último hoyo`
+  return `${empate}: ${medida && !plural ? 'desempata' : 'desempatan'} ${tramos} y luego ${cierre}.`
+}
+
+/** Los tramos de más de un hoyo («9, 6 y 3») y si además se compara el último solo. */
+function tramosEnPalabras(holeCount: number): { lista: string; hay: boolean; conElUltimo: boolean } {
   const largos = countbackSegments(holeCount).map(([from, to]) => to - from + 1)
   const varios = largos.filter((k) => k > 1)
-  const conElUltimo = largos.includes(1)
   const lista = varios.length <= 1 ? varios.join('') : `${varios.slice(0, -1).join(', ')} y ${varios[varios.length - 1]}`
-  const cierre = 'hoyo a hoyo desde el primero'
-  if (varios.length === 0 && !conElUltimo) return `${empate}: desempata ${cierre}.`
-  const de = medida ? `el ${medida} de ` : ''
-  const tramos = varios.length > 0
-    ? `${de}los últimos ${lista} hoyos de la tarjeta${conElUltimo ? `, después ${medida ? 'el del' : 'el'} último` : ''}`
-    : `${medida ? `el ${medida} del` : 'el'} último hoyo`
-  return `${empate}: ${medida ? 'desempata' : 'desempatan'} ${tramos} y luego ${cierre}.`
+  return { lista, hay: varios.length > 0, conElUltimo: largos.includes(1) }
+}
+
+/**
+ * La línea bajo una tabla con desempatados: `textoDelDesempate` y, en neto, cómo se restan los golpes. Sin eso, quien
+ * suma los últimos 9 con otro método (la mitad del hándicap) llega a otro ganador (#1199).
+ */
+export function notaDelDesempate(holeCount: number, medida: string | null): string {
+  const texto = textoDelDesempate(holeCount, medida)
+  return medida === 'neto' ? `${texto} Los golpes se restan hoyo a hoyo por stroke index.` : texto
+}
+
+/** La opción del organizador: «Desempatar por últimos 9, 6 y 3»; en 9 hoyos, «…últimos 6 y 3». */
+export function opcionDeUltimosHoyos(holeCount: number): string {
+  return `Desempatar por últimos ${tramosEnPalabras(holeCount).lista}`
 }
 
 /**

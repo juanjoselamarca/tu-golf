@@ -108,7 +108,7 @@ describe.skipIf(!hasCreds)('board individual unificado — data de la base de pr
     loaded.push({
       slug,
       ctx: {
-        parTotal: Array.from(parByHole.values()).reduce((s, p) => s + p, 0),
+        desempate: 'ultimos_hoyos', parTotal: Array.from(parByHole.values()).reduce((s, p) => s + p, 0),
         totalHoyos: row.hole_count ?? 18,
         modoJuego: (row.modo_juego === 'neto' ? 'neto' : 'gross') as ModoJuego,
         formatoJuego: ((row.formato_juego ?? row.format ?? 'stroke_play') as FormatoJuego),

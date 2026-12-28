@@ -11,6 +11,7 @@
 
 import { indicesDePerfil } from '@/lib/data/indices-de-perfil'
 import { nombresDePerfil } from '@/lib/data/nombres-de-perfil'
+import { desempateDelTorneo } from '@/golf/torneo/desempate-del-torneo'
 import { conPuntosPropios, juegaConPuntosPropios, tablaStablefordDelTorneo } from '@/golf/formats/tabla-stableford'
 import { boardPublicoRondaLibre, etiquetaDelFormato, gwiDelBoardPublico, torneoPublicaNetoCompleto, vistaPublica, type VistaPublica } from '@/lib/data/tournaments/vista-publica'
 import { AvisoSoloBruto } from './components/AvisoSoloBruto'
@@ -228,6 +229,7 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
       parTotal, totalHoyos, modoJuego, formatoJuego, courseHoles,
       // La tabla del torneo: la misma en el camino legacy y en el de grupos (ronda libre).
       tablaStableford: tablaStablefordDelTorneo(tournament),
+      desempate: desempateDelTorneo(tournament),
     }
 
     // Qué puede VER este visor (decisiones de producto 08-oct, `vista-publica.ts`):
@@ -299,7 +301,7 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
     // bruta, ranking y totales en gross (`vista.modo`). Con tabla de equipos, el pie es
     // de equipos (foursome, mejor bola DQ); el WD/DQ de un equipo que sigue va marcado.
     const equipos = await armarEquiposDelBoard(supabase, {
-      tournamentId: tournament.id, formatoReal: formatoJuego, formato: formatoJuego, modo: vista.modo,
+      tournamentId: tournament.id, formatoReal: formatoJuego, formato: formatoJuego, modo: vista.modo, desempate: ctx.desempate,
       courseHoles, parTotal, totalHoyos, hoyoInicio: tournament.hoyo_inicio, status: tournament.status, leerIndices: indicesDePerfil, porTarjeta,
     })
     if (equipos) {

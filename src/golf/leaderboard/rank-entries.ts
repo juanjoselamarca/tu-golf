@@ -11,6 +11,7 @@
 
 import { applyCountback } from '@/golf/core/countback'
 import type { CountbackMode, CountbackPlayer, CountbackResult } from '@/golf/core/countback'
+import { compararEmpatados, type Desempate } from '@/golf/core/desempate'
 import type { FormatoJuego } from '@/golf/core/rules'
 import type { PlayerConHandicap } from '@/lib/golf-data'
 import type { LeaderboardEntry, PuntosDeLaVista, VistaDelBoard } from './types'
@@ -101,6 +102,8 @@ export interface RankEntriesOptions {
   parTotal: number
   /** Formato del torneo (gobierna el modo del countback). */
   formatoJuego: FormatoJuego
+  /** Qué hace el torneo con un empate (`desempateDelTorneo`). Con 'empate' no corre el countback: comparten lugar. */
+  desempate: Desempate
   /** Función para extraer el nombre. Permite que un mismo `entries` produzca varios
    *  rankings con nombres "Juan (gross)" / "Juan (neto)" si hiciera falta. Por defecto, e.name. */
   nameOf?: (e: LeaderboardEntry, index: number) => string
@@ -126,7 +129,7 @@ export function rankEntries(
 ): RankedOutput {
   if (entries.length === 0) return { players: [], order: [] }
 
-  const { parTotal } = opts
+  const { parTotal, desempate } = opts
   const nameOf = opts.nameOf ?? ((e) => e.name)
 
   // Sort por el modo elegido. stableford siempre higher-wins.
@@ -145,7 +148,13 @@ export function rankEntries(
     if (byHoles !== 0) return byHoles
     // Sigue el empate: arriba el que tiene tarjeta hoyo a hoyo. Una ronda con
     // sólo los totales cargados no puede ponerse sobre una vuelta detallada.
-    return cardHoleCount(b.entry) - cardHoleCount(a.entry)
+    const byCard = cardHoleCount(b.entry) - cardHoleCount(a.entry)
+    if (byCard !== 0 || desempate !== 'empate') return byCard
+    // Van a quedar empatados: un orden que no dependa de cómo llegaron de la base.
+    return compararEmpatados(
+      { nombre: nameOf(a.entry, a.originalIndex), id: a.entry.id ?? '' },
+      { nombre: nameOf(b.entry, b.originalIndex), id: b.entry.id ?? '' },
+    )
   })
 
   // Countback: dirección la decide el MODO de la vista, no el formato del
@@ -197,7 +206,7 @@ export function rankEntries(
     const sinDatosDeCountback = group.some((g) => g.scores.length === 0
       || (mode === 'neto' && hoyosConDato(sorted[Number(g.id)].entry.netScores) < holeCount))
 
-    if (group.length > 1 && todasTerminadas && !sinDatosDeCountback) {
+    if (desempate === 'ultimos_hoyos' && group.length > 1 && todasTerminadas && !sinDatosDeCountback) {
       cbResults.push(...applyCountback(group, cbMode, holeCount))
     } else {
       cbResults.push(
@@ -207,7 +216,7 @@ export function rankEntries(
           primaryScore: g.primaryScore,
           resolvedByCountback: false,
           annotation: '',
-          // Empate provisorio (alguien sigue en cancha): todos en el mismo subgrupo → "T".
+          // Empate provisorio (alguien sigue en cancha) o el torneo no desempata: mismo subgrupo → "T".
           subgrupo: 0,
         })),
       )

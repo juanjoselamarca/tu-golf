@@ -11,7 +11,7 @@ const courseHoles = Array.from({ length: 18 }, (_, i) => ({
   numero: i + 1, par: 4, stroke_index: i < 9 ? 2 * i + 1 : 2 * (i - 9) + 2,
 }))
 const ctx: TournamentLeaderboardContext = {
-  parTotal: 72, totalHoyos: 18, modoJuego: 'neto', formatoJuego: 'stroke_play', courseHoles,
+  desempate: 'ultimos_hoyos', parTotal: 72, totalHoyos: 18, modoJuego: 'neto', formatoJuego: 'stroke_play', courseHoles,
 }
 
 // A: HCP 0, 72 (36 atrás). C: HCP 20, 92 (47 adelante, 45 atrás → 35 neto atrás). Los dos, 72 neto.

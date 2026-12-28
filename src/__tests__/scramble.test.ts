@@ -81,7 +81,7 @@ describe('Scramble', () => {
       const rA = calcularScramble(teamA, HOLES_9, PAR_9)
       const rB = calcularScramble(teamB, HOLES_9, PAR_9)
 
-      const sorted = ordenarEquiposScramble([rA, rB], 'stroke_play', 'gross')
+      const sorted = ordenarEquiposScramble([rA, rB], 'stroke_play', 'gross', 'ultimos_hoyos')
       expect(sorted[0].teamId).toBe('b') // menor gross primero
     })
 
@@ -98,7 +98,7 @@ describe('Scramble', () => {
       const rA = calcularScramble(teamA, HOLES_9, PAR_9)
       const rB = calcularScramble(teamB, HOLES_9, PAR_9)
 
-      const sorted = ordenarEquiposScramble([rA, rB], 'stableford', 'neto')
+      const sorted = ordenarEquiposScramble([rA, rB], 'stableford', 'neto', 'ultimos_hoyos')
       expect(sorted[0].teamId).toBe('b') // mayor stableford primero
     })
   })
