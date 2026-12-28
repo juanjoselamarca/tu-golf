@@ -21,8 +21,7 @@ import { buildTeamRows, type TeamHole } from '@/golf/notifications/team-rows'
 import type { SpectatorPlayer } from '@/golf/notifications/spectator'
 import { hoyosDeLaRonda } from '@/golf/core/hoyos-jugados'
 import { anotadoresDeEquipos, equiposQueAnota } from '@/golf/ronda-libre/anotador-de-equipo'
-import { esRondaDeEquiposDeClub, type HandicapOrigen } from '@/golf/ronda-libre/equipos-de-club'
-import { tarjetaPublicaNetoCompleto } from '@/golf/ronda-libre/permisos'
+import type { HandicapOrigen } from '@/golf/ronda-libre/equipos-de-club'
 import { netoEnVivoDeLaTarjeta } from '@/golf/leaderboard/neto-en-vivo'
 import { hoyosCerradosDeLaRonda } from '@/golf/ronda-libre/hoyos-cerrados-del-grupo'
 import { retirosDeLaTarjetaDeTorneo, type RetirosDeLaTarjeta } from '@/golf/ronda-libre/retiros-de-torneo'
@@ -228,10 +227,9 @@ export async function loadRoundForPush(admin: SupabaseClient, codigo: string, sc
   const teamRows = (modo: ModoJuego) =>
     buildTeamRows({ equipos, holes: teamHoles, formato, modo, netoEnVivoConHcpCompleto: netoEnVivoDeLaTarjeta(torneo, modo) })
   const modo = (ronda.modo_juego ?? 'gross') as ModoJuego
-  // The same net a viewer without an account gets on the page of the round (`datosRondaLibrePublicos`).
-  const netHidden = modo === 'neto' && !esRondaDeEquiposDeClub(formato, equipos)
-    && !tarjetaPublicaNetoCompleto({ formato_juego: formato, modo_juego: modo, ronda_libre_jugadores: jugadoresRaw })
-  const forDevice = netHidden ? teamRows('gross').map(r => ({ ...r, netHidden })) : teamRows(modo)
+  // A follower without an account reads the same as one with it: the page of the round shows them the net too
+  // (`datosRondaLibrePublicos`, decision of 28-dec).
+  const rows = bolaCompartida ? teamRows(modo) : []
 
   return {
     rondaId: ronda.id,
@@ -241,7 +239,7 @@ export async function loadRoundForPush(admin: SupabaseClient, codigo: string, sc
     estado: ronda.estado ?? 'en_curso',
     players,
     teams: bolaCompartida
-      ? { version, rows: { user: teamRows(modo), device: forDevice }, scoredByCaller: teamsScoredBy(ronda, equipos, scorerUserId) }
+      ? { version, rows: { user: rows, device: rows }, scoredByCaller: teamsScoredBy(ronda, equipos, scorerUserId) }
       : null,
     formato: ronda.formato_juego,
     hoyosCerrados,
