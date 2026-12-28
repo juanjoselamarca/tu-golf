@@ -56,13 +56,10 @@ export interface UseRondaLibreLiveResult {
   /** Consulta ya (botón "Actualizar" / "Reintentar"). */
   retry: () => void
   /**
-   * Qué puede ver este visor (regla canónica `vistaPublica`): null = todo (tiene
-   * sesión); si no, la vista pública: `sinNeto` (nada neto) y `soloBruto` (ronda
-   * neto: clasificación bruta en `modo`/`formato`).
+   * Qué puede ver este visor (regla canónica `vistaPublica`): null = todo; si no, la vista pública. `soloBruto` fuera
+   * de la Timba es el neto que no se pudo armar: clasificación bruta en `modo`/`formato`, la misma con y sin sesión.
    */
   vistaVisor: VistaPublica | null
-  /** El visor tiene sesión pero el neto no cargó (se reintenta solo). */
-  errorNeto: boolean
 }
 
 /**
@@ -207,7 +204,9 @@ export function useRondaLibreLive(codigo: string, onRefresh?: () => void): UseRo
         // bruto no es el de la ronda). Birdies/eagles son contra el par: siempre.
         const sesion = hcpSesionRef.current
         const avisar = !primera && getNotifPrefs().spectator
-        if (res.vista?.soloBruto && sesion) {
+        // Timba: el propio hándicap llega por /hcp. Fuera de ella, `soloBruto` es el neto que no se pudo armar y todo
+        // visor lo ve en bruto (Fable PR1 P1: con sesión no se rehidrata, dos teléfonos no avisan líderes distintos).
+        if (res.vista?.soloBruto && sesion && esJuegoConPlata(res.ronda.formato_juego)) {
           const { ronda: r } = rehidratarHandicaps(res.ronda, res.equipos, sesion)
           const chs = aplicarHcpConSesion({ courseHcpMap: res.courseHcpMap, courseHcpCompletoMap: res.courseHcpCompletoMap, displayHcpMap: res.displayHcpMap, sinIndice: res.sinIndice }, sesion).courseHcpMap
           revisarEventos(r, res.parMap, res.siMap, chs, avisar)
@@ -254,17 +253,17 @@ export function useRondaLibreLive(codigo: string, onRefresh?: () => void): UseRo
     ? Math.min(INTERVALO_EN_VIVO_S, Math.max(0, Math.ceil((nextPollAt - ahora) / 1000)))
     : INTERVALO_EN_VIVO_S
 
-  // Privacidad (decisiones de Juanjo 08-oct; regla canónica `vistaPublica`,
-  // src/lib/data/tournaments/vista-publica.ts). La respuesta pública es la de un
-  // visor SIN sesión (`vistaPublicaResp`): sin neto, y en una ronda neto sólo bruto.
-  // Una vez por carga (y si cambia la lista de jugadores) se pide la ruta privada:
-  // con sesión trae los handicaps y este visor ve todo; sin sesión responde 401 y
-  // queda la vista pública. Si falla, se reintenta con backoff.
+  // Regla canónica `vistaPublica` (src/lib/data/tournaments/vista-publica.ts). Desde el 28-dic la respuesta pública trae
+  // el neto y el HCP de todos. Una vez por carga (y si cambia la lista de jugadores) se pide la ruta privada: con sesión
+  // trae los handicaps (en la Timba, el propio); sin sesión responde 401. Si falla, se reintenta con backoff. Con el
+  // neto público degradado (`soloBruto` fuera de la Timba) no se pide: ese visor ve el bruto igual que el anónimo.
   const jugadores = ronda?.ronda_libre_jugadores ?? []
   // `|| '-'`: una ronda sin jugadores igual resuelve el estado (si no, spinner eterno).
   const claveJugadores = ronda ? jugadores.map(j => j.id).sort().join(',') || '-' : ''
+  const soloBrutoPublico = !!vistaPublicaResp?.soloBruto
+  const netoDegradado = soloBrutoPublico && !esJuegoConPlata(ronda?.formato_juego)
   useEffect(() => {
-    if (!claveJugadores) return
+    if (!claveJugadores || netoDegradado) return
     let vigente = true
     let reintento: ReturnType<typeof setTimeout> | null = null
     // Backoff: 10 s, 20 s, 40 s… tope 2 min.
@@ -287,7 +286,7 @@ export function useRondaLibreLive(codigo: string, onRefresh?: () => void): UseRo
         // sembrado (en bruto no se calcula). Se siembra YA, sin avisar, para que el
         // primer cambio de líder real sí se notifique.
         const ult = ultimoOkRef.current
-        if (primeraVez && ult?.vista?.soloBruto) {
+        if (primeraVez && ult?.vista?.soloBruto && esJuegoConPlata(ult.ronda.formato_juego)) {
           const { ronda: r2 } = rehidratarHandicaps(ult.ronda, ult.equipos, r.data)
           const chs = aplicarHcpConSesion({ courseHcpMap: ult.courseHcpMap, courseHcpCompletoMap: ult.courseHcpCompletoMap, displayHcpMap: ult.displayHcpMap, sinIndice: ult.sinIndice }, r.data).courseHcpMap
           revisarEventos(r2, ult.parMap, ult.siMap, chs, false)
@@ -301,14 +300,13 @@ export function useRondaLibreLive(codigo: string, onRefresh?: () => void): UseRo
       vigente = false
       if (reintento) clearTimeout(reintento)
     }
-  }, [codigo, claveJugadores, intentoHcp, revisarEventos])
+  }, [codigo, claveJugadores, netoDegradado, intentoHcp, revisarEventos])
 
-  const conSesion = claveJugadores && estadoSesion === 'ok' ? hcpSesion : null
+  const conSesion = claveJugadores && estadoSesion === 'ok' && !netoDegradado ? hcpSesion : null
   const hcp = useMemo(
     () => aplicarHcpConSesion({ courseHcpMap, courseHcpCompletoMap, displayHcpMap, sinIndice }, conSesion),
     [courseHcpMap, courseHcpCompletoMap, displayHcpMap, sinIndice, conSesion],
   )
-  const soloBrutoPublico = !!vistaPublicaResp?.soloBruto
   const datos = useMemo(
     () => (ronda && soloBrutoPublico && conSesion ? rehidratarHandicaps(ronda, equipos, conSesion) : { ronda, equipos }),
     [ronda, equipos, soloBrutoPublico, conSesion],
@@ -317,14 +315,12 @@ export function useRondaLibreLive(codigo: string, onRefresh?: () => void): UseRo
     // La respuesta pública ya leyó el índice del perfil de todos (`indicesDePerfil`, decisión 28-dic): quien sigue en
     // `sinIndice` no tiene índice ("S/Ind"), con o sin sesión.
     () => crearHcpAMostrar(datos.ronda?.ronda_libre_jugadores ?? [], hcp.displayHcpMap, hcp.sinIndice, 'todos'),
-    [datos.ronda, hcp.displayHcpMap, hcp.sinIndice, conSesion],
+    [datos.ronda, hcp.displayHcpMap, hcp.sinIndice],
   )
-  // Lo que ve ESTE visor: con sesión, todo; si no (o mientras no se sabe), la pública.
-  const vistaVisor: VistaPublica | null = conSesion || !vistaPublicaResp ? null : vistaPublicaResp
-  const errorNeto = !!vistaVisor?.sinNeto && estadoSesion === 'error'
-  // Ronda neto: mientras se resuelve si este visor ve el neto, sigue "cargando"
-  // (sin parpadear la clasificación bruta a quien sí tiene sesión).
-  const esperandoNeto = soloBrutoPublico && estadoSesion === 'pendiente'
+  // Lo que ve ESTE visor: el neto degradado, en bruto para todos; si no, con sesión todo y sin ella la pública.
+  const vistaVisor: VistaPublica | null = netoDegradado ? vistaPublicaResp : conSesion || !vistaPublicaResp ? null : vistaPublicaResp
+  // Timba: mientras se resuelve si este visor tiene sesión, sigue "cargando" (sin parpadear la vista sin hándicaps).
+  const esperandoNeto = soloBrutoPublico && !netoDegradado && estadoSesion === 'pendiente'
 
   const timeSinceUpdate = textoActualizadoHace(segundosDesdeElDato(llegada?.ms ?? null, llegada?.edadS ?? 0, ahora))
 
@@ -345,6 +341,6 @@ export function useRondaLibreLive(codigo: string, onRefresh?: () => void): UseRo
     loading: loading || esperandoNeto, notFound, fetchError, role,
     countdown, timeSinceUpdate,
     retry,
-    vistaVisor, errorNeto,
+    vistaVisor,
   }
 }

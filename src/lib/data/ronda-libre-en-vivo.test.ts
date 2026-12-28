@@ -246,6 +246,40 @@ describe('cargarRondaLibreEnVivo', () => {
     expect(vi.mocked(resolverCourseData).mock.calls.every(c => !c[6]?.lanzarSiFalla)).toBe(true)
   })
 
+  // Fable PR1: desde el 28-dic la ronda SUELTA neto (sin torneo) también publica su neto completo, así que una falla
+  // permanente tiene que caer al mismo bruto sin caché que la copa, no a un neto degradado ni a 503 en cada poll.
+  it('ronda suelta neto pública: falla permanente en hoyos o ratings, o cancha vacía → netoPublicoSinLeer; señal caída → error', async () => {
+    const { resolverCourseData } = await import('@/golf/core/course-handicap')
+    const { LecturaFallidaError } = await import('@/lib/red/lectura-fallida')
+    const { datosRondaLibrePublicos } = await import('@/lib/data/tournaments/vista-publica')
+    const SUELTA = { ...NUEVE, id: 'r-suelta', formato_juego: 'stroke_play' }
+    const sb = (holes: { data: unknown; error?: unknown }) =>
+      fakeSupabase({ rondas_libres: { data: SUELTA }, tournament_groups: { data: [] }, course_holes: holes })
+    const cargar = (s: ReturnType<typeof sb>) => cargarRondaLibreEnVivo(s as never, 'ABC123', null, { respuestaPublica: true })
+    const avisos = () => captureError.mock.calls.filter(c => (c as unknown as [unknown, { context?: string }])[1]?.context === 'data.cargarRondaLibreEnVivo.netoPublico')
+    const enBruto = (r: Awaited<ReturnType<typeof cargarRondaLibreEnVivo>>) => {
+      expect(r.status).toBe('ok')
+      if (r.status !== 'ok') return
+      expect(r.netoPublicoSinLeer).toBe(true)
+      const pub = datosRondaLibrePublicos(r)
+      expect(pub.vista).toMatchObject({ soloBruto: true, modo: 'gross' })
+      expect(pub.courseHcpMap).toEqual({})
+      expect(pub.ronda.ronda_libre_jugadores.every(j => j.handicap === null)).toBe(true)
+    }
+    captureError.mockClear()
+    enBruto(await cargar(sb({ data: null, error: { code: '42501', message: 'permission denied' } })))
+    enBruto(await cargar(sb({ data: [] })))
+    vi.mocked(resolverCourseData).mockRejectedValueOnce(new LecturaFallidaError('ratings', '42501'))
+    enBruto(await cargar(sb(HOYOS_C1.course_holes)))
+    expect(avisos()).toHaveLength(1)
+    expect((await cargar(sb({ data: null, error: { code: '57014', message: 'statement timeout' } }))).status).toBe('error')
+    vi.mocked(resolverCourseData).mockRejectedValueOnce(new LecturaFallidaError('ratings', '57014'))
+    expect((await cargar(sb(HOYOS_C1.course_holes))).status).toBe('error')
+    const bien = await cargar(sb(HOYOS_C1.course_holes))
+    expect(bien.status).toBe('ok')
+    if (bien.status === 'ok') expect(bien.netoPublicoSinLeer).toBe(false)
+  })
+
   it('tarjeta de la copa de 9 → escala de 9, con o sin marca de inscripción; ronda libre de 9 → 18; de 18 no consulta', async () => {
     const { resolverHandicapDisplayDeRonda } = await import('@/golf/core/course-handicap')
     const escalaPedida = () => vi.mocked(resolverHandicapDisplayDeRonda).mock.calls.map(c => c[2].hoyosDelHcpVisible)
