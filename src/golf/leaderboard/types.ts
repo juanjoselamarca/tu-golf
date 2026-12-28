@@ -66,8 +66,7 @@ export interface LeaderboardEntry {
   scores: (number | null)[]
   /**
    * Golpes NETOS por hoyo de la misma tarjeta que `scores` (bruto menos los golpes recibidos en ese hoyo). Es lo que
-   * compara el desempate de un ranking neto (R&A/USGA, Procedimientos del Comité 5A(6)): con el bruto ganaba el de
-   * menor hándicap. Sin ellos, un empate en neto queda empatado: nunca se desempata con el bruto.
+   * compara el desempate de un ranking neto: con el bruto ganaba el de menor hándicap. Si falta alguno, un empate en neto queda empatado: nunca se desempata con el bruto.
    */
   netScores?: (number | null)[]
   /**

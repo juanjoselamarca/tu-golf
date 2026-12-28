@@ -146,6 +146,18 @@ describe('rankEntries — canario del dual leaderboard', () => {
     expect(players.map((p) => p.name)).toEqual(['X', 'Y'])
   })
 
+  it('un solo empatado sin su neto completo deja a todos empatados: el hoyo que falta no vale 0 golpes', () => {
+    const base = { grossTotal: 72, netTotal: 72, scores: Array(18).fill(4) }
+    const conHueco = [...Array(17).fill(4), null]
+    for (const netScores of [undefined, conHueco]) {
+      const { players } = rankEntries([
+        { ...entry({ name: 'X', ...base }), netScores: Array(18).fill(4) },
+        { ...entry({ name: 'Y', ...base }), netScores },
+      ], 'neto', opts)
+      expect(players[0].claveEmpate).toBe(players[1].claveEmpate)
+    }
+  })
+
   it('torneo Stableford con vista Gross usa lower_wins countback (fix bug)', () => {
     // Bug previo: cuando formatoJuego === 'stableford', cbMode se forzaba
     // a 'higher_wins' incluso si mode === 'gross'. Resultado: ante empate

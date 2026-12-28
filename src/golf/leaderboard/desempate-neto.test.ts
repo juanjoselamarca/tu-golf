@@ -1,5 +1,5 @@
 // #1199: el desempate de un torneo neto individual, de la tarjeta al tablero, por los dos caminos que lo arman.
-// R&A/USGA, Procedimientos del Comité 5A(6): en neto se comparan los últimos 9, 6 y 3 con sus golpes restados.
+// Se comparan los últimos 9, 6 y 3 con los golpes ya restados hoyo a hoyo, según el stroke index.
 import { describe, it, expect } from 'vitest'
 import { buildLeaderboardFromRondaLibre } from './build-from-ronda-libre'
 import { buildLeaderboardFromLegacy } from './build-from-legacy'
@@ -45,6 +45,58 @@ describe('desempate neto individual (#1199)', () => {
       }],
     }) as unknown as DBPlayer
     const { playersByNeto } = buildLeaderboardFromLegacy([player('A', 0, A), player('C', 20, C)], ctx, 1)
+    expect(playersByNeto.map((p) => p.id)).toEqual(['C', 'A'])
+  })
+})
+
+type Hoyos = TournamentLeaderboardContext['courseHoles']
+const libre = (id: string, handicap: number, xs: number[]) => ({
+  id, nombre: id, user_id: null, handicap_de_inscripcion: false, handicap, handicap_index: handicap,
+  tees: 'azul', ronda_id: 'r', scores: Object.fromEntries(xs.map((x, i) => [String(i + 1), x])),
+}) as DBRondaLibreJugador
+const legacy = (id: string, hcp: number, ...rondas: number[][]) => ({
+  id, player_name: id, handicap_at_registration: hcp, profiles: null, categories: null,
+  rounds: rondas.map((xs, r) => ({
+    round_number: r + 1, status: 'closed', total_gross: suma(xs), total_net: suma(xs) - hcp, total_points: 0,
+    hole_scores: xs.map((x, i) => ({ hole_number: i + 1, gross_score: x })),
+  })),
+}) as unknown as DBPlayer
+/** Par 4 en todos los hoyos, más `extra[hoyo]` golpes. */
+const tarjeta = (n: number, extra: Record<number, number>) => Array.from({ length: n }, (_, i) => 4 + (extra[i + 1] ?? 0))
+const clave = (ps: { id?: string; claveEmpate?: string | null }[]) => Object.fromEntries(ps.map((p) => [p.id, p.claveEmpate]))
+
+describe('desempate neto individual: casos borde', () => {
+  // 9 hoyos con SI impares 1..17 (los de una ida de 18): HCP 2 = un golpe en los hoyos 8 y 9.
+  const hoyos9: Hoyos = Array.from({ length: 9 }, (_, i) => ({ numero: i + 1, par: 4, stroke_index: 17 - 2 * i }))
+  const ctx9: TournamentLeaderboardContext = { ...ctx, parTotal: 36, totalHoyos: 9, courseHoles: hoyos9 }
+
+  it('9 hoyos: decide el neto de los últimos 6, con el SI llevado a 1..9', () => {
+    // X: +2 en el 1 y golpes en 8 y 9 → 22 neto en los últimos 6. Y: HCP 0 y par → 24.
+    const { playersByNeto } = buildLeaderboardFromRondaLibre([libre('Y', 0, tarjeta(9, {})), libre('X', 2, tarjeta(9, { 1: 2 }))], ctx9)
+    expect(playersByNeto.map((p) => p.netTotal)).toEqual([36, 36])
+    expect(playersByNeto.map((p) => p.id)).toEqual(['X', 'Y'])
+  })
+
+  it('jugador plus: devuelve golpes en los SI más altos, y eso cuenta en los últimos 9', () => {
+    // P (+1) devuelve un golpe en el SI 18, el hoyo 18: 71 bruto con birdie en el 1 → 37 neto atrás contra 36.
+    const { playersByNeto } = buildLeaderboardFromRondaLibre([libre('P', -1, tarjeta(18, { 1: -1 })), libre('Q', 0, tarjeta(18, {}))], ctx)
+    expect(playersByNeto.map((p) => p.netTotal)).toEqual([72, 72])
+    expect(playersByNeto.map((p) => p.id)).toEqual(['Q', 'P'])
+  })
+
+  it('triple empate: el neto separa a uno y los otros dos siguen empatados', () => {
+    const { playersByNeto } = buildLeaderboardFromRondaLibre([libre('A', 0, A), libre('B', 0, A), libre('C', 20, C)], ctx)
+    expect(playersByNeto[0].id).toBe('C')
+    const k = clave(playersByNeto)
+    expect(k.A).toBe(k.B)
+    expect(k.C).not.toBe(k.A)
+  })
+
+  it('dos rondas: desempata la tarjeta neta de la última, no la de la primera', () => {
+    // C cierra mejor en neto en la ronda 2; en la 1 los dos hacen 72 neto con A mejor atrás.
+    const C1 = [...tarjeta(18, {}).map((x, i) => x + (i < 9 ? 0 : 2))].map((x, i) => (i < 2 ? x + 1 : x))
+    const { playersByNeto } = buildLeaderboardFromLegacy([legacy('A', 0, A, A), legacy('C', 20, C1, C)], ctx, 2)
+    expect(playersByNeto.map((p) => p.netTotal)).toEqual([144, 144])
     expect(playersByNeto.map((p) => p.id)).toEqual(['C', 'A'])
   })
 })
