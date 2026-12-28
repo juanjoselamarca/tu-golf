@@ -201,7 +201,7 @@ Para los `tecnico-*`:
 Para cada técnico (o cada grupo paralelo), seguí EXACTAMENTE estos 13 pasos:
 
 1. **Worktree**: `node scripts/setup-worktree.mjs inbox-<slug-corto> feat` (slug max 20 chars, kebab).
-2. **Junction node_modules**: `node -e "require('fs').symlinkSync(require('path').resolve('./node_modules'), require('path').resolve('./.claude/worktrees/inbox-<slug>/node_modules'), 'junction')"`.
+2. **Dependencias**: `cd .claude/worktrees/inbox-<slug> && npm ci --no-audit --no-fund`. Un junction a `node_modules` del repo principal deja pasar tsc y vitest, pero el build de Turbopack (en `npm run verify` y en el pre-push) falla con «Could not find the Next.js package».
 3. **Diagnóstico**: leer los archivos probables, identificar causa raíz. Si la causa raíz no es clara en 5 min de búsqueda → marcar el reporte como `status='triaged'` con notas y saltar.
 4. **Reproducir con test** (si la zona tiene tests): agregar test que reproduce el bug ANTES del fix. Si la zona NO tiene tests → fix directo + agregar test post-fix.
 5. **Fix mínimo**: 1-N archivos. NO refactorizar más allá del bug.
