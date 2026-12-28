@@ -303,6 +303,14 @@ describe('guardarTarjetaEnHistorial', () => {
       expect(fila(sb)).toMatchObject({ course_rating: 70.1, slope_rating: 127 })
     })
 
+    it.each([['F', 'error'], ['M', 'insertada']] as const)('el perfil falla en el plazo corto y la relectura contesta %s: %s', async (genero, status) => {
+      let lecturas = 0
+      const sb = sbDe(genero, { profiles: () => (++lecturas === 1 ? { error: { message: 'red', code: '08006' } } : { data: { genero } }) })
+      const r = await guardarTarjetaEnHistorial(sb as never, { ...base(), ronda: rondaVarones })
+      expect(r.status).toBe(status)
+      if (status === 'insertada') expect(fila(sb)).toMatchObject({ course_rating: 70.1, slope_rating: 127 })
+    })
+
     it('si no se pudo leer su carta, error reintentable (no «sin rating» ni el de varones)', async () => {
       const sb = sbDe('F', { course_holes: () => ({ error: { message: 'red', code: '08006' } }) , course_tees: c => ({ data: fichaDe(c) === 'c-v' ? [BLANCO_M] : [BLANCO_M] }) })
       const r = await guardarTarjetaEnHistorial(sb as never, { ...base(), ronda: rondaVarones })

@@ -169,6 +169,8 @@ export interface FichaDelJugador {
   tee: TeeVerificado
 }
 
+const numeroONull = (v: unknown): number | null => (v == null ? null : Number(v))
+
 /**
  * ¿Con qué ficha se mide la ronda de UN jugador, si no es la de la ronda? (#1055). La ronda apunta a una sola ficha
  * (la que eligió el creador con «Varones / Damas»), pero en un grupo mixto cada uno juega la de su género: WHS pide el
@@ -221,4 +223,3 @@ export async function fichaDelJugador(
   }
 }
 
-const numeroONull = (v: unknown): number | null => (v == null ? null : Number(v))

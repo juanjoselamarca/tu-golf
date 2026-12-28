@@ -14,7 +14,10 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { hoyosDesdeElUno } from '@/golf/core/hoyos-jugados'
-import { fetchRatingsDelTee, teeSoloDelOtroGenero } from './ronda-libre-finalizar'
+import { fetchRatingsDelTee } from './ronda-libre-finalizar'
+import { teeSoloDelOtroGenero } from './genero-del-tee'
+import { fichaDelJugador } from './courses'
+import { ratingsDelTeeVerificado } from '@/golf/ronda-libre/ficha-del-jugador'
 import { leerGeneroDelPerfil } from './perfil'
 import { normalizeGender } from '@/golf/courses/gender-variant'
 import { diferencialRecalculado } from './recompute-tee-rounds'
@@ -106,7 +109,14 @@ export async function actualizarScoresDeRonda(
     try {
       const genero = normalizeGender(await leerGeneroDelPerfil(supabase, f.user_id, { lanzarSiFalla: true }))
       sinRatingDeSuGenero = genero != null && await teeSoloDelOtroGenero(supabase, f.course_id, f.tee_color, genero)
-      if (!sinRatingDeSuGenero) {
+      if (sinRatingDeSuGenero && genero) {
+        // Como al guardar: antes de concluir «sin rating», el tee en la carta de su género (filas de antes de #1055).
+        const suya = await fichaDelJugador(supabase, f.course_id, genero, f.tee_color, { lanzarSiFalla: true })
+        if (suya) {
+          const r = ratingsDelTeeVerificado(suya.tee, hoyos)
+          resolved = { cr: Number(r.cr), slope: Number(r.slope), nineHoleRatings: r.nineHole }
+        }
+      } else {
         const r = await fetchRatingsDelTee(supabase, f.course_id, f.tee_color, hoyos)
         if (r.cr && r.slope) resolved = { cr: Number(r.cr), slope: Number(r.slope), nineHoleRatings: r.nineHole }
       }

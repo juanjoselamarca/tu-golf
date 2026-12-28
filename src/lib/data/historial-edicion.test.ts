@@ -184,12 +184,29 @@ describe('actualizarScoresDeRonda — Adjusted Gross Score WHS 3.1 (#545)', () =
   })
 
   // Una fila de antes del arreglo trae guardados los ratings de varones: editarla no se los vuelve a usar a ella.
-  const filaDanada = (genero: string | null, perfilFalla = false) => fake({
+  // c1 = la carta VARONES (azul solo M); c1d = su hermana DAMAS (con o sin azul de damas).
+  const FICHAS = [
+    { id: 'c1', nombre: 'C.G. Uno - Uno (VARONES)', par_total: 72, fuente: 'fedegolf', fedegolf_club_id: 9, activa: true, canonical_course_id: null },
+    { id: 'c1d', nombre: 'C.G. Uno - Uno (DAMAS)', par_total: 72, fuente: 'fedegolf', fedegolf_club_id: 9, activa: true, canonical_course_id: null },
+  ]
+  const AZUL_F = { nombre: 'azul', genero: 'F', rating: 74.2, slope: 133, front_course_rating: null, front_slope_rating: null, back_course_rating: null, back_slope_rating: null }
+  const filaDanada = (genero: string | null, perfilFalla = false, hermanaConAzul = false) => fake({
     historical_rounds: laFila(base),
-    course_tees: c => (c.some(([m]) => m === 'ilike') ? { data: [{ nombre: 'azul', genero: 'M', ...TEE }] } : { data: [{ nombre: 'azul', genero: 'M' }] }),
+    course_tees: c => {
+      const ficha = c.find(([m, a]) => m === 'eq' && a[0] === 'course_id')?.[1][1]
+      if (ficha === 'c1d') return { data: hermanaConAzul ? [AZUL_F] : [] }
+      return c.some(([m]) => m === 'ilike') ? { data: [{ nombre: 'azul', genero: 'M', ...TEE }] } : { data: [{ nombre: 'azul', genero: 'M' }] }
+    },
     course_holes: () => ({ data: H18.map(n => ({ numero: n, par: PAR[n - 1], stroke_index: n, recorrido: null })) }),
-    courses: () => ({ data: { slope_rating: 128, course_rating: 71.3, par_total: 72 } }),
+    courses: c => (c.some(([m]) => m === 'maybeSingle' || m === 'single') ? { data: { slope_rating: 128, course_rating: 71.3, par_total: 72 } } : { data: FICHAS }),
     profiles: () => (perfilFalla ? { error: { message: 'red' } } : { data: { genero, indice: 12 } }),
+  })
+  it('jugadora en un tee solo de varones, con el azul en su carta DAMAS: se mide con el de damas', async () => {
+    const sb = filaDanada('F', false, true)
+    const nuevos = PAR.map(p => p + 2)
+    await actualizarScoresDeRonda(sb as never, { id: 'h1', scores: nuevos })
+    const u = update(sb)
+    expect(Number(u.diferencial)).toBeCloseTo(((u.adjusted_gross as number) - 74.2) * 113 / 133, 2)
   })
   it('fila con ratings de varones guardados: una jugadora queda sin diferencial al editarla', async () => {
     const sb = filaDanada('F')
