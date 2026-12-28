@@ -36,7 +36,7 @@ export async function cargarJuegoDeLaRonda(
   codigo: string,
   leerIndices: LeerIndicesDePerfil,
 ): Promise<JuegoDeLaRonda> {
-  const res = await cargarRondaLibreEnVivo(admin, codigo, leerIndices)
+  const res = await cargarRondaLibreEnVivo(admin, codigo, leerIndices, { respuestaPublica: false })
   if (res.status === 'not_found') return { status: 'not_found' }
   if (res.status !== 'ok') return { status: 'error' }
   const { ronda } = res

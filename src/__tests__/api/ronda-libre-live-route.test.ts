@@ -2,7 +2,7 @@
  * GET /api/ronda-libre/[codigo]/live — reemplazo de Supabase Realtime para los
  * espectadores (incidente Los Leones 04-oct-2026). Contrato:
  * - cacheable en el CDN (misma respuesta para todos: cliente anónimo, sin cookies);
- * - sólo las claves que la vista ya mostraba; el índice crudo del perfil no viaja;
+ * - sólo las claves que la vista ya mostraba; el índice crudo del perfil no viaja (solo sus derivados, 28-dic);
  * - errores de la base NUNCA al CDN.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
@@ -173,41 +173,53 @@ describe('GET /api/ronda-libre/[codigo]/live', () => {
     expect(avisos()).toHaveLength(2)
   })
 
-  it('privacidad (decisión de Juanjo): NO lee perfiles; el jugador con cuenta sin índice en la tarjeta sale sinIndice, como lo ve hoy un anónimo', async () => {
+  // Decisión de Juanjo (28-dic): el espectador sin cuenta ve todo. El índice de quien no lo fijó en la tarjeta se lee
+  // con el servicio (`indicesDePerfil`, solo `id, indice`), entra al cálculo y no viaja: solo sus derivados.
+  it('el índice del perfil se lee con el servicio, nunca con el cliente anónimo; viajan sus derivados, no el índice', async () => {
     tablasAnon = { rondas_libres: { data: { ...RONDA, modo_juego: 'gross' } } }
     const res = await pedir()
     const texto = await res.text()
     const json = JSON.parse(texto)
-    expect(createAdminClient).not.toHaveBeenCalled()
+    expect(createAdminClient).toHaveBeenCalled()
+    expect(consultasAdmin).toEqual(['profiles'])
     expect(consultasAnon).not.toContain('profiles')
-    expect(json.sinIndice).toEqual(['j1'])
-    expect(json.courseHcpMap.j1).toBe(0)
-    expect(json.courseHcpMap.j2).toBe(12) // índice de la tarjeta: público
+    expect(json.sinIndice).toEqual([])
+    expect(json.courseHcpMap.j1).toBe(Math.round(INDICE_PRIVADO)) // puntúa con su índice, nunca 0
+    expect(json.courseHcpMap.j2).toBe(12) // índice de la tarjeta
+    expect(texto).not.toContain(String(INDICE_PRIVADO))
+    expect(texto).not.toContain('"indice"')
+  })
+
+  it('la lectura del índice del perfil falla → 503 no-store, nunca un índice 0 en el CDN', async () => {
+    tablasAdmin = { profiles: { data: null, error: { code: '57014', message: 'statement timeout' } } }
+    const res = await pedir()
+    expect(res.status).toBe(503)
+    expect(res.headers.get('Cache-Control')).toBe('private, no-store')
+    expect(res.headers.get('Vercel-CDN-Cache-Control')).toBeNull()
+  })
+
+  it('ronda NETO: la respuesta pública lleva el neto completo (lo que puntúa, el HCP de la columna, el de la tarjeta) y va al CDN', async () => {
+    tablasAnon = { rondas_libres: { data: RONDA } } // RONDA es modo neto; Bea (invitada) tiene handicap 12 en la tarjeta
+    const res = await pedir()
+    expect(res.status).toBe(200)
+    expect(res.headers.get('Vercel-CDN-Cache-Control')).toBe('max-age=10, stale-while-revalidate=30')
+    const texto = await res.text()
+    const json = JSON.parse(texto)
+    expect(json.vista).toMatchObject({ sinNeto: false, soloBruto: false, ocultaHandicap: false, modo: 'neto' })
+    expect(json.courseHcpMap).toEqual({ j1: Math.round(INDICE_PRIVADO), j2: 12 })
+    expect(Object.keys(json.displayHcpMap).sort()).toEqual(['j1', 'j2'])
+    expect(json.sinIndice).toEqual([])
+    expect(json.ronda.ronda_libre_jugadores.map((j: { handicap: unknown }) => j.handicap)).toEqual([null, 12])
     expect(texto).not.toContain(String(INDICE_PRIVADO))
   })
 
-  it('ronda NETO (decisión de Juanjo): la respuesta pública lleva SÓLO gross — ni handicap de nadie (invitados incluidos), ni CH, ni sinIndice', async () => {
-    tablasAnon = { rondas_libres: { data: RONDA } } // RONDA es modo neto; Bea (invitada) tiene handicap 12 en la tarjeta
-    const res = await pedir()
-    const texto = await res.text()
-    const json = JSON.parse(texto)
-    expect(json.vista).toMatchObject({ sinNeto: true, soloBruto: true, modo: 'gross' })
-    expect(json.courseHcpMap).toEqual({})
-    expect(json.displayHcpMap).toEqual({})
-    expect(json.sinIndice).toEqual([])
-    expect(json.ronda.ronda_libre_jugadores.map((j: { handicap: unknown }) => j.handicap)).toEqual([null, null])
-    expect(json.ronda.ronda_libre_jugadores.map((j: { scores: unknown }) => j.scores)).toEqual([{ 1: 4 }, { 1: 5 }]) // el gross sí
-    expect(texto).not.toMatch(/"handicap(_equipo)?":\s*\d/)
-  })
-
-  // Juanjo 8-dic «Neto en copas»: la tarjeta de un match de un torneo (Ryder) le muestra al anónimo el estado REAL del
-  // match en neto: viajan los golpes que puntúan (courseHcpMap) y no el índice de nadie. La respuesta es la misma para
-  // todo visor (sale del cliente anónimo) y queda en el CDN.
-  it('tarjeta de un match de torneo (copa): neto a la vista, con lo que puntúa y sin el índice de nadie; cacheable', async () => {
+  // Juanjo 8-dic «Neto en copas» y 28-dic: la tarjeta de un match de un torneo (Ryder) le muestra al anónimo lo mismo
+  // que a un visor con sesión. La respuesta es la misma para todo visor y queda en el CDN.
+  it('tarjeta de un match de torneo (copa): neto a la vista, con lo que puntúa y el HCP de cada uno; cacheable', async () => {
     const MATCH = {
       ...RONDA, holes: 9, formato_juego: 'match_play',
       ronda_libre_jugadores: [
-        { id: 'j1', nombre: 'Ana', user_id: 'u1', scores: { 1: 4 }, handicap: INDICE_PRIVADO, handicap_de_inscripcion: true, tees: null },
+        { id: 'j1', nombre: 'Ana', user_id: 'u1', scores: { 1: 4 }, handicap: 15.3, handicap_de_inscripcion: true, tees: null },
         { id: 'j2', nombre: 'Bea', user_id: null, scores: { 1: 5 }, handicap: 12.4, handicap_de_inscripcion: true, tees: null },
       ],
     }
@@ -215,22 +227,20 @@ describe('GET /api/ronda-libre/[codigo]/live', () => {
     const res = await pedir()
     expect(res.status).toBe(200)
     expect(res.headers.get('Vercel-CDN-Cache-Control')).toBe('max-age=10, stale-while-revalidate=30')
-    const texto = await res.text()
-    const json = JSON.parse(texto)
-    expect(json.vista).toMatchObject({ sinNeto: false, soloBruto: false, ocultaHandicap: true, modo: 'neto', formato: 'match_play' })
+    const json = JSON.parse(await res.text())
+    expect(json.vista).toMatchObject({ sinNeto: false, soloBruto: false, ocultaHandicap: false, modo: 'neto', formato: 'match_play' })
     expect(Object.keys(json.courseHcpMap).sort()).toEqual(['j1', 'j2']) // los dos puntúan con su inscripción
     expect(json.sinIndice).toEqual([])
-    expect(json.displayHcpMap).toEqual({})
-    expect(json.courseHcpCompletoMap).toEqual({})
-    expect(json.ronda.ronda_libre_jugadores.map((j: { handicap: unknown }) => j.handicap)).toEqual([null, null])
-    expect(texto).not.toContain(String(INDICE_PRIVADO))
-    expect(texto).not.toContain('12.4')
+    expect(Object.keys(json.displayHcpMap).sort()).toEqual(['j1', 'j2'])
+    expect(json.ronda.ronda_libre_jugadores.map((j: { handicap: unknown }) => j.handicap)).toEqual([15.3, 12.4])
+    // La inscripción no necesita perfil: no se consulta.
+    expect(createAdminClient).not.toHaveBeenCalled()
   })
 
-  it('ronda GROSS: sin cambios (handicap de la tarjeta y CH derivado viajan)', async () => {
+  it('ronda GROSS: el handicap de la tarjeta y el CH derivado viajan; vista completa', async () => {
     tablasAnon = { rondas_libres: { data: { ...RONDA, modo_juego: 'gross' } } }
     const json = await (await pedir()).json()
-    expect(json.vista).toMatchObject({ sinNeto: true, soloBruto: false })
+    expect(json.vista).toMatchObject({ sinNeto: false, soloBruto: false })
     expect(json.courseHcpMap.j2).toBe(12)
     expect(json.ronda.ronda_libre_jugadores[1].handicap).toBe(12)
   })

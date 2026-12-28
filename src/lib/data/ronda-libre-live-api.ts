@@ -7,7 +7,7 @@ import type { LoadRondaResult } from '@/app/ronda-libre/[codigo]/types'
 
 import { fetchJsonConPlazo, JsonInvalidoError } from '@/lib/red/fetch-json-con-plazo'
 import { TIMEOUT_EN_VIVO_MS } from '@/lib/red/plazos'
-import { handicapOcultoSinSesion, type FilaIndice } from '@/golf/ronda-libre/permisos'
+import { indiceVieneDelPerfil, type FilaIndice } from '@/golf/ronda-libre/permisos'
 import { redondearHandicapWHS } from '@/golf/core/stroke-index'
 
 type RespuestaOk = Extract<LoadRondaResult, { status: 'ok' }>
@@ -193,15 +193,14 @@ export type HcpAMostrar = (jugadorId: string) => HcpMostrado
  * FUENTE ÚNICA del HCP a mostrar en la vista en vivo y el scorer (columna, scorecard
  * expandido, match play, equipos y selector — #511). Un jugador en `sinIndice` juega
  * con 0, pero ese 0 no es un handicap y nunca se pinta:
- *  - si SABEMOS que no tiene índice → `SIN_INDICE`: su hándicap no está oculto sin sesión
- *    (invitado, o lo tipeó en la tarjeta de una ronda libre), o se leyó con sesión (`perfilLeido`);
- *  - si no se pudo saber (`handicapOcultoSinSesion`: cuenta con índice del perfil o inscrito
- *    de torneo, y el visor es anónimo; decisión de privacidad 08-oct) → `null`.
+ *  - si SABEMOS que no tiene índice → `SIN_INDICE`: su número no vive en el perfil (invitado, lo tipeó en la
+ *    tarjeta o viene de su inscripción), o el perfil se leyó (`perfilLeido`);
+ *  - si no se pudo saber (`indiceVieneDelPerfil` y su perfil no se leyó) → `null`.
  * Sin course handicap resuelto cae al handicap de la tarjeta redondeado; si tampoco
  * hay (ronda neto vista sin sesión: no viaja ninguno) → `null`, nunca un 0 de relleno.
  *
- * `perfilLeido`: `'todos'` si el índice de perfil de todos se leyó (scorer con sesión),
- * o los ids de los jugadores cuyo índice resolvió la ruta con sesión.
+ * `perfilLeido`: `'todos'` si el índice de perfil de todos se leyó (scorer con sesión, o la respuesta pública
+ * `/live`, que lo lee con `indicesDePerfil`), o los ids de los jugadores cuyo índice resolvió la ruta con sesión.
  */
 export function crearHcpAMostrar(
   jugadores: ReadonlyArray<FilaIndice & { id: string }>,
@@ -214,7 +213,7 @@ export function crearHcpAMostrar(
   return (id) => {
     const j = porId.get(id)
     if (sin.has(id)) {
-      const sabemos = !j || !handicapOcultoSinSesion(j) || perfilLeido === 'todos' || perfilLeido.has(id)
+      const sabemos = !j || !indiceVieneDelPerfil(j) || perfilLeido === 'todos' || perfilLeido.has(id)
       return sabemos ? SIN_INDICE : null
     }
     const display = displayHcpMap[id]

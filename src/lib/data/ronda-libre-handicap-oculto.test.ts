@@ -1,6 +1,7 @@
 /**
- * `courseHandicapsDeRonda` separa FUENTE (de dónde sale el índice) de PRIVACIDAD (qué
- * viaja a una respuesta pública, `leerIndices === null`). Plan 2026-11-16, pieza B.
+ * `courseHandicapsDeRonda`: la FUENTE (de dónde sale el índice) decide con qué juega cada uno. Desde el 28-dic no hay
+ * privacidad que separar (el espectador sin cuenta ve todo): sin lector (`null`), solo quien tiene el índice en su
+ * perfil queda en `sinIndice`. Plan 2026-11-16, pieza B.
  */
 import { describe, it, expect, vi } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
@@ -21,12 +22,12 @@ const jugadores = [
   { id: 'invitado', user_id: null, handicap: 20, handicap_de_inscripcion: true }, // invitado de torneo
 ]
 
-describe('courseHandicapsDeRonda — respuesta pública (leerIndices = null)', () => {
-  it('el inscrito con cuenta queda en sinIndice con 0 (su CH no viaja); el creador y el invitado se ven, como hoy', async () => {
+describe('courseHandicapsDeRonda — sin lector de índices (leerIndices = null)', () => {
+  it('el inscrito con cuenta juega con el índice de su inscripción; solo el del perfil queda en sinIndice', async () => {
     const r = await courseHandicapsDeRonda(sb, ronda(jugadores), 72, null)
-    expect([...r.sinIndice].sort()).toEqual(['inscrito', 'perfil', 'sinIndice'])
-    expect(r.indexByJugador).toMatchObject({ creador: 8.4, perfil: 0, inscrito: 0, sinIndice: 0, invitado: 20 })
-    expect(JSON.stringify(r.courseHcpMap)).not.toMatch(/:14\b/)
+    expect([...r.sinIndice].sort()).toEqual(['perfil', 'sinIndice'])
+    expect(r.indexByJugador).toMatchObject({ creador: 8.4, perfil: 0, inscrito: 14.2, sinIndice: 0, invitado: 20 })
+    expect(r.courseHcpMap.inscrito).toBe(14)
   })
 })
 

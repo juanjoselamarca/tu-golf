@@ -33,7 +33,7 @@ export async function GET(_req: Request, props: { params: Promise<{ codigo: stri
     const { data: sesion } = await supabase.auth.getClaims()
     if (!sesion?.claims?.sub) return NextResponse.json({ error: 'Requiere sesión' }, { status: 401, headers: PRIVADO })
     // Sesión verificada arriba: el cliente de la sesión SÍ lee `profiles` (RLS authenticated).
-    const res = await cargarRondaLibreEnVivo(supabase, codigo, leerIndicesDelCliente(supabase))
+    const res = await cargarRondaLibreEnVivo(supabase, codigo, leerIndicesDelCliente(supabase), { respuestaPublica: false })
     if (res.status === 'not_found') return NextResponse.json({ error: 'No encontrada' }, { status: 404, headers: PRIVADO })
     if (res.status !== 'ok') return NextResponse.json({ error: 'No disponible' }, { status: 503, headers: PRIVADO })
     const { courseHcpMap, courseHcpCompletoMap, displayHcpMap, sinIndice } = res

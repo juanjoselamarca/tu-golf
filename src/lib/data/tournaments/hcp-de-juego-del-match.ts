@@ -82,9 +82,8 @@ export async function hcpDeJuegoDeLosInscritos(
     }),
   }
   const { finalParTotal } = await cargarHoyosDelScorer(supabase, ronda)
-  // `indiceDeInscripcionPublico`: en WHS toda fila lleva el índice de la inscripción; no se lee ningún perfil.
+  // `null`: en WHS toda fila lleva el índice de la inscripción (puntúa con él); no se lee ningún perfil.
   const { courseHcpMap, sinIndice } = await courseHandicapsDeRonda(supabase, ronda, finalParTotal, null, {
-    indiceDeInscripcionPublico: true,
     lanzarSiFalla: true,
   })
   return new Map(inscritos.map((p) => [p.id, { hcp: courseHcpMap[p.id] + 0, sinIndice: sinIndice.has(p.id) }]))
