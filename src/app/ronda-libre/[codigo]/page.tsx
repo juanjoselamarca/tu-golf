@@ -115,8 +115,8 @@ function RondaLibrePageContent() {
   // Timba libre y Skins: el juego se pide una vez (GET /juego) para la pestaña Juego, el resultado y los retiros.
   const timba = useTimbaDeLaRonda(codigo, ronda, currentUserId)
   const guardarHistorial = useGuardarEnMiHistorial({
-    // Guardar es del visor con sesión con sus handicaps ya leídos por /hcp (`vistaVisor` null); si no (sin cuenta, /hcp
-    // caído o neto degradado), no se ofrece: la tarjeta del historial necesita los handicaps de quien guarda.
+    // Guardar es del visor con sesión confirmada por /hcp (`vistaVisor` null; fuera de la Timba los handicaps son los
+    // de /live); si no (sin cuenta, /hcp caído o neto degradado), no se ofrece: la tarjeta necesita los handicaps.
     ronda: vistaVisor ? null : rondaLive, isFinished: esRondaCerrada(rondaLive?.estado), currentUserId, parMap, siMap,
     courseHcpMap, courseHcpCompletoMap, sinIndice, equipos, retiros: timba.retiros,
   })
