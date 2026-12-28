@@ -20,7 +20,8 @@ import { CODIGO_RONDA_VALIDO, HEADERS_EN_VIVO_CDN, HEADERS_EN_VIVO_NO_ENCONTRADA
 // `credentials: 'omit'`. Las tablas de la ronda se leen con el cliente anónimo (RLS de lectura pública).
 // Decisión de Juanjo (28-dic): el espectador sin cuenta ve TODO, neto incluido; la cuenta es para crear y anotar.
 // El índice de quien no lo fijó en la tarjeta se lee con `indicesDePerfil` (servicio, solo `id, indice`) y entra
-// solo al cálculo: viajan derivados (lo que puntúa, el HCP de la columna), nunca el índice ni columnas del perfil.
+// solo al cálculo: de él viajan derivados (lo que puntúa, el HCP de la columna), nunca ese índice ni otras columnas
+// del perfil. El hándicap anotado en la tarjeta (tipeado o de la inscripción) sí viaja, como siempre.
 // Si esa lectura falla, la carga da error → 503 no-store (nunca un índice 0). Regla de qué viaja:
 // `datosRondaLibrePublicos` (vista-publica.ts); la Timba sigue sin publicar hándicaps.
 

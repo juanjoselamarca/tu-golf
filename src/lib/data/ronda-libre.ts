@@ -175,6 +175,8 @@ export async function courseHandicapsDeRonda(
     .map(j => j.user_id as string)
   // Lectura que falla CERRADO (`leerIndicesDePerfilCon` lanza ante error): con el
   // error tragado, el jugador quedaría con índice 0 y el neto saldría como gross.
+  // En /live eso es un 503 no-store y el visor conserva lo último bueno. Se acepta a conciencia (Fable PR1): es un
+  // SELECT de servicio por id, y caer al bruto por un corte de señal haría saltar la tabla a todos los visores.
   const indexByUserId: ReadonlyMap<string, number> =
     idsNeedingIndex.length > 0 && leerIndices ? await leerIndices(idsNeedingIndex) : new Map()
 
@@ -371,7 +373,8 @@ export async function cargarRondaLibreEnVivo(
     // publica neto (su juego llega calculado por `/juego`).
     let netoPublico = respuestaPublica && base.modo_juego === 'neto' && !esJuegoConPlata(base.formato_juego)
     // Si lo que arma ese neto falla de forma PERMANENTE (cancha sin hoyos, permiso caído), un 503 dejaría la vista
-    // muerta en cada poll: se publica como cualquier ronda neto sin sesión (solo bruto), fuera del CDN, y se avisa una
+    // muerta en cada poll: se publica solo el bruto, con aviso de error y fuera del CDN, para todo visor (con sesión
+    // tampoco se rehidrata: dos teléfonos no ven líderes distintos, Fable PR1 P1), y se avisa una
     // vez por tarjeta (Fable #1037 v2, el mismo patrón que la escala). Solo un error de señal da 503.
     let netoPublicoSinLeer = false
     const publicarBruto = (motivo: unknown) => {
@@ -408,7 +411,7 @@ export async function cargarRondaLibreEnVivo(
     ])
     // Sin hoyos con cancha no hay SI: el match se repartiría los golpes al azar. En la respuesta pública, solo bruto.
     if (netoPublico && base.course_id && catalogo.length === 0) {
-      publicarBruto(new Error('copa pública sin los hoyos de su cancha'))
+      publicarBruto(new Error('ronda neto pública sin los hoyos de su cancha'))
     }
     const { parMap, siMap, parTotal: finalParTotal } = parYSiDeLaRonda(catalogo, ronda.holes, ronda.hoyo_inicio)
 
