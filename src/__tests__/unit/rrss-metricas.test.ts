@@ -88,6 +88,11 @@ describe('revisar', () => {
     ]).find((x: { id: string }) => x.id === 'nueva')
     expect(r.fueraDeHito).toBe(false)
     expect(r.baseFueraDeHito).toBe(true)
+    const ok = revisar([
+      piezaDel('vieja', '2026-11-01', a('2026-11-01', 7, 1000, 10)),
+      piezaDel('nueva', '2026-12-01', a('2026-12-01', 7, 1000, 10)),
+    ]).find((x: { id: string }) => x.id === 'nueva')
+    expect(ok.baseFueraDeHito).toBe(false)
   })
 
   it('sin lectura de 7 días usa la más nueva y la marca como no comparable', () => {
