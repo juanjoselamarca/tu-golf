@@ -37,7 +37,7 @@ export function PreguntaConEjemplo({ id, texto, onVerEjemplo }: { id: string; te
   )
 }
 
-/** Lista de opción única de las variantes: fila de 60 px, radio de 22 px, nombre y una línea. */
+/** Lista de opción única de las variantes: fila de 60 px, radio de 22 px, nombre y, si va, una línea. */
 export function ListaDeVariantes<V extends string>({ tituloId, opciones, elegida, onElegir, prefijo }: {
   tituloId: string
   opciones: readonly OpcionDeVariante<V>[]
@@ -56,14 +56,14 @@ export function ListaDeVariantes<V extends string>({ tituloId, opciones, elegida
             role="radio"
             aria-checked={on}
             aria-label={o.label}
-            aria-describedby={`${prefijo}-${o.value}`}
+            aria-describedby={o.descripcion ? `${prefijo}-${o.value}` : undefined}
             onClick={() => onElegir(o.value)}
             style={filaStyle}
           >
             <span aria-hidden="true" style={radioStyle(on)} />
             <span style={{ display: 'flex', flexDirection: 'column', gap: 1, minWidth: 0 }}>
               <span style={{ fontSize: 16, fontWeight: on ? 600 : 500, color: 'var(--text)' }}>{o.label}</span>
-              <span id={`${prefijo}-${o.value}`} style={{ fontSize: 14, color: 'var(--text-2)' }}>{o.descripcion}</span>
+              {o.descripcion && <span id={`${prefijo}-${o.value}`} style={{ fontSize: 14, color: 'var(--text-2)' }}>{o.descripcion}</span>}
             </span>
           </button>
         )
