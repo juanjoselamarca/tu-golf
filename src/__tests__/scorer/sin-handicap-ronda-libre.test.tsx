@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, renderHook, screen, waitFor } from '@testing-library/react'
 import { buildLeaderboard, posicionesDelLeaderboard } from '@/lib/ronda/leaderboard'
 import { buildLeaderboardShareData, buildShareText } from '@/lib/ronda/share'
+import { rotuloDeFila, tarjetaIndividual } from '@/lib/share-card'
 import { crearHcpAMostrar, idsSinIndice, SIN_INDICE } from '@/lib/data/ronda-libre-live-api'
 import { TABLA_STABLEFORD_OFICIAL } from '@/golf/core/stableford-score'
 import { SCORER_THEME } from '@/components/ronda/scorer-theme'
@@ -135,13 +136,23 @@ describe('tarjeta desplegada', () => {
 })
 
 describe('compartir', () => {
-  const imagen = (e: ReturnType<typeof escena>) => buildLeaderboardShareData({
+  const datos = (e: ReturnType<typeof escena>) => buildLeaderboardShareData({
     ronda: e.ronda, leaderboard: e.leaderboard, equipos: [], parMap, siMap, courseHcpMap: e.courseHcpMap,
     fechaDisplay: '28 dic', codigo: 'ABC123', isFinished: true,
-  }).players.map(p => `${p.posicion} ${p.nombre}${p.sinIndice ? ` gross ${p.vsPar}` : ''}`)
+  })
+  const imagen = (e: ReturnType<typeof escena>) => datos(e).players.map(p => `${p.posicion} ${p.nombre}${p.sinIndice ? ` gross ${p.vsPar}` : ''}`)
 
   it.each(['stroke_play', 'stableford'] as const)('imagen %s neta: el sin índice va al final, sin puesto y con su gross', formato => {
     expect(imagen(escena('neto', formato, null))).toEqual(['1 Ana Vial', '2 Beto Ruiz', 'null Carla Soto gross 0'])
+  })
+  it('imagen neta por golpes: cada total dice si es neto o gross; por puntos, solo el gross se rotula', () => {
+    const rotulos = (formato: FormatoJuego) => {
+      const d = datos(escena('neto', formato, null))
+      const t = tarjetaIndividual(d, d.players[0])
+      return t.ranking!.map(f => rotuloDeFila(f, t.scoreEsNeto))
+    }
+    expect(rotulos('stroke_play')).toEqual([' neto', ' neto', ' gross'])
+    expect(rotulos('stableford')).toEqual(['', '', ' gross'])
   })
   it('imagen: con índice 0 compite; en gross, también', () => {
     expect(imagen(escena('neto', 'stroke_play', 0))).toContain('T1 Carla Soto')
@@ -156,16 +167,24 @@ describe('compartir', () => {
 })
 
 describe('scorer individual', () => {
-  const calc = (formato: FormatoJuego, sinIndice: boolean) => renderHook(() => useScoreboardCalc({
+  const calc = (formato: FormatoJuego, sinIndice: boolean, ch = 0, solo = false) => renderHook(() => useScoreboardCalc({
     ronda: { holes: 9, modo_juego: 'neto', formato_juego: formato, hoyo_inicio: 1, hcp_pct: null, stableford_points: null },
-    activeJugadorId: 'carla', jugadores: jugadores(null), scores: { carla: nueve(5) }, parMap, holeDataMap,
-    playerHcp: { carla: 0 }, sinIndice, currentHole: 9, currentHoleIdx: 8, hoyos: HOYOS, matchResult: null,
+    activeJugadorId: 'carla', jugadores: solo ? [jugadores(null)[0]] : jugadores(null), scores: { carla: nueve(5) }, parMap, holeDataMap,
+    playerHcp: { carla: ch }, sinIndice, currentHole: 9, currentHoleIdx: 8, hoyos: HOYOS, matchResult: null,
   })).result.current
 
   it.each(['stroke_play', 'stableford'] as const)('%s neto sin índice: cuenta gross; con índice 0, neto o puntos', formato => {
     expect(calc(formato, true).mode).toMatchObject({ soloGross: true, showNet: false, showStableford: false })
     expect(calc(formato, true).display.displayOverUnder).toBe(9)
     expect(calc(formato, false).mode).toMatchObject({ soloGross: false, showNet: formato === 'stroke_play', showStableford: formato === 'stableford' })
+  })
+  it.each([2, -2])('cancha donde el índice 0 da HCP %i: sin índice no recibe ni da golpes', ch => {
+    for (const solo of [true, false]) {
+      const c = calc('stableford', true, ch, solo)
+      expect(HOYOS.some(c.strokeAdvantageOn)).toBe(false)
+      expect(c.display.displayOverUnder).toBe(9)
+    }
+    expect(HOYOS.some(calc('stableford', false, 2, true).strokeAdvantageOn)).toBe(true)
   })
   it('match play: sigue como hoy', () => {
     expect(calc('match_play', true).mode).toMatchObject({ soloGross: false, showNet: true })
@@ -182,13 +201,13 @@ describe('scorer individual', () => {
 })
 
 describe('scorer de grupo', () => {
-  const tarjeta = (formato: FormatoJuego, displayHcp: number | undefined, sinIndice = displayHcp === undefined) => {
+  const tarjeta = (formato: FormatoJuego, displayHcp: number | undefined, sinIndice = displayHcp === undefined, dotHcp = 0) => {
     cleanup()
     return render(<PlayerScoreCard tablaStableford={TABLA_STABLEFORD_OFICIAL} jugador={jugadores(null)[0]} playerScores={nueve(5)}
       currentHole={1} par={4} holeData={holeDataMap[1]} totals={{ gross: 45, vsPar: 9, out: 45, inn: 0, holesPlayed: 9, parJugado: 36 }}
-      played={9} hcp={0} displayHcp={displayHcp} sinIndice={sinIndice} dotHcp={0} siAllocByHole={siMap} ordenHoyos={HOYOS} holeDataMap={holeDataMap}
-      totalHoles={9} modoJuego="neto" formatoJuego={formato} showNetStableford muestraGolpes={false} onChange={() => {}}
-      theme={SCORER_THEME} />).container.textContent!
+      played={9} hcp={0} displayHcp={displayHcp} sinIndice={sinIndice} dotHcp={dotHcp} siAllocByHole={siMap} ordenHoyos={HOYOS} holeDataMap={holeDataMap}
+      totalHoles={9} modoJuego="neto" formatoJuego={formato} showNetStableford muestraGolpes={dotHcp > 0} onChange={() => {}}
+      theme={SCORER_THEME} />).container.innerHTML.replace(dotHcp > 0 ? '' : /<[^>]*>/g, '')
   }
   it('stroke neto: guion y gross; con índice 0, «HCP 0» y neto', () => {
     expect(tarjeta('stroke_play', undefined)).toMatch(/HCP —Sin índice.*Gross \+9/)
@@ -198,6 +217,11 @@ describe('scorer de grupo', () => {
   it('stableford neto: sin puntos; con índice 0, puntos', () => {
     expect(tarjeta('stableford', undefined)).not.toContain('pts')
     expect(tarjeta('stableford', 0)).toContain('pts')
+  })
+  it('cancha donde el índice 0 da HCP 1: sin índice no le pinta golpes', () => {
+    const golpe = /golpe/i
+    expect(tarjeta('stableford', 0, false, 1)).toMatch(golpe)
+    expect(tarjeta('stableford', undefined, true, 1)).not.toMatch(golpe)
   })
   it('copia local de antes (no se sabe): no dice «Sin índice» ni le cambia la cuenta', () => {
     expect(tarjeta('stableford', undefined, false)).not.toContain('Sin índice')

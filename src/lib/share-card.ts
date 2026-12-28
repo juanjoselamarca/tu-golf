@@ -817,7 +817,6 @@ export function tarjetaDeEquipos(data: LeaderboardShareData): ShareCardRondaLibr
 
 export async function compartirLeaderboard(data: LeaderboardShareData): Promise<{ success: boolean; method: 'share' | 'download' }> {
   const winner = data.players.find(p => !p.sinIndice)
-  const isStableford = data.formato_juego === 'stableford'
   const isMatchPlay = data.formato_juego === 'match_play'
 
   if (isMatchPlay && data.matchResult) {
@@ -857,12 +856,18 @@ export async function compartirLeaderboard(data: LeaderboardShareData): Promise<
     return { success: false, method: 'download' }
   }
 
-  // Stroke Play / Stableford: ranking por vsPar
+  return compartirResultado(tarjetaIndividual(data, winner))
+}
+
+/** La imagen de una ronda individual (stroke play o stableford) a partir de su tabla. Pura: se prueba sin dibujar. */
+export function tarjetaIndividual(data: LeaderboardShareData, winner: LeaderboardPlayer): ShareCardRondaLibre {
+  const isStableford = data.formato_juego === 'stableford'
+  const netoPorGolpes = data.modo_juego === 'neto' && !isStableford
   // El lugar viene de la tabla (posicionesDelLeaderboard): empate = los que comparten el primer lugar.
   const primeros = data.players.filter(p => esPrimerLugar(p.posicion))
   const isTie = primeros.length > 1
   const parTotal = parTotalEstandar(winner.totalHoles)
-  const cardData: ShareCardRondaLibre = {
+  return {
     tipo: 'ronda_libre', ganador: winner.nombre, esEmpate: isTie,
     jugadores: isTie ? primeros.map(p => p.nombre) : undefined,
     // Stableford: scoreGross = puntos, scoreDiff = 0 (no aplica vs-par)
@@ -877,10 +882,10 @@ export async function compartirLeaderboard(data: LeaderboardShareData): Promise<
       score: isStableford && !p.sinIndice ? p.vsPar : parTotalEstandar(p.totalHoles) + p.vsPar,
       diff: isStableford && !p.sinIndice ? 0 : p.vsPar,
       posicion: p.posicion,
-      ...(p.sinIndice ? { rotulo: 'gross' as const } : {}),
+      // Stroke play neto: cada fila dice qué es su total. Los puntos ya van rotulados «pts».
+      ...(p.sinIndice ? { rotulo: 'gross' as const } : netoPorGolpes ? { rotulo: 'neto' as const } : {}),
     })),
   }
-  return compartirResultado(cardData)
 }
 
 // ── Builder helper ───────────────────────────────────────────────

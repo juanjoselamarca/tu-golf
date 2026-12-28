@@ -134,8 +134,9 @@ export function FinishedRoundView(props: FinishedRoundViewProps) {
         parsByHole: parMap,
         holesPlayed: totalHoles,
         hoyos: hoyosJugados,
-        formato_juego: ronda.formato_juego,
-        modo_juego: ronda.modo_juego,
+        // Sin índice compitió solo en gross: la imagen no dice «puntos» ni «Neto» sobre sus golpes.
+        formato_juego: soloGross ? 'stroke_play' : ronda.formato_juego,
+        modo_juego: soloGross ? 'gross' : ronda.modo_juego,
         matchResult: isMatchPlay && matchResult ? matchResult.display : undefined,
         stablefordPoints: isStableford ? totalStableford : undefined,
       }

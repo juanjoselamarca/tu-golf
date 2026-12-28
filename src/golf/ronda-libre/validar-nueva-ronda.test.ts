@@ -224,6 +224,7 @@ describe('modo neto', () => {
     }))
     expect(con(12.4, null)).toBeNull()
     expect(con(null, null)?.titulo).toBe('Índice requerido')
+    expect(con(null, null)?.detalle).toContain('al menos un jugador necesita índice')
   })
 
   it('match play exige índice de los dos: su hándicap decide el match', () => {

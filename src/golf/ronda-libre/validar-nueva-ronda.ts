@@ -350,13 +350,14 @@ export function admiteJugadorSinIndice(formato: FormatoJuego): boolean {
  */
 function problemaDeIndices({ formato, modo, jugadores }: RondaAValidar): ProblemaDeLaRonda | null {
   if (modo !== 'neto') return null
-  if (admiteJugadorSinIndice(formato) && jugadores.some(j => j.indice != null)) return null
+  const bastaUno = admiteJugadorSinIndice(formato)
+  if (bastaUno && jugadores.some(j => j.indice != null)) return null
 
   const sinIndice = jugadores.filter(j => j.indice == null).map(j => j.nombre || 'Sin nombre')
   if (sinIndice.length === 0) return null
 
   return {
     titulo: 'Índice requerido',
-    detalle: `Falta el índice WHS de: ${sinIndice.join(', ')}. Modo neto requiere handicap para todos.`,
+    detalle: `Falta el índice WHS de: ${sinIndice.join(', ')}. ${bastaUno ? 'En neto, al menos un jugador necesita índice.' : 'Modo neto requiere handicap para todos.'}`,
   }
 }

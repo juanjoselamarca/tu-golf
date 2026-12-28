@@ -193,7 +193,12 @@ export function useScoreboardCalc(input: ScoreboardCalcInput): ScoreboardCalc {
       else { b9Gross += s; b9Par += parMap[h] ?? 4; b9Count++ }
     }
 
-    const hcpForPlayer = playerHcp[activeJugadorId] ?? 0
+    const esMatchPlay = formatoJuego === 'match_play'
+    // Neto individual y sin índice: compite solo en gross, así que su scorer cuenta golpes (ni neto ni puntos netos).
+    // El match play sigue como está: ya empezó y se juega por hoyos.
+    const soloGross = sinIndice && modoJuego === 'neto' && !esMatchPlay
+    // Sin golpes que recibir: el hándicap de cancha de «índice 0» no es 0 en toda cancha (rating distinto del par).
+    const hcpForPlayer = soloGross ? 0 : playerHcp[activeJugadorId] ?? 0
     // SI normalizado (permutación 1..N) para ALOCAR golpes: Σ == course handicap
     // aunque el SI de catálogo sea 18h-impar en un loop de 9h. No-op si ya es
     // válido. El SI que se muestra (columna del scorecard) no cambia.
@@ -204,7 +209,6 @@ export function useScoreboardCalc(input: ScoreboardCalcInput): ScoreboardCalc {
     const jug = rondaJugadores ?? jugadores
     const rivalId = jug.length === 2 ? jug.find(j => j.id !== activeJugadorId)?.id : null
     const rivalHcp = rivalId ? (playerHcp[rivalId] ?? 0) : 0
-    const esMatchPlay = formatoJuego === 'match_play'
 
     // Golpes del hoyo que se DIBUJAN (puntos y columna GOLPES). En match play son los del motor
     // (diferencia de CH al 100 %, `golpesDelMatchEnHoyo`), nunca el CH completo de cada uno (LB-2).
@@ -217,6 +221,7 @@ export function useScoreboardCalc(input: ScoreboardCalcInput): ScoreboardCalc {
     // `siAlloc`, no el crudo de catálogo). Match play: del motor. Fuera de match play, sin cambios.
     const strokeAdvantageOn = (h: number): boolean => {
       if (esMatchPlay) return golpesEnHoyo(h) > 0
+      if (soloGross) return false
       const si = siDelHoyo(h)
       if (modoJuego === 'gross' || jug.length !== 2) return strokesRecibidosEnHoyo(hcpForPlayer, si, totalHoles) > 0
       const myStrokes = strokesRecibidosEnHoyo(hcpForPlayer, si, totalHoles)
@@ -252,9 +257,6 @@ export function useScoreboardCalc(input: ScoreboardCalcInput): ScoreboardCalc {
     const totalNetOverUnder = totalNet - totalNetPar
 
     const modoLabel = etiquetaDeModalidad(modoJuego, formatoJuego, ronda.hcp_pct)
-    // Neto individual y sin índice: compite solo en gross, así que su scorer cuenta golpes (ni neto ni puntos netos).
-    // El match play sigue como está: ya empezó y se juega por hoyos.
-    const soloGross = sinIndice && modoJuego === 'neto' && !esMatchPlay
     const showNet = modoJuego === 'neto' && formatoJuego !== 'stableford' && !soloGross
     const showStableford = formatoJuego === 'stableford' && !soloGross
     // Neto al total (`netoSeAplicaAlTotal`): sin marcas de golpes por hoyo. Match play neto mantiene showNet pero NO es esto.

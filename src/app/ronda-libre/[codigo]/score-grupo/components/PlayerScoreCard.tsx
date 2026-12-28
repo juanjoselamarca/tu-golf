@@ -127,7 +127,8 @@ export function PlayerScoreCard({
     }
   }
 
-  const golpesQueRecibe = modoJuego !== 'gross' && muestraGolpes ? strokesThisHole : 0
+  // `soloGross`: el hándicap de cancha de «índice 0» no es 0 en toda cancha; no le pinta golpes.
+  const golpesQueRecibe = modoJuego !== 'gross' && muestraGolpes && !soloGross ? strokesThisHole : 0
   const noSeJuegaElHoyo = playerScore == null && !conX && (hoyoDado?.estado === 'gano' || Boolean(noSeJuega))
 
   // Lo del hoyo, bajo el número: su neto (los golpes menos los recibidos) o sus puntos stableford. Sin chip

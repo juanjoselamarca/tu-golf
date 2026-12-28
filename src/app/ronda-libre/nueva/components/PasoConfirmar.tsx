@@ -3,7 +3,7 @@
 import { FORMAT_META, formatLabel, nombreDelModo, type FormatoJuego, type ModoJuego } from '@/golf/core/rules'
 import type { EquipoDeClubAValidar } from '@/golf/ronda-libre/validar-nueva-ronda'
 import type { FormaDeLaRonda, MitadDeCancha } from '@/golf/ronda-libre/forma-de-la-ronda'
-import type { ProblemaDeLaRonda } from '@/golf/ronda-libre/validar-nueva-ronda'
+import { admiteJugadorSinIndice, type ProblemaDeLaRonda } from '@/golf/ronda-libre/validar-nueva-ronda'
 import type { JugadorDeLaRonda } from '../hooks/useCrearRonda'
 import type { EquipoDeLaRonda } from '../hooks/useFormularioDeRonda'
 import { nombreVisibleDeTee } from './SelectorTees'
@@ -169,11 +169,14 @@ export function PasoConfirmar(props: Props) {
     ? (props.unCelularPorEquipo ? 'Cada equipo en su celular' : 'Tú, todos los equipos')
     : props.llevaElScoreDelGrupo ? 'Tú, por todos' : 'Cada uno en su celular'
 
+  // Lo mismo que acepta el validador: en un match, por equipos o sin nadie con índice, la ronda no se crea.
+  const sinIndiceJuegaGross = props.modo === 'neto' && !props.juego && admiteJugadorSinIndice(props.formato) && props.jugadores.some(j => j.indice != null)
+
   const filaDeJugador = (j: JugadorDeLaRonda, i: number) => {
     const hcp = props.hcpVisibleDe(j.indice, j.tees)
     const detalle = [
       j.indice != null ? `Índice ${formatearIndice(j.indice)}`
-        : props.modo === 'neto' ? 'Sin índice: juega solo en gross' : 'Sin índice',
+        : sinIndiceJuegaGross ? 'Sin índice: juega solo en gross' : 'Sin índice',
       props.hayVariosTees && j.tees ? `Tee ${nombreVisibleDeTee(j.tees, dosRecorridos)}` : null,
     ].filter(Boolean).join(' · ')
     return (
