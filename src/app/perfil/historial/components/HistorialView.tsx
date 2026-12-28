@@ -137,6 +137,7 @@ export function HistorialView({ userId, initialRounds, initialLoadError, stats, 
   const form = useAddRoundForm({
     userId,
     onSaved: async () => { setShowForm(false); await reload(); router.refresh() },
+    onYaEstaba: async () => { await reload(); router.refresh() },
   })
 
   /* ── Stats: las del server; si esa query falló, el MISMO motor sobre las rondas

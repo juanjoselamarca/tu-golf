@@ -6,7 +6,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { esTarjetaAMedias, MIN_HOYOS_JUGADOS_SCORE_9 } from '@/golf/core/ajuste-whs'
 import { tieneGolpes } from '@/golf/core/hoyos-jugados'
-import { metadataConAjusteWHS } from '@/lib/data/ajuste-whs-fila'
+import { netoDeLaTarjeta } from '@/golf/ronda-libre/neto-de-tarjeta'
+import { metadataConAjusteWHS, ratingsDelDiferencial } from '@/lib/data/ajuste-whs-fila'
 import { COLS_PERFIL_IMPORT, resolverTarjetaImportada } from '@/lib/data/import-tarjeta'
 
 export type ImportSource = 'manual' | 'ronda_libre' | 'photo_scan' | 'garmin' | 'csv' | 'import'
@@ -47,7 +48,7 @@ export interface ImportRoundResult {
   totalGross: number
   totalNeto: number | null
   warnings: string[]
-  /** La tarjeta Garmin ya estaba en el historial (otra importación la guardó antes). */
+  /** La ronda ya estaba en el historial: misma tarjeta Garmin, o misma fecha, cancha y golpes. No es una falla. */
   duplicada?: boolean
 }
 
@@ -56,7 +57,7 @@ export interface ImportRoundResult {
  *
  * - Valida scores (no negativos, warning si > 15)
  * - Calcula total_gross si no se pasa
- * - Calcula total_neto si el usuario tiene índice
+ * - Calcula total_neto con el hándicap de cancha si el usuario tiene índice (`netoDeLaTarjeta`)
  * - Vincula course_id automáticamente si hay match por nombre
  * - Diferencial desde el Adjusted Gross Score (WHS 3.1, `grossAjustadoDeFila`)
  *   de la MISMA fila que se inserta y con los MISMOS ratings (#545)
@@ -99,17 +100,6 @@ export async function importRound(
     .eq('id', input.userId)
     .single()
 
-  // ── Calcular neto (si hay índice del usuario) ─────────────
-  let totalNeto: number | null = null
-  if (profile?.indice != null) {
-    // Validate handicap index — negative values are invalid per USGA/R&A rules
-    if (profile.indice < 0) {
-      warnings.push(`Indice de handicap negativo (${profile.indice}) — usando 0 para cálculo neto`)
-    }
-    const safeIndice = Math.max(0, profile.indice)
-    totalNeto = totalGross - safeIndice
-  }
-
   // ── Cancha, tee, CR/slope, Adjusted Gross Score (WHS 3.1) y diferencial ──
   // Fuente única con la re-importación Garmin (`resolverTarjetaImportada`): CR/slope
   // sólo del catálogo (nunca del archivo), tee por defecto del usuario si la tarjeta
@@ -133,6 +123,16 @@ export async function importRound(
       playedAt: input.playedAt,
     }, profile)
   warnings.push(...avisosCancha)
+  const totalNeto = netoDeLaTarjeta({
+    gross: totalGross,
+    // El índice del día de la ronda, el mismo de `metadata.ajuste_whs`; el de hoy solo si ese no se pudo leer.
+    indice: ajuste?.indice ?? profile?.indice,
+    ratings: resolved && ratingsDelDiferencial(resolved),
+    parPerHole: finalParPerHole,
+    // Los golpes que se suman, no `holesPlayed`: un archivo puede declarar 18 y traer 9.
+    holesPlayed: input.scores.length,
+    formatoJuego,
+  })
 
   // ── Insertar ──────────────────────────────────────────────
   const { data: inserted, error } = await supabase
@@ -168,6 +168,11 @@ export async function importRound(
 
   if (error?.code === '23505' && error.message?.includes('ux_historical_rounds_garmin_scorecard')) {
     return { success: false, duplicada: true, totalGross, totalNeto, warnings: ['La tarjeta Garmin ya está en tu historial'] }
+  }
+  // Mismo jugador, fecha, cancha y golpes: también pasa al reintentar un guardado que sí entró pero cuya respuesta
+  // se perdió por mala señal.
+  if (error?.code === '23505' && error.message?.includes('uq_historical_user_date_course_gross')) {
+    return { success: false, duplicada: true, totalGross, totalNeto, warnings: ['Esa ronda ya está en tu historial'] }
   }
   if (error) {
     return {
