@@ -150,8 +150,8 @@ export function rankEntries(
   // torneo. stableford-points → higher_wins. gross/neto → lower_wins.
   const cbMode: CountbackMode = mode === 'stableford' ? 'higher_wins' : 'lower_wins'
 
-  // El countback usa puntos stableford solo cuando el modo de la vista es
-  // 'stableford'. Para gross/neto siempre usa strokes brutos.
+  // El countback compara lo mismo que empató: puntos en stableford, golpes netos por hoyo en neto (R&A/USGA,
+  // Procedimientos del Comité 5A(6)) y golpes brutos en gross.
   const cbPlayers: CountbackPlayer[] = sorted.map((s, idx) => ({
     id: String(idx),
     name: nameOf(s.entry, idx),
@@ -160,7 +160,7 @@ export function rankEntries(
     // Antes caía a los golpes con 'higher_wins' y ganaba quien hizo MÁS golpes.
     scores: mode === 'stableford'
       ? (s.entry.stablefordScores ?? [])
-      : s.entry.scores.map((v) => v ?? 0),
+      : ((mode === 'neto' ? s.entry.netScores : s.entry.scores) ?? []).map((v) => v ?? 0),
     primaryScore: primaryScoreFor(s.entry, mode, parTotal),
   }))
 
@@ -190,8 +190,7 @@ export function rankEntries(
 
     const group = cbPlayers.slice(i, j)
     const todasTerminadas = group.every((g) => cardIsComplete(sorted[Number(g.id)].entry, holeCount))
-    const sinDatosDeCountback =
-      mode === 'stableford' && group.some((g) => !sorted[Number(g.id)].entry.stablefordScores?.length)
+    const sinDatosDeCountback = group.some((g) => g.scores.length === 0)
 
     if (group.length > 1 && todasTerminadas && !sinDatosDeCountback) {
       cbResults.push(...applyCountback(group, cbMode, holeCount))
