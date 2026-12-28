@@ -14,7 +14,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { hoyosDesdeElUno } from '@/golf/core/hoyos-jugados'
-import { fetchRatingsDelTee } from './ronda-libre-finalizar'
+import { fetchRatingsDelTee, teeSoloDelOtroGenero } from './ronda-libre-finalizar'
 import { leerGeneroDelPerfil } from './perfil'
 import { normalizeGender } from '@/golf/courses/gender-variant'
 import { diferencialRecalculado } from './recompute-tee-rounds'
@@ -97,15 +97,24 @@ export async function actualizarScoresDeRonda(
   // Ratings: los del tee (con el rating de la mitad de 9 hoyos), como al guardar; si
   // no se resuelven, los guardados en la fila (con el de 9 si quedó en `metadata.ratings_9h`).
   let resolved: RatingsResueltos | null = null
+  // El tee solo tiene rating del otro género del dueño (#1236): sin rating de su género no hay diferencial, y tampoco
+  // se cae a los guardados (en una fila de antes del arreglo, esos son los del otro género).
+  let sinRatingDeSuGenero = false
   if (f.course_id && f.tee_color) {
     const hoyos = f.metadata?.hoyos ?? hoyosDesdeElUno(scores.length)
-    // Una lectura fallida cae a los ratings guardados en la fila (como siempre): editar no espera a la red.
-    // Con el género del dueño (#1236): sin él, corregir un golpe de una jugadora la volvía a medir con el rating de varones.
-    const genero = normalizeGender(await leerGeneroDelPerfil(supabase, f.user_id))
-    const r = await fetchRatingsDelTee(supabase, f.course_id, f.tee_color, hoyos, genero).catch(() => null)
-    if (r?.cr && r.slope) resolved = { cr: Number(r.cr), slope: Number(r.slope), nineHoleRatings: r.nineHole }
+    // Una lectura fallida (perfil, género de los tees o ratings) cae a los ratings guardados en la fila, como siempre.
+    try {
+      const genero = normalizeGender(await leerGeneroDelPerfil(supabase, f.user_id, { lanzarSiFalla: true }))
+      sinRatingDeSuGenero = genero != null && await teeSoloDelOtroGenero(supabase, f.course_id, f.tee_color, genero)
+      if (!sinRatingDeSuGenero) {
+        const r = await fetchRatingsDelTee(supabase, f.course_id, f.tee_color, hoyos)
+        if (r.cr && r.slope) resolved = { cr: Number(r.cr), slope: Number(r.slope), nineHoleRatings: r.nineHole }
+      }
+    } catch {
+      sinRatingDeSuGenero = false
+    }
   }
-  if (!resolved) resolved = ratingsGuardadosDeLaFila(f)
+  if (!resolved && !sinRatingDeSuGenero) resolved = ratingsGuardadosDeLaFila(f)
 
   // Adjusted Gross Score (WHS 3.1) de la tarjeta corregida; null sin golpes por hoyo.
   const ajuste = await grossAjustadoDeFila(

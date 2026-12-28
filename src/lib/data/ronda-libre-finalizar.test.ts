@@ -289,6 +289,20 @@ describe('guardarTarjetaEnHistorial', () => {
       expect([...cache.keys()].sort()).toEqual(['c-v|blanco|F', 'c-v|blanco|M'])
     })
 
+    it('si el perfil no contesta y el tee es de un solo género, error reintentable (no se mide sin saber el género)', async () => {
+      const sb = sbDe('F', { profiles: { error: { message: 'red', code: '08006' } } })
+      const r = await guardarTarjetaEnHistorial(sb as never, { ...base(), ronda: rondaVarones })
+      expect(r.status).toBe('error')
+      expect(sb.llamadas.some(l => l.tabla === 'historical_rounds' && l.cadena[0]?.[0] === 'guardar')).toBe(false)
+    })
+
+    it('si el perfil no contesta pero el tee sirve a ambos géneros, se guarda con su rating', async () => {
+      const sb = sbDe('F', { profiles: { error: { message: 'red', code: '08006' } }, course_tees: () => ({ data: [{ ...BLANCO_M, genero: null }] }) })
+      const r = await guardarTarjetaEnHistorial(sb as never, { ...base(), ronda: rondaVarones })
+      expect(r.status).toBe('insertada')
+      expect(fila(sb)).toMatchObject({ course_rating: 70.1, slope_rating: 127 })
+    })
+
     it('si no se pudo leer su carta, error reintentable (no «sin rating» ni el de varones)', async () => {
       const sb = sbDe('F', { course_holes: () => ({ error: { message: 'red', code: '08006' } }) , course_tees: c => ({ data: fichaDe(c) === 'c-v' ? [BLANCO_M] : [BLANCO_M] }) })
       const r = await guardarTarjetaEnHistorial(sb as never, { ...base(), ronda: rondaVarones })

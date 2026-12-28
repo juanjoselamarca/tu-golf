@@ -183,6 +183,25 @@ describe('actualizarScoresDeRonda — Adjusted Gross Score WHS 3.1 (#545)', () =
     expect(update(sb).diferencial == null).toBe(nulo)
   })
 
+  // Una fila de antes del arreglo trae guardados los ratings de varones: editarla no se los vuelve a usar a ella.
+  const filaDanada = (genero: string | null, perfilFalla = false) => fake({
+    historical_rounds: laFila(base),
+    course_tees: c => (c.some(([m]) => m === 'ilike') ? { data: [{ nombre: 'azul', genero: 'M', ...TEE }] } : { data: [{ nombre: 'azul', genero: 'M' }] }),
+    course_holes: () => ({ data: H18.map(n => ({ numero: n, par: PAR[n - 1], stroke_index: n, recorrido: null })) }),
+    courses: () => ({ data: { slope_rating: 128, course_rating: 71.3, par_total: 72 } }),
+    profiles: () => (perfilFalla ? { error: { message: 'red' } } : { data: { genero, indice: 12 } }),
+  })
+  it('fila con ratings de varones guardados: una jugadora queda sin diferencial al editarla', async () => {
+    const sb = filaDanada('F')
+    await actualizarScoresDeRonda(sb as never, { id: 'h1', scores: PAR.map(p => p + 2) })
+    expect(update(sb).diferencial).toBeNull()
+  })
+  it('si el perfil no se puede leer, se usan los ratings guardados, como siempre', async () => {
+    const sb = filaDanada('F', true)
+    await actualizarScoresDeRonda(sb as never, { id: 'h1', scores: PAR.map(p => p + 2) })
+    expect(update(sb).diferencial).not.toBeNull()
+  })
+
   it('bola compartida: adjusted_gross null y sin detalle de ajuste', async () => {
     const sb = fake({ historical_rounds: laFila({ ...base, formato_juego: 'scramble', metadata: { hoyos: H18, ajuste_whs: { viejo: true } } }), course_tees: () => ({ data: TEE }) })
     await actualizarScoresDeRonda(sb as never, { id: 'h1', scores: Array(18).fill(4) })
