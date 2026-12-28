@@ -4,7 +4,8 @@
 // posición) salvo que el organizador haya elegido desempatar por los últimos hoyos (`countback.ts`). Qué eligió cada
 // torneo lo dice `desempateDelTorneo` (`src/golf/torneo/desempate-del-torneo.ts`).
 
-export type Desempate = 'empate' | 'ultimos_hoyos'
+export const DESEMPATES = ['empate', 'ultimos_hoyos'] as const
+export type Desempate = (typeof DESEMPATES)[number]
 
 /**
  * Una ronda libre no tiene la opción: sus tablas ordenan las filas con el countback, y el lugar que muestran lo da el

@@ -1,5 +1,6 @@
 // src/lib/draft/schema.ts
 import { z } from 'zod'
+import { DESEMPATES } from '@/golf/core/desempate'
 import { HCP_PCT_OPCIONES, esHcpPctValido } from '@/golf/core/playing-handicap'
 import { esPorcentajeDeEquipo } from '@/golf/formats/team-handicap'
 import { normalizarTeamConfig } from './team-config-legacy'
@@ -7,7 +8,7 @@ import { CUPO_MAXIMO } from '@/lib/torneo/cupo-maximo'
 import { PRIMERA_SALIDA_RE } from '@/golf/torneo/salidas'
 
 /** «Si hay empate». Ausente o null = queda empate. */
-const desempateSchema = z.enum(['empate', 'ultimos_hoyos']).nullable().optional()
+const desempateSchema = z.enum(DESEMPATES).nullable().optional()
 
 /** «Primera salida»: «HH:MM» o null (sin elegir). Misma regla que el CHECK de `tournaments.first_tee_time`. */
 const firstTeeTimeSchema = z.string().regex(PRIMERA_SALIDA_RE).nullable().optional()

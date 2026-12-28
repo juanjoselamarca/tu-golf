@@ -35,12 +35,17 @@ function liderLabel(base: string, l: ResumenLider | null): string {
 /** Golpes (o puntos en un Stableford). Con el torneo a medias va el thru al lado: sin él el número miente. */
 function liderValue(l: ResumenLider | null): string {
   if (!l) return '--'
+  if (l.score == null) return 'Empate'
   const valor = l.esPuntos ? formatPuntosStableford(l.score, { conUnidad: true }) : String(l.score)
   return l.enCurso ? `${valor} (${l.thru})` : valor
 }
 
+/** «Ana» · «Ana y Zoe» · «Empatan 3». Con el mismo nombre de pila van los nombres completos. */
 function liderSub(l: ResumenLider | null): string {
-  return l?.name?.split(' ')[0] || ''
+  if (!l) return ''
+  if (l.nombres.length > 2) return `Empatan ${l.nombres.length}`
+  const cortos = l.nombres.map((n) => n.split(' ')[0])
+  return (new Set(cortos).size === cortos.length ? cortos : l.nombres).join(' y ')
 }
 
 const CARD_STYLE: React.CSSProperties = {

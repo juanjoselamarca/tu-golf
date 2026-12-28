@@ -37,13 +37,13 @@ describe.each(Object.entries(caminos))('%s', (_, armar) => {
       const r = computeTournamentResults(playersByGross, playersByNeto, 72, null)!
       return {
         tabla: podioIndividual(players, 3, false).map((p) => `${p.etiqueta} ${p.name}`),
-        resultados: [r.grossWinner, r.grossSecond, r.netoWinner, r.netoSecond].map((x) => x?.etiqueta),
+        resultados: [r.gross, r.neto].map((v) => v.map((l) => `${l.etiqueta} ${l.name}`)),
       }
     }
 
     it('queda empate: T1, T1 y 3, en el podio y en los resultados', () => {
       expect(podio({ format: 'stroke_play', desempate: null })).toEqual({
-        tabla: ['T1 Ana', 'T1 Zoe', '3 Leo'], resultados: ['T1', 'T1', 'T1', 'T1'],
+        tabla: ['T1 Ana', 'T1 Zoe', '3 Leo'], resultados: [['T1 Ana', 'T1 Zoe'], ['T1 Ana', 'T1 Zoe']],
       })
     })
 

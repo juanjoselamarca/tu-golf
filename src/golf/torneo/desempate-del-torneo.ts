@@ -8,7 +8,7 @@ import { notaDelDesempate } from '../core/countback'
 import type { Desempate } from '../core/desempate'
 import { hayDesempatados } from '../core/posiciones'
 import { modoDeJuego } from '../core/rules'
-import { resolveFormatoJuego } from '../formats'
+import { isMatchPlayFormat, resolveFormatoJuego } from '../formats'
 
 /** Lo único que se guarda en `tournaments.desempate` además de NULL (mismo valor que su CHECK). */
 export const DESEMPATE_ULTIMOS_HOYOS = 'ultimos_hoyos' as const satisfies Desempate
@@ -17,15 +17,15 @@ export interface TorneoConDesempate {
   formato_juego?: string | null
   format?: string | null
   /**
-   * `tournaments.desempate`. La clave es obligatoria a propósito: una consulta que olvida la columna no compila.
-   * `undefined` = la base todavía no la tiene.
+   * `tournaments.desempate`. `undefined` = la base todavía no la tiene… o la consulta la olvidó, y el torneo
+   * desempataría sin avisar: por eso los tableros leen el torneo con `*` (lo fija `desempate-en-las-consultas.test.ts`).
    */
   desempate: string | null | undefined
 }
 
 /** ¿El formato ofrece la opción? Match Play y sus llaves tienen su propio desempate (hoyos extra, medio punto). */
 export function formatoConOpcionDeDesempate(formato: string | null | undefined): boolean {
-  return formato !== 'match_play'
+  return !isMatchPlayFormat(formato)
 }
 
 /**

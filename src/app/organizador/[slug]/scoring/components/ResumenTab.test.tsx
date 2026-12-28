@@ -214,3 +214,22 @@ describe('ResumenTab · editar el handicap en el DOM', () => {
     expect(updatePlayerHandicap).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('ResumenTab · empate en el primer lugar', () => {
+  const con = (nombres: string[], score: number | null = 72) => {
+    const b = board([fila('a', 'Fila', 10)])
+    const lider = { nombres, score, thru: 18, enCurso: false }
+    render(<ResumenTab board={{ ...b, cards: { ...b.cards!, mejorGross: lider } }} roster={[]} hcpEditor={editor()} hcpCalcMode={null} />)
+  }
+  it('nombra a los dos; con tres dice cuántos', () => {
+    con(['Ana Silva', 'Zoe Díaz'])
+    expect(screen.getByText('Ana y Zoe')).toBeTruthy()
+    con(['Ana Silva', 'Zoe Díaz', 'Leo Paz'])
+    expect(screen.getByText('Empatan 3')).toBeTruthy()
+  })
+  it('mismo nombre de pila: nombres completos; sin golpes comunes dice «Empate»', () => {
+    con(['Juan Ross', 'Juan Paz'], null)
+    expect(screen.getByText('Juan Ross y Juan Paz')).toBeTruthy()
+    expect(screen.getByText('Empate')).toBeTruthy()
+  })
+})

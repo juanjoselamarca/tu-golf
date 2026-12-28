@@ -13,6 +13,7 @@ import { checkModoAccess } from '@/golf/billing/require-feature'
 import { checkRateLimit, rateLimitHeaders } from '@/lib/rate-limit'
 import { denyWithoutPermission } from '@/lib/api/tournament-access'
 import { resolveFormatoJuego } from '@/golf/formats'
+import { DESEMPATES } from '@/golf/core/desempate'
 import { modoDeJuego } from '@/golf/core/rules'
 import { MOTIVO_FIJO_POR_TARJETAS, MOTIVO_PRIMERA_SALIDA_CON_SALIDAS } from '@/golf/torneo/edicion-del-torneo'
 import { PRIMERA_SALIDA_RE } from '@/golf/torneo/salidas'
@@ -42,7 +43,7 @@ const bodySchema = z.object({
   /** Tabla Stableford propia o null (= la oficial). La forma y el formato los revisa `guardarEdicionDelTorneo`. */
   stablefordPoints: z.unknown().optional(),
   /** «Si hay empate»: el formato y el estado los revisa `guardarEdicionDelTorneo`. */
-  desempate: z.enum(['empate', 'ultimos_hoyos']).optional(),
+  desempate: z.enum(DESEMPATES).optional(),
   candados: z.object({ estructuraBloqueada: z.boolean(), canchaBloqueada: z.boolean() }),
 })
 
