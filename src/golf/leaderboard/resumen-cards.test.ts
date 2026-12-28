@@ -204,6 +204,12 @@ describe('computeResumenCards — empates en el primer lugar', () => {
     })
   })
 
+  it('terminado con golpes distintos (par distinto por tee): empatan a par, sin un número que valga para todos', () => {
+    expect(mejor([j('Ana', 0, 18, 73, 'F'), j('Zoe', 0, 18, 72, 'F')])).toMatchObject({
+      nombres: ['Ana', 'Zoe'], score: null, enCurso: false,
+    })
+  })
+
   it('en curso con los mismos hoyos: comparten los golpes', () => {
     expect(mejor([j('Ana', -1, 9, 35), j('Zoe', -1, 9, 35)])).toMatchObject({ nombres: ['Ana', 'Zoe'], score: 35, thru: 9 })
   })

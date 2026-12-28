@@ -43,10 +43,10 @@ function liderValue(l: ResumenLider | null): string {
   return l.enCurso ? `${valor} (${l.thru})` : valor
 }
 
-/** «Ana» · «Ana y Zoe» · «Empatan 3». Con el mismo nombre de pila van los nombres completos. */
+/** «Ana» · «Ana y Zoe» · «Empatan 3» («3 jugadores» si arriba ya dice «Empate»). Con el mismo nombre de pila van los nombres completos. */
 function liderSub(l: ResumenLider | null): string {
   if (!l) return ''
-  if (l.nombres.length > 2) return `Empatan ${l.nombres.length}`
+  if (l.nombres.length > 2) return l.score == null ? `${l.nombres.length} jugadores` : `Empatan ${l.nombres.length}`
   const cortos = l.nombres.map((n) => n.split(' ')[0])
   return (new Set(cortos).size === cortos.length ? cortos : l.nombres).join(' y ')
 }

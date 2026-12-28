@@ -38,7 +38,7 @@ export interface ResumenLider {
   nombres: string[]
   /**
    * Golpes ABSOLUTOS (gross o neto según la tarjeta). Nunca de `total_*`. `null` = empatan a par pero con distintos
-   * hoyos jugados: no hay un número de golpes que valga para todos.
+   * hoyos jugados o distinto par: no hay un número de golpes que valga para todos.
    */
   score: number | null
   /** Hoyos jugados. Con `enCurso` la UI debe mostrarlo: 68 golpes thru 12 no es
@@ -98,7 +98,9 @@ export function computeResumenCards(
     const primeros = (lugares ?? []).filter((l) => esPrimerLugar(l.etiqueta))
     if (primeros.length === 0) return null
     const thru = ranking.find((p) => p.name === primeros[0].name)?.holes ?? 0
-    return { nombres: primeros.map((l) => l.name), score: primeros[0].score, thru, enCurso: false, ...marca }
+    // Empatan a par; si jugaron pares distintos (tee de damas), no hay un número de golpes que valga para todos.
+    const score = primeros.every((l) => l.score === primeros[0].score) ? primeros[0].score : null
+    return { nombres: primeros.map((l) => l.name), score, thru, enCurso: false, ...marca }
   }
   const parcial = (ranking: Player[], golpesDe: (p: Player) => number | undefined): ResumenLider | null => {
     const l = lideresParciales(ranking, porPuntos ? (p) => p.total : golpesDe)
