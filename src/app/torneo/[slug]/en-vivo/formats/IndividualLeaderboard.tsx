@@ -13,6 +13,7 @@ import { posicionesDeJugadores, type PosicionesPorId } from '../posiciones-en-vi
 import { notaDelTablero } from '@/golf/torneo/desempate-del-torneo'
 import { NotaDelDesempate } from '@/components/torneo/NotaDelDesempate'
 import { formatearHandicap } from '@/golf/handicap-index-range'
+import { GuionSinIndice } from '@/components/GuionSinIndice'
 
 /** Celda sin dato. Em dash, el mismo que usa `formatThru`. */
 const EMPTY = '—'
@@ -51,6 +52,12 @@ export default function IndividualLeaderboard({
   sinNeto = soloBruto,
   posiciones,
 }: IndividualLeaderboardProps) {
+  // Sin hándicap se compite solo en gross: en una tabla neta su fila lleva el gross y guiones; en una gross, nada en el
+  // lugar del HCP.
+  const esNeta = modo === 'neto' && !soloBruto
+  const conHcp = (p: LivePlayer) => !soloBruto && (esNeta || !p.sin_indice)
+  const mostrarHcp = players.some(conHcp)
+  const hcpDe = (p: LivePlayer) => (p.sin_indice ? <GuionSinIndice enLinea /> : p.handicap_index != null ? formatearHandicap(p.handicap_index) : EMPTY)
   // El orden lo decide el motor (`buildLeaderboardFromLegacy` → `rankEntries`),
   // que ya aplicó countback y dejó a los que no scorearon al final. Re-ordenar
   // acá por golpes crudos era el bug que ponía primero al que menos hoyos
@@ -72,7 +79,7 @@ export default function IndividualLeaderboard({
 
   // Columnas que compiten por el ancho de un teléfono (Cat no cuenta: es la primera que sale, bajo 420 px de caja).
   // Con 7 (neto con sesión: Gross, HCP, Neto y ±) el HCP baja antes a la línea del nombre.
-  const columnas = 3 + (soloBruto ? 0 : 1) + (isStableford ? 1 : (sinNeto ? 0 : 1) + 1) + 1
+  const columnas = 3 + (mostrarHcp ? 1 : 0) + (isStableford ? 1 : (sinNeto ? 0 : 1) + 1) + 1
 
   // Estilos inline para tokens con fallback hex (sin tocar Tailwind config).
   const tableStyle: React.CSSProperties = {
@@ -158,7 +165,7 @@ export default function IndividualLeaderboard({
             <th style={thStyle}>Jugador</th>
             {!allCatsEmpty && <th style={thStyle} className="lb-col-cat">Cat</th>}
             <th style={thNumStyle}>Gross</th>
-            {!soloBruto && (
+            {mostrarHcp && (
               <th style={{ ...thNumStyle }} className="leaderboard-hcp-header lb-col-hcp">
                 <span className="leaderboard-hcp-full">HCP Cancha</span>
                 <span className="leaderboard-hcp-short">HCP</span>
@@ -183,6 +190,7 @@ export default function IndividualLeaderboard({
             // Sin hoyos jugados no hay score: se muestra "—", nunca un número
             // derivado de totales en cero (así aparecía un líder a −60).
             const played = hasPlayData({ holesPlayed: p.thru })
+            const compite = played && !(esNeta && p.sin_indice)
             const posicion = positions.get(p.id) ?? null
             const isLeader = played && esPrimerLugar(posicion)
             const isFinished = p.thru >= holeCount
@@ -210,13 +218,13 @@ export default function IndividualLeaderboard({
                       cupiera en la caja. */}
                   <span className="leaderboard-name-short">{nombreConApellidoSinPartir(shortName)}</span>
                   {/* Segunda línea: lo que en esta caja no tiene columna («Primera · HCP 12.4»). Vacía, no ocupa alto. */}
-                  {(conCategoria || !soloBruto) && (
+                  {(conCategoria || conHcp(p)) && (
                     <span className="lb-linea" style={{ display: 'block', fontSize: '13px', fontWeight: 400, color: 'var(--text-2)' }}>
                       {conCategoria && <span className="lb-cat-inline">{categoria}</span>}
-                      {conCategoria && !soloBruto && <span className="lb-sep"> · </span>}
-                      {!soloBruto && (
+                      {conCategoria && conHcp(p) && <span className="lb-sep"> · </span>}
+                      {conHcp(p) && (
                         <span className="lb-hcp-inline" style={{ whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
-                          HCP {p.handicap_index != null ? formatearHandicap(p.handicap_index) : EMPTY}
+                          HCP {hcpDe(p)}
                         </span>
                       )}
                     </span>
@@ -226,10 +234,10 @@ export default function IndividualLeaderboard({
                   <td style={{ ...tdStyle, color: 'var(--text-2)' }} className="lb-col-cat">{p.category_name ?? EMPTY}</td>
                 )}
                 <td style={tdNumStyle}>{played ? p.gross_total : EMPTY}</td>
-                {!soloBruto && <td style={tdNumStyle} className="lb-col-hcp">{p.handicap_index != null ? formatearHandicap(p.handicap_index) : EMPTY}</td>}
+                {mostrarHcp && <td style={tdNumStyle} className="lb-col-hcp">{conHcp(p) ? hcpDe(p) : null}</td>}
                 {isStableford ? (
                   <td style={{ ...tdNumStyle, fontWeight: 600, fontSize: isLeader ? '16px' : undefined }}>
-                    {played ? (p.points_total ?? 0) : EMPTY}
+                    {compite ? (p.points_total ?? 0) : EMPTY}
                   </td>
                 ) : (
                   <>
@@ -238,9 +246,9 @@ export default function IndividualLeaderboard({
                       ...tdNumStyle,
                       fontWeight: isLeader ? 700 : 600,
                       fontSize: isLeader ? '16px' : undefined,
-                      color: played ? vsParColor(p.vs_par) : undefined,
+                      color: compite ? vsParColor(p.vs_par) : undefined,
                     }}>
-                      {played ? formatVsPar(p.vs_par) : EMPTY}
+                      {compite ? formatVsPar(p.vs_par) : EMPTY}
                     </td>
                   </>
                 )}

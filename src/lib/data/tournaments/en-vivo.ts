@@ -157,6 +157,7 @@ function filaEnVivo(p: Player, meta: { categoryId?: string | null; categoryName?
     gross_total: p.grossTotal ?? 0,
     // Columna "HCP": el índice de INSCRIPCIÓN (`hcpDisplay`), no el de scoring.
     ...(hcp != null ? { handicap_index: hcp } : {}),
+    ...(p.sinIndice ? { sin_indice: true as const } : {}),
     ...(p.netTotal !== undefined ? { net_total: p.netTotal } : {}),
     ...(p.stablefordTotal !== undefined ? { points_total: p.stablefordTotal } : {}),
     vs_par: p.total,

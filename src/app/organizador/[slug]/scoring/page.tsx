@@ -229,7 +229,7 @@ export default function ScoringPage() {
         )}
 
         {activeTab === 'resumen' && grupos.lectura.estado === 'listo' && (
-          <ResumenTab board={resumen} roster={players} hcpEditor={hcpEditor} hcpCalcMode={tournament.hcp_calc_mode} porGrupos={porGrupos ? { slug: tournament.slug } : null} />
+          <ResumenTab board={resumen} roster={players} hcpEditor={hcpEditor} hcpCalcMode={tournament.hcp_calc_mode} modoJuego={tournament.modo_juego} porGrupos={porGrupos ? { slug: tournament.slug } : null} />
         )}
 
         {activeTab === 'scoring' && sinScores !== 'no_empezo' && porGrupos && grupos.lectura.estado === 'listo' && (

@@ -8,7 +8,7 @@ import { EQUIPO_DE_COPA } from '@/lib/torneo/colores-de-copa'
 export interface HcpDelJugadorEnElMatch {
   /** HCP con que juega el match (`useHcpDeJuegoDelMatch`, la cadena de la tarjeta); null = aún no se sabe: no se muestra. */
   hcp: number | null
-  /** Sin índice: la tarjeta lo hace jugar con índice 0 y se avisa (su HCP y su ventaja son los de ese 0). */
+  /** Sin índice: no hay HCP ni ventaja que mostrar, falta escribirlo (sin él el torneo no se inicia). */
   sinIndice: boolean
   /** «Recibe 3 golpes» / «Da 3 golpes» (`textoDeLaVentaja`); null = no aplica o mismo HCP. */
   ventaja: string | null
@@ -35,7 +35,7 @@ export function FilaDelJugadorDelGrupo({ nombre, grupo, aprobado, equipo, match,
   const idDetalle = useId()
   const colores = equipo?.lado ? EQUIPO_DE_COPA[equipo.lado] : null
   const tocable = onTocar != null && aprobado
-  const detalle = equipo != null || match?.hcp != null || !aprobado
+  const detalle = equipo != null || match?.hcp != null || match?.sinIndice === true || !aprobado
   const columna: CSSProperties = { flex: '1 1 auto', minWidth: 0, minHeight: '44px', display: 'flex', flexDirection: 'column', justifyContent: 'center' }
   const contenido = (
     <>
@@ -62,12 +62,11 @@ export function FilaDelJugadorDelGrupo({ nombre, grupo, aprobado, equipo, match,
               )}
             </span>
           )}
-          {match?.hcp != null && (
+          {match && (match.sinIndice || match.hcp != null) && (
             <span data-testid="hcp-del-match" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', columnGap: '8px', fontSize: '15px', lineHeight: 1.35, color: 'var(--text)' }}>
-              <span>HCP {formatearHandicap(match.hcp)}</span>
-              {match.sinIndice && (
-                <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--status-warn-fg)' }}>Sin índice: juega con 0</span>
-              )}
+              {match.sinIndice || match.hcp == null
+                ? <span style={{ fontWeight: 600, color: 'var(--status-warn-fg)' }}>Falta índice</span>
+                : <span>HCP {formatearHandicap(match.hcp)}</span>}
             </span>
           )}
           {match?.ventaja && (

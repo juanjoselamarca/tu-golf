@@ -60,7 +60,7 @@ describe('InscribirPlayerForm — sin hándicap se agrega solo confirmándolo', 
     pintar('')
     fireEvent.click(boton())
     expect(onInscribirGuest).not.toHaveBeenCalled()
-    expect(screen.getByRole('alert').textContent).toBe('Falta el HCP: sin él juega con 0. Escríbelo o agrégalo así.')
+    expect(screen.getByRole('alert').textContent).toBe('Falta el HCP: sin él compite solo en gross. Escríbelo o agrégalo así.')
     // Sin foco en el campo: el teclado tapaba el aviso y el botón de confirmar (revisión visual 390 px, 07-dic).
     expect(document.activeElement).not.toBe(screen.getByLabelText('HCP (opcional)'))
     await act(async () => {})
@@ -235,7 +235,7 @@ describe('tee de salida del jugador con cuenta', () => {
     pintarConCuenta({ courseTees: [], teeId: null, onTee: () => {} }, null)
     fireEvent.click(boton())
     expect(onInscribir).not.toHaveBeenCalled()
-    expect(screen.getByRole('alert').textContent).toBe('Sin índice juega con 0. Agrégalo y escríbelo en la lista.')
+    expect(screen.getByRole('alert').textContent).toBe('Sin índice compite solo en gross. Agrégalo y escríbelo en la lista.')
     fireEvent.click(screen.getByRole('button', { name: 'Agregar sin índice' }))
     expect(onInscribir).toHaveBeenCalledTimes(1)
   })

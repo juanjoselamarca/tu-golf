@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // Pestaña Inscritos v26: una fila por inscrito con su tee, su índice y su HCP (reemplaza PlayersTable y
-// TeesAssignmentSection). Casos portados de ambos más los nuevos (HCP, conteo por lado, «Falta índice o HCP»).
+// TeesAssignmentSection). Casos portados de ambos más los nuevos (HCP, conteo por lado, «Falta índice»).
 import { ESCALA_DE_18 } from '@/golf/torneo/hcp-visible-del-torneo'
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
@@ -56,14 +56,21 @@ describe('ListaDeInscritos — índice editable', () => {
 
   it('un invitado sin índice también se puede completar, y la fila avisa que le falta', () => {
     const { e } = pintar({ players: [jugador({ handicap_at_registration: null })] })
-    expect(screen.getByText('Falta índice o HCP')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Falta índice de Ana: escribirlo' }))
+    expect(e.startEdit).toHaveBeenCalledWith('p1', null)
     fireEvent.click(screen.getByRole('button', { name: /^Editar índice de Ana: / }))
     expect(e.startEdit).toHaveBeenCalledWith('p1', null)
   })
 
   it('con el índice del perfil no falta nada', () => {
     pintar({ players: [jugador({ handicap_at_registration: null, profiles: { name: 'Ana', indice: 12 } })] })
-    expect(screen.queryByText('Falta índice o HCP')).toBeNull()
+    expect(screen.queryByText('Falta índice')).toBeNull()
+  })
+
+  it('torneo gross: no se pide el índice; un 0 escrito tampoco falta en neto', () => {
+    pintar({ players: [jugador({ handicap_at_registration: null })], over: { sinTeeSoloInforma: true } })
+    pintar({ players: [jugador({ handicap_at_registration: 0 })] })
+    expect(screen.queryByText('Falta índice')).toBeNull()
   })
 
   it('en edición, Enter guarda a ese jugador', () => {

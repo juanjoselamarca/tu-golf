@@ -108,7 +108,8 @@ export function TarjetaDelGrupo({
   const jugadores = copa ? ordenarPorEquipo(g.players, (gp) => copa.ladoDe(gp.player_id)) : g.players
   // Match play neto de dos: quién da golpes y cuántos, con el HCP de juego de cada uno (nada se calcula acá).
   const enJuego = jugadores.filter((gp) => aprobado(gp.player_id))
-  const ventaja = hcpDeJuego && enJuego.length === 2
+  // Con un sin índice no hay ventaja que decir: su número no existe todavía.
+  const ventaja = hcpDeJuego && enJuego.length === 2 && !enJuego.some((gp) => hcpDeJuego(gp.player_id)?.sinIndice)
     ? ventajaDelMatch(hcpDeJuego(enJuego[0].player_id)?.hcp, hcpDeJuego(enJuego[1].player_id)?.hcp)
     : null
   const hcpDelMatch = (playerId: string): HcpDelJugadorEnElMatch | null => {
@@ -116,7 +117,7 @@ export function TarjetaDelGrupo({
     const lado = enJuego.length === 2 ? (enJuego[0].player_id === playerId ? 'a' : 'b') : null
     const dato = hcpDeJuego(playerId)
     return {
-      hcp: dato?.hcp ?? null,
+      hcp: dato && !dato.sinIndice ? dato.hcp : null,
       sinIndice: dato?.sinIndice ?? false,
       ventaja: lado ? textoDeLaVentaja(ventaja, lado) : null,
       recibe: lado != null && ventaja?.recibe === lado,

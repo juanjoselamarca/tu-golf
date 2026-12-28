@@ -20,6 +20,8 @@ export interface LivePlayer {
   category_name?: string
   /** Índice de inscripción. Ausente en la vista pública de un torneo neto (`vistaPublica.soloBruto`): de él se deduce el neto. */
   handicap_index?: number
+  /** No tiene hándicap (que no es «oculto a este visor»): compite solo en gross. */
+  sin_indice?: true
   scores_per_hole: number[] // length = hole_count; usar NaN/0 para holes no jugados segun convencion del caller
   gross_total: number
   net_total?: number // si modo = neto

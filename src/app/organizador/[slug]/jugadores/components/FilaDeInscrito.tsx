@@ -213,7 +213,9 @@ export function FilaDeInscrito({ p, c }: { p: Player; c: ContextoDeFila }) {
   const nueveQueJuega = aclaracionDelHcpDelJugador(c.torneoHcp.escala, c.hcpCalcMode)
   const aprobado = inscritoAprobado(p.status)
   const admite = torneoAdmiteCambiosDeInscritos(c.tournamentStatus) && aprobado
-  const falta = aprobado && sinIndiceEnNingunaParte(p, c.hcpCalcMode)
+  // En gross no falta nada: el hándicap no se usa (`sinTeeSoloInforma` = torneo gross).
+  const falta = aprobado && !c.sinTeeSoloInforma && sinIndiceEnNingunaParte(p, c.hcpCalcMode)
+  const textoFalta = `Falta ${presentacionHandicapInscrito(c.hcpCalcMode).enFrase}`
   const conTee = c.courseTees.length > 0
   const estadoDelTee = teeDelInscrito(p, { tournamentTeesGlobal: c.torneoHcp.tees, courseTees: c.courseTees })
   const sinTee = conTee && estadoDelTee.estado === 'sin_tee'
@@ -272,7 +274,18 @@ export function FilaDeInscrito({ p, c }: { p: Player; c: ContextoDeFila }) {
       )}
       {(falta || error) && (
         <div style={{ gridColumn: '1 / -1' }}>
-          {falta && <div style={{ color: 'var(--error-fg)', fontSize: 15, marginTop: 4 }}>Falta índice o HCP</div>}
+          {falta && (admite ? (
+            <button
+              type="button"
+              aria-label={`${textoFalta} de ${nombre}: escribirlo`}
+              onClick={() => c.editor.startEdit(p.id, p.handicap_at_registration)}
+              style={{ minHeight: 44, padding: 0, background: 'transparent', border: 0, color: 'var(--error-fg)', fontSize: 15, fontWeight: 600, textDecoration: 'underline', textUnderlineOffset: '4px', cursor: 'pointer' }}
+            >
+              {textoFalta}
+            </button>
+          ) : (
+            <div style={{ color: 'var(--error-fg)', fontSize: 15, marginTop: 4 }}>{textoFalta}</div>
+          ))}
           {error && <div role="alert" style={{ color: 'var(--error-fg)', fontSize: 13, marginTop: 4 }}>No se guardó el tee: {error}</div>}
         </div>
       )}

@@ -7,6 +7,7 @@ import { hasPlayData } from '@/golf/leaderboard/board-rules'
 import { formatScoreDelRanking } from '@/golf/leaderboard/formato-score'
 import type { GroupData } from '@/components/TournamentTabs'
 import { T, hcpAMostrar, scoreColor, thruLabel } from './tablero-torneo'
+import { EtiquetaGross } from './EtiquetaGross'
 import { formatearHandicap } from '@/golf/handicap-index-range'
 
 /* ── Estado del grupo ─────────────────────────────────────── */
@@ -141,6 +142,7 @@ export function GruposDelTorneo({ groups, players, playerIdToIndex, totalHoyos, 
                       }}>
                         {hasPlayData({ holesPlayed: p.holes }) ? formatScoreDelRanking(p.total, esPuntos) : '-'}
                       </span>
+                      <EtiquetaGross p={p} />
                       <span style={{
                         fontFamily: '"DM Mono", monospace',
                         fontSize: '13px',
