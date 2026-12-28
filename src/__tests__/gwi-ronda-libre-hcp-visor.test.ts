@@ -35,7 +35,7 @@ vi.mock('@/utils/supabase/server', () => ({
 }))
 vi.mock('@/lib/data/course-holes', () => ({ fetchHoyosDeLaRondaLibre: async () => HOYOS_LEONES }))
 vi.mock('@/lib/data/ronda-libre', () => ({
-  courseHandicapsDeRonda: async () => ({ courseHcpMap: { A: 21, B: 8 }, indexByJugador: { A: 18, B: 7 } }),
+  courseHandicapsDeRonda: async () => ({ courseHcpMap: { A: 21, B: 8 }, indexByJugador: { A: 18, B: 7 }, sinIndice: new Set() }),
 }))
 vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn() }))
 

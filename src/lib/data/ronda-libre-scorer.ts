@@ -24,6 +24,7 @@ import { hoyosDeLaVuelta } from '@/golf/courses/vueltas'
 import { isTeamFormat } from '@/golf/formats'
 import { esFormatoSkins } from '@/golf/formats/skins/clave'
 import { hoyosFueraDesdeLaBase, type HoyosFuera } from '@/golf/formats/skins/fuera-del-hoyo'
+import { admiteJugadorSinIndice } from '@/golf/ronda-libre/validar-nueva-ronda'
 import { teeDelJugador } from '@/golf/ronda-libre/tee-del-jugador'
 import { handicapOcultoSinSesion, tarjetaPublicaNetoCompleto } from '@/golf/ronda-libre/permisos'
 import { getTeeYardageColumn } from '@/lib/ronda/helpers'
@@ -327,9 +328,13 @@ export async function resolverHandicapsDelScorer(
   const hcpMap: Record<string, number> = {}
   const displayMap: Record<string, number> = {}
   const courseDataFullByTee = new Map<string, CourseData | null>()
+  // Neto individual: sin índice se juega solo en gross (Juanjo, 28-dic-2026), o sea con 0 golpes. El hándicap de cancha
+  // de «índice 0» no es 0 donde el rating difiere del par, y movía los golpes propios, los del rival y los del grupo.
+  // Match play y equipos quedan como estaban: solo puede ser una ronda ya iniciada.
+  const sinIndiceVaConCero = ronda.modo_juego === 'neto' && admiteJugadorSinIndice(ronda.formato_juego)
   for (const j of jugadoresConIndice) {
     const courseData9h = courseDataByTee[j.playerTee] ?? null
-    hcpMap[j.id] = courseHcpMap[j.id]
+    hcpMap[j.id] = sinIndiceVaConCero && sinIndice.has(j.id) ? 0 : courseHcpMap[j.id]
     if (sinIndice.has(j.id)) continue
     displayMap[j.id] = await resolverHandicapDisplayDeRonda(
       j.index,
