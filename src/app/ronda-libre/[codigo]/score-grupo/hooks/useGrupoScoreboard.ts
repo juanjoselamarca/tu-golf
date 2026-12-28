@@ -15,7 +15,6 @@ import { hoyosDeBolaCompartida, isSharedBallFormat, netoSeAplicaAlTotal, totales
 import { esJuegoConPlata } from '@/golf/formats/juegos-con-plata'
 import { hoyosConX, type FueraPorJugador } from '@/golf/formats/skins/fuera-del-hoyo'
 import type { FormatoJuego, HoleData, Jugador, ModoJuego, RondaLibre } from '@/types/ronda'
-import { netoEnVivoDeLaTarjeta, type TorneoDeLaTarjetaParaNeto } from '@/golf/leaderboard/neto-en-vivo'
 
 export interface GrupoScoreboard {
   totalHoles: number
@@ -123,17 +122,10 @@ export function useGrupoScoreboard(input: {
   equiposRetirados?: Readonly<Record<string, number>>
   /** Skins: hoyos con X de cada tarjeta. Cuentan como anotados (sin golpes): ni se rellenan con par ni faltan. */
   fuera?: FueraPorJugador
-  /**
-   * Tarjeta de torneo (`fetchTorneoDeLaTarjetaDelScorer`): una copa de 9 en juego muestra el neto en vivo, como el
-   * board.
-   */
-  torneo?: TorneoDeLaTarjetaParaNeto | null
   /** Tarjeta de un cruce de llave: cómo queda al cerrar (`useCierreDelCruce`, lo mismo que el cierre y el freno). */
   cruce?: CierreDelCruce | null
 }): GrupoScoreboard {
   const { ronda, jugadores, scores, parMap, holeDataMap, playerHcp, equipos, ordenHoyos, currentHole, isLastHole, matchResult, retiros, sinParAutomatico, equiposRetirados, fuera } = input
-  // El MISMO predicado que el board del torneo (`armarEquiposDelBoard`): la tarjeta y la tabla dicen el mismo neto.
-  const netoEnVivo = netoEnVivoDeLaTarjeta(input.torneo, ronda?.modo_juego)
   const cruce = input.cruce ?? null
   const holes = ronda?.holes
   const modo = ronda?.modo_juego
@@ -183,7 +175,7 @@ export function useGrupoScoreboard(input: {
     if (bolaCompartida) {
       const hoyos = hoyosDeBolaCompartida(ordenHoyos, parMap, holeDataMap)
       const formatoEquipo = formatoJuego === 'foursome' ? 'foursome' : 'scramble'
-      for (const e of equipos) totalesPorEquipo.set(e.id, totalesBolaCompartida(formatoEquipo, e, hoyos, netoEnVivo))
+      for (const e of equipos) totalesPorEquipo.set(e.id, totalesBolaCompartida(formatoEquipo, e, hoyos))
     }
     const tarjetas: Array<{ scores: Record<string | number, number> | undefined; anotados: number; golpesEnHoyo: (h: number) => number }> = bolaCompartida
       ? equipos.map(e => ({ scores: e.scores, anotados: hoyosAnotados(e.scores, ordenHoyos), golpesEnHoyo: (h: number) => totalesPorEquipo.get(e.id)?.golpesPorHoyo[h] ?? 0 }))
@@ -248,5 +240,5 @@ export function useGrupoScoreboard(input: {
       siAllocByHole, getDotHcp, holesWithScores, maxThru, canFinalize, hoyosPorMarcar, hoyosSinAnotar, cruceSinTerminar, cruceQuedoEnElHoyo, matchDeLaHoja, hoyosSinJugarTimba, hoyosNadieJugoTimba, parEnPantallaTimba, getPlayerTotal, bestBall,
       strokesOnHole, strokesEnHoyo, maxStrokesOnHole, hoyoCompleto, hoyoConGolpe, muestraGolpesPorHoyo, totalesDeEquipo,
     }
-  }, [holes, modo, formato, hcpPct, jugadores, scores, parMap, holeDataMap, playerHcp, equipos, ordenHoyos, currentHole, isLastHole, matchResult, retiros, sinParAutomatico, equiposRetirados, fuera, netoEnVivo, cruce])
+  }, [holes, modo, formato, hcpPct, jugadores, scores, parMap, holeDataMap, playerHcp, equipos, ordenHoyos, currentHole, isLastHole, matchResult, retiros, sinParAutomatico, equiposRetirados, fuera, cruce])
 }

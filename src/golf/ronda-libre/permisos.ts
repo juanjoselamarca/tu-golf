@@ -298,10 +298,9 @@ export function torneoPublicaNetoCompleto(args: { formatoJuego: string | null | 
  * (`datosRondaLibrePublicos`, `courseHandicapsDeRonda`) y el scorer sin sesión (`netoNoDisponibleSinSesion`).
  *
  * «Tarjeta de torneo» tiene dos predicados con nombre, cada uno para lo suyo (Fable #1037 v2, P2 de #1031):
- *  - LEER el torneo (la escala del HCP visible, `fetchHoyosDelHcpVisiblePorTarjeta`, y el neto en vivo de la copa,
- *    `fetchTorneoParaNetoDeLaRonda`) pregunta a la base (`tournament_groups`) sin prefiltro por la marca: una tarjeta
- *    del torneo sin la marca igual es del torneo, y el scorer y el board del torneo tampoco la miran. Sin la marca, la
- *    vista de la ronda mostraría otro neto en vivo que el board (prorrateado en vez del HCP completo desde el hoyo 1);
+ *  - LEER el torneo (la escala del HCP visible, `fetchHoyosDelHcpVisiblePorTarjeta`) pregunta a la base
+ *    (`tournament_groups`) sin prefiltro por la marca: una tarjeta del torneo sin la marca igual es del torneo, y el
+ *    scorer y el board del torneo tampoco la miran;
  *  - PUBLICAR el neto al visor sin sesión decide sin leer el torneo, con la marca (`esTarjetaDeInscripcionDeTorneo`):
  *    si falta, se queda en el lado seguro (bruto).
  * Publicar exige:
