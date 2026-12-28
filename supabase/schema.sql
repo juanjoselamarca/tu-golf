@@ -1080,7 +1080,8 @@ create table public."tournaments" (
   "hoyo_inicio" smallint default 1 not null,
   "first_tee_time" text,
   "stableford_points" jsonb,
-  "bracket_mode" text
+  "bracket_mode" text,
+  "desempate" text
 );
 -- ===== 5. funciones =====
 CREATE OR REPLACE FUNCTION public.add_tournament_member(p_tournament_id uuid, p_user_id uuid, p_role text)
@@ -7010,6 +7011,7 @@ alter table public."tournament_watchers" add constraint "tournament_watchers_sub
 alter table public."tournament_watchers" add constraint "tournament_watchers_user_target_key" UNIQUE (user_id, target);
 alter table public."tournaments" add constraint "tournaments_bracket_mode_check" CHECK (((bracket_mode IS NULL) OR (bracket_mode = ANY (ARRAY['one_vs_one'::text, 'single_elimination'::text]))));
 alter table public."tournaments" add constraint "tournaments_codigo_key" UNIQUE (codigo);
+alter table public."tournaments" add constraint "tournaments_desempate_check" CHECK (((desempate IS NULL) OR (desempate = 'ultimos_hoyos'::text)));
 alter table public."tournaments" add constraint "tournaments_first_tee_time_check" CHECK ((first_tee_time ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'::text));
 alter table public."tournaments" add constraint "tournaments_format_check" CHECK ((format = ANY (ARRAY['stroke_play'::text, 'stableford'::text, 'match_play'::text, 'best_ball'::text, 'scramble'::text, 'foursome'::text])));
 alter table public."tournaments" add constraint "tournaments_formato_juego_check" CHECK ((formato_juego = ANY (ARRAY['stroke_play'::text, 'stableford'::text, 'match_play'::text, 'best_ball'::text, 'scramble'::text, 'foursome'::text])));
