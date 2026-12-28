@@ -12,7 +12,7 @@ import { HCP_PCT_DEFAULT } from '@/golf/core/playing-handicap'
 import { handicapQueJuega } from '@/golf/core/rules'
 import { parDeLosHoyosJugados } from '@/golf/core/course-handicap'
 import { activeRoundOf, esTarjetaCerrada } from '@/golf/tournament-rounds'
-import type { JugadorGWIInput } from '@/golf/stats/gwi'
+import { participaEnGwi, type JugadorGWIInput } from '@/golf/stats/gwi'
 import type { PlayerConHandicap } from '@/lib/golf-data'
 import type { DBPlayer } from '@/app/torneo/[slug]/types'
 import type {
@@ -22,7 +22,7 @@ import type {
   TournamentLeaderboardContext,
 } from './types'
 import { rankEntries, rankingsDeLasVistas, type RankingMode } from './rank-entries'
-import { resolveLegacyPlayerName, parOfPlayedHoles } from './board-rules'
+import { compiteSoloEnGross, resolveLegacyPlayerName, parOfPlayedHoles } from './board-rules'
 
 /**
  * Lo que el motor deriva de un contexto de ronda, calculado UNA vez por ronda
@@ -144,6 +144,8 @@ export function buildLeaderboardFromLegacy(
   /** El ÍNDICE del jugador, tal cual quedó inscrito. Es lo que se MUESTRA en la
    *  columna HCP (12.0 sigue siendo 12.0) y nunca lo toca la corrección de golpes. */
   const indiceDe = (p: DBPlayer): number => p.handicap_at_registration ?? 0
+  /** null no es 0: sin hándicap compite solo en gross (`rankEntries`). */
+  const sinIndice = (p: DBPlayer): boolean => p.handicap_at_registration == null
 
   // ── Entries crudos (multi-round aware). ──
   // Cada entry incluye también su dbPlayerId para reconstruir playerIdToIndex
@@ -285,6 +287,7 @@ export function buildLeaderboardFromLegacy(
       name: resolveLegacyPlayerName(p),
       cat: p.categories?.name ? `Cat. ${p.categories.name}` : 'General',
       handicap: hcp,
+      ...(sinIndice(p) ? { sinIndice: true } : {}),
       // La columna HCP del board sigue mostrando el ÍNDICE del jugador, igual que
       // antes de este fix y que la ficha del scorer. Sólo cambian los GOLPES que
       // se reparten (`handicap`), nunca el número a la vista.
@@ -309,6 +312,7 @@ export function buildLeaderboardFromLegacy(
 
   const primaryMode: RankingMode = formatoJuego === 'stableford' ? 'stableford' : modoJuego
   const rankOpts = { parTotal, formatoJuego, desempate: ctx.desempate }
+  const primaryOpts = { ...rankOpts, puntosConHandicap: modoJuego === 'neto' }
 
   // rankEntries devuelve { players, order } donde order[i] es el índice del
   // entry original cuyo Player quedó en posición final i (POST-countback).
@@ -321,7 +325,7 @@ export function buildLeaderboardFromLegacy(
       return { ...p, today: e?.todayVsPar ?? p.today }
     })
 
-  const primaryRanked = rankEntries(entries, primaryMode, rankOpts)
+  const primaryRanked = rankEntries(entries, primaryMode, primaryOpts)
   // Las vistas Gross/Neto: en un Stableford, por puntos (sin y con hándicap); si no, por golpes.
   const { gross: grossRanked, neto: netoRanked } = rankingsDeLasVistas(entries, rankOpts)
 
@@ -350,8 +354,9 @@ export function buildLeaderboardFromLegacy(
       name:    resolveLegacyPlayerName(p),
       country: 'CL',
       cat:     p.categories?.name ? `Cat. ${p.categories.name}` : 'General',
-      hcp:     courseHcpDe(p),
-      hcpDisplay: indiceDe(p),
+      ...(sinIndice(p)
+        ? { sinIndice: true as const, hcp: null, hcpDisplay: null }
+        : { hcp: courseHcpDe(p), hcpDisplay: indiceDe(p) }),
       today:   0,
       total:   0,
       holes:   0,
@@ -361,10 +366,19 @@ export function buildLeaderboardFromLegacy(
     })
     playerIdToIndex[p.id] = playerIdx
   })
+  if (noRound.length > 0 && primaryPlayers.some(compiteSoloEnGross)) {
+    // Quien solo compite en gross va al final de la tabla neta, también después de los que no han salido.
+    const alFinal = (p: PlayerConHandicap) => Number(compiteSoloEnGross(p))
+    primaryPlayers.sort((a, b) => alFinal(a) - alFinal(b))
+    primaryPlayers.forEach((p, i) => {
+      p.pos = i + 1
+      playerIdToIndex[p.id as string] = i
+    })
+  }
 
   // ── GWI inputs (independientes del orden). ──
   const gwiInputs: JugadorGWIInput[] = dbPlayers
-    .filter((p) => p.rounds?.length > 0)
+    .filter((p) => p.rounds?.length > 0 && participaEnGwi(p.handicap_at_registration, modoJuego))
     .map((p) => {
       // Los golpes se reparten con el COURSE handicap (igual que el board), pero el
       // GWI modela la varianza por ÍNDICE de skill — por eso `handicapIndex` abajo
@@ -374,7 +388,6 @@ export function buildLeaderboardFromLegacy(
       const ronda = activeRoundOf(p.rounds) ?? p.rounds[0]
       const eng = engineDeRonda(ronda.round_number ?? 1)
       const courseHcp = courseHcpDeEnRonda(p, eng)
-      const hcp = p.handicap_at_registration ?? 18
       const holeScores = ronda.hole_scores ?? []
       let overUnderGross = 0, overUnderNeto = 0, totalSF = 0, hoyosComp = 0
 
@@ -396,7 +409,7 @@ export function buildLeaderboardFromLegacy(
       return {
         id:                   p.id,
         nombre:               resolveLegacyPlayerName(p),
-        handicapIndex:        hcp,
+        handicapIndex:        p.handicap_at_registration,
         currentScore,
         hoyosCompletados:     hoyosComp,
         modoJuego,

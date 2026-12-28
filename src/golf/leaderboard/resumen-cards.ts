@@ -112,6 +112,6 @@ export function computeResumenCards(
     mejorGross: campeones(resultados?.gross, playersByGross)
       ?? parcial(playersByGross, (p) => p.grossTotal),
     mejorNeto: campeones(resultados?.neto, playersByNeto)
-      ?? parcial(playersByNeto, (p) => p.netTotal),
+      ?? parcial(playersByNeto.filter((p) => !p.sinIndice), (p) => p.netTotal),
   }
 }

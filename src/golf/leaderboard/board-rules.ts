@@ -81,6 +81,14 @@ export function hasPlayData(entry: { holesPlayed: number }): boolean {
 }
 
 /**
+ * Fila de una clasificación NETA de quien juega sin hándicap: tiene golpes, pero ni posición ni neto. `total` es su
+ * gross. En la vista gross da `false` (ahí tiene posición) y para quien no ha salido también (no tiene nada que mostrar).
+ */
+export function compiteSoloEnGross(p: { sinIndice?: boolean; holes: number; claveEmpate?: string | null }): boolean {
+  return p.sinIndice === true && p.claveEmpate == null && p.holes > 0
+}
+
+/**
  * ¿Esta tarjeta se puede comparar con las demás? FUENTE ÚNICA del predicado.
  *
  * Es el portero de todo lo que rankea jugadores entre sí para un resultado

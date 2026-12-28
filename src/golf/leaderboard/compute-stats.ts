@@ -62,7 +62,7 @@ export function computeStats(
   // ── Neto: sale del ranking, no de una columna ──
   // `isFinishedCard` es el MISMO portero que usa el podio: una sola definición
   // de "tarjeta terminada" para las dos superficies que comparan jugadores.
-  const finished = playersByNeto.filter(isFinishedCard)
+  const finished = playersByNeto.filter((p) => isFinishedCard(p) && !p.sinIndice)
 
   // `netTotal` son golpes netos absolutos; `total` es esos mismos golpes vs el
   // par de los hoyos jugados. NO se toma `finished[0]`: el ranking está ordenado

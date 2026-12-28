@@ -274,9 +274,9 @@ describe('tarjeta de torneo con hándicap inscrito (marca handicap_de_inscripcio
     expect(de(players, 'j1').hcp).toBe(14)
   })
 
-  it('WHS sin índice inscrito (null + marca): NO cae al índice del perfil; juega con 0', async () => {
+  it('WHS sin índice inscrito (null + marca): NO cae al índice del perfil ni inventa un 0', async () => {
     const { jugadores } = await board(true, { handicap: null })
-    expect(de(jugadores, 'j1').handicap_index).toBe(0)
+    expect(de(jugadores, 'j1')).toMatchObject({ handicap: null, handicap_index: null, handicap_display: null })
     expect(tablasAdmin).toEqual([])
   })
 })
