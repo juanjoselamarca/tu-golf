@@ -269,6 +269,10 @@ export function buildLeaderboardFromLegacy(
       if (!hole) return 0
       return puntosStablefordHoyo(gross, hole.par, hcpDeLosPuntos, (latest.siAlloc[hole.numero] ?? hole.stroke_index), latest.totalHoyos, tabla)
     })
+    // Neto por hoyo de esa misma tarjeta, con el reparto que ya usó `roundNet`: es lo que compara el desempate neto.
+    const netScores = latestScores.map((gross, i) => gross == null
+      ? null
+      : gross - strokesRecibidosEnHoyo(hcp, latest.siAlloc[i + 1] ?? latest.holeMap.get(i + 1)?.stroke_index ?? i + 1, latest.totalHoyos))
     const esStableford = formatoJuego === 'stableford'
     const stablefordScores: number[] = esStableford ? puntosPorHoyo(handicapQueJuega(modoJuego, hcp)) : []
     // El total de cada vista es el ACUMULADO de todas las rondas; el detalle por hoyo, el de la tarjeta que se muestra.
@@ -295,6 +299,7 @@ export function buildLeaderboardFromLegacy(
       holesPlayed: totalHolesPlayed,
       roundsPlayed,
       scores: latestScores,
+      netScores,
       latestRound: latestRoundNumber,
       status: (allFinished ? 'F' : 'live') as 'F' | 'live',
       dbPlayerId: p.id,

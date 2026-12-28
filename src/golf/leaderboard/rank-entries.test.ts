@@ -124,38 +124,38 @@ describe('rankEntries — canario del dual leaderboard', () => {
     expect(baseEntries[order[2]].name).toBe('B')
   })
 
-  it('countback gross y neto pueden romper empates de manera DISTINTA', () => {
-    // Caso construido: A y B con mismos gross AND mismos neto, pero
-    // distribución de scores opuestas (uno fuerte al inicio, otro al final).
-    // Countback gross usa scores brutos; countback neto usa scores brutos
-    // también, pero el primaryScore (gross vs neto) puede diferir.
-    // Acá hacemos un escenario donde gross empata por total pero countback
-    // sigue dando lower_wins para ambos.
+  it('el desempate neto compara el neto por hoyo y el gross el bruto: pueden dar ganadores distintos (#1199)', () => {
+    // Mismo total bruto y neto. «Back» cierra mejor en bruto; «Front» recibe sus golpes atrás y cierra mejor en neto.
     const pair: LeaderboardEntry[] = [
-      entry({
-        name: 'Front',
-        handicap: 10,
-        grossTotal: 80, netTotal: 70,
-        // Scores fuertes en los primeros 9, débiles en los últimos 9.
-        scores: [3,3,3,3,3,3,3,3,3, 5,5,5,5,5,5,5,5,5],
-      }),
-      entry({
-        name: 'Back',
-        handicap: 10,
-        grossTotal: 80, netTotal: 70,
-        // Scores débiles en los primeros 9, fuertes en los últimos 9.
-        scores: [5,5,5,5,5,5,5,5,5, 3,3,3,3,3,3,3,3,3],
-      }),
+      { ...entry({ name: 'Front', grossTotal: 81, netTotal: 72, scores: [...Array(9).fill(4), ...Array(9).fill(5)] }),
+        netScores: [...Array(9).fill(5), ...Array(9).fill(3)] },
+      { ...entry({ name: 'Back', grossTotal: 81, netTotal: 72, scores: [...Array(9).fill(5), ...Array(9).fill(4)] }),
+        netScores: Array(18).fill(4) },
     ]
-    // Countback estándar USGA mira los últimos 9 primero. Ante empate
-    // total, gana quien jugó mejor los últimos 9 → 'Back'.
-    const { players: grossOut } = rankEntries(pair, 'gross', opts)
-    expect(grossOut[0].name.startsWith('Back')).toBe(true)
-    const { players: netoOut } = rankEntries(pair, 'neto', opts)
-    expect(netoOut[0].name.startsWith('Back')).toBe(true)
-    // Ambos modos resuelven el empate consistentemente porque el countback
-    // por hoyo es idéntico — pero la prueba clave es que NINGUNO usa
-    // higher_wins (bug previo en torneos stableford con vista gross/neto).
+    expect(rankEntries(pair, 'gross', opts).players[0].name.startsWith('Back')).toBe(true)
+    expect(rankEntries(pair, 'neto', opts).players[0].name.startsWith('Front')).toBe(true)
+  })
+
+  it('empate en neto sin el neto por hoyo: queda empatado, nunca se desempata con el bruto', () => {
+    const pair = [
+      entry({ name: 'X', grossTotal: 72, netTotal: 72, scores: Array(18).fill(4) }),
+      entry({ name: 'Y', grossTotal: 90, netTotal: 72, scores: Array(18).fill(5) }),
+    ]
+    const { players } = rankEntries(pair, 'neto', opts)
+    expect(players[0].claveEmpate).toBe(players[1].claveEmpate)
+    expect(players.map((p) => p.name)).toEqual(['X', 'Y'])
+  })
+
+  it('un solo empatado sin su neto completo deja a todos empatados: el hoyo que falta no vale 0 golpes', () => {
+    const base = { grossTotal: 72, netTotal: 72, scores: Array(18).fill(4) }
+    const conHueco = [...Array(17).fill(4), null]
+    for (const netScores of [undefined, conHueco]) {
+      const { players } = rankEntries([
+        { ...entry({ name: 'X', ...base }), netScores: Array(18).fill(4) },
+        { ...entry({ name: 'Y', ...base }), netScores },
+      ], 'neto', opts)
+      expect(players[0].claveEmpate).toBe(players[1].claveEmpate)
+    }
   })
 
   it('torneo Stableford con vista Gross usa lower_wins countback (fix bug)', () => {

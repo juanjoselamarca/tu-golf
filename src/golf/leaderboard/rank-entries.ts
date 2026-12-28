@@ -53,8 +53,8 @@ const NO_DATA_SORT = 9999
  * suma como 0 golpes — con vueltas a medias el desempate se lo lleva siempre el
  * que menos jugó.
  *
- * Se mide sobre `scores`, que es EXACTAMENTE la tarjeta que el countback va a
- * leer, y no sobre el contador `holesPlayed`. No son lo mismo: una ronda con
+ * Se mide sobre `scores`, la tarjeta que lee el countback (en neto se exige
+ * además `netScores` completo, más abajo), y no sobre el contador `holesPlayed`. No son lo mismo: una ronda con
  * sólo los totales cargados suma hoyos al contador pero llega con la tarjeta
  * vacía, y esos nulls se leen como ceros que barren todos los segmentos — el
  * jugador sin tarjeta le ganaba a una vuelta real del mismo score.
@@ -67,9 +67,11 @@ function cardIsComplete(e: LeaderboardEntry, holeCount: number): boolean {
 /** Hoyos con score en la tarjeta. Puede ser menor que `holesPlayed` cuando la
  *  ronda trae sólo totales cargados, sin detalle por hoyo. */
 function cardHoleCount(e: LeaderboardEntry): number {
-  let n = 0
-  for (const s of e.scores) if (s != null) n++
-  return n
+  return hoyosConDato(e.scores)
+}
+
+function hoyosConDato(tarjeta: readonly (number | null)[] | undefined): number {
+  return (tarjeta ?? []).filter((s) => s != null).length
 }
 
 /**
@@ -150,8 +152,9 @@ export function rankEntries(
   // torneo. stableford-points → higher_wins. gross/neto → lower_wins.
   const cbMode: CountbackMode = mode === 'stableford' ? 'higher_wins' : 'lower_wins'
 
-  // El countback usa puntos stableford solo cuando el modo de la vista es
-  // 'stableford'. Para gross/neto siempre usa strokes brutos.
+  // El countback compara lo mismo que empató: puntos en stableford, golpes netos por hoyo en neto y brutos en gross.
+  // El neto va hoyo a hoyo según el stroke index, igual que en equipos: decisión de producto (28-dic-2026). El otro
+  // método, restar 1/2, 1/3 y 1/6 del hándicap a los últimos 9, 6 y 3, puede dar otro ganador (#1199).
   const cbPlayers: CountbackPlayer[] = sorted.map((s, idx) => ({
     id: String(idx),
     name: nameOf(s.entry, idx),
@@ -160,7 +163,7 @@ export function rankEntries(
     // Antes caía a los golpes con 'higher_wins' y ganaba quien hizo MÁS golpes.
     scores: mode === 'stableford'
       ? (s.entry.stablefordScores ?? [])
-      : s.entry.scores.map((v) => v ?? 0),
+      : ((mode === 'neto' ? s.entry.netScores : s.entry.scores) ?? []).map((v) => v ?? 0),
     primaryScore: primaryScoreFor(s.entry, mode, parTotal),
   }))
 
@@ -190,8 +193,9 @@ export function rankEntries(
 
     const group = cbPlayers.slice(i, j)
     const todasTerminadas = group.every((g) => cardIsComplete(sorted[Number(g.id)].entry, holeCount))
-    const sinDatosDeCountback =
-      mode === 'stableford' && group.some((g) => !sorted[Number(g.id)].entry.stablefordScores?.length)
+    // Un hoyo sin neto entraría como 0 golpes y ganaría el tramo: en neto se exige la tarjeta neta completa.
+    const sinDatosDeCountback = group.some((g) => g.scores.length === 0
+      || (mode === 'neto' && hoyosConDato(sorted[Number(g.id)].entry.netScores) < holeCount))
 
     if (group.length > 1 && todasTerminadas && !sinDatosDeCountback) {
       cbResults.push(...applyCountback(group, cbMode, holeCount))

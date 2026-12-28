@@ -54,6 +54,7 @@ export function buildLeaderboardFromRondaLibre(
     const hcpPuntos = handicapQueJuega(modoJuego, hcp)
     const scoresMap = j.scores || {}
     const scoreArr = new Array(totalHoyos).fill(null) as (number | null)[]
+    const netScores = new Array(totalHoyos).fill(null) as (number | null)[]
     let grossTotal = 0, netTotal = 0, stablefordTotal = 0, holesPlayed = 0
 
     for (let h = 1; h <= totalHoyos; h++) {
@@ -63,6 +64,7 @@ export function buildLeaderboardFromRondaLibre(
         grossTotal += gross
         const hole = holeMap.get(h)
         const strokes = hole ? strokesRecibidosEnHoyo(hcp, (siAlloc[hole.numero] ?? hole.stroke_index), totalHoyos) : 0
+        netScores[h - 1] = gross - strokes
         netTotal += gross - strokes
         if (hole) stablefordTotal += puntosStablefordHoyo(gross, hole.par, hcpPuntos, (siAlloc[hole.numero] ?? hole.stroke_index), totalHoyos, tabla)
         holesPlayed++
@@ -105,6 +107,7 @@ export function buildLeaderboardFromRondaLibre(
       holesPlayed,
       roundsPlayed: 1,
       scores: scoreArr,
+      netScores,
       status: (holesPlayed >= totalHoyos ? 'F' : 'live') as 'F' | 'live',
     }
   })
