@@ -9,14 +9,12 @@ import { handicapsVisiblesParaElVisor } from '@/lib/data/tournaments/vista-publi
 import type { HcpConSesion } from '@/lib/data/ronda-libre-live-api'
 
 // GET /api/ronda-libre/[codigo]/hcp — handicaps de la ronda PARA UN VISOR CON SESIÓN.
-// (En una ronda neto la ruta pública no lleva el handicap de nadie: con esto el
-// visor con sesión arma el neto. En gross completa el de jugadores con cuenta.)
 //
-// Privacidad (decisión de Juanjo, 08-oct-2026): el course handicap de un jugador
-// con cuenta (se despeja su índice) se muestra SÓLO a visores con sesión. La ruta
-// pública cacheada (`/live`) no lee perfiles; ésta lo completa con el cliente de la
-// sesión (RLS: `profiles` legible por authenticated). Privada y no-store: nunca al
-// CDN. El cliente la pide UNA vez por carga (y si cambia la lista de jugadores); la vuelve a pedir con backoff si
+// Desde el 28-dic (decisión de Juanjo) la ruta pública `/live` ya trae el neto y el HCP de todos: lee el índice del
+// perfil con el servicio (`indicesDePerfil`) y publica solo derivados. Esta ruta queda para lo que es del visor: en la
+// Timba, su propio hándicap (`handicapsVisiblesParaElVisor`); en el resto, confirma que hay sesión (guardar en el
+// historial) y no pisa los mapas públicos (`useRondaLibreLive`). Lee con el cliente de la sesión (RLS: `profiles`
+// legible por authenticated) y sin fallar cerrado en los ratings. Privada y no-store: nunca al CDN. El cliente la pide UNA vez por carga (y si cambia la lista de jugadores); la vuelve a pedir con backoff si
 // falla o si viene con `escalaDelHcpSinLeer` (la columna HCP de una copa de 9 quedó a 18).
 
 export const dynamic = 'force-dynamic'
