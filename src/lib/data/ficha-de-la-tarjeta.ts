@@ -58,24 +58,45 @@ export interface EntradaFichaDeLaTarjeta {
  * `PLAZO_FICHA_DEL_JUGADOR_MS`: un error o un plazo vencido se reporta y devuelve null.
  */
 export async function fichaDeLaTarjeta(supabase: SupabaseClient, entrada: EntradaFichaDeLaTarjeta): Promise<FichaDeLaTarjeta | null> {
-  if (!entrada.ronda.course_id) return null
+  return (await generoYFichaDeLaTarjeta(supabase, entrada)).ficha
+}
+
+/**
+ * `fichaDeLaTarjeta` más el género que leyó del perfil (null = sin género, o no se pudo leer en el plazo). Con él, el
+ * guardado no mide a una jugadora con el rating de varones cuando su carta no tiene ese tee (#1236,
+ * `fetchRatingsDelTee`). Mismas garantías: nunca lanza ni pasa del plazo.
+ */
+export async function generoYFichaDeLaTarjeta(
+  supabase: SupabaseClient,
+  entrada: EntradaFichaDeLaTarjeta,
+): Promise<{ genero: 'M' | 'F' | null; ficha: FichaDeLaTarjeta | null }> {
+  if (!entrada.ronda.course_id) return { genero: null, ficha: null }
   try {
     // Plazo CANCELABLE: al vencer se abortan las lecturas en curso (no siguen ocupando la conexión del guardado).
     // Un solo reporte al vencer (este catch): las lecturas abortadas no se reportan cada una (`senal`).
     return await conPlazoCancelable(senal => resolver(clienteConSenal(supabase, senal), entrada, senal), PLAZO_FICHA_DEL_JUGADOR_MS)
   } catch (e) {
     void captureError(e, { context: 'historial.ficha-del-jugador', level: 'warning', meta: { rondaId: entrada.ronda.id } })
-    return null
+    return { genero: null, ficha: null }
   }
 }
 
 async function resolver(
   supabase: SupabaseClient,
-  { ronda, userId, tee, hoyos }: EntradaFichaDeLaTarjeta,
+  entrada: EntradaFichaDeLaTarjeta,
+  senal: AbortSignal,
+): Promise<{ genero: 'M' | 'F' | null; ficha: FichaDeLaTarjeta | null }> {
+  const genero = normalizeGender(await leerGeneroDelPerfil(supabase, entrada.userId, { senal }))
+  if (!genero || senal.aborted) return { genero: null, ficha: null }
+  return { genero, ficha: await fichaDelGenero(supabase, entrada, genero, senal) }
+}
+
+async function fichaDelGenero(
+  supabase: SupabaseClient,
+  { ronda, tee, hoyos }: EntradaFichaDeLaTarjeta,
+  genero: 'M' | 'F',
   senal: AbortSignal,
 ): Promise<FichaDeLaTarjeta | null> {
-  const genero = normalizeGender(await leerGeneroDelPerfil(supabase, userId, { senal }))
-  if (!genero || senal.aborted) return null
   const propia = await fichaDelJugador(supabase, ronda.course_id, genero, tee, { senal })
   if (!propia || senal.aborted) return null
   // Una lectura que falla LANZA (y se reporta abajo): leída como «sin hoyos» quedaría en silencio.

@@ -215,7 +215,7 @@ export async function resolverRatingsDeLaFicha(
   const rojoDeLaHermana = esTeeRojo(teeColor) && !teeNoExisteParaElGenero(teeColor, genero) && !tieneRojoPropio(tees)
   // #1236: el color solo tiene rating del otro género en esta ficha (azul de varones para una jugadora): el suyo,
   // si existe, está en la carta hermana.
-  if (!rojoDeLaHermana && !colorSoloDelOtroGenero(teesDelColor(tees, teeColor), genero)) return null
+  if (!rojoDeLaHermana && (teeNoExisteParaElGenero(teeColor, genero) || !colorSoloDelOtroGenero(teesDelColor(tees, teeColor), genero))) return null
   let hermana: CartaHermana
   try {
     hermana = await leerHermana(courseId)

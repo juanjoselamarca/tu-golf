@@ -95,7 +95,7 @@ async function main() {
   if (result.unresolved.length > 0) {
     console.log('')
     console.log('── Sin match en catálogo (quedan igual; típicamente sin género o color ambiguo) ──')
-    for (const u of result.unresolved.slice(0, 30)) console.log(`  ${u.id}  tee=${u.tee_color}`)
+    for (const u of result.unresolved.slice(0, 30)) console.log(`  ${u.id}  tee=${u.tee_color}${u.motivo ? `  (${u.motivo}: tiene diferencial con el rating del otro género)` : ''}`)
     if (result.unresolved.length > 30) console.log(`  … y ${result.unresolved.length - 30} más`)
   }
 

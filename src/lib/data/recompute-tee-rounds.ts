@@ -8,7 +8,7 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { getTeesForCourse, lectorDeCartaHermana, resolverRatingsDeLaFicha } from './course-tees'
-import type { TeeRow } from '@/golf/courses/tee-resolver'
+import { colorSoloDelOtroGenero, teesDelColor, type TeeRow } from '@/golf/courses/tee-resolver'
 import { diferencialDeTarjeta } from '@/lib/indice-golfers'
 import { hoyosNoJugadosEstimados } from '@/golf/core/ajuste-whs'
 import { hoyosConGolpes } from '@/golf/core/hoyos-jugados'
@@ -161,8 +161,11 @@ export interface RecomputeFromCatalogResult {
   scanned: number
   /** Rondas para las que el catálogo resolvió un rating confiable. */
   resolved: number
-  /** Rondas con tee pero sin match confiable en el catálogo (no se tocan). */
-  unresolved: { id: string; tee_color: string }[]
+  /**
+   * Rondas con tee pero sin match confiable en el catálogo (no se tocan). `motivo: 'sin-rating-del-genero'`: el tee
+   * solo tiene rating del otro género en las dos cartas (#1236): esa ronda no debería tener diferencial; un humano la revisa.
+   */
+  unresolved: { id: string; tee_color: string; motivo?: 'sin-rating-del-genero' }[]
   /**
    * Rondas con score físicamente imposible para sus hoyos (< 3 golpes/hoyo →
    * 54 en 18h sería 18 bajo par). Data corrupta: NO se recomputan (un diferencial
@@ -261,7 +264,8 @@ export async function recomputeRoundsFromCatalog(
     const tees = await teesFor(r.course_id)
     const resolved = await resolverRatingsDeLaFicha(tees, r.course_id, r.tee_color, r.holes_played, genero ?? null, hermanas)
     if (!resolved) {
-      result.unresolved.push({ id: r.id, tee_color: r.tee_color })
+      const sinElSuyo = colorSoloDelOtroGenero(teesDelColor(tees, r.tee_color), genero)
+      result.unresolved.push(sinElSuyo ? { id: r.id, tee_color: r.tee_color, motivo: 'sin-rating-del-genero' } : { id: r.id, tee_color: r.tee_color })
       continue
     }
     result.resolved++

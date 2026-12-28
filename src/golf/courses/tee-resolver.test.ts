@@ -134,6 +134,22 @@ describe('tee-resolver — resolveRatings', () => {
     expect(resolveRatings(soloF, 'blanco', 18, 'F')?.cr).toBe(74)
   })
 
+  it('el género se lee por token exacto (normalizeGender): «Damas» es F, «mixto» no es de nadie', () => {
+    const damas: TeeRow[] = [
+      { nombre: 'azul', genero: 'Damas', rating: 77, slope: 138, front_course_rating: null, front_slope_rating: null, back_course_rating: null, back_slope_rating: null },
+    ]
+    expect(resolveRatings(damas, 'azul', 18, 'F')?.cr).toBe(77)
+    expect(resolveRatings(damas, 'azul', 18, 'M')).toBeNull()
+    const mixto: TeeRow[] = [
+      { nombre: 'azul', genero: 'mixto', rating: 72, slope: 128, front_course_rating: null, front_slope_rating: null, back_course_rating: null, back_slope_rating: null },
+    ]
+    expect(resolveRatings(mixto, 'azul', 18, 'F')?.cr).toBe(72)
+    expect(resolveRatings(mixto, 'azul', 18, 'M')?.cr).toBe(72)
+    // «mujer» es F (antes la primera letra la leía como varón); un género que no se reconoce es «sin género».
+    expect(resolveRatings([{ ...damas[0], genero: 'M' }], 'azul', 18, 'mujer')).toBeNull()
+    expect(resolveRatings([{ ...damas[0], genero: 'M' }], 'azul', 18, 'X')?.cr).toBe(77)
+  })
+
   it('una fila sin género puede ser la del jugador: resuelve', () => {
     const sinGenero: TeeRow[] = [
       { nombre: 'azul', genero: null, rating: 72, slope: 128, front_course_rating: null, front_slope_rating: null, back_course_rating: null, back_slope_rating: null },

@@ -18,6 +18,7 @@
  */
 
 import { sinRojoDeVarones, teeNoExisteParaElGenero } from './tee-solo-damas'
+import { normalizeGender } from './gender-variant'
 
 export interface TeeRow {
   nombre: string
@@ -101,14 +102,15 @@ export function extractTeeColor(raw: string | null | undefined): string | null {
 
 /**
  * FUENTE ÚNICA (#1236): ¿estos tees de un color tienen rating solo para el OTRO género que el del jugador? Exige
- * género conocido (M/F) y que TODAS las filas digan su género: una fila sin género puede ser la del jugador. Con
+ * género conocido y que TODAS las filas digan uno reconocible (`normalizeGender`, por token exacto: 'Damas' es F,
+ * 'mixto' no es nada): una fila sin género, o con uno que no se reconoce, puede ser la del jugador. Con
  * esto el color no tiene rating propio: `resolveRatings` da null y `resolverRatingsDeLaFicha` busca en la carta
  * hermana (DAMAS de una VARONES y viceversa).
  */
 export function colorSoloDelOtroGenero(teesDelColor: readonly Pick<TeeRow, 'genero'>[], genero: string | null | undefined): boolean {
-  const g = genero ? norm(genero)[0] : null
-  if (g !== 'm' && g !== 'f') return false
-  return teesDelColor.length > 0 && teesDelColor.every(t => !!t.genero && norm(t.genero)[0] !== g)
+  const g = normalizeGender(genero)
+  if (!g) return false
+  return teesDelColor.length > 0 && teesDelColor.every(t => { const tg = normalizeGender(t.genero); return tg != null && tg !== g })
 }
 
 /** Los tees de una ficha que son de este color (raíz canónica), sin la fila rojo/M que no es un tee. */
@@ -141,8 +143,8 @@ export function resolveRatings(
 
   // Desambiguar por género si se conoce y hay tees de ambos.
   if (genero) {
-    const g = norm(genero)[0] // 'm' | 'f'
-    const byGender = candidates.filter(t => t.genero && norm(t.genero)[0] === g)
+    const g = normalizeGender(genero)
+    const byGender = g ? candidates.filter(t => normalizeGender(t.genero) === g) : []
     if (byGender.length > 0) candidates = byGender
     // El color solo tiene rating del OTRO género (#1236, decisión de Juanjo 25-dic): sin rating propio no hay
     // diferencial (WHS: el score vale con un rating del género del jugador). `resolverRatingsDeLaFicha` lo busca

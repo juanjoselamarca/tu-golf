@@ -353,7 +353,8 @@ describe('guardarTarjetaEnHistorial', () => {
     await guardarTarjetaEnHistorial(sb as never, { ...base(), ratingsPorTee: cache })
     await guardarTarjetaEnHistorial(sb as never, { ...base(), jugador: { id: 'p2', tees: 'AZUL' }, ratingsPorTee: cache })
     expect(sb.llamadas.filter(l => l.tabla === 'course_tees')).toHaveLength(1)
-    expect(cache.has('c1|azul')).toBe(true)
+    // sin género en el perfil: la clave lleva el género vacío
+    expect(cache.has('c1|azul|')).toBe(true)
   })
 
   it('menos de 9 hoyos: sin diferencial aunque haya ratings', async () => {

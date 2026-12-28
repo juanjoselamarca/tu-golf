@@ -13,6 +13,7 @@
 
 import type { PostgrestError, SupabaseClient } from '@supabase/supabase-js'
 import { teeDeLaFichaPorNombre } from '@/lib/data/course-tees'
+import { colorSoloDelOtroGenero, teesDelColor, type TeeRow } from '@/golf/courses/tee-resolver'
 import { lanzarSiLecturaFallo } from '@/lib/red/lectura-fallida'
 import { captureError } from '@/lib/error-tracking'
 import type { IndicesDelJugador } from '@/lib/ronda/aviso-indices-ronda'
@@ -32,7 +33,7 @@ import {
   type TarjetaHistorica,
 } from '@/golf/ronda-libre/tarjeta-historica'
 import { teeDelJugador } from '@/golf/ronda-libre/tee-del-jugador'
-import { fichaDeLaTarjeta } from '@/lib/data/ficha-de-la-tarjeta'
+import { generoYFichaDeLaTarjeta } from '@/lib/data/ficha-de-la-tarjeta'
 import type { HoyoDelMatch } from '@/golf/ronda-libre/match-de-la-ronda'
 import { courseHcpConLaFicha } from '@/golf/ronda-libre/ficha-del-jugador'
 import {
@@ -94,6 +95,10 @@ export async function fetchRondaParaCierre(
  * MITAD jugada (back 9 → back_*); un shotgun que cruza no tiene rating de 9.
  * Sin `courseId` o sin tee no hay nada que buscar.
  *
+ * Con `genero` (M/F) y un tee que en esta ficha solo tiene rating del otro género, no hay rating (#1236, decisión de
+ * Juanjo 25-dic: sin rating de su género la ronda no aporta diferencial), ni siquiera el de la cancha. Quien llama ya
+ * buscó la carta del género del jugador (`generoYFichaDeLaTarjeta`). Sin género, como siempre.
+ *
  * LANZA si una lectura falla (red, base): «no pude leer» no es «no hay rating». Guardar la tarjeta con el rating de
  * la cancha por un corte de señal la dejaría mal medida para siempre; así `guardarTarjetaEnHistorial` la devuelve
  * como `error` y el jugador reintenta.
@@ -103,11 +108,18 @@ export async function fetchRatingsDelTee(
   courseId: string | null | undefined,
   tee: string | null | undefined,
   hoyos: readonly number[],
+  genero?: 'M' | 'F' | null,
 ): Promise<RatingsDelTee> {
   let slope: number | null = null
   let cr: number | null = null
   let nineHole: RatingsDelTee['nineHole'] = null
   if (!courseId) return { slope, cr, nineHole }
+
+  if (tee && genero) {
+    const { data: delColor, error: errorGenero } = await supabase.from('course_tees').select('nombre, genero').eq('course_id', courseId)
+    lanzarSiLecturaFallo(errorGenero, 'el género de los tees')
+    if (colorSoloDelOtroGenero(teesDelColor((delColor ?? []) as TeeRow[], tee), genero)) return { slope, cr, nineHole }
+  }
 
   if (tee) {
     // Misma búsqueda que el board y la tarjeta en vivo (`teeDeLaFichaPorNombre`, con la regla del rojo de damas).
@@ -126,7 +138,7 @@ export async function fetchRatingsDelTee(
   return { slope, cr, nineHole }
 }
 
-/** Cache de ratings por ficha y tee (`<courseId>|<tee>`) para una misma finalización (varios jugadores, mismo tee). */
+/** Cache de ratings por ficha y tee (`<courseId>|<tee>|<género>`) para una misma finalización (varios jugadores, mismo tee). */
 export type RatingsPorTee = Map<string, RatingsDelTee>
 
 export type ResultadoGuardarTarjeta =
@@ -234,7 +246,9 @@ async function guardarTarjeta(supabase: SupabaseClient, input: GuardarTarjetaInp
   // nombre, los ratings (de su tee verificado), el par por hoyo, el SI de los estimados y el catálogo del tope.
   // Las tarjetas de grupo de torneo NO cambian: su tee y su carta los resuelve el torneo (`players.genero`,
   // `teeDeLaTarjetaDeTorneo`) y el board tiene que coincidir con el historial.
-  const propia = deTorneo ? null : await fichaDeLaTarjeta(supabase, { ronda, userId: input.userId, tee, hoyos: input.hoyos })
+  const { genero, ficha: propia } = deTorneo
+    ? { genero: null, ficha: null }
+    : await generoYFichaDeLaTarjeta(supabase, { ronda, userId: input.userId, tee, hoyos: input.hoyos })
   const parMap = propia?.parMap ?? input.parMap
   const contexto = await contextoDeTarjeta(supabase, {
     ronda, jugadorId: jugador.id, scores: input.scores, scoresPorJugador: input.scoresPorJugador,
@@ -245,10 +259,10 @@ async function guardarTarjeta(supabase: SupabaseClient, input: GuardarTarjetaInp
 
   let ratings = propia?.ratings
   if (!ratings) {
-    const claveRatings = `${ronda.course_id ?? ''}|${tee}`
+    const claveRatings = `${ronda.course_id ?? ''}|${tee}|${genero ?? ''}`
     ratings = input.ratingsPorTee.get(claveRatings)
     if (!ratings) {
-      ratings = await fetchRatingsDelTee(supabase, ronda.course_id, tee, input.hoyos)
+      ratings = await fetchRatingsDelTee(supabase, ronda.course_id, tee, input.hoyos, genero)
       input.ratingsPorTee.set(claveRatings, ratings)
     }
   }
