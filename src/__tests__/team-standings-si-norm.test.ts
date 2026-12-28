@@ -45,7 +45,7 @@ const PAREJA_PAR: ScrambleTeam = {
 
 describe('computeScrambleStandings — SI 18h en 9h no pierde golpes (P0 Norte)', () => {
   it('team handicap 18h=10 → 9h reparte 5 golpes (uno por hoyo más difícil), no 3', () => {
-    const [result] = computeScrambleStandings([PAREJA_PAR], HOLES_NORTE_9, PAR_9, 'scramble', 'neto')
+    const [result] = computeScrambleStandings([PAREJA_PAR], HOLES_NORTE_9, PAR_9, 'scramble', 'neto', 'ultimos_hoyos')
 
     const totalStrokes = result.holes.reduce((s, h) => s + h.strokesRecibidos, 0)
 
@@ -59,7 +59,7 @@ describe('computeScrambleStandings — SI 18h en 9h no pierde golpes (P0 Norte)'
 describe('computeFoursomeStandings — SI 18h en 9h no pierde golpes (P0 Norte)', () => {
   it('team handicap 18h=10 → 9h reparte 5 golpes, no 3', () => {
     const [result] = computeFoursomeStandings(
-      [PAREJA_PAR], {}, HOLES_NORTE_9, PAR_9, 'foursome', 'neto',
+      [PAREJA_PAR], {}, HOLES_NORTE_9, PAR_9, 'foursome', 'neto', 'ultimos_hoyos',
     )
 
     const totalStrokes = result.holes.reduce((s, h) => s + h.strokesRecibidos, 0)

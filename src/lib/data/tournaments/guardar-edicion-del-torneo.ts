@@ -16,7 +16,8 @@ import { esHcpPctValido, formatoAdmiteHcpPct } from '@/golf/core/playing-handica
 import {
   errorDeLaFechaDeInicio, errorDeLosNombresDeEquipos, formatosParaElegirAlEditar, hayTarjetasArmadas,
 } from '@/golf/torneo/edicion-del-torneo'
-import { torneoSinEmpezar } from '@/golf/tournament-status'
+import { formatoConOpcionDeDesempate } from '@/golf/torneo/desempate-del-torneo'
+import { torneoSinCerrar, torneoSinEmpezar } from '@/golf/tournament-status'
 import { opcionesDeHoyosDelTorneo } from '@/golf/torneo/opciones-de-hoyos'
 import { hoyoDeSalidaEfectivo } from '@/golf/torneo/tarjeta-del-grupo'
 import {
@@ -48,7 +49,7 @@ export type ResultadoDeGuardarEdicion =
   | { estado: 'dato-invalido'; mensaje: string }
   /** `teesSinEquivalente` viaja si los tees ya se remapearon cuando falló un paso posterior (los equipos). */
   | { estado: 'rechazado'; teesSinEquivalente?: number | null }
-  | { estado: 'cambio-de-estado' | 'con-golpes' | 'con-tarjetas' | 'tarjetas-sin-leer' | 'formato-invalido' | 'hcp-pct-fijo' | 'salidas-armadas' }
+  | { estado: 'cambio-de-estado' | 'con-golpes' | 'con-tarjetas' | 'tarjetas-sin-leer' | 'formato-invalido' | 'hcp-pct-fijo' | 'desempate-fijo' | 'salidas-armadas' }
 
 /**
  * Lo mismo que valida la pantalla, del lado del servidor (la pantalla no es la autoridad): fecha contra la ronda 2,
@@ -127,6 +128,12 @@ export async function guardarEdicionDelTorneo(
   // El torneo ya empezó: sus tarjetas heredaron el % al iniciar. Se rechaza antes de escribir nada (el UPDATE además
   // exige el torneo sin empezar, por si otra pestaña lo inicia entre medio).
   if (conHcpPct && !torneoSinEmpezar(antes.status)) return { estado: 'hcp-pct-fijo' }
+  // Cerrado, el resultado ya se publicó: cambiar cómo se resuelven los empates lo movería.
+  const conDesempate = e.desempate !== undefined
+  if (conDesempate && !torneoSinCerrar(antes.status)) return { estado: 'desempate-fijo' }
+  if (conDesempate && !formatoConOpcionDeDesempate(candados.estructuraBloqueada ? antes.format : e.format)) {
+    return { estado: 'dato-invalido', mensaje: 'En Match Play los empates se resuelven en cada match.' }
+  }
   const mensaje = (await errorDeLaEdicion(supabase, torneoId, e, candados, antes))
     ?? (conHcpPct ? errorDelHcpPct(e.hcpPct!, e, candados, antes) : null)
   if (mensaje) return { estado: 'dato-invalido', mensaje }
@@ -151,7 +158,7 @@ export async function guardarEdicionDelTorneo(
   const fila = filaDeLaEdicion({ ...e, totalRounds: antes.total_rounds }, candados)
   let q = supabase.from('tournaments').update(fila).eq('id', torneoId)
   // La primera salida, como el %, solo con el torneo sin empezar (si otra pestaña lo inició: 'cambio-de-estado').
-  const estados = estadosQuePermitenLaEdicion(candados, conHcpPct || e.firstTeeTime !== undefined)
+  const estados = estadosQuePermitenLaEdicion(candados, conHcpPct || e.firstTeeTime !== undefined, conDesempate)
   if (estados) q = q.in('status', [...estados])
   const { data, error } = await q.select('id')
   if (error) {

@@ -113,7 +113,7 @@ export function buildLeaderboardFromRondaLibre(
   })
 
   const primaryMode: RankingMode = formatoJuego === 'stableford' ? 'stableford' : modoJuego
-  const rankOpts = { parTotal, formatoJuego }
+  const rankOpts = { parTotal, formatoJuego, desempate: ctx.desempate }
 
   const players = rankEntries(entries, primaryMode, rankOpts).players
   // Las vistas Gross/Neto: en un Stableford, por puntos (sin y con hándicap); si no, por golpes.

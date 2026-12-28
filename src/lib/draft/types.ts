@@ -1,5 +1,6 @@
 // src/lib/draft/types.ts
 import type { ListItemMarkers } from './list-markers'
+import type { Desempate } from '@/golf/core/desempate'
 import type { TamanoEquipo, TeamHandicapConfig } from '@/golf/formats/team-handicap'
 
 export type TournamentFormat =
@@ -134,6 +135,11 @@ export interface TournamentConfig {
    * `HORA_DE_INICIO_POR_DEFECTO`. Se publica en `tournaments.first_tee_time`.
    */
   first_tee_time?: string | null
+  /**
+   * «Si hay empate» (`tournaments.desempate`). Ausente o null = queda empate (también un borrador anterior a la opción);
+   * se publica por `desempateParaGuardar`. No aplica a Match Play.
+   */
+  desempate?: Desempate | null
   team_config?: TeamConfig
   match_play_config?: MatchPlayConfig
   stableford_config?: StablefordConfig

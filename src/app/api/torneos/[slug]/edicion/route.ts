@@ -13,6 +13,7 @@ import { checkModoAccess } from '@/golf/billing/require-feature'
 import { checkRateLimit, rateLimitHeaders } from '@/lib/rate-limit'
 import { denyWithoutPermission } from '@/lib/api/tournament-access'
 import { resolveFormatoJuego } from '@/golf/formats'
+import { DESEMPATES } from '@/golf/core/desempate'
 import { modoDeJuego } from '@/golf/core/rules'
 import { MOTIVO_FIJO_POR_TARJETAS, MOTIVO_PRIMERA_SALIDA_CON_SALIDAS } from '@/golf/torneo/edicion-del-torneo'
 import { PRIMERA_SALIDA_RE } from '@/golf/torneo/salidas'
@@ -41,6 +42,8 @@ const bodySchema = z.object({
   firstTeeTime: z.string().regex(PRIMERA_SALIDA_RE).nullable().optional(),
   /** Tabla Stableford propia o null (= la oficial). La forma y el formato los revisa `guardarEdicionDelTorneo`. */
   stablefordPoints: z.unknown().optional(),
+  /** «Si hay empate»: el formato y el estado los revisa `guardarEdicionDelTorneo`. */
+  desempate: z.enum(DESEMPATES).optional(),
   candados: z.object({ estructuraBloqueada: z.boolean(), canchaBloqueada: z.boolean() }),
 })
 
@@ -49,6 +52,7 @@ const RESPUESTA: Record<Exclude<ResultadoDeGuardarEdicion['estado'], 'ok' | 'dat
   'con-golpes': { status: 409, message: 'Ya hay golpes anotados: el formato, los hoyos, la modalidad, el hándicap de juego y la cancha quedan fijos. Recarga la página.' },
   'formato-invalido': { status: 400, message: 'Ese formato no se puede elegir para este torneo.' },
   'hcp-pct-fijo': { status: 409, message: 'El torneo ya empezó: el hándicap de juego queda fijo. Recarga la página.' },
+  'desempate-fijo': { status: 409, message: 'El torneo ya está cerrado: su resultado queda fijo. Recarga la página.' },
   // Un inicio que falló a medias dejó tarjetas armadas: lo que heredaron queda fijo (mismo texto que la pantalla).
   // Una pestaña abierta antes del inicio fallido sigue ofreciendo los campos: recargar la deja al día.
   'con-tarjetas': { status: 409, message: `${MOTIVO_FIJO_POR_TARJETAS} Recarga la página.` },

@@ -308,7 +308,7 @@ export function buildLeaderboardFromLegacy(
   })
 
   const primaryMode: RankingMode = formatoJuego === 'stableford' ? 'stableford' : modoJuego
-  const rankOpts = { parTotal, formatoJuego }
+  const rankOpts = { parTotal, formatoJuego, desempate: ctx.desempate }
 
   // rankEntries devuelve { players, order } donde order[i] es el índice del
   // entry original cuyo Player quedó en posición final i (POST-countback).

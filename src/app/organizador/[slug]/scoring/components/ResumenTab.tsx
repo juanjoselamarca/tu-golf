@@ -11,6 +11,7 @@ import type { Player } from '@/lib/golf-data'
 import type { ScoringPlayer } from '@/lib/data/tournaments/scoring'
 import type { UseResumenBoardReturn } from '../hooks/useResumenBoard'
 import type { UseHcpEditorReturn } from '../hooks/useHcpEditor'
+import { NotaDelDesempate } from '@/components/torneo/NotaDelDesempate'
 import { CeldaHandicapInscrito } from '../../components/CeldaHandicapInscrito'
 
 interface ResumenTabProps {
@@ -34,12 +35,17 @@ function liderLabel(base: string, l: ResumenLider | null): string {
 /** Golpes (o puntos en un Stableford). Con el torneo a medias va el thru al lado: sin él el número miente. */
 function liderValue(l: ResumenLider | null): string {
   if (!l) return '--'
+  if (l.score == null) return 'Empate'
   const valor = l.esPuntos ? formatPuntosStableford(l.score, { conUnidad: true }) : String(l.score)
   return l.enCurso ? `${valor} (${l.thru})` : valor
 }
 
+/** «Ana» · «Ana y Zoe» · «Empatan 3» («3 jugadores» si arriba ya dice «Empate»). Con el mismo nombre de pila van los nombres completos. */
 function liderSub(l: ResumenLider | null): string {
-  return l?.name?.split(' ')[0] || ''
+  if (!l) return ''
+  if (l.nombres.length > 2) return l.score == null ? `${l.nombres.length} jugadores` : `Empatan ${l.nombres.length}`
+  const cortos = l.nombres.map((n) => n.split(' ')[0])
+  return (new Set(cortos).size === cortos.length ? cortos : l.nombres).join(' y ')
 }
 
 const CARD_STYLE: React.CSSProperties = {
@@ -172,6 +178,7 @@ export function ResumenTab({ board, roster, hcpEditor, hcpCalcMode, porGrupos = 
             </tbody>
           </table>
         </div>
+        {!porGrupos && <NotaDelDesempate texto={board.notaDesempate} />}
       </div>
     </div>
   )

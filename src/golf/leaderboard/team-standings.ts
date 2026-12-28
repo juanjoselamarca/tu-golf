@@ -7,6 +7,7 @@ import type {
   ScrambleTeam, ScrambleTeamResult, FoursomeTeamResult,
   BestBallTeam, BestBallTeamResult,
 } from '@/golf/formats'
+import type { Desempate } from '@/golf/core/desempate'
 import type { FormatoJuego, ModoJuego } from '@/golf/core/rules'
 import type { EquipoConClaveDeEmpate } from './team-tiebreak'
 
@@ -47,11 +48,12 @@ export function computeScrambleStandings(
   parTotal: number,
   formato: FormatoJuego,
   modo: ModoJuego,
+  desempate: Desempate,
   hoyosJugados?: readonly number[],
 ): EquipoConClaveDeEmpate<ScrambleTeamResult>[] {
   const hs = holesDelRound(holes, hoyosJugados)
   const results = teams.map((t) => calcularScramble(t, hs, parTotal))
-  return ordenarEquiposScramble(results, formato, modo)
+  return ordenarEquiposScramble(results, formato, modo, desempate)
 }
 
 /**
@@ -72,6 +74,7 @@ export function computeFoursomeStandings(
   parTotal: number,
   formato: FormatoJuego,
   modo: ModoJuego,
+  desempate: Desempate,
   hoyosJugados?: readonly number[],
 ): EquipoConClaveDeEmpate<FoursomeTeamResult>[] {
   const hs = holesDelRound(holes, hoyosJugados)
@@ -94,7 +97,7 @@ export function computeFoursomeStandings(
       parTotal,
     )
   })
-  return ordenarEquiposFoursome(results, formato, modo)
+  return ordenarEquiposFoursome(results, formato, modo, desempate)
 }
 
 /**
@@ -118,9 +121,10 @@ export function computeBestBallStandings(
   parTotal: number,
   formato: FormatoJuego,
   modo: ModoJuego,
+  desempate: Desempate,
   hoyosJugados?: readonly number[],
 ): EquipoConClaveDeEmpate<BestBallTeamResult>[] {
   const hs = holesDelRound(holes, hoyosJugados)
   const results = teams.map((t) => calcularBestBall(t, hs, parTotal))
-  return ordenarEquiposBestBall(results, formato, modo)
+  return ordenarEquiposBestBall(results, formato, modo, desempate)
 }

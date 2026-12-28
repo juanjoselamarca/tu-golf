@@ -16,6 +16,7 @@ import type { RoundPlayConfig } from '@/golf/tournament-rounds'
 import { HCP_PCT_DEFAULT, esHcpPctValido } from '@/golf/core/playing-handicap'
 import { primeraSalidaElegida } from '@/golf/torneo/salidas'
 import { tablaStablefordDelTorneo } from '@/golf/formats/tabla-stableford'
+import { desempateDelTorneo, formatoConOpcionDeDesempate } from '@/golf/torneo/desempate-del-torneo'
 import { sonPuntosOficiales } from '@/golf/core/stableford-score'
 
 export interface SourceTournament {
@@ -36,6 +37,8 @@ export interface SourceTournament {
   first_tee_time?: string | null
   /** `tournaments.stableford_points`. Ausente/null si la base no tiene la columna o el torneo juega la oficial. */
   stableford_points?: unknown
+  /** `tournaments.desempate`. AUSENTE si la base no tiene la columna: ese torneo desempata (`desempateDelTorneo`). */
+  desempate?: string | null
 }
 
 /**
@@ -60,6 +63,8 @@ export function sourceDeLaFila(fila: Record<string, unknown>): SourceTournament 
     first_tee_time: texto(fila.first_tee_time),
     // Los puntos Stableford propios también se repiten (20261219120000; ausente = la oficial).
     stableford_points: fila.stableford_points ?? null,
+    // Tal cual: null (empate) y ausente (base sin la columna, desempata) no son lo mismo.
+    desempate: fila.desempate as string | null | undefined,
   }
 }
 
@@ -104,6 +109,10 @@ export function configFromTournament(
   // Los puntos Stableford propios son regla del torneo: se repiten. Con la oficial el borrador queda sin tabla.
   const tabla = tablaStablefordDelTorneo({ format: config.format, stableford_points: src.stableford_points })
   if (!sonPuntosOficiales(tabla)) config.stableford_config = { points_table: tabla }
+  // «Si hay empate» es regla del torneo: se repite.
+  if (formatoConOpcionDeDesempate(config.format)) {
+    config.desempate = desempateDelTorneo({ format: config.format, desempate: src.desempate })
+  }
   // Equipos (tamaño, formación, handicap de equipo): también es regla del torneo.
   // Pasa por el schema, que convierte la forma vieja (`normalizarTeamConfig`);
   // si no valida, el wizard lo pide de nuevo en vez de heredar algo inválido.

@@ -10,6 +10,8 @@ import { hasPlayData } from '@/golf/leaderboard/board-rules'
 import { formatVsPar, formatThru, vsParColor } from './golf-format'
 import { esPrimerLugar } from '@/golf/core/posiciones'
 import { posicionesDeJugadores, type PosicionesPorId } from '../posiciones-en-vivo'
+import { notaDelTablero } from '@/golf/torneo/desempate-del-torneo'
+import { NotaDelDesempate } from '@/components/torneo/NotaDelDesempate'
 import { formatearHandicap } from '@/golf/handicap-index-range'
 
 /** Celda sin dato. Em dash, el mismo que usa `formatThru`. */
@@ -258,6 +260,10 @@ export default function IndividualLeaderboard({
           })}
         </tbody>
       </table>
+
+      <NotaDelDesempate texto={notaDelTablero({
+        filas: sorted.map((p) => ({ claveEmpate: p.clave_empate })), formato: format, modo: sinNeto ? 'gross' : modo, holeCount,
+      })} />
 
       {/* Mobile-first, por ancho de la CAJA (no del viewport; la hoja «Ver ejemplo» la pinta más angosta): por defecto
           compacto (padding 4 px, encabezados en tipo oración, nombre sin "(M)"/"(F)"), y desde 640 px de caja se

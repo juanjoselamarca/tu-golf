@@ -90,6 +90,22 @@ export function etiquetasConRespaldo<T>(
   return etiquetasDePosicion(filas, mismoScore, { sinPosicion })
 }
 
+/**
+ * ¿El countback separó a dos con el mismo resultado? Mismo grupo de score en la clave («grupo#subgrupo») y distinto
+ * subgrupo. Es cuando la tabla debe decir cómo se desempató.
+ */
+export function hayDesempatados(filas: readonly { claveEmpate?: string | null }[]): boolean {
+  const claveDelGrupo = new Map<string, string>()
+  for (const { claveEmpate } of filas) {
+    if (!claveEmpate) continue
+    const grupo = claveEmpate.split('#')[0]
+    const otra = claveDelGrupo.get(grupo)
+    if (otra != null && otra !== claveEmpate) return true
+    claveDelGrupo.set(grupo, claveEmpate)
+  }
+  return false
+}
+
 /** ¿La etiqueta es el primer lugar, solo o empatado ("1" o "T1")? Para resaltar al líder. */
 export function esPrimerLugar(etiqueta: string | null | undefined): boolean {
   return etiqueta === '1' || etiqueta === 'T1'

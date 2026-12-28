@@ -57,12 +57,12 @@ describe('standings de la copa a mitad de vuelta', () => {
     const A = pareja('A', [5, 4, 5, 4, 4, 4], 6) // +2, recibió 4 → −2
     const B = pareja('B', [3, 4, 4, 3, 4, 3, 4], 1) // −3, recibió 1 (el 11) → −4
     const C = pareja('C', [3, 4, 4, 3, 4, 3], 0) // −3
-    const t = computeScrambleStandings([A, B, C], HOYOS, PAR_TOTAL, 'scramble', 'neto', hoyos)
+    const t = computeScrambleStandings([A, B, C], HOYOS, PAR_TOTAL, 'scramble', 'neto', 'ultimos_hoyos', hoyos)
     expect(t.map(x => [x.teamId, x.overUnderNeto])).toEqual([['B', -4], ['C', -3], ['A', -2]])
   })
 
   it('foursome: igual', () => {
-    const [a] = computeFoursomeStandings([pareja('A', [5, 4, 5], 5)], {}, HOYOS, PAR_TOTAL, 'foursome', 'neto', hoyos)
+    const [a] = computeFoursomeStandings([pareja('A', [5, 4, 5], 5)], {}, HOYOS, PAR_TOTAL, 'foursome', 'neto', 'ultimos_hoyos', hoyos)
     expect(a.overUnderNeto).toBe(2 - 2)
   })
 
@@ -70,7 +70,7 @@ describe('standings de la copa a mitad de vuelta', () => {
     const A = pareja('A', [5, 4, 5, 4, 4, 4, 3, 5, 4], 6) // +2 − 6 = −4
     const C = pareja('C', [4, 4, 4, 4, 4, 4, 4, 4, 2], 0) // −2, el eagle en el 18
     const D = pareja('D', [4, 4, 4, 4, 4, 4, 2, 4, 4], 0) // −2, el eagle en el 16
-    const t = computeScrambleStandings([D, C, A], HOYOS, PAR_TOTAL, 'scramble', 'neto', hoyos)
+    const t = computeScrambleStandings([D, C, A], HOYOS, PAR_TOTAL, 'scramble', 'neto', 'ultimos_hoyos', hoyos)
     expect(t.map(x => [x.teamId, x.overUnderNeto])).toEqual([['A', -4], ['C', -2], ['D', -2]])
     // C y D empatan en los últimos 6 y 3; el último hoyo (18) los separa.
     expect(t[1].claveEmpate).not.toBe(t[2].claveEmpate)

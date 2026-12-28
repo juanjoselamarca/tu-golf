@@ -108,7 +108,7 @@ describe('Padre-Hijo: neto que alimenta el GWI (sin doble conteo de golpes)', ()
   })
   /** La tabla tal como sale del servidor: motor → LiveTeam. */
   const tabla = (...equipos: ReturnType<typeof equipo>[]) =>
-    scrambleResultsToLiveTeams(computeScrambleStandings(equipos, HOYOS, 36, 'scramble', 'neto', numeros), {}, 'neto')
+    scrambleResultsToLiveTeams(computeScrambleStandings(equipos, HOYOS, 36, 'scramble', 'neto', 'ultimos_hoyos', numeros), {}, 'neto')
 
   it('sin salir: 0, tenga los golpes que tenga', () => {
     const [t] = tabla(equipo('sot', [], 3))
@@ -179,7 +179,7 @@ describe('Padre-Hijo: GWI con dos terminadas empatadas que la tabla ya desempat�
     id, nombre: id, scores: Object.fromEntries(gross.map((g, i) => [String(10 + i), g])), teamHandicap: hcpJuego * 2, teamHandicapJuego: hcpJuego,
   })
   const tabla = (...equipos: ReturnType<typeof equipo>[]) =>
-    scrambleResultsToLiveTeams(computeScrambleStandings(equipos, HOYOS, 36, 'scramble', 'neto', numeros), {}, 'neto')
+    scrambleResultsToLiveTeams(computeScrambleStandings(equipos, HOYOS, 36, 'scramble', 'neto', 'ultimos_hoyos', numeros), {}, 'neto')
 
   // R y C: 33 brutos (−3) con 1 golpe → −4 neto. R hace los birdies al final (gana los últimos 6/3/1); C al principio.
   const R = equipo('r', [4, 4, 4, 4, 4, 4, 3, 3, 3], 1)

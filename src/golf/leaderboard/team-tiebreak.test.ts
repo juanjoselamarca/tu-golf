@@ -9,7 +9,7 @@ interface Fila { id: string; vsPar: number; hoyos: number[] }
 
 const ordenar = (filas: Fila[]) => rankTeamsWithCountback(filas, {
   mode: 'lower_wins',
-  primaryScore: (t) => t.vsPar,
+  desempate: 'ultimos_hoyos', identidad: (t) => ({ nombre: t.id, id: t.id }), primaryScore: (t) => t.vsPar,
   holeScores: (t) => t.hoyos,
   holesPlayed: (t) => t.hoyos.filter((h) => h > 0).length,
 }).map((t) => t.id)
@@ -50,7 +50,7 @@ describe('rankTeamsWithCountback — equipos sin hoyos', () => {
 describe('rankTeamsWithCountback — clave de empate (posiciones "T" de la tabla)', () => {
   const clasificar = (filas: Fila[]) => rankTeamsWithCountback(filas, {
     mode: 'lower_wins',
-    primaryScore: (t) => t.vsPar,
+    desempate: 'ultimos_hoyos', identidad: (t) => ({ nombre: t.id, id: t.id }), primaryScore: (t) => t.vsPar,
     holeScores: (t) => t.hoyos,
     holesPlayed: (t) => t.hoyos.filter((h) => h > 0).length,
   }).map((t) => `${t.id}:${t.claveEmpate}`)

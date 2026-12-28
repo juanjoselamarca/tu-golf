@@ -1,6 +1,7 @@
 // Ranking de equipos (best_ball / scramble / foursome). Consolida los 3 bloques
 // casi-duplicados del monolito en un componente con switch por formato. Verbatim
 // en la construcción de cada formato.
+import { DESEMPATE_DE_RONDA_LIBRE } from '@/golf/core/desempate'
 import TeamLeaderboard from '@/components/TeamLeaderboard'
 import { GwiScramble } from './GwiScramble'
 import Scorecard from '@/components/Scorecard'
@@ -114,7 +115,7 @@ export function TeamLeaderboards({ ronda, equipos, parMap, siMap, courseHcpMap, 
         .filter(Boolean) as BestBallPlayer[],
     }))
     const results = teams.map(t => calcularBestBall(t, holeData, parTotal))
-    const sorted = ordenarEquiposBestBall(results, ronda.formato_juego, ronda.modo_juego)
+    const sorted = ordenarEquiposBestBall(results, ronda.formato_juego, ronda.modo_juego, DESEMPATE_DE_RONDA_LIBRE)
     return (
       <TeamLeaderboard
         teams={sorted.map(r => ({
@@ -149,7 +150,7 @@ export function TeamLeaderboards({ ronda, equipos, parMap, siMap, courseHcpMap, 
       teamHandicapJuego: eq.handicap_equipo_juego,
     }))
     const results = teams.map(t => calcularScramble(t, holeData, parTotal))
-    const sorted = ordenarEquiposScramble(results, ronda.formato_juego, ronda.modo_juego)
+    const sorted = ordenarEquiposScramble(results, ronda.formato_juego, ronda.modo_juego, DESEMPATE_DE_RONDA_LIBRE)
 
     // Tarjeta del equipo al tocar su fila: hoyo a hoyo con el par, en GROSS (los golpes que anotó el equipo). El neto
     // del equipo lo da la tabla; la tarjeta no reparte golpes de HCP por hoyo para no mostrar un segundo neto.
@@ -241,7 +242,7 @@ export function TeamLeaderboards({ ronda, equipos, parMap, siMap, courseHcpMap, 
       }
     })
     const results = teams.map(t => calcularFoursome(t, holeData, parTotal))
-    const sorted = ordenarEquiposFoursome(results, ronda.formato_juego, ronda.modo_juego)
+    const sorted = ordenarEquiposFoursome(results, ronda.formato_juego, ronda.modo_juego, DESEMPATE_DE_RONDA_LIBRE)
 
     // Expandable detail: scorecard with A/B tee-off indicators per hole.
     const resultsByTeam = new Map(sorted.map(r => [r.teamId, r]))

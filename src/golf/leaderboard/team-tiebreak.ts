@@ -7,6 +7,7 @@
 // (scramble/foursome/best_ball) llaman acá.
 
 import { applyCountback, type CountbackMode } from '@/golf/core/countback'
+import { compararEmpatados, type Desempate } from '@/golf/core/desempate'
 import type { FormatoJuego, ModoJuego } from '@/golf/core/rules'
 
 export interface TeamCountbackAccessors<T> {
@@ -18,6 +19,10 @@ export interface TeamCountbackAccessors<T> {
   mode: CountbackMode
   /** Hoyos con score del equipo. Con 0 el equipo no compite: va al final, fuera del countback. */
   holesPlayed: (t: T) => number
+  /** Qué hace el torneo con un empate. Con 'empate' no corre el countback: comparten la clave → "T". */
+  desempate: Desempate
+  /** Con qué se ordenan los que quedan empatados, para que la tabla no cambie de una carga a otra. */
+  identidad: (t: T) => { nombre: string; id: string }
 }
 
 /** Equipo ordenado + su clave de empate para las etiquetas "T2" de las tablas. */
@@ -57,10 +62,11 @@ export function rankTeamsWithCountback<T>(
   //    arriba el que lleva más hoyos. Deja los empatados en posiciones consecutivas.
   const sign = acc.mode === 'higher_wins' ? -1 : 1
   const ordered = [...conDatos].sort(
-    (a, b) => (acc.primaryScore(a) - acc.primaryScore(b)) * sign || acc.holesPlayed(b) - acc.holesPlayed(a),
+    (a, b) => (acc.primaryScore(a) - acc.primaryScore(b)) * sign || acc.holesPlayed(b) - acc.holesPlayed(a)
+      || (acc.desempate === 'empate' ? compararEmpatados(acc.identidad(a), acc.identidad(b)) : 0),
   )
 
-  // 2) Countback dentro de cada grupo de empatados con todas las tarjetas
+  // 2) Countback (si el torneo desempata) dentro de cada grupo de empatados con todas las tarjetas
   //    terminadas. holeCount = nº de hoyos del card (9 o 18) → los segmentos de
   //    back-count se calculan solos.
   const holeCount = ordered.reduce((mx, t) => Math.max(mx, acc.holeScores(t).length), 0)
@@ -72,7 +78,7 @@ export function rankTeamsWithCountback<T>(
     let j = i + 1
     while (j < ordered.length && acc.primaryScore(ordered[j]) === acc.primaryScore(ordered[i])) j++
     const empatados = ordered.slice(i, j)
-    if (empatados.length > 1 && empatados.every(terminado)) {
+    if (acc.desempate === 'ultimos_hoyos' && empatados.length > 1 && empatados.every(terminado)) {
       const resueltos = applyCountback(
         empatados.map((t, k) => ({
           id: String(k),

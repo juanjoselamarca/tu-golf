@@ -125,7 +125,7 @@ async function main() {
     assert(!!a && !!b && a!.handicapIndex !== b!.handicapIndex, 'mismo índice, distinto tee → course handicaps distintos en el board')
 
     // ── Paridad board ↔ tarjeta con los handicaps reales resueltos ──
-    const ordered = computeBestBallStandings(teams, holes, parTotal, 'best_ball' as FormatoJuego, 'neto' as ModoJuego)
+    const ordered = computeBestBallStandings(teams, holes, parTotal, 'best_ball' as FormatoJuego, 'neto' as ModoJuego, 'ultimos_hoyos')
     const scorerScores: Record<string, Record<number, number>> = {}
     const playerDotHcps: Record<string, number> = {}
     const strokeIndexByHole: Record<number, number> = {}

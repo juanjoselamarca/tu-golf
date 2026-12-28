@@ -26,7 +26,7 @@ describe('rankEntries — canario del dual leaderboard', () => {
     entry({ name: 'B', handicap: 18, grossTotal: 90, netTotal: 72, stablefordTotal: 36 }),
     entry({ name: 'C', handicap: 12, grossTotal: 82, netTotal: 70, stablefordTotal: 39 }),
   ]
-  const opts = { parTotal: 72, formatoJuego: 'stroke_play' as const }
+  const opts = { desempate: 'ultimos_hoyos' as const, parTotal: 72, formatoJuego: 'stroke_play' as const }
 
   it('ranking por gross ordena por menor strokes totales', () => {
     const { players } = rankEntries(baseEntries, 'gross', opts)
@@ -50,7 +50,7 @@ describe('rankEntries — canario del dual leaderboard', () => {
       entry({ name, grossTotal: 35, netTotal: 35, holesPlayed: 9, scores })
     const a = nine('A', [4, 4, 4, 4, 4, 4, 3, 4, 4]) // últimos6 = 23
     const b = nine('B', [3, 4, 4, 4, 4, 4, 4, 4, 4]) // últimos6 = 24
-    const { players } = rankEntries([b, a], 'gross', { parTotal: 36, formatoJuego: 'stroke_play' })
+    const { players } = rankEntries([b, a], 'gross', { desempate: 'ultimos_hoyos' as const, parTotal: 36, formatoJuego: 'stroke_play' })
     expect(players[0].name.startsWith('A')).toBe(true)
   })
 
@@ -77,7 +77,7 @@ describe('rankEntries — canario del dual leaderboard', () => {
     const multi: LeaderboardEntry[] = [
       entry({ name: 'Multi', netTotal: 145, grossTotal: 160, roundsPlayed: 2 }),
     ]
-    const { players } = rankEntries(multi, 'neto', { parTotal: 72, formatoJuego: 'stroke_play' })
+    const { players } = rankEntries(multi, 'neto', { desempate: 'ultimos_hoyos' as const, parTotal: 72, formatoJuego: 'stroke_play' })
     expect(players[0].total).toBe(1)
   })
 
@@ -169,7 +169,7 @@ describe('rankEntries — canario del dual leaderboard', () => {
     // En torneo stableford visto en Gross, countback debe ser lower_wins
     // → ganan los últimos 9 con menos strokes → 'Peor' (que en realidad es
     // quien jugó los últimos 9 mejor) gana.
-    const stablefordOpts = { parTotal: 72, formatoJuego: 'stableford' as const }
+    const stablefordOpts = { desempate: 'ultimos_hoyos' as const, parTotal: 72, formatoJuego: 'stableford' as const }
     const { players } = rankEntries(tied, 'gross', stablefordOpts)
     // Con lower_wins en los últimos 9, gana 'Peor' (3s en últimos 9 = 27 strokes
     // vs 'Mejor' que en últimos 9 tiene 5s = 45 strokes).
@@ -178,7 +178,7 @@ describe('rankEntries — canario del dual leaderboard', () => {
 })
 
 describe('rankEntries — claveEmpate (posiciones "T2" de las tablas)', () => {
-  const opts = { parTotal: 72, formatoJuego: 'stroke_play' as const }
+  const opts = { desempate: 'ultimos_hoyos' as const, parTotal: 72, formatoJuego: 'stroke_play' as const }
   const etiquetas = (players: { claveEmpate: string | null }[]) =>
     etiquetasPorClaveDeEmpate(players, (p) => p.claveEmpate)
 

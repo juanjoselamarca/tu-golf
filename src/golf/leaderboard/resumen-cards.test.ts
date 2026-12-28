@@ -22,7 +22,7 @@ const COURSE_HOLES: CourseHole[] = Array.from({ length: 18 }, (_, i) => ({
 }))
 
 const CTX: TournamentLeaderboardContext = {
-  parTotal: 72,
+  desempate: 'ultimos_hoyos', parTotal: 72,
   totalHoyos: 18,
   modoJuego: 'neto',
   formatoJuego: 'stroke_play',
@@ -120,8 +120,8 @@ describe('computeResumenCards — las dos mentiras de prod', () => {
       jugadorCerrado('b', 'Beto Rojas', 80, 2), // neto 78
     ])
     // La lógica vieja (guard `n !== 0` sobre la columna) rendía "--" acá.
-    expect(cards.mejorNeto).toMatchObject({ name: 'Ana Silva', score: 75, enCurso: false })
-    expect(cards.mejorGross).toMatchObject({ name: 'Beto Rojas', score: 80, enCurso: false })
+    expect(cards.mejorNeto).toMatchObject({ nombres: ['Ana Silva'], score: 75, enCurso: false })
+    expect(cards.mejorGross).toMatchObject({ nombres: ['Beto Rojas'], score: 80, enCurso: false })
   })
 
   it('ronda cerrada SOLO con totales (sin hole_scores): neto derivado gross − hcp, no "--"', () => {
@@ -141,7 +141,7 @@ describe('computeResumenCards — las dos mentiras de prod', () => {
     }
     const { cards } = cardsDe([soloTotales])
     expect(cards.completos).toBe(1)
-    expect(cards.mejorNeto).toMatchObject({ name: 'Ana Silva', score: 75, enCurso: false })
+    expect(cards.mejorNeto).toMatchObject({ nombres: ['Ana Silva'], score: 75, enCurso: false })
   })
 })
 
@@ -172,8 +172,8 @@ describe('computeResumenCards — porteros canónicos', () => {
     ])
     const podio = computeTournamentResults(out.playersByGross, out.playersByNeto, CTX.parTotal, null)
     // Con tarjetas terminadas, el Resumen muestra LITERALMENTE el podio público.
-    expect(cards.mejorGross).toMatchObject({ name: podio!.grossWinner!.name, score: podio!.grossWinner!.score, enCurso: false })
-    expect(cards.mejorNeto).toMatchObject({ name: podio!.netoWinner!.name, score: podio!.netoWinner!.score, enCurso: false })
+    expect(cards.mejorGross).toMatchObject({ nombres: [podio!.gross[0]!.name], score: podio!.gross[0]!.score, enCurso: false })
+    expect(cards.mejorNeto).toMatchObject({ nombres: [podio!.neto[0]!.name], score: podio!.neto[0]!.score, enCurso: false })
   })
 })
 
@@ -181,12 +181,42 @@ describe('computeResumenCards — Stableford: Mejor Gross y Mejor Neto por punto
   it('el campeón y el líder parcial traen sus PUNTOS y lo dicen', () => {
     const fin = (name: string, total: number, holes = 18) => ({
       pos: 0, name, country: 'CL', cat: 'General', hcp: 0, today: total, total, holes, grossTotal: 80, netTotal: 70,
-      status: 'F' as const, scores: new Array(holes).fill(4), claveEmpate: null,
+      status: 'F' as const, scores: new Array(holes).fill(4), claveEmpate: String(total),
     })
     const cards = computeResumenCards([fin('A', 36)], [fin('A', 36)], [fin('B', 40)], 72, { porPuntos: true })
-    expect(cards.mejorGross).toMatchObject({ name: 'A', score: 36, esPuntos: true, enCurso: false })
-    expect(cards.mejorNeto).toMatchObject({ name: 'B', score: 40, esPuntos: true })
+    expect(cards.mejorGross).toMatchObject({ nombres: ['A'], score: 36, esPuntos: true, enCurso: false })
+    expect(cards.mejorNeto).toMatchObject({ nombres: ['B'], score: 40, esPuntos: true })
     const parcial = computeResumenCards([fin('A', 20, 9)], [{ ...fin('A', 20, 9), status: 'live' as const }], [], 72, { porPuntos: true })
     expect(parcial.mejorGross).toMatchObject({ score: 20, esPuntos: true, enCurso: true, thru: 9 })
+  })
+})
+
+describe('computeResumenCards — empates en el primer lugar', () => {
+  const j = (name: string, total: number, holes: number, grossTotal: number, status: 'F' | 'live' = 'live') => ({
+    pos: 0, name, country: 'CL', cat: 'General', hcp: 0, today: total, total, holes, grossTotal, netTotal: grossTotal,
+    status, scores: new Array(18).fill(0).map((_, i) => (i < holes ? 4 : 0)), claveEmpate: String(total),
+  })
+  const mejor = (r: Parameters<typeof computeResumenCards>[1]) => computeResumenCards(r, r, r, 72).mejorGross
+
+  it('terminado: nombra a todos los que ganaron, no al primero de la lista', () => {
+    expect(mejor([j('Ana', 0, 18, 72, 'F'), j('Zoe', 0, 18, 72, 'F'), j('Leo', 3, 18, 75, 'F')])).toMatchObject({
+      nombres: ['Ana', 'Zoe'], score: 72, enCurso: false,
+    })
+  })
+
+  it('terminado con golpes distintos (par distinto por tee): empatan a par, sin un número que valga para todos', () => {
+    expect(mejor([j('Ana', 0, 18, 73, 'F'), j('Zoe', 0, 18, 72, 'F')])).toMatchObject({
+      nombres: ['Ana', 'Zoe'], score: null, enCurso: false,
+    })
+  })
+
+  it('en curso con los mismos hoyos: comparten los golpes', () => {
+    expect(mejor([j('Ana', -1, 9, 35), j('Zoe', -1, 9, 35)])).toMatchObject({ nombres: ['Ana', 'Zoe'], score: 35, thru: 9 })
+  })
+
+  it('en curso con distintos hoyos: empatan a par, sin un número de golpes que valga para los dos', () => {
+    expect(mejor([j('Ana', -1, 12, 47), j('Zoe', -1, 9, 35), j('Leo', 0, 12, 48)])).toMatchObject({
+      nombres: ['Ana', 'Zoe'], score: null, enCurso: true,
+    })
   })
 })

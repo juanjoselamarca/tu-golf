@@ -34,7 +34,7 @@ const empatados = [
 ]
 
 describe('Grupos del torneo con un empate resuelto por countback', () => {
-  const { players } = rankEntries(empatados, 'gross', { parTotal: 72, formatoJuego: 'stroke_play' })
+  const { players } = rankEntries(empatados, 'gross', { desempate: 'ultimos_hoyos', parTotal: 72, formatoJuego: 'stroke_play' })
 
   it('la fila del ranking lleva la marca y nombreBase no', () => {
     const conMarca = players.find((p) => p.name.includes('(desempate)'))

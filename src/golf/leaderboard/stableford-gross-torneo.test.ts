@@ -29,7 +29,7 @@ const CH = 21
 function ctx(modoJuego: ModoJuego, formatoJuego: FormatoJuego, totalHoyos = 18): TournamentLeaderboardContext {
   const courseHoles = HOYOS_LEONES.filter((h) => h.numero <= totalHoyos)
   return {
-    parTotal: courseHoles.reduce((s, h) => s + h.par, 0),
+    desempate: 'ultimos_hoyos', parTotal: courseHoles.reduce((s, h) => s + h.par, 0),
     totalHoyos,
     modoJuego,
     formatoJuego,

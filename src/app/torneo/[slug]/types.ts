@@ -43,6 +43,8 @@ export interface DBTournament {
   id: string
   /** `tournaments.stableford_points` (con `*`; ausente sin la columna). Se lee con `tablaStablefordDelTorneo`. */
   stableford_points?: unknown
+  /** `tournaments.desempate` (con `*`; `undefined` sin la columna). Se lee con `desempateDelTorneo`. */
+  desempate: string | null | undefined
   name: string
   slug: string
   format: string
@@ -185,11 +187,12 @@ export interface ResultadoIndividual {
 }
 
 export interface TournamentResultados {
-  /** `etiqueta`: lugar con empates estilo golf ("1", "T1", "2"). */
-  grossWinner: ResultadoIndividual | null
-  netoWinner:  ResultadoIndividual | null
-  grossSecond: ResultadoIndividual | null
-  netoSecond:  ResultadoIndividual | null
+  /**
+   * Primer y segundo LUGAR de cada ranking, mejor primero y con TODOS sus empatados («T1», «T1», «T1»): se corta por
+   * lugar, nunca por filas, para no dejar afuera a un ganador. Vacío en un torneo por equipos.
+   */
+  gross: ResultadoIndividual[]
+  neto: ResultadoIndividual[]
   /** Stableford: el `score` de cada lugar son PUNTOS (de su vista), no golpes. `avgField` sigue en golpes brutos. */
   porPuntos?: boolean
   avgField: number
@@ -197,7 +200,7 @@ export interface TournamentResultados {
   totalBirdies: number
   /**
    * Podio de parejas para torneos por equipos (scramble/foursome/best_ball).
-   * Si está presente, el podio individual (gross/neto) va nulo y la UI muestra
+   * Si está presente, el podio individual (gross/neto) va vacío y la UI muestra
    * el podio de equipos. `null`/`undefined` = torneo individual.
    */
   teamPodium?: TeamPodiumEntry[] | null

@@ -68,7 +68,7 @@ describe('fetchRondaLibreJugadoresConCourseHcp — visor anónimo', () => {
     const jugadores = await fetchRondaLibreJugadoresConCourseHcp(anon, ['r1'], 72, indicesDePerfil)
     const courseHoles = Array.from({ length: 18 }, (_, i) => ({ numero: i + 1, par: 4, stroke_index: i + 1 }))
     const { players } = buildLeaderboardFromRondaLibre(jugadores, {
-      parTotal: 72, totalHoyos: 18, modoJuego: 'neto', formatoJuego: 'stableford', courseHoles,
+      desempate: 'ultimos_hoyos', parTotal: 72, totalHoyos: 18, modoJuego: 'neto', formatoJuego: 'stableford', courseHoles,
     })
     expect(players[0].stablefordTotal).toBe(54)
   })
@@ -98,7 +98,7 @@ describe('board público — qué VIAJA según el visor (decisiones de producto 
     ]
     const vista = vistaPublica({ visorConSesion, caminoRondaLibre: true, modoJuego, formatoJuego })
     const jugadores = await fetchRondaLibreJugadoresConCourseHcp(anon, ['r1'], 72, indicesDePerfil)
-    const out = boardPublicoRondaLibre(jugadores, { parTotal: 72, totalHoyos: 18, modoJuego, formatoJuego, courseHoles }, vista)
+    const out = boardPublicoRondaLibre(jugadores, { desempate: 'ultimos_hoyos', parTotal: 72, totalHoyos: 18, modoJuego, formatoJuego, courseHoles }, vista)
     return { vista, ...out }
   }
   const de = <T extends { id?: string }>(ps: T[], id: string) => ps.find((p) => p.id === id)!
@@ -167,7 +167,7 @@ describe('LB-5 (D1): match play publicado completo — el anónimo ve el neto DE
     ]
     const vista = vistaPublica({ visorConSesion, caminoRondaLibre: true, modoJuego: 'neto', formatoJuego: 'match_play', publicaNetoCompleto: true })
     const jugadores = await fetchRondaLibreJugadoresConCourseHcp(anon, ['r1'], 72, indicesDePerfil)
-    const out = boardPublicoRondaLibre(jugadores, { parTotal: 72, totalHoyos: 18, modoJuego: 'neto', formatoJuego: 'match_play', courseHoles }, vista)
+    const out = boardPublicoRondaLibre(jugadores, { desempate: 'ultimos_hoyos', parTotal: 72, totalHoyos: 18, modoJuego: 'neto', formatoJuego: 'match_play', courseHoles }, vista)
     const gwi = gwiDelBoardPublico(out, { totalHoyos: 18, modoJuego: vista.modo, formatoJuego: vista.formato })
     return { vista, gwi, ...out }
   }
@@ -218,7 +218,7 @@ describe('GWI del board público — el handicap del jugador con cuenta no viaja
     ]
     const vista = vistaPublica({ visorConSesion, caminoRondaLibre: true, modoJuego: 'gross', formatoJuego: 'stroke_play' })
     const jugadores = await fetchRondaLibreJugadoresConCourseHcp(anon, ['r1'], 72, indicesDePerfil)
-    const board = boardPublicoRondaLibre(jugadores, { parTotal: 72, totalHoyos: 18, modoJuego: 'gross', formatoJuego: 'stroke_play', courseHoles }, vista)
+    const board = boardPublicoRondaLibre(jugadores, { desempate: 'ultimos_hoyos', parTotal: 72, totalHoyos: 18, modoJuego: 'gross', formatoJuego: 'stroke_play', courseHoles }, vista)
     return gwiDelBoardPublico(board, { totalHoyos: 18, modoJuego: vista.modo, formatoJuego: vista.formato })
   }
   const fila = (g: Awaited<ReturnType<typeof gwi>>, id: string) => g.results.find((r) => r.id === id)!
@@ -253,7 +253,7 @@ describe('tarjeta de torneo con hándicap inscrito (marca handicap_de_inscripcio
     ]
     const vista = vistaPublica({ visorConSesion, caminoRondaLibre: true, modoJuego: 'gross', formatoJuego: 'stroke_play' })
     const jugadores = await fetchRondaLibreJugadoresConCourseHcp(anon, ['r1'], 72, indicesDePerfil)
-    return { jugadores, ...boardPublicoRondaLibre(jugadores, { parTotal: 72, totalHoyos: 18, modoJuego: 'gross', formatoJuego: 'stroke_play', courseHoles }, vista) }
+    return { jugadores, ...boardPublicoRondaLibre(jugadores, { desempate: 'ultimos_hoyos', parTotal: 72, totalHoyos: 18, modoJuego: 'gross', formatoJuego: 'stroke_play', courseHoles }, vista) }
   }
   const de = <T extends { id?: string }>(ps: T[], id: string) => ps.find((p) => p.id === id)!
 

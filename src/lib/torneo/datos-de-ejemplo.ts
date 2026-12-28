@@ -7,6 +7,7 @@
 // Puro y determinista: sin fetch, sin fecha, sin azar.
 
 import type { LiveMatch, LivePlayer, LiveTeam } from '@/app/torneo/[slug]/en-vivo/types'
+import type { Desempate } from '@/golf/core/desempate'
 import type { CopaEnVivo, MatchEnVivo } from '@/lib/data/tournaments/copa'
 import type { ScoringMode } from '@/lib/draft/types'
 import { calcularStableford, strokesRecibidosEnHoyo, type TablaStableford } from '@/golf/core/stableford-score'
@@ -57,7 +58,7 @@ const suma = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0)
 // ─── Individual (stroke play, stableford) ───────────────────────────────────────────────────────────────
 
 /** `tabla`: la del borrador (puntos propios); sin ella, la oficial. */
-export function jugadoresDeEjemplo(format: 'stroke_play' | 'stableford', modo: ScoringMode, tabla?: TablaStableford): LivePlayer[] {
+export function jugadoresDeEjemplo(format: 'stroke_play' | 'stableford', modo: ScoringMode, desempate: Desempate, tabla?: TablaStableford): LivePlayer[] {
   const filas = INDICES.map((indice, i) => {
     const gross = grossDe(i)
     const grossTotal = suma(gross)
@@ -84,12 +85,22 @@ export function jugadoresDeEjemplo(format: 'stroke_play' | 'stableford', modo: S
     }
     return fila
   })
-  // El orden del motor: más puntos en Stableford; menos golpes en Stroke Play. Empate → el de menor índice
-  // (en el torneo lo separa el countback; acá basta un orden estable).
+  // El orden del motor: más puntos en Stableford; menos golpes en Stroke Play. Empate → el de menor índice, un orden estable.
   const ordenados = [...filas].sort((a, b) =>
     format === 'stableford' ? (b.points_total ?? 0) - (a.points_total ?? 0) || a.vs_par - b.vs_par : a.vs_par - b.vs_par,
   )
-  return ordenados.map((p, pos) => ({ ...p, clave_empate: `ejemplo-${pos}` }))
+  return conClaveDeEmpate(ordenados, (p) => (format === 'stableford' ? p.points_total ?? 0 : p.vs_par), desempate)
+}
+
+/**
+ * La clave del motor («grupo#subgrupo», `rank-entries`) sobre filas ya ordenadas: con «Queda empate» los del mismo
+ * resultado la comparten (T2); si el torneo desempata, cada uno la suya, en el orden en que vienen.
+ */
+function conClaveDeEmpate<T extends { clave_empate?: string | null }>(filas: readonly T[], score: (f: T) => number, desempate: Desempate): T[] {
+  return filas.map((f, pos) => ({
+    ...f,
+    clave_empate: `ejemplo-${filas.findIndex((o) => score(o) === score(f))}#${desempate === 'empate' ? 0 : pos}`,
+  }))
 }
 
 // ─── Equipos de dos (best ball, scramble, foursome) ─────────────────────────────────────────────────────
@@ -110,11 +121,11 @@ function deltaDeScramble(k: number, i: number, j: number): number[] {
   })
 }
 
-export function equiposDeEjemplo(format: 'best_ball' | 'scramble' | 'foursome', modo: ScoringMode): LiveTeam[] {
+export function equiposDeEjemplo(format: 'best_ball' | 'scramble' | 'foursome', modo: ScoringMode, desempate: Desempate): LiveTeam[] {
   const equipos = Array.from({ length: 6 }, (_, k) => {
     const [i, j] = [k, 11 - k] // un bajo con un alto: parejas parejas
     const jugadores = [i, j]
-    const players = jugadores.map((x) => ({ ...jugadoresDeEjemplo('stroke_play', modo).find((p) => p.id === `ejemplo-${x + 1}`)!, category_name: undefined }))
+    const players = jugadores.map((x) => ({ ...jugadoresDeEjemplo('stroke_play', modo, 'empate').find((p) => p.id === `ejemplo-${x + 1}`)!, category_name: undefined }))
     let grossPorHoyo: number[]
     let golpes: number[]
     let hcpEquipo: number | null | undefined
@@ -158,7 +169,7 @@ export function equiposDeEjemplo(format: 'best_ball' | 'scramble' | 'foursome', 
     }
     return equipo
   })
-  return [...equipos].sort((a, b) => a.vs_par - b.vs_par).map((t, pos) => ({ ...t, clave_empate: `ejemplo-${pos}` }))
+  return conClaveDeEmpate([...equipos].sort((a, b) => a.vs_par - b.vs_par), (t) => t.vs_par, desempate)
 }
 
 // ─── Match play ─────────────────────────────────────────────────────────────────────────────────────────
@@ -234,7 +245,7 @@ export function llaveDeEjemplo(): LlaveEnVivo {
 
 /** Los mismos matches en la forma del match play legacy (`MatchPlayHeadToHead`). */
 export function matchesDeEjemplo(modo: ScoringMode): LiveMatch[] {
-  const individual = jugadoresDeEjemplo('stroke_play', modo)
+  const individual = jugadoresDeEjemplo('stroke_play', modo, 'empate')
   const jugador = (i: number) => individual.find((p) => p.id === `ejemplo-${i + 1}`)!
   return MATCHES_DEL_EJEMPLO.map((_, m) => {
     const r = resultadoDelMatch(m, modo)

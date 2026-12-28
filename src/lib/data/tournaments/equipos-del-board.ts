@@ -17,6 +17,7 @@ import { isSharedBallFormat } from '@/golf/formats'
 import type { WithdrawnEntry } from '@/app/torneo/[slug]/types'
 import type { LiveTeam } from '@/app/torneo/[slug]/en-vivo/types'
 import type { FormatoJuego, ModoJuego } from '@/golf/core/rules'
+import type { Desempate } from '@/golf/core/desempate'
 import type { CourseHole } from '@/golf/leaderboard/types'
 import type { LeerIndicesDePerfil } from '@/lib/data/indices-de-perfil-lectura'
 import type { TeamStandingForPodium } from '@/golf/leaderboard/compute-tournament-results'
@@ -52,6 +53,8 @@ export async function armarEquiposDelBoard(
     /** Formato y modo con los que se calcula y ordena (los de la vista). */
     formato: FormatoJuego
     modo: ModoJuego
+    /** Qué hace el torneo con un empate (`desempateDelTorneo`). */
+    desempate: Desempate
     courseHoles: CourseHole[]
     parTotal: number
     totalHoyos: number
@@ -67,7 +70,7 @@ export async function armarEquiposDelBoard(
     porTarjeta: EstadoPorTarjeta
   },
 ): Promise<EquiposDelBoard | null> {
-  const { formato, modo, courseHoles, parTotal, totalHoyos } = args
+  const { formato, modo, desempate, courseHoles, parTotal, totalHoyos } = args
   const modoLive = modo as 'gross' | 'neto'
   // Los hoyos que juega la ronda (`hoyosDeLaRondaDelTorneo`): par, SI, «thru» y countback salen de esos.
   const hoyos = hoyosDeLaRondaDelTorneo(args.hoyoInicio, totalHoyos, args.formatoReal)
@@ -76,14 +79,14 @@ export async function armarEquiposDelBoard(
     if (teams.length === 0) return null
     // Foursome: un miembro fuera deja al equipo al pie (Regla 22). Scramble: solo sin ningún miembro compitiendo.
     const equipos = args.formatoReal === 'foursome'
-      ? separarEquiposFuera(computeFoursomeStandings(teams, memberNames, courseHoles, parTotal, formato, modo, hoyos), estadoPorEquipo, modoLive)
-      : separarEquiposFuera(computeScrambleStandings(teams, courseHoles, parTotal, formato, modo, hoyos), estadoScramblePorEquipo, modoLive)
+      ? separarEquiposFuera(computeFoursomeStandings(teams, memberNames, courseHoles, parTotal, formato, modo, desempate, hoyos), estadoPorEquipo, modoLive)
+      : separarEquiposFuera(computeScrambleStandings(teams, courseHoles, parTotal, formato, modo, desempate, hoyos), estadoScramblePorEquipo, modoLive)
     return { ordenados: equipos.enRanking, live: withFollowGroup(conSalida(scrambleResultsToLiveTeams(equipos.enRanking, memberNames, modoLive), salidaPorEquipo, args.status), followGroupByTeam), memberNames, fuera: equipos.fuera }
   }
   if (args.formatoReal === 'best_ball') {
     const { teams, memberNames, salidaPorEquipo, followGroupByTeam, estadoPorEquipo } = await fetchBestBallTeams(supabase, args.tournamentId, parTotal, args.leerIndices, args.porTarjeta)
     if (teams.length === 0) return null
-    const equipos = separarEquiposFuera(computeBestBallStandings(teams, courseHoles, parTotal, formato, modo, hoyos), estadoPorEquipo, modoLive)
+    const equipos = separarEquiposFuera(computeBestBallStandings(teams, courseHoles, parTotal, formato, modo, desempate, hoyos), estadoPorEquipo, modoLive)
     return { ordenados: equipos.enRanking, live: withFollowGroup(conSalida(bestBallResultsToLiveTeams(equipos.enRanking, memberNames, modoLive), salidaPorEquipo, args.status), followGroupByTeam), memberNames, fuera: equipos.fuera }
   }
   return null

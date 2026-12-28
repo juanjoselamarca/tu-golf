@@ -35,7 +35,7 @@ describe('tabla de equipos: los que no salen, en el orden de salida', () => {
     }))
     const out = await armarEquiposDelBoard(baseFalsa(equipos, ['e5', 'e6', 'e7', 'e8', 'e3', 'e4', 'e1', 'e2']), {
       tournamentId: 't', formatoReal: 'scramble', formato: 'scramble', modo: 'gross',
-      courseHoles: hoyosDeLaVuelta(CATALOGO_LEONES, 9), parTotal: parDeLaRondaDelTorneo(CATALOGO_LEONES, 9, 71, 1), totalHoyos: 9,
+      courseHoles: hoyosDeLaVuelta(CATALOGO_LEONES, 9), desempate: 'ultimos_hoyos', parTotal: parDeLaRondaDelTorneo(CATALOGO_LEONES, 9, 71, 1), totalHoyos: 9,
       hoyoInicio: 1, status: 'in_progress', leerIndices: async () => new Map(), porTarjeta: new Map(),
     })
     // P2 (27 golpes) arriba de P1 (36): el score manda entre los que juegan.

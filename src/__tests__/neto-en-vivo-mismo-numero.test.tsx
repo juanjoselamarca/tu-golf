@@ -53,7 +53,7 @@ async function netoDelTablero(e: Equipo, formato: Formato = 'scramble'): Promise
   const respuesta = (t: string) => Promise.resolve({ data: filas[t], error: null })
   const base = { from: (t: string) => ({ select: () => ({ eq: () => respuesta(t), in: () => respuesta(t) }) }) } as unknown as SupabaseClient
   const out = await armarEquiposDelBoard(base, {
-    tournamentId: 't1', formatoReal: formato, formato, modo: 'neto', courseHoles: HOYOS as never, parTotal: 36,
+    tournamentId: 't1', formatoReal: formato, formato, modo: 'neto', courseHoles: HOYOS as never, desempate: 'ultimos_hoyos', parTotal: 36,
     totalHoyos: 9, hoyoInicio: 10, status: 'in_progress', leerIndices: async () => new Map(), porTarjeta: new Map(),
   })
   return out!.live[0].vs_par

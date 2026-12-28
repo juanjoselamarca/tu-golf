@@ -48,7 +48,7 @@ async function board(hoyoInicio: number, equipos: Parameters<typeof baseFalsa>[0
     formato: 'scramble',
     modo: 'neto',
     courseHoles: hoyosDeLaVuelta(CATALOGO, totalHoyos),
-    parTotal: parDeLaRondaDelTorneo(CATALOGO, totalHoyos, 71, hoyoInicio),
+    desempate: 'ultimos_hoyos', parTotal: parDeLaRondaDelTorneo(CATALOGO, totalHoyos, 71, hoyoInicio),
     totalHoyos,
     hoyoInicio,
     status,
@@ -157,7 +157,7 @@ describe('regresión: el mismo torneo por el 1 queda idéntico', () => {
       CATALOGO.filter((h) => h.numero <= 9),
       36,
       'scramble',
-      'neto',
+      'neto', 'ultimos_hoyos',
     )
     expect(parDeLaRondaDelTorneo(CATALOGO, 9, 71, 1)).toBe(36)
     expect(ordenados).toEqual(viejo)

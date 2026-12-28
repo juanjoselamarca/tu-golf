@@ -5,7 +5,7 @@ const PAR = 72
 
 describe('datos de ejemplo — 12 «Jugador N», números que cuadran', () => {
   it('individual neto: 12 jugadores, neto = gross − hándicap, vs par del neto, todos terminados', () => {
-    const js = jugadoresDeEjemplo('stroke_play', 'neto')
+    const js = jugadoresDeEjemplo('stroke_play', 'neto', 'empate')
     expect(js).toHaveLength(12)
     expect(new Set(js.map((j) => j.name)).size).toBe(12)
     for (const j of js) {
@@ -19,20 +19,20 @@ describe('datos de ejemplo — 12 «Jugador N», números que cuadran', () => {
     expect(vs).toEqual([...vs].sort((a, b) => a - b))
   })
   it('gross: sin neto y vs par del gross', () => {
-    for (const j of jugadoresDeEjemplo('stroke_play', 'gross')) {
+    for (const j of jugadoresDeEjemplo('stroke_play', 'gross', 'empate')) {
       expect(j.net_total).toBeUndefined()
       expect(j.vs_par).toBe(j.gross_total - PAR)
     }
   })
   it('stableford: puntos verosímiles y ordenados de más a menos', () => {
-    const js = jugadoresDeEjemplo('stableford', 'neto')
+    const js = jugadoresDeEjemplo('stableford', 'neto', 'empate')
     const pts = js.map((j) => j.points_total!)
     expect(pts).toEqual([...pts].sort((a, b) => b - a))
     for (const p of pts) { expect(p).toBeGreaterThanOrEqual(25); expect(p).toBeLessThanOrEqual(42) }
   })
   it('equipos: 6 parejas, neto = gross − golpes recibidos', () => {
     for (const f of ['best_ball', 'scramble', 'foursome'] as const) {
-      const ts = equiposDeEjemplo(f, 'neto')
+      const ts = equiposDeEjemplo(f, 'neto', 'empate')
       expect(ts).toHaveLength(6)
       expect(new Set(ts.flatMap((t) => t.players.map((p) => p.name))).size).toBe(12)
       for (const t of ts) {
@@ -69,8 +69,8 @@ describe('datos de ejemplo — 12 «Jugador N», números que cuadran', () => {
   } as const
   it.each(Object.entries(COTAS))('%s neto: entre %j, sin empate en la punta', (format, [min, max]) => {
     const filas: Array<{ vs_par: number }> = format === 'stroke_play'
-      ? jugadoresDeEjemplo('stroke_play', 'neto')
-      : equiposDeEjemplo(format as 'best_ball' | 'scramble' | 'foursome', 'neto')
+      ? jugadoresDeEjemplo('stroke_play', 'neto', 'empate')
+      : equiposDeEjemplo(format as 'best_ball' | 'scramble' | 'foursome', 'neto', 'empate')
     for (const f of filas) {
       expect(f.vs_par).toBeGreaterThanOrEqual(min)
       expect(f.vs_par).toBeLessThanOrEqual(max)
@@ -78,7 +78,7 @@ describe('datos de ejemplo — 12 «Jugador N», números que cuadran', () => {
     expect(filas[0].vs_par).toBeLessThan(filas[1].vs_par)
   })
   it('stableford neto: la punta sin empate', () => {
-    const j = jugadoresDeEjemplo('stableford', 'neto')
+    const j = jugadoresDeEjemplo('stableford', 'neto', 'empate')
     expect(j[0].points_total!).toBeGreaterThan(j[1].points_total!)
   })
 })
@@ -105,5 +105,18 @@ describe('llave de ejemplo (armarLlave, sin resultados inventados)', () => {
 
   it('determinista: dos llamadas, la misma llave', () => {
     expect(llaveDeEjemplo()).toEqual(llaveDeEjemplo())
+  })
+})
+
+describe('«Si hay empate» en el ejemplo', () => {
+  const claves = (filas: readonly { clave_empate?: string | null }[]) => new Set(filas.map((f) => f.clave_empate)).size
+  it('queda empate: los del mismo resultado comparten clave; al desempatar, ninguno', () => {
+    const tabla = jugadoresDeEjemplo('stroke_play', 'neto', 'empate')
+    expect(claves(tabla)).toBe(new Set(tabla.map((p) => p.vs_par)).size)
+    expect(claves(tabla)).toBeLessThan(tabla.length) // el ejemplo sí tiene empatados
+    expect(claves(jugadoresDeEjemplo('stroke_play', 'neto', 'ultimos_hoyos'))).toBe(tabla.length)
+    const equipos = equiposDeEjemplo('best_ball', 'neto', 'empate')
+    expect(claves(equipos)).toBe(new Set(equipos.map((t) => t.vs_par)).size)
+    expect(claves(equiposDeEjemplo('best_ball', 'neto', 'ultimos_hoyos'))).toBe(equipos.length)
   })
 })

@@ -50,7 +50,7 @@ const JUGADOR: DBRondaLibreJugador = {
 }
 
 const CTX_9H: TournamentLeaderboardContext = {
-  parTotal: PAR_9,
+  desempate: 'ultimos_hoyos', parTotal: PAR_9,
   totalHoyos: 9,
   modoJuego: 'neto',
   formatoJuego: 'stroke_play',
@@ -89,7 +89,7 @@ describe('buildLeaderboardFromRondaLibre — SI 18h en 9h no pierde golpes (P0 N
       scores: Object.fromEntries(Array.from({ length: 18 }, (_, i) => [String(i + 1), 4])),
     }
     const ctx18: TournamentLeaderboardContext = {
-      parTotal: 72,
+      desempate: 'ultimos_hoyos', parTotal: 72,
       totalHoyos: 18,
       modoJuego: 'neto',
       formatoJuego: 'stroke_play',
@@ -116,7 +116,7 @@ describe('buildLeaderboardFromRondaLibre — SI 18h en 9h no pierde golpes (P0 N
       scores: { '1': 4, '2': 4, '3': 4, '4': 4, '5': 4, '6': 4, '7': 4, '8': 4, '9': 4 },
     }
     const ctx: TournamentLeaderboardContext = {
-      parTotal: 36, totalHoyos: 9, modoJuego: 'neto', formatoJuego: 'stroke_play', courseHoles: holes18,
+      desempate: 'ultimos_hoyos', parTotal: 36, totalHoyos: 9, modoJuego: 'neto', formatoJuego: 'stroke_play', courseHoles: holes18,
     }
     const out = buildLeaderboardFromRondaLibre([jugador], ctx)
     expect(out.playersByNeto[0].total).toBe(-5)

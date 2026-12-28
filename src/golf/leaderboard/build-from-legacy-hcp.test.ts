@@ -70,7 +70,7 @@ function hcpCtx(over: Partial<LegacyHcpContext> = {}): LegacyHcpContext {
 
 function ctxDe(totalHoyos: number, hcp: LegacyHcpContext | null): TournamentLeaderboardContext {
   return {
-    parTotal: PAR_18,
+    desempate: 'ultimos_hoyos', parTotal: PAR_18,
     totalHoyos,
     modoJuego: 'neto',
     formatoJuego: 'stroke_play',

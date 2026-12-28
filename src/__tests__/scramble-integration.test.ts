@@ -22,7 +22,7 @@ describe('Scramble Integration', () => {
       scores: Object.fromEntries(HOLES_PAR72.map(h => [String(h.numero), h.par + 1])),
     }
     const results = [calcularScramble(teamA, HOLES_PAR72, PAR_TOTAL), calcularScramble(teamB, HOLES_PAR72, PAR_TOTAL)]
-    const sorted = ordenarEquiposScramble(results, 'stroke_play', 'gross')
+    const sorted = ordenarEquiposScramble(results, 'stroke_play', 'gross', 'ultimos_hoyos')
     expect(sorted[0].teamId).toBe('a')
   })
 
