@@ -67,7 +67,10 @@ describe('useAddRoundForm — la ronda manual entra por importRound (#545)', () 
     expect(onSaved).not.toHaveBeenCalled()
     expect(result.current.courseName).toBe('Los Leones')
     // Antes el botón volvía a su estado normal sin decir nada (#771).
-    expect(result.current.noSeGuardo).toBe(true)
+    expect(result.current.aviso).toBe('falla')
+    // Cerrar y volver a abrir el formulario (`resetForm`) no arrastra el aviso.
+    act(() => result.current.resetForm())
+    expect(result.current.aviso).toBeNull()
   })
 
   it('si se corta la red avisa igual, y al reintentar con éxito el aviso se va', async () => {
@@ -78,8 +81,22 @@ describe('useAddRoundForm — la ronda manual entra por importRound (#545)', () 
       result.current.setScores(Array(18).fill(5))
     })
     await act(async () => { await result.current.handleSave(evento) })
-    expect([result.current.noSeGuardo, result.current.saving]).toEqual([true, false])
+    expect([result.current.aviso, result.current.saving]).toEqual(['falla', false])
     await act(async () => { await result.current.handleSave(evento) })
-    expect(result.current.noSeGuardo).toBe(false)
+    expect(result.current.aviso).toBeNull()
+  })
+
+  it('la ronda ya estaba (reintento tras perder la respuesta): no dice que falló y recalcula el índice', async () => {
+    importRound.mockResolvedValue({ success: false, duplicada: true, totalGross: 90, totalNeto: null, warnings: ['Esa ronda ya está en tu historial'] })
+    const onSaved = vi.fn()
+    const { result } = renderHook(() => useAddRoundForm({ userId: 'u1', onSaved }))
+    act(() => {
+      result.current.setCourseName('Los Leones')
+      result.current.setScores(Array(18).fill(5))
+    })
+    await act(async () => { await result.current.handleSave(evento) })
+    expect(result.current.aviso).toBe('ya-estaba')
+    expect(recalcularIndiceGolfers).toHaveBeenCalled()
+    expect(onSaved).not.toHaveBeenCalled()
   })
 })

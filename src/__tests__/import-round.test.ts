@@ -243,6 +243,20 @@ describe('importRound — neto con el hándicap de cancha (#771)', () => {
     // 6 × 126/113 + (35,6 − 36) = 6,3 → 6. Bruto 45.
     expect(await guardar(12, { scores: H18.slice(0, 9).map(h => PAR[h] + 1) })).toBe(39)
   })
+  it('ronda antigua: usa el índice del día de la ronda, no el de hoy', async () => {
+    const insertados: Record<string, unknown>[] = []
+    // Hoy tiene 12; el día de la ronda tenía 20 → 20 × 128/113 − 0,7 = 21,95 → 22.
+    const historial = { data: [{ indice: 20, fecha: '2026-01-10T12:00:00Z' }, { indice: 12, fecha: '2026-09-01T12:00:00Z' }] }
+    await importRound(fakeConCatalogo(tablas({ indice_historial: historial }), insertados) as never, {
+      userId: 'u1', courseId: 'c1', courseName: 'Los Leones', teeColor: 'azul',
+      scores: H18.map(h => PAR[h] + 1), playedAt: '2026-02-01', source: 'csv',
+    })
+    expect(insertados[0].total_neto).toBe(68)
+    expect((insertados[0].metadata as { ajuste_whs: { indice: number } }).ajuste_whs.indice).toBe(20)
+  })
+  it('el archivo declara 18 hoyos pero trae 9 golpes: neto de 9', async () => {
+    expect(await guardar(12, { scores: H18.slice(0, 9).map(h => PAR[h] + 1), holesPlayed: 18 })).toBe(39)
+  })
   it('sin índice o con bola compartida no hay neto', async () => {
     expect(await guardar(null)).toBeNull()
     expect(await guardar(12, { formatoJuego: 'scramble' })).toBeNull()
@@ -338,8 +352,14 @@ describe('importRound — tarjeta Garmin', () => {
     expect(r).toMatchObject({ success: false, duplicada: true })
   })
 
-  it('un 23505 de otro índice sigue siendo un error', async () => {
+  it('misma fecha, cancha y golpes: la ronda ya está, no es un error', async () => {
     const errorInsert = { code: '23505', message: 'duplicate key value violates unique constraint "uq_historical_user_date_course_gross"' }
+    const r = await importar(tablas({ historical_rounds: { count: 1, errorInsert } }), [], 'g1')
+    expect(r).toMatchObject({ success: false, duplicada: true })
+  })
+
+  it('un 23505 de otro índice sigue siendo un error', async () => {
+    const errorInsert = { code: '23505', message: 'duplicate key value violates unique constraint "ux_historical_rounds_ronda_libre_jugador"' }
     const r = await importar(tablas({ historical_rounds: { count: 1, errorInsert } }), [], 'g1')
     expect(r.success).toBe(false)
     expect(r.duplicada).toBeUndefined()

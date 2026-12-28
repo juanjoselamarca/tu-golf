@@ -26,7 +26,7 @@ export function AddRoundForm({ form }: Props) {
     saving,
     totalGross,
     canSave,
-    noSeGuardo,
+    aviso,
     handleSave,
   } = form
 
@@ -192,9 +192,9 @@ export function AddRoundForm({ form }: Props) {
         >
           {saving ? 'Guardando...' : 'Guardar y ver mi análisis →'}
         </button>
-        {noSeGuardo && !saving && (
-          <div role="alert" style={{ textAlign: 'center', fontSize: FONT_SIZE.caption, color: 'var(--error-fg)', marginTop: '8px' }}>
-            No se guardó. Intenta de nuevo.
+        {aviso && !saving && (
+          <div role="alert" style={{ textAlign: 'center', fontSize: FONT_SIZE.caption, color: aviso === 'falla' ? 'var(--error-fg)' : 'var(--text-2)', marginTop: '8px' }}>
+            {aviso === 'falla' ? 'No se guardó. Intenta de nuevo.' : 'Esa ronda ya está en tu historial.'}
           </div>
         )}
         {!canSave && courseName && (
