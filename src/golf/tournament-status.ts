@@ -18,7 +18,7 @@
  */
 
 import { juegaConTarjetasDeGrupo } from './torneo/tarjeta-del-grupo'
-import { estadoDelTorneo, torneoAceptaScores, type EstadoDelTorneo, type TorneoConFechas } from './tournament-live-status'
+import { estadoDelTorneo, TORNEO_ACEPTA_SCORES_STATUSES, torneoAceptaScores, type EstadoDelTorneo, type TorneoConFechas } from './tournament-live-status'
 
 /** Audiencia del label: el jugador y el organizador no leen lo mismo. */
 export type StatusAudience = 'player' | 'organizer'
@@ -157,6 +157,13 @@ export function torneoSinEmpezar(status: string | null | undefined): boolean {
   return !!status && (TORNEO_SIN_EMPEZAR_STATUSES as readonly string[]).includes(status)
 }
 
+/** El torneo sin cerrar: por empezar o en juego. Cerrado o publicado, su resultado ya no cambia. */
+export const TORNEO_SIN_CERRAR_STATUSES = [...TORNEO_SIN_EMPEZAR_STATUSES, ...TORNEO_ACEPTA_SCORES_STATUSES] as const
+
+export function torneoSinCerrar(status: string | null | undefined): boolean {
+  return !!status && (TORNEO_SIN_CERRAR_STATUSES as readonly string[]).includes(status)
+}
+
 /**
  * Estados en que un visitante cualquiera (sin ser el organizador) ve el torneo: la ficha, `/unirse`, el código.
  * En borrador `/unirse` dice «el organizador todavía no abre el torneo» y la ficha no es pública: por eso el
@@ -174,7 +181,7 @@ export function torneoVisiblePublicamente(status: string | null | undefined): bo
  * publicado, no: el resultado de una copa se lee en vivo de `players.category_id`, y cambiarlo moviría puntos ya jugados.
  */
 export function torneoAdmiteCambiosDeInscritos(status: string | null | undefined): boolean {
-  return torneoSinEmpezar(status) || torneoAceptaScores(status)
+  return torneoSinCerrar(status)
 }
 
 /** El status del torneo en borrador (el organizador todavía no lo abre). */

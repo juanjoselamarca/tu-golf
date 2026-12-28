@@ -11,6 +11,8 @@ import type { RoundConfig, TournamentConfig, TournamentConfigPartial, Tournament
 import { modoDeJuego, type ModoJuego } from '@/golf/core/rules'
 import { HCP_PCT_DEFAULT, esHcpPctValido, type HcpPct } from '@/golf/core/playing-handicap'
 import { opcionDeHoyosActual } from '@/golf/torneo/opciones-de-hoyos'
+import type { Desempate } from '@/golf/core/desempate'
+import { desempateDelTorneo } from '@/golf/torneo/desempate-del-torneo'
 import { primeraSalidaElegida } from '@/golf/torneo/salidas'
 import { tablaPropiaDelBorrador, tablaStablefordDelTorneo } from '@/golf/formats/tabla-stableford'
 import { sonPuntosOficiales, type TablaStableford } from '@/golf/core/stableford-score'
@@ -19,7 +21,7 @@ import type { TorneoDelFormularioDeEdicion } from '@/lib/data/tournaments/editar
 /** Lo del torneo que el adaptador lleva a los pasos. */
 export type TorneoDeLosPasos = Pick<TorneoDelFormularioDeEdicion,
   'name' | 'format' | 'modo_juego' | 'hcp_pct' | 'hole_count' | 'hoyo_inicio' | 'date_start' | 'cover_image_url' | 'courses'>
-  & { first_tee_time?: string | null; stableford_points?: unknown }
+  & { first_tee_time?: string | null; stableford_points?: unknown; desempate?: string | null }
 
 /** Lo que muestran los pasos, en los términos del guardado. */
 export interface EdicionDeLosPasos {
@@ -36,6 +38,7 @@ export interface EdicionDeLosPasos {
   coverUrl: string
   /** La tabla propia que queda (`tablaPropiaDelBorrador`); null = la oficial (o una propia a medio escribir: la valida la pantalla). */
   stablefordPoints: TablaStableford | null
+  desempate: Desempate
 }
 
 /**
@@ -63,6 +66,7 @@ export function configDeLaEdicion(t: TorneoDeLosPasos): TournamentConfig {
     use_handicap: modoDeJuego(t.modo_juego) === 'neto',
     hcp_pct: hcpPctAlAbrir(t.hcp_pct),
     first_tee_time: primeraSalidaElegida(t.first_tee_time),
+    desempate: desempateDelTorneo({ format: t.format, desempate: t.desempate }),
     categories: [],
     rounds: [{
       round_number: 1, date: t.date_start, course_id: t.courses?.id ?? null,
@@ -92,6 +96,7 @@ export function edicionDelConfig(c: TournamentConfig): EdicionDeLosPasos {
     hoyoInicio: hoyos.hoyoInicio === 10 ? 10 : 1,
     coverUrl: c.cover_image_url ?? '',
     stablefordPoints: tablaPropiaDelBorrador(c),
+    desempate: c.desempate ?? 'empate',
   }
 }
 

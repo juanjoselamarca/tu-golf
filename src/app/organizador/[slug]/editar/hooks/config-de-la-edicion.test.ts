@@ -15,6 +15,7 @@ describe('configDeLaEdicion → edicionDelConfig (ida y vuelta)', () => {
     expect(edicionDelConfig(configDeLaEdicion(torneo()))).toEqual({
       name: 'Copa del Club', courseId: 'c1', dateStart: '2026-12-26', firstTeeTime: '08:30', format: 'stroke_play',
       modo: 'neto', hcpPct: 85, holeCount: 9, hoyoInicio: 1, coverUrl: 'https://x.cl/f.jpg', stablefordPoints: null,
+      desempate: 'ultimos_hoyos',
     })
   })
 
