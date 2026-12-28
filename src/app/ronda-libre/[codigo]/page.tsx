@@ -90,7 +90,7 @@ function RondaLibrePageContent() {
   const {
     ronda: rondaLive, parMap, siMap, courseHcpMap, courseHcpCompletoMap, hcpAMostrar, sinIndice, equipos, torneo,
     loading, notFound, fetchError, role,
-    countdown, timeSinceUpdate, retry, vistaVisor, errorNeto,
+    countdown, timeSinceUpdate, retry, vistaVisor,
   } = live
   // Regla canónica `vistaPublica`: sin el neto para este visor, en una ronda neto
   // toda la pantalla se arma en `vistaVisor.modo`/`formato` (clasificación bruta:
@@ -402,8 +402,9 @@ function RondaLibrePageContent() {
         )}
         {justFollowed && <NotifConfirmationToast type="spectator" />}
 
-        {/* La Timba no muestra la tabla bruta: sus puntos, también los de /juego/publico, ya vienen en su modalidad. */}
-        {vistaVisor?.soloBruto && !juegoPropio && <AvisoSoloBruto volverA={`/ronda-libre/${codigo}`} error={errorNeto} />}
+        {/* La Timba no muestra la tabla bruta: sus puntos, también los de /juego/publico, ya vienen en su modalidad.
+            El espectador sin cuenta ve el neto (28-dic): en bruto solo queda el neto que no se pudo armar, sin CTA. */}
+        {vistaVisor?.soloBruto && !juegoPropio && <AvisoSoloBruto volverA={`/ronda-libre/${codigo}`} error />}
 
         {ronda.formato_juego === 'match_play' && leaderboard.length === 2 && mr && (
           <MatchPlayCard ronda={ronda} mr={mr} courseHcpMap={courseHcpMap} hcpAMostrar={hcpAMostrar} />

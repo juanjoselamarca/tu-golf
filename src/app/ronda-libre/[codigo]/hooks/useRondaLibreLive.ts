@@ -314,10 +314,9 @@ export function useRondaLibreLive(codigo: string, onRefresh?: () => void): UseRo
     [ronda, equipos, soloBrutoPublico, conSesion],
   )
   const hcpAMostrar = useMemo(
-    // Con sesión, los jugadores que resolvió la ruta privada tienen el perfil leído:
-    // si siguen sin índice, es que no tienen ("S/Ind"); sin sesión no se sabe.
-    () => crearHcpAMostrar(datos.ronda?.ronda_libre_jugadores ?? [], hcp.displayHcpMap, hcp.sinIndice,
-      new Set(conSesion ? Object.keys(conSesion.courseHcpMap) : [])),
+    // La respuesta pública ya leyó el índice del perfil de todos (`indicesDePerfil`, decisión 28-dic): quien sigue en
+    // `sinIndice` no tiene índice ("S/Ind"), con o sin sesión.
+    () => crearHcpAMostrar(datos.ronda?.ronda_libre_jugadores ?? [], hcp.displayHcpMap, hcp.sinIndice, 'todos'),
     [datos.ronda, hcp.displayHcpMap, hcp.sinIndice, conSesion],
   )
   // Lo que ve ESTE visor: con sesión, todo; si no (o mientras no se sabe), la pública.

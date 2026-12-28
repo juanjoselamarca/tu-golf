@@ -16,9 +16,10 @@ vi.mock('@/lib/push-notifications', () => ({
 
 import { useRondaLibreLive, INTERVALO_EN_VIVO_S } from './useRondaLibreLive'
 import { vistaPublica } from '@/lib/data/tournaments/vista-publica'
+import { SIN_INDICE } from '@/lib/data/ronda-libre-live-api'
 import { netoEnVivoDeLaTarjeta } from '@/golf/leaderboard/neto-en-vivo'
 
-/** Lo que la ruta pública declara para una ronda neto (regla canónica). */
+/** Lo que la ruta pública declaraba para una ronda neto hasta el 28-dic (el cliente lo tolera mientras viva en el CDN). */
 const VISTA_NETO = vistaPublica({ visorConSesion: false, caminoRondaLibre: true, modoJuego: 'neto', formatoJuego: 'stroke_play' })
 const VISTA_GROSS = vistaPublica({ visorConSesion: false, caminoRondaLibre: true, modoJuego: 'gross', formatoJuego: 'stroke_play' })
 
@@ -176,6 +177,31 @@ describe('useRondaLibreLive (polling, sin Realtime)', () => {
     expect(result.current.ronda?.modo_juego).toBe('neto')
     expect(result.current.ronda?.ronda_libre_jugadores[0].handicap).toBe(10)
     expect(result.current.courseHcpMap.j1).toBe(11)
+  })
+
+  // Decisión de Juanjo (28-dic): la respuesta pública ya trae el neto completo (vista con sesión). El anónimo lo ve sin
+  // esperar la ruta privada, con el HCP de cada uno; quien sigue en `sinIndice` no tiene índice («S/Ind», no «no se sabe»).
+  it('ronda NETO con la respuesta pública nueva: el anónimo ve el neto y el HCP sin la ruta privada', async () => {
+    const r0 = ok({ 1: 4 }) as Extract<LoadRondaResult, { status: 'ok' }>
+    const VISTA_COMPLETA = vistaPublica({ visorConSesion: true, caminoRondaLibre: true, modoJuego: 'neto', formatoJuego: 'stroke_play' })
+    loadRondaLibre.mockResolvedValue({
+      ...r0,
+      ronda: { ...r0.ronda, modo_juego: 'neto', ronda_libre_jugadores: [
+        { ...r0.ronda.ronda_libre_jugadores[0], user_id: 'u1', handicap: 8.5 },
+        { id: 'j2', nombre: 'Bea', user_id: 'u2', scores: { 1: 5 }, handicap: null, tees: null },
+      ] } as never,
+      courseHcpMap: { j1: 9, j2: 0 }, courseHcpCompletoMap: { j1: 9, j2: 0 }, displayHcpMap: { j1: 9, j2: 0 }, sinIndice: ['j2'],
+      vista: VISTA_COMPLETA,
+    })
+    const { result } = renderHook(() => useRondaLibreLive('ABC'))
+    await avanzar(0)
+    expect(result.current.vistaVisor).toMatchObject({ sinNeto: false, soloBruto: false })
+    expect(result.current.loading).toBe(false)
+    expect(result.current.errorNeto).toBe(false)
+    expect(result.current.ronda?.modo_juego).toBe('neto')
+    expect(result.current.courseHcpMap).toEqual({ j1: 9, j2: 0 })
+    expect(result.current.hcpAMostrar('j1')).toBe(9)
+    expect(result.current.hcpAMostrar('j2')).toBe(SIN_INDICE)
   })
 
   it('ronda NETO y la privada falla: gross con aviso de error; reintenta con backoff (10 s, 20 s…), no en cada poll', async () => {
