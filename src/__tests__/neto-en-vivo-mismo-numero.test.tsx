@@ -42,7 +42,9 @@ const RONDA = {
   ronda_libre_jugadores: [{ id: 'j1', nombre: 'Juan', user_id: 'u1', handicap: null, tees: null, scores: {} }],
 } as unknown as RondaLibre
 
-async function netoDelTablero(e: Equipo): Promise<number> {
+type Formato = 'scramble' | 'foursome'
+
+async function netoDelTablero(e: Equipo, formato: Formato = 'scramble'): Promise<number> {
   const filas: Record<string, unknown[]> = {
     tournament_groups: [{ id: 'g1', name: e.nombre, ronda_libre_id: 'r1' }],
     ronda_equipos: [{ id: e.id, nombre: e.nombre, ronda_id: 'r1', scores: e.scores, handicap_equipo: 6, handicap_equipo_juego: 6, ronda_equipo_jugadores: [] }],
@@ -51,15 +53,15 @@ async function netoDelTablero(e: Equipo): Promise<number> {
   const respuesta = (t: string) => Promise.resolve({ data: filas[t], error: null })
   const base = { from: (t: string) => ({ select: () => ({ eq: () => respuesta(t), in: () => respuesta(t) }) }) } as unknown as SupabaseClient
   const out = await armarEquiposDelBoard(base, {
-    tournamentId: 't1', formatoReal: 'scramble', formato: 'scramble', modo: 'neto', courseHoles: HOYOS as never, parTotal: 36,
+    tournamentId: 't1', formatoReal: formato, formato, modo: 'neto', courseHoles: HOYOS as never, parTotal: 36,
     totalHoyos: 9, hoyoInicio: 10, status: 'in_progress', leerIndices: async () => new Map(), porTarjeta: new Map(),
   })
   return out!.live[0].vs_par
 }
 
-function netoDelScorer(e: Equipo): number | undefined {
+function netoDelScorer(e: Equipo, formato: Formato = 'scramble'): number | undefined {
   const { result } = renderHook(() => useGrupoScoreboard({
-    ronda: { holes: 9, modo_juego: 'neto', formato_juego: 'scramble' } as never,
+    ronda: { holes: 9, modo_juego: 'neto', formato_juego: formato } as never,
     jugadores: [] as unknown as Jugador[], scores: {}, parMap,
     holeDataMap: Object.fromEntries(HOYOS.map((h) => [h.numero, { ...h, yardaje: null }])) as Record<number, HoleData>,
     playerHcp: {}, equipos: [e] as never, ordenHoyos: ORDEN, currentHole: 15, isLastHole: false, matchResult: null,
@@ -67,11 +69,11 @@ function netoDelScorer(e: Equipo): number | undefined {
   return result.current.totalesDeEquipo(e.id)?.overUnderNeto
 }
 
-const netoDelCuadro = (e: Equipo) => rankTeams({
-  equipos: [e], jugadores: [], parMap, siMap, courseHcpMap: {}, holes: 9, hoyoInicio: 10, formato: 'scramble', modo: 'neto',
+const netoDelCuadro = (e: Equipo, formato: Formato = 'scramble') => rankTeams({
+  equipos: [e], jugadores: [], parMap, siMap, courseHcpMap: {}, holes: 9, hoyoInicio: 10, formato, modo: 'neto',
 })[0].diff
 
-const netoDelPush = (e: Equipo) => buildTeamRows({ equipos: [e], holes: HOYOS, formato: 'scramble', modo: 'neto' })[0].netVsPar
+const netoDelPush = (e: Equipo, formato: Formato = 'scramble') => buildTeamRows({ equipos: [e], holes: HOYOS, formato, modo: 'neto' })[0].netVsPar
 
 const pintar = (equipos: Equipo[], enVivo = false) => render(
   <TeamLeaderboards
@@ -82,9 +84,9 @@ const pintar = (equipos: Equipo[], enVivo = false) => render(
 )
 
 describe('neto a mitad de vuelta: un solo número en toda la app', () => {
-  it('recibe 6 y jugó 4 de esos hoyos: −2 en tablero, scorer, cuadro ganador y push', async () => {
+  it.each(['scramble', 'foursome'] as const)('%s: recibe 6 y jugó 4 de esos hoyos, −2 en tablero, scorer, cuadro ganador y push', async (f) => {
     const e = pareja(A_MITAD)
-    expect({ tablero: await netoDelTablero(e), scorer: netoDelScorer(e), cuadro: netoDelCuadro(e), push: netoDelPush(e) })
+    expect({ tablero: await netoDelTablero(e, f), scorer: netoDelScorer(e, f), cuadro: netoDelCuadro(e, f), push: netoDelPush(e, f) })
       .toEqual({ tablero: -2, scorer: -2, cuadro: -2, push: -2 })
   })
 
