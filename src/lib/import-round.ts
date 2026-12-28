@@ -125,8 +125,8 @@ export async function importRound(
   warnings.push(...avisosCancha)
   const totalNeto = netoDeLaTarjeta({
     gross: totalGross,
-    // El índice del día de la ronda, el mismo de `metadata.ajuste_whs`; el de hoy solo si el ajuste no se pudo hacer.
-    indice: ajuste ? ajuste.indice : profile?.indice,
+    // El índice del día de la ronda, el mismo de `metadata.ajuste_whs`; el de hoy solo si ese no se pudo leer.
+    indice: ajuste?.indice ?? profile?.indice,
     ratings: resolved && ratingsDelDiferencial(resolved),
     parPerHole: finalParPerHole,
     // Los golpes que se suman, no `holesPlayed`: un archivo puede declarar 18 y traer 9.

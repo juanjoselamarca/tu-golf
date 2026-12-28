@@ -17,6 +17,8 @@ import { computeStats } from '../lib/helpers'
 export interface UseAddRoundFormParams {
   userId: string | null
   onSaved: () => void | Promise<void>
+  /** La ronda ya estaba guardada: hay que recargar la lista, sin cerrar el formulario (tiene el aviso). */
+  onYaEstaba?: () => void | Promise<void>
 }
 
 /** `falla`: no se guardó, se puede reintentar. `ya-estaba`: la ronda ya está en el historial. */
@@ -40,7 +42,7 @@ export interface UseAddRoundFormResult {
   handleSave: (e: React.FormEvent) => Promise<void>
 }
 
-export function useAddRoundForm({ userId, onSaved }: UseAddRoundFormParams): UseAddRoundFormResult {
+export function useAddRoundForm({ userId, onSaved, onYaEstaba }: UseAddRoundFormParams): UseAddRoundFormResult {
   const [courseName, setCourseName] = useState('')
   const [teeColor,   setTeeColor]   = useState('')
   const [day,   setDay]   = useState(String(new Date().getDate()))
@@ -115,6 +117,7 @@ export function useAddRoundForm({ userId, onSaved }: UseAddRoundFormParams): Use
       // Ya estaba: el índice se recalcula igual, porque puede venir de un guardado cuya respuesta se perdió.
       if (result.duplicada) {
         setAviso('ya-estaba')
+        await onYaEstaba?.()
         return
       }
 
@@ -124,7 +127,7 @@ export function useAddRoundForm({ userId, onSaved }: UseAddRoundFormParams): Use
     } finally {
       setSaving(false)
     }
-  }, [userId, canSave, tarjeta, year, month, day, courseName, teeColor, notes, privacy, resetForm, onSaved])
+  }, [userId, canSave, tarjeta, year, month, day, courseName, teeColor, notes, privacy, resetForm, onSaved, onYaEstaba])
 
   return {
     courseName, setCourseName,

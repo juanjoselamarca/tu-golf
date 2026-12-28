@@ -86,16 +86,18 @@ describe('useAddRoundForm — la ronda manual entra por importRound (#545)', () 
     expect(result.current.aviso).toBeNull()
   })
 
-  it('la ronda ya estaba (reintento tras perder la respuesta): no dice que falló y recalcula el índice', async () => {
+  it('la ronda ya estaba (reintento tras perder la respuesta): no dice que falló, recalcula el índice y recarga la lista', async () => {
     importRound.mockResolvedValue({ success: false, duplicada: true, totalGross: 90, totalNeto: null, warnings: ['Esa ronda ya está en tu historial'] })
     const onSaved = vi.fn()
-    const { result } = renderHook(() => useAddRoundForm({ userId: 'u1', onSaved }))
+    const onYaEstaba = vi.fn()
+    const { result } = renderHook(() => useAddRoundForm({ userId: 'u1', onSaved, onYaEstaba }))
     act(() => {
       result.current.setCourseName('Los Leones')
       result.current.setScores(Array(18).fill(5))
     })
     await act(async () => { await result.current.handleSave(evento) })
     expect(result.current.aviso).toBe('ya-estaba')
+    expect(onYaEstaba).toHaveBeenCalledTimes(1)
     expect(recalcularIndiceGolfers).toHaveBeenCalled()
     expect(onSaved).not.toHaveBeenCalled()
   })
