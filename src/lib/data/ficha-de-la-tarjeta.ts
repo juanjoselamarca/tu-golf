@@ -62,22 +62,25 @@ export async function fichaDeLaTarjeta(supabase: SupabaseClient, entrada: Entrad
 }
 
 /**
- * `fichaDeLaTarjeta` más el género que leyó del perfil (null = sin género, o no se pudo leer en el plazo). Con él, el
- * guardado no mide a una jugadora con el rating de varones cuando su carta no tiene ese tee (#1236,
- * `fetchRatingsDelTee`). Mismas garantías: nunca lanza ni pasa del plazo.
+ * `fichaDeLaTarjeta` más el género que leyó del perfil (null = sin género, o no se pudo leer). Con él, el guardado no
+ * mide a una jugadora con el rating de varones cuando su carta no tiene ese tee (#1236, `fetchRatingsDelTee`).
+ * `fichaFallo`: el género se leyó pero la búsqueda de su ficha falló o venció el plazo, así que no se sabe si su carta
+ * tiene el tee (el guardado no debe concluir «sin rating»). Mismas garantías: nunca lanza ni pasa del plazo.
  */
 export async function generoYFichaDeLaTarjeta(
   supabase: SupabaseClient,
   entrada: EntradaFichaDeLaTarjeta,
-): Promise<{ genero: 'M' | 'F' | null; ficha: FichaDeLaTarjeta | null }> {
+): Promise<{ genero: 'M' | 'F' | null; ficha: FichaDeLaTarjeta | null; fichaFallo?: true }> {
   if (!entrada.ronda.course_id) return { genero: null, ficha: null }
+  // El género ya leído sobrevive a un plazo vencido o a una lectura de la ficha que falla.
+  const leido: { genero: 'M' | 'F' | null } = { genero: null }
   try {
     // Plazo CANCELABLE: al vencer se abortan las lecturas en curso (no siguen ocupando la conexión del guardado).
     // Un solo reporte al vencer (este catch): las lecturas abortadas no se reportan cada una (`senal`).
-    return await conPlazoCancelable(senal => resolver(clienteConSenal(supabase, senal), entrada, senal), PLAZO_FICHA_DEL_JUGADOR_MS)
+    return await conPlazoCancelable(senal => resolver(clienteConSenal(supabase, senal), entrada, senal, leido), PLAZO_FICHA_DEL_JUGADOR_MS)
   } catch (e) {
     void captureError(e, { context: 'historial.ficha-del-jugador', level: 'warning', meta: { rondaId: entrada.ronda.id } })
-    return { genero: null, ficha: null }
+    return leido.genero ? { genero: leido.genero, ficha: null, fichaFallo: true } : { genero: null, ficha: null }
   }
 }
 
@@ -85,9 +88,11 @@ async function resolver(
   supabase: SupabaseClient,
   entrada: EntradaFichaDeLaTarjeta,
   senal: AbortSignal,
+  leido: { genero: 'M' | 'F' | null },
 ): Promise<{ genero: 'M' | 'F' | null; ficha: FichaDeLaTarjeta | null }> {
   const genero = normalizeGender(await leerGeneroDelPerfil(supabase, entrada.userId, { senal }))
   if (!genero || senal.aborted) return { genero: null, ficha: null }
+  leido.genero = genero
   return { genero, ficha: await fichaDelGenero(supabase, entrada, genero, senal) }
 }
 

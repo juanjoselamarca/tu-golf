@@ -170,6 +170,19 @@ describe('actualizarScoresDeRonda — Adjusted Gross Score WHS 3.1 (#545)', () =
     expect((update(sb).metadata as { ajuste_whs: Record<string, unknown> }).ajuste_whs).toMatchObject({ indice: 10, course_hcp: 11, hoyos_topados: [{ hoyo: 4, gross: 11, tope: 8 }] })
   })
 
+  // #1236: corregir un golpe de una jugadora en un tee que solo tiene rating de varones no le crea un diferencial.
+  it.each([['F', true], ['M', false]] as const)('perfil %s en un tee solo de varones: diferencial nulo = %s', async (genero, nulo) => {
+    const sb = fake({
+      historical_rounds: laFila({ ...base, slope_rating: null, course_rating: null }),
+      course_tees: c => (c.some(([m]) => m === 'ilike') ? { data: [{ nombre: 'azul', genero: 'M', ...TEE }] } : { data: [{ nombre: 'azul', genero: 'M' }] }),
+      course_holes: () => ({ data: H18.map(n => ({ numero: n, par: PAR[n - 1], stroke_index: n, recorrido: null })) }),
+      courses: () => ({ data: { slope_rating: 128, course_rating: 71.3, par_total: 72 } }),
+      profiles: () => ({ data: { genero, indice: 12 } }),
+    })
+    await actualizarScoresDeRonda(sb as never, { id: 'h1', scores: PAR.map(p => p + 2) })
+    expect(update(sb).diferencial == null).toBe(nulo)
+  })
+
   it('bola compartida: adjusted_gross null y sin detalle de ajuste', async () => {
     const sb = fake({ historical_rounds: laFila({ ...base, formato_juego: 'scramble', metadata: { hoyos: H18, ajuste_whs: { viejo: true } } }), course_tees: () => ({ data: TEE }) })
     await actualizarScoresDeRonda(sb as never, { id: 'h1', scores: Array(18).fill(4) })

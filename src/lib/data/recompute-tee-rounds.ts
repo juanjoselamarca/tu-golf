@@ -162,10 +162,11 @@ export interface RecomputeFromCatalogResult {
   /** Rondas para las que el catálogo resolvió un rating confiable. */
   resolved: number
   /**
-   * Rondas con tee pero sin match confiable en el catálogo (no se tocan). `motivo: 'sin-rating-del-genero'`: el tee
-   * solo tiene rating del otro género en las dos cartas (#1236): esa ronda no debería tener diferencial; un humano la revisa.
+   * Rondas con tee pero sin match confiable en el catálogo (no se tocan). `motivo: 'tee-del-otro-genero-en-la-ficha'`:
+   * en SU ficha el tee solo tiene rating del otro género (#1236) y la carta hermana no lo resolvió (no lo tiene, o no se
+   * pudo leer): un humano la revisa. `conDiferencial`: la fila ya tiene uno guardado.
    */
-  unresolved: { id: string; tee_color: string; motivo?: 'sin-rating-del-genero' }[]
+  unresolved: { id: string; tee_color: string; motivo?: 'tee-del-otro-genero-en-la-ficha'; conDiferencial?: boolean }[]
   /**
    * Rondas con score físicamente imposible para sus hoyos (< 3 golpes/hoyo →
    * 54 en 18h sería 18 bajo par). Data corrupta: NO se recomputan (un diferencial
@@ -265,7 +266,9 @@ export async function recomputeRoundsFromCatalog(
     const resolved = await resolverRatingsDeLaFicha(tees, r.course_id, r.tee_color, r.holes_played, genero ?? null, hermanas)
     if (!resolved) {
       const sinElSuyo = colorSoloDelOtroGenero(teesDelColor(tees, r.tee_color), genero)
-      result.unresolved.push(sinElSuyo ? { id: r.id, tee_color: r.tee_color, motivo: 'sin-rating-del-genero' } : { id: r.id, tee_color: r.tee_color })
+      result.unresolved.push(sinElSuyo
+        ? { id: r.id, tee_color: r.tee_color, motivo: 'tee-del-otro-genero-en-la-ficha', conDiferencial: toNum(r.diferencial) != null }
+        : { id: r.id, tee_color: r.tee_color })
       continue
     }
     result.resolved++

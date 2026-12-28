@@ -97,7 +97,8 @@ export async function fetchRondaParaCierre(
  *
  * Con `genero` (M/F) y un tee que en esta ficha solo tiene rating del otro género, no hay rating (#1236, decisión de
  * Juanjo 25-dic: sin rating de su género la ronda no aporta diferencial), ni siquiera el de la cancha. Quien llama ya
- * buscó la carta del género del jugador (`generoYFichaDeLaTarjeta`). Sin género, como siempre.
+ * buscó la carta del género del jugador (`generoYFichaDeLaTarjeta`); si esa búsqueda falló (`noSeLeyoSuCarta`), en
+ * vez de «sin rating» LANZA: su carta puede tener el tee, y el jugador reintenta. Sin género, como siempre.
  *
  * LANZA si una lectura falla (red, base): «no pude leer» no es «no hay rating». Guardar la tarjeta con el rating de
  * la cancha por un corte de señal la dejaría mal medida para siempre; así `guardarTarjetaEnHistorial` la devuelve
@@ -109,6 +110,7 @@ export async function fetchRatingsDelTee(
   tee: string | null | undefined,
   hoyos: readonly number[],
   genero?: 'M' | 'F' | null,
+  { noSeLeyoSuCarta = false }: { noSeLeyoSuCarta?: boolean } = {},
 ): Promise<RatingsDelTee> {
   let slope: number | null = null
   let cr: number | null = null
@@ -118,7 +120,10 @@ export async function fetchRatingsDelTee(
   if (tee && genero) {
     const { data: delColor, error: errorGenero } = await supabase.from('course_tees').select('nombre, genero').eq('course_id', courseId)
     lanzarSiLecturaFallo(errorGenero, 'el género de los tees')
-    if (colorSoloDelOtroGenero(teesDelColor((delColor ?? []) as TeeRow[], tee), genero)) return { slope, cr, nineHole }
+    if (colorSoloDelOtroGenero(teesDelColor((delColor ?? []) as TeeRow[], tee), genero)) {
+      if (noSeLeyoSuCarta) throw new Error('no se pudo leer la carta del género del jugador')
+      return { slope, cr, nineHole }
+    }
   }
 
   if (tee) {
@@ -246,8 +251,8 @@ async function guardarTarjeta(supabase: SupabaseClient, input: GuardarTarjetaInp
   // nombre, los ratings (de su tee verificado), el par por hoyo, el SI de los estimados y el catálogo del tope.
   // Las tarjetas de grupo de torneo NO cambian: su tee y su carta los resuelve el torneo (`players.genero`,
   // `teeDeLaTarjetaDeTorneo`) y el board tiene que coincidir con el historial.
-  const { genero, ficha: propia } = deTorneo
-    ? { genero: null, ficha: null }
+  const { genero, ficha: propia, fichaFallo } = deTorneo
+    ? { genero: null, ficha: null, fichaFallo: undefined }
     : await generoYFichaDeLaTarjeta(supabase, { ronda, userId: input.userId, tee, hoyos: input.hoyos })
   const parMap = propia?.parMap ?? input.parMap
   const contexto = await contextoDeTarjeta(supabase, {
@@ -262,7 +267,7 @@ async function guardarTarjeta(supabase: SupabaseClient, input: GuardarTarjetaInp
     const claveRatings = `${ronda.course_id ?? ''}|${tee}|${genero ?? ''}`
     ratings = input.ratingsPorTee.get(claveRatings)
     if (!ratings) {
-      ratings = await fetchRatingsDelTee(supabase, ronda.course_id, tee, input.hoyos, genero)
+      ratings = await fetchRatingsDelTee(supabase, ronda.course_id, tee, input.hoyos, genero, { noSeLeyoSuCarta: fichaFallo === true })
       input.ratingsPorTee.set(claveRatings, ratings)
     }
   }
