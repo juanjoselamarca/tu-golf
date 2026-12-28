@@ -65,6 +65,11 @@ export interface LeaderboardEntry {
   cat?: string
   scores: (number | null)[]
   /**
+   * Golpes NETOS por hoyo de la misma tarjeta que `scores` (bruto menos los golpes recibidos en ese hoyo). Es lo que
+   * compara el desempate de un ranking neto: con el bruto ganaba el de menor hándicap. Si falta alguno, un empate en neto queda empatado: nunca se desempata con el bruto.
+   */
+  netScores?: (number | null)[]
+  /**
    * `round_number` de la ronda a la que pertenece `scores` (la última jugada).
    * En un torneo multi-ronda con canchas distintas, la tarjeta se pinta contra
    * el par de ESA ronda, no el de la ronda 1. Ausente = ronda 1 / una ronda.
