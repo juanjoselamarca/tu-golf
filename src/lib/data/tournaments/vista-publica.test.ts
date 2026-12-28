@@ -92,6 +92,23 @@ describe('datosRondaLibrePublicos (vista en vivo de ronda libre, respuesta públ
     expect(r.sinIndice).toEqual([])
     expect(r.equipos[0].handicap_equipo).toBeNull()
   })
+  // Fable PR1 P2: el neto de una bola compartida con hándicap FIJADO del equipo (club o comité) es golpes menos ese
+  // número; no usa ratings ni SI, así que la falla que degrada al resto no lo toca.
+  it('neto sin armar en scramble o foursome con hándicap fijado del equipo (club o comité): viaja entero, en neto', () => {
+    for (const [formato, origen] of [['scramble', 'club'], ['scramble', 'comite'], ['foursome', 'comite']] as const) {
+      const d = { ...datos('neto', formato), equipos: [{ id: 'e', handicap_equipo: 7, handicap_equipo_juego: 7, handicap_origen: origen }, { id: 'f', handicap_equipo: 9, handicap_equipo_juego: 9, handicap_origen: origen }] }
+      const r = datosRondaLibrePublicos({ ...d, netoPublicoSinLeer: true })
+      expect(r.vista).toEqual(vistaPublica({ visorConSesion: true, caminoRondaLibre: true, modoJuego: 'neto', formatoJuego: formato }))
+      expect(r.equipos.map((e) => [e.handicap_equipo, e.handicap_equipo_juego])).toEqual([[7, 7], [9, 9]])
+    }
+    // Con un equipo de hándicap calculado (de sus jugadores), o en un formato sin bola compartida: bruto, como siempre.
+    const mixto = { ...datos('neto', 'scramble'), equipos: [{ id: 'e', handicap_equipo: 7, handicap_origen: 'club' as const }, { id: 'f', handicap_equipo: 9, handicap_origen: 'calculado' as const }] }
+    expect(datosRondaLibrePublicos({ ...mixto, netoPublicoSinLeer: true }).vista.soloBruto).toBe(true)
+    const bestBall = { ...datos('neto', 'best_ball'), equipos: [{ id: 'e', handicap_equipo: 7, handicap_origen: 'comite' as const }] }
+    expect(datosRondaLibrePublicos({ ...bestBall, netoPublicoSinLeer: true }).vista.soloBruto).toBe(true)
+    // Sin equipos: no hay hándicap fijado que valga.
+    expect(datosRondaLibrePublicos({ ...datos('neto', 'scramble'), equipos: [], netoPublicoSinLeer: true }).vista.soloBruto).toBe(true)
+  })
   it('ronda GROSS: los datos de tarjeta quedan; vista completa', () => {
     const r = datosRondaLibrePublicos(datos('gross'))
     expect(r.vista).toMatchObject({ sinNeto: false, soloBruto: false, modo: 'gross' })

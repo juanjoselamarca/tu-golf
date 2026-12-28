@@ -28,7 +28,7 @@ import { formatLabel, modoDeJuego, type FormatoJuego, type ModoJuego } from '@/g
 import { esJuegoConPlata } from '@/golf/formats/juegos-con-plata'
 import { isMatchPlayFormat, isSharedBallFormat } from '@/golf/formats'
 import { tarjetaPublicaNetoCompleto, torneoPublicaNetoCompleto, type FilaIndice } from '@/golf/ronda-libre/permisos'
-import type { HandicapOrigen } from '@/golf/ronda-libre/equipos-de-club'
+import { handicapDeEquipoFijado, type HandicapOrigen } from '@/golf/ronda-libre/equipos-de-club'
 import { COPY_CLASIFICACION_BRUTA } from '@/lib/vista-publica-copy'
 import {
   construirRespuestaGWI, hoyosJugadosGWI, narrativaNeutraGWI, SIN_FILAS_DEL_VISOR,
@@ -270,7 +270,9 @@ export function vistaPublicaDeRondaLibre(ronda: { modo_juego?: string | null; fo
  *    propio llega por `/hcp` (la regla y su porqué están en `handicapsVisiblesParaElVisor`). El juego lo entrega
  *    ya calculado `/api/ronda-libre/[codigo]/juego` (puntos y golpes recibidos por hoyo).
  *  - El neto no se pudo armar (`netoPublicoSinLeer`: cancha sin hoyos, ratings caídos de forma permanente): un estado
- *    de ERROR, no de privacidad. Viaja solo el bruto (`vista.soloBruto`), sin hándicaps, y fuera del CDN.
+ *    de ERROR, no de privacidad. Viaja solo el bruto (`vista.soloBruto`), sin hándicaps, y fuera del CDN. Salvo una
+ *    ronda de bola compartida cuyos equipos traen el hándicap FIJADO (club o comité): su neto es golpes menos ese
+ *    número, no necesita ratings ni SI, y viaja entero (`netoDeEquiposFijados`).
  * `vista` le dice al navegador qué puede mostrar (match play neto: filas individuales en gross, regla 3-dic).
  */
 export function datosRondaLibrePublicos<B extends {
@@ -283,7 +285,8 @@ export function datosRondaLibrePublicos<B extends {
   /** El neto público no se pudo armar (falla permanente): va solo bruto, con aviso de error. */
   netoPublicoSinLeer?: boolean
 }>(b: B): B & { vista: VistaPublica } {
-  if (b.netoPublicoSinLeer || esJuegoConPlata(b.ronda.formato_juego)) {
+  const degradado = b.netoPublicoSinLeer && !netoDeEquiposFijados(b.ronda.formato_juego, b.equipos)
+  if (degradado || esJuegoConPlata(b.ronda.formato_juego)) {
     return {
       ...b,
       ronda: { ...b.ronda, ronda_libre_jugadores: b.ronda.ronda_libre_jugadores.map((j) => ({ ...j, handicap: null })) },
@@ -304,6 +307,17 @@ export function datosRondaLibrePublicos<B extends {
       formatoJuego: (b.ronda.formato_juego ?? 'stroke_play') as FormatoJuego,
     }),
   }
+}
+
+/**
+ * El neto de la ronda sale entero del hándicap fijado de cada equipo (bola compartida con equipos de club o del
+ * comité): no depende de ratings ni de los índices de los jugadores, así que una falla al leerlos no lo degrada.
+ */
+function netoDeEquiposFijados(
+  formato: string | null | undefined,
+  equipos: ReadonlyArray<{ handicap_origen?: HandicapOrigen | null }>,
+): boolean {
+  return isSharedBallFormat(formato) && equipos.length > 0 && equipos.every(handicapDeEquipoFijado)
 }
 
 /**
