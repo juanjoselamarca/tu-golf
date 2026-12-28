@@ -38,6 +38,14 @@ export interface RondaLibreBundle {
  * - `transient`: error de red/auth → reintentar en el próximo poll, conservar data previa.
  * - `error`: excepción → mostrar UI de reintento.
  */
+/**
+ * Qué faltó para armar el neto público de una ronda neto. `hoyos`: sin par ni SI (cancha sin hoyos o su lectura
+ * caída de forma permanente), el motor no sabe en qué hoyos recibe golpes nadie, tampoco un equipo con hándicap
+ * fijado. `ratings`: faltan los course ratings de los jugadores; un equipo con hándicap fijado no los necesita.
+ * Si faltan los dos, gana `hoyos`.
+ */
+export type MotivoNetoPublicoSinLeer = 'hoyos' | 'ratings'
+
 export type LoadRondaResult =
   | ({ status: 'ok' } & RondaLibreBundle & {
       /**
@@ -57,10 +65,10 @@ export type LoadRondaResult =
        */
       escalaDelHcpSinLeer?: boolean
       /**
-       * La copa no pudo armar su neto público por una falla permanente (`cargarRondaLibreEnVivo`): se publica solo
-       * bruto, como una ronda neto sin sesión, y la respuesta no se guarda en el CDN.
+       * La ronda neto no pudo armar su neto público por una falla permanente (`cargarRondaLibreEnVivo`), y qué faltó:
+       * se publica solo bruto, con aviso de error, y la respuesta no se guarda en el CDN. null = el neto se armó.
        */
-      netoPublicoSinLeer?: boolean
+      netoPublicoSinLeer?: MotivoNetoPublicoSinLeer | null
     })
   | { status: 'not_found' }
   | { status: 'transient' }

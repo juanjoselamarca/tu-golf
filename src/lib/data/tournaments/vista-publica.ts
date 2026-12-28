@@ -30,6 +30,7 @@ import { isMatchPlayFormat, isSharedBallFormat } from '@/golf/formats'
 import { tarjetaPublicaNetoCompleto, torneoPublicaNetoCompleto, type FilaIndice } from '@/golf/ronda-libre/permisos'
 import { handicapDeEquipoFijado, type HandicapOrigen } from '@/golf/ronda-libre/equipos-de-club'
 import { COPY_CLASIFICACION_BRUTA } from '@/lib/vista-publica-copy'
+import type { MotivoNetoPublicoSinLeer } from '@/app/ronda-libre/[codigo]/types'
 import {
   construirRespuestaGWI, hoyosJugadosGWI, narrativaNeutraGWI, SIN_FILAS_DEL_VISOR,
   type GWIResponse, type JugadorGWIInput,
@@ -269,10 +270,11 @@ export function vistaPublicaDeRondaLibre(ronda: { modo_juego?: string | null; fo
  *  - Timba libre (`personalizado`): no viaja el índice ni el hándicap de nadie, ni en gross; el
  *    propio llega por `/hcp` (la regla y su porqué están en `handicapsVisiblesParaElVisor`). El juego lo entrega
  *    ya calculado `/api/ronda-libre/[codigo]/juego` (puntos y golpes recibidos por hoyo).
- *  - El neto no se pudo armar (`netoPublicoSinLeer`: cancha sin hoyos, ratings caídos de forma permanente): un estado
- *    de ERROR, no de privacidad. Viaja solo el bruto (`vista.soloBruto`), sin hándicaps, y fuera del CDN. Salvo una
- *    ronda de bola compartida cuyos equipos traen el hándicap FIJADO (club o comité): su neto es golpes menos ese
- *    número, no necesita ratings ni SI, y viaja entero (`netoDeEquiposFijados`).
+ *  - El neto no se pudo armar (`netoPublicoSinLeer`: cancha sin hoyos o ratings caídos de forma permanente): un
+ *    estado de ERROR, no de privacidad. Viaja solo el bruto (`vista.soloBruto`), sin hándicaps, y fuera del CDN.
+ *    Salvo cuando lo único que faltó son los RATINGS en una ronda de bola compartida cuyos equipos traen el hándicap
+ *    FIJADO (club o comité): ese número no sale de ratings y viaja entero (`netoDeEquiposFijados`). Si faltaron los
+ *    HOYOS no hay excepción: el motor reparte el hándicap del equipo hoyo a hoyo con el SI, y sin SI lo inventaría.
  * `vista` le dice al navegador qué puede mostrar (match play neto: filas individuales en gross, regla 3-dic).
  */
 export function datosRondaLibrePublicos<B extends {
@@ -282,10 +284,11 @@ export function datosRondaLibrePublicos<B extends {
   displayHcpMap: Record<string, number>
   sinIndice: string[]
   equipos: Array<{ handicap_equipo: number | null; handicap_equipo_juego?: number | null; handicap_origen?: HandicapOrigen | null }>
-  /** El neto público no se pudo armar (falla permanente): va solo bruto, con aviso de error. */
-  netoPublicoSinLeer?: boolean
+  /** El neto público no se pudo armar (falla permanente) y qué faltó: va solo bruto, con aviso de error. */
+  netoPublicoSinLeer?: MotivoNetoPublicoSinLeer | null
 }>(b: B): B & { vista: VistaPublica } {
-  const degradado = b.netoPublicoSinLeer && !netoDeEquiposFijados(b.ronda.formato_juego, b.equipos)
+  const degradado = !!b.netoPublicoSinLeer
+    && !(b.netoPublicoSinLeer === 'ratings' && netoDeEquiposFijados(b.ronda.formato_juego, b.equipos))
   if (degradado || esJuegoConPlata(b.ronda.formato_juego)) {
     return {
       ...b,
@@ -310,8 +313,9 @@ export function datosRondaLibrePublicos<B extends {
 }
 
 /**
- * El neto de la ronda sale entero del hándicap fijado de cada equipo (bola compartida con equipos de club o del
- * comité): no depende de ratings ni de los índices de los jugadores, así que una falla al leerlos no lo degrada.
+ * El hándicap de cada equipo está fijado (bola compartida con equipos de club o del comité): no sale de ratings ni de
+ * los índices de los jugadores, así que una falla al leer los RATINGS no degrada su neto. Los hoyos sí hacen falta
+ * (el motor reparte ese hándicap hoyo a hoyo con el SI): con ellos caídos no aplica.
  */
 function netoDeEquiposFijados(
   formato: string | null | undefined,

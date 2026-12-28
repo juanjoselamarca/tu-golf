@@ -195,7 +195,7 @@ describe('cargarRondaLibreEnVivo', () => {
     const enBruto = (r: Awaited<ReturnType<typeof cargarRondaLibreEnVivo>>) => {
       expect(r.status).toBe('ok')
       if (r.status !== 'ok') return
-      expect(r.netoPublicoSinLeer).toBe(true)
+      expect(r.netoPublicoSinLeer).toBeTruthy()
       const pub = datosRondaLibrePublicos(r)
       expect(pub.vista.soloBruto).toBe(true)
       expect(pub.courseHcpMap).toEqual({})
@@ -223,7 +223,7 @@ describe('cargarRondaLibreEnVivo', () => {
     enBruto(await cargarRondaLibreEnVivo(fakeSupabase({ ...HOYOS_C1, tournament_groups: { data: [] }, rondas_libres: { ...siSinPermiso, data: NUEVE } }) as never, 'ABC123', null, { respuestaPublica: true }))
     const suelta42501 = await cargarRondaLibreEnVivo(fakeSupabase({ ...HOYOS_C1, tournament_groups: { data: [] }, rondas_libres: { ...siSinPermiso, data: NUEVE } }) as never, 'ABC123', null, { respuestaPublica: false })
     expect(suelta42501.status).toBe('ok')
-    if (suelta42501.status === 'ok') expect(suelta42501.netoPublicoSinLeer).toBe(false)
+    if (suelta42501.status === 'ok') expect(suelta42501.netoPublicoSinLeer).toBeNull()
     // Y con señal caída en esa misma lectura: 503 (error), no bruto.
     const siTimeout = { data: TARJETA_NUEVE, maybe: { data: null, error: { code: '57014', message: 'statement timeout' } } }
     expect((await cargarRondaLibreEnVivo(fakeSupabase({ ...grupos, ...HOYOS_C1, rondas_libres: siTimeout }) as never, 'ABC123', null, { respuestaPublica: true })).status).toBe('error')
@@ -257,27 +257,27 @@ describe('cargarRondaLibreEnVivo', () => {
       fakeSupabase({ rondas_libres: { data: SUELTA }, tournament_groups: { data: [] }, course_holes: holes })
     const cargar = (s: ReturnType<typeof sb>) => cargarRondaLibreEnVivo(s as never, 'ABC123', null, { respuestaPublica: true })
     const avisos = () => captureError.mock.calls.filter(c => (c as unknown as [unknown, { context?: string }])[1]?.context === 'data.cargarRondaLibreEnVivo.netoPublico')
-    const enBruto = (r: Awaited<ReturnType<typeof cargarRondaLibreEnVivo>>) => {
+    const enBruto = (r: Awaited<ReturnType<typeof cargarRondaLibreEnVivo>>, falta: 'hoyos' | 'ratings') => {
       expect(r.status).toBe('ok')
       if (r.status !== 'ok') return
-      expect(r.netoPublicoSinLeer).toBe(true)
+      expect(r.netoPublicoSinLeer).toBe(falta)
       const pub = datosRondaLibrePublicos(r)
       expect(pub.vista).toMatchObject({ soloBruto: true, modo: 'gross' })
       expect(pub.courseHcpMap).toEqual({})
       expect(pub.ronda.ronda_libre_jugadores.every(j => j.handicap === null)).toBe(true)
     }
     captureError.mockClear()
-    enBruto(await cargar(sb({ data: null, error: { code: '42501', message: 'permission denied' } })))
-    enBruto(await cargar(sb({ data: [] })))
+    enBruto(await cargar(sb({ data: null, error: { code: '42501', message: 'permission denied' } })), 'hoyos')
+    enBruto(await cargar(sb({ data: [] })), 'hoyos')
     vi.mocked(resolverCourseData).mockRejectedValueOnce(new LecturaFallidaError('ratings', '42501'))
-    enBruto(await cargar(sb(HOYOS_C1.course_holes)))
+    enBruto(await cargar(sb(HOYOS_C1.course_holes)), 'ratings')
     expect(avisos()).toHaveLength(1)
     expect((await cargar(sb({ data: null, error: { code: '57014', message: 'statement timeout' } }))).status).toBe('error')
     vi.mocked(resolverCourseData).mockRejectedValueOnce(new LecturaFallidaError('ratings', '57014'))
     expect((await cargar(sb(HOYOS_C1.course_holes))).status).toBe('error')
     const bien = await cargar(sb(HOYOS_C1.course_holes))
     expect(bien.status).toBe('ok')
-    if (bien.status === 'ok') expect(bien.netoPublicoSinLeer).toBe(false)
+    if (bien.status === 'ok') expect(bien.netoPublicoSinLeer).toBeNull()
   })
 
   it('tarjeta de la copa de 9 → escala de 9, con o sin marca de inscripción; ronda libre de 9 → 18; de 18 no consulta', async () => {
@@ -426,5 +426,47 @@ describe('cargarRondaLibreEnVivo — equipos de una ronda por equipos', () => {
     expect(r.status).toBe('ok')
     if (r.status !== 'ok') return
     expect(r.equipos.map(e => [e.nombre, e.handicap_origen, e.handicap_equipo])).toEqual([['Ross', 'club', 8], ['Lamarca', 'club', 6]])
+  })
+
+  // Fable PR1 (2ª vuelta, P1): el motor reparte el hándicap fijado del equipo hoyo a hoyo con el SI. Sin los hoyos de la
+  // cancha, par y SI viajarían vacíos y el reparto caería a par 4 con SI = número de hoyo: un neto inventado. Solo si lo
+  // único que faltó son los ratings, el neto de equipo (que no los usa) se publica entero.
+  it('scramble de club, ronda neto pública: sin los hoyos → solo bruto; si solo faltan los ratings → neto de equipo entero', async () => {
+    const { resolverCourseData } = await import('@/golf/core/course-handicap')
+    const { LecturaFallidaError } = await import('@/lib/red/lectura-fallida')
+    const { datosRondaLibrePublicos } = await import('@/lib/data/tournaments/vista-publica')
+    const CLUB = { ...SCRAMBLE, id: 'r-club', course_id: 'c1' }
+    const fila = (id: string, h: number) => ({ id, nombre: id, handicap_equipo: h, handicap_equipo_juego: h, handicap_origen: 'club', scores: { 1: 4 }, ronda_id: 'r-club', ronda_equipo_jugadores: [] })
+    const sb = (holes: { data: unknown; error?: unknown }) => fakeSupabase({
+      rondas_libres: { data: CLUB }, tournament_groups: { data: [] }, course_holes: holes,
+      ronda_equipos: { data: [fila('Ross', 8), fila('Lamarca', 6)] },
+    })
+    const cargar = async (s: ReturnType<typeof sb>) => {
+      const r = await cargarRondaLibreEnVivo(s as never, 'ABC123', null, { respuestaPublica: true })
+      expect(r.status).toBe('ok')
+      if (r.status !== 'ok') throw new Error('sin carga')
+      return { motivo: r.netoPublicoSinLeer, pub: datosRondaLibrePublicos(r) }
+    }
+    const HOYOS = { data: Array.from({ length: 18 }, (_, i) => ({ numero: i + 1, par: 4, stroke_index: i + 1, recorrido: null })) }
+    const ratingsCaidos = () => vi.mocked(resolverCourseData).mockImplementationOnce(async (...a: unknown[]) => {
+      if ((a[6] as { lanzarSiFalla?: boolean } | undefined)?.lanzarSiFalla) throw new LecturaFallidaError('ratings', '42501')
+      return null
+    })
+
+    for (const holes of [{ data: [] }, { data: null, error: { code: '42501', message: 'permission denied' } }]) {
+      const { motivo, pub } = await cargar(sb(holes))
+      expect(motivo).toBe('hoyos')
+      expect(pub.vista).toMatchObject({ soloBruto: true, modo: 'gross' })
+      expect(pub.equipos.map(e => e.handicap_equipo)).toEqual([null, null])
+    }
+    // Sin hoyos y con los ratings caídos a la vez: gana 'hoyos' (sin SI no hay neto de nadie).
+    ratingsCaidos()
+    expect((await cargar(sb({ data: [] }))).motivo).toBe('hoyos')
+
+    ratingsCaidos()
+    const soloRatings = await cargar(sb(HOYOS))
+    expect(soloRatings.motivo).toBe('ratings')
+    expect(soloRatings.pub.vista).toMatchObject({ soloBruto: false, sinNeto: false, modo: 'neto' })
+    expect(soloRatings.pub.equipos.map(e => [e.nombre, e.handicap_equipo, e.handicap_equipo_juego])).toEqual([['Ross', 8, 8], ['Lamarca', 6, 6]])
   })
 })

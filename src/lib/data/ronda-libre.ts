@@ -18,7 +18,7 @@ import { hoyosJugadosDeLaRonda } from '@/golf/core/hoyos-jugados'
 import { fetchHoyosDeLaRondaLibre } from './course-holes'
 import type { CourseHole, RondaLibre } from '@/types/ronda'
 import { conJugadoresOrdenados } from '@/lib/ronda/orden-jugadores'
-import type { Equipo, LoadRondaResult } from '@/app/ronda-libre/[codigo]/types'
+import type { Equipo, LoadRondaResult, MotivoNetoPublicoSinLeer } from '@/app/ronda-libre/[codigo]/types'
 import { isTeamFormat } from '@/golf/formats'
 import { rondaConFormaDeCopa } from '@/golf/leaderboard/neto-en-vivo'
 import { esJuegoConPlata } from '@/golf/formats/juegos-con-plata'
@@ -376,13 +376,14 @@ export async function cargarRondaLibreEnVivo(
     // muerta en cada poll: se publica solo el bruto, con aviso de error y fuera del CDN, para todo visor (con sesión
     // tampoco se rehidrata: dos teléfonos no ven líderes distintos, Fable PR1 P1), y se avisa una
     // vez por tarjeta (Fable #1037 v2, el mismo patrón que la escala). Solo un error de señal da 503.
-    let netoPublicoSinLeer = false
-    const publicarBruto = (motivo: unknown) => {
+    // Qué faltó (`MotivoNetoPublicoSinLeer`): si faltan hoyos y ratings, gana `hoyos` (sin SI no hay neto de nadie).
+    let netoPublicoSinLeer: MotivoNetoPublicoSinLeer | null = null
+    const publicarBruto = (falta: MotivoNetoPublicoSinLeer, causa: unknown) => {
       netoPublico = false
-      netoPublicoSinLeer = true
+      netoPublicoSinLeer = netoPublicoSinLeer === 'hoyos' ? 'hoyos' : falta
       if (!netosPublicosSinLeerAvisados.has(base.id)) {
         netosPublicosSinLeerAvisados.add(base.id)
-        void captureError(motivo, { context: 'data.cargarRondaLibreEnVivo.netoPublico', level: 'error', meta: { codigo } })
+        void captureError(causa, { context: 'data.cargarRondaLibreEnVivo.netoPublico', level: 'error', meta: { codigo, falta } })
       }
     }
 
@@ -405,13 +406,13 @@ export async function cargarRondaLibreEnVivo(
         { lanzarSiFalla: netoPublico },
       ).catch((e: unknown) => {
         if (!netoPublico || !esFallaPermanente(e)) throw e
-        publicarBruto(e)
+        publicarBruto('hoyos', e)
         return []
       }) as unknown as Promise<CourseHole[]>,
     ])
     // Sin hoyos con cancha no hay SI: el match se repartiría los golpes al azar. En la respuesta pública, solo bruto.
     if (netoPublico && base.course_id && catalogo.length === 0) {
-      publicarBruto(new Error('ronda neto pública sin los hoyos de su cancha'))
+      publicarBruto('hoyos', new Error('ronda neto pública sin los hoyos de su cancha'))
     }
     const { parMap, siMap, parTotal: finalParTotal } = parYSiDeLaRonda(catalogo, ronda.holes, ronda.hoyo_inicio)
 
@@ -431,7 +432,7 @@ export async function cargarRondaLibreEnVivo(
       leerCourseHandicaps().catch((e: unknown) => {
         // Ratings de la respuesta pública sin leer por una falla permanente: solo bruto, con aviso de error.
         if (!netoPublico || !esFallaPermanente(e)) throw e
-        publicarBruto(e)
+        publicarBruto('ratings', e)
         return leerCourseHandicaps()
       }),
       fetchHoyosDelHcpVisiblePorTarjeta(supabase, [ronda], { lanzarSiFalla: true }).then((m) => {

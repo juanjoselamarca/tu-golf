@@ -55,7 +55,7 @@ function carga(formato: FormatoJuego, modo: string, holes: number, contexto: (ty
       { handicap_equipo: 10.2, handicap_equipo_juego: 3, handicap_origen: deClub ? ('club' as const) : null },
       { handicap_equipo: 14.6, handicap_equipo_juego: 5, handicap_origen: deClub ? ('club' as const) : null },
     ],
-    netoPublicoSinLeer: false,
+    netoPublicoSinLeer: null,
   }
 }
 
@@ -85,7 +85,7 @@ describe('la respuesta pública de una ronda libre = lo que arma un visor con se
   })
 
   it('el neto que no se pudo armar (falla permanente) es el único estado en bruto', () => {
-    const pub = datosRondaLibrePublicos({ ...carga('match_play', 'neto', 9, 'suelta'), netoPublicoSinLeer: true })
+    const pub = datosRondaLibrePublicos({ ...carga('match_play', 'neto', 9, 'suelta'), netoPublicoSinLeer: 'hoyos' })
     expect(pub.vista.soloBruto).toBe(true)
     expect(pub.courseHcpMap).toEqual({})
     expect(pub.ronda.ronda_libre_jugadores.every((j) => j.handicap === null)).toBe(true)

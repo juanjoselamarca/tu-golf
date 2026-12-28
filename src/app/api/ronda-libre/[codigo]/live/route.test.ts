@@ -66,7 +66,7 @@ describe('GET /api/ronda-libre/[codigo]/live — copa en bruto por falla permane
     ],
   }
   it('netoPublicoSinLeer → Cache-Control no-store, solo bruto y sin hándicap de nadie', async () => {
-    extra = { ronda: COPA, torneo: null, netoPublicoSinLeer: true }
+    extra = { ronda: COPA, torneo: null, netoPublicoSinLeer: 'hoyos' }
     const res = await llamar()
     expect(res.headers.get('Cache-Control')).toContain('no-store')
     const cuerpo = await res.json()

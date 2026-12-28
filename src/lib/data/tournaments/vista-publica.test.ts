@@ -83,7 +83,7 @@ describe('datosRondaLibrePublicos (vista en vivo de ronda libre, respuesta públ
     expect(r.equipos[0].handicap_equipo).toBe(7)
   })
   it('ronda NETO cuyo neto no se pudo armar (falla permanente): el único estado en bruto, sin hándicap de nadie', () => {
-    const r = datosRondaLibrePublicos({ ...datos('neto', 'stableford'), netoPublicoSinLeer: true })
+    const r = datosRondaLibrePublicos({ ...datos('neto', 'stableford'), netoPublicoSinLeer: 'ratings' })
     expect(r.vista).toMatchObject({ sinNeto: true, soloBruto: true, modo: 'gross', formato: 'stroke_play' })
     expect(r.ronda.ronda_libre_jugadores.map((j) => j.handicap)).toEqual([null, null, null, null, null])
     expect(r.courseHcpMap).toEqual({})
@@ -92,22 +92,26 @@ describe('datosRondaLibrePublicos (vista en vivo de ronda libre, respuesta públ
     expect(r.sinIndice).toEqual([])
     expect(r.equipos[0].handicap_equipo).toBeNull()
   })
-  // Fable PR1 P2: el neto de una bola compartida con hándicap FIJADO del equipo (club o comité) es golpes menos ese
-  // número; no usa ratings ni SI, así que la falla que degrada al resto no lo toca.
-  it('neto sin armar en scramble o foursome con hándicap fijado del equipo (club o comité): viaja entero, en neto', () => {
+  // Fable PR1: el hándicap FIJADO del equipo (club o comité) no sale de ratings, así que si lo único que faltó son los
+  // ratings, su neto viaja entero. Si faltaron los HOYOS no: el motor lo reparte hoyo a hoyo con el SI (2ª vuelta, P1).
+  it('ratings sin leer en scramble o foursome con hándicap fijado del equipo (club o comité): viaja entero, en neto', () => {
     for (const [formato, origen] of [['scramble', 'club'], ['scramble', 'comite'], ['foursome', 'comite']] as const) {
       const d = { ...datos('neto', formato), equipos: [{ id: 'e', handicap_equipo: 7, handicap_equipo_juego: 7, handicap_origen: origen }, { id: 'f', handicap_equipo: 9, handicap_equipo_juego: 9, handicap_origen: origen }] }
-      const r = datosRondaLibrePublicos({ ...d, netoPublicoSinLeer: true })
+      const r = datosRondaLibrePublicos({ ...d, netoPublicoSinLeer: 'ratings' })
       expect(r.vista).toEqual(vistaPublica({ visorConSesion: true, caminoRondaLibre: true, modoJuego: 'neto', formatoJuego: formato }))
       expect(r.equipos.map((e) => [e.handicap_equipo, e.handicap_equipo_juego])).toEqual([[7, 7], [9, 9]])
+      // Sin hoyos (sin SI): bruto, sin el hándicap del equipo.
+      const sinHoyos = datosRondaLibrePublicos({ ...d, netoPublicoSinLeer: 'hoyos' })
+      expect(sinHoyos.vista.soloBruto).toBe(true)
+      expect(sinHoyos.equipos.map((e) => e.handicap_equipo)).toEqual([null, null])
     }
     // Con un equipo de hándicap calculado (de sus jugadores), o en un formato sin bola compartida: bruto, como siempre.
     const mixto = { ...datos('neto', 'scramble'), equipos: [{ id: 'e', handicap_equipo: 7, handicap_origen: 'club' as const }, { id: 'f', handicap_equipo: 9, handicap_origen: 'calculado' as const }] }
-    expect(datosRondaLibrePublicos({ ...mixto, netoPublicoSinLeer: true }).vista.soloBruto).toBe(true)
+    expect(datosRondaLibrePublicos({ ...mixto, netoPublicoSinLeer: 'ratings' }).vista.soloBruto).toBe(true)
     const bestBall = { ...datos('neto', 'best_ball'), equipos: [{ id: 'e', handicap_equipo: 7, handicap_origen: 'comite' as const }] }
-    expect(datosRondaLibrePublicos({ ...bestBall, netoPublicoSinLeer: true }).vista.soloBruto).toBe(true)
+    expect(datosRondaLibrePublicos({ ...bestBall, netoPublicoSinLeer: 'ratings' }).vista.soloBruto).toBe(true)
     // Sin equipos: no hay hándicap fijado que valga.
-    expect(datosRondaLibrePublicos({ ...datos('neto', 'scramble'), equipos: [], netoPublicoSinLeer: true }).vista.soloBruto).toBe(true)
+    expect(datosRondaLibrePublicos({ ...datos('neto', 'scramble'), equipos: [], netoPublicoSinLeer: 'ratings' }).vista.soloBruto).toBe(true)
   })
   it('ronda GROSS: los datos de tarjeta quedan; vista completa', () => {
     const r = datosRondaLibrePublicos(datos('gross'))
@@ -255,7 +259,7 @@ describe('vistaPublicaDeRondaLibre (la fila de la ronda → qué publica un feed
   })
   it('la vista en vivo de la ronda (datosRondaLibrePublicos) la usa solo cuando el neto no se pudo armar', () => {
     const fila = { modo_juego: 'neto', formato_juego: 'stableford', ronda_libre_jugadores: [] }
-    const sinArmar = datosRondaLibrePublicos({ ronda: fila, courseHcpMap: {}, displayHcpMap: {}, sinIndice: [], equipos: [], netoPublicoSinLeer: true })
+    const sinArmar = datosRondaLibrePublicos({ ronda: fila, courseHcpMap: {}, displayHcpMap: {}, sinIndice: [], equipos: [], netoPublicoSinLeer: 'hoyos' })
     expect(sinArmar.vista).toEqual(vistaPublicaDeRondaLibre(fila))
     const armado = datosRondaLibrePublicos({ ronda: fila, courseHcpMap: {}, displayHcpMap: {}, sinIndice: [], equipos: [] })
     expect(armado.vista).toEqual(vistaPublica({ visorConSesion: true, caminoRondaLibre: true, modoJuego: 'neto', formatoJuego: 'stableford' }))
