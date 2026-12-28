@@ -13,6 +13,7 @@ import { tablaParaGuardar } from '@/golf/formats/tabla-stableford'
 import type { TablaStableford } from '@/golf/core/stableford-score'
 import type { TeamConfig, TournamentConfig } from '@/lib/draft/types'
 import { hcpPctEfectivo } from '@/golf/core/playing-handicap'
+import { DESEMPATE_ULTIMOS_HOYOS, desempateParaGuardar } from '@/golf/torneo/desempate-del-torneo'
 import { hoyoDeSalidaEfectivo, type HoyoDeSalidaDelTorneo } from '@/golf/torneo/tarjeta-del-grupo'
 import { primeraSalidaElegida } from '@/golf/torneo/salidas'
 import { isMatchPlayFormat } from '@/golf/formats'
@@ -83,6 +84,11 @@ export interface TournamentInsertRow {
    * columna, `insertarTorneoTolerante` NO la quita (se jugaría sin llave): devuelve el error.
    */
   bracket_mode?: typeof MODO_LLAVE
+  /**
+   * «Si hay empate» (`tournaments.desempate`, 20261228120000). Solo viaja al desempatar: empate es NULL y no se nombra.
+   * En una base sin la columna `insertarTorneoTolerante` la quita: ahí todo torneo desempata, así que nada cambia.
+   */
+  desempate?: typeof DESEMPATE_ULTIMOS_HOYOS
 }
 
 export interface MapTournamentMeta {
@@ -152,6 +158,7 @@ export function mapTournamentForInsert(
     first_tee_time: primeraSalidaElegida(config.first_tee_time),
     ...conTablaStableford(config),
     ...conModoDeLlave(config),
+    ...conDesempate(config),
   }
 }
 
@@ -159,6 +166,12 @@ export function mapTournamentForInsert(
 function conModoDeLlave(config: TournamentConfig): { bracket_mode?: typeof MODO_LLAVE } {
   if (!isMatchPlayFormat(config.format)) return {}
   return juegaConLlave(modoDeMatchPlayEfectivo(config.match_play_config?.bracket_mode)) ? { bracket_mode: MODO_LLAVE } : {}
+}
+
+/** `{ desempate }` si el organizador pidió desempatar; `{}` si queda empate o es Match Play. */
+function conDesempate(config: TournamentConfig): { desempate?: typeof DESEMPATE_ULTIMOS_HOYOS } {
+  const desempate = desempateParaGuardar(config)
+  return desempate ? { desempate } : {}
 }
 
 /** `{ stableford_points }` si el borrador juega con puntos propios; `{}` con la oficial. Lanza si la propia es inválida. */

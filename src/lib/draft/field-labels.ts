@@ -27,6 +27,7 @@ export const FIELD_LABELS: Record<string, string> = {
   'date_start': 'fecha',
   'cover_image_url': 'foto',
   'hcp_pct': 'handicap de juego',
+  'desempate': 'si hay empate',
   'team_config': 'equipos',
   'team_config.size': 'tamaño equipo',
   'team_config.handicap': 'handicap del equipo',

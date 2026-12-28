@@ -76,17 +76,30 @@ export interface PublishDraftMeta {
 }
 
 /**
- * Inserta la fila del torneo. Si la base todavía no tiene `first_tee_time` (migración 20261218120000 esperando
- * aprobación), reintenta sin esa columna: el torneo se crea igual y el panel parte de la hora por defecto. Cualquier
- * otro error se devuelve tal cual (el slug repetido lo maneja `insertarConSlugLimpio`). `stableford_points` NO se
+ * Las columnas que se pueden quitar de la fila si la base todavía no las tiene (migración esperando aprobación), porque
+ * el torneo se juega igual: sin `first_tee_time` el panel parte de la hora por defecto; sin `desempate` todo torneo
+ * desempata por los últimos hoyos, y la columna solo viaja con esa opción.
+ */
+const COLUMNAS_QUITABLES = ['first_tee_time', 'desempate'] as const
+
+/**
+ * Inserta la fila del torneo, reintentando sin las `COLUMNAS_QUITABLES` que la base no tenga. Cualquier otro error se devuelve tal cual (el slug repetido lo maneja `insertarConSlugLimpio`). `stableford_points` NO se
  * tolera: solo viaja con una tabla propia, y quitarla haría puntuar el torneo con la oficial sin que nadie lo sepa.
  */
 export async function insertarTorneoTolerante(service: WriterClient, fila: TournamentInsertRow & { id?: string }) {
-  const intento = await service.from('tournaments').insert(fila).select('id, slug').single()
-  if (!esColumnaAusente(intento.error, 'first_tee_time')) return intento
-  void captureError(intento.error, { context: 'publishDraft.first_tee_time_ausente', level: 'warning' })
-  const { first_tee_time: _sinColumna, ...sinPrimeraSalida } = fila
-  return service.from('tournaments').insert(sinPrimeraSalida).select('id, slug').single()
+  const insertar = (f: Partial<typeof fila>) => service.from('tournaments').insert(f).select('id, slug').single()
+  let actual: Partial<typeof fila> = fila
+  let intento = await insertar(actual)
+  // PostgREST nombra una columna ausente por vez: a lo más un reintento por cada una.
+  for (let i = 0; i < COLUMNAS_QUITABLES.length; i++) {
+    const falta = COLUMNAS_QUITABLES.find((c) => c in actual && esColumnaAusente(intento.error, c))
+    if (!falta) break
+    void captureError(intento.error, { context: `publishDraft.${falta}_ausente`, level: 'warning' })
+    const { [falta]: _sinColumna, ...resto } = actual
+    actual = resto
+    intento = await insertar(actual)
+  }
+  return intento
 }
 
 /**
