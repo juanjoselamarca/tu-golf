@@ -31,6 +31,7 @@ function board(rows: Player[]): UseResumenBoardReturn {
     error: false,
     rows,
     cards: { conScore: 0, totalJugadores: rows.length, completos: 0, mejorGross: null, mejorNeto: null },
+    notaDesempate: null,
     reload: vi.fn(),
   } as unknown as UseResumenBoardReturn
 }

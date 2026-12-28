@@ -17,6 +17,8 @@ import { hoyosJugadosDeLaRonda } from '@/golf/core/hoyos-jugados'
 import { AvisoHcpPct } from '@/components/AvisoHcpPct'
 import { formatearHandicap } from '@/golf/handicap-index-range'
 import { redondearHandicapWHS } from '@/golf/core/stroke-index'
+import { notaDelTablero } from '@/golf/torneo/desempate-del-torneo'
+import { NotaDelDesempate } from '@/components/torneo/NotaDelDesempate'
 import { GruposDelTorneo } from '@/components/torneo/GruposDelTorneo'
 import { T, hcpAMostrar, scoreColor, thruLabel } from '@/components/torneo/tablero-torneo'
 import { esPrimerLugar, etiquetasPorClaveDeEmpate } from '@/golf/core/posiciones'
@@ -386,6 +388,10 @@ export default function TournamentTabs({ players, playersByGross, playersByNeto,
               </div>
             )}
           </div>
+
+          <NotaDelDesempate texto={notaDelTablero({
+            filas: activePlayers, formato, modo: supportsDualLeaderboard ? viewMode : modoJuego, holeCount: totalHoyos,
+          })} />
 
           {/* GWI Leaderboard (live only). A propósito NO usa `hayGWIParaMostrar`: en el
               torneo el panel aparece desde el hoyo 1 con su aviso "disponible a partir

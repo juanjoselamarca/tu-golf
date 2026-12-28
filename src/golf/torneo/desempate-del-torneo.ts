@@ -4,7 +4,10 @@
 // 'ultimos_hoyos' = se desempata por countback. Los torneos anteriores a la opción quedaron con 'ultimos_hoyos' en la
 // migración, así que ningún resultado publicado cambia.
 
+import { notaDelDesempate } from '../core/countback'
 import type { Desempate } from '../core/desempate'
+import { hayDesempatados } from '../core/posiciones'
+import { modoDeJuego } from '../core/rules'
 import { resolveFormatoJuego } from '../formats'
 
 /** Lo único que se guarda en `tournaments.desempate` además de NULL (mismo valor que su CHECK). */
@@ -40,4 +43,18 @@ export function desempateParaGuardar(
 ): typeof DESEMPATE_ULTIMOS_HOYOS | null {
   if (!formatoConOpcionDeDesempate(config.format)) return null
   return config.desempate === DESEMPATE_ULTIMOS_HOYOS ? DESEMPATE_ULTIMOS_HOYOS : null
+}
+
+/**
+ * La línea de un tablero individual cuando el countback separó a dos con el mismo resultado; null si no separó a nadie
+ * o en Match Play. `modo` es el del ranking a la vista (la vista Gross de un torneo neto desempata en gross).
+ */
+export function notaDelTablero(a: {
+  filas: readonly { claveEmpate?: string | null }[]
+  formato: string | null | undefined
+  modo: string | null | undefined
+  holeCount: number
+}): string | null {
+  if (!formatoConOpcionDeDesempate(a.formato) || !hayDesempatados(a.filas)) return null
+  return notaDelDesempate(a.holeCount, a.formato === 'stableford' ? 'puntos' : modoDeJuego(a.modo))
 }
