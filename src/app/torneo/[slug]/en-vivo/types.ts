@@ -60,8 +60,8 @@ export interface LiveTeam {
   hcp_equipo?: number | null
   /**
    * Golpes que la pareja recibió en los hoyos ya jugados (`golpesJugados`, reparto por SI del motor). SOLO en modo
-   * neto, como `hcp_equipo`. `gross_vs_par − golpes_jugados` es el neto por SI de lo jugado: con eso el GWI del
-   * Padre-Hijo proyecta los hoyos que faltan en neto sin contar dos veces sus golpes (el neto en vivo ya los restó).
+   * neto, como `hcp_equipo`. `gross_vs_par − golpes_jugados` es el neto por SI de lo jugado (el mismo `vs_par`): desde
+   * ahí el GWI del Padre-Hijo proyecta los hoyos que faltan, en neto.
    */
   golpes_jugados?: number
   /** Hoyo a hoyo del equipo para su tarjeta: número, par y golpes brutos (null = sin jugar). */

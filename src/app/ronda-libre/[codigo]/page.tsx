@@ -63,7 +63,6 @@ import { puedeEditarElSkins } from './hooks/useEditarSkins'
 import { useTimbaDeLaRonda } from './hooks/useTimbaDeLaRonda'
 import { hoyosCerradosDeLaRonda } from '@/golf/ronda-libre/hoyos-cerrados-del-grupo'
 import { useOfreceAnotarMiEquipo } from './hooks/useOfreceAnotarMiEquipo'
-import { netoEnVivoDeLaTarjeta } from '@/golf/leaderboard/neto-en-vivo'
 import { conPuntosPropios, tablaStablefordDeLaRonda } from '@/golf/formats/tabla-stableford'
 import { AYUDA_CREADOR_FALTA_QUE_TERMINEN, textoFaltaQueTerminen } from '@/components/ronda/finalizar-copy'
 
@@ -88,7 +87,7 @@ function RondaLibrePageContent() {
   const viewer = useViewer()
 
   const {
-    ronda: rondaLive, parMap, siMap, courseHcpMap, courseHcpCompletoMap, hcpAMostrar, sinIndice, equipos, torneo,
+    ronda: rondaLive, parMap, siMap, courseHcpMap, courseHcpCompletoMap, hcpAMostrar, sinIndice, equipos,
     loading, notFound, fetchError, role,
     countdown, timeSinceUpdate, retry, vistaVisor, errorNeto,
   } = live
@@ -197,9 +196,6 @@ function RondaLibrePageContent() {
     ? ronda.ronda_libre_jugadores.find(j => j.user_id === ronda.admin_user_id)?.nombre ?? 'El admin'
     : null
   const isTeamFormat = TEAM_FORMAT_KEYS.includes(ronda.formato_juego)
-  // Tarjeta de una copa de 9 en juego: tabla, cuadro ganador e imagen dicen el neto en vivo de la tabla del torneo.
-  // El modo es el que ve este visor: sin el neto (`vistaVisor.soloBruto`) la vista va en bruto y no aplica.
-  const netoEnVivoConHcpCompleto = netoEnVivoDeLaTarjeta(torneo, ronda.modo_juego)
   // Ranking de equipos (fix 128): el cuadro ganador de modalidades por equipos
   // muestra el equipo ganador, no el jugador top del leaderboard individual.
   const teamRanking = isTeamFormat
@@ -211,7 +207,6 @@ function RondaLibrePageContent() {
         hoyoInicio: ronda.hoyo_inicio,
         formato: ronda.formato_juego,
         modo: ronda.modo_juego,
-        netoEnVivoConHcpCompleto,
       })
     : []
   // Fuente única "¿hay puntajes para mostrar?" — cubre scores individuales
@@ -244,7 +239,6 @@ function RondaLibrePageContent() {
     try {
       await compartirLeaderboard(buildLeaderboardShareData({
         ronda, leaderboard, equipos, parMap, siMap, courseHcpMap, fechaDisplay, codigo, isFinished: finished,
-        netoEnVivoConHcpCompleto,
       }))
     } catch (err) {
       captureError(err, { context: 'ronda-libre.compartirLeaderboard', meta: { codigo, formato: ronda.formato_juego } })
@@ -426,7 +420,6 @@ function RondaLibrePageContent() {
             // En vivo y con el neto a la vista: si este visor ve la ronda en bruto (`vistaVisor.soloBruto`), un % del
             // gross de una competencia neta diría otro ganador (revisión Fable #894).
             enVivo={!isFinished && !vistaVisor?.soloBruto}
-            netoEnVivoConHcpCompleto={netoEnVivoConHcpCompleto}
           />
         )}
 

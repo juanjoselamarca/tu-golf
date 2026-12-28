@@ -31,13 +31,11 @@ export interface BuildShareDataArgs {
   fechaDisplay: string
   codigo: string
   isFinished: boolean
-  /** Copa de 9 en juego (`netoEnVivoDeLaTarjeta`): el ranking de equipos usa el neto en vivo de la tabla. */
-  netoEnVivoConHcpCompleto?: boolean
 }
 
 /** Construye el payload para `compartirLeaderboard`, incluyendo match result y ranking de equipos. */
 export function buildLeaderboardShareData({
-  ronda, leaderboard, equipos, parMap, siMap, courseHcpMap, fechaDisplay, codigo, isFinished, netoEnVivoConHcpCompleto,
+  ronda, leaderboard, equipos, parMap, siMap, courseHcpMap, fechaDisplay, codigo, isFinished,
 }: BuildShareDataArgs): LeaderboardShareData {
   const isStableford = ronda.formato_juego === 'stableford'
   // El lugar de cada jugador es el de la tabla: una sola cuenta para pantalla e imagen.
@@ -79,7 +77,6 @@ export function buildLeaderboardShareData({
       hoyoInicio: ronda.hoyo_inicio,
       formato: ronda.formato_juego,
       modo: ronda.modo_juego,
-      netoEnVivoConHcpCompleto,
     })
   }
 
