@@ -2,8 +2,8 @@ import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 import path from 'path'
 import { createRequire } from 'node:module'
-// Corren en el proyecto «procesos», después de «unit» y de a un archivo: ver el módulo.
-import { TESTS_CON_PROCESOS } from './scripts/lib/tests-con-procesos.mjs'
+import { fileURLToPath } from 'node:url'
+import { testsConProcesos } from './scripts/lib/tests-con-procesos.mjs'
 
 // `server-only` NO se resuelve con una ruta fija a `./node_modules`: en un
 // worktree (que no tiene node_modules propio y resuelve contra el repo padre)
@@ -15,6 +15,9 @@ const SERVER_ONLY_VACIO = path.join(
   path.dirname(createRequire(import.meta.url).resolve('server-only')),
   'empty.js',
 )
+
+// Tests que lanzan procesos reales: corren en «procesos», después de «unit» y de a un archivo (ver el módulo).
+const TESTS_CON_PROCESOS = testsConProcesos(path.dirname(fileURLToPath(import.meta.url)))
 
 export default defineConfig({
   plugins: [react()],

@@ -1,33 +1,43 @@
 import { describe, it, expect } from 'vitest'
-import { readFileSync, readdirSync } from 'node:fs'
-import { join, relative, sep } from 'node:path'
-import { TESTS_CON_PROCESOS } from './tests-con-procesos.mjs'
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+import { testsConProcesos } from './tests-con-procesos.mjs'
 
-const RAIZ = process.cwd()
-// integration/ y prod/ ya corren aparte y de a un archivo (--no-file-parallelism).
-const FUERA = ['node_modules', '.claude', '.next', '.git', 'e2e', join('src', '__tests__', 'integration'), join('src', '__tests__', 'prod')]
-const USA_PROCESOS = /from\s+['"](node:)?child_process['"]|require\(\s*['"](node:)?child_process['"]\s*\)/
-
-function testsDe(dir) {
-  const salida = []
-  for (const e of readdirSync(dir, { withFileTypes: true })) {
-    const ruta = join(dir, e.name)
-    if (FUERA.includes(relative(RAIZ, ruta))) continue
-    if (e.isDirectory()) salida.push(...testsDe(ruta))
-    else if (/\.test\.(m?js|ts|tsx)$/.test(e.name)) salida.push(relative(RAIZ, ruta).split(sep).join('/'))
+function repo(archivos) {
+  const raiz = mkdtempSync(join(tmpdir(), 'tests-procesos-'))
+  for (const [ruta, texto] of Object.entries(archivos)) {
+    mkdirSync(join(raiz, ruta, '..'), { recursive: true })
+    writeFileSync(join(raiz, ruta), texto)
   }
-  return salida
+  return raiz
 }
 
-describe('tests que lanzan procesos: corren aparte (vitest.config.mts, proyecto «procesos»)', () => {
-  const todos = [...testsDe(join(RAIZ, 'src')), ...testsDe(join(RAIZ, 'scripts'))]
-
-  it('todo test que importa child_process está en TESTS_CON_PROCESOS', () => {
-    const conProcesos = todos.filter(f => USA_PROCESOS.test(readFileSync(join(RAIZ, f), 'utf8'))).sort()
-    expect(conProcesos).toEqual([...TESTS_CON_PROCESOS].sort())
+describe('testsConProcesos: los tests que lanzan procesos corren aparte (proyecto «procesos»)', () => {
+  it('detecta el import directo, el indirecto (a cualquier profundidad, también con @/) y deja fuera el puro', () => {
+    const raiz = repo({
+      'scripts/a.test.mjs': "import { execFileSync } from 'node:child_process'\n",
+      'scripts/b.test.mjs': "import { x } from './lib/b.mjs'\n",
+      'scripts/lib/b.mjs': "export { y as x } from './c.mjs'\n",
+      'scripts/lib/c.mjs': "const { spawnSync } = require('child_process')\n",
+      'src/d.test.ts': "import { z } from '@/lib/d'\n",
+      'src/lib/d.ts': "import { x } from '../../scripts/lib/b.mjs'\nexport const z = x\n",
+      'src/puro.test.ts': "import { p } from './lib/puro'\n",
+      'src/lib/puro.ts': "import { readFileSync } from 'node:fs'\nexport const p = 1\n",
+      'src/ciclo.test.ts': "import './lib/c1'\n",
+      'src/lib/c1.ts': "import './c2'\n",
+      'src/lib/c2.ts': "import './c1'\n",
+      'src/__tests__/integration/i.test.ts': "import 'node:child_process'\nimport { execFileSync } from 'node:child_process'\n",
+    })
+    try {
+      expect(testsConProcesos(raiz)).toEqual(['scripts/a.test.mjs', 'scripts/b.test.mjs', 'src/d.test.ts'])
+    } finally { rmSync(raiz, { recursive: true, force: true }) }
   })
 
-  it('la lista no tiene rutas que ya no existen', () => {
-    for (const f of TESTS_CON_PROCESOS) expect(todos).toContain(f)
+  it('en este repo encuentra los que vencieron en el pre-push (28 y 29-dic-2026)', () => {
+    const lista = testsConProcesos()
+    for (const f of ['scripts/ceo/__tests__/night.test.mjs', 'scripts/promover-a-produccion.test.mjs',
+      'scripts/ceo/__tests__/aviso-sesion.test.mjs', 'src/__tests__/unit/rrss-referencias.test.ts']) expect(lista).toContain(f)
+    expect(lista).not.toContain('src/lib/text/contar.test.ts') // puro: sigue en la suite paralela
   })
 })
