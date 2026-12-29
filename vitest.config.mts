@@ -2,6 +2,8 @@ import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 import path from 'path'
 import { createRequire } from 'node:module'
+// Corren en el proyecto «procesos», después de «unit» y de a un archivo: ver el módulo.
+import { TESTS_CON_PROCESOS } from './scripts/lib/tests-con-procesos.mjs'
 
 // `server-only` NO se resuelve con una ruta fija a `./node_modules`: en un
 // worktree (que no tiene node_modules propio y resuelve contra el repo padre)
@@ -13,11 +15,6 @@ const SERVER_ONLY_VACIO = path.join(
   path.dirname(createRequire(import.meta.url).resolve('server-only')),
   'empty.js',
 )
-
-// Tests que lanzan decenas de procesos reales (git, node). En la suite paralela compiten con ~1.400 archivos y se
-// vuelven 14 veces más lentos: night.test.mjs tarda 8 s solo y pasó los 120 s en el pre-push (bloqueó 4 pushes el
-// 28 y 29-dic-2026). Van en su propio proyecto, que corre DESPUÉS de `unit` y de a un archivo.
-const TESTS_CON_PROCESOS = ['scripts/ceo/__tests__/night.test.mjs']
 
 export default defineConfig({
   plugins: [react()],
