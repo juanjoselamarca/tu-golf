@@ -8,6 +8,9 @@
  * Se detectan solos para que no haya una lista que olvidar. Es un superconjunto: entra también el que importa un módulo
  * que lanza procesos aunque el test no llame a esa función. Es lo seguro (de a uno suman ~6 s), y uno de menos tumba el
  * pre-push.
+ *
+ * No ve: `require('./x')` relativo, `import()` con template literal ni paquetes que lanzan procesos (execa, zx,
+ * cross-spawn). Hoy ningún test los usa; un test así sigue en «unit» como antes (riesgo de timeout, no de no correr).
  */
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, relative, dirname, resolve, sep } from 'node:path'
@@ -41,28 +44,41 @@ function archivosDeTest(dir) {
   return salida
 }
 
+/** Una ruta como glob literal: `[slug]`, `(grupo)` y `{a,b}` son sintaxis de glob en include/exclude de vitest. */
+export function comoGlobLiteral(ruta) {
+  return ruta.replace(/[[\]{}()*?!]/g, '\\$&')
+}
+
 /** Rutas relativas a `raiz` (con /) de los tests de src/ y scripts/ que lanzan procesos, ordenadas. */
 export function testsConProcesos(raiz = process.cwd()) {
-  const memo = new Map()
-  const lanza = (archivo, enCamino) => {
-    if (memo.has(archivo)) return memo.get(archivo)
-    if (enCamino.has(archivo)) return false // ciclo de imports: lo decide quien lo abrió
-    enCamino.add(archivo)
+  // Grafo de imports desde los tests (cada archivo se lee una vez) y propagación hacia atrás desde los que importan
+  // child_process: lineal y correcta con ciclos de imports, que un DFS con memo resuelve mal (o en tiempo exponencial).
+  const tests = [...archivosDeTest(join(raiz, 'src')), ...archivosDeTest(join(raiz, 'scripts'))]
+  const quienesLoImportan = new Map() // archivo → archivos que lo importan
+  const lanzan = new Set()
+  const pendientes = [...tests]
+  const vistos = new Set(tests)
+  while (pendientes.length) {
+    const archivo = pendientes.pop()
     let texto = ''
     try { texto = readFileSync(archivo, 'utf8') } catch { /* sin leer: no lanza */ }
-    let r = USA_CHILD_PROCESS.test(texto)
-    if (!r) {
-      for (const m of texto.matchAll(IMPORT_LOCAL)) {
-        const dep = resolverImport(archivo, m[1], raiz)
-        if (dep && lanza(dep, enCamino)) { r = true; break }
-      }
+    if (USA_CHILD_PROCESS.test(texto)) lanzan.add(archivo)
+    for (const m of texto.matchAll(IMPORT_LOCAL)) {
+      const dep = resolverImport(archivo, m[1], raiz)
+      if (!dep) continue
+      if (!quienesLoImportan.has(dep)) quienesLoImportan.set(dep, [])
+      quienesLoImportan.get(dep).push(archivo)
+      if (!vistos.has(dep)) { vistos.add(dep); pendientes.push(dep) }
     }
-    enCamino.delete(archivo)
-    memo.set(archivo, r)
-    return r
   }
-  return [...archivosDeTest(join(raiz, 'src')), ...archivosDeTest(join(raiz, 'scripts'))]
-    .filter(f => lanza(f, new Set()))
+  const porRevisar = [...lanzan]
+  while (porRevisar.length) {
+    for (const importador of quienesLoImportan.get(porRevisar.pop()) ?? []) {
+      if (!lanzan.has(importador)) { lanzan.add(importador); porRevisar.push(importador) }
+    }
+  }
+  return tests
+    .filter(f => lanzan.has(f))
     .map(f => relative(raiz, f).split(sep).join('/'))
     .sort()
 }

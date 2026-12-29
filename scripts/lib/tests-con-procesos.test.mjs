@@ -2,7 +2,8 @@ import { describe, it, expect } from 'vitest'
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { testsConProcesos } from './tests-con-procesos.mjs'
+import { testsConProcesos, comoGlobLiteral } from './tests-con-procesos.mjs'
+import { globSync } from 'tinyglobby' // el mismo motor con que vitest resuelve include/exclude
 
 function repo(archivos) {
   const raiz = mkdtempSync(join(tmpdir(), 'tests-procesos-'))
@@ -27,10 +28,16 @@ describe('testsConProcesos: los tests que lanzan procesos corren aparte (proyect
       'src/ciclo.test.ts': "import './lib/c1'\n",
       'src/lib/c1.ts': "import './c2'\n",
       'src/lib/c2.ts': "import './c1'\n",
+      // ciclo A→B→A con A→C (child_process): el test que importa solo B también lanza
+      'scripts/t1.test.mjs': "import './cic/a.mjs'\n",
+      'scripts/t2.test.mjs': "import './cic/b.mjs'\n",
+      'scripts/cic/a.mjs': "import './b.mjs'\nimport './c.mjs'\n",
+      'scripts/cic/b.mjs': "import './a.mjs'\n",
+      'scripts/cic/c.mjs': "import { spawn } from 'node:child_process'\n",
       'src/__tests__/integration/i.test.ts': "import 'node:child_process'\nimport { execFileSync } from 'node:child_process'\n",
     })
     try {
-      expect(testsConProcesos(raiz)).toEqual(['scripts/a.test.mjs', 'scripts/b.test.mjs', 'src/d.test.ts'])
+      expect(testsConProcesos(raiz)).toEqual(['scripts/a.test.mjs', 'scripts/b.test.mjs', 'scripts/t1.test.mjs', 'scripts/t2.test.mjs', 'src/d.test.ts'])
     } finally { rmSync(raiz, { recursive: true, force: true }) }
   })
 
@@ -39,5 +46,14 @@ describe('testsConProcesos: los tests que lanzan procesos corren aparte (proyect
     for (const f of ['scripts/ceo/__tests__/night.test.mjs', 'scripts/promover-a-produccion.test.mjs',
       'scripts/ceo/__tests__/aviso-sesion.test.mjs', 'src/__tests__/unit/rrss-referencias.test.ts']) expect(lista).toContain(f)
     expect(lista).not.toContain('src/lib/text/contar.test.ts') // puro: sigue en la suite paralela
+  })
+
+  it('comoGlobLiteral: una ruta con [slug] o (grupo) calza solo consigo misma', () => {
+    const raiz = repo({ 'src/app/torneo/[slug]/(g)/x.test.ts': '', 'src/app/torneo/s/g/x.test.ts': '' })
+    try {
+      const patron = comoGlobLiteral('src/app/torneo/[slug]/(g)/x.test.ts')
+      expect(globSync([patron], { cwd: raiz, expandDirectories: false })).toEqual(['src/app/torneo/[slug]/(g)/x.test.ts'])
+      expect(globSync(['src/app/torneo/[slug]/(g)/x.test.ts'], { cwd: raiz, expandDirectories: false })).not.toEqual(['src/app/torneo/[slug]/(g)/x.test.ts']) // sin escapar no calza
+    } finally { rmSync(raiz, { recursive: true, force: true }) }
   })
 })
