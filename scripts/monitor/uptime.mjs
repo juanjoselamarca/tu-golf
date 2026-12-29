@@ -28,7 +28,7 @@
  * prod vuelve, ese "volvió" se pierde (no hay estado externo). El monitor del PC no tiene ese límite.
  */
 
-import { readFileSync, writeFileSync, renameSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, renameSync, mkdirSync, appendFileSync } from 'node:fs';
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
@@ -279,6 +279,8 @@ ${body}`);
  */
 export const REDISPARO_MS = 15 * 60_000;
 export const PLAZO_GITHUB_MS = 10 * 60_000;
+/** El createdAt de GitHub se compara con el reloj del PC, que puede ir adelantado: una corrida hasta 2 min «anterior» cuenta. */
+export const MARGEN_RELOJ_MS = 2 * 60_000;
 /** Nombre del paso que chequea prod en uptime.yml (un test lo ata al workflow). */
 export const PASO_CHEQUEO_GHA = 'Revisar web, base de datos y auth';
 const GH_TIMEOUT_MS = 15_000;
@@ -299,8 +301,8 @@ export function estadoDeAvisos(raw) {
  * Avisos del monitor del PC, con dependencias inyectadas (testeable).
  *   next  — salida de nextState · estado — lo guardado del chequeo anterior (ver estadoDeAvisos)
  *   pedir() → true si GitHub aceptó la corrida
- *   leerCorridas() → [{ creada: ms, resultado: 'caida' | 'arriba' | 'otro' }] de uptime.yml terminadas, o null si no pudo
- *     ('caida' = su paso de chequeo falló; 'otro' = la corrida falló por otra cosa, p. ej. checkout)
+ *   leerCorridas(desde) → [{ creada: ms, resultado: 'caida' | 'arriba' | 'otro' }] de uptime.yml terminadas desde `desde`,
+ *     o null si no pudo ('caida' = su paso de chequeo falló; 'otro' = falló por otra cosa: checkout, o su Telegram no salió)
  *   avisar(texto) → true si salió el Telegram
  * → { sent, confirmada, motivo, ...estado nuevo }. sent=false solo con el «volvió» del PC sin salir (afterSend reintenta).
  */
@@ -309,14 +311,17 @@ export async function gestionarAviso({ next, results, estado, now, pedir, leerCo
   const tocaPedir = () => e.ultimaPedida == null || now - e.ultimaPedida >= REDISPARO_MS;
   if (next.alert === 'up') {
     const salio = e.avisoLocal ? await avisar(upMessage(next.downSince, now, 'monitor PC')) : true;
-    const pedida = await pedir();
+    // Al volver se pide siempre; si el «volvió» del PC no salió, afterSend repite 'up' en cada chequeo y ahí se respeta
+    // REDISPARO_MS para no pedir cada 5 min.
+    const repetido = e.vueltaDesde != null;
+    const pedida = !repetido || tocaPedir() ? await pedir() : false;
     return { sent: salio, confirmada: false, motivo: 'volvió: le pido a GitHub que lo vea',
-      pedidaDesde: null, ultimaPedida: pedida ? now : null, vueltaDesde: now, avisoLocal: e.avisoLocal && !salio };
+      pedidaDesde: null, ultimaPedida: pedida ? now : e.ultimaPedida, vueltaDesde: e.vueltaDesde ?? now, avisoLocal: e.avisoLocal && !salio };
   }
   if (!next.state.down) {
     if (e.vueltaDesde == null) return { sent: true, confirmada: false, motivo: null, pedidaDesde: null, ultimaPedida: null, vueltaDesde: null, avisoLocal: false };
-    const corridas = await leerCorridas();
-    if (corridas?.some(r => r.resultado === 'arriba' && r.creada >= e.vueltaDesde)) {
+    const corridas = await leerCorridas(e.vueltaDesde - MARGEN_RELOJ_MS);
+    if (corridas?.some(r => r.resultado === 'arriba' && r.creada >= e.vueltaDesde - MARGEN_RELOJ_MS)) {
       return { sent: true, confirmada: false, motivo: 'GitHub también la ve arriba', pedidaDesde: null, ultimaPedida: null, vueltaDesde: null, avisoLocal: false };
     }
     const pedida = tocaPedir() ? await pedir() : false;
@@ -330,20 +335,21 @@ export async function gestionarAviso({ next, results, estado, now, pedir, leerCo
       pedidaDesde: now, ultimaPedida: pedida ? now : null, vueltaDesde: null, avisoLocal: false };
   }
   const desde = e.pedidaDesde ?? next.state.downSince ?? now;
-  const corridas = await leerCorridas();
-  const desdeQuePedi = (corridas ?? []).filter(r => r.creada >= desde);
+  const corridas = await leerCorridas(desde - MARGEN_RELOJ_MS);
+  const desdeQuePedi = (corridas ?? []).filter(r => r.creada >= desde - MARGEN_RELOJ_MS);
   const confirmada = desdeQuePedi.some(r => r.resultado === 'caida');
   const revisada = desdeQuePedi.some(r => r.resultado !== 'otro');
+  const pedida = tocaPedir() ? await pedir() : false;
   let avisoLocal = e.avisoLocal;
   let motivo = confirmada ? 'GitHub la confirmó' : revisada ? 'GitHub la ve arriba: es del PC' : 'esperando a GitHub';
   if (!avisoLocal && !revisada && now - desde >= PLAZO_GITHUB_MS) {
-    if (sinRedDelPc(results)) motivo = 'no responde nada y GitHub no la revisó: el PC está sin red, no aviso';
+    // Sin red del PC = ninguna sonda respondió Y tampoco llegó a GitHub. Si llegó a GitHub, tiene internet: avisa.
+    if (sinRedDelPc(results) && corridas == null && !pedida) motivo = 'no responde nada y tampoco llego a GitHub: el PC está sin red, no aviso';
     else {
       avisoLocal = await avisar(downMessage(results, next.state.downSince, `monitor PC; GitHub no la revisó en ${PLAZO_GITHUB_MS / 60000} min`));
       motivo = 'GitHub no la revisó y el PC sí tiene red: aviso yo';
     }
   }
-  const pedida = tocaPedir() ? await pedir() : false;
   return { sent: true, confirmada, motivo, pedidaDesde: desde, ultimaPedida: pedida ? now : e.ultimaPedida, vueltaDesde: null, avisoLocal };
 }
 
@@ -375,15 +381,20 @@ export function pasoDelChequeoFallo(jobs) {
   return (jobs ?? []).some(j => (j?.steps ?? []).some(st => st?.name === PASO_CHEQUEO_GHA && st?.conclusion === 'failure'));
 }
 
-/** Corridas terminadas recientes de uptime.yml → [{ creada, resultado }], o null si gh falló. */
-function leerCorridasDeGitHub() {
+/**
+ * Corridas terminadas de uptime.yml creadas desde `desde` → [{ creada, resultado }], o null si gh falló. Lee los pasos
+ * (`gh run view`) solo de la última en failure: con prod caída las 5 lo están, y 5 lecturas de hasta 15 s cada una
+ * pasarían el límite de 2 min de la tarea. Las demás en failure quedan 'otro' (no cuentan como revisadas).
+ */
+function leerCorridasDeGitHub(desde) {
   try {
-    const runs = JSON.parse(gh(['run', 'list', '--workflow', 'uptime.yml', '--status', 'completed', '--limit', '5', '--json', 'databaseId,conclusion,createdAt']));
-    return runs.map(r => {
-      let jobs = [];
-      if (r.conclusion === 'failure') { try { jobs = JSON.parse(gh(['run', 'view', String(r.databaseId), '--json', 'jobs'])).jobs; } catch { /* queda 'otro' */ } }
-      return { creada: Date.parse(r.createdAt), resultado: resultadoDeCorrida(r.conclusion, jobs) };
-    });
+    const runs = JSON.parse(gh(['run', 'list', '--workflow', 'uptime.yml', '--status', 'completed', '--limit', '5', '--json', 'databaseId,conclusion,createdAt']))
+      .map(r => ({ ...r, creada: Date.parse(r.createdAt) }))
+      .filter(r => r.creada >= desde);
+    const ultimaFallida = runs.find(r => r.conclusion === 'failure'); // gh las da de la más nueva a la más vieja
+    let jobs = [];
+    if (ultimaFallida) { try { jobs = JSON.parse(gh(['run', 'view', String(ultimaFallida.databaseId), '--json', 'jobs'])).jobs; } catch { /* queda 'otro' */ } }
+    return runs.map(r => ({ creada: r.creada, resultado: resultadoDeCorrida(r.conclusion, r === ultimaFallida ? jobs : []) }));
   } catch { return null; }
 }
 
@@ -551,6 +562,11 @@ async function runGha() {
   if (alert === 'down') sent = await telegram(downMessage(results, null, 'monitor GitHub'));
   if (alert === 'up') sent = await telegram(upMessage(null, Date.now(), 'monitor GitHub'));
   if (!sent) console.log('::warning::El aviso de Telegram no salió; la próxima corrida lo reintenta.');
+  // Caída vista sin aviso: el paso de chequeo sale verde (la próxima corrida reintenta el aviso) y un paso aparte deja la
+  // corrida en failure, para que el monitor del PC no la lea como «arriba» y avise él (resultadoDeCorrida → 'otro').
+  if (alert === 'down' && !sent && process.env.GITHUB_OUTPUT) {
+    try { appendFileSync(process.env.GITHUB_OUTPUT, 'aviso_no_salio=true\n'); } catch { /* sin marca: el PC lo ve como arriba */ }
+  }
   process.exitCode = ghaExitCode({ ok, alert, sent });
 }
 

@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   nextState, downMessage, upMessage, FAILS_TO_ALERT, sanitizeState, afterSend, ghaDecision, ghaExitCode, pickPreviousConclusion,
   debeReiniciar, aplicarReinicio, RESTART_COOLDOWN_MS, MAX_REINICIOS_POR_CAIDA, ESTADOS_EN_TRANSICION, resultadoDeSondeo,
-  STALE_CHECK_MS, ultimoChequeo, chequeoConfiable, gestionarAviso, sinRedDelPc, REDISPARO_MS, PLAZO_GITHUB_MS, PASO_CHEQUEO_GHA, resultadoDeCorrida, pasoDelChequeoFallo,
+  STALE_CHECK_MS, ultimoChequeo, chequeoConfiable, gestionarAviso, sinRedDelPc, REDISPARO_MS, PLAZO_GITHUB_MS, MARGEN_RELOJ_MS, PASO_CHEQUEO_GHA, resultadoDeCorrida, pasoDelChequeoFallo,
   conclusionAnterior } from './uptime.mjs';
 import { readFileSync } from 'node:fs';
 
@@ -319,14 +319,28 @@ describe('monitor del PC — GitHub confirma desde fuera antes de avisar (29-dic
     expect(r.avisoLocal).toBe(true);
     expect(r.confirmada).toBe(false);
   });
-  it('una corrida anterior a la pedida no cuenta', async () => {
-    const d = deps({ corridas: [{ creada: T1 - MIN, resultado: 'arriba' }] });
+  it('una corrida anterior a la pedida (más allá del margen de reloj) no cuenta', async () => {
+    const d = deps({ corridas: [{ creada: T1 - MARGEN_RELOJ_MS - MIN, resultado: 'arriba' }] });
     const r = await tras({ pedidaDesde: T1, ultimaPedida: T1 }, d, T1 + PLAZO_GITHUB_MS);
     expect(r.avisoLocal).toBe(true);
   });
   it('gh no responde (null): pasado el plazo avisa el PC si tiene red', async () => {
     const d = deps({ pide: false, corridas: null });
     const r = await tras({ pedidaDesde: T1, ultimaPedida: null }, d, T1 + PLAZO_GITHUB_MS);
+    expect(r.avisoLocal).toBe(true);
+  });
+  it('P1 reloj: el reloj del PC adelantado — una corrida creada 30 s «antes» de la pedida cuenta como revisada', async () => {
+    const d = deps({ corridas: [{ creada: T1 - 30_000, resultado: 'arriba' }] });
+    const r = await tras({ pedidaDesde: T1, ultimaPedida: T1 }, d, T1 + PLAZO_GITHUB_MS);
+    expect(d.ll.avisos).toEqual([]);
+    expect(r.motivo).toContain('es del PC');
+    const vieja = deps({ corridas: [{ creada: T1 - MARGEN_RELOJ_MS - 1, resultado: 'arriba' }] });
+    expect((await tras({ pedidaDesde: T1, ultimaPedida: T1 }, vieja, T1 + PLAZO_GITHUB_MS)).avisoLocal).toBe(true);
+  });
+  it('nada responde pero el PC SÍ llega a GitHub (Vercel y Supabase caídos, Actions atrasado) → avisa el PC', async () => {
+    const d = deps({ corridas: [] });
+    const r = await tras({ pedidaDesde: T1, ultimaPedida: T1 }, d, T1 + PLAZO_GITHUB_MS, sigue(T1 + PLAZO_GITHUB_MS), todoSinRed);
+    expect(d.ll.avisos).toHaveLength(1);
     expect(r.avisoLocal).toBe(true);
   });
   it('28-dic 15:50Z (nada responde) y GitHub sin respuesta: es el PC sin red → no avisa nunca', async () => {
@@ -386,6 +400,19 @@ describe('monitor del PC — GitHub confirma desde fuera antes de avisar (29-dic
     expect(d.ll.avisos[0]).toContain('volvió');
     expect(r).toMatchObject({ sent: false, avisoLocal: true });
     expect(afterSend(vuelta, r.sent).down).toBe(true);
+    // el 'up' se repite en el chequeo siguiente: reintenta el Telegram, pero no pide a GitHub antes de REDISPARO_MS
+    const d2 = deps();
+    const r2 = await gestionarAviso({ next: vuelta, results: soloWeb, now: T1 + 35 * MIN, estado: { ...r, ultimaPedida: T1 + 30 * MIN }, ...d2 });
+    expect(d2.ll.avisos).toHaveLength(1);
+    expect(d2.ll.pedidas).toBe(0);
+    expect(r2.vueltaDesde).toBe(T1 + 30 * MIN);
+  });
+  it('al volver pide a GitHub aunque haya pedido hace poco durante la caída', async () => {
+    const vuelta = nextState(caida.state, true, T1 + 8 * MIN);
+    const d = deps();
+    const r = await gestionarAviso({ next: vuelta, results: soloWeb, now: T1 + 8 * MIN, estado: { pedidaDesde: T1, ultimaPedida: T1 + 5 * MIN }, ...d });
+    expect(d.ll.pedidas).toBe(1);
+    expect(r.ultimaPedida).toBe(T1 + 8 * MIN);
   });
   it('sinRedDelPc: solo cuando ninguna sonda respondió nada', () => {
     expect(sinRedDelPc(todoSinRed)).toBe(true);
