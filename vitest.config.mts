@@ -14,6 +14,11 @@ const SERVER_ONLY_VACIO = path.join(
   'empty.js',
 )
 
+// Tests que lanzan decenas de procesos reales (git, node). En la suite paralela compiten con ~1.400 archivos y se
+// vuelven 14 veces más lentos: night.test.mjs tarda 8 s solo y pasó los 120 s en el pre-push (bloqueó 4 pushes el
+// 28 y 29-dic-2026). Van en su propio proyecto, que corre DESPUÉS de `unit` y de a un archivo.
+const TESTS_CON_PROCESOS = ['scripts/ceo/__tests__/night.test.mjs']
+
 export default defineConfig({
   plugins: [react()],
   test: {
@@ -32,8 +37,19 @@ export default defineConfig({
         extends: true,
         test: {
           name: 'unit',
-          exclude: ['src/__tests__/integration/**', 'src/__tests__/prod/**'],
+          exclude: ['src/__tests__/integration/**', 'src/__tests__/prod/**', ...TESTS_CON_PROCESOS],
           setupFiles: ['src/__tests__/setup/offline-env.ts'],
+          sequence: { groupOrder: 0 },
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: 'procesos',
+          include: TESTS_CON_PROCESOS,
+          setupFiles: ['src/__tests__/setup/offline-env.ts'],
+          sequence: { groupOrder: 1 },
+          fileParallelism: false,
         },
       },
       {
