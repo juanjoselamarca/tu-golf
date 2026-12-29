@@ -18,6 +18,8 @@ interface LeaderboardViewProps {
   /** La tabla de puntos de la tarjeta (`tablaStablefordDeLaRonda`). */
   tablaStableford: TablaStableford
   playerHcp: Record<string, number>
+  /** Los que no tienen índice (`idsSinIndice`): en neto compiten solo en gross. */
+  sinIndice: ReadonlySet<string>
   holeDataMap: Record<number, HoleData>
   hoyos: readonly number[]
   gwi: GwiDelScorer
@@ -28,7 +30,7 @@ interface LeaderboardViewProps {
 
 /** Vista "Leaderboard" del scorer (multi-jugador): en cancha + GWI. Vuelve sola a los 10s. */
 export function LeaderboardView({
-  codigo, parMap, currentUserId, totalHoles, modoJuego, formatoJuego, tablaStableford, playerHcp, holeDataMap, hoyos, gwi, theme, scoresLocales,
+  codigo, parMap, currentUserId, totalHoles, modoJuego, formatoJuego, tablaStableford, playerHcp, sinIndice, holeDataMap, hoyos, gwi, theme, scoresLocales,
 }: LeaderboardViewProps) {
   return (
     <div style={{ flex: 1, overflowY: 'auto', padding: '8px 16px' }}>
@@ -44,6 +46,7 @@ export function LeaderboardView({
         formatoJuego={formatoJuego}
         tablaStableford={tablaStableford}
         hcpMap={playerHcp}
+        sinIndice={sinIndice}
         siMap={Object.fromEntries(Object.entries(holeDataMap).map(([k, v]) => [k, v.stroke_index]))}
         hoyos={hoyos}
         scoresLocales={scoresLocales}

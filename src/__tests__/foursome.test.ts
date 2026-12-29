@@ -157,7 +157,7 @@ describe('Foursome (Alternate Shot)', () => {
       const rA = calcularFoursome(teamA, HOLES_9, PAR_9)
       const rB = calcularFoursome(teamB, HOLES_9, PAR_9)
 
-      const sorted = ordenarEquiposFoursome([rA, rB], 'stroke_play', 'gross')
+      const sorted = ordenarEquiposFoursome([rA, rB], 'stroke_play', 'gross', 'ultimos_hoyos')
       expect(sorted[0].teamId).toBe('b')
     })
   })

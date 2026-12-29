@@ -35,6 +35,7 @@ import { DraftPreviewModal } from './DraftPreviewModal'
 import { hcpPctEfectivo } from '@/golf/core/playing-handicap'
 import { DescripcionYPortadaSection } from './sections/DescripcionYPortadaSection'
 import { ComoJueganSection, HcpDeJuegoSection } from './sections/ComoJueganSection'
+import { DesempateSection } from './sections/DesempateSection'
 import { EquiposSection } from './sections/EquiposSection'
 import { MatchPlaySection } from './sections/MatchPlaySection'
 import { StablefordSection } from './sections/StablefordSection'
@@ -353,6 +354,10 @@ export default function TournamentDraftEditor({
                 <div style={formStackStyle}>
                   <div id="mas-hcp-de-juego" style={cajaDeSeccionStyle}>
                     <HcpDeJuegoSection config={configParaElegirModo} applyChange={applyChangeManual} />
+                  </div>
+                  <div id="mas-desempate" style={cajaDeSeccionStyle}>
+                    <DesempateSection config={config} applyChange={applyChangeManual} />
+                    <FieldErrors keys={SECTION_KEYS.desempate} sectionMessages={sectionMessages} />
                   </div>
                   <div id="mas-equipos" style={cajaDeSeccionStyle}>
                     <EquiposSection config={config} applyChange={applyChangeManual} />

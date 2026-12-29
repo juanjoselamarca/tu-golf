@@ -52,7 +52,7 @@ describe('Timba libre — sin ranking ni neto genérico', () => {
   })
 
   it('buildShareText: no nombra un líder por golpes ni por neto', () => {
-    const texto = buildShareText(ronda, parMap, siMap, {})
+    const texto = buildShareText(ronda, parMap, siMap, {}, new Set())
     expect(texto).not.toMatch(/Juan|Pedro|Diego/)
     expect(texto).toContain('Timba libre')
     expect(texto).toContain('Los Leones')
@@ -97,7 +97,7 @@ describe('Timba libre — sin ranking ni neto genérico', () => {
     const conHcp = crearHcpAMostrar(jugadores, { j1: 10, j2: 14, j3: 6 }, [], 'todos')
     render(
       <PlayerSelectorScreen
-        jugadores={jugadores as Jugador[]} hcpAMostrar={conHcp} formatoJuego={TIMBA}
+        jugadores={jugadores as Jugador[]} hcpAMostrar={conHcp} formatoJuego={TIMBA} modoJuego="neto"
         scores={{}} hoyoInicio={1} holes={18} onSelect={() => {}}
       />,
     )
@@ -170,7 +170,7 @@ describe('Skins — sin ranking ni neto genérico', () => {
   })
 
   it('compartir: ni líder en el texto ni jugadores ordenados en la imagen', () => {
-    const texto = buildShareText(rondaSkins, parMap, siMap, {})
+    const texto = buildShareText(rondaSkins, parMap, siMap, {}, new Set())
     expect(texto).not.toMatch(/Juan|Pedro|Diego/)
     expect(texto).toContain('Skins en Los Leones')
     const lbFalso = buildLeaderboard({ tablaStableford: TABLA_STABLEFORD_OFICIAL,

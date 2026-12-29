@@ -48,7 +48,7 @@ describe('TournamentTabs — posiciones con empate', () => {
       entry('María', 44, vuelta(10, 4).map((v, i) => (i < 4 ? 5 : v)), 'live'), // +4
       entry('Pedro', 46, vuelta(9, 5).map((v, i) => (i === 0 ? 6 : v)), 'live'), // +10
       entry('Sin salir', 0, vuelta(0), 'live'),
-    ], 'gross', { parTotal: 72, formatoJuego: 'stroke_play' })
+    ], 'gross', { desempate: 'ultimos_hoyos', parTotal: 72, formatoJuego: 'stroke_play' })
     pintar(players)
     expect(columnaPos(['Ana', 'Diego', 'María', 'Pedro', 'Sin salir'])).toEqual(['1', 'T2', 'T2', '4', '—'])
   })
@@ -56,7 +56,7 @@ describe('TournamentTabs — posiciones con empate', () => {
   it('tarjetas terminadas: el countback separa y no hay T', () => {
     const a = [...new Array(18).fill(4)]
     const b = [3, ...new Array(8).fill(4), 5, ...new Array(8).fill(4)] // mismo total, back 9 peor
-    const { players } = rankEntries([entry('Beto', 72, b), entry('Alfa', 72, a)], 'gross', { parTotal: 72, formatoJuego: 'stroke_play' })
+    const { players } = rankEntries([entry('Beto', 72, b), entry('Alfa', 72, a)], 'gross', { desempate: 'ultimos_hoyos', parTotal: 72, formatoJuego: 'stroke_play' })
     pintar(players)
     expect(screen.queryByText('T1')).toBeNull()
     expect(players.map((p) => p.name)).toEqual(['Alfa (desempate)', 'Beto (desempate)'])

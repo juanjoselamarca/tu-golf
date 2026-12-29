@@ -2,6 +2,7 @@
 // `ronda_equipos`. Same engine and same place as the table of the round: canonical standings +
 // `posicionesDeEquiposRondaLibre`. Pure.
 
+import { DESEMPATE_DE_RONDA_LIBRE } from '@/golf/core/desempate'
 import type { Equipo } from '@/app/ronda-libre/[codigo]/types'
 import type { FormatoJuego, ModoJuego } from '@/golf/core/rules'
 import type { ScrambleTeam } from '@/golf/formats'
@@ -19,11 +20,9 @@ export interface TeamRowsInput {
   holes: TeamHole[]
   formato: FormatoJuego
   modo: ModoJuego
-  /** Card of a 9-hole cup in play (`netoEnVivoDeLaTarjeta`): the same net as the tournament's table. */
-  netoEnVivoConHcpCompleto?: boolean
 }
 
-export function buildTeamRows({ equipos, holes, formato, modo, netoEnVivoConHcpCompleto = false }: TeamRowsInput): TeamRow[] {
+export function buildTeamRows({ equipos, holes, formato, modo }: TeamRowsInput): TeamRow[] {
   const parTotal = holes.reduce((a, h) => a + h.par, 0)
   const teams: ScrambleTeam[] = equipos.map(e => ({
     id: e.id,
@@ -33,8 +32,8 @@ export function buildTeamRows({ equipos, holes, formato, modo, netoEnVivoConHcpC
     teamHandicapJuego: e.handicap_equipo_juego,
   }))
   const results = formato === 'foursome'
-    ? computeFoursomeStandings(teams, {}, holes, parTotal, formato, modo, undefined, netoEnVivoConHcpCompleto)
-    : computeScrambleStandings(teams, holes, parTotal, formato, modo, undefined, netoEnVivoConHcpCompleto)
+    ? computeFoursomeStandings(teams, {}, holes, parTotal, formato, modo, DESEMPATE_DE_RONDA_LIBRE)
+    : computeScrambleStandings(teams, holes, parTotal, formato, modo, DESEMPATE_DE_RONDA_LIBRE)
   const places = juegaContraElPar(results.length)
     ? results.map(() => null)
     : posicionesDeEquiposRondaLibre(results.map(r => ({ diff: scorePrimarioDeEquipo(r, formato, modo), holesPlayed: r.holesPlayed })))

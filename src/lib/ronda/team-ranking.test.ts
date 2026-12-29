@@ -92,7 +92,7 @@ describe('rankTeams', () => {
     const holes = Object.keys(parMap).map(n => ({ numero: Number(n), par: parMap[Number(n)], stroke_index: siMap[Number(n)] }))
     const tabla = computeScrambleStandings(
       equipos.map(e => ({ id: e.id, nombre: e.nombre, scores: e.scores, teamHandicap: e.handicap_equipo, teamHandicapJuego: e.handicap_equipo_juego })),
-      holes, 36, 'scramble', 'gross',
+      holes, 36, 'scramble', 'gross', 'ultimos_hoyos',
     )
     expect(rows.map(r => r.nombre)).toEqual(tabla.map(t => t.teamNombre))
     // No solo el orden: los mismos números (vs par y hoyos anotados) fila a fila.
@@ -110,7 +110,7 @@ describe('rankTeams', () => {
     const holes = Object.keys(parMap).map(n => ({ numero: Number(n), par: parMap[Number(n)], stroke_index: siMap[Number(n)] }))
     const tabla = computeScrambleStandings(
       equipos.map(e => ({ id: e.id, nombre: e.nombre, scores: e.scores, teamHandicap: e.handicap_equipo, teamHandicapJuego: e.handicap_equipo_juego })),
-      holes, 36, 'scramble', 'neto',
+      holes, 36, 'scramble', 'neto', 'ultimos_hoyos',
     )
     expect(rows.map(r => r.nombre)).toEqual(['B', 'A'])
     expect(rows.map(r => r.nombre)).toEqual(tabla.map(t => t.teamNombre))

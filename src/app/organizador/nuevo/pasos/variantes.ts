@@ -18,7 +18,8 @@ import { hayErrorEn, SECTION_KEYS, seccionDeMasOpciones } from '../section-keys'
 export interface OpcionDeVariante<V extends string> {
   value: V
   label: string
-  descripcion: string
+  /** Una línea bajo el nombre; ausente si el nombre ya lo dice todo. */
+  descripcion?: string
 }
 
 export type VarianteMatchPlay = 'dos_equipos' | 'llaves' | 'todos_contra_todos' | 'uno_contra_uno'

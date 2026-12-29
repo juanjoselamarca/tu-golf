@@ -115,7 +115,7 @@ describe('board de equipos por el 10: neto, thru y countback sobre 10-18', () =>
     Object.fromEntries(hoyos.filter((h) => h <= hasta).map((h) => [String(h), par[h] + (ajustes[h] ?? 0)]))
 
   it('lee los scores con claves 10..18 (antes, filtrando numero ≤ 9, el equipo salía sin hoyos)', () => {
-    const [eq] = computeScrambleStandings([{ id: 'a', nombre: 'A', scores: tarjeta(), teamHandicap: 0, teamHandicapJuego: 0 }], CATALOGO, 35, 'scramble', 'neto', hoyos)
+    const [eq] = computeScrambleStandings([{ id: 'a', nombre: 'A', scores: tarjeta(), teamHandicap: 0, teamHandicapJuego: 0 }], CATALOGO, 35, 'scramble', 'neto', 'ultimos_hoyos', hoyos)
     expect(eq.holes.map((h) => h.numero)).toEqual(hoyos)
     expect(eq.holesPlayed).toBe(9)
     expect(eq.totalGross).toBe(35)
@@ -124,7 +124,7 @@ describe('board de equipos por el 10: neto, thru y countback sobre 10-18', () =>
   })
 
   it('el golpe de hándicap cae en el SI más difícil de LOS NUEVE jugados (el 14), y el thru cuenta solo esos', () => {
-    const [eq] = computeScrambleStandings([{ id: 'a', nombre: 'A', scores: tarjeta({}, 14), teamHandicap: 2, teamHandicapJuego: 1 }], CATALOGO, 35, 'scramble', 'neto', hoyos)
+    const [eq] = computeScrambleStandings([{ id: 'a', nombre: 'A', scores: tarjeta({}, 14), teamHandicap: 2, teamHandicapJuego: 1 }], CATALOGO, 35, 'scramble', 'neto', 'ultimos_hoyos', hoyos)
     expect(eq.holes.find((h) => h.numero === 14)?.strokesRecibidos).toBe(1)
     expect(eq.holes.filter((h) => h.strokesRecibidos > 0).map((h) => h.numero)).toEqual([14])
     expect(eq.holesPlayed).toBe(5)
@@ -136,7 +136,7 @@ describe('board de equipos por el 10: neto, thru y countback sobre 10-18', () =>
     // A: +1 en el 10 y −1 en el 18 · B: −1 en el 10 y +1 en el 13. Los dos E. Últimos 6 (13-18): A −1, B +1 → A.
     const A = { id: 'a', nombre: 'A', scores: tarjeta({ 10: 1, 18: -1 }), teamHandicap: 0, teamHandicapJuego: 0 }
     const B = { id: 'b', nombre: 'B', scores: tarjeta({ 10: -1, 13: 1 }), teamHandicap: 0, teamHandicapJuego: 0 }
-    const out = computeScrambleStandings([B, A], CATALOGO, 35, 'scramble', 'neto', hoyos)
+    const out = computeScrambleStandings([B, A], CATALOGO, 35, 'scramble', 'neto', 'ultimos_hoyos', hoyos)
     expect(out.map((t) => t.teamId)).toEqual(['a', 'b'])
     expect(out[0].claveEmpate).not.toBe(out[1].claveEmpate)
   })
@@ -145,14 +145,14 @@ describe('board de equipos por el 10: neto, thru y countback sobre 10-18', () =>
     const A = { id: 'a', nombre: 'A', scores: tarjeta({ 15: -1, 18: 1 }), teamHandicap: 0, teamHandicapJuego: 0 }
     const B = { id: 'b', nombre: 'B', scores: tarjeta({ 15: 1, 18: -1 }), teamHandicap: 0, teamHandicapJuego: 0 }
     // Últimos 6: los dos E. Últimos 3 (16-18): A +1, B −1 → B.
-    expect(computeScrambleStandings([A, B], CATALOGO, 35, 'scramble', 'neto', hoyos).map((t) => t.teamId)).toEqual(['b', 'a'])
+    expect(computeScrambleStandings([A, B], CATALOGO, 35, 'scramble', 'neto', 'ultimos_hoyos', hoyos).map((t) => t.teamId)).toEqual(['b', 'a'])
   })
 
   it('regresión: por el 1, el set [1..9] da exactamente lo que daba el filtro viejo', () => {
     const scores = Object.fromEntries(hoyosDesdeElUno(9).map((h) => [String(h), par[h] + (h === 3 ? 1 : 0)]))
     const team = { id: 'a', nombre: 'A', scores, teamHandicap: 6, teamHandicapJuego: 3 }
-    const viejo = computeScrambleStandings([team], CATALOGO.filter((h) => h.numero <= 9), 36, 'scramble', 'neto')
-    const nuevo = computeScrambleStandings([team], CATALOGO, 36, 'scramble', 'neto', hoyosDeLaRondaDelTorneo(1, 9, 'scramble'))
+    const viejo = computeScrambleStandings([team], CATALOGO.filter((h) => h.numero <= 9), 36, 'scramble', 'neto', 'ultimos_hoyos')
+    const nuevo = computeScrambleStandings([team], CATALOGO, 36, 'scramble', 'neto', 'ultimos_hoyos', hoyosDeLaRondaDelTorneo(1, 9, 'scramble'))
     expect(nuevo).toEqual(viejo)
   })
 })

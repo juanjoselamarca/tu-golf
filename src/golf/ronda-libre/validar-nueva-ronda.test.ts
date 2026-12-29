@@ -218,10 +218,20 @@ describe('formatos por equipo', () => {
 })
 
 describe('modo neto', () => {
-  it('exige índice de todos', () => {
+  it.each(['stroke_play', 'stableford'] as const)('%s: basta que uno tenga índice; el que no tiene juega solo en gross', formato => {
+    const con = (...indices: Array<number | null>) => validarNuevaRonda(ronda({
+      modo: 'neto', formato, jugadores: indices.map((indice, i) => ({ nombre: `Jugador ${i}`, indice })),
+    }))
+    expect(con(12.4, null)).toBeNull()
+    expect(con(null, null)?.titulo).toBe('Índice requerido')
+    expect(con(null, null)?.detalle).toContain('al menos un jugador necesita índice')
+  })
+
+  it('match play exige índice de los dos: su hándicap decide el match', () => {
     const problema = validarNuevaRonda(
       ronda({
         modo: 'neto',
+        formato: 'match_play',
         jugadores: [
           { nombre: 'Juanjo', indice: 12.4 },
           { nombre: 'Nico', indice: null },

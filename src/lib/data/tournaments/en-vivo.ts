@@ -13,6 +13,7 @@
 //  - torneos LEGACY: `buildLeaderboardFromLegacy`, completos para cualquier visor
 //    (decisión de producto 2 de #509: quedan como están).
 
+import { desempateDelTorneo } from '@/golf/torneo/desempate-del-torneo'
 import { juegaConPuntosPropios, tablaStablefordDelTorneo } from '@/golf/formats/tabla-stableford'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { LivePlayer, LiveTournament, LiveFormat, LiveMode, LiveTeam } from '@/app/torneo/[slug]/en-vivo/types'
@@ -55,6 +56,8 @@ export interface TorneoEnVivoRow {
   id: string
   /** `tournaments.stableford_points` (con `*`; ausente sin la columna). Se lee con `tablaStablefordDelTorneo`. */
   stableford_points?: unknown
+  /** `tournaments.desempate` (con `*`; `undefined` sin la columna). Se lee con `desempateDelTorneo`. */
+  desempate: string | null | undefined
   slug: string
   name: string
   format: string | null
@@ -154,6 +157,7 @@ function filaEnVivo(p: Player, meta: { categoryId?: string | null; categoryName?
     gross_total: p.grossTotal ?? 0,
     // Columna "HCP": el índice de INSCRIPCIÓN (`hcpDisplay`), no el de scoring.
     ...(hcp != null ? { handicap_index: hcp } : {}),
+    ...(p.sinIndice ? { sin_indice: true as const } : {}),
     ...(p.netTotal !== undefined ? { net_total: p.netTotal } : {}),
     ...(p.stablefordTotal !== undefined ? { points_total: p.stablefordTotal } : {}),
     vs_par: p.total,
@@ -215,6 +219,7 @@ export async function armarTorneoEnVivo(
     courseHoles: boardHoles,
     // La tabla del torneo, la misma que usa /torneo en las dos ramas.
     tablaStableford: tablaStablefordDelTorneo(row),
+    desempate: desempateDelTorneo(row),
   }
 
   let players: JugadorEnVivo[]
@@ -300,7 +305,7 @@ export async function armarTorneoEnVivo(
       // MISMO armado que /torneo (`armarEquiposDelBoard`): foursome y mejor bola con DQ
       // van al pie; el WD/DQ de un equipo que sigue va marcado en su fila.
       const equipos = await armarEquiposDelBoard(sb, {
-        tournamentId: row.id, formatoReal, formato, modo, courseHoles: boardHoles, parTotal,
+        tournamentId: row.id, formatoReal, formato, modo, desempate: ctx.desempate, courseHoles: boardHoles, parTotal,
         totalHoyos: holeCount, hoyoInicio: row.hoyo_inicio, status: row.status, leerIndices: opciones.leerIndices, porTarjeta,
       })
       if (equipos) {

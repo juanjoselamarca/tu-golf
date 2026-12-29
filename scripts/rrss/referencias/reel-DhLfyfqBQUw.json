@@ -1,0 +1,24 @@
+{
+  "formato": "Reel tipo checklist con texto superpuesto",
+  "gancho": "Texto provocador ('Your vibe coded site is fake') en los primeros 3 segundos mientras el creador trabaja al computador.",
+  "por_que_funciona": "Desafía la calidad del trabajo del usuario con un juicio contundente, obligándolo a pausar o releer la lista numerada para verificar si cumple los requisitos.",
+  "ritmo": "Plano único continuo de 7 segundos sin cortes, con música rap de fondo y sin locución en off.",
+  "estructura": [
+    "Gancho con afirmación controversial en la parte superior",
+    "Lista numerada de elementos faltantes que respaldan la afirmación",
+    "Escena fija de fondo en loop con ambientación de trabajo"
+  ],
+  "adaptacion_golfers": "Aplicar el concepto a 'Tu torneo de fin de semana no es profesional si le faltan estas 6 cosas', mostrando al fondo la pantalla de Golfers+ con una tabla de posiciones actualizándose en vivo. La lista puede incluir: 1. Leaderboard en vivo, 2. Cálculo neto automático con hándicap, 3. Tarjeta digital compartida, 4. Formato Stableford/Strokeplay sin planillas Excel. Se produce grabando la pantalla del celular sobre un fondo de cancha o escritorio.",
+  "no_copiar": "La saturación de 19 puntos (demasiada información para leer en pocos segundos), la temática de programación web y el audio en inglés sin locución explicativa.",
+  "es_de_golf": false,
+  "resumen": "Reel estático con lista en texto que confronta al espectador para entregar un checklist funcional fácil de replicar.",
+  "tipo": "contenido",
+  "leccion_metodo": "",
+  "id": "reel-DhLfyfqBQUw",
+  "url": "https://www.instagram.com/reel/DhLfyfqBQUw/?fqnt=cjF4bnh6aGEwdWNs",
+  "recibida": "2026-12-22T10:45:20.220Z",
+  "caption": "A pretty homepage can hide a broken user journey. 🛠️\n\nBefore calling the site finished, check the details people actually use: 🛠️\n\n• A useful 404 page\n• A clear first-screen CTA\n• Page titles and descriptions\n• Open Graph preview and favicon\n• robots.txt and sitemap.xml\n• Image alt text\n• Mobile navigation and CTA\n• Loading, form-error and thank-you states\n• Privacy, terms and cookie settings\n• Analytics and working contact details\n\nA polished screenshot is only the beginning. Test the journey from landing on the page to completing the action.\n\n💬 Comment REAL and I’ll send you the website launch checklist. 📩",
+  "nota_juanjo": "",
+  "origen": "inbox:66f26305-c5a7-46f0-aa37-5644b28ed466",
+  "usada_en": []
+}

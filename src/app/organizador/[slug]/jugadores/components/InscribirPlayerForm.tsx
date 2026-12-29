@@ -227,7 +227,7 @@ export function InscribirPlayerForm({
           )}
           {campoEquipo}
           {sinIndicePerfil.pidiendo && (
-            <AvisoSinIndice>Sin {presentacionHcp.enFrase} juega con 0. Agrégalo y escríbelo en la lista.</AvisoSinIndice>
+            <AvisoSinIndice>Sin {presentacionHcp.enFrase} compite solo en gross. Agrégalo y escríbelo en la lista.</AvisoSinIndice>
           )}
           <button type="button" onClick={() => { if (campoTee.validarAlEnviar() && sinIndicePerfil.alEnviar()) onInscribir() }} disabled={loading || !selectedProfile} style={botonAgregar(loading || !selectedProfile)}>
             {loading ? 'Agregando…' : sinIndicePerfil.pidiendo ? `Agregar sin ${presentacionHcp.enFrase}` : 'Agregar'}
@@ -299,7 +299,7 @@ export function InscribirPlayerForm({
 
           {campoEquipo}
           {sinIndiceGuest.pidiendo && (
-            <AvisoSinIndice>Falta el {presentacionHcp.enFrase}: sin él juega con 0. Escríbelo o agrégalo así.</AvisoSinIndice>
+            <AvisoSinIndice>Falta el {presentacionHcp.enFrase}: sin él compite solo en gross. Escríbelo o agrégalo así.</AvisoSinIndice>
           )}
           <button
             type="button"

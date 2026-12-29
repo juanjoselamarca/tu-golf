@@ -108,7 +108,7 @@ describe.skipIf(!hasCreds)('board individual unificado — data de la base de pr
     loaded.push({
       slug,
       ctx: {
-        parTotal: Array.from(parByHole.values()).reduce((s, p) => s + p, 0),
+        desempate: 'ultimos_hoyos', parTotal: Array.from(parByHole.values()).reduce((s, p) => s + p, 0),
         totalHoyos: row.hole_count ?? 18,
         modoJuego: (row.modo_juego === 'neto' ? 'neto' : 'gross') as ModoJuego,
         formatoJuego: ((row.formato_juego ?? row.format ?? 'stroke_play') as FormatoJuego),
@@ -181,6 +181,10 @@ describe.skipIf(!hasCreds)('board individual unificado — data de la base de pr
       for (const p of board.players) {
         if (!hasPlayData({ holesPlayed: p.holes })) continue
         expect(p.grossTotal, `${slug} · ${p.name}: bruto en 0 con hoyos jugados`).toBeGreaterThan(0)
+        if (p.sinIndice || p.hcp == null) {
+          expect(p.netTotal, `${slug} · ${p.name}: sin hándicap no hay neto`).toBeUndefined()
+          continue
+        }
         expect(p.netTotal, `${slug} · ${p.name}: neto en 0 con hoyos jugados`).toBeGreaterThan(0)
         // El handicap decide la dirección: un jugador PLUS (índice negativo)
         // DEVUELVE golpes, así que su neto es mayor que su bruto.

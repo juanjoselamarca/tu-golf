@@ -15,6 +15,7 @@ export const SECTION_KEYS = {
   basico: ['name', 'date_start', 'first_tee_time'],
   portada: ['description', 'cover_image_url'],
   comoJuegan: ['format', 'modo', 'use_handicap', 'hcp_pct'],
+  desempate: ['desempate'],
   equipos: ['team_config'],
   matchPlay: ['match_play_config'],
   stableford: ['stableford_config'],
@@ -33,6 +34,7 @@ export const SECTION_KEYS = {
  */
 export const SECCIONES_DE_MAS_OPCIONES = [
   { id: 'mas-hcp-de-juego', keys: ['hcp_pct'] },
+  { id: 'mas-desempate', keys: SECTION_KEYS.desempate },
   { id: 'mas-equipos', keys: SECTION_KEYS.equipos },
   { id: 'mas-match-play', keys: SECTION_KEYS.matchPlay },
   { id: 'mas-stableford', keys: SECTION_KEYS.stableford },

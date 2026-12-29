@@ -27,7 +27,7 @@ describe('computeScrambleStandings — roundHoles filtra a los hoyos del round (
   const team = (): ScrambleTeam => ({ id: 't', nombre: 'T', scores: SCORES_PAR9, teamHandicap: 6 })
 
   it('con roundHoles=9 reparte 3 golpes (neto 33), no 6 (neto 30)', () => {
-    const out = computeScrambleStandings([team()], H18, 36, 'scramble', 'neto', hoyosDesdeElUno(9))[0]
+    const out = computeScrambleStandings([team()], H18, 36, 'scramble', 'neto', 'ultimos_hoyos', hoyosDesdeElUno(9))[0]
     expect(out.totalGross).toBe(36)
     expect(out.totalGross - out.totalNeto).toBe(3) // == course handicap 9h
     expect(out.totalNeto).toBe(33)
@@ -36,14 +36,14 @@ describe('computeScrambleStandings — roundHoles filtra a los hoyos del round (
   it('con roundHoles=9 el result tiene 9 hoyos → el countback del desempate ve holeCount=9 (no 18)', () => {
     // team-tiebreak deriva holeCount = max(result.holes.length); si son 18, los
     // segmentos back-9/6/3/1 caen en hoyos vacíos y el desempate degrada a card-off.
-    const out9 = computeScrambleStandings([team()], H18, 36, 'scramble', 'neto', hoyosDesdeElUno(9))[0]
-    const out18 = computeScrambleStandings([team()], H18, 36, 'scramble', 'neto')[0]
+    const out9 = computeScrambleStandings([team()], H18, 36, 'scramble', 'neto', 'ultimos_hoyos', hoyosDesdeElUno(9))[0]
+    const out18 = computeScrambleStandings([team()], H18, 36, 'scramble', 'neto', 'ultimos_hoyos')[0]
     expect(out9.holes.length).toBe(9)
     expect(out18.holes.length).toBe(18) // documenta el input roto sin roundHoles
   })
 
   it('SIN roundHoles (18 hoyos crudos) documenta el bug: reparte 6 golpes', () => {
-    const out = computeScrambleStandings([team()], H18, 36, 'scramble', 'neto')[0]
+    const out = computeScrambleStandings([team()], H18, 36, 'scramble', 'neto', 'ultimos_hoyos')[0]
     expect(out.totalGross - out.totalNeto).toBe(6) // sobre-asigna (bug histórico)
   })
 })
@@ -51,8 +51,8 @@ describe('computeScrambleStandings — roundHoles filtra a los hoyos del round (
 describe('computeFoursomeStandings — roundHoles (P0 9h/cancha 18h)', () => {
   const team = (): ScrambleTeam => ({ id: 't', nombre: 'T', scores: SCORES_PAR9, teamHandicap: 6 })
   it('con roundHoles=9 no sobre-asigna golpes', () => {
-    const withRound = computeFoursomeStandings([team()], { t: ['A', 'B'] }, H18, 36, 'foursome', 'neto', hoyosDesdeElUno(9))[0]
-    const raw18 = computeFoursomeStandings([team()], { t: ['A', 'B'] }, H18, 36, 'foursome', 'neto')[0]
+    const withRound = computeFoursomeStandings([team()], { t: ['A', 'B'] }, H18, 36, 'foursome', 'neto', 'ultimos_hoyos', hoyosDesdeElUno(9))[0]
+    const raw18 = computeFoursomeStandings([team()], { t: ['A', 'B'] }, H18, 36, 'foursome', 'neto', 'ultimos_hoyos')[0]
     expect(withRound.totalGross - withRound.totalNeto).toBeLessThan(raw18.totalGross - raw18.totalNeto)
   })
 })
@@ -69,7 +69,7 @@ describe('computeBestBallStandings — roundHoles (P0 9h/cancha 18h)', () => {
     jugadores: [{ id: 'p', nombre: 'P', handicapIndex: 5, scores: SCORES_PAR9 }],
   })
   it('con roundHoles=9 reparte 5 golpes al único jugador (neto 31), no 3', () => {
-    const out = computeBestBallStandings([team()], H18_NORTE, 36, 'best_ball', 'neto', hoyosDesdeElUno(9))[0]
+    const out = computeBestBallStandings([team()], H18_NORTE, 36, 'best_ball', 'neto', 'ultimos_hoyos', hoyosDesdeElUno(9))[0]
     expect(out.totalGross).toBe(36)
     expect(out.totalGross - out.totalNeto).toBe(5)
   })

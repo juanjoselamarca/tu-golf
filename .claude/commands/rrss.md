@@ -36,6 +36,32 @@ de la semana:
   paralelo una tanda que todavía no se aprobó.
 - **`publicada` o `rechazada`, o no hay tanda** → sigue al PASO 1.
 
+## PASO 0.5 — La revisión semanal (10 minutos, por Chrome)
+
+La próxima idea sale de acá, no de la intuición. Dos lecturas:
+
+1. **Lo nuestro.** `node scripts/rrss/metricas.mjs` dice qué lecturas tocan (72 h y 7 días). Por cada
+   una, abre `https://www.instagram.com/insights/media/<id numérico>/` y guarda los números:
+   ```bash
+   node scripts/rrss/metricas.mjs --lectura <link> '{"visualizaciones":0,"espectadores":0,"me_gusta":0,"comentarios":0,"guardados":0,"compartidos":0,"seguidores":0}'
+   ```
+   Vuelve a correrlo sin argumentos: ordena las piezas por compartidos + guardados por espectador y
+   dice cuál **repetir con otro ángulo** y cuál **enfriar**.
+2. **Lo que está rindiendo en golf.** De cada cuenta de `CUENTAS_RADAR` (en `metricas.mjs`) abre
+   `/reels/`, lee link y vistas de los últimos ~12 y guárdalos en `out/rrss/radar/<semana>.json` como
+   `[{"cuenta":"…","reels":[{"link":"…","vistas":"47,1 mil","fijado":false}]}]`. Después:
+   ```bash
+   node scripts/rrss/metricas.mjs --radar out/rrss/radar/<semana>.json
+   ```
+   Lista los que rompieron la mediana de su propia cuenta. Mira los 3 primeros y pasa por
+   `referencias.mjs <url>` solo los que tengan una **estructura** que podamos hacer. Un famoso o una
+   persona en cámara no es una estructura nuestra. Un reel con muchas vistas y casi sin compartidos
+   puede ser pauta pagada: no se imita.
+
+Escribe tres líneas y nada más: **qué repetimos, qué cortamos, qué hacemos esta semana y por qué**. Van
+en la presentación a Juanjo. Con menos datos que el umbral de `estrategia-viva.md` esto elige la
+próxima pieza, pero no cambia la estrategia.
+
 ## PASO 1 — Contexto, y nada más que el contexto
 
 Lee, en este orden y completo:
@@ -63,6 +89,19 @@ Decide **una** idea central y escríbela en una frase. Criterios, en orden:
 
 Si la idea de la semana repite el trabajo de la anterior, elige otra: el perfil tiene que mostrar que
 la app hace más de una cosa, no decirlo.
+
+### El gancho: diez, y se elige uno
+
+Con la idea decidida escribe **10 ganchos de menos de 12 palabras**, dos por fórmula: un número, un
+error común, antes contra después, una pregunta con contraste y una afirmación que incomoda. Elige uno
+y di por qué en una línea; los otros nueve quedan en la nota de la tanda, para no gastarlos. Antes de
+producir, el guion pasa este control. Es pasa o no pasa; con un «no», se reescribe:
+
+- **Gancho:** se entiende sin sonido y en el primer segundo, y no revela la respuesta.
+- **A quién se lo mandas:** puedes nombrar al amigo al que se lo mandarías («el que dice que siempre
+  baja de 80»). Si no hay a quién, el reel no se comparte, y compartir es lo que nos hace crecer.
+- **Remate:** la respuesta llega, sorprende y es verdad, con fuente a la vista.
+- **Ritmo:** cada 3 segundos pasa algo nuevo. Si una frase se puede sacar, se saca.
 
 **Chequeo honesto antes de seguir:** si la idea no se puede producir sin filmar en cancha, no es la
 idea de esta semana. Claude no puede grabar una mano con guante; eso lo graba Juanjo un sábado y
@@ -149,7 +188,12 @@ cuenta no tiene perfil de Facebook, ver `docs/rrss/setup-meta-y-bot.md`), **piez
 preguntando antes de cada publicación**: publicar es irreversible y la aprobación de la tanda no es
 una autorización para seguir publicando lo que venga después.
 
-Cuando esté arriba, cierra la tanda con los links para poder medirla:
+Publica entre 19:00 y 21:00 de Chile salvo que haya un motivo: el reel del LB Open salió a la 01:01 y lo
+vieron 49 personas. La hora es una hipótesis, no una conclusión: si cambias otra cosa en la misma
+pieza, no se puede saber cuál fue.
+
+Cuando esté arriba, regístrala para que la revisión semanal la mida
+(`node scripts/rrss/metricas.mjs --pieza <link> <fecha ISO> "<tema>"`) y cierra la tanda con los links:
 
 ```bash
 node scripts/rrss/publicar.mjs --publicada <tanda> <link-1> <link-2> ...

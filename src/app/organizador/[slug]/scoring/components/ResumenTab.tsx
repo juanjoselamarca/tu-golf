@@ -4,6 +4,7 @@
 // `hasPlayData`, los mismos porteros del podio.
 
 import { isFinishedCard, hasPlayData } from '@/golf/leaderboard'
+import { modoDeJuego } from '@/golf/core/rules'
 import { formatPuntosStableford } from '@/golf/leaderboard/formato-score'
 import { presentacionHandicapInscrito } from '@/golf/handicap-index-range'
 import type { ResumenLider } from '@/golf/leaderboard/resumen-cards'
@@ -11,6 +12,7 @@ import type { Player } from '@/lib/golf-data'
 import type { ScoringPlayer } from '@/lib/data/tournaments/scoring'
 import type { UseResumenBoardReturn } from '../hooks/useResumenBoard'
 import type { UseHcpEditorReturn } from '../hooks/useHcpEditor'
+import { NotaDelDesempate } from '@/components/torneo/NotaDelDesempate'
 import { CeldaHandicapInscrito } from '../../components/CeldaHandicapInscrito'
 
 interface ResumenTabProps {
@@ -19,6 +21,8 @@ interface ResumenTabProps {
   hcpEditor: UseHcpEditorReturn
   /** `tournaments.hcp_calc_mode`: rótulo y formato del hándicap inscrito. */
   hcpCalcMode: string | null | undefined
+  /** `tournaments.modo_juego`: «Falta índice» solo se pide en neto. */
+  modoJuego: string | null | undefined
   /**
    * Torneo por grupos: los golpes viven en la tarjeta de cada grupo y este board (desde `hole_scores`) quedaría en
    * cero. Se muestran solo los jugadores con su hándicap editable y el resultado se mira en el leaderboard (LB-12).
@@ -34,12 +38,17 @@ function liderLabel(base: string, l: ResumenLider | null): string {
 /** Golpes (o puntos en un Stableford). Con el torneo a medias va el thru al lado: sin él el número miente. */
 function liderValue(l: ResumenLider | null): string {
   if (!l) return '--'
+  if (l.score == null) return 'Empate'
   const valor = l.esPuntos ? formatPuntosStableford(l.score, { conUnidad: true }) : String(l.score)
   return l.enCurso ? `${valor} (${l.thru})` : valor
 }
 
+/** «Ana» · «Ana y Zoe» · «Empatan 3» («3 jugadores» si arriba ya dice «Empate»). Con el mismo nombre de pila van los nombres completos. */
 function liderSub(l: ResumenLider | null): string {
-  return l?.name?.split(' ')[0] || ''
+  if (!l) return ''
+  if (l.nombres.length > 2) return l.score == null ? `${l.nombres.length} jugadores` : `Empatan ${l.nombres.length}`
+  const cortos = l.nombres.map((n) => n.split(' ')[0])
+  return (new Set(cortos).size === cortos.length ? cortos : l.nombres).join(' y ')
 }
 
 const CARD_STYLE: React.CSSProperties = {
@@ -56,7 +65,7 @@ function estadoDe(row: Player): { label: string; done: boolean } {
   return { label: 'Sin iniciar', done: false }
 }
 
-export function ResumenTab({ board, roster, hcpEditor, hcpCalcMode, porGrupos = null }: ResumenTabProps) {
+export function ResumenTab({ board, roster, hcpEditor, hcpCalcMode, modoJuego, porGrupos = null }: ResumenTabProps) {
   const presentacionHcp = presentacionHandicapInscrito(hcpCalcMode)
   const { cards, rows, loading, error, reload } = board
 
@@ -128,6 +137,7 @@ export function ResumenTab({ board, roster, hcpEditor, hcpCalcMode, porGrupos = 
                 const rosterPlayer = roster.find((p) => p.id === row.id)
                 const played = hasPlayData({ holesPlayed: row.holes })
                 const estado = estadoDe(row)
+                const falta = row.sinIndice === true && modoDeJuego(modoJuego) === 'neto'
                 return (
                   <tr key={row.id ?? row.name} style={{ borderBottom: '1px solid var(--surface-soft)' }}>
                     <td style={{ padding: '10px 12px', color: 'var(--text)', fontWeight: 500 }}>{row.name}</td>
@@ -137,7 +147,8 @@ export function ResumenTab({ board, roster, hcpEditor, hcpCalcMode, porGrupos = 
                           playerId={row.id}
                           nombre={row.name}
                           inscrito={rosterPlayer?.handicap_at_registration ?? null}
-                          respaldo={row.hcpDisplay != null ? presentacionHcp.formatear(row.hcpDisplay) : '--'}
+                          respaldo={falta ? `Falta ${presentacionHcp.enFrase}` : row.hcpDisplay != null ? presentacionHcp.formatear(row.hcpDisplay) : '--'}
+                          falta={falta}
                           editor={hcpEditor}
                           hcpCalcMode={hcpCalcMode}
                         />
@@ -172,6 +183,7 @@ export function ResumenTab({ board, roster, hcpEditor, hcpCalcMode, porGrupos = 
             </tbody>
           </table>
         </div>
+        {!porGrupos && <NotaDelDesempate texto={board.notaDesempate} />}
       </div>
     </div>
   )

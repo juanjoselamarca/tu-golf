@@ -59,7 +59,7 @@ export function VistaDelScorerDeGrupo({ motor }: { motor: MotorDeTarjeta }) {
     codigo, ronda, loading, loadError, eleccion, anotador, conexion, tarjeta, pendienteDeEnvio, sesionPerdida, rondaCerrada,
     holeData, maxThru, currentHole, setCurrentHole, modoLabel, anotadorNombre, totalHoles,
     conPuntosEspeciales, timba, conPestanas, pestana, setPestana, esTimba, esSkins, enTablaEnVivo,
-    teamEquipos, equiposDeOtroCelular, torneo, parMap, holeDataMap, playerHcp, playerDisplayHcp,
+    teamEquipos, equiposDeOtroCelular, torneo, parMap, holeDataMap, playerHcp, playerDisplayHcp, sinIndice,
     finalizing, cerrando, congelada, repintando, marcarInteraccion, retiro, nav, ordenHoyos, currentHoleIdx, isLastHole,
     hoyoCompleto, hoyoConGolpe, par, muestraGolpesPorHoyo, maxStrokesOnHole, unCelularPorEquipo, liberaEsteCelular,
     valorSkins, authUserId, scores, fueraSkins, recargar, saveAllScores, bestBall, jugadores, modoJuego, formatoJuego,
@@ -139,7 +139,7 @@ export function VistaDelScorerDeGrupo({ motor }: { motor: MotorDeTarjeta }) {
         <div id={PANEL_DE_PESTANA('juego')} role="tabpanel" style={{ flex: 1, overflowY: 'auto', padding: '12px 8px', minHeight: 0 }}>
           <TablaEnVivoDelScorer
             ronda={ronda} propios={teamEquipos} ajenos={equiposDeOtroCelular} torneo={torneo}
-            parMap={parMap} holeDataMap={holeDataMap} playerHcp={playerHcp} playerDisplayHcp={playerDisplayHcp}
+            parMap={parMap} holeDataMap={holeDataMap} playerHcp={playerHcp} playerDisplayHcp={playerDisplayHcp} sinIndice={sinIndice}
           />
         </div>
         {avisoDeConexion}
@@ -213,6 +213,7 @@ export function VistaDelScorerDeGrupo({ motor }: { motor: MotorDeTarjeta }) {
               scores={scores}
               playerHcp={playerHcp}
               playerDisplayHcp={playerDisplayHcp}
+              sinIndice={sinIndice}
               playerDotHcps={bestBall.playerDotHcps}
               modoJuego={modoJuego}
               currentHole={currentHole}
@@ -307,6 +308,7 @@ export function VistaDelScorerDeGrupo({ motor }: { motor: MotorDeTarjeta }) {
               played={holesWithScores(j.id)}
               hcp={playerHcp[j.id] ?? 0}
               displayHcp={playerDisplayHcp[j.id]}
+              sinIndice={sinIndice.includes(j.id)}
               dotHcp={getDotHcp(j.id)}
               golpesEnHoyo={isMatchPlay ? (h: number) => strokesEnHoyo(j.id, h) : undefined}
               siAllocByHole={siAllocByHole}

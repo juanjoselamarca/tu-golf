@@ -20,6 +20,8 @@
 
 import { isFinishedCard, hasPlayData } from './board-rules'
 import { computeTournamentResults } from './compute-tournament-results'
+import { esPrimerLugar, etiquetasConRespaldo } from '@/golf/core/posiciones'
+import type { ResultadoIndividual } from '@/app/torneo/[slug]/types'
 import type { Player } from '@/lib/golf-data'
 
 /**
@@ -32,9 +34,13 @@ import type { Player } from '@/lib/golf-data'
  * clase de número engañoso que este PR vino a matar.
  */
 export interface ResumenLider {
-  name: string
-  /** Golpes ABSOLUTOS (gross o neto según la tarjeta). Nunca de `total_*`. */
-  score: number
+  /** Quién va primero. Más de uno = empatados en el primer lugar: se nombran todos, nunca uno solo como ganador. */
+  nombres: string[]
+  /**
+   * Golpes ABSOLUTOS (gross o neto según la tarjeta). Nunca de `total_*`. `null` = empatan a par pero con distintos
+   * hoyos jugados o distinto par: no hay un número de golpes que valga para todos.
+   */
+  score: number | null
   /** Hoyos jugados. Con `enCurso` la UI debe mostrarlo: 68 golpes thru 12 no es
    *  comparable con 68 thru 18, y sin el thru el número miente. */
   thru: number
@@ -61,16 +67,19 @@ export interface ResumenCards {
 const conDatos = (p: Player) => hasPlayData({ holesPlayed: p.holes })
 
 /**
- * Líder parcial de un ranking ya ordenado por el motor.
+ * Líderes parciales de un ranking ya ordenado por el motor: el primero con datos y los que empatan con él.
  *
- * El orden lo decide `rankEntries` por vs par de los hoyos JUGADOS, que es la
- * comparación correcta a mitad de vuelta y la misma que muestra el board en
- * vivo. Acá sólo se toma el primero con datos — cero golf nuevo.
+ * El orden y el empate los decide `rankEntries` por vs par de los hoyos JUGADOS, que es la comparación correcta a
+ * mitad de vuelta y la misma que muestra el board en vivo. Acá sólo se leen: cero golf nuevo.
  */
-function liderParcial(ranking: Player[], golpesDe: (p: Player) => number | undefined): ResumenLider | null {
-  const p = ranking.find(conDatos)
-  if (!p) return null
-  return { name: p.name, score: golpesDe(p) ?? 0, thru: p.holes, enCurso: true }
+function lideresParciales(ranking: Player[], golpesDe: (p: Player) => number | undefined): ResumenLider | null {
+  const jugando = ranking.filter(conDatos)
+  const etiquetas = etiquetasConRespaldo(jugando, (p) => p.claveEmpate ?? undefined, (a, b) => a.total === b.total, () => false)
+  const primeros = jugando.filter((_, i) => esPrimerLugar(etiquetas[i]))
+  if (primeros.length === 0) return null
+  const [uno] = primeros
+  const mismoAvance = primeros.every((p) => p.holes === uno.holes && golpesDe(p) === golpesDe(uno))
+  return { nombres: primeros.map((p) => p.name), score: mismoAvance ? golpesDe(uno) ?? 0 : null, thru: uno.holes, enCurso: true }
 }
 
 export function computeResumenCards(
@@ -85,13 +94,16 @@ export function computeResumenCards(
   const resultados = computeTournamentResults(playersByGross, playersByNeto, parTotal, null, { porPuntos })
   const marca = porPuntos ? { esPuntos: true } : {}
 
-  const campeon = (e: { name: string; score: number } | null | undefined, ranking: Player[]): ResumenLider | null => {
-    if (!e) return null
-    const p = ranking.find((x) => x.name === e.name)
-    return { name: e.name, score: e.score, thru: p?.holes ?? 0, enCurso: false, ...marca }
+  const campeones = (lugares: ResultadoIndividual[] | undefined, ranking: Player[]): ResumenLider | null => {
+    const primeros = (lugares ?? []).filter((l) => esPrimerLugar(l.etiqueta))
+    if (primeros.length === 0) return null
+    const thru = ranking.find((p) => p.name === primeros[0].name)?.holes ?? 0
+    // Empatan a par; si jugaron pares distintos (tee de damas), no hay un número de golpes que valga para todos.
+    const score = primeros.every((l) => l.score === primeros[0].score) ? primeros[0].score : null
+    return { nombres: primeros.map((l) => l.name), score, thru, enCurso: false, ...marca }
   }
   const parcial = (ranking: Player[], golpesDe: (p: Player) => number | undefined): ResumenLider | null => {
-    const l = liderParcial(ranking, porPuntos ? (p) => p.total : golpesDe)
+    const l = lideresParciales(ranking, porPuntos ? (p) => p.total : golpesDe)
     return l ? { ...l, ...marca } : null
   }
 
@@ -99,9 +111,9 @@ export function computeResumenCards(
     totalJugadores: players.length,
     conScore: players.filter(conDatos).length,
     completos: players.filter(isFinishedCard).length,
-    mejorGross: campeon(resultados?.grossWinner, playersByGross)
+    mejorGross: campeones(resultados?.gross, playersByGross)
       ?? parcial(playersByGross, (p) => p.grossTotal),
-    mejorNeto: campeon(resultados?.netoWinner, playersByNeto)
-      ?? parcial(playersByNeto, (p) => p.netTotal),
+    mejorNeto: campeones(resultados?.neto, playersByNeto)
+      ?? parcial(playersByNeto.filter((p) => !p.sinIndice), (p) => p.netTotal),
   }
 }

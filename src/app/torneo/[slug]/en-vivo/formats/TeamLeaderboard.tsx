@@ -14,7 +14,7 @@ import type { LiveTeam } from '../types'
 import { formatVsPar, formatThru, vsParColor, vsParColorDelEvento } from './golf-format'
 import { horaDeSalidaEnChile } from '@/lib/fecha-chile'
 import { esPrimerLugar } from '@/golf/core/posiciones'
-import { textoDelDesempate } from '@/golf/core/countback'
+import { notaDelDesempate } from '@/golf/core/countback'
 import { hasPlayData } from '@/golf/leaderboard/board-rules'
 import { etiquetaDeMitad } from '@/golf/core/hoyos-jugados'
 import { formatLabel } from '@/golf/core/rules'
@@ -24,6 +24,7 @@ import { posicionesDeEquipos, type PosicionesPorId } from '../posiciones-en-vivo
 import type { PresentacionDelPadreHijo } from '@/hooks/en-vivo/useTransicionesDelPadreHijo'
 import { useDeslizarFilas } from '@/hooks/en-vivo/useDeslizarFilas'
 import { GwiDeLaPareja } from './GwiDeLaPareja'
+import { NotaDelDesempate } from '@/components/torneo/NotaDelDesempate'
 import { FollowTournamentButton } from '@/components/torneo/FollowTournamentButton'
 
 export interface TeamLeaderboardProps {
@@ -242,9 +243,7 @@ export default function TeamLeaderboard({ teams, holeCount, posiciones, formato,
         </tbody>
       </table>
       {hayEmpateSeparado(sorted, positions) && (
-        <p style={{ margin: 0, padding: '10px 14px 12px', fontFamily: SANS, fontSize: '13px', lineHeight: 1.4, color: 'var(--text-2)' }}>
-          {textoDelDesempate(holeCount, principal === 'Score' ? null : principal.toLowerCase())}
-        </p>
+        <NotaDelDesempate texto={notaDelDesempate(holeCount, principal === 'Score' ? null : principal.toLowerCase())} />
       )}
     </div>
   )

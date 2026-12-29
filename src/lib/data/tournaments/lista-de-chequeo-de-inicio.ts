@@ -29,6 +29,7 @@ import {
   motivoParaNoIniciar,
   motivoHandicapDeLosGrupos,
   motivoSinGrupo,
+  motivoSinIndice,
   motivoSinTee,
   motivoTarjetasIncompletas,
   ningunGrupoConAnotador,
@@ -75,6 +76,8 @@ export interface ListaDeChequeoDeInicio {
   avisoSinIndice: string | null
   /** El motivo de los sin tee cuando impide iniciar (`motivoSinTee`), con el texto del diseño v4. */
   motivoSinTee: string | null
+  /** El motivo de los sin índice cuando impide iniciar (`motivoSinIndice`: match play y equipos en neto). */
+  motivoSinIndice: string | null
   /** Cómo se llama el grupo («match», «pareja», «equipo», «grupo»): la misma palabra en la hoja y en el panel. */
   unidad: { uno: string; varios: string }
 }
@@ -134,31 +137,33 @@ export function listaDeChequeoDeInicio({
     if (motivo != null && motivo !== MOTIVO_FALTAN_JUGADORES) {
       items.push({ clave: 'otro', ok: false, bloquea: true, titulo: 'Falta un paso', detalle: motivo, pestana: null })
     }
-    return { items, motivo, resumen, sinIndiceIds: [], avisoSinIndice: null, motivoSinTee: null, unidad }
+    return { items, motivo, resumen, sinIndiceIds: [], avisoSinIndice: null, motivoSinTee: null, motivoSinIndice: null, unidad }
   }
 
-  // Índice: avisa, nunca bloquea (decisión 16-nov: sin índice juega con 0 y se confirma al iniciar).
+  // Índice: en match play y equipos en neto bloquea (`motivoSinIndice`); en neto individual avisa (compite solo en
+  // gross y se confirma al iniciar); en gross no se exige.
   // Tee: en neto con hándicap WHS bloquea (diseño v4 17-dic, pantalla 9: «Sin tee no hay HCP para su match»): sin tee
   // el HCP sale del rating general de la cancha y no del tee que juega (WHS 6.1; damas y varones difieren ~8 golpes en
   // Hacienda Chicureo blanco). En gross o con HCP crudo el tee no decide el HCP
   // (sí la tarjeta: par y SI): avisa sin frenar.
-  const sinIndice = jugadoresSinIndice(aprobados, hcpCalcMode)
+  const sinIndice = jugadoresSinIndice(aprobados, { format, hcpCalcMode, modoJuego: torneo.modoJuego })
   const sinTee = aprobados.filter((p) => (sinTeeIds ?? []).includes(p.id))
   const motivoTee = motivoSinTee(format, aprobados, torneo)
-  // El mismo aviso de la confirmación de inicio (WHS: «jugará con índice 0»; raw: «su neto puede salir mal»).
+  const motivoIndice = motivoSinIndice(format, aprobados, grupos, { ...torneo, hcpCalcMode })
+  // El mismo aviso de la confirmación de inicio («compite solo en gross»).
   const avisoIndice = avisoSinIndice(sinIndice, hcpCalcMode)
   // Gross (`sinTeeSoloInforma`): el sin tee no falta, se nombra en gris (decisión de Juanjo, 18-dic). Neto crudo: avisa
   // sin frenar. Neto WHS: frena (`motivoSinTee`).
   const enGross = sinTeeSoloInforma(torneo.modoJuego)
   const nombresSinTee = sinTee.length > 0 ? listaCorta(sinTee.map(playerName)) : null
-  const faltas = [avisoIndice, motivoTee ?? (nombresSinTee && !enGross ? `Sin tee: ${nombresSinTee}.` : null)]
+  const faltas = [motivoIndice ?? avisoIndice, motivoTee ?? (nombresSinTee && !enGross ? `Sin tee: ${nombresSinTee}.` : null)]
     .filter((x): x is string => x != null)
   const avisoTee = motivoTee == null && nombresSinTee && enGross ? avisoSinTeeEnGross(nombresSinTee) : null
   const detalle = [...faltas, avisoTee].filter((x): x is string => x != null)
   items.push({
     clave: 'indice_y_tee',
     ok: faltas.length === 0,
-    bloquea: motivoTee != null,
+    bloquea: motivoTee != null || motivoIndice != null,
     // Con un sin tee en gris, «Índice y tee de todos» lo contradiría: dice solo lo que está completo.
     titulo: faltas.length > 0 ? 'Falta índice o tee' : avisoTee ? 'Índice de todos' : 'Índice y tee de todos',
     detalle: detalle.length === 0 ? null : detalle.join(' '),
@@ -245,6 +250,7 @@ export function listaDeChequeoDeInicio({
   const cubiertos = new Set(items.filter((i) => i.bloquea).map((i) => i.detalle))
   if (sinGrupo.length > 0) cubiertos.add(motivoSinGrupo(sinGrupo))
   if (motivoTee != null) cubiertos.add(motivoTee)
+  if (motivoIndice != null) cubiertos.add(motivoIndice)
   if (motivo != null && !cubiertos.has(motivo)) {
     // La tarjeta incompleta y el hándicap de la pareja se arreglan en «Grupos»; el resto (rondas, hoyo de salida, copa
     // de 9 sin WHS) es de la configuración del torneo: sin pestaña.
@@ -259,6 +265,7 @@ export function listaDeChequeoDeInicio({
     sinIndiceIds: sinIndice.map((j) => j.id),
     avisoSinIndice: avisoIndice,
     motivoSinTee: motivoTee,
+    motivoSinIndice: motivoIndice,
     unidad,
   }
 }

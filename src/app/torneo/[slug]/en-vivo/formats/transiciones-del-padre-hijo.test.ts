@@ -99,45 +99,42 @@ describe('Padre-Hijo: bordes', () => {
 })
 
 // Fable #1088: el GWI proyecta los hoyos que faltan EN NETO. Su neto es el neto por SI de lo jugado
-// (gross_vs_par − golpes_jugados), no `vs_par`: en la copa en juego ese ya restó el hándicap completo.
+// (gross_vs_par − golpes_jugados), el mismo de la tabla: los golpes de lo que falta no están restados todavía.
 describe('Padre-Hijo: neto que alimenta el GWI (sin doble conteo de golpes)', () => {
   const HOYOS = [5, 1, 7, 3, 9, 2, 8, 4, 6].map((si, i) => ({ numero: 10 + i, par: 4, stroke_index: si * 2 }))
   const numeros = HOYOS.map((h) => h.numero)
   const equipo = (id: string, gross: number[], hcpJuego: number) => ({
     id, nombre: id, scores: Object.fromEntries(gross.map((g, i) => [String(10 + i), g])), teamHandicap: hcpJuego * 2, teamHandicapJuego: hcpJuego,
   })
-  /** La tabla tal como sale del servidor: motor → (neto en vivo si la copa está en juego) → LiveTeam. */
-  const tabla = (netoEnVivo: boolean, ...equipos: ReturnType<typeof equipo>[]) =>
-    scrambleResultsToLiveTeams(computeScrambleStandings(equipos, HOYOS, 36, 'scramble', 'neto', numeros, netoEnVivo), {}, 'neto')
+  /** La tabla tal como sale del servidor: motor → LiveTeam. */
+  const tabla = (...equipos: ReturnType<typeof equipo>[]) =>
+    scrambleResultsToLiveTeams(computeScrambleStandings(equipos, HOYOS, 36, 'scramble', 'neto', 'ultimos_hoyos', numeros), {}, 'neto')
 
   it('sin salir: 0, tenga los golpes que tenga', () => {
-    const [t] = tabla(true, equipo('sot', [], 3))
+    const [t] = tabla(equipo('sot', [], 3))
     expect(netoParaElGwi(t)).toBe(0)
   })
 
-  it('a mitad de vuelta: el neto por SI de lo jugado (en vivo −3, por SI −2)', () => {
-    const [t] = tabla(true, equipo('vid', [4, 4, 4, 4], 3))
-    expect(t.vs_par).toBe(-3)
+  it('a mitad de vuelta: el neto de lo jugado (recibe 3, jugó 2 de esos hoyos → −2), el mismo de la tabla', () => {
+    const [t] = tabla(equipo('vid', [4, 4, 4, 4], 3))
+    expect(t.vs_par).toBe(-2)
     expect(netoParaElGwi(t)).toBe(-2)
   })
 
-  it('con el torneo sin aceptar scores (sin neto en vivo) y tarjetas parciales: el mismo neto y el mismo GWI', () => {
-    const equipos = [equipo('lam', [4, 4, 3, 4, 4, 4], 3), equipo('vid', [4, 4, 4, 4], 3), equipo('sot', [], 2)]
-    const enJuego = tabla(true, ...equipos)
-    const sinAceptar = tabla(false, ...equipos)
-    const por = (ts: LiveTeam[]) => Object.fromEntries(ts.map((t) => [t.id, netoParaElGwi(t)]))
-    expect(por(sinAceptar)).toEqual(por(enJuego))
-    expect(gwiDelPadreHijoEnVivo(sinAceptar, 9)).toEqual(gwiDelPadreHijoEnVivo(enJuego, 9))
+  it('ni doble descuento ni descuento faltante: en toda la tabla, el neto del GWI es el que se muestra', () => {
+    const t = tabla(equipo('lam', [4, 4, 3, 4, 4, 4], 3), equipo('vid', [4, 4, 4, 4], 3), equipo('sot', [], 2), equipo('ros', [4, 4, 4, 4, 4, 4, 4, 4, 4], 2))
+    for (const x of t) expect(netoParaElGwi(x)).toBe(x.vs_par)
+    expect(gwiDelPadreHijoEnVivo(t, 9)).not.toBeNull()
   })
 
-  it('sin salir con HCP de vuelta 3 contra el líder −4 en vivo con 3 por jugar: favorece claramente al líder', () => {
-    // Líder: recibe 3, 6 hoyos jugados con −1 bruto → en vivo −4; 2 de sus golpes cayeron en lo jugado y 1 le queda
-    // en los 3 hoyos por jugar → neto por SI −3.
-    const lider: LiveTeam = { ...pareja('lam', -4, 6), gross_vs_par: -1, golpes_jugados: 2 }
-    const [sinSalir] = tabla(true, equipo('sot', [], 3))
+  it('sin salir con HCP de vuelta 3 contra el líder −3 con 3 por jugar: favorece claramente al líder', () => {
+    // Líder: recibe 3, 6 hoyos jugados con −1 bruto; 2 de sus golpes cayeron en lo jugado y 1 le queda
+    // en los 3 hoyos por jugar → neto −3.
+    const lider: LiveTeam = { ...pareja('lam', -3, 6), gross_vs_par: -1, golpes_jugados: 2 }
+    const [sinSalir] = tabla(equipo('sot', [], 3))
     const g = gwiDelPadreHijoEnVivo([lider, sinSalir], HOYOS_PH)!
-    // Con el modelo del SPEC (cada hoyo que falta, en neto): 66 % contra 34 %. Con el doble conteo la pareja sin salir
-    // competía con −3 más nueve hoyos en neto y quedaba por delante.
+    // Con el modelo del SPEC (cada hoyo que falta, en neto): 66 % contra 34 %. Si la pareja sin salir partiera con
+    // sus 3 golpes ya restados, se contarían dos veces y quedaría por delante.
     expect(g).toEqual({ lam: 66, sot: 34 })
   })
 
@@ -182,7 +179,7 @@ describe('Padre-Hijo: GWI con dos terminadas empatadas que la tabla ya desempat�
     id, nombre: id, scores: Object.fromEntries(gross.map((g, i) => [String(10 + i), g])), teamHandicap: hcpJuego * 2, teamHandicapJuego: hcpJuego,
   })
   const tabla = (...equipos: ReturnType<typeof equipo>[]) =>
-    scrambleResultsToLiveTeams(computeScrambleStandings(equipos, HOYOS, 36, 'scramble', 'neto', numeros, true), {}, 'neto')
+    scrambleResultsToLiveTeams(computeScrambleStandings(equipos, HOYOS, 36, 'scramble', 'neto', 'ultimos_hoyos', numeros), {}, 'neto')
 
   // R y C: 33 brutos (−3) con 1 golpe → −4 neto. R hace los birdies al final (gana los últimos 6/3/1); C al principio.
   const R = equipo('r', [4, 4, 4, 4, 4, 4, 3, 3, 3], 1)

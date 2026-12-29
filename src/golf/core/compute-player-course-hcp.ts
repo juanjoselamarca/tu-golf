@@ -287,7 +287,7 @@ export interface InscritoConIndice {
 /**
  * Al inscrito le falta el dato que lo hace puntuar bien: el aviso de inicio lo nombra.
  * - WHS: sin índice inscrito NI en el perfil (el del perfil se copia a la
- *   inscripción al iniciar con `completarIndicesInscritos`); juega con índice 0.
+ *   inscripción al iniciar con `completarIndicesInscritos`); en neto individual compite solo en gross.
  * - Otro modo (raw): sin hándicap inscrito, tenga o no índice en el perfil. En raw
  *   nadie copia el perfil a la inscripción: la tarjeta del grupo toma el índice del
  *   perfil (`handicapDeLaTarjeta`) y lo que pasa por `handicapInscrito` toma 0, así

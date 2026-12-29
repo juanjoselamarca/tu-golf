@@ -23,7 +23,7 @@ describe('filaDeHandicapDeTorneo — WHS', () => {
   ])('%s → lo inscrito con la marca (nunca el perfil vivo)', (_c, p, equipo, esperado) => {
     expect(filaDeHandicapDeTorneo(p, 'whs', equipo)).toEqual({ handicap: esperado, handicap_de_inscripcion: true })
   })
-  it('sin índice inscrito → null con la marca (S/Ind, no un 0 que parece scratch), aunque el perfil tenga índice', () => {
+  it('sin índice inscrito → null con la marca (no un 0 que parece scratch), aunque el perfil tenga índice', () => {
     expect(filaDeHandicapDeTorneo(conCuenta(null, 8), 'whs', false)).toEqual({ handicap: null, handicap_de_inscripcion: true })
     expect(filaDeHandicapDeTorneo(invitado(null), 'whs', true)).toEqual({ handicap: null, handicap_de_inscripcion: true })
   })
@@ -49,13 +49,13 @@ describe('filaDeHandicapDeTorneo — raw (y modo desconocido/null)', () => {
   })
   it('individual sin cuenta → lo inscrito (sin perfil) con la marca; visible sin sesión', () => {
     expect(filaDeHandicapDeTorneo(invitado(14), 'raw', false)).toEqual({ handicap: 14, handicap_de_inscripcion: true })
-    expect(filaDeHandicapDeTorneo(invitado(null), 'raw', false)).toEqual({ handicap: 0, handicap_de_inscripcion: true })
+    expect(filaDeHandicapDeTorneo(invitado(null), 'raw', false)).toEqual({ handicap: null, handicap_de_inscripcion: true })
     expect(handicapOcultoSinSesion(filaEnLaBase(invitado(14), 'raw', false))).toBe(false)
   })
   it('equipo con cuenta → índice del perfil (lo inscrito en raw es course handicap) con la marca; oculto sin sesión', () => {
     expect(filaDeHandicapDeTorneo(conCuenta(14, 9.1), 'raw', true)).toEqual({ handicap: 9.1, handicap_de_inscripcion: true })
     expect(filaDeHandicapDeTorneo(conCuenta(14, null), 'raw', true)).toEqual({ handicap: 14, handicap_de_inscripcion: true })
-    expect(filaDeHandicapDeTorneo(conCuenta(null, null), 'raw', true)).toEqual({ handicap: 0, handicap_de_inscripcion: true })
+    expect(filaDeHandicapDeTorneo(conCuenta(null, null), 'raw', true)).toEqual({ handicap: null, handicap_de_inscripcion: true })
     expect(handicapOcultoSinSesion(filaEnLaBase(conCuenta(14, 9.1), 'raw', true))).toBe(true)
   })
   it('equipo invitado → lo inscrito con la marca; visible', () => {
@@ -74,10 +74,12 @@ describe('handicapDeLaTarjeta', () => {
   it('se re-exporta desde startTournament (misma función)', () => {
     expect(reexportada).toBe(handicapDeLaTarjeta)
   })
-  it('WHS: lo inscrito, 0 si falta; raw: perfil, si no lo inscrito, si no 0', () => {
+  it('WHS: lo inscrito; raw: perfil, si no lo inscrito; sin dato, null y nunca 0 (un 0 escrito es un scratch)', () => {
     expect(handicapDeLaTarjeta(conCuenta(12, 8), 'whs')).toBe(12)
-    expect(handicapDeLaTarjeta(conCuenta(null, 8), 'whs')).toBe(0)
+    expect(handicapDeLaTarjeta(conCuenta(null, 8), 'whs')).toBeNull()
+    expect(handicapDeLaTarjeta(conCuenta(0, 8), 'whs')).toBe(0)
     expect(handicapDeLaTarjeta(conCuenta(12, 8), 'raw')).toBe(8)
-    expect(handicapDeLaTarjeta(invitado(null), 'raw')).toBe(0)
+    expect(handicapDeLaTarjeta(invitado(null), 'raw')).toBeNull()
+    expect(handicapDeLaTarjeta(invitado(0), 'raw')).toBe(0)
   })
 })

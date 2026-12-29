@@ -32,6 +32,8 @@ interface FinishedRoundViewProps {
   holeDataMap: Record<number, HoleData>
   codigo: string
   showStableford: boolean
+  /** Neto y sin índice (`useScoreboardCalc`): compite solo en gross, así que sus birdies son los gross. */
+  soloGross: boolean
   totalStableford: number
   isMatchPlay: boolean
   matchResult: MatchResult | null
@@ -42,7 +44,7 @@ export function FinishedRoundView(props: FinishedRoundViewProps) {
   const {
     ronda, finalScore, historicalRoundId, activeJugadorId,
     scores, parMap, playerHcp, holeDataMap, codigo,
-    showStableford: _showStableford, totalStableford,
+    showStableford, soloGross, totalStableford,
     isMatchPlay, matchResult,
     onContinueScoring,
   } = props
@@ -58,7 +60,8 @@ export function FinishedRoundView(props: FinishedRoundViewProps) {
 
   // Count birdies/eagles — usa scores netos cuando el modo es neto
   const playerScores = activeJugadorId ? (scores[activeJugadorId] ?? {}) : {}
-  const isStableford = ronda?.formato_juego === 'stableford'
+  // En neto y sin índice el scorer cuenta golpes (`useScoreboardCalc`): la tarjeta final también.
+  const isStableford = showStableford
   const isNeto = ronda?.modo_juego === 'neto'
   const shareHcp = activeJugadorId ? (playerHcp[activeJugadorId] ?? 0) : 0
   // SI normalizado (permutación 1..N) para alocar golpes al contar birdies netos:
@@ -83,7 +86,7 @@ export function FinishedRoundView(props: FinishedRoundViewProps) {
         ? golpesDelMatchEnHoyo(matchResult, ronda?.ronda_libre_jugadores ?? [], activeJugadorId, parseInt(h)) ?? 0
         : 0
       scoreForStats = s - golpes
-    } else if (isNeto && shareHcp != null) {
+    } else if (isNeto && !soloGross) {
       const si = siAllocMap[parseInt(h)] ?? holeDataMap[parseInt(h)]?.stroke_index ?? parseInt(h)
       scoreForStats = s - strokesRecibidosEnHoyo(shareHcp, si, ronda?.holes ?? 18)
     }
@@ -131,8 +134,9 @@ export function FinishedRoundView(props: FinishedRoundViewProps) {
         parsByHole: parMap,
         holesPlayed: totalHoles,
         hoyos: hoyosJugados,
-        formato_juego: ronda.formato_juego,
-        modo_juego: ronda.modo_juego,
+        // Sin índice compitió solo en gross: la imagen no dice «puntos» ni «Neto» sobre sus golpes.
+        formato_juego: soloGross ? 'stroke_play' : ronda.formato_juego,
+        modo_juego: soloGross ? 'gross' : ronda.modo_juego,
         matchResult: isMatchPlay && matchResult ? matchResult.display : undefined,
         stablefordPoints: isStableford ? totalStableford : undefined,
       }

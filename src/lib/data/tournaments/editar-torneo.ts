@@ -9,7 +9,9 @@ import { captureError } from '@/lib/error-tracking'
 import { resolveFormatoJuego } from '@/golf/formats'
 import { hoyoDeSalidaEfectivo, type HoyoDeSalidaDelTorneo } from '@/golf/torneo/tarjeta-del-grupo'
 import { modoDeJuego } from '@/golf/core/rules'
-import { TORNEO_SIN_EMPEZAR_STATUSES } from '@/golf/tournament-status'
+import type { Desempate } from '@/golf/core/desempate'
+import { desempateParaGuardar } from '@/golf/torneo/desempate-del-torneo'
+import { TORNEO_SIN_CERRAR_STATUSES, TORNEO_SIN_EMPEZAR_STATUSES } from '@/golf/tournament-status'
 import { consultarInscritosAprobados } from './inscritos-aprobados'
 import { hayTarjetasArmadas, type GruposConTarjeta } from '@/golf/torneo/edicion-del-torneo'
 import { displayTees } from './hoja-salida'
@@ -61,6 +63,8 @@ export interface TorneoDelFormularioDeEdicion {
    * entonces no manda null (nombrarla rompería el guardado); una tabla propia sí viaja y el guardado falla a la vista.
    */
   stableford_points?: unknown
+  /** `tournaments.desempate`. AUSENTE (la clave no viene) si la base no tiene la columna: la opción no se muestra. */
+  desempate?: string | null
 }
 
 // `*` y no la lista: `stableford_points` (20261219120000) puede no estar todavía en la base.
@@ -187,6 +191,8 @@ export interface EdicionDelTorneo {
    * tabla propia que guardar (la pantalla lo decide); se escribe con la estructura (borrador, sin golpes ni tarjetas).
    */
   stablefordPoints?: unknown
+  /** «Si hay empate»: viaja solo si la pantalla lo ofrece; se escribe con el torneo sin cerrar (el UPDATE lo exige). */
+  desempate?: Desempate
 }
 
 /**
@@ -218,6 +224,7 @@ export function filaDeLaEdicion(e: EdicionDelTorneo, candados: CandadosDeLaEdici
     // Si pasar a gross lo dejara en 100, volver a neto perdía en silencio el 85 % elegido.
     ...(e.hcpPct !== undefined ? { hcp_pct: e.hcpPct } : {}),
     ...(e.firstTeeTime !== undefined ? { first_tee_time: e.firstTeeTime } : {}),
+    ...(e.desempate !== undefined ? { desempate: desempateParaGuardar(e) } : {}),
     // `tees` y `use_handicap` no se escriben: `tees` guarda el modo de asignación del wizard (por jugador, manual), y
     // el formulario ofrecía cuatro colores fijos que lo pisaban y cambiaban el tee con que se calcula el hándicap.
     cover_image_url: e.coverImageUrl,
@@ -232,11 +239,13 @@ export function filaDeLaEdicion(e: EdicionDelTorneo, candados: CandadosDeLaEdici
  * El estado que exige el UPDATE: el más estricto de lo que viaja. null = solo datos libres (nombre, fecha, portada).
  * Con el hándicap de juego, el torneo sin empezar: si otra pestaña lo inició, sus tarjetas ya heredaron el % viejo.
  * Con la primera salida, también sin empezar (`primeraSalidaEditable`): `conHcpPct` cubre los dos.
+ * Con «Si hay empate», el torneo sin cerrar: el resultado de uno cerrado ya se publicó.
  */
-export function estadosQuePermitenLaEdicion(candados: CandadosDeLaEdicion, conHcpPct = false): readonly string[] | null {
+export function estadosQuePermitenLaEdicion(candados: CandadosDeLaEdicion, conHcpPct = false, conDesempate = false): readonly string[] | null {
   if (!candados.estructuraBloqueada) return ESTADOS_QUE_EDITAN_LA_ESTRUCTURA
   if (!candados.canchaBloqueada) return ESTADOS_QUE_EDITAN_LA_CANCHA
   if (conHcpPct) return TORNEO_SIN_EMPEZAR_STATUSES
+  if (conDesempate) return TORNEO_SIN_CERRAR_STATUSES
   return null
 }
 

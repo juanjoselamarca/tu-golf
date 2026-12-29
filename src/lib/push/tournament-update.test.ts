@@ -203,6 +203,17 @@ describe('pushTournamentUpdate', () => {
     expect(calls[0].payload.body).toBe('Pos 1 · -2 (34) · Thru 9')
   })
 
+  it('neto con un jugador sin hándicap: viaja su gross, sin posición ni puntos', async () => {
+    armar.mockResolvedValue(board({
+      modoReal: 'neto', format: 'stableford',
+      players: [{ id: 'rlj-1', name: 'Juan José Lamarca', gross_total: 34, vs_par: -2, points_total: 0, thru: 9, clave_empate: null, sin_indice: true }],
+    }))
+    const { send, calls } = recorder()
+    const { admin } = setup({ watchers: [{ user_id: 'u-1', player_id: 'p-1' }], subscriptions: [sub('s-1', 'u-1')] })
+    await pushTournamentUpdate(admin, 'r-1', send)
+    expect(calls[0].payload.body).toBe('34 gross · Thru 9')
+  })
+
   it('stableford neto that publishes its full net: anonymous rows travel in strokes, never as zero points', async () => {
     armar.mockResolvedValue(board({ modoReal: 'neto', format: 'stableford', visorConSesion: false, publicaNetoCompleto: true }))
     const { send, calls } = recorder()

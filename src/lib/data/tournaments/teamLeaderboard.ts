@@ -93,11 +93,19 @@ type MiembroConIndice = FilaIndice & { user_id: string | null; handicap: number 
  * foursome no leen índices: usan el handicap de equipo guardado) y jugador del board
  * individual (`fetchRondaLibreJugadoresConCourseHcp`). FUENTE ÚNICA:
  * la tarjeta manda; el índice del perfil sólo si `indiceVieneDelPerfil` (jugador con
- * cuenta sin índice en la tarjeta). Sin nada, 0.
+ * cuenta sin índice en la tarjeta). Sin nada, `null`: no tiene hándicap, que no es lo mismo que 0.
+ */
+export function indiceConocidoDelMiembro(j: MiembroConIndice, indicesDePerfil: ReadonlyMap<string, number>): number | null {
+  if (indiceVieneDelPerfil(j)) return indicesDePerfil.get(j.user_id as string) ?? null
+  return j.handicap
+}
+
+/**
+ * El mismo índice para una mejor bola, que necesita un número por miembro. Un torneo por equipos en neto no inicia sin
+ * todos los índices (`motivoSinIndice`): el 0 es solo para los que ya estaban en juego cuando se empezó a exigir.
  */
 export function indiceDelMiembro(j: MiembroConIndice, indicesDePerfil: ReadonlyMap<string, number>): number {
-  if (indiceVieneDelPerfil(j)) return indicesDePerfil.get(j.user_id as string) ?? 0
-  return j.handicap ?? 0
+  return indiceConocidoDelMiembro(j, indicesDePerfil) ?? 0
 }
 
 /**

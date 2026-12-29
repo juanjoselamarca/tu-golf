@@ -17,7 +17,12 @@ import { computeStats } from '../lib/helpers'
 export interface UseAddRoundFormParams {
   userId: string | null
   onSaved: () => void | Promise<void>
+  /** La ronda ya estaba guardada: hay que recargar la lista, sin cerrar el formulario (tiene el aviso). */
+  onYaEstaba?: () => void | Promise<void>
 }
+
+/** `falla`: no se guardó, se puede reintentar. `ya-estaba`: la ronda ya está en el historial. */
+export type AvisoDeGuardado = 'falla' | 'ya-estaba'
 
 export interface UseAddRoundFormResult {
   courseName: string;  setCourseName: (v: string) => void
@@ -31,11 +36,13 @@ export interface UseAddRoundFormResult {
   saving:     boolean
   totalGross: number | null
   canSave:    boolean
+  /** Por qué el último intento no agregó la ronda; el formulario sigue lleno. null = nada que avisar. */
+  aviso: AvisoDeGuardado | null
   resetForm:  () => void
   handleSave: (e: React.FormEvent) => Promise<void>
 }
 
-export function useAddRoundForm({ userId, onSaved }: UseAddRoundFormParams): UseAddRoundFormResult {
+export function useAddRoundForm({ userId, onSaved, onYaEstaba }: UseAddRoundFormParams): UseAddRoundFormResult {
   const [courseName, setCourseName] = useState('')
   const [teeColor,   setTeeColor]   = useState('')
   const [day,   setDay]   = useState(String(new Date().getDate()))
@@ -45,6 +52,7 @@ export function useAddRoundForm({ userId, onSaved }: UseAddRoundFormParams): Use
   const [notes,   setNotes]   = useState('')
   const [privacy, setPrivacy] = useState('private')
   const [saving,  setSaving]  = useState(false)
+  const [aviso, setAviso] = useState<AvisoDeGuardado | null>(null)
 
   const formStats  = computeStats(scores)
   const totalGross = formStats?.total ?? null
@@ -60,12 +68,14 @@ export function useAddRoundForm({ userId, onSaved }: UseAddRoundFormParams): Use
     setScores(Array(18).fill(null))
     setNotes('')
     setPrivacy('private')
+    setAviso(null)
   }, [])
 
   const handleSave = useCallback(async (e: React.FormEvent) => {
     e.preventDefault()
     if (!userId || !canSave || !tarjeta) return
     setSaving(true)
+    setAviso(null)
     try {
       const playedAt = `${year}-${month.padStart(2,'0')}-${day.padStart(2,'0')}`
       const supabase = createClient()
@@ -84,9 +94,17 @@ export function useAddRoundForm({ userId, onSaved }: UseAddRoundFormParams): Use
         privacy: privacy === 'public' ? 'public' : 'private',
         source: 'manual',
         metadata: { hoyos: tarjeta.hoyos },
+      }).catch((err: unknown) => {
+        void captureError(err, { context: 'historial.addRound', userId, meta: { courseName } })
+        return null
       })
-      if (!result.success) {
+      if (!result) {
+        setAviso('falla')
+        return
+      }
+      if (!result.success && !result.duplicada) {
         void captureError(new Error(result.warnings[0] ?? 'importRound falló'), { context: 'historial.addRound', userId, meta: { courseName } })
+        setAviso('falla')
         return
       }
 
@@ -96,13 +114,20 @@ export function useAddRoundForm({ userId, onSaved }: UseAddRoundFormParams): Use
         void captureError(err, { context: 'historial.addRound.nivel', level: 'warning', userId })
       })
 
+      // Ya estaba: el índice se recalcula igual, porque puede venir de un guardado cuya respuesta se perdió.
+      if (result.duplicada) {
+        setAviso('ya-estaba')
+        await onYaEstaba?.()
+        return
+      }
+
       await trackEvent(supabase, userId, 'tarjeta_historica_agregada', { course_name: courseName })
       resetForm()
       await onSaved()
     } finally {
       setSaving(false)
     }
-  }, [userId, canSave, tarjeta, year, month, day, courseName, teeColor, notes, privacy, resetForm, onSaved])
+  }, [userId, canSave, tarjeta, year, month, day, courseName, teeColor, notes, privacy, resetForm, onSaved, onYaEstaba])
 
   return {
     courseName, setCourseName,
@@ -116,6 +141,7 @@ export function useAddRoundForm({ userId, onSaved }: UseAddRoundFormParams): Use
     saving,
     totalGross,
     canSave,
+    aviso,
     resetForm,
     handleSave,
   }

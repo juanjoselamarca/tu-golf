@@ -19,6 +19,7 @@ import {
   construirRespuestaGWI,
   filasDelVisorGWI,
   marcadorEnCursoGWI,
+  participaEnGwi,
   redactarGWIParaPublico,
   SIN_FILAS_DEL_VISOR,
   type GWIResponse,
@@ -133,7 +134,8 @@ export async function gwiDeTorneo(
   // Al espectador ni siquiera se le consulta: su GWI se calcula "sin historia".
   const privados = await fetchDatosPrivadosGWI(supabase, participa ? players.flatMap(p => (p.user_id ? [p.user_id] : [])) : [], VENTANA_HISTORIAL.revisadas)
 
-  const inputs: JugadorGWIInput[] = players.map((p) => {
+  // En neto, quien no tiene hándicap no participa: la misma regla que la tabla.
+  const inputs: JugadorGWIInput[] = players.filter((p) => participaEnGwi(p.handicap_at_registration, modo)).map((p) => {
     // La ronda ACTIVA del jugador (no `rounds[0]`: orden de llegada) y el
     // contexto de la cancha en que se juega — par, SI y course handicap de
     // ESA ronda. Las rondas que repiten cancha usan el base.
@@ -147,11 +149,11 @@ export async function gwiDeTorneo(
     // · `courseHcp` REPARTE los golpes — sale del gate por torneo.
     // · `hcp` es el ÍNDICE de skill, y el GWI lo usa para modelar la varianza
     //   del jugador. Ese sigue siendo el índice crudo.
-    const hcp = p.handicap_at_registration ?? (p.profiles?.indice ?? 18)
+    const hcp = p.handicap_at_registration ?? p.profiles?.indice ?? null
     const courseHcp = courseHandicapDeScoring({
       mode: ctx.hcp?.mode ?? null,
       player: {
-        handicap_at_registration: p.handicap_at_registration ?? hcp,
+        handicap_at_registration: hcp,
         tee_id: p.tee_id ?? null,
         categories: p.categories,
         genero: p.genero,

@@ -39,7 +39,8 @@ import { ID_DE_LA_TABLA_DE_INSCRITOS } from './components/TablaDeInscritos'
 import { useConfirmarTeesSugeridos } from './hooks/useConfirmarTeesSugeridos'
 import { useEntrarALaTabla } from './hooks/useEntrarALaTabla'
 import { playerGenderOf, resolvePlayerTee } from '@/golf/courses/resolve-player-tee'
-import { inscritoAprobado, torneoSinEmpezar } from '@/golf/tournament-status'
+import { inscritoAprobado, torneoAdmiteCambiosDeInscritos, torneoSinEmpezar } from '@/golf/tournament-status'
+import { modoDeJuego } from '@/golf/core/rules'
 import { usePestanaDelPanel } from './hooks/usePestanaDelPanel'
 import { PestanasDelPanel, idDelPanelDePestana, idDeLaPestana } from './components/PestanasDelPanel'
 import { EncabezadoDelPanel } from './components/EncabezadoDelPanel'
@@ -425,6 +426,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories,
             onAgregar={agregaDesdeLaBarra ? null : abrirAlta}
             contexto={{
               tournamentStatus, hcpCalcMode: tournament.hcp_calc_mode, sinTeeSoloInforma: sinTeeSoloInforma(tournament.modo_juego),
+              esNeto: modoDeJuego(tournament.modo_juego) === 'neto',
               editor: hcpEditor, torneoHcp,
               courseTees: tees.courseTees, catalogo: tees.catalogo, teesCargados: tees.cargados, teeEditable: mostrarTees,
               teesGuardando: tees.loading, teesErrores: tees.errors, onTee: (id, tee) => void onTee(id, tee),
@@ -448,6 +450,8 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories,
             hcpDeJuego={hcpDeJuego} ladosDeCopa={ladosDeCopa} teamFormat={teamFormat} teamSize={teamSize}
             capacidadDelGrupo={capacidadDelGrupo} trioDelGrupo={trioDelGrupo} rearmable={rearmable}
             onInscritosCambiaron={fetchPlayers}
+            // El índice se escribe en un solo lugar, la lista de inscritos: el toque lleva ahí con la casilla abierta.
+            onFaltaIndice={torneoAdmiteCambiosDeInscritos(tournamentStatus) ? (id) => { irA('inscritos'); hcpEditor.startEdit(id, inscritoPorId.get(id)?.handicap_at_registration ?? null) } : null}
           />
         )}
 

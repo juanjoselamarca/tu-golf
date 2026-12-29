@@ -27,7 +27,7 @@ describe('Best Ball Integration', () => {
     }
 
     const results = [calcularBestBall(teamA, HOLES_PAR72, PAR_TOTAL), calcularBestBall(teamB, HOLES_PAR72, PAR_TOTAL)]
-    const sorted = ordenarEquiposBestBall(results, 'stroke_play', 'gross')
+    const sorted = ordenarEquiposBestBall(results, 'stroke_play', 'gross', 'ultimos_hoyos')
 
     expect(sorted[0].teamId).toBe('a') // Eagles win (lower gross)
     expect(sorted[0].holesPlayed).toBe(18)
@@ -50,7 +50,7 @@ describe('Best Ball Integration', () => {
     }
 
     const results = [calcularBestBall(teamA, HOLES_PAR72, PAR_TOTAL), calcularBestBall(teamB, HOLES_PAR72, PAR_TOTAL)]
-    const sorted = ordenarEquiposBestBall(results, 'stableford', 'neto')
+    const sorted = ordenarEquiposBestBall(results, 'stableford', 'neto', 'ultimos_hoyos')
 
     expect(sorted[0].teamId).toBe('a')
     expect(sorted[0].totalStableford).toBeGreaterThan(sorted[1].totalStableford)

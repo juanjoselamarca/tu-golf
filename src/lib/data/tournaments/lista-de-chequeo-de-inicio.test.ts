@@ -85,10 +85,27 @@ describe('listaDeChequeoDeInicio', () => {
     expect(listaDeChequeoDeInicio({ ...r, groups: separados }).resumen).toBe('4 jugadores · 2 matches · 2 salidas')
   })
 
-  it('sin índice avisa con el nombre y no bloquea', () => {
+  const conUnoSinIndice = (torneo: object, format = 'match_play') => {
     const r = ryder()
     r.players[0] = jugador('a', { profiles: { name: 'Benjamín Ross', indice: null }, handicap_at_registration: null })
-    const l = listaDeChequeoDeInicio({ ...r, hcpCalcMode: 'whs' })
+    return listaDeChequeoDeInicio({ ...r, format, hcpCalcMode: 'whs', torneo: { hcpCalcMode: 'whs', ...torneo } })
+  }
+
+  it('sin índice, match play neto: bloquea y dice de quién falta', () => {
+    const l = conUnoSinIndice({ modoJuego: 'neto' })
+    expect(item(l, 'indice_y_tee')).toMatchObject({ ok: false, bloquea: true, pestana: 'inscritos' })
+    expect(l.motivo).toBe('Falta el índice de Benjamín Ross · Sin índice no hay golpes para su match')
+    expect(l.sinIndiceIds).toEqual([])
+  })
+
+  it('sin índice, match play gross: no falta nada', () => {
+    const l = conUnoSinIndice({ modoJuego: 'gross' })
+    expect(item(l, 'indice_y_tee')).toMatchObject({ ok: true, bloquea: false })
+    expect(l.motivo).toBeNull()
+  })
+
+  it('sin índice, neto individual: avisa con el nombre y no bloquea', () => {
+    const l = conUnoSinIndice({ modoJuego: 'neto' }, 'stroke_play')
     const i = item(l, 'indice_y_tee')!
     expect(i).toMatchObject({ ok: false, bloquea: false, pestana: 'inscritos' })
     expect(i.detalle).toContain('Benjamín Ross')
@@ -200,6 +217,7 @@ describe('invariante: motivoParaNoIniciar === null ⇔ ningún ítem bloquea', (
     { nombre: 'cuartetos', players: ['a', 'b', 'c', 'd'].map((id) => jugador(id)), groups: [grupo('G1', ['a', 'b', 'c', 'd'])] },
     { nombre: 'uno suelto', players: ['a', 'b', 'c'].map((id) => jugador(id)), groups: [grupo('G1', ['a', 'b'])] },
     { nombre: 'de a tres', players: ['a', 'b', 'c'].map((id) => jugador(id)), groups: [grupo('G1', ['a', 'b', 'c'])] },
+    { nombre: 'uno sin índice', players: [jugador('a'), jugador('b', { profiles: null, handicap_at_registration: null })], groups: [grupo('G1', ['a', 'b'])] },
     { nombre: 'uno solo', players: [jugador('a')], groups: [grupo('G1', ['a'])] },
     { nombre: 'retirado en grupo', players: [jugador('a'), jugador('b'), jugador('c', { status: 'withdrawn' })], groups: [grupo('G1', ['a', 'b', 'c'])] },
     { nombre: 'tarjeta incompleta', players: ['a', 'b'].map((id) => jugador(id)), groups: [grupo('G1', ['a', 'b'], { ronda_libre_id: 'r1' })] },
@@ -214,6 +232,7 @@ describe('invariante: motivoParaNoIniciar === null ⇔ ningún ítem bloquea', (
     {}, { totalRounds: 2 }, { hoyoInicio: 10, holeCount: 18 }, { organizerId: 'u-ajeno' },
     // Sin tee en WHS neto bloquea (diseño v4); en gross no.
     { hcpCalcMode: 'whs', modoJuego: 'neto', sinTeeIds: ['a'] }, { hcpCalcMode: 'whs', modoJuego: 'gross', sinTeeIds: ['a'] },
+    { hcpCalcMode: 'whs', modoJuego: 'neto' }, { hcpCalcMode: 'raw', modoJuego: 'neto' },
   ]
 
   for (const format of [...KNOWN_FORMAT_KEYS, null]) {

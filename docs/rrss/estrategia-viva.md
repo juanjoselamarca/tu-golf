@@ -3,7 +3,7 @@
 > Lo que sabemos **por datos propios** sobre qué funciona en la cuenta de Instagram de Golfers+.
 > `/rrss` lee este archivo ANTES que `plan-lanzamiento.md` y lo que diga acá pisa al plan.
 >
-> Última actualización: 14-dic-2026 · Piezas publicadas: **3** (p2 y p3 re-publicadas con voz) · Datos propios: **p1 a 3 días; p2 y p3 mudas a 30-49 h; p2 y p3 con voz a ~22 días**.
+> Última actualización: 22-dic-2026 · Piezas publicadas: **4** (p2 y p3 re-publicadas con voz; LB Open el 18-dic) · Las lecturas viven en `scripts/rrss/metricas/propias.json` y se leen con `node scripts/rrss/metricas.mjs`.
 
 ## Cómo se usa este archivo
 
@@ -184,6 +184,32 @@ Instagram web. Formato: estilo verde animado (Remotion), voz sintética, dato de
   distingue a la p1: un mito conocido que se discute («drive para el show…») y que se comparte (0,64 %).
   Dos piezas, un mismo día: no pasa el umbral; se anota y se espera.
 
+### Lectura del 21-dic-2026 y pieza del LB Open («Ver estadísticas» de Instagram web)
+
+| | Publicada | Visualizaciones | Espectadores | Me gusta | Coment. | Guardados | Compartidos | Seguidores |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| P1 «El drive es para el show» | 16-nov | 10.169 | 8.464 | 173 | 3 | 39 | 59 | 108 |
+| P2 v13 «Green isla» | 22-nov | 1.225 | 1.078 | 13 | 0 | 1 | 0 | 1 |
+| P3 v7 «Dónde se te van los golpes» | 22-nov | 709 | 621 | 14 | 0 | 1 | 0 | 0 |
+| LB Open, Copa Padre e Hijo (`DhE2K7RstaN`) | 18-dic 01:01 | 55 (a ~3 días) | 49 | 2 | 0 | 0 | 0 | 0 |
+
+- Cuenta: 121 seguidores. Últimos 30 días: 32 visitas al perfil y 1 toque en el enlace.
+- Lectura (no decisión): el alcance baja pieza a pieza y solo la P1 se compartió. Confusores de la del LB Open:
+  hora de publicación (01:01), tema de nicho y etiqueta «Contenido de IA».
+
+### Primera revisión semanal y radar (22-dic-2026)
+
+- **Repetimos:** mito conocido contra dato (p1: 1,16 % la mandó o la guardó; las otras, 0,16 % y 0,09 %).
+- **Enfriamos:** la pregunta con dato sin a quién mandársela (p2) y el dato que termina en la app (p3).
+- **Esta semana:** «¿Cuántas rondas bajan de 80?», la misma estructura de p1 con otro mito. Hipótesis:
+  si el espectador puede nombrar a quién mandárselo, los compartidos por espectador se acercan a los
+  de p1 (0,70 %).
+- **Radar** (6 cuentas, ~10 reels cada una, contra la mediana de su cuenta): Arccos 21× (un creador
+  muestra el aparato a cámara), 18Birdies 10× («Querido Santa»: 71,5 mil vistas con 10 compartidos,
+  parece pauta), Golf Digest 5× (Rickie Fowler no sabía que sus gorros vendieron 90 millones de
+  dólares), GOLF.com 4× (Annika y su hijo). Lo que se comparte de verdad es **un número que nadie se
+  esperaba** o una emoción con nombre propio. Lo primero lo podemos hacer; lo segundo pide famosos.
+
 ### Pieza 1 contra referencias externas (19-nov-2026)
 
 Fuentes:
@@ -277,7 +303,8 @@ para que cada pieza aprenda de la anterior sin sobre-reaccionar.
    | Seguir | seguidores nuevos / espectadores | 1,26 % | Audiencia futura |
    | Conversar | comentarios / espectadores | 0,04 % | Señal y comunidad |
 
-4. Se compara contra la **mediana de las piezas anteriores** (con menos de 3, contra la pieza 1).
+4. Se compara contra la **mediana de las piezas anteriores** (con menos de 3, contra la pieza 1), siempre con
+   la lectura de 7 días y solo con piezas que vieron al menos 300 personas. Lo calcula `node scripts/rrss/metricas.mjs`.
    Una pieza mejor o peor se anota; la estrategia cambia solo con el umbral.
 5. **Errores y fricción se corrigen al tiro, sin umbral:** un perfil que no convierte, un
    comentario sin respuesta, una portada que se corta.

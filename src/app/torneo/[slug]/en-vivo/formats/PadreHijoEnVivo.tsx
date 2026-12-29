@@ -28,8 +28,8 @@ export interface PadreHijoEnVivoProps extends TeamLeaderboardProps {
 }
 
 /**
- * El Padre-Hijo: scramble de parejas de un evento con la forma de una copa de 9 por neto (`rondaConFormaDeCopa`, la
- * misma que decide el neto en vivo). Best ball (golpes por jugador) y foursome no entran.
+ * El Padre-Hijo: scramble de parejas de un evento con la forma de una copa de 9 por neto (`rondaConFormaDeCopa`).
+ * Best ball (golpes por jugador) y foursome no entran.
  */
 export function esPadreHijoEnVivo(p: { teams: readonly LiveTeam[]; delEvento: boolean; formato: string | null | undefined; holeCount: number }): boolean {
   return p.delEvento

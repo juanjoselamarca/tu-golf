@@ -116,7 +116,7 @@ async function testBestBall() {
     assert((memberNames[team.id] ?? []).length === 2, 'memberNames trae los 2 jugadores')
     log(`    course handicaps (cancha real, tee blanco): ${team.jugadores.map((j) => `${j.nombre}=${j.handicapIndex}`).join(', ')}`)
 
-    const ordered = computeBestBallStandings(teams, holes, parTotal, 'best_ball' as FormatoJuego, 'neto' as ModoJuego)
+    const ordered = computeBestBallStandings(teams, holes, parTotal, 'best_ball' as FormatoJuego, 'neto' as ModoJuego, 'ultimos_hoyos')
     log(`    board best_ball (neto, 9 hoyos): ${ordered[0].teamNombre} | gross=${ordered[0].totalGross} neto=${ordered[0].totalNeto} (${ordered[0].overUnderNeto >= 0 ? '+' : ''}${ordered[0].overUnderNeto}) | thru=${ordered[0].holesPlayed}`)
     assert(ordered.length === 1, 'standings 1 equipo')
     assert(ordered[0].holesPlayed === seeded.length, `thru = ${seeded.length}`)

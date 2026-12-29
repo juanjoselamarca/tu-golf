@@ -4,7 +4,7 @@
 // sin darse cuenta: en el ensayo del LB Open (7-dic) un toque que no llegó al campo dejó a un jugador inscrito con
 // «--» y nadie lo vio hasta la fila. El primer «Agregar» sin el dato no inscribe: avisa y pide confirmarlo; el
 // segundo, sobre el mismo jugador, sí. Qué cuenta como «falta» es la fuente única `sinIndiceEnNingunaParte` (la
-// misma que marca «Falta índice o HCP» en la fila).
+// misma que marca «Falta índice» en la fila).
 
 import { useState } from 'react'
 import { sinIndiceEnNingunaParte } from '@/golf/core/compute-player-course-hcp'

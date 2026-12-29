@@ -99,6 +99,8 @@ export interface FollowedRow {
   score: number
   /** Strokes of the board's mode (net in a net board); absent when the board ranks by points. */
   strokes?: number
+  /** No handicap in a net board: `strokes` are gross and there is no position, points or net to tell. */
+  onlyGross?: true
   thru: number
 }
 
@@ -179,7 +181,7 @@ export function buildMatchNotification(
 /** "Pos T3 · -2 (70) · Thru 12" · Stableford "Pos T3 · 36 pts · Thru 12" · not started "Por comenzar". */
 function rowLine(t: FollowedTournament, row: FollowedRow): string {
   if (row.thru <= 0) return SPECTATOR_COPY.notStarted
-  const score = t.byPoints
+  const score = row.onlyGross ? `${row.strokes} gross` : t.byPoints
     ? formatScoreDelRanking(row.score, true, { conUnidad: true })
     : `${formatVsPar(row.score)}${row.strokes != null ? ` (${row.strokes})` : ''}`
   return [placeLabel(row.position), score, `${THRU_LABEL} ${formatThru(row.thru, t.totalHoles)}`].filter(Boolean).join(' · ')

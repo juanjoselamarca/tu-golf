@@ -32,7 +32,7 @@ const TOURNAMENT: ScoringTournament = {
   format: 'stroke_play',
   modo_juego: 'neto',
   formato_juego: 'stroke_play',
-  hole_count: 18,
+  desempate: 'ultimos_hoyos', hole_count: 18,
   total_rounds: 1,
   tees: null,
   hcp_calc_mode: null,
@@ -92,8 +92,8 @@ describe('useResumenBoard', () => {
     // Con la lógica vieja: completos=0 ('completed' no existe) y mejorNeto='--'
     // (guard n!==0 sobre la columna). Con el motor:
     expect(result.current.cards?.completos).toBe(2)
-    expect(result.current.cards?.mejorNeto).toMatchObject({ name: 'Ana Silva', score: 5 * 18 - 10, enCurso: false })
-    expect(result.current.cards?.mejorGross).toMatchObject({ name: 'Ana Silva', score: 5 * 18, enCurso: false })
+    expect(result.current.cards?.mejorNeto).toMatchObject({ nombres: ['Ana Silva'], score: 5 * 18 - 10, enCurso: false })
+    expect(result.current.cards?.mejorGross).toMatchObject({ nombres: ['Ana Silva'], score: 5 * 18, enCurso: false })
     // Filas en el orden del ranking del board público.
     expect(result.current.rows.map((r) => r.name)).toEqual(['Ana Silva', 'Beto Rojas'])
   })

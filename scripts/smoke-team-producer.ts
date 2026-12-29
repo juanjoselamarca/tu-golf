@@ -75,7 +75,7 @@ async function main() {
   }
 
   const holes = Array.from({ length: 18 }, (_, i) => ({ numero: i + 1, par: 4, stroke_index: i + 1 }))
-  const standings = computeScrambleStandings(teams, holes, 72, 'stroke_play', 'gross')
+  const standings = computeScrambleStandings(teams, holes, 72, 'stroke_play', 'gross', 'ultimos_hoyos')
   log(`computeScrambleStandings → ${standings.length} filas (pipe corre sin error)`)
   standings.forEach((s, i) => log(`  #${i + 1} ${s.teamNombre} | hcp=${s.teamHandicap} | jugados=${s.holesPlayed}`))
 

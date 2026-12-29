@@ -5,6 +5,7 @@
 // (vía tab Gross/Neto, salvo match_play donde el modo es exclusivo).
 
 import type { ModoJuego, FormatoJuego } from '@/golf/core/rules'
+import type { Desempate } from '@/golf/core/desempate'
 import type { CourseTeeRow } from '@/golf/courses/resolve-player-tee'
 import type { TablaStableford } from '@/golf/core/stableford-score'
 
@@ -19,8 +20,13 @@ export interface PuntosDeLaVista {
 
 export interface LeaderboardEntry {
   name: string
-  /** Course handicap de SCORING (9h en rondas de 9h: reparte strokes/neto). */
+  /** Course handicap de SCORING (9h en rondas de 9h: reparte strokes/neto). Con `sinIndice` no se lee ni se publica. */
   handicap: number
+  /**
+   * No tiene hándicap (null, no 0: un scratch sí tiene). Compite solo en gross: `rankEntries` lo deja fuera de toda
+   * clasificación neta y no publica su hándicap, su neto ni sus puntos netos.
+   */
+  sinIndice?: boolean
   /**
    * El número que el jugador RECONOCE como su handicap — el que va en la columna
    * HCP. Nunca es el de scoring: en una vuelta de 9 hoyos mostrar la mitad (8 en
@@ -64,6 +70,11 @@ export interface LeaderboardEntry {
   /** Categoría legible para Player.cat. Si no se especifica, 'General'. */
   cat?: string
   scores: (number | null)[]
+  /**
+   * Golpes NETOS por hoyo de la misma tarjeta que `scores` (bruto menos los golpes recibidos en ese hoyo). Es lo que
+   * compara el desempate de un ranking neto: con el bruto ganaba el de menor hándicap. Si falta alguno, un empate en neto queda empatado: nunca se desempata con el bruto.
+   */
+  netScores?: (number | null)[]
   /**
    * `round_number` de la ronda a la que pertenece `scores` (la última jugada).
    * En un torneo multi-ronda con canchas distintas, la tarjeta se pinta contra
@@ -142,6 +153,8 @@ export interface RoundLeaderboardContext {
 export interface TournamentLeaderboardContext extends RoundLeaderboardContext {
   modoJuego: ModoJuego
   formatoJuego: FormatoJuego
+  /** Qué hace el torneo con un empate (`desempateDelTorneo`). Obligatorio: un caller que lo olvida no compila. */
+  desempate: Desempate
   /**
    * Contexto PROPIO de las rondas que se juegan en otra cancha (o con otra
    * cantidad de hoyos) que la ronda 1, por `round_number`. Las rondas que no

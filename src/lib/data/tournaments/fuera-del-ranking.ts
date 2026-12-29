@@ -17,6 +17,7 @@ import {
   type GrupoConTarjetas,
   type InscritoFuera,
 } from '@/golf/leaderboard/fuera-del-ranking'
+import { totalEnPuntos } from '@/golf/leaderboard/board-rules'
 import { captureError } from '@/lib/error-tracking'
 import { boardPublicoRondaLibre, type VistaPublica } from './vista-publica'
 import { leerEstadosFuera } from './inscritos-fuera'
@@ -109,7 +110,7 @@ export function pieDeTarjetas(
         reason: inscrito.status_reason ?? null,
         ...(grupoDeTarjeta ? { group_id: grupoDeTarjeta(tarjeta) } : {}),
         ...(p && p.holes > 0
-          ? { score: { valor: p.total, esPuntos, grossTotal: p.grossTotal ?? null, hoyos: p.holes } }
+          ? { score: { valor: p.total, esPuntos: totalEnPuntos(p, esPuntos), grossTotal: p.grossTotal ?? null, hoyos: p.holes } }
           : {}),
       }
     })

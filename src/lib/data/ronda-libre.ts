@@ -20,9 +20,7 @@ import type { CourseHole, RondaLibre } from '@/types/ronda'
 import { conJugadoresOrdenados } from '@/lib/ronda/orden-jugadores'
 import type { Equipo, LoadRondaResult } from '@/app/ronda-libre/[codigo]/types'
 import { isTeamFormat } from '@/golf/formats'
-import { rondaConFormaDeCopa } from '@/golf/leaderboard/neto-en-vivo'
 import { tarjetaPublicaNetoCompleto } from '@/golf/ronda-libre/permisos'
-import { fetchTorneoParaNetoDeLaRonda } from './tournaments/tarjetas-que-anoto'
 import { esFormatoSkins } from '@/golf/formats/skins/clave'
 import { jugadoresDeDrive, leerDrives } from '@/golf/formats/drives-scramble'
 import type { SupabaseClient } from '@supabase/supabase-js'
@@ -267,14 +265,8 @@ export function parYSiDeLaRonda(
 }
 
 /**
- * Tarjetas cuyo torneo no se pudo leer para el neto en vivo y ya se avisaron (`cargarRondaLibreEnVivo`). Una lectura
- * buena saca la tarjeta, así que si el permiso vuelve a caer se avisa de nuevo.
- */
-const torneosParaNetoSinLeerAvisados = new Set<string>()
-
-/**
- * Tarjetas cuya escala del HCP visible falló de forma permanente y ya se avisaron (`cargarRondaLibreEnVivo`). Igual que
- * el torneo para el neto: una lectura buena saca la tarjeta y, si vuelve a caer, se avisa de nuevo.
+ * Tarjetas cuya escala del HCP visible falló de forma permanente y ya se avisaron (`cargarRondaLibreEnVivo`). Una
+ * lectura buena saca la tarjeta y, si vuelve a caer, se avisa de nuevo.
  */
 const escalasSinLeerAvisadas = new Set<string>()
 
@@ -419,7 +411,7 @@ export async function cargarRondaLibreEnVivo(
     // de 9 hoyos, sin filtrar por la marca de inscripción (una tarjeta sin `handicap_de_inscripcion` igual es del torneo).
     // Si la lectura falla por señal, lanza → 503 no-store y el visor conserva lo último bueno (Fable #1031 P1-B). Si
     // falla de forma permanente (permisos), un 503 dejaría la vista muerta en cada poll: sigue con la de 18, avisa una
-    // vez por tarjeta y la respuesta no queda en el CDN (`escalaDelHcpSinLeer`), igual que el torneo para el neto.
+    // vez por tarjeta y la respuesta no queda en el CDN (`escalaDelHcpSinLeer`).
     let escalaDelHcpSinLeer = false
     // Respuesta pública de la tarjeta de una copa: su neto se publica completo (`tarjetaPublicaNetoCompleto`).
     const leerCourseHandicaps = () => courseHandicapsDeRonda(supabase, ronda, finalParTotal, leerIndices, {
@@ -482,38 +474,16 @@ export async function cargarRondaLibreEnVivo(
     // Equipos (solo modalidades por equipo). La lectura que LANZA: un error no puede pasar por "sin equipos"
     // (con [] una ronda de equipos de club se publicaba solo bruto, 200 cacheable en el CDN; revisión PR B 25-nov).
     // El catch devuelve 'error' → 503 no-store y el cliente conserva lo que tenía.
-    // Torneo de la tarjeta: con él la tabla de la ronda muestra el neto en vivo de la copa (`netoEnVivoDeLaTarjeta`), el
-    // mismo de la tabla del torneo. Se pregunta a la base en toda ronda con la forma de una copa de 9, lleve o no la
-    // marca de inscripción (`permisos.ts`, «Tarjeta de torneo»: leer el torneo no se prefiltra; el scorer y el board
-    // tampoco lo hacen). Una ronda libre suelta no tiene grupo: `null`. Si la lectura
-    // falla: `undefined` («no se pudo leer», como un `parMap` vacío): la ruta omite la clave y no deja la respuesta en el
-    // CDN, y el visor conserva el último torneo bueno. Nunca un 503 por esto.
-    const formaDeCopa = rondaConFormaDeCopa({ hoyos: ronda.holes, formato: ronda.formato_juego, modo: ronda.modo_juego })
-    const [equiposPorRonda, torneo] = await Promise.all([
-      isTeamFormat(ronda.formato_juego) ? fetchEquiposDeRondas(supabase, [ronda.id]) : null,
-      formaDeCopa
-        ? fetchTorneoParaNetoDeLaRonda(supabase, ronda.id).then((t) => {
-          // Lectura buena: la tarjeta vuelve a quedar armada para avisar si el permiso cae otra vez.
-          torneosParaNetoSinLeerAvisados.delete(ronda.id)
-          return t
-        }).catch((err): undefined => {
-          // Una vez por tarjeta e instancia: cada visor la relee cada 10 s y un permiso caído no debe avisar en cada una.
-          if (!torneosParaNetoSinLeerAvisados.has(ronda.id)) {
-            torneosParaNetoSinLeerAvisados.add(ronda.id)
-            void captureError(err, { context: 'data.cargarRondaLibreEnVivo.torneo', level: 'error', meta: { codigo } })
-          }
-          return undefined
-        })
-        : null,
-    ])
-    const equipos: Equipo[] = equiposPorRonda?.get(ronda.id) ?? []
+    const equipos: Equipo[] = isTeamFormat(ronda.formato_juego)
+      ? (await fetchEquiposDeRondas(supabase, [ronda.id])).get(ronda.id) ?? []
+      : []
 
     // Lectura buena: las tarjetas vuelven a quedar armadas para avisar si algo cae otra vez.
     if (netoPublico) netosPublicosSinLeerAvisados.delete(base.id)
     cargasEnVivoFallidasAvisadas.delete(codigo)
     return {
       status: 'ok', ronda, parMap, siMap, courseHcpMap, courseHcpCompletoMap, displayHcpMap,
-      sinIndice: [...sinIndice], equipos, torneo, escalaDelHcpSinLeer, netoPublicoSinLeer,
+      sinIndice: [...sinIndice], equipos, escalaDelHcpSinLeer, netoPublicoSinLeer,
     }
   } catch (err) {
     if (!cargasEnVivoFallidasAvisadas.has(codigo)) {

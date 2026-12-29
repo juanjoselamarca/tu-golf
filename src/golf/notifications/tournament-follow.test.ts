@@ -12,6 +12,12 @@ const T: FollowedTournament = { slug: 'lb-open', name: 'LB Open', totalHoles: 18
 const row = (name: string, position: string | null, score: number, thru: number, strokes?: number): FollowedRow =>
   ({ name, position, score, thru, ...(strokes != null ? { strokes } : {}) })
 
+describe('jugador sin hándicap en un torneo neto', () => {
+  it('dice su gross, sin posición ni «vs par» neto', () => {
+    expect(buildPlayerNotification(T, 'p1', { ...row('Beto Soto', null, 0, 12, 50), onlyGross: true }).body).toBe('50 gross · Thru 12')
+  })
+})
+
 describe('tags', () => {
   it('one tag per target, with the prefixes the service worker knows', () => {
     expect(tournamentTag('lb-open')).toBe(`${TAG_TOURNAMENT_PREFIX}lb-open`)

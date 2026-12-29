@@ -27,6 +27,28 @@ describe('PasoConfirmar — Editar mientras se crea la ronda', () => {
   })
 })
 
+describe('PasoConfirmar — jugador sin índice', () => {
+  const fila = (formato: 'stroke_play' | 'match_play', indices: Array<number | null>) => {
+    const { container, unmount } = render(
+      <PasoConfirmar
+        cancha="Los Leones" forma={{ holes: 18, hoyoInicio: 1, esMultiRecorrido: false }} mitad="front"
+        recorridosElegidos={[]} formato={formato} modo="neto" teeGlobal="Azul" fecha="2026-11-12"
+        jugadores={indices.map((indice, i) => ({ id: `j${i}`, nombre: `Jugador ${i}`, indice, tees: null, esCreador: i === 0 })) as never}
+        equipos={[]} llevaElScoreDelGrupo={false} hcpVisibleDe={() => null} hayVariosTees={false}
+        problema={null} creando={false} onEditar={vi.fn()} onCrear={vi.fn()}
+      />,
+    )
+    const texto = container.textContent!
+    unmount()
+    return texto
+  }
+  it('promete «juega solo en gross» solo si la ronda se puede crear así', () => {
+    expect(fila('stroke_play', [12, null])).toContain('juega solo en gross')
+    expect(fila('stroke_play', [null, null])).not.toContain('juega solo en gross')
+    expect(fila('match_play', [12, null])).not.toContain('juega solo en gross')
+  })
+})
+
 describe('fechaDelResumen', () => {
   const hoy = new Date('2026-11-26T12:00:00')
   it('día de la semana con mayúscula y sin año si es el actual', () => {

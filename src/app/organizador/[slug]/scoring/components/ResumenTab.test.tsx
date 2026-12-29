@@ -31,6 +31,7 @@ function board(rows: Player[]): UseResumenBoardReturn {
     error: false,
     rows,
     cards: { conScore: 0, totalJugadores: rows.length, completos: 0, mejorGross: null, mejorNeto: null },
+    notaDesempate: null,
     reload: vi.fn(),
   } as unknown as UseResumenBoardReturn
 }
@@ -57,7 +58,7 @@ function jugador(id: string, handicap_at_registration: number | null): ScoringPl
 describe('ResumenTab · handicap', () => {
   it('un plus se muestra con signo +, nunca como el negativo que guarda la base', () => {
     render(
-      <ResumenTab
+      <ResumenTab modoJuego="neto"
         board={board([fila('p1', 'Ana', -2), fila('p2', 'Beto', 12.4)])}
         roster={[jugador('p1', -2), jugador('p2', 12.4)]}
         hcpCalcMode="whs"
@@ -73,7 +74,7 @@ describe('ResumenTab · handicap', () => {
 
   it('sin handicap en el roster cae al del board, y sin ninguno muestra "--"', () => {
     render(
-      <ResumenTab
+      <ResumenTab modoJuego="neto"
         board={board([fila('p1', 'Ana', -3)])}
         roster={[jugador('p1', null)]}
         hcpCalcMode="whs"
@@ -85,7 +86,7 @@ describe('ResumenTab · handicap', () => {
 
   it('torneo no WHS: rótulo HCP y el número sin decimal forzado', () => {
     render(
-      <ResumenTab
+      <ResumenTab modoJuego="neto"
         board={board([fila('p1', 'Ana', -2)])}
         roster={[jugador('p1', -2)]}
         hcpCalcMode={null}
@@ -98,7 +99,7 @@ describe('ResumenTab · handicap', () => {
 
   it('el input es de texto: un type="number" descarta el "+2" y la coma de "18,5"', () => {
     render(
-      <ResumenTab
+      <ResumenTab modoJuego="neto"
         board={board([fila('p1', 'Ana', -2)])}
         roster={[jugador('p1', -2)]}
         hcpCalcMode="whs"
@@ -114,13 +115,13 @@ describe('ResumenTab · handicap', () => {
 // El hook real detrás de la vista: lo que se tipea en el input es lo que llega a la base.
 function ResumenConEditor({ roster }: { roster: ScoringPlayer[] }) {
   const hcpEditor = useHcpEditor({ slug: 's', onSaved: vi.fn(), hcpCalcMode: 'whs', course: null, onConflicto: vi.fn() })
-  return <ResumenTab board={board([fila('p1', 'Ana', -2)])} roster={roster} hcpEditor={hcpEditor} hcpCalcMode="whs" />
+  return <ResumenTab modoJuego="neto" board={board([fila('p1', 'Ana', -2)])} roster={roster} hcpEditor={hcpEditor} hcpCalcMode="whs" />
 }
 
 function ResumenConEditorDos() {
   const hcpEditor = useHcpEditor({ slug: 's', onSaved: vi.fn(), hcpCalcMode: 'whs', course: null, onConflicto: vi.fn() })
   return (
-    <ResumenTab
+    <ResumenTab modoJuego="neto"
       board={board([fila('p1', 'Ana', -2), fila('p2', 'Bea', 8)])}
       roster={[jugador('p1', -2), jugador('p2', 8)]}
       hcpEditor={hcpEditor}
@@ -132,13 +133,13 @@ function ResumenConEditorDos() {
 describe('ResumenTab · uso en cancha', () => {
   it('el botón y el input miden ≥44 px de alto con fuente de 16 px (sin zoom de iOS)', () => {
     const { rerender } = render(
-      <ResumenTab board={board([fila('p1', 'Ana', -2)])} roster={[jugador('p1', -2)]} hcpEditor={editor()} hcpCalcMode="whs" />,
+      <ResumenTab modoJuego="neto" board={board([fila('p1', 'Ana', -2)])} roster={[jugador('p1', -2)]} hcpEditor={editor()} hcpCalcMode="whs" />,
     )
     const boton = screen.getByRole('button', { name: /Editar índice de .*: \+2\.0$/ })
     expect(boton.style.minHeight).toBe('44px')
     expect(boton.style.fontSize).toBe('16px')
     rerender(
-      <ResumenTab board={board([fila('p1', 'Ana', -2)])} roster={[jugador('p1', -2)]} hcpEditor={editor({ editingId: 'p1', editValue: '+2' })} hcpCalcMode="whs" />,
+      <ResumenTab modoJuego="neto" board={board([fila('p1', 'Ana', -2)])} roster={[jugador('p1', -2)]} hcpEditor={editor({ editingId: 'p1', editValue: '+2' })} hcpCalcMode="whs" />,
     )
     const input = screen.getByRole('textbox', { name: 'Índice de inscripción' }) as HTMLInputElement
     expect(input.style.minHeight).toBe('44px')
@@ -147,7 +148,7 @@ describe('ResumenTab · uso en cancha', () => {
 
   it('guardando: input deshabilitado y "Guardando…" visible', () => {
     render(
-      <ResumenTab board={board([fila('p1', 'Ana', -2)])} roster={[jugador('p1', -2)]} hcpEditor={editor({ editingId: 'p1', editValue: '+2', guardando: new Set(['p1']) })} hcpCalcMode="whs" />,
+      <ResumenTab modoJuego="neto" board={board([fila('p1', 'Ana', -2)])} roster={[jugador('p1', -2)]} hcpEditor={editor({ editingId: 'p1', editValue: '+2', guardando: new Set(['p1']) })} hcpCalcMode="whs" />,
     )
     expect((screen.getByRole('textbox', { name: 'Índice de inscripción' }) as HTMLInputElement).disabled).toBe(true)
     expect(screen.getByRole('status').textContent).toBe('Guardando…')
@@ -211,5 +212,51 @@ describe('ResumenTab · editar el handicap en el DOM', () => {
     soltar(12)
     await vi.waitFor(() => expect(screen.queryByRole('textbox')).toBeNull())
     expect(updatePlayerHandicap).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('ResumenTab · empate en el primer lugar', () => {
+  const con = (nombres: string[], score: number | null = 72) => {
+    const b = board([fila('a', 'Fila', 10)])
+    const lider = { nombres, score, thru: 18, enCurso: false }
+    render(<ResumenTab modoJuego="neto" board={{ ...b, cards: { ...b.cards!, mejorGross: lider } }} roster={[]} hcpEditor={editor()} hcpCalcMode={null} />)
+  }
+  it('nombra a los dos; con tres dice cuántos', () => {
+    con(['Ana Silva', 'Zoe Díaz'])
+    expect(screen.getByText('Ana y Zoe')).toBeTruthy()
+    con(['Ana Silva', 'Zoe Díaz', 'Leo Paz'])
+    expect(screen.getByText('Empatan 3')).toBeTruthy()
+  })
+  it('mismo nombre de pila: nombres completos; sin golpes comunes dice «Empate»', () => {
+    con(['Juan Ross', 'Juan Paz'], null)
+    expect(screen.getByText('Juan Ross y Juan Paz')).toBeTruthy()
+    expect(screen.getByText('Empate')).toBeTruthy()
+  })
+})
+
+describe('ResumenTab · sin índice', () => {
+  const sin = (id: string, name: string): Player => ({ ...fila(id, name, 0), hcp: null, hcpDisplay: null, sinIndice: true, holes: 18, grossTotal: 80, netTotal: undefined }) as Player
+  const pintar = (modo: string, inscrito: number | null = null, f: Player = sin('p1', 'Ana')) => {
+    const e = editor()
+    render(<ResumenTab modoJuego={modo} board={board([f])} roster={[jugador('p1', inscrito)]} hcpCalcMode="whs" hcpEditor={e} />)
+    return e
+  }
+
+  it('neto: «Falta índice» es la misma casilla del editor, tocable', () => {
+    const e = pintar('neto')
+    const casilla = screen.getByRole('button', { name: /de Ana: Falta índice/ })
+    expect(casilla.textContent).toBe('Falta índice')
+    fireEvent.click(casilla)
+    expect(e.startEdit).toHaveBeenCalledWith('p1', null)
+  })
+
+  it('gross: no se pide', () => {
+    pintar('gross')
+    expect(screen.queryByText(/Falta/)).toBeNull()
+  })
+
+  it('un 0 escrito es scratch: se ve 0.0 y no falta nada', () => {
+    pintar('neto', 0, fila('p1', 'Ana', 0))
+    expect(screen.getByRole('button', { name: /de Ana/ }).textContent).toBe('0.0')
   })
 })
