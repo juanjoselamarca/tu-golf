@@ -38,7 +38,7 @@ export default defineConfig({
         test: {
           name: 'unit',
           exclude: ['src/__tests__/integration/**', 'src/__tests__/prod/**', ...TESTS_CON_PROCESOS],
-          setupFiles: ['src/__tests__/setup/offline-env.ts'],
+          setupFiles: ['src/__tests__/setup/offline-env.ts', 'src/__tests__/setup/testing-library-plazo.ts'],
           sequence: { groupOrder: 0 },
         },
       },
@@ -47,7 +47,7 @@ export default defineConfig({
         test: {
           name: 'procesos',
           include: TESTS_CON_PROCESOS,
-          setupFiles: ['src/__tests__/setup/offline-env.ts'],
+          setupFiles: ['src/__tests__/setup/offline-env.ts', 'src/__tests__/setup/testing-library-plazo.ts'],
           sequence: { groupOrder: 1 },
           fileParallelism: false,
         },
