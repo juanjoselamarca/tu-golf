@@ -12,12 +12,14 @@
  *   auth  — /auth/v1/health de Supabase
  *
  * Avisa solo en CAMBIOS de estado (caída / vuelta) y nunca por un blip aislado:
- *   --local   Task Scheduler del PC cada 5 min. Caída = 2 chequeos fallidos seguidos.
+ *   --local   Task Scheduler del PC cada 5 min. Caída = 2 chequeos fallidos seguidos, y el aviso lo da GitHub tras
+ *             mirarla desde fuera (el PC le pide una corrida de uptime.yml; ver gestionarAviso, 29-dic-2026).
  *             Estado fuera de OneDrive (%LOCALAPPDATA%\GolfersPlus\monitor), escritura atómica.
  *             Salud, logs y reinicio por la Management API con SUPABASE_MONITOR_TOKEN (.env.local del PC):
  *             token acotado al proyecto de prod con Project Settings de lectura y escritura y Logs de
  *             lectura, sin acceso a la base.
- *   --gha     GitHub Actions cada 10 min (respaldo con el PC apagado). Caída = falla dos veces
+ *   --gha     GitHub Actions: lo pide el PC al ver una caída (confirmación desde fuera) y corre solo cada 10 min
+ *             como respaldo con el PC apagado (el cron de GitHub se atrasa horas). Caída = falla dos veces
  *             con 25 s de diferencia. Estado = conclusión (success/failure) de la última corrida
  *             terminada; la conclusión significa "caída AVISADA", así un Telegram fallido se reintenta.
  *   --notify "<texto>"  Aviso suelto (lo usa el scorer smoke cuando falla fuera de un PR).
@@ -35,6 +37,7 @@ import { sendNew } from '../ceo/telegram.mjs';
 import { projectRefDe } from '../lib/supabase-ref.mjs';
 
 const SITE = 'https://golfersplus.vercel.app';
+const REPO_GH = 'juanjoselamarca/tu-golf';
 const TIMEOUT_MS = 15_000;
 const GHA_RETRY_MS = 25_000;
 export const FAILS_TO_ALERT = 2;
@@ -258,6 +261,87 @@ ${body}`);
   return Boolean(id);
 }
 
+/**
+ * Confirmación desde fuera (29-dic-2026). El 28-dic el monitor del PC avisó dos caídas que no existieron: a las 15:50Z
+ * fallaron las tres sondas a la vez (la red del PC) y a las 20:26Z la web no respondió en 15 s con el PC saturado
+ * (en el chequeo de las 20:06Z node había tardado 1198 s en arrancar; db y auth respondían). GitHub, Supabase y los
+ * logs veían prod sana. Desde ahora el PC no avisa una caída por su cuenta: le pide al monitor de GitHub (uptime.yml)
+ * que mire prod desde fuera, y ese avisa si la confirma, y avisa «volvió» con su propio estado. Mientras el PC la siga
+ * viendo caída, lo vuelve a pedir cada REDISPARO_MS (el primero pudo ver un blip; GitHub no repite el aviso).
+ * El PC solo avisa él mismo si no pudo pedirlo y alguna sonda respondió: entonces el PC tiene internet y la falla es
+ * de prod. Si fallaron todas por red y tampoco pudo pedirlo, es el PC el que está sin red: no avisa y reintenta.
+ */
+export const REDISPARO_MS = 15 * 60_000;
+
+/** Pura. Las tres sondas sin respuesta (timeout o red; status 0) = lo más probable es que el PC no tenga red. */
+export const sinRedDelPc = results => results.length > 0 && results.every(r => !r.ok && r.status === 0);
+
+/**
+ * Avisos del monitor del PC, con dependencias inyectadas (testeable).
+ *   next      — salida de nextState
+ *   estado    — { ultimaConfirmacion, avisoLocal, vueltaPendiente } guardado del chequeo anterior
+ *   pedirConfirmacion() → true si GitHub aceptó la corrida
+ *   avisar(texto) → true si salió el Telegram
+ * → { sent, ultimaConfirmacion, avisoLocal, vueltaPendiente, motivo }. sent=false hace que afterSend reintente.
+ */
+export async function gestionarAviso({ next, results, estado = {}, now, pedirConfirmacion, avisar }) {
+  const ultima = typeof estado.ultimaConfirmacion === 'number' ? estado.ultimaConfirmacion : null;
+  const avisoLocal = estado.avisoLocal === true;
+  const vueltaPendiente = estado.vueltaPendiente === true;
+  if (next.alert === 'up') {
+    // GitHub avisa «volvió» si él había avisado la caída; si el aviso lo dio el PC, el PC avisa que volvió.
+    const pedida = await pedirConfirmacion();
+    const salio = avisoLocal ? await avisar(upMessage(next.downSince, now, 'monitor PC')) : true;
+    return { sent: salio, ultimaConfirmacion: null, avisoLocal: avisoLocal && !salio, vueltaPendiente: !pedida, motivo: 'volvió' };
+  }
+  if (!next.state.down) {
+    // Arriba: si quedó pendiente avisarle a GitHub que volvió, se reintenta.
+    const pedida = vueltaPendiente ? await pedirConfirmacion() : false;
+    return { sent: true, ultimaConfirmacion: null, avisoLocal: false, vueltaPendiente: vueltaPendiente && !pedida, motivo: null };
+  }
+  const toca = next.alert === 'down' || ultima == null || now - ultima >= REDISPARO_MS;
+  if (!toca) return { sent: true, ultimaConfirmacion: ultima, avisoLocal, vueltaPendiente: false, motivo: 'esperando a GitHub' };
+  if (await pedirConfirmacion()) {
+    return { sent: true, ultimaConfirmacion: now, avisoLocal, vueltaPendiente: false, motivo: 'pedí a GitHub que la confirme desde fuera' };
+  }
+  // No pude pedirlo. Si la caída ya estaba avisada, no se repite: se reintenta pedirlo en el próximo chequeo.
+  if (next.alert !== 'down') return { sent: true, ultimaConfirmacion: ultima, avisoLocal, vueltaPendiente: false, motivo: 'no pude pedirle a GitHub; reintento' };
+  if (sinRedDelPc(results)) {
+    return { sent: false, ultimaConfirmacion: ultima, avisoLocal, vueltaPendiente: false, motivo: 'no respondió nada y tampoco pude llegar a GitHub: el PC está sin red, no aviso' };
+  }
+  const salio = await avisar(downMessage(results, next.state.downSince, 'monitor PC; no pude confirmarla desde fuera'));
+  return { sent: salio, ultimaConfirmacion: ultima, avisoLocal: salio, vueltaPendiente: false, motivo: 'GitHub no respondió y el PC sí tiene red: aviso yo' };
+}
+
+/** Pide una corrida de uptime.yml (workflow_dispatch). → true si GitHub la aceptó. */
+function pedirConfirmacionAGitHub() {
+  try {
+    execFileSync('gh', ['workflow', 'run', 'uptime.yml', '--repo', REPO_GH], { stdio: 'pipe', windowsHide: true, timeout: 30_000 });
+    console.log('pedí a GitHub (uptime.yml) que mire prod desde fuera');
+    return true;
+  } catch (e) {
+    console.log(`⚠ No pude pedirle a GitHub la confirmación (${(e.stderr?.toString() || e.message).trim().slice(0, 200)}).`);
+    return false;
+  }
+}
+
+/**
+ * ¿Confirmó GitHub la caída? = alguna corrida de uptime.yml terminada en failure desde `desde` (failure = caída vista
+ * desde fuera; ver ghaExitCode). Decide si vale la pena lanzar el diagnóstico (gasta cupo y escribe a Telegram).
+ */
+function caidaConfirmadaDesdeFuera(desde) {
+  try {
+    const out = execFileSync('gh', ['run', 'list', '--repo', REPO_GH, '--workflow', 'uptime.yml', '--status', 'completed', '--limit', '5', '--json', 'conclusion,createdAt'],
+      { stdio: 'pipe', windowsHide: true, timeout: 30_000 }).toString();
+    return confirmadaEnCorridas(JSON.parse(out), desde);
+  } catch { return false; }
+}
+
+/** Pura. */
+export function confirmadaEnCorridas(runs, desde) {
+  return Array.isArray(runs) && runs.some(r => r?.conclusion === 'failure' && Date.parse(r.createdAt) >= (desde ?? 0));
+}
+
 /** Decisión del modo GitHub (pura). prev = conclusión de la última corrida terminada. */
 export function ghaDecision({ ok, prev }) {
   if (!ok && prev !== 'failure') return { alert: 'down' };
@@ -332,11 +416,15 @@ async function runLocal() {
     return;
   }
   const next = nextState(raw, ok, now);
-  let sent = true;
-  if (next.alert === 'down') sent = await telegram(downMessage(results, next.state.downSince, 'monitor PC'));
-  if (next.alert === 'up') sent = await telegram(upMessage(next.downSince, now, 'monitor PC'));
+  // El PC no avisa solo: le pide a GitHub que confirme desde fuera (ver gestionarAviso).
+  const aviso = await gestionarAviso({ next, results, now, estado: raw, pedirConfirmacion: pedirConfirmacionAGitHub, avisar: texto => telegram(texto) });
+  const sent = aviso.sent;
   const state = afterSend(next, sent);
-  const base = { ...state, lastCheck: now, last: results }; // ms: lo lee nextState para saber si el chequeo anterior fue reciente
+  const base = {
+    ...state, lastCheck: now, last: results, // ms: lo lee nextState para saber si el chequeo anterior fue reciente
+    ultimaConfirmacion: aviso.ultimaConfirmacion, avisoLocal: aviso.avisoLocal, vueltaPendiente: aviso.vueltaPendiente,
+    diagnosticoLanzado: state.down && raw?.diagnosticoLanzado === true,
+  };
   // Auto-recuperación (ver debeReiniciar / aplicarReinicio). Los contadores son por caída: se reinician al volver.
   let rein = next.state.down
     ? { lastRestart: typeof raw?.lastRestart === 'number' ? raw.lastRestart : null, reinicios: Number.isInteger(raw?.reinicios) ? raw.reinicios : 0, escalado: raw?.escalado === true }
@@ -353,10 +441,13 @@ async function runLocal() {
       avisar: texto => telegram(texto),
     });
   }
+  // Diagnóstico (sesión de Claude que gasta cupo y escribe a Telegram) solo para una caída que alguien confirmó: GitHub
+  // desde fuera o, si GitHub no respondía, el aviso del propio PC. Va DESPUÉS de decidir el reinicio: así sabe qué hizo el sistema.
+  const diagnosticar = state.down && !base.diagnosticoLanzado && (aviso.avisoLocal || caidaConfirmadaDesdeFuera(state.downSince));
+  if (diagnosticar) base.diagnosticoLanzado = true;
   guardarEstado(file, { ...base, ...rein });
-  // Diagnóstico al confirmar la caída, DESPUÉS de decidir el reinicio: así sabe qué hizo el sistema.
-  if (next.alert === 'down') lanzarDiagnostico({ results, downSince: next.state.downSince, arranqueS, reinicio: { pedido: decision?.reiniciar === true, motivo: decision?.motivo ?? null, ejecutado: resultadoReinicio?.ok === true, detalle: resultadoReinicio?.texto ?? null, intentos_en_esta_caida: rein.reinicios } });
-  console.log(`${new Date(now).toISOString()} ${ok ? 'OK' : 'FALLA'} ${results.map(r => `${r.name}=${r.detail}`).join(' | ')}${next.alert ? ` → aviso ${next.alert}${sent ? '' : ' (NO salió; se reintenta)'}` : ''}`);
+  if (diagnosticar) lanzarDiagnostico({ results, downSince: next.state.downSince, arranqueS, reinicio: { pedido: decision?.reiniciar === true, motivo: decision?.motivo ?? null, ejecutado: resultadoReinicio?.ok === true, detalle: resultadoReinicio?.texto ?? null, intentos_en_esta_caida: rein.reinicios } });
+  console.log(`${new Date(now).toISOString()} ${ok ? 'OK' : 'FALLA'} ${results.map(r => `${r.name}=${r.detail}`).join(' | ')}${next.alert ? ` → aviso ${next.alert}${sent ? '' : ' (NO salió; se reintenta)'}` : ''}${aviso.motivo ? ` [${aviso.motivo}]` : ''}`);
 }
 
 async function previousRunConclusion() {

@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   nextState, downMessage, upMessage, FAILS_TO_ALERT, sanitizeState, afterSend, ghaDecision, ghaExitCode, pickPreviousConclusion,
   debeReiniciar, aplicarReinicio, RESTART_COOLDOWN_MS, MAX_REINICIOS_POR_CAIDA, ESTADOS_EN_TRANSICION, resultadoDeSondeo,
-  STALE_CHECK_MS, ultimoChequeo, chequeoConfiable } from './uptime.mjs';
+  STALE_CHECK_MS, ultimoChequeo, chequeoConfiable, gestionarAviso, sinRedDelPc, confirmadaEnCorridas, REDISPARO_MS } from './uptime.mjs';
 
 const T0 = Date.parse('2026-10-02T22:35:00Z'); // 19:35 Chile
 const MIN = 60_000;
@@ -257,5 +257,98 @@ describe('monitor — chequeo desde un PC saturado', () => {
   it('arranque no medible no silencia la alerta', () => {
     expect(chequeoConfiable({ ok: false, arranqueS: undefined }).confiable).toBe(true);
     expect(chequeoConfiable({ ok: false, arranqueS: NaN }).confiable).toBe(true);
+  });
+});
+
+describe('monitor del PC — confirmación desde fuera antes de avisar (29-dic-2026)', () => {
+  const caida = nextState({ fails: 1, lastCheck: T0, firstFail: T0 }, false, T0 + 5 * MIN);
+  const soloWeb = [
+    { name: 'web', ok: false, status: 0, detail: 'sin respuesta en 15 s' },
+    { name: 'db', ok: true, status: 200, detail: '200' },
+    { name: 'auth', ok: true, status: 200, detail: '200' },
+  ];
+  const todoSinRed = soloWeb.map(r => ({ ...r, ok: false, status: 0, detail: 'fetch failed' }));
+  const deps = ({ pide = true, sale = true } = {}) => {
+    const llamadas = { pedidas: 0, avisos: [] };
+    return {
+      llamadas,
+      pedirConfirmacion: async () => { llamadas.pedidas++; return pide; },
+      avisar: async t => { llamadas.avisos.push(t); return sale; },
+    };
+  };
+
+  it('la caída del 28-dic 20:26Z (solo la web, PC saturado): el PC NO avisa, le pide a GitHub', async () => {
+    expect(caida.alert).toBe('down');
+    const d = deps();
+    const r = await gestionarAviso({ next: caida, results: soloWeb, now: T0 + 5 * MIN, ...d });
+    expect(d.llamadas.pedidas).toBe(1);
+    expect(d.llamadas.avisos).toEqual([]);
+    expect(r).toMatchObject({ sent: true, ultimaConfirmacion: T0 + 5 * MIN, avisoLocal: false });
+  });
+  it('la del 28-dic 15:50Z (nada responde) sin poder llegar a GitHub: es el PC sin red → no avisa y reintenta', async () => {
+    const d = deps({ pide: false });
+    const r = await gestionarAviso({ next: caida, results: todoSinRed, now: T0 + 5 * MIN, ...d });
+    expect(d.llamadas.avisos).toEqual([]);
+    expect(r.sent).toBe(false); // afterSend vuelve a "no avisada": el próximo chequeo lo intenta de nuevo
+    expect(afterSend(caida, r.sent).down).toBe(false);
+  });
+  it('sin GitHub pero con red (db responde y la web no): el PC avisa él mismo, diciendo que no la confirmó', async () => {
+    const d = deps({ pide: false });
+    const r = await gestionarAviso({ next: caida, results: soloWeb, now: T0 + 5 * MIN, ...d });
+    expect(d.llamadas.avisos).toHaveLength(1);
+    expect(d.llamadas.avisos[0]).toContain('no pude confirmarla desde fuera');
+    expect(r).toMatchObject({ sent: true, avisoLocal: true });
+  });
+  it('sigue caída: vuelve a pedir a GitHub cada REDISPARO_MS, nunca un Telegram repetido', async () => {
+    const sigue = nextState(caida.state, false, T0 + 10 * MIN);
+    expect(sigue.alert).toBeNull();
+    const d = deps();
+    const antes = await gestionarAviso({ next: sigue, results: soloWeb, now: T0 + 10 * MIN, estado: { ultimaConfirmacion: T0 + 5 * MIN }, ...d });
+    expect(d.llamadas.pedidas).toBe(0);
+    expect(antes.ultimaConfirmacion).toBe(T0 + 5 * MIN);
+    const despues = await gestionarAviso({ next: sigue, results: soloWeb, now: T0 + 5 * MIN + REDISPARO_MS, estado: { ultimaConfirmacion: T0 + 5 * MIN }, ...d });
+    expect(d.llamadas.pedidas).toBe(1);
+    expect(despues.ultimaConfirmacion).toBe(T0 + 5 * MIN + REDISPARO_MS);
+    expect(d.llamadas.avisos).toEqual([]);
+  });
+  it('vuelve: le pide a GitHub (que avisa «volvió» si él avisó); el PC no manda nada si no avisó la caída', async () => {
+    const vuelta = nextState(caida.state, true, T0 + 20 * MIN);
+    expect(vuelta.alert).toBe('up');
+    const d = deps();
+    const r = await gestionarAviso({ next: vuelta, results: soloWeb, now: T0 + 20 * MIN, estado: { ultimaConfirmacion: T0 }, ...d });
+    expect(d.llamadas.pedidas).toBe(1);
+    expect(d.llamadas.avisos).toEqual([]);
+    expect(r).toMatchObject({ sent: true, ultimaConfirmacion: null, vueltaPendiente: false });
+  });
+  it('vuelve y la caída la avisó el PC: el PC avisa que volvió', async () => {
+    const vuelta = nextState(caida.state, true, T0 + 20 * MIN);
+    const d = deps({ pide: false });
+    const r = await gestionarAviso({ next: vuelta, results: soloWeb, now: T0 + 20 * MIN, estado: { avisoLocal: true }, ...d });
+    expect(d.llamadas.avisos).toHaveLength(1);
+    expect(d.llamadas.avisos[0]).toContain('volvió');
+    expect(r).toMatchObject({ sent: true, avisoLocal: false, vueltaPendiente: true });
+  });
+  it('si no pudo avisarle a GitHub que volvió, lo reintenta en los chequeos siguientes hasta lograrlo', async () => {
+    const arriba = nextState({}, true, T0);
+    const d = deps();
+    const r = await gestionarAviso({ next: arriba, results: soloWeb, now: T0, estado: { vueltaPendiente: true }, ...d });
+    expect(d.llamadas.pedidas).toBe(1);
+    expect(r.vueltaPendiente).toBe(false);
+    const d2 = deps();
+    await gestionarAviso({ next: arriba, results: soloWeb, now: T0, estado: {}, ...d2 });
+    expect(d2.llamadas.pedidas).toBe(0);
+  });
+  it('sinRedDelPc: solo cuando ninguna sonda respondió nada', () => {
+    expect(sinRedDelPc(todoSinRed)).toBe(true);
+    expect(sinRedDelPc(soloWeb)).toBe(false);
+    expect(sinRedDelPc(soloWeb.map(r => ({ ...r, ok: false, status: 503 })))).toBe(false); // respondieron: hay red
+    expect(sinRedDelPc([])).toBe(false);
+  });
+  it('confirmadaEnCorridas: una corrida de GitHub en failure desde que empezó la caída', () => {
+    const desde = T0;
+    expect(confirmadaEnCorridas([{ conclusion: 'success', createdAt: new Date(T0 + MIN).toISOString() }], desde)).toBe(false);
+    expect(confirmadaEnCorridas([{ conclusion: 'failure', createdAt: new Date(T0 - MIN).toISOString() }], desde)).toBe(false);
+    expect(confirmadaEnCorridas([{ conclusion: 'failure', createdAt: new Date(T0 + MIN).toISOString() }], desde)).toBe(true);
+    expect(confirmadaEnCorridas(null, desde)).toBe(false);
   });
 });
