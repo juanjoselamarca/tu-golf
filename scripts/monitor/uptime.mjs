@@ -369,7 +369,11 @@ function pedirConfirmacionAGitHub() {
   }
 }
 
-/** Pura. Resultado de una corrida terminada de uptime.yml, mirando su paso de chequeo (no solo la conclusión). */
+/**
+ * Pura. Resultado de una corrida terminada de uptime.yml, mirando su paso de chequeo (no solo la conclusión).
+ * Límite: una corrida que vio prod arriba y no pudo enviar su «volvió» termina con el chequeo en failure (así la
+ * siguiente lo reintenta) y aquí se lee 'caida'. Solo engaña si el PC empieza a ver otra caída en esa misma ventana.
+ */
 export function resultadoDeCorrida(conclusion, jobs) {
   if (conclusion === 'success') return 'arriba';
   if (conclusion !== 'failure') return 'otro';
@@ -383,7 +387,7 @@ export function pasoDelChequeoFallo(jobs) {
 
 /**
  * Corridas terminadas de uptime.yml creadas desde `desde` → [{ creada, resultado }], o null si gh falló. Lee los pasos
- * (`gh run view`) solo de la última en failure: con prod caída las 5 lo están, y 5 lecturas de hasta 15 s cada una
+ * (`gh run view`) de a lo más 2 en failure: con prod caída las 5 lo están, y 5 lecturas de hasta 15 s cada una
  * pasarían el límite de 2 min de la tarea. Las demás en failure quedan 'otro' (no cuentan como revisadas).
  */
 function leerCorridasDeGitHub(desde) {
@@ -391,17 +395,27 @@ function leerCorridasDeGitHub(desde) {
     const runs = JSON.parse(gh(['run', 'list', '--workflow', 'uptime.yml', '--status', 'completed', '--limit', '5', '--json', 'databaseId,conclusion,createdAt']))
       .map(r => ({ ...r, creada: Date.parse(r.createdAt) }))
       .filter(r => r.creada >= desde);
-    const ultimaFallida = runs.find(r => r.conclusion === 'failure'); // gh las da de la más nueva a la más vieja
-    let jobs = [];
-    if (ultimaFallida) { try { jobs = JSON.parse(gh(['run', 'view', String(ultimaFallida.databaseId), '--json', 'jobs'])).jobs; } catch { /* queda 'otro' */ } }
-    return runs.map(r => ({ creada: r.creada, resultado: resultadoDeCorrida(r.conclusion, r === ultimaFallida ? jobs : []) }));
+    // gh las da de la más nueva a la más vieja. Se leen los pasos de hasta 2 fallidas, hasta encontrar una 'caida': una
+    // fallida por checkout más nueva no debe tapar la confirmación anterior (el PC avisaría de nuevo).
+    const resultados = new Map();
+    for (const r of runs.filter(x => x.conclusion === 'failure').slice(0, 2)) {
+      let jobs = [];
+      try { jobs = JSON.parse(gh(['run', 'view', String(r.databaseId), '--json', 'jobs'])).jobs; } catch { /* queda 'otro' */ }
+      resultados.set(r, resultadoDeCorrida('failure', jobs));
+      if (resultados.get(r) === 'caida') break;
+    }
+    return runs.map(r => ({ creada: r.creada, resultado: resultados.get(r) ?? resultadoDeCorrida(r.conclusion, []) }));
   } catch { return null; }
 }
 
-/** Decisión del modo GitHub (pura). prev = conclusión de la última corrida terminada. */
+/**
+ * Decisión del modo GitHub (pura). prev = conclusión de la última corrida terminada: 'success' | 'failure' |
+ * 'desconocida' (falló y no se pudieron leer sus pasos). Desconocida se trata como «no avisada» si sigue caída (un aviso
+ * de más, nunca silencio) y como «avisada» si volvió (un «volvió» de más): solo sale de una corrida en failure.
+ */
 export function ghaDecision({ ok, prev }) {
   if (!ok && prev !== 'failure') return { alert: 'down' };
-  if (ok && prev === 'failure') return { alert: 'up' };
+  if (ok && (prev === 'failure' || prev === 'desconocida')) return { alert: 'up' };
   return { alert: null };
 }
 
@@ -529,14 +543,15 @@ async function previousRunConclusion() {
 /**
  * Como pickPreviousConclusion, pero una corrida en failure solo cuenta como «caída avisada» si falló su paso de chequeo
  * (29-dic-2026): una que falló en el checkout o el setup de node no vio prod, y contarla como caída silenciaría el aviso
- * de la caída real siguiente. Si no se pueden leer sus pasos, cuenta como failure (lo de antes).
+ * de la caída real siguiente. Si no se pueden leer sus pasos es 'desconocida' (ver ghaDecision): contarla como failure
+ * silenciaría para siempre una caída cuya corrida anterior no pudo avisar (su Telegram falló y esta no lee sus pasos).
  */
 export async function conclusionAnterior(runs, runId, leerJobs) {
   for (const x of runs) {
     if (String(x.id) === String(runId) || !['success', 'failure'].includes(x.conclusion)) continue;
     if (x.conclusion === 'success') return 'success';
     let jobs = null;
-    try { jobs = await leerJobs(x.id); } catch { return 'failure'; }
+    try { jobs = await leerJobs(x.id); } catch { return 'desconocida'; }
     if (pasoDelChequeoFallo(jobs)) return 'failure';
   }
   return 'success';

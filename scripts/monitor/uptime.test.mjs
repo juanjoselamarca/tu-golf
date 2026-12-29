@@ -441,6 +441,18 @@ describe('modo GitHub — una falla de infraestructura no es una caída avisada 
     expect(await conclusionAnterior(runs, 10, async id => jobs[id])).toBe('failure');
     expect(await conclusionAnterior(runs.filter(r => r.id !== 8), 10, async id => jobs[id])).toBe('success');
     expect(await conclusionAnterior([{ id: 10, conclusion: 'failure' }], 10, async () => pasos('failure'))).toBe('success'); // yo mismo no cuento
-    expect(await conclusionAnterior([{ id: 9, conclusion: 'failure' }], 10, async () => { throw new Error('API') })).toBe('failure'); // sin pasos: lo de antes
+    expect(await conclusionAnterior([{ id: 9, conclusion: 'failure' }], 10, async () => { throw new Error('API') })).toBe('desconocida');
+  });
+  it('P1: aviso de caída sin enviar + no se pueden leer sus pasos → la siguiente re-avisa (nunca silencio)', async () => {
+    const prev = await conclusionAnterior([{ id: 9, conclusion: 'failure' }, { id: 8, conclusion: 'success' }], 10, async () => { throw new Error('timeout') });
+    expect(ghaDecision({ ok: false, prev }).alert).toBe('down');
+    expect(ghaDecision({ ok: true, prev }).alert).toBe('up'); // un «volvió» de más antes que callar
+  });
+  it('aviso de caída sin enviar (chequeo verde, paso aparte rojo): la siguiente corrida reintenta el aviso', async () => {
+    const sinEnviar = [{ steps: [{ name: PASO_CHEQUEO_GHA, conclusion: 'success' }, { name: 'Aviso de caída sin enviar', conclusion: 'failure' }] }];
+    const prev = await conclusionAnterior([{ id: 9, conclusion: 'failure' }, { id: 8, conclusion: 'success' }], 10, async () => sinEnviar);
+    expect(prev).toBe('success');
+    expect(ghaDecision({ ok: false, prev }).alert).toBe('down');
+    expect(resultadoDeCorrida('failure', sinEnviar)).toBe('otro'); // el PC no la cuenta como revisada
   });
 });
