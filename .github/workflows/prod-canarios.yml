@@ -93,6 +93,7 @@ jobs:
           [ -f huella/huella-esquema.json ] || echo "::warning::No hay huella de referencia de migraciones-prod."
 
       - name: Esperar turno de prod (no saturar la BD con suites en paralelo)
+        id: turno
         run: node scripts/ci/wait-prod-turn.mjs
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -111,7 +112,9 @@ jobs:
         run: npm run test:e2e:sweep
 
       - name: Avisar por Telegram si falló
-        if: failure()
+        # Con gente jugando el turno corta el job: los canarios no corrieron, no fallaron (el 26-dic-2026 avisó «falló un
+        # canario» en plena ronda). La corrida queda roja y la próxima los corre. Congelado por precaución sí avisa.
+        if: failure() && steps.turno.outputs.hay_gente_jugando != 'true'
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_ADMIN_CHAT_ID: ${{ secrets.TELEGRAM_ADMIN_CHAT_ID }}
