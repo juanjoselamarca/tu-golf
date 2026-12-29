@@ -198,12 +198,16 @@ export async function fetchCpi(supabase: SupabaseClient, userId: string): Promis
 export async function leerGeneroDelPerfil(
   supabase: SupabaseClient,
   userId: string,
-  /** La del plazo del que llama: una lectura que falla porque se abortó no se reporta (ya lo reporta él). */
-  { senal }: { senal?: AbortSignal } = {},
+  /**
+   * `senal`: la del plazo del que llama: una lectura que falla porque se abortó no se reporta (ya lo reporta él).
+   * `lanzarSiFalla`: una lectura fallida LANZA en vez de devolver null («no pude leer» ≠ «no tiene género», #1236).
+   */
+  { senal, lanzarSiFalla = false }: { senal?: AbortSignal; lanzarSiFalla?: boolean } = {},
 ): Promise<string | null> {
   const { data, error } = await supabase.from('profiles').select('genero').eq('id', userId).maybeSingle()
   if (error) {
     if (!senal?.aborted) await captureError(error, { context: 'leerGeneroDelPerfil', level: 'warning', userId })
+    if (lanzarSiFalla) throw new Error('no se pudo leer el género del perfil')
     return null
   }
   return (data as { genero?: string | null } | null)?.genero ?? null

@@ -55,6 +55,9 @@ function vigente(f: FilaCurso): CanchaVigente {
  */
 export interface OpcionesDeLectura { senal?: AbortSignal }
 
+/** `fichaDelJugador`: con `lanzarSiFalla`, una lectura fallida LANZA en vez de leerse como «no hay ficha» (#1236). */
+export interface OpcionesFichaDelJugador extends OpcionesDeLectura { lanzarSiFalla?: boolean }
+
 export async function canchaCanonica(
   supabase: MinimalClient,
   ids: readonly string[],
@@ -166,6 +169,8 @@ export interface FichaDelJugador {
   tee: TeeVerificado
 }
 
+const numeroONull = (v: unknown): number | null => (v == null ? null : Number(v))
+
 /**
  * ¿Con qué ficha se mide la ronda de UN jugador, si no es la de la ronda? (#1055). La ronda apunta a una sola ficha
  * (la que eligió el creador con «Varones / Damas»), pero en un grupo mixto cada uno juega la de su género: WHS pide el
@@ -175,23 +180,27 @@ export interface FichaDelJugador {
  *
  * null = se queda la ficha de la ronda: sin género, sin hermana, ya es la de su género, ficha redirigida, hermana sin
  * ese tee (o con el tee sin ratings) o una lectura que falla (`canchaCanonica` y esta lo reportan). Nunca se adivina.
+ * Con `lanzarSiFalla`, la lectura que falla LANZA (tras reportarse): quien llama distingue «no hay» de «no pude leer».
  */
 export async function fichaDelJugador(
   supabase: MinimalClient,
   courseId: string | null | undefined,
   genero: CourseGender | null,
   tee: string | null | undefined,
-  opciones: OpcionesDeLectura = {},
+  opciones: OpcionesFichaDelJugador = {},
 ): Promise<FichaDelJugador | null> {
   const nombreTee = (tee ?? '').trim().toLowerCase()
   if (!courseId || !genero || !nombreTee) return null
-  const r = (await canchaCanonica(supabase, [courseId], opciones))?.get(courseId)
+  const canonicas = await canchaCanonica(supabase, [courseId], { senal: opciones.senal })
+  if (!canonicas && opciones.lanzarSiFalla) throw new Error('no se pudo leer la ficha canónica de la cancha')
+  const r = canonicas?.get(courseId)
   if (!r || r.redirigida) return null
   const ficha = fichaDelGenero(r.canonica, r.hermana, genero)
   if (ficha.id === courseId) return null
   const { data, error } = await supabase.from('course_tees').select(COLUMNAS_TEE_VERIFICADO).eq('course_id', ficha.id)
   if (error) {
     if (!opciones.senal?.aborted) await captureError(error, { context: 'courses.fichaDelJugador', level: 'warning', meta: { courseId, fichaId: ficha.id } })
+    if (opciones.lanzarSiFalla) throw new Error('no se pudieron leer los tees de la ficha del jugador')
     return null
   }
   // Sin la fila rojo/M: el rojo de varones no existe (`tee-solo-damas.ts`), haya o no filas así en la base.
@@ -214,4 +223,3 @@ export async function fichaDelJugador(
   }
 }
 
-const numeroONull = (v: unknown): number | null => (v == null ? null : Number(v))

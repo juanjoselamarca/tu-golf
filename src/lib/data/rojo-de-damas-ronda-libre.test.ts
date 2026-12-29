@@ -115,6 +115,30 @@ describe('ronda libre en ficha VARONES: el rojo es el de DAMAS', () => {
     expect(r).toMatchObject({ cr: 72.7, slope: 130 })
   })
 
+  // #1236: una jugadora en un tee que solo tiene rating de varones (blanco: no está en la carta de DAMAS) no queda
+  // medida con el de varones ni con el de la cancha: sin rating, sin diferencial.
+  describe('rating al finalizar con el género del jugador (#1236)', () => {
+    const hoyos = Array.from({ length: 18 }, (_, i) => i + 1)
+    it('jugadora en blanco (solo de varones): sin rating, ni el de la cancha', async () => {
+      cargar(false)
+      expect(await fetchRatingsDelTee(fakeSupabase() as never, 'v', 'blanco', hoyos, 'F')).toEqual({ slope: null, cr: null, nineHole: null })
+    })
+    it('varón o sin género en blanco: el de varones, como siempre', async () => {
+      cargar(false)
+      expect(await fetchRatingsDelTee(fakeSupabase() as never, 'v', 'blanco', hoyos, 'M')).toMatchObject({ cr: 70.1, slope: 127 })
+      expect(await fetchRatingsDelTee(fakeSupabase() as never, 'v', 'blanco', hoyos)).toMatchObject({ cr: 70.1, slope: 127 })
+    })
+    it.each([true, false])('jugadora en rojo: sigue siendo el rojo de damas (%s)', async (conRojoM) => {
+      cargar(conRojoM)
+      expect(await fetchRatingsDelTee(fakeSupabase() as never, 'v', 'rojo', hoyos, 'F')).toMatchObject({ cr: 72.7, slope: 130 })
+    })
+    it('si no se pudo leer el género de los tees, lanza (no guarda con un rating que no es)', async () => {
+      cargar(false)
+      tablaQueFalla = 'course_tees'
+      await expect(fetchRatingsDelTee(fakeSupabase() as never, 'v', 'blanco', hoyos, 'F')).rejects.toThrow()
+    })
+  })
+
   it.each([true, false])('importar / coach: jugadora o sin género → rojo de damas; varón → sin rating (%s)', async (conRojoM) => {
     cargar(conRojoM)
     expect(await resolveTeeRatingsForCourse(fakeSupabase(), 'v', 'rojo', 18, 'F')).toMatchObject({ cr: 72.7, slope: 130 })
