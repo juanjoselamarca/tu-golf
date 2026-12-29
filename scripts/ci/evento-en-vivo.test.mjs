@@ -32,12 +32,18 @@ describe('evento en vivo — congelamiento de CI/merges (incidente 04-oct)', () 
     expect(ventanaActiva(ventanas, AHORA)?.motivo).toBe('Torneo Los Leones')
     const r = await consultarEvento({ ahora: AHORA, ventanas, url: 'x', key: 'y', fetchImpl: () => { throw new Error('no debe consultar') } })
     expect(r.evento).toBe(true)
+    expect(r.porPrecaucion).toBeUndefined()
   })
-  it('BD caída o con error → congela por precaución (fail-closed)', async () => {
+  it('BD caída o con error → congela por precaución (fail-closed), marcado como precaución', async () => {
     const caida = await consultarEvento({ ahora: AHORA, ventanas: [], url: 'u', key: 'k', fetchImpl: async () => { throw new Error('timeout') } })
-    expect(caida.evento).toBe(true)
+    expect(caida).toMatchObject({ evento: true, porPrecaucion: true })
     const e503 = await consultarEvento({ ahora: AHORA, ventanas: [], url: 'u', key: 'k', fetchImpl: async () => ({ ok: false, status: 503 }) })
-    expect(e503.evento).toBe(true)
+    expect(e503).toMatchObject({ evento: true, porPrecaucion: true })
+  })
+  it('ronda real en juego → congela y NO es precaución (los canarios no avisan falla)', async () => {
+    const r = await consultarEvento({ ahora: AHORA, ventanas: [], url: 'u', key: 'k', fetchImpl: async () => ({ ok: true, json: async () => [ronda()] }) })
+    expect(r.evento).toBe(true)
+    expect(r.porPrecaucion).toBeUndefined()
   })
   it('sin rondas reales → libre', async () => {
     const r = await consultarEvento({ ahora: AHORA, ventanas: [], url: 'u', key: 'k', fetchImpl: async () => ({ ok: true, json: async () => [ronda({ es_demo: true })] }) })
