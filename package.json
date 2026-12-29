@@ -15,8 +15,8 @@
     "typecheck": "node scripts/con-candado.mjs typecheck -- node node_modules/@typescript/native/bin/tsc --noEmit",
     "verify": "node scripts/verify.mjs",
     "promover": "node --env-file=.env.local scripts/promover-a-produccion.mjs",
-    "test": "node scripts/con-candado.mjs test -- node node_modules/vitest/vitest.mjs run --project unit",
-    "test:watch": "vitest --project unit",
+    "test": "node scripts/con-candado.mjs test -- node node_modules/vitest/vitest.mjs run --project unit --project procesos",
+    "test:watch": "vitest --project unit --project procesos",
     "test:integration": "node --env-file=.env.local scripts/test-db/con-base-de-pruebas.mjs -- node node_modules/vitest/vitest.mjs run src/__tests__/integration --hookTimeout=60000 --no-file-parallelism",
     "test:integration:ci": "vitest run src/__tests__/integration --retry=2 --hookTimeout=60000 --no-file-parallelism",
     "test:e2e:sweep": "tsx scripts/sweep-e2e-leftovers.ts",
@@ -72,6 +72,7 @@
     "postcss": "^8",
     "sharp": "^0.35.5",
     "tailwindcss": "^3.4.1",
+    "tinyglobby": "^0.2.17",
     "tsx": "^4.21.0",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
     "vitest": "^5.0.5"
