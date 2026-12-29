@@ -16,6 +16,7 @@
  * (fail-open: el turno protege prod, no debe trabar el CI).
  */
 
+import { appendFileSync } from 'node:fs';
 import { consultarEvento, credencialesEvento, MENSAJE_CONGELADO } from './evento-en-vivo.mjs';
 
 // Nombres (`name:`) de los jobs que tocan prod. Desde el 09-oct (frente 3.3) la integración y el canario de
@@ -107,6 +108,11 @@ async function main() {
   const ev = await consultarEvento(credencialesEvento(process.env));
   if (ev.evento) {
     console.log(`::error::${MENSAJE_CONGELADO(ev.motivo)}`);
+    // Salida del paso para el aviso de los canarios programados: con gente jugando no corrieron, no fallaron.
+    // Congelado por precaución (la BD no respondió) no cuenta: eso sí se avisa.
+    if (!ev.porPrecaucion && process.env.GITHUB_OUTPUT) {
+      try { appendFileSync(process.env.GITHUB_OUTPUT, 'hay_gente_jugando=true\n'); } catch { /* el aviso sale igual: falla hacia avisar */ }
+    }
     return 1;
   }
   console.log(`Sin evento en vivo (${ev.motivo}).`);

@@ -19,6 +19,9 @@ const SERVER_ONLY_VACIO = path.join(
 // Tests que lanzan procesos reales: corren en «procesos», después de «unit» y de a un archivo (ver el módulo).
 const TESTS_CON_PROCESOS = testsConProcesos(path.dirname(fileURLToPath(import.meta.url))).map(comoGlobLiteral)
 
+// Setup de los proyectos sin base de datos («unit» y «procesos»): una sola lista para que no diverjan.
+const SETUP_SIN_BASE = ['src/__tests__/setup/offline-env.ts', 'src/__tests__/setup/testing-library-plazo.ts']
+
 export default defineConfig({
   plugins: [react()],
   test: {
@@ -38,7 +41,7 @@ export default defineConfig({
         test: {
           name: 'unit',
           exclude: ['src/__tests__/integration/**', 'src/__tests__/prod/**', ...TESTS_CON_PROCESOS],
-          setupFiles: ['src/__tests__/setup/offline-env.ts'],
+          setupFiles: SETUP_SIN_BASE,
           sequence: { groupOrder: 0 },
         },
       },
@@ -47,7 +50,7 @@ export default defineConfig({
         test: {
           name: 'procesos',
           include: TESTS_CON_PROCESOS,
-          setupFiles: ['src/__tests__/setup/offline-env.ts'],
+          setupFiles: SETUP_SIN_BASE,
           sequence: { groupOrder: 1 },
           fileParallelism: false,
         },

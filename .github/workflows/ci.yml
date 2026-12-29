@@ -14,7 +14,9 @@ jobs:
   verify:
     name: Verificación (tsc + tests + build)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # 20: una corrida normal tarda ~10 min desde que los tests que lanzan procesos van de a uno (#1281);
+    # un runner lento llegó a 15 y GitHub la cortó con los tests ya en verde (29-dic, #1282).
+    timeout-minutes: 20
 
     steps:
       - name: Checkout

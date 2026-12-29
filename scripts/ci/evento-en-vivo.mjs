@@ -73,7 +73,10 @@ export function credencialesEvento(env) {
   return {}
 }
 
-/** { evento: boolean, motivo: string } — nunca lanza. */
+/**
+ * { evento: boolean, motivo: string, porPrecaucion?: true } — nunca lanza. porPrecaucion = no se pudo leer la BD y se congela
+ * igual: no hay evidencia de gente jugando (los canarios sí deben avisar eso; ver wait-prod-turn).
+ */
 export async function consultarEvento({ url, key, ahora = Date.now(), ventanas = leerVentanas(), fetchImpl = fetch } = {}) {
   const v = ventanaActiva(ventanas, ahora)
   if (v) return { evento: true, motivo: `ventana declarada: ${v.motivo ?? 'evento'} (${v.desde} → ${v.hasta})` }
@@ -83,12 +86,12 @@ export async function consultarEvento({ url, key, ahora = Date.now(), ventanas =
     `&estado=eq.en_curso&created_at=gte.${encodeURIComponent(desde)}`
   try {
     const res = await fetchImpl(q, { headers: { apikey: key, Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(15_000) })
-    if (!res.ok) return { evento: true, motivo: `la BD respondió ${res.status}: se congela por precaución` }
+    if (!res.ok) return { evento: true, porPrecaucion: true, motivo: `la BD respondió ${res.status}: se congela por precaución` }
     const vivas = rondasEnVivo(await res.json(), ahora)
     if (vivas.length) return { evento: true, motivo: `${vivas.length} ronda(s) en juego: ${vivas.map(r => r.codigo).join(', ')}` }
     return { evento: false, motivo: 'sin rondas reales en juego' }
   } catch (e) {
-    return { evento: true, motivo: `la BD no respondió (${e.message}): se congela por precaución` }
+    return { evento: true, porPrecaucion: true, motivo: `la BD no respondió (${e.message}): se congela por precaución` }
   }
 }
 
