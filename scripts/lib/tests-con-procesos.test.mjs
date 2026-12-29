@@ -34,10 +34,16 @@ describe('testsConProcesos: los tests que lanzan procesos corren aparte (proyect
       'scripts/cic/a.mjs': "import './b.mjs'\nimport './c.mjs'\n",
       'scripts/cic/b.mjs': "import './a.mjs'\n",
       'scripts/cic/c.mjs': "import { spawn } from 'node:child_process'\n",
+      // espejo: el test que entra por el nodo que no lanza ordena primero (no depender del orden de readdir)
+      'scripts/t0.test.mjs': "import './cic2/b.mjs'\n",
+      'scripts/t9.test.mjs': "import './cic2/a.mjs'\n",
+      'scripts/cic2/a.mjs': "import './b.mjs'\nimport './c.mjs'\n",
+      'scripts/cic2/b.mjs': "import './a.mjs'\n",
+      'scripts/cic2/c.mjs': "import { spawn } from 'node:child_process'\n",
       'src/__tests__/integration/i.test.ts': "import 'node:child_process'\nimport { execFileSync } from 'node:child_process'\n",
     })
     try {
-      expect(testsConProcesos(raiz)).toEqual(['scripts/a.test.mjs', 'scripts/b.test.mjs', 'scripts/t1.test.mjs', 'scripts/t2.test.mjs', 'src/d.test.ts'])
+      expect(testsConProcesos(raiz)).toEqual(['scripts/a.test.mjs', 'scripts/b.test.mjs', 'scripts/t0.test.mjs', 'scripts/t1.test.mjs', 'scripts/t2.test.mjs', 'scripts/t9.test.mjs', 'src/d.test.ts'])
     } finally { rmSync(raiz, { recursive: true, force: true }) }
   })
 

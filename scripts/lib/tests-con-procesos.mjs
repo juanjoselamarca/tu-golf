@@ -9,8 +9,8 @@
  * que lanza procesos aunque el test no llame a esa función. Es lo seguro (de a uno suman ~6 s), y uno de menos tumba el
  * pre-push.
  *
- * No ve: `require('./x')` relativo, `import()` con template literal ni paquetes que lanzan procesos (execa, zx,
- * cross-spawn). Hoy ningún test los usa; un test así sigue en «unit» como antes (riesgo de timeout, no de no correr).
+ * No ve: `require('./x')` relativo, `import()` con template literal, alias distintos de `@/` (hoy no hay otros en
+ * tsconfig) ni paquetes que lanzan procesos (execa, zx, cross-spawn). Hoy ningún test los usa; un test así sigue en «unit» como antes (riesgo de timeout, no de no correr).
  */
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, relative, dirname, resolve, sep } from 'node:path'
