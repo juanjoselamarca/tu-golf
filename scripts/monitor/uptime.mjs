@@ -301,7 +301,7 @@ export function estadoDeAvisos(raw) {
  * Avisos del monitor del PC, con dependencias inyectadas (testeable).
  *   next  — salida de nextState · estado — lo guardado del chequeo anterior (ver estadoDeAvisos)
  *   pedir() → true si GitHub aceptó la corrida
- *   leerCorridas(desde) → [{ creada: ms, resultado: 'caida' | 'arriba' | 'otro' }] de uptime.yml terminadas desde `desde`,
+ *   leerCorridas(desde, { pasos }) → [{ creada: ms, resultado: 'caida' | 'arriba' | 'otro' }] de uptime.yml terminadas desde `desde`,
  *     o null si no pudo ('caida' = su paso de chequeo falló; 'otro' = falló por otra cosa: checkout, o su Telegram no salió)
  *   avisar(texto) → true si salió el Telegram
  * → { sent, confirmada, motivo, ...estado nuevo }. sent=false solo con el «volvió» del PC sin salir (afterSend reintenta).
@@ -320,7 +320,7 @@ export async function gestionarAviso({ next, results, estado, now, pedir, leerCo
   }
   if (!next.state.down) {
     if (e.vueltaDesde == null) return { sent: true, confirmada: false, motivo: null, pedidaDesde: null, ultimaPedida: null, vueltaDesde: null, avisoLocal: false };
-    const corridas = await leerCorridas(e.vueltaDesde - MARGEN_RELOJ_MS);
+    const corridas = await leerCorridas(e.vueltaDesde - MARGEN_RELOJ_MS, { pasos: false }); // solo importa 'arriba'
     if (corridas?.some(r => r.resultado === 'arriba' && r.creada >= e.vueltaDesde - MARGEN_RELOJ_MS)) {
       return { sent: true, confirmada: false, motivo: 'GitHub también la ve arriba', pedidaDesde: null, ultimaPedida: null, vueltaDesde: null, avisoLocal: false };
     }
@@ -390,7 +390,7 @@ export function pasoDelChequeoFallo(jobs) {
  * (`gh run view`) de a lo más 2 en failure: con prod caída las 5 lo están, y 5 lecturas de hasta 15 s cada una
  * pasarían el límite de 2 min de la tarea. Las demás en failure quedan 'otro' (no cuentan como revisadas).
  */
-function leerCorridasDeGitHub(desde) {
+function leerCorridasDeGitHub(desde, { pasos = true } = {}) {
   try {
     const runs = JSON.parse(gh(['run', 'list', '--workflow', 'uptime.yml', '--status', 'completed', '--limit', '5', '--json', 'databaseId,conclusion,createdAt']))
       .map(r => ({ ...r, creada: Date.parse(r.createdAt) }))
@@ -398,7 +398,7 @@ function leerCorridasDeGitHub(desde) {
     // gh las da de la más nueva a la más vieja. Se leen los pasos de hasta 2 fallidas, hasta encontrar una 'caida': una
     // fallida por checkout más nueva no debe tapar la confirmación anterior (el PC avisaría de nuevo).
     const resultados = new Map();
-    for (const r of runs.filter(x => x.conclusion === 'failure').slice(0, 2)) {
+    for (const r of pasos ? runs.filter(x => x.conclusion === 'failure').slice(0, 2) : []) {
       let jobs = [];
       try { jobs = JSON.parse(gh(['run', 'view', String(r.databaseId), '--json', 'jobs'])).jobs; } catch { /* queda 'otro' */ }
       resultados.set(r, resultadoDeCorrida('failure', jobs));
