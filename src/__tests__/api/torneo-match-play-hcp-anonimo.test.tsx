@@ -1,13 +1,10 @@
 /**
- * Vuelta 3 Fable, P1-1 (decisión CTO 1-dic): en un torneo de MATCH PLAY neto, lo público para un visor
- * SIN sesión es el neto DEL MATCH (estado, golpes recibidos = diferencia). El hándicap personal de nadie
- * se puede DESPEJAR de lo que viaja: ni de `/api/torneo/[slug]/live` (JSON anónimo cacheado), ni del
- * payload de `/torneo/[slug]` (las mismas funciones que llama page.tsx), ni del render de respaldo
- * (`EnVivoDesdeLive`, que pinta esa misma respuesta de `/live`).
- *
- * "Despejar" = cualquiera de: un hándicap/índice que viaja; bruto y neto del MISMO jugador juntos
- * (hcp = bruto − neto); un "vs par" neto junto al bruto; el GWI (modela con el hándicap); golpes
- * recibidos del match que no sean la DIFERENCIA (uno de los dos siempre recibe 0).
+ * Match play neto por tarjetas, visor SIN sesión (decisión de Juanjo 28-dic: el espectador ve todo, neto y HCP
+ * incluidos). Lo que viaja es lo mismo que ve un visor con sesión que no juega, en `/api/torneo/[slug]/live` (JSON
+ * anónimo cacheado), en el payload de `/torneo/[slug]` (las mismas funciones que llama page.tsx) y en el render de
+ * respaldo (`EnVivoDesdeLive`): el HCP de cada jugador a la vista, las filas individuales en gross (regla 3-dic: el
+ * neto es el del match) y la copa con los golpes de la DIFERENCIA (uno de los dos siempre recibe 0). Nunca viaja la
+ * columna del índice ni columnas del perfil (solo derivados), ni el código de la tarjeta.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen } from '@testing-library/react'
@@ -50,7 +47,7 @@ vi.mock('@/lib/data/tournaments/en-vivo-api', () => ({
 import { GET } from '@/app/api/torneo/[slug]/live/route'
 import { fetchRondaLibreJugadoresConCourseHcp } from '@/lib/data/tournaments/leaderboard'
 import { separarTarjetasFueraDelRanking, pieDeTarjetas } from '@/lib/data/tournaments/fuera-del-ranking'
-import { boardPublicoRondaLibre, gwiDelBoardPublico, vistaPublica } from '@/lib/data/tournaments/vista-publica'
+import { boardPublicoRondaLibre, gwiDelBoardPublico, vistaDelTorneo } from '@/lib/data/tournaments/vista-publica'
 import { indicesDePerfil } from '@/lib/data/indices-de-perfil'
 import EnVivoDesdeLive from '@/app/torneo/[slug]/en-vivo/EnVivoDesdeLive'
 
@@ -91,19 +88,17 @@ beforeEach(() => {
   }
 })
 
-const CLAVES_DE_HANDICAP = /^(handicap|handicap_index|hcp|hcpDisplay|handicapInfo|courseHcp|course_handicap|indice)$/
-const CLAVES_NETAS = /^(net_total|netTotal|netoTotal|points_total)$/
+/** Claves que no viajan nunca: la columna del índice y las del perfil (solo derivados). */
+const CLAVES_CRUDAS = /^(indice|profiles|user_id|handicap_oculto_sin_sesion|codigo)$/
 
-/** Recorre TODO el objeto y junta las formas de despejar un hándicap. Vacío = no se puede. */
-function filtraciones(raiz: unknown): string[] {
+/** Recorre TODO el objeto y junta las claves crudas que viajan. Vacío = solo derivados. */
+function crudas(raiz: unknown): string[] {
   const out: string[] = []
   const visitar = (v: unknown, ruta: string) => {
     if (Array.isArray(v)) { v.forEach((x, i) => visitar(x, `${ruta}[${i}]`)); return }
     if (!v || typeof v !== 'object') return
-    const o = v as Record<string, unknown>
-    for (const [k, x] of Object.entries(o)) {
-      if (CLAVES_DE_HANDICAP.test(k) && x != null) out.push(`${ruta}.${k} = ${JSON.stringify(x)}`)
-      if (CLAVES_NETAS.test(k) && x != null) out.push(`${ruta}.${k} (neto por jugador) = ${JSON.stringify(x)}`)
+    for (const [k, x] of Object.entries(v as Record<string, unknown>)) {
+      if (CLAVES_CRUDAS.test(k) && x != null) out.push(`${ruta}.${k} = ${JSON.stringify(x)}`)
       visitar(x, `${ruta}.${k}`)
     }
   }
@@ -126,20 +121,24 @@ async function liveAnonimo() {
   return res.json()
 }
 
-describe('match play neto, visor sin sesión: el hándicap de nadie se puede despejar', () => {
-  it('/api/torneo/[slug]/live: filas solo en bruto (vs par bruto), sin hándicap; la copa con la diferencia', async () => {
+describe('match play neto, visor sin sesión: ve lo mismo que con sesión — HCP a la vista, filas en gross, la copa', () => {
+  it('/api/torneo/[slug]/live: filas en gross (vs par bruto) con el HCP de cada uno; la copa con la diferencia', async () => {
     const json = await liveAnonimo()
+    expect(json.tournament.vista).toMatchObject({ sinNeto: false, ocultaHandicap: false, filasSoloBruto: true })
     expect(json.copa?.matches).toHaveLength(1)
-    expect(filtraciones(json)).toEqual([])
-    for (const p of json.players) expect(p.vs_par).toBe(p.gross_total - 4 * p.thru)
+    expect(crudas(json)).toEqual([])
+    for (const p of json.players) {
+      expect(p.vs_par).toBe(p.gross_total - 4 * p.thru)
+      // El HCP de la jugadora con cuenta (índice del perfil) y el de la invitada: los dos a la vista.
+      expect(typeof p.handicap_index).toBe('number')
+    }
     golpesSonLaDiferencia(json.copa)
-    expect(JSON.stringify(json)).not.toContain(String(INDICE_ANA))
     // El código de la tarjeta abre la ronda: no viaja al visor sin sesión (P2 Fable B v3, #954).
     expect(JSON.stringify(json)).not.toContain('MP1')
   })
 
   // P2 Fable B v3 (#954): tarjeta mixta, la jugadora con cuenta sale de las rojas (damas) y la invitada de las azules.
-  it('/live con una tarjeta mixta (tees distintos, cuenta e invitada): tampoco se despeja un hándicap', async () => {
+  it('/live con una tarjeta mixta (tees distintos, cuenta e invitada): la copa con la diferencia y el HCP de las dos', async () => {
     const mixta = [{ ...JUGADORES[0], tees: 'rojo' }, JUGADORES[1]]
     tablas = {
       ...tablas,
@@ -149,17 +148,16 @@ describe('match play neto, visor sin sesión: el hándicap de nadie se puede des
     const json = await liveAnonimo()
     expect(json.copa?.matches).toHaveLength(1)
     expect(json.copa.matches[0].a.nombre).toBe('Ana Fuentes')
-    expect(filtraciones(json)).toEqual([])
+    expect(crudas(json)).toEqual([])
     golpesSonLaDiferencia(json.copa)
-    expect(JSON.stringify(json)).not.toContain(String(INDICE_ANA))
-    expect(JSON.stringify(json)).not.toContain(`"${HCP_INVITADA}"`)
+    for (const p of json.players) expect(typeof p.handicap_index).toBe('number')
     expect(JSON.stringify(json)).not.toContain('MP1')
   })
 
-  it('payload de /torneo/[slug] (las funciones que llama page.tsx): filas en bruto, sin ranking neto ni GWI', async () => {
+  it('payload de /torneo/[slug] (las funciones que llama page.tsx): filas en gross con el HCP, sin ranking neto ni GWI', async () => {
     const sb = fake(() => tablas) as never
     const ctx = { desempate: 'ultimos_hoyos' as const, parTotal: 36, totalHoyos: 9, modoJuego: 'neto' as const, formatoJuego: 'match_play' as const, courseHoles: CATALOGO }
-    const vista = vistaPublica({ visorConSesion: false, caminoRondaLibre: true, modoJuego: 'neto', formatoJuego: 'match_play', publicaNetoCompleto: true })
+    const vista = vistaDelTorneo({ caminoRondaLibre: true, modoJuego: 'neto', formatoJuego: 'match_play' })
     const tarjetas = await fetchRondaLibreJugadoresConCourseHcp(sb, ['rl1'], 36, indicesDePerfil)
     const { enRanking, fuera } = await separarTarjetasFueraDelRanking(sb, { tournamentId: 't1', grupos: TORNEO.tournament_groups, tarjetas })
     const withdrawnPlayers = pieDeTarjetas(fuera, ctx, vista)
@@ -167,21 +165,22 @@ describe('match play neto, visor sin sesión: el hándicap de nadie se puede des
     const gwi = gwiDelBoardPublico({ gwiInputs: out.gwiInputs, handicapOculto: out.handicapOculto }, { totalHoyos: 9, modoJuego: vista.modo, formatoJuego: vista.formato })
     const payload = { players: out.players, playersByGross: out.playersByGross, playersByNeto: out.playersByNeto, gwi, withdrawnPlayers }
     expect(out.players).toHaveLength(2)
-    expect(filtraciones(payload)).toEqual([])
+    expect(crudas(payload)).toEqual([])
+    expect(out.handicapOculto.size).toBe(0)
+    for (const p of out.players) expect(typeof p.hcp).toBe('number')
     expect(out.playersByNeto).toEqual([])
     expect(gwi.results).toEqual([])
     for (const p of out.players) expect(p.total).toBe((p.grossTotal ?? 0) - 4 * p.holes)
   })
 
-  it('render de respaldo (EnVivoDesdeLive con la respuesta de /live): la copa se ve, ningún hándicap', async () => {
+  it('render de respaldo (EnVivoDesdeLive con la respuesta de /live): la copa se ve, sin pedir sesión para el neto', async () => {
     respuestaLive = await liveAnonimo()
     render(<EnVivoDesdeLive slug="ryder" />)
     // Solo cuenta el nombre visible (no las copias invisibles que miden si cabe).
     const nombres = await screen.findAllByText(/Fuentes/)
     expect(nombres.some((n) => n.closest('[data-testid="nombre-de-la-fila"]'))).toBe(true)
     const texto = document.body.textContent ?? ''
-    expect(texto).not.toMatch(/HCP|[ÍI]ndice/i)
-    expect(texto).not.toContain(String(INDICE_ANA))
-    expect(filtraciones(respuestaLive)).toEqual([])
+    expect(texto).not.toMatch(/Inicia sesión/i)
+    expect(crudas(respuestaLive)).toEqual([])
   })
 })

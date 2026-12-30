@@ -10,7 +10,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLivePoll } from '@/hooks/ronda/useLivePoll'
-import { loadTorneoEnVivo, loadTorneoNeto } from '@/lib/data/tournaments/en-vivo-api'
+import { loadTorneoEnVivo } from '@/lib/data/tournaments/en-vivo-api'
 import type { TorneoEnVivo } from '@/lib/data/tournaments/en-vivo'
 import { armadoMostrado, esArmadoMasViejo } from '@/lib/data/tournaments/frescura-en-vivo'
 
@@ -40,18 +40,15 @@ export function conservarNombres(nuevo: TorneoEnVivo, nombres: ReadonlyMap<strin
 }
 
 /**
- * @param neto torneo neto: el neto sólo lo ve un visor con sesión (decisión de
- *             Juanjo 08-oct), así que se consulta la ruta privada `/neto` (armado
- *             compartido en el servidor) y no la pública, que en neto trae sólo gross.
+ * Todo visor consulta la ruta pública `/live`: trae lo mismo que ve uno con sesión que no juega (neto incluido;
+ * decisión de Juanjo 28-dic). `/neto` queda solo para la torre de control.
  */
-export function useTorneoEnVivo(slug: string, inicial: TorneoEnVivo, enabled: boolean, neto = false) {
+export function useTorneoEnVivo(slug: string, inicial: TorneoEnVivo, enabled: boolean) {
   const [data, setData] = useState<TorneoEnVivo>(inicial)
   const [lastUpdate, setLastUpdate] = useState(() => Date.now())
   /** Reloj de la vista (tick 1 s) para el countdown. */
   const [ahora, setAhora] = useState(0)
   const nombresRef = useRef(new Map(inicial.players.map((p) => [p.id, p.name])))
-  /** Torneo neto con la sesión vencida/cerrada: se deja de actualizar (sin caer a /live, que es sólo gross). */
-  const [sinSesion, setSinSesion] = useState(false)
   /**
    * La tabla de equipos no se pudo armar en el servidor (`equiposNoDisponibles`):
    * `desde` = hora (ms) de la última tabla buena que se sigue mostrando; null si
@@ -68,11 +65,9 @@ export function useTorneoEnVivo(slug: string, inicial: TorneoEnVivo, enabled: bo
   )
 
   const poll = useCallback(async () => {
-    const res = neto ? await loadTorneoNeto(slug) : await loadTorneoEnVivo(slug)
-    if (res.status === 'sin-sesion') setSinSesion(true)
-    // not_found / sin-sesion / transient / error: se conserva el board que ya se mostraba.
+    const res = await loadTorneoEnVivo(slug)
+    // not_found / transient / error: se conserva el board que ya se mostraba.
     if (res.status !== 'ok') return
-    setSinSesion(false)
     // Un armado más viejo que el que se ve (CDN) no se aplica: el board nunca retrocede (Fable LB-I, punto 4).
     if (esArmadoMasViejo(armadoEnPantalla.current, res.data.armadoEn)) return
     armadoEnPantalla.current = armadoMostrado(armadoEnPantalla.current, res.data.armadoEn)
@@ -95,7 +90,7 @@ export function useTorneoEnVivo(slug: string, inicial: TorneoEnVivo, enabled: bo
     // "Actualizado" = cuándo se armó el dato (descuenta lo que estuvo en el CDN).
     setLastUpdate(armadoEn)
     setAhora(t)
-  }, [slug, neto])
+  }, [slug])
 
   // immediate=false: la página recién llegó renderizada del servidor.
   const { pollNow, nextPollAt } = useLivePoll(poll, {
@@ -116,5 +111,5 @@ export function useTorneoEnVivo(slug: string, inicial: TorneoEnVivo, enabled: bo
 
   const refresh = useCallback(() => { void pollNow() }, [pollNow])
 
-  return { data, lastUpdate, refresh, countdown, sinSesion, equiposFallaDesde }
+  return { data, lastUpdate, refresh, countdown, equiposFallaDesde }
 }

@@ -11,8 +11,8 @@ vi.mock('@/lib/data/tournaments/en-vivo-api', () => ({
   loadTorneoEnVivo: vi.fn(async () => respuestas.shift() ?? { status: 'transient' }),
 }))
 vi.mock('./LiveView', () => ({
-  default: ({ tournament, conSesion, audiencia }: { tournament: { name: string }; conSesion: boolean; audiencia: string }) =>
-    <p>LIVEVIEW {tournament.name} {audiencia} {conSesion ? 'con-sesion' : 'anonimo'}</p>,
+  default: ({ tournament, audiencia }: { tournament: { name: string }; audiencia: string }) =>
+    <p>LIVEVIEW {tournament.name} {audiencia}</p>,
 }))
 
 import { loadTorneoEnVivo } from '@/lib/data/tournaments/en-vivo-api'
@@ -32,7 +32,7 @@ describe('EnVivoDesdeLive', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(0) })
     expect(screen.getByRole('status').textContent).toMatch(/Cargando el marcador/)
     await act(async () => { await vi.advanceTimersByTimeAsync(6000) })
-    expect(screen.getByText('LIVEVIEW Copa Verano player anonimo')).toBeTruthy()
+    expect(screen.getByText('LIVEVIEW Copa Verano player')).toBeTruthy()
     expect(loadTorneoEnVivo).toHaveBeenCalledWith('copa')
   })
   it('backoff 5 → 10 → 20 → 40 s (tope 60); tras 4 fallos dice que no pudo y ofrece «Reintentar» (≥ 44 px)', async () => {
@@ -62,7 +62,7 @@ describe('EnVivoDesdeLive', () => {
     respuestas.push(ok)
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Reintentar' })); await vi.advanceTimersByTimeAsync(0) })
     expect(llamadas()).toBe(7)
-    expect(screen.getByText('LIVEVIEW Copa Verano player anonimo')).toBeTruthy()
+    expect(screen.getByText('LIVEVIEW Copa Verano player')).toBeTruthy()
     // Con el en vivo pintado no se sigue pidiendo.
     await act(async () => { await vi.advanceTimersByTimeAsync(120_000) })
     expect(llamadas()).toBe(7)
@@ -100,7 +100,7 @@ describe('EnVivoDesdeLive', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(0) })
     expect(loadTorneoEnVivo).toHaveBeenLastCalledWith('otra')
     await act(async () => { soltarViejo(ok); await vi.advanceTimersByTimeAsync(0) })
-    expect(screen.getByText('LIVEVIEW Copa Otoño player anonimo')).toBeTruthy()
+    expect(screen.getByText('LIVEVIEW Copa Otoño player')).toBeTruthy()
     expect(screen.queryByText(/Copa Verano/)).toBeNull()
   })
 })

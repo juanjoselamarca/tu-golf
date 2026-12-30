@@ -8,10 +8,10 @@ import { createIndividualTournamentFixture } from './helpers/tournament-individu
  *
  * Qué se protege (datos, no "carga"):
  *  - Orden, golpes brutos, vs-par y hoyos jugados de cada jugador, calculados contra el par REAL de cada hoyo.
- *  - Privacidad (decisión de Juanjo, 08-oct-2026, regla canónica `vistaPublica`): sin sesión, en el camino de ronda
- *    libre NO viaja nada neto; en un torneo NETO viaja sólo el bruto (ni handicap de nadie: handicap + bruto = neto);
- *    en uno GROSS el handicap de un jugador con cuenta (sale de su perfil) no viaja, el del invitado (tipeado) sí.
- *  - Con sesión, `/neto` devuelve la clasificación neta completa, privada y sin CDN.
+ *  - Espectador sin cuenta (decisión de Juanjo, 28-dic-2026, `vistaDelTorneo`): `/live` lleva lo mismo que ve un
+ *    visor con sesión — clasificación neta, neto y HCP de cada jugador (el del jugador con cuenta, derivado de su
+ *    perfil). Nunca viaja la columna del índice ni columnas del perfil.
+ *  - `/neto` (la torre de control, con sesión) es el mismo armado, privado y sin CDN; sin sesión responde 401.
  *  - Puertas: slug inexistente o borrador → 404 (nunca un leaderboard vacío); query string → 400 (saltaría el CDN).
  *
  * Fixture realista: torneo de un organizador efímero con UN grupo que juega en una ronda libre (la materialización
@@ -47,7 +47,7 @@ interface FilaLive {
   points_total?: number
 }
 interface RespuestaLive {
-  tournament: { modo: string; modoReal: string; caminoRondaLibre: boolean; status: string; par_total: number; vista: { sinNeto: boolean; soloBruto: boolean } }
+  tournament: { modo: string; modoReal: string; caminoRondaLibre: boolean; status: string; par_total: number; vista: { sinNeto: boolean; soloBruto: boolean; ocultaHandicap: boolean } }
   players: FilaLive[]
 }
 
@@ -121,7 +121,7 @@ test.describe('Torneo en vivo por API: datos correctos y privacidad por visor', 
     if (errs.length > 0) throw new Error(`Limpieza incompleta: ${errs.join(' · ')}`)
   })
 
-  test('torneo NETO sin sesión: sólo bruto — orden por vs-par, sin neto ni handicap de nadie, cacheable', async () => {
+  test('torneo NETO sin sesión: clasificación neta con el HCP de cada uno, igual que con sesión, cacheable', async () => {
     const slug = await crearTorneo('neto')
     const { res, body } = await getLive(slug)
     expect(res.status()).toBe(200)
@@ -130,19 +130,21 @@ test.describe('Torneo en vivo por API: datos correctos y privacidad por visor', 
 
     expect(body!.tournament.caminoRondaLibre).toBe(true)
     expect(body!.tournament.modoReal).toBe('neto')
-    expect(body!.tournament.modo, 'la vista pública de un torneo neto se arma en bruto').toBe('gross')
-    expect(body!.tournament.vista).toMatchObject({ sinNeto: true, soloBruto: true })
+    expect(body!.tournament.modo, 'el espectador sin cuenta ve el torneo neto en neto').toBe('neto')
+    expect(body!.tournament.vista).toMatchObject({ sinNeto: false, soloBruto: false, ocultaHandicap: false })
     expect(body!.tournament.status).toBe('in_progress')
 
     verificarBrutos(body!)
-    verificarClasificacionBruta(body!)
-
-    // Con cualquiera de estos más el bruto se deduce el handicap (y de ahí el índice): no viajan, ni como clave.
     for (const p of body!.players) {
-      expect(p, `${p.name}: sin handicap`).not.toHaveProperty('handicap_index')
-      expect(p, `${p.name}: sin neto`).not.toHaveProperty('net_total')
-      expect(p, `${p.name}: sin puntos`).not.toHaveProperty('points_total')
+      expect(typeof p.net_total, `${p.name}: sin sesión viaja el neto`).toBe('number')
+      expect(typeof p.handicap_index, `${p.name}: sin sesión viaja el HCP`).toBe('number')
+      expect(p.vs_par, `${p.name}: vs-par neto = neto − par jugado`).toBe(p.net_total! - parJugado(p.thru))
     }
+    const vsPar = body!.players.map(p => p.vs_par)
+    expect(vsPar, 'ordenado por vs-par neto').toEqual([...vsPar].sort((a, b) => a - b))
+    expect(fila(body!, JUGADORES.cuenta.nombre).handicap_index, 'HCP del jugador con cuenta, derivado de su perfil').toBeGreaterThan(0)
+    // Solo derivados: ni la columna del índice ni columnas del perfil.
+    expect(JSON.stringify(body)).not.toMatch(/"indice"|"profiles"|"user_id"/)
   })
 
   test('torneo NETO con sesión (/neto): clasificación neta completa, privada y sin CDN', async ({ request }) => {
@@ -171,25 +173,25 @@ test.describe('Torneo en vivo por API: datos correctos y privacidad por visor', 
     // cancha). Sin leer el perfil sería 0 y su neto igual al bruto.
     expect(fila(body, JUGADORES.cuenta.nombre).handicap_index, 'handicap del jugador con cuenta desde su perfil').toBeGreaterThan(0)
 
-    // Y sin sesión la misma ruta se cierra (el neto es sólo para visores con sesión).
+    // Sin sesión esta ruta (la de la torre de control) se cierra; el espectador anónimo lee `/live`, que lleva lo mismo.
     const sinSesion = await anonimo.get(`/api/torneo/${slug}/neto`)
     expect(sinSesion.status()).toBe(401)
   })
 
-  test('torneo GROSS sin sesión: el handicap del invitado viaja, el del jugador con cuenta no; neto nunca', async () => {
+  test('torneo GROSS sin sesión: el HCP de todos viaja (también el del jugador con cuenta), como con sesión', async () => {
     const slug = await crearTorneo('gross')
     const { res, body } = await getLive(slug)
     expect(res.status()).toBe(200)
     expect(body!.tournament.modo).toBe('gross')
-    expect(body!.tournament.vista).toMatchObject({ sinNeto: true, soloBruto: false })
+    expect(body!.tournament.vista).toMatchObject({ sinNeto: false, soloBruto: false, ocultaHandicap: false })
 
     verificarBrutos(body!)
     verificarClasificacionBruta(body!)
 
-    expect(fila(body!, JUGADORES.cuenta.nombre), 'cuenta: su índice sale del perfil → no viaja').not.toHaveProperty('handicap_index')
+    expect(typeof fila(body!, JUGADORES.cuenta.nombre).handicap_index, 'cuenta: HCP derivado de su perfil').toBe('number')
     expect(typeof fila(body!, JUGADORES.beto.nombre).handicap_index, 'invitado: handicap tipeado en la tarjeta').toBe('number')
     expect(typeof fila(body!, JUGADORES.carla.nombre).handicap_index).toBe('number')
-    for (const p of body!.players) expect(p, `${p.name}: sin neto`).not.toHaveProperty('net_total')
+    expect(JSON.stringify(body)).not.toMatch(/"indice"|"profiles"|"user_id"/)
   })
 
   test('puertas: slug inexistente y borrador → 404; query string → 400 sin consultar', async () => {

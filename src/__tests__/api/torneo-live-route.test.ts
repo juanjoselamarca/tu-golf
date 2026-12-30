@@ -125,35 +125,37 @@ describe('GET /api/torneo/[slug]/live', () => {
     expect(consultasAnon).not.toContain('profiles')
   })
 
-  it('camino de RONDA LIBRE, torneo NETO, sin sesión: sólo bruto — sin HCP, neto ni puntos (las claves ni existen)', async () => {
+  it('camino de RONDA LIBRE, Stableford NETO, sin sesión: lo mismo que con sesión — HCP, puntos netos y ranking neto (28-dic)', async () => {
     tablas = { ...tablas, tournaments: { ...RL, format: 'stableford', formato_juego: 'stableford' }, ronda_libre_jugadores: JUGADORES, rondas_libres: [{ id: 'rl1', course_id: 'cancha-1', holes: 9, recorridos: null, tees: 'azul' }] }
     const res = await pedir()
+    // Al CDN: la misma respuesta para todos (con o sin sesión).
+    expect(res.headers.get('Vercel-CDN-Cache-Control')).toBe('max-age=10, stale-while-revalidate=30')
     const texto = await res.text()
     const json = JSON.parse(texto)
-    expect(json.tournament).toMatchObject({ modo: 'gross', format: 'stroke_play', modoReal: 'neto', caminoRondaLibre: true, vista: { soloBruto: true } })
-    // Ranking BRUTO: la invitada (12 golpes) adelante de Ana (15), aunque en neto ganaría Ana.
-    expect(json.players.map((p: { name: string }) => p.name)).toEqual(['Invitada', 'Ana'])
-    for (const p of json.players) {
-      expect(p.handicap_index).toBeUndefined()
-      expect(p.net_total).toBeUndefined()
-      expect(p.points_total).toBeUndefined()
-      expect(Object.keys(p)).not.toContain('handicap_index')
-    }
+    expect(json.tournament).toMatchObject({ modo: 'neto', format: 'stableford', modoReal: 'neto', caminoRondaLibre: true, vista: { soloBruto: false, sinNeto: false, ocultaHandicap: false } })
+    const porNombre = Object.fromEntries(json.players.map((p: { name: string }) => [p.name, p]))
+    // El HCP mostrado de Ana sale del índice de su perfil (leído por la canónica): un derivado, como con sesión.
+    expect(typeof porNombre.Ana.handicap_index).toBe('number')
+    expect(typeof porNombre.Invitada.handicap_index).toBe('number')
+    for (const p of json.players) expect(typeof p.points_total).toBe('number')
+    // Ranking por puntos NETOS: Ana (27.3) recibe más golpes que la invitada (14) y la pasa pese a sus 3 golpes más.
+    expect(json.players.map((p: { name: string }) => p.name)).toEqual(['Ana', 'Invitada'])
     expect(json.players[0].group_id).toBe('g1')
-    expect(texto).not.toContain(String(INDICE_DE_PERFIL))
-    // El índice del perfil se leyó por la canónica (entra al cálculo), nunca con el anónimo.
+    // Solo derivados: ni la columna del índice ni columnas de perfil; nunca con el anónimo.
+    expect(texto).not.toMatch(/"indice"|"profiles"|"user_id"/)
     expect(consultasAnon).not.toContain('profiles')
     expect(indicesDePerfil).toHaveBeenCalledWith(['u-ana'])
   })
 
-  it('camino de RONDA LIBRE, torneo GROSS, sin sesión: nada neto; el HCP del jugador con cuenta no viaja, el de la invitada sí', async () => {
+  it('camino de RONDA LIBRE, torneo GROSS, sin sesión: el HCP de todos viaja, el del jugador con cuenta también (28-dic)', async () => {
     tablas = { ...tablas, tournaments: { ...RL, modo_juego: 'gross' }, ronda_libre_jugadores: JUGADORES, rondas_libres: [{ id: 'rl1', course_id: 'cancha-1', holes: 9, recorridos: null, tees: 'azul' }] }
     const json = await (await pedir()).json()
-    expect(json.tournament.vista).toMatchObject({ sinNeto: true, soloBruto: false })
+    expect(json.tournament.vista).toMatchObject({ sinNeto: false, soloBruto: false, ocultaHandicap: false })
     const porNombre = Object.fromEntries(json.players.map((p: { name: string }) => [p.name, p]))
-    expect(porNombre.Ana.handicap_index).toBeUndefined()
-    expect(porNombre.Invitada.handicap_index).toBeDefined()
-    for (const p of json.players) expect(p.net_total).toBeUndefined()
+    expect(typeof porNombre.Ana.handicap_index).toBe('number')
+    expect(typeof porNombre.Invitada.handicap_index).toBe('number')
+    // Gross: el ranking es por golpes brutos (la invitada, 12, adelante de Ana, 15).
+    expect(json.players.map((p: { name: string }) => p.name)).toEqual(['Invitada', 'Ana'])
   })
 
   it('#813 camino de RONDA LIBRE: el WD sale del ranking y va al pie marcado, con sus golpes', async () => {
@@ -346,7 +348,7 @@ describe('GET /api/torneo/[slug]/live', () => {
     expect((await (await pedir()).json()).tournament.puntosPropios).toBe(false)
   })
 
-  it('scramble NETO (ronda libre), sin sesión: equipos en BRUTO, sin handicap; el índice de perfil sólo por la canónica', async () => {
+  it('scramble NETO (ronda libre), sin sesión: equipos en NETO con su HCP, como con sesión; el índice de perfil sólo por la canónica', async () => {
     tablas = {
       ...tablas,
       tournaments: { ...RL, format: 'scramble', formato_juego: 'scramble' },
@@ -359,9 +361,12 @@ describe('GET /api/torneo/[slug]/live', () => {
     const texto = await res.text()
     const json = JSON.parse(texto)
     expect(json.teams).toHaveLength(1)
-    expect(json.teams[0]).toMatchObject({ id: 'e1', name: 'Los Leones', thru: 2, team_total: 7 }) // 4 + 3 brutos
+    expect(json.teams[0]).toMatchObject({ id: 'e1', name: 'Los Leones', thru: 2, modo: 'neto', gross_total: 7 }) // 4 + 3 brutos
+    expect(json.teams[0]).toHaveProperty('hcp_equipo')
+    expect(typeof json.teams[0].golpes_jugados).toBe('number')
     expect(json.teams[0].players.map((p: { name: string }) => p.name)).toEqual(['Ana', 'Invitada'])
-    expect(texto).not.toMatch(/handicap_index|handicap_equipo|handicap_equipo_juego|teamHandicap|teamHandicapJuego/)
+    // Solo derivados: el HCP del equipo y su neto, nunca columnas crudas ni del perfil.
+    expect(texto).not.toMatch(/handicap_equipo|teamHandicapJuego|"indice"|"profiles"/)
     expect(consultasAnon).not.toContain('profiles')
   })
 

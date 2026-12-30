@@ -64,6 +64,8 @@ export async function espectadores(browser: Browser, b: Bitacora, ev: Evento, or
         writeFileSync(join(dir, `${String(vuelta).padStart(2, '0')}-${v.rol}.txt`), txt)
         if (previo.has(v.rol) && previo.get(v.rol) !== txt) b.log(`espectador ${v.rol}: cambió en la vuelta ${vuelta}`)
         previo.set(v.rol, txt)
+        // Decisión de Juanjo (28-dic): el espectador sin cuenta ve todo; nunca se le pide sesión para el neto.
+        if (v.rol.startsWith('anon') && /Inicia sesión para ver el neto/i.test(txt)) b.hallazgo({ sev: 'P1', rol: v.rol, que: 'El espectador sin cuenta ve «Inicia sesión para ver el neto»', evidencia: `${String(vuelta).padStart(2, '0')}-${v.rol}.txt` })
         if (vuelta === 3 || ultima) await foto(v.p, `7${ultima ? 9 : 1}-espectador-${v.rol}`)
       } catch (e) { b.log(`espectador ${v.rol}: ${String(e).slice(0, 160)}`) }
     }

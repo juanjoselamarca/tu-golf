@@ -2,8 +2,8 @@
  * src/lib/push/tournament-update.ts — the state of a followed tournament, player or team pushed to its followers: one
  * notification per target, replaced on every hole a group closes (`pushTournamentUpdate`) and closed with the result
  * when the tournament closes (`pushTournamentFinal`). A cup in play has one per match, that of the group that moved,
- * which ends with the result of the match; a team format, one per team that closed the hole. Each follower gets the board they would see on the live page:
- * a follow with a user, the signed-in view; a follow by device, the anonymous one.
+ * which ends with the result of the match; a team format, one per team that closed the hole. Each follower gets the board of the live page, the same with
+ * or without an account.
  */
 
 import type { SupabaseClient } from '@supabase/supabase-js'
@@ -78,29 +78,24 @@ const teamsUnread = (board: TorneoEnVivo | null) =>
   !!board?.equiposNoDisponibles && followTable(board.tournament.format, !!board.copa) === 'teams'
 
 /**
- * The boards each audience sees. With a gross tournament both are the same (`vistaPublica` only hides handicaps, which
- * no notification shows): one board for both. An audience whose teams could not be read has no board: it hears nothing
- * and keeps following, instead of a final without scores. The final is read once more first: no later hole makes up for it.
+ * The board every audience sees: one for signed-in users and devices alike (Juanjo, 28-dic: without an account you
+ * see everything, net included). If the teams could not be read nobody has a board: they hear nothing and keep
+ * following, instead of a final without scores. The final is read once more first: no later hole makes up for it.
  */
 async function boardsFor(slug: string, audiences: ReadonlySet<Audience>, finished: boolean): Promise<Map<Audience, TorneoEnVivo> | null> {
-  const boards = new Map<Audience, TorneoEnVivo>()
-  for (const audience of (['user', 'device'] as const).filter((a) => audiences.has(a))) {
-    const read = () => armarTorneoEnVivoParaRuta(slug, { visorConSesion: audience === 'user' })
-    let board = await read()
-    if (finished && teamsUnread(board)) {
-      await new Promise((resolve) => setTimeout(resolve, FINAL_RETRY_DELAY_MS))
-      // If it throws, the other audience still hears the final it could read.
-      board = await read().catch((err: unknown) => {
-        void captureError(err, { context: 'push.tournament-update.final-retry', level: 'warning', meta: { slug, audience } })
-        return board
-      })
-    }
-    if (!board) return null
-    if (teamsUnread(board)) continue
-    if (board.tournament.modoReal === 'gross') return new Map([...audiences].map((a) => [a, board]))
-    boards.set(audience, board)
+  const read = () => armarTorneoEnVivoParaRuta(slug)
+  let board = await read()
+  if (finished && teamsUnread(board)) {
+    await new Promise((resolve) => setTimeout(resolve, FINAL_RETRY_DELAY_MS))
+    // If it throws, the board already read stands (and its unread teams silence it).
+    board = await read().catch((err: unknown) => {
+      void captureError(err, { context: 'push.tournament-update.final-retry', level: 'warning', meta: { slug } })
+      return board
+    })
   }
-  return boards
+  if (!board) return null
+  const leido = board
+  return teamsUnread(leido) ? new Map() : new Map([...audiences].map((a) => [a, leido]))
 }
 
 /** Individual rows travel in their own format (`vista.formatoFilas`); teams and cup, in the view's. */
@@ -133,7 +128,6 @@ function teamRows(board: TorneoEnVivo): TeamRow[] {
     thru: t.thru,
     gross: { strokes: t.gross_total ?? t.team_total, vsPar: t.gross_vs_par ?? t.vs_par },
     netVsPar: t.modo === 'neto' ? t.vs_par : null,
-    netHidden: board.tournament.vista.soloBruto,
   }))
 }
 

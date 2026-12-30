@@ -2,7 +2,7 @@
  * /torneo/[slug]/en-vivo (server component) — quién entra.
  *
  * LB-14 (LB Open, 1-dic-2026): ruta PÚBLICA de solo lectura. Sin sesión se pinta la
- * vista del anónimo (`visorConSesion: false`), sin redirigir al login. Un slug
+ * misma vista que con sesión (el mismo armado, neto incluido; decisión 28-dic), sin redirigir al login. Un slug
  * inexistente es 404.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
@@ -50,10 +50,10 @@ vi.mock('./EnVivoDesdeLive', () => ({
   default: ({ slug, matchAbierto }: { slug: string; matchAbierto?: string | null }) => <p>DESDE LIVE {slug}{matchAbierto ? ` match=${matchAbierto}` : ''}</p>,
 }))
 vi.mock('./LiveView', () => ({
-  default: ({ audiencia, conSesion, matchAbierto, siguientePaso, tarjetaRegistrada }: { audiencia: string; conSesion: boolean; matchAbierto?: string | null; siguientePaso?: import('@/lib/torneo/siguiente-del-anotador').SiguientePasoDelAnotador | null; tarjetaRegistrada?: boolean }) => (
+  default: ({ audiencia, matchAbierto, siguientePaso, tarjetaRegistrada }: { audiencia: string; matchAbierto?: string | null; siguientePaso?: import('@/lib/torneo/siguiente-del-anotador').SiguientePasoDelAnotador | null; tarjetaRegistrada?: boolean }) => (
     <>
       {tarjetaRegistrada && <p>REGISTRADA</p>}
-      <p>LIVEVIEW {audiencia} {conSesion ? 'con-sesion' : 'anonimo'}{matchAbierto ? ` match=${matchAbierto}` : ''}</p>
+      <p>LIVEVIEW {audiencia}{matchAbierto ? ` match=${matchAbierto}` : ''}</p>
       {siguientePaso && <p>PASO {siguientePaso.tipo} {siguientePaso.tipo === 'anotar' ? siguientePaso.href : siguientePaso.opciones.map(o => o.href).join(' ')}</p>}
     </>
   ),
@@ -88,10 +88,15 @@ beforeEach(() => {
 })
 
 describe('/torneo/[slug]/en-vivo — sin sesión (LB-14)', () => {
-  it('pinta el en vivo del anónimo, sin redirigir al login', async () => {
+  it('pinta el en vivo sin redirigir al login, con el MISMO armado que un visor con sesión (neto incluido)', async () => {
     await pintar()
-    expect(screen.getByText('LIVEVIEW player anonimo')).toBeTruthy()
-    expect(vi.mocked(armarTorneoEnVivo).mock.calls.at(-1)?.[2]).toMatchObject({ visorConSesion: false, leerCruces: crucesDeLaLlaveDelTorneo })
+    expect(screen.getByText('LIVEVIEW player')).toBeTruthy()
+    const anonimo = vi.mocked(armarTorneoEnVivo).mock.calls.at(-1)?.[2]
+    expect(anonimo).toMatchObject({ leerCruces: crucesDeLaLlaveDelTorneo })
+    expect(anonimo).not.toHaveProperty('visorConSesion')
+    estado.user = { id: 'u-free' }
+    await pintar()
+    expect(vi.mocked(armarTorneoEnVivo).mock.calls.at(-1)?.[2]).toEqual(anonimo)
   })
 })
 
@@ -116,27 +121,27 @@ describe('/torneo/[slug]/en-vivo — con sesión de plan gratis', () => {
   it('ve el en vivo, no un upsell', async () => {
     estado.user = { id: 'u-free' }
     await pintar()
-    expect(screen.getByText('LIVEVIEW player con-sesion')).toBeTruthy()
+    expect(screen.getByText('LIVEVIEW player')).toBeTruthy()
     expect(document.body.textContent).not.toMatch(/PRO|Ver planes/)
   })
 
   it('el organizador lo ve como organizador', async () => {
     estado.user = { id: 'org-1' }
     await pintar()
-    expect(screen.getByText('LIVEVIEW organizer con-sesion')).toBeTruthy()
+    expect(screen.getByText('LIVEVIEW organizer')).toBeTruthy()
   })
 
   it('a tournament admin also sees the organizer view', async () => {
     estado.user = { id: 'u-admin' }
     await pintar()
-    expect(screen.getByText('LIVEVIEW organizer con-sesion')).toBeTruthy()
+    expect(screen.getByText('LIVEVIEW organizer')).toBeTruthy()
   })
 
   it('a failed access read shows the player view and is reported (the public page stays up)', async () => {
     estado.user = { id: 'org-1' }
     accessDb = { error: { message: 'timeout' } }
     await pintar()
-    expect(screen.getByText('LIVEVIEW player con-sesion')).toBeTruthy()
+    expect(screen.getByText('LIVEVIEW player')).toBeTruthy()
     expect(captureError).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ context: 'torneo.en-vivo.acceso' }))
   })
 })
@@ -159,7 +164,7 @@ describe('/torneo/[slug]/en-vivo — ?match= (LB-I: llegar con el match abierto 
   it('pasa el match pedido a la vista, con y sin sesión', async () => {
     estado.user = { id: 'u-free' }
     await pintar('copa-verano', { match: 'g-3' })
-    expect(screen.getByText('LIVEVIEW player con-sesion match=g-3')).toBeTruthy()
+    expect(screen.getByText('LIVEVIEW player match=g-3')).toBeTruthy()
     document.body.innerHTML = ''
     estado.user = null
     vi.mocked(armarTorneoEnVivo).mockRejectedValueOnce(new Error('57014'))
@@ -169,7 +174,7 @@ describe('/torneo/[slug]/en-vivo — ?match= (LB-I: llegar con el match abierto 
   it('un ?match repetido o vacío no se pasa (sin error)', async () => {
     estado.user = { id: 'u-free' }
     await pintar('copa-verano', { match: ['g-1', 'g-2'] })
-    expect(screen.getByText('LIVEVIEW player con-sesion')).toBeTruthy()
+    expect(screen.getByText('LIVEVIEW player')).toBeTruthy()
   })
 })
 

@@ -1,6 +1,6 @@
 /** LB-5 (decisión D1): qué torneos publican el neto completo al visor sin sesión. */
 import { describe, it, expect } from 'vitest'
-import { torneoPublicaNetoCompleto, vistaPublica } from './vista-publica'
+import { torneoPublicaNetoCompleto, vistaDelTorneo, vistaPublica } from './vista-publica'
 
 describe('torneoPublicaNetoCompleto', () => {
   it('match play: siempre (el resultado ES el neto)', () => {
@@ -35,5 +35,21 @@ describe('vistaPublica con publicaNetoCompleto', () => {
   })
   it('sin el predicado sigue la regla de siempre: solo bruto', () => {
     expect(vistaPublica(base)).toMatchObject({ sinNeto: true, soloBruto: true, modo: 'gross' })
+  })
+})
+
+describe('vistaDelTorneo — la vista de TODO visor de un torneo (decisión de Juanjo 28-dic: sin sesión se ve todo)', () => {
+  const modos = ['gross', 'neto'] as const
+  const formatos = ['stroke_play', 'stableford', 'match_play', 'scramble', 'foursome', 'best_ball'] as const
+  it('es la vista con sesión en cada formato, modo y camino: el anónimo no pierde nada', () => {
+    for (const caminoRondaLibre of [true, false]) for (const modoJuego of modos) for (const formatoJuego of formatos) {
+      const conSesion = vistaPublica({ visorConSesion: true, caminoRondaLibre, modoJuego, formatoJuego })
+      expect(vistaDelTorneo({ caminoRondaLibre, modoJuego, formatoJuego })).toEqual(conSesion)
+      expect(conSesion).toMatchObject({ sinNeto: false, soloBruto: false, ocultaHandicap: false, modo: modoJuego })
+    }
+  })
+  it('match play neto por tarjetas: el neto es el del match y las filas individuales van en gross (regla 3-dic)', () => {
+    expect(vistaDelTorneo({ caminoRondaLibre: true, modoJuego: 'neto', formatoJuego: 'match_play' }))
+      .toMatchObject({ modo: 'neto', filasSoloBruto: true, modoFilas: 'gross', formatoFilas: 'match_play' })
   })
 })

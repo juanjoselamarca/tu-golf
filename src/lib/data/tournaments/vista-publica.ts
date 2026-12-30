@@ -96,6 +96,15 @@ export function vistaPublica(args: {
   }
 }
 
+/**
+ * Lo que se ve de un TORNEO (en vivo, ficha, push): lo de un visor con sesión que no juega, para todo visor, con o sin
+ * sesión (decisión de Juanjo 28-dic). Match play neto por tarjetas: filas individuales en gross (`filasSoloBruto`, regla
+ * 3-dic). Fuente única de `armarTorneoEnVivo` y de /torneo/[slug].
+ */
+export function vistaDelTorneo(args: { caminoRondaLibre: boolean; modoJuego: ModoJuego; formatoJuego: FormatoJuego }): VistaPublica {
+  return vistaPublica({ visorConSesion: true, ...args })
+}
+
 /** Ids de jugador (`Player.id`) cuyo handicap no se le muestra a este visor. */
 export function idsConHandicapOculto(
   jugadores: ReadonlyArray<{ id: string; handicap_oculto_sin_sesion?: boolean }>,
@@ -174,12 +183,13 @@ export interface BoardPublicoRondaLibre {
 }
 
 /**
- * El board de /torneo/[slug] (camino de ronda libre) tal como VIAJA al cliente
- * para este visor. Es lo que llama la página: los tests ejercitan esta misma
- * función, no una copia de su composición.
+ * El board de /torneo/[slug] (camino de ronda libre) tal como VIAJA al cliente. Es lo que llama la página: los tests
+ * ejercitan esta misma función, no una copia de su composición.
  *
- * En la vista bruta el ranking se ARMA en gross (orden y countback por golpes
- * brutos): es el mismo motor con otro modo, no un reordenamiento posterior.
+ * Uno para todo visor (decisión de Juanjo 28-dic): el que no tiene sesión ve lo de un visor con sesión que no juega,
+ * neto y HCP incluidos. Solo el match play neto llega con las filas en gross (`vista.filasSoloBruto`, regla 3-dic):
+ * ni ranking neto ni GWI individual; el neto viaja en el match. El ranking se ARMA en el modo de las filas (orden y
+ * countback): es el mismo motor con otro modo, no un reordenamiento posterior.
  */
 export function boardPublicoRondaLibre(
   jugadores: DBRondaLibreJugador[],
@@ -187,25 +197,9 @@ export function boardPublicoRondaLibre(
   vista: VistaPublica,
 ): BoardPublicoRondaLibre {
   const out = buildLeaderboardFromRondaLibre(jugadores, { ...ctx, modoJuego: vista.modoFilas, formatoJuego: vista.formatoFilas })
-  // Con sesión solo el match play neto llega con las filas en bruto: ni ranking neto ni GWI individual.
-  if (!vista.ocultaHandicap) {
-    return vista.filasSoloBruto
-      ? { ...out, playersByNeto: [], gwiInputs: [], handicapOculto: new Set() }
-      : { ...out, handicapOculto: new Set() }
-  }
-  // Sin sesión. Con el neto publicado completo (LB-5) el hándicap de NADIE viaja (tampoco de invitados): lo
-  // público es el neto del match o del equipo (copa, equipos), no el de cada jugador.
-  const ocultos: ReadonlySet<string> = vista.sinNeto ? idsConHandicapOculto(jugadores, false) : new Set(jugadores.map((j) => j.id))
-  return {
-    handicapOculto: ocultos,
-    // Filas por `filaPublica` (campos explícitos): nunca el neto del jugador; en `filasSoloBruto`, en bruto.
-    players: out.players.map((p) => filaPublica(p, vista, ocultos)),
-    playersByGross: out.playersByGross.map((p) => filaPublica(p, vista, ocultos)),
-    // Sin ranking neto: el toggle Gross/Neto no aparece.
-    playersByNeto: [],
-    // El GWI de un torneo neto modela el neto con el hándicap: no se publica con las filas en bruto.
-    gwiInputs: vista.filasSoloBruto ? [] : out.gwiInputs,
-  }
+  return vista.filasSoloBruto
+    ? { ...out, playersByNeto: [], gwiInputs: [], handicapOculto: new Set() }
+    : { ...out, handicapOculto: new Set() }
 }
 
 /**

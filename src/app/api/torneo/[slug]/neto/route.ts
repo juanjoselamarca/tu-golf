@@ -6,10 +6,10 @@ import { captureError } from '@/lib/error-tracking'
 import { HEADERS_PRIVADO_NO_STORE } from '@/lib/api-response'
 import { rechazarQueryString } from '@/lib/api-en-vivo'
 
-// GET /api/torneo/[slug]/neto — leaderboard en vivo COMPLETO (con neto) para un visor CON SESIÓN.
+// GET /api/torneo/[slug]/neto — leaderboard en vivo para la TORRE DE CONTROL (`loadTorneoNeto`).
 //
-// Decisión de Juanjo (08-oct): el neto se ve sólo con sesión; la ruta pública
-// (`/live`, CDN) de un torneo neto va sólo con gross. Esta es privada (no-store,
+// Es el mismo armado que `/live` (desde el 28-dic todo visor ve el neto; los espectadores pollean `/live`, en el
+// CDN). La torre lo pide acá porque necesita la lectura fresca y sin CDN. Esta es privada (no-store,
 // nunca al CDN), pero NO arma por visor: el armado se comparte en el Data Cache del
 // servidor 10 s por torneo (`unstable_cache`), así N espectadores ≈ 1 armado cada
 // 10 s como en `/live`. Header `x-armado-hace`: segundos desde ese armado ("Actualizado").
@@ -19,9 +19,7 @@ import { rechazarQueryString } from '@/lib/api-en-vivo'
 // consulta a Auth por poll; si venció, getClaims lo refresca y @supabase/ssr escribe
 // la cookie (la ruta sale antes del middleware: src/proxy.ts, esApiEnVivo).
 //
-// Sin gate de plan: lo que devuelve es el mismo leaderboard que ve cualquier
-// jugador del torneo; sólo exige sesión (decisión de Juanjo: neto sólo con sesión).
-// La vista /torneo/[slug]/en-vivo tampoco es PRO desde el 24-nov-2026: sólo sesión.
+// Sin gate de plan: lo que devuelve es el mismo leaderboard que ve cualquier visor; sólo exige sesión.
 
 export const dynamic = 'force-dynamic'
 
@@ -55,7 +53,7 @@ const EDAD_MAXIMA_S = 3 * REVALIDAR_S
 const armadoCompartido = (slug: string) =>
   unstable_cache(
     async () => {
-      const torneo = await armarTorneoEnVivoParaRuta(slug, { visorConSesion: true })
+      const torneo = await armarTorneoEnVivoParaRuta(slug)
       if (torneo?.equiposNoDisponibles) throw new ArmadoDegradado(torneo)
       return torneo ? { torneo, armadoEn: Date.now() } : null
     },
@@ -78,7 +76,7 @@ export async function GET(req: Request, props: { params: Promise<{ slug: string 
     if (hace > EDAD_MAXIMA_S) {
       // Falla sostenida de las revalidaciones: el visor recibe el estado real, no el
       // armado viejo completo con la edad creciendo y sin aviso.
-      const fresco = await armarTorneoEnVivoParaRuta(slug, { visorConSesion: true })
+      const fresco = await armarTorneoEnVivoParaRuta(slug)
       if (!fresco) return NextResponse.json({ error: 'No encontrado' }, { status: 404, headers: PRIVADO })
       return NextResponse.json(fresco, { headers: { ...PRIVADO, 'x-armado-hace': '0' } })
     }

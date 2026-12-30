@@ -6,7 +6,9 @@
  * aparecer en vivo), cada uno con 1 grupo de ronda libre (estado finalizada, fuera del
  * feed /en-vivo): Ana = usuario E2E (cuenta, handicap null en la tarjeta → índice del
  * perfil) y 2 invitados QA_LEONES_. Saca 390px claro/oscuro: sin sesión (neto, gross) y
- * con sesión (neto). Borra TODO en finally y verifica 0.
+ * con sesión (neto). Desde el 28-dic (decisión de Juanjo) el visor sin sesión ve lo mismo que
+ * con sesión: neto, puntos netos y HCP; falla si la vista anónima pide iniciar sesión para el
+ * neto. Borra TODO en finally y verifica 0.
  *
  * Uso: node --env-file=.env.local scripts/qa-leones/board-vista-publica.mjs [baseUrl]
  */
@@ -15,8 +17,8 @@ import { chromium } from 'playwright'
 import path from 'node:path'
 
 const BASE = process.argv[2] || 'http://localhost:3100'
-// --gwi: un torneo GROSS EN VIVO a 13 hoyos para ver la fila del GWI de un jugador
-// oculto (sin badge, sin HCP, narrativa vacía) a un visor sin sesión.
+// --gwi: un torneo GROSS EN VIVO a 13 hoyos para ver la fila del GWI de un jugador con
+// cuenta (con su HCP y su narrativa, igual que con sesión) a un visor sin sesión.
 const MODO_GWI = process.argv.includes('--gwi')
 const COURSE_ID = '8f64cd3a-daed-4d97-98e9-7f8ef9552f2d' // Club de Golf Los Leones
 const OUT = path.resolve('.claude/screenshots/torneo-gross-neto')
@@ -152,6 +154,8 @@ try {
     console.log(`${k}: ${v.archivo}`)
     console.log('   ', v.texto.replace(/\s+/g, ' ').slice(0, 600))
   }
+  const pideSesion = Object.entries(res).filter(([k, v]) => k.startsWith('anon-') && /Inicia sesión para ver el neto/i.test(v.texto))
+  if (pideSesion.length) { console.error(`FALLA: la vista sin sesión pide sesión para el neto (${pideSesion.map(([k]) => k).join(', ')})`); process.exitCode = 1 }
   }
 } finally {
   await limpiar()

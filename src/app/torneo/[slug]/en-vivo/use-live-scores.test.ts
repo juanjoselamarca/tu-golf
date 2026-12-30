@@ -101,24 +101,28 @@ describe('useTorneoEnVivo (polling a la ruta cacheable, sin Realtime ni router.r
     expect(result.current.countdown).toBe(INTERVALO_TORNEO_S - 5)
   })
 
-  it('torneo NETO: consulta la ruta privada con sesión (la pública trae sólo gross)', async () => {
-    loadTorneoNeto.mockResolvedValue({ status: 'ok', data: torneo([jugador('p1', 'Jugador', 9)]), edadSegundos: 0 })
-    renderHook(() => useTorneoEnVivo('copa', INICIAL, true, true))
+  it('torneo NETO: consulta la ruta pública /live, la misma con o sin sesión (nunca la privada /neto)', async () => {
+    const neto: TorneoEnVivo = { ...torneo([jugador('p1', 'Jugador', 9)]), tournament: { ...INICIAL.tournament, modo: 'neto', modoReal: 'neto', caminoRondaLibre: true } }
+    loadTorneoEnVivo.mockResolvedValue({ status: 'ok', data: neto, edadSegundos: 0 })
+    const { result } = renderHook(() => useTorneoEnVivo('copa', neto, true))
     await avanzar(INTERVALO_TORNEO_S * 1000)
-    expect(loadTorneoNeto).toHaveBeenCalledTimes(1)
-    expect(loadTorneoEnVivo).not.toHaveBeenCalled()
+    expect(loadTorneoEnVivo).toHaveBeenCalledTimes(1)
+    expect(loadTorneoNeto).not.toHaveBeenCalled()
+    expect(result.current.data.tournament.modo).toBe('neto')
+    // Sin estado de «sesión vencida»: la sesión no cambia lo que se ve.
+    expect('sinSesion' in result.current).toBe(false)
   })
 
-  it('torneo NETO con la sesión vencida: expone sinSesion, conserva el board y NO cae a /live (sólo gross)', async () => {
-    loadTorneoNeto.mockResolvedValue({ status: 'sin-sesion' })
-    const { result } = renderHook(() => useTorneoEnVivo('copa', INICIAL, true, true))
+  it('/live que falla conserva el board que ya se mostraba y reintenta en la vuelta siguiente', async () => {
+    loadTorneoEnVivo.mockResolvedValue({ status: 'transient' })
+    const { result } = renderHook(() => useTorneoEnVivo('copa', INICIAL, true))
     await avanzar(INTERVALO_TORNEO_S * 1000)
-    expect(result.current.sinSesion).toBe(true)
     expect(result.current.data).toBe(INICIAL)
-    expect(loadTorneoEnVivo).not.toHaveBeenCalled()
-    loadTorneoNeto.mockResolvedValue({ status: 'ok', data: torneo([jugador('p1', 'Jugador', 9)]), edadSegundos: 0 })
+    loadTorneoEnVivo.mockResolvedValue({ status: 'ok', data: torneo([jugador('p1', 'Jugador', 9)]), edadSegundos: 0 })
     await avanzar(INTERVALO_TORNEO_S * 1000)
-    expect(result.current.sinSesion).toBe(false)
+    expect(loadTorneoEnVivo).toHaveBeenCalledTimes(2)
+    expect(result.current.data.players[0].gross_total).toBe(9)
+    expect(loadTorneoNeto).not.toHaveBeenCalled()
   })
 
   it('una respuesta degradada (equiposNoDisponibles) después de una buena CONSERVA los equipos y no cuenta como actualización', async () => {
