@@ -760,7 +760,9 @@ create table public."ronda_libre_jugadores" (
   "perfil_sugerido_id" uuid,
   "handicap_de_inscripcion" boolean default false not null,
   "updated_at" timestamp with time zone default now(),
-  "fuera_del_hoyo" jsonb default '{}'::jsonb not null
+  "fuera_del_hoyo" jsonb default '{}'::jsonb not null,
+  "hcp_a_mano" numeric,
+  "indice_propio" numeric
 );
 create table public."ronda_libre_primer_golpe" (
   "ronda_id" uuid not null,
@@ -5583,6 +5585,20 @@ AS $function$
       AND public.ronda_libre_equipo_falta_handicap(rl.modo_juego, re.handicap_origen, re.handicap_equipo)
   );
 $function$;
+CREATE OR REPLACE FUNCTION public.ronda_libre_jugadores_hcp_a_mano_vigente()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
+BEGIN
+  -- Un handicap nuevo sin una marca nueva: el índice lo eligió alguien, ya no sale del HCP escrito.
+  IF NEW.handicap IS DISTINCT FROM OLD.handicap AND NEW.hcp_a_mano IS NOT DISTINCT FROM OLD.hcp_a_mano THEN
+    NEW.hcp_a_mano := NULL;
+    NEW.indice_propio := NULL;
+  END IF;
+  RETURN NEW;
+END;
+$function$;
 CREATE OR REPLACE FUNCTION public.ronda_libre_jugadores_scores_por_la_tabla()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -7323,6 +7339,7 @@ CREATE TRIGGER ronda_equipos_handicap_de_club_solo_por_rpc BEFORE UPDATE OF hand
 CREATE TRIGGER ronda_equipos_scores_de_su_anotador BEFORE UPDATE OF scores ON public.ronda_equipos FOR EACH ROW EXECUTE FUNCTION public.ronda_equipos_scores_de_su_anotador();
 CREATE TRIGGER ronda_equipos_terminado_guard BEFORE INSERT OR UPDATE OF terminado_at, scores ON public.ronda_equipos FOR EACH ROW EXECUTE FUNCTION public.ronda_equipos_terminado_guard();
 CREATE TRIGGER update_ronda_equipos_updated_at BEFORE UPDATE ON public.ronda_equipos FOR EACH ROW EXECUTE FUNCTION public.update_updated_at();
+CREATE TRIGGER ronda_libre_jugadores_hcp_a_mano_vigente BEFORE UPDATE OF handicap ON public.ronda_libre_jugadores FOR EACH ROW EXECUTE FUNCTION public.ronda_libre_jugadores_hcp_a_mano_vigente();
 CREATE TRIGGER ronda_libre_jugadores_scores_por_la_tabla BEFORE INSERT OR UPDATE OF scores, ronda_id ON public.ronda_libre_jugadores FOR EACH ROW EXECUTE FUNCTION public.ronda_libre_jugadores_scores_por_la_tabla();
 CREATE TRIGGER skins_congelado_tras_el_primer_golpe BEFORE INSERT OR DELETE OR UPDATE OF id, handicap, tees, ronda_id, scores, fuera_del_hoyo ON public.ronda_libre_jugadores FOR EACH ROW EXECUTE FUNCTION public.skins_congelado_jugador();
 CREATE TRIGGER update_ronda_libre_jugadores_updated_at BEFORE UPDATE ON public.ronda_libre_jugadores FOR EACH ROW EXECUTE FUNCTION public.update_updated_at();
@@ -7828,6 +7845,7 @@ revoke all on function public.ronda_equipos_scores_de_su_anotador() from public,
 revoke all on function public.ronda_equipos_terminado_guard() from public, anon, authenticated, service_role, postgres;
 revoke all on function public.ronda_libre_equipo_falta_handicap(text,text,numeric) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.ronda_libre_falta_handicap_de_club(uuid) from public, anon, authenticated, service_role, postgres;
+revoke all on function public.ronda_libre_jugadores_hcp_a_mano_vigente() from public, anon, authenticated, service_role, postgres;
 revoke all on function public.ronda_libre_jugadores_scores_por_la_tabla() from public, anon, authenticated, service_role, postgres;
 revoke all on function public.ronda_libre_tarjeta_completa(jsonb,integer) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.ronda_libre_tarjeta_tiene_golpes(jsonb,jsonb) from public, anon, authenticated, service_role, postgres;
@@ -8144,8 +8162,8 @@ grant UPDATE ("analysis_level", "avatar_url", "default_tee_color", "fecha_nacimi
 grant SELECT ("avatar_url", "id", "indice", "indice_golfers", "name", "nivel") on table public."profiles" to anon;
 grant SELECT ("equipo_id", "jugador_id", "orden") on table public."ronda_equipo_jugadores" to anon;
 grant SELECT ("created_at", "drive_jugadores", "drives", "handicap_equipo", "handicap_equipo_juego", "handicap_origen", "id", "nombre", "ronda_id", "scores") on table public."ronda_equipos" to anon;
-grant INSERT ("created_at", "handicap", "handicap_de_inscripcion", "id", "is_guest", "nombre", "nombre_invitado", "pending_user_id", "perfil_sugerido_id", "ronda_id", "scores", "tarjeta_aceptada", "tees", "telefono_invitado", "updated_at", "user_id") on table public."ronda_libre_jugadores" to authenticated;
-grant SELECT ("created_at", "fuera_del_hoyo", "handicap", "handicap_de_inscripcion", "id", "is_guest", "nombre", "nombre_invitado", "pending_user_id", "ronda_id", "scores", "tarjeta_aceptada", "tees", "user_id") on table public."ronda_libre_jugadores" to authenticated;
+grant INSERT ("created_at", "handicap", "handicap_de_inscripcion", "hcp_a_mano", "id", "indice_propio", "is_guest", "nombre", "nombre_invitado", "pending_user_id", "perfil_sugerido_id", "ronda_id", "scores", "tarjeta_aceptada", "tees", "telefono_invitado", "updated_at", "user_id") on table public."ronda_libre_jugadores" to authenticated;
+grant SELECT ("created_at", "fuera_del_hoyo", "handicap", "handicap_de_inscripcion", "hcp_a_mano", "id", "indice_propio", "is_guest", "nombre", "nombre_invitado", "pending_user_id", "ronda_id", "scores", "tarjeta_aceptada", "tees", "user_id") on table public."ronda_libre_jugadores" to authenticated;
 grant UPDATE ("created_at", "handicap", "handicap_de_inscripcion", "id", "is_guest", "nombre", "nombre_invitado", "pending_user_id", "perfil_sugerido_id", "ronda_id", "scores", "tarjeta_aceptada", "tees", "telefono_invitado", "updated_at", "user_id") on table public."ronda_libre_jugadores" to authenticated;
 grant SELECT ("fuera_del_hoyo", "handicap", "handicap_de_inscripcion", "id", "nombre", "ronda_id", "scores", "tees", "user_id") on table public."ronda_libre_jugadores" to anon;
 grant SELECT ("admin_mode", "admin_user_id", "codigo", "course_id", "course_name", "creador_id", "created_at", "drives_minimo", "es_demo", "estado", "fecha", "formato_juego", "hcp_pct", "holes", "hoyo_inicio", "id", "modo_juego", "recorridos", "si_course_id", "stableford_points", "tees") on table public."rondas_libres" to anon;
@@ -8349,6 +8367,7 @@ grant EXECUTE on function public.ronda_libre_equipo_falta_handicap(text,text,num
 grant EXECUTE on function public.ronda_libre_equipo_falta_handicap(text,text,numeric) to service_role;
 grant EXECUTE on function public.ronda_libre_falta_handicap_de_club(uuid) to postgres;
 grant EXECUTE on function public.ronda_libre_falta_handicap_de_club(uuid) to service_role;
+grant EXECUTE on function public.ronda_libre_jugadores_hcp_a_mano_vigente() to postgres;
 grant EXECUTE on function public.ronda_libre_jugadores_scores_por_la_tabla() to postgres;
 grant EXECUTE on function public.ronda_libre_tarjeta_completa(jsonb,integer) to postgres;
 grant EXECUTE on function public.ronda_libre_tarjeta_completa(jsonb,integer) to service_role;

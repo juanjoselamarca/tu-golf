@@ -133,8 +133,14 @@ describe('perfil_sugerido_id no da poderes', () => {
     // schema.sql. Una columna nueva sin grant (o una que se cuele con la X) rompe este test, no la app en silencio.
     const columnasDeLaTabla = columnasDe(readFileSync(join(process.cwd(), 'supabase', 'schema.sql'), 'utf8'), 'ronda_libre_jugadores')
     expect(columnasDeLaTabla).toContain('fuera_del_hoyo')
+    // Columnas nacidas DESPUÉS del Skins congelado, con su propio GRANT y su motivo (no las devuelve este):
+    //   hcp_a_mano, indice_propio (20261230120000): INSERT y SELECT al crear y repetir la ronda; sin UPDATE, la marca
+    //   la borra su trigger cuando cambia el handicap.
+    const posteriores = new Set(['hcp_a_mano', 'indice_propio'])
+    for (const c of posteriores) expect(columnasDeLaTabla, c).toContain(c)
     for (const g of grants) {
-      expect(g[2].split(',').map(c => c.trim()).sort(), g[1]).toEqual(columnasDeLaTabla.filter(c => c !== 'fuera_del_hoyo').sort())
+      expect(g[2].split(',').map(c => c.trim()).sort(), g[1])
+        .toEqual(columnasDeLaTabla.filter(c => c !== 'fuera_del_hoyo' && !posteriores.has(c)).sort())
     }
     for (const f of [MIGRACION_ORDEN_LOCKS, MIGRACION_ORDEN_PLAYERS]) {
       const orden = readMigration(f)
@@ -263,9 +269,10 @@ function exposicionesSinNombrarla(sql: string): string[] {
       ['vista sobre la tabla', /\bcreate\s+(?:or\s+replace\s+)?(?:materialized\s+)?view\b/i],
       // El trigger recibe NEW/OLD: la fila entera, perfil_sugerido_id incluido. Única excepción: el que solo
       // ejecuta public.update_updated_at() (cierre automático) o public.skins_congelado_jugador() (Skins congelado) o
-      // public.ronda_libre_jugadores_scores_por_la_tabla() (golpes por la tabla, 14-dic);
+      // public.ronda_libre_jugadores_scores_por_la_tabla() (golpes por la tabla, 14-dic) o
+      // public.ronda_libre_jugadores_hcp_a_mano_vigente() (el HCP a mano vale solo para su ronda, 30-dic);
       // sus cuerpos los fijan los tests de abajo.
-      ['trigger sobre la tabla', /\bcreate\s+(?:or\s+replace\s+)?(?:constraint\s+)?trigger\b(?![\s\S]*\bexecute\s+(?:function|procedure)\s+"?public"?\."?(?:update_updated_at|skins_congelado_jugador|ronda_libre_jugadores_scores_por_la_tabla)"?\s*\(\s*\)\s*;?\s*$)/i],
+      ['trigger sobre la tabla', /\bcreate\s+(?:or\s+replace\s+)?(?:constraint\s+)?trigger\b(?![\s\S]*\bexecute\s+(?:function|procedure)\s+"?public"?\."?(?:update_updated_at|skins_congelado_jugador|ronda_libre_jugadores_scores_por_la_tabla|ronda_libre_jugadores_hcp_a_mano_vigente)"?\s*\(\s*\)\s*;?\s*$)/i],
       ['SELECT *', /\bselect\s+(?:distinct\s+)?\*/i],
       ['RETURNING *', /\breturning\s+\*/i],
       ['alias.*', new RegExp(String.raw`(?:^|[^\w"])(?:${nombres})\.\*`, 'i')],
@@ -331,6 +338,23 @@ describe('perfil_sugerido_id no se expone sin nombrarla', () => {
       expect(cuerpo, f).not.toContain(COLUMNA)
       const usos = [...cuerpo.matchAll(/\b(NEW|OLD)\b(\.\w+)?/gi)].map(m => `${m[1].toUpperCase()}${m[2] ?? ''}`)
       expect(new Set(usos), f).toEqual(new Set(['NEW.scores', 'OLD.scores', 'NEW.ronda_id', 'OLD.ronda_id', 'NEW']))
+      // NEW sin columna solo como valor de retorno: nunca pasado a una función ni serializado.
+      const sueltas = cuerpo.match(/\bNEW\b(?!\.)/gi)?.length
+      expect(sueltas, f).toBe((cuerpo.match(/\bRETURN NEW\b/gi) ?? []).length)
+    }
+  })
+
+  it('el trigger del HCP a mano solo lee handicap y las dos marcas de NEW/OLD, en todas sus definiciones', () => {
+    const definiciones = migrationFiles().flatMap(f => {
+      const def = functionDefinition(stripSqlComments(readMigration(f)), 'public.ronda_libre_jugadores_hcp_a_mano_vigente')
+      return def ? [{ f, def }] : []
+    })
+    expect(definiciones.length).toBeGreaterThan(0)
+    for (const { f, def } of definiciones) {
+      const cuerpo = /\$(\w*)\$([\s\S]*?)\$\1\$/.exec(def)?.[2] ?? ''
+      expect(cuerpo, f).not.toContain(COLUMNA)
+      const usos = [...cuerpo.matchAll(/\b(NEW|OLD)\b(\.\w+)?/gi)].map(m => `${m[1].toUpperCase()}${m[2] ?? ''}`)
+      expect(new Set(usos), f).toEqual(new Set(['NEW.handicap', 'OLD.handicap', 'NEW.hcp_a_mano', 'OLD.hcp_a_mano', 'NEW.indice_propio', 'NEW']))
       // NEW sin columna solo como valor de retorno: nunca pasado a una función ni serializado.
       const sueltas = cuerpo.match(/\bNEW\b(?!\.)/gi)?.length
       expect(sueltas, f).toBe((cuerpo.match(/\bRETURN NEW\b/gi) ?? []).length)
