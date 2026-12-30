@@ -1,21 +1,22 @@
 import { describe, it, expect, vi } from 'vitest'
 import { equiposDeClubDeLaRonda, fetchRondasRecientes } from './ronda-libre-nueva'
 
-const respuesta = vi.hoisted(() => ({ actual: { data: null as unknown, error: null as unknown } }))
+const respuesta = vi.hoisted(() => ({ actual: { data: null as unknown, error: null as unknown }, cola: [] as Array<{ data: unknown; error: unknown }> }))
 const captureError = vi.hoisted(() => vi.fn(async () => undefined))
 vi.mock('@/lib/error-tracking', () => ({ captureError }))
 // La revalidación de la cancha (LB-21) tiene sus propias pruebas (ronda-libre-nueva.repetir-cancha.test.ts):
 // acá la base de canchas "falla" y el id queda como estaba.
 vi.mock('@/lib/data/courses', () => ({ canchaCanonica: async () => null }))
-const columnasPedidas = vi.hoisted(() => ({ actual: '' }))
+const columnasPedidas = vi.hoisted(() => ({ actual: '', todas: [] as string[] }))
 const generoDelCreador = vi.hoisted(() => ({ actual: null as string | null }))
 vi.mock('@/lib/data/perfil', () => ({ leerGeneroDelPerfil: async () => generoDelCreador.actual }))
 vi.mock('@/lib/supabase', () => {
   // Cadena de PostgREST: cada paso devuelve la misma consulta; el await entrega la respuesta.
   const consulta: Record<string, unknown> = {}
   for (const m of ['from', 'eq', 'order', 'limit']) consulta[m] = () => consulta
-  consulta.select = (columnas: string) => { columnasPedidas.actual = columnas; return consulta }
-  consulta.then = (ok: (r: unknown) => unknown) => Promise.resolve(respuesta.actual).then(ok)
+  consulta.select = (columnas: string) => { columnasPedidas.actual = columnas; columnasPedidas.todas.push(columnas); return consulta }
+  // `cola`: respuestas en orden (una por consulta); vacía = siempre `actual`.
+  consulta.then = (ok: (r: unknown) => unknown) => Promise.resolve(respuesta.cola.shift() ?? respuesta.actual).then(ok)
   return { createClient: () => consulta }
 })
 
@@ -154,5 +155,41 @@ describe('fetchRondasRecientes — los nueves de una cancha de recorridos', () =
     }
     expect((await fetchRondasRecientes('u1')).map(r => r.recorridos)).toEqual([['Sur'], ['Norte', 'Este'], [], []])
     expect(columnasPedidas.actual).toContain('recorridos')
+  })
+})
+
+describe('fetchRondasRecientes — el HCP a mano vale solo para su ronda', () => {
+  const ronda = (jugadores: unknown[]) => ({
+    course_name: 'Los Leones', course_id: 'c1', tees: 'blanco', holes: 18, modo_juego: 'neto', fecha: '2026-12-30',
+    ronda_libre_jugadores: jugadores, ronda_equipos: [],
+  })
+
+  it('repetir y sugerir usan el índice propio, no el que dio el HCP escrito', async () => {
+    columnasPedidas.todas = []
+    respuesta.actual = {
+      data: [ronda([
+        { nombre: 'Pedro', user_id: null, handicap: 9.3, tees: 'blanco', hcp_a_mano: 11, indice_propio: 15.2 },
+        { nombre: 'Ana', user_id: null, handicap: 7.1, tees: 'blanco', hcp_a_mano: 9, indice_propio: null },
+        { nombre: 'Luis', user_id: null, handicap: 20.4, tees: 'blanco', hcp_a_mano: null, indice_propio: null },
+      ])],
+      error: null,
+    }
+    const [r] = await fetchRondasRecientes('u1')
+    expect(r.jugadores.map(j => [j.nombre, j.handicap])).toEqual([['Pedro', 15.2], ['Ana', null], ['Luis', 20.4]])
+    expect(columnasPedidas.todas[0]).toContain('hcp_a_mano, indice_propio')
+  })
+
+  it('base sin la migración: vuelve a leer sin esas columnas y repite como antes', async () => {
+    captureError.mockClear()
+    columnasPedidas.todas = []
+    respuesta.cola = [
+      { data: null, error: { code: '42703', message: 'column ronda_libre_jugadores_1.hcp_a_mano does not exist' } },
+      { data: [ronda([{ nombre: 'Pedro', user_id: null, handicap: 9.3, tees: 'blanco' }])], error: null },
+    ]
+    const [r] = await fetchRondasRecientes('u1')
+    expect(r.jugadores[0].handicap).toBe(9.3)
+    expect(columnasPedidas.todas).toHaveLength(2)
+    expect(columnasPedidas.todas[1]).not.toContain('hcp_a_mano')
+    expect(captureError).not.toHaveBeenCalled()
   })
 })

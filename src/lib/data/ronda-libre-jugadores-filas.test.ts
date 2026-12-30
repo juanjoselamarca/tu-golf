@@ -32,6 +32,15 @@ describe('filasDeJugadores', () => {
     ])
   })
 
+  it('HCP a mano: la fila lleva el HCP escrito y el índice propio; sin él, no nombra esas columnas', () => {
+    const filas = filasDeJugadores({
+      jugadores: [creador, { ...rival, handicap: 9.3, hcp_a_mano: 11, indice_propio: null }],
+      rondaId: 'R', creadorId: CREADOR, perfilesValidos: null, teesDeLaRonda: 'Blanco',
+    })
+    expect(filas[1]).toMatchObject({ handicap: 9.3, hcp_a_mano: 11, indice_propio: null })
+    expect('hcp_a_mano' in filas[0] || 'indice_propio' in filas[0]).toBe(false)
+  })
+
   it('sin jugadorIds no manda id; sin perfiles verificados no manda la sugerencia', () => {
     const filas = filasDeJugadores({
       jugadores: [creador, rival], rondaId: 'R', creadorId: CREADOR, perfilesValidos: null, teesDeLaRonda: 'Blanco',

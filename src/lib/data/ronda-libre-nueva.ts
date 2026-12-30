@@ -19,6 +19,8 @@ import { esFormatoSkins, type ConfigSkins } from '@/golf/formats/skins'
 import { leerReglasSkins } from '@/golf/ronda-libre/skins-del-scorer'
 import { clubOficial } from '@/golf/courses/club-oficial'
 import { unoODeLista } from '@/lib/data/postgrest-embebido'
+import { esColumnaAusente } from '@/lib/data/pg-errors'
+import { indiceFueraDeLaRonda, type FilaConHcpAMano } from '@/golf/ronda-libre/hcp-a-mano'
 
 export interface PerfilCreador {
   nombre: string
@@ -158,11 +160,34 @@ export function equiposDeClubDeLaRonda(equipos: readonly FilaDeEquipoReciente[] 
   return equipos.map(e => e.nombre)
 }
 
-interface FilaDeJugadorReciente {
+interface FilaDeJugadorReciente extends FilaConHcpAMano {
   nombre: string
   user_id: string | null
-  handicap: number | string | null
   tees: string | null
+}
+
+/**
+ * Las columnas de la ronda que se repite, con y sin las del HCP a mano (base sin la migración 20261230120000). Literales
+ * enteros a propósito: los canarios de `ronda_libre_jugadores` (GRANT de la sesión, marca de inscripción) leen el
+ * embebido del fuente.
+ */
+const RONDA_RECIENTE_CON_HCP_A_MANO = 'course_name, course_id, ficha:courses!rondas_libres_course_id_fkey(nombre, fedegolf_club_id), tees, holes, hoyo_inicio, recorridos, formato_juego, modo_juego, reglas_juego, fecha, ronda_libre_jugadores(nombre, user_id, handicap, tees, hcp_a_mano, indice_propio), ronda_equipos(nombre, handicap_origen)'
+const RONDA_RECIENTE = 'course_name, course_id, ficha:courses!rondas_libres_course_id_fkey(nombre, fedegolf_club_id), tees, holes, hoyo_inicio, recorridos, formato_juego, modo_juego, reglas_juego, fecha, ronda_libre_jugadores(nombre, user_id, handicap, tees), ronda_equipos(nombre, handicap_origen)'
+/** Una ronda tal como la lee `fetchRondasRecientes` (el select va con o sin las columnas del HCP a mano). */
+interface FilaDeRondaReciente {
+  course_name: string
+  course_id: string | null
+  ficha: unknown
+  tees: string | null
+  holes: number
+  hoyo_inicio: number | null
+  recorridos: unknown
+  formato_juego: string | null
+  modo_juego: string | null
+  reglas_juego: unknown
+  fecha: string
+  ronda_libre_jugadores: unknown
+  ronda_equipos: unknown
 }
 
 /**
@@ -190,9 +215,9 @@ export async function fetchRondasRecientes(
   limite = 3,
 ): Promise<RondaReciente[]> {
   const supabase = createClient()
-  const { data, error } = await supabase
+  const leer = (columnas: string) => supabase
     .from('rondas_libres')
-    .select('course_name, course_id, ficha:courses!rondas_libres_course_id_fkey(nombre, fedegolf_club_id), tees, holes, hoyo_inicio, recorridos, formato_juego, modo_juego, reglas_juego, fecha, ronda_libre_jugadores(nombre, user_id, handicap, tees), ronda_equipos(nombre, handicap_origen)')
+    .select(columnas)
     .eq('creador_id', userId)
     .eq('estado', 'finalizada')
     .order('fecha', { ascending: false })
@@ -203,6 +228,12 @@ export async function fetchRondasRecientes(
     .order('created_at', { referencedTable: 'ronda_equipos', ascending: true })
     .order('id', { referencedTable: 'ronda_equipos', ascending: true })
     .limit(limite)
+    .then(r => ({ data: r.data as FilaDeRondaReciente[] | null, error: r.error }))
+  // El HCP a mano vale solo para su ronda: sin las columnas de 20261230120000 (base sin migrar) se lee como antes.
+  let { data, error } = await leer(RONDA_RECIENTE_CON_HCP_A_MANO)
+  if (esColumnaAusente(error, 'hcp_a_mano') || esColumnaAusente(error, 'indice_propio')) {
+    ;({ data, error } = await leer(RONDA_RECIENTE))
+  }
 
   // El atajo es opcional: sin datos la pantalla sigue sin él. Pero un error (p. ej. el embed de `ronda_equipos`
   // sin permiso o sin la columna) se reporta: callado, el atajo desaparecería para todos sin que nadie lo sepa.
@@ -235,7 +266,8 @@ export async function fetchRondasRecientes(
     fecha: r.fecha,
     jugadores: (r.ronda_libre_jugadores as FilaDeJugadorReciente[] | null ?? []).map(j => ({
       nombre: j.nombre,
-      handicap: j.handicap == null ? null : Number(j.handicap),
+      // El HCP a mano fue solo para esa ronda: se repite (y se sugiere) con el índice propio del jugador.
+      handicap: indiceFueraDeLaRonda(j),
       tees: j.user_id === userId ? sinRojoHeredado(j.tees || null) : j.tees || null,
       esCreador: j.user_id === userId,
       perfilId: j.user_id ?? null,

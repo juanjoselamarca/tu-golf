@@ -26,14 +26,16 @@ export function conHcpAMano<J extends { id: string; nombre: string; indice: numb
   jugadores: J[],
   hcpManualDe: (id: string) => number | null,
   indiceParaHcp: (hcp: number, tee: string | null) => IndiceParaHcp,
-): { jugadores: (J & { hcpManual: number | null })[]; problema: ProblemaDeLaRonda | null; reintentable: boolean } {
+): { jugadores: (J & { hcpManual: number | null; indicePropio: number | null })[]; problema: ProblemaDeLaRonda | null; reintentable: boolean } {
   let problema: ProblemaDeLaRonda | null = null
   let reintentable = false
   const resueltos = jugadores.map(j => {
     const hcp = hcpManualDe(j.id)
-    if (hcp == null) return { ...j, hcpManual: null }
+    // `indicePropio`: el índice del jugador antes del HCP escrito. Se guarda aparte porque el HCP a mano vale solo
+    // para esta ronda: repetirla, sugerirlo en otra y el tope WHS usan este (`indiceFueraDeLaRonda`).
+    if (hcp == null) return { ...j, hcpManual: null, indicePropio: j.indice }
     const r = indiceParaHcp(hcp, j.tees)
-    if (r.estado === 'listo') return { ...j, hcpManual: hcp, indice: r.indice }
+    if (r.estado === 'listo') return { ...j, hcpManual: hcp, indicePropio: j.indice, indice: r.indice }
     if (!problema) {
       // Con su formateador en cada texto: un plus se lee «HCP +2», nunca «HCP -2».
       problema = r.estado === 'cargando'
@@ -43,7 +45,7 @@ export function conHcpAMano<J extends { id: string; nombre: string; indice: numb
           : { titulo: `HCP ${formatearHandicap(hcp)} no existe con ese tee`, detalle: `Revisa el HCP de ${j.nombre}.`, esError: true }
       reintentable = r.estado === 'sin-dato'
     }
-    return { ...j, hcpManual: hcp, indice: null }
+    return { ...j, hcpManual: hcp, indicePropio: j.indice, indice: null }
   })
   return { jugadores: resueltos, problema, reintentable }
 }
